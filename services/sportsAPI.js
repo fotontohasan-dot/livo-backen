@@ -3,7 +3,7 @@
 
 // ⚠️ TODO: এই key পরে env variable এ সরাব
 // এখন প্রথমে কাজ করানো জরুরি
-const CRICKET_API_KEY = process.env.CRICKET_API_KEY || ***REMOVED***;
+const CRICKET_API_KEY = process.env.CRICKET_API_KEY ||'***REMOVED***';
 const SPORTSDB_KEY = '123'; // TheSportsDB public free key
 
 // -------- Simple in-memory cache (5 min) --------
