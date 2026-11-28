@@ -494,7 +494,7 @@ router.get('/missions', isAuth, requireFeature('missions'), async (req, res) => 
   }
 });
 
-router.post('/missions/claim/:id', isAuth, requireFeature('missions'), async (req, res) => {
+router.post('/missions/claim/:id', isAuth, requireFeature('missions'), claimLimiter, async (req, res) => {
   try {
     const result = await claimMission(req.session.user.id, parseInt(req.params.id), req.lang);
     req.flash(result.success ? 'success' : 'error', result.message);
@@ -523,7 +523,7 @@ router.get('/rewards', isAuth, requireFeature('daily_rewards'), async (req, res)
   }
 });
 
-router.post('/rewards/claim', isAuth, async (req, res) => {
+router.post('/rewards/claim', isAuth, claimLimiter, async (req, res) => {
   try {
     const result = await claimDailyReward(req.session.user.id, req.lang);
     req.flash(result.success ? 'success' : 'error', result.message);
@@ -587,7 +587,7 @@ router.get('/cashback', isAuth, requireFeature('cashback'), async (req, res) => 
   }
 });
 
-router.post('/cashback/claim', isAuth, requireFeature('cashback'), async (req, res) => {
+router.post('/cashback/claim', isAuth, requireFeature('cashback'), claimLimiter, async (req, res) => {
   try {
     const result = await claimCashback(req.session.user.id, req.body.category);
     req.flash(result.success ? 'success' : 'error', result.message);
@@ -791,7 +791,7 @@ router.get('/loyalty', isAuth, async (req, res) => {
   }
 });
 
-router.post('/loyalty/redeem', isAuth, async (req, res) => {
+router.post('/loyalty/redeem', isAuth, claimLimiter, async (req, res) => {
   try {
     const result = await redeemPoints(req.session.user.id, req.body.points);
     req.flash(result.success ? 'success' : 'error', result.message);
@@ -835,7 +835,7 @@ router.get('/freebet', isAuth, requireFeature('free_bet'), async (req, res) => {
   }
 });
 
-router.post('/freebet/claim/:id', isAuth, requireFeature('free_bet'), async (req, res) => {
+router.post('/freebet/claim/:id', isAuth, requireFeature('free_bet'), claimLimiter, async (req, res) => {
   try {
     const result = await claimFreeBet(req.session.user.id, parseInt(req.params.id));
     req.flash(result.success ? 'success' : 'error', result.message);
@@ -893,7 +893,7 @@ router.get('/share', isAuth, async (req, res) => {
   }
 });
 
-router.post('/share/claim', isAuth, async (req, res) => {
+router.post('/share/claim', isAuth, claimLimiter, async (req, res) => {
   try {
     const result = await claimShare(req.session.user.id, req.lang);
     req.flash(result.success ? 'success' : 'error', result.message);
