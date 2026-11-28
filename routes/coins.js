@@ -5,6 +5,18 @@ const { isAuth } = require('../middleware/auth');
 const { requireFeature } = require('../middleware/featureGate');
 const businessTime = require('../utils/businessTime');
 const { createBonus } = require('../services/turnover');
+const rateLimit = require('express-rate-limit');
+const { ipKeyGenerator } = rateLimit;
+
+// routes/profile.js-এর claimLimiter-এর হুবহু সীমা: প্রতি ইউজার/IP-তে মিনিটে সর্বোচ্চ ১০ বার
+const claimLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => (req.session && req.session.user ? String(req.session.user.id) : ipKeyGenerator(req.ip)),
+  handler: (req, res) => res.status(429).json({ ok: false, success: false, message: req.t('profile_msg_30') })
+});
 
 router.get('/', isAuth, async (req, res) => {
   try {
@@ -43,7 +55,7 @@ router.get('/balance', isAuth, async (req, res) => {
   }
 });
 
-router.post('/daily-bonus', isAuth, requireFeature('daily_rewards'), async (req, res) => {
+router.post('/daily-bonus', isAuth, requireFeature('daily_rewards'), claimLimiter, async (req, res) => {
   const userId = req.session.user.id;
   const bonusAmount = 100;
   const client = await pool.connect();
