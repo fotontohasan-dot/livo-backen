@@ -58,7 +58,7 @@
 
 <div class="container ix71-1">
   <div class="im72-1">
-    <a class="ix71-2" href="/profile">
+    <a class="ix71-2" href="<%= (typeof isDetail !== 'undefined' && isDetail) ? '/profile/security' : '/profile' %>">
       <i class="fas fa-chevron-left"></i>
     </a>
     <h1 class="ix71-3"><%= t.security_center %></h1>
@@ -66,7 +66,9 @@
 
   <%- include('../partials/flash') %>
 
-  <!-- ==================== Safety Score + Checklist — নিরাপত্তা শতাংশ ও উন্নতির তালিকা ==================== -->
+  <% var scIsDetail = (typeof isDetail !== "undefined" && isDetail); %>
+<% if (!scIsDetail) { %>
+<!-- ==================== Safety Score + Checklist — নিরাপত্তা শতাংশ ও উন্নতির তালিকা ==================== -->
   <%
     var scScore = (typeof safetyScore === 'number') ? safetyScore : 0;
     var scLevel = safetyLevel || 'low';
@@ -160,7 +162,10 @@
     </a>
   </div>
 
-  <!-- Tab Buttons — এখন আসল লিংক, প্রতিটা আলাদা পেজে ফুল নেভিগেশন (URL বদলায়, ব্রাউজার ব্যাক কাজ করে) -->
+  <% } %>
+
+<% if (scIsDetail) { %>
+<!-- Tab Buttons — এখন আসল লিংক, প্রতিটা আলাদা পেজে ফুল নেভিগেশন (URL বদলায়, ব্রাউজার ব্যাক কাজ করে) -->
   <div class="ix71-6">
     <a href="/profile/security/personal" id="btn-personal" class="sec-tab dz71-3 <%= activeTab === 'personal' ? 'active' : '' %>"><%= t.personal_info %></a>
     <a href="/profile/security/bank" id="btn-bank" class="sec-tab dz71-3 <%= activeTab === 'bank' ? 'active' : '' %>"><%= t.menu_withdraw %></a>
@@ -599,6 +604,8 @@
   box-shadow: 0 5px 15px rgba(245, 158, 11, 0.2);
 }
 </style>
+
+<% } %>
 
 <script src="/js/profile-security.js"></script>
 <script src="/js/holder-name-validate.js"></script>
