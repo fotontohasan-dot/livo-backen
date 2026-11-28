@@ -169,6 +169,8 @@ describe('must_reset_password × Redis সেশন স্টোর (আসল R
           pool: scratch,
           revokeAllOtherSessions: async () => 0, // Redis মোছা এখানে হয় না — শুধু স্ক্রিপ্টের SCAN-পথ যাচাই হচ্ছে
           invalidateAuthCache: async () => {},
+          // আসল CLI-র মতোই: স্থায়ী সেশনের রিফ্রেশ টোকেনও বাতিল (শেয়ার্ড অ্যাপ DB-তে — স্ক্রিপ্টের scratch pool-এ নয়)
+          revokeRefreshTokens: (uid) => require('../../services/refreshTokens').revokeAllForUser(uid),
           createRedis: (url) => new Redis(url, { maxRetriesPerRequest: 1 }),
         },
       });
