@@ -379,7 +379,7 @@ router.get('/security{/:tab}', isAuth, async (req, res) => {
     res.render('profile/security', {
       user: req.session.user, bankCards: cards.rows, hasCryptoWallet, hasEwallet, pinStatus, activeSessions, recentLogins,
       emailStatus, passwordChangedAt, recentActivity, loadError: false,
-      personalInfoComplete, lastLogin, safetyScore, safetyLevel, activeTab
+      personalInfoComplete, lastLogin, safetyScore, safetyLevel, activeTab, isDetail: !!req.params.tab
     });
   } catch (err) {
     // খালি bankCards দেখলে ইউজার ভাবতে পারে তার সংরক্ষিত ওয়ালেট মুছে
@@ -388,7 +388,7 @@ router.get('/security{/:tab}', isAuth, async (req, res) => {
     res.render('profile/security', {
       user: req.session.user, bankCards: [], hasCryptoWallet: false, hasEwallet: false, pinStatus: { configured: false, locked: false }, activeSessions: [], recentLogins: [],
       emailStatus: { verified: true, hasEmail: false, lastSentAt: null }, passwordChangedAt: null, recentActivity: [], loadError: true,
-      personalInfoComplete: false, lastLogin: null, safetyScore: 0, safetyLevel: 'low', activeTab
+      personalInfoComplete: false, lastLogin: null, safetyScore: 0, safetyLevel: 'low', activeTab, isDetail: !!req.params.tab
     });
   }
 });
