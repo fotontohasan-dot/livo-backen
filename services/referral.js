@@ -14,7 +14,7 @@
 const { pool } = require('../db');
 const { getSetting } = require('./settings');
 const rewards = require('./referralRewards');
-const { loadConfig: loadTurnoverConfig } = require('./turnover');
+const { loadConfig: loadTurnoverConfig, createBonus } = require('./turnover');
 
 // ডিফল্ট রেট (Tier 1,2,3) — অ্যাডমিন প্যানেল থেকে (/admin/settings) পরিবর্তন করা না থাকলে এই মানই ব্যবহার হয়।
 // আসল মান services/settings.js-এর DEFAULTS-এও (referral_commission_tierN_percent) সিঙ্কে রাখা আছে।
@@ -98,6 +98,8 @@ async function distributeCommission(bettorId, stake) {
           `UPDATE users SET coins = coins + $1 WHERE id = $2`,
           [commission, referrerId]
         );
+        // টার্নওভার ৫x — একই transaction (এই client)
+        await createBonus(client, referrerId, 'referral_commission', commission);
         // হিস্ট্রি (অডিট লগ)
         await client.query(
           `INSERT INTO referral_commissions (earner_id, from_user_id, level, amount, reason)

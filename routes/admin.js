@@ -1159,8 +1159,8 @@ const BONUS_SETTING_KEYS = new Set([
 
 // ফর্মের ডিফল্ট (views/admin/settings.ejs) — সেটিং সারি না থাকলে ফর্ম এই মান পাঠায়, তাই এটাকে "অপরিবর্তিত" ধরা হয়
 const BONUS_SETTING_DEFAULTS = {
-  turnover_multiplier: '5', turnover_no_bonus_multiplier: '1', turnover_min_odds: '1.5',
-  turnover_expiry_hours: '0', turnover_cashout_counts: '0', free_bet_turnover_multiplier: '3'
+  turnover_multiplier: '5', turnover_no_bonus_multiplier: '2', turnover_min_odds: '1.5',
+  turnover_expiry_hours: '0', turnover_cashout_counts: '0', free_bet_turnover_multiplier: '5'
 };
 // turnover_* ও বোনাস-সংক্রান্ত key — এগুলোর বদল অডিট লগে পুরোনো/নতুন মানসহ লেখা হয়
 // বাজির ওপর রেফারেল কমিশন গেট ও tier % (K9b) — টাকার পেআউটে প্রভাব ফেলে, তাই এগুলোর বদলও অডিট লগে যায়
@@ -1182,9 +1182,9 @@ const sameSettingValue = (a, b) => {
   return x !== '' && y !== '' && Number.isFinite(nx) && Number.isFinite(ny) && nx === ny;
 };
 
-// টার্নওভার গুণক (turnover_multiplier, free_bet_turnover_multiplier): সংখ্যা >=1 ও <=50, সর্বোচ্চ এক দশমিক ঘর।
+// টার্নওভার গুণক (turnover_multiplier, turnover_no_bonus_multiplier, free_bet_turnover_multiplier): সংখ্যা >=1 ও <=50, সর্বোচ্চ এক দশমিক ঘর।
 // অবৈধ হলে স্বাভাবিক সংখ্যায় রূপান্তর হয় না (null) — কলার পুরো সেভ বন্ধ করে।
-const TURNOVER_MULT_KEYS = ['turnover_multiplier', 'free_bet_turnover_multiplier'];
+const TURNOVER_MULT_KEYS = ['turnover_multiplier', 'turnover_no_bonus_multiplier', 'free_bet_turnover_multiplier'];
 function parseTurnoverMultiplier(raw) {
   const v = raw === null || raw === undefined ? '' : String(raw).trim();
   if (!/^\d{1,2}(\.\d)?$/.test(v)) return null;
