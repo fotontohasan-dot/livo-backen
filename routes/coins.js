@@ -4,6 +4,7 @@ const { pool } = require('../db');
 const { isAuth } = require('../middleware/auth');
 const { requireFeature } = require('../middleware/featureGate');
 const businessTime = require('../utils/businessTime');
+const { createBonus } = require('../services/turnover');
 
 router.get('/', isAuth, async (req, res) => {
   try {
@@ -69,6 +70,8 @@ router.post('/daily-bonus', isAuth, requireFeature('daily_rewards'), async (req,
       `INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1,$2,'daily_bonus','Daily login bonus')`,
       [userId, bonusAmount]
     );
+    // টার্নওভার ৫x — একই transaction, ডবল-ক্লেইম গার্ড (উপরের শর্তসহ UPDATE) অক্ষত
+    await createBonus(client, userId, 'daily', bonusAmount);
     await client.query(
       `INSERT INTO notifications (user_id, title, message, type) VALUES ($1,'Daily Bonus!','You claimed 100 daily BDT','success')`,
       [userId]
