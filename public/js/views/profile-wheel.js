@@ -1,13 +1,17 @@
 // views/profile/wheel.ejs-এর ক্লায়েন্ট কোড।
 // docs/CSP.md ধাপ ৩: সার্ভার-সাইড মান JSON ডেটা ব্লক থেকে আসে।
-// হুইলে শুধু ঘরের সংখ্যা আসে — কোনো পুরস্কারের মান ক্লায়েন্টে পাঠানো হয় না।
+// ঘরের অঙ্ক (cfg.segments) সার্ভার থেকে আসে; কোন ঘরে থামবে তা সার্ভার ঠিক করে।
 
 (function(){
   var cfg = {};
   var el = document.getElementById('profile-wheelConfig');
   if (el) { try { cfg = JSON.parse(el.textContent) || {}; } catch (e) { cfg = {}; } }
 
-  const segments = new Array(cfg.segmentCount || 12).fill(null);
+  const prizes = Array.isArray(cfg.segments) ? cfg.segments : [];
+  const segments = new Array(prizes.length || cfg.segmentCount || 12).fill(null);
+  // বাংলা সংখ্যা (৳৫০) — ক্যানভাসে বাংলা ফন্ট ফলব্যাকসহ
+  const BN_FONT = '"Noto Sans Bengali", "Hind Siliguri", "Kalpurush", "Siyam Rupali", sans-serif';
+  function bn(n) { try { return Number(n).toLocaleString('bn-BD'); } catch (e) { return String(n); } }
   const colors = ['#fff6e0', '#ffe9b8'];
   const canvas = document.getElementById('wheelCanvas');
   const ctx = canvas.getContext('2d');
@@ -53,9 +57,15 @@
       ctx.rotate(start + arc / 2);
       ctx.textAlign = 'right';
       ctx.fillStyle = '#7a3e00';
-      ctx.font = 'bold 14px sans-serif';
-      // স্পিনের আগে কোনো পুরস্কার দেখানো হয় না — প্রতিটা ঘরে একই নিরপেক্ষ চিহ্ন।
-      ctx.fillText('?', radius - 22, 5);
+      const prize = Number(prizes[i]);
+      if (prize > 0) {
+        ctx.font = 'bold 20px ' + BN_FONT;
+        ctx.fillText('\u09F3' + bn(prize), radius - 14, 7);
+      } else {
+        ctx.font = 'bold 12px ' + BN_FONT;
+        ctx.fillText('\u0986\u09AC\u09BE\u09B0', radius - 14, -2);
+        ctx.fillText('\u099A\u09C7\u09B7\u09CD\u099F\u09BE \u0995\u09B0\u09C1\u09A8', radius - 14, 13);
+      }
       ctx.restore();
     }
   }
@@ -63,6 +73,16 @@
 
   // স্পিনের ফলাফল সার্ভার থেকে এনে দেখানো। ফ্রন্টএন্ড নিজে কোনো পুরস্কার হিসাব করে না —
   // spin() ইতিমধ্যে যা wheel_spins-এ লিখেছে, সেটাই পড়া হয়।
+  function showWinPopup(prize) {
+    const modal = document.getElementById('winModal');
+    const txt = document.getElementById('winText');
+    if (!modal || !txt) return;
+    txt.textContent = prize > 0 ? ('আপনি \u09F3' + bn(prize) + ' জিতেছেন') : 'আবার চেষ্টা করুন';
+    modal.classList.add('show');
+    const ok = document.getElementById('winOk');
+    if (ok) ok.onclick = function () { modal.classList.remove('show'); location.reload(); };
+  }
+
   async function revealResult() {
     const el = document.getElementById('result');
     try {
@@ -75,10 +95,10 @@
       }
       el.style.color = '#10b981';
       el.innerText = '🎉 ' + data.message;
+      showWinPopup(Number(data.prize));
       if (data.prize > 0 && window.confetti) {
         confetti({ particleCount: 150, spread: 90, origin: { y: 0.6 } });
       }
-      setTimeout(() => location.reload(), 2500);
     } catch (err) {
       el.style.color = '#94a3b8';
       el.innerText = 'ফলাফল আনা যায়নি। পেজ রিফ্রেশ করুন।';
