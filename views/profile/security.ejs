@@ -165,14 +165,7 @@
   <% } %>
 
 <% if (scIsDetail) { %>
-<!-- Tab Buttons — এখন আসল লিংক, প্রতিটা আলাদা পেজে ফুল নেভিগেশন (URL বদলায়, ব্রাউজার ব্যাক কাজ করে) -->
-  <div class="ix71-6">
-    <a href="/profile/security/personal" id="btn-personal" class="sec-tab dz71-3 <%= activeTab === 'personal' ? 'active' : '' %>"><%= t.personal_info %></a>
-    <a href="/profile/security/bank" id="btn-bank" class="sec-tab dz71-3 <%= activeTab === 'bank' ? 'active' : '' %>"><%= t.menu_withdraw %></a>
-    <a href="/profile/security/security" id="btn-security" class="sec-tab dz71-3 <%= activeTab === 'security' ? 'active' : '' %>"><%= t.security %></a>
-    <a href="/profile/security/devices" id="btn-devices" class="sec-tab dz71-3 <%= activeTab === 'devices' ? 'active' : '' %>"><%= t.devices_tab %></a>
-  </div>
-
+<!-- ট্যাব বার সরানো: প্রতিটি অপশন নিজস্ব পেজে খোলে, অন্য ফিচারের ট্যাব দেখায় না -->
   <!-- Personal Information Tab -->
   <div id="tab-personal" class="sec-content <%= activeTab === 'personal' ? 'active-tab' : '' %>">
     <div class="ix71-7">
