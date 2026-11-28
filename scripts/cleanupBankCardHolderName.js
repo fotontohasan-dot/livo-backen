@@ -238,6 +238,11 @@ async function run({ argv, env, out, deps }) {
         pgRevoked += await deps.revokeAllOtherSessions(uid, '', 'SECURITY_CLEANUP');
       } catch (_) { sessionErrors += 1; }
       try { await deps.invalidateAuthCache(uid); } catch (_) { /* ক্যাশের TTL মাত্র ৩০ সেকেন্ড */ }
+      // স্থায়ী সেশনের রিফ্রেশ টোকেনও বাতিল — নইলে সেশন মুছলেও ইউজার পরের GET-এ নিঃশব্দে আবার ঢুকে যেত
+      // (জোর করে লগআউটের উদ্দেশ্যই ব্যর্থ হতো)। dep না থাকলে ধাপটা বাদ।
+      if (typeof deps.revokeRefreshTokens === 'function') {
+        try { await deps.revokeRefreshTokens(uid); } catch (_) { sessionErrors += 1; }
+      }
     }
     let redisDeleted = 0;
     if (usesRedisSessions(env)) {
@@ -276,6 +281,7 @@ if (require.main === module) {
     pool,
     revokeAllOtherSessions,
     invalidateAuthCache: (uid) => cache.del(`auth:active:${uid}`),
+    revokeRefreshTokens: (uid) => require('../services/refreshTokens').revokeAllForUser(uid),
     createRedis: (url) => new (require('ioredis'))(url, { maxRetriesPerRequest: 1 }),
   };
   run({ argv: process.argv.slice(2), env: process.env, out: (m) => console.log(m), deps })
