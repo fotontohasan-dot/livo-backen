@@ -1182,9 +1182,9 @@ const sameSettingValue = (a, b) => {
   return x !== '' && y !== '' && Number.isFinite(nx) && Number.isFinite(ny) && nx === ny;
 };
 
-// টার্নওভার গুণক (turnover_multiplier, free_bet_turnover_multiplier): সংখ্যা >=1 ও <=50, সর্বোচ্চ এক দশমিক ঘর।
+// টার্নওভার গুণক (turnover_multiplier, turnover_no_bonus_multiplier, free_bet_turnover_multiplier): সংখ্যা >=1 ও <=50, সর্বোচ্চ এক দশমিক ঘর।
 // অবৈধ হলে স্বাভাবিক সংখ্যায় রূপান্তর হয় না (null) — কলার পুরো সেভ বন্ধ করে।
-const TURNOVER_MULT_KEYS = ['turnover_multiplier', 'free_bet_turnover_multiplier'];
+const TURNOVER_MULT_KEYS = ['turnover_multiplier', 'turnover_no_bonus_multiplier', 'free_bet_turnover_multiplier'];
 function parseTurnoverMultiplier(raw) {
   const v = raw === null || raw === undefined ? '' : String(raw).trim();
   if (!/^\d{1,2}(\.\d)?$/.test(v)) return null;
