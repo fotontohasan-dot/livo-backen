@@ -14,7 +14,7 @@ const action = isEdit ? '/admin/notification-templates/' + tpl.id : '/admin/noti
     body: `
 <div class="max-w-4xl mx-auto space-y-5">
     <div class="flex items-center gap-3">
-        <a href="/admin/notification-templates" class="text-slate-400 hover:text-slate-600"><i class="fas fa-arrow-left"></i></a>
+        <a href="/admin/notification-templates" class="text-slate-500 hover:text-slate-600"><i class="fas fa-arrow-left"></i></a>
         <h1 class="text-2xl font-semibold text-slate-900">${isEdit ? t('ntf_edit_heading') : t('ntf_new_heading')}</h1>
     </div>
 
@@ -55,7 +55,7 @@ const action = isEdit ? '/admin/notification-templates/' + tpl.id : '/admin/noti
         <div>
             <label class="block text-xs font-semibold text-slate-500 mb-1.5">${t('ntf_body_label')}</label>
             <textarea name="body" id="bodyField" rows="8" required class="w-full border border-slate-200 px-4 py-2.5 rounded-2xl text-sm font-mono">${escapeHtml(tpl.body)}</textarea>
-            <p class="text-xs text-slate-400 mt-1">${t('ntf_body_hint')}</p>
+            <p class="text-xs text-slate-500 mt-1">${t('ntf_body_hint')}</p>
         </div>
 
         <label class="flex items-center gap-2">
@@ -82,7 +82,7 @@ const action = isEdit ? '/admin/notification-templates/' + tpl.id : '/admin/noti
     <!-- টেস্ট সেন্ড প্যানেল -->
     <div class="bg-white rounded-3xl border border-slate-100 p-6">
         <h3 class="font-semibold text-slate-800 mb-3 text-sm"><i class="fas fa-paper-plane text-emerald-500 mr-2"></i>${t('ntf_test_send')}</h3>
-        <p class="text-xs text-slate-400 mb-3">
+        <p class="text-xs text-slate-500 mb-3">
             ${tpl.channel === 'email' ? t('ntf_test_email') : (tpl.channel === 'sms' ? t('ntf_test_phone') : t('ntf_test_userid'))} ${t('ntf_test_hint')}
         </p>
         <div class="flex flex-wrap gap-3">

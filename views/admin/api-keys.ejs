@@ -20,12 +20,12 @@ function keyRow(k) {
       : '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-emerald-100 text-emerald-700">ACTIVE</span>';
   const scopesHtml = (k.scopes || []).map(s => '<span class="px-2 py-0.5 text-[11px] font-semibold rounded bg-indigo-50 text-indigo-600 border border-indigo-200 mr-1">' + escapeHtml(s) + '</span>').join('');
   return '<tr class="hover:bg-slate-50 align-top">' +
-    '<td class="px-6 py-4"><div class="font-semibold text-slate-800 text-sm">' + escapeHtml(k.name) + '</div><div class="text-xs text-slate-400 mt-1">' + escapeHtml(k.description || '') + '</div></td>' +
+    '<td class="px-6 py-4"><div class="font-semibold text-slate-800 text-sm">' + escapeHtml(k.name) + '</div><div class="text-xs text-slate-500 mt-1">' + escapeHtml(k.description || '') + '</div></td>' +
     '<td class="px-6 py-4">' + scopesHtml + '</td>' +
     '<td class="px-6 py-4">' + statusBadge + '</td>' +
-    '<td class="px-6 py-4 text-xs text-slate-400">' + (k.last_used ? fmtDate(k.last_used) : t("aak_never_used")) + '</td>' +
-    '<td class="px-6 py-4 text-xs text-slate-400">' + (k.expires_at ? fmtDate(k.expires_at) : t("aak_no_expiry")) + '</td>' +
-    '<td class="px-6 py-4 text-xs text-slate-400">' + escapeHtml(k.created_by_username || 'System') + ' &middot; ' + fmtDate(k.created_at) + '</td>' +
+    '<td class="px-6 py-4 text-xs text-slate-500">' + (k.last_used ? fmtDate(k.last_used) : t("aak_never_used")) + '</td>' +
+    '<td class="px-6 py-4 text-xs text-slate-500">' + (k.expires_at ? fmtDate(k.expires_at) : t("aak_no_expiry")) + '</td>' +
+    '<td class="px-6 py-4 text-xs text-slate-500">' + escapeHtml(k.created_by_username || 'System') + ' &middot; ' + fmtDate(k.created_at) + '</td>' +
     '<td class="px-6 py-4 text-center">' +
       '<div class="flex gap-1.5 justify-center">' +
         '<form class="js1" method="POST" action="/admin/api-keys/' + k.id + '/toggle"><button type="submit" class="px-3 py-1.5 text-xs font-semibold rounded-xl ' + (k.enabled ? 'bg-slate-400 hover:bg-slate-500' : 'bg-emerald-500 hover:bg-emerald-600') + ' text-white">' + (k.enabled ? 'Disable' : 'Enable') + '</button></form>' +
@@ -34,7 +34,7 @@ function keyRow(k) {
     '</td>' +
   '</tr>';
 }
-const rows = (keys || []).map(keyRow).join('') || '<tr><td colspan="7" class="px-6 py-10 text-center text-slate-400">' + t("aak_no_keys") + '</td></tr>';
+const rows = (keys || []).map(keyRow).join('') || '<tr><td colspan="7" class="px-6 py-10 text-center text-slate-500">' + t("aak_no_keys") + '</td></tr>';
 %>
 <%- include('partials/admin-layout', {
     title: 'API Key Management',

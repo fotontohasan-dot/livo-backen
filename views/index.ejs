@@ -489,10 +489,10 @@ body.light-mode .promo-banner {
   <div class="promo-banner-content">
     <div class="promo-banner-badge"><%= t.welcome_bonus %></div>
     <h1 class="promo-banner-title dz48-3">
-      100% Welcome Bonus
+      <%= t('ui_welcome_bonus_title') %>
     </h1>
     <p class="dz48-4">
-      <%= t.welcome_bonus_desc %> - Up to 50,000 BDT match bonus on first deposit.
+      <%= t.welcome_bonus_desc %> - <%= t('ui_welcome_bonus_extra') %>
     </p>
     <div>
       <a href="/payment/deposit" class="btn dz48-5">
@@ -746,7 +746,7 @@ body.light-mode .promo-banner {
 <div class="mega-jackpot">
   <div class="jackpot-container">
     <div class="jackpot-text">
-      <h2>MEGA JACKPOT</h2>
+      <h2><%= t('ui_mega_jackpot') %></h2>
       <div class="jackpot-tagline"><%= t.jackpot_tagline %></div>
     </div>
     <div class="jackpot-girl">
@@ -756,7 +756,7 @@ body.light-mode .promo-banner {
 </div>
 <!-- Recent Big Wins — আসল ডেটা /games/api/recent-wins থেকে -->
 <div class="recent-wins">
-  <h3>Recent Big Wins</h3>
+  <h3><%= t('ui_recent_big_wins') %></h3>
   <div class="wins-container" id="winsContainer">
     <div class="win-empty" id="winsState"><%= t.loading %></div>
   </div>

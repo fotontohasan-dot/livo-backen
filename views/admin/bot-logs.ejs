@@ -13,18 +13,18 @@ function signalBadges(types) {
   return (types || []).map(type => '<span class="px-2 py-0.5 text-[10px] font-semibold rounded-md bg-slate-100 text-slate-500 mr-1">' + escapeHtml(type) + '</span>').join('');
 }
 function logRow(l) {
-  const userLabel = l.username ? '<a href="/admin/users/' + l.user_id + '" class="font-semibold text-blue-600 hover:underline">' + escapeHtml(l.username) + '</a>' : '<span class="text-slate-400">Guest</span>';
+  const userLabel = l.username ? '<a href="/admin/users/' + l.user_id + '" class="font-semibold text-blue-600 hover:underline">' + escapeHtml(l.username) + '</a>' : '<span class="text-slate-500">Guest</span>';
   return '<tr class="hover:bg-slate-50 align-top">' +
     '<td class="px-6 py-4 text-sm font-mono text-slate-600">' + escapeHtml(l.ip || '-') + '</td>' +
     '<td class="px-6 py-4">' + userLabel + '</td>' +
     '<td class="px-6 py-4 text-sm text-slate-600 font-medium">' + escapeHtml(l.endpoint || '-') + '</td>' +
     '<td class="px-6 py-4">' + riskBadge(l.risk_level) + '</td>' +
     '<td class="px-6 py-4 max-w-xs">' + signalBadges(l.signal_types) + '<p class="text-xs text-slate-500 mt-1">' + escapeHtml(l.reason) + '</p></td>' +
-    '<td class="px-6 py-4 text-center">' + (l.blocked ? '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-red-100 text-red-700">' + t("abl_captcha_blocked") + '</span>' : '<span class="px-2.5 py-1 text-xs font-semibold rounded-full bg-slate-100 text-slate-500">পাস হয়েছে</span>') + '</td>' +
-    '<td class="px-6 py-4 text-xs text-slate-400">' + fmtDate(l.created_at) + '</td>' +
+    '<td class="px-6 py-4 text-center">' + (l.blocked ? '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-red-100 text-red-700">' + t("abl_captcha_blocked") + '</span>' : '<span class="px-2.5 py-1 text-xs font-semibold rounded-full bg-slate-100 text-slate-500">' + t("adm_passed") + '</span>') + '</td>' +
+    '<td class="px-6 py-4 text-xs text-slate-500">' + fmtDate(l.created_at) + '</td>' +
   '</tr>';
 }
-const rows = (logs || []).map(logRow).join('') || '<tr><td colspan="7" class="px-6 py-10 text-center text-slate-400">' + t("abl_no_activity") + '</td></tr>';
+const rows = (logs || []).map(logRow).join('') || '<tr><td colspan="7" class="px-6 py-10 text-center text-slate-500">' + t("abl_no_activity") + '</td></tr>';
 const f = filters || {};
 const s = summary || { last24h: 0, high24h: 0, blocked24h: 0 };
 function qs(overrides) {

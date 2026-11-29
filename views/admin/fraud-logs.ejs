@@ -28,7 +28,7 @@ function statusBadge(status) {
   return '<span class="px-2.5 py-1 text-xs font-semibold rounded-full ' + (map[status] || map.open) + '">' + escapeHtml(status) + '</span>';
 }
 function logRow(l) {
-  const userLabel = l.username ? escapeHtml(l.username) + ' <span class="text-slate-400">(#' + l.user_id + ')</span>' : '#' + l.user_id;
+  const userLabel = l.username ? escapeHtml(l.username) + ' <span class="text-slate-500">(#' + l.user_id + ')</span>' : '#' + l.user_id;
   const actions = l.status === 'open'
     ? '<div class="flex gap-1.5 justify-center">' +
         '<form class="js1" method="POST" action="/admin/fraud-logs/' + l.id + '/review">' +
@@ -40,18 +40,18 @@ function logRow(l) {
           '<button type="submit" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-400 hover:bg-slate-500 text-white">Dismiss</button>' +
         '</form>' +
       '</div>'
-    : '<span class="text-xs text-slate-400">' + (l.reviewed_at ? fmtDate(l.reviewed_at) : '-') + '</span>';
+    : '<span class="text-xs text-slate-500">' + (l.reviewed_at ? fmtDate(l.reviewed_at) : '-') + '</span>';
 
   return '<tr class="hover:bg-slate-50 align-top">' +
     '<td class="px-6 py-4"><a href="/admin/users/' + l.user_id + '" class="font-semibold text-blue-600 hover:underline">' + userLabel + '</a></td>' +
     '<td class="px-6 py-4">' + riskBadge(l.risk_level) + '</td>' +
     '<td class="px-6 py-4 text-sm text-slate-600 max-w-md">' + escapeHtml(l.reason) + '</td>' +
     '<td class="px-6 py-4">' + statusBadge(l.status) + '</td>' +
-    '<td class="px-6 py-4 text-xs text-slate-400">' + fmtDate(l.created_at) + '</td>' +
+    '<td class="px-6 py-4 text-xs text-slate-500">' + fmtDate(l.created_at) + '</td>' +
     '<td class="px-6 py-4 text-center">' + actions + '</td>' +
   '</tr>';
 }
-const rows = (logs || []).map(logRow).join('') || '<tr><td colspan="6" class="px-6 py-10 text-center text-slate-400">' + t("afl_no_flags") + '</td></tr>';
+const rows = (logs || []).map(logRow).join('') || '<tr><td colspan="6" class="px-6 py-10 text-center text-slate-500">' + t("afl_no_flags") + '</td></tr>';
 const f = filters || {};
 function qs(overrides) {
   const merged = Object.assign({ risk_level: f.risk_level, status: f.status, user_id: f.user_id, from: f.from, to: f.to }, overrides);
