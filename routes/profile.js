@@ -30,7 +30,7 @@ const { getShareStatus, claimShare } = require('../services/social');
 const { getLeaderboard, getPastContests } = require('../services/contest');
 const businessTime = require('../utils/businessTime');
 const { getRewardStatus, claimRedPacket, claimGoldenEgg } = require('../services/redpacket');
-const { getRewardBadges } = require('../services/rewardBadges');
+const { getRewardBadges, getRewardBadgesCached } = require('../services/rewardBadges');
 
 
 // PIN তৈরি/পরিবর্তন/রিসেট — প্রতি ইউজারে ১৫ মিনিটে সর্বোচ্চ ৬ বার (ব্রুট-ফোর্স ঠেকাতে)।
@@ -524,6 +524,29 @@ router.get('/rewards', isAuth, requireFeature('daily_rewards'), async (req, res)
   } catch (err) {
     console.error('rewards page error:', err.message);
     res.render('profile/rewards', { user: req.session.user, reward: null });
+  }
+});
+
+// ==================== ক্লেইম-যোগ্য পুরস্কারের ব্যাজ (সদস্য সেন্টার ও প্রমোশন আইকন) ====================
+// শুধু-পড়া: বিদ্যমান status ফাংশন দিয়ে গণনা; ১০ সেকেন্ড ক্যাশ; ইউজার/IP-ভিত্তিক rate-limit।
+const rewardBadgesLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => (req.session && req.session.user ? String(req.session.user.id) : ipKeyGenerator(req.ip)),
+  handler: (req, res) => res.status(429).json({ ok: false, message: req.t('profile_msg_30') })
+});
+
+router.get('/reward-badges', isAuth, rewardBadgesLimiter, async (req, res) => {
+  try {
+    const userId = req.session.user.id;
+    const data = await getRewardBadgesCached(userId); // ১০ সেকেন্ড ক্যাশ
+    res.set('Cache-Control', 'no-store');
+    res.json({ ok: true, items: data.items, total: data.total });
+  } catch (err) {
+    console.error('reward-badges error:', err.message);
+    res.status(500).json({ ok: false, message: req.t('common_retry_error_plain') });
   }
 });
 

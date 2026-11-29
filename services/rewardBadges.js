@@ -46,4 +46,22 @@ async function getRewardBadges(userId) {
   return { items, total };
 }
 
-module.exports = { getRewardBadges };
+// ১০ সেকেন্ডের ইন-প্রসেস ক্যাশ (প্রতি ইউজার; Redis না থাকলেও কাজ করে; সর্বোচ্চ ২০০০ এন্ট্রি)
+const TTL_MS = 10 * 1000;
+const MAX_ENTRIES = 2000;
+const memo = new Map();
+
+async function getRewardBadgesCached(userId) {
+  const now = Date.now();
+  const hit = memo.get(userId);
+  if (hit && hit.exp > now) return hit.data;
+  const data = await getRewardBadges(userId);
+  if (memo.size >= MAX_ENTRIES) {
+    for (const [k, v] of memo) { if (v.exp <= now) memo.delete(k); }
+    if (memo.size >= MAX_ENTRIES) memo.delete(memo.keys().next().value);
+  }
+  memo.set(userId, { exp: now + TTL_MS, data });
+  return data;
+}
+
+module.exports = { getRewardBadges, getRewardBadgesCached };
