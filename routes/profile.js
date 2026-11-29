@@ -15,6 +15,7 @@ const { isAuth } = require('../middleware/auth');
 const { walletKindMatchesName } = require('../utils/walletKind');
 const bcrypt = require('bcryptjs');
 const { getTodayReward, claimDailyReward } = require('../services/dailyReward');
+const { hasApprovedDeposit } = require('../services/depositGate');
 const { getReferralStats, buildShareLinks } = require('../services/referral');
 const { getReferralFunnel } = require('../services/referralClicks');
 const { getCashbackStatus, claimCashback } = require('../services/cashback');
@@ -590,6 +591,68 @@ router.post('/daily-rewards/golden-egg/claim', isAuth, requireFeature('daily_rew
   }
 });
 
+
+// রিসেটের বাকি সেকেন্ড (Asia/Dhaka রাত ১২টা) — সার্ভারের ঘড়ি থেকে, শুধু SELECT; কাউন্টডাউন মোডালের জন্য
+let _resetCache = { at: 0, sec: 0 };
+router.get('/api/reward-reset', isAuth, claimLimiter, async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const now = Date.now();
+    if (now - _resetCache.at < 10000) {
+      const left = Math.max(0, _resetCache.sec - Math.floor((now - _resetCache.at) / 1000));
+      return res.json({ ok: true, secondsLeft: left });
+    }
+    const r = await pool.query(
+      "SELECT EXTRACT(EPOCH FROM ((date_trunc('day', now() AT TIME ZONE 'Asia/Dhaka') + interval '1 day') - (now() AT TIME ZONE 'Asia/Dhaka')))::int AS sec"
+    );
+    const sec = Math.max(0, parseInt(r.rows[0].sec, 10) || 0);
+    _resetCache = { at: now, sec };
+    res.json({ ok: true, secondsLeft: sec });
+  } catch (err) {
+    console.error('reward-reset error:', err.message);
+    res.json({ ok: false });
+  }
+});
+
+// মোডালের শুধু-পড়া স্ট্যাটাস: হুইল (ঘরের অঙ্ক + আজ স্পিন সম্ভব কিনা) — কোনো লেখা/ক্লেইম নেই
+router.get('/api/wheel-status', isAuth, requireFeature('lucky_wheel'), claimLimiter, async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const st = await canSpin(req.session.user.id);
+    res.json({ ok: true, segments: getSegments(), canSpin: !!st.canSpin, locked: !!st.locked, spunToday: st.prize != null });
+  } catch (err) {
+    console.error('wheel-status error:', err.message);
+    res.json({ ok: false });
+  }
+});
+
+// মোডালের শুধু-পড়া স্ট্যাটাস: দৈনিক টার্নওভার টিয়ার (বিদ্যমান getTodayReward) — ১০ সেকেন্ড ইউজার-ভিত্তিক ক্যাশ
+const _dailyCache = new Map();
+router.get('/api/daily-turnover', isAuth, requireFeature('daily_rewards'), claimLimiter, async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const uid = req.session.user.id;
+    const hit = _dailyCache.get(uid);
+    if (!req.query.fresh && hit && Date.now() - hit.at < 10000) return res.json(hit.body);
+    const r = await getTodayReward(uid);
+    const depositOk = await hasApprovedDeposit(uid); // ক্লেইমের একই ডিপোজিট-শর্ত (শুধু-পড়া)
+    const body = {
+      ok: true,
+      depositOk: !!depositOk,
+      turnover: r.turnover,
+      claimed: !!r.claimed,
+      claimedAmount: r.claimedAmount || 0,
+      currentTier: r.currentTier ? { min: Number(r.currentTier.min_turnover), bonus: Number(r.currentTier.bonus_amount) } : null,
+      nextTier: r.nextTier ? { min: Number(r.nextTier.min_turnover), bonus: Number(r.nextTier.bonus_amount) } : null
+    };
+    if (_dailyCache.size > 5000) _dailyCache.clear();
+    _dailyCache.set(uid, { at: Date.now(), body });
+    res.json(body);
+  } catch (err) {
+    console.error('daily-turnover error:', err.message);
+    res.json({ ok: false });
+  }
+});
 
 // ==================== ক্যাশবক ====================
 router.get('/cashback', isAuth, requireFeature('cashback'), async (req, res) => {
