@@ -107,6 +107,8 @@
       var bar = state.progEl.querySelector('i');
       requestAnimationFrame(function () { bar.style.width = pct + '%'; });
     },
+    setClaimVisible: function (v) { if (state) { state.claimEl.hidden = !v; if (!v) state.reasonEl.textContent = ''; } },
+    setNote: function (t) { if (state) state.noteEl.textContent = t || ''; },
     setArt: function (html) { if (state) state.artEl.innerHTML = html; },
     setBody: function (text) { if (state) state.bodyEl.textContent = text; },
     setClaim: function (enabled, reason, label) {

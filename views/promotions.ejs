@@ -43,6 +43,20 @@
     <h1 class="dz54-3"><%= t.promotions_title %></h1>
   </div>
 
+  <!-- Reward cards (open as modals) -->
+  <div class="rf-wrap">
+    <h2 class="rf-title"><%= t.rm_section_title %></h2>
+    <% var rfLogin = locals.user ? '' : ' data-login="1"'; %>
+    <div class="rf-grid">
+      <button type="button" class="rf-card" data-reward-modal="wheel"<%- rfLogin %>><span class="rf-dot" data-rf-dot="wheel" hidden></span><span class="rf-ico">🎡</span><span class="rf-name"><%= t.rm_wheel_title %></span><span class="rf-cd" data-rf-cd></span></button>
+      <button type="button" class="rf-card" data-reward-modal="egg"<%- rfLogin %>><span class="rf-dot" data-rf-dot="egg" hidden></span><span class="rf-ico">🥚</span><span class="rf-name"><%= t.rm_egg_title %></span><span class="rf-cd" data-rf-cd></span></button>
+      <button type="button" class="rf-card" data-reward-modal="red"<%- rfLogin %>><span class="rf-dot" data-rf-dot="red" hidden></span><span class="rf-ico">🧧</span><span class="rf-name"><%= t.rm_red_title %></span><span class="rf-cd" data-rf-cd></span></button>
+      <button type="button" class="rf-card" data-reward-modal="daily"<%- rfLogin %>><span class="rf-ico">🏆</span><span class="rf-name"><%= t.rm_daily_title %></span></button>
+      <button type="button" class="rf-card" data-reward-modal="vip"<%- rfLogin %>><span class="rf-ico">👑</span><span class="rf-name"><%= t.rm_vip_title %></span></button>
+    </div>
+    <% if (!locals.user) { %><div class="dz54-10"><%= t.rm_login_required %></div><% } %>
+  </div>
+
   <div class="dz54-4">
     <!-- Promotions Grid -->
     <div class="im54-1">
@@ -106,4 +120,9 @@
 
 </div>
 
+<link rel="stylesheet" href="/css/reward-modal.css">
+<% var rmKeys = ['rm_close','rm_claim','rm_hours','rm_minutes','rm_seconds','rm_can_claim_again','rm_claimed','rm_loading','rm_error','rm_server_error','rm_locked_deposit','rm_next_reward','rm_won','rm_try_again','rm_wheel_title','rm_wheel_desc','rm_wheel_left','rm_wheel_done','rm_egg_title','rm_egg_desc','rm_red_title','rm_red_desc','rm_red_open','rm_daily_title','rm_daily_progress','rm_daily_next','rm_daily_top','rm_daily_not_yet','rm_vip_title','rm_vip_turnover','rm_vip_to_next','rm_vip_max']; var rmL = {}; rmKeys.forEach(function (k) { rmL[k] = t[k]; }); %>
+<script type="application/json" id="rm-labels"><%- jsonScriptSafe(rmL) %></script>
+<script src="/js/reward-modal.js"></script>
+<script src="/js/reward-flows.js"></script>
 <%- include('partials/bottom-nav') %>
