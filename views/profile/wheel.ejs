@@ -29,6 +29,11 @@
   .fa-go-btn{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:64px;height:64px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff8a8a,#c81d1d);border:3px solid #ffe08a;color:#fff;font-weight:800;font-size:16px;cursor:pointer;z-index:5;box-shadow:0 4px 12px rgba(0,0,0,.5);}
   .fa-go-btn:disabled{opacity:.5;cursor:default;}
   .fa-pointer{position:absolute;top:-10px;left:50%;transform:translateX(-50%);z-index:10;font-size:34px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));}
+  .fa-win-modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:9999;}
+  .fa-win-modal.show{display:flex;}
+  .fa-win-box{background:#fff9e8;color:#7a3e00;border:3px solid #ffd06b;border-radius:16px;padding:24px 28px;max-width:300px;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.5);}
+  .fa-win-text{font-size:22px;font-weight:800;margin-bottom:16px;}
+  .fa-win-ok{background:linear-gradient(180deg,#ff6b6b,#d61f1f);color:#fff;border:0;border-radius:24px;padding:10px 28px;font-size:16px;font-weight:700;cursor:pointer;}
 </style>
 <div class="container dz69-1">
   <%- include('../partials/flash') %>
@@ -95,8 +100,9 @@
 
 </div>
 
+<div class="fa-win-modal" id="winModal" role="dialog" aria-live="polite"><div class="fa-win-box"><div class="fa-win-text" id="winText"></div><button type="button" class="fa-win-ok" id="winOk">ঠিক আছে</button></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/canvas-confetti/1.9.3/confetti.browser.min.js"></script>
-<script type="application/json" id="profile-wheelConfig"><%- jsonScriptSafe({ segmentCount: Number(locals.segmentCount) || 12 }) %></script>
+<script type="application/json" id="profile-wheelConfig"><%- jsonScriptSafe({ segmentCount: Number(locals.segmentCount) || 12, segments: Array.isArray(locals.segments) ? locals.segments.map(Number) : [] }) %></script>
 <script src="/js/views/profile-wheel.js"></script>
 <%- include('../partials/bottom-nav') %>
 </body></html>

@@ -13,6 +13,11 @@ async function makeUser() {
   });
   const res = await pool.query('UPDATE users SET coins = 0, last_bonus_date = NULL WHERE username = $1 RETURNING id', [username]);
   if (!res.rows[0]) throw new Error('টেস্ট ইউজার তৈরি হয়নি');
+  // ডিপোজিট-গেট ফিক্সচার: ইউজারের একটি approved ডিপোজিট
+  await pool.query(
+    `INSERT INTO payment_requests (user_id, type, method, amount, transaction_id, status) VALUES ($1, 'deposit', 'bkash', 1000, $2, 'approved')`,
+    [res.rows[0].id, 'FX' + Date.now() + Math.random().toString(36).slice(2, 8)]
+  );
   const page = await agent.get('/profile');
   return { agent, id: res.rows[0].id, csrf: extractCsrfToken(page.text) };
 }

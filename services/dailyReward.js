@@ -7,6 +7,7 @@ const { pool } = require('../db');
 const { createBonus } = require('./turnover');
 const { t } = require('../utils/i18n');
 const businessTime = require('../utils/businessTime');
+const { hasApprovedDeposit } = require('./depositGate');
 
 // আজকের ব্যবসায়িক দিন (Asia/Dhaka) — YYYY-MM-DD
 function today() {
@@ -72,6 +73,12 @@ async function claimDailyReward(userId, lang = 'bn') {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+
+    // ডিপোজিট-গেট: কোনো approved ডিপোজিট না থাকলে টিয়ার ক্লেইম বাতিল
+    if (!(await hasApprovedDeposit(userId, client))) {
+      await client.query('ROLLBACK');
+      return { success: false, message: t(lang, 'reward_deposit_required') };
+    }
 
     // আজকের রো লক করা (race condition প্রতিরোধ)
     const r = await client.query(

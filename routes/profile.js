@@ -29,6 +29,7 @@ const { getShareStatus, claimShare } = require('../services/social');
 const { getLeaderboard, getPastContests } = require('../services/contest');
 const businessTime = require('../utils/businessTime');
 const { getRewardStatus, claimRedPacket, claimGoldenEgg } = require('../services/redpacket');
+const { getRewardBadges, getRewardBadgesCached } = require('../services/rewardBadges');
 
 
 // PIN তৈরি/পরিবর্তন/রিসেট — প্রতি ইউজারে ১৫ মিনিটে সর্বোচ্চ ৬ বার (ব্রুট-ফোর্স ঠেকাতে)।
@@ -498,10 +499,36 @@ router.get('/rewards', isAuth, requireFeature('daily_rewards'), async (req, res)
       const earned = all.filter(b => b.earned);
       badgesPreview = { totalCount: all.length, earnedCount: earned.length, earned: earned.slice(0, 6) };
     } catch (e) { console.error('rewards badges preview error:', e.message); }
-    res.render('profile/rewards', { user: req.session.user, reward, badgesPreview });
+    // ক্লেইম বাকি আইটেমের হাইলাইট — ঐচ্ছিক, ব্যর্থ হলে পেজ ভাঙে না
+    let rewardBadges;
+    try { rewardBadges = await getRewardBadges(req.session.user.id); } catch (e) { console.error('rewards badges error:', e.message); }
+    res.render('profile/rewards', { user: req.session.user, reward, badgesPreview, rewardBadges });
   } catch (err) {
     console.error('rewards page error:', err.message);
     res.render('profile/rewards', { user: req.session.user, reward: null });
+  }
+});
+
+// ==================== ক্লেইম-যোগ্য পুরস্কারের ব্যাজ (সদস্য সেন্টার ও প্রমোশন আইকন) ====================
+// শুধু-পড়া: বিদ্যমান status ফাংশন দিয়ে গণনা; ১০ সেকেন্ড ক্যাশ; ইউজার/IP-ভিত্তিক rate-limit।
+const rewardBadgesLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => (req.session && req.session.user ? String(req.session.user.id) : ipKeyGenerator(req.ip)),
+  handler: (req, res) => res.status(429).json({ ok: false, message: req.t('profile_msg_30') })
+});
+
+router.get('/reward-badges', isAuth, rewardBadgesLimiter, async (req, res) => {
+  try {
+    const userId = req.session.user.id;
+    const data = await getRewardBadgesCached(userId); // ১০ সেকেন্ড ক্যাশ
+    res.set('Cache-Control', 'no-store');
+    res.json({ ok: true, items: data.items, total: data.total });
+  } catch (err) {
+    console.error('reward-badges error:', err.message);
+    res.status(500).json({ ok: false, message: req.t('common_retry_error_plain') });
   }
 });
 
