@@ -26,8 +26,18 @@
   const redStatusEl = document.getElementById('redCardStatus');
   const redBtn = document.getElementById('redCardBtn');
 
+  // ক্লেইম-যোগ্য হলে লাল ডট + স্পন্দিত বোতাম; ক্লেইম/লক হলে ধূসর (শুধু দেখানো)
+  function highlight(btn, dotId, claimable) {
+    const dot = document.getElementById(dotId);
+    if (dot) dot.hidden = !claimable;
+    btn.classList.toggle('rw-claim', claimable);
+    btn.classList.toggle('rw-gray', !claimable);
+  }
+
   function applyStatus(status) {
     if (!status) return;
+    highlight(eggBtn, 'goldenEggDot', !status.goldenEgg.claimed && !status.goldenEgg.locked);
+    highlight(redBtn, 'redCardDot', !status.redPacket.claimed && !status.redPacket.locked);
     if (status.goldenEgg.claimed) {
       eggStatusEl.textContent = 'আজকেরটা নেওয়া হয়ে গেছে ✅';
       eggBtn.disabled = true; eggBtn.textContent = 'নেওয়া হয়েছে';
@@ -81,7 +91,7 @@
             eggResult.style.display = 'block';
             if (res.ok) {
               eggResult.textContent = '🎉 আপনি ' + res.amount + ' টাকা জিতেছেন!';
-              eggBtn.disabled = true; eggBtn.textContent = 'নেওয়া হয়েছে';
+              eggBtn.disabled = true; eggBtn.textContent = 'নেওয়া হয়েছে'; highlight(eggBtn, 'goldenEggDot', false);
               eggStatusEl.textContent = 'আজকেরটা নেওয়া হয়ে গেছে ✅';
             } else {
               eggResult.textContent = res.message || 'সমস্যা হয়েছে।';
@@ -106,7 +116,7 @@
       .then(function (res) {
         if (res.ok) {
           redStatusEl.textContent = '🎉 আপনি ' + res.amount + ' টাকা জিতেছেন!';
-          redBtn.textContent = 'নেওয়া হয়েছে';
+          redBtn.textContent = 'নেওয়া হয়েছে'; highlight(redBtn, 'redCardDot', false);
         } else {
           redStatusEl.textContent = res.message || 'সমস্যা হয়েছে।';
           redBtn.disabled = false;

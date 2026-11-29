@@ -22,7 +22,9 @@ const DEFAULTS = {
   referral_commission_tier1_percent: '0',
   referral_commission_tier2_percent: '0',
   referral_commission_tier3_percent: '0',
-  referral_loss_commission_percent: '0.8'
+  referral_loss_commission_percent: '0.8',
+  // বাজি-গোনা মিশনে গোনার ন্যূনতম বাজির অঙ্ক (টাকা)
+  mission_min_bet_stake: '100'
 };
 
 async function fetchFromDb() {

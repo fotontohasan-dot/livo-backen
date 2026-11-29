@@ -31,6 +31,11 @@ async function makeUser() {
   const r = await pool.query(
     `INSERT INTO users (username, phone, password, coins) VALUES ($1, $2, 'x', 0) RETURNING id`,
     [`cb${tag}`, `017${String(Date.now()).slice(-7)}${seq}`.slice(0, 11)]);
+  // ডিপোজিট-গেট ফিক্সচার: ইউজারের একটি approved ডিপোজিট
+  await pool.query(
+    `INSERT INTO payment_requests (user_id, type, method, amount, transaction_id, status) VALUES ($1, 'deposit', 'bkash', 1000, $2, 'approved')`,
+    [r.rows[0].id, 'FX' + Date.now() + Math.random().toString(36).slice(2, 8)]
+  );
   created.push(r.rows[0].id);
   return r.rows[0].id;
 }
@@ -103,7 +108,7 @@ describe('cashback — গতকাল (পড়া) লেখার একই 
 describe('periodicReward — BD তারিখ', () => {
   test('সাপ্তাহিক: ৭ দিনের উইন্ডো ও weekKey BD দিন ধরে', async () => {
     const u = await makeUser();
-    await seed(u, '2026-03-04', 1000, 0, 'sports'); // BD আজ-৭ — ভেতরে
+    await seed(u, '2026-03-04', 20000, 19000, 'sports'); // BD আজ-৭ — ভেতরে (টার্নওভার ২০,০০০, নিট লস ১,০০০ — ০.৫% সীমা ১০০)
     await seed(u, '2026-03-03', 5000, 0, 'casino'); // বাইরে
     const st = await at(AFTER, () => periodic.getWeeklyStatus(u));
     expect(st.netLoss).toBe(1000);
@@ -125,7 +130,7 @@ describe('periodicReward — BD তারিখ', () => {
     const bdApril = await at('2026-03-31T18:30:00Z', () => periodic.getMonthlyStatus(u));
     expect(bdApril.monthKey).toBe('2026-03');
     expect(bdApril.turnover).toBe(60000);
-    expect(bdApril.bonus).toBe(500); // টিয়ার অপরিবর্তিত
+    expect(bdApril.bonus).toBe(300); // টিয়ার ৫০০, তবে যোগ্য টার্নওভারের ০.৫% (৬০,০০০ → ৩০০) সীমা
     const bdMarch = await at('2026-03-31T17:30:00Z', () => periodic.getMonthlyStatus(u));
     expect(bdMarch.monthKey).toBe('2026-02');
   });

@@ -72,6 +72,11 @@
   .pub-nav-promo span { margin-top: 1px; }
 
   /* ছোট রেড নোটিফিকেশন ডট (শুধু প্রমোশনে — কোনো সংখ্যা নেই) */
+  .pub-nav-item .pub-reward-count {
+    position: absolute; top: -6px; right: -8px; min-width: 16px; height: 16px; padding: 0 4px;
+    border-radius: 8px; background: #e53935; color: #fff; font-size: 10px; font-weight: 800;
+    line-height: 16px; text-align: center; border: 2px solid var(--bg-nav); box-sizing: content-box;
+  }
   .pub-nav-dot {
     position: absolute; top: -2px; right: -2px; width: 12px; height: 12px;
     background: var(--red); border-radius: 50%; border: 2px solid var(--bg-nav);
@@ -108,6 +113,7 @@
     <span class="pub-promo-circle">
       <i class="fas fa-gift"></i>
       <span class="pub-nav-dot"></span>
+      <% if (locals.user) { %><span class="pub-reward-count" data-reward-total style="display:none;"></span><% } %>
     </span>
     <span><%= t.nav_promotions %></span>
   </a>

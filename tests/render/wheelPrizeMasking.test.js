@@ -81,7 +81,7 @@ describe('লাকি হুইল — স্পিনের আগে পু�
 
   test('ঘরের সংখ্যা অপরিবর্তিত — ডিজাইন ভাঙেনি', () => {
     // ঘরের সংখ্যা এখন JSON কনফিগে যায়, স্ক্রিপ্টে হার্ডকোড হয় না।
-    expect(scripts(html)).toMatch(/new Array\(cfg\.segmentCount \|\| 12\)/);
+    expect(scripts(html)).toMatch(/new Array\(prizes\.length \|\| cfg\.segmentCount \|\| 12\)/); // ধাপ ২: ঘরের অঙ্ক সার্ভার থেকে
     const cfg = /<script type="application\/json" id="profile-wheelConfig">([\s\S]*?)<\/script>/.exec(html);
     expect(cfg).not.toBeNull();
     expect(JSON.parse(cfg[1]).segmentCount).toBe(getSegments().length);
@@ -89,7 +89,9 @@ describe('লাকি হুইল — স্পিনের আগে পু�
 
   test('ক্যানভাসে পুরস্কারের বদলে নিরপেক্ষ চিহ্ন আঁকা হয়', () => {
     const js = scripts(html);
-    expect(js).toContain("ctx.fillText('?'");
+    // ধাপ ২ (নতুন নিয়ম): ঘরে "?" নয়, সার্ভার-পাঠানো অঙ্ক ৳সহ আঁকা হয়
+    expect(js).not.toContain("ctx.fillText('?'");
+    expect(js).toContain("'\\u09F3' + bn(prize)");
     expect(js).not.toMatch(/segments\[i\]\s*>\s*0/);
   });
 

@@ -7,9 +7,12 @@ const { pool } = require('../db');
 const { createBonus } = require('./turnover');
 const { t } = require('../utils/i18n');
 const businessTime = require('../utils/businessTime');
+const { hasApprovedDeposit } = require('./depositGate');
 
 const WEEKLY_RATE = 0.10;
-const WEEKLY_MAX = 50000;
+const WEEKLY_MAX = 500; // সাপ্তাহিক সর্বোচ্চ ৫০০ (এবং যোগ্য টার্নওভারের ০.৫%)
+const MONTHLY_MAX = 1000; // মাসিক সর্বোচ্চ ১০০০ (এবং যোগ্য টার্নওভারের ০.৫%)
+const TURNOVER_CAP_RATE = 0.005;
 const WEEKLY_MIN = 50; // সর্বনিম ক্লেইম
 
 // মাসিক টিয়ার (গত মাসের মোট বাজি → বোনাস)
@@ -50,6 +53,9 @@ async function getWeeklyStatus(userId) {
   );
   const netLoss = Number(r.rows[0].bet) - Number(r.rows[0].win);
   let amount = netLoss > 0 ? Math.floor(netLoss * WEEKLY_RATE) : 0;
+  // যোগ্য টার্নওভার = একই ৭ দিনের মোট বাজি; রিওয়ার্ড তার ০.৫%-এর বেশি হবে না
+  const turnoverCap = Math.floor(Number(r.rows[0].bet) * TURNOVER_CAP_RATE);
+  if (amount > turnoverCap) amount = turnoverCap;
   if (amount > WEEKLY_MAX) amount = WEEKLY_MAX;
 
   const wk = weekKey();
@@ -68,6 +74,8 @@ async function getWeeklyStatus(userId) {
 }
 
 async function claimWeekly(userId, lang = 'bn') {
+  // ডিপোজিট-গেট: কোনো approved ডিপোজিট না থাকলে বাতিল
+  if (!(await hasApprovedDeposit(userId))) return { success: false, message: t(lang, 'reward_deposit_required') };
   const status = await getWeeklyStatus(userId);
   if (status.claimed) return { success: false, message: t(lang, 'weekly_cashback_already_claimed') };
   if (!status.available) return { success: false, message: t(lang, 'weekly_cashback_below_min').replace('{value}', WEEKLY_MIN) };
@@ -128,6 +136,10 @@ async function getMonthlyStatus(userId) {
   for (const t of MONTHLY_TIERS) {
     if (turnover >= t.min) bonus = t.bonus;
   }
+  // গত মাসের যোগ্য টার্নওভারের ০.৫%-এর বেশি নয়, সর্বোচ্চ ১০০০
+  const monthlyTurnoverCap = Math.floor(turnover * TURNOVER_CAP_RATE);
+  if (bonus > monthlyTurnoverCap) bonus = monthlyTurnoverCap;
+  if (bonus > MONTHLY_MAX) bonus = MONTHLY_MAX;
 
   const claimed = await pool.query(
     `SELECT id FROM periodic_claims WHERE user_id = $1 AND claim_type = 'monthly' AND period_key = $2`,
@@ -145,6 +157,8 @@ async function getMonthlyStatus(userId) {
 }
 
 async function claimMonthly(userId, lang = 'bn') {
+  // ডিপোজিট-গেট: কোনো approved ডিপোজিট না থাকলে বাতিল
+  if (!(await hasApprovedDeposit(userId))) return { success: false, message: t(lang, 'reward_deposit_required') };
   const status = await getMonthlyStatus(userId);
   if (status.claimed) return { success: false, message: t(lang, 'monthly_reward_already_claimed_alt') };
   if (!status.available) return { success: false, message: t(lang, 'monthly_reward_turnover_insufficient') };

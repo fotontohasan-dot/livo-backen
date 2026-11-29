@@ -32,6 +32,11 @@ async function makeUser() {
     `INSERT INTO users (username, phone, password, coins) VALUES ($1, $2, 'x', 0) RETURNING id`,
     [`bd${tag}`, `017${String(Date.now()).slice(-7)}${seq}`.slice(0, 11)]
   );
+  // ডিপোজিট-গেট ফিক্সচার: ইউজারের একটি approved ডিপোজিট
+  await pool.query(
+    `INSERT INTO payment_requests (user_id, type, method, amount, transaction_id, status) VALUES ($1, 'deposit', 'bkash', 1000, $2, 'approved')`,
+    [r.rows[0].id, 'FX' + Date.now() + Math.random().toString(36).slice(2, 8)]
+  );
   created.push(r.rows[0].id);
   return r.rows[0].id;
 }
@@ -158,7 +163,7 @@ describe('missions — BD ব্যবসায়িক দিন ও সপ্
        VALUES ('bd-week-test', 'bet_count', 1, 7, 'weekly') RETURNING id`)).rows[0].id;
     try {
       // সপ্তাহ ৯–১৫ মার্চ (সোম–রবি)। ১৫ মার্চ রবিবার।
-      await at('2026-03-15T17:59:30Z', () => missions.updateMissionProgress(u, 10)); // BD রবি ১৫ মার্চ ২৩:৫৯
+      await at('2026-03-15T17:59:30Z', () => missions.updateMissionProgress(u, 100)); // BD রবি ১৫ মার্চ ২৩:৫৯
       const sun = (await at('2026-03-15T17:59:40Z', () => missions.getMissions(u))).weekly.find(x => x.id === def);
       expect(sun.progress).toBe(1); // এই সপ্তাহের ১৫ মার্চের বেট গোনা হচ্ছে
 

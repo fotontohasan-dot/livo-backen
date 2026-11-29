@@ -62,6 +62,13 @@
   .im76-7 { width: 100%; justify-content: center; font-weight: 700; }
   .im76-8 { display: flex; flex-direction: column; gap: 12px; }
   .im76-9 { display: flex; align-items: center; gap: 12px; }
+  /* ক্লেইম বাকি আইটেমের হাইলাইট: লাল ডট + স্পন্দিত "ক্লেইম করুন"; ক্লেইম হলে/না থাকলে ধূসর (শুধু দেখানো) */
+  .rw-hl { position: relative; }
+  .rw-dot { position: absolute; top: -5px; right: -5px; width: 14px; height: 14px; border-radius: 50%; background: #e53935; border: 2px solid #fff; box-shadow: 0 0 8px rgba(229,57,53,.8); animation: rwPulse 1.2s infinite; z-index: 2; }
+  .rw-claim { background: #e53935 !important; color: #fff !important; animation: rwPulse 1.2s infinite; }
+  .rw-gray { filter: grayscale(1); opacity: .55; }
+  @keyframes rwPulse { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(229,57,53,.7); } 70% { transform: scale(1.06); box-shadow: 0 0 0 8px rgba(229,57,53,0); } 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(229,57,53,0); } }
+  @media (prefers-reduced-motion: reduce) { .rw-dot, .rw-claim { animation: none; } }
 </style>
 
 <%- include('../partials/navbar') %>
@@ -120,6 +127,7 @@
   </a>
   <% } %>
 
+  <% var rb = (typeof rewardBadges !== 'undefined' && rewardBadges && rewardBadges.items) ? rewardBadges.items : {}; %>
   <% if (reward) { %>
     <!-- আজকের টার্নওভার -->
     <div class="card im76-1">
@@ -182,17 +190,19 @@
         <div class="im76-8">
 
           <!-- লাকি হুইল -->
-          <a class="dz75-26" href="/profile/wheel">
+          <a class="dz75-26 rw-hl" href="/profile/wheel">
+            <% if (rb.luckyWheel) { %><span class="rw-dot" data-rw="luckyWheel"></span><% } %>
             <div class="im76-5">🎡</div>
             <div class="im76-6">
               <div class="dz75-11"><%= t.lucky_wheel %></div>
               <div class="dz75-27"><%= t.spin_daily_win_coins %></div>
             </div>
-            <div class="dz75-13"><%= t.spin %></div>
+            <div class="dz75-13 <%= rb.luckyWheel ? 'rw-claim' : 'rw-gray' %>"><%= rb.luckyWheel ? t.claim_reward : t.spin %></div>
           </a>
 
           <!-- সোনার ডিম -->
-          <div class="dz75-28" id="goldenEggCard">
+          <div class="dz75-28 rw-hl" id="goldenEggCard">
+            <span class="rw-dot" id="goldenEggDot" data-rw="goldenEgg"<%- rb.goldenEgg ? '' : ' hidden' %>></span>
             <div class="im76-9">
               <div class="im76-5">🥚</div>
               <div class="im76-6">
@@ -206,7 +216,8 @@
           </div>
 
           <!-- রেড কার্ড -->
-          <div class="dz75-32" id="redCardCard">
+          <div class="dz75-32 rw-hl" id="redCardCard">
+            <span class="rw-dot" id="redCardDot" data-rw="redPacket"<%- rb.redPacket ? '' : ' hidden' %>></span>
             <div class="im76-5">🧧</div>
             <div class="im76-6">
               <div class="dz75-11"><%= t.red_card %></div>
@@ -230,13 +241,14 @@
       <div class="card-body dz75-4">
         <div class="im76-8">
 
-          <a class="dz75-43" href="/profile/loyalty">
+          <a class="dz75-43 rw-hl" href="/profile/loyalty">
+            <% if (rb.loyalty) { %><span class="rw-dot" data-rw="loyalty"></span><% } %>
             <div class="im76-5">💎</div>
             <div class="im76-6">
               <div class="dz75-44"><%= t.loy_title %></div>
               <div class="dz75-45"><%= t.loy_your_points %></div>
             </div>
-            <div class="dz75-46"><%= t.loy_details %></div>
+            <div class="dz75-46 <%= rb.loyalty ? 'rw-claim' : 'rw-gray' %>"><%= rb.loyalty ? t.claim_reward : t.loy_details %></div>
           </a>
 
           <a class="dz75-43" href="/profile/streak">
@@ -248,22 +260,42 @@
             <div class="dz75-46">→</div>
           </a>
 
-          <a class="dz75-43" href="/profile/freebet">
+          <a class="dz75-43 rw-hl" href="/profile/freebet">
+            <% if (rb.freeBet) { %><span class="rw-dot" data-rw="freeBet"></span><% } %>
             <div class="im76-5">🎟️</div>
             <div class="im76-6">
               <div class="dz75-44"><%= t.fb_title %></div>
               <div class="dz75-45"><%= t.fb_sub %></div>
             </div>
-            <div class="dz75-46"><%= t.fb_claim %></div>
+            <div class="dz75-46 <%= rb.freeBet ? 'rw-claim' : 'rw-gray' %>"><%= rb.freeBet ? t.claim_reward : t.fb_claim %></div>
           </a>
 
-          <a class="dz75-43" href="/profile/periodic">
+          <a class="dz75-43 rw-hl" href="/profile/periodic">
+            <% if (rb.periodic) { %><span class="rw-dot" data-rw="periodic"></span><% } %>
             <div class="im76-5">🗓️</div>
             <div class="im76-6">
               <div class="dz75-44"><%= t.per_title %></div>
               <div class="dz75-45"><%= t.per_weekly_cashback %> · <%= t.per_monthly_reward %></div>
             </div>
-            <div class="dz75-46">→</div>
+            <div class="dz75-46 <%= rb.periodic ? 'rw-claim' : 'rw-gray' %>"><%= rb.periodic ? t.claim_reward : '→' %></div>
+          </a>
+
+          <a class="dz75-43 rw-hl" href="/profile/missions">
+            <% if (rb.missions) { %><span class="rw-dot" data-rw="missions"></span><% } %>
+            <div class="im76-5">🎯</div>
+            <div class="im76-6">
+              <div class="dz75-44"><%= t.menu_missions || 'মিশন' %></div>
+            </div>
+            <div class="dz75-46 <%= rb.missions ? 'rw-claim' : 'rw-gray' %>"><%= rb.missions ? t.claim_reward : '→' %></div>
+          </a>
+
+          <a class="dz75-43 rw-hl" href="/profile/cashback">
+            <% if (rb.cashback) { %><span class="rw-dot" data-rw="cashback"></span><% } %>
+            <div class="im76-5">💸</div>
+            <div class="im76-6">
+              <div class="dz75-44">ক্যাশব্যাক</div>
+            </div>
+            <div class="dz75-46 <%= rb.cashback ? 'rw-claim' : 'rw-gray' %>"><%= rb.cashback ? t.claim_reward : '→' %></div>
           </a>
 
           <a class="dz75-43" href="/profile/contest">
