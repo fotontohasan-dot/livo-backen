@@ -613,6 +613,44 @@ router.get('/api/reward-reset', isAuth, claimLimiter, async (req, res) => {
   }
 });
 
+// মোডালের শুধু-পড়া স্ট্যাটাস: হুইল (ঘরের অঙ্ক + আজ স্পিন সম্ভব কিনা) — কোনো লেখা/ক্লেইম নেই
+router.get('/api/wheel-status', isAuth, requireFeature('lucky_wheel'), claimLimiter, async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const st = await canSpin(req.session.user.id);
+    res.json({ ok: true, segments: getSegments(), canSpin: !!st.canSpin, locked: !!st.locked, spunToday: st.prize != null });
+  } catch (err) {
+    console.error('wheel-status error:', err.message);
+    res.json({ ok: false });
+  }
+});
+
+// মোডালের শুধু-পড়া স্ট্যাটাস: দৈনিক টার্নওভার টিয়ার (বিদ্যমান getTodayReward) — ১০ সেকেন্ড ইউজার-ভিত্তিক ক্যাশ
+const _dailyCache = new Map();
+router.get('/api/daily-turnover', isAuth, requireFeature('daily_rewards'), claimLimiter, async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const uid = req.session.user.id;
+    const hit = _dailyCache.get(uid);
+    if (!req.query.fresh && hit && Date.now() - hit.at < 10000) return res.json(hit.body);
+    const r = await getTodayReward(uid);
+    const body = {
+      ok: true,
+      turnover: r.turnover,
+      claimed: !!r.claimed,
+      claimedAmount: r.claimedAmount || 0,
+      currentTier: r.currentTier ? { min: Number(r.currentTier.min_turnover), bonus: Number(r.currentTier.bonus_amount) } : null,
+      nextTier: r.nextTier ? { min: Number(r.nextTier.min_turnover), bonus: Number(r.nextTier.bonus_amount) } : null
+    };
+    if (_dailyCache.size > 5000) _dailyCache.clear();
+    _dailyCache.set(uid, { at: Date.now(), body });
+    res.json(body);
+  } catch (err) {
+    console.error('daily-turnover error:', err.message);
+    res.json({ ok: false });
+  }
+});
+
 // ==================== ক্যাশবক ====================
 router.get('/cashback', isAuth, requireFeature('cashback'), async (req, res) => {
   try {
