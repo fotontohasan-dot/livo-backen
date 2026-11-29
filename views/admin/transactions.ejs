@@ -18,7 +18,7 @@ function txnRow(t) {
     '<td class="px-6 py-4 text-sm">' + fmtDate(t.created_at) + '</td>' +
   '</tr>';
 }
-const rows = (transactions || []).map(txnRow).join('') || '<tr><td colspan="6" class="px-6 py-10 text-center text-slate-400">' + t("atr_no_txn") + '</td></tr>';
+const rows = (transactions || []).map(txnRow).join('') || '<tr><td colspan="6" class="px-6 py-10 text-center text-slate-500">' + t("atr_no_txn") + '</td></tr>';
 %>
 <%- include('partials/admin-layout', { 
     title: 'Transactions Log', 

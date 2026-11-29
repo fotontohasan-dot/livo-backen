@@ -16,7 +16,7 @@
     <h1 class="text-lg font-semibold mb-2">
       <%= typeof t === 'function' ? t('admin_logout_confirm_title') : 'Logout' %>
     </h1>
-    <p class="text-sm text-slate-400 mb-5">
+    <p class="text-sm text-slate-500 mb-5">
       <%= typeof t === 'function' ? t('admin_logout_confirm_body') : 'Are you sure you want to log out?' %>
     </p>
     <form method="POST" action="/admin/logout">
@@ -26,7 +26,7 @@
         <%= typeof t === 'function' ? t('admin_logout_confirm_button') : 'Log out' %>
       </button>
     </form>
-    <a href="/admin" class="inline-block mt-3 text-sm text-slate-400 hover:text-slate-200">
+    <a href="/admin" class="inline-block mt-3 text-sm text-slate-500 hover:text-slate-200">
       <%= typeof t === 'function' ? t('common_cancel') : 'Cancel' %>
     </a>
   </div>

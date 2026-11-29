@@ -15,7 +15,7 @@
   .dz56-10 { color: #10b981; font-size: 12px; }
   .dz56-11 { display: flex; justify-content: space-between; padding: 4px 0; }
   .dz56-12 { color: var(--text-muted); font-size: 13px; }
-  .dz56-13 { color: #ef4444; font-size: 13px; font-weight: bold; }
+  .dz56-13 { color: var(--red-text); font-size: 13px; font-weight: bold; }
   .dz56-14 { display: flex; justify-content: space-between; padding: 4px 0; margin-bottom: 10px; }
   .dz56-15 { color: #10b981; font-size: 13px; font-weight: bold; }
   .dz56-16 { width: 100%; justify-content: center; font-weight: 700; font-size: 13px; padding: 10px; }
@@ -73,11 +73,11 @@
       </div>
       <div class="dz56-11">
         <span class="dz56-12"><%= t('cb_net_loss') %></span>
-        <span class="dz56-13"><%= Number(c.netLoss).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %> টাকা</span>
+        <span class="dz56-13"><%= Number(c.netLoss).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %> <%= t('taka') %></span>
       </div>
       <div class="dz56-14">
         <span class="dz56-12"><%= t('cb_cashback_5') %></span>
-        <span class="dz56-15"><%= Number(c.amount).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %> টাকা</span>
+        <span class="dz56-15"><%= Number(c.amount).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %> <%= t('taka') %></span>
       </div>
       <% if (c.available) { %>
         <form action="/profile/cashback/claim" method="POST">
@@ -97,11 +97,11 @@
       <div class="dz56-19">📊 <%= t('cb_summary') %></div>
       <div class="dz56-20">
         <span class="dz56-12"><%= t('cb_weekly_total') %></span>
-        <span class="dz56-21"><%= Number(cashback.weekly.cashbackEarned).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %> টাকা</span>
+        <span class="dz56-21"><%= Number(cashback.weekly.cashbackEarned).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %> <%= t('taka') %></span>
       </div>
       <div class="dz56-22">
         <span class="dz56-12"><%= t('cb_monthly_total') %></span>
-        <span class="dz56-21"><%= Number(cashback.monthly.cashbackEarned).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %> টাকা</span>
+        <span class="dz56-21"><%= Number(cashback.monthly.cashbackEarned).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %> <%= t('taka') %></span>
       </div>
     </div>
 

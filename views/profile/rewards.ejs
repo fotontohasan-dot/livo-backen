@@ -238,7 +238,7 @@
          কার্ড ও অ্যাচিভমেন্ট প্রিভিউতে), বাকি ৫টা (Loyalty, Daily Streak,
          Free Bet, Periodic Reward, Contest) এখানে যোগ করা হলো। -->
     <div class="card im76-1">
-      <div class="card-header">আরও রিওয়ার্ড ও ফিচার</div>
+      <div class="card-header"><%= t('rewards_more_features') %></div>
       <div class="card-body dz75-4">
         <div class="im76-8">
 
@@ -285,7 +285,7 @@
             <% if (rb.missions) { %><span class="rw-dot" data-rw="missions"></span><% } %>
             <div class="im76-5">🎯</div>
             <div class="im76-6">
-              <div class="dz75-44"><%= t.menu_missions || 'মিশন' %></div>
+              <div class="dz75-44"><%= t.menu_missions || t('missions_title_fallback') %></div>
             </div>
             <div class="dz75-46 <%= rb.missions ? 'rw-claim' : 'rw-gray' %>"><%= rb.missions ? t.claim_reward : '→' %></div>
           </a>
@@ -294,7 +294,7 @@
             <% if (rb.cashback) { %><span class="rw-dot" data-rw="cashback"></span><% } %>
             <div class="im76-5">💸</div>
             <div class="im76-6">
-              <div class="dz75-44">ক্যাশব্যাক</div>
+              <div class="dz75-44"><%= t('cb_title') %></div>
             </div>
             <div class="dz75-46 <%= rb.cashback ? 'rw-claim' : 'rw-gray' %>"><%= rb.cashback ? t.claim_reward : '→' %></div>
           </a>

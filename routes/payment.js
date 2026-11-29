@@ -10,6 +10,7 @@ const trxIds = require('../services/transactionId');
 const rbac = require('../services/rbac');
 const { logEvent: logAuditEvent } = require('../services/auditLog');
 const { publicMessage } = require('../utils/safeError');
+const { userLang, tf } = require('../utils/i18n');
 const businessTime = require('../utils/businessTime');
 const { requireFeature } = require('../middleware/featureGate');
 const { verifyPin, getPinStatus } = require('../services/withdrawPin');
@@ -829,14 +830,15 @@ async function creditApprovedDeposit(client, request) {
 
   await client.query(`UPDATE payment_requests SET status='approved', updated_at=NOW() WHERE id=$1`, [request.id]);
 
+  const nLang = await userLang(client, request.user_id);
   const message = request.type === 'deposit'
     ? (bonusGiven > 0
-      ? `আপনার ${request.amount} টাকার ডিপোজিট + ${bonusGiven} বোনাস যোগ হয়েছে! (টার্নওভার প্রযোজ্য)`
-      : `আপনার ${request.amount} টাকার ডিপোজিট অনুমোদন হয়েছে!`)
-    : `আপনার ${request.amount} টাকার উইথড্র অনুমোদন হয়েছে!`;
+      ? tf(nLang, 'notif_deposit_bonus_added', { amount: request.amount, bonus: bonusGiven })
+      : tf(nLang, 'notif_deposit_approved', { amount: request.amount }))
+    : tf(nLang, 'notif_withdraw_approved', { amount: request.amount });
   const notifRes = await client.query(
     `INSERT INTO notifications (user_id, title, message, type) VALUES ($1, $2, $3, 'success') RETURNING *`,
-    [request.user_id, 'পেমেন্ট অনুমোদন', message]
+    [request.user_id, tf(nLang, 'notif_payment_approved_title'), message]
   );
 
   return { bonusGiven, notification: notifRes.rows[0] };
@@ -888,10 +890,11 @@ async function rejectPaymentRequestById(id) {
       );
     }
     await client.query(`UPDATE payment_requests SET status='rejected', updated_at=NOW() WHERE id=$1`, [id]);
-    const message = `আপনার ${request.amount} টাকার রিকোয়েস্ট বাতিল হয়েছে।`;
+    const nLang = await userLang(client, request.user_id);
+    const message = tf(nLang, 'notif_request_cancelled', { amount: request.amount });
     const notifRes = await client.query(
       `INSERT INTO notifications (user_id, title, message, type) VALUES ($1, $2, $3, 'error') RETURNING *`,
-      [request.user_id, 'পেমেন্ট বাতিল', message]
+      [request.user_id, tf(nLang, 'notif_payment_rejected_title'), message]
     );
     await client.query('COMMIT');
     return { success: true, request, notification: notifRes.rows[0] };

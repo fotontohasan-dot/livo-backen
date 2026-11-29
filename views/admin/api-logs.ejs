@@ -12,8 +12,8 @@ function statusBadge(code) {
 }
 function logRow(l) {
   return '<tr class="hover:bg-slate-50 align-top">' +
-    '<td class="px-6 py-4 text-xs text-slate-400">#' + l.id + '</td>' +
-    '<td class="px-6 py-4 text-xs text-slate-400">' + fmtDate(l.created_at) + '</td>' +
+    '<td class="px-6 py-4 text-xs text-slate-500">#' + l.id + '</td>' +
+    '<td class="px-6 py-4 text-xs text-slate-500">' + fmtDate(l.created_at) + '</td>' +
     '<td class="px-6 py-4"><span class="px-2 py-0.5 text-xs font-bold rounded bg-indigo-50 text-indigo-600 border border-indigo-200">' + escapeHtml(l.method) + '</span></td>' +
     '<td class="px-6 py-4 text-xs font-mono text-slate-600 max-w-xs truncate" title="' + escapeHtml(l.endpoint) + '">' + escapeHtml(l.endpoint) + '</td>' +
     '<td class="px-6 py-4">' + statusBadge(l.status_code) + '</td>' +
@@ -23,11 +23,11 @@ function logRow(l) {
     '<td class="px-6 py-4 text-xs text-slate-500">' + escapeHtml(l.api_key_name || (l.api_key_id ? '#' + l.api_key_id : '-')) + '</td>' +
   '</tr>';
 }
-const rows = (logs || []).map(logRow).join('') || '<tr><td colspan="9" class="px-6 py-10 text-center text-slate-400">' + t("aap_no_logs") + '</td></tr>';
+const rows = (logs || []).map(logRow).join('') || '<tr><td colspan="9" class="px-6 py-10 text-center text-slate-500">' + t("aap_no_logs") + '</td></tr>';
 const f = filters || {};
 const a = analytics || { total_requests: 0, success_count: 0, error_count: 0, avg_response_ms: 0, max_response_ms: 0 };
 const qsString = Object.keys(f).map(k => k + '=' + encodeURIComponent(f[k] || '')).join('&');
-const topKeysHtml = (topKeys || []).map(k => '<div class="flex justify-between text-sm py-1.5 border-b border-slate-100"><span class="text-slate-600">' + escapeHtml(k.name) + '</span><span class="font-semibold text-slate-800">' + k.request_count + '</span></div>').join('') || '<div class="text-xs text-slate-400 py-2">কোনো ডেটা নেই</div>';
+const topKeysHtml = (topKeys || []).map(k => '<div class="flex justify-between text-sm py-1.5 border-b border-slate-100"><span class="text-slate-600">' + escapeHtml(k.name) + '</span><span class="font-semibold text-slate-800">' + k.request_count + '</span></div>').join('') || '<div class="text-xs text-slate-500 py-2">' + t('adm_no_data') + '</div>';
 %>
 <%- include('partials/admin-layout', {
     title: 'API Usage Logs',
@@ -40,11 +40,11 @@ const topKeysHtml = (topKeys || []).map(k => '<div class="flex justify-between t
     </div>
 
     <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-400 uppercase font-medium">Total Requests</div><div class="text-2xl font-bold text-slate-700 mt-1">${a.total_requests || 0}</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-400 uppercase font-medium">Success (2xx)</div><div class="text-2xl font-bold text-emerald-600 mt-1">${a.success_count || 0}</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-400 uppercase font-medium">Errors (4xx+)</div><div class="text-2xl font-bold text-red-600 mt-1">${a.error_count || 0}</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-400 uppercase font-medium">Avg Response</div><div class="text-2xl font-bold text-slate-700 mt-1">${Math.round(a.avg_response_ms || 0)}ms</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-400 uppercase font-medium">Max Response</div><div class="text-2xl font-bold text-slate-700 mt-1">${a.max_response_ms || 0}ms</div></div>
+        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Total Requests</div><div class="text-2xl font-bold text-slate-700 mt-1">${a.total_requests || 0}</div></div>
+        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Success (2xx)</div><div class="text-2xl font-bold text-emerald-600 mt-1">${a.success_count || 0}</div></div>
+        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Errors (4xx+)</div><div class="text-2xl font-bold text-red-600 mt-1">${a.error_count || 0}</div></div>
+        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Avg Response</div><div class="text-2xl font-bold text-slate-700 mt-1">${Math.round(a.avg_response_ms || 0)}ms</div></div>
+        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Max Response</div><div class="text-2xl font-bold text-slate-700 mt-1">${a.max_response_ms || 0}ms</div></div>
     </div>
 
     <div class="bg-white rounded-3xl border border-slate-100 p-6">

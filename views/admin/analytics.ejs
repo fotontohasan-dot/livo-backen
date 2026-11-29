@@ -78,10 +78,10 @@
       </div>
 
       <div class="grid">
-        <div class="card"><div class="label"><%= t('admin_stat_total_deposit') %></div><div class="val">৳<%= Number(data.depositWithdraw.total_deposit).toLocaleString() %></div><div class="sub"><%= data.depositWithdraw.deposit_count %>টি লেনদেন</div></div>
-        <div class="card"><div class="label"><%= t('admin_stat_total_withdraw') %></div><div class="val">৳<%= Number(data.depositWithdraw.total_withdraw).toLocaleString() %></div><div class="sub"><%= data.depositWithdraw.withdraw_count %>টি লেনদেন</div></div>
+        <div class="card"><div class="label"><%= t('admin_stat_total_deposit') %></div><div class="val">৳<%= Number(data.depositWithdraw.total_deposit).toLocaleString() %></div><div class="sub"><%= t('adm_txn_count').replace('{n}', data.depositWithdraw.deposit_count) %></div></div>
+        <div class="card"><div class="label"><%= t('admin_stat_total_withdraw') %></div><div class="val">৳<%= Number(data.depositWithdraw.total_withdraw).toLocaleString() %></div><div class="sub"><%= t('adm_txn_count').replace('{n}', data.depositWithdraw.withdraw_count) %></div></div>
         <div class="card"><div class="label"><%= t('admin_stat_pending_payments') %></div><div class="val"><%= data.depositWithdraw.pending_count %></div></div>
-        <div class="card"><div class="label"><%= t('admin_stat_total_staked') %></div><div class="val">৳<%= Number(data.betStats.total_staked).toLocaleString() %></div><div class="sub"><%= data.betStats.total_bets %>টি বেট</div></div>
+        <div class="card"><div class="label"><%= t('admin_stat_total_staked') %></div><div class="val">৳<%= Number(data.betStats.total_staked).toLocaleString() %></div><div class="sub"><%= t('adm_bets_count').replace('{n}', data.betStats.total_bets) %></div></div>
       </div>
 
       <div class="grid">
@@ -104,7 +104,7 @@
       </div>
 
       <div class="grid">
-        <div class="card"><div class="label"><%= t('admin_stat_api_requests') %></div><div class="val"><%= data.apiUsage.total_requests %></div><div class="sub"><%= data.apiUsage.error_requests %>টি error</div></div>
+        <div class="card"><div class="label"><%= t('admin_stat_api_requests') %></div><div class="val"><%= data.apiUsage.total_requests %></div><div class="sub"><%= t('adm_errors_count').replace('{n}', data.apiUsage.error_requests) %></div></div>
         <div class="card"><div class="label"><%= t('admin_stat_avg_response') %></div><div class="val"><%= Math.round(data.apiUsage.avg_response_ms) %>ms</div></div>
         <div class="card">
           <div class="label"><%= t('admin_stat_fraud_open') %></div>

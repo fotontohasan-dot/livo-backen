@@ -16,7 +16,7 @@ function toggle(name, label, checked, hint) {
   return '<label class="flex items-center gap-3 py-2">' +
     '<input type="hidden" name="' + name + '" value="false">' +
     '<input type="checkbox" name="' + name + '" value="true" ' + (checked ? 'checked' : '') + ' class="w-5 h-5 rounded">' +
-    '<span class="text-sm font-medium text-slate-700">' + label + (hint ? '<span class="block text-xs text-slate-400 font-normal">' + hint + '</span>' : '') + '</span>' +
+    '<span class="text-sm font-medium text-slate-700">' + label + (hint ? '<span class="block text-xs text-slate-500 font-normal">' + hint + '</span>' : '') + '</span>' +
   '</label>';
 }
 function tabPanel(id, title, icon, contentHtml) {
@@ -87,13 +87,13 @@ const tabButtons = tabs.map((t, i) =>
             field('smtp_from_name', 'From Name', 'text', s.smtp_from_name, {placeholder:'BET420'}) +
             field('smtp_from_email', 'From Email', 'email', s.smtp_from_email) +
             '<div class="sm:col-span-2">' + toggle('smtp_secure', 'Use TLS/SSL', s.smtp_secure, null) + '</div>' +
-            '<p class="sm:col-span-2 text-xs text-slate-400">' + t("asy_smtp_note") + '</p>'
+            '<p class="sm:col-span-2 text-xs text-slate-500">' + t("asy_smtp_note") + '</p>'
         )}
 
         ${tabPanel('sms', 'SMS Settings', 'fa-comment-sms',
             field('sms_provider', 'SMS Provider', 'text', s.sms_provider, {placeholder:'e.g. Twilio, BulkSMSBD'}) +
             field('sms_sender_id', 'Sender ID', 'text', s.sms_sender_id) +
-            '<p class="sm:col-span-2 text-xs text-slate-400">' + t("asy_sms_note") + '</p>'
+            '<p class="sm:col-span-2 text-xs text-slate-500">' + t("asy_sms_note") + '</p>'
         )}
 
         ${tabPanel('payment', 'Payment Gateway', 'fa-credit-card',
@@ -102,7 +102,7 @@ const tabButtons = tabs.map((t, i) =>
             toggle('payment_gateway_live_mode', t('asy_live_mode'), s.payment_gateway_live_mode, t('asy_live_hint')) +
             field('deposit_commission_percent', 'Deposit Commission %', 'number', s.deposit_commission_percent, {step:'0.01'}) +
             field('withdraw_commission_percent', 'Withdraw Commission %', 'number', s.withdraw_commission_percent, {step:'0.01'}) +
-            '<p class="sm:col-span-2 text-xs text-slate-400">' + t("asy_sslcz_note") + '</p>'
+            '<p class="sm:col-span-2 text-xs text-slate-500">' + t("asy_sslcz_note") + '</p>'
         )}
 
         ${tabPanel('security', 'Security Settings', 'fa-shield-halved',
@@ -122,7 +122,7 @@ const tabButtons = tabs.map((t, i) =>
 
         ${tabPanel('session', 'Session Settings', 'fa-clock',
             field('session_idle_timeout_minutes', t('asy_idle_timeout'), 'number', s.session_idle_timeout_minutes, {placeholder:'0'}) +
-            '<p class="sm:col-span-2 text-xs text-slate-400">' + t("asy_session_note") + '</p>'
+            '<p class="sm:col-span-2 text-xs text-slate-500">' + t("asy_session_note") + '</p>'
         )}
 
         ${tabPanel('maintenance', 'Maintenance Settings', 'fa-screwdriver-wrench',

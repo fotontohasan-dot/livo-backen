@@ -26,13 +26,13 @@ function depRow(d, isPending) {
   return '<tr id="dep-row-' + d.id + '">' +
     '<td class="px-6 py-4"><div class="font-semibold">' + safeUsername + '</div><div class="text-xs text-slate-500">#' + d.user_id + ' • DEP' + d.id + '</div></td>' +
     '<td class="px-6 py-4 font-mono font-semibold text-emerald-600">৳ ' + Number(d.amount).toLocaleString('en-US') + '</td>' +
-    '<td class="px-6 py-4">' + safeMethod + (d.transaction_id ? '<div class="mt-1"><span class="trx-id" role="button" tabindex="0" title="ট্যাপ করলে কপি হবে">' + safeTrxId + '</span></div>' : '') + '</td>' +
+    '<td class="px-6 py-4">' + safeMethod + (d.transaction_id ? '<div class="mt-1"><span class="trx-id" role="button" tabindex="0" title="' + t("tap_to_copy") + '">' + safeTrxId + '</span></div>' : '') + '</td>' +
     '<td class="px-6 py-4 text-sm">' + fmtDate(d.created_at) + '</td>' +
     '<td class="px-6 py-4 text-center"><span class="px-3 py-1 text-xs font-bold rounded-full ' + statusColor + '">' + statusLabel + '</span></td>' +
     '<td class="px-6 py-4">' + actions + '</td>' +
   '</tr>';
 }
-const pendingRows = (pendingDeposits || []).map(d => depRow(d, true)).join('') || '<tr><td colspan="6" class="px-6 py-10 text-center text-slate-400">' + t("adp_no_pending") + '</td></tr>';
+const pendingRows = (pendingDeposits || []).map(d => depRow(d, true)).join('') || '<tr><td colspan="6" class="px-6 py-10 text-center text-slate-500">' + t("adp_no_pending") + '</td></tr>';
 const recentRows = (recentDeposits || []).map(d => depRow(d, false)).join('');
 %>
 <%- include('partials/admin-layout', { 

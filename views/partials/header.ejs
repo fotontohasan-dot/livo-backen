@@ -11,7 +11,7 @@
   }
   .btn-primary { background: #f59e0b; border-color: #f59e0b; color: #14171f; }
   .btn-green { background: rgba(16,185,129,0.15); border-color: rgba(16,185,129,0.3); color: #10b981; }
-  .btn-red { background: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.3); color: #ef4444; }
+  .btn-red { background: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.3); color: var(--red-text); }
   .btn-sm { padding: 6px 12px; font-size: 11px; }
   .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
@@ -51,7 +51,7 @@
 <div class="admin-topbar">
   <button class="admin-hamburger" data-admin-sidebar="toggle"><i class="fas fa-bars"></i></button>
   <div>
-    <div class="admin-page-title"><%= typeof pageTitle !== 'undefined' ? pageTitle : 'অ্যাডমিন' %></div>
+    <div class="admin-page-title"><%= typeof pageTitle !== 'undefined' ? pageTitle : t('adm_page_title_fallback') %></div>
     <% if (typeof pageSubtitle !== 'undefined' && pageSubtitle) { %>
       <div class="admin-page-subtitle"><%= pageSubtitle %></div>
     <% } %>

@@ -10,7 +10,7 @@
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
   .dz25-1 { padding: 12px 16px; margin-bottom: 14px; background: rgba(16,185,129,0.1); border-color: rgba(16,185,129,0.3); color: #10b981; font-weight: 700; font-size: 13px; }
-  .dz25-2 { padding: 12px 16px; margin-bottom: 14px; background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.3); color: #ef4444; font-weight: 700; font-size: 13px; }
+  .dz25-2 { padding: 12px 16px; margin-bottom: 14px; background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.3); color: #dc2626; font-weight: 700; font-size: 13px; }
   .dz25-3 { margin-bottom: 14px; }
   .dz25-4 { color: #f59e0b; }
   .dz25-5 { color: #10b981; }
@@ -47,7 +47,7 @@
     <%- include('./partials/sidebar', { active: 'leaderboard' }) %>
     <div class="admin-content">
       <%- include('./partials/load-error') %>
-      <%- include('./partials/header', { pageTitle: 'লিডারবোর্ড ম্যানেজমেন্ট', pageSubtitle: 'পয়েন্ট র‍্যাঙ্কিং, রেফারেল কনটেস্ট প্রাইজ ও মডারেশন — এক জায়গায়' }) %>
+      <%- include('./partials/header', { pageTitle: t('adm_lb_title'), pageSubtitle: t('adm_lb_subtitle') }) %>
 
       <% if (saved) { %>
         <div class="admin-card dz25-1">
@@ -85,7 +85,7 @@
 
       <!-- ==================== পয়েন্ট লিডারবোর্ড: টেবিল ==================== -->
       <div class="admin-card dz25-10">
-        <div class="admin-card-header">পয়েন্ট র‍্যাঙ্কিং (মোট <%= total %> জন ইউজার)</div>
+        <div class="admin-card-header"><%= t('adm_lb_points_ranking').replace('{n}', total) %></div>
         <div class="dz25-11">
           <table class="admin-table">
             <thead>
@@ -129,11 +129,11 @@
                     </td>
                     <td class="dz25-18">
                       <a class="btn btn-sm" href="/admin/users/<%= u.id %>"><%= t('admin_col_profile') %></a>
-                      <form class="dz25-19" method="POST" action="/admin/leaderboard/<%= u.id %>/toggle-ban" data-confirm="<%= u.is_banned ? 'আনব্যান' : 'ব্যান' %> করবেন? এটা পাবলিক লিডারবোর্ডের র‍্যাঙ্কিংও বদলে দেবে।">
+                      <form class="dz25-19" method="POST" action="/admin/leaderboard/<%= u.id %>/toggle-ban" data-confirm="<%= t('adm_lb_ban_confirm').replace('{action}', u.is_banned ? t('adm_unban') : t('adm_ban')) %>">
                         <input type="hidden" name="page" value="<%= page %>">
                         <input type="hidden" name="search" value="<%= search || '' %>">
                         <input type="hidden" name="status" value="<%= status || '' %>">
-                        <button type="submit" class="btn btn-sm <%= u.is_banned ? 'btn-green' : 'btn-red' %>"><%= u.is_banned ? 'আনব্যান' : 'ব্যান' %></button>
+                        <button type="submit" class="btn btn-sm <%= u.is_banned ? 'btn-green' : 'btn-red' %>"><%= u.is_banned ? t('adm_unban') : t('adm_ban') %></button>
                       </form>
                     </td>
                   </tr>
@@ -150,7 +150,7 @@
         <% if (page > 1) { %>
           <a class="btn" href="/admin/leaderboard?page=<%= page - 1 %>&search=<%= encodeURIComponent(search || '') %>&status=<%= status || '' %>">&larr; <%= t('admin_pagination_prev') %></a>
         <% } %>
-        <span class="dz25-21">পেজ <%= page %> / <%= totalPages %></span>
+        <span class="dz25-21"><%= t('adm_page_word') %> <%= page %> / <%= totalPages %></span>
         <% if (page < totalPages) { %>
           <a class="btn" href="/admin/leaderboard?page=<%= page + 1 %>&search=<%= encodeURIComponent(search || '') %>&status=<%= status || '' %>"><%= t('admin_pagination_next') %> &rarr;</a>
         <% } %>
@@ -159,7 +159,7 @@
       <!-- ==================== রেফারেল কনটেস্ট (প্রাইজ/রিওয়ার্ড) ==================== -->
       <div class="admin-card dz25-10">
         <div class="admin-card-header">
-          চলতি মাসের রেফারেল কনটেস্ট<% if (contest.monthName) { %> — <%= contest.monthName %><% } %>
+          <%= t('adm_lb_contest_month') %><% if (contest.monthName) { %> — <%= contest.monthName %><% } %>
           <a href="/admin/leaderboard/contest/payouts" class="btn btn-sm dz25-22"><i class="fas fa-money-check-dollar"></i> <%= t('admin_payout_tracking') %></a>
           <button type="button" class="btn btn-sm dz25-23" data-load-history><i class="fas fa-clock-rotate-left"></i> <%= t('admin_previous_months') %></button>
         </div>
