@@ -9,6 +9,7 @@ const ROUTES = [
   { path: '/profile/add-bank-card', back: '/profile/security/bank' },
   { path: '/profile/cards/add', back: '/profile/cards' },
 ];
+const SECRET_LIKE = ['Sup3rS3cret!Pass', 'P@ssw0rd1234', '987654321']; // রিস্টোর টেস্টের পুরনো-ডেটা ফিক্সচার
 
 async function makeUser() {
   const { agent, token } = await getCsrfAgent('/register');
