@@ -230,6 +230,6 @@ describe('লাকি হুইল — ফ্রন্টএন্ড ও ড�
 
   test('সার্ভারের সেগমেন্ট তালিকা অপরিবর্তিত', () => {
     const { getSegments } = require('../../services/wheel');
-    expect(getSegments()).toEqual([0, 0, 0, 0, 5, 5, 10, 10, 20, 50, 100, 500]);
+    expect(getSegments()).toEqual([0, 5, 0, 7, 10, 0, 13, 50, 15, 0, 20, 90]);
   });
 });

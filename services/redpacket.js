@@ -4,6 +4,11 @@ const { pool } = require('../db');
 const { createBonus } = require('./turnover');
 const { t } = require('../utils/i18n');
 const secureRandom = require('../utils/secureRandom');
+const depositGate = require('./depositGate');
+
+// র‍্যান্ডম উৎস ইনজেক্টযোগ্য (টেস্টে নির্ধারিত মান দিতে); ডিফল্ট CSPRNG
+let rng = secureRandom;
+function setRandom(r) { rng = r || secureRandom; }
 
 // হাতে করা `+6 ঘণ্টা` অফসেটের বদলে কেন্দ্রীয় ব্যবসায়িক-দিন সংজ্ঞা।
 // আগে এই ফাইল একা UTC+6 ধরত, অথচ বাকি ফিচারগুলো UTC বা SQL CURRENT_DATE —
@@ -48,7 +53,15 @@ async function getRewardStatus(userId) {
 
 function randInt(min, max) {
   // পুরস্কারের পরিমাণ — CSPRNG, কারণ এটা সরাসরি ব্যালেন্সে যোগ হয়।
-  return secureRandom.randomIntInclusive(min, max);
+  return rng.randomIntInclusive(min, max);
+}
+
+// সাধারণ অঙ্ক ৫–২০ (ছোট অঙ্কের সম্ভাবনা বেশি), তারপর আজকের ডিপোজিটের ৫% সীমা
+async function normalAmount(client, userId) {
+  const base = depositGate.NORMAL_AMOUNTS[rng.weightedIndex(depositGate.NORMAL_WEIGHTS)];
+  const depTotal = await depositGate.todayApprovedDepositTotal(userId, client);
+  const used = await depositGate.todayNormalRewardTotal(userId, client);
+  return depositGate.capReward(base, depTotal, used);
 }
 
 async function claimRedPacket(userId, lang = 'bn') {
@@ -58,10 +71,11 @@ async function claimRedPacket(userId, lang = 'bn') {
   if (!(await hasQualifyingActivityToday(userId))) {
     return { ok: false, message: t(lang, 'redpacket_locked_deposit_required') };
   }
-  const amount = randInt(10, 50);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    await client.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [userId]);
+    const amount = await normalAmount(client, userId);
     await client.query(
       `INSERT INTO daily_rewards (user_id, reward_type, amount, claim_date)
        VALUES ($1, 'red_packet', $2, $3)`,
@@ -95,15 +109,16 @@ async function claimGoldenEgg(userId, pickedIndex, lang = 'bn') {
   if (!(await hasQualifyingActivityToday(userId))) {
     return { ok: false, message: t(lang, 'goldenegg_locked_deposit_required') };
   }
-  const wonAmount = randInt(10, 30);
-  const reveal = [];
-  for (let i = 0; i < 8; i++) {
-    if (i === pickedIndex) reveal.push(wonAmount);
-    else reveal.push(randInt(80, 999));
-  }
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    await client.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [userId]);
+    const wonAmount = await normalAmount(client, userId);
+    const reveal = [];
+    for (let i = 0; i < 8; i++) {
+      if (i === pickedIndex) reveal.push(wonAmount);
+      else reveal.push(randInt(80, 999));
+    }
     await client.query(
       `INSERT INTO daily_rewards (user_id, reward_type, amount, claim_date)
        VALUES ($1, 'golden_egg', $2, $3)`,
@@ -127,4 +142,4 @@ async function claimGoldenEgg(userId, pickedIndex, lang = 'bn') {
   }
 }
 
-module.exports = { getRewardStatus, claimRedPacket, claimGoldenEgg, hasClaimedToday };
+module.exports = { getRewardStatus, claimRedPacket, claimGoldenEgg, hasClaimedToday, setRandom };

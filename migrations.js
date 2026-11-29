@@ -2979,6 +2979,30 @@ async function applyMigrations(pool) {
          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`
       );
     }
+    // পুরস্কার-অঙ্ক কমানো (একবারই, মার্কার-কী)। শুধু সেই সারি বদলায় যার মান এখনো পুরোনো ডিফল্টের সমান —
+    // অ্যাডমিনের বদলানো মান কখনো ছোঁয়া হয় না, আর মার্কার থাকলে রিস্টার্টে আর চলে না।
+    const rewardAmountsMark = await pool.query(
+      `INSERT INTO site_settings (key, value) VALUES ('reward_amounts_v2_applied', '1') ON CONFLICT (key) DO NOTHING RETURNING key`
+    );
+    if (rewardAmountsMark.rowCount > 0) {
+      for (const [minTurnover, oldAmt, newAmt] of [[5000, 150, 25], [10000, 300, 50], [20000, 600, 100], [50000, 1500, 250]]) {
+        await pool.query(
+          `UPDATE daily_reward_tiers SET bonus_amount = $3 WHERE min_turnover = $1 AND bonus_amount = $2`,
+          [minTurnover, oldAmt, newAmt]
+        );
+      }
+      for (const [period, type, target, oldAmt, newAmt] of [
+        ['weekly', 'bet_count', 20, 400, 40],
+        ['weekly', 'turnover', 50000, 800, 150],
+        ['special', 'bet_count', 100, 2000, 200]
+      ]) {
+        await pool.query(
+          `UPDATE mission_defs SET reward = $5
+           WHERE period = $1 AND target_type = $2 AND target_value = $3 AND reward = $4`,
+          [period, type, target, oldAmt, newAmt]
+        );
+      }
+    }
     console.log('✅ turnover v2 ready');
 
   } catch (err) {

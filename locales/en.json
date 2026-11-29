@@ -1011,6 +1011,7 @@
   "validate_invalid_amount": "Please enter a valid amount (within the allowed range).",
   "wheel_already_spun_today": "You have already spun today. Come back tomorrow.",
   "wheel_locked_deposit_required": "The wheel is locked. Make a deposit today to unlock your spin.",
+  "reward_deposit_required": "You need at least one approved deposit to claim this reward. Please make a deposit first.",
   "reward_coins_won": "You won {value} BDT!",
   "wheel_no_prize": "No prize this time. Try again tomorrow!",
   "missions_not_found": "Mission not found.",

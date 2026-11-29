@@ -5,6 +5,7 @@ const { isAuth } = require('../middleware/auth');
 const { requireFeature } = require('../middleware/featureGate');
 const businessTime = require('../utils/businessTime');
 const { createBonus } = require('../services/turnover');
+const { hasApprovedDeposit } = require('../services/depositGate');
 const rateLimit = require('express-rate-limit');
 const { ipKeyGenerator } = rateLimit;
 
@@ -58,6 +59,17 @@ router.get('/balance', isAuth, async (req, res) => {
 router.post('/daily-bonus', isAuth, requireFeature('daily_rewards'), claimLimiter, async (req, res) => {
   const userId = req.session.user.id;
   const bonusAmount = 100;
+  // ডিপোজিট-গেট: কোনো approved ডিপোজিট না থাকলে দৈনিক লগইন বোনাস বাতিল
+  try {
+    if (!(await hasApprovedDeposit(userId))) {
+      req.flash('error', req.t('reward_deposit_required'));
+      return res.redirect('/coins');
+    }
+  } catch (e) {
+    console.error('daily-bonus gate error:', e.message);
+    req.flash('error', req.t('common_server_error_short'));
+    return res.redirect('/coins');
+  }
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
