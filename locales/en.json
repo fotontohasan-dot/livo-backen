@@ -3599,7 +3599,7 @@
   "rm_loading": "Loading…",
   "rm_error": "Could not load. Please try again.",
   "rm_server_error": "Server error.",
-  "rm_locked_deposit": "Make a deposit today to unlock this.",
+  "rm_locked_deposit": "Make a deposit today to unlock",
   "rm_login_required": "Log in to see your rewards.",
   "rm_next_reward": "Next reward",
   "rm_won": "You won ৳{amount}",
@@ -3623,5 +3623,7 @@
   "rm_vip_to_next": "Left for next level: {n}",
   "rm_vip_max": "You are at the top level.",
   "rm_card_open": "Open",
-  "rm_section_title": "Today's rewards"
+  "rm_section_title": "Today's rewards",
+  "rm_claim_rejected": "Could not claim. Please try again shortly.",
+  "rm_reason_deposit": "An approved deposit is required to claim."
 }

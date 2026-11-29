@@ -41,7 +41,7 @@
           if (isEgg) api.setArt('<div class="rm-big-n">\u2705</div>');
           syncCountdown(api);
         } else if (st.locked) {
-          api.setClaim(false, tx('rm_locked_deposit'), tx('rm_claim')); api.setClaimVisible(true);
+          api.setClaim(false, tx('rm_locked_deposit'), tx('rm_locked_deposit')); api.setClaimVisible(true);
         } else if (isEgg) {
           api.setClaimVisible(false); buildEggs(api);
         } else {
@@ -146,7 +146,7 @@
   // ---------- Daily turnover tiers ----------
   function openDaily2() {
     var busy = false;
-    function load(api, fresh) {
+    function load(api, fresh, afterClaim) {
       getJSON('/profile/api/daily-turnover' + (fresh ? '?fresh=1' : '')).then(function (j) {
         if (!j || !j.ok) { api.setBody(tx('rm_error')); return; }
         if (j.nextTier) {
@@ -154,9 +154,12 @@
           api.setBody(tx('rm_daily_progress', { done: num(j.turnover), left: num(left) }) + '\n' + tx('rm_daily_next', { min: num(j.nextTier.min), bonus: num(j.nextTier.bonus) }));
           api.setProgress({ current: j.turnover, total: j.nextTier.min });
         } else { api.setBody(tx('rm_daily_top')); api.setProgress({ current: 1, total: 1 }); }
+        var reason = '';
         if (j.claimed) api.setClaim(false, '\u09F3' + num(j.claimedAmount), tx('rm_claimed'));
+        else if (!j.depositOk) { reason = tx('rm_reason_deposit'); api.setClaim(false, reason, tx('rm_claim')); }
         else if (j.currentTier) api.setClaim(true, '', tx('rm_claim'));
-        else api.setClaim(false, tx('rm_daily_not_yet'), tx('rm_claim'));
+        else { reason = tx('rm_daily_not_yet'); api.setClaim(false, reason, tx('rm_claim')); }
+        if (afterClaim && !j.claimed) api.setNote(reason || tx('rm_claim_rejected')); // সার্ভার নাকচ করলে কারণ দেখাও
         syncCountdown(api);
       }).catch(function () { api.setBody(tx('rm_error')); });
     }
@@ -166,7 +169,7 @@
         if (busy) return; busy = true; api.setClaim(false, '', tx('rm_claim'));
         // existing claim endpoint (redirects with a flash); the amount shown comes from the server status afterwards
         fetch('/profile/rewards/claim', { method: 'POST', credentials: 'same-origin' }).catch(function () {})
-          .then(function () { busy = false; load(api, true); });
+          .then(function () { busy = false; load(api, true, true); });
       }
     });
     RM.setArt('<div class="rm-big-n">\uD83C\uDFC6</div>');
