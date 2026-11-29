@@ -77,6 +77,19 @@ function pickIndex(excludeBig) {
   return rng.weightedIndex(weights);
 }
 
+// দৈনিক সীমায় কমানো অঙ্ককে ঘরের অঙ্কে নামানো: কমানো অঙ্কের সমান ঘর থাকলে সেটাই, নইলে সবচেয়ে কাছের ছোট
+// সাধারণ ঘর (০ সহ; যেমন ৩/৪ → ০ ঘর)। ফলে হুইল যে ঘরে থামে, ইউজার ঠিক সেই ঘরের অঙ্কই পায়,
+// আর কখনো কমানো অঙ্কের বেশি নয়। বড় ঘর (৫০/৯০) এখানে আসে না। ঘরের অঙ্ক বা ওজন বদলায় না।
+function snapToSegment(index, capped) {
+  if (SEGMENTS[index].prize === capped) return index;
+  let best = -1;
+  SEGMENTS.forEach((s, i) => {
+    if (depositGate.BIG_AMOUNTS.includes(s.prize) || s.prize > capped) return;
+    if (best === -1 || s.prize > SEGMENTS[best].prize) best = i;
+  });
+  return best;
+}
+
 // স্পিন করা (দিনে একবার, transaction সহ)
 async function spin(userId, lang = 'bn') {
   const client = await pool.connect();
@@ -112,7 +125,9 @@ async function spin(userId, lang = 'bn') {
     if (prize > 0 && !depositGate.BIG_AMOUNTS.includes(prize)) {
       const depTotal = await depositGate.todayApprovedDepositTotal(userId, client);
       const used = await depositGate.todayNormalRewardTotal(userId, client);
-      prize = depositGate.capReward(prize, depTotal, used);
+      const capped = depositGate.capReward(prize, depTotal, used);
+      if (capped !== prize) index = snapToSegment(index, capped);
+      prize = SEGMENTS[index].prize; // পেআউট সবসময় থামা ঘরের অঙ্ক
     }
 
     // রেকর্ড (প্রতিদিন একবার, prize=0 হলেও গণনা হবে)
@@ -200,4 +215,4 @@ async function getTodayResult(userId, lang = 'bn') {
   };
 }
 
-module.exports = { getSegments, canSpin, spin, getHistory, getTodayResult, setRandom };
+module.exports = { getSegments, canSpin, spin, getHistory, getTodayResult, setRandom, snapToSegment };
