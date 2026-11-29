@@ -99,7 +99,7 @@
     },
     setCountdown: function (sec) {
       if (!state) return; state.remaining = Math.max(0, parseInt(sec, 10) || 0);
-      state.countEl.hidden = false; state.noteEl.textContent = ''; startTimer(state);
+      state.countEl.hidden = false; if (state.noteEl.textContent === LABELS.canClaimAgain) state.noteEl.textContent = ''; startTimer(state);
     },
     setProgress: function (p) {
       if (!state || !p) return;

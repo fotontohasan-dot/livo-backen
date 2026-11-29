@@ -15,6 +15,7 @@ const { isAuth } = require('../middleware/auth');
 const { walletKindMatchesName } = require('../utils/walletKind');
 const bcrypt = require('bcryptjs');
 const { getTodayReward, claimDailyReward } = require('../services/dailyReward');
+const { hasApprovedDeposit } = require('../services/depositGate');
 const { getReferralStats, buildShareLinks } = require('../services/referral');
 const { getReferralFunnel } = require('../services/referralClicks');
 const { getCashbackStatus, claimCashback } = require('../services/cashback');
@@ -634,8 +635,10 @@ router.get('/api/daily-turnover', isAuth, requireFeature('daily_rewards'), claim
     const hit = _dailyCache.get(uid);
     if (!req.query.fresh && hit && Date.now() - hit.at < 10000) return res.json(hit.body);
     const r = await getTodayReward(uid);
+    const depositOk = await hasApprovedDeposit(uid); // ক্লেইমের একই ডিপোজিট-শর্ত (শুধু-পড়া)
     const body = {
       ok: true,
+      depositOk: !!depositOk,
       turnover: r.turnover,
       claimed: !!r.claimed,
       claimedAmount: r.claimedAmount || 0,

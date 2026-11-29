@@ -42,11 +42,11 @@
       eggStatusEl.textContent = 'আজকেরটা নেওয়া হয়ে গেছে ✅';
       eggBtn.disabled = true; eggBtn.textContent = 'নেওয়া হয়েছে';
     } else if (status.goldenEgg.locked) {
-      eggStatusEl.textContent = '🔒 আজ ডিপোজিট করুন, তারপর ভাঙতে পারবেন';
-      eggBtn.disabled = true; eggBtn.textContent = 'লক';
+      eggStatusEl.textContent = '🔒 আনলক করতে আজ একটি ডিপোজিট করুন';
+      eggBtn.disabled = true; eggBtn.textContent = 'আনলক করতে আজ একটি ডিপোজিট করুন'; eggBtn.classList.add('rw-locked-txt');
     } else {
       eggStatusEl.textContent = 'ডিমে টোকা দিয়ে টাকা জিতুন';
-      eggBtn.disabled = false; eggBtn.textContent = 'ডিম ভাঙুন';
+      eggBtn.disabled = false; eggBtn.textContent = 'ডিম ভাঙুন'; eggBtn.classList.remove('rw-locked-txt');
     }
 
     if (status.redPacket.claimed) {
@@ -54,10 +54,10 @@
       redBtn.disabled = true; redBtn.textContent = 'নেওয়া হয়েছে';
     } else if (status.redPacket.locked) {
       redStatusEl.textContent = '🔒 আজ ডিপোজিট করুন, তারপর খুলতে পারবেন';
-      redBtn.disabled = true; redBtn.textContent = 'লক';
+      redBtn.disabled = true; redBtn.textContent = 'আনলক করতে আজ একটি ডিপোজিট করুন'; redBtn.classList.add('rw-locked-txt');
     } else {
       redStatusEl.textContent = 'দৈনিক লাল প্যাকেট খুলুন';
-      redBtn.disabled = false; redBtn.textContent = 'খুলুন';
+      redBtn.disabled = false; redBtn.textContent = 'খুলুন'; redBtn.classList.remove('rw-locked-txt');
     }
   }
 
