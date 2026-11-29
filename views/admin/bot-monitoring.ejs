@@ -65,14 +65,14 @@ byRisk.forEach(r => { riskMap[r.risk_level] = parseInt(r.cnt); });
     </div>
     <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
       <p class="text-sm font-bold text-slate-700 mb-3">${t('abm_endpoint_7d')}</p>
-      ${byEndpoint.map(e => `<div class="flex justify-between text-sm py-1 border-b border-slate-50"><span>${escapeHtml(e.endpoint)}</span><b>${e.cnt}</b></div>`).join('') || '<p class="text-slate-400 text-sm">' + t("ash_no_data") + '</p>'}
+      ${byEndpoint.map(e => `<div class="flex justify-between text-sm py-1 border-b border-slate-50"><span>${escapeHtml(e.endpoint)}</span><b>${e.cnt}</b></div>`).join('') || '<p class="text-slate-500 text-sm">' + t("ash_no_data") + '</p>'}
     </div>
   </div>
 
   <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-x-auto">
     <div class="p-4 border-b border-slate-100 font-bold text-slate-700 text-sm">${t('abm_recent_20')}</div>
     <table class="w-full text-sm">
-      <thead><tr class="text-left text-slate-400 text-xs uppercase">
+      <thead><tr class="text-left text-slate-500 text-xs uppercase">
         <th class="p-3">${t('abm_col_time')}</th><th class="p-3">IP</th><th class="p-3">${t('abm_col_endpoint')}</th><th class="p-3">${t('abm_col_risk')}</th><th class="p-3">${t('abm_col_reason')}</th><th class="p-3">${t('abm_col_blocked')}</th>
       </tr></thead>
       <tbody>
@@ -83,9 +83,9 @@ byRisk.forEach(r => { riskMap[r.risk_level] = parseInt(r.cnt); });
             <td class="p-3">${escapeHtml(l.endpoint)}</td>
             <td class="p-3"><span style="color:${riskColor[l.risk_level] || 'var(--text-muted)'};font-weight:700;">${escapeHtml(l.risk_level || '-')}</span></td>
             <td class="p-3 text-slate-500 max-w-xs truncate" title="${escapeHtml(l.reason)}">${escapeHtml((l.reason || '').slice(0, 60))}</td>
-            <td class="p-3">${l.blocked ? '<span class="text-red-500 font-bold">' + t("abm_yes") + '</span>' : '<span class="text-slate-400">' + t("abm_no") + '</span>'}</td>
+            <td class="p-3">${l.blocked ? '<span class="text-red-500 font-bold">' + t("abm_yes") + '</span>' : '<span class="text-slate-500">' + t("abm_no") + '</span>'}</td>
           </tr>
-        `).join('') || '<tr><td colspan="6" class="p-6 text-center text-slate-400">' + t("abm_no_detections") + '</td></tr>'}
+        `).join('') || '<tr><td colspan="6" class="p-6 text-center text-slate-500">' + t("abm_no_detections") + '</td></tr>'}
       </tbody>
     </table>
   </div>

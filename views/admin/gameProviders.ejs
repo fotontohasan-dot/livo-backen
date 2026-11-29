@@ -60,12 +60,12 @@ const statusPill = (s) => {
               <input type="hidden" name="_csrf" value="${esc(locals.csrfToken || "")}">
               <input type="hidden" name="provider" value="${esc(p.name)}">
               <button type="submit" ${p.enabled ? '' : 'disabled'}
-                class="px-3 py-1.5 rounded-xl text-xs font-semibold ${p.enabled ? 'bg-indigo-600 text-white hover:bg-indigo-700' : 'bg-slate-100 text-slate-400 cursor-not-allowed'}">
+                class="px-3 py-1.5 rounded-xl text-xs font-semibold ${p.enabled ? 'bg-indigo-600 text-white hover:bg-indigo-700' : 'bg-slate-100 text-slate-500 cursor-not-allowed'}">
                 Sync Now
               </button>
             </form>
           </td>
-        </tr>`).join('') : '<tr><td colspan="6" class="px-4 py-10 text-center text-slate-400">' + esc(t('adm_prov_none')) + '</td></tr>'}
+        </tr>`).join('') : '<tr><td colspan="6" class="px-4 py-10 text-center text-slate-500">' + esc(t('adm_prov_none')) + '</td></tr>'}
       </tbody>
     </table>
   </div>
@@ -94,7 +94,7 @@ const statusPill = (s) => {
           <td class="px-4 py-3 text-right">${l.games_updated || 0}</td>
           <td class="px-4 py-3 text-right">${l.games_removed || 0}</td>
           <td class="px-4 py-3 text-red-600 text-xs">${esc(l.error_message || '')}</td>
-        </tr>`).join('') : '<tr><td colspan="7" class="px-4 py-10 text-center text-slate-400">' + esc(t('adm_sync_none')) + '</td></tr>'}
+        </tr>`).join('') : '<tr><td colspan="7" class="px-4 py-10 text-center text-slate-500">' + esc(t('adm_sync_none')) + '</td></tr>'}
       </tbody>
     </table>
   </div>

@@ -60,9 +60,9 @@
         <div class="dz73-8"><%= b.desc %></div>
         <div class="im74-4">
           <% if (b.earned) { %>
-            <span class="dz73-9">✅ অর্জিত (+<%= b.reward %>)</span>
+            <span class="dz73-9">✅ <%= t('badge_earned') %> (+<%= b.reward %>)</span>
           <% } else { %>
-            <span class="dz73-10">🔒 +<%= b.reward %> টাকা</span>
+            <span class="dz73-10">🔒 +<%= b.reward %> <%= t('taka') %></span>
           <% } %>
         </div>
       </div>

@@ -282,7 +282,7 @@
     <div class="md-score-top">
       <span class="md-league"><%= match.league || match.sport || '' %></span>
       <% if (isLive) { %>
-        <span class="md-badge md-badge-live" id="md-badge"><span class="md-dot pulse-live"></span>LIVE</span>
+        <span class="md-badge md-badge-live" id="md-badge"><span class="md-dot pulse-live"></span><%= t('md_live') %></span>
       <% } else { %>
         <span class="md-badge md-badge-up" id="md-badge"><%= match.status || t.upcoming_matches %></span>
       <% } %>
@@ -381,7 +381,7 @@
         <div class="bs-title" id="bsTitle"><%= t.bet_slip_title %></div>
         <div class="bs-market" id="bsMarket"></div>
       </div>
-      <button type="button" class="bs-close" id="bsClose" aria-label="Close">×</button>
+      <button type="button" class="bs-close" id="bsClose" aria-label="<%= t('ann_close') %>">×</button>
     </div>
     <div class="bs-pick"><span class="bs-side-tag" id="bsSideTag"></span><span class="bs-pick-name" id="bsPick"></span><span class="bs-pick-odd" id="bsOdd"></span></div>
     <label class="bs-label" for="bsStake"><%= t.bet_slip_stake %></label>
@@ -392,14 +392,14 @@
       <button type="button" class="bs-chip" data-add="500">+500</button>
       <button type="button" class="bs-chip" data-add="1000">+1000</button>
     </div>
-    <button type="button" class="bs-kp-toggle" id="bsKpToggle">⌨ Keypad</button>
+    <button type="button" class="bs-kp-toggle" id="bsKpToggle"><%= t('ui_keypad') %></button>
     <div class="bs-keypad" id="bsKeypad">
       <% ['1','2','3','4','5','6','7','8','9','C','0','⌫'].forEach(function (k) { %>
         <button type="button" class="bs-key" data-key="<%= k %>"><%= k %></button>
       <% }) %>
     </div>
     <div class="bs-return"><span id="bsReturnLabel"><%= t.bet_slip_return %></span><b id="bsReturn">0</b></div>
-    <div class="bs-return" id="bsLiabRow" hidden><span id="bsLiabLabel">Liability</span><b id="bsLiab">0</b></div>
+    <div class="bs-return" id="bsLiabRow" hidden><span id="bsLiabLabel"><%= t('ui_liability') %></span><b id="bsLiab">0</b></div>
     <div class="bs-error" id="bsError" role="alert"></div>
     <div class="bs-actions">
       <button type="button" class="bs-btn bs-btn-cancel" id="bsCancel"><%= t.bet_slip_cancel %></button>
@@ -412,9 +412,9 @@
   </div>
 </div>
 <% if (locals.user) { %>
-<button type="button" class="mb-fab" id="mbOpen">My Bets <span class="mb-count" id="mbCount"></span></button>
-<aside class="mb-drawer" id="mbDrawer" aria-hidden="true" aria-label="My Bets">
-  <div class="mb-head"><b>My Bets</b><button type="button" id="mbClose" aria-label="Close">×</button></div>
+<button type="button" class="mb-fab" id="mbOpen"><%= t('my_bets') %> <span class="mb-count" id="mbCount"></span></button>
+<aside class="mb-drawer" id="mbDrawer" aria-hidden="true" aria-label="<%= t('my_bets') %>">
+  <div class="mb-head"><b><%= t('my_bets') %></b><button type="button" id="mbClose" aria-label="<%= t('ann_close') %>">×</button></div>
   <div class="mb-list" id="mbList"></div>
 </aside>
 <% } %>
@@ -422,7 +422,7 @@
 <% if (locals.user) { %>
 <button type="button" class="mb-fab" id="mbOpen"><%= t.my_bets %></button>
 <div class="mb-panel" id="mbPanel" aria-hidden="true">
-  <div class="mb-head"><span><%= t.my_bets %></span><button type="button" class="mb-close" id="mbClose" aria-label="Close">×</button></div>
+  <div class="mb-head"><span><%= t.my_bets %></span><button type="button" class="mb-close" id="mbClose" aria-label="<%= t('ann_close') %>">×</button></div>
   <div id="mbList"></div>
 </div>
 <% } %>
@@ -439,7 +439,7 @@
   sessionExpired: t.bet_slip_session_expired,
   returnLabel: t.bet_slip_return,
   profitLabel: t.bet_slip_profit_if_wins || 'Profit if wins',
-  liabilityLabel: t.bet_slip_liability || 'Liability',
+  liabilityLabel: t.bet_slip_liability || t('ui_liability'),
   suspendedMsg: t.runner_suspended || 'This selection is suspended',
   sport: match.sport,
   live: match.live || null,

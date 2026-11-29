@@ -7,23 +7,23 @@ function escapeHtml(str) {
 function fmtDate(d) { return new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
 function deviceBadge(l) {
   const label = [l.browser, l.os].filter(Boolean).join(' · ') || 'Unknown';
-  return escapeHtml(label) + (l.deviceType && l.deviceType !== 'Desktop' ? ' <span class="text-slate-400">(' + escapeHtml(l.deviceType) + ')</span>' : '');
+  return escapeHtml(label) + (l.deviceType && l.deviceType !== 'Desktop' ? ' <span class="text-slate-500">(' + escapeHtml(l.deviceType) + ')</span>' : '');
 }
 function logRow(l) {
-  const userLabel = l.username ? escapeHtml(l.username) + ' <span class="text-slate-400">(#' + l.user_id + ')</span>' : '#' + (l.user_id || '-');
+  const userLabel = l.username ? escapeHtml(l.username) + ' <span class="text-slate-500">(#' + l.user_id + ')</span>' : '#' + (l.user_id || '-');
   const newBadge = l.is_new_device
     ? '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-amber-100 text-amber-700">' + t("alh_new_device") + '</span>'
-    : '<span class="text-xs text-slate-400">-</span>';
+    : '<span class="text-xs text-slate-500">-</span>';
   return '<tr class="hover:bg-slate-50 align-top">' +
     '<td class="px-6 py-4"><a href="/admin/users/' + (l.user_id || '') + '" class="font-semibold text-blue-600 hover:underline">' + userLabel + '</a></td>' +
     '<td class="px-6 py-4 text-sm text-slate-700">' + deviceBadge(l) + '</td>' +
     '<td class="px-6 py-4 text-sm font-mono text-slate-600">' + escapeHtml(l.ip) + '</td>' +
     '<td class="px-6 py-4 text-sm text-slate-600">' + escapeHtml(l.location || t('alh_unknown')) + '</td>' +
     '<td class="px-6 py-4">' + newBadge + '</td>' +
-    '<td class="px-6 py-4 text-xs text-slate-400">' + fmtDate(l.created_at) + '</td>' +
+    '<td class="px-6 py-4 text-xs text-slate-500">' + fmtDate(l.created_at) + '</td>' +
   '</tr>';
 }
-const rows = (logs || []).map(logRow).join('') || '<tr><td colspan="6" class="px-6 py-10 text-center text-slate-400">' + t("alh_no_records") + '</td></tr>';
+const rows = (logs || []).map(logRow).join('') || '<tr><td colspan="6" class="px-6 py-10 text-center text-slate-500">' + t("alh_no_records") + '</td></tr>';
 const f = filters || {};
 function qs(overrides) {
   const merged = Object.assign({ q: f.q, new_device: f.new_device, from: f.from, to: f.to }, overrides);

@@ -71,7 +71,7 @@
     <% if (vip) { %>
     <div class="dz80-8">
       <div class="im81-3">
-        <div class="dz80-9">👑 VIP <%= vip.current ? vip.current.name : '০' %> (<%= t('loy_level') %> <%= vip.level %>)</div>
+        <div class="dz80-9">👑 VIP <%= vip.current ? vip.current.name : t('digit_zero') %> (<%= t('loy_level') %> <%= vip.level %>)</div>
         <a class="dz80-10" href="/profile/vip"><%= t('loy_details') %> →</a>
       </div>
       <div class="dz80-11">

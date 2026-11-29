@@ -103,7 +103,7 @@ describe('EJS রেন্ডার স্মোক টেস্ট', () => {
     test('/leaderboard আউটপুটে সিড করা ইউজারের সারি থাকে', async () => {
       const res = await freshRequest().get('/leaderboard');
       expect(res.status).toBe(200);
-      expect(res.text).toContain('PTS');
+      expect(res.text).toContain('পয়েন্ট');
     });
 
     test('/admin/backups — ছোট (১ KB-এর কম) ব্যাকআপ রেকর্ড থাকা অবস্থায় 200', async () => {

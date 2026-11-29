@@ -13,7 +13,7 @@ function escapeHtml(str) {
 const s = cacheStats || {};
 const categoryRows = (s.categories || []).map(c =>
   '<tr class="border-b border-slate-100">' +
-    '<td class="px-6 py-3 text-sm text-slate-700">' + escapeHtml(c.label) + '<div class="text-xs text-slate-400 font-mono">' + escapeHtml(c.pattern) + '</div></td>' +
+    '<td class="px-6 py-3 text-sm text-slate-700">' + escapeHtml(c.label) + '<div class="text-xs text-slate-500 font-mono">' + escapeHtml(c.pattern) + '</div></td>' +
     '<td class="px-6 py-3 text-sm font-semibold text-slate-900">' + c.count + '</td>' +
     '<td class="px-6 py-3 text-right">' +
       '<form class="js1" method="POST" action="/admin/cache/clear" data-confirm="' + t("aca_clear_confirm") + '">' +
@@ -22,7 +22,7 @@ const categoryRows = (s.categories || []).map(c =>
       '</form>' +
     '</td>' +
   '</tr>'
-).join('') || '<tr><td colspan="3" class="px-6 py-8 text-center text-slate-400">' + t("aca_no_cached") + '</td></tr>';
+).join('') || '<tr><td colspan="3" class="px-6 py-8 text-center text-slate-500">' + t("aca_no_cached") + '</td></tr>';
 %>
 <%- include('partials/admin-layout', {
     title: 'Cache Management',
@@ -43,17 +43,17 @@ const categoryRows = (s.categories || []).map(c =>
             <p class="mt-2 text-lg font-bold ${s.connected ? 'text-emerald-600' : 'text-red-500'}">
                 <i class="fas fa-circle text-xs"></i> ${s.connected ? 'Connected' : (s.enabled ? 'Disconnected' : 'Disabled')}
             </p>
-            <p class="text-xs text-slate-400 mt-1">${escapeHtml(s.host || '-')}</p>
+            <p class="text-xs text-slate-500 mt-1">${escapeHtml(s.host || '-')}</p>
         </div>
         <div class="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm">
             <p class="text-sm font-medium text-slate-500">Total Cached Keys</p>
             <p class="mt-2 text-2xl font-bold text-slate-900">${s.totalKeys || 0}</p>
-            <p class="text-xs text-slate-400 mt-1">Memory: ${escapeHtml(s.memoryUsed || 'N/A')}</p>
+            <p class="text-xs text-slate-500 mt-1">Memory: ${escapeHtml(s.memoryUsed || 'N/A')}</p>
         </div>
         <div class="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm">
             <p class="text-sm font-medium text-slate-500">Hit Rate</p>
             <p class="mt-2 text-2xl font-bold text-blue-600">${s.hitRatePercent !== null && s.hitRatePercent !== undefined ? s.hitRatePercent + '%' : 'N/A'}</p>
-            <p class="text-xs text-slate-400 mt-1">${s.hits || 0} hits / ${s.misses || 0} misses (${t('aca_since_start')})</p>
+            <p class="text-xs text-slate-500 mt-1">${s.hits || 0} hits / ${s.misses || 0} misses (${t('aca_since_start')})</p>
         </div>
         <div class="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm">
             <p class="text-sm font-medium text-slate-500">Total Writes</p>

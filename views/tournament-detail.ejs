@@ -33,30 +33,30 @@
           <div class="im101-2">
             <div class="stat-card im101-3">
               <div class="stat-number dz100-1"><%= tournament.prize_pool %></div>
-              <div class="stat-label">Prize Pool 🏆</div>
+              <div class="stat-label"><%= t('td_prize_pool') %></div>
             </div>
             <div class="stat-card im101-3">
               <div class="stat-number"><%= tournament.entry_fee || 'Free' %></div>
-              <div class="stat-label">Entry Fee</div>
+              <div class="stat-label"><%= t('td_entry_fee') %></div>
             </div>
             <div class="stat-card im101-3">
               <div class="stat-number"><%= participants.length %></div>
-              <div class="stat-label">Participants</div>
+              <div class="stat-label"><%= t('td_participants') %></div>
             </div>
           </div>
           <p class="dz100-2"><%= tournament.description %></p>
           <% if(locals.user && !joined && tournament.status !== 'completed') { %>
-            <button data-join-tournament class="btn btn-primary">🏆 Join Tournament</button>
+            <button data-join-tournament class="btn btn-primary"><%= t('td_join') %></button>
           <% } else if(joined) { %>
-            <div class="alert alert-success">✅ You are in this tournament!</div>
+            <div class="alert alert-success"><%= t('td_joined') %></div>
           <% } %>
         </div>
       </div>
 
       <div class="card">
-        <div class="card-header">🥇 Leaderboard</div>
+        <div class="card-header"><%= t('td_leaderboard') %></div>
         <table class="table">
-          <thead><tr><th>Rank</th><th>Player</th><th>Points</th></tr></thead>
+          <thead><tr><th><%= t('td_rank') %></th><th><%= t('td_player') %></th><th><%= t('td_points') %></th></tr></thead>
           <tbody>
             <% participants.forEach((p, i) => { %>
               <tr>
@@ -75,23 +75,23 @@
 
     <div>
       <div class="card">
-        <div class="card-header">ℹ️ Tournament Info</div>
+        <div class="card-header"><%= t('td_info') %></div>
         <div class="card-body">
           <div class="im101-5">
             <div class="im101-6">
-              <span class="dz100-4">Sport</span>
+              <span class="dz100-4"><%= t('td_sport') %></span>
               <span><%= tournament.sport %></span>
             </div>
             <div class="im101-6">
-              <span class="dz100-4">Start Date</span>
+              <span class="dz100-4"><%= t('td_start') %></span>
               <span><%= new Date(tournament.start_date).toLocaleDateString() %></span>
             </div>
             <div class="im101-6">
-              <span class="dz100-4">End Date</span>
+              <span class="dz100-4"><%= t('td_end') %></span>
               <span><%= new Date(tournament.end_date).toLocaleDateString() %></span>
             </div>
             <div class="im101-6">
-              <span class="dz100-4">Max Players</span>
+              <span class="dz100-4"><%= t('td_max_players') %></span>
               <span><%= tournament.max_participants %></span>
             </div>
           </div>

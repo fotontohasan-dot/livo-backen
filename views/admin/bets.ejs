@@ -30,7 +30,7 @@ function betRow(b) {
       '</div>'
     : '<span class="text-slate-500 font-semibold text-sm">Settled</span>';
   return '<tr class="hover:bg-slate-50">' +
-    '<td class="px-6 py-4"><div class="font-mono text-xs text-slate-400">#B-' + b.id + '</div><div class="font-semibold text-slate-800">' + b.username + '</div></td>' +
+    '<td class="px-6 py-4"><div class="font-mono text-xs text-slate-500">#B-' + b.id + '</div><div class="font-semibold text-slate-800">' + b.username + '</div></td>' +
     '<td class="px-6 py-4"><div class="font-medium text-slate-800">' + matchName + '</div><div class="text-emerald-600 text-xs">' + (b.runner || b.market_type || '') + '</div></td>' +
     '<td class="px-6 py-4"><span class="font-semibold">৳ ' + Number(b.stake).toLocaleString('en-US') + '</span></td>' +
     '<td class="px-6 py-4"><span class="font-mono bg-slate-100 px-2.5 py-1 rounded-lg text-xs">' + Number(b.odd).toFixed(2) + '</span></td>' +
@@ -38,7 +38,7 @@ function betRow(b) {
     '<td class="px-6 py-4">' + actions + '</td>' +
   '</tr>';
 }
-const rows = (bets || []).map(betRow).join('') || '<tr><td colspan="6" class="px-6 py-10 text-center text-slate-400">' + t("abe_no_bets") + '</td></tr>';
+const rows = (bets || []).map(betRow).join('') || '<tr><td colspan="6" class="px-6 py-10 text-center text-slate-500">' + t("abe_no_bets") + '</td></tr>';
 %>
 <%- include('partials/admin-layout', {
     title: 'Bets Management',

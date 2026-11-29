@@ -44,28 +44,28 @@ const signalRows = topSignals.map(s =>
     '<div class="flex-1 bg-slate-100 rounded-full h-2.5 overflow-hidden"><div class="bg-red-400 h-full rounded-full js1"></div></div>' +
     '<div class="w-8 text-xs font-semibold text-slate-700 text-right">' + s.count + '</div>' +
   '</div>'
-).join('') || '<div class="text-xs text-slate-400 py-3 text-center">' + t("frm_no_signal") + '</div>';
+).join('') || '<div class="text-xs text-slate-500 py-3 text-center">' + t("frm_no_signal") + '</div>';
 
 const userRows = topUsers.map(u =>
   '<tr class="hover:bg-slate-50">' +
     '<td class="px-5 py-3"><a href="/admin/users/' + u.user_id + '" class="font-semibold text-blue-600 hover:underline text-sm">' + escapeHtml(u.username || ('#' + u.user_id)) + '</a></td>' +
     '<td class="px-5 py-3 text-sm font-mono font-bold ' + (u.max_score >= 70 ? 'text-red-600' : (u.max_score >= 40 ? 'text-amber-600' : 'text-slate-600')) + '">' + u.max_score + '</td>' +
     '<td class="px-5 py-3 text-sm text-slate-500">' + u.flag_count + '</td>' +
-    '<td class="px-5 py-3 text-xs text-slate-400">' + new Date(u.last_flag_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '</td>' +
+    '<td class="px-5 py-3 text-xs text-slate-500">' + new Date(u.last_flag_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '</td>' +
     '<td class="px-5 py-3 text-center"><a href="/admin/fraud-logs?user_id=' + u.user_id + '" class="text-xs text-blue-600 hover:underline">' + t("afm_view_flags") + '</a></td>' +
   '</tr>'
-).join('') || '<tr><td colspan="5" class="px-5 py-8 text-center text-slate-400 text-sm">' + t("frm_no_open_flags") + '</td></tr>';
+).join('') || '<tr><td colspan="5" class="px-5 py-8 text-center text-slate-500 text-sm">' + t("frm_no_open_flags") + '</td></tr>';
 
 const maxTrendCount = Math.max(1, ...trend.map(point => point.count));
 const trendBars = trend.map(point => {
   const h = Math.max(4, Math.round((point.count / maxTrendCount) * 80));
   const label = new Date(point.day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   return '<div class="flex flex-col items-center gap-1 flex-1">' +
-    '<div class="text-[10px] text-slate-400">' + point.count + '</div>' +
+    '<div class="text-[10px] text-slate-500">' + point.count + '</div>' +
     '<div class="w-full bg-red-400 rounded-t-md js2" title="' + label + ': ' + point.count + '"></div>' +
-    '<div class="text-[9px] text-slate-400 rotate-0">' + label + '</div>' +
+    '<div class="text-[9px] text-slate-500 rotate-0">' + label + '</div>' +
   '</div>';
-}).join('') || '<div class="text-xs text-slate-400 py-8 text-center w-full">' + t("frm_no_flags_14d") + '</div>';
+}).join('') || '<div class="text-xs text-slate-500 py-8 text-center w-full">' + t("frm_no_flags_14d") + '</div>';
 %>
 <%- include('partials/admin-layout', {
     title: 'Fraud Monitoring Dashboard',
@@ -84,11 +84,11 @@ const trendBars = trend.map(point => {
 
     <!-- Stat Cards -->
     <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-400 uppercase font-medium">High Risk (Open)</div><div class="text-2xl font-bold text-red-600 mt-1">${riskByLevel.high || 0}</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-400 uppercase font-medium">Medium Risk (Open)</div><div class="text-2xl font-bold text-amber-600 mt-1">${riskByLevel.medium || 0}</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-400 uppercase font-medium">Low Risk (Open)</div><div class="text-2xl font-bold text-slate-600 mt-1">${riskByLevel.low || 0}</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-400 uppercase font-medium">Avg Risk Score (Open)</div><div class="text-2xl font-bold text-slate-700 mt-1">${avgScore}</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-400 uppercase font-medium">Reviewed / Dismissed</div><div class="text-2xl font-bold text-emerald-600 mt-1">${(statusCounts.reviewed || 0) + (statusCounts.dismissed || 0)}</div></div>
+        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">High Risk (Open)</div><div class="text-2xl font-bold text-red-600 mt-1">${riskByLevel.high || 0}</div></div>
+        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Medium Risk (Open)</div><div class="text-2xl font-bold text-amber-600 mt-1">${riskByLevel.medium || 0}</div></div>
+        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Low Risk (Open)</div><div class="text-2xl font-bold text-slate-600 mt-1">${riskByLevel.low || 0}</div></div>
+        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Avg Risk Score (Open)</div><div class="text-2xl font-bold text-slate-700 mt-1">${avgScore}</div></div>
+        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Reviewed / Dismissed</div><div class="text-2xl font-bold text-emerald-600 mt-1">${(statusCounts.reviewed || 0) + (statusCounts.dismissed || 0)}</div></div>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
