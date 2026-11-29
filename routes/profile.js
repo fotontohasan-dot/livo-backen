@@ -12,6 +12,7 @@ const { isWeakPin, createPin, updatePin, verifyPin, getPinStatus } = require('..
 const { logAdminAction } = require('../services/fraudDetection');
 const { createLimiter } = require('../middleware/rateLimitFactory');
 const { isAuth } = require('../middleware/auth');
+const { walletKindMatchesName } = require('../utils/walletKind');
 const bcrypt = require('bcryptjs');
 const { getTodayReward, claimDailyReward } = require('../services/dailyReward');
 const { getReferralStats, buildShareLinks } = require('../services/referral');
@@ -108,6 +109,11 @@ router.post('/add-bank-card', isAuth, async (req, res) => {
     const walletKind = parseWalletKind(req.body.wallet_kind);
     if (!walletKind) {
       req.flash('error', req.t('profile_msg_wallet_kind_invalid'));
+      return res.redirect('/profile/security/bank');
+    }
+    // wallet_kind ও bank_name মিলতে হবে (crypto ↔ USDT/Bitcoin…, ewallet ↔ ক্রিপ্টো-নাম নয়); নইলে সংরক্ষণ নয়
+    if (!walletKindMatchesName(walletKind, bank_name)) {
+      req.flash('error', req.t('profile_msg_wallet_name_mismatch'));
       return res.redirect('/profile/security/bank');
     }
     // নাম আর নেওয়া হয় না — টাকা তোলার নিরাপত্তা উত্তোলন পাসওয়ার্ড দিয়ে
@@ -728,6 +734,11 @@ router.post('/cards/add', isAuth, async (req, res) => {
     const walletKind = parseWalletKind(req.body.wallet_kind);
     if (!walletKind) {
       req.flash('error', req.t('profile_msg_wallet_kind_invalid'));
+      return res.redirect('/profile/cards');
+    }
+    // wallet_kind ও bank_name মিলতে হবে (crypto ↔ USDT/Bitcoin…, ewallet ↔ ক্রিপ্টো-নাম নয়); নইলে সংরক্ষণ নয়
+    if (!walletKindMatchesName(walletKind, bank_name)) {
+      req.flash('error', req.t('profile_msg_wallet_name_mismatch'));
       return res.redirect('/profile/cards');
     }
     // নাম আর নেওয়া হয় না — টাকা তোলার নিরাপত্তা উত্তোলন পাসওয়ার্ড দিয়ে
