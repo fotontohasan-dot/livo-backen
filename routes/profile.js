@@ -30,6 +30,7 @@ const { getShareStatus, claimShare } = require('../services/social');
 const { getLeaderboard, getPastContests } = require('../services/contest');
 const businessTime = require('../utils/businessTime');
 const { getRewardStatus, claimRedPacket, claimGoldenEgg } = require('../services/redpacket');
+const { getRewardBadges } = require('../services/rewardBadges');
 
 
 // PIN তৈরি/পরিবর্তন/রিসেট — প্রতি ইউজারে ১৫ মিনিটে সর্বোচ্চ ৬ বার (ব্রুট-ফোর্স ঠেকাতে)।
@@ -516,7 +517,10 @@ router.get('/rewards', isAuth, requireFeature('daily_rewards'), async (req, res)
       const earned = all.filter(b => b.earned);
       badgesPreview = { totalCount: all.length, earnedCount: earned.length, earned: earned.slice(0, 6) };
     } catch (e) { console.error('rewards badges preview error:', e.message); }
-    res.render('profile/rewards', { user: req.session.user, reward, badgesPreview });
+    // ক্লেইম বাকি আইটেমের হাইলাইট — ঐচ্ছিক, ব্যর্থ হলে পেজ ভাঙে না
+    let rewardBadges;
+    try { rewardBadges = await getRewardBadges(req.session.user.id); } catch (e) { console.error('rewards badges error:', e.message); }
+    res.render('profile/rewards', { user: req.session.user, reward, badgesPreview, rewardBadges });
   } catch (err) {
     console.error('rewards page error:', err.message);
     res.render('profile/rewards', { user: req.session.user, reward: null });
