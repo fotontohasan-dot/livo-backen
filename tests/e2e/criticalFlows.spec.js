@@ -244,17 +244,16 @@ test.describe('গুরুত্বপূর্ণ ইউজার ফ্লো
   test('প্রোফাইল/সিকিউরিটি — ব্যক্তিগত তথ্য আপডেট, ব্যাংক কার্ড যোগ, উইথড্র PIN তৈরি', async ({ page }) => {
     await restoreSession(page, sessionCookies);
     const issues = attachErrorTracking(page);
-    await page.goto('/profile/security', { waitUntil: 'domcontentloaded' });
+    // প্রতিটি ফিচার নিজস্ব পেজে খোলে (ট্যাব বার নেই)
+    await page.goto('/profile/security/personal', { waitUntil: 'domcontentloaded' });
 
     // ব্যক্তিগত তথ্য
-    await page.click('#btn-personal');
     await page.fill('input[name="full_name"]', 'Test Holder Name');
     await page.click('#tab-personal form button[type="submit"]');
     await page.waitForLoadState('domcontentloaded');
 
     // ব্যাংক কার্ড যোগ
-    await page.goto('/profile/security', { waitUntil: 'domcontentloaded' });
-    await page.click('#btn-bank');
+    await page.goto('/profile/security/bank', { waitUntil: 'domcontentloaded' });
     await page.selectOption('select[name="bank_name"]', { index: 1 });
     await page.fill('input[name="account_number"]', '01700000001');
     await page.click('#tab-bank form button[type="submit"]');
@@ -268,8 +267,7 @@ test.describe('গুরুত্বপূর্ণ ইউজার ফ্লো
 
     // উইথড্র PIN তৈরি — "123456" এর মতো ক্রমিক/দুর্বল PIN services/withdrawPin.js-এর
     // isWeakPin() দিয়ে প্রত্যাখ্যাত হয়, তাই এলোমেলো-দেখতে একটা PIN ব্যবহার করা হচ্ছে।
-    await page.goto('/profile/security', { waitUntil: 'domcontentloaded' });
-    await page.click('#btn-security');
+    await page.goto('/profile/security/security', { waitUntil: 'domcontentloaded' });
     await page.click('#pinToggleBtn-create');
     await page.fill('#pinFormcreate input[name="pin"]', '482917');
     await page.fill('#pinFormcreate input[name="confirmPin"]', '482917');

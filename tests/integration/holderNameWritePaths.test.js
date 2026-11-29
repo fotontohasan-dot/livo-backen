@@ -5,6 +5,9 @@ const { pool } = require('../../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
 const backupManager = require('../../services/backupManager');
 
+// পাসওয়ার্ড-সদৃশ পুরনো ডেটার ফিক্সচার (রিস্টোর টেস্টে ব্যবহৃত)
+const SECRET_LIKE = ['Sup3rS3cret!Pass', 'P@ssw0rd1234', '987654321'];
+
 const ROUTES = [
   { path: '/profile/add-bank-card', back: '/profile/security/bank' },
   { path: '/profile/cards/add', back: '/profile/cards' },
