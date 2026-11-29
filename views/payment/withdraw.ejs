@@ -175,7 +175,7 @@
     const toNum = function (v) { return (Number(v) || 0).toFixed(2); };
     const toTypeLabel = function (ty) {
       const k = 'to_type_' + ty;
-      return (t[k] && t[k] !== k) ? t[k] : ty;
+      return (t[k] && t[k] !== k) ? t[k] : (t.to_type_other || ty);
     };
     const lockedRows = (lockInfo.pending || []).filter(function (p) { return p.remaining > 0; });
   %>
@@ -192,6 +192,7 @@
        data-l-total="<%= t.to_total_label %>" data-l-sports="<%= t.to_sports_label %>" data-l-casino="<%= t.to_casino_label %>"
        data-l-left="<%= t.to_left_label %>" data-l-done="<%= t.to_done_of %>"
        data-l-type-deposit="<%= t.to_type_deposit %>" data-l-type-daily="<%= t.to_type_daily %>" data-l-type-referral="<%= t.to_type_referral %>"
+       data-l-type-free_bet="<%= t.to_type_free_bet %>" data-l-type-referral_commission="<%= t.to_type_referral_commission %>" data-l-type-first_deposit="<%= t.to_type_first_deposit %>" data-l-type-other="<%= t.to_type_other %>"
        data-l-unlocked="<%= t.to_unlocked %>" data-l-failed="<%= t.to_check_failed %>">
     <div class="to-card">
       <div class="to-head">
