@@ -6,6 +6,7 @@ const { pool } = require('../db');
 const { createBonus } = require('./turnover');
 const { getSetting } = require('./settings');
 const { t } = require('../utils/i18n');
+const { recordFreeBetGrantFailure } = require('./freebetAlert');
 
 // প্রথম-ডিপোজিট ফ্রি বেট (reason = 'first_deposit')
 const FIRST_DEPOSIT_REASON = 'first_deposit';
@@ -74,6 +75,7 @@ async function grantFirstDepositFreeBet(client, request) {
     await client.query('SAVEPOINT first_deposit_freebet');
   } catch (e) {
     console.error('grantFirstDepositFreeBet savepoint error:', e.message);
+    recordFreeBetGrantFailure(request.user_id); // শুধু গণনা/অ্যালার্ট — আচরণ অপরিবর্তিত
     return 0;
   }
   try {
@@ -94,6 +96,7 @@ async function grantFirstDepositFreeBet(client, request) {
       await client.query('RELEASE SAVEPOINT first_deposit_freebet');
     } catch (_) { /* ignore — কলারের transaction নিজেই ব্যর্থ হবে */ }
     console.error('grantFirstDepositFreeBet error:', e.message);
+    recordFreeBetGrantFailure(request.user_id); // শুধু গণনা/অ্যালার্ট — আচরণ অপরিবর্তিত
     return 0;
   }
 }
