@@ -591,6 +591,28 @@ router.post('/daily-rewards/golden-egg/claim', isAuth, requireFeature('daily_rew
 });
 
 
+// রিসেটের বাকি সেকেন্ড (Asia/Dhaka রাত ১২টা) — সার্ভারের ঘড়ি থেকে, শুধু SELECT; কাউন্টডাউন মোডালের জন্য
+let _resetCache = { at: 0, sec: 0 };
+router.get('/api/reward-reset', isAuth, claimLimiter, async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const now = Date.now();
+    if (now - _resetCache.at < 10000) {
+      const left = Math.max(0, _resetCache.sec - Math.floor((now - _resetCache.at) / 1000));
+      return res.json({ ok: true, secondsLeft: left });
+    }
+    const r = await pool.query(
+      "SELECT EXTRACT(EPOCH FROM ((date_trunc('day', now() AT TIME ZONE 'Asia/Dhaka') + interval '1 day') - (now() AT TIME ZONE 'Asia/Dhaka')))::int AS sec"
+    );
+    const sec = Math.max(0, parseInt(r.rows[0].sec, 10) || 0);
+    _resetCache = { at: now, sec };
+    res.json({ ok: true, secondsLeft: sec });
+  } catch (err) {
+    console.error('reward-reset error:', err.message);
+    res.json({ ok: false });
+  }
+});
+
 // ==================== ক্যাশবক ====================
 router.get('/cashback', isAuth, requireFeature('cashback'), async (req, res) => {
   try {
