@@ -244,7 +244,7 @@ test.describe('গুরুত্বপূর্ণ ইউজার ফ্লো
   test('প্রোফাইল/সিকিউরিটি — ব্যক্তিগত তথ্য আপডেট, ব্যাংক কার্ড যোগ, উইথড্র PIN তৈরি', async ({ page }) => {
     await restoreSession(page, sessionCookies);
     const issues = attachErrorTracking(page);
-    // সিকিউরিটি সেন্টারে প্রতিটি অপশন এখন নিজস্ব পেজে খোলে (/profile/security/:tab) — ট্যাব-বাটন নেই
+    // প্রতিটি ফিচার নিজস্ব পেজে খোলে (ট্যাব বার নেই)
     await page.goto('/profile/security/personal', { waitUntil: 'domcontentloaded' });
 
     // ব্যক্তিগত তথ্য
