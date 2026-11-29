@@ -48,10 +48,10 @@
     <h2 class="rf-title"><%= t.rm_section_title %></h2>
     <% var rfLogin = locals.user ? '' : ' data-login="1"'; %>
     <div class="rf-grid">
-      <button type="button" class="rf-card" data-reward-modal="wheel"<%- rfLogin %>><span class="rf-dot" data-rf-dot="wheel" hidden></span><span class="rf-ico">🎡</span><span class="rf-name"><%= t.rm_wheel_title %></span><span class="rf-cd" data-rf-cd></span></button>
-      <button type="button" class="rf-card" data-reward-modal="egg"<%- rfLogin %>><span class="rf-dot" data-rf-dot="egg" hidden></span><span class="rf-ico">🥚</span><span class="rf-name"><%= t.rm_egg_title %></span><span class="rf-cd" data-rf-cd></span></button>
-      <button type="button" class="rf-card" data-reward-modal="red"<%- rfLogin %>><span class="rf-dot" data-rf-dot="red" hidden></span><span class="rf-ico">🧧</span><span class="rf-name"><%= t.rm_red_title %></span><span class="rf-cd" data-rf-cd></span></button>
-      <button type="button" class="rf-card" data-reward-modal="daily"<%- rfLogin %>><span class="rf-ico">🏆</span><span class="rf-name"><%= t.rm_daily_title %></span></button>
+      <button type="button" class="rf-card" data-reward-modal="wheel"<%- rfLogin %>><span class="rf-dot" data-rf-dot="wheel" hidden></span><span class="rf-ico"><img src="/img/rewards/wheel.webp" alt="" loading="lazy" onerror="this.replaceWith(document.createTextNode('🎡'))"></span><span class="rf-name"><%= t.rm_wheel_title %></span><span class="rf-cd" data-rf-cd></span></button>
+      <button type="button" class="rf-card" data-reward-modal="egg"<%- rfLogin %>><span class="rf-dot" data-rf-dot="egg" hidden></span><span class="rf-ico"><img src="/img/rewards/egg.webp" alt="" loading="lazy" onerror="this.replaceWith(document.createTextNode('🥚'))"></span><span class="rf-name"><%= t.rm_egg_title %></span><span class="rf-cd" data-rf-cd></span></button>
+      <button type="button" class="rf-card" data-reward-modal="red"<%- rfLogin %>><span class="rf-dot" data-rf-dot="red" hidden></span><span class="rf-ico"><img src="/img/rewards/packet.webp" alt="" loading="lazy" onerror="this.replaceWith(document.createTextNode('🧧'))"></span><span class="rf-name"><%= t.rm_red_title %></span><span class="rf-cd" data-rf-cd></span></button>
+      <button type="button" class="rf-card" data-reward-modal="daily"<%- rfLogin %>><span class="rf-ico"><img src="/img/rewards/star.webp" alt="" loading="lazy" onerror="this.replaceWith(document.createTextNode('🏆'))"></span><span class="rf-name"><%= t.rm_daily_title %></span></button>
       <button type="button" class="rf-card" data-reward-modal="vip"<%- rfLogin %>><span class="rf-ico">👑</span><span class="rf-name"><%= t.rm_vip_title %></span></button>
     </div>
     <% if (!locals.user) { %><div class="dz54-10"><%= t.rm_login_required %></div><% } %>
