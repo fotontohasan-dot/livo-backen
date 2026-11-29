@@ -20,7 +20,7 @@ describe('RewardModal look', () => {
   test('মুকুট SVG ও রিবন আছে, বন্ধ (X) বাটন আছে', () => {
     const w = env(); w.RewardModal.open({ title: 'পুরস্কার' });
     const d = w.document;
-    expect(d.querySelector('.rm-crown')).not.toBeNull();
+    expect(d.querySelector(".rm-head")).not.toBeNull();
     expect(d.querySelector('.rm-ribbon').textContent).toBe('পুরস্কার');
     expect(d.querySelector('.rm-close')).not.toBeNull();
   });
@@ -46,5 +46,26 @@ describe('RewardModal look', () => {
     w.document.querySelector('.rm-claim').click();
     expect(n).toBe(0);
     expect(cssSrc).toMatch(/\.rm-claim\[disabled\]\{background:#6b6b6b/);
+  });
+
+  test('আর্টওয়ার্ক ফাইলগুলো সত্যিই আছে (JS/CSS/EJS-এ উল্লেখ করা প্রতিটি /img/rewards/*.webp)', () => {
+    const srcs = ['public/js/reward-flows.js', 'public/js/reward-modal.js', 'views/promotions.ejs']
+      .map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
+    const names = new Set((srcs.match(/\/img\/rewards\/[a-z]+\.webp/g) || []));
+    ['egg', 'pot', 'packet', 'wheel', 'star'].forEach((n) => {
+      expect(srcs).toMatch(new RegExp("img\\('" + n + "'|/img/rewards/" + n + "\\.webp"));
+      names.add('/img/rewards/' + n + '.webp');
+    });
+    names.add('/img/rewards/header.webp');
+    names.forEach((n) => expect(fs.existsSync(path.join(root, 'public', n))).toBe(true));
+  });
+
+  test('হেডার ছবি লোড ব্যর্থ হলে লেখার রিবনে ফিরে যায় (fallback)', () => {
+    const w = env(); w.RewardModal.open({ title: 'পুরস্কার' });
+    const card = w.document.querySelector('.rm-card');
+    expect(card.classList.contains('rm-noimg')).toBe(false);
+    w.document.querySelector('.rm-head').dispatchEvent(new w.Event('error'));
+    expect(card.classList.contains('rm-noimg')).toBe(true);
+    expect(cssSrc).toMatch(/\.rm-card\.rm-noimg \.rm-head\{display:none\}/);
   });
 });

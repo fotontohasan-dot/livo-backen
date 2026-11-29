@@ -70,13 +70,14 @@
       var theme = o.theme === 'gold' ? ' rm-theme-gold' : '';
       ov.innerHTML = '<div class="rm-card' + theme + '" role="dialog" aria-modal="true" aria-labelledby="rmTitle">' +
         '<button type="button" class="rm-close" aria-label="' + esc(LABELS.close) + '">&times;</button>' +
-        '<svg class=\"rm-crown\" viewBox=\"0 0 120 70\" aria-hidden=\"true\"><defs><linearGradient id=\"rmG\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ffe9a0\"/><stop offset=\"1\" stop-color=\"#e0a21a\"/></linearGradient></defs><path d=\"M10 58 L16 18 L40 38 L60 8 L80 38 L104 18 L110 58 Z\" fill=\"url(#rmG)\" stroke=\"#b87a0c\" stroke-width=\"3\" stroke-linejoin=\"round\"/><circle cx=\"60\" cy=\"38\" r=\"8\" fill=\"#e5484d\" stroke=\"#fff3c4\" stroke-width=\"2\"/><circle cx=\"60\" cy=\"8\" r=\"5\" fill=\"#5ec8ff\"/></svg><div class="rm-ribbon" id="rmTitle">' + esc(o.title) + '</div>' +
+        '<img class="rm-head" src="/img/rewards/header.webp" alt="" draggable="false"><div class="rm-ribbon" id="rmTitle">' + esc(o.title) + '</div>' +
         '<div class="rm-art" data-rm="art"></div><div class="rm-body" data-rm="body"></div>' +
         '<div class="rm-count" data-rm="count" hidden></div><div class="rm-reason" data-rm="note"></div>' +
         '<div data-rm="progress" hidden><div class="rm-bar"><i></i><b class="rm-bar-pct"></b></div><div class="rm-bar-txt"></div></div>' +
         '<button type="button" class="rm-claim" data-rm="claim" disabled>' + esc(LABELS.claim) + '</button>' +
         '<div class="rm-reason" data-rm="reason"></div></div>';
       st.overlay = ov; st.card = ov.firstChild;
+      var hd = ov.querySelector('.rm-head'); if (hd) hd.addEventListener('error', function () { st.card.classList.add('rm-noimg'); }); // fallback: text ribbon
       st.artEl = ov.querySelector('[data-rm=art]'); st.bodyEl = ov.querySelector('[data-rm=body]');
       st.countEl = ov.querySelector('[data-rm=count]'); st.noteEl = ov.querySelector('[data-rm=note]');
       st.progEl = ov.querySelector('[data-rm=progress]'); st.claimEl = ov.querySelector('[data-rm=claim]');
