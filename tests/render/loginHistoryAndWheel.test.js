@@ -75,7 +75,8 @@ describe('লগইন হিস্টোরি — সিকিউরিটি 
   beforeAll(async () => {
     const made = await makeUser();
     agent = made.agent;
-    const res = await agent.get('/profile/security');
+    // লগইন তালিকা এখন ডিভাইস পেজে (/profile/security/devices) — হাবে ট্যাব নেই
+    const res = await agent.get('/profile/security/devices');
     expect(res.status).toBe(200);
     securityHtml = res.text;
   });
