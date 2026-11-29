@@ -50,3 +50,21 @@ body.rm-lock{overflow:hidden}
 .rm-result{margin-top:8px;font-size:20px;font-weight:900;color:#f5c542;text-align:center}
 @media (prefers-reduced-motion:reduce){.rf-dot,.rm-egg.rm-crack,.rm-pkt{animation:none;transition:none}}
 .rm-body{white-space:pre-line}
+
+/* Look: transparent overlay, crown + red ribbon, white outlined X, dark timer boxes, pill claim button, dark progress bar */
+.rm-card{background:transparent;border:0;box-shadow:none;padding:0 4px 18px}
+.rm-card.rm-theme-gold{background:transparent}
+.rm-crown{display:block;width:96px;height:56px;margin:0 auto -14px;position:relative;z-index:2;filter:drop-shadow(0 3px 4px rgba(0,0,0,.45))}
+.rm-ribbon{margin:0 auto 14px;width:78%;padding:8px 14px;border-radius:6px;text-align:center;color:#fff;font-size:20px;background:linear-gradient(180deg,#f0634a,#d93b25);box-shadow:0 3px 8px rgba(0,0,0,.4)}
+.rm-ribbon::after{display:none}
+.rm-close{position:fixed;top:max(14px,env(safe-area-inset-top));right:14px;width:46px;height:46px;background:transparent;border:3px solid #fff;font-size:30px;box-shadow:0 0 6px rgba(0,0,0,.5)}
+.rm-body{text-align:center;color:#ffd96b;font-weight:800;font-size:17px}
+.rm-count{align-items:center;flex-wrap:wrap}
+.rm-count::before{content:"\23F1  " attr(data-label);color:#f5c542;font-size:14px;margin-right:6px}
+.rm-count span{background:#2a2a2e;border:1px solid #4a4a50;color:#fff;font-size:24px}
+.rm-count small{color:#aaa}
+.rm-bar{position:relative;height:30px;border-radius:15px;background:#26262a;border:2px solid #8a8a90}
+.rm-bar i{border-radius:15px}
+.rm-bar-pct{position:absolute;right:16px;top:50%;transform:translateY(-50%);font-size:15px;color:#fff;font-weight:700}
+.rm-claim{border-radius:999px;color:#c2410c;background:linear-gradient(180deg,#ffe9b0,#f0b659);box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.rm-claim[disabled]{background:#6b6b6b;color:#ddd;box-shadow:none;cursor:not-allowed}

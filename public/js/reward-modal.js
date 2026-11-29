@@ -3,7 +3,7 @@
   'use strict';
   var LABELS = {
     close: 'বন্ধ করুন', claim: 'ক্লেইম করুন', h: 'ঘণ্টা', m: 'মিনিট', s: 'সেকেন্ড',
-    canClaimAgain: 'আবার ক্লেইম করা যাবে'
+    canClaimAgain: 'আবার ক্লেইম করা যাবে', remaining: 'অবশিষ্ট সময়'
   };
   var state = null;
 
@@ -70,10 +70,10 @@
       var theme = o.theme === 'gold' ? ' rm-theme-gold' : '';
       ov.innerHTML = '<div class="rm-card' + theme + '" role="dialog" aria-modal="true" aria-labelledby="rmTitle">' +
         '<button type="button" class="rm-close" aria-label="' + esc(LABELS.close) + '">&times;</button>' +
-        '<div class="rm-ribbon" id="rmTitle">' + esc(o.title) + '</div>' +
+        '<svg class=\"rm-crown\" viewBox=\"0 0 120 70\" aria-hidden=\"true\"><defs><linearGradient id=\"rmG\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ffe9a0\"/><stop offset=\"1\" stop-color=\"#e0a21a\"/></linearGradient></defs><path d=\"M10 58 L16 18 L40 38 L60 8 L80 38 L104 18 L110 58 Z\" fill=\"url(#rmG)\" stroke=\"#b87a0c\" stroke-width=\"3\" stroke-linejoin=\"round\"/><circle cx=\"60\" cy=\"38\" r=\"8\" fill=\"#e5484d\" stroke=\"#fff3c4\" stroke-width=\"2\"/><circle cx=\"60\" cy=\"8\" r=\"5\" fill=\"#5ec8ff\"/></svg><div class="rm-ribbon" id="rmTitle">' + esc(o.title) + '</div>' +
         '<div class="rm-art" data-rm="art"></div><div class="rm-body" data-rm="body"></div>' +
         '<div class="rm-count" data-rm="count" hidden></div><div class="rm-reason" data-rm="note"></div>' +
-        '<div data-rm="progress" hidden><div class="rm-bar"><i></i></div><div class="rm-bar-txt"></div></div>' +
+        '<div data-rm="progress" hidden><div class="rm-bar"><i></i><b class="rm-bar-pct"></b></div><div class="rm-bar-txt"></div></div>' +
         '<button type="button" class="rm-claim" data-rm="claim" disabled>' + esc(LABELS.claim) + '</button>' +
         '<div class="rm-reason" data-rm="reason"></div></div>';
       st.overlay = ov; st.card = ov.firstChild;
@@ -99,13 +99,14 @@
     },
     setCountdown: function (sec) {
       if (!state) return; state.remaining = Math.max(0, parseInt(sec, 10) || 0);
-      state.countEl.hidden = false; if (state.noteEl.textContent === LABELS.canClaimAgain) state.noteEl.textContent = ''; startTimer(state);
+      state.countEl.setAttribute('data-label', LABELS.remaining); state.countEl.hidden = false; if (state.noteEl.textContent === LABELS.canClaimAgain) state.noteEl.textContent = ''; startTimer(state);
     },
     setProgress: function (p) {
       if (!state || !p) return;
       var pct = p.total > 0 ? Math.min(100, Math.floor((p.current / p.total) * 100)) : 0;
       state.progEl.hidden = false;
       state.progEl.querySelector('.rm-bar-txt').textContent = num(p.current) + ' / ' + num(p.total) + ' (' + num(pct) + '%)';
+      var pe = state.progEl.querySelector('.rm-bar-pct'); if (pe) pe.textContent = (p.total > 0 ? Math.min(100, (p.current / p.total) * 100) : 0).toFixed(2) + '%';
       var bar = state.progEl.querySelector('i');
       requestAnimationFrame(function () { bar.style.width = pct + '%'; });
     },
