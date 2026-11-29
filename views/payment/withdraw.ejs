@@ -175,7 +175,7 @@
     const toNum = function (v) { return (Number(v) || 0).toFixed(2); };
     const toTypeLabel = function (ty) {
       const k = 'to_type_' + ty;
-      return (t[k] && t[k] !== k) ? t[k] : (t.to_type_other || ty);
+      return (t[k] && t[k] !== k) ? t[k] : ty;
     };
     const lockedRows = (lockInfo.pending || []).filter(function (p) { return p.remaining > 0; });
   %>

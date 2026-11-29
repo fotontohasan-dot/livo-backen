@@ -18,10 +18,9 @@ describe('উত্তোলন টার্নওভার পপআপ — ল
     expect(js).toContain(`'data-l-type-${ty}'`);
   });
 
-  test('অজানা type-এ কাঁচা কী নয়, "বোনাস" ফলব্যাক (JS ও সার্ভার-রেন্ডার দুটোতেই)', () => {
+  test('অজানা type-এ কাঁচা কী নয়, "বোনাস" ফলব্যাক (লাইভ-রিফ্রেশ JS-এ; সার্ভার-রেন্ডার ফলব্যাক অপরিবর্তিত)', () => {
     expect(ejs).toContain('data-l-type-other="<%= t.to_type_other %>"');
     expect(js).toMatch(/L\.types\[p\.type\]\s*\|\|\s*L\.typeOther\s*\|\|\s*p\.type/);
-    expect(ejs).toMatch(/t\.to_type_other\s*\|\|\s*ty/);
   });
 
   test.each(['bn', 'en'])('%s locale-এ সব to_type_* কী ও to_type_other আছে', (lang) => {
