@@ -82,3 +82,18 @@ body.rm-lock{overflow:hidden}
 .rm-pkt-img{display:block;width:210px;max-width:70%;height:auto;margin:0 auto}
 .rm-star-img{display:block;width:150px;max-width:55%;height:auto;margin:0 auto}
 .rf-ico img{display:block;width:44px;height:44px;object-fit:contain;margin:0 auto}
+
+/* Part 2: list rows, pills, links */
+.rm-rows{width:100%;display:flex;flex-direction:column;gap:8px;text-align:left;font-size:14px}
+.rm-row{display:block;width:100%;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.35);border:1px solid #4a4a50;color:#fff;font:inherit;text-align:left}
+.rm-row-btn{cursor:pointer;min-height:44px}
+.rm-row-btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.rm-row-main{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.rm-row-name{font-weight:700;overflow-wrap:anywhere}
+.rm-pill{flex:none;padding:3px 10px;border-radius:999px;background:linear-gradient(180deg,#ffe9b0,#f0b659);color:#c2410c;font-weight:800;font-size:13px;font-variant-numeric:tabular-nums}
+.rm-mini{margin-top:8px;height:8px;border-radius:5px;background:#26262a;overflow:hidden}
+.rm-mini i{display:block;height:100%;width:0;background:linear-gradient(90deg,#f5c542,#ff8a3d);transition:width .8s ease}
+.rm-old{display:inline-block;min-height:44px;line-height:44px;padding:0 18px;border-radius:999px;border:2px solid #f5c542;color:#ffd96b;font-weight:800;font-size:14px;text-decoration:none}
+.rm-old:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.rm-empty{font-size:14px;opacity:.9;text-align:center}
+@media (prefers-reduced-motion:reduce){.rm-mini i{transition:none}}
