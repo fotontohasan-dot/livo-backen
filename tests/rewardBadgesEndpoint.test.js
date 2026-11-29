@@ -1,9 +1,8 @@
 // ধাপ ৫: GET /profile/reward-badges, সদস্য সেন্টার টাইল ও প্রমোশন আইকনের ব্যাজ
 const fs = require('fs');
 const path = require('path');
-const request = require('supertest');
 const { pool } = require('../db');
-const { getCsrfAgent, uniqueUsername, uniquePhone } = require('./helpers/app');
+const { getCsrfAgent, freshRequest, uniqueUsername, uniquePhone } = require('./helpers/app');
 
 jest.setTimeout(60000);
 
@@ -25,8 +24,7 @@ async function deposit(userId) {
 
 describe('GET /profile/reward-badges', () => {
   test('লগইন ছাড়া ডেটা দেয় না', async () => {
-    const { getApp } = require('./helpers/app');
-    const res = await (getApp ? request(getApp()) : request(require('../app'))).get('/profile/reward-badges');
+    const res = await freshRequest().get('/profile/reward-badges');
     expect([301, 302, 401, 403]).toContain(res.status);
   });
 
