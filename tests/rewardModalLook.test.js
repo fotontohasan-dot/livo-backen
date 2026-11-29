@@ -68,4 +68,18 @@ describe('RewardModal look', () => {
     expect(card.classList.contains('rm-noimg')).toBe(true);
     expect(cssSrc).toMatch(/\.rm-card\.rm-noimg \.rm-head\{display:none\}/);
   });
+
+  test('কার্ডের ছবির fallback ইনলাইন onerror ছাড়া (CSP): data-fb + কেন্দ্রীয় লিসেনার', () => {
+    const ejs = fs.readFileSync(path.join(root, 'views/promotions.ejs'), 'utf8');
+    const flows = fs.readFileSync(path.join(root, 'public/js/reward-flows.js'), 'utf8');
+    expect(ejs).not.toMatch(/onerror\s*=/);
+    expect((ejs.match(/data-fb="/g) || []).length).toBe(4);
+    const dom = new JSDOM('<!doctype html><body><span class="rf-ico"><img data-fb="X" src="/nope.webp"></span></body>', { runScripts: 'outside-only' });
+    const w = dom.window;
+    w.RewardModal = { open() {}, setLabels() {} };
+    try { w.eval(flows); } catch (e) { /* বাকি অংশ DOM-নির্ভর হলে উপেক্ষা; লিসেনার আগেই বসে */ }
+    w.document.querySelector('img').dispatchEvent(new w.Event('error'));
+    expect(w.document.querySelector('.rf-ico').textContent).toBe('X');
+    expect(w.document.querySelector('img')).toBeNull();
+  });
 });
