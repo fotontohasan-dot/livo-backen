@@ -36,6 +36,59 @@ router.get('/', async (req, res) => {
   }
 });
 
+// মোডালের শুধু-পড়া তালিকা/বিস্তারিত (শুধু SELECT; জয়েন/ফি লজিক ছোঁয়া হয়নি)। end_date TIMESTAMP (tz ছাড়া),
+// অ্যাডমিন যে ঘড়ির সময় লেখে সেটাকে ব্যবসায়িক টাইমজোনের সময় ধরা হয়।
+const businessTimeT = require('../utils/businessTime');
+const _tnCache = { at: 0, body: null };
+router.get('/api/list', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    if (_tnCache.body && Date.now() - _tnCache.at < 10000) return res.json(_tnCache.body);
+    const r = await pool.query(
+      `SELECT t.id, COALESCE(t.name, 'টুর্নামেন্ট') AS name, t.sport, t.entry_fee, t.prize_pool, t.max_participants, t.status,
+              COUNT(tp.user_id)::int AS participants,
+              CASE WHEN t.end_date IS NULL THEN NULL
+                   ELSE GREATEST(0, EXTRACT(EPOCH FROM (t.end_date - (now() AT TIME ZONE $1::text))))::int END AS seconds_left
+         FROM tournaments t LEFT JOIN tournament_participants tp ON tp.tournament_id = t.id
+        GROUP BY t.id ORDER BY t.created_at DESC LIMIT 20`,
+      [businessTimeT.sqlTimezone()]
+    );
+    const body = { ok: true, items: r.rows.map((x) => ({
+      id: x.id, name: x.name, sport: x.sport, entryFee: Number(x.entry_fee) || 0, prizePool: Number(x.prize_pool) || 0,
+      max: Number(x.max_participants) || 0, status: x.status, participants: x.participants, secondsLeft: x.seconds_left
+    })) };
+    _tnCache.at = Date.now(); _tnCache.body = body;
+    res.json(body);
+  } catch (err) {
+    console.error('tournaments api list error:', err.message);
+    res.json({ ok: false });
+  }
+});
+
+router.get('/api/:id/summary', requireIntParam('id', '/tournaments'), isAuth, async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const r = await pool.query(
+      `SELECT t.id, COALESCE(t.name, 'টুর্নামেন্ট') AS name, t.sport, t.entry_fee, t.prize_pool, t.max_participants, t.status,
+              (SELECT COUNT(*)::int FROM tournament_participants WHERE tournament_id = t.id) AS participants,
+              EXISTS (SELECT 1 FROM tournament_participants WHERE tournament_id = t.id AND user_id = $3) AS joined,
+              CASE WHEN t.end_date IS NULL THEN NULL
+                   ELSE GREATEST(0, EXTRACT(EPOCH FROM (t.end_date - (now() AT TIME ZONE $2::text))))::int END AS seconds_left
+         FROM tournaments t WHERE t.id = $1`,
+      [req.params.id, businessTimeT.sqlTimezone(), req.session.user.id]
+    );
+    const x = r.rows[0];
+    if (!x) return res.json({ ok: false });
+    res.json({ ok: true, item: {
+      id: x.id, name: x.name, sport: x.sport, entryFee: Number(x.entry_fee) || 0, prizePool: Number(x.prize_pool) || 0,
+      max: Number(x.max_participants) || 0, status: x.status, participants: x.participants, joined: !!x.joined, secondsLeft: x.seconds_left
+    } });
+  } catch (err) {
+    console.error('tournaments api summary error:', err.message);
+    res.json({ ok: false });
+  }
+});
+
 // ত্রুটিপূর্ণ id (abc, 1e309, ইত্যাদি) আগে সরাসরি PostgreSQL-এ পৌঁছে 22P02/22003 এরর
 // ঘটাত, তারপর catch ব্লক ধরে রিডাইরেক্ট করত। ইউজার নিরাপদ উত্তরই পেত, কিন্তু প্রতিটা
 // এমন রিকোয়েস্টে অপ্রয়োজনীয় DB রাউন্ড-ট্রিপ হতো। এখন রুটে ঢোকার আগেই যাচাই হয়;
