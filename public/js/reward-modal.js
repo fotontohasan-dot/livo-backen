@@ -8,8 +8,9 @@
   var state = null;
 
   function lang() { return (d.documentElement.getAttribute('lang') || 'bn').toLowerCase(); }
-  function num(n) { return Number(n).toLocaleString(lang().indexOf('en') === 0 ? 'en-US' : 'bn-BD'); }
-  function pad(n) { return num(n < 10 ? '0' + n : n); }
+  function loc() { return lang().indexOf('en') === 0 ? 'en-US' : 'bn-BD'; }
+  function num(n) { return Number(n).toLocaleString(loc()); }
+  function pad(n) { return Number(n).toLocaleString(loc(), { minimumIntegerDigits: 2 }); }
   function esc(s) { var e = d.createElement('div'); e.textContent = s == null ? '' : String(s); return e.innerHTML; }
   function focusables(root) {
     return Array.prototype.slice.call(root.querySelectorAll('button:not([disabled]),[href],input,select,textarea,[tabindex]:not([tabindex="-1"])'));
@@ -60,6 +61,7 @@
   var api = {
     setLabels: function (l) { for (var k in l) if (Object.prototype.hasOwnProperty.call(l, k)) LABELS[k] = l[k]; },
     formatNumber: num,
+    formatPadded: pad,
     open: function (o) {
       o = o || {};
       if (state) api.close();

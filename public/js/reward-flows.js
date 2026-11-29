@@ -203,7 +203,7 @@
     var nodes = d.querySelectorAll('[data-rf-cd]');
     if (left == null) return;
     var t = Math.max(0, left), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
-    function p(x) { return num(x < 10 ? '0' + x : x); }
+    var p = RM.formatPadded;
     var txt = tx('rm_next_reward') + ' ' + p(h) + ':' + p(m) + ':' + p(s);
     for (var i = 0; i < nodes.length; i++) nodes[i].textContent = txt;
   }
