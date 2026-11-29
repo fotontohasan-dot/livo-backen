@@ -257,7 +257,6 @@ test.describe('গুরুত্বপূর্ণ ইউজার ফ্লো
     await page.click('#btn-bank');
     await page.selectOption('select[name="bank_name"]', { index: 1 });
     await page.fill('input[name="account_number"]', '01700000001');
-    await page.fill('input[name="holder_name"]', 'Test Holder Name');
     await page.click('#tab-bank form button[type="submit"]');
     await page.waitForLoadState('domcontentloaded');
 

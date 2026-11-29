@@ -41,11 +41,11 @@ describe('profile/security.ejs — ট্যাব এখন আসল পেজ
     expect(template).not.toMatch(/data-switch-tab=/);
   });
 
-  test('চারটে ট্যাব বাটন /profile/security/:tab এ লিংক করে', () => {
+  test('ট্যাব বার নেই — প্রতিটি অপশন নিজস্ব পেজে খোলে, অন্য ফিচারের বাটন দেখায় না', () => {
     ['personal', 'bank', 'security', 'devices'].forEach(function (tab) {
-      expect(template).toContain(`href="/profile/security/${tab}"`);
-      expect(template).toContain(`id="btn-${tab}"`);
+      expect(template).not.toContain(`id=\"btn-${tab}\"`);
     });
+    expect(template).not.toContain('class="sec-tab');
   });
 
   test('অ্যাক্টিভ ট্যাব সার্ভার-সাইড activeTab ভেরিয়েবল থেকে ঠিক হয়', () => {
