@@ -120,12 +120,15 @@ describe('ইউজার রেফারেল পাতা', () => {
     const fa = await friend(A.id, 1000);
     const fb = await friend(B.id, 2000);
     await pool.query(`INSERT INTO referral_commissions (earner_id, from_user_id, level, amount, reason) VALUES ($1,$2,1,1234,'loss')`, [A.id, fa]);
-    await pool.query(`INSERT INTO referral_commissions (earner_id, from_user_id, level, amount, reason) VALUES ($1,$2,1,777,'loss')`, [B.id, fb]);
+    await pool.query(`INSERT INTO referral_commissions (earner_id, from_user_id, level, amount, reason) VALUES ($1,$2,1,7777,'loss')`, [B.id, fb]);
     const fbName = (await pool.query('SELECT username FROM users WHERE id = $1', [fb])).rows[0].username;
 
     let html = (await A.agent.get('/profile/referral')).text;
     expect(html).not.toContain(fbName);
-    expect(html).not.toContain('777');
+    // B-র আয় (৭,৭৭৭) A-র পেজে নেই। কমা-সহ ফরম্যাটেড মান খোঁজা হয়: আগের কাঁচা '777' ইউজারনেমের র‍্যান্ডম
+    // টাইমস্ট্যাম্প/PID-তে দৈবক্রমে মিলে টেস্ট ফ্লেকি করত, আবার বাংলা পেজের '৭৭৭' ধরতেও পারত না।
+    expect(html).not.toContain('৭,৭৭৭');
+    expect(html).not.toContain('7,777');
     expect(html).toMatch(/id="ref-total">১</);
     expect(html).toMatch(/id="ref-earnings">১,২৩৪</);
     expect(html).toContain(encodeURIComponent(`ref=${A.code}`));
@@ -135,5 +138,7 @@ describe('ইউজার রেফারেল পাতা', () => {
     html = (await A.agent.get('/profile/referral')).text;
     expect(html).toMatch(/id="ref-earnings">1,234</);
     expect(html).toMatch(/id="ref-total">1</);
+    expect(html).not.toContain('7,777');
+    expect(html).not.toContain('৭,৭৭৭');
   });
 });
