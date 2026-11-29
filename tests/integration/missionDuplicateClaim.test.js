@@ -41,6 +41,11 @@ async function makeUser() {
     ['ms_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
      '9' + Date.now().toString().slice(-9) + Math.floor(Math.random() * 9)]
   );
+  // ডিপোজিট-গেট ফিক্সচার: ইউজারের একটি approved ডিপোজিট
+  await pool.query(
+    `INSERT INTO payment_requests (user_id, type, method, amount, transaction_id, status) VALUES ($1, 'deposit', 'bkash', 1000, $2, 'approved')`,
+    [r.rows[0].id, 'FX' + Date.now() + Math.random().toString(36).slice(2, 8)]
+  );
   return r.rows[0].id;
 }
 

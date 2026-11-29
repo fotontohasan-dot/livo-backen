@@ -5,6 +5,8 @@ const { pool } = require('../db');
 const { createBonus } = require('./turnover');
 const { t } = require('../utils/i18n');
 const businessTime = require('../utils/businessTime');
+const { hasApprovedDeposit } = require('./depositGate');
+const { getSetting } = require('./settings');
 
 function today() {
   return businessTime.today();
@@ -24,13 +26,17 @@ function weekEnd() {
 async function updateMissionProgress(userId, stake) {
   if (!stake || stake <= 0) return;
   try {
+    // বাজি-গোনা মিশনে শুধু ন্যূনতম mission_min_bet_stake (ডিফল্ট ১০০) টাকার বাজি গোনা হয়; টার্নওভার আগের মতোই
+    let minStake = Number(await getSetting('mission_min_bet_stake'));
+    if (!Number.isFinite(minStake) || minStake < 0) minStake = 100;
+    const counts = Number(stake) >= minStake ? 1 : 0;
     await pool.query(
       `INSERT INTO user_missions (user_id, mission_date, bet_count, turnover)
-       VALUES ($1, $2, 1, $3)
+       VALUES ($1, $2, $4, $3)
        ON CONFLICT (user_id, mission_date)
-       DO UPDATE SET bet_count = user_missions.bet_count + 1,
+       DO UPDATE SET bet_count = user_missions.bet_count + $4,
                      turnover = user_missions.turnover + $3`,
-      [userId, today(), stake]
+      [userId, today(), stake, counts]
     );
   } catch (e) {
     console.error('updateMissionProgress error:', e.message);
@@ -131,6 +137,12 @@ async function claimMission(userId, missionId, lang = 'bn') {
     if (!d) {
       await client.query('ROLLBACK');
       return { success: false, message: t(lang, 'missions_not_found') };
+    }
+
+    // ডিপোজিট-গেট: কোনো approved ডিপোজিট না থাকলে মিশন ক্লেইম বাতিল
+    if (!(await hasApprovedDeposit(userId, client))) {
+      await client.query('ROLLBACK');
+      return { success: false, message: t(lang, 'reward_deposit_required') };
     }
 
     let finalReward = d.reward;

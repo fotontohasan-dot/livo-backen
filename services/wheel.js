@@ -6,23 +6,28 @@ const { pool } = require('../db');
 const { createBonus } = require('./turnover');
 const { t } = require('../utils/i18n');
 const secureRandom = require('../utils/secureRandom');
+const depositGate = require('./depositGate');
 const businessTime = require('../utils/businessTime');
 
-// হুইলের ঘর (পুরস্কার) — weight যত বেশি, আসার সম্ভাবনা তত বেশি
+// হুইলের ঘর (পুরস্কার) — weight যত বেশি, আসার সম্ভাবনা তত বেশি (মোট ১০০০: ৫০ = ১%, ৯০ = ০.৩%)
 const SEGMENTS = [
-  { prize: 0,    weight: 25 }, // আবার চেষ্টা করুন
-  { prize: 0,    weight: 25 }, // আবার চেষ্টা করুন
-  { prize: 0,    weight: 15 }, // আবার চেষ্টা করুন
-  { prize: 0,    weight: 15 }, // আবার চেষ্টা করুন
-  { prize: 5,    weight: 45 },
-  { prize: 5,    weight: 35 },
-  { prize: 10,   weight: 25 },
-  { prize: 10,   weight: 20 },
-  { prize: 20,   weight: 8 },
-  { prize: 50,   weight: 3 },
-  { prize: 100,  weight: 1 },
-  { prize: 500,  weight: 0.3 }
+  { prize: 0,    weight: 100 }, // আবার চেষ্টা করুন
+  { prize: 5,    weight: 200 },
+  { prize: 0,    weight: 100 }, // আবার চেষ্টা করুন
+  { prize: 7,    weight: 150 },
+  { prize: 10,   weight: 120 },
+  { prize: 0,    weight: 80 },  // আবার চেষ্টা করুন
+  { prize: 13,   weight: 80 },
+  { prize: 50,   weight: 10 },  // বিরল: ১%
+  { prize: 15,   weight: 50 },
+  { prize: 0,    weight: 80 },  // আবার চেষ্টা করুন
+  { prize: 20,   weight: 27 },
+  { prize: 90,   weight: 3 }    // বিরল: ০.৩%
 ];
+
+// র‍্যান্ডম উৎস ইনজেক্টযোগ্য (টেস্টে নির্ধারিত মান দিতে); ডিফল্ট CSPRNG
+let rng = secureRandom;
+function setRandom(r) { rng = r || secureRandom; }
 
 function today() {
   return businessTime.today();
@@ -66,12 +71,10 @@ async function canSpin(userId) {
   return { canSpin: true, prize: null, locked: false };
 }
 
-// weighted random — পুরস্কার নির্বাচন
-function pickPrize() {
-  // CSPRNG-ভিত্তিক weighted নির্বাচন — পুরস্কার সরাসরি টাকায় রূপান্তরিত হয়,
-  // তাই Math.random() (predictable state) এখানে ব্যবহার করা যাবে না।
-  const index = secureRandom.weightedIndex(SEGMENTS.map((seg) => seg.weight));
-  return SEGMENTS[index].prize;
+// weighted random — ঘরের index নির্বাচন (বড় ঘর ৩০ দিনের সীমায় আটকালে বড় ঘর বাদে আবার নির্বাচন)
+function pickIndex(excludeBig) {
+  const weights = SEGMENTS.map((seg) => (excludeBig && depositGate.BIG_AMOUNTS.includes(seg.prize) ? 0 : seg.weight));
+  return rng.weightedIndex(weights);
 }
 
 // স্পিন করা (দিনে একবার, transaction সহ)
@@ -97,8 +100,20 @@ async function spin(userId, lang = 'bn') {
       return { success: false, message: t(lang, 'wheel_locked_deposit_required') };
     }
 
-    // পুরস্কার নির্বাচন
-    const prize = pickPrize();
+    // সাধারণ অঙ্কের দৈনিক ৫% সীমা একসাথে মাপতে ইউজার-রো লক (তিন পুরস্কারের ক্লেইম সিরিয়াল হয়)
+    await client.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [userId]);
+
+    // পুরস্কার নির্বাচন: ৫০/৯০ ৩০ দিনে একবার
+    let index = pickIndex(false);
+    if (depositGate.BIG_AMOUNTS.includes(SEGMENTS[index].prize) && await depositGate.hasRecentBigPrize(userId, client)) {
+      index = pickIndex(true);
+    }
+    let prize = SEGMENTS[index].prize;
+    if (prize > 0 && !depositGate.BIG_AMOUNTS.includes(prize)) {
+      const depTotal = await depositGate.todayApprovedDepositTotal(userId, client);
+      const used = await depositGate.todayNormalRewardTotal(userId, client);
+      prize = depositGate.capReward(prize, depTotal, used);
+    }
 
     // রেকর্ড (প্রতিদিন একবার, prize=0 হলেও গণনা হবে)
     await client.query(
@@ -141,7 +156,6 @@ async function spin(userId, lang = 'bn') {
     } catch (e) { console.error('wheel notify emit error:', e.message); }
 
     // ফ্রন্টএন্ডে কোন ঘরে থামবে তার ইনডেক্স
-    const index = SEGMENTS.findIndex(s => s.prize === prize);
     const message = prize > 0 ? t(lang, 'reward_coins_won').replace('{value}', prize) : t(lang, 'wheel_no_prize');
     return { success: true, prize, index, message };
   } catch (e) {
@@ -186,4 +200,4 @@ async function getTodayResult(userId, lang = 'bn') {
   };
 }
 
-module.exports = { getSegments, canSpin, spin, getHistory, getTodayResult };
+module.exports = { getSegments, canSpin, spin, getHistory, getTodayResult, setRandom };

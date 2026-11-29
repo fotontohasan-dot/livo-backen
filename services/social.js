@@ -16,6 +16,7 @@ const { pool } = require('../db');
 const { createBonus } = require('./turnover');
 const { t } = require('../utils/i18n');
 const { today: businessToday } = require('../utils/businessTime');
+const { hasApprovedDeposit } = require('./depositGate');
 
 const SHARE_BONUS = 20; // প্রতিদিন ২০ টাকা
 
@@ -44,6 +45,12 @@ async function claimShare(userId, lang = 'bn') {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+
+    // ডিপোজিট-গেট: কোনো approved ডিপোজিট না থাকলে শেয়ার বোনাস বাতিল
+    if (!(await hasApprovedDeposit(userId, client))) {
+      await client.query('ROLLBACK');
+      return { success: false, message: t(lang, 'reward_deposit_required') };
+    }
 
     const dup = await client.query(
       `SELECT id FROM social_shares WHERE user_id = $1 AND share_date = $2 FOR UPDATE`,
