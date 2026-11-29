@@ -3,6 +3,11 @@
   'use strict';
   var IMG = '/img/rewards/';
   function img(name, cls) { return '<img class="' + cls + '" src="' + IMG + name + '.webp" alt="" draggable="false">'; }
+  // কার্ডের ছবি না এলে আগের ইমোজিতে ফিরে যাওয়া (ইনলাইন onerror নয়; CSP)
+  d.addEventListener('error', function (e) {
+    var t = e.target;
+    if (t && t.tagName === 'IMG' && t.hasAttribute('data-fb')) t.replaceWith(d.createTextNode(t.getAttribute('data-fb')));
+  }, true);
   var RM = w.RewardModal; if (!RM) return;
   var L = {};
   var cfg = d.getElementById('rm-labels');
