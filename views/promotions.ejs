@@ -47,6 +47,7 @@
   <div class="rf-wrap">
     <h2 class="rf-title"><%= t.rm_section_title %></h2>
     <% var rfLogin = locals.user ? '' : ' data-login="1"'; %>
+    <a class="rf-more" href="/profile/claim-center"><%= t('cc_title') %> &rsaquo;</a>
     <div class="rf-grid">
       <button type="button" class="rf-card" data-reward-modal="wheel"<%- rfLogin %>><span class="rf-dot" data-rf-dot="wheel" hidden></span><span class="rf-ico"><img src="/img/rewards/wheel.webp" alt="" loading="lazy" data-fb="🎡"></span><span class="rf-name"><%= t.rm_wheel_title %></span><span class="rf-cd" data-rf-cd></span></button>
       <button type="button" class="rf-card" data-reward-modal="egg"<%- rfLogin %>><span class="rf-dot" data-rf-dot="egg" hidden></span><span class="rf-ico"><img src="/img/rewards/egg.webp" alt="" loading="lazy" data-fb="🥚"></span><span class="rf-name"><%= t.rm_egg_title %></span><span class="rf-cd" data-rf-cd></span></button>
