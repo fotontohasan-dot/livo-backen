@@ -2,7 +2,7 @@
 (function (w, d) {
   'use strict';
   var IMG = '/img/rewards/';
-  function img(name, cls) { var fallback = name === 'egg' ? '\\uD83E\\uDD5A' : (name === 'packet' ? '\\uD83C\\uDF81' : ''); return '<img class="' + cls + '" src="' + IMG + name + '.webp" alt="" data-fb="' + fallback + '" draggable="false">'; }
+  function img(name, cls) { var fallback = name === 'egg' ? '🥚' : (name === 'packet' ? '🧧' : ''); return '<img class="' + cls + '" src="' + IMG + name + '.webp" alt="" data-fb="' + fallback + '" draggable="false">'; }
   // কার্ডের ছবি না এলে আগের ইমোজিতে ফিরে যাওয়া (ইনলাইন onerror নয়; CSP)
   d.addEventListener('error', function (e) {
     var t = e.target;
