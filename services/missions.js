@@ -38,7 +38,6 @@ async function updateMissionProgress(userId, stake) {
                      turnover = user_missions.turnover + $3`,
       [userId, today(), stake, counts]
     );
-    try { require('./notify').emitRewardProgress(userId, 'bet'); } catch (_) { /* push is best-effort */ }
   } catch (e) {
     console.error('updateMissionProgress error:', e.message);
   }
