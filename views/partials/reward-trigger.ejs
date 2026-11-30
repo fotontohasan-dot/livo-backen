@@ -1,0 +1,5 @@
+<%# মোডাল খোলার বাটন (ছয় পাতা)। params: kind, titleKey, dot ('wheel' | 'status' | '') %>
+<button type="button" class="rm-open" data-reward-modal="<%= kind %>" data-rm-auto="<%= kind %>">
+  <% if (locals.dot === 'wheel') { %><span class="rf-dot" data-rf-dot="wheel" hidden></span><% } else if (locals.dot === 'status') { %><span class="rf-dot" data-rf-status="<%= kind %>" hidden></span><% } %>
+  <span aria-hidden="true">🎁</span> <%= t(titleKey) %>
+</button>

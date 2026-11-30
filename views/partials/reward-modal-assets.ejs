@@ -1,0 +1,6 @@
+<%# RewardModal-এর CSS/JS + লেবেল (ছয় পাতা)। promotions.ejs-এর মতোই; শুধু পাতার নিজস্ব কী যোগ। %>
+<link rel="stylesheet" href="/css/reward-modal.css">
+<% var rmKeys = ['rm_close','rm_claim','rm_hours','rm_minutes','rm_seconds','rm_can_claim_again','rm_claimed','rm_loading','rm_error','rm_server_error','rm_locked_deposit','rm_next_reward','rm_won','rm_try_again','rm_wheel_title','rm_wheel_desc','rm_wheel_left','rm_wheel_done','rm_vip_title','rm_vip_turnover','rm_vip_to_next','rm_vip_max','rm_empty','msn_title','msn_daily','msn_weekly','msn_special','fb_title','cb_title','per_title']; var rmL = {}; rmKeys.forEach(function (k) { rmL[k] = t[k]; }); %>
+<script type="application/json" id="rm-labels"><%- jsonScriptSafe(rmL) %></script>
+<script src="/js/reward-modal.js"></script>
+<script src="/js/reward-flows.js"></script>

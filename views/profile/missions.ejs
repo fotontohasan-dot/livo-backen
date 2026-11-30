@@ -35,6 +35,7 @@
 <%- include('../partials/navbar') %>
 <div class="container dz68-1">
   <%- include('../partials/flash') %>
+  <%- include('../partials/reward-trigger', { kind: 'missions', titleKey: 'msn_title', dot: 'status' }) %>
 
   <% if (typeof loadError !== 'undefined' && loadError) { %>
     <div role="alert" class="data-load-error">
@@ -109,5 +110,6 @@
   </p>
 
 </div>
+<%- include('../partials/reward-modal-assets') %>
 <%- include('../partials/bottom-nav') %>
 </body></html>

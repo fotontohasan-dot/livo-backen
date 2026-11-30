@@ -198,7 +198,70 @@
     }).catch(function () { RM.setBody(tx('rm_error')); });
   }
 
-  var MAP = { wheel: openWheel, egg: function () { openDaily('egg'); }, red: function () { openDaily('red'); }, daily: openDaily2, vip: openVip };
+  // ---------- Six-page list flows (missions / freebet / cashback / periodic) ----------
+  // ডেটা শুধু-পড়া /profile/api/reward-status/:kind থেকে; ক্লেইম বিদ্যমান POST রুটে। ব্যর্থ হলে মোডাল বন্ধ → পুরোনো পাতা।
+  var CLAIM = {
+    missions: function (it) { return { url: '/profile/missions/claim/' + encodeURIComponent(it.key) }; },
+    freebet: function (it) { return { url: '/profile/freebet/claim/' + encodeURIComponent(it.key) }; },
+    cashback: function (it) { return { url: '/profile/cashback/claim', body: { category: it.key } }; },
+    periodic: function (it) { return it.key === 'weekly' || it.key === 'monthly' ? { url: '/profile/periodic/' + it.key } : null; }
+  };
+  function el(tag, cls, text) { var e = d.createElement(tag); if (cls) e.className = cls; if (text != null && text !== '') e.textContent = text; return e; }
+  function buildRow(it, onClaim) {
+    var r = el('div', 'rm-row' + (it.state === 'claimable' ? ' rm-row-go' : ''));
+    var top = el('div', 'rm-row-top'); top.appendChild(el('span', 'rm-row-title', it.title)); if (it.amountText) top.appendChild(el('span', 'rm-row-amt', it.amountText)); r.appendChild(top);
+    if (it.meta) r.appendChild(el('div', 'rm-row-meta', it.meta));
+    if (it.progress && it.progress.total > 0) {
+      var pct = Math.min(100, Math.floor((it.progress.current / it.progress.total) * 100));
+      var bar = el('div', 'rm-row-bar'); var fill = el('i'); fill.style.width = pct + '%'; bar.appendChild(fill); r.appendChild(bar);
+      r.appendChild(el('div', 'rm-row-txt', num(it.progress.current) + ' / ' + num(it.progress.total)));
+    }
+    var act = el('div', 'rm-row-act');
+    if (it.state === 'claimed') act.appendChild(el('span', 'rm-row-done', '\u2705 ' + tx('rm_claimed')));
+    else {
+      var b = el('button', 'rm-row-claim', tx('rm_claim')); b.type = 'button';
+      if (it.state === 'claimable') b.addEventListener('click', function () { onClaim(it, b); });
+      else { b.disabled = true; if (it.reason) act.appendChild(el('div', 'rm-row-reason', it.reason)); }
+      act.insertBefore(b, act.firstChild);
+    }
+    r.appendChild(act); return r;
+  }
+  function openList(kind, titleKey) {
+    var busy = false, shown = false;
+    function render(api, j) {
+      var host = d.querySelector('.rm-list'); if (!host) return;
+      host.textContent = ''; var items = j.items || [], group = null;
+      if (!items.length) { host.appendChild(el('div', 'rm-empty', tx('rm_empty'))); return; }
+      var GL = { daily: 'msn_daily', weekly: 'msn_weekly', special: 'msn_special' };
+      items.forEach(function (it) {
+        if (it.group && it.group !== group) { group = it.group; host.appendChild(el('div', 'rm-group', tx(GL[it.group] || it.group))); }
+        host.appendChild(buildRow(it, function (item, btn) { claim(api, item, btn); }));
+      });
+    }
+    function load(api) {
+      return getJSON('/profile/api/reward-status/' + kind).then(function (j) {
+        if (!j || !j.ok) { if (!shown) api.close(); else api.setBody(tx('rm_error')); return; }
+        shown = true; api.setBody(''); render(api, j);
+      }).catch(function () { if (!shown) api.close(); else api.setBody(tx('rm_error')); });
+    }
+    function claim(api, item, btn) {
+      var c = CLAIM[kind](item); if (!c || busy) return; busy = true; // ডাবল-ক্লিক আটকানো
+      Array.prototype.forEach.call(d.querySelectorAll('.rm-row-claim'), function (x) { x.disabled = true; });
+      var o = { method: 'POST', credentials: 'same-origin' };
+      if (c.body) { o.headers = { 'Content-Type': 'application/json' }; o.body = JSON.stringify(c.body); }
+      // বিদ্যমান রুট রিডাইরেক্ট করে (ফ্ল্যাশসহ); দেখানো অঙ্ক ক্লেইমের পরে সার্ভার-স্ট্যাটাস থেকেই আসে
+      fetch(c.url, o).catch(function () {}).then(function () { return load(api); }).then(function () { busy = false; syncCountdown(api); });
+    }
+    RM.open({ title: tx(titleKey), theme: 'gold', onZero: load, onResync: load });
+    RM.setArt('<div class="rm-list"></div>'); RM.setClaimVisible(false); RM.setBody(tx('rm_loading'));
+    load(RM).then(function () { if (kind === 'missions' || kind === 'cashback') syncCountdown(RM); });
+  }
+
+  var MAP = {
+    wheel: openWheel, egg: function () { openDaily('egg'); }, red: function () { openDaily('red'); }, daily: openDaily2, vip: openVip,
+    missions: function () { openList('missions', 'msn_title'); }, freebet: function () { openList('freebet', 'fb_title'); },
+    cashback: function () { openList('cashback', 'cb_title'); }, periodic: function () { openList('periodic', 'per_title'); }
+  };
   d.addEventListener('click', function (e) {
     var el = e.target.closest && e.target.closest('[data-reward-modal]');
     if (!el) return;
@@ -226,11 +289,17 @@
       });
     }).catch(function () {});
     resetSeconds().then(function (s) { if (s != null) { left = s; paintCd(); } });
+    Array.prototype.forEach.call(d.querySelectorAll('[data-rf-status]'), function (dot) { // ছয় পাতার ক্লেইম-যোগ্য ডট
+      getJSON('/profile/api/reward-status/' + dot.getAttribute('data-rf-status')).then(function (j) { dot.hidden = !(j && j.ok && j.claimable > 0); }).catch(function () {});
+    });
   }
-  if (d.querySelector('[data-rf-cd]') || d.querySelector('[data-rf-dot]')) {
+  if (d.querySelector('[data-rf-cd]') || d.querySelector('[data-rf-dot]') || d.querySelector('[data-rf-status]')) {
     refreshCards();
     tick = setInterval(function () { if (d.hidden) return; if (left != null) { left -= 1; if (left <= 0) { left = null; refreshCards(); } else paintCd(); } }, 1000);
     d.addEventListener('visibilitychange', function () { if (!d.hidden) refreshCards(); });
     setInterval(refreshCards, 30000);
   }
+  // ছয় পাতা: পাতা খুললে মূল কার্ড মোডালে খোলে (বন্ধ করলে পুরোনো পাতা)
+  var auto = d.querySelector('[data-rm-auto]');
+  if (auto && MAP[auto.getAttribute('data-rm-auto')]) MAP[auto.getAttribute('data-rm-auto')]();
 })(window, document);

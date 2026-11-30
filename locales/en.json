@@ -3625,5 +3625,6 @@
   "rm_card_open": "Open",
   "rm_section_title": "Today's rewards",
   "rm_claim_rejected": "Could not claim. Please try again shortly.",
-  "rm_reason_deposit": "An approved deposit is required to claim."
+  "rm_reason_deposit": "An approved deposit is required to claim.",
+  "rm_empty": "Nothing here right now"
 }

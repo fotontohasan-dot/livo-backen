@@ -44,6 +44,7 @@
 <%- include('../partials/navbar') %>
 <div class="container dz65-1">
   <%- include('../partials/flash') %>
+  <%- include('../partials/reward-trigger', { kind: 'vip', titleKey: 'rm_vip_title', dot: '' }) %>
 
   <% if (typeof loadError !== 'undefined' && loadError) { %>
     <div role="alert" class="data-load-error">
@@ -143,5 +144,6 @@
 <script src="/js/views/profile-vip.js"></script>
 <% } %>
 
+<%- include('../partials/reward-modal-assets') %>
 <%- include('../partials/bottom-nav') %>
 </body></html>

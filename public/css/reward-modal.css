@@ -82,3 +82,25 @@ body.rm-lock{overflow:hidden}
 .rm-pkt-img{display:block;width:210px;max-width:70%;height:auto;margin:0 auto}
 .rm-star-img{display:block;width:150px;max-width:55%;height:auto;margin:0 auto}
 .rf-ico img{display:block;width:44px;height:44px;object-fit:contain;margin:0 auto}
+
+/* Six pages: open button + list rows inside the modal */
+.rm-open{position:relative;display:block;width:100%;margin:10px 0;min-height:48px;border:0;border-radius:999px;font:inherit;font-size:16px;font-weight:800;color:#c2410c;background:linear-gradient(180deg,#ffe9b0,#f0b659);box-shadow:0 2px 6px rgba(0,0,0,.4);cursor:pointer}
+.rm-open:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.rm-open .rf-dot{top:-4px;right:10px}
+.rm-list{width:100%;font-size:14px;text-align:left}
+.rm-group{margin:10px 0 6px;font-weight:800;color:#ffd96b}
+.rm-row{margin-bottom:10px;padding:12px;border-radius:14px;background:rgba(0,0,0,.35);border:1px solid transparent}
+.rm-row.rm-row-go{border-color:#f5c542}
+.rm-row-top{display:flex;justify-content:space-between;gap:8px;font-weight:800}
+.rm-row-amt{color:#ffd96b;white-space:nowrap}
+.rm-row-meta{margin-top:4px;font-size:12px;opacity:.9}
+.rm-row-bar{height:12px;margin-top:8px;border-radius:7px;background:#26262a;border:1px solid #8a8a90;overflow:hidden}
+.rm-row-bar i{display:block;height:100%;background:linear-gradient(90deg,#f5c542,#ff8a3d)}
+.rm-row-txt{margin-top:4px;font-size:12px;text-align:center}
+.rm-row-act{margin-top:8px}
+.rm-row-done{font-weight:800;color:#9be7a1}
+.rm-row-claim{width:100%;min-height:44px;border:0;border-radius:999px;font-size:15px;font-weight:800;color:#c2410c;background:linear-gradient(180deg,#ffe9b0,#f0b659);cursor:pointer}
+.rm-row-claim[disabled]{background:#6b6b6b;color:#ddd;cursor:not-allowed}
+.rm-row-claim:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.rm-row-reason{margin-top:4px;font-size:12px;text-align:center;opacity:.9}
+.rm-empty{padding:16px;text-align:center;opacity:.9}

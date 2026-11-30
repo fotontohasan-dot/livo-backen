@@ -39,6 +39,7 @@
 <%- include('../partials/navbar') %>
 <div class="container dz56-1">
   <%- include('../partials/flash') %>
+  <%- include('../partials/reward-trigger', { kind: 'cashback', titleKey: 'cb_title', dot: 'status' }) %>
 
   <% if (typeof loadError !== 'undefined' && loadError) { %>
     <div role="alert" class="data-load-error">
@@ -117,5 +118,6 @@
   <% } %>
 
 </div>
+<%- include('../partials/reward-modal-assets') %>
 <%- include('../partials/bottom-nav') %>
 </body></html>

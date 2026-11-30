@@ -905,6 +905,97 @@ router.get('/badges', isAuth, async (req, res) => {
 });
 
 // ==================== ফ্রি বেট ====================
+// ==================== মোডালের শুধু-পড়া স্ট্যাটাস (missions / freebet / cashback / periodic) ====================
+// বিদ্যমান সার্ভিসের ফল সাজিয়ে দেয়; কোনো লেখা/ক্লেইম নেই। সব অঙ্ক সার্ভিসের — ক্লায়েন্ট কিছু হিসাব করে না।
+// ক্লেইম হয় বিদ্যমান POST রুটেই (/missions/claim/:id, /freebet/claim/:id, /cashback/claim, /periodic/*)।
+const noGate = (req, res, next) => next();
+const RM_STATUS = {
+  missions: {
+    feature: 'missions',
+    build: async (uid, t, fmt) => {
+      const m = await getMissions(uid);
+      const items = [];
+      ['daily', 'weekly', 'special'].forEach((g) => (m && m[g] ? m[g] : []).forEach((x) => items.push({
+        key: String(x.id), group: g, title: x.title, amountText: '+' + fmt(x.reward) + ' 🪙',
+        progress: { current: Number(x.progress), total: Number(x.target) },
+        state: x.claimed ? 'claimed' : (x.done ? 'claimable' : 'pending'),
+        reason: (x.claimed || x.done) ? '' : t('msn_in_progress')
+      })));
+      return items;
+    }
+  },
+  freebet: {
+    feature: 'free_bet',
+    build: async (uid, t, fmt) => {
+      const list = await getAllFreeBets(uid);
+      return (list || []).map((f) => ({
+        key: String(f.id), group: '', title: t('fb_amount_coins').replace('{value}', f.amount), amountText: '',
+        progress: null, state: f.status === 'active' ? 'claimable' : 'claimed', reason: ''
+      }));
+    }
+  },
+  cashback: {
+    feature: 'cashback',
+    build: async (uid, t, fmt) => {
+      const cb = await getCashbackStatus(uid);
+      if (!cb) throw new Error('cashback status unavailable');
+      return ['sports', 'casino', 'live'].map((cat) => {
+        const c = cb.byCategory[cat];
+        return {
+          key: cat, group: '', title: c.label, amountText: '\u09F3' + fmt(c.amount),
+          meta: t('cb_net_loss') + ': \u09F3' + fmt(c.netLoss), progress: null,
+          state: c.claimed ? 'claimed' : (c.available ? 'claimable' : 'pending'),
+          reason: (c.claimed || c.available) ? '' : t('cb_none')
+        };
+      });
+    }
+  },
+  periodic: {
+    feature: null,
+    build: async (uid, t, fmt) => {
+      const weekly = await getWeeklyStatus(uid);
+      const monthly = await getMonthlyStatus(uid);
+      if (!weekly && !monthly) throw new Error('periodic status unavailable');
+      const items = [];
+      if (weekly) {
+        items.push({
+          key: 'weekly', group: '', title: t('per_weekly_cashback'), amountText: '\u09F3' + fmt(weekly.amount),
+          meta: t('per_net_loss_7d') + ': ' + fmt(weekly.netLoss), progress: null,
+          state: weekly.claimed ? 'claimed' : (weekly.available ? 'claimable' : 'pending'),
+          reason: (weekly.claimed || weekly.available) ? '' : t('cb_none')
+        });
+      }
+      if (monthly) {
+        const tiers = Array.isArray(monthly.tiers) ? monthly.tiers : [];
+        const next = tiers.find((x) => Number(x.min) > Number(monthly.turnover));
+        items.push({
+          key: 'monthly', group: '', title: t('per_monthly_reward'), amountText: '\u09F3' + fmt(monthly.bonus),
+          meta: t('per_monthly_total_bet') + ': ' + fmt(monthly.turnover),
+          progress: tiers.length ? (next ? { current: Number(monthly.turnover), total: Number(next.min) } : { current: 1, total: 1 }) : null,
+          state: monthly.claimed ? 'claimed' : (monthly.available ? 'claimable' : 'pending'),
+          reason: (monthly.claimed || monthly.available) ? '' : t('per_monthly_none')
+        });
+      }
+      return items;
+    }
+  }
+};
+Object.keys(RM_STATUS).forEach((kind) => {
+  const spec = RM_STATUS[kind];
+  router.get('/api/reward-status/' + kind, isAuth, spec.feature ? requireFeature(spec.feature) : noGate, claimLimiter, async (req, res) => {
+    try {
+      res.set('Cache-Control', 'no-store');
+      const loc = req.lang === 'en' ? 'en-US' : 'bn-BD';
+      const fmt = (n) => Number(n || 0).toLocaleString(loc);
+      const items = await spec.build(req.session.user.id, req.t, fmt);
+      res.json({ ok: true, kind, items, claimable: items.filter((i) => i.state === 'claimable').length });
+    } catch (err) {
+      console.error('reward-status error:', kind, err.message);
+      res.json({ ok: false });
+    }
+  });
+});
+
 router.get('/freebet', isAuth, requireFeature('free_bet'), async (req, res) => {
   try {
     const freebets = await getAllFreeBets(req.session.user.id);

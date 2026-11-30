@@ -37,6 +37,7 @@
 </style>
 <div class="container dz69-1">
   <%- include('../partials/flash') %>
+  <%- include('../partials/reward-trigger', { kind: 'wheel', titleKey: 'rm_wheel_title', dot: 'wheel' }) %>
 
   <div class="dz69-2">
     <a class="dz69-3" href="/profile">←</a>
@@ -104,5 +105,6 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/canvas-confetti/1.9.3/confetti.browser.min.js"></script>
 <script type="application/json" id="profile-wheelConfig"><%- jsonScriptSafe({ segmentCount: Number(locals.segmentCount) || 12, segments: Array.isArray(locals.segments) ? locals.segments.map(Number) : [] }) %></script>
 <script src="/js/views/profile-wheel.js"></script>
+<%- include('../partials/reward-modal-assets') %>
 <%- include('../partials/bottom-nav') %>
 </body></html>
