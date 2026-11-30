@@ -73,8 +73,8 @@ body.rm-lock{overflow:hidden}
 .rm-card:not(.rm-noimg) .rm-ribbon{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;background:none;box-shadow:none}
 .rm-card.rm-noimg .rm-head{display:none}
 .rm-pot{display:block;width:62%;max-width:240px;height:auto;margin:0 auto 4px}
-.rm-eggs{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 0}
-.rm-egg{flex:0 0 33.33%;min-height:0;padding:0;background:transparent;border:0;line-height:0}
+.rm-eggs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));justify-items:center;align-items:center;gap:4px 2px;width:100%;max-width:340px;margin:0 auto}
+.rm-egg{display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;width:100%;padding:0;background:transparent;border:0;line-height:0;border-radius:14px;aspect-ratio:1/1}
 .rm-egg-img{display:block;width:100%;max-width:104px;height:auto;margin:0 auto;pointer-events:none}
 .rm-egg-hero{width:120px}
 .rm-egg.rm-crack .rm-egg-img{filter:brightness(1.3)}
@@ -97,3 +97,10 @@ body.rm-lock{overflow:hidden}
 .rm-old:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .rm-empty{font-size:14px;opacity:.9;text-align:center}
 @media (prefers-reduced-motion:reduce){.rm-mini i{transition:none}}
+
+/* Part 3: responsive fixed 3x3 Golden Egg grid */
+.rm-eggs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 2px;width:100%;max-width:340px;margin:0 auto;justify-items:center;align-items:center}
+.rm-eggs .rm-egg{display:flex;align-items:center;justify-content:center;width:100%;min-width:0;aspect-ratio:1/1;border-radius:14px}
+.rm-eggs .rm-egg-img{display:block;width:100%;max-width:104px;max-height:112px;object-fit:contain;pointer-events:none}
+.rm-eggs .rm-egg:focus-visible{outline:2px solid #ffe28a;outline-offset:1px}
+@media(max-width:360px){.rm-eggs{gap:2px;max-width:300px}}
