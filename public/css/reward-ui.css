@@ -34,10 +34,11 @@
 .rmu-need-top{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:17px;line-height:1.5}
 .rmu-need-top b{color:#f5c542;font-weight:500}
 .rmu-need-btn{flex:none;min-height:44px;line-height:44px;padding:0 30px;border-radius:999px;background:linear-gradient(180deg,#f2b84a,#e8892d);color:#fff;text-decoration:none;font-weight:600;font-size:17px}
-.rmu-need-bar{position:relative;height:56px;margin-top:16px;border-radius:28px;background:#26262a;border:2px solid #8a8a90;overflow:hidden}
-.rmu-need-bar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#f5c542,#ff8a3d)}
-.rmu-need-bar b{position:absolute;right:20px;top:50%;transform:translateY(-50%);font-weight:500;font-size:24px}
-.rmu-need-ends{display:flex;justify-content:space-between;margin:6px 14px 0;font-size:22px}
+.rmu-need-bar{position:relative;height:22px;margin:22px 14px 0 10px;border-radius:11px;background:#2a2a2d;border:2px solid #8a8a90}
+.rmu-need-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:9px;background:linear-gradient(90deg,#f5c542,#ff8a3d)}
+.rmu-need-bar u{position:absolute;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:#e9e9ec;border:2px solid #9a9aa0;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.rmu-need-val{margin:-30px 0 0;text-align:right;font-size:20px;font-variant-numeric:tabular-nums;pointer-events:none;height:0;overflow:visible}
+.rmu-need-ends{display:flex;justify-content:space-between;margin:12px 6px 0;font-size:20px}
 
 /* Designer artwork: golden egg (top banner + 3x3 pedestals) and red packet hero */
 .rm-skin-egg .rm-head{width:100%;max-width:420px;margin-bottom:0}

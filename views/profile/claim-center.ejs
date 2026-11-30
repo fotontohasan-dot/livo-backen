@@ -18,6 +18,13 @@
       <button type="button" class="cc-btn" data-reward-modal="<%= it.key %>"><%= t('cc_claim') %></button></div>
   </div>
   <% }) %>
+  <div class="cc-item">
+    <div class="cc-tag cc-c1 cc-c4"><span><%= t('cc_coupon') %></span><span><%= t('cc_ref_sub') %></span></div>
+    <div class="cc-mid"><h2><%= t('cc_ref_name') %></h2><p><%= t('cc_prize') %><br><%= t('cc_ref_desc') %></p></div>
+    <div class="cc-right cc-right-static"><small><%= t('cc_fixed_date') %></small>
+      <div class="cc-live"><%= t('cc_ongoing') %></div>
+      <a class="cc-btn" href="/profile/referral"><%= t('cc_invite') %></a></div>
+  </div>
 </div>
 <%- include('../partials/reward-modal-assets') %>
 <script src="/js/views/claim-center.js"></script>

@@ -104,11 +104,11 @@
     RM.setClaimVisible(false);
     RM.setBody(en() ? 'Complete the task to claim your ticket' : '\u0986\u09AA\u09A8\u09BE\u09B0 \u099F\u09BF\u0995\u09BF\u099F \u09A6\u09BE\u09AC\u09BF \u0995\u09B0\u09BE\u09B0 \u0995\u09BE\u099C\u099F\u09BF \u09B8\u09AE\u09CD\u09AA\u09C2\u09B0\u09CD\u09A3 \u0995\u09B0\u09C1\u09A8');
     RM.setProgress({ current: cur, total: req });
-    var f = RM.formatNumber;
+    var f = RM.formatNumber, pct = req > 0 ? Math.max(0, Math.min(100, cur / req * 100)) : 0;
     RM.setArt('<div class="rmu-need"><div class="rmu-need-top"><span>' +
       (en() ? 'Deposit amount \u2013 to claim the ticket \u2265 \u09F3 ' : '\u0986\u09AE\u09BE\u09A8\u09A4 \u09AA\u09B0\u09BF\u09AE\u09BE\u09A3 - \u09AF\u09C7\u09B9\u09C7\u09A4\u09C1 \u099F\u09BF\u0995\u09BF\u099F\u09C7\u09B0 \u09A6\u09BE\u09AC\u09BF \u2267 \u09F3 ') +
       '<b>' + f(req) + '</b></span><a class="rmu-need-btn" href="/payment/deposit">' + (en() ? 'Deposit' : '\u099C\u09AE\u09BE') + '</a></div>' +
-      '<div class="rmu-need-bar"><i style="width:' + (req > 0 ? Math.min(100, cur / req * 100) : 0) + '%"></i><b>' + f(cur) + '</b></div>' +
+      '<div class="rmu-need-bar"><i style="width:' + pct + '%"></i><u style="left:' + pct + '%"></u></div><div class="rmu-need-val">' + f(cur) + '</div>' +
       '<div class="rmu-need-ends"><span>0</span><span>' + f(req) + '</span></div></div>');
   };
 })(window, document);
