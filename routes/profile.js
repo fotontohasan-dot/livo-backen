@@ -654,6 +654,91 @@ router.get('/api/daily-turnover', isAuth, requireFeature('daily_rewards'), claim
   }
 });
 
+// ==================== মোডালের শুধু-পড়া স্ট্যাটাস (ক্যাশব্যাক, সাপ্তাহিক/মাসিক, মিশন, ফ্রি বেট, কনটেস্ট) ====================
+// বিদ্যমান status ফাংশনই ডাকা হয়; কোনো লেখা/ক্লেইম নেই। প্রতি ইউজারে ১০ সেকেন্ড ক্যাশ; ইউজার/IP-ভিত্তিক rate-limit।
+const _modalCache = new Map();
+async function modalCached(kind, uid, build, fresh) {
+  const key = kind + ':' + uid;
+  const hit = _modalCache.get(key);
+  if (!fresh && hit && Date.now() - hit.at < 10000) return hit.body;
+  const body = await build();
+  if (_modalCache.size > 5000) _modalCache.clear();
+  _modalCache.set(key, { at: Date.now(), body });
+  return body;
+}
+// দিন/সপ্তাহ/মাস রিসেটের বাকি সেকেন্ড — সার্ভারের ঘড়ি, ব্যবসায়িক টাইমজোন (সোমবার সপ্তাহের শুরু, periodicReward-এর ISO সপ্তাহের মতো)
+async function modalResets() {
+  const r = await pool.query(
+    `WITH n AS (SELECT now() AT TIME ZONE $1::text AS t)
+     SELECT EXTRACT(EPOCH FROM (date_trunc('day', t) + interval '1 day' - t))::int AS day_left,
+            EXTRACT(EPOCH FROM (date_trunc('week', t) + interval '1 week' - t))::int AS week_left,
+            EXTRACT(EPOCH FROM (date_trunc('month', t) + interval '1 month' - t))::int AS month_left
+       FROM n`,
+    [businessTime.sqlTimezone()]
+  );
+  const x = r.rows[0] || {};
+  return { day: Math.max(0, x.day_left || 0), week: Math.max(0, x.week_left || 0), month: Math.max(0, x.month_left || 0) };
+}
+function modalRoute(path, feature, build) {
+  const mw = [isAuth];
+  if (feature) mw.push(requireFeature(feature));
+  mw.push(rewardBadgesLimiter);
+  router.get(path, ...mw, async (req, res) => {
+    try {
+      res.set('Cache-Control', 'no-store');
+      const uid = req.session.user.id;
+      const body = await modalCached(path, uid, () => build(uid), !!req.query.fresh); // ?fresh=1: ক্লেইমের পর নতুন অবস্থা
+      res.json(body);
+    } catch (err) {
+      console.error('modal status error ' + path + ':', err.message);
+      res.json({ ok: false });
+    }
+  });
+}
+
+modalRoute('/api/modal/cashback', 'cashback', async (uid) => {
+  const [st, rs] = await Promise.all([getCashbackStatus(uid), modalResets()]);
+  const categories = Object.keys(st.byCategory || {}).map((k) => {
+    const c = st.byCategory[k];
+    return { key: k, label: c.label, amount: Number(c.amount) || 0, available: !!c.available, claimed: !!c.claimed, netLoss: Number(c.netLoss) || 0 };
+  });
+  return { ok: true, secondsLeft: rs.day, categories };
+});
+
+modalRoute('/api/modal/periodic', null, async (uid) => {
+  const [wk, mo, rs, dep] = await Promise.all([getWeeklyStatus(uid), getMonthlyStatus(uid), modalResets(), hasApprovedDeposit(uid)]);
+  const tiers = (mo.tiers || []).map((t) => ({ min: Number(t.min), bonus: Number(t.bonus) }));
+  const next = tiers.find((t) => t.min > Number(mo.turnover)) || null;
+  return {
+    ok: true,
+    depositOk: !!dep,
+    weekly: { amount: Number(wk.amount) || 0, netLoss: Number(wk.netLoss) || 0, available: !!wk.available, claimed: !!wk.claimed, secondsLeft: rs.week },
+    monthly: { turnover: Number(mo.turnover) || 0, bonus: Number(mo.bonus) || 0, available: !!mo.available, claimed: !!mo.claimed, nextTier: next, secondsLeft: rs.month }
+  };
+});
+
+modalRoute('/api/modal/missions', 'missions', async (uid) => {
+  const [m, rs, dep] = await Promise.all([getMissions(uid), modalResets(), hasApprovedDeposit(uid)]);
+  const pick = (a) => (a || []).map((x) => ({ id: x.id, title: x.title, reward: Number(x.reward) || 0, period: x.period, target: Number(x.target) || 0, progress: Number(x.progress) || 0, done: !!x.done, claimed: !!x.claimed }));
+  return { ok: true, depositOk: !!dep, secondsLeft: rs.day, daily: pick(m.daily), weekly: pick(m.weekly), special: pick(m.special) };
+});
+
+modalRoute('/api/modal/freebet', 'free_bet', async (uid) => {
+  const rows = await getAllFreeBets(uid);
+  const active = rows.filter((f) => f.status === 'active').map((f) => ({ id: f.id, amount: Number(f.amount) || 0 }));
+  return { ok: true, active, usedCount: rows.length - active.length };
+});
+
+modalRoute('/api/modal/contest', null, async (uid) => {
+  const [c, rs] = await Promise.all([getLeaderboard(uid), modalResets()]);
+  const top = c.leaders.slice(0, 5).map((l) => ({ rank: l.rank, username: l.username, referrals: l.referrals, isMe: !!l.isMe, prize: l.prize }));
+  const mine = c.leaders.find((l) => l.isMe);
+  return {
+    ok: true, monthName: c.monthName, secondsLeft: rs.month, top,
+    me: mine ? { rank: mine.rank, referrals: mine.referrals } : { rank: null, referrals: c.myRank ? c.myRank.referrals : 0 }
+  };
+});
+
 // ==================== ক্যাশবক ====================
 router.get('/cashback', isAuth, requireFeature('cashback'), async (req, res) => {
   try {

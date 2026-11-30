@@ -21,6 +21,7 @@
 
 <%- include('partials/navbar') %>
 <div class="container page">
+  <button type="button" class="btn btn-primary" data-rm2="tournament" data-id="<%= tournament.id %>"><%= t.rm_tn_title %></button>
   <%- include('partials/flash') %>
   <div class="layout-main">
     <div>
@@ -102,4 +103,5 @@
 </div>
 <script type="application/json" id="tournament-detailConfig"><%- jsonScriptSafe({ tournamentId: tournament.id }) %></script>
 <script src="/js/views/tournament-detail.js"></script>
+<%- include('partials/reward-modal-assets') %>
 </body></html>
