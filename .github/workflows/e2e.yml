@@ -1,0 +1,81 @@
+name: E2E (manual)
+
+# শুধু হাতে চালানো (Actions ট্যাব → Run workflow)। push/PR-এ চলে না; কোনো সিক্রেট বা ডিপ্লয় নেই।
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bet420_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/bet420_test
+      DATABASE_SSL: false
+      SESSION_SECRET: test_secret_key_for_ci_only
+      REDIS_ENABLED: true
+      REDIS_URL: redis://localhost:6379
+      TEST_REDIS_URL: redis://localhost:6379
+      SSLCZ_IS_LIVE: false
+      VAPID_SUBJECT: mailto:test@example.com
+      FRONTEND_URL: http://localhost:4123
+      CLOUDINARY_CLOUD_NAME: bet420_test_cloud
+      PUBLIC_APP_URL: http://localhost:3000
+      E2E_BASE_URL: http://localhost:3000
+      CI: true
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Use Node.js 22.x
+      uses: actions/setup-node@v7
+      with:
+        node-version: 22.x
+        cache: 'npm'
+
+    - name: Install dependencies
+      run: npm ci --legacy-peer-deps
+
+    - name: Install Playwright browser
+      run: npx playwright install --with-deps chromium
+
+    # playwright.config.js অনুযায়ী (webServer: node server.js, .env.test + job env)
+    - name: Run E2E tests
+      run: npm run test:e2e
+
+    - name: Upload E2E report
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: playwright-report-${{ github.run_number }}
+        path: playwright-report/
+        retention-days: 14
+        if-no-files-found: warn
