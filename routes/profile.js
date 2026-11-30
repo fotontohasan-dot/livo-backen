@@ -473,6 +473,11 @@ router.post('/wheel/spin', isAuth, requireFeature('lucky_wheel'), claimLimiter, 
   }
 });
 
+// Claim center page (view only: renders a template; all numbers come from the existing status APIs in the browser)
+router.get('/claim-center', isAuth, (req, res) => {
+  res.render('profile/claim-center', { user: req.session.user });
+});
+
 // ==================== ডেইলি মিশন ====================
 router.get('/missions', isAuth, requireFeature('missions'), async (req, res) => {
   try {

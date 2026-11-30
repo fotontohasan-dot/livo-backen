@@ -3784,5 +3784,20 @@
   "cb_date_label": "Date",
   "cb_total_label": "Total",
   "rm_tb_title": "Treasure box",
-  "rb_title": "Rebate"
+  "rb_title": "Rebate",
+  "cc_title": "Claim",
+  "cc_coupon": "Coupon",
+  "cc_fixed_date": "Scheduled date",
+  "cc_day": "day",
+  "cc_claim": "Claim",
+  "cc_prize": "Prize:",
+  "cc_egg_name": "Break the Golden Egg by logging in daily",
+  "cc_egg_sub": "Break & Win!",
+  "cc_egg_desc": "Log in every day to break the Golden Egg",
+  "cc_red_name": "Daily login red packet, top prize",
+  "cc_red_sub": "Red Packet",
+  "cc_red_desc": "Daily login red packet, top prize is 66,666",
+  "cc_wheel_name": "Daily deposit draw to win iPhone Duo",
+  "cc_wheel_sub": "Prize Wheel",
+  "cc_wheel_desc": "Daily deposit draw to win an iPhone Duo"
 }
