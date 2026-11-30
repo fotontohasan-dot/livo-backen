@@ -118,7 +118,6 @@ body.rm-lock{overflow:hidden}
 .rf-name{max-width:100%;font-size:clamp(12px,3.2vw,14px);line-height:1.25;overflow-wrap:anywhere}
 .rf-cd{min-height:14px;font-size:10px;line-height:1.35;color:#ffe9b0;font-variant-numeric:tabular-nums}
 .rf-dot{top:7px;right:7px;width:12px;height:12px;border:2px solid #fff;box-shadow:0 0 0 3px rgba(229,57,53,.16)}
-.rf-card:has(.rf-dot:not([hidden])){border-color:#ff7777}
 @media(min-width:520px){.rf-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.rf-card{min-height:122px}}
 @media(max-width:360px){.rf-grid{gap:8px}.rf-card{min-height:100px;padding:9px 6px;border-radius:13px}.rf-ico{width:42px;height:42px}.rf-ico img{width:40px;height:40px}.rf-name{font-size:12px}.rf-cd{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.rf-card{transition:none}}
