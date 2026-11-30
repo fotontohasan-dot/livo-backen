@@ -19,8 +19,8 @@
   function renderCount(st) {
     var t = Math.max(0, st.remaining);
     var h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
-    st.countEl.innerHTML = '<span>' + pad(h) + '<small>' + esc(LABELS.h) + '</small></span><span>' + pad(m) +
-      '<small>' + esc(LABELS.m) + '</small></span><span>' + pad(s) + '<small>' + esc(LABELS.s) + '</small></span>';
+    st.countEl.innerHTML = '<span>' + pad(h) + '<small>' + esc(LABELS.h) + '</small></span><b class="rm-colon">:</b><span>' + pad(m) +
+      '<small>' + esc(LABELS.m) + '</small></span><b class="rm-colon">:</b><span>' + pad(s) + '<small>' + esc(LABELS.s) + '</small></span>';
   }
 
   function stopTimer(st) { if (st.timer) { clearInterval(st.timer); st.timer = null; } }

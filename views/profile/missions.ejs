@@ -1,4 +1,5 @@
 <%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/reward-pages.css">
 <style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
@@ -42,20 +43,14 @@
     </div>
   <% } %>
 
-  <div class="im69-1">
-    <a class="dz68-2" href="/profile">←</a>
-    <h1 class="dz68-3">🎯 <%= t('msn_title') %></h1>
-  </div>
-
-  <!-- ব্যানার -->
-  <div class="dz68-4">
-    <div class="im69-2">🎯</div>
-    <div class="dz68-5"><%= t('msn_today') %></div>
-    <div class="dz68-6"><%= t('missions_tagline') %></div>
+  <div class="rw-hero">
+    <a class="dz68-2" href="/profile" aria-label="back">←</a>
+    <span class="rw-av"><%= String(user && user.username || '?').charAt(0).toUpperCase() %></span>
+    <div><div class="rw-nm"><%= user && user.username %></div><div class="rw-bal">৳ <%= Number(user && user.coins || 0).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %></div></div>
   </div>
 
   <!-- ট্যাব -->
-  <div class="im69-3">
+  <div class="rw-tabs">
     <button class="mtab dz68-7" data-tab="daily"><%= t('msn_daily') %></button>
     <button class="mtab dz68-8" data-tab="weekly"><%= t('msn_weekly') %></button>
     <button class="mtab dz68-8" data-tab="special"><%= t('msn_special') %></button>
@@ -65,14 +60,14 @@
   <div class="mtab-panel" data-panel="<%= tab %>" style="<%= tab === 'daily' ? '' : 'display:none;' %>">
     <% if (list.length > 0) { %>
       <% list.forEach(m => { %>
-        <div style="background:rgba(255,255,255,0.05);border-radius:14px;padding:16px;margin-bottom:12px;border:1px solid <%= m.done && !m.claimed ? '#10b981' : 'transparent' %>;">
+        <div class="rw-card">
           <div class="im69-4">
-            <div class="dz68-9"><%= m.title %></div>
-            <div class="dz68-10">+<%= m.reward %> 🪙</div>
+            <div class="rw-t"><%= m.title %></div>
+            <div class="rw-chip">+<%= m.reward %> 🪙</div>
           </div>
 
-          <div class="dz68-11">
-            <div style="width:<%= m.pct %>%;height:100%;background:linear-gradient(90deg,#10b981,#34d399);transition:width .5s;"></div>
+          <div class="rw-bar">
+            <i style="width:<%= m.pct %>%"></i>
           </div>
           <div class="im69-5">
             <div class="dz68-12">
@@ -83,7 +78,7 @@
               <span class="dz68-13">✅ <%= t('cb_claimed') %></span>
             <% } else if (m.done) { %>
               <form class="dz68-14" action="/profile/missions/claim/<%= m.id %>" method="POST">
-                <button class="dz68-15" type="submit">
+                <button class="rw-claimbtn" type="submit">
                   <%= t('msn_claim') %>
                 </button>
               </form>
