@@ -40,7 +40,7 @@ router.get('/', async (req, res) => {
 // অ্যাডমিন যে ঘড়ির সময় লেখে সেটাকে ব্যবসায়িক টাইমজোনের সময় ধরা হয়।
 const businessTimeT = require('../utils/businessTime');
 const _tnCache = { at: 0, body: null };
-router.get('/api/list', async (req, res) => {
+router.get('/api/list', isAuth, async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
     if (_tnCache.body && Date.now() - _tnCache.at < 10000) return res.json(_tnCache.body);

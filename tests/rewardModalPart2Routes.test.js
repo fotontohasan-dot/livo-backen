@@ -27,8 +27,8 @@ describe('মোডাল ২য় ভাগের রুট: লগইন ছ�
     expect([301, 302, 401, 403]).toContain(res.status);
     expect(res.body && res.body.ok).not.toBe(true);
   });
-  test('টুর্নামেন্ট বিস্তারিত সারাংশ লগইন ছাড়া ডেটা দেয় না', async () => {
-    const res = await freshRequest().get('/tournaments/api/1/summary');
+  test.each(['/tournaments/api/1/summary', '/tournaments/api/list'])('টুর্নামেন্ট %s লগইন ছাড়া ডেটা দেয় না', async (url) => {
+    const res = await freshRequest().get(url);
     expect([301, 302, 401, 403]).toContain(res.status);
     expect(res.body && res.body.ok).not.toBe(true);
   });
@@ -110,7 +110,7 @@ describe('সার্ভিসের সঙ্গে হুবহু মিল'
     expect(s.body.ok).toBe(true);
     expect(s.body.item).toMatchObject({ id: t.id, name: t.name, entryFee: 100, prizePool: 9999, max: 10, participants: 0, joined: false });
     expect(Math.abs(s.body.item.secondsLeft - 7200)).toBeLessThanOrEqual(15);
-    const l = await freshRequest().get('/tournaments/api/list');
+    const l = await agent.get('/tournaments/api/list');
     expect(l.body.ok).toBe(true);
     expect(Array.isArray(l.body.items)).toBe(true);
     const none = await agent.get('/tournaments/api/999999999/summary');
@@ -146,12 +146,14 @@ describe('পাতা ও পুরোনো রুট', () => {
     expect(res.text).toContain('id="rm-labels"');
     expect(res.text).toContain('rm_fb_title');
   });
-  test('/tournaments ও /tournaments/:id-এ মোডাল বাটন ও স্ক্রিপ্ট; /tournaments/api/list HTML নয়, JSON', async () => {
+  test('/tournaments-এ মোডাল বাটন ও স্ক্রিপ্ট; লগইন করা ইউজারের /tournaments/api/list HTML নয়, JSON', async () => {
     const res = await freshRequest().get('/tournaments');
     expect(res.status).toBe(200);
     expect(res.text).toContain('data-rm2="tournaments"');
     expect(res.text).toContain('/js/reward-flows2.js');
-    const j = await freshRequest().get('/tournaments/api/list');
+    expect(res.text).toContain('data-login="1"'); // লগইন ছাড়া বাটন লগইনে পাঠায়
+    const { agent } = await makeUserAgent();
+    const j = await agent.get('/tournaments/api/list');
     expect(j.headers['content-type']).toMatch(/json/);
   });
   test('টুর্নামেন্ট বিস্তারিত পাতায় (লগইন করা) মোডাল বাটন ও স্ক্রিপ্ট; জয়েন বাটন আগের মতো', async () => {
