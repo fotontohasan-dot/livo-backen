@@ -99,7 +99,7 @@
         fetch('/profile/daily-rewards/golden-egg/claim', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pickedIndex: i % 8 })
+          body: JSON.stringify({ pickedIndex: Math.min(i, 7) })
         })
           .then(function (r) { return r.json(); })
           .then(function (res) {
