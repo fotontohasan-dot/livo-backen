@@ -1105,7 +1105,7 @@ body .keep-color * {
   border-radius: 12px;
   padding: 14px;
   margin-bottom: 16px;
-  color: #ef4444;
+  color: var(--red-text);
   font-size: 13px;
   text-align: center;
 }
@@ -1125,11 +1125,11 @@ body .keep-color * {
 }
 .data-load-error-box i {
   font-size: 40px;
-  color: #ef4444;
+  color: var(--red-text);
   margin-bottom: 15px;
 }
 .data-load-error-box p {
-  color: #ef4444;
+  color: var(--red-text);
   font-size: 13px;
 }
 body {

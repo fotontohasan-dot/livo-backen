@@ -139,7 +139,7 @@
   <div class="sheet-inner">
     <div class="sheet-handle"></div>
     <div class="sheet-head">
-      <div><h2><%= t.cw_add_new %></h2><p>Add New Wallet</p></div>
+      <div><h2><%= t.cw_add_new %></h2><p><%= t('ui_add_new_wallet') %></p></div>
       <button id="closeSheetBtn"><i class="fas fa-times"></i></button>
     </div>
 
@@ -158,7 +158,7 @@
           <option value="Nagad">Nagad</option>
           <option value="Rocket">Rocket</option>
           <option value="Upay">Upay</option>
-          <option value="Bank Account">Bank Account</option>
+          <option value="Bank Account"><%= t('ui_bank_account') %></option>
         </select>
         <div class="wallet-logo-preview" id="walletLogoPreview"><img alt="" id="walletLogoImg"><span id="walletLogoName"></span></div>
       </div>
@@ -193,7 +193,7 @@
     if (kind === 'crypto') {
       sel.innerHTML = '<option value="USDT (TRC20)">USDT (TRC20)</option><option value="USDT (BEP20)">USDT (BEP20)</option><option value="Bitcoin">Bitcoin</option>';
     } else {
-      sel.innerHTML = '<option value="" disabled selected><%= t.cw_select_ewallet %></option><option value="bKash">bKash</option><option value="Nagad">Nagad</option><option value="Rocket">Rocket</option><option value="Upay">Upay</option><option value="Bank Account">Bank Account</option>';
+      sel.innerHTML = '<option value="" disabled selected><%= t.cw_select_ewallet %></option><option value="bKash">bKash</option><option value="Nagad">Nagad</option><option value="Rocket">Rocket</option><option value="Upay">Upay</option><option value="Bank Account"><%= t('ui_bank_account') %></option>';
     }
   }
 

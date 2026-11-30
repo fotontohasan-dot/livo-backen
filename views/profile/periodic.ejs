@@ -62,7 +62,7 @@
         </div>
         <div class="dz55-8">
           <span class="dz55-9"><%= t('per_cashback_10') %></span>
-          <span class="dz55-11"><%= Number(weekly.amount).toLocaleString('bn-BD') %> টাকা</span>
+          <span class="dz55-11"><%= Number(weekly.amount).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %> <%= t('taka') %></span>
         </div>
       </div>
       <% if (weekly.claimed) { %>
@@ -74,7 +74,7 @@
           </button>
         </form>
       <% } else { %>
-        <div class="dz55-14">এই সপ্তাহে <%= t('cb_title') %> পাওয়ার মতো যথেষ্ট লস হয়নি।</div>
+        <div class="dz55-14"><%= t('periodic_not_enough_loss').replace('{item}', t('cb_title')) %></div>
       <% } %>
     <% } else { %>
       <div class="dz55-15"><%= t('per_load_error') %></div>
@@ -94,7 +94,7 @@
         </div>
         <div class="dz55-8">
           <span class="dz55-9"><%= t('per_bonus_due') %></span>
-          <span class="dz55-11"><%= Number(monthly.bonus).toLocaleString('bn-BD') %> টাকা</span>
+          <span class="dz55-11"><%= Number(monthly.bonus).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %> <%= t('taka') %></span>
         </div>
       </div>
 

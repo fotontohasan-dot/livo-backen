@@ -46,9 +46,9 @@ function escapeHtml(str) {
               <h3 class="font-bold text-slate-800">${escapeHtml(role.name)}</h3>
               ${role.is_system ? '<span class="px-2 py-0.5 text-xs font-bold rounded-full bg-slate-200 text-slate-600">System</span>' : '<span class="px-2 py-0.5 text-xs font-bold rounded-full bg-blue-100 text-blue-600">Custom</span>'}
             </div>
-            <p class="text-xs text-slate-400 font-mono mt-0.5">${escapeHtml(role.key)}</p>
+            <p class="text-xs text-slate-500 font-mono mt-0.5">${escapeHtml(role.key)}</p>
             <p class="text-xs text-slate-500 mt-1.5">${escapeHtml(role.description || '—')}</p>
-            <p class="text-xs text-slate-400 mt-1.5"><i class="fas fa-users"></i> ${t('aro_user_count').replace('{n}', role.user_count)}</p>
+            <p class="text-xs text-slate-500 mt-1.5"><i class="fas fa-users"></i> ${t('aro_user_count').replace('{n}', role.user_count)}</p>
           </div>
         </div>
         <div class="flex gap-2 mt-4 flex-wrap">
@@ -63,7 +63,7 @@ function escapeHtml(str) {
           </form>` : ''}
         </div>
       </div>
-    `).join('') || '<p class="text-slate-400 text-center py-10 col-span-2">' + t("aro_no_roles") + '</p>'}
+    `).join('') || '<p class="text-slate-500 text-center py-10 col-span-2">' + t("aro_no_roles") + '</p>'}
   </div>
 </div>
 `

@@ -30,7 +30,7 @@
           <h1 class="im104-1"><%= article.title %></h1>
           <div class="dz103-2">
             <span>📝 <%= article.author %></span>
-            <span>👁️ <%= article.views %> views</span>
+            <span>👁️ <%= article.views %> <%= t('ui_views') %></span>
             <span>📅 <%= new Date(article.created_at).toLocaleDateString() %></span>
             <span>⚽ <%= article.sport %></span>
           </div>
@@ -42,10 +42,10 @@
     </div>
     <div>
       <div class="card">
-        <div class="card-header">📰 Related News</div>
+        <div class="card-header">📰 <%= t('ui_related_news') %></div>
         <div class="card-body dz103-4">
           <% if(related.length === 0) { %>
-            <p class="dz103-5">No related news</p>
+            <p class="dz103-5"><%= t('ui_no_related_news') %></p>
           <% } %>
           <% related.forEach(r => { %>
             <a class="dz103-6" href="/news/<%= r.id %>">

@@ -16,12 +16,12 @@ function dlqRow(j) {
   let payloadPreview = '';
   try { payloadPreview = escapeHtml(JSON.stringify(typeof j.payload === 'string' ? JSON.parse(j.payload) : j.payload).slice(0, 80)); } catch (e) { payloadPreview = ''; }
   return '<tr class="hover:bg-slate-50 align-top">' +
-    '<td class="px-6 py-4 text-xs text-slate-400">#' + j.id + '</td>' +
+    '<td class="px-6 py-4 text-xs text-slate-500">#' + j.id + '</td>' +
     '<td class="px-6 py-4"><span class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200">' + escapeHtml(j.type) + '</span></td>' +
     '<td class="px-6 py-4 text-xs font-mono text-slate-500 max-w-xs truncate" title="' + payloadPreview + '">' + payloadPreview + '</td>' +
     '<td class="px-6 py-4 text-xs text-slate-500">' + j.attempts + ' / ' + j.max_attempts + '</td>' +
     '<td class="px-6 py-4 text-xs text-red-500 max-w-xs truncate" title="' + escapeHtml(j.last_error || '') + '">' + escapeHtml(j.last_error || '-') + '</td>' +
-    '<td class="px-6 py-4 text-xs text-slate-400">' + fmtDate(j.dead_lettered_at) + '</td>' +
+    '<td class="px-6 py-4 text-xs text-slate-500">' + fmtDate(j.dead_lettered_at) + '</td>' +
     '<td class="px-6 py-4 text-center">' +
       '<div class="flex items-center justify-center gap-2">' +
         '<form class="js1" method="POST" action="/admin/queue-dlq/' + j.id + '/requeue">' +
@@ -35,7 +35,7 @@ function dlqRow(j) {
   '</tr>';
 }
 
-const rows = (jobs || []).map(dlqRow).join('') || '<tr><td colspan="7" class="px-6 py-10 text-center text-slate-400">' + t("adq_empty") + '</td></tr>';
+const rows = (jobs || []).map(dlqRow).join('') || '<tr><td colspan="7" class="px-6 py-10 text-center text-slate-500">' + t("adq_empty") + '</td></tr>';
 const f = filters || {};
 %>
 <%- include('partials/admin-layout', {

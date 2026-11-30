@@ -81,7 +81,7 @@ const statusPill = (s) => {
         <input name="max_per_user" type="number" min="1" value="4" placeholder="Max/user" class="border border-slate-200 px-3 py-2 rounded-xl text-xs">
         <button type="submit" class="px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">Add tier</button>
       </form>
-    </div>`).join('') : '<div class="bg-white border border-slate-200 rounded-2xl px-4 py-10 text-center text-slate-400 text-sm">' + esc(t('adm_tk_no_events')) + '</div>'}
+    </div>`).join('') : '<div class="bg-white border border-slate-200 rounded-2xl px-4 py-10 text-center text-slate-500 text-sm">' + esc(t('adm_tk_no_events')) + '</div>'}
   </div>
 
   <!-- orders -->
@@ -117,7 +117,7 @@ const statusPill = (s) => {
               <button type="submit" class="px-3 py-1.5 rounded-xl bg-red-50 text-red-700 border border-red-200 text-xs font-semibold hover:bg-red-100">Refund</button>
             </form>` : ''}
           </td>
-        </tr>`).join('') : '<tr><td colspan="8" class="px-4 py-10 text-center text-slate-400">' + esc(t('adm_tk_no_orders')) + '</td></tr>'}
+        </tr>`).join('') : '<tr><td colspan="8" class="px-4 py-10 text-center text-slate-500">' + esc(t('adm_tk_no_orders')) + '</td></tr>'}
       </tbody>
     </table>
   </div>

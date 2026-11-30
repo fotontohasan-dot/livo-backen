@@ -42,7 +42,7 @@
       <div class="bg-[#1e2937] border border-[#334155] rounded-3xl p-5">
         <div class="flex items-center justify-between">
           <div>
-            <p class="text-gray-400 text-sm"><%= t('admin_stat_total_matches') %></p>
+            <p class="text-gray-500 text-sm"><%= t('admin_stat_total_matches') %></p>
             <p class="text-3xl font-bold text-white mt-1"><%= matches ? matches.length : 0 %></p>
           </div>
           <div class="w-12 h-12 bg-blue-500/10 rounded-2xl flex items-center justify-center">
@@ -53,7 +53,7 @@
       <div class="bg-[#1e2937] border border-[#334155] rounded-3xl p-5">
         <div class="flex items-center justify-between">
           <div>
-            <p class="text-gray-400 text-sm"><%= t('admin_stat_live_now') %></p>
+            <p class="text-gray-500 text-sm"><%= t('admin_stat_live_now') %></p>
             <p class="text-3xl font-bold text-red-400 mt-1"><%= matches ? matches.filter(m => m.status === 'live').length : 0 %></p>
           </div>
           <div class="w-12 h-12 bg-red-500/10 rounded-2xl flex items-center justify-center">
@@ -64,7 +64,7 @@
       <div class="bg-[#1e2937] border border-[#334155] rounded-3xl p-5">
         <div class="flex items-center justify-between">
           <div>
-            <p class="text-gray-400 text-sm"><%= t('admin_status_upcoming') %></p>
+            <p class="text-gray-500 text-sm"><%= t('admin_status_upcoming') %></p>
             <p class="text-3xl font-bold text-yellow-400 mt-1"><%= matches ? matches.filter(m => m.status === 'upcoming').length : 0 %></p>
           </div>
           <div class="w-12 h-12 bg-yellow-500/10 rounded-2xl flex items-center justify-center">
@@ -75,7 +75,7 @@
       <div class="bg-[#1e2937] border border-[#334155] rounded-3xl p-5">
         <div class="flex items-center justify-between">
           <div>
-            <p class="text-gray-400 text-sm"><%= t('admin_status_completed') %></p>
+            <p class="text-gray-500 text-sm"><%= t('admin_status_completed') %></p>
             <p class="text-3xl font-bold text-emerald-400 mt-1"><%= matches ? matches.filter(m => m.status === 'completed').length : 0 %></p>
           </div>
           <div class="w-12 h-12 bg-emerald-500/10 rounded-2xl flex items-center justify-center">
@@ -122,7 +122,7 @@
     <div class="bg-[#1e2937] rounded-3xl border border-[#334155] overflow-x-auto">
       <table class="w-full text-sm" id="matchesTable">
         <thead class="bg-[#0f172a]">
-          <tr class="text-gray-400">
+          <tr class="text-gray-500">
             <th class="text-left px-6 py-4 font-normal"><%= t('admin_col_match') %></th>
             <th class="text-center px-4 py-4 font-normal"><%= t('admin_col_sport') %></th>
             <th class="text-center px-4 py-4 font-normal"><%= t('admin_col_start_time') %></th>
@@ -131,7 +131,7 @@
             <th class="text-center px-6 py-4 font-normal"><%= t('admin_col_actions') %></th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-[#334155] text-gray-300">
+        <tbody class="divide-y divide-[#334155] text-gray-500">
           <% if (matches && matches.length > 0) { %>
             <% matches.forEach(m => { %>
             <tr class="hover:bg-[#0f172a] transition-colors match-row" 
@@ -206,18 +206,18 @@
         <form action="/admin/matches/add" method="POST">
           <div class="space-y-4">
             <div>
-              <label class="text-sm text-gray-400 block mb-1.5"><%= t('admin_field_team_a') %></label>
+              <label class="text-sm text-gray-500 block mb-1.5"><%= t('admin_field_team_a') %></label>
               <input type="text" name="team_a" required placeholder="<%= t('admin_ph_eg_bangladesh') %>" 
                      class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl px-4 py-3 text-white placeholder-gray-500 focus:border-[#f59e0b]">
             </div>
             <div>
-              <label class="text-sm text-gray-400 block mb-1.5"><%= t('admin_field_team_b') %></label>
+              <label class="text-sm text-gray-500 block mb-1.5"><%= t('admin_field_team_b') %></label>
               <input type="text" name="team_b" required placeholder="<%= t('admin_ph_eg_india') %>" 
                      class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl px-4 py-3 text-white placeholder-gray-500 focus:border-[#f59e0b]">
             </div>
             <div class="grid grid-cols-2 gap-4">
               <div>
-                <label class="text-sm text-gray-400 block mb-1.5"><%= t('admin_col_sport') %></label>
+                <label class="text-sm text-gray-500 block mb-1.5"><%= t('admin_col_sport') %></label>
                 <select name="sport" class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl px-4 py-3 text-white">
                   <option value="cricket"><%= t('admin_sport_cricket') %></option>
                   <option value="football"><%= t('admin_sport_football') %></option>
@@ -226,7 +226,7 @@
                 </select>
               </div>
               <div>
-                <label class="text-sm text-gray-400 block mb-1.5"><%= t('admin_col_start_time') %></label>
+                <label class="text-sm text-gray-500 block mb-1.5"><%= t('admin_col_start_time') %></label>
                 <input type="datetime-local" name="start_time" 
                        class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl px-4 py-3 text-white">
               </div>

@@ -31,7 +31,7 @@ Object.values(permissionGroups).forEach(list => list.forEach(p => allPerms.push(
         ${roles.filter(r => r.key !== 'super_admin').map(r => `<option value="${r.id}">${escapeHtml(r.name)}</option>`).join('')}
       </select>
       <button type="submit" class="px-4 py-2 bg-slate-800 text-white rounded-xl text-sm font-semibold self-start"><i class="fas fa-bolt"></i> ${t('arm_apply')}</button>
-      <span class="text-xs text-slate-400 self-center">${t('arm_multi_hint')}</span>
+      <span class="text-xs text-slate-500 self-center">${t('arm_multi_hint')}</span>
     </form>
   </div>
 
@@ -47,7 +47,7 @@ Object.values(permissionGroups).forEach(list => list.forEach(p => allPerms.push(
         ${allPerms.map(p => `
           <tr class="border-t border-slate-50">
             <td class="p-3 font-medium text-slate-700 sticky left-0 bg-white">${escapeHtml(p.label)}</td>
-            ${roles.map(r => `<td class="p-3 text-center">${(r.permissions && r.permissions[p.key]) ? '<span class="text-emerald-500 font-bold">✅</span>' : '<span class="text-slate-300">—</span>'}</td>`).join('')}
+            ${roles.map(r => `<td class="p-3 text-center">${(r.permissions && r.permissions[p.key]) ? '<span class="text-emerald-500 font-bold">✅</span>' : '<span class="text-slate-500">—</span>'}</td>`).join('')}
           </tr>
         `).join('')}
       </tbody>

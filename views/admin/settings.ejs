@@ -19,9 +19,9 @@ function adminRow(a, currentAdminId) {
   const isSelf = String(a.id) === String(currentAdminId);
   return '<tr class="border-b border-slate-100"><td class="px-4 py-3 text-sm font-medium">' + escapeHtml(a.username) + '</td>' +
     '<td class="px-4 py-3 text-sm text-slate-500">' + escapeHtml(a.email || '-') + '</td>' +
-    '<td class="px-4 py-3 text-xs text-slate-400">' + new Date(a.created_at).toLocaleDateString('en-US') + '</td>' +
+    '<td class="px-4 py-3 text-xs text-slate-500">' + new Date(a.created_at).toLocaleDateString('en-US') + '</td>' +
     '<td class="px-4 py-3 text-center">' + (isSelf
-      ? '<span class="text-xs text-slate-400">' + t("adms_you") + '</span>'
+      ? '<span class="text-xs text-slate-500">' + t("adms_you") + '</span>'
       : '<form method="POST" action="/admin/settings/admins/' + a.id + '/demote" data-confirm="' + t("adms_demote_confirm") + '">' +
           '<button type="submit" class="px-3 py-1.5 text-xs bg-red-100 text-red-600 rounded-xl font-semibold">Remove Admin</button></form>') +
     '</td></tr>';
@@ -86,7 +86,7 @@ function adminRow(a, currentAdminId) {
             ${field('referral_commission_tier2_percent', t('adms_ref_tier2_percent'), 'number', s.referral_commission_tier2_percent != null && s.referral_commission_tier2_percent !== '' ? s.referral_commission_tier2_percent : 0, '0.01', 'min="0" max="10"')}
             ${field('referral_commission_tier3_percent', t('adms_ref_tier3_percent'), 'number', s.referral_commission_tier3_percent != null && s.referral_commission_tier3_percent !== '' ? s.referral_commission_tier3_percent : 0, '0.01', 'min="0" max="10"')}
         </div>
-        <p class="text-xs text-slate-400 -mt-3">${t('adms_ref_tier_hint')}</p>
+        <p class="text-xs text-slate-500 -mt-3">${t('adms_ref_tier_hint')}</p>
 
         <h3 class="font-semibold text-slate-800 border-b pb-3 pt-2">${t('adms_ref_losscap_section')}</h3>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -105,7 +105,7 @@ function adminRow(a, currentAdminId) {
                 <thead><tr class="bg-slate-50 text-slate-500 text-xs"><th class="px-4 py-2 text-left">#</th><th class="px-4 py-2 text-left">${t('adms_ref_slab_min')}</th><th class="px-4 py-2 text-left">${t('adms_ref_slab_amount')}</th></tr></thead>
                 <tbody>${(typeof referralSlabs !== 'undefined' && Array.isArray(referralSlabs) ? referralSlabs : []).map((sl, i) => '<tr class="border-t border-slate-100"><td class="px-4 py-2">' + (i + 1) + '</td><td class="px-4 py-2" data-slab-min>' + escapeHtml(sl.min) + '</td><td class="px-4 py-2" data-slab-amount>' + escapeHtml(sl.amount) + '</td></tr>').join('')}</tbody>
             </table></div>
-            <p class="text-xs text-slate-400 mt-1">${t('adms_ref_slab_table_note')}</p>
+            <p class="text-xs text-slate-500 mt-1">${t('adms_ref_slab_table_note')}</p>
         </div>
 
         <h3 class="font-semibold text-slate-800 border-b pb-3 pt-2">${t('adms_ref_bonus_title')}</h3>
@@ -115,7 +115,7 @@ function adminRow(a, currentAdminId) {
         <div>
             <label class="block text-sm font-medium mb-1.5 text-slate-700">${t('adms_ref_slabs')}</label>
             <textarea name="referral_slabs" rows="8" class="w-full border border-slate-200 rounded-2xl px-4 py-3 text-sm font-mono">${escapeHtml(s.referral_slabs || '')}</textarea>
-            <p class="text-xs text-slate-400 mt-1">${t('adms_ref_slabs_hint')}</p>
+            <p class="text-xs text-slate-500 mt-1">${t('adms_ref_slabs_hint')}</p>
         </div>
 
         <h3 class="font-semibold text-slate-800 border-b pb-3 pt-2">${t('adms_security')}</h3>
@@ -141,8 +141,8 @@ function adminRow(a, currentAdminId) {
         </form>
         <div class="overflow-x-auto">
             <table class="w-full">
-                <thead><tr class="text-left text-xs text-slate-400 uppercase"><th class="px-4 py-2">Username</th><th class="px-4 py-2">Email</th><th class="px-4 py-2">Since</th><th class="px-4 py-2 text-center">Action</th></tr></thead>
-                <tbody>${(admins || []).map(a => adminRow(a, user.id)).join('') || '<tr><td colspan="4" class="px-4 py-6 text-center text-slate-400 text-sm">' + t("adms_no_admins") + '</td></tr>'}</tbody>
+                <thead><tr class="text-left text-xs text-slate-500 uppercase"><th class="px-4 py-2">Username</th><th class="px-4 py-2">Email</th><th class="px-4 py-2">Since</th><th class="px-4 py-2 text-center">Action</th></tr></thead>
+                <tbody>${(admins || []).map(a => adminRow(a, user.id)).join('') || '<tr><td colspan="4" class="px-4 py-6 text-center text-slate-500 text-sm">' + t("adms_no_admins") + '</td></tr>'}</tbody>
             </table>
         </div>
     </div>

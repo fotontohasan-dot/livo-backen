@@ -51,16 +51,16 @@ function row(b) {
     '<td class="px-6 py-4 text-sm font-mono text-slate-600">' + escapeHtml(b.filename) + '</td>' +
     '<td class="px-6 py-4 text-sm text-slate-600">' + fmtSize(b.size_bytes) + '</td>' +
     '<td class="px-6 py-4 text-xs">' +
-      (b.encrypted ? '<span class="text-emerald-600"><i class="fas fa-lock"></i> Encrypted</span>' : '<span class="text-slate-400"><i class="fas fa-lock-open"></i> Unencrypted</span>') +
-      '<br>' + (b.compressed ? '<span class="text-slate-400">Compressed</span>' : '') +
+      (b.encrypted ? '<span class="text-emerald-600"><i class="fas fa-lock"></i> Encrypted</span>' : '<span class="text-slate-500"><i class="fas fa-lock-open"></i> Unencrypted</span>') +
+      '<br>' + (b.compressed ? '<span class="text-slate-500">Compressed</span>' : '') +
     '</td>' +
-    '<td class="px-6 py-4 text-xs text-slate-400 capitalize">' + escapeHtml(b.source) + '</td>' +
+    '<td class="px-6 py-4 text-xs text-slate-500 capitalize">' + escapeHtml(b.source) + '</td>' +
     '<td class="px-6 py-4">' + statusBadge + '</td>' +
-    '<td class="px-6 py-4 text-xs text-slate-400">' + fmtDate(b.created_at) + (b.restored_at ? '<div class="text-emerald-600 mt-1">✓ Restored: ' + fmtDate(b.restored_at) + '</div>' : '') + '</td>' +
+    '<td class="px-6 py-4 text-xs text-slate-500">' + fmtDate(b.created_at) + (b.restored_at ? '<div class="text-emerald-600 mt-1">✓ Restored: ' + fmtDate(b.restored_at) + '</div>' : '') + '</td>' +
     '<td class="px-6 py-4 text-right">' + actions + '</td>' +
   '</tr>';
 }
-const rows = (backups || []).map(row).join('') || '<tr><td colspan="8" class="px-6 py-10 text-center text-slate-400">' + t("abk_no_backups") + '</td></tr>';
+const rows = (backups || []).map(row).join('') || '<tr><td colspan="8" class="px-6 py-10 text-center text-slate-500">' + t("abk_no_backups") + '</td></tr>';
 %>
 <%- include('partials/admin-layout', {
     title: 'Backup & Restore',
@@ -89,7 +89,7 @@ const rows = (backups || []).map(row).join('') || '<tr><td colspan="8" class="px
             <button type="submit" class="w-full text-left bg-white p-5 rounded-3xl border border-slate-100 shadow-sm hover:shadow-md transition">
                 <i class="fas fa-database text-blue-600 text-xl"></i>
                 <p class="font-semibold text-slate-900 mt-2">Database Backup</p>
-                <p class="text-xs text-slate-400 mt-1">${t('abk_manual_db')}</p>
+                <p class="text-xs text-slate-500 mt-1">${t('abk_manual_db')}</p>
             </button>
         </form>
         <form method="POST" action="/admin/backups/create">
@@ -97,7 +97,7 @@ const rows = (backups || []).map(row).join('') || '<tr><td colspan="8" class="px
             <button type="submit" class="w-full text-left bg-white p-5 rounded-3xl border border-slate-100 shadow-sm hover:shadow-md transition">
                 <i class="fas fa-folder text-purple-600 text-xl"></i>
                 <p class="font-semibold text-slate-900 mt-2">Uploads Backup</p>
-                <p class="text-xs text-slate-400 mt-1">${t('abk_uploads')}</p>
+                <p class="text-xs text-slate-500 mt-1">${t('abk_uploads')}</p>
             </button>
         </form>
         <form method="POST" action="/admin/backups/create">
@@ -105,7 +105,7 @@ const rows = (backups || []).map(row).join('') || '<tr><td colspan="8" class="px
             <button type="submit" class="w-full text-left bg-white p-5 rounded-3xl border border-slate-100 shadow-sm hover:shadow-md transition">
                 <i class="fas fa-gear text-amber-600 text-xl"></i>
                 <p class="font-semibold text-slate-900 mt-2">Config Backup</p>
-                <p class="text-xs text-slate-400 mt-1">${t('abk_config')}</p>
+                <p class="text-xs text-slate-500 mt-1">${t('abk_config')}</p>
             </button>
         </form>
         <form method="POST" action="/admin/backups/create">
@@ -119,7 +119,7 @@ const rows = (backups || []).map(row).join('') || '<tr><td colspan="8" class="px
     </div>
 
     <div class="flex gap-2 mb-4">
-        <a href="/admin/backups" class="px-4 py-2 rounded-xl text-sm font-medium ${!filterType ? 'bg-slate-900 text-white' : 'bg-white border text-slate-600'}">সব</a>
+        <a href="/admin/backups" class="px-4 py-2 rounded-xl text-sm font-medium ${!filterType ? 'bg-slate-900 text-white' : 'bg-white border text-slate-600'}">${t('adm_all')}</a>
         <a href="/admin/backups?type=database" class="px-4 py-2 rounded-xl text-sm font-medium ${filterType === 'database' ? 'bg-slate-900 text-white' : 'bg-white border text-slate-600'}">Database</a>
         <a href="/admin/backups?type=uploads" class="px-4 py-2 rounded-xl text-sm font-medium ${filterType === 'uploads' ? 'bg-slate-900 text-white' : 'bg-white border text-slate-600'}">Uploads</a>
         <a href="/admin/backups?type=config" class="px-4 py-2 rounded-xl text-sm font-medium ${filterType === 'config' ? 'bg-slate-900 text-white' : 'bg-white border text-slate-600'}">Config</a>

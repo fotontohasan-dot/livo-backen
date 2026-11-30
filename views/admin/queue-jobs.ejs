@@ -23,21 +23,21 @@ function statusBadge(status) {
 function jobRow(j) {
   const retryBtn = j.status === 'failed'
     ? '<form class="js1" method="POST" action="/admin/queue-jobs/' + j.id + '/retry"><button type="submit" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-blue-500 hover:bg-blue-600 text-white">Retry</button></form>'
-    : '<span class="text-xs text-slate-300">-</span>';
+    : '<span class="text-xs text-slate-500">-</span>';
   let payloadPreview = '';
   try { payloadPreview = escapeHtml(JSON.stringify(typeof j.payload === 'string' ? JSON.parse(j.payload) : j.payload).slice(0, 80)); } catch (e) { payloadPreview = ''; }
   return '<tr class="hover:bg-slate-50 align-top">' +
-    '<td class="px-6 py-4 text-xs text-slate-400">#' + j.id + '</td>' +
+    '<td class="px-6 py-4 text-xs text-slate-500">#' + j.id + '</td>' +
     '<td class="px-6 py-4"><span class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200">' + escapeHtml(j.type) + '</span></td>' +
     '<td class="px-6 py-4 text-xs font-mono text-slate-500 max-w-xs truncate" title="' + payloadPreview + '">' + payloadPreview + '</td>' +
     '<td class="px-6 py-4">' + statusBadge(j.status) + '</td>' +
     '<td class="px-6 py-4 text-xs text-slate-500">' + j.attempts + ' / ' + j.max_attempts + '</td>' +
     '<td class="px-6 py-4 text-xs text-red-500 max-w-xs truncate" title="' + escapeHtml(j.last_error || '') + '">' + escapeHtml(j.last_error || '-') + '</td>' +
-    '<td class="px-6 py-4 text-xs text-slate-400">' + fmtDate(j.created_at) + '</td>' +
+    '<td class="px-6 py-4 text-xs text-slate-500">' + fmtDate(j.created_at) + '</td>' +
     '<td class="px-6 py-4 text-center">' + retryBtn + '</td>' +
   '</tr>';
 }
-const rows = (jobs || []).map(jobRow).join('') || '<tr><td colspan="8" class="px-6 py-10 text-center text-slate-400">' + t("aqj_no_jobs") + '</td></tr>';
+const rows = (jobs || []).map(jobRow).join('') || '<tr><td colspan="8" class="px-6 py-10 text-center text-slate-500">' + t("aqj_no_jobs") + '</td></tr>';
 const f = filters || {};
 const s = stats || { pending: 0, processing: 0, completed: 0, failed: 0, deadLetter: 0 };
 const qStatus = queueStatus || { enabled: false, running: false, registeredTypes: [] };
@@ -55,9 +55,9 @@ const typeRows = (statsByType || []).map(row => (
   '<td class="px-6 py-3 text-xs text-blue-600">' + row.processing + '</td>' +
   '<td class="px-6 py-3 text-xs text-emerald-600">' + row.completed + '</td>' +
   '<td class="px-6 py-3 text-xs text-red-600">' + row.failed + '</td>' +
-  '<td class="px-6 py-3 text-xs text-slate-400">' + (row.avgDurationMs ? row.avgDurationMs + ' ms' : '-') + '</td>' +
+  '<td class="px-6 py-3 text-xs text-slate-500">' + (row.avgDurationMs ? row.avgDurationMs + ' ms' : '-') + '</td>' +
   '</tr>'
-)).join('') || '<tr><td colspan="6" class="px-6 py-6 text-center text-slate-400 text-xs">' + t("ash_no_data") + '</td></tr>';
+)).join('') || '<tr><td colspan="6" class="px-6 py-6 text-center text-slate-500 text-xs">' + t("ash_no_data") + '</td></tr>';
 const throughputTotal24h = (throughput || []).reduce((sum, bucket) => sum + bucket.completed + bucket.failed, 0);
 %>
 <%- include('partials/admin-layout', {
@@ -85,22 +85,22 @@ const throughputTotal24h = (throughput || []).reduce((sum, bucket) => sum + buck
             <span class="px-3 py-1.5 rounded-xl text-sm font-bold ${hb.cls}"><i class="fas ${hb.icon} mr-1"></i>${hb.label}</span>
             <span class="text-sm text-slate-500">Queue Health Status</span>
         </div>
-        <div class="text-xs text-slate-400">Stalled: <b class="text-slate-600">${h.stalledJobs || 0}</b> · Oldest pending: <b class="text-slate-600">${Math.round((h.oldestPendingAgeSec || 0) / 60)}m</b> · Last tick: <b class="text-slate-600">${h.lastTickAt ? fmtDate(h.lastTickAt) : '-'}</b></div>
+        <div class="text-xs text-slate-500">Stalled: <b class="text-slate-600">${h.stalledJobs || 0}</b> · Oldest pending: <b class="text-slate-600">${Math.round((h.oldestPendingAgeSec || 0) / 60)}m</b> · Last tick: <b class="text-slate-600">${h.lastTickAt ? fmtDate(h.lastTickAt) : '-'}</b></div>
     </div>
     ${(h.issues && h.issues.length) ? '<div class="bg-amber-50 border border-amber-200 text-amber-700 text-sm px-5 py-3 rounded-2xl space-y-1">' + h.issues.map(i => '<div><i class="fas fa-triangle-exclamation mr-2"></i>' + escapeHtml(i) + '</div>').join('') + '</div>' : ''}
 
     <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-400 uppercase font-medium">Pending</div><div class="text-2xl font-bold text-slate-700 mt-1">${s.pending || 0}</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-400 uppercase font-medium">Processing</div><div class="text-2xl font-bold text-blue-600 mt-1">${s.processing || 0}</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-400 uppercase font-medium">Completed</div><div class="text-2xl font-bold text-emerald-600 mt-1">${s.completed || 0}</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-400 uppercase font-medium">Failed</div><div class="text-2xl font-bold text-red-600 mt-1">${s.failed || 0}</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-400 uppercase font-medium">Dead Letter</div><div class="text-2xl font-bold text-slate-900 mt-1">${s.deadLetter || 0}</div></div>
+        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Pending</div><div class="text-2xl font-bold text-slate-700 mt-1">${s.pending || 0}</div></div>
+        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Processing</div><div class="text-2xl font-bold text-blue-600 mt-1">${s.processing || 0}</div></div>
+        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Completed</div><div class="text-2xl font-bold text-emerald-600 mt-1">${s.completed || 0}</div></div>
+        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Failed</div><div class="text-2xl font-bold text-red-600 mt-1">${s.failed || 0}</div></div>
+        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Dead Letter</div><div class="text-2xl font-bold text-slate-900 mt-1">${s.deadLetter || 0}</div></div>
     </div>
 
     <div class="bg-white rounded-3xl border border-slate-100 overflow-x-auto">
         <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
             <h2 class="text-sm font-semibold text-slate-700">${t('aqj_breakdown')}</h2>
-            <span class="text-xs text-slate-400">${t('aqj_processed_24h').replace('{n}', throughputTotal24h)}</span>
+            <span class="text-xs text-slate-500">${t('aqj_processed_24h').replace('{n}', throughputTotal24h)}</span>
         </div>
         <table class="w-full text-sm">
             <thead class="bg-slate-50">

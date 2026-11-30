@@ -54,7 +54,7 @@
   .live-badge {
     display: inline-flex; align-items: center; gap: 5px;
     background: rgba(239,68,68,0.15);
-    color: #ef4444;
+    color: var(--red-text);
     padding: 3px 10px;
     border-radius: 12px;
     font-size: 11px;
@@ -123,13 +123,13 @@
       <div>&#127942;</div><%= t.all %> <span class="cnt" data-cnt="all"></span>
     </a>
     <a href="/matches/cricket" class="cat-item <%= currentPage === 'cricket' ? 'active' : '' %> dz82-9" data-sport="cricket">
-      <div>&#127951;</div>Cricket <span class="cnt" data-cnt="cricket"></span>
+      <div>&#127951;</div><%= t('sport_cricket') %> <span class="cnt" data-cnt="cricket"></span>
     </a>
     <a href="/matches/football" class="cat-item <%= (currentPage === 'football' && sport === 'football') ? 'active' : '' %> dz82-9" data-sport="football">
-      <div>&#9917;</div>Football <span class="cnt" data-cnt="football"></span>
+      <div>&#9917;</div><%= t('sport_football') %> <span class="cnt" data-cnt="football"></span>
     </a>
     <a href="/matches/tennis" class="cat-item <%= currentPage === 'tennis' ? 'active' : '' %> dz82-9" data-sport="tennis">
-      <div>&#127934;</div>Tennis <span class="cnt" data-cnt="tennis"></span>
+      <div>&#127934;</div><%= t('sport_tennis') %> <span class="cnt" data-cnt="tennis"></span>
     </a>
     <a href="/matches/worldcup" class="cat-item <%= currentPage === 'worldcup' ? 'active' : '' %> dz82-8">
       <div>&#127775;</div><%= t.world_cup %>
@@ -138,12 +138,12 @@
 
   <!-- Status filters -->
   <div class="flt-row" id="statusFilters">
-    <button type="button" class="flt active" data-filter="all">All</button>
-    <button type="button" class="flt" data-filter="live">In-Play</button>
-    <button type="button" class="flt" data-filter="today">Today</button>
-    <button type="button" class="flt" data-filter="tomorrow">Tomorrow</button>
-    <select class="flt flt-select" id="leagueFilter" aria-label="Competitions">
-      <option value="">Competitions</option>
+    <button type="button" class="flt active" data-filter="all"><%= t('filter_all') %></button>
+    <button type="button" class="flt" data-filter="live"><%= t('filter_inplay') %></button>
+    <button type="button" class="flt" data-filter="today"><%= t('stat_today') %></button>
+    <button type="button" class="flt" data-filter="tomorrow"><%= t('filter_tomorrow') %></button>
+    <select class="flt flt-select" id="leagueFilter" aria-label="<%= t('filter_competitions') %>">
+      <option value=""><%= t('filter_competitions') %></option>
     </select>
   </div>
 
