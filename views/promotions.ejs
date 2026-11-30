@@ -33,6 +33,27 @@
   .im54-2 { font-size: 80px; opacity: 0.1; position: absolute; right: 20px; }
   .im54-3 { text-align: center; z-index: 1; }
   .im54-4 { display: flex; justify-content: space-between; align-items: center; margin-top: 15px; }
+
+  /* Part 4: responsive promotion panels; existing EJS and action hooks retained */
+  .dz54-4{padding:clamp(12px,3vw,18px)}
+  .im54-1{gap:14px}
+  .dz54-5,.dz54-13{border-radius:18px;box-shadow:0 6px 18px rgba(0,0,0,.12)}
+  .dz54-6,.dz54-14,.dz54-19{min-height:124px;height:auto;padding:18px 14px}
+  .dz54-9{padding:clamp(12px,3vw,16px)}
+  .im54-3{width:100%;min-width:0}
+  .im54-4{gap:12px;flex-wrap:wrap}
+  .dz54-10{line-height:1.6;overflow-wrap:anywhere}
+  .dz54-12,.dz54-18,.dz54-22{min-height:40px;padding:9px 16px;white-space:nowrap}
+  @media(max-width:420px){
+    .dz54-2{padding:14px 16px}
+    .dz54-4{padding:12px}
+    .dz54-6,.dz54-14,.dz54-19{min-height:112px;padding:16px 12px}
+    .im54-2{right:12px;font-size:64px}
+    .im54-4{align-items:stretch;flex-direction:column;gap:10px}
+    .im54-4>button{width:100%}
+  }
+  @media(prefers-reduced-motion:reduce){.dz54-12,.dz54-18,.dz54-22{transition:none}}
+
 </style>
 
 
