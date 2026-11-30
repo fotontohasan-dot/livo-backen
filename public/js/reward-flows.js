@@ -29,6 +29,8 @@
   }
   function resetSeconds() { return getJSON('/profile/api/reward-reset').then(function (j) { return j && j.ok ? j.secondsLeft : null; }); }
   function syncCountdown(api) { return resetSeconds().then(function (s) { if (s != null) api.setCountdown(s); }); }
+  // শুধু ডিসপ্লে: বিদ্যমান locked/claimed স্ট্যাটাস থেকে শর্ত-প্রোগ্রেস (0.00% বা 100.00%) ও লাইভ কাউন্টডাউন
+  function showGate(api, done) { api.setProgress({ current: done ? 1 : 0, total: 1, noText: true }); syncCountdown(api); }
   function won(amount) { return tx('rm_won', { amount: num(amount) }); }
 
   // ---------- Red packet / Golden egg ----------
@@ -41,6 +43,7 @@
       getJSON('/profile/daily-rewards/status').then(function (j) {
         if (!j || !j.ok) { api.setBody(tx('rm_error')); return; }
         var st = j.status[key];
+        showGate(api, !st.locked || st.claimed);
         api.setBody(tx(isEgg ? 'rm_egg_desc' : 'rm_red_desc'));
         if (st.claimed) {
           api.setBody(tx('rm_claimed'));
@@ -112,6 +115,7 @@
       }
     }
     function setState(api, st) {
+      showGate(api, !st.locked);
       if (st.canSpin) { goBtn.disabled = false; api.setBody(tx('rm_wheel_left', { n: num(1) })); api.setClaimVisible(false); }
       else {
         goBtn.disabled = true;

@@ -106,7 +106,7 @@
       if (!state || !p) return;
       var pct = p.total > 0 ? Math.min(100, Math.floor((p.current / p.total) * 100)) : 0;
       state.progEl.hidden = false;
-      state.progEl.querySelector('.rm-bar-txt').textContent = num(p.current) + ' / ' + num(p.total) + ' (' + num(pct) + '%)';
+      state.progEl.querySelector('.rm-bar-txt').textContent = p.noText ? '' : num(p.current) + ' / ' + num(p.total) + ' (' + num(pct) + '%)';
       var pe = state.progEl.querySelector('.rm-bar-pct'); if (pe) pe.textContent = (p.total > 0 ? Math.min(100, (p.current / p.total) * 100) : 0).toFixed(2) + '%';
       var bar = state.progEl.querySelector('i');
       requestAnimationFrame(function () { bar.style.width = pct + '%'; });
