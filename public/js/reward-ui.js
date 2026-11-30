@@ -71,3 +71,22 @@
   var origClose = RM.close;
   RM.close = function () { var x = d.querySelector('.rmu-winners'); if (x) x.remove(); clearInterval(tk); return origClose.apply(RM, arguments); };
 })(window, document);
+
+/* Live progress by polling (design only): while a reward modal is open, ask the server again every 5s
+   through the modal's own existing refresh hook. Nothing is written; numbers always come from the server. */
+(function (w, d) {
+  'use strict';
+  var RM = w.RewardModal; if (!RM) return;
+  var t = null;
+  function tick() {
+    if (d.hidden || !RM.isOpen()) return;
+    var ev = d.createEvent('Event'); ev.initEvent('visibilitychange', true, true);
+    d.dispatchEvent(ev); // modal's own handler re-syncs from the server when the page is visible
+  }
+  var mo = new MutationObserver(function () {
+    var open = !!d.querySelector('.rm-card');
+    if (open && !t) t = setInterval(tick, 5000);
+    if (!open && t) { clearInterval(t); t = null; }
+  });
+  mo.observe(d.body, { childList: true });
+})(window, document);
