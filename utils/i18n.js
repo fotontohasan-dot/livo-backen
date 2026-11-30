@@ -54,4 +54,19 @@ function langOf(req) {
   return normalizeLang((req && req.lang) || (req && req.session && req.session.lang) || 'bn');
 }
 
-module.exports = { t, tr, langOf, refresh, normalizeLang };
+// কোনো ইউজারকে পাঠানো নোটিফিকেশনের ভাষা: ইউজারের নিজের পছন্দ (users.preferred_language),
+// অ্যাডমিনের নয় — অ্যাডমিন যে ভাষাতেই থাকুন, ইউজার নিজের ভাষাতেই বার্তা পাবেন।
+// `db` pool বা transaction-এর client — দুটোতেই query() আছে। না পেলে ডিফল্ট bn।
+async function userLang(db, userId) {
+  const r = await db.query('SELECT preferred_language FROM users WHERE id = $1', [userId]);
+  return normalizeLang(r.rows[0] && r.rows[0].preferred_language);
+}
+
+// t(lang, key) + {placeholder} প্রতিস্থাপন।
+function tf(lang, key, params) {
+  let out = t(lang, key);
+  for (const k of Object.keys(params || {})) out = out.split('{' + k + '}').join(String(params[k]));
+  return out;
+}
+
+module.exports = { t, tr, langOf, refresh, normalizeLang, userLang, tf };

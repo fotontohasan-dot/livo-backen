@@ -3,7 +3,7 @@
 <head>
  <meta charset="UTF-8">
  <meta name="viewport" content="width=device-width, initial-scale=1.0">
- <title>Invalid or Expired CSRF Token - <%= typeof siteName !== 'undefined' ? siteName : 'Bet420' %></title>
+ <title><%= typeof t === 'function' ? t('csrf_invalid_token') : 'Invalid or Expired CSRF Token' %> - <%= typeof siteName !== 'undefined' ? siteName : 'Bet420' %></title>
  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap" rel="stylesheet">
  <link rel="stylesheet" href="/css/brand.css?v=<%= locals.assetVersion || 'dev' %>">
  <style nonce="<%= cspNonce %>">
@@ -50,7 +50,7 @@
  <div class="error-box">
    <picture><source srcset="/images/brand/bet420-wordmark.webp" type="image/webp"><img class="brand-logo brand-logo--page" src="/images/brand/bet420-wordmark.png" width="720" height="239" alt="<%= typeof siteName !== 'undefined' ? siteName : 'Bet420' %>" decoding="async"></picture>
    <div class="error-icon">🚫</div>
-   <h1>Invalid or Expired CSRF Token</h1>
+   <h1><%= typeof t === 'function' ? t('csrf_invalid_token') : 'Invalid or Expired CSRF Token' %></h1>
    <p><%= t('csrf_expired') %></p>
    <a href="/" class="btn-home">🏠 <%= t('csrf_home') %></a>
    <br>

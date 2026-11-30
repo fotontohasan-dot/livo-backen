@@ -36,7 +36,7 @@ function serviceCard(label, icon, c) {
         '<div class="w-10 h-10 rounded-2xl bg-slate-50 flex items-center justify-center text-slate-500"><i class="fas ' + icon + '"></i></div>' +
         '<div>' +
           '<p class="text-sm font-bold text-slate-800">' + label + '</p>' +
-          (typeof c.responseTimeMs === 'number' ? '<p class="text-[11px] text-slate-400">' + c.responseTimeMs + 'ms</p>' : '') +
+          (typeof c.responseTimeMs === 'number' ? '<p class="text-[11px] text-slate-500">' + c.responseTimeMs + 'ms</p>' : '') +
         '</div>' +
       '</div>' +
       '<span class="px-2.5 py-1 text-[11px] font-bold rounded-full ' + col.badge + '"><i class="fas ' + col.icon + '"></i> ' + statusLabel(c.status) + '</span>' +
@@ -86,10 +86,10 @@ var overallCol = data ? statusColor(data.overall) : statusColor('error');
             <p class="text-sm font-bold text-slate-800">Uptime</p>
         </div>
         <p class="text-lg font-mono text-slate-700">${escapeHtml((checks.uptime && checks.uptime.message) || '—')}</p>
-        <p class="text-xs text-slate-400 mt-1">${t('asd_started_at')} ${checks.uptime && checks.uptime.startedAt ? new Date(checks.uptime.startedAt).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') : '—'}</p>
+        <p class="text-xs text-slate-500 mt-1">${t('asd_started_at')} ${checks.uptime && checks.uptime.startedAt ? new Date(checks.uptime.startedAt).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') : '—'}</p>
     </div>
 
-    <p class="text-xs text-slate-400 text-center">${t('asd_last_check')} ${data && data.timestamp ? new Date(data.timestamp).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') : '—'}</p>
+    <p class="text-xs text-slate-500 text-center">${t('asd_last_check')} ${data && data.timestamp ? new Date(data.timestamp).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') : '—'}</p>
 </div>
 `
 }) %>

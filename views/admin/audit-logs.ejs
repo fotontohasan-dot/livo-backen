@@ -33,8 +33,8 @@ function actorBadge(type) {
 
 function logRow(l) {
   return '<tr class="hover:bg-slate-50 align-top cursor-pointer" data-log-detail="' + l.id + '">' +
-    '<td class="px-5 py-3 text-xs text-slate-400">#' + l.id + '</td>' +
-    '<td class="px-5 py-3 text-xs text-slate-400 whitespace-nowrap">' + fmtDate(l.created_at) + '</td>' +
+    '<td class="px-5 py-3 text-xs text-slate-500">#' + l.id + '</td>' +
+    '<td class="px-5 py-3 text-xs text-slate-500 whitespace-nowrap">' + fmtDate(l.created_at) + '</td>' +
     '<td class="px-5 py-3">' + actorBadge(l.actor_type) + '<div class="text-xs text-slate-600 mt-1">' + escapeHtml(l.actor_username || '-') + '</div></td>' +
     '<td class="px-5 py-3 text-sm font-semibold text-slate-700">' + escapeHtml(l.action) + '</td>' +
     '<td class="px-5 py-3"><span class="px-2 py-0.5 text-xs font-medium rounded bg-slate-100 text-slate-600">' + escapeHtml(CATEGORY_LABELS[l.category] || l.category) + '</span></td>' +
@@ -44,14 +44,14 @@ function logRow(l) {
     '<td class="px-5 py-3 text-xs text-slate-500">' + escapeHtml(l.location || '-') + '</td>' +
   '</tr>';
 }
-const rows = (logs || []).map(logRow).join('') || '<tr><td colspan="9" class="px-6 py-10 text-center text-slate-400">' + t("aal_no_logs") + '</td></tr>';
+const rows = (logs || []).map(logRow).join('') || '<tr><td colspan="9" class="px-6 py-10 text-center text-slate-500">' + t("aal_no_logs") + '</td></tr>';
 const f = filters || {};
 const qs = Object.keys(f).map(k => k + '=' + encodeURIComponent(f[k] || '')).join('&');
 
 const rc = riskCounts || { low: 0, medium: 0, high: 0, critical: 0 };
 const catRows = (categoryCounts || []).map(c =>
   '<div class="flex justify-between text-sm py-1.5 border-b border-slate-100"><span class="text-slate-600">' + escapeHtml(CATEGORY_LABELS[c.category] || c.category) + '</span><span class="font-semibold text-slate-800">' + c.count + '</span></div>'
-).join('') || '<div class="text-xs text-slate-400 py-2">' + t("aal_no_data") + '</div>';
+).join('') || '<div class="text-xs text-slate-500 py-2">' + t("aal_no_data") + '</div>';
 
 const categoryOptions = (categories || []).map(c => '<option value="' + c + '" ' + (f.category === c ? 'selected' : '') + '>' + (CATEGORY_LABELS[c] || c) + '</option>').join('');
 const riskOptions = (riskLevels || []).map(r => '<option value="' + r + '" ' + (f.riskLevel === r ? 'selected' : '') + '>' + r.toUpperCase() + '</option>').join('');
@@ -86,10 +86,10 @@ const riskOptions = (riskLevels || []).map(r => '<option value="' + r + '" ' + (
     </div>
 
     <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-400 uppercase font-medium">Low Risk</div><div class="text-2xl font-bold text-slate-600 mt-1">${rc.low || 0}</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-400 uppercase font-medium">Medium Risk</div><div class="text-2xl font-bold text-amber-600 mt-1">${rc.medium || 0}</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-400 uppercase font-medium">High Risk</div><div class="text-2xl font-bold text-red-600 mt-1">${rc.high || 0}</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-400 uppercase font-medium">Critical</div><div class="text-2xl font-bold text-red-700 mt-1">${rc.critical || 0}</div></div>
+        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Low Risk</div><div class="text-2xl font-bold text-slate-600 mt-1">${rc.low || 0}</div></div>
+        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Medium Risk</div><div class="text-2xl font-bold text-amber-600 mt-1">${rc.medium || 0}</div></div>
+        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">High Risk</div><div class="text-2xl font-bold text-red-600 mt-1">${rc.high || 0}</div></div>
+        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Critical</div><div class="text-2xl font-bold text-red-700 mt-1">${rc.critical || 0}</div></div>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">

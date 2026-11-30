@@ -41,11 +41,11 @@
     .dep-status { padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
     .dep-status.pending { background: rgba(245,158,11,0.15); color: #f59e0b; }
     .dep-status.approved { background: rgba(16,185,129,0.15); color: #10b981; }
-    .dep-status.rejected { background: rgba(239,68,68,0.15); color: #ef4444; }
+    .dep-status.rejected { background: rgba(239,68,68,0.15); color: var(--red-text); }
     .dep-actions form { display: inline-block; margin-right: 6px; }
     .dep-actions button { border: none; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; }
     .dep-btn-approve { background: rgba(16,185,129,0.15); color: #10b981; }
-    .dep-btn-reject { background: rgba(239,68,68,0.15); color: #ef4444; }
+    .dep-btn-reject { background: rgba(239,68,68,0.15); color: var(--red-text); }
     .dep-empty { text-align: center; color: #94a3b8; padding: 40px; }
   </style>
 
@@ -118,7 +118,7 @@
             <tr>
               <td><%= r.username %></td>
               <td>৳<%= Number(r.amount).toLocaleString('en-US') %></td>
-              <td><% if (r.transaction_id) { %><span class="trx-id" role="button" tabindex="0" title="ট্যাপ করলে কপি হবে"><%= r.transaction_id %></span><% } else { %>-<% } %></td>
+              <td><% if (r.transaction_id) { %><span class="trx-id" role="button" tabindex="0" title="<%= t('tap_to_copy') %>"><%= r.transaction_id %></span><% } else { %>-<% } %></td>
               <td><%= r.account_number || '-' %></td>
               <td><span class="dep-status <%= r.status %>"><%= r.status %></span></td>
               <td><%= new Date(r.created_at).toLocaleString('en-US', { timeZone: 'Asia/Dhaka' }) %></td>

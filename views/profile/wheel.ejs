@@ -49,7 +49,7 @@
 
   <div class="dz69-4"><%= t('whl_sub') %></div>
   <div class="dz69-5">
-    আজকের রিমেইনিং স্পিন: <%= remainingToday || 0 %> / ১
+    <%= t('wheel_remaining_today') %>: <%= remainingToday || 0 %> / <%= t('wheel_spins_per_day') %>
   </div>
 
   <!-- হুইল -->
@@ -76,7 +76,7 @@
     </div>
   <% } else if (!(status && status.canSpin)) { %>
     <div class="dz69-6">
-      ✅ <%= t('whl_done') %><% if (status && status.prize) { %> — পেয়েছেন <strong class="dz69-7"><%= status.prize %> টাকা</strong><% } %>।<br>
+      ✅ <%= t('whl_done') %><% if (status && status.prize) { %> — <%= t('wheel_you_got') %> <strong class="dz69-7"><%= status.prize %> <%= t('taka') %></strong><% } %>।<br>
       <%= t('whl_come_back') %>
     </div>
   <% } %>
@@ -90,7 +90,7 @@
       <% history.forEach(function(h) { %>
         <div class="dz69-11">
           <span class="dz69-12"><%= h.spin_date %></span>
-          <span class="dz69-13">+<%= h.prize %> টাকা</span>
+          <span class="dz69-13">+<%= h.prize %> <%= t('taka') %></span>
         </div>
       <% }); %>
     <% } else { %>
@@ -100,7 +100,7 @@
 
 </div>
 
-<div class="fa-win-modal" id="winModal" role="dialog" aria-live="polite"><div class="fa-win-box"><div class="fa-win-text" id="winText"></div><button type="button" class="fa-win-ok" id="winOk">ঠিক আছে</button></div></div>
+<div class="fa-win-modal" id="winModal" role="dialog" aria-live="polite"><div class="fa-win-box"><div class="fa-win-text" id="winText"></div><button type="button" class="fa-win-ok" id="winOk"><%= t('wheel_ok') %></button></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/canvas-confetti/1.9.3/confetti.browser.min.js"></script>
 <script type="application/json" id="profile-wheelConfig"><%- jsonScriptSafe({ segmentCount: Number(locals.segmentCount) || 12, segments: Array.isArray(locals.segments) ? locals.segments.map(Number) : [] }) %></script>
 <script src="/js/views/profile-wheel.js"></script>

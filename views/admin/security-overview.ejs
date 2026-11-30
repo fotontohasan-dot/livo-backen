@@ -27,18 +27,18 @@ function actionBadge(type) {
 function logRow(l) {
   const userLabel = l.admin_username ? '@' + escapeHtml(l.admin_username) : 'system';
   return '<tr class="hover:bg-slate-50 align-top">' +
-    '<td class="px-6 py-4 text-sm font-semibold text-slate-700">' + userLabel + (l.admin_id ? ' <span class="text-slate-400">(#' + l.admin_id + ')</span>' : '') + '</td>' +
+    '<td class="px-6 py-4 text-sm font-semibold text-slate-700">' + userLabel + (l.admin_id ? ' <span class="text-slate-500">(#' + l.admin_id + ')</span>' : '') + '</td>' +
     '<td class="px-6 py-4">' + actionBadge(l.action_type) + '</td>' +
     '<td class="px-6 py-4 text-sm text-slate-600 max-w-md">' + escapeHtml(l.details || '') + '</td>' +
     '<td class="px-6 py-4 text-sm font-mono text-slate-500">' + escapeHtml(l.ip_address || '-') + '</td>' +
-    '<td class="px-6 py-4 text-xs text-slate-400">' + fmtDate(l.created_at) + '</td>' +
+    '<td class="px-6 py-4 text-xs text-slate-500">' + fmtDate(l.created_at) + '</td>' +
   '</tr>';
 }
 
 const s = stats || {};
 const emailNotVerified = Math.max(0, (s.emailUsers || 0) - (s.emailVerified || 0));
 const pinNotConfigured = Math.max(0, (s.totalUsers || 0) - (s.pinConfigured || 0));
-const rows = (recentLogs || []).map(logRow).join('') || '<tr><td colspan="5" class="px-6 py-10 text-center text-slate-400">' + t("aso_no_activity") + '</td></tr>';
+const rows = (recentLogs || []).map(logRow).join('') || '<tr><td colspan="5" class="px-6 py-10 text-center text-slate-500">' + t("aso_no_activity") + '</td></tr>';
 
 function statCard(icon, label, value, sub, tone) {
   const toneMap = {
@@ -53,7 +53,7 @@ function statCard(icon, label, value, sub, tone) {
     '</div>' +
     '<p class="text-xs text-slate-500">' + label + '</p>' +
     '<p class="text-2xl font-bold text-slate-900 mt-1">' + value + '</p>' +
-    (sub ? '<p class="text-xs text-slate-400 mt-1">' + sub + '</p>' : '') +
+    (sub ? '<p class="text-xs text-slate-500 mt-1">' + sub + '</p>' : '') +
   '</div>';
 }
 %>
@@ -84,7 +84,7 @@ function statCard(icon, label, value, sub, tone) {
     <div class="bg-white rounded-3xl border border-slate-100 overflow-x-auto modern-table">
         <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
             <h3 class="font-semibold text-slate-800">${t('aso_recent')}</h3>
-            <span class="text-xs text-slate-400">${t('aso_last_25')}</span>
+            <span class="text-xs text-slate-500">${t('aso_last_25')}</span>
         </div>
         <table class="w-full text-sm">
             <thead class="bg-slate-50">
