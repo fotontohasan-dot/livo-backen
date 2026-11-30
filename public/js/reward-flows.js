@@ -65,7 +65,7 @@
           if (busy) return; busy = true;
           Array.prototype.forEach.call(g.children, function (c) { c.disabled = true; });
           b.classList.add('rm-crack');
-          post('/profile/daily-rewards/golden-egg/claim', { pickedIndex: idx % 8 }).then(function (res) {
+          post('/profile/daily-rewards/golden-egg/claim', { pickedIndex: Math.min(idx, 7) }).then(function (res) {
             if (res && res.ok) { api.setArt('<div class="rm-big-n">\uD83C\uDF89 \u09F3' + num(res.amount) + '</div>'); api.setBody(won(res.amount)); syncCountdown(api); }
             else { api.setBody((res && res.message) || tx('rm_server_error')); }
           }).catch(function () { api.setBody(tx('rm_server_error')); }).then(function () { busy = false; });
