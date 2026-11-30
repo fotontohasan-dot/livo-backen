@@ -239,7 +239,7 @@ describe('পুরস্কার প্রবাহ — ফল সার্ভ
     const card = env.doc.createElement('button'); card.setAttribute('data-reward-modal', 'egg'); env.doc.body.appendChild(card);
     card.click(); await flush();
     const eggs = env.doc.querySelectorAll('.rm-egg');
-    expect(eggs).toHaveLength(8);
+    expect(eggs).toHaveLength(9);
     eggs[3].click(); await flush();
     expect(sent).toEqual({ pickedIndex: 3 });
     expect(env.doc.querySelector('.rm-big-n').textContent).toContain('50');
