@@ -88,7 +88,7 @@
     pending.forEach(function (p) {
       if (!(p.remaining > 0)) return;
       var row = el('div', 'to-row');
-      row.appendChild(el('div', 'to-row-title', L.types[p.type] || p.type));
+      row.appendChild(el('div', 'to-row-title', L.types[p.type] || L.typeOther || p.type));
       addLine(row, L.total, p.remaining, p.required, p.completed, L, p.percent);
       row.appendChild(el('div', 'to-meta',
         L.sports + ': \u09F3 ' + money(p.sportsDone) + ' \u00B7 ' + L.casino + ': \u09F3 ' + money(p.casinoDone)));
@@ -132,8 +132,12 @@
       types: {
         deposit: modal.getAttribute('data-l-type-deposit'),
         daily: modal.getAttribute('data-l-type-daily'),
-        referral: modal.getAttribute('data-l-type-referral')
-      }
+        referral: modal.getAttribute('data-l-type-referral'),
+        free_bet: modal.getAttribute('data-l-type-free_bet'),
+        referral_commission: modal.getAttribute('data-l-type-referral_commission'),
+        first_deposit: modal.getAttribute('data-l-type-first_deposit')
+      },
+      typeOther: modal.getAttribute('data-l-type-other') || ''
     };
     var timer = null;
     var inFlight = false;

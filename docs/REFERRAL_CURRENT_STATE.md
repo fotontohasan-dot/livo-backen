@@ -19,7 +19,7 @@
 - রেফার-করা ইউজার রেফারেল বোনাস পায় না (শুধু First Deposit Bonus)।
 
 ## ৩) First Deposit Bonus (`payment.js creditApprovedDeposit`)
-ইউজার ডিপোজিটে `want_bonus` টিক দিলে: ১ম ডিপোজিট ১০০%, শুক্রবার (১ম-এর পর) ৮০%, অন্য ডিপোজিট ৫০%; ক্যাপ ১৫০০০ (`MAX_BONUS`); ন্যূনতম ডিপোজিট ১০০ (`amount < 100` প্রত্যাখ্যাত); ওয়েজারিং `deposit`: স্পোর্টস ৫x (সেটিং `turnover_multiplier`, ডিফল্ট সিড ৩), ক্যাসিনো ৩৫x; **স্পোর্টস অথবা ক্যাসিনো — যেকোনো একটা পূরণ হলেই সম্পন্ন**। যায় `users.coins`-এ। (পিএম-এর "১ম ডিপোজিট" ছাড়া রিলোড ৫০%/শুক্র ৮০% ও "১৫%" নিয়মের সঙ্গে মেলে না।)
+ইউজার ডিপোজিটে `want_bonus` টিক দিলে: ১ম ডিপোজিট ১০০%, শুক্রবার (১ম-এর পর) ৮০%, অন্য ডিপোজিট ৫০%; ক্যাপ ১৫০০০ (`MAX_BONUS`); ন্যূনতম ডিপোজিট ১০০ (`amount < 100` প্রত্যাখ্যাত); ওয়েজারিং `deposit`: স্পোর্টস ৫x (সেটিং `turnover_multiplier`, ডিফল্ট সিড ৩), ক্যাসিনো ৫x; **স্পোর্টস অথবা ক্যাসিনো — যেকোনো একটা পূরণ হলেই সম্পন্ন**। যায় `users.coins`-এ। (পিএম-এর "১ম ডিপোজিট" ছাড়া রিলোড ৫০%/শুক্র ৮০% ও "১৫%" নিয়মের সঙ্গে মেলে না।)
 
 ## ৪) বোনাস ট্র্যাকিং
 - টেবিল `bonuses` (`bonus_type`: deposit/daily/referral, `bonus_amount`, `sports_required/done`, `casino_required/done`, `status`: active/completed/forfeited/pending_review)। একই ইউজারের একাধিক active বোনাস একসাথে থাকতে পারে (কোনো সীমা নেই)।
@@ -27,7 +27,7 @@
 - উত্তোলন-লক: `canWithdraw()` — কোনো `active` বোনাস থাকলেই `allowed:false` (বাকি টার্নওভার সহ)। চেক `payment.js` ৫২৬/৫৬২/৬২৫; ন্যূনতম উইথড্র ২০০। `forfeitBonuses` বোনাস বাতিল করে।
 
 ## ৫) ফ্রি বেট
-আছে: `free_bets` টেবিল (UNIQUE(user_id, reason)), অ্যাডমিন গ্রান্ট (`POST /admin/users/:id/freebet`, সর্বোচ্চ ১০,০০,০০০), ইউজার প্রোফাইল থেকে ক্লেইম। ক্লেইমে **নগদ কয়েন হিসেবে `users.coins`-এ যোগ হয়** + `deposit`-টাইপ বোনাস (৫x/৩৫x)। অর্থাৎ আসল "ফ্রি বেট টোকেন" (স্টেক-ফেরত-নয়) নয়, বোনাস-নগদ। `reason='admin'` একজন ইউজারে একবারই (ডুপ্লিকেট নীরবে বাদ)।
+আছে: `free_bets` টেবিল (UNIQUE(user_id, reason)), অ্যাডমিন গ্রান্ট (`POST /admin/users/:id/freebet`, সর্বোচ্চ ১০,০০,০০০), ইউজার প্রোফাইল থেকে ক্লেইম। ক্লেইমে **নগদ কয়েন হিসেবে `users.coins`-এ যোগ হয়** + `deposit`-টাইপ বোনাস (৫x)। অর্থাৎ আসল "ফ্রি বেট টোকেন" (স্টেক-ফেরত-নয়) নয়, বোনাস-নগদ। `reason='admin'` একজন ইউজারে একবারই (ডুপ্লিকেট নীরবে বাদ)।
 
 ## ৬) রেভ-শেয়ার ডেটা
 - আছে: `bets` (stake, status, potential_payout, bet_type, created_at, is_demo), `provider_transactions` (user_id, type bet/win/rollback, amount, balance_before/after, created_at), `coin_transactions`, অ্যাডমিন ড্যাশবোর্ডে দৈনিক GGR (`admin.js ~3048`)। ইউজার-মাসিক মোট বাজি/জেতা/ক্যাসিনো যোগফল এই টেবিল থেকে কোয়েরি করা সম্ভব।

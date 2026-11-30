@@ -145,4 +145,14 @@ function incAutoSuspendReadFailure() {
   try { if (autoSuspendReadFailuresTotal) autoSuspendReadFailuresTotal.inc(); } catch (_) { /* মেট্রিক কখনো মূল পথ ভাঙে না */ }
 }
 
-module.exports = { register, httpMiddleware, refreshAsyncMetrics, enabled: !!client, incAutoSuspendReadFailure };
+// ফ্রি বেট দিতে ব্যর্থ (প্রথম-ডিপোজিট SAVEPOINT-এর catch) — ডিপোজিট চলে যায়, ফ্রি বেট নীরবে বাদ পড়ত (K8)
+const freeBetGrantFailuresTotal = client && new client.Counter({
+  name: 'bet420_freebet_grant_failures_total',
+  help: 'প্রথম-ডিপোজিট ফ্রি বেট দিতে ব্যর্থ হওয়ার সংখ্যা (এই প্রসেসে) — ডিপোজিট অনুমোদন চলেছে, ফ্রি বেট বাদ',
+  registers: [register]
+});
+function incFreeBetGrantFailure() {
+  try { if (freeBetGrantFailuresTotal) freeBetGrantFailuresTotal.inc(); } catch (_) { /* মেট্রিক কখনো মূল পথ ভাঙে না */ }
+}
+
+module.exports = { register, httpMiddleware, refreshAsyncMetrics, enabled: !!client, incAutoSuspendReadFailure, incFreeBetGrantFailure };
