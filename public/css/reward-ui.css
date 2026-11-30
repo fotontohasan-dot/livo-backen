@@ -1,0 +1,27 @@
+/* Reward UI extras: design only */
+.rmu-nav{display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 8px}
+.rmu-ico{width:64px;height:56px;display:flex;align-items:flex-end;justify-content:center;opacity:.55;transform:scale(.85);transition:transform .2s,opacity .2s}
+.rmu-ico img{max-width:100%;max-height:100%;object-fit:contain}
+.rmu-ico.rmu-on{opacity:1;transform:scale(1.15)}
+.rmu-arrow{flex:none;width:0;height:0;min-width:36px;min-height:44px;padding:0;border:0;background:transparent;cursor:pointer;position:relative}
+.rmu-arrow::before{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);border-style:solid;border-width:13px 20px 13px 0;border-color:transparent #f5c542 transparent transparent}
+.rmu-next::before{border-width:13px 0 13px 20px;border-color:transparent transparent transparent #f5c542}
+.rmu-arrow:focus-visible,.rmu-dep:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.rmu-dep{display:block;width:fit-content;margin:10px auto 0;min-height:44px;line-height:44px;padding:0 34px;border-radius:999px;background:linear-gradient(180deg,#f7c04a,#e8902d);color:#fff;font-weight:800;text-decoration:none}
+.rmu-winners{position:fixed;z-index:10001;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(86%,380px);padding:8px 16px 8px 46px;border-radius:18px;border:3px solid #f5c542;background:#2a2410;color:#fff;box-shadow:0 0 14px rgba(245,197,66,.6)}
+.rmu-cup{position:absolute;left:-6px;top:50%;transform:translateY(-50%);font-size:40px;line-height:1}
+.rmu-rows div{display:flex;justify-content:space-between;padding:5px 0;font-size:17px;border-bottom:1px solid #4a4220;font-variant-numeric:tabular-nums}
+.rmu-rows div:last-child{border:0}
+.rmu-rows b{font-weight:600}
+/* Rebate rows */
+.rb-wrap{margin:12px 0}
+.rb-row{display:flex;align-items:stretch;margin:0 0 12px;border-radius:10px;overflow:hidden;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.rb-l{flex:0 0 28%;display:flex;align-items:center;justify-content:center;padding:14px 6px;color:#fff;font-weight:700;text-align:center}
+.rb-v{flex:1;display:flex;align-items:center;justify-content:flex-end;padding:0 18px;color:#e8946a;font-size:26px;font-variant-numeric:tabular-nums}
+.rb-r{flex:0 0 8px}
+.rb-1 .rb-l{background:linear-gradient(90deg,#ef7a8c,#ee8a82)}.rb-1 .rb-r{background:#f3a96d}
+.rb-2 .rb-l{background:linear-gradient(90deg,#6270dc,#6a82e0)}.rb-2 .rb-r{background:#82b4e6}
+.rb-3 .rb-l{background:linear-gradient(90deg,#d6a6f6,#c88df4)}.rb-3 .rb-r{background:#b56cf0}
+.rb-4 .rb-l{background:linear-gradient(90deg,#5ecfbf,#62cdbd)}.rb-4 .rb-r{background:#72e5de}
+.rb-btn{display:block;width:100%;min-height:52px;margin-top:6px;border:0;border-radius:8px;background:#dcdcdc;color:#fff;font-size:20px;font-weight:700}
+.rb-btn.rb-on{background:linear-gradient(180deg,#ffe28a,#f0b659);color:#c2410c;cursor:pointer}
