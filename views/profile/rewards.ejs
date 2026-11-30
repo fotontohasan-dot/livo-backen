@@ -32,7 +32,11 @@
   .dz75-27 { color: rgba(255,255,255,0.85); font-size: 11.5px; margin-top: 1px; }
   .dz75-28 { background: linear-gradient(135deg,#C51B26,#C5532C); border-radius: 16px; padding: 12px 14px; }
   .dz75-29 { color: #ff2331; font-size: 13px; font-weight: 700; background: #fff; border: none; padding: 6px 12px; border-radius: 16px; white-space: nowrap; cursor: pointer; }
-  .dz75-30 { display: none; grid-template-columns: repeat(4,1fr); gap: 8px; margin-top: 12px; }
+  .dz75-30 { display: none; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-top: 12px; }
+  .dz75-30 .egg-cell { display:flex; align-items:center; justify-content:center; min-width:0; min-height:72px; aspect-ratio:1/1; padding:6px; border:1px solid rgba(255,255,255,.28); border-radius:12px; background:rgba(255,255,255,.14); cursor:pointer; }
+  .dz75-30 .egg-cell img { display:block; width:100%; max-width:76px; height:auto; object-fit:contain; pointer-events:none; }
+  .dz75-30 .egg-cell:focus-visible { outline:2px solid var(--gold,#f5c542); outline-offset:2px; }
+  @media(max-width:360px){ .dz75-30 { gap:5px; } .dz75-30 .egg-cell { min-height:64px; } }
   .dz75-31 { display: none; color: #fff; font-weight: 700; font-size: 13px; text-align: center; margin-top: 10px; }
   .dz75-32 { display: flex; align-items: center; gap: 12px; background: linear-gradient(135deg,#C51B26,#D62828); border-radius: 16px; padding: 12px 14px; }
   .dz75-33 { color: #D62828; font-size: 13px; font-weight: 700; background: #fff; border: none; padding: 6px 12px; border-radius: 16px; white-space: nowrap; cursor: pointer; }
