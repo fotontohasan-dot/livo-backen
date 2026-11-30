@@ -1,0 +1,28 @@
+/* মিশন পেজ — স্ক্রিনশট অনুযায়ী ডিজাইন (শুধু UI; ডাটা ও ফর্ম অপরিবর্তিত) */
+.ms-hero{margin:0 -16px 0;padding:18px 16px 54px;background:linear-gradient(120deg,#0ea5e9 0%,#6d28d9 55%,#c026d3 100%);position:relative;overflow:hidden}
+.ms-hero::after{content:"";position:absolute;right:-40px;top:-40px;width:160px;height:160px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.35),transparent 70%)}
+.ms-user{display:flex;align-items:center;gap:12px;position:relative;z-index:1}
+.ms-ava{width:48px;height:48px;border-radius:50%;background:#fff;color:#6d28d9;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;border:2px solid #fff}
+.ms-name{color:#fff;font-weight:800;font-size:16px}
+.ms-sub{color:rgba(255,255,255,.9);font-size:13px}
+.ms-tabs{display:flex;gap:4px;margin:-34px 4px 12px;padding:6px;border-radius:14px;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);position:relative;z-index:2}
+.ms-tab{flex:1;min-height:44px;border:0;border-radius:10px;background:transparent;color:#6b7280;font-weight:700;font-size:14px;cursor:pointer}
+.ms-tab.ms-on{color:#e11d48;background:#fff1f2}
+.ms-tab:focus-visible{outline:3px solid #6d28d9;outline-offset:2px}
+.ms-card{background:#fff;color:#111827;border-radius:14px;padding:14px 14px 12px;margin:0 4px 12px;box-shadow:0 2px 8px rgba(0,0,0,.18);border:1px solid transparent;display:flex;gap:12px}
+.ms-card.ms-ready{border-color:#10b981}
+.ms-ico{flex:none;width:38px;height:38px;border-radius:50%;background:#fde68a;display:flex;align-items:center;justify-content:center;font-size:18px}
+.ms-main{flex:1;min-width:0}
+.ms-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ms-title{font-weight:700;font-size:15px;overflow-wrap:anywhere}
+.ms-target{font-size:12px;color:#6b7280;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ms-bar{height:8px;border-radius:6px;background:#e5e7eb;overflow:hidden;margin:10px 0 8px}
+.ms-bar i{display:block;height:100%;background:linear-gradient(90deg,#22d3ee,#6d28d9);transition:width .8s ease}
+.ms-pill{display:inline-block;padding:3px 10px;border-radius:999px;background:#dbeafe;color:#1d4ed8;font-size:12px;font-weight:700}
+.ms-claim{min-height:40px;padding:0 18px;border:0;border-radius:999px;background:linear-gradient(180deg,#ffe9b0,#f0b659);color:#c2410c;font-weight:800;font-size:13px;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.ms-done{color:#059669;font-weight:700;font-size:12px}
+.ms-wait{color:#6b7280;font-size:12px}
+.ms-empty{margin:0 4px;padding:30px;border-radius:14px;background:rgba(255,255,255,.08);text-align:center;color:var(--text-muted,#9ca3af)}
+.ms-panel{animation:ms-in .25s ease}
+@keyframes ms-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.ms-panel{animation:none}.ms-bar i{transition:none}}

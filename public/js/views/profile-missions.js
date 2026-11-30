@@ -1,13 +1,22 @@
-// views/profile/missions.ejs-এর ক্লায়েন্ট কোড।
-// আগে টেমপ্লেটের ভেতরে ইনলাইন ব্লক ছিল; docs/CSP.md ধাপ ৩ অনুযায়ী বাইরে
-// আনা হয়েছে যাতে CSP-র script-src থেকে unsafe-inline সরানো যায়।
-// এই ব্লকে কোনো সার্ভার-সাইড মান ছিল না, তাই ফাইলটা স্ট্যাটিক।
-
-document.querySelectorAll('.mtab').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.mtab').forEach(b => { b.style.background = 'rgba(255,255,255,0.08)'; });
-        btn.style.background = '#10b981';
-        document.querySelectorAll('.mtab-panel').forEach(p => { p.style.display = 'none'; });
-        document.querySelector('.mtab-panel[data-panel="' + btn.dataset.tab + '"]').style.display = 'block';
-      });
+// views/profile/missions.ejs-এর ক্লায়েন্ট কোড (শুধু ট্যাব ও প্রোগ্রেস বার অ্যানিমেশন; ডাটা সার্ভার থেকে)
+(function () {
+  var tabs = document.querySelectorAll('.mtab');
+  var panels = document.querySelectorAll('.mtab-panel');
+  function paint(panel) {
+    panel.querySelectorAll('.ms-bar i').forEach(function (b) {
+      var w = Math.max(0, Math.min(100, Number(b.getAttribute('data-w')) || 0));
+      requestAnimationFrame(function () { b.style.width = w + '%'; });
     });
+  }
+  tabs.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      tabs.forEach(function (b) { b.classList.remove('ms-on'); b.setAttribute('aria-selected', 'false'); });
+      btn.classList.add('ms-on'); btn.setAttribute('aria-selected', 'true');
+      panels.forEach(function (p) { p.hidden = true; });
+      var p = document.querySelector('.mtab-panel[data-panel="' + btn.dataset.tab + '"]');
+      if (p) { p.hidden = false; paint(p); }
+    });
+  });
+  var first = document.querySelector('.mtab-panel:not([hidden])');
+  if (first) paint(first);
+})();
