@@ -58,21 +58,21 @@
     }
     function buildEggs(api) {
       var g = d.createElement('div'); g.className = 'rm-eggs';
-      for (var i = 0; i < 8; i++) (function (idx) {
-        var b = d.createElement('button'); b.type = 'button'; b.className = 'rm-egg'; b.innerHTML = img('egg', 'rm-egg-img');
+      for (var i = 0; i < 9; i++) (function (idx) {
+        var b = d.createElement('button'); b.type = 'button'; b.className = 'rm-egg'; b.innerHTML = img('egg-cell', 'rm-egg-img');
         b.setAttribute('aria-label', String(idx + 1));
         b.addEventListener('click', function () {
           if (busy) return; busy = true;
           Array.prototype.forEach.call(g.children, function (c) { c.disabled = true; });
           b.classList.add('rm-crack');
-          post('/profile/daily-rewards/golden-egg/claim', { pickedIndex: idx }).then(function (res) {
+          post('/profile/daily-rewards/golden-egg/claim', { pickedIndex: Math.min(idx, 7) }).then(function (res) {
             if (res && res.ok) { api.setArt('<div class="rm-big-n">\uD83C\uDF89 \u09F3' + num(res.amount) + '</div>'); api.setBody(won(res.amount)); syncCountdown(api); }
             else { api.setBody((res && res.message) || tx('rm_server_error')); }
           }).catch(function () { api.setBody(tx('rm_server_error')); }).then(function () { busy = false; });
         });
         g.appendChild(b);
       })(i);
-      api.setArt(img('pot', 'rm-pot')); var art = d.querySelector('.rm-art'); if (art) art.appendChild(g);
+      api.setArt(''); var art = d.querySelector('.rm-art'); if (art) art.appendChild(g);
     }
     RM.open({
       title: tx(isEgg ? 'rm_egg_title' : 'rm_red_title'), theme: isEgg ? 'gold' : 'red',
@@ -81,14 +81,15 @@
         if (isEgg || busy) return; busy = true; api.setClaim(false, '', tx('rm_red_open'));
         post('/profile/daily-rewards/red-packet/claim').then(function (res) {
           if (res && res.ok) {
-            api.setArt('<div class="rm-pkt rm-opened">' + img('packet', 'rm-pkt-img') + '</div><div class="rm-big-n">\u09F3' + num(res.amount) + '</div>');
+            api.setArt('<div class="rm-pkt rm-opened">' + img('packet-hero', 'rm-pkt-img') + '</div><div class="rm-big-n">\u09F3' + num(res.amount) + '</div>');
             api.setBody(won(res.amount)); api.setClaim(false, '', tx('rm_claimed')); syncCountdown(api);
           } else { api.setBody((res && res.message) || tx('rm_server_error')); api.setClaim(true, '', tx('rm_red_open')); }
         }).catch(function () { api.setBody(tx('rm_server_error')); api.setClaim(true, '', tx('rm_red_open')); })
           .then(function () { busy = false; });
       }
     });
-    RM.setArt(isEgg ? img('egg', 'rm-egg-img rm-egg-hero') : '<div class="rm-pkt">' + img('packet', 'rm-pkt-img') + '</div>');
+    if (isEgg) { var cardEl = d.querySelector('.rm-card'), hd = cardEl && cardEl.querySelector('.rm-head'); if (cardEl) cardEl.classList.add('rm-skin-egg'); if (hd) hd.src = IMG + 'egg-top.webp'; }
+    RM.setArt(isEgg ? img('egg-cell', 'rm-egg-img rm-egg-hero') : '<div class="rm-pkt">' + img('packet-hero', 'rm-pkt-img') + '</div>');
     refresh(RM);
   }
 

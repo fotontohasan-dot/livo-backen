@@ -38,3 +38,11 @@
 .rmu-need-bar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#f5c542,#ff8a3d)}
 .rmu-need-bar b{position:absolute;right:20px;top:50%;transform:translateY(-50%);font-weight:500;font-size:24px}
 .rmu-need-ends{display:flex;justify-content:space-between;margin:6px 14px 0;font-size:22px}
+
+/* Designer artwork: golden egg (top banner + 3x3 pedestals) and red packet hero */
+.rm-skin-egg .rm-head{width:100%;max-width:420px;margin-bottom:0}
+.rm-skin-egg .rm-eggs{margin-top:8px}
+.rm-skin-egg .rm-egg-img{max-width:118px}
+.rm-skin-egg .rm-egg-hero{width:130px}
+.rm-pkt-img{width:260px;max-width:80%;filter:drop-shadow(0 6px 14px rgba(0,0,0,.45))}
+.rm-skin-egg .rm-claim{border:3px solid #c98a1a;background:linear-gradient(180deg,#ffe98a,#f5b82e);color:#b3140f;font-size:22px;min-height:56px}
