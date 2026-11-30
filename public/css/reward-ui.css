@@ -19,9 +19,22 @@
 .rb-l{flex:0 0 28%;display:flex;align-items:center;justify-content:center;padding:14px 6px;color:#fff;font-weight:700;text-align:center}
 .rb-v{flex:1;display:flex;align-items:center;justify-content:flex-end;padding:0 18px;color:#e8946a;font-size:26px;font-variant-numeric:tabular-nums}
 .rb-r{flex:0 0 8px}
+.rb-5 .rb-l{background:linear-gradient(90deg,#ee9cc6,#e988bf)}.rb-5 .rb-r{background:#e855b5}
 .rb-1 .rb-l{background:linear-gradient(90deg,#ef7a8c,#ee8a82)}.rb-1 .rb-r{background:#f3a96d}
 .rb-2 .rb-l{background:linear-gradient(90deg,#6270dc,#6a82e0)}.rb-2 .rb-r{background:#82b4e6}
 .rb-3 .rb-l{background:linear-gradient(90deg,#d6a6f6,#c88df4)}.rb-3 .rb-r{background:#b56cf0}
 .rb-4 .rb-l{background:linear-gradient(90deg,#5ecfbf,#62cdbd)}.rb-4 .rb-r{background:#72e5de}
 .rb-btn{display:block;width:100%;min-height:52px;margin-top:6px;border:0;border-radius:8px;background:#dcdcdc;color:#fff;font-size:20px;font-weight:700}
 .rb-btn.rb-on{background:linear-gradient(180deg,#ffe28a,#f0b659);color:#c2410c;cursor:pointer}
+.rb-tabs{display:flex;margin:0 -14px 14px;background:#f4f4f9}
+.rb-tab{flex:1;text-align:center;padding:14px 0;font-size:18px;color:#222}
+.rb-tab-on{color:#3b82e0;border-bottom:3px solid #3b82e0}
+.rb-warn{margin-top:14px;padding:12px;border-top:2px solid #e53935;background:#fdf1f1;color:#e53935;font-size:15px}
+.rmu-need{width:100%;padding:22px 18px;border-radius:14px;background:#5f5f61;color:#fff;text-align:left}
+.rmu-need-top{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:17px;line-height:1.5}
+.rmu-need-top b{color:#f5c542;font-weight:500}
+.rmu-need-btn{flex:none;min-height:44px;line-height:44px;padding:0 30px;border-radius:999px;background:linear-gradient(180deg,#f2b84a,#e8892d);color:#fff;text-decoration:none;font-weight:600;font-size:17px}
+.rmu-need-bar{position:relative;height:56px;margin-top:16px;border-radius:28px;background:#26262a;border:2px solid #8a8a90;overflow:hidden}
+.rmu-need-bar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#f5c542,#ff8a3d)}
+.rmu-need-bar b{position:absolute;right:20px;top:50%;transform:translateY(-50%);font-weight:500;font-size:24px}
+.rmu-need-ends{display:flex;justify-content:space-between;margin:6px 14px 0;font-size:22px}

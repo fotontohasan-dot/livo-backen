@@ -33,81 +33,76 @@
 </style>
 
 <%- include('../partials/navbar') %>
-<div class="container dz68-1">
+<link rel="stylesheet" href="/css/missions-ui.css">
+<div class="ms-page">
   <%- include('../partials/flash') %>
-
   <% if (typeof loadError !== 'undefined' && loadError) { %>
-    <div role="alert" class="data-load-error">
-      <%= t.common_stats_load_failed %>
-    </div>
+    <div role="alert" class="data-load-error"><%= t.common_stats_load_failed %></div>
   <% } %>
 
-  <div class="im69-1">
-    <a class="dz68-2" href="/profile">←</a>
-    <h1 class="dz68-3">🎯 <%= t('msn_title') %></h1>
+  <div class="ms-head">
+    <div class="ms-user">
+      <div class="ms-ava" aria-hidden="true">👤</div>
+      <div>
+        <div class="ms-name"><%= user && user.username ? user.username : '' %></div>
+        <div class="ms-bal">৳ <%= Number(user && user.coins ? user.coins : 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) %></div>
+      </div>
+    </div>
   </div>
 
-  <!-- ব্যানার -->
-  <div class="dz68-4">
-    <div class="im69-2">🎯</div>
-    <div class="dz68-5"><%= t('msn_today') %></div>
-    <div class="dz68-6"><%= t('missions_tagline') %></div>
+  <div class="ms-tabs">
+    <button type="button" class="mtab ms-on" data-tab="daily">🚀 <%= t('msn_daily') %></button>
+    <button type="button" class="mtab" data-tab="weekly">🕒 <%= t('msn_weekly') %></button>
+    <button type="button" class="mtab" data-tab="special">✋ <%= t('msn_special') %></button>
   </div>
 
-  <!-- ট্যাব -->
-  <div class="im69-3">
-    <button class="mtab dz68-7" data-tab="daily"><%= t('msn_daily') %></button>
-    <button class="mtab dz68-8" data-tab="weekly"><%= t('msn_weekly') %></button>
-    <button class="mtab dz68-8" data-tab="special"><%= t('msn_special') %></button>
-  </div>
-
-  <% ['daily','weekly','special'].forEach(function(tab) { var list = missions && missions[tab] ? missions[tab] : []; %>
+  <div class="ms-body">
+  <% ['daily','weekly','special'].forEach(function(tab) {
+       var list = missions && missions[tab] ? missions[tab] : [];
+       var doneN = list.filter(function (m) { return m.done || m.claimed; }).length;
+       var pctAll = list.length ? Math.floor(doneN * 100 / list.length) : 0;
+       var curIdx = list.findIndex(function (m) { return !m.done && !m.claimed; }); %>
   <div class="mtab-panel" data-panel="<%= tab %>" style="<%= tab === 'daily' ? '' : 'display:none;' %>">
     <% if (list.length > 0) { %>
-      <% list.forEach(m => { %>
-        <div style="background:rgba(255,255,255,0.05);border-radius:14px;padding:16px;margin-bottom:12px;border:1px solid <%= m.done && !m.claimed ? '#10b981' : 'transparent' %>;">
-          <div class="im69-4">
-            <div class="dz68-9"><%= m.title %></div>
-            <div class="dz68-10">+<%= m.reward %> 🪙</div>
-          </div>
-
-          <div class="dz68-11">
-            <div style="width:<%= m.pct %>%;height:100%;background:linear-gradient(90deg,#10b981,#34d399);transition:width .5s;"></div>
-          </div>
-          <div class="im69-5">
-            <div class="dz68-12">
-              <%= Number(m.progress).toLocaleString('bn-BD') %> / <%= Number(m.target).toLocaleString('bn-BD') %>
+      <div class="ms-sum">
+        <div class="ms-medal">🏅</div>
+        <div style="flex:1">
+          <b><%= t('msn_today') %></b>
+          <small><%= t('msn_title') %>: <%= Number(doneN).toLocaleString('bn-BD') %>/<%= Number(list.length).toLocaleString('bn-BD') %></small>
+          <div class="ms-bar"><i style="width:<%= pctAll %>%"></i></div>
+        </div>
+        <div style="font-size:26px;font-weight:800"><%= Number(pctAll).toLocaleString('bn-BD') %>%</div>
+      </div>
+      <div class="ms-sec">🔥 <%= t('msn_in_progress') %> (<%= Number(list.length - doneN).toLocaleString('bn-BD') %>)</div>
+      <% list.forEach(function (m, i) { %>
+        <div class="ms-item<%= i === curIdx ? ' ms-cur' : '' %>">
+          <div class="ms-dot">🏃</div>
+          <div class="ms-card">
+            <div class="ms-row">
+              <span><%= m.title %></span>
+              <span>৳ <%= Number(m.progress).toLocaleString('en-US') %> / <%= Number(m.target).toLocaleString('en-US') %></span>
             </div>
-
-            <% if (m.claimed) { %>
-              <span class="dz68-13">✅ <%= t('cb_claimed') %></span>
-            <% } else if (m.done) { %>
-              <form class="dz68-14" action="/profile/missions/claim/<%= m.id %>" method="POST">
-                <button class="dz68-15" type="submit">
-                  <%= t('msn_claim') %>
-                </button>
-              </form>
-            <% } else { %>
-              <span class="dz68-16"><%= t('msn_in_progress') %></span>
-            <% } %>
+            <div class="ms-foot">
+              <span class="ms-pill"><i>৳</i><span>বোনাস : <b>৳ <%= Number(m.reward).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) %></b></span></span>
+              <% if (m.claimed) { %>
+                <span class="ms-done">✅ <%= t('cb_claimed') %></span>
+              <% } else if (m.done) { %>
+                <form action="/profile/missions/claim/<%= m.id %>" method="POST" style="margin:0">
+                  <button class="ms-go" type="submit"><%= t('msn_claim') %></button>
+                </form>
+              <% } %>
+            </div>
           </div>
         </div>
       <% }) %>
     <% } else { %>
-      <div class="dz68-17">
-        <%= t('msn_none') %>
-      </div>
+      <div class="ms-empty"><%= t('msn_none') %></div>
     <% } %>
   </div>
   <% }); %>
-
-  <script src="/js/views/profile-missions.js"></script>
-
-  <p class="dz68-18">
-    ⏰ <%= t('msn_info_1') %><br>
-    <%= t('msn_info_2') %>
-  </p>
-
+  <p class="ms-note">⏰ <%= t('msn_info_1') %><br><%= t('msn_info_2') %></p>
+  </div>
+  <script src="/js/views/profile-missions-ui.js"></script>
 </div>
 <%- include('../partials/bottom-nav') %>
 </body></html>

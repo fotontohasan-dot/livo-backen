@@ -64,15 +64,17 @@
   <% if (cashback) { %>
     <div class="dz56-7"><%= t('cb_yesterday').replace('{date}', cashback.yesterday) %></div>
 
-    <% var rbLoc = locals.lang === 'en' ? 'en-US' : 'bn-BD'; var rbTotal = 0; var rbAny = false;
-       ['sports','casino','live'].forEach(function(k){ var x = cashback.byCategory[k]; rbTotal += Number(x.amount) || 0; if (x.available) rbAny = true; }); %>
+    <% var rbLoc = locals.lang === 'en' ? 'en-US' : 'bn-BD'; var rbAny = false; var rbTotal = 0;
+       ['sports','casino','live'].forEach(function(k){ var x = cashback.byCategory[k]; if (x) { rbTotal += Number(x.amount) || 0; if (x.available) rbAny = true; } });
+       function rbAmt(k){ var x = cashback.byCategory[k]; return Number(x ? x.amount : 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+       var rbRows = [['তারিখ', cashback.yesterday, 1], ['স্লট', rbAmt('casino'), 2], ['লাইভ', rbAmt('live'), 3], ['পোকার', rbAmt('poker'), 4], ['খেলাধুলা', rbAmt('sports'), 5], ['মাছ', rbAmt('fish'), 1], ['মোট', Number(rbTotal).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}), 2]]; %>
     <div class="rb-wrap">
-      <div class="rb-row rb-1"><span class="rb-l"><%= t('cb_yesterday').split(' ')[0] %></span><span class="rb-v"><%= cashback.yesterday %></span><span class="rb-r"></span></div>
-      <% ['sports','casino','live'].forEach(function(k, i){ var x = cashback.byCategory[k]; %>
-      <div class="rb-row rb-<%= i + 2 %>"><span class="rb-l"><%= x.label %></span><span class="rb-v"><%= Number(x.amount).toLocaleString(rbLoc, {minimumFractionDigits: 2, maximumFractionDigits: 2}) %></span><span class="rb-r"></span></div>
+      <div class="rb-tabs"><span class="rb-tab rb-tab-on">আমার বেট রিবেট</span><span class="rb-tab">রিবেট ইতিহাস</span></div>
+      <% rbRows.forEach(function (r) { %>
+      <div class="rb-row rb-<%= r[2] %>"><span class="rb-l"><%= r[0] %></span><span class="rb-v"><%= r[1] %></span><span class="rb-r"></span></div>
       <% }); %>
-      <div class="rb-row rb-2"><span class="rb-l"><%= t('cb_weekly_total').split(' ')[0] %></span><span class="rb-v"><%= Number(rbTotal).toLocaleString(rbLoc, {minimumFractionDigits: 2, maximumFractionDigits: 2}) %></span><span class="rb-r"></span></div>
-      <button type="button" class="rb-btn<%= rbAny ? ' rb-on' : '' %>" <%= rbAny ? '' : 'disabled' %> onclick="var f=document.querySelector('form[action=\'/profile/cashback/claim\'] button');if(f)f.click();">দাবি</button>
+      <button type="button" class="rb-btn<%= rbAny ? ' rb-on' : '' %>" <%= rbAny ? '' : 'disabled' %> onclick="var f=document.querySelector('form[action=\\'/profile/cashback/claim\\'] button');if(f)f.click();">দাবি</button>
+      <div class="rb-warn">⚠ অস্ত্রবর্ণীকরণ: উপরের ডেটা GMT + 8 ভিত্তিক</div>
     </div>
 
     <% ['sports','casino','live'].forEach(function(cat) { var c = cashback.byCategory[cat]; %>

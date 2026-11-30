@@ -1,0 +1,37 @@
+
+/* Mission page look (design only): purple header, tabs card, white goal cards with timeline */
+.ms-page{background:#f3f3f9;margin:-16px -16px 0;padding:0 0 110px;max-width:none;min-height:100vh}
+.ms-head{position:relative;height:210px;color:#fff;padding:16px 22px;background:linear-gradient(120deg,#12d6e8 0%,#4a5be0 45%,#7a1fd0 100%);overflow:hidden}
+.ms-head::after{content:"";position:absolute;right:-40px;bottom:-60px;width:260px;height:260px;border-radius:50%;border:34px solid rgba(255,255,255,.12)}
+.ms-user{position:relative;z-index:1;display:flex;align-items:center;gap:16px;margin-top:6px}
+.ms-ava{width:78px;height:78px;border-radius:50%;border:3px solid #fff;background:#334 center/cover;flex:none;display:flex;align-items:center;justify-content:center;font-size:34px}
+.ms-name{font-weight:700;font-size:20px}
+.ms-bal{font-weight:800;font-size:36px;line-height:1.1}
+.ms-tabs{position:relative;z-index:2;display:flex;margin:-58px 14px 0;background:rgba(255,255,255,.88);border-radius:14px;box-shadow:0 2px 8px rgba(0,0,0,.08);overflow:hidden}
+.ms-tabs .mtab{flex:1;min-height:60px;border:0;background:transparent!important;color:#555!important;font-weight:700;font-size:17px;border-right:1px solid #ddd;border-radius:0!important}
+.ms-tabs .mtab:last-child{border-right:0}
+.ms-tabs .mtab.ms-on{color:#d33!important}
+.ms-body{padding:18px 14px 0}
+.ms-sum{display:flex;align-items:center;gap:14px;padding:16px;margin-bottom:16px;border-radius:14px;background:linear-gradient(135deg,#d9deee,#b9c4de);color:#444}
+.ms-medal{font-size:56px;line-height:1}
+.ms-sum b{display:block;font-size:20px;margin-bottom:2px}
+.ms-sum small{display:block;font-size:14px;color:#555}
+.ms-bar{height:14px;border-radius:7px;background:#fff;overflow:hidden;margin-top:8px}
+.ms-bar i{display:block;height:100%;background:linear-gradient(90deg,#f5a623,#f08a1c);transition:width .6s}
+.ms-sec{font-size:18px;font-weight:800;color:#555;margin:6px 0 12px}
+.ms-item{position:relative;display:flex;gap:12px;margin-bottom:14px}
+.ms-dot{flex:none;width:50px;height:50px;border-radius:50%;background:#ddd;color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px}
+.ms-item.ms-cur .ms-dot{background:#f9b84e}
+.ms-item::before{content:"";position:absolute;left:23px;top:56px;bottom:-14px;width:5px;border-radius:3px;background:#ddd}
+.ms-item:last-child::before{display:none}
+.ms-card{flex:1;background:#fff;border-radius:14px;padding:16px 16px 14px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.ms-row{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:800;color:#666;font-size:17px;padding-bottom:12px;border-bottom:1px solid #e3e3e3}
+.ms-row span:last-child{font-size:16px}
+.ms-foot{display:flex;align-items:center;justify-content:space-between;min-height:56px;padding-top:12px}
+.ms-pill{display:inline-flex;align-items:center;gap:8px;padding:5px 14px 5px 5px;border-radius:999px;background:#dbeafe;color:#666;font-size:16px}
+.ms-pill i{width:34px;height:34px;border-radius:50%;background:#58a6f5;color:#fff;font-style:normal;display:flex;align-items:center;justify-content:center;font-size:16px}
+.ms-pill b{color:#58a6f5}
+.ms-go{border:0;border-radius:999px;padding:8px 22px;background:#10b981;color:#fff;font-weight:800;font-size:15px}
+.ms-done{color:#10b981;font-weight:800}
+.ms-empty{padding:30px;text-align:center;color:#888;background:#fff;border-radius:14px}
+.ms-note{font-size:12px;color:#777;text-align:center;margin-top:14px;line-height:1.6}
