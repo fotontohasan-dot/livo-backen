@@ -4,6 +4,14 @@
 // এই ব্লকে কোনো সার্ভার-সাইড মান ছিল না, তাই ফাইলটা স্ট্যাটিক।
 
 (function () {
+  // Broken reward artwork falls back to its accessible text symbol (CSP-safe).
+  document.addEventListener('error', function (event) {
+    const image = event.target;
+    if (image && image.tagName === 'IMG' && image.hasAttribute('data-fb')) {
+      image.replaceWith(document.createTextNode(image.getAttribute('data-fb')));
+    }
+  }, true);
+
   // ==================== টার্নওভার প্রোগ্রেস বার — ১ থেকে টার্গেট পর্যন্ত অ্যানিমেট ====================
   const fill = document.getElementById('turnoverProgressFill');
   const pctLabel = document.getElementById('turnoverProgressPct');
@@ -69,22 +77,29 @@
       redStatusEl.textContent = 'লোড করা যায়নি';
     });
 
-  // ডিম ভাঙা — ৮টি ডিমের গ্রিড দেখিয়ে একটা বাছাই করতে বলা
+  // ডিম ভাঙা — ৯টি UI সেল; সার্ভারের বিদ্যমান ০–৭ index mapping অপরিবর্তিত
   eggBtn.addEventListener('click', function () {
     if (eggGrid.style.display === 'grid') return;
     eggGrid.style.display = 'grid';
     eggGrid.innerHTML = '';
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 9; i++) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.textContent = '🥚';
-      b.style.cssText = 'font-size:22px;background:rgba(255,255,255,0.25);border:none;border-radius:10px;padding:10px 0;cursor:pointer;';
+      b.className = 'egg-cell';
+      b.setAttribute('aria-label', 'Egg ' + (i + 1));
+      const eggImg = document.createElement('img');
+      eggImg.src = '/img/rewards/egg.webp';
+      eggImg.alt = '';
+      eggImg.loading = 'lazy';
+      eggImg.setAttribute('data-fb', '🥚');
+      eggImg.draggable = false;
+      b.appendChild(eggImg);
       b.addEventListener('click', function () {
         Array.from(eggGrid.children).forEach(function (c) { c.disabled = true; });
         fetch('/profile/daily-rewards/golden-egg/claim', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pickedIndex: i })
+          body: JSON.stringify({ pickedIndex: i % 8 })
         })
           .then(function (r) { return r.json(); })
           .then(function (res) {
