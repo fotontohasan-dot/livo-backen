@@ -2115,9 +2115,11 @@ router.post('/api/deposits/:id/reject', rbac.requirePermission('payments_reject'
       return res.status(400).json({ success: false, error: req.t('payment_request_not_found_or_processed') });
     }
     await client.query(`UPDATE payment_requests SET status='rejected', updated_at=NOW() WHERE id=$1`, [id]);
+    const rejLang = await userLang(client, request.user_id);
     const rejNotif = await client.query(
       `INSERT INTO notifications (user_id, title, message, type) VALUES ($1, $2, $3, 'error') RETURNING *`,
-      [request.user_id, req.t('admin_deposit_cancelled_title'), `আপনার ${request.amount} টাকার ডিপোজিট বাতিল হয়েছে।${reason ? ' কারণ: ' + reason : ''}`]
+      [request.user_id, tf(rejLang, 'admin_deposit_cancelled_title'),
+        tf(rejLang, 'notif_deposit_cancelled', { amount: request.amount }) + (reason ? tf(rejLang, 'notif_reason_prefix', { reason }) : '')]
     );
     await client.query('COMMIT');
     if (rejNotif.rows[0]) emitToUser(request.user_id, rejNotif.rows[0]);
@@ -2289,9 +2291,11 @@ router.post('/api/withdrawals/:id/reject', rbac.requirePermission('payments_reje
       [request.user_id, request.amount]
     );
     await client.query(`UPDATE payment_requests SET status='rejected', updated_at=NOW() WHERE id=$1`, [id]);
+    const wRejLang = await userLang(client, request.user_id);
     const wRejectNotif = await client.query(
       `INSERT INTO notifications (user_id, title, message, type) VALUES ($1, $2, $3, 'error') RETURNING *`,
-      [request.user_id, req.t('admin_withdraw_cancelled_title'), `আপনার ${request.amount} টাকার উইথড্র বাতিল হয়েছে, টাকা ফেরত দেওয়া হয়েছে।${reason ? ' কারণ: ' + reason : ''}`]
+      [request.user_id, tf(wRejLang, 'admin_withdraw_cancelled_title'),
+        tf(wRejLang, 'notif_withdraw_cancelled', { amount: request.amount }) + (reason ? tf(wRejLang, 'notif_reason_prefix', { reason }) : '')]
     );
     await client.query('COMMIT');
     if (wRejectNotif.rows[0]) emitToUser(request.user_id, wRejectNotif.rows[0]);
@@ -5436,7 +5440,7 @@ router.post('/feature-flags/:id/delete', rbac.requirePermission('settings_edit')
 
 const fs = require('fs');
 const path = require('path');
-const { tr } = require('../utils/i18n');
+const { tr, userLang, tf } = require('../utils/i18n');
 const LOCALES_DIR = path.join(__dirname, '..', 'locales');
 
 function readLocale(code) {

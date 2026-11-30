@@ -121,7 +121,7 @@
         <i class="fas fa-bullhorn dz4-8"></i>
         <h3 class="dz4-9"><%= annLang === 'en' && p.title_en ? p.title_en : (p.title_bn || '') %></h3>
         <p class="dz4-10"><%= annLang === 'en' && p.message_en ? p.message_en : p.message_bn %></p>
-        <button data-dismiss-announcement="<%= p.id %>" data-dismiss-id="bet420AnnouncePopupOverlay" class="btn btn-gold dz4-11"><%= annLang === 'en' ? 'Close' : 'বন্ধ করুন' %></button>
+        <button data-dismiss-announcement="<%= p.id %>" data-dismiss-id="bet420AnnouncePopupOverlay" class="btn btn-gold dz4-11"><%= t('ann_close') %></button>
       </div>
     </div>
   <% } %>

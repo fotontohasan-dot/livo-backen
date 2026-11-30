@@ -44,7 +44,7 @@
       </div>
 
       <div id="paymentBulkBar" class="hidden dz91-2">
-        <span class="dz91-3"><span id="paymentBulkCount">0</span>টা <%= t('adb_requests_unit') %> নির্বাচিত</span>
+        <span class="dz91-3"><span id="paymentBulkCount">0</span><%= t('adm_count_suffix') %> <%= t('adb_requests_unit') %> <%= t('adm_selected_suffix') %></span>
         <button type="button" data-pay-bulk="approve" class="btn btn-sm btn-green dz91-4"><i class="fas fa-check"></i> <%= t('payadm_bulk_approve') %></button>
         <button type="button" data-pay-bulk="reject" class="btn btn-sm btn-red"><i class="fas fa-xmark"></i> <%= t('payadm_bulk_reject') %></button>
         <button type="button" data-pay-clear class="btn btn-sm"><%= t('dep_reject') %></button>

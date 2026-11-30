@@ -100,7 +100,7 @@
 
   <div class="wd-tabs">
     <div class="wd-tab active" id="tabEwallet">
-      <span class="dot rt2-1">e</span> E wallet
+      <span class="dot rt2-1">e</span> <%= t('wd2_ewallet_label') %>
     </div>
     <div class="wd-tab" id="tabCrypto">
       <span class="dot rt2-2">₿</span> <%= t.wd2_crypto_wallet %>
@@ -152,7 +152,7 @@
   <div class="instr">
     <p class="muted"><%= t.wd2_hours %></p>
     <p class="bold"><%= t.wd2_greeting %></p>
-    <p class="bold">আপনার <%= siteName %> অ্যাকাউন্টে <%= t.wd2_title %><%= lang === 'en' ? ' ' : 'ের ' %>আগে অনুগ্রহ করে আপনার ওয়ালেট (বিকাশ/নগদ/রকেট ইত্যাদি) সঠিকভাবে সংযুক্ত হয়েছে কিনা তা যাচাই করুন। ভুল ওয়ালেট সংযোগের কারণে টাকা স্থানান্তরে বিলম্ব বা ব্যর্থতা ঘটতে পারে।</p>
+    <p class="bold"><%= t('wd2_verify_wallet_note').replace('{site}', siteName) %></p>
     <p class="bold"><%= t.wd2_check_again %></p>
     <p class="muted"><%= t.wd2_daily_limits %></p>
     <p class="muted"><%= t.wd2_main_wallet %>৳ <span id="mainWalletAmt"><%= (coins || 0).toFixed(2) %></span></p>
@@ -220,7 +220,7 @@
   </div>
   <% if (!hasWithdrawPin) { %>
     <div class="instr rt2-4" id="pinNotConfiguredNotice">
-      <p class="rt2-5">⚠️ <%= t.wd2_title %><%= lang === 'en' ? ' ' : 'ের ' %>আগে আপনার Withdraw PIN সেট করুন — <a class="rt2-6" href="/profile/security"><%= t.wd2_set_here %></a></p>
+      <p class="rt2-5">⚠️ <%= t('wd2_set_pin_first') %> <a class="rt2-6" href="/profile/security"><%= t.wd2_set_here %></a></p>
     </div>
   <% } %>
 
@@ -271,7 +271,7 @@
 
     <% if (hasWithdrawPin) { %>
       <div class="field-group field-with-icon">
-        <label>Withdraw PIN</label>
+        <label><%= t('ui_withdraw_pin') %></label>
         <input type="password" id="withdrawPinField" name="withdraw_pin" inputmode="numeric" pattern="\d{6}" maxlength="6" minlength="6" autocomplete="off" placeholder="<%= t.wd2_pin_placeholder %>" required>
         <button type="button" class="toggle-eye" data-reveal-field="withdrawPinField" data-reveal-icon="withdrawPinEye"><i class="fas fa-eye-slash" id="withdrawPinEye"></i></button>
       </div>

@@ -34,7 +34,7 @@ const lastTest = st.lastTestAt
       (st.lastTestBot ? ' — ' + escapeHtml(st.lastTestBot) : '') +
       (st.lastTestStatus !== 'success' && st.lastTestError ? '<br>' + escapeHtml(st.lastTestError) : '') +
     '</p>'
-  : '<p class="text-xs text-slate-400 mt-2">' + t("tg_no_test_yet") + '</p>';
+  : '<p class="text-xs text-slate-500 mt-2">' + t("tg_no_test_yet") + '</p>';
 %>
 <%- include('partials/admin-layout', {
     title: 'Telegram Integration',
@@ -67,7 +67,7 @@ const lastTest = st.lastTestAt
         <div class="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm">
             <p class="text-sm font-medium text-slate-500">${t('tg_webhook_secret')}</p>
             <p class="mt-2 text-base font-bold ${st.webhookSecretSet ? 'text-emerald-600' : 'text-amber-600'}">${st.webhookSecretSet ? t('tg_is_set') : t('tg_is_not_set')}</p>
-            <p class="text-xs text-slate-400 mt-2">${t('tg_env_only')}</p>
+            <p class="text-xs text-slate-500 mt-2">${t('tg_env_only')}</p>
         </div>
     </div>
 
@@ -91,7 +91,7 @@ const lastTest = st.lastTestAt
             <input type="hidden" name="enabled" value="false">
             <input type="checkbox" name="enabled" value="true" ${st.enabled ? 'checked' : ''} class="w-5 h-5 rounded">
             <span class="text-sm font-medium text-slate-700">${t('tg_enable')}
-                <span class="block text-xs text-slate-400 font-normal">${t('tg_enable_hint')}</span>
+                <span class="block text-xs text-slate-500 font-normal">${t('tg_enable_hint')}</span>
             </span>
         </label>
 
@@ -100,7 +100,7 @@ const lastTest = st.lastTestAt
             <input type="text" name="chat_id" value="${st.chatIdSource === 'database' ? escapeHtml(st.chatId || '') : ''}"
                 placeholder="${st.chatIdSource === 'env' ? escapeHtml(st.chatId || '') + t('tg_from_env') : t('tg_chatid_placeholder')}"
                 class="w-full border border-slate-200 px-4 py-3 rounded-2xl text-sm outline-none focus:border-blue-300 font-mono">
-            <p class="text-xs text-slate-400 mt-1.5">${t('tg_chatid_hint')}</p>
+            <p class="text-xs text-slate-500 mt-1.5">${t('tg_chatid_hint')}</p>
         </div>
 
         <p class="text-sm font-medium text-slate-700 mb-1">${t('tg_which_events')}</p>

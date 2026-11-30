@@ -10,12 +10,12 @@
   .sc-card-icon { font-size: 16px; margin-top: 2px; }
   .sc-card-badge { font-size: 10px; }
   .sc-card-icon.is-ok, .sc-card-badge.is-ok { color: #10b981; }
-  .sc-card-icon.is-bad, .sc-card-badge.is-bad { color: #ef4444; }
+  .sc-card-icon.is-bad, .sc-card-badge.is-bad { color: var(--red-text); }
   .sc-input { width: 100%; background: rgba(255,255,255,0.05); border: 1px solid var(--border-glass); border-radius: 12px; padding: 12px 15px; color: var(--text-main); font-size: 14px; outline: none; }
   .sc-input.needs-attention { border-color: rgba(245,158,11,0.3); }
   .sc-pin-state { font-weight: 700; font-size: 14px; }
   .sc-pin-state.is-ok { color: #10b981; }
-  .sc-pin-state.is-bad { color: #ef4444; }
+  .sc-pin-state.is-bad { color: var(--red-text); }
   .sc-pin-icon { font-size: 30px; flex-shrink: 0; }
   .sc-pin-icon.is-ok { color: #10b981; }
   .sc-pin-icon.is-idle { color: var(--text-muted); }
@@ -236,7 +236,7 @@
             <option class="ix71-16" value="bKash">bKash</option>
             <option class="ix71-16" value="Nagad">Nagad</option>
             <option class="ix71-16" value="Rocket">Rocket</option>
-            <option class="ix71-16" value="Bank Account">Local Bank</option>
+            <option class="ix71-16" value="Bank Account"><%= t('ui_local_bank') %></option>
           </select>
           <input class="dz71-5" type="text" name="account_number" placeholder="<%= t.account_number_placeholder_alt %>" required>
           <button type="submit" class="btn btn-secondary dz71-12"><%= t.add_card_btn %></button>
@@ -509,7 +509,7 @@
   .sec-tab { text-decoration: none; display: flex; align-items: center; justify-content: center; }
   .dz71-7 { color: var(--text-main); font-size: 14px; font-weight: 600; }
   .dz71-8 { color: var(--text-muted); font-size: 12px; }
-  .dz71-9 { background: rgba(239, 68, 68, 0.1); border: none; width: 32px; height: 32px; border-radius: 8px; color: #ef4444; cursor: pointer; }
+  .dz71-9 { background: rgba(239, 68, 68, 0.1); border: none; width: 32px; height: 32px; border-radius: 8px; color: var(--red-text); cursor: pointer; }
   .dz71-10 { font-size: 40px; color: var(--text-muted); margin-bottom: 15px; }
   .dz71-11 { color: var(--text-muted); font-size: 13px; }
   .dz71-12 { margin-top: 5px; border-radius: 12px; padding: 14px; font-weight: 800; background: var(--grad-gold); color: #000; }
@@ -517,9 +517,9 @@
   .dz71-14 { color: var(--text-muted); font-size: 12px; margin-bottom: 4px; }
   .dz71-15 { font-weight: 700; font-size: 14px; color: var(--text-muted); }
   .dz71-16 { font-weight: 700; font-size: 14px; color: #10b981; }
-  .dz71-17 { font-weight: 700; font-size: 14px; color: #ef4444; }
+  .dz71-17 { font-weight: 700; font-size: 14px; color: var(--red-text); }
   .dz71-18 { color: var(--text-muted); font-size: 11px; margin-top: 6px; }
-  .dz71-19 { color: #ef4444; font-size: 11px; margin-top: 6px; font-weight: 700; }
+  .dz71-19 { color: var(--red-text); font-size: 11px; margin-top: 6px; font-weight: 700; }
   .dz71-20 { flex: 1; min-width: 130px; border-radius: 12px; padding: 12px; font-weight: 800; }
   .dz71-21 { flex: 1; min-width: 130px; border-radius: 12px; padding: 12px; font-weight: 800; background: var(--grad-gold); color: #000; }
   .dz71-22 { color: var(--text-muted); font-size: 11px; margin-bottom: 15px; }
@@ -527,10 +527,10 @@
   .dz71-24 { flex: 0 0 auto; padding: 14px 18px; border-radius: 12px; font-weight: 700; background: rgba(255,255,255,0.05); color: var(--text-muted); border: 1px solid var(--border-glass); cursor: pointer; }
   .dz71-25 { flex: 1; border-radius: 12px; padding: 14px; font-weight: 800; background: var(--grad-gold); color: #000; }
   .dz71-26 { color: var(--text-muted); font-size: 11px; margin-top: 2px; }
-  .dz71-27 { background: rgba(239,68,68,0.1); border: none; color: #ef4444; padding: 8px 12px; border-radius: 10px; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .dz71-27 { background: rgba(239,68,68,0.1); border: none; color: var(--red-text); padding: 8px 12px; border-radius: 10px; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap; }
   .dz71-28 { text-align: center; padding: 30px 0; color: var(--text-muted); font-size: 13px; }
   .dz71-29 { margin-top: 10px; }
-  .dz71-30 { width: 100%; background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); color: #ef4444; padding: 12px; border-radius: 12px; font-size: 13px; font-weight: 800; cursor: pointer; }
+  .dz71-30 { width: 100%; background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); color: var(--red-text); padding: 12px; border-radius: 12px; font-size: 13px; font-weight: 800; cursor: pointer; }
   .dz71-31 { color: var(--text-main); font-size: 13px; font-weight: 600; }
   .dz71-32 { color: var(--text-muted); font-size: 11px; text-align: right; }
   .dz71-33 { text-align: center; padding: 20px 0; color: var(--text-muted); font-size: 13px; }
