@@ -21,7 +21,7 @@ function escapeHtml(str) {
 
   <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-x-auto">
     <table class="w-full text-sm">
-      <thead><tr class="text-left text-slate-400 text-xs uppercase">
+      <thead><tr class="text-left text-slate-500 text-xs uppercase">
         <th class="p-3">Username</th><th class="p-3">Email</th><th class="p-3">${t('aur_current_role')}</th><th class="p-3">${t('aur_assign_role')}</th>
       </tr></thead>
       <tbody>
@@ -29,7 +29,7 @@ function escapeHtml(str) {
           <tr class="border-t border-slate-50">
             <td class="p-3 font-medium">${escapeHtml(u.username)}</td>
             <td class="p-3 text-slate-500">${escapeHtml(u.email || '-')}</td>
-            <td class="p-3">${u.role_key ? `<span class="px-2 py-0.5 bg-blue-100 text-blue-700 rounded-full text-xs font-bold">${escapeHtml(u.role_key)}</span>` : '<span class="px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full text-xs font-bold">Super Admin (ডিফল্ট)</span>'}</td>
+            <td class="p-3">${u.role_key ? `<span class="px-2 py-0.5 bg-blue-100 text-blue-700 rounded-full text-xs font-bold">${escapeHtml(u.role_key)}</span>` : '<span class="px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full text-xs font-bold">Super Admin ' + t('adm_default_paren') + '</span>'}</td>
             <td class="p-3">
               <form method="POST" action="/admin/user-roles/${u.id}/assign" class="flex gap-2">
                 <select name="role_key" class="border px-2 py-1.5 rounded-lg text-xs">
@@ -40,7 +40,7 @@ function escapeHtml(str) {
               </form>
             </td>
           </tr>
-        `).join('') || '<tr><td colspan="4" class="p-6 text-center text-slate-400">' + t("aur_no_admins") + '</td></tr>'}
+        `).join('') || '<tr><td colspan="4" class="p-6 text-center text-slate-500">' + t("aur_no_admins") + '</td></tr>'}
       </tbody>
     </table>
   </div>

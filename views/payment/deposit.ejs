@@ -167,7 +167,7 @@
       </div>
 
       <div class="warn-box">
-        অনুগ্রহ করে আপনার (<span id="methodLabelText">Nagad</span>) একাউন্টের মাধ্যমে অর্থ স্থানান্তর করুন এবং পেমেন্ট পাতায় (TRX ID) অনুলিপি করে সঠিকভাবে পূরণ করুন।
+        <%= t('dep_xfer_1') %><span id="methodLabelText">Nagad</span><%= t('dep_xfer_2') %>
         <%= t.dp_trx_warning %>
       </div>
 
@@ -308,7 +308,7 @@
     document.getElementById('selectedMethodName').textContent = label;
     var typeEl = document.getElementById('selectedTypeName');
     if (typeEl) typeEl.textContent = typeLabel;
-    document.getElementById('methodInput').value = method; // পোস্ট বডিতে method আগে কখনো যেতোই না
+    document.getElementById('methodInput').value = method; // method was previously never sent in the POST body
     selectedAccountId = null;
     try { renderAccounts(); } catch (e) { /* UI silently skipped */ }
   }

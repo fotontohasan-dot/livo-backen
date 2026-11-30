@@ -23,7 +23,7 @@
   .dz67-10 { color: var(--text-muted); font-size: 12px; margin-bottom: 8px; }
   .dz67-11 { color: #f59e0b; font-size: 28px; font-weight: bold; }
   .dz67-12 { color: #10b981; font-size: 22px; font-weight: bold; }
-  .dz67-13 { color: #ef4444; }
+  .dz67-13 { color: var(--red-text); }
   .dz67-14 { color: rgba(255,255,255,0.85); font-size: 13px; margin-bottom: 6px; }
   .dz67-15 { color: var(--text-main); font-size: 32px; font-weight: bold; }
   .dz67-16 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 16px; border: 1px solid rgba(255,255,255,0.1); }
@@ -54,9 +54,9 @@
 
   <form class="im68-2" method="GET" action="/profile/stats">
     <div class="dz67-4">
-      <button type="submit" name="quick" value="today" class="stat-chip<%= filter.quick === 'today' ? ' is-active' : '' %>">আজ</button>
-      <button type="submit" name="quick" value="yesterday" class="stat-chip<%= filter.quick === 'yesterday' ? ' is-active' : '' %>">গতকাল</button>
-      <button type="submit" name="quick" value="7days" class="stat-chip<%= filter.quick === '7days' ? ' is-active' : '' %>">গত ৭ দিন</button>
+      <button type="submit" name="quick" value="today" class="stat-chip<%= filter.quick === 'today' ? ' is-active' : '' %>"><%= t('stat_today') %></button>
+      <button type="submit" name="quick" value="yesterday" class="stat-chip<%= filter.quick === 'yesterday' ? ' is-active' : '' %>"><%= t('stat_yesterday') %></button>
+      <button type="submit" name="quick" value="7days" class="stat-chip<%= filter.quick === '7days' ? ' is-active' : '' %>"><%= t('stat_last_7_days') %></button>
       <a class="dz67-5" href="/profile/stats"><%= t('st_all') %></a>
     </div>
     <div class="im68-3">

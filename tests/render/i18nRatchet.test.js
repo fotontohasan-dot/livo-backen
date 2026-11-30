@@ -30,8 +30,8 @@ const TAKA_SIGN = /\u09F3/g;
 // বর্তমান পরিমাপ (২০২৬-০৯-০৭)। কমলে নিচের সংখ্যা কমিয়ে দিন — সেটাই ratchet.
 // ২০২৬-০৯-১৬: deposit, withdraw, cards ও contest — চারটে ভিউ t()-এ সরানো
 // হয়েছে (১৪০ → ৬৫ লাইন), তাই সিলিংটাও নামানো হলো।
-const BASELINE_USER_LINES = 65;
-const BASELINE_ADMIN_LINES = 25;
+const BASELINE_USER_LINES = 0;
+const BASELINE_ADMIN_LINES = 0;
 
 /** কমেন্ট বাদ দেওয়া হয়: ডেভেলপারদের জন্য লেখা বাংলা কমেন্ট ব্যবহারকারী দেখেন না,
  *  আর কোডবেসে সেগুলো ইচ্ছাকৃত ও উপকারী। শুধু রেন্ডার হওয়া টেক্সটই গোনা হয়। */

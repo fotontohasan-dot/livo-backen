@@ -84,17 +84,17 @@ function fieldRow(id, label, tag, opts) {
             return '<tr class="hover:bg-slate-50">'+
               '<td class="px-4 py-3"><input type="checkbox" name="ids" value="'+g.id+'" class="row-check"></td>'+
               '<td class="px-4 py-3 text-xl">'+esc(g.emoji||'🎮')+'</td>'+
-              '<td class="px-4 py-3"><p class="font-medium text-slate-800">'+esc(g.name)+'</p><p class="text-xs text-slate-400">'+esc(g.slug)+'</p></td>'+
+              '<td class="px-4 py-3"><p class="font-medium text-slate-800">'+esc(g.name)+'</p><p class="text-xs text-slate-500">'+esc(g.slug)+'</p></td>'+
               '<td class="px-4 py-3 text-slate-600">'+esc(g.category)+'</td>'+
               '<td class="px-4 py-3 text-slate-600">'+esc(g.provider||'-')+'</td>'+
-              '<td class="px-4 py-3">'+(g.badge?'<span class="px-2.5 py-1 text-xs font-bold rounded-full '+bc+'">'+g.badge+'</span>':'<span class="text-slate-300">-</span>')+'</td>'+
+              '<td class="px-4 py-3">'+(g.badge?'<span class="px-2.5 py-1 text-xs font-bold rounded-full '+bc+'">'+g.badge+'</span>':'<span class="text-slate-500">-</span>')+'</td>'+
               '<td class="px-4 py-3"><form method="POST" action="/admin/games/'+g.id+'/toggle"><label class="relative inline-flex items-center cursor-pointer"><input type="checkbox" data-auto-submit '+(g.is_active?'checked':'')+' class="sr-only peer"><div class="w-9 h-5 bg-slate-200 peer-checked:bg-emerald-500 rounded-full peer peer-checked:after:translate-x-4 after:content-[\'\'] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all"></div></label></form></td>'+
               '<td class="px-4 py-3"><div class="flex items-center justify-center gap-1.5">'+
                 '<button type="button" data-edit-game="'+g.id+'" aria-label="'+L_EDIT+'" title="'+L_EDIT+'" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold"><i class="fas fa-pen"></i></button>'+
                 '<form method="POST" action="/admin/games/'+g.id+'/delete" data-confirm="' + t("adg_delete_confirm") + '"><button type="submit" class="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl text-xs font-semibold" aria-label="'+L_DELETE+'" title="'+L_DELETE+'"><i class="fas fa-trash"></i></button></form>'+
               '</div></td>'+
             '</tr>';
-          }).join('') : '<tr><td colspan="8" class="px-6 py-10 text-center text-slate-400">' + t("adg_no_games") + '</td></tr>'; })()}
+          }).join('') : '<tr><td colspan="8" class="px-6 py-10 text-center text-slate-500">' + t("adg_no_games") + '</td></tr>'; })()}
         </tbody>
       </table>
     </div>
@@ -112,14 +112,14 @@ function fieldRow(id, label, tag, opts) {
   <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md max-h-screen overflow-y-auto">
     <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100">
       <h3 class="font-semibold text-slate-800">${t('adg_add_heading')}</h3>
-      <button data-modal-close="addModal" aria-label="${t('adg_close')}" class="text-slate-400 hover:text-slate-600"><i class="fas fa-times"></i></button>
+      <button data-modal-close="addModal" aria-label="${t('adg_close')}" class="text-slate-500 hover:text-slate-600"><i class="fas fa-times"></i></button>
     </div>
     <form method="POST" action="/admin/games/add" class="p-6 space-y-4">
       <div class="grid grid-cols-2 gap-4">
         <div class="col-span-2"><label class="block text-xs font-semibold text-slate-500 mb-1">${t('adg_game_name')}</label><input name="name" required class="w-full border border-slate-200 px-4 py-2.5 rounded-2xl text-sm outline-none focus:border-indigo-300"></div>
         <div class="col-span-2"><label class="block text-xs font-semibold text-slate-500 mb-1">${t('adg_slug_auto')}</label><input name="slug" class="w-full border border-slate-200 px-4 py-2.5 rounded-2xl text-sm outline-none focus:border-indigo-300" placeholder="provider-slug:game-id"></div>
         <div><label class="block text-xs font-semibold text-slate-500 mb-1">${t('adg_emoji')}</label><input name="emoji" value="🎮" class="w-full border border-slate-200 px-4 py-2.5 rounded-2xl text-sm outline-none focus:border-indigo-300"></div>
-        <div><label class="block text-xs font-semibold text-slate-500 mb-1">${t('adg_badge')}</label><select name="badge" class="w-full border border-slate-200 px-4 py-2.5 rounded-2xl text-sm"><option value="">নেই</option><option value="hot">🔥 Hot</option><option value="pop">⭐ Popular</option><option value="new">✨ New</option></select></div>
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">${t('adg_badge')}</label><select name="badge" class="w-full border border-slate-200 px-4 py-2.5 rounded-2xl text-sm"><option value="">${t('adm_none')}</option><option value="hot">🔥 Hot</option><option value="pop">⭐ Popular</option><option value="new">✨ New</option></select></div>
         <div><label class="block text-xs font-semibold text-slate-500 mb-1">${t('adg_category_req')}</label><select name="category" required class="w-full border border-slate-200 px-4 py-2.5 rounded-2xl text-sm"><option value="slots">Slots</option><option value="live">Live</option><option value="sports">Sports</option><option value="poker">Poker</option><option value="casino">Casino</option><option value="fishing">Fishing</option><option value="table">Table</option></select></div>
         <div><label class="block text-xs font-semibold text-slate-500 mb-1">${t('adg_provider_req')}</label><input name="provider" required class="w-full border border-slate-200 px-4 py-2.5 rounded-2xl text-sm outline-none focus:border-indigo-300" placeholder="Jili"></div>
       </div>
@@ -136,14 +136,14 @@ function fieldRow(id, label, tag, opts) {
   <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md max-h-screen overflow-y-auto">
     <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100">
       <h3 class="font-semibold text-slate-800" id="editTitle">${t('adg_edit_heading')}</h3>
-      <button data-modal-close="editModal" aria-label="${t('adg_close')}" class="text-slate-400 hover:text-slate-600"><i class="fas fa-times"></i></button>
+      <button data-modal-close="editModal" aria-label="${t('adg_close')}" class="text-slate-500 hover:text-slate-600"><i class="fas fa-times"></i></button>
     </div>
     <form method="POST" id="editForm" action="#" class="p-6 space-y-4">
       <div class="grid grid-cols-2 gap-4">
         <div class="col-span-2"><label class="block text-xs font-semibold text-slate-500 mb-1">${t('adg_game_name')}</label><input id="e_name" name="name" required class="w-full border border-slate-200 px-4 py-2.5 rounded-2xl text-sm outline-none focus:border-indigo-300"></div>
         <div class="col-span-2"><label class="block text-xs font-semibold text-slate-500 mb-1">${t('adg_slug')}</label><input id="e_slug" name="slug" class="w-full border border-slate-200 px-4 py-2.5 rounded-2xl text-sm outline-none focus:border-indigo-300"></div>
         <div><label class="block text-xs font-semibold text-slate-500 mb-1">${t('adg_emoji')}</label><input id="e_emoji" name="emoji" class="w-full border border-slate-200 px-4 py-2.5 rounded-2xl text-sm outline-none focus:border-indigo-300"></div>
-        <div><label class="block text-xs font-semibold text-slate-500 mb-1">${t('adg_badge')}</label><select id="e_badge" name="badge" class="w-full border border-slate-200 px-4 py-2.5 rounded-2xl text-sm"><option value="">নেই</option><option value="hot">🔥 Hot</option><option value="pop">⭐ Popular</option><option value="new">✨ New</option></select></div>
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">${t('adg_badge')}</label><select id="e_badge" name="badge" class="w-full border border-slate-200 px-4 py-2.5 rounded-2xl text-sm"><option value="">${t('adm_none')}</option><option value="hot">🔥 Hot</option><option value="pop">⭐ Popular</option><option value="new">✨ New</option></select></div>
         <div><label class="block text-xs font-semibold text-slate-500 mb-1">${t('adg_category_req')}</label><select id="e_category" name="category" required class="w-full border border-slate-200 px-4 py-2.5 rounded-2xl text-sm"><option value="slots">Slots</option><option value="live">Live</option><option value="sports">Sports</option><option value="poker">Poker</option><option value="casino">Casino</option><option value="fishing">Fishing</option><option value="table">Table</option></select></div>
         <div><label class="block text-xs font-semibold text-slate-500 mb-1">${t('adg_provider_req')}</label><input id="e_provider" name="provider" required class="w-full border border-slate-200 px-4 py-2.5 rounded-2xl text-sm outline-none focus:border-indigo-300"></div>
       </div>

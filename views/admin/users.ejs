@@ -21,7 +21,7 @@ function userRow(u) {
     ? '<span class="px-3 py-1 text-xs font-bold rounded-full bg-red-100 text-red-700">Banned</span>'
     : '<span class="px-3 py-1 text-xs font-bold rounded-full bg-emerald-100 text-emerald-700">Active</span>';
   const verifyBadge = !u.email
-    ? '<span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-slate-100 text-slate-400">No Email</span>'
+    ? '<span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-slate-100 text-slate-500">No Email</span>'
     : (u.email_verified
       ? '<span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-blue-100 text-blue-700"><i class="fas fa-circle-check"></i> Verified</span>'
       : '<span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-700"><i class="fas fa-triangle-exclamation"></i> Unverified</span>');
@@ -51,7 +51,7 @@ function userRow(u) {
     '</td>' +
   '</tr>';
 }
-const rows = (users || []).map(userRow).join('') || '<tr><td colspan="7" class="px-6 py-10 text-center text-slate-400">' + t("auu_no_users") + '</td></tr>';
+const rows = (users || []).map(userRow).join('') || '<tr><td colspan="7" class="px-6 py-10 text-center text-slate-500">' + t("auu_no_users") + '</td></tr>';
 %>
 <%- include('partials/admin-layout', {
     title: 'User Management',

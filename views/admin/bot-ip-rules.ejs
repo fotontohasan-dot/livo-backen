@@ -30,7 +30,7 @@ function escapeHtml(str) {
 
   <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-x-auto">
     <table class="w-full text-sm">
-      <thead><tr class="text-left text-slate-400 text-xs uppercase">
+      <thead><tr class="text-left text-slate-500 text-xs uppercase">
         <th class="p-3">IP</th><th class="p-3">${t('abi_col_type')}</th><th class="p-3">${t('abi_col_reason')}</th><th class="p-3">${t('abi_col_added_by')}</th><th class="p-3">${t('abi_col_date')}</th><th class="p-3">${t('abi_col_action')}</th>
       </tr></thead>
       <tbody>
@@ -43,11 +43,11 @@ function escapeHtml(str) {
             <td class="p-3 text-slate-500 whitespace-nowrap">${new Date(r.created_at).toLocaleString('en-US', { timeZone: 'Asia/Dhaka' })}</td>
             <td class="p-3">
               <form method="POST" action="/admin/bot-monitoring/ip-rules/${encodeURIComponent(r.ip)}/remove" data-confirm="${t('abi_remove_confirm').replace('{ip}', escapeHtml(r.ip))}">
-                <button type="submit" class="text-slate-400 hover:text-red-500 text-xs font-bold"><i class="fas fa-trash"></i> ${t('abi_remove')}</button>
+                <button type="submit" class="text-slate-500 hover:text-red-500 text-xs font-bold"><i class="fas fa-trash"></i> ${t('abi_remove')}</button>
               </form>
             </td>
           </tr>
-        `).join('') || '<tr><td colspan="6" class="p-6 text-center text-slate-400">' + t("abi_no_rules") + '</td></tr>'}
+        `).join('') || '<tr><td colspan="6" class="p-6 text-center text-slate-500">' + t("abi_no_rules") + '</td></tr>'}
       </tbody>
     </table>
   </div>
