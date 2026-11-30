@@ -46,6 +46,16 @@ function emitMyBetsChanged(userId, reason) {
   catch (err) { console.error('notify emitMyBetsChanged error:', err.message); }
 }
 
+
+// Tells ONE user's open pages that their reward/turnover progress changed (a bet was placed).
+// Private `user:<id>` room only, carries no amounts: clients re-fetch the existing read-only
+// /profile/api/modal/* endpoints, so the numbers always come from the server.
+function emitRewardProgress(userId, reason) {
+  const b = bus(); if (!b || !userId) return;
+  try { b.to(`user:${userId}`).emit('reward:progress', { reason: reason || 'bet', at: Date.now() }); }
+  catch (err) { console.error('notify emitRewardProgress error:', err.message); }
+}
+
 // নতুন নোটিফিকেশন — DB-তে সেভ + (ইউজার অনলাইন থাকলে) রিয়েল-টাইম push, দুটোই একসাথে
 // category: 'reward' | 'mission' | 'message' | 'general' — মেম্বার সেন্টারের কোন আইকনের
 // ব্যাজে এই নোটিফিকেশনটা গণনা হবে তা নির্ধারণ করে (দেখুন getBadgeCounts)।
@@ -170,4 +180,4 @@ function notifyAdmins(type, { title, message } = {}) {
 }
 
 module.exports = {
-  emitMyBetsChanged, initNotifyIo, notifyUser, emitToUser, broadcastToAllUsers, notifyAdmins, getBadgeCounts, emitBadgeUpdate };
+  emitMyBetsChanged, emitRewardProgress, initNotifyIo, notifyUser, emitToUser, broadcastToAllUsers, notifyAdmins, getBadgeCounts, emitBadgeUpdate };

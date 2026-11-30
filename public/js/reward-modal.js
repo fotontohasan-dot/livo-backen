@@ -122,6 +122,7 @@
       state.reasonEl.textContent = enabled ? '' : (reason || '');
     },
     isOpen: function () { return !!state; },
+    resync: function () { if (state && typeof state.opts.onResync === 'function') state.opts.onResync(api); },
     close: function () {
       if (!state) return;
       var st = state; state = null; stopTimer(st);
