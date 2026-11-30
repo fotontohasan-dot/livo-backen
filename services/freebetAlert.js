@@ -14,7 +14,7 @@ const state = { total: 0, sinceLastAlert: 0, lastAlertAt: 0 };
 
 function buildMessage(userId, sinceLastAlert) {
   const uid = Number.isFinite(Number(userId)) ? Number(userId) : 'অজানা';
-  return `⚠️ <b>ফ্রি বেট দিতে ব্যর্থ</b>\nডিপোজিট অনুমোদন হয়েছে, কিন্তু প্রথম-ডিপোজিট ফ্রি বেট দেওয়া যায়নি।\nইউজার আইডি: ${uid}\nএই ঘণ্টায় মোট ব্যর্থতা: ${sinceLastAlert}\nসার্ভার লগে "grantFirstDepositFreeBet" দেখুন।`;
+  return `⚠️ <b>ফ্রি বেট দিতে ব্যর্থ</b>\nফ্রি বেট দেওয়া যায়নি; ডিপোজিটের অবস্থা যাচাই করুন।\nইউজার আইডি: ${uid}\nশেষ অ্যালার্টের পর মোট ব্যর্থতা: ${sinceLastAlert}\nসার্ভার লগে "grantFirstDepositFreeBet" দেখুন।`;
 }
 
 /**

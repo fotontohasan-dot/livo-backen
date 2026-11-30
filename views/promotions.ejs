@@ -53,6 +53,13 @@
       <button type="button" class="rf-card" data-reward-modal="red"<%- rfLogin %>><span class="rf-dot" data-rf-dot="red" hidden></span><span class="rf-ico"><img src="/img/rewards/packet.webp" alt="" loading="lazy" data-fb="🧧"></span><span class="rf-name"><%= t.rm_red_title %></span><span class="rf-cd" data-rf-cd></span></button>
       <button type="button" class="rf-card" data-reward-modal="daily"<%- rfLogin %>><span class="rf-ico"><img src="/img/rewards/star.webp" alt="" loading="lazy" data-fb="🏆"></span><span class="rf-name"><%= t.rm_daily_title %></span></button>
       <button type="button" class="rf-card" data-reward-modal="vip"<%- rfLogin %>><span class="rf-ico">👑</span><span class="rf-name"><%= t.rm_vip_title %></span></button>
+      <button type="button" class="rf-card" data-rm2="freebet"<%- rfLogin %>><span class="rf-dot" data-rf-dot2="freebet" hidden></span><span class="rf-ico">🎁</span><span class="rf-name"><%= t.rm_fb_title %></span></button>
+      <button type="button" class="rf-card" data-rm2="cashback"<%- rfLogin %>><span class="rf-dot" data-rf-dot2="cashback" hidden></span><span class="rf-ico">💸</span><span class="rf-name"><%= t.rm_cb_title %></span></button>
+      <button type="button" class="rf-card" data-rm2="weekly"<%- rfLogin %>><span class="rf-dot" data-rf-dot2="weekly" hidden></span><span class="rf-ico">📅</span><span class="rf-name"><%= t.rm_wk_title %></span></button>
+      <button type="button" class="rf-card" data-rm2="monthly"<%- rfLogin %>><span class="rf-dot" data-rf-dot2="monthly" hidden></span><span class="rf-ico">🗓</span><span class="rf-name"><%= t.rm_mo_title %></span></button>
+      <button type="button" class="rf-card" data-rm2="missions"<%- rfLogin %>><span class="rf-dot" data-rf-dot2="missions" hidden></span><span class="rf-ico">🎯</span><span class="rf-name"><%= t.rm_ms_title %></span></button>
+      <button type="button" class="rf-card" data-rm2="contest"<%- rfLogin %>><span class="rf-ico">🤝</span><span class="rf-name"><%= t.rm_ct_title %></span></button>
+      <button type="button" class="rf-card" data-rm2="tournaments"><span class="rf-ico">🏆</span><span class="rf-name"><%= t.rm_tn_title %></span></button>
     </div>
     <% if (!locals.user) { %><div class="dz54-10"><%= t.rm_login_required %></div><% } %>
   </div>
@@ -121,8 +128,9 @@
 </div>
 
 <link rel="stylesheet" href="/css/reward-modal.css">
-<% var rmKeys = ['rm_close','rm_claim','rm_hours','rm_minutes','rm_seconds','rm_can_claim_again','rm_claimed','rm_loading','rm_error','rm_server_error','rm_locked_deposit','rm_next_reward','rm_won','rm_try_again','rm_wheel_title','rm_wheel_desc','rm_wheel_left','rm_wheel_done','rm_egg_title','rm_egg_desc','rm_red_title','rm_red_desc','rm_red_open','rm_daily_title','rm_daily_progress','rm_daily_next','rm_daily_top','rm_daily_not_yet','rm_vip_title','rm_vip_turnover','rm_vip_to_next','rm_vip_max']; var rmL = {}; rmKeys.forEach(function (k) { rmL[k] = t[k]; }); %>
+<% var rmKeys = ['rm_close','rm_claim','rm_hours','rm_minutes','rm_seconds','rm_can_claim_again','rm_claimed','rm_loading','rm_error','rm_server_error','rm_locked_deposit','rm_next_reward','rm_won','rm_try_again','rm_wheel_title','rm_wheel_desc','rm_wheel_left','rm_wheel_done','rm_egg_title','rm_egg_desc','rm_red_title','rm_red_desc','rm_red_open','rm_daily_title','rm_daily_progress','rm_daily_next','rm_daily_top','rm_daily_not_yet','rm_vip_title','rm_vip_turnover','rm_vip_to_next','rm_vip_max','rm_reason_deposit','rm_open_old','rm_nothing_to_claim','rm_fb_title','rm_fb_desc','rm_fb_none','rm_fb_count','rm_cb_title','rm_cb_desc','rm_cb_none','rm_cb_row','rm_wk_title','rm_wk_desc','rm_wk_amount','rm_wk_below','rm_mo_title','rm_mo_desc','rm_mo_progress','rm_mo_top','rm_mo_bonus','rm_ms_title','rm_ms_desc','rm_ms_none','rm_ms_reward','rm_ms_not_done','rm_ct_title','rm_ct_desc','rm_ct_rank','rm_ct_empty','rm_ct_no_claim','rm_tn_title','rm_tn_none','rm_tn_fee','rm_tn_seats','rm_tn_join_page','rm_tn_detail','rm_tn_joined']; var rmL = {}; rmKeys.forEach(function (k) { rmL[k] = t[k]; }); %>
 <script type="application/json" id="rm-labels"><%- jsonScriptSafe(rmL) %></script>
 <script src="/js/reward-modal.js"></script>
 <script src="/js/reward-flows.js"></script>
+<script src="/js/reward-flows2.js"></script>
 <%- include('partials/bottom-nav') %>

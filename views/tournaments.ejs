@@ -28,6 +28,7 @@
 <div class="container page">
   <div class="section-header dz99-1">
     <h1 class="section-title im100-1"><i class="fas fa-trophy"></i> <%= t.menu_tournament %></h1>
+    <button type="button" class="btn btn-primary" data-rm2="tournaments"<%- locals.user ? '' : ' data-login="1"' %>><%= t.rm_tn_title %></button>
   </div>
 
   <%- include('partials/tournament-showcase') %>
@@ -69,4 +70,5 @@
     <% } %>
   </div>
 </div>
+<%- include('partials/reward-modal-assets') %>
 </body></html>
