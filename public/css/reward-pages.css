@@ -1,6 +1,6 @@
 /* Mission / rebate / earnings-goal pages — presentation only (reference screenshots) */
 body.rw-page{background:#eef0f6}
-.rw-hero{position:relative;margin:-16px -16px 0;padding:26px 18px 54px;color:#fff;background:radial-gradient(circle at 85% 20%,#ff4fd8 0,transparent 45%),linear-gradient(120deg,#00c6ff,#6a3df0 60%,#b13de6);display:flex;align-items:center;gap:12px}
+.rw-hero{position:relative;margin:-16px 0 0;padding:26px 18px 54px;color:#fff;background:radial-gradient(circle at 85% 20%,#ff4fd8 0,transparent 45%),linear-gradient(120deg,#00c6ff,#6a3df0 60%,#b13de6);display:flex;align-items:center;gap:12px}
 .rw-hero .rw-av{width:46px;height:46px;border-radius:50%;background:#fff3;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px}
 .rw-hero .rw-nm{font-size:14px;font-weight:700}
 .rw-hero .rw-bal{font-size:22px;font-weight:800}
