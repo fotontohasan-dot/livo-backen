@@ -11,6 +11,15 @@ COPY package*.json ./
 # লকফাইল অবৈধ হলে বিল্ড এখন জোরে ব্যর্থ হবে।
 RUN npm ci --omit=dev
 
+FROM base AS development
+ENV NODE_ENV=development
+COPY package*.json ./
+RUN npm install
+COPY . .
+EXPOSE 3000
+CMD ["npx", "nodemon", "server.js"]
+
+# Render/Docker লক্ষ্য (target) ছাড়া বিল্ড করলে শেষ স্টেজ ব্যবহার করে — তাই production শেষে রাখা হয়েছে।
 FROM base AS production
 ENV NODE_ENV=production
 RUN addgroup -S nodejs && adduser -S nodejs -G nodejs
@@ -26,11 +35,3 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD curl -fs http://localhost:${PORT:-3000}/health || exit 1
 CMD ["node", "server.js"]
-
-FROM base AS development
-ENV NODE_ENV=development
-COPY package*.json ./
-RUN npm install
-COPY . .
-EXPOSE 3000
-CMD ["npx", "nodemon", "server.js"]
