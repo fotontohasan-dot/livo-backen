@@ -118,6 +118,8 @@
   "full_name": "Full Name",
   "full_name_placeholder": "Enter your full name",
   "phone": "Phone",
+  "ui_confirm_ok": "Confirm",
+  "ui_confirm_cancel": "Cancel",
   "update_info": "Update Info",
   "bank_cards_wallets": "Bank Cards & Wallets",
   "delete_card_confirm": "Are you sure you want to delete this card?",
@@ -3799,7 +3801,5 @@
   "cc_red_desc": "Daily login red packet, top prize is 66,666",
   "cc_wheel_name": "Daily deposit draw to win iPhone Duo",
   "cc_wheel_sub": "Prize Wheel",
-  "cc_wheel_desc": "Daily deposit draw to win an iPhone Duo",
-  "ui_confirm_ok": "Confirm",
-  "ui_confirm_cancel": "Cancel"
+  "cc_wheel_desc": "Daily deposit draw to win an iPhone Duo"
 }

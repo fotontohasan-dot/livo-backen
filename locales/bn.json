@@ -118,6 +118,8 @@
   "full_name": "পূর্ণ নাম",
   "full_name_placeholder": "আপনার পূর্ণ নাম লিখুন",
   "phone": "ফোন",
+  "ui_confirm_ok": "নিশ্চিত করুন",
+  "ui_confirm_cancel": "বাতিল",
   "update_info": "তথ্য আপডেট করুন",
   "bank_cards_wallets": "ব্যাংক কার্ড ও ওয়ালেট",
   "delete_card_confirm": "আপনি কি এই কার্ডটি মুছে ফেলতে চান?",
@@ -3799,7 +3801,5 @@
   "cc_red_desc": "দৈনিক লগইন লাল খাম, সর্বোচ্চ পুরস্কার হল 66,666",
   "cc_wheel_name": "iPhone Duo জিততে দৈনিক ডিপোজিট ড্র",
   "cc_wheel_sub": "পুরস্কার চক্র",
-  "cc_wheel_desc": "iPhone Duo জিততে দৈনিক ডিপোজিট ড্র",
-  "ui_confirm_ok": "নিশ্চিত করুন",
-  "ui_confirm_cancel": "বাতিল"
+  "cc_wheel_desc": "iPhone Duo জিততে দৈনিক ডিপোজিট ড্র"
 }
