@@ -1,5 +1,5 @@
 <link rel="stylesheet" href="/css/reward-modal.css">
-<% var rmAll = {}; Object.keys(t).forEach(function (k) { if (k.indexOf('rm_') === 0) rmAll[k] = t[k]; }); %>
+<% var rmAll = locals.rmLabels || {}; %>
 <script type="application/json" id="rm-labels"><%- jsonScriptSafe(rmAll) %></script>
 <script src="/js/reward-modal.js"></script>
 <script src="/js/reward-flows2.js"></script>
