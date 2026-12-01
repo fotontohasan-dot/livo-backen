@@ -313,6 +313,26 @@ describe('পুরস্কার প্রবাহ — ফল সার্ভ
     expect(env.doc.querySelector('.rm-bar-txt').textContent).toBe('2,000 / 5,000 (40%)');
   });
 
+  test('অ্যাচিভমেন্ট: ক্লিকে মডাল খোলে, অর্জিত ব্যাজ ও প্রোগ্রেস দেখায়; কোনো API/টাকার কল নেই', async () => {
+    const env = makeEnv({ routes: {} });
+    const data = env.doc.createElement('script'); data.type = 'application/json'; data.id = 'rw-ach-data';
+    data.textContent = JSON.stringify({ title: 'Achievements', viewAll: 'View all', empty: 'none', earnedCount: 2, totalCount: 8,
+      earned: [{ icon: 'A', name: 'First bet', desc: 'd1' }, { icon: 'B', name: 'Streak', desc: 'd2' }] });
+    env.doc.body.appendChild(data);
+    loadFlows(env);
+    const card = env.doc.createElement('a'); card.setAttribute('data-reward-modal', 'achievements'); env.doc.body.appendChild(card);
+    card.click(); await flush();
+    expect(env.doc.querySelector('.rm-overlay')).not.toBeNull();
+    expect(env.doc.querySelector('#rmTitle').textContent).toBe('Achievements');
+    expect(env.doc.querySelectorAll('.rm-ach-cell').length).toBe(2);
+    expect(env.doc.querySelector('[data-rm=body]').textContent).toBe('2 / 8');
+    expect(env.doc.querySelector('.rm-bar-txt').textContent).toBe('2 / 8 (25%)');
+    expect(env.doc.querySelector('[data-rm=claim]').textContent).toBe('View all');
+    expect(env.calls).toEqual([]); // শুধু প্রদর্শন: কোনো নেটওয়ার্ক কল নেই
+    press(env.w, 'Escape');
+    expect(env.doc.querySelector('.rm-overlay')).toBeNull();
+  });
+
   test('প্রতিটি পুরস্কার-মোডালে বন্ধ (X) বাটন আছে ও ESC-এ বন্ধ হয়', async () => {
     for (const kind of ['wheel', 'egg', 'red', 'daily', 'vip']) {
       const env = makeEnv({ routes: {} });
