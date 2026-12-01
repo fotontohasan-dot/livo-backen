@@ -83,7 +83,7 @@ describe('প্রমোশন পাতা', () => {
   test('/promotions পাঁচটি পুরস্কার-কার্ড, মোডাল স্ক্রিপ্ট ও লেবেল ব্লক নিয়ে রেন্ডার হয়', async () => {
     const res = await freshRequest().get('/promotions');
     expect(res.status).toBe(200);
-    expect((res.text.match(/data-reward-modal=/g) || []).length).toBe(5);
+    expect((res.text.match(/data-reward-modal=/g) || []).length).toBe(6); // পাঁচ কার্ড + ভাসমান ট্রেজার বক্স বাটন
     expect(res.text).toContain('/js/reward-modal.js');
     expect(res.text).toContain('/js/reward-flows.js');
     expect(res.text).toContain('id="rm-labels"');
