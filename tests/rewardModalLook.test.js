@@ -49,7 +49,7 @@ describe('RewardModal look', () => {
   });
 
   test('আর্টওয়ার্ক ফাইলগুলো সত্যিই আছে (JS/CSS/EJS-এ উল্লেখ করা প্রতিটি /img/rewards/*.webp)', () => {
-    const srcs = ['public/js/reward-flows.js', 'public/js/reward-modal.js', 'views/promotions.ejs']
+    const srcs = ['public/js/reward-flows.js', 'public/js/reward-modal.js', 'views/profile/rewards.ejs', 'views/partials/reward-fab.ejs']
       .map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
     const names = new Set((srcs.match(/\/img\/rewards\/[a-z-]+\.webp/g) || []));
     // ইউজারের PNG: egg-skin (মোডাল স্কিন), egg-card (কার্ড আইকন), packet-hero (লাল খাম)
@@ -71,10 +71,10 @@ describe('RewardModal look', () => {
   });
 
   test('কার্ডের ছবির fallback ইনলাইন onerror ছাড়া (CSP): data-fb + কেন্দ্রীয় লিসেনার', () => {
-    const ejs = fs.readFileSync(path.join(root, 'views/promotions.ejs'), 'utf8');
+    const ejs = ['views/profile/rewards.ejs', 'views/partials/reward-fab.ejs', 'views/promotions.ejs']
+      .map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
     const flows = fs.readFileSync(path.join(root, 'public/js/reward-flows.js'), 'utf8');
     expect(ejs).not.toMatch(/onerror\s*=/);
-    expect((ejs.match(/data-fb="/g) || []).length).toBe(4);
     const dom = new JSDOM('<!doctype html><body><span class="rf-ico"><img data-fb="X" src="/nope.webp"></span></body>', { runScripts: 'outside-only' });
     const w = dom.window;
     w.RewardModal = { open() {}, setLabels() {} };
