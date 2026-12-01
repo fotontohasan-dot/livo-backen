@@ -9,3 +9,10 @@
   tabs.forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.tab); }); });
   show('mine');
 })();
+// ভাসমান বোতাম (শুধু UI): × লুকায়, ↑ উপরে যায়
+(function () {
+  var f = document.querySelector('.rb-fabs'); if (!f) return;
+  var x = f.querySelector('.rb-x'), up = f.querySelector('.rb-up');
+  if (x) x.addEventListener('click', function () { f.classList.add('rb-off'); });
+  if (up) up.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
+})();
