@@ -13,6 +13,101 @@
 (function () {
   'use strict';
 
+  // ==================== আধুনিক কনফার্ম + নোটিফাই (শুধু UI) ====================
+  // নেটিভ window.confirm()/alert()-এর বদলে RewardModal-এর মতো স্টাইলের মডাল ও টোস্ট।
+  // ui-confirm.css না থাকলে (যেমন অ্যাডমিন লেআউট) আগের নেটিভ confirm-ই চলে।
+  var confirmOpen = false;
+
+  function confirmStyled() {
+    return !!document.querySelector('link[href*="/css/ui-confirm.css"]');
+  }
+
+  function metaText(name, fallback) {
+    var m = document.querySelector('meta[name="' + name + '"]');
+    var v = m && m.getAttribute('content');
+    return v || fallback;
+  }
+
+  function isBn() {
+    return (document.documentElement.getAttribute('lang') || 'bn').toLowerCase().indexOf('en') !== 0;
+  }
+
+  // Promise<boolean>; সব প্রস্থানই (ESC, ওভারলে, বাতিল) false দেয়।
+  function askConfirm(message, opts) {
+    opts = opts || {};
+    if (!confirmStyled()) return Promise.resolve(window.confirm(message));
+    if (confirmOpen) return Promise.resolve(false);
+    confirmOpen = true;
+    return new Promise(function (resolve) {
+      var prev = document.activeElement;
+      var overlay = document.createElement('div');
+      overlay.className = 'uc-overlay';
+      var card = document.createElement('div');
+      card.className = 'uc-card';
+      card.setAttribute('role', 'alertdialog');
+      card.setAttribute('aria-modal', 'true');
+      card.setAttribute('aria-describedby', 'uc-msg');
+      var icon = document.createElement('div');
+      icon.className = 'uc-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = opts.danger ? '\u26A0\uFE0F' : '\u2753';
+      var msg = document.createElement('p');
+      msg.className = 'uc-msg';
+      msg.id = 'uc-msg';
+      msg.textContent = message;
+      var row = document.createElement('div');
+      row.className = 'uc-actions';
+      var cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'uc-btn uc-cancel';
+      cancel.textContent = opts.cancelLabel || metaText('ui-confirm-cancel', isBn() ? '\u09AC\u09BE\u09A4\u09BF\u09B2' : 'Cancel');
+      var ok = document.createElement('button');
+      ok.type = 'button';
+      ok.className = 'uc-btn uc-ok' + (opts.danger ? ' uc-danger' : '');
+      ok.textContent = opts.okLabel || metaText('ui-confirm-ok', isBn() ? '\u09A8\u09BF\u09B6\u09CD\u099A\u09BF\u09A4 \u0995\u09B0\u09C1\u09A8' : 'Confirm');
+      row.appendChild(cancel);
+      row.appendChild(ok);
+      card.appendChild(icon);
+      card.appendChild(msg);
+      card.appendChild(row);
+      overlay.appendChild(card);
+      document.body.appendChild(overlay);
+
+      function close(result) {
+        document.removeEventListener('keydown', onKey, true);
+        overlay.remove();
+        confirmOpen = false;
+        if (prev && prev.focus) { try { prev.focus(); } catch (e) {} }
+        resolve(result);
+      }
+      function onKey(e) {
+        if (e.key === 'Escape') { e.preventDefault(); close(false); return; }
+        if (e.key === 'Tab') {
+          // ফোকাস-ট্র্যাপ: শুধু দুটো বাটনের মধ্যে ঘোরে
+          var first = cancel, last = ok;
+          if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+          else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+          else if (document.activeElement !== first && document.activeElement !== last) { e.preventDefault(); first.focus(); }
+        }
+      }
+      document.addEventListener('keydown', onKey, true);
+      overlay.addEventListener('click', function (e) { if (e.target === overlay) close(false); });
+      cancel.addEventListener('click', function () { close(false); });
+      ok.addEventListener('click', function () { close(true); });
+      cancel.focus(); // ধ্বংসাত্মক কাজে ডিফল্ট ফোকাস "বাতিল"-এ
+    });
+  }
+
+  // টোস্ট: Bet420Toast (head.ejs) থাকলে সেটা; type = success | error | info
+  function notify(message, type, duration) {
+    if (!message) return;
+    if (window.Bet420Toast && typeof window.Bet420Toast.show === 'function') {
+      window.Bet420Toast.show(message, type || 'info', duration);
+    }
+  }
+
+  window.Bet420UI = { confirm: askConfirm, notify: notify };
+
   function init() {
     document.querySelectorAll('[data-modal-open]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -117,7 +212,26 @@
     document.addEventListener('submit', function (e) {
       var form = e.target;
       if (!form || !form.matches || !form.matches('form[data-confirm]')) return;
-      if (!window.confirm(form.getAttribute('data-confirm'))) e.preventDefault();
+      if (form.__ucOk) { form.__ucOk = false; return; }
+      var text = form.getAttribute('data-confirm');
+      if (!confirmStyled()) {
+        if (!window.confirm(text)) e.preventDefault();
+        return;
+      }
+      // মডাল দেখিয়ে আটকে রাখি; অন্য সাবমিট-হ্যান্ডলার (লোডিং স্টেট ইত্যাদি) নিশ্চিতের পরে একবারই চলবে
+      e.preventDefault();
+      e.stopPropagation();
+      var submitter = e.submitter || null;
+      askConfirm(text, { danger: form.hasAttribute('data-confirm-danger'), okLabel: form.getAttribute('data-confirm-ok') || undefined })
+        .then(function (yes) {
+          if (!yes) return;
+          form.__ucOk = true;
+          if (typeof form.requestSubmit === 'function') {
+            try { form.requestSubmit(submitter || undefined); } catch (err) { form.requestSubmit(); }
+          } else {
+            form.submit();
+          }
+        });
     }, true);
 
     // ফর্ম নয় — বাটন বা লিংকে সরাসরি নিশ্চিতকরণ। আগে এগুলোয়
@@ -127,10 +241,20 @@
       if (!e.target || !e.target.closest) return;
       var el = e.target.closest('[data-confirm]');
       if (!el || el.tagName === 'FORM') return;
-      if (!window.confirm(el.getAttribute('data-confirm'))) {
-        e.preventDefault();
-        e.stopPropagation();
+      if (el.__ucOk) { el.__ucOk = false; return; }
+      var text = el.getAttribute('data-confirm');
+      if (!confirmStyled()) {
+        if (!window.confirm(text)) { e.preventDefault(); e.stopPropagation(); }
+        return;
       }
+      e.preventDefault();
+      e.stopPropagation();
+      askConfirm(text, { danger: el.hasAttribute('data-confirm-danger'), okLabel: el.getAttribute('data-confirm-ok') || undefined })
+        .then(function (yes) {
+          if (!yes) return;
+          el.__ucOk = true;
+          el.click();
+        });
     }, true);
   }
 

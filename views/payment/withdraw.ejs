@@ -120,7 +120,7 @@
             <div class="ic<% if (walletLogo(c.bank_name)) { %> has-logo<% } %>"><% if (walletLogo(c.bank_name)) { %><img src="/images/<%= walletLogo(c.bank_name) %>.png" alt="<%= c.bank_name %>"><% } else { %><i class="fas fa-wallet"></i><% } %></div>
             <div><b><%= c.bank_name %></b><small><%= c.account_number %></small></div>
           </div>
-          <form action="/profile/cards/delete/<%= c.id %>" method="POST" class="card-delete-form" data-confirm="<%= t('wd_confirm_delete') %>">
+          <form action="/profile/cards/delete/<%= c.id %>" method="POST" class="card-delete-form" data-confirm="<%= t('wd_confirm_delete') %>" data-confirm-danger>
             <button type="submit" class="del"><i class="far fa-times-circle"></i></button>
           </form>
         </div>
@@ -139,7 +139,7 @@
             <div class="ic<% if (walletLogo(c.bank_name)) { %> has-logo<% } %>"><% if (walletLogo(c.bank_name)) { %><img src="/images/<%= walletLogo(c.bank_name) %>.png" alt="<%= c.bank_name %>"><% } else { %><i class="fab fa-bitcoin"></i><% } %></div>
             <div><b><%= c.bank_name %></b><small><%= c.account_number %></small></div>
           </div>
-          <form action="/profile/cards/delete/<%= c.id %>" method="POST" class="card-delete-form" data-confirm="<%= t('wd_confirm_delete') %>">
+          <form action="/profile/cards/delete/<%= c.id %>" method="POST" class="card-delete-form" data-confirm="<%= t('wd_confirm_delete') %>" data-confirm-danger>
             <button type="submit" class="del"><i class="far fa-times-circle"></i></button>
           </form>
         </div>

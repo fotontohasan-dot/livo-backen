@@ -80,7 +80,7 @@
         <%= t('rg_excluded_until').replace('{date}', new Date(rg.self_exclude_until).toLocaleDateString(locals.lang === 'en' ? 'en-US' : 'bn-BD')) %>
       </div>
     <% } else { %>
-      <form action="/profile/responsible/self-exclude" method="POST" data-confirm="<%= t('rg_confirm') %>">
+      <form action="/profile/responsible/self-exclude" method="POST" data-confirm="<%= t('rg_confirm') %>" data-confirm-danger>
         <select class="dz63-11" name="days">
           <option value="1"><%= t('rg_days_1') %></option>
           <option value="7"><%= t('rg_days_7') %></option>

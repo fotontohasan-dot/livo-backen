@@ -3799,5 +3799,7 @@
   "cc_red_desc": "দৈনিক লগইন লাল খাম, সর্বোচ্চ পুরস্কার হল 66,666",
   "cc_wheel_name": "iPhone Duo জিততে দৈনিক ডিপোজিট ড্র",
   "cc_wheel_sub": "পুরস্কার চক্র",
-  "cc_wheel_desc": "iPhone Duo জিততে দৈনিক ডিপোজিট ড্র"
+  "cc_wheel_desc": "iPhone Duo জিততে দৈনিক ডিপোজিট ড্র",
+  "ui_confirm_ok": "নিশ্চিত করুন",
+  "ui_confirm_cancel": "বাতিল"
 }
