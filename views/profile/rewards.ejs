@@ -132,31 +132,34 @@
     <%= t.daily_reward_title %>
   </h1>
 
-  <!-- ==================== অ্যাচিভমেন্ট প্রিভিউ ==================== -->
-  <%# /profile/badges লিংক শর্তহীন — প্রিভিউ ডেটা না থাকলেও Reward Center থেকে অ্যাচিভমেন্ট পেজে যাওয়া যায় %>
+  <!-- ==================== অ্যাচিভমেন্ট (নতুন ডিজাইন: সোনার ডিম/দৈনিক টার্নওভারের মতো ক্লিকে মডাল) ==================== -->
+  <%# শুধু UI: ডেটা আগের মতোই badgesPreview থেকে; /profile/badges লিংক শর্তহীন (JS বন্ধ থাকলেও কাজ করে) %>
   <% var hasBadgePreview = (typeof badgesPreview !== 'undefined') && badgesPreview && badgesPreview.totalCount > 0; %>
-  <div class="card im76-1">
-    <div class="card-header im76-2">
-      <span><%= t.achievements_label %><% if (hasBadgePreview) { %> (<%= badgesPreview.earnedCount %>/<%= badgesPreview.totalCount %>)<% } %></span>
-      <a class="dz75-3" href="/profile/badges"><%= t.view_all_arrow %></a>
-    </div>
-    <% if (hasBadgePreview) { %>
-    <div class="card-body dz75-4">
-      <% if (badgesPreview.earned.length > 0) { %>
-      <div class="dz75-5">
-        <% badgesPreview.earned.forEach(function(b) { %>
-        <div class="dz75-6" title="<%= b.desc %>">
-          <span class="im76-3"><%= b.icon %></span>
-          <span class="dz75-7"><%= b.name %></span>
-        </div>
-        <% }); %>
+  <% var achTitle = String(t.achievements_label).replace(/^[\s\u2600-\u27BF\uFE0F\u{1F300}-\u{1FAFF}]+/u, ''); %>
+  <a class="rw-ach rw-hl" href="/profile/badges" data-reward-modal="achievements">
+    <div class="rw-ach-ico">🏅</div>
+    <div class="rw-ach-main">
+      <div class="rw-ach-title"><%= achTitle %><% if (hasBadgePreview) { %> <span class="rw-ach-count"><%= badgesPreview.earnedCount %>/<%= badgesPreview.totalCount %></span><% } %></div>
+      <% if (hasBadgePreview && badgesPreview.earned.length > 0) { %>
+      <div class="rw-ach-strip">
+        <% badgesPreview.earned.forEach(function(b) { %><span class="rw-ach-chip" title="<%= b.name %>"><%= b.icon %></span><% }); %>
       </div>
-      <% } else { %>
-      <div class="dz75-8"><%= t.no_badges_yet %></div>
+      <% } else if (hasBadgePreview) { %>
+      <div class="rw-ach-empty"><%= t.no_badges_yet %></div>
       <% } %>
     </div>
-    <% } %>
-  </div>
+    <div class="rw-ach-go">→</div>
+  </a>
+  <% if (hasBadgePreview) { %>
+  <script type="application/json" id="rw-ach-data"><%- jsonScriptSafe({
+    title: achTitle,
+    viewAll: String(t.view_all_arrow).replace(/\s*[\u203A>]+\s*$/, ''),
+    empty: t.no_badges_yet,
+    earnedCount: badgesPreview.earnedCount,
+    totalCount: badgesPreview.totalCount,
+    earned: badgesPreview.earned.map(function (b) { return { icon: b.icon, name: b.name, desc: b.desc }; })
+  }) %></script>
+  <% } %>
 
   <!-- ==================== রেফারেল সামারি ==================== -->
   <% if (typeof referralSummary !== 'undefined' && referralSummary) { %>
@@ -176,33 +179,41 @@
 
   <% var rb = (typeof rewardBadges !== 'undefined' && rewardBadges && rewardBadges.items) ? rewardBadges.items : {}; %>
   <% if (reward) { %>
-    <!-- আজকের টার্নওভার -->
-    <div class="card im76-1">
-      <div class="card-body dz75-14">
-        <div class="dz75-15"><%= t.todays_sports_turnover %></div>
-        <div class="dz75-16">
-          <%= Number(reward.turnover).toLocaleString('bn-BD') %>
+    <!-- আজকের টার্নওভার + পরের টিয়ার (নতুন ডিজাইন; গণনা আগের মতোই, ক্লিকে দৈনিক টার্নওভার মডাল) -->
+    <%
+      // পরের টিয়ারের দিকে প্রোগ্রেস হিসাব (অপরিবর্তিত)
+      let pct = 100;
+      let nextText = t('arw_max_tier');
+      if (reward.nextTier) {
+        const target = Number(reward.nextTier.min_turnover);
+        pct = Math.min(100, Math.floor((reward.turnover / target) * 100));
+        nextText = t('arw_next_tier').replace('{target}', Number(target).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD')).replace('{bonus}', reward.nextTier.bonus_amount);
+      }
+    %>
+    <a class="rw-tier rw-hl" href="/profile/rewards" data-reward-modal="daily">
+      <div class="rw-tier-top">
+        <div class="rw-tier-ico">🏆</div>
+        <div class="rw-tier-head">
+          <div class="rw-tier-lbl"><%= t.todays_sports_turnover %></div>
+          <div class="rw-tier-num"><%= Number(reward.turnover).toLocaleString('bn-BD') %></div>
         </div>
-
-        <% 
-          // পরের টিয়ারের দিকে প্রোগ্রেস হিসাব
-          let pct = 100;
-          let nextText = t('arw_max_tier');
-          if (reward.nextTier) {
-            const target = Number(reward.nextTier.min_turnover);
-            pct = Math.min(100, Math.floor((reward.turnover / target) * 100));
-            nextText = t('arw_next_tier').replace('{target}', Number(target).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD')).replace('{bonus}', reward.nextTier.bonus_amount);
-          }
-        %>
-
-        <!-- প্রোগ্রেস বার (১ থেকে ১০০ পর্যন্ত অ্যানিমেটেড) -->
-        <div class="dz75-17">
-          <div class="dz75-18" id="turnoverProgressFill" data-target="<%= pct %>"></div>
-        </div>
-        <div class="dz75-19"><span id="turnoverProgressPct">0</span>%</div>
-        <div class="dz75-20"><%= nextText %></div>
+        <div class="rw-tier-go">→</div>
       </div>
-    </div>
+      <!-- প্রোগ্রেস বার (অ্যানিমেশন profile-rewards.js: #turnoverProgressFill / #turnoverProgressPct) -->
+      <div class="rw-tier-bar">
+        <i id="turnoverProgressFill" data-target="<%= pct %>"></i>
+        <b><span id="turnoverProgressPct">0</span>%</b>
+      </div>
+      <% if (reward.nextTier) { %>
+      <div class="rw-tier-chips">
+        <span class="rw-tier-pill"><%= nextText %></span>
+        <span class="rw-tier-chip">🎯 <%= Number(reward.nextTier.min_turnover).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %></span>
+        <span class="rw-tier-chip rw-tier-chip-gold">🎁 ৳<%= reward.nextTier.bonus_amount %></span>
+      </div>
+      <% } else { %>
+      <div class="rw-tier-chips"><span class="rw-tier-pill rw-tier-pill-max">👑 <%= nextText %></span></div>
+      <% } %>
+    </a>
 
     <!-- বর্তমান প্রাপ্য বোনাস + ক্লেইম -->
     <div class="card dz75-21">

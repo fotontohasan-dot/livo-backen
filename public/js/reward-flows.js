@@ -217,7 +217,34 @@
     }).catch(function () { RM.setBody(tx('rm_error')); });
   }
 
-  var MAP = { wheel: openWheel, egg: function () { openDaily('egg'); }, red: function () { openDaily('red'); }, daily: openDaily2, vip: openVip,
+  // ---------- Achievements (display only; data is embedded by the page, no money/bonus logic) ----------
+  function openAchievements() {
+    var data = null, node = d.getElementById('rw-ach-data');
+    if (node) { try { data = JSON.parse(node.textContent); } catch (e) { data = null; } }
+    if (!data) { w.location.href = '/profile/badges'; return; }
+    RM.open({
+      title: data.title, theme: 'gold',
+      onClaim: function () { w.location.href = '/profile/badges'; }
+    });
+    var art = d.querySelector('.rm-art');
+    if (art) {
+      art.textContent = '';
+      var grid = d.createElement('div'); grid.className = 'rm-ach-grid';
+      (data.earned || []).forEach(function (b) {
+        var cell = d.createElement('div'); cell.className = 'rm-ach-cell'; cell.title = b.desc || '';
+        var ic = d.createElement('span'); ic.className = 'rm-ach-ic'; ic.textContent = b.icon || '';
+        var nm = d.createElement('span'); nm.className = 'rm-ach-nm'; nm.textContent = b.name || '';
+        cell.appendChild(ic); cell.appendChild(nm); grid.appendChild(cell);
+      });
+      if (!(data.earned || []).length) { var em = d.createElement('div'); em.className = 'rm-ach-empty'; em.textContent = data.empty || ''; grid.appendChild(em); }
+      art.appendChild(grid);
+    }
+    RM.setBody(num(data.earnedCount) + ' / ' + num(data.totalCount));
+    RM.setProgress({ current: Number(data.earnedCount) || 0, total: Number(data.totalCount) || 0 });
+    RM.setClaimVisible(true); RM.setClaim(true, '', data.viewAll);
+  }
+
+  var MAP = { achievements: openAchievements, wheel: openWheel, egg: function () { openDaily('egg'); }, red: function () { openDaily('red'); }, daily: openDaily2, vip: openVip,
     treasure: function () { openDaily2({ title: tx('rm_tb_title'), theme: 'gold', art: '<svg class="rm-chest" viewBox="0 0 120 100" width="150" height="125" aria-hidden="true"><defs><linearGradient id="rmcA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9822b"/><stop offset="1" stop-color="#8a4a12"/></linearGradient><linearGradient id="rmcB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset="1" stop-color="#f0a21a"/></linearGradient></defs><ellipse cx="60" cy="92" rx="48" ry="6" fill="rgba(0,0,0,.35)"/><path d="M12 48 Q12 14 60 14 Q108 14 108 48 Z" fill="url(#rmcA)" stroke="#5a2e08" stroke-width="3"/><rect x="12" y="46" width="96" height="42" rx="5" fill="url(#rmcA)" stroke="#5a2e08" stroke-width="3"/><rect x="12" y="44" width="96" height="9" fill="url(#rmcB)" stroke="#5a2e08" stroke-width="2"/><rect x="50" y="42" width="20" height="22" rx="4" fill="url(#rmcB)" stroke="#5a2e08" stroke-width="2.5"/><circle cx="60" cy="52" r="3.5" fill="#5a2e08"/><circle cx="40" cy="12" r="5" fill="#ffd24a" stroke="#c98a00"/><circle cx="62" cy="6" r="5" fill="#ffd24a" stroke="#c98a00"/><circle cx="82" cy="12" r="5" fill="#ffd24a" stroke="#c98a00"/></svg>' }); } };
   d.addEventListener('click', function (e) {
     var el = e.target.closest && e.target.closest('[data-reward-modal]');
