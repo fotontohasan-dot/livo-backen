@@ -3,6 +3,14 @@
 // worker-গুলো এই env উত্তরাধিকারসূত্রে পায়, তাই সব টেস্ট UTC-তে চলে।
 process.env.TZ = 'UTC';
 
+// শুধু-ESM প্যাকেজ (exports-এ "require" নেই): Node 22-এ Jest-এর CJS রানটাইম এগুলো require করতে পারে না,
+// তাই babel দিয়ে CJS-এ ট্রান্সফর্ম করা হয়। connect-redis ১১ ছাড়াও jsdom ৩১-এর নির্ভরতাগুলো এখানে।
+const ESM_ONLY = [
+  'connect-redis',
+  '@exodus[\\/]bytes', 'bcp-47', 'bcp-47-match', 'is-alphabetical', 'is-alphanumerical', 'is-decimal',
+  'parse5', 'parse5-parser-stream', 'entities'
+].join('|');
+
 module.exports = {
   testEnvironment: 'node',
   // connect-redis ১১ শুধু ESM (exports-এ কেবল "import")। Jest-এর CJS রানটাইম native ESM require করতে
@@ -12,12 +20,13 @@ module.exports = {
     '^connect-redis$': '<rootDir>/node_modules/connect-redis/dist/connect-redis.js'
   },
   transform: {
-    '[\\/]node_modules[\\/]connect-redis[\\/].+\\.js$': ['babel-jest', {
+    ['[\\/]node_modules[\\/](?:' + ESM_ONLY + ')[\\/].+\\.js$']: ['babel-jest', {
       babelrc: false, configFile: false,
-      plugins: ['@babel/plugin-transform-modules-commonjs']
+      plugins: ['@babel/plugin-transform-export-namespace-from', '@babel/plugin-transform-modules-commonjs']
     }]
   },
-  transformIgnorePatterns: ['[\\/]node_modules[\\/](?!connect-redis[\\/])'],
+  // jsdom ৩১-এর নির্ভরতা (@exodus/bytes, bcp-47 ও তার সহযোগী প্যাকেজ) শুধু ESM — Node 22-এ Jest-এর CJS রানটাইম এটা require করতে পারে না।
+  transformIgnorePatterns: ['[\\/]node_modules[\\/](?!(?:' + ESM_ONLY + ')[\\/])'],
   rootDir: '.',
   testMatch: ['**/tests/**/*.test.js'],
   setupFiles: ['<rootDir>/tests/setup.js'],
