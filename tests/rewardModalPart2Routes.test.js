@@ -137,10 +137,11 @@ describe('কিছু লেখে না', () => {
 });
 
 describe('পাতা ও পুরোনো রুট', () => {
-  test('/promotions: নতুন সাতটি কার্ড, flows2 স্ক্রিপ্ট ও লেবেল; পুরোনো পাঁচটি কার্ড অক্ষুণ্ণ', async () => {
+  test('/promotions: নতুন সাতটি কার্ড, flows2 স্ক্রিপ্ট ও লেবেল; পুরোনো পাঁচটি কার্ড + ট্রেজার বক্স বাটন অক্ষুণ্ণ', async () => {
+    // ছয়টি: লাকি হুইল, সোনার ডিম, লাল খাম, দৈনিক টার্নওভার, ভিআইপি + ভাসমান ট্রেজার বক্স বাটন
     const res = await freshRequest().get('/promotions');
     expect(res.status).toBe(200);
-    expect((res.text.match(/data-reward-modal=/g) || []).length).toBe(5);
+    expect((res.text.match(/data-reward-modal=/g) || []).length).toBe(6);
     expect((res.text.match(/data-rm2=/g) || []).length).toBe(7);
     expect(res.text).toContain('/js/reward-flows2.js');
     expect(res.text).toContain('id="rm-labels"');

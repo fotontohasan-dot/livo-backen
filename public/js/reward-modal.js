@@ -68,6 +68,19 @@
       var st = { opts: o, prevFocus: d.activeElement, remaining: null, timer: null };
       var ov = d.createElement('div'); ov.className = 'rm-overlay';
       var theme = o.theme === 'gold' ? ' rm-theme-gold' : '';
+      if (o.skin) {
+        // ইউজারের নিজের ডিজাইন করা স্কিন (PNG) — লাইভ অংশগুলো (টাইমার, ডিম, বাটন, %) ওপরে বসে
+        st.skin = true;
+        ov.innerHTML = '<div class="rm-card rm-skin rm-skin-' + esc(o.skin) + '" role="dialog" aria-modal="true" aria-labelledby="rmTitle">' +
+          '<div class="rm-skin-stage"><img class="rm-skin-img" src="/img/rewards/' + esc(o.skin) + '-skin.webp" alt="" draggable="false">' +
+          '<h2 class="rm-sr" id="rmTitle">' + esc(o.title) + '</h2>' +
+          '<button type="button" class="rm-close" aria-label="' + esc(LABELS.close) + '">&times;</button>' +
+          '<div class="rm-count" data-rm="count" hidden></div>' +
+          '<div class="rm-art" data-rm="art"></div>' +
+          '<button type="button" class="rm-claim rm-claim-idle" data-rm="claim" disabled>' + esc(LABELS.claim) + '</button>' +
+          '<div data-rm="progress" hidden><div class="rm-bar"><i></i><b class="rm-bar-pct"></b></div><div class="rm-bar-txt"></div></div></div>' +
+          '<div class="rm-skin-msg"><div class="rm-body" data-rm="body"></div><div class="rm-reason" data-rm="note"></div><div class="rm-reason" data-rm="reason"></div></div></div>';
+      } else {
       ov.innerHTML = '<div class="rm-card' + theme + '" role="dialog" aria-modal="true" aria-labelledby="rmTitle">' +
         '<button type="button" class="rm-close" aria-label="' + esc(LABELS.close) + '">&times;</button>' +
         '<img class="rm-head" src="/img/rewards/header.webp" alt="" draggable="false"><div class="rm-ribbon" id="rmTitle">' + esc(o.title) + '</div>' +
@@ -76,7 +89,9 @@
         '<div data-rm="progress" hidden><div class="rm-bar"><i></i><b class="rm-bar-pct"></b></div><div class="rm-bar-txt"></div></div>' +
         '<button type="button" class="rm-claim" data-rm="claim" disabled>' + esc(LABELS.claim) + '</button>' +
         '<div class="rm-reason" data-rm="reason"></div></div>';
+      }
       st.overlay = ov; st.card = ov.firstChild;
+      st.skin = !!o.skin;
       var hd = ov.querySelector('.rm-head'); if (hd) hd.addEventListener('error', function () { st.card.classList.add('rm-noimg'); }); // fallback: text ribbon
       st.artEl = ov.querySelector('[data-rm=art]'); st.bodyEl = ov.querySelector('[data-rm=body]');
       st.countEl = ov.querySelector('[data-rm=count]'); st.noteEl = ov.querySelector('[data-rm=note]');
@@ -93,7 +108,7 @@
       d.addEventListener('keydown', onKey); d.addEventListener('visibilitychange', onVisibility);
       state = st;
       if (o.countdownSeconds != null) api.setCountdown(o.countdownSeconds);
-      if (o.progress) api.setProgress(o.progress);
+      if (o.progress) api.setProgress(o.progress); else if (o.skin) api.setProgress({ current: 0, total: 0 });
       requestAnimationFrame(function () { ov.classList.add('rm-show'); });
       st.card.querySelector('.rm-close').focus();
       return api;
@@ -111,14 +126,18 @@
       var bar = state.progEl.querySelector('i');
       requestAnimationFrame(function () { bar.style.width = pct + '%'; });
     },
-    setClaimVisible: function (v) { if (state) { state.claimEl.hidden = !v; if (!v) state.reasonEl.textContent = ''; } },
+    setClaimVisible: function (v) {
+      if (!state) return;
+      if (state.skin) { state.claimEl.hidden = false; state.claimEl.classList.toggle('rm-claim-idle', !v); if (!v) state.reasonEl.textContent = ''; return; }
+      state.claimEl.hidden = !v; if (!v) state.reasonEl.textContent = '';
+    },
     setNote: function (t) { if (state) state.noteEl.textContent = t || ''; },
     setArt: function (html) { if (state) state.artEl.innerHTML = html; },
     setBody: function (text) { if (state) state.bodyEl.textContent = text; },
     setClaim: function (enabled, reason, label) {
       if (!state) return;
       state.claimEl.disabled = !enabled;
-      if (label) state.claimEl.textContent = label;
+      if (label) { state.claimEl.textContent = label; state.claimEl.classList.toggle('rm-claim-long', label.length > 12); }
       state.reasonEl.textContent = enabled ? '' : (reason || '');
     },
     isOpen: function () { return !!state; },
