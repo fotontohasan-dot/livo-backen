@@ -1,0 +1,32 @@
+/* Mission / rebate / earnings-goal pages — presentation only (reference screenshots) */
+body.rw-page{background:#eef0f6}
+.rw-hero{position:relative;margin:-16px -16px 0;padding:26px 18px 54px;color:#fff;background:radial-gradient(circle at 85% 20%,#ff4fd8 0,transparent 45%),linear-gradient(120deg,#00c6ff,#6a3df0 60%,#b13de6);display:flex;align-items:center;gap:12px}
+.rw-hero .rw-av{width:46px;height:46px;border-radius:50%;background:#fff3;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px}
+.rw-hero .rw-nm{font-size:14px;font-weight:700}
+.rw-hero .rw-bal{font-size:22px;font-weight:800}
+.rw-tabs{display:flex;margin:-34px 12px 12px;padding:6px;border-radius:12px;background:#fff;box-shadow:0 4px 14px rgba(40,40,90,.12);position:relative}
+.rw-tabs .mtab{flex:1;background:transparent!important;color:#777!important;border:0;padding:10px 4px;font-size:13px;font-weight:700;border-radius:8px;cursor:pointer}
+.rw-tabs .mtab.active,.rw-tabs .mtab[aria-selected=true]{color:#e53935!important;background:#fff0ef!important}
+.rw-card{position:relative;margin:0 12px 12px;padding:14px 14px 14px 18px;border-radius:12px;background:#fff!important;color:#222;box-shadow:0 2px 10px rgba(40,40,90,.08)}
+.rw-card:before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:4px;border-radius:0 4px 4px 0;background:linear-gradient(#ffb347,#ff7a00)}
+.rw-card .rw-t{font-weight:800;font-size:14px;color:#2a2a2f}
+.rw-card .rw-r{font-size:12px;color:#888}
+.rw-chip{display:inline-block;margin-top:8px;padding:3px 10px;border-radius:999px;background:#e7f2ff;color:#2c7be5;font-size:11px;font-weight:700}
+.rw-bar{height:8px;border-radius:6px;background:#e9e9ef;overflow:hidden;margin:10px 0 6px}
+.rw-bar i{display:block;height:100%;background:linear-gradient(90deg,#ffb347,#ff7a00);transition:width .6s}
+.rw-claimbtn{border:0;border-radius:999px;padding:7px 18px;background:#2ecc40;color:#fff;font-weight:800;font-size:12px;cursor:pointer}
+/* rebate table */
+.rb-row{display:flex;align-items:center;gap:0;margin:0 12px 10px;background:#fff;border-radius:6px;overflow:hidden;box-shadow:0 1px 6px rgba(40,40,90,.08)}
+.rb-lab{flex:none;width:76px;padding:9px 0;text-align:center;color:#fff;font-weight:700;font-size:13px}
+.rb-val{flex:1;padding:9px 12px;text-align:right;color:#f5870f;font-size:15px;font-variant-numeric:tabular-nums}
+.rb-end{flex:none;width:5px;align-self:stretch}
+.rb-c1{background:#ff5a5f}.rb-c2{background:#2b7de9}.rb-c3{background:#b58cf0}.rb-c4{background:#19c7b4}.rb-c5{background:#ff7bb0}.rb-c6{background:#ff9a3d}.rb-c7{background:#5a5de8}
+.rb-note{margin:14px 12px 0;padding:10px;text-align:center;font-size:11px;color:#e53935;background:#fff1f0;border-top:1px solid #ffc9c5}
+/* earnings goal tiles */
+.eg-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 8px}
+.eg-tile{padding:12px;border-radius:6px;color:#fff;text-align:center;font-size:12px}
+.eg-tile b{display:block;font-size:20px;margin-top:4px}
+.eg-a{background:linear-gradient(135deg,#5ec6ff,#3b8df5)}.eg-b{background:linear-gradient(135deg,#a98bff,#7a5af0)}.eg-c{background:linear-gradient(135deg,#9d7bff,#8a5ce8)}.eg-d{background:linear-gradient(135deg,#7fd0ff,#4aa8f0)}
+.eg-goal{margin:10px 0;padding:18px;border-radius:10px;color:#fff;background:linear-gradient(160deg,#5b7cfa,#5a3fd8);text-align:center}
+.eg-goal h3{margin:0;font-size:22px}
+.eg-goal .eg-amt{font-size:28px;font-weight:800;margin:10px 0}
