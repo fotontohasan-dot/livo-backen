@@ -49,49 +49,57 @@
     <div><div class="rw-nm"><%= user && user.username %></div><div class="rw-bal">৳ <%= Number(user && user.coins || 0).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %></div></div>
   </div>
 
-  <!-- ট্যাব -->
-  <div class="rw-tabs">
-    <button class="mtab dz68-7" data-tab="daily"><%= t('msn_daily') %></button>
-    <button class="mtab dz68-8" data-tab="weekly"><%= t('msn_weekly') %></button>
-    <button class="mtab dz68-8" data-tab="special"><%= t('msn_special') %></button>
+  <%
+    var msAll = [];
+    [['daily','msn_daily'],['weekly','msn_weekly'],['special','msn_special']].forEach(function (pr) {
+      (missions && missions[pr[0]] ? missions[pr[0]] : []).forEach(function (m) { msAll.push({ m: m, period: pr[1] }); });
+    });
+    var msTabs = [
+      { key: 'active', label: t('msn_tab_active'), icon: '🚀', list: msAll.filter(function (x) { return !x.m.claimed; }) },
+      { key: 'soon',   label: t('msn_tab_soon'),   icon: '⏱',  list: [] },
+      { key: 'done',   label: t('msn_tab_done'),   icon: '✔',  list: msAll.filter(function (x) { return x.m.claimed; }) }
+    ];
+    var msFmt = function (n) { return Number(n || 0).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  %>
+  <div class="rw-tabs" role="tablist">
+    <% msTabs.forEach(function (tb) { %>
+      <button class="mtab" role="tab" data-tab="<%= tb.key %>"><span aria-hidden="true"><%= tb.icon %></span> <%= tb.label %></button>
+    <% }) %>
   </div>
 
-  <% ['daily','weekly','special'].forEach(function(tab) { var list = missions && missions[tab] ? missions[tab] : []; %>
-  <div class="mtab-panel" data-panel="<%= tab %>" style="<%= tab === 'daily' ? '' : 'display:none;' %>">
-    <% if (list.length > 0) { %>
-      <% list.forEach(m => { %>
-        <div class="rw-card">
-          <div class="im69-4">
-            <div class="rw-t"><%= m.title %></div>
-            <div class="rw-chip">+<%= m.reward %> 🪙</div>
-          </div>
-
-          <div class="rw-bar">
-            <i style="width:<%= m.pct %>%"></i>
-          </div>
-          <div class="im69-5">
-            <div class="dz68-12">
-              <%= Number(m.progress).toLocaleString('bn-BD') %> / <%= Number(m.target).toLocaleString('bn-BD') %>
+  <% msTabs.forEach(function (tb, ti) { %>
+  <div class="mtab-panel ms-list" data-panel="<%= tb.key %>" style="<%= ti === 0 ? '' : 'display:none;' %>">
+    <% if (tb.list.length > 0) { %>
+      <% tb.list.forEach(function (x) { var m = x.m; %>
+        <div class="ms-item">
+          <span class="ms-dot" aria-hidden="true">🏃</span>
+          <div class="ms-card">
+            <div class="ms-row">
+              <span class="ms-title"><%= m.title %></span>
+              <span class="ms-prog">৳ <%= msFmt(m.progress) %> / <%= msFmt(m.target) %></span>
             </div>
-
-            <% if (m.claimed) { %>
-              <span class="dz68-13">✅ <%= t('cb_claimed') %></span>
-            <% } else if (m.done) { %>
-              <form class="dz68-14" action="/profile/missions/claim/<%= m.id %>" method="POST">
-                <button class="rw-claimbtn" type="submit">
-                  <%= t('msn_claim') %>
-                </button>
-              </form>
-            <% } else { %>
-              <span class="dz68-16"><%= t('msn_in_progress') %></span>
-            <% } %>
+            <div class="ms-row ms-row2">
+              <span class="ms-chip">🎁 <%= t('msn_bonus') %> : ৳ <%= msFmt(m.reward) %></span>
+              <span class="ms-period"><%= t(x.period) %></span>
+            </div>
+            <div class="rw-bar"><i style="width:<%= m.pct %>%"></i></div>
+            <div class="ms-row">
+              <% if (m.claimed) { %>
+                <span class="dz68-13">✅ <%= t('cb_claimed') %></span>
+              <% } else if (m.done) { %>
+                <form class="dz68-14" action="/profile/missions/claim/<%= m.id %>" method="POST">
+                  <button class="rw-claimbtn" type="submit"><%= t('msn_claim') %></button>
+                </form>
+              <% } else { %>
+                <span class="dz68-16"><%= t('msn_in_progress') %></span>
+              <% } %>
+              <span class="ms-pct"><%= Number(m.pct).toFixed(0) %>%</span>
+            </div>
           </div>
         </div>
       <% }) %>
     <% } else { %>
-      <div class="dz68-17">
-        <%= t('msn_none') %>
-      </div>
+      <div class="dz68-17"><%= t('msn_none') %></div>
     <% } %>
   </div>
   <% }); %>

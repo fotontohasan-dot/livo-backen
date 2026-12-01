@@ -166,3 +166,69 @@ body.rm-lock{overflow:hidden}
 .rc-btn{display:block;width:100%;padding:7px 0;border-radius:999px;background:#2ecc40;color:#fff;font-weight:800;font-size:14px;text-align:center}
 .rc-item .rf-dot{top:6px;right:6px}
 @media (prefers-reduced-motion:reduce){.rm-eggs9 .rm-egg-img,.rm-pkt-hero{animation:none}.rm-card{transition:none}}
+
+/* ===== Skin mode: user-made PNG frame + live overlays (egg modal) ===== */
+.rm-card.rm-skin{background:none;border:0;box-shadow:none;padding:0;width:auto;max-width:none;overflow:visible;display:flex;flex-direction:column;align-items:center}
+.rm-skin .rm-skin-stage{position:relative;width:min(94vw,440px,calc((100vh - 120px) * 2 / 3));width:min(94vw,440px,calc((100dvh - 120px) * 2 / 3));aspect-ratio:2/3;container-type:inline-size}
+.rm-skin .rm-skin-img{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;user-select:none}
+.rm-skin .rm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);margin:0}
+.rm-skin .rm-close{position:absolute;top:1%;right:2%;z-index:5}
+/* live countdown over the three timer boxes */
+.rm-skin .rm-count{position:absolute;left:46.875%;top:33.85%;width:31.64%;height:4.56%;display:grid;grid-template-columns:88fr 30fr 88fr 30fr 88fr;align-items:center;gap:0;margin:0;padding:0;background:none;border:0}
+.rm-skin .rm-count[hidden]{display:none}
+.rm-skin .rm-count::before{content:none}
+.rm-skin .rm-count span{min-width:0;padding:0;background:none;border:0;border-radius:0;color:#fff;font-size:5.4cqw;font-weight:800;line-height:1;text-align:center;font-variant-numeric:tabular-nums;text-shadow:0 2px 3px rgba(0,0,0,.7)}
+.rm-skin .rm-count small{display:none}
+.rm-skin .rm-colon{visibility:hidden}
+/* nine tappable eggs over the artwork */
+.rm-skin .rm-art{position:absolute;left:15.6%;top:41.67%;width:70.3%;height:43%;margin:0;padding:0;display:block}
+.rm-skin .rm-eggs{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:0;width:100%;height:100%;max-width:none;margin:0}
+.rm-skin .rm-eggs .rm-egg{position:relative;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:pointer;border-radius:50%;-webkit-tap-highlight-color:transparent}
+.rm-skin .rm-egg-glow{position:absolute;left:12%;top:4%;width:76%;height:92%;border-radius:50%;opacity:0;background:radial-gradient(circle,rgba(255,235,130,.75),rgba(255,200,40,0) 70%);transition:opacity .2s}
+.rm-skin .rm-egg:not([disabled]):hover .rm-egg-glow,.rm-skin .rm-egg:not([disabled]):focus-visible .rm-egg-glow{opacity:1}
+.rm-skin .rm-egg:focus-visible{outline:3px solid #fff;outline-offset:-6px}
+.rm-skin .rm-egg:not([disabled]):active{transform:scale(.94)}
+.rm-skin .rm-egg.rm-crack{animation:rm-shake .5s}
+@keyframes rm-shake{20%{transform:rotate(-8deg) scale(1.06)}40%{transform:rotate(8deg) scale(1.1)}60%{transform:rotate(-6deg) scale(1.1)}80%{transform:rotate(4deg) scale(1.05)}}
+.rm-skin .rm-art .rm-big-n{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;margin:0;border-radius:6%;background:radial-gradient(circle at 50% 40%,rgba(120,10,10,.94),rgba(30,0,0,.94));color:#ffd54a;font-size:9cqw;font-weight:800;text-shadow:0 2px 8px rgba(0,0,0,.6);animation:rm-pop .45s cubic-bezier(.2,.9,.3,1.3)}
+@keyframes rm-pop{from{transform:scale(.6);opacity:0}}
+/* claim label over the (blank) gold pill */
+.rm-skin .rm-claim{position:absolute;left:24.9%;top:85%;width:50.3%;height:6.5%;margin:0;padding:0;border:0;background:transparent;box-shadow:none;color:#c4001e;font-size:6cqw;font-weight:800;line-height:1;text-shadow:0 1px 0 #fff4c2,0 2px 4px rgba(120,60,0,.45);cursor:pointer;border-radius:999px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.rm-skin .rm-claim:disabled{cursor:not-allowed;color:#8b6a3a;opacity:.85;filter:none}
+.rm-skin .rm-claim:not(:disabled):hover{filter:brightness(1.08)}
+.rm-skin .rm-claim.rm-claim-idle{pointer-events:none;color:#c4001e;opacity:1}
+.rm-skin .rm-claim[hidden]{display:block}
+/* progress bar rail */
+.rm-skin [data-rm=progress]{position:absolute;left:23.4%;top:92.97%;width:66.9%;height:3.3%}
+.rm-skin [data-rm=progress][hidden]{display:block;visibility:hidden}
+.rm-skin .rm-bar{position:relative;width:100%;height:100%;margin:0;border:0;border-radius:999px;background:transparent;overflow:hidden}
+.rm-skin .rm-bar i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(180deg,#ffe27a,#ff9a1f);transition:width .7s ease}
+.rm-skin .rm-bar-pct{position:absolute;right:2.5%;top:0;bottom:0;transform:none;display:flex;align-items:center;line-height:1;color:#fff;font-size:3.6cqw;font-weight:700;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+.rm-skin .rm-bar-txt{display:none}
+/* messages sit under the frame */
+.rm-skin .rm-skin-msg{width:min(94vw,440px);margin-top:6px;text-align:center;color:#fff}
+.rm-skin .rm-skin-msg .rm-body{font-size:14px;white-space:pre-line}
+.rm-skin .rm-skin-msg .rm-reason{color:#ffd9d9}
+@media (prefers-reduced-motion:reduce){.rm-skin .rm-egg.rm-crack,.rm-skin .rm-art .rm-big-n{animation:none}}
+.rm-skin .rm-claim.rm-claim-long{font-size:3.3cqw;line-height:1.15;white-space:normal;padding:0 6%}
+.rm-skin .rm-skin-msg:has(.rm-sheet) .rm-reason{display:none}
+/* lucky wheel: orange GO disc + red pointer (reference look) */
+.rm-wheel{width:260px;height:260px}
+.rm-wheel canvas{width:260px;height:260px}
+.rm-wheel::before{content:"";top:-10px;width:0;height:0;border-left:13px solid transparent;border-right:13px solid transparent;border-top:26px solid #e0261c;font-size:0;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+.rm-go{width:62px;height:62px;border:4px solid #fff3c4;background:radial-gradient(circle at 35% 30%,#ffb347,#ee6a00);font-size:18px;letter-spacing:.5px;box-shadow:0 3px 10px rgba(0,0,0,.4)}
+.rm-go:not([disabled]){animation:rm-pulse 1.4s ease-in-out infinite}
+@keyframes rm-pulse{50%{transform:translate(-50%,-50%) scale(1.08)}}
+.rm-chest{display:block;margin:0 auto;animation:rm-bob 2.4s ease-in-out infinite}
+.rm-fab{position:fixed;right:12px;bottom:92px;z-index:30;width:54px;height:54px;border-radius:50%;border:2px solid #ffe08a;background:radial-gradient(circle at 35% 30%,#8a2a1a,#4a0e08);display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.45);animation:rm-bob 2.6s ease-in-out infinite}
+.rm-fab:focus-visible{outline:3px solid #fff;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.rm-go:not([disabled]),.rm-chest,.rm-fab{animation:none}}
+.rm-skin .rm-claim:disabled,.rm-skin .rm-claim.rm-claim-long{color:#7a2a00!important;opacity:1!important;text-shadow:0 1px 0 rgba(255,244,194,.8)}
+/* coupon list: light cards on the dark site theme (beats body:not(.light-mode) * !important) */
+body:not(.light-mode) .rc-item,body:not(.light-mode) .rc-item .rc-title{color:#2a2a2f!important}
+body:not(.light-mode) .rc-item .rc-sub{color:#666!important}
+body:not(.light-mode) .rc-item .rc-cd{color:#555!important}
+body:not(.light-mode) .rc-item .rc-tag,body:not(.light-mode) .rc-item .rc-tag *,body:not(.light-mode) .rc-item .rc-btn{color:#fff!important}
+.rc-item{border-bottom:6px solid #f1f1f4!important;border-top:0!important}
+.rc-list .rc-item:last-child{border-bottom:0!important}
+body:not(.light-mode) .rc-item,body:not(.light-mode) .rc-item *{-webkit-text-fill-color:currentColor!important}
