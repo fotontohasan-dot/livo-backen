@@ -51,9 +51,10 @@ describe('RewardModal look', () => {
   test('আর্টওয়ার্ক ফাইলগুলো সত্যিই আছে (JS/CSS/EJS-এ উল্লেখ করা প্রতিটি /img/rewards/*.webp)', () => {
     const srcs = ['public/js/reward-flows.js', 'public/js/reward-modal.js', 'views/promotions.ejs']
       .map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
-    const names = new Set((srcs.match(/\/img\/rewards\/[a-z]+\.webp/g) || []));
-    ['egg', 'pot', 'packet', 'wheel', 'star'].forEach((n) => {
-      expect(srcs).toMatch(new RegExp("img\\('" + n + "'|/img/rewards/" + n + "\\.webp"));
+    const names = new Set((srcs.match(/\/img\/rewards\/[a-z-]+\.webp/g) || []));
+    // ইউজারের PNG: egg-skin (মোডাল স্কিন), egg-card (কার্ড আইকন), packet-hero (লাল খাম)
+    ['egg-skin', 'egg-card', 'packet-hero', 'wheel', 'star'].forEach((n) => {
+      expect(srcs).toMatch(new RegExp("img\\('" + n + "'|/img/rewards/" + n + "\\.webp|-skin\\.webp"));
       names.add('/img/rewards/' + n + '.webp');
     });
     names.add('/img/rewards/header.webp');
