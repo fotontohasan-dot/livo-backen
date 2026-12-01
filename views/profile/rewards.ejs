@@ -119,7 +119,7 @@
 </style>
 
 <%- include('../partials/navbar') %>
-<div class="container page dz75-1">
+<div class="container page dz75-1 rw-page">
   <%- include('../partials/flash') %>
 
   <% if (typeof loadError !== 'undefined' && loadError) { %>
@@ -163,17 +163,13 @@
 
   <!-- ==================== রেফারেল সামারি ==================== -->
   <% if (typeof referralSummary !== 'undefined' && referralSummary) { %>
-  <a class="im76-4" href="/profile/referral">
-    <div class="card dz75-9">
-      <div class="card-body dz75-10">
-        <div class="im76-5">👥</div>
-        <div class="im76-6">
-          <div class="dz75-11"><%= t.referral_program %></div>
-          <div class="dz75-12"><%= referralSummary.totalInvites %> <%= t.invited_total_commission %> <%= Number(referralSummary.totalCommission).toLocaleString('bn-BD') %><%= t.taka %></div>
-        </div>
-        <div class="dz75-13"><%= t.details_arrow %></div>
-      </div>
+  <a class="rw-row rw-hl rw-ref" href="/profile/referral">
+    <div class="im76-5">👥</div>
+    <div class="im76-6">
+      <div class="dz75-11"><%= t.referral_program %></div>
+      <div class="dz75-12"><%= referralSummary.totalInvites %> <%= t.invited_total_commission %> <%= Number(referralSummary.totalCommission).toLocaleString('bn-BD') %><%= t.taka %></div>
     </div>
+    <div class="rw-go rw-gray">→</div>
   </a>
   <% } %>
 
@@ -213,51 +209,56 @@
       <% } else { %>
       <div class="rw-tier-chips"><span class="rw-tier-pill rw-tier-pill-max">👑 <%= nextText %></span></div>
       <% } %>
+      <% if (!reward.currentTier) { %>
+      <div class="rw-tier-hint">💡 <%= t.bet_more_for_reward %></div>
+      <% } %>
     </a>
 
-    <!-- বর্তমান প্রাপ্য বোনাস + ক্লেইম -->
+    <!-- বর্তমান প্রাপ্য বোনাস + ক্লেইম (টিয়ার না থাকলে কার্ড নেই; বার্তাটা উপরের টার্নওভার কার্ডে) -->
+    <% if (reward.currentTier) { %>
     <div class="card dz75-21">
       <div class="card-body dz75-14">
-        <% if (reward.currentTier) { %>
-          <div class="dz75-22"><%= t.your_current_bonus %></div>
-          <div class="dz75-23">
-            <%= reward.currentTier.bonus_amount %><%= t.coins %></div>
-          <% if (reward.claimed) { %>
-            <button class="btn dz75-24" disabled>
-              <%= t.reward_claimed_today %> (<%= reward.claimedAmount %> <%= t.coins %>)
-            </button>
-          <% } else { %>
-            <form action="/profile/rewards/claim" method="POST">
-              <button type="submit" class="btn btn-primary im76-7">
-                <%= t.claim_reward %>
-              </button>
-            </form>
-          <% } %>
+        <div class="dz75-22"><%= t.your_current_bonus %></div>
+        <div class="dz75-23">
+          <%= reward.currentTier.bonus_amount %><%= t.coins %></div>
+        <% if (reward.claimed) { %>
+          <button class="btn dz75-24" disabled>
+            <%= t.reward_claimed_today %> (<%= reward.claimedAmount %> <%= t.coins %>)
+          </button>
         <% } else { %>
-          <div class="dz75-25">
-            <%= t.bet_more_for_reward %><br>
-            <%= t.min_tier_label %> <%= reward.tiers.length ? Number(reward.tiers[0].min_turnover).toLocaleString('bn-BD') : '5,000' %><%= t.turnover %></div>
+          <form action="/profile/rewards/claim" method="POST">
+            <button type="submit" class="btn btn-primary im76-7">
+              <%= t.claim_reward %>
+            </button>
+          </form>
         <% } %>
       </div>
     </div>
+    <% } %>
 
-    <a class="rf-more" href="/profile/claim-center" style="display:block;margin:0 0 12px;text-align:right"><%= t('cc_title') %> &rsaquo;</a>
+    <% var ccHas = !!(rewardBadges && Number(rewardBadges.total) > 0); %>
+    <div class="rw-cc-wrap">
+      <a class="rf-more rw-cc rw-hl" href="/profile/claim-center">
+        <% if (ccHas) { %><span class="rw-dot" data-rw="claimCenter"></span><% } %>
+        <span aria-hidden="true">🎁</span> <%= t('cc_title') %>
+      </a>
+    </div>
 
     <!-- ==================== বোনাস (৩টি ফিচার) ==================== -->
     <div class="card im76-1">
-      <div class="card-header"><%= t.bonus_ticket %></div>
+      <div class="card-header rw-sec-head"><span class="rw-sec-ico" aria-hidden="true">🎫</span><span><%= String(t.bonus_ticket).replace(/^[\s\u2600-\u27BF\uFE0F\u{1F300}-\u{1FAFF}]+/u, '') %></span></div>
       <div class="card-body dz75-4">
         <div class="im76-8">
 
           <!-- লাকি হুইল -->
-          <a class="dz75-26 rw-hl" href="/profile/wheel" data-reward-modal="wheel">
+          <a class="rw-row rw-hl" href="/profile/wheel" data-reward-modal="wheel">
             <% if (rb.luckyWheel) { %><span class="rw-dot" data-rw="luckyWheel"></span><% } %>
             <div class="im76-5">🎡</div>
             <div class="im76-6">
               <div class="dz75-11"><%= t.lucky_wheel %></div>
               <div class="dz75-27"><%= t.spin_daily_win_coins %></div>
             </div>
-            <div class="dz75-13 <%= rb.luckyWheel ? 'rw-claim' : 'rw-gray' %>"><%= rb.luckyWheel ? t.claim_reward : t.spin %></div>
+            <div class="rw-go <%= rb.luckyWheel ? 'rw-claim' : 'rw-gray' %>"><%= rb.luckyWheel ? t.claim_reward : '→' %></div>
           </a>
 
           <!-- সোনার ডিম -->
@@ -286,8 +287,9 @@
             <button class="dz75-33" id="redCardBtn" type="button" disabled><%= t.open %></button>
           </div>
 
+          <div class="rw-note"><%= t.unlock_egg_card_notice %></div>
+
         </div>
-        <div class="dz75-34"><%= t.unlock_egg_card_notice %></div>
       </div>
     </div>
 
@@ -297,12 +299,12 @@
          কার্ড ও অ্যাচিভমেন্ট প্রিভিউতে), বাকি ৫টা (Loyalty, Daily Streak,
          Free Bet, Periodic Reward, Contest) এখানে যোগ করা হলো। -->
     <div class="card im76-1">
-      <div class="card-header"><%= t('rewards_more_features') %></div>
+      <div class="card-header rw-sec-head"><span class="rw-sec-ico" aria-hidden="true">✨</span><span><%= String(t('rewards_more_features')).replace(/^[\s\u2600-\u27BF\uFE0F\u{1F300}-\u{1FAFF}]+/u, '') %></span></div>
       <div class="card-body dz75-4">
         <div class="im76-8">
 
           <!-- প্রমোশন পেজ থেকে সরানো কার্ড: সোনার ডিম / লাল খাম / দৈনিক টার্নওভার (মডাল) -->
-          <a class="dz75-43 rw-hl" href="/profile/rewards" data-reward-modal="egg">
+          <a class="rw-row rw-hl" href="/profile/rewards" data-reward-modal="egg">
             <span class="rf-dot" data-rf-dot="egg" hidden></span>
             <div class="im76-5"><img src="/img/rewards/egg.webp" alt="" width="32" height="32" loading="lazy" data-fb="🥚"></div>
             <div class="im76-6">
@@ -310,10 +312,10 @@
               <div class="dz75-45"><%= t.rm_egg_desc %></div>
               <div class="dz75-45 rc-cd" data-rf-cd></div>
             </div>
-            <div class="dz75-46">→</div>
+            <div class="rw-go rw-gray">→</div>
           </a>
 
-          <a class="dz75-43 rw-hl" href="/profile/rewards" data-reward-modal="red">
+          <a class="rw-row rw-hl" href="/profile/rewards" data-reward-modal="red">
             <span class="rf-dot" data-rf-dot="red" hidden></span>
             <div class="im76-5"><img src="/img/rewards/packet.webp" alt="" width="32" height="32" loading="lazy" data-fb="🧧"></div>
             <div class="im76-6">
@@ -321,96 +323,95 @@
               <div class="dz75-45"><%= t.rm_red_desc %></div>
               <div class="dz75-45 rc-cd" data-rf-cd></div>
             </div>
-            <div class="dz75-46">→</div>
+            <div class="rw-go rw-gray">→</div>
           </a>
 
-          <a class="dz75-43 rw-hl" href="/profile/rewards" data-reward-modal="daily">
-            <div class="im76-5">🏆</div>
+          <a class="rw-row rw-hl" href="/profile/rewards" data-reward-modal="daily">
+            <div class="im76-5">📈</div>
             <div class="im76-6">
               <div class="dz75-44"><%= t.rm_daily_title %></div>
             </div>
-            <div class="dz75-46">→</div>
+            <div class="rw-go rw-gray">→</div>
           </a>
 
-          <a class="dz75-43 rw-hl" href="/profile/loyalty" data-reward-modal="vip">
+          <a class="rw-row rw-hl" href="/profile/loyalty" data-reward-modal="vip">
             <% if (rb.loyalty) { %><span class="rw-dot" data-rw="loyalty"></span><% } %>
             <div class="im76-5">💎</div>
             <div class="im76-6">
               <div class="dz75-44"><%= t.loy_title %></div>
               <div class="dz75-45"><%= t.loy_your_points %></div>
             </div>
-            <div class="dz75-46 <%= rb.loyalty ? 'rw-claim' : 'rw-gray' %>"><%= rb.loyalty ? t.claim_reward : t.loy_details %></div>
+            <div class="rw-go <%= rb.loyalty ? 'rw-claim' : 'rw-gray' %>"><%= rb.loyalty ? t.claim_reward : '→' %></div>
           </a>
 
-          <a class="dz75-43" href="/profile/streak">
+          <a class="rw-row" href="/profile/streak">
             <div class="im76-5">🔥</div>
             <div class="im76-6">
               <div class="dz75-44"><%= t.stk_title %></div>
               <div class="dz75-45"><%= t.stk_current %></div>
             </div>
-            <div class="dz75-46">→</div>
+            <div class="rw-go rw-gray">→</div>
           </a>
 
-          <a class="dz75-43 rw-hl" href="/profile/freebet" data-rm2="freebet">
+          <a class="rw-row rw-hl" href="/profile/freebet" data-rm2="freebet">
             <% if (rb.freeBet) { %><span class="rw-dot" data-rw="freeBet"></span><% } %>
             <div class="im76-5">🎟️</div>
             <div class="im76-6">
               <div class="dz75-44"><%= t.fb_title %></div>
               <div class="dz75-45"><%= t.fb_sub %></div>
             </div>
-            <div class="dz75-46 <%= rb.freeBet ? 'rw-claim' : 'rw-gray' %>"><%= rb.freeBet ? t.claim_reward : t.fb_claim %></div>
+            <div class="rw-go <%= rb.freeBet ? 'rw-claim' : 'rw-gray' %>"><%= rb.freeBet ? t.claim_reward : '→' %></div>
           </a>
 
-          <a class="dz75-43 rw-hl" href="/profile/periodic" data-rm2="weekly">
+          <a class="rw-row rw-hl" href="/profile/periodic" data-rm2="weekly">
             <% if (rb.periodic) { %><span class="rw-dot" data-rw="periodic"></span><% } %>
             <div class="im76-5">🗓️</div>
             <div class="im76-6">
-              <div class="dz75-44"><%= t.per_title %></div>
-              <div class="dz75-45"><%= t.per_weekly_cashback %> · <%= t.per_monthly_reward %></div>
+              <div class="dz75-44"><%= t.per_weekly_cashback %></div>
             </div>
-            <div class="dz75-46 <%= rb.periodic ? 'rw-claim' : 'rw-gray' %>"><%= rb.periodic ? t.claim_reward : '→' %></div>
+            <div class="rw-go <%= rb.periodic ? 'rw-claim' : 'rw-gray' %>"><%= rb.periodic ? t.claim_reward : '→' %></div>
           </a>
 
-          <a class="dz75-43 rw-hl" href="/profile/periodic" data-rm2="monthly">
+          <a class="rw-row rw-hl" href="/profile/periodic" data-rm2="monthly">
             <div class="im76-5">🗓️</div>
             <div class="im76-6">
               <div class="dz75-44"><%= t.rm_mo_title %></div>
             </div>
-            <div class="dz75-46">→</div>
+            <div class="rw-go rw-gray">→</div>
           </a>
 
-          <a class="dz75-43 rw-hl" href="/profile/missions" data-rm2="missions">
+          <a class="rw-row rw-hl" href="/profile/missions" data-rm2="missions">
             <% if (rb.missions) { %><span class="rw-dot" data-rw="missions"></span><% } %>
             <div class="im76-5">🎯</div>
             <div class="im76-6">
               <div class="dz75-44"><%= t.menu_missions || t('missions_title_fallback') %></div>
             </div>
-            <div class="dz75-46 <%= rb.missions ? 'rw-claim' : 'rw-gray' %>"><%= rb.missions ? t.claim_reward : '→' %></div>
+            <div class="rw-go <%= rb.missions ? 'rw-claim' : 'rw-gray' %>"><%= rb.missions ? t.claim_reward : '→' %></div>
           </a>
 
-          <a class="dz75-43 rw-hl" href="/profile/cashback" data-rm2="cashback">
+          <a class="rw-row rw-hl" href="/profile/cashback" data-rm2="cashback">
             <% if (rb.cashback) { %><span class="rw-dot" data-rw="cashback"></span><% } %>
             <div class="im76-5">💸</div>
             <div class="im76-6">
               <div class="dz75-44"><%= t('cb_title') %></div>
             </div>
-            <div class="dz75-46 <%= rb.cashback ? 'rw-claim' : 'rw-gray' %>"><%= rb.cashback ? t.claim_reward : '→' %></div>
+            <div class="rw-go <%= rb.cashback ? 'rw-claim' : 'rw-gray' %>"><%= rb.cashback ? t.claim_reward : '→' %></div>
           </a>
 
-          <a class="dz75-43" href="/profile/contest" data-rm2="contest">
+          <a class="rw-row" href="/profile/contest" data-rm2="contest">
             <div class="im76-5">🤝</div>
             <div class="im76-6">
-              <div class="dz75-44"><%= t.ct_title %></div>
+              <div class="dz75-44"><%= String(t.ct_title).replace(/^[\s\u2600-\u27BF\uFE0F\u{1F300}-\u{1FAFF}]+/u, '') %></div>
             </div>
-            <div class="dz75-46">→</div>
+            <div class="rw-go rw-gray">→</div>
           </a>
 
-          <a class="dz75-43" href="/tournaments" data-rm2="tournaments">
-            <div class="im76-5">🏆</div>
+          <a class="rw-row" href="/tournaments" data-rm2="tournaments">
+            <div class="im76-5">🏟️</div>
             <div class="im76-6">
               <div class="dz75-44"><%= t.rm_tn_title %></div>
             </div>
-            <div class="dz75-46">→</div>
+            <div class="rw-go rw-gray">→</div>
           </a>
 
         </div>
@@ -418,8 +419,8 @@
     </div>
 
     <!-- টিয়ার তালিকা (আলাদা রাখা হয়েছে) -->
-    <div class="card">
-      <div class="card-header"><%= t.tier_list %></div>
+    <div class="card rw-tiers">
+      <div class="card-header rw-sec-head"><span class="rw-sec-ico" aria-hidden="true">📊</span><span><%= String(t.tier_list).replace(/^[\s\u2600-\u27BF\uFE0F\u{1F300}-\u{1FAFF}]+/u, '') %></span></div>
       <div class="card-body dz75-35">
         <table class="dz75-36">
           <thead>
@@ -429,15 +430,15 @@
             </tr>
           </thead>
           <tbody>
-            <% reward.tiers.forEach(t => { 
-              const reached = reward.turnover >= Number(t.min_turnover);
+            <% reward.tiers.forEach(tier => { 
+              const reached = reward.turnover >= Number(tier.min_turnover);
             %>
               <tr class="dz75-37">
-                <td style="padding:.7rem;font-size:.9rem;color:<%= reached ? '#10b981' : 'var(--text-main)' %>;">
-                  <%= reached ? '✅ ' : '' %><%= Number(t.min_turnover).toLocaleString('bn-BD') %>+
+                <td class="rw-tier-td<%= reached ? ' rw-tier-td-hit' : '' %>">
+                  <%= reached ? '✅ ' : '' %><%= Number(tier.min_turnover).toLocaleString('bn-BD') %>+
                 </td>
                 <td class="dz75-40">
-                  <%= t.bonus_amount %><%= t.taka %></td>
+                  <%= tier.bonus_amount %><%= t.taka %></td>
               </tr>
             <% }) %>
           </tbody>
