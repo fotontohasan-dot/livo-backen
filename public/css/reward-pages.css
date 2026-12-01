@@ -72,3 +72,53 @@ body:not(.light-mode) .ms-card,body:not(.light-mode) .ms-card *,body:not(.light-
 .rf1-grid4 .eg-c{background:linear-gradient(135deg,#9d7bff,#8a5ce8)!important}
 .rf1-grid4 .eg-d{background:linear-gradient(135deg,#7fd0ff,#4aa8f0)!important}
 .rb-claim{background:#d6d6da!important;border:0!important}
+
+/* ===== রিবেট পেজ — রেফারেন্স স্ক্রিনশট অনুযায়ী (শুধু UI) ===== */
+body:has(.rb-wrap){background:#f4f4f6!important}
+body:has(.rb-wrap) .navbar,body:has(.rb-wrap) .pub-bottom-nav,body:has(.rb-wrap) .side-menu,body:has(.rb-wrap) .menu-overlay{display:none!important}
+.rb-wrap.container{max-width:none;padding:0 0 170px!important;margin:0!important}
+.rb-top{position:relative;background:#000;height:56px;display:flex;align-items:center;justify-content:center}
+.rb-back{position:absolute;left:14px;top:0;bottom:0;display:flex;align-items:center;text-decoration:none}
+.rb-title{margin:0;font-size:19px;font-weight:600;color:#fff!important}
+.rb-wrap .rw-tabs.rb-tabs{margin:0 0 18px;padding:0;border-radius:0;background:#f4f4f6;box-shadow:none}
+.rb-wrap .rb-tabs .mtab{padding:15px 4px 13px;font-size:16px;font-weight:500;border-radius:0;color:#111!important;background:transparent!important;border-bottom:3px solid transparent}
+.rb-wrap .rb-tabs .mtab.active,.rb-wrap .rb-tabs .mtab[aria-selected=true]{color:#3b86d8!important;background:transparent!important;border-bottom-color:#3b86d8}
+.rb-wrap .rb-row{margin:0 16px 16px;border-radius:7px;background:#fff;box-shadow:none;height:44px}
+.rb-wrap .rb-lab{width:24%;display:flex;align-items:center;justify-content:center;align-self:stretch;padding:0;font-size:15px;font-weight:500}
+.rb-wrap .rb-val{padding:0 10px;font-size:22px;font-weight:400;color:#e8946c}
+.rb-wrap .rb-end{width:7px;border-radius:0 7px 7px 0}
+.rb-wrap .rb-c1{background:linear-gradient(90deg,#ef7a8c,#f0907f)}.rb-wrap .rb-c2{background:linear-gradient(90deg,#5f6fdc,#7083e3)}
+.rb-wrap .rb-c3{background:linear-gradient(90deg,#d6a8f4,#c690f2)}.rb-wrap .rb-c4{background:linear-gradient(90deg,#55c9b3,#68d1c0)}
+.rb-wrap .rb-c5{background:linear-gradient(90deg,#f09ac4,#e985bd)}.rb-wrap .rb-c6{background:linear-gradient(90deg,#ef7a8c,#f0907f)}
+.rb-wrap .rb-c7{background:linear-gradient(90deg,#5f6fdc,#7083e3)}
+.rb-wrap .rb-row .rb-end.rb-c1,.rb-wrap .rb-row .rb-end.rb-c6{background:#f4ac72}
+.rb-wrap .rb-row .rb-end.rb-c2,.rb-wrap .rb-row .rb-end.rb-c7{background:#86b6e8}
+.rb-wrap .rb-row .rb-end.rb-c3{background:#b565f2}.rb-wrap .rb-row .rb-end.rb-c4{background:#6fe6dc}.rb-wrap .rb-row .rb-end.rb-c5{background:#ea55b8}
+/* ক্লেইম কার্ড (বিদ্যমান ফর্ম) হালকা থিমে */
+.rb-wrap .dz56-8,.rb-wrap .dz56-18{margin:0 16px 14px;background:#fff!important;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.rb-wrap .dz56-9,.rb-wrap .dz56-12,.rb-wrap .dz56-19,.rb-wrap .dz56-17,.rb-wrap .dz56-23{color:#555!important;-webkit-text-fill-color:currentColor!important}
+.rb-wrap .dz56-23{margin:260px 16px 12px}
+/* নিচের স্থির বোতাম ও নোটিশ */
+.rb-wrap .rb-claim{position:fixed;left:7%;right:7%;bottom:60px;width:auto;margin:0;padding:17px 0;border-radius:8px;background:#dcdcdc!important;color:#fff!important;font-size:19px;font-weight:600;text-align:center;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.14);z-index:20}
+.rb-wrap .rb-claim.rb-claim-on{background:linear-gradient(90deg,#ff9a3d,#ff6a00)!important}
+.rb-wrap .rb-note{position:fixed;left:0;right:0;bottom:0;margin:0;padding:12px 16px;display:flex;align-items:center;gap:12px;text-align:left;font-size:14px;color:#e53935!important;-webkit-text-fill-color:currentColor!important;background:#fcf0f0;border-top:2px solid #e53935;z-index:20}
+.rb-note i{flex:none;width:30px;height:30px;border-radius:50%;background:#f07a22;color:#fff!important;font-style:normal;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:18px}
+.rb-fabs{position:fixed;right:22px;bottom:140px;z-index:19;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px;width:130px}
+.rb-x,.rb-up{width:34px;height:34px;border-radius:50%;border:0;color:#fff!important;font-size:24px;line-height:34px;padding:0;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.rb-x{background:#7a7a7a}.rb-up{background:linear-gradient(#ff9a3d,#f0601a)}
+.rb-chest{width:100%;display:flex;justify-content:flex-end;margin-top:34px}
+.rb-fabs.rb-off{display:none}
+/* রিবেট — থিমের সাদা-টেক্সট নিয়ম ছাপিয়ে (উচ্চ specificity) */
+body:not(.light-mode) .rb-wrap .rb-tabs .mtab{color:#111!important;-webkit-text-fill-color:#111!important;background:transparent!important;border:0!important;border-bottom:3px solid transparent!important;border-radius:0!important;font-size:16px!important;font-weight:500!important;padding:15px 4px 13px!important}
+body:not(.light-mode) .rb-wrap .rb-tabs .mtab.active{color:#3b86d8!important;-webkit-text-fill-color:#3b86d8!important;border-bottom-color:#3b86d8!important}
+body:not(.light-mode) .rb-wrap .rb-row .rb-val{color:#e8946c!important;-webkit-text-fill-color:#e8946c!important;font-family:Arial,Helvetica,sans-serif!important;font-size:24px!important}
+body:not(.light-mode) .rb-wrap .rb-row .rb-lab{color:#fff!important;-webkit-text-fill-color:#fff!important;font-size:15px!important}
+body:not(.light-mode) .rb-wrap .rb-note,body:not(.light-mode) .rb-wrap .rb-note span{color:#e53935!important;-webkit-text-fill-color:#e53935!important}
+body:not(.light-mode) .rb-wrap .rb-note i{color:#fff!important;-webkit-text-fill-color:#fff!important}
+body:not(.light-mode) .rb-wrap .rb-claim{color:#fff!important;-webkit-text-fill-color:#fff!important}
+body:not(.light-mode) .rb-wrap .rb-x{background:#7a7a7a!important}
+body:not(.light-mode) .rb-wrap .rb-up{background:linear-gradient(#ff9a3d,#f0601a)!important}
+body:not(.light-mode) .rb-wrap .rb-x,body:not(.light-mode) .rb-wrap .rb-up{width:34px!important;height:34px!important;border-radius:50%!important;min-width:0!important;padding:0!important;color:#fff!important}
+.rb-wrap .rb-tabs{border-bottom:0!important}
+.rb-wrap .rb-tabs .mtab{flex:1 1 50%}
+.rb-wrap .mtab-panel{background:transparent}

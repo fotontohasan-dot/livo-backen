@@ -1,0 +1,26 @@
+<%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/claim-center.css">
+<body>
+<div class="cc-page">
+  <div class="cc-bar"><a class="cc-back" href="/promotions" aria-label="back">&#8249;</a><h1><%= t('cc_title') %></h1><span class="cc-bar-sp"></span></div>
+  <div class="cc-banner"></div>
+  <% var items = [
+    { key: 'egg', c: 'cc-c1', sub: t('cc_egg_sub'), name: t('cc_egg_name'), desc: t('cc_egg_desc') },
+    { key: 'red', c: 'cc-c2', sub: t('cc_red_sub'), name: t('cc_red_name'), desc: t('cc_red_desc') },
+    { key: 'wheel', c: 'cc-c3', sub: t('cc_wheel_sub'), name: t('cc_wheel_name'), desc: t('cc_wheel_desc') }
+  ]; %>
+  <% items.forEach(function (it) { %>
+  <div class="cc-item">
+    <div class="cc-tag <%= it.c %>"><span><%= t('cc_coupon') %></span><span><%= it.sub %></span><span class="cc-date" data-cc-date></span></div>
+    <div class="cc-mid"><h2><%= it.name %></h2><p><%= t('cc_prize') %><br><%= it.desc %></p></div>
+    <div class="cc-right"><small><%= t('cc_fixed_date') %></small>
+      <div class="cc-days"><b>0</b><i><%= t('cc_day') %></i></div>
+      <div class="cc-time" data-cc-time>--:--:--</div>
+      <button type="button" class="cc-btn" data-reward-modal="<%= it.key %>"><%= t('cc_claim') %></button></div>
+  </div>
+  <% }) %>
+</div>
+<%- include('../partials/reward-modal-assets') %>
+<script src="/js/views/claim-center.js"></script>
+<%- include('../partials/bottom-nav') %>
+</body></html>

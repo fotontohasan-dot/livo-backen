@@ -93,7 +93,7 @@ describe('পুরস্কার পাতা', () => {
     const res = await agent.get('/profile/rewards');
     expect(res.status).toBe(200);
     const hooks = (res.text.match(/data-reward-modal="([a-z]+)"/g) || []).sort();
-    expect(hooks).toEqual(['data-reward-modal="treasure"', 'data-reward-modal="vip"', 'data-reward-modal="wheel"']);
+    expect(hooks).toEqual(['data-reward-modal="daily"', 'data-reward-modal="egg"', 'data-reward-modal="red"', 'data-reward-modal="treasure"', 'data-reward-modal="vip"', 'data-reward-modal="wheel"']);
     expect(res.text).toContain('href="/profile/wheel"'); // JS ছাড়াও পুরোনো লিংক কাজ করে
     expect(res.text).toContain('/js/reward-modal.js');
     expect(res.text).toContain('/js/reward-flows.js');
