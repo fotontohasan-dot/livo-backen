@@ -384,7 +384,7 @@
       var nextBtn = document.getElementById('depNextBtn');
       if (nextBtn) nextBtn.addEventListener('click', function(){
         var amt = document.getElementById('amountInput').value;
-        if (!amt || amt < 100) { alert('<%= t.dp_min_amount_alert %>'); return; }
+        if (!amt || amt < 100) { if (window.Bet420UI) window.Bet420UI.notify(<%- JSON.stringify(String(t.dp_min_amount_alert)).replace(/</g, '\\u003c') %>, 'error', 5000); return; }
         document.getElementById('step1').style.display = 'none';
         document.getElementById('step2').style.display = 'block';
         window.scrollTo(0,0);
@@ -403,7 +403,7 @@
       var copyBtn = document.getElementById('depCopyBtn');
       if (copyBtn) copyBtn.addEventListener('click', function(){
         var num = document.getElementById('displayNumber').textContent;
-        navigator.clipboard.writeText(num).then(function(){ alert('<%= t.dp_number_copied %>' + num); });
+        navigator.clipboard.writeText(num).then(function(){ if (window.Bet420UI) window.Bet420UI.notify(<%- JSON.stringify(String(t.dp_number_copied)).replace(/</g, '\\u003c') %> + num, 'success'); });
       });
     } catch (e) { console.error('copy-btn bind error:', e); }
   });

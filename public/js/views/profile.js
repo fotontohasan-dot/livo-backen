@@ -11,7 +11,7 @@
 
   function copyRef() {
     navigator.clipboard.writeText(cfg.referralCode);
-    alert('কোড কপি হয়েছে! ✅');
+    if (window.Bet420UI) window.Bet420UI.notify('কোড কপি হয়েছে! ✅', 'success');
   }
   function shareRef() {
     if (navigator.share) {

@@ -159,10 +159,10 @@
     historyReady
       .then(function () { return postJson('/chat/live-agent', { category: key }); })
       .then(function (r) {
-        if (!r.ok) { window.alert(r.data.error || t('chat_report_failed')); return; }
+        if (!r.ok) { chatNotify(r.data.error || t('chat_report_failed')); return; }
         showSubmitted(r.data);
       })
-      .catch(function () { window.alert(t('chat_report_failed')); })
+      .catch(function () { chatNotify(t('chat_report_failed')); })
       .then(function () { setMenuBusy(false); });
   }
 
@@ -251,6 +251,9 @@
       return {};
     }
   }
+  // নেটিভ alert-এর বদলে টোস্ট (ui-hooks.js → Bet420UI)
+  function chatNotify(msg) { if (window.Bet420UI) window.Bet420UI.notify(msg, 'error', 6000); }
+
 
   function t(key, fallback) {
     var value = config.t && config.t[key];
@@ -316,7 +319,7 @@
 
     // ==== রিয়েল-টাইম ফ্রন্টএন্ড ফিল্টার — পাঠানোর আগে শেষবার চেক ====
     if (text && window.contentFilterIsBad && window.contentFilterIsBad(text)) {
-      window.alert(t('filter_warning', '⚠️ আপনার লেখায় অনুপযুক্ত/অশ্লীল কনটেন্ট আছে। অনুগ্রহ করে ঠিক করে আবার পাঠান।'));
+      chatNotify(t('filter_warning', '⚠️ আপনার লেখায় অনুপযুক্ত/অশ্লীল কনটেন্ট আছে। অনুগ্রহ করে ঠিক করে আবার পাঠান।'));
       return;
     }
 
@@ -332,7 +335,7 @@
         fileUrl = data.url;
         fileType = selectedFileType;
       } catch (e) {
-        window.alert(t('upload_fail'));
+        chatNotify(t('upload_fail'));
         return;
       }
     }
@@ -462,7 +465,7 @@
 
     // ==== ব্যাকএন্ড (socket.js) থেকে ব্লক হলে ইউজারকে জানানো ====
     socket.on('message_blocked', function (data) {
-      window.alert('⚠️ ' + (data && data.text ? data.text : t('message_blocked', 'মেসেজটি পাঠানো যায়নি।')));
+      chatNotify('⚠️ ' + (data && data.text ? data.text : t('message_blocked', 'মেসেজটি পাঠানো যায়নি।')));
     });
 
     socket.on('new_message', function (data) {

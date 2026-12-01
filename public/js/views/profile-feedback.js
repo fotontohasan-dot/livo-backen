@@ -11,6 +11,6 @@
     const text = document.getElementById('feedback-message').value;
     if (window.contentFilterIsBad(text)) {
       e.preventDefault();
-      alert('⚠️ আপনার লেখায় অনুপযুক্ত/অশ্লীল কনটেন্ট আছে। অনুগ্রহ করে ঠিক করে আবার চেষ্টা করুন।');
+      if (window.Bet420UI) window.Bet420UI.notify('⚠️ আপনার লেখায় অনুপযুক্ত/অশ্লীল কনটেন্ট আছে। অনুগ্রহ করে ঠিক করে আবার চেষ্টা করুন।', 'error', 6000);
     }
   });

@@ -3799,5 +3799,7 @@
   "cc_red_desc": "Daily login red packet, top prize is 66,666",
   "cc_wheel_name": "Daily deposit draw to win iPhone Duo",
   "cc_wheel_sub": "Prize Wheel",
-  "cc_wheel_desc": "Daily deposit draw to win an iPhone Duo"
+  "cc_wheel_desc": "Daily deposit draw to win an iPhone Duo",
+  "ui_confirm_ok": "Confirm",
+  "ui_confirm_cancel": "Cancel"
 }
