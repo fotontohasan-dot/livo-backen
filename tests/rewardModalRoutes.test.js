@@ -79,15 +79,25 @@ describe('মোডালের শুধু-পড়া রুট', () => {
   });
 });
 
-describe('প্রমোশন পাতা', () => {
-  test('/promotions পাঁচটি পুরস্কার-কার্ড, মোডাল স্ক্রিপ্ট ও লেবেল ব্লক নিয়ে রেন্ডার হয়', async () => {
+describe('পুরস্কার পাতা', () => {
+  test('/promotions-এ আর পুরস্কার-মোডাল হুক নেই (এগুলো এখন আমার পুরস্কারে)', async () => {
     const res = await freshRequest().get('/promotions');
     expect(res.status).toBe(200);
-    expect((res.text.match(/data-reward-modal=/g) || []).length).toBe(6); // পাঁচ কার্ড + ভাসমান ট্রেজার বক্স বাটন
+    expect(res.text).not.toContain('data-reward-modal=');
+    expect(res.text).not.toContain('data-rm2=');
+    expect(res.text).not.toContain('/js/reward-flows.js');
+  });
+
+  test('/profile/rewards: হুইল, VIP ও ভাসমান ট্রেজার বক্স মোডাল হুক, স্ক্রিপ্ট ও লেবেল ব্লক সহ', async () => {
+    const { agent } = await makeUserAgent();
+    const res = await agent.get('/profile/rewards');
+    expect(res.status).toBe(200);
+    const hooks = (res.text.match(/data-reward-modal="([a-z]+)"/g) || []).sort();
+    expect(hooks).toEqual(['data-reward-modal="treasure"', 'data-reward-modal="vip"', 'data-reward-modal="wheel"']);
+    expect(res.text).toContain('href="/profile/wheel"'); // JS ছাড়াও পুরোনো লিংক কাজ করে
     expect(res.text).toContain('/js/reward-modal.js');
     expect(res.text).toContain('/js/reward-flows.js');
     expect(res.text).toContain('id="rm-labels"');
-    expect(res.text).toContain('data-login="1"'); // লগইন ছাড়া কার্ড লগইনে পাঠায়
   });
 
   test('পুরোনো আলাদা পাতার রুট আছে (সরাসরি লিংকের জন্য)', async () => {

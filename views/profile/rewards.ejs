@@ -237,7 +237,7 @@
         <div class="im76-8">
 
           <!-- লাকি হুইল -->
-          <a class="dz75-26 rw-hl" href="/profile/wheel">
+          <a class="dz75-26 rw-hl" href="/profile/wheel" data-reward-modal="wheel">
             <% if (rb.luckyWheel) { %><span class="rw-dot" data-rw="luckyWheel"></span><% } %>
             <div class="im76-5">🎡</div>
             <div class="im76-6">
@@ -288,7 +288,7 @@
       <div class="card-body dz75-4">
         <div class="im76-8">
 
-          <a class="dz75-43 rw-hl" href="/profile/loyalty">
+          <a class="dz75-43 rw-hl" href="/profile/loyalty" data-reward-modal="vip">
             <% if (rb.loyalty) { %><span class="rw-dot" data-rw="loyalty"></span><% } %>
             <div class="im76-5">💎</div>
             <div class="im76-6">
@@ -307,7 +307,7 @@
             <div class="dz75-46">→</div>
           </a>
 
-          <a class="dz75-43 rw-hl" href="/profile/freebet">
+          <a class="dz75-43 rw-hl" href="/profile/freebet" data-rm2="freebet">
             <% if (rb.freeBet) { %><span class="rw-dot" data-rw="freeBet"></span><% } %>
             <div class="im76-5">🎟️</div>
             <div class="im76-6">
@@ -317,7 +317,7 @@
             <div class="dz75-46 <%= rb.freeBet ? 'rw-claim' : 'rw-gray' %>"><%= rb.freeBet ? t.claim_reward : t.fb_claim %></div>
           </a>
 
-          <a class="dz75-43 rw-hl" href="/profile/periodic">
+          <a class="dz75-43 rw-hl" href="/profile/periodic" data-rm2="weekly">
             <% if (rb.periodic) { %><span class="rw-dot" data-rw="periodic"></span><% } %>
             <div class="im76-5">🗓️</div>
             <div class="im76-6">
@@ -327,7 +327,15 @@
             <div class="dz75-46 <%= rb.periodic ? 'rw-claim' : 'rw-gray' %>"><%= rb.periodic ? t.claim_reward : '→' %></div>
           </a>
 
-          <a class="dz75-43 rw-hl" href="/profile/missions">
+          <a class="dz75-43 rw-hl" href="/profile/periodic" data-rm2="monthly">
+            <div class="im76-5">🗓️</div>
+            <div class="im76-6">
+              <div class="dz75-44"><%= t.rm_mo_title %></div>
+            </div>
+            <div class="dz75-46">→</div>
+          </a>
+
+          <a class="dz75-43 rw-hl" href="/profile/missions" data-rm2="missions">
             <% if (rb.missions) { %><span class="rw-dot" data-rw="missions"></span><% } %>
             <div class="im76-5">🎯</div>
             <div class="im76-6">
@@ -336,7 +344,7 @@
             <div class="dz75-46 <%= rb.missions ? 'rw-claim' : 'rw-gray' %>"><%= rb.missions ? t.claim_reward : '→' %></div>
           </a>
 
-          <a class="dz75-43 rw-hl" href="/profile/cashback">
+          <a class="dz75-43 rw-hl" href="/profile/cashback" data-rm2="cashback">
             <% if (rb.cashback) { %><span class="rw-dot" data-rw="cashback"></span><% } %>
             <div class="im76-5">💸</div>
             <div class="im76-6">
@@ -345,10 +353,18 @@
             <div class="dz75-46 <%= rb.cashback ? 'rw-claim' : 'rw-gray' %>"><%= rb.cashback ? t.claim_reward : '→' %></div>
           </a>
 
-          <a class="dz75-43" href="/profile/contest">
-            <div class="im76-5">🏆</div>
+          <a class="dz75-43" href="/profile/contest" data-rm2="contest">
+            <div class="im76-5">🤝</div>
             <div class="im76-6">
               <div class="dz75-44"><%= t.ct_title %></div>
+            </div>
+            <div class="dz75-46">→</div>
+          </a>
+
+          <a class="dz75-43" href="/tournaments" data-rm2="tournaments">
+            <div class="im76-5">🏆</div>
+            <div class="im76-6">
+              <div class="dz75-44"><%= t.rm_tn_title %></div>
             </div>
             <div class="dz75-46">→</div>
           </a>
@@ -397,9 +413,12 @@
   <% } %>
 
 </div>
+<%- include('../partials/reward-fab') %>
 <%- include('../partials/bottom-nav') %>
 
 <% if (reward) { %>
+<%- include('../partials/reward-modal-assets') %>
+<script src="/js/reward-flows.js"></script>
 <script src="/js/views/profile-rewards.js"></script>
 <% } %>
 
