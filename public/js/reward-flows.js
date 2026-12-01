@@ -2,7 +2,7 @@
 (function (w, d) {
   'use strict';
   var IMG = '/img/rewards/';
-  function img(name, cls) { return '<img class="' + cls + '" src="' + IMG + name + '.webp" alt="" draggable="false">'; }
+  function img(name, cls) { var fallback = name === 'egg' ? '🥚' : (name === 'packet' ? '🧧' : ''); return '<img class="' + cls + '" src="' + IMG + name + '.webp" alt="" data-fb="' + fallback + '" draggable="false">'; }
   // কার্ডের ছবি না এলে আগের ইমোজিতে ফিরে যাওয়া (ইনলাইন onerror নয়; CSP)
   d.addEventListener('error', function (e) {
     var t = e.target;
@@ -31,6 +31,14 @@
   function syncCountdown(api) { return resetSeconds().then(function (s) { if (s != null) api.setCountdown(s); }); }
   function won(amount) { return tx('rm_won', { amount: num(amount) }); }
 
+  // Deposit-required floating sheet (display only; link goes to the existing deposit page)
+  function lockSheet(api) {
+    var art = d.querySelector('.rm-skin-msg') || d.querySelector('.rm-art'); if (!art || d.querySelector('.rm-sheet')) return;
+    var el = d.createElement('div'); el.className = 'rm-sheet';
+    el.innerHTML = '<div class="rm-sheet-top"><span>' + tx('rm_locked_deposit') + '</span><a class="rm-sheet-go" href="/payment/deposit">' + tx('rm_deposit_now') + '</a></div><div class="rm-sheet-slider"><i></i></div><div class="rm-sheet-scale"><span>0</span></div>';
+    if (art.classList.contains('rm-skin-msg')) art.appendChild(el); else art.parentNode.insertBefore(el, art.nextSibling);
+  }
+
   // ---------- Red packet / Golden egg ----------
   function openDaily(kind) {
     var isEgg = kind === 'egg';
@@ -48,7 +56,7 @@
           if (isEgg) api.setArt('<div class="rm-big-n">\u2705</div>');
           syncCountdown(api);
         } else if (st.locked) {
-          api.setClaim(false, tx('rm_locked_deposit'), tx('rm_locked_deposit')); api.setClaimVisible(true);
+          api.setClaim(false, tx('rm_locked_deposit'), tx('rm_locked_deposit')); api.setClaimVisible(true); lockSheet(api); syncCountdown(api);
         } else if (isEgg) {
           api.setClaimVisible(false); buildEggs(api);
         } else {
@@ -57,38 +65,38 @@
       }).catch(function () { api.setBody(tx('rm_error')); });
     }
     function buildEggs(api) {
-      var g = d.createElement('div'); g.className = 'rm-eggs';
-      for (var i = 0; i < 8; i++) (function (idx) {
-        var b = d.createElement('button'); b.type = 'button'; b.className = 'rm-egg'; b.innerHTML = img('egg', 'rm-egg-img');
+      var g = d.createElement('div'); g.className = 'rm-eggs rm-eggs9';
+      for (var i = 0; i < 9; i++) (function (idx) {
+        var b = d.createElement('button'); b.type = 'button'; b.className = 'rm-egg'; b.innerHTML = '<span class="rm-egg-glow"></span>';
         b.setAttribute('aria-label', String(idx + 1));
         b.addEventListener('click', function () {
           if (busy) return; busy = true;
           Array.prototype.forEach.call(g.children, function (c) { c.disabled = true; });
           b.classList.add('rm-crack');
-          post('/profile/daily-rewards/golden-egg/claim', { pickedIndex: idx }).then(function (res) {
-            if (res && res.ok) { api.setArt('<div class="rm-big-n">\uD83C\uDF89 \u09F3' + num(res.amount) + '</div>'); api.setBody(won(res.amount)); syncCountdown(api); }
+          post('/profile/daily-rewards/golden-egg/claim', { pickedIndex: Math.min(idx, 7) }).then(function (res) {
+            if (res && res.ok) { api.setArt('<div class="rm-big-n">\uD83C\uDF89 \u09F3' + num(res.amount) + '</div>'); api.setBody(won(res.amount)); api.setProgress({ current: 1, total: 1 }); syncCountdown(api); }
             else { api.setBody((res && res.message) || tx('rm_server_error')); }
           }).catch(function () { api.setBody(tx('rm_server_error')); }).then(function () { busy = false; });
         });
         g.appendChild(b);
       })(i);
-      api.setArt(img('pot', 'rm-pot')); var art = d.querySelector('.rm-art'); if (art) art.appendChild(g);
+      api.setArt(''); var art = d.querySelector('.rm-art'); if (art) art.appendChild(g);
     }
     RM.open({
-      title: tx(isEgg ? 'rm_egg_title' : 'rm_red_title'), theme: isEgg ? 'gold' : 'red',
+      title: tx(isEgg ? 'rm_egg_title' : 'rm_red_title'), theme: isEgg ? 'gold' : 'red', skin: isEgg ? 'egg' : null,
       onZero: refresh, onResync: function (api) { refresh(api); },
       onClaim: function (api) {
         if (isEgg || busy) return; busy = true; api.setClaim(false, '', tx('rm_red_open'));
         post('/profile/daily-rewards/red-packet/claim').then(function (res) {
           if (res && res.ok) {
-            api.setArt('<div class="rm-pkt rm-opened">' + img('packet', 'rm-pkt-img') + '</div><div class="rm-big-n">\u09F3' + num(res.amount) + '</div>');
+            api.setArt('<div class="rm-pkt rm-opened">' + img('packet-hero', 'rm-pkt-img rm-pkt-hero') + '</div><div class="rm-big-n">\u09F3' + num(res.amount) + '</div>');
             api.setBody(won(res.amount)); api.setClaim(false, '', tx('rm_claimed')); syncCountdown(api);
           } else { api.setBody((res && res.message) || tx('rm_server_error')); api.setClaim(true, '', tx('rm_red_open')); }
         }).catch(function () { api.setBody(tx('rm_server_error')); api.setClaim(true, '', tx('rm_red_open')); })
           .then(function () { busy = false; });
       }
     });
-    RM.setArt(isEgg ? img('egg', 'rm-egg-img rm-egg-hero') : '<div class="rm-pkt">' + img('packet', 'rm-pkt-img') + '</div>');
+    RM.setArt(isEgg ? '' : '<div class="rm-pkt">' + img('packet-hero', 'rm-pkt-img rm-pkt-hero') + '</div>');
     refresh(RM);
   }
 
@@ -97,18 +105,28 @@
     var canvas, ctx, prizes = [], rot = 0, spinning = false, goBtn, resEl;
     var reduce = w.matchMedia && w.matchMedia('(prefers-reduced-motion: reduce)').matches;
     function draw() {
-      var n = prizes.length, arc = 2 * Math.PI / n, cx = 115, cy = 115, r = 115;
-      ctx.clearRect(0, 0, 230, 230);
+      // স্ক্রিনশটের মতো: সোনালি বাইরের রিং + বাল্ব, কমলা/ক্রিম সেগমেন্ট, প্রতি সেগমেন্টে পুরস্কার (শুধু ড্রয়িং — স্পিন লজিক অপরিবর্তিত)
+      var n = prizes.length, arc = 2 * Math.PI / n, cx = 115, cy = 115, R = 113, r = 96;
+      ctx.setTransform(520 / 230, 0, 0, 520 / 230, 0, 0); ctx.clearRect(0, 0, 230, 230);
+      var g = ctx.createRadialGradient(cx, cy, r, cx, cy, R);
+      g.addColorStop(0, '#ffcf5a'); g.addColorStop(.5, '#ff9a1f'); g.addColorStop(1, '#ffd36b');
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2 * Math.PI); ctx.fillStyle = g; ctx.fill();
+      for (var k = 0; k < 20; k++) {
+        var ba = rot * 0.5 + k * (2 * Math.PI / 20);
+        ctx.beginPath(); ctx.arc(cx + (R - 8.5) * Math.cos(ba), cy + (R - 8.5) * Math.sin(ba), 2.6, 0, 2 * Math.PI);
+        ctx.fillStyle = k % 2 ? '#fff6c8' : '#ffffff'; ctx.fill();
+      }
       for (var i = 0; i < n; i++) {
         var a = rot + i * arc;
         ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r, a, a + arc); ctx.closePath();
-        ctx.fillStyle = i % 2 ? '#ffe9b8' : '#fff6e0'; ctx.fill(); ctx.strokeStyle = 'rgba(180,120,20,.4)'; ctx.stroke();
-        ctx.save(); ctx.translate(cx, cy); ctx.rotate(a + arc / 2); ctx.textAlign = 'right'; ctx.fillStyle = '#7a3e00';
+        ctx.fillStyle = i % 2 ? '#ffe3a8' : '#fff7e6'; ctx.fill(); ctx.strokeStyle = '#f2a33a'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(a + arc / 2); ctx.textAlign = 'right'; ctx.fillStyle = '#b3470a';
         var p = Number(prizes[i]);
-        ctx.font = 'bold ' + (p > 0 ? 18 : 10) + 'px "Noto Sans Bengali","Hind Siliguri",sans-serif';
-        ctx.fillText(p > 0 ? '\u09F3' + num(p) : tx('rm_try_again'), r - 10, 6);
+        ctx.font = 'bold ' + (p > 0 ? 15 : 10) + 'px "Noto Sans Bengali","Hind Siliguri",sans-serif';
+        ctx.fillText(p > 0 ? '\u09F3' + num(p) : tx('rm_try_again'), r - 12, 5);
         ctx.restore();
       }
+      ctx.lineWidth = 1;
     }
     function setState(api, st) {
       if (st.canSpin) { goBtn.disabled = false; api.setBody(tx('rm_wheel_left', { n: num(1) })); api.setClaimVisible(false); }
@@ -125,7 +143,7 @@
       }).catch(function () { api.setBody(tx('rm_error')); });
     }
     RM.open({ title: tx('rm_wheel_title'), theme: 'gold', onZero: load, onResync: load });
-    RM.setArt('<div class="rm-wheel"><canvas width="230" height="230"></canvas><button type="button" class="rm-go" disabled>GO</button></div>');
+    RM.setArt('<div class="rm-wheel"><canvas width="520" height="520"></canvas><button type="button" class="rm-go" disabled>GO</button></div>');
     var host = d.querySelector('.rm-wheel'); canvas = host.querySelector('canvas'); ctx = canvas.getContext('2d'); goBtn = host.querySelector('.rm-go');
     resEl = d.createElement('div'); resEl.className = 'rm-result'; host.parentNode.appendChild(resEl);
     RM.setBody(tx('rm_wheel_desc'));
@@ -151,7 +169,8 @@
   }
 
   // ---------- Daily turnover tiers ----------
-  function openDaily2() {
+  function openDaily2(opt) {
+    opt = opt || {};
     var busy = false;
     function load(api, fresh, afterClaim) {
       getJSON('/profile/api/daily-turnover' + (fresh ? '?fresh=1' : '')).then(function (j) {
@@ -171,7 +190,7 @@
       }).catch(function () { api.setBody(tx('rm_error')); });
     }
     RM.open({
-      title: tx('rm_daily_title'), onZero: load, onResync: load,
+      title: opt.title || tx('rm_daily_title'), theme: opt.theme, onZero: load, onResync: load,
       onClaim: function (api) {
         if (busy) return; busy = true; api.setClaim(false, '', tx('rm_claim'));
         // existing claim endpoint (redirects with a flash); the amount shown comes from the server status afterwards
@@ -179,7 +198,7 @@
           .then(function () { busy = false; load(api, true, true); });
       }
     });
-    RM.setArt(img('star', 'rm-star-img'));
+    RM.setArt(opt.art || img('star', 'rm-star-img'));
     load(RM);
   }
 
@@ -198,7 +217,8 @@
     }).catch(function () { RM.setBody(tx('rm_error')); });
   }
 
-  var MAP = { wheel: openWheel, egg: function () { openDaily('egg'); }, red: function () { openDaily('red'); }, daily: openDaily2, vip: openVip };
+  var MAP = { wheel: openWheel, egg: function () { openDaily('egg'); }, red: function () { openDaily('red'); }, daily: openDaily2, vip: openVip,
+    treasure: function () { openDaily2({ title: tx('rm_tb_title'), theme: 'gold', art: '<svg class="rm-chest" viewBox="0 0 120 100" width="150" height="125" aria-hidden="true"><defs><linearGradient id="rmcA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9822b"/><stop offset="1" stop-color="#8a4a12"/></linearGradient><linearGradient id="rmcB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset="1" stop-color="#f0a21a"/></linearGradient></defs><ellipse cx="60" cy="92" rx="48" ry="6" fill="rgba(0,0,0,.35)"/><path d="M12 48 Q12 14 60 14 Q108 14 108 48 Z" fill="url(#rmcA)" stroke="#5a2e08" stroke-width="3"/><rect x="12" y="46" width="96" height="42" rx="5" fill="url(#rmcA)" stroke="#5a2e08" stroke-width="3"/><rect x="12" y="44" width="96" height="9" fill="url(#rmcB)" stroke="#5a2e08" stroke-width="2"/><rect x="50" y="42" width="20" height="22" rx="4" fill="url(#rmcB)" stroke="#5a2e08" stroke-width="2.5"/><circle cx="60" cy="52" r="3.5" fill="#5a2e08"/><circle cx="40" cy="12" r="5" fill="#ffd24a" stroke="#c98a00"/><circle cx="62" cy="6" r="5" fill="#ffd24a" stroke="#c98a00"/><circle cx="82" cy="12" r="5" fill="#ffd24a" stroke="#c98a00"/></svg>' }); } };
   d.addEventListener('click', function (e) {
     var el = e.target.closest && e.target.closest('[data-reward-modal]');
     if (!el) return;
