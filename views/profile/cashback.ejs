@@ -1,4 +1,5 @@
 <%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/reward-pages.css">
 <style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
@@ -51,18 +52,24 @@
     <h1 class="dz56-3">💸 <%= t('cb_title') %></h1>
   </div>
 
-  <!-- ব্যানার -->
-  <div class="dz56-4">
-    <div class="im57-2">💸</div>
-    <div class="dz56-5"><%= t('cb_daily') %></div>
-    <div class="dz56-6">
-      <%= t('cb_daily_desc') %>
-    </div>
-  </div>
-
   <% if (cashback) { %>
-    <div class="dz56-7"><%= t('cb_yesterday').replace('{date}', cashback.yesterday) %></div>
-
+    <div class="rw-tabs rb-tabs" role="tablist">
+      <button class="mtab" role="tab" data-tab="mine"><%= t('rb_tab_mine') %></button>
+      <button class="mtab" role="tab" data-tab="history"><%= t('rb_tab_history') %></button>
+    </div>
+    <% var rbNum = function (n) { return Number(n || 0).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+       var rbBy = cashback.byCategory;
+       var rbTotal = ['sports','casino','live'].reduce(function (a, k) { return a + Number(rbBy[k].amount || 0); }, 0);
+       var rbAnyAvail = ['sports','casino','live'].some(function (k) { return rbBy[k].available; }); %>
+    <div class="mtab-panel" data-panel="mine">
+    <div class="rb-row"><span class="rb-lab rb-c1"><%= t('cb_date_label') %></span><span class="rb-val"><%= cashback.yesterday %></span><span class="rb-end rb-c6"></span></div>
+    <div class="rb-row"><span class="rb-lab rb-c2"><%= t('rb_slot') %></span><span class="rb-val"><%= rbNum(rbBy.casino.amount) %></span><span class="rb-end rb-c2"></span></div>
+    <div class="rb-row"><span class="rb-lab rb-c3"><%= t('rb_live') %></span><span class="rb-val"><%= rbNum(rbBy.live.amount) %></span><span class="rb-end rb-c3"></span></div>
+    <div class="rb-row"><span class="rb-lab rb-c4"><%= t('rb_poker') %></span><span class="rb-val"><%= rbNum(0) %></span><span class="rb-end rb-c4"></span></div>
+    <div class="rb-row"><span class="rb-lab rb-c5"><%= t('rb_sport') %></span><span class="rb-val"><%= rbNum(rbBy.sports.amount) %></span><span class="rb-end rb-c5"></span></div>
+    <div class="rb-row"><span class="rb-lab rb-c6"><%= t('rb_fish') %></span><span class="rb-val"><%= rbNum(0) %></span><span class="rb-end rb-c6"></span></div>
+    <div class="rb-row"><span class="rb-lab rb-c7"><%= t('cb_total_label') %></span><span class="rb-val"><%= rbNum(rbTotal) %></span><span class="rb-end rb-c7"></span></div>
+    <% if (!rbAnyAvail) { %><button type="button" class="rb-claim" disabled><%= t('rb_claim') %></button><% } %>
     <% ['sports','casino','live'].forEach(function(cat) { var c = cashback.byCategory[cat]; %>
     <div class="dz56-8">
       <div class="im57-3">
@@ -92,6 +99,8 @@
     </div>
     <% }); %>
 
+    </div>
+    <div class="mtab-panel" data-panel="history" style="display:none;">
     <!-- সাপ্তাহিক/মাসিক সামারি -->
     <div class="dz56-18">
       <div class="dz56-19">📊 <%= t('cb_summary') %></div>
@@ -105,6 +114,9 @@
       </div>
     </div>
 
+    </div>
+    <div class="rb-note">ⓘ <%= t('rb_note') %></div>
+    <script src="/js/views/profile-cashback-tabs.js"></script>
     <p class="dz56-23">
       ⏰ <%= t('cb_info_daily') %><br>
       <%= t('cb_info_formula') %>
