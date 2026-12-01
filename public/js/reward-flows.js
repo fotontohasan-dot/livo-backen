@@ -31,6 +31,14 @@
   function syncCountdown(api) { return resetSeconds().then(function (s) { if (s != null) api.setCountdown(s); }); }
   function won(amount) { return tx('rm_won', { amount: num(amount) }); }
 
+  // Deposit-required floating sheet (display only; link goes to the existing deposit page)
+  function lockSheet(api) {
+    var art = d.querySelector('.rm-art'); if (!art || d.querySelector('.rm-sheet')) return;
+    var el = d.createElement('div'); el.className = 'rm-sheet';
+    el.innerHTML = '<div class="rm-sheet-top"><span>' + tx('rm_locked_deposit') + '</span><a class="rm-sheet-go" href="/payment/deposit">' + tx('rm_deposit_now') + '</a></div><div class="rm-sheet-slider"><i></i></div><div class="rm-sheet-scale"><span>0</span></div>';
+    art.parentNode.insertBefore(el, art.nextSibling);
+  }
+
   // ---------- Red packet / Golden egg ----------
   function openDaily(kind) {
     var isEgg = kind === 'egg';
@@ -48,7 +56,7 @@
           if (isEgg) api.setArt('<div class="rm-big-n">\u2705</div>');
           syncCountdown(api);
         } else if (st.locked) {
-          api.setClaim(false, tx('rm_locked_deposit'), tx('rm_locked_deposit')); api.setClaimVisible(true);
+          api.setClaim(false, tx('rm_locked_deposit'), tx('rm_locked_deposit')); api.setClaimVisible(true); lockSheet(api);
         } else if (isEgg) {
           api.setClaimVisible(false); buildEggs(api);
         } else {
@@ -57,7 +65,7 @@
       }).catch(function () { api.setBody(tx('rm_error')); });
     }
     function buildEggs(api) {
-      var g = d.createElement('div'); g.className = 'rm-eggs';
+      var g = d.createElement('div'); g.className = 'rm-eggs rm-eggs9';
       for (var i = 0; i < 9; i++) (function (idx) {
         var b = d.createElement('button'); b.type = 'button'; b.className = 'rm-egg'; b.innerHTML = img('egg', 'rm-egg-img');
         b.setAttribute('aria-label', String(idx + 1));
@@ -72,7 +80,7 @@
         });
         g.appendChild(b);
       })(i);
-      api.setArt(img('pot', 'rm-pot')); var art = d.querySelector('.rm-art'); if (art) art.appendChild(g);
+      api.setArt(img('pot', 'rm-pot')); api.setArtMode && api.setArtMode('eggs'); var art = d.querySelector('.rm-art'); if (art) art.appendChild(g);
     }
     RM.open({
       title: tx(isEgg ? 'rm_egg_title' : 'rm_red_title'), theme: isEgg ? 'gold' : 'red',
@@ -81,14 +89,14 @@
         if (isEgg || busy) return; busy = true; api.setClaim(false, '', tx('rm_red_open'));
         post('/profile/daily-rewards/red-packet/claim').then(function (res) {
           if (res && res.ok) {
-            api.setArt('<div class="rm-pkt rm-opened">' + img('packet', 'rm-pkt-img') + '</div><div class="rm-big-n">\u09F3' + num(res.amount) + '</div>');
+            api.setArt('<div class="rm-pkt rm-opened">' + img('packet-hero', 'rm-pkt-img rm-pkt-hero') + '</div><div class="rm-big-n">\u09F3' + num(res.amount) + '</div>');
             api.setBody(won(res.amount)); api.setClaim(false, '', tx('rm_claimed')); syncCountdown(api);
           } else { api.setBody((res && res.message) || tx('rm_server_error')); api.setClaim(true, '', tx('rm_red_open')); }
         }).catch(function () { api.setBody(tx('rm_server_error')); api.setClaim(true, '', tx('rm_red_open')); })
           .then(function () { busy = false; });
       }
     });
-    RM.setArt(isEgg ? img('egg', 'rm-egg-img rm-egg-hero') : '<div class="rm-pkt">' + img('packet', 'rm-pkt-img') + '</div>');
+    RM.setArt(isEgg ? img('egg', 'rm-egg-img rm-egg-hero') : '<div class="rm-pkt">' + img('packet-hero', 'rm-pkt-img rm-pkt-hero') + '</div>');
     refresh(RM);
   }
 
