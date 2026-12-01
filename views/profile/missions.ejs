@@ -44,7 +44,7 @@
   <% } %>
 
   <div class="rw-hero">
-    <a class="dz68-2" href="/profile" aria-label="back">←</a>
+    <a class="dz68-2" href="/profile" data-back aria-label="back">←</a>
     <span class="rw-av"><%= String(user && user.username || '?').charAt(0).toUpperCase() %></span>
     <div><div class="rw-nm"><%= user && user.username %></div><div class="rw-bal">৳ <%= Number(user && user.coins || 0).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %></div></div>
   </div>
