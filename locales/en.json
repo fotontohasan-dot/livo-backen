@@ -3783,5 +3783,6 @@
   "rb_note": "Note: the data above is based on GMT + 8",
   "cb_date_label": "Date",
   "cb_total_label": "Total",
-  "rm_tb_title": "Treasure box"
+  "rm_tb_title": "Treasure box",
+  "rb_title": "Rebate"
 }

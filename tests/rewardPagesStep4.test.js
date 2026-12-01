@@ -37,6 +37,8 @@ describe('ধাপ ৪ UI', () => {
     expect(res.status).toBe(200);
     expect(res.text).toContain('rw-tabs');
     expect(res.text).toContain('rb-');
+    expect(res.text).toContain('rb-wrap');
+    expect(res.text).toContain('class="rb-claim"');
   });
 
   test('আমার পুরস্কার: ট্রেজার ভাসমান বাটন (প্রমোশনে আর নেই)', async () => {
