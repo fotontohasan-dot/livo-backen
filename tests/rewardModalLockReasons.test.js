@@ -1,7 +1,7 @@
 // সোনার ডিম লক বার্তা (ইচ্ছাকৃত লক, বাগ নয়) ও দৈনিক টার্নওভার ক্লেইম নাকচের কারণ
 const fs = require('fs');
 const path = require('path');
-const { JSDOM } = require('jsdom');
+const { JSDOM } = require('./helpers/jsdomTrack');
 const { pool } = require('../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone } = require('./helpers/app');
 

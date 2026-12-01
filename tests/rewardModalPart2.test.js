@@ -2,7 +2,7 @@
 // মোডাল লোড, সার্ভার-সেকেন্ড কাউন্টডাউন, বন্ধ/ESC, ধূসর বাটনে API কল নেই, সার্ভারের অঙ্কের সঙ্গে হুবহু মিল
 const fs = require('fs');
 const path = require('path');
-const { JSDOM } = require('jsdom');
+const { JSDOM } = require('./helpers/jsdomTrack');
 
 const root = path.join(__dirname, '..');
 const modalSrc = fs.readFileSync(path.join(root, 'public/js/reward-modal.js'), 'utf8');
