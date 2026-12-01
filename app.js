@@ -757,6 +757,12 @@ app.use((req, res, next) => {
   res.locals.t = new Proxy(t_func, {
     get: (target, prop) => translations[lang][prop] || prop
   });
+  // পুরস্কার মোডালের লেবেল (rm_*): t একটা Proxy, তাই টেমপ্লেটে Object.keys(t) খালি আসে। এখানে
+  // সরাসরি অনুবাদ টেবিল থেকে rm_ কী-গুলো বের করা হয় (views/partials/reward-modal-assets.ejs ব্যবহার করে)।
+  res.locals.rmLabels = Object.keys(translations[lang]).reduce((acc, k) => {
+    if (k.indexOf('rm_') === 0) acc[k] = translations[lang][k];
+    return acc;
+  }, {});
   // রুট হ্যান্ডলারের জন্য একই অনুবাদক। res.locals.t শুধু টেমপ্লেটে পাওয়া যায়, কিন্তু
   // req.flash()/res.json()-এর মেসেজগুলো রুটেই তৈরি হয় — সেগুলো যেন ইউজারের নির্বাচিত
   // ভাষায় যায়, তাই req.t() যোগ করা হলো। ব্যবহার: req.flash('success', req.t('key'))
