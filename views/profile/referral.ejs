@@ -1,4 +1,5 @@
 <%- include('../partials/head') %>
+<link rel="stylesheet" href="/css/reward-pages.css">
 <style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
@@ -58,9 +59,11 @@
     <h1 class="dz76-3"><%= t.invite_friends_title %></h1>
   </div>
 
-  <!-- ব্যানার: একটাই সরল বাক্য -->
-  <div class="dz76-4">
-    <div class="im77-2">🎁</div>
+  <!-- আয়ের লক্ষ্য -->
+  <div class="eg-goal">
+    <div class="im77-2">🏆</div>
+    <h3><%= t('eg_title') %></h3>
+    <div class="eg-amt">৳ <%= fmtN(stats.totalEarnings) %></div>
     <div class="dz76-5"><%= t.refer_and_earn %></div>
     <div class="dz76-6"><%= t('ref_tagline') %></div>
   </div>
@@ -83,19 +86,19 @@
 
   <!-- পরিসংখ্যান -->
   <div class="rf1-grid4">
-    <div class="dz76-7">
+    <div class="dz76-7 eg-tile eg-a">
       <div class="dz76-8" id="ref-total"><%= fmtN(stats.totalReferrals) %></div>
       <div class="dz76-9"><%= t.total_referrals %></div>
     </div>
-    <div class="dz76-7">
+    <div class="dz76-7 eg-tile eg-b">
       <div class="dz76-10" id="ref-success"><%= fmtN(stats.successfulReferrals) %></div>
       <div class="dz76-9"><%= t.successful_referrals %></div>
     </div>
-    <div class="dz76-7">
+    <div class="dz76-7 eg-tile eg-c">
       <div class="dz76-8" id="ref-pending"><%= fmtN(stats.pendingReferrals || 0) %></div>
       <div class="dz76-9"><%= t('ref_pending_label') %></div>
     </div>
-    <div class="dz76-7">
+    <div class="dz76-7 eg-tile eg-d">
       <div class="dz76-11" id="ref-earnings"><%= fmtN(stats.totalEarnings) %></div>
       <div class="dz76-9"><%= t.total_earnings %></div>
     </div>
