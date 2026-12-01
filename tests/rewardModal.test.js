@@ -1,7 +1,7 @@
 // পুরস্কার মোডাল: আচরণ-টেস্ট (jsdom) — বন্ধ/ESC, সার্ভার-সেকেন্ড কাউন্টডাউন, ধূসর ক্লেইম, তিন পুরস্কারের ফল
 const fs = require('fs');
 const path = require('path');
-const { JSDOM } = require('jsdom');
+const { JSDOM } = require('./helpers/jsdomTrack');
 
 const root = path.join(__dirname, '..');
 const modalSrc = fs.readFileSync(path.join(root, 'public/js/reward-modal.js'), 'utf8');
