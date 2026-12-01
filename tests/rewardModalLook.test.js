@@ -1,7 +1,7 @@
 // মোডালের নতুন চেহারা: মুকুট, কাউন্টডাউন লেবেল, শতাংশ-বার, ক্লেইম বাটনের অবস্থা
 const fs = require('fs');
 const path = require('path');
-const { JSDOM } = require('jsdom');
+const { JSDOM } = require('./helpers/jsdomTrack');
 
 const root = path.join(__dirname, '..');
 const modalSrc = fs.readFileSync(path.join(root, 'public/js/reward-modal.js'), 'utf8');
