@@ -226,8 +226,7 @@ async function startServer(opts = {}) {
       const server = app.httpServer;
       await new Promise((resolve, reject) => {
         server.once('error', reject);
-        server.listen(PORT, resolve);
-      });
+        server.listen(PORT, '0.0.0.0', resolve);
       console.log(`✅ Server running on port ${PORT}`);
       // Step 3: heartbeat (env ফ্ল্যাগ + breaker অবস্থা) — Integrations পেজে web কলামের উৎস
       try { require('./services/integrationStatus').startHeartbeat(role === 'all' ? 'all' : 'web'); } catch (e) { console.warn('heartbeat start failed:', e.message); }
