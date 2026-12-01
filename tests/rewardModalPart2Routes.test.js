@@ -137,15 +137,22 @@ describe('কিছু লেখে না', () => {
 });
 
 describe('পাতা ও পুরোনো রুট', () => {
-  test('/promotions: নতুন সাতটি কার্ড, flows2 স্ক্রিপ্ট ও লেবেল; পুরোনো পাঁচটি কার্ড + ট্রেজার বক্স বাটন অক্ষুণ্ণ', async () => {
-    // ছয়টি: লাকি হুইল, সোনার ডিম, লাল খাম, দৈনিক টার্নওভার, ভিআইপি + ভাসমান ট্রেজার বক্স বাটন
-    const res = await freshRequest().get('/promotions');
+  test('/profile/rewards: প্রতিটি পুরস্কার নিজের নির্দিষ্ট সারিতে মোডাল হুক নিয়ে বসেছে', async () => {
+    const { agent } = await makeUserAgent();
+    const res = await agent.get('/profile/rewards');
     expect(res.status).toBe(200);
-    expect((res.text.match(/data-reward-modal=/g) || []).length).toBe(6);
-    expect((res.text.match(/data-rm2=/g) || []).length).toBe(7);
+    const rm2 = (res.text.match(/data-rm2="([a-z]+)"/g) || []).map((s) => s.slice(10, -1)).sort();
+    expect(rm2).toEqual(['cashback', 'contest', 'freebet', 'missions', 'monthly', 'tournaments', 'weekly']);
+    // প্রতিটি হুক তার আগের পাতার লিংক ধরে রেখেছে (JS বন্ধ থাকলে সেই পাতায় যায়)
+    ['/profile/freebet', '/profile/cashback', '/profile/periodic', '/profile/missions', '/profile/contest', '/tournaments']
+      .forEach((h) => expect(res.text).toContain('href="' + h + '"'));
     expect(res.text).toContain('/js/reward-flows2.js');
     expect(res.text).toContain('id="rm-labels"');
     expect(res.text).toContain('rm_fb_title');
+  });
+  test('/promotions-এ flows2 হুক নেই', async () => {
+    const res = await freshRequest().get('/promotions');
+    expect((res.text.match(/data-rm2=/g) || []).length).toBe(0);
   });
   test('/tournaments-এ মোডাল বাটন ও স্ক্রিপ্ট; লগইন করা ইউজারের /tournaments/api/list HTML নয়, JSON', async () => {
     const res = await freshRequest().get('/tournaments');

@@ -39,8 +39,10 @@ describe('ধাপ ৪ UI', () => {
     expect(res.text).toContain('rb-');
   });
 
-  test('প্রমোশন: ট্রেজার ভাসমান বাটন', async () => {
-    const res = await agent.get('/promotions');
+  test('আমার পুরস্কার: ট্রেজার ভাসমান বাটন (প্রমোশনে আর নেই)', async () => {
+    const promo = await agent.get('/promotions');
+    expect(promo.text).not.toContain('data-reward-modal="treasure"');
+    const res = await agent.get('/profile/rewards');
     expect(res.text).toContain('rm-fab');
     expect(res.text).toContain('data-reward-modal="treasure"');
   });
