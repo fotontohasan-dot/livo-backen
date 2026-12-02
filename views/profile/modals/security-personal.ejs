@@ -1,0 +1,19 @@
+<div class="pm-frag" data-pm-title="🪪 <%= t('sec_personal_info_title') %>">
+  <div class="pm-msgs" data-pm-msgs aria-live="polite"></div>
+  <form class="pm-form pm-personal" action="/profile/update-personal" method="POST" data-pm-form data-pm-reload="security-personal">
+    <input type="hidden" name="_csrf" value="<%= locals.csrfToken %>">
+    <label class="pm-label"><%= t.username_fixed %>
+      <input class="pm-input" type="text" value="<%= user.username %>" disabled>
+    </label>
+    <label class="pm-label"><%= t.email %>
+      <input class="pm-input" type="email" value="<%= user.email %>" disabled>
+    </label>
+    <label class="pm-label"><%= t.full_name %>
+      <input class="pm-input" type="text" name="full_name" value="<%= user.full_name || '' %>" placeholder="<%= t.full_name_placeholder %>" autocomplete="name">
+    </label>
+    <label class="pm-label"><%= t.phone %>
+      <input class="pm-input" type="text" name="phone" value="<%= user.phone || '' %>" placeholder="01XXXXXXXXX" autocomplete="tel">
+    </label>
+    <button type="submit" class="pm-btn pm-btn-gold pm-wide"><%= t.update_info %></button>
+  </form>
+</div>

@@ -207,7 +207,7 @@ describe('স্ট্যাটিক: হুক-তালিকা ও ওয�
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
 
   test('রুটের ফ্র্যাগমেন্ট-তালিকা (সর্টেড)', () => {
-    expect(routeKeys()).toEqual(['app-download', 'badges', 'cards', 'claim-center', 'feedback', 'login-history', 'loyalty', 'referral', 'responsible', 'share', 'streak', 'support', 'vip']);
+    expect(routeKeys()).toEqual(['app-download', 'badges', 'cards', 'claim-center', 'feedback', 'login-history', 'loyalty', 'referral', 'responsible', 'security-personal', 'share', 'streak', 'support', 'vip']);
   });
 
   test('ভিউয়ের প্রতিটা data-pm মান রুটে আছে; প্রতিটা ফ্র্যাগমেন্টের টেমপ্লেট আছে', () => {
