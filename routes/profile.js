@@ -1345,6 +1345,15 @@ const PM_FRAGMENTS = {
       catch (err) { console.error('loyalty modal error:', err.message); return { loyalty: null, vip: null }; }
     }
   },
+  cards: {
+    load: async (req) => {
+      // /profile/cards পেজের হুবহু একই কোয়েরি; wallet_kind কলাম না থাকলেও crash নয়
+      try {
+        const result = await pool.query('SELECT * FROM bank_cards WHERE user_id = $1 ORDER BY created_at DESC', [req.session.user.id]);
+        return { cards: result.rows.filter((c) => c.wallet_kind !== 'crypto'), cryptoCards: result.rows.filter((c) => c.wallet_kind === 'crypto') };
+      } catch (err) { console.error('cards modal error:', err.message); return { cards: [], cryptoCards: [], loadError: true }; }
+    }
+  },
   'app-download': { load: async () => ({}) },
   support: { load: async () => ({}) },
   'claim-center': { load: async () => ({}) }

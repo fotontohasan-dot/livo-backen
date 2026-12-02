@@ -11,7 +11,7 @@ async function makeUserAgent() {
   return { agent, username };
 }
 
-const NAMES = ['streak', 'badges', 'vip', 'login-history', 'app-download', 'support', 'claim-center', 'referral', 'feedback', 'share', 'responsible', 'loyalty'];
+const NAMES = ['streak', 'badges', 'vip', 'login-history', 'app-download', 'support', 'claim-center', 'referral', 'feedback', 'share', 'responsible', 'loyalty', 'cards'];
 
 describe('GET /profile/modal/:name', () => {
   let agent;

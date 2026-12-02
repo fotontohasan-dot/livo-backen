@@ -207,7 +207,7 @@ describe('স্ট্যাটিক: হুক-তালিকা ও ওয�
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
 
   test('রুটের ফ্র্যাগমেন্ট-তালিকা (সর্টেড)', () => {
-    expect(routeKeys()).toEqual(['app-download', 'badges', 'claim-center', 'feedback', 'login-history', 'loyalty', 'referral', 'responsible', 'share', 'streak', 'support', 'vip']);
+    expect(routeKeys()).toEqual(['app-download', 'badges', 'cards', 'claim-center', 'feedback', 'login-history', 'loyalty', 'referral', 'responsible', 'share', 'streak', 'support', 'vip']);
   });
 
   test('ভিউয়ের প্রতিটা data-pm মান রুটে আছে; প্রতিটা ফ্র্যাগমেন্টের টেমপ্লেট আছে', () => {
@@ -487,5 +487,43 @@ describe('স্ট্যাটিক: দায়িত্বশীল গে�
   test('নতুন ক্লাস CSS-এ আছে', () => {
     const css = read('public/css/profile-modal.css');
     ['.pm-btn-danger', '.pm-pos', '.pm-neg', '.pm-center'].forEach((c) => expect(css).toContain(c));
+  });
+});
+
+describe('কার্ড/ওয়ালেট পপআপ ফ্র্যাগমেন্ট', () => {
+  const ejsR = require('ejs');
+  const en = JSON.parse(read('locales/en.json'));
+  const t = (k) => en[k] || k;
+  Object.keys(en).forEach((k) => { t[k] = en[k]; });
+  const render = (data) => ejsR.render(read('views/profile/modals/cards.ejs'), { t, lang: 'en', user: {}, csrfToken: 'TOK', ...data }, { filename: 'x.ejs' });
+
+  test('তালিকা: ই-ওয়ালেট ও ক্রিপ্টো, মোছার ফর্ম পুরনো রুটে, CSRF সহ', () => {
+    const html = render({ cards: [{ id: 7, bank_name: 'bKash', account_number: '017' }], cryptoCards: [{ id: 9, bank_name: 'Bitcoin', account_number: 'bc1x' }] });
+    expect(html).toContain('action="/profile/cards/delete/7"');
+    expect(html).toContain('action="/profile/cards/delete/9"');
+    expect(html).toContain('/images/bkash.png');
+    expect((html.match(/name="_csrf" value="TOK"/g) || []).length).toBeGreaterThanOrEqual(4);
+    expect(html).toContain('data-pm-reload="cards"');
+  });
+
+  test('যোগ ফর্ম: action, wallet_kind ও bank_name/account_number নাম অপরিবর্তিত', () => {
+    const html = render({ cards: [], cryptoCards: [] });
+    expect((html.match(/action="\/profile\/cards\/add" method="POST"/g) || []).length).toBe(2);
+    expect(html).toContain('name="wallet_kind" value="ewallet"');
+    expect(html).toContain('name="wallet_kind" value="crypto"');
+    expect((html.match(/name="bank_name"/g) || []).length).toBe(2);
+    expect((html.match(/name="account_number"/g) || []).length).toBe(2);
+  });
+
+  test('ব্যবহারকারীর ডেটা এস্কেপড; লোড-ব্যর্থ হলে ত্রুটি বার্তা, ফর্ম নয়', () => {
+    const html = render({ cards: [{ id: 1, bank_name: '<img src=x onerror=1>', account_number: '1' }], cryptoCards: [] });
+    expect(html).not.toContain('<img src=x');
+    const bad = render({ cards: [], cryptoCards: [], loadError: true });
+    expect(bad).toContain('role="alert"');
+    expect(bad).not.toContain('/profile/cards/add');
+  });
+
+  test('হোমের হুক ও ফলব্যাক href', () => {
+    expect(read('views/profile/index.ejs')).toContain('href="/profile/cards" data-pm="cards"');
   });
 });

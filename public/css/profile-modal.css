@@ -94,3 +94,12 @@ body.pm-lock{overflow:hidden}
 .pm-item form{margin:0;flex:0 0 auto}
 .pm-chip{font-size:11.5px;opacity:.75}
 select.pm-input{min-height:44px}
+
+/* কার্ড/ওয়ালেট পপআপ */
+.pm-wlogo{width:32px;height:32px;border-radius:8px;object-fit:cover;display:block}
+.pm-del{flex:0 0 auto;position:relative}
+.pm-del summary{list-style:none;cursor:pointer;min-width:44px;padding:8px 12px}
+.pm-del summary::-webkit-details-marker{display:none}
+.pm-del[open]{flex:1 0 100%}
+.pm-del-form{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;font-size:13px}
+.pm-item:has(.pm-del[open]){flex-wrap:wrap}
