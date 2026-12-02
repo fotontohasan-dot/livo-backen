@@ -93,7 +93,7 @@
       <% bets.forEach(function (b) { %>
         <% var sc = b.status === 'won' ? '#10b981' : b.status === 'lost' ? '#ef4444' : '#f59e0b'; %>
         <% var st = b.status === 'won' ? t('hist_won') : b.status === 'lost' ? t('hist_lost') : t('hist_status_pending'); %>
-        <div class="dz72-9">
+        <div class="dz72-9 pm-rowlink" role="button" tabindex="0" data-pm-row="<%= JSON.stringify({ title: (b.team_a && b.team_b) ? (b.team_a + ' vs ' + b.team_b) : (b.title || t('hist_match')), tone: b.status === 'won' ? 'won' : b.status === 'lost' ? 'lost' : 'pending', rows: [[t('mybets_selection'), String(b.runner)], [t('hist_odd'), String(b.odd)], [t('stake_label'), '৳' + b.stake]].concat(b.status === 'won' ? [[t('my_bets_return'), '৳' + Math.floor(b.stake * b.odd)]] : []).concat([[t('status_label'), st], [t('date'), new Date(b.created_at).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD')]]) }) %>">
           <div class="im73-6">
             <div class="dz72-10"><%= b.team_a && b.team_b ? (b.team_a + ' vs ' + b.team_b) : (b.title || t('hist_match')) %></div>
             <div class="hist-bet-status is-<%= b.status === 'won' ? 'won' : b.status === 'lost' ? 'lost' : 'pending' %>"><%= st %></div>
@@ -111,5 +111,6 @@
   </div>
 </div>
 
+<%- include('../partials/profile-modal-assets') %>
 <%- include('../partials/navbar') %>
 <%- include('../partials/bottom-nav') %>

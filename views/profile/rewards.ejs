@@ -163,7 +163,7 @@
 
   <!-- ==================== রেফারেল সামারি ==================== -->
   <% if (typeof referralSummary !== 'undefined' && referralSummary) { %>
-  <a class="rw-row rw-hl rw-ref" href="/profile/referral">
+  <a class="rw-row rw-hl rw-ref" href="/profile/referral" data-pm="referral">
     <div class="im76-5">👥</div>
     <div class="im76-6">
       <div class="dz75-11"><%= t.referral_program %></div>
@@ -238,7 +238,7 @@
 
     <% var ccHas = !!(rewardBadges && Number(rewardBadges.total) > 0); %>
     <div class="rw-cc-wrap">
-      <a class="rf-more rw-cc rw-hl" href="/profile/claim-center">
+      <a class="rf-more rw-cc rw-hl" href="/profile/claim-center" data-pm="claim-center">
         <% if (ccHas) { %><span class="rw-dot" data-rw="claimCenter"></span><% } %>
         <span aria-hidden="true">🎁</span> <%= t('cc_title') %>
       </a>
@@ -344,7 +344,7 @@
             <div class="rw-go <%= rb.loyalty ? 'rw-claim' : 'rw-gray' %>"><%= rb.loyalty ? t.claim_reward : '→' %></div>
           </a>
 
-          <a class="rw-row" href="/profile/streak">
+          <a class="rw-row" href="/profile/streak" data-pm="streak">
             <div class="im76-5">🔥</div>
             <div class="im76-6">
               <div class="dz75-44"><%= t.stk_title %></div>
@@ -463,6 +463,7 @@
 
 <% if (reward) { %>
 <%- include('../partials/reward-modal-assets') %>
+<%- include('../partials/profile-modal-assets') %>
 <script src="/js/reward-flows.js"></script>
 <script src="/js/views/profile-rewards.js"></script>
 <% } %>

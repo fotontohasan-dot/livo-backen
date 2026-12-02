@@ -7,19 +7,19 @@
 
   <% if (transactions && transactions.length > 0) { %>
     <div class="im61-2">
-      <% transactions.forEach(t => { %>
-        <div class="card glass ix60-4">
+      <% transactions.forEach(tx => { %>
+        <div class="card glass ix60-4 pm-rowlink" role="button" tabindex="0" data-pm-row="<%= JSON.stringify({ title: tx.description || tx.type, tone: tx.amount > 0 ? 'won' : 'lost', rows: [[t('type'), String(tx.type)], [t('description'), String(tx.description || '-')], [t('amount'), (tx.amount > 0 ? '+' : '') + tx.amount.toLocaleString()], [t('date'), new Date(tx.created_at).toLocaleString('bn-BD')]] }) %>">
           <div class="im61-3">
             <div class="ix60-5">
-                <%= t.type === 'deposit' ? '💰' : t.type === 'withdraw' ? '💸' : t.type === 'lucky_wheel' ? '🎡' : t.type === 'bet' ? '🎲' : '✨' %>
+                <%= tx.type === 'deposit' ? '💰' : tx.type === 'withdraw' ? '💸' : tx.type === 'lucky_wheel' ? '🎡' : tx.type === 'bet' ? '🎲' : '✨' %>
             </div>
             <div>
-              <div class="dz60-1"><%= t.description || t.type %></div>
-              <div class="dz60-2"><%= new Date(t.created_at).toLocaleDateString('bn-BD') %></div>
+              <div class="dz60-1"><%= tx.description || tx.type %></div>
+              <div class="dz60-2"><%= new Date(tx.created_at).toLocaleDateString('bn-BD') %></div>
             </div>
           </div>
-          <div style="color:<%= t.amount > 0 ? '#10b981' : '#ef4444' %>; font-weight:bold; font-size:16px; font-family: 'Teko', sans-serif;">
-            <%= t.amount > 0 ? '+' : '' %><%= t.amount.toLocaleString() %>
+          <div style="color:<%= tx.amount > 0 ? '#10b981' : '#ef4444' %>; font-weight:bold; font-size:16px; font-family: 'Teko', sans-serif;">
+            <%= tx.amount > 0 ? '+' : '' %><%= tx.amount.toLocaleString() %>
           </div>
         </div>
       <% }) %>
@@ -63,5 +63,6 @@
     </div>
   <% } %>
 </div>
+<%- include('../partials/profile-modal-assets') %>
 <%- include('../partials/bottom-nav') %>
 </body></html>

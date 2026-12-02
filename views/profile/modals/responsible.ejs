@@ -1,0 +1,40 @@
+<% var _loc = (locals.lang === 'en') ? 'en-US' : 'bn-BD'; %>
+<div class="pm-frag" data-pm-title="🛡️ <%= t('rg_title') %>">
+  <div class="pm-msgs" data-pm-msgs aria-live="polite"></div>
+  <% if (locals.loadError) { %><p class="pm-error" role="alert"><%= t.common_stats_load_failed %></p><% } %>
+  <div class="pm-hero">
+    <div class="pm-hero-ico" aria-hidden="true">🛡️</div>
+    <div class="pm-hero-lbl"><%= t('rg_hero_title') %></div>
+    <div class="pm-hero-sub"><%= t('rg_hero_sub') %></div>
+  </div>
+
+  <h3 class="pm-h">💰 <%= t('rg_deposit_limit') %></h3>
+  <p class="pm-sub"><%= t('rg_deposit_limit_desc') %></p>
+  <% if (rg && rg.daily_deposit_limit) { %>
+  <p class="pm-note-card"><%- t('rg_current_limit').replace('{value}', '<strong>' + Number(rg.daily_deposit_limit).toLocaleString(_loc) + '</strong>') %></p>
+  <% } %>
+  <form class="pm-form" action="/profile/responsible/deposit-limit" method="POST" data-pm-form data-pm-reload="responsible">
+    <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+    <input class="pm-input" type="number" name="limit" inputmode="numeric" placeholder="<%= t('rg_limit_placeholder') %>" min="0">
+    <button type="submit" class="pm-btn pm-btn-gold pm-wide"><%= t('rg_set_limit') %></button>
+  </form>
+
+  <h3 class="pm-h">⏸️ <%= t('rg_self_exclusion') %></h3>
+  <p class="pm-sub"><%= t('rg_self_exclusion_desc') %></p>
+  <% if (rg && rg.self_exclude_until && (new Date(rg.self_exclude_until) > new Date())) { %>
+  <p class="pm-msg pm-msg-err"><%= t('rg_excluded_until').replace('{date}', new Date(rg.self_exclude_until).toLocaleDateString(_loc)) %></p>
+  <% } else { %>
+  <%# সফল হলে সার্ভার সেশন শেষ করে /login-এ পাঠায়, তাই এটা সাধারণ (পুরো-পেজ) জমা; data-confirm কনফার্ম মডাল দেখায় %>
+  <form class="pm-form" action="/profile/responsible/self-exclude" method="POST" data-confirm="<%= t('rg_confirm') %>">
+    <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+    <select class="pm-input" name="days" aria-label="<%= t('rg_self_exclusion') %>">
+      <option value="1"><%= t('rg_days_1') %></option>
+      <option value="7"><%= t('rg_days_7') %></option>
+      <option value="30"><%= t('rg_days_30') %></option>
+      <option value="90"><%= t('rg_days_90') %></option>
+    </select>
+    <button type="submit" class="pm-btn pm-btn-danger pm-wide"><%= t('rg_take_break') %></button>
+  </form>
+  <% } %>
+  <p class="pm-sub pm-center"><%= t('rg_footer_warning') %><br><%= t('rg_footer_help') %></p>
+</div>

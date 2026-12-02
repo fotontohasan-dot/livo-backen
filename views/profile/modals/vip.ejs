@@ -1,0 +1,28 @@
+<% var _loc = (locals.lang === 'en') ? 'en-US' : 'bn-BD'; %>
+<% if (vip) { %>
+<div class="pm-frag" data-pm-title="👑 <%= t.vip_program %>">
+  <div class="pm-hero">
+    <div class="pm-hero-ico" aria-hidden="true">👑</div>
+    <div class="pm-hero-lbl"><%= vip.current.name %></div>
+    <div class="pm-hero-sub"><%= t.vip_level %> <%= vip.level %></div>
+  </div>
+  <div class="pm-row"><span><%= t.total_turnover %></span><strong><%= Number(vip.totalTurnover).toLocaleString(_loc) %></strong></div>
+  <div class="pm-bar" role="progressbar" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="<%= vip.progress %>"><i data-pm-w="<%= Math.max(0, Math.min(100, vip.progress / 10)) %>"></i></div>
+  <div class="pm-sub"><%= t.progress_label %> <%= vip.progress %> / <%= t('vip_progress_max') %></div>
+  <% if (vip.next) { %>
+  <p class="pm-note-card"><%= t.next_level %> <strong><%= vip.next.name %></strong> <%= t.need_more %> <strong><%= Number(vip.toNext).toLocaleString(_loc) %></strong> <%= t.turnover_required %></p>
+  <% } else { %><p class="pm-note-card"><%= t.max_vip_reached %></p><% } %>
+  <a class="pm-btn pm-wide" href="/profile/loyalty" data-pm="loyalty">⭐ <%= t('loy_title') %></a>
+  <h3 class="pm-h"><%= t.vip_levels %></h3>
+  <ul class="pm-list">
+    <% vip.levels.forEach(function (l) { var cur = l.level === vip.level; var reached = vip.totalTurnover >= Number(l.min_turnover); %>
+    <li class="pm-item<%= cur ? ' pm-cur' : (reached ? ' pm-on' : '') %>">
+      <span class="pm-item-main"><%= reached ? '✅' : '🔒' %> <%= l.name %> (<%= t.level_paren %> <%= l.level %>)<small><%= t.turnover_label %> <%= Number(l.min_turnover).toLocaleString(_loc) %></small></span>
+      <% if (l.upgrade_bonus > 0) { %><span class="pm-chip pm-chip-gold">+<%= l.upgrade_bonus %> <%= t.upgrade_bonus %></span><% } %>
+    </li>
+    <% }) %>
+  </ul>
+</div>
+<% } else { %>
+<div class="pm-frag" data-pm-title="👑 <%= t.vip_program %>"><p class="pm-error"><%= t.common_stats_load_failed %></p></div>
+<% } %>

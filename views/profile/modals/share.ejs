@@ -1,0 +1,27 @@
+<% var shareUrl = baseUrl + (user && user.referral_code ? '/register?ref=' + user.referral_code : '/'); %>
+<div class="pm-frag" data-pm-title="📤 <%= t('shr_title') %>">
+  <div class="pm-msgs" data-pm-msgs aria-live="polite"></div>
+  <% if (!share) { %><p class="pm-error"><%= t.common_stats_load_failed %></p><% } %>
+  <div class="pm-hero">
+    <div class="pm-hero-ico" aria-hidden="true">📤</div>
+    <div class="pm-hero-lbl"><%= t('shr_heading') %></div>
+    <div class="pm-hero-sub"><%= t('share_daily_pre') %> <%= t('prof_share') %> <%= t('share_daily_post') %> <strong><%= share ? share.bonus : 20 %> <%= t('taka') %></strong><%= t('share_daily_tail') %></div>
+  </div>
+  <h3 class="pm-h"><%= t('shr_where') %></h3>
+  <div class="pm-share">
+    <a class="pm-btn" href="https://wa.me/?text=<%= encodeURIComponent(t('shr_message') + ' ' + shareUrl) %>" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+    <a class="pm-btn" href="https://www.facebook.com/sharer/sharer.php?u=<%= encodeURIComponent(shareUrl) %>" target="_blank" rel="noopener noreferrer">Facebook</a>
+    <a class="pm-btn" href="https://t.me/share/url?url=<%= encodeURIComponent(shareUrl) %>&text=<%= encodeURIComponent(t('shr_message')) %>" target="_blank" rel="noopener noreferrer">Telegram</a>
+    <button type="button" class="pm-btn pm-btn-gold" data-pm-copy="<%= shareUrl %>" data-pm-copied="<%= t('ref_link_copied') %>"><%= t('shr_copy_link') %></button>
+  </div>
+  <div class="pm-copy"><code class="pm-copy-txt"><%= shareUrl %></code></div>
+  <% if (share && share.claimed) { %>
+  <div class="pm-note-card"><strong>✅ <%= t('shr_claimed') %></strong><div><%= t('shr_come_back') %></div></div>
+  <% } else { %>
+  <p class="pm-sub"><%= t('shr_after_share') %></p>
+  <form class="pm-form" action="/profile/share/claim" method="POST" data-pm-form data-pm-reload="share">
+    <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+    <button type="submit" class="pm-btn pm-btn-gold pm-wide">🎁 <%= t('prof_share') %> <%= t('share_claim_bonus') %> (<%= share ? share.bonus : 20 %> <%= t('taka') %>)</button>
+  </form>
+  <% } %>
+</div>
