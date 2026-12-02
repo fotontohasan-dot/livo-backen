@@ -95,7 +95,7 @@
         <div class="cd-item">
           <div class="ic<% if (walletLogo(c.bank_name)) { %> has-logo<% } %>"><% if (walletLogo(c.bank_name)) { %><img src="/images/<%= walletLogo(c.bank_name) %>.png" alt="<%= c.bank_name %>"><% } else { %><i class="fas fa-wallet"></i><% } %></div>
           <div><h3><%= c.bank_name %></h3><p><%= c.account_number %></p></div>
-          <form action="/profile/cards/delete/<%= c.id %>" method="POST" class="card-delete-form">
+          <form action="/profile/cards/delete/<%= c.id %>" method="POST" class="card-delete-form" data-confirm="<%= t.cw_are_you_sure %>" data-confirm-danger>
             <button type="submit" class="del"><i class="far fa-times-circle"></i></button>
           </form>
         </div>
@@ -115,7 +115,7 @@
         <div class="cd-item">
           <div class="ic<% if (walletLogo(c.bank_name)) { %> has-logo<% } %>"><% if (walletLogo(c.bank_name)) { %><img src="/images/<%= walletLogo(c.bank_name) %>.png" alt="<%= c.bank_name %>"><% } else { %><i class="fab fa-bitcoin"></i><% } %></div>
           <div><h3><%= c.bank_name %></h3><p><%= c.account_number %></p></div>
-          <form action="/profile/cards/delete/<%= c.id %>" method="POST" class="card-delete-form">
+          <form action="/profile/cards/delete/<%= c.id %>" method="POST" class="card-delete-form" data-confirm="<%= t.cw_are_you_sure %>" data-confirm-danger>
             <button type="submit" class="del"><i class="far fa-times-circle"></i></button>
           </form>
         </div>
@@ -235,11 +235,7 @@
     if (kC) kC.addEventListener('click', updateLogoPreview);
     updateLogoPreview();
 
-    document.querySelectorAll('.card-delete-form').forEach(function(f){
-      f.addEventListener('submit', function(e){
-        if (!confirm('<%= t.cw_are_you_sure %>')) e.preventDefault();
-      });
-    });
+    // কার্ড মোছার নিশ্চিতকরণ এখন গ্লোবাল data-confirm মডাল (ui-hooks.js) সামলায়
   });
 </script>
 

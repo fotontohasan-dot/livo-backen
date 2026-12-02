@@ -11,14 +11,14 @@
 
   function copyCode() {
     const link = cfg.link || (cfg.baseUrl + '/register?ref=' + encodeURIComponent(cfg.referralCode));
-    navigator.clipboard.writeText(link).then(() => alert('লিংক কপি হয়েছে!'));
+    navigator.clipboard.writeText(link).then(() => { if (window.Bet420UI) window.Bet420UI.notify('লিংক কপি হয়েছে!', 'success'); });
   }
   function shareLink() {
     const link = cfg.link || (cfg.baseUrl + '/register?ref=' + encodeURIComponent(cfg.referralCode));
     if (navigator.share) {
       navigator.share({ title: 'BET420 ত যোগ দিন', text: 'আমার রেফারেল লিংক দিয়ে রেজিস্টার করুন!', url: link });
     } else {
-      navigator.clipboard.writeText(link).then(() => alert('লিংক কপি হয়েছে!'));
+      navigator.clipboard.writeText(link).then(() => { if (window.Bet420UI) window.Bet420UI.notify('লিংক কপি হয়েছে!', 'success'); });
     }
   }
 

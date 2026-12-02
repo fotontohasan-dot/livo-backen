@@ -3538,6 +3538,8 @@
   "arf_review_approved": "Bonus approved",
   "arf_review_rejected": "Bonus rejected",
   "arf_review_reason_required": "A rejection reason is required",
+  "ui_confirm_ok": "Confirm",
+  "ui_confirm_cancel": "Cancel",
   "arf_review_reason_ph": "Reject reason (required)",
   "ref_pending_label": "Pending",
   "ref_next_title": "Next step",

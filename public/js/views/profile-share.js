@@ -9,9 +9,9 @@ function copyLink() {
   el.setSelectionRange(0, 99999);
   try {
     document.execCommand('copy');
-    alert('লিংক কপি হয়েছে!');
+    if (window.Bet420UI) window.Bet420UI.notify('লিংক কপি হয়েছে!', 'success');
   } catch (e) {
-    alert('কপি করা যায়নি, ম্যানুয়ালি কপি করুন।');
+    if (window.Bet420UI) window.Bet420UI.notify('কপি করা যায়নি, ম্যানুয়ালি কপি করুন।', 'error');
   }
 }
 
