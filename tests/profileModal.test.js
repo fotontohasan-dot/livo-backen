@@ -147,6 +147,8 @@ describe('ফ্র্যাগমেন্ট টেমপ্লেট রে�
     vip: { vip: { level: 1, current: { name: 'Bronze' }, next: { name: 'Silver' }, progress: 250, totalTurnover: 1000, toNext: 500, levels: [{ level: 1, name: 'Bronze', min_turnover: 0, upgrade_bonus: 0 }, { level: 2, name: 'Silver', min_turnover: 5000, upgrade_bonus: 50 }] } },
     'login-history': { logins: [{ deviceType: 'Mobile', browser: evil, os: 'Android', ip: '1.1.1.1', location: 'X', created_at: new Date(), is_new_device: true }], page: 2, hasMore: true },
     'app-download': {}, support: {}, 'claim-center': {}, feedback: {},
+    responsible: { rg: { daily_deposit_limit: 500, self_exclude_until: null } },
+    loyalty: { loyalty: { points: 700, coinValue: 70, minRedeem: 100, history: [{ reason: 'earn', points: 5, created_at: new Date() }, { reason: 'redeem', points: -100, created_at: new Date() }] }, vip: { level: 1, current: { name: 'Bronze' }, next: { name: 'Silver' }, progress: 40, toNext: 500 } },
     share: { share: { bonus: 20, claimed: false }, baseUrl: 'http://x', user: { referral_code: 'ABC' } },
     referral: { stats: { totalEarnings: 120, totalReferrals: 3, successfulReferrals: 2, pendingReferrals: 1, nextBonus: 50, nextStep: { state: 'first', needDeposit: 500, bonus: 50 }, program: { mode: 'slab', slabs: [{ min: 100, max: 499, amount: 20 }, { min: 500, max: null, amount: 50 }], minDeposit: 100, turnover: { sports: 1, casino: 2 } }, history: [{ reason: 'signup', amount: 10, from_username: '<b>x</b>', created_at: new Date(), level: 1 }], team: [{ username: '<i>u</i>', created_at: new Date(), signup_bonus_paid: true, bonus_held: false }] }, funnel: { clicks: 5, signups: 3, deposits: 2 }, share: { link: 'http://x/register?ref=ABC', whatsapp: 'http://w', telegram: 'http://t', facebook: 'http://f', messenger: 'http://m' } }
   };
@@ -205,7 +207,7 @@ describe('স্ট্যাটিক: হুক-তালিকা ও ওয�
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
 
   test('রুটের ফ্র্যাগমেন্ট-তালিকা (সর্টেড)', () => {
-    expect(routeKeys()).toEqual(['app-download', 'badges', 'claim-center', 'feedback', 'login-history', 'referral', 'share', 'streak', 'support', 'vip']);
+    expect(routeKeys()).toEqual(['app-download', 'badges', 'claim-center', 'feedback', 'login-history', 'loyalty', 'referral', 'responsible', 'share', 'streak', 'support', 'vip']);
   });
 
   test('ভিউয়ের প্রতিটা data-pm মান রুটে আছে; প্রতিটা ফ্র্যাগমেন্টের টেমপ্লেট আছে', () => {
@@ -451,5 +453,39 @@ describe('স্ট্যাটিক: ফিডব্যাক/শেয়া�
     const a = read('views/partials/profile-modal-assets.ejs');
     expect(a).toContain('/js/content-filter.js');
     expect(a).toContain("filterBad: t('filter_warning')");
+  });
+});
+
+describe('স্ট্যাটিক: দায়িত্বশীল গেমিং ও লয়্যালটি ওয়্যারিং (স্তর ৩ক)', () => {
+  test('ফর্ম হুবহু একই action/method/name/_csrf; পাসওয়ার্ড/টাকার ব্যাকএন্ড রুট অপরিবর্তিত', () => {
+    const rg = read('views/profile/modals/responsible.ejs');
+    expect(rg).toContain('action="/profile/responsible/deposit-limit" method="POST"');
+    expect(rg).toContain('action="/profile/responsible/self-exclude" method="POST"');
+    expect(rg).toContain('name="limit"');
+    expect(rg).toContain('name="days"');
+    expect((rg.match(/name="_csrf"/g) || []).length).toBe(2);
+    const ly = read('views/profile/modals/loyalty.ejs');
+    expect((ly.match(/action="\/profile\/loyalty\/redeem" method="POST"/g) || []).length).toBe(2);
+    expect((ly.match(/name="_csrf"/g) || []).length).toBe(2);
+    expect(ly).toContain('name="points"');
+    const r = read('routes/profile.js');
+    expect(r).toContain("router.post('/responsible/deposit-limit', isAuth, async");
+    expect(r).toContain("router.post('/responsible/self-exclude', isAuth, async");
+    expect(r).toContain("router.post('/loyalty/redeem', isAuth, claimLimiter, async");
+  });
+  test('সেলফ-এক্সক্লুশন সাধারণ জমা (সেশন শেষ হয়) ও data-confirm সহ; ডিপোজিট-লিমিট/রিডিম data-pm-form + reload', () => {
+    const rg = read('views/profile/modals/responsible.ejs');
+    expect(rg).toMatch(/self-exclude" method="POST" data-confirm=/);
+    expect(rg).not.toMatch(/self-exclude"[^>]*data-pm-form/);
+    expect(rg).toMatch(/deposit-limit" method="POST" data-pm-form data-pm-reload="responsible"/);
+    expect(read('views/profile/modals/loyalty.ejs')).toMatch(/redeem" method="POST" data-pm-form data-pm-reload="loyalty"/);
+  });
+  test('হুক: হোম (দায়িত্বশীল গেমিং), VIP ফ্র্যাগমেন্ট (লয়্যালটি); href ফলব্যাক অপরিবর্তিত', () => {
+    expect(read('views/profile/index.ejs')).toContain('href="/profile/responsible" class="mc-tile" data-pm="responsible"');
+    expect(read('views/profile/modals/vip.ejs')).toContain('href="/profile/loyalty" data-pm="loyalty"');
+  });
+  test('নতুন ক্লাস CSS-এ আছে', () => {
+    const css = read('public/css/profile-modal.css');
+    ['.pm-btn-danger', '.pm-pos', '.pm-neg', '.pm-center'].forEach((c) => expect(css).toContain(c));
   });
 });
