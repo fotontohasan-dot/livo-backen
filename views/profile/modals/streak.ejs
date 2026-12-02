@@ -1,0 +1,40 @@
+<% var _loc = (locals.lang === 'en') ? 'en-US' : 'bn-BD'; %>
+<% if (streak) { %>
+<div class="pm-frag" data-pm-title="🔥 <%= t('stk_title') %>">
+  <div class="pm-hero">
+    <div class="pm-hero-ico" aria-hidden="true">🔥</div>
+    <div class="pm-hero-lbl"><%= t('stk_current') %></div>
+    <div class="pm-hero-num"><%= streak.current %></div>
+    <div class="pm-hero-sub"><%= t('stk_best').replace('{value}', streak.best) %></div>
+  </div>
+  <% if (streak.nextMilestone) { %>
+  <div class="pm-note-card">
+    <strong><%= t('stk_next_needed') %></strong>
+    <div><%= t('stk_next_detail').replace('{n}', streak.nextMilestone - streak.current).replace('{mult}', streak.nextMultiplier) %></div>
+  </div>
+  <% } %>
+  <h3 class="pm-h">🎯 <%= t('stk_milestones') %></h3>
+  <ul class="pm-list">
+    <% streak.milestones.forEach(function (m) { var reached = streak.current >= m.streak; %>
+    <li class="pm-item<%= reached ? ' pm-on' : '' %>">
+      <span class="pm-item-main"><%= reached ? '✅' : '🔒' %> <%= t('stk_wins_in_row').replace('{n}', m.streak) %></span>
+      <% if (reached) { %><span class="pm-chip pm-chip-gold"><%= m.multiplier %>x 🪙</span><% } else { %><span class="pm-chip"><%= t('claim') %></span><% } %>
+    </li>
+    <% }) %>
+  </ul>
+  <h3 class="pm-h">🧾 <%= t('stk_history') %></h3>
+  <% if (streak.history && streak.history.length) { %>
+  <ul class="pm-list">
+    <% streak.history.forEach(function (h) { %>
+    <li class="pm-item">
+      <span class="pm-item-main"><%= h.description %><small><%= new Date(h.created_at).toLocaleDateString(_loc) %></small></span>
+      <span class="pm-chip pm-chip-green">+<%= h.amount %></span>
+    </li>
+    <% }) %>
+  </ul>
+  <% } else { %><p class="pm-empty"><%= t('stk_no_history') %></p><% } %>
+  <p class="pm-foot"><%= t('stk_info_1') %><br><%= t('stk_info_2') %></p>
+</div>
+<% } else { %>
+<div class="pm-frag" data-pm-title="🔥 <%= t('stk_title') %>"><p class="pm-error"><%= t('stk_load_error') %></p></div>
+<% } %>

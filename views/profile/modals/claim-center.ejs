@@ -1,0 +1,16 @@
+<% var _items = [
+  { key: 'egg', ico: '🥚', name: t('cc_egg_name'), desc: t('cc_egg_desc') },
+  { key: 'red', ico: '🧧', name: t('cc_red_name'), desc: t('cc_red_desc') },
+  { key: 'wheel', ico: '🎡', name: t('cc_wheel_name'), desc: t('cc_wheel_desc') }
+]; %>
+<div class="pm-frag" data-pm-title="🎁 <%= t('cc_title') %>">
+  <ul class="pm-list">
+    <% _items.forEach(function (it) { %>
+    <li class="pm-item">
+      <span class="pm-item-ico" aria-hidden="true"><%= it.ico %></span>
+      <span class="pm-item-main"><%= it.name %><small><%= t('cc_prize') %> <%= it.desc %></small></span>
+      <button type="button" class="pm-btn pm-btn-gold" data-reward-modal="<%= it.key %>"><%= t('cc_claim') %></button>
+    </li>
+    <% }) %>
+  </ul>
+</div>

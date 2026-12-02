@@ -1,0 +1,57 @@
+<% var _loc = (locals.lang === 'en') ? 'en-US' : 'bn-BD'; %>
+<% if (loyalty) { %>
+<div class="pm-frag" data-pm-title="⭐ <%= t('loy_title') %>">
+  <div class="pm-msgs" data-pm-msgs aria-live="polite"></div>
+  <div class="pm-hero">
+    <div class="pm-hero-ico" aria-hidden="true">⭐</div>
+    <div class="pm-hero-lbl"><%= t('loy_your_points') %></div>
+    <div class="pm-hero-num"><%= Number(loyalty.points).toLocaleString(_loc) %></div>
+    <div class="pm-hero-sub"><%= t('loy_coin_value').replace('{value}', Number(loyalty.coinValue).toLocaleString(_loc)) %></div>
+  </div>
+  <% if (vip) { %>
+  <div class="pm-row"><span>👑 VIP <%= vip.current ? vip.current.name : t('digit_zero') %> (<%= t('loy_level') %> <%= vip.level %>)</span><a class="pm-chip pm-chip-gold" href="/profile/vip" data-pm="vip"><%= t('loy_details') %> →</a></div>
+  <div class="pm-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<%= vip.progress %>"><i data-pm-w="<%= Math.max(0, Math.min(100, vip.progress)) %>"></i></div>
+  <div class="pm-sub"><%= vip.next ? t('loy_to_next').replace('{value}', Number(vip.toNext).toLocaleString(_loc)) : t('loy_max_level') %></div>
+  <% } %>
+
+  <h3 class="pm-h">🛍️ <%= t('loy_redemption_shop') %></h3>
+  <ul class="pm-list">
+    <% [ { pts: 100, label: t('loy_item_10') }, { pts: 500, label: t('loy_item_50') }, { pts: 1000, label: t('loy_item_100') } ].forEach(function (item) { %>
+    <li class="pm-item">
+      <span class="pm-item-main"><%= item.label %><small><%= t('loy_points_needed').replace('{value}', item.pts) %></small></span>
+      <% if (loyalty.points >= item.pts) { %>
+      <form action="/profile/loyalty/redeem" method="POST" data-pm-form data-pm-reload="loyalty">
+        <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+        <input type="hidden" name="points" value="<%= item.pts %>">
+        <button type="submit" class="pm-btn pm-btn-gold"><%= t('loy_redeem') %></button>
+      </form>
+      <% } else { %><span class="pm-chip"><%= t('loy_not_enough_points') %></span><% } %>
+    </li>
+    <% }); %>
+  </ul>
+
+  <h3 class="pm-h">🔄 <%= t('loy_custom_convert') %></h3>
+  <p class="pm-sub"><%= t('loy_convert_rate').replace('{min}', loyalty.minRedeem) %></p>
+  <% if (loyalty.points >= loyalty.minRedeem) { %>
+  <form class="pm-form" action="/profile/loyalty/redeem" method="POST" data-pm-form data-pm-reload="loyalty">
+    <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+    <input class="pm-input" type="number" name="points" inputmode="numeric" placeholder="<%= t('loy_convert_placeholder') %>" min="<%= loyalty.minRedeem %>" max="<%= loyalty.points %>" required>
+    <button type="submit" class="pm-btn pm-btn-gold pm-wide">🔄 <%= t('loy_convert_button') %></button>
+  </form>
+  <% } else { %><p class="pm-note-card"><%= t('loy_min_required').replace('{min}', loyalty.minRedeem) %></p><% } %>
+
+  <h3 class="pm-h">📜 <%= t('loy_history') %></h3>
+  <% if (loyalty.history && loyalty.history.length > 0) { %>
+  <ul class="pm-list">
+    <% loyalty.history.forEach(function (h) { %>
+    <li class="pm-item">
+      <span class="pm-item-main"><%= h.reason === 'earn' ? '🎮 ' + t('loy_earned') : '🔄 ' + t('loy_converted') %><small><%= new Date(h.created_at).toLocaleDateString(_loc) %></small></span>
+      <strong class="<%= h.points >= 0 ? 'pm-pos' : 'pm-neg' %>"><%= h.points >= 0 ? '+' : '' %><%= h.points %></strong>
+    </li>
+    <% }) %>
+  </ul>
+  <% } else { %><p class="pm-empty"><%= t('loy_no_history') %></p><% } %>
+</div>
+<% } else { %>
+<div class="pm-frag" data-pm-title="⭐ <%= t('loy_title') %>"><p class="pm-error"><%= t.common_stats_load_failed %></p></div>
+<% } %>
