@@ -207,7 +207,7 @@
               <div class="dz71-7"><%= card.bank_name %></div>
               <div class="dz71-8"><%= card.account_number %></div>
             </div>
-            <form action="/profile/delete-bank-card/<%= card.id %>" method="POST" data-confirm="<%= t.delete_card_confirm %>">
+            <form action="/profile/delete-bank-card/<%= card.id %>" method="POST" data-confirm="<%= t.delete_card_confirm %>" data-confirm-danger>
               <button class="dz71-9" type="submit">
                 <i class="fas fa-trash-alt"></i>
               </button>
@@ -424,7 +424,7 @@
                 <div class="dz71-26"><%= t.device_last_active %>: <%= new Date(d.last_activity).toLocaleString(lang === 'bn' ? 'bn-BD' : 'en-US') %></div>
               </div>
               <% if (!d.is_current) { %>
-                <form method="POST" action="/profile/devices/<%= d.id %>/logout" data-confirm="<%= t.logout_device_confirm %>">
+                <form method="POST" action="/profile/devices/<%= d.id %>/logout" data-confirm="<%= t.logout_device_confirm %>" data-confirm-danger>
                   <button class="dz71-27" type="submit"><%= t.logout_this_device %></button>
                 </form>
               <% } %>

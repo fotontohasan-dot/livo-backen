@@ -1,0 +1,14 @@
+/* আধুনিক কনফার্ম মডাল (ui-hooks.js) — RewardModal-এর মতো গাঢ় কার্ড + সোনালি বাটন */
+.uc-overlay{position:fixed;inset:0;z-index:10050;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.72)}
+.uc-card{box-sizing:border-box;width:100%;max-width:340px;padding:22px 18px 16px;border-radius:18px;border:1px solid #f5c542;background:linear-gradient(160deg,#1c2b22,#0e1a14);color:#fff;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.55);animation:ucIn .18s ease-out}
+.uc-icon{font-size:34px;line-height:1;margin-bottom:10px}
+.uc-msg{margin:0 0 18px;font-size:15px;line-height:1.5;font-weight:600;overflow-wrap:anywhere}
+.uc-actions{display:flex;gap:10px}
+.uc-btn{flex:1 1 0;min-height:44px;padding:10px 12px;border-radius:999px;border:1px solid transparent;font-size:14px;font-weight:800;cursor:pointer;font-family:inherit}
+.uc-cancel{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.28);color:#fff}
+.uc-ok{background:linear-gradient(180deg,#ffe28a,#f5c542);color:#3a1b00}
+.uc-ok.uc-danger{background:linear-gradient(180deg,#ff6b6b,#d62828);color:#fff}
+.uc-btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
+@keyframes ucIn{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+@media (max-width:360px){.uc-actions{flex-direction:column-reverse}}
+@media (prefers-reduced-motion:reduce){.uc-card{animation:none}}
