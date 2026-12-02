@@ -149,7 +149,7 @@ describe('অ্যাকাউন্ট সেন্টার — ফ্ল্�
   });
 
   test('প্রতিটা টাইলে আইকন ও টেক্সট লেবেল দুটোই আছে', () => {
-    const tiles = html.match(/<a href="[^"]+" class="mc-tile">[\s\S]*?<\/a>/g) || [];
+    const tiles = html.match(/<a href="[^"]+" class="mc-tile"(?: data-[a-z-]+="[^"]*")*>[\s\S]*?<\/a>/g) || [];
     expect(tiles.length).toBeGreaterThanOrEqual(16);
     for (const tile of tiles) {
       expect(tile).toMatch(/<i class="fas [^"]+"><\/i>/);

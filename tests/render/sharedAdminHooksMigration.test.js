@@ -94,7 +94,10 @@ describe('শেয়ার করা অ্যাডমিন UI hook', () => 
         // ব্যবহার করে না, তাই ওরা ui-hooks.js সরাসরি লোড করে।
         return !/partials\/head/.test(src)
           && !/partials\/admin-layout/.test(src)
-          && !/\/js\/ui-hooks\.js/.test(src);
+          && !/\/js\/ui-hooks\.js/.test(src)
+          // ProfileModal-এর ফ্র্যাগমেন্ট (pm-frag) নিজে পুরো পেজ নয়; ওগুলো এমন পেজে
+          // ঢোকানো হয় যেটা partials/head (→ ui-hooks.js) আগেই লোড করেছে।
+          && !/class="pm-frag"|class="pm-frag /.test(src);
       })
       .map((f) => path.relative(ROOT, f));
 
