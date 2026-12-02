@@ -1331,6 +1331,20 @@ const PM_FRAGMENTS = {
       return { share, baseUrl: getBaseUrl(req) };
     }
   },
+  responsible: {
+    load: async (req) => {
+      try {
+        const u = await pool.query('SELECT daily_deposit_limit, self_exclude_until FROM users WHERE id = $1', [req.session.user.id]);
+        return { rg: u.rows[0] || {} };
+      } catch (err) { console.error('responsible modal error:', err.message); return { rg: {}, loadError: true }; }
+    }
+  },
+  loyalty: {
+    load: async (req) => {
+      try { return { loyalty: await getLoyalty(req.session.user.id), vip: await getVipStatus(req.session.user.id) }; }
+      catch (err) { console.error('loyalty modal error:', err.message); return { loyalty: null, vip: null }; }
+    }
+  },
   'app-download': { load: async () => ({}) },
   support: { load: async () => ({}) },
   'claim-center': { load: async () => ({}) }
