@@ -1356,7 +1356,8 @@ const PM_FRAGMENTS = {
   },
   'app-download': { load: async () => ({}) },
   support: { load: async () => ({}) },
-  'claim-center': { load: async () => ({}) }
+  'claim-center': { load: async () => ({}) },
+  'security-personal': { load: async () => ({}) }
 };
 router.get('/modal/:name', isAuth, profileModalLimiter, async (req, res, next) => {
   const def = Object.prototype.hasOwnProperty.call(PM_FRAGMENTS, req.params.name) ? PM_FRAGMENTS[req.params.name] : null;

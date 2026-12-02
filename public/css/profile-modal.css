@@ -103,3 +103,9 @@ select.pm-input{min-height:44px}
 .pm-del[open]{flex:1 0 100%}
 .pm-del-form{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;font-size:13px}
 .pm-item:has(.pm-del[open]){flex-wrap:wrap}
+
+/* ব্যক্তিগত তথ্য ফর্ম: মোবাইলে ৪৪px+ ট্যাপ এলাকা */
+.pm-personal .pm-label{display:flex;flex-direction:column;gap:6px}
+.pm-personal .pm-input{min-height:44px}
+.pm-personal .pm-input:disabled{opacity:.6;cursor:not-allowed}
+.pm-personal .pm-btn{min-height:44px}

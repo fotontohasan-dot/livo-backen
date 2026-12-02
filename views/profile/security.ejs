@@ -137,7 +137,7 @@
   <div class="sc-checklist">
     <% scChecklist.forEach(function(it) { %>
       <% if (it.kind === 'tab') { %>
-        <a href="/profile/security/<%= it.target %>" class="sc-check-row">
+        <a href="/profile/security/<%= it.target %>" class="sc-check-row"<%- it.target === 'personal' ? ' data-pm="security-personal"' : '' %>>
       <% } else { %>
         <a href="<%= it.target %>" class="sc-check-row">
       <% } %>
