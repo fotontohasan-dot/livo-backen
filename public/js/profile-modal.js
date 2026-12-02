@@ -150,13 +150,15 @@
     var body = new w.URLSearchParams(new w.FormData(f)).toString();
     var reload = f.getAttribute('data-pm-reload'), resetIt = f.hasAttribute('data-pm-reset'), my = state.seq;
     fetch(f.getAttribute('action'), { method: (f.getAttribute('method') || 'POST').toUpperCase(), credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' }, body: body })
-      .then(function (r) { return r.text().then(function (t) { return { ok: r.ok, text: t }; }); })
+      .then(function (r) { return r.text().then(function (t) { return { ok: r.ok, status: r.status, text: t }; }); })
       .then(function (res) {
         done();
         if (!state || my !== state.seq) return;
         var fl = parseFlash(res.text);
         var kind = fl ? fl.kind : (res.ok ? 'ok' : 'err');
         var text = fl ? fl.text : (res.ok ? stripEmoji(L.done) : L.error);
+        // রেট-লিমিটারের 429 বডি প্লেইন টেক্সট (ফ্ল্যাশ/JSON নয়): ট্রিম করে ≤200 অক্ষর; ফাঁকা হলে L.error। showMsg textContent ব্যবহার করে, তাই HTML রেন্ডার হয় না।
+        if (!fl && res.status === 429) { var rl = String(res.text || '').trim().slice(0, 200); if (rl) text = rl; }
         if (kind === 'ok' && resetIt) f.reset();
         if (kind === 'ok' && reload) {
           load('/profile/modal/' + encodeURIComponent(reload), null);
