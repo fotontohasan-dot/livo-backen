@@ -75,5 +75,15 @@ body.pm-lock{overflow:hidden}
 .pm-kv dd{margin:0;font-size:14px;font-weight:800;text-align:right;overflow-wrap:anywhere}
 .pm-tone-won div:nth-last-child(-n+2) dd{color:#7ef0c0}
 .pm-tone-lost div:nth-last-child(2) dd{color:#ff9a9a}
+.pm-form{display:flex;flex-direction:column;gap:10px}
+.pm-label{font-size:13px;font-weight:700}
+.pm-input{box-sizing:border-box;width:100%;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.35);color:#fff;font-size:14px;font-family:inherit;resize:vertical}
+.pm-input:focus-visible{outline:3px solid #f5c542;outline-offset:1px}
+.pm-input.cf-blocked{border-color:#ff5d5d}
+.pm-msgs:empty{display:none}
+.pm-msg{margin:0 0 12px;padding:10px 12px;border-radius:12px;font-size:13px;font-weight:700;line-height:1.5}
+.pm-msg-ok{background:rgba(16,185,129,.18);color:#7ef0c0;border:1px solid rgba(16,185,129,.5)}
+.pm-msg-err{background:rgba(255,93,93,.15);color:#ffb0b0;border:1px solid rgba(255,93,93,.5)}
+.pm-btn:disabled{opacity:.55;cursor:not-allowed}
 @media (max-width:420px){.pm-overlay{padding:8px}.pm-body{padding:12px 12px 16px}.pm-grid{gap:6px}}
 @media (prefers-reduced-motion:reduce){.pm-overlay,.pm-card,.pm-bar i{transition:none}}

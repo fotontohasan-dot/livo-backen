@@ -11,7 +11,7 @@ async function makeUserAgent() {
   return { agent, username };
 }
 
-const NAMES = ['streak', 'badges', 'vip', 'login-history', 'app-download', 'support', 'claim-center'];
+const NAMES = ['streak', 'badges', 'vip', 'login-history', 'app-download', 'support', 'claim-center', 'referral', 'feedback', 'share'];
 
 describe('GET /profile/modal/:name', () => {
   let agent;
@@ -52,7 +52,7 @@ describe('GET /profile/modal/:name', () => {
   });
 
   test('পুরনো পেজগুলো (ফলব্যাক) এখনো কাজ করে', async () => {
-    for (const p of ['/profile/streak', '/profile/badges', '/profile/vip', '/profile/login-history', '/profile/app-download', '/profile/support', '/profile/claim-center']) {
+    for (const p of ['/profile/streak', '/profile/badges', '/profile/vip', '/profile/login-history', '/profile/app-download', '/profile/support', '/profile/claim-center', '/profile/referral', '/profile/feedback', '/profile/share']) {
       const res = await agent.get(p);
       expect(res.status).toBe(200);
     }
@@ -69,5 +69,27 @@ describe('GET /profile/modal/:name', () => {
     expect(sec.text).toContain('data-pm="login-history"');
     const promo = await agent.get('/promotions');
     expect(promo.text).not.toContain('data-pm=');
+  });
+
+  test('পুরনো POST /profile/feedback এখনো কাজ করে (রিডাইরেক্ট) এবং ফ্র্যাগমেন্ট ফর্মে CSRF টোকেন বসে', async () => {
+    const frag = await agent.get('/profile/modal/feedback');
+    const m = /name="_csrf" value="([^"]+)"/.exec(frag.text);
+    expect(m).not.toBeNull();
+    const res = await agent.post('/profile/feedback').type('form').send({ message: 'test message', _csrf: m[1] }).redirects(0);
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe('/profile/feedback');
+    const page = await agent.get('/profile/feedback');
+    expect(page.text).toMatch(/alert-success|alert-error/);
+  });
+
+  test('শেয়ার-ক্লেইম POST রুট এখনো রিডাইরেক্ট করে (লজিক অপরিবর্তিত); CSRF ছাড়া 403', async () => {
+    const frag = await agent.get('/profile/modal/share');
+    const m = /name="_csrf" value="([^"]+)"/.exec(frag.text);
+    expect(m).not.toBeNull();
+    const noCsrf = await agent.post('/profile/share/claim').type('form').send({});
+    expect(noCsrf.status).toBe(403);
+    const ok = await agent.post('/profile/share/claim').type('form').send({ _csrf: m[1] }).redirects(0);
+    expect(ok.status).toBe(302);
+    expect(ok.headers.location).toBe('/profile/share');
   });
 });

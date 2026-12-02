@@ -1323,6 +1323,14 @@ const PM_FRAGMENTS = {
       return { stats, funnel, share };
     }
   },
+  feedback: { load: async () => ({}) },
+  share: {
+    load: async (req) => {
+      let share = null;
+      try { share = await getShareStatus(req.session.user.id); } catch (err) { console.error('share modal status error:', err.message); }
+      return { share, baseUrl: getBaseUrl(req) };
+    }
+  },
   'app-download': { load: async () => ({}) },
   support: { load: async () => ({}) },
   'claim-center': { load: async () => ({}) }

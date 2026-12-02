@@ -1,0 +1,9 @@
+<div class="pm-frag" data-pm-title="💬 <%= t('fb_page_title') %>">
+  <div class="pm-msgs" data-pm-msgs aria-live="polite"></div>
+  <form class="pm-form" action="/profile/feedback" method="POST" data-pm-form data-pm-reset>
+    <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+    <label class="pm-label" for="pmFbMsg"><%= t('fb_label') %></label>
+    <textarea class="pm-input" id="pmFbMsg" name="message" required rows="6" placeholder="<%= t('fb_placeholder') %>" data-pm-filter></textarea>
+    <button class="pm-btn pm-btn-gold pm-wide" type="submit"><%= t('prof_deposit') %></button>
+  </form>
+</div>

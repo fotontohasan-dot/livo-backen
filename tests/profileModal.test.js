@@ -146,7 +146,8 @@ describe('ফ্র্যাগমেন্ট টেমপ্লেট রে�
     badges: { badges: [{ icon: '🏅', name: evil, desc: 'd', earned: true, reward: 5 }, { icon: '🔒', name: 'n2', desc: 'd2', earned: false, reward: 9 }] },
     vip: { vip: { level: 1, current: { name: 'Bronze' }, next: { name: 'Silver' }, progress: 250, totalTurnover: 1000, toNext: 500, levels: [{ level: 1, name: 'Bronze', min_turnover: 0, upgrade_bonus: 0 }, { level: 2, name: 'Silver', min_turnover: 5000, upgrade_bonus: 50 }] } },
     'login-history': { logins: [{ deviceType: 'Mobile', browser: evil, os: 'Android', ip: '1.1.1.1', location: 'X', created_at: new Date(), is_new_device: true }], page: 2, hasMore: true },
-    'app-download': {}, support: {}, 'claim-center': {},
+    'app-download': {}, support: {}, 'claim-center': {}, feedback: {},
+    share: { share: { bonus: 20, claimed: false }, baseUrl: 'http://x', user: { referral_code: 'ABC' } },
     referral: { stats: { totalEarnings: 120, totalReferrals: 3, successfulReferrals: 2, pendingReferrals: 1, nextBonus: 50, nextStep: { state: 'first', needDeposit: 500, bonus: 50 }, program: { mode: 'slab', slabs: [{ min: 100, max: 499, amount: 20 }, { min: 500, max: null, amount: 50 }], minDeposit: 100, turnover: { sports: 1, casino: 2 } }, history: [{ reason: 'signup', amount: 10, from_username: '<b>x</b>', created_at: new Date(), level: 1 }], team: [{ username: '<i>u</i>', created_at: new Date(), signup_bonus_paid: true, bonus_held: false }] }, funnel: { clicks: 5, signups: 3, deposits: 2 }, share: { link: 'http://x/register?ref=ABC', whatsapp: 'http://w', telegram: 'http://t', facebook: 'http://f', messenger: 'http://m' } }
   };
   const names = Object.keys(data);
@@ -204,7 +205,7 @@ describe('স্ট্যাটিক: হুক-তালিকা ও ওয�
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
 
   test('রুটের ফ্র্যাগমেন্ট-তালিকা (সর্টেড)', () => {
-    expect(routeKeys()).toEqual(['app-download', 'badges', 'claim-center', 'login-history', 'referral', 'streak', 'support', 'vip']);
+    expect(routeKeys()).toEqual(['app-download', 'badges', 'claim-center', 'feedback', 'login-history', 'referral', 'share', 'streak', 'support', 'vip']);
   });
 
   test('ভিউয়ের প্রতিটা data-pm মান রুটে আছে; প্রতিটা ফ্র্যাগমেন্টের টেমপ্লেট আছে', () => {
@@ -329,5 +330,126 @@ describe('স্ট্যাটিক: তালিকা-পেজ ও রে�
       const d = JSON.parse(read('locales/' + l + '.json'));
       ['ref_link_copied', 'ref_share_title', 'pm_tab_overview', 'pm_tab_bonus', 'pm_tab_team', 'pm_tab_history'].forEach((k) => expect(d[k]).toBeTruthy());
     });
+  });
+});
+
+describe('ফর্ম-মডাল (form[data-pm-form])', () => {
+  const FRAG = '<div class="pm-frag" data-pm-title="F"><div data-pm-msgs></div><form id="pf" action="/profile/feedback" method="POST" data-pm-form data-pm-reset><input type="hidden" name="_csrf" value="TOK"><textarea id="ta" name="message" data-pm-filter></textarea><button id="sb" type="submit">go</button></form></div>';
+  function formEnv(postImpl) {
+    const posts = [];
+    const env = makeEnv({
+      fetchImpl: (url, opts) => {
+        if (opts && opts.method === 'POST') { posts.push([url, opts]); return postImpl(url, opts); }
+        env.getCalls.push(url);
+        return Promise.resolve({ ok: true, text: () => Promise.resolve(url.indexOf('/share') > -1 ? '<div class="pm-frag" data-pm-title="S"><p>new</p></div>' : FRAG) });
+      }
+    });
+    env.getCalls = []; env.posts = posts;
+    return env;
+  }
+  const flashRes = (cls, msg, ok = true) => () => Promise.resolve({ ok, text: () => Promise.resolve('<html><body><div class="alert ' + cls + '">' + msg + '</div></body></html>') });
+  const submit = async (env) => { env.d.getElementById('pf').dispatchEvent(new env.w.Event('submit', { bubbles: true, cancelable: true })); await tick(); };
+  const open = async (env) => { env.w.ProfileModal.open('feedback'); await tick(); env.d.getElementById('ta').value = 'hello'; };
+
+  test('সফল: একই action/method, _csrf ও ফিল্ড-নাম সহ POST; সার্ভারের সফল বার্তা মডালের ভেতরে; ফর্ম রিসেট', async () => {
+    const env = formEnv(flashRes('alert-success', '✅ Thanks!'));
+    await open(env); await submit(env);
+    expect(env.posts).toHaveLength(1);
+    expect(env.posts[0][0]).toBe('/profile/feedback');
+    expect(env.posts[0][1].method).toBe('POST');
+    expect(env.posts[0][1].body).toBe('_csrf=TOK&message=hello');
+    expect(env.posts[0][1].headers['X-Requested-With']).toBe('XMLHttpRequest');
+    expect(env.d.querySelector('.pm-msg-ok').textContent).toContain('Thanks!');
+    expect(env.d.getElementById('ta').value).toBe('');
+    expect(env.d.querySelector('.pm-overlay')).not.toBeNull();
+  });
+
+  test('সার্ভারের ব্যর্থতার বার্তা ইউজার দেখতে পায়', async () => {
+    const env = formEnv(flashRes('alert-error', '❌ Could not save'));
+    await open(env); await submit(env);
+    expect(env.d.querySelector('.pm-msg-err').textContent).toContain('Could not save');
+    expect(env.d.getElementById('ta').value).toBe('hello');
+    expect(env.d.getElementById('sb').disabled).toBe(false);
+  });
+
+  test('ফ্ল্যাশ ছাড়া non-ok (যেমন CSRF 403) → সাধারণ ত্রুটি; নেটওয়ার্ক ব্যর্থতাও', async () => {
+    const e1 = formEnv(() => Promise.resolve({ ok: false, text: () => Promise.resolve('Forbidden') }));
+    await open(e1); await submit(e1);
+    expect(e1.d.querySelector('.pm-msg-err').textContent).toContain('Err');
+    const e2 = formEnv(() => Promise.reject(new Error('net')));
+    await open(e2); await submit(e2);
+    expect(e2.d.querySelector('.pm-msg-err')).not.toBeNull();
+    expect(e2.d.getElementById('sb').disabled).toBe(false);
+  });
+
+  test('JSON ত্রুটি-বডির বার্তা দেখায়', async () => {
+    const env = formEnv(() => Promise.resolve({ ok: false, text: () => Promise.resolve(JSON.stringify({ ok: false, message: 'Rate limited' })) }));
+    await open(env); await submit(env);
+    expect(env.d.querySelector('.pm-msg-err').textContent).toContain('Rate limited');
+  });
+
+  test('কনটেন্ট-ফিল্টার খারাপ বললে POST যায় না, সতর্কবার্তা মডালে', async () => {
+    const env = formEnv(flashRes('alert-success', 'x'));
+    env.w.contentFilterIsBad = () => true;
+    await open(env); await submit(env);
+    expect(env.posts).toHaveLength(0);
+    expect(env.d.querySelector('.pm-msg-err').textContent).toContain('Inappropriate');
+  });
+
+  test('চলমান জমার সময় বাটন ডিসেবল ও ডাবল-সাবমিট নয়', async () => {
+    let release; const gate = new Promise((r) => { release = r; });
+    const env = formEnv(() => gate.then(() => ({ ok: true, text: () => Promise.resolve('<div class="alert alert-success">ok</div>') })));
+    await open(env);
+    const f = env.d.getElementById('pf');
+    f.dispatchEvent(new env.w.Event('submit', { bubbles: true, cancelable: true }));
+    f.dispatchEvent(new env.w.Event('submit', { bubbles: true, cancelable: true }));
+    expect(env.posts).toHaveLength(1);
+    expect(env.d.getElementById('sb').disabled).toBe(true);
+    release(); await tick();
+    expect(env.d.getElementById('sb').disabled).toBe(false);
+  });
+
+  test('data-pm-reload: সফলের পর ফ্র্যাগমেন্ট নতুন করে আসে এবং বার্তা দেখায়', async () => {
+    const env = formEnv(flashRes('alert-success', '✅ Bonus added'));
+    env.w.ProfileModal.open('share'); await tick();
+    env.d.querySelector('.pm-body').innerHTML = '<div class="pm-frag" data-pm-title="S"><div data-pm-msgs></div><form id="pf" action="/profile/share/claim" method="POST" data-pm-form data-pm-reload="share"><button id="sb" type="submit">c</button></form></div>';
+    env.d.getElementById('pf').dispatchEvent(new env.w.Event('submit', { bubbles: true, cancelable: true }));
+    for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 40));
+    expect(env.posts[0][0]).toBe('/profile/share/claim');
+    expect(env.getCalls.filter((u) => u === '/profile/modal/share').length).toBeGreaterThanOrEqual(2);
+    expect(env.d.querySelector('.pm-msg-ok').textContent).toContain('Bonus added');
+  });
+
+  test('মডালের বাইরের ফর্মে হস্তক্ষেপ নেই', async () => {
+    const env = formEnv(flashRes('alert-success', 'x'));
+    const f = env.d.createElement('form'); f.setAttribute('data-pm-form', ''); env.d.body.appendChild(f);
+    const ev = new env.w.Event('submit', { bubbles: true, cancelable: true }); f.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+  });
+});
+
+describe('স্ট্যাটিক: ফিডব্যাক/শেয়ার ওয়্যারিং', () => {
+  test('ফর্ম হুবহু একই action/method/name/_csrf ধরে রেখেছে', () => {
+    const fb = read('views/profile/modals/feedback.ejs');
+    expect(fb).toContain('action="/profile/feedback" method="POST"');
+    expect(fb).toContain('name="_csrf"');
+    expect(fb).toContain('name="message"');
+    const sh = read('views/profile/modals/share.ejs');
+    expect(sh).toContain('action="/profile/share/claim" method="POST"');
+    expect(sh).toContain('name="_csrf"');
+  });
+  test('পুরনো POST রুট অপরিবর্তিত (মডাল রুটে POST নেই)', () => {
+    const s = read('routes/profile.js');
+    expect(s).toContain("router.post('/feedback', isAuth, async");
+    expect(s).toContain("router.post('/share/claim', isAuth, claimLimiter");
+  });
+  test('হুক: হোম (ফিডব্যাক, শেয়ার), সাপোর্ট ফ্র্যাগমেন্ট (ফিডব্যাক); কনটেন্ট-ফিল্টার ও লেবেল অ্যাসেটে', () => {
+    const idx = read('views/profile/index.ejs');
+    expect(idx).toContain('href="/profile/feedback" class="mc-tile" data-pm="feedback"');
+    expect(idx).toContain('href="/profile/share" class="mc-tile" data-pm="share"');
+    expect(read('views/profile/modals/support.ejs')).toContain('data-pm="feedback"');
+    const a = read('views/partials/profile-modal-assets.ejs');
+    expect(a).toContain('/js/content-filter.js');
+    expect(a).toContain("filterBad: t('filter_warning')");
   });
 });
