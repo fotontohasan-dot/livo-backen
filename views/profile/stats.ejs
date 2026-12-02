@@ -78,7 +78,7 @@
     </div>
   </div>
 
-  <div style="background: <%= stats.net_profit >= 0 ? 'linear-gradient(135deg,#10b981,#059669)' : 'linear-gradient(135deg,#ef4444,#b91c1c)' %>;border-radius:16px;padding:20px;text-align:center">
+  <div style="background: <%= stats.net_profit >= 0 ? 'linear-gradient(135deg,#10b981,#059669)' : 'linear-gradient(135deg,#ef4444,#b91c1c)' %>;border-radius:16px;padding:20px;text-align:center" class="pm-rowlink" role="button" tabindex="0" data-pm-row="<%= JSON.stringify({ title: '💰 ' + t('st_title'), tone: stats.net_profit >= 0 ? 'won' : 'lost', rows: [[t('st_total_bets'), String(stats.total)], [t('st_win_loss'), stats.won + ' / ' + stats.lost], [t('st_total_staked'), '৳' + stats.total_staked.toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD')], [t('st_total_won'), '৳' + stats.total_won_amount.toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD')], [t('st_net'), (stats.net_profit >= 0 ? '+' : '') + '৳' + stats.net_profit.toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD')], [t('st_win_rate'), (stats.total > 0 ? Math.round((stats.won / stats.total) * 100) : 0) + '%'] ] }) %>">
     <div class="dz67-14"><%= t('st_net') %></div>
     <div class="dz67-15"><%= stats.net_profit >= 0 ? '+' : '' %>৳<%= stats.net_profit.toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %></div>
   </div>
@@ -103,5 +103,6 @@
     <div class="dz67-22"><%= winRate %>%</div>
   </div>
 </div>
+<%- include('../partials/profile-modal-assets') %>
 <%- include('../partials/navbar') %>
 <%- include('../partials/bottom-nav') %>

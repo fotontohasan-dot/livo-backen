@@ -1,0 +1,24 @@
+<% var _loc = (locals.lang === 'en') ? 'en-US' : 'bn-BD'; %>
+<div class="pm-frag" data-pm-title="🔐 <%= t.login_history_title %>">
+  <% if (logins && logins.length) { %>
+  <ul class="pm-list">
+    <% logins.forEach(function (l) { %>
+    <li class="pm-item">
+      <span class="pm-item-main">
+        <i class="fas <%= l.deviceType === 'Mobile' ? 'fa-mobile-screen' : (l.deviceType === 'Tablet' ? 'fa-tablet-screen-button' : 'fa-desktop') %>" aria-hidden="true"></i>
+        <%= l.browser %> · <%= l.os %>
+        <small><%= l.ip %><%= l.location ? ' · ' + l.location : '' %></small>
+        <small><%= new Date(l.created_at).toLocaleString(_loc) %></small>
+      </span>
+      <% if (l.is_new_device) { %><span class="pm-chip pm-chip-gold"><%= t.new_device_badge %></span><% } %>
+    </li>
+    <% }) %>
+  </ul>
+  <% } else { %><p class="pm-empty"><%= t.no_login_history %></p><% } %>
+  <% if (page > 1 || hasMore) { %>
+  <div class="pm-pager">
+    <% if (page > 1) { %><a class="pm-btn" href="/profile/modal/login-history?page=<%= page - 1 %>" data-pm-nav><%= t.back_to_page_prev %></a><% } %>
+    <% if (hasMore) { %><a class="pm-btn pm-btn-gold" href="/profile/modal/login-history?page=<%= page + 1 %>" data-pm-nav><%= t.back_to_page_next %></a><% } %>
+  </div>
+  <% } %>
+</div>

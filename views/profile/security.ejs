@@ -447,7 +447,7 @@
         <h3 class="ix71-26">
           <i class="fas fa-clock-rotate-left"></i> <%= t.recent_login_activity %>
         </h3>
-        <a class="ix71-27" href="/profile/login-history"><%= t.view_full_login_history %> <i class="fas fa-chevron-right"></i></a>
+        <a class="ix71-27" href="/profile/login-history" data-pm="login-history"><%= t.view_full_login_history %> <i class="fas fa-chevron-right"></i></a>
       </div>
       <% if (recentLogins && recentLogins.length) { %>
         <% recentLogins.forEach(function(l) { %>
@@ -599,6 +599,7 @@
 
 <% } %>
 
+<%- include('../partials/profile-modal-assets') %>
 <script src="/js/profile-security.js"></script>
 
 <%- include('../partials/navbar') %>

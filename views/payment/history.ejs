@@ -81,7 +81,7 @@
         <% var statusColor = tx.status === 'approved' ? '#10b981' : tx.status === 'rejected' ? '#ef4444' : '#f59e0b'; %>
         <% var statusText = tx.status === 'approved' ? t('hist_status_success') : tx.status === 'rejected' ? t('hist_status_rejected') : t('hist_status_pending'); %>
         <% if (tx.status === 'cancelled') { statusColor = '#ef4444'; statusText = t('hist_status_cancelled'); } %>
-        <div class="dz95-10">
+        <div class="dz95-10 pm-rowlink" role="button" tabindex="0" data-pm-row="<%= JSON.stringify({ title: tx.type === 'deposit' ? '⬇️ ' + t('hist_deposit') : '⬆️ ' + t('hist_withdraw'), tone: tx.status === 'approved' ? 'won' : (tx.status === 'rejected' || tx.status === 'cancelled') ? 'lost' : 'pending', rows: [[t('amount'), '৳' + Number(tx.amount).toLocaleString('bn-BD')], [t('payment_method_label'), String(tx.method || '-')], [t('status_label'), statusText]].concat(tx.transaction_id ? [[t('dp_trx_label'), String(tx.transaction_id)]] : []).concat([[t('date'), new Date(tx.created_at).toLocaleString('bn-BD')]]) }) %>">
           <div class="im96-5">
             <div>
               <div class="dz95-11">
@@ -112,6 +112,7 @@
   </div>
 </div>
 
+<%- include('../partials/profile-modal-assets') %>
 <%- include('../partials/navbar') %>
 <%- include('../partials/bottom-nav') %>
 </body></html>
