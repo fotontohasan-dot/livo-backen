@@ -12,6 +12,7 @@
   <% if (vip.next) { %>
   <p class="pm-note-card"><%= t.next_level %> <strong><%= vip.next.name %></strong> <%= t.need_more %> <strong><%= Number(vip.toNext).toLocaleString(_loc) %></strong> <%= t.turnover_required %></p>
   <% } else { %><p class="pm-note-card"><%= t.max_vip_reached %></p><% } %>
+  <a class="pm-btn pm-wide" href="/profile/loyalty" data-pm="loyalty">⭐ <%= t('loy_title') %></a>
   <h3 class="pm-h"><%= t.vip_levels %></h3>
   <ul class="pm-list">
     <% vip.levels.forEach(function (l) { var cur = l.level === vip.level; var reached = vip.totalTurnover >= Number(l.min_turnover); %>
