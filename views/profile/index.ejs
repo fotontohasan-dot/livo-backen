@@ -82,7 +82,7 @@
       </div>
 
       <div class="pf2-info">
-        <a href="/profile/vip" class="pf-vip-badge-sm pf2-vip"><span>VIP<%= user.vip_level || 0 %></span></a>
+        <a href="/profile/vip" class="pf-vip-badge-sm pf2-vip" data-pm="vip"><span>VIP<%= user.vip_level || 0 %></span></a>
         <div class="pf2-name-row">
           <span class="pf2-name" id="usernameText"><%= user.username %></span>
           <button class="pf2-icon-btn" type="button" data-profile-action="copy-username" aria-label="<%= t.copy_username || 'Copy username' %>"><i class="fas fa-copy"></i></button>
@@ -181,7 +181,7 @@
         <span class="mc-tile-sublabel"><%= t.pf2_security_sub %></span>
       </a>
 
-      <a href="/profile/referral" class="mc-tile">
+      <a href="/profile/referral" class="mc-tile" data-pm="referral">
         <div class="mc-tile-icon"><i class="fas fa-user-plus"></i></div>
         <span class="mc-tile-label"><%= t.pf2_invite_friends %></span>
       </a>
@@ -215,7 +215,7 @@
         <span class="mc-tile-label"><%= t.pf2_feedback %></span>
       </a>
 
-      <a href="/profile/app-download" class="mc-tile">
+      <a href="/profile/app-download" class="mc-tile" data-pm="app-download">
         <div class="mc-tile-icon"><i class="fas fa-mobile-screen-button"></i></div>
         <span class="mc-tile-label"><%= t.pf2_app_download %></span>
       </a>
@@ -251,7 +251,7 @@
         <span class="mc-tile-label"><%= t.pf2_kyc %></span>
       </a>
 
-      <a href="/profile/vip" class="mc-tile">
+      <a href="/profile/vip" class="mc-tile" data-pm="vip">
         <div class="mc-tile-icon"><i class="fas fa-crown"></i></div>
         <span class="mc-tile-label">VIP</span>
       </a>
@@ -319,4 +319,5 @@ body:not(.light-mode) .pf2 .mc-tile .mc-tile-star i{color:#FFD54A !important;-we
 
 <%- include('../partials/navbar') %>
 <%- include('../partials/bottom-nav') %>
+<%- include('../partials/profile-modal-assets') %>
 <script src="/js/profile-index.js"></script>

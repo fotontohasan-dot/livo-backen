@@ -1,0 +1,92 @@
+<% var numLoc = locals.lang === 'en' ? 'en-US' : 'bn-BD'; var fmtN = function (n) { return Number(n).toLocaleString(numLoc); };
+   var ns = stats.nextStep || null; var refLink = share ? share.link : null; var prog = stats.program || null; %>
+<div class="pm-frag" data-pm-title="👥 <%= t.invite_friends_title %>">
+  <div class="pm-tabs" role="tablist">
+    <button type="button" role="tab" class="pm-on" aria-selected="true" data-pm-tab="overview"><%= t('pm_tab_overview') %></button>
+    <button type="button" role="tab" aria-selected="false" data-pm-tab="goal"><%= t('pm_tab_bonus') %></button>
+    <button type="button" role="tab" aria-selected="false" data-pm-tab="team"><%= t('pm_tab_team') %></button>
+    <button type="button" role="tab" aria-selected="false" data-pm-tab="history"><%= t('pm_tab_history') %></button>
+  </div>
+
+  <div data-pm-panel="overview">
+    <div class="pm-hero">
+      <div class="pm-hero-ico" aria-hidden="true">🏆</div>
+      <div class="pm-hero-lbl"><%= t('eg_title') %></div>
+      <div class="pm-hero-num">৳ <%= fmtN(stats.totalEarnings) %></div>
+      <div class="pm-hero-sub"><%= t('ref_tagline') %></div>
+    </div>
+    <div class="pm-stats">
+      <div><b><%= fmtN(funnel.clicks) %></b><span><%= t('ref_funnel_clicks') %></span></div>
+      <div><b><%= fmtN(funnel.signups) %></b><span><%= t('ref_funnel_signups') %></span></div>
+      <div><b><%= fmtN(funnel.deposits) %></b><span><%= t('ref_funnel_deposits') %></span></div>
+      <div><b><%= fmtN(stats.totalReferrals) %></b><span><%= t.total_referrals %></span></div>
+      <div><b><%= fmtN(stats.successfulReferrals) %></b><span><%= t.successful_referrals %></span></div>
+      <div><b><%= fmtN(stats.pendingReferrals || 0) %></b><span><%= t('ref_pending_label') %></span></div>
+    </div>
+    <% if (ns) { %>
+    <div class="pm-note-card"><strong><%= t('ref_next_title') %></strong>
+      <div>
+      <% if (ns.state === 'max') { %><%= t('ref_next_max').replace('{bonus}', fmtN(ns.bonus)) %>
+      <% } else if (ns.state === 'up') { %><%= t('ref_next_up').replace('{need}', fmtN(ns.needDeposit)).replace('{bonus}', fmtN(ns.bonus)) %>
+      <% } else { %><%= t('ref_next_first').replace('{need}', fmtN(ns.needDeposit)).replace('{bonus}', fmtN(ns.bonus)) %><% } %>
+      </div>
+    </div>
+    <% } %>
+    <h3 class="pm-h"><%= t.your_referral_link %></h3>
+    <div class="pm-copy">
+      <code class="pm-copy-txt"><%= refLink || 'N/A' %></code>
+      <% if (refLink) { %><button type="button" class="pm-btn pm-btn-gold" data-pm-copy="<%= refLink %>" data-pm-copied="<%= t('ref_link_copied') %>"><%= t.copy_short %></button><% } %>
+    </div>
+    <% if (share) { %>
+    <p class="pm-sub"><%= t('ref_share_via') %></p>
+    <div class="pm-share">
+      <a class="pm-btn" href="<%= share.whatsapp %>" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+      <a class="pm-btn" href="<%= share.telegram %>" target="_blank" rel="noopener noreferrer">Telegram</a>
+      <a class="pm-btn" href="<%= share.facebook %>" target="_blank" rel="noopener noreferrer">Facebook</a>
+      <a class="pm-btn" href="<%= share.messenger %>" rel="noopener noreferrer">Messenger</a>
+    </div>
+    <button type="button" class="pm-btn pm-btn-gold pm-wide" data-pm-share="<%= refLink %>" data-pm-share-title="<%= t('ref_share_title') %>" data-pm-share-text="<%= t('ref_share_text') %>"><%= t.share %></button>
+    <% } %>
+  </div>
+
+  <div data-pm-panel="goal" hidden>
+    <% if (prog && prog.mode === 'slab') { %>
+    <h3 class="pm-h"><%= t('ref_slab_title') %></h3>
+    <ul class="pm-list">
+      <% prog.slabs.forEach(function (sl) { %>
+      <li class="pm-item"><span class="pm-item-main"><%= sl.max === null ? t('ref_slab_plus').replace('{from}', fmtN(sl.min)) : t('ref_slab_range').replace('{from}', fmtN(sl.min)).replace('{to}', fmtN(sl.max)) %></span><span class="pm-chip pm-chip-gold"><%= fmtN(sl.amount) %> <%= t('ref_taka') %></span></li>
+      <% }) %>
+    </ul>
+    <% } else { %>
+    <h3 class="pm-h"><%= t.next_referral_reward %></h3>
+    <p class="pm-note-card"><strong><%= stats.nextBonus === null || stats.nextBonus === undefined ? '' : fmtN(stats.nextBonus) + ' ' + t('ref_taka') %></strong></p>
+    <% } %>
+    <% if (prog) { %>
+    <p class="pm-foot"><%= t('ref_condition_min').replace('{min}', fmtN(prog.minDeposit)) %><br><%= t('ref_turnover_note').replace('{s}', fmtN(prog.turnover.sports)).replace('{c}', fmtN(prog.turnover.casino)) %></p>
+    <% } %>
+    <p class="pm-foot"><%= t('ref_first_deposit_info') %></p>
+  </div>
+
+  <div data-pm-panel="team" hidden>
+    <% if (stats.team && stats.team.length > 0) { %>
+    <ul class="pm-list">
+      <% stats.team.forEach(function (m) { %>
+      <li class="pm-item"><span class="pm-item-main"><%= m.username %><small><%= new Date(m.created_at).toLocaleDateString(numLoc) %></small></span>
+        <% if (m.signup_bonus_paid && !m.bonus_held) { %><span class="pm-chip pm-chip-green"><%= t('ref_status_bonus_received') %></span><% } else { %><span class="pm-chip"><%= t('ref_status_pending') %></span><% } %></li>
+      <% }) %>
+    </ul>
+    <% } else { %><p class="pm-empty"><%= t.no_referrals_yet %></p><% } %>
+  </div>
+
+  <div data-pm-panel="history" hidden>
+    <% if (stats.history && stats.history.length > 0) { %>
+    <ul class="pm-list">
+      <% stats.history.forEach(function (h) { %>
+      <li class="pm-item"><span class="pm-item-main"><%= (h.reason === 'signup' || h.reason === 'first_deposit') ? '🎁 ' + t('ref_signup_bonus') : (h.reason === 'loss_commission' ? '💸 ' + t('ref_deposit_rate_commission') : '💸 ' + t('ref_commission').replace('{level}', h.level)) %>
+        <small><%= h.from_username || t('ref_user') %> · <%= new Date(h.created_at).toLocaleDateString(numLoc) %></small></span>
+        <span class="pm-chip pm-chip-green">+<%= fmtN(h.amount) %></span></li>
+      <% }) %>
+    </ul>
+    <% } else { %><p class="pm-empty"><%= t.no_earnings_yet %></p><% } %>
+  </div>
+</div>

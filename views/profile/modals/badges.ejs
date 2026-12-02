@@ -1,0 +1,20 @@
+<% var _b = badges || []; var _e = _b.filter(function (b) { return b.earned; }).length; %>
+<div class="pm-frag" data-pm-title="🏆 <%= t('bdg_title') %>">
+  <div class="pm-hero">
+    <div class="pm-hero-ico" aria-hidden="true">🏆</div>
+    <div class="pm-hero-num"><%= _e %> / <%= _b.length %></div>
+    <div class="pm-hero-sub"><%= t('bdg_earned') %></div>
+  </div>
+  <div class="pm-grid">
+    <% _b.forEach(function (b) { %>
+    <div class="pm-badge<%= b.earned ? ' pm-on' : '' %>">
+      <div class="pm-badge-ico<%= b.earned ? '' : ' pm-gray' %>"><%= b.icon %></div>
+      <div class="pm-badge-nm"><%= b.name %></div>
+      <div class="pm-badge-ds"><%= b.desc %></div>
+      <% if (b.earned) { %><span class="pm-chip pm-chip-green">✅ <%= t('badge_earned') %> (+<%= b.reward %>)</span>
+      <% } else { %><span class="pm-chip">🔒 +<%= b.reward %> <%= t('taka') %></span><% } %>
+    </div>
+    <% }) %>
+  </div>
+  <p class="pm-foot"><%= t('bdg_info_1') %><br><%= t('bdg_info_2') %></p>
+</div>

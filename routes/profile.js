@@ -1286,4 +1286,62 @@ router.post('/withdraw-pin/reset', isAuth, accountSecurityLimiter, async (req, r
   }
 });
 
+// ==================== প্রোফাইল পপআপের ফ্র্যাগমেন্ট (শুধু-পড়া) ====================
+// আগের আলাদা-পেজ ফিচারগুলো এখন পপআপে (public/js/profile-modal.js) খোলে। ডেটা আসে হুবহু পুরনো
+// পেজের সার্ভিস ফাংশন থেকে; কোনো লেখা/ক্লেইম/টাকার লজিক এখানে নেই। রেন্ডার EJS-এ (অটো-এস্কেপ)।
+// পুরনো পেজ ও রুট অপরিবর্তিত — JS বন্ধ থাকলে/ফেল করলে href দিয়ে সেগুলোই খোলে।
+const profileModalLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => (req.session && req.session.user ? String(req.session.user.id) : ipKeyGenerator(req.ip)),
+  handler: (req, res) => res.status(429).json({ ok: false, message: req.t('profile_msg_30') })
+});
+const PM_FRAGMENTS = {
+  streak: { load: async (req) => ({ streak: await getStreak(req.session.user.id) }) },
+  badges: { load: async (req) => ({ badges: await getBadges(req.session.user.id) }) },
+  vip: { feature: 'vip', load: async (req) => ({ vip: await getVipStatus(req.session.user.id) }) },
+  'login-history': {
+    load: async (req) => {
+      const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+      const limit = 20;
+      const logins = await listLoginHistory(req.session.user.id, limit + 1, (page - 1) * limit);
+      return { logins: logins.slice(0, limit), page, hasMore: logins.length > limit };
+    }
+  },
+  referral: {
+    feature: 'referral',
+    load: async (req) => {
+      const uid = req.session.user.id;
+      const stats = await getReferralStats(uid);
+      const funnel = await getReferralFunnel(uid);
+      const baseUrl = getBaseUrl(req);
+      const codeRow = await pool.query('SELECT referral_code FROM users WHERE id = $1', [uid]);
+      const myCode = (codeRow.rows[0] && codeRow.rows[0].referral_code) || null;
+      const share = buildShareLinks(baseUrl, myCode, req.t('ref_share_text'));
+      return { stats, funnel, share };
+    }
+  },
+  'app-download': { load: async () => ({}) },
+  support: { load: async () => ({}) },
+  'claim-center': { load: async () => ({}) }
+};
+router.get('/modal/:name', isAuth, profileModalLimiter, async (req, res, next) => {
+  const def = Object.prototype.hasOwnProperty.call(PM_FRAGMENTS, req.params.name) ? PM_FRAGMENTS[req.params.name] : null;
+  if (!def) return res.status(404).send('');
+  const run = async () => {
+    try {
+      res.set('Cache-Control', 'no-store');
+      const data = await def.load(req);
+      res.render('profile/modals/' + req.params.name, { user: req.session.user, ...data });
+    } catch (err) {
+      console.error('profile modal error ' + req.params.name + ':', err.message);
+      res.status(500).send('');
+    }
+  };
+  if (def.feature) return requireFeature(def.feature)(req, res, (e) => (e ? next(e) : run()));
+  return run();
+});
+
 module.exports = router;

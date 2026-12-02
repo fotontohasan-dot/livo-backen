@@ -224,7 +224,10 @@
     if (!data) { w.location.href = '/profile/badges'; return; }
     RM.open({
       title: data.title, theme: 'gold',
-      onClaim: function () { w.location.href = '/profile/badges'; }
+      // সব ব্যাজ (অর্জিত + বাকি) ProfileModal-এ; JS না থাকলে পুরনো পেজ
+      onClaim: function () {
+        if (w.ProfileModal) { RM.close(); w.ProfileModal.open('badges', { fallback: '/profile/badges' }); } else { w.location.href = '/profile/badges'; }
+      }
     });
     var art = d.querySelector('.rm-art');
     if (art) {
