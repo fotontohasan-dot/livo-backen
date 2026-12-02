@@ -1,4 +1,5 @@
 <%# প্রোফাইল পপআপ (ProfileModal): CSS + JS + লেবেল। [data-pm] ট্রিগার আছে এমন পেজে ইনক্লুড করুন। %>
 <link rel="stylesheet" href="/css/profile-modal.css">
-<script type="application/json" id="pm-labels"><%- jsonScriptSafe({ close: t('rm_close'), loading: t('rm_loading'), error: t('rm_error') }) %></script>
+<script type="application/json" id="pm-labels"><%- jsonScriptSafe({ close: t('rm_close'), loading: t('rm_loading'), error: t('rm_error'), filterBad: t('filter_warning'), done: t('successful') }) %></script>
+<script src="/js/content-filter.js"></script>
 <script src="/js/profile-modal.js"></script>

@@ -4,7 +4,7 @@
  * ESC, ওভারলে-ক্লিক, ফোকাস-ট্র্যাপ, ফোকাস ফেরত। */
 (function (w, d) {
   'use strict';
-  var L = { close: 'Close', loading: '…', error: 'Error' };
+  var L = { close: 'Close', loading: '…', error: 'Error', filterBad: 'Inappropriate content', done: 'Done' };
   var cfg = d.getElementById('pm-labels');
   if (cfg) { try { var j = JSON.parse(cfg.textContent) || {}; for (var k in j) if (j[k]) L[k] = j[k]; } catch (e) {} }
   var state = null;
@@ -53,6 +53,10 @@
     var bars = state.body.querySelectorAll('[data-pm-w]');
     for (var i = 0; i < bars.length; i++) { (function (b) { requestAnimationFrame(function () { b.style.width = b.getAttribute('data-pm-w') + '%'; }); })(bars[i]); }
     state.body.scrollTop = 0;
+    var fl = state.body.querySelectorAll('[data-pm-filter]');
+    for (var q = 0; q < fl.length; q++) {
+      if (typeof w.attachContentFilter === 'function') { var sb = fl[q].form && fl[q].form.querySelector('button[type="submit"]'); w.attachContentFilter(fl[q], { submitButton: sb }); }
+    }
     if (typeof w.ProfileModal.onContent === 'function') w.ProfileModal.onContent(state.body);
   }
 
@@ -109,6 +113,61 @@
     try { if (d.execCommand('copy')) done(); } catch (e) {}
     d.body.removeChild(ta);
   }
+
+  // ---- ফর্ম (form[data-pm-form]): action/method/name/_csrf হুবহু ফ্র্যাগমেন্টের ফর্মেই; জমা fetch দিয়ে ----
+  // সার্ভারের রিডাইরেক্ট-করা পেজ থেকে ফ্ল্যাশ (সফল/ব্যর্থ) বার্তা পড়ে মডালের ভেতরে দেখায়।
+  function stripEmoji(s) { return String(s || '').replace(/^[\s\u2600-\u27BF\uFE0F\u{1F300}-\u{1FAFF}]+/u, '').trim(); }
+  function parseFlash(html) {
+    try {
+      var doc = new w.DOMParser().parseFromString(html, 'text/html');
+      var ok = doc.querySelector('.alert-success'), er = doc.querySelector('.alert-error');
+      if (er) return { kind: 'err', text: stripEmoji(er.textContent) };
+      if (ok) return { kind: 'ok', text: stripEmoji(ok.textContent) };
+    } catch (e) {}
+    try { var j = JSON.parse(html); if (j && (j.message || j.error)) return { kind: j.success === false || j.ok === false ? 'err' : 'ok', text: String(j.message || j.error) }; } catch (e) {}
+    return null;
+  }
+  function showMsg(kind, text) {
+    if (!state || !text) return;
+    var box = state.body.querySelector('[data-pm-msgs]');
+    if (!box) { box = d.createElement('div'); box.setAttribute('data-pm-msgs', ''); state.body.insertBefore(box, state.body.firstChild); }
+    box.textContent = '';
+    var m = d.createElement('div'); m.className = 'pm-msg pm-msg-' + (kind === 'ok' ? 'ok' : 'err'); m.setAttribute('role', kind === 'ok' ? 'status' : 'alert');
+    m.textContent = (kind === 'ok' ? '\u2705 ' : '\u274C ') + text;
+    box.appendChild(m);
+    state.body.scrollTop = 0;
+  }
+  d.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (!state || !f || !f.matches || !f.matches('form[data-pm-form]') || !state.card.contains(f)) return;
+    e.preventDefault();
+    if (f.__pmBusy) return;
+    var filt = f.querySelector('[data-pm-filter]');
+    if (filt && typeof w.contentFilterIsBad === 'function' && w.contentFilterIsBad(filt.value)) { showMsg('err', L.filterBad); return; }
+    f.__pmBusy = true;
+    var btns = f.querySelectorAll('button[type="submit"]'); for (var i = 0; i < btns.length; i++) btns[i].disabled = true;
+    var done = function () { f.__pmBusy = false; for (var k = 0; k < btns.length; k++) btns[k].disabled = false; };
+    var body = new w.URLSearchParams(new w.FormData(f)).toString();
+    var reload = f.getAttribute('data-pm-reload'), resetIt = f.hasAttribute('data-pm-reset'), my = state.seq;
+    fetch(f.getAttribute('action'), { method: (f.getAttribute('method') || 'POST').toUpperCase(), credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded' }, body: body })
+      .then(function (r) { return r.text().then(function (t) { return { ok: r.ok, text: t }; }); })
+      .then(function (res) {
+        done();
+        if (!state || my !== state.seq) return;
+        var fl = parseFlash(res.text);
+        var kind = fl ? fl.kind : (res.ok ? 'ok' : 'err');
+        var text = fl ? fl.text : (res.ok ? stripEmoji(L.done) : L.error);
+        if (kind === 'ok' && resetIt) f.reset();
+        if (kind === 'ok' && reload) {
+          load('/profile/modal/' + encodeURIComponent(reload), null);
+          var wait = setInterval(function () { if (!state) { clearInterval(wait); return; } if (state.body.querySelector('.pm-frag')) { clearInterval(wait); showMsg(kind, text); } }, 60);
+          setTimeout(function () { clearInterval(wait); }, 8000);
+          return;
+        }
+        showMsg(kind, text);
+      })
+      .catch(function () { done(); showMsg('err', L.error); });
+  });
 
   // মডালের ভেতরের ক্লিক: পেজিং, ট্যাব, কপি/শেয়ার, অন্য পপআপ, রিওয়ার্ড মডাল
   function onInner(e) {
