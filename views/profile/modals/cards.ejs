@@ -1,0 +1,81 @@
+<%# কার্ড/ওয়ালেট পপআপ: ফর্মের action/method/name/_csrf পুরনো পেজের (/profile/cards) হুবহু একই। মোছার কনফার্ম <details>-এ (JS ছাড়াই) %>
+<%
+  function walletLogo(n){ n=(n||'').toLowerCase();
+    if(n.includes('bkash'))return 'bkash'; if(n.includes('nagad'))return 'nagad';
+    if(n.includes('rocket'))return 'rocket'; if(n.includes('upay'))return 'upay';
+    if(n.includes('usdt')||n.includes('tether'))return 'usdt'; return ''; }
+  var csrf = locals.csrfToken || '';
+  function walletList(list, icon, emptyKey) {
+%>
+  <% if (list && list.length) { %>
+  <ul class="pm-list">
+    <% list.forEach(function (c) { var lg = walletLogo(c.bank_name); %>
+    <li class="pm-item">
+      <span class="pm-item-ico" aria-hidden="true"><% if (lg) { %><img class="pm-wlogo" src="/images/<%= lg %>.png" alt=""><% } else { %><i class="<%= icon %>"></i><% } %></span>
+      <span class="pm-item-main"><%= c.bank_name %><small><%= c.account_number %></small></span>
+      <details class="pm-del">
+        <summary class="pm-btn pm-btn-danger" aria-label="<%= t('delete_label') %>"><i class="far fa-trash-can" aria-hidden="true"></i></summary>
+        <form class="pm-del-form" action="/profile/cards/delete/<%= c.id %>" method="POST" data-pm-form data-pm-reload="cards">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <span><%= t.cw_are_you_sure %></span>
+          <button type="submit" class="pm-btn pm-btn-danger"><%= t('delete_label') %></button>
+        </form>
+      </details>
+    </li>
+    <% }) %>
+  </ul>
+  <% } else { %><p class="pm-empty"><%= t(emptyKey) %></p><% } %>
+<% } %>
+<div class="pm-frag" data-pm-title="💳 <%= t.cw_title %>">
+  <div class="pm-msgs" data-pm-msgs aria-live="polite"></div>
+  <% if (locals.loadError) { %>
+  <p class="pm-error" role="alert"><%= t.common_cards_load_failed %></p>
+  <% } else { %>
+  <div class="pm-tabs" role="tablist">
+    <button type="button" role="tab" class="pm-on" aria-selected="true" data-pm-tab="list"><%= t.cw_title %></button>
+    <button type="button" role="tab" aria-selected="false" data-pm-tab="add"><%= t.cw_add_new %></button>
+  </div>
+
+  <div data-pm-panel="list">
+    <h3 class="pm-h"><%= t.cw_ewallet_count %> <%= cards ? cards.length : 0 %></h3>
+    <% walletList(cards, 'fas fa-wallet', 'cw_empty_ewallet'); %>
+    <h3 class="pm-h"><%= t.cw_crypto_count %> <%= cryptoCards ? cryptoCards.length : 0 %></h3>
+    <% walletList(cryptoCards, 'fab fa-bitcoin', 'cw_empty_wallets'); %>
+  </div>
+
+  <div data-pm-panel="add" hidden>
+    <h3 class="pm-h"><%= t.cw_ewallet %></h3>
+    <form class="pm-form" action="/profile/cards/add" method="POST" data-pm-form data-pm-reload="cards">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="wallet_kind" value="ewallet">
+      <label class="pm-label" for="pmWalletE"><%= t.cw_wallet_type %></label>
+      <select class="pm-input" id="pmWalletE" name="bank_name" required>
+        <option value="" disabled selected><%= t.cw_select_ewallet %></option>
+        <option value="bKash">bKash</option>
+        <option value="Nagad">Nagad</option>
+        <option value="Rocket">Rocket</option>
+        <option value="Upay">Upay</option>
+        <option value="Bank Account"><%= t('ui_bank_account') %></option>
+      </select>
+      <label class="pm-label" for="pmAccE"><%= t.cw_account_label %></label>
+      <input class="pm-input" id="pmAccE" type="text" name="account_number" placeholder="<%= t.cw_account_placeholder %>" required>
+      <button type="submit" class="pm-btn pm-btn-gold pm-wide"><%= t.cw_confirm_wallet %></button>
+    </form>
+
+    <h3 class="pm-h"><%= t.cw_crypto %></h3>
+    <form class="pm-form" action="/profile/cards/add" method="POST" data-pm-form data-pm-reload="cards">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="wallet_kind" value="crypto">
+      <label class="pm-label" for="pmWalletC"><%= t.cw_wallet_type %></label>
+      <select class="pm-input" id="pmWalletC" name="bank_name" required>
+        <option value="USDT (TRC20)">USDT (TRC20)</option>
+        <option value="USDT (BEP20)">USDT (BEP20)</option>
+        <option value="Bitcoin">Bitcoin</option>
+      </select>
+      <label class="pm-label" for="pmAccC"><%= t.cw_account_label %></label>
+      <input class="pm-input" id="pmAccC" type="text" name="account_number" placeholder="<%= t.cw_account_placeholder %>" required>
+      <button type="submit" class="pm-btn pm-btn-gold pm-wide"><%= t.cw_confirm_wallet %></button>
+    </form>
+  </div>
+  <% } %>
+</div>
