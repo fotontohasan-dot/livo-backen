@@ -337,10 +337,10 @@
       <!-- Action Buttons -->
       <div class="im72-6">
         <% if (!(pinStatus && pinStatus.configured)) { %>
-          <button type="button" data-pin-form="create" id="pinToggleBtn-create" class="btn btn-primary dz71-20"><%= t.create_pin_btn %></button>
+          <button type="button" data-pin-form="create" id="pinToggleBtn-create" data-pm="security-pin-create" class="btn btn-primary dz71-20"><%= t.create_pin_btn %></button>
         <% } else { %>
-          <button type="button" data-pin-form="change" id="pinToggleBtn-change" class="btn btn-primary dz71-20"><%= t.change_pin_btn %></button>
-          <button type="button" data-pin-form="reset" id="pinToggleBtn-reset" class="btn btn-secondary dz71-21"><%= t.reset_pin_btn %></button>
+          <button type="button" data-pin-form="change" id="pinToggleBtn-change" data-pm="security-pin-change" class="btn btn-primary dz71-20"><%= t.change_pin_btn %></button>
+          <button type="button" data-pin-form="reset" id="pinToggleBtn-reset" data-pm="security-pin-reset" class="btn btn-secondary dz71-21"><%= t.reset_pin_btn %></button>
         <% } %>
       </div>
 
