@@ -47,6 +47,7 @@
 
   function setContent(html) {
     if (!state) return;
+    state.inline = null; // পপআপ লোড হয়েছে — ইনলাইন ফলব্যাক আর লাগবে না
     state.body.innerHTML = html; // সার্ভার-রেন্ডার (EJS এস্কেপড) ফ্র্যাগমেন্ট; ইউজার-ইনপুট এখানে কাঁচা ঢোকে না
     var frag = state.body.querySelector('.pm-frag');
     state.titleEl.textContent = (frag && frag.getAttribute('data-pm-title')) || '';
@@ -66,6 +67,14 @@
     var p = d.createElement('p'); p.className = cls; p.textContent = text; state.body.appendChild(p);
   }
 
+  // ফ্র্যাগমেন্ট লোড ফেল হলে পেজের আগে থেকে থাকা ইনলাইন ফর্ম (data-pm-inline="<id>") দেখায়
+  function showInline(id) {
+    var f = d.getElementById(id); if (!f) return;
+    f.style.display = 'flex';
+    if (f.scrollIntoView) { try { f.scrollIntoView({ block: 'center' }); } catch (e) {} }
+    var i = f.querySelector('input:not([type="hidden"])'); if (i && i.focus) { try { i.focus(); } catch (e) {} }
+  }
+
   // url থেকে ফ্র্যাগমেন্ট নিয়ে আসে; ব্যর্থ হলে fallback (পুরনো পেজ) খোলে
   function load(url, fallback) {
     if (!state) return;
@@ -77,6 +86,7 @@
       .catch(function () {
         if (!state || my !== state.seq) return;
         if (fallback) { close(); w.location.href = fallback; return; }
+        if (state.inline) { var id = state.inline; close(); showInline(id); return; } // পেজেই থাকা ইনলাইন ফর্মে ফেরা
         setMessage('pm-error', L.error);
       });
   }
@@ -86,6 +96,7 @@
     if (state) close();
     build();
     state.onClose = opts.onClose;
+    state.inline = opts.inline || null;
     load('/profile/modal/' + encodeURIComponent(name) + (opts.query || ''), opts.fallback);
     return api;
   }
@@ -211,7 +222,7 @@
     var el = e.target && e.target.closest ? e.target.closest('[data-pm]') : null;
     if (!el || (state && state.card.contains(el))) return;
     e.preventDefault();
-    openUrl(el.getAttribute('data-pm'), { fallback: el.getAttribute('href') });
+    openUrl(el.getAttribute('data-pm'), { fallback: el.getAttribute('href'), inline: el.getAttribute('data-pm-inline') });
   });
 
   // সারির বিস্তারিত (কোনো নেটওয়ার্ক নয়): data-pm-row = {title, tone, rows:[[লেবেল, মান],...]}; DOM textContent দিয়ে

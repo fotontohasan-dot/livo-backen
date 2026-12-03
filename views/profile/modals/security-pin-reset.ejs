@@ -1,0 +1,18 @@
+<%# সিকিউরিটি সেন্টার Withdraw PIN "reset" পপআপ: ফর্মের action/method/name/type/inputmode/pattern/maxlength/autocomplete security.ejs-এর #pinFormreset-এর হুবহু একই। শুধু চেহারা বদলেছে। PIN মান কোথাও লগ/URL-এ যায় না। %>
+<div class="pm-frag" data-pm-title="🔐 <%= t.reset_pin_btn %>">
+  <div class="pm-msgs" data-pm-msgs aria-live="polite"></div>
+  <form class="pm-form pm-secpass" action="/profile/withdraw-pin/reset" method="POST" data-pm-form data-pm-reload="security-pin-reset" data-pin-submit>
+    <input type="hidden" name="_csrf" value="<%= locals.csrfToken %>">
+    <label class="pm-label"><%= t.account_password %>
+      <input class="pm-input" type="password" name="accountPassword" required autocomplete="off">
+    </label>
+    <label class="pm-label"><%= t.new_pin %>
+      <input class="pm-input" type="password" name="newPin" inputmode="numeric" pattern="\d{6}" maxlength="6" minlength="6" required autocomplete="off">
+    </label>
+    <label class="pm-label"><%= t.confirm_new_pin %>
+      <input class="pm-input" type="password" name="confirmNewPin" inputmode="numeric" pattern="\d{6}" maxlength="6" minlength="6" required autocomplete="off">
+    </label>
+    <p class="pm-sub"><%= t.pin_rules_hint %></p>
+    <button type="submit" class="pm-btn pm-btn-gold pm-wide pin-submit-btn"><%= t.reset_pin_btn %></button>
+  </form>
+</div>

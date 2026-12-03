@@ -41,6 +41,8 @@
     // PIN ফর্ম খোলা
     document.querySelectorAll('[data-pin-form]').forEach(function (el) {
       el.addEventListener('click', function () {
+        // পপআপ (profile-modal.js) থাকলে সেটাই খোলে; না থাকলে আগের ইনলাইন ফর্ম।
+        if (el.hasAttribute('data-pm') && window.ProfileModal) return;
         showPinForm(el.getAttribute('data-pin-form'));
       });
     });

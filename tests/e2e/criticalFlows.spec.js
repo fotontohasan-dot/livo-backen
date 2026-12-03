@@ -268,12 +268,14 @@ test.describe('গুরুত্বপূর্ণ ইউজার ফ্লো
     // উইথড্র PIN তৈরি — "123456" এর মতো ক্রমিক/দুর্বল PIN services/withdrawPin.js-এর
     // isWeakPin() দিয়ে প্রত্যাখ্যাত হয়, তাই এলোমেলো-দেখতে একটা PIN ব্যবহার করা হচ্ছে।
     await page.goto('/profile/security/security', { waitUntil: 'domcontentloaded' });
+    // সিকিউরিটি সেন্টারে এখন বাটনটি PIN-তৈরির মডাল (security-pin-create) খোলে; একই action/ফিল্ড-নাম।
     await page.click('#pinToggleBtn-create');
-    await page.fill('#pinFormcreate input[name="pin"]', '482917');
-    await page.fill('#pinFormcreate input[name="confirmPin"]', '482917');
+    const pinForm = '.pm-overlay form[action="/profile/withdraw-pin/create"]';
+    await page.fill(pinForm + ' input[name="pin"]', '482917');
+    await page.fill(pinForm + ' input[name="confirmPin"]', '482917');
     const [pinRes] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/withdraw-pin/create')),
-      page.click('#pinFormcreate button[type="submit"]')
+      page.click(pinForm + ' button[type="submit"]')
     ]);
     // withdraw-pin/create নিজেই একটা redirect (server-rendered flash), 4xx/5xx দিলে ব্যর্থ হয়েছে ধরা হবে
     expect(pinRes.status()).toBeLessThan(400);
@@ -285,6 +287,36 @@ test.describe('গুরুত্বপূর্ণ ইউজার ফ্লো
     expect(pinSet.rows[0]?.pin_set).toBe(true);
 
     assertClean(issues);
+  });
+
+  test('উইথড্র PIN — JS বন্ধ থাকলে ইনলাইন ফর্ম দৃশ্যমান ও জমাযোগ্য (নো-JS ফলব্যাক)', async ({ browser, baseURL }) => {
+    // আলাদা কনটেক্সট: JS পুরোপুরি বন্ধ; আগের টেস্টে PIN তৈরি হয়েছে, তাই পরিবর্তন+রিসেট দেখা যাওয়ার কথা।
+    const ctx = await browser.newContext({ baseURL, javaScriptEnabled: false, extraHTTPHeaders: { 'X-Forwarded-For': SPEC_IP } });
+    try {
+      await ctx.addCookies(sessionCookies);
+      const page = await ctx.newPage();
+      await page.goto('/profile/security/security', { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('#pinFormchange')).toBeVisible();
+      await expect(page.locator('#pinFormreset')).toBeVisible();
+      await expect(page.locator('#pinFormcreate')).toBeHidden();
+      await expect(page.locator('#pinToggleBtn-change')).toBeHidden();
+
+      const before = await pool.query('SELECT withdraw_pin_hash AS h FROM users WHERE username = $1', [username]);
+      await page.fill('#pinFormchange input[name="currentPin"]', '482917');
+      await page.fill('#pinFormchange input[name="newPin"]', '730154');
+      await page.fill('#pinFormchange input[name="confirmNewPin"]', '730154');
+      const [res] = await Promise.all([
+        page.waitForResponse((r) => r.url().includes('/withdraw-pin/change')),
+        page.click('#pinFormchange button[type="submit"]')
+      ]);
+      expect(res.status()).toBeLessThan(400); // সার্ভার-রেন্ডার _csrf আছে বলে 403 নয়
+      await page.waitForLoadState('domcontentloaded');
+      const after = await pool.query('SELECT withdraw_pin_hash AS h FROM users WHERE username = $1', [username]);
+      expect(after.rows[0].h).toBeTruthy();
+      expect(after.rows[0].h).not.toBe(before.rows[0].h);
+    } finally {
+      await ctx.close();
+    }
   });
 
   test('KYC জমাদান — ইনপুট ভ্যালিডেশনসহ সফল সাবমিশন (Cloudinary আপলোড সিমুলেটেড — NOT VERIFIED লাইভ)', async ({ page }) => {

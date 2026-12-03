@@ -334,13 +334,16 @@
         <i class="fas fa-shield-halved sc-pin-icon <%= (pinStatus && pinStatus.configured) ? 'is-ok' : 'is-idle' %>"></i>
       </div>
 
+      <%# JS বন্ধ থাকলে: ইনলাইন ফর্ম সরাসরি দৃশ্যমান (PIN না থাকলে তৈরি; থাকলে পরিবর্তন+রিসেট) ও অকেজো টগল-বাটন লুকানো। JS চালু থাকলে এটি কখনো প্রয়োগ হয় না। %>
+      <noscript><style nonce="<%= cspNonce %>"><%- (pinStatus && pinStatus.configured) ? '#pinFormchange, #pinFormreset' : '#pinFormcreate' %> { display: flex; } #pinToggleBtn-create, #pinToggleBtn-change, #pinToggleBtn-reset { display: none; }</style></noscript>
+
       <!-- Action Buttons -->
       <div class="im72-6">
         <% if (!(pinStatus && pinStatus.configured)) { %>
-          <button type="button" data-pin-form="create" id="pinToggleBtn-create" class="btn btn-primary dz71-20"><%= t.create_pin_btn %></button>
+          <button type="button" data-pin-form="create" id="pinToggleBtn-create" data-pm="security-pin-create" data-pm-inline="pinFormcreate" class="btn btn-primary dz71-20"><%= t.create_pin_btn %></button>
         <% } else { %>
-          <button type="button" data-pin-form="change" id="pinToggleBtn-change" class="btn btn-primary dz71-20"><%= t.change_pin_btn %></button>
-          <button type="button" data-pin-form="reset" id="pinToggleBtn-reset" class="btn btn-secondary dz71-21"><%= t.reset_pin_btn %></button>
+          <button type="button" data-pin-form="change" id="pinToggleBtn-change" data-pm="security-pin-change" data-pm-inline="pinFormchange" class="btn btn-primary dz71-20"><%= t.change_pin_btn %></button>
+          <button type="button" data-pin-form="reset" id="pinToggleBtn-reset" data-pm="security-pin-reset" data-pm-inline="pinFormreset" class="btn btn-secondary dz71-21"><%= t.reset_pin_btn %></button>
         <% } %>
       </div>
 
@@ -348,6 +351,7 @@
 
       <!-- Create PIN Form -->
       <form class="dz71-23" id="pinFormcreate" action="/profile/withdraw-pin/create" method="POST" data-pin-submit>
+        <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
         <div>
           <label class="ix71-9"><%= t.new_pin %></label>
           <input class="ix71-21" type="password" name="pin" inputmode="numeric" pattern="\d{6}" maxlength="6" minlength="6" required autocomplete="off">
@@ -364,6 +368,7 @@
 
       <!-- Change PIN Form -->
       <form class="dz71-23" id="pinFormchange" action="/profile/withdraw-pin/change" method="POST" data-pin-submit>
+        <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
         <div>
           <label class="ix71-9"><%= t.current_pin %></label>
           <input class="ix71-21" type="password" name="currentPin" inputmode="numeric" pattern="\d{6}" maxlength="6" minlength="6" required autocomplete="off">
@@ -384,6 +389,7 @@
 
       <!-- Reset PIN Form (PIN ভুলে গেলে — অ্যাকাউন্ট পাসওয়ার্ড দিয়ে যাচাই) -->
       <form class="dz71-23" id="pinFormreset" action="/profile/withdraw-pin/reset" method="POST" data-pin-submit>
+        <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
         <div>
           <label class="ix71-9"><%= t.account_password %></label>
           <input class="ix71-15" type="password" name="accountPassword" required autocomplete="off">
