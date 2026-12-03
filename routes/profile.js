@@ -1360,7 +1360,10 @@ const PM_FRAGMENTS = {
   'security-personal': { load: async () => ({}) },
   'security-card-add': { load: async () => ({}) },
   'security-password': { load: async () => ({}) },
-  'security-devices': { load: async () => ({}) }
+  'security-devices': { load: async () => ({}) },
+  'security-pin-create': { load: async () => ({}) },
+  'security-pin-change': { load: async () => ({}) },
+  'security-pin-reset': { load: async () => ({}) }
 };
 router.get('/modal/:name', isAuth, profileModalLimiter, async (req, res, next) => {
   const def = Object.prototype.hasOwnProperty.call(PM_FRAGMENTS, req.params.name) ? PM_FRAGMENTS[req.params.name] : null;
