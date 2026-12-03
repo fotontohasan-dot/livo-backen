@@ -268,12 +268,14 @@ test.describe('গুরুত্বপূর্ণ ইউজার ফ্লো
     // উইথড্র PIN তৈরি — "123456" এর মতো ক্রমিক/দুর্বল PIN services/withdrawPin.js-এর
     // isWeakPin() দিয়ে প্রত্যাখ্যাত হয়, তাই এলোমেলো-দেখতে একটা PIN ব্যবহার করা হচ্ছে।
     await page.goto('/profile/security/security', { waitUntil: 'domcontentloaded' });
+    // সিকিউরিটি সেন্টারে এখন বাটনটি PIN-তৈরির মডাল (security-pin-create) খোলে; একই action/ফিল্ড-নাম।
     await page.click('#pinToggleBtn-create');
-    await page.fill('#pinFormcreate input[name="pin"]', '482917');
-    await page.fill('#pinFormcreate input[name="confirmPin"]', '482917');
+    const pinForm = '.pm-overlay form[action="/profile/withdraw-pin/create"]';
+    await page.fill(pinForm + ' input[name="pin"]', '482917');
+    await page.fill(pinForm + ' input[name="confirmPin"]', '482917');
     const [pinRes] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/withdraw-pin/create')),
-      page.click('#pinFormcreate button[type="submit"]')
+      page.click(pinForm + ' button[type="submit"]')
     ]);
     // withdraw-pin/create নিজেই একটা redirect (server-rendered flash), 4xx/5xx দিলে ব্যর্থ হয়েছে ধরা হবে
     expect(pinRes.status()).toBeLessThan(400);
