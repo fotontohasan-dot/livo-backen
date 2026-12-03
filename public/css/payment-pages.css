@@ -337,6 +337,36 @@
 .wd-wrap .to-btn-ghost { border: 1px solid var(--border-glass); background: rgba(255, 255, 255, .08); }
 .wd-wrap .to-unlocked { border-radius: 14px; }
 
+/* .to-modal: profile-modal.css-এর সাথে হুবহু রং (থিম যাই হোক গাঢ় সবুজ কার্ড);
+   style.css-এর গ্লোবাল সাদা-লেখা ও লাল-বাটন নিয়ম হারাতে `html body` + !important। */
+html body .wd-wrap .to-modal { background-color: rgba(0, 0, 0, .72); }
+html body .wd-wrap .to-card {
+  --bg-surface: #11201a;
+  --bg-dark: #0b1711;
+  --text-main: #fff;
+  --text-muted: rgba(255, 255, 255, .75);
+  --border-glass: rgba(255, 255, 255, .14);
+  background: linear-gradient(160deg, #16261d, #0b1711);
+  color: #fff;
+}
+html body .wd-wrap .to-head h3 {
+  font-weight: 800;
+  color: var(--pp-gold-soft) !important;
+  -webkit-text-fill-color: var(--pp-gold-soft) !important;
+}
+html body .wd-wrap .to-card .to-btn.to-btn-primary {
+  border: 1px solid transparent !important;
+  background: linear-gradient(180deg, var(--pp-gold-soft), var(--pp-gold)) !important;
+  color: var(--pp-gold-ink) !important;
+  -webkit-text-fill-color: var(--pp-gold-ink) !important;
+}
+html body .wd-wrap .to-card .to-btn.to-btn-ghost {
+  border: 1px solid rgba(255, 255, 255, .28) !important;
+  background: rgba(255, 255, 255, .1) !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+}
+
 /* ---------- ফোকাস (কিবোর্ড/স্ক্রিন-রিডার) ---------- */
 .dep-wrap a:focus-visible,
 .dep-wrap button:focus-visible,
