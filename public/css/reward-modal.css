@@ -352,3 +352,27 @@ body:not(.light-mode) .rc-item,body:not(.light-mode) .rc-item *{-webkit-text-fil
   .rw-ach,.rw-tier,.rw-page .rw-row,.rm-claim,.rw-tier-bar i,.rm-bar i,.rm-mini i{transition:none}
   .rw-ach:active,.rw-tier:active,.rw-page .rw-row:active,.rm-claim:not([disabled]):active{transform:none}
 }
+
+/* ---- Part 6: নিচের সারি = উপরের কার্ডের সমান লুক; কাউন্টডাউন বড় গাঢ় বক্স (শুধু UI) ---- */
+.rw-page .card:not(.rw-tiers){background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0}
+.rw-page .card:not(.rw-tiers) .card-body{padding-left:14px;padding-right:14px}
+.rw-page .rw-row{min-height:84px;padding:14px 16px;gap:14px;border-radius:18px;border:1px solid rgba(245,197,66,.7)!important;background:linear-gradient(150deg,#8a1414 0%,#4a0a0a 60%,#2e0606 100%)!important;box-shadow:0 6px 18px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.12)!important;color:#fff!important}
+.rw-page .rw-row .im76-5{width:52px;height:52px;border-radius:50%;background:linear-gradient(180deg,#ffe28a,#f5c542)!important;font-size:26px}
+.rw-page .rw-row .im76-5 img{width:34px;height:34px;object-fit:contain}
+.rw-page .rw-row .dz75-11,.rw-page .rw-row .dz75-44{color:#fff!important;font-size:16px;font-weight:800;line-height:1.3}
+.rw-page .rw-row .dz75-12,.rw-page .rw-row .dz75-27,.rw-page .rw-row .dz75-45{color:rgba(255,255,255,.86)!important;font-size:12.5px;line-height:1.45}
+.rw-page .rw-row .rw-go.rw-gray{color:#f5c542!important;font-size:22px;font-weight:800;background:transparent!important}
+.rw-page .rw-row:focus-visible{outline:3px solid #fff;outline-offset:2px}
+/* কাউন্টডাউন: মডালের টাইমার-বক্সের মতো গাঢ় ও বড় */
+.rw-page .rw-row .rc-cd,.rw-page .rw-row .rf-cd{display:inline-flex;align-items:center;gap:6px;width:fit-content;max-width:100%;min-height:34px;margin-top:8px;padding:6px 16px;border-radius:12px;background:#1d1d22!important;border:1px solid #55555c;color:#fff!important;-webkit-text-fill-color:#fff!important;font-size:16px;font-weight:800;letter-spacing:.04em;font-variant-numeric:tabular-nums;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.rw-page .rw-row .rc-cd:empty,.rw-page .rw-row .rf-cd:empty{display:none}
+@media (max-width:420px){
+  .rw-page .rw-row{min-height:80px;padding:12px 14px;gap:12px}
+  .rw-page .rw-row .rc-cd,.rw-page .rw-row .rf-cd{font-size:15px;padding:6px 14px}
+}
+@media (max-width:360px){
+  .rw-page .rw-row .im76-5{width:46px;height:46px;font-size:24px}
+  .rw-page .rw-row .dz75-11,.rw-page .rw-row .dz75-44{font-size:15px}
+  .rw-page .rw-row .rc-cd,.rw-page .rw-row .rf-cd{font-size:14px;padding:5px 12px}
+}
+@media (prefers-reduced-motion:reduce){.rw-page .rw-row{transition:none}}
