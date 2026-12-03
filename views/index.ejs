@@ -21,7 +21,11 @@
   .dz48-10 { position: relative; }
   .dz48-11 { padding-right: 45px; border-radius: 30px; background: rgba(255,255,255,0.04); border-color: rgba(201, 162, 39,0.2); }
   .dz48-12 { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); color: var(--text-muted); }
-  .dz48-13 { width: 130px; border-radius: 8px; display: block; }
+  /* জ্যাকপট ব্যানার: কন্টেইনারের আকার অপরিবর্তিত রেখে ভিডিও পুরো খালি জায়গা ভরাট করবে */
+  .mega-jackpot .jackpot-container { isolation: isolate; }
+  .mega-jackpot .jackpot-text { position: relative; z-index: 2; flex: 0 0 auto; }
+  .mega-jackpot .jackpot-girl { position: relative; flex: 1 1 0; min-width: 0; align-self: stretch; margin: -18px -20px -18px 0; overflow: hidden; z-index: 1; }
+  .mega-jackpot .jackpot-girl .dz48-13 { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; border-radius: 0; display: block; object-fit: cover; object-position: center; }
 @keyframes livedot {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.3; transform: scale(1.4); }
