@@ -62,6 +62,7 @@
   .wallet-logo-preview img { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; }
   .wallet-logo-preview span { font-weight: 700; font-size: 14px; }
 </style>
+<link rel="stylesheet" href="/css/modal-unify.css?v=<%= locals.assetVersion || 'dev' %>">
 
 <%
   // wallet নাম থেকে লোগো ফাইলের নাম (না মিললে খালি → আগের আইকন দেখাবে)
@@ -134,13 +135,13 @@
   <button id="fabAddBtn" class="fab-btn"><i class="fas fa-plus"></i></button>
 </div>
 
-<div id="modalOverlay" class="overlay"></div>
-<div id="bottomSheet" class="bottom-sheet">
+<div id="modalOverlay" class="overlay pu-overlay"></div>
+<div id="bottomSheet" class="bottom-sheet pu-sheet">
   <div class="sheet-inner">
     <div class="sheet-handle"></div>
     <div class="sheet-head">
-      <div><h2><%= t.cw_add_new %></h2><p><%= t('ui_add_new_wallet') %></p></div>
-      <button id="closeSheetBtn"><i class="fas fa-times"></i></button>
+      <div><h2 class="pu-title"><%= t.cw_add_new %></h2><p><%= t('ui_add_new_wallet') %></p></div>
+      <button id="closeSheetBtn" class="pu-close"><i class="fas fa-times"></i></button>
     </div>
 
     <form action="/profile/cards/add" method="POST">
@@ -152,7 +153,7 @@
 
       <div class="sheet-field" id="ewalletTypeField">
         <label><%= t.cw_wallet_type %></label>
-        <select name="bank_name" required>
+        <select name="bank_name" class="pu-input" required>
           <option value="" disabled selected><%= t.cw_select_ewallet %></option>
           <option value="bKash">bKash</option>
           <option value="Nagad">Nagad</option>
@@ -165,12 +166,12 @@
 
       <div class="sheet-field">
         <label><%= t.cw_account_label %></label>
-        <input type="text" name="account_number" placeholder="<%= t.cw_account_placeholder %>" required>
+        <input type="text" name="account_number" class="pu-input" placeholder="<%= t.cw_account_placeholder %>" required>
       </div>
 
 
       <div class="sheet-actions">
-        <button type="submit" class="sheet-submit"><%= t.cw_confirm_wallet %></button>
+        <button type="submit" class="sheet-submit pu-btn-gold"><%= t.cw_confirm_wallet %></button>
       </div>
     </form>
   </div>

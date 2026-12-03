@@ -35,6 +35,7 @@
   .fa-win-text{font-size:22px;font-weight:800;margin-bottom:16px;}
   .fa-win-ok{background:linear-gradient(180deg,#ff6b6b,#d61f1f);color:#fff;border:0;border-radius:24px;padding:10px 28px;font-size:16px;font-weight:700;cursor:pointer;}
 </style>
+<link rel="stylesheet" href="/css/modal-unify.css?v=<%= locals.assetVersion || 'dev' %>">
 <div class="container dz69-1">
   <%- include('../partials/flash') %>
 
@@ -100,7 +101,7 @@
 
 </div>
 
-<div class="fa-win-modal" id="winModal" role="dialog" aria-live="polite"><div class="fa-win-box"><div class="fa-win-text" id="winText"></div><button type="button" class="fa-win-ok" id="winOk"><%= t('wheel_ok') %></button></div></div>
+<div class="fa-win-modal pu-overlay" id="winModal" role="dialog" aria-live="polite"><div class="fa-win-box pu-card"><div class="fa-win-text pu-title" id="winText"></div><button type="button" class="fa-win-ok pu-btn-gold" id="winOk"><%= t('wheel_ok') %></button></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/canvas-confetti/1.9.3/confetti.browser.min.js"></script>
 <script type="application/json" id="profile-wheelConfig"><%- jsonScriptSafe({ segmentCount: Number(locals.segmentCount) || 12, segments: Array.isArray(locals.segments) ? locals.segments.map(Number) : [] }) %></script>
 <script src="/js/views/profile-wheel.js"></script>
