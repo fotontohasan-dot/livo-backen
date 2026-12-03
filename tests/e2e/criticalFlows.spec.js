@@ -247,17 +247,28 @@ test.describe('গুরুত্বপূর্ণ ইউজার ফ্লো
     // প্রতিটি ফিচার নিজস্ব পেজে খোলে (ট্যাব বার নেই)
     await page.goto('/profile/security/personal', { waitUntil: 'domcontentloaded' });
 
-    // ব্যক্তিগত তথ্য
-    await page.fill('input[name="full_name"]', 'Test Holder Name');
-    await page.click('#tab-personal form button[type="submit"]');
-    await page.waitForLoadState('domcontentloaded');
+    // ব্যক্তিগত তথ্য — JS চালু থাকলে পুরনো ইনলাইন ফর্ম লুকানো (pm-js); বাটনটি মডাল খোলে (একই action/ফিল্ড-নাম)।
+    await page.click('#tab-personal a[data-pm="security-personal"]');
+    const personalForm = '.pm-overlay form[action="/profile/update-personal"]';
+    await page.fill(personalForm + ' input[name="full_name"]', 'Test Holder Name');
+    const [personalRes] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/profile/update-personal')),
+      page.click(personalForm + ' button[type="submit"]')
+    ]);
+    expect(personalRes.status()).toBeLessThan(400);
 
     // ব্যাংক কার্ড যোগ
     await page.goto('/profile/security/bank', { waitUntil: 'domcontentloaded' });
-    await page.selectOption('select[name="bank_name"]', { index: 1 });
-    await page.fill('input[name="account_number"]', '01700000001');
-    await page.click('#tab-bank form button[type="submit"]');
-    await page.waitForLoadState('domcontentloaded');
+    // কার্ড যোগ — বাটন মডাল খোলে; মডাল ফর্মের action/ফিল্ড-নাম পুরনো ফর্মের হুবহু একই।
+    await page.click('#tab-bank a[data-pm="security-card-add"]');
+    const cardForm = '.pm-overlay form[action="/profile/add-bank-card"]';
+    await page.selectOption(cardForm + ' select[name="bank_name"]', { index: 1 });
+    await page.fill(cardForm + ' input[name="account_number"]', '01700000001');
+    const [cardRes] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/profile/add-bank-card')),
+      page.click(cardForm + ' button[type="submit"]')
+    ]);
+    expect(cardRes.status()).toBeLessThan(400);
 
     const card = await pool.query(
       `SELECT bc.id FROM bank_cards bc JOIN users u ON bc.user_id = u.id WHERE u.username = $1`,
