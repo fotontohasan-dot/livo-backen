@@ -294,3 +294,61 @@ body:not(.light-mode) .rc-item,body:not(.light-mode) .rc-item *{-webkit-text-fil
 .rw-tier-td-hit{color:#10b981}
 @media (max-width:420px){.rw-page .rw-row{gap:9px;padding:10px 12px}.rw-page .rw-go{max-width:118px;font-size:11px;padding:6px 10px}.rw-page .rw-go.rw-gray{font-size:18px}}
 @media (prefers-reduced-motion:reduce){.rw-cc,.rw-page .rw-go.rw-claim{animation:none}}
+
+/* ---- Part 5: আধুনিক কার্ড-লুক (শুধু UI; JS/ডেটা/হুক অক্ষত) ---- */
+.rw-page{--rw-radius:18px;--rw-shadow:0 6px 18px rgba(0,0,0,.22);--rw-gold-2:#ffe28a;--rw-ember:#ff8a3d}
+.rw-page .card{border-radius:var(--rw-radius);box-shadow:var(--rw-shadow)}
+.rw-sec-head{padding:14px 16px;border-bottom:1px solid var(--rw-line,rgba(255,255,255,.12));letter-spacing:.01em}
+.rw-sec-ico{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:10px;background:linear-gradient(180deg,rgba(255,226,138,.28),rgba(245,197,66,.12))}
+.rw-ach,.rw-tier{border-radius:var(--rw-radius);border-color:rgba(245,197,66,.7);background:linear-gradient(150deg,#8a1414 0%,#4a0a0a 60%,#2e0606 100%);box-shadow:var(--rw-shadow),inset 0 1px 0 rgba(255,255,255,.12);min-height:44px;transition:transform .18s ease,box-shadow .18s ease}
+.rw-ach:active,.rw-tier:active{transform:scale(.985)}
+.rw-ach-title,.rw-tier-lbl{overflow-wrap:anywhere}
+.rw-ach-count{display:inline-block;min-width:24px;text-align:center;font-variant-numeric:tabular-nums}
+.rw-ach-chip{min-width:28px}
+.rw-tier-num{font-size:clamp(22px,6vw,28px);letter-spacing:.01em}
+.rw-tier-bar{height:24px;border-radius:999px;background:linear-gradient(180deg,#1b1b1f,#2a2a30);border:1px solid rgba(255,255,255,.28);box-shadow:inset 0 2px 4px rgba(0,0,0,.5)}
+.rw-tier-bar i{border-radius:999px;background:linear-gradient(90deg,#ffd45a 0%,var(--rw-ember) 55%,#ff5a3d 100%);box-shadow:0 0 10px rgba(255,160,60,.45)}
+.rw-tier-bar b{font-size:12px;font-variant-numeric:tabular-nums}
+.rw-tier-chips{gap:8px}
+.rw-tier-chip{display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:4px 12px;border:1px solid rgba(255,255,255,.22);font-variant-numeric:tabular-nums}
+.rw-tier-chip-gold{border-color:transparent}
+.rw-page .rw-row{border-radius:16px;min-height:68px;background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.03));transition:transform .18s ease,border-color .18s ease}
+.rw-page .rw-row:active{transform:scale(.99)}
+.rw-page .rw-row .im76-5{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:14px;background:linear-gradient(180deg,rgba(255,226,138,.22),rgba(245,197,66,.08));font-size:24px}
+.rw-page .rw-row .dz75-11,.rw-page .rw-row .dz75-44{overflow-wrap:anywhere}
+.rw-page .rw-go{min-height:44px;min-width:44px;border-radius:999px}
+.rw-page .rw-go.rw-claim{box-shadow:0 2px 8px rgba(245,197,66,.45)}
+.rw-cc{min-height:46px;background:linear-gradient(180deg,var(--rw-gold-2),#f5c542);box-shadow:0 4px 12px rgba(245,197,66,.4)}
+/* কাউন্টডাউন চিপ (JS যে এলিমেন্টে লেখে তারই স্টাইল) */
+.rf-cd,.rc-cd{display:inline-block;align-self:center;padding:2px 10px;border-radius:999px;background:rgba(0,0,0,.32);font-variant-numeric:tabular-nums}
+.rf-cd:empty,.rc-cd:empty{display:none}
+.rc-cd{background:#f1f1f4}
+/* মডাল: শিরোনাম, বাটন, কাউন্টডাউন, বার */
+.rm-ribbon{letter-spacing:.01em}
+.rm-body{line-height:1.55}
+.rm-count span{border-radius:10px;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.rm-bar{background:linear-gradient(180deg,#1b1b1f,#2a2a30)}
+.rm-bar i{background:linear-gradient(90deg,#ffd45a,var(--rw-ember,#ff8a3d) 60%,#ff5a3d);box-shadow:0 0 10px rgba(255,160,60,.4)}
+.rm-claim{min-height:50px;transition:filter .18s ease,transform .18s ease}
+.rm-claim:not([disabled]):active{transform:scale(.98)}
+.rm-claim[disabled]{min-height:50px}
+.rm-row{border-radius:14px;background:linear-gradient(180deg,rgba(0,0,0,.4),rgba(0,0,0,.28))}
+.rm-mini{height:10px;border-radius:999px;background:linear-gradient(180deg,#1b1b1f,#2a2a30)}
+.rm-mini i{border-radius:999px}
+.rm-old{min-width:44px}
+/* ফোকাস ও মোবাইল ৩৬০–৪২০px */
+.rw-ach:focus-visible,.rw-tier:focus-visible,.rw-page .rw-row:focus-visible,.rw-cc:focus-visible{outline:3px solid #fff;outline-offset:2px}
+@media (max-width:420px){
+  .rw-sec-head{padding:12px 14px}
+  .rw-ach,.rw-tier{padding-left:12px;padding-right:12px}
+  .rw-tier-num{font-size:clamp(20px,6.4vw,26px)}
+  .rm-count span{min-width:44px;font-size:20px}
+}
+@media (max-width:360px){
+  .rw-page .rw-row .im76-5{width:40px;height:40px;font-size:22px}
+  .rw-tier-chip{font-size:11px;padding:4px 9px}
+}
+@media (prefers-reduced-motion:reduce){
+  .rw-ach,.rw-tier,.rw-page .rw-row,.rm-claim,.rw-tier-bar i,.rm-bar i,.rm-mini i{transition:none}
+  .rw-ach:active,.rw-tier:active,.rw-page .rw-row:active,.rm-claim:not([disabled]):active{transform:none}
+}
