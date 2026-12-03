@@ -219,8 +219,8 @@ describe('ট্রিগার হুক, ফলব্যাক ও নিষ�
     const s = read('views/profile/security.ejs');
     expect(s).toContain('href="/profile/security/login-password" data-pm="security-password"');
     expect(s).toContain('href="/profile/security/devices" data-pm="security-devices"');
-    expect(s).toContain('<form class="im72-4" action="/profile/change-password" method="POST">');
-    expect(s).toContain('<form class="dz71-29" method="POST" action="/profile/devices/logout-all-others" data-confirm="<%= t.logout_all_confirm %>">');
+    expect(s).toContain('<form class="im72-4 pm-old" action="/profile/change-password" method="POST">');
+    expect(s).toContain('<form class="dz71-29 pm-old" method="POST" action="/profile/devices/logout-all-others" data-confirm="<%= t.logout_all_confirm %>">');
     expect(s).toContain('action="/profile/devices/<%= d.id %>/logout" data-confirm="<%= t.logout_device_confirm %>" data-confirm-danger');
     expect(s).not.toMatch(/devices\/<%= d\.id %>\/logout[^>]*data-pm/);
   });
