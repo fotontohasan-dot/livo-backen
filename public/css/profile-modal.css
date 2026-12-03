@@ -109,3 +109,7 @@ select.pm-input{min-height:44px}
 .pm-personal .pm-input{min-height:44px}
 .pm-personal .pm-input:disabled{opacity:.6;cursor:not-allowed}
 .pm-personal .pm-btn{min-height:44px}
+
+/* সিকিউরিটি "কার্ড যোগ" পপআপ */
+.pm-cardadd .pm-label{display:flex;flex-direction:column;gap:6px}
+.pm-cardadd .pm-input,.pm-cardadd .pm-btn{min-height:44px}

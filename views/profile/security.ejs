@@ -229,6 +229,7 @@
       <!-- Add Card Form -->
       <div class="ix71-13">
         <h4 class="ix71-14"><%= t.add_new_card %></h4>
+        <a class="pm-btn pm-btn-gold pm-wide" href="/profile/security/bank" data-pm="security-card-add"><%= t.add_new_card %></a>
         <form class="im72-5" action="/profile/add-bank-card" method="POST">
           <input type="hidden" name="wallet_kind" value="ewallet">
           <select class="ix71-15" name="bank_name" required>
