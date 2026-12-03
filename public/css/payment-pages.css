@@ -1,0 +1,373 @@
+/* PaymentPages — /payment/deposit, /payment/withdraw ও উইথড্রের .to-modal-এর চেহারা।
+   প্রোফাইল মডালের (profile-modal.css) ভাষা: গাঢ় সবুজ কার্ড + সোনালি বর্ডার/অ্যাকসেন্ট, গোল বাটন, ৪৪px+ ট্যাপ।
+   শুধু চেহারা: কোনো display/ভিজিবিলিটি নিয়ম (.step-2, .to-modal, .show, .active) বা JS-সেট style বদলানো হয়নি।
+   রং থিম-ভ্যারিয়েবল (--bg-surface, --text-main …) থেকে, তাই লাইট/ডার্ক দুটোতেই পড়া যায়। */
+
+.dep-wrap,
+.wd-wrap {
+  --pp-gold: #f5c542;
+  --pp-gold-soft: #ffe28a;
+  --pp-gold-ink: #3a1b00;
+  --pp-ring: rgba(245, 197, 66, .45);
+  --pp-card: linear-gradient(160deg, var(--bg-surface), var(--bg-dark));
+  --pp-shadow: 0 8px 24px rgba(0, 0, 0, .28);
+  font-family: 'Hind Siliguri', sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+.dep-wrap input,
+.dep-wrap button,
+.dep-wrap select,
+.wd-wrap input,
+.wd-wrap button,
+.wd-wrap select {
+  font-family: inherit;
+}
+
+/* ---------- টপবার ---------- */
+.dep-wrap .dep-topbar,
+.wd-wrap .wd-topbar {
+  min-height: 56px;
+  border-bottom: 1px solid var(--pp-ring);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, .35);
+}
+.dep-wrap .dep-topbar h1,
+.wd-wrap .wd-topbar h1 {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--pp-gold-soft);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.dep-wrap .dep-topbar a,
+.wd-wrap .wd-topbar a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -10px 0 -10px -10px;
+}
+
+/* ---------- কার্ড-লুক সেকশন ---------- */
+.dep-wrap .dep-section,
+.wd-wrap .wd-section {
+  margin: 12px 12px 0;
+  padding: 14px;
+  border-radius: 18px;
+  border: 1px solid var(--pp-ring);
+  background: var(--pp-card);
+  box-shadow: var(--pp-shadow);
+}
+.dep-wrap .dep-label,
+.wd-wrap .wd-label {
+  color: var(--pp-gold-soft);
+  font-size: 14px;
+  font-weight: 800;
+  margin-bottom: 12px;
+}
+
+/* ---------- ডিপোজিট: মেথড টাইল, অ্যামাউন্ট, চ্যানেল ---------- */
+.dep-wrap .method-grid { gap: 8px; }
+.dep-wrap .method-tile {
+  min-height: 92px;
+  border-radius: 14px;
+  border: 1px solid var(--border-glass);
+  background: rgba(255, 255, 255, .04);
+  padding: 10px 4px;
+  transition: border-color .15s, box-shadow .15s, transform .15s;
+}
+.dep-wrap .method-tile:active { transform: scale(.97); }
+.dep-wrap .method-tile.selected {
+  border-color: var(--pp-gold);
+  box-shadow: 0 0 0 2px var(--pp-ring);
+}
+.dep-wrap .method-tile.selected::after {
+  background: var(--pp-gold);
+  color: var(--pp-gold-ink);
+  width: 18px;
+  height: 18px;
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 900;
+  border-radius: 0 12px 0 10px;
+}
+.dep-wrap .method-name { overflow-wrap: anywhere; }
+
+.dep-wrap .channel-grid { gap: 8px; }
+.dep-wrap .channel-btn,
+.dep-wrap .amount-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--border-glass);
+  background: rgba(255, 255, 255, .04);
+  transition: border-color .15s, background-color .15s;
+}
+.dep-wrap .amount-btn { font-size: 13px; padding: 8px 2px; }
+.dep-wrap .channel-btn.selected,
+.dep-wrap .amount-btn.selected {
+  border-color: var(--pp-gold);
+  background: rgba(245, 197, 66, .14);
+  color: var(--pp-gold);
+}
+.dep-wrap .amount-grid { gap: 6px; }
+
+.dep-wrap .amount-input,
+.dep-wrap .field-group input,
+.wd-wrap .field-group input,
+.wd-wrap .field-group select {
+  min-height: 48px;
+  border-radius: 14px;
+  border: 1px solid var(--border-glass);
+  background: rgba(255, 255, 255, .05);
+  font-size: 16px; /* iOS-এ ফোকাসে জুম আটকায় */
+  transition: border-color .15s, box-shadow .15s;
+}
+.dep-wrap .amount-input:focus,
+.dep-wrap .field-group input:focus,
+.wd-wrap .field-group input:focus,
+.wd-wrap .field-group select:focus {
+  outline: none;
+  border-color: var(--pp-gold);
+  box-shadow: 0 0 0 3px var(--pp-ring);
+}
+.dep-wrap .amount-input::placeholder,
+.dep-wrap .field-group input::placeholder,
+.wd-wrap .field-group input::placeholder { color: var(--text-muted); font-weight: 500; }
+
+.dep-wrap .activity-row {
+  min-height: 48px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .04);
+}
+.dep-wrap .activity-row input[type=radio] { accent-color: var(--pp-gold); width: 22px; height: 22px; flex: 0 0 auto; }
+
+/* ---------- ডিপোজিট: ধাপ ২ (নম্বর বক্স, বাটন) ---------- */
+.dep-wrap .trx-box {
+  border-radius: 18px;
+  border: 1px solid var(--pp-ring);
+  background: var(--pp-card);
+  box-shadow: var(--pp-shadow);
+  padding: 18px 14px;
+}
+.dep-wrap .trx-number {
+  font-size: clamp(20px, 6.4vw, 26px);
+  letter-spacing: 1.5px;
+  color: var(--pp-gold);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.dep-wrap .copy-btn,
+.wd-wrap .refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.dep-wrap .copy-btn {
+  border: 1px solid var(--pp-ring);
+  color: var(--pp-gold-soft);
+  background: rgba(245, 197, 66, .08);
+}
+.wd-wrap .refresh-btn {
+  border: 1px solid var(--pp-ring);
+  background: rgba(245, 197, 66, .1);
+  color: var(--pp-gold-soft);
+}
+
+.dep-wrap .next-btn,
+.dep-wrap .btn-submit,
+.wd-wrap .submit-btn {
+  min-height: 52px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--pp-gold-soft), var(--pp-gold));
+  color: var(--pp-gold-ink);
+  font-weight: 900;
+  letter-spacing: .2px;
+  box-shadow: 0 6px 16px rgba(245, 197, 66, .22);
+  cursor: pointer;
+  transition: transform .12s, box-shadow .12s;
+}
+.dep-wrap .next-btn:not([disabled]):active,
+.dep-wrap .btn-submit:active,
+.wd-wrap .submit-btn:not(:disabled):active { transform: translateY(1px); box-shadow: 0 2px 8px rgba(245, 197, 66, .2); }
+.dep-wrap .next-btn[disabled],
+.wd-wrap #withdrawSubmitBtn:disabled { box-shadow: none; }
+.dep-wrap .step2-btns button { min-height: 52px; border-radius: 999px; cursor: pointer; }
+.dep-wrap .btn-back { border: 1px solid var(--pp-ring); }
+
+.dep-wrap .warn-box { border-radius: 14px; }
+.dep-wrap .rounded-msg-box,
+.wd-wrap .rounded-msg-box { border-radius: 16px; }
+
+/* ---------- উইথড্র: ট্যাব, ওয়ালেট কার্ড, ইনপুট ---------- */
+.wd-wrap .wd-tabs {
+  gap: 6px;
+  margin: 12px 12px 0;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--pp-ring);
+  background: var(--pp-card);
+}
+.wd-wrap .wd-tab {
+  min-height: 44px;
+  padding: 8px 6px;
+  border-bottom: 0;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 800;
+  transition: background-color .15s, color .15s;
+}
+.wd-wrap .wd-tab.active {
+  background: linear-gradient(180deg, var(--pp-gold-soft), var(--pp-gold));
+  color: var(--pp-gold-ink);
+}
+
+.wd-wrap .fab-add {
+  background: linear-gradient(180deg, var(--pp-gold-soft), var(--pp-gold));
+  color: var(--pp-gold-ink);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .35);
+}
+
+.wd-wrap .wallet-card {
+  min-height: 60px;
+  border-radius: 14px;
+  border: 1px solid var(--border-glass);
+  background: rgba(255, 255, 255, .04);
+}
+.wd-wrap .wallet-card .ic { background: rgba(245, 197, 66, .14); color: var(--pp-gold); border-radius: 10px; }
+.wd-wrap .wallet-card .del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+}
+.wd-wrap .empty-wallet { border-radius: 14px; }
+
+.wd-wrap .instr {
+  margin: 12px 12px 0;
+  padding: 12px 14px;
+  border-radius: 18px;
+  border: 1px solid var(--border-glass);
+  background: rgba(255, 255, 255, .03);
+}
+.wd-wrap .instr p { margin: 0 0 6px; }
+.wd-wrap .field-group label { color: var(--pp-gold-soft); }
+.wd-wrap .field-with-icon .toggle-eye {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  right: 4px;
+}
+.wd-wrap .submit-btn { margin-top: 12px; }
+
+/* ---------- উইথড্র: টার্নওভার ব্যানার ও .to-modal ---------- */
+.wd-wrap .to-banner {
+  border-radius: 16px;
+  border: 1px solid var(--pp-ring);
+  background: linear-gradient(160deg, rgba(230, 30, 38, .18), rgba(230, 30, 38, .08));
+}
+.wd-wrap .to-banner-btn {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--pp-gold-soft), var(--pp-gold));
+  color: var(--pp-gold-ink);
+  font-weight: 800;
+}
+
+.wd-wrap .to-modal {
+  padding: 12px;
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+.wd-wrap .to-card {
+  box-sizing: border-box;
+  max-width: 440px;
+  max-height: 90vh;
+  max-height: 90dvh;
+  padding: 16px;
+  border-radius: 18px;
+  border: 1px solid var(--pp-gold);
+  background: var(--pp-card);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .55);
+  -webkit-overflow-scrolling: touch;
+}
+.wd-wrap .to-head {
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-glass);
+}
+.wd-wrap .to-head i { color: var(--pp-gold); }
+.wd-wrap .to-head h3 { font-size: 17px; color: var(--pp-gold-soft); line-height: 1.3; overflow-wrap: anywhere; }
+.wd-wrap .to-sub { opacity: .9; }
+.wd-wrap .to-row {
+  border-radius: 14px;
+  border: 1px solid var(--border-glass);
+  background: rgba(255, 255, 255, .05);
+}
+.wd-wrap .to-row-title { color: var(--pp-gold); }
+.wd-wrap .to-line b { font-variant-numeric: tabular-nums; }
+.wd-wrap .to-bar { height: 10px; accent-color: var(--pp-gold); border-radius: 999px; }
+.wd-wrap .to-actions { flex-wrap: wrap; }
+.wd-wrap .to-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 48px;
+  border-radius: 999px;
+  font-weight: 800;
+}
+.wd-wrap .to-btn-primary {
+  background: linear-gradient(180deg, var(--pp-gold-soft), var(--pp-gold));
+  color: var(--pp-gold-ink);
+}
+.wd-wrap .to-btn-ghost { border: 1px solid var(--border-glass); background: rgba(255, 255, 255, .08); }
+.wd-wrap .to-unlocked { border-radius: 14px; }
+
+/* ---------- ফোকাস (কিবোর্ড/স্ক্রিন-রিডার) ---------- */
+.dep-wrap a:focus-visible,
+.dep-wrap button:focus-visible,
+.dep-wrap .method-tile:focus-visible,
+.wd-wrap a:focus-visible,
+.wd-wrap button:focus-visible,
+.wd-wrap .wd-tab:focus-visible {
+  outline: 3px solid var(--pp-gold);
+  outline-offset: 2px;
+}
+
+/* ---------- ছোট স্ক্রিন (৩৬০–৪২০px) ---------- */
+@media (max-width: 420px) {
+  .dep-wrap .dep-section,
+  .wd-wrap .wd-section { margin: 10px 10px 0; padding: 12px; }
+  .dep-wrap .method-tile { min-height: 88px; }
+  .dep-wrap .method-name { font-size: 10.5px; }
+  .dep-wrap .amount-btn { font-size: 12.5px; }
+  .wd-wrap .to-card { padding: 14px; }
+}
+@media (max-width: 360px) {
+  .dep-wrap .method-grid { gap: 6px; }
+  .dep-wrap .amount-grid { grid-template-columns: repeat(3, 1fr); }
+}
+
+/* ---------- কম মোশন ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .dep-wrap *,
+  .wd-wrap * {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
