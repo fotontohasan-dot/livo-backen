@@ -287,6 +287,7 @@
       <h3 class="ix71-8">
         <i class="fas fa-lock"></i> <%= t.change_password_title %>
       </h3>
+      <a class="pm-btn pm-btn-gold pm-wide" href="/profile/security/login-password" data-pm="security-password"><%= t.change_password_title %></a>
       <form class="im72-4" action="/profile/change-password" method="POST">
         <div>
           <label class="ix71-9"><%= t.current_password %></label>
@@ -437,6 +438,7 @@
       <% } %>
 
       <% if (activeSessions && activeSessions.filter(function(d){return !d.is_current}).length > 0) { %>
+        <a class="pm-btn pm-btn-gold pm-wide" href="/profile/security/devices" data-pm="security-devices"><%= t.logout_all_other_devices %></a>
         <form class="dz71-29" method="POST" action="/profile/devices/logout-all-others" data-confirm="<%= t.logout_all_confirm %>">
           <button class="dz71-30" type="submit"><i class="fas fa-right-from-bracket"></i> <%= t.logout_all_other_devices %></button>
         </form>
