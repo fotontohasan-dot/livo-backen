@@ -1,0 +1,19 @@
+/* Reward destination pages (periodic, badges) — presentation only. No markup, form, or JS changes. */
+.dz55-4,.dz55-16,.dz73-4{box-shadow:0 8px 24px rgba(40,40,90,.18);border:1px solid rgba(255,255,255,.14)}
+.dz55-7{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);border-radius:12px}
+.dz55-13,.dz55-18{min-height:44px;background:linear-gradient(180deg,#fff,#f1f1f8);box-shadow:0 3px 10px rgba(0,0,0,.18);transition:transform .15s ease,box-shadow .15s ease}
+.dz55-13:active,.dz55-18:active{transform:scale(.98)}
+.dz55-12,.dz55-17,.dz55-14{display:inline-flex;align-items:center;justify-content:center;width:100%;min-height:44px;padding:8px 12px;border-radius:999px;background:rgba(0,0,0,.18)}
+.dz55-19{border-top-color:rgba(255,255,255,.22)}
+.dz55-20{padding:8px 10px;margin-top:4px;border-radius:8px;background:rgba(0,0,0,.14)}
+.im74-3{gap:12px}
+.im74-3>*{border-radius:14px;box-shadow:0 4px 14px rgba(40,40,90,.12);min-height:44px}
+.dz73-2,.dz55-2{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
+@media (max-width:420px){
+  .dz55-1,.dz73-1{padding-left:12px;padding-right:12px}
+  .dz55-4,.dz55-16,.dz73-4{padding:16px}
+}
+@media (prefers-reduced-motion:reduce){
+  .dz55-13,.dz55-18{transition:none}
+  .dz55-13:active,.dz55-18:active{transform:none}
+}
