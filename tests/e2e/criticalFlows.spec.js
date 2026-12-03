@@ -289,6 +289,36 @@ test.describe('গুরুত্বপূর্ণ ইউজার ফ্লো
     assertClean(issues);
   });
 
+  test('উইথড্র PIN — JS বন্ধ থাকলে ইনলাইন ফর্ম দৃশ্যমান ও জমাযোগ্য (নো-JS ফলব্যাক)', async ({ browser, baseURL }) => {
+    // আলাদা কনটেক্সট: JS পুরোপুরি বন্ধ; আগের টেস্টে PIN তৈরি হয়েছে, তাই পরিবর্তন+রিসেট দেখা যাওয়ার কথা।
+    const ctx = await browser.newContext({ baseURL, javaScriptEnabled: false, extraHTTPHeaders: { 'X-Forwarded-For': SPEC_IP } });
+    try {
+      await ctx.addCookies(sessionCookies);
+      const page = await ctx.newPage();
+      await page.goto('/profile/security/security', { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('#pinFormchange')).toBeVisible();
+      await expect(page.locator('#pinFormreset')).toBeVisible();
+      await expect(page.locator('#pinFormcreate')).toBeHidden();
+      await expect(page.locator('#pinToggleBtn-change')).toBeHidden();
+
+      const before = await pool.query('SELECT withdraw_pin_hash AS h FROM users WHERE username = $1', [username]);
+      await page.fill('#pinFormchange input[name="currentPin"]', '482917');
+      await page.fill('#pinFormchange input[name="newPin"]', '730154');
+      await page.fill('#pinFormchange input[name="confirmNewPin"]', '730154');
+      const [res] = await Promise.all([
+        page.waitForResponse((r) => r.url().includes('/withdraw-pin/change')),
+        page.click('#pinFormchange button[type="submit"]')
+      ]);
+      expect(res.status()).toBeLessThan(400); // সার্ভার-রেন্ডার _csrf আছে বলে 403 নয়
+      await page.waitForLoadState('domcontentloaded');
+      const after = await pool.query('SELECT withdraw_pin_hash AS h FROM users WHERE username = $1', [username]);
+      expect(after.rows[0].h).toBeTruthy();
+      expect(after.rows[0].h).not.toBe(before.rows[0].h);
+    } finally {
+      await ctx.close();
+    }
+  });
+
   test('KYC জমাদান — ইনপুট ভ্যালিডেশনসহ সফল সাবমিশন (Cloudinary আপলোড সিমুলেটেড — NOT VERIFIED লাইভ)', async ({ page }) => {
     await restoreSession(page, sessionCookies);
     const issues = attachErrorTracking(page);

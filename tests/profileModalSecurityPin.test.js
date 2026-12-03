@@ -187,3 +187,73 @@ describe('ট্রিগার হুক, ফলব্যাক ও নিষ�
     });
   });
 });
+
+// ---- ফ্র্যাগমেন্ট-লোড ফেল হলে পেজের ইনলাইন ফর্মে ফেরা (data-pm-inline) ----
+function pageEnv(getImpl, { inline = true } = {}) {
+  const dom = new JSDOM('<!doctype html><html lang="en"><body>' +
+    '<button type="button" id="trg" data-pin-form="create" data-pm="security-pin-create"' + (inline ? ' data-pm-inline="pinFormcreate"' : '') + '>Create</button>' +
+    '<form id="pinFormcreate" style="display:none" action="/profile/withdraw-pin/create" method="POST" data-pin-submit>' +
+    '<input type="password" name="pin" required><button type="submit">Go</button></form>' +
+    '<script type="application/json" id="pm-labels">{"close":"Close","loading":"Loading","error":"Err"}</script></body></html>',
+  { runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost/profile/security/security' });
+  const w = dom.window;
+  w.fetch = (url) => getImpl(url);
+  w.requestAnimationFrame = (f) => f();
+  w.eval(src);
+  return { w, d: w.document };
+}
+const click = async (e) => { e.d.getElementById('trg').dispatchEvent(new e.w.MouseEvent('click', { bubbles: true, cancelable: true })); await tick(); };
+
+describe('ফ্র্যাগমেন্ট লোড ফেল → ইনলাইন ফর্মে ফেরা', () => {
+  test('500: মডাল বন্ধ, ইনলাইন ফর্ম দৃশ্যমান ও ফোকাসে, history/URL অপরিবর্তিত', async () => {
+    const e = pageEnv(() => Promise.resolve({ ok: false, status: 500, text: () => Promise.resolve('') }));
+    const before = e.w.history.length;
+    await click(e);
+    expect(e.d.querySelector('.pm-overlay')).toBeNull();
+    const f = e.d.getElementById('pinFormcreate');
+    expect(f.style.display).toBe('flex');
+    expect(e.d.activeElement).toBe(f.querySelector('input[name="pin"]'));
+    expect(f.getAttribute('action')).toBe('/profile/withdraw-pin/create');
+    expect(f.querySelector('input[name="pin"]').getAttribute('type')).toBe('password');
+    expect(e.w.history.length).toBe(before);
+    expect(e.w.location.pathname).toBe('/profile/security/security');
+  });
+
+  test('নেটওয়ার্ক ত্রুটি (fetch reject): একই ফলব্যাক', async () => {
+    const e = pageEnv(() => Promise.reject(new Error('net')));
+    await click(e);
+    expect(e.d.querySelector('.pm-overlay')).toBeNull();
+    expect(e.d.getElementById('pinFormcreate').style.display).toBe('flex');
+  });
+
+  test('সফল লোড: মডাল খোলে, ইনলাইন ফর্ম লুকানোই থাকে', async () => {
+    const e = pageEnv(() => Promise.resolve({ ok: true, text: () => Promise.resolve(renderFrag('security-pin-create', 'en')) }));
+    await click(e);
+    expect(e.d.querySelector('.pm-overlay')).not.toBeNull();
+    expect(e.d.getElementById('pinFormcreate').style.display).toBe('none');
+  });
+
+  test('মডাল খোলার পর রিলোড ফেল হলে ইনলাইন ফলব্যাক চলে না (শুধু প্রথম খোলায়)', async () => {
+    let n = 0;
+    const e = pageEnv(() => (++n === 1 ? Promise.resolve({ ok: true, text: () => Promise.resolve(renderFrag('security-pin-create', 'en')) }) : Promise.resolve({ ok: false, status: 500, text: () => Promise.resolve('') })));
+    await click(e);
+    e.w.ProfileModal.load('/profile/modal/security-pin-create', null); await tick();
+    expect(e.d.querySelector('.pm-overlay')).not.toBeNull();
+    expect(e.d.getElementById('pinFormcreate').style.display).toBe('none');
+  });
+
+  test('data-pm-inline নেই: আগের আচরণ (মডালে ত্রুটি-বার্তা), কোনো ইনলাইন ফর্ম খোলে না', async () => {
+    const e = pageEnv(() => Promise.resolve({ ok: false, status: 500, text: () => Promise.resolve('') }), { inline: false });
+    await click(e);
+    expect(e.d.querySelector('.pm-error').textContent).toBe('Err');
+    expect(e.d.getElementById('pinFormcreate').style.display).toBe('none');
+  });
+
+  test('profile-security.js: পপআপ না থাকলে (স্ক্রিপ্ট লোড ফেল) ইনলাইন টগল আগের মতো কাজ করে', () => {
+    const dom = new JSDOM('<!doctype html><body><button data-pin-form="create" data-pm="security-pin-create" id="b">x</button>' +
+      '<form id="pinFormcreate" style="display:none"></form></body>', { runScripts: 'outside-only', url: 'http://localhost/' });
+    dom.window.eval(read('public/js/profile-security.js'));
+    dom.window.document.getElementById('b').click();
+    expect(dom.window.document.getElementById('pinFormcreate').style.display).toBe('flex');
+  });
+});
