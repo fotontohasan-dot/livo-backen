@@ -117,3 +117,9 @@ select.pm-input{min-height:44px}
 /* সিকিউরিটি "পাসওয়ার্ড পরিবর্তন" ও "সব ডিভাইস লগআউট" পপআপ */
 .pm-secpass .pm-label{display:flex;flex-direction:column;gap:6px}
 .pm-secpass .pm-input,.pm-secpass .pm-btn,.pm-secdev .pm-btn{min-height:44px}
+
+/* pm-js (profile-modal.js লোড হলে <html>-এ): মডালে-আসা পুরনো ইনলাইন ফর্ম লুকানো; ট্রিগার (pm-only) শুধু তখনই দৃশ্যমান।
+   JS বন্ধ/লোড-ফেলে ক্লাস নেই → পুরনো ফর্ম দৃশ্যমান, মৃত ট্রিগার লুকানো। */
+html.pm-js .pm-old{display:none}
+.pm-btn.pm-only{display:none}
+html.pm-js .pm-btn.pm-only{display:inline-flex}
