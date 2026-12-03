@@ -1,0 +1,21 @@
+<%# সিকিউরিটি সেন্টার "কার্ড যোগ" পপআপ: ফর্মের action/method/name/_csrf পুরনো ট্যাব ফর্মের (/profile/add-bank-card) হুবহু একই। শুধু চেহারা বদলেছে। %>
+<div class="pm-frag" data-pm-title="💳 <%= t.add_new_card %>">
+  <div class="pm-msgs" data-pm-msgs aria-live="polite"></div>
+  <form class="pm-form pm-cardadd" action="/profile/add-bank-card" method="POST" data-pm-form data-pm-reload="security-card-add">
+    <input type="hidden" name="_csrf" value="<%= locals.csrfToken %>">
+    <input type="hidden" name="wallet_kind" value="ewallet">
+    <label class="pm-label"><%= t.select_payment_method %>
+      <select class="pm-input" name="bank_name" required>
+        <option value=""><%= t.select_payment_method %></option>
+        <option value="bKash">bKash</option>
+        <option value="Nagad">Nagad</option>
+        <option value="Rocket">Rocket</option>
+        <option value="Bank Account"><%= t('ui_local_bank') %></option>
+      </select>
+    </label>
+    <label class="pm-label"><%= t.cw_account_label %>
+      <input class="pm-input" type="text" name="account_number" placeholder="<%= t.account_number_placeholder_alt %>" required>
+    </label>
+    <button type="submit" class="pm-btn pm-btn-gold pm-wide"><%= t.add_card_btn %></button>
+  </form>
+</div>
