@@ -9,6 +9,20 @@
   if (cfg) { try { var j = JSON.parse(cfg.textContent) || {}; for (var k in j) if (j[k]) L[k] = j[k]; } catch (e) {} }
   var state = null;
 
+  // pm-js: এই স্ক্রিপ্ট লোড হলে <html>-এ বসে; CSS শুধু তখনই মডালে-আসা পুরনো ইনলাইন ফর্ম লুকায়।
+  // JS বন্ধ বা স্ক্রিপ্ট লোড-ফেল হলে ক্লাস থাকে না → পুরনো ফর্ম আগের মতোই দৃশ্যমান।
+  // ফ্র্যাগমেন্ট লোড ফেল হলে ক্লাস সরে যায়; ফলব্যাক পেজে '#pm-off' থাকলে ক্লাস বসানোই হয় না।
+  var root = d.documentElement;
+  function pmOffHash() { return /(^|[#&])pm-off$/.test(w.location.hash || ''); }
+  if (root && !pmOffHash()) root.classList.add('pm-js');
+  function unhideOld() { if (root) root.classList.remove('pm-js'); }
+  function goFallback(href) {
+    var a = d.createElement('a'); a.href = href;
+    // ফলব্যাক = বর্তমান পেজ হলে রিলোড নয় (লুপ এড়াতে); পুরনো ফর্ম এখন দৃশ্যমান
+    if (!a.hash && a.pathname === w.location.pathname && a.search === w.location.search) return;
+    w.location.href = href + (a.hash ? '' : '#pm-off');
+  }
+
   function focusables(root) {
     return Array.prototype.slice.call(root.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select,textarea,summary,[tabindex]:not([tabindex="-1"])'))
       .filter(function (el) { return el.offsetParent !== null || el === d.activeElement; });
@@ -85,7 +99,8 @@
       .then(function (html) { if (state && my === state.seq) setContent(html); })
       .catch(function () {
         if (!state || my !== state.seq) return;
-        if (fallback) { close(); w.location.href = fallback; return; }
+        unhideOld(); // লোড-ফেলে পুরনো ইনলাইন ফর্ম আগের মতো দৃশ্যমান
+        if (fallback) { close(); goFallback(fallback); return; }
         if (state.inline) { var id = state.inline; close(); showInline(id); return; } // পেজেই থাকা ইনলাইন ফর্মে ফেরা
         setMessage('pm-error', L.error);
       });

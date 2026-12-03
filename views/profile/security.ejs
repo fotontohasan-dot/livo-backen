@@ -172,7 +172,8 @@
       <h3 class="ix71-8">
         <i class="fas fa-id-card"></i> <%= t.personal_info %>
       </h3>
-      <form class="im72-4" action="/profile/update-personal" method="POST">
+      <a class="pm-btn pm-btn-gold pm-wide pm-only" href="/profile/security/personal" data-pm="security-personal"><%= t.update_info %></a>
+      <form class="im72-4 pm-old" action="/profile/update-personal" method="POST">
         <div>
           <label class="ix71-9"><%= t.username_fixed %></label>
           <input class="dz71-4" type="text" value="<%= user.username %>" disabled>
@@ -229,8 +230,8 @@
       <!-- Add Card Form -->
       <div class="ix71-13">
         <h4 class="ix71-14"><%= t.add_new_card %></h4>
-        <a class="pm-btn pm-btn-gold pm-wide" href="/profile/security/bank" data-pm="security-card-add"><%= t.add_new_card %></a>
-        <form class="im72-5" action="/profile/add-bank-card" method="POST">
+        <a class="pm-btn pm-btn-gold pm-wide pm-only" href="/profile/security/bank" data-pm="security-card-add"><%= t.add_new_card %></a>
+        <form class="im72-5 pm-old" action="/profile/add-bank-card" method="POST">
           <input type="hidden" name="wallet_kind" value="ewallet">
           <select class="ix71-15" name="bank_name" required>
             <option class="ix71-16" value=""><%= t.select_payment_method %></option>
@@ -287,8 +288,8 @@
       <h3 class="ix71-8">
         <i class="fas fa-lock"></i> <%= t.change_password_title %>
       </h3>
-      <a class="pm-btn pm-btn-gold pm-wide" href="/profile/security/login-password" data-pm="security-password"><%= t.change_password_title %></a>
-      <form class="im72-4" action="/profile/change-password" method="POST">
+      <a class="pm-btn pm-btn-gold pm-wide pm-only" href="/profile/security/login-password" data-pm="security-password"><%= t.change_password_title %></a>
+      <form class="im72-4 pm-old" action="/profile/change-password" method="POST">
         <div>
           <label class="ix71-9"><%= t.current_password %></label>
           <input class="ix71-15" type="password" name="currentPassword" required>
@@ -444,8 +445,8 @@
       <% } %>
 
       <% if (activeSessions && activeSessions.filter(function(d){return !d.is_current}).length > 0) { %>
-        <a class="pm-btn pm-btn-gold pm-wide" href="/profile/security/devices" data-pm="security-devices"><%= t.logout_all_other_devices %></a>
-        <form class="dz71-29" method="POST" action="/profile/devices/logout-all-others" data-confirm="<%= t.logout_all_confirm %>">
+        <a class="pm-btn pm-btn-gold pm-wide pm-only" href="/profile/security/devices" data-pm="security-devices"><%= t.logout_all_other_devices %></a>
+        <form class="dz71-29 pm-old" method="POST" action="/profile/devices/logout-all-others" data-confirm="<%= t.logout_all_confirm %>">
           <button class="dz71-30" type="submit"><i class="fas fa-right-from-bracket"></i> <%= t.logout_all_other_devices %></button>
         </form>
       <% } %>
