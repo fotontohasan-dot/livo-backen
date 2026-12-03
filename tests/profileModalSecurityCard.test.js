@@ -137,7 +137,7 @@ describe('ট্রিগার হুক, ফলব্যাক ও নিষ�
   test('security.ejs: বাটনে data-pm ও href বহাল; পুরনো ফর্ম ও মোছার ফর্ম অক্ষত', () => {
     const s = read('views/profile/security.ejs');
     expect(s).toContain('href="/profile/security/bank" data-pm="security-card-add"');
-    expect(s).toContain('<form class="im72-5" action="/profile/add-bank-card" method="POST">');
+    expect(s).toContain('<form class="im72-5 pm-old" action="/profile/add-bank-card" method="POST">');
     expect(s).toContain('action="/profile/delete-bank-card/<%= card.id %>" method="POST" data-confirm="<%= t.delete_card_confirm %>" data-confirm-danger>');
     expect(s).not.toMatch(/delete-bank-card[^>]*data-pm/);
     expect(s).toContain("include('../partials/profile-modal-assets')");
