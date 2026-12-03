@@ -361,6 +361,7 @@ body.light-mode .promo-banner {
 
 <!-- ===== মূল ন্যাভিগেশন: ক্যাসিনো, লাইভ ক্যাসিনো, ক্রিকেট, স্পোর্টস, তারপর বাকি ট্যাব ===== -->
 <style nonce="<%= cspNonce %>">
+  .home-top { padding: 0 12px; }
   .main-cat-nav {
     display: flex; gap: 8px; padding: 4px 12px 14px;
     overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
@@ -385,6 +386,79 @@ body.light-mode .promo-banner {
     .main-cat-item i { font-size: 20px; }
   }
 </style>
+<%- include('partials/flash') %>
+
+<!-- ===== হোম ক্রম: ওয়েলকাম ব্যানার → ডিপোজিট/উইথড্র/পুরস্কার/রিবেট → গেম সার্চ → মূল ক্যাটাগরি (শুধু জায়গা বদল; মার্কআপ/লজিক অপরিবর্তিত) ===== -->
+<div class="home-top">
+    <!-- (১) প্রোমো ব্যানার স্লাইডার: বিদ্যমান promotions টেবিল; না থাকলে আগের স্ট্যাটিক ওয়েলকাম ব্যানার -->
+    <% if (c.banners.length) { %>
+    <div class="cs-banners" role="region" aria-label="<%= t.hc_promo_banners %>" tabindex="0">
+      <% c.banners.forEach(function (b, i) { %>
+      <% if (b.link) { %><a class="cs-banner" href="<%= b.link %>" aria-label="<%= b.title || t.hc_promo_banners %>"><img src="<%= b.image %>" alt="<%= b.title %>" <%- i === 0 ? 'loading="eager"' : 'loading="lazy"' %> decoding="async" width="960" height="360"></a>
+      <% } else { %><div class="cs-banner"><img src="<%= b.image %>" alt="<%= b.title %>" <%- i === 0 ? 'loading="eager"' : 'loading="lazy"' %> decoding="async" width="960" height="360"></div><% } %>
+      <% }); %>
+    </div>
+    <% } else { %>
+<div class="promo-banner">
+  <div class="promo-banner-content">
+    <div class="promo-banner-badge"><%= t.welcome_bonus %></div>
+    <h1 class="promo-banner-title dz48-3">
+      <%= t('ui_welcome_bonus_title') %>
+    </h1>
+    <p class="dz48-4">
+      <%= t.welcome_bonus_desc %> - <%= t('ui_welcome_bonus_extra') %>
+    </p>
+    <div>
+      <a href="/payment/deposit" class="btn dz48-5">
+        <%= t.get_now %> <i class="fas fa-chevron-right dz48-6"></i>
+      </a>
+    </div>
+  </div>
+  <img class="promo-banner-art" src="/images/hero/welcome-bonus.svg"
+       alt="" aria-hidden="true" loading="eager" decoding="async" width="420" height="260">
+</div>
+    <% } %>
+</div>
+
+<!-- ===== Deposit, Withdrawal, Reward, Rebate Highlighted Shortcuts ===== -->
+<div class="shortcut-bar">
+  <a href="/payment/deposit" class="shortcut-item">
+    <div class="shortcut-icon-wrapper">
+      <i class="fas fa-wallet"></i>
+    </div>
+    <div class="shortcut-label"><%= t.deposit %></div>
+  </a>
+  <a href="/payment/withdraw" class="shortcut-item">
+    <div class="shortcut-icon-wrapper">
+      <i class="fas fa-hand-holding-dollar"></i>
+    </div>
+    <div class="shortcut-label"><%= t.withdrawal %></div>
+  </a>
+  <a href="/profile/rewards" class="shortcut-item">
+    <div class="shortcut-icon-wrapper">
+      <i class="fas fa-trophy"></i>
+    </div>
+    <div class="shortcut-label"><%= t.reward %></div>
+  </a>
+  <a href="/profile/cashback" class="shortcut-item">
+    <div class="shortcut-icon-wrapper">
+      <i class="fas fa-coins"></i>
+    </div>
+    <div class="shortcut-label"><%= t.rebate %></div>
+  </a>
+</div>
+
+<div class="home-top">
+    <!-- (২) গেম সার্চ -->
+    <form class="cs-search" method="get" action="/" role="search" aria-label="<%= t.hc_search_label %>">
+      <% if (f.category) { %><input type="hidden" name="category" value="<%= f.category %>"><% } %>
+      <% if (f.provider) { %><input type="hidden" name="provider" value="<%= f.provider %>"><% } %>
+      <% if (f.letter) { %><input type="hidden" name="letter" value="<%= f.letter %>"><% } %>
+      <input type="search" name="q" value="<%= f.q %>" maxlength="60" placeholder="<%= t.hc_search_ph %>" aria-label="<%= t.hc_search_label %>">
+      <button type="submit" class="cs-btn"><%= t.hc_search_btn %></button>
+    </form>
+</div>
+
 <nav class="main-cat-nav" aria-label="<%= t.main_categories %>">
   <a href="/#casinoHome" class="main-cat-item is-primary"><i class="fas fa-dice"></i><span><%= t.cat_casino %></span></a>
   <a href="<%= c.liveCategory ? url({ category: c.liveCategory, q: '', provider: '', letter: '' }) + '#allGames' : '/#casinoHome' %>" class="main-cat-item"><i class="fas fa-video"></i><span><%= t.cat_live_casino %></span></a>
@@ -396,8 +470,6 @@ body.light-mode .promo-banner {
   <a href="/leaderboard" class="main-cat-item"><i class="fas fa-ranking-star"></i><span><%= t.cat_leaderboard %></span></a>
   <a href="/promotions" class="main-cat-item"><i class="fas fa-gift"></i><span><%= t.cat_promotions %></span></a>
 </nav>
-
-<%- include('partials/flash') %>
 
 <style nonce="<%= cspNonce %>">
   /* ===== ক্যাসিনো-প্রথম লেআউট: মোবাইল = এক কলাম, ডেস্কটপ = বাম ক্যাটাগরি | মূল | ডান ম্যাচ ===== */
@@ -476,43 +548,7 @@ body.light-mode .promo-banner {
   </nav>
 
   <div class="cs-top">
-    <!-- (১) প্রোমো ব্যানার স্লাইডার: বিদ্যমান promotions টেবিল; না থাকলে আগের স্ট্যাটিক ওয়েলকাম ব্যানার -->
-    <% if (c.banners.length) { %>
-    <div class="cs-banners" role="region" aria-label="<%= t.hc_promo_banners %>" tabindex="0">
-      <% c.banners.forEach(function (b, i) { %>
-      <% if (b.link) { %><a class="cs-banner" href="<%= b.link %>" aria-label="<%= b.title || t.hc_promo_banners %>"><img src="<%= b.image %>" alt="<%= b.title %>" <%- i === 0 ? 'loading="eager"' : 'loading="lazy"' %> decoding="async" width="960" height="360"></a>
-      <% } else { %><div class="cs-banner"><img src="<%= b.image %>" alt="<%= b.title %>" <%- i === 0 ? 'loading="eager"' : 'loading="lazy"' %> decoding="async" width="960" height="360"></div><% } %>
-      <% }); %>
-    </div>
-    <% } else { %>
-<div class="promo-banner">
-  <div class="promo-banner-content">
-    <div class="promo-banner-badge"><%= t.welcome_bonus %></div>
-    <h1 class="promo-banner-title dz48-3">
-      <%= t('ui_welcome_bonus_title') %>
-    </h1>
-    <p class="dz48-4">
-      <%= t.welcome_bonus_desc %> - <%= t('ui_welcome_bonus_extra') %>
-    </p>
-    <div>
-      <a href="/payment/deposit" class="btn dz48-5">
-        <%= t.get_now %> <i class="fas fa-chevron-right dz48-6"></i>
-      </a>
-    </div>
-  </div>
-  <img class="promo-banner-art" src="/images/hero/welcome-bonus.svg"
-       alt="" aria-hidden="true" loading="eager" decoding="async" width="420" height="260">
-</div>
-    <% } %>
 
-    <!-- (২) গেম সার্চ -->
-    <form class="cs-search" method="get" action="/" role="search" aria-label="<%= t.hc_search_label %>">
-      <% if (f.category) { %><input type="hidden" name="category" value="<%= f.category %>"><% } %>
-      <% if (f.provider) { %><input type="hidden" name="provider" value="<%= f.provider %>"><% } %>
-      <% if (f.letter) { %><input type="hidden" name="letter" value="<%= f.letter %>"><% } %>
-      <input type="search" name="q" value="<%= f.q %>" maxlength="60" placeholder="<%= t.hc_search_ph %>" aria-label="<%= t.hc_search_label %>">
-      <button type="submit" class="cs-btn"><%= t.hc_search_btn %></button>
-    </form>
 
     <!-- (৩) প্রোভাইডার ফিল্টার -->
     <% if (c.providers.length) { %>
@@ -627,33 +663,6 @@ body.light-mode .promo-banner {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="/js/views/index-hero3d.js"></script>
 
-<!-- ===== Deposit, Withdrawal, Reward, Rebate Highlighted Shortcuts ===== -->
-<div class="shortcut-bar">
-  <a href="/payment/deposit" class="shortcut-item">
-    <div class="shortcut-icon-wrapper">
-      <i class="fas fa-wallet"></i>
-    </div>
-    <div class="shortcut-label"><%= t.deposit %></div>
-  </a>
-  <a href="/payment/withdraw" class="shortcut-item">
-    <div class="shortcut-icon-wrapper">
-      <i class="fas fa-hand-holding-dollar"></i>
-    </div>
-    <div class="shortcut-label"><%= t.withdrawal %></div>
-  </a>
-  <a href="/profile/rewards" class="shortcut-item">
-    <div class="shortcut-icon-wrapper">
-      <i class="fas fa-trophy"></i>
-    </div>
-    <div class="shortcut-label"><%= t.reward %></div>
-  </a>
-  <a href="/profile/cashback" class="shortcut-item">
-    <div class="shortcut-icon-wrapper">
-      <i class="fas fa-coins"></i>
-    </div>
-    <div class="shortcut-label"><%= t.rebate %></div>
-  </a>
-</div>
 
 <!-- ===== Mega Jackpot + Recent Big Wins ===== -->
 <style nonce="<%= cspNonce %>">
