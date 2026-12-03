@@ -376,3 +376,19 @@ body:not(.light-mode) .rc-item,body:not(.light-mode) .rc-item *{-webkit-text-fil
   .rw-page .rw-row .rc-cd,.rw-page .rw-row .rf-cd{font-size:14px;padding:5px 12px}
 }
 @media (prefers-reduced-motion:reduce){.rw-page .rw-row{transition:none}}
+
+/* RewardsC — /profile/rewards থেকে খোলা data-pm মডাল (streak, claim-center, referral) উপরের কার্ডের (rw-ach/rw-tier) লুকে।
+   শুধু চেহারা: কোনো মার্কআপ/JS/ফর্ম/রুট বদলায়নি। স্কোপ: body:has(.rw-page) — :has না জানা ব্রাউজারে আগের পিএম লুক থাকে (নিরাপদ ফলব্যাক)। */
+body:has(.rw-page) .pm-overlay{background:rgba(10,6,4,.68)}
+body:has(.rw-page) .pm-card{border-radius:var(--rw-radius,18px);border:1px solid rgba(245,197,66,.7);background:linear-gradient(150deg,#8a1414 0%,#4a0a0a 60%,#2e0606 100%);box-shadow:0 18px 50px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.12)}
+body:has(.rw-page) .pm-head{border-bottom-color:rgba(245,197,66,.25)}
+body:has(.rw-page) .pm-title{color:#ffe28a}
+body:has(.rw-page) .pm-close{width:44px;height:44px;min-width:44px;min-height:44px;background:rgba(0,0,0,.35)}
+body:has(.rw-page) .pm-bar{height:26px;border:2px solid #8a8a90;border-radius:15px;background:linear-gradient(180deg,#1b1b1f,#2a2a30)}
+body:has(.rw-page) .pm-bar i{border-radius:15px;background:linear-gradient(90deg,#ffd45a,#ff8a3d 60%,#ff5a3d);box-shadow:0 0 10px rgba(255,160,60,.4)}
+body:has(.rw-page) .pm-btn{min-height:44px;transition:filter .18s ease,transform .18s ease}
+body:has(.rw-page) .pm-btn-gold{color:#c2410c;background:linear-gradient(180deg,#ffe9b0,#f0b659);box-shadow:0 2px 6px rgba(0,0,0,.4)}
+body:has(.rw-page) .pm-btn:not(:disabled):active{transform:scale(.98)}
+body:has(.rw-page) .pm-stats>*,body:has(.rw-page) .pm-kv{border-radius:10px;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.1)}
+@media (max-width:420px){body:has(.rw-page) .pm-card{max-width:calc(100vw - 16px)}}
+@media (prefers-reduced-motion:reduce){body:has(.rw-page) .pm-btn{transition:none}body:has(.rw-page) .pm-btn:not(:disabled):active{transform:none}}
