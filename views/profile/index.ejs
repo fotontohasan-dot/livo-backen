@@ -306,14 +306,15 @@ body:not(.light-mode) .pf2 .mc-tile .mc-tile-star i{color:#FFD54A !important;-we
 .mc-tile-badge-claim{right:auto;left:-4px}
 .mc-tile-badge{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 4px;border-radius:10px;background:#e53935;color:#fff;font-size:10px;font-weight:800;line-height:18px;text-align:center;border:2px solid #fff;box-shadow:0 0 6px rgba(229,57,53,0.6)}
 </style>
+<link rel="stylesheet" href="/css/modal-unify.css?v=<%= locals.assetVersion || 'dev' %>">
 
-<div id="avatarModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.75); z-index:200; align-items:center; justify-content:center; padding:20px;">
-  <div class="rs2-42">
-    <div class="rs2-43">
-      <span class="rs2-44"><%= t.pf2_choose_avatar %></span>
-      <span class="rs2-45" data-profile-action="avatar-close">&times;</span>
+<div id="avatarModal" class="pu-overlay" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.75); z-index:200; align-items:center; justify-content:center; padding:20px;">
+  <div class="rs2-42 pu-card">
+    <div class="rs2-43 pu-head">
+      <span class="rs2-44 pu-title"><%= t.pf2_choose_avatar %></span>
+      <span class="rs2-45 pu-close" data-profile-action="avatar-close">&times;</span>
     </div>
-    <div class="rs2-46" id="avatarGrid"></div>
+    <div class="rs2-46 pu-grid" id="avatarGrid"></div>
   </div>
 </div>
 
