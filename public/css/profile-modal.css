@@ -113,3 +113,7 @@ select.pm-input{min-height:44px}
 /* সিকিউরিটি "কার্ড যোগ" পপআপ */
 .pm-cardadd .pm-label{display:flex;flex-direction:column;gap:6px}
 .pm-cardadd .pm-input,.pm-cardadd .pm-btn{min-height:44px}
+
+/* সিকিউরিটি "পাসওয়ার্ড পরিবর্তন" ও "সব ডিভাইস লগআউট" পপআপ */
+.pm-secpass .pm-label{display:flex;flex-direction:column;gap:6px}
+.pm-secpass .pm-input,.pm-secpass .pm-btn,.pm-secdev .pm-btn{min-height:44px}

@@ -1,0 +1,8 @@
+<%# সিকিউরিটি সেন্টার "সব অন্য ডিভাইস লগআউট" পপআপ: ফর্মের action/method/data-confirm পুরনো ফর্মের (/profile/devices/logout-all-others) হুবহু একই। ডিভাইস-তালিকা এখানে লোড হয় না। %>
+<div class="pm-frag" data-pm-title="📱 <%= t.logout_all_other_devices %>">
+  <div class="pm-msgs" data-pm-msgs aria-live="polite"></div>
+  <form class="pm-form pm-secdev" action="/profile/devices/logout-all-others" method="POST" data-confirm="<%= t.logout_all_confirm %>" data-pm-form data-pm-reload="security-devices">
+    <input type="hidden" name="_csrf" value="<%= locals.csrfToken %>">
+    <button type="submit" class="pm-btn pm-btn-gold pm-wide"><%= t.logout_all_other_devices %></button>
+  </form>
+</div>

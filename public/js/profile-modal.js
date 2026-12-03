@@ -140,6 +140,7 @@
   d.addEventListener('submit', function (e) {
     var f = e.target;
     if (!state || !f || !f.matches || !f.matches('form[data-pm-form]') || !state.card.contains(f)) return;
+    if (e.defaultPrevented) return; // data-confirm-এ "না" (নেটিভ confirm ফলব্যাক) হলে জমা নয়
     e.preventDefault();
     if (f.__pmBusy) return;
     var filt = f.querySelector('[data-pm-filter]');
