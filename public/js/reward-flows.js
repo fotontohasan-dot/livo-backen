@@ -264,8 +264,12 @@
     if (left == null) return;
     var t = Math.max(0, left), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
     var p = RM.formatPadded;
-    var txt = tx('rm_next_reward') + ' ' + p(h) + ':' + p(m) + ':' + p(s);
-    for (var i = 0; i < nodes.length; i++) nodes[i].textContent = txt;
+    // মডালের মতো বড় ডিজিটাল ঘর: ঘণ্টা : মিনিট : সেকেন্ড (শুধু সংখ্যা ও লেবেল — এসবই নিরাপদ টেক্সট)
+    function box(v, lbl) { return '<span class="rc-box">' + p(v) + '<small>' + lbl + '</small></span>'; }
+    var html = '<span class="rc-cd-lbl">' + tx('rm_next_reward') + '</span>' +
+      '<span class="rc-cd-row">' + box(h, tx('rm_hours')) + '<b class="rc-colon">:</b>' + box(m, tx('rm_minutes')) +
+      '<b class="rc-colon">:</b>' + box(s, tx('rm_seconds')) + '</span>';
+    for (var i = 0; i < nodes.length; i++) nodes[i].innerHTML = html;
   }
   function refreshCards() {
     if (!d.querySelector('[data-reward-modal]') || d.hidden) return;

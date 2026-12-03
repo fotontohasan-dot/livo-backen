@@ -352,3 +352,23 @@ body:not(.light-mode) .rc-item,body:not(.light-mode) .rc-item *{-webkit-text-fil
   .rw-ach,.rw-tier,.rw-page .rw-row,.rm-claim,.rw-tier-bar i,.rm-bar i,.rm-mini i{transition:none}
   .rw-ach:active,.rw-tier:active,.rw-page .rw-row:active,.rm-claim:not([disabled]):active{transform:none}
 }
+
+/* ---- রিওয়ার্ড পেজ: নিচের সব সারি উপরের অ্যাচিভমেন্ট/টার্নওভার কার্ডের হুবহু লুকে (শুধু UI) ----
+   মেরুন গ্রেডিয়েন্ট + সোনালি বর্ডার + সোনালি গোল আইকন + সোনালি তীর + সাদা লেখা।
+   টাইমার এখন মডালের মতো বড় ডিজিটাল ঘর (ঘণ্টা : মিনিট : সেকেন্ড)। */
+.rw-page .rw-row{border-radius:var(--rw-radius,18px);border:1px solid rgba(245,197,66,.7);background:linear-gradient(150deg,#8a1414 0%,#4a0a0a 60%,#2e0606 100%);color:#fff;box-shadow:var(--rw-shadow,0 6px 18px rgba(0,0,0,.22)),inset 0 1px 0 rgba(255,255,255,.12)}
+.rw-page .rw-row .im76-5{width:44px;height:44px;border-radius:50%;background:linear-gradient(180deg,#ffe28a,#f5c542);color:#3a1b00}
+.rw-page .rw-row .im76-5 img{width:30px;height:30px;object-fit:contain}
+.rw-page .rw-row .dz75-11,.rw-page .rw-row .dz75-44{color:#fff;font-size:15px}
+.rw-page .rw-row .dz75-12,.rw-page .rw-row .dz75-27,.rw-page .rw-row .dz75-45{color:rgba(255,255,255,.82)}
+.rw-page .rw-row .rw-go.rw-gray{color:#f5c542;font-weight:800}
+.rw-page .rw-row:focus-visible{outline-color:#fff}
+/* সময়-ঘর */
+.rw-page .rw-row .rc-cd{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:8px;padding:0;border-radius:0;background:none}
+.rw-page .rw-row .rc-cd:empty{display:none}
+.rc-cd-lbl{font-size:12px;font-weight:700;color:#ffd96b}
+.rc-cd-row{display:flex;align-items:center;gap:6px}
+.rc-box{min-width:52px;padding:8px 6px 5px;border-radius:10px;background:linear-gradient(180deg,#1b1b1f,#2a2a30);border:1px solid rgba(245,197,66,.55);box-shadow:inset 0 2px 4px rgba(0,0,0,.5);color:#ffd45a;font-size:22px;font-weight:900;line-height:1.1;text-align:center;font-variant-numeric:tabular-nums}
+.rc-box small{display:block;margin-top:3px;font-size:10px;font-weight:600;line-height:1.2;color:#fff;opacity:.85}
+.rc-colon{color:#f5c542;font-size:20px;font-weight:900}
+@media(max-width:360px){.rc-box{min-width:44px;font-size:19px}.rc-cd-row{gap:4px}}
