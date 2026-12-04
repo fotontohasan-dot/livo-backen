@@ -1,0 +1,23 @@
+<%# সাম্প্রতিক লেনদেনের শুধু-পড়া সারাংশ। প্রতিটা সারি ক্লিক করলে data-pm-row
+    বিস্তারিত দেখায় (ক্লায়েন্ট-সাইড, কোনো নেটওয়ার্ক কল নেই)। পূর্ণ তালিকা ও
+    ফিল্টারের জন্য নিচের লিংক আগের পেজেই নিয়ে যায়। %>
+<% var _loc = (locals.lang === 'en') ? 'en-US' : 'bn-BD'; %>
+<% var _tx = locals.transactions || []; %>
+<div class="pm-frag" data-pm-title="💳 <%= t('txn_title') %>">
+  <% if (locals.loadError) { %>
+    <p class="pm-error"><%= t.common_history_load_failed %></p>
+  <% } else if (!_tx.length) { %>
+    <p class="pm-empty"><%= t('txn_none') %></p>
+  <% } else { %>
+    <ul class="pm-list">
+      <% _tx.forEach(function (tx) { %>
+      <li class="pm-item pm-rowlink" role="button" tabindex="0" data-pm-row="<%= JSON.stringify({ title: String(tx.description || tx.type), tone: Number(tx.amount) > 0 ? 'won' : 'lost', rows: [[t('type'), String(tx.type)], [t('description'), String(tx.description || '-')], [t('amount'), (Number(tx.amount) > 0 ? '+' : '') + Number(tx.amount).toLocaleString(_loc)], [t('date'), new Date(tx.created_at).toLocaleString(_loc)]] }) %>">
+        <span class="pm-item-ico" aria-hidden="true"><%= tx.type === 'deposit' ? '💰' : tx.type === 'withdraw' ? '💸' : tx.type === 'lucky_wheel' ? '🎡' : tx.type === 'bet' ? '🎲' : '✨' %></span>
+        <span class="pm-item-main"><%= tx.description || tx.type %><small><%= new Date(tx.created_at).toLocaleDateString(_loc) %></small></span>
+        <span class="pm-chip<%= Number(tx.amount) > 0 ? ' pm-chip-green' : '' %>"><%= (Number(tx.amount) > 0 ? '+' : '') + Number(tx.amount).toLocaleString(_loc) %></span>
+      </li>
+      <% }) %>
+    </ul>
+    <a class="pm-btn pm-btn-gold pm-wide" href="/profile/transactions"><%= t('view_all') %> →</a>
+  <% } %>
+</div>

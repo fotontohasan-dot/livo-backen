@@ -207,7 +207,9 @@ describe('স্ট্যাটিক: হুক-তালিকা ও ওয�
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
 
   test('রুটের ফ্র্যাগমেন্ট-তালিকা (সর্টেড)', () => {
-    expect(routeKeys()).toEqual(['app-download', 'badges', 'cards', 'claim-center', 'feedback', 'login-history', 'loyalty', 'referral', 'responsible', 'security-card-add', 'security-devices', 'security-password', 'security-personal', 'security-pin-change', 'security-pin-create', 'security-pin-reset', 'share', 'streak', 'support', 'vip']);
+    // history / stats / transactions নতুন — তিনটেই শুধু-পড়া সারাংশ ফ্র্যাগমেন্ট
+    // (নিজ নিজ পেজের একই SELECT, ফিল্টার ছাড়া ও ছোট LIMIT-এ)। কোনো লেখা/ক্লেইম নেই।
+    expect(routeKeys()).toEqual(['app-download', 'badges', 'cards', 'claim-center', 'feedback', 'history', 'login-history', 'loyalty', 'referral', 'responsible', 'security-card-add', 'security-devices', 'security-password', 'security-personal', 'security-pin-change', 'security-pin-create', 'security-pin-reset', 'share', 'stats', 'streak', 'support', 'transactions', 'vip']);
   });
 
   test('ভিউয়ের প্রতিটা data-pm মান রুটে আছে; প্রতিটা ফ্র্যাগমেন্টের টেমপ্লেট আছে', () => {
@@ -253,7 +255,18 @@ describe('স্ট্যাটিক: হুক-তালিকা ও ওয�
     expect(c).toMatch(/\.pm-close\{[^}]*width:44px;height:44px/);
     expect(c).toMatch(/\.pm-btn\{[^}]*min-height:44px/);
     expect(c).toContain('prefers-reduced-motion:reduce');
-    expect(Number(/\.pm-overlay\{[^}]*z-index:(\d+)/.exec(c)[1])).toBe(10000);
+    // স্ট্যাকিং ক্রম (floating-promo.ejs এখন সব প্রধান পেজে বসে):
+    //   #lpPromo 9990 < #lpPanel 10005 < #lpPopup 10010 < .dr-overlay 10020
+    //   < ProfileModal/RewardModal 10025 < .lpFrame-overlay 10030 < .uc-overlay 10050
+    // অর্থাৎ ইউজার নিজে যে পপআপ খোলে সেটা অ্যাডমিনের স্বয়ংক্রিয় প্রোমো পপআপের
+    // ওপরে আসে, কিন্তু নিশ্চিতকরণ মডাল সবার ওপরেই থাকে।
+    const pmZ = Number(/\.pm-overlay\{[^}]*z-index:(\d+)/.exec(c)[1]);
+    const rmZ = Number(/\.rm-overlay\{[^}]*z-index:(\d+)/.exec(read('public/css/reward-modal.css'))[1]);
+    const ucZ = Number(/\.uc-overlay\{[^}]*z-index:(\d+)/.exec(read('public/css/ui-confirm.css'))[1]);
+    expect(pmZ).toBe(10025);
+    expect(rmZ).toBe(pmZ);
+    expect(pmZ).toBeGreaterThan(10010); // #lpPopup (অ্যাডমিন প্রোমো পপআপ)
+    expect(ucZ).toBeGreaterThan(pmZ);
   });
 });
 

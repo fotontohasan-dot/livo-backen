@@ -29,7 +29,15 @@ function clearBulkSelection() {
 function bulkBanSelected() {
   var ids = getSelectedUserIds();
   if (ids.length === 0) return;
-  if (!confirm(ids.length + 'টা ইউজারকে ব্যান করবেন? এই অ্যাকশন একসাথে সবার উপর প্রয়োগ হবে।')) return;
+  // আধুনিক কনফার্ম মডাল (ui-hooks.js); না থাকলে Bet420UI.confirm নিজেই নেটিভ
+  // confirm()-এ ফলব্যাক করে, তাই নিশ্চিতকরণ কখনো বাদ পড়ে না।
+  var banMsg = ids.length + 'টা ইউজারকে ব্যান করবেন? এই অ্যাকশন একসাথে সবার উপর প্রয়োগ হবে।';
+  var ask = (window.Bet420UI && window.Bet420UI.confirm)
+    ? window.Bet420UI.confirm(banMsg, { danger: true })
+    : Promise.resolve(confirm(banMsg));
+  ask.then(function (ok) { if (ok) bulkBanRequest(ids); });
+}
+function bulkBanRequest(ids) {
   fetch('/admin/users/bulk-ban', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

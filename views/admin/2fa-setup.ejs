@@ -20,6 +20,10 @@
 <meta name="csrf-token" content="<%= locals.csrfToken || '' %>">
 <script src="/js/csrf-inject.js?v=<%= locals.assetVersion || 'dev' %>"></script>
   <script src="/js/ui-hooks.js" defer></script>
+  <!-- 2FA বন্ধ করার data-confirm এখন আধুনিক মডালে (আগে নেটিভ confirm বক্স) -->
+  <link rel="stylesheet" href="/css/ui-confirm.css?v=<%= locals.assetVersion || 'dev' %>">
+  <meta name="ui-confirm-ok" content="<%= t('ui_confirm_ok') %>">
+  <meta name="ui-confirm-cancel" content="<%= t('ui_confirm_cancel') %>">
 </head>
 <body class="min-h-screen flex items-center justify-center p-4">
     <div class="w-full max-w-md">
