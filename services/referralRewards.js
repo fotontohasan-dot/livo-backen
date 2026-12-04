@@ -470,6 +470,19 @@ async function settleOneCycle(cycleId, percent) {
       await client.query('ROLLBACK'); return { outcome: 'not_settled_yet' };
     }
 
+    // DB Live (transfer wallet): main balance 0 can simply mean the money sits in the live
+    // casino wallet. Not lost while (a) a transfer is still in flight / unresolved, or
+    // (b) the live wallet holds >= threshold (last_known_balance is refreshed from the
+    // provider by settleLossCycles right before this call — see liveCasinoHold()).
+    const live = await client.query(
+      `SELECT
+         EXISTS (SELECT 1 FROM live_wallet_transfers WHERE user_id = $1 AND status IN ('pending','unknown','manual_review')) AS in_flight,
+         COALESCE((SELECT last_known_balance FROM live_casino_accounts WHERE user_id = $1), 0) >= $2 AS live_funds`,
+      [c.referred_user_id, LOSS_BALANCE_THRESHOLD]);
+    if (live.rows[0].in_flight || live.rows[0].live_funds) {
+      await client.query('ROLLBACK'); return { outcome: 'live_casino_balance' };
+    }
+
     // সাইকেলের মধ্যে উইথড্র হলে "সম্পূর্ণ হারা" নয় — কমিশন নেই
     const wd = await client.query(
       `SELECT 1 FROM payment_requests
@@ -519,12 +532,17 @@ async function settleOneCycle(cycleId, percent) {
 async function settleLossCycles(limit = 100) {
   const percent = await getLossCommissionPercent();
   const r = await pool.query(
-    `SELECT c.id FROM referral_deposit_cycles c
+    `SELECT c.id, c.referred_user_id FROM referral_deposit_cycles c
        JOIN users u ON u.id = c.referred_user_id
       WHERE c.status = 'open' AND COALESCE(u.coins, 0) < $2
       ORDER BY c.id LIMIT $1`, [limit, LOSS_BALANCE_THRESHOLD]);
   const tally = {};
+  const { liveCasinoHold } = require('./liveCasinoWallet');
   for (const row of r.rows) {
+    // fresh DB Live balance check (outside the DB transaction — it is an HTTP call);
+    // unknown balance = do not pay yet (fail-closed), retried on the next run
+    const hold = await liveCasinoHold(row.referred_user_id, LOSS_BALANCE_THRESHOLD);
+    if (hold.held) { tally.live_casino_balance = (tally.live_casino_balance || 0) + 1; continue; }
     const o = await settleOneCycle(row.id, percent);
     tally[o.outcome] = (tally[o.outcome] || 0) + 1;
   }

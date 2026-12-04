@@ -221,8 +221,13 @@ router.get('/launch/:provider/:gameId', isAuth, async (req, res) => {
 
     const launch = await adapter.getLaunchUrl(req.session.user, game, {
       sessionToken, mode, ip,
-      lang: req.session.lang || 'en'
+      lang: req.session.lang || 'en',
+      isMobile: /Mobi|Android|iPhone|iPad/i.test(req.get('User-Agent') || '')
     });
+
+    // Providers whose game page refuses to be framed (DB Live) open top-level and send
+    // the player back to our lobby via their own return URL.
+    if (launch.redirect || adapter.launchMode === 'redirect') return res.redirect(launch.url);
 
     res.render('games/play', {
       user: req.session.user,

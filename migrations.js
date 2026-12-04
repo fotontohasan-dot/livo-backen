@@ -3033,6 +3033,9 @@ async function applyMigrations(pool) {
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_refresh_tokens_expiry ON refresh_tokens(expires_at);`);
     console.log('✅ refresh_tokens ready');
 
+    // ==================== Live Casino (Live Client Dock API, transfer wallet) ====================
+    await require('./migrations/liveCasino').applyLiveCasinoMigrations(pool);
+
   } catch (err) {
     // PHASE 2 fix: আগে error গিলে ফেলা হত, ফলে caller (server.js) migration
     // ব্যর্থ হওয়ার পরেও "migration done" ছাপত এবং broken schema নিয়ে listen করত।
