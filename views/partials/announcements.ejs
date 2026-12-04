@@ -1,9 +1,10 @@
-<% if (typeof activeAnnouncements !== 'undefined' && activeAnnouncements && activeAnnouncements.length) {
+<% {
+  const annAll = (typeof activeAnnouncements !== 'undefined' && activeAnnouncements) ? activeAnnouncements : [];
   const annLang = typeof lang !== 'undefined' ? lang : 'bn';
-  const banners = activeAnnouncements.filter(a => a.type === 'banner');
-  const scrolling = activeAnnouncements.filter(a => a.type === 'scrolling');
-  const popups = activeAnnouncements.filter(a => a.type === 'popup');
-  const inapp = activeAnnouncements.filter(a => a.type === 'inapp');
+  const banners = annAll.filter(a => a.type === 'banner');
+  const scrolling = annAll.filter(a => a.type === 'scrolling');
+  const popups = annAll.filter(a => a.type === 'popup');
+  const inapp = annAll.filter(a => a.type === 'inapp');
 %>
   <% banners.forEach(function(a) { %>
     <div class="bet420-announce-banner dz4-1" data-ann-id="<%= a.id %>">
@@ -12,12 +13,22 @@
     </div>
   <% }) %>
 
-  <% if (scrolling.length) { %>
+  <%
+    // অ্যাডমিন থেকে 'scrolling' নোটিশ না থাকলে ডিফল্ট টিকার দেখানো হয় (যাতে টিকার বার কখনো উধাও না হয়)
+    var tickerMsgs = scrolling.map(function (a) { return annLang === 'en' && a.message_en ? a.message_en : a.message_bn; });
+    if (!tickerMsgs.length) {
+      tickerMsgs = (annLang === 'en')
+        ? [(typeof t !== 'undefined' && t.home_marquee) || '', '🎉 Mystery bonus worth 500 crore taka! 🎁', '👥 Refer a friend and earn ৳500 for every invite! 💰']
+        : [(typeof t !== 'undefined' && t.home_marquee) || '', '🎉 রহস্য বোনাস ৫০০ কোটি টাকার! 🎁', '👥 বন্ধুকে রেফার করলে প্রতি ইনভাইটে ৫০০ টাকা পুরস্কার! 💰'];
+      tickerMsgs = tickerMsgs.filter(Boolean);
+    }
+  %>
+  <% if (tickerMsgs.length) { %>
     <div class="bk-ticker" id="bkTicker">
       <div class="bk-ticker-bell"><i class="fas fa-bell"></i></div>
       <div class="bk-ticker-track">
         <div class="bk-ticker-text" id="bkNotice">
-          <% scrolling.forEach(function(a, i) { %><span><%= annLang === 'en' && a.message_en ? a.message_en : a.message_bn %></span><% if (i < scrolling.length - 1) { %><span class="bk-ticker-sep">&nbsp;&nbsp;★&nbsp;&nbsp;</span><% } %><% }) %>
+          <% tickerMsgs.forEach(function(m, i) { %><span><%= m %></span><% if (i < tickerMsgs.length - 1) { %><span class="bk-ticker-sep">&nbsp;&nbsp;★&nbsp;&nbsp;</span><% } %><% }) %>
         </div>
       </div>
       <a href="/app/update" class="bk-ticker-app"><i class="fas fa-download"></i> APP</a>
