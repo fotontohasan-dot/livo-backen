@@ -1132,8 +1132,18 @@ body .keep-color * {
   color: var(--red-text);
   font-size: 13px;
 }
-body {
+/* ডার্ক মোড: পুরো সাইট গাঢ় সবুজ #10291D */
+body:not(.light-mode) {
  background-color: #10291D !important; 
+}
+/* লাইট মোড: নরম সাদা-সবুজ গ্রেডিয়েন্ট (আগে ডার্ক রং এখানেও চেপে বসছিল) */
+body.light-mode {
+ background-color: #F3F6F4 !important;
+ background-image:
+   radial-gradient(120% 60% at 0% 0%, rgba(0, 106, 78, 0.07) 0%, transparent 60%),
+   radial-gradient(120% 60% at 100% 100%, rgba(201, 162, 39, 0.06) 0%, transparent 60%),
+   linear-gradient(180deg, #F7FAF8 0%, #EEF3F0 100%) !important;
+ background-attachment: fixed;
 }
 
 button, 
