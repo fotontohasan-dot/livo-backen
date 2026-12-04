@@ -223,11 +223,6 @@ body.light-mode .cs-sec-title a {
   font-weight: 800;
 }
 
-/* জ্যাকপট ব্যানার — রঙিন ছবি, শুধু কোণ ও ছায়া */
-body.light-mode .mega-jackpot .jackpot-container {
-  border-radius: 20px; overflow: hidden;
-  box-shadow: 0 16px 36px -18px rgba(120, 20, 20, 0.55);
-}
 
 /* ---------- বটম নেভ: ফ্রস্টেড গ্লাস + গ্রেডিয়েন্ট অ্যাক্টিভ পিল ---------- */
 body.light-mode .pub-bottom-nav {
@@ -464,3 +459,114 @@ body.light-mode .sp-live-chip {
   color: #fff !important; -webkit-text-fill-color: #fff !important;
   box-shadow: 0 6px 14px -6px rgba(225, 29, 72, 0.7);
 }
+
+/* ==========================================================================
+   মেগা জ্যাকপট — লাইট মোডে সাদা কাচ (ডার্ক গ্লাস: reference-theme.css §10)
+   ========================================================================== */
+body.light-mode .mega-jackpot .jackpot-container {
+  border: 1px solid transparent !important;
+  background:
+    radial-gradient(80% 120% at 0% 0%, rgba(52, 211, 153, 0.20) 0%, transparent 60%),
+    radial-gradient(60% 100% at 30% 100%, rgba(251, 191, 36, 0.18) 0%, transparent 65%),
+    linear-gradient(rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.66)) padding-box,
+    var(--lm-ring) border-box !important;
+  box-shadow: var(--lm-shadow), inset 0 1px 0 #FFFFFF !important;
+}
+body.light-mode .mega-jackpot .jackpot-container::before {
+  background: linear-gradient(transparent, rgba(255, 255, 255, 0.55), transparent) !important;
+}
+body.light-mode .mega-jackpot .jackpot-text h2 {
+  background: linear-gradient(135deg, #B45309 0%, #F59E0B 50%, #D97706 100%);
+  -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 2px 8px rgba(245, 158, 11, 0.30));
+}
+body.light-mode .mega-jackpot .jackpot-tagline { color: var(--lm-muted) !important; -webkit-text-fill-color: var(--lm-muted) !important; }
+
+/* ==========================================================================
+   লাইট মোড — আরও গ্লাস লেয়ার (ফ্রস্টেড ব্লার)
+   ========================================================================== */
+/* ডিপোজিট / উইথড্র / পুরস্কার / রিবেট শর্টকাট: প্রতিটা আইকন আলাদা কাচের টাইলে */
+body.light-mode .shortcut-icon-wrapper {
+  width: 44px !important; height: 44px !important;
+  border-radius: 15px !important;
+  margin-bottom: 5px !important;
+  background: linear-gradient(135deg, rgba(231, 251, 243, 0.85) 0%, rgba(227, 240, 253, 0.75) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.95) !important;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 18px -10px rgba(3, 105, 161, 0.45), inset 0 1px 0 #FFFFFF !important;
+  font-size: 19px !important;
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+body.light-mode .shortcut-item:hover .shortcut-icon-wrapper { transform: translateY(-2px); }
+body.light-mode .shortcut-item:nth-child(2) .shortcut-icon-wrapper i { background: var(--lm-grad-rose); -webkit-background-clip: text; background-clip: text; }
+body.light-mode .shortcut-item:nth-child(3) .shortcut-icon-wrapper i { background: var(--lm-grad-gold); -webkit-background-clip: text; background-clip: text; }
+body.light-mode .shortcut-bar { padding-top: 12px !important; padding-bottom: 10px !important; }
+
+/* হ্যামবার্গার সাইড মেনু: ফ্রস্টেড গ্লাস প্যানেল + ব্লার ওভারলে */
+body.light-mode .side-menu {
+  background:
+    radial-gradient(70% 30% at 0% 0%, rgba(52, 211, 153, 0.18) 0%, transparent 70%),
+    radial-gradient(70% 30% at 100% 100%, rgba(56, 189, 248, 0.14) 0%, transparent 70%),
+    rgba(255, 255, 255, 0.78) !important;
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  border-right: 1px solid rgba(255, 255, 255, 0.9) !important;
+  box-shadow: 12px 0 40px -12px rgba(2, 44, 34, 0.35) !important;
+}
+body.light-mode .menu-overlay {
+  background: rgba(11, 27, 20, 0.22) !important;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+body.light-mode .side-menu .qq1-4,
+body.light-mode .side-menu .qq1-5 {
+  background: var(--lm-grad) !important; border: 0 !important; border-radius: 12px !important;
+  box-shadow: var(--lm-glow) !important;
+}
+body.light-mode .side-menu .qq1-4 *, body.light-mode .side-menu .qq1-5 * { color: #fff !important; -webkit-text-fill-color: #fff !important; }
+body.light-mode .side-menu .lang-switch {
+  background: rgba(255, 255, 255, 0.6) !important;
+  border: 1px solid rgba(255, 255, 255, 0.95) !important;
+  box-shadow: var(--lm-shadow-sm);
+}
+body.light-mode .side-menu .qq1-9 {
+  margin: 4px 12px 8px; border-radius: 18px;
+  background: linear-gradient(rgba(255,255,255,.7), rgba(255,255,255,.55)) padding-box, var(--lm-ring) border-box;
+  border: 1px solid transparent;
+  box-shadow: var(--lm-shadow-sm);
+}
+body.light-mode .side-menu .qq1-10 { background: var(--lm-grad) !important; color: #fff !important; -webkit-text-fill-color: #fff !important; box-shadow: var(--lm-glow); }
+body.light-mode .side-menu .menu-item {
+  margin: 4px 12px; padding: 11px 14px !important;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.85) !important;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 1px 2px rgba(2, 44, 34, 0.04);
+  color: var(--lm-ink-2) !important;
+  transition: transform .15s ease, background .15s ease;
+}
+body.light-mode .side-menu .menu-item:hover { background: rgba(255, 255, 255, 0.9); transform: translateX(2px); }
+body.light-mode .side-menu .menu-item i {
+  background: var(--lm-grad); -webkit-background-clip: text; background-clip: text;
+  color: transparent !important; -webkit-text-fill-color: transparent !important;
+}
+
+/* প্রোফাইল ফিচার টাইল: আইকন বক্স ফ্রস্টেড কাচ */
+html body.light-mode .pf2 .mc-flat-grid .mc-tile-icon {
+  background: linear-gradient(135deg, rgba(231, 251, 243, 0.85) 0%, rgba(227, 240, 253, 0.75) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.95) !important;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+/* সদস্য সেন্টার প্যানেল নিজেও আধা-স্বচ্ছ কাচ */
+body.light-mode .pf2 .pf2-section {
+  background:
+    linear-gradient(rgba(255,255,255,.72), rgba(255,255,255,.60)) padding-box,
+    var(--lm-ring) border-box !important;
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+}
+
+/* টপ বার ও বটম বার: আরও স্বচ্ছ কাচ, যাতে নিচের কনটেন্ট ঝাপসা দেখা যায় */
+body.light-mode .navbar { background: rgba(255, 255, 255, 0.68) !important; }
+body.light-mode .pub-bottom-nav { background: rgba(255, 255, 255, 0.62) !important; }
+body.light-mode .pub-nav-item:not(.active):not(.pub-nav-promo):hover { background: rgba(255, 255, 255, 0.7) !important; border-radius: 14px; }
+body.light-mode .side-menu .qq1-5 { width: 40px !important; height: 40px !important; min-width: 40px; padding: 0 !important; display: inline-flex; align-items: center; justify-content: center; }

@@ -250,14 +250,45 @@ body .game-badge-premium.badge-new { background: var(--grad-primary) !important;
 body .fav-star.active { color: var(--gold) !important; -webkit-text-fill-color: var(--gold) !important; }
 
 /* ---------- 10. Mega Jackpot --------------------------------------------- */
-body .jackpot-board,
-body .mega-jackpot .jackpot-container {
+body .jackpot-board {
   background:
     radial-gradient(circle at center, rgba(212, 167, 44, .10) 0%, transparent 60%),
     linear-gradient(135deg, #4A0F0F 0%, #180707 100%) !important;
   border: 1px solid rgba(212, 167, 44, .35);
   border-radius: 14px;
 }
+/* হোমের মেগা জ্যাকপট: গাঢ় সবুজের সাথে মেলানো ধোঁয়াটে গ্লাস কার্ড (আগে মেরুন)।
+   ডান পাশের ভিডিওর কিনারা মাস্ক দিয়ে কাচের সাথে মিশে যায়।
+   লাইট মোডের সাদা কাচ: light-mode.css */
+body .mega-jackpot { margin: 16px 12px 14px !important; }
+body .mega-jackpot .jackpot-container {
+  border-radius: 22px !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  border-top-width: 1px !important; border-bottom-width: 1px !important;
+  background:
+    radial-gradient(80% 120% at 0% 0%, rgba(52, 211, 153, 0.16) 0%, transparent 60%),
+    radial-gradient(60% 100% at 30% 100%, rgba(212, 167, 44, 0.12) 0%, transparent 65%),
+    linear-gradient(135deg, rgba(20, 51, 36, 0.72) 0%, rgba(10, 28, 20, 0.62) 100%) !important;
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+body .mega-jackpot .jackpot-container::before {
+  background: linear-gradient(transparent, rgba(255, 255, 255, 0.10), transparent) !important;
+}
+body .mega-jackpot .jackpot-girl {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 38%);
+          mask-image: linear-gradient(90deg, transparent 0%, #000 38%);
+}
+body .mega-jackpot .jackpot-text h2 {
+  background: linear-gradient(180deg, #FFF3C4 0%, #F5C542 55%, #D4A017 100%);
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent !important; -webkit-text-fill-color: transparent !important;
+  text-shadow: none !important;
+  filter: drop-shadow(0 2px 10px rgba(245, 197, 66, 0.35));
+}
+body .mega-jackpot .jackpot-tagline { text-shadow: none !important; }
+
 body .jackpot-title,
 body #jp-num { color: var(--gold-hover) !important; -webkit-text-fill-color: var(--gold-hover) !important; }
 body .jackpot-tagline { color: rgba(255, 255, 255, .78) !important; -webkit-text-fill-color: rgba(255,255,255,.78) !important; }
