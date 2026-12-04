@@ -207,7 +207,9 @@ describe('স্ট্যাটিক: হুক-তালিকা ও ওয�
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
 
   test('রুটের ফ্র্যাগমেন্ট-তালিকা (সর্টেড)', () => {
-    expect(routeKeys()).toEqual(['app-download', 'badges', 'cards', 'claim-center', 'feedback', 'login-history', 'loyalty', 'referral', 'responsible', 'security-card-add', 'security-devices', 'security-password', 'security-personal', 'security-pin-change', 'security-pin-create', 'security-pin-reset', 'share', 'streak', 'support', 'vip']);
+    // history / stats / transactions নতুন — তিনটেই শুধু-পড়া সারাংশ ফ্র্যাগমেন্ট
+    // (নিজ নিজ পেজের একই SELECT, ফিল্টার ছাড়া ও ছোট LIMIT-এ)। কোনো লেখা/ক্লেইম নেই।
+    expect(routeKeys()).toEqual(['app-download', 'badges', 'cards', 'claim-center', 'feedback', 'history', 'login-history', 'loyalty', 'referral', 'responsible', 'security-card-add', 'security-devices', 'security-password', 'security-personal', 'security-pin-change', 'security-pin-create', 'security-pin-reset', 'share', 'stats', 'streak', 'support', 'transactions', 'vip']);
   });
 
   test('ভিউয়ের প্রতিটা data-pm মান রুটে আছে; প্রতিটা ফ্র্যাগমেন্টের টেমপ্লেট আছে', () => {

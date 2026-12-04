@@ -396,11 +396,11 @@ body.light-mode .promo-banner {
 <div class="home-top">
     <!-- (১) প্রোমো ব্যানার স্লাইডার: ১০টা ব্যানার, প্রতি ৩ সেকেন্ডে অটো-স্লাইড; ক্লিক করলে /promotions পেজে যায়।
          আগের DB-ব্যানার ও স্ট্যাটিক ওয়েলকাম ব্যানার এখান থেকে সরিয়ে হাইড করা হয়েছে (git history-তে আছে)। -->
-    <div class="ps-slider" id="promoSlider" role="region" aria-label="প্রমোশনাল ব্যানার" aria-roledescription="carousel">
+    <div class="ps-slider" id="promoSlider" role="region" aria-label="<%= t('ps_region_label') %>" aria-roledescription="carousel">
       <div class="ps-track">
         <% for (var pi = 1; pi <= 10; pi++) { %>
-        <a class="ps-slide" href="/promotions#promo-<%= pi %>" aria-label="প্রমোশন <%= pi %> — সব প্রমোশন দেখুন">
-          <img src="/images/promo-banners/promo-<%= pi %>.jpg" alt="প্রমোশনাল ব্যানার <%= pi %>" <%- pi === 1 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"' %> decoding="async" width="1365" height="768" draggable="false">
+        <a class="ps-slide" href="/promotions#promo-<%= pi %>" aria-label="<%= t('ps_slide_label').replace('{n}', pi) %>">
+          <img src="/images/promo-banners/promo-<%= pi %>.jpg" alt="<%= t('ps_img_alt').replace('{n}', pi) %>" <%- pi === 1 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"' %> decoding="async" width="1365" height="768" draggable="false">
         </a>
         <% } %>
       </div>

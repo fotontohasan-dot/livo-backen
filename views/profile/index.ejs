@@ -112,7 +112,7 @@
         </div>
         <div class="pf2-last" id="lastUpdatedText"></div>
       </div>
-      <a class="pf2-hist" href="/profile/transactions" aria-label="<%= t.transactions || 'History' %>"><i class="fas fa-history"></i></a>
+      <a class="pf2-hist" data-pm="transactions" href="/profile/transactions" aria-label="<%= t.transactions || 'History' %>"><i class="fas fa-history"></i></a>
     </div>
 
     <div class="pf2-actions">
@@ -140,12 +140,12 @@
         <span class="mc-tile-label"><%= t.pf2_my_rewards %></span>
       </a>
 
-      <a href="/profile/history" class="mc-tile">
+      <a href="/profile/history" class="mc-tile" data-pm="history">
         <div class="mc-tile-icon"><i class="fas fa-clipboard-list"></i></div>
         <span class="mc-tile-label"><%= t.pf2_bet_history %></span>
       </a>
 
-      <a href="/profile/stats" class="mc-tile">
+      <a href="/profile/stats" class="mc-tile" data-pm="stats">
         <div class="mc-tile-icon"><i class="fas fa-shuffle"></i></div>
         <span class="mc-tile-label"><%= t.pf2_profit_loss %></span>
       </a>
@@ -160,7 +160,7 @@
         <span class="mc-tile-label"><%= t.pf2_withdraw_records %></span>
       </a>
 
-      <a href="/profile/transactions" class="mc-tile">
+      <a href="/profile/transactions" class="mc-tile" data-pm="transactions">
         <div class="mc-tile-icon"><i class="fas fa-clock-rotate-left"></i></div>
         <span class="mc-tile-label"><%= t.pf2_transaction_history %></span>
       </a>
@@ -225,7 +225,7 @@
         <span class="mc-tile-label"><%= t.pf2_customer_service %></span>
       </a>
 
-      <a href="/help-center" class="mc-tile">
+      <a href="/help-center" class="mc-tile" data-pm="support">
         <div class="mc-tile-icon"><i class="fas fa-question-circle"></i></div>
         <span class="mc-tile-label"><%= t.pf2_help_center %></span>
       </a>
