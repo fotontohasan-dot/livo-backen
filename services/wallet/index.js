@@ -192,7 +192,9 @@ async function applyMutation({
 
 // ==================== bet (ডেবিট) ====================
 
-async function debit({ provider, providerTxId, roundId, userId, gameId, amount, currency, mode, rawPayload }) {
+// effects=false: caller records turnover itself (e.g. DB Live counts validBetAmount at
+// settlement instead of the raw stake) — prevents double counting.
+async function debit({ provider, providerTxId, roundId, userId, gameId, amount, currency, mode, rawPayload, effects = true }) {
   const amt = parseAmount(amount);
   const result = await applyMutation({
     provider, providerTxId, roundId, userId, gameId,
@@ -205,7 +207,7 @@ async function debit({ provider, providerTxId, roundId, userId, gameId, amount, 
     ledgerDescription: `${provider} ${gameId || ''} বাজি`.trim()
   });
 
-  if (!result.duplicate && mode !== 'demo' && amt > 0) {
+  if (effects && !result.duplicate && mode !== 'demo' && amt > 0) {
     // response ব্লক না করে ব্যাকগ্রাউন্ডে: turnover, cashback, VIP,
     // referral commission, mission progress, loyalty points।
     queue.enqueue('provider_wallet_effects', {
@@ -217,7 +219,7 @@ async function debit({ provider, providerTxId, roundId, userId, gameId, amount, 
 
 // ==================== win (ক্রেডিট) ====================
 
-async function credit({ provider, providerTxId, roundId, userId, gameId, amount, currency, mode, rawPayload }) {
+async function credit({ provider, providerTxId, roundId, userId, gameId, amount, currency, mode, rawPayload, effects = true }) {
   const amt = parseAmount(amount);
   const result = await applyMutation({
     provider, providerTxId, roundId, userId, gameId,
@@ -230,7 +232,7 @@ async function credit({ provider, providerTxId, roundId, userId, gameId, amount,
     ledgerDescription: `${provider} ${gameId || ''} জয়`.trim()
   });
 
-  if (!result.duplicate && mode !== 'demo') {
+  if (effects && !result.duplicate && mode !== 'demo') {
     queue.enqueue('provider_wallet_effects', {
       kind: 'win', userId, provider, gameId, amount: amt, roundId
     });
@@ -293,6 +295,24 @@ async function rollback({ provider, providerTxId, roundId, referenceTxId, userId
   return result;
 }
 
+// ==================== tip (dealer tip / reward) ====================
+//
+// A deduction that is NOT a wager: no turnover, cashback, VIP or commission.
+// Same atomicity + idempotency guarantees as debit().
+async function tip({ provider, providerTxId, roundId, userId, gameId, amount, currency, mode, rawPayload }) {
+  const amt = parseAmount(amount);
+  return applyMutation({
+    provider, providerTxId, roundId, userId, gameId,
+    type: 'tip',
+    amount: amt,
+    delta: -amt,
+    currency, mode, rawPayload,
+    requireFunds: true,
+    ledgerType: 'casino_tip',
+    ledgerDescription: `${provider} dealer tip`.trim()
+  });
+}
+
 // ==================== একক লেনদেন লুকআপ ====================
 
 async function getTransaction(provider, providerTxId) {
@@ -302,6 +322,6 @@ async function getTransaction(provider, providerTxId) {
 }
 
 module.exports = {
-  getBalance, debit, credit, rollback, getTransaction,
+  getBalance, debit, credit, rollback, tip, getTransaction,
   parseAmount, WalletError, CODES
 };

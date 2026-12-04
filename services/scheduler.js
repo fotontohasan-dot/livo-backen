@@ -240,6 +240,35 @@ function buildJobDefinitions() {
       }
     },
 
+    live_transfer_resolver: {
+      label: 'Live Casino Transfer Resolver',
+      description: 'Live casino deposit/withdraw যেগুলোর ফল অনিশ্চিত (timeout / 98888) — /transfer/v1 দিয়ে যাচাই করে success/refund/manual_review (workers/dbLiveBetSync.js)',
+      defaultIntervalMs: 30 * SEC,
+      defaultEnabled: true,
+      maxRetries: 0,
+      handler: async () => {
+        const out = await require('../workers/dbLiveBetSync').resolvePendingTransfers();
+        if (out.skipped) return 'Live casino কনফিগার করা নেই — কিছু করা হয়নি';
+        return `checked ${out.checked}: success ${out.success}, refunded ${out.refunded}, failed ${out.failed}, unknown ${out.unknown}, manual_review ${out.manual_review}`;
+      }
+    },
+
+    live_bet_sync: {
+      label: 'Live Casino Bet Sync',
+      description: 'DB Live বেট রেকর্ড (betHistoryRecord/v1, ৩০ মিনিটের উইন্ডো, ৪০ সেকেন্ড ল্যাগ) sync, judgeResult decode, এবং settled বেটের turnover/VIP/rebate একবার করে প্রয়োগ',
+      defaultIntervalMs: (Number(process.env.LIVE_SYNC_INTERVAL_SECONDS) || 45) * SEC,
+      defaultEnabled: true,
+      maxRetries: 1,
+      handler: async () => {
+        const w = require('../workers/dbLiveBetSync');
+        const bets = await w.syncBetRecords();
+        if (bets.skipped && bets.reason === 'not_configured') return 'Live casino কনফিগার করা নেই — কিছু করা হয়নি';
+        const fx = await w.applyBetEffects();
+        if (bets.skipped) return `sync window not ready yet; effects applied to ${fx.applied}`;
+        return `${bets.fetched} records (${bets.inserted} new, ${bets.updated} updated) in ${bets.pages} page(s); effects applied to ${fx.applied}`;
+      }
+    },
+
     system_health_check: {
       label: 'System Health Check',
       description: 'DB/Redis/Queue/Email চেক করে; overall status "error" হলে Telegram-এ অ্যাডমিনকে সতর্ক করে',
