@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><%= t('dep_title') %> • Bet420 Admin</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <!-- এই পেজ অ্যাডমিন লেআউট ব্যবহার করে না (শুধু sidebar/header পার্শিয়াল), তাই
+       ui-hooks.js কখনো লোড হত না — ডিপোজিট "বাতিল" ফর্মের data-confirm নীরবে
+       অকার্যকর ছিল, অর্থাৎ এক ক্লিকেই নিশ্চিতকরণ ছাড়া রিজেক্ট হয়ে যেত।
+       শুধু UI: ফর্মের action, ফিল্ড বা সার্ভার-লজিক কিছুই বদলানো হয়নি। -->
+  <link rel="stylesheet" href="/css/ui-confirm.css?v=<%= locals.assetVersion || 'dev' %>">
+  <meta name="ui-confirm-ok" content="<%= t('ui_confirm_ok') %>">
+  <meta name="ui-confirm-cancel" content="<%= t('ui_confirm_cancel') %>">
+  <script src="/js/ui-hooks.js" defer></script>
   <style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
