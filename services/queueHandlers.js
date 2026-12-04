@@ -120,8 +120,9 @@ queue.registerHandler('provider_wallet_effects', async (payload) => {
   // cashback-এর ক্যাটাগরি (casino বনাম live) আগে একটা হার্ডকোড স্লাগ-তালিকা
   // থেকে ঠিক হতো। এখন games টেবিলের category-ই একমাত্র উৎস — যেটা প্রোভাইডার
   // sync থেকে আসে, তাই নতুন লাইভ-ডিলার গেম এলে কোড বদলাতে হয় না।
-  let category = 'casino';
-  if (gameId) {
+  // Live Client Dock API bets (workers/dbLiveBetSync.js) are always live-dealer.
+  let category = payload.category === 'live' ? 'live' : 'casino';
+  if (gameId && category !== 'live') {
     try {
       const g = await pool.query('SELECT category FROM games WHERE provider_game_id = $1 LIMIT 1', [gameId]);
       if (g.rows[0] && /live/i.test(g.rows[0].category || '')) category = 'live';
@@ -142,7 +143,9 @@ queue.registerHandler('provider_wallet_effects', async (payload) => {
     await addTurnover(userId, 'casino', amt, providerTxId ? { ref: `casino:${provider || 'p'}:${providerTxId}` } : {});
     await addBet(userId, amt, category);
     await addVipTurnover(userId, amt);
-    await distributeCommission(userId, amt);
+    // DB Live (provider 'live'): referrals are paid ONLY by the 0.8% deposit-loss rule
+    // (services/referralRewards.js), never per bet.
+    if (provider !== 'live') await distributeCommission(userId, amt);
     await updateMissionProgress(userId, amt);
     await addPoints(userId, amt);
   } else if (kind === 'win') {

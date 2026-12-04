@@ -21,9 +21,10 @@
 
 const mockCasino = require('./mockCasino');
 const dbGames = require('./dbGames');
+const dbLive = require('./dbLive');
 
 // _template.js ইচ্ছাকৃতভাবে এখানে নেই — ওটা কপি করার নমুনা, চালানোর জন্য নয়।
-const ADAPTERS = [mockCasino, dbGames];
+const ADAPTERS = [mockCasino, dbGames, dbLive];
 
 function allowList() {
   return (process.env.CASINO_PROVIDERS || '')
