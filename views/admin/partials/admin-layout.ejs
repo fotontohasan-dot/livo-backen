@@ -11,6 +11,11 @@
     <link rel="stylesheet" href="/css/tailwind.css?v=<%= locals.assetVersion || 'dev' %>">
     <link rel="stylesheet" href="/css/brand.css?v=<%= locals.assetVersion || 'dev' %>">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- ui-hooks.js (নিচে লোড হয়) এই স্টাইলশিট পেলে নেটিভ window.confirm()-এর
+         বদলে আধুনিক মডাল দেখায়; না পেলে আগের নেটিভ ফলব্যাকেই চলে। -->
+    <link rel="stylesheet" href="/css/ui-confirm.css?v=<%= locals.assetVersion || 'dev' %>">
+    <meta name="ui-confirm-ok" content="<%= t('ui_confirm_ok') %>">
+    <meta name="ui-confirm-cancel" content="<%= t('ui_confirm_cancel') %>">
     <style nonce="<%= cspNonce %>">
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&amp;family=Poppins:wght@500;600&amp;display=swap');
         
