@@ -1,0 +1,25 @@
+<%# বাজির সর্বকালীন পরিসংখ্যান, শুধু-পড়া। হিসাবটা /profile/stats-এর একই
+    অ্যাগ্রিগেট কোয়েরি থেকে আসে; এখানে কোনো গণনা বা লেখা নেই। %>
+<% var _loc = (locals.lang === 'en') ? 'en-US' : 'bn-BD'; %>
+<div class="pm-frag" data-pm-title="📊 <%= t('st_title') %>">
+  <% if (locals.loadError || !locals.stats) { %>
+    <p class="pm-error"><%= t.common_history_load_failed %></p>
+  <% } else { %>
+    <% var s = stats; var settled = s.won + s.lost; var rate = settled ? Math.round((s.won / settled) * 100) : 0; %>
+    <div class="pm-hero">
+      <div class="pm-hero-ico" aria-hidden="true">📊</div>
+      <div class="pm-hero-lbl"><%= t('st_win_rate') %></div>
+      <div class="pm-hero-num"><%= rate %>%</div>
+      <div class="pm-hero-sub"><%= t('st_win_loss') %>: <%= s.won %> / <%= s.lost %></div>
+    </div>
+    <div class="pm-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<%= rate %>"><i data-pm-w="<%= rate %>"></i></div>
+    <dl class="pm-kv">
+      <div><dt><%= t('st_total_bets') %></dt><dd><%= s.total.toLocaleString(_loc) %></dd></div>
+      <div><dt><%= t('hist_status_pending') %></dt><dd><%= s.pending.toLocaleString(_loc) %></dd></div>
+      <div><dt><%= t('st_total_staked') %></dt><dd><%= s.total_staked.toLocaleString(_loc) %></dd></div>
+      <div><dt><%= t('st_total_won') %></dt><dd><%= s.total_won_amount.toLocaleString(_loc) %></dd></div>
+      <div><dt><%= t('st_net') %></dt><dd><%= (s.net_profit > 0 ? '+' : '') + s.net_profit.toLocaleString(_loc) %></dd></div>
+    </dl>
+    <a class="pm-btn pm-btn-gold pm-wide" href="/profile/stats"><%= t('st_filter') %> →</a>
+  <% } %>
+</div>

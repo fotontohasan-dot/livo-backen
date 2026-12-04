@@ -105,12 +105,12 @@
   </div>
 
   <%
-    var ppBannerTitles = ['ডিপোজিট বোনাস', 'ফ্রি বেট', 'রেফারেল বোনাস', 'ক্যাশব্যাক', 'ডেইলি স্পোর্টস টার্নওভার রিওয়ার্ড', 'ভিআইপি বোনাস', 'মিশন বোনাস', 'উইন স্ট্রিক বোনাস', 'ব্যাজ বোনাস', 'ডেইলি লাকি রিওয়ার্ড'];
+    var ppBannerTitles = [t('pp_banner_1'), t('pp_banner_2'), t('pp_banner_3'), t('pp_banner_4'), t('pp_banner_5'), t('pp_banner_6'), t('pp_banner_7'), t('pp_banner_8'), t('pp_banner_9'), t('pp_banner_10')];
     var ppStaticPopups = [
-      ['popup_01_500cr_mystery_modal', 'রহস্য বোনাস ৫০০ কোটি টাকার'],
-      ['popup_02_800cr_member_day_modal', 'মেম্বার ডে বোনাস ৮০০ কোটি'],
-      ['popup_03_first_deposit_50pct_modal', 'প্রথম ডিপোজিট ৫০% বোনাস'],
-      ['popup_04_invite_500taka_modal', 'বন্ধুকে ইনভাইট করুন — ৫০০ টাকা']
+      ['popup_01_500cr_mystery_modal', t('pp_pop_1')],
+      ['popup_02_800cr_member_day_modal', t('pp_pop_2')],
+      ['popup_03_first_deposit_50pct_modal', t('pp_pop_3')],
+      ['popup_04_invite_500taka_modal', t('pp_pop_4')]
     ];
     var ppSeen = {};
     ppStaticPopups.forEach(function (x) { ppSeen['/images/popups/' + x[0] + '.png'] = true; ppSeen['/images/popups/' + x[0] + '.webp'] = true; });
@@ -119,8 +119,8 @@
     var ppLang = (typeof lang !== 'undefined') ? lang : 'bn';
   %>
   <!-- মূল বোনাস — কমপ্যাক্ট কার্ড; "বিস্তারিত" চাপলে পপআপে পুরো বর্ণনা -->
-  <section class="pp-sec" aria-label="মূল বোনাস">
-    <h2 class="pp-sec-title"><i class="fas fa-star"></i> মূল বোনাস</h2>
+  <section class="pp-sec" aria-label="<%= t('pp_sec_main') %>">
+    <h2 class="pp-sec-title"><i class="fas fa-star"></i> <%= t('pp_sec_main') %></h2>
     <div class="pc-list">
       <% [
         { i: '🧧', c: 'pc-green', ti: t.promo_1_title, sh: t.promo_1_desc_short, lg: t.promo_1_desc_long, meta: t.valid_until + ': ' + t.lifetime, cta: t.deposit_now, href: '/payment/deposit' },
@@ -148,8 +148,8 @@
   </section>
 
   <!-- সব প্রমোশনাল ব্যানার (হোম স্লাইডারের ১০টা; স্লাইডার থেকে চাপলে সংশ্লিষ্ট কার্ডে স্ক্রল করে) -->
-  <section class="pp-sec" aria-label="সব প্রমোশন">
-    <h2 class="pp-sec-title"><i class="fas fa-gift"></i> সব প্রমোশন</h2>
+  <section class="pp-sec" aria-label="<%= t('pp_sec_all') %>">
+    <h2 class="pp-sec-title"><i class="fas fa-gift"></i> <%= t('pp_sec_all') %></h2>
     <div class="pp-list">
       <% for (var pi = 1; pi <= 10; pi++) { %>
       <div class="pp-card" id="promo-<%= pi %>">
@@ -160,8 +160,8 @@
   </section>
 
   <!-- ওয়েবসাইট খুললে যে পপআপগুলো দেখায়, সেগুলোও এখানে স্থায়ীভাবে দেখা যাবে -->
-  <section class="pp-sec" aria-label="পপআপ অফার">
-    <h2 class="pp-sec-title"><i class="fas fa-bell"></i> পপআপ অফার</h2>
+  <section class="pp-sec" aria-label="<%= t('pp_sec_popup') %>">
+    <h2 class="pp-sec-title"><i class="fas fa-bell"></i> <%= t('pp_sec_popup') %></h2>
     <div class="pp-popgrid">
       <% ppStaticPopups.forEach(function (x, i) { %>
       <div class="pp-card" id="popup-<%= i + 1 %>">

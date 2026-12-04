@@ -1,0 +1,23 @@
+<%# সাম্প্রতিক বাজির শুধু-পড়া সারাংশ। অঙ্কগুলো সার্ভারের সারি থেকেই আসে —
+    এখানে কোনো হিসাব, সেটেলমেন্ট বা লেখা নেই। ফিল্টার ও পূর্ণ তালিকা আগের পেজে। %>
+<% var _loc = (locals.lang === 'en') ? 'en-US' : 'bn-BD'; %>
+<% var _bets = locals.bets || []; %>
+<div class="pm-frag" data-pm-title="🎲 <%= t('hist_betting_record') %>">
+  <% if (locals.loadError) { %>
+    <p class="pm-error"><%= t.common_history_load_failed %></p>
+  <% } else if (!_bets.length) { %>
+    <p class="pm-empty"><%= t('hist_no_bets') %></p>
+  <% } else { %>
+    <ul class="pm-list">
+      <% _bets.forEach(function (b) { %>
+      <% var st = b.status === 'won' ? t('hist_won') : b.status === 'lost' ? t('hist_lost') : t('hist_status_pending'); %>
+      <% var nm = (b.team_a && b.team_b) ? (b.team_a + ' vs ' + b.team_b) : (b.title || t('hist_match')); %>
+      <li class="pm-item pm-rowlink" role="button" tabindex="0" data-pm-row="<%= JSON.stringify({ title: String(nm), tone: b.status === 'won' ? 'won' : (b.status === 'lost' ? 'lost' : ''), rows: [[t('status_label'), String(st)], [t('mybets_selection'), String(b.runner || '-')], [t('hist_odd'), String(b.odd)], [t('stake_label'), String(b.stake)], [t('date'), new Date(b.created_at).toLocaleString(_loc)]] }) %>">
+        <span class="pm-item-main"><%= nm %><small><%= b.runner %> · <%= t('hist_odd') %> <%= b.odd %></small></span>
+        <span class="pm-chip<%= b.status === 'won' ? ' pm-chip-green' : '' %>"><%= st %></span>
+      </li>
+      <% }) %>
+    </ul>
+    <a class="pm-btn pm-btn-gold pm-wide" href="/profile/history"><%= t('view_all') %> →</a>
+  <% } %>
+</div>

@@ -17,9 +17,7 @@
     // অ্যাডমিন থেকে 'scrolling' নোটিশ না থাকলে ডিফল্ট টিকার দেখানো হয় (যাতে টিকার বার কখনো উধাও না হয়)
     var tickerMsgs = scrolling.map(function (a) { return annLang === 'en' && a.message_en ? a.message_en : a.message_bn; });
     if (!tickerMsgs.length) {
-      tickerMsgs = (annLang === 'en')
-        ? ['📢 Welcome to BET420! 🌟', '🎉 Mystery bonus worth 500 crore taka! 🎁', '👥 Refer a friend and earn ৳500 for every invite! 💰']
-        : ['📢 BET420-তে স্বাগতম! 🌟', '🎉 রহস্য বোনাস ৫০০ কোটি টাকার! 🎁', '👥 বন্ধুকে রেফার করলে প্রতি ইনভাইটে ৫০০ টাকা পুরস্কার! 💰'];
+      tickerMsgs = [t('ann_ticker_1'), t('ann_ticker_2'), t('ann_ticker_3')];
       tickerMsgs = tickerMsgs.filter(Boolean);
     }
   %>
