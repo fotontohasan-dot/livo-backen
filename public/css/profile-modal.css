@@ -1,6 +1,6 @@
 /* ProfileModal — গাঢ় সবুজ কার্ড + সোনালি বর্ডার (RewardModal/ui-confirm-এর সাথে একই ভাষা) */
 body.pm-lock{overflow:hidden}
-.pm-overlay{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(0,0,0,.72);opacity:0;transition:opacity .18s}
+.pm-overlay{position:fixed;inset:0;z-index:10025;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(0,0,0,.72);opacity:0;transition:opacity .18s}
 .pm-overlay.pm-show{opacity:1}
 .pm-card{box-sizing:border-box;display:flex;flex-direction:column;width:100%;max-width:440px;max-height:90vh;max-height:90dvh;border-radius:18px;border:1px solid #f5c542;background:linear-gradient(160deg,#16261d,#0b1711);color:#fff;box-shadow:0 12px 40px rgba(0,0,0,.55);transform:translateY(10px) scale(.98);transition:transform .18s}
 .pm-overlay.pm-show .pm-card{transform:none}

@@ -31,7 +31,10 @@
   <div class="layout-grid im86-2">
     <% if (notifications && notifications.length > 0) { %>
       <% notifications.forEach(n => { %>
-        <div class="glass-card" style="padding:1rem;display:flex;gap:15px;align-items:start;opacity:<%= n.is_read ? '0.7' : '1' %>;border-left:4px solid <%= n.type==='success'?'#10b981':n.type==='warning'?'#f59e0b':'var(--secondary)' %>">
+        <%# সারিতে ক্লিক করলে বিস্তারিত পপআপ (ProfileModal.detail) — পুরোটা ক্লায়েন্ট-সাইডে,
+            কোনো নেটওয়ার্ক কল বা সার্ভার রুট লাগে না। লম্বা বার্তা তালিকায় কাটা পড়লেও
+            পপআপে পুরোটা পড়া যায়। %>
+        <div class="glass-card pm-rowlink" role="button" tabindex="0" data-pm-row="<%= JSON.stringify({ title: String(n.title || ''), tone: n.type === 'success' ? 'won' : (n.type === 'warning' ? 'lost' : ''), rows: [[t('type'), String(n.type || '-')], [t('description'), String(n.message || '-')], [t('date'), new Date(n.created_at).toLocaleString('bn-BD')]] }) %>" style="padding:1rem;display:flex;gap:15px;align-items:start;opacity:<%= n.is_read ? '0.7' : '1' %>;border-left:4px solid <%= n.type==='success'?'#10b981':n.type==='warning'?'#f59e0b':'var(--secondary)' %>">
           <div class="im86-3">
             <%= n.type==='success'?'✅':n.type==='warning'?'⚠️':'ℹ️' %>
           </div>
@@ -59,6 +62,7 @@
 </div>
 
 <%- include('partials/bottom-nav') %>
+<%- include('partials/profile-modal-assets') %>
 <%# অ্যাডমিন-নিয়ন্ত্রিত পপআপ মডিউল (প্রোমো পপআপ, সাইড প্যানেল, দৈনিক রিওয়ার্ড)।
     কনফিগ (promoPopup) app.js-এ সব রিকোয়েস্টেই res.locals-এ বসে, তাই এখানে
     শুধু পার্শিয়ালটা যোগ করলেই চলে — কোনো রুট বা সার্ভার-লজিক বদলায়নি। %>

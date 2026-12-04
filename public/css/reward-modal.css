@@ -1,5 +1,5 @@
 /* Reward modal — self-contained, no external assets */
-.rm-overlay{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(10,6,4,.62);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);opacity:0;transition:opacity .2s}
+.rm-overlay{position:fixed;inset:0;z-index:10025;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(10,6,4,.62);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);opacity:0;transition:opacity .2s}
 .rm-overlay.rm-show{opacity:1}
 .rm-card{position:relative;width:90%;max-width:420px;max-height:88vh;max-height:88dvh;overflow-y:auto;overscroll-behavior:contain;border-radius:18px;padding:0 16px 18px;color:#fff;background:linear-gradient(160deg,#7a1010,#3d0808);border:1px solid #f5c542;box-shadow:0 18px 50px rgba(0,0,0,.55);transform:translateY(14px) scale(.97);transition:transform .22s}
 .rm-overlay.rm-show .rm-card{transform:none}
