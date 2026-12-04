@@ -46,7 +46,13 @@
     }
 
     async function deleteDlq(id) {
-      if (!confirm('এই dead-letter জবটা স্থায়ীভাবে ডিলিট করবেন?')) return;
+      // আধুনিক কনফার্ম মডাল (ui-hooks.js); স্টাইলশিট না থাকলে Bet420UI.confirm
+      // নিজেই নেটিভ confirm()-এ ফলব্যাক করে, তাই আচরণ কখনোই হারায় না।
+      var dlqMsg = 'এই dead-letter জবটা স্থায়ীভাবে ডিলিট করবেন?';
+      var dlqOk = (window.Bet420UI && window.Bet420UI.confirm)
+        ? await window.Bet420UI.confirm(dlqMsg, { danger: true })
+        : confirm(dlqMsg);
+      if (!dlqOk) return;
       const res = await fetch('/admin/queues/dead-letter/' + id + '/delete', { method: 'POST' });
       const j = await res.json();
       if (j.success) {

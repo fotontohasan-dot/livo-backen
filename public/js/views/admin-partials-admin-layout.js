@@ -107,10 +107,11 @@ function openMobileSidebar() {
             setInterval(refresh, 60000);
         })();
         
+        // নিশ্চিতকরণ বাটনের data-confirm অ্যাট্রিবিউটে (admin-layout.ejs), ui-hooks.js
+        // সেটা আধুনিক মডালে দেখায় ও অনুবাদ করা বার্তা ব্যবহার করে। এখানে আবার
+        // confirm() রাখলে ব্যবহারকারীকে দুবার জিজ্ঞাসা করা হত।
         function logout() {
-            if (confirm('Are you sure you want to logout?')) {
-                window.location.href = '/admin/logout';
-            }
+            window.location.href = '/admin/logout';
         }
         
         // Tailwind script
