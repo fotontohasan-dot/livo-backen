@@ -56,6 +56,32 @@
 
 </style>
 <style nonce="<%= cspNonce %>">
+  /* কমপ্যাক্ট বোনাস কার্ড + আধুনিক পপআপ */
+  .pc-list { display: flex; flex-direction: column; gap: 8px; }
+  .pc-card { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: linear-gradient(135deg, var(--c1), var(--c2)); border: 1px solid rgba(255,255,255,.1); }
+  .pc-green { --c1: #0b5d1e; --c2: #063a13; --ac: #34d399; }
+  .pc-blue  { --c1: #1e3a8a; --c2: #1e1b4b; --ac: #60a5fa; }
+  .pc-red   { --c1: #7c2d12; --c2: #450a0a; --ac: #f87171; }
+  .pc-ico { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 12px; background: rgba(255,255,255,.12); display: flex; align-items: center; justify-content: center; font-size: 21px; }
+  .pc-txt { flex: 1; min-width: 0; }
+  .pc-txt b { display: block; font-size: 14px; color: #fff; line-height: 1.3; }
+  .pc-txt span { display: block; font-size: 11.5px; color: rgba(255,255,255,.7); margin-top: 2px; }
+  .pc-btn { flex: 0 0 auto; border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.1); color: #fff; font-size: 12px; font-weight: 700; padding: 6px 14px; border-radius: 999px; cursor: pointer; backdrop-filter: blur(6px); }
+  .pc-dlg { border: 0; padding: 0; background: transparent; max-width: min(92vw, 380px); width: 100%; color: #fff; overflow: visible; }
+  .pc-dlg::backdrop { background: rgba(0,0,0,.65); backdrop-filter: blur(4px); }
+  .pc-dlg[open] .pc-dlg-box { animation: pcPop .28s ease; }
+  @keyframes pcPop { from { opacity: 0; transform: translateY(14px) scale(.94); } to { opacity: 1; transform: none; } }
+  .pc-dlg-box { position: relative; text-align: center; padding: 26px 20px 20px; border-radius: 22px; background: linear-gradient(160deg, var(--c1), #0b0b12); border: 1px solid rgba(255,255,255,.18); box-shadow: 0 18px 50px rgba(0,0,0,.6), 0 0 0 1px var(--ac) inset; }
+  .pc-dlg-ico { width: 58px; height: 58px; margin: 0 auto 8px; border-radius: 18px; background: rgba(255,255,255,.14); display: flex; align-items: center; justify-content: center; font-size: 30px; }
+  .pc-dlg-box h3 { margin: 0; font-size: 18px; font-weight: 800; }
+  .pc-dlg-sub { margin: 4px 0 0; font-size: 12px; color: var(--ac); font-weight: 700; }
+  .pc-dlg-desc { margin: 12px 0 0; font-size: 13px; line-height: 1.7; color: rgba(255,255,255,.88); overflow-wrap: anywhere; }
+  .pc-dlg-meta { display: inline-block; margin-top: 12px; padding: 4px 12px; border-radius: 999px; background: rgba(255,255,255,.1); font-size: 11.5px; color: var(--ac); font-weight: 700; }
+  .pc-dlg-cta { display: block; margin-top: 14px; padding: 11px; border-radius: 999px; background: var(--grad-gold, linear-gradient(135deg,#fbbf24,#d97706)); color: #000; font-weight: 800; font-size: 13px; text-decoration: none; }
+  .pc-x { position: absolute; top: 8px; right: 10px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgba(255,255,255,.14); color: #fff; font-size: 20px; line-height: 1; cursor: pointer; }
+  @media (prefers-reduced-motion: reduce) { .pc-dlg[open] .pc-dlg-box { animation: none; } }
+</style>
+<style nonce="<%= cspNonce %>">
   /* সব প্রমোশনাল ব্যানার + পপআপ অফার সেকশন */
   .pp-sec { padding: clamp(12px,3vw,18px) clamp(12px,3vw,18px) 0; }
   .pp-sec-title { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 16px; font-weight: 800; color: var(--text-main); }
@@ -79,7 +105,7 @@
   </div>
 
   <%
-    var ppBannerTitles = ['ডিপোজিট বোনাস', 'ফ্রি বেট', 'রেফারেল বোনাস', 'ক্যাশব্যাক', 'ডেইলি স্পোর্টস টার্নওভার রিওয়ার্ড', 'ভিআইপি বোনাস', 'মিশন বোনাস'];
+    var ppBannerTitles = ['ডিপোজিট বোনাস', 'ফ্রি বেট', 'রেফারেল বোনাস', 'ক্যাশব্যাক', 'ডেইলি স্পোর্টস টার্নওভার রিওয়ার্ড', 'ভিআইপি বোনাস', 'মিশন বোনাস', 'উইন স্ট্রিক বোনাস', 'মিশন বোনাস (সম্পূর্ণ তালিকা)', 'ব্যাজ বোনাস', 'ব্যাজ বোনাস (ডিপোজিট ও ভিআইপি)', 'ডেইলি লাকি রিওয়ার্ড'];
     var ppStaticPopups = [
       ['popup_01_500cr_mystery_modal', 'রহস্য বোনাস ৫০০ কোটি টাকার'],
       ['popup_02_800cr_member_day_modal', 'মেম্বার ডে বোনাস ৮০০ কোটি'],
@@ -92,11 +118,40 @@
     var ppAnn = (typeof activeAnnouncements !== 'undefined' && activeAnnouncements) ? activeAnnouncements.filter(function (a) { return a.type === 'popup' || a.type === 'inapp'; }) : [];
     var ppLang = (typeof lang !== 'undefined') ? lang : 'bn';
   %>
-  <!-- সব প্রমোশনাল ব্যানার (হোম স্লাইডারের ৭টা; স্লাইডার থেকে চাপলে সংশ্লিষ্ট কার্ডে স্ক্রল করে) -->
+  <!-- মূল বোনাস — কমপ্যাক্ট কার্ড; "বিস্তারিত" চাপলে পপআপে পুরো বর্ণনা -->
+  <section class="pp-sec" aria-label="মূল বোনাস">
+    <h2 class="pp-sec-title"><i class="fas fa-star"></i> মূল বোনাস</h2>
+    <div class="pc-list">
+      <% [
+        { i: '🧧', c: 'pc-green', ti: t.promo_1_title, sh: t.promo_1_desc_short, lg: t.promo_1_desc_long, meta: t.valid_until + ': ' + t.lifetime, cta: t.deposit_now, href: '/payment/deposit' },
+        { i: '💎', c: 'pc-blue',  ti: t.promo_2_title, sh: t.promo_2_desc_short, lg: t.promo_2_desc_long, meta: t.once_daily, cta: t.get_bonus, href: '/payment/deposit' },
+        { i: '🎁', c: 'pc-red',   ti: t.promo_3_title, sh: t.promo_3_desc_short, lg: t.promo_3_desc_long, meta: t.every_monday, cta: '', href: '' }
+      ].forEach(function (x, k) { %>
+      <div class="pc-card <%= x.c %>">
+        <div class="pc-ico"><%= x.i %></div>
+        <div class="pc-txt"><b><%= x.ti %></b><span><%= x.sh %></span></div>
+        <button type="button" class="pc-btn" data-pc-open="pcd-<%= k + 1 %>"><%= t.details %></button>
+      </div>
+      <dialog class="pc-dlg" id="pcd-<%= k + 1 %>" aria-label="<%= x.ti %>">
+        <div class="pc-dlg-box <%= x.c %>">
+          <button type="button" class="pc-x" data-pc-close aria-label="close">&times;</button>
+          <div class="pc-dlg-ico"><%= x.i %></div>
+          <h3><%= x.ti %></h3>
+          <p class="pc-dlg-sub"><%= x.sh %></p>
+          <p class="pc-dlg-desc"><%= x.lg %></p>
+          <div class="pc-dlg-meta"><i class="fas fa-clock"></i> <%= x.meta %></div>
+          <% if (x.href) { %><a class="pc-dlg-cta" href="<%= x.href %>"><%= x.cta %></a><% } %>
+        </div>
+      </dialog>
+      <% }) %>
+    </div>
+  </section>
+
+  <!-- সব প্রমোশনাল ব্যানার (হোম স্লাইডারের ১২টা; স্লাইডার থেকে চাপলে সংশ্লিষ্ট কার্ডে স্ক্রল করে) -->
   <section class="pp-sec" aria-label="সব প্রমোশন">
     <h2 class="pp-sec-title"><i class="fas fa-gift"></i> সব প্রমোশন</h2>
     <div class="pp-list">
-      <% for (var pi = 1; pi <= 7; pi++) { %>
+      <% for (var pi = 1; pi <= 12; pi++) { %>
       <div class="pp-card" id="promo-<%= pi %>">
         <img src="/images/promo-banners/promo-<%= pi %>.jpg" alt="<%= ppBannerTitles[pi - 1] %>" loading="<%= pi <= 2 ? 'eager' : 'lazy' %>" decoding="async" width="1365" height="768">
       </div>
@@ -131,67 +186,7 @@
     </div>
   </section>
 
-  <div class="dz54-4">
-    <!-- Promotions Grid -->
-    <div class="im54-1">
-
-      <!-- Promo 1 -->
-      <div class="card dz54-5">
-        <div class="dz54-6">
-          <div class="im54-2">🧧</div>
-          <div class="im54-3">
-            <div class="dz54-7"><%= t.promo_1_title %></div>
-            <div class="dz54-8"><%= t.promo_1_desc_short %></div>
-          </div>
-        </div>
-        <div class="dz54-9">
-          <div class="dz54-10"><%= t.promo_1_desc_long %></div>
-          <div class="im54-4">
-            <div class="dz54-11"><i class="fas fa-clock"></i> <%= t.valid_until %>: <%= t.lifetime %></div>
-            <button class="dz54-12" data-href="/payment/deposit"><%= t.deposit_now %></button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Promo 2 -->
-      <div class="card dz54-13">
-        <div class="dz54-14">
-          <div class="im54-2">💎</div>
-          <div class="im54-3">
-            <div class="dz54-15"><%= t.promo_2_title %></div>
-            <div class="dz54-16"><%= t.promo_2_desc_short %></div>
-          </div>
-        </div>
-        <div class="dz54-9">
-          <div class="dz54-10"><%= t.promo_2_desc_long %></div>
-          <div class="im54-4">
-            <div class="dz54-17"><i class="fas fa-sync"></i> <%= t.once_daily %></div>
-            <button class="dz54-18" data-href="/payment/deposit"><%= t.get_bonus %></button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Promo 3 -->
-      <div class="card dz54-13">
-        <div class="dz54-19">
-          <div class="im54-2">🎁</div>
-          <div class="im54-3">
-            <div class="dz54-20"><%= t.promo_3_title %></div>
-            <div class="dz54-16"><%= t.promo_3_desc_short %></div>
-          </div>
-        </div>
-        <div class="dz54-9">
-          <div class="dz54-10"><%= t.promo_3_desc_long %></div>
-          <div class="im54-4">
-            <div class="dz54-21"><i class="fas fa-calendar-check"></i> <%= t.every_monday %></div>
-            <button class="btn glass dz54-22"><%= t.details %></button>
-          </div>
-        </div>
-      </div>
-
-    </div>
-  </div>
-
 </div>
 
+<script nonce="<%= cspNonce %>" src="/js/promo-page.js" defer></script>
 <%- include('partials/bottom-nav') %>
