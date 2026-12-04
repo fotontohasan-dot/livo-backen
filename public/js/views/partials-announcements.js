@@ -26,12 +26,12 @@ function bet420DismissAnnouncement(id, el) {
       var bkNotice = document.getElementById('bkNotice');
       if (!bkNotice) return;
 
-      // স্ক্রল গতি স্থির (≈৬০px/সেকেন্ড) — লেখা যত লম্বা, সময় তত বেশি; ডান প্রান্ত থেকে শুরু হয়ে বামে যায়
+      // স্ক্রল গতি স্থির (≈৩৫px/সেকেন্ড — ধীর ও নন-স্টপ) — লেখা যত লম্বা, সময় তত বেশি; ডান প্রান্ত থেকে শুরু হয়ে বামে যায়
       function setTickerSpeed() {
         var w = bkNotice.scrollWidth || 0;
         var track = bkNotice.parentElement;
         var tw = track ? track.clientWidth : 0;
-        if (w) bkNotice.style.animationDuration = Math.max(12, Math.round(w / 60)) + 's';
+        if (w) bkNotice.style.animationDuration = Math.max(24, Math.round(w / 35)) + 's';
         void tw;
       }
       setTickerSpeed();
