@@ -55,7 +55,21 @@
   @media(prefers-reduced-motion:reduce){.dz54-12,.dz54-18,.dz54-22{transition:none}}
 
 </style>
-
+<style nonce="<%= cspNonce %>">
+  /* সব প্রমোশনাল ব্যানার + পপআপ অফার সেকশন */
+  .pp-sec { padding: clamp(12px,3vw,18px) clamp(12px,3vw,18px) 0; }
+  .pp-sec-title { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 16px; font-weight: 800; color: var(--text-main); }
+  .pp-sec-title i { color: var(--gold, #eab308); }
+  .pp-list { display: flex; flex-direction: column; gap: 14px; }
+  .pp-card { display: block; border-radius: 16px; overflow: hidden; border: 1px solid var(--border-glass, rgba(255,255,255,.1)); background: var(--bg-surface); scroll-margin-top: 80px; text-decoration: none; color: inherit; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+  .pp-card:target { border-color: var(--gold, #eab308); box-shadow: 0 0 0 2px var(--gold, #eab308); }
+  .pp-card img { display: block; width: 100%; height: auto; }
+  .pp-cap { padding: 10px 14px 12px; }
+  .pp-cap b { display: block; font-size: 14px; color: var(--text-main); }
+  .pp-cap span { display: block; margin-top: 4px; font-size: 12.5px; line-height: 1.6; color: var(--text-muted); white-space: pre-line; overflow-wrap: anywhere; }
+  .pp-popgrid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+  @media (min-width: 560px) { .pp-popgrid { grid-template-columns: 1fr 1fr; } }
+</style>
 
 <div class="container dz54-1">
 
@@ -63,6 +77,59 @@
   <div class="dz54-2">
     <h1 class="dz54-3"><%= t.promotions_title %></h1>
   </div>
+
+  <%
+    var ppBannerTitles = ['ডিপোজিট বোনাস', 'ফ্রি বেট', 'রেফারেল বোনাস', 'ক্যাশব্যাক', 'ডেইলি স্পোর্টস টার্নওভার রিওয়ার্ড', 'ভিআইপি বোনাস', 'মিশন বোনাস'];
+    var ppStaticPopups = [
+      ['popup_01_500cr_mystery_modal', 'রহস্য বোনাস ৫০০ কোটি টাকার'],
+      ['popup_02_800cr_member_day_modal', 'মেম্বার ডে বোনাস ৮০০ কোটি'],
+      ['popup_03_first_deposit_50pct_modal', 'প্রথম ডিপোজিট ৫০% বোনাস'],
+      ['popup_04_invite_500taka_modal', 'বন্ধুকে ইনভাইট করুন — ৫০০ টাকা']
+    ];
+    var ppSeen = {};
+    ppStaticPopups.forEach(function (x) { ppSeen['/images/popups/' + x[0] + '.png'] = true; ppSeen['/images/popups/' + x[0] + '.webp'] = true; });
+    var ppDyn = (typeof promoPopup !== 'undefined' && promoPopup && promoPopup.slides) ? promoPopup.slides.filter(function (sl) { return sl.image && !ppSeen[sl.image]; }) : [];
+    var ppAnn = (typeof activeAnnouncements !== 'undefined' && activeAnnouncements) ? activeAnnouncements.filter(function (a) { return a.type === 'popup' || a.type === 'inapp'; }) : [];
+    var ppLang = (typeof lang !== 'undefined') ? lang : 'bn';
+  %>
+  <!-- সব প্রমোশনাল ব্যানার (হোম স্লাইডারের ৭টা; স্লাইডার থেকে চাপলে সংশ্লিষ্ট কার্ডে স্ক্রল করে) -->
+  <section class="pp-sec" aria-label="সব প্রমোশন">
+    <h2 class="pp-sec-title"><i class="fas fa-gift"></i> সব প্রমোশন</h2>
+    <div class="pp-list">
+      <% for (var pi = 1; pi <= 7; pi++) { %>
+      <div class="pp-card" id="promo-<%= pi %>">
+        <img src="/images/promo-banners/promo-<%= pi %>.jpg" alt="<%= ppBannerTitles[pi - 1] %>" loading="<%= pi <= 2 ? 'eager' : 'lazy' %>" decoding="async" width="1365" height="768">
+      </div>
+      <% } %>
+    </div>
+  </section>
+
+  <!-- ওয়েবসাইট খুললে যে পপআপগুলো দেখায়, সেগুলোও এখানে স্থায়ীভাবে দেখা যাবে -->
+  <section class="pp-sec" aria-label="পপআপ অফার">
+    <h2 class="pp-sec-title"><i class="fas fa-bell"></i> পপআপ অফার</h2>
+    <div class="pp-popgrid">
+      <% ppStaticPopups.forEach(function (x, i) { %>
+      <div class="pp-card" id="popup-<%= i + 1 %>">
+        <picture>
+          <source srcset="/images/popups/<%= x[0] %>.webp" type="image/webp">
+          <img src="/images/popups/<%= x[0] %>.png" alt="<%= x[1] %>" loading="lazy" decoding="async">
+        </picture>
+      </div>
+      <% }) %>
+      <% ppDyn.forEach(function (sl, i) { %>
+      <% var tag = sl.link ? 'a' : 'div'; %>
+      <<%= tag %> class="pp-card" id="popup-x<%= i + 1 %>"<% if (sl.link) { %> href="<%= sl.link %>"<% } %>>
+        <img src="<%= sl.image %>" alt="<%= sl.title %>" loading="lazy" decoding="async">
+        <% if (sl.title || sl.text) { %><div class="pp-cap"><% if (sl.title) { %><b><%= sl.title %></b><% } %><% if (sl.text) { %><span><%= sl.text %></span><% } %></div><% } %>
+      </<%= tag %>>
+      <% }) %>
+      <% ppAnn.forEach(function (a, i) { %>
+      <div class="pp-card" id="notice-<%= i + 1 %>">
+        <div class="pp-cap"><b><%= (ppLang === 'en' && a.title_en) ? a.title_en : (a.title_bn || '') %></b><span><%= (ppLang === 'en' && a.message_en) ? a.message_en : (a.message_bn || '') %></span></div>
+      </div>
+      <% }) %>
+    </div>
+  </section>
 
   <div class="dz54-4">
     <!-- Promotions Grid -->
