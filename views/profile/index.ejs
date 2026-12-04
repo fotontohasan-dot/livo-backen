@@ -256,7 +256,7 @@
         <span class="mc-tile-label">VIP</span>
       </a>
 
-      <a href="/logout" class="mc-tile">
+      <a href="/logout" class="mc-tile" data-confirm="<%= t.auth_logout_confirm_body %>" data-confirm-danger data-confirm-ok="<%= t.auth_logout_confirm_button %>">
         <div class="mc-tile-icon mc-tile-icon-danger"><i class="fas fa-right-from-bracket"></i></div>
         <span class="mc-tile-label"><%= t.logout %></span>
       </a>

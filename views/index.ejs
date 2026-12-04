@@ -443,7 +443,9 @@ body.light-mode .promo-banner {
     </div>
     <div class="shortcut-label"><%= t.reward %></div>
   </a>
-  <a href="/profile/cashback" class="shortcut-item">
+  <%# রিবেট শর্টকাট এখন পপআপে (reward-flows2.js, data-rm2)। href ফলব্যাক আগের মতোই —
+      JS বন্ধ থাকলে/স্ক্রিপ্ট ফেল করলে পুরনো পেজেই যায়। গেস্ট হলে লগইনে পাঠায়। %>
+  <a href="/profile/cashback" class="shortcut-item" data-rm2="cashback"<%- locals.user ? '' : ' data-login="1"' %>>
     <div class="shortcut-icon-wrapper">
       <i class="fas fa-coins"></i>
     </div>
@@ -779,6 +781,7 @@ body.light-mode .promo-banner {
 <%- include('partials/footer', { showHomeFeatures: true }) %>
 
 <%- include('partials/bottom-nav') %>
+<%- include('partials/reward-modal-assets') %>
 <%- include('partials/floating-promo') %>
 
 </body></html>

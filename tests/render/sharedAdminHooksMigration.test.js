@@ -85,6 +85,23 @@ describe('শেয়ার করা অ্যাডমিন UI hook', () => 
       }
     })(path.join(ROOT, 'views'));
 
+    const loadsHooks = (src) => /partials\/head/.test(src)
+      || /partials\/admin-layout/.test(src)
+      || /\/js\/ui-hooks\.js/.test(src);
+
+    // একটা পার্শিয়াল (যেমন partials/navbar.ejs) নিজে কোনো লেআউট ইনক্লুড করে না —
+    // সে যে পেজগুলোর ভেতরে বসে, সেগুলোই ui-hooks.js আনে। তাই পার্শিয়ালের ক্ষেত্রে
+    // প্রতিটা includer যাচাই করা হয়: একটাও লেআউট-ছাড়া পেজে বসলে পার্শিয়ালটা
+    // orphan হিসেবেই ধরা পড়বে, অর্থাৎ গার্ডটা দুর্বল হয় না।
+    const partialCovered = (full) => {
+      const rel = path.relative(path.join(ROOT, 'views'), full).replace(/\\/g, '/');
+      if (!rel.startsWith('partials/')) return false;
+      const name = rel.replace(/\.ejs$/, '');
+      const re = new RegExp("include\\(\\s*['\"][^'\"]*" + name + "['\"]");
+      const includers = views.filter((v) => re.test(fs.readFileSync(v, 'utf8')));
+      return includers.length > 0 && includers.every((v) => loadsHooks(fs.readFileSync(v, 'utf8')));
+    };
+
     const orphans = views
       .filter((f) => /data-confirm=/.test(fs.readFileSync(f, 'utf8')))
       .filter((f) => {
@@ -92,12 +109,11 @@ describe('শেয়ার করা অ্যাডমিন UI hook', () => 
         // দুই লেআউটের যেকোনোটা, অথবা সরাসরি স্ক্রিপ্ট ট্যাগ — তিনটেই বৈধ।
         // কয়েকটা স্ট্যান্ডঅ্যালোন অ্যাডমিন পেজ (2fa-*, login) কোনো লেআউট
         // ব্যবহার করে না, তাই ওরা ui-hooks.js সরাসরি লোড করে।
-        return !/partials\/head/.test(src)
-          && !/partials\/admin-layout/.test(src)
-          && !/\/js\/ui-hooks\.js/.test(src)
+        return !loadsHooks(src)
           // ProfileModal-এর ফ্র্যাগমেন্ট (pm-frag) নিজে পুরো পেজ নয়; ওগুলো এমন পেজে
           // ঢোকানো হয় যেটা partials/head (→ ui-hooks.js) আগেই লোড করেছে।
-          && !/class="pm-frag"|class="pm-frag /.test(src);
+          && !/class="pm-frag"|class="pm-frag /.test(src)
+          && !partialCovered(f);
       })
       .map((f) => path.relative(ROOT, f));
 

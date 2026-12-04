@@ -98,7 +98,9 @@ describe('profile/security.ejs — বাকি প্রতিটা কন্�
     expect(template).toContain('data-confirm="<%= t.delete_card_confirm %>"');
     expect(template).toContain('data-confirm="<%= t.logout_device_confirm %>"');
     expect(template).toContain('data-confirm="<%= t.logout_all_confirm %>"');
-    expect(count(template, /data-confirm=/g)).toBe(3);
+    // লগআউট সারিতেও এখন আধুনিক কনফার্ম মডাল (আগে সরাসরি নেভিগেট করত)
+    expect(template).toContain("data-confirm=\"<%= t('auth_logout_confirm_body') %>\"");
+    expect(count(template, /data-confirm=/g)).toBe(4);
   });
 
   test('মোট JS-hook সংখ্যা (ট্যাব-সুইচ বাদে) আগের মতোই ধরে রাখা হয়েছে', () => {
@@ -107,7 +109,8 @@ describe('profile/security.ejs — বাকি প্রতিটা কন্�
       count(template, /data-pin-submit/g) +
       count(template, /data-pin-cancel/g) +
       count(template, /data-confirm=/g);
-    expect(hooks).toBe(12);
+    // ১২ → ১৩: লগআউট সারির নতুন data-confirm যোগ হয়েছে
+    expect(hooks).toBe(13);
   });
 });
 
