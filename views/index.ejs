@@ -752,6 +752,13 @@ body.light-mode .promo-banner {
 .jackpot-tagline { color: #fff; font-size: 13px; font-weight: 700; margin-top: 6px; text-shadow: 0 2px 6px rgba(0,0,0,.5); }
 </style>
 <!-- Mega Jackpot -->
+<!-- Recent Big Wins — আসল ডেটা /games/api/recent-wins থেকে -->
+<div class="recent-wins">
+  <h3><%= t('ui_recent_big_wins') %></h3>
+  <div class="wins-container" id="winsContainer">
+    <div class="win-empty" id="winsState"><%= t.loading %></div>
+  </div>
+</div>
 <!--
   আগে এখানে একটা স্থির, বানানো আট-অঙ্কের টাকার অঙ্ক লেখা ছিল যা কোনো ব্যাকএন্ড
   ডেটার সাথে যুক্ত ছিল না। ব্যাকএন্ডে কোনো জ্যাকপট পুল টেবিল নেই, তাই বানানো
@@ -766,13 +773,6 @@ body.light-mode .promo-banner {
     <div class="jackpot-girl">
       <video class="dz48-13" src="/videos/jackpot-girl.mp4" poster="/images/hero/mega-jackpot.svg" autoplay loop muted playsinline></video>
     </div>
-  </div>
-</div>
-<!-- Recent Big Wins — আসল ডেটা /games/api/recent-wins থেকে -->
-<div class="recent-wins">
-  <h3><%= t('ui_recent_big_wins') %></h3>
-  <div class="wins-container" id="winsContainer">
-    <div class="win-empty" id="winsState"><%= t.loading %></div>
   </div>
 </div>
 <script src="/js/views/index.js"></script>
