@@ -296,7 +296,10 @@
                         <p class="text-sm font-semibold text-white truncate"><%= (user && user.username) || 'Admin' %></p>
                         <p class="text-xs text-slate-400"><%= (typeof adminIsSuperAdmin !== 'undefined' && adminIsSuperAdmin) ? t('admin_ui_role_super_admin') : t('admin_ui_role_admin') %></p>
                     </div>
-                    <button data-admin-nav="logout" aria-label="<%= t('admin_ui_logout') %>" title="<%= t('admin_ui_logout') %>" class="text-slate-400 hover:text-red-400 transition-colors">
+                    <%# নিশ্চিতকরণ এখন গ্লোবাল data-confirm মডালে (ui-hooks.js) — আগে
+                        admin-partials-admin-layout.js-এ হার্ডকোড করা ইংরেজি
+                        window.confirm() ছিল, যা অনুবাদও হত না। %>
+                    <button data-admin-nav="logout" data-confirm="<%= t('admin_logout_confirm_body') %>" data-confirm-danger data-confirm-ok="<%= t('admin_logout_confirm_button') %>" aria-label="<%= t('admin_ui_logout') %>" title="<%= t('admin_ui_logout') %>" class="text-slate-400 hover:text-red-400 transition-colors">
                         <i class="fas fa-sign-out-alt"></i>
                     </button>
                 </div>

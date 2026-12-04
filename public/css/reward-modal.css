@@ -1,5 +1,5 @@
 /* Reward modal — self-contained, no external assets */
-.rm-overlay{position:fixed;inset:0;z-index:10025;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(10,6,4,.62);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);opacity:0;transition:opacity .2s}
+.rm-overlay{position:fixed;inset:0;z-index:10025;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:0;transition:opacity .2s}
 .rm-overlay.rm-show{opacity:1}
 .rm-card{position:relative;width:90%;max-width:420px;max-height:88vh;max-height:88dvh;overflow-y:auto;overscroll-behavior:contain;border-radius:18px;padding:0 16px 18px;color:#fff;background:linear-gradient(160deg,#7a1010,#3d0808);border:1px solid #f5c542;box-shadow:0 18px 50px rgba(0,0,0,.55);transform:translateY(14px) scale(.97);transition:transform .22s}
 .rm-overlay.rm-show .rm-card{transform:none}
@@ -122,7 +122,7 @@ body.rm-lock{overflow:hidden}
 @media(max-width:360px){.rf-grid{gap:8px}.rf-card{min-height:100px;padding:9px 6px;border-radius:13px}.rf-ico{width:42px;height:42px}.rf-ico img{width:40px;height:40px}.rf-name{font-size:12px}.rf-cd{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.rf-card{transition:none}}
 /* ===== Reference look: floating modal, 3x3 eggs, colon timer, red packet hero ===== */
-.rm-overlay{background:rgba(0,0,0,.72)}
+.rm-overlay{background:rgba(0,0,0,.55)}
 .rm-card{transform:translateY(24px) scale(.92);transition:transform .32s cubic-bezier(.2,.9,.3,1.2),opacity .25s;opacity:0}
 .rm-overlay.rm-show .rm-card{transform:none;opacity:1}
 .rm-close{width:40px;height:40px;min-width:40px;min-height:40px;font-size:24px;background:rgba(0,0,0,.35)}
@@ -379,7 +379,7 @@ body:not(.light-mode) .rc-item,body:not(.light-mode) .rc-item *{-webkit-text-fil
 
 /* RewardsC — /profile/rewards থেকে খোলা data-pm মডাল (streak, claim-center, referral) উপরের কার্ডের (rw-ach/rw-tier) লুকে।
    শুধু চেহারা: কোনো মার্কআপ/JS/ফর্ম/রুট বদলায়নি। স্কোপ: body:has(.rw-page) — :has না জানা ব্রাউজারে আগের পিএম লুক থাকে (নিরাপদ ফলব্যাক)। */
-body:has(.rw-page) .pm-overlay{background:rgba(10,6,4,.68)}
+body:has(.rw-page) .pm-overlay{background:rgba(0,0,0,.55)}
 body:has(.rw-page) .pm-card{border-radius:var(--rw-radius,18px);border:1px solid rgba(245,197,66,.7);background:linear-gradient(150deg,#8a1414 0%,#4a0a0a 60%,#2e0606 100%);box-shadow:0 18px 50px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.12)}
 body:has(.rw-page) .pm-head{border-bottom-color:rgba(245,197,66,.25)}
 body:has(.rw-page) .pm-title{color:#ffe28a}

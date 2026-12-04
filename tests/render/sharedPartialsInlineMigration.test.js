@@ -52,7 +52,14 @@ describe('admin-layout partial — সাইডবার ও লগআউট', (
   });
 
   test('লগআউটের নিশ্চিতকরণ টিকে আছে', () => {
-    expect(withScripts(src)).toMatch(/confirm\('Are you sure you want to logout\?'\)/);
+    // নিশ্চিতকরণ এখন বাটনের data-confirm-এ (ui-hooks.js আধুনিক মডাল দেখায় এবং
+    // ui-confirm.css না থাকলে নেটিভ confirm()-এ ফলব্যাক করে)। আগে এটা
+    // admin-partials-admin-layout.js-এ হার্ডকোড করা ইংরেজি confirm() ছিল, যা
+    // অনুবাদ হত না। গার্ডের উদ্দেশ্য একই: লগআউট কখনো নিঃশব্দে হবে না।
+    expect(src).toMatch(/data-admin-nav="logout"[^>]*data-confirm="/);
+    expect(src).toContain("data-confirm=\"<%= t('admin_logout_confirm_body') %>\"");
+    // পুরনো হার্ডকোড করা confirm() আর স্ক্রিপ্টে নেই (দুবার জিজ্ঞাসা এড়াতে)
+    expect(withScripts(src)).not.toMatch(/confirm\('Are you sure you want to logout\?'\)/);
   });
 });
 
