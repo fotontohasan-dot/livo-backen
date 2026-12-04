@@ -2,34 +2,39 @@
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
-  .dz3-1 { background: var(--bg-surface); border-top: 1px solid var(--border-glass); color: var(--text-muted); padding: 20px 14px 70px; margin-top: 20px; }
+  .dz3-1 { background: var(--bg-surface); border-top: 1px solid var(--border-glass); color: var(--text-muted); padding: 10px 10px 0; margin-top: 12px; }
   .dz3-2 { max-width: 900px; margin: 0 auto; }
   .dz3-3 { text-align: center; }
-  .dz3-4 { font-size: 1.3rem; font-weight: 700; margin-bottom: 10px; }
-  .dz3-5 { display: flex; flex-wrap: wrap; gap: 2px 4px; justify-content: center; align-items: center; margin-bottom: 12px; }
-  .dz3-6 { display: flex; gap: 8px; justify-content: center; margin-bottom: 16px; }
-  .dz3-7 { padding: 6px 12px; font-size: 11px; font-weight: 600; }
-  .dz3-8 { margin-bottom: 10px; }
-  .dz3-9 { font-size: 11px; font-weight: 700; margin-bottom: 5px; text-align: center; }
-  .dz3-10 { display: grid; grid-template-columns: repeat(3,1fr); gap: 4px; }
-  .dz3-11 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 4px; }
-  .dz3-12 { font-size: 10px; font-weight: 700; margin-bottom: 4px; }
-  .dz3-13 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-  .dz3-14 { padding-top: 14px; margin-top: 10px; border-top: 1px solid var(--border-glass); text-align: center; }
-  .dz3-15 { font-size: 10px; color: var(--text-muted); letter-spacing: 0.3px; margin-bottom: 8px; line-height: 1.6; }
+  .dz3-4 { font-size: 1.3rem; font-weight: 700; margin: 0; }
+  /* লোগো সারি: 18+ বাঁয়ে, লোগো মাঝে, লাইসেন্স ডানে — আলাদা সারির জায়গা বাঁচে */
+  .dz3-logo-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 4px; }
+  .dz3-5 { display: flex; flex-wrap: wrap; gap: 0 4px; justify-content: center; align-items: center; margin-bottom: 6px; line-height: 1.3; }
+  .dz3-6 { display: flex; gap: 8px; justify-content: center; margin-bottom: 8px; }
+  .dz3-7 { padding: 3px 8px; font-size: 9.5px; font-weight: 600; line-height: 1.3; border-radius: 8px; }
+  body footer .footer-18plus { width: 26px; height: 26px; font-size: 9.5px; border-width: 1.5px; flex: 0 0 auto; }
+  .dz3-8 { margin-bottom: 5px; }
+  .dz3-9 { font-size: 10px; font-weight: 700; margin: 0 0 3px; line-height: 1.2; text-align: center; }
+  .dz3-10 { display: grid; grid-template-columns: repeat(6,1fr); gap: 3px; }
+  .dz3-11 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 0; }
+  .dz3-12 { font-size: 10px; font-weight: 700; margin: 0 0 3px; line-height: 1.2; }
+  .dz3-13 { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+  .dz3-14 { padding-top: 6px; margin-top: 6px; border-top: 1px solid var(--border-glass); text-align: center; }
+  .dz3-15 { font-size: 10px; color: var(--text-muted); letter-spacing: 0.3px; margin: 0 0 2px; line-height: 1.4; }
 .footer-badge {
-  padding: 4px 2px;
-  border-radius: 7px;
+  padding: 3px 2px;
+  border-radius: 6px;
   text-align: center;
-  font-size: 7.5px;
+  font-size: 7px;
   font-weight: 800;
+  line-height: 1.15;
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.2px;
+  min-height: 0;
   display: flex;
-  flex-direction: column;
+  flex-direction: row; /* আইকন লেখার পাশে — ব্যাজের উচ্চতা অর্ধেক */
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 3px;
   color: var(--text-main);
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-glass);
@@ -40,7 +45,7 @@
   transform: translateY(-2px);
   box-shadow: 0 4px 14px rgba(0,0,0,0.25); border-color: var(--secondary);
 }
-.footer-badge i { font-size: 10px; color: var(--gold); }
+.footer-badge i { font-size: 8px; color: var(--gold); }
 .footer-badge-security { color: var(--text-main); }
 .footer-badge-security i { color: #6FB6E8; }
 .footer-badge-responsible { color: var(--text-main); }
@@ -48,10 +53,10 @@
 
 .footer-link {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   text-decoration: none;
-  padding: 4px 2px;
+  padding: 1px 2px;
   position: relative;
   transition: color 0.2s;
 }
@@ -69,7 +74,8 @@
   vertical-align: middle;
 }
 .footer-copyright {
-  font-size: 11px;
+  margin: 0;
+  font-size: 10px;
   color: var(--text-muted);
   letter-spacing: 0.2px;
 }
@@ -93,16 +99,16 @@ body.light-mode .footer-link:hover, body.light-mode .footer-link:focus { color: 
 
     <!-- Brand and Links -->
     <div class="dz3-3">
-      <a href="/" class="brand-link dz3-4" aria-label="<%= siteName %>"><picture><source srcset="/images/brand/bet420-wordmark.webp" type="image/webp"><img class="brand-logo brand-logo--footer" src="/images/brand/bet420-wordmark.png" width="720" height="239" alt="<%= siteName %>" decoding="async"></picture></a>
+      <div class="dz3-logo-row">
+        <div class="footer-18plus" title="18+">18+</div>
+        <a href="/" class="brand-link dz3-4" aria-label="<%= siteName %>"><picture><source srcset="/images/brand/bet420-wordmark.webp" type="image/webp"><img class="brand-logo brand-logo--footer" src="/images/brand/bet420-wordmark.png" width="720" height="239" alt="<%= siteName %>" decoding="async"></picture></a>
+        <div class="footer-license dz3-7">Curacao Licensed</div>
+      </div>
       <div class="dz3-5">
         <a href="/privacy" class="footer-link"><%= t.privacy_policy %></a>
         <a href="/terms" class="footer-link"><%= t.terms_conditions %></a>
         <a href="/rules" class="footer-link"><%= t.rules_regulation %></a>
         <a href="/kyc" class="footer-link"><%= t.kyc %></a>
-      </div>
-      <div class="dz3-6">
-        <div class="footer-18plus" title="18+">18+</div>
-        <div class="footer-license dz3-7">Curacao Licensed</div>
       </div>
     </div>
 
