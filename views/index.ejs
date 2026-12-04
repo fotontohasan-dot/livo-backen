@@ -405,7 +405,7 @@ body.light-mode .promo-banner {
         <% } %>
       </div>
       <div class="ps-dots" aria-hidden="true">
-        <% for (var pd = 0; pd < 10; pd++) { %><button type="button" class="ps-dot<%= pd === 0 ? ' active' : '' %>" tabindex="-1"></button><% } %>
+        <% for (var pd = 0; pd < 10; pd++) { %><span class="ps-dot<%= pd === 0 ? ' active' : '' %>"></span><% } %>
       </div>
     </div>
     <style nonce="<%= cspNonce %>">
@@ -414,9 +414,9 @@ body.light-mode .promo-banner {
       .ps-track { display: flex; transition: transform .55s ease; will-change: transform; }
       .ps-slide { flex: 0 0 100%; display: block; width: 100%; }
       .ps-slide img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; user-select: none; -webkit-user-drag: none; }
-      .ps-dots { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; justify-content: center; align-items: center; gap: 6px; pointer-events: none; }
-      .ps-dot { pointer-events: auto; width: 8px; height: 8px; padding: 0; border: 0; border-radius: 4px; background: rgba(255,255,255,.55); cursor: pointer; transition: width .3s, background .3s; }
-      .ps-dot.active { width: 26px; background: #fff; }
+            .ps-dots { position: absolute; left: 0; right: 0; bottom: 6px; display: flex; justify-content: center; align-items: center; gap: 5px; pointer-events: none; }
+            .ps-dot { display: block; pointer-events: auto; width: 6px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.55); cursor: pointer; transition: width .3s, background .3s; }
+            .ps-dot.active { width: 16px; background: #fff; }
       @media (prefers-reduced-motion: reduce) { .ps-track { transition: none; } }
     </style>
     <script nonce="<%= cspNonce %>" src="/js/promo-slider.js" defer></script>

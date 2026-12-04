@@ -18,8 +18,8 @@
     var tickerMsgs = scrolling.map(function (a) { return annLang === 'en' && a.message_en ? a.message_en : a.message_bn; });
     if (!tickerMsgs.length) {
       tickerMsgs = (annLang === 'en')
-        ? [(typeof t !== 'undefined' && t.home_marquee) || '', '🎉 Mystery bonus worth 500 crore taka! 🎁', '👥 Refer a friend and earn ৳500 for every invite! 💰']
-        : [(typeof t !== 'undefined' && t.home_marquee) || '', '🎉 রহস্য বোনাস ৫০০ কোটি টাকার! 🎁', '👥 বন্ধুকে রেফার করলে প্রতি ইনভাইটে ৫০০ টাকা পুরস্কার! 💰'];
+        ? ['📢 Welcome to BET420! 🌟', '🎉 Mystery bonus worth 500 crore taka! 🎁', '👥 Refer a friend and earn ৳500 for every invite! 💰']
+        : ['📢 BET420-তে স্বাগতম! 🌟', '🎉 রহস্য বোনাস ৫০০ কোটি টাকার! 🎁', '👥 বন্ধুকে রেফার করলে প্রতি ইনভাইটে ৫০০ টাকা পুরস্কার! 💰'];
       tickerMsgs = tickerMsgs.filter(Boolean);
     }
   %>
@@ -92,6 +92,7 @@
     color: #fff;
     font-size: 12.5px;
     font-weight: 500;
+    padding-left: 100%;
     animation: scrollLeft 20s linear infinite;
     will-change: transform;
   }
@@ -112,7 +113,7 @@
     white-space: nowrap;
   }
   @keyframes scrollLeft {
-    0% { transform: translateX(100%); }
+    0% { transform: translateX(0); }
     100% { transform: translateX(-100%); }
   }
 </style>
