@@ -394,34 +394,32 @@ body.light-mode .promo-banner {
 
 <!-- ===== হোম ক্রম: ওয়েলকাম ব্যানার → ডিপোজিট/উইথড্র/পুরস্কার/রিবেট → গেম সার্চ → মূল ক্যাটাগরি (শুধু জায়গা বদল; মার্কআপ/লজিক অপরিবর্তিত) ===== -->
 <div class="home-top">
-    <!-- (১) প্রোমো ব্যানার স্লাইডার: বিদ্যমান promotions টেবিল; না থাকলে আগের স্ট্যাটিক ওয়েলকাম ব্যানার -->
-    <% if (c.banners.length) { %>
-    <div class="cs-banners" role="region" aria-label="<%= t.hc_promo_banners %>" tabindex="0">
-      <% c.banners.forEach(function (b, i) { %>
-      <% if (b.link) { %><a class="cs-banner" href="<%= b.link %>" aria-label="<%= b.title || t.hc_promo_banners %>"><img src="<%= b.image %>" alt="<%= b.title %>" <%- i === 0 ? 'loading="eager"' : 'loading="lazy"' %> decoding="async" width="960" height="360"></a>
-      <% } else { %><div class="cs-banner"><img src="<%= b.image %>" alt="<%= b.title %>" <%- i === 0 ? 'loading="eager"' : 'loading="lazy"' %> decoding="async" width="960" height="360"></div><% } %>
-      <% }); %>
+    <!-- (১) প্রোমো ব্যানার স্লাইডার: ৭টা ব্যানার, প্রতি ৩ সেকেন্ডে অটো-স্লাইড; ক্লিক করলে /promotions পেজে যায়।
+         আগের DB-ব্যানার ও স্ট্যাটিক ওয়েলকাম ব্যানার এখান থেকে সরিয়ে হাইড করা হয়েছে (git history-তে আছে)। -->
+    <div class="ps-slider" id="promoSlider" role="region" aria-label="প্রমোশনাল ব্যানার" aria-roledescription="carousel">
+      <div class="ps-track">
+        <% for (var pi = 1; pi <= 7; pi++) { %>
+        <a class="ps-slide" href="/promotions" aria-label="প্রমোশন <%= pi %> — সব প্রমোশন দেখুন">
+          <img src="/images/promo-banners/promo-<%= pi %>.jpg" alt="প্রমোশনাল ব্যানার <%= pi %>" <%- pi === 1 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"' %> decoding="async" width="1365" height="768" draggable="false">
+        </a>
+        <% } %>
+      </div>
+      <div class="ps-dots" aria-hidden="true">
+        <% for (var pd = 0; pd < 7; pd++) { %><button type="button" class="ps-dot<%= pd === 0 ? ' active' : '' %>" tabindex="-1"></button><% } %>
+      </div>
     </div>
-    <% } else { %>
-<div class="promo-banner">
-  <div class="promo-banner-content">
-    <div class="promo-banner-badge"><%= t.welcome_bonus %></div>
-    <h1 class="promo-banner-title dz48-3">
-      <%= t('ui_welcome_bonus_title') %>
-    </h1>
-    <p class="dz48-4">
-      <%= t.welcome_bonus_desc %> - <%= t('ui_welcome_bonus_extra') %>
-    </p>
-    <div>
-      <a href="/payment/deposit" class="btn dz48-5">
-        <%= t.get_now %> <i class="fas fa-chevron-right dz48-6"></i>
-      </a>
-    </div>
-  </div>
-  <img class="promo-banner-art" src="/images/hero/welcome-bonus.svg"
-       alt="" aria-hidden="true" loading="eager" decoding="async" width="420" height="260">
-</div>
-    <% } %>
+    <style>
+      .ps-slider { position: relative; overflow: hidden; border-radius: 14px; background: var(--bg-surface); }
+      .ps-track { display: flex; transition: transform .6s ease; will-change: transform; }
+      .ps-slide { flex: 0 0 100%; display: block; }
+      .ps-slide img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; user-select: none; }
+      .ps-dots { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; justify-content: center; gap: 6px; pointer-events: none; }
+      .ps-dot { pointer-events: auto; width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.55); cursor: pointer; transition: all .3s; }
+      .ps-dot.active { width: 18px; border-radius: 4px; background: #f5c542; }
+      @media (prefers-reduced-motion: reduce) { .ps-track { transition: none; } }
+    </style>
+    <script src="/js/promo-slider.js" defer></script>
+    <%# পুরনো ব্যানার (হাইড) — c.banners / ওয়েলকাম ব্যানার আর রেন্ডার হয় না %>
 </div>
 
 <!-- ===== Deposit, Withdrawal, Reward, Rebate Highlighted Shortcuts ===== -->
