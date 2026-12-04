@@ -99,6 +99,8 @@
   <script src="/js/csrf-inject.js?v=<%= locals.assetVersion || 'dev' %>"></script>
   <script src="/js/ui-hooks.js" defer></script>
   <script src="/js/back-nav.js?v=<%= locals.assetVersion || 'dev' %>" defer></script>
+  <!-- DB Live Casino: card/lobby launch overlay, error toasts, transfer-wallet sweep + balance refresh on return -->
+  <script src="/js/db-live-launcher.js?v=<%= locals.assetVersion || 'dev' %>" data-auth="<%= locals.user ? '1' : '0' %>" defer></script>
   <% if (locals.user) { %>
   <!-- মেম্বার সেন্টার আইকনের রিয়েল-টাইম ব্যাজ (রিওয়ার্ড সেন্টার/মিশন/ইনটারনাল মেসেজ +
        প্রোফাইল আইকনের মাস্টার ব্যাজ) — সব পেজেই লোড হয় যাতে সাইটের যেকোনো জায়গা থেকে

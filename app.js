@@ -86,6 +86,9 @@ app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 // ই-ওয়ালেট কলব্যাক (bKash/Nagad/Rocket/Upay): স্বাক্ষর যাচাইয়ের জন্য raw body লাগে,
 // তাই গ্লোবাল body parser-এর আগে মাউন্ট। সেশন/CSRF/কুকি এই রুটে প্রযোজ্য নয় (সার্ভার-টু-সার্ভার)
+// DB Live Casino single-wallet callbacks (MD5-signed JSON, server-to-server, raw body). Must come
+// before the generic /wallet-callback router; no session / CSRF on this path.
+app.use('/wallet-callback/db-live', require('./routes/dbLiveCallback'));
 app.use('/wallet-callback', require('./routes/walletCallback'));
 // Telegram webhook (secret-token দিয়ে সুরক্ষিত; সেশন/CSRF প্রযোজ্য নয়) — বডি পার্সের আগেই secret যাচাই
 app.use(require('./routes/telegramWebhook'));
@@ -1124,6 +1127,10 @@ app.use('/provider', require('./routes/providerWallet'));
 // PHASE 4 — ইভেন্ট টিকেট (ইউজার ও অ্যাডমিন)।
 app.use('/tickets', require('./routes/tickets'));
 app.use('/api/admin/feed-update', require('./routes/feedIngest'));
+// Live Casino — Live Client Dock API (transfer wallet). Must be mounted before the generic /api router.
+app.use('/api/live-casino', require('./routes/liveCasinoRoutes'));
+// DB Live admin diagnostics (signature, reachability, sub-merchant status). 404 for non-admins.
+app.use('/api/admin/db-live', require('./middleware/auth').isAdminOrNotFound, require('./routes/dbLiveAdmin'));
 app.use('/api', require('./routes/api'));
 // ==================== OpenAPI / Swagger UI ====================
 const swaggerUi = require('swagger-ui-express');
