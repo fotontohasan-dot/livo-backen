@@ -1,173 +1,466 @@
 /* ==========================================================================
-   light-mode.css — আধুনিক লাইট থিম (শুধু body.light-mode-এ কাজ করে)
-   সবার শেষে লোড হয়, তাই আগের ডার্ক-টিউনড রঙগুলো এখানে ঠিক করা হয়।
-   প্যালেট:
-     পেজ      #F3F6F4 → #EEF3F0 (নরম সাদা-সবুজ গ্রেডিয়েন্ট)
-     সারফেস   #FFFFFF, বর্ডার #E2EAE5, ছায়া খুব হালকা সবুজাভ
-     প্রাইমারি এমারেল্ড গ্রেডিয়েন্ট #10B981 → #047857
-     লেখা     #0F1F17 / ম্যুটেড #5B6B63
-   ডার্ক মোডে এই ফাইলের কোনো প্রভাব নেই।
+   light-mode.css — "Aurora Glass" লাইট থিম
+   শুধু body.light-mode-এ কাজ করে; সবার শেষে লোড হয়। ডার্ক মোডে কোনো প্রভাব নেই।
+
+   ডিজাইন সিস্টেম
+   ─────────────────────────────────────────────────────────────────────────
+   পেজ        অরোরা মেশ: মিন্ট + সায়ান + হালকা গোল্ড আলো, ওপরে সূক্ষ্ম ডট-গ্রিড
+   সারফেস     গ্লাস — সাদা ৮০-৯২% + ব্লার, সাদা হেয়ারলাইন, সবুজাভ নরম ছায়া
+   সিগনেচার    এমারেল্ড → টিল → স্কাই  (#00C48C → #0FA3A3 → #0284C7)
+   টাকা/VIP    গোল্ড  (#FDE68A → #F59E0B)
+   সতর্কতা     রোজ-রেড (#FB7185 → #E11D48)
+   লেখা       ইংক #0B1B14 · ম্যুটেড #5A6B64
    ========================================================================== */
 
 body.light-mode {
-  --lm-surface: #FFFFFF;
-  --lm-surface-2: #F6FAF8;
-  --lm-border: #E2EAE5;
-  --lm-text: #0F1F17;
-  --lm-muted: #5B6B63;
-  --lm-emerald: #059669;
+  --lm-ink: #0B1B14;
+  --lm-ink-2: #1F2F28;
+  --lm-muted: #5A6B64;
+  --lm-line: rgba(11, 27, 20, 0.08);
+  --lm-glass: rgba(255, 255, 255, 0.80);
+  --lm-glass-strong: rgba(255, 255, 255, 0.92);
   --lm-emerald-deep: #047857;
-  --lm-grad: linear-gradient(135deg, #10B981 0%, #047857 100%);
-  --lm-grad-soft: linear-gradient(145deg, #FFFFFF 0%, #EAF7F0 100%);
-  --lm-shadow: 0 1px 2px rgba(15, 31, 23, 0.04), 0 6px 20px rgba(15, 31, 23, 0.06);
+  --lm-teal: #0FA3A3;
+  --lm-grad: linear-gradient(135deg, #00C48C 0%, #0FA3A3 52%, #0284C7 100%);
+  --lm-grad-soft: linear-gradient(135deg, #E7FBF3 0%, #E3F7FA 55%, #E6F1FD 100%);
+  --lm-grad-gold: linear-gradient(135deg, #FDE68A 0%, #FBBF24 45%, #F59E0B 100%);
+  --lm-grad-rose: linear-gradient(135deg, #FB7185 0%, #F43F5E 50%, #E11D48 100%);
+  --lm-ring: linear-gradient(135deg, rgba(0, 196, 140, 0.55), rgba(14, 165, 233, 0.45) 55%, rgba(251, 191, 36, 0.45));
+  --lm-shadow-sm: 0 1px 2px rgba(2, 44, 34, 0.05), 0 4px 14px -6px rgba(2, 44, 34, 0.12);
+  --lm-shadow: 0 1px 2px rgba(2, 44, 34, 0.04), 0 12px 32px -14px rgba(2, 44, 34, 0.22);
+  --lm-glow: 0 8px 22px -6px rgba(0, 176, 124, 0.55);
 
-  /* আগের লাল→সবুজ মিশ্র গ্রেডিয়েন্ট (কাদাটে দেখাত) বদলে পরিষ্কার এমারেল্ড */
+  /* পুরোনো টোকেনগুলো নতুন সিস্টেমে ম্যাপ */
   --grad-gold: var(--lm-grad);
   --grad-primary: var(--lm-grad);
-  --grad-secondary: linear-gradient(135deg, #047857 0%, #10B981 100%);
-  --border-glass: var(--lm-border);
-  --text-main: var(--lm-text);
+  --grad-secondary: var(--lm-grad);
+  --gold-soft: #E3F7EF;
+  --primary-glow: rgba(0, 176, 124, 0.35);
+  --text-main: var(--lm-ink);
   --text-muted: var(--lm-muted);
-  --shadow-card: var(--lm-shadow);
+  --text-accent: var(--lm-emerald-deep);
+  --border-glass: var(--lm-line);
+  --bg-surface: #FFFFFF;
+  --bg-surface-elevated: #FFFFFF;
+  --shadow-card: var(--lm-shadow-sm);
+  --bg-nav: rgba(255, 255, 255, 0.78);
 }
 
-/* ---------- টিকার বার (আগে কালো #1a1a1a) ---------- */
+/* ---------- পেজ ব্যাকগ্রাউন্ড: অরোরা মেশ + ডট গ্রিড ---------- */
+body.light-mode {
+  background-color: #F3F8F6 !important;
+  background-image:
+    radial-gradient(rgba(4, 120, 87, 0.07) 1px, transparent 1.2px),
+    radial-gradient(60% 40% at 0% 0%, rgba(52, 211, 153, 0.22) 0%, transparent 70%),
+    radial-gradient(55% 35% at 100% 8%, rgba(34, 211, 238, 0.18) 0%, transparent 70%),
+    radial-gradient(60% 40% at 100% 100%, rgba(251, 191, 36, 0.12) 0%, transparent 70%),
+    radial-gradient(50% 35% at 0% 75%, rgba(56, 189, 248, 0.10) 0%, transparent 70%),
+    linear-gradient(180deg, #F7FBF9 0%, #EEF5F2 100%) !important;
+  background-size: 22px 22px, auto, auto, auto, auto, auto !important;
+  background-attachment: fixed !important;
+  color: var(--lm-ink);
+}
+
+/* ---------- টপ নেভবার: গ্লাস + গ্রেডিয়েন্ট হেয়ারলাইন ---------- */
+body.light-mode .navbar {
+  background: rgba(255, 255, 255, 0.82) !important;
+  backdrop-filter: blur(16px) saturate(170%);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  border-bottom: 0 !important;
+  box-shadow: 0 6px 20px -12px rgba(2, 44, 34, 0.25) !important;
+}
+body.light-mode .navbar::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+  background: var(--lm-grad); opacity: .9;
+}
+body.light-mode .navbar .qq1-14,
+body.light-mode .navbar .nav-refresh-btn {
+  background: var(--lm-grad) !important;
+  border: 0 !important; border-radius: 13px !important;
+  box-shadow: var(--lm-glow) !important;
+  color: #fff !important;
+}
+body.light-mode .navbar .qq1-14 *,
+body.light-mode .navbar .nav-refresh-btn * { color: #fff !important; -webkit-text-fill-color: #fff !important; }
+body.light-mode .nav-balance-box {
+  background: linear-gradient(135deg, #0B1B14 0%, #12352A 100%) !important;
+  border: 1px solid rgba(0, 196, 140, 0.45) !important;
+  box-shadow: 0 6px 18px -8px rgba(11, 27, 20, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+body.light-mode .nav-balance-box,
+body.light-mode .nav-balance-box * { color: #FFFFFF !important; -webkit-text-fill-color: #FFFFFF !important; }
+body.light-mode .nav-balance-box .nav-balance-currency { color: #FCD34D !important; -webkit-text-fill-color: #FCD34D !important; }
+body.light-mode .nav-balance-add { background: var(--lm-grad) !important; box-shadow: 0 0 0 2px rgba(255,255,255,.12); }
+body.light-mode .nav-icon-link,
+body.light-mode .nav-icon-link i { color: var(--lm-ink-2) !important; -webkit-text-fill-color: var(--lm-ink-2) !important; }
+
+/* ---------- টিকার: গ্লাস স্ট্রিপ ---------- */
 body.light-mode .bk-ticker {
-  background: linear-gradient(90deg, #FFFFFF 0%, #F1FAF5 100%);
-  border-bottom: 1px solid var(--lm-border);
+  background: rgba(255, 255, 255, 0.70) !important;
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--lm-line);
 }
-body.light-mode .bk-ticker-text { color: var(--lm-text) !important; -webkit-text-fill-color: var(--lm-text) !important; }
+body.light-mode .bk-ticker-text,
+body.light-mode .bk-ticker-text span { color: var(--lm-ink-2) !important; -webkit-text-fill-color: var(--lm-ink-2) !important; }
 body.light-mode .bk-ticker-bell,
-body.light-mode .bk-ticker-sep { color: #D4A017 !important; }
+body.light-mode .bk-ticker-bell i,
+body.light-mode .bk-ticker-sep { color: #F59E0B !important; -webkit-text-fill-color: #F59E0B !important; }
+body.light-mode .bk-ticker-app {
+  background: var(--lm-grad-gold) !important;
+  box-shadow: 0 6px 16px -6px rgba(245, 158, 11, 0.7);
+  border-radius: 999px !important;
+}
+body.light-mode .bk-ticker-app, body.light-mode .bk-ticker-app * { color: #3B2300 !important; -webkit-text-fill-color: #3B2300 !important; }
 
-/* ---------- গ্রেডিয়েন্ট বাটন/চিপ: সাদা লেখা ---------- */
+/* ---------- ব্যানার স্লাইডার ---------- */
+body.light-mode .ps-slider { background: transparent !important; }
+
+/* ---------- শর্টকাট বার: ভাসমান গ্লাস কার্ড + গ্রেডিয়েন্ট আইকন ---------- */
+body.light-mode .shortcut-bar {
+  background: var(--lm-glass-strong) !important;
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  margin: 10px 12px 4px !important;
+  border-radius: 18px !important;
+  border: 1px solid rgba(255, 255, 255, 0.9) !important;
+  box-shadow: var(--lm-shadow) !important;
+  position: relative; z-index: 2;
+  padding-top: 8px !important; padding-bottom: 8px !important;
+}
+body.light-mode .shortcut-icon-wrapper i {
+  background: var(--lm-grad);
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent !important; -webkit-text-fill-color: transparent !important;
+}
+body.light-mode .shortcut-label { color: var(--lm-ink-2) !important; -webkit-text-fill-color: var(--lm-ink-2) !important; font-weight: 700; }
+
+/* ---------- সার্চ ---------- */
+body.light-mode .cs-search input {
+  background: var(--lm-glass-strong) !important;
+  border: 1px solid var(--lm-line) !important;
+  box-shadow: var(--lm-shadow-sm) !important;
+  color: var(--lm-ink) !important; -webkit-text-fill-color: var(--lm-ink) !important;
+}
+body.light-mode .cs-search input::placeholder { color: #8A9A93 !important; -webkit-text-fill-color: #8A9A93 !important; }
+body.light-mode .cs-search input:focus {
+  border-color: rgba(15, 163, 163, 0.6) !important;
+  box-shadow: 0 0 0 4px rgba(15, 163, 163, 0.14), var(--lm-shadow-sm) !important;
+  outline: none;
+}
+
+/* ---------- সিগনেচার গ্রেডিয়েন্ট বাটন / অ্যাক্টিভ চিপ ---------- */
 body.light-mode .cs-btn,
 body.light-mode .cs-chip.active,
-body.light-mode .hh-tab.active {
+body.light-mode .hh-tab.active,
+body.light-mode .lang-btn.active {
   background: var(--lm-grad) !important;
-  color: #FFFFFF !important; -webkit-text-fill-color: #FFFFFF !important;
   border-color: transparent !important;
-  box-shadow: 0 4px 14px rgba(5, 150, 105, 0.28);
+  box-shadow: var(--lm-glow) !important;
+  color: #fff !important; -webkit-text-fill-color: #fff !important;
 }
 body.light-mode .cs-btn *,
 body.light-mode .cs-chip.active *,
-body.light-mode .hh-tab.active * { color: #FFFFFF !important; -webkit-text-fill-color: #FFFFFF !important; }
+body.light-mode .hh-tab.active * { color: #fff !important; -webkit-text-fill-color: #fff !important; }
+body.light-mode .cs-chip:not(.active),
+body.light-mode .hh-tab:not(.active),
+body.light-mode .hh-select {
+  background: var(--lm-glass-strong) !important;
+  border: 1px solid var(--lm-line) !important;
+  color: var(--lm-ink-2) !important; -webkit-text-fill-color: var(--lm-ink-2) !important;
+}
 
-/* ---------- সাধারণ কার্ড: সাদা + নরম ছায়া ---------- */
+/* ---------- ক্যাটাগরি টাইল: গ্লাস + গ্রেডিয়েন্ট আইকন, অ্যাক্টিভে গ্রেডিয়েন্ট রিং ---------- */
+body.light-mode .main-cat-item {
+  background: var(--lm-glass-strong) !important;
+  border: 1px solid rgba(255, 255, 255, 0.95) !important;
+  box-shadow: var(--lm-shadow-sm) !important;
+  border-radius: 16px !important;
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+body.light-mode .main-cat-item:hover { transform: translateY(-2px); box-shadow: var(--lm-shadow) !important; }
+body.light-mode .main-cat-item i {
+  background: var(--lm-grad);
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent !important; -webkit-text-fill-color: transparent !important;
+}
+body.light-mode .main-cat-item span { color: var(--lm-ink-2) !important; -webkit-text-fill-color: var(--lm-ink-2) !important; }
+body.light-mode .main-cat-item.is-primary {
+  border: 1.5px solid transparent !important;
+  background:
+    linear-gradient(#FFFFFF, #F1FBF7) padding-box,
+    var(--lm-grad) border-box !important;
+  box-shadow: 0 10px 22px -12px rgba(0, 176, 124, 0.7) !important;
+}
+
+/* ---------- কার্ড (লাইভ ম্যাচ হাব, সাম্প্রতিক জয়): গ্রেডিয়েন্ট-রিং গ্লাস ---------- */
+body.light-mode .home-hub,
+body.light-mode .recent-wins {
+  border: 1px solid transparent !important;
+  background:
+    linear-gradient(var(--lm-glass-strong), var(--lm-glass-strong)) padding-box,
+    var(--lm-ring) border-box !important;
+  box-shadow: var(--lm-shadow) !important;
+  border-radius: 20px !important;
+}
+body.light-mode .recent-wins { margin-left: 12px !important; margin-right: 12px !important; }
+body.light-mode .hh-head h3 { color: var(--lm-ink) !important; -webkit-text-fill-color: var(--lm-ink) !important; }
+
+/* সেকশন শিরোনাম: গ্রেডিয়েন্ট লেখা + ছোট অ্যাকসেন্ট বার */
+body.light-mode .cs-sec-title > span,
+body.light-mode .recent-wins > h3 {
+  background: linear-gradient(135deg, #0B1B14 0%, #047857 60%, #0FA3A3 100%);
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent !important; -webkit-text-fill-color: transparent !important;
+}
+body.light-mode .cs-sec-title > span::before {
+  content: ""; display: inline-block; width: 4px; height: 16px; border-radius: 4px;
+  background: var(--lm-grad); margin-right: 8px; vertical-align: -2px;
+}
+body.light-mode .hh-head a,
+body.light-mode .cs-sec-title a {
+  background: var(--lm-grad);
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent !important; -webkit-text-fill-color: transparent !important;
+  font-weight: 800;
+}
+
+/* জ্যাকপট ব্যানার — রঙিন ছবি, শুধু কোণ ও ছায়া */
+body.light-mode .mega-jackpot .jackpot-container {
+  border-radius: 20px; overflow: hidden;
+  box-shadow: 0 16px 36px -18px rgba(120, 20, 20, 0.55);
+}
+
+/* ---------- বটম নেভ: ফ্রস্টেড গ্লাস + গ্রেডিয়েন্ট অ্যাক্টিভ পিল ---------- */
+body.light-mode .pub-bottom-nav {
+  background: rgba(255, 255, 255, 0.80) !important;
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border-top: 1px solid rgba(255, 255, 255, 0.9) !important;
+  box-shadow: 0 -10px 30px -14px rgba(2, 44, 34, 0.30) !important;
+}
+body.light-mode .pub-nav-item { color: var(--lm-muted) !important; }
+body.light-mode .pub-nav-item i { color: #6B7C75 !important; -webkit-text-fill-color: #6B7C75 !important; }
+body.light-mode .pub-nav-item:not(.pub-nav-promo).active,
+body.light-mode .pub-nav-item:not(.pub-nav-promo).active * { color: #FFFFFF !important; -webkit-text-fill-color: #FFFFFF !important; }
+body.light-mode .pub-nav-item.active:not(.pub-nav-promo) {
+  background: var(--lm-grad) !important;
+  border-radius: 14px !important;
+  box-shadow: var(--lm-glow) !important;
+}
+body.light-mode .pub-nav-item.active:not(.pub-nav-promo)::before { display: none !important; }
+body.light-mode .pub-nav-item.active:not(.pub-nav-promo) .pub-active-bar { background: rgba(255,255,255,.85) !important; box-shadow: none !important; }
+body.light-mode .pub-promo-circle {
+  background: var(--lm-grad-rose) !important;
+  box-shadow: 0 10px 24px -8px rgba(225, 29, 72, 0.65), 0 0 0 4px rgba(255, 255, 255, 0.95) !important;
+}
+body.light-mode .pub-promo-circle i { color: #fff !important; -webkit-text-fill-color: #fff !important; }
+
+/* ---------- ফুটার: গ্লাস ---------- */
+body.light-mode footer.dz3-1 {
+  background: rgba(255, 255, 255, 0.72) !important;
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border-top: 0 !important;
+  position: relative;
+}
+body.light-mode footer.dz3-1::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--lm-grad);
+}
+body.light-mode .why-us-heading h2 {
+  background: linear-gradient(135deg, #0B1B14 0%, #047857 55%, #0FA3A3 100%) !important;
+  -webkit-background-clip: text !important; background-clip: text !important;
+}
 body.light-mode .why-us-card,
 body.light-mode .trust-badge-item,
 body.light-mode .footer-badge {
-  background: var(--lm-surface);
-  border-color: var(--lm-border);
-  box-shadow: 0 1px 3px rgba(15, 31, 23, 0.05);
+  background: rgba(255, 255, 255, 0.9) !important;
+  border: 1px solid var(--lm-line) !important;
+  box-shadow: 0 1px 2px rgba(2, 44, 34, 0.04);
 }
-body.light-mode footer.dz3-1 {
-  background: linear-gradient(180deg, #FFFFFF 0%, #F4F8F6 100%);
-  border-top-color: var(--lm-border);
+body.light-mode .why-us-icon { background: var(--lm-grad) !important; }
+body.light-mode .why-us-icon i { color: #fff !important; -webkit-text-fill-color: #fff !important; }
+body.light-mode .trust-badge-item > i,
+body.light-mode .footer-badge i {
+  color: var(--lm-teal) !important; -webkit-text-fill-color: var(--lm-teal) !important;
 }
+body.light-mode .footer-license { background: var(--lm-grad-soft) !important; border-color: rgba(15,163,163,.25) !important; }
 
 /* ==========================================================================
-   প্রোফাইল পেজ (.pf2) — ডার্ক কার্ড ও সাদা-লেখা ধরে নেওয়া রঙগুলো ঠিক করা
+   প্রোফাইল (.pf2) — "ডিজিটাল কার্ড" হিরো
    ========================================================================== */
+body.light-mode .pf2 .pf2-bar-title { color: var(--lm-ink) !important; -webkit-text-fill-color: var(--lm-ink) !important; }
 body.light-mode .pf2 .pf2-card {
-  background: var(--lm-grad-soft);
-  border: 1px solid #D5EBDF;
-  box-shadow: 0 10px 30px rgba(4, 120, 87, 0.10);
+  background:
+    linear-gradient(rgba(255,255,255,0.06) 1px, transparent 1px) 0 0 / 22px 22px,
+    linear-gradient(90deg, rgba(255,255,255,0.06) 1px, transparent 1px) 0 0 / 22px 22px,
+    radial-gradient(70% 60% at 100% 0%, rgba(125, 211, 252, 0.55) 0%, transparent 60%),
+    radial-gradient(60% 60% at 0% 100%, rgba(52, 211, 153, 0.55) 0%, transparent 60%),
+    linear-gradient(135deg, #00A878 0%, #0B8F94 50%, #0369A1 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  box-shadow: 0 24px 48px -20px rgba(3, 105, 161, 0.55), 0 8px 20px -10px rgba(0, 168, 120, 0.5) !important;
 }
 body.light-mode .pf2 .pf2-card::after {
-  background: radial-gradient(circle, rgba(16, 185, 129, 0.22) 0%, rgba(16, 185, 129, 0.08) 55%, transparent 75%);
+  background: radial-gradient(circle, rgba(253, 230, 138, 0.55) 0%, rgba(253, 230, 138, 0.12) 50%, transparent 72%) !important;
 }
-body.light-mode .pf2 .pf2-name { color: var(--lm-text) !important; -webkit-text-fill-color: var(--lm-text) !important; }
-body.light-mode .pf2 .pf2-meta,
-body.light-mode .pf2 .pf2-meta span,
-body.light-mode .pf2 .pf2-balance-label { color: var(--lm-muted) !important; -webkit-text-fill-color: var(--lm-muted) !important; }
-body.light-mode .pf2 .pf2-amount { color: var(--lm-emerald-deep) !important; -webkit-text-fill-color: var(--lm-emerald-deep) !important; }
-body.light-mode .pf2 .pf2-cam { border-color: #FFFFFF; }
-body.light-mode .pf2 .pf2-cam,
-body.light-mode .pf2 .pf2-cam * { color: #FFFFFF !important; -webkit-text-fill-color: #FFFFFF !important; }
-body.light-mode .pf2 .pf2-avatar { border-color: #FFFFFF; box-shadow: 0 4px 14px rgba(4, 120, 87, 0.25); }
-body.light-mode .pf2 .pf2-track { background: #DDEBE3; }
-body.light-mode .pf2 .pf2-wallet {
-  background: rgba(255, 255, 255, 0.75);
-  border: 1px solid var(--lm-border);
-  box-shadow: 0 2px 10px rgba(15, 31, 23, 0.05);
+body.light-mode .pf2 .pf2-card,
+body.light-mode .pf2 .pf2-card .pf2-name,
+body.light-mode .pf2 .pf2-card .pf2-meta,
+body.light-mode .pf2 .pf2-card .pf2-meta span,
+body.light-mode .pf2 .pf2-card .pf2-balance-label,
+body.light-mode .pf2 .pf2-card .pf2-pts,
+body.light-mode .pf2 .pf2-card .pf2-last { color: #FFFFFF !important; -webkit-text-fill-color: #FFFFFF !important; }
+body.light-mode .pf2 .pf2-card .pf2-meta,
+body.light-mode .pf2 .pf2-card .pf2-balance-label,
+body.light-mode .pf2 .pf2-card .pf2-last { opacity: .85; }
+body.light-mode .pf2 .pf2-card .pf2-name { text-shadow: 0 2px 10px rgba(0, 0, 0, 0.18); }
+body.light-mode .pf2 .pf2-amount {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FDE68A 100%);
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent !important; -webkit-text-fill-color: transparent !important;
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.15));
 }
-/* style.css-এর সব বাটন লাল (!important) নিয়ম থেকে ছোট আইকন বাটনগুলো আলাদা */
+body.light-mode .pf2 .pf2-avatar {
+  border: 3px solid rgba(255, 255, 255, 0.9) !important;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.18), 0 10px 24px -8px rgba(0, 0, 0, 0.35) !important;
+  background-color: #FFFFFF;
+  color: var(--lm-emerald-deep) !important; -webkit-text-fill-color: var(--lm-emerald-deep) !important;
+}
+body.light-mode .pf2 .pf2-cam { background: var(--lm-grad-gold) !important; border-color: #FFFFFF !important; }
+body.light-mode .pf2 .pf2-cam, body.light-mode .pf2 .pf2-cam * { color: #3B2300 !important; -webkit-text-fill-color: #3B2300 !important; }
+body.light-mode .pf2 .pf2-vip { background: none !important; border: 0 !important; box-shadow: none !important; }
+body.light-mode .pf2 .pf2-vip span {
+  background: var(--lm-grad-gold) !important;
+  box-shadow: 0 4px 14px -4px rgba(245, 158, 11, 0.8) !important;
+  color: #3B2300 !important; -webkit-text-fill-color: #3B2300 !important;
+}
+body.light-mode .pf2 .pf2-track { background: rgba(255, 255, 255, 0.22) !important; }
+body.light-mode .pf2 .pf2-fill { background: var(--lm-grad-gold) !important; }
 body.light-mode .pf2 .pf2-icon-btn,
-body.light-mode .pf2 .pf2-refresh {
-  background: #E6F4EC !important;
-  color: var(--lm-emerald-deep) !important;
+body.light-mode .pf2 .pf2-refresh,
+body.light-mode .pf2 .pf2-hist {
+  background: rgba(255, 255, 255, 0.18) !important;
+  border: 1px solid rgba(255, 255, 255, 0.3) !important;
+  backdrop-filter: blur(6px);
 }
 body.light-mode .pf2 .pf2-icon-btn i,
 body.light-mode .pf2 .pf2-refresh i,
-body.light-mode .pf2 .pf2-hist i,
-body.light-mode .pf2 .pf2-pts { color: var(--lm-emerald-deep) !important; -webkit-text-fill-color: var(--lm-emerald-deep) !important; }
-body.light-mode .pf2 .pf2-hist { background: #E6F4EC; }
-body.light-mode .pf2 .pf2-act-1 { box-shadow: 0 6px 16px rgba(5, 150, 105, 0.30); }
-body.light-mode .pf2 .pf2-act-1,
-body.light-mode .pf2 .pf2-act-1 * { color: #FFFFFF !important; -webkit-text-fill-color: #FFFFFF !important; }
+body.light-mode .pf2 .pf2-hist i { color: #FFFFFF !important; -webkit-text-fill-color: #FFFFFF !important; }
+body.light-mode .pf2 .pf2-wallet {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+body.light-mode .pf2 .pf2-act-1 {
+  background: var(--lm-grad-gold) !important;
+  box-shadow: 0 10px 22px -8px rgba(245, 158, 11, 0.85) !important;
+}
+body.light-mode .pf2 .pf2-act-1, body.light-mode .pf2 .pf2-act-1 * { color: #3B2300 !important; -webkit-text-fill-color: #3B2300 !important; }
 body.light-mode .pf2 .pf2-act-2,
-body.light-mode .pf2 .pf2-act-3 { background: #FFFFFF; border: 1px solid #CFE6DA; }
-body.light-mode .pf2 .pf2-act-2,
-body.light-mode .pf2 .pf2-act-2 *,
-body.light-mode .pf2 .pf2-act-3,
-body.light-mode .pf2 .pf2-act-3 * { color: var(--lm-emerald-deep) !important; -webkit-text-fill-color: var(--lm-emerald-deep) !important; }
+body.light-mode .pf2 .pf2-act-3 {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border: 1px solid rgba(255, 255, 255, 0.4) !important;
+  backdrop-filter: blur(6px);
+}
+body.light-mode .pf2 .pf2-act-2, body.light-mode .pf2 .pf2-act-2 *,
+body.light-mode .pf2 .pf2-act-3, body.light-mode .pf2 .pf2-act-3 * { color: #FFFFFF !important; -webkit-text-fill-color: #FFFFFF !important; }
 
+/* সদস্য সেন্টার */
 body.light-mode .pf2 .pf2-section {
-  background: var(--lm-surface);
-  border: 1px solid var(--lm-border);
-  box-shadow: var(--lm-shadow);
+  border: 1px solid transparent !important;
+  background:
+    linear-gradient(var(--lm-glass-strong), var(--lm-glass-strong)) padding-box,
+    var(--lm-ring) border-box !important;
+  box-shadow: var(--lm-shadow) !important;
 }
-body.light-mode .pf2 .pf2-section-line { background: var(--lm-border); }
+body.light-mode .pf2 .pf2-section-line { background: linear-gradient(90deg, rgba(15,163,163,.35), transparent) !important; }
 body.light-mode .pf2 .pf2-section-chip {
-  background: #E6F4EC;
-  color: var(--lm-emerald-deep) !important; -webkit-text-fill-color: var(--lm-emerald-deep) !important;
+  background: var(--lm-grad) !important;
+  box-shadow: var(--lm-glow);
+  color: #FFFFFF !important; -webkit-text-fill-color: #FFFFFF !important;
 }
-body.light-mode .pf2 .mc-tile .mc-tile-label { color: #1F2D26 !important; -webkit-text-fill-color: #1F2D26 !important; }
-/* আইকন বৃত্ত: modal-unify.css-এর গোল্ড-আউটলাইন (ডার্কের জন্য) → লাইটে নরম এমারেল্ড */
+body.light-mode .pf2 .mc-tile .mc-tile-label { color: var(--lm-ink-2) !important; -webkit-text-fill-color: var(--lm-ink-2) !important; }
 html body.light-mode .pf2 .mc-flat-grid .mc-tile-icon {
-  background: linear-gradient(145deg, #ECFDF5 0%, #D1FAE5 100%);
-  border: 1px solid #A7E3C5;
-  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.12);
+  border-radius: 16px !important;
+  background: var(--lm-grad-soft) !important;
+  border: 1px solid rgba(15, 163, 163, 0.22) !important;
+  box-shadow: 0 8px 18px -10px rgba(3, 105, 161, 0.45), inset 0 1px 0 #fff !important;
+  transition: transform .2s ease;
 }
+html body.light-mode .pf2 .mc-flat-grid .mc-tile:hover .mc-tile-icon { transform: translateY(-2px); }
 html body.light-mode .pf2 .mc-flat-grid .mc-tile .mc-tile-icon > i,
-html body.light-mode .pf2 .mc-flat-grid .mc-tile .mc-tile-icon > i::before { color: #047857 !important; -webkit-text-fill-color: #047857 !important; }
+html body.light-mode .pf2 .mc-flat-grid .mc-tile .mc-tile-icon > i::before {
+  background: var(--lm-grad);
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent !important; -webkit-text-fill-color: transparent !important;
+}
 html body.light-mode .pf2 .mc-flat-grid .mc-tile-icon.mc-tile-icon-danger {
-  background: linear-gradient(145deg, #FFF1F2 0%, #FFE4E6 100%);
-  border-color: #FDA4AF;
-  box-shadow: 0 4px 12px rgba(225, 29, 72, 0.12);
+  background: linear-gradient(135deg, #FFF1F2 0%, #FFE4E6 100%) !important;
+  border-color: rgba(244, 63, 94, 0.3) !important;
+  box-shadow: 0 8px 18px -10px rgba(225, 29, 72, 0.5), inset 0 1px 0 #fff !important;
 }
 html body.light-mode .pf2 .mc-flat-grid .mc-tile .mc-tile-icon-danger > i,
-html body.light-mode .pf2 .mc-flat-grid .mc-tile .mc-tile-icon-danger > i::before { color: #E11D48 !important; -webkit-text-fill-color: #E11D48 !important; }
-body.light-mode .pf2 .mc-tile-badge { border-color: #FFFFFF; }
-body.light-mode .pf2 .pf2-vip { background: none !important; border: 0 !important; box-shadow: none !important; }
-body.light-mode .pf2 .pf2-vip span {
-  background: linear-gradient(135deg, #F5C542 0%, #D4A017 100%);
-  box-shadow: 0 3px 10px rgba(212, 160, 23, 0.30);
-  color: #3B2A00 !important; -webkit-text-fill-color: #3B2A00 !important;
+html body.light-mode .pf2 .mc-flat-grid .mc-tile .mc-tile-icon-danger > i::before {
+  background: var(--lm-grad-rose);
+  -webkit-background-clip: text; background-clip: text;
 }
+body.light-mode .pf2 .mc-tile-badge { border-color: #FFFFFF !important; }
 
-/* ---------- পেমেন্ট/কার্ড পেজের কালো স্টিকি টপবার → এমারেল্ড গ্রেডিয়েন্ট ---------- */
+/* ==========================================================================
+   পেমেন্ট / কার্ড পেজ
+   ========================================================================== */
 body.light-mode .dep-topbar,
 body.light-mode .wd-topbar,
 body.light-mode .wd-wrap .wd-topbar,
 body.light-mode .cd-topbar {
-  background: linear-gradient(135deg, #059669 0%, #047857 100%) !important;
-  box-shadow: 0 4px 16px rgba(4, 120, 87, 0.22);
+  background:
+    radial-gradient(60% 120% at 100% 0%, rgba(125, 211, 252, 0.45) 0%, transparent 60%),
+    linear-gradient(135deg, #00A878 0%, #0B8F94 55%, #0369A1 100%) !important;
+  box-shadow: 0 10px 26px -12px rgba(3, 105, 161, 0.6) !important;
 }
 body.light-mode .dep-topbar, body.light-mode .dep-topbar *,
 body.light-mode .wd-topbar, body.light-mode .wd-topbar *,
 body.light-mode .cd-topbar, body.light-mode .cd-topbar * { color: #FFFFFF !important; -webkit-text-fill-color: #FFFFFF !important; }
-
-/* ---------- পেমেন্ট পেজ: হালকা-সোনালি লেবেল সাদায় পড়া যেত না ---------- */
 body.light-mode .dep-label,
 body.light-mode .wd-label,
 body.light-mode .wd-wrap label {
-  color: #047857 !important; -webkit-text-fill-color: #047857 !important;
+  color: var(--lm-emerald-deep) !important; -webkit-text-fill-color: var(--lm-emerald-deep) !important;
+  font-weight: 800 !important;
 }
 body.light-mode .amount-btn.selected {
-  color: #047857 !important; -webkit-text-fill-color: #047857 !important;
-  background: #ECFDF5 !important; border-color: #34D399 !important;
+  background: var(--lm-grad) !important; border-color: transparent !important;
+  box-shadow: var(--lm-glow) !important;
+  color: #FFFFFF !important; -webkit-text-fill-color: #FFFFFF !important;
 }
-body.light-mode .trx-number { color: #B45309 !important; -webkit-text-fill-color: #B45309 !important; }
+body.light-mode .trx-number,
 body.light-mode .rt2-5 { color: #B45309 !important; -webkit-text-fill-color: #B45309 !important; }
+
+/* ==========================================================================
+   স্পোর্টস পেজ — style.css-এর "সব বাটন লাল" নিয়ম থেকে ট্যাবগুলো আলাদা
+   ========================================================================== */
+body.light-mode .sp-topbar {
+  background: rgba(255, 255, 255, 0.82) !important;
+  backdrop-filter: blur(16px) saturate(170%); -webkit-backdrop-filter: blur(16px) saturate(170%);
+  box-shadow: 0 6px 20px -12px rgba(2, 44, 34, 0.25);
+}
+body.light-mode .sp-topbar__act {
+  background: var(--lm-grad) !important; border: 0 !important;
+  border-radius: 12px !important; box-shadow: var(--lm-glow) !important;
+  min-height: 0 !important;
+}
+body.light-mode .sp-topbar__act i { color: #fff !important; -webkit-text-fill-color: #fff !important; }
+body.light-mode .sp-tab {
+  background: var(--lm-glass-strong) !important;
+  border: 1px solid var(--lm-line) !important;
+  box-shadow: var(--lm-shadow-sm) !important;
+  color: var(--lm-ink-2) !important; -webkit-text-fill-color: var(--lm-ink-2) !important;
+}
+body.light-mode .sp-tab.active {
+  background: var(--lm-grad) !important; border-color: transparent !important;
+  box-shadow: var(--lm-glow) !important;
+  color: #fff !important; -webkit-text-fill-color: #fff !important;
+}
+body.light-mode .sp-live-chip {
+  background: var(--lm-grad-rose) !important;
+  color: #fff !important; -webkit-text-fill-color: #fff !important;
+  box-shadow: 0 6px 14px -6px rgba(225, 29, 72, 0.7);
+}
