@@ -26,6 +26,17 @@ function bet420DismissAnnouncement(id, el) {
       var bkNotice = document.getElementById('bkNotice');
       if (!bkNotice) return;
 
+      // স্ক্রল গতি স্থির (≈৬০px/সেকেন্ড) — লেখা যত লম্বা, সময় তত বেশি; ডান প্রান্ত থেকে শুরু হয়ে বামে যায়
+      function setTickerSpeed() {
+        var w = bkNotice.scrollWidth || 0;
+        var track = bkNotice.parentElement;
+        var tw = track ? track.clientWidth : 0;
+        if (w) bkNotice.style.animationDuration = Math.max(12, Math.round(w / 60)) + 's';
+        void tw;
+      }
+      setTickerSpeed();
+      window.addEventListener('load', setTickerSpeed);
+
       function loadNotice() {
         fetch('/api/ticker/active')
           .then(function (r) { return r.json(); })
@@ -43,6 +54,7 @@ function bet420DismissAnnouncement(id, el) {
             bkNotice.style.animation = 'none';
             void bkNotice.offsetWidth; // reflow
             bkNotice.style.animation = '';
+            setTickerSpeed();
           })
           .catch(function () {});
       }
