@@ -186,7 +186,7 @@
         <span class="mc-tile-label"><%= t.pf2_invite_friends %></span>
       </a>
 
-      <a href="/profile/missions" class="mc-tile">
+      <a href="/profile/missions" class="mc-tile" data-rm2="missions">
         <div class="mc-tile-icon">
           <i class="fas fa-gift"></i>
           <span class="mc-tile-badge" data-badge="mission" style="display:none;"></span>
@@ -194,7 +194,7 @@
         <span class="mc-tile-label"><%= t.pf2_missions %></span>
       </a>
 
-      <a href="/profile/cashback" class="mc-tile">
+      <a href="/profile/cashback" class="mc-tile" data-rm2="cashback">
         <div class="mc-tile-icon"><i class="fas fa-coins"></i></div>
         <span class="mc-tile-label"><%= t.pf2_rebate %></span>
       </a>
@@ -320,5 +320,6 @@ body:not(.light-mode) .pf2 .mc-tile .mc-tile-star i{color:#FFD54A !important;-we
 
 <%- include('../partials/navbar') %>
 <%- include('../partials/bottom-nav') %>
+<%- include('../partials/reward-modal-assets') %>
 <%- include('../partials/profile-modal-assets') %>
 <script src="/js/profile-index.js"></script>
