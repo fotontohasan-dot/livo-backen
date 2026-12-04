@@ -15,3 +15,16 @@
 <!-- ==================== CSRF টোকেন ==================== -->
 <meta name="csrf-token" content="<%= locals.csrfToken || '' %>">
 <script src="/js/csrf-inject.js?v=<%= locals.assetVersion || 'dev' %>"></script>
+
+<!-- ==================== আধুনিক কনফার্ম মডাল ====================
+     লেআউট-ছাড়া অ্যাডমিন পেজগুলো (matches, markets, news, promotions,
+     tournaments, announcements, bonuses, leaderboard, localization, popups)
+     admin-layout.ejs ব্যবহার করে না, তাই ui-hooks.js কখনো লোডই হত না — ফলে
+     ওই পেজগুলোর প্রতিটা data-confirm নীরবে অকার্যকর ছিল, অর্থাৎ ডিলিটের মতো
+     ধ্বংসাত্মক ফর্ম কোনো নিশ্চিতকরণ ছাড়াই সাবমিট হয়ে যেত। এখন হুক আর তার
+     স্টাইলশিট দুটোই এখান থেকে আসে (ui-confirm.css থাকলে ui-hooks.js নেটিভ
+     confirm-এর বদলে আধুনিক মডাল দেখায়)। -->
+<link rel="stylesheet" href="/css/ui-confirm.css?v=<%= locals.assetVersion || 'dev' %>">
+<meta name="ui-confirm-ok" content="<%= t('ui_confirm_ok') %>">
+<meta name="ui-confirm-cancel" content="<%= t('ui_confirm_cancel') %>">
+<script src="/js/ui-hooks.js" defer></script>

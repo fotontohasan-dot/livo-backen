@@ -1363,7 +1363,68 @@ const PM_FRAGMENTS = {
   'security-devices': { load: async () => ({}) },
   'security-pin-create': { load: async () => ({}) },
   'security-pin-change': { load: async () => ({}) },
-  'security-pin-reset': { load: async () => ({}) }
+  'security-pin-reset': { load: async () => ({}) },
+  // নিচের তিনটে শুধু-পড়া সারাংশ: হুবহু ওই পেজগুলোর কোয়েরি, তবে ফিল্টার ছাড়া
+  // আর ছোট LIMIT-এ (মডালে কয়েকটা সাম্প্রতিক সারি)। কোনো লেখা/ক্লেইম/হিসাব নেই —
+  // "সব দেখুন" লিংক আগের পেজেই নিয়ে যায়, যেখানে ফিল্টার ও পূর্ণ তালিকা আছে।
+  transactions: {
+    load: async (req) => {
+      try {
+        const r = await pool.query(
+          'SELECT * FROM coin_transactions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 15',
+          [req.session.user.id]
+        );
+        return { transactions: r.rows };
+      } catch (err) { console.error('transactions modal error:', err.message); return { transactions: [], loadError: true }; }
+    }
+  },
+  history: {
+    load: async (req) => {
+      try {
+        const r = await pool.query(
+          `SELECT b.*, m.title, m.team_a, m.team_b
+             FROM bets b LEFT JOIN matches m ON b.match_id = m.id
+            WHERE b.user_id = $1
+            ORDER BY b.created_at DESC LIMIT 15`,
+          [req.session.user.id]
+        );
+        return { bets: r.rows };
+      } catch (err) { console.error('history modal error:', err.message); return { bets: [], loadError: true }; }
+    }
+  },
+  stats: {
+    load: async (req) => {
+      try {
+        // /profile/stats-এর হুবহু একই অ্যাগ্রিগেট, শুধু তারিখ-ফিল্টার ছাড়া (সর্বকালীন)
+        const r = await pool.query(
+          `SELECT COUNT(*) AS total,
+                  COUNT(CASE WHEN status='won' THEN 1 END) AS won,
+                  COUNT(CASE WHEN status='lost' THEN 1 END) AS lost,
+                  COUNT(CASE WHEN status='pending' THEN 1 END) AS pending,
+                  COALESCE(SUM(stake),0) AS total_staked,
+                  COALESCE(SUM(CASE WHEN status='won' THEN (CASE WHEN side='lay' THEN stake+COALESCE(liability,0) ELSE stake*odd END) ELSE 0 END),0) AS total_won_amount
+             FROM bets WHERE user_id = $1`,
+          [req.session.user.id]
+        );
+        const settled = await pool.query(
+          "SELECT COALESCE(SUM(stake),0) AS s FROM bets WHERE user_id = $1 AND status IN ('won','lost')",
+          [req.session.user.id]
+        );
+        const row = r.rows[0];
+        return {
+          stats: {
+            total: parseInt(row.total, 10),
+            won: parseInt(row.won, 10),
+            lost: parseInt(row.lost, 10),
+            pending: parseInt(row.pending, 10),
+            total_staked: Number(row.total_staked),
+            total_won_amount: Number(row.total_won_amount),
+            net_profit: Number(row.total_won_amount) - Number(settled.rows[0].s)
+          }
+        };
+      } catch (err) { console.error('stats modal error:', err.message); return { stats: null, loadError: true }; }
+    }
+  }
 };
 router.get('/modal/:name', isAuth, profileModalLimiter, async (req, res, next) => {
   const def = Object.prototype.hasOwnProperty.call(PM_FRAGMENTS, req.params.name) ? PM_FRAGMENTS[req.params.name] : null;

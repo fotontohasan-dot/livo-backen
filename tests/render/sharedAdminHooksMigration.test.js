@@ -85,19 +85,64 @@ describe('শেয়ার করা অ্যাডমিন UI hook', () => 
       }
     })(path.join(ROOT, 'views'));
 
+    // আগে এটা স্ট্রিং-সন্ধান ছিল (/partials\/head/, /partials\/admin-layout/)।
+    // দুটো সমস্যা ছিল: (১) /partials\/head/ প্যাটার্নটা
+    // include('./partials/header')-এর সাথেও মিলে যেত, তাই লেআউট-ছাড়া ১০টা
+    // অ্যাডমিন পেজ ভুল করে "ঢাকা" গণ্য হত আর তাদের নীরবে অকার্যকর data-confirm
+    // ধরা পড়ত না; (২) ui-hooks.js কোনো গভীরের পার্শিয়াল (যেমন
+    // admin/partials/pwa-head.ejs) থেকে এলে সেটা দেখতেই পেত না।
+    // তাই এখন include-গুলো সত্যিকারে রিজলভ করা হয়।
+    const readSrc = (f) => fs.readFileSync(f, 'utf8');
+    const resolveInclude = (fromFile, spec) => {
+      const cands = [
+        path.resolve(path.dirname(fromFile), spec),
+        path.resolve(path.join(ROOT, 'views'), spec)
+      ];
+      for (const c of cands) {
+        if (fs.existsSync(c) && fs.statSync(c).isFile()) return c;
+        if (fs.existsSync(c + '.ejs')) return c + '.ejs';
+      }
+      return null;
+    };
+    // ফাইলটা নিজে, অথবা সে যা ইনক্লুড করে তার কোনোটা, ui-hooks.js আনে কি না।
+    const providesHooks = (file, seen) => {
+      seen = seen || new Set();
+      const real = path.resolve(file);
+      if (seen.has(real)) return false;
+      seen.add(real);
+      const src = readSrc(real);
+      if (/\/js\/ui-hooks\.js/.test(src)) return true;
+      const re = /include\(\s*['"]([^'"]+)['"]/g;
+      let m;
+      while ((m = re.exec(src)) !== null) {
+        const target = resolveInclude(real, m[1]);
+        if (target && providesHooks(target, seen)) return true;
+      }
+      return false;
+    };
+
+    // একটা পার্শিয়াল (যেমন partials/navbar.ejs) নিজে কোনো লেআউট ইনক্লুড করে না —
+    // সে যে পেজগুলোর ভেতরে বসে, সেগুলোই ui-hooks.js আনে। তাই পার্শিয়ালের ক্ষেত্রে
+    // প্রতিটা includer যাচাই করা হয়: একটাও হুক-ছাড়া পেজে বসলে পার্শিয়ালটা
+    // orphan হিসেবেই ধরা পড়বে, অর্থাৎ গার্ডটা দুর্বল হয় না।
+    const partialCovered = (full) => {
+      const rel = path.relative(path.join(ROOT, 'views'), full).replace(/\\/g, '/');
+      if (!rel.startsWith('partials/')) return false;
+      const name = rel.replace(/\.ejs$/, '');
+      const re = new RegExp("include\\(\\s*['\"][^'\"]*" + name + "['\"]");
+      const includers = views.filter((v) => re.test(readSrc(v)));
+      return includers.length > 0 && includers.every((v) => providesHooks(v));
+    };
+
     const orphans = views
-      .filter((f) => /data-confirm=/.test(fs.readFileSync(f, 'utf8')))
+      .filter((f) => /data-confirm=/.test(readSrc(f)))
       .filter((f) => {
-        const src = fs.readFileSync(f, 'utf8');
-        // দুই লেআউটের যেকোনোটা, অথবা সরাসরি স্ক্রিপ্ট ট্যাগ — তিনটেই বৈধ।
-        // কয়েকটা স্ট্যান্ডঅ্যালোন অ্যাডমিন পেজ (2fa-*, login) কোনো লেআউট
-        // ব্যবহার করে না, তাই ওরা ui-hooks.js সরাসরি লোড করে।
-        return !/partials\/head/.test(src)
-          && !/partials\/admin-layout/.test(src)
-          && !/\/js\/ui-hooks\.js/.test(src)
+        const src = readSrc(f);
+        return !providesHooks(f)
           // ProfileModal-এর ফ্র্যাগমেন্ট (pm-frag) নিজে পুরো পেজ নয়; ওগুলো এমন পেজে
           // ঢোকানো হয় যেটা partials/head (→ ui-hooks.js) আগেই লোড করেছে।
-          && !/class="pm-frag"|class="pm-frag /.test(src);
+          && !/class="pm-frag"|class="pm-frag /.test(src)
+          && !partialCovered(f);
       })
       .map((f) => path.relative(ROOT, f));
 

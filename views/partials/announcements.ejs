@@ -17,9 +17,7 @@
     // অ্যাডমিন থেকে 'scrolling' নোটিশ না থাকলে ডিফল্ট টিকার দেখানো হয় (যাতে টিকার বার কখনো উধাও না হয়)
     var tickerMsgs = scrolling.map(function (a) { return annLang === 'en' && a.message_en ? a.message_en : a.message_bn; });
     if (!tickerMsgs.length) {
-      tickerMsgs = (annLang === 'en')
-        ? ['📢 Welcome to BET420! 🌟', '🎉 Mystery bonus worth 500 crore taka! 🎁', '👥 Refer a friend and earn ৳500 for every invite! 💰']
-        : ['📢 BET420-তে স্বাগতম! 🌟', '🎉 রহস্য বোনাস ৫০০ কোটি টাকার! 🎁', '👥 বন্ধুকে রেফার করলে প্রতি ইনভাইটে ৫০০ টাকা পুরস্কার! 💰'];
+      tickerMsgs = [t('ann_ticker_1'), t('ann_ticker_2'), t('ann_ticker_3')];
       tickerMsgs = tickerMsgs.filter(Boolean);
     }
   %>
@@ -42,7 +40,7 @@
   .dz4-3 { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 15px; }
   .dz4-4 { display: inline-block; padding-left: 100%; animation: bet420ScrollAnnounce 28s linear infinite; color: #EAB308; font-size: 12.5px; font-weight: 600; }
   .dz4-5 { cursor: default; }
-  .dz4-6 { position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 99998; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .dz4-6 { position: fixed; inset: 0; background: rgba(0,0,0,0.55); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); z-index: 99998; display: flex; align-items: center; justify-content: center; padding: 20px; }
   .dz4-7 { background: #17181d; border: 1px solid rgba(234,179,8,0.35); border-radius: 20px; max-width: 420px; width: 100%; padding: 24px; text-align: center; }
   .dz4-8 { color: var(--gold,#EAB308); font-size: 30px; margin-bottom: 12px; }
   .dz4-9 { color: #fff; font-size: 17px; font-weight: 800; margin: 0 0 8px; }

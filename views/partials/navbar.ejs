@@ -75,7 +75,7 @@
   <a href="/admin" class="menu-item sp1-1"><i class="fas fa-cog"></i> <%= t.menu_admin %></a>
   <% } %>
   <% if(locals.user) { %>
-  <a href="/logout" class="menu-item sp1-2"><i class="fas fa-sign-out-alt"></i> <%= t.logout %></a>
+  <a href="/logout" class="menu-item sp1-2" data-confirm="<%= t.auth_logout_confirm_body %>" data-confirm-danger data-confirm-ok="<%= t.auth_logout_confirm_button %>"><i class="fas fa-sign-out-alt"></i> <%= t.logout %></a>
   <% } else { %>
   <a href="/login" class="menu-item sp1-3"><i class="fas fa-sign-in-alt"></i> <%= t.login %></a>
   <a href="/register" class="menu-item sp1-1"><i class="fas fa-user-plus"></i> <%= t.register %></a>

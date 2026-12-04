@@ -112,6 +112,10 @@
 </div>
 
 <%- include('../partials/bottom-nav') %>
+<%# অ্যাডমিন-নিয়ন্ত্রিত পপআপ মডিউল (প্রোমো পপআপ, সাইড প্যানেল, দৈনিক রিওয়ার্ড)।
+    কনফিগ (promoPopup) app.js-এ সব রিকোয়েস্টেই res.locals-এ বসে, তাই এখানে
+    শুধু পার্শিয়ালটা যোগ করলেই চলে — কোনো রুট বা সার্ভার-লজিক বদলায়নি। %>
+<%- include('../partials/floating-promo') %>
 
 <script type="application/json" id="lobbyConfig"><%- jsonScriptSafe({
   page: page,
