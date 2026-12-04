@@ -23,7 +23,7 @@
   --warning: #E0A537;
 
   /* Surfaces & Backgrounds (Deep Obsidian / Dark Forest Green) */
-  --bg-dark: #0A1C14;
+  --bg-dark: #10291D;
   --bg-surface: #10291D;
   --bg-surface-elevated: #143324;
   --bg-card: rgba(255, 255, 255, 0.035);
@@ -1133,7 +1133,7 @@ body .keep-color * {
   font-size: 13px;
 }
 body {
- background-color: #006a4e !important; 
+ background-color: #10291D !important; 
 }
 
 button, 
