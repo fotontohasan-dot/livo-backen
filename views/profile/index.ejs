@@ -320,6 +320,10 @@ body:not(.light-mode) .pf2 .mc-tile .mc-tile-star i{color:#FFD54A !important;-we
 
 <%- include('../partials/navbar') %>
 <%- include('../partials/bottom-nav') %>
+<%# অ্যাডমিন-নিয়ন্ত্রিত পপআপ মডিউল (প্রোমো পপআপ, সাইড প্যানেল, দৈনিক রিওয়ার্ড)।
+    কনফিগ (promoPopup) app.js-এ সব রিকোয়েস্টেই res.locals-এ বসে, তাই এখানে
+    শুধু পার্শিয়ালটা যোগ করলেই চলে — কোনো রুট বা সার্ভার-লজিক বদলায়নি। %>
+<%- include('../partials/floating-promo') %>
 <%- include('../partials/reward-modal-assets') %>
 <%- include('../partials/profile-modal-assets') %>
 <script src="/js/profile-index.js"></script>
