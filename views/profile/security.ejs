@@ -152,7 +152,7 @@
         <i class="fas fa-chevron-right sc-check-chevron"></i>
       </a>
     <% }) %>
-    <a href="/logout" class="sc-check-row">
+    <a href="/logout" class="sc-check-row" data-confirm="<%= t('auth_logout_confirm_body') %>" data-confirm-danger data-confirm-ok="<%= t('auth_logout_confirm_button') %>">
       <i class="fas fa-power-off sc-check-icon"></i>
       <div class="sc-check-body">
         <div class="sc-check-title"><%= t('sec_logout_title') %></div>
