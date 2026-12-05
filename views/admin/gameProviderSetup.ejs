@@ -1,0 +1,89 @@
+<%
+// DB Gaming provider credentials — services/providerSettings.js
+// Secrets are never rendered: only "set / not set" and a masked tail.
+function esc(s) { return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+const sourcePill = (s) => s === 'admin'
+  ? '<span class="px-2 py-0.5 rounded-full text-[11px] border bg-indigo-50 text-indigo-700 border-indigo-200">admin panel</span>'
+  : s === 'env'
+    ? '<span class="px-2 py-0.5 rounded-full text-[11px] border bg-slate-50 text-slate-600 border-slate-200">server env</span>'
+    : '<span class="px-2 py-0.5 rounded-full text-[11px] border bg-amber-50 text-amber-700 border-amber-200">empty</span>';
+
+function input(f) {
+  const name = 'f__' + f.key;
+  const base = 'w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200';
+  if (f.options) {
+    return '<select name="' + esc(name) + '" class="' + base + '" data-suggested="' + esc(f.suggested) + '">'
+      + '<option value="">— default —</option>'
+      + f.options.map(o => '<option value="' + esc(o) + '"' + (f.value === o ? ' selected' : '') + '>' + esc(o) + '</option>').join('')
+      + '</select>';
+  }
+  if (f.type === 'textarea') {
+    return '<textarea name="' + esc(name) + '" rows="3" class="' + base + ' font-mono" data-suggested="' + esc(f.suggested) + '" placeholder="' + esc(f.hint) + '">' + esc(f.value) + '</textarea>';
+  }
+  if (f.secret) {
+    return '<input type="password" autocomplete="new-password" name="' + esc(name) + '" class="' + base + ' font-mono" placeholder="'
+      + esc(f.masked ? f.masked + ' — leave empty to keep' : 'not set') + '">';
+  }
+  return '<input type="text" name="' + esc(name) + '" value="' + esc(f.value) + '" class="' + base + ' font-mono" data-suggested="' + esc(f.suggested) + '" placeholder="' + esc(f.hint || f.suggested) + '">';
+}
+%>
+<%- include('partials/admin-layout', {
+  title: 'Provider Setup',
+  active: 'games',
+  body: `
+<div class="max-w-5xl mx-auto">
+
+  ${(success||[]).map(m=>'<div class="mb-4 px-4 py-3 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-2xl text-sm">'+esc(m)+'</div>').join('')}
+  ${(error||[]).map(m=>'<div class="mb-4 px-4 py-3 bg-red-50 border border-red-200 text-red-700 rounded-2xl text-sm">'+esc(m)+'</div>').join('')}
+
+  <div class="flex items-center justify-between mb-5">
+    <div>
+      <h1 class="text-xl font-semibold text-slate-800">DB Provider Setup</h1>
+      <p class="text-sm text-slate-500 mt-1">
+        Enter each product's merchant code and keys. When a provider has no problems left it is switched on and its games are synced into the lobby automatically.
+        Values saved here override the server environment; secrets are stored encrypted.
+      </p>
+    </div>
+    <a href="/admin/games/providers" class="text-sm text-indigo-600 hover:underline whitespace-nowrap">← Providers</a>
+  </div>
+
+  ${providers.map(p => `
+  <form method="POST" action="/admin/games/providers/setup" class="bg-white border border-slate-200 rounded-2xl p-5 mb-6" data-provider-form>
+    <input type="hidden" name="_csrf" value="${esc(locals.csrfToken || '')}">
+    <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
+      <div>
+        <h2 class="text-base font-semibold text-slate-800">${esc(p.label)}</h2>
+        <p class="text-xs text-slate-500 mt-1">${esc(p.note || '')}</p>
+      </div>
+      ${p.problems.length
+        ? '<span class="px-2 py-1 rounded-full text-xs border bg-slate-50 text-slate-600 border-slate-200">off</span>'
+        : '<span class="px-2 py-1 rounded-full text-xs border bg-emerald-50 text-emerald-700 border-emerald-200">configured — live in lobby</span>'}
+    </div>
+
+    ${p.problems.length ? '<ul class="mb-4 px-4 py-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-xs list-disc list-inside">' + p.problems.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : ''}
+
+    ${p.callbackUrl ? '<div class="mb-4 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600">Single wallet callback URL: <code class="font-mono text-slate-800">' + esc(p.callbackUrl) + '</code></div>' : ''}
+
+    <div class="grid md:grid-cols-2 gap-4">
+      ${p.fields.map(f => `
+      <label class="block ${f.type === 'textarea' ? 'md:col-span-2' : ''}">
+        <span class="flex items-center justify-between text-xs font-medium text-slate-600 mb-1">
+          <span>${esc(f.label)} <span class="text-slate-400 font-mono">${esc(f.key)}</span></span>
+          ${sourcePill(f.source)}
+        </span>
+        ${input(f)}
+        ${f.secret && f.source === 'admin' ? '<span class="flex items-center gap-1 mt-1 text-[11px] text-slate-500"><input type="checkbox" name="clear__' + esc(f.key) + '" value="1"> remove saved value</span>' : ''}
+      </label>`).join('')}
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3 mt-5">
+      <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">Save ${esc(p.label)}</button>
+      <button type="button" data-fill-suggested class="px-4 py-2 rounded-xl text-sm border border-slate-200 text-slate-700 hover:bg-slate-50">Fill from DB 260908</button>
+      <a href="${esc(p.healthUrl)}" target="_blank" rel="noopener" class="text-sm text-indigo-600 hover:underline">Health check</a>
+    </div>
+  </form>`).join('')}
+
+</div>
+<script src="/js/admin-provider-setup.js"></script>
+`
+}) %>

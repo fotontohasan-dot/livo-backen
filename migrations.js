@@ -3039,6 +3039,17 @@ async function applyMigrations(pool) {
     // ==================== DB Gaming: Panda Sports / DB eSports / DB Slots (transfer wallet) ====================
     await require('./migrations/dbGaming').applyDbGamingMigrations(pool);
 
+    // ==================== Game provider credentials set from the admin panel (encrypted) ====================
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS provider_settings (
+        env_key    TEXT PRIMARY KEY,
+        value      TEXT NOT NULL,
+        is_secret  BOOLEAN NOT NULL DEFAULT FALSE,
+        updated_by INTEGER,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );`);
+    console.log('✅ provider_settings ready');
+
   } catch (err) {
     // PHASE 2 fix: আগে error গিলে ফেলা হত, ফলে caller (server.js) migration
     // ব্যর্থ হওয়ার পরেও "migration done" ছাপত এবং broken schema নিয়ে listen করত।
