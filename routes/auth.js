@@ -1,6 +1,7 @@
 const express = require('express');
 const { buildUrl, getBaseUrl } = require('../utils/publicUrl');
 const { issueToken, hashToken } = require('../utils/tokens');
+const { resetTokenTtlMinutes } = require('../utils/resetTokenTtl');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
@@ -935,14 +936,15 @@ router.post('/forgot-password', resetIpCeilingLimiter, resetAccountCeilingLimite
       const resetUrlBuilder = (token) => buildUrl(req, `/reset-password/${token}`);
       Promise.resolve().then(async () => {
         const { token, tokenHash } = issueToken();
-        const expiry = new Date(Date.now() + 60 * 60 * 1000); // ১ ঘণ্টা
+        const ttlMinutes = resetTokenTtlMinutes(); // ডিফল্ট ১৫ মিনিট (RESET_TOKEN_TTL_MINUTES, ৫–৬০)
+        const expiry = new Date(Date.now() + ttlMinutes * 60 * 1000);
         await pool.query(
           'UPDATE users SET reset_token = $1, reset_token_expiry = $2 WHERE id = $3',
           [tokenHash, expiry, user.id]
         );
         // Redis-এ token → userId ক্যাশ (TTL = DB expiry); ব্যর্থ হলে DB fallback আছে
-        cache.set(`reset_token:${tokenHash}`, user.id, 60 * 60).catch(() => {});
-        await sendQueuedEmail('password_reset', user.email, { resetUrl: resetUrlBuilder(token) });
+        cache.set(`reset_token:${tokenHash}`, user.id, ttlMinutes * 60).catch(() => {});
+        await sendQueuedEmail('password_reset', user.email, { resetUrl: resetUrlBuilder(token), ttlMinutes });
       }).catch((e) => console.error('forgot-password background issue error:', e.message));
     }
 

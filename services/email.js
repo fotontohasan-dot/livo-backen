@@ -1,16 +1,33 @@
 const nodemailer = require('nodemailer');
 const { integrationCall } = require('../utils/integrationHttp');
 
+const { resetTokenTtlMinutes } = require('../utils/resetTokenTtl');
+
+// SMTP কনফিগ — যেকোনো SMTP সার্ভার (Gmail, Zoho, Brevo, Mailgun, SendGrid, cPanel মেইল…)।
+// কিছু সেট না থাকলে আগের মতোই Gmail (smtp.gmail.com:587, STARTTLS) + EMAIL_USER/EMAIL_PASS।
+//   SMTP_HOST, SMTP_PORT (ডিফল্ট 587), SMTP_SECURE (465 পোর্টে true; ডিফল্ট পোর্ট দেখে ঠিক হয়),
+//   SMTP_USER / SMTP_PASS (না থাকলে EMAIL_USER / EMAIL_PASS), MAIL_FROM (না থাকলে SMTP_USER)।
+// TLS সার্টিফিকেট যাচাই এখন ডিফল্টে চালু (আগে বন্ধ ছিল — মাঝপথে কেউ নকল সার্ভার বসিয়ে
+// SMTP পাসওয়ার্ড ও রিসেট লিংক পড়ে ফেলতে পারত)। খুব দরকার হলে SMTP_TLS_REJECT_UNAUTHORIZED=false।
+const SMTP_PORT = Number(process.env.SMTP_PORT) || 587;
+const SMTP_SECURE = process.env.SMTP_SECURE !== undefined && process.env.SMTP_SECURE !== ''
+  ? String(process.env.SMTP_SECURE).toLowerCase() === 'true'
+  : SMTP_PORT === 465;
+const SMTP_USER = process.env.SMTP_USER || process.env.EMAIL_USER;
+const SMTP_PASS = process.env.SMTP_PASS || process.env.EMAIL_PASS;
+const MAIL_FROM_ADDRESS = process.env.MAIL_FROM || SMTP_USER;
+
 const transporter = nodemailer.createTransport({
-  host: 'smtp.gmail.com',
-  port: 587,
-  secure: false,
+  host: process.env.SMTP_HOST || 'smtp.gmail.com',
+  port: SMTP_PORT,
+  secure: SMTP_SECURE,
+  requireTLS: !SMTP_SECURE, // 587-এ STARTTLS বাধ্যতামূলক — প্লেইনটেক্সটে পাসওয়ার্ড/লিংক যাবে না
   auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS
+    user: SMTP_USER,
+    pass: SMTP_PASS
   },
   tls: {
-    rejectUnauthorized: false
+    rejectUnauthorized: String(process.env.SMTP_TLS_REJECT_UNAUTHORIZED || 'true').toLowerCase() !== 'false'
   },
   // অনেক হোস্টিং প্রোভাইডার (Render ইত্যাদি) আউটবাউন্ড SMTP পোর্ট ব্লক করে দেয় —
   // timeout ছাড়া nodemailer তখন OS-লেভেল TCP timeout (৬০-১২০+ সেকেন্ড) পর্যন্ত ঝুলে থাকে।
@@ -30,7 +47,7 @@ function sendMailGuarded(mail) {
 
 async function sendOTP(email, otp) {
   await sendMailGuarded({
-    from: `"BET420" <${process.env.EMAIL_USER}>`,
+    from: `"BET420" <${MAIL_FROM_ADDRESS}>`,
     to: email,
     subject: 'BET420 - আপনার OTP কোড',
     html: `
@@ -44,9 +61,11 @@ async function sendOTP(email, otp) {
   });
 }
 
-async function sendPasswordReset(email, resetUrl) {
+async function sendPasswordReset(email, resetUrl, ttlMinutes) {
+  const minutes = Number(ttlMinutes) > 0 ? Math.floor(Number(ttlMinutes)) : resetTokenTtlMinutes();
+  const bnMinutes = String(minutes).replace(/[0-9]/g, (d) => '০১২৩৪৫৬৭৮৯'[d]);
   await sendMailGuarded({
-    from: `"BET420" <${process.env.EMAIL_USER}>`,
+    from: `"BET420" <${MAIL_FROM_ADDRESS}>`,
     to: email,
     subject: 'BET420 - পাসওয়ার্ড রিসেট',
     html: `
@@ -57,7 +76,7 @@ async function sendPasswordReset(email, resetUrl) {
         <p style="text-align:center;margin:24px 0">
           <a href="${resetUrl}" style="background:#e53e3e;color:#fff;text-decoration:none;padding:12px 28px;border-radius:8px;font-weight:bold;display:inline-block">পাসওয়ার্ড রিসেট করুন</a>
         </p>
-        <p style="font-size:13px;color:#666">এই লিঙ্কটি ১ ঘণ্টার জন্য কার্যকর থাকবে। আপনি যদি এই অনুরোধ না করে থাকেন, তাহলে এই ইমেইলটি উপেক্ষা করুন — আপনার পাসওয়ার্ড অপরিবর্তিত থাকবে।</p>
+        <p style="font-size:13px;color:#666">এই লিঙ্কটি মাত্র ${bnMinutes} মিনিট কার্যকর থাকবে এবং একবারই ব্যবহার করা যাবে। আপনি যদি এই অনুরোধ না করে থাকেন, তাহলে এই ইমেইলটি উপেক্ষা করুন — আপনার পাসওয়ার্ড অপরিবর্তিত থাকবে।</p>
       </div>
     `
   });
@@ -65,7 +84,7 @@ async function sendPasswordReset(email, resetUrl) {
 
 async function sendVerificationEmail(email, verifyUrl) {
   await sendMailGuarded({
-    from: `"BET420" <${process.env.EMAIL_USER}>`,
+    from: `"BET420" <${MAIL_FROM_ADDRESS}>`,
     to: email,
     subject: 'BET420 - আপনার ইমেইল ভেরিফাই করুন',
     html: `
@@ -84,7 +103,7 @@ async function sendVerificationEmail(email, verifyUrl) {
 async function sendNewDeviceAlert(email, { username, deviceName, ip, location, time }) {
   const timeStr = new Date(time).toLocaleString('bn-BD', { dateStyle: 'medium', timeStyle: 'short' });
   await sendMailGuarded({
-    from: `"BET420" <${process.env.EMAIL_USER}>`,
+    from: `"BET420" <${MAIL_FROM_ADDRESS}>`,
     to: email,
     subject: 'BET420 - নতুন ডিভাইস থেকে লগইন শনাক্ত হয়েছে',
     html: `

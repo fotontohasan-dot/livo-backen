@@ -144,6 +144,9 @@ describe('Password recovery — token lifecycle', () => {
 
     const expiry = await pool.query('SELECT reset_token_expiry FROM users WHERE id = $1', [userId]);
     expect(new Date(expiry.rows[0].reset_token_expiry).getTime()).toBeGreaterThan(Date.now());
+    // ডিফল্ট মেয়াদ ১৫ মিনিট — ১ ঘণ্টা নয় (পুরনো/চুরি হওয়া লিংক দ্রুত অকেজো হয়)
+    expect(new Date(expiry.rows[0].reset_token_expiry).getTime()).toBeLessThanOrEqual(Date.now() + 15 * 60 * 1000 + 5000);
+    expect(new Date(expiry.rows[0].reset_token_expiry).getTime()).toBeGreaterThan(Date.now() + 14 * 60 * 1000);
 
     const page = await getCsrfAgent(`/reset-password/${token}`);
     const res = await page.agent
