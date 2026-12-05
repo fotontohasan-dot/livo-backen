@@ -47,6 +47,12 @@ global.__bet420Server = server; // গ্রেসফুল শাটডাউ�
 // তখন `secure` কুকি কখনো সেট হয় না এবং ব্যবহারকারী প্রতিবার লগআউট দেখে।
 app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS || 1));
 
+// ==================== অ্যাপ-স্তরের ফায়ারওয়াল (middleware/edgeFirewall.js) ====================
+// .env/.git/সোর্স ফাইল/wp-admin/*.php/পাথ-ট্র্যাভার্সাল ইত্যাদি প্রোব সাথে সাথে 404;
+// বারবার প্রোব করা IP সাময়িক ব্লক। trust proxy-র পরে, যাতে req.ip আসল ক্লায়েন্ট IP হয়;
+// সব রুট ও static-এর আগে, যাতে প্রোব কোনো রুট পর্যন্ত পৌঁছায়ই না।
+app.use(require('./middleware/edgeFirewall').createEdgeFirewall());
+
 // CANONICAL_HOST (যেমন bet420.net) সেট করা থাকলে অন্য হোস্ট (যেমন livo-backen.onrender.com) থেকে
 // আসা GET পেজ রিকোয়েস্ট ওই হোস্টে রিডাইরেক্ট হয়। কুকি ডোমেইন-ভিত্তিক, তাই দুই ডোমেইনে
 // আলাদা লগইন/১৮+ কুকি থাকত — ইউজার ডোমেইন বদলালেই "লগআউট" ও বারবার ১৮+ পপআপ দেখত।
@@ -121,6 +127,12 @@ app.use((req, res, next) => {
 // রেন্ডার করা প্রতিটা HTML-এ স্থানীয় /js/*.js ও /css/*.css রেফারেন্সে ?v=<ডিপ্লয় ভার্সন> বসানো।
 // আগে এগুলো ৩০ দিনের immutable ক্যাশে ছিল আর URL বদলাত না — ফলে ডিপ্লয়ের পরও ব্রাউজার
 // পুরনো JS চালাত। ভিউ ফাইলে হাত না দিয়ে এখানে কেন্দ্রীয়ভাবে করা হয়েছে।
+const { stripHtmlComments } = require('./utils/stripHtmlComments');
+// প্রোডাকশনে রেন্ডার করা HTML থেকে ডেভেলপার-কমেন্ট সরানো (utils/stripHtmlComments.js)।
+// STRIP_HTML_COMMENTS=true/false দিয়ে যেকোনো পরিবেশে জোর করে চালু/বন্ধ।
+const STRIP_HTML_COMMENTS = process.env.STRIP_HTML_COMMENTS
+  ? process.env.STRIP_HTML_COMMENTS === 'true'
+  : process.env.NODE_ENV === 'production';
 const LOCAL_ASSET_RE = /(<(?:script|link)\b[^>]*?\b(?:src|href)=")(\/(?:js|css)\/[^"?]+\.(?:js|css))(")/g;
 app.use((req, res, next) => {
   const origRender = res.render;
@@ -131,9 +143,10 @@ app.use((req, res, next) => {
     const self = this;
     return origRender.call(this, view, opts, function (err, html) {
       if (err) return cb ? cb(err) : req.next(err);
-      const out = typeof html === 'string'
+      let out = typeof html === 'string'
         ? html.replace(LOCAL_ASSET_RE, '$1$2?v=' + encodeURIComponent(ASSET_VERSION) + '$3')
         : html;
+      if (STRIP_HTML_COMMENTS) out = stripHtmlComments(out);
       if (cb) return cb(null, out);
       return self.send(out);
     });
@@ -141,7 +154,17 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.static(path.join(__dirname, 'public'), {
+// ==================== প্রোডাকশনে অবফাসকেটেড ক্লায়েন্ট JS ====================
+// scripts/buildClientJs.js (npm run build) public/js/** ও public/pwa.js-এর মিনিফাই +
+// অবফাসকেট করা কপি build/public-এ রাখে। প্রোডাকশনে /js/* ও /pwa.js আগে সেখান
+// থেকে সার্ভ হয় — ব্রাউজারে কখনো কমেন্টসহ পড়ার-যোগ্য সোর্স যায় না। বিল্ড না থাকলে
+// (বা কোনো ফাইল বিল্ডে বাদ পড়লে) নিচের সাধারণ public/ static-এ fallback।
+// SERVE_BUILT_JS=true/false দিয়ে যেকোনো পরিবেশে জোর করে চালু/বন্ধ করা যায়।
+const BUILT_PUBLIC_DIR = path.join(__dirname, 'build', 'public');
+const SERVE_BUILT_JS = process.env.SERVE_BUILT_JS
+  ? process.env.SERVE_BUILT_JS === 'true'
+  : process.env.NODE_ENV === 'production';
+const publicStaticOptions = {
   maxAge: '30d',
   etag: true,
   immutable: true,
@@ -160,7 +183,11 @@ app.use(express.static(path.join(__dirname, 'public'), {
       res.setHeader('Cache-Control', 'no-cache');
     }
   }
-}));
+};
+if (SERVE_BUILT_JS && fs.existsSync(BUILT_PUBLIC_DIR)) {
+  app.use(express.static(BUILT_PUBLIC_DIR, { ...publicStaticOptions, index: false }));
+}
+app.use(express.static(path.join(__dirname, 'public'), publicStaticOptions));
 
 const cspDirectives = {
   defaultSrc: ["'self'"],
@@ -558,7 +585,11 @@ app.use(generalLimiter);
 // service-worker.js স্ট্যাটিক ফাইল হিসেবে সার্ভ করলে CACHE_NAME-এ ডিপ্লয় ভার্সন
 // বসানো যায় না। তাই এখানে ফাইলটা পড়ে প্লেসহোল্ডার প্রতিস্থাপন করা হয়।
 // SW ফাইল নিজে কখনো ক্যাশ করা হয় না — নাহলে নতুন SW কখনো ইনস্টল হতো না।
-const swPath = path.join(__dirname, 'assets', 'service-worker.js');
+// প্রোডাকশনে মিনিফাই করা কপি (scripts/buildClientJs.js), না থাকলে আসল সোর্স
+const swBuiltPath = path.join(__dirname, 'build', 'assets', 'service-worker.js');
+const swPath = (SERVE_BUILT_JS && fs.existsSync(swBuiltPath))
+  ? swBuiltPath
+  : path.join(__dirname, 'assets', 'service-worker.js');
 app.get('/service-worker.js', (req, res) => {
   fs.readFile(swPath, 'utf8', (err, source) => {
     if (err) return res.status(404).end();
