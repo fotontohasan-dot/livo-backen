@@ -3831,5 +3831,13 @@
   "ps_img_alt": "Promotional banner {n}",
   "ann_ticker_1": "📢 Welcome to BET420! 🌟",
   "ann_ticker_2": "🎉 Mystery bonus worth 500 crore taka! 🎁",
-  "ann_ticker_3": "👥 Refer a friend and earn ৳500 for every invite! 💰"
+  "ann_ticker_3": "👥 Refer a friend and earn ৳500 for every invite! 💰",
+  "admin_2fa_stepup_label": "2FA code (authenticator app)",
+  "admin_2fa_stepup_placeholder": "6-digit code",
+  "admin_2fa_stepup_hint": "To add, change, enable/disable or delete any number (bKash, Nagad, Rocket and all others), enter the 6-digit code from the same authenticator app you use for admin login (or a backup code). Each code works only once — wait for a new code in the app before the next action.",
+  "admin_2fa_stepup_required": "Enter your 2FA code before adding, changing or deleting a number.",
+  "admin_2fa_stepup_invalid": "The 2FA code is incorrect or expired. Enter the current code from your authenticator app.",
+  "admin_2fa_stepup_replay": "This 2FA code was already used. Wait for a new code in your app (up to 30 seconds) and try again.",
+  "admin_2fa_stepup_not_enrolled": "Two-factor authentication must be enabled on your account for this action. Enable it at /admin/2fa/setup first.",
+  "admin_2fa_stepup_rate_limited": "Too many wrong 2FA codes. Please try again in 15 minutes."
 }
