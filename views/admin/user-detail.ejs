@@ -212,14 +212,17 @@ const banColor = u.is_banned ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-red-6
             <div class="space-y-3">
                 <form method="POST" action="/admin/users/${u.id}/coins/add" class="flex gap-2">
                     <input type="number" name="amount" placeholder="${t('dep_col_amount')}" required class="flex-1 border px-3 py-2.5 rounded-xl text-sm">
+                    <input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 ${t('admin_2fa_stepup_placeholder')}" aria-label="2FA" class="w-28 border px-3 py-2.5 rounded-xl text-sm font-mono">
                     <button type="submit" class="px-4 bg-emerald-600 text-white rounded-xl text-sm font-semibold">+ ${t('aud_add')}</button>
                 </form>
                 <form method="POST" action="/admin/users/${u.id}/coins/remove" class="flex gap-2">
                     <input type="number" name="amount" placeholder="${t('dep_col_amount')}" required class="flex-1 border px-3 py-2.5 rounded-xl text-sm">
+                    <input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 ${t('admin_2fa_stepup_placeholder')}" aria-label="2FA" class="w-28 border px-3 py-2.5 rounded-xl text-sm font-mono">
                     <button type="submit" class="px-4 bg-orange-500 text-white rounded-xl text-sm font-semibold">− ${t('aud_subtract')}</button>
                 </form>
                 <form method="POST" action="/admin/users/${u.id}/freebet" class="flex gap-2">
                     <input type="number" name="amount" placeholder="${t('aud_free_bet')}" required class="flex-1 border px-3 py-2.5 rounded-xl text-sm">
+                    <input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 ${t('admin_2fa_stepup_placeholder')}" aria-label="2FA" class="w-28 border px-3 py-2.5 rounded-xl text-sm font-mono">
                     <button type="submit" class="px-4 bg-blue-600 text-white rounded-xl text-sm font-semibold">🎁</button>
                 </form>
                 <form method="POST" action="/admin/users/${u.id}/ban" data-confirm="${banLabel} ${t('aud_confirm_suffix')}">

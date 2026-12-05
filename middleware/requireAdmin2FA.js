@@ -55,9 +55,18 @@ const admin2FAStepUpLimiter = rateLimit({
   store: new RedisRateLimitStore('rl:admin2fastepup:')
 });
 
+// redirectTo: স্থির পাথ, অথবা (req) => পাথ (যেমন নির্দিষ্ট ইউজারের পেজে ফেরা)।
+// শুধু সাইটের ভেতরের '/...' পাথ গ্রহণযোগ্য — open redirect নয়।
+function resolveRedirect(redirectTo, req) {
+  let target = typeof redirectTo === 'function' ? redirectTo(req) : redirectTo;
+  target = String(target || '/admin');
+  if (!target.startsWith('/') || target.startsWith('//') || target.startsWith('/\\')) return '/admin';
+  return target;
+}
+
 function requireAdmin2FA({ action, redirectTo }) {
   const setRedirect = (req, res, next) => {
-    req.stepUp2faRedirect = redirectTo;
+    req.stepUp2faRedirect = resolveRedirect(redirectTo, req);
     next();
   };
 
@@ -98,10 +107,10 @@ function requireAdmin2FA({ action, redirectTo }) {
       });
     } catch (e) { /* অডিট ব্যর্থ হলেও fail-closed থাকবে */ }
     flashError(req, REASON_MESSAGE_KEY[result.reason] || 'admin_2fa_stepup_invalid');
-    return res.redirect(redirectTo);
+    return res.redirect(req.stepUp2faRedirect || resolveRedirect(redirectTo, req));
   };
 
   return [setRedirect, admin2FAStepUpLimiter, verify];
 }
 
-module.exports = { requireAdmin2FA, admin2FAStepUpLimiter };
+module.exports = { requireAdmin2FA, admin2FAStepUpLimiter, resolveRedirect };
