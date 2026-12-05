@@ -221,6 +221,9 @@ async function startServer(opts = {}) {
       console.log('✅ Worker schema ready (কোনো migration চালানো হয়নি)');
     }
 
+    // Provider credentials saved in the admin panel → process.env (before any casino sync)
+    { const ps = require('./services/providerSettings'); await ps.load(); ps.startAutoRefresh(); }
+
     if (runsWeb(role)) {
       const app = loadApp();
       const server = app.httpServer;
