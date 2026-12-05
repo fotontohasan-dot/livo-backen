@@ -50,7 +50,7 @@ describe('ফায়ারওয়াল — প্রোব শনাক্�
     for (const url of ['/.env', '/.git/config', '/package.json', '/routes/payment.js', '/wp-login.php']) {
       const res = await request(app).get(url);
       expect(res.status).toBe(404);
-      expect(res.text).toBe('Not Found');
+      expect(res.text).toBe('');
     }
     // স্বাভাবিক পেজ ও অ্যাসেট চলে
     expect((await request(app).get('/health')).status).toBe(200);

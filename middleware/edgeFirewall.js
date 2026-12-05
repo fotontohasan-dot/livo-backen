@@ -126,7 +126,7 @@ function createEdgeFirewall(opts = {}) {
 
     if (banEnabled && !NEVER_BAN_RE.test(pathOnly) && await isBanned(ip)) {
       res.set('Connection', 'close');
-      return res.status(403).type('text/plain').send('Forbidden');
+      return res.status(403).end();
     }
 
     const reason = classifyProbe(req);
@@ -136,7 +136,8 @@ function createEdgeFirewall(opts = {}) {
       const strikes = await addStrike(ip);
       if (strikes === strikeLimit) await ban(ip, reason, req);
     }
-    return res.status(404).type('text/plain').send('Not Found');
+    // খালি 404 — অ্যাপের অন্য 404-গুলোর মতোই, স্ক্যানার কিছুই আলাদা করে চিনতে পারে না
+    return res.status(404).end();
   };
 }
 
