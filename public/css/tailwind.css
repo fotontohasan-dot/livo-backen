@@ -2097,6 +2097,9 @@
   .focus\:ring-blue-500:focus {
     --tw-ring-color: var(--color-blue-500);
   }
+  .focus\:ring-indigo-200:focus {
+    --tw-ring-color: var(--color-indigo-200);
+  }
   .focus\:outline-none:focus {
     --tw-outline-style: none;
     outline-style: none;

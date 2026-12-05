@@ -90,6 +90,9 @@ async function startWorker() {
     const { ensureCriticalTables } = require('./services/ensureCriticalTables');
     await ensureCriticalTables();
 
+    // Provider credentials saved in the admin panel → process.env (before any casino sync)
+    { const ps = require('./services/providerSettings'); await ps.load(); ps.startAutoRefresh(); }
+
     // Step 3: heartbeat — env-presence ফ্ল্যাগ (শুধু true/false), boot সময় ও breaker অবস্থা DB-তে; অ্যাডমিন Integrations পেজ পড়ে
     require('./services/integrationStatus').startHeartbeat('worker');
 
