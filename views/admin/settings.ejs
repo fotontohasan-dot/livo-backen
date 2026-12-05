@@ -22,7 +22,8 @@ function adminRow(a, currentAdminId) {
     '<td class="px-4 py-3 text-xs text-slate-500">' + new Date(a.created_at).toLocaleDateString('en-US') + '</td>' +
     '<td class="px-4 py-3 text-center">' + (isSelf
       ? '<span class="text-xs text-slate-500">' + t("adms_you") + '</span>'
-      : '<form method="POST" action="/admin/settings/admins/' + a.id + '/demote" data-confirm="' + t("adms_demote_confirm") + '">' +
+      : '<form method="POST" action="/admin/settings/admins/' + a.id + '/demote" data-confirm="' + t("adms_demote_confirm") + '" class="flex gap-1 justify-center">' +
+          '<input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 2FA" aria-label="2FA" class="w-20 border px-2 py-1 rounded-lg text-xs font-mono">' +
           '<button type="submit" class="px-3 py-1.5 text-xs bg-red-100 text-red-600 rounded-xl font-semibold">Remove Admin</button></form>') +
     '</td></tr>';
 }
@@ -137,6 +138,7 @@ function adminRow(a, currentAdminId) {
         <h3 class="font-semibold text-slate-800 mb-4">${t('adms_admin_list')}</h3>
         <form method="POST" action="/admin/settings/admins/promote" class="flex gap-2 mb-4">
             <input type="text" name="username" placeholder="${t('adms_add_placeholder')}" required class="flex-1 border px-4 py-2.5 rounded-2xl text-sm">
+            <input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 ${t('admin_2fa_stepup_placeholder')}" aria-label="2FA" class="w-32 border px-3 py-2.5 rounded-2xl text-sm font-mono">
             <button type="submit" class="px-5 bg-slate-800 text-white rounded-2xl text-sm font-semibold">Promote</button>
         </form>
         <div class="overflow-x-auto">
