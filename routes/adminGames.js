@@ -370,6 +370,60 @@ router.get('/providers', rbac.requirePermission('games_manage'), async (req, res
   }
 });
 
+// ==================== /admin/games/providers/setup ====================
+// DB Live / Panda Sports / DB eSports / DB Slots credentials from the admin panel
+// (services/providerSettings.js). After saving, every provider that is now fully
+// configured is synced at once so its games show up in the lobby.
+router.get('/providers/setup', rbac.requirePermission('settings_edit'), (req, res) => {
+  const providerSettings = require('../services/providerSettings');
+  res.render('admin/gameProviderSetup', {
+    providers: providerSettings.view(),
+    success: req.flash('success'),
+    error: req.flash('error'),
+    active: 'games'
+  });
+});
+
+router.post('/providers/setup', rbac.requirePermission('settings_edit'), async (req, res) => {
+  const providerSettings = require('../services/providerSettings');
+  try {
+    const out = await providerSettings.saveFromForm(req.body || {}, req.session.user.id);
+    if (out.errors.length) {
+      out.errors.forEach((e) => req.flash('error', e));
+      return res.redirect('/admin/games/providers/setup');
+    }
+    if (!out.changed.length) {
+      req.flash('success', 'Nothing changed.');
+      return res.redirect('/admin/games/providers/setup');
+    }
+    await logAdminAction(
+      req.session.user.id, req.session.user.username,
+      'PROVIDER_SETTINGS_UPDATE', `Provider settings changed: ${out.changed.join(', ')}`, req.ip
+    );
+
+    const { syncAll } = require('../services/casinoGameSync');
+    const notes = [];
+    for (const id of out.providers) {
+      const problems = providerSettings.providerProblems(id);
+      if (problems.length) { notes.push(`${id}: saved, still off — ${problems[0]}`); continue; }
+      try {
+        const r = await syncAll(id);
+        const res0 = (r.results || [])[0];
+        notes.push(res0 && res0.status === 'success'
+          ? `${id}: live — ${res0.added} games added, ${res0.updated} updated`
+          : `${id}: saved, game sync failed${res0 && res0.error ? ` (${String(res0.error).slice(0, 160)})` : ''}`);
+      } catch (e) {
+        notes.push(`${id}: saved, game sync failed (${String(e.message).slice(0, 160)})`);
+      }
+    }
+    req.flash('success', `Saved. ${notes.join(' | ')}`);
+  } catch (err) {
+    console.error('provider setup save error:', err && err.stack ? err.stack : err);
+    req.flash('error', publicMessage(err, 'Could not save provider settings'));
+  }
+  res.redirect('/admin/games/providers/setup');
+});
+
 // ==================== POST /admin/games/sync ====================
 // ম্যানুয়াল sync। ইচ্ছাকৃতভাবে await করা হয় — অ্যাডমিন বোতাম চাপার পর
 // ফলাফল দেখতে চান; ব্যাকগ্রাউন্ডে ছেড়ে দিলে "কিছু হলো কি না" বোঝা যেত না।
