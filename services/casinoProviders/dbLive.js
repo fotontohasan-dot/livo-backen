@@ -63,6 +63,7 @@ function parseGameId(id) {
 module.exports = {
   name: NAME,
   launchMode: 'redirect',
+  integrationEnv: ['DB_LIVE_API_URL', 'DB_LIVE_MERCHANT_CODE', 'DB_LIVE_SECRET_KEY', 'DB_LIVE_MD5_KEY'],
 
   isEnabled() {
     return api.isConfigured() && String(process.env.DB_LIVE_LOBBY_ENABLED || 'true') !== 'false';

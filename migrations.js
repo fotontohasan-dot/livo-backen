@@ -3036,6 +3036,9 @@ async function applyMigrations(pool) {
     // ==================== Live Casino (Live Client Dock API, transfer wallet) ====================
     await require('./migrations/liveCasino').applyLiveCasinoMigrations(pool);
 
+    // ==================== DB Gaming: Panda Sports / DB eSports / DB Slots (transfer wallet) ====================
+    await require('./migrations/dbGaming').applyDbGamingMigrations(pool);
+
   } catch (err) {
     // PHASE 2 fix: আগে error গিলে ফেলা হত, ফলে caller (server.js) migration
     // ব্যর্থ হওয়ার পরেও "migration done" ছাপত এবং broken schema নিয়ে listen করত।

@@ -22,9 +22,13 @@
 const mockCasino = require('./mockCasino');
 const dbGames = require('./dbGames');
 const dbLive = require('./dbLive');
+// DB Gaming family (transfer wallet, services/dbGaming): sportsbook, esports, slots
+const pandaSports = require('./pandaSports');
+const dbEsports = require('./dbEsports');
+const dbSlots = require('./dbSlots');
 
-// _template.js ইচ্ছাকৃতভাবে এখানে নেই — ওটা কপি করার নমুনা, চালানোর জন্য নয়।
-const ADAPTERS = [mockCasino, dbGames, dbLive];
+// _template.js ও dbGamingAdapter.js ইচ্ছাকৃতভাবে এখানে নেই — ওগুলো নমুনা/ফ্যাক্টরি, চালানোর জন্য নয়।
+const ADAPTERS = [mockCasino, dbGames, dbLive, pandaSports, dbEsports, dbSlots];
 
 function allowList() {
   return (process.env.CASINO_PROVIDERS || '')

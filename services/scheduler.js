@@ -269,6 +269,34 @@ function buildJobDefinitions() {
       }
     },
 
+    dbg_transfer_resolver: {
+      label: 'DB Gaming Transfer Resolver',
+      description: 'Panda Sports / DB eSports / DB Slots deposit-withdraw যেগুলোর ফল অনিশ্চিত — transfer query দিয়ে যাচাই করে success/refund/manual_review (services/dbGaming/wallet.js)',
+      defaultIntervalMs: 30 * SEC,
+      defaultEnabled: true,
+      maxRetries: 0,
+      handler: async () => {
+        const out = await require('../workers/dbGamingSync').resolvePendingTransfers();
+        if (out.skipped) return 'DB Gaming প্রোভাইডার কনফিগার করা নেই — কিছু করা হয়নি';
+        return `checked ${out.checked}: success ${out.success}, refunded ${out.refunded}, failed ${out.failed}, unknown ${out.unknown}, manual_review ${out.manual_review}`;
+      }
+    },
+
+    dbg_bet_sync: {
+      label: 'DB Gaming Bet Sync',
+      description: 'Panda Sports / DB eSports / DB Slots বেট রেকর্ড sync এবং settled বেটের turnover/VIP/cashback একবার করে প্রয়োগ (workers/dbGamingSync.js)',
+      defaultIntervalMs: (Number(process.env.DB_GAMING_SYNC_INTERVAL_SECONDS) || 120) * SEC,
+      defaultEnabled: true,
+      maxRetries: 1,
+      handler: async () => {
+        const w = require('../workers/dbGamingSync');
+        const bets = await w.syncBetRecords();
+        if (bets.skipped) return 'DB Gaming প্রোভাইডার কনফিগার করা নেই — কিছু করা হয়নি';
+        const fx = await w.applyBetEffects();
+        return bets.results.map((r) => (r.error ? `${r.provider}: error ${r.error}` : r.skipped ? `${r.provider}: ${r.reason}` : `${r.provider}: ${r.fetched} records (${r.inserted} new)`)).join('; ') + `; effects ${fx.applied}`;
+      }
+    },
+
     system_health_check: {
       label: 'System Health Check',
       description: 'DB/Redis/Queue/Email চেক করে; overall status "error" হলে Telegram-এ অ্যাডমিনকে সতর্ক করে',

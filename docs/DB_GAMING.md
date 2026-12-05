@@ -1,0 +1,71 @@
+# DB Gaming — Panda Sports, DB eSports, DB Slots (Duobao / "DZ")
+
+DB Live Casino-র আলাদা, আগে থেকে সম্পূর্ণ স্ট্যাক আছে (`docs/LIVE_CASINO.md`)। এই নথি বাকি তিনটা DB প্রোডাক্টের।
+
+| প্রোভাইডার | id | env প্রিফিক্স | লবি ক্যাটাগরি | কার্ড |
+|---|---|---|---|---|
+| Panda Sports | `panda-sports` | `PANDA_SPORTS_` | sports | একটা লবি কার্ড |
+| DB eSports | `db-esports` | `DB_ESPORTS_` | esports | একটা লবি কার্ড |
+| DB Slots (DB Duobao Electronics) | `db-slots` | `DB_SLOTS_` | slots | প্রতি গেমে একটা (গেম-লিস্ট API বা `DB_SLOTS_GAMES`) |
+
+## কাঠামো
+
+```
+services/dbGaming/definitions.js   প্রোভাইডার-ভিত্তিক path, প্যারামিটার নাম (⚠️ UNVERIFIED ডিফল্ট)
+services/dbGaming/config.js        env পড়া, problems/warnings, parent-code গার্ড
+services/dbGaming/signer.js        ৬টা সাইন পদ্ধতি (<P>_SIGN_MODE)
+services/dbGaming/client.js        সাইন করা HTTP কল, ফলাফল ব্যাখ্যা, টাকার কলে "uncertain" নিয়ম
+services/dbGaming/wallet.js        ট্রান্সফার ওয়ালেট (DB Live-এর একই সোনালি নিয়ম)
+services/dbGaming/index.js         launch / sweep / balances / health / resolver
+services/casinoProviders/{pandaSports,dbEsports,dbSlots}.js   লবি অ্যাডাপ্টার (dbGamingAdapter.js ফ্যাক্টরি)
+workers/dbGamingSync.js            বেট রেকর্ড sync + turnover/VIP/cashback ইফেক্ট + ট্রান্সফার যাচাই
+routes/dbGaming.js                 /api/db-gaming  (প্লেয়ার)
+routes/dbGamingAdmin.js            /api/admin/db-gaming  (অ্যাডমিন, অন্যদের কাছে 404)
+public/js/db-gaming-return.js      গেম থেকে ফিরলে ব্যালেন্স মেইন ওয়ালেটে ফেরত
+migrations/db_gaming.sql           dbg_accounts, dbg_transfers, dbg_bet_records, dbg_sync_state
+```
+
+## টাকার প্রবাহ (ট্রান্সফার ওয়ালেট)
+
+1. লঞ্চ → প্লেয়ার রেজিস্টার (একবার) → মেইন ওয়ালেটের পুরো ব্যালেন্স প্রোভাইডারে (`<P>_AUTO_TRANSFER=all`) → গেম URL → প্রোভাইডারের পেজে redirect।
+2. ডিপোজিট: আগে লোকাল ডেবিট + `pending` সারি (এক ট্রানজেকশনে), তারপর API কল।
+3. উইথড্র: প্রোভাইডার নিশ্চিত করলে তবেই মেইন ওয়ালেটে ক্রেডিট।
+4. অনিশ্চিত উত্তর (timeout, 5xx, অচেনা কোড) → `unknown` → `dbg_transfer_resolver` (৩০ সেকেন্ড পরপর) transfer query দিয়ে যাচাই → success / refund / `manual_review` (Telegram সতর্কবার্তা)।
+5. ফিরে এলে (`/games?from=<id>`) বা লবি/ওয়ালেট পেজে এলে sweep — পুরো ব্যালেন্স মেইন ওয়ালেটে।
+
+লেজার টাইপ: `dbg_transfer_in` (−), `dbg_refund` (+), `dbg_transfer_out` (+)।
+
+## চালু করা
+
+1. env বসান (`.env.example`-এর "DB Gaming" সেকশন): `<P>_API_URL`, `<P>_MERCHANT_CODE`, `<P>_SECRET_KEY`, `<P>_CURRENCY`।
+2. সার্ভারের outbound IP প্রোভাইডারকে whitelist করতে দিন (হেলথ চেকে `egressIp`)।
+3. হেলথ চেক: `GET /api/admin/db-gaming/<id>/health` — `config.problems` খালি, `signedCall.ok` সত্য হওয়া চাই। `sampleRequest` দেখায় ঠিক কী পাঠানো হচ্ছে (সাইন মাস্ক করা) — API ডকের সাথে মিলিয়ে নিন।
+4. মিললে `<P>_SIGN_VERIFIED=true`।
+
+## ⚠️ যা এখনো ডক দেখে মেলাতে হবে
+
+API ডকুমেন্টগুলো (api-doc-2.dbsporxxxw1box.com, doc.p4x6n.com, Duobao Google Drive) কোড লেখার সময় খোলা যায়নি। তাই নিচেরগুলো ডিফল্ট অনুমান — কোড না বদলেই env দিয়ে ঠিক করা যায়:
+
+- সাইন পদ্ধতি: `<P>_SIGN_MODE`, `<P>_SIGN_CASE`, `<P>_SIGN_FIELD`
+- এন্ডপয়েন্ট: `<P>_PATH_REGISTER|LOGIN|BALANCE|DEPOSIT|WITHDRAW|TRANSFER_QUERY|GAMES|BET_RECORDS`
+- প্যারামিটারের নাম: `<P>_FIELD_ACCOUNT|AMOUNT|ORDER_NO|…`
+- কোড: `<P>_SUCCESS_CODES`, `<P>_EXISTS_CODES`, `<P>_REJECTED_CODES`, `<P>_NOT_FOUND_CODES`, `<P>_TRANSFER_SUCCESS_STATUSES`
+
+ডক পাওয়া গেলে ডিফল্টগুলো `services/dbGaming/definitions.js`-এ বসিয়ে দেওয়া ভালো।
+
+## অ্যাডমিন এন্ডপয়েন্ট
+
+| | |
+|---|---|
+| `GET /api/admin/db-gaming/status` | তিনটার কনফিগ অবস্থা |
+| `GET /api/admin/db-gaming/<id>/health` | পূর্ণ ডায়াগনস্টিক |
+| `GET /api/admin/db-gaming/transfers?status=unknown,manual_review` | আটকে থাকা ট্রান্সফার |
+| `POST /api/admin/db-gaming/transfers/<id>/check` | এখনই আবার যাচাই |
+| `POST /api/admin/db-gaming/transfers/<id>/resolve` `{ "outcome": "success" \| "failed" }` | হাতে সিদ্ধান্ত (অডিট লগ হয়) |
+
+## টেস্ট
+
+```bash
+npx jest tests/unit/dbGamingClient.test.js tests/integration/dbGamingWallet.test.js tests/integration/dbGamingRoutes.test.js
+```
+ইন্টিগ্রেশন টেস্ট আসল Postgres ও একটা নকল প্রোভাইডার (প্রতিটা রিকোয়েস্টের সাইন যাচাই করে) ব্যবহার করে।

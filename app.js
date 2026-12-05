@@ -1131,6 +1131,9 @@ app.use('/api/admin/feed-update', require('./routes/feedIngest'));
 app.use('/api/live-casino', require('./routes/liveCasinoRoutes'));
 // DB Live admin diagnostics (signature, reachability, sub-merchant status). 404 for non-admins.
 app.use('/api/admin/db-live', require('./middleware/auth').isAdminOrNotFound, require('./routes/dbLiveAdmin'));
+// DB Gaming — Panda Sports / DB eSports / DB Slots (transfer wallet). Before the generic /api router.
+app.use('/api/db-gaming', require('./routes/dbGaming'));
+app.use('/api/admin/db-gaming', require('./middleware/auth').isAdminOrNotFound, require('./routes/dbGamingAdmin'));
 app.use('/api', require('./routes/api'));
 // ==================== OpenAPI / Swagger UI ====================
 const swaggerUi = require('swagger-ui-express');

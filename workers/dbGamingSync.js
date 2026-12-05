@@ -1,0 +1,190 @@
+// workers/dbGamingSync.js
+// ---------------------------------------------------------------------------
+// DB Gaming (Panda Sports, DB eSports, DB Slots) background work:
+//
+//   syncBetRecords()           pull settled bet records window by window (cursor per
+//                              provider in dbg_sync_state), upsert by (provider, bet_id)
+//   applyBetEffects()          settled, not-void bets → turnover / VIP / cashback / referral
+//                              exactly once (effects_applied_at guard) via the existing
+//                              'provider_wallet_effects' queue job
+//   resolvePendingTransfers()  verify uncertain deposits/withdrawals (services/dbGaming)
+//
+// Scheduled by services/scheduler.js (jobs dbg_transfer_resolver, dbg_bet_sync).
+// Record field names are UNVERIFIED — a tolerant extractor tries the usual names; anything
+// that cannot be mapped is still stored in `raw` for audit.
+// ---------------------------------------------------------------------------
+
+const { pool } = require('../db');
+const dbGaming = require('../services/dbGaming');
+const client = require('../services/dbGaming/client');
+const { readConfig } = require('../services/dbGaming/config');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const pick = (rec, keys) => client.firstDeep(rec, keys);
+const numOrNull = (v) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+
+function tzMinutes(tz) {
+  const m = /^([+-])(\d{2}):?(\d{2})$/.exec(String(tz || '+08:00'));
+  return m ? (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : 480;
+}
+
+function formatTime(date, cfg) {
+  const fmt = (process.env[`${cfg.envPrefix}_SYNC_TIME_FORMAT`] || 'datetime').toLowerCase();
+  if (fmt === 'ms') return date.getTime();
+  if (fmt === 's') return Math.floor(date.getTime() / 1000);
+  const d = new Date(date.getTime() + tzMinutes(cfg.providerTz) * 60000);
+  return d.toISOString().slice(0, 19).replace('T', ' ');
+}
+
+function parseTime(v, cfg) {
+  if (v === undefined || v === null || v === '') return null;
+  if (typeof v === 'number' || /^\d{10,13}$/.test(String(v))) {
+    const n = Number(v);
+    return new Date(n < 1e12 ? n * 1000 : n);
+  }
+  const s = String(v).trim();
+  if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) { const d = new Date(s); return isNaN(d) ? null : d; }
+  const d = new Date(`${s.replace(' ', 'T')}${cfg.providerTz}`);
+  return isNaN(d) ? null : d;
+}
+
+/** provider record → our row (amounts in BDT). Exported for tests. */
+function normalizeRecord(rec, cfg) {
+  const betId = pick(rec, ['orderId', 'betId', 'orderNo', 'betOrderNo', 'billNo', 'id']);
+  if (betId === undefined) return null;
+  const loginName = pick(rec, [cfg.fields.account, 'userName', 'username', 'loginName', 'playerName', 'account', 'memberName']);
+  const bet = numOrNull(pick(rec, ['betAmount', 'betMoney', 'stake', 'amount']));
+  const valid = numOrNull(pick(rec, ['validBetAmount', 'validAmount', 'validBet', 'effectiveBet', 'effectiveAmount']));
+  let payout = numOrNull(pick(rec, ['payoutAmount', 'payout', 'winAmount', 'prize', 'returnAmount', 'settleAmount']));
+  let net = numOrNull(pick(rec, ['netAmount', 'winLoss', 'winLose', 'netWin', 'profit', 'profitAmount']));
+  if (net === null && payout !== null && bet !== null) net = payout - bet;
+  if (payout === null && net !== null && bet !== null) payout = bet + net;
+  const status = pick(rec, ['betStatus', 'settleStatus', 'orderStatus', 'status']);
+  const st = status === undefined ? '' : String(status).toLowerCase();
+  const isVoid = cfg.betVoidStatuses.map((s) => s.toLowerCase()).includes(st);
+  const isSettled = isVoid || cfg.betSettledStatuses.map((s) => s.toLowerCase()).includes(st);
+  const toBdt = (v) => (v === null ? null : Math.round((cfg.rate === 1 ? v : v / cfg.rate) * 100) / 100);
+  return {
+    betId: String(betId).slice(0, 100),
+    loginName: loginName === undefined ? null : String(loginName).slice(0, 50),
+    gameId: (() => { const g = pick(rec, ['gameId', 'gameCode', 'gameType', 'gameName']); return g === undefined ? null : String(g).slice(0, 100); })(),
+    betAmount: toBdt(bet),
+    validBetAmount: toBdt(valid !== null ? valid : bet),
+    payoutAmount: toBdt(payout),
+    netAmount: toBdt(net),
+    status: st.slice(0, 30) || null,
+    isSettled,
+    isVoid,
+    betTime: parseTime(pick(rec, ['betTime', 'createTime', 'createdAt', 'orderTime']), cfg),
+    settleTime: parseTime(pick(rec, ['settleTime', 'updateTime', 'settledAt', 'payoutTime']), cfg),
+    raw: rec
+  };
+}
+
+async function upsertRecords(provider, records) {
+  let inserted = 0; let updated = 0;
+  for (const r of records) {
+    const res = await pool.query(
+      `INSERT INTO dbg_bet_records (provider, bet_id, user_id, login_name, game_id, bet_amount, valid_bet_amount, payout_amount, net_amount,
+                                    status, is_settled, is_void, bet_time, settle_time, raw)
+       VALUES ($1::varchar, $2, (SELECT user_id FROM dbg_accounts WHERE provider = $1::varchar AND login_name = $3::varchar), $3::varchar, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       ON CONFLICT (provider, bet_id) DO UPDATE SET
+         valid_bet_amount = EXCLUDED.valid_bet_amount, payout_amount = EXCLUDED.payout_amount, net_amount = EXCLUDED.net_amount,
+         status = EXCLUDED.status, is_settled = EXCLUDED.is_settled OR dbg_bet_records.is_settled,
+         is_void = EXCLUDED.is_void, settle_time = EXCLUDED.settle_time, raw = EXCLUDED.raw, updated_at = NOW()
+       WHERE dbg_bet_records.effects_applied_at IS NULL
+       RETURNING (xmax = 0) AS inserted`,
+      [provider, r.betId, r.loginName, r.gameId, r.betAmount, r.validBetAmount, r.payoutAmount, r.netAmount,
+        r.status, r.isSettled, r.isVoid, r.betTime, r.settleTime, JSON.stringify(r.raw)]
+    );
+    if (res.rows[0]) (res.rows[0].inserted ? inserted++ : updated++);
+  }
+  return { inserted, updated };
+}
+
+async function setState(provider, fields) {
+  await pool.query(
+    `INSERT INTO dbg_sync_state (provider, cursor_time, last_run_at, last_status, last_message)
+     VALUES ($1, $2, NOW(), $3, $4)
+     ON CONFLICT (provider) DO UPDATE SET cursor_time = COALESCE($2, dbg_sync_state.cursor_time), last_run_at = NOW(),
+       last_status = $3, last_message = $4`,
+    [provider, fields.cursor || null, fields.status, fields.message ? String(fields.message).slice(0, 500) : null]
+  );
+}
+
+async function syncProvider(provider, { callImpl = client.call, pageDelayMs = 1000 } = {}) {
+  const cfg = readConfig(provider);
+  if (!cfg.betSyncEnabled || !cfg.paths.betRecords) return { provider, skipped: true, reason: 'disabled' };
+
+  const st = (await pool.query('SELECT cursor_time FROM dbg_sync_state WHERE provider = $1', [provider])).rows[0];
+  const now = Date.now();
+  const latestEnd = now - cfg.syncLagMs;
+  const start = st && st.cursor_time
+    ? new Date(new Date(st.cursor_time).getTime() - cfg.syncOverlapMs)
+    : new Date(now - cfg.syncInitialLookbackMs);
+  const end = new Date(Math.min(start.getTime() + cfg.syncMaxWindowMs, latestEnd));
+  if (end <= start) return { provider, skipped: true, reason: 'window_not_ready' };
+
+  let page = 1; let fetched = 0; let inserted = 0; let updated = 0;
+  try {
+    for (; page <= cfg.syncMaxPages; page++) {
+      const r = await callImpl(cfg, 'betRecords', {
+        startTime: formatTime(start, cfg), endTime: formatTime(end, cfg), page, pageSize: cfg.syncPageSize
+      });
+      const list = client.extractList(r.data);
+      const rows = list.map((x) => normalizeRecord(x, cfg)).filter(Boolean);
+      fetched += list.length;
+      const u = await upsertRecords(provider, rows);
+      inserted += u.inserted; updated += u.updated;
+      if (list.length < cfg.syncPageSize) break;
+      if (pageDelayMs) await sleep(pageDelayMs);
+    }
+    await setState(provider, { cursor: end, status: 'ok', message: `${fetched} records` });
+    return { provider, fetched, inserted, updated, pages: page, window: [start.toISOString(), end.toISOString()] };
+  } catch (err) {
+    await setState(provider, { status: 'error', message: err.code ? `${err.code} ${err.providerMessage || ''}` : err.message });
+    return { provider, error: err.code || err.message };
+  }
+}
+
+async function syncBetRecords(o = {}) {
+  const providers = dbGaming.configuredProviders();
+  if (!providers.length) return { skipped: true, reason: 'not_configured', results: [] };
+  const results = [];
+  for (const p of providers) results.push(await syncProvider(p, o));
+  return { results };
+}
+
+async function applyBetEffects({ limit = 200 } = {}) {
+  const queue = require('../services/queue');
+  const rows = (await pool.query(
+    `SELECT id, provider, bet_id, user_id, game_id, valid_bet_amount, payout_amount, net_amount, is_void
+       FROM dbg_bet_records
+      WHERE is_settled = true AND effects_applied_at IS NULL AND user_id IS NOT NULL
+      ORDER BY id ASC LIMIT $1`, [limit]
+  )).rows;
+  let applied = 0;
+  for (const b of rows) {
+    const claim = await pool.query('UPDATE dbg_bet_records SET effects_applied_at = NOW() WHERE id = $1 AND effects_applied_at IS NULL RETURNING id', [b.id]);
+    if (!claim.rowCount || b.is_void || !(Number(b.valid_bet_amount) > 0)) continue;
+    const base = { userId: b.user_id, provider: b.provider, providerTxId: `${b.provider}:${b.bet_id}`, gameId: b.game_id, category: 'casino' };
+    const job = await queue.enqueue('provider_wallet_effects', { ...base, kind: 'bet', amount: Number(b.valid_bet_amount) });
+    if (!job) { await pool.query('UPDATE dbg_bet_records SET effects_applied_at = NULL WHERE id = $1', [b.id]); continue; }
+    const win = Number(b.net_amount) > 0 ? Number(b.payout_amount) : 0;
+    await queue.enqueue('provider_wallet_effects', { ...base, kind: 'win', amount: win });
+    applied++;
+  }
+  return { applied };
+}
+
+async function resolvePendingTransfers(o) { return dbGaming.resolvePendingTransfers(o); }
+
+module.exports = { syncBetRecords, syncProvider, applyBetEffects, resolvePendingTransfers, normalizeRecord, formatTime, parseTime };
+
+if (require.main === module) {
+  (async () => {
+    const out = { transfers: await resolvePendingTransfers(), bets: await syncBetRecords(), effects: await applyBetEffects() };
+    console.log(JSON.stringify(out, null, 2));
+    process.exit(0);
+  })().catch((e) => { console.error(e); process.exit(1); });
+}
