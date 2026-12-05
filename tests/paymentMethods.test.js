@@ -14,6 +14,8 @@ const { getCsrfAgent, freshRequest, uniqueUsername, uniquePhone, REALISTIC_UA, e
 const { cleanupUsers } = require('./helpers/cleanup');
 const { pool } = require('../db');
 const paymentMethods = require('../services/paymentMethods');
+const speakeasy = require('speakeasy');
+const secretBox = require('../utils/secretBox');
 
 const createdUserIds = [];
 const createdMethodIds = [];
@@ -38,10 +40,24 @@ async function makeUser(prefix) {
   return { agent, username, id };
 }
 
+// নাম্বার যোগ/এডিট/চালু-বন্ধ/ডিলিট এখন অ্যাডমিনের 2FA কোড ছাড়া হয় না
+// (middleware/requireAdmin2FA.js), তাই টেস্ট-অ্যাডমিনের 2FA চালু থাকে।
 async function makeAdmin() {
   const u = await makeUser('pmadm');
-  await pool.query("UPDATE users SET role = 'admin' WHERE id = $1", [u.id]);
-  return u;
+  const secret = speakeasy.generateSecret({ length: 20 }).base32;
+  await pool.query(
+    `UPDATE users SET role = 'admin', totp_secret = $1, totp_enabled = true, totp_last_used_step = NULL
+     WHERE id = $2`,
+    [secretBox.encrypt(secret), u.id]
+  );
+  return { ...u, secret };
+}
+
+// প্রতিটা TOTP step একবারই ব্যবহারযোগ্য (replay protection)। টেস্টে একই ৩০
+// সেকেন্ডে একাধিক mutation হয়, তাই প্রতিবার আগের step-claim মুছে তাজা কোড নেওয়া।
+async function twofa(u) {
+  await pool.query('UPDATE users SET totp_last_used_step = NULL WHERE id = $1', [u.id]);
+  return speakeasy.totp({ secret: u.secret, encoding: 'base32' });
 }
 
 // অ্যাডমিন পেজ থেকে তাজা CSRF টোকেন — mutation-এর জন্য প্রতিবার নেওয়া হয়।
@@ -112,7 +128,7 @@ describe('অ্যাডমিন CRUD', () => {
     const num = testNumber();
     const token = await adminToken(admin.agent);
     const res = await admin.agent.post('/payment/admin/payment-methods').type('form')
-      .send({ method: 'bkash', account_number: num, status: 'active', _csrf: token });
+      .send({ method: 'bkash', account_number: num, status: 'active', _csrf: token, twofa_code: await twofa(admin) });
     expect(res.status).toBe(302);
 
     const row = await pool.query('SELECT * FROM payment_methods WHERE account_number = $1', [num]);
@@ -142,7 +158,7 @@ describe('অ্যাডমিন CRUD', () => {
     const newNum = testNumber();
     const token = await adminToken(admin.agent);
     const res = await admin.agent.post(`/payment/admin/payment-methods/${created.id}/update`).type('form')
-      .send({ method: 'rocket', account_number: newNum, status: 'active', _csrf: token });
+      .send({ method: 'rocket', account_number: newNum, status: 'active', _csrf: token, twofa_code: await twofa(admin) });
     expect(res.status).toBe(302);
     const row = await pool.query('SELECT * FROM payment_methods WHERE id = $1', [created.id]);
     expect(row.rows[0].account_number).toBe(newNum);
@@ -155,14 +171,14 @@ describe('অ্যাডমিন CRUD', () => {
 
     let token = await adminToken(admin.agent);
     await admin.agent.post(`/payment/admin/payment-methods/${created.id}/status`).type('form')
-      .send({ status: 'inactive', _csrf: token });
+      .send({ status: 'inactive', _csrf: token, twofa_code: await twofa(admin) });
     let row = await pool.query('SELECT status, deleted_at FROM payment_methods WHERE id = $1', [created.id]);
     expect(row.rows[0].status).toBe('inactive');
     expect(row.rows[0].deleted_at).toBeNull(); // সারিটা রয়ে গেছে
 
     token = await adminToken(admin.agent);
     await admin.agent.post(`/payment/admin/payment-methods/${created.id}/status`).type('form')
-      .send({ status: 'active', _csrf: token });
+      .send({ status: 'active', _csrf: token, twofa_code: await twofa(admin) });
     row = await pool.query('SELECT status FROM payment_methods WHERE id = $1', [created.id]);
     expect(row.rows[0].status).toBe('active');
   });
@@ -172,7 +188,7 @@ describe('অ্যাডমিন CRUD', () => {
     createdMethodIds.push(created.id);
     const token = await adminToken(admin.agent);
     await admin.agent.post(`/payment/admin/payment-methods/${created.id}/delete`).type('form')
-      .send({ _csrf: token });
+      .send({ _csrf: token, twofa_code: await twofa(admin) });
 
     const row = await pool.query('SELECT status, deleted_at FROM payment_methods WHERE id = $1', [created.id]);
     expect(row.rows[0].deleted_at).not.toBeNull();
@@ -184,7 +200,7 @@ describe('অ্যাডমিন CRUD', () => {
     const num = testNumber();
     const token = await adminToken(admin.agent);
     await admin.agent.post('/payment/admin/payment-methods').type('form')
-      .send({ method: 'bkash', account_number: num, status: 'active', _csrf: token });
+      .send({ method: 'bkash', account_number: num, status: 'active', _csrf: token, twofa_code: await twofa(admin) });
     const row = await pool.query('SELECT id FROM payment_methods WHERE account_number = $1', [num]);
     createdMethodIds.push(row.rows[0].id);
 
@@ -223,7 +239,7 @@ describe('অথরাইজেশন', () => {
     const page = await user.agent.get('/payment/deposit');
     const token = extractCsrfToken(page.text);
     const res = await user.agent.post('/payment/admin/payment-methods').type('form')
-      .send({ method: 'bkash', account_number: num, status: 'active', _csrf: token });
+      .send({ method: 'bkash', account_number: num, status: 'active', _csrf: token, twofa_code: await twofa(admin) });
     expect(res.status).not.toBe(200);
     const row = await pool.query('SELECT 1 FROM payment_methods WHERE account_number = $1', [num]);
     expect(row.rows.length).toBe(0);
@@ -242,10 +258,10 @@ describe('অথরাইজেশন', () => {
     const before = await pool.query('SELECT COUNT(*)::int AS c FROM payment_methods');
     let token = await adminToken(admin.agent);
     await admin.agent.post('/payment/admin/payment-methods/99999999/update').type('form')
-      .send({ method: 'bkash', account_number: testNumber(), _csrf: token });
+      .send({ method: 'bkash', account_number: testNumber(), _csrf: token, twofa_code: await twofa(admin) });
     token = await adminToken(admin.agent);
     await admin.agent.post('/payment/admin/payment-methods/99999999/delete').type('form')
-      .send({ _csrf: token });
+      .send({ _csrf: token, twofa_code: await twofa(admin) });
     const after = await pool.query('SELECT COUNT(*)::int AS c FROM payment_methods');
     expect(after.rows[0].c).toBe(before.rows[0].c);
   });
@@ -256,7 +272,7 @@ describe('অথরাইজেশন', () => {
     await admin.agent.post('/payment/admin/payment-methods').type('form').send({
       method: 'bkash', account_number: num, status: 'active',
       created_by: 999999, updated_by: 999999, deleted_at: '2020-01-01', id: 123456,
-      _csrf: token
+      _csrf: token, twofa_code: await twofa(admin)
     });
     const row = await pool.query('SELECT * FROM payment_methods WHERE account_number = $1', [num]);
     expect(row.rows.length).toBe(1);
@@ -314,7 +330,7 @@ describe('ইউজার ডিপোজিট পেজ', () => {
 
     const token = await adminToken(admin.agent);
     await admin.agent.post(`/payment/admin/payment-methods/${created.id}/status`).type('form')
-      .send({ status: 'inactive', _csrf: token });
+      .send({ status: 'inactive', _csrf: token, twofa_code: await twofa(admin) });
 
     res = await user.agent.get('/payment/deposit/methods');
     expect(res.body.methods.map(m => m.accountNumber)).not.toContain(num);

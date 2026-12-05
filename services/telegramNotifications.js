@@ -128,6 +128,62 @@ async function notifySupportReport({ userId, username, messageId, reportId, cate
   }
 }
 
+// ==================== ডিপোজিট নাম্বার (payment_methods) পরিবর্তনের অ্যালার্ট ====================
+// অ্যাডমিন প্যানেল থেকে বিকাশ/নগদ/রকেটসহ যেকোনো নাম্বার যোগ, পরিবর্তন, চালু/বন্ধ বা
+// ডিলিট হলে সাথে সাথে Telegram-এ জানানো হয় — কেউ অননুমোদিতভাবে নাম্বার বদলালে
+// অ্যাডমিন তৎক্ষণাৎ টের পান। 'security' ক্যাটাগরি (Telegram সেটিংসে বন্ধ করা যায়)।
+// এই নাম্বারগুলো ইউজারদের ডিপোজিট পেজেই দেখানো হয়, তাই পুরো নাম্বার দেখানো হচ্ছে;
+// 2FA কোড বা কোনো সিক্রেট কখনো মেসেজে যায় না। কখনো throw করে না।
+const PM_ACTION_LABEL = {
+  created: { icon: '🆕', title: 'নতুন ডিপোজিট নাম্বার যোগ হয়েছে' },
+  updated: { icon: '✏️', title: 'ডিপোজিট নাম্বার পরিবর্তন হয়েছে' },
+  status: { icon: '🔁', title: 'ডিপোজিট নাম্বারের স্ট্যাটাস পরিবর্তন হয়েছে' },
+  deleted: { icon: '🗑️', title: 'ডিপোজিট নাম্বার ডিলিট হয়েছে' }
+};
+const PM_2FA_LABEL = { totp: 'অথেন্টিকেটর কোড', backup_code: 'ব্যাকআপ কোড' };
+
+function describePaymentMethod(m) {
+  if (!m) return '—';
+  const name = m.account_name ? ` (${escapeHtml(clip(m.account_name, 60))})` : '';
+  return `${escapeHtml(String(m.method || '').toUpperCase())} <code>${escapeHtml(clip(m.account_number, 40))}</code>${name}` +
+    ` — ${escapeHtml(m.account_type || 'personal')}, ${m.status === 'active' ? 'চালু' : 'বন্ধ'}`;
+}
+
+function buildPaymentMethodChangeMessage({ action, before, after, actor, ip, secondFactor, at }) {
+  const label = PM_ACTION_LABEL[action];
+  if (!label) return null;
+  const record = after || before;
+  const lines = [`${label.icon} <b>${label.title}</b>`];
+  if (record && record.id) lines.push(`রেফারেন্স: <code>#PM${Number(record.id)}</code>`);
+  if (action === 'created') {
+    lines.push(`নাম্বার: ${describePaymentMethod(after)}`);
+  } else if (action === 'deleted') {
+    lines.push(`নাম্বার: ${describePaymentMethod(before)}`);
+  } else {
+    lines.push(`আগে: ${describePaymentMethod(before)}`);
+    lines.push(`এখন: ${describePaymentMethod(after)}`);
+  }
+  const who = actor && actor.username ? escapeHtml(clip(actor.username, 60)) : 'অজানা';
+  lines.push(`অ্যাডমিন: ${who}${actor && actor.id ? ` (user_id: ${Number(actor.id)})` : ''}`);
+  lines.push(`2FA: ${secondFactor ? `✅ যাচাই হয়েছে (${PM_2FA_LABEL[secondFactor] || escapeHtml(secondFactor)})` : '—'}`);
+  if (ip) lines.push(`IP: <code>${escapeHtml(clip(ip, 64))}</code>`);
+  lines.push(`সময়: ${escapeHtml((at || new Date()).toISOString())}`);
+  lines.push('', '⚠️ এই পরিবর্তন আপনি না করে থাকলে এখনই অ্যাডমিন পাসওয়ার্ড ও 2FA রিসেট করুন।');
+  return lines.join('\n');
+}
+
+async function notifyPaymentMethodChange(opts) {
+  try {
+    const text = buildPaymentMethodChangeMessage(opts || {});
+    if (!text) return { sent: false, reason: 'invalid_action' };
+    return await notifyTelegram(text, { category: 'security', disablePreview: true });
+  } catch (err) {
+    console.error('telegram payment-method notification error:', err.message);
+    return { sent: false, reason: 'error' };
+  }
+}
+
 module.exports = {
-  notifyPaymentRequest, notifySupportMessage, notifySupportReport, buildPaymentMessage, listPendingPayments
+  notifyPaymentRequest, notifySupportMessage, notifySupportReport, buildPaymentMessage, listPendingPayments,
+  notifyPaymentMethodChange, buildPaymentMethodChangeMessage
 };

@@ -37,7 +37,8 @@ function statusBadge(status) {
 
 function rowHtml(m) {
   return '<tr>' +
-    '<td><form class="pm-inline-form" method="POST" action="/payment/admin/payment-methods/' + m.id + '/update">' +
+    '<td><form class="pm-inline-form" method="POST" action="/payment/admin/payment-methods/' + m.id + '/update" data-pm-2fa-form>' +
+      '<input type="hidden" name="twofa_code" value="" data-pm-2fa-target>' +
       '<select name="method" aria-label="' + esc(t('payment_method_label')) + '">' + methodOptions(m.method) + '</select>' +
     '</td>' +
     '<td><input type="text" name="account_number" value="' + esc(m.account_number) + '" aria-label="' + esc(t('account_number_label')) + '"></td>' +
@@ -48,12 +49,14 @@ function rowHtml(m) {
       '<input type="hidden" name="status" value="' + esc(m.status) + '">' +
       '<button type="submit" class="ui-btn ui-btn-ghost pm-btn-sm">' + esc(t('update_label')) + '</button>' +
     '</form>' +
-    '<form class="pm-inline-form" method="POST" action="/payment/admin/payment-methods/' + m.id + '/status">' +
+    '<form class="pm-inline-form" method="POST" action="/payment/admin/payment-methods/' + m.id + '/status" data-pm-2fa-form>' +
+      '<input type="hidden" name="twofa_code" value="" data-pm-2fa-target>' +
       '<input type="hidden" name="status" value="' + (m.status === 'active' ? 'inactive' : 'active') + '">' +
       '<button type="submit" class="ui-btn ui-btn-ghost pm-btn-sm">' +
         esc(m.status === 'active' ? t('disable_label') : t('enable_label')) + '</button>' +
     '</form>' +
-    '<form class="pm-inline-form" method="POST" action="/payment/admin/payment-methods/' + m.id + '/delete" data-confirm="' + esc(t('confirm_delete_payment_method')) + '">' +
+    '<form class="pm-inline-form" method="POST" action="/payment/admin/payment-methods/' + m.id + '/delete" data-pm-2fa-form data-confirm="' + esc(t('confirm_delete_payment_method')) + '">' +
+      '<input type="hidden" name="twofa_code" value="" data-pm-2fa-target>' +
       '<button type="submit" class="ui-btn ui-btn-danger pm-btn-sm">' + esc(t('delete_label')) + '</button>' +
     '</form>' +
     '</td>' +
@@ -80,9 +83,18 @@ const tableRows = allMethods.map(rowHtml).join('') ||
 
   <p class="pm-note">${esc(t('payment_methods_display_only_note'))}</p>
 
+  <div class="ui-card pm-2fa-card" id="pm-2fa-card">
+    <label class="pm-2fa-label" for="pm-2fa-code">🔐 ${esc(t('admin_2fa_stepup_label'))}</label>
+    <input type="text" id="pm-2fa-code" class="pm-2fa-input" inputmode="numeric" autocomplete="one-time-code"
+           maxlength="11" placeholder="${esc(t('admin_2fa_stepup_placeholder'))}" aria-describedby="pm-2fa-hint">
+    <p class="pm-2fa-hint" id="pm-2fa-hint">${esc(t('admin_2fa_stepup_hint'))}</p>
+    <p class="pm-2fa-missing" id="pm-2fa-missing" hidden>${esc(t('admin_2fa_stepup_required'))}</p>
+  </div>
+
   <div class="ui-card pm-create-card">
     <h2 class="pm-h2">${esc(t('add_payment_method'))}</h2>
-    <form method="POST" action="/payment/admin/payment-methods" class="pm-create-form">
+    <form method="POST" action="/payment/admin/payment-methods" class="pm-create-form" data-pm-2fa-form>
+      <input type="hidden" name="twofa_code" value="" data-pm-2fa-target>
       <select name="method" aria-label="${esc(t('payment_method_label'))}" required>${methodOptions('')}</select>
       <input type="text" name="account_number" placeholder="${esc(t('account_number_label'))}" required>
       <input type="text" name="account_name" placeholder="${esc(t('payment_method_label'))} — name (optional)">
@@ -140,6 +152,16 @@ const tableRows = allMethods.map(rowHtml).join('') ||
   .pm-badge { display: inline-flex; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
   .pm-badge-on { background: #ecfdf5; color: #047857; }
   .pm-badge-off { background: #fef2f2; color: #b91c1c; }
+  .pm-2fa-card { padding: 16px 18px; margin-bottom: 20px; border: 1px solid #c7d2fe; background: #eef2ff; }
+  .pm-2fa-label { display: block; font-size: 14px; font-weight: 700; color: #312e81; margin-bottom: 8px; }
+  .pm-2fa-input {
+    border: 1px solid #a5b4fc; padding: 10px 12px; border-radius: 12px; font-size: 18px; letter-spacing: 4px;
+    min-height: 44px; width: 100%; max-width: 240px; background: #fff;
+  }
+  .pm-2fa-input.pm-2fa-error { border-color: #dc2626; box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.15); }
+  .pm-2fa-hint { color: #4338ca; font-size: 12px; margin: 8px 0 0; max-width: 75ch; }
+  .pm-2fa-missing { color: #b91c1c; font-size: 12px; font-weight: 600; margin: 6px 0 0; }
 </style>
+<script src="/js/views/payment-admin-2fa.js"></script>
 `
 }) %>
