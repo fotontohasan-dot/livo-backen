@@ -346,6 +346,13 @@ router.post('/register', async (req, res) => {
     }
 
     const regLogin = await recordLogin(req, newUserId);
+    // session fixation প্রতিরোধ: লগইনের মতোই রেজিস্ট্রেশনে অথেন্টিকেটেড হওয়ার মুহূর্তে
+    // সেশন আইডি রোটেট — আগে থেকে জানা/বসানো sid দিয়ে নতুন অ্যাকাউন্টে ঢোকা যাবে না।
+    // CSRF সিক্রেট রাখা হয়: রেজিস্ট্রেশন পেজে খোলা অন্য ট্যাব/ফর্ম যেন ভেঙে না যায়।
+    // এতে ঝুঁকি নেই — নতুন sid আক্রমণকারী জানে না, আর কুকি ছাড়া CSRF টোকেন একা অকেজো।
+    const preservedCsrfSecret = req.session.csrfSecret;
+    await regenerateSession(req);
+    if (preservedCsrfSecret) req.session.csrfSecret = preservedCsrfSecret;
     req.session.user = sanitizeUser(result.rows[0]);
     const regDevice = await recordDeviceLogin(req, newUserId, regLogin.loginLogId);
     await persistentSession.issueForLogin(req, res, result.rows[0]);
@@ -392,6 +399,8 @@ router.post('/register', async (req, res) => {
     req.flash('success', email
       ? req.t('register_success_verify')
       : req.t('register_success'));
+    // সেশন রোটেট হয়েছে — redirect-এর আগে নতুন সেশন স্টোরে লেখা নিশ্চিত (লগইনের মতোই)
+    await saveSession(req);
     res.redirect('/');
   } catch (err) {
     console.error(err);

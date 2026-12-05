@@ -25,6 +25,8 @@ ENV NODE_ENV=production
 RUN addgroup -S nodejs && adduser -S nodejs -G nodejs
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+# ব্রাউজারে যাওয়া JS-এর মিনিফাই + অবফাসকেট করা কপি (build/public) — app.js প্রোডাকশনে এগুলোই সার্ভ করে
+RUN node scripts/buildClientJs.js
 # /app/backups ইমেজেই তৈরি করে nodejs-এর মালিকানায় দেওয়া হচ্ছে। docker-compose.yml এখানে
 # backups_data নামের ভলিউম মাউন্ট করে — মাউন্ট-পাথ ইমেজে না থাকলে Docker সেটা root:root
 # হিসেবে বানায়, আর কন্টেইনার USER nodejs হিসেবে চলে বলে services/backupManager.js-এর

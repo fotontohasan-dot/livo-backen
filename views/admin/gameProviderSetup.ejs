@@ -77,6 +77,7 @@ function input(f) {
     </div>
 
     <div class="flex flex-wrap items-center gap-3 mt-5">
+      <input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 2FA code" aria-label="2FA" class="w-36 border border-slate-200 px-3 py-2 rounded-xl text-sm font-mono">
       <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">Save ${esc(p.label)}</button>
       <button type="button" data-fill-suggested class="px-4 py-2 rounded-xl text-sm border border-slate-200 text-slate-700 hover:bg-slate-50">Fill from DB 260908</button>
       <a href="${esc(p.healthUrl)}" target="_blank" rel="noopener" class="text-sm text-indigo-600 hover:underline">Health check</a>

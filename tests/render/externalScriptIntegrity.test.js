@@ -45,8 +45,13 @@ describe('বাইরে আনা স্ক্রিপ্ট — যা ল�
       const src = fs.readFileSync(file, 'utf8');
       for (const m of src.matchAll(/<script src="(\/js\/[^"]+)"/g)) {
         // ক্যাশ-বাস্টিং সাফিক্স (?v=<%= ... %>) ডিস্কের ফাইলনামের অংশ নয় — বাদ দিয়ে ফাইল খোঁজা হয়।
-        const target = path.join(ROOT, 'public', m[1].replace(/^\//, '').split('?')[0]);
-        if (!fs.existsSync(target)) missing.push(path.relative(ROOT, file) + ' -> ' + m[1]);
+        const clean = m[1].split('?')[0];
+        // /js/vendor/* public/-এ নয়, npm প্যাকেজ থেকে সার্ভ হয় (utils/vendorScripts.js)
+        const vendor = clean.startsWith('/js/vendor/')
+          ? require('../../utils/vendorScripts').vendorFilePath(clean.slice('/js/vendor/'.length))
+          : null;
+        const target = clean.startsWith('/js/vendor/') ? vendor : path.join(ROOT, 'public', clean.replace(/^\//, ''));
+        if (!target || !fs.existsSync(target)) missing.push(path.relative(ROOT, file) + ' -> ' + m[1]);
       }
     }
     expect(missing).toEqual([]);

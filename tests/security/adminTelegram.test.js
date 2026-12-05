@@ -12,6 +12,7 @@
 const { pool } = require('../../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA, freshRequest } = require('../helpers/app');
 const telegramConfig = require('../../services/telegramConfig');
+const { enableAdmin2FA, admin2faCode } = require('../helpers/admin2fa');
 
 const FAKE_TOKEN = '987654321:AAF-zyxwvutsrqponmlkjihgfedcba987654';
 
@@ -25,6 +26,9 @@ async function makeAdminAgent() {
     .type('form')
     .send({ username, phone, password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
   const userRes = await pool.query('UPDATE users SET role = $1 WHERE username = $2 RETURNING id', ['admin', username]);
+  // সেটিংস/টোকেন বদলাতে প্রতিবার অথেন্টিকেটর কোড লাগে (middleware/requireAdmin2FA.js)
+  await enableAdmin2FA(userRes.rows[0].id);
+  agent.adminUserId = userRes.rows[0].id;
   return { agent, token, username, userId: userRes.rows[0].id };
 }
 
@@ -100,7 +104,7 @@ describe('Admin Telegram Integration (routes/adminTelegram.js)', () => {
     test('বৈধ chat id ও ক্যাটাগরি টগল সেভ হয়', async () => {
       const { agent, token } = await makeAdminAgent();
       const res = await agent.post('/admin/telegram/settings').type('form').send({
-        _csrf: token,
+        _csrf: token, twofa_code: await admin2faCode(agent.adminUserId),
         enabled: 'true',
         chat_id: '-1001234567890',
         'categories[deposit]': 'true',
@@ -118,7 +122,7 @@ describe('Admin Telegram Integration (routes/adminTelegram.js)', () => {
     test('অবৈধ chat id গ্রহণ করা হয় না', async () => {
       const { agent, token } = await makeAdminAgent();
       const res = await agent.post('/admin/telegram/settings').type('form').send({
-        _csrf: token, enabled: 'true', chat_id: "123'; DROP TABLE users;--"
+        _csrf: token, twofa_code: await admin2faCode(agent.adminUserId), enabled: 'true', chat_id: "123'; DROP TABLE users;--"
       });
       expect(res.status).toBe(302);
       expect(res.headers.location).toContain('error=');
@@ -128,7 +132,7 @@ describe('Admin Telegram Integration (routes/adminTelegram.js)', () => {
 
     test('অবৈধ ফরম্যাটের bot token গ্রহণ করা হয় না', async () => {
       const { agent, token } = await makeAdminAgent();
-      const res = await agent.post('/admin/telegram/token').type('form').send({ _csrf: token, bot_token: 'not-a-real-token' });
+      const res = await agent.post('/admin/telegram/token').type('form').send({ _csrf: token, twofa_code: await admin2faCode(agent.adminUserId), bot_token: 'not-a-real-token' });
       expect(res.status).toBe(302);
       expect(res.headers.location).toContain('error=');
     });
@@ -137,7 +141,7 @@ describe('Admin Telegram Integration (routes/adminTelegram.js)', () => {
   describe('Secret সুরক্ষা (bot token কখনো ফেরত যায় না)', () => {
     test('সেভ করা টোকেন DB-তে এনক্রিপ্টেড থাকে, plaintext নয়', async () => {
       const { agent, token } = await makeAdminAgent();
-      await agent.post('/admin/telegram/token').type('form').send({ _csrf: token, bot_token: FAKE_TOKEN });
+      await agent.post('/admin/telegram/token').type('form').send({ _csrf: token, twofa_code: await admin2faCode(agent.adminUserId), bot_token: FAKE_TOKEN });
 
       const row = (await pool.query('SELECT bot_token_enc FROM telegram_settings WHERE id = 1')).rows[0];
       expect(row.bot_token_enc).toBeTruthy();
@@ -147,7 +151,7 @@ describe('Admin Telegram Integration (routes/adminTelegram.js)', () => {
 
     test('পেজের HTML-এ পুরো টোকেন থাকে না (শুধু masked hint)', async () => {
       const { agent, token } = await makeAdminAgent();
-      await agent.post('/admin/telegram/token').type('form').send({ _csrf: token, bot_token: FAKE_TOKEN });
+      await agent.post('/admin/telegram/token').type('form').send({ _csrf: token, twofa_code: await admin2faCode(agent.adminUserId), bot_token: FAKE_TOKEN });
 
       const res = await agent.get('/admin/telegram');
       expect(res.status).toBe(200);
@@ -157,7 +161,7 @@ describe('Admin Telegram Integration (routes/adminTelegram.js)', () => {
 
     test('/status JSON-এ টোকেন থাকে না', async () => {
       const { agent, token } = await makeAdminAgent();
-      await agent.post('/admin/telegram/token').type('form').send({ _csrf: token, bot_token: FAKE_TOKEN });
+      await agent.post('/admin/telegram/token').type('form').send({ _csrf: token, twofa_code: await admin2faCode(agent.adminUserId), bot_token: FAKE_TOKEN });
 
       const res = await agent.get('/admin/telegram/status');
       expect(res.status).toBe(200);
@@ -171,7 +175,7 @@ describe('Admin Telegram Integration (routes/adminTelegram.js)', () => {
     test('সেটিংস পরিবর্তন admin_logs ও audit_logs দুটোতেই লেখা হয়', async () => {
       const { agent, token, username } = await makeAdminAgent();
       await agent.post('/admin/telegram/settings').type('form').send({
-        _csrf: token, enabled: 'true', chat_id: '123456789', 'categories[deposit]': 'true'
+        _csrf: token, twofa_code: await admin2faCode(agent.adminUserId), enabled: 'true', chat_id: '123456789', 'categories[deposit]': 'true'
       });
 
       const adminLog = await pool.query(
@@ -190,7 +194,7 @@ describe('Admin Telegram Integration (routes/adminTelegram.js)', () => {
 
     test('টোকেন রোটেশন high-risk হিসেবে লগ হয় এবং লগে plaintext টোকেন থাকে না', async () => {
       const { agent, token, username } = await makeAdminAgent();
-      await agent.post('/admin/telegram/token').type('form').send({ _csrf: token, bot_token: FAKE_TOKEN });
+      await agent.post('/admin/telegram/token').type('form').send({ _csrf: token, twofa_code: await admin2faCode(agent.adminUserId), bot_token: FAKE_TOKEN });
 
       const adminLog = await pool.query(
         `SELECT * FROM admin_logs WHERE admin_username = $1 AND action_type = 'TELEGRAM_TOKEN_ROTATED'`, [username]
@@ -211,7 +215,7 @@ describe('Admin Telegram Integration (routes/adminTelegram.js)', () => {
   describe('নোটিফিকেশন ফ্লো', () => {
     test('ইন্টিগ্রেশন বন্ধ থাকলে টেস্ট নোটিফিকেশন পাঠানো হয় না', async () => {
       const { agent, token } = await makeAdminAgent();
-      await agent.post('/admin/telegram/settings').type('form').send({ _csrf: token, enabled: 'false', chat_id: '123456789' });
+      await agent.post('/admin/telegram/settings').type('form').send({ _csrf: token, twofa_code: await admin2faCode(agent.adminUserId), enabled: 'false', chat_id: '123456789' });
 
       const res = await agent.post('/admin/telegram/test-notification')
         .set('X-CSRF-Token', token)
@@ -226,9 +230,9 @@ describe('Admin Telegram Integration (routes/adminTelegram.js)', () => {
       const { agent, token } = await makeAdminAgent();
       // withdraw আনচেক রেখে সেভ
       await agent.post('/admin/telegram/settings').type('form').send({
-        _csrf: token, enabled: 'true', chat_id: '123456789', 'categories[deposit]': 'true'
+        _csrf: token, twofa_code: await admin2faCode(agent.adminUserId), enabled: 'true', chat_id: '123456789', 'categories[deposit]': 'true'
       });
-      await agent.post('/admin/telegram/token').type('form').send({ _csrf: token, bot_token: FAKE_TOKEN });
+      await agent.post('/admin/telegram/token').type('form').send({ _csrf: token, twofa_code: await admin2faCode(agent.adminUserId), bot_token: FAKE_TOKEN });
 
       const res = await agent.post('/admin/telegram/test-notification')
         .set('X-CSRF-Token', token)

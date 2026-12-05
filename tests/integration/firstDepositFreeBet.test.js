@@ -2,6 +2,7 @@
 // প্রথম যোগ্য approved ডিপোজিটে একবার ফ্রি বেট (reason='first_deposit') — আসল Postgres, আসল
 // approvePaymentRequestById / creditApprovedDeposit। কোনো mock নেই (শুধু এরর-লগ চুপ করানো)।
 const { pool } = require('../../db');
+const { enableAdmin2FA, admin2faCode } = require('../helpers/admin2fa');
 const payment = require('../../routes/payment');
 const freebet = require('../../services/freebet');
 const settings = require('../../services/settings');
@@ -220,11 +221,13 @@ describe('অ্যাডমিন ফ্রি বেট — reason admin:<id>:
     const adminId = (await pool.query('SELECT id FROM users WHERE username=$1', [username])).rows[0].id;
     users.push(adminId);
     await pool.query("UPDATE users SET role='admin' WHERE id=$1", [adminId]);
+    // ফ্রি বেট দিতে প্রতিবার অথেন্টিকেটর কোড লাগে (middleware/requireAdmin2FA.js)
+    await enableAdmin2FA(adminId);
 
     const target = await mk();
     await pool.query(`INSERT INTO free_bets (user_id, amount, reason, status) VALUES ($1, 11, 'admin', 'active')`, [target]);
     for (const amount of [20, 25]) {
-      const res = await agent.post(`/admin/users/${target}/freebet`).type('form').send({ _csrf: token, amount: String(amount) });
+      const res = await agent.post(`/admin/users/${target}/freebet`).type('form').send({ _csrf: token, amount: String(amount), twofa_code: await admin2faCode(adminId) });
       expect([200, 302]).toContain(res.status);
     }
     const all = (await pool.query(`SELECT reason, amount FROM free_bets WHERE user_id=$1 ORDER BY id`, [target])).rows;

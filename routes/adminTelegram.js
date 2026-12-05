@@ -18,6 +18,23 @@ const router = express.Router();
 const rateLimit = require('express-rate-limit');
 
 const rbac = require('../services/rbac');
+const { requireAdmin2FA } = require('../middleware/requireAdmin2FA');
+const { notifySecurityEvent } = require('../services/telegramNotifications');
+
+// নিরাপত্তা অ্যালার্ট কোথায় যাবে (chat id) আর কোন বট পাঠাবে (token) — এগুলো বদলানো মানে
+// মালিকের কাছে আর কোনো অ্যালার্ট না পৌঁছানো। তাই প্রতিবার নতুন 2FA কোড লাগে, আর
+// বদলানোর *আগেই* পুরনো চ্যাটে জানানো হয় (সর্বোচ্চ ৩ সেকেন্ড অপেক্ষা — Telegram ধীর
+// হলেও সেভ আটকায় না)।
+const telegram2FA = (action) => requireAdmin2FA({ action, redirectTo: '/admin/telegram' });
+async function alertBeforeChange(req, title) {
+  const user = req.session && req.session.user;
+  const send = notifySecurityEvent({
+    icon: '📵', title,
+    actor: user ? { id: user.id, username: user.username } : null,
+    ip: req.ip
+  });
+  await Promise.race([send, new Promise((r) => setTimeout(r, 3000))]).catch(() => {});
+}
 const RedisRateLimitStore = require('../services/redisRateLimitStore');
 const { logAdminAction, logEvent: logAuditEvent } = require('../services/auditLog');
 const telegramConfig = require('../services/telegramConfig');
@@ -109,7 +126,7 @@ router.get('/status', rbac.requirePermission('settings_view'), async (req, res) 
 });
 
 // ==================== সেটিংস সেভ (chat id + notification টগল) ====================
-router.post('/settings', telegramSaveLimiter, rbac.requirePermission('settings_edit'), async (req, res) => {
+router.post('/settings', telegramSaveLimiter, rbac.requirePermission('settings_edit'), ...telegram2FA('TELEGRAM_SETTINGS_UPDATE'), async (req, res) => {
   try {
     const rawChatId = req.body.chat_id === undefined || req.body.chat_id === null ? '' : String(req.body.chat_id).trim();
     if (rawChatId && !telegramConfig.isValidChatId(rawChatId)) {
@@ -119,6 +136,7 @@ router.post('/settings', telegramSaveLimiter, rbac.requirePermission('settings_e
     const enabled = ['true', 'on', '1'].includes(String(req.body.enabled).toLowerCase());
     const categories = telegramConfig.normalizeCategories(req.body.categories || {});
 
+    await alertBeforeChange(req, 'Telegram নোটিফিকেশন সেটিংস (chat id / চালু-বন্ধ / ক্যাটাগরি) বদলানো হচ্ছে');
     const { changed } = await telegramConfig.saveConfig(
       { enabled, chatId: rawChatId || null, categories },
       actorOf(req)
@@ -140,11 +158,12 @@ router.post('/settings', telegramSaveLimiter, rbac.requirePermission('settings_e
 });
 
 // ==================== Bot token সেট/রোটেট/ক্লিয়ার ====================
-router.post('/token', telegramSaveLimiter, rbac.requirePermission('settings_edit'), async (req, res) => {
+router.post('/token', telegramSaveLimiter, rbac.requirePermission('settings_edit'), ...telegram2FA('TELEGRAM_TOKEN_UPDATE'), async (req, res) => {
   try {
     const action = String(req.body.action || 'set');
 
     if (action === 'clear') {
+      await alertBeforeChange(req, 'Telegram বট টোকেন মুছে ফেলা হচ্ছে');
       await telegramConfig.saveConfig({ botToken: null }, actorOf(req));
       reregisterWebhook();
       await audit(req, {
@@ -164,6 +183,7 @@ router.post('/token', telegramSaveLimiter, rbac.requirePermission('settings_edit
       return res.redirect('/admin/telegram?error=' + encodeURIComponent(req.t('admin_encryption_key_missing')));
     }
 
+    await alertBeforeChange(req, 'Telegram বট টোকেন বদলানো হচ্ছে');
     await telegramConfig.saveConfig({ botToken: token }, actorOf(req));
     reregisterWebhook();
 
