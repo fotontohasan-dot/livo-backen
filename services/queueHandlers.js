@@ -17,7 +17,7 @@ queue.registerHandler('email', async (payload) => {
       await emailService.sendOTP(to, payload.otp);
       break;
     case 'password_reset':
-      await emailService.sendPasswordReset(to, payload.resetUrl);
+      await emailService.sendPasswordReset(to, payload.resetUrl, payload.ttlMinutes);
       break;
     case 'verification':
       await emailService.sendVerificationEmail(to, payload.verifyUrl);
