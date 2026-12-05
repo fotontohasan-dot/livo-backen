@@ -5,6 +5,7 @@
 // কলগুলো services/rbac.js-এর PERMISSIONS catalog-এর সাথে key মেলে কিনা।
 // ---------------------------------------------------------------------------
 const fs = require('fs');
+const { enableAdmin2FA, admin2faCode } = require('../helpers/admin2fa');
 const path = require('path');
 const { pool } = require('../../db');
 const rbac = require('../../services/rbac');
@@ -251,6 +252,9 @@ describe('RBAC (services/rbac.js)', () => {
         .type('form')
         .send({ username, phone, password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
       const userRes = await pool.query('UPDATE users SET role = $1 WHERE username = $2 RETURNING id', ['admin', username]);
+      // অ্যাডমিন বানানো/সরানো প্রতিবার অথেন্টিকেটর কোড চায় (middleware/requireAdmin2FA.js)
+      await enableAdmin2FA(userRes.rows[0].id);
+      agent.adminUserId = userRes.rows[0].id;
       return { agent, token, username, userId: userRes.rows[0].id };
     }
 
@@ -262,7 +266,7 @@ describe('RBAC (services/rbac.js)', () => {
       const target = await makeAdminAgentWithToken(); // role='admin' কিন্তু role_key এখনো সেট হয়নি
       await pool.query('UPDATE users SET role = $1 WHERE id = $2', ['user', target.userId]); // সাধারণ ইউজারে নামানো, প্রোমোট করার আগের অবস্থা
 
-      const res = await agent.post('/admin/settings/admins/promote').type('form').send({ username: target.username, _csrf: token });
+      const res = await agent.post('/admin/settings/admins/promote').type('form').send({ username: target.username, _csrf: token, twofa_code: await admin2faCode(agent.adminUserId) });
       expect(res.status).toBe(302);
 
       const check = await pool.query('SELECT role, role_key FROM users WHERE id = $1', [target.userId]);
@@ -276,7 +280,7 @@ describe('RBAC (services/rbac.js)', () => {
       const target = await makeAdminAgentWithToken();
       await pool.query('UPDATE users SET role = $1 WHERE id = $2', ['user', target.userId]);
 
-      const res = await agent.post('/admin/settings/admins/promote').type('form').send({ username: target.username, _csrf: token });
+      const res = await agent.post('/admin/settings/admins/promote').type('form').send({ username: target.username, _csrf: token, twofa_code: await admin2faCode(agent.adminUserId) });
       expect(res.status).toBe(302);
 
       const check = await pool.query('SELECT role FROM users WHERE id = $1', [target.userId]);
@@ -289,7 +293,7 @@ describe('RBAC (services/rbac.js)', () => {
       const target = await makeAdminAgentWithToken();
       await pool.query('UPDATE users SET role = $1 WHERE id = $2', ['user', target.userId]);
 
-      const res = await agent.post('/admin/settings/admins/promote').type('form').send({ username: target.username, _csrf: token });
+      const res = await agent.post('/admin/settings/admins/promote').type('form').send({ username: target.username, _csrf: token, twofa_code: await admin2faCode(agent.adminUserId) });
       expect(res.status).toBe(302);
 
       const check = await pool.query('SELECT role FROM users WHERE id = $1', [target.userId]);
@@ -308,6 +312,9 @@ describe('RBAC (services/rbac.js)', () => {
         .type('form')
         .send({ username, phone, password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
       const userRes = await pool.query('UPDATE users SET role = $1 WHERE username = $2 RETURNING id', ['admin', username]);
+      // অ্যাডমিন বানানো/সরানো প্রতিবার অথেন্টিকেটর কোড চায় (middleware/requireAdmin2FA.js)
+      await enableAdmin2FA(userRes.rows[0].id);
+      agent.adminUserId = userRes.rows[0].id;
       return { agent, token, username, userId: userRes.rows[0].id };
     }
 

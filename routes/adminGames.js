@@ -384,7 +384,12 @@ router.get('/providers/setup', rbac.requirePermission('settings_edit'), (req, re
   });
 });
 
-router.post('/providers/setup', rbac.requirePermission('settings_edit'), async (req, res) => {
+// গেম প্রোভাইডারের API URL/কী/সাইনিং সিক্রেট — এগুলো বদলালে টাকার কলব্যাক অন্য
+// সার্ভারে যেতে পারে বা নকল স্বাক্ষর গ্রহণ হতে পারে। তাই প্রতিবার নতুন 2FA কোড লাগে
+// এবং প্রতিটা পরিবর্তন Telegram-এ যায় (কোনো মান নয়, শুধু কোন কী বদলেছে)।
+router.post('/providers/setup', rbac.requirePermission('settings_edit'),
+  ...require('../middleware/requireAdmin2FA').requireAdmin2FA({ action: 'PROVIDER_SETTINGS_UPDATE', redirectTo: '/admin/games/providers/setup' }),
+  async (req, res) => {
   const providerSettings = require('../services/providerSettings');
   try {
     const out = await providerSettings.saveFromForm(req.body || {}, req.session.user.id);
@@ -400,6 +405,10 @@ router.post('/providers/setup', rbac.requirePermission('settings_edit'), async (
       req.session.user.id, req.session.user.username,
       'PROVIDER_SETTINGS_UPDATE', `Provider settings changed: ${out.changed.join(', ')}`, req.ip
     );
+    require('../services/telegramNotifications').alertSecurityEvent(req, {
+      icon: '🎰', title: 'গেম প্রোভাইডারের সেটিংস/ক্রেডেনশিয়াল বদলানো হয়েছে',
+      fields: [['বদলানো কী', out.changed.join(', ')]]
+    });
 
     const { syncAll } = require('../services/casinoGameSync');
     const notes = [];

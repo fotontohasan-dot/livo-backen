@@ -183,7 +183,50 @@ async function notifyPaymentMethodChange(opts) {
   }
 }
 
+// ==================== সাধারণ নিরাপত্তা অ্যালার্ট ====================
+// অ্যাডমিন লগইন, অ্যাডমিন বানানো/সরানো, প্রোভাইডার ক্রেডেনশিয়াল বা Telegram সেটিংস
+// বদল, ম্যানুয়াল ব্যালেন্স পরিবর্তন, অ্যাডমিন রিকভারি — এগুলো ঘটলেই মালিক যেন সাথে
+// সাথে জানেন। কেউ অ্যাডমিন অ্যাকাউন্ট দখল করলে প্রথম কাজগুলোই এগুলো।
+// 'security' ক্যাটাগরি; কোনো পাসওয়ার্ড/কোড/সিক্রেট কখনো মেসেজে যায় না। কখনো throw করে না।
+function buildSecurityEventMessage({ icon = '🛡️', title, fields = [], actor, ip, at }) {
+  if (!title) return null;
+  const lines = [`${icon} <b>${escapeHtml(clip(title, 120))}</b>`];
+  for (const [label, value] of fields) {
+    if (value === undefined || value === null || value === '') continue;
+    lines.push(`${escapeHtml(clip(label, 40))}: ${escapeHtml(clip(value, 200))}`);
+  }
+  if (actor && (actor.username || actor.id)) {
+    lines.push(`অ্যাডমিন: ${escapeHtml(clip(actor.username || '', 60))}${actor.id ? ` (user_id: ${Number(actor.id)})` : ''}`);
+  }
+  if (ip) lines.push(`IP: <code>${escapeHtml(clip(ip, 64))}</code>`);
+  lines.push(`সময়: ${escapeHtml((at || new Date()).toISOString())}`);
+  lines.push('', '⚠️ এটা আপনি না করে থাকলে এখনই অ্যাডমিন পাসওয়ার্ড ও 2FA রিসেট করুন।');
+  return lines.join('\n');
+}
+
+async function notifySecurityEvent(opts) {
+  try {
+    const text = buildSecurityEventMessage(opts || {});
+    if (!text) return { sent: false, reason: 'invalid' };
+    return await notifyTelegram(text, { category: 'security', disablePreview: true });
+  } catch (err) {
+    console.error('telegram security notification error:', err.message);
+    return { sent: false, reason: 'error' };
+  }
+}
+
+/** রিকোয়েস্ট থেকে অ্যাডমিন + IP সহ, fire-and-forget। */
+function alertSecurityEvent(req, opts) {
+  const user = req && req.session && req.session.user;
+  notifySecurityEvent({
+    actor: user ? { id: user.id, username: user.username } : null,
+    ip: req ? req.ip : null,
+    ...opts
+  }).catch(() => {});
+}
+
 module.exports = {
   notifyPaymentRequest, notifySupportMessage, notifySupportReport, buildPaymentMessage, listPendingPayments,
-  notifyPaymentMethodChange, buildPaymentMethodChangeMessage
+  notifyPaymentMethodChange, buildPaymentMethodChangeMessage,
+  notifySecurityEvent, buildSecurityEventMessage, alertSecurityEvent
 };

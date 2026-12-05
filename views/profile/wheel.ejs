@@ -102,7 +102,7 @@
 </div>
 
 <div class="fa-win-modal pu-overlay" id="winModal" role="dialog" aria-live="polite"><div class="fa-win-box pu-card"><div class="fa-win-text pu-title" id="winText"></div><button type="button" class="fa-win-ok pu-btn-gold" id="winOk"><%= t('wheel_ok') %></button></div></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/canvas-confetti/1.9.3/confetti.browser.min.js"></script>
+<script src="/js/vendor/confetti.browser.js"></script>
 <script type="application/json" id="profile-wheelConfig"><%- jsonScriptSafe({ segmentCount: Number(locals.segmentCount) || 12, segments: Array.isArray(locals.segments) ? locals.segments.map(Number) : [] }) %></script>
 <script src="/js/views/profile-wheel.js"></script>
 <%- include('../partials/bottom-nav') %>

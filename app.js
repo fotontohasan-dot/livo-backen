@@ -52,6 +52,8 @@ app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS || 1));
 // বারবার প্রোব করা IP সাময়িক ব্লক। trust proxy-র পরে, যাতে req.ip আসল ক্লায়েন্ট IP হয়;
 // সব রুট ও static-এর আগে, যাতে প্রোব কোনো রুট পর্যন্ত পৌঁছায়ই না।
 app.use(require('./middleware/edgeFirewall').createEdgeFirewall());
+// ঐচ্ছিক অ্যাডমিন IP allow-list (ADMIN_ALLOWED_IPS) — সেট না থাকলে কিছুই করে না
+app.use(require('./middleware/adminIpAllowlist').createAdminIpAllowlist());
 
 // CANONICAL_HOST (যেমন bet420.net) সেট করা থাকলে অন্য হোস্ট (যেমন livo-backen.onrender.com) থেকে
 // আসা GET পেজ রিকোয়েস্ট ওই হোস্টে রিডাইরেক্ট হয়। কুকি ডোমেইন-ভিত্তিক, তাই দুই ডোমেইনে
@@ -184,6 +186,9 @@ const publicStaticOptions = {
     }
   }
 };
+// তৃতীয় পক্ষের ব্রাউজার লাইব্রেরি (chart.js / confetti / three.js) — CDN নয়, নিজের
+// অরিজিন থেকে। কেন: utils/vendorScripts.js দেখুন।
+app.use('/js/vendor', require('./utils/vendorScripts').vendorScriptsMiddleware);
 if (SERVE_BUILT_JS && fs.existsSync(BUILT_PUBLIC_DIR)) {
   app.use(express.static(BUILT_PUBLIC_DIR, { ...publicStaticOptions, index: false }));
 }
@@ -205,10 +210,11 @@ const cspDirectives = {
   // স্ট্যাটিক CSS (public/css/tailwind.css)। একটা কম বাইরের স্ক্রিপ্ট-সোর্স
   // মানে একটা কম সাপ্লাই-চেইন নির্ভরতা: ওই CDN কম্প্রোমাইজ হলে আক্রমণকারী
   // আমাদের প্রতিটা পেজে ইচ্ছেমতো JS চালাতে পারত।
+    // CDN ডোমেইন (jsdelivr/cdnjs) আর নেই — তৃতীয় পক্ষের লাইব্রেরি /js/vendor/ থেকে
+    // নিজের অরিজিনে আসে (উপরে VENDOR_SCRIPTS দেখুন)। পুরো CDN অনুমতি দেওয়া মানে
+    // যেকোনো GitHub রিপোর স্ক্রিপ্ট চালানোর অনুমতি — CSP বাইপাস।
     scriptSrc: [
     "'self'",
-    "https://cdn.jsdelivr.net",
-    "https://cdnjs.cloudflare.com",
     (req, res) => `'nonce-${res.locals.cspNonce}'`
   ],
 
@@ -1009,6 +1015,10 @@ if (process.env.ADMIN_RESET_TOKEN) {
           ...auditBase, action: 'ADMIN_RECOVERY_EXECUTED', status: 'success',
           details: { targetUserId: targetId, targetEmail: email, demotedExistingAdmins: false }
         });
+        require('./services/telegramNotifications').notifySecurityEvent({
+          icon: '🚨', title: 'জরুরি অ্যাডমিন রিকভারি (/internal/reset-admin) চালানো হয়েছে',
+          fields: [['অ্যাকাউন্ট', `user_id: ${targetId}`]], ip: req.ip
+        }).catch(() => {});
         res.type('text/plain').send(
           `সম্পন্ন।\n${resultLine}\n\nবিদ্যমান কোনো অ্যাডমিনকে ডিমোট করা হয়নি।\n` +
           `লগইনে ব্যবহার করবে: ${storedEmail} (ইমেইল দিয়েই লগইন করো) এবং NEW_ADMIN_PASSWORD-এর মান।\n` +

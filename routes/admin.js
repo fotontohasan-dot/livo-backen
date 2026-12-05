@@ -7,6 +7,15 @@ router.use(require('../middleware/dateRangeNormalize').dateRangeNormalize);
 const { isAdmin } = require('../middleware/auth');
 const { redirectBack } = require('../utils/redirectBack');
 const { regenerateSession, saveSession } = require('../utils/sessionRegenerate');
+const { requireAdmin2FA } = require('../middleware/requireAdmin2FA');
+const { alertSecurityEvent } = require('../services/telegramNotifications');
+// সবচেয়ে বিপজ্জনক অ্যাডমিন কাজগুলো (অ্যাডমিন বানানো/সরানো, ম্যানুয়াল টাকা/ফ্রি বেট)
+// লগইনের 2FA-র বাইরেও প্রতিবার নতুন অথেন্টিকেটর কোড চায় — চুরি যাওয়া সেশন বা
+// খোলা রাখা ব্রাউজার দিয়ে কেউ এগুলো করতে পারবে না।
+const userPage2FA = (action) => requireAdmin2FA({
+  action, redirectTo: (req) => `/admin/users/${parseInt(req.params.id, 10) || ''}`
+});
+const settings2FA = (action) => requireAdmin2FA({ action, redirectTo: '/admin/settings' });
 const { buildRows: buildCricketTemplateRows, parseOdd: parseCricketOdd, oddsShape } = require('../services/cricketMarketTemplate');
 const { upsertMarket } = require('../services/marketUpsert');
 const rbac = require('../services/rbac');
@@ -449,6 +458,11 @@ router.post('/login/2fa', strict2FALimiter, async (req, res) => {
     // পরের বার সেশন শেষ হলে পাসওয়ার্ড ছাড়া শুধু ২FA কোডেই ঢোকার জন্য (ব্যর্থ হলেও লগইন আটকায় না)
     await persistentSession.issueAdminRemember(req, res, admin);
     logAdminAction(admin.id, admin.username, 'LOGIN_2FA', '2FA দিয়ে লগইন সম্পন্ন', req.ip);
+    // প্রতিটা সফল অ্যাডমিন লগইন Telegram-এ — অচেনা IP/সময়ে লগইন দেখলেই মালিক বুঝবেন
+    alertSecurityEvent(req, {
+      icon: '🔑', title: 'অ্যাডমিন প্যানেলে লগইন হয়েছে',
+      fields: [['ডিভাইস', String(req.get('user-agent') || '').slice(0, 120)]]
+    });
     // redirect-এর আগে সেশন স্টোরে লেখা নিশ্চিত করা হচ্ছে — নইলে ব্রাউজারের পরের
     // রিকোয়েস্ট (GET /admin) নতুন sid নিয়ে পৌঁছে যেতে পারে সেশন সারি কমিট হওয়ার
     // আগেই, আর অ্যাডমিন সঙ্গে সঙ্গে আবার লগইন পেজে ফেরত যায়।
@@ -556,6 +570,10 @@ router.post('/2fa/mandatory-setup/verify', strict2FALimiter, async (req, res) =>
     applyAdminSessionPolicy(req);
     await logAdminAction(pending.id, pending.username, '2FA_ENABLED', 'বাধ্যতামূলক 2FA এনরোলমেন্ট সম্পন্ন (লগইনের সময়)', req.ip);
     logAdminAction(pending.id, pending.username, 'LOGIN', '2FA এনরোলমেন্টসহ লগইন সম্পন্ন', req.ip);
+    alertSecurityEvent(req, {
+      icon: '🆕', title: 'অ্যাডমিন অ্যাকাউন্টে নতুন 2FA অথেন্টিকেটর যুক্ত করে লগইন হয়েছে',
+      fields: [['ডিভাইস', String(req.get('user-agent') || '').slice(0, 120)]]
+    });
 
     await saveSession(req);
     res.render('admin/2fa-backup-codes', { codes: backupCodes });
@@ -786,7 +804,14 @@ router.post('/2fa/disable', strict2FALimiter, async (req, res) => {
       [req.session.user.id]
     );
     await logAdminAction(req.session.user.id, req.session.user.username, '2FA_DISABLED', '2FA বন্ধ করা হয়েছে', req.ip);
-    res.redirect('/admin/settings');
+    alertSecurityEvent(req, { icon: '⚠️', title: 'একজন অ্যাডমিন নিজের 2FA বন্ধ করেছেন' });
+    // অ্যাডমিনের 2FA বাধ্যতামূলক। বন্ধ করার পর এই সেশনটা 2FA ছাড়া চলতে থাকলে নীতিটা
+    // অর্থহীন হয়ে যেত — তাই লগআউট; পরের লগইনে নতুন অথেন্টিকেটর সেটআপ বাধ্যতামূলক হবে।
+    // পুরনো "remember" কুকিও বাতিল।
+    await pool.query('UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL', [req.session.user.id])
+      .catch(() => {});
+    await new Promise((resolve) => req.session.destroy(() => resolve()));
+    res.redirect('/admin/login');
   } catch (err) {
     console.error('2fa/disable error:', err.message);
     res.redirect('/admin/2fa/setup');
@@ -1461,13 +1486,14 @@ router.post('/settings/update', requirePermissionSettingsOrBonus, async (req, re
   }
 });
 
-router.post('/settings/admins/promote', rbac.requireSuperAdmin(), async (req, res) => {
+router.post('/settings/admins/promote', rbac.requireSuperAdmin(), ...settings2FA('ADMIN_PROMOTE'), async (req, res) => {
   try {
     const { username } = req.body;
     const r = await pool.query("UPDATE users SET role = 'admin' WHERE username = $1 RETURNING id", [username]);
     if (r.rows[0]) invalidateSocketAuth(r.rows[0].id);
     if (r.rows[0]) {
       await logAdminAction(req.session.user.id, req.session.user.username, 'ADMIN_PROMOTE', `${username} কে অ্যাডমিন করা হয়েছে`, req.ip);
+      alertSecurityEvent(req, { icon: '👑', title: 'নতুন অ্যাডমিন বানানো হয়েছে', fields: [['নতুন অ্যাডমিন', `${username} (user_id: ${r.rows[0].id})`]] });
       logAuditEvent({
         req, actorType: 'admin', actorId: req.session.user.id, actorUsername: req.session.user.username,
         action: 'ROLE_CHANGED', category: 'role', status: 'success', riskLevel: 'high',
@@ -1484,7 +1510,7 @@ router.post('/settings/admins/promote', rbac.requireSuperAdmin(), async (req, re
 // শুধু roles_manage পারমিশন-ওয়ালা (super_admin নয়, এমন) অ্যাডমিনও আগে এই রুট দিয়ে
 // যেকোনো অ্যাডমিনকে — এমনকি আসল super_admin-কেও — ডিমোট করে দিতে পারত। sibling
 // /promote রুট আগে থেকেই requireSuperAdmin() ব্যবহার করে; এখানেও একই বাউন্ডারি প্রয়োজন।
-router.post('/settings/admins/:id/demote', rbac.requireSuperAdmin(), async (req, res) => {
+router.post('/settings/admins/:id/demote', rbac.requireSuperAdmin(), ...settings2FA('ADMIN_DEMOTE'), async (req, res) => {
   try {
     const { id } = req.params;
     if (parseInt(id) === req.session.user.id) {
@@ -1493,6 +1519,7 @@ router.post('/settings/admins/:id/demote', rbac.requireSuperAdmin(), async (req,
     await pool.query("UPDATE users SET role = 'user' WHERE id = $1", [id]);
     invalidateSocketAuth(id);
     await logAdminAction(req.session.user.id, req.session.user.username, 'ADMIN_DEMOTE', `অ্যাডমিন আইডি #${id} থেকে অ্যাডমিন অ্যাক্সেস সরানো হয়েছে`, req.ip);
+    alertSecurityEvent(req, { icon: '⬇️', title: 'একজন অ্যাডমিনের অ্যাক্সেস সরানো হয়েছে', fields: [['সরানো অ্যাডমিন', `user_id: ${parseInt(id, 10)}`]] });
     logAuditEvent({
       req, actorType: 'admin', actorId: req.session.user.id, actorUsername: req.session.user.username,
       action: 'ROLE_CHANGED', category: 'role', status: 'success', riskLevel: 'high',
@@ -3066,7 +3093,7 @@ router.post('/users/:id/withdraw-pin/reset', rbac.requirePermission('users_edit'
   redirectBack(req, res, '/admin');
 });
 
-router.post('/users/:id/coins/add', rbac.requirePermission('users_edit'), adminFinancialLimiter, requireIntParam('id'), requireAmount('amount', { max: 10_000_000 }), async (req, res) => {
+router.post('/users/:id/coins/add', rbac.requirePermission('users_edit'), adminFinancialLimiter, requireIntParam('id'), requireAmount('amount', { max: 10_000_000 }), ...userPage2FA('COIN_ADD'), async (req, res) => {
   try {
     const amount = req.body.amount; // requireAmount দিয়ে ইতিমধ্যে যাচাই ও normalize করা
     const reason = (req.body.reason || '').trim().slice(0, 200);
@@ -3078,12 +3105,13 @@ router.post('/users/:id/coins/add', rbac.requirePermission('users_edit'), adminF
       await client.query(`INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1,$2,'admin_add',$3)`, [req.params.id, amount, reason || 'অ্যাডমিন টাকা যোগ']);
     });
     await logAdminAction(req.session.user.id, req.session.user.username, 'COIN_ADD', `ইউজার #${req.params.id}-কে ${amount} টাকা যোগ${reason ? ' — কারণ: ' + reason : ''}`, req.ip);
+    alertSecurityEvent(req, { icon: '💰', title: 'অ্যাডমিন ম্যানুয়ালি টাকা যোগ করেছেন', fields: [['ইউজার', `#${req.params.id}`], ['পরিমাণ', `৳${amount}`], ['কারণ', reason]] });
     req.flash('success', req.t('admin_coins_added'));
   } catch (err) { req.flash('error', req.t('admin_something_went_wrong_x')); }
   redirectBack(req, res, '/admin');
 });
 
-router.post('/users/:id/coins/remove', rbac.requirePermission('users_edit'), adminFinancialLimiter, requireIntParam('id'), requireAmount('amount', { max: 10_000_000 }), async (req, res) => {
+router.post('/users/:id/coins/remove', rbac.requirePermission('users_edit'), adminFinancialLimiter, requireIntParam('id'), requireAmount('amount', { max: 10_000_000 }), ...userPage2FA('COIN_REMOVE'), async (req, res) => {
   try {
     const amount = req.body.amount;
     const reason = (req.body.reason || '').trim().slice(0, 200);
@@ -3112,18 +3140,20 @@ router.post('/users/:id/coins/remove', rbac.requirePermission('users_edit'), adm
       return actualRemoved;
     });
     await logAdminAction(req.session.user.id, req.session.user.username, 'COIN_REMOVE', `ইউজার #${req.params.id}-এর ${removed} টাকা কমানো${reason ? ' — কারণ: ' + reason : ''}`, req.ip);
+    alertSecurityEvent(req, { icon: '💸', title: 'অ্যাডমিন ম্যানুয়ালি টাকা কমিয়েছেন', fields: [['ইউজার', `#${req.params.id}`], ['পরিমাণ', `৳${removed}`], ['কারণ', reason]] });
     req.flash('success', req.t('admin_coins_removed').replace('{value}', removed));
   } catch (err) { req.flash('error', req.t('admin_something_went_wrong_x')); }
   redirectBack(req, res, '/admin');
 });
 
-router.post('/users/:id/freebet', rbac.requirePermission('users_edit'), adminFinancialLimiter, requireIntParam('id'), requireAmount('amount', { max: 1_000_000 }), async (req, res) => {
+router.post('/users/:id/freebet', rbac.requirePermission('users_edit'), adminFinancialLimiter, requireIntParam('id'), requireAmount('amount', { max: 1_000_000 }), ...userPage2FA('FREEBET_GRANT'), async (req, res) => {
   try {
     const amount = req.body.amount;
     // প্রতিবার ইউনিক reason (admin:<id>:<র‍্যান্ডম>) — অ্যাডমিন একই ইউজারকে একাধিক ফ্রি বেট দিতে পারে; বিদ্যমান 'admin' সারি অপরিবর্তিত
     const freeBetReason = `admin:${req.session.user.id}:${require('crypto').randomBytes(4).toString('hex')}`;
     await grantFreeBet(req.params.id, amount, freeBetReason);
     await logAdminAction(req.session.user.id, req.session.user.username, 'freebet_grant', `${amount} taka free bet to user #${req.params.id}`, req.ip);
+    alertSecurityEvent(req, { icon: '🎁', title: 'অ্যাডমিন ফ্রি বেট দিয়েছেন', fields: [['ইউজার', `#${req.params.id}`], ['পরিমাণ', `৳${amount}`]] });
     req.flash('success', req.t('admin_freebet_granted').replace('{value}', amount));
   } catch (err) { req.flash('error', req.t('admin_something_went_wrong_x')); }
   redirectBack(req, res, '/admin');
