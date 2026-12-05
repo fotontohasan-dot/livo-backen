@@ -55,6 +55,7 @@ const LIMITERS = collectLimiters();
 const CEILINGS = {
   adminLoginLimiter:        { maxAtMost: 10,  windowAtLeast: 15 * 60 * 1000 },
   strict2FALimiter:         { maxAtMost: 10,  windowAtLeast: 15 * 60 * 1000 },
+  admin2FAStepUpLimiter:    { maxAtMost: 10,  windowAtLeast: 15 * 60 * 1000 },
   loginLimiter:             { maxAtMost: 10,  windowAtLeast: 15 * 60 * 1000 },
   registerLimiter:          { maxAtMost: 10,  windowAtLeast: 15 * 60 * 1000 },
   loginIpCeilingLimiter:    { maxAtMost: 100, windowAtLeast: 15 * 60 * 1000 },

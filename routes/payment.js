@@ -13,9 +13,10 @@ const { publicMessage } = require('../utils/safeError');
 const businessTime = require('../utils/businessTime');
 const { requireFeature } = require('../middleware/featureGate');
 const { verifyPin, getPinStatus } = require('../services/withdrawPin');
-const { notifyPaymentRequest } = require('../services/telegramNotifications');
+const { notifyPaymentRequest, notifyPaymentMethodChange } = require('../services/telegramNotifications');
 const withdrawalWindowSvc = require('../services/withdrawalWindow');
 const { requireWithdrawalWindow, attachWithdrawalWindow } = require('../middleware/withdrawalWindow');
+const { requireAdmin2FA } = require('../middleware/requireAdmin2FA');
 
 const { isAuth, requireVerifiedEmail, requireApprovedKyc } = require('../middleware/auth');
 const crypto = require('crypto');
@@ -320,10 +321,30 @@ async function auditPaymentMethodEvent(req, action, record) {
     details: {
       recordId: record.id,
       method: record.method,
-      accountNumberMasked: paymentMethods.maskAccountNumber(record.account_number)
+      accountNumberMasked: paymentMethods.maskAccountNumber(record.account_number),
+      // কোন দ্বিতীয় ফ্যাক্টরে অনুমোদিত (totp/backup_code) — কোড নিজে কখনো নয়
+      secondFactor: req.adminSecondFactor ? req.adminSecondFactor.method : null
     }
   });
 }
+
+// বিকাশ, নগদ, রকেটসহ সব ধরনের ডিপোজিট নাম্বারের প্রতিটা পরিবর্তন (যোগ, এডিট,
+// চালু/বন্ধ, ডিলিট) অ্যাডমিনের অথেন্টিকেটর অ্যাপের 2FA কোড ছাড়া হবে না —
+// লগইনের সেই একই 2FA। সেশন চুরি হলেও কেউ নাম্বার বদলে টাকা নিজের দিকে
+// ঘোরাতে পারবে না।
+const PM_ADMIN_PATH = '/payment/admin/payment-methods';
+
+// নাম্বার যোগ/পরিবর্তন/ডিলিট সফল হলে Telegram অ্যালার্ট — fire-and-forget,
+// Telegram ধীর/বন্ধ থাকলেও অ্যাডমিনের রিকোয়েস্ট আটকায় না।
+function alertPaymentMethodChange(req, action, before, after) {
+  notifyPaymentMethodChange({
+    action, before, after,
+    actor: paymentMethodActor(req),
+    ip: req.ip,
+    secondFactor: req.adminSecondFactor ? req.adminSecondFactor.method : null
+  }).catch(() => {});
+}
+const pm2FA = (action) => requireAdmin2FA({ action, redirectTo: PM_ADMIN_PATH });
 
 router.get('/admin/payment-methods', rbac.requirePermission('payment_methods_manage'), async (req, res) => {
   try {
@@ -348,7 +369,7 @@ router.get('/admin/payment-methods', rbac.requirePermission('payment_methods_man
   }
 });
 
-router.post('/admin/payment-methods', rbac.requirePermission('payment_methods_manage'), async (req, res) => {
+router.post('/admin/payment-methods', rbac.requirePermission('payment_methods_manage'), ...pm2FA('PAYMENT_METHOD_CREATE'), async (req, res) => {
   try {
     // allowlist — req.body সরাসরি পাস করা হয় না, তাই created_by/deleted_at/id
     // ইত্যাদি ক্লায়েন্ট mass-assign করতে পারে না।
@@ -360,6 +381,7 @@ router.post('/admin/payment-methods', rbac.requirePermission('payment_methods_ma
       accountType: req.body.account_type
     }, req.session.user.id);
     await auditPaymentMethodEvent(req, 'PAYMENT_METHOD_CREATED', created);
+    alertPaymentMethodChange(req, 'created', null, created);
     req.flash('success', req.t('payment_method_created'));
   } catch (err) {
     req.flash('error', publicMessage(err, req.t('payment_method_create_failed')));
@@ -367,16 +389,19 @@ router.post('/admin/payment-methods', rbac.requirePermission('payment_methods_ma
   res.redirect('/payment/admin/payment-methods');
 });
 
-router.post('/admin/payment-methods/:id/update', rbac.requirePermission('payment_methods_manage'), async (req, res) => {
+router.post('/admin/payment-methods/:id/update', rbac.requirePermission('payment_methods_manage'), ...pm2FA('PAYMENT_METHOD_UPDATE'), async (req, res) => {
   try {
-    const { after } = await paymentMethods.update(req.params.id, {
+    const { before, after } = await paymentMethods.update(req.params.id, {
       method: req.body.method,
       accountNumber: req.body.account_number,
       accountName: req.body.account_name,
       status: req.body.status,
       accountType: req.body.account_type
     }, req.session.user.id);
-    if (after) await auditPaymentMethodEvent(req, 'PAYMENT_METHOD_UPDATED', after);
+    if (after) {
+      await auditPaymentMethodEvent(req, 'PAYMENT_METHOD_UPDATED', after);
+      alertPaymentMethodChange(req, 'updated', before, after);
+    }
     req.flash('success', req.t('payment_method_updated'));
   } catch (err) {
     req.flash('error', publicMessage(err, req.t('payment_method_update_failed')));
@@ -384,20 +409,24 @@ router.post('/admin/payment-methods/:id/update', rbac.requirePermission('payment
   res.redirect('/payment/admin/payment-methods');
 });
 
-router.post('/admin/payment-methods/:id/status', rbac.requirePermission('payment_methods_manage'), async (req, res) => {
+router.post('/admin/payment-methods/:id/status', rbac.requirePermission('payment_methods_manage'), ...pm2FA('PAYMENT_METHOD_STATUS'), async (req, res) => {
   try {
-    const { after } = await paymentMethods.setStatus(req.params.id, req.body.status, req.session.user.id);
-    if (after) await auditPaymentMethodEvent(req, 'PAYMENT_METHOD_STATUS_CHANGED', after);
+    const { before, after } = await paymentMethods.setStatus(req.params.id, req.body.status, req.session.user.id);
+    if (after) {
+      await auditPaymentMethodEvent(req, 'PAYMENT_METHOD_STATUS_CHANGED', after);
+      alertPaymentMethodChange(req, 'status', before, after);
+    }
   } catch (err) {
     req.flash('error', publicMessage(err, req.t('common_status_change_failed')));
   }
   res.redirect('/payment/admin/payment-methods');
 });
 
-router.post('/admin/payment-methods/:id/delete', rbac.requirePermission('payment_methods_manage'), async (req, res) => {
+router.post('/admin/payment-methods/:id/delete', rbac.requirePermission('payment_methods_manage'), ...pm2FA('PAYMENT_METHOD_DELETE'), async (req, res) => {
   try {
     const removed = await paymentMethods.remove(req.params.id, req.session.user.id);
     await auditPaymentMethodEvent(req, 'PAYMENT_METHOD_DELETED', removed);
+    alertPaymentMethodChange(req, 'deleted', removed, null);
     req.flash('success', req.t('payment_method_deleted'));
   } catch (err) {
     req.flash('error', publicMessage(err, req.t('common_delete_failed')));
