@@ -35,6 +35,16 @@ migrations/db_gaming.sql           dbg_accounts, dbg_transfers, dbg_bet_records,
 
 লেজার টাইপ: `dbg_transfer_in` (−), `dbg_refund` (+), `dbg_transfer_out` (+)।
 
+## অ্যাডমিন প্যানেল থেকে সেটআপ (রিডিপ্লয় ছাড়া)
+
+**Admin → Games → Providers → DB Provider Setup** (`/admin/games/providers/setup`, পারমিশন `settings_edit`)।
+DB Live, Panda Sports, DB eSports, DB Slots — প্রতিটার merchant code, key, currency, rate, sign mode এখানে বসানো যায়।
+
+- সেভ করা মান `provider_settings` টেবিলে থাকে; key/secret AES-256-GCM-এ এনক্রিপ্টেড (`utils/secretBox`, `SETTINGS_ENCRYPTION_KEY` বা `SESSION_SECRET` লাগে) এবং ব্রাউজারে কখনো ফেরত যায় না।
+- অ্যাডমিনের মান server env-এর ওপরে চলে; মুছে দিলে আগের env মান ফিরে আসে। শুধু তালিকাভুক্ত key সেভ করা যায়।
+- সেভের পর যে প্রোভাইডারের আর কোনো সমস্যা নেই সেটা সাথে সাথে sync হয় — গেম লবিতে চলে আসে। web ও worker প্রতি ৬০ সেকেন্ডে টেবিল আবার পড়ে।
+- "Fill from DB 260908" বোতাম whitelisting ইমেইলের URL/merchant code খালি ঘরে বসায় (key নয়)।
+
 ## চালু করা
 
 1. env বসান (`.env.example`-এর "DB Gaming" সেকশন): `<P>_API_URL`, `<P>_MERCHANT_CODE`, `<P>_SECRET_KEY`, `<P>_CURRENCY`।

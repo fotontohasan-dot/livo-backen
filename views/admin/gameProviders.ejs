@@ -30,7 +30,10 @@ const statusPill = (s) => {
         ${esc(t('adm_prov_intro'))}
       </p>
     </div>
-    <a href="/admin/games" class="text-sm text-indigo-600 hover:underline">← Games</a>
+    <div class="flex items-center gap-4">
+      <a href="/admin/games/providers/setup" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700">DB Provider Setup</a>
+      <a href="/admin/games" class="text-sm text-indigo-600 hover:underline">← Games</a>
+    </div>
   </div>
 
   <div class="bg-white border border-slate-200 rounded-2xl overflow-x-auto mb-8">
