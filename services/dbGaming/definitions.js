@@ -67,7 +67,7 @@ const DEFINITIONS = {
     lobbyName: 'Panda Sports',
     hasCatalogue: false,             // one lobby card — the sportsbook is a single page
     // Data host = API host unless PANDA_SPORTS_DATA_URL is set
-    paths: {                         // UNVERIFIED
+    paths: {                         // register + login: API doc; the fund paths are transfer mode (unused in Single Wallet)
       register: '/api/user/create',
       login: '/api/user/login',
       balance: '/api/fund/balance',
@@ -77,7 +77,13 @@ const DEFINITIONS = {
       games: '',
       betRecords: '/api/order/list'
     },
-    fields: { ...COMMON_FIELDS, account: 'userName', orderNo: 'transferId', device: 'terminal' },
+    fields: { ...COMMON_FIELDS, account: 'userName', orderNo: 'transferId', device: 'terminal', lang: 'language', returnUrl: 'callbackUrl' },
+    // API doc → User Login (/api/user/login): login also creates the player on first use, so it
+    // must carry the currency; terminal is "pc" or "mobile" (device risk control); language zh/en/…
+    opFields: {
+      register: ['userName', 'merchantCode', 'currency', 'timestamp'],
+      login: ['userName', 'merchantCode', 'terminal', 'currency', 'timestamp', 'language', 'ip', 'callbackUrl']
+    },
     // Provider's own sample (tyDemo.java, POST /api/user/create): form-urlencoded body
     // { userName, merchantCode, timestamp(ms), currency: 1, signature } where
     // signature = md5(md5(userName&merchantCode&timestamp)&md5Key), 32-char lowercase,
@@ -98,7 +104,10 @@ const DEFINITIONS = {
       SUCCESS_CODES: '0000',
       // provider confirmed (Dec 2026): this merchant runs Single Wallet → callbacks at
       // /wallet-callback/panda-sports/{transfer,status,balance} (services/dbGaming/pandaSeamless.js)
-      WALLET_MODE: 'single'
+      WALLET_MODE: 'single',
+      // API doc → User Login: terminal "pc" or "mobile" — nothing else is accepted
+      DEVICE_PC: 'pc',
+      DEVICE_MOBILE: 'mobile'
     }
   },
 
