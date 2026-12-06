@@ -8,6 +8,9 @@
 //   md5-values          MD5( value_a + value_b + … + SECRET )        (values in key order)
 //   md5-json            MD5( JSON.stringify(params) + SECRET )
 //   hmac-sha256-sorted  HMAC-SHA256( SECRET, "a=1&b=2" )
+//   md5-double          MD5( MD5( f1 + "&" + f2 + "&" + f3 ) + "&" + KEY )   (Panda Sports / TY demo:
+//                       fields in <P>_SIGN_FIELDS[_<OP>] order, default userName,merchantCode,timestamp;
+//                       KEY = <P>_MD5_KEY, else <P>_SECRET_KEY)
 //   aes-md5-envelope    DB Live style: body = { merchantCode, params: AES(json, SECRET), signature: MD5(json + MD5_KEY) }
 //
 // <P>_SIGN_CASE=upper|lower, <P>_SIGN_FIELD (default "sign").
@@ -47,10 +50,20 @@ function aesDecrypt(b64, cfg) {
   return Buffer.concat([d.update(Buffer.from(String(b64), 'base64')), d.final()]).toString('utf8');
 }
 
+/** Field list (provider names) signed by md5-double for one operation. */
+function signFieldsFor(cfg, op) {
+  const per = cfg.signFieldsByOp && op ? cfg.signFieldsByOp[op] : null;
+  return per && per.length ? per : (cfg.signFields || []);
+}
+
 /** Signature string for `params` (not used by aes-md5-envelope). */
-function sign(params, cfg) {
+function sign(params, cfg, op) {
   const secret = cfg.secretKey;
   switch (cfg.signMode) {
+    case 'md5-double': {
+      const inner = md5(signFieldsFor(cfg, op).map((k) => valueString(params[k])).join('&'));
+      return caseOf(md5(`${inner}&${cfg.md5Key || secret}`), cfg);
+    }
     case 'md5-sorted-key': return caseOf(md5(`${sortedQuery(params, cfg.signField)}&key=${secret}`), cfg);
     case 'md5-sorted-concat': return caseOf(md5(`${sortedQuery(params, cfg.signField)}${secret}`), cfg);
     case 'md5-values': {
@@ -68,7 +81,7 @@ function sign(params, cfg) {
  * Build the outgoing body.
  * @returns {{ body: object, sourceJson?: string }}
  */
-function buildBody(params, cfg) {
+function buildBody(params, cfg, op) {
   if (cfg.signMode === 'aes-md5-envelope') {
     const sourceJson = JSON.stringify(params);
     return {
@@ -80,7 +93,7 @@ function buildBody(params, cfg) {
       }
     };
   }
-  return { body: { ...params, [cfg.signField]: sign(params, cfg) } };
+  return { body: { ...params, [cfg.signField]: sign(params, cfg, op) } };
 }
 
 /** Constant-time comparison of two hex signatures, case-insensitive. */
@@ -90,4 +103,4 @@ function signatureMatches(expected, given) {
   return a.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-module.exports = { sign, buildBody, sortedQuery, aesEncrypt, aesDecrypt, signatureMatches, md5 };
+module.exports = { sign, buildBody, signFieldsFor, sortedQuery, aesEncrypt, aesDecrypt, signatureMatches, md5 };

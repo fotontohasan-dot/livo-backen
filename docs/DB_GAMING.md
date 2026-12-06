@@ -13,7 +13,7 @@ DB Live Casino-র আলাদা, আগে থেকে সম্পূর্
 ```
 services/dbGaming/definitions.js   প্রোভাইডার-ভিত্তিক path, প্যারামিটার নাম (⚠️ UNVERIFIED ডিফল্ট)
 services/dbGaming/config.js        env পড়া, problems/warnings, parent-code গার্ড
-services/dbGaming/signer.js        ৬টা সাইন পদ্ধতি (<P>_SIGN_MODE)
+services/dbGaming/signer.js        ৭টা সাইন পদ্ধতি (<P>_SIGN_MODE)
 services/dbGaming/client.js        সাইন করা HTTP কল, ফলাফল ব্যাখ্যা, টাকার কলে "uncertain" নিয়ম
 services/dbGaming/wallet.js        ট্রান্সফার ওয়ালেট (DB Live-এর একই সোনালি নিয়ম)
 services/dbGaming/index.js         launch / sweep / balances / health / resolver
@@ -47,10 +47,25 @@ DB Live, Panda Sports, DB eSports, DB Slots — প্রতিটার merchan
 
 ## চালু করা
 
-1. env বসান (`.env.example`-এর "DB Gaming" সেকশন): `<P>_API_URL`, `<P>_MERCHANT_CODE`, `<P>_SECRET_KEY`, `<P>_CURRENCY`।
+1. env বসান (`.env.example`-এর "DB Gaming" সেকশন): `<P>_API_URL`, `<P>_MERCHANT_CODE`, `<P>_SECRET_KEY` (বা `<P>_MD5_KEY`), `<P>_CURRENCY`।
 2. সার্ভারের outbound IP প্রোভাইডারকে whitelist করতে দিন (হেলথ চেকে `egressIp`)।
 3. হেলথ চেক: `GET /api/admin/db-gaming/<id>/health` — `config.problems` খালি, `signedCall.ok` সত্য হওয়া চাই। `sampleRequest` দেখায় ঠিক কী পাঠানো হচ্ছে (সাইন মাস্ক করা) — API ডকের সাথে মিলিয়ে নিন।
 4. মিললে `<P>_SIGN_VERIFIED=true`।
+
+## Panda Sports — প্রোভাইডারের নমুনা (tyDemo.java) অনুযায়ী মেলানো
+
+প্রোভাইডারের Java নমুনা `POST /api/user/create` দেখায়; সেই অনুযায়ী Panda Sports-এর ডিফল্ট (`definitions.js` → `defaults`):
+
+| বিষয় | মান |
+|---|---|
+| বডি | `application/x-www-form-urlencoded`: `merchantCode`, `userName`, `timestamp` (ms), `currency=1`, `signature` |
+| signature | `md5( md5(userName + "&" + merchantCode + "&" + timestamp) + "&" + md5Key )`, ৩২ অক্ষর ছোট হাতের (`SIGN_MODE=md5-double`) |
+| key | `PANDA_SPORTS_MD5_KEY` (বা `PANDA_SPORTS_SECRET_KEY`) |
+| পাসওয়ার্ড | পাঠানো হয় না (`SEND_PASSWORD=false`) |
+
+ফলে Render-এ শুধু তিনটা বসালেই চালু: `PANDA_SPORTS_API_URL`, `PANDA_SPORTS_MERCHANT_CODE`, `PANDA_SPORTS_MD5_KEY`। নমুনায় শুধু user/create আছে —
+লগইন/ব্যালেন্স/ট্রান্সফার API-র signature-এ অন্য ফিল্ড লাগলে `PANDA_SPORTS_SIGN_FIELDS_<OP>` দিয়ে (কোড না বদলে) দিন।
+টেস্ট: `tests/unit/pandaSportsSignature.test.js`।
 
 ## ⚠️ যা এখনো ডক দেখে মেলাতে হবে
 
