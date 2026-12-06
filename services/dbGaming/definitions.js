@@ -95,7 +95,10 @@ const DEFINITIONS = {
       // API doc → Appendix → Supported currency: 44 = BDT (the Java sample's 1 is another currency)
       CURRENCY_CODE: '44',
       // API doc → return e.g. { status: true, msg: "success", code: "0000", data: {...} }
-      SUCCESS_CODES: '0000'
+      SUCCESS_CODES: '0000',
+      // provider confirmed (Dec 2026): this merchant runs Single Wallet → callbacks at
+      // /wallet-callback/panda-sports/{transfer,status,balance} (services/dbGaming/pandaSeamless.js)
+      WALLET_MODE: 'single'
     }
   },
 

@@ -47,9 +47,10 @@ async function launchGame(provider, user, o = {}) {
   const { account, password } = await wallet.ensureAccount(provider, userId, { cfg, callImpl });
 
   // transfer wallet: move money in before opening the game
+  // (Single Wallet: the provider debits/credits us by callback — never transfer)
   let transfer = null;
-  let amount = o.depositAmount;
-  if (amount === undefined && cfg.autoTransfer === 'all') {
+  let amount = cfg.walletMode === 'single' ? undefined : o.depositAmount;
+  if (amount === undefined && cfg.autoTransfer === 'all' && cfg.walletMode !== 'single') {
     const u = await pool.query('SELECT coins FROM users WHERE id = $1', [userId]);
     amount = Math.floor(Number(u.rows[0] ? u.rows[0].coins : 0) * 100) / 100;
     if (!(amount >= cfg.minTransfer)) amount = undefined;   // nothing worth moving
@@ -75,7 +76,8 @@ async function launchGame(provider, user, o = {}) {
 }
 
 async function sweep(provider, user, { callImpl } = {}) {
-  assertProvider(provider);
+  const cfg = assertProvider(provider);
+  if (cfg.walletMode === 'single') return { provider, swept: 0, transfer: null }; // money never left the site
   const out = await wallet.withdraw(provider, { userId: uid(user), amount: 'all', source: 'exit', ...(callImpl ? { callImpl } : {}) });
   if (out.nothingToWithdraw || !out.transfer) return { provider, swept: 0, transfer: null };
   return { provider, swept: out.transfer.status === 'success' ? Number(out.transfer.amount) : 0, transfer: wallet.publicTransfer(out.transfer) };
@@ -88,7 +90,7 @@ async function sweepAll(user) {
   const configured = new Set(configuredProviders());
   const results = [];
   for (const { provider } of accounts.rows) {
-    if (!configured.has(provider)) continue;
+    if (!configured.has(provider) || readConfig(provider).walletMode === 'single') continue;
     try { results.push(await sweep(provider, userId)); } catch (err) {
       results.push({ provider, swept: 0, error: err.code || 'ERROR' });
     }
@@ -102,7 +104,7 @@ async function balances(user) {
   const out = [];
   for (const a of rows) {
     const cfg = readConfig(a.provider);
-    if (!isConfigured(cfg) || !a.provider_created) continue;
+    if (!isConfigured(cfg) || !a.provider_created || cfg.walletMode === 'single') continue;
     try {
       const bal = await wallet.providerBalance(a.provider, a, { cfg });
       out.push({ provider: a.provider, balance: wallet.fromProvider(bal, cfg) });
