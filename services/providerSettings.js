@@ -25,7 +25,7 @@ const secretBox = require('../utils/secretBox');
 const REFRESH_MS = 60 * 1000;
 const MAX_LEN = 4000;
 
-const SIGN_MODES = ['md5-sorted-key', 'md5-sorted-concat', 'md5-values', 'md5-json', 'hmac-sha256-sorted', 'aes-md5-envelope'];
+const SIGN_MODES = ['md5-double', 'md5-sorted-key', 'md5-sorted-concat', 'md5-values', 'md5-json', 'hmac-sha256-sorted', 'aes-md5-envelope'];
 
 // `suggested` = values from the DB 260908 whitelisting email (test environment).
 // They are only offered by the "Fill from DB 260908" button; nothing is saved
@@ -58,7 +58,8 @@ const PROVIDERS = [
     fields: [
       { key: 'PANDA_SPORTS_API_URL', label: 'API URL', type: 'url', suggested: 'https://sandbox-gateway.dbsporxxxw1box.com' },
       { key: 'PANDA_SPORTS_MERCHANT_CODE', label: 'Sub-merchant code' },
-      { key: 'PANDA_SPORTS_SECRET_KEY', label: 'Secret key', secret: true },
+      { key: 'PANDA_SPORTS_MD5_KEY', label: 'MD5 key (md5Key)', secret: true },
+      { key: 'PANDA_SPORTS_SECRET_KEY', label: 'Secret key (only if no MD5 key)', secret: true },
       { key: 'PANDA_SPORTS_CURRENCY', label: 'Currency', suggested: 'BDT' },
       { key: 'PANDA_SPORTS_RATE', label: 'Rate (provider units per 1 BDT)', type: 'number', hint: 'Empty when the currency is BDT' },
       { key: 'PANDA_SPORTS_SIGN_MODE', label: 'Sign mode', options: SIGN_MODES },

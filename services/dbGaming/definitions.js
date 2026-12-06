@@ -77,7 +77,20 @@ const DEFINITIONS = {
       games: '',
       betRecords: '/api/order/list'
     },
-    fields: { ...COMMON_FIELDS, account: 'userName', orderNo: 'transferId' }
+    fields: { ...COMMON_FIELDS, account: 'userName', orderNo: 'transferId' },
+    // Provider's own sample (tyDemo.java, POST /api/user/create): form-urlencoded body
+    // { userName, merchantCode, timestamp(ms), currency: 1, signature } where
+    // signature = md5(md5(userName&merchantCode&timestamp)&md5Key), 32-char lowercase,
+    // no password. These are the defaults; every one can still be overridden from env.
+    defaults: {
+      SIGN_MODE: 'md5-double',
+      SIGN_CASE: 'lower',
+      SIGN_FIELD: 'signature',
+      SIGN_FIELDS: 'userName,merchantCode,timestamp',
+      REQUEST_FORMAT: 'form',
+      SEND_PASSWORD: 'false',
+      CURRENCY_CODE: '1'
+    }
   },
 
   'db-esports': {
