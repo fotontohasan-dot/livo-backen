@@ -25,7 +25,7 @@ const secretBox = require('../utils/secretBox');
 const REFRESH_MS = 60 * 1000;
 const MAX_LEN = 4000;
 
-const SIGN_MODES = ['md5-sorted-inline', 'md5-double', 'md5-sorted-key', 'md5-sorted-concat', 'md5-values', 'md5-json', 'hmac-sha256-sorted', 'aes-md5-envelope'];
+const SIGN_MODES = ['slots-aes', 'md5-sorted-inline', 'md5-double', 'md5-sorted-key', 'md5-sorted-concat', 'md5-values', 'md5-json', 'hmac-sha256-sorted', 'aes-md5-envelope'];
 
 // `suggested` = values from the DB 260908 whitelisting email (test environment).
 // They are only offered by the "Fill from DB 260908" button; nothing is saved
@@ -92,6 +92,7 @@ const PROVIDERS = [
       { key: 'DB_SLOTS_DATA_URL', label: 'Bet info URL', type: 'url', suggested: 'https://dyuat-eg-betinfo.666789.site' },
       { key: 'DB_SLOTS_MERCHANT_CODE', label: 'Merchant code', suggested: 'j1ualxpr249qby3l1x' },
       { key: 'DB_SLOTS_SECRET_KEY', label: 'Secret key', secret: true },
+      { key: 'DB_SLOTS_AES_IV', label: 'AES IV (16 characters)', secret: true, hint: 'Given by the platform together with the key' },
       { key: 'DB_SLOTS_CURRENCY', label: 'Currency', suggested: 'BDT' },
       { key: 'DB_SLOTS_RATE', label: 'Rate (provider units per 1 BDT)', type: 'number', hint: 'Empty when the currency is BDT' },
       { key: 'DB_SLOTS_SIGN_MODE', label: 'Sign mode', options: SIGN_MODES },

@@ -117,6 +117,25 @@ eSports merchant ব্যাকএন্ড → Merchant Management-এ বস�
 - **উত্তর:** সফল `{status:"true",code:0,message:"",retry:0,account_balance}`; 101 sign, 600 ব্যালেন্স কম, 601 প্লেয়ার নেই। ব্যালেন্স কলব্যাক `{status:"true",data,message:"success"}` (২ দশমিকে নিচে রাউন্ড)।
 - **বেট রেকর্ড:** `/v2/pull/order/queryScroll` (বেট) + `/pull/ticketOrder/query` (Hero Summoning, id-র আগে `t:`)। সেকেন্ডে সময়, ≤৩০ মিনিটের উইন্ডো, শেষ সময় এখন − ৫ মিনিট, `last_order_id` কার্সর, sign-এ ৯ ও ১৭ নম্বর অক্ষরের পরে এবং শুরু/শেষে ২টা করে এলোমেলো অক্ষর (মোট ৪০)। settled: 4–10; বাতিল (void) 4, 7; ড্র (10) turnover-এ গোনা হয় না।
 
+## DB Slots (DB多寳电子) — ডক অনুযায়ী সম্পূর্ণ (Single Wallet)
+
+উৎস: "DB多寳电子API接入文档-单一钱包" V1.1.9। ডিফল্ট `DB_SLOTS_SIGN_MODE=slots-aes`, `DB_SLOTS_WALLET_MODE=single`।
+
+| অংশ | কোড |
+|---|---|
+| এনভেলপ, লঞ্চ, গেম তালিকা, বেট রেকর্ড | `services/dbGaming/slotsApi.js` |
+| Single Wallet কলব্যাক | `services/dbGaming/slotsSeamless.js`, `routes/dbSlotsCallback.js` |
+| বেট sync | `workers/dbGamingSync.js` → `syncSlots()` |
+| টেস্ট | `tests/integration/slotsSingleWallet.test.js` |
+
+- **এনভেলপ (উভয় দিকে):** `POST <path>?agent=&timestamp=(সেকেন্ড)&randno=(১০ অঙ্ক)&sign=`, বডি `text/plain` = Base64(AES-CBC/PKCS5(JSON, key=`DB_SLOTS_SECRET_KEY` ১৬ অক্ষর, iv=`DB_SLOTS_AES_IV`))। sign = MD5(agent+timestamp+key), শুরু/৯/১৭/শেষে ২টা করে এলোমেলো অক্ষর (৪০)। উত্তর সাধারণ JSON `{code:1000,msg,data}`। টাকা **পয়সায় (分)**।
+- **আমাদের কল:** `/launchGame` (লবি) / `/launchGameById` (একটা গেম) — প্লেয়ারও এতেই তৈরি হয় (`memberPwd` = MD5, `deviceType` 0 win/1 mac/2 ios/3 android)। `/gameConfig` → লবিতে প্রতিটা গেমের কার্ড (status 2 = বন্ধ)। `/queryGameOrders` (Bet Info host) → ≤৩০ মিনিট, বেইজিং-দিনের সীমা পেরোয় না, ≤১ মাস।
+- **কলব্যাক (প্ল্যাটফর্মকে দেওয়ার URL):**
+  - `https://<domain>/wallet-callback/db-slots/balanceChange` — tradeType 1 বেট −, 2 পেআউট +, 3 বাতিল (refTradeId উল্টায়; অজানা হলে 1000 আর পরে সেই trade এলে প্রত্যাখ্যান), 4 অ্যাক্টিভিটি +। একই tradeId → প্রথম code, বর্তমান ব্যালেন্স। ত্রুটি 10001/10002/10003/10004।
+  - `https://<domain>/wallet-callback/db-slots/queryBalance` — ব্যালেন্স পয়সায় (10101/10102/10103)।
+  - `https://<domain>/wallet-callback/db-slots/queryOrderStatus` — status 1 / 10201 না পেলে।
+- **IV:** ডক বলে IV প্ল্যাটফর্ম দেয় (প্রতি মার্চেন্ট আলাদা) — `DB_SLOTS_AES_IV` না দিলে প্রোভাইডার বন্ধ থাকে।
+
 ## ⚠️ যা এখনো ডক দেখে মেলাতে হবে
 
 API ডকুমেন্টগুলো (api-doc-2.dbsporxxxw1box.com, doc.p4x6n.com, Duobao Google Drive) কোড লেখার সময় খোলা যায়নি। তাই নিচেরগুলো ডিফল্ট অনুমান — কোড না বদলেই env দিয়ে ঠিক করা যায়:

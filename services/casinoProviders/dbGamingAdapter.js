@@ -35,7 +35,18 @@ function create(id) {
     }));
   }
 
+  async function fromSlots(c) {
+    // DB Slots gameConfig: { gameId, gameName, status 1 on / 2 off, iconUrl, order, typeNames }
+    const { games } = await require('../dbGaming/slotsApi').gameConfig(c);
+    return games.filter((g) => g && g.gameId !== undefined && g.gameName).map((g) => ({
+      providerGameId: String(g.gameId), name: String(g.gameName), category: def.category,
+      subCategory: g.typeNames || null, thumbnailUrl: g.iconUrl || null,
+      isActive: Number(g.status) !== 2, raw: g
+    }));
+  }
+
   async function fromApi(c) {
+    if (c.signMode === 'slots-aes') return fromSlots(c);
     const client = require('../dbGaming/client');
     const r = await client.call(c, 'games', { lang: c.lang });
     return client.extractList(r.data).map((g) => ({
@@ -75,7 +86,7 @@ function create(id) {
     async getLaunchUrl(user, game, opts = {}) {
       const dbGaming = require('../dbGaming');
       const out = await dbGaming.launchGame(id, user, {
-        gameId: game.provider_game_id, isMobile: !!opts.isMobile, ip: opts.ip, lang: opts.lang
+        gameId: game.provider_game_id, isMobile: !!opts.isMobile, ip: opts.ip, lang: opts.lang, userAgent: opts.userAgent
       });
       return { url: out.url, method: 'GET', redirect: out.launchMode !== 'iframe' };
     },
