@@ -23,6 +23,8 @@ describe('Panda Sports — tyDemo.java অনুযায়ী অনুরো�
     expect(cfg.sendPassword).toBe(false);
     expect(cfg.currencyParam).toBe('44'); // Appendix → Supported currency: 44 = BDT
     expect(cfg.successCodes).toEqual(['0000']);
+    expect(cfg.walletMode).toBe('single'); // provider confirmed Single Wallet
+    expect(readConfig('db-esports', {}).walletMode).toBe('transfer');
   });
 
   test('/api/user/create — বডি ও signature জাভা নমুনার সাথে হুবহু', () => {

@@ -70,6 +70,26 @@ DB Live, Panda Sports, DB eSports, DB Slots — প্রতিটার merchan
 লগইন/ব্যালেন্স/ট্রান্সফার API-র signature-এ অন্য ফিল্ড লাগলে `PANDA_SPORTS_SIGN_FIELDS_<OP>` দিয়ে (কোড না বদলে) দিন।
 টেস্ট: `tests/unit/pandaSportsSignature.test.js`।
 
+## Panda Sports — Single Wallet (প্রোভাইডার নিশ্চিত করেছে)
+
+Panda Sports-এর ডিফল্ট `PANDA_SPORTS_WALLET_MODE=single`: লঞ্চে টাকা পাঠানো হয় না, sweep হয় না। প্রোভাইডার নিজেই কলব্যাক দিয়ে টাকা কাটে/যোগ করে।
+কোড: `services/dbGaming/pandaSeamless.js`, রুট: `routes/pandaSportsCallback.js`, টেস্ট: `tests/integration/pandaSingleWallet.test.js`।
+
+প্রোভাইডারকে যে তিনটা URL দিতে হবে:
+
+| প্রোভাইডারের নাম | আমাদের URL |
+|---|---|
+| Credit/Debit API URL (Add/Deduct) | `https://<domain>/wallet-callback/panda-sports/transfer` |
+| Credit/Debit Callback URL (Callback Trade) | `https://<domain>/wallet-callback/panda-sports/status` |
+| Balance Callback URL (Callback Player Bal) | `https://<domain>/wallet-callback/panda-sports/balance` |
+
+- `transferType` 1 = যোগ, 2 = কাটা। bizType (ডকের উদাহরণ): 1 বেট, 2 সেটেলমেন্ট পেআউট, 3 বাতিল-ফেরত, 5 সেটেলমেন্ট রোলব্যাক। দিক শুধু `transferType` থেকে, তাই ২য় সেটেলমেন্টও কাজ করে।
+- একই `transferId` আবার এলে টাকা একবারই নড়ে, আগের উত্তরই ফেরত যায়। `transferId` (≤১৯ অঙ্ক) স্ট্রিং হিসেবেই রাখা হয়।
+- Callback Trade `status=0` → আমাদের করা কাটা/যোগ উল্টে দেওয়া হয়। `transferId` আগে না দেখে থাকলে মনে রাখা হয় (`panda_wallet_closed`), পরে সেই add/deduct এলে প্রত্যাখ্যাত (6002)।
+- ডকে Callback Trade-এ signature নেই → সুরক্ষা IP whitelist (`middleware/walletIpWhitelist.js`, টেস্ট IP `16.163.151.167`, `34.150.27.205`; প্রোডাকশনে `WALLET_ALLOWED_IPS`) + merchantCode।
+- ত্রুটি কোড ডকের Status Code টেবিল থেকে: 1003 sign fail, 2001 no merchant, 2002 no player, 2004 restricted, 3001 lack fund, 6001 invalid amount, 6002 transfer incorrect, 6004 transact no. unexist, 9001 system error।
+- নজরদারি (Render লগে খুঁজুন `panda-wallet`): `status-1-unknown-transfer` (প্রোভাইডার সফল বলছে কিন্তু আমরা পাইনি) আর `credit-reversal-shortfall` (ফেরত নেওয়ার মতো ব্যালেন্স ছিল না) — দুটোই হাতে দেখতে হবে।
+
 ## ⚠️ যা এখনো ডক দেখে মেলাতে হবে
 
 API ডকুমেন্টগুলো (api-doc-2.dbsporxxxw1box.com, doc.p4x6n.com, Duobao Google Drive) কোড লেখার সময় খোলা যায়নি। তাই নিচেরগুলো ডিফল্ট অনুমান — কোড না বদলেই env দিয়ে ঠিক করা যায়:
