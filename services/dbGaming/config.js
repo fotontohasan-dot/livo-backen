@@ -7,7 +7,7 @@
 
 const defs = require('./definitions');
 
-const SIGN_MODES = ['md5-double', 'md5-sorted-key', 'md5-sorted-concat', 'md5-values', 'md5-json', 'hmac-sha256-sorted', 'aes-md5-envelope'];
+const SIGN_MODES = ['md5-sorted-inline', 'md5-double', 'md5-sorted-key', 'md5-sorted-concat', 'md5-values', 'md5-json', 'hmac-sha256-sorted', 'aes-md5-envelope'];
 
 function csv(s) { return String(s || '').split(',').map((x) => x.trim()).filter(Boolean); }
 function num(v, def) {
@@ -79,9 +79,12 @@ function readConfig(id, env = process.env) {
     signFields: csv(e('SIGN_FIELDS')),        // md5-double: provider field names, in signing order
     signFieldsByOp,                           // md5-double: <P>_SIGN_FIELDS_<OP> overrides
     signVerified: e('SIGN_VERIFIED', 'false') === 'true',
-    requestFormat: e('REQUEST_FORMAT', 'json').toLowerCase() === 'form' ? 'form' : 'json',
+    // json | form (POST body) | query (GET, everything in the query string — DB eSports)
+    requestFormat: (() => { const v = e('REQUEST_FORMAT', 'json').toLowerCase(); return v === 'form' || v === 'query' ? v : 'json'; })(),
     timestampUnit: e('TIMESTAMP_UNIT', 'ms') === 's' ? 's' : 'ms',
     codeField: e('CODE_FIELD'),
+    // definitions.js opFields / opExtras / transform (the documented request shape) — on by default
+    strictFields: e('STRICT_FIELDS', 'true') !== 'false',
     successCodes: csv(e('SUCCESS_CODES', '0,200')),
     existsCodes: csv(e('EXISTS_CODES')),               // register: "account already exists"
     rejectedCodes: csv(e('REJECTED_CODES')),           // money call definitely NOT executed

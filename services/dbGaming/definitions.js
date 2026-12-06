@@ -67,7 +67,7 @@ const DEFINITIONS = {
     lobbyName: 'Panda Sports',
     hasCatalogue: false,             // one lobby card — the sportsbook is a single page
     // Data host = API host unless PANDA_SPORTS_DATA_URL is set
-    paths: {                         // UNVERIFIED
+    paths: {                         // register + login: API doc; the fund paths are transfer mode (unused in Single Wallet)
       register: '/api/user/create',
       login: '/api/user/login',
       balance: '/api/fund/balance',
@@ -77,7 +77,13 @@ const DEFINITIONS = {
       games: '',
       betRecords: '/api/order/list'
     },
-    fields: { ...COMMON_FIELDS, account: 'userName', orderNo: 'transferId', device: 'terminal' },
+    fields: { ...COMMON_FIELDS, account: 'userName', orderNo: 'transferId', device: 'terminal', lang: 'language', returnUrl: 'callbackUrl' },
+    // API doc → User Login (/api/user/login): login also creates the player on first use, so it
+    // must carry the currency; terminal is "pc" or "mobile" (device risk control); language zh/en/…
+    opFields: {
+      register: ['userName', 'merchantCode', 'currency', 'timestamp'],
+      login: ['userName', 'merchantCode', 'terminal', 'currency', 'timestamp', 'language', 'ip', 'callbackUrl']
+    },
     // Provider's own sample (tyDemo.java, POST /api/user/create): form-urlencoded body
     // { userName, merchantCode, timestamp(ms), currency: 1, signature } where
     // signature = md5(md5(userName&merchantCode&timestamp)&md5Key), 32-char lowercase,
@@ -98,7 +104,10 @@ const DEFINITIONS = {
       SUCCESS_CODES: '0000',
       // provider confirmed (Dec 2026): this merchant runs Single Wallet → callbacks at
       // /wallet-callback/panda-sports/{transfer,status,balance} (services/dbGaming/pandaSeamless.js)
-      WALLET_MODE: 'single'
+      WALLET_MODE: 'single',
+      // API doc → User Login: terminal "pc" or "mobile" — nothing else is accepted
+      DEVICE_PC: 'pc',
+      DEVICE_MOBILE: 'mobile'
     }
   },
 
@@ -109,18 +118,68 @@ const DEFINITIONS = {
     category: 'esports',
     lobbyName: 'DB eSports',
     hasCatalogue: false,
-    // Bet records are read from the "pull" host (DB_ESPORTS_DATA_URL)
-    paths: {                         // UNVERIFIED
+    // Provider API doc (doc.p4x6n.com, v2.2.7, Dec 2026). All calls are GET with the parameters
+    // in the query string. Bet records come from the "pull" host (DB_ESPORTS_DATA_URL) and are
+    // read by workers/dbGamingSync.js → syncEsports() (sign with interference characters).
+    paths: {
       register: '/api/member/register',
-      login: '/api/member/login',
-      balance: '/api/member/balance',
-      deposit: '/api/fund/deposit',
-      withdraw: '/api/fund/withdraw',
+      login: '/api/v2/member/login',
+      balance: '/api/fund/getBalance',
+      deposit: '/api/fund/transfer',        // transfer mode only (type 1); unused in Single Wallet
+      withdraw: '/api/fund/transfer',       // transfer mode only (type 2)
       transferQuery: '/api/fund/transferQuery',
       games: '',
-      betRecords: '/api/order/pull'
+      betRecords: '/v2/pull/order/queryScroll'
     },
-    fields: { ...COMMON_FIELDS, merchantCode: 'merchantId', account: 'username', orderNo: 'orderNo' }
+    fields: {
+      ...COMMON_FIELDS, merchantCode: 'merchant', account: 'username', orderNo: 'merOrderId',
+      timestamp: 'time', currency: 'currency_code', password: 'password', ip: 'client_ip'
+    },
+    // exactly the documented parameters per call (the provider signs its own list)
+    opFields: {
+      register: ['username', 'password', 'merchant', 'time', 'currency_code'],
+      login: ['username', 'password', 'merchant', 'time', 'client_ip', 'lang'],
+      balance: ['username', 'merchant', 'time'],
+      deposit: ['username', 'merchant', 'merOrderId', 'amount', 'time', 'currency_code'],
+      withdraw: ['username', 'merchant', 'merOrderId', 'amount', 'time', 'currency_code'],
+      transferQuery: ['merOrderId', 'merchant', 'time']
+    },
+    opExtras: {
+      register: { tester: 0 },                // 0 = real player
+      deposit: { type: 1 },                   // 1-资金转入
+      withdraw: { type: 2 }                   // 2-资金转出
+    },
+    /** client_ip must be the IPv4 address as a long integer; anything else is left out. */
+    transform(op, p) {
+      if (op !== 'login' || p.client_ip === undefined) return p;
+      const m = /^(?:::ffff:)?(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(p.client_ip));
+      const out = { ...p };
+      if (m && m.slice(1).every((x) => Number(x) <= 255)) {
+        out.client_ip = m.slice(1).reduce((acc, x) => acc * 256 + Number(x), 0);
+      } else delete out.client_ip;
+      return out;
+    },
+    // sign = md5 of every parameter plus key=<secret>, sorted by name, joined k=v&…, lowercase;
+    // time in Unix seconds; currency_code 44 = BDT (Appendix 6.3); responses {status:"true", data}
+    // with the error text in data. Single Wallet (provider confirmed): callbacks at
+    // /wallet-callback/db-esports/{transfer,balance} (services/dbGaming/esportsSeamless.js).
+    defaults: {
+      SIGN_MODE: 'md5-sorted-inline',
+      SIGN_CASE: 'lower',
+      SIGN_FIELD: 'sign',
+      TIMESTAMP_UNIT: 's',
+      REQUEST_FORMAT: 'query',
+      CODE_FIELD: 'status',
+      SUCCESS_CODES: 'true',
+      EXISTS_CODES: 'the username is already registered',
+      NOT_FOUND_CODES: 'merOrderId not found',
+      TRANSFER_SUCCESS_STATUSES: '3',
+      TRANSFER_FAILED_STATUSES: '2',
+      CURRENCY_CODE: '44',
+      LANG: 'en',
+      PREFIX: 'livo',
+      WALLET_MODE: 'single'
+    }
   },
 
   'db-slots': {

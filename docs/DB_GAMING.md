@@ -63,7 +63,7 @@ DB Live, Panda Sports, DB eSports, DB Slots — প্রতিটার merchan
 | key | `PANDA_SPORTS_MD5_KEY` (বা `PANDA_SPORTS_SECRET_KEY`) |
 | পাসওয়ার্ড | পাঠানো হয় না (`SEND_PASSWORD=false`) |
 | currency | `44` = BDT (API ডক → Appendix → Supported currency; নমুনার `1` অন্য মুদ্রা) |
-| User Login signature | `md5( md5(merchantCode&userName&terminal&timestamp) & key )` (`SIGN_FIELDS_LOGIN`) |
+| User Login | `/api/user/login` (প্রথম লগইনেই প্লেয়ার তৈরি হয়, তাই `currency` লাগে); `terminal` = `pc` / `mobile`; `language`, `ip`, `callbackUrl`; signature `md5( md5(merchantCode&userName&terminal&timestamp) & key )`; গেমের লিংক `url` / `loginUrl` |
 | সফল কোড | `"0000"` (`SUCCESS_CODES`) |
 
 ফলে Render-এ শুধু তিনটা বসালেই চালু: `PANDA_SPORTS_API_URL`, `PANDA_SPORTS_MERCHANT_CODE`, `PANDA_SPORTS_MD5_KEY`। নমুনায় শুধু user/create আছে —
@@ -89,6 +89,33 @@ Panda Sports-এর ডিফল্ট `PANDA_SPORTS_WALLET_MODE=single`: লঞ
 - ডকে Callback Trade-এ signature নেই → সুরক্ষা IP whitelist (`middleware/walletIpWhitelist.js`, টেস্ট IP `16.163.151.167`, `34.150.27.205`; প্রোডাকশনে `WALLET_ALLOWED_IPS`) + merchantCode।
 - ত্রুটি কোড ডকের Status Code টেবিল থেকে: 1003 sign fail, 2001 no merchant, 2002 no player, 2004 restricted, 3001 lack fund, 6001 invalid amount, 6002 transfer incorrect, 6004 transact no. unexist, 9001 system error।
 - নজরদারি (Render লগে খুঁজুন `panda-wallet`): `status-1-unknown-transfer` (প্রোভাইডার সফল বলছে কিন্তু আমরা পাইনি) আর `credit-reversal-shortfall` (ফেরত নেওয়ার মতো ব্যালেন্স ছিল না) — দুটোই হাতে দেখতে হবে।
+
+## DB eSports — ডক অনুযায়ী সম্পূর্ণ (Single Wallet)
+
+উৎস: প্রোভাইডারের ডক (doc.p4x6n.com, v2.2.7)। ডিফল্ট `DB_ESPORTS_WALLET_MODE=single`।
+
+| অংশ | কোড |
+|---|---|
+| Single Wallet কলব্যাক | `services/dbGaming/esportsSeamless.js`, `routes/dbEsportsCallback.js` |
+| register / login (বাইরের API) | `definitions.js` (`opFields`, `opExtras`, `transform`), `client.js` (`REQUEST_FORMAT=query`) |
+| বেট রেকর্ড pull | `services/dbGaming/esportsPull.js`, `workers/dbGamingSync.js` → `syncEsports()` |
+| টেস্ট | `tests/integration/esportsSingleWallet.test.js` |
+
+eSports merchant ব্যাকএন্ড → Merchant Management-এ বসাতে হবে:
+
+| প্রোভাইডারের নাম | আমাদের URL |
+|---|---|
+| Credit/Debit API URL | `https://<domain>/wallet-callback/db-esports/transfer` |
+| Balance Callback URL | `https://<domain>/wallet-callback/db-esports/balance` |
+
+- **signature (ডক §2.3):** sign ছাড়া সব প্যারামিটার + `key=<DB_ESPORTS_SECRET_KEY>`, নাম অনুযায়ী সাজিয়ে `k=v&…`, MD5 ছোট হাতের। ডকের উদাহরণ (`e84ef8ea…7885`) টেস্টে মেলানো।
+- **বাইরের API (সব GET, query string):**
+  - `register` → `/api/member/register` (`username, password, tester=0, merchant, time, currency_code=44`)
+  - `login` → `/api/v2/member/login` (`username, password, merchant, time, client_ip`(IPv4 → long), `lang`)। উত্তর `{pc, h5}`, মোবাইলে `h5`।
+  - সফল `{status:"true"}`; ব্যর্থতায় ত্রুটির লেখা `data`-তে (`the username is already registered` = আগেই আছে)।
+- **কলব্যাক `type`:** 1 বেট কাটা, 2 সেটেলমেন্ট যোগ, 3 রোলব্যাক কাটা, 8 অন্যান্য কাটা, 9 অন্যান্য যোগ। বদলাতে হলে `DB_ESPORTS_SW_DEBIT_TYPES` / `DB_ESPORTS_SW_CREDIT_TYPES`। `time` মিলিসেকেন্ডে, `merOrderId` ১২–৩২ অঙ্ক, amount ≥ 0.001 (৩ দশমিক; কাটায় উপরে, যোগে নিচে রাউন্ড)। একই `merOrderId`-এ টাকা একবারই নড়ে।
+- **উত্তর:** সফল `{status:"true",code:0,message:"",retry:0,account_balance}`; 101 sign, 600 ব্যালেন্স কম, 601 প্লেয়ার নেই। ব্যালেন্স কলব্যাক `{status:"true",data,message:"success"}` (২ দশমিকে নিচে রাউন্ড)।
+- **বেট রেকর্ড:** `/v2/pull/order/queryScroll` (বেট) + `/pull/ticketOrder/query` (Hero Summoning, id-র আগে `t:`)। সেকেন্ডে সময়, ≤৩০ মিনিটের উইন্ডো, শেষ সময় এখন − ৫ মিনিট, `last_order_id` কার্সর, sign-এ ৯ ও ১৭ নম্বর অক্ষরের পরে এবং শুরু/শেষে ২টা করে এলোমেলো অক্ষর (মোট ৪০)। settled: 4–10; বাতিল (void) 4, 7; ড্র (10) turnover-এ গোনা হয় না।
 
 ## ⚠️ যা এখনো ডক দেখে মেলাতে হবে
 

@@ -8,6 +8,7 @@
 //   md5-values          MD5( value_a + value_b + … + SECRET )        (values in key order)
 //   md5-json            MD5( JSON.stringify(params) + SECRET )
 //   hmac-sha256-sorted  HMAC-SHA256( SECRET, "a=1&b=2" )
+//   md5-sorted-inline   MD5( sort(all params + key=SECRET) as k=v&… )   (DB eSports doc §2.3)
 //   md5-double          MD5( MD5( f1 + "&" + f2 + "&" + f3 ) + "&" + KEY )   (Panda Sports / TY demo:
 //                       fields in <P>_SIGN_FIELDS[_<OP>] order, default userName,merchantCode,timestamp;
 //                       KEY = <P>_MD5_KEY, else <P>_SECRET_KEY)
@@ -65,6 +66,8 @@ function sign(params, cfg, op) {
       return caseOf(md5(`${inner}&${cfg.md5Key || secret}`), cfg);
     }
     case 'md5-sorted-key': return caseOf(md5(`${sortedQuery(params, cfg.signField)}&key=${secret}`), cfg);
+    // DB eSports doc §2.3: the key is one more parameter, sorted WITH the others
+    case 'md5-sorted-inline': return caseOf(md5(sortedQuery({ ...params, key: secret }, cfg.signField)), cfg);
     case 'md5-sorted-concat': return caseOf(md5(`${sortedQuery(params, cfg.signField)}${secret}`), cfg);
     case 'md5-values': {
       const vals = Object.keys(params).filter((k) => k !== cfg.signField).sort().map((k) => valueString(params[k])).join('');
