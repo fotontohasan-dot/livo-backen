@@ -25,7 +25,7 @@ const secretBox = require('../utils/secretBox');
 const REFRESH_MS = 60 * 1000;
 const MAX_LEN = 4000;
 
-const SIGN_MODES = ['md5-double', 'md5-sorted-key', 'md5-sorted-concat', 'md5-values', 'md5-json', 'hmac-sha256-sorted', 'aes-md5-envelope'];
+const SIGN_MODES = ['md5-sorted-inline', 'md5-double', 'md5-sorted-key', 'md5-sorted-concat', 'md5-values', 'md5-json', 'hmac-sha256-sorted', 'aes-md5-envelope'];
 
 // `suggested` = values from the DB 260908 whitelisting email (test environment).
 // They are only offered by the "Fill from DB 260908" button; nothing is saved

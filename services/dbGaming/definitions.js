@@ -113,14 +113,29 @@ const DEFINITIONS = {
     paths: {                         // UNVERIFIED
       register: '/api/member/register',
       login: '/api/member/login',
-      balance: '/api/member/balance',
+      balance: '/api/fund/getBalance',       // doc (transfer mode)
       deposit: '/api/fund/deposit',
       withdraw: '/api/fund/withdraw',
       transferQuery: '/api/fund/transferQuery',
       games: '',
       betRecords: '/api/order/pull'
     },
-    fields: { ...COMMON_FIELDS, merchantCode: 'merchantId', account: 'username', orderNo: 'orderNo' }
+    fields: {
+      ...COMMON_FIELDS, merchantCode: 'merchant', account: 'username', orderNo: 'merOrderId',
+      timestamp: 'time', currency: 'currency_code', password: 'password'
+    },
+    // From the provider's API doc (doc.p4x6n.com, Dec 2026): sign = md5 of every parameter
+    // plus key=<secret>, sorted by name, joined k=v&…, lowercase; time in Unix seconds;
+    // currency_code 44 = BDT (Appendix 6.3). Single Wallet confirmed by the provider:
+    // callbacks at /wallet-callback/db-esports/{transfer,balance} (services/dbGaming/esportsSeamless.js).
+    defaults: {
+      SIGN_MODE: 'md5-sorted-inline',
+      SIGN_CASE: 'lower',
+      SIGN_FIELD: 'sign',
+      TIMESTAMP_UNIT: 's',
+      CURRENCY_CODE: '44',
+      WALLET_MODE: 'single'
+    }
   },
 
   'db-slots': {

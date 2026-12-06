@@ -32,6 +32,10 @@ beforeAll(async () => {
     DB_ESPORTS_API_URL: root,
     DB_ESPORTS_MERCHANT_CODE: MERCHANT,
     DB_ESPORTS_SECRET_KEY: SECRET,
+    // these tests use db-esports as a generic provider with the generic defaults;
+    // its real (doc-verified) defaults are tested in tests/integration/esportsSingleWallet.test.js
+    DB_ESPORTS_SIGN_MODE: 'md5-sorted-key', DB_ESPORTS_SIGN_CASE: 'upper', DB_ESPORTS_TIMESTAMP_UNIT: 'ms',
+    DB_ESPORTS_CURRENCY_CODE: 'BDT', DB_ESPORTS_WALLET_MODE: 'transfer',
     DB_ESPORTS_PREFIX: 'tdg',
     DB_ESPORTS_EXISTS_CODES: '2001',
     DB_ESPORTS_NOT_FOUND_CODES: '4004',

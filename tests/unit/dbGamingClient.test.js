@@ -10,7 +10,14 @@ const md5 = (s) => crypto.createHash('md5').update(s, 'utf8').digest('hex');
 const BASE_ENV = {
   DB_ESPORTS_API_URL: 'https://api.example.com/',
   DB_ESPORTS_MERCHANT_CODE: 'M123',
-  DB_ESPORTS_SECRET_KEY: 'secret-key'
+  DB_ESPORTS_SECRET_KEY: 'secret-key',
+  // these tests use db-esports as a generic provider with the generic defaults;
+  // its real (doc-verified) defaults are tested in tests/integration/esportsSingleWallet.test.js
+  DB_ESPORTS_SIGN_MODE: 'md5-sorted-key', DB_ESPORTS_SIGN_CASE: 'upper', DB_ESPORTS_TIMESTAMP_UNIT: 'ms',
+  DB_ESPORTS_CURRENCY_CODE: 'BDT', DB_ESPORTS_WALLET_MODE: 'transfer',
+  DB_ESPORTS_FIELD_MERCHANT_CODE: 'merchantId', DB_ESPORTS_FIELD_ORDER_NO: 'orderNo', DB_ESPORTS_FIELD_TIMESTAMP: 'timestamp',
+  DB_ESPORTS_FIELD_CURRENCY: 'currency', DB_ESPORTS_FIELD_PASSWORD: 'loginPassword',
+  DB_ESPORTS_PATH_BALANCE: '/api/member/balance'
 };
 
 describe('config', () => {

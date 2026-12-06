@@ -103,6 +103,8 @@ app.set('views', path.join(__dirname, 'views'));
 app.use('/wallet-callback/db-live', require('./routes/dbLiveCallback'));
 // Panda Sports Single Wallet (transfer / status / balance) — same rules as db-live
 app.use('/wallet-callback/panda-sports', require('./routes/pandaSportsCallback'));
+// DB eSports Single Wallet (transfer / balance)
+app.use('/wallet-callback/db-esports', require('./routes/dbEsportsCallback'));
 app.use('/wallet-callback', require('./routes/walletCallback'));
 // Telegram webhook (secret-token দিয়ে সুরক্ষিত; সেশন/CSRF প্রযোজ্য নয়) — বডি পার্সের আগেই secret যাচাই
 app.use(require('./routes/telegramWebhook'));
