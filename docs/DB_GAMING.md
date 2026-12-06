@@ -63,7 +63,7 @@ DB Live, Panda Sports, DB eSports, DB Slots — প্রতিটার merchan
 | key | `PANDA_SPORTS_MD5_KEY` (বা `PANDA_SPORTS_SECRET_KEY`) |
 | পাসওয়ার্ড | পাঠানো হয় না (`SEND_PASSWORD=false`) |
 | currency | `44` = BDT (API ডক → Appendix → Supported currency; নমুনার `1` অন্য মুদ্রা) |
-| User Login signature | `md5( md5(merchantCode&userName&terminal&timestamp) & key )` (`SIGN_FIELDS_LOGIN`) |
+| User Login | `/api/user/login` (প্রথম লগইনেই প্লেয়ার তৈরি হয়, তাই `currency` লাগে); `terminal` = `pc` / `mobile`; `language`, `ip`, `callbackUrl`; signature `md5( md5(merchantCode&userName&terminal&timestamp) & key )`; গেমের লিংক `url` / `loginUrl` |
 | সফল কোড | `"0000"` (`SUCCESS_CODES`) |
 
 ফলে Render-এ শুধু তিনটা বসালেই চালু: `PANDA_SPORTS_API_URL`, `PANDA_SPORTS_MERCHANT_CODE`, `PANDA_SPORTS_MD5_KEY`। নমুনায় শুধু user/create আছে —
