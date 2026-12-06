@@ -191,8 +191,44 @@ async function moveToDeadLetter(job, attempts, errMsg) {
   }
 }
 
+// ==================== কিউ worker-এর জীবিত-থাকার চিহ্ন ====================
+// যে প্রসেস সত্যিই জব প্রসেস করে, সে প্রতি ৩০s-এ process_heartbeat-এ role='queue' রো আপডেট করে।
+// ওয়েব-অনলি ইনস্ট্যান্স (PROCESS_ROLE=web বা DISABLE_BACKGROUND_WORKER=true) এটা দেখে বোঝে
+// কেউ কিউ খালি করছে কিনা — কেউ না থাকলে ইমেইলের মতো জরুরি কাজ সরাসরি (inline) করে।
+const QUEUE_HEARTBEAT_MS = 30 * 1000;
+let lastQueueHeartbeat = 0;
+function queueHeartbeat() {
+  if (Date.now() - lastQueueHeartbeat < QUEUE_HEARTBEAT_MS) return;
+  lastQueueHeartbeat = Date.now();
+  pool.query(
+    `INSERT INTO process_heartbeat (instance_id, role, booted_at, last_seen)
+     VALUES ($1, 'queue', NOW(), NOW())
+     ON CONFLICT (instance_id) DO UPDATE SET last_seen = NOW()`,
+    [`queue:${WORKER_ID}`]
+  ).catch(() => {});
+}
+
+let liveCache = { at: 0, value: false };
+/** এই প্রসেসে বা অন্য কোথাও গত ২ মিনিটে কোনো কিউ worker চলেছে কিনা (১৫s ক্যাশ)। কখনো throw করে না। */
+async function hasLiveQueueWorker() {
+  if (state.running && QUEUE_ENABLED) return true;
+  if (Date.now() - liveCache.at < 15000) return liveCache.value;
+  let value = false;
+  try {
+    const r = await pool.query(
+      `SELECT 1 FROM process_heartbeat WHERE role = 'queue' AND last_seen > NOW() - INTERVAL '2 minutes' LIMIT 1`
+    );
+    value = r.rows.length > 0;
+  } catch (_) {
+    value = false;
+  }
+  liveCache = { at: Date.now(), value };
+  return value;
+}
+
 async function tick() {
   state.lastTickAt = new Date();
+  queueHeartbeat();
   const batch = processOneBatch();
   inflightTicks.add(batch);
   try {
@@ -447,6 +483,7 @@ async function purgeAllDeadLetter(olderThanDays = null) {
 module.exports = {
   registerHandler,
   enqueue,
+  hasLiveQueueWorker,
   processOneBatch,
   startWorker,
   stopWorker,
