@@ -1,5 +1,6 @@
 const nodemailer = require('nodemailer');
 const { integrationCall } = require('../utils/integrationHttp');
+const { fetchWithTimeout } = require('../utils/httpClient');
 
 const { resetTokenTtlMinutes } = require('../utils/resetTokenTtl');
 
@@ -74,15 +75,13 @@ async function sendViaBrevoApi(mail) {
     .map((e) => String(e).trim()).filter(Boolean).map((email) => ({ email }));
 
   const timeoutMs = Number(process.env.EMAIL_TIMEOUT_MS) || 10000;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(BREVO_API_URL, {
+    // utils/httpClient.js-এর হেল্পার: AbortController টাইমআউট (রিলিজ গেট ৬)
+    const res = await fetchWithTimeout(BREVO_API_URL, {
       method: 'POST',
       headers: { 'api-key': brevoApiKey(), 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ sender, to, subject: mail.subject, htmlContent: mail.html }),
-      signal: controller.signal
-    });
+      body: JSON.stringify({ sender, to, subject: mail.subject, htmlContent: mail.html })
+    }, timeoutMs);
     const text = await res.text();
     if (!res.ok) {
       // Brevo-র নিজের বার্তা (যেমন "sender not valid", "Key not found") লগে যায় — কী নয়
@@ -99,8 +98,6 @@ async function sendViaBrevoApi(mail) {
   } catch (e) {
     if (e && e.name === 'AbortError') throw new Error(`Brevo API ${timeoutMs}ms-এর মধ্যে সাড়া দেয়নি (timeout)`);
     throw e;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
