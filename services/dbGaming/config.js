@@ -7,7 +7,7 @@
 
 const defs = require('./definitions');
 
-const SIGN_MODES = ['md5-double', 'md5-sorted-key', 'md5-sorted-concat', 'md5-values', 'md5-json', 'hmac-sha256-sorted', 'aes-md5-envelope'];
+const SIGN_MODES = ['md5-sorted-inline', 'md5-double', 'md5-sorted-key', 'md5-sorted-concat', 'md5-values', 'md5-json', 'hmac-sha256-sorted', 'aes-md5-envelope'];
 
 function csv(s) { return String(s || '').split(',').map((x) => x.trim()).filter(Boolean); }
 function num(v, def) {

@@ -24,7 +24,7 @@ describe('Panda Sports — tyDemo.java অনুযায়ী অনুরো�
     expect(cfg.currencyParam).toBe('44'); // Appendix → Supported currency: 44 = BDT
     expect(cfg.successCodes).toEqual(['0000']);
     expect(cfg.walletMode).toBe('single'); // provider confirmed Single Wallet
-    expect(readConfig('db-esports', {}).walletMode).toBe('transfer');
+    expect(readConfig('db-slots', {}).walletMode).toBe('transfer');
   });
 
   test('/api/user/create — বডি ও signature জাভা নমুনার সাথে হুবহু', () => {
@@ -67,8 +67,8 @@ describe('Panda Sports — tyDemo.java অনুযায়ী অনুরো�
   test('পুরনো SECRET_KEY নামও চলে; অন্য প্রোভাইডারের ডিফল্ট বদলায়নি', () => {
     const cfg = readConfig('panda-sports', { ...ENV, PANDA_SPORTS_MD5_KEY: '', PANDA_SPORTS_SECRET_KEY: 's' });
     expect(configProblems(cfg)).toEqual([]);
-    const es = readConfig('db-esports', {});
-    expect(es.signMode).toBe('md5-sorted-key');
-    expect(es.requestFormat).toBe('json');
+    const sl = readConfig('db-slots', {});
+    expect(sl.signMode).toBe('md5-sorted-key');
+    expect(sl.requestFormat).toBe('json');
   });
 });

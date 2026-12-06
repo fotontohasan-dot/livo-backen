@@ -90,6 +90,22 @@ Panda Sports-এর ডিফল্ট `PANDA_SPORTS_WALLET_MODE=single`: লঞ
 - ত্রুটি কোড ডকের Status Code টেবিল থেকে: 1003 sign fail, 2001 no merchant, 2002 no player, 2004 restricted, 3001 lack fund, 6001 invalid amount, 6002 transfer incorrect, 6004 transact no. unexist, 9001 system error।
 - নজরদারি (Render লগে খুঁজুন `panda-wallet`): `status-1-unknown-transfer` (প্রোভাইডার সফল বলছে কিন্তু আমরা পাইনি) আর `credit-reversal-shortfall` (ফেরত নেওয়ার মতো ব্যালেন্স ছিল না) — দুটোই হাতে দেখতে হবে।
 
+## DB eSports — Single Wallet
+
+ডিফল্ট `DB_ESPORTS_WALLET_MODE=single`। কোড: `services/dbGaming/esportsSeamless.js`, রুট: `routes/dbEsportsCallback.js`, টেস্ট: `tests/integration/esportsSingleWallet.test.js`।
+eSports merchant ব্যাকএন্ড → Merchant Management-এ বসাতে হবে:
+
+| প্রোভাইডারের নাম | আমাদের URL |
+|---|---|
+| Credit/Debit API URL | `https://<domain>/wallet-callback/db-esports/transfer` |
+| Balance Callback URL | `https://<domain>/wallet-callback/db-esports/balance` |
+
+- signature (ডক §2.3): sign ছাড়া সব প্যারামিটার + `key=<DB_ESPORTS_SECRET_KEY>`, নাম অনুযায়ী সাজিয়ে `k=v&…`, MD5, ছোট হাতের। ডকের উদাহরণ (`e84ef8ea…7885`) টেস্টে মেলানো।
+- `type` 1 = কাটা (資金轉入 eSports-এ), 2 = যোগ। ভুল হলে কোড না বদলে `DB_ESPORTS_SW_DEBIT_TYPE` / `DB_ESPORTS_SW_CREDIT_TYPE`।
+- একই `merOrderId` আবার এলে টাকা একবারই নড়ে। amount ৩ দশমিক পর্যন্ত: কাটায় উপরে, যোগে নিচে রাউন্ড।
+- উত্তর: সফল `{status:"true",code:0,message:"",retry:0,account_balance}`; ত্রুটি 101 sign, 600 ব্যালেন্স কম, 601 প্লেয়ার নেই।
+- বাইরের API (register/login): signature, `merchant`/`username`/`merOrderId`/`time`(সেকেন্ড)/`currency_code`(44) ডক অনুযায়ী; register ও login-এর পাথ এখনো ডক থেকে মেলানো বাকি।
+
 ## ⚠️ যা এখনো ডক দেখে মেলাতে হবে
 
 API ডকুমেন্টগুলো (api-doc-2.dbsporxxxw1box.com, doc.p4x6n.com, Duobao Google Drive) কোড লেখার সময় খোলা যায়নি। তাই নিচেরগুলো ডিফল্ট অনুমান — কোড না বদলেই env দিয়ে ঠিক করা যায়:
