@@ -54,7 +54,8 @@ function create(id) {
     name: id,
     category: def.category,
     // env names the integration registry needs (values never leave the process)
-    integrationEnv: [`${P}_API_URL`, `${P}_MERCHANT_CODE`, `${P}_SECRET_KEY`],
+    integrationEnv: [`${P}_API_URL`, `${P}_MERCHANT_CODE`],
+    integrationEnvAny: [`${P}_SECRET_KEY`, `${P}_MD5_KEY`], // either key name works (config.js)
 
     get launchMode() { return cfg().launchMode; },
 

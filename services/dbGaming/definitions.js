@@ -77,7 +77,26 @@ const DEFINITIONS = {
       games: '',
       betRecords: '/api/order/list'
     },
-    fields: { ...COMMON_FIELDS, account: 'userName', orderNo: 'transferId' }
+    fields: { ...COMMON_FIELDS, account: 'userName', orderNo: 'transferId', device: 'terminal' },
+    // Provider's own sample (tyDemo.java, POST /api/user/create): form-urlencoded body
+    // { userName, merchantCode, timestamp(ms), currency: 1, signature } where
+    // signature = md5(md5(userName&merchantCode&timestamp)&md5Key), 32-char lowercase,
+    // no password. Login/currency/success code from the provider's API doc (screenshots).
+    // These are the defaults; every one can still be overridden from env.
+    defaults: {
+      SIGN_MODE: 'md5-double',
+      SIGN_CASE: 'lower',
+      SIGN_FIELD: 'signature',
+      SIGN_FIELDS: 'userName,merchantCode,timestamp',
+      // API doc → User Login: MD5(MD5(merchantCode&userName&terminal&timestamp)&key)
+      SIGN_FIELDS_LOGIN: 'merchantCode,userName,terminal,timestamp',
+      REQUEST_FORMAT: 'form',
+      SEND_PASSWORD: 'false',
+      // API doc → Appendix → Supported currency: 44 = BDT (the Java sample's 1 is another currency)
+      CURRENCY_CODE: '44',
+      // API doc → return e.g. { status: true, msg: "success", code: "0000", data: {...} }
+      SUCCESS_CODES: '0000'
+    }
   },
 
   'db-esports': {

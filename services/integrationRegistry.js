@@ -37,7 +37,9 @@ function casinoDefs() {
     .map((a) => {
       // অ্যাডাপ্টার নিজের env নাম দিলে সেটাই (DB Gaming: PANDA_SPORTS_* …, DB Live: DB_LIVE_*)
       if (Array.isArray(a.integrationEnv) && a.integrationEnv.length) {
-        return { id: `casino:${a.name}`, group: 'casino', label: `Casino — ${a.name}`, all: a.integrationEnv.slice() };
+        const d = { id: `casino:${a.name}`, group: 'casino', label: `Casino — ${a.name}`, all: a.integrationEnv.slice() };
+        if (Array.isArray(a.integrationEnvAny) && a.integrationEnvAny.length) d.any = a.integrationEnvAny.slice();
+        return d;
       }
       const p = `PROVIDER_${String(a.name).toUpperCase().replace(/[^A-Z0-9]/g, '_')}_`;
       return { id: `casino:${a.name}`, group: 'casino', label: `Casino — ${a.name}`, all: [p + 'API_URL', p + 'AGENT_ID', p + 'SECRET'] };

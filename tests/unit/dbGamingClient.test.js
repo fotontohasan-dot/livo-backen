@@ -194,6 +194,11 @@ describe('lobby adapters', () => {
   test('integration registry uses the adapter env names', () => {
     const { listIntegrations } = require('../../services/integrationRegistry');
     const panda = listIntegrations({}).find((d) => d.id === 'casino:panda-sports');
-    expect(panda.all).toEqual(['PANDA_SPORTS_API_URL', 'PANDA_SPORTS_MERCHANT_CODE', 'PANDA_SPORTS_SECRET_KEY']);
+    expect(panda.all).toEqual(['PANDA_SPORTS_API_URL', 'PANDA_SPORTS_MERCHANT_CODE']);
+    expect(panda.any).toEqual(['PANDA_SPORTS_SECRET_KEY', 'PANDA_SPORTS_MD5_KEY']);
+    const { computeEnvFlags } = require('../../services/integrationRegistry');
+    const base = { PANDA_SPORTS_API_URL: 'https://x', PANDA_SPORTS_MERCHANT_CODE: 'M' };
+    expect(computeEnvFlags({ ...base, PANDA_SPORTS_MD5_KEY: 'k' })['casino:panda-sports']).toBe(true);
+    expect(computeEnvFlags(base)['casino:panda-sports']).toBe(false);
   });
 });
