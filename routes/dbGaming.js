@@ -91,6 +91,7 @@ router.post('/:provider/launch', moneyLimiter, wrap(async (req, res) => {
     depositAmount: b.depositAmount,
     idempotencyKey: idemKey(req),
     isMobile: /Mobi|Android|iPhone|iPad/i.test(req.get('User-Agent') || ''),
+    userAgent: String(req.get('User-Agent') || '').slice(0, 300),
     ip: getClientIp(req),
     lang: req.session.lang || undefined
   });
