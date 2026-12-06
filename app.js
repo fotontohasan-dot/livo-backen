@@ -54,6 +54,10 @@ app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS || 1));
 app.use(require('./middleware/edgeFirewall').createEdgeFirewall());
 // ঐচ্ছিক অ্যাডমিন IP allow-list (ADMIN_ALLOWED_IPS) — সেট না থাকলে কিছুই করে না
 app.use(require('./middleware/adminIpAllowlist').createAdminIpAllowlist());
+// ওয়ালেট ট্রানজ্যাকশন IP whitelist — /wallet-callback/db-live ও /provider (ব্যালেন্স,
+// বেট, পেআউট) শুধু অনুমোদিত প্রোভাইডার IP থেকে; বাকিরা 403 (WALLET_IP_DENY_STATUS=404 হলে 404)।
+// তালিকা: middleware/walletIpWhitelist.js, বা Render-এ WALLET_ALLOWED_IPS দিয়ে বদলানো যায়।
+app.use(require('./middleware/walletIpWhitelist').createWalletIpWhitelist());
 
 // CANONICAL_HOST (যেমন bet420.net) সেট করা থাকলে অন্য হোস্ট (যেমন livo-backen.onrender.com) থেকে
 // আসা GET পেজ রিকোয়েস্ট ওই হোস্টে রিডাইরেক্ট হয়। কুকি ডোমেইন-ভিত্তিক, তাই দুই ডোমেইনে
