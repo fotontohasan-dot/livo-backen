@@ -11,7 +11,7 @@ services:
     buildCommand: npm ci && npm run build
     startCommand: node server.js
     healthCheckPath: /health
-    autoDeploy: false
+    autoDeploy: true # main-এ পুশ হলেই web ডিপ্লয় (worker নিচে এখনো ম্যানুয়াল)
     envVars:
       # web + worker-এর সব শেয়ার্ড সিক্রেট/কনফিগ livo-shared গ্রুপ থেকে আসে
       # (তালিকা: docs/ENV_RENDER.md)। মান বসান Render ড্যাশবোর্ডে — এই ফাইলে নয়।
