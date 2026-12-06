@@ -39,10 +39,84 @@ const transporter = nodemailer.createTransport({
   socketTimeout: Number(process.env.EMAIL_TIMEOUT_MS) || 5000
 });
 
+// ==================== Brevo HTTPS API (SMTP পোর্ট লাগে না) ====================
+// Render-এর ফ্রি প্ল্যান 25/465/587 পোর্ট আটকে রাখে, তাই SMTP (Gmail বা Brevo SMTP) সেখানে
+// কাজ করে না। BREVO_API_KEY (xkeysib-…) সেট থাকলে মেইল HTTPS (443) দিয়ে Brevo-র
+// transactional API-তে যায়, SMTP একদমই ব্যবহার হয় না।
+//   BREVO_API_KEY — Brevo → SMTP & API → API Keys (xkeysib-… ; SMTP key xsmtpsib-… এখানে চলে না)
+//   MAIL_FROM     — Brevo-তে verified sender ঠিকানা (না থাকলে SMTP_USER/EMAIL_USER)
+//   MAIL_FROM_NAME — প্রেরকের নাম (ডিফল্ট BET420)
+const BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
+
+function brevoApiKey() {
+  const k = String(process.env.BREVO_API_KEY || '').trim();
+  if (k) return k;
+  // কেউ API key-টা SMTP_PASS-এ বসিয়ে ফেললেও কাজ করুক
+  const p = String(process.env.SMTP_PASS || '').trim();
+  return p.startsWith('xkeysib-') ? p : '';
+}
+
+function emailTransport() {
+  return brevoApiKey() ? 'brevo-api' : 'smtp';
+}
+
+function parseFrom(from) {
+  const m = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(String(from || ''));
+  if (m) return { name: m[1].trim() || undefined, email: m[2].trim() };
+  return { email: String(from || '').trim() };
+}
+
+async function sendViaBrevoApi(mail) {
+  const sender = parseFrom(mail.from);
+  if (process.env.MAIL_FROM_NAME) sender.name = process.env.MAIL_FROM_NAME;
+  if (!sender.email) throw new Error('Brevo: MAIL_FROM (verified sender) সেট নেই');
+  const to = (Array.isArray(mail.to) ? mail.to : String(mail.to).split(','))
+    .map((e) => String(e).trim()).filter(Boolean).map((email) => ({ email }));
+
+  const timeoutMs = Number(process.env.EMAIL_TIMEOUT_MS) || 10000;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(BREVO_API_URL, {
+      method: 'POST',
+      headers: { 'api-key': brevoApiKey(), 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ sender, to, subject: mail.subject, htmlContent: mail.html }),
+      signal: controller.signal
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      // Brevo-র নিজের বার্তা (যেমন "sender not valid", "Key not found") লগে যায় — কী নয়
+      let msg = text;
+      try { const j = JSON.parse(text); msg = `${j.code || ''} ${j.message || ''}`.trim(); } catch (_) {}
+      const err = new Error(`Brevo API ${res.status}: ${String(msg).slice(0, 300)}`);
+      err.code = 'EBREVO';
+      err.status = res.status;
+      throw err;
+    }
+    let messageId = null;
+    try { messageId = JSON.parse(text).messageId || null; } catch (_) {}
+    return { messageId, transport: 'brevo-api' };
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw new Error(`Brevo API ${timeoutMs}ms-এর মধ্যে সাড়া দেয়নি (timeout)`);
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // সব মেইল circuit breaker + timeout + স্ট্যাটাস রেকর্ডের ভেতর দিয়ে। কোনো অটো-রিট্রাই নেই।
 // breaker OPEN থাকলে CircuitOpenError (code 'CIRCUIT_OPEN') সঙ্গে সঙ্গে — কলাররা আগের মতোই try/catch-এ ধরে।
-function sendMailGuarded(mail) {
-  return integrationCall('email', () => transporter.sendMail(mail));
+async function sendMailGuarded(mail) {
+  const transport = emailTransport();
+  try {
+    const out = await integrationCall('email', () => (transport === 'brevo-api' ? sendViaBrevoApi(mail) : transporter.sendMail(mail)));
+    console.log(`[email] sent via ${transport}: "${mail.subject}"`);
+    return out;
+  } catch (e) {
+    // প্রাপকের ঠিকানা বা লিংক লগে নয় — শুধু কারণ
+    console.error(`[email] send failed via ${transport}: ${e && (e.code || '')} ${e && e.message}`);
+    throw e;
+  }
 }
 
 async function sendOTP(email, otp) {
@@ -140,4 +214,4 @@ async function sendQueuedEmail(kind, to, data = {}) {
   return enqueue('email', { kind, to, ...data });
 }
 
-module.exports = { sendOTP, sendPasswordReset, sendVerificationEmail, sendNewDeviceAlert, sendQueuedEmail };
+module.exports = { sendOTP, sendPasswordReset, sendVerificationEmail, sendNewDeviceAlert, sendQueuedEmail, emailTransport, _internals: { parseFrom, sendViaBrevoApi, brevoApiKey } };
