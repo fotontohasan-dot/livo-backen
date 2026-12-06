@@ -1,41 +1,34 @@
 // middleware/walletIpWhitelist.js
 // ---------------------------------------------------------------------------
-// ওয়ালেট ট্রানজ্যাকশন IP whitelist — ক্যাসিনো প্রোভাইডারের সার্ভার-টু-সার্ভার
-// কলব্যাক (ব্যালেন্স আপডেট, বেট, পেআউট, রোলব্যাক) শুধু অনুমোদিত IP থেকে গ্রহণ করে।
+// Panda Sports Single Wallet IP whitelist — প্রোভাইডারের সার্ভার-টু-সার্ভার কলব্যাক
+// (ব্যালেন্স, Add/Deduct, Trade) শুধু Panda Sports-এর outbound IP থেকে গ্রহণ করে।
 //
-// সুরক্ষিত পাথ (app.js-এ রাউটারের আগে মাউন্ট করা):
-//   /wallet-callback/db-live/*   — getBalance, betConfirm, betCancel, gamePayout ...
-//   /provider/*                  — balance, bet, win, rollback ...
-//
-// ডিফল্ট অনুমোদিত IP নিচে DEFAULT_ALLOWED_IPS-এ — তাই GitHub-এ পুশ করে Render-এ
-// ডিপ্লয় হলেই কোনো env সেট না করেও এটা চালু হয়ে যায়।
+// সুরক্ষিত পাথ: /wallet-callback/panda-sports/*
+// (প্রোভাইডারের বার্তা: "Single Wallet" হলে 16.163.151.167 ও 34.150.27.205 whitelist করুন;
+//  Transfer Wallet হলে প্রযোজ্য নয়।) এই IP দুটো শুধু Panda-র — তাই DB Live
+// (/wallet-callback/db-live, DB_LIVE_CALLBACK_IPS) বা /provider (PROVIDER_<NAME>_IPS)-এ
+// প্রয়োগ করা হয় না; সেগুলোর নিজস্ব IP তালিকা আছে।
 //
 // ঐচ্ছিক env (Render ড্যাশবোর্ডে, কোড না বদলে):
 //   WALLET_ALLOWED_IPS=1.2.3.4,5.6.7.0/24   সেট থাকলে ডিফল্ট তালিকার জায়গায় এটা চলে
-//                                           (IPv4/IPv6 হুবহু, বা IPv4 CIDR)
 //   WALLET_IP_DENY_STATUS=404               প্রত্যাখ্যাত রিকোয়েস্টে 404 (ডিফল্ট 403)
 //
 // IP কীভাবে পড়া হয়: req.ip — অর্থাৎ app.set('trust proxy', TRUST_PROXY_HOPS)
 // অনুযায়ী ডান দিক থেকে বিশ্বস্ত প্রক্সি বাদ দিয়ে আসল IP। X-Forwarded-For-এর
-// বাঁদিকের মান ইচ্ছাকৃতভাবে ব্যবহার হয় না — ওটা ক্লায়েন্ট নিজেই বসাতে পারে,
-// ফলে যে কেউ অনুমোদিত IP "সেজে" ঢুকে যেত। Cloudflare + Render হলে
-// TRUST_PROXY_HOPS=2 থাকতে হবে, নইলে req.ip হবে Cloudflare-এর IP আর সব কলব্যাক আটকাবে।
-//
-// এটা অতিরিক্ত স্তর: রাউটের নিজস্ব স্বাক্ষর (HMAC/MD5) ও প্রোভাইডার-ভিত্তিক
-// IP যাচাই আগের মতোই চলে।
+// বাঁদিকের মান ইচ্ছাকৃতভাবে ব্যবহার হয় না — ওটা ক্লায়েন্ট নিজেই বসাতে পারে।
+// Cloudflare + Render হলে TRUST_PROXY_HOPS=2 থাকতে হবে।
 // ---------------------------------------------------------------------------
 
 const { parseRules, isAllowed } = require('./adminIpAllowlist');
 
-// প্রোভাইডারের দেওয়া ওয়ালেট কলব্যাক সার্ভার IP
+// Panda Sports outbound IP (প্রোভাইডারের বার্তা, Single Wallet কলব্যাক)
 const DEFAULT_ALLOWED_IPS = [
   '16.163.151.167',
   '34.150.27.205'
 ];
 
-// ট্রেইলিং স্ল্যাশ/সাব-পাথ সহ মেলে; /wallet-callback/bkash ইত্যাদি (ই-ওয়ালেট ডিপোজিট,
-// আলাদা IP তালিকা) এর আওতায় পড়ে না।
-const PROTECTED_PATH_RE = /^\/(wallet-callback\/db-live|provider)(\/|$)/i;
+// ট্রেইলিং স্ল্যাশ/সাব-পাথ সহ মেলে; অন্য কোনো কলব্যাক এর আওতায় পড়ে না।
+const PROTECTED_PATH_RE = /^\/wallet-callback\/panda-sports(\/|$)/i;
 
 function resolveRawList(env = process.env) {
   const fromEnv = String(env.WALLET_ALLOWED_IPS || '').trim();
