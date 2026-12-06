@@ -101,6 +101,8 @@ app.set('views', path.join(__dirname, 'views'));
 // DB Live Casino single-wallet callbacks (MD5-signed JSON, server-to-server, raw body). Must come
 // before the generic /wallet-callback router; no session / CSRF on this path.
 app.use('/wallet-callback/db-live', require('./routes/dbLiveCallback'));
+// Panda Sports Single Wallet (transfer / status / balance) — same rules as db-live
+app.use('/wallet-callback/panda-sports', require('./routes/pandaSportsCallback'));
 app.use('/wallet-callback', require('./routes/walletCallback'));
 // Telegram webhook (secret-token দিয়ে সুরক্ষিত; সেশন/CSRF প্রযোজ্য নয়) — বডি পার্সের আগেই secret যাচাই
 app.use(require('./routes/telegramWebhook'));
