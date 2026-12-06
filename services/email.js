@@ -209,9 +209,51 @@ async function sendNewDeviceAlert(email, { username, deviceName, ip, location, t
  * এই ফাংশন সেই queue-তে enqueue করে, যাতে আসল ইমেইল পাঠানো ব্যাকগ্রাউন্ড ওয়ার্কারে (রিট্রাই/
  * ব্যাকঅফসহ) হয়, কোনো HTTP রিকোয়েস্ট কখনো SMTP-এর জন্য অপেক্ষা না করে।
  */
-async function sendQueuedEmail(kind, to, data = {}) {
-  const { enqueue } = require('./queue');
-  return enqueue('email', { kind, to, ...data });
+/** একটা email জব (payload.kind অনুযায়ী) সত্যিই পাঠায় — কিউ হ্যান্ডলার আর inline পথ দুটোই এটা ব্যবহার করে। */
+async function deliverEmailJob(payload) {
+  const { kind, to } = payload || {};
+  if (!to) throw new Error('email job payload-এ "to" নেই');
+  switch (kind) {
+    case 'otp':
+      return sendOTP(to, payload.otp);
+    case 'password_reset':
+      return sendPasswordReset(to, payload.resetUrl, payload.ttlMinutes);
+    case 'verification':
+      return sendVerificationEmail(to, payload.verifyUrl);
+    case 'new_device':
+      return sendNewDeviceAlert(to, {
+        username: payload.username,
+        deviceName: payload.deviceName,
+        ip: payload.ip,
+        location: payload.location,
+        time: payload.time
+      });
+    default:
+      throw new Error(`অজানা email job kind: "${kind}"`);
+  }
 }
 
-module.exports = { sendOTP, sendPasswordReset, sendVerificationEmail, sendNewDeviceAlert, sendQueuedEmail, emailTransport, _internals: { parseFrom, sendViaBrevoApi, brevoApiKey } };
+// EMAIL_DELIVERY: auto (ডিফল্ট) | queue | inline
+//   auto   — কোনো কিউ worker জীবিত থাকলে কিউতে, না থাকলে সরাসরি পাঠানো (ব্যর্থ হলে কিউতে রেখে দেওয়া)
+//   queue  — সবসময় কিউতে (আগের আচরণ)
+//   inline — সবসময় সরাসরি
+// আগে শুধু কিউতে যেত; Render-এ worker না চললে মেইল চিরকাল job_queue-এ পড়ে থাকত, কোনো লগ ছাড়াই।
+async function sendQueuedEmail(kind, to, data = {}) {
+  const queue = require('./queue');
+  const payload = { kind, to, ...data };
+  const mode = String(process.env.EMAIL_DELIVERY || 'auto').toLowerCase();
+
+  let inline = mode === 'inline';
+  if (mode === 'auto') inline = !(await queue.hasLiveQueueWorker());
+  if (!inline) return queue.enqueue('email', payload);
+
+  try {
+    await deliverEmailJob(payload);
+    return 'inline';
+  } catch (e) {
+    console.error(`[email] inline send failed (${kind}) — কিউতে রাখা হলো: ${e && e.message}`);
+    return queue.enqueue('email', payload);
+  }
+}
+
+module.exports = { sendOTP, sendPasswordReset, sendVerificationEmail, sendNewDeviceAlert, sendQueuedEmail, deliverEmailJob, emailTransport, _internals: { parseFrom, sendViaBrevoApi, brevoApiKey } };
