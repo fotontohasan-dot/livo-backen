@@ -39,7 +39,7 @@ function readConfig(id, env = process.env) {
   const signFieldsByOp = {};
   for (const op of defs.OPS) {
     const key = op.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase();
-    const list = csv(env[`${P}_SIGN_FIELDS_${key}`]);
+    const list = csv(env[`${P}_SIGN_FIELDS_${key}`] || pd[`SIGN_FIELDS_${key}`]);
     if (list.length) signFieldsByOp[op] = list;
   }
 
