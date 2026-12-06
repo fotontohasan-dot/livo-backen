@@ -24,7 +24,7 @@ describe('Panda Sports — tyDemo.java অনুযায়ী অনুরো�
     expect(cfg.currencyParam).toBe('44'); // Appendix → Supported currency: 44 = BDT
     expect(cfg.successCodes).toEqual(['0000']);
     expect(cfg.walletMode).toBe('single'); // provider confirmed Single Wallet
-    expect(readConfig('db-esports', {}).walletMode).toBe('transfer');
+    expect(readConfig('db-slots', {}).walletMode).toBe('transfer');
   });
 
   test('/api/user/create — বডি ও signature জাভা নমুনার সাথে হুবহু', () => {
@@ -43,12 +43,23 @@ describe('Panda Sports — tyDemo.java অনুযায়ী অনুরো�
     expect(body).not.toHaveProperty('loginPassword');
   });
 
-  test('User Login: MD5(MD5(merchantCode&userName&terminal&timestamp)&key)', () => {
+  test('User Login: /api/user/login, terminal pc|mobile, currency, only documented fields, signed', () => {
     const cfg = readConfig('panda-sports', ENV);
-    const req = client.buildRequest(cfg, 'login', { account: 'u1', device: '1', timestamp: 5 });
+    expect([cfg.devicePc, cfg.deviceMobile]).toEqual(['pc', 'mobile']);
+    const req = client.buildRequest(cfg, 'login', {
+      account: 'u1', device: cfg.deviceMobile, currency: cfg.currencyParam, lang: 'en', ip: '1.2.3.4',
+      gameId: 'x', password: 'nope', returnUrl: 'https://bet420.net/games', timestamp: 5
+    });
+    expect(req.url).toBe('https://api.example.test/api/user/login');
     const body = Object.fromEntries(new URLSearchParams(req.body));
-    expect(body.terminal).toBe('1');
-    expect(body.signature).toBe(md5(`${md5('M123&u1&1&5')}&k3y-from-provider`));
+    expect(Object.keys(body).sort()).toEqual(['callbackUrl', 'currency', 'ip', 'language', 'merchantCode', 'signature', 'terminal', 'timestamp', 'userName']);
+    expect(body).toMatchObject({ terminal: 'mobile', currency: '44', language: 'en' });
+    expect(body.signature).toBe(md5(`${md5('M123&u1&mobile&5')}&k3y-from-provider`));
+  });
+
+  test('login answer: url / loginUrl from the doc example', () => {
+    const data = { userId: '1', domain: 'https://h5.pandasports.live', loginUrl: 'https://h5.pandasports.live?token=abc', url: 'https://h5.pandasports.live?token=abc&activity=1' };
+    expect(client.extractLaunchUrl(data)).toBe('https://h5.pandasports.live?token=abc&activity=1');
   });
 
   test('"0000" সফল হিসেবে ধরা হয়', () => {
@@ -67,8 +78,8 @@ describe('Panda Sports — tyDemo.java অনুযায়ী অনুরো�
   test('পুরনো SECRET_KEY নামও চলে; অন্য প্রোভাইডারের ডিফল্ট বদলায়নি', () => {
     const cfg = readConfig('panda-sports', { ...ENV, PANDA_SPORTS_MD5_KEY: '', PANDA_SPORTS_SECRET_KEY: 's' });
     expect(configProblems(cfg)).toEqual([]);
-    const es = readConfig('db-esports', {});
-    expect(es.signMode).toBe('md5-sorted-key');
-    expect(es.requestFormat).toBe('json');
+    const sl = readConfig('db-slots', {});
+    expect(sl.signMode).toBe('md5-sorted-key');
+    expect(sl.requestFormat).toBe('json');
   });
 });

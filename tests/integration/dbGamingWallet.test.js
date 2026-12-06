@@ -24,7 +24,8 @@ const acctOf = (login) => mock.state.accounts.get(login);
 
 beforeAll(async () => {
   const defs = require('../../services/dbGaming/definitions');
-  const paths = { ...defs.get(P).paths };
+  // generic transfer flow: separate deposit / withdraw paths (the real eSports API uses one path + type)
+  const paths = { ...defs.get(P).paths, deposit: '/api/fund/deposit', withdraw: '/api/fund/withdraw', betRecords: '/api/order/pull' };
   cfgFields = defs.get(P).fields;
   mock = createMockProvider({ secret: SECRET, merchantCode: MERCHANT, paths, fields: cfgFields });
   const root = await mock.listen();
@@ -32,6 +33,13 @@ beforeAll(async () => {
     DB_ESPORTS_API_URL: root,
     DB_ESPORTS_MERCHANT_CODE: MERCHANT,
     DB_ESPORTS_SECRET_KEY: SECRET,
+    // these tests use db-esports as a generic provider with the generic defaults;
+    // its real (doc-verified) defaults are tested in tests/integration/esportsSingleWallet.test.js
+    DB_ESPORTS_SIGN_MODE: 'md5-sorted-key', DB_ESPORTS_SIGN_CASE: 'upper', DB_ESPORTS_TIMESTAMP_UNIT: 'ms',
+    DB_ESPORTS_CURRENCY_CODE: 'BDT', DB_ESPORTS_WALLET_MODE: 'transfer',
+    DB_ESPORTS_PATH_DEPOSIT: '/api/fund/deposit', DB_ESPORTS_PATH_WITHDRAW: '/api/fund/withdraw', DB_ESPORTS_PATH_BET_RECORDS: '/api/order/pull',
+    DB_ESPORTS_REQUEST_FORMAT: 'json', DB_ESPORTS_CODE_FIELD: 'code', DB_ESPORTS_SUCCESS_CODES: '0,200', DB_ESPORTS_STRICT_FIELDS: 'false',
+    DB_ESPORTS_TRANSFER_SUCCESS_STATUSES: 'success', DB_ESPORTS_TRANSFER_FAILED_STATUSES: 'failed,fail', DB_ESPORTS_LANG: 'en',
     DB_ESPORTS_PREFIX: 'tdg',
     DB_ESPORTS_EXISTS_CODES: '2001',
     DB_ESPORTS_NOT_FOUND_CODES: '4004',

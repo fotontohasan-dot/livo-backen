@@ -20,6 +20,7 @@
 
 const { integrationFetch } = require('../../utils/integrationHttp');
 const signer = require('./signer');
+const defs = require('./definitions');
 
 const MONEY_OPS = new Set(['deposit', 'withdraw']);
 
@@ -75,11 +76,25 @@ function buildRequest(cfg, op, params = {}) {
   const generic = { merchantCode: cfg.merchantCode, ...params, timestamp: params.timestamp !== undefined ? params.timestamp : timestamp(cfg) };
   // aes envelope carries merchantCode outside the encrypted params
   if (cfg.signMode === 'aes-md5-envelope') delete generic.merchantCode;
-  const providerParams = mapParams(generic, cfg);
+  let providerParams = mapParams(generic, cfg);
+  // provider-specific request shape (definitions.js): only the documented fields, fixed extras,
+  // value transforms — a provider that signs its own field list rejects anything extra
+  const def = cfg.strictFields === false ? {} : (defs.get(cfg.id) || {});
+  if (def.opFields && def.opFields[op]) {
+    const allow = new Set(def.opFields[op]);
+    providerParams = Object.fromEntries(Object.entries(providerParams).filter(([k]) => allow.has(k)));
+  }
+  if (def.opExtras && def.opExtras[op]) providerParams = { ...providerParams, ...def.opExtras[op] };
+  if (typeof def.transform === 'function') providerParams = def.transform(op, providerParams, cfg);
   const { body, sourceJson } = signer.buildBody(providerParams, cfg, op);
   const url = /^https?:\/\//.test(path) ? path : `${base}${path.startsWith('/') ? '' : '/'}${path}`;
   const headers = { Accept: 'application/json' };
   let payload;
+  if (cfg.requestFormat === 'query') {
+    const qs = new URLSearchParams(Object.entries(body).map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v)])).toString();
+    const sep = url.includes('?') ? '&' : '?';
+    return { url: `${url}${sep}${qs}`, method: 'GET', headers, body: undefined, providerParams, sourceJson };
+  }
   if (cfg.requestFormat === 'form') {
     headers['Content-Type'] = 'application/x-www-form-urlencoded';
     payload = new URLSearchParams(Object.entries(body).map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v)])).toString();
@@ -99,7 +114,7 @@ function pickCode(json, cfg) {
 
 function pickMessage(json) {
   if (!json || typeof json !== 'object') return null;
-  const m = json.msg ?? json.message ?? json.errorMsg ?? json.errMsg ?? json.desc;
+  const m = json.msg ?? json.message ?? json.errorMsg ?? json.errMsg ?? json.desc ?? (json.status === 'false' && typeof json.data === 'string' ? json.data : undefined);
   return m === undefined || m === null ? null : String(m).slice(0, 300);
 }
 
@@ -113,8 +128,10 @@ function maybeDecrypt(data, cfg) {
 
 /** Interpret a parsed body. Exported for tests. */
 function interpret(cfg, op, json) {
-  const code = pickCode(json, cfg);
+  let code = pickCode(json, cfg);
   const ok = code !== undefined ? cfg.successCodes.includes(code) : (json && json.success === true);
+  // {status:"false", data:"<error text>"} (DB eSports): the text is the only error code there is
+  if (!ok && cfg.codeField === 'status' && json && typeof json.data === 'string' && json.data) code = json.data;
   const data = json && typeof json === 'object' ? maybeDecrypt(json.data !== undefined ? json.data : (json.result !== undefined ? json.result : json), cfg) : json;
   return { ok: !!ok, code: code === undefined ? (ok ? 'OK' : 'BAD_RESPONSE') : code, message: pickMessage(json), data };
 }
@@ -197,9 +214,11 @@ function firstDeep(obj, keys, depth = 0) {
   return undefined;
 }
 
-function extractLaunchUrl(data) {
+function extractLaunchUrl(data, { mobile = false } = {}) {
   if (typeof data === 'string' && /^https?:\/\//.test(data)) return data;
-  const v = firstDeep(data, ['url', 'gameUrl', 'loginUrl', 'h5Url', 'mobileUrl', 'pcUrl', 'link', 'launchUrl', 'gameLink']);
+  // DB eSports login returns both { pc, h5 }: pick the one for the player's device
+  const device = mobile ? ['h5', 'h5Url', 'mobileUrl', 'pc', 'pcUrl'] : ['pc', 'pcUrl', 'h5', 'h5Url', 'mobileUrl'];
+  const v = firstDeep(data, ['url', 'gameUrl', 'loginUrl', ...device, 'link', 'launchUrl', 'gameLink']);
   return typeof v === 'string' && /^https?:\/\//.test(v) ? v : null;
 }
 
