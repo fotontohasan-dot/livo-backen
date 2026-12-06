@@ -19,13 +19,13 @@ describe('walletIpWhitelist', () => {
   });
 
   test.each(DEFAULT_ALLOWED_IPS)('অনুমোদিত IP %s পাস করে', async (ip) => {
-    const res = await request(buildApp()).post('/wallet-callback/db-live/betConfirm').set('X-Forwarded-For', ip);
+    const res = await request(buildApp()).post('/wallet-callback/panda-sports/addDeduct').set('X-Forwarded-For', ip);
     expect(res.status).toBe(200);
   });
 
-  test('অননুমোদিত IP 403 পায় (db-live ও /provider দুটোতেই)', async () => {
+  test('অননুমোদিত IP 403 পায়', async () => {
     const app = buildApp();
-    for (const p of ['/wallet-callback/db-live/gamePayout', '/wallet-callback/db-live', '/provider/db-games/bet']) {
+    for (const p of ['/wallet-callback/panda-sports/balance', '/wallet-callback/panda-sports', '/WALLET-CALLBACK/panda-sports/trade']) {
       const res = await request(app).post(p).set('X-Forwarded-For', '198.51.100.7');
       expect(res.status).toBe(403);
     }
@@ -33,33 +33,33 @@ describe('walletIpWhitelist', () => {
 
   test('X-Forwarded-For-এর বাঁদিকে অনুমোদিত IP বসিয়ে ফাঁকি দেওয়া যায় না', async () => {
     const res = await request(buildApp())
-      .post('/provider/db-games/win')
+      .post('/wallet-callback/panda-sports/trade')
       .set('X-Forwarded-For', '16.163.151.167, 198.51.100.7');
     expect(res.status).toBe(403);
   });
 
   test('WALLET_IP_DENY_STATUS=404 হলে 404', async () => {
     const app = buildApp({ env: { NODE_ENV: 'test', WALLET_IP_DENY_STATUS: '404' } });
-    const res = await request(app).post('/provider/db-games/bet').set('X-Forwarded-For', '198.51.100.7');
+    const res = await request(app).post('/wallet-callback/panda-sports/balance').set('X-Forwarded-For', '198.51.100.7');
     expect(res.status).toBe(404);
   });
 
   test('WALLET_ALLOWED_IPS (CIDR সহ) ডিফল্ট তালিকা বদলায়', async () => {
     const app = buildApp({ env: { NODE_ENV: 'test', WALLET_ALLOWED_IPS: '203.0.113.0/24' } });
-    expect((await request(app).post('/provider/x/bet').set('X-Forwarded-For', '203.0.113.9')).status).toBe(200);
-    expect((await request(app).post('/provider/x/bet').set('X-Forwarded-For', '16.163.151.167')).status).toBe(403);
+    expect((await request(app).post('/wallet-callback/panda-sports/x').set('X-Forwarded-For', '203.0.113.9')).status).toBe(200);
+    expect((await request(app).post('/wallet-callback/panda-sports/x').set('X-Forwarded-For', '16.163.151.167')).status).toBe(403);
   });
 
-  test('অন্য পাথ (ইউজার API, bKash কলব্যাক, হেলথ) প্রভাবিত হয় না', async () => {
+  test('অন্য পাথ (DB Live, /provider, ইউজার API, bKash, হেলথ) প্রভাবিত হয় না', async () => {
     const app = buildApp();
-    for (const p of ['/api/live-casino/balance', '/wallet-callback/bkash', '/health', '/providers']) {
+    for (const p of ['/wallet-callback/db-live/betConfirm', '/provider/db-games/bet', '/api/live-casino/balance', '/wallet-callback/bkash', '/health', '/wallet-callback/panda-sportsx']) {
       const res = await request(app).get(p).set('X-Forwarded-For', '198.51.100.7');
       expect(res.status).toBe(200);
     }
   });
 
   test('খালি তালিকা হলে fail-closed', async () => {
-    const res = await request(buildApp({ allowedIps: '' })).post('/provider/x/bet').set('X-Forwarded-For', '16.163.151.167');
+    const res = await request(buildApp({ allowedIps: '' })).post('/wallet-callback/panda-sports/x').set('X-Forwarded-For', '16.163.151.167');
     expect(res.status).toBe(403);
   });
 });
