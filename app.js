@@ -54,8 +54,8 @@ app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS || 1));
 app.use(require('./middleware/edgeFirewall').createEdgeFirewall());
 // ঐচ্ছিক অ্যাডমিন IP allow-list (ADMIN_ALLOWED_IPS) — সেট না থাকলে কিছুই করে না
 app.use(require('./middleware/adminIpAllowlist').createAdminIpAllowlist());
-// ওয়ালেট ট্রানজ্যাকশন IP whitelist — /wallet-callback/db-live ও /provider (ব্যালেন্স,
-// বেট, পেআউট) শুধু অনুমোদিত প্রোভাইডার IP থেকে; বাকিরা 403 (WALLET_IP_DENY_STATUS=404 হলে 404)।
+// Panda Sports Single Wallet IP whitelist — /wallet-callback/panda-sports (ব্যালেন্স, Add/Deduct,
+// Trade) শুধু Panda-র outbound IP থেকে; বাকিরা 403 (WALLET_IP_DENY_STATUS=404 হলে 404)।
 // তালিকা: middleware/walletIpWhitelist.js, বা Render-এ WALLET_ALLOWED_IPS দিয়ে বদলানো যায়।
 app.use(require('./middleware/walletIpWhitelist').createWalletIpWhitelist());
 
