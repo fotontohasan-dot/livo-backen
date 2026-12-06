@@ -62,7 +62,7 @@ async function launchGame(provider, user, o = {}) {
   const r = await callImpl(cfg, 'login', {
     account: account.login_name,
     ...(cfg.sendPassword && password ? { password } : {}),
-    currency: cfg.currency,
+    currency: cfg.currencyParam,
     gameId: o.gameId && o.gameId !== 'lobby' ? o.gameId : undefined,
     lang: o.lang || cfg.lang,
     device: o.isMobile ? cfg.deviceMobile : cfg.devicePc,
@@ -144,7 +144,7 @@ async function health(provider) {
   let signature = { ok: false };
   if (cfg.secretKey && cfg.paths.register) {
     try {
-      const req = client.buildRequest(cfg, 'register', { account: wallet.loginNameFor(1, cfg), currency: cfg.currency, timestamp: 1700000000000 });
+      const req = client.buildRequest(cfg, 'register', { account: wallet.loginNameFor(1, cfg), currency: cfg.currencyParam, timestamp: 1700000000000 });
       const body = JSON.parse(req.body.startsWith('{') ? req.body : JSON.stringify(Object.fromEntries(new URLSearchParams(req.body))));
       for (const k of Object.keys(body)) if (/sign|signature|params/i.test(k)) body[k] = `${String(body[k]).slice(0, 6)}…`;
       sampleRequest = { url: req.url, contentType: req.headers['Content-Type'], body };
@@ -159,7 +159,7 @@ async function health(provider) {
   const signedCall = ready
     ? await timed(async () => {
       try {
-        await client.call(cfg, 'balance', { account: wallet.loginNameFor(1, cfg), currency: cfg.currency });
+        await client.call(cfg, 'balance', { account: wallet.loginNameFor(1, cfg), currency: cfg.currencyParam });
         return { answer: 'success' };
       } catch (err) {
         if (err instanceof DbgApiError && !['TIMEOUT', 'NETWORK', 'HTTP_5XX', 'BAD_RESPONSE'].includes(err.code) && !/^HTTP_/.test(err.code)) {
@@ -185,7 +185,7 @@ async function health(provider) {
       dataUrl: cfg.dataUrl || null,
       backendUrl: cfg.backendUrl || null,
       merchantCode: cfg.merchantCode ? client.mask(cfg.merchantCode) : null,
-      currency: cfg.currency,
+      currency: cfg.currency, currencyParam: cfg.currencyParam,
       rate: cfg.rate,
       prefix: cfg.prefix,
       signMode: cfg.signMode,

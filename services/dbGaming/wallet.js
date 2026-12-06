@@ -102,7 +102,7 @@ async function ensureAccount(provider, userId, { cfg = readConfig(provider), cal
       await callImpl(cfg, 'register', {
         account: account.login_name,
         ...(cfg.sendPassword ? { password } : {}),
-        currency: cfg.currency
+        currency: cfg.currencyParam
       });
     } catch (err) {
       const exists = err instanceof DbgApiError && cfg.existsCodes.includes(err.code);
@@ -340,7 +340,7 @@ async function deposit(provider, { userId, amount, idempotencyKey = null, source
   }
 
   try {
-    const result = await callImpl(cfg, 'deposit', { account: account.login_name, orderNo: transferNo, amount: providerAmount, currency: cfg.currency });
+    const result = await callImpl(cfg, 'deposit', { account: account.login_name, orderNo: transferNo, amount: providerAmount, currency: cfg.currencyParam });
     transfer = (await markSuccess(transfer.id, { by: 'api', response: result.raw })) || await getTransferById(transfer.id);
   } catch (err) {
     transfer = await handleTransferError(transfer, err, cfg);
@@ -351,7 +351,7 @@ async function deposit(provider, { userId, amount, idempotencyKey = null, source
 // ==================== withdraw (provider → main) ====================
 
 async function providerBalance(provider, account, { cfg = readConfig(provider), callImpl = client.call } = {}) {
-  const r = await callImpl(cfg, 'balance', { account: account.login_name, currency: cfg.currency });
+  const r = await callImpl(cfg, 'balance', { account: account.login_name, currency: cfg.currencyParam });
   const bal = client.extractBalance(r.data);
   if (bal === null) throw new DbgApiError('BAD_RESPONSE', { provider, op: 'balance', providerMessage: 'no balance in response' });
   await pool.query('UPDATE dbg_accounts SET last_known_balance = $2, balance_synced_at = NOW() WHERE id = $1', [account.id, fromProvider(bal, cfg)]);
@@ -394,7 +394,7 @@ async function withdraw(provider, { userId, amount = 'all', idempotencyKey = nul
   }
 
   try {
-    const result = await callImpl(cfg, 'withdraw', { account: account.login_name, orderNo: transferNo, amount: providerAmount, currency: cfg.currency });
+    const result = await callImpl(cfg, 'withdraw', { account: account.login_name, orderNo: transferNo, amount: providerAmount, currency: cfg.currencyParam });
     transfer = (await markSuccess(transfer.id, { by: 'api', response: result.raw })) || await getTransferById(transfer.id);
   } catch (err) {
     transfer = await handleTransferError(transfer, err, cfg);

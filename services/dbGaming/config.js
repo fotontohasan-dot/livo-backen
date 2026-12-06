@@ -7,7 +7,7 @@
 
 const defs = require('./definitions');
 
-const SIGN_MODES = ['md5-sorted-key', 'md5-sorted-concat', 'md5-values', 'md5-json', 'hmac-sha256-sorted', 'aes-md5-envelope'];
+const SIGN_MODES = ['md5-double', 'md5-sorted-key', 'md5-sorted-concat', 'md5-values', 'md5-json', 'hmac-sha256-sorted', 'aes-md5-envelope'];
 
 function csv(s) { return String(s || '').split(',').map((x) => x.trim()).filter(Boolean); }
 function num(v, def) {
@@ -29,10 +29,19 @@ function readConfig(id, env = process.env) {
   const def = defs.get(id);
   if (!def) throw new Error(`unknown DB Gaming provider "${id}"`);
   const P = def.envPrefix;
+  // provider-specific defaults (definitions.js `defaults`) win over the generic ones
+  const pd = def.defaults || {};
   const e = (k, d = '') => {
     const v = env[`${P}_${k}`];
-    return v === undefined || v === null || String(v).trim() === '' ? d : String(v).trim();
+    if (v === undefined || v === null || String(v).trim() === '') return pd[k] !== undefined ? pd[k] : d;
+    return String(v).trim();
   };
+  const signFieldsByOp = {};
+  for (const op of defs.OPS) {
+    const key = op.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase();
+    const list = csv(env[`${P}_SIGN_FIELDS_${key}`] || pd[`SIGN_FIELDS_${key}`]);
+    if (list.length) signFieldsByOp[op] = list;
+  }
 
   const paths = {};
   for (const op of defs.OPS) {
@@ -60,13 +69,15 @@ function readConfig(id, env = process.env) {
     dataUrl: stripSlash(e('DATA_URL')) || stripSlash(e('API_URL')),
     backendUrl: stripSlash(e('BACKEND_URL')),
     merchantCode: e('MERCHANT_CODE'),
-    secretKey: e('SECRET_KEY'),
-    md5Key: e('MD5_KEY'),                     // only aes-md5-envelope (falls back to SECRET_KEY)
+    secretKey: e('SECRET_KEY') || e('MD5_KEY'), // providers that call it "md5Key" only need <P>_MD5_KEY
+    md5Key: e('MD5_KEY'),                     // aes-md5-envelope / md5-double (falls back to SECRET_KEY)
     aesMode: e('AES_MODE', 'ecb').toLowerCase() === 'cbc' ? 'cbc' : 'ecb',
     aesIv: e('AES_IV'),
     signMode,
     signCase: e('SIGN_CASE', 'upper').toLowerCase() === 'lower' ? 'lower' : 'upper',
     signField: e('SIGN_FIELD', 'sign'),
+    signFields: csv(e('SIGN_FIELDS')),        // md5-double: provider field names, in signing order
+    signFieldsByOp,                           // md5-double: <P>_SIGN_FIELDS_<OP> overrides
     signVerified: e('SIGN_VERIFIED', 'false') === 'true',
     requestFormat: e('REQUEST_FORMAT', 'json').toLowerCase() === 'form' ? 'form' : 'json',
     timestampUnit: e('TIMESTAMP_UNIT', 'ms') === 's' ? 's' : 'ms',
@@ -78,6 +89,7 @@ function readConfig(id, env = process.env) {
     transferSuccessStatuses: csv(e('TRANSFER_SUCCESS_STATUSES', 'success')),
     transferFailedStatuses: csv(e('TRANSFER_FAILED_STATUSES', 'failed,fail')),
     currency,
+    currencyParam: e('CURRENCY_CODE') || currency, // value actually sent as "currency" (e.g. Panda: 1)
     rate,
     prefix: e('PREFIX', 'livo'),
     accountMinLength: num(e('ACCOUNT_MIN_LENGTH'), 8),
@@ -121,11 +133,12 @@ function configProblems(cfg) {
   const P = cfg.envPrefix;
   if (!/^https?:\/\//.test(cfg.apiUrl)) p.push(`${P}_API_URL missing or not a URL`);
   if (!cfg.merchantCode) p.push(`${P}_MERCHANT_CODE missing`);
-  if (!cfg.secretKey) p.push(`${P}_SECRET_KEY missing`);
+  if (!cfg.secretKey) p.push(`${P}_MD5_KEY (or ${P}_SECRET_KEY) missing`);
   if ((defs.PARENT_CODES[cfg.id] || []).includes(cfg.merchantCode)) {
     p.push(`${P}_MERCHANT_CODE ${cfg.merchantCode} is the parent/channel code — use the sub-merchant code`);
   }
   if (!SIGN_MODES.includes(cfg.signMode)) p.push(`${P}_SIGN_MODE must be one of ${SIGN_MODES.join(', ')}`);
+  if (cfg.signMode === 'md5-double' && !cfg.signFields.length) p.push(`${P}_SIGN_FIELDS required for md5-double`);
   if (cfg.signMode === 'aes-md5-envelope') {
     if (![16, 24, 32].includes(Buffer.byteLength(cfg.secretKey || '', 'utf8'))) p.push(`${P}_SECRET_KEY must be 16, 24 or 32 characters for aes-md5-envelope`);
     if (cfg.aesMode === 'cbc' && Buffer.byteLength(cfg.aesIv || '', 'utf8') !== 16) p.push(`${P}_AES_IV must be 16 characters when ${P}_AES_MODE=cbc`);

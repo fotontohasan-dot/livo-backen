@@ -76,7 +76,7 @@ function buildRequest(cfg, op, params = {}) {
   // aes envelope carries merchantCode outside the encrypted params
   if (cfg.signMode === 'aes-md5-envelope') delete generic.merchantCode;
   const providerParams = mapParams(generic, cfg);
-  const { body, sourceJson } = signer.buildBody(providerParams, cfg);
+  const { body, sourceJson } = signer.buildBody(providerParams, cfg, op);
   const url = /^https?:\/\//.test(path) ? path : `${base}${path.startsWith('/') ? '' : '/'}${path}`;
   const headers = { Accept: 'application/json' };
   let payload;
