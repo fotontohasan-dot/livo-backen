@@ -1,17 +1,16 @@
 // middleware/walletIpWhitelist.js
 // ---------------------------------------------------------------------------
-// Panda Sports Single Wallet IP whitelist — প্রোভাইডারের সার্ভার-টু-সার্ভার কলব্যাক
-// (ব্যালেন্স, Add/Deduct, Trade) শুধু Panda Sports-এর outbound IP থেকে গ্রহণ করে।
+// প্রোভাইডারের Single Wallet কলব্যাক IP whitelist — প্রতিটা প্রোভাইডারের কলব্যাক পাথ
+// শুধু সেই প্রোভাইডারের outbound IP থেকে গ্রহণ করে:
 //
-// সুরক্ষিত পাথ: /wallet-callback/panda-sports/*
-// (প্রোভাইডারের বার্তা: "Single Wallet" হলে 16.163.151.167 ও 34.150.27.205 whitelist করুন;
-//  Transfer Wallet হলে প্রযোজ্য নয়।) এই IP দুটো শুধু Panda-র — তাই DB Live
-// (/wallet-callback/db-live, DB_LIVE_CALLBACK_IPS) বা /provider (PROVIDER_<NAME>_IPS)-এ
-// প্রয়োগ করা হয় না; সেগুলোর নিজস্ব IP তালিকা আছে।
+//   /wallet-callback/panda-sports/*  Panda Sports  (env: WALLET_ALLOWED_IPS_PANDA_SPORTS, পুরনো নাম WALLET_ALLOWED_IPS)
+//   /wallet-callback/db-live/*       DB Live       (env: WALLET_ALLOWED_IPS_DB_LIVE)
+//   /wallet-callback/db-esports/*    DB eSports    (env: WALLET_ALLOWED_IPS_DB_ESPORTS)
+//   /wallet-callback/db-slots/*      DB Slots      (env: WALLET_ALLOWED_IPS_DB_SLOTS)
 //
-// ঐচ্ছিক env (Render ড্যাশবোর্ডে, কোড না বদলে):
-//   WALLET_ALLOWED_IPS=1.2.3.4,5.6.7.0/24   সেট থাকলে ডিফল্ট তালিকার জায়গায় এটা চলে
-//   WALLET_IP_DENY_STATUS=404               প্রত্যাখ্যাত রিকোয়েস্টে 404 (ডিফল্ট 403)
+// ডিফল্ট IP নিচে PROVIDERS-এ। env-এ মান দিলে (IP বা IPv4 CIDR, কমা দিয়ে) সেটা ডিফল্টের
+// জায়গায় চলে — প্রোডাকশনে প্রোভাইডার নতুন IP দিলে কোড না বদলে Render-এ বসান।
+// প্রত্যাখ্যাত রিকোয়েস্ট: 403 (WALLET_IP_DENY_STATUS=404 হলে 404)।
 //
 // IP কীভাবে পড়া হয়: req.ip — অর্থাৎ app.set('trust proxy', TRUST_PROXY_HOPS)
 // অনুযায়ী ডান দিক থেকে বিশ্বস্ত প্রক্সি বাদ দিয়ে আসল IP। X-Forwarded-For-এর
@@ -21,18 +20,46 @@
 
 const { parseRules, isAllowed } = require('./adminIpAllowlist');
 
-// Panda Sports outbound IP (প্রোভাইডারের বার্তা, Single Wallet কলব্যাক)
-const DEFAULT_ALLOWED_IPS = [
-  '16.163.151.167',
-  '34.150.27.205'
+// প্রোভাইডার → (পাথ, ডিফল্ট outbound IP, env override)। IP-গুলো প্রোভাইডারের দেওয়া
+// (Panda: গ্রুপ বার্তা — শুধু স্পোর্টস টেস্ট পরিবেশ; বাকিগুলো: DB-র ইমেইল, Dec 2026)।
+// env-এ মান দিলে সেটা ডিফল্টের জায়গায় চলে (IP বা IPv4 CIDR, কমা দিয়ে)।
+const PROVIDERS = [
+  {
+    id: 'panda-sports',
+    path: /^\/wallet-callback\/panda-sports(\/|$)/i,
+    env: ['WALLET_ALLOWED_IPS_PANDA_SPORTS', 'WALLET_ALLOWED_IPS'], // দ্বিতীয়টা আগের নাম
+    ips: ['16.163.151.167', '34.150.27.205']
+  },
+  {
+    id: 'db-live',
+    path: /^\/wallet-callback\/db-live(\/|$)/i,
+    env: ['WALLET_ALLOWED_IPS_DB_LIVE'],
+    ips: ['18.166.41.182', '43.198.147.84', '34.92.128.142', '34.150.113.151']
+  },
+  {
+    id: 'db-esports',
+    path: /^\/wallet-callback\/db-esports(\/|$)/i,
+    env: ['WALLET_ALLOWED_IPS_DB_ESPORTS'],
+    ips: ['18.166.217.100', '18.167.182.10', '34.80.167.252', '34.81.70.114']
+  },
+  {
+    id: 'db-slots',
+    path: /^\/wallet-callback\/db-slots(\/|$)/i,
+    env: ['WALLET_ALLOWED_IPS_DB_SLOTS'],
+    ips: ['34.92.22.180', '18.167.201.126']
+  }
 ];
 
-// ট্রেইলিং স্ল্যাশ/সাব-পাথ সহ মেলে; অন্য কোনো কলব্যাক এর আওতায় পড়ে না।
-const PROTECTED_PATH_RE = /^\/wallet-callback\/panda-sports(\/|$)/i;
+// পুরনো export (Panda-র ডিফল্ট) — টেস্ট/ডক এখনো এই নাম ব্যবহার করে
+const DEFAULT_ALLOWED_IPS = PROVIDERS[0].ips;
+const PROTECTED_PATH_RE = PROVIDERS[0].path;
 
-function resolveRawList(env = process.env) {
-  const fromEnv = String(env.WALLET_ALLOWED_IPS || '').trim();
-  return fromEnv || DEFAULT_ALLOWED_IPS.join(',');
+function resolveRawList(provider, env = process.env) {
+  for (const k of provider.env) {
+    const v = String(env[k] || '').trim();
+    if (v) return v;
+  }
+  return provider.ips.join(',');
 }
 
 function resolveDenyStatus(env = process.env) {
@@ -41,20 +68,26 @@ function resolveDenyStatus(env = process.env) {
 
 function createWalletIpWhitelist(options = {}) {
   const env = options.env || process.env;
-  const rules = parseRules(options.allowedIps !== undefined ? options.allowedIps : resolveRawList(env));
   const denyStatus = options.denyStatus || resolveDenyStatus(env);
+  // options.allowedIps (টেস্ট): শুধু Panda-র তালিকা বদলায়
+  const table = PROVIDERS.map((p, i) => ({
+    ...p,
+    rules: parseRules(i === 0 && options.allowedIps !== undefined ? options.allowedIps : resolveRawList(p, env))
+  }));
 
   return function walletIpWhitelist(req, res, next) {
-    // শুধু ওয়ালেট কলব্যাক পাথ; বাকি সাইটে কোনো প্রভাব নেই
-    if (!PROTECTED_PATH_RE.test(req.path || '')) return next();
+    const path = req.path || '';
+    const hit = table.find((p) => p.path.test(path));
+    // শুধু প্রোভাইডারের ওয়ালেট কলব্যাক পাথ; বাকি সাইটে কোনো প্রভাব নেই
+    if (!hit) return next();
 
     // তালিকা কখনো খালি হলে fail-closed — "সবাইকে অনুমতি" কখনো নয়
-    if (rules.length && isAllowed(req.ip, rules)) return next();
+    if (hit.rules.length && isAllowed(req.ip, hit.rules)) return next();
 
     if (env.NODE_ENV !== 'test') {
       console.warn(JSON.stringify({
-        svc: 'wallet-ip-whitelist', blocked: true, ip: req.ip,
-        method: req.method, path: req.path, status: denyStatus
+        svc: 'wallet-ip-whitelist', blocked: true, provider: hit.id, ip: req.ip,
+        method: req.method, path, status: denyStatus
       }));
     }
     // কারণ জানানো হয় না — কোন স্তরে আটকেছে সেটা আক্রমণকারীর জন্য তথ্য
@@ -65,6 +98,7 @@ function createWalletIpWhitelist(options = {}) {
 
 module.exports = {
   createWalletIpWhitelist,
+  PROVIDERS,
   DEFAULT_ALLOWED_IPS,
   PROTECTED_PATH_RE
 };
