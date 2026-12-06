@@ -11,7 +11,7 @@
 //       out: { status:"true", data:123.20, message:"success" }
 //
 //   /wallet-callback/db-esports/transfer
-//       in:  username, type, amount (≤ 3 dp), merOrderId (20-32 digits), time, sign [, currency_code]
+//       in:  username, type, amount (≥ 0.001, ≤ 3 dp), merOrderId (12-32 digits), time (ms), sign [, currency_code]
 //       out: { status:"true", code:0, message:"", retry:0, account_balance:200.1 }
 //            { status:"false", code:600, message:"insufficient balance", retry:1, account_balance:0 }
 //       error codes (doc appendix): 101 missing sign, 600 insufficient balance, 601 user does not exist
@@ -19,9 +19,10 @@
 // Signature (doc §2.3): every parameter except sign, plus key=<DB_ESPORTS_SECRET_KEY>, sorted
 // by name, joined "k=v&…", MD5, lowercase. Verified over the exact strings received.
 //
-// type: the doc's transfer API says 1 = 资金转入 (money INTO eSports = taken from our wallet)
-// and 2 = 资金转出 (money OUT of eSports = back to our wallet). The callback uses the same field,
-// so 1 = deduct, 2 = add. Override without code: DB_ESPORTS_SW_DEBIT_TYPE / DB_ESPORTS_SW_CREDIT_TYPE.
+// type (doc "单一钱包 → 资金转入转出", v2.2.1): 1 投注扣款 bet deduct, 2 注单结算加款 settlement add,
+// 3 注单回滚扣款 settlement rollback deduct, 8 其他扣款 other deduct, 9 其他加款 other add.
+// Overridable without code: DB_ESPORTS_SW_DEBIT_TYPES=1,3,8 / DB_ESPORTS_SW_CREDIT_TYPES=2,9.
+// time is in MILLISECONDS here and stays the same on a retry of the same request.
 //
 // Money safety: same as pandaSeamless.js — one Postgres transaction holding the user row
 // lock; idempotency row es:<merOrderId> in provider_transactions UNIQUE(provider, provider_tx_id);
@@ -120,23 +121,25 @@ async function balance(p, c) {
 
 // ==================== transfer ====================
 
+const csvSet = (v, d) => new Set(String(v || d).split(',').map((x) => x.trim()).filter(Boolean));
+const TYPE_LABEL = { 1: ['casino_bet', 'বাজি'], 2: ['game_play', 'জয়'], 3: ['casino_adjust', 'সেটেলমেন্ট রোলব্যাক'], 8: ['casino_adjust', 'অন্যান্য কাটা'], 9: ['casino_reward', 'অন্যান্য জমা'] };
+
 function direction(type, env = process.env) {
-  const debit = str(env.DB_ESPORTS_SW_DEBIT_TYPE || '1');
-  const credit = str(env.DB_ESPORTS_SW_CREDIT_TYPE || '2');
-  if (str(type) === debit) return 'debit';
-  if (str(type) === credit) return 'credit';
+  const t = str(type);
+  if (csvSet(env.DB_ESPORTS_SW_DEBIT_TYPES, '1,3,8').has(t)) return 'debit';
+  if (csvSet(env.DB_ESPORTS_SW_CREDIT_TYPES, '2,9').has(t)) return 'credit';
   return null;
 }
 
 async function transfer(p, c) {
   verify(p, c);
   const orderId = str(p.merOrderId).trim();
-  if (!/^\d{1,40}$/.test(orderId)) throw new CallbackError(CODES.PARAM, 'illegal merOrderId');
+  if (!/^\d{12,32}$/.test(orderId)) throw new CallbackError(CODES.PARAM, 'illegal merOrderId');
   const dir = direction(p.type);
   if (!dir) throw new CallbackError(CODES.PARAM, 'illegal type');
   if (p.currency_code && str(p.currency_code) !== BDT_CODE) throw new CallbackError(CODES.PARAM, 'unsupported currency');
   const amt = str(p.amount).trim();
-  if (!/^\d+(\.\d{1,3})?$/.test(amt) || !(Number(amt) > 0)) throw new CallbackError(CODES.PARAM, 'the amount must be greater than or equal to 0.01');
+  if (!/^\d+(\.\d{1,3})?$/.test(amt) || !(Number(amt) >= 0.001)) throw new CallbackError(CODES.PARAM, 'illegal amount');
   const bdt = dir === 'debit' ? ceil2(amt) : floor2(amt); // never under-charge / over-pay
   const player = await findPlayer(p.username);
   const txId = `es:${orderId}`;
@@ -155,7 +158,7 @@ async function transfer(p, c) {
         throw new CallbackError(CODES.DUPLICATE, 'merOrderId duplicate');
       }
       if (dir === 'debit') {
-        if (blocked(player)) throw new CallbackError(CODES.MERCHANT, 'login prohibited');
+        if (str(p.type) === '1' && blocked(player)) throw new CallbackError(CODES.MERCHANT, 'login prohibited');
         if (bdt > bal) throw new CallbackError(CODES.LACK_FUND, 'insufficient balance');
       }
       const before = bal;
@@ -163,7 +166,8 @@ async function transfer(p, c) {
       bal = r2(bal + delta);
       await db.query('UPDATE users SET coins = $1 WHERE id = $2', [bal, player.user_id]);
       await db.query('INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1,$2,$3,$4)',
-        [player.user_id, delta, dir === 'debit' ? 'casino_bet' : 'game_play', `DB eSports ${dir === 'debit' ? 'বাজি' : 'জমা'}`]);
+        [player.user_id, delta, (TYPE_LABEL[str(p.type)] || [dir === 'debit' ? 'casino_adjust' : 'casino_reward'])[0],
+          `DB eSports ${(TYPE_LABEL[str(p.type)] || [null, dir === 'debit' ? 'কাটা' : 'জমা'])[1]}`]);
       const response = { status: 'true', code: CODES.OK, message: '', retry: 0, account_balance: r2(bal) };
       await db.query(
         `INSERT INTO provider_transactions

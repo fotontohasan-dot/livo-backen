@@ -15,6 +15,8 @@ const BASE_ENV = {
   // its real (doc-verified) defaults are tested in tests/integration/esportsSingleWallet.test.js
   DB_ESPORTS_SIGN_MODE: 'md5-sorted-key', DB_ESPORTS_SIGN_CASE: 'upper', DB_ESPORTS_TIMESTAMP_UNIT: 'ms',
   DB_ESPORTS_CURRENCY_CODE: 'BDT', DB_ESPORTS_WALLET_MODE: 'transfer',
+  DB_ESPORTS_REQUEST_FORMAT: 'json', DB_ESPORTS_CODE_FIELD: 'code', DB_ESPORTS_SUCCESS_CODES: '0,200', DB_ESPORTS_STRICT_FIELDS: 'false',
+  DB_ESPORTS_TRANSFER_SUCCESS_STATUSES: 'success', DB_ESPORTS_TRANSFER_FAILED_STATUSES: 'failed,fail', DB_ESPORTS_LANG: 'en',
   DB_ESPORTS_FIELD_MERCHANT_CODE: 'merchantId', DB_ESPORTS_FIELD_ORDER_NO: 'orderNo', DB_ESPORTS_FIELD_TIMESTAMP: 'timestamp',
   DB_ESPORTS_FIELD_CURRENCY: 'currency', DB_ESPORTS_FIELD_PASSWORD: 'loginPassword',
   DB_ESPORTS_PATH_BALANCE: '/api/member/balance'

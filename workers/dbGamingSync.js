@@ -112,9 +112,55 @@ async function setState(provider, fields) {
   );
 }
 
-async function syncProvider(provider, { callImpl = client.call, pageDelayMs = 1000 } = {}) {
+/**
+ * DB eSports: its own pull API (cursor by last_order_id, sign with interference characters) —
+ * services/dbGaming/esportsPull.js. Two feeds, each with its own cursor in dbg_sync_state:
+ * 'db-esports' (esports bets) and 'db-esports:ticket' (Hero Summoning).
+ */
+async function syncEsports(cfg, { fetchImpl, pageDelayMs = 1000 } = {}) {
+  const pull = require('../services/dbGaming/esportsPull');
+  const out = { provider: cfg.id, fetched: 0, inserted: 0, updated: 0, pages: 0 };
+  // doc: end ≤ now − 5 min, window ≤ 30 min, ≤ 90 days back
+  const lag = Math.max(cfg.syncLagMs, 5 * 60 * 1000 + 30 * 1000);
+  const maxWindow = Math.min(cfg.syncMaxWindowMs, 30 * 60 * 1000);
+  const pageSize = Math.min(Math.max(cfg.syncPageSize, 1000), 10000);
+  for (const feed of ['bets', 'tickets']) {
+    const key = feed === 'bets' ? cfg.id : `${cfg.id}:ticket`;
+    const st = (await pool.query('SELECT cursor_time FROM dbg_sync_state WHERE provider = $1', [key])).rows[0];
+    const now = Date.now();
+    const oldest = now - 89 * 24 * 3600 * 1000;
+    let start = st && st.cursor_time
+      ? new Date(new Date(st.cursor_time).getTime() - cfg.syncOverlapMs)
+      : new Date(now - cfg.syncInitialLookbackMs);
+    if (start.getTime() < oldest) start = new Date(oldest);
+    const end = new Date(Math.min(start.getTime() + maxWindow, now - lag));
+    if (end <= start) continue;
+    try {
+      let last = '0';
+      for (let page = 1; page <= cfg.syncMaxPages; page++) {
+        const r = await pull.fetchPage(cfg, feed, { start, end, lastOrderId: last, pageSize }, { fetchImpl });
+        const rows = r.list.map((x) => pull.normalize(x, feed)).filter(Boolean);
+        out.fetched += r.list.length; out.pages += 1;
+        const u = await upsertRecords(cfg.id, rows);
+        out.inserted += u.inserted; out.updated += u.updated;
+        if (r.list.length < pageSize || r.lastOrderId === '0' || r.lastOrderId === last) break;
+        last = r.lastOrderId;
+        if (pageDelayMs) await sleep(pageDelayMs);
+      }
+      await setState(key, { cursor: end, status: 'ok', message: `${feed}: ok` });
+    } catch (err) {
+      await setState(key, { status: 'error', message: `${err.code || ''} ${err.message || ''}`.trim() });
+      out.error = err.code || err.message;
+    }
+  }
+  return out;
+}
+
+async function syncProvider(provider, { callImpl = client.call, pageDelayMs = 1000, fetchImpl } = {}) {
   const cfg = readConfig(provider);
   if (!cfg.betSyncEnabled || !cfg.paths.betRecords) return { provider, skipped: true, reason: 'disabled' };
+  // the doc-verified DB eSports setup (its own pull API); a generic/legacy setup uses the path below
+  if (provider === 'db-esports' && cfg.signMode === 'md5-sorted-inline') return syncEsports(cfg, { fetchImpl, pageDelayMs });
 
   const st = (await pool.query('SELECT cursor_time FROM dbg_sync_state WHERE provider = $1', [provider])).rows[0];
   const now = Date.now();
@@ -179,7 +225,7 @@ async function applyBetEffects({ limit = 200 } = {}) {
 
 async function resolvePendingTransfers(o) { return dbGaming.resolvePendingTransfers(o); }
 
-module.exports = { syncBetRecords, syncProvider, applyBetEffects, resolvePendingTransfers, normalizeRecord, formatTime, parseTime };
+module.exports = { syncBetRecords, syncProvider, syncEsports, applyBetEffects, resolvePendingTransfers, normalizeRecord, formatTime, parseTime };
 
 if (require.main === module) {
   (async () => {

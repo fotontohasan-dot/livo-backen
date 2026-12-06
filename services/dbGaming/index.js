@@ -70,7 +70,7 @@ async function launchGame(provider, user, o = {}) {
     ip: o.ip || undefined,
     returnUrl: cfg.returnUrl
   });
-  const url = client.extractLaunchUrl(r.data) || client.extractLaunchUrl(r.raw);
+  const url = client.extractLaunchUrl(r.data, { mobile: !!o.isMobile }) || client.extractLaunchUrl(r.raw, { mobile: !!o.isMobile });
   if (!url) throw new DbgApiError('BAD_RESPONSE', { provider, op: 'login', providerMessage: 'no game URL in response' });
   return { url, transfer, launchMode: cfg.launchMode };
 }
