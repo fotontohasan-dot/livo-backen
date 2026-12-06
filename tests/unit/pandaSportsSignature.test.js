@@ -21,7 +21,8 @@ describe('Panda Sports — tyDemo.java অনুযায়ী অনুরো�
     expect(cfg.signMode).toBe('md5-double');
     expect(cfg.requestFormat).toBe('form');
     expect(cfg.sendPassword).toBe(false);
-    expect(cfg.currencyParam).toBe('1');
+    expect(cfg.currencyParam).toBe('44'); // Appendix → Supported currency: 44 = BDT
+    expect(cfg.successCodes).toEqual(['0000']);
   });
 
   test('/api/user/create — বডি ও signature জাভা নমুনার সাথে হুবহু', () => {
@@ -34,10 +35,24 @@ describe('Panda Sports — tyDemo.java অনুযায়ী অনুরো�
     const body = Object.fromEntries(new URLSearchParams(req.body));
     const expected = md5(`${md5(`livo00000001&M123&${ts}`)}&k3y-from-provider`);
     expect(body).toEqual({
-      merchantCode: 'M123', userName: 'livo00000001', currency: '1', timestamp: String(ts), signature: expected
+      merchantCode: 'M123', userName: 'livo00000001', currency: '44', timestamp: String(ts), signature: expected
     });
     expect(body.signature).toMatch(/^[0-9a-f]{32}$/);
     expect(body).not.toHaveProperty('loginPassword');
+  });
+
+  test('User Login: MD5(MD5(merchantCode&userName&terminal&timestamp)&key)', () => {
+    const cfg = readConfig('panda-sports', ENV);
+    const req = client.buildRequest(cfg, 'login', { account: 'u1', device: '1', timestamp: 5 });
+    const body = Object.fromEntries(new URLSearchParams(req.body));
+    expect(body.terminal).toBe('1');
+    expect(body.signature).toBe(md5(`${md5('M123&u1&1&5')}&k3y-from-provider`));
+  });
+
+  test('"0000" সফল হিসেবে ধরা হয়', () => {
+    const cfg = readConfig('panda-sports', ENV);
+    expect(client.interpret(cfg, 'login', { status: true, msg: 'success', code: '0000', data: { url: 'https://x/y' } }).ok).toBe(true);
+    expect(client.interpret(cfg, 'login', { status: false, msg: 'bad', code: '1001' }).ok).toBe(false);
   });
 
   test('env দিয়ে প্রতি অপারেশনের সাইন-ফিল্ড বদলানো যায়', () => {
