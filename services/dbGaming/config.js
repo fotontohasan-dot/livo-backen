@@ -99,6 +99,8 @@ function readConfig(id, env = process.env) {
     deviceMobile: e('DEVICE_MOBILE', '2'),
     launchMode: e('LAUNCH_MODE', 'redirect') === 'iframe' ? 'iframe' : 'redirect',
     returnUrl: e('RETURN_URL') || `${publicBase()}/games?from=${id}`,
+    // single = Single Wallet (provider calls our /wallet-callback/<id>; no money is moved by transfer)
+    walletMode: e('WALLET_MODE', 'transfer') === 'single' ? 'single' : 'transfer',
     autoTransfer: e('AUTO_TRANSFER', 'all') === 'none' ? 'none' : 'all',
     minTransfer: num(e('MIN_TRANSFER'), 1),
     maxTransfer: num(e('MAX_TRANSFER'), 0),

@@ -98,3 +98,12 @@ CREATE TABLE IF NOT EXISTS dbg_sync_state (
   last_status   VARCHAR(20),
   last_message  TEXT
 );
+
+-- Panda Sports Single Wallet (services/dbGaming/pandaSeamless.js): the provider's
+-- Callback Trade reported status 0 for a transferId we never applied → a late
+-- add/deduct with that id is refused.
+CREATE TABLE IF NOT EXISTS panda_wallet_closed (
+  transfer_id TEXT PRIMARY KEY,
+  status      TEXT NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

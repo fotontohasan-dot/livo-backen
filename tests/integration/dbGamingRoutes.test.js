@@ -17,7 +17,7 @@ beforeAll(async () => {
     // the mock speaks JSON + md5-sorted-key; Panda's real format (tyDemo) is tested in tests/unit/pandaSportsSignature.test.js
     PANDA_SPORTS_SIGN_MODE: 'md5-sorted-key', PANDA_SPORTS_SIGN_CASE: 'upper', PANDA_SPORTS_SIGN_FIELD: 'sign',
     PANDA_SPORTS_REQUEST_FORMAT: 'json', PANDA_SPORTS_SEND_PASSWORD: 'true', PANDA_SPORTS_CURRENCY_CODE: 'BDT',
-    PANDA_SPORTS_SUCCESS_CODES: '0,200'
+    PANDA_SPORTS_SUCCESS_CODES: '0,200', PANDA_SPORTS_WALLET_MODE: 'transfer' // this file tests the transfer flow
   });
   ({ pool } = require('../../db'));
   ({ agent, token } = await helpers.getCsrfAgent('/register'));
