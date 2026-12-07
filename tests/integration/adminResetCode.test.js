@@ -1,0 +1,204 @@
+// tests/integration/adminResetCode.test.js
+// অ্যাডমিন-মাধ্যমে পাসওয়ার্ড রিসেট কোড (services/passwordResetCodes.js, routes/auth.js, routes/admin.js)
+//   ১. /forgot-password → মেয়াদি কোড DB-তে (হ্যাশ + এনক্রিপ্টেড), প্লেইন কোড কোথাও নেই
+//   ২. অ্যাডমিন revealCode() দিয়ে কোড দেখেন
+//   ৩. /reset-password/code → কোড যাচাই করে পাসওয়ার্ড বদল, কোড single-use, ভুল চেষ্টায় লক
+
+const bcrypt = require('bcryptjs');
+const { pool } = require('../../db');
+const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
+const resetCodes = require('../../services/passwordResetCodes');
+
+const PASSWORD = 'SecurePass123';
+const NEW_PASSWORD = 'BrandNewPass456';
+
+async function registerUser() {
+  const { agent, token } = await getCsrfAgent('/register');
+  const username = uniqueUsername('rc');
+  await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
+    .send({ username, phone: uniquePhone(), password: PASSWORD, confirmPassword: PASSWORD, _csrf: token });
+  const r = await pool.query('SELECT id FROM users WHERE username = $1', [username]);
+  return { username, id: r.rows[0].id };
+}
+
+async function requestReset(identifier) {
+  const a = await getCsrfAgent('/forgot-password');
+  return a.agent.post('/forgot-password').set('User-Agent', REALISTIC_UA).type('form')
+    .send({ identifier, _csrf: a.token });
+}
+
+async function waitForPending(userId) {
+  for (let i = 0; i < 50; i++) {
+    const r = await pool.query(
+      `SELECT * FROM password_reset_requests WHERE user_id = $1 AND status = 'pending'`, [userId]);
+    if (r.rows[0]) return r.rows[0];
+    await new Promise((res) => setTimeout(res, 100));
+  }
+  throw new Error('pending reset request তৈরি হয়নি');
+}
+
+async function submitCode(identifier, code, password = NEW_PASSWORD) {
+  const a = await getCsrfAgent('/reset-password/code');
+  return a.agent.post('/reset-password/code').set('User-Agent', REALISTIC_UA).type('form')
+    .send({ identifier, code, password, confirmPassword: password, _csrf: a.token });
+}
+
+async function passwordIs(userId, plain) {
+  const r = await pool.query('SELECT password FROM users WHERE id = $1', [userId]);
+  return bcrypt.compare(plain, r.rows[0].password);
+}
+
+describe('অ্যাডমিন-মাধ্যমে পাসওয়ার্ড রিসেট কোড', () => {
+  test('অনুরোধে কোড তৈরি হয়; DB-তে শুধু হ্যাশ ও এনক্রিপ্টেড রূপ থাকে', async () => {
+    const u = await registerUser();
+    const res = await requestReset(u.username);
+    expect(res.status).toBe(200);
+
+    const row = await waitForPending(u.id);
+    const { code } = await resetCodes.revealCode(row.id, null);
+    const plain = resetCodes.normalizeCode(code);
+    expect(plain).toMatch(/^[A-HJKMNP-Z2-9]{8}$/);
+    expect(row.code_hash).not.toContain(plain);
+    expect(row.code_encrypted).not.toContain(plain);
+    expect(row.code_hash).toBe(resetCodes.hashCode(u.id, plain));
+    expect(new Date(row.expires_at).getTime()).toBeGreaterThan(Date.now() + 9 * 60 * 1000);
+  });
+
+  test('মেয়াদ থাকতে আবার অনুরোধ করলে আগের কোডটাই থাকে (অ্যাডমিনের দেওয়া কোড বাতিল হয় না)', async () => {
+    const u = await registerUser();
+    await requestReset(u.username);
+    const first = await waitForPending(u.id);
+    await requestReset(u.username);
+    await new Promise((res) => setTimeout(res, 300));
+    const all = await pool.query('SELECT id FROM password_reset_requests WHERE user_id = $1', [u.id]);
+    expect(all.rows.map((r) => r.id)).toEqual([first.id]);
+  });
+
+  test('অস্তিত্বহীন ইউজারেও একই উত্তর (enumeration নেই)', async () => {
+    const u = await registerUser();
+    const known = await requestReset(u.username);
+    const unknown = await requestReset(`nouser_${Date.now()}`);
+    expect(known.status).toBe(unknown.status);
+    expect(unknown.text).not.toMatch(/not found|পাওয়া যায়নি/i);
+  });
+
+  test('সঠিক কোডে পাসওয়ার্ড বদলায়, কোড একবারই চলে, ড্যাশসহ/ছোট হাতের কোডও চলে', async () => {
+    const u = await registerUser();
+    await requestReset(u.username);
+    const row = await waitForPending(u.id);
+    const { code } = await resetCodes.revealCode(row.id, null);
+
+    const ok = await submitCode(u.username, code.toLowerCase());
+    expect(ok.status).toBe(302);
+    expect(ok.headers.location).toBe('/login');
+    expect(await passwordIs(u.id, NEW_PASSWORD)).toBe(true);
+
+    const st = await pool.query('SELECT status, used_at FROM password_reset_requests WHERE id = $1', [row.id]);
+    expect(st.rows[0].status).toBe('used');
+    expect(st.rows[0].used_at).not.toBeNull();
+
+    // রিপ্লে — একই কোডে আবার বদলানো যায় না
+    const replay = await submitCode(u.username, code, 'AnotherPass789');
+    expect(replay.headers.location).not.toBe('/login');
+    expect(await passwordIs(u.id, NEW_PASSWORD)).toBe(true);
+
+    const audit = await pool.query(
+      `SELECT 1 FROM audit_logs WHERE action = 'PASSWORD_RESET_COMPLETED' AND actor_id = $1`, [u.id]);
+    expect(audit.rows.length).toBeGreaterThan(0);
+  });
+
+  test('অন্য ইউজারের কোড দিয়ে এই ইউজারের পাসওয়ার্ড বদলানো যায় না', async () => {
+    const a = await registerUser();
+    const b = await registerUser();
+    await requestReset(a.username);
+    await requestReset(b.username);
+    const ra = await waitForPending(a.id);
+    await waitForPending(b.id);
+    const { code: codeA } = await resetCodes.revealCode(ra.id, null);
+
+    const res = await submitCode(b.username, codeA);
+    expect(res.headers.location).not.toBe('/login');
+    expect(await passwordIs(b.id, PASSWORD)).toBe(true);
+  });
+
+  test('৫টি ভুল চেষ্টায় কোড লক হয়, তারপর সঠিক কোডও চলে না', async () => {
+    const u = await registerUser();
+    await requestReset(u.username);
+    const row = await waitForPending(u.id);
+    const { code } = await resetCodes.revealCode(row.id, null);
+
+    for (let i = 0; i < resetCodes.MAX_ATTEMPTS; i++) {
+      await resetCodes.redeem({ identifier: u.username, code: 'ZZZZZZZZ', hashPassword: async () => 'x' });
+    }
+    const st = await pool.query('SELECT status, attempts FROM password_reset_requests WHERE id = $1', [row.id]);
+    expect(st.rows[0].status).toBe('locked');
+    expect(st.rows[0].attempts).toBe(resetCodes.MAX_ATTEMPTS);
+
+    const res = await submitCode(u.username, code);
+    expect(res.headers.location).not.toBe('/login');
+    expect(await passwordIs(u.id, PASSWORD)).toBe(true);
+  });
+
+  test('মেয়াদোত্তীর্ণ কোড চলে না এবং অ্যাডমিনকেও আর দেখানো হয় না', async () => {
+    const u = await registerUser();
+    await requestReset(u.username);
+    const row = await waitForPending(u.id);
+    const { code } = await resetCodes.revealCode(row.id, null);
+    await pool.query(`UPDATE password_reset_requests SET expires_at = NOW() - INTERVAL '1 minute' WHERE id = $1`, [row.id]);
+
+    expect((await resetCodes.revealCode(row.id, null)).ok).toBe(false);
+    const res = await submitCode(u.username, code);
+    expect(res.headers.location).toBe('/forgot-password');
+    expect(await passwordIs(u.id, PASSWORD)).toBe(true);
+  });
+
+  test('অ্যাডমিন বাতিল করলে কোড আর চলে না', async () => {
+    const u = await registerUser();
+    await requestReset(u.username);
+    const row = await waitForPending(u.id);
+    const { code } = await resetCodes.revealCode(row.id, null);
+    expect(await resetCodes.cancelRequest(row.id, null)).not.toBeNull();
+
+    const res = await submitCode(u.username, code);
+    expect(res.headers.location).not.toBe('/login');
+    expect(await passwordIs(u.id, PASSWORD)).toBe(true);
+  });
+
+  test('অ্যাডমিন পাতা: তালিকায় অনুরোধ দেখায়, "কোড দেখুন" কোড দেখায় ও অডিট লগ লেখে, বাতিল কাজ করে', async () => {
+    const { agent, token } = await getCsrfAgent('/register');
+    const adminName = uniqueUsername('adm');
+    await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
+      .send({ username: adminName, phone: uniquePhone(), password: PASSWORD, confirmPassword: PASSWORD, _csrf: token });
+    await pool.query("UPDATE users SET role = 'admin' WHERE username = $1", [adminName]);
+
+    const u = await registerUser();
+    await requestReset(u.username);
+    const row = await waitForPending(u.id);
+
+    const list = await agent.get('/admin/password-resets');
+    expect(list.status).toBe(200);
+    expect(list.text).toContain(u.username);
+    expect(list.text).toContain(`/admin/password-resets/${row.id}/reveal`);
+
+    const csrf = (list.text.match(/name="_csrf" value="([^"]+)"/) || [])[1] || token;
+    const shown = await agent.post(`/admin/password-resets/${row.id}/reveal`).type('form').send({ _csrf: csrf });
+    expect(shown.status).toBe(200);
+    const m = shown.text.match(/([A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4})/);
+    expect(m).not.toBeNull();
+    expect(resetCodes.hashCode(u.id, m[1])).toBe(row.code_hash);
+    const logged = await pool.query(
+      `SELECT 1 FROM admin_logs WHERE action_type = 'PASSWORD_RESET_CODE_REVEALED' AND admin_username = $1`, [adminName]);
+    expect(logged.rows.length).toBe(1);
+
+    const cancel = await agent.post(`/admin/password-resets/${row.id}/cancel`).type('form').send({ _csrf: csrf });
+    expect(cancel.status).toBe(302);
+    const st = await pool.query('SELECT status FROM password_reset_requests WHERE id = $1', [row.id]);
+    expect(st.rows[0].status).toBe('cancelled');
+  });
+
+  test('অ্যাডমিন পাতা লগইন ছাড়া খোলে না', async () => {
+    const a = await getCsrfAgent('/login');
+    const res = await a.agent.get('/admin/password-resets');
+    expect([302, 401, 403]).toContain(res.status);
+  });
+});

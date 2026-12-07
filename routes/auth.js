@@ -1,7 +1,6 @@
 const express = require('express');
 const { buildUrl, getBaseUrl } = require('../utils/publicUrl');
 const { issueToken, hashToken } = require('../utils/tokens');
-const { resetTokenTtlMinutes } = require('../utils/resetTokenTtl');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
@@ -32,6 +31,7 @@ const googleAuth = require('../services/googleAuth');
 const { regenerateSession, saveSession } = require('../utils/sessionRegenerate');
 const persistentSession = require('../middleware/persistentSession');
 const refreshTokens = require('../services/refreshTokens');
+const resetCodes = require('../services/passwordResetCodes');
 
 const { resetAccountIpKey, resetAccountKey, userOrIpKey, ipKey, IP_CEILINGS, markLoginSuccess } = require('../middleware/rateLimitPolicy');
 const { softLoginDelayMs } = require('../middleware/loginLimiters');
@@ -888,8 +888,11 @@ router.get('/forgot-password', (req, res) => {
 });
 
 router.post('/forgot-password', resetIpCeilingLimiter, resetAccountCeilingLimiter, resetLimiter, async (req, res) => {
-  const { email: rawResetEmail, website, form_rendered_at, captcha_answer } = req.body;
-  const email = normalizeEmail(rawResetEmail);
+  const { website, form_rendered_at, captcha_answer } = req.body;
+  // username / ইমেইল / ফোন — ফর্মের নতুন ফিল্ড `identifier`; পুরোনো ক্লায়েন্টের `email` ফিল্ডও চলে
+  const rawIdentifier = typeof req.body.identifier === 'string' ? req.body.identifier
+    : (typeof req.body.email === 'string' ? req.body.email : '');
+  const identifier = rawIdentifier.trim().slice(0, 254);
   const reqIp = getReqIp(req);
   const userAgent = req.get('user-agent') || '';
 
@@ -921,33 +924,27 @@ router.post('/forgot-password', resetIpCeilingLimiter, resetAccountCeilingLimite
   }
 
   try {
-    if (!email) {
-      req.flash('error', req.t('auth_email_required'));
+    if (!identifier) {
+      req.flash('error', req.t('auth_reset_identifier_required'));
       return res.redirect('/forgot-password');
     }
 
-    const result = await pool.query('SELECT id, email FROM users WHERE LOWER(email) = $1', [email]);
-    const user = result.rows[0];
-
-    // ইউজার থাকুক বা না থাকুক একই সাফল্যের মেসেজ (ইমেইল enumeration ঠেকাতে)।
-    // A2: আগে অস্তিত্বশীল ইউজারের জন্য রেসপন্সের *আগে* DB UPDATE + cache + কিউ হতো — ফলে রেসপন্স-টাইম ধরে অ্যাকাউন্ট
-    // আছে কি না বোঝা যেত। এখন টোকেন-ইস্যুর কাজ রেসপন্স-পথের বাইরে (fire-and-forget); দুই ক্ষেত্রেই রেসপন্স-পথ
-    // একই (একটা SELECT + render)। ব্যর্থ হলে শুধু সার্ভার-লগ — ইউজার-মুখী আচরণ বদলায় না।
-    if (user) {
-      const resetUrlBuilder = (token) => buildUrl(req, `/reset-password/${token}`);
-      Promise.resolve().then(async () => {
-        const { token, tokenHash } = issueToken();
-        const ttlMinutes = resetTokenTtlMinutes(); // ডিফল্ট ১৫ মিনিট (RESET_TOKEN_TTL_MINUTES, ৫–৬০)
-        const expiry = new Date(Date.now() + ttlMinutes * 60 * 1000);
-        await pool.query(
-          'UPDATE users SET reset_token = $1, reset_token_expiry = $2 WHERE id = $3',
-          [tokenHash, expiry, user.id]
-        );
-        // Redis-এ token → userId ক্যাশ (TTL = DB expiry); ব্যর্থ হলে DB fallback আছে
-        cache.set(`reset_token:${tokenHash}`, user.id, ttlMinutes * 60).catch(() => {});
-        await sendQueuedEmail('password_reset', user.email, { resetUrl: resetUrlBuilder(token), ttlMinutes });
-      }).catch((e) => console.error('forgot-password background issue error:', e.message));
-    }
+    // ইমেইলের বদলে অ্যাডমিন-মাধ্যমে কোড (services/passwordResetCodes.js): কোড DB-তে জমা হয়,
+    // অ্যাডমিন প্যানেলের "Password Resets" পাতায় দেখা যায়, অ্যাডমিন ইউজারকে দেন।
+    // ইউজার থাকুক বা না থাকুক একই উত্তর (enumeration ঠেকাতে), আর কোড তৈরির কাজ রেসপন্স-পথের
+    // বাইরে (fire-and-forget) — রেসপন্স-টাইম দেখে অ্যাকাউন্ট আছে কি না বোঝা যায় না।
+    Promise.resolve().then(async () => {
+      const user = await resetCodes.findUserByIdentifier(identifier);
+      if (!user) return;
+      const r = await resetCodes.createRequest(user.id, { ip: reqIp, userAgent });
+      if (r.created) {
+        logAuditEvent({
+          req, actorType: 'user', actorId: user.id, actorUsername: user.username,
+          action: 'PASSWORD_RESET_REQUESTED', category: 'auth', status: 'success', riskLevel: 'medium',
+          details: { via: 'admin_code', requestId: r.id }
+        }).catch(() => {});
+      }
+    }).catch((e) => console.error('forgot-password code issue error:', e.message));
 
     res.render('forgot-password', { sent: true });
   } catch (err) {
@@ -956,6 +953,84 @@ router.post('/forgot-password', resetIpCeilingLimiter, resetAccountCeilingLimite
     res.redirect('/forgot-password');
   }
 });
+
+// ==================== অ্যাডমিনের দেওয়া কোড দিয়ে পাসওয়ার্ড রিসেট ====================
+// '/reset-password/:token'-এর আগে থাকতে হবে, নইলে 'code' শব্দটাই টোকেন হিসেবে ধরা পড়ত।
+router.get('/reset-password/code', (req, res) => {
+  const identifier = typeof req.query.u === 'string' ? req.query.u.slice(0, 254) : '';
+  res.render('reset-password-code', { identifier, ttlMinutes: resetCodes.ttlMinutes() });
+});
+
+router.post('/reset-password/code', resetIpCeilingLimiter, resetAccountCeilingLimiter, resetLimiter, async (req, res) => {
+  const identifier = typeof req.body.identifier === 'string' ? req.body.identifier.trim().slice(0, 254) : '';
+  const { code, password, confirmPassword } = req.body;
+  const back = `/reset-password/code${identifier ? `?u=${encodeURIComponent(identifier)}` : ''}`;
+  try {
+    if (!identifier || !code) {
+      req.flash('error', req.t('auth_reset_code_fields_required'));
+      return res.redirect(back);
+    }
+    const policy = validatePassword(password);
+    if (!policy.valid) {
+      req.flash('error', req.t(policy.reason));
+      return res.redirect(back);
+    }
+    if (password !== confirmPassword) {
+      req.flash('error', req.t('auth_password_mismatch'));
+      return res.redirect(back);
+    }
+
+    const result = await resetCodes.redeem({
+      identifier, code, hashPassword: () => bcrypt.hash(password, BCRYPT_COST)
+    });
+    if (!result.ok) {
+      // কোন অংশ ভুল (ইউজার না কোড) তা বলা হয় না; শুধু লক/মেয়াদ শেষ হলে নতুন কোড চাইতে বলা হয়
+      const key = result.reason === 'locked' ? 'auth_reset_code_locked'
+        : result.reason === 'expired' ? 'auth_reset_code_expired' : 'auth_reset_code_invalid';
+      req.flash('error', req.t(key));
+      return res.redirect(result.reason === 'invalid' ? back : '/forgot-password');
+    }
+
+    await afterPasswordReset(req, result.user, 'admin_code');
+    req.flash('success', req.t('auth_password_reset_success'));
+    res.redirect('/login');
+  } catch (err) {
+    console.error('reset-password/code POST error:', err.message);
+    req.flash('error', req.t('auth_generic_error_retry'));
+    res.redirect(back);
+  }
+});
+
+// পাসওয়ার্ড রিসেট সফল হওয়ার পরের নিরাপত্তা-কাজ — রিসেট লিংক ও অ্যাডমিন-কোড দুই পথেই একই।
+async function afterPasswordReset(req, user, via) {
+  cache.del(`auth:active:${user.id}`).catch(() => {});
+
+  // PHASE 5/14 fix: password reset একটি security-sensitive account event,
+  // কিন্তু এর কোনো audit trail ছিল না। token বা password কখনো log করা হয় না।
+  logAuditEvent({
+    req, actorType: 'user', actorId: user.id, actorUsername: user.username,
+    action: 'PASSWORD_RESET_COMPLETED', category: 'auth', status: 'success', riskLevel: 'high',
+    details: { sessionsRevoked: true, via }
+  }).catch((e) => console.error('logAuditEvent (PASSWORD_RESET_COMPLETED) error:', e.message));
+
+  // পাসওয়ার্ড রিসেটের পর ওই অ্যাকাউন্টের সব পুরনো সেশন বাতিল করা হয়।
+  // এটা না থাকলে অ্যাকাউন্ট টেকওভারের পর ভিকটিম পাসওয়ার্ড রিসেট করলেও আক্রমণকারীর
+  // আগের লগইন সেশনটা বহাল থাকত — রিসেট করেও অ্যাকাউন্ট ফেরত পাওয়া যেত না।
+  // services/deviceTracking.js-এর বিদ্যমান হেল্পারটাই ব্যবহার করা হচ্ছে; currentSid হিসেবে
+  // ফাঁকা স্ট্রিং দেওয়া হয় (এই রিকোয়েস্টটা unauthenticated, বাদ দেওয়ার মতো নিজস্ব সেশন নেই),
+  // ফলে `sid != ''` শর্তে ইউজারের সব সক্রিয় সেশনই বাতিল হয়।
+  try {
+    await revokeAllOtherSessions(user.id, '', 'PASSWORD_RESET');
+  } catch (e) {
+    console.error('reset-password session revoke error:', e.message);
+  }
+  // রিফ্রেশ টোকেনও বাতিল — নইলে আক্রমণকারীর কুকি দিয়ে পাসওয়ার্ড রিসেটের পরেও সেশন ফিরে আসত
+  try {
+    await refreshTokens.revokeAllForUser(user.id);
+  } catch (e) {
+    console.error('reset-password refresh-token revoke error:', e.message);
+  }
+}
 
 router.get('/reset-password/:token', async (req, res) => {
   try {
@@ -1012,33 +1087,7 @@ router.post('/reset-password/:token', resetIpCeilingLimiter, resetLimiter, async
       return res.redirect('/forgot-password');
     }
     cache.del(`reset_token:${hashToken(token)}`).catch(() => {});
-    cache.del(`auth:active:${updated.rows[0].id}`).catch(() => {});
-
-    // PHASE 5/14 fix: password reset একটি security-sensitive account event,
-    // কিন্তু এর কোনো audit trail ছিল না। token বা password কখনো log করা হয় না।
-    logAuditEvent({
-      req, actorType: 'user', actorId: updated.rows[0].id, actorUsername: updated.rows[0].username,
-      action: 'PASSWORD_RESET_COMPLETED', category: 'auth', status: 'success', riskLevel: 'high',
-      details: { sessionsRevoked: true, via: 'reset_link' }
-    }).catch((e) => console.error('logAuditEvent (PASSWORD_RESET_COMPLETED) error:', e.message));
-
-    // পাসওয়ার্ড রিসেটের পর ওই অ্যাকাউন্টের সব পুরনো সেশন বাতিল করা হয়।
-    // এটা না থাকলে অ্যাকাউন্ট টেকওভারের পর ভিকটিম পাসওয়ার্ড রিসেট করলেও আক্রমণকারীর
-    // আগের লগইন সেশনটা বহাল থাকত — রিসেট করেও অ্যাকাউন্ট ফেরত পাওয়া যেত না।
-    // services/deviceTracking.js-এর বিদ্যমান হেল্পারটাই ব্যবহার করা হচ্ছে; currentSid হিসেবে
-    // ফাঁকা স্ট্রিং দেওয়া হয় (এই রিকোয়েস্টটা unauthenticated, বাদ দেওয়ার মতো নিজস্ব সেশন নেই),
-    // ফলে `sid != ''` শর্তে ইউজারের সব সক্রিয় সেশনই বাতিল হয়।
-    try {
-      await revokeAllOtherSessions(updated.rows[0].id, '', 'PASSWORD_RESET');
-    } catch (e) {
-      console.error('reset-password session revoke error:', e.message);
-    }
-    // রিফ্রেশ টোকেনও বাতিল — নইলে আক্রমণকারীর কুকি দিয়ে পাসওয়ার্ড রিসেটের পরেও সেশন ফিরে আসত
-    try {
-      await refreshTokens.revokeAllForUser(updated.rows[0].id);
-    } catch (e) {
-      console.error('reset-password refresh-token revoke error:', e.message);
-    }
+    await afterPasswordReset(req, updated.rows[0], 'reset_link');
 
     req.flash('success', req.t('auth_password_reset_success'));
     res.redirect('/login');
