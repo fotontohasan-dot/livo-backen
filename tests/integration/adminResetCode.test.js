@@ -220,6 +220,41 @@ describe('অ্যাডমিন-মাধ্যমে পাসওয়া�
     expect(st.rows[0].status).toBe('cancelled');
   });
 
+  test('রিসেট পাতা থেকে সাপোর্টে বার্তা: সেটিং ছাড়াই ফর্ম থাকে, বার্তা অনুরোধে জমা হয়, স্প্যাম আটকায়', async () => {
+    const u = await registerUser();
+    const pub = await getCsrfAgent('/forgot-password');
+    const page = await pub.agent.get('/forgot-password');
+    expect(page.text).toContain('action="/forgot-password/message"');
+
+    const send = (message, extra = {}) => pub.agent.post('/forgot-password/message').set('User-Agent', REALISTIC_UA)
+      .type('form').send({ identifier: u.username, message, _csrf: pub.token, ...extra });
+    const r1 = await send('পাসওয়ার্ড ভুলে গেছি <b>x</b>');
+    expect(r1.status).toBe(302);
+    expect(r1.headers.location).toBe(`/reset-password/code?u=${encodeURIComponent(u.username)}`);
+    const row = await waitForPending(u.id);
+    let note;
+    for (let i = 0; i < 30 && !note; i++) {
+      note = (await pool.query('SELECT user_note FROM password_reset_requests WHERE id = $1', [row.id])).rows[0].user_note;
+      if (!note) await new Promise((res) => setTimeout(res, 100));
+    }
+    expect(note).toContain('পাসওয়ার্ড ভুলে গেছি <b>x</b>');
+
+    // ৬০ সেকেন্ডের মধ্যে দ্বিতীয় বার্তা জমা হয় না
+    await send('আবার');
+    await new Promise((res) => setTimeout(res, 400));
+    const after = (await pool.query('SELECT user_note FROM password_reset_requests WHERE id = $1', [row.id])).rows[0].user_note;
+    expect(after).not.toContain('আবার');
+
+    // honeypot ভরা হলে কিছুই জমা হয় না, কিন্তু উত্তর একই
+    const other = await registerUser();
+    const bot = await pub.agent.post('/forgot-password/message').set('User-Agent', REALISTIC_UA).type('form')
+      .send({ identifier: other.username, message: 'spam', website: 'x', _csrf: pub.token });
+    expect(bot.status).toBe(302);
+    await new Promise((res) => setTimeout(res, 300));
+    const none = await pool.query('SELECT 1 FROM password_reset_requests WHERE user_id = $1', [other.id]);
+    expect(none.rows.length).toBe(0);
+  });
+
   test('অ্যাডমিন পাতা লগইন ছাড়া খোলে না', async () => {
     const a = await getCsrfAgent('/login');
     const res = await a.agent.get('/admin/password-resets');

@@ -3063,6 +3063,10 @@ async function applyMigrations(pool) {
     // একজন ইউজারের একসাথে একটাই সক্রিয় কোড
     await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_pwreset_user_pending ON password_reset_requests(user_id) WHERE status = 'pending';`);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_pwreset_status_created ON password_reset_requests(status, created_at DESC);`);
+    // রিসেট পাতা থেকে ইউজারের পাঠানো বার্তা (লগআউট অবস্থায় সাপোর্ট চ্যাট খোলে না)
+    await pool.query(`ALTER TABLE password_reset_requests
+      ADD COLUMN IF NOT EXISTS user_note TEXT,
+      ADD COLUMN IF NOT EXISTS note_at TIMESTAMPTZ;`);
     console.log('✅ password_reset_requests ready');
 
     // ==================== Game provider credentials set from the admin panel (encrypted) ====================

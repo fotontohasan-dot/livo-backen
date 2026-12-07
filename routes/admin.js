@@ -4939,7 +4939,7 @@ async function renderPasswordResets(req, res, extra = {}) {
     const data = await resetCodes.listRequests({ status, q, page });
     const settingsRows = (await pool.query(
       'SELECT key, value FROM site_settings WHERE key = ANY($1)',
-      [[resetCodes.SUPPORT_TELEGRAM_KEY, resetCodes.SUPPORT_WHATSAPP_KEY]]
+      [[resetCodes.SUPPORT_TELEGRAM_KEY, resetCodes.SUPPORT_WHATSAPP_KEY, resetCodes.SUPPORT_MESSENGER_KEY, resetCodes.SUPPORT_PHONE_KEY]]
     )).rows;
     const supportSettings = Object.fromEntries(settingsRows.map((r) => [r.key, r.value || '']));
     res.render('admin/password-resets', {
@@ -5002,11 +5002,16 @@ router.post('/password-resets/support', rbac.requirePermission('settings_edit'),
   const admin = req.session.user;
   const rawTg = typeof req.body.support_telegram_url === 'string' ? req.body.support_telegram_url.trim() : '';
   const rawWa = typeof req.body.support_whatsapp === 'string' ? req.body.support_whatsapp.trim() : '';
+  const rawMs = typeof req.body.support_messenger === 'string' ? req.body.support_messenger.trim() : '';
+  const rawPh = typeof req.body.support_phone === 'string' ? req.body.support_phone.trim() : '';
   const tg = rawTg ? resetCodes.normalizeTelegramUrl(rawTg) : '';
   const wa = rawWa ? resetCodes.toIntlPhone(rawWa) : '';
-  if (tg === null || wa === null) return res.redirect('/admin/password-resets?support=invalid');
+  const ms = rawMs ? resetCodes.normalizeMessenger(rawMs) : '';
+  const ph = rawPh ? resetCodes.toIntlPhone(rawPh) : '';
+  if (tg === null || wa === null || ms === null || ph === null) return res.redirect('/admin/password-resets?support=invalid');
   try {
-    for (const [key, value] of [[resetCodes.SUPPORT_TELEGRAM_KEY, tg], [resetCodes.SUPPORT_WHATSAPP_KEY, wa]]) {
+    for (const [key, value] of [[resetCodes.SUPPORT_TELEGRAM_KEY, tg], [resetCodes.SUPPORT_WHATSAPP_KEY, wa],
+      [resetCodes.SUPPORT_MESSENGER_KEY, ms], [resetCodes.SUPPORT_PHONE_KEY, ph]]) {
       await pool.query(
         `INSERT INTO site_settings (key, value, updated_at) VALUES ($1, $2, NOW())
          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
@@ -5015,7 +5020,7 @@ router.post('/password-resets/support', rbac.requirePermission('settings_edit'),
     }
     await require('../services/settings').invalidateSettingsCache();
     await logAdminAction(admin.id, admin.username, 'SUPPORT_CONTACT_UPDATED',
-      `সাপোর্ট যোগাযোগ: টেলিগ্রাম ${tg || '(খালি)'} · হোয়াটসঅ্যাপ ${wa || '(খালি)'}`, req.ip);
+      `সাপোর্ট যোগাযোগ: টেলিগ্রাম ${tg || '(খালি)'} · হোয়াটসঅ্যাপ ${wa || '(খালি)'} · মেসেঞ্জার ${ms || '(খালি)'} · ফোন ${ph || '(খালি)'}`, req.ip);
     res.redirect('/admin/password-resets?support=saved');
   } catch (err) {
     console.error('Support contact save error:', err.message);
