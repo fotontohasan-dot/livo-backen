@@ -57,6 +57,9 @@ function readConfig(env = process.env) {
     aesMode: (first(env, 'DB_LIVE_AES_MODE') || 'ecb').toLowerCase() === 'cbc' ? 'cbc' : 'ecb',
     aesIv: first(env, 'DB_LIVE_AES_IV'),
     md5Key: first(env, 'DB_LIVE_MD5_KEY', 'LIVE_MD5_KEY'),
+    // Single Wallet callback-এর আলাদা MD5 key (ব্যাকঅফিস → Merchant Information → Edit Information)।
+    // না দিলে API-র DB_LIVE_MD5_KEY-ই (আগের আচরণ)।
+    swMd5Key: first(env, 'DB_LIVE_SW_MD5_KEY') || first(env, 'DB_LIVE_MD5_KEY', 'LIVE_MD5_KEY'),
     prefix: first(env, 'DB_LIVE_PREFIX', 'LIVE_MERCHANT_PREFIX'),
     oddType: first(env, 'DB_LIVE_ODD_TYPE', 'LIVE_DEFAULT_ODD_TYPE'),
     lang: Number(first(env, 'DB_LIVE_LANG', 'LIVE_DEFAULT_LANG') || 1),

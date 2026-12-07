@@ -130,7 +130,7 @@ const store = (response) => ({ response, responseText: stringifySafe(response) }
 
 function okResponse(data) {
   const text = data instanceof Serialized ? data.text : stringifySafe(data);
-  return { code: 200, message: 'Success', data: text, signature: api.md5Sign(text, api.getConfig().md5Key) };
+  return { code: 200, message: 'Success', data: text, signature: api.md5Sign(text, api.getConfig().swMd5Key) };
 }
 const failResponse = (code, message) => ({ code, message: message || 'error' });
 
@@ -191,7 +191,7 @@ function openEnvelope(bodyTextOrObject) {
   } else {
     text = stringifySafe(outer.params);
   }
-  if (!api.signatureMatches(api.md5Sign(text, cfg.md5Key), String(outer.signature))) {
+  if (!api.signatureMatches(api.md5Sign(text, cfg.swMd5Key), String(outer.signature))) {
     throw new CallbackError(CODES.SIGNATURE, 'signature verification failed');
   }
   let params;
@@ -204,7 +204,7 @@ function openEnvelope(bodyTextOrObject) {
 function sealEnvelope(params, { transferNo, merchantCode } = {}) {
   const cfg = api.getConfig();
   const text = stringifySafe(params);
-  const body = { merchantCode: merchantCode || cfg.merchantCode, params: text, signature: api.md5Sign(text, cfg.md5Key), timestamp: Date.now() };
+  const body = { merchantCode: merchantCode || cfg.merchantCode, params: text, signature: api.md5Sign(text, cfg.swMd5Key), timestamp: Date.now() };
   if (transferNo !== undefined) body.transferNo = transferNo;
   return body;
 }
@@ -212,7 +212,7 @@ function sealEnvelope(params, { transferNo, merchantCode } = {}) {
 /** Verify a response the way the provider does (tests). */
 function verifyResponse(resp) {
   if (!resp || resp.code !== 200) return true;
-  return api.signatureMatches(api.md5Sign(resp.data, api.getConfig().md5Key), resp.signature);
+  return api.signatureMatches(api.md5Sign(resp.data, api.getConfig().swMd5Key), resp.signature);
 }
 
 // ==================== players ====================
