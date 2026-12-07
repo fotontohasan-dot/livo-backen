@@ -22,6 +22,9 @@ const MIN = 60 * SEC;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
+// ব্যর্থ হলে Telegram (category 'games') — services/gameAlerts.js
+const GAME_JOBS = ['casino_game_sync', 'casino_game_sync_missing', 'live_transfer_resolver', 'live_bet_sync', 'dbg_transfer_resolver', 'dbg_bet_sync'];
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -217,6 +220,21 @@ function buildJobDefinitions() {
       }
     },
 
+    casino_game_sync_missing: {
+      label: 'Casino Lobby Self-Heal',
+      description: 'যে প্রোভাইডার সক্রিয় কিন্তু লবিতে গেম নেই, শুধু সেটা sync করে (services/casinoGameSync.js syncMissingProviders)',
+      defaultIntervalMs: 10 * MIN,
+      defaultEnabled: true,
+      maxRetries: 0,
+      handler: async () => {
+        const { syncMissingProviders } = require('./casinoGameSync');
+        const out = await syncMissingProviders();
+        if (out.skipped) return 'কোনো ক্যাসিনো প্রোভাইডার কনফিগার করা নেই';
+        if (!out.results.length) return 'সব সক্রিয় প্রোভাইডারের গেম লবিতে আছে';
+        return out.results.map(r => r.status === 'success' ? `${r.provider}: +${r.added}` : `${r.provider}: ব্যর্থ (${r.error})`).join('; ');
+      }
+    },
+
     integration_suspend_probe: {
       label: 'Auto-Suspend Probe',
       description: 'অটো-সাসপেন্ড থাকা ক্যাসিনো ও স্পোর্টস API-তে হালকা শুধু-পড়া probe কল (প্রতি ২ মিনিটে একবার) (ফলাফল breaker/outcome দিয়ে নিজে চালু করার সিদ্ধান্তে যায়)। payment/wallet কখনো নয়',
@@ -292,6 +310,9 @@ function buildJobDefinitions() {
         const w = require('../workers/dbGamingSync');
         const bets = await w.syncBetRecords();
         if (bets.skipped) return 'DB Gaming প্রোভাইডার কনফিগার করা নেই — কিছু করা হয়নি';
+        for (const r of bets.results) {
+          if (r.error) require('./gameAlerts').alert('bet_sync_failed', r.provider, { error: r.error }, { key: `bet_sync:${r.provider}` });
+        }
         const fx = await w.applyBetEffects();
         return bets.results.map((r) => (r.error ? `${r.provider}: error ${r.error}` : r.skipped ? `${r.provider}: ${r.reason}` : `${r.provider}: ${r.fetched} records (${r.inserted} new)`)).join('; ') + `; effects ${fx.applied}`;
       }
@@ -482,6 +503,7 @@ async function executeJob(key, def, triggeredBy) {
 
   if (status === 'error') {
     message = `(${attempts}/${maxAttempts} বার চেষ্টার পরও ব্যর্থ) ${message}`;
+    if (GAME_JOBS.includes(key)) require('./gameAlerts').alert('job_failed', null, { job: key, error: message }, { key: `job:${key}` });
   }
 
   const finishedAt = new Date();

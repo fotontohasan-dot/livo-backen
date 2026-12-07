@@ -16,6 +16,7 @@
 
 const express = require('express');
 const slots = require('../services/dbGaming/slotsSeamless');
+const gameAlerts = require('../services/gameAlerts');
 
 const router = express.Router();
 router.use(express.text({ type: () => true, limit: '1mb' }));
@@ -34,6 +35,11 @@ async function handle(action, req, res) {
       msg: ok ? undefined : response.msg
     });
     if (ok) console.log(line); else console.warn(line);
+  }
+  if (response.code !== 1000) {
+    gameAlerts.callbackResult('db-slots', action, response.code, {
+      signCodes: [10003, 10102, 10202], errorCodes: [10004, 10103, 10203], ip: req.ip, message: response.msg
+    });
   }
   send(res, response);
 }

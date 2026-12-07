@@ -119,6 +119,7 @@ async function fetchLobbyPage(query) {
 }
 
 router.get('/', async (req, res) => {
+  require('../services/casinoGameSync').selfHealSoon(); // ফাঁকা প্রোভাইডার থাকলে ব্যাকগ্রাউন্ডে sync
   try {
     const [{ games, page, hasMore }, cats, provs] = await Promise.all([
       fetchLobbyPage(req.query),
@@ -239,6 +240,10 @@ router.get('/launch/:provider/:gameId', isAuth, async (req, res) => {
     });
   } catch (err) {
     console.error('game launch error:', err.message);
+    require('../services/gameAlerts').alert('launch_failed', provider, {
+      game: gameId, error: `${err.code || ''} ${err.providerMessage || err.message || ''}`.trim(),
+      user: req.session.user ? require('../services/gameAlerts').mask(req.session.user.username) : undefined
+    });
     req.flash('error', req.t('common_server_error_short'));
     res.redirect('/games');
   }

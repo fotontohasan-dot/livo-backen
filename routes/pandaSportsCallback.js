@@ -14,6 +14,7 @@
 
 const express = require('express');
 const panda = require('../services/dbGaming/pandaSeamless');
+const gameAlerts = require('../services/gameAlerts');
 
 const router = express.Router();
 router.use(express.text({ type: () => true, limit: '1mb' }));
@@ -35,6 +36,11 @@ async function handle(action, req, res) {
       msg: response.code === panda.CODES.OK ? undefined : response.msg
     });
     if (response.code === panda.CODES.OK) console.log(line); else console.warn(line);
+  }
+  if (response.code !== panda.CODES.OK) {
+    gameAlerts.callbackResult('panda-sports', action, response.code, {
+      signCodes: [panda.CODES.SIGN], errorCodes: [panda.CODES.SYSTEM, panda.CODES.NO_MERCHANT], ip: req.ip, message: response.msg
+    });
   }
   res.status(200).json(response);
 }
