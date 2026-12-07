@@ -16,7 +16,8 @@
   .rs-wa { background: linear-gradient(135deg, #25D366, #128C4A); box-shadow: 0 8px 18px -8px rgba(37,211,102,.7); }
 </style>
 <div class="rs-box">
-  <p class="rs-note"><%= t.reset_support_note %></p>
+  <%# বাটন থাকলেই "নিচের বাটনে চাপ দিন" — না থাকলে বিভ্রান্তিকর লেখা দেখানো হয় না %>
+  <p class="rs-note"><%= (_sup.telegramUrl || _wa) ? t.reset_support_note : t.reset_support_note_plain %></p>
   <% if (_sup.telegramUrl || _wa) { %>
     <div class="rs-row">
       <% if (_sup.telegramUrl) { %>

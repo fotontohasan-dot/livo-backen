@@ -3891,5 +3891,6 @@
   "admin_pwr_support_wa": "WhatsApp number (e.g. 01712345678)",
   "admin_pwr_support_save": "Save",
   "admin_pwr_support_saved": "✅ Support contact saved.",
-  "admin_pwr_support_invalid": "❌ Telegram link or WhatsApp number is not valid."
+  "admin_pwr_support_invalid": "❌ Telegram link or WhatsApp number is not valid.",
+  "reset_support_note_plain": "📱 Our team will send the code to your registered mobile number by WhatsApp or SMS. When you get it, enter your username, the code and a new password on this page."
 }
