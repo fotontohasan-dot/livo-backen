@@ -10,7 +10,8 @@
 //
 // agent / timestamp / randno / sign come in the query string, the AES-encrypted body as
 // text/plain (services/dbGaming/slotsSeamless.js). IP allow-list: middleware/walletIpWhitelist.js.
-// Always HTTP 200 with plain JSON { code, msg[, data] }.
+// Always HTTP 200 with { code, msg[, data] }, AES-encrypted like the request (slots.seal;
+// DB_SLOTS_CALLBACK_RESPONSE=plain for plain JSON).
 // ---------------------------------------------------------------------------
 
 const express = require('express');
@@ -34,7 +35,12 @@ async function handle(action, req, res) {
     });
     if (ok) console.log(line); else console.warn(line);
   }
-  res.status(200).json(response);
+  send(res, response);
+}
+
+function send(res, response) {
+  const { type, body } = slots.seal(response);
+  res.status(200).type(type).send(body);
 }
 
 for (const action of ['balanceChange', 'queryBalance', 'queryOrderStatus']) {
@@ -42,6 +48,6 @@ for (const action of ['balanceChange', 'queryBalance', 'queryOrderStatus']) {
 }
 
 // eslint-disable-next-line no-unused-vars
-router.use((err, req, res, next) => { res.status(200).json({ code: 1002, msg: '参数解析异常' }); });
+router.use((err, req, res, next) => { send(res, { code: 1002, msg: '参数解析异常' }); });
 
 module.exports = router;

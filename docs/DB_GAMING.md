@@ -128,7 +128,7 @@ eSports merchant ব্যাকএন্ড → Merchant Management-এ বস�
 | বেট sync | `workers/dbGamingSync.js` → `syncSlots()` |
 | টেস্ট | `tests/integration/slotsSingleWallet.test.js` |
 
-- **এনভেলপ (উভয় দিকে):** `POST <path>?agent=&timestamp=(সেকেন্ড)&randno=(১০ অঙ্ক)&sign=`, বডি `text/plain` = Base64(AES-CBC/PKCS5(JSON, key=`DB_SLOTS_SECRET_KEY` ১৬ অক্ষর, iv=`DB_SLOTS_AES_IV`))। sign = MD5(agent+timestamp+key), শুরু/৯/১৭/শেষে ২টা করে এলোমেলো অক্ষর (৪০)। উত্তর সাধারণ JSON `{code:1000,msg,data}`। টাকা **পয়সায় (分)**।
+- **এনভেলপ (উভয় দিকে):** `POST <path>?agent=&timestamp=(সেকেন্ড)&randno=(১০ অঙ্ক)&sign=`, বডি `text/plain` = Base64(AES-CBC/PKCS5(JSON, key=`DB_SLOTS_SECRET_KEY` ১৬ অক্ষর, iv=`DB_SLOTS_AES_IV`))। sign = MD5(agent+timestamp+key), শুরু/৯/১৭/শেষে ২টা করে এলোমেলো অক্ষর (৪০)। আমাদের callback-এর উত্তর `{code:1000,msg,data}` একই AES খামে এনক্রিপ্ট করে `text/plain` হিসেবে যায় (প্রোভাইডারের নির্দেশ: Electronic/Live এনক্রিপ্টেড, Sports/eSports plain); `DB_SLOTS_CALLBACK_RESPONSE=plain` দিলে সাধারণ JSON। প্রোভাইডারের API উত্তর JSON বা এনক্রিপ্টেড দুটোই পড়া যায়। টাকা **পয়সায় (分)**।
 - **আমাদের কল:** `/launchGame` (লবি) / `/launchGameById` (একটা গেম) — প্লেয়ারও এতেই তৈরি হয় (`memberPwd` = MD5, `deviceType` 0 win/1 mac/2 ios/3 android)। `/gameConfig` → লবিতে প্রতিটা গেমের কার্ড (status 2 = বন্ধ)। `/queryGameOrders` (Bet Info host) → ≤৩০ মিনিট, বেইজিং-দিনের সীমা পেরোয় না, ≤১ মাস।
 - **কলব্যাক (প্ল্যাটফর্মকে দেওয়ার URL):**
   - `https://<domain>/wallet-callback/db-slots/balanceChange` — tradeType 1 বেট −, 2 পেআউট +, 3 বাতিল (refTradeId উল্টায়; অজানা হলে 1000 আর পরে সেই trade এলে প্রত্যাখ্যান), 4 অ্যাক্টিভিটি +। একই tradeId → প্রথম code, বর্তমান ব্যালেন্স। ত্রুটি 10001/10002/10003/10004।

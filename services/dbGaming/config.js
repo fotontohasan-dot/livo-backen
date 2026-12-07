@@ -105,6 +105,9 @@ function readConfig(id, env = process.env) {
     // single = Single Wallet (provider calls our /wallet-callback/<id>; no money is moved by transfer)
     walletMode: e('WALLET_MODE', 'transfer') === 'single' ? 'single' : 'transfer',
     autoTransfer: e('AUTO_TRANSFER', 'all') === 'none' ? 'none' : 'all',
+    // DB Slots only: how our wallet-callback answers go back. The platform wants them AES-encrypted
+    // like its requests (default); DB_SLOTS_CALLBACK_RESPONSE=plain sends plain JSON instead.
+    callbackResponse: e('CALLBACK_RESPONSE', 'encrypted') === 'plain' ? 'plain' : 'encrypted',
     minTransfer: num(e('MIN_TRANSFER'), 1),
     maxTransfer: num(e('MAX_TRANSFER'), 0),
     timeoutMs: num(e('TIMEOUT_MS'), 30000),

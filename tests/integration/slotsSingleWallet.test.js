@@ -21,10 +21,22 @@ const created = [];
 let seq = 0;
 const tid = () => `${Date.now()}${String(++seq).padStart(4, '0')}`;
 
-function post(action, body, { key = KEY, agent = AGENT } = {}) {
+const dec = (b64, key = KEY) => {
+  const d = crypto.createDecipheriv('aes-128-cbc', Buffer.from(key), Buffer.from(IV));
+  return JSON.parse(Buffer.concat([d.update(Buffer.from(b64, 'base64')), d.final()]).toString('utf8'));
+};
+
+function rawPost(action, body, { key = KEY, agent = AGENT } = {}) {
   const ts = Math.floor(Date.now() / 1000);
   const qs = new URLSearchParams({ agent, timestamp: String(ts), randno: '2544697854', sign: signOf(ts, key) });
   return helpers.freshRequest().post(`/wallet-callback/db-slots/${action}?${qs}`).set('Content-Type', 'text/plain').send(enc(body, key));
+}
+// The answer comes back AES-encrypted like the request (platform requirement); decrypt it as the platform would.
+async function post(action, body, o) {
+  const res = await rawPost(action, body, o);
+  expect(res.status).toBe(200);
+  expect(res.headers['content-type']).toMatch(/^text\/plain/);
+  return { status: res.status, text: res.text, body: dec(res.text) };
 }
 const change = (memberId, o) => post('balanceChange', {
   memberId, betId: o.betId || `B${tid()}`, tradeId: o.tradeId || tid(), refTradeId: o.ref || '', tradeType: o.type,
@@ -208,6 +220,34 @@ describe('our calls', () => {
     expect(row).toMatchObject({ bet_id: '6870420769806483519', user_id: p.id, is_settled: true });
     expect([Number(row.bet_amount), Number(row.valid_bet_amount), Number(row.net_amount), Number(row.payout_amount)]).toEqual([53.26, 53.26, -49.99, 3.27]);
   });
+});
+
+describe('callback answer format', () => {
+  afterEach(() => { delete process.env.DB_SLOTS_CALLBACK_RESPONSE; });
+  test('default: encrypted with the platform key + IV, not readable as JSON', async () => {
+    const p = await makePlayer(10);
+    const res = await rawPost('queryBalance', { memberId: p.memberId });
+    expect(() => JSON.parse(res.text)).toThrow();
+    expect(dec(res.text)).toEqual({ code: 1000, msg: '操作成功', data: { balance: 1000 } });
+  });
+  test('errors are encrypted too', async () => {
+    const res = await rawPost('queryBalance', { memberId: 'nobody' });
+    expect(dec(res.text).code).toBe(10101);
+  });
+  test('DB_SLOTS_CALLBACK_RESPONSE=plain → plain JSON', async () => {
+    process.env.DB_SLOTS_CALLBACK_RESPONSE = 'plain';
+    const p = await makePlayer(10);
+    const res = await rawPost('queryBalance', { memberId: p.memberId });
+    expect(res.headers['content-type']).toMatch(/json/);
+    expect(res.body).toEqual({ code: 1000, msg: '操作成功', data: { balance: 1000 } });
+  });
+});
+
+test('outbound call accepts an AES-encrypted platform reply', async () => {
+  const api = require('../../services/dbGaming/slotsApi');
+  const { readConfig } = require('../../services/dbGaming/config');
+  const fetchImpl = async () => ({ ok: true, status: 200, text: async () => enc({ code: 1000, msg: 'ok', data: { url: 'https://g.example.test/x' } }) });
+  await expect(api.call(readConfig('db-slots'), '/launchGame', { memberId: 'a' }, { fetchImpl })).resolves.toEqual({ url: 'https://g.example.test/x' });
 });
 
 test('caller outside the DB Slots IP list → 403', async () => {
