@@ -12,6 +12,7 @@
 const { getBreaker, CircuitOpenError } = require('../services/circuitBreaker');
 const { recordIntegrationResult, recordAuthError, isAuthErrorStatus } = require('../services/integrationStatus');
 const autoSuspend = require('../services/autoSuspend');
+const providerProxy = require('./providerProxy');
 
 const isUpstreamFailure = (res) => !!res && (res.status >= 500 || res.status === 429);
 
@@ -19,15 +20,17 @@ async function integrationFetch(name, url, options = {}, cfg = {}) {
   const useBreaker = cfg.breaker !== false;
   const timeoutMs = Number(cfg.timeoutMs) > 0 ? Number(cfg.timeoutMs) : undefined;
   try {
+    // গেম প্রোভাইডারের কল নিজেদের স্থায়ী-IP প্রক্সি দিয়ে (utils/providerProxy.js, PROVIDER_PROXY_URL)
+    const doFetch = providerProxy.fetchFor(name);
     let res;
     if (useBreaker) {
       const breaker = getBreaker(name);
       res = await breaker.fire(
-        (signal) => fetch(url, { ...options, signal: mergeSignals(options.signal, signal) }),
+        (signal) => doFetch(url, { ...options, signal: mergeSignals(options.signal, signal) }),
         { timeoutMs, isFailure: isUpstreamFailure }
       );
     } else {
-      res = await plainTimeoutFetch(url, options, timeoutMs || Number(process.env.HTTP_TIMEOUT_MS) || 5000);
+      res = await plainTimeoutFetch(url, options, timeoutMs || Number(process.env.HTTP_TIMEOUT_MS) || 5000, doFetch);
     }
     recordIntegrationResult(name, res.ok, res.ok ? null : `HTTP ${res.status}`);
     // 401/403 = অথ ত্রুটি (API key মেয়াদ শেষ/ভুল): সাসপেন্ডে গোনা হয় না (নিচে), কিন্তু Integrations Status-এ আলাদা অবস্থা হিসেবে
@@ -56,11 +59,11 @@ function mergeSignals(a, b) {
   return b;
 }
 
-async function plainTimeoutFetch(url, options, timeoutMs) {
+async function plainTimeoutFetch(url, options, timeoutMs, doFetch = fetch) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, { ...options, signal: controller.signal });
+    return await doFetch(url, { ...options, signal: controller.signal });
   } catch (err) {
     if (err && err.name === 'AbortError') throw new Error(`গেটওয়ে ${timeoutMs}ms-এর মধ্যে সাড়া দেয়নি (timeout)`);
     throw err;
