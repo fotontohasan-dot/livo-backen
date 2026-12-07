@@ -78,7 +78,10 @@ async function call(cfg, path, body, { base, fetchImpl } = {}) {
   const text = await res.text();
   if (!res.ok) throw new SlotsApiError(`HTTP_${res.status}`, text.slice(0, 200));
   let json;
-  try { json = parseBigJson(text); } catch (_) { throw new SlotsApiError('BAD_RESPONSE', text.slice(0, 200)); }
+  try { json = parseBigJson(text); } catch (_) {
+    // the platform may answer in the same AES envelope as the request
+    try { json = parseBigJson(decrypt(text, cfg.secretKey, cfg.aesIv)); } catch (__) { throw new SlotsApiError('BAD_RESPONSE', text.slice(0, 200)); }
+  }
   if (Number(json.code) !== OK) throw new SlotsApiError(json.code, json.msg || 'error');
   return json.data;
 }

@@ -2,7 +2,7 @@
 // ---------------------------------------------------------------------------
 // DB Slots — Single Wallet callbacks (platform → bet420). Doc "DB多寳电子API接入文档-单一钱包"
 // V1.1.9 §4.2.2–4.2.4. Same envelope as our calls (slotsApi.js): agent/timestamp/randno/sign in
-// the URL, AES-CBC body. We answer plain JSON { code, msg, data }. Money is in cents (分).
+// the URL, AES-CBC body. We answer { code, msg, data } in the same AES envelope (seal()). Money is in cents (分).
 //
 //   /wallet-callback/db-slots/balanceChange     memberId, betId, tradeId, refTradeId, tradeType,
 //                                               currency, tradeAmount (cents, ≥ 0), gameId
@@ -206,4 +206,19 @@ async function handle(action, query, body) {
   }
 }
 
-module.exports = { handle, PROVIDER, PROVIDER_ID };
+/**
+ * Our answer on the wire. The platform requires Electronic (Slots) callback answers encrypted:
+ * Base64(AES-CBC/PKCS5(JSON)) with the same key + IV as its requests, as text/plain.
+ * DB_SLOTS_CALLBACK_RESPONSE=plain, or a key/IV we cannot use, → plain JSON.
+ * @returns {{ type: string, body: string }}
+ */
+function seal(response) {
+  let c = null;
+  try { c = cfg(); } catch (_) { /* unreadable config → plain */ }
+  if (c && c.callbackResponse !== 'plain') {
+    try { return { type: 'text/plain', body: api.encrypt(response, c.secretKey, c.aesIv) }; } catch (_) { /* key/IV not usable → plain */ }
+  }
+  return { type: 'application/json', body: JSON.stringify(response) };
+}
+
+module.exports = { handle, seal, PROVIDER, PROVIDER_ID };
