@@ -175,11 +175,13 @@ describe('A2 — লগইন লক-আউট অপব্যবহার ঠ�
     test('রেসপন্স-টাইম অস্তিত্বের ওপর নির্ভর করে না: টোকেন-ইস্যুর ধীর DB লেখা রেসপন্স আটকায় না', async () => {
       const u = await registerUser({ withEmail: true });
       const realQuery = pool.query.bind(pool);
-      const spy = jest.spyOn(pool, 'query').mockImplementation(async (sql, ...rest) => {
-        if (typeof sql === 'string' && /UPDATE users SET reset_token/.test(sql)) {
-          await new Promise((r) => setTimeout(r, 1500)); // ইচ্ছাকৃত ধীর
-        }
-        return realQuery(sql, ...rest);
+      // কোড-অনুরোধ লেখা (services/passwordResetCodes.js, নিজস্ব transaction) — আগে এটা ছিল
+      // লিংক-টোকেনের UPDATE। ইচ্ছাকৃত ধীর করে দেখা হয় রেসপন্স এর জন্য অপেক্ষা করে না।
+      const resetCodes = require('../../services/passwordResetCodes');
+      const realCreate = resetCodes.createRequest;
+      const spy = jest.spyOn(resetCodes, 'createRequest').mockImplementation(async (...args) => {
+        await new Promise((r) => setTimeout(r, 1500)); // ইচ্ছাকৃত ধীর
+        return realCreate.apply(resetCodes, args);
       });
       try {
         const t0 = Date.now();
@@ -189,12 +191,14 @@ describe('A2 — লগইন লক-আউট অপব্যবহার ঠ�
         // ধীর UPDATE (১.৫ সেকেন্ড) রেসপন্স-পথে নেই
         expect(elapsed).toBeLessThan(1200);
 
-        // কিন্তু কাজটা ঠিকই হয় (ব্যাকগ্রাউন্ডে) — টোকেন শেষে সেভ হয়
+        // কিন্তু কাজটা ঠিকই হয় (ব্যাকগ্রাউন্ডে) — কোড-অনুরোধ শেষে সেভ হয়
         let stored = null;
         for (let i = 0; i < 40 && !stored; i++) {
           await new Promise((r) => setTimeout(r, 100));
-          const row = await realQuery('SELECT reset_token FROM users WHERE email = $1', [u.email]);
-          stored = row.rows[0] && row.rows[0].reset_token;
+          const row = await realQuery(
+            `SELECT r.id FROM password_reset_requests r JOIN users u ON u.id = r.user_id
+              WHERE u.email = $1 AND r.status = 'pending'`, [u.email]);
+          stored = row.rows[0] && row.rows[0].id;
         }
         expect(stored).toBeTruthy();
       } finally {

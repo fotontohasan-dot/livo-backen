@@ -126,3 +126,58 @@ describe('casino game sync', () => {
     expect(sync.slugFor('b', 'g1')).toBe('b:g1');
   });
 });
+
+describe('lobby self-heal (syncMissingProviders)', () => {
+  beforeEach(cleanup);
+  afterAll(async () => { await cleanup(); disableMock(); });
+  afterEach(() => { delete process.env.CASINO_PROVIDERS; disableMock(); });
+
+  // অন্য কোনো প্রোভাইডার (টেস্ট env-এ কনফিগার করা থাকলে) যেন বাইরে কল না করে
+  const only = () => { process.env.CASINO_PROVIDERS = PROVIDER; };
+
+  test('সক্রিয় কিন্তু লবিতে গেম নেই → sync হয়ে গেম চলে আসে', async () => {
+    only();
+    const sync = enableMock(5);
+    const out = await sync.syncMissingProviders();
+    expect(out.results.map(r => [r.provider, r.status, r.added])).toEqual([[PROVIDER, 'success', 5]]);
+    const r = await pool.query('SELECT COUNT(*)::int AS c FROM games WHERE provider = $1 AND is_active', [PROVIDER]);
+    expect(r.rows[0].c).toBe(5);
+  });
+
+  test('গেম আগে থেকেই আছে → আবার টানে না', async () => {
+    only();
+    const sync = enableMock(5);
+    await sync.syncAll();
+    const out = await sync.syncMissingProviders();
+    expect(out.results).toEqual([]);
+  });
+
+  test('আগের sync ব্যর্থ হয়ে থাকলেও (গেম নেই) আবার চেষ্টা করে', async () => {
+    only();
+    const sync = enableMock(3);
+    await pool.query("INSERT INTO provider_sync_log (provider, status, error_message) VALUES ($1, 'failed', 'whitelist')", [PROVIDER]);
+    const out = await sync.syncMissingProviders();
+    expect(out.results[0]).toMatchObject({ provider: PROVIDER, status: 'success', added: 3 });
+  });
+
+  test('সব গেম অ্যাডমিন বন্ধ করলে self-heal আবার চালু করে না, শুধু হালনাগাদ', async () => {
+    only();
+    const sync = enableMock(2);
+    await sync.syncAll();
+    await pool.query('UPDATE games SET admin_disabled = true WHERE provider = $1', [PROVIDER]);
+    await sync.syncMissingProviders();
+    const r = await pool.query('SELECT COUNT(*)::int AS c FROM games WHERE provider = $1 AND admin_disabled = false', [PROVIDER]);
+    expect(r.rows[0].c).toBe(0);
+  });
+
+  test('selfHealSoon: প্রতি ৫ মিনিটে একবারের বেশি নয়', () => {
+    process.env.LOBBY_SELF_HEAL = 'true';
+    try {
+      const sync = enableMock(1);
+      process.env.CASINO_PROVIDERS = 'nothing-enabled';
+      expect(sync.selfHealSoon(10 * 60 * 1000)).toBe(true);
+      expect(sync.selfHealSoon(12 * 60 * 1000)).toBe(false);
+      expect(sync.selfHealSoon(16 * 60 * 1000)).toBe(true);
+    } finally { delete process.env.LOBBY_SELF_HEAL; }
+  });
+});

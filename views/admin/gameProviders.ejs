@@ -54,7 +54,10 @@ const statusPill = (s) => {
           <td class="px-4 py-3 font-medium text-slate-800">${esc(p.name)}</td>
           <td class="px-4 py-3">${p.enabled
             ? '<span class="px-2 py-0.5 rounded-full text-xs border bg-emerald-50 text-emerald-700 border-emerald-200">configured</span>'
-            : '<span class="px-2 py-0.5 rounded-full text-xs border bg-slate-50 text-slate-500 border-slate-200">no credentials</span>'}</td>
+            : '<span class="px-2 py-0.5 rounded-full text-xs border bg-slate-50 text-slate-500 border-slate-200">off</span>'
+              + ((p.problems && p.problems.length)
+                ? '<ul class="mt-1 text-xs text-red-600 list-disc pl-4">' + p.problems.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>'
+                : '<div class="mt-1 text-xs text-slate-500">no credentials</div>')}</td>
           <td class="px-4 py-3 text-right">${p.total}</td>
           <td class="px-4 py-3 text-right">${p.live}</td>
           <td class="px-4 py-3 text-slate-500">${esc(dt(p.lastSynced))}</td>

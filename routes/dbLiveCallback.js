@@ -22,6 +22,7 @@
 
 const express = require('express');
 const seamless = require('../services/dbLiveSeamless');
+const gameAlerts = require('../services/gameAlerts');
 const api = require('../services/liveCasinoService');
 const { getClientIp } = require('../services/ipRules');
 
@@ -58,6 +59,12 @@ async function handle(req, res) {
       message: out.code === 200 ? undefined : out.message
     });
     if (out.code === 200) console.log(line); else console.warn(line);
+  }
+  if (out.code !== 200) {
+    const C = seamless.CODES;
+    gameAlerts.callbackResult('db-live', action, out.code, {
+      signCodes: [C.SIGNATURE], errorCodes: [C.SYSTEM, C.MERCHANT, C.NOT_CONFIGURED, C.IP], ip, message: out.message
+    });
   }
   res.status(200).json(out);
 }

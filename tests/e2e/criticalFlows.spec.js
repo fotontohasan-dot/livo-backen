@@ -227,7 +227,8 @@ test.describe('গুরুত্বপূর্ণ ইউজার ফ্লো
     const issues = attachErrorTracking(page);
     await page.goto('/logout', { waitUntil: 'domcontentloaded' });
     await page.goto('/forgot-password', { waitUntil: 'domcontentloaded' });
-    await page.fill('input[name="email"]', `${username}@example.com`);
+    // ফর্মের ফিল্ড এখন username/ফোন/ইমেইল — `identifier` (অ্যাডমিন-কোড রিসেট, routes/auth.js)
+    await page.fill('input[name="identifier"]', username);
     await solveCaptchaIfPresent(page);
     await page.click('button[type="submit"]');
     await page.waitForLoadState('domcontentloaded');

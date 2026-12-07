@@ -328,6 +328,21 @@ router.post('/sort', rbac.requirePermission('games_manage'), async (req, res) =>
 //   • শেষ কয়েকটা sync-এর ফলাফল (provider_sync_log)
 
 // ==================== GET /admin/games/providers ====================
+// কেন একটা প্রোভাইডার বন্ধ — অ্যাডমিন যেন অনুমান না করে (key/IV/URL কোনটা বাকি)। মান কখনো নয়, শুধু env-এর নাম।
+function providerOffReasons(name) {
+  try {
+    const defs = require('../services/dbGaming/definitions');
+    if (!defs.get(name)) return [];
+    const { readConfig, configProblems } = require('../services/dbGaming/config');
+    const cfg = readConfig(name);
+    const out = configProblems(cfg);
+    if (!cfg.lobbyEnabled) out.push(`${cfg.envPrefix}_LOBBY_ENABLED=false — delete it to show the game in the lobby`);
+    const allow = String(process.env.CASINO_PROVIDERS || '').split(',').map(x => x.trim()).filter(Boolean);
+    if (allow.length && !allow.includes(name)) out.push(`CASINO_PROVIDERS does not include ${name}`);
+    return out;
+  } catch (_) { return []; }
+}
+
 router.get('/providers', rbac.requirePermission('games_manage'), async (req, res) => {
   try {
     const registry = require('../services/casinoProviders');
@@ -348,6 +363,7 @@ router.get('/providers', rbac.requirePermission('games_manage'), async (req, res
       return {
         name: a.name,
         enabled: enabled.has(a.name),
+        problems: enabled.has(a.name) ? [] : providerOffReasons(a.name),
         total: c.total,
         live: c.live,
         lastSynced: c.last_synced

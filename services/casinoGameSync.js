@@ -140,6 +140,7 @@ async function syncProvider(adapter) {
       [logId, String(err.message).slice(0, 1000), added, updated]
     );
     console.error(`❌ [casinoSync] ${adapter.name} ব্যর্থ:`, err.message);
+    require('./gameAlerts').alert('sync_failed', adapter.name, { error: err.message });
     return { provider: adapter.name, status: 'failed', error: err.message, added, updated, removed };
   }
 }
@@ -165,34 +166,63 @@ async function syncAll(only) {
 }
 
 /**
- * বুট-টাইম sync। উদ্দেশ্য: একটা নতুন প্রোভাইডারের credential যোগ করে ডিপ্লয়
- * করলে অ্যাডমিনকে কিছু না করেই গেম চলে আসবে।
+ * "গেম নেই" প্রোভাইডার sync — লবি নিজে থেকে ভরে ওঠার ইঞ্জিন।
  *
- * ইচ্ছাকৃতভাবে await করা হয় না এবং কখনো throw করে না — sync-এর জন্য সার্ভার
- * বুট আটকে থাকা বা ব্যর্থ হওয়া গ্রহণযোগ্য নয়।
+ * যে প্রোভাইডার সক্রিয় (credential পুরো) কিন্তু লবিতে তার একটাও চালু গেম নেই —
+ * নতুন যোগ হয়েছে, আগের sync ব্যর্থ হয়েছিল (whitelist/নেটওয়ার্ক), বা credential
+ * পরে বসানো হয়েছে — শুধু সেগুলো sync হয়। যাদের গেম আছে তাদের পুরো ক্যাটালগ
+ * আবার টানা হয় না (সেটা ৬ ঘণ্টার cron-এর কাজ)।
  *
- * যে প্রোভাইডারের কখনো সফল sync হয়নি শুধু সেটাই বুটে চালানো হয়; বাকিদের
- * জন্য cron-ই যথেষ্ট (প্রতি রিস্টার্টে পুরো ক্যাটালগ টানা অপ্রয়োজনীয়)।
+ * তিন জায়গা থেকে ডাকা হয়: বুট, প্রতি ১০ মিনিটের cron, আর ফাঁকা লবি খোলা হলে
+ * (routes/games.js, throttled)। একই প্রসেসে একসাথে দুটো চলে না; কখনো throw করে না।
  */
-async function syncNewProvidersOnBoot() {
-  try {
-    const adapters = registry.getEnabledProviders();
-    if (!adapters.length) return;
-
-    const seen = await pool.query(
-      `SELECT DISTINCT provider FROM provider_sync_log WHERE status = 'success'`
-    );
-    const already = new Set(seen.rows.map(r => r.provider));
-    const fresh = adapters.filter(a => !already.has(a.name));
-    if (!fresh.length) return;
-
-    console.log(`[casinoSync] নতুন প্রোভাইডার পাওয়া গেছে: ${fresh.map(a => a.name).join(', ')} — বুট sync শুরু`);
-    for (const adapter of fresh) {
-      await syncProvider(adapter);
+let missingRun = null;
+async function syncMissingProviders() {
+  if (missingRun) return missingRun;
+  missingRun = (async () => {
+    const results = [];
+    try {
+      const adapters = registry.getEnabledProviders();
+      if (!adapters.length) return { skipped: true, results };
+      const r = await pool.query(
+        `SELECT provider FROM games
+          WHERE provider = ANY($1::text[]) AND is_active = true AND admin_disabled = false
+          GROUP BY provider`,
+        [adapters.map(a => a.name)]
+      );
+      const have = new Set(r.rows.map(x => x.provider));
+      const missing = adapters.filter(a => !have.has(a.name));
+      if (missing.length) console.log(`[casinoSync] লবিতে গেম নেই: ${missing.map(a => a.name).join(', ')} — sync শুরু`);
+      for (const adapter of missing) results.push(await syncProvider(adapter));
+      return { skipped: false, results };
+    } catch (e) {
+      console.error('[casinoSync] missing-provider sync ব্যর্থ (নন-ব্লকিং):', e.message);
+      return { skipped: false, results, error: e.message };
+    } finally {
+      missingRun = null;
     }
-  } catch (e) {
-    console.error('[casinoSync] বুট sync ব্যর্থ (নন-ব্লকিং):', e.message);
-  }
+  })();
+  return missingRun;
+}
+
+/**
+ * পেজ খোলার সময় ডাকা হয় (হোম, /games)। প্রতি প্রসেসে ৫ মিনিটে একবারের বেশি নয়,
+ * ব্যাকগ্রাউন্ডে চলে — পেজ লোড অপেক্ষা করে না। worker/cron বন্ধ বা Render-এর
+ * free instance ঘুমিয়ে থাকলেও প্রথম ভিজিটরেই লবি ভরে ওঠে।
+ */
+const SELF_HEAL_EVERY_MS = 5 * 60 * 1000;
+let lastSelfHeal = 0;
+function selfHealSoon(now = Date.now()) {
+  if (process.env.NODE_ENV === 'test' && process.env.LOBBY_SELF_HEAL !== 'true') return false;
+  if (now - lastSelfHeal < SELF_HEAL_EVERY_MS) return false;
+  lastSelfHeal = now;
+  setImmediate(() => { syncMissingProviders().catch(() => {}); });
+  return true;
+}
+
+/** বুট-টাইম sync (পুরোনো নাম রাখা হয়েছে) — এখন syncMissingProviders()। */
+async function syncNewProvidersOnBoot() {
+  await syncMissingProviders();
 }
 
 /** অ্যাডমিন প্যানেলের জন্য শেষ কয়েকটা sync-এর ফলাফল। */
@@ -204,4 +234,4 @@ async function recentLogs(limit = 20) {
   return r.rows;
 }
 
-module.exports = { syncAll, syncProvider, syncNewProvidersOnBoot, recentLogs, slugFor };
+module.exports = { syncAll, syncProvider, syncMissingProviders, selfHealSoon, syncNewProvidersOnBoot, recentLogs, slugFor };

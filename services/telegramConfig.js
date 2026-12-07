@@ -17,17 +17,18 @@
 const { integrationFetch } = require('../utils/integrationHttp');
 const crypto = require('crypto');
 
-const CATEGORIES = ['deposit', 'withdraw', 'support', 'security', 'system'];
+const CATEGORIES = ['deposit', 'withdraw', 'support', 'security', 'system', 'games'];
 
 const CATEGORY_LABELS = {
   deposit: 'ডিপোজিট রিকোয়েস্ট',
   withdraw: 'উইথড্র রিকোয়েস্ট',
   support: 'সাপোর্ট মেসেজ',
   security: 'সিকিউরিটি অ্যালার্ট',
-  system: 'সিস্টেম হেলথ অ্যালার্ট'
+  system: 'সিস্টেম হেলথ অ্যালার্ট',
+  games: 'গেম/প্রোভাইডার সমস্যা (লঞ্চ, কলব্যাক, sync)'
 };
 
-const DEFAULT_CATEGORIES = { deposit: true, withdraw: true, support: true, security: true, system: true };
+const DEFAULT_CATEGORIES = { deposit: true, withdraw: true, support: true, security: true, system: true, games: true };
 
 const MEM_CACHE_MS = 15 * 1000;
 let memCache = null;

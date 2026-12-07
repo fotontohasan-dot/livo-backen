@@ -162,6 +162,7 @@ router.get('/', async (req, res) => {
     // (শুধু পড়া; ফিল্টার সার্ভার-সাইডে)। ত্রুটিতে খালি অবস্থায় রেন্ডার — হোম ভাঙে না।
     let casino;
     try {
+      require('../services/casinoGameSync').selfHealSoon(); // ফাঁকা প্রোভাইডার থাকলে ব্যাকগ্রাউন্ডে sync
       casino = await homeCasino.getHomeCasino(req.query);
     } catch (gErr) {
       console.error('Homepage casino fetch error:', gErr.message);
