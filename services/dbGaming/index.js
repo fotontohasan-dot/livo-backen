@@ -44,6 +44,20 @@ async function launchGame(provider, user, o = {}) {
   const cfg = assertProvider(provider);
   const userId = uid(user);
   const callImpl = o.callImpl || client.call;
+  if (cfg.signMode === 'slots-aes') {
+    // DB Slots: its own envelope; launching also creates the player (no register call)
+    const noRegister = async () => ({ code: 'OK', data: {}, raw: {} });
+    const { account, password } = await wallet.ensureAccount(provider, userId, { cfg, callImpl: noRegister });
+    const slotsApi = require('./slotsApi');
+    try {
+      const url = await slotsApi.launch(cfg, {
+        memberId: account.login_name, password, ip: o.ip, gameId: o.gameId, isMobile: o.isMobile, userAgent: o.userAgent
+      }, { fetchImpl: o.fetchImpl });
+      return { url, transfer: null, launchMode: cfg.launchMode };
+    } catch (err) {
+      throw new DbgApiError(err.code || 'BAD_RESPONSE', { provider, op: 'login', providerMessage: err.providerMessage || err.message });
+    }
+  }
   const { account, password } = await wallet.ensureAccount(provider, userId, { cfg, callImpl });
 
   // transfer wallet: move money in before opening the game

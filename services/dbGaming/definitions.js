@@ -188,19 +188,27 @@ const DEFINITIONS = {
     label: 'DB Slots (Duobao)',
     category: 'slots',
     lobbyName: 'DB Slots',
-    hasCatalogue: true,              // one card per game (game list API, or DB_SLOTS_GAMES JSON)
-    // OpenAPI = login/register, order status, balance, password; Bet Info = bet records (DB_SLOTS_DATA_URL)
-    paths: {                         // UNVERIFIED
-      register: '/api/player/register',
-      login: '/api/player/login',
-      balance: '/api/player/balance',
-      deposit: '/api/transfer/in',
-      withdraw: '/api/transfer/out',
-      transferQuery: '/api/transfer/query',
-      games: '/api/game/list',
-      betRecords: '/api/bet/record'
+    hasCatalogue: true,              // one card per game (gameConfig, or DB_SLOTS_GAMES JSON)
+    // Doc "DB多寳电子API接入文档-单一钱包" V1.1.9: its own envelope (AES-CBC body, agent/timestamp/
+    // randno/sign in the URL) — services/dbGaming/slotsApi.js. OpenAPI host (DB_SLOTS_API_URL) for
+    // launch/gameConfig, Bet Info host (DB_SLOTS_DATA_URL) for queryGameOrders.
+    // Callbacks: /wallet-callback/db-slots/{balanceChange,queryBalance,queryOrderStatus}.
+    paths: {
+      register: '/launchGame',         // launching creates the player — no separate register call
+      login: '/launchGame',            // lobby; one game → /launchGameById
+      balance: '/queryBalance',
+      deposit: '/transferIn',          // transfer mode only (unused in Single Wallet)
+      withdraw: '/transferOut',
+      transferQuery: '/queryOrderStatus',
+      games: '/gameConfig',
+      betRecords: '/queryGameOrders'
     },
-    fields: { ...COMMON_FIELDS, merchantCode: 'platformCode', account: 'playerName' }
+    fields: { ...COMMON_FIELDS, merchantCode: 'agent', account: 'memberId' },
+    defaults: {
+      SIGN_MODE: 'slots-aes',
+      WALLET_MODE: 'single',
+      PREFIX: 'livo'
+    }
   }
 };
 

@@ -156,11 +156,75 @@ async function syncEsports(cfg, { fetchImpl, pageDelayMs = 1000 } = {}) {
   return out;
 }
 
+/** DB Slots record (doc §5.2, money in cents) → dbg_bet_records row. Exported for tests. */
+function normalizeSlots(rec) {
+  if (!rec || rec.bi === undefined || rec.bi === null) return null;
+  const c = (v) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? null : Math.round(Number(v)) / 100);
+  const bet = c(rec.tb);
+  const net = c(rec.mw);
+  const isVoid = String(rec.brt) === '4';                 // 4: 取消下注 (transfer-wallet doc)
+  const t = (v) => (Number(v) > 0 ? new Date(Number(v) * 1000) : null);
+  return {
+    betId: String(rec.bi).slice(0, 100),
+    loginName: rec.mmi ? String(rec.mmi).slice(0, 50) : null,
+    gameId: rec.gi !== undefined ? String(rec.gi).slice(0, 100) : null,
+    betAmount: bet,
+    validBetAmount: isVoid ? 0 : c(rec.bc),
+    payoutAmount: bet === null || net === null ? null : Math.round((bet + net) * 100) / 100,
+    netAmount: net,
+    status: rec.brt !== undefined ? String(rec.brt).slice(0, 30) : null,
+    isSettled: true,                                      // the API returns finished rounds
+    isVoid,
+    betTime: t(rec.st) || t(rec.bt),
+    settleTime: t(rec.et) || t(rec.bt),
+    raw: rec
+  };
+}
+
+/**
+ * DB Slots: queryGameOrders on the Bet Info host (slotsApi.js). Window ≤ 30 min, never across a
+ * day boundary (Beijing time, UTC+8), ≤ 1 month back; pageNum paging, 1000–10000 per page.
+ */
+async function syncSlots(cfg, { fetchImpl, pageDelayMs = 2000 } = {}) {
+  const slotsApi = require('../services/dbGaming/slotsApi');
+  const st = (await pool.query('SELECT cursor_time FROM dbg_sync_state WHERE provider = $1', [cfg.id])).rows[0];
+  const now = Date.now();
+  const oldest = now - 29 * 24 * 3600 * 1000;
+  let start = st && st.cursor_time ? new Date(new Date(st.cursor_time).getTime() - cfg.syncOverlapMs) : new Date(now - cfg.syncInitialLookbackMs);
+  if (start.getTime() < oldest) start = new Date(oldest);
+  const BJ = 8 * 3600 * 1000;
+  const nextBjMidnight = Math.floor((start.getTime() + BJ) / 86400000 + 1) * 86400000 - BJ;
+  const endMs = Math.min(start.getTime() + Math.min(cfg.syncMaxWindowMs, 30 * 60 * 1000), now - cfg.syncLagMs, nextBjMidnight - 1000);
+  const end = new Date(endMs);
+  if (end <= start) return { provider: cfg.id, skipped: true, reason: 'window_not_ready' };
+  const pageSize = Math.min(Math.max(cfg.syncPageSize, 1000), 10000);
+  let fetched = 0; let inserted = 0; let updated = 0; let page = 1;
+  try {
+    for (; page <= cfg.syncMaxPages; page++) {
+      const r = await slotsApi.queryGameOrders(cfg, {
+        beginTime: Math.floor(start.getTime() / 1000), endTime: Math.floor(end.getTime() / 1000), pageNum: page, pageSize
+      }, { fetchImpl });
+      const rows = r.list.map(normalizeSlots).filter(Boolean);
+      fetched += r.list.length;
+      const u = await upsertRecords(cfg.id, rows);
+      inserted += u.inserted; updated += u.updated;
+      if (r.list.length < pageSize) break;
+      if (pageDelayMs) await sleep(pageDelayMs);
+    }
+    await setState(cfg.id, { cursor: end, status: 'ok', message: `${fetched} records` });
+    return { provider: cfg.id, fetched, inserted, updated, pages: page };
+  } catch (err) {
+    await setState(cfg.id, { status: 'error', message: `${err.code || ''} ${err.providerMessage || err.message || ''}`.trim() });
+    return { provider: cfg.id, error: err.code || err.message };
+  }
+}
+
 async function syncProvider(provider, { callImpl = client.call, pageDelayMs = 1000, fetchImpl } = {}) {
   const cfg = readConfig(provider);
   if (!cfg.betSyncEnabled || !cfg.paths.betRecords) return { provider, skipped: true, reason: 'disabled' };
   // the doc-verified DB eSports setup (its own pull API); a generic/legacy setup uses the path below
   if (provider === 'db-esports' && cfg.signMode === 'md5-sorted-inline') return syncEsports(cfg, { fetchImpl, pageDelayMs });
+  if (cfg.signMode === 'slots-aes') return syncSlots(cfg, { fetchImpl, pageDelayMs: pageDelayMs ? 2000 : 0 });
 
   const st = (await pool.query('SELECT cursor_time FROM dbg_sync_state WHERE provider = $1', [provider])).rows[0];
   const now = Date.now();
@@ -225,7 +289,7 @@ async function applyBetEffects({ limit = 200 } = {}) {
 
 async function resolvePendingTransfers(o) { return dbGaming.resolvePendingTransfers(o); }
 
-module.exports = { syncBetRecords, syncProvider, syncEsports, applyBetEffects, resolvePendingTransfers, normalizeRecord, formatTime, parseTime };
+module.exports = { syncBetRecords, syncProvider, syncEsports, syncSlots, normalizeSlots, applyBetEffects, resolvePendingTransfers, normalizeRecord, formatTime, parseTime };
 
 if (require.main === module) {
   (async () => {
