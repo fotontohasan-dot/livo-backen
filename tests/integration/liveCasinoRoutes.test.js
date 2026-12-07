@@ -97,6 +97,29 @@ test('provider rejection surfaces a safe message plus the refunded transfer', as
   expect(r.body.transfer.status).toBe('refunded');
 });
 
+test('launch blocked by the provider (IP not whitelisted) → Telegram game alert, safe message to player', async () => {
+  const gameAlerts = require('../../services/gameAlerts');
+  const spy = jest.spyOn(gameAlerts, 'alert').mockReturnValue(true);
+  try {
+    mock.plan('forwardGame', [{ code: '92222' }]);
+    // অন্য ডিভাইস — আগের টেস্টের ক্যাশ করা লঞ্চ URL যেন ফেরত না আসে
+    const r = await post('/launch', { device: 'pc', depositAmount: 0 });
+    expect(r.status).toBeGreaterThanOrEqual(400);
+    expect(r.body.error).not.toMatch(/whitelist|IP/i);
+    expect(spy).toHaveBeenCalledWith('launch_failed', 'db-live', expect.objectContaining({ path: '/launch' }));
+  } finally { spy.mockRestore(); }
+});
+
+test('player-side errors (bad amount) do not alert', async () => {
+  const gameAlerts = require('../../services/gameAlerts');
+  const spy = jest.spyOn(gameAlerts, 'alert').mockReturnValue(true);
+  try {
+    const r = await post('/deposit', { amount: -5 });
+    expect(r.status).toBe(400);
+    expect(spy).not.toHaveBeenCalled();
+  } finally { spy.mockRestore(); }
+});
+
 test('exit pulls everything back to main wallet', async () => {
   const r = await post('/exit');
   expect(r.status).toBe(200);
