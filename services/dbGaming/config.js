@@ -7,7 +7,7 @@
 
 const defs = require('./definitions');
 
-const SIGN_MODES = ['md5-sorted-inline', 'md5-double', 'md5-sorted-key', 'md5-sorted-concat', 'md5-values', 'md5-json', 'hmac-sha256-sorted', 'aes-md5-envelope'];
+const SIGN_MODES = ['slots-aes', 'md5-sorted-inline', 'md5-double', 'md5-sorted-key', 'md5-sorted-concat', 'md5-values', 'md5-json', 'hmac-sha256-sorted', 'aes-md5-envelope'];
 
 function csv(s) { return String(s || '').split(',').map((x) => x.trim()).filter(Boolean); }
 function num(v, def) {
@@ -105,6 +105,9 @@ function readConfig(id, env = process.env) {
     // single = Single Wallet (provider calls our /wallet-callback/<id>; no money is moved by transfer)
     walletMode: e('WALLET_MODE', 'transfer') === 'single' ? 'single' : 'transfer',
     autoTransfer: e('AUTO_TRANSFER', 'all') === 'none' ? 'none' : 'all',
+    // DB Slots only: how our wallet-callback answers go back. The platform wants them AES-encrypted
+    // like its requests (default); DB_SLOTS_CALLBACK_RESPONSE=plain sends plain JSON instead.
+    callbackResponse: e('CALLBACK_RESPONSE', 'encrypted') === 'plain' ? 'plain' : 'encrypted',
     minTransfer: num(e('MIN_TRANSFER'), 1),
     maxTransfer: num(e('MAX_TRANSFER'), 0),
     timeoutMs: num(e('TIMEOUT_MS'), 30000),
@@ -144,6 +147,10 @@ function configProblems(cfg) {
   }
   if (!SIGN_MODES.includes(cfg.signMode)) p.push(`${P}_SIGN_MODE must be one of ${SIGN_MODES.join(', ')}`);
   if (cfg.signMode === 'md5-double' && !cfg.signFields.length) p.push(`${P}_SIGN_FIELDS required for md5-double`);
+  if (cfg.signMode === 'slots-aes') {
+    if (Buffer.byteLength(cfg.secretKey || '', 'utf8') !== 16) p.push(`${P}_SECRET_KEY must be the 16-character key from the back office`);
+    if (Buffer.byteLength(cfg.aesIv || '', 'utf8') !== 16) p.push(`${P}_AES_IV (16 characters, given by the platform) missing`);
+  }
   if (cfg.signMode === 'aes-md5-envelope') {
     if (![16, 24, 32].includes(Buffer.byteLength(cfg.secretKey || '', 'utf8'))) p.push(`${P}_SECRET_KEY must be 16, 24 or 32 characters for aes-md5-envelope`);
     if (cfg.aesMode === 'cbc' && Buffer.byteLength(cfg.aesIv || '', 'utf8') !== 16) p.push(`${P}_AES_IV must be 16 characters when ${P}_AES_MODE=cbc`);
