@@ -190,6 +190,30 @@ describe('অ্যাডমিন-মাধ্যমে পাসওয়া�
       `SELECT 1 FROM admin_logs WHERE action_type = 'PASSWORD_RESET_CODE_REVEALED' AND admin_username = $1`, [adminName]);
     expect(logged.rows.length).toBe(1);
 
+    // রেজিস্টার করা নম্বরে এক-চাপে পাঠানোর লিংক — কোডসহ
+    const phoneRow = await pool.query('SELECT phone FROM users WHERE id = $1', [u.id]);
+    const intl = resetCodes.toIntlPhone(phoneRow.rows[0].phone);
+    expect(shown.text).toContain(`https://wa.me/${intl}?text=`);
+    expect(shown.text).toContain(encodeURIComponent(m[1]));
+
+    // সাপোর্ট যোগাযোগ: ভুল মান সেভ হয় না, সঠিক মান সেভ হয়ে রিসেট পাতায় বাটন হিসেবে আসে
+    const bad = await agent.post('/admin/password-resets/support').type('form')
+      .send({ _csrf: csrf, support_telegram_url: 'https://evil.example/x', support_whatsapp: '' });
+    expect(bad.headers.location).toContain('support=invalid');
+    const good = await agent.post('/admin/password-resets/support').type('form')
+      .send({ _csrf: csrf, support_telegram_url: '@bet420_help', support_whatsapp: '01712345678' });
+    expect(good.headers.location).toContain('support=saved');
+    const saved = await pool.query(
+      "SELECT key, value FROM site_settings WHERE key IN ('support_telegram_url','support_whatsapp') ORDER BY key");
+    expect(saved.rows).toEqual([
+      { key: 'support_telegram_url', value: 'https://t.me/bet420_help' },
+      { key: 'support_whatsapp', value: '8801712345678' }
+    ]);
+    const pub = await getCsrfAgent('/reset-password/code');
+    const page = await pub.agent.get('/reset-password/code');
+    expect(page.text).toContain('href="https://t.me/bet420_help"');
+    expect(page.text).toContain('https://wa.me/8801712345678?text=');
+
     const cancel = await agent.post(`/admin/password-resets/${row.id}/cancel`).type('form').send({ _csrf: csrf });
     expect(cancel.status).toBe(302);
     const st = await pool.query('SELECT status FROM password_reset_requests WHERE id = $1', [row.id]);

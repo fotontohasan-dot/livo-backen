@@ -90,7 +90,7 @@ async function findUserByIdentifier(identifier, db = pool) {
   if (!v || v.length > 254) return null;
   const lowered = v.includes('@') ? v.toLowerCase() : v;
   const r = await db.query(
-    `SELECT id, username FROM users
+    `SELECT id, username, phone FROM users
       WHERE LOWER(email) = $1 OR phone = $1 OR username = $1
       ORDER BY (username = $1) DESC, id ASC
       LIMIT 1`,
@@ -203,7 +203,7 @@ async function revealCode(requestId, adminId) {
         SET revealed_by = COALESCE(r.revealed_by, $2), revealed_at = COALESCE(r.revealed_at, NOW())
        FROM users u
       WHERE r.id = $1 AND u.id = r.user_id AND r.status = 'pending' AND r.expires_at > NOW()
-      RETURNING r.code_encrypted, r.expires_at, u.username, r.user_id`,
+      RETURNING r.code_encrypted, r.expires_at, u.username, u.phone, r.user_id`,
     [requestId, adminId]
   );
   if (!r.rows[0]) return { ok: false, reason: 'not_pending' };
@@ -211,6 +211,7 @@ async function revealCode(requestId, adminId) {
     ok: true,
     code: formatCode(secretBox.decrypt(r.rows[0].code_encrypted)),
     username: r.rows[0].username,
+    phone: r.rows[0].phone || null,
     userId: r.rows[0].user_id,
     expiresAt: r.rows[0].expires_at
   };
@@ -287,7 +288,77 @@ async function redeem({ identifier, code, hashPassword }) {
   }
 }
 
+// ==================== ইউজারের কাছে কোড পৌঁছানোর পথ ====================
+// লগআউট অবস্থায় সাইটের সাপোর্ট চ্যাট খোলে না, তাই:
+//  (ক) অ্যাডমিন-সেট করা সাপোর্ট টেলিগ্রাম/হোয়াটসঅ্যাপ — রিসেট পাতায় বাটন হিসেবে দেখায়
+//      (site_settings: support_telegram_url, support_whatsapp)
+//  (খ) নতুন অনুরোধে অ্যাডমিনের টেলিগ্রামে নোটিফিকেশন (কোড ছাড়া)
+//  (গ) অ্যাডমিন প্যানেল থেকে ইউজারের রেজিস্টার করা নম্বরে হোয়াটসঅ্যাপ/এসএমএস — waLink()/smsLink()
+
+const SUPPORT_TELEGRAM_KEY = 'support_telegram_url';
+const SUPPORT_WHATSAPP_KEY = 'support_whatsapp';
+
+/** https://t.me/<name> বা @name → https://t.me/<name>; অন্য কিছু হলে null */
+function normalizeTelegramUrl(raw) {
+  const v = String(raw == null ? '' : raw).trim();
+  if (!v) return null;
+  const m = v.match(/^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([A-Za-z0-9_+]{3,64})\/?$/i) || v.match(/^@([A-Za-z0-9_]{3,64})$/);
+  return m ? `https://t.me/${m[1]}` : null;
+}
+
+/**
+ * ফোন নম্বর → wa.me-র আন্তর্জাতিক রূপ (শুধু অঙ্ক)। বাংলাদেশি 01XXXXXXXXX → 8801XXXXXXXXX।
+ * বৈধ না হলে null।
+ */
+function toIntlPhone(raw) {
+  let d = String(raw == null ? '' : raw).replace(/[^0-9]/g, '');
+  if (/^01[3-9]\d{8}$/.test(d)) d = `88${d}`;
+  else if (/^1[3-9]\d{8}$/.test(d)) d = `880${d}`;
+  else if (d.startsWith('00')) d = d.slice(2);
+  return /^\d{8,15}$/.test(d) ? d : null;
+}
+
+async function getSupportContact() {
+  let all = {};
+  try { all = await require('./settings').getSettings(); } catch (_) { /* সেটিং না পেলে বাটন দেখাবে না */ }
+  return {
+    telegramUrl: normalizeTelegramUrl(all[SUPPORT_TELEGRAM_KEY]),
+    whatsapp: toIntlPhone(all[SUPPORT_WHATSAPP_KEY])
+  };
+}
+
+function waLink(intlPhone, text) {
+  return intlPhone ? `https://wa.me/${intlPhone}?text=${encodeURIComponent(text)}` : null;
+}
+function smsLink(rawPhone, text) {
+  const d = String(rawPhone == null ? '' : rawPhone).replace(/[^0-9+]/g, '');
+  return d.length >= 8 ? `sms:${d}?body=${encodeURIComponent(text)}` : null;
+}
+
+/** অ্যাডমিনের টেলিগ্রামে নতুন রিসেট অনুরোধের খবর — কোড কখনো টেলিগ্রামে যায় না। */
+async function notifyAdminsOfRequest(req, user, requestId) {
+  try {
+    const { notifyTelegram } = require('./telegramNotify');
+    const { escapeHtml } = require('./telegramApi');
+    let adminUrl = '/admin/password-resets';
+    try { adminUrl = require('../utils/publicUrl').buildUrl(req, '/admin/password-resets'); } catch (_) { /* আপেক্ষিক লিংক */ }
+    const phone = user.phone ? ` · 📱 ${escapeHtml(String(user.phone).slice(0, 20))}` : '';
+    const text = [
+      '🔑 <b>পাসওয়ার্ড রিসেট অনুরোধ</b>',
+      `ইউজার: ${escapeHtml(String(user.username).slice(0, 100))} (user_id: ${user.id})${phone}`,
+      `অনুরোধ #${requestId} · কোড ${ttlMinutes()} মিনিট কার্যকর`,
+      '',
+      `অ্যাডমিন প্যানেল → পাসওয়ার্ড রিসেট থেকে কোড দেখে ইউজারকে পাঠান: ${escapeHtml(adminUrl)}`
+    ].join('\n');
+    await notifyTelegram(text, { category: 'security', disablePreview: true });
+  } catch (err) {
+    console.error('password reset telegram notify error:', err.message);
+  }
+}
+
 module.exports = {
+  SUPPORT_TELEGRAM_KEY, SUPPORT_WHATSAPP_KEY,
+  normalizeTelegramUrl, toIntlPhone, getSupportContact, waLink, smsLink, notifyAdminsOfRequest,
   CODE_LENGTH, MAX_ATTEMPTS, STATUSES,
   ttlMinutes, generateCode, normalizeCode, formatCode, hashCode,
   findUserByIdentifier, createRequest, listRequests, countPending, revealCode, cancelRequest, redeem, expireStale

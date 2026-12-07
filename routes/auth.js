@@ -873,7 +873,7 @@ router.post('/resend-verification', verifyResendLimiter, async (req, res) => {
 
 // ==================== পাসওয়ার্ড রিসেট (Forgot Password) ====================
 
-router.get('/forgot-password', (req, res) => {
+router.get('/forgot-password', async (req, res) => {
   const botCheck = evaluateRequest({ ip: getReqIp(req), userAgent: req.get('user-agent') || '', endpoint: '/forgot-password', req });
   let captcha = null;
   if (botCheck.requiresCaptcha) {
@@ -884,7 +884,7 @@ router.get('/forgot-password', (req, res) => {
   } else {
     req.session.botCaptcha = null;
   }
-  res.render('forgot-password', { sent: false, captcha, formRenderedAt: Date.now() });
+  res.render('forgot-password', { sent: false, captcha, formRenderedAt: Date.now(), support: await resetCodes.getSupportContact() });
 });
 
 router.post('/forgot-password', resetIpCeilingLimiter, resetAccountCeilingLimiter, resetLimiter, async (req, res) => {
@@ -938,6 +938,7 @@ router.post('/forgot-password', resetIpCeilingLimiter, resetAccountCeilingLimite
       if (!user) return;
       const r = await resetCodes.createRequest(user.id, { ip: reqIp, userAgent });
       if (r.created) {
+        resetCodes.notifyAdminsOfRequest(req, user, r.id);
         logAuditEvent({
           req, actorType: 'user', actorId: user.id, actorUsername: user.username,
           action: 'PASSWORD_RESET_REQUESTED', category: 'auth', status: 'success', riskLevel: 'medium',
@@ -946,7 +947,7 @@ router.post('/forgot-password', resetIpCeilingLimiter, resetAccountCeilingLimite
       }
     }).catch((e) => console.error('forgot-password code issue error:', e.message));
 
-    res.render('forgot-password', { sent: true });
+    res.render('forgot-password', { sent: true, identifier, support: await resetCodes.getSupportContact() });
   } catch (err) {
     console.error('forgot-password error:', err.message);
     req.flash('error', req.t('auth_generic_error_retry'));
@@ -956,9 +957,9 @@ router.post('/forgot-password', resetIpCeilingLimiter, resetAccountCeilingLimite
 
 // ==================== অ্যাডমিনের দেওয়া কোড দিয়ে পাসওয়ার্ড রিসেট ====================
 // '/reset-password/:token'-এর আগে থাকতে হবে, নইলে 'code' শব্দটাই টোকেন হিসেবে ধরা পড়ত।
-router.get('/reset-password/code', (req, res) => {
+router.get('/reset-password/code', async (req, res) => {
   const identifier = typeof req.query.u === 'string' ? req.query.u.slice(0, 254) : '';
-  res.render('reset-password-code', { identifier, ttlMinutes: resetCodes.ttlMinutes() });
+  res.render('reset-password-code', { identifier, ttlMinutes: resetCodes.ttlMinutes(), support: await resetCodes.getSupportContact() });
 });
 
 router.post('/reset-password/code', resetIpCeilingLimiter, resetAccountCeilingLimiter, resetLimiter, async (req, res) => {

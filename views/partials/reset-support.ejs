@@ -1,0 +1,30 @@
+<%#
+  পাসওয়ার্ড রিসেট পাতায় "কোড কীভাবে পাবেন" + সাপোর্ট বাটন (লগআউট অবস্থায় সাইটের সাপোর্ট চ্যাট খোলে না)।
+  locals: support = { telegramUrl, whatsapp } (services/passwordResetCodes.getSupportContact), identifier (ঐচ্ছিক)
+%>
+<% const _sup = locals.support || {}; const _who = (locals.identifier || '').toString().slice(0, 60);
+   const _waText = String(t.reset_support_wa_text || '').replace('{user}', _who || '-');
+   const _wa = _sup.whatsapp ? ('https://wa.me/' + _sup.whatsapp + '?text=' + encodeURIComponent(_waText)) : null; %>
+<style nonce="<%= cspNonce %>">
+  .rs-box { margin: 14px 0 4px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border-glass); background: var(--bg-card, rgba(255,255,255,.04)); }
+  .rs-note { font-size: .84rem; line-height: 1.6; color: var(--text-muted); margin: 0; }
+  .rs-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .rs-btn { flex: 1 1 140px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 12px;
+            border-radius: 12px; font-weight: 800; font-size: .9rem; text-decoration: none; color: #fff !important; -webkit-text-fill-color: #fff !important; }
+  .rs-btn i { font-size: 1.1rem; color: #fff !important; -webkit-text-fill-color: #fff !important; }
+  .rs-tg { background: linear-gradient(135deg, #2AABEE, #1E88D0); box-shadow: 0 8px 18px -8px rgba(42,171,238,.7); }
+  .rs-wa { background: linear-gradient(135deg, #25D366, #128C4A); box-shadow: 0 8px 18px -8px rgba(37,211,102,.7); }
+</style>
+<div class="rs-box">
+  <p class="rs-note"><%= t.reset_support_note %></p>
+  <% if (_sup.telegramUrl || _wa) { %>
+    <div class="rs-row">
+      <% if (_sup.telegramUrl) { %>
+        <a class="rs-btn rs-tg" href="<%= _sup.telegramUrl %>" target="_blank" rel="noopener noreferrer"><i class="fab fa-telegram"></i><%= t.reset_support_telegram %></a>
+      <% } %>
+      <% if (_wa) { %>
+        <a class="rs-btn rs-wa" href="<%= _wa %>" target="_blank" rel="noopener noreferrer"><i class="fab fa-whatsapp"></i><%= t.reset_support_whatsapp %></a>
+      <% } %>
+    </div>
+  <% } %>
+</div>
