@@ -527,6 +527,7 @@ async function gamePayout(params, outer) {
 
 function alertBadDebt(player, transferNo, transferType, badAmount) {
   console.warn(JSON.stringify({ svc: 'db-live-callback', event: 'bad_debt', loginName: api.mask(player.login_name), transferNo, transferType, badAmount }));
+  require('./gameAlerts').alert('money_mismatch', 'db-live', { reason: 'bad debt (payout reversal larger than balance)', user: api.mask(player.login_name), transferNo, badAmount }, { key: `mm:live:${transferNo}` });
   try {
     const { notifyTelegram } = require('./telegramNotify');
     if (typeof notifyTelegram === 'function') {
