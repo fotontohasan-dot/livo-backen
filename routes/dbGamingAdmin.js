@@ -29,6 +29,22 @@ router.get('/status', (req, res) => {
   });
 });
 
+// প্রোভাইডার কোন IP দেখে — সরাসরি (Render) আর প্রক্সি দিয়ে (PROVIDER_PROXY_URL)। whitelist যাচাইয়ের জন্য।
+router.get('/egress-ip', wrap(async (req, res) => {
+  const providerProxy = require('../utils/providerProxy');
+  const settle = (p) => p.then((ip) => ({ ip }), (e) => ({ error: String(e && e.message || e).slice(0, 200) }));
+  const [direct, viaProxy] = await Promise.all([
+    settle(providerProxy.egressIp({ viaProxy: false })),
+    process.env.PROVIDER_PROXY_URL ? settle(providerProxy.egressIp({ viaProxy: true })) : Promise.resolve(null)
+  ]);
+  res.json({
+    success: true,
+    proxy: process.env.PROVIDER_PROXY_URL ? providerProxy.masked() : null,
+    scope: process.env.PROVIDER_PROXY_URL ? (process.env.PROVIDER_PROXY_SCOPE || providerProxy.DEFAULT_SCOPE) : null,
+    direct, viaProxy
+  });
+}));
+
 router.get('/transfers', wrap(async (req, res) => {
   const status = String(req.query.status || 'unknown,manual_review,pending').split(',').map((s) => s.trim()).filter(Boolean);
   const r = await pool.query(
