@@ -171,7 +171,7 @@ async function listRequests({ status = 'pending', q = '', page = 1, limit = 30 }
   const offset = (Math.max(1, page) - 1) * limit;
   const rows = (await pool.query(
     `SELECT r.id, r.user_id, r.status, r.attempts, r.requested_ip, r.created_at, r.expires_at,
-            r.revealed_at, r.used_at, r.cancelled_at,
+            r.revealed_at, r.used_at, r.cancelled_at, r.user_note, r.note_at,
             u.username, u.phone, u.email,
             ra.username AS revealed_by_name, ca.username AS cancelled_by_name
        FROM password_reset_requests r
@@ -297,6 +297,17 @@ async function redeem({ identifier, code, hashPassword }) {
 
 const SUPPORT_TELEGRAM_KEY = 'support_telegram_url';
 const SUPPORT_WHATSAPP_KEY = 'support_whatsapp';
+const SUPPORT_MESSENGER_KEY = 'support_messenger';
+const SUPPORT_PHONE_KEY = 'support_phone';
+
+/** m.me/<page>, facebook.com/<page> বা শুধু পেজ-নাম → https://m.me/<page>; অন্য কিছু হলে null */
+function normalizeMessenger(raw) {
+  const v = String(raw == null ? '' : raw).trim();
+  if (!v) return null;
+  const m = v.match(/^(?:https?:\/\/)?(?:www\.)?(?:m\.me|messenger\.com\/t|(?:m\.|web\.)?facebook\.com)\/([A-Za-z0-9.\-_]{3,80})\/?$/i)
+    || v.match(/^([A-Za-z0-9.\-_]{3,80})$/);
+  return m ? `https://m.me/${m[1]}` : null;
+}
 
 /** https://t.me/<name> বা @name → https://t.me/<name>; অন্য কিছু হলে null */
 function normalizeTelegramUrl(raw) {
@@ -323,7 +334,9 @@ async function getSupportContact() {
   try { all = await require('./settings').getSettings(); } catch (_) { /* সেটিং না পেলে বাটন দেখাবে না */ }
   return {
     telegramUrl: normalizeTelegramUrl(all[SUPPORT_TELEGRAM_KEY]),
-    whatsapp: toIntlPhone(all[SUPPORT_WHATSAPP_KEY])
+    whatsapp: toIntlPhone(all[SUPPORT_WHATSAPP_KEY]),
+    messengerUrl: normalizeMessenger(all[SUPPORT_MESSENGER_KEY]),
+    phone: toIntlPhone(all[SUPPORT_PHONE_KEY])
   };
 }
 
@@ -356,8 +369,57 @@ async function notifyAdminsOfRequest(req, user, requestId) {
   }
 }
 
+// ==================== রিসেট পাতা থেকে সাপোর্টে বার্তা ====================
+// কোনো সেটিং ছাড়াই সবসময় চালু পথ: ইউজার বার্তা লেখে → ইউজারের pending অনুরোধে জমা হয়
+// (না থাকলে তৈরি হয়) → অ্যাডমিন প্যানেলে ওই সারিতে দেখায় + অ্যাডমিনের টেলিগ্রামে যায়।
+// স্প্যাম ঠেকাতে: প্রতি অনুরোধে বার্তা সর্বোচ্চ ১০০০ অক্ষর জমে, আর ৬০ সেকেন্ডে একবারের বেশি নয়।
+const NOTE_MAX = 300;
+const NOTE_TOTAL_MAX = 1000;
+const NOTE_COOLDOWN_SECONDS = 60;
+
+function cleanNote(raw) {
+  return String(raw == null ? '' : raw).replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '').trim().slice(0, NOTE_MAX);
+}
+
+/** @returns {{ stored:boolean, requestId?:number }} */
+async function addUserNote(requestId, note) {
+  const r = await pool.query(
+    `UPDATE password_reset_requests
+        SET user_note = RIGHT(COALESCE(user_note || E'\n', '') || to_char(NOW() AT TIME ZONE 'Asia/Dhaka', 'DD Mon HH24:MI') || ' — ' || $2, $3),
+            note_at = NOW()
+      WHERE id = $1 AND status = 'pending'
+        AND (note_at IS NULL OR note_at < NOW() - ($4 || ' seconds')::interval)
+      RETURNING id`,
+    [requestId, note, NOTE_TOTAL_MAX, String(NOTE_COOLDOWN_SECONDS)]
+  );
+  return { stored: !!r.rows[0], requestId };
+}
+
+async function notifyAdminsOfMessage(req, user, requestId, note) {
+  try {
+    const { notifyTelegram } = require('./telegramNotify');
+    const { escapeHtml } = require('./telegramApi');
+    let adminUrl = '/admin/password-resets';
+    try { adminUrl = require('../utils/publicUrl').buildUrl(req, '/admin/password-resets'); } catch (_) { /* আপেক্ষিক লিংক */ }
+    const phone = user.phone ? ` · 📱 ${escapeHtml(String(user.phone).slice(0, 20))}` : '';
+    const text = [
+      '💬 <b>পাসওয়ার্ড রিসেট — ইউজারের বার্তা</b>',
+      `ইউজার: ${escapeHtml(String(user.username).slice(0, 100))} (user_id: ${user.id})${phone}`,
+      `অনুরোধ #${requestId}`,
+      '',
+      escapeHtml(note),
+      '',
+      `পরিচয় যাচাই করে রেজিস্টার করা নম্বরে কোড পাঠান: ${escapeHtml(adminUrl)}`
+    ].join('\n');
+    await notifyTelegram(text, { category: 'support', disablePreview: true });
+  } catch (err) {
+    console.error('password reset message notify error:', err.message);
+  }
+}
+
 module.exports = {
-  SUPPORT_TELEGRAM_KEY, SUPPORT_WHATSAPP_KEY,
+  NOTE_MAX, cleanNote, addUserNote, notifyAdminsOfMessage,
+  SUPPORT_TELEGRAM_KEY, SUPPORT_WHATSAPP_KEY, SUPPORT_MESSENGER_KEY, SUPPORT_PHONE_KEY, normalizeMessenger,
   normalizeTelegramUrl, toIntlPhone, getSupportContact, waLink, smsLink, notifyAdminsOfRequest,
   CODE_LENGTH, MAX_ATTEMPTS, STATUSES,
   ttlMinutes, generateCode, normalizeCode, formatCode, hashCode,

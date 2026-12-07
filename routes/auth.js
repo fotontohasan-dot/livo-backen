@@ -955,6 +955,36 @@ router.post('/forgot-password', resetIpCeilingLimiter, resetAccountCeilingLimite
   }
 });
 
+// ==================== রিসেট পাতা থেকে সাপোর্টে বার্তা ====================
+// লগআউট অবস্থায় সাপোর্ট চ্যাট খোলে না; কোনো সাপোর্ট লিংক সেট না থাকলেও এই পথ সবসময় চালু।
+// বার্তা ইউজারের রিসেট অনুরোধে জমা হয় (অ্যাডমিন প্যানেলে দেখা যায়) এবং অ্যাডমিনের টেলিগ্রামে যায়।
+// ইউজার থাকুক বা না থাকুক একই উত্তর; কাজটা রেসপন্স-পথের বাইরে।
+router.post('/forgot-password/message', resetIpCeilingLimiter, resetAccountCeilingLimiter, resetLimiter, async (req, res) => {
+  const identifier = typeof req.body.identifier === 'string' ? req.body.identifier.trim().slice(0, 254) : '';
+  const note = resetCodes.cleanNote(req.body.message);
+  const back = `/reset-password/code${identifier ? `?u=${encodeURIComponent(identifier)}` : ''}`;
+  if (typeof req.body.website === 'string' && req.body.website.trim()) {
+    // honeypot ভরা — বট; চুপচাপ একই উত্তর
+    req.flash('success', req.t('reset_msg_sent'));
+    return res.redirect(back);
+  }
+  if (!identifier || !note) {
+    req.flash('error', req.t('reset_msg_required'));
+    return res.redirect(back);
+  }
+  const reqIp = getReqIp(req);
+  const userAgent = req.get('user-agent') || '';
+  Promise.resolve().then(async () => {
+    const user = await resetCodes.findUserByIdentifier(identifier);
+    if (!user) return;
+    const r = await resetCodes.createRequest(user.id, { ip: reqIp, userAgent });
+    const stored = await resetCodes.addUserNote(r.id, note);
+    if (stored.stored) resetCodes.notifyAdminsOfMessage(req, user, r.id, note);
+  }).catch((e) => console.error('forgot-password message error:', e.message));
+  req.flash('success', req.t('reset_msg_sent'));
+  res.redirect(back);
+});
+
 // ==================== অ্যাডমিনের দেওয়া কোড দিয়ে পাসওয়ার্ড রিসেট ====================
 // '/reset-password/:token'-এর আগে থাকতে হবে, নইলে 'code' শব্দটাই টোকেন হিসেবে ধরা পড়ত।
 router.get('/reset-password/code', async (req, res) => {

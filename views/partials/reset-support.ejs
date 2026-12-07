@@ -1,31 +1,60 @@
 <%#
-  পাসওয়ার্ড রিসেট পাতায় "কোড কীভাবে পাবেন" + সাপোর্ট বাটন (লগআউট অবস্থায় সাইটের সাপোর্ট চ্যাট খোলে না)।
-  locals: support = { telegramUrl, whatsapp } (services/passwordResetCodes.getSupportContact), identifier (ঐচ্ছিক)
+  পাসওয়ার্ড রিসেট পাতায় সাপোর্টের সাথে যোগাযোগ (লগআউট অবস্থায় সাইটের সাপোর্ট চ্যাট খোলে না)।
+  - অ্যাডমিন-সেট করা মাধ্যম থাকলে বাটন: টেলিগ্রাম / হোয়াটসঅ্যাপ / মেসেঞ্জার / কল
+  - "সাপোর্টে বার্তা পাঠান" ফর্ম সবসময় থাকে — কোনো সেটিং ছাড়াই অ্যাডমিন প্যানেল ও টেলিগ্রামে পৌঁছায়
+  locals: support = services/passwordResetCodes.getSupportContact(), identifier (ঐচ্ছিক)
 %>
 <% const _sup = locals.support || {}; const _who = (locals.identifier || '').toString().slice(0, 60);
    const _waText = String(t.reset_support_wa_text || '').replace('{user}', _who || '-');
-   const _wa = _sup.whatsapp ? ('https://wa.me/' + _sup.whatsapp + '?text=' + encodeURIComponent(_waText)) : null; %>
+   const _wa = _sup.whatsapp ? ('https://wa.me/' + _sup.whatsapp + '?text=' + encodeURIComponent(_waText)) : null;
+   const _tel = _sup.phone ? ('tel:+' + _sup.phone) : null;
+   const _any = !!(_sup.telegramUrl || _wa || _sup.messengerUrl || _tel); %>
 <style nonce="<%= cspNonce %>">
   .rs-box { margin: 14px 0 4px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border-glass); background: var(--bg-card, rgba(255,255,255,.04)); }
   .rs-note { font-size: .84rem; line-height: 1.6; color: var(--text-muted); margin: 0; }
-  .rs-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
-  .rs-btn { flex: 1 1 140px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 12px;
-            border-radius: 12px; font-weight: 800; font-size: .9rem; text-decoration: none; color: #fff !important; -webkit-text-fill-color: #fff !important; }
+  .rs-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .rs-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 12px;
+            border-radius: 12px; font-weight: 800; font-size: .86rem; text-decoration: none; color: #fff !important; -webkit-text-fill-color: #fff !important; }
   .rs-btn i { font-size: 1.1rem; color: #fff !important; -webkit-text-fill-color: #fff !important; }
   .rs-tg { background: linear-gradient(135deg, #2AABEE, #1E88D0); box-shadow: 0 8px 18px -8px rgba(42,171,238,.7); }
   .rs-wa { background: linear-gradient(135deg, #25D366, #128C4A); box-shadow: 0 8px 18px -8px rgba(37,211,102,.7); }
+  .rs-ms { background: linear-gradient(135deg, #A033FF, #0084FF); box-shadow: 0 8px 18px -8px rgba(0,132,255,.7); }
+  .rs-call { background: linear-gradient(135deg, #F59E0B, #D97706); box-shadow: 0 8px 18px -8px rgba(245,158,11,.7); }
+  .rs-form { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-glass); }
+  .rs-form-title { font-weight: 800; font-size: .92rem; margin: 0 0 4px; color: var(--text-main); }
+  .rs-form textarea { width: 100%; min-height: 76px; resize: vertical; font: inherit; }
+  .rs-hp { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; overflow: hidden; }
+  .rs-send { width: 100%; justify-content: center; padding: 11px; margin-top: 8px; }
 </style>
 <div class="rs-box">
-  <%# বাটন থাকলেই "নিচের বাটনে চাপ দিন" — না থাকলে বিভ্রান্তিকর লেখা দেখানো হয় না %>
-  <p class="rs-note"><%= (_sup.telegramUrl || _wa) ? t.reset_support_note : t.reset_support_note_plain %></p>
-  <% if (_sup.telegramUrl || _wa) { %>
+  <p class="rs-note"><%= _any ? t.reset_support_note : t.reset_support_note_plain %></p>
+  <% if (_any) { %>
     <div class="rs-row">
-      <% if (_sup.telegramUrl) { %>
-        <a class="rs-btn rs-tg" href="<%= _sup.telegramUrl %>" target="_blank" rel="noopener noreferrer"><i class="fab fa-telegram"></i><%= t.reset_support_telegram %></a>
-      <% } %>
       <% if (_wa) { %>
         <a class="rs-btn rs-wa" href="<%= _wa %>" target="_blank" rel="noopener noreferrer"><i class="fab fa-whatsapp"></i><%= t.reset_support_whatsapp %></a>
       <% } %>
+      <% if (_sup.telegramUrl) { %>
+        <a class="rs-btn rs-tg" href="<%= _sup.telegramUrl %>" target="_blank" rel="noopener noreferrer"><i class="fab fa-telegram"></i><%= t.reset_support_telegram %></a>
+      <% } %>
+      <% if (_sup.messengerUrl) { %>
+        <a class="rs-btn rs-ms" href="<%= _sup.messengerUrl %>" target="_blank" rel="noopener noreferrer"><i class="fab fa-facebook-messenger"></i><%= t.reset_support_messenger %></a>
+      <% } %>
+      <% if (_tel) { %>
+        <a class="rs-btn rs-call" href="<%= _tel %>"><i class="fas fa-phone"></i><%= t.reset_support_call %></a>
+      <% } %>
     </div>
   <% } %>
+
+  <form class="rs-form" action="/forgot-password/message" method="POST" autocomplete="off">
+    <p class="rs-form-title"><%= t.reset_msg_title %></p>
+    <p class="rs-note"><%= t.reset_msg_hint %></p>
+    <div class="rs-hp" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off"></div>
+    <div class="form-group">
+      <label class="form-label" for="rs-identifier"><%= t.reset_identifier_label %></label>
+      <input type="text" id="rs-identifier" name="identifier" class="form-input" value="<%= locals.identifier || '' %>"
+             placeholder="<%= t.reset_identifier_placeholder %>" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required>
+    </div>
+    <textarea name="message" class="form-input" maxlength="300" required placeholder="<%= t.reset_msg_placeholder %>"></textarea>
+    <button type="submit" class="btn btn-primary rs-send"><i class="fas fa-paper-plane"></i> <%= t.reset_msg_send %></button>
+  </form>
 </div>
