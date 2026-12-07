@@ -119,6 +119,7 @@ async function fetchLobbyPage(query) {
 }
 
 router.get('/', async (req, res) => {
+  require('../services/casinoGameSync').selfHealSoon(); // ফাঁকা প্রোভাইডার থাকলে ব্যাকগ্রাউন্ডে sync
   try {
     const [{ games, page, hasMore }, cats, provs] = await Promise.all([
       fetchLobbyPage(req.query),
