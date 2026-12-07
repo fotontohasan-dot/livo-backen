@@ -22,6 +22,9 @@ const MIN = 60 * SEC;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
+// ব্যর্থ হলে Telegram (category 'games') — services/gameAlerts.js
+const GAME_JOBS = ['casino_game_sync', 'casino_game_sync_missing', 'live_transfer_resolver', 'live_bet_sync', 'dbg_transfer_resolver', 'dbg_bet_sync'];
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -307,6 +310,9 @@ function buildJobDefinitions() {
         const w = require('../workers/dbGamingSync');
         const bets = await w.syncBetRecords();
         if (bets.skipped) return 'DB Gaming প্রোভাইডার কনফিগার করা নেই — কিছু করা হয়নি';
+        for (const r of bets.results) {
+          if (r.error) require('./gameAlerts').alert('bet_sync_failed', r.provider, { error: r.error }, { key: `bet_sync:${r.provider}` });
+        }
         const fx = await w.applyBetEffects();
         return bets.results.map((r) => (r.error ? `${r.provider}: error ${r.error}` : r.skipped ? `${r.provider}: ${r.reason}` : `${r.provider}: ${r.fetched} records (${r.inserted} new)`)).join('; ') + `; effects ${fx.applied}`;
       }
@@ -497,6 +503,7 @@ async function executeJob(key, def, triggeredBy) {
 
   if (status === 'error') {
     message = `(${attempts}/${maxAttempts} বার চেষ্টার পরও ব্যর্থ) ${message}`;
+    if (GAME_JOBS.includes(key)) require('./gameAlerts').alert('job_failed', null, { job: key, error: message }, { key: `job:${key}` });
   }
 
   const finishedAt = new Date();

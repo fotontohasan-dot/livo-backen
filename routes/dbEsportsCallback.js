@@ -14,6 +14,7 @@
 
 const express = require('express');
 const esports = require('../services/dbGaming/esportsSeamless');
+const gameAlerts = require('../services/gameAlerts');
 
 const router = express.Router();
 router.use(express.text({ type: () => true, limit: '1mb' }));
@@ -32,6 +33,11 @@ async function handle(action, req, res) {
       message: ok ? undefined : response.message
     });
     if (ok) console.log(line); else console.warn(line);
+  }
+  if (response.status !== 'true') {
+    gameAlerts.callbackResult('db-esports', action, response.code, {
+      signCodes: [esports.CODES.SIGN], errorCodes: [esports.CODES.SYSTEM, esports.CODES.MERCHANT], ip: req.ip, message: response.message
+    });
   }
   res.status(200).json(response);
 }

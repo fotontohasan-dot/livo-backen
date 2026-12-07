@@ -140,6 +140,7 @@ async function syncProvider(adapter) {
       [logId, String(err.message).slice(0, 1000), added, updated]
     );
     console.error(`❌ [casinoSync] ${adapter.name} ব্যর্থ:`, err.message);
+    require('./gameAlerts').alert('sync_failed', adapter.name, { error: err.message });
     return { provider: adapter.name, status: 'failed', error: err.message, added, updated, removed };
   }
 }

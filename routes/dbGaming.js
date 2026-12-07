@@ -37,6 +37,8 @@ function sendError(res, err) {
   if (err instanceof dbGaming.DbgUserError) return res.status(err.status).json({ success: false, code: err.code, error: err.message });
   if (err instanceof dbGaming.DbgApiError) {
     console.error(`[db-gaming] ${err.message}`);
+    require('../services/gameAlerts').alert(['login', 'register', 'launch'].includes(err.op) ? 'launch_failed' : 'api_error',
+      err.provider, { op: err.op, error: `${err.code} ${err.providerMessage || ''}`.trim() });
     return res.status(502).json({ success: false, code: 'PROVIDER_ERROR', error: 'The game provider is not answering right now. Please try again shortly.' });
   }
   console.error('[db-gaming] route error:', err && err.message);

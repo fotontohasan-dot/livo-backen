@@ -302,6 +302,7 @@ async function status(p, c) {
     if (p.status === '1') {
       // provider thinks it succeeded but we never applied it → needs a human
       console.error(JSON.stringify({ svc: 'panda-wallet', alert: 'status-1-unknown-transfer', transferId }));
+      require('../gameAlerts').alert('money_mismatch', 'panda-sports', { reason: 'status=1 for a transfer we never saw', transferId }, { key: `mm:panda:${transferId}` });
       throw new CallbackError(CODES.NO_TRANSACTION, 'transact no. unexist');
     }
     return ok;
@@ -325,6 +326,7 @@ async function status(p, c) {
           await ctx.move(-reversed, 'casino_adjust', 'Panda Sports ব্যর্থ লেনদেন বাতিল');
           if (shortfall > 0) {
             console.error(JSON.stringify({ svc: 'panda-wallet', alert: 'credit-reversal-shortfall', transferId, userId, shortfall }));
+            require('../gameAlerts').alert('money_mismatch', 'panda-sports', { reason: 'credit reversal shortfall', transferId, userId, shortfall }, { key: `mm:panda:${transferId}` });
           }
         }
         await ctx.db.query('UPDATE provider_transactions SET status = $3 WHERE provider = $1 AND provider_tx_id = $2',

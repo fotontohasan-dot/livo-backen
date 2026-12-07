@@ -126,7 +126,10 @@ async function balanceChange(p, c) {
           else if (dir === 'credit') {
             reversed = Math.min(Number(orig.amount), bal);
             await move(-reversed, 'casino_adjust', 'জয় বাতিল');
-            if (reversed < Number(orig.amount)) console.error(JSON.stringify({ svc: 'slots-wallet', alert: 'cancel-shortfall', tradeId: ref, userId: player.user_id, shortfall: r2(Number(orig.amount) - reversed) }));
+            if (reversed < Number(orig.amount)) {
+              console.error(JSON.stringify({ svc: 'slots-wallet', alert: 'cancel-shortfall', tradeId: ref, userId: player.user_id, shortfall: r2(Number(orig.amount) - reversed) }));
+              require('../gameAlerts').alert('money_mismatch', 'db-slots', { reason: 'cancel shortfall', tradeId: ref, userId: player.user_id, shortfall: r2(Number(orig.amount) - reversed) }, { key: `mm:slots:${ref}` });
+            }
           }
           await db.query('UPDATE provider_transactions SET status = $3 WHERE provider = $1 AND provider_tx_id = $2', [PROVIDER, `sl:${ref}`, 'cancelled']);
         } else if (ref && !orig) {

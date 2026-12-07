@@ -240,6 +240,10 @@ router.get('/launch/:provider/:gameId', isAuth, async (req, res) => {
     });
   } catch (err) {
     console.error('game launch error:', err.message);
+    require('../services/gameAlerts').alert('launch_failed', provider, {
+      game: gameId, error: `${err.code || ''} ${err.providerMessage || err.message || ''}`.trim(),
+      user: req.session.user ? require('../services/gameAlerts').mask(req.session.user.username) : undefined
+    });
     req.flash('error', req.t('common_server_error_short'));
     res.redirect('/games');
   }
