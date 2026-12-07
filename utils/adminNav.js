@@ -37,6 +37,7 @@ const NAV = [
       { href: '/admin/kyc',                label: 'KYC', labelKey: 'admin_nav_item_kyc',               icon: 'fa-id-card',            active: 'kyc',                permission: 'kyc_view', badge: 'kyc' },
       { href: '/admin/user-roles',         label: 'User Roles', labelKey: 'admin_nav_item_user_roles',        icon: 'fa-user-tag',           active: 'user-roles',         permission: 'roles_manage' },
       { href: '/admin/login-history',      label: 'Login History', labelKey: 'admin_nav_item_login_history',     icon: 'fa-clock-rotate-left',  active: 'login-history',      permission: 'activity_log_view' },
+      { href: '/admin/password-resets',    label: 'Password Resets', labelKey: 'admin_nav_item_password_resets', icon: 'fa-key',                active: 'password-resets',    permission: 'users_view' },
       { href: '/admin/duplicate-accounts', label: 'Duplicate Accounts', labelKey: 'admin_nav_item_duplicate_accounts',icon: 'fa-clone',              active: 'duplicate-accounts', permission: 'bot_monitoring_manage' }
     ]
   },
