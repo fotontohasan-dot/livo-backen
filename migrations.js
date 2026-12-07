@@ -3039,6 +3039,32 @@ async function applyMigrations(pool) {
     // ==================== DB Gaming: Panda Sports / DB eSports / DB Slots (transfer wallet) ====================
     await require('./migrations/dbGaming').applyDbGamingMigrations(pool);
 
+    // ==================== অ্যাডমিন-মাধ্যমে পাসওয়ার্ড রিসেট কোড (services/passwordResetCodes.js) ====================
+    // code_hash: HMAC (যাচাই) · code_encrypted: AES-GCM (শুধু অ্যাডমিনকে দেখানোর জন্য)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS password_reset_requests (
+        id             SERIAL PRIMARY KEY,
+        user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        code_hash      TEXT NOT NULL,
+        code_encrypted TEXT NOT NULL,
+        status         VARCHAR(12) NOT NULL DEFAULT 'pending'
+                       CHECK (status IN ('pending','used','expired','locked','cancelled')),
+        attempts       SMALLINT NOT NULL DEFAULT 0,
+        requested_ip   VARCHAR(64),
+        requested_ua   VARCHAR(255),
+        expires_at     TIMESTAMPTZ NOT NULL,
+        created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        revealed_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        revealed_at    TIMESTAMPTZ,
+        used_at        TIMESTAMPTZ,
+        cancelled_by   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        cancelled_at   TIMESTAMPTZ
+      );`);
+    // একজন ইউজারের একসাথে একটাই সক্রিয় কোড
+    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_pwreset_user_pending ON password_reset_requests(user_id) WHERE status = 'pending';`);
+    await pool.query(`CREATE INDEX IF NOT EXISTS idx_pwreset_status_created ON password_reset_requests(status, created_at DESC);`);
+    console.log('✅ password_reset_requests ready');
+
     // ==================== Game provider credentials set from the admin panel (encrypted) ====================
     await pool.query(`
       CREATE TABLE IF NOT EXISTS provider_settings (

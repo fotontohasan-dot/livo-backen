@@ -4925,6 +4925,72 @@ router.get('/login-history', rbac.requirePermission('activity_log_view'), async 
   }
 });
 
+// ==================== PASSWORD RESETS (অ্যাডমিন-মাধ্যমে রিসেট কোড) ====================
+// ইউজার /forgot-password-এ অনুরোধ করলে কোড এখানে জমা হয়। অ্যাডমিন "কোড দেখুন" চাপলে কোডটা
+// দেখানো হয় (প্রতিবার audit-লগ), তারপর সাপোর্ট চ্যাট/ফোনে ইউজারকে দেন। দেখা: users_view;
+// কোড দেখা/বাতিল: users_edit। services/passwordResetCodes.js
+const resetCodes = require('../services/passwordResetCodes');
+
+async function renderPasswordResets(req, res, extra = {}) {
+  const status = typeof req.query.status === 'string' ? req.query.status : 'pending';
+  const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 100) : '';
+  const page = clampPage(req.query.page);
+  try {
+    const data = await resetCodes.listRequests({ status, q, page });
+    res.render('admin/password-resets', {
+      ...data, filters: { status, q }, ttlMinutes: resetCodes.ttlMinutes(),
+      canEdit: await rbac.hasPermission(req.session.user.id, 'users_edit'),
+      revealed: null, ...extra
+    });
+  } catch (err) {
+    console.error('Password resets page error:', err && err.stack ? err.stack : err);
+    res.render('admin/password-resets', {
+      loadError: true, rows: [], total: 0, page: 1, limit: 30, totalPages: 1,
+      filters: { status, q }, ttlMinutes: resetCodes.ttlMinutes(), canEdit: false, revealed: null
+    });
+  }
+}
+
+router.get('/password-resets', rbac.requirePermission('users_view'), (req, res) => renderPasswordResets(req, res));
+
+// POST + সরাসরি রেন্ডার (রিডাইরেক্ট নয়) — কোড শুধু এই রেসপন্সেই থাকে, সেশন/URL/লগে যায় না
+router.post('/password-resets/:id/reveal', rbac.requirePermission('users_edit'), async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const admin = req.session.user;
+  if (!Number.isInteger(id) || id <= 0) return renderPasswordResets(req, res, { actionError: 'not_pending' });
+  try {
+    const r = await resetCodes.revealCode(id, admin.id);
+    if (!r.ok) return renderPasswordResets(req, res, { actionError: r.reason });
+    await logAdminAction(admin.id, admin.username, 'PASSWORD_RESET_CODE_REVEALED',
+      `রিসেট কোড দেখা হয়েছে — ইউজার ${r.username} (#${r.userId}), অনুরোধ #${id}`, req.ip);
+    logAuditEvent({
+      req, actorType: 'admin', actorId: admin.id, actorUsername: admin.username,
+      action: 'PASSWORD_RESET_CODE_REVEALED', category: 'auth', status: 'success', riskLevel: 'high',
+      details: { requestId: id, targetUserId: r.userId, targetUsername: r.username }
+    }).catch(() => {});
+    res.set('Cache-Control', 'no-store');
+    return renderPasswordResets(req, res, { revealed: { id, code: r.code, username: r.username, expiresAt: r.expiresAt } });
+  } catch (err) {
+    console.error('Password reset reveal error:', err.message);
+    return renderPasswordResets(req, res, { actionError: 'failed' });
+  }
+});
+
+router.post('/password-resets/:id/cancel', rbac.requirePermission('users_edit'), async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const admin = req.session.user;
+  try {
+    const r = Number.isInteger(id) && id > 0 ? await resetCodes.cancelRequest(id, admin.id) : null;
+    if (r) {
+      await logAdminAction(admin.id, admin.username, 'PASSWORD_RESET_CODE_CANCELLED',
+        `রিসেট কোড বাতিল — ইউজার #${r.user_id}, অনুরোধ #${id}`, req.ip);
+    }
+  } catch (err) {
+    console.error('Password reset cancel error:', err.message);
+  }
+  res.redirect('/admin/password-resets');
+});
+
 // ==================== API KEY ম্যানেজমেন্ট ====================
 const crypto = require('crypto');
 

@@ -56,7 +56,10 @@ function loginAccountKey(req) {
 function resetAccountKey(req) {
   const b = req.body || {};
   if (req.params && req.params.token) return hashKey('tok', req.params.token);
-  const e = typeof b.email === 'string' ? normalizeEmail(b.email) : '';
+  // forgot-password / reset-password/code ফর্মে নতুন ফিল্ড `identifier` (username/ইমেইল/ফোন); পুরোনো `email`-ও চলে
+  const raw = typeof b.identifier === 'string' && b.identifier.trim() ? b.identifier
+    : (typeof b.email === 'string' ? b.email : '');
+  const e = raw ? (raw.includes('@') ? normalizeEmail(raw) : raw.trim().slice(0, 254)) : '';
   return e ? hashKey('acct', e) : ipKey(req);
 }
 

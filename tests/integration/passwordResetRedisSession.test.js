@@ -35,21 +35,6 @@ async function login(email, password) {
   return agent;
 }
 
-async function resetTokenFromQueue(email) {
-  for (let i = 0; i < 60; i++) {
-    const r = await pool.query(
-      `SELECT payload FROM job_queue WHERE type='email' AND payload->>'kind'='password_reset' AND payload->>'to'=$1 ORDER BY id DESC LIMIT 1`,
-      [email]
-    );
-    if (r.rows[0]) {
-      const p = typeof r.rows[0].payload === 'string' ? JSON.parse(r.rows[0].payload) : r.rows[0].payload;
-      const m = String(p.resetUrl || '').match(/\/reset-password\/([a-f0-9]+)/i);
-      if (m) return m[1];
-    }
-    await new Promise((res) => setTimeout(res, 50));
-  }
-  return null;
-}
 
 describe('password reset with the Redis session store active (real Redis + Postgres)', () => {
   let redis;
@@ -75,10 +60,14 @@ describe('password reset with the Redis session store active (real Redis + Postg
     for (const sid of sids) expect(await redis.exists(`${SESS_PREFIX}${sid}`)).toBe(1);
 
     // রিসেট ফ্লো (unauthenticated, আলাদা ক্লায়েন্ট)
-    const forgot = await getCsrfAgent('/forgot-password');
-    await forgot.agent.post('/forgot-password').type('form').send({ email, _csrf: forgot.token });
-    const token = await resetTokenFromQueue(email);
-    expect(token).toMatch(/^[a-f0-9]{64}$/);
+    // /forgot-password এখন ইমেইল পাঠায় না (অ্যাডমিন-কোড ফ্লো, services/passwordResetCodes.js);
+    // পুরোনো রিসেট-লিংক পথ এখনো চালু, তাই টোকেন সরাসরি DB-তে বসিয়ে সেই পথটা যাচাই করা হয়।
+    const { issueToken } = require('../../utils/tokens');
+    const { token, tokenHash } = issueToken();
+    await pool.query(
+      `UPDATE users SET reset_token = $1, reset_token_expiry = NOW() + INTERVAL '1 hour' WHERE id = $2`,
+      [tokenHash, userId]
+    );
     const page = await getCsrfAgent(`/reset-password/${token}`);
     const done = await page.agent.post(`/reset-password/${token}`).type('form')
       .send({ password: 'BrandNewPass456', confirmPassword: 'BrandNewPass456', _csrf: page.token });
