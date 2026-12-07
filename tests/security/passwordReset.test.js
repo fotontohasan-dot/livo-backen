@@ -38,49 +38,32 @@ async function registerUser(email, password) {
   return row.rows[0].id;
 }
 
-// forgot-password ফর্ম সাবমিট করে ইস্যু হওয়া আসল টোকেন আনে।
-//
-// আগে টোকেনটা সরাসরি `users.reset_token` থেকে পড়া হতো। এখন DB-তে শুধু
-// SHA-256 হ্যাশ থাকে (utils/tokens.js) — হ্যাশ থেকে টোকেন ফেরানো যায় না,
-// আর সেটাই উদ্দেশ্য: ডাটাবেস পড়তে পারলেও কেউ যেন রিসেট টোকেন না পায়।
-//
-// তাই টোকেন নেওয়া হয় ঠিক যেখান থেকে ব্যবহারকারী পায় — পাঠানো ইমেইল থেকে।
-// ইমেইল কিউতে (`job_queue`) যায় এবং তার payload-এ পুরো resetUrl থাকে।
-// এতে টেস্টটা বরং আরও বাস্তব হলো: ইউজার যে লিংকে ক্লিক করবে, সেটাই যাচাই হয়।
+// forgot-password এখন ইমেইল-লিংক পাঠায় না — অ্যাডমিন-মাধ্যমে কোড দেয়
+// (services/passwordResetCodes.js, tests/integration/adminResetCode.test.js)।
+// /reset-password/:token লিংক-পথটা এখনো আছে (অ্যাডমিন/পুরোনো লিংক), তাই তার
+// লাইফসাইকেল টেস্টে টোকেন সরাসরি বসানো হয় — ঠিক যেভাবে ইস্যু হতো: DB-তে শুধু
+// SHA-256 হ্যাশ (utils/tokens.js), মেয়াদ ১৫ মিনিট।
 async function requestReset(email) {
-  const { agent, token } = await getCsrfAgent('/forgot-password');
-  const res = await agent.post('/forgot-password').type('form').send({ email, _csrf: token });
-  expect(res.status).toBe(200);
-  return await latestResetTokenFromEmail(email);
+  const crypto = require('crypto');
+  const token = crypto.randomBytes(32).toString('hex');
+  await pool.query(
+    `UPDATE users SET reset_token = $1, reset_token_expiry = NOW() + INTERVAL '15 minutes' WHERE email = $2`,
+    [hashToken(token), email]
+  );
+  return token;
 }
 
-/** কিউ করা password_reset ইমেইলের payload থেকে টোকেন বের করে। */
-async function latestResetTokenFromEmail(email, { attempts = 40, delayMs = 50 } = {}) {
-  // routes/auth.js-এ sendQueuedEmail() fire-and-forget (.catch() দিয়ে ছেড়ে
-  // দেওয়া), তাই response ফেরার সময় job_queue row এখনো না-ও থাকতে পারে।
-  // একবার পড়লে batch run-এ (যেখানে event loop ব্যস্ত) সেটি null আসত, অথচ
-  // একা চালালে পাস করত। তাই সীমিত সময়ের জন্য poll করা হয় — blind retry নয়,
-  // বরং একটি asynchronous write-এর জন্য নির্ধারিত অপেক্ষা।
+/** forgot-password-এর পর কোড-অনুরোধ তৈরি হয়েছে কিনা (তৈরি fire-and-forget, তাই সীমিত poll)। */
+async function pendingCodeRequest(userId, { attempts = 40, delayMs = 50 } = {}) {
   for (let i = 0; i < attempts; i++) {
-    const found = await readResetTokenOnce(email);
-    if (found) return found;
-    await new Promise((r) => setTimeout(r, delayMs));
+    const r = await pool.query(
+      "SELECT id FROM password_reset_requests WHERE user_id = $1 AND status = 'pending' ORDER BY id DESC LIMIT 1",
+      [userId]
+    );
+    if (r.rows[0]) return r.rows[0].id;
+    await new Promise((res) => setTimeout(res, delayMs));
   }
   return null;
-}
-
-async function readResetTokenOnce(email) {
-  const jobs = await pool.query(
-    `SELECT payload FROM job_queue
-      WHERE type = 'email' AND payload->>'kind' = 'password_reset' AND payload->>'to' = $1
-      ORDER BY id DESC LIMIT 1`,
-    [email]
-  );
-  if (!jobs.rows[0]) return null;
-  const payload = typeof jobs.rows[0].payload === 'string'
-    ? JSON.parse(jobs.rows[0].payload) : jobs.rows[0].payload;
-  const match = String(payload.resetUrl || '').match(/\/reset-password\/([a-f0-9]+)/i);
-  return match ? match[1] : null;
 }
 
 describe('Password recovery — forgot-password form', () => {
@@ -95,7 +78,7 @@ describe('Password recovery — forgot-password form', () => {
   // পাস করতে পারত না — পাসওয়ার্ড রিসেট স্থায়ীভাবে অসম্ভব হয়ে যেত।
   test('সন্দেহজনক রিকোয়েস্টে CAPTCHA প্রশ্ন ও উত্তরের ইনপুট ফর্মেই দেখা যায়, এবং উত্তর দিলে রিসেট চলে', async () => {
     const email = uniqueEmail();
-    await registerUser(email, 'SecurePass123');
+    const userId = await registerUser(email, 'SecurePass123');
 
     const agent = wrapAgentWithIp(request.agent(app), fakeIp());
     const page = await agent.get('/forgot-password').set('User-Agent', BOT_UA);
@@ -119,8 +102,8 @@ describe('Password recovery — forgot-password form', () => {
       });
     expect(res.status).toBe(200);
 
-    // টোকেন ইস্যু fire-and-forget (routes/auth.js) — ফাইলের বাকি টেস্টের মতো একই poll-সহায়ক ব্যবহার।
-    expect(await latestResetTokenFromEmail(email)).toBeTruthy();
+    // কোড-অনুরোধ তৈরি fire-and-forget (routes/auth.js) — poll করে দেখা হয়
+    expect(await pendingCodeRequest(userId)).toBeTruthy();
   });
 
   test('অস্তিত্বহীন ইমেইলেও একই সফল রেসপন্স আসে (user enumeration protection)', async () => {
@@ -130,7 +113,7 @@ describe('Password recovery — forgot-password form', () => {
       .type('form')
       .send({ email: `${uniqueUsername('nobody')}@example.test`, _csrf: token });
     expect(res.status).toBe(200);
-    expect(res.text).toMatch(/রিসেট লিঙ্ক পাঠানো হয়েছে/);
+    expect(res.text).toMatch(/অনুরোধ জমা হয়েছে/);
   });
 });
 
