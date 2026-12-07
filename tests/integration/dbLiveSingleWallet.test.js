@@ -102,6 +102,25 @@ describe('envelope (通用API请求方式)', () => {
     expect(await coins(p.id)).toBe(100);
   });
 
+  test('DB_LIVE_SW_MD5_KEY set → callbacks signed and answered with the Single Wallet key, not the API key', async () => {
+    const SW = 'single-wallet-md5';
+    process.env.DB_LIVE_SW_MD5_KEY = SW;
+    api.reloadConfig();
+    try {
+      const p = await makePlayer(100);
+      const q = `{"loginName":"${p.loginName}","currency":"BDT","stoken":""}`;
+      // API key → refused
+      expect((await call('getBalance', q)).body.code).toBe(90001);
+      // Single Wallet key → accepted, response signed with the same key
+      const ok = await call('getBalance', q, { md5Key: SW });
+      expect(ok.body.code).toBe(200);
+      expect(ok.body.signature).toBe(md5(ok.body.data + SW));
+    } finally {
+      delete process.env.DB_LIVE_SW_MD5_KEY;
+      api.reloadConfig();
+    }
+  });
+
   test('error responses carry only code + message (no data, no signature)', async () => {
     const r = await call('getBalance', '{"loginName":"nobody_here","currency":"BDT","stoken":""}');
     expect(r.status).toBe(200);
