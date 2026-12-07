@@ -4937,16 +4937,25 @@ async function renderPasswordResets(req, res, extra = {}) {
   const page = clampPage(req.query.page);
   try {
     const data = await resetCodes.listRequests({ status, q, page });
+    const settingsRows = (await pool.query(
+      'SELECT key, value FROM site_settings WHERE key = ANY($1)',
+      [[resetCodes.SUPPORT_TELEGRAM_KEY, resetCodes.SUPPORT_WHATSAPP_KEY]]
+    )).rows;
+    const supportSettings = Object.fromEntries(settingsRows.map((r) => [r.key, r.value || '']));
     res.render('admin/password-resets', {
       ...data, filters: { status, q }, ttlMinutes: resetCodes.ttlMinutes(),
       canEdit: await rbac.hasPermission(req.session.user.id, 'users_edit'),
+      canEditSettings: await rbac.hasPermission(req.session.user.id, 'settings_edit'),
+      supportSettings,
+      supportSaved: req.query.support === 'saved', supportError: req.query.support === 'invalid',
       revealed: null, ...extra
     });
   } catch (err) {
     console.error('Password resets page error:', err && err.stack ? err.stack : err);
     res.render('admin/password-resets', {
       loadError: true, rows: [], total: 0, page: 1, limit: 30, totalPages: 1,
-      filters: { status, q }, ttlMinutes: resetCodes.ttlMinutes(), canEdit: false, revealed: null
+      filters: { status, q }, ttlMinutes: resetCodes.ttlMinutes(), canEdit: false, canEditSettings: false,
+      supportSettings: {}, revealed: null
     });
   }
 }
@@ -4969,10 +4978,48 @@ router.post('/password-resets/:id/reveal', rbac.requirePermission('users_edit'),
       details: { requestId: id, targetUserId: r.userId, targetUsername: r.username }
     }).catch(() => {});
     res.set('Cache-Control', 'no-store');
-    return renderPasswordResets(req, res, { revealed: { id, code: r.code, username: r.username, expiresAt: r.expiresAt } });
+    // ইউজারের রেজিস্টার করা নম্বরে এক-চাপে পাঠানোর লিংক (কোড শুধু এই রেসপন্সে থাকে)
+    let resetUrl = '/reset-password/code';
+    try { resetUrl = require('../utils/publicUrl').buildUrl(req, '/reset-password/code'); } catch (_) { /* আপেক্ষিক */ }
+    const msg = res.locals.t('admin_pwr_send_text')
+      .replace('{code}', r.code).replace('{n}', String(resetCodes.ttlMinutes()))
+      .replace('{url}', `${resetUrl}?u=${encodeURIComponent(r.username)}`);
+    return renderPasswordResets(req, res, {
+      revealed: {
+        id, code: r.code, username: r.username, phone: r.phone, expiresAt: r.expiresAt,
+        waUrl: resetCodes.waLink(resetCodes.toIntlPhone(r.phone), msg),
+        smsUrl: resetCodes.smsLink(r.phone, msg)
+      }
+    });
   } catch (err) {
     console.error('Password reset reveal error:', err.message);
     return renderPasswordResets(req, res, { actionError: 'failed' });
+  }
+});
+
+// লগআউট-অবস্থার ইউজারের জন্য সাপোর্ট যোগাযোগ (রিসেট পাতায় বাটন হিসেবে দেখায়)
+router.post('/password-resets/support', rbac.requirePermission('settings_edit'), async (req, res) => {
+  const admin = req.session.user;
+  const rawTg = typeof req.body.support_telegram_url === 'string' ? req.body.support_telegram_url.trim() : '';
+  const rawWa = typeof req.body.support_whatsapp === 'string' ? req.body.support_whatsapp.trim() : '';
+  const tg = rawTg ? resetCodes.normalizeTelegramUrl(rawTg) : '';
+  const wa = rawWa ? resetCodes.toIntlPhone(rawWa) : '';
+  if (tg === null || wa === null) return res.redirect('/admin/password-resets?support=invalid');
+  try {
+    for (const [key, value] of [[resetCodes.SUPPORT_TELEGRAM_KEY, tg], [resetCodes.SUPPORT_WHATSAPP_KEY, wa]]) {
+      await pool.query(
+        `INSERT INTO site_settings (key, value, updated_at) VALUES ($1, $2, NOW())
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+        [key, value]
+      );
+    }
+    await require('../services/settings').invalidateSettingsCache();
+    await logAdminAction(admin.id, admin.username, 'SUPPORT_CONTACT_UPDATED',
+      `সাপোর্ট যোগাযোগ: টেলিগ্রাম ${tg || '(খালি)'} · হোয়াটসঅ্যাপ ${wa || '(খালি)'}`, req.ip);
+    res.redirect('/admin/password-resets?support=saved');
+  } catch (err) {
+    console.error('Support contact save error:', err.message);
+    res.redirect('/admin/password-resets?support=invalid');
   }
 });
 
