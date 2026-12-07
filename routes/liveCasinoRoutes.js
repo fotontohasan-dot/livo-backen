@@ -75,6 +75,15 @@ const wrap = (fn) => async (req, res) => {
       // money call rejected by provider — tell the client the transfer outcome too
       return res.status(err.httpStatus || 400).json({ success: false, code: err.code, error: err.userMessage || err.message, transfer: err.transfer });
     }
+    // প্রোভাইডার/নেটওয়ার্ক/কনফিগ/সার্ভার সমস্যা → Telegram (services/gameAlerts.js)।
+    // ইউজারের নিজের ভুল (expose) আর অ্যাকাউন্ট/ব্যালেন্স/প্যারামিটার/রেট-লিমিট নয়।
+    const cat = err && err.info && err.info.category;
+    if (!(err && err.expose) && !['account', 'finance', 'param', 'rate_limit'].includes(cat)) {
+      const text = String((err && (err.providerMessage || err.message)) || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+      require('../services/gameAlerts').alert(/launch/.test(req.path) ? 'launch_failed' : 'api_error', 'db-live', {
+        path: req.path, method: err && err.method, error: `${(err && err.code) || ''} ${text}`.trim().slice(0, 200)
+      });
+    }
     sendLiveError(res, err);
   }
 };
