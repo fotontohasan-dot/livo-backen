@@ -96,6 +96,9 @@ if (!SESSION_SECRET) {
 
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
+// অ্যাডমিন ডিজাইন সিস্টেমের সার্ভার-সাইড সহায়ক (স্ট্যাটাস টোন, ৳ ফরম্যাট, sparkline,
+// গোপন মান মাস্ক) — views/admin/partials/ui/*.ejs ও অ্যাডমিন পেজগুলো ব্যবহার করে।
+app.locals.adminUi = require('./utils/adminUi');
 // ই-ওয়ালেট কলব্যাক (bKash/Nagad/Rocket/Upay): স্বাক্ষর যাচাইয়ের জন্য raw body লাগে,
 // তাই গ্লোবাল body parser-এর আগে মাউন্ট। সেশন/CSRF/কুকি এই রুটে প্রযোজ্য নয় (সার্ভার-টু-সার্ভার)
 // DB Live Casino single-wallet callbacks (MD5-signed JSON, server-to-server, raw body). Must come

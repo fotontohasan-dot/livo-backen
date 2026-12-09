@@ -1,0 +1,40 @@
+<%#
+  KPI কার্ড — লেবেল, বড় অঙ্ক, গতকালের তুলনায় বাড়া/কমা (↑↓ %), নিচে ৭ দিনের sparkline।
+  অঙ্ক পেজ খোলার সময় ৫০০ms-এ গুনে গুনে ওঠে (data-countup → admin-ui.js)।
+  locals:
+    kpiLabel   — লেবেল
+    kpiValue   — সংখ্যা
+    kpiFormat  — 'money' | 'int' | 'pct' (ডিফল্ট 'int')
+    kpiSub     — অঙ্কের নিচের ছোট লেখা (যেমন "১২টা অনুরোধ")
+    kpiDelta   — গতকালের তুলনায় % (null = তুলনা নেই)
+    kpiDeltaInvert — true হলে বাড়া খারাপ (যেমন উত্তোলন) — রং উল্টে যায়, তীর নয়
+    kpiSpark   — ৭ দিনের number[]
+    kpiIcon, kpiIconTone ('gold'|'success'|'danger'|'info')
+    kpiHero    — true হলে বড়, টিল গ্রেডিয়েন্ট সীমানা
+    kpiHref    — পুরো কার্ড লিংক
+-%>
+<%
+  const _fmt = locals.kpiFormat || 'int';
+  const _val = Number(locals.kpiValue) || 0;
+  const _display = _fmt === 'money' ? adminUi.formatMoney(_val) : _fmt === 'pct' ? adminUi.formatNumber(_val, 1) + '%' : adminUi.formatNumber(_val, 0);
+  const _d = (locals.kpiDelta === null || locals.kpiDelta === undefined || !isFinite(locals.kpiDelta)) ? null : Number(locals.kpiDelta);
+  let _dCls = 'flat', _arrow = '→';
+  if (_d !== null && Math.abs(_d) >= 0.05) {
+    const good = locals.kpiDeltaInvert ? _d < 0 : _d > 0;
+    _dCls = good ? 'up' : 'down';
+    _arrow = _d > 0 ? '↑' : '↓';
+  }
+-%>
+<div class="ui-card ui-kpi<%= locals.kpiHero ? ' ui-card--hero ui-kpi--hero' : '' %>">
+  <div class="ui-kpi__top">
+    <span class="ui-kpi__label"><%= kpiLabel %></span>
+    <% if (locals.kpiIcon) { %><span class="ui-kpi__icon<%= locals.kpiIconTone ? ' ui-kpi__icon--' + kpiIconTone : '' %>" aria-hidden="true"><i class="fas <%= kpiIcon %>"></i></span><% } %>
+  </div>
+  <div class="ui-kpi__value" data-countup="<%= _val %>" data-countup-format="<%= _fmt %>"><%= _display %></div>
+  <div class="ui-kpi__meta">
+    <% if (_d !== null) { %><span class="ui-kpi__delta ui-kpi__delta--<%= _dCls %>"><span aria-hidden="true"><%= _arrow %></span> <%= adminUi.formatNumber(Math.abs(_d), 1) %>%<span class="sr-only"> <%= _d >= 0 ? t('aui_delta_up') : t('aui_delta_down') %></span></span><span><%= t('aui_vs_yesterday') %></span><% } %>
+    <% if (locals.kpiSub) { %><span><%= kpiSub %></span><% } %>
+  </div>
+  <% if (locals.kpiSpark && kpiSpark.length > 1) { %><div class="ui-kpi__spark"><%- include('./sparkline', { sparkPoints: kpiSpark, sparkLabel: t('aui_spark_7d') + ': ' + kpiLabel, sparkTrend: 'brand' }) %></div><% } %>
+  <% if (locals.kpiHref) { %><a class="ui-kpi__link" href="<%= kpiHref %>" aria-label="<%= kpiLabel %>"></a><% } %>
+</div>

@@ -37,7 +37,10 @@ describe('adminUi — স্ট্যাটাস ব্যাজ কেন্�
   test('ব্যাজে সবসময় টেক্সট থাকে — শুধু রঙ দিয়ে অর্থ বোঝানো হয় না (a11y)', () => {
     const html = ui.statusBadge('approved');
     expect(html).toContain('approved');
-    expect(html).toMatch(/<span class="[^"]*">approved<\/span>/);
+    // বিন্দু + লেখা — বিন্দুটা aria-hidden, অর্থ বহন করে লেখা
+    expect(html).toMatch(/^<span class="ui-badge ui-badge--success">/);
+    expect(html).toMatch(/<span>approved<\/span><\/span>$/);
+    expect(html).toMatch(/ui-badge__dot" aria-hidden="true"/);
   });
 
   test('স্ট্যাটাস টেক্সট escape হয় — DB থেকে আসা মান দিয়ে XSS হয় না', () => {
@@ -147,9 +150,9 @@ describe('স্ট্যাটাস ব্যাজের রঙ পেজে 
     expect(offenders.map(f => path.basename(f))).toEqual([]);
   });
 
-  test('ব্যাজের canonical টোন adminUi-এর সংজ্ঞার সাথে মেলে', () => {
-    expect(ui.TONES.warning).toBe('bg-amber-100 text-amber-700');
-    expect(ui.TONES.success).toBe('bg-emerald-100 text-emerald-700');
-    expect(ui.TONES.danger).toBe('bg-red-100 text-red-700');
+  test('ব্যাজের canonical টোন adminUi-এর সংজ্ঞার সাথে মেলে (ডিজাইন সিস্টেমের ui-badge)', () => {
+    expect(ui.TONES.warning).toBe('ui-badge ui-badge--warning');
+    expect(ui.TONES.success).toBe('ui-badge ui-badge--success');
+    expect(ui.TONES.danger).toBe('ui-badge ui-badge--danger');
   });
 });

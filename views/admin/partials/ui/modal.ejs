@@ -1,0 +1,18 @@
+<%#
+  সার্ভারে রেন্ডার করা মডালের খোলস। খোলা/বন্ধ: data-ui-modal-open="<id>" /
+  data-ui-modal-close (public/js/admin-ui.js)। Esc ও পেছনে চাপলে বন্ধ হয়।
+  নিশ্চিতকরণের জন্য আলাদা মডাল লাগে না — AdminUI.confirm() নিজেই বানায়।
+  locals: modalId, modalTitle, modalText?, modalIcon?, modalTone ('danger'|'success')?,
+          modalBody (বিশ্বস্ত HTML), modalFoot (বিশ্বস্ত HTML), modalWide
+-%>
+<div class="ui-modal-overlay" id="<%= modalId %>" data-ui-modal hidden>
+  <div class="ui-modal<%= locals.modalWide ? ' ui-modal--wide' : '' %>" role="dialog" aria-modal="true" aria-labelledby="<%= modalId %>-title">
+    <div class="ui-modal__head">
+      <% if (locals.modalIcon) { %><span class="ui-modal__icon<%= locals.modalTone ? ' ui-modal__icon--' + modalTone : '' %>" aria-hidden="true"><i class="fas <%= modalIcon %>"></i></span><% } %>
+      <div class="u-grow"><h2 class="ui-modal__title" id="<%= modalId %>-title"><%= modalTitle %></h2><% if (locals.modalText) { %><p class="ui-modal__text"><%= modalText %></p><% } %></div>
+      <button type="button" class="ui-modal__close" data-ui-modal-close aria-label="<%= t('aui_close') %>"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+    </div>
+    <div class="ui-modal__body"><%- locals.modalBody || '' %></div>
+    <% if (locals.modalFoot) { %><div class="ui-modal__foot"><%- modalFoot %></div><% } %>
+  </div>
+</div>
