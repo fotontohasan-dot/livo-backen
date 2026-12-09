@@ -851,16 +851,36 @@ router.get('/admin/summary', rbac.requirePermission('reports_view'), async (req,
   }
 });
 
+// অ্যাডমিন রিডিজাইন: পেজের ট্যাব (ডিপোজিট · উত্তোলন) URL-এর ?tab= দিয়ে, তাই প্রতিটা
+// ট্যাব শুধু নিজের ধরনের অনুরোধ আনে। অপেক্ষমাণগুলো আগে, তারপর সাম্প্রতিক নিষ্পন্ন।
+// ?format=json — নতুন অনুরোধ এলে পেজ রিফ্রেশ ছাড়াই কার্ড যোগ করার জন্য (একই permission)।
+const PAYMENT_LIST_COLS = `pr.id, pr.user_id, pr.type, pr.method, pr.amount, pr.transaction_id, pr.account_number,
+  pr.status, pr.created_at, u.username, u.avatar`;
+function paymentTab(req) { return req.query.tab === 'withdraw' ? 'withdraw' : 'deposit'; }
+
 router.get('/admin/payments', rbac.requirePermission('payments_view'), async (req, res) => {
+  const tab = paymentTab(req);
   try {
     // আনবাউন্ডেড কোয়েরি ছিল — এখন সাম্প্রতিক ২,০০০টায় সীমাবদ্ধ (মেমরি/লেটেন্সি নিরাপত্তা)।
     const result = await pool.query(
-      `SELECT pr.*, u.username FROM payment_requests pr JOIN users u ON pr.user_id = u.id ORDER BY pr.created_at DESC LIMIT 2000`
+      `SELECT ${PAYMENT_LIST_COLS} FROM payment_requests pr JOIN users u ON pr.user_id = u.id
+        WHERE pr.type = $1
+        ORDER BY (pr.status = 'pending') DESC, pr.created_at DESC LIMIT 2000`,
+      [tab]
     );
-    res.render('payment/admin', { user: req.session.user, requests: result.rows });
+    if (req.query.format === 'json') {
+      return res.json({ success: true, tab, requests: result.rows.filter((r) => r.status === 'pending').slice(0, 200) });
+    }
+    const counts = await pool.query(
+      `SELECT type, COUNT(*)::int AS c FROM payment_requests WHERE status = 'pending' GROUP BY type`
+    );
+    const pending = { deposit: 0, withdraw: 0 };
+    counts.rows.forEach((r) => { pending[r.type] = r.c; });
+    res.render('payment/admin', { user: req.session.user, requests: result.rows, tab, pending });
   } catch (err) {
     console.error('admin payments load error:', err.message);
-    res.render('payment/admin', { user: req.session.user, requests: [], loadError: true });
+    if (req.query.format === 'json') return res.status(500).json({ success: false, requests: [] });
+    res.render('payment/admin', { user: req.session.user, requests: [], tab, pending: { deposit: 0, withdraw: 0 }, loadError: true });
   }
 });
 
@@ -1006,7 +1026,7 @@ router.post('/admin/approve/:id', requireAdmin, async (req, res) => {
     details: { requestId: id, userId: result.request.user_id, type: result.request.type, amount: result.request.amount }
   }).catch((e) => console.error('audit log error:', e.message));
   req.flash('success', req.t('payment_approved'));
-  res.redirect('/payment/admin/payments');
+  res.redirect('/payment/admin/payments?tab=' + (result.request.type === 'withdraw' ? 'withdraw' : 'deposit'));
 });
 
 router.post('/admin/reject/:id', requireAdmin, async (req, res) => {
@@ -1028,11 +1048,18 @@ router.post('/admin/reject/:id', requireAdmin, async (req, res) => {
     action: 'PAYMENT_REJECTED',
     category: 'financial',
     riskLevel: 'medium',
-    details: { requestId: id, userId: result.request.user_id, type: result.request.type, amount: result.request.amount }
+    // বাতিলের কারণ (অ্যাডমিন রিডিজাইন: বাতিল করলে কারণ লেখার ছোট ঘর) — শুধু অডিট লগে
+    details: { requestId: id, userId: result.request.user_id, type: result.request.type, amount: result.request.amount, reason: rejectReason(req.body) }
   }).catch((e) => console.error('audit log error:', e.message));
   req.flash('error', req.t('payment_rejected'));
-  res.redirect('/payment/admin/payments');
+  res.redirect('/payment/admin/payments?tab=' + (result.request.type === 'withdraw' ? 'withdraw' : 'deposit'));
 });
+
+// বাতিলের কারণ — ঐচ্ছিক, ৫০০ অক্ষরে কাটা, নিয়ন্ত্রণ-অক্ষর বাদ।
+function rejectReason(body) {
+  const r = body && typeof body.reason === 'string' ? body.reason : '';
+  return r.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 500) || null;
+}
 
 // --- বাল্ক অ্যাকশন — single approve/reject-এর concurrency-safe ফাংশনগুলোই
 // পুনরায় ব্যবহার করে, যাতে ক্রেডিট-লজিক দুই জায়গায় আলাদাভাবে না লেখা হয়। ---
@@ -1081,7 +1108,8 @@ router.post('/admin/payments/bulk-reject', rbac.requirePermission('payments_reje
   }
   const succeeded = results.filter((r) => r.success).length;
   const failed = results.length - succeeded;
-  await logBulkPaymentAction(req, 'BULK_PAYMENT_REJECT', 'বাল্ক পেমেন্ট বাতিল', succeeded, failed, cleanIds);
+  const reason = rejectReason(req.body);
+  await logBulkPaymentAction(req, 'BULK_PAYMENT_REJECT', 'বাল্ক পেমেন্ট বাতিল' + (reason ? ` (কারণ: ${reason})` : ''), succeeded, failed, cleanIds);
   res.json({ success: true, total: cleanIds.length, succeeded, failed, results });
 });
 

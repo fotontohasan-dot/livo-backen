@@ -78,35 +78,34 @@ describe('payment/admin.ejs — ইনলাইন কোড সরানো হ
     expect(view).not.toMatch(/<script>/);
   });
 
-  test('ডেটা JSON ব্লকে, স্ক্রিপ্ট বাইরের ফাইলে', () => {
-    expect(view).toMatch(/<script type="application\/json" id="paymentRequests">/);
+  test('কনফিগ JSON ব্লকে, স্ক্রিপ্ট বাইরের ফাইলে', () => {
+    expect(view).toMatch(/<script type="application\/json" id="apay-config">/);
     expect(view).toMatch(/<script src="\/js\/payment-admin\.js"><\/script>/);
-    expect(js).toContain("readJsonBlock('paymentRequests')");
+    expect(js).toContain("getElementById('apay-config')");
     expect(js).not.toMatch(/<%[=-]/);
   });
 
-  test('ট্যাব, বাল্ক ও সিলেক্ট-অল hook আছে', () => {
-    expect(count(view, /data-pay-tab=/g)).toBe(2);
-    expect(count(view, /data-pay-bulk=/g)).toBe(2);
-    expect(count(view, /data-pay-clear/g)).toBe(1);
-    expect(count(view, /pay-select-all/g)).toBe(2);
-    ['[data-pay-tab]', '[data-pay-bulk]', '[data-pay-clear]', '.pay-select-all']
+  test('কার্ডে অনুমোদন/বাতিল, বাল্ক, ফিল্টার hook আছে', () => {
+    expect(view).toMatch(/data-apay-approve/);
+    expect(view).toMatch(/data-apay-reject/);
+    expect(count(view, /data-apay-bulk="/g)).toBe(3);
+    expect(count(view, /data-apay-filter="/g)).toBe(4);
+    ['[data-apay-approve]', '[data-apay-reject]', '[data-apay-bulk]', '[data-apay-filter]', '[data-apay-select]']
       .forEach((sel) => expect(js).toContain(sel));
   });
 
-  test('রানটাইমে তৈরি সারির কন্ট্রোল ডেলিগেশনে ধরা হয়', () => {
-    // renderRows() প্রতিবার নতুন করে সারি বানায়। আগে ওখানেই
-    // ইনলাইন হ্যান্ডলার স্ট্রিং জোড়া দেওয়া হত; এখন ডকুমেন্ট-লেভেল লিসেনার।
+  test('রানটাইমে তৈরি কার্ড DOM API দিয়ে, ডেলিগেশনে ধরা হয় — innerHTML/ইনলাইন হ্যান্ডলার নয়', () => {
     expect(js).not.toMatch(/\son(?:click|change|submit)=\\?["']/);
-    expect(js).toMatch(/document\.addEventListener\('change'/);
-    expect(js).toMatch(/document\.addEventListener\('submit'/);
-    expect(js).toMatch(/classList\.contains\('pay-row-check'\)/);
-    expect(js).toMatch(/form\[data-confirm\]/);
+    expect(js).not.toMatch(/\.innerHTML\s*=/);
+    expect(js).toMatch(/doc\.addEventListener\('submit'/);
+    expect(js).toMatch(/list\.addEventListener\('change'/);
   });
 
-  test('বাল্ক অ্যাকশনের নিশ্চিতকরণ ও খালি-নির্বাচন গার্ড টিকে আছে', () => {
-    expect(js).toMatch(/if \(ids\.length === 0\) return;/);
-    expect(js).toMatch(/window\.confirm\(|confirm\(/);
+  test('নিশ্চিতকরণ মডালে — alert()/confirm() নয়; বাল্কে খালি-নির্বাচন গার্ড', () => {
+    expect(js).not.toMatch(/(?<![.\w])(alert|confirm)\(|window\.(alert|confirm)\(/);
+    expect(js).toMatch(/UI\.confirm\(/);
+    expect(js).toMatch(/UI\.ask\(/);
+    expect(js).toMatch(/if \(!st\.sel\.length \|\| !UI\) return;/);
   });
 
   test('eval / new Function নেই', () => {

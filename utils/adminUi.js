@@ -190,6 +190,15 @@ function relTime(date, t) {
   return d.toISOString().slice(0, 10);
 }
 
+/** Postgres `date` (JS Date, স্থানীয় মধ্যরাত) বা 'YYYY-MM-DD…' → 'YYYY-MM-DD'। */
+function isoDay(v) {
+  if (v instanceof Date && !isNaN(v.getTime())) {
+    return v.getFullYear() + '-' + String(v.getMonth() + 1).padStart(2, '0') + '-' + String(v.getDate()).padStart(2, '0');
+  }
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v || ''));
+  return m ? m[1] : '';
+}
+
 function isoTime(date) {
   const d = date instanceof Date ? date : new Date(date);
   return isNaN(d.getTime()) ? '' : d.toISOString();
@@ -228,5 +237,5 @@ function attrs(obj) {
 module.exports = {
   TONES, STATUS_TONE, STATUS_LABEL_KEY, toneFor, badgeClass, statusBadge, statusLabel, emptyState, escapeHtml,
   MINUS, formatNumber, formatMoney, moneyHtml, directionFor, pctDelta,
-  sparkPaths, relTime, isoTime, initials, maskSecret, attrs
+  sparkPaths, relTime, isoTime, isoDay, initials, maskSecret, attrs
 };

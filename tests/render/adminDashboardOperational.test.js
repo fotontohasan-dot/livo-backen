@@ -40,7 +40,10 @@ describe('অ্যাডমিন ড্যাশবোর্ড — পরি�
   let admin;
   beforeAll(async () => { admin = await makeAdminAgent(); });
 
-  test('পেন্ডিং KYC সংখ্যা আসল DB সংখ্যার সাথে মেলে (আগে সবসময় ০ দেখাত)', async () => {
+  const bn = require('../../locales/bn.json');
+  const fmt = (n) => Number(n).toLocaleString('en-US');
+
+  test('পেন্ডিং KYC সংখ্যা আসল DB সংখ্যার সাথে মেলে (Action Center)', async () => {
     await pool.query(
       "INSERT INTO kyc_requests (user_id, full_name, status) VALUES ($1,'Dash Test','pending')",
       [admin.userId]);
@@ -50,9 +53,8 @@ describe('অ্যাডমিন ড্যাশবোর্ড — পরি�
 
     const res = await admin.agent.get('/admin');
     expect(res.status).toBe(200);
-    const shown = res.text.match(/Review Pending KYC \((\d+)\)/);
-    expect(shown).not.toBeNull();
-    expect(parseInt(shown[1], 10)).toBe(actual);
+    expect(res.text).toContain(bn.adash_ac_kyc.replace('{n}', fmt(actual)));
+    expect(res.text).toContain('href="/admin/kyc"');
   });
 
   test('লাইফটাইম ডিপোজিট শূন্য নয় যখন অনুমোদিত ডিপোজিট আছে', async () => {
@@ -64,83 +66,74 @@ describe('অ্যাডমিন ড্যাশবোর্ড — পরি�
     expect(total).toBeGreaterThan(0);
 
     const res = await admin.agent.get('/admin');
-    // থাউজেন্ড সেপারেটরসহ রেন্ডার হয়; শুধু যাচাই করা হচ্ছে যে ৳0 নয়।
-    const expected = total.toLocaleString('en-US');
-    expect(res.text).toContain(expected);
+    expect(res.text).toContain(bn.adash_kpi_lifetime.replace('{v}', '৳' + fmt(total)));
   });
 
-  test('pending_total তিনটা কিউয়ের যোগফল', async () => {
+  test('Action Center-এ ডিপোজিট ও উত্তোলনের অপেক্ষমাণ সংখ্যা DB-র সাথে মেলে', async () => {
+    await pool.query(
+      "INSERT INTO payment_requests (user_id, type, amount, status) VALUES ($1,'withdraw',300,'pending'), ($1,'deposit',400,'pending')",
+      [admin.userId]);
     const res = await admin.agent.get('/admin');
-    const [d, w, k] = await Promise.all([
+    const [d, w] = await Promise.all([
       pool.query("SELECT COUNT(*)::int c FROM payment_requests WHERE type='deposit' AND status='pending'"),
-      pool.query("SELECT COUNT(*)::int c FROM payment_requests WHERE type='withdraw' AND status='pending'"),
-      pool.query("SELECT COUNT(*)::int c FROM kyc_requests WHERE status='pending'")
+      pool.query("SELECT COUNT(*)::int c FROM payment_requests WHERE type='withdraw' AND status='pending'")
     ]);
-    const sum = d.rows[0].c + w.rows[0].c + k.rows[0].c;
-    const m = res.text.match(/Pending Actions[\s\S]{0,200}?metric-value text-orange-600 mt-2">(\d+)</);
-    expect(m).not.toBeNull();
-    expect(parseInt(m[1], 10)).toBe(sum);
+    expect(res.text).toContain(bn.adash_ac_deposits.replace('{n}', fmt(d.rows[0].c)));
+    expect(res.text).toContain(bn.adash_ac_withdrawals.replace('{n}', fmt(w.rows[0].c)));
   });
 });
 
-describe('অ্যাডমিন ড্যাশবোর্ড — অপারেশনাল ওভারভিউ (Phase 6)', () => {
+describe('অ্যাডমিন ড্যাশবোর্ড — তিন প্রশ্নের উত্তর (রিডিজাইন)', () => {
   let admin, html;
+  const bn = require('../../locales/bn.json');
   beforeAll(async () => {
     admin = await makeAdminAgent();
     html = (await admin.agent.get('/admin')).text;
   });
 
-  test('প্রায়োরিটি কিউ সেকশন আছে', () => {
-    expect(html).toMatch(/priority-heading/);
-    expect(html).toContain(require('../../locales/bn.json').admin_dash_needs_attention);
+  test('শুভেচ্ছা লাইন ও তারিখ বাছাই (আজ, ৭ দিন, ৩০ দিন, নিজের মতো)', () => {
+    expect(html).toMatch(/id="adash-greet"/);
+    for (const k of ['aui_range_today', 'aui_range_7d', 'aui_range_30d', 'adash_range_custom']) expect(html).toContain(bn[k]);
   });
 
-  test('পাঁচটা প্রায়োরিটি কিউয়ের প্রতিটাই আছে ও সঠিক গন্তব্যে যায়', () => {
-    const bn = require('../../locales/bn.json');
-    for (const [key, href] of [
-      ['admin_dash_pending_deposits', '/payment/admin/payments'],
-      ['admin_dash_pending_withdrawals', '/admin/withdrawals'],
-      ['admin_dash_pending_kyc', '/admin/kyc'],
-      ['admin_dash_unread_support', '/chat/admin'],
-      ['admin_dash_fraud_alerts', '/admin/fraud-monitoring']
-    ]) {
-      expect(html).toContain(bn[key]);
-      expect(html).toContain(`href="${href}"`);
-    }
+  test('৪টা KPI — লাভ (বড়, গ্রেডিয়েন্ট সীমানা), ডিপোজিট, উত্তোলন, সক্রিয় ইউজার', () => {
+    for (const k of ['adash_kpi_profit', 'adash_kpi_deposit', 'adash_kpi_withdraw', 'adash_kpi_active']) expect(html).toContain(bn[k]);
+    expect(html).toMatch(/ui-card ui-kpi ui-card--hero ui-kpi--hero[\s\S]*?আজকের লাভ\/ক্ষতি/);
+    expect((html.match(/data-countup=/g) || []).length).toBe(4);
   });
 
-  test('সিস্টেম হেলথ সেকশনে সব উপাদান আছে', () => {
-    expect(html).toMatch(/health-heading/);
-    // লেবেলগুলো এখন লোকালাইজড (Phase 10) — হার্ডকোড ইংরেজি নয়, locale থেকে আসে।
-    // ডিফল্ট ভাষা বাংলা, তাই bn.json-এর মানই প্রত্যাশিত।
-    const bn = require('../../locales/bn.json');
-    for (const key of ['admin_dash_hc_database', 'admin_dash_hc_redis', 'admin_dash_hc_queue',
-                       'admin_dash_hc_cron', 'admin_dash_hc_backup']) {
-      expect(html).toContain(bn[key]);
-    }
+  test('বড় চার্ট (ডিপোজিট বনাম উত্তোলন + নিট) আর নতুন ইউজারের চার্ট; Chart.js নিজেদের সার্ভার থেকে', () => {
+    expect(html).toContain('id="adash-revenue"');
+    expect(html).toContain('id="adash-users"');
+    expect(html).toMatch(/<script src="\/js\/vendor\/chart\.umd\.min\.js(\?v=[^"]*)?"><\/script>/);
+    const data = JSON.parse(html.match(/id="adash-chart-data">([\s\S]*?)<\/script>/)[1]);
+    expect(data.days.length).toBe(30);
+    expect(data.days.every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))).toBe(true);
   });
 
-  test('Quick Actions-এ Feature Management আছে', () => {
-    const bn = require('../../locales/bn.json');
-    expect(html).toContain(bn.admin_ff_title);
-    expect(html).toContain('href="/admin/features"');
+  test('সর্বশেষ লেনদেন আর ঝুঁকির সারাংশ (উচ্চ/মাঝারি/নিম্ন)', () => {
+    expect(html).toContain('id="adash-recent"');
+    for (const k of ['adash_risk_fraud', 'adash_risk_dup', 'adash_risk_high', 'adash_risk_medium', 'adash_risk_low']) expect(html).toContain(bn[k]);
   });
 
-  test('অবস্থা শুধু রঙে নয়, টেক্সটেও বোঝানো হয় (a11y)', () => {
-    // সিস্টেম হেলথে প্রতিটা অবস্থার পাশে পাঠযোগ্য লেবেল থাকে
-    const bn = require('../../locales/bn.json');
-    const connectivity = [bn.admin_dash_st_connected, bn.admin_dash_st_disconnected, bn.admin_dash_st_inactive];
-    expect(connectivity.some(v => html.includes(v))).toBe(true);
-    const queueState = [bn.admin_dash_st_running, bn.admin_dash_st_stopped, bn.admin_dash_st_view_schedule];
-    expect(queueState.some(v => html.includes(v))).toBe(true);
+  test('সিস্টেম স্ট্রিপে সব উপাদান, অবস্থা শুধু রঙে নয় — লেখাতেও', () => {
+    for (const k of ['ash_comp_server', 'ash_comp_database', 'ash_comp_redis', 'ash_comp_queue', 'ash_comp_backup']) expect(html).toContain(bn[k]);
+    const states = [bn.ash_status_ok, bn.ash_status_warn, bn.ash_status_down, bn.ash_status_unknown];
+    expect(states.some((v) => html.includes(v))).toBe(true);
+    expect(html).toMatch(/class="ui-dot ui-dot--(ok|warn|down|unknown)"/);
   });
 
-  test('প্রায়োরিটি কিউয়ের প্রতিটা লিংক আসল রুটে যায় — কোনো ডেড লিংক নেই', async () => {
-    for (const href of ['/payment/admin/payments', '/admin/withdrawals', '/admin/kyc',
-                        '/chat/admin', '/admin/fraud-monitoring', '/admin/features']) {
+  test('কোনো হেক্স কোড বা inline style নেই', () => {
+    const main = html.slice(html.indexOf('id="adm-content"'), html.indexOf('</main>'));
+    expect(main).not.toMatch(/\sstyle=/);
+    expect(main.replace(/<script[\s\S]*?<\/script>/g, '')).not.toMatch(/#[0-9a-fA-F]{6}\b/);
+  });
+
+  test('Action Center-এর প্রতিটা লিংক আসল রুটে যায় — কোনো ডেড লিংক নেই', async () => {
+    for (const href of ['/payment/admin/payments?tab=deposit', '/payment/admin/payments?tab=withdraw', '/admin/kyc',
+                        '/admin/support', '/admin/games/providers', '/admin/fraud-monitoring']) {
       const r = await admin.agent.get(href);
-      expect(r.status).not.toBe(404);
-      expect(r.status).not.toBe(500);
+      expect(r.status).toBe(200);
     }
   });
 });

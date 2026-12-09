@@ -1,191 +1,232 @@
-// views/payment/admin.ejs-এর আচরণ। আগে একটা ইনলাইন <script> ব্লক আর ৯টা
-// ইনলাইন হ্যান্ডলার ছিল — যার দুটো (সারির চেকবক্স আর বাতিল ফর্মের confirm)
-// টেমপ্লেটে নয়, renderRows() রানটাইমে HTML স্ট্রিং জোড়া দিয়ে বানাত।
+// views/payment/admin.ejs — পেমেন্ট অনুমোদনের আচরণ।
 //
-// সারির কন্ট্রোলগুলো প্রতিবার নতুন করে তৈরি হয়, তাই ওদের জন্য
-// addEventListener প্রতি-এলিমেন্টে না বসিয়ে ডকুমেন্ট-লেভেল ডেলিগেশন ব্যবহার
-// করা হয়েছে — নাহলে প্রতিটা re-render-এর পরে আবার bind করতে হত, আর একটা
-// ভুলে গেলে চেকবক্স নীরবে কাজ করা বন্ধ করত।
+//   • অনুমোদন: মডালে ইউজার, পরিমাণ, মেথড, TrxID দেখিয়ে নিশ্চিত করা (alert/confirm নয়)
+//   • বাতিল: কারণ লেখার ছোট ঘর (AdminUI.ask) — কারণ ফর্মের `reason` ঘরে যায়
+//   • একসাথে কয়েকটা: বেছে নিলে নিচে বার; নিশ্চিতকরণে সংখ্যা আর মোট পরিমাণ
+//   • স্ট্যাটাস চিপ (অপেক্ষায়/অনুমোদিত/বাতিল/সব) আর ইউজার/TrxID খোঁজা
+//   • নতুন অনুরোধ: পেজ রিফ্রেশ ছাড়াই উপরে যোগ হয়, হালকা ঝলকসহ
+//     (socket অ্যালার্ট এলে বা ২০ সেকেন্ড পরপর ?format=json থেকে)
 //
-// রিকোয়েস্টের ডেটা <script type="application/json"> ব্লক থেকে আসে।
-//
-// docs/CSP.md, ধাপ ২।
+// সার্ভারের মান আসে <script type="application/json" id="apay-config"> থেকে; CSP-তে
+// কোনো ইনলাইন কোড নেই। নতুন কার্ড DOM API দিয়ে বানানো হয় — ইউজারের নাম/TrxID
+// কখনো innerHTML-এ যায় না।
 
 (function () {
   'use strict';
+  var doc = document;
+  var cfg = {};
+  try { cfg = JSON.parse((doc.getElementById('apay-config') || {}).textContent || '{}'); } catch (e) { cfg = {}; }
+  var L = cfg.i18n || {};
+  var list = doc.getElementById('apay-list');
+  if (!list) return;
+  var UI = window.AdminUI;
+  var filter = 'pending';
+  var query = '';
 
-  var allRequests = [];
+  function money(n) { return UI ? UI.money(n, cfg.dir) : String(n); }
+  function cards() { return Array.prototype.slice.call(list.querySelectorAll('.apay-card')); }
 
-  function readJsonBlock(id) {
-    var el = document.getElementById(id);
-    if (!el) return null;
-    try { return JSON.parse(el.textContent); } catch (e) { return null; }
+  // ------------------------------ ফিল্টার ও খোঁজা ------------------------------
+  function apply() {
+    var shown = 0;
+    cards().forEach(function (c) {
+      var okS = !filter || c.getAttribute('data-status') === filter;
+      var okQ = !query || (c.getAttribute('data-search') || '').indexOf(query) !== -1;
+      c.hidden = !(okS && okQ);
+      if (!c.hidden) shown++;
+    });
+    var empty = doc.getElementById('apay-empty');
+    if (empty) empty.hidden = shown > 0;
+    var pc = doc.getElementById('apay-count-pending');
+    if (pc) pc.textContent = String(cards().filter(function (c) { return c.getAttribute('data-status') === 'pending'; }).length);
   }
+  doc.querySelectorAll('[data-apay-filter]').forEach(function (chip) {
+    chip.addEventListener('click', function () {
+      filter = chip.getAttribute('data-apay-filter');
+      doc.querySelectorAll('[data-apay-filter]').forEach(function (o) {
+        var on = o === chip;
+        o.classList.toggle('is-active', on);
+        o.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      apply();
+    });
+  });
+  var q = doc.getElementById('apay-q');
+  if (q) q.addEventListener('input', function () { query = (q.value || '').trim().toLowerCase(); apply(); });
 
-  function escHtml(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+  // ------------------------------ একক অনুমোদন / বাতিল ------------------------------
+  function detailsOf(card) {
+    var out = [
+      { label: L.user, value: card.getAttribute('data-user') },
+      { label: L.amount, value: money(card.getAttribute('data-amount')), amount: true }
+    ];
+    var trx = card.querySelector('[data-copy]');
+    if (trx) out.push({ label: L.trx, value: trx.getAttribute('data-copy') });
+    return out;
   }
-
-  function statusBadge(status) {
-    if (status === 'pending') return '<span class="badge badge-amber">পেন্ডিং</span>';
-    if (status === 'approved') return '<span class="badge badge-green">অনুমোদিত</span>';
-    return '<span class="badge badge-red">বাতিল</span>';
-  }
-
-  function renderRows(type, tableId, stripId, countId) {
-    const rows = allRequests.filter(r => r.type === type);
-    const pending = rows.filter(r => r.status === 'pending');
-    document.getElementById(countId).textContent = pending.length;
-
-    document.getElementById(stripId).innerHTML = pending.length > 0
-      ? '<div class="pending-strip"><i class="fas fa-bell"></i> ' + pending.length + 'টি নতুন পেন্ডিং রিকোয়েস্ট অপেক্ষমাণ</div>'
-      : '';
-
-    const tbody = document.querySelector('#' + tableId + ' tbody');
-    if (rows.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="9"><div class="empty-state">কোনো রিকোয়েস্ট নেই</div></td></tr>';
-      return;
+  doc.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form.matches) return;
+    var approve = form.matches('[data-apay-approve]');
+    var reject = form.matches('[data-apay-reject]');
+    if (!approve && !reject) return;
+    if (form.__ok) return; // নিশ্চিত হয়ে গেছে — যেতে দাও
+    e.preventDefault();
+    if (!UI) return;
+    var card = form.closest('.apay-card');
+    var btn = form.querySelector('button[type="submit"]');
+    function go() {
+      form.__ok = true;
+      if (btn) { btn.classList.add('is-loading'); btn.disabled = true; }
+      form.submit();
     }
-    tbody.innerHTML = rows.map(r => `
-      <tr>
-        <td>${r.status === 'pending' ? `<input type="checkbox" class="pay-row-check" data-id="${r.id}">` : ''}</td>
-        <td style="font-weight:700;">${escHtml(r.username)}</td>
-        <td style="text-transform:capitalize;">${escHtml(r.method || '—')}</td>
-        <td style="color:#f59e0b;font-weight:700;">৳ ${Number(r.amount).toLocaleString('en-US')}</td>
-        <td>${r.transaction_id ? `<span class="trx-id" role="button" tabindex="0" title="ট্যাপ করলে কপি হবে">${escHtml(r.transaction_id)}</span>` : '—'}</td>
-        <td>${escHtml(r.account_number || '—')}</td>
-        <td>${r.created_at ? new Date(r.created_at).toLocaleString('bn-BD') : '—'}</td>
-        <td>${statusBadge(r.status)}</td>
-        <td style="text-align:right;">
-          ${r.status === 'pending' ? `
-            <form action="/payment/admin/approve/${r.id}" method="POST" style="display:inline;">
-              <button class="btn btn-sm btn-green" type="submit">অনুমোদন</button>
-            </form>
-            <form action="/payment/admin/reject/${r.id}" method="POST" style="display:inline;" data-confirm="বাতিল করবেন?">
-              <button class="btn btn-sm btn-red" type="submit">বাতিল</button>
-            </form>
-          ` : ''}
-        </td>
-      </tr>
-    `).join('');
-  }
+    if (approve) {
+      UI.confirm({ title: L.approve_title, message: L.approve_msg, details: detailsOf(card), tone: 'success', confirmLabel: L.approve })
+        .then(function (ok) { if (ok) go(); });
+    } else {
+      UI.ask({ title: L.reject_title, message: L.reject_msg, details: detailsOf(card), tone: 'danger', confirmLabel: L.reject,
+               input: { label: L.reason, placeholder: L.reason_ph, required: false } })
+        .then(function (reason) {
+          if (reason === null) return;
+          form.querySelector('input[name="reason"]').value = reason;
+          go();
+        });
+    }
+  }, true);
 
-  function renderAll() {
-    renderRows('deposit', 'depositTable', 'depositPendingStrip', 'depositCount');
-    renderRows('withdraw', 'withdrawTable', 'withdrawPendingStrip', 'withdrawCount');
+  // ------------------------------ একসাথে কয়েকটা ------------------------------
+  var bulk = doc.getElementById('apay-bulk');
+  function selected() {
+    return Array.prototype.slice.call(list.querySelectorAll('[data-apay-select]:checked')).map(function (cb) {
+      return cb.closest('.apay-card');
+    }).filter(Boolean);
   }
-
-
-  function showPayTab(i) {
-    document.querySelectorAll('.pay-panel').forEach(el => el.classList.remove('active'));
-    document.querySelectorAll('.pay-tab-btn').forEach(el => el.classList.remove('active'));
-    document.getElementById('pay-tab-' + i).classList.add('active');
-    document.querySelectorAll('.pay-tab-btn')[i].classList.add('active');
-  }
-
-  function getSelectedPaymentIds() {
-    return Array.from(document.querySelectorAll('.pay-row-check:checked')).map(el => el.getAttribute('data-id'));
-  }
-  function updatePaymentBulkBar() {
-    const ids = getSelectedPaymentIds();
-    const bar = document.getElementById('paymentBulkBar');
-    document.getElementById('paymentBulkCount').textContent = ids.length;
-    bar.classList.toggle('hidden', ids.length === 0);
-    bar.style.display = ids.length > 0 ? 'flex' : 'none';
-    document.querySelectorAll('.pay-select-all').forEach(sa => {
-      const table = document.getElementById(sa.getAttribute('data-table'));
-      const rowChecks = table.querySelectorAll('.pay-row-check');
-      const checkedInTable = table.querySelectorAll('.pay-row-check:checked');
-      sa.checked = rowChecks.length > 0 && checkedInTable.length === rowChecks.length;
+  function paintBulk() {
+    var sel = selected();
+    var total = sel.reduce(function (a, c) { return a + (Number(c.getAttribute('data-amount')) || 0); }, 0);
+    if (bulk) bulk.hidden = sel.length === 0;
+    var n = doc.getElementById('apay-bulk-count'); if (n) n.textContent = String(sel.length);
+    var t = doc.getElementById('apay-bulk-total'); if (t) t.textContent = money(total);
+    cards().forEach(function (c) {
+      var cb = c.querySelector('[data-apay-select]');
+      c.classList.toggle('is-selected', !!(cb && cb.checked));
     });
+    return { sel: sel, total: total };
   }
-  function togglePaySelectAll(checkbox) {
-    const table = document.getElementById(checkbox.getAttribute('data-table'));
-    table.querySelectorAll('.pay-row-check').forEach(el => { el.checked = checkbox.checked; });
-    updatePaymentBulkBar();
+  list.addEventListener('change', function (e) { if (e.target.matches('[data-apay-select]')) paintBulk(); });
+  function bulkAction(action) {
+    var st = paintBulk();
+    if (!st.sel.length || !UI) return;
+    var ids = st.sel.map(function (c) { return c.getAttribute('data-pr-id'); });
+    var details = [
+      { label: L.count, value: String(ids.length) },
+      { label: L.total, value: money(st.total), amount: true }
+    ];
+    var run = function (reason) {
+      fetch('/payment/admin/payments/bulk-' + action, {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': cfg.csrf || '' },
+        body: JSON.stringify({ ids: ids, reason: reason || undefined })
+      }).then(function (r) { return r.json(); }).then(function (d) {
+        if (d && d.success) {
+          UI.toast(L.bulk_done.replace('{ok}', d.succeeded).replace('{fail}', d.failed), d.failed ? 'warning' : 'success');
+          setTimeout(function () { window.location.reload(); }, 900);
+        } else UI.toast((d && d.error) || L.network, 'error');
+      }).catch(function () { UI.toast(L.network, 'error'); });
+    };
+    if (action === 'approve') {
+      UI.confirm({ title: L.bulk_approve_title, message: L.bulk_msg, details: details, tone: 'success', confirmLabel: L.approve })
+        .then(function (ok) { if (ok) run(); });
+    } else {
+      UI.ask({ title: L.bulk_reject_title, message: L.bulk_msg, details: details, tone: 'danger', confirmLabel: L.reject,
+               input: { label: L.reason, placeholder: L.reason_ph, required: false } })
+        .then(function (reason) { if (reason !== null) run(reason); });
+    }
   }
-  function clearPaymentBulkSelection() {
-    document.querySelectorAll('.pay-row-check').forEach(el => { el.checked = false; });
-    document.querySelectorAll('.pay-select-all').forEach(el => { el.checked = false; });
-    updatePaymentBulkBar();
+  doc.querySelectorAll('[data-apay-bulk]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var a = b.getAttribute('data-apay-bulk');
+      if (a === 'clear') {
+        list.querySelectorAll('[data-apay-select]').forEach(function (cb) { cb.checked = false; });
+        paintBulk();
+      } else bulkAction(a);
+    });
+  });
+
+  // ------------------------------ নতুন অনুরোধ — লাইভ ------------------------------
+  function el(tag, cls, text) { var n = doc.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function hidden(name, value) { var i = doc.createElement('input'); i.type = 'hidden'; i.name = name; i.value = value; return i; }
+  function buildCard(r) {
+    var m = String(r.method || '').toLowerCase();
+    var card = el('article', 'ui-card apay-card is-pending');
+    card.setAttribute('data-pr-id', String(r.id));
+    card.setAttribute('data-status', 'pending');
+    card.setAttribute('data-amount', String(Number(r.amount) || 0));
+    card.setAttribute('data-user', r.username || '');
+    card.setAttribute('data-search', ((r.username || '') + ' ' + (r.transaction_id || '') + ' ' + (r.account_number || '') + ' ' + m).toLowerCase());
+    var head = el('header', 'apay-card__head');
+    var lab = el('label', 'apay-card__check'); var cb = doc.createElement('input'); cb.type = 'checkbox'; cb.setAttribute('data-apay-select', String(r.id)); lab.appendChild(cb); head.appendChild(lab);
+    var av = el('span', 'ui-avatar', String(r.username || '?').charAt(0).toUpperCase()); av.setAttribute('aria-hidden', 'true'); head.appendChild(av);
+    var who = el('div', 'u-grow');
+    var a = el('a', 'apay-card__user', r.username || '—'); a.href = '/admin/users/' + encodeURIComponent(r.user_id); who.appendChild(a);
+    var meta = el('div', 'u-small u-text-2');
+    var time = el('time', null, UI ? UI.relTime(new Date(r.created_at)) : ''); time.setAttribute('datetime', r.created_at); time.setAttribute('data-reltime', '');
+    meta.appendChild(time); meta.appendChild(doc.createTextNode(' · #' + r.id)); who.appendChild(meta);
+    head.appendChild(who);
+    var badge = el('span', 'ui-badge ui-badge--warning ui-badge--sm'); var dot = el('span', 'ui-badge__dot'); dot.setAttribute('aria-hidden', 'true');
+    badge.appendChild(dot); badge.appendChild(el('span', null, L.pending)); head.appendChild(badge);
+    card.appendChild(head);
+    var amt = el('div', 'apay-card__amount'); amt.appendChild(el('span', 'ui-money ui-money--lg ' + (cfg.dir === 'out' ? 'ui-money--out' : 'ui-money--in'), money(r.amount)));
+    card.appendChild(amt);
+    var dl = el('dl', 'apay-card__meta');
+    function row(dt, ddNode) { var d = el('div'); d.appendChild(el('dt', null, dt)); var dd = el('dd', 'u-row'); dd.appendChild(ddNode); d.appendChild(dd); dl.appendChild(d); }
+    var mm = el('span', 'u-row');
+    if (cfg.logos[m]) { var img = doc.createElement('img'); img.className = 'apay-logo'; img.src = cfg.logos[m]; img.alt = ''; img.width = 20; img.height = 20; mm.appendChild(img); }
+    mm.appendChild(el('span', null, cfg.names[m] || r.method || '—'));
+    row(L.method, mm);
+    if (r.transaction_id) {
+      var trx = el('button', 'ui-trx'); trx.type = 'button'; trx.setAttribute('data-copy', r.transaction_id); trx.setAttribute('aria-label', L.copy + ': ' + r.transaction_id);
+      trx.appendChild(el('span', null, r.transaction_id)); var ci = el('i', 'far fa-copy'); ci.setAttribute('aria-hidden', 'true'); trx.appendChild(ci);
+      row(L.trx, trx);
+    }
+    if (r.account_number) row(L.account, el('span', 'u-mono', r.account_number));
+    card.appendChild(dl);
+    var foot = el('footer', 'apay-card__actions');
+    [['approve', 'ui-btn ui-btn--success ui-btn--lg ui-btn--block', 'fa-check', L.approve], ['reject', 'ui-btn ui-btn--soft-danger ui-btn--lg ui-btn--block', 'fa-xmark', L.reject]].forEach(function (x) {
+      var f = doc.createElement('form'); f.method = 'POST'; f.action = '/payment/admin/' + x[0] + '/' + r.id;
+      f.setAttribute(x[0] === 'approve' ? 'data-apay-approve' : 'data-apay-reject', '');
+      f.appendChild(hidden('_csrf', cfg.csrf || ''));
+      if (x[0] === 'reject') f.appendChild(hidden('reason', ''));
+      var b = el('button', x[1]); b.type = 'submit'; var ic = el('i', 'fas ' + x[2]); ic.setAttribute('aria-hidden', 'true'); b.appendChild(ic); b.appendChild(el('span', null, x[3]));
+      f.appendChild(b); foot.appendChild(f);
+    });
+    card.appendChild(foot);
+    return card;
   }
-  function bulkPaymentAction(action) {
-    const ids = getSelectedPaymentIds();
-    if (ids.length === 0) return;
-    const label = action === 'approve' ? 'অনুমোদন' : 'বাতিল';
-    if (!confirm(ids.length + 'টা রিকোয়েস্ট ' + label + ' করবেন?')) return;
-    fetch('/payment/admin/payments/bulk-' + action, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids })
-    })
-      .then(r => r.json())
-      .then(data => {
-        if (data.success) {
-          const msg = data.succeeded + 'টা সফল, ' + data.failed + 'টা ব্যর্থ';
-          if (typeof showAdminToast === 'function') showAdminToast(msg); else alert(msg);
-          setTimeout(() => window.location.reload(), 900);
-        } else {
-          const msg = data.error || 'সমস্যা হয়েছে';
-          if (typeof showAdminToast === 'function') showAdminToast(msg); else alert(msg);
-        }
+  function poll() {
+    fetch('/payment/admin/payments?tab=' + encodeURIComponent(cfg.tab) + '&format=json', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.requests) return;
+        var have = {};
+        cards().forEach(function (c) { have[c.getAttribute('data-pr-id')] = true; });
+        var added = 0;
+        d.requests.slice().reverse().forEach(function (r) {
+          if (have[String(r.id)]) return;
+          var card = buildCard(r);
+          list.insertBefore(card, list.firstChild);
+          if (UI) UI.flash(card);
+          added++;
+        });
+        if (added) { apply(); if (UI) UI.toast(L.new_one.replace('{n}', added), 'info'); }
       })
-      .catch(() => {
-        if (typeof showAdminToast === 'function') showAdminToast('নেটওয়ার্ক সমস্যা হয়েছে'); else alert('নেটওয়ার্ক সমস্যা হয়েছে');
-      });
+      .catch(function () { /* পরের বার আবার */ });
   }
+  doc.addEventListener('admin:alert', function (e) {
+    var tp = e.detail && e.detail.type;
+    if (!tp || tp === cfg.tab) poll();
+  });
+  setInterval(function () { if (!doc.hidden) poll(); }, 20000);
 
-  function init() {
-    allRequests = readJsonBlock('paymentRequests') || [];
-    renderAll();
-
-    // বটম-নেভ থেকে সরাসরি ?tab=withdraw বা ?tab=deposit দিয়ে আসলে সেই ট্যাব
-    var urlTab = new URLSearchParams(window.location.search).get('tab');
-    if (urlTab === 'withdraw') showPayTab(1);
-
-    document.querySelectorAll('[data-pay-tab]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        showPayTab(Number(btn.getAttribute('data-pay-tab')));
-      });
-    });
-
-    document.querySelectorAll('[data-pay-bulk]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        bulkPaymentAction(btn.getAttribute('data-pay-bulk'));
-      });
-    });
-
-    document.querySelectorAll('[data-pay-clear]').forEach(function (btn) {
-      btn.addEventListener('click', clearPaymentBulkSelection);
-    });
-
-    document.querySelectorAll('.pay-select-all').forEach(function (cb) {
-      cb.addEventListener('change', function () { togglePaySelectAll(cb); });
-    });
-
-    // সারির চেকবক্স ও বাতিল ফর্ম renderRows() প্রতিবার নতুন করে বানায় —
-    // তাই ডেলিগেশন, প্রতি-এলিমেন্ট bind নয়।
-    document.addEventListener('change', function (e) {
-      if (e.target && e.target.classList && e.target.classList.contains('pay-row-check')) {
-        updatePaymentBulkBar();
-      }
-    });
-    document.addEventListener('submit', function (e) {
-      var form = e.target;
-      if (form && form.matches && form.matches('form[data-confirm]')) {
-        if (!window.confirm(form.getAttribute('data-confirm'))) e.preventDefault();
-      }
-    }, true);
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
-  }
+  apply();
 })();

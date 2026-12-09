@@ -1737,20 +1737,24 @@ router.get('/', rbac.requirePermission('dashboard_view'), async (req, res) => {
       `SELECT COUNT(*) AS cnt FROM kyc_requests WHERE status='pending'`
     );
 
+    // ড্যাশবোর্ডের বড় চার্ট: বাছাই করা তারিখের সীমা (ডিফল্ট ৩০ দিন, সর্বোচ্চ ৯২ দিন)।
+    // আগে সবসময় শেষ ১৪ দিন ছিল; ক্যোয়ারি একই, শুধু সীমা তারিখ-বাছাই থেকে আসে।
+    const trendTo = dateRange.to;
+    const trendFrom = bt.addDays(trendTo, -91) > dateRange.from ? bt.addDays(trendTo, -91) : dateRange.from;
     const revenueTrend = await pool.query(`
       SELECT d::date AS day,
-        COALESCE((SELECT SUM(amount) FROM payment_requests WHERE type='deposit' AND status='approved' AND ${sqlBizDate('created_at', '$2')} = d::date),0) AS deposit,
-        COALESCE((SELECT SUM(amount) FROM payment_requests WHERE type='withdraw' AND status='approved' AND ${sqlBizDate('created_at', '$2')} = d::date),0) AS withdraw
-      FROM generate_series($1::date - INTERVAL '13 days', $1::date, INTERVAL '1 day') d
+        COALESCE((SELECT SUM(amount) FROM payment_requests WHERE type='deposit' AND status='approved' AND ${sqlBizDate('created_at', '$3')} = d::date),0) AS deposit,
+        COALESCE((SELECT SUM(amount) FROM payment_requests WHERE type='withdraw' AND status='approved' AND ${sqlBizDate('created_at', '$3')} = d::date),0) AS withdraw
+      FROM generate_series($1::date, $2::date, INTERVAL '1 day') d
       ORDER BY day
-    `, [today, bt.sqlTimezone()]);
+    `, [trendFrom, trendTo, bt.sqlTimezone()]);
 
     const userGrowth = await pool.query(`
       SELECT d::date AS day,
-        COALESCE((SELECT COUNT(*) FROM users WHERE ${sqlBizDate('created_at', '$2')} = d::date),0) AS new_users
-      FROM generate_series($1::date - INTERVAL '13 days', $1::date, INTERVAL '1 day') d
+        COALESCE((SELECT COUNT(*) FROM users WHERE ${sqlBizDate('created_at', '$3')} = d::date),0) AS new_users
+      FROM generate_series($1::date, $2::date, INTERVAL '1 day') d
       ORDER BY day
-    `, [today, bt.sqlTimezone()]);
+    `, [trendFrom, trendTo, bt.sqlTimezone()]);
 
     const recentBets = await pool.query(`
       SELECT b.*, u.username, m.team_a, m.team_b, m.title
@@ -1927,8 +1931,14 @@ router.get('/', rbac.requirePermission('dashboard_view'), async (req, res) => {
       backupHealth = { level: 'unknown', lastSuccessAt: null, lastFailedAt: null, issues: ['ব্যাকআপ স্ট্যাটাস পড়া যায়নি'] };
     }
 
+    // সিস্টেম স্ট্রিপ ও Action Center — টপবারের স্ট্যাটাস বিন্দুর একই হিসাব (services/adminStatus.js)
+    const systemStatus = await adminStatus.systemStatus().catch(() => ({ level: 'unknown', components: [] }));
+    const providerStates = await adminStatus.providerStates().catch(() => []);
+
     res.render('admin/dashboard', {
       dateRange,
+      systemStatus,
+      providerStates,
       betStatistics,
       apiUsageStats,
       serverHealth,
@@ -1992,6 +2002,7 @@ router.get('/', rbac.requirePermission('dashboard_view'), async (req, res) => {
     const thirtyDaysAgo = bt.addDays(today, -29);
     res.render('admin/dashboard', { loadError: true,
       dateRange: { from: thirtyDaysAgo, to: today },
+      systemStatus: { level: 'unknown', components: [] }, providerStates: [],
       betStatistics: { totalBets: 0, wonCount: 0, lostCount: 0, pendingCount: 0, winRatePercent: 0, totalStake: 0, totalPayout: 0, houseProfit: 0 },
       apiUsageStats: { totalRequests: 0, avgResponseMs: 0, errorRatePercent: 0, topEndpoints: [] },
       serverHealth: { level: 'healthy', uptimeSec: 0, cpu: { loadAvg1m: '0.00', count: 1 }, system: { usedMemPercent: 0, freeMemMb: 0 }, disk: null, issues: [] },

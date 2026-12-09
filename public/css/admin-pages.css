@@ -1,0 +1,70 @@
+/* ==========================================================================
+   public/css/admin-pages.css — নির্দিষ্ট অ্যাডমিন পেজের বিন্যাস
+   --------------------------------------------------------------------------
+   শুধু বিন্যাস (গ্রিড, ফাঁকা, ক্রম)। রং/ফন্ট/কোণ সব টোকেন থেকে — কোনো হেক্স নেই।
+   কম্পোনেন্টের চেহারা admin-ui.css-এ; এখানে কম্পোনেন্ট নতুন করে আঁকা হয় না।
+   ========================================================================== */
+
+/* ------------------------------ ড্যাশবোর্ড ------------------------------ */
+.adash-hello { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); flex-wrap: wrap; margin-bottom: var(--sp-5); }
+.adash-range { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-2); }
+.adash-range__custom { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
+.adash-range__custom .ui-input { width: auto; }
+@media (max-width: 699.98px) {
+  .adash-range { align-items: stretch; width: 100%; }
+  .adash-range .ui-table-toolbar__chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .adash-range__custom .ui-input { flex: 1 1 0; min-width: 0; }
+}
+.adash-actions { margin-bottom: var(--sp-5); }
+.adash-actions__row { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+.adash-action { height: 40px; padding: 0 var(--sp-4); font-size: var(--fs-body); }
+.adash-action__go { font-size: 11px; opacity: 0.7; transition: transform var(--dur-fast) var(--ease-out); }
+.adash-action:hover .adash-action__go { transform: translateX(2px); }
+@media (max-width: 699.98px) { .adash-actions__row { flex-direction: column; } .adash-action { justify-content: space-between; } .adash-action span { flex: 1; } }
+.adash-done { display: flex; align-items: center; gap: var(--sp-2); margin: 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-ctl); background: var(--success-soft); color: var(--success-text); font-weight: 600; }
+.adash-kpis { margin-bottom: var(--sp-5); }
+.adash-charts { margin-bottom: var(--sp-5); }
+.u-grid--main-side + .u-grid--main-side, .u-grid--main-side + .adash-system { margin-top: var(--sp-5); }
+.adash-chart { position: relative; height: 220px; }
+.adash-chart--lg { height: 280px; }
+@media (max-width: 699.98px) { .adash-chart--lg { height: 220px; } }
+.adash-chart-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); margin: var(--sp-4) 0 0; padding-top: var(--sp-3); border-top: 1px solid var(--border); }
+.adash-chart-sum dt { font-size: var(--fs-small); color: var(--text-2); }
+.adash-chart-sum dd { margin: 2px 0 0; }
+.adash-risk + .adash-risk { margin-top: var(--sp-4); padding-top: var(--sp-4); border-top: 1px solid var(--border); }
+.adash-risk__levels { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
+.adash-system__row { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-5); }
+.adash-system__row li { display: flex; flex-direction: column; gap: 2px; min-width: 110px; }
+.adash-system__row .ui-dot { color: var(--text-1); font-size: var(--fs-body); font-weight: 500; }
+
+/* ------------------------------ পেমেন্ট অনুমোদন ------------------------------ */
+.apay-filter { align-items: center; }
+.apay-grid { display: grid; gap: var(--sp-4); grid-template-columns: 1fr; }
+@media (min-width: 700px) { .apay-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1280px) { .apay-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.apay-card { display: flex; flex-direction: column; padding: var(--sp-4); gap: var(--sp-3); transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+.apay-card[hidden] { display: none; }
+.apay-card.is-selected { border-color: var(--brand); box-shadow: var(--glow-brand); }
+.apay-card__head { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.apay-card__check { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: -4px; cursor: pointer; }
+.apay-card__check input { width: 18px; height: 18px; accent-color: var(--brand); }
+.apay-card__user { display: block; font-weight: 600; color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-root a.apay-card__user:hover { color: var(--brand); }
+.apay-card__amount { padding: var(--sp-1) 0; }
+.apay-card__meta { display: grid; gap: var(--sp-2); margin: 0; font-size: var(--fs-small); }
+.apay-card__meta > div { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); min-width: 0; }
+.apay-card__meta dt { color: var(--text-2); flex-shrink: 0; }
+.apay-card__meta dd { margin: 0; color: var(--text-1); font-size: var(--fs-body); min-width: 0; justify-content: flex-end; text-align: right; }
+.apay-logo { width: 20px; height: 20px; border-radius: 5px; object-fit: contain; background: var(--white-a6); }
+.apay-card__actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); margin-top: auto; padding-top: var(--sp-2); }
+.apay-card__actions form { margin: 0; }
+.apay-bulk {
+  position: fixed; z-index: 35; left: 50%; transform: translateX(-50%);
+  bottom: calc(var(--bottombar-h) + var(--sp-3) + env(safe-area-inset-bottom, 0px));
+  width: min(640px, calc(100vw - var(--sp-6)));
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap;
+  padding: var(--sp-3) var(--sp-4); border-radius: var(--r-card);
+  background: var(--bg-elevated); border: 1px solid var(--border-strong); box-shadow: var(--shadow-pop);
+}
+.apay-bulk[hidden] { display: none; }
+@media (min-width: 700px) { .apay-bulk { bottom: var(--sp-5); } }
