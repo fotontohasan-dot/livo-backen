@@ -37,20 +37,20 @@ describe('অ্যাডমিন ভাষা পরিবর্তন', () =>
   test('ডিফল্টে অ্যাডমিন ড্যাশবোর্ড বাংলায় রেন্ডার হয়', async () => {
     const res = await admin.agent.get('/admin');
     expect(res.status).toBe(200);
-    expect(res.text).toContain(bn.admin_nav_item_all_users);
+    expect(res.text).toContain(bn.anav_users);
   });
 
   test('English-এ সুইচ করলে সাইডবারের লেবেল ইংরেজি হয়', async () => {
     await admin.agent.get('/lang/en');
     const res = await admin.agent.get('/admin');
     expect(res.status).toBe(200);
-    expect(res.text).toContain(en.admin_nav_item_all_users);
-    expect(res.text).toContain(en.admin_nav_item_payment_approval);
+    expect(res.text).toContain(en.anav_users);
+    expect(res.text).toContain(en.anav_payment_approval);
   });
 
   test('English মোড রিফ্রেশের পরেও থাকে (সেশন persistence)', async () => {
     const res = await admin.agent.get('/admin');
-    expect(res.text).toContain(en.admin_nav_item_all_users);
+    expect(res.text).toContain(en.anav_users);
   });
 
   test('পুরনো লেআউটের পেজেও (sidebar.ejs) ভাষা প্রযোজ্য হয়', async () => {
@@ -58,14 +58,14 @@ describe('অ্যাডমিন ভাষা পরিবর্তন', () =>
     // নেভিগেশন English মোডেও বাংলাতেই থাকত।
     const res = await admin.agent.get('/admin/kyc');
     expect(res.status).toBe(200);
-    expect(res.text).toContain(en.admin_nav_item_kyc);
+    expect(res.text).toContain(en.anav_kyc);
     expect(res.text).toContain(en.admin_ui_language);
   });
 
   test('বাংলায় ফিরে গেলে আবার বাংলা লেবেল দেখায়', async () => {
     await admin.agent.get('/lang/bn');
     const res = await admin.agent.get('/admin');
-    expect(res.text).toContain(bn.admin_nav_item_all_users);
+    expect(res.text).toContain(bn.anav_users);
   });
 });
 

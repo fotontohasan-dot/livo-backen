@@ -1,11 +1,5 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t.admin_payment_methods_title %> • Bet420 Admin</title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style nonce="<%= cspNonce %>">
+<%- include('./partials/admin-layout', { part: 'open', title: t.admin_payment_methods_title, active: 'payment-methods', pageHeader: { phTitle: t.admin_payment_methods_title, phSubtitle: t.admin_payment_methods_subtitle } }) %>
+<style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
@@ -15,8 +9,6 @@
   .dz30-4 { width: 100%; }
   .dz30-5 { padding: 14px; margin-bottom: 16px; }
   .dz30-6 { padding: 24px; text-align: center; color: #94a3b8; font-size: 13px; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
     .pm-form { display: grid; grid-template-columns: 1fr; gap: 10px; }
     @media (min-width: 760px) { .pm-form { grid-template-columns: 1fr 1.4fr 1fr auto; align-items: end; } }
     .pm-field label { display: block; font-size: 11px; color: #94a3b8; font-weight: 700; margin-bottom: 5px; }
@@ -45,14 +37,11 @@
     .pm-edit-row.open { display: table-row; }
     @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
   </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'payment-methods' }) %>
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', { pageTitle: t.admin_payment_methods_title, pageSubtitle: t.admin_payment_methods_subtitle }) %>
+  
+    
+    
+      
+      
 
       <!-- নতুন অ্যাকাউন্ট যোগ -->
       <div class="admin-card dz30-1">
@@ -220,9 +209,8 @@
           </div>
         <% } %>
       </div>
-    </div>
-  </div>
+    
+  
 
   <script src="/js/views/admin-payment-methods.js"></script>
-</body>
-</html>
+<%- include('./partials/admin-layout', { part: 'close' }) %>

@@ -13,7 +13,7 @@
 | `public/js/admin-theme-init.js` | `<head>`-এ থিম আগে বসায় (ঝলক এড়াতে) |
 | `utils/adminUi.js` | সার্ভার-সাইড সহায়ক — `app.locals.adminUi` হিসেবে সব টেমপ্লেটে |
 | `views/admin/partials/ui/*.ejs` | কম্পোনেন্ট |
-| `public/fonts/admin/`, `public/vendor/fontawesome/` | নিজেদের সার্ভারের ফন্ট ও আইকন (woff2, `font-display: swap`) |
+| `public/fonts/admin/`, `public/fonts/fontawesome/` | নিজেদের সার্ভারের ফন্ট ও আইকন (woff2, `font-display: swap`) |
 
 ## নিয়ম
 

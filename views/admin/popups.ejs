@@ -1,13 +1,5 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t('admin_title_popups') %></title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style nonce="<%= cspNonce %>">
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
+<%- include('./partials/admin-layout', { part: 'open', title: t('admin_title_popups'), active: 'popups', pageHeader: { phTitle: t('admin_title_popups'), phSubtitle: t('admin_popup_subtitle') } }) %>
+<style nonce="<%= cspNonce %>">
     .pop-box { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 18px; margin-bottom: 18px; }
     .pop-box h3 { margin: 0 0 12px; color: #fff; font-size: 15px; }
     .pop-sub { color: #94a3b8; font-size: 12px; margin: -6px 0 12px; line-height: 1.5; }
@@ -60,14 +52,11 @@
     .pop-pv-nav span { flex: 1; text-align: center; padding: 9px; border-radius: 9px; font-size: 13px; font-weight: 700; background: #eee; color: #444; }
     .pop-pv-nav span.next { background: #e11d48; color: #fff; }
   </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'popups' }) %>
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', { pageTitle: t('admin_title_popups'), pageSubtitle: t('admin_popup_subtitle') }) %>
+  
+    
+    
+      
+      
 
       <% if (error) { %><div class="pop-msg-err"><%= error %></div><% } %>
       <% if (saved) { %><div class="pop-msg-ok"><%= t('admin_msg_saved') %></div><% } %>
@@ -232,9 +221,8 @@
         </div>
       </div>
 
-    </div>
-  </div>
+    
+  
   <script type="application/json" id="admin-popupsConfig"><%- jsonScriptSafe({ ratios: ratios, uploadingLabel: t('admin_popup_uploading'), uploadedLabel: t('admin_popup_uploaded'), pickFileLabel: t('admin_popup_err_no_file') }) %></script>
   <script src="/js/views/admin-popups.js"></script>
-</body>
-</html>
+<%- include('./partials/admin-layout', { part: 'close' }) %>

@@ -1,83 +1,21 @@
-<!-- views/admin/partials/bottom-nav.ejs -->
-<!-- অ্যাডমিন প্যানেলের ফিক্সড বটম নেভিগেশন বার — জরুরি ফিচারে দ্রুত অ্যাক্সেস + রিয়েল-টাইম নোটিফিকেশন ব্যাজ -->
-<style nonce="<%= cspNonce %>">
-  .admin-bottom-nav {
-    position: fixed; left: 0; right: 0; bottom: 0;
-    /* z-index ছিল 500 — সাইডবার ড্রয়ার (z-50) ও তার ব্যাকড্রপ (z-40) এর চেয়ে
-       অনেক উপরে। ফলে মোবাইলে ড্রয়ার খুললে বটম নেভ তার উপরে ভেসে থাকত এবং
-       ব্যাকড্রপে ক্লিক করেও বন্ধ করা যেত না। ড্রয়ারের নিচে নামানো হলো। */
-    z-index: 30;
-    display: flex; justify-content: space-around; align-items: stretch;
-    background: #14171f; border-top: 1px solid rgba(255,255,255,0.08);
-    padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
-    box-shadow: 0 -4px 16px rgba(0,0,0,0.35);
-  }
-  .admin-bottom-nav a {
-    position: relative; display: flex; flex-direction: column; align-items: center;
-    justify-content: center; gap: 3px; color: #94a3b8; text-decoration: none;
-    font-size: 10px; font-weight: 700; padding: 6px 4px; border-radius: 10px; flex: 1;
-    transition: color .15s;
-  }
-  .admin-bottom-nav a i { font-size: 18px; }
-  /* বটম নেভ শুধু মোবাইল/ট্যাবলেটে। lg থেকে সাইডবারই একমাত্র নেভিগেশন। */
-  @media (min-width: 1024px) { .admin-bottom-nav, .admin-bn-toast { display: none !important; } }
-  /* টাচ টার্গেট অন্তত 44px (Phase 9) */
-  .admin-bottom-nav a { min-height: 52px; }
-  .admin-bottom-nav a:focus-visible { outline: 2px solid #f59e0b; outline-offset: -2px; }
-  .admin-bottom-nav a.active { color: #f59e0b; }
-  .admin-bottom-nav a:active { color: #f59e0b; }
-
-  .admin-bn-badge {
-    position: absolute; top: -2px; right: 12px; min-width: 16px; height: 16px; padding: 0 4px;
-    background: #ef4444; color: #fff; border-radius: 999px; font-size: 10px; font-weight: 800;
-    display: none; align-items: center; justify-content: center; line-height: 1;
-    box-shadow: 0 0 0 2px #14171f;
-  }
-  .admin-bn-badge.show { display: flex; }
-  .admin-bn-badge.pulse { animation: adminBnPulse .6s ease; }
-  @keyframes adminBnPulse { 0% { transform: scale(1); } 30% { transform: scale(1.55); } 100% { transform: scale(1); } }
-
-  .admin-bn-toast {
-    position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%) translateY(16px);
-    background: #1c2028; border: 1px solid rgba(245,158,11,0.45); color: #fff;
-    padding: 10px 16px; border-radius: 12px; font-size: 12px; font-weight: 700;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.45); z-index: 600; opacity: 0; pointer-events: none;
-    transition: all .3s ease; max-width: 88vw; display: flex; align-items: center; gap: 8px;
-  }
-  .admin-bn-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-</style>
-
-<!--
-  Phase 7 — মোবাইল বটম নেভিগেশন।
-  পরিবর্তন:
-   • `/admin/dashboard` → `/admin`। আগেরটা একটা রিডাইরেক্ট রুটে যেত, অর্থাৎ
-     প্রতিবার হোমে যেতে একটা বাড়তি HTTP রাউন্ড-ট্রিপ হতো।
-   • ৫টা লিংকের একটা "More" দিয়ে বদলানো হয়েছে যেটা সম্পূর্ণ সাইডবার
-     নেভিগেশন (ড্রয়ার) খোলে — স্পেকের দাবি অনুযায়ী পূর্ণ নেভিগেশনে পথ।
-   • KYC সরানো হয়নি, More-এর ভেতরেই সাইডবারে আছে; বটম নেভে শুধু সবচেয়ে
-     ঘন ঘন ব্যবহৃত অপারেশনাল গন্তব্য রাখা হলো (ডিপোজিট/উইথড্র/চ্যাট)।
-   • লেবেলগুলো এখন i18n থেকে আসে।
--->
+<%#
+  views/admin/partials/bottom-nav.ejs — মোবাইলের (<700px) নিচের স্থায়ী বার।
+  ৫টা বোতাম: ড্যাশবোর্ড, পেমেন্ট (ব্যাজসহ), ইউজার, সাপোর্ট (ব্যাজসহ), মেনু।
+  "মেনু" পুরো সাইডবার ড্রয়ার খোলে — সব পেজে দুই ট্যাপে পৌঁছানো যায়।
+  আইফোনের নিচের দাগের জন্য env(safe-area-inset-bottom) (admin-layout.css)।
+  z-index ৩০ — সাইডবার ড্রয়ার (৫০) আর তার পেছনের পর্দার (৪৫) নিচে।
+  সক্রিয় বোতাম সার্ভারেই ঠিক হয় (adminCur), JS লাগে না।
+-%>
+<%
+  const _g = (locals.adminCur && adminCur.group) ? adminCur.group.id : '';
+  const _bn = {
+    dashboard: _g === 'dashboard', payments: _g === 'payments', users: _g === 'users', support: _g === 'support'
+  };
+-%>
 <nav class="admin-bottom-nav" id="adminBottomNav" aria-label="<%= t('admin_bn_label') %>">
-  <a href="/admin"><i class="fas fa-house"></i><span><%= t('admin_bn_home') %></span></a>
-  <a href="/payment/admin/payments?tab=deposit">
-    <i class="fas fa-arrow-down"></i><span><%= t('admin_bn_deposit') %></span>
-    <span class="admin-bn-badge" id="bnBadgeDeposit">0</span>
-  </a>
-  <a href="/payment/admin/payments?tab=withdraw">
-    <i class="fas fa-arrow-up"></i><span><%= t('admin_bn_withdraw') %></span>
-    <span class="admin-bn-badge" id="bnBadgeWithdraw">0</span>
-  </a>
-  <a href="/chat/admin">
-    <i class="fas fa-headset"></i><span><%= t('admin_bn_chat') %></span>
-    <span class="admin-bn-badge" id="bnBadgeChat">0</span>
-  </a>
-  <a href="#" id="adminBnMore" role="button" aria-controls="adminSidebar" aria-expanded="false">
-    <i class="fas fa-bars"></i><span><%= t('admin_bn_more') %></span>
-    <span class="admin-bn-badge" id="bnBadgeMore">0</span>
-  </a>
+  <a href="/admin" class="<%= _bn.dashboard ? 'is-active' : '' %>"<% if (_bn.dashboard) { %> aria-current="page"<% } %>><i class="fas fa-gauge-high" aria-hidden="true"></i><span><%= t('admin_bn_home') %></span></a>
+  <a href="/payment/admin/payments" class="<%= _bn.payments ? 'is-active' : '' %>"<% if (_bn.payments) { %> aria-current="page"<% } %>><i class="fas fa-wallet" aria-hidden="true"></i><span><%= t('admin_bn_payments') %></span><span class="adm-badge" data-live-badge="payments"></span></a>
+  <a href="/admin/users" class="<%= _bn.users ? 'is-active' : '' %>"<% if (_bn.users) { %> aria-current="page"<% } %>><i class="fas fa-users" aria-hidden="true"></i><span><%= t('admin_bn_users') %></span></a>
+  <a href="/chat/admin" class="<%= _bn.support ? 'is-active' : '' %>"<% if (_bn.support) { %> aria-current="page"<% } %>><i class="fas fa-headset" aria-hidden="true"></i><span><%= t('admin_bn_support') %></span><span class="adm-badge" data-live-badge="chats"></span></a>
+  <a href="#adminSidebar" id="adminBnMore" role="button" aria-controls="adminSidebar" aria-expanded="false"><i class="fas fa-bars" aria-hidden="true"></i><span><%= t('admin_bn_more') %></span><span class="adm-badge" data-live-badge="kyc"></span></a>
 </nav>
-
-<div class="admin-bn-toast" id="adminBnToast"></div>
-
-<script src="/js/views/admin-partials-bottom-nav.js"></script>

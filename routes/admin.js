@@ -134,6 +134,24 @@ const { logEvent: logAuditEvent, listAuditLogs, getAuditLogById, exportAuditLogs
 const { listDuplicateFlags, reviewDuplicateFlag, scanAllUsers } = require('../services/duplicateDetection');
 const { getUserDeviceOverview, parseUserAgent } = require('../services/deviceTracking');
 const cache = require('../services/cache');
+const adminStatus = require('../services/adminStatus');
+
+// ==================== সরানো/একত্র করা পেজ → 301 ====================
+// অ্যাডমিন রিডিজাইন: একই কাজের পেজগুলো এক জায়গায় এসেছে। গন্তব্য utils/adminNav.js-এর
+// REDIRECTS-এ, যাতে মেনু আর redirect কখনো আলাদা না হয়। পুরোনো URL-এর query (যেমন
+// ?created=…) নতুন URL-এ যোগ হয়, তবে গন্তব্যের নিজের query (?tab=…) বজায় থাকে।
+function movedPermanently(oldPath) {
+  const target = require('../utils/adminNav').REDIRECTS[oldPath];
+  return (req, res) => {
+    const [base, q] = target.split('?');
+    const params = new URLSearchParams(q || '');
+    const incoming = new URLSearchParams(req.originalUrl.split('?')[1] || '');
+    incoming.forEach((v, k) => { if (!params.has(k)) params.set(k, v); });
+    const qs = params.toString();
+    res.redirect(301, base + (qs ? '?' + qs : ''));
+  };
+}
+
 const cacheKeys = require('../services/cacheKeys');
 const { deleteOrDeactivateUser } = require('../services/userDeletion');
 
@@ -620,26 +638,70 @@ router.use(require('../middleware/adminNavLocals').adminNavLocals);
 
 // ==================== নোটিফিকেশন ব্যাজ কাউন্ট (বটম-নেভ) ====================
 router.get('/api/notification-counts', async (req, res) => {
+  // লাইভ ব্যাজ (সাইডবার, মোবাইলের নিচের বার): পেমেন্ট, KYC, টিকেট, লাইভ চ্যাট।
+  // support = না-পড়া মেসেজসহ খোলা সাপোর্ট কথোপকথনের সংখ্যা। হিসাব services/adminStatus.js-এ।
   try {
-    // kyc যোগ করা হলো: বটম নেভে KYC আর সরাসরি লিংক নয় (Phase 7-এ "More" দিয়ে
-    // বদলানো হয়েছে), তাই পেন্ডিং KYC সংখ্যা "More" ব্যাজে দেখাতে হয় — নাহলে
-    // মোবাইলে কিউটা সম্পূর্ণ চোখের আড়ালে চলে যেত।
-    const [deposits, withdrawals, chats, kyc] = await Promise.all([
-      pool.query(`SELECT COUNT(*)::int AS c FROM payment_requests WHERE type='deposit' AND status='pending'`),
-      pool.query(`SELECT COUNT(*)::int AS c FROM payment_requests WHERE type='withdraw' AND status='pending'`),
-      pool.query(`SELECT COUNT(*)::int AS c FROM chat_messages WHERE is_admin=false AND is_read=false`),
-      pool.query(`SELECT COUNT(*)::int AS c FROM kyc_requests WHERE status='pending'`)
-    ]);
-    res.json({
-      success: true,
-      deposits: deposits.rows[0].c,
-      withdrawals: withdrawals.rows[0].c,
-      chats: chats.rows[0].c,
-      kyc: kyc.rows[0].c
-    });
+    const c = await adminStatus.pendingCounts();
+    res.json(Object.assign({ success: true }, c));
   } catch (err) {
     console.error('notification-counts error:', err.message);
-    res.json({ success: false, deposits: 0, withdrawals: 0, chats: 0, kyc: 0 });
+    res.json({ success: false, deposits: 0, withdrawals: 0, payments: 0, chats: 0, kyc: 0, support: 0 });
+  }
+});
+
+// ==================== টপবার: নোটিফিকেশনের ঘণ্টা (শেষ ২০টা ঘটনা) ====================
+// নতুন ডিপোজিট, উত্তোলন আর প্রোভাইডারের সমস্যা। যে অংশ দেখার permission নেই সেটা
+// আনাই হয় না — শুধু লুকানো নয়।
+router.get('/api/notification-feed', async (req, res) => {
+  try {
+    const { isSuperAdmin, permissions } = await rbac.getUserPermissions(req.session.user.id);
+    const can = (k) => isSuperAdmin || (permissions && permissions[k] === true);
+    const events = await adminStatus.notificationFeed({
+      payments: can('payments_view'),
+      providers: can('games_manage') || can('system_diagnostics_view')
+    }, 20);
+    res.json({ success: true, events });
+  } catch (err) {
+    console.error('notification-feed error:', err.message);
+    res.json({ success: false, events: [] });
+  }
+});
+
+// ==================== কমান্ড প্যালেট: TrxID দিয়ে লেনদেন খোঁজা ====================
+// শুধু পড়া; পেমেন্ট দেখার (payments_view) বা রিপোর্টের (reports_view) অনুমতি লাগে।
+router.get('/api/palette/transactions', async (req, res) => {
+  try {
+    const { isSuperAdmin, permissions } = await rbac.getUserPermissions(req.session.user.id);
+    if (!isSuperAdmin && !(permissions && (permissions.payments_view || permissions.reports_view))) {
+      return res.status(403).json({ success: false, results: [] });
+    }
+    const q = String(req.query.q || '').trim().slice(0, 64);
+    if (q.length < 3) return res.json({ success: true, results: [] });
+    const r = await pool.query(
+      `SELECT pr.id, pr.type, pr.amount, pr.status, pr.transaction_id, pr.user_id, pr.created_at, u.username
+         FROM payment_requests pr LEFT JOIN users u ON u.id = pr.user_id
+        WHERE UPPER(pr.transaction_id) LIKE UPPER($1)
+        ORDER BY pr.created_at DESC LIMIT 8`,
+      ['%' + q.replace(/[%_\\]/g, (c) => '\\' + c) + '%']
+    );
+    res.json({ success: true, results: r.rows.map(x => ({
+      id: x.id, type: x.type, amount: Number(x.amount) || 0, status: x.status,
+      trx: x.transaction_id, user: x.username, userId: x.user_id, at: x.created_at
+    })) });
+  } catch (err) {
+    console.error('palette transactions error:', err.message);
+    res.json({ success: false, results: [] });
+  }
+});
+
+// ==================== টপবার: সিস্টেম স্ট্যাটাসের বিন্দু ====================
+// সবুজ / হলুদ / লাল। ৩০ সেকেন্ড ক্যাশ। বিস্তারিত দেখতে বিন্দু চাপলে সিস্টেম স্বাস্থ্য পেজ।
+router.get('/api/system-status', async (req, res) => {
+  try {
+    res.json(Object.assign({ success: true }, await adminStatus.systemStatus()));
+  } catch (err) {
+    console.error('system-status error:', err.message);
+    res.json({ success: false, level: 'unknown', components: [] });
   }
 });
 
@@ -1584,7 +1646,7 @@ router.post('/notifications/broadcast', rbac.requirePermission('settings_edit'),
 });
 
 // ==================== DASHBOARD ====================
-router.get('/dashboard', (req, res) => res.redirect('/admin'));
+router.get('/dashboard', movedPermanently('/admin/dashboard'));
 
 router.get('/api/demo-stats', async (req, res) => {
   try {
@@ -2047,9 +2109,7 @@ router.get('/api/dashboard-stats', rbac.requirePermission('dashboard_view'), asy
 // এবং একজন এক পেজে approve করলে অন্যজনের খোলা পেজে বাসি ডেটা থেকে যেত। এখন একটাই ক্যানোনিকাল
 // অনুমোদন-কিউ: /payment/admin/payments (যেখানে বাল্ক অ্যাকশনও আছে)। পুরনো URL/বুকমার্ক যাতে না
 // ভাঙে সেজন্য রিডাইরেক্ট রাখা হলো — RBAC গেট আগের মতোই বহাল।
-router.get('/deposits', rbac.requirePermission('payments_view'), (req, res) => {
-  res.redirect('/payment/admin/payments');
-});
+router.get('/deposits', rbac.requirePermission('payments_view'), movedPermanently('/admin/deposits'));
 
 router.get('/deposits/legacy-disabled', rbac.requirePermission('payments_view'), async (req, res) => {
   try {
@@ -2204,9 +2264,7 @@ router.post('/api/deposits/:id/reverse', rbac.requirePermission('deposit_reverse
 // ==================== উইথড্র ম্যানেজমেন্ট ====================
 // ==================== উইথড্র (ডুপ্লিকেট — ক্যানোনিকাল পেজে রিডাইরেক্ট) ====================
 // উপরের /deposits-এর মতোই কারণ: /payment/admin/payments-এর উইথড্র ট্যাবই এখন একমাত্র কিউ।
-router.get('/withdrawals', rbac.requirePermission('payments_view'), (req, res) => {
-  res.redirect('/payment/admin/payments?tab=withdraw');
-});
+router.get('/withdrawals', rbac.requirePermission('payments_view'), movedPermanently('/admin/withdrawals'));
 
 router.get('/withdrawals/legacy-disabled', rbac.requirePermission('payments_view'), async (req, res) => {
   try {
@@ -2627,7 +2685,14 @@ router.get('/users', rbac.requirePermission('users_view'), async (req, res) => {
     const params = [];
     if (search) {
       params.push(`%${search}%`);
-      conditions.push(`(username ILIKE $${params.length} OR email ILIKE $${params.length} OR phone ILIKE $${params.length})`);
+      const like = params.length;
+      // আইডি দিয়েও খোঁজা যায় (কমান্ড প্যালেট: নাম, ফোন বা আইডি)
+      if (/^\d{1,9}$/.test(search)) {
+        params.push(parseInt(search, 10));
+        conditions.push(`(username ILIKE $${like} OR email ILIKE $${like} OR phone ILIKE $${like} OR id = $${params.length})`);
+      } else {
+        conditions.push(`(username ILIKE $${like} OR email ILIKE $${like} OR phone ILIKE $${like})`);
+      }
     }
     if (status === 'banned') conditions.push('is_banned = true');
     if (status === 'active') conditions.push('is_banned = false');
@@ -2645,6 +2710,13 @@ router.get('/users', rbac.requirePermission('users_view'), async (req, res) => {
       params
     );
 
+    // কমান্ড প্যালেটের জন্য JSON (একই permission, একই ক্যোয়ারি) — শুধু খোঁজার দরকারি ঘর
+    if (req.query.format === 'json') {
+      return res.json({
+        success: true, total,
+        users: result.rows.slice(0, 8).map(u => ({ id: u.id, username: u.username, phone: u.phone, is_banned: u.is_banned }))
+      });
+    }
     res.render('admin/users', {
       users: result.rows,
       page, totalPages: Math.max(1, Math.ceil(total / limit)), total,
@@ -5529,7 +5601,9 @@ async function renderFeatureManagement(req, res) {
 }
 
 router.get('/features', rbac.requirePermission('settings_edit'), renderFeatureManagement);
-router.get('/feature-flags', rbac.requirePermission('settings_edit'), renderFeatureManagement);
+// /admin/features আর /admin/feature-flags একই পেজ দেখাত — এখন একটাই (ক্যানোনিকাল /admin/features),
+// পুরোনো URL স্থায়ীভাবে (301) সেখানে যায়। POST রুটগুলো (/feature-flags/:id/toggle ইত্যাদি) অপরিবর্তিত।
+router.get('/feature-flags', rbac.requirePermission('settings_edit'), movedPermanently('/admin/feature-flags'));
 
 router.post('/feature-flags/:id/toggle', rbac.requirePermission('settings_edit'), async (req, res) => {
   try {

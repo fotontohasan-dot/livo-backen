@@ -151,13 +151,17 @@ describe('অন্যান্য অ্যাডমিন ভিউতে ই�
       path.join(__dirname, '..', '..', 'public', 'js', 'views', 'admin-partials-bottom-nav.js'),
       'utf8'
     );
-    // ফাংশন বডির শেষ ইন্ডেন্ট-নিরপেক্ষভাবে বের করা হয় — আগে হার্ডকোড করা
-    // `\n  }` ধরা হত, ফলে ফাইলের ইন্ডেন্ট বদলালে বডি ভুল জায়গায় কাটত।
-    const m = /^([ \t]*)function showToast\([^)]*\)\s*\{\n([\s\S]*?)\n\1\}/m.exec(nav);
-    expect(m).not.toBeNull();
-    // কমেন্ট বাদ — শব্দটা ব্যাখ্যায় থাকতে পারে, আসল কোডে নয়।
-    const body = m[2].replace(/\/\/[^\n]*/g, '');
-    expect(body).toMatch(/\.textContent\s*=\s*'🔔 '/);
-    expect(body).not.toMatch(/\.innerHTML/);
+    // রিডিজাইনের পর অ্যালার্টের লেখা ডিজাইন সিস্টেমের টোস্টে যায় (AdminUI.toast)।
+    // বটম-বারের স্ক্রিপ্টে কোথাও innerHTML নেই, আর টোস্ট নিজে textContent দিয়ে লেখে।
+    const code = nav.replace(/\/\/[^\n]*/g, '');
+    expect(code).not.toMatch(/\.innerHTML/);
+    expect(code).toMatch(/window\.AdminUI\.toast\(text, 'info'\)/);
+    const ui = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'admin-ui.js'), 'utf8');
+    const toast = /function toast\(message, type, opts\) \{([\s\S]*?)\n  \}/.exec(ui);
+    expect(toast).not.toBeNull();
+    expect(toast[1]).toMatch(/el\('span', null, String\(message\)\)/);
+    expect(toast[1]).not.toMatch(/innerHTML/);
+    // el() লেখা বসায় textContent দিয়ে
+    expect(ui).toMatch(/function el\(tag, cls, text\) \{[\s\S]*?n\.textContent = text;/);
   });
 });

@@ -202,12 +202,12 @@ describe('ফন্ট ও আইকন নিজেদের সার্ভা
     expect(fs.existsSync(path.join(ROOT, 'public', url))).toBe(true);
   });
   test('Font Awesome নিজেদের সার্ভারে — শুধু লোকাল woff2, font-display: swap', () => {
-    const fa = fs.readFileSync(path.join(ROOT, 'public/vendor/fontawesome/css/all.min.css'), 'utf8');
+    const fa = fs.readFileSync(path.join(ROOT, 'public/fonts/fontawesome/css/all.min.css'), 'utf8');
     const urls = (fa.match(/url\(([^)]+)\)/g) || []).map((u) => u.slice(4, -1).replace(/["']/g, ''));
     expect(urls.length).toBeGreaterThan(0);
     for (const u of urls) {
       expect(u).toMatch(/^\.\.\/webfonts\/fa-[a-z0-9-]+\.woff2$/);
-      expect(fs.existsSync(path.join(ROOT, 'public/vendor/fontawesome/css', u))).toBe(true);
+      expect(fs.existsSync(path.join(ROOT, 'public/fonts/fontawesome/css', u))).toBe(true);
     }
     expect(fa).not.toMatch(/font-display:block/);
   });

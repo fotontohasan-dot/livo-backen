@@ -1,11 +1,5 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t('admin_title_vip_history') %></title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style nonce="<%= cspNonce %>">
+<%- include('./partials/admin-layout', { part: 'open', title: t('admin_title_vip_history'), active: 'vip', pageHeader: { phTitle: t("avh_title"), phSubtitle: t("avh_sub") } }) %>
+<style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
@@ -18,17 +12,12 @@
   .dz7-7 { font-size: 11px; }
   .dz7-8 { text-align: center; color: var(--text-muted); padding: 20px; }
   .dz7-9 { display: flex; gap: 8px; justify-content: center; padding: 12px; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
   </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'vip' }) %>
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', { pageTitle: t("avh_title"), pageSubtitle: t("avh_sub") }) %>
+  
+    
+    
+      
+      
 
       <a class="dz7-1" href="/admin/vip"><i class="fas fa-arrow-left"></i> <%= t('admin_back_to_vip') %></a>
 
@@ -89,7 +78,6 @@
         </div>
       </div>
 
-    </div>
-  </div>
-</body>
-</html>
+    
+  
+<%- include('./partials/admin-layout', { part: 'close' }) %>

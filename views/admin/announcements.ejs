@@ -1,11 +1,5 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t('admin_title_announcements') %></title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style nonce="<%= cspNonce %>">
+<%- include('./partials/admin-layout', { part: 'open', title: t('admin_title_announcements'), active: 'announcements', pageHeader: { phTitle: 'Announcements & Broadcast', phSubtitle: 'Banner / Popup / Scrolling Notice / In-App Message' } }) %>
+<style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
@@ -26,8 +20,6 @@
   .dz26-10 { background: #334155; color: #fff; }
   .dz26-11 { background: #f59e0b; color: #1a1a1a; }
   .dz26-12 { background: #ef4444; color: #fff; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
     .ann-form-box { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 18px; margin-bottom: 18px; }
     .ann-form-box input, .ann-form-box select, .ann-form-box textarea { width: 100%; background: #0f1115; color: #e2e8f0; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 9px 10px; font-size: 13px; }
     .ann-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
@@ -45,14 +37,11 @@
     .status-inactive { color: #94a3b8; }
     .btn-xs { padding: 5px 10px; font-size: 11.5px; border-radius: 8px; border: none; cursor: pointer; font-weight: 600; margin-right: 4px; }
   </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'announcements' }) %>
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', { pageTitle: 'Announcements & Broadcast', pageSubtitle: 'Banner / Popup / Scrolling Notice / In-App Message' }) %>
+  
+    
+    
+      
+      
 
       <% if (error) { %><div class="dz26-1"><%= error %></div><% } %>
       <% if (created) { %><div class="dz26-2"><%= t('admin_msg_saved') %></div><% } %>
@@ -143,8 +132,7 @@
         </table>
       </div>
 
-    </div>
-  </div>
+    
+  
   <script src="/js/views/admin-announcements.js"></script>
-</body>
-</html>
+<%- include('./partials/admin-layout', { part: 'close' }) %>

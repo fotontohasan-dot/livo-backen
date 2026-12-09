@@ -1,25 +1,9 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t('dep_title') %> • Bet420 Admin</title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <!-- এই পেজ অ্যাডমিন লেআউট ব্যবহার করে না (শুধু sidebar/header পার্শিয়াল), তাই
-       ui-hooks.js কখনো লোড হত না — ডিপোজিট "বাতিল" ফর্মের data-confirm নীরবে
-       অকার্যকর ছিল, অর্থাৎ এক ক্লিকেই নিশ্চিতকরণ ছাড়া রিজেক্ট হয়ে যেত।
-       শুধু UI: ফর্মের action, ফিল্ড বা সার্ভার-লজিক কিছুই বদলানো হয়নি। -->
-  <link rel="stylesheet" href="/css/ui-confirm.css?v=<%= locals.assetVersion || 'dev' %>">
-  <meta name="ui-confirm-ok" content="<%= t('ui_confirm_ok') %>">
-  <meta name="ui-confirm-cancel" content="<%= t('ui_confirm_cancel') %>">
-  <script src="/js/ui-hooks.js" defer></script>
-  <style nonce="<%= cspNonce %>">
+<%- include('../admin/partials/admin-layout', { part: 'open', title: t('dep_title'), active: 'deposits', pageHeader: { phTitle: t('dep_page_title'), phSubtitle: t('dep_page_sub') } }) %>
+<style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
   .dz97-1 { width: 1px; height: 20px; background: rgba(255,255,255,0.1); }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
     .dep-tabs { display: flex; gap: 6px; margin-bottom: 16px; flex-wrap: wrap; }
     .dep-tab {
       background: #171a21; border: 1px solid rgba(255,255,255,0.08); color: #94a3b8;
@@ -56,17 +40,11 @@
     .dep-btn-reject { background: rgba(239,68,68,0.15); color: var(--red-text); }
     .dep-empty { text-align: center; color: #94a3b8; padding: 40px; }
   </style>
-
-<!-- ==================== CSRF টোকেন ==================== -->
-<meta name="csrf-token" content="<%= locals.csrfToken || '' %>">
-<script src="/js/csrf-inject.js?v=<%= locals.assetVersion || 'dev' %>"></script>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('../admin/partials/sidebar', { active: 'deposits' }) %>
-    <div class="admin-content">
-      <%- include('../admin/partials/header', { pageTitle: t('dep_page_title'), pageSubtitle: t('dep_page_sub') }) %>
-      <%- include('../admin/partials/load-error') %>
+  
+    
+    
+      
+      
 
       <!-- মেথড ট্যাব — routes/payment.js-এর VALID_METHODS থেকে আসে, এখানে আর হার্ডকোড নেই -->
       <div class="dep-tabs">
@@ -146,7 +124,6 @@
           <% }) %>
         </tbody>
       </table>
-    </div>
-  </div>
-</body>
-</html>
+    
+  
+<%- include('../admin/partials/admin-layout', { part: 'close' }) %>

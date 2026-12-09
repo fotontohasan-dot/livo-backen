@@ -1,11 +1,5 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t('admin_title_activity_log') %></title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style nonce="<%= cspNonce %>">
+<%- include('./partials/admin-layout', { part: 'open', title: t('admin_title_activity_log'), active: 'activity', pageHeader: { phTitle: t('aac_title'), phSubtitle: t('aac_sub') } }) %>
+<style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
@@ -16,21 +10,16 @@
   .dz14-5 { font-size: 9px; }
   .dz14-6 { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
   .dz14-7 { font-size: 10px; color: var(--text-muted); margin-top: 3px; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
     .activity-filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
     .activity-filters .input-icon-wrap { flex: 1; min-width: 180px; }
     .log-row { display: flex; gap: 10px; padding: 11px 14px; border-bottom: 1px solid rgba(255,255,255,0.04); }
     .log-icon { width: 32px; height: 32px; border-radius: 8px; background: rgba(245,158,11,0.1); color: #f59e0b; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 13px; }
   </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'activity' }) %>
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', { pageTitle: t('aac_title'), pageSubtitle: t('aac_sub') }) %>
+  
+    
+    
+      
+      
 
       <form class="activity-filters" method="GET" action="/admin/activity">
         <div class="input-icon-wrap">
@@ -71,7 +60,6 @@
           <div class="empty-state"><%= t('admin_empty_activity') %></div>
         <% } %>
       </div>
-    </div>
-  </div>
-</body>
-</html>
+    
+  
+<%- include('./partials/admin-layout', { part: 'close' }) %>

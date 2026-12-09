@@ -1,11 +1,5 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t('admin_title_promotions') %></title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style nonce="<%= cspNonce %>">
+<%- include('./partials/admin-layout', { part: 'open', title: t('admin_title_promotions'), active: 'promotions', pageHeader: { phTitle: t("apr_title"), phSubtitle: t("apr_sub") } }) %>
+<style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
@@ -16,8 +10,6 @@
   .dz20-5 { font-weight: 700; color: #fff; font-size: 13px; }
   .dz20-6 { color: #94a3b8; font-size: 11px; margin-top: 4px; }
   .dz20-7 { grid-column: 1/-1; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
     .promo-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
     @media (min-width: 700px) { .promo-grid { grid-template-columns: 1fr 1fr; } }
     @media (min-width: 1100px) { .promo-grid { grid-template-columns: 1fr 1fr 1fr; } }
@@ -25,14 +17,11 @@
     .promo-card .promo-body { padding: 12px; }
     .promo-actions { display: flex; gap: 8px; margin-top: 10px; }
   </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'promotions' }) %>
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', { pageTitle: t("apr_title"), pageSubtitle: t("apr_sub") }) %>
+  
+    
+    
+      
+      
 
       <div class="admin-card dz20-1">
         <div class="dz20-2"><i class="fas fa-plus-circle dz20-3"></i> <%= t('admin_promo_add_heading') %></div>
@@ -68,7 +57,6 @@
           <div class="empty-state dz20-7"><%= t('admin_empty_promotions') %></div>
         <% } %>
       </div>
-    </div>
-  </div>
-</body>
-</html>
+    
+  
+<%- include('./partials/admin-layout', { part: 'close' }) %>

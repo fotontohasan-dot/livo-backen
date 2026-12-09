@@ -125,13 +125,19 @@ describe('শেয়ার করা অ্যাডমিন UI hook', () => 
     // সে যে পেজগুলোর ভেতরে বসে, সেগুলোই ui-hooks.js আনে। তাই পার্শিয়ালের ক্ষেত্রে
     // প্রতিটা includer যাচাই করা হয়: একটাও হুক-ছাড়া পেজে বসলে পার্শিয়ালটা
     // orphan হিসেবেই ধরা পড়বে, অর্থাৎ গার্ডটা দুর্বল হয় না।
-    const partialCovered = (full) => {
+    // partial-কে কভার করা ধরা হয় যদি যে যে টেমপ্লেট তাকে include করে তারা সবাই
+    // (সরাসরি বা আবার কোনো partial-এর মাধ্যমে) hook পায় — যেমন অ্যাডমিনের
+    // account-menu → sidebar/topbar → admin-layout (যেটা ui-hooks.js লোড করে)।
+    const partialCovered = (full, seen) => {
+      seen = seen || new Set();
+      if (seen.has(full)) return false;
+      seen.add(full);
       const rel = path.relative(path.join(ROOT, 'views'), full).replace(/\\/g, '/');
-      if (!rel.startsWith('partials/')) return false;
-      const name = rel.replace(/\.ejs$/, '');
-      const re = new RegExp("include\\(\\s*['\"][^'\"]*" + name + "['\"]");
-      const includers = views.filter((v) => re.test(readSrc(v)));
-      return includers.length > 0 && includers.every((v) => providesHooks(v));
+      if (!/(^|\/)partials\//.test(rel)) return false;
+      const name = path.basename(full, '.ejs');
+      const re = new RegExp("include\\(\\s*['\"][^'\"]*[/'\"]" + name + "['\"]");
+      const includers = views.filter((v) => v !== full && re.test(readSrc(v)));
+      return includers.length > 0 && includers.every((v) => providesHooks(v) || partialCovered(v, seen));
     };
 
     const orphans = views

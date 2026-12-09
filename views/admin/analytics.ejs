@@ -1,12 +1,6 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t('admin_title_analytics') %></title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <script src="/js/vendor/chart.umd.min.js"></script>
-  <style nonce="<%= cspNonce %>">
+<%- include('./partials/admin-layout', { part: 'open', title: t('admin_title_analytics'), active: 'analytics', pageHeader: { phTitle: 'Analytics Dashboard', phSubtitle: t('aal_sub') } }) %>
+<script src="/js/vendor/chart.umd.min.js"></script>
+<style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
@@ -23,8 +17,6 @@
   .dz28-7 { font-size: 6px; }
   .dz28-8 { color: var(--text-main); font-size: 13px; }
   .dz28-9 { margin-top: 10px; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 18px; }
     .card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-radius: 16px; padding: 16px; }
     .card .label { color: #94a3b8; font-size: 11.5px; margin-bottom: 6px; }
@@ -44,14 +36,11 @@
     table.mini th { text-align: left; color: #94a3b8; padding: 6px 8px; }
     table.mini td { padding: 6px 8px; border-top: 1px solid rgba(255,255,255,0.05); }
   </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'analytics' }) %>
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', { pageTitle: 'Analytics Dashboard', pageSubtitle: t('aal_sub') }) %>
+  
+    
+    
+      
+      
 
       <div class="toolbar">
         <form class="dz28-1" method="GET" action="/admin/analytics">
@@ -137,7 +126,6 @@
 <script src="/js/views/admin-analytics.js"></script>
       <% } %>
 
-    </div>
-  </div>
-</body>
-</html>
+    
+  
+<%- include('./partials/admin-layout', { part: 'close' }) %>

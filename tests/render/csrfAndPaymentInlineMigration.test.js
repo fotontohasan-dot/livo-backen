@@ -30,11 +30,16 @@ describe('CSRF ইনজেক্টর — একটাই কপি', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('১১টা টেমপ্লেটই শেয়ার করা ফাইলটা লোড করে', () => {
-    const users = VIEWS.filter((f) => /\/js\/csrf-inject\.js/.test(fs.readFileSync(f, 'utf8')));
-    expect(users.length).toBe(11);
-    // admin/chat.ejs-এ আগে ইনজেক্টরই ছিল না, ফলে accept/resolve বাটন 403 পেত
-    expect(users.map((f) => path.relative(ROOT, f))).toContain(path.join('views', 'admin', 'chat.ejs'));
+  test('শেয়ার করা ফাইলটা লোড হয় — অ্যাডমিনে একটাই লেআউট থেকে', () => {
+    const users = VIEWS.filter((f) => /\/js\/csrf-inject\.js/.test(fs.readFileSync(f, 'utf8')))
+      .map((f) => path.relative(ROOT, f));
+    // অ্যাডমিন রিডিজাইন: সব অ্যাডমিন পেজ এখন admin-layout.ejs ব্যবহার করে, তাই
+    // ইনজেক্টর লেআউটে একবার — পেজে পেজে আলাদা <script> নয়।
+    expect(users).toContain(path.join('views', 'admin', 'partials', 'admin-layout.ejs'));
+    expect(users.filter((f) => f.startsWith(path.join('views', 'admin') + path.sep) && !f.includes('partials'))
+      .every((f) => /(login|2fa-|logout-confirm)/.test(f))).toBe(true);
+    // admin/chat.ejs-এ আগে ইনজেক্টরই ছিল না, ফলে accept/resolve বাটন 403 পেত — এখন লেআউট থেকে পায়
+    expect(fs.readFileSync(path.join(ROOT, 'views', 'admin', 'chat.ejs'), 'utf8')).toMatch(/include\('\.\/partials\/admin-layout'/);
   });
 
   test('দুর্বল সংস্করণটা নয় — শক্তিশালীটাই রাখা হয়েছে', () => {

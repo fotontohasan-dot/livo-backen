@@ -1,11 +1,5 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t('admin_title_leaderboard') %></title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style nonce="<%= cspNonce %>">
+<%- include('./partials/admin-layout', { part: 'open', title: t('admin_title_leaderboard'), active: 'leaderboard', pageHeader: { phTitle: t('adm_lb_title'), phSubtitle: t('adm_lb_subtitle') } }) %>
+<style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
@@ -33,21 +27,16 @@
   .dz25-22 { float: right; margin-left: 8px; }
   .dz25-23 { float: right; }
   .dz25-24 { padding: 0 14px 14px; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
     .lb-rank { font-weight: 800; }
     .lb-rank-1 { color: #f59e0b; }
     .lb-rank-2 { color: #cbd5e1; }
     .lb-rank-3 { color: #d97706; }
   </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'leaderboard' }) %>
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', { pageTitle: t('adm_lb_title'), pageSubtitle: t('adm_lb_subtitle') }) %>
+  
+    
+    
+      
+      
 
       <% if (saved) { %>
         <div class="admin-card dz25-1">
@@ -187,9 +176,8 @@
         <div class="dz25-24" id="contestHistory"></div>
       </div>
 
-    </div>
-  </div>
+    
+  
 
   <script src="/js/views/admin-leaderboard.js"></script>
-</body>
-</html>
+<%- include('./partials/admin-layout', { part: 'close' }) %>

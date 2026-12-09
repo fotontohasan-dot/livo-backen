@@ -1,11 +1,5 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= job.label %> — <%= t('acj_history') %> • Bet420 Admin</title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style nonce="<%= cspNonce %>">
+<%- include('./partials/admin-layout', { part: 'open', title: (job.label) + ' — ' + (t('acj_history')), active: 'cron-jobs', pageHeader: { phTitle: job.label + ' — Execution History', phSubtitle: job.description } }) %>
+<style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
@@ -14,17 +8,12 @@
   .dz44-3 { font-size: 11px; }
   .dz44-4 { font-size: 11px; color: var(--text-muted); max-width: 320px; white-space: normal; }
   .dz44-5 { text-align: center; color: var(--text-muted); padding: 20px; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
   </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'cron-jobs' }) %>
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', { pageTitle: job.label + ' — Execution History', pageSubtitle: job.description }) %>
+  
+    
+    
+      
+      
 
       <a class="dz44-1" href="/admin/cron-jobs"><i class="fas fa-arrow-left"></i> <%= t('admin_back_to_cron_monitor') %></a>
 
@@ -54,7 +43,6 @@
         </div>
       </div>
 
-    </div>
-  </div>
-</body>
-</html>
+    
+  
+<%- include('./partials/admin-layout', { part: 'close' }) %>

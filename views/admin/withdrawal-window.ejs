@@ -1,11 +1,5 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t.admin_withdrawal_window_title %> • Bet420 Admin</title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style nonce="<%= cspNonce %>">
+<%- include('./partials/admin-layout', { part: 'open', title: t.admin_withdrawal_window_title, active: 'withdrawal-window', pageHeader: { phTitle: t.admin_withdrawal_window_title, phSubtitle: t.admin_withdrawal_window_subtitle } }) %>
+<style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
@@ -14,8 +8,6 @@
   .dz45-3 { color: #f59e0b; }
   .dz45-4 { margin-bottom: 20px; }
   .dz45-5 { margin-top: 18px; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
     .ww-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
     @media (min-width: 720px) { .ww-grid { grid-template-columns: 1fr 1fr; } }
     .ww-field label { display: block; font-size: 11px; color: #94a3b8; font-weight: 700; margin-bottom: 5px; }
@@ -46,14 +38,11 @@
     .btn:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
     .ww-note { font-size: 11px; color: #94a3b8; line-height: 1.8; margin-top: 12px; }
   </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'withdrawal-window' }) %>
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', { pageTitle: t.admin_withdrawal_window_title, pageSubtitle: t.admin_withdrawal_window_subtitle }) %>
+  
+    
+    
+      
+      
 
       <% if (state) { %>
         <div class="ww-status <%= state.open ? 'ww-open' : 'ww-closed' %>" role="status">
@@ -121,7 +110,6 @@
           <p class="ww-note"><%= t.withdraw_window_note %></p>
         </form>
       </div>
-    </div>
-  </div>
-</body>
-</html>
+    
+  
+<%- include('./partials/admin-layout', { part: 'close' }) %>
