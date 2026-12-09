@@ -140,9 +140,9 @@ describe('আসল রেন্ডারে ভাষা বদলায়', (
     // তুলনার আগে একই escape প্রয়োগ করা হয়।
     const esc = (v) => String(v).replace(/&/g, '&amp;');
     const resEn = await enAgent.get('/admin');
-    expect(resEn.text).toContain(esc(en.admin_nav_security));
+    expect(resEn.text).toContain(esc(en.anav_g_security));
     const resBn = await bnAgent.get('/admin');
-    expect(resBn.text).toContain(esc(bn.admin_nav_security));
+    expect(resBn.text).toContain(esc(bn.anav_g_security));
   });
 
   test('ড্যাশবোর্ডের প্রায়োরিটি কিউ ভাষা অনুযায়ী বদলায়', async () => {

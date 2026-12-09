@@ -1,24 +1,28 @@
-// অ্যাডমিন মেনুতে /admin/integrations লিংক — পেজের নিজস্ব permission-এর সাথেই গেটেড।
+// অ্যাডমিন মেনুতে /admin/integrations — "সিস্টেম স্বাস্থ্য" পেজের একটা ট্যাব,
+// পেজের নিজস্ব permission-এর সাথেই গেটেড।
 const fs = require('fs');
 const path = require('path');
 const adminNav = require('../../utils/adminNav');
 
-const flat = (nav) => nav.reduce((a, g) => a.concat(g.items), []);
+// মেনু আইটেম আর ট্যাব মিলিয়ে সব গন্তব্য
+const entries = (nav) => nav.reduce((a, g) => a.concat(...g.items.map(adminNav.entriesOf)), []);
 
 describe('admin nav: /admin/integrations', () => {
-  test('লিংক আছে এবং permission পেজের রুটের permission-এর সমান', () => {
+  test('ট্যাব আছে এবং permission পেজের রুটের permission-এর সমান', () => {
     const routeSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'routes', 'adminHealthFix.js'), 'utf8');
     const m = /router\.get\('\/integrations',[^\n]*requirePermission\('([a-z_]+)'\)/.exec(routeSrc);
     expect(m).not.toBeNull();
-    const item = flat(adminNav.NAV).find((i) => i.href === '/admin/integrations');
-    expect(item).toBeDefined();
-    expect(item.permission).toBe(m[1]);
-    expect(item.active).toBe('integrations');
+    const tab = entries(adminNav.NAV).find((i) => i.href === '/admin/integrations');
+    expect(tab).toBeDefined();
+    expect(tab.permission).toBe(m[1]);
+    expect(tab.active).toBe('integrations');
+    const health = adminNav.allItems().find((i) => i.id === 'health');
+    expect(health.tabs).toContain(tab);
   });
 
   test('শুধু ওই permission থাকলে দেখা যায়, না থাকলে লুকানো', () => {
-    const withPerm = flat(adminNav.navFor(false, { system_diagnostics_view: true })).map((i) => i.href);
-    const without = flat(adminNav.navFor(false, { settings_view: true })).map((i) => i.href);
+    const withPerm = entries(adminNav.navFor(false, { system_diagnostics_view: true })).map((i) => i.href);
+    const without = entries(adminNav.navFor(false, { settings_view: true })).map((i) => i.href);
     expect(withPerm).toContain('/admin/integrations');
     expect(without).not.toContain('/admin/integrations');
   });
@@ -26,7 +30,7 @@ describe('admin nav: /admin/integrations', () => {
   test('en/bn লেবেল আছে', () => {
     for (const l of ['en', 'bn']) {
       const j = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'locales', `${l}.json`), 'utf8'));
-      expect(j.admin_nav_item_integrations).toBeTruthy();
+      expect(j.anav_tab_integrations).toBeTruthy();
     }
   });
 });

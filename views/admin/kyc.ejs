@@ -1,11 +1,5 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t('admin_title_kyc') %></title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style nonce="<%= cspNonce %>">
+<%- include('./partials/admin-layout', { part: 'open', title: t('admin_title_kyc'), active: 'kyc', pageHeader: { phTitle: t('akyc_title'), phSubtitle: t('akyc_sub') } }) %>
+<style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
@@ -23,8 +17,6 @@
   .dz29-12 { color: var(--text-muted); font-size: 11px; }
   .dz29-13 { font-size: 22px; margin-bottom: 8px; display: block; }
   .dz29-14 { font-size: 12px; color: var(--text-muted); margin-top: 0; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
     .kyc-filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
     .kyc-filters .input-icon-wrap { flex: 1; min-width: 180px; }
     .kyc-filters .select { width: auto; min-width: 130px; }
@@ -33,18 +25,12 @@
     .kv-row span:first-child { color: #94a3b8; }
     .kv-row span:last-child { color: #e2e8f0; font-weight: 600; }
   </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'kyc' }) %>
+  
+    
 
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', {
-        pageTitle: t('akyc_title'),
-        pageSubtitle: t('akyc_sub')
-      }) %>
+    
+      
+      
 
       <div class="grid grid-4 dz29-1">
         <div class="stat-card">
@@ -140,8 +126,8 @@
           </table>
         </div>
       </div>
-    </div>
-  </div>
+    
+  
 
   <!-- View Modal -->
   <div class="modal-overlay" id="viewModal">
@@ -207,5 +193,4 @@
     has_document: !!k.document_url
   }))) %></script>
   <script src="/js/admin-kyc.js"></script>
-</body>
-</html>
+<%- include('./partials/admin-layout', { part: 'close' }) %>

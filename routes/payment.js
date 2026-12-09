@@ -800,6 +800,57 @@ router.get('/admin/deposits', rbac.requirePermission('payments_view'), async (re
   }
 });
 
+// ==================== আর্থিক রিপোর্ট → দৈনিক সারাংশ ====================
+// মেনুতে "Daily Summary" লিংক আগে থেকেই ছিল, কিন্তু রুটটা কখনো বানানো হয়নি (404)।
+// প্রতিটা ব্যবসায়িক দিনে (Asia/Dhaka) অনুমোদিত জমা-উত্তোলনের মোট ও সংখ্যা, নিট, আর
+// অপেক্ষমাণ অনুরোধ। শুধু পড়া — টাকার কোনো হিসাব বদলায় না। ড্যাশবোর্ডের "আজকের
+// ডিপোজিট"-এর মতোই created_at-এর ব্যবসায়িক দিন ধরে গোনা হয়।
+const SUMMARY_MAX_DAYS = 366;
+router.get('/admin/summary', rbac.requirePermission('reports_view'), async (req, res) => {
+  const quick = ['today', '7d', '30d', '90d'].includes(req.query.quick) ? req.query.quick : null;
+  let from = businessTime.normalizeDay(req.query.from);
+  let to = businessTime.normalizeDay(req.query.to);
+  if (quick || !from || !to) {
+    const r = businessTime.quickRange(quick || '30d');
+    from = r.dateFrom; to = r.dateTo;
+  }
+  if (from > to) { const x = from; from = to; to = x; }
+  if (businessTime.addDays(from, SUMMARY_MAX_DAYS) < to) from = businessTime.addDays(to, -SUMMARY_MAX_DAYS);
+  const range = { from, to, quick: quick || (req.query.from || req.query.to ? null : '30d') };
+  try {
+    const day = businessTime.sqlBusinessDate('created_at', '$1');
+    const r = await pool.query(
+      `SELECT ${day} AS day,
+              COALESCE(SUM(amount) FILTER (WHERE type='deposit'  AND status='approved'), 0) AS dep_amount,
+              COUNT(*)             FILTER (WHERE type='deposit'  AND status='approved')      AS dep_count,
+              COALESCE(SUM(amount) FILTER (WHERE type='withdraw' AND status='approved'), 0) AS wd_amount,
+              COUNT(*)             FILTER (WHERE type='withdraw' AND status='approved')      AS wd_count,
+              COUNT(*)             FILTER (WHERE status='pending')                            AS pending,
+              COUNT(*)             FILTER (WHERE status='rejected')                           AS rejected
+         FROM payment_requests
+        WHERE ${day} BETWEEN $2::date AND $3::date
+        GROUP BY 1 ORDER BY 1 DESC`,
+      [businessTime.sqlTimezone(), from, to]
+    );
+    const days = r.rows.map((x) => ({
+      day: x.day instanceof Date ? x.day.toISOString().slice(0, 10) : String(x.day).slice(0, 10),
+      depAmount: Number(x.dep_amount) || 0, depCount: Number(x.dep_count) || 0,
+      wdAmount: Number(x.wd_amount) || 0, wdCount: Number(x.wd_count) || 0,
+      net: (Number(x.dep_amount) || 0) - (Number(x.wd_amount) || 0),
+      pending: Number(x.pending) || 0, rejected: Number(x.rejected) || 0
+    }));
+    const totals = days.reduce((a, d) => ({
+      depAmount: a.depAmount + d.depAmount, depCount: a.depCount + d.depCount,
+      wdAmount: a.wdAmount + d.wdAmount, wdCount: a.wdCount + d.wdCount,
+      net: a.net + d.net, pending: a.pending + d.pending
+    }), { depAmount: 0, depCount: 0, wdAmount: 0, wdCount: 0, net: 0, pending: 0 });
+    res.render('payment/summary', { days, totals, range });
+  } catch (err) {
+    console.error('admin payment summary error:', err.message);
+    res.render('payment/summary', { days: [], totals: { depAmount: 0, depCount: 0, wdAmount: 0, wdCount: 0, net: 0, pending: 0 }, range, loadError: true });
+  }
+});
+
 router.get('/admin/payments', rbac.requirePermission('payments_view'), async (req, res) => {
   try {
     // আনবাউন্ডেড কোয়েরি ছিল — এখন সাম্প্রতিক ২,০০০টায় সীমাবদ্ধ (মেমরি/লেটেন্সি নিরাপত্তা)।

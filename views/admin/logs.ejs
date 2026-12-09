@@ -1,11 +1,5 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t('admin_title_log_viewer') %></title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style nonce="<%= cspNonce %>">
+<%- include('./partials/admin-layout', { part: 'open', title: t('admin_title_log_viewer'), active: 'logs', pageHeader: { phTitle: 'Unified Log Viewer', phSubtitle: t("alg_sub") } }) %>
+<style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
@@ -26,8 +20,6 @@
   .dz31-15 { text-align: center; color: var(--text-muted); padding: 24px; }
   .dz31-16 { display: flex; gap: 8px; justify-content: center; padding: 14px; flex-wrap: wrap; }
   .dz31-17 { margin-top: 16px; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
     .log-filter-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 14px 16px; }
     .log-filter-form label { font-size: 10px; color: #94a3b8; display: block; margin-bottom: 3px; }
     .log-filter-form .input, .log-filter-form select { width: 100%; background: #1c2028; border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 7px 9px; color: #e2e8f0; font-size: 12px; }
@@ -37,14 +29,11 @@
     .flash-success { background: rgba(16,185,129,0.12); color: #10b981; border: 1px solid rgba(16,185,129,0.25); }
     .flash-error { background: rgba(239,68,68,0.12); color: #dc2626; border: 1px solid rgba(239,68,68,0.25); }
   </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'logs' }) %>
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', { pageTitle: 'Unified Log Viewer', pageSubtitle: t("alg_sub") }) %>
+  
+    
+    
+      
+      
 
       <% if (typeof success !== 'undefined' && success && success.length) { %>
         <% success.forEach(function(m) { %><div class="flash-box flash-success"><%= m %></div><% }) %>
@@ -157,7 +146,6 @@
         </div>
       </div>
 
-    </div>
-  </div>
-</body>
-</html>
+    
+  
+<%- include('./partials/admin-layout', { part: 'close' }) %>

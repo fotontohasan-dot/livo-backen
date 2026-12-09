@@ -43,75 +43,78 @@ async function makeAdminAgent(lang) {
   return agent;
 }
 
-describe('বটম নেভ — সাইডবার ড্রয়ারের সাথে সংঘাত নেই', () => {
-  test('z-index ড্রয়ার (z-50) ও ব্যাকড্রপ (z-40)-এর নিচে', () => {
-    const m = BN_SRC.match(/\.admin-bottom-nav\s*\{[\s\S]*?z-index:\s*(\d+)/);
+const SHELL_CSS = fs.readFileSync(path.join(ROOT, 'public/css/admin-layout.css'), 'utf8');
+
+describe('বটম বার — সাইডবার ড্রয়ারের সাথে সংঘাত নেই', () => {
+  test('z-index ড্রয়ার (50) ও তার পেছনের পর্দার (45)-এর নিচে', () => {
+    const m = SHELL_CSS.match(/\.admin-bottom-nav\s*\{[\s\S]*?z-index:\s*(\d+)/);
     expect(m).not.toBeNull();
     expect(Number(m[1])).toBeLessThan(40);
+    expect(SHELL_CSS).toMatch(/\.adm-sidebar \{[^}]*z-index: 50/);
+    expect(SHELL_CSS).toMatch(/\.adm-backdrop \{[^}]*z-index: 45/);
   });
 
-  test('ডেস্কটপে (lg+) বটম নেভ লুকানো — দ্বিতীয় নেভিগেশন সিস্টেম নয়', () => {
-    expect(BN_SRC).toMatch(/@media\s*\(min-width:\s*1024px\)[\s\S]*?\.admin-bottom-nav[\s\S]*?display:\s*none/);
+  test('ডেস্কটপে (≥700px) বটম বার লুকানো — দ্বিতীয় নেভিগেশন সিস্টেম নয়', () => {
+    expect(SHELL_CSS).toMatch(/@media \(min-width: 700px\) \{ \.admin-bottom-nav \{ display: none; \} \}/);
   });
 
-  // docs/CSP.md ধাপ ৩-এ লেআউট ও বটম-নেভের কোড
-  // public/js/views/-এ সরানো হয়েছে, তাই সংজ্ঞা ও ক্রম এখন ওখানে যাচাই হয়।
+  // শেলের কোড public/js/views/-এ; সংজ্ঞা ও ক্রম ওখানে যাচাই হয়।
   const LAYOUT_JS = readScript('/js/views/admin-partials-admin-layout.js');
 
-  test('openMobileSidebar() গ্লোবাল স্কোপে সংজ্ঞায়িত, তাই বটম নেভ থেকে ডাকা যায়', () => {
-    // টপ-লেভেল function declaration — ব্রাউজারে window-এর প্রপার্টি হয়।
-    // কোনো IIFE/ব্লকের ভেতরে ঢুকে গেলে "More" নিঃশব্দে কাজ করা বন্ধ করত।
+  test('openMobileSidebar() গ্লোবাল স্কোপে সংজ্ঞায়িত, তাই বটম বার থেকে ডাকা যায়', () => {
     expect(LAYOUT_JS).toMatch(/^function openMobileSidebar\(\)/m);
   });
 
-  test('openMobileSidebar()-এর সংজ্ঞা বটম-নেভ include-এর আগে আসে', () => {
-    // আগে দুটোই একই ফাইলে ছিল, তাই সূচক তুলনা করলেই হত। এখন সংজ্ঞাটা
-    // লেআউটের স্ক্রিপ্ট ফাইলে আর ব্যবহার বটম-নেভের ফাইলে — তাই যাচাই হয়
-    // লেআউটের <script src> ট্যাগটা include-এর আগে বসেছে কি না।
+  test('শেল স্ক্রিপ্ট বটম-বার include-এর আগে লোড হয়', () => {
     const scriptIdx = LAYOUT.indexOf('/js/views/admin-partials-admin-layout.js');
-    const incIdx = LAYOUT.indexOf("include('./bottom-nav')");
+    const incIdx = LAYOUT.indexOf("include('./bottom-nav'");
     expect(scriptIdx).toBeGreaterThan(-1);
     expect(incIdx).toBeGreaterThan(-1);
     expect(scriptIdx).toBeLessThan(incIdx);
-    expect(LAYOUT_JS).toContain('function openMobileSidebar()');
   });
 
-  test('কনটেন্ট এলাকায় বটম নেভের জন্য জায়গা রাখা আছে (কনটেন্ট ঢাকা পড়ে না)', () => {
+  test('কনটেন্ট এলাকায় বটম বারের জন্য জায়গা রাখা আছে, আইফোনের safe-area সহ', () => {
     expect(LAYOUT).toContain('admin-content-scroll');
-    expect(LAYOUT).toMatch(/\.admin-content-scroll\s*\{\s*padding-bottom/);
-    expect(LAYOUT).toMatch(/safe-area-inset-bottom/);
+    expect(SHELL_CSS).toMatch(/\.admin-content-scroll \{ padding-bottom: calc\(var\(--bottombar-h\)[^}]*safe-area-inset-bottom/);
+    expect(SHELL_CSS).toMatch(/\.admin-bottom-nav \{[\s\S]*?env\(safe-area-inset-bottom/);
   });
 });
 
-describe('বটম নেভের গঠন', () => {
+describe('বটম বারের গঠন (ব্রিফ: ৫টা বোতাম)', () => {
+  test('ড্যাশবোর্ড, পেমেন্ট, ইউজার, সাপোর্ট, মেনু — এই ক্রমে', () => {
+    const hrefs = (BN_SRC.match(/<a href="([^"]+)"/g) || []).map((a) => a.slice(9, -1));
+    expect(hrefs).toEqual(['/admin', '/payment/admin/payments', '/admin/users', '/chat/admin', '#adminSidebar']);
+  });
+
+  test('পেমেন্ট আর সাপোর্টে লাইভ ব্যাজ', () => {
+    expect(BN_SRC).toMatch(/payments[^\n]*data-live-badge="payments"/);
+    expect(BN_SRC).toMatch(/chat\/admin[^\n]*data-live-badge="chats"/);
+  });
+
   test('ডেড/রিডাইরেক্ট লিংক নেই — হোম সরাসরি /admin', () => {
     expect(BN_SRC).not.toContain('href="/admin/dashboard"');
     expect(BN_SRC).toContain('href="/admin"');
   });
 
-  test('সম্পূর্ণ নেভিগেশনে পৌঁছানোর "More" পথ আছে', () => {
+  test('"মেনু" পুরো নেভিগেশন (সাইডবার ড্রয়ার) খোলে', () => {
     expect(BN_SRC).toContain('adminBnMore');
-    // বটম-নেভের কোডও এখন বাইরের ফাইলে
-    expect(BN_SRC + readScript('/js/views/admin-partials-bottom-nav.js'))
-      .toMatch(/openMobileSidebar/);
+    expect(readScript('/js/views/admin-partials-bottom-nav.js')).toMatch(/openMobileSidebar/);
     expect(BN_SRC).toMatch(/aria-controls="adminSidebar"/);
   });
 
   test('সর্বোচ্চ ৫টা এন্ট্রি — মোবাইলে ভিড় হয় না', () => {
     const links = (BN_SRC.match(/<a\s[^>]*(?:href|id)=/g) || []).length;
-    expect(links).toBeGreaterThan(0);
-    expect(links).toBeLessThanOrEqual(5);
+    expect(links).toBe(5);
   });
 
-  test('টাচ টার্গেট অন্তত 44px (Phase 9)', () => {
-    const m = BN_SRC.match(/\.admin-bottom-nav a \{ min-height:\s*(\d+)px/);
+  test('টাচ টার্গেট অন্তত 44px', () => {
+    const m = SHELL_CSS.match(/\.admin-bottom-nav a \{[^}]*min-height: (\d+)px/);
     expect(m).not.toBeNull();
     expect(Number(m[1])).toBeGreaterThanOrEqual(44);
   });
 
   test('লেবেল হার্ডকোড নয় — i18n থেকে আসে', () => {
-    for (const k of ['admin_bn_home', 'admin_bn_deposit', 'admin_bn_withdraw',
-                     'admin_bn_chat', 'admin_bn_more']) {
+    for (const k of ['admin_bn_home', 'admin_bn_payments', 'admin_bn_users', 'admin_bn_support', 'admin_bn_more']) {
       expect(BN_SRC).toContain(`t('${k}')`);
       expect(bn[k]).toBeTruthy();
       expect(en[k]).toBeTruthy();
@@ -142,8 +145,7 @@ describe('বটম নেভ — আসল রেন্ডার', () => {
   });
 
   test('বটম নেভের প্রতিটা লিংক আসল রুটে যায় — ডেড লিংক নেই', async () => {
-    for (const href of ['/admin', '/payment/admin/payments?tab=deposit',
-                        '/payment/admin/payments?tab=withdraw', '/chat/admin']) {
+    for (const href of ['/admin', '/payment/admin/payments', '/admin/users', '/chat/admin']) {
       const r = await bnAgent.get(href);
       expect(r.status).not.toBe(404);
       expect(r.status).not.toBe(500);

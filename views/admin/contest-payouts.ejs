@@ -1,11 +1,5 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t('admin_title_contest_payouts') %></title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style nonce="<%= cspNonce %>">
+<%- include('./partials/admin-layout', { part: 'open', title: t('admin_title_contest_payouts'), active: 'leaderboard', pageHeader: { phTitle: t("acp_title"), phSubtitle: t("acp_sub") } }) %>
+<style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
@@ -24,17 +18,12 @@
   .dz36-13 { text-align: right; white-space: nowrap; }
   .dz36-14 { color: var(--text-muted); font-size: 11px; }
   .dz36-15 { font-size: 13px; color: var(--text-muted); margin-top: 0; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
   </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'leaderboard' }) %>
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', { pageTitle: t("acp_title"), pageSubtitle: t("acp_sub") }) %>
+  
+    
+    
+      
+      
 
       <% if (saved) { %>
         <div class="admin-card dz36-1">
@@ -141,8 +130,8 @@
         </div>
       </div>
 
-    </div>
-  </div>
+    
+  
 
   <!-- Mark Paid Modal -->
   <div class="modal-overlay" id="markPaidModal">
@@ -166,5 +155,4 @@
   </div>
 
   <script src="/js/views/admin-contest-payouts.js"></script>
-</body>
-</html>
+<%- include('./partials/admin-layout', { part: 'close' }) %>

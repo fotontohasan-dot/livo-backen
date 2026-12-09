@@ -1,11 +1,5 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t('admin_title_bonuses') %></title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style nonce="<%= cspNonce %>">
+<%- include('./partials/admin-layout', { part: 'open', title: t('admin_title_bonuses'), active: 'bonuses', pageHeader: { phTitle: t('abo_title'), phSubtitle: t('abo_sub') } }) %>
+<style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
@@ -19,17 +13,12 @@
   .dz19-8 { overflow-x: auto; }
   .dz19-9 { text-align: right; }
   .dz19-10 { font-weight: 700; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
   </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'bonuses' }) %>
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', { pageTitle: t('abo_title'), pageSubtitle: t('abo_sub') }) %>
+  
+    
+    
+      
+      
 
       <div class="grid grid-4 dz19-1">
         <div class="stat-card"><div class="stat-label"><%= t('admin_status_active') %></div><div class="stat-number dz19-2"><%= stats.active || 0 %></div></div>
@@ -90,7 +79,6 @@
           </table>
         </div>
       </div>
-    </div>
-  </div>
-</body>
-</html>
+    
+  
+<%- include('./partials/admin-layout', { part: 'close' }) %>

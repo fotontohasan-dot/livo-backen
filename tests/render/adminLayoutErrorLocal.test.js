@@ -29,13 +29,13 @@ async function makeAdminAgent() {
 const PAGES_WITH_ERROR_QUERY = [
   '/admin/backups?error=not_found',
   '/admin/backups?error=restore_failed',
-  '/admin/feature-flags?error=create_failed',
-  '/admin/feature-flags?error=not_found'
+  '/admin/features?error=create_failed',
+  '/admin/features?error=not_found'
 ];
 
 const PAGES_PLAIN = [
   '/admin/backups',
-  '/admin/feature-flags',
+  '/admin/features',
   '/admin/roles',
   '/admin/sentry-status',
   '/admin/notification-templates'
@@ -53,6 +53,12 @@ describe('admin-layout: স্ট্রিং error লোকাল থাকল
   test.each(PAGES_PLAIN)('%s — স্বাভাবিক অবস্থাতেও আগের মতোই রেন্ডার হয়', async (path) => {
     const res = await admin.agent.get(path);
     expect(res.status).toBe(200);
+  });
+
+  test('/admin/feature-flags — একই পেজের পুরোনো URL, 301-এ /admin/features (query সহ)', async () => {
+    const res = await admin.agent.get('/admin/feature-flags?error=not_found');
+    expect(res.status).toBe(301);
+    expect(res.headers.location).toBe('/admin/features?error=not_found');
   });
 
   test('ফ্ল্যাশ মেসেজ (অ্যারে) টোস্ট হিসেবে দেখানো আগের মতোই কাজ করে', async () => {

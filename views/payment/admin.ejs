@@ -1,11 +1,5 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t('payadm_title') %> • Bet420 Admin</title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style nonce="<%= cspNonce %>">
+<%- include('../admin/partials/admin-layout', { part: 'open', title: t('payadm_title'), active: 'payments', pageHeader: { phTitle: t("payadm_page_title"), phSubtitle: t("payadm_page_sub") } }) %>
+<style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
@@ -15,8 +9,6 @@
   .dz91-4 { margin-left: auto; }
   .dz91-5 { overflow-x: auto; }
   .dz91-6 { text-align: right; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
     .pay-tabs { display: flex; gap: 4px; border-bottom: 1px solid rgba(255,255,255,0.08); margin-bottom: 16px; }
     .pay-tab-btn {
       background: none; border: none; color: #94a3b8; font-size: 13px; font-weight: 700;
@@ -27,17 +19,11 @@
     .pay-panel.active { display: block; }
     .pending-strip { background: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.25); border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-size: 12px; color: #f59e0b; font-weight: 700; }
   </style>
-
-<!-- ==================== CSRF টোকেন ==================== -->
-<meta name="csrf-token" content="<%= locals.csrfToken || '' %>">
-<script src="/js/csrf-inject.js?v=<%= locals.assetVersion || 'dev' %>"></script>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('../admin/partials/sidebar', { active: 'payments' }) %>
-    <div class="admin-content">
-      <%- include('../admin/partials/header', { pageTitle: t("payadm_page_title"), pageSubtitle: t("payadm_page_sub") }) %>
-      <%- include('../admin/partials/load-error') %>
+  
+    
+    
+      
+      
 
       <div class="dz91-1">
         <a href="/payment/admin/summary" class="btn"><i class="fas fa-chart-bar"></i> <%= t('payadm_history_link') %></a>
@@ -82,10 +68,9 @@
           </div>
         </div>
       </div>
-    </div>
-  </div>
+    
+  
 
   <script type="application/json" id="paymentRequests"><%- jsonScriptSafe(requests || []) %></script>
   <script src="/js/payment-admin.js"></script>
-</body>
-</html>
+<%- include('../admin/partials/admin-layout', { part: 'close' }) %>

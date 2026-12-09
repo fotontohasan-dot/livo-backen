@@ -6,6 +6,12 @@
    ক্লাসের নাম `ui-` (কম্পোনেন্ট) আর `u-` (ছোট ইউটিলিটি) প্রিফিক্সে।
    ========================================================================== */
 
+/* ক্যাসকেড লেয়ার: Tailwind-এর ক্রম মেনে। পুরোনো পেজে Tailwind ইউটিলিটি আর এই
+   কম্পোনেন্ট একসাথে থাকলে ইউটিলিটি জেতে (যেমন <a class="text-white">-এ base-এর
+   লিংকের রং বসে না)। টোকেন (admin-tokens.css) লেয়ারের বাইরে, তাই সবসময় জেতে। */
+@layer theme, base, components, utilities;
+
+@layer base {
 /* ------------------------------------ ভিত্তি ------------------------------------ */
 .adm-root {
   margin: 0;
@@ -27,7 +33,9 @@
 /* সব অঙ্কে tabular-nums — টেবিলে অঙ্ক সোজা লাইনে থাকে */
 .u-num, .ui-table td, .ui-kpi__value, .ui-money, .ui-badge__count, .ui-pager { font-variant-numeric: tabular-nums; }
 .u-mono, .ui-trx { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+}
 
+@layer components {
 /* -------------------------------------- কার্ড -------------------------------------- */
 .ui-card {
   background: var(--bg-card);
@@ -520,6 +528,28 @@ th[aria-sort="ascending"] .ui-sort__icon, th[aria-sort="descending"] .ui-sort__i
 .ui-alert--warning { background: var(--warning-soft); } .ui-alert--warning > i { color: var(--warning-text); }
 .ui-alert--danger { background: var(--danger-soft); } .ui-alert--danger > i { color: var(--danger-text); }
 
+/* হালকা আলোর ঝলক — নতুন সারি/কার্ড যোগ হলে */
+@keyframes ui-flash {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 55%, transparent); background-color: var(--brand-soft); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+.is-flash { animation: ui-flash 1.6s var(--ease-out); }
+/* মেনু ব্যাজে একবার হালকা পালস */
+@keyframes ui-pulse { 0% { transform: scale(1); } 35% { transform: scale(1.35); } 100% { transform: scale(1); } }
+.is-pulse { animation: ui-pulse 600ms var(--ease-out); }
+
+/* prefers-reduced-motion চালু থাকলে সব মোশন বন্ধ */
+@media (prefers-reduced-motion: reduce) {
+  .adm-root *, .adm-root *::before, .adm-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+}
+
+@layer utilities {
 /* ------------------------------------- ইউটিলিটি ------------------------------------- */
 .u-text-1 { color: var(--text-1); }
 .u-text-2 { color: var(--text-2); }
@@ -569,23 +599,5 @@ th[aria-sort="ascending"] .ui-sort__icon, th[aria-sort="descending"] .ui-sort__i
 @media (max-width: 699.98px) { .u-hide-mobile { display: none; } }
 @media (min-width: 700px) { .u-show-mobile { display: none; } }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-
-/* হালকা আলোর ঝলক — নতুন সারি/কার্ড যোগ হলে */
-@keyframes ui-flash {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 55%, transparent); background-color: var(--brand-soft); }
-  100% { box-shadow: 0 0 0 0 transparent; }
 }
-.is-flash { animation: ui-flash 1.6s var(--ease-out); }
-/* মেনু ব্যাজে একবার হালকা পালস */
-@keyframes ui-pulse { 0% { transform: scale(1); } 35% { transform: scale(1.35); } 100% { transform: scale(1); } }
-.is-pulse { animation: ui-pulse 600ms var(--ease-out); }
 
-/* prefers-reduced-motion চালু থাকলে সব মোশন বন্ধ */
-@media (prefers-reduced-motion: reduce) {
-  .adm-root *, .adm-root *::before, .adm-root *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}

@@ -31,35 +31,36 @@ function bindingBlock(src, marker) {
   return candidates[0];
 }
 
-describe('admin-layout partial — সাইডবার ও লগআউট', () => {
-  const src = read('views', 'admin', 'partials', 'admin-layout.ejs');
+describe('অ্যাডমিন শেল (admin-layout + sidebar + topbar + account-menu) — সাইডবার ও লগআউট', () => {
+  // রিডিজাইনে একটাই লেআউট; সাইডবার, টপবার আর অ্যাকাউন্ট মেনু তার ভেতরে include হয়।
+  const files = ['admin-layout.ejs', 'sidebar.ejs', 'topbar.ejs', 'account-menu.ejs', 'bottom-nav.ejs'];
+  const srcs = files.map((f) => read('views', 'admin', 'partials', f));
+  const all = srcs.join('\n');
+  const shellJs = read('public', 'js', 'views', 'admin-partials-admin-layout.js');
 
   test('কোনো ইনলাইন হ্যান্ডলার নেই', () => {
-    expect(src).not.toMatch(HANDLER_RE);
+    srcs.forEach((src) => expect(src).not.toMatch(HANDLER_RE));
   });
 
-  test('চারটে কন্ট্রোলই data-admin-nav পেয়েছে', () => {
-    expect(count(src, /data-admin-nav="close-sidebar"/g)).toBe(2);
-    expect(src).toContain('data-admin-nav="toggle-sidebar"');
-    expect(src).toContain('data-admin-nav="logout"');
+  test('ড্রয়ারের কন্ট্রোলগুলো data-admin-nav পেয়েছে', () => {
+    const sidebar = read('views', 'admin', 'partials', 'sidebar.ejs');
+    expect(count(sidebar, /data-admin-nav="close-sidebar"/g)).toBe(2); // পেছনের পর্দা + বন্ধের বোতাম
+    expect(all).toContain('data-admin-nav="toggle-sidebar"');
+    expect(sidebar).toContain('data-admin-nav="collapse"');
   });
 
-  test('তিনটে ফাংশনই বাঁধার ব্লকেই সংজ্ঞায়িত', () => {
-    const block = bindingBlock(src, 'data-admin-nav');
-    ['closeMobileSidebar', 'toggleMobileSidebar', 'logout'].forEach((fn) => {
-      expect(block).toMatch(new RegExp('function\\s+' + fn + '\\s*\\('));
+  test('ড্রয়ারের ফাংশনগুলো শেল স্ক্রিপ্টে সংজ্ঞায়িত এবং সেখানেই বাঁধা', () => {
+    ['openMobileSidebar', 'closeMobileSidebar', 'toggleMobileSidebar'].forEach((fn) => {
+      expect(shellJs).toMatch(new RegExp('^function\\s+' + fn + '\\s*\\(', 'm'));
     });
+    expect(shellJs).toMatch(/closest\('\[data-admin-nav\]'\)/);
   });
 
-  test('লগআউটের নিশ্চিতকরণ টিকে আছে', () => {
-    // নিশ্চিতকরণ এখন বাটনের data-confirm-এ (ui-hooks.js আধুনিক মডাল দেখায় এবং
-    // ui-confirm.css না থাকলে নেটিভ confirm()-এ ফলব্যাক করে)। আগে এটা
-    // admin-partials-admin-layout.js-এ হার্ডকোড করা ইংরেজি confirm() ছিল, যা
-    // অনুবাদ হত না। গার্ডের উদ্দেশ্য একই: লগআউট কখনো নিঃশব্দে হবে না।
-    expect(src).toMatch(/data-admin-nav="logout"[^>]*data-confirm="/);
-    expect(src).toContain("data-confirm=\"<%= t('admin_logout_confirm_body') %>\"");
-    // পুরনো হার্ডকোড করা confirm() আর স্ক্রিপ্টে নেই (দুবার জিজ্ঞাসা এড়াতে)
-    expect(withScripts(src)).not.toMatch(/confirm\('Are you sure you want to logout\?'\)/);
+  test('লগআউটের নিশ্চিতকরণ টিকে আছে — অনুবাদিত, data-confirm দিয়ে', () => {
+    const menu = read('views', 'admin', 'partials', 'account-menu.ejs');
+    expect(menu).toMatch(/href="\/admin\/logout"[^>]*data-confirm="/);
+    expect(menu).toContain("data-confirm=\"<%= t('admin_logout_confirm_body') %>\"");
+    expect(shellJs).not.toMatch(/confirm\('Are you sure you want to logout\?'\)/);
   });
 });
 

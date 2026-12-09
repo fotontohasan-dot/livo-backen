@@ -1,11 +1,5 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t('admin_title_news') %></title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style nonce="<%= cspNonce %>">
+<%- include('./partials/admin-layout', { part: 'open', title: t('admin_title_news'), active: 'news', pageHeader: { phTitle: t("anw_title"), phSubtitle: t("anw_sub") } }) %>
+<style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
@@ -17,20 +11,15 @@
   .dz16-6 { font-weight: 700; color: #fff; font-size: 13px; }
   .dz16-7 { color: #94a3b8; font-size: 11px; margin-top: 3px; }
   .dz16-8 { color: #94a3b8; font-size: 12px; margin-top: 4px; max-height: 36px; overflow: hidden; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
     .news-row { display: flex; gap: 12px; padding: 12px; border-bottom: 1px solid rgba(255,255,255,0.05); }
     .news-row img { width: 70px; height: 70px; object-fit: cover; border-radius: 8px; flex-shrink: 0; background: #0f1115; }
     .news-row:last-child { border-bottom: none; }
   </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'news' }) %>
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', { pageTitle: t("anw_title"), pageSubtitle: t("anw_sub") }) %>
+  
+    
+    
+      
+      
 
       <div class="admin-card dz16-1">
         <div class="dz16-2"><i class="fas fa-newspaper dz16-3"></i> <%= t('admin_news_add_heading') %></div>
@@ -67,7 +56,6 @@
           <div class="empty-state"><%= t('admin_empty_news') %></div>
         <% } %>
       </div>
-    </div>
-  </div>
-</body>
-</html>
+    
+  
+<%- include('./partials/admin-layout', { part: 'close' }) %>

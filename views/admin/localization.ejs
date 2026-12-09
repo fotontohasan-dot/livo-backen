@@ -1,11 +1,5 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t('admin_title_localization') %></title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style nonce="<%= cspNonce %>">
+<%- include('./partials/admin-layout', { part: 'open', title: t('admin_title_localization'), active: 'localization', pageHeader: { phTitle: 'Localization Management', phSubtitle: t("alo_sub") } }) %>
+<style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
@@ -26,8 +20,6 @@
   .dz46-15 { display: flex; gap: 6px; }
   .dz46-16 { color: #10b981; font-size: 11px; font-weight: 700; }
   .dz46-17 { background: #ef4444; color: #fff; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
     .loc-toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; align-items: center; }
     .loc-toolbar .input-icon-wrap { flex: 1; min-width: 200px; }
     .loc-table-wrap { overflow-x: auto; background: rgba(255,255,255,0.03); border-radius: 14px; border: 1px solid rgba(255,255,255,0.06); }
@@ -43,14 +35,11 @@
     .import-box { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 16px; margin-bottom: 16px; }
     .import-box textarea { width: 100%; min-height: 90px; background: #0f1115; color: #e2e8f0; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 10px; font-family: monospace; font-size: 12px; }
   </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'localization' }) %>
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', { pageTitle: 'Localization Management', pageSubtitle: t("alo_sub") }) %>
+  
+    
+    
+      
+      
 
       <div class="loc-toolbar">
         <span class="stat-pill"><i class="fas fa-database"></i> <%= t('alo_total_key') %> <%= total %></span>
@@ -131,9 +120,8 @@
         </table>
       </div>
 
-    </div>
-  </div>
+    
+  
 
   <script src="/js/admin-localization.js"></script>
-</body>
-</html>
+<%- include('./partials/admin-layout', { part: 'close' }) %>

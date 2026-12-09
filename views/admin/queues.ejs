@@ -1,11 +1,5 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t('admin_title_queues') %></title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style nonce="<%= cspNonce %>">
+<%- include('./partials/admin-layout', { part: 'open', title: t('admin_title_queues'), active: 'queues', pageHeader: { phTitle: 'Queue Dashboard', phSubtitle: t("aqu_sub") } }) %>
+<style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
@@ -14,8 +8,6 @@
   .dz10-3 { overflow-x: auto; }
   .dz10-4 { font-size: 10px; color: var(--text-muted); }
   .dz10-5 { font-size: 22px; color: #10b981; display: block; margin-bottom: 8px; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
 
     .redis-banner {
       display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px;
@@ -45,14 +37,11 @@
     .dlq-data { font-size: 10.5px; color: #94a3b8; max-width: 260px; white-space: normal; word-break: break-all; }
     .dlq-reason { font-size: 10.5px; color: #dc2626; max-width: 220px; white-space: normal; }
   </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'queues' }) %>
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', { pageTitle: 'Queue Dashboard', pageSubtitle: t("aqu_sub") }) %>
+  
+    
+    
+      
+      
 
       <div id="redisBanner" class="redis-banner <%= health.redisConnected ? 'up' : 'down' %>">
         <i class="fas <%= health.redisConnected ? 'fa-check-circle' : 'fa-triangle-exclamation' %>"></i>
@@ -116,9 +105,8 @@
           <div class="empty-state"><i class="fas fa-circle-check dz10-5"></i><%= t('admin_empty_dlq') %></div>
         <% } %>
       </div>
-    </div>
-  </div>
+    
+  
 
   <script src="/js/views/admin-queues.js"></script>
-</body>
-</html>
+<%- include('./partials/admin-layout', { part: 'close' }) %>
