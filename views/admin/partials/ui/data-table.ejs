@@ -1,0 +1,102 @@
+<%#
+  ডেটা টেবিল — স্টিকি হেডার, সারিতে হোভার, কলামে সর্ট, উপরে সার্চ ও ফিল্টার চিপ,
+  নিচে পেজিনেশন। মোবাইলে (<700px) প্রতিটা সারি একটা কার্ড হয়ে যায় (td-এর
+  data-label লেবেল হয়)। সর্ট/সার্চ/চিপ public/js/admin-ui.js করে — পেজের
+  সারিগুলোর ভেতরে; সার্ভার-সাইড ফিল্টারের জন্য filter-bar.ejs।
+
+  locals:
+    dtId       — টেবিলের id (বাধ্যতামূলক, ইউনিক)
+    dtCaption  — স্ক্রিন-রিডারের ক্যাপশন
+    dtColumns  — [{ key, label, type?, align?, sortable?, primary?, actions?, dir?, render?(row) }]
+                 type: 'text' | 'num' | 'money' | 'mono' | 'date' | 'badge' | 'trx' | 'html'
+                 render(row) — বিশ্বস্ত HTML ফেরত দেয় (কলার নিজে escape করে)
+    dtRows     — সারির অ্যারে
+    dtRowAttrs — function(row) → অ্যাট্রিবিউট অবজেক্ট (ঐচ্ছিক)
+    dtSearch   — true বা { placeholder } — ক্লায়েন্ট-সাইড সার্চ
+    dtChips    — [{ label, value, active? }] + dtChipKey (কোন কলামের মান দিয়ে ফিল্টার)
+    dtEmpty    — { icon, title, text }
+    dtPager    — { page, total, base, query }
+    dtFootHtml — নিচের বাঁদিকের বিশ্বস্ত HTML (যেমন "মোট ১২০টা")
+    dtSticky   — true হলে টেবিল নিজের ভেতরে স্ক্রল করে, হেডার আটকে থাকে
+-%>
+<%
+  const _cols = locals.dtColumns || [];
+  const _rows = locals.dtRows || [];
+  const _ui = adminUi;
+  function _cell(col, row) {
+    const v = row[col.key];
+    switch (col.type) {
+      case 'html': return col.render ? col.render(row) : '';
+      case 'money': return _ui.moneyHtml(v, col.dir === undefined ? null : (typeof col.dir === 'function' ? col.dir(row) : col.dir));
+      case 'num': return _ui.escapeHtml(_ui.formatNumber(v, 0));
+      case 'mono': return '<span class="u-mono">' + _ui.escapeHtml(v == null ? '' : v) + '</span>';
+      case 'trx': return v ? '<button type="button" class="ui-trx" data-copy="' + _ui.escapeHtml(v) + '"><span>' + _ui.escapeHtml(v) + '</span><i class="far fa-copy" aria-hidden="true"></i></button>' : '<span class="u-text-2">—</span>';
+      case 'badge': return _ui.statusBadge(v, _ui.statusLabel(v, t));
+      case 'date': {
+        if (!v) return '<span class="u-text-2">—</span>';
+        const d = new Date(v);
+        return '<time datetime="' + _ui.escapeHtml(_ui.isoTime(d)) + '" data-reltime>' + _ui.escapeHtml(_ui.relTime(d, t)) + '</time>';
+      }
+      default: return col.render ? col.render(row) : _ui.escapeHtml(v == null ? '' : v);
+    }
+  }
+  function _sortVal(col, row) {
+    const v = row[col.key];
+    if (col.type === 'date') { const d = new Date(v); return isNaN(d) ? '' : d.getTime(); }
+    if (col.type === 'money' || col.type === 'num') return Number(v) || 0;
+    return v == null ? '' : String(v);
+  }
+  const _searchOpt = locals.dtSearch ? (typeof dtSearch === 'object' ? dtSearch : {}) : null;
+  const _chips = locals.dtChips || [];
+-%>
+<div class="ui-card ui-table-card" data-ui-table="<%= dtId %>">
+  <% if (_searchOpt || _chips.length) { -%>
+  <div class="ui-table-toolbar">
+    <% if (_searchOpt) { -%>
+    <div class="ui-table-toolbar__search">
+      <label class="sr-only" for="<%= dtId %>-q"><%= _searchOpt.placeholder || t('aui_search_table') %></label>
+      <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+      <input class="ui-input" type="search" id="<%= dtId %>-q" data-ui-table-search placeholder="<%= _searchOpt.placeholder || t('aui_search_table') %>" autocomplete="off">
+    </div>
+    <% } -%>
+    <% if (_chips.length) { -%>
+    <div class="ui-table-toolbar__chips" role="group" aria-label="<%= t('aui_status_filter') %>">
+      <button type="button" class="ui-chip<%= _chips.some(function (c) { return c.active; }) ? '' : ' is-active' %>" data-ui-table-chip="" aria-pressed="<%= _chips.some(function (c) { return c.active; }) ? 'false' : 'true' %>"><%= t('aui_all') %></button>
+      <% _chips.forEach(function (c) { -%>
+      <button type="button" class="ui-chip<%= c.active ? ' is-active' : '' %>" data-ui-table-chip="<%= c.value %>" aria-pressed="<%= c.active ? 'true' : 'false' %>"><%= c.label %></button>
+      <% }) -%>
+    </div>
+    <% } -%>
+  </div>
+  <% } -%>
+  <div class="ui-table-scroll<%= locals.dtSticky ? ' ui-table-scroll--sticky' : '' %>">
+    <table class="ui-table ui-table--cards" id="<%= dtId %>">
+      <% if (locals.dtCaption) { %><caption class="sr-only"><%= dtCaption %></caption><% } %>
+      <thead>
+        <tr>
+          <% _cols.forEach(function (col, ci) { -%>
+          <th scope="col" class="<%= col.align === 'right' ? 'is-right' : col.align === 'center' ? 'is-center' : '' %>"<% if (col.sortable) { %> aria-sort="none" data-sort-col="<%= ci %>"<% } %>><% if (col.sortable) { %><button type="button" class="ui-sort" data-ui-sort><span><%= col.label %></span><i class="fas fa-sort ui-sort__icon" aria-hidden="true"></i></button><% } else if (col.actions) { %><span class="sr-only"><%= col.label || t('aui_actions') %></span><% } else { %><%= col.label %><% } %></th>
+          <% }) -%>
+        </tr>
+      </thead>
+      <tbody>
+        <% _rows.forEach(function (row) { const _ra = locals.dtRowAttrs ? dtRowAttrs(row) : {}; if (locals.dtChipKey) _ra['data-chip'] = row[dtChipKey] == null ? '' : String(row[dtChipKey]); -%>
+        <tr<%- _ui.attrs(_ra) %>>
+          <% _cols.forEach(function (col, ci) { -%>
+          <td data-label="<%= col.primary || col.actions ? '' : col.label %>" class="<%= [col.align === 'right' ? 'is-right' : col.align === 'center' ? 'is-center' : '', col.primary ? 'is-primary' : '', col.actions ? 'is-actions' : '', col.muted ? 'is-muted' : '', col.nowrap ? 'is-nowrap' : ''].filter(Boolean).join(' ') %>"<% if (col.sortable) { %> data-sort-value="<%= _sortVal(col, row) %>"<% } %>><%- _cell(col, row) %></td>
+          <% }) -%>
+        </tr>
+        <% }) -%>
+      </tbody>
+    </table>
+  </div>
+  <div class="ui-table-empty<%= _rows.length ? '' : ' is-shown' %>" data-ui-table-empty>
+    <%- include('./empty-state', { emptyIcon: (locals.dtEmpty || {}).icon || null, emptyTitle: (locals.dtEmpty || {}).title || null, emptyText: (locals.dtEmpty || {}).text || null, emptyTone: null }) %>
+  </div>
+  <% if (locals.dtPager || locals.dtFootHtml) { -%>
+  <div class="ui-table-foot">
+    <div><%- locals.dtFootHtml || '' %></div>
+    <% if (locals.dtPager) { %><%- include('./pagination', { pgPage: dtPager.page, pgTotal: dtPager.total, pgBase: dtPager.base, pgQuery: dtPager.query, pgParam: dtPager.param }) %><% } %>
+  </div>
+  <% } -%>
+</div>

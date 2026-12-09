@@ -19,7 +19,29 @@
   var confirmOpen = false;
 
   function confirmStyled() {
+    // অ্যাডমিন প্যানেল: public/js/admin-ui.js-এর নিজস্ব নিশ্চিতকরণ মডাল (ডিজাইন সিস্টেম)
+    if (window.AdminUI && typeof window.AdminUI.confirm === 'function') return true;
     return !!document.querySelector('link[href*="/css/ui-confirm.css"]');
+  }
+
+  // data-confirm-user / data-confirm-amount — টাকা অনুমোদন, ব্লক বা মুছে ফেলার আগে
+  // মডালে ইউজারের নাম আর পরিমাণ দেখানোর জন্য (শুধু অ্যাডমিন মডালে দেখায়)।
+  function confirmOpts(node) {
+    var amount = node.getAttribute('data-confirm-amount');
+    var dir = node.getAttribute('data-confirm-amount-dir') || null;
+    var details = [];
+    var user = node.getAttribute('data-confirm-user');
+    if (user) details.push({ label: metaText('ui-confirm-user-label', isBn() ? 'ইউজার' : 'User'), value: user });
+    if (amount !== null && amount !== '') {
+      var money = window.AdminUI && window.AdminUI.money ? window.AdminUI.money(amount, dir) : amount;
+      details.push({ label: metaText('ui-confirm-amount-label', isBn() ? 'পরিমাণ' : 'Amount'), value: money, amount: true });
+    }
+    return {
+      danger: node.hasAttribute('data-confirm-danger'),
+      okLabel: node.getAttribute('data-confirm-ok') || undefined,
+      title: node.getAttribute('data-confirm-title') || undefined,
+      details: details
+    };
   }
 
   function metaText(name, fallback) {
@@ -35,6 +57,12 @@
   // Promise<boolean>; সব প্রস্থানই (ESC, ওভারলে, বাতিল) false দেয়।
   function askConfirm(message, opts) {
     opts = opts || {};
+    if (window.AdminUI && typeof window.AdminUI.confirm === 'function') {
+      return window.AdminUI.confirm({
+        title: opts.title, message: message, details: opts.details,
+        confirmLabel: opts.okLabel, danger: !!opts.danger
+      });
+    }
     if (!confirmStyled()) return Promise.resolve(window.confirm(message));
     if (confirmOpen) return Promise.resolve(false);
     confirmOpen = true;
@@ -222,7 +250,7 @@
       e.preventDefault();
       e.stopPropagation();
       var submitter = e.submitter || null;
-      askConfirm(text, { danger: form.hasAttribute('data-confirm-danger'), okLabel: form.getAttribute('data-confirm-ok') || undefined })
+      askConfirm(text, confirmOpts(form))
         .then(function (yes) {
           if (!yes) return;
           form.__ucOk = true;
@@ -249,7 +277,7 @@
       }
       e.preventDefault();
       e.stopPropagation();
-      askConfirm(text, { danger: el.hasAttribute('data-confirm-danger'), okLabel: el.getAttribute('data-confirm-ok') || undefined })
+      askConfirm(text, confirmOpts(el))
         .then(function (yes) {
           if (!yes) return;
           el.__ucOk = true;

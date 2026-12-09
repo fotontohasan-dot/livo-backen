@@ -1,0 +1,9 @@
+<%#
+  খালি অবস্থা — তালিকায় কিছু নেই (ক্যোয়ারি সফল হয়েছে, শুধু সারি নেই)।
+  locals: emptyIcon, emptyTitle, emptyText, emptyTone ('success' — "সব কাজ শেষ")
+-%>
+<div class="ui-empty<%= locals.emptyTone ? ' ui-empty--' + emptyTone : '' %>">
+  <span class="ui-empty__icon" aria-hidden="true"><i class="fas <%= locals.emptyIcon || 'fa-inbox' %>"></i></span>
+  <p class="ui-empty__title"><%= locals.emptyTitle || t('aui_empty_title') %></p>
+  <% if (locals.emptyText !== false) { %><p class="ui-empty__text"><%= locals.emptyText || t('aui_empty_text') %></p><% } %>
+</div>

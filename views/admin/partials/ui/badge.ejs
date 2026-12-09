@@ -1,0 +1,15 @@
+<%#
+  স্ট্যাটাস ব্যাজ — ছোট বিন্দু + লেখা (অপেক্ষায় / অনুমোদিত / প্রত্যাখ্যাত)।
+  রং utils/adminUi.js-এর STATUS_TONE থেকে; লেখা সবসময় থাকে (শুধু রং নয়)।
+  locals:
+    badgeStatus — DB স্ট্যাটাস (pending/approved/…) — টোন ও ডিফল্ট লেখা এখান থেকে
+    badgeLabel  — নিজস্ব লেখা (ঐচ্ছিক; না দিলে অনুবাদিত স্ট্যাটাস)
+    badgeTone   — টোন জোর করে বসাতে: success|warning|danger|info|neutral|brand|gold
+    badgeSize   — 'sm' (ঐচ্ছিক)
+    badgeIcon   — বিন্দুর বদলে আইকন (ঐচ্ছিক)
+-%>
+<%
+  const _tone = locals.badgeTone || adminUi.toneFor(locals.badgeStatus);
+  const _text = locals.badgeLabel != null ? locals.badgeLabel : adminUi.statusLabel(locals.badgeStatus, t);
+-%>
+<span class="ui-badge ui-badge--<%= _tone %><%= locals.badgeSize ? ' ui-badge--' + badgeSize : '' %>"><% if (locals.badgeIcon) { %><i class="fas <%= badgeIcon %>" aria-hidden="true"></i><% } else { %><span class="ui-badge__dot" aria-hidden="true"></span><% } %><span><%= _text %></span></span>

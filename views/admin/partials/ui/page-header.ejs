@@ -1,0 +1,20 @@
+<%#
+  পেজ হেডার — শিরোনাম, এক লাইনের বর্ণনা, ডানদিকে মূল কাজের বোতাম।
+  locals:
+    phTitle    — শিরোনাম
+    phSubtitle — এক লাইনের বর্ণনা (ঐচ্ছিক)
+    phActions  — বোতামের অপশনের তালিকা (button.ejs-এর btn* ফিল্ড) (ঐচ্ছিক)
+    phActionsHtml — আগে থেকে তৈরি, বিশ্বস্ত HTML (ঐচ্ছিক)
+-%>
+<header class="ui-page-head">
+  <div class="ui-page-head__text">
+    <h1 class="ui-page-head__title"><%= phTitle %></h1>
+    <% if (locals.phSubtitle) { %><p class="ui-page-head__sub"><%= phSubtitle %></p><% } %>
+  </div>
+  <% if ((locals.phActions && phActions.length) || locals.phActionsHtml) { -%>
+  <div class="ui-page-head__actions">
+    <% (locals.phActions || []).forEach(function (a) { %><%- include('./button', Object.assign({ btnLabel: null, btnVariant: null, btnSize: null, btnIcon: null, btnHref: null, btnType: null, btnAria: null, btnBlock: null, btnDisabled: null, btnAttrs: null, btnClass: null }, a)) %><% }) %>
+    <%- locals.phActionsHtml || '' %>
+  </div>
+  <% } -%>
+</header>

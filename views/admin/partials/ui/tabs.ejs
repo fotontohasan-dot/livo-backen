@@ -1,0 +1,15 @@
+<%#
+  পেজের ভেতরের ট্যাব। প্রতিটা ট্যাবের নিজের URL — পুরোনো লিংক ঠিক ট্যাবে খোলে।
+  permission না থাকা ট্যাব আগেই বাদ যায় (utils/adminNav.js → tabsFor())।
+  locals:
+    tabsList   — [{ href, label, icon?, active (bool), badge? }]
+    tabsLabel  — aria-label (ঐচ্ছিক)
+-%>
+<% const _tabs = locals.tabsList || []; -%>
+<% if (_tabs.length > 1) { -%>
+<nav class="ui-tabs" aria-label="<%= locals.tabsLabel || t('aui_tabs_label') %>">
+  <% _tabs.forEach(function (tb) { -%>
+  <a class="ui-tab<%= tb.active ? ' is-active' : '' %>" href="<%= tb.href %>"<% if (tb.active) { %> aria-current="page"<% } %>><% if (tb.icon) { %><i class="fas <%= tb.icon %>" aria-hidden="true"></i><% } %><span><%= tb.label %></span><% if (tb.badge) { %><span class="ui-badge ui-badge--count"><%= tb.badge %></span><% } %></a>
+  <% }) -%>
+</nav>
+<% } -%>

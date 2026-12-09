@@ -1,0 +1,207 @@
+/* ==========================================================================
+   public/css/admin-tokens.css — অ্যাডমিন প্যানেলের ডিজাইন টোকেন
+   --------------------------------------------------------------------------
+   অ্যাডমিন প্যানেলের সব রং, ফন্ট, ফাঁকা জায়গা, কোণ আর মোশনের মান শুধু এই
+   ফাইলে থাকে। কম্পোনেন্ট (admin-ui.css), লেআউট (admin-layout.css) আর পেজের
+   স্টাইল শুধু var(--…) ব্যবহার করে — অন্য কোথাও সরাসরি হেক্স কোড লেখা নিষেধ
+   (tests/render/adminDesignTokens.test.js এটা পাহারা দেয়)।
+
+   থিম: ডিফল্ট ডার্ক ("কমান্ড সেন্টার")। <html data-theme="light"> দিলে লাইট
+   সেট প্রযোজ্য হয়; টপবারের থিম বোতাম এটা বদলায় ও localStorage-এ মনে রাখে।
+
+   কন্ট্রাস্ট: --text-1 ও --text-2 সব পেছনের রঙে ≥ 4.5:1 (WCAG AA)।
+   --text-3 ব্রিফের মান (#64748B) — ডার্ক পেছনে এটা ৪.৫:১-এর নিচে, তাই শুধু
+   সাজসজ্জার আইকন, বিভাজক আর নিষ্ক্রিয় (disabled) অবস্থায় ব্যবহার হয়; পড়ার
+   মতো কোনো লেখায় নয়। পড়ার মতো ছোট লেখা সবসময় --text-2।
+   ========================================================================== */
+
+/* ---------------------------- ফন্ট (নিজেদের সার্ভার) ---------------------------- */
+/* CSP বাইরের ফন্ট-সাইট আটকায়, তাই সব woff2 /fonts/admin/ থেকে আসে। */
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 400; font-display: swap;
+  src: url('/fonts/admin/inter-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 500; font-display: swap;
+  src: url('/fonts/admin/inter-latin-500-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 600; font-display: swap;
+  src: url('/fonts/admin/inter-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 700; font-display: swap;
+  src: url('/fonts/admin/inter-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+/* বাংলা — Hind Siliguri, শুধু বাংলা ইউনিকোড রেঞ্জ (৳ চিহ্নসহ) */
+@font-face { font-family: 'Hind Siliguri'; font-style: normal; font-weight: 400; font-display: swap;
+  src: url('/fonts/admin/hind-siliguri-bengali-400-normal.woff2') format('woff2');
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8, U+1CE1, U+1CEA, U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+20B9, U+25CC, U+A8F1; }
+@font-face { font-family: 'Hind Siliguri'; font-style: normal; font-weight: 500; font-display: swap;
+  src: url('/fonts/admin/hind-siliguri-bengali-500-normal.woff2') format('woff2');
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8, U+1CE1, U+1CEA, U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+20B9, U+25CC, U+A8F1; }
+@font-face { font-family: 'Hind Siliguri'; font-style: normal; font-weight: 600; font-display: swap;
+  src: url('/fonts/admin/hind-siliguri-bengali-600-normal.woff2') format('woff2');
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8, U+1CE1, U+1CEA, U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+20B9, U+25CC, U+A8F1; }
+@font-face { font-family: 'Hind Siliguri'; font-style: normal; font-weight: 700; font-display: swap;
+  src: url('/fonts/admin/hind-siliguri-bengali-700-normal.woff2') format('woff2');
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8, U+1CE1, U+1CEA, U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+20B9, U+25CC, U+A8F1; }
+
+/* TrxID ও আইডির জন্য মনোস্পেস */
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400; font-display: swap;
+  src: url('/fonts/admin/jetbrains-mono-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 500; font-display: swap;
+  src: url('/fonts/admin/jetbrains-mono-latin-500-normal.woff2') format('woff2'); }
+
+/* ------------------------------- ডার্ক (ডিফল্ট) ------------------------------- */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* পেছনের স্তর — নিচ থেকে উপরে */
+  --bg-base: #070A0F;      /* পুরো পেজের পেছন */
+  --bg-surface: #0D1219;   /* সাইডবার, টপবার */
+  --bg-card: #121925;      /* কার্ড, টেবিল */
+  --bg-elevated: #1A2332;  /* মডাল, ড্রপডাউন, হোভার */
+  --border: rgba(148,163,184,0.10);
+  --border-strong: rgba(148,163,184,0.20);
+
+  /* লেখা */
+  --text-1: #F1F5F9;       /* মূল লেখা */
+  --text-2: #94A3B8;       /* হালকা */
+  --text-3: #64748B;       /* আরও হালকা — শুধু সাজসজ্জা/নিষ্ক্রিয় */
+
+  /* ব্র্যান্ড — আসল সাইটের টিল-সায়ান */
+  --brand: #14D2B8;
+  --brand-2: #22B8F0;
+  --brand-gradient: linear-gradient(135deg, #14D2B8, #22B8F0);
+  --on-brand: #04201C;     /* গ্রেডিয়েন্ট বোতামের উপরের লেখা */
+  --gold: #F5B544;         /* VIP, বোনাস, "ADMIN" ট্যাগ */
+
+  /* অবস্থা — শুধু অবস্থা বোঝাতে, সাজানোর জন্য নয় */
+  --success: #22C55E;
+  --warning: #F59E0B;
+  --danger: #F43F5E;
+  --info: #3B82F6;
+  --on-danger: #FFFFFF;
+  --on-success: #03130A;
+  /* লেখার জন্য অবস্থার রং। ব্রিফের --danger ও --info গাঢ় পেছনে (বিশেষত ১৪%
+     ব্যাজের পেছনে) 4.5:1 ছোঁয় না (মাপা: 4.21 ও 4.02), তাই লেখায় একই রঙের
+     উজ্জ্বল ধাপ ব্যবহার হয়। পেছন/বিন্দু/সীমানায় মূল টোকেনই থাকে। */
+  --success-text: #22C55E;
+  --warning-text: #F59E0B;
+  --danger-text: #FB7185;
+  --info-text: #60A5FA;
+  --danger-strong: #E11D48;  /* Danger বোতামের পেছন — সাদা লেখায় 4.5:1 */
+
+  /* ছায়া ও আলো — ভারী ছায়া নয়, সূক্ষ্ম স্তর */
+  --highlight: inset 0 1px 0 rgba(255,255,255,0.04);
+  --shadow-pop: 0 16px 48px -12px rgba(0,0,0,0.65);
+  --overlay: rgba(2,6,12,0.72);
+  --skeleton-a: rgba(148,163,184,0.08);
+  --skeleton-b: rgba(148,163,184,0.16);
+  --white-a6: rgba(255,255,255,0.06);
+}
+
+/* -------------------------------- লাইট সেট -------------------------------- */
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-base: #F4F6F9;
+  --bg-surface: #FFFFFF;
+  --bg-card: #FFFFFF;
+  --bg-elevated: #EEF2F6;
+  --border: rgba(15,23,42,0.10);
+  --border-strong: rgba(15,23,42,0.18);
+
+  --text-1: #0B1220;
+  --text-2: #475569;
+  --text-3: #8A97AA;
+
+  --brand: #0E6F66;
+  --brand-2: #0B6A94;
+  --brand-gradient: linear-gradient(135deg, #14D2B8, #22B8F0);
+  --on-brand: #04201C;
+  --gold: #854D0E;
+
+  --success: #166534;
+  --warning: #92400E;
+  --danger: #BE123C;
+  --info: #1D4ED8;
+  --on-danger: #FFFFFF;
+  --on-success: #FFFFFF;
+  --success-text: #166534;
+  --warning-text: #92400E;
+  --danger-text: #BE123C;
+  --info-text: #1D4ED8;
+  --danger-strong: #BE123C;
+
+  --highlight: inset 0 1px 0 rgba(255,255,255,0.6);
+  --shadow-pop: 0 16px 40px -12px rgba(15,23,42,0.25);
+  --overlay: rgba(15,23,42,0.45);
+  --skeleton-a: rgba(15,23,42,0.05);
+  --skeleton-b: rgba(15,23,42,0.10);
+  --white-a6: rgba(15,23,42,0.04);
+}
+
+/* --------------------- থিম-নিরপেক্ষ টোকেন (দুই থিমেই এক) --------------------- */
+:root {
+  /* ১৪% স্বচ্ছ পেছন — ব্যাজ, চিপ, সক্রিয় মেনু */
+  --brand-soft: color-mix(in srgb, var(--brand) 14%, transparent);
+  --gold-soft: color-mix(in srgb, var(--gold) 14%, transparent);
+  --success-soft: color-mix(in srgb, var(--success) 14%, transparent);
+  --warning-soft: color-mix(in srgb, var(--warning) 14%, transparent);
+  --danger-soft: color-mix(in srgb, var(--danger) 14%, transparent);
+  --info-soft: color-mix(in srgb, var(--info) 14%, transparent);
+  --neutral-soft: color-mix(in srgb, var(--text-2) 14%, transparent);
+
+  /* ফোকাস রিং ও সূক্ষ্ম গ্লো */
+  --ring: 0 0 0 3px color-mix(in srgb, var(--brand) 35%, transparent);
+  --ring-danger: 0 0 0 3px color-mix(in srgb, var(--danger) 35%, transparent);
+  --glow-brand: 0 0 0 1px color-mix(in srgb, var(--brand) 40%, transparent), 0 8px 28px -10px color-mix(in srgb, var(--brand) 55%, transparent);
+  --glass: color-mix(in srgb, var(--bg-surface) 80%, transparent);
+
+  /* টাইপোগ্রাফি — ইংরেজি Inter, বাংলা Hind Siliguri (একই font-family-তে) */
+  --font-sans: 'Inter', 'Hind Siliguri', 'Noto Sans Bengali', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --fs-page: 24px;   /* পেজের শিরোনাম */
+  --fs-card: 15px;   /* কার্ডের শিরোনাম */
+  --fs-body: 14px;   /* মূল লেখা */
+  --fs-small: 12px;  /* ছোট লেখা */
+  --fs-kpi: 30px;    /* KPI অঙ্ক (২৮–৩২) */
+  --fs-kpi-hero: 32px;
+  --lh-body: 1.5;
+
+  /* ফাঁকা — ৪-এর গুণিতক */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+
+  /* কোণ */
+  --r-card: 16px;
+  --r-ctl: 10px;
+  --r-sm: 6px;
+  --r-pill: 999px;
+
+  /* আকার */
+  --ctl-h: 40px;        /* বোতাম/ইনপুট — ডেস্কটপ */
+  --ctl-h-touch: 44px;  /* মোবাইলে অন্তত */
+  --sidebar-w: 260px;
+  --sidebar-w-mini: 72px;
+  --topbar-h: 60px;
+  --bottombar-h: 64px;
+
+  /* মোশন */
+  --dur-fast: 150ms;    /* হোভার, ফোকাস */
+  --dur-panel: 220ms;   /* প্যানেল, মডাল (২০০–২৫০) */
+  --dur-count: 500ms;   /* KPI count-up */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* বাংলা লেখা ১px বড় */
+html[lang="bn"] {
+  --fs-page: 25px;
+  --fs-card: 16px;
+  --fs-body: 15px;
+  --fs-small: 13px;
+}

@@ -1,0 +1,28 @@
+<%#
+  পেজিনেশন — বর্তমান query string রেখে শুধু page বদলায়।
+  locals: pgPage, pgTotal (মোট পেজ), pgBase (পাথ), pgQuery (অন্য query অবজেক্ট), pgParam ('page')
+-%>
+<%
+  const _page = Math.max(1, parseInt(locals.pgPage, 10) || 1);
+  const _total = Math.max(1, parseInt(locals.pgTotal, 10) || 1);
+  const _param = locals.pgParam || 'page';
+  const _q = Object.assign({}, locals.pgQuery || {});
+  function _href(p) {
+    const q = Object.assign({}, _q); q[_param] = p;
+    const qs = Object.keys(q).filter(function (k) { return q[k] !== undefined && q[k] !== null && q[k] !== ''; })
+      .map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(q[k]); }).join('&');
+    return (locals.pgBase || locals.currentPath || '') + (qs ? '?' + qs : '');
+  }
+  const _pages = [];
+  for (let i = 1; i <= _total; i++) {
+    if (i === 1 || i === _total || Math.abs(i - _page) <= 1) _pages.push(i);
+    else if (_pages[_pages.length - 1] !== '…') _pages.push('…');
+  }
+-%>
+<% if (_total > 1) { -%>
+<nav class="ui-pager" aria-label="<%= t('aui_pagination') %>">
+  <a class="ui-pager__btn<%= _page <= 1 ? ' is-disabled' : '' %>" href="<%= _href(Math.max(1, _page - 1)) %>" aria-label="<%= t('aui_prev_page') %>"<% if (_page <= 1) { %> aria-disabled="true" tabindex="-1"<% } %>><i class="fas fa-chevron-left" aria-hidden="true"></i></a>
+  <% _pages.forEach(function (p) { if (p === '…') { %><span class="ui-pager__gap" aria-hidden="true">…</span><% } else { %><a class="ui-pager__btn<%= p === _page ? ' is-current' : '' %>" href="<%= _href(p) %>"<% if (p === _page) { %> aria-current="page"<% } %>><%= p %></a><% } }) %>
+  <a class="ui-pager__btn<%= _page >= _total ? ' is-disabled' : '' %>" href="<%= _href(Math.min(_total, _page + 1)) %>" aria-label="<%= t('aui_next_page') %>"<% if (_page >= _total) { %> aria-disabled="true" tabindex="-1"<% } %>><i class="fas fa-chevron-right" aria-hidden="true"></i></a>
+</nav>
+<% } -%>

@@ -1,0 +1,41 @@
+<%#
+  ফিল্টার বার — সার্চ, তারিখের সীমা, স্ট্যাটাস চিপ। একটা GET ফর্ম, তাই URL-এ
+  ফিল্টার থাকে (রিফ্রেশ/শেয়ার করলে একই ফল)।
+  locals:
+    fbAction   — ফর্মের action (ডিফল্ট: বর্তমান পাথ)
+    fbSearch   — { name, value, placeholder } (ঐচ্ছিক)
+    fbDates    — { fromName, fromValue, toName, toValue } (ঐচ্ছিক)
+    fbChips    — [{ label, href, active, count?, tone? }] (ঐচ্ছিক) — লিংক-চিপ
+    fbHidden   — { name: value } — ফর্মে রেখে দেওয়া অন্য ফিল্টার
+    fbExtraHtml — বিশ্বস্ত HTML (যেমন select) (ঐচ্ছিক)
+-%>
+<form class="ui-filterbar" method="GET" action="<%= locals.fbAction || locals.currentPath || '' %>" role="search">
+  <% Object.keys(locals.fbHidden || {}).forEach(function (k) { if (fbHidden[k] !== undefined && fbHidden[k] !== null && fbHidden[k] !== '') { %><input type="hidden" name="<%= k %>" value="<%= fbHidden[k] %>"><% } }) %>
+  <% if (locals.fbSearch) { -%>
+  <div class="ui-filterbar__search">
+    <label class="sr-only" for="fb-<%= fbSearch.name %>"><%= fbSearch.placeholder || t('aui_search') %></label>
+    <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+    <input class="ui-input" type="search" id="fb-<%= fbSearch.name %>" name="<%= fbSearch.name %>" value="<%= fbSearch.value || '' %>" placeholder="<%= fbSearch.placeholder || t('aui_search') %>">
+  </div>
+  <% } -%>
+  <% if (locals.fbDates) { -%>
+  <div class="ui-filterbar__dates">
+    <label class="sr-only" for="fb-from"><%= t('aui_date_from') %></label>
+    <input class="ui-input" type="date" id="fb-from" name="<%= fbDates.fromName || 'from' %>" value="<%= fbDates.fromValue || '' %>" aria-label="<%= t('aui_date_from') %>">
+    <span class="u-text-2" aria-hidden="true">–</span>
+    <label class="sr-only" for="fb-to"><%= t('aui_date_to') %></label>
+    <input class="ui-input" type="date" id="fb-to" name="<%= fbDates.toName || 'to' %>" value="<%= fbDates.toValue || '' %>" aria-label="<%= t('aui_date_to') %>">
+  </div>
+  <% } -%>
+  <%- locals.fbExtraHtml || '' %>
+  <% if (locals.fbSearch || locals.fbDates || locals.fbExtraHtml) { -%>
+  <button type="submit" class="ui-btn ui-btn--secondary"><i class="fas fa-filter" aria-hidden="true"></i><span><%= t('aui_apply_filter') %></span></button>
+  <% } -%>
+  <% if (locals.fbChips && fbChips.length) { -%>
+  <div class="ui-filterbar__chips" role="group" aria-label="<%= t('aui_status_filter') %>">
+    <% fbChips.forEach(function (c) { -%>
+    <a class="ui-chip<%= c.active ? ' is-active' : '' %>" href="<%= c.href %>"<% if (c.active) { %> aria-current="true"<% } %>><span><%= c.label %></span><% if (c.count !== undefined && c.count !== null) { %><span class="ui-chip__count"><%= c.count %></span><% } %></a>
+    <% }) -%>
+  </div>
+  <% } -%>
+</form>
