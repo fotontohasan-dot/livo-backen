@@ -76,7 +76,8 @@
     "uuid": "^11.1.1",
     "qs": "^6.16.0",
     "fast-uri": "^4.1.4",
-    "browserslist": "^4.28.7"
+    "browserslist": "^4.28.7",
+    "unzipper": "^0.12.5"
   },
   "devDependencies": {
     "@babel/plugin-transform-export-namespace-from": "8.1.5",
