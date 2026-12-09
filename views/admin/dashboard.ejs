@@ -1,516 +1,229 @@
+<%#
+  views/admin/dashboard.ejs — অ্যাডমিন ড্যাশবোর্ড।
+  খুললেই তিনটা প্রশ্নের উত্তর: আজ কত লাভ হলো, কোন কাজ অপেক্ষায় আছে, আর কোথাও
+  কিছু ভেঙেছে কিনা। সব ডেটা routes/admin.js-এর GET /admin থেকে (নতুন কোনো ক্যোয়ারি
+  নয়; সিস্টেম স্ট্রিপ টপবারের services/adminStatus.js-এর হিসাবই ব্যবহার করে)।
+
+  উপর থেকে নিচে: শুভেচ্ছা + তারিখ বাছাই → Action Center → ৪টা KPI → বড় চার্ট +
+  নতুন ইউজার → সর্বশেষ লেনদেন + ঝুঁকির সারাংশ → সিস্টেম স্ট্রিপ।
+-%>
 <%
-// loadError শুধু ব্যর্থ রেন্ডারে পাস হয়, সফল ক্ষেত্রে অনুপস্থিত — তাই গার্ড।
-const loadErrorFlag = (typeof loadError !== 'undefined' && loadError) ? true : false;
-function escapeHtml(str) {
-  return String(str == null ? '' : str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-%>
-<%- include('partials/admin-layout', { 
-    title: 'Dashboard', 
-    active: 'dashboard',
-    body: `
-<div class="max-w-7xl mx-auto">
-    <!-- Welcome Header -->
-    <div class="flex items-end justify-between mb-8">
-        <div>
-            <h1 class="text-3xl font-semibold text-slate-900">Welcome back, Admin 👋</h1>
-            <p class="text-slate-600 mt-1">Here's what's happening with your platform today.</p>
-        </div>
-        <div class="text-right">
-            <div class="text-sm text-slate-500">Last updated</div>
-            <div class="font-medium text-slate-700" id="current-time"></div>
-            <div class="mt-2 flex flex-col items-end gap-1.5">
-                <span class="px-3 py-1.5 rounded-xl text-xs font-semibold ${redisStatus.connected ? 'bg-emerald-100 text-emerald-700' : (redisStatus.enabled ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-500')}">
-                    <i class="fas fa-database mr-1"></i>Redis: ${redisStatus.connected ? 'Connected' : (redisStatus.enabled ? 'Disconnected' : 'Disabled')}
-                </span>
-                ${(!redisStatus.connected && redisStatus.lastError) ? `<div class="text-[11px] text-red-500 max-w-[220px] text-right">${escapeHtml(redisStatus.lastError)}</div>` : ''}
-                <a href="/admin/queue-jobs" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${queueStatus.running ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'} hover:opacity-80">
-                    <i class="fas fa-layer-group mr-1"></i>Queue: ${queueStatus.running ? 'Running' : 'Stopped'}${(queueStatus.failed || 0) > 0 ? ` · ${queueStatus.failed} failed` : ''}
-                </a>
-            </div>
-        </div>
+  const ui = adminUi;
+  const can = (k) => (typeof adminCan === 'function' ? adminCan(k) : true);
+  const S = stats || {};
+  const name = (locals.user && (user.full_name || user.username)) || 'Admin';
+  const hour = Number(new Date().toLocaleString('en-US', { timeZone: 'Asia/Dhaka', hour: 'numeric', hour12: false })) % 24;
+  const greetKey = hour < 5 ? 'adash_greet_night' : hour < 12 ? 'adash_greet_morning' : hour < 16 ? 'adash_greet_noon' : hour < 19 ? 'adash_greet_afternoon' : 'adash_greet_evening';
+  const todayStr = new Date().toLocaleDateString(lang === 'en' ? 'en-GB' : 'bn-BD', { timeZone: 'Asia/Dhaka', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+  // তারিখ বাছাই — চার্টের সীমা
+  const tr = (locals.revenueTrend || []);
+  const todayIso = tr.length ? ui.isoDay(tr[tr.length - 1].day) : (dateRange && dateRange.to);
+  function shift(days) { const d = new Date((dateRange.to || todayIso) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - days); return d.toISOString().slice(0, 10); }
+  const span = Math.round((new Date(dateRange.to + 'T12:00:00Z') - new Date(dateRange.from + 'T12:00:00Z')) / 864e5) + 1;
+  const ranges = [
+    { label: t('aui_range_today'), href: '/admin?from=' + dateRange.to + '&to=' + dateRange.to, active: span === 1 },
+    { label: t('aui_range_7d'), href: '/admin?from=' + shift(6) + '&to=' + dateRange.to, active: span === 7 },
+    { label: t('aui_range_30d'), href: '/admin?from=' + shift(29) + '&to=' + dateRange.to, active: span === 30 }
+  ];
+  const customRange = !ranges.some((r) => r.active);
+
+  // গতকালের তুলনা — revenueTrend-এর শেষ দুই দিন (আজ, গতকাল)
+  // শুধু যখন চার্টের শেষ দিন আজ — তখন তার আগের দিনটা গতকাল
+  const bdToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+  const last = tr[tr.length - 1] || null;
+  const prev = (last && ui.isoDay(last.day) === bdToday) ? (tr[tr.length - 2] || null) : null;
+  const depDelta = prev ? ui.pctDelta(S.today_deposit, prev.deposit) : null;
+  const wdDelta = prev ? ui.pctDelta(S.today_withdraw, prev.withdraw) : null;
+  const spark7 = (key) => tr.slice(-7).map((d) => Number(d[key]) || 0);
+
+  // Action Center
+  const providersDown = (locals.providerStates || []).filter((p) => p.level === 'down').length;
+  const actions = [
+    { n: S.pending_deposits, key: 'adash_ac_deposits', href: '/payment/admin/payments?tab=deposit', tone: 'warning', icon: 'fa-arrow-down', perm: 'payments_view' },
+    { n: S.pending_withdrawals, key: 'adash_ac_withdrawals', href: '/payment/admin/payments?tab=withdraw', tone: 'warning', icon: 'fa-arrow-up', perm: 'payments_view' },
+    { n: S.pending_kyc, key: 'adash_ac_kyc', href: '/admin/kyc', tone: 'info', icon: 'fa-id-card', perm: 'kyc_view' },
+    { n: S.pending_support, key: 'adash_ac_tickets', href: '/admin/support', tone: 'info', icon: 'fa-life-ring', perm: 'support_view' },
+    { n: providersDown, key: 'adash_ac_providers', href: '/admin/games/providers', tone: 'danger', icon: 'fa-plug-circle-xmark', perm: 'games_manage' },
+    { n: S.fraud_alerts, key: 'adash_ac_fraud', href: '/admin/fraud-monitoring', tone: 'danger', icon: 'fa-triangle-exclamation', perm: 'bot_monitoring_manage' }
+  ].filter((a) => can(a.perm) && Number(a.n) > 0);
+
+  // সর্বশেষ লেনদেন — ডিপোজিট + উত্তোলন একসাথে, নতুনটা আগে
+  const recent = []
+    .concat((locals.recentDeposits || []).map((r) => Object.assign({ _dir: 'in' }, r)))
+    .concat((locals.recentWithdrawals || []).map((r) => Object.assign({ _dir: 'out' }, r)))
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 8);
+
+  const fa = locals.fraudAlerts || { high: 0, medium: 0, low: 0 };
+  const da = locals.dupAlerts || { high: 0, medium: 0, low: 0 };
+  const sys = locals.systemStatus || { components: [] };
+  const LEVEL_TEXT = { ok: t('ash_status_ok'), warn: t('ash_status_warn'), down: t('ash_status_down'), unknown: t('ash_status_unknown') };
+-%>
+<%- include('partials/admin-layout', { part: 'open', title: t('anav_dashboard'), active: 'dashboard', legacy: false }) %>
+
+<section class="adash-hello" aria-labelledby="adash-greet">
+  <div>
+    <h1 class="ui-page-head__title" id="adash-greet"><%= t(greetKey).replace('{name}', name) %></h1>
+    <p class="ui-page-head__sub"><%= todayStr %></p>
+  </div>
+  <form class="adash-range" method="GET" action="/admin" role="search" aria-label="<%= t('adash_range_label') %>">
+    <div class="ui-table-toolbar__chips" role="group" aria-label="<%= t('adash_range_label') %>">
+      <% ranges.forEach(function (r) { %><a class="ui-chip<%= r.active ? ' is-active' : '' %>" href="<%= r.href %>"<% if (r.active) { %> aria-current="true"<% } %>><%= r.label %></a><% }) %>
+      <button type="button" class="ui-chip<%= customRange ? ' is-active' : '' %>" data-adash-custom aria-expanded="<%= customRange ? 'true' : 'false' %>" aria-controls="adash-custom"><%= t('adash_range_custom') %></button>
     </div>
-
-    <!-- ডেমো (প্র্যাকটিস) কারেন্সি উইজেট -->
-    <div class="bg-white rounded-3xl border border-slate-100 shadow-sm p-5 mb-8">
-        <div class="flex items-center justify-between mb-4">
-            <h3 class="font-semibold text-slate-800">🎮 ${t('adb_demo_overview')} <span class="text-xs font-normal text-emerald-600">● ${t('adb_live')}</span></h3>
-        </div>
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div class="p-4 rounded-2xl bg-slate-50">
-                <p class="text-xs text-slate-500">${t('adb_total_demo')}</p>
-                <p class="text-xl font-bold text-slate-900 mt-1" id="demo-total">${Number(demoStats.totalDemo || 0).toLocaleString('en-US')}</p>
-            </div>
-            <div class="p-4 rounded-2xl bg-slate-50">
-                <p class="text-xs text-slate-500">${t('adb_user_held_demo')}</p>
-                <p class="text-xl font-bold text-blue-600 mt-1" id="demo-held">${Number(demoStats.userHeldDemo || 0).toLocaleString('en-US')}</p>
-            </div>
-            <div class="p-4 rounded-2xl bg-slate-50">
-                <p class="text-xs text-slate-500">${t('adb_casino_demo')}</p>
-                <p class="text-xl font-bold text-purple-600 mt-1" id="demo-casino">${Number(demoStats.casinoDemoWagered || 0).toLocaleString('en-US')}</p>
-            </div>
-            <div class="p-4 rounded-2xl bg-slate-50">
-                <p class="text-xs text-slate-500">${t('adb_sports_demo')}</p>
-                <p class="text-xl font-bold text-orange-600 mt-1" id="demo-sports">${Number(demoStats.sportsDemoWagered || 0).toLocaleString('en-US')}</p>
-            </div>
-        </div>
+    <div class="adash-range__custom<%= customRange ? '' : ' u-hidden' %>" id="adash-custom">
+      <label class="sr-only" for="adash-from"><%= t('aui_date_from') %></label>
+      <input class="ui-input" type="date" id="adash-from" name="from" value="<%= dateRange.from %>">
+      <label class="sr-only" for="adash-to"><%= t('aui_date_to') %></label>
+      <input class="ui-input" type="date" id="adash-to" name="to" value="<%= dateRange.to %>">
+      <button class="ui-btn ui-btn--secondary ui-btn--sm" type="submit"><%= t('aui_apply_filter') %></button>
     </div>
+  </form>
+</section>
 
-    <!-- ==================== Date Range Filter / Export / Auto Refresh ==================== -->
-    <div class="bg-white rounded-3xl border border-slate-100 shadow-sm p-5 mb-8 flex items-center justify-between flex-wrap gap-4">
-        <form method="get" action="/admin" class="flex items-center gap-2 flex-wrap">
-            <label class="text-xs text-slate-500 font-medium">${t('adb_from')}</label>
-            <input type="date" name="from" value="${dateRange.from}" class="text-sm border border-slate-200 rounded-xl px-3 py-1.5">
-            <label class="text-xs text-slate-500 font-medium">${t('adb_to')}</label>
-            <input type="date" name="to" value="${dateRange.to}" class="text-sm border border-slate-200 rounded-xl px-3 py-1.5">
-            <button type="submit" class="text-sm font-semibold bg-slate-800 text-white px-4 py-1.5 rounded-xl hover:bg-slate-900"><i class="fas fa-filter mr-1"></i>${t('adb_filter')}</button>
-            <a href="/admin/dashboard/export.csv?from=${dateRange.from}&to=${dateRange.to}" class="text-sm font-semibold bg-emerald-600 text-white px-4 py-1.5 rounded-xl hover:bg-emerald-700"><i class="fas fa-download mr-1"></i>Export CSV</a>
-        </form>
-        <div class="flex items-center gap-2">
-            <label class="flex items-center gap-2 text-sm text-slate-600 cursor-pointer select-none">
-                <input type="checkbox" id="auto-refresh-toggle" class="rounded">
-                Auto Refresh
-            </label>
-            <select id="auto-refresh-interval" class="text-xs border border-slate-200 rounded-xl px-2 py-1.5">
-                <option value="15000">15s</option>
-                <option value="30000" selected>30s</option>
-                <option value="60000">60s</option>
-            </select>
-            <span id="auto-refresh-status" class="text-xs text-slate-500"></span>
-        </div>
+<%# ---------------- Action Center ---------------- %>
+<section class="adash-actions" aria-label="<%= t('adash_action_center') %>">
+  <% if (actions.length) { -%>
+  <h2 class="sr-only"><%= t('adash_action_center') %></h2>
+  <div class="adash-actions__row">
+    <% actions.forEach(function (a) { -%>
+    <a class="ui-chip ui-chip--<%= a.tone %> adash-action" href="<%= a.href %>"><i class="fas <%= a.icon %>" aria-hidden="true"></i><span><%= t(a.key).replace('{n}', ui.formatNumber(a.n, 0)) %></span><i class="fas fa-arrow-right adash-action__go" aria-hidden="true"></i></a>
+    <% }) -%>
+  </div>
+  <% } else { -%>
+  <p class="adash-done"><i class="fas fa-circle-check" aria-hidden="true"></i><span><%= t('adash_all_done') %></span></p>
+  <% } -%>
+</section>
+
+<%# ---------------- KPI ---------------- %>
+<section class="u-grid u-grid--kpi adash-kpis" aria-label="<%= t('adash_kpis') %>">
+  <%- include('partials/ui/kpi-card', {
+        kpiLabel: t('adash_kpi_profit'), kpiValue: S.today_profit, kpiFormat: 'money', kpiHero: true,
+        kpiDelta: ui.pctDelta(S.today_profit, S.yesterday_profit), kpiDeltaInvert: false,
+        kpiSub: t('adash_kpi_profit_sub').replace('{v}', ui.formatMoney(S.yesterday_profit)),
+        kpiIcon: 'fa-chart-line', kpiIconTone: null, kpiSpark: null, kpiHref: can('reports_view') ? '/admin/reports' : null }) %>
+  <%- include('partials/ui/kpi-card', {
+        kpiLabel: t('adash_kpi_deposit'), kpiValue: S.today_deposit, kpiFormat: 'money', kpiHero: false,
+        kpiDelta: depDelta, kpiDeltaInvert: false,
+        kpiSub: t('adash_kpi_count').replace('{n}', ui.formatNumber(S.today_deposit_count, 0)) + ' · ' + t('adash_kpi_lifetime').replace('{v}', ui.formatMoney(S.total_deposits_all_time)),
+        kpiIcon: 'fa-arrow-down', kpiIconTone: 'success', kpiSpark: spark7('deposit'), kpiHref: can('reports_view') ? '/payment/admin/summary' : null }) %>
+  <%- include('partials/ui/kpi-card', {
+        kpiLabel: t('adash_kpi_withdraw'), kpiValue: S.today_withdraw, kpiFormat: 'money', kpiHero: false,
+        kpiDelta: wdDelta, kpiDeltaInvert: true,
+        kpiSub: t('adash_kpi_count').replace('{n}', ui.formatNumber(S.today_withdraw_count, 0)) + ' · ' + t('adash_kpi_lifetime').replace('{v}', ui.formatMoney(S.total_withdrawals_all_time)),
+        kpiIcon: 'fa-arrow-up', kpiIconTone: 'danger', kpiSpark: spark7('withdraw'), kpiHref: can('reports_view') ? '/payment/admin/summary' : null }) %>
+  <%- include('partials/ui/kpi-card', {
+        kpiLabel: t('adash_kpi_active'), kpiValue: S.active_users, kpiFormat: 'int', kpiHero: false,
+        kpiDelta: null, kpiDeltaInvert: false,
+        kpiSub: t('adash_kpi_active_sub').replace('{n}', ui.formatNumber(S.new_users_today, 0)),
+        kpiIcon: 'fa-user-check', kpiIconTone: 'info', kpiSpark: null, kpiHref: can('users_view') ? '/admin/users' : null }) %>
+</section>
+
+<%# ---------------- চার্ট ---------------- %>
+<script type="application/json" id="adash-chart-data"><%- jsonScriptSafe({
+  days: tr.map(function (d) { return ui.isoDay(d.day); }),
+  deposit: tr.map(function (d) { return Number(d.deposit) || 0; }),
+  withdraw: tr.map(function (d) { return Number(d.withdraw) || 0; }),
+  users: (locals.userGrowth || []).map(function (d) { return Number(d.count) || 0; }),
+  labels: { deposit: t('adash_chart_deposit'), withdraw: t('adash_chart_withdraw'), net: t('adash_chart_net'), users: t('adash_chart_users') },
+  lang: lang
+}) %></script>
+<section class="u-grid u-grid--main-side adash-charts">
+  <div class="ui-card">
+    <div class="ui-card__head">
+      <div><h2 class="ui-card__title"><i class="fas fa-chart-area" aria-hidden="true"></i><span><%= t('adash_chart_title').replace('{n}', tr.length) %></span></h2>
+      <p class="ui-card__sub"><%= t('adash_chart_sub') %></p></div>
     </div>
-
-    <!-- ==================== Bet Statistics ==================== -->
-    <div class="bg-white rounded-3xl border border-slate-100 shadow-sm p-5 mb-8">
-        <div class="flex items-center justify-between mb-4">
-            <h3 class="font-semibold text-slate-800">🎯 Bet Statistics <span class="text-xs font-normal text-slate-500">${dateRange.from} → ${dateRange.to}</span></h3>
-        </div>
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div class="p-4 rounded-2xl bg-slate-50">
-                <p class="text-xs text-slate-500">${t('adb_total_bets')}</p>
-                <p class="text-xl font-bold text-slate-900 mt-1">${betStatistics.totalBets.toLocaleString('en-US')}</p>
-                <p class="text-[11px] text-slate-500 mt-0.5">Won ${betStatistics.wonCount} · Lost ${betStatistics.lostCount} · Pending ${betStatistics.pendingCount}</p>
-            </div>
-            <div class="p-4 rounded-2xl bg-slate-50">
-                <p class="text-xs text-slate-500">${t('adb_win_rate')}</p>
-                <p class="text-xl font-bold text-blue-600 mt-1">${betStatistics.winRatePercent}%</p>
-            </div>
-            <div class="p-4 rounded-2xl bg-slate-50">
-                <p class="text-xs text-slate-500">${t('adb_stake_payout')}</p>
-                <p class="text-lg font-bold text-slate-900 mt-1">৳ ${betStatistics.totalStake.toLocaleString('en-US')} / ৳ ${betStatistics.totalPayout.toLocaleString('en-US')}</p>
-            </div>
-            <div class="p-4 rounded-2xl ${betStatistics.houseProfit >= 0 ? 'bg-emerald-50' : 'bg-red-50'}">
-                <p class="text-xs text-slate-500">${t('adb_house_profit')}</p>
-                <p class="text-xl font-bold ${betStatistics.houseProfit >= 0 ? 'text-emerald-600' : 'text-red-600'} mt-1">৳ ${betStatistics.houseProfit.toLocaleString('en-US')}</p>
-            </div>
-        </div>
+    <div class="ui-card__body">
+      <div class="adash-chart adash-chart--lg"><canvas id="adash-revenue" role="img" aria-label="<%= t('adash_chart_title').replace('{n}', tr.length) %>"></canvas></div>
+      <%# চার্ট না চললে (JS বন্ধ) সারাংশটা পড়া যায় %>
+      <dl class="adash-chart-sum">
+        <div><dt><%= t('adash_chart_deposit') %></dt><dd><%- ui.moneyHtml(tr.reduce(function (a, d) { return a + (Number(d.deposit) || 0); }, 0), 'in') %></dd></div>
+        <div><dt><%= t('adash_chart_withdraw') %></dt><dd><%- ui.moneyHtml(tr.reduce(function (a, d) { return a + (Number(d.withdraw) || 0); }, 0), 'out') %></dd></div>
+        <div><dt><%= t('adash_chart_net') %></dt><dd><%- ui.moneyHtml(tr.reduce(function (a, d) { return a + (Number(d.deposit) || 0) - (Number(d.withdraw) || 0); }, 0), 'auto') %></dd></div>
+      </dl>
     </div>
-
-    <!-- ==================== API Usage ==================== -->
-    <div class="bg-white rounded-3xl border border-slate-100 shadow-sm p-5 mb-8">
-        <div class="flex items-center justify-between mb-4">
-            <h3 class="font-semibold text-slate-800">🔌 API Usage <span class="text-xs font-normal text-slate-500">${dateRange.from} → ${dateRange.to}</span></h3>
-            <a href="/admin/api-logs" class="text-xs font-semibold text-blue-600 hover:underline">${t('adb_view_all')} <i class="fas fa-arrow-right ml-1"></i></a>
-        </div>
-        <div class="grid grid-cols-3 gap-4 mb-4">
-            <div class="p-4 rounded-2xl bg-slate-50">
-                <p class="text-xs text-slate-500">${t('adb_total_requests')}</p>
-                <p class="text-xl font-bold text-slate-900 mt-1" id="api-total-requests">${apiUsageStats.totalRequests.toLocaleString('en-US')}</p>
-            </div>
-            <div class="p-4 rounded-2xl bg-slate-50">
-                <p class="text-xs text-slate-500">${t('adb_avg_response')}</p>
-                <p class="text-xl font-bold text-blue-600 mt-1" id="api-avg-response">${apiUsageStats.avgResponseMs} ms</p>
-            </div>
-            <div class="p-4 rounded-2xl ${apiUsageStats.errorRatePercent > 5 ? 'bg-red-50' : 'bg-slate-50'}">
-                <p class="text-xs text-slate-500">${t('adb_error_rate')}</p>
-                <p class="text-xl font-bold ${apiUsageStats.errorRatePercent > 5 ? 'text-red-600' : 'text-slate-900'} mt-1" id="api-error-rate">${apiUsageStats.errorRatePercent}%</p>
-            </div>
-        </div>
-        ${(apiUsageStats.topEndpoints && apiUsageStats.topEndpoints.length) ? apiUsageStats.topEndpoints.map(e =>
-          '<div class="flex items-center justify-between py-2 border-t border-slate-50 text-sm">' +
-            '<span class="font-mono text-xs text-slate-600">' + escapeHtml(e.method) + ' ' + escapeHtml(e.endpoint) + '</span>' +
-            '<span class="text-xs text-slate-500">' + e.count + ' ' + t('adb_requests_unit') + ' · ' + e.avgMs + ' ms</span>' +
-          '</div>'
-        ).join('') : '<p class="text-sm text-slate-500 text-center py-3">' + t("adb_no_api_requests") + '</p>'}
+  </div>
+  <div class="ui-card">
+    <div class="ui-card__head">
+      <div><h2 class="ui-card__title"><i class="fas fa-user-plus" aria-hidden="true"></i><span><%= t('adash_chart_users') %></span></h2>
+      <p class="ui-card__sub"><%= t('adash_users_sub').replace('{n}', ui.formatNumber((locals.userGrowth || []).reduce(function (a, d) { return a + (Number(d.count) || 0); }, 0), 0)) %></p></div>
     </div>
+    <div class="ui-card__body"><div class="adash-chart"><canvas id="adash-users" role="img" aria-label="<%= t('adash_chart_users') %>"></canvas></div></div>
+  </div>
+</section>
 
-    <!-- ==================== Server Health / Queue Health / Backup Health ==================== -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-        <div class="bg-white rounded-3xl border border-slate-100 shadow-sm p-5">
-            <div class="flex items-center justify-between mb-4">
-                <h3 class="font-semibold text-slate-800">🖥️ Server Health</h3>
-                ${serverHealth ? `<span class="px-2.5 py-1 text-xs font-bold rounded-full ${serverHealth.level === 'healthy' ? 'bg-emerald-100 text-emerald-700' : (serverHealth.level === 'warning' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700')}" id="server-health-badge">${serverHealth.level.toUpperCase()}</span>` : '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-slate-100 text-slate-500">N/A</span>'}
-            </div>
-            ${serverHealth ? `
-            <div class="grid grid-cols-2 gap-3 text-sm">
-                <div class="p-3 rounded-xl bg-slate-50"><p class="text-xs text-slate-500">Uptime</p><p class="font-semibold" id="sh-uptime">${Math.floor(serverHealth.uptimeSec / 3600)}h ${Math.floor((serverHealth.uptimeSec % 3600) / 60)}m</p></div>
-                <div class="p-3 rounded-xl bg-slate-50"><p class="text-xs text-slate-500">CPU Load (1m)</p><p class="font-semibold" id="sh-load">${serverHealth.cpu.loadAvg1m} / ${serverHealth.cpu.count} cores</p></div>
-                <div class="p-3 rounded-xl bg-slate-50"><p class="text-xs text-slate-500">Memory</p><p class="font-semibold" id="sh-memory">${serverHealth.system.usedMemPercent}% (${serverHealth.system.freeMemMb} MB free)</p></div>
-                <div class="p-3 rounded-xl bg-slate-50"><p class="text-xs text-slate-500">Disk</p><p class="font-semibold" id="sh-disk">${serverHealth.disk ? serverHealth.disk.usedPercent + '% (' + serverHealth.disk.freeMb + ' MB free)' : 'N/A'}</p></div>
-            </div>
-            ${(serverHealth.issues && serverHealth.issues.length) ? '<div class="mt-3 text-xs text-amber-700 bg-amber-50 rounded-xl p-3 space-y-1">' + serverHealth.issues.map(i => '<div><i class="fas fa-triangle-exclamation mr-1"></i>' + escapeHtml(i) + '</div>').join('') + '</div>' : ''}
-            ` : '<p class="text-sm text-slate-500 text-center py-3">' + t("adb_no_health") + '</p>'}
-        </div>
-
-        <div class="bg-white rounded-3xl border border-slate-100 shadow-sm p-5">
-            <div class="flex items-center justify-between mb-4">
-                <h3 class="font-semibold text-slate-800">📥 Queue Health</h3>
-                ${queueHealth ? `<span class="px-2.5 py-1 text-xs font-bold rounded-full ${queueHealth.level === 'healthy' ? 'bg-emerald-100 text-emerald-700' : (queueHealth.level === 'warning' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700')}" id="queue-health-badge">${queueHealth.level.toUpperCase()}</span>` : '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-slate-100 text-slate-500">N/A</span>'}
-            </div>
-            <div class="grid grid-cols-2 gap-3 text-sm">
-                <div class="p-3 rounded-xl bg-slate-50"><p class="text-xs text-slate-500">Pending</p><p class="font-semibold" id="qh-pending">${stats.pending_deposits !== undefined ? (queueStatus.pending || 0) : 0}</p></div>
-                <div class="p-3 rounded-xl bg-slate-50"><p class="text-xs text-slate-500">Failed</p><p class="font-semibold" id="qh-failed">${queueStatus.failed || 0}</p></div>
-            </div>
-            ${(queueHealth && queueHealth.issues && queueHealth.issues.length) ? '<div class="mt-3 text-xs text-amber-700 bg-amber-50 rounded-xl p-3 space-y-1">' + queueHealth.issues.map(i => '<div><i class="fas fa-triangle-exclamation mr-1"></i>' + escapeHtml(i) + '</div>').join('') + '</div>' : ''}
-            <a href="/admin/queue-jobs" class="mt-3 inline-block text-xs font-semibold text-blue-600 hover:underline">${t('adb_detailed_monitoring')} <i class="fas fa-arrow-right ml-1"></i></a>
-        </div>
-
-        <div class="bg-white rounded-3xl border border-slate-100 shadow-sm p-5">
-            <div class="flex items-center justify-between mb-4">
-                <h3 class="font-semibold text-slate-800">🗄️ Backup Health</h3>
-                ${backupHealth ? `<span class="px-2.5 py-1 text-xs font-bold rounded-full ${backupHealth.level === 'healthy' ? 'bg-emerald-100 text-emerald-700' : (backupHealth.level === 'warning' ? 'bg-amber-100 text-amber-700' : (backupHealth.level === 'unknown' ? 'bg-slate-100 text-slate-500' : 'bg-red-100 text-red-700'))}" id="backup-health-badge">${backupHealth.level.toUpperCase()}</span>` : '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-slate-100 text-slate-500">N/A</span>'}
-            </div>
-            <div class="grid grid-cols-2 gap-3 text-sm">
-                <div class="p-3 rounded-xl bg-slate-50"><p class="text-xs text-slate-500">${t('adb_last_success')}</p><p class="font-semibold" id="bh-last-success">${(backupHealth && backupHealth.lastSuccessAt) ? new Date(backupHealth.lastSuccessAt).toLocaleString('bn-BD') : '—'}</p></div>
-                <div class="p-3 rounded-xl bg-slate-50"><p class="text-xs text-slate-500">${t('adb_last_failed')}</p><p class="font-semibold" id="bh-last-failed">${(backupHealth && backupHealth.lastFailedAt) ? new Date(backupHealth.lastFailedAt).toLocaleString('bn-BD') : '—'}</p></div>
-            </div>
-            ${(backupHealth && backupHealth.issues && backupHealth.issues.length) ? '<div class="mt-3 text-xs text-amber-700 bg-amber-50 rounded-xl p-3 space-y-1">' + backupHealth.issues.map(i => '<div><i class="fas fa-triangle-exclamation mr-1"></i>' + escapeHtml(i) + '</div>').join('') + '</div>' : ''}
-            <a href="/admin/backups" class="mt-3 inline-block text-xs font-semibold text-blue-600 hover:underline">${t('adb_backup_list')} <i class="fas fa-arrow-right ml-1"></i></a>
-        </div>
+<%# ---------------- সর্বশেষ লেনদেন + ঝুঁকি ---------------- %>
+<section class="u-grid u-grid--main-side">
+  <div class="ui-card">
+    <div class="ui-card__head">
+      <div><h2 class="ui-card__title"><i class="fas fa-bolt" aria-hidden="true"></i><span><%= t('adash_recent_title') %></span><span class="ui-badge ui-badge--sm ui-badge--brand"><span class="ui-badge__dot" aria-hidden="true"></span><span><%= t('adash_live') %></span></span></h2></div>
+      <% if (can('payments_view')) { %><a class="ui-btn ui-btn--ghost ui-btn--sm" href="/payment/admin/payments"><span><%= t('adash_view_all') %></span><i class="fas fa-arrow-right" aria-hidden="true"></i></a><% } %>
     </div>
-    <div class="bg-white rounded-3xl border border-slate-100 shadow-sm p-5 mb-8">
-        <div class="flex items-center justify-between mb-4">
-            <h3 class="font-semibold text-slate-800">🛡️ Fraud Alerts <span class="text-xs font-normal text-slate-500">${t('adb_open_flags')}</span></h3>
-            <div class="flex items-center gap-3">
-                <a href="/admin/fraud-monitoring" class="text-xs font-semibold text-blue-600 hover:underline">${t('adb_monitoring_dash')}</a>
-                <a href="/admin/fraud-logs" class="text-xs font-semibold text-blue-600 hover:underline">${t('adb_view_all')} <i class="fas fa-arrow-right ml-1"></i></a>
-            </div>
-        </div>
-        <div class="grid grid-cols-3 gap-4 mb-4">
-            <div class="p-4 rounded-2xl ${fraudAlerts.high > 0 ? 'bg-red-50' : 'bg-slate-50'}">
-                <p class="text-xs text-slate-500">High Risk</p>
-                <p class="text-xl font-bold ${fraudAlerts.high > 0 ? 'text-red-600' : 'text-slate-900'} mt-1">${fraudAlerts.high || 0}</p>
-            </div>
-            <div class="p-4 rounded-2xl ${fraudAlerts.medium > 0 ? 'bg-amber-50' : 'bg-slate-50'}">
-                <p class="text-xs text-slate-500">Medium Risk</p>
-                <p class="text-xl font-bold ${fraudAlerts.medium > 0 ? 'text-amber-600' : 'text-slate-900'} mt-1">${fraudAlerts.medium || 0}</p>
-            </div>
-            <div class="p-4 rounded-2xl bg-slate-50">
-                <p class="text-xs text-slate-500">Low Risk</p>
-                <p class="text-xl font-bold text-slate-900 mt-1">${fraudAlerts.low || 0}</p>
-            </div>
-        </div>
-        ${(recentFraudFlags && recentFraudFlags.length) ? recentFraudFlags.map(f => {
-          const riskClass = f.risk_level === 'high' ? 'bg-red-100 text-red-700' : (f.risk_level === 'medium' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-600');
-          const uLabel = f.username ? escapeHtml(f.username) : ('#' + f.user_id);
-          return '<div class="flex items-center justify-between py-2 border-t border-slate-50">' +
-            '<div class="min-w-0 flex-1">' +
-              '<a href="/admin/users/' + f.user_id + '" class="text-sm font-semibold text-blue-600 hover:underline">' + uLabel + '</a>' +
-              '<p class="text-xs text-slate-500 truncate">' + escapeHtml(f.reason) + '</p>' +
-            '</div>' +
-            '<span class="px-2.5 py-1 text-xs font-bold rounded-full ' + riskClass + ' ml-3 flex-shrink-0">' + f.risk_level.toUpperCase() + '</span>' +
-          '</div>';
-        }).join('') : '<p class="text-sm text-slate-500 text-center py-3">' + t("adb_no_fraud_flags") + '</p>'}
-    </div>
-
-    <!-- ==================== Duplicate Account Detection — উইজেট ==================== -->
-    <div class="bg-white rounded-3xl border border-slate-100 shadow-sm p-5 mb-8">
-        <div class="flex items-center justify-between mb-4">
-            <h3 class="font-semibold text-slate-800">🧬 Duplicate Accounts <span class="text-xs font-normal text-slate-500">${t('adb_open_flags')}</span></h3>
-            <a href="/admin/duplicate-accounts" class="text-xs font-semibold text-blue-600 hover:underline">${t('adb_view_all')} <i class="fas fa-arrow-right ml-1"></i></a>
-        </div>
-        <div class="grid grid-cols-3 gap-4 mb-4">
-            <div class="p-4 rounded-2xl ${dupAlerts.high > 0 ? 'bg-red-50' : 'bg-slate-50'}">
-                <p class="text-xs text-slate-500">High (70+)</p>
-                <p class="text-xl font-bold ${dupAlerts.high > 0 ? 'text-red-600' : 'text-slate-900'} mt-1">${dupAlerts.high || 0}</p>
-            </div>
-            <div class="p-4 rounded-2xl ${dupAlerts.medium > 0 ? 'bg-amber-50' : 'bg-slate-50'}">
-                <p class="text-xs text-slate-500">Medium (40-69)</p>
-                <p class="text-xl font-bold ${dupAlerts.medium > 0 ? 'text-amber-600' : 'text-slate-900'} mt-1">${dupAlerts.medium || 0}</p>
-            </div>
-            <div class="p-4 rounded-2xl bg-slate-50">
-                <p class="text-xs text-slate-500">Low (&lt;40)</p>
-                <p class="text-xl font-bold text-slate-900 mt-1">${dupAlerts.low || 0}</p>
-            </div>
-        </div>
-        ${(recentDupFlags && recentDupFlags.length) ? recentDupFlags.map(f => {
-          const score = Number(f.risk_score) || 0;
-          const riskClass = score >= 70 ? 'bg-red-100 text-red-700' : (score >= 40 ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-600');
-          const uLabel = f.username ? escapeHtml(f.username) : ('#' + f.user_id);
-          return '<div class="flex items-center justify-between py-2 border-t border-slate-50">' +
-            '<div class="min-w-0 flex-1">' +
-              '<a href="/admin/users/' + f.user_id + '" class="text-sm font-semibold text-blue-600 hover:underline">' + uLabel + '</a>' +
-              '<p class="text-xs text-slate-500 truncate">' + escapeHtml(f.reason) + '</p>' +
-            '</div>' +
-            '<span class="px-2.5 py-1 text-xs font-bold rounded-full ' + riskClass + ' ml-3 flex-shrink-0">' + score + ' / 100</span>' +
-          '</div>';
-        }).join('') : '<p class="text-sm text-slate-500 text-center py-3">' + t("adb_no_dup_flags") + '</p>'}
-    </div>
-
-    <!-- Stats Grid -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-5 mb-8">
-        <!-- Total Users -->
-        <div class="stat-card bg-white p-5 rounded-3xl border border-slate-100 shadow-sm">
-            <div class="flex justify-between items-start">
-                <div>
-                    <p class="text-sm font-medium text-slate-500">Total Users</p>
-                    <p class="metric-value text-slate-900 mt-2">${Number(stats.total_users || 0).toLocaleString('en-US')}</p>
-                    <p class="text-emerald-600 text-xs font-semibold mt-1 flex items-center gap-1">
-                        <i class="fas fa-arrow-up"></i> +${Number(stats.new_users_today || 0).toLocaleString('en-US')} today
-                    </p>
-                </div>
-                <div class="w-11 h-11 bg-blue-100 text-blue-600 rounded-2xl flex items-center justify-center">
-                    <i class="fas fa-users text-xl"></i>
-                </div>
-            </div>
-        </div>
-
-        <!-- Active Users (last 15 min) -->
-        <div class="stat-card bg-white p-5 rounded-3xl border border-slate-100 shadow-sm">
-            <div class="flex justify-between items-start">
-                <div>
-                    <p class="text-sm font-medium text-slate-500">Active Users</p>
-                    <p class="metric-value text-slate-900 mt-2">${Number(stats.active_users_now || 0).toLocaleString('en-US')}</p>
-                    <p class="text-slate-500 text-xs font-semibold mt-1">${t('adb_last_15min')}</p>
-                </div>
-                <div class="w-11 h-11 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center">
-                    <i class="fas fa-signal text-xl"></i>
-                </div>
-            </div>
-        </div>
-
-        <!-- Total Deposits -->
-        <div class="stat-card bg-white p-5 rounded-3xl border border-slate-100 shadow-sm">
-            <div class="flex justify-between items-start">
-                <div>
-                    <p class="text-sm font-medium text-slate-500">Total Deposits</p>
-                    <p class="metric-value text-slate-900 mt-2">৳ ${Number(stats.total_deposits_all_time || 0).toLocaleString('en-US')}</p>
-                    <p class="text-emerald-600 text-xs font-semibold mt-1 flex items-center gap-1">
-                        <i class="fas fa-arrow-up"></i> +৳ ${Number(stats.today_deposit || 0).toLocaleString('en-US')} today
-                    </p>
-                </div>
-                <div class="w-11 h-11 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center">
-                    <i class="fas fa-arrow-down text-xl"></i>
-                </div>
-            </div>
-        </div>
-
-        <!-- Total Withdrawals -->
-        <div class="stat-card bg-white p-5 rounded-3xl border border-slate-100 shadow-sm">
-            <div class="flex justify-between items-start">
-                <div>
-                    <p class="text-sm font-medium text-slate-500">Total Withdrawals</p>
-                    <p class="metric-value text-slate-900 mt-2">৳ ${Number(stats.total_withdrawals_all_time || 0).toLocaleString('en-US')}</p>
-                    <p class="text-amber-600 text-xs font-semibold mt-1 flex items-center gap-1">
-                        <i class="fas fa-arrow-up"></i> ৳ ${Number(stats.today_withdraw || 0).toLocaleString('en-US')} today
-                    </p>
-                </div>
-                <div class="w-11 h-11 bg-amber-100 text-amber-600 rounded-2xl flex items-center justify-center">
-                    <i class="fas fa-arrow-up text-xl"></i>
-                </div>
-            </div>
-        </div>
-
-        <!-- GGR Today -->
-        <div class="stat-card bg-white p-5 rounded-3xl border border-slate-100 shadow-sm">
-            <div class="flex justify-between items-start">
-                <div>
-                    <p class="text-sm font-medium text-slate-500">GGR (Today)</p>
-                    <p class="metric-value text-emerald-600 mt-2">৳ ${Number(stats.today_profit || 0).toLocaleString('en-US')}</p>
-                    <p class="text-slate-500 text-xs font-semibold mt-1">${stats.today_bet_count || 0} bets today</p>
-                </div>
-                <div class="w-11 h-11 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center">
-                    <i class="fas fa-chart-line text-xl"></i>
-                </div>
-            </div>
-        </div>
-
-        <!-- Pending Actions -->
-        <div class="stat-card bg-white p-5 rounded-3xl border border-slate-100 shadow-sm">
-            <div class="flex justify-between items-start">
-                <div>
-                    <p class="text-sm font-medium text-slate-500">Pending Actions</p>
-                    <p class="metric-value text-orange-600 mt-2">${stats.pending_total || 0}</p>
-                    <p class="text-orange-600 text-xs font-semibold mt-1">${stats.pending_deposits || 0} deposits • ${stats.pending_withdrawals || 0} withdrawals • ${stats.pending_kyc || 0} KYC</p>
-                </div>
-                <div class="w-11 h-11 bg-orange-100 text-orange-600 rounded-2xl flex items-center justify-center">
-                    <i class="fas fa-clock text-xl"></i>
-                </div>
-            </div>
-        </div>
-
-        <!-- Pending Withdraw Requests (dedicated card) -->
-        <a href="/admin/withdrawals" class="stat-card bg-white p-5 rounded-3xl border border-slate-100 shadow-sm hover:shadow-md transition block">
-            <div class="flex justify-between items-start">
-                <div>
-                    <p class="text-sm font-medium text-slate-500">Pending Withdraw Requests</p>
-                    <p class="metric-value text-red-600 mt-2">${stats.pending_withdrawals || 0}</p>
-                    <p class="text-slate-500 text-xs font-semibold mt-1">${t('adb_click_review')}</p>
-                </div>
-                <div class="w-11 h-11 bg-red-100 text-red-600 rounded-2xl flex items-center justify-center">
-                    <i class="fas fa-hand-holding-usd text-xl"></i>
-                </div>
-            </div>
-        </a>
-    </div>
-
-    <!-- ==================== প্রায়োরিটি কিউ (Phase 6) ==================== -->
-    <!--
-      অ্যাডমিনের সবচেয়ে ঘন ঘন প্রশ্ন: "এখন আমার কী দেখা দরকার?" আগে সেটার
-      উত্তর পেতে একাধিক পেজে ঘুরতে হতো। এখানে পাঁচটা অ্যাকশনেবল কিউ একসাথে,
-      প্রতিটাই সরাসরি সেই কিউয়ের পেজে নিয়ে যায়।
-      শূন্য হলে কার্ড ধূসর থাকে; সংখ্যা থাকলে রঙ ও একটা ডট দিয়ে চোখে পড়ে
-      (শুধু রঙের উপর নির্ভর করা হয়নি — সংখ্যাটাও লেখা থাকে)।
-    -->
-    <section aria-labelledby="priority-heading" class="mb-8">
-        <h2 id="priority-heading" class="text-sm font-bold uppercase tracking-wider text-slate-500 mb-3">
-            <i class="fas fa-triangle-exclamation mr-1"></i>${escapeHtml(t('admin_dash_needs_attention'))}
-        </h2>
-        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
-            ${[
-              { href: '/payment/admin/payments', label: t('admin_dash_pending_deposits'), n: stats.pending_deposits || 0, icon: 'fa-arrow-down',    box: 'bg-emerald-50 border-emerald-200', ic: 'text-emerald-600', dot: 'bg-emerald-500', num: 'text-emerald-700' },
-              { href: '/admin/withdrawals',      label: t('admin_dash_pending_withdrawals'),  n: stats.pending_withdrawals || 0, icon: 'fa-arrow-up', box: 'bg-red-50 border-red-200',         ic: 'text-red-600',     dot: 'bg-red-500',     num: 'text-red-700' },
-              { href: '/admin/kyc',              label: t('admin_dash_pending_kyc'),     n: stats.pending_kyc || 0, icon: 'fa-id-card',           box: 'bg-indigo-50 border-indigo-200',   ic: 'text-indigo-600',  dot: 'bg-indigo-500',  num: 'text-indigo-700' },
-              { href: '/chat/admin',             label: t('admin_dash_unread_support'),   n: stats.pending_support || 0, icon: 'fa-headset',       box: 'bg-purple-50 border-purple-200',   ic: 'text-purple-600',  dot: 'bg-purple-500',  num: 'text-purple-700' },
-              { href: '/admin/fraud-monitoring', label: t('admin_dash_fraud_alerts'),   n: stats.fraud_alerts || 0, icon: 'fa-shield-halved',    box: 'bg-amber-50 border-amber-200',     ic: 'text-amber-600',   dot: 'bg-amber-500',   num: 'text-amber-700' }
-            ].map(q => `
-            <a href="${q.href}"
-               class="block p-4 rounded-2xl border transition hover:shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${q.n > 0 ? q.box : 'bg-white border-slate-100'}">
-                <div class="flex items-center justify-between">
-                    <i class="fas ${q.icon} ${q.n > 0 ? q.ic : 'text-slate-500'}"></i>
-                    ${q.n > 0 ? `<span class="w-2 h-2 rounded-full ${q.dot}" aria-hidden="true"></span>` : ''}
-                </div>
-                <p class="text-2xl font-bold mt-2 ${q.n > 0 ? q.num : 'text-slate-500'}">${q.n}</p>
-                <p class="text-xs font-medium text-slate-600 mt-0.5">${q.label}</p>
-            </a>`).join('')}
-        </div>
-    </section>
-
-    <!-- ==================== সিস্টেম হেলথ (Phase 6) ==================== -->
-    <!--
-      ডেটাবেস/Redis/Queue/Cron/Backup-এর অবস্থা আগে ড্যাশবোর্ডের বিভিন্ন কোণে
-      ছড়ানো ছিল (Redis উপরে হেডারে, ব্যাকআপ আলাদা কার্ডে, queue আরেক জায়গায়)।
-      একটাই সারিতে আনা হলো, যাতে এক নজরে বোঝা যায় কোথাও সমস্যা আছে কিনা।
-      প্রতিটা অবস্থা টেক্সটেও লেখা — শুধু রঙ দিয়ে বোঝানো হয়নি (a11y)।
-    -->
-    <section aria-labelledby="health-heading" class="mb-8">
-        <h2 id="health-heading" class="text-sm font-bold uppercase tracking-wider text-slate-500 mb-3">
-            <i class="fas fa-heart-pulse mr-1"></i>${escapeHtml(t('admin_dash_system_health'))}
-        </h2>
-        <div class="bg-white rounded-3xl border border-slate-100 shadow-sm p-4">
-          <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
-            ${[
-              { label: t('admin_dash_hc_database'), ok: !loadErrorFlag, txt: !loadErrorFlag ? t('admin_dash_st_connected') : t('admin_dash_st_error'), icon: 'fa-database', href: '/admin/system-diagnostics' },
-              { label: t('admin_dash_hc_redis'), ok: !!redisStatus.connected, txt: redisStatus.connected ? t('admin_dash_st_connected') : (redisStatus.enabled ? t('admin_dash_st_disconnected') : t('admin_dash_st_inactive')), icon: 'fa-bolt', href: '/admin/cache' },
-              { label: t('admin_dash_hc_queue'), ok: (queueHealth.level === 'healthy'), txt: queueStatus.running ? (queueStatus.failed > 0 ? t('admin_dash_st_failed_jobs').replace('{value}', queueStatus.failed) : t('admin_dash_st_running')) : t('admin_dash_st_stopped'), icon: 'fa-layer-group', href: '/admin/queues' },
-              { label: t('admin_dash_hc_cron'), ok: true, txt: t('admin_dash_st_view_schedule'), icon: 'fa-clock', href: '/admin/cron-jobs' },
-              { label: t('admin_dash_hc_backup'), ok: (backupHealth.level === 'healthy'), txt: backupHealth.lastSuccessAt ? new Date(backupHealth.lastSuccessAt).toLocaleDateString('en-GB') : t('admin_dash_st_no_record'), icon: 'fa-shield', href: '/admin/backups' }
-            ].map(h => `
-            <a href="${h.href}" class="flex items-center gap-3 p-3 rounded-2xl hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                <div class="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${h.ok ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-600'}">
-                    <i class="fas ${h.icon}"></i>
-                </div>
-                <div class="min-w-0">
-                    <p class="text-xs font-semibold text-slate-700">${h.label}</p>
-                    <p class="text-[11px] ${h.ok ? 'text-emerald-600' : 'text-amber-600'} truncate">
-                        ${h.ok ? '●' : '▲'} ${h.txt}
-                    </p>
-                </div>
-            </a>`).join('')}
+    <div class="ui-card__body">
+      <ul class="ui-list" id="adash-recent" data-can-payments="<%= can('payments_view') ? '1' : '0' %>" aria-live="polite">
+        <% if (!recent.length) { -%>
+        <li><%- include('partials/ui/empty-state', { emptyIcon: 'fa-receipt', emptyTitle: t('adash_recent_empty'), emptyText: false, emptyTone: null }) %></li>
+        <% } -%>
+        <% recent.forEach(function (r) { -%>
+        <li class="ui-list__item" data-pr-id="<%= r.id %>">
+          <span class="ui-avatar" aria-hidden="true"><%= ui.initials(r.username) %></span>
+          <div class="ui-list__main">
+            <div class="ui-list__title"><%= r.username %></div>
+            <div class="ui-list__meta"><%= r._dir === 'in' ? t('adash_type_deposit') : t('adash_type_withdraw') %><% if (r.method) { %> · <%= String(r.method).toUpperCase() %><% } %> · <time datetime="<%= ui.isoTime(r.created_at) %>" data-reltime><%= ui.relTime(r.created_at, t) %></time></div>
           </div>
-        </div>
-    </section>
-
-    <!-- Quick Actions + Recent Activity -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <!-- Quick Actions -->
-        <div class="lg:col-span-1 bg-white rounded-3xl border border-slate-100 p-6 shadow-sm">
-            <h3 class="font-semibold text-lg mb-4 flex items-center gap-2">
-                <i class="fas fa-bolt text-blue-500"></i> 
-                <span>Quick Actions</span>
-            </h3>
-            <div class="space-y-2">
-                <a href="/admin/users" class="flex items-center justify-between p-3 hover:bg-slate-50 rounded-2xl transition-colors group">
-                    <div class="flex items-center gap-3">
-                        <i class="fas fa-user-plus text-blue-500 w-5"></i>
-                        <span class="font-medium text-sm">Add New User / Adjust BDT</span>
-                    </div>
-                    <i class="fas fa-chevron-right text-slate-500 group-hover:text-blue-500 transition-colors"></i>
-                </a>
-                <a href="/payment/admin/payments" class="flex items-center justify-between p-3 hover:bg-slate-50 rounded-2xl transition-colors group">
-                    <div class="flex items-center gap-3">
-                        <i class="fas fa-check-circle text-emerald-500 w-5"></i>
-                        <span class="font-medium text-sm">Approve Pending Deposits (${stats.pending_deposits || 0})</span>
-                    </div>
-                    <i class="fas fa-chevron-right text-slate-500 group-hover:text-emerald-500 transition-colors"></i>
-                </a>
-                <a href="/admin/kyc" class="flex items-center justify-between p-3 hover:bg-slate-50 rounded-2xl transition-colors group">
-                    <div class="flex items-center gap-3">
-                        <i class="fas fa-id-card text-indigo-500 w-5"></i>
-                        <span class="font-medium text-sm">Review Pending KYC (${stats.pending_kyc || 0})</span>
-                    </div>
-                    <i class="fas fa-chevron-right text-slate-500 group-hover:text-indigo-500 transition-colors"></i>
-                </a>
-                <a href="/chat/admin" class="flex items-center justify-between p-3 hover:bg-slate-50 rounded-2xl transition-colors group">
-                    <div class="flex items-center gap-3">
-                        <i class="fas fa-headset text-purple-500 w-5"></i>
-                        <span class="font-medium text-sm">Live Support Chat</span>
-                    </div>
-                    <i class="fas fa-chevron-right text-slate-500 group-hover:text-purple-500 transition-colors"></i>
-                </a>
-                <a href="/admin/features" class="flex items-center justify-between p-3 hover:bg-slate-50 rounded-2xl transition-colors group">
-                    <div class="flex items-center gap-3">
-                        <i class="fas fa-toggle-on text-amber-500 w-5"></i>
-                        <span class="font-medium text-sm">${escapeHtml(t('admin_ff_title'))}</span>
-                    </div>
-                    <i class="fas fa-chevron-right text-slate-500 group-hover:text-amber-500 transition-colors"></i>
-                </a>
-            </div>
-        </div>
-
-        <!-- Recent Activity -->
-        <div class="lg:col-span-2 bg-white rounded-3xl border border-slate-100 p-6 shadow-sm">
-            <div class="flex items-center justify-between mb-4">
-                <h3 class="font-semibold text-lg">Recent Activity</h3>
-                <a href="/admin/reports" class="text-sm text-blue-600 hover:underline flex items-center gap-1">View all <i class="fas fa-arrow-right text-xs"></i></a>
-            </div>
-            
-            <div class="space-y-4 text-sm">
-                ${recentWithdrawals.slice(0, 4).map(w => `
-                <div class="flex items-start gap-4">
-                    <div class="w-8 h-8 bg-amber-100 text-amber-600 rounded-2xl flex-shrink-0 flex items-center justify-center"><i class="fas fa-arrow-up text-sm"></i></div>
-                    <div class="flex-1">
-                        <div class="flex justify-between">
-                            <span class="font-medium">Withdrawal ${w.status}</span>
-                            <span class="text-xs text-slate-500">${new Date(w.created_at).toLocaleString('en-BD', { hour: 'numeric', minute: '2-digit', hour12: true })}</span>
-                        </div>
-                        <p class="text-slate-600">${escapeHtml(w.username)} • ৳ ${Number(w.amount).toLocaleString('en-US')}</p>
-                    </div>
-                </div>`).join('')}
-                ${recentBets.slice(0, 4).map(b => `
-                <div class="flex items-start gap-4">
-                    <div class="w-8 h-8 bg-blue-100 text-blue-600 rounded-2xl flex-shrink-0 flex items-center justify-center"><i class="fas fa-dice text-sm"></i></div>
-                    <div class="flex-1">
-                        <div class="flex justify-between">
-                            <span class="font-medium">Bet ${b.status}</span>
-                            <span class="text-xs text-slate-500">${new Date(b.created_at).toLocaleString('en-BD', { hour: 'numeric', minute: '2-digit', hour12: true })}</span>
-                        </div>
-                        <p class="text-slate-600">${escapeHtml(b.username)} • ৳ ${Number(b.stake).toLocaleString('en-US')} on ${escapeHtml(b.title || (b.team_a + ' vs ' + b.team_b))}</p>
-                    </div>
-                </div>`).join('')}
-                ${(recentWithdrawals.length === 0 && recentBets.length === 0) ? '<p class="text-slate-500 text-sm">' + t("adb_no_activity") + '</p>' : ''}
-            </div>
-        </div>
+          <div class="u-right">
+            <div><%- ui.moneyHtml(r.amount, r._dir) %></div>
+            <%- include('partials/ui/badge', { badgeStatus: r.status, badgeLabel: null, badgeTone: null, badgeSize: 'sm', badgeIcon: null }) %>
+          </div>
+        </li>
+        <% }) -%>
+      </ul>
     </div>
-</div>
+  </div>
 
-<script src="/socket.io/socket.io.js"></script>
-  <script src="/js/socket-client.js"></script>
+  <div class="ui-card">
+    <div class="ui-card__head">
+      <div><h2 class="ui-card__title"><i class="fas fa-shield-halved" aria-hidden="true"></i><span><%= t('adash_risk_title') %></span></h2>
+      <p class="ui-card__sub"><%= t('adash_risk_sub') %></p></div>
+    </div>
+    <div class="ui-card__body">
+      <% [{ k: 'adash_risk_fraud', a: fa, href: '/admin/fraud-monitoring' }, { k: 'adash_risk_dup', a: da, href: '/admin/duplicate-accounts' }].forEach(function (g) { -%>
+      <div class="adash-risk">
+        <div class="u-row u-row--between"><span class="u-strong"><%= t(g.k) %></span><% if (can('bot_monitoring_manage')) { %><a class="u-small" href="<%= g.href %>"><%= t('adash_view') %></a><% } %></div>
+        <div class="adash-risk__levels">
+          <span class="ui-badge ui-badge--danger"><span class="ui-badge__dot" aria-hidden="true"></span><span><%= t('adash_risk_high') %> · <span class="u-num"><%= g.a.high || 0 %></span></span></span>
+          <span class="ui-badge ui-badge--warning"><span class="ui-badge__dot" aria-hidden="true"></span><span><%= t('adash_risk_medium') %> · <span class="u-num"><%= g.a.medium || 0 %></span></span></span>
+          <span class="ui-badge ui-badge--info"><span class="ui-badge__dot" aria-hidden="true"></span><span><%= t('adash_risk_low') %> · <span class="u-num"><%= g.a.low || 0 %></span></span></span>
+        </div>
+      </div>
+      <% }) -%>
+    </div>
+  </div>
+</section>
+
+<%# ---------------- সিস্টেম স্ট্রিপ ---------------- %>
+<section class="ui-card adash-system" aria-labelledby="adash-sys-title">
+  <div class="ui-card__head">
+    <div><h2 class="ui-card__title" id="adash-sys-title"><i class="fas fa-server" aria-hidden="true"></i><span><%= t('adash_system_title') %></span></h2></div>
+    <% if (can('system_diagnostics_view')) { %><a class="ui-btn ui-btn--ghost ui-btn--sm" href="/admin/system-diagnostics"><span><%= t('adash_view') %></span><i class="fas fa-arrow-right" aria-hidden="true"></i></a><% } %>
+  </div>
+  <div class="ui-card__body">
+    <ul class="adash-system__row">
+      <% (sys.components || []).filter(function (c) { return c.key !== 'providers'; }).forEach(function (c) { -%>
+      <li<% if (c.key === 'backup') { %> class="backup-health" data-level="<%= c.level %>"<% } %>><%- include('partials/ui/status-dot', { dotState: c.level, dotLabel: t('ash_comp_' + c.key) }) %><span class="u-small u-text-2"><%= LEVEL_TEXT[c.level] || c.level %></span>
+        <% if (c.key === 'backup') { -%>
+        <% if (c.at) { %><span class="u-small u-text-2"><%= t('adash_backup_last') %> <time class="bh-last-success" datetime="<%= ui.isoTime(c.at) %>" data-reltime><%= ui.relTime(c.at, t) %></time></span><% } else { %><span class="u-small u-danger"><%= t('adash_backup_none') %></span><% } %>
+        <% if (can('backups_manage')) { %><a class="u-small" href="/admin/backups"><%= t('adash_view') %></a><% } %>
+        <% } -%></li>
+      <% }) -%>
+      <% (locals.providerStates || []).forEach(function (p) { -%>
+      <li><%- include('partials/ui/status-dot', { dotState: p.level, dotLabel: p.name }) %><span class="u-small u-text-2"><%= t('adash_provider_' + p.state) %></span></li>
+      <% }) -%>
+    </ul>
+  </div>
+</section>
+
+<script src="/js/vendor/chart.umd.min.js"></script>
 <script src="/js/views/admin-dashboard.js"></script>
-` 
-}) %>
+<%- include('partials/admin-layout', { part: 'close' }) %>

@@ -45,6 +45,7 @@
     <link rel="stylesheet" href="/css/admin-legacy.css?v=<%= _v %>">
     <link rel="stylesheet" href="/css/admin-ui.css?v=<%= _v %>">
     <link rel="stylesheet" href="/css/admin-layout.css?v=<%= _v %>">
+    <link rel="stylesheet" href="/css/admin-pages.css?v=<%= _v %>">
     <%# PWA — iOS-এ Home Screen থেকে খুললে আসল standalone অ্যাপ (পুশ নোটিফিকেশনের শর্ত) %>
     <link rel="manifest" href="/admin-manifest.json">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -79,7 +80,8 @@
       pl_users: t('apl_users'), pl_transactions: t('apl_transactions'), pl_no_results: t('apl_no_results'), pl_searching: t('apl_searching'),
       pl_hint_move: t('apl_hint_move'), pl_hint_open: t('apl_hint_open'), pl_hint_close: t('apl_hint_close'),
       pl_user_meta: t('apl_user_meta'), pl_banned: t('apl_banned'),
-      st_pending: t('aui_status_pending'), st_approved: t('aui_status_approved'), st_rejected: t('aui_status_rejected')
+      st_pending: t('aui_status_pending'), st_approved: t('aui_status_approved'), st_rejected: t('aui_status_rejected'),
+      dash_deposit: t('adash_type_deposit'), dash_withdraw: t('adash_type_withdraw')
     }) %></script>
     <script type="application/json" id="admin-palette-data"><%- jsonScriptSafe(typeof adminPalette === 'function' ? adminPalette() : { items: [], actions: [] }) %></script>
     <script type="application/json" id="admin-partials-flashConfig"><%- jsonScriptSafe({
