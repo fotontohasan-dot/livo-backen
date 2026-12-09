@@ -3840,7 +3840,7 @@ router.get('/vip/history', rbac.requirePermission('vip_manage'), async (req, res
 });
 
 // ==================== প্রমোশন ব্যানার ====================
-router.get('/promotions', rbac.requirePermission('settings_edit'), async (req, res) => {
+router.get('/promotions', rbac.requirePermission('content_manage'), async (req, res) => {
   try {
     const result = await pool.query('SELECT * FROM promotions ORDER BY position ASC, created_at DESC');
     res.render('admin/promotions', { promotions: result.rows });
@@ -3850,7 +3850,7 @@ router.get('/promotions', rbac.requirePermission('settings_edit'), async (req, r
   }
 });
 
-router.post('/promotions/add', rbac.requirePermission('settings_edit'), async (req, res) => {
+router.post('/promotions/add', rbac.requirePermission('content_manage'), async (req, res) => {
   try {
     const title = sanitizeText(req.body.title || '', { maxLen: 200 }) || null;
     const image_url = req.body.image_url && isSafeUrl(req.body.image_url) ? req.body.image_url.trim() : null;
@@ -3869,7 +3869,7 @@ router.post('/promotions/add', rbac.requirePermission('settings_edit'), async (r
   }
 });
 
-router.post('/promotions/:id/toggle', rbac.requirePermission('settings_edit'), async (req, res) => {
+router.post('/promotions/:id/toggle', rbac.requirePermission('content_manage'), async (req, res) => {
   try {
     const { id } = req.params;
     await pool.query('UPDATE promotions SET active = NOT active WHERE id = $1', [id]);
@@ -3880,7 +3880,7 @@ router.post('/promotions/:id/toggle', rbac.requirePermission('settings_edit'), a
   }
 });
 
-router.post('/promotions/:id/delete', rbac.requirePermission('settings_edit'), async (req, res) => {
+router.post('/promotions/:id/delete', rbac.requirePermission('content_manage'), async (req, res) => {
   try {
     const { id } = req.params;
     await pool.query('DELETE FROM promotions WHERE id = $1', [id]);
@@ -4038,7 +4038,7 @@ router.post('/tournaments/:id/delete', rbac.requirePermission('matches_manage'),
 });
 
 // ==================== নিউজ ====================
-router.get('/news', rbac.requirePermission('settings_edit'), async (req, res) => {
+router.get('/news', rbac.requirePermission('content_manage'), async (req, res) => {
   try {
     const result = await pool.query('SELECT * FROM news ORDER BY created_at DESC LIMIT 200');
     res.render('admin/news', { newsList: result.rows });
@@ -4048,7 +4048,7 @@ router.get('/news', rbac.requirePermission('settings_edit'), async (req, res) =>
   }
 });
 
-router.post('/news/add', rbac.requirePermission('settings_edit'), async (req, res) => {
+router.post('/news/add', rbac.requirePermission('content_manage'), async (req, res) => {
   try {
     const title = sanitizeText(req.body.title || '', { maxLen: 200 });
     const content = sanitizeText(req.body.content || '', { maxLen: 20000 });
@@ -4067,7 +4067,7 @@ router.post('/news/add', rbac.requirePermission('settings_edit'), async (req, re
   }
 });
 
-router.post('/news/:id/delete', rbac.requirePermission('settings_edit'), requireIntParam('id'), async (req, res) => {
+router.post('/news/:id/delete', rbac.requirePermission('content_manage'), requireIntParam('id'), async (req, res) => {
   try {
     const { id } = req.params;
     await pool.query('DELETE FROM news WHERE id = $1', [id]);
@@ -6017,7 +6017,7 @@ router.post('/popups/slides/:id/move', rbac.requirePermission('settings_edit'), 
 });
 
 // ==================== Announcement / Broadcast System ====================
-router.get('/announcements', rbac.requirePermission('settings_edit'), async (req, res) => {
+router.get('/announcements', rbac.requirePermission('content_manage'), async (req, res) => {
   try {
     const r = await pool.query('SELECT * FROM announcements ORDER BY created_at DESC');
     res.render('admin/announcements', { list: r.rows, error: req.query.error || '', created: req.query.created === '1' });
@@ -6027,7 +6027,7 @@ router.get('/announcements', rbac.requirePermission('settings_edit'), async (req
   }
 });
 
-router.post('/announcements/create', rbac.requirePermission('settings_edit'), async (req, res) => {
+router.post('/announcements/create', rbac.requirePermission('content_manage'), async (req, res) => {
   try {
     const { type, title_bn, title_en, message_bn, message_en, target_type, target_role, target_user_id, starts_at, expires_at } = req.body;
     if (!message_bn || !message_bn.trim()) {
@@ -6053,7 +6053,7 @@ router.post('/announcements/create', rbac.requirePermission('settings_edit'), as
   }
 });
 
-router.post('/announcements/:id/update', rbac.requirePermission('settings_edit'), async (req, res) => {
+router.post('/announcements/:id/update', rbac.requirePermission('content_manage'), async (req, res) => {
   try {
     const { type, title_bn, title_en, message_bn, message_en, target_type, target_role, target_user_id, starts_at, expires_at } = req.body;
     await pool.query(
@@ -6076,7 +6076,7 @@ router.post('/announcements/:id/update', rbac.requirePermission('settings_edit')
   }
 });
 
-router.post('/announcements/:id/toggle', rbac.requirePermission('settings_edit'), async (req, res) => {
+router.post('/announcements/:id/toggle', rbac.requirePermission('content_manage'), async (req, res) => {
   try {
     const r = await pool.query('UPDATE announcements SET active = NOT active, updated_at = NOW() WHERE id = $1 RETURNING active', [req.params.id]);
     await logAdminAction(req.session.user.id, req.session.user.username, 'ANNOUNCEMENT_TOGGLED', `Announcement #${req.params.id} ${r.rows[0].active ? 'সক্রিয়' : 'নিষ্ক্রিয়'} করা হয়েছে`, req.ip);
@@ -6087,7 +6087,7 @@ router.post('/announcements/:id/toggle', rbac.requirePermission('settings_edit')
   }
 });
 
-router.post('/announcements/:id/expire-now', rbac.requirePermission('settings_edit'), async (req, res) => {
+router.post('/announcements/:id/expire-now', rbac.requirePermission('content_manage'), async (req, res) => {
   try {
     await pool.query('UPDATE announcements SET expires_at = NOW(), updated_at = NOW() WHERE id = $1', [req.params.id]);
     await logAdminAction(req.session.user.id, req.session.user.username, 'ANNOUNCEMENT_EXPIRED', `Announcement #${req.params.id} এখনই expire করা হয়েছে`, req.ip);
@@ -6097,7 +6097,7 @@ router.post('/announcements/:id/expire-now', rbac.requirePermission('settings_ed
   }
 });
 
-router.post('/announcements/:id/delete', rbac.requirePermission('settings_edit'), async (req, res) => {
+router.post('/announcements/:id/delete', rbac.requirePermission('content_manage'), async (req, res) => {
   try {
     await pool.query('DELETE FROM announcements WHERE id = $1', [req.params.id]);
     await logAdminAction(req.session.user.id, req.session.user.username, 'ANNOUNCEMENT_DELETED', `Announcement #${req.params.id} ডিলিট করা হয়েছে`, req.ip);
