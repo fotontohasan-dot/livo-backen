@@ -4,9 +4,9 @@
 // শুধু সেই প্রোভাইডারের outbound IP থেকে গ্রহণ করে:
 //
 //   /wallet-callback/panda-sports/*  Panda Sports  (env: WALLET_ALLOWED_IPS_PANDA_SPORTS, পুরনো নাম WALLET_ALLOWED_IPS)
-//   /wallet-callback/db-live/*       DB Live       (env: WALLET_ALLOWED_IPS_DB_LIVE)
-//   /wallet-callback/db-esports/*    DB eSports    (env: WALLET_ALLOWED_IPS_DB_ESPORTS)
-//   /wallet-callback/db-slots/*      DB Slots      (env: WALLET_ALLOWED_IPS_DB_SLOTS)
+//   /wallet-callback/db-live/*       DB Live       (env: DB_LIVE_ALLOWED_IPS; পুরনো নাম WALLET_ALLOWED_IPS_DB_LIVE)
+//   /wallet-callback/db-esports/*    DB eSports    (env: DB_ESPORTS_ALLOWED_IPS; পুরনো নাম WALLET_ALLOWED_IPS_DB_ESPORTS)
+//   /wallet-callback/db-slots/*      DB Slots      (env: DB_SLOTS_ALLOWED_IPS; পুরনো নাম WALLET_ALLOWED_IPS_DB_SLOTS)
 //
 // ডিফল্ট IP নিচে PROVIDERS-এ। env-এ মান দিলে (IP বা IPv4 CIDR, কমা দিয়ে) সেটা ডিফল্টের
 // জায়গায় চলে — প্রোডাকশনে প্রোভাইডার নতুন IP দিলে কোড না বদলে Render-এ বসান।
@@ -18,7 +18,7 @@
 // Cloudflare + Render হলে TRUST_PROXY_HOPS=2 থাকতে হবে।
 // ---------------------------------------------------------------------------
 
-const { parseRules, isAllowed } = require('./adminIpAllowlist');
+const { parseIpList, isIpAllowed } = require('../utils/ipList');
 
 // প্রোভাইডার → (পাথ, ডিফল্ট outbound IP, env override)। IP-গুলো প্রোভাইডারের দেওয়া
 // (Panda: গ্রুপ বার্তা — শুধু স্পোর্টস টেস্ট পরিবেশ; বাকিগুলো: DB-র ইমেইল, Dec 2026)।
@@ -33,19 +33,19 @@ const PROVIDERS = [
   {
     id: 'db-live',
     path: /^\/wallet-callback\/db-live(\/|$)/i,
-    env: ['WALLET_ALLOWED_IPS_DB_LIVE'],
+    env: ['DB_LIVE_ALLOWED_IPS', 'WALLET_ALLOWED_IPS_DB_LIVE'],
     ips: ['18.166.41.182', '43.198.147.84', '34.92.128.142', '34.150.113.151']
   },
   {
     id: 'db-esports',
     path: /^\/wallet-callback\/db-esports(\/|$)/i,
-    env: ['WALLET_ALLOWED_IPS_DB_ESPORTS'],
+    env: ['DB_ESPORTS_ALLOWED_IPS', 'WALLET_ALLOWED_IPS_DB_ESPORTS'],
     ips: ['18.166.217.100', '18.167.182.10', '34.80.167.252', '34.81.70.114']
   },
   {
     id: 'db-slots',
     path: /^\/wallet-callback\/db-slots(\/|$)/i,
-    env: ['WALLET_ALLOWED_IPS_DB_SLOTS'],
+    env: ['DB_SLOTS_ALLOWED_IPS', 'WALLET_ALLOWED_IPS_DB_SLOTS'],
     ips: ['34.92.22.180', '18.167.201.126']
   }
 ];
@@ -54,12 +54,23 @@ const PROVIDERS = [
 const DEFAULT_ALLOWED_IPS = PROVIDERS[0].ips;
 const PROTECTED_PATH_RE = PROVIDERS[0].path;
 
-function resolveRawList(provider, env = process.env) {
+// env তালিকা (প্রথম যে নামে মান আছে ও অন্তত একটা বৈধ এন্ট্রি আছে) → rules।
+// ভুল এন্ট্রি বাদ পড়ে ও warning লগ হয়। কোনো env থেকেই বৈধ rule না এলে ডিফল্ট IP (সীমাবদ্ধ,
+// কখনো "সবাইকে অনুমতি" নয়)।
+function resolveRules(provider, env = process.env, warn = console.warn) {
   for (const k of provider.env) {
     const v = String(env[k] || '').trim();
-    if (v) return v;
+    if (!v) continue;
+    const { rules, invalid } = parseIpList(v);
+    if (invalid.length && env.NODE_ENV !== 'test') {
+      warn(JSON.stringify({ svc: 'wallet-ip-whitelist', warn: 'invalid_ip_entries', provider: provider.id, env: k, invalid }));
+    }
+    if (rules.length) return rules;
+    if (env.NODE_ENV !== 'test') {
+      warn(JSON.stringify({ svc: 'wallet-ip-whitelist', warn: 'no_valid_ips_using_defaults', provider: provider.id, env: k }));
+    }
   }
-  return provider.ips.join(',');
+  return parseIpList(provider.ips.join(',')).rules;
 }
 
 function resolveDenyStatus(env = process.env) {
@@ -72,7 +83,7 @@ function createWalletIpWhitelist(options = {}) {
   // options.allowedIps (টেস্ট): শুধু Panda-র তালিকা বদলায়
   const table = PROVIDERS.map((p, i) => ({
     ...p,
-    rules: parseRules(i === 0 && options.allowedIps !== undefined ? options.allowedIps : resolveRawList(p, env))
+    rules: i === 0 && options.allowedIps !== undefined ? parseIpList(options.allowedIps).rules : resolveRules(p, env)
   }));
 
   return function walletIpWhitelist(req, res, next) {
@@ -82,7 +93,7 @@ function createWalletIpWhitelist(options = {}) {
     if (!hit) return next();
 
     // তালিকা কখনো খালি হলে fail-closed — "সবাইকে অনুমতি" কখনো নয়
-    if (hit.rules.length && isAllowed(req.ip, hit.rules)) return next();
+    if (hit.rules.length && isIpAllowed(req.ip, hit.rules)) return next();
 
     if (env.NODE_ENV !== 'test') {
       console.warn(JSON.stringify({
