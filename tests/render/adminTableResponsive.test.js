@@ -106,9 +106,13 @@ function nearestWrapperVerdict(lines, tableLineIndex, customScrollClasses) {
   return 'none';
 }
 
+// ধাপ ৫-এ পেজের <style> ব্লক public/css/admin-pages.css-এ গেছে ([data-page="…"] দিয়ে
+// সীমিত) — তাই সেখানকার স্ক্রল-ক্লাসও গোনা হয়।
+const PAGES_CSS = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'css', 'admin-pages.css'), 'utf8');
+
 function auditFile(file) {
   const source = fs.readFileSync(file, 'utf8');
-  const customScrollClasses = scrollableCustomClasses(source);
+  const customScrollClasses = scrollableCustomClasses(source + '\n' + PAGES_CSS);
   const lines = source.split('\n');
   const results = [];
 

@@ -11,7 +11,7 @@ async function refreshDiagnostics() {
     const res  = await fetch('/admin/diagnostics/json');
     const data = await res.json();
     const statusLabel = (s) => s === 'healthy' ? 'Healthy' : s === 'warning' ? 'Warning' : 'Error';
-    const badgeClass  = (s) => s === 'healthy' ? 'bg-emerald-100 text-emerald-700' : s === 'warning' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700';
+    const badgeClass  = (s) => s === 'healthy' ? 'u-bg-success-soft u-success' : s === 'warning' ? 'u-bg-warning-soft u-warning' : 'u-bg-danger-soft u-danger';
     const ob = document.getElementById('overall-badge');
     ob.textContent  = statusLabel(data.overall);
     ob.className    = 'px-4 py-1.5 text-sm font-bold rounded-full ' + badgeClass(data.overall);

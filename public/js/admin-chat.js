@@ -12,6 +12,8 @@
 
 (function () {
   'use strict';
+// লেখা ইউজারের ভাষায় — লেআউটের #admin-js-i18n (AdminUI.t)
+function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
 
   var adminId = null;
   var statusLabels = {};
@@ -39,10 +41,10 @@
     resolved: 'admin_chat_status_resolved'
   };
   const STATUS_BADGE_CLASS = {
-    ai: 'bg-gray-700 text-gray-300',
-    waiting: 'bg-orange-500/20 text-orange-400',
-    connected: 'bg-emerald-500/20 text-emerald-400',
-    resolved: 'bg-blue-500/20 text-blue-400'
+    ai: 'u-bg-elevated u-text-1',
+    waiting: 'u-bg-warning-soft u-warning',
+    connected: 'u-bg-success-soft u-success',
+    resolved: 'u-bg-brand-soft u-brand'
   };
   function statusLabel(status) {
     const key = STATUS_LABEL_KEY[status] || STATUS_LABEL_KEY.ai;
@@ -103,7 +105,7 @@
       if (panel) panel.classList.remove('chat-mobile-hidden');
       document.getElementById('chat-area').style.display = 'none';
       document.getElementById('no-chat').style.display = '';
-      document.querySelectorAll('#conversations-list > div').forEach(d => d.classList.remove('bg-gray-800'));
+      document.querySelectorAll('#conversations-list > div').forEach(d => d.classList.remove('u-bg-elevated'));
       loadConversations();
   }
 
@@ -118,7 +120,7 @@
           container.innerHTML = '';
 
           if (!Array.isArray(users) || users.length === 0) {
-              container.innerHTML = `<div class="p-4 text-center text-gray-500 text-sm">No conversations yet</div>`;
+              container.innerHTML = `<div class="p-4 text-center u-text-2 text-sm">${T('ajs_chat_no_conversations')}</div>`;
               return;
           }
 
@@ -127,30 +129,30 @@
               const isUnread = Number(user.unread_count) > 0;
               // আনরিড কথোপকথন উজ্জ্বল অ্যাম্বার ব্যাকগ্রাউন্ড + বাম বর্ডারে হাইলাইট — সাপোর্ট মেসেজ মিস না হয়
               const rowHighlight = isUnread
-                  ? 'bg-yellow-500/15 border-l-4 border-yellow-400 ring-1 ring-yellow-500/40'
-                  : (currentUserId === user.id ? 'bg-gray-800' : '');
-              div.className = `p-3.5 mx-1 rounded-2xl cursor-pointer flex items-center gap-3 hover:bg-gray-800 transition-colors ${rowHighlight}`;
+                  ? 'u-bg-warning-soft border-l-4 u-border-warning ring-1'
+                  : (currentUserId === user.id ? 'u-bg-elevated' : '');
+              div.className = `p-3.5 mx-1 u-r-card cursor-pointer flex items-center gap-3 u-hover-bg ${rowHighlight}`;
 
               const lastPreview = user.last_message
                   ? user.last_message
-                  : (user.last_file_url ? '📎 ফাইল পাঠানো হয়েছে' : 'No messages yet');
-              const prefix = user.last_is_admin ? 'আপনি: ' : '';
+                  : (user.last_file_url ? T('ajs_chat_file_sent') : T('ajs_chat_no_messages'));
+              const prefix = user.last_is_admin ? T('ajs_chat_you') + ': ' : '';
               const status = user.support_status || 'ai';
               const badgeClass = STATUS_BADGE_CLASS[status] || STATUS_BADGE_CLASS.ai;
 
               div.innerHTML = `
-                  <div class="w-9 h-9 bg-gray-700 rounded-full flex-shrink-0 flex items-center justify-center relative">
-                      <i class="fas fa-user text-gray-400"></i>
-                      ${isUnread ? '<span class="absolute -top-0.5 -right-0.5 w-3 h-3 bg-yellow-500 rounded-full border-2 border-gray-900"></span>' : ''}
+                  <div class="w-9 h-9 u-bg-elevated rounded-full flex-shrink-0 flex items-center justify-center relative">
+                      <i class="fas fa-user u-text-2"></i>
+                      ${isUnread ? '<span class="absolute -top-0.5 -right-0.5 w-3 h-3 u-bg-warning-soft rounded-full border-2 u-border-strong u-warning"></span>' : ''}
                   </div>
                   <div class="flex-1 min-w-0">
                       <div class="flex items-center justify-between gap-2">
-                          <div class="font-medium truncate ${isUnread ? 'text-white font-bold' : 'text-gray-200'}">${escapeHtml(user.username)}</div>
+                          <div class="font-medium truncate ${isUnread ? 'u-text-1 font-bold' : 'u-text-1'}">${escapeHtml(user.username)}</div>
                           <span class="flex-shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full ${badgeClass}">${escapeHtml(statusLabel(status))}</span>
                       </div>
                       <div class="flex items-center justify-between gap-2">
-                          <div class="text-xs truncate ${isUnread ? 'text-yellow-100 font-semibold' : 'text-gray-400'}">${prefix}${escapeHtml(lastPreview)}</div>
-                          ${isUnread ? `<span class="flex-shrink-0 min-w-[18px] h-[18px] px-1 bg-yellow-500 text-black text-[10px] font-bold rounded-full flex items-center justify-center">${Number(user.unread_count) > 9 ? '9+' : Number(user.unread_count) || 0}</span>` : ''}
+                          <div class="text-xs truncate ${isUnread ? 'u-warning font-semibold' : 'u-text-2'}">${prefix}${escapeHtml(lastPreview)}</div>
+                          ${isUnread ? `<span class="flex-shrink-0 min-w-[18px] h-[18px] px-1 u-bg-warning-soft u-text-3 text-[10px] font-bold rounded-full flex items-center justify-center u-warning">${Number(user.unread_count) > 9 ? '9+' : Number(user.unread_count) || 0}</span>` : ''}
                       </div>
                   </div>
               `;
@@ -191,8 +193,8 @@
       seenByCurrentUser = false;
 
       // Highlight selected
-      document.querySelectorAll('#conversations-list > div').forEach(d => d.classList.remove('bg-gray-800'));
-      if (el) el.classList.add('bg-gray-800');
+      document.querySelectorAll('#conversations-list > div').forEach(d => d.classList.remove('u-bg-elevated'));
+      if (el) el.classList.add('u-bg-elevated');
 
       // Show chat area
       document.getElementById('chat-area').style.display = 'flex';
@@ -294,7 +296,7 @@
           if (fileType === 'image') {
               const img = document.createElement('img');
               img.src = mediaUrl;
-              img.className = 'max-w-[220px] rounded-2xl mb-1 cursor-pointer';
+              img.className = 'max-w-[220px] u-r-card mb-1 cursor-pointer';
               // inline onclick হ্যান্ডলারে URL বসালে সেটা আবার JS কনটেক্সটে ইনজেকশনের পথ
               // খুলে দিত — তাই addEventListener + noopener দিয়ে খোলা হচ্ছে।
               img.addEventListener('click', () => window.open(mediaUrl, '_blank', 'noopener'));
@@ -303,14 +305,14 @@
               const video = document.createElement('video');
               video.src = mediaUrl;
               video.controls = true;
-              video.className = 'max-w-[220px] rounded-2xl mb-1';
+              video.className = 'max-w-[220px] u-r-card mb-1';
               wrap.appendChild(video);
           }
       }
 
       if (text) {
           const bubble = document.createElement('div');
-          bubble.className = `px-4 py-2.5 rounded-3xl text-sm ${isAdmin ? 'bg-yellow-500 text-black' : 'bg-slate-700 text-white font-medium ring-1 ring-yellow-400/60'}`;
+          bubble.className = `px-4 py-2.5 rounded-3xl text-sm ${isAdmin ? 'u-bg-warning-soft u-text-3 u-warning' : 'u-bg-elevated u-text-1 font-medium ring-1'}`;
           bubble.textContent = text;
           // ফর্মের রিপোর্ট বহু লাইনের — লাইন ভাঙা বজায় রাখা
           bubble.style.whiteSpace = 'pre-wrap';
@@ -318,7 +320,7 @@
       }
 
       const timeEl = document.createElement('div');
-      timeEl.className = `text-[10px] text-gray-400 mt-1 px-1 ${isAdmin ? 'text-right' : ''}`;
+      timeEl.className = `text-[10px] u-text-3 mt-1 px-1 ${isAdmin ? 'text-right' : ''}`;
       timeEl.textContent = new Date(timestamp).toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit' });
       wrap.appendChild(timeEl);
 
@@ -341,7 +343,7 @@
 
       const seenEl = document.createElement('div');
       seenEl.className = 'seen-indicator flex justify-end';
-      seenEl.innerHTML = `<div class="text-[10px] text-gray-500 mt-0.5 px-1 flex items-center gap-1"><i class="fas fa-check-double text-blue-400"></i> দেখা হয়েছে</div>`;
+      seenEl.innerHTML = `<div class="text-[10px] u-text-2 mt-0.5 px-1 flex items-center gap-1"><i class="fas fa-check-double u-brand"></i> ${T('ajs_chat_seen')}</div>`;
       lastOwn.after(seenEl);
   }
 
@@ -389,7 +391,7 @@
               fileUrl = data.url;
               fileType = selectedFileType;
           } catch (e) {
-              alert('File upload failed');
+              if (window.AdminUI) window.AdminUI.toast(T('ajs_upload_failed'), 'error');
               return;
           }
       }
@@ -421,20 +423,20 @@
       }
   }
 
+  // ব্লক করা হয় ইউজারের পাতায় (সেখানে নাম-সহ নিশ্চিতকরণ ও অডিট আছে) — আগে এখানে
+  // কিছু না করেই "User banned" দেখাত।
   function quickBanUser() {
       if (!currentUserId) return;
-      if (confirm('Ban this user?')) {
-          // Call your ban API here
-          alert('User banned (implement your ban endpoint)');
-      }
+      window.location.href = `/admin/users/${currentUserId}#security`;
   }
 
   function refreshConversations() {
       loadConversations();
   }
 
+  // চ্যাট এক্সপোর্টের সার্ভার-রুট নেই — আগে মিথ্যা "exported" দেখাত; এখন সৎভাবে জানায়।
   function exportChatLogs() {
-      alert('Chat logs exported (implement CSV export)');
+      if (window.AdminUI) window.AdminUI.toast(T('ajs_chat_export_unavailable'), 'warning');
   }
 
   // Socket listeners

@@ -141,8 +141,9 @@
       btn.addEventListener('click', function () {
         var el = document.getElementById(btn.getAttribute('data-modal-open'));
         if (!el) return;
-        // কিছু মডাল `hidden` ক্লাসে লুকায়, কিছু `show` ক্লাসে দেখায় —
-        // দুটো কনভেনশনই কোডবেসে আছে, তাই দুটোই সামলানো হয়।
+        // অ্যাডমিনের ডিজাইন-সিস্টেম মডাল (ui-modal-overlay) AdminUI খোলে — ফোকাস-ট্র্যাপ,
+        // Esc, অ্যানিমেশনসহ। বাকিরা `hidden` ক্লাসে লুকায় বা `show` ক্লাসে দেখায়।
+        if (window.AdminUI && el.classList.contains('ui-modal-overlay')) { window.AdminUI.open(el.id); return; }
         el.classList.remove('hidden');
         el.classList.add('show');
       });
@@ -152,6 +153,7 @@
       btn.addEventListener('click', function () {
         var el = document.getElementById(btn.getAttribute('data-modal-close'));
         if (!el) return;
+        if (window.AdminUI && el.classList.contains('ui-modal-overlay')) { window.AdminUI.close(el.id); return; }
         el.classList.add('hidden');
         el.classList.remove('show');
       });

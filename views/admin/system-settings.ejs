@@ -7,138 +7,137 @@ function escapeHtml(str) {
 }
 function field(name, label, type, value, opts) {
   opts = opts || {};
-  return '<div><label class="block text-sm font-medium mb-1.5 text-slate-700">' + label + '</label>' +
+  return '<div><label class="block text-sm font-medium mb-1.5 u-text-1">' + label + '</label>' +
     '<input type="' + type + '" name="' + name + '" value="' + escapeHtml(value !== undefined && value !== null ? value : '') + '"' +
     (opts.step ? ' step="' + opts.step + '"' : '') + (opts.placeholder ? ' placeholder="' + escapeHtml(opts.placeholder) + '"' : '') +
-    ' class="w-full border border-slate-200 px-4 py-3 rounded-2xl text-sm outline-none focus:border-blue-300"></div>';
+    ' class="ui-input w-full"></div>';
 }
 function toggle(name, label, checked, hint) {
   return '<label class="flex items-center gap-3 py-2">' +
     '<input type="hidden" name="' + name + '" value="false">' +
-    '<input type="checkbox" name="' + name + '" value="true" ' + (checked ? 'checked' : '') + ' class="w-5 h-5 rounded">' +
-    '<span class="text-sm font-medium text-slate-700">' + label + (hint ? '<span class="block text-xs text-slate-500 font-normal">' + hint + '</span>' : '') + '</span>' +
+    '<input type="checkbox" name="' + name + '" value="true" ' + (checked ? 'checked' : '') + ' class="w-5 h-5">' +
+    '<span class="text-sm font-medium u-text-1">' + label + (hint ? '<span class="block text-xs u-text-2 font-normal">' + hint + '</span>' : '') + '</span>' +
   '</label>';
 }
 function tabPanel(id, title, icon, contentHtml) {
-  return '<div id="tab-' + id + '" class="settings-tab hidden bg-white rounded-3xl border border-slate-100 p-6">' +
-    '<h2 class="font-semibold text-slate-900 mb-4"><i class="fas ' + icon + ' text-blue-600"></i> ' + title + '</h2>' +
+  return '<div id="tab-' + id + '" class="ui-card settings-tab hidden p-6">' +
+    '<h2 class="font-semibold u-text-1 mb-4"><i class="fas ' + icon + ' u-brand"></i> ' + title + '</h2>' +
     '<div class="grid grid-cols-1 sm:grid-cols-2 gap-5">' + contentHtml + '</div>' +
   '</div>';
 }
 
 const tabs = [
-  { id: 'general', label: 'General', icon: 'fa-gear' },
-  { id: 'site', label: 'Site Info', icon: 'fa-globe' },
+  { id: 'general', label: t('ap5_general'), icon: 'fa-gear' },
+  { id: 'site', label: t('ap5_site_info'), icon: 'fa-globe' },
   { id: 'smtp', label: 'SMTP', icon: 'fa-envelope' },
   { id: 'sms', label: 'SMS', icon: 'fa-comment-sms' },
-  { id: 'payment', label: 'Payment Gateway', icon: 'fa-credit-card' },
-  { id: 'security', label: 'Security', icon: 'fa-shield-halved' },
+  { id: 'payment', label: t('ap5_payment_gateway'), icon: 'fa-credit-card' },
+  { id: 'security', label: t('ap5_security'), icon: 'fa-shield-halved' },
   { id: 'api', label: 'API', icon: 'fa-plug' },
-  { id: 'upload', label: 'Upload Limits', icon: 'fa-upload' },
-  { id: 'session', label: 'Session', icon: 'fa-clock' },
-  { id: 'maintenance', label: 'Maintenance', icon: 'fa-screwdriver-wrench' },
-  { id: 'localization', label: 'Localization', icon: 'fa-language' }
+  { id: 'upload', label: t('ap5_upload_limits'), icon: 'fa-upload' },
+  { id: 'session', label: t('ap5_session'), icon: 'fa-clock' },
+  { id: 'maintenance', label: t('ap5_maintenance'), icon: 'fa-screwdriver-wrench' },
+  { id: 'localization', label: t('ap5_localization'), icon: 'fa-language' }
 ];
 const tabButtons = tabs.map((t, i) =>
-  '<button type="button" data-show-tab="' + escapeHtml(t.id) + '" data-tab="' + t.id + '" class="tab-btn px-4 py-2.5 rounded-2xl text-sm font-medium whitespace-nowrap ' + (i === 0 ? 'bg-slate-900 text-white' : 'bg-white border text-slate-600') + '"><i class="fas ' + t.icon + '"></i> ' + t.label + '</button>'
+  '<button type="button" data-show-tab="' + escapeHtml(t.id) + '" data-tab="' + t.id + '" class="tab-btn px-4 py-2.5 u-r-card text-sm font-medium whitespace-nowrap ' + (i === 0 ? 'u-bg-elevated u-text-1' : 'u-bg-card border u-text-2') + '"><i class="fas ' + t.icon + '"></i> ' + t.label + '</button>'
 ).join('');
 %>
-<%- include('partials/admin-layout', {
-    title: 'System Settings',
+<%- include('partials/admin-layout', { pageId: 'system-settings',
+    title: t('ap5_system_settings'),
     active: 'system-settings',
     body: `
 <div class="max-w-6xl mx-auto">
     <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
         <div>
-            <h1 class="text-2xl font-semibold text-slate-900">System Settings</h1>
-            <p class="text-slate-500 mt-1 text-sm">${t('asy_subtitle')}</p>
+            <p class="u-text-2 mt-1 text-sm">${t('asy_subtitle')}</p>
         </div>
-        <span class="px-4 py-2 rounded-2xl text-sm font-semibold ${redisConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">
-            <i class="fas fa-bolt"></i> Redis: ${redisConnected ? 'Connected' : 'Fallback (DB direct)'}
+        <span class="px-4 py-2 u-r-card text-sm font-semibold ${redisConnected ? 'u-bg-success-soft u-success' : 'u-bg-warning-soft u-warning'}">
+            <i class="fas fa-bolt"></i> ${t('ap5_redis')} ${redisConnected ? 'Connected' : 'Fallback (DB direct)'}
         </span>
     </div>
 
-    ${saved ? '<div class="mb-4 px-4 py-3 bg-emerald-50 text-emerald-700 rounded-2xl text-sm font-medium">✅ ' + t("asy_saved") + '</div>' : ''}
+    ${saved ? '<div class="mb-4 px-4 py-3 u-bg-success-soft u-success u-r-card text-sm font-medium">✅ ' + t("asy_saved") + '</div>' : ''}
 
     <div class="flex gap-2 mb-6 overflow-x-auto pb-2">${tabButtons}</div>
 
     <form method="POST" action="/admin/settings/update" class="space-y-4">
         <input type="hidden" name="redirect_to" value="system-settings">
 
-        ${tabPanel('general', 'General Settings', 'fa-gear',
-            field('site_name', 'Site Name', 'text', s.site_name) +
-            field('support_email', 'Support Email', 'email', s.support_email) +
-            field('support_phone', 'Support Phone', 'text', s.support_phone) +
-            field('max_login_attempts', 'Max Login Attempts', 'number', s.max_login_attempts)
+        ${tabPanel('general', t('ap5_general_settings'), 'fa-gear',
+            field('site_name', t('ap5_site_name'), 'text', s.site_name) +
+            field('support_email', t('ap5_support_email'), 'email', s.support_email) +
+            field('support_phone', t('ap5_support_phone'), 'text', s.support_phone) +
+            field('max_login_attempts', t('ap5_max_login_attempts'), 'number', s.max_login_attempts)
         )}
 
-        ${tabPanel('site', 'Site Information', 'fa-globe',
-            field('site_tagline', 'Tagline', 'text', s.site_tagline) +
-            field('min_deposit', 'Min Deposit (৳)', 'number', s.min_deposit) +
-            field('min_withdraw', 'Min Withdraw (৳)', 'number', s.min_withdraw) +
-            field('min_bet', 'Min Bet', 'number', s.min_bet) +
-            field('max_bet', 'Max Bet', 'number', s.max_bet) +
-            field('max_daily_bets', 'Max Daily Bets', 'number', s.max_daily_bets)
+        ${tabPanel('site', t('ap5_site_information'), 'fa-globe',
+            field('site_tagline', t('ap5_tagline'), 'text', s.site_tagline) +
+            field('min_deposit', t('ap5_min_deposit'), 'number', s.min_deposit) +
+            field('min_withdraw', t('ap5_min_withdraw'), 'number', s.min_withdraw) +
+            field('min_bet', t('ap5_min_bet'), 'number', s.min_bet) +
+            field('max_bet', t('ap5_max_bet'), 'number', s.max_bet) +
+            field('max_daily_bets', t('ap5_max_daily_bets'), 'number', s.max_daily_bets)
         )}
 
-        ${tabPanel('smtp', 'SMTP Settings', 'fa-envelope',
-            field('smtp_host', 'SMTP Host', 'text', s.smtp_host, {placeholder:'smtp.gmail.com'}) +
-            field('smtp_port', 'SMTP Port', 'number', s.smtp_port, {placeholder:'587'}) +
-            field('smtp_from_name', 'From Name', 'text', s.smtp_from_name, {placeholder:'BET420'}) +
-            field('smtp_from_email', 'From Email', 'email', s.smtp_from_email) +
-            '<div class="sm:col-span-2">' + toggle('smtp_secure', 'Use TLS/SSL', s.smtp_secure, null) + '</div>' +
-            '<p class="sm:col-span-2 text-xs text-slate-500">' + t("asy_smtp_note") + '</p>'
+        ${tabPanel('smtp', t('ap5_smtp_settings'), 'fa-envelope',
+            field('smtp_host', t('ap5_smtp_host'), 'text', s.smtp_host, {placeholder:'smtp.gmail.com'}) +
+            field('smtp_port', t('ap5_smtp_port'), 'number', s.smtp_port, {placeholder:'587'}) +
+            field('smtp_from_name', t('ap5_from_name'), 'text', s.smtp_from_name, {placeholder:'BET420'}) +
+            field('smtp_from_email', t('ap5_from_email'), 'email', s.smtp_from_email) +
+            '<div class="sm:col-span-2">' + toggle('smtp_secure', t('ap5_use_tls_ssl'), s.smtp_secure, null) + '</div>' +
+            '<p class="sm:col-span-2 text-xs u-text-2">' + t("asy_smtp_note") + '</p>'
         )}
 
-        ${tabPanel('sms', 'SMS Settings', 'fa-comment-sms',
-            field('sms_provider', 'SMS Provider', 'text', s.sms_provider, {placeholder:'e.g. Twilio, BulkSMSBD'}) +
-            field('sms_sender_id', 'Sender ID', 'text', s.sms_sender_id) +
-            '<p class="sm:col-span-2 text-xs text-slate-500">' + t("asy_sms_note") + '</p>'
+        ${tabPanel('sms', t('ap5_sms_settings'), 'fa-comment-sms',
+            field('sms_provider', t('ap5_sms_provider'), 'text', s.sms_provider, {placeholder:'e.g. Twilio, BulkSMSBD'}) +
+            field('sms_sender_id', t('ap5_sender_id'), 'text', s.sms_sender_id) +
+            '<p class="sm:col-span-2 text-xs u-text-2">' + t("asy_sms_note") + '</p>'
         )}
 
-        ${tabPanel('payment', 'Payment Gateway', 'fa-credit-card',
-            toggle('payment_deposit_enabled', 'Deposits Enabled', s.payment_deposit_enabled, t('asy_dep_hint')) +
-            toggle('payment_withdraw_enabled', 'Withdrawals Enabled', s.payment_withdraw_enabled, t('asy_wd_hint')) +
+        ${tabPanel('payment', t('ap5_payment_gateway'), 'fa-credit-card',
+            toggle('payment_deposit_enabled', t('ap5_deposits_enabled'), s.payment_deposit_enabled, t('asy_dep_hint')) +
+            toggle('payment_withdraw_enabled', t('ap5_withdrawals_enabled'), s.payment_withdraw_enabled, t('asy_wd_hint')) +
             toggle('payment_gateway_live_mode', t('asy_live_mode'), s.payment_gateway_live_mode, t('asy_live_hint')) +
-            field('deposit_commission_percent', 'Deposit Commission %', 'number', s.deposit_commission_percent, {step:'0.01'}) +
-            field('withdraw_commission_percent', 'Withdraw Commission %', 'number', s.withdraw_commission_percent, {step:'0.01'}) +
-            '<p class="sm:col-span-2 text-xs text-slate-500">' + t("asy_sslcz_note") + '</p>'
+            field('deposit_commission_percent', t('ap5_deposit_commission'), 'number', s.deposit_commission_percent, {step:'0.01'}) +
+            field('withdraw_commission_percent', t('ap5_withdraw_commission'), 'number', s.withdraw_commission_percent, {step:'0.01'}) +
+            '<p class="sm:col-span-2 text-xs u-text-2">' + t("asy_sslcz_note") + '</p>'
         )}
 
-        ${tabPanel('security', 'Security Settings', 'fa-shield-halved',
-            field('max_login_attempts', 'Max Login Attempts', 'number', s.max_login_attempts) +
-            '<div><a href="/admin/feature-flags" class="inline-block px-4 py-3 bg-red-50 text-red-700 rounded-2xl text-sm font-medium">' + t("asy_2fa_link") + '</a></div>'
+        ${tabPanel('security', t('ap5_security_settings'), 'fa-shield-halved',
+            field('max_login_attempts', t('ap5_max_login_attempts'), 'number', s.max_login_attempts) +
+            '<div><a href="/admin/feature-flags" class="ui-btn ui-btn--soft-danger">' + t("asy_2fa_link") + '</a></div>'
         )}
 
-        ${tabPanel('api', 'API Settings', 'fa-plug',
-            toggle('api_public_enabled', 'Public API Enabled', s.api_public_enabled, null) +
-            field('api_rate_limit_per_15min', 'Rate Limit (per 15 min)', 'number', s.api_rate_limit_per_15min, {placeholder:'300'})
+        ${tabPanel('api', t('ap5_api_settings'), 'fa-plug',
+            toggle('api_public_enabled', t('ap5_public_api_enabled'), s.api_public_enabled, null) +
+            field('api_rate_limit_per_15min', t('ap5_rate_limit_per_15_min'), 'number', s.api_rate_limit_per_15min, {placeholder:'300'})
         )}
 
-        ${tabPanel('upload', 'Upload Limits', 'fa-upload',
-            field('upload_max_size_mb', 'Max Upload Size (MB)', 'number', s.upload_max_size_mb, {placeholder:'5'}) +
-            field('upload_allowed_types', 'Allowed File Types', 'text', s.upload_allowed_types, {placeholder:'jpg,png,pdf'})
+        ${tabPanel('upload', t('ap5_upload_limits'), 'fa-upload',
+            field('upload_max_size_mb', t('ap5_max_upload_size_mb'), 'number', s.upload_max_size_mb, {placeholder:'5'}) +
+            field('upload_allowed_types', t('ap5_allowed_file_types'), 'text', s.upload_allowed_types, {placeholder:'jpg,png,pdf'})
         )}
 
-        ${tabPanel('session', 'Session Settings', 'fa-clock',
+        ${tabPanel('session', t('ap5_session_settings'), 'fa-clock',
             field('session_idle_timeout_minutes', t('asy_idle_timeout'), 'number', s.session_idle_timeout_minutes, {placeholder:'0'}) +
-            '<p class="sm:col-span-2 text-xs text-slate-500">' + t("asy_session_note") + '</p>'
+            '<p class="sm:col-span-2 text-xs u-text-2">' + t("asy_session_note") + '</p>'
         )}
 
-        ${tabPanel('maintenance', 'Maintenance Settings', 'fa-screwdriver-wrench',
-            toggle('maintenance_mode', 'Maintenance Mode', s.maintenance_mode, t('asy_maint_hint')) +
+        ${tabPanel('maintenance', t('ap5_maintenance_settings'), 'fa-screwdriver-wrench',
+            toggle('maintenance_mode', t('ap5_maintenance_mode'), s.maintenance_mode, t('asy_maint_hint')) +
             field('maintenance_eta', t('asy_eta'), 'text', s.maintenance_eta) +
-            '<div class="sm:col-span-2">' + field('maintenance_message', 'Maintenance Message', 'text', s.maintenance_message) + '</div>' +
-            '<div class="sm:col-span-2">' + field('maintenance_allowed_ips', 'Allowed IPs (comma-separated)', 'text', s.maintenance_allowed_ips) + '</div>'
+            '<div class="sm:col-span-2">' + field('maintenance_message', t('ap5_maintenance_message'), 'text', s.maintenance_message) + '</div>' +
+            '<div class="sm:col-span-2">' + field('maintenance_allowed_ips', t('ap5_allowed_ips_comma_separated'), 'text', s.maintenance_allowed_ips) + '</div>'
         )}
 
-        ${tabPanel('localization', 'Localization Settings', 'fa-language',
-            field('default_language', 'Default Language', 'text', s.default_language, {placeholder:'bn'}) +
-            field('default_timezone', 'Default Timezone', 'text', s.default_timezone, {placeholder:'Asia/Dhaka'}) +
-            field('default_currency', 'Default Currency', 'text', s.default_currency, {placeholder:'BDT'})
+        ${tabPanel('localization', t('ap5_localization_settings'), 'fa-language',
+            field('default_language', t('ap5_default_language'), 'text', s.default_language, {placeholder:'bn'}) +
+            field('default_timezone', t('ap5_default_timezone'), 'text', s.default_timezone, {placeholder:'Asia/Dhaka'}) +
+            field('default_currency', t('ap5_default_currency'), 'text', s.default_currency, {placeholder:'BDT'})
         )}
 
-        <button type="submit" class="px-8 py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-2xl transition-colors">Save All Changes</button>
+        <button type="submit" class="ui-btn ui-btn--primary">${t('ap5_save_all_changes')}</button>
     </form>
 </div>
 
