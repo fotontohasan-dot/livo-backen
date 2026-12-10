@@ -13,6 +13,8 @@
 
 @layer base {
 /* ------------------------------------ ভিত্তি ------------------------------------ */
+/* `hidden` সবসময় জেতে — পেজের display নিয়ম থাকলেও (বাল্ক বার, মডাল ইত্যাদি) */
+.adm-root [hidden]:not(.adm-nav__items) { display: none !important; }
 .adm-root {
   margin: 0;
   background: var(--bg-base);
@@ -128,6 +130,12 @@
 .ui-btn--success:hover { background: color-mix(in srgb, var(--success) 90%, var(--text-1)); color: var(--on-success); }
 .ui-btn--soft-danger { background: var(--danger-soft); color: var(--danger-text); }
 .ui-btn--soft-danger:hover { background: color-mix(in srgb, var(--danger) 22%, transparent); color: var(--danger-text); }
+.ui-btn--soft-warning { background: var(--warning-soft); color: var(--warning-text); }
+.ui-btn--soft-warning:hover { background: color-mix(in srgb, var(--warning) 22%, transparent); color: var(--warning-text); }
+.ui-btn--soft-info { background: var(--info-soft); color: var(--info-text); }
+.ui-btn--soft-info:hover { background: color-mix(in srgb, var(--info) 22%, transparent); color: var(--info-text); }
+.ui-btn--soft-brand { background: var(--brand-soft); color: var(--brand); }
+.ui-btn--soft-brand:hover { background: color-mix(in srgb, var(--brand) 22%, transparent); color: var(--brand); }
 .ui-btn--soft-success { background: var(--success-soft); color: var(--success-text); }
 .ui-btn--soft-success:hover { background: color-mix(in srgb, var(--success) 22%, transparent); color: var(--success-text); }
 
@@ -292,7 +300,7 @@ th[aria-sort="ascending"] .ui-sort__icon, th[aria-sort="descending"] .ui-sort__i
 
 /* মোবাইলে প্রতিটা সারি একটা কার্ড — td-এর data-label লেবেল হয়ে আসে */
 @media (max-width: 699.98px) {
-  .ui-table--cards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .ui-table--cards thead { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
   .ui-table--cards, .ui-table--cards tbody, .ui-table--cards tr, .ui-table--cards td { display: block; width: 100%; }
   .ui-table--cards tbody { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); }
   .ui-table--cards tbody tr { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--r-ctl); padding: var(--sp-2) var(--sp-3); }
@@ -512,6 +520,7 @@ th[aria-sort="ascending"] .ui-sort__icon, th[aria-sort="descending"] .ui-sort__i
 .ui-avatar--lg { width: 56px; height: 56px; font-size: 20px; }
 
 /* key-value সারাংশ */
+.ui-code { margin: var(--sp-2) 0 0; padding: var(--sp-3); background: var(--bg-base); border: 1px solid var(--border); border-radius: var(--r-ctl); font-family: var(--font-mono); font-size: var(--fs-small); color: var(--text-1); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50vh; overflow: auto; }
 .ui-kv { display: grid; grid-template-columns: 1fr; gap: var(--sp-3); margin: 0; }
 @media (min-width: 700px) { .ui-kv--2 { grid-template-columns: 1fr 1fr; } .ui-kv--3 { grid-template-columns: repeat(3, 1fr); } }
 .ui-kv__item dt { font-size: var(--fs-small); color: var(--text-2); }
@@ -526,6 +535,7 @@ th[aria-sort="ascending"] .ui-sort__icon, th[aria-sort="descending"] .ui-sort__i
 .ui-alert--success { background: var(--success-soft); }
 .ui-alert--success > i { color: var(--success-text); }
 .ui-alert--warning { background: var(--warning-soft); } .ui-alert--warning > i { color: var(--warning-text); }
+.ui-alert--info { background: var(--info-soft); } .ui-alert--info > i { color: var(--info-text); }
 .ui-alert--danger { background: var(--danger-soft); } .ui-alert--danger > i { color: var(--danger-text); }
 
 /* হালকা আলোর ঝলক — নতুন সারি/কার্ড যোগ হলে */
@@ -560,6 +570,31 @@ th[aria-sort="ascending"] .ui-sort__icon, th[aria-sort="descending"] .ui-sort__i
 .u-warning { color: var(--warning-text); }
 .u-danger { color: var(--danger-text); }
 .u-info { color: var(--info-text); }
+/* টোকেন-রঙের ইউটিলিটি — পুরোনো Tailwind রঙের ক্লাস (bg-white, text-slate-500 …)
+   এগুলোতে ম্যাপ হয়েছে (ধাপ ৫), তাই সব রং টোকেন থেকে আসে এবং লাইট থিমেও চলে। */
+.u-bg-card { background: var(--bg-card); }
+.u-bg-subtle { background: color-mix(in srgb, var(--bg-elevated) 55%, transparent); }
+.u-bg-elevated { background: var(--bg-elevated); }
+.u-bg-brand-grad { background: var(--brand-gradient); }
+.u-on-brand { color: var(--on-brand); }
+.u-bg-brand-soft { background: var(--brand-soft); }
+.u-bg-success-soft { background: var(--success-soft); }
+.u-bg-warning-soft { background: var(--warning-soft); }
+.u-bg-danger-soft { background: var(--danger-soft); }
+.u-bg-info-soft { background: var(--info-soft); }
+.u-bg-neutral-soft { background: color-mix(in srgb, var(--bg-elevated) 55%, transparent); }
+.u-border, .u-border-strong, .u-border-brand, .u-border-success, .u-border-warning, .u-border-danger, .u-border-info { border-color: var(--border); }
+.u-border-strong { border-color: var(--border-strong); }
+.u-border-brand { border-color: color-mix(in srgb, var(--brand) 45%, transparent); }
+.u-border-success { border-color: color-mix(in srgb, var(--success) 45%, transparent); }
+.u-border-warning { border-color: color-mix(in srgb, var(--warning) 45%, transparent); }
+.u-border-danger { border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+.u-border-info { border-color: color-mix(in srgb, var(--info) 45%, transparent); }
+.u-divide > * + * { border-color: var(--border); }
+.u-hover-bg { transition: background var(--dur-fast) var(--ease-out); }
+.u-hover-bg:hover { background: var(--bg-elevated); }
+.u-r-card { border-radius: var(--r-card); }
+.u-r-ctl { border-radius: var(--r-ctl); }
 .u-small { font-size: var(--fs-small); }
 .u-strong { font-weight: 600; }
 .u-bold { font-weight: 700; }
@@ -595,6 +630,7 @@ th[aria-sort="ascending"] .ui-sort__icon, th[aria-sort="descending"] .ui-sort__i
 .u-mb-0 { margin-bottom: 0; } .u-mb-2 { margin-bottom: var(--sp-2); } .u-mb-4 { margin-bottom: var(--sp-4); } .u-mb-5 { margin-bottom: var(--sp-5); }
 .u-p-0 { padding: 0; }
 .u-w-full { width: 100%; }
+.u-inline { display: inline; }
 .u-hidden { display: none; }
 @media (max-width: 699.98px) { .u-hide-mobile { display: none; } }
 @media (min-width: 700px) { .u-show-mobile { display: none; } }

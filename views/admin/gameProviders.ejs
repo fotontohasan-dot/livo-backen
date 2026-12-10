@@ -25,7 +25,7 @@
   const nLive = list.filter(function (p) { return p.state === 'live'; }).length;
   const nGames = list.reduce(function (a, p) { return a + (Number(p.live) || 0); }, 0);
 -%>
-<%- include('partials/admin-layout', { part: 'open', title: t('anav_providers'), active: 'providers', legacy: false }) %>
+<%- include('partials/admin-layout', { part: 'open', title: t('anav_providers'), active: 'providers' }) %>
 
 <section class="u-grid u-grid--kpi u-mb-5" aria-label="<%= t('adm_prv_summary') %>">
   <%- include('partials/ui/kpi-card', { kpiLabel: t('adm_prv_kpi_live'), kpiValue: nLive, kpiFormat: 'int', kpiSub: t('adm_prv_kpi_of').replace('{n}', list.length), kpiIcon: 'fa-plug-circle-check', kpiIconTone: 'success', kpiDelta: null, kpiSpark: null, kpiHero: true, kpiHref: null, kpiDeltaInvert: false }) %>

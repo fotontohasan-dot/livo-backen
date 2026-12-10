@@ -27,7 +27,7 @@
   const banned = !!u.is_banned;
   const payDir = (p) => (p.type === 'withdraw' ? 'out' : 'in');
 -%>
-<%- include('partials/admin-layout', { part: 'open', title: name + ' · ' + t('anav_users'), active: 'users', legacy: false }) %>
+<%- include('partials/admin-layout', { part: 'open', title: name + ' · ' + t('anav_users'), active: 'users' }) %>
 
 <a class="ui-btn ui-btn--ghost ui-btn--sm u-mb-4" href="/admin/users"><i class="fas fa-arrow-left" aria-hidden="true"></i><span><%= t('aud_back_to_users') %></span></a>
 
@@ -51,7 +51,7 @@
     <div class="aud-balance"><dt><%= t('aud_balance') %></dt><dd><span class="ui-money ui-money--lg"><%= ui.formatMoney(u.coins) %></span></dd></div>
     <div><dt><%= t('aud_phone') %></dt><dd class="u-mono"><%= u.phone || '—' %></dd></div>
     <div><dt><%= t('aud_email') %></dt><dd class="u-break"><%= u.email || '—' %><% if (u.email && u.email_verified) { %> <i class="fas fa-circle-check u-success" aria-label="<%= t('aui_status_verified') %>"></i><% } %></dd></div>
-    <div><dt><%= t('aud_joined') %></dt><dd><time datetime="<%= ui.isoTime(u.created_at) %>"><%= u.created_at ? new Date(u.created_at).toLocaleDateString(lang === 'en' ? 'en-GB' : 'bn-BD') : '—' %></time></dd></div>
+    <div><dt><%= t('aud_joined') %></dt><dd><time datetime="<%= ui.isoTime(u.created_at) %>"><%= u.created_at ? new Date(u.created_at).toLocaleDateString(lang === 'en' ? 'en-GB' : (locals.lang === 'en' ? 'en-GB' : 'bn-BD')) : '—' %></time></dd></div>
     <div><dt><%= t('aud_last_login') %></dt><dd><% if (u.last_login) { %><time datetime="<%= ui.isoTime(u.last_login) %>" data-reltime><%= ui.relTime(u.last_login, t) %></time><% } else { %>—<% } %></dd></div>
   </dl>
 </section>

@@ -1,4 +1,4 @@
-<%- include('./partials/admin-layout', { part: 'open', title: t('admin_title_matches'), active: 'matches', pageHeader: { phTitle: t('amt_title'), phSubtitle: t('amt_sub') } }) %>
+<%- include('./partials/admin-layout', { pageId: 'matches', part: 'open', title: t('admin_title_matches'), active: 'matches', pageHeader: { phTitle: t('amt_title'), phSubtitle: t('amt_sub') } }) %>
   
   
     
@@ -10,12 +10,12 @@
     <div class="flex items-center justify-end gap-3 mb-6">
       <div class="flex items-center gap-3">
         <button data-export-matches 
-                class="px-4 py-2.5 bg-[#334155] hover:bg-[#475569] text-white text-sm font-medium rounded-2xl flex items-center gap-2 transition-all">
+                class="ui-btn ui-btn--primary gap-2">
           <i class="fas fa-download"></i>
           <span><%= t('admin_btn_export_csv') %></span>
         </button>
         <button data-modal-open="add-match-modal" 
-                class="px-5 py-2.5 bg-[#f59e0b] hover:bg-[#d97706] text-black font-bold rounded-2xl flex items-center gap-2 text-sm shadow-lg transition-all active:scale-[0.985]">
+                class="ui-btn ui-btn--soft-warning gap-2 active:scale-[0.985]">
           <i class="fas fa-plus"></i>
           <span><%= t('admin_btn_new_match') %></span>
         </button>
@@ -24,66 +24,66 @@
 
     <!-- Stats Cards -->
     <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-      <div class="bg-[#1e2937] border border-[#334155] rounded-3xl p-5">
+      <div class="u-bg-brand-grad border u-border-brand u-r-card p-5 u-on-brand">
         <div class="flex items-center justify-between">
           <div>
-            <p class="text-gray-500 text-sm"><%= t('admin_stat_total_matches') %></p>
-            <p class="text-3xl font-bold text-white mt-1"><%= matches ? matches.length : 0 %></p>
+            <p class="u-text-2 text-sm"><%= t('admin_stat_total_matches') %></p>
+            <p class="text-3xl font-bold u-text-1 mt-1"><%= matches ? matches.length : 0 %></p>
           </div>
-          <div class="w-12 h-12 bg-blue-500/10 rounded-2xl flex items-center justify-center">
-            <i class="fas fa-tachometer-alt text-blue-400 text-2xl"></i>
+          <div class="w-12 h-12 u-bg-brand-soft u-r-card flex items-center justify-center">
+            <i class="fas fa-tachometer-alt u-brand text-2xl"></i>
           </div>
         </div>
       </div>
-      <div class="bg-[#1e2937] border border-[#334155] rounded-3xl p-5">
+      <div class="u-bg-brand-grad border u-border-brand u-r-card p-5 u-on-brand">
         <div class="flex items-center justify-between">
           <div>
-            <p class="text-gray-500 text-sm"><%= t('admin_stat_live_now') %></p>
-            <p class="text-3xl font-bold text-red-400 mt-1"><%= matches ? matches.filter(m => m.status === 'live').length : 0 %></p>
+            <p class="u-text-2 text-sm"><%= t('admin_stat_live_now') %></p>
+            <p class="text-3xl font-bold u-danger mt-1"><%= matches ? matches.filter(m => m.status === 'live').length : 0 %></p>
           </div>
-          <div class="w-12 h-12 bg-red-500/10 rounded-2xl flex items-center justify-center">
-            <i class="fas fa-broadcast-tower text-red-400 text-2xl"></i>
+          <div class="w-12 h-12 u-bg-danger-soft u-r-card flex items-center justify-center">
+            <i class="fas fa-broadcast-tower u-danger text-2xl"></i>
           </div>
         </div>
       </div>
-      <div class="bg-[#1e2937] border border-[#334155] rounded-3xl p-5">
+      <div class="u-bg-brand-grad border u-border-brand u-r-card p-5 u-on-brand">
         <div class="flex items-center justify-between">
           <div>
-            <p class="text-gray-500 text-sm"><%= t('admin_status_upcoming') %></p>
-            <p class="text-3xl font-bold text-yellow-400 mt-1"><%= matches ? matches.filter(m => m.status === 'upcoming').length : 0 %></p>
+            <p class="u-text-2 text-sm"><%= t('admin_status_upcoming') %></p>
+            <p class="text-3xl font-bold u-warning mt-1"><%= matches ? matches.filter(m => m.status === 'upcoming').length : 0 %></p>
           </div>
-          <div class="w-12 h-12 bg-yellow-500/10 rounded-2xl flex items-center justify-center">
-            <i class="fas fa-clock text-yellow-400 text-2xl"></i>
+          <div class="w-12 h-12 u-bg-warning-soft u-r-card flex items-center justify-center">
+            <i class="fas fa-clock u-warning text-2xl"></i>
           </div>
         </div>
       </div>
-      <div class="bg-[#1e2937] border border-[#334155] rounded-3xl p-5">
+      <div class="u-bg-brand-grad border u-border-brand u-r-card p-5 u-on-brand">
         <div class="flex items-center justify-between">
           <div>
-            <p class="text-gray-500 text-sm"><%= t('admin_status_completed') %></p>
-            <p class="text-3xl font-bold text-emerald-400 mt-1"><%= matches ? matches.filter(m => m.status === 'completed').length : 0 %></p>
+            <p class="u-text-2 text-sm"><%= t('admin_status_completed') %></p>
+            <p class="text-3xl font-bold u-success mt-1"><%= matches ? matches.filter(m => m.status === 'completed').length : 0 %></p>
           </div>
-          <div class="w-12 h-12 bg-emerald-500/10 rounded-2xl flex items-center justify-center">
-            <i class="fas fa-check-circle text-emerald-400 text-2xl"></i>
+          <div class="w-12 h-12 u-bg-success-soft u-r-card flex items-center justify-center">
+            <i class="fas fa-check-circle u-success text-2xl"></i>
           </div>
         </div>
       </div>
     </div>
 
     <!-- Search & Filters -->
-    <div class="bg-[#1e2937] border border-[#334155] rounded-3xl p-5 mb-6">
+    <div class="u-bg-brand-grad border u-border-brand u-r-card p-5 mb-6 u-on-brand">
       <div class="flex flex-col md:flex-row gap-4">
         <div class="flex-1">
           <div class="relative">
-            <i class="fas fa-search absolute left-4 top-3.5 text-gray-500"></i>
+            <i class="fas fa-search absolute left-4 top-3.5 u-text-2"></i>
             <input type="text" id="searchInput" placeholder="<%= t('admin_ph_search_team') %>" 
-                   class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl pl-11 pr-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-[#f59e0b]"
+                   class="ui-input w-full"
                    data-match-filter>
           </div>
         </div>
         <div class="w-full md:w-48">
           <select id="statusFilter" data-match-filter 
-                  class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl px-4 py-3 text-white focus:outline-none focus:border-[#f59e0b]">
+                  class="ui-select w-full">
             <option value=""><%= t('admin_filter_all_status') %></option>
             <option value="live"><%= t('admin_status_live') %></option>
             <option value="upcoming"><%= t('admin_status_upcoming') %></option>
@@ -92,7 +92,7 @@
         </div>
         <div class="w-full md:w-48">
           <select id="sportFilter" data-match-filter 
-                  class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl px-4 py-3 text-white focus:outline-none focus:border-[#f59e0b]">
+                  class="ui-select w-full">
             <option value=""><%= t('admin_filter_all_sports') %></option>
             <option value="cricket"><%= t('admin_sport_cricket') %></option>
             <option value="football"><%= t('admin_sport_football') %></option>
@@ -104,63 +104,63 @@
     </div>
 
     <!-- Matches Table -->
-    <div class="bg-[#1e2937] rounded-3xl border border-[#334155] overflow-x-auto">
-      <table class="w-full text-sm" id="matchesTable">
-        <thead class="bg-[#0f172a]">
-          <tr class="text-gray-500">
-            <th class="text-left px-6 py-4 font-normal"><%= t('admin_col_match') %></th>
-            <th class="text-center px-4 py-4 font-normal"><%= t('admin_col_sport') %></th>
-            <th class="text-center px-4 py-4 font-normal"><%= t('admin_col_start_time') %></th>
-            <th class="text-center px-4 py-4 font-normal"><%= t('admin_col_status') %></th>
-            <th class="text-center px-4 py-4 font-normal"><%= t('admin_col_markets') %></th>
-            <th class="text-center px-6 py-4 font-normal"><%= t('admin_col_actions') %></th>
+    <div class="u-bg-brand-grad u-r-card border u-border-brand overflow-x-auto u-on-brand">
+      <table class="ui-table ui-table--cards" id="matchesTable">
+        <thead class="">
+          <tr class="is-muted">
+            <th class="text-left font-normal"><%= t('admin_col_match') %></th>
+            <th class="text-center font-normal is-center"><%= t('admin_col_sport') %></th>
+            <th class="text-center font-normal is-center"><%= t('admin_col_start_time') %></th>
+            <th class="text-center font-normal is-center"><%= t('admin_col_status') %></th>
+            <th class="text-center font-normal is-center"><%= t('admin_col_markets') %></th>
+            <th class="text-center font-normal is-center"><%= t('admin_col_actions') %></th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-[#334155] text-gray-500">
+        <tbody class="divide-y u-divide is-muted">
           <% if (matches && matches.length > 0) { %>
             <% matches.forEach(m => { %>
-            <tr class="hover:bg-[#0f172a] transition-colors match-row" 
+            <tr class="match-row" 
                 data-team="<%= (m.team_a + ' ' + m.team_b).toLowerCase() %>" 
                 data-sport="<%= (m.sport || '').toLowerCase() %>" 
                 data-status="<%= m.status %>">
-              <td class="px-6 py-4">
-                <div class="font-semibold text-white"><%= m.team_a %> vs <%= m.team_b %></div>
-                <div class="text-xs text-gray-500"><%= m.title || '' %></div>
+              <td class="">
+                <div class="font-semibold u-text-1"><%= m.team_a %> vs <%= m.team_b %></div>
+                <div class="text-xs u-text-2"><%= m.title || '' %></div>
               </td>
-              <td class="px-4 py-4 text-center">
-                <span class="px-3 py-1 text-xs rounded-full bg-[#334155]"><%= m.sport || 'N/A' %></span>
+              <td class="text-center is-center">
+                <span class="px-3 py-1 text-xs rounded-full u-bg-brand-grad u-on-brand"><%= m.sport || 'N/A' %></span>
               </td>
-              <td class="px-4 py-4 text-center text-xs">
+              <td class="text-center is-center">
                 <%= m.start_time ? new Date(m.start_time).toLocaleString() : 'Not set' %>
               </td>
-              <td class="px-4 py-4 text-center">
+              <td class="text-center is-center">
                 <% if(m.status === 'live') { %>
-                  <span class="px-3 py-1 text-xs rounded-full bg-red-500/20 text-red-400 font-medium"><%= t('admin_badge_live') %></span>
+                  <span class="ui-badge ui-badge--danger"><%= t('admin_badge_live') %></span>
                 <% } else if(m.status === 'upcoming') { %>
-                  <span class="px-3 py-1 text-xs rounded-full bg-yellow-500/20 text-yellow-400 font-medium"><%= t('admin_status_upcoming') %></span>
+                  <span class="ui-badge ui-badge--warning"><%= t('admin_status_upcoming') %></span>
                 <% } else { %>
-                  <span class="px-3 py-1 text-xs rounded-full bg-emerald-500/20 text-emerald-400 font-medium"><%= t('admin_status_completed') %></span>
+                  <span class="ui-badge ui-badge--success"><%= t('admin_status_completed') %></span>
                 <% } %>
               </td>
-              <td class="px-4 py-4 text-center">
+              <td class="text-center is-center">
                 <a href="/admin/markets/<%= m.id %>" 
-                   class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#334155] hover:bg-[#475569] rounded-xl text-xs transition-all">
+                   class="ui-btn ui-btn--primary ui-btn--sm gap-1.5">
                   <i class="fas fa-chart-line"></i>
                   <span><%= t('admin_btn_view_markets') %></span>
                 </a>
               </td>
-              <td class="px-6 py-4">
+              <td class="">
                 <div class="flex justify-center gap-2">
                   <% if(m.status !== 'cancelled' && m.status !== 'completed' && m.status !== 'finished') { %>
                   <form action="/admin/matches/<%= m.id %>/cancel" method="POST" data-confirm="<%= t('admin_confirm_cancel_match') %>">
-                    <button type="submit" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 rounded-xl text-xs text-white flex items-center gap-1 transition-all">
+                    <button type="submit" class="ui-btn ui-btn--soft-warning ui-btn--sm gap-1">
                       <i class="fas fa-ban"></i><span><%= t('admin_btn_cancel_match') %></span>
                     </button>
                   </form>
                   <% } %>
                   <form action="/admin/matches/<%= m.id %>/delete" method="POST" data-confirm="Delete this match permanently?">
                     <button type="submit" aria-label="<%= t('admin_ui_delete_match') %>" title="<%= t('admin_ui_delete_match') %>"
-                            class="px-3 py-1.5 bg-red-600/90 hover:bg-red-700 rounded-xl text-xs text-white flex items-center gap-1 transition-all">
+                            class="ui-btn ui-btn--soft-danger ui-btn--sm gap-1">
                       <i class="fas fa-trash"></i>
                     </button>
                   </form>
@@ -170,7 +170,7 @@
             <% }) %>
           <% } else { %>
             <tr>
-              <td colspan="6" class="px-6 py-12 text-center text-gray-500">
+              <td colspan="6" class="text-center is-center is-muted">
                 <i class="fas fa-inbox text-4xl mb-3 block"></i>
                 <%= t('admin_empty_matches') %>
               </td>
@@ -181,29 +181,29 @@
     </div>
 
     <!-- Add Match Modal -->
-    <div id="add-match-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50">
-      <div class="bg-[#1e2937] rounded-3xl p-8 w-full max-w-md border border-[#334155]">
-        <h3 class="text-xl font-bold text-white mb-6 flex items-center gap-2">
-          <i class="fas fa-plus-circle text-[#f59e0b]"></i> 
+    <div id="add-match-modal" class="ui-modal-overlay" data-ui-modal hidden>
+      <div class="ui-modal p-8" role="dialog" aria-modal="true">
+        <h3 class="text-xl font-bold u-text-1 mb-6 flex items-center gap-2">
+          <i class="fas fa-plus-circle u-warning"></i> 
           <%= t('admin_add_new_match_heading') %>
         </h3>
         
         <form action="/admin/matches/add" method="POST">
           <div class="space-y-4">
             <div>
-              <label class="text-sm text-gray-500 block mb-1.5"><%= t('admin_field_team_a') %></label>
+              <label class="text-sm u-text-2 block mb-1.5"><%= t('admin_field_team_a') %></label>
               <input type="text" name="team_a" required placeholder="<%= t('admin_ph_eg_bangladesh') %>" 
-                     class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl px-4 py-3 text-white placeholder-gray-500 focus:border-[#f59e0b]">
+                     class="ui-input w-full">
             </div>
             <div>
-              <label class="text-sm text-gray-500 block mb-1.5"><%= t('admin_field_team_b') %></label>
+              <label class="text-sm u-text-2 block mb-1.5"><%= t('admin_field_team_b') %></label>
               <input type="text" name="team_b" required placeholder="<%= t('admin_ph_eg_india') %>" 
-                     class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl px-4 py-3 text-white placeholder-gray-500 focus:border-[#f59e0b]">
+                     class="ui-input w-full">
             </div>
             <div class="grid grid-cols-2 gap-4">
               <div>
-                <label class="text-sm text-gray-500 block mb-1.5"><%= t('admin_col_sport') %></label>
-                <select name="sport" class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl px-4 py-3 text-white">
+                <label class="text-sm u-text-2 block mb-1.5"><%= t('admin_col_sport') %></label>
+                <select name="sport" class="ui-select w-full">
                   <option value="cricket"><%= t('admin_sport_cricket') %></option>
                   <option value="football"><%= t('admin_sport_football') %></option>
                   <option value="basketball"><%= t('admin_sport_basketball') %></option>
@@ -211,18 +211,18 @@
                 </select>
               </div>
               <div>
-                <label class="text-sm text-gray-500 block mb-1.5"><%= t('admin_col_start_time') %></label>
+                <label class="text-sm u-text-2 block mb-1.5"><%= t('admin_col_start_time') %></label>
                 <input type="datetime-local" name="start_time" 
-                       class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl px-4 py-3 text-white">
+                       class="ui-input w-full">
               </div>
             </div>
           </div>
 
           <div class="flex gap-3 mt-8">
             <button type="button" data-modal-close="add-match-modal"
-                    class="flex-1 py-3 bg-[#334155] hover:bg-[#475569] rounded-2xl text-sm font-medium transition-all"><%= t('admin_btn_cancel') %></button>
+                    class="ui-btn ui-btn--primary flex-1"><%= t('admin_btn_cancel') %></button>
             <button type="submit" 
-                    class="flex-1 py-3 bg-[#f59e0b] hover:bg-[#d97706] text-black font-bold rounded-2xl transition-all active:scale-[0.985]"><%= t('admin_btn_add_match') %></button>
+                    class="ui-btn ui-btn--soft-warning flex-1 active:scale-[0.985]"><%= t('admin_btn_add_match') %></button>
           </div>
         </form>
       </div>

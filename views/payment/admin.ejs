@@ -19,7 +19,7 @@
   const NAME = { bkash: 'bKash', nagad: 'Nagad', rocket: 'Rocket', upay: 'Upay', bank: t('apay_method_bank'), crypto: 'USDT' };
   const can = (k) => (typeof adminCan === 'function' ? adminCan(k) : true);
 -%>
-<%- include('../admin/partials/admin-layout', { part: 'open', title: t('anav_payment_approval'), active: tab === 'withdraw' ? 'payments-withdraw' : 'payments', legacy: false,
+<%- include('../admin/partials/admin-layout', { part: 'open', title: t('anav_payment_approval'), active: tab === 'withdraw' ? 'payments-withdraw' : 'payments',
       pageHeader: { phActions: can('reports_view') ? [{ btnLabel: t('anav_finance_reports'), btnVariant: 'secondary', btnIcon: 'fa-chart-pie', btnHref: '/payment/admin/summary' }] : null } }) %>
 
 <script type="application/json" id="apay-config"><%- jsonScriptSafe({

@@ -42,7 +42,6 @@
     <link rel="stylesheet" href="/css/admin-tokens.css?v=<%= _v %>">
     <link rel="stylesheet" href="/fonts/fontawesome/css/all.min.css?v=<%= _v %>">
     <link rel="stylesheet" href="/css/tailwind.css?v=<%= _v %>">
-    <link rel="stylesheet" href="/css/admin-legacy.css?v=<%= _v %>">
     <link rel="stylesheet" href="/css/admin-ui.css?v=<%= _v %>">
     <link rel="stylesheet" href="/css/admin-layout.css?v=<%= _v %>">
     <link rel="stylesheet" href="/css/admin-pages.css?v=<%= _v %>">
@@ -65,6 +64,7 @@
 </head>
 <body class="adm-root">
     <a class="adm-skip" href="#adm-content"><%= t('ash_skip_to_content') %></a>
+    <script type="application/json" id="admin-js-i18n"><%- jsonScriptSafe(locals.adminJsLabels || {}) %></script>
     <script type="application/json" id="aui-i18n"><%- jsonScriptSafe({
       ok: t('aui_js_ok'), cancel: t('aui_js_cancel'), close: t('aui_js_close'), copied: t('aui_js_copied'),
       copy_failed: t('aui_js_copy_failed'), reason: t('aui_js_reason'), reason_required: t('aui_js_reason_required'),
@@ -95,7 +95,7 @@
         <%- include('./sidebar', { adminCur: _r.current }) %>
         <div class="adm-main">
             <%- include('./topbar', { adminCrumbs: _crumbs, pageTitleFallback: locals.title || null }) %>
-            <main id="adm-content" class="adm-content admin-content-scroll<%= locals.legacy === false ? '' : (_part === 'open' ? ' adm-legacy-dark' : ' adm-legacy-light') %>" tabindex="-1">
+            <main id="adm-content" class="adm-content admin-content-scroll"<% if (locals.pageId) { %> data-page="<%= pageId %>"<% } %> tabindex="-1">
                 <%- include('./load-error') %>
                 <% if (_tabbed) { -%>
                 <div class="adm-pagehead">
@@ -108,8 +108,11 @@
                 </div>
                 <% } else if (_ph) { -%>
                 <%- include('./ui/page-header', {
-                      phTitle: _ph.phTitle, phSubtitle: _ph.phSubtitle || null,
+                      phTitle: _ph.phTitle || _r.title, phSubtitle: _ph.phSubtitle || (_ph.phTitle ? null : _r.desc),
                       phActions: _ph.phActions || null, phActionsHtml: _ph.phActionsHtml || null }) %>
+                <% } else if (_r.current && locals.navHeader !== false) { -%>
+                <%# মেনুর পেজ নিজে শিরোনাম না দিলে মেনুর নাম + বর্ণনাই হেডার (দুই ভাষায়) -%>
+                <%- include('./ui/page-header', { phTitle: _r.title, phSubtitle: _r.desc, phActions: null, phActionsHtml: null }) %>
                 <% } -%>
 <% } -%>
 <% if (_part === 'full') { -%>

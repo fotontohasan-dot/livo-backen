@@ -1,9 +1,3 @@
-<style nonce="<%= cspNonce %>">
-  /* Runtime-generated markup: these inline styles live in JS strings, so
-     cascade-check cannot see them. Migrated only where no rule in the site
-     CSS can set the same longhand on this tag/class at all. */
-  .js1.js1.js1 { display: inline; }
-</style>
 <%
 function escapeHtml(str) {
   return String(str == null ? '' : str)
@@ -11,79 +5,78 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 function channelBadge(c) {
-  const map = { email: 'bg-blue-100 text-blue-700', sms: 'bg-purple-100 text-purple-700', in_app: 'bg-emerald-100 text-emerald-700' };
+  const map = { email: 'u-bg-brand-soft u-brand', sms: 'u-bg-info-soft u-info', in_app: 'u-bg-success-soft u-success' };
   const label = { email: '📧 Email', sms: '📱 SMS', in_app: '🔔 In-App' };
-  return '<span class="px-2.5 py-1 text-xs font-bold rounded-full ' + (map[c] || 'bg-slate-100') + '">' + (label[c] || c) + '</span>';
+  return '<span class="px-2.5 py-1 text-xs font-bold rounded-full ' + (map[c] || 'u-bg-elevated') + '">' + (label[c] || c) + '</span>';
 }
 function langBadge(l) {
-  return '<span class="px-2 py-0.5 text-[10px] font-bold rounded bg-slate-100 text-slate-500 uppercase">' + escapeHtml(l) + '</span>';
+  return '<span class="px-2 py-0.5 text-[10px] font-bold rounded u-bg-elevated u-text-2 uppercase">' + escapeHtml(l) + '</span>';
 }
 function row(tpl) {
-  return '<tr class="border-b border-slate-100 align-top hover:bg-slate-50">' +
-    '<td class="px-5 py-4">' + channelBadge(tpl.channel) + '</td>' +
-    '<td class="px-5 py-4">' + langBadge(tpl.lang) + '</td>' +
-    '<td class="px-5 py-4">' +
-      '<div class="font-semibold text-slate-900 text-sm">' + escapeHtml(tpl.name) + '</div>' +
-      '<div class="text-xs text-slate-500 font-mono">' + escapeHtml(tpl.template_key) + '</div>' +
+  return '<tr class="align-top">' +
+    '<td class="">' + channelBadge(tpl.channel) + '</td>' +
+    '<td class="">' + langBadge(tpl.lang) + '</td>' +
+    '<td class="">' +
+      '<div class="font-semibold u-text-1 text-sm">' + escapeHtml(tpl.name) + '</div>' +
+      '<div class="text-xs u-text-2 font-mono">' + escapeHtml(tpl.template_key) + '</div>' +
     '</td>' +
-    '<td class="px-5 py-4 text-xs text-slate-500 max-w-xs truncate">' + escapeHtml((tpl.body || '').replace(/<[^>]+>/g, ' ').slice(0, 80)) + '...</td>' +
-    '<td class="px-5 py-4">' +
-      '<span class="px-2.5 py-1 text-xs font-bold rounded-full ' + (tpl.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-500') + '">' + (tpl.is_active ? t("tg_active") : t("snt_inactive")) + '</span>' +
+    '<td class="max-w-xs truncate is-muted">' + escapeHtml((tpl.body || '').replace(/<[^>]+>/g, ' ').slice(0, 80)) + '...</td>' +
+    '<td class="">' +
+      '<span class="px-2.5 py-1 text-xs font-bold rounded-full ' + (tpl.is_active ? 'u-bg-success-soft u-success' : 'u-bg-elevated u-text-2') + '">' + (tpl.is_active ? t("tg_active") : t("snt_inactive")) + '</span>' +
     '</td>' +
-    '<td class="px-5 py-4 text-right whitespace-nowrap">' +
-      '<a href="/admin/notification-templates/' + tpl.id + '/edit" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-100 mr-1.5">Edit</a>' +
+    '<td class="text-right whitespace-nowrap is-right is-nowrap">' +
+      '<a href="/admin/notification-templates/' + tpl.id + '/edit" class="ui-btn ui-btn--soft-brand ui-btn--sm mr-1.5">' + t('ap5_edit') + '</a>' +
       '<form class="js1" method="POST" action="/admin/notification-templates/' + tpl.id + '/delete" data-confirm="' + t("ant_delete_confirm") + '">' +
-        '<button type="submit" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-red-50 text-red-600 hover:bg-red-100">Delete</button>' +
+        '<button type="submit" class="ui-btn ui-btn--soft-danger ui-btn--sm">' + t('ap5_delete') + '</button>' +
       '</form>' +
     '</td>' +
   '</tr>';
 }
-const rows = (list || []).map(row).join('') || '<tr><td colspan="6" class="px-5 py-10 text-center text-slate-500 text-sm">' + t("ant_no_templates") + '</td></tr>';
+const rows = (list || []).map(row).join('') || '<tr><td colspan="6" class="text-center is-center is-muted">' + t("ant_no_templates") + '</td></tr>';
 const f = filters || { channel: '', lang: '', q: '' };
 %>
-<%- include('partials/admin-layout', {
-    title: 'Notification Templates',
+<%- include('partials/admin-layout', { pageId: 'notification-templates',
+    title: t('ap5_notification_templates'),
     active: 'notification-templates',
     body: `
 <div class="max-w-6xl mx-auto space-y-5">
     <div class="flex items-center justify-between flex-wrap gap-3">
         <div>
-            <h1 class="text-2xl font-semibold text-slate-900">Notification Templates</h1>
-            <p class="text-slate-500 mt-1 text-sm">${t('ant_subtitle')}</p>
+            <p class="u-text-2 mt-1 text-sm">${t('ant_subtitle')}</p>
         </div>
-        <a href="/admin/notification-templates/new" class="px-5 py-2.5 bg-slate-900 text-white rounded-2xl text-sm font-semibold hover:bg-slate-800">
+        <a href="/admin/notification-templates/new" class="ui-btn ui-btn--secondary">
             <i class="fas fa-plus mr-1"></i> ${t('ntf_new_title')}
         </a>
     </div>
 
-    ${error ? '<div class="px-4 py-3 bg-red-50 text-red-700 rounded-2xl text-sm font-medium">❌ ' + escapeHtml(error) + '</div>' : ''}
+    ${error ? '<div class="px-4 py-3 u-bg-danger-soft u-danger u-r-card text-sm font-medium">❌ ' + escapeHtml(error) + '</div>' : ''}
 
-    <form method="GET" class="bg-white rounded-3xl border border-slate-100 p-4 flex flex-wrap gap-3 items-center">
-        <select name="channel" class="border border-slate-200 px-3 py-2 rounded-xl text-sm">
+    <form method="GET" class="ui-card p-4 flex flex-wrap gap-3 items-center">
+        <select name="channel" class="ui-select">
             <option value="">${t('ant_all_channels')}</option>
-            <option value="email" ${f.channel === 'email' ? 'selected' : ''}>Email</option>
+            <option value="email" ${f.channel === 'email' ? 'selected' : ''}>${t('ap5_email')}</option>
             <option value="sms" ${f.channel === 'sms' ? 'selected' : ''}>SMS</option>
-            <option value="in_app" ${f.channel === 'in_app' ? 'selected' : ''}>In-App</option>
+            <option value="in_app" ${f.channel === 'in_app' ? 'selected' : ''}>${t('ap5_in_app')}</option>
         </select>
-        <select name="lang" class="border border-slate-200 px-3 py-2 rounded-xl text-sm">
+        <select name="lang" class="ui-select">
             <option value="">${t('ant_all_langs')}</option>
             <option value="bn" ${f.lang === 'bn' ? 'selected' : ''}>${t('ntf_bengali')}</option>
-            <option value="en" ${f.lang === 'en' ? 'selected' : ''}>English</option>
+            <option value="en" ${f.lang === 'en' ? 'selected' : ''}>${t('ap5_english')}</option>
         </select>
-        <input type="text" name="q" value="${escapeHtml(f.q)}" placeholder="${t('ant_search_placeholder')}" class="border border-slate-200 px-3 py-2 rounded-xl text-sm flex-1 min-w-[180px]">
-        <button type="submit" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-200">${t('st_filter')}</button>
+        <input type="text" name="q" value="${escapeHtml(f.q)}" placeholder="${t('ant_search_placeholder')}" class="ui-input flex-1 min-w-[180px]">
+        <button type="submit" class="ui-btn ui-btn--secondary">${t('st_filter')}</button>
     </form>
 
-    <div class="bg-white rounded-3xl border border-slate-100 overflow-x-auto">
-        <table class="w-full text-sm">
+    <div class="ui-card overflow-x-auto">
+        <table class="ui-table ui-table--cards">
             <thead>
-                <tr class="border-b border-slate-100 text-left text-xs text-slate-500 uppercase">
-                    <th class="px-5 py-3">${t('ntf_channel')}</th>
-                    <th class="px-5 py-3">${t('ntf_language')}</th>
-                    <th class="px-5 py-3">${t('ant_col_name')}</th>
-                    <th class="px-5 py-3">${t('ant_col_body')}</th>
-                    <th class="px-5 py-3">${t('dep_col_status')}</th>
-                    <th class="px-5 py-3 text-right">${t('dep_col_action')}</th>
+                <tr class="text-left is-muted">
+                    <th class="">${t('ntf_channel')}</th>
+                    <th class="">${t('ntf_language')}</th>
+                    <th class="">${t('ant_col_name')}</th>
+                    <th class="">${t('ant_col_body')}</th>
+                    <th class="">${t('dep_col_status')}</th>
+                    <th class="text-right is-right">${t('dep_col_action')}</th>
                 </tr>
             </thead>
             <tbody>${rows}</tbody>
