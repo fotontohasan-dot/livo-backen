@@ -30,7 +30,10 @@ describe('2.1 WebSocket-only Socket.IO', () => {
     expect(offenders).toEqual([]);
   });
   test('যে ভিউ socket.io.js লোড করে সেখানে helper-ও লোড হয়', () => {
-    for (const v of ['views/partials/head.ejs', 'views/admin/dashboard.ejs', 'views/admin/chat.ejs', 'views/profile/chat.ejs', 'views/matches.ejs']) {
+    // অ্যাডমিন ড্যাশবোর্ড (রিডিজাইন ধাপ ৪) আর socket.io লোড করে না — পুরোনো ডেমো-কারেন্সি
+    // উইজেটটা নতুন নকশায় নেই; টপবারের বেল/স্ট্যাটাস HTTP-তে হালনাগাদ হয়।
+    expect(read('views/admin/dashboard.ejs')).not.toMatch(/socket\.io\.js/);
+    for (const v of ['views/partials/head.ejs', 'views/admin/chat.ejs', 'views/profile/chat.ejs', 'views/matches.ejs']) {
       expect(read(v)).toMatch(/socket\.io\.js"><\/script>\s*<script src="\/js\/socket-client\.js">/);
     }
   });

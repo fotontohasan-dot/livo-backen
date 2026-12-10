@@ -107,7 +107,8 @@ describe('admin/games.ejs — ইনলাইন কোড সরানো হ�
   test('বাল্ক অ্যাকশনের নিরাপত্তা-প্রশ্ন দুটো টিকে আছে', () => {
     // নির্বাচন খালি হলে থামা, আর নিশ্চিতকরণ — দুটোই আগে ছিল
     expect(gamesJs).toMatch(/if \(!checked\.length\)/);
-    expect(gamesJs).toMatch(/window\.confirm\(/);
+    // নিশ্চিতকরণ এখন ডিজাইন সিস্টেমের মডালে (সংখ্যাসহ)
+    expect(gamesJs).toMatch(/AdminUI\.confirm\(/);
   });
 });
 

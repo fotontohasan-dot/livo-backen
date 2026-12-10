@@ -1737,20 +1737,24 @@ router.get('/', rbac.requirePermission('dashboard_view'), async (req, res) => {
       `SELECT COUNT(*) AS cnt FROM kyc_requests WHERE status='pending'`
     );
 
+    // ড্যাশবোর্ডের বড় চার্ট: বাছাই করা তারিখের সীমা (ডিফল্ট ৩০ দিন, সর্বোচ্চ ৯২ দিন)।
+    // আগে সবসময় শেষ ১৪ দিন ছিল; ক্যোয়ারি একই, শুধু সীমা তারিখ-বাছাই থেকে আসে।
+    const trendTo = dateRange.to;
+    const trendFrom = bt.addDays(trendTo, -91) > dateRange.from ? bt.addDays(trendTo, -91) : dateRange.from;
     const revenueTrend = await pool.query(`
       SELECT d::date AS day,
-        COALESCE((SELECT SUM(amount) FROM payment_requests WHERE type='deposit' AND status='approved' AND ${sqlBizDate('created_at', '$2')} = d::date),0) AS deposit,
-        COALESCE((SELECT SUM(amount) FROM payment_requests WHERE type='withdraw' AND status='approved' AND ${sqlBizDate('created_at', '$2')} = d::date),0) AS withdraw
-      FROM generate_series($1::date - INTERVAL '13 days', $1::date, INTERVAL '1 day') d
+        COALESCE((SELECT SUM(amount) FROM payment_requests WHERE type='deposit' AND status='approved' AND ${sqlBizDate('created_at', '$3')} = d::date),0) AS deposit,
+        COALESCE((SELECT SUM(amount) FROM payment_requests WHERE type='withdraw' AND status='approved' AND ${sqlBizDate('created_at', '$3')} = d::date),0) AS withdraw
+      FROM generate_series($1::date, $2::date, INTERVAL '1 day') d
       ORDER BY day
-    `, [today, bt.sqlTimezone()]);
+    `, [trendFrom, trendTo, bt.sqlTimezone()]);
 
     const userGrowth = await pool.query(`
       SELECT d::date AS day,
-        COALESCE((SELECT COUNT(*) FROM users WHERE ${sqlBizDate('created_at', '$2')} = d::date),0) AS new_users
-      FROM generate_series($1::date - INTERVAL '13 days', $1::date, INTERVAL '1 day') d
+        COALESCE((SELECT COUNT(*) FROM users WHERE ${sqlBizDate('created_at', '$3')} = d::date),0) AS new_users
+      FROM generate_series($1::date, $2::date, INTERVAL '1 day') d
       ORDER BY day
-    `, [today, bt.sqlTimezone()]);
+    `, [trendFrom, trendTo, bt.sqlTimezone()]);
 
     const recentBets = await pool.query(`
       SELECT b.*, u.username, m.team_a, m.team_b, m.title
@@ -1927,8 +1931,14 @@ router.get('/', rbac.requirePermission('dashboard_view'), async (req, res) => {
       backupHealth = { level: 'unknown', lastSuccessAt: null, lastFailedAt: null, issues: ['ব্যাকআপ স্ট্যাটাস পড়া যায়নি'] };
     }
 
+    // সিস্টেম স্ট্রিপ ও Action Center — টপবারের স্ট্যাটাস বিন্দুর একই হিসাব (services/adminStatus.js)
+    const systemStatus = await adminStatus.systemStatus().catch(() => ({ level: 'unknown', components: [] }));
+    const providerStates = await adminStatus.providerStates().catch(() => []);
+
     res.render('admin/dashboard', {
       dateRange,
+      systemStatus,
+      providerStates,
       betStatistics,
       apiUsageStats,
       serverHealth,
@@ -1992,6 +2002,7 @@ router.get('/', rbac.requirePermission('dashboard_view'), async (req, res) => {
     const thirtyDaysAgo = bt.addDays(today, -29);
     res.render('admin/dashboard', { loadError: true,
       dateRange: { from: thirtyDaysAgo, to: today },
+      systemStatus: { level: 'unknown', components: [] }, providerStates: [],
       betStatistics: { totalBets: 0, wonCount: 0, lostCount: 0, pendingCount: 0, winRatePercent: 0, totalStake: 0, totalPayout: 0, houseProfit: 0 },
       apiUsageStats: { totalRequests: 0, avgResponseMs: 0, errorRatePercent: 0, topEndpoints: [] },
       serverHealth: { level: 'healthy', uptimeSec: 0, cpu: { loadAvg1m: '0.00', count: 1 }, system: { usedMemPercent: 0, freeMemMb: 0 }, disk: null, issues: [] },
@@ -2793,7 +2804,16 @@ router.get('/users/:id', rbac.requirePermission('users_view'), async (req, res) 
     let deviceOverview = { recentLogins: [], activeSessions: [] };
     try { deviceOverview = await getUserDeviceOverview(uId, 10); } catch (e) {}
 
-    res.render('admin/user-detail', { u: user, bets, transactions, payments, sameIp, referralCount, stats, pinStatus, fraudStatus, deviceOverview });
+    // বোনাস ট্যাব (অ্যাডমিন রিডিজাইন) — শুধু দেখানো, কিছু বদলায় না
+    let bonuses = [], freeBets = [];
+    try {
+      bonuses = (await pool.query(`SELECT * FROM bonuses WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`, [uId])).rows;
+      freeBets = (await pool.query(`SELECT * FROM free_bets WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`, [uId])).rows;
+    } catch (e) { /* টেবিল না থাকলে খালি */ }
+
+    const TABS = ['summary', 'transactions', 'bets', 'bonuses', 'devices', 'notes'];
+    const tab = TABS.includes(req.query.tab) ? req.query.tab : 'summary';
+    res.render('admin/user-detail', { u: user, bets, transactions, payments, sameIp, referralCount, stats, pinStatus, fraudStatus, deviceOverview, bonuses, freeBets, tab });
   } catch (err) {
     console.error('user detail error:', err.message);
     req.flash('error', req.t('admin_something_went_wrong_x'));
@@ -3147,6 +3167,44 @@ router.get('/bot-logs', rbac.requirePermission('bot_monitoring_manage'), async (
 
 // অ্যাডমিন আসল PIN কখনো দেখতে/সেট করতে পারবে না — শুধু হ্যাশ ক্লিয়ার করে দেয়, ইউজারকে
 // আবার নতুন PIN তৈরি করতে হবে। প্রতিটি রিসেট withdraw_pin_logs + admin_logs উভয় জায়গায় লগ হয়।
+// ==================== ইউজার বিস্তারিত: অ্যাডমিন নোট ====================
+// users.admin_note কলাম আগে থেকেই ছিল কিন্তু কোথাও লেখা/দেখানো হতো না। "নোট" ট্যাব থেকে সেভ হয়।
+router.post('/users/:id/note', rbac.requirePermission('users_edit'), requireIntParam('id'), async (req, res) => {
+  const uId = parseInt(req.params.id, 10);
+  try {
+    const note = sanitizeText(typeof req.body.note === 'string' ? req.body.note : '', { maxLen: 2000 });
+    await pool.query('UPDATE users SET admin_note = $1 WHERE id = $2', [note || null, uId]);
+    await logAdminAction(req.session.user.id, req.session.user.username, 'USER_NOTE_UPDATED', `ইউজার #${uId}-এর অ্যাডমিন নোট বদলানো হয়েছে`, req.ip);
+    req.flash('success', req.t('aud_note_saved'));
+  } catch (err) {
+    console.error('user note error:', err.message);
+    req.flash('error', req.t('aud_note_failed'));
+  }
+  res.redirect(`/admin/users/${uId}?tab=notes`);
+});
+
+// ==================== ইউজার বিস্তারিত: একজনকে নোটিফিকেশন ====================
+// services/notify.js-এর notifyUser() — সব ইউজারকে ব্রডকাস্টের মতোই, শুধু একজনকে। একই permission।
+router.post('/users/:id/notify', rbac.requirePermission('settings_edit'), adminActionLimiter, requireIntParam('id'), async (req, res) => {
+  const uId = parseInt(req.params.id, 10);
+  const title = sanitizeText(req.body.title || '', { maxLen: 150 });
+  const message = sanitizeText(req.body.message || '', { maxLen: 500 });
+  if (!title || !message) {
+    req.flash('error', req.t('admin_title_and_message_required'));
+    return res.redirect(`/admin/users/${uId}`);
+  }
+  try {
+    const { notifyUser } = require('../services/notify');
+    await notifyUser(uId, { title, message, type: 'info', category: 'message' });
+    await logAdminAction(req.session.user.id, req.session.user.username, 'USER_NOTIFIED', `ইউজার #${uId}-কে নোটিফিকেশন: "${title}"`, req.ip);
+    req.flash('success', req.t('aud_notify_sent'));
+  } catch (err) {
+    console.error('user notify error:', err.message);
+    req.flash('error', req.t('admin_broadcast_failed'));
+  }
+  res.redirect(`/admin/users/${uId}`);
+});
+
 router.post('/users/:id/withdraw-pin/reset', rbac.requirePermission('users_edit'), adminActionLimiter, requireIntParam('id'), async (req, res) => {
   try {
     await adminResetPin(req.params.id, req.session.user.id, req.session.user.username, req.ip);

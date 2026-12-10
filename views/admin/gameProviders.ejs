@@ -1,110 +1,103 @@
+<%#
+  views/admin/gameProviders.ejs — গেম প্রোভাইডার → স্ট্যাটাস ট্যাব (/admin/games/providers)।
+  প্রতিটা প্রোভাইডার একটা কার্ডে: লোগো, নাম, অবস্থা (চালু / সেটআপ বাকি / ত্রুটি),
+  গেমের সংখ্যা, শেষ sync-এর সময়। সেটআপ বাকি থাকলে কী বাকি তা লাল লেখায় আর
+  "সেটআপ করুন" বোতাম (সেটআপ ট্যাবে নিয়ে যায়)। "এখনই sync" চাপলে বোতামে ঘূর্ণায়মান চিহ্ন।
+  নিচে শেষ ২০টা sync-এর লগ।
+-%>
 <%
-// PHASE 3 — ক্যাসিনো প্রোভাইডার ও sync ইতিহাস।
-//
-// এখানে কোনো প্রোভাইডারের নাম হার্ডকোড নেই: তালিকাটা
-// services/casinoProviders/index.js-এর ADAPTERS থেকে আসে, আর "সক্রিয় কি না"
-// আসে অ্যাডাপ্টারের isEnabled() থেকে — অর্থাৎ .env-এ credential আছে কি না।
-function esc(s) { return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
-function dt(v) { return v ? new Date(v).toLocaleString('en-GB') : '—'; }
-const statusPill = (s) => {
-  const map = { success: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                failed: 'bg-red-50 text-red-700 border-red-200',
-                running: 'bg-amber-50 text-amber-700 border-amber-200' };
-  return '<span class="px-2 py-0.5 rounded-full text-xs border ' + (map[s] || 'bg-slate-50 text-slate-600 border-slate-200') + '">' + esc(s || 'unknown') + '</span>';
-};
-%>
-<%- include('partials/admin-layout', {
-  title: 'Casino Providers',
-  active: 'games',
-  body: `
-<div class="max-w-7xl mx-auto">
+  const ui = adminUi;
+  const can = (k) => (typeof adminCan === 'function' ? adminCan(k) : true);
+  const logs = locals.logs || [];
+  // প্রতিটা প্রোভাইডারের সবচেয়ে নতুন sync — ব্যর্থ হলে "ত্রুটি"
+  const lastLog = {};
+  logs.forEach(function (l) { if (!lastLog[l.provider]) lastLog[l.provider] = l; });
+  const list = (locals.providers || []).map(function (p) {
+    const ll = lastLog[p.name];
+    const state = !p.enabled ? 'setup' : (ll && ll.status === 'failed' ? 'error' : 'live');
+    return Object.assign({ state: state, lastLog: ll || null }, p);
+  });
+  const STATE = {
+    live: { tone: 'success', key: 'adm_prv_state_live', icon: 'fa-circle-check' },
+    setup: { tone: 'warning', key: 'adm_prv_state_setup', icon: 'fa-screwdriver-wrench' },
+    error: { tone: 'danger', key: 'adm_prv_state_error', icon: 'fa-triangle-exclamation' }
+  };
+  const nLive = list.filter(function (p) { return p.state === 'live'; }).length;
+  const nGames = list.reduce(function (a, p) { return a + (Number(p.live) || 0); }, 0);
+-%>
+<%- include('partials/admin-layout', { part: 'open', title: t('anav_providers'), active: 'providers' }) %>
 
-  ${(success||[]).map(m=>'<div class="mb-4 px-4 py-3 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-2xl text-sm">'+esc(m)+'</div>').join('')}
-  ${(error||[]).map(m=>'<div class="mb-4 px-4 py-3 bg-red-50 border border-red-200 text-red-700 rounded-2xl text-sm">'+esc(m)+'</div>').join('')}
-  ${typeof loadError !== 'undefined' && loadError ? '<div class="mb-4 px-4 py-3 bg-amber-50 border border-amber-200 text-amber-700 rounded-2xl text-sm">' + esc(t('adm_load_failed')) + '</div>' : ''}
+<section class="u-grid u-grid--kpi u-mb-5" aria-label="<%= t('adm_prv_summary') %>">
+  <%- include('partials/ui/kpi-card', { kpiLabel: t('adm_prv_kpi_live'), kpiValue: nLive, kpiFormat: 'int', kpiSub: t('adm_prv_kpi_of').replace('{n}', list.length), kpiIcon: 'fa-plug-circle-check', kpiIconTone: 'success', kpiDelta: null, kpiSpark: null, kpiHero: true, kpiHref: null, kpiDeltaInvert: false }) %>
+  <%- include('partials/ui/kpi-card', { kpiLabel: t('adm_prv_kpi_games'), kpiValue: nGames, kpiFormat: 'int', kpiSub: t('adm_prv_kpi_games_sub'), kpiIcon: 'fa-gamepad', kpiIconTone: 'info', kpiDelta: null, kpiSpark: null, kpiHero: false, kpiHref: can('games_manage') ? '/admin/games' : null, kpiDeltaInvert: false }) %>
+  <%- include('partials/ui/kpi-card', { kpiLabel: t('adm_prv_kpi_setup'), kpiValue: list.filter(function (p) { return p.state === 'setup'; }).length, kpiFormat: 'int', kpiSub: null, kpiIcon: 'fa-screwdriver-wrench', kpiIconTone: 'gold', kpiDelta: null, kpiSpark: null, kpiHero: false, kpiHref: can('settings_edit') ? '/admin/games/providers/setup' : null, kpiDeltaInvert: false }) %>
+  <%- include('partials/ui/kpi-card', { kpiLabel: t('adm_prv_kpi_error'), kpiValue: list.filter(function (p) { return p.state === 'error'; }).length, kpiFormat: 'int', kpiSub: null, kpiIcon: 'fa-triangle-exclamation', kpiIconTone: 'danger', kpiDelta: null, kpiSpark: null, kpiHero: false, kpiHref: null, kpiDeltaInvert: false }) %>
+</section>
 
-  <div class="flex items-center justify-between mb-5">
-    <div>
-      <h1 class="text-xl font-semibold text-slate-800">Casino Providers</h1>
-      <p class="text-sm text-slate-500 mt-1">
-        ${esc(t('adm_prov_intro'))}
-      </p>
+<% if (can('games_manage') && nLive > 1) { -%>
+<form method="POST" action="/admin/games/sync" class="u-mb-4" data-ui-busy data-confirm="<%= t('anav_qa_sync_games_confirm') %>">
+  <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+  <button type="submit" class="ui-btn ui-btn--secondary"><i class="fas fa-rotate" aria-hidden="true"></i><span><%= t('adm_prv_sync_all') %></span></button>
+</form>
+<% } -%>
+
+<% if (!list.length) { -%>
+<div class="ui-card"><%- include('partials/ui/empty-state', { emptyIcon: 'fa-plug', emptyTitle: t('adm_prov_none'), emptyText: false, emptyTone: null }) %></div>
+<% } -%>
+<div class="aprv-grid">
+  <% list.forEach(function (p) { const st = STATE[p.state]; -%>
+  <article class="ui-card aprv-card aprv-card--<%= p.state %>" aria-labelledby="aprv-<%= p.name %>">
+    <header class="aprv-card__head">
+      <span class="aprv-logo" aria-hidden="true"><%= ui.initials(String(p.name).replace(/[-_]/g, ' ')) %></span>
+      <div class="u-grow">
+        <h2 class="aprv-card__name" id="aprv-<%= p.name %>"><%= p.name %></h2>
+        <span class="ui-badge ui-badge--<%= st.tone %> ui-badge--sm"><i class="fas <%= st.icon %>" aria-hidden="true"></i><span><%= t(st.key) %></span></span>
+      </div>
+    </header>
+    <dl class="aprv-card__stats">
+      <div><dt><%= t('adm_prv_games_live') %></dt><dd class="u-num"><%= ui.formatNumber(p.live, 0) %><span class="u-text-2"> / <%= ui.formatNumber(p.total, 0) %></span></dd></div>
+      <div><dt><%= t('adm_prv_last_sync') %></dt><dd><% if (p.lastSynced) { %><time datetime="<%= ui.isoTime(p.lastSynced) %>" data-reltime><%= ui.relTime(p.lastSynced, t) %></time><% } else { %><span class="u-text-2"><%= t('adm_prv_never') %></span><% } %></dd></div>
+    </dl>
+    <% if (p.state === 'setup' && p.problems && p.problems.length) { -%>
+    <div class="aprv-card__problems" role="note">
+      <p class="u-strong u-danger u-small"><%= t('adm_prv_missing') %></p>
+      <ul><% p.problems.forEach(function (x) { %><li><%= x %></li><% }) %></ul>
     </div>
-    <div class="flex items-center gap-4">
-      <a href="/admin/games/providers/setup" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700">DB Provider Setup</a>
-      <a href="/admin/games" class="text-sm text-indigo-600 hover:underline">← Games</a>
+    <% } -%>
+    <% if (p.state === 'error' && p.lastLog && p.lastLog.error_message) { -%>
+    <div class="aprv-card__problems" role="note">
+      <p class="u-strong u-danger u-small"><%= t('adm_prv_last_error') %></p>
+      <p class="u-small u-break"><%= p.lastLog.error_message %></p>
     </div>
-  </div>
-
-  <div class="bg-white border border-slate-200 rounded-2xl overflow-x-auto mb-8">
-    <table class="w-full text-sm">
-      <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
-        <tr>
-          <th class="text-left px-4 py-3">Provider</th>
-          <th class="text-left px-4 py-3">Status</th>
-          <th class="text-right px-4 py-3">Games</th>
-          <th class="text-right px-4 py-3">Live in lobby</th>
-          <th class="text-left px-4 py-3">Last synced</th>
-          <th class="text-right px-4 py-3"></th>
-        </tr>
-      </thead>
-      <tbody>
-        ${providers.length ? providers.map(p => `
-        <tr class="border-t border-slate-100">
-          <td class="px-4 py-3 font-medium text-slate-800">${esc(p.name)}</td>
-          <td class="px-4 py-3">${p.enabled
-            ? '<span class="px-2 py-0.5 rounded-full text-xs border bg-emerald-50 text-emerald-700 border-emerald-200">configured</span>'
-            : '<span class="px-2 py-0.5 rounded-full text-xs border bg-slate-50 text-slate-500 border-slate-200">off</span>'
-              + ((p.problems && p.problems.length)
-                ? '<ul class="mt-1 text-xs text-red-600 list-disc pl-4">' + p.problems.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>'
-                : '<div class="mt-1 text-xs text-slate-500">no credentials</div>')}</td>
-          <td class="px-4 py-3 text-right">${p.total}</td>
-          <td class="px-4 py-3 text-right">${p.live}</td>
-          <td class="px-4 py-3 text-slate-500">${esc(dt(p.lastSynced))}</td>
-          <td class="px-4 py-3 text-right">
-            <form method="POST" action="/admin/games/sync">
-              <input type="hidden" name="_csrf" value="${esc(locals.csrfToken || "")}">
-              <input type="hidden" name="provider" value="${esc(p.name)}">
-              <button type="submit" ${p.enabled ? '' : 'disabled'}
-                class="px-3 py-1.5 rounded-xl text-xs font-semibold ${p.enabled ? 'bg-indigo-600 text-white hover:bg-indigo-700' : 'bg-slate-100 text-slate-500 cursor-not-allowed'}">
-                Sync Now
-              </button>
-            </form>
-          </td>
-        </tr>`).join('') : '<tr><td colspan="6" class="px-4 py-10 text-center text-slate-500">' + esc(t('adm_prov_none')) + '</td></tr>'}
-      </tbody>
-    </table>
-  </div>
-
-  <h2 class="text-sm font-semibold text-slate-700 mb-3">Sync history</h2>
-  <div class="bg-white border border-slate-200 rounded-2xl overflow-x-auto">
-    <table class="w-full text-sm">
-      <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
-        <tr>
-          <th class="text-left px-4 py-3">Started</th>
-          <th class="text-left px-4 py-3">Provider</th>
-          <th class="text-left px-4 py-3">Status</th>
-          <th class="text-right px-4 py-3">Added</th>
-          <th class="text-right px-4 py-3">Updated</th>
-          <th class="text-right px-4 py-3">Deactivated</th>
-          <th class="text-left px-4 py-3">Error</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${logs.length ? logs.map(l => `
-        <tr class="border-t border-slate-100">
-          <td class="px-4 py-3 text-slate-500">${esc(dt(l.started_at))}</td>
-          <td class="px-4 py-3">${esc(l.provider)}</td>
-          <td class="px-4 py-3">${statusPill(l.status)}</td>
-          <td class="px-4 py-3 text-right">${l.games_added || 0}</td>
-          <td class="px-4 py-3 text-right">${l.games_updated || 0}</td>
-          <td class="px-4 py-3 text-right">${l.games_removed || 0}</td>
-          <td class="px-4 py-3 text-red-600 text-xs">${esc(l.error_message || '')}</td>
-        </tr>`).join('') : '<tr><td colspan="7" class="px-4 py-10 text-center text-slate-500">' + esc(t('adm_sync_none')) + '</td></tr>'}
-      </tbody>
-    </table>
-  </div>
-
+    <% } -%>
+    <footer class="aprv-card__actions">
+      <% if (p.state === 'setup') { -%>
+        <% if (can('settings_edit')) { %><a class="ui-btn ui-btn--primary ui-btn--block" href="/admin/games/providers/setup"><i class="fas fa-screwdriver-wrench" aria-hidden="true"></i><span><%= t('adm_prv_do_setup') %></span></a><% } %>
+      <% } else if (can('games_manage')) { -%>
+      <form method="POST" action="/admin/games/sync" data-ui-busy>
+        <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+        <input type="hidden" name="provider" value="<%= p.name %>">
+        <button type="submit" class="ui-btn ui-btn--secondary ui-btn--block"><i class="fas fa-rotate" aria-hidden="true"></i><span><%= t('adm_prv_sync_now') %></span></button>
+      </form>
+      <% } -%>
+    </footer>
+  </article>
+  <% }) -%>
 </div>
-`
-}) %>
+
+<h2 class="ui-card__title u-mt-5 u-mb-2"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i><span><%= t('adm_prv_sync_log') %></span></h2>
+<%- include('partials/ui/data-table', {
+      dtId: 'aprv-logs', dtCaption: t('adm_prv_sync_log'), dtRows: logs, dtSearch: true, dtSticky: false,
+      dtChips: [{ label: t('aui_status_completed'), value: 'success' }, { label: t('aui_status_failed'), value: 'failed' }], dtChipKey: 'status',
+      dtRowAttrs: null, dtPager: null, dtFootHtml: null,
+      dtEmpty: { icon: 'fa-clock-rotate-left', title: t('adm_prv_no_logs'), text: null },
+      dtColumns: [
+        { key: 'provider', label: t('adm_prv_col_provider'), primary: true },
+        { key: 'status', label: t('aud_col_status'), type: 'badge' },
+        { key: 'games_added', label: t('adm_prv_col_added'), type: 'num', align: 'right' },
+        { key: 'games_updated', label: t('adm_prv_col_updated'), type: 'num', align: 'right' },
+        { key: 'games_removed', label: t('adm_prv_col_removed'), type: 'num', align: 'right' },
+        { key: 'error_message', label: t('adm_prv_col_error'), render: function (l) { return l.error_message ? '<span class="u-danger u-small u-break">' + adminUi.escapeHtml(l.error_message) + '</span>' : '<span class="u-text-2">—</span>'; } },
+        { key: 'started_at', label: t('aud_col_time'), type: 'date', sortable: true }
+      ] }) %>
+<%- include('partials/admin-layout', { part: 'close' }) %>

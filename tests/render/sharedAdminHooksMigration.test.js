@@ -207,31 +207,31 @@ describe('admin/user-detail.ejs — ইনলাইন কোড সরানো
     expect(userDetail).not.toMatch(/document\.getElementById/);
   });
 
-  test('তিনটে ধ্বংসাত্মক অ্যাকশনেই নিশ্চিতকরণ টিকে আছে', () => {
-    // ব্যান, Withdraw PIN রিসেট, ইউজার ডিলিট — তিনটেই অপরিবর্তনীয় বা
-    // ব্যয়বহুল, তাই confirm হারিয়ে গেলে চুপচাপ ক্ষতি হত।
-    expect(count(userDetail, /data-confirm=/g)).toBe(3);
-    // বার্তাগুলো এখন locale ফাইলে (i18n মাইগ্রেশন), তাই ভিউতে t()-কল দেখা যায়,
-    // হুবহু বাংলা টেক্সট নয়। যেটা এখানে আসলে পাহারা দেওয়া দরকার তা হলো —
-    // তিনটে ধ্বংসাত্মক ফর্মের প্রতিটাতেই একটা অ-খালি confirm আছে।
-    expect(userDetail).toMatch(/data-confirm="\$\{banLabel\} \$\{t\('aud_confirm_suffix'\)\}"/);
-    expect(userDetail).toMatch(/data-confirm="\$\{t\('aud_pin_reset_confirm'\)\}"/);
-    expect(userDetail).toMatch(/data-confirm="\$\{t\('aud_delete_confirm'\)\}"/);
+  test('ধ্বংসাত্মক ও টাকার অ্যাকশনে নিশ্চিতকরণ টিকে আছে — ইউজারের নাম/পরিমাণসহ', () => {
+    // ব্লক, Withdraw PIN রিসেট, ইউজার ডিলিট (অপরিবর্তনীয়/ব্যয়বহুল) আর রিডিজাইনের পর
+    // ব্যালেন্স যোগ/কাটা ও ফ্রি বেট — সবগুলোতে data-confirm।
+    expect(count(userDetail, /data-confirm=/g)).toBe(6);
+    expect(userDetail).toMatch(/action="<%= base %>\/ban" data-confirm="<%= banned \? t\('aud_unban_confirm'\) : t\('aud_ban_confirm'\) %>"/);
+    expect(userDetail).toMatch(/action="<%= base %>\/withdraw-pin\/reset" data-confirm="<%= t\('aud_pin_reset_confirm'\) %>"/);
+    expect(userDetail).toMatch(/action="<%= base %>\/delete" data-confirm="<%= t\('aud_delete_confirm'\) %>"/);
+    // মডালে ইউজারের নাম যায় (ব্রিফ: টাকা/ব্লক/মুছে ফেলার আগে পরিমাণ আর নাম)
+    expect(count(userDetail, /data-confirm-user=/g)).toBe(6);
 
-    // locale-এ কী-গুলো আছে এবং খালি নয় — নাহলে confirm বক্স ফাঁকা দেখাত
     const bn = require('../../locales/bn.json');
     const en = require('../../locales/en.json');
-    for (const key of ['aud_confirm_suffix', 'aud_pin_reset_confirm', 'aud_delete_confirm']) {
+    for (const key of ['aud_ban_confirm', 'aud_unban_confirm', 'aud_pin_reset_confirm', 'aud_delete_confirm', 'aud_add_confirm', 'aud_remove_confirm', 'aud_freebet_confirm']) {
       expect(String(bn[key] || '').trim().length).toBeGreaterThan(0);
       expect(String(en[key] || '').trim().length).toBeGreaterThan(0);
     }
   });
 
-  test('মডাল hook আছে — নিজস্ব স্ক্রিপ্ট ফাইল লাগেনি', () => {
-    expect(count(userDetail, /data-modal-open=/g)).toBe(1);
-    expect(count(userDetail, /data-modal-close=/g)).toBe(2);
-    // admin-layout ব্যবহার করে, তাই শেয়ার করা hook-ই যথেষ্ট
+  test('মডাল — ডিজাইন সিস্টেমের ui/modal আর data-ui-modal-open hook', () => {
+    expect(count(userDetail, /data-ui-modal-open="aud-/g)).toBe(4);
+    expect(count(userDetail, /include\('partials\/ui\/modal'/g)).toBe(4);
     expect(userDetail).toMatch(/partials\/admin-layout/);
-    expect(userDetail).not.toMatch(/<script src="\/js\/admin-user-detail/);
+    // ছোট স্ক্রিপ্টটা শুধু লেখা পরিমাণ নিশ্চিতকরণে তোলে — কোনো ইনলাইন কোড নয়
+    const js = fs.readFileSync(path.join(ROOT, 'public/js/views/admin-user-detail.js'), 'utf8');
+    expect(js).toMatch(/data-confirm-amount/);
+    expect(js).not.toMatch(/innerHTML/);
   });
 });

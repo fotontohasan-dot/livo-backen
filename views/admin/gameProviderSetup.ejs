@@ -3,84 +3,82 @@
 // Secrets are never rendered: only "set / not set" and a masked tail.
 function esc(s) { return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 const sourcePill = (s) => s === 'admin'
-  ? '<span class="px-2 py-0.5 rounded-full text-[11px] border bg-indigo-50 text-indigo-700 border-indigo-200">admin panel</span>'
+  ? '<span class="ui-badge ui-badge--brand">' + t('ap5_admin_panel') + '</span>'
   : s === 'env'
-    ? '<span class="px-2 py-0.5 rounded-full text-[11px] border bg-slate-50 text-slate-600 border-slate-200">server env</span>'
-    : '<span class="px-2 py-0.5 rounded-full text-[11px] border bg-amber-50 text-amber-700 border-amber-200">empty</span>';
+    ? '<span class="px-2 py-0.5 rounded-full text-[11px] border u-bg-subtle u-text-2 u-border">' + t('ap5_server_env') + '</span>'
+    : '<span class="ui-badge ui-badge--warning">' + t('ap5_empty') + '</span>';
 
 function input(f) {
   const name = 'f__' + f.key;
-  const base = 'w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200';
+  const base = 'w-full px-3 py-2 u-r-ctl border u-border text-sm focus:ring-2';
   if (f.options) {
-    return '<select name="' + esc(name) + '" class="' + base + '" data-suggested="' + esc(f.suggested) + '">'
-      + '<option value="">— default —</option>'
+    return '<select name="' + esc(name) + '" class="ui-select ' + base + '" data-suggested="' + esc(f.suggested) + '">'
+      + '<option value="">' + t('ap5_default') + '</option>'
       + f.options.map(o => '<option value="' + esc(o) + '"' + (f.value === o ? ' selected' : '') + '>' + esc(o) + '</option>').join('')
       + '</select>';
   }
   if (f.type === 'textarea') {
-    return '<textarea name="' + esc(name) + '" rows="3" class="' + base + ' font-mono" data-suggested="' + esc(f.suggested) + '" placeholder="' + esc(f.hint) + '">' + esc(f.value) + '</textarea>';
+    return '<textarea name="' + esc(name) + '" rows="3" class="ui-textarea ' + base + ' font-mono" data-suggested="' + esc(f.suggested) + '" placeholder="' + esc(f.hint) + '">' + esc(f.value) + '</textarea>';
   }
   if (f.secret) {
-    return '<input type="password" autocomplete="new-password" name="' + esc(name) + '" class="' + base + ' font-mono" placeholder="'
+    return '<input type="password" autocomplete="new-password" name="' + esc(name) + '" class="ui-input ' + base + ' font-mono" placeholder="'
       + esc(f.masked ? f.masked + ' — leave empty to keep' : 'not set') + '">';
   }
-  return '<input type="text" name="' + esc(name) + '" value="' + esc(f.value) + '" class="' + base + ' font-mono" data-suggested="' + esc(f.suggested) + '" placeholder="' + esc(f.hint || f.suggested) + '">';
+  return '<input type="text" name="' + esc(name) + '" value="' + esc(f.value) + '" class="ui-input ' + base + ' font-mono" data-suggested="' + esc(f.suggested) + '" placeholder="' + esc(f.hint || f.suggested) + '">';
 }
 %>
-<%- include('partials/admin-layout', {
-  title: 'Provider Setup',
+<%- include('partials/admin-layout', { pageId: 'gameProviderSetup',
+  title: t('ap5_provider_setup'),
   active: 'games',
   body: `
 <div class="max-w-5xl mx-auto">
 
-  ${(success||[]).map(m=>'<div class="mb-4 px-4 py-3 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-2xl text-sm">'+esc(m)+'</div>').join('')}
-  ${(error||[]).map(m=>'<div class="mb-4 px-4 py-3 bg-red-50 border border-red-200 text-red-700 rounded-2xl text-sm">'+esc(m)+'</div>').join('')}
+  ${(success||[]).map(m=>'<div class="ui-alert ui-alert--success mb-4">'+esc(m)+'</div>').join('')}
+  ${(error||[]).map(m=>'<div class="ui-alert ui-alert--danger mb-4">'+esc(m)+'</div>').join('')}
 
   <div class="flex items-center justify-between mb-5">
     <div>
-      <h1 class="text-xl font-semibold text-slate-800">DB Provider Setup</h1>
-      <p class="text-sm text-slate-500 mt-1">
-        Enter each product's merchant code and keys. When a provider has no problems left it is switched on and its games are synced into the lobby automatically.
-        Values saved here override the server environment; secrets are stored encrypted.
+      <p class="text-sm u-text-2 mt-1">
+        ${t('ap5_enter_each_product_s_merchant_code_and_k')}
       </p>
     </div>
-    <a href="/admin/games/providers" class="text-sm text-indigo-600 hover:underline whitespace-nowrap">← Providers</a>
+    <a href="/admin/games/providers" class="text-sm u-brand hover:underline whitespace-nowrap">${t('ap5_providers')}</a>
   </div>
 
   ${providers.map(p => `
-  <form method="POST" action="/admin/games/providers/setup" class="bg-white border border-slate-200 rounded-2xl p-5 mb-6" data-provider-form>
+  <form method="POST" action="/admin/games/providers/setup" class="ui-card p-5 mb-6" data-provider-form>
     <input type="hidden" name="_csrf" value="${esc(locals.csrfToken || '')}">
     <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
       <div>
-        <h2 class="text-base font-semibold text-slate-800">${esc(p.label)}</h2>
-        <p class="text-xs text-slate-500 mt-1">${esc(p.note || '')}</p>
+        <h2 class="text-base font-semibold u-text-1">${esc(p.label)}</h2>
+        <p class="text-xs u-text-2 mt-1">${esc(p.note || '')}</p>
       </div>
       ${p.problems.length
-        ? '<span class="px-2 py-1 rounded-full text-xs border bg-slate-50 text-slate-600 border-slate-200">off</span>'
-        : '<span class="px-2 py-1 rounded-full text-xs border bg-emerald-50 text-emerald-700 border-emerald-200">configured — live in lobby</span>'}
+        ? '<span class="px-2 py-1 rounded-full text-xs border u-bg-subtle u-text-2 u-border">' + t('ap5_off') + '</span>'
+        : '<span class="ui-badge ui-badge--success">' + t('ap5_configured_live_in_lobby') + '</span>'}
     </div>
 
-    ${p.problems.length ? '<ul class="mb-4 px-4 py-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-xs list-disc list-inside">' + p.problems.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : ''}
+    ${p.problems.length ? '<ul class="mb-4 px-4 py-3 u-bg-warning-soft border u-border-warning u-warning u-r-ctl text-xs list-disc list-inside">' + p.problems.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : ''}
 
-    ${p.callbackUrl ? '<div class="mb-4 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600">Single wallet callback URL: <code class="font-mono text-slate-800">' + esc(p.callbackUrl) + '</code></div>' : ''}
+    ${p.callbackUrl ? '<div class="mb-4 px-4 py-3 u-bg-subtle border u-border u-r-ctl text-xs u-text-2">' + t('ap5_single_wallet_callback_url') + ' <code class="font-mono u-text-1">' + esc(p.callbackUrl) + '</code></div>' : ''}
 
     <div class="grid md:grid-cols-2 gap-4">
       ${p.fields.map(f => `
       <label class="block ${f.type === 'textarea' ? 'md:col-span-2' : ''}">
-        <span class="flex items-center justify-between text-xs font-medium text-slate-600 mb-1">
-          <span>${esc(f.label)} <span class="text-slate-400 font-mono">${esc(f.key)}</span></span>
+        <span class="flex items-center justify-between text-xs font-medium u-text-2 mb-1">
+          <span>${esc(f.label)} <span class="u-text-2 font-mono">${esc(f.key)}</span></span>
           ${sourcePill(f.source)}
         </span>
         ${input(f)}
-        ${f.secret && f.source === 'admin' ? '<span class="flex items-center gap-1 mt-1 text-[11px] text-slate-500"><input type="checkbox" name="clear__' + esc(f.key) + '" value="1"> remove saved value</span>' : ''}
+        ${f.secret && f.source === 'admin' ? '<span class="flex items-center gap-1 mt-1 text-[11px] u-text-2"><input type="checkbox" name="clear__' + esc(f.key) + '" value="1"> ' + t('ap5_remove_saved_value') + '</span>' : ''}
       </label>`).join('')}
     </div>
 
     <div class="flex flex-wrap items-center gap-3 mt-5">
-      <input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 2FA code" aria-label="2FA" class="w-36 border border-slate-200 px-3 py-2 rounded-xl text-sm font-mono">
-      <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700">Save ${esc(p.label)}</button>
-      <button type="button" data-fill-suggested class="px-4 py-2 rounded-xl text-sm border border-slate-200 text-slate-700 hover:bg-slate-50">Fill from DB 260908</button>
-      <a href="${esc(p.healthUrl)}" target="_blank" rel="noopener" class="text-sm text-indigo-600 hover:underline">Health check</a>
+      <input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="${t('ap5_2fa_code')}" aria-label="2FA" class="ui-input w-36 font-mono">
+      <button type="submit" class="ui-btn ui-btn--primary">${t('ap5_save')} ${esc(p.label)}</button>
+      <button type="button" data-fill-suggested class="ui-btn ui-btn--secondary">${t('ap5_fill_from_db_260908')}</button>
+      <a href="${esc(p.healthUrl)}" target="_blank" rel="noopener" class="text-sm u-brand hover:underline">${t('ap5_health_check')}</a>
     </div>
   </form>`).join('')}
 

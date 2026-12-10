@@ -38,6 +38,8 @@
     return Promise.resolve(legacyCopy(text));
   }
 
+  // লেখা ইউজারের ভাষায় — লেআউটের #admin-js-i18n (AdminUI.t)
+  function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
   function onActivate(el) {
     var text = (el.getAttribute('data-copy') || el.textContent || '').trim();
     if (!text) return;
@@ -45,9 +47,9 @@
       if (ok) {
         el.classList.add('copied');
         setTimeout(function () { el.classList.remove('copied'); }, 1200);
-        notify('✅ TrxID কপি হয়েছে: ' + text);
+        notify(T('ajs_trx_copied', { trx: text }));
       } else {
-        notify('কপি করা যায়নি — চেপে ধরে নিজে কপি করুন');
+        notify(T('ajs_copy_failed'));
       }
     });
   }

@@ -8,17 +8,31 @@
 | ফাইল | কী আছে |
 |---|---|
 | `public/css/admin-tokens.css` | সব ডিজাইন টোকেন (ডার্ক ডিফল্ট + `[data-theme="light"]`), `@font-face` |
-| `public/css/admin-ui.css` | কম্পোনেন্টের স্টাইল (`ui-*`) আর ছোট ইউটিলিটি (`u-*`) — শুধু `var(--…)` |
+| `public/css/admin-ui.css` | কম্পোনেন্টের স্টাইল (`ui-*`) আর ছোট ইউটিলিটি (`u-*`, রঙের `u-bg-*` / `u-border-*`-সহ) — শুধু `var(--…)` |
+| `public/css/admin-layout.css` | শেল (সাইডবার, টপবার, নিচের বার, প্যালেট) আর লগইন/2FA-র খোলস (`adm-auth`) |
+| `public/css/admin-pages.css` | পেজের নিজস্ব স্টাইল — প্রতিটা ব্লক `[data-page="…"]` দিয়ে নিজের পেজে সীমিত |
 | `public/js/admin-ui.js` | `AdminUI.confirm/ask/toast`, টেবিলের সর্ট/সার্চ, count-up, কপি, থিম |
 | `public/js/admin-theme-init.js` | `<head>`-এ থিম আগে বসায় (ঝলক এড়াতে) |
 | `utils/adminUi.js` | সার্ভার-সাইড সহায়ক — `app.locals.adminUi` হিসেবে সব টেমপ্লেটে |
 | `views/admin/partials/ui/*.ejs` | কম্পোনেন্ট |
+| `views/admin/partials/admin-layout.ejs` | একটাই লেআউট (সাইডবার, টপবার, হেডার/ট্যাব, নিচের বার) |
+| `views/admin/partials/auth-shell.ejs` | লগইন / 2FA / লগআউট-নিশ্চিতকরণের খোলস |
 | `public/fonts/admin/`, `public/fonts/fontawesome/` | নিজেদের সার্ভারের ফন্ট ও আইকন (woff2, `font-display: swap`) |
 
 ## নিয়ম
 
-- পেজে সরাসরি হেক্স কোড, `style="…"` বা `on…=` লেখা যাবে না। রং লাগলে টোকেন,
-  স্টাইল লাগলে `admin-ui.css`-এর ক্লাস বা `<style nonce>`-এ টোকেন দিয়ে।
+- পেজে সরাসরি হেক্স কোড, `style="…"`, `<style>` ব্লক বা `on…=` লেখা যাবে না; পুরোনো
+  Tailwind রঙের ক্লাসও (`bg-white`, `text-slate-500` …) না। রং লাগলে টোকেন; পেজের নিজস্ব
+  স্টাইল `admin-pages.css`-এ `[data-page="<pageId>"]` দিয়ে (লেআউটকে `pageId` দিন)।
+  `tests/render/adminDesignAcceptance.test.js` এগুলো পাহারা দেয়।
+- পেজের শিরোনাম লেআউট দেয় — মেনুর নাম আর বর্ণনা (দুই ভাষায়), ট্যাবওয়ালা পেজে নিচে ট্যাব।
+  পেজে আলাদা `<h1>` লিখবেন না; বোতাম লাগলে `pageHeader.phActions`।
+- টেবিল `ui-table ui-table--cards` — মোবাইলে প্রতিটা সারি কার্ড; `data-label` না থাকলে
+  `admin-ui.js` thead থেকে বসায় (স্ক্রিপ্টে পরে বসানো সারিতেও)।
+- মডাল: `ui-modal-overlay` + `data-ui-modal hidden`, ভেতরে `ui-modal`; খোলা/বন্ধ
+  `AdminUI.open(id)` / `AdminUI.close(id)` বা `data-modal-open` / `data-modal-close`।
+  নিশ্চিতকরণ/কারণ — `AdminUI.confirm` / `AdminUI.ask` (নাম আর পরিমাণসহ); নেটিভ
+  `alert/confirm/prompt` নয়।
 - সবুজ/হলুদ/লাল শুধু অবস্থা বোঝাতে। ব্যাজে সবসময় লেখা থাকে।
 - টাকা: জমা `+` সবুজ, খরচ `−` লাল — `adminUi.moneyHtml(amount, 'in'|'out'|'auto')`।
 - `--text-3` পড়ার মতো লেখায় নয় (গাঢ় পেছনে 4.5:1 হয় না) — ছোট লেখায় `--text-2`।
@@ -28,6 +42,8 @@
   Danger বোতামের পেছন `--danger-strong` (সাদা লেখায় 4.5:1)।
 - গোপন মান HTML-এ কখনো পুরোটা নয়: `adminUi.maskSecret(value)` → `••••abcd`।
 - সব লেখা `t('key')` দিয়ে, `locales/bn.json` আর `locales/en.json` দুটোতেই key।
+  পেজের স্ক্রিপ্টের লেখা `ajs_*` কী — লেআউট `#admin-js-i18n`-এ দেয়, স্ক্রিপ্টে
+  `AdminUI.t('ajs_x', { n: 3 })`। তারিখ/সংখ্যা ইউজারের ভাষায় (`en-GB` / `bn-BD`)।
 
 ## কম্পোনেন্ট
 

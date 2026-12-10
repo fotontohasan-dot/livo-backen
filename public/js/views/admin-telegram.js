@@ -3,13 +3,15 @@
 // আনা হয়েছে যাতে CSP-র script-src থেকে unsafe-inline সরানো যায়।
 // এই ব্লকে কোনো সার্ভার-সাইড মান ছিল না, তাই ফাইলটা স্ট্যাটিক।
 
+// লেখা ইউজারের ভাষায় — লেআউটের #admin-js-i18n (AdminUI.t)
+function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
 function tgResult(html, ok) {
   document.getElementById('testResult').innerHTML =
-    '<div class="px-4 py-3 rounded-2xl ' + (ok ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600') + '">' + html + '</div>';
+    '<div class="px-4 py-3 u-r-card ' + (ok ? 'u-bg-success-soft u-success' : 'u-bg-danger-soft u-danger') + '">' + html + '</div>';
 }
 
 async function runTest(sendMessage) {
-  tgResult('<span class="bet420-spinner"></span> টেস্ট চলছে...', true);
+  tgResult('<span class="bet420-spinner"></span> ' + T('ajs_tg_testing'), true);
   try {
     const res = await fetch('/admin/telegram/test', {
       method: 'POST',
@@ -18,17 +20,17 @@ async function runTest(sendMessage) {
     });
     const data = await res.json();
     if (data.success) {
-      tgResult('<i class="fas fa-check-circle"></i> কানেকশন ঠিক আছে' + (data.botUsername ? ' — ' + data.botUsername : '') + (data.messageSent ? ' (টেস্ট মেসেজ পাঠানো হয়েছে)' : ''), true);
+      tgResult('<i class="fas fa-check-circle"></i> ' + T('ajs_tg_ok') + (data.botUsername ? ' — ' + data.botUsername : '') + (data.messageSent ? ' (' + T('ajs_tg_msg_sent') + ')' : ''), true);
     } else {
-      tgResult('<i class="fas fa-circle-exclamation"></i> ' + (data.error || 'টেস্ট ব্যর্থ'), false);
+      tgResult('<i class="fas fa-circle-exclamation"></i> ' + (data.error || T('ajs_tg_test_failed')), false);
     }
   } catch (e) {
-    tgResult('<i class="fas fa-circle-exclamation"></i> রিকোয়েস্ট ব্যর্থ: ' + e.message, false);
+    tgResult('<i class="fas fa-circle-exclamation"></i> ' + T('ajs_request_failed') + ': ' + e.message, false);
   }
 }
 
 async function sendTest(category) {
-  tgResult('<span class="bet420-spinner"></span> নোটিফিকেশন পাঠানো হচ্ছে...', true);
+  tgResult('<span class="bet420-spinner"></span> ' + T('ajs_tg_sending'), true);
   try {
     const res = await fetch('/admin/telegram/test-notification', {
       method: 'POST',
@@ -36,9 +38,9 @@ async function sendTest(category) {
       body: JSON.stringify({ category: category })
     });
     const data = await res.json();
-    tgResult((data.success ? '<i class="fas fa-check-circle"></i> ' + data.message : '<i class="fas fa-circle-exclamation"></i> ' + (data.error || 'পাঠানো যায়নি')), !!data.success);
+    tgResult((data.success ? '<i class="fas fa-check-circle"></i> ' + data.message : '<i class="fas fa-circle-exclamation"></i> ' + (data.error || T('ajs_send_failed'))), !!data.success);
   } catch (e) {
-    tgResult('<i class="fas fa-circle-exclamation"></i> রিকোয়েস্ট ব্যর্থ: ' + e.message, false);
+    tgResult('<i class="fas fa-circle-exclamation"></i> ' + T('ajs_request_failed') + ': ' + e.message, false);
   }
 }
 
