@@ -135,11 +135,13 @@ describe('A2 — লগইন লক-আউট অপব্যবহার ঠ�
 
   // ---------- টেস্ট (3) ----------
   describe('(3) রিসেট: অস্তিত্বশীল ও অনস্তিত্ব অ্যাকাউন্টে অভিন্ন রেসপন্স', () => {
-    // রিসেট পেজ ব্যবহারকারীর নিজের দেওয়া identifier ফেরত দেখায় (ফর্ম ভ্যালু + কোড-পেজ লিংক)।
-    // সেটা ইনপুটের প্রতিধ্বনি, অ্যাকাউন্ট আছে কিনা তার তথ্য নয় — তাই তুলনার আগে মুছে ফেলা হয়।
-    const normalize = (html, echoed) => String(html || '')
-      .split(echoed).join('ID')
-      .split(encodeURIComponent(echoed)).join('ID')
+    // রিসেট পেজ ব্যবহারকারীর নিজের টাইপ করা ইমেইল ফর্ম ও কোড-লিংকে ফিরিয়ে দেখায় (সেটা ইনপুটের
+    // প্রতিধ্বনি, অ্যাকাউন্টের অস্তিত্বের তথ্য নয়)। তাই তুলনার আগে ওই ইমেইল (সরাসরি ও URL-encoded)
+    // একটা প্লেসহোল্ডারে বদলানো হয়; বাকি সব কিছু আগের মতোই হুবহু মিলতে হবে।
+    const normalize = (html, ...emails) => emails.reduce(
+      (acc, e) => acc.split(encodeURIComponent(e)).join('EMAIL').split(e).join('EMAIL'),
+      String(html || '')
+    )
       .replace(/(<meta name="csrf-token" content=")[^"]*(")/g, '$1X$2')
       .replace(/(name="_csrf"[^>]*value=")[^"]*(")/g, '$1X$2')
       .replace(/(name="form_rendered_at"[^>]*value=")[^"]*(")/g, '$1X$2')
@@ -152,14 +154,14 @@ describe('A2 — লগইন লক-আউট অপব্যবহার ঠ�
 
     test('স্ট্যাটাস, হেডার ও বডি অভিন্ন', async () => {
       const u = await registerUser({ withEmail: true });
+      const ghostEmail = `nobody-${Date.now()}@lockout.test`;
       const known = await requestReset(fakeIp(), u.email);
-      const unknownEmail = `nobody-${Date.now()}@lockout.test`;
-      const unknown = await requestReset(fakeIp(), unknownEmail);
+      const unknown = await requestReset(fakeIp(), ghostEmail);
 
       expect(known.status).toBe(unknown.status);
       expect(known.headers.location || '').toBe(unknown.headers.location || '');
       expect(known.headers['content-type']).toBe(unknown.headers['content-type']);
-      expect(normalize(known.text, u.email)).toBe(normalize(unknown.text, unknownEmail));
+      expect(normalize(known.text, u.email)).toBe(normalize(unknown.text, ghostEmail));
     });
 
     test('সীমা-ছোঁয়া (৪২৯) রেসপন্সও অভিন্ন — একই IP থেকে ৬ষ্ঠ রিকোয়েস্টে', async () => {
