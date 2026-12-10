@@ -1,55 +1,34 @@
+<%#
+  views/admin/transactions.ejs — সব লেনদেন (/admin/transactions)।
+  ডিপোজিট + উইথড্র অনুরোধ এক তালিকায়: TrxID, ইউজার, ধরন, পরিমাণ (+সবুজ / −লাল), অবস্থা, তারিখ।
+  মোবাইলে প্রতিটা সারি কার্ড (ui/data-table)।
+-%>
 <%
-function fmtDate(d) {
-  const dt = new Date(d);
-  return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-}
-function txnRow(t) {
-  const typeLabel = t.type === 'deposit' ? 'Deposit' : 'Withdrawal';
-  const typeColor = t.type === 'deposit' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700';
-  const amountSign = t.type === 'deposit' ? '+' : '-';
-  const statusLabel = t.status === 'approved' ? 'Success' : t.status === 'rejected' ? 'Rejected' : 'Pending';
-  const statusColor = t.status === 'approved' ? 'bg-emerald-100 text-emerald-700' : t.status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700';
-  return '<tr>' +
-    '<td class="px-6 py-4 font-mono">#TXN' + t.id + '</td>' +
-    '<td class="px-6 py-4">' + t.username + '</td>' +
-    '<td class="px-6 py-4"><span class="' + typeColor + ' px-2 py-0.5 rounded text-xs">' + typeLabel + '</span></td>' +
-    '<td class="px-6 py-4 text-right font-semibold">' + amountSign + '৳' + Number(t.amount).toLocaleString('en-US') + '</td>' +
-    '<td class="px-6 py-4 text-center"><span class="' + statusColor + ' px-3 py-1 rounded-full text-xs font-bold">' + statusLabel + '</span></td>' +
-    '<td class="px-6 py-4 text-sm">' + fmtDate(t.created_at) + '</td>' +
-  '</tr>';
-}
-const rows = (transactions || []).map(txnRow).join('') || '<tr><td colspan="6" class="px-6 py-10 text-center text-slate-500">' + t("atr_no_txn") + '</td></tr>';
-%>
-<%- include('partials/admin-layout', { 
-    title: 'Transactions Log', 
-    active: 'transactions',
-    body: `
-<div class="max-w-7xl mx-auto">
-    <div class="flex justify-between items-center mb-6">
-        <h2 class="text-2xl font-semibold">All Transactions</h2>
-        <p class="text-sm text-slate-500">${t('atr_summary').replace('{n}', total || 0).replace('{page}', page || 1).replace('{pages}', totalPages || 1)}</p>
-    </div>
-    
-    <div class="bg-white rounded-3xl border p-1 overflow-x-auto modern-table">
-        <table class="w-full text-sm">
-            <thead class="bg-slate-50">
-                <tr>
-                    <th class="px-6 py-4 text-left">TXN ID</th>
-                    <th class="px-6 py-4 text-left">User</th>
-                    <th class="px-6 py-4 text-left">Type</th>
-                    <th class="px-6 py-4 text-right">Amount</th>
-                    <th class="px-6 py-4 text-center">Status</th>
-                    <th class="px-6 py-4 text-left">Date</th>
-                </tr>
-            </thead>
-            <tbody class="divide-y">${rows}</tbody>
-        </table>
-    </div>
+  const ui = adminUi;
+  const rows = (transactions || []).map(function (tx) {
+    return Object.assign({}, tx, { signed: tx.type === 'withdraw' ? -Math.abs(Number(tx.amount) || 0) : Math.abs(Number(tx.amount) || 0) });
+  });
+-%>
+<%- include('partials/admin-layout', { part: 'open', pageId: 'transactions', title: t('ap5_all_transactions'), active: 'transactions' }) %>
 
-    <div class="flex justify-center gap-3 mt-6">
-        ${page > 1 ? '<a href="/admin/transactions?page=' + (page - 1) + '" class="px-4 py-2 bg-white border rounded-xl text-sm font-medium">← ' + t("ash_prev_page") + '</a>' : ''}
-        ${page < totalPages ? '<a href="/admin/transactions?page=' + (page + 1) + '" class="px-4 py-2 bg-white border rounded-xl text-sm font-medium">' + t("ash_next_page") + ' →</a>' : ''}
-    </div>
-</div>
-` 
-}) %>
+<%- include('partials/ui/data-table', {
+      dtId: 'txn-table', dtCaption: t('ap5_all_transactions'), dtRows: rows, dtSearch: { placeholder: t('atr_search') }, dtSticky: false,
+      dtChips: [{ label: t('adash_type_deposit'), value: 'deposit' }, { label: t('adash_type_withdraw'), value: 'withdraw' }],
+      dtChipKey: 'type', dtRowAttrs: null,
+      dtPager: { page: page, total: totalPages, base: '/admin/transactions', query: {} },
+      dtFootHtml: ui.escapeHtml(t('atr_summary').replace('{n}', ui.formatNumber(total || 0, 0)).replace('{page}', page || 1).replace('{pages}', totalPages || 1)),
+      dtEmpty: { icon: 'fa-receipt', title: t('atr_no_txn'), text: null },
+      dtColumns: [
+        { key: 'transaction_id', label: t('ap5_txn_id'), type: 'trx' },
+        { key: 'username', label: t('ap5_user'), primary: true, sortable: true, render: function (tx) {
+            return tx.user_id ? '<a class="u-strong" href="/admin/users/' + Number(tx.user_id) + '">' + ui.escapeHtml(tx.username || ('#' + tx.user_id)) + '</a>' : ui.escapeHtml(tx.username || '—'); } },
+        { key: 'type', label: t('ap5_type'), render: function (tx) {
+            return tx.type === 'withdraw'
+              ? '<span class="ui-badge ui-badge--danger"><i class="fas fa-arrow-up" aria-hidden="true"></i>' + ui.escapeHtml(t('adash_type_withdraw')) + '</span>'
+              : '<span class="ui-badge ui-badge--success"><i class="fas fa-arrow-down" aria-hidden="true"></i>' + ui.escapeHtml(t('adash_type_deposit')) + '</span>'; } },
+        { key: 'signed', label: t('ap5_amount'), type: 'money', align: 'right', sortable: true, dir: 'auto' },
+        { key: 'status', label: t('ap5_status'), type: 'badge' },
+        { key: 'created_at', label: t('ap5_date'), type: 'date', sortable: true }
+      ] }) %>
+
+<%- include('partials/admin-layout', { part: 'close' }) %>

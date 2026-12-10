@@ -4,8 +4,12 @@
 // এই ব্লকে কোনো সার্ভার-সাইড মান ছিল না, তাই ফাইলটা স্ট্যাটিক।
 
 function toggleBackup() {
-            document.getElementById('totpForm').classList.toggle('hidden');
-            document.getElementById('backupForm').classList.toggle('hidden');
+            var totp = document.getElementById('totpForm');
+            var backup = document.getElementById('backupForm');
+            totp.hidden = !totp.hidden;
+            backup.hidden = !backup.hidden;
+            var focus = (backup.hidden ? totp : backup).querySelector('input');
+            if (focus) focus.focus();
         }
         // ৬ ডিজিট হয়ে গেলে অটো-সাবমিট
         const tokenInput = document.querySelector('input[name="token"]');

@@ -13,8 +13,15 @@
               const codes = cfg.codes || [];
               navigator.clipboard.writeText(codes.join('\n')).then(() => {
                   const btn = document.getElementById('copyBtn');
-                  btn.innerHTML = '<i class="fas fa-check"></i> কপি হয়েছে!';
-                  setTimeout(() => { btn.innerHTML = '<i class="fas fa-copy"></i> সব কোড কপি করুন'; }, 2000);
+                  // লেবেল JSON ব্লক থেকে — দুই ভাষাতেই (textContent, তাই HTML নয়)
+                  const label = btn.querySelector('span');
+                  const icon = btn.querySelector('i');
+                  if (label) label.textContent = cfg.copied || '';
+                  if (icon) icon.className = 'fas fa-check';
+                  setTimeout(() => {
+                    if (label) label.textContent = cfg.copyAll || '';
+                    if (icon) icon.className = 'fas fa-copy';
+                  }, 2000);
               });
           }
       

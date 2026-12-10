@@ -12,7 +12,7 @@
     return b.side === 'lay' ? t('abet_side_lay') : t('abet_side_back');
   }
 -%>
-<%- include('partials/admin-layout', { part: 'open', title: t('anav_tab_all_bets'), active: 'bets', legacy: false }) %>
+<%- include('partials/admin-layout', { part: 'open', title: t('anav_tab_all_bets'), active: 'bets' }) %>
 
 <section class="u-grid u-grid--kpi u-mb-5" aria-label="<%= t('abet_summary') %>">
   <%- include('partials/ui/kpi-card', { kpiLabel: t('abet_kpi_ggr'), kpiValue: todayGgr, kpiFormat: 'money', kpiSub: t('abet_kpi_ggr_sub'), kpiIcon: 'fa-chart-line', kpiIconTone: null, kpiDelta: null, kpiSpark: null, kpiHero: true, kpiHref: null, kpiDeltaInvert: false }) %>

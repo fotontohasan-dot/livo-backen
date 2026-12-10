@@ -1,34 +1,13 @@
-<!DOCTYPE html>
-<html lang="<%= locals.lang || 'bn' %>">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="csrf-token" content="<%= locals.csrfToken || '' %>">
-  <title><%= typeof t === 'function' ? t('admin_logout_confirm_title') : 'Logout' %></title>
-  <!-- Tailwind এখন বিল্ড-টাইমে কম্পাইল করা স্ট্যাটিক CSS (npm run build:css)।
-       আগে এখানে cdn.tailwindcss.com ছিল, যা Tailwind-এর ডকুমেন্টেশনেই প্রোডাকশনের
-       জন্য নিষিদ্ধ: ব্রাউজারে JIT কম্পাইলার চালাত (~৪০০KB JS + প্রতি লোডে কম্পাইল),
-       CDN ডাউন হলে স্টাইল ভেঙে যেত, আর CSP-তে বাইরের স্ক্রিপ্ট-সোর্স অনুমোদন করাত। -->
-  <link rel="stylesheet" href="/css/tailwind.css?v=<%= locals.assetVersion || 'dev' %>">
-</head>
-<body class="bg-[#0f172a] text-slate-200 min-h-screen flex items-center justify-center p-6">
-  <div class="w-full max-w-sm bg-[#1e293b] border border-[#334155] rounded-xl p-6 text-center">
-    <h1 class="text-lg font-semibold mb-2">
-      <%= typeof t === 'function' ? t('admin_logout_confirm_title') : 'Logout' %>
-    </h1>
-    <p class="text-sm text-slate-500 mb-5">
-      <%= typeof t === 'function' ? t('admin_logout_confirm_body') : 'Are you sure you want to log out?' %>
-    </p>
-    <form method="POST" action="/admin/logout">
-      <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
-      <button type="submit"
-        class="w-full px-4 py-2.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm font-medium">
-        <%= typeof t === 'function' ? t('admin_logout_confirm_button') : 'Log out' %>
-      </button>
-    </form>
-    <a href="/admin" class="inline-block mt-3 text-sm text-slate-500 hover:text-slate-200">
-      <%= typeof t === 'function' ? t('common_cancel') : 'Cancel' %>
-    </a>
-  </div>
-</body>
-</html>
+<%#
+  views/admin/logout-confirm.ejs — GET /admin/logout-এ দেখানো নিশ্চিতকরণ (লগআউট শুধু POST + CSRF)।
+-%>
+<%- include('partials/auth-shell', { part: 'open', authTitle: t('admin_logout_confirm_title'), authIcon: 'fa-right-from-bracket', authTone: 'danger',
+      authHeading: t('admin_logout_confirm_title'), authText: t('admin_logout_confirm_body') }) %>
+
+      <form method="POST" action="/admin/logout" class="adm-auth__form">
+        <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+        <button type="submit" class="ui-btn ui-btn--danger ui-btn--block ui-btn--lg"><%= t('admin_logout_confirm_button') %></button>
+      </form>
+      <a href="/admin" class="ui-btn ui-btn--ghost ui-btn--block"><%= t('common_cancel') %></a>
+
+<%- include('partials/auth-shell', { part: 'close' }) %>

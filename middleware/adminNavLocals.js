@@ -24,6 +24,11 @@ const enDict = require('../locales/en.json');
 const tBn = (k) => bnDict[k] || k;
 const tEn = (k) => enDict[k] || k;
 
+// পেজের স্ক্রিপ্টের লেখা (টোস্ট, নিশ্চিতকরণ, লোডিং…) — `ajs_` কী-গুলো লেআউটের
+// <script type="application/json" id="admin-js-i18n">-এ যায়, স্ক্রিপ্ট পড়ে AdminUI.t('ajs_…') দিয়ে।
+const pickJs = (dict) => Object.keys(dict).reduce((acc, k) => { if (k.indexOf('ajs_') === 0) acc[k] = dict[k]; return acc; }, {});
+const JS_LABELS = { bn: pickJs(bnDict), en: pickJs(enDict) };
+
 function buildLocals(req, res, isSuperAdmin, permissions) {
   const t = typeof res.locals.t === 'function' ? res.locals.t : (k) => k;
   const nav = isSuperAdmin === null ? adminNav.NAV : adminNav.navFor(isSuperAdmin, permissions);
@@ -32,6 +37,7 @@ function buildLocals(req, res, isSuperAdmin, permissions) {
   // দরকার হলে active key দিয়ে আবার চেষ্টা করে (adminResolve)।
   const resolveFor = (activeKey) => adminNav.resolve(nav, fullPath, req.query || {}, activeKey);
 
+  res.locals.adminJsLabels = JS_LABELS[res.locals.lang === 'en' ? 'en' : 'bn'];
   res.locals.adminNav = nav;
   res.locals.adminFullPath = fullPath;
   res.locals.adminIsSuperAdmin = !!isSuperAdmin;

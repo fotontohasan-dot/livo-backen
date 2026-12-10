@@ -8,13 +8,13 @@ function esc(s) {
     .replace(/'/g, '&#39;');
 }
 function ticketListItem(ticket) {
-  return '<div class="px-4 py-3.5 mx-1 mb-1 rounded-2xl cursor-pointer border border-transparent hover:bg-slate-50" data-ticket-id="' + Number(ticket.userId) + '" id="ticket-item-' + Number(ticket.userId) + '">' +
+  return '<div class="px-4 py-3.5 mx-1 mb-1 u-r-card cursor-pointer border border-transparent u-hover-bg" data-ticket-id="' + Number(ticket.userId) + '" id="ticket-item-' + Number(ticket.userId) + '">' +
     '<div class="flex justify-between"><div class="font-semibold text-sm">' + esc(ticket.username) + '</div>' +
-    '<div class="text-[10px] px-2 py-0.5 rounded ' + (ticket.status === 'Open' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700') + '">' + esc(ticket.status) + '</div></div>' +
-    '<div class="text-xs text-slate-500 mt-1 line-clamp-1">' + esc(String(ticket.lastMessage || '').slice(0, 60)) + '</div>' +
+    '<div class="text-[10px] px-2 py-0.5 rounded ' + (ticket.status === 'Open' ? 'u-bg-warning-soft u-warning' : 'u-bg-success-soft u-success') + '">' + esc(ticket.status) + '</div></div>' +
+    '<div class="text-xs u-text-2 mt-1 line-clamp-1">' + esc(String(ticket.lastMessage || '').slice(0, 60)) + '</div>' +
   '</div>';
 }
-const ticketsHtml = (tickets || []).map(ticketListItem).join('') || '<div class="text-center text-slate-500 py-10 text-sm">' + t("asu_no_tickets") + '</div>';
+const ticketsHtml = (tickets || []).map(ticketListItem).join('') || '<div class="text-center u-text-2 py-10 text-sm">' + t("asu_no_tickets") + '</div>';
 // টিকেট লিস্টে এখন আর প্রতিটার পূর্ণ মেসেজ থ্রেড এমবেড করা হয় না (মেমোরি/পেজ-লোড খরচ কমাতে) —
 // শুধু userId/username/lastMessage/status; আসল মেসেজ থ্রেড ক্লিক করলে on-demand fetch হয়।
 const ticketsData = JSON.stringify((tickets || []).map(ticket => ({ userId: ticket.userId, username: ticket.username, status: ticket.status }))).replace(/</g, '\\u003c');
@@ -22,46 +22,46 @@ const curPage = typeof page !== 'undefined' ? page : 1;
 const curTotalPages = typeof totalPages !== 'undefined' ? totalPages : 1;
 const curSearch = typeof search !== 'undefined' ? search : '';
 %>
-<%- include('partials/admin-layout', { 
-    title: 'Support Tickets', 
+<%- include('partials/admin-layout', { pageId: 'support', 
+    title: t('ap5_support_tickets'), 
     active: 'support',
     body: `
 <div class="max-w-7xl mx-auto">
     <div class="flex justify-between mb-6">
         <div>
-            <h2 class="text-2xl font-semibold">Support Tickets</h2>
-            <p class="text-sm text-slate-600">${openCount || 0} open tickets · ${t('asu_total_tickets').replace('{n}', total || 0)}</p>
+            <h2 class="text-2xl font-semibold">${t('ap5_support_tickets')}</h2>
+            <p class="text-sm u-text-2">${openCount || 0} open tickets · ${t('asu_total_tickets').replace('{n}', total || 0)}</p>
         </div>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div class="lg:col-span-5 bg-white rounded-3xl border border-slate-100 p-1">
+        <div class="ui-card lg:col-span-5 p-1">
             <form method="GET" action="/admin/support" class="p-4">
-                <input type="text" name="search" value="${esc(curSearch)}" placeholder="${t('asu_search')}" class="w-full border px-4 py-2.5 rounded-2xl text-sm mb-4" data-filter-tickets>
+                <input type="text" name="search" value="${esc(curSearch)}" placeholder="${t('asu_search')}" class="ui-input w-full mb-4" data-filter-tickets>
             </form>
             <div id="ticketsList" class="max-h-[520px] overflow-auto px-2">${ticketsHtml}</div>
-            <div class="flex items-center justify-center gap-2 py-3 border-t border-slate-100 text-xs">
-                ${curPage > 1 ? `<a class="px-3 py-1.5 rounded-xl bg-slate-100" href="/admin/support?page=${curPage - 1}&search=${encodeURIComponent(curSearch)}">← ${t('asu_prev')}</a>` : ''}
-                <span class="text-slate-500">${t('ash_page_x_y').replace('{page}', curPage).replace('{pages}', curTotalPages)}</span>
-                ${curPage < curTotalPages ? `<a class="px-3 py-1.5 rounded-xl bg-slate-100" href="/admin/support?page=${curPage + 1}&search=${encodeURIComponent(curSearch)}">${t('asu_next')} →</a>` : ''}
+            <div class="flex items-center justify-center gap-2 py-3 border-t u-border text-xs">
+                ${curPage > 1 ? `<a class="ui-btn ui-btn--secondary ui-btn--sm" href="/admin/support?page=${curPage - 1}&search=${encodeURIComponent(curSearch)}">← ${t('asu_prev')}</a>` : ''}
+                <span class="u-text-2">${t('ash_page_x_y').replace('{page}', curPage).replace('{pages}', curTotalPages)}</span>
+                ${curPage < curTotalPages ? `<a class="ui-btn ui-btn--secondary ui-btn--sm" href="/admin/support?page=${curPage + 1}&search=${encodeURIComponent(curSearch)}">${t('asu_next')} →</a>` : ''}
             </div>
         </div>
 
-        <div class="lg:col-span-7 bg-white rounded-3xl border border-slate-100 flex flex-col h-[580px]">
+        <div class="ui-card lg:col-span-7 flex flex-col h-[580px]">
             <div id="chatHeader" class="px-6 py-4 border-b flex items-center justify-between">
                 <div class="flex items-center gap-3">
-                    <div class="w-9 h-9 bg-slate-200 rounded-2xl flex-shrink-0"></div>
+                    <div class="w-9 h-9 u-bg-elevated u-r-card flex-shrink-0"></div>
                     <div>
                         <div id="chatUserName" class="font-semibold">${t('asu_pick_ticket')}</div>
-                        <div id="chatUserId" class="text-xs text-slate-500"></div>
+                        <div id="chatUserId" class="text-xs u-text-2"></div>
                     </div>
                 </div>
-                <button data-support-action="resolve" class="text-xs px-4 py-1.5 bg-emerald-100 text-emerald-700 rounded-2xl font-bold">Mark as Resolved</button>
+                <button data-support-action="resolve" class="ui-btn ui-btn--soft-success ui-btn--sm">${t('ap5_mark_as_resolved')}</button>
             </div>
-            <div id="chatMessages" class="flex-1 p-6 overflow-auto space-y-4 text-sm bg-slate-50"></div>
+            <div id="chatMessages" class="flex-1 p-6 overflow-auto space-y-4 text-sm u-bg-subtle"></div>
             <div class="p-4 border-t flex gap-2">
-                <input id="replyInput" type="text" placeholder="Type your reply..." class="flex-1 border rounded-2xl px-5 py-3 text-sm">
-                <button data-support-action="reply" class="px-6 bg-blue-600 text-white rounded-2xl font-semibold">Send</button>
+                <input id="replyInput" type="text" placeholder="${t('ap5_type_your_reply')}" class="ui-input flex-1">
+                <button data-support-action="reply" class="ui-btn ui-btn--primary">${t('ap5_send')}</button>
             </div>
         </div>
     </div>
