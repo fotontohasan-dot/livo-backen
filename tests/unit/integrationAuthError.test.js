@@ -110,6 +110,8 @@ describe('Integrations Status ভিউ', () => {
     lastSuccessAt: null, lastErrorAt: null, lastError: null, breaker: { web: null, worker: null },
     suspend: { suspendable: true, suspended: false, suspendCount: 0 } };
   const render = (integration) => ejs.renderFile(view, {
+    // অ্যাপ সব টেমপ্লেটে app.locals.adminUi দেয় (লেআউটের সাইডবার এটা লাগে)
+    adminUi: require('../../utils/adminUi'),
     report: { integrations: [integration], processes: [] }, canManage: false, user: { id: 1, username: 'a' },
     t: (k) => k, layout: false, cspNonce: 'n', jsonScriptSafe: (v) => JSON.stringify(v === undefined ? null : v), csrfToken: 'c',
     currentUser: { id: 1, username: 'a', role: 'admin' }, lang: 'en', locale: 'en', assetVersion: 'x', permissions: [],
