@@ -14,157 +14,146 @@ const CATEGORY_LABELS = {
 
 function riskBadge(level) {
   const map = {
-    critical: 'bg-red-600 text-white',
-    high: 'bg-red-100 text-red-700',
-    medium: 'bg-amber-100 text-amber-700',
-    low: 'bg-slate-100 text-slate-600'
+    critical: 'u-bg-danger-soft u-danger',
+    high: 'u-bg-danger-soft u-danger',
+    medium: 'u-bg-warning-soft u-warning',
+    low: 'u-bg-elevated u-text-2'
   };
   return '<span class="px-2.5 py-1 text-xs font-bold rounded-full ' + (map[level] || map.low) + '">' + escapeHtml((level || '').toUpperCase()) + '</span>';
 }
 function statusBadge(status) {
   return status === 'failure'
-    ? '<span class="px-2 py-0.5 text-xs font-bold rounded bg-red-50 text-red-600 border border-red-200">FAILURE</span>'
-    : '<span class="px-2 py-0.5 text-xs font-bold rounded bg-emerald-50 text-emerald-600 border border-emerald-200">SUCCESS</span>';
+    ? '<span class="px-2 py-0.5 text-xs font-bold rounded u-bg-danger-soft u-danger border u-border-danger">FAILURE</span>'
+    : '<span class="px-2 py-0.5 text-xs font-bold rounded u-bg-success-soft u-success border u-border-success">SUCCESS</span>';
 }
 function actorBadge(type) {
-  const map = { admin: 'bg-indigo-50 text-indigo-600 border-indigo-200', user: 'bg-blue-50 text-blue-600 border-blue-200', system: 'bg-slate-50 text-slate-500 border-slate-200' };
+  const map = { admin: 'u-bg-brand-soft u-brand u-border-brand', user: 'u-bg-brand-soft u-brand u-border-brand', system: 'u-bg-subtle u-text-2 u-border' };
   return '<span class="px-2 py-0.5 text-[10px] font-bold rounded border ' + (map[type] || map.system) + '">' + escapeHtml((type || '').toUpperCase()) + '</span>';
 }
 
 function logRow(l) {
-  return '<tr class="hover:bg-slate-50 align-top cursor-pointer" data-log-detail="' + l.id + '">' +
-    '<td class="px-5 py-3 text-xs text-slate-500">#' + l.id + '</td>' +
-    '<td class="px-5 py-3 text-xs text-slate-500 whitespace-nowrap">' + fmtDate(l.created_at) + '</td>' +
-    '<td class="px-5 py-3">' + actorBadge(l.actor_type) + '<div class="text-xs text-slate-600 mt-1">' + escapeHtml(l.actor_username || '-') + '</div></td>' +
-    '<td class="px-5 py-3 text-sm font-semibold text-slate-700">' + escapeHtml(l.action) + '</td>' +
-    '<td class="px-5 py-3"><span class="px-2 py-0.5 text-xs font-medium rounded bg-slate-100 text-slate-600">' + escapeHtml(CATEGORY_LABELS[l.category] || l.category) + '</span></td>' +
-    '<td class="px-5 py-3">' + statusBadge(l.status) + '</td>' +
-    '<td class="px-5 py-3">' + riskBadge(l.risk_level) + '</td>' +
-    '<td class="px-5 py-3 text-xs font-mono text-slate-500">' + escapeHtml(l.ip_address || '-') + '</td>' +
-    '<td class="px-5 py-3 text-xs text-slate-500">' + escapeHtml(l.location || '-') + '</td>' +
+  return '<tr class="align-top" data-log-detail="' + l.id + '">' +
+    '<td class="is-muted">#' + l.id + '</td>' +
+    '<td class="whitespace-nowrap is-muted is-nowrap">' + fmtDate(l.created_at) + '</td>' +
+    '<td class="">' + actorBadge(l.actor_type) + '<div class="text-xs u-text-2 mt-1">' + escapeHtml(l.actor_username || '-') + '</div></td>' +
+    '<td class="u-strong">' + escapeHtml(l.action) + '</td>' +
+    '<td class=""><span class="px-2 py-0.5 text-xs font-medium rounded u-bg-elevated u-text-2">' + escapeHtml(CATEGORY_LABELS[l.category] || l.category) + '</span></td>' +
+    '<td class="">' + statusBadge(l.status) + '</td>' +
+    '<td class="">' + riskBadge(l.risk_level) + '</td>' +
+    '<td class="font-mono is-muted u-mono">' + escapeHtml(l.ip_address || '-') + '</td>' +
+    '<td class="is-muted">' + escapeHtml(l.location || '-') + '</td>' +
   '</tr>';
 }
-const rows = (logs || []).map(logRow).join('') || '<tr><td colspan="9" class="px-6 py-10 text-center text-slate-500">' + t("aal_no_logs") + '</td></tr>';
+const rows = (logs || []).map(logRow).join('') || '<tr><td colspan="9" class="text-center is-center is-muted">' + t("aal_no_logs") + '</td></tr>';
 const f = filters || {};
 const qs = Object.keys(f).map(k => k + '=' + encodeURIComponent(f[k] || '')).join('&');
 
 const rc = riskCounts || { low: 0, medium: 0, high: 0, critical: 0 };
 const catRows = (categoryCounts || []).map(c =>
-  '<div class="flex justify-between text-sm py-1.5 border-b border-slate-100"><span class="text-slate-600">' + escapeHtml(CATEGORY_LABELS[c.category] || c.category) + '</span><span class="font-semibold text-slate-800">' + c.count + '</span></div>'
-).join('') || '<div class="text-xs text-slate-500 py-2">' + t("aal_no_data") + '</div>';
+  '<div class="flex justify-between text-sm py-1.5 border-b u-border"><span class="u-text-2">' + escapeHtml(CATEGORY_LABELS[c.category] || c.category) + '</span><span class="font-semibold u-text-1">' + c.count + '</span></div>'
+).join('') || '<div class="text-xs u-text-2 py-2">' + t("aal_no_data") + '</div>';
 
 const categoryOptions = (categories || []).map(c => '<option value="' + c + '" ' + (f.category === c ? 'selected' : '') + '>' + (CATEGORY_LABELS[c] || c) + '</option>').join('');
 const riskOptions = (riskLevels || []).map(r => '<option value="' + r + '" ' + (f.riskLevel === r ? 'selected' : '') + '>' + r.toUpperCase() + '</option>').join('');
 %>
-<%- include('partials/admin-layout', {
-    title: 'Audit Log Dashboard',
+<%- include('partials/admin-layout', { pageId: 'audit-logs',
+    title: t('ap5_audit_log_dashboard'),
     active: 'audit-logs',
     body: `
-<style nonce="${cspNonce}">
-  /* Inline style attributes migrated to classes (CSP style-src-attr
-     hardening). Class selectors are repeated so the generated rules keep
-     the specificity the inline declarations had, without !important —
-     JS-set element.style still wins. */
-  .rv1-1.rv1-1.rv1-1 { background:#fff; border-radius:20px; max-width:640px; width:100%; max-height:85vh; overflow-y:auto; padding:0; }
-  .rv1-2.rv1-2.rv1-2 { display:flex; justify-content:space-between; align-items:center; padding:20px 24px; border-bottom:1px solid #f1f5f9; }
-  .rv1-3.rv1-3.rv1-3 { font-weight:700; font-size:16px; color:#1e293b; margin:0; }
-  .rv1-4.rv1-4.rv1-4 { color:#6366f1; margin-right:8px; }
-  .rv1-5.rv1-5.rv1-5 { background:none; border:none; font-size:18px; color:#94a3b8; cursor:pointer; }
-  .rv1-6.rv1-6.rv1-6 { padding:24px; font-size:13px; color:#334155; }
-</style>
 
 <div class="max-w-7xl mx-auto space-y-6">
     <div class="flex items-center justify-between flex-wrap gap-3">
         <div>
-            <h1 class="text-2xl font-semibold text-slate-900">Audit Log Dashboard</h1>
-            <p class="text-slate-500 mt-1 text-sm">${t('aal_subtitle').replace('{n}', total || 0)}</p>
+            <p class="u-text-2 mt-1 text-sm">${t('aal_subtitle').replace('{n}', total || 0)}</p>
         </div>
         <div class="flex gap-2">
-            <a href="/admin/audit-logs/export.csv?${qs}" class="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl text-sm font-semibold"><i class="fas fa-file-csv mr-1"></i>CSV</a>
-            <a href="/admin/audit-logs/export.xlsx?${qs}" class="px-4 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-2xl text-sm font-semibold"><i class="fas fa-file-excel mr-1"></i>Excel</a>
+            <a href="/admin/audit-logs/export.csv?${qs}" class="ui-btn ui-btn--soft-success"><i class="fas fa-file-csv mr-1"></i>CSV</a>
+            <a href="/admin/audit-logs/export.xlsx?${qs}" class="ui-btn ui-btn--primary"><i class="fas fa-file-excel mr-1"></i>Excel</a>
         </div>
     </div>
 
     <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Low Risk</div><div class="text-2xl font-bold text-slate-600 mt-1">${rc.low || 0}</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Medium Risk</div><div class="text-2xl font-bold text-amber-600 mt-1">${rc.medium || 0}</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">High Risk</div><div class="text-2xl font-bold text-red-600 mt-1">${rc.high || 0}</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Critical</div><div class="text-2xl font-bold text-red-700 mt-1">${rc.critical || 0}</div></div>
+        <div class="ui-card p-5"><div class="text-xs u-text-2 uppercase font-medium">${t('ap5_low_risk')}</div><div class="text-2xl font-bold u-text-2 mt-1">${rc.low || 0}</div></div>
+        <div class="ui-card p-5"><div class="text-xs u-text-2 uppercase font-medium">${t('ap5_medium_risk')}</div><div class="text-2xl font-bold u-warning mt-1">${rc.medium || 0}</div></div>
+        <div class="ui-card p-5"><div class="text-xs u-text-2 uppercase font-medium">${t('ap5_high_risk')}</div><div class="text-2xl font-bold u-danger mt-1">${rc.high || 0}</div></div>
+        <div class="ui-card p-5"><div class="text-xs u-text-2 uppercase font-medium">${t('ap5_critical')}</div><div class="text-2xl font-bold u-danger mt-1">${rc.critical || 0}</div></div>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
-        <div class="lg:col-span-1 bg-white rounded-3xl border border-slate-100 p-6 h-fit">
-            <h3 class="font-semibold text-slate-800 mb-2 text-sm"><i class="fas fa-chart-simple text-indigo-500 mr-2"></i>Category Breakdown</h3>
+        <div class="ui-card lg:col-span-1 p-6 h-fit">
+            <h3 class="font-semibold u-text-1 mb-2 text-sm"><i class="fas fa-chart-simple u-brand mr-2"></i>${t('ap5_category_breakdown')}</h3>
             ${catRows}
         </div>
 
         <div class="lg:col-span-3 space-y-4">
-            <form method="GET" action="/admin/audit-logs" class="bg-white rounded-3xl border border-slate-100 p-5 flex flex-wrap gap-3">
-                <input type="text" name="q" value="${escapeHtml(f.q)}" placeholder="${t('aal_search')}" class="flex-1 min-w-[200px] border border-slate-200 px-4 py-2.5 rounded-2xl text-sm">
-                <select name="actorType" class="border border-slate-200 px-4 py-2.5 rounded-2xl text-sm">
+            <form method="GET" action="/admin/audit-logs" class="ui-card p-5 flex flex-wrap gap-3">
+                <input type="text" name="q" value="${escapeHtml(f.q)}" placeholder="${t('aal_search')}" class="ui-input flex-1 min-w-[200px]">
+                <select name="actorType" class="ui-select">
                     <option value="">${t('aal_all_actor')}</option>
-                    <option value="user" ${f.actorType === 'user' ? 'selected' : ''}>User</option>
+                    <option value="user" ${f.actorType === 'user' ? 'selected' : ''}>${t('ap5_user')}</option>
                     <option value="admin" ${f.actorType === 'admin' ? 'selected' : ''}>Admin</option>
-                    <option value="system" ${f.actorType === 'system' ? 'selected' : ''}>System</option>
+                    <option value="system" ${f.actorType === 'system' ? 'selected' : ''}>${t('ap5_system')}</option>
                 </select>
-                <select name="category" class="border border-slate-200 px-4 py-2.5 rounded-2xl text-sm">
+                <select name="category" class="ui-select">
                     <option value="">${t('aal_all_category')}</option>
                     ${categoryOptions}
                 </select>
-                <select name="status" class="border border-slate-200 px-4 py-2.5 rounded-2xl text-sm">
+                <select name="status" class="ui-select">
                     <option value="">${t('aal_all_status')}</option>
-                    <option value="success" ${f.status === 'success' ? 'selected' : ''}>Success</option>
-                    <option value="failure" ${f.status === 'failure' ? 'selected' : ''}>Failure</option>
+                    <option value="success" ${f.status === 'success' ? 'selected' : ''}>${t('ap5_success')}</option>
+                    <option value="failure" ${f.status === 'failure' ? 'selected' : ''}>${t('ap5_failure')}</option>
                 </select>
-                <select name="riskLevel" class="border border-slate-200 px-4 py-2.5 rounded-2xl text-sm">
+                <select name="riskLevel" class="ui-select">
                     <option value="">${t('aal_all_risk')}</option>
                     ${riskOptions}
                 </select>
-                <input type="text" name="action" value="${escapeHtml(f.action)}" placeholder="${t('aal_action_type')}" class="w-40 border border-slate-200 px-4 py-2.5 rounded-2xl text-sm">
-                <input type="date" name="from" value="${escapeHtml(f.from || '')}" class="border border-slate-200 px-4 py-2.5 rounded-2xl text-sm">
-                <input type="date" name="to" value="${escapeHtml(f.to || '')}" class="border border-slate-200 px-4 py-2.5 rounded-2xl text-sm">
-                <button type="submit" class="px-6 py-2.5 bg-blue-600 text-white rounded-2xl text-sm font-semibold">${t('aal_filter')}</button>
-                ${(f.q || f.actorType || f.category || f.status || f.riskLevel || f.action || f.from || f.to) ? '<a href="/admin/audit-logs" class="px-4 py-2.5 bg-slate-100 text-slate-600 rounded-2xl text-sm font-medium">' + t("aal_reset") + '</a>' : ''}
+                <input type="text" name="action" value="${escapeHtml(f.action)}" placeholder="${t('aal_action_type')}" class="ui-input w-40">
+                <input type="date" name="from" value="${escapeHtml(f.from || '')}" class="ui-input">
+                <input type="date" name="to" value="${escapeHtml(f.to || '')}" class="ui-input">
+                <button type="submit" class="ui-btn ui-btn--primary">${t('aal_filter')}</button>
+                ${(f.q || f.actorType || f.category || f.status || f.riskLevel || f.action || f.from || f.to) ? '<a href="/admin/audit-logs" class="ui-btn ui-btn--secondary">' + t("aal_reset") + '</a>' : ''}
             </form>
 
-            <div class="bg-white rounded-3xl border border-slate-100 overflow-x-auto modern-table">
-                <table class="w-full text-sm">
-                    <thead class="bg-slate-50">
+            <div class="ui-card overflow-x-auto">
+                <table class="ui-table ui-table--cards">
+                    <thead class="">
                         <tr>
-                            <th class="px-5 py-3 text-left font-medium text-slate-500 uppercase text-xs">ID</th>
-                            <th class="px-5 py-3 text-left font-medium text-slate-500 uppercase text-xs">Time</th>
-                            <th class="px-5 py-3 text-left font-medium text-slate-500 uppercase text-xs">Actor</th>
-                            <th class="px-5 py-3 text-left font-medium text-slate-500 uppercase text-xs">Action</th>
-                            <th class="px-5 py-3 text-left font-medium text-slate-500 uppercase text-xs">Category</th>
-                            <th class="px-5 py-3 text-left font-medium text-slate-500 uppercase text-xs">Status</th>
-                            <th class="px-5 py-3 text-left font-medium text-slate-500 uppercase text-xs">Risk</th>
-                            <th class="px-5 py-3 text-left font-medium text-slate-500 uppercase text-xs">IP</th>
-                            <th class="px-5 py-3 text-left font-medium text-slate-500 uppercase text-xs">Location</th>
+                            <th class="text-left is-muted">ID</th>
+                            <th class="text-left is-muted">${t('ap5_time')}</th>
+                            <th class="text-left is-muted">${t('ap5_actor')}</th>
+                            <th class="text-left is-muted">${t('ap5_action')}</th>
+                            <th class="text-left is-muted">${t('ap5_category')}</th>
+                            <th class="text-left is-muted">${t('ap5_status')}</th>
+                            <th class="text-left is-muted">${t('ap5_risk')}</th>
+                            <th class="text-left is-muted">IP</th>
+                            <th class="text-left is-muted">${t('ap5_location')}</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-100">${rows}</tbody>
+                    <tbody class="divide-y u-divide">${rows}</tbody>
                 </table>
             </div>
 
             <div class="flex justify-center gap-3">
-                ${page > 1 ? '<a href="/admin/audit-logs?page=' + (page - 1) + '&' + qs + '" class="px-4 py-2 bg-white border rounded-xl text-sm font-medium">← ' + t("aal_prev_page") + '</a>' : ''}
-                <span class="px-4 py-2 text-sm text-slate-500">${t('aal_page_x_y').replace('{page}', page).replace('{pages}', totalPages)}</span>
-                ${page < totalPages ? '<a href="/admin/audit-logs?page=' + (page + 1) + '&' + qs + '" class="px-4 py-2 bg-white border rounded-xl text-sm font-medium">' + t("aal_next_page") + ' →</a>' : ''}
+                ${page > 1 ? '<a href="/admin/audit-logs?page=' + (page - 1) + '&' + qs + '" class="ui-btn ui-btn--secondary">← ' + t("aal_prev_page") + '</a>' : ''}
+                <span class="px-4 py-2 text-sm u-text-2">${t('aal_page_x_y').replace('{page}', page).replace('{pages}', totalPages)}</span>
+                ${page < totalPages ? '<a href="/admin/audit-logs?page=' + (page + 1) + '&' + qs + '" class="ui-btn ui-btn--secondary">' + t("aal_next_page") + ' →</a>' : ''}
             </div>
         </div>
     </div>
 </div>
 
-<!-- Log Details Modal -->
-<div id="auditLogModalOverlay" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.5); z-index:9999; align-items:center; justify-content:center; padding:20px;">
-    <div class="rv1-1">
-        <div class="rv1-2">
-            <h3 class="rv1-3"><i class="fas fa-circle-info rv1-4"></i>Audit Log Details</h3>
-            <button class="rv1-5" data-log-close>&times;</button>
-        </div>
-        <div class="rv1-6" id="auditLogModalBody">${t('aal_loading')}</div>
+<!-- লগের বিস্তারিত — ডিজাইন সিস্টেমের মডাল (AdminUI.open/close) -->
+<div class="ui-modal-overlay" id="auditLogModalOverlay" data-ui-modal hidden>
+  <div class="ui-modal ui-modal--wide" role="dialog" aria-modal="true" role="dialog" aria-modal="true" aria-labelledby="auditLogModalTitle">
+    <div class="ui-modal__head">
+      <span class="ui-modal__icon" aria-hidden="true"><i class="fas fa-circle-info"></i></span>
+      <div class="u-grow"><h2 class="ui-modal__title" id="auditLogModalTitle">${t('aal_detail_title')}</h2></div>
+      <button type="button" class="ui-modal__close" data-ui-modal-close aria-label="${t('aui_close')}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
     </div>
+    <div class="ui-modal__body" id="auditLogModalBody">${t('aal_loading')}</div>
+  </div>
 </div>
+<script type="application/json" id="audit-i18n">${jsonScriptSafe({ loading: t('aal_loading'), failed: t('aal_load_failed'), details: t('aal_details') })}</script>
 <script src="/js/views/admin-audit-logs.js"></script>
 `
 }) %>

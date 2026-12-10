@@ -60,10 +60,10 @@
     if (!form || !stage || !box) return;
     stage.style.setProperty('--pp-overlay', String((parseInt(val('overlayOpacity'), 10) || 0) / 100));
     box.style.setProperty('--pp-maxw', (parseInt(val('maxWidthPx'), 10) || 480) + 'px');
-    box.style.setProperty('--pp-bg', val('frameBg') || '#ffffff');
+    box.style.setProperty('--pp-bg', val('frameBg') || 'rgb(255, 255, 255)');
     box.style.setProperty('--pp-radius', (parseInt(val('radiusPx'), 10) || 0) + 'px');
     box.style.setProperty('--pp-bw', (parseInt(val('borderWidthPx'), 10) || 0) + 'px');
-    box.style.setProperty('--pp-bc', val('borderColor') || '#ffffff');
+    box.style.setProperty('--pp-bc', val('borderColor') || 'rgb(255, 255, 255)');
     box.style.setProperty('--pp-fit', val('imageFit') || 'cover');
     var ratio = ratios[val('shape')];
     if (ratio) {

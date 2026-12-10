@@ -20,7 +20,7 @@
 //    কারণে পৌঁছাত না, routes/adminTelegram.js-এ যে কারণে explained করা আছে)
 //  • rbac.requirePermission('users_ban') — এই পেজ থেকে ব্যান/আনব্যান টগল করার জন্য;
 //    routes/admin.js-এর /users/:id/ban রুট যে permission ব্যবহার করে সেটাই
-//  • CSRF — গ্লোবাল middleware/csrf.js + views/admin/partials/pwa-head.ejs-এর
+//  • CSRF — গ্লোবাল middleware/csrf.js + admin-layout.ejs-এর
 //    অটো-ইনজেকশন স্ক্রিপ্ট (ফর্মে হিডেন _csrf ইনপুট বসিয়ে দেয়), আলাদা কিছু লাগে না
 //  • Audit — ব্যান/আনব্যান টগল admin_logs + audit_logs দুই জায়গাতেই লেখা হয়
 //    (routes/admin.js-এর /users/:id/ban রুটের মতোই ফরম্যাট, যাতে Activity Log/

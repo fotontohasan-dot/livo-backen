@@ -36,6 +36,8 @@ async function makeAdminAgent() {
   return { agent, token, username };
 }
 
+const bn = require('../../locales/bn.json');
+
 describe('Admin Feature Management', () => {
   let admin;
 
@@ -78,15 +80,19 @@ describe('Admin Feature Management', () => {
   test('অ্যাডমিন পেজটি খুলতে পারেন এবং আসল ফিচারগুলো দেখতে পান', async () => {
     const res = await admin.agent.get('/admin/features');
     expect(res.status).toBe(200);
-    expect(res.text).toMatch(/Feature Management/);
+    // শিরোনাম এখন লোকেল থেকে (ডিফল্ট বাংলা) — admin_ff_title
+    expect(res.text).toContain(bn.admin_ff_title);
     expect(res.text).toMatch(/lucky_wheel/);
     expect(res.text).toMatch(/deposit/);
   });
 
-  test('পুরনো /admin/feature-flags পাথ এখনো কাজ করে (ব্যাকওয়ার্ড কম্প্যাটিবল)', async () => {
+  test('পুরনো /admin/feature-flags পাথ এখনো কাজ করে (301 → /admin/features)', async () => {
     const res = await admin.agent.get('/admin/feature-flags');
-    expect(res.status).toBe(200);
-    expect(res.text).toMatch(/Feature Management/);
+    expect(res.status).toBe(301);
+    expect(res.headers.location).toBe('/admin/features');
+    const next = await admin.agent.get(res.headers.location);
+    expect(next.status).toBe(200);
+    expect(next.text).toContain(bn.admin_ff_title);
   });
 
   test('টগল করলে DB-তে persist হয় এবং পরিবর্তন সাথে সাথে কার্যকর হয়', async () => {

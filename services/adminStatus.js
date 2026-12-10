@@ -169,4 +169,24 @@ async function systemStatus(opts) {
   return value;
 }
 
-module.exports = { pendingCounts, notificationFeed, systemStatus, levelOf, worst };
+/**
+ * প্রতিটা গেম প্রোভাইডারের অবস্থা (ড্যাশবোর্ডের সিস্টেম স্ট্রিপ):
+ * চালু → ok, স্থগিত (integration_suspend) → down, সেটআপ বাকি/বন্ধ → warn।
+ */
+async function providerStates() {
+  let registry;
+  try { registry = require('./casinoProviders'); } catch (e) { return []; }
+  const enabled = new Set((registry.getEnabledProviders ? registry.getEnabledProviders() : []).map((a) => a.name));
+  const suspended = new Set();
+  try {
+    const r = await pool.query(`SELECT name FROM integration_suspend WHERE suspended = true`);
+    r.rows.forEach((x) => suspended.add(String(x.name)));
+  } catch (e) { /* টেবিল না থাকলে বাদ */ }
+  return (registry.ADAPTERS || []).map((a) => ({
+    name: a.name,
+    level: suspended.has(a.name) ? 'down' : (enabled.has(a.name) ? 'ok' : 'warn'),
+    state: suspended.has(a.name) ? 'suspended' : (enabled.has(a.name) ? 'live' : 'setup')
+  }));
+}
+
+module.exports = { pendingCounts, notificationFeed, systemStatus, providerStates, levelOf, worst };

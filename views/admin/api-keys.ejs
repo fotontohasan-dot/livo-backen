@@ -1,9 +1,3 @@
-<style nonce="<%= cspNonce %>">
-  /* Runtime-generated markup: these inline styles live in JS strings, so
-     cascade-check cannot see them. Migrated only where no rule in the site
-     CSS can set the same longhand on this tag/class at all. */
-  .js1.js1.js1 { display: inline; }
-</style>
 <%
 function escapeHtml(str) {
   return String(str == null ? '' : str)
@@ -14,79 +8,78 @@ function fmtDate(d) { return d ? new Date(d).toLocaleString('en-US', { year: 'nu
 function keyRow(k) {
   const isExpired = k.expires_at && new Date(k.expires_at) < new Date();
   const statusBadge = !k.enabled
-    ? '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-slate-100 text-slate-500">REVOKED</span>'
+    ? '<span class="ui-badge ui-badge--neutral">REVOKED</span>'
     : isExpired
-      ? '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-amber-100 text-amber-700">EXPIRED</span>'
-      : '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-emerald-100 text-emerald-700">ACTIVE</span>';
-  const scopesHtml = (k.scopes || []).map(s => '<span class="px-2 py-0.5 text-[11px] font-semibold rounded bg-indigo-50 text-indigo-600 border border-indigo-200 mr-1">' + escapeHtml(s) + '</span>').join('');
-  return '<tr class="hover:bg-slate-50 align-top">' +
-    '<td class="px-6 py-4"><div class="font-semibold text-slate-800 text-sm">' + escapeHtml(k.name) + '</div><div class="text-xs text-slate-500 mt-1">' + escapeHtml(k.description || '') + '</div></td>' +
-    '<td class="px-6 py-4">' + scopesHtml + '</td>' +
-    '<td class="px-6 py-4">' + statusBadge + '</td>' +
-    '<td class="px-6 py-4 text-xs text-slate-500">' + (k.last_used ? fmtDate(k.last_used) : t("aak_never_used")) + '</td>' +
-    '<td class="px-6 py-4 text-xs text-slate-500">' + (k.expires_at ? fmtDate(k.expires_at) : t("aak_no_expiry")) + '</td>' +
-    '<td class="px-6 py-4 text-xs text-slate-500">' + escapeHtml(k.created_by_username || 'System') + ' &middot; ' + fmtDate(k.created_at) + '</td>' +
-    '<td class="px-6 py-4 text-center">' +
+      ? '<span class="ui-badge ui-badge--warning">EXPIRED</span>'
+      : '<span class="ui-badge ui-badge--success">ACTIVE</span>';
+  const scopesHtml = (k.scopes || []).map(s => '<span class="px-2 py-0.5 text-[11px] font-semibold rounded u-bg-brand-soft u-brand border u-border-brand mr-1">' + escapeHtml(s) + '</span>').join('');
+  return '<tr class="align-top">' +
+    '<td class=""><div class="font-semibold u-text-1 text-sm">' + escapeHtml(k.name) + '</div><div class="text-xs u-text-2 mt-1">' + escapeHtml(k.description || '') + '</div></td>' +
+    '<td class="">' + scopesHtml + '</td>' +
+    '<td class="">' + statusBadge + '</td>' +
+    '<td class="is-muted">' + (k.last_used ? fmtDate(k.last_used) : t("aak_never_used")) + '</td>' +
+    '<td class="is-muted">' + (k.expires_at ? fmtDate(k.expires_at) : t("aak_no_expiry")) + '</td>' +
+    '<td class="is-muted">' + escapeHtml(k.created_by_username || 'System') + ' &middot; ' + fmtDate(k.created_at) + '</td>' +
+    '<td class="text-center is-center">' +
       '<div class="flex gap-1.5 justify-center">' +
-        '<form class="js1" method="POST" action="/admin/api-keys/' + k.id + '/toggle"><button type="submit" class="px-3 py-1.5 text-xs font-semibold rounded-xl ' + (k.enabled ? 'bg-slate-400 hover:bg-slate-500' : 'bg-emerald-500 hover:bg-emerald-600') + ' text-white">' + (k.enabled ? 'Disable' : 'Enable') + '</button></form>' +
-        (k.enabled ? '<form class="js1" method="POST" action="/admin/api-keys/' + k.id + '/revoke" data-confirm="' + t("aak_revoke_confirm") + '"><button type="submit" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-red-500 hover:bg-red-600 text-white">Revoke</button></form>' : '') +
+        '<form class="js1" method="POST" action="/admin/api-keys/' + k.id + '/toggle"><button type="submit" class="px-3 py-1.5 text-xs font-semibold u-r-ctl ' + (k.enabled ? 'u-bg-elevated u-hover-bg' : 'u-bg-success-soft u-success') + ' u-text-1">' + (k.enabled ? 'Disable' : 'Enable') + '</button></form>' +
+        (k.enabled ? '<form class="js1" method="POST" action="/admin/api-keys/' + k.id + '/revoke" data-confirm="' + t("aak_revoke_confirm") + '"><button type="submit" class="ui-btn ui-btn--soft-danger ui-btn--sm">' + t('ap5_revoke') + '</button></form>' : '') +
       '</div>' +
     '</td>' +
   '</tr>';
 }
-const rows = (keys || []).map(keyRow).join('') || '<tr><td colspan="7" class="px-6 py-10 text-center text-slate-500">' + t("aak_no_keys") + '</td></tr>';
+const rows = (keys || []).map(keyRow).join('') || '<tr><td colspan="7" class="text-center is-center is-muted">' + t("aak_no_keys") + '</td></tr>';
 %>
-<%- include('partials/admin-layout', {
-    title: 'API Key Management',
+<%- include('partials/admin-layout', { pageId: 'api-keys',
+    title: t('ap5_api_key_management'),
     active: 'api-keys',
     body: `
 <div class="max-w-7xl mx-auto space-y-6">
     <div>
-        <h1 class="text-2xl font-semibold text-slate-900">API Key Management</h1>
-        <p class="text-slate-500 mt-1 text-sm">${t('aak_subtitle')}</p>
+        <p class="u-text-2 mt-1 text-sm">${t('aak_subtitle')}</p>
     </div>
 
     ${newKey ? `
-    <div class="bg-emerald-50 border border-emerald-200 rounded-3xl p-6">
-        <h3 class="font-semibold text-emerald-800 mb-2"><i class="fas fa-circle-check mr-2"></i>${t('aak_created')}</h3>
-        <p class="text-sm text-emerald-700 mb-3">⚠️ ${t('aak_once_warning')}</p>
-        <div class="bg-white border border-emerald-300 rounded-2xl px-4 py-3 font-mono text-sm text-slate-800 break-all select-all">${newKey}</div>
+    <div class="u-bg-success-soft border u-border-success u-r-card p-6">
+        <h3 class="font-semibold u-success mb-2"><i class="fas fa-circle-check mr-2"></i>${t('aak_created')}</h3>
+        <p class="text-sm u-success mb-3">⚠️ ${t('aak_once_warning')}</p>
+        <div class="ui-card px-4 py-3 font-mono text-sm break-all select-all">${newKey}</div>
     </div>` : ''}
 
-    <div class="bg-white rounded-3xl border border-slate-100 p-6">
-        <h3 class="font-semibold text-slate-800 mb-4"><i class="fas fa-plus text-blue-500 mr-2"></i>${t('aak_create_new')}</h3>
+    <div class="ui-card p-6">
+        <h3 class="font-semibold u-text-1 mb-4"><i class="fas fa-plus u-brand mr-2"></i>${t('aak_create_new')}</h3>
         <form method="POST" action="/admin/api-keys/create" class="space-y-4">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <input type="text" name="name" required placeholder="${t('aak_name_placeholder')}" class="border border-slate-200 px-4 py-2.5 rounded-2xl text-sm">
-                <input type="number" name="expires_in_days" placeholder="${t('aak_expiry_placeholder')}" class="border border-slate-200 px-4 py-2.5 rounded-2xl text-sm">
+                <input type="text" name="name" required placeholder="${t('aak_name_placeholder')}" class="ui-input">
+                <input type="number" name="expires_in_days" placeholder="${t('aak_expiry_placeholder')}" class="ui-input">
             </div>
-            <textarea name="description" placeholder="${t('aak_desc_placeholder')}" class="w-full border border-slate-200 px-4 py-2.5 rounded-2xl text-sm" rows="2"></textarea>
+            <textarea name="description" placeholder="${t('aak_desc_placeholder')}" class="ui-textarea w-full" rows="2"></textarea>
             <div>
-                <label class="text-xs font-medium text-slate-500 uppercase block mb-2">${t('aak_scopes')}</label>
+                <label class="text-xs font-medium u-text-2 uppercase block mb-2">${t('aak_scopes')}</label>
                 <div class="flex flex-wrap gap-4">
                     <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="scopes" value="read:matches"> read:matches</label>
                     <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="scopes" value="read:leaderboard"> read:leaderboard</label>
                     <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="scopes" value="read:tournaments"> read:tournaments</label>
                 </div>
             </div>
-            <button type="submit" class="px-6 py-2.5 bg-blue-600 text-white rounded-2xl text-sm font-semibold">${t('aak_create')}</button>
+            <button type="submit" class="ui-btn ui-btn--primary">${t('aak_create')}</button>
         </form>
     </div>
 
-    <div class="bg-white rounded-3xl border border-slate-100 overflow-x-auto modern-table">
-        <table class="w-full text-sm">
-            <thead class="bg-slate-50">
+    <div class="ui-card overflow-x-auto">
+        <table class="ui-table ui-table--cards">
+            <thead class="">
                 <tr>
-                    <th class="px-6 py-4 text-left font-medium text-slate-500 uppercase text-xs">Name</th>
-                    <th class="px-6 py-4 text-left font-medium text-slate-500 uppercase text-xs">Scopes</th>
-                    <th class="px-6 py-4 text-left font-medium text-slate-500 uppercase text-xs">Status</th>
-                    <th class="px-6 py-4 text-left font-medium text-slate-500 uppercase text-xs">Last Used</th>
-                    <th class="px-6 py-4 text-left font-medium text-slate-500 uppercase text-xs">Expires</th>
-                    <th class="px-6 py-4 text-left font-medium text-slate-500 uppercase text-xs">Created</th>
-                    <th class="px-6 py-4 text-center font-medium text-slate-500 uppercase text-xs">Actions</th>
+                    <th class="text-left is-muted">${t('ap5_name')}</th>
+                    <th class="text-left is-muted">${t('ap5_scopes')}</th>
+                    <th class="text-left is-muted">${t('ap5_status')}</th>
+                    <th class="text-left is-muted">${t('ap5_last_used')}</th>
+                    <th class="text-left is-muted">${t('ap5_expires')}</th>
+                    <th class="text-left is-muted">${t('ap5_created')}</th>
+                    <th class="text-center is-center is-muted">${t('ap5_actions')}</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-slate-100">${rows}</tbody>
+            <tbody class="divide-y u-divide">${rows}</tbody>
         </table>
     </div>
 </div>

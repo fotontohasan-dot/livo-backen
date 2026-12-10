@@ -1,14 +1,4 @@
-<%- include('./partials/admin-layout', { part: 'open', title: (job.label) + ' — ' + (t('acj_history')), active: 'cron-jobs', pageHeader: { phTitle: job.label + ' — Execution History', phSubtitle: job.description } }) %>
-<style nonce="<%= cspNonce %>">
-  /* Inline style attributes migrated to classes (CSP style-src-attr
-     hardening). Every migrated declaration was proved cascade-equivalent:
-     see tools/cascade-check.js. */
-  .dz44-1 { color: #f59e0b; font-size: 12px; text-decoration: none; display: inline-block; margin-bottom: 12px; }
-  .dz44-2 { overflow-x: auto; }
-  .dz44-3 { font-size: 11px; }
-  .dz44-4 { font-size: 11px; color: var(--text-muted); max-width: 320px; white-space: normal; }
-  .dz44-5 { text-align: center; color: var(--text-muted); padding: 20px; }
-  </style>
+<%- include('./partials/admin-layout', { pageId: 'cron-job-logs', part: 'open', title: (job.label) + ' — ' + (t('acj_history')), active: 'cron-jobs', pageHeader: { phTitle: job.label + ' — Execution History', phSubtitle: job.description } }) %>
   
     
     
@@ -17,22 +7,22 @@
 
       <a class="dz44-1" href="/admin/cron-jobs"><i class="fas fa-arrow-left"></i> <%= t('admin_back_to_cron_monitor') %></a>
 
-      <div class="admin-card">
-        <div class="admin-card-header"><%= t('acj_all_runs').replace('{n}', logs.length) %></div>
+      <div class="ui-card">
+        <div class="ui-card__head"><%= t('acj_all_runs').replace('{n}', logs.length) %></div>
         <div class="dz44-2">
-          <table class="admin-table">
+          <table class="ui-table ui-table--cards">
             <thead><tr><th><%= t('admin_col_status') %></th><th><%= t('admin_col_attempts') %></th><th><%= t('admin_col_duration') %></th><th><%= t('admin_col_triggered_by') %></th><th><%= t('admin_col_message') %></th><th><%= t('admin_col_started') %></th><th><%= t('admin_col_finished') %></th></tr></thead>
             <tbody>
               <% if (logs && logs.length > 0) { %>
                 <% logs.forEach(l => { %>
                   <tr>
-                    <td><span class="badge <%= l.status === 'success' ? 'badge-green' : 'badge-red' %>"><%= l.status %></span></td>
+                    <td><span class="ui-badge <%= l.status === 'success' ? 'ui-badge--success' : 'ui-badge--danger' %>"><%= l.status %></span></td>
                     <td><%= l.attempts %></td>
                     <td><%= l.duration_ms %>ms</td>
                     <td class="dz44-3"><%= l.triggered_by %></td>
                     <td class="dz44-4"><%= l.message %></td>
-                    <td class="dz44-3"><%= new Date(l.started_at).toLocaleString('bn-BD') %></td>
-                    <td class="dz44-3"><%= l.finished_at ? new Date(l.finished_at).toLocaleString('bn-BD') : '—' %></td>
+                    <td class="dz44-3"><%= new Date(l.started_at).toLocaleString((locals.lang === 'en' ? 'en-GB' : 'bn-BD')) %></td>
+                    <td class="dz44-3"><%= l.finished_at ? new Date(l.finished_at).toLocaleString((locals.lang === 'en' ? 'en-GB' : 'bn-BD')) : '—' %></td>
                   </tr>
                 <% }) %>
               <% } else { %>
