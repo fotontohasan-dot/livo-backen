@@ -25,6 +25,11 @@ updates:
     ignore:
       - dependency-name: "@babel/*"
         update-types: ["version-update:semver-major"]
+      # three ≥ r160-এ build/three.min.js (গ্লোবাল THREE) নেই — utils/vendorScripts.js ও হোমপেজের
+      # 3D হিরো (public/js/views/index-hero3d.js) ওই ফাইলের উপর নির্ভরশীল। ES-module-এ সরানো
+      # (importmap + CSP) না হওয়া পর্যন্ত আপডেট বন্ধ; চালু করতে এই ব্লক সরান।
+      - dependency-name: "three"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
