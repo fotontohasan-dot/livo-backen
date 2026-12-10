@@ -68,3 +68,39 @@
 }
 .apay-bulk[hidden] { display: none; }
 @media (min-width: 700px) { .apay-bulk { bottom: var(--sp-5); } }
+
+/* ------------------------------ ইউজার বিস্তারিত ------------------------------ */
+.aud-profile { padding: var(--sp-4); }
+@media (min-width: 700px) { .aud-profile { padding: var(--sp-5); } }
+.aud-profile__id { display: flex; align-items: flex-start; gap: var(--sp-4); flex-wrap: wrap; }
+.aud-profile__facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-4); margin: var(--sp-5) 0 0; padding-top: var(--sp-4); border-top: 1px solid var(--border); }
+@media (min-width: 1100px) { .aud-profile__facts { grid-template-columns: 1.4fr repeat(4, minmax(0, 1fr)); } }
+.aud-profile__facts dt { font-size: var(--fs-small); color: var(--text-2); }
+.aud-profile__facts dd { margin: 2px 0 0; font-weight: 500; color: var(--text-1); }
+.aud-balance { grid-column: 1 / -1; }
+@media (min-width: 1100px) { .aud-balance { grid-column: auto; } }
+.aud-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
+@media (min-width: 1100px) { .aud-layout { grid-template-columns: minmax(0, 1fr) 300px; } .aud-side { position: sticky; top: calc(var(--topbar-h) + var(--sp-4)); margin-top: var(--sp-5); } }
+@media (max-width: 1099.98px) { .aud-side { order: -1; margin-top: var(--sp-5); } }
+.aud-inline { display: grid; grid-template-columns: 1fr 130px; gap: var(--sp-2); }
+.aud-side form { margin: 0; }
+
+/* ------------------------------ গেম প্রোভাইডার ------------------------------ */
+.aprv-grid { display: grid; gap: var(--sp-4); grid-template-columns: 1fr; }
+@media (min-width: 700px) { .aprv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1280px) { .aprv-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.aprv-card { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4); }
+.aprv-card--error { border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+.aprv-card__head { display: flex; gap: var(--sp-3); align-items: center; }
+.aprv-logo { width: 44px; height: 44px; border-radius: var(--r-ctl); display: inline-flex; align-items: center; justify-content: center; background: var(--brand-soft); color: var(--brand); font-weight: 800; font-size: 15px; flex-shrink: 0; }
+.aprv-card--setup .aprv-logo { background: var(--warning-soft); color: var(--warning-text); }
+.aprv-card--error .aprv-logo { background: var(--danger-soft); color: var(--danger-text); }
+.aprv-card__name { margin: 0 0 4px; font-size: var(--fs-card); font-weight: 700; color: var(--text-1); text-transform: capitalize; }
+.aprv-card__stats { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); margin: 0; }
+.aprv-card__stats dt { font-size: var(--fs-small); color: var(--text-2); }
+.aprv-card__stats dd { margin: 2px 0 0; font-weight: 600; font-size: var(--fs-card); color: var(--text-1); }
+.aprv-card__problems { padding: var(--sp-3); border-radius: var(--r-ctl); background: var(--danger-soft); }
+.aprv-card__problems p { margin: 0; }
+.aprv-card__problems ul { margin: var(--sp-1) 0 0; padding-left: var(--sp-4); color: var(--text-1); font-size: var(--fs-small); }
+.aprv-card__actions { margin-top: auto; }
+.aprv-card__actions form { margin: 0; }

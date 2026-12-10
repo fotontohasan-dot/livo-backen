@@ -1,277 +1,280 @@
+<%#
+  views/admin/user-detail.ejs — ইউজার বিস্তারিত (/admin/users/:id)।
+  উপরে প্রোফাইল কার্ড: নাম, ফোন, VIP লেভেল, KYC অবস্থা, ব্যালেন্স, ঝুঁকির স্কোর।
+  নিচে ট্যাব (প্রতিটার নিজের URL, ?tab=): সারাংশ · লেনদেন · বেট · বোনাস · লগইন ও ডিভাইস · নোট।
+  ডানে দ্রুত কাজ: ব্যালেন্স সমন্বয়, ব্লক/আনব্লক, পাসওয়ার্ড রিসেট, নোটিফিকেশন পাঠানো।
+  টাকা যোগ/কাটায় 2FA কোড লাগে (রুটের userPage2FA) — আগের মতোই।
+-%>
 <%
-function escapeHtml(str) {
-  return String(str == null ? '' : str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-function fmtDate(d) { return new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
-function betRow(b) {
-  const color = b.status === 'won' ? 'text-emerald-600' : b.status === 'lost' ? 'text-red-600' : 'text-amber-600';
-  return '<tr class="border-b border-slate-100"><td class="px-4 py-2.5 text-sm">' + escapeHtml(b.match_title || '-') + '</td>' +
-    '<td class="px-4 py-2.5 text-sm">৳ ' + Number(b.stake).toLocaleString('en-US') + '</td>' +
-    '<td class="px-4 py-2.5 text-sm font-mono">' + Number(b.odd).toFixed(2) + '</td>' +
-    '<td class="px-4 py-2.5 text-sm font-semibold ' + color + '">' + escapeHtml(b.status) + '</td>' +
-    '<td class="px-4 py-2.5 text-xs text-slate-500">' + fmtDate(b.created_at) + '</td></tr>';
-}
-function paymentRow(p) {
-  const color = p.status === 'approved' ? 'text-emerald-600' : p.status === 'rejected' ? 'text-red-600' : 'text-amber-600';
-  return '<tr class="border-b border-slate-100"><td class="px-4 py-2.5 text-sm capitalize">' + escapeHtml(p.type) + '</td>' +
-    '<td class="px-4 py-2.5 text-sm">৳ ' + Number(p.amount).toLocaleString('en-US') + '</td>' +
-    '<td class="px-4 py-2.5 text-sm">' + escapeHtml(p.method || '-') + '</td>' +
-    '<td class="px-4 py-2.5 text-sm font-semibold ' + color + '">' + escapeHtml(p.status) + '</td>' +
-    '<td class="px-4 py-2.5 text-xs text-slate-500">' + fmtDate(p.created_at) + '</td></tr>';
-}
-function ipRow(s) {
-  return '<a href="/admin/users/' + s.id + '" class="block px-4 py-2.5 text-sm border-b border-slate-100 hover:bg-slate-50">' + escapeHtml(s.username) + ' <span class="text-slate-500 text-xs">(' + escapeHtml(s.email || '-') + ')</span></a>';
-}
-function loginHistRow(l) {
-  const newBadge = l.is_new_device ? '<span class="px-2 py-0.5 text-[10px] font-bold rounded bg-amber-50 text-amber-600 border border-amber-200 ml-2">NEW</span>' : '';
-  return '<tr class="border-b border-slate-100"><td class="px-4 py-2.5 text-sm">' + escapeHtml(l.browser) + ' · ' + escapeHtml(l.os) + newBadge + '</td>' +
-    '<td class="px-4 py-2.5 text-sm font-mono">' + escapeHtml(l.ip) + '</td>' +
-    '<td class="px-4 py-2.5 text-xs text-slate-500">' + fmtDate(l.created_at) + '</td></tr>';
-}
-function deviceSessRow(d) {
-  const badge = d.is_new_device ? '<span class="px-2 py-0.5 text-[10px] font-bold rounded bg-amber-50 text-amber-600 border border-amber-200 ml-2">NEW</span>' : '';
-  return '<tr class="border-b border-slate-100"><td class="px-4 py-2.5 text-sm">' + escapeHtml(d.device_name || '-') + badge + '</td>' +
-    '<td class="px-4 py-2.5 text-sm font-mono">' + escapeHtml(d.ip) + '</td>' +
-    '<td class="px-4 py-2.5 text-xs text-slate-500">' + fmtDate(d.last_activity) + '</td></tr>';
-}
-function fraudRow(fl) {
-  const riskColor = fl.risk_level === 'high' ? 'bg-red-100 text-red-700' : fl.risk_level === 'medium' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-600';
-  const statusColor = fl.status === 'open' ? 'bg-blue-100 text-blue-700' : fl.status === 'reviewed' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500';
-  const actions = fl.status === 'open'
-    ? '<div class="flex gap-1.5 mt-2">' +
-        '<form class="js1" method="POST" action="/admin/fraud-logs/' + fl.id + '/review"><input type="hidden" name="action" value="reviewed"><button type="submit" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white">Reviewed</button></form>' +
-        '<form class="js1" method="POST" action="/admin/fraud-logs/' + fl.id + '/review"><input type="hidden" name="action" value="dismiss"><button type="submit" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-400 hover:bg-slate-500 text-white">Dismiss</button></form>' +
-      '</div>'
-    : '';
-  return '<div class="px-6 py-4 border-b border-slate-100">' +
-    '<div class="flex items-center gap-2 flex-wrap">' +
-      '<span class="px-2.5 py-1 text-xs font-bold rounded-full ' + riskColor + '">' + escapeHtml((fl.risk_level || '').toUpperCase()) + '</span>' +
-      '<span class="px-2.5 py-1 text-xs font-semibold rounded-full ' + statusColor + '">' + escapeHtml(fl.status) + '</span>' +
-      '<span class="text-xs text-slate-500">' + fmtDate(fl.created_at) + '</span>' +
-    '</div>' +
-    '<div class="text-sm text-slate-600 mt-1.5">' + escapeHtml(fl.reason) + '</div>' +
-    actions +
-  '</div>';
-}
-const betsHtml = (bets || []).map(betRow).join('') || '<tr><td colspan="5" class="px-4 py-6 text-center text-slate-500 text-sm">' + t("aud_no_bets") + '</td></tr>';
-const paymentsHtml = (payments || []).map(paymentRow).join('') || '<tr><td colspan="5" class="px-4 py-6 text-center text-slate-500 text-sm">' + t("aud_no_payments") + '</td></tr>';
-const sameIpHtml = (sameIp || []).map(ipRow).join('') || '<div class="px-4 py-4 text-center text-slate-500 text-xs">' + t("aud_no_same_ip") + '</div>';
-const fraudFlagsHtml = ((fraudStatus && fraudStatus.flags) || []).map(fraudRow).join('') || '<div class="px-6 py-4 text-center text-slate-500 text-xs">' + t("aud_no_fraud_flags") + '</div>';
-const riskLevel = (fraudStatus && fraudStatus.currentRiskLevel) || 'none';
-const riskHeaderColor = riskLevel === 'high' ? 'bg-red-100 text-red-700' : riskLevel === 'medium' ? 'bg-amber-100 text-amber-700' : riskLevel === 'low' ? 'bg-slate-100 text-slate-600' : 'bg-emerald-100 text-emerald-700';
-const riskHeaderLabel = riskLevel === 'none' ? t("aud_risk_free") : riskLevel.toUpperCase() + t("aud_risk_suffix");
+  const ui = adminUi;
+  const can = (k) => (typeof adminCan === 'function' ? adminCan(k) : true);
+  const base = '/admin/users/' + u.id;
+  const TAB_LIST = [
+    { id: 'summary', icon: 'fa-gauge', key: 'aud_tab_summary' },
+    { id: 'transactions', icon: 'fa-receipt', key: 'aud_tab_transactions' },
+    { id: 'bets', icon: 'fa-ticket', key: 'aud_tab_bets' },
+    { id: 'bonuses', icon: 'fa-gift', key: 'aud_tab_bonuses' },
+    { id: 'devices', icon: 'fa-laptop', key: 'aud_tab_devices' },
+    { id: 'notes', icon: 'fa-note-sticky', key: 'aud_tab_notes' }
+  ];
+  const curTab = locals.tab || 'summary';
+  const risk = (locals.fraudStatus && fraudStatus.currentRiskLevel) || 'none';
+  const RISK_TONE = { high: 'danger', critical: 'danger', medium: 'warning', low: 'info', none: 'success' };
+  const RISK_KEY = { high: 'adash_risk_high', critical: 'adash_risk_high', medium: 'adash_risk_medium', low: 'adash_risk_low', none: 'aud_risk_none' };
+  const KYC_TONE = { approved: 'success', verified: 'success', pending: 'warning', rejected: 'danger', none: 'neutral' };
+  const S = locals.stats || {};
+  const name = u.full_name || u.username;
+  const banned = !!u.is_banned;
+  const payDir = (p) => (p.type === 'withdraw' ? 'out' : 'in');
+-%>
+<%- include('partials/admin-layout', { part: 'open', title: name + ' · ' + t('anav_users'), active: 'users', legacy: false }) %>
 
-const loginHistRows = ((deviceOverview && deviceOverview.recentLogins) || []).map(loginHistRow).join('') || '<tr><td colspan="3" class="px-4 py-6 text-center text-slate-500 text-xs">' + t("aud_no_login_records") + '</td></tr>';
-const deviceSessRows = ((deviceOverview && deviceOverview.activeSessions) || []).map(deviceSessRow).join('') || '<tr><td colspan="3" class="px-4 py-6 text-center text-slate-500 text-xs">' + t("aud_no_active_devices") + '</td></tr>';
-const banLabel = u.is_banned ? t("aud_unban") : t("aud_ban");
-const banColor = u.is_banned ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-red-600 hover:bg-red-700';
-%>
-<%- include('partials/admin-layout', {
-    title: 'User Details',
-    active: 'users',
-    body: `
-<style nonce="${cspNonce}">
-  /* Inline style attributes migrated to classes (CSP style-src-attr
-     hardening). Class selectors are repeated so the generated rules keep
-     the specificity the inline declarations had, without !important —
-     JS-set element.style still wins. */
-  .rv2-1.rv2-1.rv2-1 { padding:16px 20px;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center; }
-  .rv2-2.rv2-2.rv2-2 { font-weight:700;font-size:14px;margin:0; }
-  .rv2-3.rv2-3.rv2-3 { background:none;border:none;cursor:pointer;color:#64748b; }
-  .rv2-4.rv2-4.rv2-4 { padding:20px; }
-  .rv2-5.rv2-5.rv2-5 { margin-bottom:14px; }
-  .rv2-6.rv2-6.rv2-6 { display:block;font-size:12px;font-weight:600;color:#475569;margin-bottom:5px; }
-  .rv2-7.rv2-7.rv2-7 { width:100%;border:1px solid #e2e8f0;padding:10px 12px;border-radius:10px;font-size:13px; }
-  .rv2-8.rv2-8.rv2-8 { font-size:11px;color:#f59e0b;margin:5px 0 0; }
-  .rv2-9.rv2-9.rv2-9 { margin-bottom:16px; }
-  .rv2-10.rv2-10.rv2-10 { padding:9px 16px;border-radius:10px;font-size:12px;font-weight:700;background:#f1f5f9;border:none;cursor:pointer; }
-  .rv2-11.rv2-11.rv2-11 { padding:9px 16px;border-radius:10px;font-size:12px;font-weight:700;background:#2563eb;color:#fff;border:none;cursor:pointer; }
-</style>
+<a class="ui-btn ui-btn--ghost ui-btn--sm u-mb-4" href="/admin/users"><i class="fas fa-arrow-left" aria-hidden="true"></i><span><%= t('aud_back_to_users') %></span></a>
 
-<div class="max-w-6xl mx-auto">
-    <a href="/admin/users" class="inline-flex items-center gap-2 text-slate-500 hover:text-slate-800 mb-5 text-sm">
-        <i class="fas fa-arrow-left"></i><span>Back to Users</span>
-    </a>
+<%# ---------------- প্রোফাইল কার্ড ---------------- %>
+<section class="ui-card aud-profile" aria-labelledby="aud-name">
+  <div class="aud-profile__id">
+    <span class="ui-avatar ui-avatar--lg" aria-hidden="true"><% if (u.avatar && /^\/|^https:\/\/res\.cloudinary\.com\//.test(u.avatar)) { %><img src="<%= u.avatar %>" alt=""><% } else { %><%= ui.initials(name) %><% } %></span>
+    <div class="u-grow">
+      <h1 class="ui-page-head__title" id="aud-name"><%= name %></h1>
+      <p class="ui-page-head__sub">@<%= u.username %> · <span class="u-mono">#<%= u.id %></span></p>
+      <div class="u-row u-row--wrap u-mt-2">
+        <% if (banned) { %><span class="ui-badge ui-badge--danger"><i class="fas fa-ban" aria-hidden="true"></i><span><%= t('aui_status_banned') %></span></span><% } else { %><span class="ui-badge ui-badge--success"><span class="ui-badge__dot" aria-hidden="true"></span><span><%= t('aui_status_active') %></span></span><% } %>
+        <span class="ui-badge ui-badge--gold"><i class="fas fa-crown" aria-hidden="true"></i><span>VIP <%= u.vip_level || 0 %></span></span>
+        <span class="ui-badge ui-badge--<%= KYC_TONE[u.kyc_status] || 'neutral' %>"><i class="fas fa-id-card" aria-hidden="true"></i><span>KYC · <%= ui.statusLabel(u.kyc_status || 'none', t) === 'none' ? t('aud_kyc_none') : ui.statusLabel(u.kyc_status, t) %></span></span>
+        <span class="ui-badge ui-badge--<%= RISK_TONE[risk] || 'neutral' %>"><i class="fas fa-shield-halved" aria-hidden="true"></i><span><%= t('aud_risk') %> · <%= t(RISK_KEY[risk] || 'aud_risk_none') %></span></span>
+      </div>
+    </div>
+    <% if (can('users_edit')) { %><button type="button" class="ui-btn ui-btn--secondary ui-btn--sm" data-ui-modal-open="aud-edit"><i class="fas fa-pen" aria-hidden="true"></i><span><%= t('adm_edit_action') %></span></button><% } %>
+  </div>
+  <dl class="aud-profile__facts">
+    <div class="aud-balance"><dt><%= t('aud_balance') %></dt><dd><span class="ui-money ui-money--lg"><%= ui.formatMoney(u.coins) %></span></dd></div>
+    <div><dt><%= t('aud_phone') %></dt><dd class="u-mono"><%= u.phone || '—' %></dd></div>
+    <div><dt><%= t('aud_email') %></dt><dd class="u-break"><%= u.email || '—' %><% if (u.email && u.email_verified) { %> <i class="fas fa-circle-check u-success" aria-label="<%= t('aui_status_verified') %>"></i><% } %></dd></div>
+    <div><dt><%= t('aud_joined') %></dt><dd><time datetime="<%= ui.isoTime(u.created_at) %>"><%= u.created_at ? new Date(u.created_at).toLocaleDateString(lang === 'en' ? 'en-GB' : 'bn-BD') : '—' %></time></dd></div>
+    <div><dt><%= t('aud_last_login') %></dt><dd><% if (u.last_login) { %><time datetime="<%= ui.isoTime(u.last_login) %>" data-reltime><%= ui.relTime(u.last_login, t) %></time><% } else { %>—<% } %></dd></div>
+  </dl>
+</section>
 
-    <div class="bg-white border border-slate-100 rounded-3xl p-6 mb-6 shadow-sm">
-        <div class="flex flex-col md:flex-row md:items-center gap-6">
-            <div class="w-20 h-20 bg-gradient-to-br from-blue-500 to-purple-600 rounded-2xl flex items-center justify-center text-3xl font-bold text-white flex-shrink-0">
-                ${(u.username || 'U').charAt(0).toUpperCase()}
-            </div>
-            <div class="flex-1">
-                <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-                    <div>
-                        <h1 class="text-2xl font-bold text-slate-900">${escapeHtml(u.username)}</h1>
-                        <p class="text-slate-500 mt-1 text-sm">#${u.id} • ${escapeHtml(u.email || u.phone || t("aud_no_contact"))}</p>
-                    </div>
-                    <span class="px-4 py-2 rounded-2xl text-sm font-semibold ${u.is_banned ? 'bg-red-100 text-red-600' : 'bg-emerald-100 text-emerald-600'}">
-                        ${u.is_banned ? '🚫 Banned' : '✅ Active'}
-                    </span>
-                    <span class="px-4 py-2 rounded-2xl text-sm font-semibold ${riskHeaderColor}">
-                        <i class="fas fa-shield-halved mr-1"></i>${riskHeaderLabel}
-                    </span>
-                </div>
-            </div>
-        </div>
+<div class="aud-layout">
+  <div class="aud-main">
+    <nav class="ui-tabs u-mt-5" aria-label="<%= t('aud_tabs_label') %>">
+      <% TAB_LIST.forEach(function (tb) { const on = tb.id === curTab; -%>
+      <a class="ui-tab<%= on ? ' is-active' : '' %>" href="<%= base %>?tab=<%= tb.id %>"<% if (on) { %> aria-current="page"<% } %>><i class="fas <%= tb.icon %>" aria-hidden="true"></i><span><%= t(tb.key) %></span></a>
+      <% }) -%>
+    </nav>
+
+    <% if (curTab === 'summary') { -%>
+    <div class="u-grid u-grid--kpi u-mb-5">
+      <%- include('partials/ui/kpi-card', { kpiLabel: t('aud_total_deposit'), kpiValue: S.totalDeposit, kpiFormat: 'money', kpiSub: null, kpiIcon: 'fa-arrow-down', kpiIconTone: 'success', kpiDelta: null, kpiSpark: null, kpiHero: false, kpiHref: null, kpiDeltaInvert: false }) %>
+      <%- include('partials/ui/kpi-card', { kpiLabel: t('aud_total_withdraw'), kpiValue: S.totalWithdraw, kpiFormat: 'money', kpiSub: null, kpiIcon: 'fa-arrow-up', kpiIconTone: 'danger', kpiDelta: null, kpiSpark: null, kpiHero: false, kpiHref: null, kpiDeltaInvert: false }) %>
+      <%- include('partials/ui/kpi-card', { kpiLabel: t('aud_total_bet'), kpiValue: S.totalBet, kpiFormat: 'money', kpiSub: t('aud_bet_count').replace('{n}', ui.formatNumber(S.betCount || 0, 0)), kpiIcon: 'fa-ticket', kpiIconTone: 'info', kpiDelta: null, kpiSpark: null, kpiHero: false, kpiHref: null, kpiDeltaInvert: false }) %>
+      <%- include('partials/ui/kpi-card', { kpiLabel: t('aud_referrals'), kpiValue: locals.referralCount || 0, kpiFormat: 'int', kpiSub: null, kpiIcon: 'fa-user-group', kpiIconTone: 'gold', kpiDelta: null, kpiSpark: null, kpiHero: false, kpiHref: null, kpiDeltaInvert: false }) %>
     </div>
 
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        <div class="bg-white border border-slate-100 rounded-2xl p-5"><div class="text-slate-500 text-xs">${t('aud_current_coins')}</div><div class="text-2xl font-bold mt-1 text-emerald-600">৳ ${Number(u.coins || 0).toLocaleString('en-US')}</div></div>
-        <div class="bg-white border border-slate-100 rounded-2xl p-5"><div class="text-slate-500 text-xs">${t('psum_total_deposit')}</div><div class="text-2xl font-bold mt-1">৳ ${Number(stats.totalDeposit || 0).toLocaleString('en-US')}</div></div>
-        <div class="bg-white border border-slate-100 rounded-2xl p-5"><div class="text-slate-500 text-xs">${t('st_total_bets')} (${stats.betCount || 0})</div><div class="text-2xl font-bold mt-1">৳ ${Number(stats.totalBet || 0).toLocaleString('en-US')}</div></div>
-        <div class="bg-white border border-slate-100 rounded-2xl p-5"><div class="text-slate-500 text-xs">${t('aud_joined')}</div><div class="text-lg font-semibold mt-1">${fmtDate(u.created_at)}</div></div>
+    <div class="u-grid u-grid--2">
+      <section class="ui-card">
+        <div class="ui-card__head"><h2 class="ui-card__title"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span><%= t('aud_fraud_flags') %></span></h2></div>
+        <div class="ui-card__body">
+          <% const flags = (locals.fraudStatus && fraudStatus.flags) || []; if (!flags.length) { -%>
+          <%- include('partials/ui/empty-state', { emptyIcon: 'fa-shield-halved', emptyTitle: t('aud_no_flags'), emptyText: false, emptyTone: 'success' }) %>
+          <% } else { -%>
+          <ul class="ui-list">
+            <% flags.forEach(function (fl) { -%>
+            <li class="ui-list__item">
+              <div class="ui-list__main"><div class="ui-list__title"><%= fl.reason || '—' %></div><div class="ui-list__meta"><time datetime="<%= ui.isoTime(fl.created_at) %>" data-reltime><%= ui.relTime(fl.created_at, t) %></time> · <%= ui.statusLabel(fl.status, t) %></div></div>
+              <span class="ui-badge ui-badge--<%= RISK_TONE[fl.risk_level] || 'neutral' %> ui-badge--sm"><span class="ui-badge__dot" aria-hidden="true"></span><span><%= t(RISK_KEY[fl.risk_level] || 'aud_risk_none') %></span></span>
+              <% if (fl.status === 'open' && can('bot_monitoring_manage')) { -%>
+              <form method="POST" action="/admin/fraud-logs/<%= fl.id %>/review"><input type="hidden" name="action" value="reviewed"><button type="submit" class="ui-btn ui-btn--soft-success ui-btn--sm"><%= t('aud_mark_reviewed') %></button></form>
+              <form method="POST" action="/admin/fraud-logs/<%= fl.id %>/review"><input type="hidden" name="action" value="dismiss"><button type="submit" class="ui-btn ui-btn--ghost ui-btn--sm"><%= t('aud_dismiss') %></button></form>
+              <% } -%>
+            </li>
+            <% }) -%>
+          </ul>
+          <% } -%>
+        </div>
+      </section>
+      <section class="ui-card">
+        <div class="ui-card__head"><h2 class="ui-card__title"><i class="fas fa-lock" aria-hidden="true"></i><span><%= t('aud_security') %></span></h2></div>
+        <div class="ui-card__body">
+          <dl class="ui-kv">
+            <div class="ui-kv__item"><dt><%= t('aud_withdraw_pin') %></dt><dd><% if (pinStatus && pinStatus.configured) { %><%- ui.statusBadge(pinStatus.locked ? 'blocked' : 'active', pinStatus.locked ? t('aud_pin_locked') : t('aud_pin_set')) %><% } else { %><%- ui.statusBadge('inactive', t('aud_pin_not_set')) %><% } %></dd></div>
+            <div class="ui-kv__item"><dt><%= t('aud_last_ip') %></dt><dd class="u-mono"><%= u.last_ip || '—' %></dd></div>
+            <div class="ui-kv__item"><dt><%= t('aud_same_ip') %></dt><dd>
+              <% if (!(locals.sameIp || []).length) { %><span class="u-text-2"><%= t('aud_none') %></span><% } else { %><% sameIp.forEach(function (s, i) { %><a href="/admin/users/<%= s.id %>">@<%= s.username %></a><%= i < sameIp.length - 1 ? ', ' : '' %><% }) %><% } %>
+            </dd></div>
+          </dl>
+        </div>
+      </section>
     </div>
+    <% } -%>
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div class="lg:col-span-2 space-y-6">
-            <div class="bg-white border border-slate-100 rounded-3xl p-6">
-                <div class="flex items-center justify-between mb-4">
-                    <h3 class="font-semibold text-slate-800"><i class="fas fa-user text-blue-500 mr-2"></i>${t('aud_profile_info')}</h3>
-                    <button type="button" data-modal-open="editProfileModal" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-100"><i class="fas fa-pen"></i> ${t('adm_edit_action')}</button>
-                </div>
-                <div class="grid grid-cols-2 gap-y-4 text-sm">
-                    <div><div class="text-slate-500 text-xs">${t('aud_full_name')}</div><div class="font-medium mt-0.5">${escapeHtml(u.full_name || t("aud_not_provided"))}</div></div>
-                    <div><div class="text-slate-500 text-xs">${t('aud_phone')}</div><div class="font-medium mt-0.5">${escapeHtml(u.phone || t("aud_not_provided"))}</div></div>
-                    <div><div class="text-slate-500 text-xs">${t('aud_email')}</div><div class="font-medium mt-0.5">${escapeHtml(u.email || t("aud_not_provided"))} ${u.email ? (u.email_verified ? '<span class="text-emerald-600 text-xs">' + t('adm_verified_paren') + '</span>' : '<span class="text-amber-600 text-xs">(' + t("aud_unverified") + ')</span>') : ''}</div></div>
-                    <div><div class="text-slate-500 text-xs">${t('aud_referral')}</div><div class="font-medium mt-0.5">${t('aud_referred_count').replace('{n}', referralCount)}</div></div>
-                    <div><div class="text-slate-500 text-xs">${t('aud_last_ip')}</div><div class="font-medium mt-0.5">${escapeHtml(u.last_ip || '-')}</div></div>
-                    <div><div class="text-slate-500 text-xs">${t('aud_kyc_status')}</div><div class="font-medium mt-0.5 capitalize">${escapeHtml(u.kyc_status || 'none')}</div></div>
-                    <div>
-                        <div class="text-slate-500 text-xs">Withdraw PIN</div>
-                        <div class="font-medium mt-0.5">
-                            ${pinStatus && pinStatus.configured
-                                ? '<span class="text-emerald-600">✅ Configured</span>'
-                                : '<span class="text-red-500">❌ Not Configured</span>'}
-                            ${pinStatus && pinStatus.locked ? ' <span class="text-amber-600 text-xs">(🔒 Locked)</span>' : ''}
-                        </div>
-                        ${pinStatus && pinStatus.updatedAt ? `<div class="text-slate-500 text-xs mt-0.5">Last changed: ${fmtDate(pinStatus.updatedAt)}</div>` : ''}
-                    </div>
-                </div>
-            </div>
+    <% if (curTab === 'transactions') { -%>
+    <h2 class="ui-card__title u-mb-2"><i class="fas fa-money-bill-transfer" aria-hidden="true"></i><span><%= t('aud_payment_requests') %></span></h2>
+    <%- include('partials/ui/data-table', {
+          dtId: 'aud-payments', dtCaption: t('aud_payment_requests'), dtRows: locals.payments || [], dtSearch: true, dtSticky: false,
+          dtChips: null, dtChipKey: null, dtRowAttrs: null, dtPager: null, dtFootHtml: null,
+          dtEmpty: { icon: 'fa-receipt', title: t('aud_no_payments'), text: null },
+          dtColumns: [
+            { key: 'type', label: t('aud_col_type'), primary: true, render: function (p) { return adminUi.escapeHtml(p.type === 'withdraw' ? t('adash_type_withdraw') : t('adash_type_deposit')) + ' <span class="u-text-2 u-small">' + adminUi.escapeHtml(String(p.method || '').toUpperCase()) + '</span>'; } },
+            { key: 'amount', label: t('aud_col_amount'), type: 'html', align: 'right', sortable: true, render: function (p) { return adminUi.moneyHtml(p.amount, payDir(p)); } },
+            { key: 'transaction_id', label: 'TrxID', type: 'trx' },
+            { key: 'status', label: t('aud_col_status'), type: 'badge' },
+            { key: 'created_at', label: t('aud_col_time'), type: 'date', sortable: true }
+          ] }) %>
+    <h2 class="ui-card__title u-mt-5 u-mb-2"><i class="fas fa-coins" aria-hidden="true"></i><span><%= t('aud_coin_history') %></span></h2>
+    <%- include('partials/ui/data-table', {
+          dtId: 'aud-coins', dtCaption: t('aud_coin_history'), dtRows: locals.transactions || [], dtSearch: true, dtSticky: false,
+          dtChips: null, dtChipKey: null, dtRowAttrs: null, dtPager: null, dtFootHtml: null,
+          dtEmpty: { icon: 'fa-coins', title: t('aud_no_coin_tx'), text: null },
+          dtColumns: [
+            { key: 'description', label: t('aud_col_desc'), primary: true, render: function (x) { return adminUi.escapeHtml(x.description || x.type || '—'); } },
+            { key: 'type', label: t('aud_col_type'), muted: true },
+            { key: 'amount', label: t('aud_col_amount'), type: 'money', dir: 'auto', align: 'right', sortable: true },
+            { key: 'created_at', label: t('aud_col_time'), type: 'date', sortable: true }
+          ] }) %>
+    <% } -%>
 
-            <div class="bg-white border border-slate-100 rounded-3xl overflow-x-auto">
-                <h3 class="font-semibold text-slate-800 px-6 pt-6 pb-3"><i class="fas fa-dice text-purple-500 mr-2"></i>${t('aud_recent_bets')}</h3>
-                <table class="w-full"><tbody>${betsHtml}</tbody></table>
-            </div>
+    <% if (curTab === 'bets') { -%>
+    <%- include('partials/ui/data-table', {
+          dtId: 'aud-bets', dtCaption: t('aud_tab_bets'), dtRows: locals.bets || [], dtSearch: true, dtSticky: false,
+          dtChips: [{ label: t('aui_status_won'), value: 'won' }, { label: t('aui_status_lost'), value: 'lost' }, { label: t('aui_status_pending'), value: 'pending' }], dtChipKey: 'status',
+          dtRowAttrs: null, dtPager: null, dtFootHtml: null,
+          dtEmpty: { icon: 'fa-ticket', title: t('aud_no_bets'), text: null },
+          dtColumns: [
+            { key: 'match_title', label: t('aud_col_match'), primary: true, render: function (b) { return adminUi.escapeHtml(b.match_title || b.game_name || b.provider || ('#' + b.id)); } },
+            { key: 'stake', label: t('aud_col_stake'), type: 'money', dir: 'out', align: 'right', sortable: true },
+            { key: 'odd', label: t('aud_col_odd'), align: 'right', sortable: true, render: function (b) { return b.odd ? '<span class="u-num">' + Number(b.odd).toFixed(2) + '</span>' : '—'; } },
+            { key: 'status', label: t('aud_col_status'), type: 'badge' },
+            { key: 'created_at', label: t('aud_col_time'), type: 'date', sortable: true }
+          ] }) %>
+    <% } -%>
 
-            <div class="bg-white border border-slate-100 rounded-3xl overflow-x-auto">
-                <h3 class="font-semibold text-slate-800 px-6 pt-6 pb-3"><i class="fas fa-wallet text-emerald-500 mr-2"></i>${t('aud_payment_history')}</h3>
-                <table class="w-full"><tbody>${paymentsHtml}</tbody></table>
-            </div>
+    <% if (curTab === 'bonuses') { -%>
+    <%- include('partials/ui/data-table', {
+          dtId: 'aud-bonuses', dtCaption: t('aud_tab_bonuses'), dtRows: locals.bonuses || [], dtSearch: false, dtSticky: false,
+          dtChips: null, dtChipKey: null, dtRowAttrs: null, dtPager: null, dtFootHtml: null,
+          dtEmpty: { icon: 'fa-gift', title: t('aud_no_bonuses'), text: null },
+          dtColumns: [
+            { key: 'bonus_type', label: t('aud_col_bonus_type'), primary: true },
+            { key: 'bonus_amount', label: t('aud_col_amount'), type: 'money', dir: 'in', align: 'right', sortable: true },
+            { key: 'sports_done', label: t('aud_col_turnover'), render: function (b) { var req = (Number(b.sports_required) || 0) + (Number(b.casino_required) || 0); var done = (Number(b.sports_done) || 0) + (Number(b.casino_done) || 0); return req ? '<span class="u-num">' + adminUi.escapeHtml(adminUi.formatMoney(done)) + ' / ' + adminUi.escapeHtml(adminUi.formatMoney(req)) + '</span>' : '—'; } },
+            { key: 'status', label: t('aud_col_status'), type: 'badge' },
+            { key: 'created_at', label: t('aud_col_time'), type: 'date', sortable: true }
+          ] }) %>
+    <h2 class="ui-card__title u-mt-5 u-mb-2"><i class="fas fa-ticket-simple" aria-hidden="true"></i><span><%= t('aud_free_bets') %></span></h2>
+    <%- include('partials/ui/data-table', {
+          dtId: 'aud-freebets', dtCaption: t('aud_free_bets'), dtRows: locals.freeBets || [], dtSearch: false, dtSticky: false,
+          dtChips: null, dtChipKey: null, dtRowAttrs: null, dtPager: null, dtFootHtml: null,
+          dtEmpty: { icon: 'fa-ticket-simple', title: t('aud_no_freebets'), text: null },
+          dtColumns: [
+            { key: 'reason', label: t('aud_col_reason'), primary: true, render: function (f) { return adminUi.escapeHtml(f.reason || '—'); } },
+            { key: 'amount', label: t('aud_col_amount'), type: 'money', dir: 'in', align: 'right' },
+            { key: 'status', label: t('aud_col_status'), type: 'badge' },
+            { key: 'created_at', label: t('aud_col_time'), type: 'date', sortable: true }
+          ] }) %>
+    <% } -%>
 
-            ${(sameIp && sameIp.length) ? `
-            <div class="bg-white border border-amber-200 rounded-3xl overflow-hidden">
-                <h3 class="font-semibold text-amber-700 px-6 pt-6 pb-3"><i class="fas fa-exclamation-triangle mr-2"></i>${t('aud_same_ip_accounts')} (${sameIp.length})</h3>
-                <div>${sameIpHtml}</div>
-            </div>` : ''}
+    <% if (curTab === 'devices') { -%>
+    <h2 class="ui-card__title u-mb-2"><i class="fas fa-desktop" aria-hidden="true"></i><span><%= t('aud_active_sessions') %></span></h2>
+    <%- include('partials/ui/data-table', {
+          dtId: 'aud-sessions', dtCaption: t('aud_active_sessions'), dtRows: (locals.deviceOverview && deviceOverview.activeSessions) || [], dtSearch: false, dtSticky: false,
+          dtChips: null, dtChipKey: null, dtRowAttrs: null, dtPager: null, dtFootHtml: null,
+          dtEmpty: { icon: 'fa-desktop', title: t('aud_no_sessions'), text: null },
+          dtColumns: [
+            { key: 'device_name', label: t('aud_col_device'), primary: true, render: function (d) { return adminUi.escapeHtml(d.device_name || '—') + (d.is_new_device ? ' ' + adminUi.statusBadge('new', t('aud_new_device')) : ''); } },
+            { key: 'ip', label: 'IP', type: 'mono' },
+            { key: 'last_activity', label: t('aud_col_last_activity'), type: 'date', sortable: true }
+          ] }) %>
+    <h2 class="ui-card__title u-mt-5 u-mb-2"><i class="fas fa-right-to-bracket" aria-hidden="true"></i><span><%= t('aud_login_history') %></span></h2>
+    <%- include('partials/ui/data-table', {
+          dtId: 'aud-logins', dtCaption: t('aud_login_history'), dtRows: (locals.deviceOverview && deviceOverview.recentLogins) || [], dtSearch: true, dtSticky: false,
+          dtChips: null, dtChipKey: null, dtRowAttrs: null, dtPager: null, dtFootHtml: null,
+          dtEmpty: { icon: 'fa-right-to-bracket', title: t('aud_no_logins'), text: null },
+          dtColumns: [
+            { key: 'browser', label: t('aud_col_device'), primary: true, render: function (l) { return adminUi.escapeHtml([l.browser, l.os].filter(Boolean).join(' · ') || '—') + (l.is_new_device ? ' ' + adminUi.statusBadge('new', t('aud_new_device')) : ''); } },
+            { key: 'ip', label: 'IP', type: 'mono' },
+            { key: 'created_at', label: t('aud_col_time'), type: 'date', sortable: true }
+          ] }) %>
+    <% } -%>
 
-            <div class="bg-white border border-slate-100 rounded-3xl overflow-hidden">
-                <div class="flex items-center justify-between px-6 pt-6 pb-3">
-                    <h3 class="font-semibold text-slate-800"><i class="fas fa-shield-halved text-red-500 mr-2"></i>${t('aud_fraud_flags')} (${(fraudStatus && fraudStatus.flags && fraudStatus.flags.length) || 0})</h3>
-                    <a href="/admin/fraud-logs?user_id=${u.id}" class="text-xs text-blue-600 hover:underline">${t('aud_all_logs')} →</a>
-                </div>
-                <div>${fraudFlagsHtml}</div>
-            </div>
+    <% if (curTab === 'notes') { -%>
+    <section class="ui-card ui-card--pad">
+      <form method="POST" action="<%= base %>/note" class="u-stack">
+        <%- include('partials/ui/form-field', { ffName: 'note', ffLabel: t('aud_note_label'), ffType: 'textarea', ffRows: 8, ffValue: u.admin_note || '', ffPlaceholder: t('aud_note_ph'), ffHelp: t('aud_note_help'), ffError: null, ffRequired: false, ffDisabled: !can('users_edit'), ffAttrs: { maxlength: 2000 }, ffId: null, ffOptions: null, ffSecret: false, ffFull: false }) %>
+        <% if (can('users_edit')) { %><div class="ui-form-actions"><button type="submit" class="ui-btn ui-btn--primary"><i class="fas fa-floppy-disk" aria-hidden="true"></i><span><%= t('aud_note_save') %></span></button></div><% } %>
+      </form>
+    </section>
+    <% } -%>
+  </div>
 
-            <div class="bg-white border border-slate-100 rounded-3xl overflow-hidden">
-                <h3 class="font-semibold text-slate-800 px-6 pt-6 pb-3"><i class="fas fa-mobile-screen-button text-indigo-500 mr-2"></i>${t('aud_active_devices')} (${(deviceOverview && deviceOverview.activeSessions && deviceOverview.activeSessions.length) || 0})</h3>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-sm">
-                        <thead><tr class="bg-slate-50 border-b border-slate-100">
-                            <th class="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">Device</th>
-                            <th class="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">IP</th>
-                            <th class="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">Last Active</th>
-                        </tr></thead>
-                        <tbody>${deviceSessRows}</tbody>
-                    </table>
-                </div>
-            </div>
-
-            <div class="bg-white border border-slate-100 rounded-3xl overflow-hidden">
-                <h3 class="font-semibold text-slate-800 px-6 pt-6 pb-3"><i class="fas fa-clock-rotate-left text-indigo-500 mr-2"></i>${t('aud_login_history')}</h3>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-sm">
-                        <thead><tr class="bg-slate-50 border-b border-slate-100">
-                            <th class="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">Device</th>
-                            <th class="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">IP</th>
-                            <th class="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">Date</th>
-                        </tr></thead>
-                        <tbody>${loginHistRows}</tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-
-        <div class="bg-white border border-slate-100 rounded-3xl p-6 h-fit">
-            <h3 class="font-semibold text-slate-800 mb-4"><i class="fas fa-bolt text-amber-500 mr-2"></i>${t('aud_quick_actions')}</h3>
-            <div class="space-y-3">
-                <form method="POST" action="/admin/users/${u.id}/coins/add" class="flex gap-2">
-                    <input type="number" name="amount" placeholder="${t('dep_col_amount')}" required class="flex-1 border px-3 py-2.5 rounded-xl text-sm">
-                    <input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 ${t('admin_2fa_stepup_placeholder')}" aria-label="2FA" class="w-28 border px-3 py-2.5 rounded-xl text-sm font-mono">
-                    <button type="submit" class="px-4 bg-emerald-600 text-white rounded-xl text-sm font-semibold">+ ${t('aud_add')}</button>
-                </form>
-                <form method="POST" action="/admin/users/${u.id}/coins/remove" class="flex gap-2">
-                    <input type="number" name="amount" placeholder="${t('dep_col_amount')}" required class="flex-1 border px-3 py-2.5 rounded-xl text-sm">
-                    <input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 ${t('admin_2fa_stepup_placeholder')}" aria-label="2FA" class="w-28 border px-3 py-2.5 rounded-xl text-sm font-mono">
-                    <button type="submit" class="px-4 bg-orange-500 text-white rounded-xl text-sm font-semibold">− ${t('aud_subtract')}</button>
-                </form>
-                <form method="POST" action="/admin/users/${u.id}/freebet" class="flex gap-2">
-                    <input type="number" name="amount" placeholder="${t('aud_free_bet')}" required class="flex-1 border px-3 py-2.5 rounded-xl text-sm">
-                    <input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 ${t('admin_2fa_stepup_placeholder')}" aria-label="2FA" class="w-28 border px-3 py-2.5 rounded-xl text-sm font-mono">
-                    <button type="submit" class="px-4 bg-blue-600 text-white rounded-xl text-sm font-semibold">🎁</button>
-                </form>
-                <form method="POST" action="/admin/users/${u.id}/ban" data-confirm="${banLabel} ${t('aud_confirm_suffix')}">
-                    <button type="submit" class="w-full py-3 rounded-2xl font-medium text-white ${banColor}">
-                        <i class="fas fa-ban mr-1.5"></i>${banLabel}
-                    </button>
-                </form>
-                <form method="POST" action="/admin/users/${u.id}/withdraw-pin/reset" data-confirm="${t('aud_pin_reset_confirm')}">
-                    <button type="submit" class="w-full py-3 rounded-2xl font-medium text-white bg-purple-600 hover:bg-purple-700">
-                        <i class="fas fa-key mr-1.5"></i>${t('aud_pin_reset')}
-                    </button>
-                </form>
-                <form method="POST" action="/admin/users/${u.id}/delete" data-confirm="${t('aud_delete_confirm')}">
-                    <button type="submit" class="w-full py-3 rounded-2xl font-medium text-red-600 bg-red-50 hover:bg-red-100">
-                        <i class="fas fa-trash mr-1.5"></i>${t('aud_delete_user')}
-                    </button>
-                </form>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="modal-overlay" id="editProfileModal" style="position:fixed;inset:0;background:rgba(0,0,0,0.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;z-index:100;padding:16px;">
-    <div class="js2">
-        <div class="rv2-1">
-            <h3 class="rv2-2">${t('aud_edit_profile')}</h3>
-            <button class="rv2-3" type="button" data-modal-close="editProfileModal"><i class="fas fa-times"></i></button>
-        </div>
-        <form class="rv2-4" method="POST" action="/admin/users/${u.id}/edit-profile">
-            <div class="rv2-5">
-                <label class="rv2-6">${t('aud_username')}</label>
-                <input class="rv2-7" type="text" name="username" value="${escapeHtml(u.username || '')}" required pattern="[A-Za-z0-9_.]{3,20}" title="${t('aud_username_title')}">
-            </div>
-            <div class="rv2-5">
-                <label class="rv2-6">${t('aud_email')}</label>
-                <input class="rv2-7" type="email" name="email" value="${escapeHtml(u.email || '')}">
-                <p class="rv2-8">${t('aud_email_warning')}</p>
-            </div>
-            <div class="rv2-9">
-                <label class="rv2-6">${t('aud_phone')}</label>
-                <input class="rv2-7" type="text" name="phone" value="${escapeHtml(u.phone || '')}" pattern="[0-9+\\-\\s]{6,20}" title="${t('aud_phone_title')}">
-            </div>
-            <div class="js3">
-                <button class="rv2-10" type="button" data-modal-close="editProfileModal">${t('dep_reject')}</button>
-                <button class="rv2-11" type="submit">${t('aud_save')}</button>
-            </div>
+  <%# ---------------- দ্রুত কাজ ---------------- %>
+  <aside class="aud-side" aria-label="<%= t('aud_quick_actions') %>">
+    <section class="ui-card">
+      <div class="ui-card__head"><h2 class="ui-card__title"><i class="fas fa-bolt" aria-hidden="true"></i><span><%= t('aud_quick_actions') %></span></h2></div>
+      <div class="ui-card__body u-stack u-stack--sm">
+        <% if (can('users_edit')) { -%>
+        <button type="button" class="ui-btn ui-btn--secondary ui-btn--block" data-ui-modal-open="aud-balance"><i class="fas fa-scale-balanced" aria-hidden="true"></i><span><%= t('aud_adjust_balance') %></span></button>
+        <button type="button" class="ui-btn ui-btn--secondary ui-btn--block" data-ui-modal-open="aud-freebet"><i class="fas fa-gift" aria-hidden="true"></i><span><%= t('aud_free_bet') %></span></button>
+        <% } -%>
+        <% if (can('settings_edit')) { %><button type="button" class="ui-btn ui-btn--secondary ui-btn--block" data-ui-modal-open="aud-notify"><i class="fas fa-paper-plane" aria-hidden="true"></i><span><%= t('aud_send_notification') %></span></button><% } %>
+        <% if (can('users_view')) { %><a class="ui-btn ui-btn--secondary ui-btn--block" href="/admin/password-resets"><i class="fas fa-key" aria-hidden="true"></i><span><%= t('aud_password_reset') %></span></a><% } %>
+        <% if (can('users_edit')) { -%>
+        <form method="POST" action="<%= base %>/withdraw-pin/reset" data-confirm="<%= t('aud_pin_reset_confirm') %>" data-confirm-user="<%= u.username %>">
+          <button type="submit" class="ui-btn ui-btn--secondary ui-btn--block"><i class="fas fa-unlock-keyhole" aria-hidden="true"></i><span><%= t('aud_pin_reset') %></span></button>
         </form>
-    </div>
+        <% } -%>
+        <% if (can('users_ban')) { -%>
+        <form method="POST" action="<%= base %>/ban" data-confirm="<%= banned ? t('aud_unban_confirm') : t('aud_ban_confirm') %>" data-confirm-title="<%= banned ? t('aud_unban') : t('aud_ban') %>" data-confirm-user="<%= u.username %>" data-confirm-amount="<%= Number(u.coins) || 0 %>"<% if (!banned) { %> data-confirm-danger<% } %> data-confirm-ok="<%= banned ? t('aud_unban') : t('aud_ban') %>">
+          <button type="submit" class="ui-btn <%= banned ? 'ui-btn--soft-success' : 'ui-btn--soft-danger' %> ui-btn--block"><i class="fas <%= banned ? 'fa-unlock' : 'fa-ban' %>" aria-hidden="true"></i><span><%= banned ? t('aud_unban') : t('aud_ban') %></span></button>
+        </form>
+        <% } -%>
+        <% if (can('users_delete')) { -%>
+        <form method="POST" action="<%= base %>/delete" data-confirm="<%= t('aud_delete_confirm') %>" data-confirm-title="<%= t('aud_delete_user') %>" data-confirm-user="<%= u.username %>" data-confirm-amount="<%= Number(u.coins) || 0 %>" data-confirm-danger data-confirm-ok="<%= t('aud_delete_user') %>">
+          <button type="submit" class="ui-btn ui-btn--ghost ui-btn--block u-danger"><i class="fas fa-trash" aria-hidden="true"></i><span><%= t('aud_delete_user') %></span></button>
+        </form>
+        <% } -%>
+      </div>
+    </section>
+  </aside>
 </div>
-<style nonce="${cspNonce}">#editProfileModal.show{display:flex !important;}</style>
-`
-}) %>
+
+<%# ---------------- মডাল ---------------- %>
+<% if (can('users_edit')) { -%>
+<%- include('partials/ui/modal', { modalId: 'aud-balance', modalTitle: t('aud_adjust_balance'), modalText: t('aud_adjust_balance_sub').replace('{v}', ui.formatMoney(u.coins)), modalIcon: 'fa-scale-balanced', modalTone: null, modalWide: false, modalFoot: null,
+  modalBody:
+    '<form method="POST" action="' + base + '/coins/add" class="u-stack u-stack--sm" data-aud-balance data-confirm="' + ui.escapeHtml(t('aud_add_confirm')) + '" data-confirm-user="' + ui.escapeHtml(u.username) + '" data-confirm-amount-dir="in">' +
+      '<p class="ui-label">' + ui.escapeHtml(t('aud_add_title')) + '</p>' +
+      '<div class="aud-inline"><input class="ui-input" type="number" name="amount" min="1" step="1" required placeholder="' + ui.escapeHtml(t('aud_col_amount')) + '" aria-label="' + ui.escapeHtml(t('aud_col_amount')) + '"><input class="ui-input u-mono" type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="' + ui.escapeHtml(t('admin_2fa_stepup_placeholder')) + '" aria-label="2FA"></div>' +
+      '<button type="submit" class="ui-btn ui-btn--success ui-btn--block"><i class="fas fa-plus" aria-hidden="true"></i><span>' + ui.escapeHtml(t('aud_add')) + '</span></button></form>' +
+    '<form method="POST" action="' + base + '/coins/remove" class="u-stack u-stack--sm u-mt-5" data-aud-balance data-confirm="' + ui.escapeHtml(t('aud_remove_confirm')) + '" data-confirm-user="' + ui.escapeHtml(u.username) + '" data-confirm-amount-dir="out" data-confirm-danger>' +
+      '<p class="ui-label">' + ui.escapeHtml(t('aud_remove_title')) + '</p>' +
+      '<div class="aud-inline"><input class="ui-input" type="number" name="amount" min="1" step="1" required placeholder="' + ui.escapeHtml(t('aud_col_amount')) + '" aria-label="' + ui.escapeHtml(t('aud_col_amount')) + '"><input class="ui-input u-mono" type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="' + ui.escapeHtml(t('admin_2fa_stepup_placeholder')) + '" aria-label="2FA"></div>' +
+      '<button type="submit" class="ui-btn ui-btn--danger ui-btn--block"><i class="fas fa-minus" aria-hidden="true"></i><span>' + ui.escapeHtml(t('aud_subtract')) + '</span></button></form>' }) %>
+
+<%- include('partials/ui/modal', { modalId: 'aud-freebet', modalTitle: t('aud_free_bet'), modalText: null, modalIcon: 'fa-gift', modalTone: null, modalWide: false, modalFoot: null,
+  modalBody:
+    '<form method="POST" action="' + base + '/freebet" class="u-stack u-stack--sm" data-aud-balance data-confirm="' + ui.escapeHtml(t('aud_freebet_confirm')) + '" data-confirm-user="' + ui.escapeHtml(u.username) + '" data-confirm-amount-dir="in">' +
+      '<div class="aud-inline"><input class="ui-input" type="number" name="amount" min="1" step="1" required placeholder="' + ui.escapeHtml(t('aud_col_amount')) + '" aria-label="' + ui.escapeHtml(t('aud_col_amount')) + '"><input class="ui-input u-mono" type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="' + ui.escapeHtml(t('admin_2fa_stepup_placeholder')) + '" aria-label="2FA"></div>' +
+      '<button type="submit" class="ui-btn ui-btn--primary ui-btn--block"><i class="fas fa-gift" aria-hidden="true"></i><span>' + ui.escapeHtml(t('aud_free_bet')) + '</span></button></form>' }) %>
+
+<%- include('partials/ui/modal', { modalId: 'aud-edit', modalTitle: t('aud_edit_profile'), modalText: null, modalIcon: 'fa-pen', modalTone: null, modalWide: false, modalFoot: null,
+  modalBody:
+    '<form method="POST" action="' + base + '/edit-profile" class="u-stack">' +
+      include('partials/ui/form-field', { ffName: 'username', ffLabel: t('aud_username'), ffType: 'text', ffValue: u.username, ffRequired: true, ffId: null, ffPlaceholder: null, ffHelp: null, ffError: null, ffDisabled: false, ffAttrs: { maxlength: 50 }, ffOptions: null, ffRows: null, ffSecret: false, ffFull: false }) +
+      include('partials/ui/form-field', { ffName: 'email', ffLabel: t('aud_email'), ffType: 'email', ffValue: u.email || '', ffRequired: false, ffId: null, ffPlaceholder: null, ffHelp: null, ffError: null, ffDisabled: false, ffAttrs: null, ffOptions: null, ffRows: null, ffSecret: false, ffFull: false }) +
+      include('partials/ui/form-field', { ffName: 'phone', ffLabel: t('aud_phone'), ffType: 'tel', ffValue: u.phone || '', ffRequired: false, ffId: null, ffPlaceholder: '01XXXXXXXXX', ffHelp: null, ffError: null, ffDisabled: false, ffAttrs: null, ffOptions: null, ffRows: null, ffSecret: false, ffFull: false }) +
+      '<div class="ui-form-actions"><button type="button" class="ui-btn ui-btn--secondary" data-ui-modal-close>' + ui.escapeHtml(t('aui_js_cancel')) + '</button><button type="submit" class="ui-btn ui-btn--primary">' + ui.escapeHtml(t('aud_save')) + '</button></div></form>' }) %>
+<% } -%>
+
+<% if (can('settings_edit')) { -%>
+<%- include('partials/ui/modal', { modalId: 'aud-notify', modalTitle: t('aud_send_notification'), modalText: t('aud_notify_sub').replace('{user}', u.username), modalIcon: 'fa-paper-plane', modalTone: null, modalWide: false, modalFoot: null,
+  modalBody:
+    '<form method="POST" action="' + base + '/notify" class="u-stack">' +
+      include('partials/ui/form-field', { ffName: 'title', ffLabel: t('aud_notify_title'), ffType: 'text', ffValue: '', ffRequired: true, ffId: 'aud-n-title', ffPlaceholder: null, ffHelp: null, ffError: null, ffDisabled: false, ffAttrs: { maxlength: 150 }, ffOptions: null, ffRows: null, ffSecret: false, ffFull: false }) +
+      include('partials/ui/form-field', { ffName: 'message', ffLabel: t('aud_notify_message'), ffType: 'textarea', ffValue: '', ffRequired: true, ffId: 'aud-n-msg', ffPlaceholder: null, ffHelp: null, ffError: null, ffDisabled: false, ffAttrs: { maxlength: 500 }, ffOptions: null, ffRows: 4, ffSecret: false, ffFull: false }) +
+      '<div class="ui-form-actions"><button type="button" class="ui-btn ui-btn--secondary" data-ui-modal-close>' + ui.escapeHtml(t('aui_js_cancel')) + '</button><button type="submit" class="ui-btn ui-btn--primary"><i class="fas fa-paper-plane" aria-hidden="true"></i><span>' + ui.escapeHtml(t('aud_send')) + '</span></button></div></form>' }) %>
+<% } -%>
+
+<script src="/js/views/admin-user-detail.js"></script>
+<%- include('partials/admin-layout', { part: 'close' }) %>
