@@ -1,36 +1,18 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= match ? match.team_a + ' vs ' + match.team_b : 'Markets' %> • Bet420 Admin</title>
-  <!-- Tailwind এখন বিল্ড-টাইমে কম্পাইল করা স্ট্যাটিক CSS (npm run build:css)।
-       আগে এখানে cdn.tailwindcss.com ছিল, যা Tailwind-এর ডকুমেন্টেশনেই প্রোডাকশনের
-       জন্য নিষিদ্ধ: ব্রাউজারে JIT কম্পাইলার চালাত (~৪০০KB JS + প্রতি লোডে কম্পাইল),
-       CDN ডাউন হলে স্টাইল ভেঙে যেত, আর CSP-তে বাইরের স্ক্রিপ্ট-সোর্স অনুমোদন করাত। -->
-  <link rel="stylesheet" href="/css/tailwind.css?v=<%= locals.assetVersion || 'dev' %>">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <%- include('./partials/pwa-head') %>
-</head>
-<body class="bg-[#0f172a]">
-<div class="admin-wrap">
-  <%- include('./partials/sidebar', { active: 'matches' }) %>
-  <div class="admin-content">
-    <%- include('./partials/load-error') %>
-  <%- include('./partials/header', {
-    pageTitle: match ? (match.team_a + ' vs ' + match.team_b) : t('amk_title'),
-    pageSubtitle: match ? (match.sport || 'Cricket') : t('amk_sub')
-  }) %>
+<%- include('./partials/admin-layout', { pageId: 'markets', part: 'open', title: match ? match.team_a + ' vs ' + match.team_b : 'Markets', active: 'matches', pageHeader: { phTitle: match ? (match.team_a + ' vs ' + match.team_b) : t('amk_title'), phSubtitle: match ? (match.sport || 'Cricket') : t('amk_sub') } }) %>
+  
+  
+    
+  
 
   <main class="flex-1">
     <!-- Back + Actions -->
     <div class="flex items-center justify-between mb-6">
       <a href="/admin/matches" 
-         class="flex items-center justify-center w-10 h-10 bg-[#1e2937] hover:bg-[#334155] border border-[#475569] rounded-2xl text-gray-500 hover:text-white transition-all">
+         class="ui-btn ui-btn--primary w-10 h-10">
         <i class="fas fa-arrow-left"></i>
       </a>
       <button data-markets-export 
-              class="px-4 py-2.5 bg-[#334155] hover:bg-[#475569] text-white text-sm font-medium rounded-2xl flex items-center gap-2 transition-all">
+              class="ui-btn ui-btn--primary gap-2">
         <i class="fas fa-download"></i>
         <span><%= t('admin_btn_export') %></span>
       </button>
@@ -38,71 +20,71 @@
 
     <!-- Quick Stats -->
     <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-      <div class="bg-[#1e2937] border border-[#334155] rounded-3xl p-5">
+      <div class="u-bg-brand-grad border u-border-brand u-r-card p-5 u-on-brand">
         <div class="flex justify-between items-start">
           <div>
-            <p class="text-gray-500 text-sm"><%= t('admin_stat_total_markets') %></p>
-            <p class="text-3xl font-bold text-white mt-1"><%= markets ? markets.length : 0 %></p>
+            <p class="u-text-2 text-sm"><%= t('admin_stat_total_markets') %></p>
+            <p class="text-3xl font-bold u-text-1 mt-1"><%= markets ? markets.length : 0 %></p>
           </div>
-          <i class="fas fa-chart-line text-[#f59e0b] text-3xl mt-1"></i>
+          <i class="fas fa-chart-line u-warning text-3xl mt-1"></i>
         </div>
       </div>
-      <div class="bg-[#1e2937] border border-[#334155] rounded-3xl p-5">
+      <div class="u-bg-brand-grad border u-border-brand u-r-card p-5 u-on-brand">
         <div class="flex justify-between items-start">
           <div>
-            <p class="text-gray-500 text-sm"><%= t('admin_stat_open_markets') %></p>
-            <p class="text-3xl font-bold text-emerald-400 mt-1"><%= markets ? markets.filter(m => m.status === 'open').length : 0 %></p>
+            <p class="u-text-2 text-sm"><%= t('admin_stat_open_markets') %></p>
+            <p class="text-3xl font-bold u-success mt-1"><%= markets ? markets.filter(m => m.status === 'open').length : 0 %></p>
           </div>
-          <i class="fas fa-unlock text-emerald-400 text-3xl mt-1"></i>
+          <i class="fas fa-unlock u-success text-3xl mt-1"></i>
         </div>
       </div>
-      <div class="bg-[#1e2937] border border-[#334155] rounded-3xl p-5">
+      <div class="u-bg-brand-grad border u-border-brand u-r-card p-5 u-on-brand">
         <div class="flex justify-between items-start">
           <div>
-            <p class="text-gray-500 text-sm"><%= t('admin_status_settled') %></p>
-            <p class="text-3xl font-bold text-gray-500 mt-1"><%= markets ? markets.filter(m => m.status === 'settled').length : 0 %></p>
+            <p class="u-text-2 text-sm"><%= t('admin_status_settled') %></p>
+            <p class="text-3xl font-bold u-text-2 mt-1"><%= markets ? markets.filter(m => m.status === 'settled').length : 0 %></p>
           </div>
-          <i class="fas fa-check-double text-gray-500 text-3xl mt-1"></i>
+          <i class="fas fa-check-double u-text-2 text-3xl mt-1"></i>
         </div>
       </div>
-      <div class="bg-[#1e2937] border border-[#334155] rounded-3xl p-5">
+      <div class="u-bg-brand-grad border u-border-brand u-r-card p-5 u-on-brand">
         <div class="flex justify-between items-start">
           <div>
-            <p class="text-gray-500 text-sm"><%= t('admin_status_suspended') %></p>
-            <p class="text-3xl font-bold text-orange-400 mt-1"><%= markets ? markets.filter(m => m.status === 'suspended').length : 0 %></p>
+            <p class="u-text-2 text-sm"><%= t('admin_status_suspended') %></p>
+            <p class="text-3xl font-bold u-warning mt-1"><%= markets ? markets.filter(m => m.status === 'suspended').length : 0 %></p>
           </div>
-          <i class="fas fa-pause-circle text-orange-400 text-3xl mt-1"></i>
+          <i class="fas fa-pause-circle u-warning text-3xl mt-1"></i>
         </div>
       </div>
     </div>
 
     <!-- Add / Update Market Form -->
-    <div class="bg-[#1e2937] border border-[#334155] rounded-3xl p-6 mb-6">
-      <h3 class="text-lg font-semibold text-white mb-4 flex items-center gap-2">
-        <i class="fas fa-plus-circle text-[#f59e0b]"></i> <%= t('admin_market_create_update') %>
+    <div class="u-bg-brand-grad border u-border-brand u-r-card p-6 mb-6 u-on-brand">
+      <h3 class="text-lg font-semibold u-text-1 mb-4 flex items-center gap-2">
+        <i class="fas fa-plus-circle u-warning"></i> <%= t('admin_market_create_update') %>
       </h3>
       
       <form action="/admin/markets/update" method="POST" class="grid grid-cols-1 md:grid-cols-5 gap-4">
         <input type="hidden" name="match_id" value="<%= match ? match.id : '' %>">
         
         <div class="md:col-span-1">
-          <label class="text-xs text-gray-500 block mb-1.5"><%= t('admin_col_market_type') %></label>
+          <label class="text-xs u-text-2 block mb-1.5"><%= t('admin_col_market_type') %></label>
           <input type="text" name="type" placeholder="match_winner" required 
-                 class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl px-4 py-3 text-sm text-white">
+                 class="ui-input w-full">
         </div>
         <div class="md:col-span-2">
-          <label class="text-xs text-gray-500 block mb-1.5"><%= t('admin_field_market_name_runner') %></label>
+          <label class="text-xs u-text-2 block mb-1.5"><%= t('admin_field_market_name_runner') %></label>
           <input type="text" name="name" placeholder="<%= t('admin_ph_team_a_win') %>" required 
-                 class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl px-4 py-3 text-sm text-white">
+                 class="ui-input w-full">
         </div>
         <div>
-          <label class="text-xs text-gray-500 block mb-1.5"><%= t('admin_col_odds') %></label>
+          <label class="text-xs u-text-2 block mb-1.5"><%= t('admin_col_odds') %></label>
           <input type="number" step="0.01" name="odds" placeholder="1.85" required 
-                 class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl px-4 py-3 text-sm text-white">
+                 class="ui-input w-full">
         </div>
         <div class="flex items-end">
           <button type="submit" 
-                  class="w-full py-3 bg-[#f59e0b] hover:bg-[#d97706] text-black font-bold rounded-2xl text-sm transition-all active:scale-[0.985]">
+                  class="ui-btn ui-btn--soft-warning active:scale-[0.985] ui-btn--block">
             <%= t('admin_btn_save_market') %>
           </button>
         </div>
@@ -111,51 +93,51 @@
 
     <% if (match && String(match.sport || '').toLowerCase() === 'cricket') { %>
     <!-- Cricket quick-create template -->
-    <div class="bg-[#1e2937] border border-[#334155] rounded-3xl p-6 mb-6">
-      <h3 class="text-lg font-semibold text-white mb-2 flex items-center gap-2">
-        <i class="fas fa-baseball-ball text-[#f59e0b]"></i> <%= t('admin_cricket_tpl_title') %>
+    <div class="u-bg-brand-grad border u-border-brand u-r-card p-6 mb-6 u-on-brand">
+      <h3 class="text-lg font-semibold u-text-1 mb-2 flex items-center gap-2">
+        <i class="fas fa-baseball-ball u-warning"></i> <%= t('admin_cricket_tpl_title') %>
       </h3>
-      <p class="text-xs text-gray-500 mb-4"><%= t('admin_cricket_tpl_hint') %></p>
+      <p class="text-xs u-text-2 mb-4"><%= t('admin_cricket_tpl_hint') %></p>
 
       <form action="/admin/markets/<%= match.id %>/cricket-template" method="POST" class="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div>
-          <label class="text-xs text-gray-500 block mb-1.5"><%= t('admin_cricket_tpl_home_odds') %></label>
-          <input type="number" step="0.01" min="1.01" name="home_odds" class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl px-4 py-3 text-sm text-white">
+          <label class="text-xs u-text-2 block mb-1.5"><%= t('admin_cricket_tpl_home_odds') %></label>
+          <input type="number" step="0.01" min="1.01" name="home_odds" class="ui-input w-full">
         </div>
         <div>
-          <label class="text-xs text-gray-500 block mb-1.5"><%= t('admin_cricket_tpl_away_odds') %></label>
-          <input type="number" step="0.01" min="1.01" name="away_odds" class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl px-4 py-3 text-sm text-white">
+          <label class="text-xs u-text-2 block mb-1.5"><%= t('admin_cricket_tpl_away_odds') %></label>
+          <input type="number" step="0.01" min="1.01" name="away_odds" class="ui-input w-full">
         </div>
         <div class="hidden md:block md:col-span-2"></div>
 
         <div>
-          <label class="text-xs text-gray-500 block mb-1.5"><%= t('admin_cricket_tpl_runs_line') %></label>
-          <input type="number" step="0.5" min="0.5" name="runs_line" class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl px-4 py-3 text-sm text-white">
+          <label class="text-xs u-text-2 block mb-1.5"><%= t('admin_cricket_tpl_runs_line') %></label>
+          <input type="number" step="0.5" min="0.5" name="runs_line" class="ui-input w-full">
         </div>
         <div>
-          <label class="text-xs text-gray-500 block mb-1.5"><%= t('admin_cricket_tpl_wickets_line') %></label>
-          <input type="number" step="0.5" min="0.5" name="wickets_line" class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl px-4 py-3 text-sm text-white">
+          <label class="text-xs u-text-2 block mb-1.5"><%= t('admin_cricket_tpl_wickets_line') %></label>
+          <input type="number" step="0.5" min="0.5" name="wickets_line" class="ui-input w-full">
         </div>
         <div>
-          <label class="text-xs text-gray-500 block mb-1.5"><%= t('admin_cricket_tpl_overs_line') %></label>
-          <input type="number" step="0.5" min="0.5" name="overs_line" class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl px-4 py-3 text-sm text-white">
+          <label class="text-xs u-text-2 block mb-1.5"><%= t('admin_cricket_tpl_overs_line') %></label>
+          <input type="number" step="0.5" min="0.5" name="overs_line" class="ui-input w-full">
         </div>
         <div class="hidden md:block"></div>
 
         <div>
-          <label class="text-xs text-gray-500 block mb-1.5"><%= t('admin_cricket_tpl_over_odds') %></label>
-          <input type="number" step="0.01" min="1.01" name="over_odds" class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl px-4 py-3 text-sm text-white">
+          <label class="text-xs u-text-2 block mb-1.5"><%= t('admin_cricket_tpl_over_odds') %></label>
+          <input type="number" step="0.01" min="1.01" name="over_odds" class="ui-input w-full">
         </div>
         <div>
-          <label class="text-xs text-gray-500 block mb-1.5"><%= t('admin_cricket_tpl_under_odds') %></label>
-          <input type="number" step="0.01" min="1.01" name="under_odds" class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl px-4 py-3 text-sm text-white">
+          <label class="text-xs u-text-2 block mb-1.5"><%= t('admin_cricket_tpl_under_odds') %></label>
+          <input type="number" step="0.01" min="1.01" name="under_odds" class="ui-input w-full">
         </div>
-        <label class="col-span-2 flex items-center gap-2 text-sm text-gray-500 self-end pb-3">
+        <label class="col-span-2 flex items-center gap-2 text-sm u-text-2 self-end pb-3">
           <input type="checkbox" name="open_now" value="1"> <%= t('admin_cricket_tpl_open_now') %>
         </label>
 
         <div class="col-span-2 md:col-span-4">
-          <button type="submit" class="w-full py-3 bg-[#f59e0b] hover:bg-[#d97706] text-black font-bold rounded-2xl text-sm transition-all active:scale-[0.985]">
+          <button type="submit" class="ui-btn ui-btn--soft-warning active:scale-[0.985] ui-btn--block">
             <%= t('admin_cricket_tpl_btn') %>
           </button>
         </div>
@@ -164,62 +146,62 @@
     <% } %>
 
     <!-- Markets Table -->
-    <div class="bg-[#1e2937] rounded-3xl border border-[#334155] overflow-x-auto">
-      <div class="px-6 py-4 border-b border-[#334155] flex items-center justify-between">
-        <h3 class="font-semibold text-white"><%= t('admin_active_markets') %></h3>
-        <span class="text-xs px-3 py-1 bg-[#334155] rounded-full text-gray-500"><%= markets ? markets.length : 0 %> total</span>
+    <div class="u-bg-brand-grad u-r-card border u-border-brand overflow-x-auto u-on-brand">
+      <div class="px-6 py-4 border-b u-border-brand flex items-center justify-between">
+        <h3 class="font-semibold u-text-1"><%= t('admin_active_markets') %></h3>
+        <span class="text-xs px-3 py-1 u-bg-brand-grad rounded-full u-text-2 u-on-brand"><%= markets ? markets.length : 0 %> total</span>
       </div>
       
-      <table class="w-full text-sm" id="marketsTable">
-        <thead class="bg-[#0f172a]">
-          <tr class="text-gray-500">
-            <th class="text-left px-6 py-4 font-normal"><%= t('admin_col_market_runner') %></th>
-            <th class="text-center px-4 py-4 font-normal"><%= t('admin_col_type') %></th>
-            <th class="text-center px-4 py-4 font-normal"><%= t('admin_col_odds') %></th>
-            <th class="text-center px-4 py-4 font-normal"><%= t('admin_col_status') %></th>
-            <th class="text-center px-6 py-4 font-normal"><%= t('admin_col_actions') %></th>
+      <table class="ui-table ui-table--cards" id="marketsTable">
+        <thead class="">
+          <tr class="is-muted">
+            <th class="text-left font-normal"><%= t('admin_col_market_runner') %></th>
+            <th class="text-center font-normal is-center"><%= t('admin_col_type') %></th>
+            <th class="text-center font-normal is-center"><%= t('admin_col_odds') %></th>
+            <th class="text-center font-normal is-center"><%= t('admin_col_status') %></th>
+            <th class="text-center font-normal is-center"><%= t('admin_col_actions') %></th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-[#334155] text-gray-500">
+        <tbody class="divide-y u-divide is-muted">
           <% if (markets && markets.length > 0) { %>
             <% markets.forEach(m => { %>
-            <tr class="hover:bg-[#0f172a] transition-colors">
-              <td class="px-6 py-4">
-                <div class="font-medium text-white"><%= m.name %></div>
+            <tr class="">
+              <td class="">
+                <div class="font-medium u-text-1"><%= m.name %></div>
               </td>
-              <td class="px-4 py-4 text-center">
-                <span class="px-3 py-1 text-xs rounded-full bg-[#334155]"><%= m.type %></span>
+              <td class="text-center is-center">
+                <span class="px-3 py-1 text-xs rounded-full u-bg-brand-grad u-on-brand"><%= m.type %></span>
               </td>
-              <td class="px-4 py-4 text-center">
-                <span class="font-mono text-lg font-semibold text-[#f59e0b]"><%= m.odds %></span>
+              <td class="text-center is-center">
+                <span class="font-mono text-lg font-semibold u-warning"><%= m.odds %></span>
               </td>
-              <td class="px-4 py-4 text-center">
+              <td class="text-center is-center">
                 <% if(m.status === 'open') { %>
-                  <span class="px-3 py-1 text-xs rounded-full bg-emerald-500/20 text-emerald-400 font-medium"><%= t('admin_status_open') %></span>
+                  <span class="ui-badge ui-badge--success"><%= t('admin_status_open') %></span>
                 <% } else if(m.status === 'settled') { %>
-                  <span class="px-3 py-1 text-xs rounded-full bg-gray-500/20 text-gray-500 font-medium"><%= t('admin_status_settled') %></span>
+                  <span class="ui-badge ui-badge--neutral"><%= t('admin_status_settled') %></span>
                 <% } else { %>
-                  <span class="px-3 py-1 text-xs rounded-full bg-orange-500/20 text-orange-400 font-medium"><%= t('admin_status_suspended') %></span>
+                  <span class="ui-badge ui-badge--warning"><%= t('admin_status_suspended') %></span>
                 <% } %>
               </td>
-              <td class="px-6 py-4">
+              <td class="">
                 <div class="flex justify-center gap-2">
                   <form action="/admin/markets/<%= m.id %>/toggle" method="POST">
-                    <button type="submit" class="px-3 py-1.5 bg-[#334155] hover:bg-[#475569] rounded-xl text-xs transition-all">
+                    <button type="submit" class="ui-btn ui-btn--primary ui-btn--sm">
                       <%= m.status === 'open' ? 'Suspend' : 'Open' %>
                     </button>
                   </form>
                   
                   <% if(m.status === 'open') { %>
                   <button data-settle-id="<%= m.id %>" data-settle-name="<%= m.name %>" data-settle-runners="<%= (m.odds && typeof m.odds === 'object' ? Object.keys(m.odds) : (m.type === 'bookmaker' ? ['0','1'] : [])).join(',') %>" 
-                          class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 rounded-xl text-xs text-white transition-all flex items-center gap-1">
+                          class="ui-btn ui-btn--soft-success ui-btn--sm gap-1">
                     <i class="fas fa-check"></i>
                     <span><%= t('admin_btn_settle') %></span>
                   </button>
                   <% } %>
                   <% if(m.status === 'open' || m.status === 'suspended') { %>
                   <form action="/admin/markets/<%= m.id %>/void" method="POST" data-confirm="<%= t('admin_confirm_void_market') %>">
-                    <button type="submit" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 rounded-xl text-xs text-white transition-all flex items-center gap-1">
+                    <button type="submit" class="ui-btn ui-btn--soft-warning ui-btn--sm gap-1">
                       <i class="fas fa-undo"></i><span><%= t('admin_btn_void_market') %></span>
                     </button>
                   </form>
@@ -230,7 +212,7 @@
             <% }) %>
           <% } else { %>
             <tr>
-              <td colspan="5" class="px-6 py-12 text-center text-gray-500">
+              <td colspan="5" class="text-center is-center is-muted">
                 <i class="fas fa-inbox text-4xl mb-3 block"></i>
                 <%= t('admin_empty_markets') %>
               </td>
@@ -241,25 +223,25 @@
     </div>
 
     <!-- Settle Market Modal -->
-    <div id="settle-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50">
-      <div class="bg-[#1e2937] rounded-3xl p-8 w-full max-w-md border border-[#334155]">
-        <h3 class="text-xl font-bold text-white mb-2"><%= t('admin_settle_market_heading') %></h3>
-        <p id="settle-market-name" class="text-gray-500 mb-6 text-sm"></p>
+    <div id="settle-modal" class="ui-modal-overlay" data-ui-modal hidden>
+      <div class="ui-modal p-8" role="dialog" aria-modal="true">
+        <h3 class="text-xl font-bold u-text-1 mb-2"><%= t('admin_settle_market_heading') %></h3>
+        <p id="settle-market-name" class="u-text-2 mb-6 text-sm"></p>
         
         <form id="settle-form" method="POST">
           <div class="mb-5">
-            <label class="text-sm text-gray-500 block mb-1.5"><%= t('admin_field_winning_runner') %></label>
+            <label class="text-sm u-text-2 block mb-1.5"><%= t('admin_field_winning_runner') %></label>
             <input type="text" name="winning_runner" id="settle-runner" list="settle-runner-list" required autocomplete="off" placeholder="<%= t('admin_ph_eg_team_a') %>" 
-                   class="w-full bg-[#0f172a] border border-[#475569] rounded-2xl px-4 py-3 text-white">
+                   class="ui-input w-full">
             <datalist id="settle-runner-list"></datalist>
-            <p id="settle-runner-hint" class="text-xs text-gray-500 mt-1.5"></p>
+            <p id="settle-runner-hint" class="text-xs u-text-2 mt-1.5"></p>
           </div>
           
           <div class="flex gap-3">
             <button type="button" data-settle-cancel 
-                    class="flex-1 py-3 bg-[#334155] hover:bg-[#475569] rounded-2xl text-sm font-medium transition-all"><%= t('admin_btn_cancel') %></button>
+                    class="ui-btn ui-btn--primary flex-1"><%= t('admin_btn_cancel') %></button>
             <button type="submit" 
-                    class="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-2xl transition-all"><%= t('admin_btn_settle_payout') %></button>
+                    class="ui-btn ui-btn--soft-success flex-1"><%= t('admin_btn_settle_payout') %></button>
           </div>
         </form>
       </div>
@@ -267,7 +249,5 @@
 
 <script src="/js/views/admin-markets.js"></script>
   </main>
-  </div>
-</div>
-</body>
-</html>
+  
+<%- include('./partials/admin-layout', { part: 'close' }) %>

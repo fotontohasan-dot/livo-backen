@@ -1,0 +1,13 @@
+<%#
+  কার্ড — শিরোনাম, উপ-শিরোনাম, ডানে কাজ, ভেতরে বিশ্বস্ত HTML।
+  locals: cardTitle, cardIcon, cardSub, cardActionsHtml, cardBody (বিশ্বস্ত HTML), cardFlush (true = body-তে প্যাডিং নেই), cardHero
+-%>
+<section class="ui-card<%= locals.cardHero ? ' ui-card--hero' : '' %>">
+  <% if (locals.cardTitle) { -%>
+  <div class="ui-card__head">
+    <div><h2 class="ui-card__title"><% if (locals.cardIcon) { %><i class="fas <%= cardIcon %>" aria-hidden="true"></i><% } %><span><%= cardTitle %></span></h2><% if (locals.cardSub) { %><p class="ui-card__sub"><%= cardSub %></p><% } %></div>
+    <% if (locals.cardActionsHtml) { %><div class="u-row"><%- cardActionsHtml %></div><% } %>
+  </div>
+  <% } -%>
+  <div class="<%= locals.cardFlush ? 'u-mt-4' : 'ui-card__body' %>"><%- locals.cardBody || '' %></div>
+</section>

@@ -1,0 +1,8 @@
+<%#
+  ছোট sparkline — সার্ভারে আঁকা SVG (চার্ট লাইব্রেরি লাগে না)।
+  locals: sparkPoints (number[]), sparkLabel (স্ক্রিন-রিডারের জন্য), sparkTrend ('auto'|'brand')
+-%>
+<% const _sp = adminUi.sparkPaths(locals.sparkPoints, 120, 36); -%>
+<% if (_sp) { -%>
+<svg class="ui-spark<%= locals.sparkTrend === 'auto' ? ' ui-spark--' + _sp.trend : '' %>" viewBox="0 0 <%= _sp.width %> <%= _sp.height %>" preserveAspectRatio="none" role="img" aria-label="<%= locals.sparkLabel || t('aui_spark_7d') %>"><path class="ui-spark__area" d="<%= _sp.area %>"/><path class="ui-spark__line" d="<%= _sp.line %>"/></svg>
+<% } -%>

@@ -1,95 +1,55 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t('admin_title_kyc') %></title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style nonce="<%= cspNonce %>">
-  /* Inline style attributes migrated to classes (CSP style-src-attr
-     hardening). Every migrated declaration was proved cascade-equivalent:
-     see tools/cascade-check.js. */
-  .dz29-1 { margin-bottom: 14px; }
-  .dz29-2 { color: #f59e0b; }
-  .dz29-3 { color: #10b981; }
-  .dz29-4 { color: #dc2626; }
-  .dz29-5 { display: none; padding: 10px 14px; margin-bottom: 14px; background: rgba(245,158,11,0.08); border-color: rgba(245,158,11,0.25); }
-  .dz29-6 { font-size: 12px; color: var(--text-muted); font-weight: 600; }
-  .dz29-7 { margin-left: 10px; }
-  .dz29-8 { overflow-x: auto; }
-  .dz29-9 { width: 34px; }
-  .dz29-10 { text-align: right; }
-  .dz29-11 { font-weight: 700; }
-  .dz29-12 { color: var(--text-muted); font-size: 11px; }
-  .dz29-13 { font-size: 22px; margin-bottom: 8px; display: block; }
-  .dz29-14 { font-size: 12px; color: var(--text-muted); margin-top: 0; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
-    .kyc-filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
-    .kyc-filters .input-icon-wrap { flex: 1; min-width: 180px; }
-    .kyc-filters .select { width: auto; min-width: 130px; }
-    .doc-preview { width: 100%; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); margin-top: 8px; }
-    .kv-row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 12px; }
-    .kv-row span:first-child { color: #94a3b8; }
-    .kv-row span:last-child { color: #e2e8f0; font-weight: 600; }
-  </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'kyc' }) %>
+<%- include('./partials/admin-layout', { pageId: 'kyc', part: 'open', title: t('admin_title_kyc'), active: 'kyc', pageHeader: { phTitle: t('akyc_title'), phSubtitle: t('akyc_sub') } }) %>
+  
+    
 
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', {
-        pageTitle: t('akyc_title'),
-        pageSubtitle: t('akyc_sub')
-      }) %>
+    
+      
+      
 
-      <div class="grid grid-4 dz29-1">
-        <div class="stat-card">
-          <div class="stat-label"><%= t('admin_stat_total_applications') %></div>
-          <div class="stat-number"><%= stats.total || 0 %></div>
+      <div class="u-grid u-grid--kpi dz29-1">
+        <div class="ui-card ui-kpi">
+          <div class="ui-kpi__label"><%= t('admin_stat_total_applications') %></div>
+          <div class="ui-kpi__value ui-kpi__value--sm"><%= stats.total || 0 %></div>
         </div>
-        <div class="stat-card">
-          <div class="stat-label"><%= t('admin_status_pending') %></div>
-          <div class="stat-number dz29-2"><%= stats.pending || 0 %></div>
+        <div class="ui-card ui-kpi">
+          <div class="ui-kpi__label"><%= t('admin_status_pending') %></div>
+          <div class="ui-kpi__value ui-kpi__value--sm dz29-2"><%= stats.pending || 0 %></div>
         </div>
-        <div class="stat-card">
-          <div class="stat-label"><%= t('admin_status_approved') %></div>
-          <div class="stat-number dz29-3"><%= stats.approved || 0 %></div>
+        <div class="ui-card ui-kpi">
+          <div class="ui-kpi__label"><%= t('admin_status_approved') %></div>
+          <div class="ui-kpi__value ui-kpi__value--sm dz29-3"><%= stats.approved || 0 %></div>
         </div>
-        <div class="stat-card">
-          <div class="stat-label"><%= t('admin_btn_cancel') %></div>
-          <div class="stat-number dz29-4"><%= stats.rejected || 0 %></div>
+        <div class="ui-card ui-kpi">
+          <div class="ui-kpi__label"><%= t('admin_btn_cancel') %></div>
+          <div class="ui-kpi__value ui-kpi__value--sm dz29-4"><%= stats.rejected || 0 %></div>
         </div>
       </div>
 
       <form class="kyc-filters" method="GET" action="/admin/kyc">
-        <div class="input-icon-wrap">
+        <div class="ui-filterbar__search">
           <i class="fas fa-search"></i>
-          <input class="input" type="text" name="q" placeholder="<%= t('admin_ph_search_name_user_phone') %>" value="<%= filters.q || '' %>">
+          <input class="ui-input" type="text" name="q" placeholder="<%= t('admin_ph_search_name_user_phone') %>" value="<%= filters.q || '' %>">
         </div>
-        <select class="select" name="status" data-auto-submit>
+        <select class="ui-select" name="status" data-auto-submit>
           <option value=""><%= t('admin_filter_all_status') %></option>
           <option value="pending" <%= filters.status === 'pending' ? 'selected' : '' %>><%= t('admin_status_pending') %></option>
           <option value="approved" <%= filters.status === 'approved' ? 'selected' : '' %>><%= t('admin_status_approved') %></option>
           <option value="rejected" <%= filters.status === 'rejected' ? 'selected' : '' %>><%= t('admin_btn_cancel') %></option>
         </select>
-        <button type="submit" class="btn btn-primary"><i class="fas fa-filter"></i> <%= t('admin_btn_filter') %></button>
+        <button type="submit" class="ui-btn ui-btn--primary"><i class="fas fa-filter"></i> <%= t('admin_btn_filter') %></button>
       </form>
 
-      <div class="admin-card dz29-5" id="kycBulkBar">
+      <div class="ui-card dz29-5" id="kycBulkBar" hidden>
         <span class="dz29-6"><span id="kycSelectedCount">0</span> <%= t('admin_kyc_selected_suffix') %></span>
-        <button type="button" class="btn btn-sm btn-green dz29-7" data-kyc-bulk-approve><i class="fas fa-check"></i> <%= t('admin_btn_bulk_approve') %></button>
-        <button type="button" class="btn btn-sm btn-red" data-kyc-bulk-reject><i class="fas fa-times"></i> <%= t('admin_btn_bulk_reject') %></button>
-        <button type="button" class="btn btn-sm" data-kyc-clear-selection><%= t('admin_btn_clear_selection') %></button>
+        <button type="button" class="ui-btn ui-btn--sm ui-btn--soft-success dz29-7" data-kyc-bulk-approve><i class="fas fa-check"></i> <%= t('admin_btn_bulk_approve') %></button>
+        <button type="button" class="ui-btn ui-btn--sm ui-btn--soft-danger" data-kyc-bulk-reject><i class="fas fa-times"></i> <%= t('admin_btn_bulk_reject') %></button>
+        <button type="button" class="ui-btn ui-btn--sm" data-kyc-clear-selection><%= t('admin_btn_clear_selection') %></button>
       </div>
 
-      <div class="admin-card">
-        <div class="admin-card-header"><%= t('admin_kyc_applications') %></div>
+      <div class="ui-card">
+        <div class="ui-card__head"><%= t('admin_kyc_applications') %></div>
         <div class="dz29-8">
-          <table class="admin-table">
+          <table class="ui-table ui-table--cards">
             <thead>
               <tr>
                 <th class="dz29-9"><input type="checkbox" id="kycSelectAll"></th>
@@ -114,77 +74,77 @@
                       <div class="dz29-12">@<%= k.username || '—' %> · <%= k.phone || '—' %></div>
                     </td>
                     <td><%= k.document_type || '—' %></td>
-                    <td><%= k.created_at ? new Date(k.created_at).toLocaleDateString('bn-BD') : '—' %></td>
+                    <td><%= k.created_at ? new Date(k.created_at).toLocaleDateString((locals.lang === 'en' ? 'en-GB' : 'bn-BD')) : '—' %></td>
                     <td>
                       <% if (k.status === 'approved') { %>
-                        <span class="badge badge-green"><%= t('admin_status_approved') %></span>
+                        <span class="ui-badge ui-badge--success"><%= t('admin_status_approved') %></span>
                       <% } else if (k.status === 'rejected') { %>
-                        <span class="badge badge-red"><%= t('admin_btn_cancel') %></span>
+                        <span class="ui-badge ui-badge--danger"><%= t('admin_btn_cancel') %></span>
                       <% } else { %>
-                        <span class="badge badge-amber"><%= t('admin_status_pending') %></span>
+                        <span class="ui-badge ui-badge--warning"><%= t('admin_status_pending') %></span>
                       <% } %>
                     </td>
                     <td class="dz29-10">
-                      <button class="btn btn-sm" data-kyc-view="<%= k.id %>"><%= t('admin_col_details') %></button>
+                      <button class="ui-btn ui-btn--sm" data-kyc-view="<%= k.id %>"><%= t('admin_col_details') %></button>
                       <% if (k.status === 'pending') { %>
-                        <button class="btn btn-sm btn-green" data-kyc-approve="<%= k.id %>"><%= t('admin_btn_approve') %></button>
-                        <button class="btn btn-sm btn-red" data-kyc-reject="<%= k.id %>"><%= t('admin_btn_cancel') %></button>
+                        <button class="ui-btn ui-btn--sm ui-btn--soft-success" data-kyc-approve="<%= k.id %>"><%= t('admin_btn_approve') %></button>
+                        <button class="ui-btn ui-btn--sm ui-btn--soft-danger" data-kyc-reject="<%= k.id %>"><%= t('admin_btn_cancel') %></button>
                       <% } %>
                     </td>
                   </tr>
                 <% }) %>
               <% } else { %>
-                <tr><td colspan="5"><div class="empty-state"><i class="fas fa-id-card dz29-13"></i><%= t('admin_empty_kyc') %></div></td></tr>
+                <tr><td colspan="5"><div class="ui-empty"><i class="fas fa-id-card dz29-13"></i><%= t('admin_empty_kyc') %></div></td></tr>
               <% } %>
             </tbody>
           </table>
         </div>
       </div>
-    </div>
-  </div>
+    
+  
 
   <!-- View Modal -->
-  <div class="modal-overlay" id="viewModal">
-    <div class="modal-box">
-      <div class="modal-header">
+  <div class="ui-modal-overlay" id="viewModal" data-ui-modal hidden>
+    <div class="ui-modal" role="dialog" aria-modal="true">
+      <div class="ui-modal__head">
         <h3><%= t('admin_kyc_detail_heading') %></h3>
-        <button class="modal-close" data-modal-close="viewModal" aria-label="<%= t('admin_ui_close') %>"><i class="fas fa-times"></i></button>
+        <button class="ui-modal__close" data-modal-close="viewModal" aria-label="<%= t('admin_ui_close') %>"><i class="fas fa-times"></i></button>
       </div>
-      <div class="modal-body" id="viewModalBody"></div>
+      <div class="ui-modal__body" id="viewModalBody"></div>
     </div>
   </div>
 
   <!-- Reject Modal -->
-  <div class="modal-overlay" id="rejectModal">
-    <div class="modal-box">
-      <div class="modal-header">
+  <div class="ui-modal-overlay" id="rejectModal" data-ui-modal hidden>
+    <div class="ui-modal" role="dialog" aria-modal="true">
+      <div class="ui-modal__head">
         <h3><%= t('admin_field_reject_reason') %></h3>
-        <button class="modal-close" data-modal-close="rejectModal" aria-label="<%= t('admin_ui_close') %>"><i class="fas fa-times"></i></button>
+        <button class="ui-modal__close" data-modal-close="rejectModal" aria-label="<%= t('admin_ui_close') %>"><i class="fas fa-times"></i></button>
       </div>
-      <div class="modal-body">
-        <textarea class="input" id="rejectReason" rows="3" placeholder="<%= t('admin_ph_reason_shown_to_user') %>"></textarea>
+      <div class="ui-modal__body">
+        <textarea class="ui-input" id="rejectReason" rows="3" placeholder="<%= t('admin_ph_reason_shown_to_user') %>"></textarea>
       </div>
-      <div class="modal-footer">
-        <button class="btn" data-modal-close="rejectModal"><%= t('admin_btn_reject') %></button>
-        <button class="btn btn-red" id="confirmRejectBtn"><%= t('admin_confirm_reject') %></button>
+      <div class="ui-modal__foot">
+        <button class="ui-btn" data-modal-close="rejectModal"><%= t('admin_btn_reject') %></button>
+        <button class="ui-btn ui-btn--soft-danger" id="confirmRejectBtn"><%= t('admin_confirm_reject') %></button>
       </div>
     </div>
   </div>
 
   <!-- Bulk Reject Modal -->
-  <div class="modal-overlay" id="bulkRejectModal">
-    <div class="modal-box">
-      <div class="modal-header">
+  <div class="ui-modal-overlay" id="bulkRejectModal" data-ui-modal hidden>
+    <div class="ui-modal" role="dialog" aria-modal="true">
+      <div class="ui-modal__head">
         <h3><%= t('admin_field_bulk_reject_reason') %></h3>
-        <button class="modal-close" data-modal-close="bulkRejectModal" aria-label="<%= t('admin_ui_close') %>"><i class="fas fa-times"></i></button>
+        <button class="ui-modal__close" data-modal-close="bulkRejectModal" aria-label="<%= t('admin_ui_close') %>"><i class="fas fa-times"></i></button>
       </div>
-      <div class="modal-body">
+      <div class="ui-modal__body">
         <p class="dz29-14"><span id="bulkRejectCount">0</span> <%= t('admin_kyc_bulk_reject_note') %></p>
-        <textarea class="input" id="bulkRejectReason" rows="3" placeholder="<%= t('admin_ph_reason_shown_to_user') %>"></textarea>
+        <textarea class="ui-input" id="bulkRejectReason" rows="3" placeholder="<%= t('admin_ph_reason_shown_to_user') %>"></textarea>
       </div>
-      <div class="modal-footer">
-        <button class="btn" data-modal-close="bulkRejectModal"><%= t('admin_btn_reject') %></button>
-        <button class="btn btn-red" id="confirmBulkRejectBtn"><%= t('admin_confirm_reject') %></button>
+      <div class="ui-modal__foot">
+        <button class="ui-btn" data-modal-close="bulkRejectModal"><%= t('admin_btn_reject') %></button>
+        <button class="ui-btn ui-btn--soft-danger" id="confirmBulkRejectBtn"><%= t('admin_confirm_reject') %></button>
       </div>
     </div>
   </div>
@@ -207,5 +167,4 @@
     has_document: !!k.document_url
   }))) %></script>
   <script src="/js/admin-kyc.js"></script>
-</body>
-</html>
+<%- include('./partials/admin-layout', { part: 'close' }) %>

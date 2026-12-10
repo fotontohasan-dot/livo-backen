@@ -24,7 +24,7 @@
           const msgDiv = document.createElement('div');
           msgDiv.className = m.from === 'admin' ? 'flex justify-end' : '';
           const bubble = document.createElement('div');
-          bubble.className = (m.from === 'admin' ? 'bg-blue-600 text-white' : 'bg-white border') + ' max-w-[75%] px-4 py-2 rounded-2xl text-sm';
+          bubble.className = (m.from === 'admin' ? 'u-bg-brand-grad u-on-brand' : 'u-bg-card border') + ' max-w-[75%] px-4 py-2 rounded-2xl text-sm';
           bubble.textContent = m.text;
           msgDiv.appendChild(bubble);
           chatBox.appendChild(msgDiv);
@@ -40,22 +40,25 @@
       document.getElementById('chatUserName').textContent = ticket.username;
       document.getElementById('chatUserId').textContent = '#' + ticket.userId;
 
-      document.querySelectorAll('#ticketsList > div').forEach(el => el.classList.remove('border-blue-300', 'bg-blue-50'));
+      document.querySelectorAll('#ticketsList > div').forEach(el => el.classList.remove('u-border-brand', 'u-bg-brand-soft'));
       const activeEl = document.getElementById('ticket-item-' + userId);
-      if (activeEl) activeEl.classList.add('border-blue-300', 'bg-blue-50');
+      if (activeEl) activeEl.classList.add('u-border-brand', 'u-bg-brand-soft');
 
       const chatBox = document.getElementById('chatMessages');
-      chatBox.innerHTML = '<div class="text-center text-slate-400 text-xs py-6">লোড হচ্ছে...</div>';
+      chatBox.innerHTML = '<div class="text-center u-text-2 text-xs py-6">' + T('ajs_loading') + '</div>';
       try {
           const res = await fetch('/admin/api/support/' + userId + '/messages');
           const data = await res.json();
           if (data.success) renderMessages(data.messages);
-          else chatBox.innerHTML = '<div class="text-center text-red-400 text-xs py-6">মেসেজ লোড করা যায়নি</div>';
+          else chatBox.innerHTML = '<div class="text-center u-danger text-xs py-6">' + T('ajs_support_load_failed') + '</div>';
       } catch (e) {
-          chatBox.innerHTML = '<div class="text-center text-red-400 text-xs py-6">সার্ভার এরর</div>';
+          chatBox.innerHTML = '<div class="text-center u-danger text-xs py-6">' + T('ajs_server_error') + '</div>';
       }
   }
 
+  // লেখা ইউজারের ভাষায় — লেআউটের #admin-js-i18n (AdminUI.t)
+  function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
+  function toast(m, ty) { if (window.AdminUI) window.AdminUI.toast(m, ty || 'success'); }
   async function sendReply() {
       const input = document.getElementById('replyInput');
       const message = input.value.trim();
@@ -71,9 +74,9 @@
               input.value = '';
               openTicket(currentUserId);
           } else {
-              alert('❌ ' + (data.error || 'সমস্যা হয়েছে'));
+              toast(data.error || T('ajs_problem'), 'error');
           }
-      } catch (e) { alert('❌ সার্ভার এরর'); }
+      } catch (e) { toast(T('ajs_server_error'), 'error'); }
   }
 
   async function resolveTicket() {
@@ -82,10 +85,10 @@
           const res = await fetch('/admin/api/support/' + currentUserId + '/resolve', { method: 'POST' });
           const data = await res.json();
           if (data.success) {
-              alert('✅ টিকেট Resolved হিসেবে মার্ক করা হয়েছে');
-              location.reload();
+              toast(T('ajs_support_resolved'));
+              setTimeout(function () { location.reload(); }, 700);
           }
-      } catch (e) { alert('❌ সার্ভার এরর'); }
+      } catch (e) { toast(T('ajs_server_error'), 'error'); }
   }
 
   // টিকিট তালিকা রানটাইমে HTML স্ট্রিং জোড়া দিয়ে বানানো হয়, তাই ওই আইটেমগুলো

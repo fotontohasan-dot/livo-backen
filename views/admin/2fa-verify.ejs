@@ -1,93 +1,35 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><%= t('admin_title_2fa_verify') %></title>
-    <!-- Tailwind এখন বিল্ড-টাইমে কম্পাইল করা স্ট্যাটিক CSS (npm run build:css)।
-         আগে এখানে cdn.tailwindcss.com ছিল, যা Tailwind-এর ডকুমেন্টেশনেই প্রোডাকশনের
-         জন্য নিষিদ্ধ: ব্রাউজারে JIT কম্পাইলার চালাত (~৪০০KB JS + প্রতি লোডে কম্পাইল),
-         CDN ডাউন হলে স্টাইল ভেঙে যেত, আর CSP-তে বাইরের স্ক্রিপ্ট-সোর্স অনুমোদন করাত। -->
-    <link rel="stylesheet" href="/css/tailwind.css?v=<%= locals.assetVersion || 'dev' %>">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <style nonce="<%= cspNonce %>">
-        body { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); }
-        .admin-card { box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.4); }
-        .otp-input { letter-spacing: 10px; font-size: 28px; text-align: center; }
-    </style>
+<%#
+  views/admin/2fa-verify.ejs — লগইনের দ্বিতীয় ধাপ (TOTP বা ব্যাকআপ কোড)।
+  ৬ অঙ্ক হলে নিজে জমা হয়; ব্যাকআপ ফর্মে যাওয়া — /js/views/admin-2fa-verify.js।
+-%>
+<%- include('partials/auth-shell', { part: 'open', authTitle: t('admin_title_2fa_verify'), authIcon: 'fa-shield-halved',
+      authHeading: t('admin_2fa_verify_heading'), authText: t('a2f_verify_hint').replace('{user}', username) }) %>
 
-<!-- ==================== CSRF টোকেন ==================== -->
-<meta name="csrf-token" content="<%= locals.csrfToken || '' %>">
-<script src="/js/csrf-inject.js?v=<%= locals.assetVersion || 'dev' %>"></script>
-  <script src="/js/ui-hooks.js" defer></script>
-</head>
-<body class="min-h-screen flex items-center justify-center p-4">
-    <div class="w-full max-w-md">
-        <div class="text-center mb-8">
-            <div class="inline-flex items-center justify-center w-16 h-16 bg-blue-600 rounded-2xl mb-4">
-                <i class="fas fa-shield-halved text-white text-3xl"></i>
-            </div>
-            <h1 class="text-3xl font-bold text-white"><%= t('admin_2fa_verify_heading') %></h1>
-            <p class="text-slate-400 mt-2"><%= t('a2f_verify_hint').replace('{user}', username) %></p>
+      <% if (typeof error !== 'undefined' && error) { %>
+      <div class="ui-alert ui-alert--danger u-mb-0" role="alert"><i class="fas fa-circle-exclamation" aria-hidden="true"></i><span><%= error %></span></div>
+      <% } %>
+
+      <form action="/admin/login/2fa" method="POST" class="adm-auth__form" id="totpForm">
+        <div class="ui-field">
+          <label class="ui-label u-center" for="totpToken"><%= t('admin_2fa_authenticator_code') %></label>
+          <input id="totpToken" class="ui-input adm-auth__otp" type="text" name="token" inputmode="numeric" pattern="[0-9]*" maxlength="6"
+                 autocomplete="one-time-code" autofocus placeholder="······">
         </div>
+        <button type="submit" class="ui-btn ui-btn--primary ui-btn--block ui-btn--lg" data-ui-busy>
+          <i class="fas fa-check" aria-hidden="true"></i><span><%= t('admin_btn_verify') %></span>
+        </button>
+      </form>
 
-        <div class="bg-slate-800 border border-slate-700 rounded-3xl p-8 admin-card">
-            <% if (typeof error !== 'undefined' && error) { %>
-                <div class="mb-6 bg-red-500/10 border border-red-500/30 text-red-400 px-4 py-3 rounded-2xl text-sm flex items-center gap-3">
-                    <i class="fas fa-exclamation-circle"></i>
-                    <span><%= error %></span>
-                </div>
-            <% } %>
+      <button type="button" class="adm-auth__link" data-toggle-backup><%= t('admin_2fa_no_access') %></button>
 
-            <form action="/admin/login/2fa" method="POST" class="space-y-5" id="totpForm">
-                <div>
-                    <label class="block text-sm font-medium text-slate-300 mb-2 text-center"><%= t('admin_2fa_authenticator_code') %></label>
-                    <input
-                        type="text"
-                        name="token"
-                        inputmode="numeric"
-                        pattern="[0-9]*"
-                        maxlength="6"
-                        autocomplete="one-time-code"
-                        autofocus
-                        class="otp-input w-full bg-slate-900 border border-slate-700 text-white py-4 rounded-2xl focus:outline-none focus:border-blue-500 placeholder:text-slate-600"
-                        placeholder="------"
-                    >
-                </div>
-
-                <button type="submit"
-                    class="w-full bg-blue-600 hover:bg-blue-700 active:bg-blue-800 transition-all text-white font-semibold py-3.5 rounded-2xl flex items-center justify-center gap-2 text-base shadow-lg shadow-blue-600/30">
-                    <i class="fas fa-check"></i>
-                    <span><%= t('admin_btn_verify') %></span>
-                </button>
-            </form>
-
-            <button type="button" data-toggle-backup class="w-full text-center text-slate-400 hover:text-slate-300 text-sm mt-5">
-                <%= t('admin_2fa_no_access') %>
-            </button>
-
-            <form action="/admin/login/2fa" method="POST" class="space-y-4 mt-4 hidden" id="backupForm">
-                <div>
-                    <label class="block text-sm font-medium text-slate-300 mb-2"><%= t('admin_backup_code') %></label>
-                    <input
-                        type="text"
-                        name="backupCode"
-                        placeholder="XXXXX-XXXXX"
-                        class="w-full bg-slate-900 border border-slate-700 text-white text-center tracking-widest px-4 py-3.5 rounded-2xl focus:outline-none focus:border-blue-500 placeholder:text-slate-500"
-                    >
-                </div>
-                <button type="submit"
-                    class="w-full bg-slate-700 hover:bg-slate-600 transition-all text-white font-semibold py-3 rounded-2xl text-sm">
-                    <%= t('admin_2fa_verify_backup') %>
-                </button>
-            </form>
-
-            <a href="/admin/login" class="block text-center text-slate-500 hover:text-slate-400 text-xs mt-6">
-                <%= t('admin_2fa_other_account') %>
-            </a>
+      <form action="/admin/login/2fa" method="POST" class="adm-auth__form" id="backupForm" hidden>
+        <div class="ui-field">
+          <label class="ui-label" for="backupCode"><%= t('admin_backup_code') %></label>
+          <input id="backupCode" class="ui-input adm-auth__otp" type="text" name="backupCode" placeholder="XXXXX-XXXXX" autocomplete="off">
         </div>
-    </div>
+        <button type="submit" class="ui-btn ui-btn--secondary ui-btn--block"><%= t('admin_2fa_verify_backup') %></button>
+      </form>
 
-    <script src="/js/views/admin-2fa-verify.js"></script>
-</body>
-</html>
+      <a href="/admin/login" class="adm-auth__link"><%= t('admin_2fa_other_account') %></a>
+
+<%- include('partials/auth-shell', { part: 'close', authScripts: ['/js/views/admin-2fa-verify.js'] }) %>

@@ -2,13 +2,15 @@ const express = require('express');
 const router = express.Router();
 const { isAdmin } = require('../middleware/auth');
 const rbac = require('../services/rbac');
+// সাইডবার/ট্যাব/শিরোনাম (admin-layout) — admin.js-এর router.use-এর আগে এই রুটগুলো মেলে, তাই এখানে আলাদা করে।
+const { adminNavLocals } = require('../middleware/adminNavLocals');
 
 // PHASE 4 fix: এই route গুলো infrastructure diagnostics (DB/Redis/queue/email/
 // disk/memory) প্রকাশ করে। আগে শুধু isAdmin ছিল, ফলে সীমিত permission-এর
 // admin-ও পুরো system state দেখতে পেত। super_admin অপরিবর্তিতভাবে access পায়।
 
 // এই রুট app.js-এ admin.js-এর আগে মাউন্ট হয় — পুরনো duplicate/broken হ্যান্ডলার এড়ানো যায়
-router.get('/system-diagnostics', isAdmin, rbac.requirePermission('system_diagnostics_view'), async (req, res) => {
+router.get('/system-diagnostics', isAdmin, rbac.requirePermission('system_diagnostics_view'), adminNavLocals, async (req, res) => {
   try {
     const healthCheck = require('../services/healthCheck');
     const result = await healthCheck.runAllChecks();
@@ -35,7 +37,7 @@ router.get('/system-diagnostics', isAdmin, rbac.requirePermission('system_diagno
 // ==================== Step 3: Integrations Status (শুধু অ্যাডমিন) ====================
 // প্রতিটা ইন্টিগ্রেশনের configured (web/worker আলাদা), শেষ সফল/ব্যর্থ সময়, sanitize করা error ও breaker অবস্থা।
 // কোনো গোপন মান বা তার অংশ কখনো পেজ/JSON-এ যায় না (services/integrationStatus.js)।
-router.get('/integrations', isAdmin, rbac.requirePermission('system_diagnostics_view'), async (req, res) => {
+router.get('/integrations', isAdmin, rbac.requirePermission('system_diagnostics_view'), adminNavLocals, async (req, res) => {
   try {
     const report = await require('../services/integrationStatus').buildStatusReport();
     const canManage = await rbac.hasPermission(req.session.user.id, 'system_diagnostics_manage').catch(() => false);
@@ -69,7 +71,7 @@ router.post('/integrations/:name/resume', isAdmin, rbac.requirePermission('syste
 
 // ==================== আটকে থাকা ক্যাসিনো রাউন্ড (শুধু-পড়া; শুধু system_diagnostics_manage) ====================
 // bet ডেবিট হয়েছে কিন্তু STUCK_ROUND_HOURS (ডিফল্ট ৬) ঘণ্টা পরেও win/rollback নেই। কোনো লেখা/রিফান্ড/ব্যালেন্স বদল নেই।
-router.get('/stuck-rounds', isAdmin, rbac.requirePermission('system_diagnostics_manage'), async (req, res) => {
+router.get('/stuck-rounds', isAdmin, rbac.requirePermission('system_diagnostics_manage'), adminNavLocals, async (req, res) => {
   const svc = require('../services/stuckCasinoRounds');
   const client = await require('../db').pool.connect();
   try {

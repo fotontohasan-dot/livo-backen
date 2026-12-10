@@ -1,0 +1,9 @@
+<%#
+  TrxID — মনোস্পেস, এক চাপে কপি (public/js/admin-ui.js → [data-copy])।
+  locals: trxValue
+-%>
+<% if (locals.trxValue) { -%>
+<button type="button" class="ui-trx" data-copy="<%= trxValue %>" aria-label="<%= t('aui_copy_trx') %>: <%= trxValue %>"><span><%= trxValue %></span><i class="far fa-copy" aria-hidden="true"></i></button>
+<% } else { -%>
+<span class="u-text-2">—</span>
+<% } -%>

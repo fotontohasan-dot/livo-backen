@@ -1,67 +1,38 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t('admin_title_tournaments') %></title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style nonce="<%= cspNonce %>">
-  /* Inline style attributes migrated to classes (CSP style-src-attr
-     hardening). Every migrated declaration was proved cascade-equivalent:
-     see tools/cascade-check.js. */
-  .dz34-1 { margin-bottom: 14px; }
-  .dz34-2 { color: #10b981; }
-  .dz34-3 { color: #f59e0b; }
-  .dz34-4 { color: var(--text-muted); }
-  .dz34-5 { padding: 16px; margin-bottom: 16px; }
-  .dz34-6 { font-weight: 800; color: var(--text-main); font-size: 13px; margin-bottom: 12px; }
-  .dz34-7 { display: grid; grid-template-columns: 1fr; gap: 10px; }
-  .dz34-8 { font-size: 11px; color: var(--text-muted); }
-  .dz34-9 { overflow-x: auto; }
-  .dz34-10 { text-align: right; }
-  .dz34-11 { font-weight: 700; }
-  .dz34-12 { display: inline-block; }
-  .dz34-13 { width: auto; padding: 5px 8px; font-size: 11px; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
-  </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'tournaments' }) %>
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', { pageTitle: t("ato_title"), pageSubtitle: t("ato_sub") }) %>
+<%- include('./partials/admin-layout', { pageId: 'tournaments', part: 'open', title: t('admin_title_tournaments'), active: 'tournaments', pageHeader: { phTitle: t("ato_title"), phSubtitle: t("ato_sub") } }) %>
+  
+    
+    
+      
+      
 
-      <div class="grid grid-4 dz34-1">
-        <div class="stat-card"><div class="stat-label"><%= t('admin_label_total') %></div><div class="stat-number"><%= stats.total || 0 %></div></div>
-        <div class="stat-card"><div class="stat-label"><%= t('admin_status_live') %></div><div class="stat-number dz34-2"><%= stats.live || 0 %></div></div>
-        <div class="stat-card"><div class="stat-label"><%= t('admin_status_upcoming') %></div><div class="stat-number dz34-3"><%= stats.upcoming || 0 %></div></div>
-        <div class="stat-card"><div class="stat-label"><%= t('admin_status_completed') %></div><div class="stat-number dz34-4"><%= stats.completed || 0 %></div></div>
+      <div class="u-grid u-grid--kpi dz34-1">
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('admin_label_total') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= stats.total || 0 %></div></div>
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('admin_status_live') %></div><div class="ui-kpi__value ui-kpi__value--sm dz34-2"><%= stats.live || 0 %></div></div>
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('admin_status_upcoming') %></div><div class="ui-kpi__value ui-kpi__value--sm dz34-3"><%= stats.upcoming || 0 %></div></div>
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('admin_status_completed') %></div><div class="ui-kpi__value ui-kpi__value--sm dz34-4"><%= stats.completed || 0 %></div></div>
       </div>
 
-      <div class="admin-card dz34-5">
+      <div class="ui-card dz34-5">
         <div class="dz34-6"><i class="fas fa-trophy dz34-3"></i> <%= t('admin_tournament_create_heading') %></div>
         <form class="dz34-7" method="POST" action="/admin/tournaments/add">
-          <input class="input" type="text" name="name" placeholder="<%= t('admin_field_tournament_name') %>" required>
-          <input class="input" type="text" name="sport" placeholder="<%= t('admin_field_sport_example') %>">
-          <textarea class="input" name="description" rows="2" placeholder="<%= t('admin_field_description_optional') %>"></textarea>
-          <input class="input" type="number" name="entry_fee" placeholder="<%= t('admin_col_entry_fee') %>">
-          <input class="input" type="number" name="prize_pool" placeholder="<%= t('admin_col_prize_pool') %>">
-          <input class="input" type="number" name="max_participants" placeholder="<%= t('admin_field_max_participants') %>" value="100">
+          <input class="ui-input" type="text" name="name" placeholder="<%= t('admin_field_tournament_name') %>" required>
+          <input class="ui-input" type="text" name="sport" placeholder="<%= t('admin_field_sport_example') %>">
+          <textarea class="ui-input" name="description" rows="2" placeholder="<%= t('admin_field_description_optional') %>"></textarea>
+          <input class="ui-input" type="number" name="entry_fee" placeholder="<%= t('admin_col_entry_fee') %>">
+          <input class="ui-input" type="number" name="prize_pool" placeholder="<%= t('admin_col_prize_pool') %>">
+          <input class="ui-input" type="number" name="max_participants" placeholder="<%= t('admin_field_max_participants') %>" value="100">
           <label class="dz34-8"><%= t('admin_col_start_time') %></label>
-          <input class="input" type="datetime-local" name="start_date">
+          <input class="ui-input" type="datetime-local" name="start_date">
           <label class="dz34-8"><%= t('admin_col_end_time') %></label>
-          <input class="input" type="datetime-local" name="end_date">
-          <button type="submit" class="btn btn-primary"><i class="fas fa-plus"></i> <%= t('admin_btn_create') %></button>
+          <input class="ui-input" type="datetime-local" name="end_date">
+          <button type="submit" class="ui-btn ui-btn--primary"><i class="fas fa-plus"></i> <%= t('admin_btn_create') %></button>
         </form>
       </div>
 
-      <div class="admin-card">
-        <div class="admin-card-header"><%= t('admin_tournaments_all') %></div>
+      <div class="ui-card">
+        <div class="ui-card__head"><%= t('admin_tournaments_all') %></div>
         <div class="dz34-9">
-          <table class="admin-table">
+          <table class="ui-table ui-table--cards">
             <thead><tr><th><%= t('admin_col_name') %></th><th><%= t('admin_col_sport') %></th><th><%= t('admin_col_entry_fee') %></th><th><%= t('admin_col_prize_pool') %></th><th><%= t('admin_col_participants') %></th><th><%= t('admin_col_status') %></th><th class="dz34-10"><%= t('admin_col_action') %></th></tr></thead>
             <tbody>
               <% if (tournaments && tournaments.length > 0) { %>
@@ -73,14 +44,14 @@
                     <td><%= tour.prize_pool %></td>
                     <td><%= tour.participant_count %>/<%= tour.max_participants %></td>
                     <td>
-                      <% if (tour.status === 'live') { %><span class="badge badge-green"><%= t('admin_status_live') %></span>
-                      <% } else if (tour.status === 'upcoming') { %><span class="badge badge-amber"><%= t('admin_status_upcoming') %></span>
-                      <% } else if (tour.status === 'completed') { %><span class="badge"><%= t('admin_status_completed') %></span>
-                      <% } else { %><span class="badge badge-red"><%= t('admin_btn_cancel') %></span><% } %>
+                      <% if (tour.status === 'live') { %><span class="ui-badge ui-badge--success"><%= t('admin_status_live') %></span>
+                      <% } else if (tour.status === 'upcoming') { %><span class="ui-badge ui-badge--warning"><%= t('admin_status_upcoming') %></span>
+                      <% } else if (tour.status === 'completed') { %><span class="ui-badge"><%= t('admin_status_completed') %></span>
+                      <% } else { %><span class="ui-badge ui-badge--danger"><%= t('admin_btn_cancel') %></span><% } %>
                     </td>
                     <td class="dz34-10">
                       <form class="dz34-12" method="POST" action="/admin/tournaments/<%= tour.id %>/status">
-                        <select name="status" class="select dz34-13" data-auto-submit>
+                        <select name="status" class="ui-select dz34-13" data-auto-submit>
                           <option value="upcoming" <%= tour.status === 'upcoming' ? 'selected' : '' %>><%= t('admin_status_upcoming') %></option>
                           <option value="live" <%= tour.status === 'live' ? 'selected' : '' %>><%= t('admin_status_live') %></option>
                           <option value="completed" <%= tour.status === 'completed' ? 'selected' : '' %>><%= t('admin_status_completed') %></option>
@@ -88,19 +59,18 @@
                         </select>
                       </form>
                       <form class="dz34-12" method="POST" action="/admin/tournaments/<%= tour.id %>/delete" data-confirm="<%= t('abk_delete_short') %>">
-                        <button class="btn btn-sm btn-red" type="submit"><i class="fas fa-trash"></i></button>
+                        <button class="ui-btn ui-btn--sm ui-btn--soft-danger" type="submit"><i class="fas fa-trash"></i></button>
                       </form>
                     </td>
                   </tr>
                 <% }) %>
               <% } else { %>
-                <tr><td colspan="7"><div class="empty-state"><%= t('admin_empty_tournaments') %></div></td></tr>
+                <tr><td colspan="7"><div class="ui-empty"><%= t('admin_empty_tournaments') %></div></td></tr>
               <% } %>
             </tbody>
           </table>
         </div>
       </div>
-    </div>
-  </div>
-</body>
-</html>
+    
+  
+<%- include('./partials/admin-layout', { part: 'close' }) %>

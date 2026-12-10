@@ -29,10 +29,12 @@
     if (el) el.value = value == null ? '' : value;
   }
 
+  // লেখা ইউজারের ভাষায় — লেআউটের #admin-js-i18n (AdminUI.t)
+  function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
   function openEdit(game) {
     if (!game) return;
     var title = document.getElementById('editTitle');
-    if (title) title.textContent = 'গেম এডিট: ' + (game.name || '');
+    if (title) title.textContent = T('ajs_game_edit', { name: game.name || '' });
     var form = document.getElementById('editForm');
     if (form) form.action = '/admin/games/' + encodeURIComponent(game.id) + '/edit';
     setValue('e_name', game.name);
@@ -41,7 +43,7 @@
     setValue('e_category', game.category);
     setValue('e_provider', game.provider);
     setValue('e_badge', game.badge);
-    document.getElementById('editModal').classList.remove('hidden');
+    if (window.AdminUI) window.AdminUI.open('editModal');
   }
 
   function toggleAll(cb) {
@@ -50,11 +52,18 @@
 
   function setBulk(action) {
     var checked = document.querySelectorAll('.row-check:checked');
-    if (!checked.length) { window.alert('কোনো গেম নির্বাচিত হয়নি'); return; }
-    var verb = action === 'activate' ? 'সক্রিয়' : 'নিষ্ক্রিয়';
-    if (!window.confirm(checked.length + 'টি গেম ' + verb + ' করবেন?')) return;
-    document.getElementById('bulkAction').value = action;
-    document.getElementById('bulkForm').submit();
+    if (!checked.length) { if (window.AdminUI) window.AdminUI.toast(T('ajs_games_none'), 'warning'); return; }
+    if (!window.AdminUI) return;
+    var on = action === 'activate';
+    window.AdminUI.confirm({
+      title: T(on ? 'ajs_games_activate_title' : 'ajs_games_deactivate_title'), message: T('ajs_games_bulk_msg'),
+      danger: !on, tone: on ? 'success' : 'danger', confirmLabel: T(on ? 'ajs_activate' : 'ajs_deactivate'),
+      details: [{ label: T('ajs_count'), value: String(checked.length), amount: true }]
+    }).then(function (ok) {
+      if (!ok) return;
+      document.getElementById('bulkAction').value = action;
+      document.getElementById('bulkForm').submit();
+    });
   }
 
   function init() {

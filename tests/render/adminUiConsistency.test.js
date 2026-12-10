@@ -9,6 +9,12 @@ const ui = require('../../utils/adminUi');
 
 const ROOT = path.join(__dirname, '..', '..');
 const LAYOUT = fs.readFileSync(path.join(ROOT, 'views/admin/partials/admin-layout.ejs'), 'utf8');
+// অ্যাডমিন শেল: লেআউট + সাইডবার + টপবার (একটাই লেআউট, ভেতরে include)
+const SHELL = ['admin-layout', 'sidebar', 'topbar', 'account-menu', 'bottom-nav']
+  .map((n) => fs.readFileSync(path.join(ROOT, 'views/admin/partials', n + '.ejs'), 'utf8')).join('\n');
+// ডিজাইন সিস্টেমের স্টাইল — আগে লেআউটের <style>-এ ছিল, এখন আলাদা CSS ফাইলে
+const UI_CSS = ['admin-ui.css', 'admin-layout.css']
+  .map((n) => fs.readFileSync(path.join(ROOT, 'public/css', n), 'utf8')).join('\n');
 
 describe('adminUi — স্ট্যাটাস ব্যাজ কেন্দ্রীভূত', () => {
   test('একই অর্থের স্ট্যাটাস একই টোন পায়', () => {
@@ -37,7 +43,10 @@ describe('adminUi — স্ট্যাটাস ব্যাজ কেন্�
   test('ব্যাজে সবসময় টেক্সট থাকে — শুধু রঙ দিয়ে অর্থ বোঝানো হয় না (a11y)', () => {
     const html = ui.statusBadge('approved');
     expect(html).toContain('approved');
-    expect(html).toMatch(/<span class="[^"]*">approved<\/span>/);
+    // বিন্দু + লেখা — বিন্দুটা aria-hidden, অর্থ বহন করে লেখা
+    expect(html).toMatch(/^<span class="ui-badge ui-badge--success">/);
+    expect(html).toMatch(/<span>approved<\/span><\/span>$/);
+    expect(html).toMatch(/ui-badge__dot" aria-hidden="true"/);
   });
 
   test('স্ট্যাটাস টেক্সট escape হয় — DB থেকে আসা মান দিয়ে XSS হয় না', () => {
@@ -55,25 +64,30 @@ describe('adminUi — স্ট্যাটাস ব্যাজ কেন্�
   });
 });
 
-describe('ভাগ করা UI উপাদান লেআউটে আছে', () => {
+describe('ভাগ করা UI উপাদান ডিজাইন সিস্টেমে আছে এবং লেআউট সেটা লোড করে', () => {
+  test('লেআউট টোকেন, কম্পোনেন্ট আর শেলের CSS লোড করে', () => {
+    for (const f of ['/css/admin-tokens.css', '/css/admin-ui.css', '/css/admin-layout.css']) expect(LAYOUT).toContain(f);
+  });
+
   test.each(['ui-card', 'ui-btn', 'ui-badge', 'ui-table', 'ui-empty', 'ui-spinner'])(
-    '.%s সংজ্ঞায়িত', (cls) => { expect(LAYOUT).toContain('.' + cls); });
+    '.%s সংজ্ঞায়িত', (cls) => { expect(UI_CSS).toContain('.' + cls); });
 
   test('ফোকাস স্টেট সংজ্ঞায়িত — কীবোর্ড ব্যবহারকারী কোথায় আছেন বোঝা যায়', () => {
-    expect(LAYOUT).toContain(':focus-visible');
-    expect(LAYOUT).toMatch(/outline:\s*2px solid/);
+    expect(UI_CSS).toContain(':focus-visible');
+    expect(UI_CSS).toMatch(/outline:\s*2px solid/);
   });
 
   test('মোবাইলে টাচ টার্গেট অন্তত 44px', () => {
-    expect(LAYOUT).toMatch(/min-height:\s*44px/);
+    expect(UI_CSS).toMatch(/min-height:\s*var\(--ctl-h-touch\)/);
+    expect(UI_CSS).toMatch(/min-height:\s*44px/);
   });
 
   test('prefers-reduced-motion সম্মান করা হয়', () => {
-    expect(LAYOUT).toContain('prefers-reduced-motion');
+    expect(UI_CSS).toContain('prefers-reduced-motion');
   });
 
   test('.sr-only সংজ্ঞায়িত — আইকনের অর্থ স্ক্রিন রিডারে যায়', () => {
-    expect(LAYOUT).toContain('.sr-only');
+    expect(UI_CSS).toContain('.sr-only');
   });
 });
 
@@ -81,6 +95,9 @@ describe('অ্যাক্সেসিবিলিটি — আইকন-অ�
   // যেসব ভিউ ঠিক করা হয়েছে, সেগুলোতে যেন আবার নামহীন আইকন-বাটন না ফেরে
   const FIXED = [
     'views/admin/partials/admin-layout.ejs',
+    'views/admin/partials/sidebar.ejs',
+    'views/admin/partials/topbar.ejs',
+    'views/admin/partials/account-menu.ejs',
     'views/admin/kyc.ejs',
     'views/admin/news.ejs',
     'views/admin/games.ejs',
@@ -116,8 +133,7 @@ describe('অ্যাক্সেসিবিলিটি — আইকন-অ�
   });
 
   test('মোবাইল হ্যামবার্গার বাটনে aria-controls/expanded আছে', () => {
-    expect(LAYOUT).toMatch(/aria-controls="adminSidebar"/);
-    expect(LAYOUT).toMatch(/aria-expanded/);
+    expect(SHELL).toMatch(/data-admin-nav="toggle-sidebar" aria-label="[^"]+" aria-controls="adminSidebar" aria-expanded/);
   });
 });
 
@@ -147,9 +163,9 @@ describe('স্ট্যাটাস ব্যাজের রঙ পেজে 
     expect(offenders.map(f => path.basename(f))).toEqual([]);
   });
 
-  test('ব্যাজের canonical টোন adminUi-এর সংজ্ঞার সাথে মেলে', () => {
-    expect(ui.TONES.warning).toBe('bg-amber-100 text-amber-700');
-    expect(ui.TONES.success).toBe('bg-emerald-100 text-emerald-700');
-    expect(ui.TONES.danger).toBe('bg-red-100 text-red-700');
+  test('ব্যাজের canonical টোন adminUi-এর সংজ্ঞার সাথে মেলে (ডিজাইন সিস্টেমের ui-badge)', () => {
+    expect(ui.TONES.warning).toBe('ui-badge ui-badge--warning');
+    expect(ui.TONES.success).toBe('ui-badge ui-badge--success');
+    expect(ui.TONES.danger).toBe('ui-badge ui-badge--danger');
   });
 });

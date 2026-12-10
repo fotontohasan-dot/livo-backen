@@ -1,116 +1,54 @@
-<style nonce="<%= cspNonce %>">
-  /* Runtime-generated markup: these inline styles live in JS strings, so
-     cascade-check cannot see them. Migrated only where no rule in the site
-     CSS can set the same longhand on this tag/class at all. */
-  .js1.js1.js1 { display: inline; }
-</style>
+<%#
+  views/admin/users.ejs — সব ইউজার (/admin/users)।
+  হেডার → ফিল্টার (সার্চ + অবস্থা) → টেবিল (মোবাইলে কার্ড) → পেজিনেশন।
+  একসাথে কয়েকজনকে ব্লক: বাছাই করলে নিচে বার, নিশ্চিতকরণে সংখ্যা।
+-%>
 <%
-function escapeHtml(str) {
-  return String(str == null ? '' : str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-function fmtDate(d) {
-  return new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
-}
-function userRow(u) {
-  const statusBadge = u.is_banned
-    ? '<span class="px-3 py-1 text-xs font-bold rounded-full bg-red-100 text-red-700">Banned</span>'
-    : '<span class="px-3 py-1 text-xs font-bold rounded-full bg-emerald-100 text-emerald-700">Active</span>';
-  const verifyBadge = !u.email
-    ? '<span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-slate-100 text-slate-500">No Email</span>'
-    : (u.email_verified
-      ? '<span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-blue-100 text-blue-700"><i class="fas fa-circle-check"></i> Verified</span>'
-      : '<span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-700"><i class="fas fa-triangle-exclamation"></i> Unverified</span>');
-  const banLabel = u.is_banned ? 'Unban' : 'Ban';
-  const banColor = u.is_banned ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-red-500 hover:bg-red-600';
-  const safeUsername = escapeHtml(u.username);
-  const safeContact = escapeHtml(u.email || u.phone || '-');
-  return '<tr class="hover:bg-slate-50">' +
-    '<td class="px-4 py-4">' +
-      (u.is_banned ? '' : '<input type="checkbox" class="user-row-check w-4 h-4 rounded" data-id="' + u.id + '" data-users-check>') +
-    '</td>' +
-    '<td class="px-6 py-4">' +
-      '<div class="font-semibold text-slate-800">' + safeUsername + '</div>' +
-      '<div class="text-xs text-slate-500">#' + u.id + ' • ' + safeContact + '</div>' +
-    '</td>' +
-    '<td class="px-6 py-4 font-mono font-semibold">৳ ' + Number(u.coins || 0).toLocaleString('en-US') + '</td>' +
-    '<td class="px-6 py-4 text-sm">' + Number(u.total_points || 0).toLocaleString('en-US') + '</td>' +
-    '<td class="px-6 py-4"><div class="flex flex-col gap-1 items-start">' + statusBadge + verifyBadge + '</div></td>' +
-    '<td class="px-6 py-4 text-sm text-slate-500">' + fmtDate(u.created_at) + '</td>' +
-    '<td class="px-6 py-4">' +
-      '<div class="flex items-center justify-center gap-x-1.5 flex-wrap">' +
-        '<a href="/admin/users/' + u.id + '" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-blue-500 hover:bg-blue-600 text-white transition-colors">View</a>' +
-        '<form class="js1" method="POST" action="/admin/users/' + u.id + '/ban" data-confirm="' + t("auu_status_confirm") + '">' +
-          '<button type="submit" class="px-3 py-1.5 text-xs font-semibold rounded-xl ' + banColor + ' text-white transition-colors">' + banLabel + '</button>' +
-        '</form>' +
-      '</div>' +
-    '</td>' +
-  '</tr>';
-}
-const rows = (users || []).map(userRow).join('') || '<tr><td colspan="7" class="px-6 py-10 text-center text-slate-500">' + t("auu_no_users") + '</td></tr>';
-%>
-<%- include('partials/admin-layout', {
-    title: 'User Management',
-    active: 'users',
-    body: `
-<div class="max-w-7xl mx-auto">
-    <div class="flex items-center justify-between mb-6">
-        <div>
-            <h1 class="text-2xl font-semibold text-slate-900">User Management</h1>
-            <p class="text-slate-500 mt-1 text-sm">${t('auu_total').replace('{n}', total || 0)}</p>
-        </div>
-    </div>
+  const ui = adminUi;
+  const can = (k) => (typeof adminCan === 'function' ? adminCan(k) : true);
+  const q = {}; if (search) q.search = search; if (status) q.status = status;
+  const chip = (v, k) => ({ label: t(k), href: '/admin/users' + (function () { const o = {}; if (search) o.search = search; if (v) o.status = v; const s = Object.keys(o).map(function (x) { return x + '=' + encodeURIComponent(o[x]); }).join('&'); return s ? '?' + s : ''; })(), active: (status || '') === v });
+-%>
+<%- include('partials/admin-layout', { part: 'open', title: t('anav_users'), active: 'users',
+      pageHeader: { phTitle: t('anav_users'), phSubtitle: t('auu_total').replace('{n}', ui.formatNumber(total || 0, 0)) } }) %>
 
-    <form method="GET" action="/admin/users" class="flex flex-wrap gap-3 mb-6">
-        <input type="text" name="search" value="${escapeHtml(search || '')}" placeholder="${t('auu_search_placeholder')}"
-               class="flex-1 min-w-[220px] border border-slate-200 px-4 py-2.5 rounded-2xl text-sm outline-none focus:border-blue-300">
-        <select name="status" class="border border-slate-200 px-4 py-2.5 rounded-2xl text-sm">
-            <option value="">${t('adg_all_status')}</option>
-            <option value="active" ${status === 'active' ? 'selected' : ''}>Active</option>
-            <option value="banned" ${status === 'banned' ? 'selected' : ''}>Banned</option>
-            <option value="email_verified" ${status === 'email_verified' ? 'selected' : ''}>Email Verified</option>
-            <option value="email_unverified" ${status === 'email_unverified' ? 'selected' : ''}>Email Unverified</option>
-        </select>
-        <button type="submit" class="px-6 py-2.5 bg-blue-600 text-white rounded-2xl text-sm font-semibold">${t('auu_search')}</button>
-        ${(search || status) ? '<a href="/admin/users" class="px-4 py-2.5 bg-slate-100 text-slate-600 rounded-2xl text-sm font-medium">' + t("adg_reset") + '</a>' : ''}
-    </form>
+<%- include('partials/ui/filter-bar', {
+      fbAction: '/admin/users', fbDates: null, fbExtraHtml: null, fbHidden: { status: status || null },
+      fbSearch: { name: 'search', value: search || '', placeholder: t('auu_search_placeholder') },
+      fbChips: [chip('', 'aui_all'), chip('active', 'aui_status_active'), chip('banned', 'aui_status_banned'), chip('email_verified', 'auu_email_verified'), chip('email_unverified', 'auu_email_unverified')] }) %>
 
-    <div id="bulkActionBar" class="hidden items-center gap-3 mb-4 bg-red-50 border border-red-200 rounded-2xl px-4 py-3">
-        <span class="text-sm font-semibold text-red-700">${t('auu_selected').replace('{n}', '<span id="bulkSelectedCount">0</span>')}</span>
-        <button type="button" data-users-action="bulk-ban" class="ml-auto px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-sm font-semibold">
-            <i class="fas fa-ban"></i> ${t('auu_ban_selected')}
-        </button>
-        <button type="button" data-users-action="clear" class="px-4 py-2 bg-white border border-slate-200 text-slate-600 rounded-xl text-sm font-medium">${t('dep_reject')}</button>
-    </div>
+<%- include('partials/ui/data-table', {
+      dtId: 'users-table', dtCaption: t('anav_users'), dtRows: users || [], dtSearch: false, dtSticky: false,
+      dtChips: null, dtChipKey: null, dtRowAttrs: null,
+      dtPager: { page: page, total: totalPages, base: '/admin/users', query: q },
+      dtFootHtml: adminUi.escapeHtml(t('auu_total').replace('{n}', ui.formatNumber(total || 0, 0))),
+      dtEmpty: { icon: 'fa-users', title: t('auu_no_users'), text: (search || status) ? t('auu_try_other_filter') : null },
+      dtColumns: [
+        { key: 'id', label: t('auu_select'), headHtml: can('users_ban') ? '<input type="checkbox" data-users-select-all aria-label="' + adminUi.escapeHtml(t('auu_select_all')) + '">' : '', render: function (u) { return u.is_banned || !can('users_ban') ? '' : '<input type="checkbox" class="user-row-check" data-id="' + Number(u.id) + '" data-users-check aria-label="' + adminUi.escapeHtml(t('apay_select').replace('{user}', u.username)) + '">'; } },
+        { key: 'username', label: t('aui_confirm_user'), primary: true, sortable: true, render: function (u) {
+            return '<div class="u-row"><span class="ui-avatar" aria-hidden="true">' + adminUi.escapeHtml(adminUi.initials(u.username)) + '</span><div class="u-grow"><a class="u-strong" href="/admin/users/' + Number(u.id) + '">' + adminUi.escapeHtml(u.username) + '</a><div class="u-small u-text-2">#' + Number(u.id) + ' · ' + adminUi.escapeHtml(u.email || u.phone || '—') + '</div></div></div>'; } },
+        { key: 'coins', label: t('aud_balance'), type: 'money', align: 'right', sortable: true },
+        { key: 'total_points', label: t('auu_points'), type: 'num', align: 'right', sortable: true, muted: true },
+        { key: 'is_banned', label: t('aud_col_status'), render: function (u) {
+            return '<div class="u-row u-row--wrap">' + (u.is_banned ? adminUi.statusBadge('banned', t('aui_status_banned')) : adminUi.statusBadge('active', t('aui_status_active'))) +
+              (!u.email ? '' : (u.email_verified ? adminUi.statusBadge('verified', t('auu_email_verified')) : adminUi.statusBadge('pending', t('auu_email_unverified')))) + '</div>'; } },
+        { key: 'created_at', label: t('aud_joined'), type: 'date', sortable: true },
+        { key: 'actions', label: t('aui_actions'), actions: true, type: 'html', render: function (u) {
+            var out = '<a class="ui-btn ui-btn--secondary ui-btn--sm" href="/admin/users/' + Number(u.id) + '"><i class="fas fa-eye" aria-hidden="true"></i><span>' + adminUi.escapeHtml(t('auu_view')) + '</span></a>';
+            if (can('users_ban')) {
+              out += '<form method="POST" action="/admin/users/' + Number(u.id) + '/ban" data-confirm="' + adminUi.escapeHtml(u.is_banned ? t('aud_unban_confirm') : t('aud_ban_confirm')) + '" data-confirm-user="' + adminUi.escapeHtml(u.username) + '" data-confirm-ok="' + adminUi.escapeHtml(u.is_banned ? t('aud_unban') : t('aud_ban')) + '"' + (u.is_banned ? '' : ' data-confirm-danger') + '>' +
+                '<button type="submit" class="ui-btn ' + (u.is_banned ? 'ui-btn--soft-success' : 'ui-btn--soft-danger') + ' ui-btn--sm"><i class="fas ' + (u.is_banned ? 'fa-unlock' : 'fa-ban') + '" aria-hidden="true"></i><span>' + adminUi.escapeHtml(u.is_banned ? t('aud_unban') : t('aud_ban')) + '</span></button></form>';
+            }
+            return '<div class="u-row u-row--end u-row--wrap">' + out + '</div>'; } }
+      ] }) %>
 
-    <div class="bg-white rounded-3xl border border-slate-100 overflow-x-auto modern-table">
-        <table class="w-full text-sm">
-            <thead class="bg-slate-50">
-                <tr>
-                    <th class="px-4 py-4"><input type="checkbox" id="selectAllUsers" class="w-4 h-4 rounded" data-users-select-all></th>
-                    <th class="px-6 py-4 text-left font-medium text-slate-500 uppercase text-xs">User</th>
-                    <th class="px-6 py-4 text-left font-medium text-slate-500 uppercase text-xs">BDT</th>
-                    <th class="px-6 py-4 text-left font-medium text-slate-500 uppercase text-xs">Points</th>
-                    <th class="px-6 py-4 text-left font-medium text-slate-500 uppercase text-xs">Status</th>
-                    <th class="px-6 py-4 text-left font-medium text-slate-500 uppercase text-xs">Joined</th>
-                    <th class="px-6 py-4 text-center font-medium text-slate-500 uppercase text-xs">Actions</th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">${rows}</tbody>
-        </table>
-    </div>
-
-    <div class="flex justify-center gap-3 mt-6">
-        ${page > 1 ? '<a href="/admin/users?page=' + (page - 1) + '&search=' + encodeURIComponent(search || '') + '&status=' + (status || '') + '" class="px-4 py-2 bg-white border rounded-xl text-sm font-medium">← ' + t("aal_prev_page") + '</a>' : ''}
-        <span class="px-4 py-2 text-sm text-slate-500">${t('ash_page_x_y').replace('{page}', page).replace('{pages}', totalPages)}</span>
-        ${page < totalPages ? '<a href="/admin/users?page=' + (page + 1) + '&search=' + encodeURIComponent(search || '') + '&status=' + (status || '') + '" class="px-4 py-2 bg-white border rounded-xl text-sm font-medium">' + t("aal_next_page") + ' →</a>' : ''}
-    </div>
+<div class="apay-bulk" id="bulkActionBar" hidden role="region" aria-label="<%= t('apay_bulk_label') %>">
+  <div class="apay-bulk__info"><strong id="bulkSelectedCount">0</strong> <span><%= t('apay_bulk_selected') %></span></div>
+  <div class="u-row">
+    <button type="button" data-users-action="clear" class="ui-btn ui-btn--ghost ui-btn--sm"><%= t('apay_bulk_clear') %></button>
+    <button type="button" data-users-action="bulk-ban" class="ui-btn ui-btn--danger ui-btn--sm"><i class="fas fa-ban" aria-hidden="true"></i><span><%= t('auu_ban_selected') %></span></button>
+  </div>
 </div>
-
+<script type="application/json" id="users-i18n"><%- jsonScriptSafe({ confirm_title: t('auu_bulk_ban_title'), confirm_msg: t('auu_bulk_ban_msg'), count: t('apay_bulk_count'), ok: t('auu_ban_selected'), done: t('apay_bulk_done'), failed: t('apay_network_error') }) %></script>
 <script src="/js/views/admin-users.js"></script>
-`
-}) %>
+<%- include('partials/admin-layout', { part: 'close' }) %>

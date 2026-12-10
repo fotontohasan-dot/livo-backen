@@ -11,22 +11,23 @@ function escHtml(s) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
+var AUDIT_L = {};
+try { AUDIT_L = JSON.parse((document.getElementById('audit-i18n') || {}).textContent || '{}'); } catch (e) { AUDIT_L = {}; }
+// বিস্তারিত মডাল — ডিজাইন সিস্টেমের ui-modal + ui-kv; কোনো ইনলাইন স্টাইল নেই।
 async function openLogDetail(id) {
-  const overlay = document.getElementById('auditLogModalOverlay');
   const body = document.getElementById('auditLogModalBody');
-  overlay.style.display = 'flex';
-  body.innerHTML = 'লোড হচ্ছে...';
+  body.textContent = AUDIT_L.loading || '';
+  if (window.AdminUI) window.AdminUI.open('auditLogModalOverlay');
   try {
-    const res = await fetch('/admin/audit-logs/' + id + '.json');
+    const res = await fetch('/admin/audit-logs/' + id + '.json', { credentials: 'same-origin' });
     if (!res.ok) throw new Error('not found');
     const log = await res.json();
-    // log.actor_username/action/details ইত্যাদি admin-লেখা ফ্রি-টেক্সট হতে পারে (যেমন একটা
-    // rejection reason) — আগে এখানে কোনো escape ছাড়াই innerHTML-এ বসানো হতো, ফলে একজন admin-এর
-    // টাইপ করা HTML/JS পরে অন্য একজন admin-এর ব্রাউজারে live কোড হিসেবে চলত (stored XSS)।
-    const row = (label, value) => '<div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid #f8fafc;"><span style="color:var(--text-muted); font-weight:600;">' + escHtml(label) + '</span><span style="color:#334155; text-align:right; max-width:60%; word-break:break-word;">' + (value == null || value === '' ? '-' : escHtml(String(value))) + '</span></div>';
+    // log-এর মান admin-লেখা ফ্রি-টেক্সট হতে পারে — সব escHtml দিয়ে (stored XSS ঠেকাতে)।
+    const row = (label, value) => '<div class="ui-kv__item"><dt>' + escHtml(label) + '</dt><dd>' + (value == null || value === '' ? '—' : escHtml(String(value))) + '</dd></div>';
     body.innerHTML =
+      '<dl class="ui-kv ui-kv--2">' +
       row('ID', '#' + log.id) +
-      row('Time', new Date(log.created_at).toLocaleString('en-US')) +
+      row('Time', new Date(log.created_at).toLocaleString()) +
       row('Actor Type', (log.actor_type || '').toUpperCase()) +
       row('Actor', log.actor_username) +
       row('Action', log.action) +
@@ -39,17 +40,14 @@ async function openLogDetail(id) {
       row('OS', log.os) +
       row('Location', log.location) +
       row('Request ID', log.request_id) +
-      '<div style="margin-top:12px;"><div style="color:var(--text-muted); font-weight:600; margin-bottom:6px;">Details</div><pre style="background:#f8fafc; border-radius:10px; padding:12px; font-size:12px; overflow-x:auto; white-space:pre-wrap; word-break:break-word;">' + escHtml(JSON.stringify(log.details || {}, null, 2)) + '</pre></div>';
+      '</dl><h3 class="ui-card__title u-mt-4">' + escHtml(AUDIT_L.details || '') + '</h3><pre class="ui-code">' + escHtml(JSON.stringify(log.details || {}, null, 2)) + '</pre>';
   } catch (e) {
-    body.innerHTML = '<div style="color:#ef4444;">লোড করতে সমস্যা হয়েছে।</div>';
+    body.innerHTML = '<p class="u-danger">' + escHtml(AUDIT_L.failed || '') + '</p>';
   }
 }
 function closeLogDetail() {
-  document.getElementById('auditLogModalOverlay').style.display = 'none';
+  if (window.AdminUI) window.AdminUI.close('auditLogModalOverlay');
 }
-document.getElementById('auditLogModalOverlay').addEventListener('click', function(e) {
-  if (e.target === this) closeLogDetail();
-});
 
 // লগ সারি রানটাইমে বানানো হয় — ডেলিগেশন (docs/CSP.md ধাপ ২)।
 document.addEventListener('click', function (e) {

@@ -1,69 +1,38 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t('admin_title_contest_payouts') %></title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style nonce="<%= cspNonce %>">
-  /* Inline style attributes migrated to classes (CSP style-src-attr
-     hardening). Every migrated declaration was proved cascade-equivalent:
-     see tools/cascade-check.js. */
-  .dz36-1 { padding: 12px 16px; margin-bottom: 14px; background: rgba(16,185,129,0.1); border-color: rgba(16,185,129,0.3); color: #10b981; font-weight: 700; font-size: 13px; }
-  .dz36-2 { padding: 12px 16px; margin-bottom: 14px; background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.3); color: #dc2626; font-weight: 700; font-size: 13px; }
-  .dz36-3 { padding: 14px; margin-bottom: 14px; }
-  .dz36-4 { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .dz36-5 { font-size: 12px; color: var(--text-muted); }
-  .dz36-6 { max-width: 160px; }
-  .dz36-7 { font-size: 13px; color: var(--text-muted); font-weight: 600; }
-  .dz36-8 { margin-left: auto; }
-  .dz36-9 { margin-bottom: 20px; }
-  .dz36-10 { overflow-x: auto; }
-  .dz36-11 { text-align: right; }
-  .dz36-12 { font-size: 11px; color: var(--text-muted); }
-  .dz36-13 { text-align: right; white-space: nowrap; }
-  .dz36-14 { color: var(--text-muted); font-size: 11px; }
-  .dz36-15 { font-size: 13px; color: var(--text-muted); margin-top: 0; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
-  </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'leaderboard' }) %>
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', { pageTitle: t("acp_title"), pageSubtitle: t("acp_sub") }) %>
+<%- include('./partials/admin-layout', { pageId: 'contest-payouts', part: 'open', title: t('admin_title_contest_payouts'), active: 'leaderboard', pageHeader: { phTitle: t("acp_title"), phSubtitle: t("acp_sub") } }) %>
+  
+    
+    
+      
+      
 
       <% if (saved) { %>
-        <div class="admin-card dz36-1">
+        <div class="ui-card dz36-1">
           <i class="fas fa-check-circle"></i> <%= t('admin_msg_updated_successfully') %>
         </div>
       <% } %>
       <% if (saveError) { %>
-        <div class="admin-card dz36-2">
+        <div class="ui-card dz36-2">
           <i class="fas fa-circle-exclamation"></i> <%= saveError %>
         </div>
       <% } %>
 
-      <div class="admin-card dz36-3">
+      <div class="ui-card dz36-3">
         <form class="dz36-4" method="GET" action="/admin/leaderboard/contest/payouts">
           <label class="dz36-5"><%= t('admin_label_months_ago') %></label>
-          <select class="select dz36-6" name="months" data-auto-submit>
+          <select class="ui-select dz36-6" name="months" data-auto-submit>
             <% for (let i = 1; i <= 12; i++) { %>
               <option value="<%= i %>" <%= monthsBack === i ? 'selected' : '' %>><%= t('acp_months_ago').replace('{n}', i) %></option>
             <% } %>
           </select>
           <span class="dz36-7"><%= monthName || '—' %></span>
-          <a class="btn btn-sm dz36-8" href="/admin/leaderboard"><i class="fas fa-arrow-left"></i> <%= t('admin_back_to_leaderboard') %></a>
+          <a class="ui-btn ui-btn--sm dz36-8" href="/admin/leaderboard"><i class="fas fa-arrow-left"></i> <%= t('admin_back_to_leaderboard') %></a>
         </form>
       </div>
 
-      <div class="admin-card dz36-9">
-        <div class="admin-card-header"><%= monthName || '—' %> — <%= t('acp_top5') %></div>
+      <div class="ui-card dz36-9">
+        <div class="ui-card__head"><%= monthName || '—' %> — <%= t('acp_top5') %></div>
         <div class="dz36-10">
-          <table class="admin-table">
+          <table class="ui-table ui-table--cards">
             <thead>
               <tr>
                 <th><%= t('admin_col_rank') %></th>
@@ -85,21 +54,21 @@
                     <td><%= p.prize_label || '—' %></td>
                     <td>
                       <% if (p.status === 'paid') { %>
-                        <span class="badge badge-green"><%= t('admin_status_paid') %></span>
+                        <span class="ui-badge ui-badge--success"><%= t('admin_status_paid') %></span>
                       <% } else { %>
-                        <span class="badge badge-amber"><%= t('admin_status_unpaid') %></span>
+                        <span class="ui-badge ui-badge--warning"><%= t('admin_status_unpaid') %></span>
                       <% } %>
                     </td>
                     <td class="dz36-12">
                       <% if (p.status === 'paid') { %>
-                        <%= p.paid_at ? new Date(p.paid_at).toLocaleString('bn-BD') : '—' %><br>
+                        <%= p.paid_at ? new Date(p.paid_at).toLocaleString((locals.lang === 'en' ? 'en-GB' : 'bn-BD')) : '—' %><br>
                         by <%= p.paid_by_username || '—' %>
                         <% if (p.notes) { %><br><%= t('abk_note') %> <%= p.notes %><% } %>
                       <% } else { %>—<% } %>
                     </td>
                     <td class="dz36-13">
                       <% if (p.status === 'pending') { %>
-                        <button type="button" class="btn btn-sm btn-green" data-markpaid-id="<%= p.id %>" data-markpaid-name="<%= p.username || '' %>"><i class="fas fa-check"></i> <%= t('admin_btn_mark_paid') %></button>
+                        <button type="button" class="ui-btn ui-btn--sm ui-btn--soft-success" data-markpaid-id="<%= p.id %>" data-markpaid-name="<%= p.username || '' %>"><i class="fas fa-check"></i> <%= t('admin_btn_mark_paid') %></button>
                       <% } else { %>
                         <span class="dz36-14"><%= t('admin_label_final') %></span>
                       <% } %>
@@ -107,17 +76,17 @@
                   </tr>
                 <% }) %>
               <% } else { %>
-                <tr><td colspan="7"><div class="empty-state"><%= t('admin_empty_month_winners') %></div></td></tr>
+                <tr><td colspan="7"><div class="ui-empty"><%= t('admin_empty_month_winners') %></div></td></tr>
               <% } %>
             </tbody>
           </table>
         </div>
       </div>
 
-      <div class="admin-card">
-        <div class="admin-card-header"><%= t('admin_payout_history_heading') %></div>
+      <div class="ui-card">
+        <div class="ui-card__head"><%= t('admin_payout_history_heading') %></div>
         <div class="dz36-10">
-          <table class="admin-table">
+          <table class="ui-table ui-table--cards">
             <thead>
               <tr><th><%= t('admin_col_month') %></th><th><%= t('admin_col_rank') %></th><th><%= t('admin_col_user') %></th><th><%= t('admin_col_prize') %></th><th><%= t('admin_col_payout_date') %></th><th><%= t('admin_col_admin') %></th></tr>
             </thead>
@@ -129,42 +98,41 @@
                     <td>#<%= h.rank %></td>
                     <td>@<%= h.username || '—' %></td>
                     <td><%= h.prize_label || '—' %></td>
-                    <td><%= h.paid_at ? new Date(h.paid_at).toLocaleString('bn-BD') : '—' %></td>
+                    <td><%= h.paid_at ? new Date(h.paid_at).toLocaleString((locals.lang === 'en' ? 'en-GB' : 'bn-BD')) : '—' %></td>
                     <td><%= h.paid_by_username || '—' %></td>
                   </tr>
                 <% }) %>
               <% } else { %>
-                <tr><td colspan="6"><div class="empty-state"><%= t('admin_empty_payouts') %></div></td></tr>
+                <tr><td colspan="6"><div class="ui-empty"><%= t('admin_empty_payouts') %></div></td></tr>
               <% } %>
             </tbody>
           </table>
         </div>
       </div>
 
-    </div>
-  </div>
+    
+  
 
   <!-- Mark Paid Modal -->
-  <div class="modal-overlay" id="markPaidModal">
-    <div class="modal-box">
-      <div class="modal-header">
+  <div class="ui-modal-overlay" id="markPaidModal" data-ui-modal hidden>
+    <div class="ui-modal" role="dialog" aria-modal="true">
+      <div class="ui-modal__head">
         <h3><%= t('admin_confirm_prize_heading') %></h3>
-        <button class="modal-close" data-modal-close="markPaidModal"><i class="fas fa-times"></i></button>
+        <button class="ui-modal__close" data-modal-close="markPaidModal"><i class="fas fa-times"></i></button>
       </div>
       <form method="POST" id="markPaidForm">
-        <div class="modal-body">
+        <div class="ui-modal__body">
           <p class="dz36-15"><span id="markPaidUsername"></span> <%= t('admin_confirm_prize_note') %></p>
-          <textarea class="input" name="notes" rows="2" placeholder="<%= t('admin_field_note_optional_trx') %>"></textarea>
+          <textarea class="ui-input" name="notes" rows="2" placeholder="<%= t('admin_field_note_optional_trx') %>"></textarea>
           <input type="hidden" name="months" value="<%= monthsBack %>">
         </div>
-        <div class="modal-footer">
-          <button type="button" class="btn" data-modal-close="markPaidModal"><%= t('admin_btn_cancel') %></button>
-          <button type="submit" class="btn btn-green"><i class="fas fa-check"></i> <%= t('admin_btn_confirm') %></button>
+        <div class="ui-modal__foot">
+          <button type="button" class="ui-btn" data-modal-close="markPaidModal"><%= t('admin_btn_cancel') %></button>
+          <button type="submit" class="ui-btn ui-btn--soft-success"><i class="fas fa-check"></i> <%= t('admin_btn_confirm') %></button>
         </div>
       </form>
     </div>
   </div>
 
   <script src="/js/views/admin-contest-payouts.js"></script>
-</body>
-</html>
+<%- include('./partials/admin-layout', { part: 'close' }) %>
