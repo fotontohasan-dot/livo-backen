@@ -1,55 +1,9 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t('admin_title_cron_jobs') %></title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <style nonce="<%= cspNonce %>">
-  /* Inline style attributes migrated to classes (CSP style-src-attr
-     hardening). Every migrated declaration was proved cascade-equivalent:
-     see tools/cascade-check.js. */
-  .dz24-1 { margin-bottom: 16px; }
-  .dz24-2 { color: #f59e0b; }
-  .dz24-3 { color: #10b981; }
-  .dz24-4 { color: #dc2626; }
-  .dz24-5 { color: var(--text-muted); }
-  .dz24-6 { margin-bottom: 10px; }
-  .dz24-7 { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 8px; }
-  .dz24-8 { font-weight: 800; color: var(--text-main); font-size: 14px; }
-  .dz24-9 { color: var(--text-muted); font-size: 12px; margin-top: 4px; max-width: 600px; }
-  .dz24-10 { display: inline; }
-  .dz24-11 { background: #3b82f6; color: #fff; }
-  .dz24-12 { background: #ef4444; color: #fff; }
-  .dz24-13 { background: #10b981; color: #000; }
-  .dz24-14 { background: rgba(255,255,255,0.08); color: var(--text-muted); }
-  .dz24-15 { margin-top: 20px; }
-  .dz24-16 { overflow-x: auto; }
-  .dz24-17 { font-weight: 700; }
-  .dz24-18 { font-size: 11px; }
-  .dz24-19 { font-size: 11px; color: var(--text-muted); max-width: 260px; white-space: normal; }
-  .dz24-20 { text-align: center; color: var(--text-muted); padding: 20px; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
-    .cron-job-card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
-    .cron-job-card.disabled { opacity: 0.6; }
-    .cron-job-card.dead { border-color: rgba(239,68,68,0.4); }
-    .cron-meta { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 10px; font-size: 11px; color: #94a3b8; }
-    .cron-meta b { color: #e2e8f0; display: block; font-size: 12px; margin-top: 2px; }
-    .cron-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-    .btn-sm { padding: 6px 12px; border-radius: 8px; font-size: 11px; font-weight: 700; border: none; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; }
-    .flash-box { padding: 10px 14px; border-radius: 10px; font-size: 12px; margin-bottom: 10px; }
-    .flash-success { background: rgba(16,185,129,0.12); color: #10b981; border: 1px solid rgba(16,185,129,0.25); }
-    .flash-error { background: rgba(239,68,68,0.12); color: #dc2626; border: 1px solid rgba(239,68,68,0.25); }
-  </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'cron-jobs' }) %>
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', { pageTitle: 'Cron Jobs Monitor', pageSubtitle: t('acj_sub') }) %>
+<%- include('./partials/admin-layout', { pageId: 'cron-jobs', part: 'open', title: t('admin_title_cron_jobs'), active: 'cron-jobs', pageHeader: { phTitle: 'Cron Jobs Monitor', phSubtitle: t('acj_sub') } }) %>
+  
+    
+    
+      
+      
 
       <% if (typeof success !== 'undefined' && success && success.length) { %>
         <% success.forEach(function(m) { %><div class="flash-box flash-success"><%= m %></div><% }) %>
@@ -58,14 +12,14 @@
         <% error.forEach(function(m) { %><div class="flash-box flash-error"><%= m %></div><% }) %>
       <% } %>
 
-      <div class="grid grid-4 dz24-1">
-        <div class="stat-card"><div class="stat-label"><%= t('admin_stat_total_jobs') %></div><div class="stat-number dz24-2"><%= jobs.length %></div></div>
-        <div class="stat-card"><div class="stat-label"><%= t('admin_status_active') %></div><div class="stat-number dz24-3"><%= jobs.filter(j=>j.enabled).length %></div></div>
-        <div class="stat-card"><div class="stat-label"><%= t('admin_stat_last_run_failed') %></div><div class="stat-number dz24-4"><%= jobs.filter(j=>j.last_status==='error').length %></div></div>
-        <div class="stat-card"><div class="stat-label"><%= t('admin_stat_dead_jobs') %></div><div class="stat-number dz24-5"><%= jobs.filter(j=>j.isDead).length %></div></div>
+      <div class="u-grid u-grid--kpi dz24-1">
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('admin_stat_total_jobs') %></div><div class="ui-kpi__value ui-kpi__value--sm dz24-2"><%= jobs.length %></div></div>
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('admin_status_active') %></div><div class="ui-kpi__value ui-kpi__value--sm dz24-3"><%= jobs.filter(j=>j.enabled).length %></div></div>
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('admin_stat_last_run_failed') %></div><div class="ui-kpi__value ui-kpi__value--sm dz24-4"><%= jobs.filter(j=>j.last_status==='error').length %></div></div>
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('admin_stat_dead_jobs') %></div><div class="ui-kpi__value ui-kpi__value--sm dz24-5"><%= jobs.filter(j=>j.isDead).length %></div></div>
       </div>
 
-      <div class="admin-card-header dz24-6"><%= t('admin_all_scheduled_jobs') %></div>
+      <div class="ui-card__head dz24-6"><%= t('admin_all_scheduled_jobs') %></div>
 
       <% jobs.forEach(job => { %>
         <div class="cron-job-card <%= job.enabled ? '' : 'disabled' %> <%= job.isDead ? 'dead' : '' %>">
@@ -73,9 +27,9 @@
             <div>
               <div class="dz24-8">
                 <i class="fas fa-clock dz24-2"></i> <%= job.label %>
-                <% if (job.isDead) { %><span class="badge badge-red"><%= t('admin_status_dead') %></span><% } %>
-                <% if (job.enabled) { %><span class="badge badge-green"><%= t('admin_status_active') %></span><% } else { %><span class="badge badge-red"><%= t('admin_status_inactive') %></span><% } %>
-                <% if (job.last_status === 'success') { %><span class="badge badge-green"><%= t('admin_last_run_success') %></span><% } else if (job.last_status === 'error') { %><span class="badge badge-red"><%= t('admin_last_run_failure') %></span><% } else { %><span class="badge badge-amber"><%= t('admin_never_run') %></span><% } %>
+                <% if (job.isDead) { %><span class="ui-badge ui-badge--danger"><%= t('admin_status_dead') %></span><% } %>
+                <% if (job.enabled) { %><span class="ui-badge ui-badge--success"><%= t('admin_status_active') %></span><% } else { %><span class="ui-badge ui-badge--danger"><%= t('admin_status_inactive') %></span><% } %>
+                <% if (job.last_status === 'success') { %><span class="ui-badge ui-badge--success"><%= t('admin_last_run_success') %></span><% } else if (job.last_status === 'error') { %><span class="ui-badge ui-badge--danger"><%= t('admin_last_run_failure') %></span><% } else { %><span class="ui-badge ui-badge--warning"><%= t('admin_never_run') %></span><% } %>
               </div>
               <div class="dz24-9"><%= job.description %></div>
             </div>
@@ -84,53 +38,53 @@
           <div class="cron-meta">
             <div><%= t('admin_col_interval') %><b><%= Math.round(job.interval_ms/60000) %> <%= t('acj_minutes') %></b></div>
             <div><%= t('admin_col_max_retries') %><b><%= job.max_retries %></b></div>
-            <div><%= t('admin_col_last_run') %><b><%= job.last_run_at ? new Date(job.last_run_at).toLocaleString('bn-BD') : '—' %></b></div>
-            <div><%= t('admin_col_next_run') %><b><%= job.next_run_at ? new Date(job.next_run_at).toLocaleString('bn-BD') : '—' %></b></div>
+            <div><%= t('admin_col_last_run') %><b><%= job.last_run_at ? new Date(job.last_run_at).toLocaleString((locals.lang === 'en' ? 'en-GB' : 'bn-BD')) : '—' %></b></div>
+            <div><%= t('admin_col_next_run') %><b><%= job.next_run_at ? new Date(job.next_run_at).toLocaleString((locals.lang === 'en' ? 'en-GB' : 'bn-BD')) : '—' %></b></div>
             <div><%= t('admin_col_last_attempts') %><b><%= job.last_attempts || '—' %></b></div>
           </div>
 
           <% if (job.last_message) { %>
-            <div style="margin-top:8px;font-size:11px;color:<%= job.last_status === 'error' ? '#ef4444' : 'var(--text-muted)' %>;background:rgba(255,255,255,0.03);padding:8px;border-radius:8px;">
+            <div class="cron-msg<%= job.last_status === 'error' ? ' u-danger' : ' u-text-2' %>">
               <%= job.last_message %>
             </div>
           <% } %>
 
           <div class="cron-actions">
             <form class="dz24-10" method="POST" action="/admin/cron-jobs/<%= job.key %>/run">
-              <button type="submit" class="btn-sm dz24-11" <%= job.isDead ? 'disabled' : '' %>><i class="fas fa-play"></i> <%= t('admin_btn_run_now') %></button>
+              <button type="submit" class="ui-btn--sm dz24-11" <%= job.isDead ? 'disabled' : '' %>><i class="fas fa-play"></i> <%= t('admin_btn_run_now') %></button>
             </form>
             <% if (job.enabled) { %>
               <form class="dz24-10" method="POST" action="/admin/cron-jobs/<%= job.key %>/toggle">
                 <input type="hidden" name="enabled" value="false">
-                <button type="submit" class="btn-sm dz24-12"><%= t('admin_btn_deactivate') %></button>
+                <button type="submit" class="ui-btn--sm dz24-12"><%= t('admin_btn_deactivate') %></button>
               </form>
             <% } else { %>
               <form class="dz24-10" method="POST" action="/admin/cron-jobs/<%= job.key %>/toggle">
                 <input type="hidden" name="enabled" value="true">
-                <button type="submit" class="btn-sm dz24-13" <%= job.isDead ? 'disabled' : '' %>><%= t('admin_btn_activate') %></button>
+                <button type="submit" class="ui-btn--sm dz24-13" <%= job.isDead ? 'disabled' : '' %>><%= t('admin_btn_activate') %></button>
               </form>
             <% } %>
-            <a href="/admin/cron-jobs/<%= job.key %>/logs" class="btn-sm dz24-14"><i class="fas fa-history"></i> <%= t('admin_btn_view_history') %></a>
+            <a href="/admin/cron-jobs/<%= job.key %>/logs" class="ui-btn--sm dz24-14"><i class="fas fa-history"></i> <%= t('admin_btn_view_history') %></a>
           </div>
         </div>
       <% }) %>
 
-      <div class="admin-card dz24-15">
-        <div class="admin-card-header"><%= t('admin_recent_execution_log') %></div>
+      <div class="ui-card dz24-15">
+        <div class="ui-card__head"><%= t('admin_recent_execution_log') %></div>
         <div class="dz24-16">
-          <table class="admin-table">
+          <table class="ui-table ui-table--cards">
             <thead><tr><th><%= t('admin_col_job') %></th><th><%= t('admin_col_status') %></th><th><%= t('admin_col_attempts') %></th><th><%= t('admin_col_duration') %></th><th><%= t('admin_col_triggered_by') %></th><th><%= t('admin_col_message') %></th><th><%= t('admin_col_time') %></th></tr></thead>
             <tbody>
               <% if (recentLogs && recentLogs.length > 0) { %>
                 <% recentLogs.forEach(l => { %>
                   <tr>
                     <td class="dz24-17"><%= l.job_key %></td>
-                    <td><span class="badge <%= l.status === 'success' ? 'badge-green' : 'badge-red' %>"><%= l.status %></span></td>
+                    <td><span class="ui-badge <%= l.status === 'success' ? 'ui-badge--success' : 'ui-badge--danger' %>"><%= l.status %></span></td>
                     <td><%= l.attempts %></td>
                     <td><%= l.duration_ms %>ms</td>
                     <td class="dz24-18"><%= l.triggered_by %></td>
                     <td class="dz24-19"><%= l.message %></td>
-                    <td class="dz24-18"><%= new Date(l.started_at).toLocaleString('bn-BD') %></td>
+                    <td class="dz24-18"><%= new Date(l.started_at).toLocaleString((locals.lang === 'en' ? 'en-GB' : 'bn-BD')) %></td>
                   </tr>
                 <% }) %>
               <% } else { %>
@@ -141,7 +95,6 @@
         </div>
       </div>
 
-    </div>
-  </div>
-</body>
-</html>
+    
+  
+<%- include('./partials/admin-layout', { part: 'close' }) %>

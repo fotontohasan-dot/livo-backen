@@ -6,13 +6,13 @@
 function showTab(id) {
   document.querySelectorAll('.settings-tab').forEach(el => el.classList.add('hidden'));
   document.querySelectorAll('.tab-btn').forEach(el => {
-    el.classList.remove('bg-slate-900', 'text-white');
-    el.classList.add('bg-white', 'border', 'text-slate-600');
+    el.classList.remove('u-bg-elevated', 'u-text-1');
+    el.classList.add('u-bg-card', 'border', 'u-text-2');
   });
   const panel = document.getElementById('tab-' + id);
   if (panel) panel.classList.remove('hidden');
   const btn = document.querySelector('[data-tab="' + id + '"]');
-  if (btn) { btn.classList.add('bg-slate-900', 'text-white'); btn.classList.remove('bg-white', 'border', 'text-slate-600'); }
+  if (btn) { btn.classList.add('u-bg-elevated', 'u-text-1'); btn.classList.remove('u-bg-card', 'border', 'u-text-2'); }
 }
 showTab('general');
 

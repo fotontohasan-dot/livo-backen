@@ -32,11 +32,11 @@ const ALLOWED = new Set([
   'Bet420',                                    // ব্র্যান্ড নাম
   'Bet420 Admin',                              // ব্র্যান্ড নাম
   'Admin',                                     // লগইন পেজের ব্র্যান্ড শিরোনাম — দুই ভাষাতেই এক
-  'Bet420 Betting Platform • Admin Dashboard', // ব্র্যান্ড ট্যাগলাইন
-  'বাংলা',                                    // ভাষা সুইচারের endonym — সবসময় নিজের ভাষাতেই দেখানো হয়
+  'B4',                                        // ছোট সাইডবারের ব্র্যান্ড চিহ্ন (Bet420-এর সংক্ষেপ)
+  'Ctrl K',                                    // কীবোর্ড শর্টকাট — কী-র নাম দুই ভাষাতেই এক
+  'Esc',                                       // কীবোর্ডের কী-র নাম
+  'Enter',                                     // কীবোর্ডের কী-র নাম
   'English',                                 // একই কারণ
-  'Bangla (bn)',                             // locale ফাইলের কলাম শিরোনাম — ফাইলের নাম বোঝায়
-  'English (en)',                            // একই কারণ
   'key_name (a-z, 0-9, _)',                  // ইনপুট ফরম্যাট মাস্ক
   'XXXXX-XXXXX',                             // ব্যাকআপ কোড ফরম্যাট মাস্ক
   // '------ বা XXXXX-XXXXX' সরানো হলো — স্ট্রিংটা এখন locale-এ
@@ -46,7 +46,6 @@ const ALLOWED = new Set([
   'match_winner',                            // ডেটাবেস enum মান — অনুবাদ করলে ডেটা ভাঙবে
   'IP',                                      // টেকনিক্যাল সংক্ষেপ, দুই ভাষাতেই এক
   'Redis',                                   // পণ্যের নাম
-  'Database',                                // টেকনিক্যাল টার্ম, স্ট্যাটাস কার্ডের লেবেল
   '&nbsp;'                                   // লেআউট স্পেসার, কোনো টেক্সট নয়
 ]);
 
@@ -143,15 +142,18 @@ describe('অ্যাডমিন নেভিগেশন একটাই উ�
     expect(handWritten).toBe(0);
   });
 
-  test('দুই অ্যাডমিন লেআউটেই ভাষা সুইচার আছে', () => {
-    for (const rel of ['partials/sidebar.ejs', 'partials/admin-layout.ejs']) {
+  test('একমাত্র অ্যাডমিন লেআউটে ভাষা সুইচার আছে (সাইডবারের প্রোফাইল মেনু ও টপবারের ছবির মেনু)', () => {
+    for (const rel of ['partials/sidebar.ejs', 'partials/topbar.ejs']) {
       const src = fs.readFileSync(path.join(ADMIN_VIEWS, rel), 'utf8');
-      expect(src).toMatch(/include\('\.\/lang-switch'\)/);
+      expect(src).toMatch(/include\('\.\/account-menu'/);
     }
+    const layout = fs.readFileSync(path.join(ADMIN_VIEWS, 'partials', 'admin-layout.ejs'), 'utf8');
+    expect(layout).toMatch(/include\('\.\/sidebar'/);
+    expect(layout).toMatch(/include\('\.\/topbar'/);
   });
 
   test('ভাষা সুইচার দুটো ভাষাতেই লিংক দেয় এবং সক্রিয়টা চিহ্নিত করে', () => {
-    const src = fs.readFileSync(path.join(ADMIN_VIEWS, 'partials', 'lang-switch.ejs'), 'utf8');
+    const src = fs.readFileSync(path.join(ADMIN_VIEWS, 'partials', 'account-menu.ejs'), 'utf8');
     expect(src).toContain('/lang/bn');
     expect(src).toContain('/lang/en');
     expect(src).toMatch(/aria-current/);

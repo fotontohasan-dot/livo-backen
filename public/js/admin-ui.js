@@ -51,6 +51,18 @@
     return out;
   })();
 
+  // পেজ-স্ক্রিপ্টের লেখা (ajs_* কী) — লেআউটের #admin-js-i18n থেকে, ইউজারের ভাষায়।
+  // t('ajs_x', { n: 3 }) → {n} বদলায়। কী না পেলে কী-টাই ফেরে (টেস্টে ধরা পড়ে)।
+  var JS_LABELS = (function () {
+    var node = doc.getElementById('admin-js-i18n');
+    try { return node ? (JSON.parse(node.textContent || '{}') || {}) : {}; } catch (e) { return {}; }
+  })();
+  function tr(key, vars) {
+    var s = Object.prototype.hasOwnProperty.call(JS_LABELS, key) ? JS_LABELS[key] : key;
+    if (vars) for (var k in vars) s = s.split('{' + k + '}').join(String(vars[k]));
+    return s;
+  }
+
   function el(tag, cls, text) {
     var n = doc.createElement(tag);
     if (cls) n.className = cls;
@@ -399,9 +411,36 @@
     doc.dispatchEvent(new CustomEvent('admin:theme', { detail: { theme: theme } }));
   }
 
+  // ------------------------- মোবাইল কার্ডের লেবেল -------------------------
+  // .ui-table--cards মোবাইলে প্রতিটা সারিকে কার্ড বানায়, লেবেল আসে td[data-label] থেকে।
+  // পুরোনো পেজের টেবিলে (আর স্ক্রিপ্টে পরে বসানো সারিতে) data-label নেই — তাই
+  // thead-এর শিরোনাম থেকে বসিয়ে দেওয়া হয়; tbody বদলালে আবার।
+  function labelTable(table) {
+    var heads = Array.prototype.map.call(table.querySelectorAll('thead th'), function (th) {
+      return (th.getAttribute('data-label') || th.textContent || '').replace(/\s+/g, ' ').trim();
+    });
+    if (!heads.length) return;
+    Array.prototype.forEach.call(table.querySelectorAll('tbody tr'), function (tr) {
+      var i = 0;
+      Array.prototype.forEach.call(tr.children, function (td) {
+        if (td.tagName === 'TD' && !td.hasAttribute('data-label') && heads[i] && !td.hasAttribute('colspan')) td.setAttribute('data-label', heads[i]);
+        i += Number(td.getAttribute('colspan') || 1);
+      });
+    });
+  }
+  function initCardTables(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('table.ui-table--cards'), function (table) {
+      labelTable(table);
+      if (table.__uiLabelObs || !window.MutationObserver) return;
+      table.__uiLabelObs = new MutationObserver(function () { labelTable(table); });
+      Array.prototype.forEach.call(table.tBodies, function (tb) { table.__uiLabelObs.observe(tb, { childList: true }); });
+    });
+  }
+
   // ------------------------------ init ------------------------------
   function init(root) {
     root = root || doc;
+    initCardTables(root);
     Array.prototype.forEach.call(root.querySelectorAll('[data-ui-table]'), initTable);
     Array.prototype.forEach.call(root.querySelectorAll('[data-countup]'), countUp);
     refreshTimes(root);
@@ -459,6 +498,15 @@
     }
     if (t.closest('[data-ui-reload]')) { window.location.reload(); }
   });
+  // [data-ui-busy] ফর্ম জমা পড়লে বোতামে ঘূর্ণায়মান চিহ্ন (যেমন "এখনই sync") — দুবার চাপা যায় না।
+  // data-confirm থাকলে ui-hooks.js আগে নিশ্চিত করে; নিশ্চিত হলে আবার submit হয় আর তখন এটা চলে।
+  doc.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form.matches || !form.matches('[data-ui-busy]') || e.defaultPrevented) return;
+    var btn = form.querySelector('button[type="submit"], button:not([type])');
+    if (btn) { btn.classList.add('is-loading'); btn.setAttribute('aria-busy', 'true'); setTimeout(function () { btn.disabled = true; }, 0); }
+  });
+
   doc.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
     var m = doc.querySelector('.ui-menu.is-open');
@@ -493,6 +541,7 @@
       if (!node || reduceMotion) return;
       node.classList.remove('is-pulse'); void node.offsetWidth; node.classList.add('is-pulse');
     },
-    i18n: I18N
+    i18n: I18N,
+    t: tr
   };
 })();

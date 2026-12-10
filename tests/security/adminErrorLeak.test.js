@@ -86,7 +86,7 @@ describe('অ্যাডমিন এরর-পাথে ডেটাবেস 
 
   test('feature-flags পেজেও একই — অচেনা error কোড হুবহু রেন্ডার হয় না', async () => {
     const injected = 'secret_internal_table does not exist';
-    const res = await admin.agent.get(`/admin/feature-flags?error=${encodeURIComponent(injected)}`);
+    const res = await admin.agent.get(`/admin/features?error=${encodeURIComponent(injected)}`);
     expect(res.status).toBe(200);
     expectNoDbInternals(res.text);
   });

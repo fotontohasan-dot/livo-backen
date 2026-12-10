@@ -21,6 +21,9 @@
   var pendingRejectId = null;
   var KYC_DOC_ALT = '';
   var kycById = {};
+  // লেখা ইউজারের ভাষায় — লেআউটের #admin-js-i18n (AdminUI.t)
+  function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
+  function toast(msg, type) { if (window.AdminUI) window.AdminUI.toast(msg, type || 'success'); }
 
   function readJsonBlock(id) {
     var el = document.getElementById(id);
@@ -54,7 +57,7 @@
 
   function closeModal(id) {
     var el = document.getElementById(id);
-    if (el) el.classList.remove('show');
+    if (el && window.AdminUI) window.AdminUI.close(id);
   }
 
   function kvRow(label, value) {
@@ -67,12 +70,12 @@
     if (!body) return;
 
     var html = '';
-    html += kvRow('নাম', k.full_name || '—');
-    html += kvRow('ইউজারনেম', '@' + (k.username || '—'));
-    html += kvRow('ফোন', k.phone || '—');
-    html += kvRow('ডকুমেন্ট টাইপ', k.document_type || '—');
-    html += kvRow('ডকুমেন্ট নম্বর', k.document_number || '—');
-    html += kvRow('জমার তারিখ', k.created_at ? new Date(k.created_at).toLocaleString('bn-BD') : '—');
+    html += kvRow(T('ajs_kyc_name'), k.full_name || '—');
+    html += kvRow(T('ajs_kyc_username'), '@' + (k.username || '—'));
+    html += kvRow(T('ajs_kyc_phone'), k.phone || '—');
+    html += kvRow(T('ajs_kyc_doc_type'), k.document_type || '—');
+    html += kvRow(T('ajs_kyc_doc_number'), k.document_number || '—');
+    html += kvRow(T('ajs_kyc_submitted'), k.created_at ? new Date(k.created_at).toLocaleString(document.documentElement.lang === 'en' ? 'en-GB' : 'bn-BD') : '—');
     body.innerHTML = html;
 
     var docUrl = docProxyUrl(k);
@@ -93,44 +96,48 @@
       body.appendChild(previewLink);
 
       var openLink = document.createElement('a');
-      openLink.className = 'btn btn-sm';
-      openLink.style.marginTop = '8px';
+      openLink.className = 'ui-btn ui-btn--secondary ui-btn--sm u-mt-2';
       openLink.href = docUrl;
       openLink.target = '_blank';
       openLink.rel = 'noopener noreferrer';
       openLink.innerHTML = '<i class="fas fa-external-link-alt"></i> ';
-      openLink.appendChild(document.createTextNode('মূল ডকুমেন্ট দেখুন'));
+      openLink.appendChild(document.createTextNode(T('ajs_kyc_open_doc')));
       body.appendChild(openLink);
     } else if (k.has_document) {
       var warn = document.createElement('p');
-      warn.style.color = '#dc2626';
-      warn.style.fontSize = '12px';
-      warn.textContent = '⚠️ অবৈধ ডকুমেন্ট URL — দেখানো যাচ্ছে না';
+      warn.className = 'u-danger u-small';
+      warn.textContent = T('ajs_kyc_bad_doc');
       body.appendChild(warn);
     }
 
-    document.getElementById('viewModal').classList.add('show');
+    window.AdminUI.open('viewModal');
   }
 
   function approveKyc(id) {
-    if (!window.confirm('এই KYC আবেদনটি অনুমোদন করবেন?')) return;
+    var k = kycById[id] || {};
+    window.AdminUI.confirm({
+      title: T('ajs_kyc_approve_title'), message: T('ajs_kyc_approve_msg'), tone: 'success', confirmLabel: T('ajs_kyc_approve'),
+      details: [{ label: T('ajs_kyc_name'), value: k.full_name || k.username || ('#' + id) }, { label: T('ajs_kyc_doc_type'), value: k.document_type || '—' }]
+    }).then(function (ok) { if (ok) doApproveKyc(id); });
+  }
+  function doApproveKyc(id) {
     fetch('/admin/kyc/' + id + '/approve', { method: 'POST' })
       .then(function (r) { return r.json(); })
       .then(function (data) {
         if (data.success) {
-          window.showAdminToast('অনুমোদন সম্পন্ন হয়েছে');
+          toast(T('ajs_kyc_approved'));
           setTimeout(function () { location.reload(); }, 700);
         } else {
-          window.alert(data.message || 'সমস্যা হয়েছে');
+          toast(data.message || T('ajs_problem'), 'error');
         }
       })
-      .catch(function () { window.alert('সার্ভার এরর'); });
+      .catch(function () { toast(T('ajs_server_error'), 'error'); });
   }
 
   function rejectKyc(id) {
     pendingRejectId = id;
     document.getElementById('rejectReason').value = '';
-    document.getElementById('rejectModal').classList.add('show');
+    window.AdminUI.open('rejectModal');
   }
 
   // ==================== বাল্ক নির্বাচন ও অ্যাকশন ====================
@@ -144,7 +151,7 @@
     var bar = document.getElementById('kycBulkBar');
     var countEl = document.getElementById('kycSelectedCount');
     if (countEl) countEl.textContent = count;
-    if (bar) bar.style.display = count > 0 ? 'block' : 'none';
+    if (bar) bar.hidden = count === 0;
     var selectAll = document.getElementById('kycSelectAll');
     var rowChecks = document.querySelectorAll('.kyc-row-check');
     if (selectAll) selectAll.checked = rowChecks.length > 0 && count === rowChecks.length;
@@ -163,11 +170,11 @@
   }
 
   function bulkResultSummary(data) {
-    var msg = data.succeeded + ' টি সফল';
+    var msg = T('ajs_bulk_ok', { n: data.succeeded });
     if (data.failed > 0) {
       var failedReasons = (data.results || []).filter(function (r) { return !r.success; })
-        .map(function (r) { return '#' + r.id + ': ' + (r.error || 'ব্যর্থ'); }).join('\n');
-      msg += ', ' + data.failed + ' টি ব্যর্থ\n\n' + failedReasons;
+        .map(function (r) { return '#' + r.id + ': ' + (r.error || T('ajs_failed')); }).join('; ');
+      msg += ' · ' + T('ajs_bulk_fail', { n: data.failed }) + ' — ' + failedReasons;
     }
     return msg;
   }
@@ -175,7 +182,12 @@
   function bulkApproveKyc() {
     var ids = getKycSelectedIds();
     if (!ids.length) return;
-    if (!window.confirm(ids.length + ' টি KYC আবেদন অনুমোদন করবেন?')) return;
+    window.AdminUI.confirm({
+      title: T('ajs_kyc_bulk_title'), message: T('ajs_kyc_approve_msg'), tone: 'success', confirmLabel: T('ajs_kyc_approve'),
+      details: [{ label: T('ajs_count'), value: String(ids.length), amount: true }]
+    }).then(function (ok) { if (ok) doBulkApprove(ids); });
+  }
+  function doBulkApprove(ids) {
     fetch('/admin/kyc/bulk-approve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -184,13 +196,13 @@
       .then(function (r) { return r.json(); })
       .then(function (data) {
         if (data.success) {
-          window.showAdminToast(bulkResultSummary(data));
+          toast(bulkResultSummary(data), data.failed > 0 ? 'warning' : 'success');
           setTimeout(function () { location.reload(); }, data.failed > 0 ? 1500 : 700);
         } else {
-          window.alert(data.error || 'সমস্যা হয়েছে');
+          toast(data.error || T('ajs_problem'), 'error');
         }
       })
-      .catch(function () { window.alert('সার্ভার এরর'); });
+      .catch(function () { toast(T('ajs_server_error'), 'error'); });
   }
 
   function bulkRejectKyc() {
@@ -198,7 +210,7 @@
     if (!ids.length) return;
     document.getElementById('bulkRejectCount').textContent = ids.length;
     document.getElementById('bulkRejectReason').value = '';
-    document.getElementById('bulkRejectModal').classList.add('show');
+    window.AdminUI.open('bulkRejectModal');
   }
 
   function init() {
@@ -261,13 +273,13 @@
           .then(function (data) {
             closeModal('rejectModal');
             if (data.success) {
-              window.showAdminToast('আবেদন বাতিল করা হয়েছে');
+              toast(T('ajs_kyc_rejected'));
               setTimeout(function () { location.reload(); }, 700);
             } else {
-              window.alert(data.message || 'সমস্যা হয়েছে');
+              toast(data.message || T('ajs_problem'), 'error');
             }
           })
-          .catch(function () { window.alert('সার্ভার এরর'); });
+          .catch(function () { toast(T('ajs_server_error'), 'error'); });
       });
     }
 
@@ -286,13 +298,13 @@
           .then(function (data) {
             closeModal('bulkRejectModal');
             if (data.success) {
-              window.showAdminToast(bulkResultSummary(data));
+              toast(bulkResultSummary(data), data.failed > 0 ? 'warning' : 'success');
               setTimeout(function () { location.reload(); }, data.failed > 0 ? 1500 : 700);
             } else {
-              window.alert(data.error || 'সমস্যা হয়েছে');
+              toast(data.error || T('ajs_problem'), 'error');
             }
           })
-          .catch(function () { window.alert('সার্ভার এরর'); });
+          .catch(function () { toast(T('ajs_server_error'), 'error'); });
       });
     }
   }

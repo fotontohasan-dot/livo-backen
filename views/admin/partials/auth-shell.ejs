@@ -1,0 +1,54 @@
+<%#
+  views/admin/partials/auth-shell.ejs — লগইন / 2FA / লগআউট-নিশ্চিতকরণের খোলস।
+  সাইডবার-টপবার ছাড়া, কিন্তু একই টোকেন, ফন্ট আর কম্পোনেন্ট (admin-tokens.css + admin-ui.css)।
+  ব্যবহার:
+    include('partials/auth-shell', { part: 'open', authTitle, authIcon?, authTone?, authHeading, authText?, authWide? })
+    … কার্ডের ভেতরের মার্কআপ …
+    include('partials/auth-shell', { part: 'close', authScripts?: ['/js/…'] })
+  CSRF মেটা + csrf-inject.js আর ui-hooks.js (data-confirm) আগের মতোই থাকে।
+-%>
+<% const _v = locals.assetVersion || 'dev'; -%>
+<% if (locals.part === 'open') { -%>
+<!DOCTYPE html>
+<html lang="<%= locals.lang === 'en' ? 'en' : 'bn' %>" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow">
+    <title><%= authTitle %></title>
+    <script src="/js/admin-theme-init.js?v=<%= _v %>"></script>
+    <link rel="preload" href="/fonts/admin/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/admin/hind-siliguri-bengali-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/admin-tokens.css?v=<%= _v %>">
+    <link rel="stylesheet" href="/fonts/fontawesome/css/all.min.css?v=<%= _v %>">
+    <link rel="stylesheet" href="/css/admin-ui.css?v=<%= _v %>">
+    <link rel="stylesheet" href="/css/admin-layout.css?v=<%= _v %>">
+    <meta name="theme-color" content="rgb(7, 10, 15)">
+    <meta name="csrf-token" content="<%= locals.csrfToken || '' %>">
+    <meta name="ui-confirm-ok" content="<%= t('ui_confirm_ok') %>">
+    <meta name="ui-confirm-cancel" content="<%= t('ui_confirm_cancel') %>">
+    <script src="/js/csrf-inject.js?v=<%= _v %>"></script>
+    <script src="/js/ui-hooks.js" defer></script>
+</head>
+<body class="adm-root adm-auth">
+  <main class="adm-auth__wrap<%= locals.authWide ? ' adm-auth__wrap--wide' : '' %>">
+    <div class="adm-auth__brand">
+      <picture><source srcset="/images/brand/bet420-wordmark.webp" type="image/webp"><img class="adm-auth__logo" src="/images/brand/bet420-wordmark.png" width="720" height="239" alt="Bet420" decoding="async"></picture>
+    </div>
+    <section class="ui-card adm-auth__card" aria-labelledby="authHeading">
+      <div class="adm-auth__head">
+        <% if (locals.authIcon) { %><span class="adm-auth__icon<%= locals.authTone ? ' adm-auth__icon--' + authTone : '' %>" aria-hidden="true"><i class="fas <%= authIcon %>"></i></span><% } %>
+        <h1 class="adm-auth__title" id="authHeading"><%= authHeading %></h1>
+        <% if (locals.authText) { %><p class="adm-auth__text"><%= authText %></p><% } %>
+      </div>
+<% } else { -%>
+    </section>
+    <p class="adm-auth__foot">© <%= new Date().getFullYear() %> Bet420 · <%= t('aau_rights') %></p>
+  </main>
+  <script src="/js/admin-ui.js?v=<%= _v %>"></script>
+<% (locals.authScripts || []).forEach(function (src) { -%>
+  <script src="<%= src %>"></script>
+<% }) -%>
+</body>
+</html>
+<% } -%>
