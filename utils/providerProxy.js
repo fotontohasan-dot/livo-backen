@@ -47,7 +47,9 @@ function agent(env = process.env) {
   const u = new URL(url); // ভুল URL হলে এখানেই throw — কল ব্যর্থ, অ্যালার্ট যায়
   if (!/^https?:$/.test(u.protocol)) throw new Error(`PROVIDER_PROXY_URL must be http:// or https:// (got ${u.protocol})`);
   const { ProxyAgent } = require('undici');
-  cached = { url, agent: new ProxyAgent({ uri: url }) };
+  // proxyTunnel: true — সবসময় CONNECT টানেল (undici ৬-এর আচরণ)। undici ≥৭ এ http:// লক্ষ্যে ডিফল্ট
+  // সাধারণ ফরোয়ার্ডিং, যা প্রক্সির স্থির-IP/অথ নিয়ম এড়িয়ে যেতে পারত। প্রোভাইডার https হলে কোনো পার্থক্য নেই।
+  cached = { url, agent: new ProxyAgent({ uri: url, proxyTunnel: true }) };
   return cached.agent;
 }
 
