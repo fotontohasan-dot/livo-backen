@@ -19,6 +19,12 @@ updates:
           - "patch"
     labels:
       - "dependencies"
+    # @babel/* ৮ চায় @babel/core ৮, কিন্তু babel-jest/jest এখনো core ৭-এ। প্লাগিনের একার
+    # মেজর আপডেট peer-কনফ্লিক্ট বানায় — `npm ci` (Render-এর বিল্ড) ভেঙে যায় (#389, #391)।
+    # core-সহ পুরো babel একসাথে ৮-এ নেওয়ার সময় এই ignore সরাতে হবে।
+    ignore:
+      - dependency-name: "@babel/*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
