@@ -39,6 +39,9 @@ const PERMISSIONS = {
   support_reply: { label: 'সাপোর্ট টিকিটে রিপ্লাই', group: 'Support' },
   games_manage: { label: 'গেমস ম্যানেজমেন্ট', group: 'Content' },
   matches_manage: { label: 'ম্যাচ/টুর্নামেন্ট ম্যানেজমেন্ট', group: 'Content' },
+  // প্রোমোশন, ঘোষণা আর খবর — আগে এগুলো games_manage/settings_edit-এর আওতায় ছিল, যা অর্থহীন।
+  // migrations.js আগের দুই permission-ধারী রোলকে এটা দেয়, যাতে কারো অ্যাক্সেস হঠাৎ না যায়।
+  content_manage: { label: 'কনটেন্ট ম্যানেজমেন্ট (প্রোমোশন, ঘোষণা, খবর)', group: 'Content' },
   settings_view: { label: 'সেটিংস দেখা', group: 'Settings' },
   settings_edit: { label: 'সেটিংস এডিট (Maintenance Mode সহ)', group: 'Settings' },
   roles_manage: { label: 'Role ও Permission ম্যানেজমেন্ট', group: 'Security' },

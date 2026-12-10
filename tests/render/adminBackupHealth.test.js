@@ -34,14 +34,15 @@ async function makeAdminAgent() {
 }
 
 describe('অ্যাডমিন ড্যাশবোর্ড — ব্যাকআপ হেলথ দৃশ্যমানতা', () => {
-  test('ড্যাশবোর্ডে Backup Health কার্ড রেন্ডার হয়', async () => {
+  test('ড্যাশবোর্ডের সিস্টেম স্ট্রিপে ব্যাকআপের অবস্থা আর ব্যাকআপ পেজের লিংক', async () => {
     const agent = await makeAdminAgent();
     const res = await agent.get('/admin').set('User-Agent', REALISTIC_UA);
 
     expect(res.status).toBe(200);
-    expect(res.text).toContain('Backup Health');
-    expect(res.text).toContain('backup-health-badge');
-    expect(res.text).toContain('/admin/backups');
+    const bn = require('../../locales/bn.json');
+    expect(res.text).toMatch(/class="backup-health" data-level="(ok|warn|down|unknown)"/);
+    expect(res.text).toContain(bn.ash_comp_backup);
+    expect(res.text).toContain('href="/admin/backups"');
   });
 
   test('সফল ব্যাকআপ রেকর্ড থাকলে শেষ সফল সময় দেখানো হয়', async () => {
@@ -56,7 +57,7 @@ describe('অ্যাডমিন ড্যাশবোর্ড — ব্য�
     expect(res.status).toBe(200);
     expect(res.text).toContain('bh-last-success');
     // সদ্য সফল ব্যাকআপ আছে, তাই "কোনো সফল ব্যাকআপ রেকর্ড নেই" বার্তা থাকা উচিত নয়
-    expect(res.text).not.toContain('কোনো সফল ব্যাকআপ রেকর্ড নেই');
+    expect(res.text).not.toContain(require('../../locales/bn.json').adash_backup_none);
   });
 
   test('RBAC অপরিবর্তিত — সাধারণ ইউজার ড্যাশবোর্ড দেখতে পায় না', async () => {

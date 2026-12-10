@@ -5,65 +5,64 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 %>
-<%- include('partials/admin-layout', {
-    title: 'Roles & Permissions',
+<%- include('partials/admin-layout', { pageId: 'roles',
+    title: t('ap5_roles_permissions'),
     active: 'roles',
     body: `
 <div class="max-w-6xl mx-auto">
   <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
     <div>
-      <h1 class="text-xl font-bold text-slate-800">🛡️ Roles & Permissions</h1>
-      <p class="text-sm text-slate-500">${t('aro_subtitle')}</p>
+      <p class="text-sm u-text-2">${t('aro_subtitle')}</p>
     </div>
     <div class="flex gap-2 flex-wrap">
-      <a href="/admin/roles/matrix" class="px-4 py-2 bg-slate-800 text-white rounded-xl text-sm font-semibold"><i class="fas fa-table-cells"></i> Permission Matrix</a>
-      <a href="/admin/user-roles" class="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold"><i class="fas fa-users-gear"></i> User Role Assignment</a>
-      <a href="/admin/roles/export" class="px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-semibold"><i class="fas fa-download"></i> Export</a>
+      <a href="/admin/roles/matrix" class="ui-btn ui-btn--secondary"><i class="fas fa-table-cells"></i> ${t('ap5_permission_matrix')}</a>
+      <a href="/admin/user-roles" class="ui-btn ui-btn--primary"><i class="fas fa-users-gear"></i> ${t('ap5_user_role_assignment')}</a>
+      <a href="/admin/roles/export" class="ui-btn ui-btn--soft-success"><i class="fas fa-download"></i> ${t('ap5_export')}</a>
       <form method="POST" action="/admin/roles/import" enctype="multipart/form-data" class="flex items-center gap-1">
         <input type="file" name="file" accept=".json" required class="text-xs w-40">
-        <button type="submit" class="px-3 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-semibold"><i class="fas fa-upload"></i> Import</button>
+        <button type="submit" class="ui-btn ui-btn--secondary ui-btn--sm"><i class="fas fa-upload"></i> ${t('ap5_import')}</button>
       </form>
     </div>
   </div>
 
-  ${error ? `<div class="mb-4 bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-2xl text-sm">${escapeHtml(error)}</div>` : ''}
+  ${error ? `<div class="ui-alert ui-alert--danger mb-4">${escapeHtml(error)}</div>` : ''}
 
-  <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm mb-6">
-    <p class="text-sm font-bold text-slate-700 mb-3">${t('aro_new_custom')}</p>
+  <div class="ui-card p-5 mb-6">
+    <p class="text-sm font-bold u-text-1 mb-3">${t('aro_new_custom')}</p>
     <form method="POST" action="/admin/roles" class="grid grid-cols-1 md:grid-cols-3 gap-2">
-      <input type="text" name="name" placeholder="${t('aro_name_placeholder')}" required class="border px-3 py-2.5 rounded-xl text-sm md:col-span-1">
-      <input type="text" name="description" placeholder="${t('aro_desc_placeholder')}" class="border px-3 py-2.5 rounded-xl text-sm md:col-span-1">
-      <button type="submit" class="px-4 py-2.5 bg-slate-800 text-white rounded-xl text-sm font-semibold">${t('aro_create')}</button>
+      <input type="text" name="name" placeholder="${t('aro_name_placeholder')}" required class="ui-input md:col-span-1">
+      <input type="text" name="description" placeholder="${t('aro_desc_placeholder')}" class="ui-input md:col-span-1">
+      <button type="submit" class="ui-btn ui-btn--secondary">${t('aro_create')}</button>
     </form>
   </div>
 
   <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
     ${roles.map(role => `
-      <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
+      <div class="ui-card p-5">
         <div class="flex items-start justify-between">
           <div>
             <div class="flex items-center gap-2">
-              <h3 class="font-bold text-slate-800">${escapeHtml(role.name)}</h3>
-              ${role.is_system ? '<span class="px-2 py-0.5 text-xs font-bold rounded-full bg-slate-200 text-slate-600">System</span>' : '<span class="px-2 py-0.5 text-xs font-bold rounded-full bg-blue-100 text-blue-600">Custom</span>'}
+              <h3 class="font-bold u-text-1">${escapeHtml(role.name)}</h3>
+              ${role.is_system ? '<span class="ui-badge ui-badge--neutral">' + t('ap5_system') + '</span>' : '<span class="ui-badge ui-badge--brand">' + t('ap5_custom') + '</span>'}
             </div>
-            <p class="text-xs text-slate-500 font-mono mt-0.5">${escapeHtml(role.key)}</p>
-            <p class="text-xs text-slate-500 mt-1.5">${escapeHtml(role.description || '—')}</p>
-            <p class="text-xs text-slate-500 mt-1.5"><i class="fas fa-users"></i> ${t('aro_user_count').replace('{n}', role.user_count)}</p>
+            <p class="text-xs u-text-2 font-mono mt-0.5">${escapeHtml(role.key)}</p>
+            <p class="text-xs u-text-2 mt-1.5">${escapeHtml(role.description || '—')}</p>
+            <p class="text-xs u-text-2 mt-1.5"><i class="fas fa-users"></i> ${t('aro_user_count').replace('{n}', role.user_count)}</p>
           </div>
         </div>
         <div class="flex gap-2 mt-4 flex-wrap">
-          <a href="/admin/roles/${role.id}/edit" class="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold"><i class="fas fa-pen"></i> Edit</a>
+          <a href="/admin/roles/${role.id}/edit" class="ui-btn ui-btn--secondary ui-btn--sm"><i class="fas fa-pen"></i> ${t('ap5_edit')}</a>
           <form method="POST" action="/admin/roles/${role.id}/clone" class="inline-flex gap-1">
             <input type="hidden" name="name" value="${escapeHtml(role.name)} (Copy)">
-            <button type="submit" class="px-3 py-1.5 bg-amber-100 text-amber-700 rounded-lg text-xs font-semibold"><i class="fas fa-copy"></i> Clone</button>
+            <button type="submit" class="ui-btn ui-btn--soft-warning ui-btn--sm"><i class="fas fa-copy"></i> ${t('ap5_clone')}</button>
           </form>
           ${!role.is_system ? `
           <form method="POST" action="/admin/roles/${role.id}/delete" data-confirm="${t('aro_delete_confirm').replace('{name}', escapeHtml(role.name))}" class="inline-flex">
-            <button type="submit" class="px-3 py-1.5 bg-red-100 text-red-600 rounded-lg text-xs font-semibold"><i class="fas fa-trash"></i> Delete</button>
+            <button type="submit" class="ui-btn ui-btn--soft-danger ui-btn--sm"><i class="fas fa-trash"></i> ${t('ap5_delete')}</button>
           </form>` : ''}
         </div>
       </div>
-    `).join('') || '<p class="text-slate-500 text-center py-10 col-span-2">' + t("aro_no_roles") + '</p>'}
+    `).join('') || '<p class="u-text-2 text-center py-10 col-span-2">' + t("aro_no_roles") + '</p>'}
   </div>
 </div>
 `

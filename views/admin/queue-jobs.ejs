@@ -1,9 +1,3 @@
-<style nonce="<%= cspNonce %>">
-  /* Runtime-generated markup: these inline styles live in JS strings, so
-     cascade-check cannot see them. Migrated only where no rule in the site
-     CSS can set the same longhand on this tag/class at all. */
-  .js1.js1.js1 { display: inline; }
-</style>
 <%
 function escapeHtml(str) {
   return String(str == null ? '' : str)
@@ -13,153 +7,153 @@ function escapeHtml(str) {
 function fmtDate(d) { return d ? new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }) : '-'; }
 function statusBadge(status) {
   const map = {
-    pending: 'bg-slate-100 text-slate-600',
-    processing: 'bg-blue-100 text-blue-700',
-    completed: 'bg-emerald-100 text-emerald-700',
-    failed: 'bg-red-100 text-red-700'
+    pending: 'u-bg-elevated u-text-2',
+    processing: 'u-bg-brand-soft u-brand',
+    completed: 'u-bg-success-soft u-success',
+    failed: 'u-bg-danger-soft u-danger'
   };
   return '<span class="px-2.5 py-1 text-xs font-bold rounded-full ' + (map[status] || map.pending) + '">' + escapeHtml((status || '').toUpperCase()) + '</span>';
 }
 function jobRow(j) {
   const retryBtn = j.status === 'failed'
-    ? '<form class="js1" method="POST" action="/admin/queue-jobs/' + j.id + '/retry"><button type="submit" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-blue-500 hover:bg-blue-600 text-white">Retry</button></form>'
-    : '<span class="text-xs text-slate-500">-</span>';
+    ? '<form class="js1" method="POST" action="/admin/queue-jobs/' + j.id + '/retry"><button type="submit" class="ui-btn ui-btn--primary ui-btn--sm">' + t('ap5_retry') + '</button></form>'
+    : '<span class="text-xs u-text-2">-</span>';
   let payloadPreview = '';
   try { payloadPreview = escapeHtml(JSON.stringify(typeof j.payload === 'string' ? JSON.parse(j.payload) : j.payload).slice(0, 80)); } catch (e) { payloadPreview = ''; }
-  return '<tr class="hover:bg-slate-50 align-top">' +
-    '<td class="px-6 py-4 text-xs text-slate-500">#' + j.id + '</td>' +
-    '<td class="px-6 py-4"><span class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200">' + escapeHtml(j.type) + '</span></td>' +
-    '<td class="px-6 py-4 text-xs font-mono text-slate-500 max-w-xs truncate" title="' + payloadPreview + '">' + payloadPreview + '</td>' +
-    '<td class="px-6 py-4">' + statusBadge(j.status) + '</td>' +
-    '<td class="px-6 py-4 text-xs text-slate-500">' + j.attempts + ' / ' + j.max_attempts + '</td>' +
-    '<td class="px-6 py-4 text-xs text-red-500 max-w-xs truncate" title="' + escapeHtml(j.last_error || '') + '">' + escapeHtml(j.last_error || '-') + '</td>' +
-    '<td class="px-6 py-4 text-xs text-slate-500">' + fmtDate(j.created_at) + '</td>' +
-    '<td class="px-6 py-4 text-center">' + retryBtn + '</td>' +
+  return '<tr class="align-top">' +
+    '<td class="is-muted">#' + j.id + '</td>' +
+    '<td class=""><span class="ui-badge ui-badge--brand">' + escapeHtml(j.type) + '</span></td>' +
+    '<td class="font-mono max-w-xs truncate is-muted u-mono" title="' + payloadPreview + '">' + payloadPreview + '</td>' +
+    '<td class="">' + statusBadge(j.status) + '</td>' +
+    '<td class="is-muted">' + j.attempts + ' / ' + j.max_attempts + '</td>' +
+    '<td class="max-w-xs truncate u-danger" title="' + escapeHtml(j.last_error || '') + '">' + escapeHtml(j.last_error || '-') + '</td>' +
+    '<td class="is-muted">' + fmtDate(j.created_at) + '</td>' +
+    '<td class="text-center is-center">' + retryBtn + '</td>' +
   '</tr>';
 }
-const rows = (jobs || []).map(jobRow).join('') || '<tr><td colspan="8" class="px-6 py-10 text-center text-slate-500">' + t("aqj_no_jobs") + '</td></tr>';
+const rows = (jobs || []).map(jobRow).join('') || '<tr><td colspan="8" class="text-center is-center is-muted">' + t("aqj_no_jobs") + '</td></tr>';
 const f = filters || {};
 const s = stats || { pending: 0, processing: 0, completed: 0, failed: 0, deadLetter: 0 };
 const qStatus = queueStatus || { enabled: false, running: false, registeredTypes: [] };
 const h = health || { level: 'warning', issues: [], stalledJobs: 0, oldestPendingAgeSec: 0 };
 const healthMap = {
-  healthy: { cls: 'bg-emerald-100 text-emerald-700', icon: 'fa-circle-check', label: 'Healthy' },
-  warning: { cls: 'bg-amber-100 text-amber-700', icon: 'fa-triangle-exclamation', label: 'Warning' },
-  error: { cls: 'bg-red-100 text-red-700', icon: 'fa-circle-xmark', label: 'Error' }
+  healthy: { cls: 'u-bg-success-soft u-success', icon: 'fa-circle-check', label: t('ap5_healthy') },
+  warning: { cls: 'u-bg-warning-soft u-warning', icon: 'fa-triangle-exclamation', label: t('ap5_warning') },
+  error: { cls: 'u-bg-danger-soft u-danger', icon: 'fa-circle-xmark', label: t('ap5_error') }
 };
 const hb = healthMap[h.level] || healthMap.warning;
 const typeRows = (statsByType || []).map(row => (
-  '<tr class="hover:bg-slate-50">' +
-  '<td class="px-6 py-3 text-xs font-semibold text-indigo-600">' + escapeHtml(row.type) + '</td>' +
-  '<td class="px-6 py-3 text-xs text-slate-500">' + row.pending + '</td>' +
-  '<td class="px-6 py-3 text-xs text-blue-600">' + row.processing + '</td>' +
-  '<td class="px-6 py-3 text-xs text-emerald-600">' + row.completed + '</td>' +
-  '<td class="px-6 py-3 text-xs text-red-600">' + row.failed + '</td>' +
-  '<td class="px-6 py-3 text-xs text-slate-500">' + (row.avgDurationMs ? row.avgDurationMs + ' ms' : '-') + '</td>' +
+  '<tr class="">' +
+  '<td class="u-brand u-strong">' + escapeHtml(row.type) + '</td>' +
+  '<td class="is-muted">' + row.pending + '</td>' +
+  '<td class="u-brand">' + row.processing + '</td>' +
+  '<td class="u-success">' + row.completed + '</td>' +
+  '<td class="u-danger">' + row.failed + '</td>' +
+  '<td class="is-muted">' + (row.avgDurationMs ? row.avgDurationMs + ' ms' : '-') + '</td>' +
   '</tr>'
-)).join('') || '<tr><td colspan="6" class="px-6 py-6 text-center text-slate-500 text-xs">' + t("ash_no_data") + '</td></tr>';
+)).join('') || '<tr><td colspan="6" class="text-center is-center is-muted">' + t("ash_no_data") + '</td></tr>';
 const throughputTotal24h = (throughput || []).reduce((sum, bucket) => sum + bucket.completed + bucket.failed, 0);
 %>
-<%- include('partials/admin-layout', {
-    title: 'Job Queue',
+<%- include('partials/admin-layout', { pageId: 'queue-jobs',
+    title: t('ap5_job_queue'),
     active: 'queue-jobs',
     body: `
 <div class="max-w-7xl mx-auto space-y-6">
     <div class="flex items-center justify-between flex-wrap gap-3">
         <div>
-            <h1 class="text-2xl font-semibold text-slate-900">Background Job Queue</h1>
-            <p class="text-slate-500 mt-1 text-sm">${t('aqj_subtitle')}</p>
+            <h1 class="text-2xl font-semibold u-text-1">${t('ap5_background_job_queue')}</h1>
+            <p class="u-text-2 mt-1 text-sm">${t('aqj_subtitle')}</p>
         </div>
         <div class="flex items-center gap-3">
-            <a href="/admin/queue-dlq" class="px-4 py-2 rounded-2xl text-sm font-semibold bg-slate-800 text-white hover:bg-slate-900">
-                <i class="fas fa-skull-crossbones mr-1"></i>Dead Letter Queue ${s.deadLetter ? '(' + s.deadLetter + ')' : ''}
+            <a href="/admin/queue-dlq" class="ui-btn ui-btn--secondary">
+                <i class="fas fa-skull-crossbones mr-1"></i>${t('ap5_dead_letter_queue')} ${s.deadLetter ? '(' + s.deadLetter + ')' : ''}
             </a>
-            <span class="px-4 py-2 rounded-2xl text-sm font-semibold ${qStatus.running ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}">
+            <span class="px-4 py-2 u-r-card text-sm font-semibold ${qStatus.running ? 'u-bg-success-soft u-success' : 'u-bg-danger-soft u-danger'}">
                 <i class="fas fa-power-off mr-1"></i>${t('aqj_worker')} ${qStatus.running ? t('aqj_running') : (qStatus.enabled ? t('aqj_stopped') : t('aqj_disabled'))}
             </span>
         </div>
     </div>
 
-    <div class="bg-white rounded-2xl border border-slate-100 p-5 flex items-center justify-between flex-wrap gap-3">
+    <div class="ui-card p-5 flex items-center justify-between flex-wrap gap-3">
         <div class="flex items-center gap-3">
-            <span class="px-3 py-1.5 rounded-xl text-sm font-bold ${hb.cls}"><i class="fas ${hb.icon} mr-1"></i>${hb.label}</span>
-            <span class="text-sm text-slate-500">Queue Health Status</span>
+            <span class="px-3 py-1.5 u-r-ctl text-sm font-bold ${hb.cls}"><i class="fas ${hb.icon} mr-1"></i>${hb.label}</span>
+            <span class="text-sm u-text-2">${t('ap5_queue_health_status')}</span>
         </div>
-        <div class="text-xs text-slate-500">Stalled: <b class="text-slate-600">${h.stalledJobs || 0}</b> · Oldest pending: <b class="text-slate-600">${Math.round((h.oldestPendingAgeSec || 0) / 60)}m</b> · Last tick: <b class="text-slate-600">${h.lastTickAt ? fmtDate(h.lastTickAt) : '-'}</b></div>
+        <div class="text-xs u-text-2">${t('ap5_stalled')} <b class="u-text-2">${h.stalledJobs || 0}</b> ${t('ap5_oldest_pending')} <b class="u-text-2">${Math.round((h.oldestPendingAgeSec || 0) / 60)}m</b> ${t('ap5_last_tick')} <b class="u-text-2">${h.lastTickAt ? fmtDate(h.lastTickAt) : '-'}</b></div>
     </div>
-    ${(h.issues && h.issues.length) ? '<div class="bg-amber-50 border border-amber-200 text-amber-700 text-sm px-5 py-3 rounded-2xl space-y-1">' + h.issues.map(i => '<div><i class="fas fa-triangle-exclamation mr-2"></i>' + escapeHtml(i) + '</div>').join('') + '</div>' : ''}
+    ${(h.issues && h.issues.length) ? '<div class="u-bg-warning-soft border u-border-warning u-warning text-sm px-5 py-3 u-r-card space-y-1">' + h.issues.map(i => '<div><i class="fas fa-triangle-exclamation mr-2"></i>' + escapeHtml(i) + '</div>').join('') + '</div>' : ''}
 
     <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Pending</div><div class="text-2xl font-bold text-slate-700 mt-1">${s.pending || 0}</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Processing</div><div class="text-2xl font-bold text-blue-600 mt-1">${s.processing || 0}</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Completed</div><div class="text-2xl font-bold text-emerald-600 mt-1">${s.completed || 0}</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Failed</div><div class="text-2xl font-bold text-red-600 mt-1">${s.failed || 0}</div></div>
-        <div class="bg-white rounded-2xl border border-slate-100 p-5"><div class="text-xs text-slate-500 uppercase font-medium">Dead Letter</div><div class="text-2xl font-bold text-slate-900 mt-1">${s.deadLetter || 0}</div></div>
+        <div class="ui-card p-5"><div class="text-xs u-text-2 uppercase font-medium">${t('ap5_pending')}</div><div class="text-2xl font-bold u-text-1 mt-1">${s.pending || 0}</div></div>
+        <div class="ui-card p-5"><div class="text-xs u-text-2 uppercase font-medium">${t('ap5_processing')}</div><div class="text-2xl font-bold u-brand mt-1">${s.processing || 0}</div></div>
+        <div class="ui-card p-5"><div class="text-xs u-text-2 uppercase font-medium">${t('ap5_completed')}</div><div class="text-2xl font-bold u-success mt-1">${s.completed || 0}</div></div>
+        <div class="ui-card p-5"><div class="text-xs u-text-2 uppercase font-medium">${t('ap5_failed')}</div><div class="text-2xl font-bold u-danger mt-1">${s.failed || 0}</div></div>
+        <div class="ui-card p-5"><div class="text-xs u-text-2 uppercase font-medium">${t('ap5_dead_letter')}</div><div class="text-2xl font-bold u-text-1 mt-1">${s.deadLetter || 0}</div></div>
     </div>
 
-    <div class="bg-white rounded-3xl border border-slate-100 overflow-x-auto">
-        <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-            <h2 class="text-sm font-semibold text-slate-700">${t('aqj_breakdown')}</h2>
-            <span class="text-xs text-slate-500">${t('aqj_processed_24h').replace('{n}', throughputTotal24h)}</span>
+    <div class="ui-card overflow-x-auto">
+        <div class="px-6 py-4 border-b u-border flex items-center justify-between">
+            <h2 class="text-sm font-semibold u-text-1">${t('aqj_breakdown')}</h2>
+            <span class="text-xs u-text-2">${t('aqj_processed_24h').replace('{n}', throughputTotal24h)}</span>
         </div>
-        <table class="w-full text-sm">
-            <thead class="bg-slate-50">
+        <table class="ui-table ui-table--cards">
+            <thead class="">
                 <tr>
-                    <th class="px-6 py-3 text-left font-medium text-slate-500 uppercase text-xs">Type</th>
-                    <th class="px-6 py-3 text-left font-medium text-slate-500 uppercase text-xs">Pending</th>
-                    <th class="px-6 py-3 text-left font-medium text-slate-500 uppercase text-xs">Processing</th>
-                    <th class="px-6 py-3 text-left font-medium text-slate-500 uppercase text-xs">Completed</th>
-                    <th class="px-6 py-3 text-left font-medium text-slate-500 uppercase text-xs">Failed</th>
-                    <th class="px-6 py-3 text-left font-medium text-slate-500 uppercase text-xs">Avg Duration</th>
+                    <th class="text-left is-muted">${t('ap5_type')}</th>
+                    <th class="text-left is-muted">${t('ap5_pending')}</th>
+                    <th class="text-left is-muted">${t('ap5_processing')}</th>
+                    <th class="text-left is-muted">${t('ap5_completed')}</th>
+                    <th class="text-left is-muted">${t('ap5_failed')}</th>
+                    <th class="text-left is-muted">${t('ap5_avg_duration')}</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-slate-100">${typeRows}</tbody>
+            <tbody class="divide-y u-divide">${typeRows}</tbody>
         </table>
     </div>
 
     <form method="GET" action="/admin/queue-jobs" class="flex flex-wrap gap-3">
-        <select name="status" class="border border-slate-200 px-4 py-2.5 rounded-2xl text-sm">
+        <select name="status" class="ui-select">
             <option value="">${t('ash_all_status')}</option>
-            <option value="pending" ${f.status === 'pending' ? 'selected' : ''}>Pending</option>
-            <option value="processing" ${f.status === 'processing' ? 'selected' : ''}>Processing</option>
-            <option value="completed" ${f.status === 'completed' ? 'selected' : ''}>Completed</option>
-            <option value="failed" ${f.status === 'failed' ? 'selected' : ''}>Failed</option>
+            <option value="pending" ${f.status === 'pending' ? 'selected' : ''}>${t('ap5_pending')}</option>
+            <option value="processing" ${f.status === 'processing' ? 'selected' : ''}>${t('ap5_processing')}</option>
+            <option value="completed" ${f.status === 'completed' ? 'selected' : ''}>${t('ap5_completed')}</option>
+            <option value="failed" ${f.status === 'failed' ? 'selected' : ''}>${t('ap5_failed')}</option>
         </select>
-        <select name="type" class="border border-slate-200 px-4 py-2.5 rounded-2xl text-sm">
+        <select name="type" class="ui-select">
             <option value="">${t('ash_all_types')}</option>
             ${(types || []).map(type => '<option value="' + type + '" ' + (f.type === type ? 'selected' : '') + '>' + type + '</option>').join('')}
         </select>
-        <button type="submit" class="px-6 py-2.5 bg-blue-600 text-white rounded-2xl text-sm font-semibold">${t('ash_filter')}</button>
-        ${(f.status || f.type) ? '<a href="/admin/queue-jobs" class="px-4 py-2.5 bg-slate-100 text-slate-600 rounded-2xl text-sm font-medium">' + t("ash_reset") + '</a>' : ''}
+        <button type="submit" class="ui-btn ui-btn--primary">${t('ash_filter')}</button>
+        ${(f.status || f.type) ? '<a href="/admin/queue-jobs" class="ui-btn ui-btn--secondary">' + t("ash_reset") + '</a>' : ''}
         ${(s.failed > 0) ? `
-        <form method="POST" action="/admin/queue-jobs/retry-all" data-confirm="${t('aqj_retry_all_confirm')}" style="margin-left:auto">
+        <form method="POST" action="/admin/queue-jobs/retry-all" data-confirm="${t('aqj_retry_all_confirm')}" class="ml-auto">
             ${f.type ? '<input type="hidden" name="type" value="' + escapeHtml(f.type) + '">' : ''}
-            <button type="submit" class="px-5 py-2.5 bg-red-500 hover:bg-red-600 text-white rounded-2xl text-sm font-semibold"><i class="fas fa-rotate-right mr-1"></i>${t('aqj_retry_all')}</button>
+            <button type="submit" class="ui-btn ui-btn--soft-danger"><i class="fas fa-rotate-right mr-1"></i>${t('aqj_retry_all')}</button>
         </form>` : ''}
     </form>
 
-    <div class="bg-white rounded-3xl border border-slate-100 overflow-x-auto modern-table">
-        <table class="w-full text-sm">
-            <thead class="bg-slate-50">
+    <div class="ui-card overflow-x-auto">
+        <table class="ui-table ui-table--cards">
+            <thead class="">
                 <tr>
-                    <th class="px-6 py-4 text-left font-medium text-slate-500 uppercase text-xs">ID</th>
-                    <th class="px-6 py-4 text-left font-medium text-slate-500 uppercase text-xs">Type</th>
-                    <th class="px-6 py-4 text-left font-medium text-slate-500 uppercase text-xs">Payload</th>
-                    <th class="px-6 py-4 text-left font-medium text-slate-500 uppercase text-xs">Status</th>
-                    <th class="px-6 py-4 text-left font-medium text-slate-500 uppercase text-xs">Attempts</th>
-                    <th class="px-6 py-4 text-left font-medium text-slate-500 uppercase text-xs">Last Error</th>
-                    <th class="px-6 py-4 text-left font-medium text-slate-500 uppercase text-xs">Created</th>
-                    <th class="px-6 py-4 text-center font-medium text-slate-500 uppercase text-xs">Actions</th>
+                    <th class="text-left is-muted">ID</th>
+                    <th class="text-left is-muted">${t('ap5_type')}</th>
+                    <th class="text-left is-muted">${t('ap5_payload')}</th>
+                    <th class="text-left is-muted">${t('ap5_status')}</th>
+                    <th class="text-left is-muted">${t('ap5_attempts')}</th>
+                    <th class="text-left is-muted">${t('ap5_last_error')}</th>
+                    <th class="text-left is-muted">${t('ap5_created')}</th>
+                    <th class="text-center is-center is-muted">${t('ap5_actions')}</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-slate-100">${rows}</tbody>
+            <tbody class="divide-y u-divide">${rows}</tbody>
         </table>
     </div>
 
     <div class="flex justify-center gap-3">
-        ${page > 1 ? '<a href="/admin/queue-jobs?page=' + (page - 1) + '" class="px-4 py-2 bg-white border rounded-xl text-sm font-medium">← ' + t("ash_prev_page") + '</a>' : ''}
-        <span class="px-4 py-2 text-sm text-slate-500">${t('ash_page_x_y').replace('{page}', page).replace('{pages}', totalPages)}</span>
-        ${page < totalPages ? '<a href="/admin/queue-jobs?page=' + (page + 1) + '" class="px-4 py-2 bg-white border rounded-xl text-sm font-medium">' + t("ash_next_page") + ' →</a>' : ''}
+        ${page > 1 ? '<a href="/admin/queue-jobs?page=' + (page - 1) + '" class="ui-btn ui-btn--secondary">← ' + t("ash_prev_page") + '</a>' : ''}
+        <span class="px-4 py-2 text-sm u-text-2">${t('ash_page_x_y').replace('{page}', page).replace('{pages}', totalPages)}</span>
+        ${page < totalPages ? '<a href="/admin/queue-jobs?page=' + (page + 1) + '" class="ui-btn ui-btn--secondary">' + t("ash_next_page") + ' →</a>' : ''}
     </div>
 </div>
 `

@@ -1,0 +1,46 @@
+<%#
+  আর্থিক রিপোর্ট → দৈনিক সারাংশ (/payment/admin/summary)।
+  প্রতিটা ব্যবসায়িক দিনে অনুমোদিত জমা/উত্তোলন, নিট আর অপেক্ষমাণ অনুরোধ।
+  হেডার + ট্যাব (দৈনিক সারাংশ · ডিপোজিট রিপোর্ট) লেআউট নিজে বসায়।
+-%>
+<%
+  const _q = (k) => ({ quick: k });
+  const _chips = [
+    { label: t('aui_range_today'), href: '?quick=today', active: range.quick === 'today' },
+    { label: t('aui_range_7d'), href: '?quick=7d', active: range.quick === '7d' },
+    { label: t('aui_range_30d'), href: '?quick=30d', active: range.quick === '30d' },
+    { label: t('aui_range_90d'), href: '?quick=90d', active: range.quick === '90d' }
+  ];
+-%>
+<%- include('../admin/partials/admin-layout', { part: 'open', title: t('anav_tab_daily_summary'), active: 'summary' }) %>
+
+<div class="u-grid u-grid--kpi u-mb-5">
+  <%- include('../admin/partials/ui/kpi-card', { kpiLabel: t('afs_total_deposit'), kpiValue: totals.depAmount, kpiFormat: 'money', kpiSub: t('afs_requests_n').replace('{n}', totals.depCount), kpiIcon: 'fa-arrow-down', kpiIconTone: 'success', kpiDelta: null, kpiSpark: days.slice().reverse().map(function (d) { return d.depAmount; }), kpiHero: false, kpiHref: null, kpiDeltaInvert: false }) %>
+  <%- include('../admin/partials/ui/kpi-card', { kpiLabel: t('afs_total_withdraw'), kpiValue: totals.wdAmount, kpiFormat: 'money', kpiSub: t('afs_requests_n').replace('{n}', totals.wdCount), kpiIcon: 'fa-arrow-up', kpiIconTone: 'danger', kpiDelta: null, kpiSpark: days.slice().reverse().map(function (d) { return d.wdAmount; }), kpiHero: false, kpiHref: null, kpiDeltaInvert: false }) %>
+  <%- include('../admin/partials/ui/kpi-card', { kpiLabel: t('afs_net'), kpiValue: totals.net, kpiFormat: 'money', kpiSub: t('afs_net_sub'), kpiIcon: 'fa-scale-balanced', kpiIconTone: null, kpiDelta: null, kpiSpark: days.slice().reverse().map(function (d) { return d.net; }), kpiHero: true, kpiHref: null, kpiDeltaInvert: false }) %>
+  <%- include('../admin/partials/ui/kpi-card', { kpiLabel: t('afs_pending'), kpiValue: totals.pending, kpiFormat: 'int', kpiSub: t('afs_pending_sub'), kpiIcon: 'fa-hourglass-half', kpiIconTone: 'gold', kpiDelta: null, kpiSpark: null, kpiHero: false, kpiHref: totals.pending ? '/payment/admin/payments' : null, kpiDeltaInvert: false }) %>
+</div>
+
+<%- include('../admin/partials/ui/filter-bar', {
+      fbAction: '/payment/admin/summary', fbSearch: null, fbHidden: null, fbExtraHtml: null,
+      fbDates: { fromName: 'from', fromValue: range.from, toName: 'to', toValue: range.to },
+      fbChips: _chips }) %>
+
+<%- include('../admin/partials/ui/data-table', {
+      dtId: 'psum-table',
+      dtCaption: t('anav_tab_daily_summary'),
+      dtRows: days,
+      dtSearch: false, dtChips: null, dtChipKey: null, dtRowAttrs: null, dtPager: null, dtSticky: true,
+      dtEmpty: { icon: 'fa-calendar-xmark', title: t('afs_empty_title'), text: t('afs_empty_text') },
+      dtFootHtml: adminUi.escapeHtml(t('afs_range').replace('{from}', range.from).replace('{to}', range.to)),
+      dtColumns: [
+        { key: 'day', label: t('afs_col_day'), primary: true, sortable: true, render: function (r) { return '<time datetime="' + r.day + '">' + r.day + '</time>'; } },
+        { key: 'depAmount', label: t('afs_col_deposit'), type: 'money', dir: 'in', align: 'right', sortable: true },
+        { key: 'depCount', label: t('afs_col_dep_count'), type: 'num', align: 'right', sortable: true, muted: true },
+        { key: 'wdAmount', label: t('afs_col_withdraw'), type: 'money', dir: 'out', align: 'right', sortable: true },
+        { key: 'wdCount', label: t('afs_col_wd_count'), type: 'num', align: 'right', sortable: true, muted: true },
+        { key: 'net', label: t('afs_col_net'), type: 'money', dir: 'auto', align: 'right', sortable: true },
+        { key: 'pending', label: t('afs_col_pending'), type: 'html', align: 'right', render: function (r) { return r.pending ? adminUi.statusBadge('pending', String(r.pending)) : '<span class="u-text-2">0</span>'; } }
+      ] }) %>
+
+<%- include('../admin/partials/admin-layout', { part: 'close' }) %>

@@ -1,353 +1,147 @@
+<%#
+  views/admin/partials/admin-layout.ejs — পুরো অ্যাডমিন প্যানেলের একমাত্র লেআউট।
+
+  দুইভাবে ব্যবহার:
+    ১. body স্ট্রিং দিয়ে (পুরোনো ধরন):
+         include('partials/admin-layout', { title, active, body: `…` })
+    ২. খোলা/বন্ধ অংশ দিয়ে (EJS ট্যাগসহ সাধারণ মার্কআপ):
+         include('partials/admin-layout', { part: 'open', title, active, pageHeader })
+         …পেজের মার্কআপ…
+         include('partials/admin-layout', { part: 'close' })
+
+  ঐচ্ছিক locals:
+    pageHeader — { phTitle, phSubtitle, phActions, phActionsHtml } (ui/page-header.ejs)
+    ট্যাবওয়ালা পেজে (utils/adminNav.js-এ tabs) লেআউট নিজেই মেনুর নাম + বর্ণনা দিয়ে
+    হেডার আর তার নিচে ট্যাব বসায়; পেজের pageHeader-এর বোতামগুলো সেখানে যোগ হয়।
+
+  পেজের কাঠামো (সব পেজে একই): হেডার → ট্যাব → KPI → ফিল্টার → মূল কনটেন্ট।
+
+  নিরাপত্তা: কোনো ইনলাইন স্ক্রিপ্ট বা style অ্যাট্রিবিউট নেই; স্টাইল ব্লক শুধু nonce দিয়ে;
+  বাইরের CDN থেকে কিছু লোড হয় না (ফন্ট/আইকন /fonts, /vendor থেকে)।
+-%>
+<%
+  const _part = locals.part || 'full';
+  const _v = locals.assetVersion || 'dev';
+-%>
+<% if (_part !== 'close') {
+  const _r = (typeof adminResolve === 'function') ? adminResolve(locals.active) : { current: null, tabs: [], breadcrumb: [], title: null, desc: null };
+  const _ph = locals.pageHeader || null;
+  const _tabbed = _r.tabs && _r.tabs.length > 1;
+  const _crumbs = _r.breadcrumb.length ? _r.breadcrumb : ((_ph && _ph.phTitle) ? [{ label: _ph.phTitle }] : []);
+-%>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="<%= locals.lang === 'en' ? 'en' : 'bn' %>" data-theme="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bet420 Admin - <%= title || 'Panel' %></title>
-    <!-- Tailwind এখন বিল্ড-টাইমে কম্পাইল করা স্ট্যাটিক CSS (npm run build:css)।
-         আগে এখানে cdn.tailwindcss.com ছিল, যা Tailwind-এর ডকুমেন্টেশনেই প্রোডাকশনের
-         জন্য নিষিদ্ধ: ব্রাউজারে JIT কম্পাইলার চালাত (~৪০০KB JS + প্রতি লোডে কম্পাইল),
-         CDN ডাউন হলে স্টাইল ভেঙে যেত, আর CSP-তে বাইরের স্ক্রিপ্ট-সোর্স অনুমোদন করাত। -->
-    <link rel="stylesheet" href="/css/tailwind.css?v=<%= locals.assetVersion || 'dev' %>">
-    <link rel="stylesheet" href="/css/brand.css?v=<%= locals.assetVersion || 'dev' %>">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <!-- ui-hooks.js (নিচে লোড হয়) এই স্টাইলশিট পেলে নেটিভ window.confirm()-এর
-         বদলে আধুনিক মডাল দেখায়; না পেলে আগের নেটিভ ফলব্যাকেই চলে। -->
-    <link rel="stylesheet" href="/css/ui-confirm.css?v=<%= locals.assetVersion || 'dev' %>">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow">
+    <title><%= locals.title || _r.title || 'Panel' %> · Bet420 Admin</title>
+    <script src="/js/admin-theme-init.js?v=<%= _v %>"></script>
+    <link rel="preload" href="/fonts/admin/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/admin/hind-siliguri-bengali-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/admin-tokens.css?v=<%= _v %>">
+    <link rel="stylesheet" href="/fonts/fontawesome/css/all.min.css?v=<%= _v %>">
+    <link rel="stylesheet" href="/css/tailwind.css?v=<%= _v %>">
+    <link rel="stylesheet" href="/css/admin-ui.css?v=<%= _v %>">
+    <link rel="stylesheet" href="/css/admin-layout.css?v=<%= _v %>">
+    <link rel="stylesheet" href="/css/admin-pages.css?v=<%= _v %>">
+    <%# PWA — iOS-এ Home Screen থেকে খুললে আসল standalone অ্যাপ (পুশ নোটিফিকেশনের শর্ত) %>
+    <link rel="manifest" href="/admin-manifest.json">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="<%= t('apw_admin_title') %>">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="rgb(7, 10, 15)">
+    <link rel="apple-touch-icon" href="/icon-192.png">
+    <link rel="icon" href="/icon-192.png">
+    <%# CSRF — middleware/csrf.js-এর টোকেন; csrf-inject.js প্রতিটা ফর্ম আর fetch POST-এ বসায় %>
+    <meta name="csrf-token" content="<%= locals.csrfToken || '' %>">
+    <script src="/js/csrf-inject.js?v=<%= _v %>"></script>
     <meta name="ui-confirm-ok" content="<%= t('ui_confirm_ok') %>">
     <meta name="ui-confirm-cancel" content="<%= t('ui_confirm_cancel') %>">
-    <style nonce="<%= cspNonce %>">
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&amp;family=Poppins:wght@500;600&amp;display=swap');
-        
-        :root {
-            --primary: #3b82f6;
-        }
-        
-        body {
-            font-family: 'Inter', system_ui, sans-serif;
-        }
-        
-        .logo-font {
-            font-family: 'Poppins', system_ui, sans-serif;
-            font-weight: 600;
-            letter-spacing: -.025em;
-        }
-
-        .admin-sidebar {
-            background: linear-gradient(to bottom, #0f172a, #1e293b);
-        }
-
-        .nav-link {
-            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-        }
-        
-        .nav-link:hover {
-            background-color: #334155;
-            transform: translateX(4px);
-        }
-        
-        .nav-link.active {
-            background-color: #3b82f6;
-            color: white;
-            box-shadow: 0 10px 15px -3px rgb(59 130 246 / 0.3);
-        }
-
-        /* ==================== ভাগ করা UI উপাদান (Phase 8) ====================
-           ২৪টা অ্যাডমিন ভিউ নিজের নিজের <style nonce="<%= cspNonce %>"> ব্লকে বাটন/কার্ড/টেবিল আলাদাভাবে
-           সংজ্ঞায়িত করত, ফলে পেজে পেজে চেহারা আলাদা হতো। এখানে একটা সাধারণ ভিত্তি
-           দেওয়া হলো। বিদ্যমান ভিউ ভাঙার ঝুঁকি এড়াতে ক্লাসগুলো `ui-` প্রিফিক্সে
-           রাখা হয়েছে — পুরনো মার্কআপ অপরিবর্তিত কাজ করে, নতুন/আপডেট করা পেজ
-           এগুলো ব্যবহার করে। */
-        .ui-card { background:#fff; border:1px solid #e2e8f0; border-radius:1rem; box-shadow:0 1px 2px rgba(15,23,42,.04); }
-        .ui-btn { display:inline-flex; align-items:center; justify-content:center; gap:.5rem;
-                  min-height:44px; padding:0 1rem; border-radius:.75rem; border:1px solid transparent;
-                  font-size:.8125rem; font-weight:600; cursor:pointer; transition:background-color .15s, opacity .15s; }
-        .ui-btn:focus-visible, .ui-card a:focus-visible, .nav-link:focus-visible {
-                  outline:2px solid #2563eb; outline-offset:2px; }
-        .ui-btn-primary { background:#2563eb; color:#fff; }
-        .ui-btn-primary:hover { background:#1d4ed8; }
-        .ui-btn-danger  { background:#dc2626; color:#fff; }
-        .ui-btn-danger:hover { background:#b91c1c; }
-        .ui-btn-ghost   { background:#fff; color:#334155; border-color:#e2e8f0; }
-        .ui-btn-ghost:hover { background:#f8fafc; }
-        .ui-btn[disabled] { opacity:.5; cursor:not-allowed; }
-        .ui-badge { display:inline-flex; align-items:center; gap:.25rem; padding:.25rem .625rem;
-                    border-radius:9999px; font-size:.75rem; font-weight:600; }
-        .ui-table { width:100%; border-collapse:collapse; font-size:.8125rem; }
-        .ui-table th { text-align:left; font-size:.6875rem; text-transform:uppercase; letter-spacing:.06em;
-                       color:#64748b; padding:.75rem 1rem; border-bottom:1px solid #e2e8f0; }
-        .ui-table td { padding:.75rem 1rem; border-bottom:1px solid #f1f5f9; color:#334155; }
-        .ui-table tbody tr:hover { background:#f8fafc; }
-        /* ছোট স্ক্রিনে টেবিল অনুভূমিকভাবে স্ক্রল করে, ভেঙে যায় না */
-        .ui-table-wrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
-        .ui-empty { padding:3rem 1rem; text-align:center; color:#94a3b8; font-size:.875rem; }
-        .ui-spinner { display:inline-block; width:1rem; height:1rem; border:2px solid #cbd5e1;
-                      border-top-color:#2563eb; border-radius:50%; animation:ui-spin .6s linear infinite; }
-        @keyframes ui-spin { to { transform:rotate(360deg); } }
-        /* স্ক্রিন-রিডার-অনলি টেক্সট — আইকনের অর্থ জানাতে */
-        .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px;
-                   overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
-        /* টাচ টার্গেট: মোবাইলে অ্যাকশন বাটন অন্তত 44px (Phase 9) */
-        @media (max-width: 1023px) {
-          .ui-btn, .nav-link, .sidebar-item { min-height:44px; }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          * { animation-duration:.01ms !important; transition-duration:.01ms !important; }
-        }
-
-        /* বটম নেভ fixed — মোবাইলে কনটেন্টের শেষ অংশ তার নিচে ঢাকা পড়ত।
-           safe-area-inset সহ জায়গা রাখা হলো। lg-তে বটম নেভ লুকানো, তাই
-           সেখানে বাড়তি প্যাডিং দেওয়া হয়নি। */
-        .admin-content-scroll { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
-        @media (min-width: 1024px) { .admin-content-scroll { padding-bottom: 1.5rem; } }
-
-        .stat-card {
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
-        }
-        
-        .stat-card:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
-        }
-
-        .modern-table {
-            border-radius: 12px;
-            overflow: hidden;
-            box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.05);
-        }
-
-        .section-header {
-            font-size: 1.25rem;
-            font-weight: 600;
-            color: #0f172a;
-        }
-
-        .admin-header {
-            background: white;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-        }
-
-        .metric-value {
-            font-size: 1.75rem;
-            font-weight: 700;
-            line-height: 1;
-        }
-
-        .action-btn {
-            transition: all 0.1s ease;
-        }
-        
-        .action-btn:hover {
-            transform: translateY(-1px);
-        }
-
-        .sidebar-item {
-            border-radius: 8px;
-            margin: 2px 8px;
-        }
-
-        /* ==================== Bet420 Admin Toast / Loading ==================== */
-        #bet420-toast-root { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 99999; display: flex; flex-direction: column; gap: 10px; align-items: center; width: 100%; max-width: 440px; padding: 0 16px; pointer-events: none; }
-        .bet420-toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; background: #1e293b; border: 1px solid rgba(234,179,8,0.4); color: #fff; padding: 13px 16px; border-radius: 14px; font-size: 13.5px; font-weight: 600; box-shadow: 0 10px 28px rgba(0,0,0,0.25); width: 100%; cursor: pointer; animation: bet420ToastIn .3s ease forwards; }
-        .bet420-toast.success { border-color: #10b981; } .bet420-toast.success i { color: #34d399; }
-        .bet420-toast.error { border-color: #ef4444; } .bet420-toast.error i { color: #f87171; }
-        .bet420-toast.info { border-color: #EAB308; } .bet420-toast.info i { color: #facc15; }
-        .bet420-toast.leaving { animation: bet420ToastOut .25s ease forwards; }
-        .bet420-toast i { font-size: 16px; flex-shrink: 0; }
-        @keyframes bet420ToastIn { from { opacity: 0; transform: translateY(-16px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
-        @keyframes bet420ToastOut { to { opacity: 0; transform: translateY(-10px) scale(.96); } }
-        .bet420-spinner { width: 15px; height: 15px; border: 2.5px solid rgba(255,255,255,0.3); border-top-color: currentColor; border-radius: 50%; display: inline-block; vertical-align: -3px; margin-right: 6px; animation: bet420Spin .7s linear infinite; }
-        @keyframes bet420Spin { to { transform: rotate(360deg); } }
-        button:disabled { opacity: 0.75; cursor: not-allowed; }
-    /* TrxID চিপ — উজ্জ্বল হাইলাইট; ট্যাপ/ক্লিক করলে /js/admin-copy.js কপি করে দেয় */
-    .trx-id { display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 800; font-size: 14px; letter-spacing: .5px; color: #0f1115; background: #ffffff; border: 2px solid #ffffff; border-radius: 8px; padding: 4px 10px; user-select: all; -webkit-user-select: all; cursor: pointer; transition: background .15s, transform .15s; }
-    .trx-id::after { content: " \29C9"; font-weight: 700; opacity: .6; }
-    .trx-id:hover { background: #fde68a; border-color: #fde68a; }
-    .trx-id:active { transform: scale(0.96); }
-    .trx-id.copied { background: #10b981; border-color: #10b981; color: #fff; }
-    .trx-copy-toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: #10b981; color: #052e1a; font-weight: 700; font-size: 13px; padding: 9px 16px; border-radius: 10px; z-index: 9999; }
-    .trx-copy-ghost { position: fixed; left: -9999px; top: 0; opacity: 0; }
-    </style>
-
-    <!-- ==================== CSRF টোকেন (Synchronizer Token Pattern) ====================
-         views/partials/head.ejs-এর সাথে সামঞ্জস্যপূর্ণ — middleware/csrf.js প্রতিটা GET
-         রিকোয়েস্টে res.locals.csrfToken সেট করে দেয়, কিন্তু admin panel এই layout ব্যবহার করে
-         (views/partials/head.ejs না) বলে টোকেনটা এতদিন কোনো <meta> ট্যাগ/স্ক্রিপ্টে এক্সপোজ হতো
-         না — ফলে admin panel-এর <form method="post"> ও fetch()-ভিত্তিক সব POST/PUT/PATCH/DELETE
-         অ্যাকশন (যেমন KYC approve/reject, Cache Clear, Role save ইত্যাদি) 403 Invalid CSRF Token-এ
-         আটকে যেত। নিচের স্ক্রিপ্ট head.ejs-এর মতোই ফর্ম/fetch/XHR-এ স্বয়ংক্রিয়ভাবে টোকেন বসায়। -->
-    <meta name="csrf-token" content="<%= locals.csrfToken || '' %>">
-    <script src="/js/csrf-inject.js?v=<%= locals.assetVersion || 'dev' %>"></script>
+    <meta name="ui-confirm-user-label" content="<%= t('aui_confirm_user') %>">
+    <meta name="ui-confirm-amount-label" content="<%= t('aui_confirm_amount') %>">
 </head>
-<body class="bg-slate-50">
-    <div id="bet420-toast-root"></div>
+<body class="adm-root">
+    <a class="adm-skip" href="#adm-content"><%= t('ash_skip_to_content') %></a>
+    <script type="application/json" id="admin-js-i18n"><%- jsonScriptSafe(locals.adminJsLabels || {}) %></script>
+    <script type="application/json" id="aui-i18n"><%- jsonScriptSafe({
+      ok: t('aui_js_ok'), cancel: t('aui_js_cancel'), close: t('aui_js_close'), copied: t('aui_js_copied'),
+      copy_failed: t('aui_js_copy_failed'), reason: t('aui_js_reason'), reason_required: t('aui_js_reason_required'),
+      show: t('aui_js_show'), hide: t('aui_js_hide'), confirm_title: t('aui_js_confirm_title'),
+      status_ok: t('ash_status_ok'), status_warn: t('ash_status_warn'), status_down: t('ash_status_down'), status_unknown: t('ash_status_unknown'),
+      system_status: t('ash_system_status'),
+      feed_empty: t('ash_feed_empty'), feed_failed: t('ash_feed_failed'), feed_deposit: t('ash_feed_deposit'), feed_withdraw: t('ash_feed_withdraw'),
+      feed_provider: t('ash_feed_provider'), feed_provider_sync: t('ash_feed_provider_sync'),
+      comp_server: t('ash_comp_server'), comp_database: t('ash_comp_database'), comp_redis: t('ash_comp_redis'),
+      comp_queue: t('ash_comp_queue'), comp_backup: t('ash_comp_backup'), comp_providers: t('ash_comp_providers'),
+      new_alert: t('ash_new_alert'), new_deposit: t('ash_new_deposit'), new_withdraw: t('ash_new_withdraw'), new_chat: t('ash_new_chat'),
+      pl_placeholder: t('apl_placeholder'), pl_label: t('apl_label'), pl_pages: t('apl_pages'), pl_actions: t('apl_actions'),
+      pl_users: t('apl_users'), pl_transactions: t('apl_transactions'), pl_no_results: t('apl_no_results'), pl_searching: t('apl_searching'),
+      pl_hint_move: t('apl_hint_move'), pl_hint_open: t('apl_hint_open'), pl_hint_close: t('apl_hint_close'),
+      pl_user_meta: t('apl_user_meta'), pl_banned: t('apl_banned'),
+      st_pending: t('aui_status_pending'), st_approved: t('aui_status_approved'), st_rejected: t('aui_status_rejected'),
+      dash_deposit: t('adash_type_deposit'), dash_withdraw: t('adash_type_withdraw')
+    }) %></script>
+    <script type="application/json" id="admin-palette-data"><%- jsonScriptSafe(typeof adminPalette === 'function' ? adminPalette() : { items: [], actions: [] }) %></script>
     <script type="application/json" id="admin-partials-flashConfig"><%- jsonScriptSafe({
-  success: (typeof success !== 'undefined' && Array.isArray(success)) ? success : [],
-  error: (typeof error !== 'undefined' && Array.isArray(error)) ? error : []
-}) %></script>
-<script src="/js/views/admin-partials-flash.js"></script>
-    <div class="flex h-screen overflow-hidden">
-        <!-- Sidebar -->
-        <!--
-          নেভিগেশন এখন ডেটা-চালিত (utils/adminNav.js → res.locals.adminNav)।
-          আগে এখানে ৫১টা লিংকের একটা সমতল, হার্ডকোড করা তালিকা ছিল (~৩১৫ লাইন)
-          — কোনো গ্রুপিং, কোলাপস বা সার্চ ছাড়াই।
+      success: (typeof success !== 'undefined' && Array.isArray(success)) ? success : [],
+      error: (typeof error !== 'undefined' && Array.isArray(error)) ? error : []
+    }) %></script>
+    <script src="/js/views/admin-partials-flash.js?v=<%= _v %>"></script>
+    <div id="bet420-toast-root" class="ui-toast-root" aria-live="polite" role="status"></div>
 
-          মোবাইল: আগে toggleMobileSidebar() শুধু `hidden` ক্লাস টগল করত। সাইডবারটা
-          একটা flex-row-এর ভেতরে w-72 কলাম, তাই ফোনে `hidden` সরালে সেটা মূল
-          কনটেন্টকে স্ক্রিনের বাইরে ঠেলে দিত। এখন এটা একটা সত্যিকারের ড্রয়ার:
-          মোবাইলে fixed + translate-x, সাথে ব্যাকড্রপ; lg-তে আগের মতোই স্থির কলাম।
-        -->
-        <div id="adminSidebarBackdrop" data-admin-nav="close-sidebar"
-             class="fixed inset-0 bg-black/50 z-40 hidden lg:hidden"></div>
-
-        <div id="adminSidebar"
-             class="admin-sidebar text-white flex-shrink-0 flex flex-col w-72
-                    fixed inset-y-0 left-0 z-50 -translate-x-full transition-transform duration-200
-                    lg:static lg:translate-x-0 lg:z-auto">
-            <!-- Logo -->
-            <div class="px-6 py-6 flex items-center gap-x-3 border-b border-slate-700">
-                <div>
-                    <picture><source srcset="/images/brand/bet420-wordmark.webp" type="image/webp"><img class="brand-logo brand-logo--admin" src="/images/brand/bet420-wordmark.png" width="720" height="239" alt="Bet420" decoding="async"></picture>
-                    <span class="text-blue-400 text-sm font-semibold tracking-widest"><%= t('admin_col_admin') %></span>
+    <div class="adm-shell">
+        <%- include('./sidebar', { adminCur: _r.current }) %>
+        <div class="adm-main">
+            <%- include('./topbar', { adminCrumbs: _crumbs, pageTitleFallback: locals.title || null }) %>
+            <main id="adm-content" class="adm-content admin-content-scroll"<% if (locals.pageId) { %> data-page="<%= pageId %>"<% } %> tabindex="-1">
+                <%- include('./load-error') %>
+                <% if (_tabbed) { -%>
+                <div class="adm-pagehead">
+                    <%- include('./ui/page-header', {
+                          phTitle: _r.title,
+                          phSubtitle: _r.desc,
+                          phActions: _ph ? (_ph.phActions || null) : null,
+                          phActionsHtml: _ph ? (_ph.phActionsHtml || null) : null }) %>
+                    <%- include('./ui/tabs', { tabsList: _r.tabs, tabsLabel: _r.title }) %>
                 </div>
-                <button data-admin-nav="close-sidebar" aria-label="<%= t('admin_ui_close_menu') %>"
-                        class="lg:hidden ml-auto text-slate-400 hover:text-white p-2 -mr-2">
-                    <i class="fas fa-times"></i>
-                </button>
-            </div>
-
-            <!-- নেভিগেশন ফিল্টার -->
-            <div class="px-4 pt-4 pb-2">
-                <label for="adminNavSearch" class="sr-only"><%= t('admin_ui_nav_search_label') %></label>
-                <div class="relative">
-                    <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
-                    <input id="adminNavSearch" type="search" placeholder="<%= t('admin_ui_search_menu') %>"
-                           class="w-full bg-slate-800/70 border border-slate-700 rounded-xl py-2 pl-9 pr-3 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                </div>
-            </div>
-
-            <!-- Navigation -->
-            <nav class="flex-1 px-3 pb-6 overflow-y-auto" id="adminNavRoot">
-            <% const navGroups = (typeof adminNav !== 'undefined' && adminNav) ? adminNav : []; %>
-            <% navGroups.forEach(function (group) { %>
-              <%
-                 // যে গ্রুপে বর্তমান পেজ আছে সেটা ডিফল্টে খোলা থাকে; বাকিগুলোর
-                 // অবস্থা localStorage থেকে পুনরুদ্ধার হয় (নিচের স্ক্রিপ্ট)।
-                 const hasActive = group.items.some(function (i) { return i.active === active; });
-                 const single = group.items.length === 1;
-              %>
-              <% if (single) { %>
-                <a href="<%= group.items[0].href %>"
-                   data-nav-item
-                   data-nav-text="<%= (group.label + ' ' + group.items[0].label + ' ' + t(group.labelKey) + ' ' + (group.items[0].labelKey ? t(group.items[0].labelKey) : '')).toLowerCase() %>"
-                   class="sidebar-item flex items-center gap-x-3 px-4 py-3 mb-1 text-sm font-medium nav-link <%= group.items[0].active === active ? 'active' : 'text-slate-300 hover:text-white' %>">
-                    <i class="fas <%= group.items[0].icon %> w-5"></i>
-                    <span><%= group.items[0].labelKey ? t(group.items[0].labelKey) : group.items[0].label %></span>
-                </a>
-              <% } else { %>
-                <div class="nav-group mb-1" data-nav-group="<%= group.id %>">
-                  <button type="button"
-                          class="nav-group-toggle w-full flex items-center gap-x-3 px-4 py-3 text-sm font-semibold rounded-2xl text-slate-300 hover:text-white hover:bg-slate-700/50"
-                          aria-expanded="<%= hasActive ? 'true' : 'false' %>"
-                          aria-controls="navgrp-<%= group.id %>">
-                      <i class="fas <%= group.icon %> w-5"></i>
-                      <span class="flex-1 text-left"><%= group.labelKey ? t(group.labelKey) : group.label %></span>
-                      <%
-                         // ব্যাজ: গ্রুপে kyc/payments ব্যাজওয়ালা আইটেম থাকলে
-                         // গ্রুপ কোলাপস অবস্থাতেও সংখ্যাটা দেখা যায়।
-                         const groupBadges = group.items.filter(function (i) { return i.badge; });
-                      %>
-                      <% groupBadges.forEach(function (i) { %>
-                        <span class="nav-badge nav-badge-<%= i.badge %> hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500 text-white">0</span>
-                      <% }); %>
-                      <i class="fas fa-chevron-down nav-chevron text-xs transition-transform <%= hasActive ? 'rotate-180' : '' %>"></i>
-                  </button>
-                  <div id="navgrp-<%= group.id %>" class="nav-group-items pl-3 <%= hasActive ? '' : 'hidden' %>">
-                    <% group.items.forEach(function (item) { %>
-                      <a href="<%= item.href %>"
-                         data-nav-item
-                         data-nav-text="<%= (group.label + ' ' + item.label + ' ' + item.href + ' ' + t(group.labelKey) + ' ' + (item.labelKey ? t(item.labelKey) : '')).toLowerCase() %>"
-                         class="sidebar-item flex items-center gap-x-3 px-4 py-2.5 text-sm font-medium nav-link <%= item.active === active ? 'active' : 'text-slate-400 hover:text-white' %>">
-                          <i class="fas <%= item.icon %> w-5 text-xs"></i>
-                          <span class="flex-1"><%= item.labelKey ? t(item.labelKey) : item.label %></span>
-                          <% if (item.badge) { %>
-                            <span class="nav-badge nav-badge-<%= item.badge %> hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500 text-white">0</span>
-                          <% } %>
-                      </a>
-                    <% }); %>
-                  </div>
-                </div>
-              <% } %>
-            <% }); %>
-            <p id="adminNavNoResult" class="hidden px-4 py-6 text-center text-xs text-slate-500"><%= t('admin_ui_no_menu_match') %></p>
-            </nav>
-
-            <!-- ভাষা নির্বাচক — দুই লেআউটেই একই পার্শিয়াল ব্যবহার হয় -->
-            <%- include('./lang-switch') %>
-
-            <!-- Admin Profile -->
-            <div class="px-4 py-4 border-t border-slate-700 bg-slate-900/50">
-                <div class="flex items-center gap-x-3 px-2">
-                    <div class="w-9 h-9 rounded-full ring-2 ring-blue-500/30 bg-blue-600 flex items-center justify-center font-bold text-sm flex-shrink-0">
-                        <%= (user && user.username) ? user.username.charAt(0).toUpperCase() : 'A' %>
-                    </div>
-                    <div class="flex-1 min-w-0">
-                        <p class="text-sm font-semibold text-white truncate"><%= (user && user.username) || 'Admin' %></p>
-                        <p class="text-xs text-slate-400"><%= (typeof adminIsSuperAdmin !== 'undefined' && adminIsSuperAdmin) ? t('admin_ui_role_super_admin') : t('admin_ui_role_admin') %></p>
-                    </div>
-                    <%# নিশ্চিতকরণ এখন গ্লোবাল data-confirm মডালে (ui-hooks.js) — আগে
-                        admin-partials-admin-layout.js-এ হার্ডকোড করা ইংরেজি
-                        window.confirm() ছিল, যা অনুবাদও হত না। %>
-                    <button data-admin-nav="logout" data-confirm="<%= t('admin_logout_confirm_body') %>" data-confirm-danger data-confirm-ok="<%= t('admin_logout_confirm_button') %>" aria-label="<%= t('admin_ui_logout') %>" title="<%= t('admin_ui_logout') %>" class="text-slate-400 hover:text-red-400 transition-colors">
-                        <i class="fas fa-sign-out-alt"></i>
-                    </button>
-                </div>
-            </div>
-        </div>
-
-        <!-- Main Content -->
-        <div class="flex-1 flex flex-col overflow-hidden">
-            <!-- Top Navbar -->
-            <div class="admin-header h-16 flex items-center justify-between px-6 flex-shrink-0">
-                <div class="flex items-center gap-x-4">
-                    <!-- Mobile Menu -->
-                    <button class="lg:hidden text-slate-600 hover:text-slate-900" data-admin-nav="toggle-sidebar" aria-label="<%= t('admin_ui_open_menu') %>" aria-controls="adminSidebar" aria-expanded="false">
-                        <i class="fas fa-bars text-xl"></i>
-                    </button>
-                    
-                    <div>
-                        <h1 class="text-xl font-semibold text-slate-800"><%= title || 'Admin Panel' %></h1>
-                        <p class="text-xs text-slate-500 hidden md:block">Bet420 Betting Platform • Admin Dashboard</p>
-                    </div>
-                </div>
-
-                <div class="flex items-center gap-x-4">
-                    <!-- Profile -->
-                    <div class="flex items-center gap-x-2 pl-3 border-l border-slate-200">
-                        <div class="text-right hidden md:block">
-                            <p class="text-sm font-semibold text-slate-700"><%= (user && user.username) || 'Admin' %></p>
-                            <p class="text-xs text-slate-500"><%= (typeof adminIsSuperAdmin !== 'undefined' && adminIsSuperAdmin) ? t('admin_ui_role_super_admin') : t('admin_ui_role_admin') %></p>
-                        </div>
-                        <div class="w-9 h-9 rounded-2xl ring-2 ring-blue-100 bg-blue-600 text-white flex items-center justify-center font-bold text-sm">
-                            <%= (user && user.username) ? user.username.charAt(0).toUpperCase() : 'A' %>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Page Content -->
-            <div class="flex-1 overflow-auto p-6 bg-slate-50 admin-content-scroll">
-                <%- include('load-error') %>
-                <%- body %>
-            </div>
+                <% } else if (_ph) { -%>
+                <%- include('./ui/page-header', {
+                      phTitle: _ph.phTitle || _r.title, phSubtitle: _ph.phSubtitle || (_ph.phTitle ? null : _r.desc),
+                      phActions: _ph.phActions || null, phActionsHtml: _ph.phActionsHtml || null }) %>
+                <% } else if (_r.current && locals.navHeader !== false) { -%>
+                <%# মেনুর পেজ নিজে শিরোনাম না দিলে মেনুর নাম + বর্ণনাই হেডার (দুই ভাষায়) -%>
+                <%- include('./ui/page-header', { phTitle: _r.title, phSubtitle: _r.desc, phActions: null, phActionsHtml: null }) %>
+                <% } -%>
+<% } -%>
+<% if (_part === 'full') { -%>
+<%- locals.body || '' %>
+<% } -%>
+<% if (_part !== 'open') { -%>
+            </main>
         </div>
     </div>
 
-    <script src="/js/views/admin-partials-admin-layout.js"></script>
+    <%# কমান্ড প্যালেট — Ctrl+K / ⌘K; ফলাফল public/js/views/admin-partials-admin-layout.js বানায় %>
+    <div class="adm-palette" id="adminPalette" hidden>
+        <div class="adm-palette__box" role="dialog" aria-modal="true" aria-label="<%= t('apl_label') %>">
+            <div class="adm-palette__field">
+                <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+                <input class="adm-palette__input" id="adminPaletteInput" type="text" role="combobox" aria-expanded="true" aria-controls="adminPaletteList" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="<%= t('apl_placeholder') %>" aria-label="<%= t('apl_placeholder') %>">
+                <kbd class="adm-kbd">Esc</kbd>
+            </div>
+            <ul class="adm-palette__list" id="adminPaletteList" role="listbox" aria-label="<%= t('apl_label') %>"></ul>
+            <div class="adm-palette__foot" aria-hidden="true"><span><kbd class="adm-kbd">↑</kbd> <kbd class="adm-kbd">↓</kbd> <%= t('apl_hint_move') %></span><span><kbd class="adm-kbd">Enter</kbd> <%= t('apl_hint_open') %></span><span><kbd class="adm-kbd">Esc</kbd> <%= t('apl_hint_close') %></span></div>
+        </div>
+    </div>
 
-    <%- include('./bottom-nav') %>
-    <script src="/js/admin-copy.js"></script>
+    <script src="/js/admin-ui.js?v=<%= _v %>"></script>
+    <script src="/js/views/admin-partials-admin-layout.js?v=<%= _v %>"></script>
+    <%- include('./bottom-nav', { adminCur: (typeof adminResolve === 'function') ? adminResolve(locals.active).current : null }) %>
+    <script src="/js/views/admin-partials-bottom-nav.js?v=<%= _v %>"></script>
+    <script src="/js/admin-copy.js?v=<%= _v %>"></script>
     <script src="/js/ui-hooks.js"></script>
 </body>
 </html>
+<% } -%>

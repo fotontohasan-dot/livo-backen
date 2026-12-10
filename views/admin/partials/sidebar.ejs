@@ -1,119 +1,75 @@
-<!-- views/admin/partials/sidebar.ejs -->
-<!-- ব্যবহার: include './partials/sidebar' with { active: 'dashboard' } -->
-<style nonce="<%= cspNonce %>">
-  /* Inline style attributes migrated to classes (CSP style-src-attr
-     hardening). Every migrated declaration was proved cascade-equivalent:
-     see tools/cascade-check.js. */
-  .dz9-1 { display: none; margin-left: auto; }
-  .dz9-2 { color: #f87171; }
-  .admin-wrap { display: flex; min-height: 100vh; background: #0f1115; }
-  .admin-sidebar {
-    width: 240px; background: #14171f; border-right: 1px solid rgba(255,255,255,0.06);
-    position: fixed; top: 0; left: 0; bottom: 0; overflow-y: auto; z-index: 50;
-    transform: translateX(-100%); transition: transform 0.25s ease;
-  }
-  .admin-sidebar.open { transform: translateX(0); }
-  .admin-sidebar-brand .brand-logo { display:block; height:36px; width:auto; border-radius:6px; }
-  .admin-sidebar-brand .brand-admin-tag { font-size:10px; font-weight:700; letter-spacing:3px; color:#f59e0b; margin-top:4px; display:block; }
-  .admin-sidebar-brand {
-    padding: 20px 18px; font-size: 16px; font-weight: 900; color: #f59e0b;
-    border-bottom: 1px solid rgba(255,255,255,0.06); display: flex; align-items: center; gap: 8px;
-  }
-  .admin-nav-group-title {
-    padding: 16px 18px 6px; font-size: 10px; letter-spacing: 1px; text-transform: uppercase;
-    color: #94a3b8; font-weight: 700;
-  }
-  .admin-nav-link {
-    display: flex; align-items: center; gap: 10px; padding: 11px 18px; color: #cbd5e1;
-    text-decoration: none; font-size: 13px; font-weight: 600; border-left: 3px solid transparent;
-  }
-  .admin-nav-link i { width: 18px; text-align: center; color: #94a3b8; font-size: 13px; }
-  .admin-nav-link:active { background: rgba(255,255,255,0.04); }
-  .admin-nav-link.active { background: rgba(245,158,11,0.1); border-left-color: #f59e0b; color: #fff; }
-  .admin-nav-link.active i { color: #f59e0b; }
+<%#
+  views/admin/partials/sidebar.ejs — অ্যাডমিন সাইডবার।
+  আলাদা লেআউট নয়: শুধু admin-layout.ejs এটা include করে (একটাই লেআউট)।
 
-  .admin-content { flex: 1; min-width: 0; padding: 16px; padding-bottom: 60px; }
-  .admin-topbar {
-    display: flex; align-items: center; gap: 12px; margin-bottom: 18px; position: sticky; top: 0;
-    background: #0f1115; z-index: 40; padding: 4px 0;
-  }
-  .admin-hamburger {
-    width: 38px; height: 38px; border-radius: 10px; background: #1c2028; border: 1px solid rgba(255,255,255,0.08);
-    color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-  }
-  .admin-overlay {
-    position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 45; display: none;
-  }
-  .admin-overlay.show { display: block; }
+  ডেস্কটপ (≥700px): 260px, একটা বোতামে 72px-এ ছোট হয়ে শুধু আইকন (localStorage)।
+  মোবাইল: লুকানো; হ্যামবার্গার/"মেনু" চাপলে বাঁদিক থেকে পুরো উচ্চতার ড্রয়ার।
+  উপরে লোগো + সোনালি "ADMIN", তার নিচে সার্চ (চাপলে কমান্ড প্যালেট), তারপর
+  ভাঁজ করা যায় এমন গ্রুপ (খোলা পেজের গ্রুপ নিজে থেকেই খোলা), নিচে অ্যাডমিনের
+  ছবি/নাম/রোল — চাপলে মেনু: প্রোফাইল, 2FA, ভাষা, থিম, সাইটে ফেরা, লগআউট।
 
-  .stat-card { background: #171b23; border: 1px solid rgba(255,255,255,0.06); border-radius: 14px; padding: 16px; }
-  .stat-card .stat-label { font-size: 11px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
-  .stat-card .stat-number { font-size: 22px; font-weight: 800; color: #fff; font-family: 'Teko', sans-serif; }
-  .stat-card .stat-sub { font-size: 11px; color: #94a3b8; margin-top: 4px; }
+  locals: adminNav (middleware), adminCur ({ group, item, tab } | null)
+-%>
+<%
+  const _groups = (typeof adminNav !== 'undefined' && adminNav) ? adminNav : [];
+  const _cur = locals.adminCur || null;
+  const _uname = (locals.user && user.username) || 'Admin';
+  const _role = (typeof adminIsSuperAdmin !== 'undefined' && adminIsSuperAdmin) ? t('admin_ui_role_super_admin') : t('admin_ui_role_admin');
+  function _isActive(item) { return !!(_cur && _cur.item && _cur.item.id === item.id); }
+  function _href(item) { return item.href || (item.tabs && item.tabs[0] && item.tabs[0].href) || '#'; }
+-%>
+<div class="adm-backdrop" id="adminSidebarBackdrop" data-admin-nav="close-sidebar"></div>
+<aside class="adm-sidebar" id="adminSidebar" aria-label="<%= t('ash_sidebar_label') %>">
+  <div class="adm-brand">
+    <a class="adm-brand__link" href="/admin" aria-label="<%= t('ash_home_label') %>">
+      <picture><source srcset="/images/brand/bet420-wordmark.webp" type="image/webp"><img class="adm-brand__logo" src="/images/brand/bet420-wordmark.png" width="720" height="239" alt="Bet420" decoding="async"></picture>
+      <span class="adm-brand__mark" aria-hidden="true">B4</span>
+      <span class="adm-brand__tag"><%= t('admin_col_admin') %></span>
+    </a>
+    <button type="button" class="adm-brand__btn adm-brand__btn--collapse" data-admin-nav="collapse" aria-pressed="false" aria-label="<%= t('ash_collapse_sidebar') %>" title="<%= t('ash_collapse_sidebar') %>"><i class="fas fa-angles-left" aria-hidden="true"></i></button>
+    <button type="button" class="adm-brand__btn adm-brand__btn--close" data-admin-nav="close-sidebar" aria-label="<%= t('admin_ui_close_menu') %>"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+  </div>
 
-  .grid { display: grid; gap: 12px; }
-  .grid-2 { grid-template-columns: 1fr; }
-  .grid-4 { grid-template-columns: 1fr 1fr; }
-  @media (min-width: 700px) {
-    .grid-2 { grid-template-columns: 1fr 1fr; }
-    .grid-4 { grid-template-columns: repeat(4, 1fr); }
-    .admin-sidebar { transform: translateX(0); position: sticky; }
-    .admin-hamburger { display: none; }
-    .admin-content { padding: 22px; }
-  }
+  <button type="button" class="adm-search" data-palette-open aria-label="<%= t('ash_search_label') %>" title="<%= t('ash_search_label') %>">
+    <i class="fas fa-magnifying-glass" aria-hidden="true"></i><span><%= t('ash_search_placeholder') %></span><kbd class="adm-kbd">Ctrl K</kbd>
+  </button>
 
-  .admin-card { background: #171b23; border: 1px solid rgba(255,255,255,0.06); border-radius: 14px; overflow: hidden; }
-  .admin-card-header { padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 13px; font-weight: 700; color: #fff; }
-  .admin-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  .admin-table th { text-align: left; padding: 8px 12px; color: #94a3b8; font-weight: 600; font-size: 10px; text-transform: uppercase; border-bottom: 1px solid rgba(255,255,255,0.06); white-space: nowrap; }
-  .admin-table td { padding: 9px 12px; color: #e2e8f0; border-bottom: 1px solid rgba(255,255,255,0.04); white-space: nowrap; }
-  /* TrxID — অনুমোদনের আগে অ্যাডমিনকে এটা মিলিয়ে দেখতে হয়, তাই ডার্ক ব্যাকগ্রাউন্ডে
-     মিশে না গিয়ে উজ্জ্বল হাইলাইট চিপ হিসেবে দেখানো হয় (ট্যাপ করলে পুরোটা সিলেক্ট হয়)। */
-    .trx-id { display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 800; font-size: 14px; letter-spacing: .5px; color: #0f1115; background: #ffffff; border: 2px solid #ffffff; border-radius: 8px; padding: 4px 10px; user-select: all; -webkit-user-select: all; cursor: pointer; transition: background .15s, transform .15s; }
-    .trx-id::after { content: " \29C9"; font-weight: 700; opacity: .6; }
-    .trx-id:hover { background: #fde68a; border-color: #fde68a; }
-    .trx-id:active { transform: scale(0.96); }
-    .trx-id.copied { background: #10b981; border-color: #10b981; color: #fff; }
-  .trx-copy-toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: #10b981; color: #052e1a; font-weight: 700; font-size: 13px; padding: 9px 16px; border-radius: 10px; z-index: 9999; }
-  .trx-copy-ghost { position: fixed; left: -9999px; top: 0; opacity: 0; }
-  .badge { padding: 2px 8px; border-radius: 20px; font-size: 10px; font-weight: 700; }
-  .badge-green { background: rgba(16,185,129,0.15); color: #10b981; }
-  .badge-red { background: rgba(239,68,68,0.15); color: #dc2626; }
-  .badge-amber { background: rgba(245,158,11,0.15); color: #f59e0b; }
-</style>
-
-<div class="admin-overlay" id="adminOverlay" data-admin-sidebar="close"></div>
-<div class="admin-sidebar" id="adminSidebar">
-  <div class="admin-sidebar-brand"><picture><source srcset="/images/brand/bet420-wordmark.webp" type="image/webp"><img class="brand-logo brand-logo--admin" src="/images/brand/bet420-wordmark.png" width="720" height="239" alt="Bet420" decoding="async"></picture><span class="brand-admin-tag"><%= t('admin_col_admin') %></span></div>
-
-  <%
-    // নেভিগেশন আর এখানে হার্ডকোড করা নেই। আগে এই ফাইলে ৫৬টা লিংক ও তাদের বাংলা
-    // লেবেল সরাসরি লেখা ছিল — অর্থাৎ English মোডেও এই ২৪টা পেজের সাইডবার বাংলাতেই
-    // থাকত, আর admin-layout.ejs-এর ডেটা-চালিত নেভের সাথে দুটো আলাদা তালিকা
-    // রক্ষণাবেক্ষণ করতে হতো (utils/adminNav.js-এ একটা লিংক যোগ করলে এখানে আসত না)।
-    // এখন দুটো লেআউটই একই উৎস (res.locals.adminNav) থেকে রেন্ডার হয়, তাই লেবেল
-    // অনুবাদিত এবং তালিকা কখনো ড্রিফট করে না।
-    const sbGroups = (typeof adminNav !== 'undefined' && adminNav) ? adminNav : [];
-    const sbActive = typeof active !== 'undefined' ? active : '';
-    // ব্যাজ দেখানো হয় যে আইটেমগুলোর জন্য — id গুলো নিচের স্ক্রিপ্ট ব্যবহার করে।
-    const sbBadgeId = { kyc: 'navBadgeKyc', payments: 'navBadgePayments' };
-  %>
-
-  <% sbGroups.forEach(function (group) { %>
-    <div class="admin-nav-group-title"><%= t(group.labelKey || group.label) %></div>
-    <% group.items.forEach(function (item) { %>
-      <a href="<%= item.href %>" class="admin-nav-link <%= sbActive === item.active ? 'active' : '' %>">
-        <i class="fas <%= item.icon %>"></i> <%= t(item.labelKey || item.label) %><% if (sbBadgeId[item.active]) { %><span class="badge badge-red dz9-1" id="<%= sbBadgeId[item.active] %>"></span><% } %>
+  <nav class="adm-nav" id="adminNavRoot" aria-label="<%= t('ash_nav_label') %>">
+    <% _groups.forEach(function (group) {
+         const groupActive = !!(_cur && _cur.group && _cur.group.id === group.id);
+         if (group.items.length === 1) { const item = group.items[0]; -%>
+    <div class="adm-nav__single">
+      <a href="<%= _href(item) %>" class="adm-nav__link<%= _isActive(item) ? ' is-active' : '' %>"<% if (_isActive(item)) { %> aria-current="page"<% } %> title="<%= t(item.labelKey) %>" data-nav-item>
+        <i class="fas <%= item.icon %>" aria-hidden="true"></i><span class="adm-nav__label"><%= t(item.labelKey) %></span>
+        <% if (item.badge) { %><span class="adm-badge" data-live-badge="<%= item.badge %>"></span><% } %>
       </a>
-    <% }); %>
-  <% }); %>
+    </div>
+    <% } else { -%>
+    <div class="adm-nav__group" data-nav-group="<%= group.id %>">
+      <button type="button" class="adm-nav__group-btn" aria-expanded="<%= groupActive ? 'true' : 'false' %>" aria-controls="navgrp-<%= group.id %>"<% if (groupActive) { %> data-nav-current<% } %>>
+        <i class="fas <%= group.icon %>" aria-hidden="true"></i><span><%= t(group.labelKey) %></span>
+        <% const _gb = group.items.filter(function (i) { return i.badge; }).map(function (i) { return i.badge; }); if (_gb.length) { %><span class="adm-badge" data-live-badge="<%= _gb.join('+') %>" data-group-badge></span><% } %>
+        <i class="fas fa-chevron-down adm-nav__chev" aria-hidden="true"></i>
+      </button>
+      <div class="adm-nav__items" id="navgrp-<%= group.id %>"<% if (!groupActive) { %> hidden<% } %>>
+        <% group.items.forEach(function (item) { -%>
+        <a href="<%= _href(item) %>" class="adm-nav__link<%= _isActive(item) ? ' is-active' : '' %>"<% if (_isActive(item)) { %> aria-current="page"<% } %> title="<%= t(item.labelKey) %>" data-nav-item>
+          <i class="fas <%= item.icon %>" aria-hidden="true"></i><span class="adm-nav__label"><%= t(item.labelKey) %></span>
+          <% if (item.badge) { %><span class="adm-badge" data-live-badge="<%= item.badge %>"></span><% } %>
+        </a>
+        <% }) -%>
+      </div>
+    </div>
+    <% } }) -%>
+    <% if (!_groups.length) { %><p class="adm-nav__empty"><%= t('ash_nav_empty') %></p><% } %>
+  </nav>
 
-  <div class="admin-nav-group-title"><%= t('admin_nav_general') %></div>
-  <a href="/" class="admin-nav-link"><i class="fas fa-home"></i> <%= t('admin_nav_back_to_site') %></a>
-  <a href="/logout" class="admin-nav-link dz9-2"><i class="fas fa-sign-out-alt"></i> <%= t('admin_ui_logout') %></a>
-
-  <%- include('./lang-switch') %>
-</div>
-
-<script src="/js/views/admin-partials-sidebar.js"></script>
-<script src="/js/admin-copy.js"></script>
+  <div class="adm-profile">
+    <button type="button" class="adm-profile__btn" data-ui-menu-toggle="admProfileMenu" aria-haspopup="menu" aria-expanded="false" aria-controls="admProfileMenu">
+      <span class="ui-avatar" aria-hidden="true"><%= adminUi.initials(_uname) %></span>
+      <span class="adm-profile__text"><span class="adm-profile__name"><%= _uname %></span><span class="adm-profile__role"><%= _role %></span></span>
+      <i class="fas fa-ellipsis-vertical adm-profile__chev u-text-2" aria-hidden="true"></i>
+    </button>
+    <%- include('./account-menu', { menuId: 'admProfileMenu' }) %>
+  </div>
+</aside>

@@ -9,40 +9,40 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 function field(name, label, type, value, step, extraAttrs) {
-  return '<div><label class="block text-sm font-medium mb-1.5 text-slate-700">' + label + '</label>' +
+  return '<div><label class="block text-sm font-medium mb-1.5 u-text-1">' + label + '</label>' +
     '<input type="' + type + '" name="' + name + '" value="' + escapeHtml(value !== undefined && value !== null ? value : '') + '"' +
     (step ? ' step="' + step + '"' : '') +
     (extraAttrs ? ' ' + extraAttrs : '') +
-    ' class="w-full border border-slate-200 px-4 py-3 rounded-2xl text-sm outline-none focus:border-blue-300"></div>';
+    ' class="ui-input w-full"></div>';
 }
 function adminRow(a, currentAdminId) {
   const isSelf = String(a.id) === String(currentAdminId);
-  return '<tr class="border-b border-slate-100"><td class="px-4 py-3 text-sm font-medium">' + escapeHtml(a.username) + '</td>' +
-    '<td class="px-4 py-3 text-sm text-slate-500">' + escapeHtml(a.email || '-') + '</td>' +
-    '<td class="px-4 py-3 text-xs text-slate-500">' + new Date(a.created_at).toLocaleDateString('en-US') + '</td>' +
-    '<td class="px-4 py-3 text-center">' + (isSelf
-      ? '<span class="text-xs text-slate-500">' + t("adms_you") + '</span>'
+  return '<tr class=""><td class="">' + escapeHtml(a.username) + '</td>' +
+    '<td class="is-muted">' + escapeHtml(a.email || '-') + '</td>' +
+    '<td class="is-muted">' + new Date(a.created_at).toLocaleDateString('en-US') + '</td>' +
+    '<td class="text-center is-center">' + (isSelf
+      ? '<span class="text-xs u-text-2">' + t("adms_you") + '</span>'
       : '<form method="POST" action="/admin/settings/admins/' + a.id + '/demote" data-confirm="' + t("adms_demote_confirm") + '" class="flex gap-1 justify-center">' +
-          '<input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 2FA" aria-label="2FA" class="w-20 border px-2 py-1 rounded-lg text-xs font-mono">' +
-          '<button type="submit" class="px-3 py-1.5 text-xs bg-red-100 text-red-600 rounded-xl font-semibold">Remove Admin</button></form>') +
+          '<input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="' + t('ap5_2fa') + '" aria-label="2FA" class="ui-input w-20 font-mono">' +
+          '<button type="submit" class="ui-btn ui-btn--soft-danger ui-btn--sm">' + t('ap5_remove_admin') + '</button></form>') +
     '</td></tr>';
 }
 %>
-<%- include('partials/admin-layout', {
-    title: 'Platform Settings',
+<%- include('partials/admin-layout', { pageId: 'settings',
+    title: t('ap5_platform_settings'),
     active: 'settings',
     body: `
 <div class="max-w-4xl mx-auto space-y-6">
-    <h2 class="text-2xl font-semibold text-slate-900">Platform Settings</h2>
+    <h2 class="text-2xl font-semibold u-text-1">${t('ap5_platform_settings')}</h2>
 
-    <form method="POST" action="/admin/settings/update" class="bg-white rounded-3xl border border-slate-100 p-6 space-y-5" data-loading-target="settingsSaveBtn" data-loading-label="Saving...">
-        <h3 class="font-semibold text-slate-800 border-b pb-3">${t('adms_general')}</h3>
+    <form method="POST" action="/admin/settings/update" class="ui-card p-6 space-y-5" data-loading-target="settingsSaveBtn" data-loading-label="Saving...">
+        <h3 class="font-semibold u-text-1 border-b pb-3">${t('adms_general')}</h3>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
             ${field('site_name', t('adms_site_name'), 'text', s.site_name || 'Bet420 Betting')}
             ${field('support_email', t('adms_support_email'), 'email', s.support_email || '')}
         </div>
 
-        <h3 class="font-semibold text-slate-800 border-b pb-3 pt-2">${t('adms_bet_limits')}</h3>
+        <h3 class="font-semibold u-text-1 border-b pb-3 pt-2">${t('adms_bet_limits')}</h3>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
             ${field('min_bet', t('adms_min_bet'), 'number', s.min_bet || 10)}
             ${field('max_bet', t('adms_max_bet'), 'number', s.max_bet || 50000)}
@@ -53,19 +53,19 @@ function adminRow(a, currentAdminId) {
             ${field('max_daily_bets', t('adms_max_daily_bets'), 'number', s.max_daily_bets || 0)}
         </div>
 
-        <h3 class="font-semibold text-slate-800 border-b pb-3 pt-2">${t('adms_turnover_section')}</h3>
+        <h3 class="font-semibold u-text-1 border-b pb-3 pt-2">${t('adms_turnover_section')}</h3>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
                 ${field('turnover_multiplier', t('adms_turnover_mult'), 'number', s.turnover_multiplier != null && s.turnover_multiplier !== '' ? s.turnover_multiplier : 5, '0.1')}
-                <p class="text-xs text-slate-500 mt-1.5">${t('adms_turnover_mult_note')}</p>
+                <p class="text-xs u-text-2 mt-1.5">${t('adms_turnover_mult_note')}</p>
             </div>
             <div>
                 ${field('free_bet_turnover_multiplier', t('adms_fb_turnover_mult'), 'number', s.free_bet_turnover_multiplier != null && s.free_bet_turnover_multiplier !== '' ? s.free_bet_turnover_multiplier : 3, '0.1')}
-                <p class="text-xs text-slate-500 mt-1.5">${t('adms_fb_turnover_mult_note')}</p>
+                <p class="text-xs u-text-2 mt-1.5">${t('adms_fb_turnover_mult_note')}</p>
             </div>
         </div>
 
-        <h3 class="font-semibold text-slate-800 border-b pb-3 pt-2">${t('adms_payment')}</h3>
+        <h3 class="font-semibold u-text-1 border-b pb-3 pt-2">${t('adms_payment')}</h3>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
             ${field('min_deposit', t('adms_min_deposit'), 'number', s.min_deposit || 100)}
             ${field('min_withdraw', t('adms_min_withdraw'), 'number', s.min_withdraw || 300)}
@@ -73,86 +73,86 @@ function adminRow(a, currentAdminId) {
             ${field('withdraw_commission_percent', t('adms_wd_commission'), 'number', s.withdraw_commission_percent || 0, '0.1')}
         </div>
 
-        <h3 class="font-semibold text-slate-800 border-b pb-3 pt-2">${t('adms_ref_bet_commission_section')}</h3>
-        <div class="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
+        <h3 class="font-semibold u-text-1 border-b pb-3 pt-2">${t('adms_ref_bet_commission_section')}</h3>
+        <div class="ui-alert ui-alert--warning">
             <label class="flex items-center gap-3">
                 <input type="hidden" name="referral_bet_commission_enabled" value="false">
-                <input type="checkbox" name="referral_bet_commission_enabled" value="true" ${s.referral_bet_commission_enabled === 'true' ? 'checked' : ''} class="w-5 h-5 rounded">
-                <span class="text-sm font-medium text-slate-700">${t('adms_ref_bet_commission_enabled')}</span>
+                <input type="checkbox" name="referral_bet_commission_enabled" value="true" ${s.referral_bet_commission_enabled === 'true' ? 'checked' : ''} class="w-5 h-5">
+                <span class="text-sm font-medium u-text-1">${t('adms_ref_bet_commission_enabled')}</span>
             </label>
-            <p class="text-xs text-amber-700 mt-2"><i class="fas fa-triangle-exclamation"></i> ${t('adms_ref_bet_commission_warning')}</p>
+            <p class="text-xs u-warning mt-2"><i class="fas fa-triangle-exclamation"></i> ${t('adms_ref_bet_commission_warning')}</p>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
             ${field('referral_commission_tier1_percent', t('adms_ref_tier1_percent'), 'number', s.referral_commission_tier1_percent != null && s.referral_commission_tier1_percent !== '' ? s.referral_commission_tier1_percent : 0, '0.01', 'min="0" max="10"')}
             ${field('referral_commission_tier2_percent', t('adms_ref_tier2_percent'), 'number', s.referral_commission_tier2_percent != null && s.referral_commission_tier2_percent !== '' ? s.referral_commission_tier2_percent : 0, '0.01', 'min="0" max="10"')}
             ${field('referral_commission_tier3_percent', t('adms_ref_tier3_percent'), 'number', s.referral_commission_tier3_percent != null && s.referral_commission_tier3_percent !== '' ? s.referral_commission_tier3_percent : 0, '0.01', 'min="0" max="10"')}
         </div>
-        <p class="text-xs text-slate-500 -mt-3">${t('adms_ref_tier_hint')}</p>
+        <p class="text-xs u-text-2 -mt-3">${t('adms_ref_tier_hint')}</p>
 
-        <h3 class="font-semibold text-slate-800 border-b pb-3 pt-2">${t('adms_ref_losscap_section')}</h3>
+        <h3 class="font-semibold u-text-1 border-b pb-3 pt-2">${t('adms_ref_losscap_section')}</h3>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
                 ${field('referral_loss_commission_percent', t('adms_ref_loss_percent'), 'number', s.referral_loss_commission_percent != null && s.referral_loss_commission_percent !== '' ? s.referral_loss_commission_percent : 0.8, '0.01')}
-                <p class="text-xs text-slate-500 mt-1.5">${t('adms_ref_loss_percent_note')}</p>
+                <p class="text-xs u-text-2 mt-1.5">${t('adms_ref_loss_percent_note')}</p>
             </div>
             <div>
                 ${field('referral_bonus_cap', t('adms_ref_bonus_cap_label'), 'number', s.referral_bonus_cap != null && s.referral_bonus_cap !== '' ? s.referral_bonus_cap : 1000, '1')}
-                <p class="text-xs text-slate-500 mt-1.5">${t('adms_ref_bonus_cap_note')}</p>
+                <p class="text-xs u-text-2 mt-1.5">${t('adms_ref_bonus_cap_note')}</p>
             </div>
         </div>
         <div id="referralSlabTable">
-            <p class="text-sm font-medium text-slate-700 mb-2">${t('adms_ref_slab_table_title')}</p>
-            <div class="overflow-x-auto"><table class="w-full text-sm border border-slate-100 rounded-2xl">
-                <thead><tr class="bg-slate-50 text-slate-500 text-xs"><th class="px-4 py-2 text-left">#</th><th class="px-4 py-2 text-left">${t('adms_ref_slab_min')}</th><th class="px-4 py-2 text-left">${t('adms_ref_slab_amount')}</th></tr></thead>
-                <tbody>${(typeof referralSlabs !== 'undefined' && Array.isArray(referralSlabs) ? referralSlabs : []).map((sl, i) => '<tr class="border-t border-slate-100"><td class="px-4 py-2">' + (i + 1) + '</td><td class="px-4 py-2" data-slab-min>' + escapeHtml(sl.min) + '</td><td class="px-4 py-2" data-slab-amount>' + escapeHtml(sl.amount) + '</td></tr>').join('')}</tbody>
+            <p class="text-sm font-medium u-text-1 mb-2">${t('adms_ref_slab_table_title')}</p>
+            <div class="overflow-x-auto"><table class="ui-table ui-table--cards">
+                <thead><tr class="is-muted"><th class="text-left">#</th><th class="text-left">${t('adms_ref_slab_min')}</th><th class="text-left">${t('adms_ref_slab_amount')}</th></tr></thead>
+                <tbody>${(typeof referralSlabs !== 'undefined' && Array.isArray(referralSlabs) ? referralSlabs : []).map((sl, i) => '<tr class=""><td class="">' + (i + 1) + '</td><td class="" data-slab-min>' + escapeHtml(sl.min) + '</td><td class="" data-slab-amount>' + escapeHtml(sl.amount) + '</td></tr>').join('')}</tbody>
             </table></div>
-            <p class="text-xs text-slate-500 mt-1">${t('adms_ref_slab_table_note')}</p>
+            <p class="text-xs u-text-2 mt-1">${t('adms_ref_slab_table_note')}</p>
         </div>
 
-        <h3 class="font-semibold text-slate-800 border-b pb-3 pt-2">${t('adms_ref_bonus_title')}</h3>
+        <h3 class="font-semibold u-text-1 border-b pb-3 pt-2">${t('adms_ref_bonus_title')}</h3>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
             ${field('referral_min_deposit', t('adms_ref_min_deposit'), 'number', s.referral_min_deposit || 500, '1')}
         </div>
         <div>
-            <label class="block text-sm font-medium mb-1.5 text-slate-700">${t('adms_ref_slabs')}</label>
-            <textarea name="referral_slabs" rows="8" class="w-full border border-slate-200 rounded-2xl px-4 py-3 text-sm font-mono">${escapeHtml(s.referral_slabs || '')}</textarea>
-            <p class="text-xs text-slate-500 mt-1">${t('adms_ref_slabs_hint')}</p>
+            <label class="block text-sm font-medium mb-1.5 u-text-1">${t('adms_ref_slabs')}</label>
+            <textarea name="referral_slabs" rows="8" class="ui-textarea w-full font-mono">${escapeHtml(s.referral_slabs || '')}</textarea>
+            <p class="text-xs u-text-2 mt-1">${t('adms_ref_slabs_hint')}</p>
         </div>
 
-        <h3 class="font-semibold text-slate-800 border-b pb-3 pt-2">${t('adms_security')}</h3>
+        <h3 class="font-semibold u-text-1 border-b pb-3 pt-2">${t('adms_security')}</h3>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5 items-center">
             ${field('max_login_attempts', t('adms_max_login'), 'number', s.max_login_attempts || 5)}
             <label class="flex items-center gap-3 mt-6">
                 <input type="hidden" name="maintenance_mode" value="false">
-                <input type="checkbox" name="maintenance_mode" value="true" ${s.maintenance_mode ? 'checked' : ''} class="w-5 h-5 rounded">
-                <span class="text-sm font-medium text-slate-700">🔧 ${t('adms_maintenance')}</span>
+                <input type="checkbox" name="maintenance_mode" value="true" ${s.maintenance_mode ? 'checked' : ''} class="w-5 h-5">
+                <span class="text-sm font-medium u-text-1">🔧 ${t('adms_maintenance')}</span>
             </label>
         </div>
 
-        <button type="submit" id="settingsSaveBtn" class="px-8 py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-2xl transition-colors">Save Changes</button>
-        ${saved ? '<span class="ml-4 text-emerald-600 text-sm font-medium"><i class="fas fa-check-circle"></i> ' + t("adms_saved") + '</span>' : ''}
-        ${saveError ? '<span class="ml-4 text-red-600 text-sm font-medium"><i class="fas fa-triangle-exclamation"></i> ' + t("adms_save_error") + '</span>' : ''}
+        <button type="submit" id="settingsSaveBtn" class="ui-btn ui-btn--primary">${t('ap5_save_changes')}</button>
+        ${saved ? '<span class="ml-4 u-success text-sm font-medium"><i class="fas fa-check-circle"></i> ' + t("adms_saved") + '</span>' : ''}
+        ${saveError ? '<span class="ml-4 u-danger text-sm font-medium"><i class="fas fa-triangle-exclamation"></i> ' + t("adms_save_error") + '</span>' : ''}
     </form>
 
-    <div class="bg-white rounded-3xl border border-slate-100 p-6">
-        <h3 class="font-semibold text-slate-800 mb-4">${t('adms_admin_list')}</h3>
+    <div class="ui-card p-6">
+        <h3 class="font-semibold u-text-1 mb-4">${t('adms_admin_list')}</h3>
         <form method="POST" action="/admin/settings/admins/promote" class="flex gap-2 mb-4">
-            <input type="text" name="username" placeholder="${t('adms_add_placeholder')}" required class="flex-1 border px-4 py-2.5 rounded-2xl text-sm">
-            <input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 ${t('admin_2fa_stepup_placeholder')}" aria-label="2FA" class="w-32 border px-3 py-2.5 rounded-2xl text-sm font-mono">
-            <button type="submit" class="px-5 bg-slate-800 text-white rounded-2xl text-sm font-semibold">Promote</button>
+            <input type="text" name="username" placeholder="${t('adms_add_placeholder')}" required class="ui-input flex-1">
+            <input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 ${t('admin_2fa_stepup_placeholder')}" aria-label="2FA" class="ui-input w-32 font-mono">
+            <button type="submit" class="ui-btn ui-btn--secondary">${t('ap5_promote')}</button>
         </form>
         <div class="overflow-x-auto">
-            <table class="w-full">
-                <thead><tr class="text-left text-xs text-slate-500 uppercase"><th class="px-4 py-2">Username</th><th class="px-4 py-2">Email</th><th class="px-4 py-2">Since</th><th class="px-4 py-2 text-center">Action</th></tr></thead>
-                <tbody>${(admins || []).map(a => adminRow(a, user.id)).join('') || '<tr><td colspan="4" class="px-4 py-6 text-center text-slate-500 text-sm">' + t("adms_no_admins") + '</td></tr>'}</tbody>
+            <table class="ui-table ui-table--cards">
+                <thead><tr class="text-left is-muted"><th class="">${t('ap5_username')}</th><th class="">${t('ap5_email')}</th><th class="">${t('ap5_since')}</th><th class="text-center is-center">${t('ap5_action')}</th></tr></thead>
+                <tbody>${(admins || []).map(a => adminRow(a, user.id)).join('') || '<tr><td colspan="4" class="text-center is-center is-muted">' + t("adms_no_admins") + '</td></tr>'}</tbody>
             </table>
         </div>
     </div>
 
-    <div class="bg-white rounded-3xl border border-slate-100 p-6">
-        <h3 class="font-semibold text-slate-800 border-b pb-3 mb-4">${t('adms_2fa_heading')}</h3>
-        <p class="text-sm text-slate-500 mb-4">${t('adms_2fa_desc')}</p>
-        <a href="/admin/2fa/setup" class="inline-flex items-center gap-2 px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl text-sm font-semibold">
+    <div class="ui-card p-6">
+        <h3 class="font-semibold u-text-1 border-b pb-3 mb-4">${t('adms_2fa_heading')}</h3>
+        <p class="text-sm u-text-2 mb-4">${t('adms_2fa_desc')}</p>
+        <a href="/admin/2fa/setup" class="ui-btn ui-btn--primary gap-2">
             <i class="fas fa-shield-halved"></i> ${t('adms_2fa_manage')}
         </a>
     </div>

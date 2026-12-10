@@ -1,0 +1,41 @@
+<%#
+  views/admin/partials/topbar.ejs — সব পেজে স্টিকি টপবার, কাচের মতো ঝাপসা পেছন।
+  বাঁদিকে ব্রেডক্রাম্ব (যেমন "পেমেন্ট / অনুমোদন বাকি"); মোবাইলে হ্যামবার্গার +
+  শুধু বর্তমান পেজের নাম।
+  ডানদিকে চারটা জিনিস: সার্চ (Ctrl+K), নোটিফিকেশনের ঘণ্টা (শেষ ২০টা ঘটনা),
+  সিস্টেম স্ট্যাটাসের বিন্দু (চাপলে সিস্টেম স্বাস্থ্য পেজ), অ্যাডমিনের ছবি।
+  locals: adminCrumbs [{ label, href? }], pageTitleFallback
+-%>
+<%
+  const _crumbs = (locals.adminCrumbs && adminCrumbs.length) ? adminCrumbs : [{ label: locals.pageTitleFallback || t('ahd_admin') }];
+  const _uname = (locals.user && user.username) || 'Admin';
+  const _canHealth = typeof adminCan === 'function' ? adminCan('system_diagnostics_view') : true;
+-%>
+<header class="adm-topbar" id="adminTopbar">
+  <button type="button" class="adm-iconbtn adm-topbar__menu" data-admin-nav="toggle-sidebar" aria-label="<%= t('admin_ui_open_menu') %>" aria-controls="adminSidebar" aria-expanded="false"><i class="fas fa-bars" aria-hidden="true"></i></button>
+  <nav class="adm-crumbs" aria-label="<%= t('ash_breadcrumb') %>">
+    <ol>
+      <% _crumbs.forEach(function (c, i) { const last = i === _crumbs.length - 1; -%>
+      <li<% if (last) { %> aria-current="page"<% } %>><% if (c.href && !last) { %><a href="<%= c.href %>"><%= c.label %></a><% } else { %><%= c.label %><% } %></li>
+      <% }) -%>
+    </ol>
+  </nav>
+  <div class="adm-topbar__actions">
+    <button type="button" class="adm-iconbtn" data-palette-open aria-label="<%= t('ash_search_label') %>" title="<%= t('ash_search_label') %> (Ctrl+K)"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><kbd class="adm-kbd u-hide-mobile">Ctrl K</kbd></button>
+
+    <button type="button" class="adm-iconbtn" id="adminBell" data-ui-menu-toggle="adminFeed" aria-haspopup="true" aria-expanded="false" aria-controls="adminFeed" aria-label="<%= t('ash_notifications') %>" title="<%= t('ash_notifications') %>"><i class="fas fa-bell" aria-hidden="true"></i><span class="adm-badge" id="adminBellBadge"></span></button>
+    <div class="ui-menu adm-feed" id="adminFeed" role="region" aria-label="<%= t('ash_notifications') %>" aria-live="polite">
+      <div class="adm-feed__head"><span><%= t('ash_recent_events') %></span></div>
+      <div id="adminFeedList"><p class="adm-feed__empty"><%= t('aui_loading') %></p></div>
+    </div>
+
+    <% if (_canHealth) { -%>
+    <a class="adm-iconbtn" id="adminStatus" href="/admin/system-diagnostics" aria-label="<%= t('ash_system_status') %>: <%= t('ash_status_unknown') %>" title="<%= t('ash_system_status') %>"><span class="adm-statusdot" id="adminStatusDot" aria-hidden="true"></span></a>
+    <% } else { -%>
+    <span class="adm-iconbtn" id="adminStatus" role="img" aria-label="<%= t('ash_system_status') %>: <%= t('ash_status_unknown') %>" title="<%= t('ash_system_status') %>"><span class="adm-statusdot" id="adminStatusDot" aria-hidden="true"></span></span>
+    <% } -%>
+
+    <button type="button" class="adm-iconbtn adm-avatar-btn" data-ui-menu-toggle="admTopMenu" aria-haspopup="menu" aria-expanded="false" aria-controls="admTopMenu" aria-label="<%= t('ash_account_menu') %>"><span class="ui-avatar" aria-hidden="true"><%= adminUi.initials(_uname) %></span></button>
+    <%- include('./account-menu', { menuId: 'admTopMenu' }) %>
+  </div>
+</header>
