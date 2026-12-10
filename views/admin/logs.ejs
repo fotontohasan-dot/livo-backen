@@ -1,34 +1,4 @@
-<%- include('./partials/admin-layout', { part: 'open', title: t('admin_title_log_viewer'), active: 'logs', pageHeader: { phTitle: 'Unified Log Viewer', phSubtitle: t("alg_sub") } }) %>
-<style nonce="<%= cspNonce %>">
-  /* Inline style attributes migrated to classes (CSP style-src-attr
-     hardening). Every migrated declaration was proved cascade-equivalent:
-     see tools/cascade-check.js. */
-  .dz31-1 { margin-bottom: 16px; }
-  .dz31-2 { color: #f59e0b; }
-  .dz31-3 { color: #dc2626; }
-  .dz31-4 { color: #10b981; }
-  .dz31-5 { grid-column: span 2; }
-  .dz31-6 { background: #f59e0b; color: #000; padding: 8px 16px; border: none; border-radius: 8px; font-weight: 700; font-size: 12px; cursor: pointer; }
-  .dz31-7 { padding: 8px 12px; border-radius: 8px; font-size: 12px; background: rgba(255,255,255,0.08); color: var(--text-muted); text-decoration: none; }
-  .dz31-8 { padding: 0 16px 14px; }
-  .dz31-9 { display: inline-block; padding: 8px 16px; border-radius: 8px; font-size: 12px; background: #10b981; color: #000; text-decoration: none; font-weight: 700; }
-  .dz31-10 { overflow-x: auto; }
-  .dz31-11 { font-size: 11px; white-space: nowrap; }
-  .dz31-12 { font-size: 11px; }
-  .dz31-13 { font-weight: 700; font-size: 11px; }
-  .dz31-14 { font-size: 10px; color: var(--text-muted); max-width: 260px; white-space: normal; word-break: break-all; }
-  .dz31-15 { text-align: center; color: var(--text-muted); padding: 24px; }
-  .dz31-16 { display: flex; gap: 8px; justify-content: center; padding: 14px; flex-wrap: wrap; }
-  .dz31-17 { margin-top: 16px; }
-    .log-filter-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 14px 16px; }
-    .log-filter-form label { font-size: 10px; color: #94a3b8; display: block; margin-bottom: 3px; }
-    .log-filter-form .input, .log-filter-form select { width: 100%; background: #1c2028; border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 7px 9px; color: #e2e8f0; font-size: 12px; }
-    .log-filter-actions { display: flex; gap: 8px; align-items: flex-end; }
-    .badge-cat { padding: 2px 8px; border-radius: 6px; font-size: 10px; font-weight: 700; background: rgba(59,130,246,0.15); color: #2563eb; }
-    .flash-box { padding: 10px 14px; border-radius: 10px; font-size: 12px; margin-bottom: 10px; }
-    .flash-success { background: rgba(16,185,129,0.12); color: #10b981; border: 1px solid rgba(16,185,129,0.25); }
-    .flash-error { background: rgba(239,68,68,0.12); color: #dc2626; border: 1px solid rgba(239,68,68,0.25); }
-  </style>
+<%- include('./partials/admin-layout', { pageId: 'logs', part: 'open', title: t('admin_title_log_viewer'), active: 'logs', pageHeader: { phTitle: 'Unified Log Viewer', phSubtitle: t("alg_sub") } }) %>
   
     
     
@@ -42,45 +12,45 @@
         <% error.forEach(function(m) { %><div class="flash-box flash-error"><%= m %></div><% }) %>
       <% } %>
 
-      <div class="grid grid-4 dz31-1">
-        <div class="stat-card"><div class="stat-label"><%= t('admin_stat_total_logs') %></div><div class="stat-number dz31-2"><%= categoryCounts.reduce((a,c)=>a+c.count,0) %></div></div>
-        <div class="stat-card"><div class="stat-label"><%= t('admin_severity_critical') %></div><div class="stat-number dz31-3"><%= (severityCounts.find(s=>s.severity==='critical')||{count:0}).count %></div></div>
-        <div class="stat-card"><div class="stat-label"><%= t('admin_severity_warning') %></div><div class="stat-number dz31-2"><%= (severityCounts.find(s=>s.severity==='warning')||{count:0}).count %></div></div>
-        <div class="stat-card"><div class="stat-label"><%= t('admin_stat_filtered_results') %></div><div class="stat-number dz31-4"><%= total %></div></div>
+      <div class="u-grid u-grid--kpi dz31-1">
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('admin_stat_total_logs') %></div><div class="ui-kpi__value ui-kpi__value--sm dz31-2"><%= categoryCounts.reduce((a,c)=>a+c.count,0) %></div></div>
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('admin_severity_critical') %></div><div class="ui-kpi__value ui-kpi__value--sm dz31-3"><%= (severityCounts.find(s=>s.severity==='critical')||{count:0}).count %></div></div>
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('admin_severity_warning') %></div><div class="ui-kpi__value ui-kpi__value--sm dz31-2"><%= (severityCounts.find(s=>s.severity==='warning')||{count:0}).count %></div></div>
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('admin_stat_filtered_results') %></div><div class="ui-kpi__value ui-kpi__value--sm dz31-4"><%= total %></div></div>
       </div>
 
-      <div class="admin-card dz31-1">
-        <div class="admin-card-header"><%= t('admin_filter_search_heading') %></div>
+      <div class="ui-card dz31-1">
+        <div class="ui-card__head"><%= t('admin_filter_search_heading') %></div>
         <form method="GET" action="/admin/logs" class="log-filter-form">
           <div>
             <label><%= t('admin_col_category') %></label>
-            <select name="category">
+            <select class="ui-select" name="category">
               <option value=""><%= t('admin_filter_all') %></option>
               <% categories.forEach(c => { %><option value="<%= c %>" <%= filters.category===c?'selected':'' %>><%= c %></option><% }) %>
             </select>
           </div>
           <div>
             <label><%= t('admin_col_severity') %></label>
-            <select name="severity">
+            <select class="ui-select" name="severity">
               <option value=""><%= t('admin_filter_all') %></option>
               <% severities.forEach(s => { %><option value="<%= s %>" <%= filters.severity===s?'selected':'' %>><%= s %></option><% }) %>
             </select>
           </div>
           <div>
             <label><%= t('admin_col_actor_type') %></label>
-            <select name="actor_type">
+            <select class="ui-select" name="actor_type">
               <option value=""><%= t('admin_filter_all') %></option>
               <option value="admin" <%= filters.actorType==='admin'?'selected':'' %>><%= t('admin_role_admin') %></option>
               <option value="user" <%= filters.actorType==='user'?'selected':'' %>><%= t('admin_role_user') %></option>
               <option value="system" <%= filters.actorType==='system'?'selected':'' %>><%= t('admin_actor_system') %></option>
             </select>
           </div>
-          <div><label><%= t('admin_col_actor_user_id') %></label><input class="input" type="number" name="actor_id" value="<%= filters.actorId || '' %>"></div>
-          <div><label><%= t('admin_field_date_from') %></label><input class="input" type="date" name="date_from" value="<%= filters.dateFrom || '' %>"></div>
-          <div><label><%= t('admin_field_date_to') %></label><input class="input" type="date" name="date_to" value="<%= filters.dateTo || '' %>"></div>
-          <div class="dz31-5"><label><%= t('admin_field_search_log') %></label><input class="input" type="text" name="search" value="<%= filters.search || '' %>" placeholder="<%= t('admin_ph_any_word') %>"></div>
+          <div><label><%= t('admin_col_actor_user_id') %></label><input class="ui-input" type="number" name="actor_id" value="<%= filters.actorId || '' %>"></div>
+          <div><label><%= t('admin_field_date_from') %></label><input class="ui-input" type="date" name="date_from" value="<%= filters.dateFrom || '' %>"></div>
+          <div><label><%= t('admin_field_date_to') %></label><input class="ui-input" type="date" name="date_to" value="<%= filters.dateTo || '' %>"></div>
+          <div class="dz31-5"><label><%= t('admin_field_search_log') %></label><input class="ui-input" type="text" name="search" value="<%= filters.search || '' %>" placeholder="<%= t('admin_ph_any_word') %>"></div>
           <div class="log-filter-actions">
-            <button type="submit" class="btn-sm dz31-6"><i class="fas fa-filter"></i> <%= t('admin_btn_apply_filter') %></button>
+            <button type="submit" class="ui-btn--sm dz31-6"><i class="fas fa-filter"></i> <%= t('admin_btn_apply_filter') %></button>
             <a class="dz31-7" href="/admin/logs"><%= t('admin_btn_reset') %></a>
           </div>
         </form>
@@ -91,10 +61,10 @@
         </div>
       </div>
 
-      <div class="admin-card">
-        <div class="admin-card-header"><%= t('alg_entries').replace('{n}', total).replace('{page}', page).replace('{pages}', totalPages) %></div>
+      <div class="ui-card">
+        <div class="ui-card__head"><%= t('alg_entries').replace('{n}', total).replace('{page}', page).replace('{pages}', totalPages) %></div>
         <div class="dz31-10">
-          <table class="admin-table">
+          <table class="ui-table ui-table--cards">
             <thead>
               <tr><th><%= t('admin_col_time') %></th><th><%= t('admin_col_category') %></th><th><%= t('admin_col_severity') %></th><th><%= t('admin_col_actor') %></th><th><%= t('admin_col_action') %></th><th><%= t('admin_col_resource') %></th><th>IP</th><th><%= t('admin_col_metadata') %></th></tr>
             </thead>
@@ -102,9 +72,9 @@
               <% if (logs && logs.length > 0) { %>
                 <% logs.forEach(l => { %>
                   <tr>
-                    <td class="dz31-11"><%= new Date(l.created_at).toLocaleString('bn-BD') %></td>
+                    <td class="dz31-11"><%= new Date(l.created_at).toLocaleString((locals.lang === 'en' ? 'en-GB' : 'bn-BD')) %></td>
                     <td><span class="badge-cat"><%= l.category %></span></td>
-                    <td><span class="badge <%= l.severity==='critical'?'badge-red':(l.severity==='warning'?'badge-amber':'badge-green') %>"><%= l.severity %></span></td>
+                    <td><span class="ui-badge <%= l.severity==='critical'?'ui-badge--danger':(l.severity==='warning'?'ui-badge--warning':'ui-badge--success') %>"><%= l.severity %></span></td>
                     <td class="dz31-12">
                       <%= l.actor_type %><% if (l.actor_username) { %> — @<%= l.actor_username %><% } %><% if (l.actor_id) { %> (#<%= l.actor_id %>)<% } %>
                     </td>
@@ -126,16 +96,16 @@
           <% const qs = (p) => { const params = new URLSearchParams(Object.entries(filters).filter(([k,v])=>v!==null&&v!=='')); params.set('page', p); return params.toString(); } %>
           <div class="dz31-16">
             <% for (let p = 1; p <= totalPages; p++) { %>
-              <a href="/admin/logs?<%= qs(p) %>" style="padding:5px 11px;border-radius:6px;font-size:12px;text-decoration:none;background:<%= p === page ? '#f59e0b' : 'rgba(255,255,255,0.05)' %>;color:<%= p === page ? '#000' : 'var(--text-muted)' %>;"><%= p %></a>
+              <a href="/admin/logs?<%= qs(p) %>" class="ui-pager__btn<%= p === page ? ' is-current' : '' %>"<%- p === page ? ' aria-current="page"' : '' %>><%= p %></a>
             <% } %>
           </div>
         <% } %>
       </div>
 
-      <div class="admin-card dz31-17">
-        <div class="admin-card-header"><%= t('admin_category_breakdown') %></div>
+      <div class="ui-card dz31-17">
+        <div class="ui-card__head"><%= t('admin_category_breakdown') %></div>
         <div class="dz31-10">
-          <table class="admin-table">
+          <table class="ui-table ui-table--cards">
             <thead><tr><th><%= t('admin_col_category') %></th><th><%= t('admin_label_total') %></th></tr></thead>
             <tbody>
               <% categoryCounts.forEach(c => { %>

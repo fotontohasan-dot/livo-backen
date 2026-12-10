@@ -113,18 +113,17 @@ describe('admin/users.ejs — বাল্ক নির্বাচন', () => {
     expect(src).not.toMatch(HANDLER_RE);
   });
 
-  test('চারটে কন্ট্রোলই hook পেয়েছে ও ফাংশন একই ব্লকে', () => {
-    ['data-users-check', 'data-users-select-all',
-     'data-users-action="bulk-ban"', 'data-users-action="clear"']
+  test('চারটে কন্ট্রোলই hook পেয়েছে, স্ক্রিপ্ট বাইরের ফাইলে', () => {
+    // রিডিজাইন (ধাপ ৫): সারির চেকবক্স ui/data-table-এর কলামে, select-all-এর বদলে
+    // বাছাই-বার; হ্যান্ডলারগুলো public/js/views/admin-users.js-এ (ডেলিগেশন)।
+    ['data-users-check', 'data-users-select-all', 'data-users-action="bulk-ban"', 'data-users-action="clear"']
       .forEach((h) => expect(src).toContain(h));
-    const block = bindingBlock(src, 'data-users-action');
-    ['updateBulkBar', 'toggleSelectAllUsers', 'bulkBanSelected', 'clearBulkSelection']
-      .forEach((fn) => expect(block).toMatch(new RegExp('function\\s+' + fn + '\\s*\\(')));
-  });
-
-  test('select-all চেকবক্সটাই ফাংশনে যায়', () => {
-    // আগের কল ছিল toggleSelectAllUsers(this) — ফাংশনটা checked পড়ে।
-    expect(withScripts(src)).toMatch(/toggleSelectAllUsers\(cb\)/);
+    expect(src).toContain('<script src="/js/views/admin-users.js"></script>');
+    const js = read('public', 'js', 'views', 'admin-users.js');
+    expect(js).toMatch(/\[data-users-check\]/);
+    expect(js).toMatch(/\[data-users-select-all\]/);
+    expect(js).toMatch(/data-users-action/);
+    expect(js).toMatch(/AdminUI\.confirm\(/);
   });
 });
 

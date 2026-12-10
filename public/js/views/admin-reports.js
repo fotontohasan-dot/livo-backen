@@ -9,6 +9,10 @@
 
   // Chart.js CDN থেকে আসে — লোড না হলে চার্ট বাদ, বাকি পেজ চলবে (uncaught ReferenceError নয়)।
   if (typeof Chart === 'undefined') return;
+  // রং ডিজাইন টোকেন থেকে (লাইট/ডার্ক দুই থিমেই ঠিক থাকে)
+  function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+  Chart.defaults.color = cssVar('--text-2');
+  Chart.defaults.borderColor = cssVar('--border');
   const ctx1 = document.getElementById('ggrChart');
   new Chart(ctx1, {
       type: 'line',
@@ -17,10 +21,10 @@
           datasets: [{
               label: 'GGR (৳)',
               data: cfg.ggrData,
-              borderColor: '#3b82f6',
+              borderColor: cssVar('--brand'),
               tension: 0.4,
               fill: true,
-              backgroundColor: 'rgba(59, 130, 246, 0.1)'
+              backgroundColor: cssVar('--brand-soft')
           }]
       },
       options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
@@ -34,7 +38,7 @@
           datasets: [{
               label: 'New Users',
               data: cfg.userData,
-              backgroundColor: '#10b981'
+              backgroundColor: cssVar('--success')
           }]
       },
       options: { plugins: { legend: { display: false } } }

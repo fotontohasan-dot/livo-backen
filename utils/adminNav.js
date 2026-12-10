@@ -102,7 +102,7 @@ const NAV = [
       { id: 'bonuses', href: '/admin/bonuses', label: 'Bonuses', labelKey: 'anav_bonuses', icon: 'fa-gift',
         active: 'bonuses', permission: 'bonus_manage' },
       { id: 'promotions', href: '/admin/promotions', label: 'Promotions', labelKey: 'anav_promotions', icon: 'fa-bullhorn',
-        active: 'promotions', permission: 'settings_edit' },
+        active: 'promotions', permission: 'content_manage' },
       { id: 'vip', label: 'VIP', labelKey: 'anav_vip', descKey: 'anav_vip_desc', icon: 'fa-crown',
         tabs: [
           { href: '/admin/vip', label: 'Levels', labelKey: 'anav_tab_vip_levels', icon: 'fa-layer-group',
@@ -152,11 +152,11 @@ const NAV = [
       { id: 'announcements', label: 'Announcements, popups, news', labelKey: 'anav_announcements', descKey: 'anav_announcements_desc', icon: 'fa-bullhorn',
         tabs: [
           { href: '/admin/announcements', label: 'Announcements', labelKey: 'anav_tab_announcements', icon: 'fa-bell',
-            active: 'announcements', permission: 'settings_edit' },
+            active: 'announcements', permission: 'content_manage' },
           { href: '/admin/popups', label: 'Popups', labelKey: 'anav_tab_popups', icon: 'fa-window-restore',
             active: 'popups', permission: 'settings_edit' },
           { href: '/admin/news', label: 'News', labelKey: 'anav_tab_news', icon: 'fa-newspaper',
-            active: 'news', permission: 'settings_edit' }
+            active: 'news', permission: 'content_manage' }
         ] }
     ]
   },

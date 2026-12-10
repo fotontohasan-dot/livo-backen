@@ -77,14 +77,13 @@ const groupHtml = allGroups.map(function (g) {
   '</section>';
 }).join('') || '<div class="ff-empty">' + esc(t('admin_ff_none')) + '</div>';
 %>
-<%- include('partials/admin-layout', {
-    title: 'Feature Management',
+<%- include('partials/admin-layout', { pageId: 'feature-flags',
+    title: t('admin_ff_title'),
     active: 'features',
     body: `
 <div class="ff-wrap">
   <div class="ff-head">
     <div>
-      <h1 class="ff-h1">${esc(t('admin_ff_title'))}</h1>
       <p class="ff-sub">${esc(t('admin_ff_subtitle'))}</p>
     </div>
     <div class="ff-stats">
@@ -100,7 +99,7 @@ const groupHtml = allGroups.map(function (g) {
   <div class="ff-controls">
     <div class="ff-search-wrap">
       <i class="fas fa-search"></i>
-      <input type="search" id="ffSearch" placeholder="${esc(t('admin_ff_search_placeholder'))}" aria-label="${esc(t('admin_ff_search_label'))}">
+      <input class="ui-input" type="search" id="ffSearch" placeholder="${esc(t('admin_ff_search_placeholder'))}" aria-label="${esc(t('admin_ff_search_label'))}">
     </div>
     <div class="ff-filters" role="group" aria-label="${esc(t('admin_ff_filter_group'))}">
       <button type="button" class="ff-filter active" data-filter="all">${esc(t('admin_ff_filter_all'))}</button>
@@ -117,9 +116,9 @@ const groupHtml = allGroups.map(function (g) {
     <summary>${esc(t('admin_ff_advanced'))}</summary>
     <p class="ff-advanced-note">${esc(t('admin_ff_advanced_note'))}</p>
     <form method="POST" action="/admin/feature-flags/create" class="ff-create">
-      <input type="text" name="key" placeholder="${esc(t('admin_ff_key_placeholder'))}" pattern="[a-z0-9_]{3,60}" required aria-label="key">
-      <input type="text" name="label" placeholder="${esc(t('admin_ff_label'))}" required aria-label="${esc(t('admin_ff_label'))}">
-      <select name="category" required aria-label="${esc(t('admin_ff_category'))}">
+      <input class="ui-input" type="text" name="key" placeholder="${esc(t('admin_ff_key_placeholder'))}" pattern="[a-z0-9_]{3,60}" required aria-label="${t('ap5_key')}">
+      <input class="ui-input" type="text" name="label" placeholder="${esc(t('admin_ff_label'))}" required aria-label="${esc(t('admin_ff_label'))}">
+      <select class="ui-select" name="category" required aria-label="${esc(t('admin_ff_category'))}">
         <option value="gaming">${esc(t('admin_ff_cat_gaming'))}</option>
         <option value="sports">${esc(t('admin_ff_cat_sports'))}</option>
         <option value="wallet">${esc(t('admin_ff_cat_wallet'))}</option>
@@ -131,72 +130,12 @@ const groupHtml = allGroups.map(function (g) {
         <option value="security">${esc(t('admin_ff_cat_security'))}</option>
         <option value="api">${esc(t('admin_ff_cat_api'))}</option>
       </select>
-      <input type="text" name="description" placeholder="${esc(t('admin_ff_description_optional'))}" aria-label="${esc(t('admin_ff_description'))}">
+      <input class="ui-input" type="text" name="description" placeholder="${esc(t('admin_ff_description_optional'))}" aria-label="${esc(t('admin_ff_description'))}">
       <button type="submit" class="ff-create-btn">${esc(t('admin_ff_add'))}</button>
     </form>
   </details>
 </div>
 
-<style nonce="${cspNonce}">
-  .ff-wrap { max-width: 1100px; margin: 0 auto; }
-  .ff-head { display:flex; flex-wrap:wrap; gap:12px; justify-content:space-between; align-items:flex-start; margin-bottom:18px; }
-  .ff-h1 { font-size:1.5rem; font-weight:600; color:#0f172a; margin:0 0 4px; }
-  .ff-sub { color:#64748b; font-size:13px; margin:0; max-width:60ch; }
-  .ff-stats { display:flex; gap:8px; }
-  .ff-stat { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; padding:6px 12px; border-radius:999px; }
-  .ff-stat-on { background:#ecfdf5; color:#047857; } .ff-stat-on .ff-dot { background:#10b981; }
-  .ff-stat-off { background:#fef2f2; color:#b91c1c; } .ff-stat-off .ff-dot { background:#ef4444; }
-  .ff-dot { width:8px; height:8px; border-radius:50%; display:inline-block; }
-
-  .ff-alert { padding:12px 16px; border-radius:14px; font-size:13px; font-weight:600; margin-bottom:14px; }
-  .ff-alert-ok { background:#ecfdf5; color:#047857; }
-  .ff-alert-err { background:#fef2f2; color:#b91c1c; }
-
-  .ff-controls { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:20px; }
-  .ff-search-wrap { position:relative; flex:1 1 240px; }
-  .ff-search-wrap i { position:absolute; left:14px; top:50%; transform:translateY(-50%); color:#94a3b8; font-size:13px; }
-  #ffSearch { width:100%; padding:11px 14px 11px 38px; border:1px solid #e2e8f0; border-radius:14px; font-size:14px; }
-  #ffSearch:focus { outline:2px solid #3b82f6; outline-offset:1px; border-color:#3b82f6; }
-  .ff-filters { display:flex; gap:6px; }
-  .ff-filter { padding:11px 18px; border:1px solid #e2e8f0; background:#fff; border-radius:14px; font-size:13px; font-weight:600; color:#475569; cursor:pointer; min-height:44px; }
-  .ff-filter.active { background:#3b82f6; border-color:#3b82f6; color:#fff; }
-  .ff-filter:focus-visible { outline:2px solid #1d4ed8; outline-offset:2px; }
-
-  .ff-group { margin-bottom:26px; }
-  .ff-group-title { font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.08em; color:#64748b; margin:0 0 10px; display:flex; align-items:center; gap:10px; }
-  .ff-group-count { font-size:11px; font-weight:600; color:#94a3b8; text-transform:none; letter-spacing:0; }
-  .ff-grid { display:grid; grid-template-columns:1fr; gap:10px; }
-  @media (min-width:760px) { .ff-grid { grid-template-columns:1fr 1fr; } }
-
-  .ff-card { display:flex; align-items:center; justify-content:space-between; gap:12px; background:#fff; border:1px solid #e2e8f0; border-radius:16px; padding:14px 16px; }
-  .ff-card[data-state="off"] { background:#fffbfb; border-color:#fecaca; }
-  .ff-card-main { display:flex; gap:12px; min-width:0; }
-  .ff-icon { width:38px; height:38px; flex-shrink:0; border-radius:11px; background:#f1f5f9; color:#475569; display:flex; align-items:center; justify-content:center; }
-  .ff-card[data-state="off"] .ff-icon { background:#fee2e2; color:#b91c1c; }
-  .ff-meta { min-width:0; }
-  .ff-label { font-weight:700; font-size:14px; color:#0f172a; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
-  .ff-custom { font-size:9px; font-weight:700; text-transform:uppercase; background:#ede9fe; color:#6d28d9; padding:2px 6px; border-radius:6px; }
-  .ff-key { font-family:ui-monospace,monospace; font-size:11px; color:#94a3b8; }
-  .ff-desc { font-size:12px; color:#64748b; margin-top:4px; overflow-wrap:anywhere; }
-  .ff-updated { font-size:11px; color:#a1a1aa; margin-top:5px; }
-
-  .ff-actions { display:flex; align-items:center; gap:6px; flex-shrink:0; }
-  .ff-toggle { display:inline-flex; align-items:center; gap:7px; min-height:44px; padding:0 16px; border:none; border-radius:999px; font-size:12px; font-weight:800; cursor:pointer; }
-  .ff-on { background:#10b981; color:#fff; } .ff-on .ff-dot { background:#fff; }
-  .ff-off { background:#e2e8f0; color:#475569; } .ff-off .ff-dot { background:#94a3b8; }
-  .ff-toggle:focus-visible { outline:2px solid #1d4ed8; outline-offset:2px; }
-  .ff-del { min-height:44px; min-width:38px; border:none; background:transparent; color:#cbd5e1; font-size:20px; cursor:pointer; border-radius:10px; }
-  .ff-del:hover { color:#dc2626; background:#fef2f2; }
-
-  .ff-empty { padding:36px; text-align:center; color:#94a3b8; font-size:14px; background:#fff; border:1px dashed #e2e8f0; border-radius:16px; }
-  .ff-advanced { margin-top:28px; background:#fff; border:1px solid #e2e8f0; border-radius:16px; padding:16px 18px; }
-  .ff-advanced summary { cursor:pointer; font-weight:700; font-size:13px; color:#334155; }
-  .ff-advanced-note { font-size:12px; color:#64748b; margin:10px 0 12px; max-width:70ch; }
-  .ff-create { display:grid; grid-template-columns:1fr; gap:10px; }
-  @media (min-width:760px) { .ff-create { grid-template-columns:repeat(5,1fr); } }
-  .ff-create input, .ff-create select { border:1px solid #e2e8f0; padding:10px 14px; border-radius:12px; font-size:13px; min-height:44px; }
-  .ff-create-btn { background:#3b82f6; color:#fff; border:none; border-radius:12px; font-size:13px; font-weight:700; min-height:44px; cursor:pointer; }
-</style>
 
 <script src="/js/views/admin-feature-flags.js"></script>
 `
