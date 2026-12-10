@@ -1,79 +1,59 @@
-// views/admin/users.ejs-এর ক্লায়েন্ট কোড।
-// আগে টেমপ্লেটের ভেতরে ইনলাইন ব্লক ছিল; docs/CSP.md ধাপ ৩ অনুযায়ী বাইরে
-// আনা হয়েছে যাতে CSP-র script-src থেকে unsafe-inline সরানো যায়।
-// এই ব্লকে কোনো সার্ভার-সাইড মান ছিল না, তাই ফাইলটা স্ট্যাটিক।
-
-function getSelectedUserIds() {
-  return Array.from(document.querySelectorAll('.user-row-check:checked')).map(function (el) { return el.getAttribute('data-id'); });
-}
-function updateBulkBar() {
-  var ids = getSelectedUserIds();
+// views/admin/users.ejs — একসাথে কয়েকজন ইউজার ব্লক।
+// বাছাই করলে নিচে বার; নিশ্চিতকরণ ডিজাইন সিস্টেমের মডালে (AdminUI.confirm), সংখ্যাসহ।
+// লেখাগুলো <script type="application/json" id="users-i18n"> থেকে — দুই ভাষাতেই।
+(function () {
+  'use strict';
+  var L = {};
+  try { L = JSON.parse((document.getElementById('users-i18n') || {}).textContent || '{}'); } catch (e) { L = {}; }
   var bar = document.getElementById('bulkActionBar');
   var countEl = document.getElementById('bulkSelectedCount');
-  countEl.textContent = ids.length;
-  bar.classList.toggle('hidden', ids.length === 0);
-  bar.classList.toggle('flex', ids.length > 0);
-  var allChecks = document.querySelectorAll('.user-row-check');
-  var selectAll = document.getElementById('selectAllUsers');
-  selectAll.checked = allChecks.length > 0 && ids.length === allChecks.length;
-}
-function toggleSelectAllUsers(checkbox) {
-  document.querySelectorAll('.user-row-check').forEach(function (el) { el.checked = checkbox.checked; });
-  updateBulkBar();
-}
-function clearBulkSelection() {
-  document.querySelectorAll('.user-row-check').forEach(function (el) { el.checked = false; });
-  document.getElementById('selectAllUsers').checked = false;
-  updateBulkBar();
-}
-function bulkBanSelected() {
-  var ids = getSelectedUserIds();
-  if (ids.length === 0) return;
-  // আধুনিক কনফার্ম মডাল (ui-hooks.js); না থাকলে Bet420UI.confirm নিজেই নেটিভ
-  // confirm()-এ ফলব্যাক করে, তাই নিশ্চিতকরণ কখনো বাদ পড়ে না।
-  var banMsg = ids.length + 'টা ইউজারকে ব্যান করবেন? এই অ্যাকশন একসাথে সবার উপর প্রয়োগ হবে।';
-  var ask = (window.Bet420UI && window.Bet420UI.confirm)
-    ? window.Bet420UI.confirm(banMsg, { danger: true })
-    : Promise.resolve(confirm(banMsg));
-  ask.then(function (ok) { if (ok) bulkBanRequest(ids); });
-}
-function bulkBanRequest(ids) {
-  fetch('/admin/users/bulk-ban', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ids: ids })
-  })
-    .then(function (r) { return r.json(); })
-    .then(function (data) {
-      if (data.success) {
-        if (typeof Bet420Toast !== 'undefined') {
-          Bet420Toast.show(data.succeeded + 'টা সফল, ' + data.failed + 'টা ব্যর্থ', data.failed > 0 ? 'info' : 'success');
-        } else {
-          alert(data.succeeded + 'টা সফল, ' + data.failed + 'টা ব্যর্থ');
-        }
-        setTimeout(function () { window.location.reload(); }, 900);
-      } else {
-        if (typeof Bet420Toast !== 'undefined') Bet420Toast.show(data.error || 'সমস্যা হয়েছে', 'error');
-        else alert(data.error || 'সমস্যা হয়েছে');
-      }
-    })
-    .catch(function () {
-      if (typeof Bet420Toast !== 'undefined') Bet420Toast.show('নেটওয়ার্ক সমস্যা হয়েছে', 'error');
-      else alert('নেটওয়ার্ক সমস্যা হয়েছে');
+  function ids() {
+    return Array.prototype.map.call(document.querySelectorAll('.user-row-check:checked'), function (el) { return el.getAttribute('data-id'); });
+  }
+  function update() {
+    var n = ids().length;
+    var all = document.querySelectorAll('.user-row-check');
+    document.querySelectorAll('[data-users-select-all]').forEach(function (cb) { cb.checked = all.length > 0 && n === all.length; });
+    if (countEl) countEl.textContent = String(n);
+    if (bar) bar.hidden = n === 0;
+  }
+  function toggleAll(cb) {
+    document.querySelectorAll('.user-row-check').forEach(function (el) { el.checked = cb.checked; });
+    update();
+  }
+  function clear() {
+    document.querySelectorAll('.user-row-check').forEach(function (el) { el.checked = false; });
+    update();
+  }
+  function bulkBan() {
+    var list = ids();
+    if (!list.length || !window.AdminUI) return;
+    window.AdminUI.confirm({
+      title: L.confirm_title, message: L.confirm_msg, danger: true, confirmLabel: L.ok,
+      details: [{ label: L.count, value: String(list.length), amount: true }]
+    }).then(function (ok) {
+      if (!ok) return;
+      fetch('/admin/users/bulk-ban', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: list })
+      }).then(function (r) { return r.json(); }).then(function (d) {
+        if (d && d.success) {
+          window.AdminUI.toast(String(L.done || '').replace('{ok}', d.succeeded).replace('{fail}', d.failed), d.failed ? 'warning' : 'success');
+          setTimeout(function () { window.location.reload(); }, 900);
+        } else window.AdminUI.toast((d && d.error) || L.failed, 'error');
+      }).catch(function () { window.AdminUI.toast(L.failed, 'error'); });
     });
-}
-
-// বাল্ক নির্বাচনের কন্ট্রোল — আগে ইনলাইন হ্যান্ডলার ছিল (docs/CSP.md ধাপ ২)।
-document.addEventListener('DOMContentLoaded', function () {
-  document.querySelectorAll('[data-users-check]').forEach(function (cb) {
-    cb.addEventListener('change', updateBulkBar);
+  }
+  document.addEventListener('change', function (e) {
+    if (!e.target.matches) return;
+    if (e.target.matches('[data-users-check]')) update();
+    else if (e.target.matches('[data-users-select-all]')) toggleAll(e.target);
   });
-  document.querySelectorAll('[data-users-select-all]').forEach(function (cb) {
-    cb.addEventListener('change', function () { toggleSelectAllUsers(cb); });
-  });
-  var actions = { 'bulk-ban': bulkBanSelected, 'clear': clearBulkSelection };
   document.querySelectorAll('[data-users-action]').forEach(function (btn) {
-    var fn = actions[btn.getAttribute('data-users-action')];
-    if (fn) btn.addEventListener('click', fn);
+    btn.addEventListener('click', function () {
+      var a = btn.getAttribute('data-users-action');
+      if (a === 'clear') clear(); else if (a === 'bulk-ban') bulkBan();
+    });
   });
-});
+})();

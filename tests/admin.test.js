@@ -325,7 +325,7 @@ describe('Admin Panel', () => {
     }
 
     function extractBase32(html) {
-      const m = /font-mono text-blue-400 text-sm break-all select-all">([A-Z2-7]+)</.exec(html);
+      const m = /data-totp-secret>([A-Z2-7]+)</.exec(html);
       return m ? m[1] : null;
     }
 

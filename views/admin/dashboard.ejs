@@ -59,7 +59,7 @@
   const sys = locals.systemStatus || { components: [] };
   const LEVEL_TEXT = { ok: t('ash_status_ok'), warn: t('ash_status_warn'), down: t('ash_status_down'), unknown: t('ash_status_unknown') };
 -%>
-<%- include('partials/admin-layout', { part: 'open', title: t('anav_dashboard'), active: 'dashboard', legacy: false }) %>
+<%- include('partials/admin-layout', { part: 'open', title: t('anav_dashboard'), active: 'dashboard', navHeader: false }) %>
 
 <section class="adash-hello" aria-labelledby="adash-greet">
   <div>

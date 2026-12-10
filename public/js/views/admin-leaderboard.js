@@ -11,25 +11,27 @@
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
+    // লেখা ইউজারের ভাষায় — লেআউটের #admin-js-i18n (AdminUI.t)
+    function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
     async function loadContestHistory() {
       const box = document.getElementById('contestHistory');
-      box.innerHTML = '<p style="color:var(--text-muted);font-size:12px;">লোড হচ্ছে...</p>';
+      box.innerHTML = '<p class="u-text-2 u-small">' + T('ajs_loading') + '</p>';
       try {
         const res = await fetch('/admin/leaderboard/contest/history?months=3');
         const data = await res.json();
         if (!data.success || !data.past || !data.past.length) {
-          box.innerHTML = '<p style="color:var(--text-muted);font-size:12px;">আগের কোনো মাসের কনটেস্ট রেজাল্ট নেই।</p>';
+          box.innerHTML = '<p class="u-text-2 u-small">' + T('ajs_lb_no_history') + '</p>';
           return;
         }
         box.innerHTML = data.past.map(function (m) {
           const rows = m.leaders.map(function (l) {
             return '<tr><td class="lb-rank">#' + esc(l.rank) + '</td><td>@' + esc(l.username) + '</td><td>' + esc(l.referrals) + '</td><td>' + esc(l.prize || '—') + '</td></tr>';
           }).join('');
-          return '<div style="margin-top:14px;"><div style="font-weight:700;color:var(--text-muted);font-size:13px;margin-bottom:6px;">' + esc(m.monthName) + '</div>' +
-            '<table class="admin-table"><thead><tr><th>র‍্যাঙ্ক</th><th>ইউজার</th><th>রেফারেল</th><th>প্রাইজ</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+          return '<div class="u-mt-4"><div class="u-strong u-text-2 u-mb-2">' + esc(m.monthName) + '</div>' +
+            '<table class="ui-table ui-table--cards"><thead><tr><th>' + T('ajs_lb_rank') + '</th><th>' + T('ajs_lb_user') + '</th><th>' + T('ajs_lb_referrals') + '</th><th>' + T('ajs_lb_prize') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
         }).join('');
       } catch (e) {
-        box.innerHTML = '<p style="color:#ef4444;font-size:12px;">লোড করা যায়নি: ' + esc(e.message) + '</p>';
+        box.innerHTML = '<p class="u-danger u-small">' + T('ajs_load_failed') + ': ' + esc(e.message) + '</p>';
       }
     }
   

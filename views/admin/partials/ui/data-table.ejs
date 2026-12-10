@@ -7,7 +7,7 @@
   locals:
     dtId       — টেবিলের id (বাধ্যতামূলক, ইউনিক)
     dtCaption  — স্ক্রিন-রিডারের ক্যাপশন
-    dtColumns  — [{ key, label, type?, align?, sortable?, primary?, actions?, dir?, render?(row) }]
+    dtColumns  — [{ key, label, type?, align?, sortable?, primary?, actions?, dir?, render?(row), headHtml? (বিশ্বস্ত HTML, যেমন select-all) }]
                  type: 'text' | 'num' | 'money' | 'mono' | 'date' | 'badge' | 'trx' | 'html'
                  render(row) — বিশ্বস্ত HTML ফেরত দেয় (কলার নিজে escape করে)
     dtRows     — সারির অ্যারে
@@ -75,7 +75,7 @@
       <thead>
         <tr>
           <% _cols.forEach(function (col, ci) { -%>
-          <th scope="col" class="<%= col.align === 'right' ? 'is-right' : col.align === 'center' ? 'is-center' : '' %>"<% if (col.sortable) { %> aria-sort="none" data-sort-col="<%= ci %>"<% } %>><% if (col.sortable) { %><button type="button" class="ui-sort" data-ui-sort><span><%= col.label %></span><i class="fas fa-sort ui-sort__icon" aria-hidden="true"></i></button><% } else if (col.actions) { %><span class="sr-only"><%= col.label || t('aui_actions') %></span><% } else { %><%= col.label %><% } %></th>
+          <th scope="col" class="<%= col.align === 'right' ? 'is-right' : col.align === 'center' ? 'is-center' : '' %>"<% if (col.sortable) { %> aria-sort="none" data-sort-col="<%= ci %>"<% } %>><% if (col.sortable) { %><button type="button" class="ui-sort" data-ui-sort><span><%= col.label %></span><i class="fas fa-sort ui-sort__icon" aria-hidden="true"></i></button><% } else if (col.headHtml) { %><%- col.headHtml %><% } else if (col.actions) { %><span class="sr-only"><%= col.label || t('aui_actions') %></span><% } else { %><%= col.label %><% } %></th>
           <% }) -%>
         </tr>
       </thead>

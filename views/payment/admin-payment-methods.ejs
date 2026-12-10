@@ -39,11 +39,11 @@ function rowHtml(m) {
   return '<tr>' +
     '<td><form class="pm-inline-form" method="POST" action="/payment/admin/payment-methods/' + m.id + '/update" data-pm-2fa-form>' +
       '<input type="hidden" name="twofa_code" value="" data-pm-2fa-target>' +
-      '<select name="method" aria-label="' + esc(t('payment_method_label')) + '">' + methodOptions(m.method) + '</select>' +
+      '<select class="ui-select" name="method" aria-label="' + esc(t('payment_method_label')) + '">' + methodOptions(m.method) + '</select>' +
     '</td>' +
-    '<td><input type="text" name="account_number" value="' + esc(m.account_number) + '" aria-label="' + esc(t('account_number_label')) + '"></td>' +
-    '<td><input type="text" name="account_name" value="' + esc(m.account_name || '') + '" placeholder="—"></td>' +
-    '<td><select name="account_type">' + accountTypeOptions(m.account_type) + '</select></td>' +
+    '<td><input class="ui-input" type="text" name="account_number" value="' + esc(m.account_number) + '" aria-label="' + esc(t('account_number_label')) + '"></td>' +
+    '<td><input class="ui-input" type="text" name="account_name" value="' + esc(m.account_name || '') + '" placeholder="—"></td>' +
+    '<td><select class="ui-select" name="account_type">' + accountTypeOptions(m.account_type) + '</select></td>' +
     '<td>' + statusBadge(m.status) + '</td>' +
     '<td class="pm-actions">' +
       '<input type="hidden" name="status" value="' + esc(m.status) + '">' +
@@ -66,14 +66,13 @@ function rowHtml(m) {
 const tableRows = allMethods.map(rowHtml).join('') ||
   '<tr><td colspan="6" class="ui-empty">' + esc(t('no_payment_methods')) + '</td></tr>';
 %>
-<%- include('../admin/partials/admin-layout', {
+<%- include('../admin/partials/admin-layout', { pageId: 'payment-admin-payment-methods',
     title: t('admin_payment_methods_title'),
     active: 'payment-methods',
     body: `
 <div class="pm-wrap">
   <div class="pm-head">
     <div>
-      <h1 class="pm-h1">${esc(t('admin_payment_methods_title'))}</h1>
       <p class="pm-sub">${esc(t('admin_payment_methods_subtitle'))}</p>
     </div>
   </div>
@@ -85,7 +84,7 @@ const tableRows = allMethods.map(rowHtml).join('') ||
 
   <div class="ui-card pm-2fa-card" id="pm-2fa-card">
     <label class="pm-2fa-label" for="pm-2fa-code">🔐 ${esc(t('admin_2fa_stepup_label'))}</label>
-    <input type="text" id="pm-2fa-code" class="pm-2fa-input" inputmode="numeric" autocomplete="one-time-code"
+    <input type="text" id="pm-2fa-code" class="ui-input pm-2fa-input" inputmode="numeric" autocomplete="one-time-code"
            maxlength="11" placeholder="${esc(t('admin_2fa_stepup_placeholder'))}" aria-describedby="pm-2fa-hint">
     <p class="pm-2fa-hint" id="pm-2fa-hint">${esc(t('admin_2fa_stepup_hint'))}</p>
     <p class="pm-2fa-missing" id="pm-2fa-missing" hidden>${esc(t('admin_2fa_stepup_required'))}</p>
@@ -95,11 +94,11 @@ const tableRows = allMethods.map(rowHtml).join('') ||
     <h2 class="pm-h2">${esc(t('add_payment_method'))}</h2>
     <form method="POST" action="/payment/admin/payment-methods" class="pm-create-form" data-pm-2fa-form>
       <input type="hidden" name="twofa_code" value="" data-pm-2fa-target>
-      <select name="method" aria-label="${esc(t('payment_method_label'))}" required>${methodOptions('')}</select>
-      <input type="text" name="account_number" placeholder="${esc(t('account_number_label'))}" required>
-      <input type="text" name="account_name" placeholder="${esc(t('payment_method_label'))} — name (optional)">
-      <select name="account_type" aria-label="account type">${accountTypeOptions('personal')}</select>
-      <select name="status" aria-label="${esc(t('status_label'))}">
+      <select class="ui-select" name="method" aria-label="${esc(t('payment_method_label'))}" required>${methodOptions('')}</select>
+      <input class="ui-input" type="text" name="account_number" placeholder="${esc(t('account_number_label'))}" required>
+      <input class="ui-input" type="text" name="account_name" placeholder="${esc(t('payment_method_label'))} — name (optional)">
+      <select class="ui-select" name="account_type" aria-label="${t('ap5_account_type')}">${accountTypeOptions('personal')}</select>
+      <select class="ui-select" name="status" aria-label="${esc(t('status_label'))}">
         <option value="active">${esc(t('status_active'))}</option>
         <option value="inactive">${esc(t('status_inactive'))}</option>
       </select>
@@ -108,13 +107,13 @@ const tableRows = allMethods.map(rowHtml).join('') ||
   </div>
 
   <div class="ui-card ui-table-wrap pm-table-card">
-    <table class="ui-table">
+    <table class="ui-table ui-table--cards">
       <thead>
         <tr>
           <th>${esc(t('payment_method_label'))}</th>
           <th>${esc(t('account_number_label'))}</th>
-          <th>Name</th>
-          <th>Type</th>
+          <th>${t('ap5_name')}</th>
+          <th>${t('ap5_type')}</th>
           <th>${esc(t('status_label'))}</th>
           <th>${esc(t('actions_label'))}</th>
         </tr>
@@ -126,42 +125,6 @@ const tableRows = allMethods.map(rowHtml).join('') ||
   </div>
 </div>
 
-<style nonce="${cspNonce}">
-  .pm-wrap { max-width: 1100px; margin: 0 auto; }
-  .pm-head { margin-bottom: 16px; }
-  .pm-h1 { font-size: 1.5rem; font-weight: 600; color: #0f172a; margin: 0 0 4px; }
-  .pm-h2 { font-size: 1rem; font-weight: 700; color: #0f172a; margin: 0 0 12px; }
-  .pm-sub { color: #64748b; font-size: 13px; margin: 0; max-width: 60ch; }
-  .pm-note { color: #94a3b8; font-size: 12px; margin: 0 0 16px; max-width: 75ch; }
-  .pm-alert { padding: 12px 16px; border-radius: 14px; font-size: 13px; font-weight: 600; margin-bottom: 14px; }
-  .pm-alert-ok { background: #ecfdf5; color: #047857; }
-  .pm-alert-err { background: #fef2f2; color: #b91c1c; }
-  .pm-create-card { padding: 16px 18px; margin-bottom: 20px; }
-  .pm-create-form { display: grid; grid-template-columns: 1fr; gap: 10px; }
-  @media (min-width: 900px) { .pm-create-form { grid-template-columns: repeat(6, 1fr); align-items: center; } }
-  .pm-create-form input, .pm-create-form select {
-    border: 1px solid #e2e8f0; padding: 10px 12px; border-radius: 12px; font-size: 13px; min-height: 44px;
-  }
-  .pm-table-card { padding: 0; }
-  .pm-inline-form { display: inline-block; margin: 0 4px 4px 0; }
-  .pm-inline-form select, .pm-inline-form input {
-    border: 1px solid #e2e8f0; border-radius: 10px; padding: 6px 8px; font-size: 12px; min-width: 90px;
-  }
-  .pm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .pm-btn-sm { min-height: 32px; padding: 0 10px; font-size: 11px; }
-  .pm-badge { display: inline-flex; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
-  .pm-badge-on { background: #ecfdf5; color: #047857; }
-  .pm-badge-off { background: #fef2f2; color: #b91c1c; }
-  .pm-2fa-card { padding: 16px 18px; margin-bottom: 20px; border: 1px solid #c7d2fe; background: #eef2ff; }
-  .pm-2fa-label { display: block; font-size: 14px; font-weight: 700; color: #312e81; margin-bottom: 8px; }
-  .pm-2fa-input {
-    border: 1px solid #a5b4fc; padding: 10px 12px; border-radius: 12px; font-size: 18px; letter-spacing: 4px;
-    min-height: 44px; width: 100%; max-width: 240px; background: #fff;
-  }
-  .pm-2fa-input.pm-2fa-error { border-color: #dc2626; box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.15); }
-  .pm-2fa-hint { color: #4338ca; font-size: 12px; margin: 8px 0 0; max-width: 75ch; }
-  .pm-2fa-missing { color: #b91c1c; font-size: 12px; font-weight: 600; margin: 6px 0 0; }
-</style>
 <script src="/js/views/payment-admin-2fa.js"></script>
 `
 }) %>

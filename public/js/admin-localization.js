@@ -6,6 +6,15 @@
 (function () {
   'use strict';
 
+  // ইংরেজি ঘরের লেখা লুকোনো .en-mirror-এ — আগে ইনলাইন onInput ছিল, CSP তা চালাত না
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!el || !el.matches || !el.matches('[data-en-mirror]')) return;
+    var tr = el.closest('tr');
+    var mirror = tr && tr.querySelector('.en-mirror');
+    if (mirror) mirror.value = el.value;
+  });
+
   function prepImport(lang) {
     var textarea = document.getElementById('importTextarea');
     var target = document.getElementById(lang === 'bn' ? 'importJsonBn' : 'importJsonEn');

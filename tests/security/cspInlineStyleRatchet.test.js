@@ -72,7 +72,9 @@ const path = require('path');
 // 67   (এই কমিট) → profile/security.ejs পুনরুদ্ধারের সময় বাকি সাতটা
 //      শর্তনির্ভর ইনলাইন style ক্লাস-নামে সরানো হলো (রঙের বদলে ক্লাস
 //      টগল হয়), তাই ঘোষণাগুলো আর ইনলাইন থাকার দরকার নেই।
-const MAX_INLINE_STYLES = 67;
+// 45   (অ্যাডমিন রিডিজাইন ধাপ ৫) → অ্যাডমিনের বাকি পেজ ডিজাইন-সিস্টেমে; পেজের
+//      <style> ব্লক public/css/admin-pages.css-এ, style="" আর নেই।
+const MAX_INLINE_STYLES = 45;
 
 const ROOT = path.join(__dirname, '..', '..');
 const SCAN_DIRS = ['views', 'public'];
@@ -247,6 +249,15 @@ describe('CSP — রেন্ডার করা পেজে nonce সত্�
   };
 
   test('/ — সব <style> ব্লকের nonce হেডারের সাথে মেলে', () => check('/'));
-  test('/admin/features — JS template literal-এর ভেতরের ব্লকেও মেলে', () => check('/admin/features'));
-  test('/admin/users — user-detail-এর প্যাটার্নের পেজেও মেলে', () => check('/admin/users'));
+  // অ্যাডমিন রিডিজাইন (ধাপ ৫): অ্যাডমিন পেজে আর কোনো <style> ব্লকই নেই — সব স্টাইল
+  // public/css/admin-*.css ফাইলে। তাই template literal-এর ভেতরে nonce ভুল বসার
+  // ঝুঁকিটাই আর নেই; এখানে সেটাই যাচাই হয় (ব্লক ফিরে এলে লাল)।
+  const noStyleBlocks = async (url) => {
+    const res = await agent.get(url);
+    expect(res.status).toBe(200);
+    expect([...res.text.matchAll(/<style(\s[^>]*)?>/g)].length).toBe(0);
+    expect(res.text).not.toMatch(/\sstyle="/);
+  };
+  test('/admin/features — কোনো <style> ব্লক বা style="" নেই', () => noStyleBlocks('/admin/features'));
+  test('/admin/users — কোনো <style> ব্লক বা style="" নেই', () => noStyleBlocks('/admin/users'));
 });

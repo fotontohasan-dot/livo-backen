@@ -6,7 +6,7 @@
 function openMarkPaid(id, username) {
       document.getElementById('markPaidUsername').textContent = '@' + username;
       document.getElementById('markPaidForm').action = '/admin/leaderboard/contest/payouts/' + id + '/mark-paid';
-      document.getElementById('markPaidModal').classList.add('show');
+      window.AdminUI.open('markPaidModal');
     }
   
     // "Mark paid" বাটন — আগে ইউজারনেম ইনলাইন onclick-এর আর্গুমেন্ট হিসেবে
