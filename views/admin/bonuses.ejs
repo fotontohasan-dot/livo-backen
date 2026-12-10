@@ -1,53 +1,38 @@
-<%- include('./partials/admin-layout', { part: 'open', title: t('admin_title_bonuses'), active: 'bonuses', pageHeader: { phTitle: t('abo_title'), phSubtitle: t('abo_sub') } }) %>
-<style nonce="<%= cspNonce %>">
-  /* Inline style attributes migrated to classes (CSP style-src-attr
-     hardening). Every migrated declaration was proved cascade-equivalent:
-     see tools/cascade-check.js. */
-  .dz19-1 { margin-bottom: 14px; }
-  .dz19-2 { color: #f59e0b; }
-  .dz19-3 { color: #10b981; }
-  .dz19-4 { color: #dc2626; }
-  .dz19-5 { padding: 16px; margin-bottom: 16px; }
-  .dz19-6 { font-weight: 800; color: var(--text-main); font-size: 13px; margin-bottom: 12px; }
-  .dz19-7 { display: grid; grid-template-columns: 1fr; gap: 10px; }
-  .dz19-8 { overflow-x: auto; }
-  .dz19-9 { text-align: right; }
-  .dz19-10 { font-weight: 700; }
-  </style>
+<%- include('./partials/admin-layout', { pageId: 'bonuses', part: 'open', title: t('admin_title_bonuses'), active: 'bonuses', pageHeader: { phTitle: t('abo_title'), phSubtitle: t('abo_sub') } }) %>
   
     
     
       
       
 
-      <div class="grid grid-4 dz19-1">
-        <div class="stat-card"><div class="stat-label"><%= t('admin_status_active') %></div><div class="stat-number dz19-2"><%= stats.active || 0 %></div></div>
-        <div class="stat-card"><div class="stat-label"><%= t('admin_status_completed') %></div><div class="stat-number dz19-3"><%= stats.completed || 0 %></div></div>
-        <div class="stat-card"><div class="stat-label"><%= t('admin_btn_cancel') %></div><div class="stat-number dz19-4"><%= stats.cancelled || 0 %></div></div>
-        <div class="stat-card"><div class="stat-label"><%= t('admin_stat_active_bonus_amount') %></div><div class="stat-number"><%= stats.total_active_amount || 0 %></div></div>
+      <div class="u-grid u-grid--kpi dz19-1">
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('admin_status_active') %></div><div class="ui-kpi__value ui-kpi__value--sm dz19-2"><%= stats.active || 0 %></div></div>
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('admin_status_completed') %></div><div class="ui-kpi__value ui-kpi__value--sm dz19-3"><%= stats.completed || 0 %></div></div>
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('admin_btn_cancel') %></div><div class="ui-kpi__value ui-kpi__value--sm dz19-4"><%= stats.cancelled || 0 %></div></div>
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('admin_stat_active_bonus_amount') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= stats.total_active_amount || 0 %></div></div>
       </div>
 
-      <div class="admin-card dz19-5">
+      <div class="ui-card dz19-5">
         <div class="dz19-6"><i class="fas fa-gift dz19-2"></i> <%= t('admin_bonus_grant_heading') %></div>
         <form class="dz19-7" method="POST" action="/admin/bonuses/add">
-          <input class="input" type="text" name="username" placeholder="<%= t('admin_col_username') %>" required>
-          <select class="select" name="bonus_type" required>
+          <input class="ui-input" type="text" name="username" placeholder="<%= t('admin_col_username') %>" required>
+          <select class="ui-select" name="bonus_type" required>
             <option value="deposit"><%= t('admin_bonus_type_deposit') %></option>
             <option value="signup"><%= t('admin_bonus_type_signup') %></option>
             <option value="referral"><%= t('admin_bonus_type_referral') %></option>
             <option value="special"><%= t('admin_bonus_type_special') %></option>
           </select>
-          <input class="input" type="number" name="bonus_amount" placeholder="<%= t('admin_field_bonus_amount_coins') %>" required>
-          <input class="input" type="number" name="sports_required" placeholder="<%= t('admin_field_sports_turnover_req') %>">
-          <input class="input" type="number" name="casino_required" placeholder="<%= t('admin_field_casino_turnover_req') %>">
-          <button type="submit" class="btn btn-primary"><i class="fas fa-plus"></i> <%= t('admin_bonus_grant_btn') %></button>
+          <input class="ui-input" type="number" name="bonus_amount" placeholder="<%= t('admin_field_bonus_amount_coins') %>" required>
+          <input class="ui-input" type="number" name="sports_required" placeholder="<%= t('admin_field_sports_turnover_req') %>">
+          <input class="ui-input" type="number" name="casino_required" placeholder="<%= t('admin_field_casino_turnover_req') %>">
+          <button type="submit" class="ui-btn ui-btn--primary"><i class="fas fa-plus"></i> <%= t('admin_bonus_grant_btn') %></button>
         </form>
       </div>
 
-      <div class="admin-card">
-        <div class="admin-card-header"><%= t('admin_bonus_all') %></div>
+      <div class="ui-card">
+        <div class="ui-card__head"><%= t('admin_bonus_all') %></div>
         <div class="dz19-8">
-          <table class="admin-table">
+          <table class="ui-table ui-table--cards">
             <thead><tr><th><%= t('admin_col_user') %></th><th><%= t('admin_col_type') %></th><th><%= t('admin_col_amount') %></th><th><%= t('admin_col_turnover_sports_casino') %></th><th><%= t('admin_col_status') %></th><th><%= t('admin_col_date') %></th><th class="dz19-9"><%= t('admin_col_action') %></th></tr></thead>
             <tbody>
               <% if (bonuses && bonuses.length > 0) { %>
@@ -58,22 +43,22 @@
                     <td><%= b.bonus_amount %></td>
                     <td><%= b.sports_done || 0 %>/<%= b.sports_required || 0 %> · <%= b.casino_done || 0 %>/<%= b.casino_required || 0 %></td>
                     <td>
-                      <% if (b.status === 'active') { %><span class="badge badge-amber"><%= t('admin_status_active') %></span>
-                      <% } else if (b.status === 'completed') { %><span class="badge badge-green"><%= t('admin_status_completed') %></span>
-                      <% } else { %><span class="badge badge-red"><%= t('admin_btn_cancel') %></span><% } %>
+                      <% if (b.status === 'active') { %><span class="ui-badge ui-badge--warning"><%= t('admin_status_active') %></span>
+                      <% } else if (b.status === 'completed') { %><span class="ui-badge ui-badge--success"><%= t('admin_status_completed') %></span>
+                      <% } else { %><span class="ui-badge ui-badge--danger"><%= t('admin_btn_cancel') %></span><% } %>
                     </td>
-                    <td><%= b.created_at ? new Date(b.created_at).toLocaleDateString('bn-BD') : '—' %></td>
+                    <td><%= b.created_at ? new Date(b.created_at).toLocaleDateString((locals.lang === 'en' ? 'en-GB' : 'bn-BD')) : '—' %></td>
                     <td class="dz19-9">
                       <% if (b.status === 'active') { %>
                         <form method="POST" action="/admin/bonuses/<%= b.id %>/cancel" data-confirm="<%= t('abo_cancel_confirm') %>">
-                          <button class="btn btn-sm btn-red" type="submit"><%= t('admin_btn_cancel') %></button>
+                          <button class="ui-btn ui-btn--sm ui-btn--soft-danger" type="submit"><%= t('admin_btn_cancel') %></button>
                         </form>
                       <% } %>
                     </td>
                   </tr>
                 <% }) %>
               <% } else { %>
-                <tr><td colspan="7"><div class="empty-state"><%= t('admin_empty_bonuses') %></div></td></tr>
+                <tr><td colspan="7"><div class="ui-empty"><%= t('admin_empty_bonuses') %></div></td></tr>
               <% } %>
             </tbody>
           </table>

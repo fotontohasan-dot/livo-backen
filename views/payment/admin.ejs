@@ -1,76 +1,112 @@
-<%- include('../admin/partials/admin-layout', { part: 'open', title: t('payadm_title'), active: 'payments', pageHeader: { phTitle: t("payadm_page_title"), phSubtitle: t("payadm_page_sub") } }) %>
-<style nonce="<%= cspNonce %>">
-  /* Inline style attributes migrated to classes (CSP style-src-attr
-     hardening). Every migrated declaration was proved cascade-equivalent:
-     see tools/cascade-check.js. */
-  .dz91-1 { display: flex; justify-content: flex-end; margin-bottom: 14px; }
-  .dz91-2 { align-items: center; gap: 10px; margin-bottom: 14px; background: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.25); border-radius: 12px; padding: 10px 14px; }
-  .dz91-3 { font-size: 12px; font-weight: 700; color: #f59e0b; }
-  .dz91-4 { margin-left: auto; }
-  .dz91-5 { overflow-x: auto; }
-  .dz91-6 { text-align: right; }
-    .pay-tabs { display: flex; gap: 4px; border-bottom: 1px solid rgba(255,255,255,0.08); margin-bottom: 16px; }
-    .pay-tab-btn {
-      background: none; border: none; color: #94a3b8; font-size: 13px; font-weight: 700;
-      padding: 10px 16px; cursor: pointer; border-bottom: 2px solid transparent; display: flex; align-items: center; gap: 6px;
-    }
-    .pay-tab-btn.active { color: #f59e0b; border-bottom-color: #f59e0b; }
-    .pay-panel { display: none; }
-    .pay-panel.active { display: block; }
-    .pending-strip { background: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.25); border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-size: 12px; color: #f59e0b; font-weight: 700; }
-  </style>
-  
-    
-    
-      
-      
+<%#
+  views/payment/admin.ejs — পেমেন্ট অনুমোদন (সবচেয়ে বেশি ব্যবহৃত পেজ)।
+  ট্যাব (ডিপোজিট · উত্তোলন) লেআউট বসায়; এই পেজ শুধু চলতি ট্যাবের অনুরোধ দেখায়।
 
-      <div class="dz91-1">
-        <a href="/payment/admin/summary" class="btn"><i class="fas fa-chart-bar"></i> <%= t('payadm_history_link') %></a>
+  প্রতিটা অনুরোধ একটা কার্ডে: ইউজারের নাম ও ছবি, পরিমাণ (বড় অক্ষরে), মেথডের লোগো,
+  TrxID (এক চাপে কপি), সময় ("৩ মিনিট আগে")। কার্ডেই "অনুমোদন" (সবুজ) আর "বাতিল"
+  (লাল) — অনুমোদনের আগে মডালে ইউজার আর পরিমাণ, বাতিল করলে কারণ লেখার ঘর।
+  একসাথে কয়েকটা বেছে অনুমোদন — নিশ্চিতকরণে মোট পরিমাণ। নতুন অনুরোধ পেজ রিফ্রেশ
+  ছাড়াই উপরে যোগ হয় (public/js/payment-admin.js)।
+-%>
+<%
+  const ui = adminUi;
+  const tab = locals.tab === 'withdraw' ? 'withdraw' : 'deposit';
+  const dir = tab === 'withdraw' ? 'out' : 'in';
+  const reqs = locals.requests || [];
+  const pend = reqs.filter(function (r) { return r.status === 'pending'; });
+  const pendingTotal = pend.reduce(function (a, r) { return a + (Number(r.amount) || 0); }, 0);
+  const LOGO = { bkash: '/images/bkash.png', nagad: '/images/nagad.png', rocket: '/images/rocket.png', upay: '/images/upay.png', crypto: '/images/usdt.png', usdt: '/images/usdt.png' };
+  const NAME = { bkash: 'bKash', nagad: 'Nagad', rocket: 'Rocket', upay: 'Upay', bank: t('apay_method_bank'), crypto: 'USDT' };
+  const can = (k) => (typeof adminCan === 'function' ? adminCan(k) : true);
+-%>
+<%- include('../admin/partials/admin-layout', { part: 'open', title: t('anav_payment_approval'), active: tab === 'withdraw' ? 'payments-withdraw' : 'payments',
+      pageHeader: { phActions: can('reports_view') ? [{ btnLabel: t('anav_finance_reports'), btnVariant: 'secondary', btnIcon: 'fa-chart-pie', btnHref: '/payment/admin/summary' }] : null } }) %>
+
+<script type="application/json" id="apay-config"><%- jsonScriptSafe({
+  tab: tab, dir: dir, csrf: locals.csrfToken || '',
+  logos: LOGO, names: NAME,
+  i18n: {
+    approve_title: t('apay_approve_title'), approve_msg: t('apay_approve_msg'), approve: t('apay_approve'),
+    reject_title: t('apay_reject_title'), reject_msg: t('apay_reject_msg'), reject: t('apay_reject'),
+    reason: t('apay_reason'), reason_ph: t('apay_reason_ph'),
+    user: t('aui_confirm_user'), amount: t('aui_confirm_amount'), method: t('apay_method'), trx: 'TrxID',
+    bulk_approve_title: t('apay_bulk_approve_title'), bulk_reject_title: t('apay_bulk_reject_title'),
+    bulk_msg: t('apay_bulk_msg'), count: t('apay_bulk_count'), total: t('apay_bulk_total'),
+    bulk_done: t('apay_bulk_done'), network: t('apay_network_error'), new_one: t('apay_new_request'),
+    copy: t('aui_copy_trx'), pending: t('aui_status_pending'), account: t('apay_account'), view_user: t('apay_view_user')
+  }
+}) %></script>
+
+<section class="u-grid u-grid--kpi u-mb-5" aria-label="<%= t('apay_summary') %>">
+  <%- include('../admin/partials/ui/kpi-card', { kpiLabel: t('apay_pending_here'), kpiValue: pend.length, kpiFormat: 'int', kpiSub: null, kpiIcon: 'fa-hourglass-half', kpiIconTone: 'gold', kpiDelta: null, kpiSpark: null, kpiHero: true, kpiHref: null, kpiDeltaInvert: false }) %>
+  <%- include('../admin/partials/ui/kpi-card', { kpiLabel: t('apay_pending_amount'), kpiValue: pendingTotal, kpiFormat: 'money', kpiSub: null, kpiIcon: tab === 'withdraw' ? 'fa-arrow-up' : 'fa-arrow-down', kpiIconTone: tab === 'withdraw' ? 'danger' : 'success', kpiDelta: null, kpiSpark: null, kpiHero: false, kpiHref: null, kpiDeltaInvert: false }) %>
+  <%- include('../admin/partials/ui/kpi-card', { kpiLabel: t('anav_tab_deposits'), kpiValue: (locals.pending || {}).deposit || 0, kpiFormat: 'int', kpiSub: t('apay_waiting'), kpiIcon: 'fa-arrow-down', kpiIconTone: 'success', kpiDelta: null, kpiSpark: null, kpiHero: false, kpiHref: '/payment/admin/payments?tab=deposit', kpiDeltaInvert: false }) %>
+  <%- include('../admin/partials/ui/kpi-card', { kpiLabel: t('anav_tab_withdrawals'), kpiValue: (locals.pending || {}).withdraw || 0, kpiFormat: 'int', kpiSub: t('apay_waiting'), kpiIcon: 'fa-arrow-up', kpiIconTone: 'danger', kpiDelta: null, kpiSpark: null, kpiHero: false, kpiHref: '/payment/admin/payments?tab=withdraw', kpiDeltaInvert: false }) %>
+</section>
+
+<div class="ui-filterbar apay-filter" role="search">
+  <div class="ui-filterbar__search">
+    <label class="sr-only" for="apay-q"><%= t('apay_search') %></label>
+    <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+    <input class="ui-input" type="search" id="apay-q" placeholder="<%= t('apay_search') %>" autocomplete="off">
+  </div>
+  <div class="ui-filterbar__chips" role="group" aria-label="<%= t('aui_status_filter') %>">
+    <button type="button" class="ui-chip is-active" data-apay-filter="pending" aria-pressed="true"><span><%= t('aui_status_pending') %></span><span class="ui-chip__count" id="apay-count-pending"><%= pend.length %></span></button>
+    <button type="button" class="ui-chip" data-apay-filter="approved" aria-pressed="false"><span><%= t('aui_status_approved') %></span></button>
+    <button type="button" class="ui-chip" data-apay-filter="rejected" aria-pressed="false"><span><%= t('aui_status_rejected') %></span></button>
+    <button type="button" class="ui-chip" data-apay-filter="" aria-pressed="false"><span><%= t('aui_all') %></span></button>
+  </div>
+</div>
+
+<div class="apay-grid" id="apay-list" aria-live="polite">
+  <% reqs.forEach(function (r) {
+       const m = String(r.method || '').toLowerCase();
+       const isPending = r.status === 'pending'; -%>
+  <article class="ui-card apay-card<%= isPending ? ' is-pending' : '' %>" data-pr-id="<%= r.id %>" data-status="<%= r.status %>" data-amount="<%= Number(r.amount) || 0 %>" data-user="<%= r.username %>" data-search="<%= (r.username + ' ' + (r.transaction_id || '') + ' ' + (r.account_number || '') + ' ' + m).toLowerCase() %>"<% if (!isPending) { %> hidden<% } %>>
+    <header class="apay-card__head">
+      <% if (isPending && (can('payments_approve') || can('payments_reject'))) { %><label class="apay-card__check"><input type="checkbox" data-apay-select="<%= r.id %>" aria-label="<%= t('apay_select').replace('{user}', r.username) %>"></label><% } %>
+      <span class="ui-avatar" aria-hidden="true"><% if (r.avatar && /^\/|^https:\/\/res\.cloudinary\.com\//.test(r.avatar)) { %><img src="<%= r.avatar %>" alt="" loading="lazy"><% } else { %><%= ui.initials(r.username) %><% } %></span>
+      <div class="u-grow">
+        <a class="apay-card__user" href="/admin/users/<%= r.user_id %>"><%= r.username %></a>
+        <div class="u-small u-text-2"><time datetime="<%= ui.isoTime(r.created_at) %>" data-reltime><%= ui.relTime(r.created_at, t) %></time> · #<%= r.id %></div>
       </div>
+      <%- include('../admin/partials/ui/badge', { badgeStatus: r.status, badgeLabel: null, badgeTone: null, badgeSize: 'sm', badgeIcon: null }) %>
+    </header>
+    <div class="apay-card__amount"><%- ui.moneyHtml(r.amount, dir, 'ui-money--lg') %></div>
+    <dl class="apay-card__meta">
+      <div><dt><%= t('apay_method') %></dt><dd class="u-row"><% if (LOGO[m]) { %><img class="apay-logo" src="<%= LOGO[m] %>" alt="" width="20" height="20"><% } else { %><i class="fas fa-building-columns u-text-2" aria-hidden="true"></i><% } %><span><%= NAME[m] || r.method || '—' %></span></dd></div>
+      <div><dt>TrxID</dt><dd><%- include('../admin/partials/ui/trx', { trxValue: r.transaction_id || null }) %></dd></div>
+      <% if (r.account_number) { %><div><dt><%= t('apay_account') %></dt><dd class="u-mono"><%= r.account_number %></dd></div><% } %>
+    </dl>
+    <% if (isPending) { -%>
+    <footer class="apay-card__actions">
+      <form method="POST" action="/payment/admin/approve/<%= r.id %>" data-apay-approve>
+        <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+        <button type="submit" class="ui-btn ui-btn--success ui-btn--lg ui-btn--block"><i class="fas fa-check" aria-hidden="true"></i><span><%= t('apay_approve') %></span></button>
+      </form>
+      <form method="POST" action="/payment/admin/reject/<%= r.id %>" data-apay-reject>
+        <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+        <input type="hidden" name="reason" value="">
+        <button type="submit" class="ui-btn ui-btn--soft-danger ui-btn--lg ui-btn--block"><i class="fas fa-xmark" aria-hidden="true"></i><span><%= t('apay_reject') %></span></button>
+      </form>
+    </footer>
+    <% } -%>
+  </article>
+  <% }) -%>
+</div>
+<div id="apay-empty"<% if (pend.length) { %> hidden<% } %>>
+  <%- include('../admin/partials/ui/empty-state', { emptyIcon: 'fa-circle-check', emptyTitle: t('apay_empty_title'), emptyText: t('apay_empty_text'), emptyTone: 'success' }) %>
+</div>
 
-      <div id="paymentBulkBar" class="hidden dz91-2">
-        <span class="dz91-3"><span id="paymentBulkCount">0</span><%= t('adm_count_suffix') %> <%= t('adb_requests_unit') %> <%= t('adm_selected_suffix') %></span>
-        <button type="button" data-pay-bulk="approve" class="btn btn-sm btn-green dz91-4"><i class="fas fa-check"></i> <%= t('payadm_bulk_approve') %></button>
-        <button type="button" data-pay-bulk="reject" class="btn btn-sm btn-red"><i class="fas fa-xmark"></i> <%= t('payadm_bulk_reject') %></button>
-        <button type="button" data-pay-clear class="btn btn-sm"><%= t('dep_reject') %></button>
-      </div>
+<%# একসাথে কয়েকটা বেছে অনুমোদন/বাতিল — নির্বাচন করলে নিচে ভেসে ওঠে %>
+<div class="apay-bulk" id="apay-bulk" hidden role="region" aria-label="<%= t('apay_bulk_label') %>">
+  <div class="apay-bulk__info"><strong id="apay-bulk-count">0</strong> <span><%= t('apay_bulk_selected') %></span> · <span id="apay-bulk-total" class="u-num">৳0</span></div>
+  <div class="u-row">
+    <button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-apay-bulk="clear"><%= t('apay_bulk_clear') %></button>
+    <% if (can('payments_reject')) { %><button type="button" class="ui-btn ui-btn--soft-danger ui-btn--sm" data-apay-bulk="reject"><i class="fas fa-xmark" aria-hidden="true"></i><span><%= t('apay_reject') %></span></button><% } %>
+    <% if (can('payments_approve')) { %><button type="button" class="ui-btn ui-btn--success ui-btn--sm" data-apay-bulk="approve"><i class="fas fa-check" aria-hidden="true"></i><span><%= t('apay_approve') %></span></button><% } %>
+  </div>
+</div>
 
-      <div class="pay-tabs">
-        <button class="pay-tab-btn active" data-pay-tab="0"><i class="fas fa-arrow-down"></i> <%= t('psum_col_deposit') %> <span id="depositCount" class="badge badge-amber"></span></button>
-        <button class="pay-tab-btn" data-pay-tab="1"><i class="fas fa-arrow-up"></i> <%= t('psum_col_withdraw') %> <span id="withdrawCount" class="badge badge-amber"></span></button>
-      </div>
-
-      <!-- Deposits -->
-      <div class="pay-panel active" id="pay-tab-0">
-        <div id="depositPendingStrip"></div>
-        <div class="admin-card">
-          <div class="admin-card-header"><%= t('payadm_deposit_requests') %></div>
-          <div class="dz91-5">
-            <table class="admin-table" id="depositTable">
-              <thead><tr><th><input type="checkbox" class="pay-select-all" data-table="depositTable" ></th><th><%= t('psum_col_user') %></th><th><%= t('payadm_col_method') %></th><th><%= t('dep_col_amount') %></th><th>TrxID</th><th><%= t('payadm_col_number') %></th><th><%= t('psum_col_date') %></th><th><%= t('dep_col_status') %></th><th class="dz91-6"><%= t('dep_col_action') %></th></tr></thead>
-              <tbody></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- Withdrawals -->
-      <div class="pay-panel" id="pay-tab-1">
-        <div id="withdrawPendingStrip"></div>
-        <div class="admin-card">
-          <div class="admin-card-header"><%= t('payadm_withdraw_requests') %></div>
-          <div class="dz91-5">
-            <table class="admin-table" id="withdrawTable">
-              <thead><tr><th><input type="checkbox" class="pay-select-all" data-table="withdrawTable" ></th><th><%= t('psum_col_user') %></th><th><%= t('payadm_col_method') %></th><th><%= t('dep_col_amount') %></th><th>TrxID</th><th><%= t('payadm_col_number') %></th><th><%= t('psum_col_date') %></th><th><%= t('dep_col_status') %></th><th class="dz91-6"><%= t('dep_col_action') %></th></tr></thead>
-              <tbody></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    
-  
-
-  <script type="application/json" id="paymentRequests"><%- jsonScriptSafe(requests || []) %></script>
-  <script src="/js/payment-admin.js"></script>
+<script src="/js/payment-admin.js"></script>
 <%- include('../admin/partials/admin-layout', { part: 'close' }) %>

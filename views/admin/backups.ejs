@@ -1,9 +1,3 @@
-<style nonce="<%= cspNonce %>">
-  /* Runtime-generated markup: these inline styles live in JS strings, so
-     cascade-check cannot see them. Migrated only where no rule in the site
-     CSS can set the same longhand on this tag/class at all. */
-  .js1.js1.js1 { display: inline; }
-</style>
 <%
 function escapeHtml(str) {
   return String(str == null ? '' : str)
@@ -23,128 +17,127 @@ function fmtSize(bytes) {
   return n.toFixed(1) + ' ' + units[i];
 }
 function typeLabel(kind) {
-  return t === 'database' ? '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-blue-100 text-blue-700">Database</span>'
-    : t === 'uploads' ? '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-purple-100 text-purple-700">Uploads</span>'
-    : '<span class="px-2.5 py-1 text-xs font-bold rounded-full bg-amber-100 text-amber-700">Config</span>';
+  return t === 'database' ? '<span class="ui-badge ui-badge--brand">' + t('ap5_database') + '</span>'
+    : t === 'uploads' ? '<span class="ui-badge ui-badge--info">' + t('ap5_uploads') + '</span>'
+    : '<span class="ui-badge ui-badge--warning">' + t('ap5_config') + '</span>';
 }
 function row(b) {
   const statusBadge = b.status === 'completed'
-    ? '<span class="text-emerald-600 text-xs font-semibold"><i class="fas fa-check-circle"></i> Completed</span>'
-    : '<span class="text-red-600 text-xs font-semibold" title="' + escapeHtml(b.error_message || '') + '"><i class="fas fa-triangle-exclamation"></i> Failed</span>';
+    ? '<span class="u-success text-xs font-semibold"><i class="fas fa-check-circle"></i> ' + t('ap5_completed') + '</span>'
+    : '<span class="u-danger text-xs font-semibold" title="' + escapeHtml(b.error_message || '') + '"><i class="fas fa-triangle-exclamation"></i> ' + t('ap5_failed') + '</span>';
   const actions = b.status === 'completed' ? (
     '<div class="flex gap-2 justify-end flex-wrap">' +
-      '<a href="/admin/backups/' + b.id + '/download" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200">Download</a>' +
+      '<a href="/admin/backups/' + b.id + '/download" class="ui-btn ui-btn--secondary ui-btn--sm">' + t('ap5_download') + '</a>' +
       '<form class="js1" method="POST" action="/admin/backups/' + b.id + '/restore" data-confirm="' + t("abk_restore_confirm") + ' (' + escapeHtml(b.type) + ')।">' +
-        '<button type="submit" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100">Restore</button>' +
+        '<button type="submit" class="ui-btn ui-btn--soft-brand ui-btn--sm">' + t('ap5_restore') + '</button>' +
       '</form>' +
       '<form class="js1" method="POST" action="/admin/backups/' + b.id + '/delete" data-confirm="' + t("abk_delete_confirm") + '">' +
-        '<button type="submit" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-red-50 text-red-600 hover:bg-red-100">Delete</button>' +
+        '<button type="submit" class="ui-btn ui-btn--soft-danger ui-btn--sm">' + t('ap5_delete') + '</button>' +
       '</form>' +
     '</div>'
   ) : (
     '<form class="js1" method="POST" action="/admin/backups/' + b.id + '/delete" data-confirm="' + t("abk_delete_short") + '">' +
-      '<button type="submit" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-red-50 text-red-600 hover:bg-red-100">Delete</button>' +
+      '<button type="submit" class="ui-btn ui-btn--soft-danger ui-btn--sm">' + t('ap5_delete') + '</button>' +
     '</form>'
   );
-  return '<tr class="border-b border-slate-100 align-top">' +
-    '<td class="px-6 py-4">' + typeLabel(b.type) + '</td>' +
-    '<td class="px-6 py-4 text-sm font-mono text-slate-600">' + escapeHtml(b.filename) + '</td>' +
-    '<td class="px-6 py-4 text-sm text-slate-600">' + fmtSize(b.size_bytes) + '</td>' +
-    '<td class="px-6 py-4 text-xs">' +
-      (b.encrypted ? '<span class="text-emerald-600"><i class="fas fa-lock"></i> Encrypted</span>' : '<span class="text-slate-500"><i class="fas fa-lock-open"></i> Unencrypted</span>') +
-      '<br>' + (b.compressed ? '<span class="text-slate-500">Compressed</span>' : '') +
+  return '<tr class="align-top">' +
+    '<td class="">' + typeLabel(b.type) + '</td>' +
+    '<td class="font-mono is-muted u-mono">' + escapeHtml(b.filename) + '</td>' +
+    '<td class="is-muted">' + fmtSize(b.size_bytes) + '</td>' +
+    '<td class="">' +
+      (b.encrypted ? '<span class="u-success"><i class="fas fa-lock"></i> ' + t('ap5_encrypted') + '</span>' : '<span class="u-text-2"><i class="fas fa-lock-open"></i> ' + t('ap5_unencrypted') + '</span>') +
+      '<br>' + (b.compressed ? '<span class="u-text-2">' + t('ap5_compressed') + '</span>' : '') +
     '</td>' +
-    '<td class="px-6 py-4 text-xs text-slate-500 capitalize">' + escapeHtml(b.source) + '</td>' +
-    '<td class="px-6 py-4">' + statusBadge + '</td>' +
-    '<td class="px-6 py-4 text-xs text-slate-500">' + fmtDate(b.created_at) + (b.restored_at ? '<div class="text-emerald-600 mt-1">✓ Restored: ' + fmtDate(b.restored_at) + '</div>' : '') + '</td>' +
-    '<td class="px-6 py-4 text-right">' + actions + '</td>' +
+    '<td class="capitalize is-muted">' + escapeHtml(b.source) + '</td>' +
+    '<td class="">' + statusBadge + '</td>' +
+    '<td class="is-muted">' + fmtDate(b.created_at) + (b.restored_at ? '<div class="u-success mt-1">' + t('ap5_restored') + ' ' + fmtDate(b.restored_at) + '</div>' : '') + '</td>' +
+    '<td class="text-right is-right">' + actions + '</td>' +
   '</tr>';
 }
-const rows = (backups || []).map(row).join('') || '<tr><td colspan="8" class="px-6 py-10 text-center text-slate-500">' + t("abk_no_backups") + '</td></tr>';
+const rows = (backups || []).map(row).join('') || '<tr><td colspan="8" class="text-center is-center is-muted">' + t("abk_no_backups") + '</td></tr>';
 %>
-<%- include('partials/admin-layout', {
-    title: 'Backup & Restore',
+<%- include('partials/admin-layout', { pageId: 'backups',
+    title: t('ap5_backup_restore'),
     active: 'backups',
     body: `
 <div class="max-w-7xl mx-auto">
     <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
         <div>
-            <h1 class="text-2xl font-semibold text-slate-900">Backup &amp; Restore System</h1>
-            <p class="text-slate-500 mt-1 text-sm">${t('abk_subtitle')}</p>
+            <p class="u-text-2 mt-1 text-sm">${t('abk_subtitle')}</p>
         </div>
-        ${!encryptionEnabled ? '<span class="px-4 py-2 bg-amber-50 text-amber-700 rounded-2xl text-sm font-semibold"><i class="fas fa-triangle-exclamation"></i> ' + t("abk_no_enc_key") + '</span>' : '<span class="px-4 py-2 bg-emerald-50 text-emerald-700 rounded-2xl text-sm font-semibold"><i class="fas fa-lock"></i> ' + t("abk_enc_on") + '</span>'}
+        ${!encryptionEnabled ? '<span class="px-4 py-2 u-bg-warning-soft u-warning u-r-card text-sm font-semibold"><i class="fas fa-triangle-exclamation"></i> ' + t("abk_no_enc_key") + '</span>' : '<span class="px-4 py-2 u-bg-success-soft u-success u-r-card text-sm font-semibold"><i class="fas fa-lock"></i> ' + t("abk_enc_on") + '</span>'}
     </div>
 
-    ${created ? '<div class="mb-4 px-4 py-3 bg-emerald-50 text-emerald-700 rounded-2xl text-sm font-medium">✅ ' + escapeHtml(created) + ' ' + t("abk_created_suffix") + '</div>' : ''}
+    ${created ? '<div class="mb-4 px-4 py-3 u-bg-success-soft u-success u-r-card text-sm font-medium">✅ ' + escapeHtml(created) + ' ' + t("abk_created_suffix") + '</div>' : ''}
     ${restored ? (locals.skipped
       // আংশিক রিস্টোর কখনো সবুজ "সম্পন্ন" ব্যানারে দেখানো হয় না — সারি বাদ পড়লে সেটা
       // স্পষ্টভাবে সতর্কতা হিসেবে দেখাতে হবে, নাহলে অ্যাডমিন ডেটা-হারানো টের পায় না।
-      ? '<div class="mb-4 px-4 py-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl text-sm font-medium">⚠️ ' + escapeHtml(restored) + ' ' + t("abk_restore_partial_a") + ' ' + escapeHtml(locals.skipped) + ' ' + t("abk_restore_partial_b") + '</div>'
-      : '<div class="mb-4 px-4 py-3 bg-blue-50 text-blue-700 rounded-2xl text-sm font-medium">✅ ' + escapeHtml(restored) + ' ' + t("abk_restore_done") + '</div>') : ''}
-    ${error ? '<div class="mb-4 px-4 py-3 bg-red-50 text-red-700 rounded-2xl text-sm font-medium">❌ ' + escapeHtml(error) + '</div>' : ''}
+      ? '<div class="ui-alert ui-alert--warning mb-4">⚠️ ' + escapeHtml(restored) + ' ' + t("abk_restore_partial_a") + ' ' + escapeHtml(locals.skipped) + ' ' + t("abk_restore_partial_b") + '</div>'
+      : '<div class="mb-4 px-4 py-3 u-bg-brand-soft u-brand u-r-card text-sm font-medium">✅ ' + escapeHtml(restored) + ' ' + t("abk_restore_done") + '</div>') : ''}
+    ${error ? '<div class="mb-4 px-4 py-3 u-bg-danger-soft u-danger u-r-card text-sm font-medium">❌ ' + escapeHtml(error) + '</div>' : ''}
 
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <form method="POST" action="/admin/backups/create">
             <input type="hidden" name="type" value="database">
-            <button type="submit" class="w-full text-left bg-white p-5 rounded-3xl border border-slate-100 shadow-sm hover:shadow-md transition">
-                <i class="fas fa-database text-blue-600 text-xl"></i>
-                <p class="font-semibold text-slate-900 mt-2">Database Backup</p>
-                <p class="text-xs text-slate-500 mt-1">${t('abk_manual_db')}</p>
+            <button type="submit" class="ui-btn ui-btn--secondary text-left ui-btn--block">
+                <i class="fas fa-database u-brand text-xl"></i>
+                <p class="font-semibold u-text-1 mt-2">${t('ap5_database_backup')}</p>
+                <p class="text-xs u-text-2 mt-1">${t('abk_manual_db')}</p>
             </button>
         </form>
         <form method="POST" action="/admin/backups/create">
             <input type="hidden" name="type" value="uploads">
-            <button type="submit" class="w-full text-left bg-white p-5 rounded-3xl border border-slate-100 shadow-sm hover:shadow-md transition">
-                <i class="fas fa-folder text-purple-600 text-xl"></i>
-                <p class="font-semibold text-slate-900 mt-2">Uploads Backup</p>
-                <p class="text-xs text-slate-500 mt-1">${t('abk_uploads')}</p>
+            <button type="submit" class="ui-btn ui-btn--secondary text-left ui-btn--block">
+                <i class="fas fa-folder u-info text-xl"></i>
+                <p class="font-semibold u-text-1 mt-2">${t('ap5_uploads_backup')}</p>
+                <p class="text-xs u-text-2 mt-1">${t('abk_uploads')}</p>
             </button>
         </form>
         <form method="POST" action="/admin/backups/create">
             <input type="hidden" name="type" value="config">
-            <button type="submit" class="w-full text-left bg-white p-5 rounded-3xl border border-slate-100 shadow-sm hover:shadow-md transition">
-                <i class="fas fa-gear text-amber-600 text-xl"></i>
-                <p class="font-semibold text-slate-900 mt-2">Config Backup</p>
-                <p class="text-xs text-slate-500 mt-1">${t('abk_config')}</p>
+            <button type="submit" class="ui-btn ui-btn--secondary text-left ui-btn--block">
+                <i class="fas fa-gear u-warning text-xl"></i>
+                <p class="font-semibold u-text-1 mt-2">${t('ap5_config_backup')}</p>
+                <p class="text-xs u-text-2 mt-1">${t('abk_config')}</p>
             </button>
         </form>
         <form method="POST" action="/admin/backups/create">
             <input type="hidden" name="type" value="all">
-            <button type="submit" class="w-full text-left bg-blue-600 text-white p-5 rounded-3xl shadow-sm hover:bg-blue-700 transition">
+            <button type="submit" class="ui-btn ui-btn--primary text-left ui-btn--block">
                 <i class="fas fa-shield-halved text-xl"></i>
-                <p class="font-semibold mt-2">Full Backup</p>
-                <p class="text-xs text-blue-100 mt-1">${t('abk_all_three')}</p>
+                <p class="font-semibold mt-2">${t('ap5_full_backup')}</p>
+                <p class="text-xs u-brand mt-1">${t('abk_all_three')}</p>
             </button>
         </form>
     </div>
 
     <div class="flex gap-2 mb-4">
-        <a href="/admin/backups" class="px-4 py-2 rounded-xl text-sm font-medium ${!filterType ? 'bg-slate-900 text-white' : 'bg-white border text-slate-600'}">${t('adm_all')}</a>
-        <a href="/admin/backups?type=database" class="px-4 py-2 rounded-xl text-sm font-medium ${filterType === 'database' ? 'bg-slate-900 text-white' : 'bg-white border text-slate-600'}">Database</a>
-        <a href="/admin/backups?type=uploads" class="px-4 py-2 rounded-xl text-sm font-medium ${filterType === 'uploads' ? 'bg-slate-900 text-white' : 'bg-white border text-slate-600'}">Uploads</a>
-        <a href="/admin/backups?type=config" class="px-4 py-2 rounded-xl text-sm font-medium ${filterType === 'config' ? 'bg-slate-900 text-white' : 'bg-white border text-slate-600'}">Config</a>
+        <a href="/admin/backups" class="px-4 py-2 u-r-ctl text-sm font-medium ${!filterType ? 'u-bg-elevated u-text-1' : 'u-bg-card border u-text-2'}">${t('adm_all')}</a>
+        <a href="/admin/backups?type=database" class="px-4 py-2 u-r-ctl text-sm font-medium ${filterType === 'database' ? 'u-bg-elevated u-text-1' : 'u-bg-card border u-text-2'}">${t('ap5_database')}</a>
+        <a href="/admin/backups?type=uploads" class="px-4 py-2 u-r-ctl text-sm font-medium ${filterType === 'uploads' ? 'u-bg-elevated u-text-1' : 'u-bg-card border u-text-2'}">${t('ap5_uploads')}</a>
+        <a href="/admin/backups?type=config" class="px-4 py-2 u-r-ctl text-sm font-medium ${filterType === 'config' ? 'u-bg-elevated u-text-1' : 'u-bg-card border u-text-2'}">${t('ap5_config')}</a>
     </div>
 
-    <div class="bg-white rounded-3xl border border-slate-100 overflow-x-auto">
-        <table class="w-full text-sm min-w-[900px]">
-            <thead class="bg-slate-50">
+    <div class="ui-card overflow-x-auto">
+        <table class="ui-table ui-table--cards min-w-[900px]">
+            <thead class="">
                 <tr>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Type</th>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Filename</th>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Size</th>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Security</th>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Source</th>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Status</th>
-                    <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Date</th>
-                    <th class="px-6 py-3 text-right text-xs font-medium text-slate-500 uppercase">Actions</th>
+                    <th class="text-left is-muted">${t('ap5_type')}</th>
+                    <th class="text-left is-muted">${t('ap5_filename')}</th>
+                    <th class="text-left is-muted">${t('ap5_size')}</th>
+                    <th class="text-left is-muted">${t('ap5_security')}</th>
+                    <th class="text-left is-muted">${t('ap5_source')}</th>
+                    <th class="text-left is-muted">${t('ap5_status')}</th>
+                    <th class="text-left is-muted">${t('ap5_date')}</th>
+                    <th class="text-right is-right is-muted">${t('ap5_actions')}</th>
                 </tr>
             </thead>
             <tbody>${rows}</tbody>
         </table>
     </div>
 
-    <div class="bg-slate-50 border border-slate-100 rounded-3xl p-5 text-sm text-slate-500 mt-6">
-        <p class="font-semibold text-slate-700 mb-2">${t('abk_note')}</p>
+    <div class="u-bg-subtle border u-border u-r-card p-5 text-sm u-text-2 mt-6">
+        <p class="font-semibold u-text-1 mb-2">${t('abk_note')}</p>
         <ul class="list-disc list-inside space-y-1">
             <li>${t('abk_note_1')}</li>
             <li>${t('abk_note_2')}</li>

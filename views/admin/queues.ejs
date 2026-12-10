@@ -1,42 +1,4 @@
-<%- include('./partials/admin-layout', { part: 'open', title: t('admin_title_queues'), active: 'queues', pageHeader: { phTitle: 'Queue Dashboard', phSubtitle: t("aqu_sub") } }) %>
-<style nonce="<%= cspNonce %>">
-  /* Inline style attributes migrated to classes (CSP style-src-attr
-     hardening). Every migrated declaration was proved cascade-equivalent:
-     see tools/cascade-check.js. */
-  .dz10-1 { color: #f59e0b; margin-right: 6px; }
-  .dz10-2 { color: #dc2626; margin-right: 6px; }
-  .dz10-3 { overflow-x: auto; }
-  .dz10-4 { font-size: 10px; color: var(--text-muted); }
-  .dz10-5 { font-size: 22px; color: #10b981; display: block; margin-bottom: 8px; }
-
-    .redis-banner {
-      display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px;
-      font-size: 12px; font-weight: 700; margin-bottom: 14px;
-    }
-    .redis-banner.up { background: rgba(16,185,129,0.12); color: #10b981; border: 1px solid rgba(16,185,129,0.3); }
-    .redis-banner.down { background: rgba(239,68,68,0.12); color: #dc2626; border: 1px solid rgba(239,68,68,0.3); }
-
-    .queue-grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 18px;
-    }
-    .queue-card {
-      background: #171b23; border: 1px solid rgba(255,255,255,0.06); border-radius: 14px; padding: 14px;
-    }
-    .queue-card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-    .queue-card-name { font-size: 13px; font-weight: 800; color: #fff; text-transform: capitalize; }
-    .queue-stat-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; text-align: center; }
-    .queue-stat { padding: 6px 2px; border-radius: 8px; background: rgba(255,255,255,0.03); }
-    .queue-stat-num { font-size: 15px; font-weight: 800; color: #fff; }
-    .queue-stat-label { font-size: 8.5px; color: #94a3b8; text-transform: uppercase; margin-top: 2px; }
-    .queue-stat.failed .queue-stat-num { color: #dc2626; }
-    .queue-stat.active .queue-stat-num { color: #f59e0b; }
-    .queue-stat.completed .queue-stat-num { color: #10b981; }
-    .queue-stat.waiting .queue-stat-num { color: #38bdf8; }
-    .queue-stat.delayed .queue-stat-num { color: #a78bfa; }
-
-    .dlq-data { font-size: 10.5px; color: #94a3b8; max-width: 260px; white-space: normal; word-break: break-all; }
-    .dlq-reason { font-size: 10.5px; color: #dc2626; max-width: 220px; white-space: normal; }
-  </style>
+<%- include('./partials/admin-layout', { pageId: 'queues', part: 'open', title: t('admin_title_queues'), active: 'queues', pageHeader: { phTitle: 'Queue Dashboard', phSubtitle: t("aqu_sub") } }) %>
   
     
     
@@ -57,7 +19,7 @@
           <div class="queue-card">
             <div class="queue-card-head">
               <div class="queue-card-name"><i class="fas fa-layer-group dz10-1"></i><%= q.name.replace('-', ' ') %></div>
-              <% if (q.paused) { %><span class="badge badge-amber"><%= t('admin_status_paused') %></span><% } %>
+              <% if (q.paused) { %><span class="ui-badge ui-badge--warning"><%= t('admin_status_paused') %></span><% } %>
             </div>
             <div class="queue-stat-row">
               <div class="queue-stat waiting"><div class="queue-stat-num"><%= q.counts.waiting || 0 %></div><div class="queue-stat-label"><%= t('admin_status_waiting') %></div></div>
@@ -70,14 +32,14 @@
         <% }) %>
       </div>
 
-      <div class="admin-card">
-        <div class="admin-card-header">
+      <div class="ui-card">
+        <div class="ui-card__head">
           <i class="fas fa-skull-crossbones dz10-2"></i>
           <%= t('aqu_dlq') %> (<%= deadLetterJobs.length %>)
         </div>
         <% if (deadLetterJobs && deadLetterJobs.length > 0) { %>
           <div class="dz10-3">
-            <table class="admin-table">
+            <table class="ui-table ui-table--cards">
               <thead>
                 <tr>
                   <th><%= t('admin_col_queue') %></th><th><%= t('admin_col_job') %></th><th><%= t('admin_col_data') %></th><th><%= t('admin_col_reason') %></th><th><%= t('admin_col_attempts') %></th><th><%= t('admin_col_time') %></th><th><%= t('admin_col_action') %></th>
@@ -86,15 +48,15 @@
               <tbody id="dlqTableBody">
                 <% deadLetterJobs.forEach(j => { %>
                   <tr id="dlq-row-<%= j.id %>">
-                    <td><span class="badge badge-amber"><%= j.queue_name %></span></td>
+                    <td><span class="ui-badge ui-badge--warning"><%= j.queue_name %></span></td>
                     <td><%= j.job_name %></td>
                     <td class="dlq-data"><%= JSON.stringify(j.job_data) %></td>
                     <td class="dlq-reason"><%= (j.failed_reason || '').slice(0, 120) %></td>
                     <td><%= j.attempts_made %></td>
-                    <td class="dz10-4"><%= new Date(j.created_at).toLocaleString('bn-BD') %></td>
+                    <td class="dz10-4"><%= new Date(j.created_at).toLocaleString((locals.lang === 'en' ? 'en-GB' : 'bn-BD')) %></td>
                     <td>
-                      <button class="btn btn-sm btn-green" data-dlq-retry="<%= j.id %>"><i class="fas fa-redo"></i> <%= t('admin_btn_retry') %></button>
-                      <button class="btn btn-sm btn-red" data-dlq-delete="<%= j.id %>"><i class="fas fa-trash"></i></button>
+                      <button class="ui-btn ui-btn--sm ui-btn--soft-success" data-dlq-retry="<%= j.id %>"><i class="fas fa-redo"></i> <%= t('admin_btn_retry') %></button>
+                      <button class="ui-btn ui-btn--sm ui-btn--soft-danger" data-dlq-delete="<%= j.id %>"><i class="fas fa-trash"></i></button>
                     </td>
                   </tr>
                 <% }) %>
@@ -102,7 +64,7 @@
             </table>
           </div>
         <% } else { %>
-          <div class="empty-state"><i class="fas fa-circle-check dz10-5"></i><%= t('admin_empty_dlq') %></div>
+          <div class="ui-empty"><i class="fas fa-circle-check dz10-5"></i><%= t('admin_empty_dlq') %></div>
         <% } %>
       </div>
     

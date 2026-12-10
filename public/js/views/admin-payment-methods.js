@@ -28,12 +28,21 @@
       // কিন্তু অ্যাডমিন দুইটা পরস্পরবিরোধী টোস্ট দেখতেন — তাই ক্লায়েন্টেও আটকানো।
       document.querySelectorAll('form[data-pm-form]').forEach(function (form) {
         form.addEventListener('submit', function (e) {
-          var confirmMsg = form.getAttribute('data-pm-confirm');
-          if (confirmMsg && !window.confirm(confirmMsg)) { e.preventDefault(); return; }
           if (form.dataset.pmSubmitting === '1') { e.preventDefault(); return; }
+          var confirmMsg = form.getAttribute('data-pm-confirm');
+          // নিশ্চিতকরণ ডিজাইন সিস্টেমের মডালে; হ্যাঁ বললে আবার সাবমিট (pmConfirmed)
+          if (confirmMsg && form.dataset.pmConfirmed !== '1' && window.AdminUI) {
+            e.preventDefault();
+            window.AdminUI.confirm({ message: confirmMsg, danger: true }).then(function (ok) {
+              if (!ok) return;
+              form.dataset.pmConfirmed = '1';
+              if (form.requestSubmit) form.requestSubmit(); else form.submit();
+            });
+            return;
+          }
           form.dataset.pmSubmitting = '1';
           var btn = form.querySelector('button[type="submit"]');
-          if (btn) { btn.disabled = true; btn.style.opacity = '0.6'; }
+          if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
         });
       });
     })();

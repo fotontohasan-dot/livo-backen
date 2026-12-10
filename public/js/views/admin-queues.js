@@ -15,8 +15,8 @@
         const bannerText = document.getElementById('redisBannerText');
         banner.className = 'redis-banner ' + (health.redisConnected ? 'up' : 'down');
         bannerText.textContent = health.redisConnected
-          ? 'Redis সংযুক্ত — Background Queue System সচল আছে'
-          : 'Redis সংযুক্ত নেই — সব Job আপাতত সরাসরি (inline fallback) মোডে চলছে';
+          ? T('ajs_q_redis_up')
+          : T('ajs_q_redis_down');
 
         const cards = document.querySelectorAll('.queue-card');
         health.queues.forEach((q, i) => {
@@ -33,34 +33,37 @@
     }
     setInterval(function () { if (!document.hidden) refreshQueueStats(); }, 15000); // ট্যাব লুকানো থাকলে থামে; প্রতিটা পোল Redis কমান্ড খায়
 
+    // লেখা ইউজারের ভাষায় — লেআউটের #admin-js-i18n (AdminUI.t)
+    function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
+    function toast(m, ty) { if (window.AdminUI) window.AdminUI.toast(m, ty || 'success'); }
     async function retryDlq(id) {
       const res = await fetch('/admin/queues/dead-letter/' + id + '/retry', { method: 'POST' });
       const j = await res.json();
       if (j.success) {
-        showAdminToast('জব আবার Queue-তে পাঠানো হয়েছে');
+        toast(T('ajs_q_requeued'));
         const row = document.getElementById('dlq-row-' + id);
         if (row) row.remove();
       } else {
-        showAdminToast('ব্যর্থ: ' + (j.error || 'অজানা সমস্যা'));
+        toast(T('ajs_failed') + ': ' + (j.error || T('ajs_unknown_problem')), 'error');
       }
     }
 
     async function deleteDlq(id) {
       // আধুনিক কনফার্ম মডাল (ui-hooks.js); স্টাইলশিট না থাকলে Bet420UI.confirm
       // নিজেই নেটিভ confirm()-এ ফলব্যাক করে, তাই আচরণ কখনোই হারায় না।
-      var dlqMsg = 'এই dead-letter জবটা স্থায়ীভাবে ডিলিট করবেন?';
-      var dlqOk = (window.Bet420UI && window.Bet420UI.confirm)
-        ? await window.Bet420UI.confirm(dlqMsg, { danger: true })
-        : confirm(dlqMsg);
+      var dlqOk = window.AdminUI
+        ? await window.AdminUI.confirm({ title: T('ajs_q_delete_title'), message: T('ajs_q_delete_msg'), danger: true, confirmLabel: T('ajs_delete'),
+            details: [{ label: 'ID', value: String(id) }] })
+        : false;
       if (!dlqOk) return;
       const res = await fetch('/admin/queues/dead-letter/' + id + '/delete', { method: 'POST' });
       const j = await res.json();
       if (j.success) {
-        showAdminToast('ডিলিট করা হয়েছে');
+        toast(T('ajs_deleted'));
         const row = document.getElementById('dlq-row-' + id);
         if (row) row.remove();
       } else {
-        showAdminToast('ব্যর্থ: ' + (j.error || 'অজানা সমস্যা'));
+        toast(T('ajs_failed') + ': ' + (j.error || T('ajs_unknown_problem')), 'error');
       }
     }
   

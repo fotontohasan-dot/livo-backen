@@ -243,3 +243,56 @@ html.is-modal-open, html.is-drawer-open { overflow: hidden; }
   .adm-palette__box { max-width: none; max-height: none; height: 100%; border-radius: 0; border: 0; padding-top: env(safe-area-inset-top, 0px); }
   .adm-palette__foot { display: none; }
 }
+
+/* TrxID চিপ (/js/admin-copy.js কপি করে) ও সাবমিট-স্পিনার (ui-hooks.js) — সব পেজে লাগে */
+.trx-id { display: inline-block; font-family: var(--font-mono); font-weight: 500; font-size: 13px; color: var(--text-1); background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--r-sm); padding: 3px 8px; user-select: all; -webkit-user-select: all; cursor: copy; transition: border-color var(--dur-fast) var(--ease-out); }
+.trx-id::after { content: " \29C9"; opacity: 0.6; }
+.trx-id:hover { border-color: var(--brand); }
+.trx-id.copied { background: var(--success-soft); border-color: var(--success); color: var(--success-text); }
+.trx-copy-toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--success); color: var(--on-success); font-weight: 600; font-size: 13px; padding: 9px 16px; border-radius: var(--r-ctl); z-index: 300; }
+.trx-copy-ghost { position: fixed; left: -9999px; top: 0; opacity: 0; }
+.bet420-spinner { width: 15px; height: 15px; border: 2px solid var(--border-strong); border-top-color: currentColor; border-radius: 50%; display: inline-block; vertical-align: -3px; margin-right: 6px; animation: ui-spin 0.7s linear infinite; }
+
+/* ------------------------------------------------------------------
+   লগইন / 2FA / লগআউট — views/admin/partials/auth-shell.ejs
+   ------------------------------------------------------------------ */
+.adm-auth { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: var(--sp-4);
+  background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--brand) 10%, transparent), transparent 60%), var(--bg-base); }
+.adm-auth__wrap { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: var(--sp-5); }
+.adm-auth__wrap--wide { max-width: 480px; }
+.adm-auth__brand { text-align: center; }
+.adm-auth__logo { height: 44px; width: auto; }
+.adm-auth__card { padding: var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-5); }
+.adm-auth__head { text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); }
+.adm-auth__icon { width: 52px; height: 52px; border-radius: var(--r-card); display: inline-flex; align-items: center; justify-content: center;
+  background: var(--brand-gradient); color: var(--on-brand); font-size: 22px; box-shadow: var(--glow-brand); }
+.adm-auth__icon--success { background: var(--success-soft); color: var(--success-text); box-shadow: none; }
+.adm-auth__icon--danger { background: var(--danger-soft); color: var(--danger-text); box-shadow: none; }
+.adm-auth__title { margin: 0; font-size: var(--fs-page); font-weight: 700; color: var(--text-1); }
+.adm-auth__text { margin: 0; font-size: var(--fs-body); color: var(--text-2); }
+.adm-auth__form { display: flex; flex-direction: column; gap: var(--sp-4); }
+.adm-auth__input-icon { position: relative; }
+.adm-auth__input-icon > i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-2); pointer-events: none; }
+.adm-auth__input-icon > .ui-input { padding-left: 40px; }
+.adm-auth__input-icon > .ui-input--trail { padding-right: 48px; }
+.adm-auth__eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); }
+.adm-auth__row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; font-size: var(--fs-small); color: var(--text-2); }
+.adm-auth__check { display: inline-flex; align-items: center; gap: var(--sp-2); cursor: pointer; color: var(--text-1); }
+.adm-auth__check input { width: 18px; height: 18px; accent-color: var(--brand); }
+.adm-auth__otp { text-align: center; font-family: var(--font-mono); font-size: 24px; letter-spacing: 0.5em; padding-left: 0.5em; }
+.adm-auth__link { display: block; text-align: center; font-size: var(--fs-small); color: var(--text-2); text-decoration: none; background: none; border: 0; cursor: pointer; width: 100%; font: inherit; }
+.adm-auth__link:hover { color: var(--text-1); }
+.adm-auth__link:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--r-sm); }
+.adm-auth__qr { display: flex; justify-content: center; }
+.adm-auth__qr img { width: 192px; height: 192px; padding: var(--sp-3); border-radius: var(--r-card); background: var(--text-1); }
+html[data-theme="light"] .adm-auth__qr img { background: var(--bg-card); border: 1px solid var(--border); }
+.adm-auth__secret { background: var(--bg-base); border: 1px solid var(--border); border-radius: var(--r-ctl); padding: var(--sp-3); text-align: center; }
+.adm-auth__secret code { display: block; margin-top: 4px; font-family: var(--font-mono); color: var(--brand); overflow-wrap: anywhere; user-select: all; }
+.adm-auth__codes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.adm-auth__codes li { font-family: var(--font-mono); text-align: center; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-ctl); background: var(--bg-base); border: 1px solid var(--border); color: var(--text-1); }
+.adm-auth__foot { text-align: center; font-size: var(--fs-small); color: var(--text-3); margin: 0; }
+
+/* পেজের গ্রিড/ফ্লেক্সের ভেতরের ফর্ম-কন্ট্রোল যেন ছোট পর্দায় সংকুচিত হতে পারে —
+   নাহলে ইনপুটের নিজস্ব প্রস্থ (min-content) ৩৭৫px-এ পাশে স্ক্রল তৈরি করে। */
+.adm-content :is(div, form, section, fieldset, label, li) { min-width: 0; }
+.adm-content :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]) { max-width: 100%; min-width: 0; }

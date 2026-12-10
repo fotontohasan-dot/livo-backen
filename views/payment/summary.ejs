@@ -12,7 +12,7 @@
     { label: t('aui_range_90d'), href: '?quick=90d', active: range.quick === '90d' }
   ];
 -%>
-<%- include('../admin/partials/admin-layout', { part: 'open', title: t('anav_tab_daily_summary'), active: 'summary', legacy: false }) %>
+<%- include('../admin/partials/admin-layout', { part: 'open', title: t('anav_tab_daily_summary'), active: 'summary' }) %>
 
 <div class="u-grid u-grid--kpi u-mb-5">
   <%- include('../admin/partials/ui/kpi-card', { kpiLabel: t('afs_total_deposit'), kpiValue: totals.depAmount, kpiFormat: 'money', kpiSub: t('afs_requests_n').replace('{n}', totals.depCount), kpiIcon: 'fa-arrow-down', kpiIconTone: 'success', kpiDelta: null, kpiSpark: days.slice().reverse().map(function (d) { return d.depAmount; }), kpiHero: false, kpiHref: null, kpiDeltaInvert: false }) %>

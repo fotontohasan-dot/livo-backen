@@ -42,9 +42,9 @@
     <link rel="stylesheet" href="/css/admin-tokens.css?v=<%= _v %>">
     <link rel="stylesheet" href="/fonts/fontawesome/css/all.min.css?v=<%= _v %>">
     <link rel="stylesheet" href="/css/tailwind.css?v=<%= _v %>">
-    <link rel="stylesheet" href="/css/admin-legacy.css?v=<%= _v %>">
     <link rel="stylesheet" href="/css/admin-ui.css?v=<%= _v %>">
     <link rel="stylesheet" href="/css/admin-layout.css?v=<%= _v %>">
+    <link rel="stylesheet" href="/css/admin-pages.css?v=<%= _v %>">
     <%# PWA — iOS-এ Home Screen থেকে খুললে আসল standalone অ্যাপ (পুশ নোটিফিকেশনের শর্ত) %>
     <link rel="manifest" href="/admin-manifest.json">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -64,6 +64,7 @@
 </head>
 <body class="adm-root">
     <a class="adm-skip" href="#adm-content"><%= t('ash_skip_to_content') %></a>
+    <script type="application/json" id="admin-js-i18n"><%- jsonScriptSafe(locals.adminJsLabels || {}) %></script>
     <script type="application/json" id="aui-i18n"><%- jsonScriptSafe({
       ok: t('aui_js_ok'), cancel: t('aui_js_cancel'), close: t('aui_js_close'), copied: t('aui_js_copied'),
       copy_failed: t('aui_js_copy_failed'), reason: t('aui_js_reason'), reason_required: t('aui_js_reason_required'),
@@ -79,7 +80,8 @@
       pl_users: t('apl_users'), pl_transactions: t('apl_transactions'), pl_no_results: t('apl_no_results'), pl_searching: t('apl_searching'),
       pl_hint_move: t('apl_hint_move'), pl_hint_open: t('apl_hint_open'), pl_hint_close: t('apl_hint_close'),
       pl_user_meta: t('apl_user_meta'), pl_banned: t('apl_banned'),
-      st_pending: t('aui_status_pending'), st_approved: t('aui_status_approved'), st_rejected: t('aui_status_rejected')
+      st_pending: t('aui_status_pending'), st_approved: t('aui_status_approved'), st_rejected: t('aui_status_rejected'),
+      dash_deposit: t('adash_type_deposit'), dash_withdraw: t('adash_type_withdraw')
     }) %></script>
     <script type="application/json" id="admin-palette-data"><%- jsonScriptSafe(typeof adminPalette === 'function' ? adminPalette() : { items: [], actions: [] }) %></script>
     <script type="application/json" id="admin-partials-flashConfig"><%- jsonScriptSafe({
@@ -93,7 +95,7 @@
         <%- include('./sidebar', { adminCur: _r.current }) %>
         <div class="adm-main">
             <%- include('./topbar', { adminCrumbs: _crumbs, pageTitleFallback: locals.title || null }) %>
-            <main id="adm-content" class="adm-content admin-content-scroll<%= locals.legacy === false ? '' : (_part === 'open' ? ' adm-legacy-dark' : ' adm-legacy-light') %>" tabindex="-1">
+            <main id="adm-content" class="adm-content admin-content-scroll"<% if (locals.pageId) { %> data-page="<%= pageId %>"<% } %> tabindex="-1">
                 <%- include('./load-error') %>
                 <% if (_tabbed) { -%>
                 <div class="adm-pagehead">
@@ -106,8 +108,11 @@
                 </div>
                 <% } else if (_ph) { -%>
                 <%- include('./ui/page-header', {
-                      phTitle: _ph.phTitle, phSubtitle: _ph.phSubtitle || null,
+                      phTitle: _ph.phTitle || _r.title, phSubtitle: _ph.phSubtitle || (_ph.phTitle ? null : _r.desc),
                       phActions: _ph.phActions || null, phActionsHtml: _ph.phActionsHtml || null }) %>
+                <% } else if (_r.current && locals.navHeader !== false) { -%>
+                <%# মেনুর পেজ নিজে শিরোনাম না দিলে মেনুর নাম + বর্ণনাই হেডার (দুই ভাষায়) -%>
+                <%- include('./ui/page-header', { phTitle: _r.title, phSubtitle: _r.desc, phActions: null, phActionsHtml: null }) %>
                 <% } -%>
 <% } -%>
 <% if (_part === 'full') { -%>

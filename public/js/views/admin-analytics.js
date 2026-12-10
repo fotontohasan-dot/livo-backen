@@ -9,24 +9,26 @@
 
   // Chart.js CDN থেকে আসে — লোড না হলে চার্ট বাদ, বাকি পেজ চলবে (uncaught ReferenceError নয়)।
   if (typeof Chart === 'undefined') return;
+  // রং ডিজাইন টোকেন থেকে (লাইট/ডার্ক দুই থিমেই ঠিক থাকে)
+  function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
   const revenueLabels = cfg.revenueLabels || [];
           const revenueDeposit = cfg.revenueDeposit || [];
           const revenueWithdraw = cfg.revenueWithdraw || [];
           new Chart(document.getElementById('revenueChart'), {
             type: 'line',
             data: { labels: revenueLabels, datasets: [
-              { label: 'Deposit', data: revenueDeposit, borderColor: '#10b981', tension: 0.3 },
-              { label: 'Withdraw', data: revenueWithdraw, borderColor: '#ef4444', tension: 0.3 }
+              { label: 'Deposit', data: revenueDeposit, borderColor: cssVar('--success'), tension: 0.3 },
+              { label: 'Withdraw', data: revenueWithdraw, borderColor: cssVar('--danger'), tension: 0.3 }
             ]},
-            options: { plugins: { legend: { labels: { color: '#cbd5e1' } } }, scales: { x: { ticks: { color: '#94a3b8' } }, y: { ticks: { color: '#94a3b8' } } } }
+            options: { plugins: { legend: { labels: { color: cssVar('--text-1') } } }, scales: { x: { ticks: { color: cssVar('--text-2') } }, y: { ticks: { color: cssVar('--text-2') } } } }
           });
 
           const growthLabels = cfg.growthLabels || [];
           const growthVals = cfg.growthVals || [];
           new Chart(document.getElementById('growthChart'), {
             type: 'bar',
-            data: { labels: growthLabels, datasets: [{ label: 'New Users', data: growthVals, backgroundColor: '#EAB308' }] },
-            options: { plugins: { legend: { labels: { color: '#cbd5e1' } } }, scales: { x: { ticks: { color: '#94a3b8' } }, y: { ticks: { color: '#94a3b8' } } } }
+            data: { labels: growthLabels, datasets: [{ label: 'New Users', data: growthVals, backgroundColor: cssVar('--gold') }] },
+            options: { plugins: { legend: { labels: { color: cssVar('--text-1') } } }, scales: { x: { ticks: { color: cssVar('--text-2') } }, y: { ticks: { color: cssVar('--text-2') } } } }
           });
 
           let autoRefreshTimer = null;

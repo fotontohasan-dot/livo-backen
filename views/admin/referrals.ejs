@@ -1,57 +1,37 @@
-<%- include('./partials/admin-layout', { part: 'open', title: t('admin_title_referrals'), active: 'referrals', pageHeader: { phTitle: t('arf_page_title'), phSubtitle: t('arf_page_sub') } }) %>
-<style nonce="<%= cspNonce %>">
-  /* Inline style attributes migrated to classes (CSP style-src-attr
-     hardening). Every migrated declaration was proved cascade-equivalent:
-     see tools/cascade-check.js. */
-  .dz27-1 { margin-bottom: 14px; }
-  .dz27-2 { color: #10b981; }
-  .dz27-3 { color: #f59e0b; }
-  .dz27-4 { padding: 14px; margin-bottom: 14px; }
-  .dz27-5 { display: flex; gap: 10px; flex-wrap: wrap; }
-  .dz27-6 { flex: 1; min-width: 220px; }
-  .dz27-7 { max-width: 200px; }
-  .dz27-8 { overflow-x: auto; }
-  .dz27-9 { text-align: right; }
-  .dz27-10 { font-weight: 700; }
-  .dz27-11 { font-size: 11px; color: var(--text-muted); }
-  .dz27-12 { font-size: 10px; color: var(--text-muted); margin-top: 3px; }
-  .dz27-13 { text-align: right; white-space: nowrap; }
-  .dz27-14 { display: flex; justify-content: center; gap: 10px; margin-top: 16px; }
-  .dz27-15 { padding: 9px 12px; color: var(--text-muted); font-size: 12px; }
-  </style>
+<%- include('./partials/admin-layout', { pageId: 'referrals', part: 'open', title: t('admin_title_referrals'), active: 'referrals', pageHeader: { phTitle: t('arf_page_title'), phSubtitle: t('arf_page_sub') } }) %>
   
     
     
       
       
 
-      <div class="grid grid-4 dz27-1">
-        <div class="stat-card"><div class="stat-label"><%= t('admin_stat_total_referrals') %></div><div class="stat-number"><%= summary.totalReferrals %></div></div>
-        <div class="stat-card"><div class="stat-label"><%= t('admin_stat_bonus_paid') %></div><div class="stat-number dz27-2"><%= summary.bonusPaidCount %></div></div>
-        <div class="stat-card"><div class="stat-label"><%= t('admin_status_pending') %></div><div class="stat-number dz27-3"><%= summary.totalReferrals - summary.bonusPaidCount - (summary.heldCount || 0) %></div></div>
-        <div class="stat-card"><div class="stat-label"><%= t('admin_status_held') %></div><div class="stat-number"><%= summary.heldCount || 0 %></div></div>
-        <div class="stat-card"><div class="stat-label"><%= t('admin_stat_total_commission_paid') %></div><div class="stat-number">৳ <%= Number(summary.totalCommissionPaid).toLocaleString('en-US') %></div></div>
+      <div class="u-grid u-grid--kpi dz27-1">
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('admin_stat_total_referrals') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= summary.totalReferrals %></div></div>
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('admin_stat_bonus_paid') %></div><div class="ui-kpi__value ui-kpi__value--sm dz27-2"><%= summary.bonusPaidCount %></div></div>
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('admin_status_pending') %></div><div class="ui-kpi__value ui-kpi__value--sm dz27-3"><%= summary.totalReferrals - summary.bonusPaidCount - (summary.heldCount || 0) %></div></div>
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('admin_status_held') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= summary.heldCount || 0 %></div></div>
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('admin_stat_total_commission_paid') %></div><div class="ui-kpi__value ui-kpi__value--sm">৳ <%= Number(summary.totalCommissionPaid).toLocaleString('en-US') %></div></div>
       </div>
 
-      <div class="admin-card dz27-4">
+      <div class="ui-card dz27-4">
         <form class="dz27-5" method="GET" action="/admin/referrals">
-          <input class="input dz27-6" type="text" name="search" value="<%= search || '' %>" placeholder="<%= t('admin_ph_search_referrer') %>">
-          <select class="select dz27-7" name="status">
+          <input class="ui-input dz27-6" type="text" name="search" value="<%= search || '' %>" placeholder="<%= t('admin_ph_search_referrer') %>">
+          <select class="ui-select dz27-7" name="status">
             <option value=""><%= t('admin_filter_all_status') %></option>
             <option value="bonus_paid" <%= status === 'bonus_paid' ? 'selected' : '' %>><%= t('admin_stat_bonus_paid') %></option>
             <option value="pending" <%= status === 'pending' ? 'selected' : '' %>><%= t('admin_status_pending') %></option>
           </select>
-          <button type="submit" class="btn btn-primary"><i class="fas fa-search"></i> <%= t('admin_btn_search') %></button>
+          <button type="submit" class="ui-btn ui-btn--primary"><i class="fas fa-search"></i> <%= t('admin_btn_search') %></button>
           <% if (search || status) { %>
-            <a class="btn" href="/admin/referrals"><%= t('admin_btn_reset') %></a>
+            <a class="ui-btn" href="/admin/referrals"><%= t('admin_btn_reset') %></a>
           <% } %>
         </form>
       </div>
 
-      <div class="admin-card">
-        <div class="admin-card-header"><%= t('arf_all_referrals').replace('{n}', total) %></div>
+      <div class="ui-card">
+        <div class="ui-card__head"><%= t('arf_all_referrals').replace('{n}', total) %></div>
         <div class="dz27-8">
-          <table class="admin-table">
+          <table class="ui-table ui-table--cards">
             <thead>
               <tr>
                 <th><%= t('admin_col_referrer') %></th>
@@ -72,39 +52,39 @@
                     </td>
                     <td>
                       <div class="dz27-10">@<%= r.referred_username %></div>
-                      <div class="dz27-11"><%= t('arf_joined') %> <%= r.referred_joined_at ? new Date(r.referred_joined_at).toLocaleDateString(locals.lang === 'en' ? 'en-US' : 'bn-BD') : '—' %></div>
+                      <div class="dz27-11"><%= t('arf_joined') %> <%= r.referred_joined_at ? new Date(r.referred_joined_at).toLocaleDateString(locals.lang === 'en' ? 'en-US' : (locals.lang === 'en' ? 'en-GB' : 'bn-BD')) : '—' %></div>
                     </td>
                     <td>
                       <% if (r.signup_bonus_paid) { %>
-                        <span class="badge badge-green"><%= t('admin_stat_bonus_paid') %></span>
+                        <span class="ui-badge ui-badge--success"><%= t('admin_stat_bonus_paid') %></span>
                       <% } else { %>
-                        <span class="badge badge-amber"><%= t('admin_status_pending') %></span>
+                        <span class="ui-badge ui-badge--warning"><%= t('admin_status_pending') %></span>
                       <% } %>
                       <div class="dz27-12">
                         <%= r.first_deposit_done ? t('arf_dep_done') : t('arf_dep_pending') %>
                       </div>
                     </td>
                     <td class="dz27-10">৳ <%= Number(r.commission_earned || 0).toLocaleString('en-US') %></td>
-                    <td><%= r.created_at ? new Date(r.created_at).toLocaleDateString('bn-BD') : '—' %></td>
+                    <td><%= r.created_at ? new Date(r.created_at).toLocaleDateString((locals.lang === 'en' ? 'en-GB' : 'bn-BD')) : '—' %></td>
                     <td class="dz27-13">
                       <% if (r.reward_status === 'pending_review' && r.reward_id) { %>
-                        <form method="POST" action="/admin/referrals/<%= r.reward_id %>/approve" style="display:inline">
+                        <form method="POST" action="/admin/referrals/<%= r.reward_id %>/approve" class="u-inline">
                           <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
-                          <button type="submit" class="btn btn-sm btn-primary"><%= t('admin_btn_approve') %></button>
+                          <button type="submit" class="ui-btn ui-btn--sm ui-btn--primary"><%= t('admin_btn_approve') %></button>
                         </form>
-                        <form method="POST" action="/admin/referrals/<%= r.reward_id %>/reject" style="display:inline">
+                        <form method="POST" action="/admin/referrals/<%= r.reward_id %>/reject" class="u-inline">
                           <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
-                          <input type="text" name="reason" required maxlength="500" placeholder="<%= t('arf_review_reason_ph') %>">
-                          <button type="submit" class="btn btn-sm"><%= t('admin_btn_reject') %></button>
+                          <input class="ui-input" type="text" name="reason" required maxlength="500" placeholder="<%= t('arf_review_reason_ph') %>">
+                          <button type="submit" class="ui-btn ui-btn--sm"><%= t('admin_btn_reject') %></button>
                         </form>
                       <% } %>
-                      <a class="btn btn-sm" href="/admin/users/<%= r.referrer_id %>"><%= t('admin_col_referrer') %></a>
-                      <a class="btn btn-sm" href="/admin/users/<%= r.referred_id %>"><%= t('admin_label_referred') %></a>
+                      <a class="ui-btn ui-btn--sm" href="/admin/users/<%= r.referrer_id %>"><%= t('admin_col_referrer') %></a>
+                      <a class="ui-btn ui-btn--sm" href="/admin/users/<%= r.referred_id %>"><%= t('admin_label_referred') %></a>
                     </td>
                   </tr>
                 <% }) %>
               <% } else { %>
-                <tr><td colspan="6"><div class="empty-state"><%= t('admin_empty_referrals') %></div></td></tr>
+                <tr><td colspan="6"><div class="ui-empty"><%= t('admin_empty_referrals') %></div></td></tr>
               <% } %>
             </tbody>
           </table>
@@ -113,11 +93,11 @@
 
       <div class="dz27-14">
         <% if (page > 1) { %>
-          <a class="btn" href="/admin/referrals?page=<%= page - 1 %>&search=<%= encodeURIComponent(search || '') %>&status=<%= status || '' %>">&larr; <%= t('admin_pagination_prev') %></a>
+          <a class="ui-btn" href="/admin/referrals?page=<%= page - 1 %>&search=<%= encodeURIComponent(search || '') %>&status=<%= status || '' %>">&larr; <%= t('admin_pagination_prev') %></a>
         <% } %>
         <span class="dz27-15"><%= t('ash_page_x_y').replace('{page}', page).replace('{pages}', totalPages) %></span>
         <% if (page < totalPages) { %>
-          <a class="btn" href="/admin/referrals?page=<%= page + 1 %>&search=<%= encodeURIComponent(search || '') %>&status=<%= status || '' %>"><%= t('admin_pagination_next') %> &rarr;</a>
+          <a class="ui-btn" href="/admin/referrals?page=<%= page + 1 %>&search=<%= encodeURIComponent(search || '') %>&status=<%= status || '' %>"><%= t('admin_pagination_next') %> &rarr;</a>
         <% } %>
       </div>
     

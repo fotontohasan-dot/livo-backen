@@ -147,8 +147,8 @@ describe('আসল রেন্ডারে ভাষা বদলায়', (
 
   test('ড্যাশবোর্ডের প্রায়োরিটি কিউ ভাষা অনুযায়ী বদলায়', async () => {
     const resEn = await enAgent.get('/admin');
-    expect(resEn.text).toContain(en.admin_dash_needs_attention);
-    expect(resEn.text).not.toContain(bn.admin_dash_needs_attention);
+    expect(resEn.text).toContain(en.adash_risk_title);
+    expect(resEn.text).not.toContain(bn.adash_risk_title);
   });
 
   test('বন্ধ ফিচারের বার্তা ইউজারের ভাষায় যায়', async () => {
