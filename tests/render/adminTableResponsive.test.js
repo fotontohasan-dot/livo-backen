@@ -132,6 +132,11 @@ describe('অ্যাডমিন টেবিল মোবাইল-রেস�
     expect(totalTables).toBeGreaterThan(20);
   });
 
+  test('ডিজাইন সিস্টেমের ডেটা টেবিল স্ক্রল-র‍্যাপারের ভেতরে, মোবাইলে কার্ড', () => {
+    const src = fs.readFileSync(path.join(ADMIN_VIEWS_DIR, 'partials', 'ui', 'data-table.ejs'), 'utf8');
+    expect(src).toMatch(/<div class="ui-table-scroll[^"]*">\s*<table class="ui-table ui-table--cards"/);
+  });
+
   test('রেফারেন্স প্যাটার্ন (backups.ejs) অক্ষত আছে', () => {
     const src = fs.readFileSync(path.join(ADMIN_VIEWS_DIR, 'backups.ejs'), 'utf8');
     expect(src).toMatch(/overflow-x-auto/);
@@ -155,7 +160,12 @@ describe('অ্যাডমিন টেবিল মোবাইল-রেস�
       expect(fs.existsSync(file)).toBe(true);
 
       const results = auditFile(file);
-      expect(results.length).toBeGreaterThan(0);
+      // রিডিজাইনের পর কিছু ভিউ নিজে <table> লেখে না — ডিজাইন সিস্টেমের ডেটা টেবিল
+      // (ui/data-table.ejs) ব্যবহার করে, যার টেবিল .ui-table-scroll-এর ভেতরে আর মোবাইলে কার্ড।
+      if (!results.length) {
+        expect(fs.readFileSync(file, 'utf8')).toMatch(/partials\/ui\/data-table/);
+        continue;
+      }
 
       for (const r of results) {
         if (r.verdict !== 'scrollable') unscrollable.push(`${r.location} (${r.verdict})`);

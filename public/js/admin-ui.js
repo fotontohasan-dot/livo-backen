@@ -459,6 +459,15 @@
     }
     if (t.closest('[data-ui-reload]')) { window.location.reload(); }
   });
+  // [data-ui-busy] ফর্ম জমা পড়লে বোতামে ঘূর্ণায়মান চিহ্ন (যেমন "এখনই sync") — দুবার চাপা যায় না।
+  // data-confirm থাকলে ui-hooks.js আগে নিশ্চিত করে; নিশ্চিত হলে আবার submit হয় আর তখন এটা চলে।
+  doc.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form.matches || !form.matches('[data-ui-busy]') || e.defaultPrevented) return;
+    var btn = form.querySelector('button[type="submit"], button:not([type])');
+    if (btn) { btn.classList.add('is-loading'); btn.setAttribute('aria-busy', 'true'); setTimeout(function () { btn.disabled = true; }, 0); }
+  });
+
   doc.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
     var m = doc.querySelector('.ui-menu.is-open');
