@@ -1,13 +1,7 @@
-<style nonce="<%= cspNonce %>">
-  /* Inline style attributes migrated to classes (CSP style-src-attr
-     hardening). Every migrated declaration was proved cascade-equivalent:
-     see tools/cascade-check.js. */
-  .qq4-1 { margin: 16px 0; padding: 14px 16px; border-radius: 12px; background: #7f1d1d; border: 1px solid #ef4444; color: #fee2e2; font-weight: 600; }
-</style>
 <%#
-  ডেটা লোড ব্যর্থ হলে দেখানো ব্যানার।
+  ডেটা লোড ব্যর্থ হলে দেখানো ব্যানার — ডিজাইন সিস্টেমের error-state।
 
-  কেন দরকার: এই তালিকা-পেজগুলোর হ্যান্ডলারে ক্যোয়ারি ব্যর্থ হলে catch ব্লক খালি অ্যারে দিয়ে
+  কেন দরকার: তালিকা-পেজগুলোর হ্যান্ডলারে ক্যোয়ারি ব্যর্থ হলে catch ব্লক খালি অ্যারে দিয়ে
   পেজটা রেন্ডার করে দিত। ফলে ডেটাবেস ডাউন থাকা আর "সত্যিই কোনো সারি নেই" — অ্যাডমিনের কাছে
   দুটোই হুবহু একরকম দেখাত। পেন্ডিং ডিপোজিট/উইথড্র শূন্য দেখে অ্যাডমিন ধরে নিতে পারত অনুমোদনের
   কিছু নেই, অথচ আসলে ক্যোয়ারিই ব্যর্থ হয়েছে।
@@ -15,9 +9,9 @@
   locals.loadError ব্যবহার করা হয়েছে (সরাসরি loadError নয়) — তাহলে যে render কলগুলোতে
   ভ্যারিয়েবলটা পাঠানো হয়নি সেখানে ReferenceError হবে না, স্বাভাবিক empty-state আচরণ অক্ষত থাকে।
 -%>
-<% if (locals.loadError) { %>
-  <div class="qq4-1" role="alert">
-    <%= t('admin_load_error_part1') %>
-    <u><%= t('admin_load_error_part2') %></u><%= t('admin_load_error_part3') %>
-  </div>
-<% } %>
+<% if (locals.loadError) { -%>
+<%- include('./ui/error-state', {
+      errTitle: t('aui_error_title'),
+      errHtml: adminUi.escapeHtml(t('admin_load_error_part1')) + ' <u>' + adminUi.escapeHtml(t('admin_load_error_part2')) + '</u>' + adminUi.escapeHtml(t('admin_load_error_part3')),
+      errRetry: true }) %>
+<% } -%>

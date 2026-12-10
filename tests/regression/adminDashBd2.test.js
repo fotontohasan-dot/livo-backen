@@ -48,7 +48,7 @@ describe('(ক) বাস্তব ঘড়ি — BD মধ্যরাতে�
   });
   test('S10 revenueTrend: আজকের বাকেটে শুধু AFTER, গতকালেরটায় শুধু BEFORE; ১৪টা দিন, শেষ = BD আজ', async () => {
     const d1 = await dash();
-    expect(d1.revenueTrend).toHaveLength(14);
+    expect(d1.revenueTrend).toHaveLength(30);
     expect(entry(d1.revenueTrend, TODAY).day).toBeDefined();
     expect(num(entry(d1.revenueTrend, TODAY).deposit) - num(entry(d0.revenueTrend, TODAY).deposit)).toBe(20000);
     expect(num(entry(d1.revenueTrend, TODAY).withdraw) - num(entry(d0.revenueTrend, TODAY).withdraw)).toBe(7000);
@@ -57,7 +57,7 @@ describe('(ক) বাস্তব ঘড়ি — BD মধ্যরাতে�
   });
   test('S11 userGrowth: আজ +১ (AFTER), গতকাল +১ (BEFORE)', async () => {
     const d1 = await dash();
-    expect(d1.userGrowth).toHaveLength(14);
+    expect(d1.userGrowth).toHaveLength(30);
     expect(num(entry(d1.userGrowth, TODAY).count) - num(entry(d0.userGrowth, TODAY).count)).toBe(1);
     expect(num(entry(d1.userGrowth, YESTERDAY).count) - num(entry(d0.userGrowth, YESTERDAY).count)).toBe(1);
   });
@@ -95,7 +95,7 @@ describe('(খ) স্থির ঘড়ি — "আজ" ব্যবসায�
     expect(yd.stats.new_users_today - baseB.stats.new_users_today).toBe(0);
   });
   test('S10 revenueTrend: শেষ দিন ১০ মার্চ → ১১ মার্চ; ১০ মার্চের বাকেটে ১১১ (UTC ৯ মার্চে নয়)', async () => {
-    expect(xd.revenueTrend).toHaveLength(14); expect(yd.revenueTrend).toHaveLength(14);
+    expect(xd.revenueTrend).toHaveLength(30); expect(yd.revenueTrend).toHaveLength(30);
     expect(entry(xd.revenueTrend, '2026-03-10').day).toBeDefined();
     expect(entry(xd.revenueTrend, '2026-03-11').day).toBeUndefined();
     expect(entry(yd.revenueTrend, '2026-03-11').day).toBeDefined();

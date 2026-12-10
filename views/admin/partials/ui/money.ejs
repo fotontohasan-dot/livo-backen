@@ -1,0 +1,5 @@
+<%#
+  টাকার অঙ্ক — জমা সবুজ (+), খরচ লাল (−)। শুধু রঙের উপর ভরসা নয়, চিহ্ন সবসময়।
+  locals: moneyAmount (number), moneyDir ('in'|'out'|'auto'|null), moneySize ('lg')
+-%>
+<%- adminUi.moneyHtml(locals.moneyAmount, locals.moneyDir, locals.moneySize === 'lg' ? 'ui-money--lg' : '') %>

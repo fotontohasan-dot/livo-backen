@@ -1,120 +1,53 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><%= t('admin_title_2fa_setup') %></title>
-    <!-- Tailwind এখন বিল্ড-টাইমে কম্পাইল করা স্ট্যাটিক CSS (npm run build:css)।
-         আগে এখানে cdn.tailwindcss.com ছিল, যা Tailwind-এর ডকুমেন্টেশনেই প্রোডাকশনের
-         জন্য নিষিদ্ধ: ব্রাউজারে JIT কম্পাইলার চালাত (~৪০০KB JS + প্রতি লোডে কম্পাইল),
-         CDN ডাউন হলে স্টাইল ভেঙে যেত, আর CSP-তে বাইরের স্ক্রিপ্ট-সোর্স অনুমোদন করাত। -->
-    <link rel="stylesheet" href="/css/tailwind.css?v=<%= locals.assetVersion || 'dev' %>">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <style nonce="<%= cspNonce %>">
-        body { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); }
-        .admin-card { box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.4); }
-        .otp-input { letter-spacing: 8px; font-size: 22px; text-align: center; }
-    </style>
+<%#
+  views/admin/2fa-setup.ejs — 2FA চালু (QR + কোড) অথবা, চালু থাকলে, বন্ধ করা।
+  বন্ধ করার বোতামে data-confirm (ui-hooks.js → ডিজাইন সিস্টেমের নিশ্চিতকরণ)।
+-%>
+<%- include('partials/auth-shell', { part: 'open', authTitle: t('admin_title_2fa_setup'), authIcon: 'fa-qrcode',
+      authHeading: t('admin_2fa_heading'), authText: t('admin_2fa_subheading') }) %>
 
-<!-- ==================== CSRF টোকেন ==================== -->
-<meta name="csrf-token" content="<%= locals.csrfToken || '' %>">
-<script src="/js/csrf-inject.js?v=<%= locals.assetVersion || 'dev' %>"></script>
-  <script src="/js/ui-hooks.js" defer></script>
-  <!-- 2FA বন্ধ করার data-confirm এখন আধুনিক মডালে (আগে নেটিভ confirm বক্স) -->
-  <link rel="stylesheet" href="/css/ui-confirm.css?v=<%= locals.assetVersion || 'dev' %>">
-  <meta name="ui-confirm-ok" content="<%= t('ui_confirm_ok') %>">
-  <meta name="ui-confirm-cancel" content="<%= t('ui_confirm_cancel') %>">
-</head>
-<body class="min-h-screen flex items-center justify-center p-4">
-    <div class="w-full max-w-md">
-        <div class="text-center mb-6">
-            <div class="inline-flex items-center justify-center w-16 h-16 bg-blue-600 rounded-2xl mb-4">
-                <i class="fas fa-qrcode text-white text-3xl"></i>
-            </div>
-            <h1 class="text-2xl font-bold text-white"><%= t('admin_2fa_heading') %></h1>
-            <p class="text-slate-400 mt-2 text-sm"><%= t('admin_2fa_subheading') %></p>
+      <% if (typeof error !== 'undefined' && error) { %>
+      <div class="ui-alert ui-alert--danger u-mb-0" role="alert"><i class="fas fa-circle-exclamation" aria-hidden="true"></i><span><%= error %></span></div>
+      <% } %>
+      <% if (typeof mandatory !== 'undefined' && mandatory) { %>
+      <div class="ui-alert ui-alert--warning u-mb-0"><i class="fas fa-shield-halved" aria-hidden="true"></i><span><%= t('admin_2fa_mandatory_note') %></span></div>
+      <% } %>
+
+      <% if (alreadyEnabled) { %>
+      <div class="ui-alert ui-alert--success u-mb-0"><i class="fas fa-user-shield" aria-hidden="true"></i><span><%= t('admin_2fa_currently_on') %></span></div>
+      <form action="/admin/2fa/disable" method="POST" class="adm-auth__form">
+        <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+        <p class="adm-auth__text"><%= t('admin_2fa_disable_prompt') %></p>
+        <div class="ui-field">
+          <label class="ui-label" for="disPassword"><%= t('admin_col_password') %></label>
+          <input id="disPassword" class="ui-input" type="password" name="password" required autocomplete="current-password">
         </div>
-
-        <div class="bg-slate-800 border border-slate-700 rounded-3xl p-8 admin-card space-y-6">
-
-            <% if (typeof error !== 'undefined' && error) { %>
-                <div class="bg-red-500/10 border border-red-500/30 text-red-400 px-4 py-3 rounded-2xl text-sm flex items-center gap-3">
-                    <i class="fas fa-exclamation-circle"></i>
-                    <span><%= error %></span>
-                </div>
-            <% } %>
-
-            <% if (typeof mandatory !== 'undefined' && mandatory) { %>
-                <div class="bg-amber-500/10 border border-amber-500/30 text-amber-400 px-4 py-3 rounded-2xl text-sm flex items-center gap-3">
-                    <i class="fas fa-shield-halved"></i>
-                    <span><%= t('admin_2fa_mandatory_note') %></span>
-                </div>
-            <% } %>
-
-            <% if (alreadyEnabled) { %>
-                <!-- ==================== ইতিমধ্যে চালু আছে — বন্ধ করার অপশন ==================== -->
-                <div class="bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 px-4 py-3 rounded-2xl text-sm flex items-center gap-3">
-                    <i class="fas fa-user-shield"></i>
-                    <span><%= t('admin_2fa_currently_on') %></span>
-                </div>
-
-                <form action="/admin/2fa/disable" method="POST" class="space-y-4">
-                    <!-- CSP ইনলাইন স্ক্রিপ্ট ব্লক করলেও টোকেন যেন থাকে — সার্ভার-সাইডেই বসানো। -->
-                    <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
-                    <p class="text-slate-400 text-sm"><%= t('admin_2fa_disable_prompt') %></p>
-                    <div>
-                        <label class="block text-sm font-medium text-slate-300 mb-2"><%= t('admin_col_password') %></label>
-                        <input type="password" name="password" required
-                            class="w-full bg-slate-900 border border-slate-700 text-white px-4 py-3 rounded-2xl focus:outline-none focus:border-red-500">
-                    </div>
-                    <div>
-                        <label class="block text-sm font-medium text-slate-300 mb-2"><%= t('admin_2fa_code_or_backup') %></label>
-                        <input type="text" name="token" maxlength="20" required
-                            class="otp-input w-full bg-slate-900 border border-slate-700 text-white py-3 rounded-2xl focus:outline-none focus:border-red-500" placeholder="<%= t('a2f_code_placeholder') %>">
-                    </div>
-                    <button type="submit" data-confirm="<%= t('a2f_disable_confirm') %>"
-                        class="w-full bg-red-600 hover:bg-red-700 transition-all text-white font-semibold py-3 rounded-2xl text-sm">
-                        <i class="fas fa-lock-open"></i> <%= t('admin_2fa_disable_btn') %>
-                    </button>
-                </form>
-            <% } else { %>
-                <!-- ==================== নতুন সেটআপ — QR স্ক্যান করান ==================== -->
-                <div class="text-center">
-                    <p class="text-slate-300 text-sm mb-4">
-                        <%= t('admin_2fa_step1') %>
-                    </p>
-                    <% if (qrDataUrl) { %>
-                        <div class="bg-white p-4 rounded-2xl inline-block">
-                            <img alt="<%= t('admin_ui_qr_2fa') %>" src="<%= qrDataUrl %>" alt="<%= t('admin_2fa_qr_alt') %>" class="w-48 h-48">
-                        </div>
-                    <% } %>
-                </div>
-
-                <% if (base32) { %>
-                <div class="bg-slate-900 border border-slate-700 rounded-2xl p-4 text-center">
-                    <p class="text-xs text-slate-500 mb-1"><%= t('admin_2fa_manual_key') %></p>
-                    <p class="font-mono text-blue-400 text-sm break-all select-all"><%= base32 %></p>
-                </div>
-                <% } %>
-
-                <form action="<%= locals.formAction || '/admin/2fa/setup/verify' %>" method="POST" class="space-y-4">
-                    <!-- CSP ইনলাইন স্ক্রিপ্ট ব্লক করলেও টোকেন যেন থাকে — সার্ভার-সাইডেই বসানো। -->
-                    <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
-                    <p class="text-slate-300 text-sm"><%= t('admin_2fa_step2') %></p>
-                    <input type="text" name="token" maxlength="6" inputmode="numeric" pattern="[0-9]*" required autofocus
-                        class="otp-input w-full bg-slate-900 border border-slate-700 text-white py-4 rounded-2xl focus:outline-none focus:border-blue-500 placeholder:text-slate-600"
-                        placeholder="------">
-                    <button type="submit"
-                        class="w-full bg-blue-600 hover:bg-blue-700 transition-all text-white font-semibold py-3.5 rounded-2xl text-base shadow-lg shadow-blue-600/30">
-                        <i class="fas fa-check"></i> <%= t('admin_2fa_enable_btn') %>
-                    </button>
-                </form>
-            <% } %>
-
-            <a href="/admin/settings" class="block text-center text-slate-500 hover:text-slate-400 text-xs">
-                <%= t('admin_2fa_back_settings') %>
-            </a>
+        <div class="ui-field">
+          <label class="ui-label" for="disToken"><%= t('admin_2fa_code_or_backup') %></label>
+          <input id="disToken" class="ui-input adm-auth__otp" type="text" name="token" maxlength="20" required placeholder="<%= t('a2f_code_placeholder') %>">
         </div>
-    </div>
-</body>
-</html>
+        <button type="submit" class="ui-btn ui-btn--danger ui-btn--block" data-confirm="<%= t('a2f_disable_confirm') %>" data-confirm-danger>
+          <i class="fas fa-lock-open" aria-hidden="true"></i><span><%= t('admin_2fa_disable_btn') %></span>
+        </button>
+      </form>
+      <% } else { %>
+      <p class="adm-auth__text u-center"><%= t('admin_2fa_step1') %></p>
+      <% if (qrDataUrl) { %>
+      <div class="adm-auth__qr"><img alt="<%= t('admin_2fa_qr_alt') %>" width="192" height="192" src="<%= qrDataUrl %>"></div>
+      <% } %>
+      <% if (base32) { %>
+      <div class="adm-auth__secret"><span class="u-small u-text-2"><%= t('admin_2fa_manual_key') %></span><code data-totp-secret><%= base32 %></code></div>
+      <% } %>
+      <form action="<%= locals.formAction || '/admin/2fa/setup/verify' %>" method="POST" class="adm-auth__form">
+        <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+        <label class="ui-label" for="setupToken"><%= t('admin_2fa_step2') %></label>
+        <input id="setupToken" class="ui-input adm-auth__otp" type="text" name="token" maxlength="6" inputmode="numeric" pattern="[0-9]*" required autofocus
+               autocomplete="one-time-code" placeholder="······">
+        <button type="submit" class="ui-btn ui-btn--primary ui-btn--block ui-btn--lg" data-ui-busy>
+          <i class="fas fa-check" aria-hidden="true"></i><span><%= t('admin_2fa_enable_btn') %></span>
+        </button>
+      </form>
+      <% } %>
+
+      <a href="/admin/settings" class="adm-auth__link"><%= t('admin_2fa_back_settings') %></a>
+
+<%- include('partials/auth-shell', { part: 'close' }) %>

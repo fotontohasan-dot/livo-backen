@@ -1,0 +1,44 @@
+<%#
+  ফর্মের ঘর — উপরে লেবেল, ফোকাসে টিল রঙের রিং, ভুলে লাল লেখা নিচে।
+  key/পাসওয়ার্ডের ঘরে দেখানো/লুকানোর চোখ (ffSecret)। গোপন মান কখনো value-তে
+  পুরোটা বসে না — ffValue-তে শুধু মাস্ক করা মান দিন (adminUi.maskSecret)।
+  locals:
+    ffName, ffLabel, ffId?, ffType ('text'|'number'|'email'|'password'|'select'|'textarea'|…)
+    ffValue, ffPlaceholder, ffHelp, ffError, ffRequired, ffDisabled
+    ffOptions  — select-এর জন্য [{ value, label, selected? }]
+    ffRows     — textarea-র সারি
+    ffSecret   — true হলে চোখের বোতাম
+    ffAttrs    — অতিরিক্ত অ্যাট্রিবিউট (min, max, step, pattern, autocomplete, data-*)
+    ffFull     — true হলে দুই-কলামের গ্রিডে পুরো চওড়া
+-%>
+<%
+  const _id = locals.ffId || ('ff-' + String(ffName).replace(/[^a-zA-Z0-9_-]/g, '-'));
+  const _type = locals.ffType || 'text';
+  const _err = locals.ffError;
+  const _desc = [locals.ffHelp ? _id + '-help' : '', _err ? _id + '-err' : ''].filter(Boolean).join(' ');
+  const _extra = adminUi.attrs(Object.assign({}, locals.ffAttrs || {}, {
+    'aria-invalid': _err ? 'true' : null, 'aria-describedby': _desc || null,
+    required: !!locals.ffRequired, disabled: !!locals.ffDisabled
+  }));
+-%>
+<div class="ui-field<%= _err ? ' is-invalid' : '' %><%= locals.ffFull ? ' ui-form-grid__full' : '' %>">
+  <label class="ui-label" for="<%= _id %>"><%= ffLabel %><% if (locals.ffRequired) { %><span class="ui-label__req" aria-hidden="true">*</span><% } %></label>
+  <% if (_type === 'select') { -%>
+  <select class="ui-select" id="<%= _id %>" name="<%= ffName %>"<%- _extra %>>
+    <% (locals.ffOptions || []).forEach(function (o) { const sel = o.selected !== undefined ? o.selected : String(o.value) === String(locals.ffValue); -%>
+    <option value="<%= o.value %>"<%= sel ? ' selected' : '' %>><%= o.label %></option>
+    <% }) -%>
+  </select>
+  <% } else if (_type === 'textarea') { -%>
+  <textarea class="ui-textarea" id="<%= _id %>" name="<%= ffName %>" rows="<%= locals.ffRows || 4 %>" placeholder="<%= locals.ffPlaceholder || '' %>"<%- _extra %>><%= locals.ffValue == null ? '' : ffValue %></textarea>
+  <% } else if (locals.ffSecret) { -%>
+  <div class="ui-secret">
+    <input class="ui-input" id="<%= _id %>" name="<%= ffName %>" type="password" value="<%= locals.ffValue == null ? '' : ffValue %>" placeholder="<%= locals.ffPlaceholder || '' %>" autocomplete="off" spellcheck="false"<%- _extra %>>
+    <button type="button" class="ui-secret__toggle" data-secret-toggle="<%= _id %>" aria-label="<%= t('aui_show_secret') %>" data-label-show="<%= t('aui_show_secret') %>" data-label-hide="<%= t('aui_hide_secret') %>" aria-pressed="false"><i class="fas fa-eye" aria-hidden="true"></i></button>
+  </div>
+  <% } else { -%>
+  <input class="ui-input" id="<%= _id %>" name="<%= ffName %>" type="<%= _type %>" value="<%= locals.ffValue == null ? '' : ffValue %>" placeholder="<%= locals.ffPlaceholder || '' %>"<%- _extra %>>
+  <% } -%>
+  <% if (locals.ffHelp) { %><p class="ui-help" id="<%= _id %>-help"><%= ffHelp %></p><% } %>
+  <% if (_err) { %><p class="ui-error-text" id="<%= _id %>-err"><i class="fas fa-circle-exclamation" aria-hidden="true"></i><span><%= _err %></span></p><% } %>
+</div>

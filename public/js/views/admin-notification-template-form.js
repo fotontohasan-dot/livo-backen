@@ -7,6 +7,8 @@
   if (el) { try { cfg = JSON.parse(el.textContent) || {}; } catch (e) { cfg = {}; } }
 
   (function() {
+        // লেখা ইউজারের ভাষায় — লেআউটের #admin-js-i18n (AdminUI.t)
+        const T = (k, v) => (window.AdminUI ? window.AdminUI.t(k, v) : k);
         const tmplId = cfg.templateId;
         const previewBtn = document.getElementById('previewBtn');
         const previewPanel = document.getElementById('previewPanel');
@@ -18,12 +20,12 @@
           try {
             const res = await fetch('/admin/notification-templates/' + tmplId + '/preview', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({}) });
             const data = await res.json();
-            if (!data.success) throw new Error(data.error || 'প্রিভিউ ব্যর্থ');
+            if (!data.success) throw new Error(data.error || T('ajs_preview_failed'));
             previewSubject.textContent = data.subject || '';
             previewBody.innerHTML = data.body || '';
             previewPanel.classList.remove('hidden');
           } catch (e) {
-            alert('প্রিভিউ ব্যর্থ: ' + e.message);
+            if (window.AdminUI) window.AdminUI.toast(T('ajs_preview_failed') + ': ' + e.message, 'error');
           } finally {
             previewBtn.disabled = false;
           }
@@ -33,16 +35,16 @@
         const testResult = document.getElementById('testResult');
         testSendBtn.addEventListener('click', async () => {
           const target = document.getElementById('testTarget').value.trim();
-          if (!target) { testResult.innerHTML = '<span class="text-red-500">টার্গেট দিন</span>'; return; }
+          if (!target) { testResult.innerHTML = '<span class="u-danger">' + T('ajs_target_required') + '</span>'; return; }
           testSendBtn.disabled = true;
-          testResult.innerHTML = '<span class="text-slate-400">পাঠানো হচ্ছে...</span>';
+          testResult.innerHTML = '<span class="u-text-2">' + T('ajs_sending') + '</span>';
           try {
             const res = await fetch('/admin/notification-templates/' + tmplId + '/test-send', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ target }) });
             const data = await res.json();
-            if (!data.success) throw new Error(data.error || 'টেস্ট-সেন্ড ব্যর্থ');
-            testResult.innerHTML = '<span class="text-emerald-600 font-medium">✅ ' + (data.message || 'পাঠানো হয়েছে') + (data.simulated ? ' <span class=\'text-amber-500\'>(সিমুলেটেড)</span>' : '') + '</span>';
+            if (!data.success) throw new Error(data.error || T('ajs_test_send_failed'));
+            testResult.innerHTML = '<span class="u-success font-medium">✅ ' + (data.message || T('ajs_sent')) + (data.simulated ? ' <span class=\'u-warning\'>(' + T('ajs_simulated') + ')</span>' : '') + '</span>';
           } catch (e) {
-            testResult.innerHTML = '<span class="text-red-500">❌ ' + e.message + '</span>';
+            testResult.innerHTML = '<span class="u-danger">❌ ' + e.message + '</span>';
           } finally {
             testSendBtn.disabled = false;
           }

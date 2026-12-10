@@ -1,0 +1,13 @@
+<%#
+  ত্রুটির অবস্থা — ডেটা লোড ব্যর্থ। "কোনো সারি নেই" আর "ক্যোয়ারি ব্যর্থ" যেন
+  অ্যাডমিনের কাছে একরকম না দেখায় (load-error.ejs এটাই ব্যবহার করে)।
+  locals: errTitle, errText, errHtml (বিশ্বস্ত), errRetry (true হলে "আবার চেষ্টা" বোতাম)
+-%>
+<div class="ui-state-error" role="alert">
+  <i class="fas fa-triangle-exclamation ui-state-error__icon" aria-hidden="true"></i>
+  <div>
+    <p class="ui-state-error__title"><%= locals.errTitle || t('aui_error_title') %></p>
+    <% if (locals.errHtml) { %><p class="ui-state-error__text"><%- errHtml %></p><% } else { %><p class="ui-state-error__text"><%= locals.errText || t('aui_error_text') %></p><% } %>
+    <% if (locals.errRetry) { %><button type="button" class="ui-btn ui-btn--secondary ui-btn--sm" data-ui-reload><i class="fas fa-rotate-right" aria-hidden="true"></i><span><%= t('aui_retry') %></span></button><% } %>
+  </div>
+</div>

@@ -6,7 +6,7 @@
   // কারণ সার্ভার (routes/admin.js) ঠিক ওই নামেই খোঁজে। আগে ফিল্ডের নাম ছিল `result`, ফলে
   // কোনো মার্কেটই সেটেল করা যেত না ("বিজয়ী নির্বাচন করুন" এরর আসত)।
   function showSettleModal(marketId, marketName, runners) {
-    document.getElementById('settle-modal').classList.remove('hidden');
+    if (window.AdminUI) window.AdminUI.open('settle-modal');
     document.getElementById('settle-market-name').innerText = marketName;
     const form = document.getElementById('settle-form');
     form.action = `/admin/markets/${encodeURIComponent(marketId)}/settle`;
@@ -28,7 +28,7 @@
   }
 
   function hideSettleModal() {
-    document.getElementById('settle-modal').classList.add('hidden');
+    if (window.AdminUI) window.AdminUI.close('settle-modal');
   }
 
   function exportMarketsCSV() {

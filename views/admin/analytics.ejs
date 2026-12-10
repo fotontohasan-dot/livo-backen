@@ -1,65 +1,18 @@
-<!DOCTYPE html>
-<html lang="bn">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= t('admin_title_analytics') %></title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <script src="/js/vendor/chart.umd.min.js"></script>
-  <style nonce="<%= cspNonce %>">
-  /* Inline style attributes migrated to classes (CSP style-src-attr
-     hardening). Every migrated declaration was proved cascade-equivalent:
-     see tools/cascade-check.js. */
-  .sp13-1.sp13-1.sp13-1 { font-size: 15px; }
-  /* Inline style attributes migrated to classes (CSP style-src-attr
-     hardening). Every migrated declaration was proved cascade-equivalent:
-     see tools/cascade-check.js. */
-  .dz28-1 { display: flex; gap: 8px; }
-  .dz28-2 { background: var(--gold,#EAB308); color: #1a1a1a; }
-  .dz28-3 { background: #1e293b; color: #fff; text-decoration: none; }
-  .dz28-4 { color: #94a3b8; font-size: 12px; display: flex; align-items: center; gap: 5px; }
-  .dz28-5 { color: #94a3b8; font-size: 11px; }
-  .dz28-6 { color: #f87171; }
-  .dz28-7 { font-size: 6px; }
-  .dz28-8 { color: var(--text-main); font-size: 13px; }
-  .dz28-9 { margin-top: 10px; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Segoe UI', 'Hind Siliguri', sans-serif; background: #0f1115; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 18px; }
-    .card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-radius: 16px; padding: 16px; }
-    .card .label { color: #94a3b8; font-size: 11.5px; margin-bottom: 6px; }
-    .card .val { color: #fff; font-size: 22px; font-weight: 800; }
-    .card .sub { color: #94a3b8; font-size: 11px; margin-top: 4px; }
-    .chart-card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-radius: 16px; padding: 16px; margin-bottom: 18px; }
-    .chart-card canvas { max-height: 260px; }
-    .status-pill { padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px; }
-    .status-healthy { background: rgba(16,185,129,0.15); color: #34d399; }
-    .status-warning { background: rgba(234,179,8,0.15); color: #facc15; }
-    .status-error { background: rgba(239,68,68,0.15); color: #f87171; }
-    .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
-    .toolbar input, .toolbar select { background: #0f1115; color: #e2e8f0; border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 7px 9px; font-size: 12.5px; }
-    .btn-xs { padding: 6px 12px; font-size: 12px; border-radius: 8px; border: none; cursor: pointer; font-weight: 600; }
-    .table-scroll { overflow-x: auto; }
-    table.mini { width: 100%; border-collapse: collapse; font-size: 12px; color: #cbd5e1; }
-    table.mini th { text-align: left; color: #94a3b8; padding: 6px 8px; }
-    table.mini td { padding: 6px 8px; border-top: 1px solid rgba(255,255,255,0.05); }
-  </style>
-  <%- include('./partials/pwa-head') %>
-</head>
-<body>
-  <div class="admin-wrap">
-    <%- include('./partials/sidebar', { active: 'analytics' }) %>
-    <div class="admin-content">
-      <%- include('./partials/load-error') %>
-      <%- include('./partials/header', { pageTitle: 'Analytics Dashboard', pageSubtitle: t('aal_sub') }) %>
+<%- include('./partials/admin-layout', { pageId: 'analytics', part: 'open', title: t('admin_title_analytics'), active: 'analytics', pageHeader: { phTitle: 'Analytics Dashboard', phSubtitle: t('aal_sub') } }) %>
+<script src="/js/vendor/chart.umd.min.js"></script>
+  
+    
+    
+      
+      
 
       <div class="toolbar">
         <form class="dz28-1" method="GET" action="/admin/analytics">
-          <input type="date" name="from" value="<%= query.from || '' %>">
-          <input type="date" name="to" value="<%= query.to || '' %>">
-          <button class="btn-xs dz28-2"><%= t('admin_btn_filter') %></button>
+          <input class="ui-input" type="date" name="from" value="<%= query.from || '' %>">
+          <input class="ui-input" type="date" name="to" value="<%= query.to || '' %>">
+          <button class="ui-btn--sm dz28-2"><%= t('admin_btn_filter') %></button>
         </form>
-        <a href="/admin/analytics/export<%= query.from ? ('?from='+query.from+'&to='+(query.to||'')) : '' %>" class="btn-xs dz28-3"><i class="fas fa-download"></i> <%= t('admin_btn_export_csv') %></a>
+        <a href="/admin/analytics/export<%= query.from ? ('?from='+query.from+'&to='+(query.to||'')) : '' %>" class="ui-btn--sm dz28-3"><i class="fas fa-download"></i> <%= t('admin_btn_export_csv') %></a>
         <label class="dz28-4">
           <input type="checkbox" id="autoRefreshToggle" checked> <%= t('admin_auto_refresh_30s') %>
         </label>
@@ -70,21 +23,21 @@
         <div class="dz28-6"><%= t('admin_analytics_load_failed') %></div>
       <% } else { %>
 
-      <div class="grid" id="realtimeGrid">
+      <div class="grid gap-3" id="realtimeGrid">
         <div class="card"><div class="label"><%= t('admin_stat_active_users_15m') %></div><div class="val"><%= data.realtime.active_now %></div></div>
         <div class="card"><div class="label"><%= t('admin_stat_total_users') %></div><div class="val"><%= data.realtime.total_users %></div></div>
         <div class="card"><div class="label"><%= t('admin_stat_bets_last_hour') %></div><div class="val"><%= data.realtime.bets_last_hour %></div></div>
         <div class="card"><div class="label"><%= t('admin_stat_deposit_last_hour') %></div><div class="val">৳<%= Number(data.realtime.deposit_last_hour).toLocaleString() %></div></div>
       </div>
 
-      <div class="grid">
+      <div class="grid gap-3">
         <div class="card"><div class="label"><%= t('admin_stat_total_deposit') %></div><div class="val">৳<%= Number(data.depositWithdraw.total_deposit).toLocaleString() %></div><div class="sub"><%= t('adm_txn_count').replace('{n}', data.depositWithdraw.deposit_count) %></div></div>
         <div class="card"><div class="label"><%= t('admin_stat_total_withdraw') %></div><div class="val">৳<%= Number(data.depositWithdraw.total_withdraw).toLocaleString() %></div><div class="sub"><%= t('adm_txn_count').replace('{n}', data.depositWithdraw.withdraw_count) %></div></div>
         <div class="card"><div class="label"><%= t('admin_stat_pending_payments') %></div><div class="val"><%= data.depositWithdraw.pending_count %></div></div>
         <div class="card"><div class="label"><%= t('admin_stat_total_staked') %></div><div class="val">৳<%= Number(data.betStats.total_staked).toLocaleString() %></div><div class="sub"><%= t('adm_bets_count').replace('{n}', data.betStats.total_bets) %></div></div>
       </div>
 
-      <div class="grid">
+      <div class="grid gap-3">
         <div class="card">
           <div class="label"><%= t('admin_col_queue') %></div>
           <span class="status-pill status-<%= data.health ? data.health.checks.queue.status : 'warning' %>"><i class="fas fa-circle dz28-7"></i> <%= data.health ? data.health.checks.queue.status : 'unknown' %></span>
@@ -94,7 +47,7 @@
           <span class="status-pill status-<%= data.health ? data.health.checks.redis.status : 'warning' %>"><i class="fas fa-circle dz28-7"></i> <%= data.health ? data.health.checks.redis.status : 'unknown' %></span>
         </div>
         <div class="card">
-          <div class="label">Database</div>
+          <div class="label"><%= t('ap5_database') %></div>
           <span class="status-pill status-<%= data.health ? data.health.checks.database.status : 'error' %>"><i class="fas fa-circle dz28-7"></i> <%= data.health ? data.health.checks.database.status : 'unknown' %></span>
         </div>
         <div class="card">
@@ -103,12 +56,12 @@
         </div>
       </div>
 
-      <div class="grid">
+      <div class="grid gap-3">
         <div class="card"><div class="label"><%= t('admin_stat_api_requests') %></div><div class="val"><%= data.apiUsage.total_requests %></div><div class="sub"><%= t('adm_errors_count').replace('{n}', data.apiUsage.error_requests) %></div></div>
         <div class="card"><div class="label"><%= t('admin_stat_avg_response') %></div><div class="val"><%= Math.round(data.apiUsage.avg_response_ms) %>ms</div></div>
         <div class="card">
           <div class="label"><%= t('admin_stat_fraud_open') %></div>
-          <div class="val" style="color:<%= data.fraudStats && data.fraudStats.riskByLevel.high > 0 ? '#f87171' : 'var(--text-main)' %>">
+          <div class="val<%= data.fraudStats && data.fraudStats.riskByLevel.high > 0 ? ' u-danger' : '' %>">
             <%= data.fraudStats ? (data.fraudStats.riskByLevel.high + data.fraudStats.riskByLevel.medium + data.fraudStats.riskByLevel.low) : 0 %>
           </div>
           <div class="sub"><%= data.fraudStats ? data.fraudStats.riskByLevel.high : 0 %> high-risk</div>
@@ -122,11 +75,11 @@
       <div class="chart-card">
         <b class="dz28-8"><%= t('admin_recent_activity') %></b>
         <div class="table-scroll">
-          <table class="mini dz28-9">
+          <table class="ui-table ui-table--cards mini dz28-9">
             <thead><tr><th><%= t('admin_col_admin') %></th><th><%= t('admin_col_action') %></th><th><%= t('admin_col_details') %></th><th><%= t('admin_col_time') %></th></tr></thead>
             <tbody>
               <% data.recentActivity.forEach(function(a) { %>
-                <tr><td><%= a.admin_username %></td><td><%= a.action_type %></td><td><%= (a.details||'').slice(0,60) %></td><td><%= new Date(a.created_at).toLocaleString('bn-BD') %></td></tr>
+                <tr><td><%= a.admin_username %></td><td><%= a.action_type %></td><td><%= (a.details||'').slice(0,60) %></td><td><%= new Date(a.created_at).toLocaleString((locals.lang === 'en' ? 'en-GB' : 'bn-BD')) %></td></tr>
               <% }) %>
             </tbody>
           </table>
@@ -137,7 +90,6 @@
 <script src="/js/views/admin-analytics.js"></script>
       <% } %>
 
-    </div>
-  </div>
-</body>
-</html>
+    
+  
+<%- include('./partials/admin-layout', { part: 'close' }) %>

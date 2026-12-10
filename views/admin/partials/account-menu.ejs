@@ -1,0 +1,20 @@
+<%#
+  অ্যাডমিনের অ্যাকাউন্ট মেনু — সাইডবারের নিচে আর টপবারের ছবিতে একই মেনু।
+  প্রোফাইল, 2FA, ভাষা, থিম, সাইটে ফেরা, লগআউট।
+  locals: menuId
+-%>
+<div class="ui-menu" id="<%= menuId %>" role="menu" aria-label="<%= t('ash_account_menu') %>">
+  <p class="ui-menu__label"><%= (locals.user && user.username) || 'Admin' %></p>
+  <a class="ui-menu__item" role="menuitem" href="/profile"><i class="fas fa-user" aria-hidden="true"></i><span><%= t('ash_profile') %></span></a>
+  <a class="ui-menu__item" role="menuitem" href="/admin/2fa/setup"><i class="fas fa-shield-halved" aria-hidden="true"></i><span><%= t('ash_2fa') %></span></a>
+  <div class="ui-menu__sep" role="separator"></div>
+  <p class="ui-menu__label"><%= t('admin_ui_language') %></p>
+  <div class="adm-lang" role="group" aria-label="<%= t('admin_ui_language') %>">
+    <a href="/lang/bn" class="<%= lang === 'bn' ? 'is-active' : '' %>"<% if (lang === 'bn') { %> aria-current="true"<% } %> lang="bn"><%= t('als_bengali') %></a>
+    <a href="/lang/en" class="<%= lang === 'en' ? 'is-active' : '' %>"<% if (lang === 'en') { %> aria-current="true"<% } %> lang="en">English</a>
+  </div>
+  <button type="button" class="ui-menu__item" role="menuitem" data-ui-theme-toggle aria-pressed="false"><i class="fas fa-circle-half-stroke" aria-hidden="true"></i><span><%= t('ash_toggle_theme') %></span></button>
+  <div class="ui-menu__sep" role="separator"></div>
+  <a class="ui-menu__item" role="menuitem" href="/"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i><span><%= t('admin_nav_back_to_site') %></span></a>
+  <a class="ui-menu__item ui-menu__item--danger" role="menuitem" href="/admin/logout" data-confirm="<%= t('admin_logout_confirm_body') %>" data-confirm-danger data-confirm-ok="<%= t('admin_logout_confirm_button') %>"><i class="fas fa-arrow-right-from-bracket" aria-hidden="true"></i><span><%= t('admin_ui_logout') %></span></a>
+</div>

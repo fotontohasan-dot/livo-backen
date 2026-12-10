@@ -55,8 +55,8 @@ describe('admin/contest-payouts.ejs — হাতে-লেখা কোট এ�
   test('মডাল বন্ধ ও ফিল্টার শেয়ার করা hook ব্যবহার করে', () => {
     expect(count(payouts, /data-modal-close="markPaidModal"/g)).toBe(2);
     expect(payouts).toMatch(/data-auto-submit/);
-    // partials/head ব্যবহার করে, তাই ui-hooks.js পায়
-    expect(payouts).toMatch(/partials\/head/);
+    // একমাত্র অ্যাডমিন লেআউট ব্যবহার করে, যেটা ui-hooks.js লোড করে
+    expect(payouts).toMatch(/partials\/admin-layout/);
   });
 });
 

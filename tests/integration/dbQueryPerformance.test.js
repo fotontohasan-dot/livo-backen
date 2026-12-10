@@ -31,16 +31,19 @@ describe('DB কোয়েরি পারফরম্যান্স — ব�
     // বৈধ FK দরকার — একটা throwaway ইউজার তৈরি করে তার সাথে সব সিড-করা রো লিংক করা হচ্ছে।
     const u = await pool.query(
       `INSERT INTO users (username, phone, password)
-       VALUES ('perfseed_'||floor(random()*1e9), '018'||floor(random()*1e8), 'x')
+       VALUES ('perfseed_'||floor(random()*1e9), '0180'||lpad(floor(random()*1e8)::text, 8, '0'), 'x')
        RETURNING id`
     );
     seedUserId = u.rows[0].id;
 
     // users: ~SEED_ROWS সারি, created_at বিগত ২ বছরে ছড়ানো (আজকের তারিখে কোনোটাই নয়,
     // যাতে created_at::date = CURRENT_DATE কোয়েরিটা তুলনামূলকভাবে সিলেক্টিভ থাকে)।
+    // ফোন ১২ অক্ষরের ('0170' + ৮ অঙ্ক): tests/helpers/app.js-এর uniquePhone() সবসময় ১১ অক্ষর
+    // ('01' + epoch%10000 + seq) দেয়, আর আগের '017'+৮ অঙ্ক সেটার সাথে মিলে যেত — যে সেকেন্ডে
+    // epoch%10000 = 7000, সেই সময়ে বানানো যেকোনো টেস্ট-ইউজার এই সিডকে users_phone_key-এ ভাঙত।
     await pool.query(
       `INSERT INTO users (username, phone, password, created_at)
-       SELECT 'perfu_'||g, '017'||lpad(g::text, 8, '0'), 'x',
+       SELECT 'perfu_'||g, '0170'||lpad(g::text, 8, '0'), 'x',
               NOW() - ((1 + floor(random()*729))::int || ' days')::interval
        FROM generate_series(1, $1) g`,
       [SEED_ROWS]

@@ -1,0 +1,30 @@
+<%#
+  বোতাম — Primary (গ্রেডিয়েন্ট), Secondary (সীমানা), Ghost, Danger (+ success/soft)।
+  উচ্চতা 40px, মোবাইলে অন্তত 44px (admin-ui.css)।
+  locals:
+    btnLabel   — লেখা (ঐচ্ছিক যদি শুধু আইকন; তখন btnAria লাগবে)
+    btnVariant — 'primary' | 'secondary' | 'ghost' | 'danger' | 'success' | 'soft-danger' | 'soft-success'
+    btnSize    — 'sm' | 'lg' (ঐচ্ছিক)
+    btnIcon    — Font Awesome ক্লাস, যেমন 'fa-plus'
+    btnHref    — দিলে <a>, না দিলে <button>
+    btnType    — 'button' (ডিফল্ট) | 'submit'
+    btnAria    — aria-label (শুধু-আইকন বোতামে বাধ্যতামূলক)
+    btnBlock, btnDisabled — boolean
+    btnAttrs   — অতিরিক্ত অ্যাট্রিবিউট অবজেক্ট (data-*, form ইত্যাদি; on*/style বাদ যায়)
+    btnClass   — অতিরিক্ত ক্লাস
+-%>
+<%
+  const _v = locals.btnVariant || 'secondary';
+  const _iconOnly = !locals.btnLabel && locals.btnIcon;
+  const _cls = ['ui-btn', 'ui-btn--' + _v,
+    locals.btnSize ? 'ui-btn--' + btnSize : '',
+    _iconOnly ? 'ui-btn--icon' : '',
+    locals.btnBlock ? 'ui-btn--block' : '',
+    locals.btnClass || ''].filter(Boolean).join(' ');
+  const _attrs = adminUi.attrs(Object.assign({}, locals.btnAttrs || {}, { 'aria-label': locals.btnAria || (_iconOnly ? locals.btnLabel : null) }));
+-%>
+<% if (locals.btnHref) { -%>
+<a href="<%= btnHref %>" class="<%= _cls %>"<%- _attrs %><% if (locals.btnDisabled) { %> aria-disabled="true" tabindex="-1"<% } %>><% if (locals.btnIcon) { %><i class="fas <%= btnIcon %>" aria-hidden="true"></i><% } %><% if (locals.btnLabel) { %><span><%= btnLabel %></span><% } %></a>
+<% } else { -%>
+<button type="<%= locals.btnType || 'button' %>" class="<%= _cls %>"<%- _attrs %><% if (locals.btnDisabled) { %> disabled<% } %>><% if (locals.btnIcon) { %><i class="fas <%= btnIcon %>" aria-hidden="true"></i><% } %><% if (locals.btnLabel) { %><span><%= btnLabel %></span><% } %></button>
+<% } -%>

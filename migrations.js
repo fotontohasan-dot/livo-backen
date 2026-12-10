@@ -2040,7 +2040,7 @@ async function applyMigrations(pool) {
       payments_view: true, payments_approve: true, payments_reject: true,
       kyc_view: true, kyc_approve: true, kyc_reject: true,
       support_view: true, support_reply: true,
-      games_manage: true, matches_manage: true,
+      games_manage: true, matches_manage: true, content_manage: true,
       settings_view: true, settings_edit: true,
       roles_manage: true, activity_log_view: true,
       bot_monitoring_manage: true, backups_manage: true, cron_jobs_manage: true, reports_view: true
@@ -2083,6 +2083,21 @@ async function applyMigrations(pool) {
     await pool.query(`
       UPDATE roles SET permissions = jsonb_set(permissions, '{system_diagnostics_manage}', 'true'::jsonb, true)
       WHERE key = 'super_admin' AND COALESCE(permissions->>'system_diagnostics_manage','') <> 'true'
+    `);
+
+    // ==================== content_manage (অ্যাডমিন রিডিজাইন) ====================
+    // প্রোমোশন/ঘোষণা/খবরের নিজস্ব permission। আগে মেনু এগুলোকে games_manage-এ আর রুট
+    // settings_edit-এ রাখত, তাই এই দুইয়ের যেকোনোটা যে রোলে ছিল তাকে content_manage দেওয়া
+    // হয় — কারো অ্যাক্সেস হঠাৎ চলে যায় না। শুধু যেখানে key-টা এখনো নেই (`? 'content_manage'`
+    // মিথ্যা) সেখানেই বসে, তাই পরে কেউ ইচ্ছা করে বন্ধ (false) করলে আবার চালু হয় না।
+    // super_admin সবসময় সব permission পায় (services/rbac.js), তবু স্পষ্ট true রাখা হয়।
+    await pool.query(`
+      UPDATE roles
+         SET permissions = jsonb_set(permissions, '{content_manage}', 'true'::jsonb, true), updated_at = NOW()
+       WHERE NOT (permissions ? 'content_manage')
+         AND (key = 'super_admin'
+              OR permissions->>'games_manage' = 'true'
+              OR permissions->>'settings_edit' = 'true')
     `);
 
     // ==================== Telegram Integration Settings ====================

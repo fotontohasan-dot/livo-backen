@@ -1,0 +1,15 @@
+<%#
+  লোডিং skeleton — fetch() দিয়ে আসা তালিকা/কার্ডের জন্য।
+  locals: skelRows (ডিফল্ট ৫), skelVariant ('table' | 'kpi' | 'cards')
+-%>
+<% const _n = locals.skelRows || 5; const _v = locals.skelVariant || 'table'; -%>
+<div class="ui-skel-rows" role="status" aria-live="polite" aria-busy="true">
+  <span class="sr-only"><%= t('aui_loading') %></span>
+  <% if (_v === 'kpi') { -%>
+    <span class="ui-skel ui-skel--line ui-skel--w-50"></span>
+    <span class="ui-skel ui-skel--kpi"></span>
+    <span class="ui-skel ui-skel--line ui-skel--w-30"></span>
+  <% } else { for (let i = 0; i < _n; i++) { -%>
+    <div class="ui-skel-row"><span class="ui-skel ui-skel--line ui-skel--w-90"></span><span class="ui-skel ui-skel--line ui-skel--w-70"></span><span class="ui-skel ui-skel--line ui-skel--w-50"></span></div>
+  <% } } -%>
+</div>

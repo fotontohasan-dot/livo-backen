@@ -1,0 +1,5 @@
+<%#
+  সিস্টেম অবস্থার বিন্দু — সবুজ/হলুদ/লাল (+ লেখা, শুধু রং নয়)।
+  locals: dotState ('ok'|'warn'|'down'|'unknown'), dotLabel
+-%>
+<span class="ui-dot ui-dot--<%= locals.dotState || 'unknown' %>"><%= locals.dotLabel || '' %></span>

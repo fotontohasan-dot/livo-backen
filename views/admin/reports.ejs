@@ -12,36 +12,36 @@ const ggrData = JSON.stringify((ggrTrend || []).map(r => Number(r.ggr)));
 const userLabels = JSON.stringify((userTrend || []).map(r => new Date(r.day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })));
 const userData = JSON.stringify((userTrend || []).map(r => r.count));
 %>
-<%- include('partials/admin-layout', { 
-    title: 'Reports & Analytics', 
+<%- include('partials/admin-layout', { pageId: 'reports', 
+    title: t('ap5_reports_analytics'), 
     active: 'reports',
     body: `
 <div class="max-w-7xl mx-auto">
     <div class="flex items-center justify-between mb-6">
-        <h2 class="text-2xl font-semibold">Reports & Analytics</h2>
+        <h2 class="text-2xl font-semibold">${t('ap5_reports_analytics')}</h2>
         <form method="GET" action="/admin/reports" class="flex items-center gap-2 text-sm">
-            <input type="date" name="from" value="${escapeHtml(from)}" class="border px-3 py-2 rounded-xl">
-            <span class="text-slate-500">${t('arp_from')}</span>
-            <input type="date" name="to" value="${escapeHtml(to)}" class="border px-3 py-2 rounded-xl">
-            <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-xl font-semibold">${t('ash_filter')}</button>
+            <input type="date" name="from" value="${escapeHtml(from)}" class="ui-input">
+            <span class="u-text-2">${t('arp_from')}</span>
+            <input type="date" name="to" value="${escapeHtml(to)}" class="ui-input">
+            <button type="submit" class="ui-btn ui-btn--primary">${t('ash_filter')}</button>
         </form>
     </div>
 
     <div class="grid grid-cols-1 md:grid-cols-4 gap-5 mb-6">
-        <div class="bg-white p-5 rounded-2xl border"><p class="text-xs text-slate-500">${t('arp_total_deposit')}</p><p class="text-2xl font-bold text-emerald-600 mt-1">৳ ${Number(deposits.total).toLocaleString('en-US')}</p><p class="text-xs text-slate-500 mt-1">${t('adm_cnt_unit').replace('{n}', deposits.cnt)}</p></div>
-        <div class="bg-white p-5 rounded-2xl border"><p class="text-xs text-slate-500">${t('arp_total_withdraw')}</p><p class="text-2xl font-bold text-red-500 mt-1">৳ ${Number(withdrawals.total).toLocaleString('en-US')}</p><p class="text-xs text-slate-500 mt-1">${t('adm_cnt_unit').replace('{n}', withdrawals.cnt)}</p></div>
-        <div class="bg-white p-5 rounded-2xl border"><p class="text-xs text-slate-500">${t('arp_net_revenue')}</p><p class="text-2xl font-bold ${netRevenue >= 0 ? 'text-emerald-600' : 'text-red-600'} mt-1">৳ ${Number(netRevenue).toLocaleString('en-US')}</p><p class="text-xs text-slate-500 mt-1">${t('adm_bets_cnt_unit').replace('{n}', bets.cnt)}</p></div>
-        <div class="bg-white p-5 rounded-2xl border"><p class="text-xs text-slate-500">${t('arp_new_users')}</p><p class="text-2xl font-bold mt-1">${Number(newUsers).toLocaleString('en-US')}</p><p class="text-xs text-slate-500 mt-1">${t('adm_date_range').replace('{from}', from).replace('{to}', to)}</p></div>
+        <div class="ui-card p-5"><p class="text-xs u-text-2">${t('arp_total_deposit')}</p><p class="text-2xl font-bold u-success mt-1">৳ ${Number(deposits.total).toLocaleString('en-US')}</p><p class="text-xs u-text-2 mt-1">${t('adm_cnt_unit').replace('{n}', deposits.cnt)}</p></div>
+        <div class="ui-card p-5"><p class="text-xs u-text-2">${t('arp_total_withdraw')}</p><p class="text-2xl font-bold u-danger mt-1">৳ ${Number(withdrawals.total).toLocaleString('en-US')}</p><p class="text-xs u-text-2 mt-1">${t('adm_cnt_unit').replace('{n}', withdrawals.cnt)}</p></div>
+        <div class="ui-card p-5"><p class="text-xs u-text-2">${t('arp_net_revenue')}</p><p class="text-2xl font-bold ${netRevenue >= 0 ? 'u-success' : 'u-danger'} mt-1">৳ ${Number(netRevenue).toLocaleString('en-US')}</p><p class="text-xs u-text-2 mt-1">${t('adm_bets_cnt_unit').replace('{n}', bets.cnt)}</p></div>
+        <div class="ui-card p-5"><p class="text-xs u-text-2">${t('arp_new_users')}</p><p class="text-2xl font-bold mt-1">${Number(newUsers).toLocaleString('en-US')}</p><p class="text-xs u-text-2 mt-1">${t('adm_date_range').replace('{from}', from).replace('{to}', to)}</p></div>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div class="bg-white p-6 rounded-3xl border">
-            <h4 class="font-semibold mb-4">GGR Trend</h4>
+        <div class="ui-card p-6">
+            <h4 class="font-semibold mb-4">${t('ap5_ggr_trend')}</h4>
             <canvas id="ggrChart" height="120"></canvas>
         </div>
         
-        <div class="bg-white p-6 rounded-3xl border">
-            <h4 class="font-semibold mb-4">User Growth</h4>
+        <div class="ui-card p-6">
+            <h4 class="font-semibold mb-4">${t('ap5_user_growth')}</h4>
             <canvas id="userChart" height="120"></canvas>
         </div>
     </div>
