@@ -15,7 +15,8 @@ const STATIC_INTEGRATIONS = [
   { id: 'sms',              group: 'messaging', label: 'SMS গেটওয়ে',            all: ['SMS_API_URL', 'SMS_API_KEY'] },
   { id: 'email',            group: 'messaging', label: 'Email (SMTP / Brevo API)', all: ['EMAIL_USER', 'EMAIL_PASS'], anyOf: ['BREVO_API_KEY', 'SMTP_PASS'], orAll: true },
   { id: 'telegram',         group: 'messaging', label: 'Telegram',              all: ['TELEGRAM_BOT_TOKEN'], any: ['TELEGRAM_CHAT_ID', 'TELEGRAM_ADMIN_CHAT_ID'] },
-  { id: 'cloudinary',       group: 'media',     label: 'Cloudinary',            all: ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'] }
+  { id: 'cloudinary',       group: 'media',     label: 'Cloudinary',            all: ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'] },
+  { id: 'r2',               group: 'media',     label: 'Cloudflare R2',         all: ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET'] }
 ];
 
 const present = (env, k) => String(env[k] === undefined || env[k] === null ? '' : env[k]).trim() !== '';

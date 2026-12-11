@@ -1,5 +1,11 @@
 # KYC ডকুমেন্ট স্টোরেজ
 
+> **ডিসেম্বর ২০২৬ আপডেট:** Cloudinary অ্যাকাউন্ট Cloudinary নিজেই বন্ধ করেছে (policy violation, সব অ্যাসেট মুছে গেছে)।
+> এখন সব ফাইল **Cloudflare R2**-এর প্রাইভেট বাকেটে যায় (`services/mediaStore.js`), পরিবেশন হয় আমাদের নিজের
+> `/media/<key>` রুট দিয়ে (`routes/media.js`)। `chat/` ও `support-reports/` (KYC ডকুমেন্ট ও পেমেন্ট প্রমাণ)
+> শুধু লগইন করা ইউজার খুলতে পারে, আর অ্যাডমিন KYC প্রক্সি সরাসরি বাকেট থেকে পড়ে — নিচের "পাবলিক" সমস্যা R2-তে নেই।
+> Render env: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`। R2 সেট থাকলে Cloudinary আর ব্যবহার হয় না।
+
 ## এখন যা আছে
 
 KYC ডকুমেন্ট (NID, পাসপোর্ট, ড্রাইভিং লাইসেন্স) Cloudinary-তে **পাবলিক
