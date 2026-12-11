@@ -4766,5 +4766,10 @@
   "ajs_wd_txn_label": "ট্রানজেকশন ID / রেফারেন্স",
   "ajs_wd_approved": "উইথড্র অনুমোদিত",
   "ajs_wd_reject_title": "উইথড্র বাতিল করবেন?",
-  "ajs_wd_rejected": "উইথড্র বাতিল — টাকা ফেরত দেওয়া হয়েছে"
+  "ajs_wd_rejected": "উইথড্র বাতিল — টাকা ফেরত দেওয়া হয়েছে",
+  "adg_thumb_upload": "ছবি আপলোড",
+  "adg_thumb_too_big": "ছবি ৩ MB-এর বেশি বড়, ছোট ছবি দিন",
+  "adg_thumb_no_storage": "ছবি রাখার জায়গা (R2) এখনো সেট করা হয়নি",
+  "ajs_thumb_uploading": "ছবি আপলোড হচ্ছে…",
+  "ajs_thumb_done": "ছবি বসানো হয়েছে"
 }

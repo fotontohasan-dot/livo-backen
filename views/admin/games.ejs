@@ -78,11 +78,14 @@ function fieldRow(id, label, tag, opts) {
           <th class="text-center is-center is-muted">${t('adg_col_action')}</th>
         </tr></thead>
         <tbody class="divide-y u-divide">
-          ${(() => { const L_EDIT = esc(t('admin_ui_edit')); const L_DELETE = esc(t('admin_ui_delete')); return games.length ? games.map(g => {
+          ${(() => { const L_EDIT = esc(t('admin_ui_edit')); const L_DELETE = esc(t('admin_ui_delete')); const L_UPLOAD = esc(t('adg_thumb_upload')); return games.length ? games.map(g => {
             const bc = g.badge==='hot'?'u-bg-danger-soft u-danger':g.badge==='pop'?'u-bg-warning-soft u-warning':g.badge==='new'?'u-bg-brand-soft u-brand':'u-bg-elevated u-text-2';
             return '<tr class="">'+
               '<td class=""><input type="checkbox" name="ids" value="'+g.id+'" class="row-check"></td>'+
-              '<td class="text-xl">'+esc(g.emoji||'🎮')+'</td>'+
+              '<td class=""><div class="flex items-center gap-2">'+
+                (g.thumbnail_url ? '<img src="'+esc(g.thumbnail_url)+'" alt="" data-thumb-img="'+g.id+'" loading="lazy" class="adg-thumb">' : '<span class="text-xl" data-thumb-img="'+g.id+'">'+esc(g.emoji||'🎮')+'</span>')+
+                '<button type="button" data-thumb-upload="'+g.id+'" aria-label="'+L_UPLOAD+'" title="'+L_UPLOAD+'" class="ui-btn ui-btn--secondary ui-btn--sm"><i class="fas fa-image"></i></button>'+
+              '</div></td>'+
               '<td class=""><p class="font-medium u-text-1">'+esc(g.name)+'</p><p class="text-xs u-text-2">'+esc(g.slug)+'</p></td>'+
               '<td class="is-muted">'+esc(g.category)+'</td>'+
               '<td class="is-muted">'+esc(g.provider||'-')+'</td>'+
@@ -158,6 +161,7 @@ function fieldRow(id, label, tag, opts) {
   id: g.id, name: g.name, slug: g.slug, emoji: g.emoji || '🎮',
   category: g.category, provider: g.provider || '', badge: g.badge || ''
 })))}</script>
+<input type="file" id="thumbFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
 <script src="/js/admin-games.js"></script>
 
 `
