@@ -1268,6 +1268,7 @@ const swaggerCspHeader = (req, res, next) => {
 app.get('/api/docs.json', apiDocsGate, apiDocsAuth, (req, res) => res.json(swaggerSpec));
 app.use('/api/docs', apiDocsGate, apiDocsAuth, swaggerCspHeader, swaggerUi.serve, swaggerUi.setup(swaggerSpec, { customSiteTitle: 'Bet420 API Docs' }));
 app.use('/accumulator', require('./routes/accumulator'));
+app.use('/media', require('./routes/media'));
 app.use('/chat', require('./routes/chat'));
 app.use('/extra', require('./routes/extra'));
 // ===============================================

@@ -81,10 +81,14 @@ describe('Secrets, CI/CD, dependencies and resource abuse (PHASE 10-13)', () => 
     });
 
     test('Cloudinary/email secret কখনো view-তে পাঠানো হয় না', () => {
+      // storage secrets live only in services/mediaStore.js (Cloudinary config / R2 signing)
       const chat = read('routes', 'chat.js');
-      //  config-  ,  render/json payload- 
-      expect(chat).toMatch(/api_secret: process\.env\.CLOUDINARY_API_SECRET/);
-      expect(chat).not.toMatch(/res\.(json|render)\([^)]*CLOUDINARY_API_SECRET/);
+      const store = read('services', 'mediaStore.js');
+      expect(store).toMatch(/api_secret: process\.env\.CLOUDINARY_API_SECRET/);
+      expect(store).toMatch(/R2_SECRET_ACCESS_KEY/);
+      for (const src of [chat, store, read('routes', 'media.js')]) {
+        expect(src).not.toMatch(/res\.(json|render|send)\([^)]*(CLOUDINARY_API_SECRET|R2_SECRET_ACCESS_KEY|secretAccessKey)/);
+      }
     });
   });
 

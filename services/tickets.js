@@ -315,18 +315,9 @@ async function makeQrUrl(code) {
   const verifyUrl = `${process.env.PUBLIC_APP_URL || ''}/tickets/verify/${code}`;
   const dataUrl = await QRCode.toDataURL(verifyUrl, { margin: 1, width: 400 });
 
-  if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY) return dataUrl;
+  const mediaStore = require('./mediaStore');
   try {
-    const cloudinary = require('cloudinary').v2;
-    cloudinary.config({
-      cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-      api_key: process.env.CLOUDINARY_API_KEY,
-      api_secret: process.env.CLOUDINARY_API_SECRET
-    });
-    const up = await require('../utils/integrationHttp').integrationCall('cloudinary', () => cloudinary.uploader.upload(dataUrl, {
-      folder: 'bet420/tickets', public_id: code, overwrite: false
-    }), { breaker: false });
-    return up.secure_url || dataUrl;
+    return (await mediaStore.uploadRemote(dataUrl, { folder: 'tickets', id: code })) || dataUrl;
   } catch (e) {
     console.error('[tickets] QR আপলোড ব্যর্থ:', e.message);
     return dataUrl;

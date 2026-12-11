@@ -4,16 +4,11 @@ const path = require('path');
 const { pool } = require('../db');
 const { requireFeature } = require('../middleware/featureGate');
 const multer = require('multer');
-const cloudinary = require('cloudinary').v2;
+const mediaStore = require('../services/mediaStore');
 const { notifyUserSeen, notifyAdminsSeen, notifySupportStatus, emitUserSupportMessage } = require('../services/socket');
 const { createLimiter } = require('../middleware/rateLimitFactory');
 const supportReports = require('../services/supportReports');
 
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET
-});
 
 const isAuth = (req, res, next) => {
   if (req.session.user) return next();
@@ -174,16 +169,10 @@ function receiveProofs(req, res, next) {
   });
 }
 
-function uploadProofToCloudinary(file, fileType) {
-  return new Promise((resolve, reject) => {
-    const stream = cloudinary.uploader.upload_stream(
-      { folder: 'bet420/support-reports', resource_type: fileType === 'video' ? 'video' : 'image', timeout: 60000 },
-      (error, result) => {
-        require('../services/integrationStatus').recordIntegrationResult('cloudinary', !error, error && error.message);
-        return error ? reject(error) : resolve(result);
-      }
-    );
-    stream.end(file.buffer);
+// R2 (or legacy Cloudinary) — services/mediaStore.js
+function uploadProofToCloudinary(file, fileType, contentType) {
+  return mediaStore.uploadBuffer(file.buffer, {
+    folder: 'support-reports', contentType, resourceType: fileType === 'video' ? 'video' : 'image', timeoutMs: 60000
   });
 }
 
@@ -202,7 +191,7 @@ router.post('/report', isAuth, requireFeature('live_chat'), supportReportLimiter
     if (!detected || !extensionMatchesDetectedType(ext, detected)) {
       return res.status(400).json({ error: req.t('chat_file_content_mismatch'), field: 'proofs' });
     }
-    accepted.push({ file, fileType: detected.startsWith('video') ? 'video' : 'image' });
+    accepted.push({ file, fileType: detected.startsWith('video') ? 'video' : 'image', contentType: detected });
   }
   const proofCheck = supportReports.validateProofs(checked.category, accepted);
   if (!proofCheck.ok) {
@@ -214,8 +203,8 @@ router.post('/report', isAuth, requireFeature('live_chat'), supportReportLimiter
   let uploaded = [];
   try {
     const { id: userId, username } = req.session.user;
-    uploaded = await Promise.all(accepted.map(async ({ file, fileType }) => {
-      const r = await uploadProofToCloudinary(file, fileType);
+    uploaded = await Promise.all(accepted.map(async ({ file, fileType, contentType }) => {
+      const r = await uploadProofToCloudinary(file, fileType, contentType);
       return { url: r.secure_url, publicId: r.public_id, fileType, originalName: file.originalname, size: file.size };
     }));
 
@@ -248,8 +237,7 @@ router.post('/report', isAuth, requireFeature('live_chat'), supportReportLimiter
 
 async function cleanupProofs(files) {
   await Promise.all((files || []).filter((f) => f.publicId).map((f) =>
-    cloudinary.uploader.destroy(f.publicId, { resource_type: f.fileType === 'video' ? 'video' : 'image' })
-      .catch((e) => console.error('proof cleanup error:', e.message))));
+    mediaStore.destroy(f.publicId, f.fileType === 'video' ? 'video' : 'image')));
 }
 
 // এজেন্ট/অ্যাডমিন: একটি রিপোর্টের প্রমাণ-ফাইল দ্রুত দেখার জন্য
@@ -282,15 +270,9 @@ router.post('/upload', isAuth, requireFeature('live_chat'), upload.single('file'
     }
 
     const isVideo = detectedMime.startsWith('video');
-    const result = await new Promise((resolve, reject) => {
-      // cloudinary SDK-এর নিজস্ব ডিফল্ট timeout ৬০ সেকেন্ড (node_modules/cloudinary/lib/uploader.js) —
-      // সম্পূর্ণ unbounded নয়, কিন্তু একটা চ্যাট আপলোড রিকোয়েস্টের জন্য যথেষ্ট দীর্ঘ। এখানে স্পষ্টভাবে
-      // ছোট করা হলো, SSLCommerz/Google OAuth-এর সাথে সামঞ্জস্যপূর্ণ bounded ওয়েট রাখতে।
-      const stream = cloudinary.uploader.upload_stream(
-        { folder: 'bet420/chat', resource_type: isVideo ? 'video' : 'image', timeout: 20000 },
-        (error, result) => { require('../services/integrationStatus').recordIntegrationResult('cloudinary', !error, error && error.message); return error ? reject(error) : resolve(result); }
-      );
-      stream.end(req.file.buffer);
+    // R2 (or legacy Cloudinary) — services/mediaStore.js; bounded 20 s wait
+    const result = await mediaStore.uploadBuffer(req.file.buffer, {
+      folder: 'chat', contentType: detectedMime, resourceType: isVideo ? 'video' : 'image', timeoutMs: 20000
     });
     res.json({ url: result.secure_url, fileType: isVideo ? 'video' : 'image' });
   } catch (err) {

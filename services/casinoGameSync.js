@@ -47,21 +47,9 @@ function slugFor(provider, providerGameId) {
  */
 async function uploadThumbnail(sourceUrl, publicId) {
   if (!sourceUrl) return null;
-  if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY) return sourceUrl;
+  const mediaStore = require('./mediaStore');
   try {
-    const cloudinary = require('cloudinary').v2;
-    cloudinary.config({
-      cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-      api_key: process.env.CLOUDINARY_API_KEY,
-      api_secret: process.env.CLOUDINARY_API_SECRET
-    });
-    const res = await require('../utils/integrationHttp').integrationCall('cloudinary', () => cloudinary.uploader.upload(sourceUrl, {
-      folder: 'bet420/games',
-      public_id: publicId,
-      overwrite: false,
-      resource_type: 'image'
-    }), { breaker: false });
-    return res.secure_url || sourceUrl;
+    return (await mediaStore.uploadRemote(sourceUrl, { folder: 'games', id: publicId })) || sourceUrl;
   } catch (e) {
     console.error(`[casinoSync] থাম্বনেইল আপলোড ব্যর্থ (${publicId}):`, e.message);
     return sourceUrl;
