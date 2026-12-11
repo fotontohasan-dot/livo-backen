@@ -356,3 +356,27 @@ describe('Scenario 5 — bet sync', () => {
     expect(again.inserted).toBe(0);
   });
 });
+
+describe('prefix change (new sub-merchant, code 10000)', () => {
+  test('a login name without the prefix that was never created is re-keyed and created', async () => {
+    const u = await makeUser(0);
+    await pool.query(
+      `INSERT INTO live_casino_accounts (user_id, login_name, login_password_enc, odd_type) VALUES ($1, $2, 'Abcdef123456', '4331')`,
+      [u, String(u).padStart(8, '0')]
+    );
+    const { account } = await wallet.ensureAccount(u);
+    expect(account.login_name).toBe(wallet.loginNameFor(u, 'tst'));
+    expect(account.provider_created).toBe(true);
+  });
+
+  test('transfer mode: an account created at the provider is left alone (money may be there)', async () => {
+    const u = await makeUser(0);
+    const old = String(u).padStart(8, '0');
+    const r = await pool.query(
+      `INSERT INTO live_casino_accounts (user_id, login_name, login_password_enc, odd_type, provider_created)
+       VALUES ($1, $2, 'x', '4331', true) RETURNING *`, [u, old]
+    );
+    const out = await wallet.alignLoginName(r.rows[0]);
+    expect(out.login_name).toBe(old);
+  });
+});
