@@ -31,6 +31,9 @@ const KYC_ALLOWED_UPLOAD_FOLDERS = ['/bet420/chat/'];
 
 function isSafeCloudinaryUrl(url) {
   if (typeof url !== 'string' || !url) return false;
+  // R2 (services/mediaStore.js): শুধু আমাদের নিজের চ্যাট-আপলোড পাথ /media/chat/…
+  const mediaKey = require('../services/mediaStore').keyFromUrl(url);
+  if (mediaKey) return url.startsWith('/media/chat/') && mediaKey.startsWith('chat/');
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
   if (!cloudName) return false;
   try {
@@ -167,4 +170,6 @@ router.post('/kyc', isAuth, kycLimiter, async (req, res) => {
     }
 });
 
+// tests
+router._isSafeKycUrl = isSafeCloudinaryUrl;
 module.exports = router;

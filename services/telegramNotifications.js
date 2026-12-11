@@ -106,6 +106,13 @@ function sendSupportText({ id, username, messageId, bodyLines }) {
 }
 
 /** লাইভ চ্যাটের ডিপোজিট/উইথড্র সমস্যার ফর্ম — নির্দিষ্ট ফরম্যাটে (data আগেই যাচাই করা)। */
+// /media/… (R2) is relative — Telegram needs a full link
+function absoluteMediaUrl(u) {
+  const s = String(u || '');
+  if (!s.startsWith('/')) return s;
+  try { return require('../utils/publicUrl').buildUrl(null, s); } catch (_) { return s; }
+}
+
 async function notifySupportReport({ userId, username, messageId, reportId, category, data, files = [] }) {
   try {
     const id = Number(userId);
@@ -119,7 +126,7 @@ async function notifySupportReport({ userId, username, messageId, reportId, cate
         `রিসিভার নম্বর: ${value(data.receiverNumber)}`,
         `ট্রানজ্যাকশন আইডি: ${value(data.transactionId)}`,
         `সময়: ${data.occurredAt ? escapeHtml(data.occurredAt) : 'দেওয়া হয়নি'}`,
-        ...files.map((f, i) => `${f.fileType === 'video' ? '🎥 ভিডিও' : '🖼 স্ক্রিনশট'} ${i + 1}: ${escapeHtml(f.url)}`)
+        ...files.map((f, i) => `${f.fileType === 'video' ? '🎥 ভিডিও' : '🖼 স্ক্রিনশট'} ${i + 1}: ${escapeHtml(absoluteMediaUrl(f.url))}`)
       ]
     });
   } catch (err) {
