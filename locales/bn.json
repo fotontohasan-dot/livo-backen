@@ -4771,5 +4771,18 @@
   "adg_thumb_too_big": "ছবি ৩ MB-এর বেশি বড়, ছোট ছবি দিন",
   "adg_thumb_no_storage": "ছবি রাখার জায়গা (R2) এখনো সেট করা হয়নি",
   "ajs_thumb_uploading": "ছবি আপলোড হচ্ছে…",
-  "ajs_thumb_done": "ছবি বসানো হয়েছে"
+  "ajs_thumb_done": "ছবি বসানো হয়েছে",
+  "adg_bulk_title": "গেমের ছবি একসাথে আপলোড",
+  "adg_bulk_help": "অনেকগুলো ছবি বা Drive থেকে নামানো .zip একসাথে দিন। ফাইলের নাম (গেমের নাম, চাইনিজ নাম বা আইডি) দেখে ছবি নিজে থেকে সঠিক গেমে বসবে। যেটা মিলবে না সেটা নিচে দেখাবে।",
+  "adg_bulk_all_providers": "সব প্রোভাইডার",
+  "adg_bulk_go": "আপলোড",
+  "adg_bulk_too_many": "একবারে সর্বোচ্চ ৬০টা ফাইল, zip সর্বোচ্চ ৬০ MB",
+  "ajs_bulk_pick": "আগে ছবি বা zip বেছে নিন",
+  "ajs_bulk_summary": "{total}টার মধ্যে {ok}টা বসানো হয়েছে",
+  "ajs_bulk_unmatched": "কোনো গেমের সাথে নাম মেলেনি",
+  "ajs_bulk_ambiguous": "একাধিক গেমের সাথে মেলে, বসানো হয়নি",
+  "ajs_bulk_duplicate": "এই গেমে আগের ফাইলটা বসেছে",
+  "ajs_bulk_not_image": "ছবি নয়",
+  "ajs_bulk_too_big": "৩ MB-এর বেশি বড়",
+  "ajs_bulk_error": "আপলোড ব্যর্থ"
 }

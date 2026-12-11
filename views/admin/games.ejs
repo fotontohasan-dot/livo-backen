@@ -29,6 +29,20 @@ function fieldRow(id, label, tag, opts) {
     </button>
   </div>
 
+  <div class="ui-card p-4 mb-6" id="bulkThumbCard">
+    <p class="font-semibold u-text-1 mb-1"><i class="fas fa-images"></i> ${t('adg_bulk_title')}</p>
+    <p class="text-xs u-text-2 mb-3">${t('adg_bulk_help')}</p>
+    <div class="flex flex-wrap gap-2 items-center">
+      <select id="bulkThumbProvider" class="ui-select">
+        <option value="">${t('adg_bulk_all_providers')}</option>
+        ${(bulkProviders||[]).map(p=>'<option value="'+esc(p)+'">'+esc(p)+'</option>').join('')}
+      </select>
+      <input type="file" id="bulkThumbFiles" multiple accept="image/png,image/jpeg,image/webp,image/gif,.zip,application/zip" class="ui-input flex-1 min-w-40">
+      <button type="button" id="bulkThumbGo" aria-label="${t('adg_bulk_go')}" title="${t('adg_bulk_go')}" class="ui-btn ui-btn--primary"><i class="fas fa-upload"></i> ${t('adg_bulk_go')}</button>
+    </div>
+    <div id="bulkThumbResult" class="text-sm mt-3" aria-live="polite"></div>
+  </div>
+
   <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
     ${[{l:t('adg_total_games'),v:totalGames,c:'u-text-1'},{l:t('adg_active'),v:activeGames,c:'u-success'},{l:t('adg_inactive'),v:totalGames-activeGames,c:'u-danger'},{l:t('adg_this_page'),v:games.length,c:'u-brand'}].map(k=>'<div class="ui-card p-4 text-center"><p class="text-xs u-text-2 mb-1">'+k.l+'</p><p class="ui-kpi__value ui-kpi__value--sm '+k.c+'">'+k.v+'</p></div>').join('')}
   </div>
