@@ -170,12 +170,14 @@ async function health(provider) {
     } catch (err) { signature = { ok: false, error: err.message }; }
   }
 
-  // cheapest signed call: balance of a player that may not exist — any answer from the
-  // provider's business layer (even "player not found") proves URL, IP whitelist and signature
+  // cheapest signed call: the provider's probe (if defined) else balance, for a player that may
+  // not exist — any answer from the provider's business layer (even "player not found") proves
+  // URL, IP whitelist and signature
+  const probeOp = cfg.paths.probe ? 'probe' : 'balance';
   const signedCall = ready
     ? await timed(async () => {
       try {
-        await client.call(cfg, 'balance', { account: wallet.loginNameFor(1, cfg), currency: cfg.currencyParam });
+        await client.call(cfg, probeOp, { account: wallet.loginNameFor(1, cfg), currency: cfg.currencyParam });
         return { answer: 'success' };
       } catch (err) {
         if (err instanceof DbgApiError && !['TIMEOUT', 'NETWORK', 'HTTP_5XX', 'BAD_RESPONSE'].includes(err.code) && !/^HTTP_/.test(err.code)) {

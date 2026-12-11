@@ -120,6 +120,7 @@ function readConfig(id, env = process.env) {
     lobbyThumbnail: e('LOBBY_THUMBNAIL') || null,
     games: e('GAMES'),
     betSyncEnabled: e('BET_SYNC_ENABLED', 'true') !== 'false',
+    syncTimeFormat: e('SYNC_TIME_FORMAT', 'datetime').toLowerCase(),  // datetime | ms | s (bet-record window)
     syncMaxWindowMs: num(e('SYNC_MAX_WINDOW_MS'), 30 * 60 * 1000),
     syncLagMs: num(e('SYNC_LAG_MS'), 60 * 1000),
     syncOverlapMs: num(e('SYNC_OVERLAP_MS'), 60 * 1000),
