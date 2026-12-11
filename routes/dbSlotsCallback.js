@@ -25,7 +25,9 @@ const mask = (s) => (s && s.length > 4 ? `${s.slice(0, 2)}***${s.slice(-2)}` : s
 
 async function handle(action, req, res) {
   const t0 = Date.now();
-  const { response, params } = await slots.handle(action, req.query, typeof req.body === 'string' ? req.body : '');
+  const out = await slots.handle(action, req.query, typeof req.body === 'string' ? req.body : '');
+  const { response, params } = out;
+  action = out.action || action;
   if (process.env.NODE_ENV !== 'test') {
     const ok = response.code === 1000;
     const line = JSON.stringify({

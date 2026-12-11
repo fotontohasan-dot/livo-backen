@@ -171,6 +171,16 @@ describe('queryOrderStatus', () => {
   });
 });
 
+describe('URL registered under the wrong interface', () => {
+  test('a balance poll posted to /queryOrderStatus is answered as queryBalance', async () => {
+    const p = await makePlayer(98.5);
+    expect((await post('queryOrderStatus', { memberId: p.memberId })).body).toEqual({ code: 1000, msg: '操作成功', data: { balance: 9850 } });
+  });
+  test('a real order-status query on /queryOrderStatus is unchanged', async () => {
+    expect((await post('queryOrderStatus', { tradeId: tid(), tradeType: 1 })).body.code).toBe(10201);
+  });
+});
+
 describe('our calls', () => {
   const api = require('../../services/dbGaming/slotsApi');
   const { readConfig } = require('../../services/dbGaming/config');
