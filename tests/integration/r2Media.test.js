@@ -76,6 +76,17 @@ describe('mediaStore', () => {
     expect(store.has(`bet420/${r.secure_url.slice(7)}`)).toBe(false);
   });
 
+  test('uploadBuffer accepts a bare sniffed type (png / jpeg) as well as a MIME type', async () => {
+    // routes/adminGames.js and the popup upload pass detectImageType()'s 'png' / 'jpeg'
+    const png = await media.uploadBuffer(PNG, { folder: 'games', contentType: 'png' });
+    expect(png.secure_url).toMatch(/^\/media\/games\/\d{4}\/[0-9a-f-]{36}\.png$/);
+    const jpg = await media.uploadBuffer(PNG, { folder: 'popups', contentType: 'jpeg' });
+    expect(jpg.secure_url).toMatch(/\.jpg$/);
+    expect(media.mimeOf('png')).toBe('image/png');
+    expect(media.mimeOf('jpeg')).toBe('image/jpeg');
+    expect(media.mimeOf('image/webp')).toBe('image/webp');
+  });
+
   test('uploadRemote: data URL with a stable id (ticket QR)', async () => {
     const url = await media.uploadRemote(`data:image/png;base64,${PNG.toString('base64')}`, { folder: 'tickets', id: 'TCK-123' });
     expect(url).toBe('/media/tickets/TCK-123.png');
