@@ -102,23 +102,35 @@ describe('envelope (通用API请求方式)', () => {
     expect(await coins(p.id)).toBe(100);
   });
 
-  test('DB_LIVE_SW_MD5_KEY set → callbacks signed and answered with the Single Wallet key, not the API key', async () => {
+  test('DB_LIVE_SW_MD5_KEY set → either of our keys is accepted and the answer is signed with the one used', async () => {
     const SW = 'single-wallet-md5';
     process.env.DB_LIVE_SW_MD5_KEY = SW;
     api.reloadConfig();
     try {
       const p = await makePlayer(100);
       const q = `{"loginName":"${p.loginName}","currency":"BDT","stoken":""}`;
-      // API key → refused
-      expect((await call('getBalance', q)).body.code).toBe(90001);
       // Single Wallet key → accepted, response signed with the same key
       const ok = await call('getBalance', q, { md5Key: SW });
       expect(ok.body.code).toBe(200);
       expect(ok.body.signature).toBe(md5(ok.body.data + SW));
+      // API MD5 key (docs' 通用API请求方式) → accepted too, answered with the API key
+      const api2 = await call('getBalance', q);
+      expect(api2.body.code).toBe(200);
+      expect(api2.body.signature).toBe(md5(api2.body.data + MD5_KEY));
+      // any other key → refused
+      expect((await call('getBalance', q, { md5Key: 'nope' })).body.code).toBe(90001);
     } finally {
       delete process.env.DB_LIVE_SW_MD5_KEY;
       api.reloadConfig();
     }
+  });
+
+  test('encrypted params signed as sent (ciphertext + key) → accepted', async () => {
+    const p = await makePlayer(100);
+    const plain = `{"loginName":"${p.loginName}","currency":"BDT","stoken":""}`;
+    const cipher = api.aesEncrypt(plain, AES_KEY, api.getConfig());
+    const res = await post('getBalance', `{"merchantCode":"${MERCHANT}","signature":"${md5(cipher + MD5_KEY)}","params":${JSON.stringify(cipher)},"timestamp":${Date.now()}}`);
+    expect(data(res).loginName).toBe(p.loginName);
   });
 
   test('error responses carry only code + message (no data, no signature)', async () => {
