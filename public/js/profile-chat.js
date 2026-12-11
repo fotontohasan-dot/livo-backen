@@ -35,7 +35,10 @@
     menuPanel.hidden = name !== 'menu';
     reportPanel.hidden = name !== 'form';
     chatPanel.hidden = name !== 'chat';
+    // চ্যাট পুরো স্ক্রিনে — নিচের পাতা স্ক্রল হয় না; ব্যাক চাপলে মেনুতে ফেরে
+    document.documentElement.classList.toggle('sc-chat-open', name === 'chat');
     if (name === 'chat') {
+      fitViewport();
       newReplyNotice.hidden = true;
       scrollToBottom();
     }
@@ -270,43 +273,56 @@
   }
 
   function appendMessage(text, isAdmin, timestamp, fileUrl, fileType) {
+    // এজেন্ট বাঁয়ে, ইউজার ডানে (WhatsApp-এর মতো); লেখা textContent-এ — কখনো HTML নয়
     var div = document.createElement('div');
-    div.style.cssText = 'display:flex;justify-content:' + (isAdmin ? 'flex-start' : 'flex-end');
+    div.className = 'sc-msg ' + (isAdmin ? 'sc-in' : 'sc-out');
 
     var inner = document.createElement('div');
-    inner.style.cssText = 'max-width:85%;border-radius:12px;padding:8px 11px;' +
-      (isAdmin ? 'background:rgba(255,255,255,0.1);color:var(--text-main)' : 'background:var(--grad-gold);color:#000');
+    inner.className = 'sc-bubble';
 
     if (fileUrl) {
       if (fileType === 'image') {
         var img = document.createElement('img');
         img.src = fileUrl;
-        img.style.cssText = 'max-width:100%;border-radius:8px;margin-bottom:4px;cursor:pointer';
+        img.alt = '';
+        img.className = 'sc-bubble-media';
         img.addEventListener('click', function () { window.open(fileUrl, '_blank', 'noopener'); });
         inner.appendChild(img);
       } else if (fileType === 'video') {
         var video = document.createElement('video');
         video.src = fileUrl;
         video.controls = true;
-        video.style.cssText = 'max-width:100%;border-radius:8px;margin-bottom:4px';
+        video.className = 'sc-bubble-media';
         inner.appendChild(video);
       }
     }
 
     if (text) {
       var p = document.createElement('p');
-      p.style.cssText = 'font-size:13px;margin:0;white-space:pre-wrap;overflow-wrap:anywhere';
+      p.className = 'sc-bubble-text';
       p.textContent = text;
       inner.appendChild(p);
     }
 
     var time = document.createElement('span');
-    time.style.cssText = 'font-size:10px;opacity:0.6;display:block;margin-top:4px';
-    time.textContent = new Date(timestamp).toLocaleTimeString('bn-BD');
+    time.className = 'sc-bubble-time';
+    time.textContent = new Date(timestamp).toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit' });
     inner.appendChild(time);
 
     div.appendChild(inner);
     messagesDiv.appendChild(div);
+  }
+
+  // কিবোর্ড খুললে দৃশ্যমান উচ্চতা কমে — সেই মাপে চ্যাট বসানো হয়, যাতে লেখার ঘর কিবোর্ডের
+  // ঠিক ওপরে থাকে আর পাতা ওপর-নিচ লাফায় না
+  function fitViewport() {
+    var vv = window.visualViewport;
+    var h = vv ? vv.height : window.innerHeight;
+    document.documentElement.style.setProperty('--sc-vh', h + 'px');
+    if (chatPanel && !chatPanel.hidden) {
+      chatPanel.style.top = (vv ? vv.offsetTop : 0) + 'px';
+      scrollToBottom();
+    }
   }
 
   function scrollToBottom() {
@@ -331,7 +347,8 @@
       formData.append('file', selectedFile);
       try {
         var res = await fetch('/chat/upload', { method: 'POST', body: formData });
-        var data = await res.json();
+        var data = await res.json().catch(function () { return {}; });
+        if (!res.ok || !data.url) { chatNotify((data && data.error) || t('upload_fail')); return; } // লেখা ঘরে থেকে যায়
         fileUrl = data.url;
         fileType = selectedFileType;
       } catch (e) {
@@ -394,6 +411,13 @@
     var videoInput = document.getElementById('report-video');
     if (shotsInput) shotsInput.addEventListener('change', function () { addProofs('image', shotsInput); });
     if (videoInput) videoInput.addEventListener('change', function () { addProofs('video', videoInput); });
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', fitViewport);
+      window.visualViewport.addEventListener('scroll', fitViewport);
+    }
+    window.addEventListener('resize', fitViewport);
+    fitViewport();
 
     socket = window.livoSocket();
     socket.emit('join', userId);
