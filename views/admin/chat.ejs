@@ -5,77 +5,22 @@
 
 
 <div class="p-0">
-    <!-- Header -->
-    <div class="flex justify-between items-center mb-6">
-        <div>
+    <!-- এক লাইনের সারাংশ (আগের চারটা বড় কার্ড মোবাইলে পুরো স্ক্রিন খেয়ে ফেলত — কথোপকথন নিচে লুকিয়ে যেত) -->
+    <div class="wa-topbar">
+        <div class="wa-stats">
+            <span class="wa-stat wa-stat--pending" title="<%= t('admin_stat_pending_replies') %>"><i class="fas fa-clock"></i> <%= t('admin_stat_pending_replies') %> <b id="stat-pending">–</b></span>
+            <span class="wa-stat" title="<%= t('admin_stat_active_chats') %>"><i class="fas fa-headset"></i> <b id="stat-active">–</b></span>
+            <span class="wa-stat" title="<%= t('admin_stat_resolved_today') %>"><i class="fas fa-check-circle"></i> <b id="stat-resolved">–</b></span>
+            <span class="wa-stat" title="<%= t('admin_stat_total_conversations') %>"><i class="fas fa-comments"></i> <b id="stat-total">–</b></span>
         </div>
-        <div class="flex items-center gap-3">
-            <button data-chat-action="refresh" 
-                    class="ui-btn ui-btn--secondary gap-2">
-                <i class="fas fa-sync-alt"></i>
-                <span><%= t('admin_btn_refresh') %></span>
-            </button>
-            <button data-chat-action="export" 
-                    class="ui-btn ui-btn--soft-warning gap-2">
-                <i class="fas fa-download"></i>
-                <span><%= t('admin_btn_export_logs') %></span>
-            </button>
-        </div>
-    </div>
-
-    <!-- Stats Cards -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <div class="u-bg-elevated border u-border-strong u-r-ctl p-5">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="u-text-2 text-sm"><%= t('admin_stat_total_conversations') %></p>
-                    <h3 class="text-3xl font-bold u-text-1 mt-1" id="stat-total">–</h3>
-                </div>
-                <div class="w-12 h-12 u-bg-brand-soft u-r-ctl flex items-center justify-center">
-                    <i class="fas fa-comments u-brand text-2xl"></i>
-                </div>
-            </div>
-        </div>
-        
-        <div class="u-bg-elevated border u-border-strong u-r-ctl p-5">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="u-text-2 text-sm"><%= t('admin_stat_active_chats') %></p>
-                    <h3 class="text-3xl font-bold u-text-1 mt-1" id="stat-active">–</h3>
-                </div>
-                <div class="w-12 h-12 u-bg-success-soft u-r-ctl flex items-center justify-center">
-                    <i class="fas fa-headset u-success text-2xl"></i>
-                </div>
-            </div>
-        </div>
-        
-        <div class="u-bg-elevated border u-border-strong u-r-ctl p-5">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="u-text-2 text-sm"><%= t('admin_stat_pending_replies') %></p>
-                    <h3 class="text-3xl font-bold u-text-1 mt-1" id="stat-pending">–</h3>
-                </div>
-                <div class="w-12 h-12 u-bg-warning-soft u-r-ctl flex items-center justify-center">
-                    <i class="fas fa-clock u-warning text-2xl"></i>
-                </div>
-            </div>
-        </div>
-        
-        <div class="u-bg-elevated border u-border-strong u-r-ctl p-5">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="u-text-2 text-sm"><%= t('admin_stat_resolved_today') %></p>
-                    <h3 class="text-3xl font-bold u-text-1 mt-1" id="stat-resolved">–</h3>
-                </div>
-                <div class="w-12 h-12 u-bg-success-soft u-r-ctl flex items-center justify-center">
-                    <i class="fas fa-check-circle u-success text-2xl"></i>
-                </div>
-            </div>
+        <div class="wa-tools">
+            <button data-chat-action="refresh" class="ui-btn ui-btn--secondary ui-btn--sm" aria-label="<%= t('admin_btn_refresh') %>" title="<%= t('admin_btn_refresh') %>"><i class="fas fa-sync-alt"></i></button>
+            <button data-chat-action="export" class="ui-btn ui-btn--secondary ui-btn--sm" aria-label="<%= t('admin_btn_export_logs') %>" title="<%= t('admin_btn_export_logs') %>"><i class="fas fa-download"></i></button>
         </div>
     </div>
 
     <!-- Main Chat Layout -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 qq21-1">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 qq21-1">
         
         <!-- Conversations Sidebar -->
         <div id="conversations-panel" class="lg:col-span-4 u-bg-elevated border u-border-strong u-r-card flex flex-col overflow-hidden">
@@ -88,7 +33,7 @@
                 </div>
             </div>
             
-            <div id="conversations-list" class="flex-1 overflow-y-auto p-2 space-y-1">
+            <div id="conversations-list" class="flex-1 overflow-y-auto wa-list">
                 <!-- Populated by JS -->
             </div>
         </div>
@@ -137,7 +82,7 @@
             </div>
 
             <!-- Messages -->
-            <div id="messages" class="flex-1 overflow-y-auto p-5 space-y-1 u-bg-elevated">
+            <div id="messages" class="flex-1 overflow-y-auto wa-messages">
                 <!-- Messages populated by JS -->
             </div>
 
