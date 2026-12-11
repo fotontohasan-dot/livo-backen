@@ -464,25 +464,33 @@ body.light-mode .promo-banner {
     </form>
 </div>
 
+<%
+  // মূল ক্যাটাগরি: একটা সারি। ক্যাসিনো/লাইভ/ই-স্পোর্টস → নিচে শুধু সেই ক্যাটাগরির গেম;
+  // স্পোর্টস/ফুটবল/ক্রিকেট → সরাসরি স্পোর্টসবুক (প্রোভাইডারের নাম কোথাও দেখানো হয় না)।
+  const catHref = function (name) { return name ? url({ category: name, q: '', provider: '', letter: '', page: '' }) + '#allGames' : '/#allGames'; };
+  const sportsHref = function (sport) { return '/games/launch/panda-sports/lobby' + (sport ? '?sport=' + sport : ''); };
+  const mainCats = [
+    { href: catHref(c.slotsCategory), icon: 'fa-dice', label: t.cat_casino, active: !!c.slotsCategory && f.category === c.slotsCategory },
+    { href: catHref(c.liveCategory), icon: 'fa-video', label: t.cat_live_casino, active: !!c.liveCategory && f.category === c.liveCategory, show: !!c.liveCategory },
+    { href: sportsHref(''), icon: 'fa-medal', label: t.cat_sports },
+    { href: sportsHref('football'), icon: 'fa-futbol', label: t.cat_football },
+    { href: sportsHref('cricket'), icon: 'fa-baseball-bat-ball', label: t.cat_cricket },
+    { href: catHref(c.esportsCategory), icon: 'fa-gamepad', label: t.hc_cat_esports, active: !!c.esportsCategory && f.category === c.esportsCategory, show: !!c.esportsCategory }
+  ].filter(function (m) { return m.show !== false; });
+%>
 <nav class="main-cat-nav" aria-label="<%= t.main_categories %>">
-  <a href="/#casinoHome" class="main-cat-item is-primary"><i class="fas fa-dice"></i><span><%= t.cat_casino %></span></a>
-  <a href="<%= c.liveCategory ? url({ category: c.liveCategory, q: '', provider: '', letter: '' }) + '#allGames' : '/#casinoHome' %>" class="main-cat-item"><i class="fas fa-video"></i><span><%= t.cat_live_casino %></span></a>
-  <a href="/matches/cricket" class="main-cat-item"><i class="fas fa-baseball"></i><span><%= t.cat_cricket %></span></a>
-  <a href="/sports" class="main-cat-item"><i class="fas fa-futbol"></i><span><%= t.cat_sports %></span></a>
-  <a href="/matches/football" class="main-cat-item"><i class="fas fa-futbol"></i><span><%= t.cat_football %></span></a>
-  <a href="/matches" class="main-cat-item"><i class="fas fa-tower-broadcast"></i><span><%= t.cat_live_matches %></span></a>
-  <a href="/tournaments" class="main-cat-item"><i class="fas fa-trophy"></i><span><%= t.cat_tournaments %></span></a>
-  <a href="/leaderboard" class="main-cat-item"><i class="fas fa-ranking-star"></i><span><%= t.cat_leaderboard %></span></a>
-  <a href="/promotions" class="main-cat-item"><i class="fas fa-gift"></i><span><%= t.cat_promotions %></span></a>
+  <% mainCats.forEach(function (m) { %>
+  <a href="<%= m.href %>" class="main-cat-item<%= m.active ? ' is-primary' : '' %>"<%- m.active ? ' aria-current="true"' : '' %>><i class="fas <%= m.icon %>"></i><span><%= m.label %></span></a>
+  <% }); %>
 </nav>
 
 <style nonce="<%= cspNonce %>">
   /* ===== ক্যাসিনো-প্রথম লেআউট: মোবাইল = এক কলাম, ডেস্কটপ = বাম ক্যাটাগরি | মূল | ডান ম্যাচ ===== */
   .cs-layout { display: grid; gap: 12px; padding: 0 12px 16px; grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "cats" "top" "matches" "all"; }
+    grid-template-areas: "top" "matches" "all"; }
   @media (min-width: 1024px) {
-    .cs-layout { grid-template-columns: 210px minmax(0, 1fr) 290px; align-items: start;
-      grid-template-areas: "cats top matches" "cats all matches"; max-width: 1480px; margin: 0 auto; }
+    .cs-layout { grid-template-columns: minmax(0, 1fr) 290px; align-items: start;
+      grid-template-areas: "top matches" "all matches"; max-width: 1480px; margin: 0 auto; }
   }
   .cs-cats { grid-area: cats; }
   .cs-top { grid-area: top; min-width: 0; }
@@ -542,41 +550,8 @@ body.light-mode .promo-banner {
 </style>
 
 <div class="cs-layout" id="casinoHome">
-  <!-- ক্যাসিনো ক্যাটাগরি: ডেস্কটপে বাঁ সাইডবার, মোবাইলে অনুভূমিক চিপ (শুধু DB-তে থাকা, খালি ক্যাটাগরি আসে না) -->
-  <nav class="cs-cats" aria-label="<%= t.hc_categories %>">
-    <ul class="cs-cat-list">
-      <li><a class="cs-chip <%= !f.category ? 'active' : '' %>" href="<%= url({ category: '', page: '' }) %>#allGames" <%- !f.category ? 'aria-current="true"' : '' %> aria-label="<%= t.all %>"><span><%= t.all %></span></a></li>
-      <% c.categories.forEach(function (cat) { %>
-      <li><a class="cs-chip <%= f.category === cat.name ? 'active' : '' %>" href="<%= url({ category: cat.name, page: '' }) %>#allGames" <%- f.category === cat.name ? 'aria-current="true"' : '' %> aria-label="<%= catLabel(cat) %>"><span><%= catLabel(cat) %></span> <small><%= cat.count %></small></a></li>
-      <% }); %>
-    </ul>
-  </nav>
-
   <div class="cs-top">
 
-
-    <!-- (৩) প্রোভাইডার ফিল্টার -->
-    <% if (c.providers.length) { %>
-    <div class="cs-block">
-      <ul class="cs-cat-list" aria-label="<%= t.hc_providers %>">
-        <li><a class="cs-chip <%= !f.provider ? 'active' : '' %>" href="<%= url({ provider: '', page: '' }) %>#allGames" aria-label="<%= t.hc_providers %>: <%= t.all %>"><span><%= t.all %></span></a></li>
-        <% c.providers.forEach(function (p) { %>
-        <li><a class="cs-chip <%= f.provider === p.name ? 'active' : '' %>" href="<%= url({ provider: p.name, page: '' }) %>#allGames" <%- f.provider === p.name ? 'aria-current="true"' : '' %> aria-label="<%= t.hc_providers %>: <%= p.name %>"><span><%= p.name %></span></a></li>
-        <% }); %>
-      </ul>
-    </div>
-    <% } %>
-
-    <!-- (৪) A-Z ইনডেক্স (শুধু ইংরেজি নামের প্রথম অক্ষর; যে অক্ষরে গেম আছে সেগুলোই) -->
-    <% if (c.letters.length) { %>
-    <div class="cs-block">
-      <ul class="cs-az" aria-label="<%= t.hc_az %>">
-        <% c.letters.forEach(function (l) { %>
-        <li><a class="<%= f.letter === l ? 'active' : '' %>" href="<%= url({ letter: f.letter === l ? '' : l, page: '' }) %>#allGames" <%- f.letter === l ? 'aria-current="true"' : '' %> aria-label="<%= t.hc_letter_label.replace('{l}', l) %>"><%= l %></a></li>
-        <% }); %>
-      </ul>
-    </div>
-    <% } %>
 
     <!-- (৫) জনপ্রিয়, নতুন, প্রতি ক্যাটাগরির সারি (ফিল্টার সক্রিয় থাকলে লুকানো — নিচের গ্রিডে ফল) -->
     <% if (!c.filtered) { %>

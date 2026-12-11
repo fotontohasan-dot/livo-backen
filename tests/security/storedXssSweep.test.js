@@ -50,8 +50,9 @@ describe('Stored XSS sweep (PHASE 9)', () => {
       expect(INDEX_JS).not.toMatch(/g\.(name|provider|slug|badge)/);
     });
 
-    test('ক্যাটাগরি/প্রোভাইডার চিপ ও অক্ষর লিংক escape হয় (<%= ব্যবহার)', () => {
-      expect(INDEX_EJS).toMatch(/<%= p\.name %>/);
+    test('ক্যাটাগরি লেবেল ও মূল ন্যাভ লিংক escape হয় (<%= ব্যবহার)', () => {
+      expect(INDEX_EJS).toMatch(/<%= m\.label %>/);
+      expect(INDEX_EJS).toMatch(/<%= m\.href %>/);
       expect(INDEX_EJS).toMatch(/<%= catLabel\(row\) %>/);
       expect(INDEX_EJS).not.toMatch(/<%-\s*(p|c)\.name/);
     });

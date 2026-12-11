@@ -77,18 +77,17 @@ describe('হোমপেজ — ম্যাচ আর সরাসরি দ�
   });
 
   test('গেম গ্রিড ও ক্যাটাগরি ট্যাব আগের মতোই আছে (গেম দুর্গম হয়ে যায়নি)', () => {
-    // ক্যাসিনো-প্রথম লেআউটে পুরনো #categoryTabs/#gameContainer (ক্লায়েন্ট-সাইড) নেই; সমতুল্য:
-    // সার্ভার-রেন্ডার করা ক্যাটাগরি সাইডবার (.cs-cats) ও "সব গেম" গ্রিড (#allGames)।
-    expect(html).toContain('class="cs-cats"');
+    // ক্যাটাগরি এখন একটাই সারি (.main-cat-nav: ক্যাসিনো/লাইভ ক্যাসিনো/স্পোর্টস…) ও "সব গেম" গ্রিড (#allGames)।
+    expect(html).toContain('class="main-cat-nav"');
     expect(html).toContain('id="allGames"');
   });
 });
 
 describe('হোমপেজ থেকে খেলা নির্বাচন করা যায়', () => {
-  test('Football ও Cricket-এ যাওয়ার লিংক হোমপেজে আছে', async () => {
+  test('Football ও Cricket সরাসরি স্পোর্টসবুক খোলে (হোমপেজের মূল সারি থেকে)', async () => {
     const res = await request(app).get('/');
-    expect(res.text).toContain('href="/matches/football"');
-    expect(res.text).toContain('href="/matches/cricket"');
+    expect(res.text).toContain('href="/games/launch/panda-sports/lobby?sport=football"');
+    expect(res.text).toContain('href="/games/launch/panda-sports/lobby?sport=cricket"');
     expect(res.text).toContain('<span>ফুটবল</span>');
     expect(res.text).toContain('<span>ক্রিকেট</span>');
   });
