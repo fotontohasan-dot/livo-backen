@@ -85,7 +85,9 @@ async function syncProvider(adapter) {
            name           = EXCLUDED.name,
            category       = EXCLUDED.category,
            sub_category   = EXCLUDED.sub_category,
-           thumbnail_url  = COALESCE(EXCLUDED.thumbnail_url, games.thumbnail_url),
+           -- an image an admin uploaded by hand is kept; a provider sync never replaces it
+           thumbnail_url  = CASE WHEN games.thumbnail_locked THEN games.thumbnail_url
+                                 ELSE COALESCE(EXCLUDED.thumbnail_url, games.thumbnail_url) END,
            rtp            = EXCLUDED.rtp,
            has_demo       = EXCLUDED.has_demo,
            is_mobile      = EXCLUDED.is_mobile,

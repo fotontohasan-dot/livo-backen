@@ -1190,6 +1190,7 @@ async function applyMigrations(pool) {
         ADD COLUMN IF NOT EXISTS provider_game_id TEXT,
         ADD COLUMN IF NOT EXISTS sub_category     TEXT,
         ADD COLUMN IF NOT EXISTS thumbnail_url    TEXT,
+        ADD COLUMN IF NOT EXISTS thumbnail_locked BOOLEAN DEFAULT FALSE,
         ADD COLUMN IF NOT EXISTS rtp              NUMERIC(5,2),
         ADD COLUMN IF NOT EXISTS has_demo         BOOLEAN DEFAULT FALSE,
         ADD COLUMN IF NOT EXISTS is_mobile        BOOLEAN DEFAULT TRUE,

@@ -13,6 +13,19 @@ const rbac = require('../services/rbac');
 // এখন ইচ্ছাকৃত ভ্যালিডেশন বার্তা ছাড়া বাকি সব জেনেরিক বাংলা বার্তায় রূপান্তরিত হয়।
 const { publicMessage } = require('../utils/safeError');
 const { t } = require('../utils/i18n');
+const multer = require('multer');
+
+const thumbUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024, files: 1 } });
+
+// what the bytes are, not what the file name or Content-Type claims
+function imageType(buf) {
+  if (!buf || buf.length < 12) return null;
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'png';
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpeg';
+  if (buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP') return 'webp';
+  if (buf.slice(0, 3).toString('ascii') === 'GIF') return 'gif';
+  return null;
+}
 
 // ==================== Validation ====================
 const VALID_CATEGORIES = ['slots', 'live', 'sports', 'poker', 'casino', 'fishing', 'table'];
@@ -103,7 +116,12 @@ router.get('/', rbac.requirePermission('games_manage'), async (req, res) => {
       GROUP BY provider ORDER BY count DESC
     `, category && category !== 'all' && category !== 'hot' ? [category] : []);
 
+    const bulkProviders = (await pool.query(
+      `SELECT DISTINCT provider FROM games WHERE provider IS NOT NULL AND provider_game_id IS NOT NULL ORDER BY provider`
+    )).rows.map((r) => r.provider);
+
     res.render('admin/games', {
+      bulkProviders,
       games: games.rows,
       totalGames:   parseInt(totalRes.rows[0].count),
       activeGames:  parseInt(activeRes.rows[0].count),
@@ -129,7 +147,7 @@ router.get('/', rbac.requirePermission('games_manage'), async (req, res) => {
       loadError: true,
       games: [], totalGames: 0, activeGames: 0,
       selectedCategory: 'all', selectedProvider: 'all', selectedBadge: 'all', selectedStatus: 'all',
-      searchQ: '', providersInCategory: [],
+      searchQ: '', providersInCategory: [], bulkProviders: [],
       page: 1, totalPages: 1, total: 0,
       success: [], error: [],
       active: 'games'
@@ -502,6 +520,118 @@ router.post('/:id/admin-disabled', rbac.requirePermission('games_manage'), async
   } catch (err) {
     console.error('admin_disabled toggle error:', err && err.stack ? err.stack : err);
     res.status(500).json({ ok: false });
+  }
+});
+
+// ==================== POST /admin/games/thumbnails/bulk ====================
+// অনেক ছবি (বা Drive থেকে নামানো .zip) একসাথে — ফাইলের নাম দেখে নিজে থেকে সঠিক গেমে বসে।
+// যেটা মেলে না সেটা তালিকায় ফেরত আসে; কিছুই অনুমানে বসানো হয় না।
+const BULK_MAX_FILES = 60;
+const BULK_MAX_ZIP = 60 * 1024 * 1024;
+const BULK_MAX_ENTRIES = 400;
+const bulkUpload = multer({
+  storage: multer.diskStorage({}),
+  limits: { fileSize: BULK_MAX_ZIP, files: BULK_MAX_FILES }
+});
+
+async function imagesFromUpload(file) {
+  const fs = require('fs');
+  const buf = await fs.promises.readFile(file.path);
+  if (buf.length >= 4 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04) {
+    const unzipper = require('unzipper');
+    const dir = await unzipper.Open.buffer(buf);
+    const out = [];
+    for (const e of dir.files.slice(0, BULK_MAX_ENTRIES)) {
+      if (e.type !== 'File' || /(^|\/)(__MACOSX|\.)/.test(e.path)) continue;
+      if (!/\.(png|jpe?g|webp|gif)$/i.test(e.path)) continue;
+      if (e.uncompressedSize > 3 * 1024 * 1024) { out.push({ name: e.path, error: 'too_big' }); continue; }
+      out.push({ name: e.path, buffer: await e.buffer() });
+    }
+    return out;
+  }
+  if (buf.length > 3 * 1024 * 1024) return [{ name: file.originalname, error: 'too_big' }];
+  return [{ name: file.originalname, buffer: buf }];
+}
+
+router.post('/thumbnails/bulk', rbac.requirePermission('games_manage'), (req, res, next) => {
+  bulkUpload.array('images', BULK_MAX_FILES)(req, res, (err) => {
+    if (err) return res.status(400).json({ error: req.t('adg_bulk_too_many') });
+    next();
+  });
+}, async (req, res) => {
+  const fs = require('fs');
+  const files = req.files || [];
+  try {
+    if (!files.length) return res.status(400).json({ error: req.t('admin_popup_err_no_file') });
+    const mediaStore = require('../services/mediaStore');
+    if (!mediaStore.isR2Configured()) return res.status(503).json({ error: req.t('adg_thumb_no_storage') });
+    const { matchGame } = require('../services/gameThumbMatch');
+    const provider = String(req.body.provider || '').trim();
+    const games = (await pool.query(
+      `SELECT id, name, slug, provider, provider_game_id FROM games ${provider ? 'WHERE provider = $1' : ''}`,
+      provider ? [provider] : []
+    )).rows;
+
+    const results = [];
+    const used = new Set();
+    for (const f of files) {
+      let images;
+      try { images = await imagesFromUpload(f); } catch (_) { results.push({ file: f.originalname, status: 'error' }); continue; }
+      for (const img of images) {
+        const file = String(img.name).split('/').pop();
+        if (img.error) { results.push({ file, status: 'too_big' }); continue; }
+        const type = imageType(img.buffer);
+        if (!type) { results.push({ file, status: 'not_image' }); continue; }
+        const { game, reason } = matchGame(img.name, games);
+        if (!game) { results.push({ file, status: reason === 'ambiguous' ? 'ambiguous' : 'unmatched' }); continue; }
+        if (used.has(game.id)) { results.push({ file, status: 'duplicate', game: game.name }); continue; }
+        try {
+          const r = await mediaStore.uploadBuffer(img.buffer, { folder: 'games', contentType: type, resourceType: 'image', timeoutMs: 20000 });
+          await pool.query('UPDATE games SET thumbnail_url = $2, thumbnail_locked = TRUE WHERE id = $1', [game.id, r.secure_url]);
+          used.add(game.id);
+          results.push({ file, status: 'ok', game: game.name, provider: game.provider });
+        } catch (e) {
+          console.error('bulk thumbnail upload error:', e.message);
+          results.push({ file, status: 'error', game: game.name });
+        }
+      }
+    }
+    const ok = results.filter((r) => r.status === 'ok').length;
+    await logAdminAction(req.session.user.id, req.session.user.username, 'GAME_THUMBNAIL_BULK', `${ok}/${results.length} images${provider ? ' (' + provider + ')' : ''}`, req.ip);
+    res.json({ ok, total: results.length, results });
+  } catch (err) {
+    console.error('bulk thumbnail error:', err.message);
+    res.status(500).json({ error: req.t('upload_fail') });
+  } finally {
+    files.forEach((f) => { if (f.path) fs.promises.unlink(f.path).catch(() => {}); });
+  }
+});
+
+// ==================== POST /admin/games/:id/thumbnail ====================
+// ছবি আপলোড (R2) — fetch দিয়ে আসে, CSRF হেডার csrf-inject.js বসায়। প্রোভাইডার sync পরে এটা বদলায় না।
+router.post('/:id/thumbnail', rbac.requirePermission('games_manage'), (req, res, next) => {
+  thumbUpload.single('image')(req, res, (err) => {
+    if (err) return res.status(400).json({ error: req.t('adg_thumb_too_big') });
+    next();
+  });
+}, async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id) || id <= 0 || String(id) !== req.params.id) return res.status(400).json({ error: req.t('admin_invalid_game_id') });
+  try {
+    if (!req.file) return res.status(400).json({ error: req.t('admin_popup_err_no_file') });
+    const type = imageType(req.file.buffer);
+    if (!type) return res.status(400).json({ error: req.t('admin_popup_err_not_image') });
+    const mediaStore = require('../services/mediaStore');
+    if (!mediaStore.isR2Configured()) return res.status(503).json({ error: req.t('adg_thumb_no_storage') });
+    const game = await pool.query('SELECT id, name FROM games WHERE id = $1', [id]);
+    if (!game.rows.length) return res.status(404).json({ error: req.t('admin_invalid_game_id') });
+    const result = await mediaStore.uploadBuffer(req.file.buffer, { folder: 'games', contentType: type, resourceType: 'image', timeoutMs: 20000 });
+    await pool.query('UPDATE games SET thumbnail_url = $2, thumbnail_locked = TRUE WHERE id = $1', [id, result.secure_url]);
+    await logAdminAction(req.session.user.id, req.session.user.username, 'GAME_THUMBNAIL', `${game.rows[0].name} (#${id})`, req.ip);
+    res.json({ url: result.secure_url });
+  } catch (err) {
+    console.error('game thumbnail upload error:', err.message);
+    res.status(500).json({ error: req.t('upload_fail') });
   }
 });
 
