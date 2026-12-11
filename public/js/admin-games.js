@@ -95,6 +95,10 @@
     });
 
     // অনেক ছবি/zip একসাথে — নাম দেখে সার্ভার নিজে গেম মেলায়; ফলাফলের তালিকা দেখায়
+    var BULK_REASON = {
+      unmatched: 'ajs_bulk_unmatched', ambiguous: 'ajs_bulk_ambiguous', duplicate: 'ajs_bulk_duplicate',
+      not_image: 'ajs_bulk_not_image', too_big: 'ajs_bulk_too_big', error: 'ajs_bulk_error'
+    };
     var bulkGo = document.getElementById('bulkThumbGo');
     var bulkFiles = document.getElementById('bulkThumbFiles');
     var bulkOut = document.getElementById('bulkThumbResult');
@@ -122,7 +126,7 @@
           line(T('ajs_bulk_summary', { ok: res.d.ok, total: res.d.total }), 'font-semibold u-text-1');
           (res.d.results || []).forEach(function (r) {
             if (r.status === 'ok') line('✅ ' + r.file + ' → ' + r.game, 'u-success');
-            else line('❌ ' + r.file + ' — ' + T('ajs_bulk_' + r.status) + (r.game ? ' (' + r.game + ')' : ''), 'u-danger');
+            else line('❌ ' + r.file + ' — ' + T(BULK_REASON[r.status] || 'ajs_bulk_error') + (r.game ? ' (' + r.game + ')' : ''), 'u-danger');
           });
         })
         .catch(function () { bulkOut.textContent = ''; line(T('ajs_upload_failed'), 'u-danger'); })
