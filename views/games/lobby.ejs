@@ -60,17 +60,7 @@
       <% }); %>
     </div>
 
-    <%# প্রোভাইডার ফিল্টার — একটাও প্রোভাইডার sync না হলে এই সারি খালি থাকে %>
-    <% if (providers.length) { %>
-    <div class="lobby-tabs" id="providerTabs">
-      <button type="button" class="lobby-tab <%= selected.provider === 'all' ? 'active' : '' %>"
-              data-filter="provider" data-value="all"><%= t.all %></button>
-      <% providers.forEach(function (p) { %>
-        <button type="button" class="lobby-tab <%= selected.provider === p ? 'active' : '' %>"
-                data-filter="provider" data-value="<%= p %>"><%= p %></button>
-      <% }); %>
-    </div>
-    <% } %>
+    <%# প্রোভাইডার ফিল্টার সরানো হয়েছে — সাইটে কোথাও প্রোভাইডারের নাম দেখানো হয় না %>
   </div>
 
   <div class="game-grid" id="gameGrid">
@@ -87,7 +77,7 @@
         <% } %>
         <div class="game-meta">
           <div class="game-name"><%= g.name %></div>
-          <div class="game-provider"><%= g.provider %> · <strong><%= t.auto_suspend_badge %></strong></div>
+          <div class="game-provider"><strong><%= t.auto_suspend_badge %></strong></div>
         </div>
       </div>
       <% } else { %>
@@ -99,7 +89,6 @@
         <% } %>
         <div class="game-meta">
           <div class="game-name"><%= g.name %></div>
-          <div class="game-provider"><%= g.provider %></div>
         </div>
       </a>
       <% } %>
