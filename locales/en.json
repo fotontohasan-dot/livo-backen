@@ -4784,5 +4784,6 @@
   "ajs_bulk_duplicate": "an earlier file already went to this game",
   "ajs_bulk_not_image": "not an image",
   "ajs_bulk_too_big": "larger than 3 MB",
-  "ajs_bulk_error": "upload failed"
+  "ajs_bulk_error": "upload failed",
+  "hc_cat_esports": "E-sports"
 }

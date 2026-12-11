@@ -22,7 +22,7 @@ const BASE_WHERE = `is_active = true AND admin_disabled = false
 const CARD_COLS = 'id, slug, name, category, provider, provider_game_id, thumbnail_url';
 
 // ক্যাটাগরি যেমন প্রোভাইডার থেকে আসে (free text) — পরিচিতগুলোর জন্য লোকেল-কী, বাকিগুলো কাঁচা নামেই।
-const CATEGORY_ORDER = ['slots', 'live', 'crash', 'table', 'fishing', 'lottery', 'poker', 'sports'];
+const CATEGORY_ORDER = ['slots', 'live', 'crash', 'table', 'fishing', 'lottery', 'poker', 'esports', 'sports'];
 function categoryKey(category) {
   const c = String(category || '').toLowerCase();
   if (/slot/.test(c)) return 'slots';
@@ -32,6 +32,7 @@ function categoryKey(category) {
   if (/fish/.test(c)) return 'fishing';
   if (/lotter|keno|bingo/.test(c)) return 'lottery';
   if (/poker/.test(c)) return 'poker';
+  if (/e-?sport/.test(c)) return 'esports';
   if (/sport/.test(c)) return 'sports';
   return null;
 }
@@ -175,12 +176,16 @@ async function getHomeCasino(query) {
   }
   // "লাইভ ক্যাসিনো" ন্যাভ-লিংক: DB-তে থাকা live-জাতীয় ক্যাটাগরিতে (না থাকলে ক্যাসিনো সেকশনে)
   const liveCat = facets.categories.find((c) => c.key === 'live');
+  const slotsCat = facets.categories.find((c) => c.key === 'slots');
+  const esportsCat = facets.categories.find((c) => c.key === 'esports');
   return {
     filters, filtered, banners,
     categories: facets.categories, providers: facets.providers, letters: facets.letters,
     popular, fresh, rowsByCat,
     grid: { games: gridGames, hasMore: grid.hasMore, page: grid.page },
     liveCategory: liveCat ? liveCat.name : null,
+    slotsCategory: slotsCat ? slotsCat.name : null,
+    esportsCategory: esportsCat ? esportsCat.name : null,
     matchCaps: { sidebar: MATCH_SIDEBAR_MAX, mobile: MATCH_MOBILE_MAX }
   };
 }
@@ -191,7 +196,7 @@ function emptyHomeCasino(query) {
   return {
     filters, filtered: hasActiveFilter(filters), banners: [], categories: [], providers: [], letters: [],
     popular: [], fresh: [], rowsByCat: [], grid: { games: [], hasMore: false, page: 1 },
-    liveCategory: null, matchCaps: { sidebar: MATCH_SIDEBAR_MAX, mobile: MATCH_MOBILE_MAX }
+    liveCategory: null, slotsCategory: null, esportsCategory: null, matchCaps: { sidebar: MATCH_SIDEBAR_MAX, mobile: MATCH_MOBILE_MAX }
   };
 }
 

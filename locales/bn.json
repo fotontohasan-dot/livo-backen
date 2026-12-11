@@ -4784,5 +4784,6 @@
   "ajs_bulk_duplicate": "এই গেমে আগের ফাইলটা বসেছে",
   "ajs_bulk_not_image": "ছবি নয়",
   "ajs_bulk_too_big": "৩ MB-এর বেশি বড়",
-  "ajs_bulk_error": "আপলোড ব্যর্থ"
+  "ajs_bulk_error": "আপলোড ব্যর্থ",
+  "hc_cat_esports": "ই-স্পোর্টস"
 }
