@@ -211,7 +211,14 @@ function openEnvelope(bodyTextOrObject) {
       console.warn(JSON.stringify({
         svc: 'db-live-callback', warn: 'signature_mismatch', paramsKind: kind, paramsLength: text.length,
         signatureLength: String(outer.signature).length, keysConfigured: keys.length,
-        merchantCode: outer.merchantCode !== undefined ? String(outer.merchantCode) : null
+        merchantCode: outer.merchantCode !== undefined ? String(outer.merchantCode) : null,
+        // what DB Live actually sent (no secret in it: the signature is a one-way hash), so the
+        // signing rule can be worked out offline. Truncated; only logged on a mismatch.
+        signature: String(outer.signature).slice(0, 64),
+        timestamp: outer.timestamp !== undefined ? String(outer.timestamp) : null,
+        transferNo: outer.transferNo !== undefined ? String(outer.transferNo) : null,
+        params: text.slice(0, 300),
+        outerKeys: Object.keys(outer)
       }));
     }
     throw new CallbackError(CODES.SIGNATURE, 'signature verification failed');
