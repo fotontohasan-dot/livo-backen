@@ -250,11 +250,13 @@ async function findPlayer(loginName, db = pool) {
   if (!loginName) throw new CallbackError(CODES.PARAM, 'loginName is required');
   const r = await db.query(
     `SELECT a.user_id, a.login_name, a.status, u.coins, u.is_banned, u.self_exclude_until
-       FROM live_casino_accounts a JOIN users u ON u.id = a.user_id WHERE a.login_name = $1`,
+       FROM live_casino_accounts a JOIN users u ON u.id = a.user_id WHERE LOWER(a.login_name) = LOWER($1)`,
     [String(loginName)]
   );
   if (!r.rows.length) throw new CallbackError(CODES.MEMBER_NOT_FOUND, '会员不存在');
-  return r.rows[0];
+  // DB Live sends the account name lower-cased (gl6h8a03 for GL6H8A03): match either case and
+  // answer with the name exactly as it was sent.
+  return { ...r.rows[0], reply_name: String(loginName) };
 }
 
 const playerBlocked = (p) => p.status === 'suspended' || p.is_banned || (p.self_exclude_until && new Date(p.self_exclude_until) > new Date());
@@ -339,7 +341,7 @@ const balanceOut = (bdt) => toProv(bdt);
 
 async function getBalance(params) {
   const p = await findPlayer(params.loginName);
-  return { loginName: p.login_name, balance: balanceOut(p.coins) };
+  return { loginName: p.reply_name, balance: balanceOut(p.coins) };
 }
 
 // ==================== §4.2 getBatchBalance ====================
@@ -350,13 +352,13 @@ async function getBatchBalance(params) {
   if (names.length > 7) throw new CallbackError(CODES.PARAM, 'at most 7 loginNames');
   const r = await pool.query(
     `SELECT a.login_name, a.status, u.coins, u.is_banned, u.self_exclude_until
-       FROM live_casino_accounts a JOIN users u ON u.id = a.user_id WHERE a.login_name = ANY($1::text[])`,
+       FROM live_casino_accounts a JOIN users u ON u.id = a.user_id WHERE LOWER(a.login_name) = ANY($1::text[])`,
     [names]
   );
-  const byName = new Map(r.rows.map((row) => [row.login_name, row]));
+  const byName = new Map(r.rows.map((row) => [String(row.login_name).toLowerCase(), row]));
   // unknown account or wrong state → balance 0 (docs §4.2)
   return names.map((n) => {
-    const row = byName.get(n);
+    const row = byName.get(n.toLowerCase());
     return { loginName: n, balance: row && !playerBlocked(row) ? balanceOut(row.coins) : 0 };
   });
 }
@@ -419,7 +421,7 @@ async function betConfirm(params, outer) {
     const realBetAmount = r4(accepted.reduce((s, it) => s + it.prov, 0));
     const response = {
       balance: balanceOut(ctx.balance),
-      loginName: player.login_name,
+      loginName: player.reply_name,
       realBetAmount,
       realBetInfo: accepted.map((it) => it.original)
     };
@@ -497,7 +499,7 @@ async function betCancel(params, outer) {
     ).catch(() => {});
   }
   const balance = result.balance !== undefined ? result.balance : Number((await pool.query('SELECT coins FROM users WHERE id = $1', [player.user_id])).rows[0].coins);
-  return { balance: balanceOut(balance), rollbackAmount: result.rolledBack, loginName: player.login_name };
+  return { balance: balanceOut(balance), rollbackAmount: result.rolledBack, loginName: player.reply_name };
 }
 
 // ==================== §4.5 gamePayout ====================
@@ -543,7 +545,7 @@ async function gamePayout(params, outer) {
         );
       }
     }
-    const response = { realAmount, balance: balanceOut(ctx.balance), loginName: player.login_name, badAmount };
+    const response = { realAmount, balance: balanceOut(ctx.balance), loginName: player.reply_name, badAmount };
     await ctx.insert({
       txId, type: payoutAmount >= 0 ? 'win' : 'adjust', amountBdt: bdt, roundId: roundNo, gameId: gameTypeId, before,
       raw: { transferNo, transferType, payoutAmount, betPayoutMap: params.betPayoutMap === undefined ? null : params.betPayoutMap,
@@ -612,7 +614,7 @@ async function activityPayout(params, outer) {
       }
       type = orig ? 'rollback' : 'cancel_marker';
     }
-    const response = { balance: balanceOut(ctx.balance), realAmount, badAmount: 0, loginName: player.login_name };
+    const response = { balance: balanceOut(ctx.balance), realAmount, badAmount: 0, loginName: player.reply_name };
     await ctx.insert({ txId, type, amountBdt: bdt, before, raw: { transferNo, payoutType, transferType, payoutAmount: amt, ...store(response) } });
     return response;
   });
@@ -650,7 +652,7 @@ async function activityRebate(params) {
     if (!detailId) continue;
     await pool.query(
       `INSERT INTO live_activity_rebates (detail_id, user_id, login_name, activity_type, activity_id, activity_name, reward_amount, created_time, raw)
-       VALUES ($1, (SELECT user_id FROM live_casino_accounts WHERE login_name = $2), $2, $3, $4, $5, $6, $7, $8)
+       VALUES ($1, (SELECT user_id FROM live_casino_accounts WHERE LOWER(login_name) = LOWER($2)), $2, $3, $4, $5, $6, $7, $8)
        ON CONFLICT (detail_id) DO NOTHING`,
       [detailId, idStr(r.loginName), r.activityType === undefined ? null : Number(r.activityType), idStr(r.activityId),
         r.activityName ? String(r.activityName).slice(0, 100) : null, r.rewardAmount === undefined ? null : Number(r.rewardAmount),
