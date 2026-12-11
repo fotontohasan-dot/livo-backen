@@ -71,12 +71,12 @@ describe('POST /admin/games/:id/thumbnail', () => {
   test('ফাইল নেই / ছবি নয় → 400; R2 না থাকলে 503', async () => {
     expect((await upload(gameId)).status).toBe(400);
     expect((await upload(gameId, Buffer.from('<?php echo 1; ?> not an image'))).status).toBe(400);
-    jest.spyOn(mediaStore, 'isR2Configured').mockReturnValue(false);
+    jest.spyOn(mediaStore, 'isOwnStore').mockReturnValue(false);
     expect((await upload(gameId, PNG)).status).toBe(503);
   });
 
   test('ঠিক ছবি → R2-এ যায়, গেমে বসে ও lock হয়; অজানা id → 404', async () => {
-    jest.spyOn(mediaStore, 'isR2Configured').mockReturnValue(true);
+    jest.spyOn(mediaStore, 'isOwnStore').mockReturnValue(true);
     const put = jest.spyOn(mediaStore, 'uploadBuffer').mockResolvedValue({ secure_url: '/media/games/abc.png' });
     const res = await upload(gameId, PNG);
     expect(res.status).toBe(200);
@@ -88,7 +88,7 @@ describe('POST /admin/games/:id/thumbnail', () => {
   });
 
   test('একসাথে: ছবি ও zip, নাম দেখে গেমে বসে; না মিললে তালিকায়', async () => {
-    jest.spyOn(mediaStore, 'isR2Configured').mockReturnValue(true);
+    jest.spyOn(mediaStore, 'isOwnStore').mockReturnValue(true);
     let n = 0;
     jest.spyOn(mediaStore, 'uploadBuffer').mockImplementation(async () => ({ secure_url: `/media/games/b${++n}.png` }));
     const zipBuf = storedZip([['folder/Thumb Bulk Two.png', PNG], ['folder/nobody knows.png', PNG], ['folder/readme.txt', Buffer.from('x')]]);
@@ -108,7 +108,7 @@ describe('POST /admin/games/:id/thumbnail', () => {
   });
 
   test('চাইনিজ নাম ঠিক পড়ে; একই গেমের ব্যানার আর আইকন থাকলে কার্ডের মাপের কাছেরটা বসে', async () => {
-    jest.spyOn(mediaStore, 'isR2Configured').mockReturnValue(true);
+    jest.spyOn(mediaStore, 'isOwnStore').mockReturnValue(true);
     const put = jest.spyOn(mediaStore, 'uploadBuffer').mockResolvedValue({ secure_url: '/media/games/sq.png' });
     await pool.query("UPDATE games SET name = '龙虎测试' WHERE id = $1", [game2Id]);
     const res = await adminAgent.post('/admin/games/thumbnails/bulk').set('x-csrf-token', csrf)

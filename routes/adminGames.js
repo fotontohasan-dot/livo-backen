@@ -566,7 +566,7 @@ router.post('/thumbnails/bulk', rbac.requirePermission('games_manage'), (req, re
   try {
     if (!files.length) return res.status(400).json({ error: req.t('admin_popup_err_no_file') });
     const mediaStore = require('../services/mediaStore');
-    if (!mediaStore.isR2Configured()) return res.status(503).json({ error: req.t('adg_thumb_no_storage') });
+    if (!mediaStore.isOwnStore()) return res.status(503).json({ error: req.t('adg_thumb_no_storage') });
     const { matchGame } = require('../services/gameThumbMatch');
     const provider = String(req.body.provider || '').trim();
     const games = (await pool.query(
@@ -636,7 +636,7 @@ router.post('/:id/thumbnail', rbac.requirePermission('games_manage'), (req, res,
     const type = imageType(req.file.buffer);
     if (!type) return res.status(400).json({ error: req.t('admin_popup_err_not_image') });
     const mediaStore = require('../services/mediaStore');
-    if (!mediaStore.isR2Configured()) return res.status(503).json({ error: req.t('adg_thumb_no_storage') });
+    if (!mediaStore.isOwnStore()) return res.status(503).json({ error: req.t('adg_thumb_no_storage') });
     const game = await pool.query('SELECT id, name FROM games WHERE id = $1', [id]);
     if (!game.rows.length) return res.status(404).json({ error: req.t('admin_invalid_game_id') });
     const result = await mediaStore.uploadBuffer(req.file.buffer, { folder: 'games', contentType: type, resourceType: 'image', timeoutMs: 20000 });
