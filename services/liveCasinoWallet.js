@@ -117,6 +117,23 @@ async function getAccount(userId, db = pool) {
   return r.rows[0] || null;
 }
 
+/**
+ * DB_LIVE_PREFIX changed (new sub-merchant: "游戏账号必须是代理号开头", code 10000) → a stored
+ * login name without the prefix can never be created there. Re-key it when that is safe:
+ * the account was never created at the provider, or Single Wallet (no money is held there).
+ * A transfer-mode account that may hold provider money is left alone (an admin decides).
+ */
+async function alignLoginName(account, cfg = api.getConfig()) {
+  if (!account || !cfg.prefix || String(account.login_name).startsWith(cfg.prefix)) return account;
+  if (account.provider_created && cfg.walletMode !== 'single') return account;
+  const r = await pool.query(
+    `UPDATE live_casino_accounts SET login_name = $2, provider_created = false, updated_at = NOW()
+      WHERE id = $1 RETURNING *`,
+    [account.id, loginNameFor(account.user_id, cfg.prefix)]
+  );
+  return r.rows[0] || account;
+}
+
 async function storeNewPassword(account) {
   const pw = newPassword();
   await api.resetLoginPassword({ loginName: account.login_name, newPassword: pw });
@@ -138,6 +155,7 @@ async function ensureAccount(userId) {
     );
     account = await getAccount(userId);
   }
+  account = await alignLoginName(account, cfg);
   if (account.status === 'suspended') throw new LiveApiError('20008', { method: 'local' });
 
   let password = secretBox.decrypt(account.login_password_enc);
@@ -726,6 +744,7 @@ async function fastLaunch({ userId, amount, idempotencyKey, deviceType, lang, ba
     );
     account = await getAccount(userId);
   }
+  account = await alignLoginName(account, cfg);
   if (account.status === 'suspended') throw new LiveApiError('20008', { method: 'local' });
   let password = secretBox.decrypt(account.login_password_enc);
   if (!password) {
@@ -805,7 +824,7 @@ async function adminResolve(transferId, outcome, adminId) {
 
 module.exports = {
   PROVIDER,
-  ensureAccount, getAccount, loginNameFor, newTransferNo,
+  ensureAccount, getAccount, loginNameFor, newTransferNo, alignLoginName,
   depositToLive, withdrawFromLive, exitAndWithdrawAll, getBalances,
   launchGame, fastLaunch, getMaintenanceStatus, liveCasinoHold,
   resolveTransfer, interpretTransferQuery, markSuccess, markFailed, markUnknown,
