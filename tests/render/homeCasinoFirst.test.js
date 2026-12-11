@@ -99,14 +99,18 @@ describe('হোম — 200 ও নেভিগেশন ক্রম', () => {
   const navLabels = (html) => [...html.matchAll(/<a href="[^"]+" class="main-cat-item[^"]*"[^>]*>.*?<span>([^<]+)<\/span><\/a>/g)].map((m) => m[1]);
   const navLinks = (html) => [...html.matchAll(/<a href="([^"]+)" class="main-cat-item/g)].map((m) => m[1]);
 
-  test('ন্যাভ: একটাই সারি — ক্যাসিনো, (লাইভ ক্যাসিনো), স্পোর্টস, ফুটবল, ক্রিকেট', async () => {
+  test('ন্যাভ: একটাই সারি — হট, স্লট…, তারপর স্পোর্টস, ক্রিকেট, ফুটবল একসাথে; গেমওয়ালা ক্যাটাগরি বাদ পড়ে না', async () => {
     const res = await request(app).get('/');
     const labels = navLabels(res.text);
-    expect(labels[0]).toBe('ক্যাসিনো');
-    const sports = labels.filter((l) => ['স্পোর্টস', 'ফুটবল', 'ক্রিকেট'].includes(l));
-    expect(sports).toEqual(['স্পোর্টস', 'ফুটবল', 'ক্রিকেট']);
-    // স্পোর্টস টাইলগুলো সরাসরি স্পোর্টসবুক খোলে
+    expect(labels[0]).toBe('হট');
+    expect(labels[1]).toBe('স্লট');
+    const i = labels.indexOf('স্পোর্টস');
+    expect(labels.slice(i).filter((l) => ['স্পোর্টস', 'ক্রিকেট', 'ফুটবল'].includes(l))).toEqual(['স্পোর্টস', 'ক্রিকেট', 'ফুটবল']);
+    // গেমওয়ালা সিড ক্যাটাগরির টাইল আছে; খালি ক্যাটাগরির নেই
     const links = navLinks(res.text);
+    expect(links.some((h) => h.includes(`category=${CAT_ACTIVE}`))).toBe(true);
+    expect(links.some((h) => h.includes(`category=${CAT_EMPTY}`))).toBe(false);
+    // স্পোর্টস টাইলগুলো সরাসরি স্পোর্টসবুক খোলে
     expect(links.filter((h) => h.startsWith('/games/launch/panda-sports/lobby'))).toHaveLength(3);
   });
 
@@ -116,10 +120,10 @@ describe('হোম — 200 ও নেভিগেশন ক্রম', () => {
     const res = await agent.get('/');
     expect(res.status).toBe(200);
     expect(res.text).toMatch(/<html lang="en"/);
-    for (const label of ['Casino', 'Sports', 'Cricket', 'All games']) {
+    for (const label of ['Sports', 'Cricket', 'Football', 'All games']) {
       expect(res.text).toContain(label);
     }
-    expect(navLabels(res.text)[0]).toBe('Casino');
+    expect(navLabels(res.text)[0]).toBe('Hot');
   });
 });
 
