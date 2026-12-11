@@ -947,6 +947,25 @@ router.get('/kyc/:id/document', rbac.requirePermission('kyc_view'), requireIntPa
     const row = r.rows[0];
     if (!row || !row.document_url) return res.status(404).send(req.t('admin_kyc_document_not_found'));
 
+    // R2-তে রাখা ডকুমেন্ট (/media/chat/…): সরাসরি আমাদের বাকেট থেকে, কোনো বাইরের URL নয়
+    const mediaStore = require('../services/mediaStore');
+    const mediaKey = mediaStore.keyFromUrl(row.document_url);
+    if (mediaKey) {
+      if (!mediaStore.isR2Configured()) return res.status(502).send(req.t('admin_kyc_document_fetch_failed'));
+      const contentType = mediaStore.contentTypeOf(mediaKey);
+      if (!/^image\/(jpeg|png|webp|gif)$/.test(contentType)) return res.status(415).send(req.t('admin_kyc_document_bad_format'));
+      await logAdminAction(
+        req.session.user.id, req.session.user.username, 'KYC_DOCUMENT_VIEWED',
+        `KYC #${req.params.id} (ইউজার #${row.user_id}) এর ডকুমেন্ট দেখা হয়েছে`, req.ip
+      );
+      const obj = await mediaStore.getObject(mediaKey);
+      if (!obj.ok) return res.status(502).send(req.t('admin_kyc_document_fetch_failed'));
+      res.set('Content-Type', contentType);
+      res.set('Cache-Control', 'no-store, private');
+      res.set('Referrer-Policy', 'no-referrer');
+      return res.send(Buffer.from(await obj.arrayBuffer()));
+    }
+
     // সংরক্ষিত URL আমাদের নিজের Cloudinary অ্যাকাউন্টেরই কিনা — DB-তে বসে থাকা
     // পুরনো/কারচুপি করা মান দিয়ে যেন সার্ভারকে যেকোনো ঠিকানায় রিকোয়েস্ট
     // করানো না যায় (SSRF)।
@@ -5922,7 +5941,7 @@ router.get('/popups', rbac.requirePermission('settings_edit'), async (req, res) 
       settings, slides, ratios: promoPopup.SHAPES,
       error: req.query.error ? req.t(String(req.query.error)) : '',
       saved: req.query.saved === '1',
-      cloudinaryReady: !!(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET)
+      cloudinaryReady: require('../services/mediaStore').isConfigured()
     });
   } catch (err) {
     console.error('admin/popups load error:', err.message);
@@ -5958,21 +5977,12 @@ router.post('/popups/upload', rbac.requirePermission('settings_edit'), popupUplo
   try {
     if (!req.file) return res.status(400).json({ error: req.t('admin_popup_err_no_file') });
     if (!detectImageType(req.file.buffer)) return res.status(400).json({ error: req.t('admin_popup_err_not_image') });
-    if (!(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET)) {
+    const mediaStore = require('../services/mediaStore');
+    if (!mediaStore.isConfigured()) {
       return res.status(503).json({ error: req.t('admin_popup_err_no_cloudinary') });
     }
-    const cloudinary = require('cloudinary').v2;
-    cloudinary.config({
-      cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-      api_key: process.env.CLOUDINARY_API_KEY,
-      api_secret: process.env.CLOUDINARY_API_SECRET
-    });
-    const result = await new Promise((resolve, reject) => {
-      const stream = cloudinary.uploader.upload_stream(
-        { folder: 'bet420/popups', resource_type: 'image', timeout: 20000 },
-        (error, r) => { require('../services/integrationStatus').recordIntegrationResult('cloudinary', !error, error && error.message); return error ? reject(error) : resolve(r); }
-      );
-      stream.end(req.file.buffer);
+    const result = await mediaStore.uploadBuffer(req.file.buffer, {
+      folder: 'popups', contentType: detectImageType(req.file.buffer), resourceType: 'image', timeoutMs: 20000
     });
     res.json({ url: result.secure_url });
   } catch (err) {
