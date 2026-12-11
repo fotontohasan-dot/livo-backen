@@ -112,6 +112,7 @@ function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
 
   // তালিকা ↔ কথোপকথন। মোবাইলে একবারে একটাই দেখা যায়; ডেস্কটপে পাশাপাশি।
   function showConversationList() {
+      document.documentElement.classList.remove('wa-chat-open');
       currentUserId = null;
       currentSupportStatus = null;
       const panel = document.getElementById('conversations-panel');
@@ -121,6 +122,18 @@ function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
       document.querySelectorAll('#conversations-list > div').forEach(d => d.classList.remove('is-active'));
       loadConversations();
   }
+
+  // কিবোর্ড খুললে দৃশ্যমান উচ্চতা কমে — সেই মাপে চ্যাট বসে, লেখার ঘর কিবোর্ডের ওপরে থাকে
+  function fitViewport() {
+      const vv = window.visualViewport;
+      document.documentElement.style.setProperty('--wa-vh', (vv ? vv.height : window.innerHeight) + 'px');
+      document.documentElement.style.setProperty('--wa-top', (vv ? vv.offsetTop : 0) + 'px');
+  }
+  if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', fitViewport);
+      window.visualViewport.addEventListener('scroll', fitViewport);
+  }
+  window.addEventListener('resize', fitViewport);
 
   // Load conversations
   async function loadConversations() {
@@ -206,8 +219,10 @@ function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
       document.querySelectorAll('#conversations-list > div').forEach(d => d.classList.remove('is-active'));
       if (el) el.classList.add('is-active');
 
-      // Show chat area
+      // Show chat area — ফোনে পুরো স্ক্রিন (WhatsApp-এর মতো), উপরে ব্যাক বোতাম
       document.getElementById('chat-area').style.display = 'flex';
+      document.documentElement.classList.add('wa-chat-open');
+      fitViewport();
       document.getElementById('no-chat').style.display = 'none';
       // user-info-panel-এর 'hidden lg:block' ক্লাস অপরিবর্তিত থাকে: ডেস্কটপে সাইডে দেখায়,
       // মোবাইলে লুকানো থাকে (আগে এটা মোবাইলেও খুলে গিয়ে কথোপকথনকে চেপে ধরত)।

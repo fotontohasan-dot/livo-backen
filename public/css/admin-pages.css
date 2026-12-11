@@ -232,6 +232,18 @@
 @media (max-width: 1023px) {
 [data-page="chat"] .qq21-1 { height: calc(100dvh - 290px); min-height: 380px; }
 }
+/* ফোনে কথোপকথন খুললে পুরো স্ক্রিন — উপরে ব্যাক, নিচে লেখার ঘর (কিবোর্ডের ওপরে); পেছনের পাতা স্ক্রল হয় না */
+@media (max-width: 1023px) {
+  html.wa-chat-open, html.wa-chat-open body { overflow: hidden; }
+  html.wa-chat-open [data-page="chat"] #chat-area { position: fixed; left: 0; right: 0; top: var(--wa-top, 0px); height: var(--wa-vh, 100dvh); z-index: 1200; border-radius: 0; border: 0; margin: 0; }
+  html.wa-chat-open [data-page="chat"] #chat-area > div:first-child { padding-top: calc(10px + env(safe-area-inset-top)); }
+  html.wa-chat-open [data-page="chat"] #chat-area > div:last-child { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  [data-page="chat"] #chat-area .ui-btn--sm span { display: none; }
+  [data-page="chat"] #chat-area > div:first-child { flex-wrap: nowrap; }
+  [data-page="chat"] #chat-area > div:first-child > div:first-child { flex: 1; }
+}
+/* ১৬px — এর কম হলে iPhone লেখার ঘরে চাপলেই পাতা জুম করে */
+[data-page="chat"] #message-input { font-size: 16px; }
 /* হোয়াটসঅ্যাপ-ধাঁচের সাপোর্ট চ্যাট */
 [data-page="chat"] .wa-topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 [data-page="chat"] .wa-stats { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
