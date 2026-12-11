@@ -11,10 +11,21 @@
 const DB_LIVE_CN = {
   2001: ['经典百家乐', '百家乐'], 2002: ['极速百家乐'], 2003: ['咪牌百家乐'], 2004: ['vip百家乐', '包桌百家乐', 'vip baccarat'],
   2005: ['共咪百家乐'], 2006: ['龙虎'], 2007: ['轮盘'], 2008: ['骰宝'], 2009: ['牛牛'], 2010: ['炸金花'],
-  2011: ['三公'], 2013: ['多台'], 2014: ['高额百家乐'], 2016: ['保险百家乐'], 2019: ['德州扑克'], 2020: ['番摊'],
+  2011: ['三公'], 2013: ['多台'], 2014: ['高额百家乐', '高额贵宾百家乐'], 2016: ['保险百家乐'], 2019: ['德州扑克'], 2020: ['番摊'],
   2021: ['21点', '二十一点'], 2022: ['色碟'], 2023: ['温州牌九', '牌九'], 2025: ['安达巴哈'], 2026: ['印度炸金花'],
   2030: ['主播百家乐'], 2034: ['闪电百家乐', 'lightning', 'lightning baccarat'], 2037: ['赌场德州'], 2038: ['电投百家乐'], 2039: ['幸运轮盘']
 };
+
+// Generic names that may only match a file named exactly that — "体育百家乐" (sports baccarat)
+// must not become Classic Baccarat just because it contains "百家乐".
+const EXACT_ONLY = new Set(['百家乐', '牌九']);
+
+/** the provider numbers its copies: "三公 2.png", "龙虎 (3).png", "牛牛_1.png" → "三公", "龙虎", "牛牛" */
+function stripCopyNumber(s) {
+  let t = String(s || '').split(/[\\/]/).pop().replace(/\.[a-z0-9]{2,5}$/i, '');
+  t = t.replace(/(?:\s+|[_-]+|\s*[(（])\d{1,2}[)）]?\s*$/u, '');
+  return t;
+}
 
 /** lower-case, no extension, no folder, only letters/digits (any script) */
 function normalize(s) {
@@ -48,24 +59,33 @@ function keysFor(g) {
  * @returns {{ game: object|null, reason: 'exact'|'partial'|'none'|'ambiguous' }}
  */
 function matchGame(fileName, games) {
-  const f = normalize(fileName);
-  if (!f) return { game: null, reason: 'none' };
-  const exact = games.filter((g) => keysFor(g).includes(f));
-  if (exact.length === 1) return { game: exact[0], reason: 'exact' };
-  if (exact.length > 1) return { game: null, reason: 'ambiguous' };
+  const full = normalize(fileName);
+  if (!full) return { game: null, reason: 'none' };
+  // try the name as given first ("Fortune Gems 2" is a real game), then without a copy number
+  const variants = [...new Set([full, normalize(stripCopyNumber(fileName))].filter(Boolean))];
 
-  // partial: the longest key wins; a tie between games is refused. Pure numbers must match
-  // exactly ("1" must not hit every id with a 1 in it).
+  for (const f of variants) {
+    const exact = games.filter((g) => keysFor(g).includes(f));
+    if (exact.length === 1) return { game: exact[0], reason: 'exact' };
+    if (exact.length > 1) return { game: null, reason: 'ambiguous' };
+  }
+
+  // partial: the longest key wins; a tie between games is refused. Pure numbers and generic
+  // names must match exactly ("1" must not hit every id with a 1 in it). Chinese names are
+  // short (三公, 龙虎), so a CJK key of 2+ characters counts; Latin keys need 3+.
+  const usable = (k) => !/^\d+$/.test(k) && !EXACT_ONLY.has(k) && (k.length >= 3 || (k.length >= 2 && /\p{Script=Han}/u.test(k)));
   let best = 0;
   let hits = [];
   for (const g of games) {
     let len = 0;
     for (const k of keysFor(g)) {
-      if (/^\d+$/.test(k) || k.length < 3) continue;
-      if (f.includes(k) || (f.length >= 3 && k.includes(f))) len = Math.max(len, Math.min(k.length, f.length));
+      if (!usable(k)) continue;
+      for (const f of variants) {
+        if (f.includes(k) || (f.length >= 3 && k.includes(f))) len = Math.max(len, Math.min(k.length, f.length));
+      }
     }
     if (!len) continue;
-    if (len > best) { best = len; hits = [g]; } else if (len === best) hits.push(g);
+    if (len > best) { best = len; hits = [g]; } else if (len === best && !hits.includes(g)) hits.push(g);
   }
   if (hits.length === 1) return { game: hits[0], reason: 'partial' };
   return { game: null, reason: hits.length ? 'ambiguous' : 'none' };
@@ -97,4 +117,4 @@ function imageSize(b) {
   return null;
 }
 
-module.exports = { normalize, keysFor, matchGame, imageSize, DB_LIVE_CN };
+module.exports = { normalize, stripCopyNumber, keysFor, matchGame, imageSize, DB_LIVE_CN };

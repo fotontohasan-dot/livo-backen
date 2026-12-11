@@ -59,3 +59,17 @@ test('imageSize reads PNG and JPEG headers', () => {
   expect(imageSize(jpg)).toEqual({ w: 300, h: 200 });
   expect(imageSize(Buffer.from('nope'))).toBeNull();
 });
+
+test('copy numbers are ignored ("三公 2.png"); generic baccarat names do not fall back to Classic', () => {
+  expect(id('三公 2.png')).toBe(9);
+  expect(id('龙虎 (3).png')).toBe(4);
+  expect(id('21点 2.png')).toBe(8);
+  expect(id('经典百家乐 1.png')).toBe(2);
+  expect(matchGame('体育百家乐 2.png', games).game).toBeNull();
+  expect(matchGame('劲舞百家乐 1.png', games).game).toBeNull();
+  // a real game name ending in a number keeps its number
+  const g2 = [{ id: 50, name: 'Fortune Gems 2', slug: 'fg2', provider: 'db-slots', provider_game_id: '9002' },
+    { id: 51, name: 'Fortune Gems', slug: 'fg', provider: 'db-slots', provider_game_id: '9001' }];
+  expect(matchGame('Fortune Gems 2.png', g2).game.id).toBe(50);
+  expect(matchGame('Fortune Gems 1.png', g2).game.id).toBe(51);
+});
