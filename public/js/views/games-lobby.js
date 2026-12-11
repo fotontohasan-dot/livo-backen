@@ -44,7 +44,7 @@
         + thumb
         + '<div class="game-meta">'
         + '<div class="game-name">' + esc(g.name) + '</div>'
-        + '<div class="game-provider">' + esc(g.provider) + ' \u00b7 <strong>' + esc(cfg.suspendedLabel || '') + '</strong></div>'
+        + '<div class="game-provider"><strong>' + esc(cfg.suspendedLabel || '') + '</strong></div>'
         + '</div></div>';
     }
     return '<a class="game-card" href="/games/launch/'
@@ -52,7 +52,6 @@
       + thumb
       + '<div class="game-meta">'
       + '<div class="game-name">' + esc(g.name) + '</div>'
-      + '<div class="game-provider">' + esc(g.provider) + '</div>'
       + '</div></a>';
   }
 
