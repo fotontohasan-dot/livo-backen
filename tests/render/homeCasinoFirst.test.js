@@ -96,11 +96,18 @@ describe('হোম — 200 ও নেভিগেশন ক্রম', () => {
     expect(res.status).toBe(200);
   });
 
-  test('ন্যাভ ক্রম: ক্যাসিনো, লাইভ ক্যাসিনো, ক্রিকেট, স্পোর্টস, তারপর বাকি', async () => {
+  const navLabels = (html) => [...html.matchAll(/<a href="[^"]+" class="main-cat-item[^"]*"[^>]*>.*?<span>([^<]+)<\/span><\/a>/g)].map((m) => m[1]);
+  const navLinks = (html) => [...html.matchAll(/<a href="([^"]+)" class="main-cat-item/g)].map((m) => m[1]);
+
+  test('ন্যাভ: একটাই সারি — ক্যাসিনো, (লাইভ ক্যাসিনো), স্পোর্টস, ফুটবল, ক্রিকেট', async () => {
     const res = await request(app).get('/');
-    const labels = [...res.text.matchAll(/<a href="[^"]+" class="main-cat-item[^"]*">.*?<span>([^<]+)<\/span><\/a>/g)].map((m) => m[1]);
-    expect(labels.slice(0, 4)).toEqual(['ক্যাসিনো', 'লাইভ ক্যাসিনো', 'ক্রিকেট', 'স্পোর্টস']);
-    expect(labels).toEqual(expect.arrayContaining(['ফুটবল', 'টুর্নামেন্ট', 'প্রমোশন']));
+    const labels = navLabels(res.text);
+    expect(labels[0]).toBe('ক্যাসিনো');
+    const sports = labels.filter((l) => ['স্পোর্টস', 'ফুটবল', 'ক্রিকেট'].includes(l));
+    expect(sports).toEqual(['স্পোর্টস', 'ফুটবল', 'ক্রিকেট']);
+    // স্পোর্টস টাইলগুলো সরাসরি স্পোর্টসবুক খোলে
+    const links = navLinks(res.text);
+    expect(links.filter((h) => h.startsWith('/games/launch/panda-sports/lobby'))).toHaveLength(3);
   });
 
   test('English locale-এ নতুন লেবেল ইংরেজিতে আসে', async () => {
@@ -109,11 +116,10 @@ describe('হোম — 200 ও নেভিগেশন ক্রম', () => {
     const res = await agent.get('/');
     expect(res.status).toBe(200);
     expect(res.text).toMatch(/<html lang="en"/);
-    for (const label of ['Casino', 'Live Casino', 'Cricket', 'Sports', 'All games']) {
+    for (const label of ['Casino', 'Sports', 'Cricket', 'All games']) {
       expect(res.text).toContain(label);
     }
-    const nav = [...res.text.matchAll(/<a href="[^"]+" class="main-cat-item[^"]*">.*?<span>([^<]+)<\/span><\/a>/g)].map((m) => m[1]);
-    expect(nav.slice(0, 4)).toEqual(['Casino', 'Live Casino', 'Cricket', 'Sports']);
+    expect(navLabels(res.text)[0]).toBe('Casino');
   });
 });
 
@@ -168,21 +174,14 @@ describe('গেম ফিল্টার (সার্ভার-সাইড)',
     expect(got).not.toContain('Hidden Disabled');
   });
 
-  test('খালি ক্যাটাগরি সাইডবারে লুকানো, গেমওয়ালা ক্যাটাগরি দেখায়', async () => {
+  test('প্রোভাইডারের নাম কোথাও দেখায় না; ক্যাটাগরি/প্রোভাইডার চিপ আর A-Z সারি নেই', async () => {
     const res = await request(app).get('/');
-    const side = res.text.slice(res.text.indexOf('class="cs-cats"'), res.text.indexOf('class="cs-top"'));
-    expect(side).toContain(`category=${CAT_ACTIVE}`);
-    expect(side).not.toContain(CAT_EMPTY);
-  });
-
-  test('A-Z ইনডেক্সে শুধু ইংরেজি A-Z অক্ষর, বাংলা নয়', async () => {
-    const res = await request(app).get('/');
-    const az = res.text.slice(res.text.indexOf('class="cs-az"'));
-    const idx = az.slice(0, az.indexOf('</ul>'));
-    const letters = [...idx.matchAll(/<li><a [^>]*>([^<]+)<\/a><\/li>/g)].map((m) => m[1]);
-    expect(letters.length).toBeGreaterThan(0);
-    for (const l of letters) expect(l).toMatch(/^[A-Z]$/); // বাংলা বা অন্য কিছু নয়
-    expect(letters).toContain('A');
+    const body = res.text.slice(res.text.indexOf('id="casinoHome"'));
+    expect(body).not.toContain('class="cs-cats"');
+    expect(body).not.toContain('class="cs-az"');
+    expect(body).not.toContain('class="cs-prov"');
+    expect(body).not.toContain(`>${P}<`);
+    expect(body).not.toContain(`— ${P}`);
   });
 
   test('পেজিনেশন আইডেম্পোটেন্ট: একই URL দুইবার = একই ফল; অবৈধ page = ১', async () => {

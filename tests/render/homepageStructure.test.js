@@ -36,15 +36,19 @@ describe('হোমপেজ — প্রধান ক্যাটাগরি 
     expect(html).toContain('aria-label="প্রধান বিভাগ"');
   });
 
-  test('স্পোর্টস, ফুটবল, ক্রিকেট, টুর্নামেন্ট — সবই হোমপেজ থেকে দৃশ্যমান', () => {
-    for (const label of ['স্পোর্টস', 'ফুটবল', 'ক্রিকেট', 'টুর্নামেন্ট', 'ক্যাসিনো', 'প্রমোশন']) {
+  test('ক্যাসিনো, স্পোর্টস, ফুটবল, ক্রিকেট — হোমপেজের মূল সারিতে দৃশ্যমান', () => {
+    for (const label of ['ক্যাসিনো', 'স্পোর্টস', 'ফুটবল', 'ক্রিকেট']) {
       expect(html).toContain(`<span>${label}</span>`);
     }
   });
 
+  test('টুর্নামেন্ট, লিডারবোর্ড, ম্যাচ এখনো মেনু থেকে পাওয়া যায়', () => {
+    for (const href of ['/tournaments', '/leaderboard', '/matches']) expect(html).toContain(`href="${href}"`);
+  });
+
   test('আইকনের পাশাপাশি টেক্সট লেবেল আছে (শুধু আইকন নয়)', () => {
-    const items = html.match(/<a href="[^"]+" class="main-cat-item[^"]*">.*?<\/a>/g) || [];
-    expect(items.length).toBeGreaterThanOrEqual(6);
+    const items = html.match(/<a href="[^"]+" class="main-cat-item[^"]*"[^>]*>.*?<\/a>/g) || [];
+    expect(items.length).toBeGreaterThanOrEqual(4);
     for (const item of items) {
       expect(item).toMatch(/<i class="fas [^"]+"><\/i>/); // আইকন
       expect(item).toMatch(/<span>[^<]+<\/span>/);         // লেবেল
@@ -53,7 +57,7 @@ describe('হোমপেজ — প্রধান ক্যাটাগরি 
 
   test('ন্যাভিগেশনের প্রতিটা লিংক আসল রুটে যায় — কোনো ডেড লিংক নেই', async () => {
     const hrefs = [...html.matchAll(/<a href="([^"]+)" class="main-cat-item/g)].map((m) => m[1]);
-    expect(hrefs.length).toBeGreaterThanOrEqual(6);
+    expect(hrefs.length).toBeGreaterThanOrEqual(4);
 
     const dead = [];
     for (const href of hrefs) {
