@@ -29,6 +29,20 @@ function fieldRow(id, label, tag, opts) {
     </button>
   </div>
 
+  <div class="ui-card p-4 mb-6" id="bulkThumbCard">
+    <p class="font-semibold u-text-1 mb-1"><i class="fas fa-images"></i> ${t('adg_bulk_title')}</p>
+    <p class="text-xs u-text-2 mb-3">${t('adg_bulk_help')}</p>
+    <div class="flex flex-wrap gap-2 items-center">
+      <select id="bulkThumbProvider" class="ui-select">
+        <option value="">${t('adg_bulk_all_providers')}</option>
+        ${(bulkProviders||[]).map(p=>'<option value="'+esc(p)+'">'+esc(p)+'</option>').join('')}
+      </select>
+      <input type="file" id="bulkThumbFiles" multiple accept="image/png,image/jpeg,image/webp,image/gif,.zip,application/zip" class="ui-input flex-1 min-w-40">
+      <button type="button" id="bulkThumbGo" aria-label="${t('adg_bulk_go')}" title="${t('adg_bulk_go')}" class="ui-btn ui-btn--primary"><i class="fas fa-upload"></i> ${t('adg_bulk_go')}</button>
+    </div>
+    <div id="bulkThumbResult" class="text-sm mt-3" aria-live="polite"></div>
+  </div>
+
   <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
     ${[{l:t('adg_total_games'),v:totalGames,c:'u-text-1'},{l:t('adg_active'),v:activeGames,c:'u-success'},{l:t('adg_inactive'),v:totalGames-activeGames,c:'u-danger'},{l:t('adg_this_page'),v:games.length,c:'u-brand'}].map(k=>'<div class="ui-card p-4 text-center"><p class="text-xs u-text-2 mb-1">'+k.l+'</p><p class="ui-kpi__value ui-kpi__value--sm '+k.c+'">'+k.v+'</p></div>').join('')}
   </div>
@@ -78,11 +92,14 @@ function fieldRow(id, label, tag, opts) {
           <th class="text-center is-center is-muted">${t('adg_col_action')}</th>
         </tr></thead>
         <tbody class="divide-y u-divide">
-          ${(() => { const L_EDIT = esc(t('admin_ui_edit')); const L_DELETE = esc(t('admin_ui_delete')); return games.length ? games.map(g => {
+          ${(() => { const L_EDIT = esc(t('admin_ui_edit')); const L_DELETE = esc(t('admin_ui_delete')); const L_UPLOAD = esc(t('adg_thumb_upload')); return games.length ? games.map(g => {
             const bc = g.badge==='hot'?'u-bg-danger-soft u-danger':g.badge==='pop'?'u-bg-warning-soft u-warning':g.badge==='new'?'u-bg-brand-soft u-brand':'u-bg-elevated u-text-2';
             return '<tr class="">'+
               '<td class=""><input type="checkbox" name="ids" value="'+g.id+'" class="row-check"></td>'+
-              '<td class="text-xl">'+esc(g.emoji||'🎮')+'</td>'+
+              '<td class=""><div class="flex items-center gap-2">'+
+                (g.thumbnail_url ? '<img src="'+esc(g.thumbnail_url)+'" alt="" data-thumb-img="'+g.id+'" loading="lazy" class="adg-thumb">' : '<span class="text-xl" data-thumb-img="'+g.id+'">'+esc(g.emoji||'🎮')+'</span>')+
+                '<button type="button" data-thumb-upload="'+g.id+'" aria-label="'+L_UPLOAD+'" title="'+L_UPLOAD+'" class="ui-btn ui-btn--secondary ui-btn--sm"><i class="fas fa-image"></i></button>'+
+              '</div></td>'+
               '<td class=""><p class="font-medium u-text-1">'+esc(g.name)+'</p><p class="text-xs u-text-2">'+esc(g.slug)+'</p></td>'+
               '<td class="is-muted">'+esc(g.category)+'</td>'+
               '<td class="is-muted">'+esc(g.provider||'-')+'</td>'+
@@ -158,6 +175,7 @@ function fieldRow(id, label, tag, opts) {
   id: g.id, name: g.name, slug: g.slug, emoji: g.emoji || '🎮',
   category: g.category, provider: g.provider || '', badge: g.badge || ''
 })))}</script>
+<input type="file" id="thumbFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
 <script src="/js/admin-games.js"></script>
 
 `

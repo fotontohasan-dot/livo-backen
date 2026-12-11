@@ -94,6 +94,80 @@
       cb.addEventListener('change', function () { toggleAll(cb); });
     });
 
+    // অনেক ছবি/zip একসাথে — নাম দেখে সার্ভার নিজে গেম মেলায়; ফলাফলের তালিকা দেখায়
+    var BULK_REASON = {
+      unmatched: 'ajs_bulk_unmatched', ambiguous: 'ajs_bulk_ambiguous', duplicate: 'ajs_bulk_duplicate',
+      not_image: 'ajs_bulk_not_image', too_big: 'ajs_bulk_too_big', error: 'ajs_bulk_error'
+    };
+    var bulkGo = document.getElementById('bulkThumbGo');
+    var bulkFiles = document.getElementById('bulkThumbFiles');
+    var bulkOut = document.getElementById('bulkThumbResult');
+    function line(text, cls) {
+      var p = document.createElement('p');
+      p.textContent = text;
+      if (cls) p.className = cls;
+      bulkOut.appendChild(p);
+    }
+    if (bulkGo && bulkFiles && bulkOut) bulkGo.addEventListener('click', function () {
+      var list = bulkFiles.files;
+      if (!list || !list.length) { line(T('ajs_bulk_pick'), 'u-warning'); return; }
+      var fd = new FormData();
+      for (var i = 0; i < list.length; i++) fd.append('images', list[i]);
+      var prov = document.getElementById('bulkThumbProvider');
+      fd.append('provider', prov ? prov.value : '');
+      bulkGo.disabled = true;
+      bulkOut.textContent = '';
+      line(T('ajs_thumb_uploading'));
+      fetch('/admin/games/thumbnails/bulk', { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }, function () { return { ok: false, d: {} }; }); })
+        .then(function (res) {
+          bulkOut.textContent = '';
+          if (!res.ok) { line((res.d && res.d.error) || T('ajs_upload_failed'), 'u-danger'); return; }
+          line(T('ajs_bulk_summary', { ok: res.d.ok, total: res.d.total }), 'font-semibold u-text-1');
+          (res.d.results || []).forEach(function (r) {
+            if (r.status === 'ok') line('✅ ' + r.file + ' → ' + r.game, 'u-success');
+            else line('❌ ' + r.file + ' — ' + T(BULK_REASON[r.status] || 'ajs_bulk_error') + (r.game ? ' (' + r.game + ')' : ''), 'u-danger');
+          });
+        })
+        .catch(function () { bulkOut.textContent = ''; line(T('ajs_upload_failed'), 'u-danger'); })
+        .then(function () { bulkGo.disabled = false; });
+    });
+
+    // গেমের ছবি আপলোড — বোতাম চাপলে ফাইল বাছাই, তারপর fetch (CSRF হেডার csrf-inject.js বসায়)
+    var fileInput = document.getElementById('thumbFile');
+    var targetId = null;
+    document.querySelectorAll('[data-thumb-upload]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (!fileInput) return;
+        targetId = btn.getAttribute('data-thumb-upload');
+        fileInput.value = '';
+        fileInput.click();
+      });
+    });
+    if (fileInput) fileInput.addEventListener('change', function () {
+      var file = fileInput.files && fileInput.files[0];
+      var id = targetId;
+      if (!file || !id) return;
+      var toast = function (m, k) { if (window.AdminUI) window.AdminUI.toast(m, k); };
+      toast(T('ajs_thumb_uploading'), 'info');
+      var fd = new FormData();
+      fd.append('image', file);
+      fetch('/admin/games/' + encodeURIComponent(id) + '/thumbnail', { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }, function () { return { ok: false, d: {} }; }); })
+        .then(function (res) {
+          if (!res.ok || !res.d || !res.d.url) { toast((res.d && res.d.error) || T('ajs_upload_failed'), 'error'); return; }
+          var cur = document.querySelector('[data-thumb-img="' + id + '"]');
+          if (cur) {
+            var img = document.createElement('img');
+            img.src = res.d.url; img.alt = ''; img.setAttribute('data-thumb-img', id);
+            img.className = 'adg-thumb';
+            cur.parentNode.replaceChild(img, cur);
+          }
+          toast(T('ajs_thumb_done'), 'success');
+        })
+        .catch(function () { toast(T('ajs_upload_failed'), 'error'); });
+    });
+
   }
 
   if (document.readyState === 'loading') {
