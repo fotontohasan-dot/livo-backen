@@ -192,20 +192,43 @@ async function queryOrderStatus(p) {
 
 const HANDLERS = { balanceChange, queryBalance, queryOrderStatus };
 
-/** @returns {Promise<{ response: object, params: object }>} */
+/**
+ * Which interface a decrypted body belongs to, from its fields (§4.2.2–4.2.4):
+ * balanceChange carries tradeType + tradeAmount, queryOrderStatus carries tradeId (no amount),
+ * queryBalance carries only memberId. null = cannot tell.
+ */
+function shapeOf(p) {
+  if (!p || typeof p !== 'object') return null;
+  const has = (k) => p[k] !== undefined && p[k] !== null && p[k] !== '';
+  if (has('tradeAmount') && has('tradeType')) return 'balanceChange';
+  if (has('tradeId')) return 'queryOrderStatus';
+  if (has('memberId')) return 'queryBalance';
+  return null;
+}
+
+/** @returns {Promise<{ response: object, params: object, action: string }>} */
 async function handle(action, query, body) {
-  const errs = ERR[action] || ERR.balanceChange;
+  let errs = ERR[action] || ERR.balanceChange;
   let p = {};
+  let used = action;
   try {
     const c = cfg();
     if (!HANDLERS[action]) throw new CbError(1001, 'unknown interface');
     if (!isConfigured(c) || c.walletMode !== 'single') throw new CbError(errs.internal || errs.sign, 'merchant not configured');
     p = open(query, body, c, errs);
-    return { response: await HANDLERS[action](p, c), params: p };
+    // A URL registered under the wrong interface in the platform back office (seen: balance polls
+    // posted to /queryOrderStatus) → answer the interface the body actually is.
+    const shape = shapeOf(p);
+    if (shape && shape !== action) {
+      if (process.env.NODE_ENV !== 'test') console.warn(JSON.stringify({ svc: 'slots-wallet', warn: 'url_mismatch', path: action, body: shape }));
+      used = shape;
+      errs = ERR[used];
+    }
+    return { response: await HANDLERS[used](p, c), params: p, action: used };
   } catch (err) {
     const known = err instanceof CbError;
-    if (!known) console.error(JSON.stringify({ svc: 'slots-wallet', action, error: err.message }));
-    return { response: { code: known ? err.code : (errs.internal || 1003), msg: known ? err.message : 'internal error' }, params: p };
+    if (!known) console.error(JSON.stringify({ svc: 'slots-wallet', action: used, error: err.message }));
+    return { response: { code: known ? err.code : (errs.internal || 1003), msg: known ? err.message : 'internal error' }, params: p, action: used };
   }
 }
 
@@ -224,4 +247,4 @@ function seal(response) {
   return { type: 'application/json', body: JSON.stringify(response) };
 }
 
-module.exports = { handle, seal, PROVIDER, PROVIDER_ID };
+module.exports = { handle, seal, shapeOf, PROVIDER, PROVIDER_ID };
