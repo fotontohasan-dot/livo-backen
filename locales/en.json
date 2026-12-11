@@ -4766,5 +4766,10 @@
   "ajs_wd_txn_label": "Transaction ID / reference",
   "ajs_wd_approved": "Withdrawal approved",
   "ajs_wd_reject_title": "Reject this withdrawal?",
-  "ajs_wd_rejected": "Withdrawal rejected — money refunded"
+  "ajs_wd_rejected": "Withdrawal rejected — money refunded",
+  "adg_thumb_upload": "Upload image",
+  "adg_thumb_too_big": "Image is larger than 3 MB, use a smaller one",
+  "adg_thumb_no_storage": "Image storage (R2) is not set up yet",
+  "ajs_thumb_uploading": "Uploading image…",
+  "ajs_thumb_done": "Image saved"
 }

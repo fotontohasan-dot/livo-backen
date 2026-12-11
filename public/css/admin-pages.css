@@ -806,3 +806,6 @@
 [data-page="payment-deposits"] .dep-btn-approve { background: color-mix(in srgb, var(--brand) 15%, transparent); color: var(--brand); }
 [data-page="payment-deposits"] .dep-btn-reject { background: color-mix(in srgb, var(--danger) 15%, transparent); color: var(--danger-text); }
 [data-page="payment-deposits"] .dep-empty { text-align: center; color: var(--brand); padding: 40px; }
+
+/* admin → games: uploaded game thumbnail in the list */
+.adg-thumb { width: 48px; height: 36px; object-fit: cover; border-radius: 6px; }
