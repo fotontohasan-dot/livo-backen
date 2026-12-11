@@ -36,7 +36,8 @@ const PARENT_CODES = {
 //   transferQuery look up one transfer order by our order number
 //   games         game catalogue (slots only)
 //   betRecords    settled bet records for a time window
-const OPS = ['register', 'login', 'balance', 'deposit', 'withdraw', 'transferQuery', 'games', 'betRecords'];
+//   probe         cheap signed read used only by the admin health check (optional; else balance)
+const OPS = ['register', 'login', 'balance', 'deposit', 'withdraw', 'transferQuery', 'games', 'betRecords', 'probe'];
 
 // Generic parameter names → provider parameter names (UNVERIFIED defaults).
 const COMMON_FIELDS = {
@@ -67,22 +68,29 @@ const DEFINITIONS = {
     lobbyName: 'Panda Sports',
     hasCatalogue: false,             // one lobby card — the sportsbook is a single page
     // Data host = API host unless PANDA_SPORTS_DATA_URL is set
-    paths: {                         // register + login: API doc; the fund paths are transfer mode (unused in Single Wallet)
+    // Provider "Merchant dock API" doc (Dec 2026). balance/deposit/withdraw are transfer-mode
+    // placeholders (not in the eWallet doc, never called in Single Wallet — the provider answers
+    // 404 / 6005 "panda has no eWallet find bal."), kept only because configProblems() wants them.
+    paths: {
       register: '/api/user/create',
       login: '/api/user/login',
       balance: '/api/fund/balance',
       deposit: '/api/fund/deposit',
       withdraw: '/api/fund/withdraw',
-      transferQuery: '/api/fund/query',
+      transferQuery: '/api/fund/getTransferRecord',   // doc: Get A Transaction
       games: '',
-      betRecords: '/api/order/list'
+      betRecords: '/api/bet/queryBetListV2',          // doc: Find Bet List (V2), ≤ 30 min per call
+      probe: '/api/user/checkUserOnline'              // doc: View user if online (health check)
     },
-    fields: { ...COMMON_FIELDS, account: 'userName', orderNo: 'transferId', device: 'terminal', lang: 'language', returnUrl: 'callbackUrl' },
+    fields: { ...COMMON_FIELDS, account: 'userName', orderNo: 'transferId', device: 'terminal', lang: 'language', returnUrl: 'callbackUrl', page: 'pageNum' },
     // API doc → User Login (/api/user/login): login also creates the player on first use, so it
     // must carry the currency; terminal is "pc" or "mobile" (device risk control); language zh/en/…
     opFields: {
       register: ['userName', 'merchantCode', 'currency', 'timestamp'],
-      login: ['userName', 'merchantCode', 'terminal', 'currency', 'timestamp', 'language', 'ip', 'callbackUrl']
+      login: ['userName', 'merchantCode', 'terminal', 'currency', 'timestamp', 'language', 'ip', 'callbackUrl'],
+      transferQuery: ['merchantCode', 'transferId', 'timestamp'],
+      betRecords: ['merchantCode', 'startTime', 'endTime', 'pageNum', 'pageSize', 'timestamp'],
+      probe: ['userName', 'merchantCode', 'timestamp']
     },
     // Provider's own sample (tyDemo.java, POST /api/user/create): form-urlencoded body
     // { userName, merchantCode, timestamp(ms), currency: 1, signature } where
@@ -96,6 +104,14 @@ const DEFINITIONS = {
       SIGN_FIELDS: 'userName,merchantCode,timestamp',
       // API doc → User Login: MD5(MD5(merchantCode&userName&terminal&timestamp)&key)
       SIGN_FIELDS_LOGIN: 'merchantCode,userName,terminal,timestamp',
+      // API doc → Get A Transaction / Find Bet List / View user if online
+      SIGN_FIELDS_TRANSFER_QUERY: 'merchantCode,transferId,timestamp',
+      SIGN_FIELDS_BET_RECORDS: 'merchantCode,startTime,endTime,timestamp',
+      SIGN_FIELDS_PROBE: 'merchantCode,userName,timestamp',
+      // bet-list start/end are 13-digit timestamps
+      SYNC_TIME_FORMAT: 'ms',
+      // Status Code table: 2003 = player repeat (register of an existing player)
+      EXISTS_CODES: '2003',
       REQUEST_FORMAT: 'form',
       SEND_PASSWORD: 'false',
       // API doc → Appendix → Supported currency: 44 = BDT (the Java sample's 1 is another currency)

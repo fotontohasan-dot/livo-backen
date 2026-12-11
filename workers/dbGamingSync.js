@@ -29,7 +29,7 @@ function tzMinutes(tz) {
 }
 
 function formatTime(date, cfg) {
-  const fmt = (process.env[`${cfg.envPrefix}_SYNC_TIME_FORMAT`] || 'datetime').toLowerCase();
+  const fmt = (process.env[`${cfg.envPrefix}_SYNC_TIME_FORMAT`] || cfg.syncTimeFormat || 'datetime').toLowerCase();
   if (fmt === 'ms') return date.getTime();
   if (fmt === 's') return Math.floor(date.getTime() / 1000);
   const d = new Date(date.getTime() + tzMinutes(cfg.providerTz) * 60000);
@@ -53,8 +53,8 @@ function normalizeRecord(rec, cfg) {
   const betId = pick(rec, ['orderId', 'betId', 'orderNo', 'betOrderNo', 'billNo', 'id']);
   if (betId === undefined) return null;
   const loginName = pick(rec, [cfg.fields.account, 'userName', 'username', 'loginName', 'playerName', 'account', 'memberName']);
-  const bet = numOrNull(pick(rec, ['betAmount', 'betMoney', 'stake', 'amount']));
-  const valid = numOrNull(pick(rec, ['validBetAmount', 'validAmount', 'validBet', 'effectiveBet', 'effectiveAmount']));
+  const bet = numOrNull(pick(rec, ['betAmount', 'betMoney', 'stake', 'amount', 'orderAmount']));
+  const valid = numOrNull(pick(rec, ['validBetAmount', 'validAmount', 'validBet', 'effectiveBet', 'effectiveAmount', 'validOrderAmount']));
   let payout = numOrNull(pick(rec, ['payoutAmount', 'payout', 'winAmount', 'prize', 'returnAmount', 'settleAmount']));
   let net = numOrNull(pick(rec, ['netAmount', 'winLoss', 'winLose', 'netWin', 'profit', 'profitAmount']));
   if (net === null && payout !== null && bet !== null) net = payout - bet;

@@ -83,3 +83,44 @@ describe('Panda Sports — tyDemo.java অনুযায়ী অনুরো�
     expect(readConfig('db-esports', {}).signMode).toBe('md5-sorted-inline');
   });
 });
+
+// Provider "Merchant dock API" doc (Dec 2026): health probe, bet list V2, get-a-transaction
+describe('Panda Sports — doc endpoints (probe / bet list / transaction)', () => {
+  const ts = 1765000000000;
+  const body = (req) => Object.fromEntries(new URLSearchParams(req.body));
+
+  test('health probe → /api/user/checkUserOnline, md5(md5(merchantCode&userName&timestamp)&key)', () => {
+    const cfg = readConfig('panda-sports', ENV);
+    const req = client.buildRequest(cfg, 'probe', { account: 'livo00000001', currency: cfg.currencyParam, timestamp: ts });
+    expect(req.url).toBe('https://api.example.test/api/user/checkUserOnline');
+    expect(body(req)).toEqual({
+      userName: 'livo00000001', merchantCode: 'M123', timestamp: String(ts),
+      signature: md5(`${md5(`M123&livo00000001&${ts}`)}&k3y-from-provider`)
+    });
+  });
+
+  test('bet list → /api/bet/queryBetListV2, md5(md5(merchantCode&startTime&endTime&timestamp)&key)', () => {
+    const cfg = readConfig('panda-sports', ENV);
+    expect(cfg.syncTimeFormat).toBe('ms');
+    const req = client.buildRequest(cfg, 'betRecords', { startTime: 1764990000000, endTime: 1764991800000, page: 2, pageSize: 200, timestamp: ts });
+    expect(req.url).toBe('https://api.example.test/api/bet/queryBetListV2');
+    expect(body(req)).toEqual({
+      merchantCode: 'M123', startTime: '1764990000000', endTime: '1764991800000', pageNum: '2', pageSize: '200', timestamp: String(ts),
+      signature: md5(`${md5(`M123&1764990000000&1764991800000&${ts}`)}&k3y-from-provider`)
+    });
+  });
+
+  test('get a transaction → /api/fund/getTransferRecord, md5(md5(merchantCode&transferId&timestamp)&key)', () => {
+    const cfg = readConfig('panda-sports', ENV);
+    const req = client.buildRequest(cfg, 'transferQuery', { account: 'livo00000001', orderNo: '1234567890123456789', timestamp: ts });
+    expect(req.url).toBe('https://api.example.test/api/fund/getTransferRecord');
+    expect(body(req)).toEqual({
+      merchantCode: 'M123', transferId: '1234567890123456789', timestamp: String(ts),
+      signature: md5(`${md5(`M123&1234567890123456789&${ts}`)}&k3y-from-provider`)
+    });
+  });
+
+  test('"player repeat" (2003) counts as already exists', () => {
+    expect(readConfig('panda-sports', ENV).existsCodes).toEqual(['2003']);
+  });
+});
