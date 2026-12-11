@@ -15,7 +15,7 @@ const { publicMessage } = require('../utils/safeError');
 const { t } = require('../utils/i18n');
 const multer = require('multer');
 
-const thumbUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024, files: 1 } });
+const thumbUpload = multer({ storage: multer.memoryStorage(), defParamCharset: 'utf8', limits: { fileSize: 3 * 1024 * 1024, files: 1 } });
 
 // what the bytes are, not what the file name or Content-Type claims
 function imageType(buf) {
@@ -531,6 +531,8 @@ const BULK_MAX_ZIP = 60 * 1024 * 1024;
 const BULK_MAX_ENTRIES = 400;
 const bulkUpload = multer({
   storage: multer.diskStorage({}),
+  // browsers send file names as UTF-8 (Chinese names: 龙虎.png); multer's default reads them as latin1
+  defParamCharset: 'utf8',
   limits: { fileSize: BULK_MAX_ZIP, files: BULK_MAX_FILES }
 });
 
@@ -572,8 +574,9 @@ router.post('/thumbnails/bulk', rbac.requirePermission('games_manage'), (req, re
       provider ? [provider] : []
     )).rows;
 
+    const { imageSize } = require('../services/gameThumbMatch');
     const results = [];
-    const used = new Set();
+    const byGame = new Map(); // game id → candidate images
     for (const f of files) {
       let images;
       try { images = await imagesFromUpload(f); } catch (_) { results.push({ file: f.originalname, status: 'error' }); continue; }
@@ -584,16 +587,27 @@ router.post('/thumbnails/bulk', rbac.requirePermission('games_manage'), (req, re
         if (!type) { results.push({ file, status: 'not_image' }); continue; }
         const { game, reason } = matchGame(img.name, games);
         if (!game) { results.push({ file, status: reason === 'ambiguous' ? 'ambiguous' : 'unmatched' }); continue; }
-        if (used.has(game.id)) { results.push({ file, status: 'duplicate', game: game.name }); continue; }
-        try {
-          const r = await mediaStore.uploadBuffer(img.buffer, { folder: 'games', contentType: type, resourceType: 'image', timeoutMs: 20000 });
-          await pool.query('UPDATE games SET thumbnail_url = $2, thumbnail_locked = TRUE WHERE id = $1', [game.id, r.secure_url]);
-          used.add(game.id);
-          results.push({ file, status: 'ok', game: game.name, provider: game.provider });
-        } catch (e) {
-          console.error('bulk thumbnail upload error:', e.message);
-          results.push({ file, status: 'error', game: game.name });
-        }
+        if (!byGame.has(game.id)) byGame.set(game.id, { game, list: [] });
+        byGame.get(game.id).list.push({ file, type, buffer: img.buffer, size: imageSize(img.buffer) });
+      }
+    }
+    // the provider sends a 200×200 icon and a 2560×1440 banner for the same game: the card is
+    // 4:3, so keep the image whose shape is closest to that; on a tie (square and 16:9 are
+    // equally far) keep the smaller one — the icon, made to be a card
+    const CARD = 4 / 3;
+    const misfit = (c) => (c.size ? Math.round(Math.abs(Math.log((c.size.w / c.size.h) / CARD)) * 100) : 999);
+    const area = (c) => (c.size ? c.size.w * c.size.h : Infinity);
+    const better = (c, a) => misfit(c) < misfit(a) || (misfit(c) === misfit(a) && area(c) < area(a));
+    for (const { game, list } of byGame.values()) {
+      const best = list.reduce((a, c) => (better(c, a) ? c : a), list[0]);
+      list.filter((c) => c !== best).forEach((c) => results.push({ file: c.file, status: 'duplicate', game: game.name }));
+      try {
+        const r = await mediaStore.uploadBuffer(best.buffer, { folder: 'games', contentType: best.type, resourceType: 'image', timeoutMs: 20000 });
+        await pool.query('UPDATE games SET thumbnail_url = $2, thumbnail_locked = TRUE WHERE id = $1', [game.id, r.secure_url]);
+        results.push({ file: best.file, status: 'ok', game: game.name, provider: game.provider });
+      } catch (e) {
+        console.error('bulk thumbnail upload error:', e.message);
+        results.push({ file: best.file, status: 'error', game: game.name });
       }
     }
     const ok = results.filter((r) => r.status === 'ok').length;
