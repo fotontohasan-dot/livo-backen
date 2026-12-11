@@ -128,9 +128,9 @@ class Serialized { constructor(text) { this.text = text; } }
 const replay = (raw) => new Serialized(raw.responseText !== undefined ? raw.responseText : stringifySafe(raw.response));
 const store = (response) => ({ response, responseText: stringifySafe(response) });
 
-function okResponse(data) {
+function okResponse(data, key = api.getConfig().swMd5Key) {
   const text = data instanceof Serialized ? data.text : stringifySafe(data);
-  return { code: 200, message: 'Success', data: text, signature: api.md5Sign(text, api.getConfig().swMd5Key) };
+  return { code: 200, message: 'Success', data: text, signature: api.md5Sign(text, key) };
 }
 const failResponse = (code, message) => ({ code, message: message || 'error' });
 
@@ -181,23 +181,45 @@ function openEnvelope(bodyTextOrObject) {
   if (outer.merchantCode !== undefined && !allowedMerchants().has(String(outer.merchantCode))) throw new CallbackError(CODES.MERCHANT, 'merchant mismatch');
 
   let text;
+  let kind = 'object';
   if (typeof outer.params === 'string') {
     text = outer.params;
+    kind = 'json';
     const t = text.trim();
     if (!(t.startsWith('{') || t.startsWith('['))) {
       // compatibility: an AES-encrypted params string
+      kind = 'encrypted';
       try { text = api.aesDecrypt(text, cfg.aesKey, cfg); } catch (_) { throw new CallbackError(CODES.PARAM, 'params is not JSON'); }
     }
   } else {
     text = stringifySafe(outer.params);
   }
-  if (!api.signatureMatches(api.md5Sign(text, cfg.swMd5Key), String(outer.signature))) {
+  // The docs disagree on the key (API MD5 key vs the back office's "Single Wallet MD5 key"), and an
+  // encrypted params string may be signed as sent. Accept any of these — every candidate still
+  // needs one of OUR secret keys — and answer with the key that matched.
+  const keys = [...new Set([cfg.swMd5Key, cfg.md5Key].filter(Boolean))];
+  const signedTexts = [...new Set([text, typeof outer.params === 'string' ? outer.params : null].filter((v) => v !== null))];
+  let key = null;
+  for (const k of keys) {
+    for (const st of signedTexts) {
+      if (api.signatureMatches(api.md5Sign(st, k), String(outer.signature))) { key = k; break; }
+    }
+    if (key) break;
+  }
+  if (!key) {
+    if (process.env.NODE_ENV !== 'test') {
+      console.warn(JSON.stringify({
+        svc: 'db-live-callback', warn: 'signature_mismatch', paramsKind: kind, paramsLength: text.length,
+        signatureLength: String(outer.signature).length, keysConfigured: keys.length,
+        merchantCode: outer.merchantCode !== undefined ? String(outer.merchantCode) : null
+      }));
+    }
     throw new CallbackError(CODES.SIGNATURE, 'signature verification failed');
   }
   let params;
   try { params = parseJsonSafe(text); } catch (_) { throw new CallbackError(CODES.PARAM, 'params is not JSON'); }
   if (!params || typeof params !== 'object') throw new CallbackError(CODES.PARAM, 'params must be JSON');
-  return { outer, params };
+  return { outer, params, key };
 }
 
 /** Build a provider-style request (used by tests / simulators). */
@@ -688,7 +710,7 @@ async function handle(body, pathAction) {
   if (!action) return { response: failResponse(CODES.PARAM, 'unknown interface'), action: null, params: env.params };
   try {
     const data = await HANDLERS[action](env.params, env.outer);
-    return { response: okResponse(data), action, params: env.params };
+    return { response: okResponse(data, env.key), action, params: env.params };
   } catch (err) {
     const e = toCallbackError(err);
     return { response: failResponse(e.code, e.message), action, params: env.params };
