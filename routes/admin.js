@@ -951,7 +951,7 @@ router.get('/kyc/:id/document', rbac.requirePermission('kyc_view'), requireIntPa
     const mediaStore = require('../services/mediaStore');
     const mediaKey = mediaStore.keyFromUrl(row.document_url);
     if (mediaKey) {
-      if (!mediaStore.isR2Configured()) return res.status(502).send(req.t('admin_kyc_document_fetch_failed'));
+      if (!mediaStore.isOwnStore()) return res.status(502).send(req.t('admin_kyc_document_fetch_failed'));
       const contentType = mediaStore.contentTypeOf(mediaKey);
       if (!/^image\/(jpeg|png|webp|gif)$/.test(contentType)) return res.status(415).send(req.t('admin_kyc_document_bad_format'));
       await logAdminAction(
