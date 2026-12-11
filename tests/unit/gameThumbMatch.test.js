@@ -1,5 +1,5 @@
 // tests/unit/gameThumbMatch.test.js — ফাইলের নাম থেকে গেম চেনা
-const { matchGame, normalize } = require('../../services/gameThumbMatch');
+const { matchGame, normalize, imageSize } = require('../../services/gameThumbMatch');
 
 const games = [
   { id: 1, name: 'DB Live Casino', slug: 'db-live-lobby', provider: 'db-live', provider_game_id: 'lobby' },
@@ -8,6 +8,11 @@ const games = [
   { id: 4, name: 'Dragon Tiger', slug: 'db-live-type-2006', provider: 'db-live', provider_game_id: 'type-2006' },
   { id: 5, name: 'Lucky Roulette', slug: 'db-live-type-2039', provider: 'db-live', provider_game_id: 'type-2039' },
   { id: 6, name: 'Roulette', slug: 'db-live-type-2007', provider: 'db-live', provider_game_id: 'type-2007' },
+  { id: 8, name: 'Blackjack', slug: 'db-live-type-2021', provider: 'db-live', provider_game_id: 'type-2021' },
+  { id: 9, name: 'Three Face', slug: 'db-live-type-2011', provider: 'db-live', provider_game_id: 'type-2011' },
+  { id: 10, name: 'Anchor Baccarat', slug: 'db-live-type-2030', provider: 'db-live', provider_game_id: 'type-2030' },
+  { id: 11, name: 'Lightning Baccarat', slug: 'db-live-type-2034', provider: 'db-live', provider_game_id: 'type-2034' },
+  { id: 12, name: 'VIP Baccarat', slug: 'db-live-type-2004', provider: 'db-live', provider_game_id: 'type-2004' },
   { id: 7, name: 'Fortune Gems', slug: 'db-slots-1001', provider: 'db-slots', provider_game_id: '1001' }
 ];
 const id = (f) => (matchGame(f, games).game || {}).id;
@@ -36,4 +41,21 @@ test('longest name wins; ties and unknown names are not guessed', () => {
   expect(matchGame('Baccarat.png', games).reason).toBe('ambiguous');
   expect(matchGame('something else.png', games).reason).toBe('none');
   expect(id('1.png')).toBeUndefined();
+});
+
+test('the provider\'s DB Live file names (Chinese, with PC/H5 suffix)', () => {
+  expect(id('21点.png')).toBe(8);
+  expect(id('三公.png')).toBe(9);
+  expect(id('主播百家乐PC.png')).toBe(10);
+  expect(id('闪电百家乐.png')).toBe(11);
+  expect(id('包桌百家乐.png')).toBe(12);
+  expect(id('六合彩.png')).toBeUndefined();
+});
+
+test('imageSize reads PNG and JPEG headers', () => {
+  const png = Buffer.alloc(33); Buffer.from([0x89, 0x50, 0x4e, 0x47]).copy(png); png.writeUInt32BE(2560, 16); png.writeUInt32BE(1440, 20);
+  expect(imageSize(png)).toEqual({ w: 2560, h: 1440 });
+  const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 11, 8, 0, 200, 1, 44, 3, 0, 0, 0, 0, 0, 0, 0]);
+  expect(imageSize(jpg)).toEqual({ w: 300, h: 200 });
+  expect(imageSize(Buffer.from('nope'))).toBeNull();
 });
