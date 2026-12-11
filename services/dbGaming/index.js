@@ -79,7 +79,7 @@ async function launchGame(provider, user, o = {}) {
     ...(cfg.sendPassword && password ? { password } : {}),
     currency: cfg.currencyParam,
     gameId: o.gameId && o.gameId !== 'lobby' ? o.gameId : undefined,
-    lang: o.lang || cfg.lang,
+    lang: launchLang(provider, o.lang || cfg.lang),
     device: o.isMobile ? cfg.deviceMobile : cfg.devicePc,
     ip: o.ip || undefined,
     returnUrl: cfg.returnUrl
@@ -87,6 +87,18 @@ async function launchGame(provider, user, o = {}) {
   const url = client.extractLaunchUrl(r.data, { mobile: !!o.isMobile }) || client.extractLaunchUrl(r.raw, { mobile: !!o.isMobile });
   if (!url) throw new DbgApiError('BAD_RESPONSE', { provider, op: 'login', providerMessage: 'no game URL in response' });
   return { url, transfer, launchMode: cfg.launchMode };
+}
+
+// Languages a provider's game page knows. Anything else (our 'bn') falls back to English —
+// Panda shows Chinese for a language it does not know.
+const PROVIDER_LANGS = {
+  'panda-sports': ['zh', 'en', 'vi', 'tw', 'th', 'ms', 'ad', 'mya', 'pt', 'es']
+};
+function launchLang(provider, lang) {
+  const list = PROVIDER_LANGS[provider];
+  const l = String(lang || '').toLowerCase();
+  if (!list) return lang;
+  return list.includes(l) ? l : 'en';
 }
 
 async function sweep(provider, user, { callImpl } = {}) {
@@ -252,6 +264,7 @@ async function resolvePendingTransfers({ limit = 50 } = {}) {
 }
 
 module.exports = {
+  launchLang,
   launchGame, sweep, sweepAll, balances, health, resolvePendingTransfers,
   configuredProviders, readConfig, isConfigured, DbgApiError, DbgUserError
 };
