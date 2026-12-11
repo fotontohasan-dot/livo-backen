@@ -4769,7 +4769,7 @@
   "ajs_wd_rejected": "Withdrawal rejected — money refunded",
   "adg_thumb_upload": "Upload image",
   "adg_thumb_too_big": "Image is larger than 3 MB, use a smaller one",
-  "adg_thumb_no_storage": "Image storage (R2) is not set up yet",
+  "adg_thumb_no_storage": "Image storage is not set up yet (MEDIA_STORE or R2)",
   "ajs_thumb_uploading": "Uploading image…",
   "ajs_thumb_done": "Image saved",
   "adg_bulk_title": "Upload game images in bulk",

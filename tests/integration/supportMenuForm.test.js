@@ -250,6 +250,36 @@ describe('মেনু থেকে লাইভ এজেন্ট', () => {
     expect(sent).toHaveLength(0);
   });
 
+  test('মেনু থেকে নতুন চ্যাট শুরু হলে আগের কথোপকথন ও তার ফাইল মুছে যায়; KYC-র ফাইল থাকে', async () => {
+    const media = require('../../services/mediaStore');
+    const removed = [];
+    const spy = jest.spyOn(media, 'removeKey').mockImplementation(async (k) => { removed.push(k); });
+    try {
+      const u = await newUser();
+      const admin = (await pool.query("SELECT id FROM users WHERE role = 'admin' LIMIT 1")).rows[0];
+      await pool.query(
+        `INSERT INTO chat_messages (sender_id, receiver_id, message, is_admin, file_url, file_type, created_at)
+         VALUES ($1, NULL, 'old question', false, '/media/chat/2026/0b6c2a3e-0000-4000-8000-000000000001.png', 'image', NOW() - interval '1 hour'),
+                ($1, NULL, 'kyc photo', false, '/media/chat/2026/0b6c2a3e-0000-4000-8000-000000000002.png', 'image', NOW() - interval '1 hour'),
+                ($2, $1, 'old answer', true, NULL, NULL, NOW() - interval '50 minutes')`,
+        [u.id, admin ? admin.id : u.id]
+      );
+      await pool.query(
+        `INSERT INTO kyc_requests (user_id, full_name, document_type, document_url, status)
+         VALUES ($1, 'Test', 'nid', '/media/chat/2026/0b6c2a3e-0000-4000-8000-000000000002.png', 'pending')`, [u.id]);
+
+      const res = await u.post('/chat/live-agent', { category: 'bonus' });
+      expect(res.status).toBe(200);
+      const left = (await pool.query('SELECT message FROM chat_messages WHERE sender_id = $1 OR receiver_id = $1', [u.id])).rows.map((r) => r.message);
+      expect(left).toHaveLength(1);
+      expect(left[0]).toContain('📌');
+      await new Promise((r) => setTimeout(r, 50));
+      expect(removed).toEqual(['chat/2026/0b6c2a3e-0000-4000-8000-000000000001.png']);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   test('অজানা ক্যাটাগরি 400', async () => {
     const u = await newUser();
     expect((await u.post('/chat/live-agent', { category: 'toString' })).status).toBe(400);

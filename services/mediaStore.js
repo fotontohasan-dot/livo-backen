@@ -9,6 +9,10 @@
 //      served by our own route /media/<key> (routes/media.js), same origin, so the CSP
 //      needs no new host and chat/KYC files can require a logged-in user.
 //   2. Cloudinary (the old setup) when CLOUDINARY_* are set and R2 is not.
+//   0. MEDIA_STORE=db overrides both: files live in our own Postgres (table media_files)
+//      and are served by the same /media/<key> route. The owner chose this (Dec 2026) so
+//      nothing sits with a third party; chat files are removed when a user starts a new
+//      chat (services/supportReports.js), so the table stays small.
 //
 // The Cloudinary account was closed by Cloudinary (Dec 2026: "policy violation", all
 // assets removed), which is why R2 exists. Results keep Cloudinary's shape
@@ -60,12 +64,15 @@ function isCloudinaryConfigured(env = process.env) {
 }
 
 function backend(env = process.env) {
+  if (String(env.MEDIA_STORE || '').trim().toLowerCase() === 'db') return 'db';
   if (isR2Configured(env)) return 'r2';
   if (isCloudinaryConfigured(env)) return 'cloudinary';
   return null;
 }
 
 const isConfigured = (env = process.env) => backend(env) !== null;
+/** files we keep ourselves and serve from /media/<key> (R2 bucket or our database) */
+const isOwnStore = (env = process.env) => ['r2', 'db'].includes(backend(env));
 
 function record(ok, err, name = 'r2') {
   try { require('./integrationStatus').recordIntegrationResult(name, ok, err && err.message); } catch (_) { /* status is best effort */ }
@@ -154,6 +161,7 @@ async function r2Put(key, buffer, contentType, o = {}) {
 /** Raw R2 GET (range passes through). The caller streams res.body. */
 async function getObject(key, { range } = {}) {
   if (!isValidKey(key)) throw new Error('invalid media key');
+  if (backend() === 'db') return dbGet(key, { range });
   const headers = { 'x-amz-content-sha256': 'UNSIGNED-PAYLOAD' };
   if (range) headers.Range = range;
   return r2Fetch('GET', key, { headers, timeoutMs: 30000 });
@@ -162,6 +170,40 @@ async function getObject(key, { range } = {}) {
 async function r2Delete(key) {
   const res = await r2Fetch('DELETE', key, { headers: { 'x-amz-content-sha256': 'UNSIGNED-PAYLOAD' } });
   if (!res.ok && res.status !== 404) throw new Error(`R2 DELETE ${res.status}`);
+}
+
+// ==================== our database (MEDIA_STORE=db) ====================
+
+function dbPool() { return require('../db').pool; }
+
+async function dbPut(key, buffer, contentType) {
+  await dbPool().query(
+    `INSERT INTO media_files (key, content_type, size_bytes, data) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (key) DO UPDATE SET content_type = EXCLUDED.content_type, size_bytes = EXCLUDED.size_bytes, data = EXCLUDED.data`,
+    [key, contentType, buffer.length, buffer]
+  );
+}
+
+/** A fetch-Response-shaped object, so routes/media.js streams both stores the same way (Range → 206). */
+async function dbGet(key, { range } = {}) {
+  const r = await dbPool().query('SELECT data, created_at FROM media_files WHERE key = $1', [key]);
+  if (!r.rows[0]) return new Response(null, { status: 404 });
+  const data = r.rows[0].data;
+  const total = data.length;
+  const headers = { 'last-modified': new Date(r.rows[0].created_at).toUTCString() };
+  const m = range ? /^bytes=(\d*)-(\d*)$/.exec(range) : null;
+  if (m && (m[1] || m[2])) {
+    let start = m[1] ? Number(m[1]) : Math.max(0, total - Number(m[2]));
+    let end = m[1] && m[2] ? Math.min(Number(m[2]), total - 1) : total - 1;
+    if (start >= total || start > end) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${total}` } });
+    const part = data.subarray(start, end + 1);
+    return new Response(part, { status: 206, headers: { ...headers, 'content-length': String(part.length), 'content-range': `bytes ${start}-${end}/${total}` } });
+  }
+  return new Response(data, { status: 200, headers: { ...headers, 'content-length': String(total) } });
+}
+
+async function dbDelete(key) {
+  await dbPool().query('DELETE FROM media_files WHERE key = $1', [key]);
 }
 
 // ==================== Cloudinary (legacy) ====================
@@ -186,16 +228,18 @@ function cloudinaryClient() {
  */
 async function uploadBuffer(buffer, o) {
   // R2 when configured; otherwise the legacy Cloudinary path exactly as before (it always tried)
-  if (isR2Configured()) {
+  if (isOwnStore()) {
     // callers pass a MIME type ('image/png') or a bare type from byte sniffing ('png', 'jpeg')
     const contentType = mimeOf(o.contentType);
     const ext = EXT_BY_TYPE[contentType];
     const key = newKey(o.folder, ext);
+    const name = backend();
     try {
-      await r2Put(key, buffer, contentType, o);
-      record(true);
-    } catch (err) { record(false, err); throw err; }
-    return { secure_url: urlForKey(key), public_id: `r2:${key}` };
+      if (name === 'db') await dbPut(key, buffer, contentType);
+      else await r2Put(key, buffer, contentType, o);
+      record(true, null, name === 'db' ? 'media-db' : 'r2');
+    } catch (err) { record(false, err, name === 'db' ? 'media-db' : 'r2'); throw err; }
+    return { secure_url: urlForKey(key), public_id: `${name}:${key}` };
   }
   const cloudinary = cloudinaryClient();
   return new Promise((resolve, reject) => {
@@ -218,7 +262,7 @@ function parseDataUrl(s) {
  * Throws on failure (callers keep their fallback).
  */
 async function uploadRemote(source, { folder, id } = {}) {
-  if (!isR2Configured()) {
+  if (!isOwnStore()) {
     // legacy rule of the old call sites: Cloudinary only with a cloud name + API key
     if (!(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY)) return null;
     const cloudinary = cloudinaryClient();
@@ -243,20 +287,33 @@ async function uploadRemote(source, { folder, id } = {}) {
   if (buffer.length > MAX_REMOTE_BYTES) throw new Error('source too large');
   if (!/^image\/(jpeg|png|webp|gif)$/.test(contentType)) throw new Error(`not an image (${contentType || 'unknown'})`);
   const key = newKey(folder, EXT_BY_TYPE[contentType], id);
+  const name = backend();
   try {
-    await r2Put(key, buffer, contentType);
-    record(true);
-  } catch (err) { record(false, err); throw err; }
+    if (name === 'db') await dbPut(key, buffer, contentType);
+    else await r2Put(key, buffer, contentType);
+    record(true, null, name === 'db' ? 'media-db' : 'r2');
+  } catch (err) { record(false, err, name === 'db' ? 'media-db' : 'r2'); throw err; }
   return urlForKey(key);
+}
+
+/** Delete one of our own files by key, from whichever store we use now. Never throws. */
+async function removeKey(key) {
+  if (!isValidKey(key)) return;
+  try {
+    if (backend() === 'db') await dbDelete(key);
+    else if (isR2Configured()) await r2Delete(key);
+  } catch (e) {
+    console.error('[media] delete failed:', e.message);
+  }
 }
 
 /** Delete by public_id ("r2:<key>" or a Cloudinary public id). Never throws. */
 async function destroy(publicId, resourceType = 'image') {
   if (!publicId) return;
   try {
-    if (String(publicId).startsWith('r2:')) {
-      const key = String(publicId).slice(3);
-      if (isValidKey(key) && isR2Configured()) await r2Delete(key);
+    const m = /^(r2|db):(.+)$/.exec(String(publicId));
+    if (m) {
+      await removeKey(m[2]);
       return;
     }
     // legacy Cloudinary id: same call the old code always made
@@ -269,7 +326,7 @@ async function destroy(publicId, resourceType = 'image') {
 module.exports = {
   FOLDERS, PRIVATE_FOLDERS,
   mimeOf,
-  r2Config, isR2Configured, isCloudinaryConfigured, backend, isConfigured,
+  r2Config, isR2Configured, isCloudinaryConfigured, backend, isConfigured, isOwnStore, removeKey,
   newKey, isValidKey, urlForKey, keyFromUrl, isPrivateKey, contentTypeOf,
   uploadBuffer, uploadRemote, destroy, getObject, parseDataUrl
 };

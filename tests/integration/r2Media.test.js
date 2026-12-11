@@ -136,3 +136,25 @@ describe('chat upload → KYC', () => {
     expect(row.rowCount).toBe(1);
   });
 });
+
+describe('MEDIA_STORE=db — ফাইল আমাদের নিজের ডেটাবেসে', () => {
+  const ENV = {};
+  beforeAll(() => { ENV.MEDIA_STORE = process.env.MEDIA_STORE; process.env.MEDIA_STORE = 'db'; });
+  afterAll(() => { if (ENV.MEDIA_STORE === undefined) delete process.env.MEDIA_STORE; else process.env.MEDIA_STORE = ENV.MEDIA_STORE; });
+
+  test('upload → /media/<key> serves it (with Range), removeKey deletes it; R2 is not called', async () => {
+    const before = seen.length;
+    expect(media.backend()).toBe('db');
+    const r = await media.uploadBuffer(PNG, { folder: 'games', contentType: 'png' });
+    expect(r.public_id).toMatch(/^db:games\//);
+    const res = await helpers.freshRequest().get(r.secure_url);
+    expect(res.status).toBe(200);
+    expect(Buffer.from(res.body).equals(PNG)).toBe(true);
+    const part = await helpers.freshRequest().get(r.secure_url).set('Range', 'bytes=0-3');
+    expect(part.status).toBe(206);
+    expect(part.headers['content-range']).toBe(`bytes 0-3/${PNG.length}`);
+    await media.destroy(r.public_id);
+    expect((await helpers.freshRequest().get(r.secure_url)).status).toBe(404);
+    expect(seen.length).toBe(before);
+  });
+});
