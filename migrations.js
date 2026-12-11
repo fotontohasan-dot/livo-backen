@@ -325,6 +325,17 @@ async function applyMigrations(pool) {
     `);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_support_report_files_report ON support_report_files(report_id);`);
 
+    // MEDIA_STORE=db: uploaded files kept in our own database (services/mediaStore.js)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS media_files (
+        key TEXT PRIMARY KEY,
+        content_type VARCHAR(60) NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        data BYTEA NOT NULL,
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+    `);
+
     await pool.query(`
       CREATE TABLE IF NOT EXISTS news (
         id SERIAL PRIMARY KEY,

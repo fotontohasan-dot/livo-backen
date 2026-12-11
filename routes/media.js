@@ -1,6 +1,6 @@
 // routes/media.js
 // ---------------------------------------------------------------------------
-// GET /media/<key> — files kept in our private R2 bucket (services/mediaStore.js).
+// GET /media/<key> — files kept in our private R2 bucket or our own database (services/mediaStore.js).
 //
 //   chat/…, support-reports/…   logged-in users only (payment proofs, KYC documents);
 //                               never cached by shared caches
@@ -19,7 +19,7 @@ const router = express.Router();
 
 router.get(/^\/(.+)$/, async (req, res) => {
   const key = req.params[0];
-  if (!media.isValidKey(key) || !media.isR2Configured()) return res.status(404).end();
+  if (!media.isValidKey(key) || !media.isOwnStore()) return res.status(404).end();
   const priv = media.isPrivateKey(key);
   if (priv && !(req.session && req.session.user)) return res.status(404).end();
 
