@@ -57,6 +57,19 @@ function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
   // `<img src=x onerror=...>` জাতীয় মেসেজ পাঠিয়ে অ্যাডমিন যখন চ্যাট খুলত তখনই
   // অ্যাডমিনের সেশনে JavaScript চালাতে পারত (সেশন হাইজ্যাক)। অন্য অ্যাডমিন ভিউগুলোর
   // (audit-logs, withdrawals ইত্যাদি) মতো একই escapeHtml কনভেনশন এখানেও ব্যবহার হচ্ছে।
+  // তালিকার সময়: আজ হলে ঘণ্টা:মিনিট, গতকাল হলে "গতকাল", তার আগে তারিখ
+  function listTime(ts) {
+      if (!ts) return '';
+      const d = new Date(ts);
+      if (isNaN(d)) return '';
+      const now = new Date();
+      const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+      const diff = Math.round((day(now) - day(d)) / 86400000);
+      if (diff === 0) return d.toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit' });
+      if (diff === 1) return T('ajs_chat_yesterday');
+      return d.toLocaleDateString('bn-BD', { day: 'numeric', month: 'short' });
+  }
+
   function escapeHtml(str) {
     return String(str == null ? '' : str)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -105,7 +118,7 @@ function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
       if (panel) panel.classList.remove('chat-mobile-hidden');
       document.getElementById('chat-area').style.display = 'none';
       document.getElementById('no-chat').style.display = '';
-      document.querySelectorAll('#conversations-list > div').forEach(d => d.classList.remove('u-bg-elevated'));
+      document.querySelectorAll('#conversations-list > div').forEach(d => d.classList.remove('is-active'));
       loadConversations();
   }
 
@@ -125,34 +138,31 @@ function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
           }
 
           users.forEach(user => {
+              // হোয়াটসঅ্যাপের মতো সারি: নাম + শেষ মেসেজ + সময়; না-দেখা মেসেজ থাকলে নাম মোটা ও সবুজ সংখ্যা
               const div = document.createElement('div');
-              const isUnread = Number(user.unread_count) > 0;
-              // আনরিড কথোপকথন উজ্জ্বল অ্যাম্বার ব্যাকগ্রাউন্ড + বাম বর্ডারে হাইলাইট — সাপোর্ট মেসেজ মিস না হয়
-              const rowHighlight = isUnread
-                  ? 'u-bg-warning-soft border-l-4 u-border-warning ring-1'
-                  : (currentUserId === user.id ? 'u-bg-elevated' : '');
-              div.className = `p-3.5 mx-1 u-r-card cursor-pointer flex items-center gap-3 u-hover-bg ${rowHighlight}`;
+              const unread = Number(user.unread_count) || 0;
+              const isUnread = unread > 0;
+              div.className = `wa-row${isUnread ? ' is-unread' : ''}${currentUserId === user.id ? ' is-active' : ''}`;
 
               const lastPreview = user.last_message
                   ? user.last_message
                   : (user.last_file_url ? T('ajs_chat_file_sent') : T('ajs_chat_no_messages'));
-              const prefix = user.last_is_admin ? T('ajs_chat_you') + ': ' : '';
+              const prefix = user.last_is_admin ? '<i class="fas fa-check-double wa-tick"></i> ' : '';
               const status = user.support_status || 'ai';
               const badgeClass = STATUS_BADGE_CLASS[status] || STATUS_BADGE_CLASS.ai;
+              const initial = escapeHtml(String(user.username || '?').trim().charAt(0).toUpperCase() || '?');
 
               div.innerHTML = `
-                  <div class="w-9 h-9 u-bg-elevated rounded-full flex-shrink-0 flex items-center justify-center relative">
-                      <i class="fas fa-user u-text-2"></i>
-                      ${isUnread ? '<span class="absolute -top-0.5 -right-0.5 w-3 h-3 u-bg-warning-soft rounded-full border-2 u-border-strong u-warning"></span>' : ''}
-                  </div>
-                  <div class="flex-1 min-w-0">
-                      <div class="flex items-center justify-between gap-2">
-                          <div class="font-medium truncate ${isUnread ? 'u-text-1 font-bold' : 'u-text-1'}">${escapeHtml(user.username)}</div>
-                          <span class="flex-shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full ${badgeClass}">${escapeHtml(statusLabel(status))}</span>
+                  <div class="wa-avatar wa-avatar--${(Number(user.id) || 0) % 6}">${initial}</div>
+                  <div class="wa-row-body">
+                      <div class="wa-row-top">
+                          <span class="wa-name">${escapeHtml(user.username)}</span>
+                          <span class="wa-time">${escapeHtml(listTime(user.last_message_time))}</span>
                       </div>
-                      <div class="flex items-center justify-between gap-2">
-                          <div class="text-xs truncate ${isUnread ? 'u-warning font-semibold' : 'u-text-2'}">${prefix}${escapeHtml(lastPreview)}</div>
-                          ${isUnread ? `<span class="flex-shrink-0 min-w-[18px] h-[18px] px-1 u-bg-warning-soft u-text-3 text-[10px] font-bold rounded-full flex items-center justify-center u-warning">${Number(user.unread_count) > 9 ? '9+' : Number(user.unread_count) || 0}</span>` : ''}
+                      <div class="wa-row-bottom">
+                          <span class="wa-preview">${prefix}${escapeHtml(lastPreview)}</span>
+                          ${status === 'waiting' ? `<span class="wa-status ${badgeClass}">${escapeHtml(statusLabel(status))}</span>` : ''}
+                          ${isUnread ? `<span class="wa-unread">${unread > 99 ? '99+' : unread}</span>` : ''}
                       </div>
                   </div>
               `;
@@ -193,8 +203,8 @@ function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
       seenByCurrentUser = false;
 
       // Highlight selected
-      document.querySelectorAll('#conversations-list > div').forEach(d => d.classList.remove('u-bg-elevated'));
-      if (el) el.classList.add('u-bg-elevated');
+      document.querySelectorAll('#conversations-list > div').forEach(d => d.classList.remove('is-active'));
+      if (el) el.classList.add('is-active');
 
       // Show chat area
       document.getElementById('chat-area').style.display = 'flex';
@@ -259,7 +269,7 @@ function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
 
           if (Array.isArray(messages)) {
               messages.forEach(msg => {
-                  appendMessage(msg.message, msg.is_admin, msg.created_at, msg.file_url, msg.file_type);
+                  appendMessage(msg.message, msg.is_admin, msg.created_at, msg.file_url, msg.file_type, msg.is_read);
               });
               // সর্বশেষ নিজের (অ্যাডমিনের) মেসেজটা ইউজার আগেই দেখেছে কিনা, তা ইতিহাস থেকে বোঝা
               const lastOwn = [...messages].reverse().find(m => m.is_admin);
@@ -275,53 +285,54 @@ function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
       loadConversations();
   }
 
-  function appendMessage(text, isAdmin, timestamp, fileUrl, fileType) {
+  function appendMessage(text, isAdmin, timestamp, fileUrl, fileType, isRead) {
       const messagesDiv = document.getElementById('messages');
       const prev = messagesDiv.lastElementChild;
       const grouped = prev && prev.dataset.admin === String(isAdmin);
 
       const div = document.createElement('div');
-      div.className = `flex ${isAdmin ? 'justify-end' : 'justify-start'}`;
+      div.className = `wa-msg ${isAdmin ? 'wa-msg--out' : 'wa-msg--in'}${grouped ? ' is-grouped' : ''}`;
       div.dataset.admin = String(isAdmin);
-      div.style.marginTop = grouped ? '2px' : '12px';
 
-      // মেসেজের বডি ও মিডিয়া — দুটোই ইউজার-নিয়ন্ত্রিত, তাই innerHTML স্ট্রিং-কনক্যাটের
-      // বদলে DOM API দিয়ে বানানো হচ্ছে: টেক্সট যায় textContent-এ (কখনোই HTML হিসেবে
-      // পার্স হয় না), আর src সেট হয় প্রপার্টি হিসেবে যাচাই করা URL দিয়ে।
+      // মেসেজের বডি ও মিডিয়া — দুটোই ইউজার-নিয়ন্ত্রিত: টেক্সট textContent-এ, src প্রপার্টি হিসেবে যাচাই করা URL
       const wrap = document.createElement('div');
-      wrap.className = 'max-w-[75%]';
+      wrap.className = 'wa-bubble';
 
       const mediaUrl = safeMediaUrl(fileUrl);
       if (mediaUrl) {
           if (fileType === 'image') {
               const img = document.createElement('img');
               img.src = mediaUrl;
-              img.className = 'max-w-[220px] u-r-card mb-1 cursor-pointer';
-              // inline onclick হ্যান্ডলারে URL বসালে সেটা আবার JS কনটেক্সটে ইনজেকশনের পথ
-              // খুলে দিত — তাই addEventListener + noopener দিয়ে খোলা হচ্ছে।
+              img.alt = '';
+              img.className = 'wa-media';
               img.addEventListener('click', () => window.open(mediaUrl, '_blank', 'noopener'));
               wrap.appendChild(img);
           } else if (fileType === 'video') {
               const video = document.createElement('video');
               video.src = mediaUrl;
               video.controls = true;
-              video.className = 'max-w-[220px] u-r-card mb-1';
+              video.className = 'wa-media';
               wrap.appendChild(video);
           }
       }
 
       if (text) {
           const bubble = document.createElement('div');
-          bubble.className = `px-4 py-2.5 rounded-3xl text-sm ${isAdmin ? 'u-bg-warning-soft u-text-3 u-warning' : 'u-bg-elevated u-text-1 font-medium ring-1'}`;
+          bubble.className = 'wa-text';
           bubble.textContent = text;
-          // ফর্মের রিপোর্ট বহু লাইনের — লাইন ভাঙা বজায় রাখা
-          bubble.style.whiteSpace = 'pre-wrap';
           wrap.appendChild(bubble);
       }
 
       const timeEl = document.createElement('div');
-      timeEl.className = `text-[10px] u-text-3 mt-1 px-1 ${isAdmin ? 'text-right' : ''}`;
+      timeEl.className = 'wa-meta';
       timeEl.textContent = new Date(timestamp).toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit' });
+      if (isAdmin) {
+          const tick = document.createElement('i');
+          // ✓ পাঠানো, নীল ✓✓ ইউজার দেখেছে
+          tick.className = isRead ? 'fas fa-check-double wa-tick is-seen' : 'fas fa-check wa-tick';
+          timeEl.appendChild(document.createTextNode(' '));
+          timeEl.appendChild(tick);
+      }
       wrap.appendChild(timeEl);
 
       div.appendChild(wrap);
@@ -335,6 +346,7 @@ function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
       const old = messagesDiv.querySelector('.seen-indicator');
       if (old) old.remove();
       if (!seenByCurrentUser) return;
+      messagesDiv.querySelectorAll('.wa-msg--out .wa-tick').forEach(function (i) { i.className = 'fas fa-check-double wa-tick is-seen'; });
 
       // সর্বশেষ নিজের (অ্যাডমিনের) মেসেজ বাবলটা খুঁজে বের করা
       const rows = [...messagesDiv.children];
