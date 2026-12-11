@@ -162,6 +162,13 @@ describe('§4.1 getBalance / §4.2 getBatchBalance', () => {
     expect(data(await call('getBalance', `{"loginName":"${p.loginName}","currency":"BDT","stoken":""}`))).toEqual({ loginName: p.loginName, balance: 123.45 });
   });
 
+  test('DB Live sends the name lower-cased → same player, answered with the name as sent', async () => {
+    const p = await makePlayer(55);
+    const lower = p.loginName.toLowerCase();
+    expect(data(await call('getBalance', `{"loginName":"${lower}","currency":"BDT"}`))).toEqual({ loginName: lower, balance: 55 });
+    expect(data(await call('getBatchBalance', `{"loginNames":["${lower}"],"currency":"BDT"}`))).toEqual([{ loginName: lower, balance: 55 }]);
+  });
+
   test('batch: up to 7 names; unknown or banned accounts → 0', async () => {
     const a = await makePlayer(10); const b = await makePlayer(20); const c = await makePlayer(30);
     await pool.query('UPDATE users SET is_banned = true WHERE id = $1', [c.id]);
