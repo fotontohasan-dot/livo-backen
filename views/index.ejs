@@ -465,18 +465,31 @@ body.light-mode .promo-banner {
 </div>
 
 <%
-  // মূল ক্যাটাগরি: একটা সারি। ক্যাসিনো/লাইভ/ই-স্পোর্টস → নিচে শুধু সেই ক্যাটাগরির গেম;
-  // স্পোর্টস/ফুটবল/ক্রিকেট → সরাসরি স্পোর্টসবুক (প্রোভাইডারের নাম কোথাও দেখানো হয় না)।
-  const catHref = function (name) { return name ? url({ category: name, q: '', provider: '', letter: '', page: '' }) + '#allGames' : '/#allGames'; };
+  // মূল ক্যাটাগরি: একটা সারি, মালিকের ক্রমে — গরম, স্লট, লাইভ, পোকার, তারপর খেলাধুলা একসাথে
+  // (স্পোর্টস, ই-স্পোর্টস, ক্রিকেট, ফুটবল), তারপর বাকি সব ক্যাটাগরি। যে ক্যাটাগরিতে গেম আছে
+  // সেটা কোনোভাবেই বাদ পড়ে না। স্পোর্টস/ক্রিকেট/ফুটবল সরাসরি স্পোর্টসবুক খোলে (প্রোভাইডারের নাম নেই)।
+  const catHref = function (name) { return url({ category: name, q: '', provider: '', letter: '', page: '' }) + '#allGames'; };
   const sportsHref = function (sport) { return '/games/launch/panda-sports/lobby' + (sport ? '?sport=' + sport : ''); };
-  const mainCats = [
-    { href: catHref(c.slotsCategory), icon: 'fa-dice', label: t.cat_casino, active: !!c.slotsCategory && f.category === c.slotsCategory },
-    { href: catHref(c.liveCategory), icon: 'fa-video', label: t.cat_live_casino, active: !!c.liveCategory && f.category === c.liveCategory, show: !!c.liveCategory },
-    { href: sportsHref(''), icon: 'fa-medal', label: t.cat_sports },
-    { href: sportsHref('football'), icon: 'fa-futbol', label: t.cat_football },
+  const CAT_ICON = { slots: 'fa-dice', live: 'fa-video', poker: 'fa-chess-pawn', esports: 'fa-gamepad', fishing: 'fa-fish', lottery: 'fa-ticket', table: 'fa-diamond', crash: 'fa-rocket' };
+  const catTile = function (cat) {
+    return { href: catHref(cat.name), icon: CAT_ICON[cat.key] || 'fa-dice', label: catLabel(cat), active: f.category === cat.name };
+  };
+  const byKey = function (key) { return c.categories.filter(function (x) { return x.key === key; }); };
+  const SPORTS_GROUP = [
+    { href: sportsHref(''), icon: 'fa-medal', label: t.cat_sports }
+  ].concat(byKey('esports').map(catTile), [
     { href: sportsHref('cricket'), icon: 'fa-baseball-bat-ball', label: t.cat_cricket },
-    { href: catHref(c.esportsCategory), icon: 'fa-gamepad', label: t.hc_cat_esports, active: !!c.esportsCategory && f.category === c.esportsCategory, show: !!c.esportsCategory }
-  ].filter(function (m) { return m.show !== false; });
+    { href: sportsHref('football'), icon: 'fa-futbol', label: t.cat_football }
+  ]);
+  const FRONT = ['slots', 'live', 'poker'];
+  const TAIL = ['fishing', 'lottery', 'table', 'crash'];
+  const placed = ['sports', 'esports'].concat(FRONT, TAIL);
+  const mainCats = [{ href: '/#casinoHome', icon: 'fa-fire', label: t.cat_hot, active: !f.category && !f.q }]
+    .concat([].concat.apply([], FRONT.map(function (k) { return byKey(k).map(catTile); })))
+    .concat(SPORTS_GROUP)
+    .concat([].concat.apply([], TAIL.map(function (k) { return byKey(k).map(catTile); })))
+    // কোনো চেনা ধরনের নয় এমন ক্যাটাগরিও দেখায় — কিছুই হারায় না
+    .concat(c.categories.filter(function (x) { return placed.indexOf(x.key) === -1; }).map(catTile));
 %>
 <nav class="main-cat-nav" aria-label="<%= t.main_categories %>">
   <% mainCats.forEach(function (m) { %>
