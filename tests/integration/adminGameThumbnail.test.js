@@ -7,6 +7,7 @@ const {
   getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA, extractCsrfToken
 } = require('../helpers/app');
 
+const pngOf = (w, h) => { const b = Buffer.alloc(40); Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return b; };
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
 
 
@@ -104,6 +105,21 @@ describe('POST /admin/games/:id/thumbnail', () => {
     expect(res.body.ok).toBe(2);
     const rows = (await pool.query('SELECT id, thumbnail_url, thumbnail_locked FROM games WHERE id = ANY($1) ORDER BY id', [[gameId, game2Id]])).rows;
     expect(rows.every((r) => r.thumbnail_locked && /^\/media\/games\/b\d\.png$/.test(r.thumbnail_url))).toBe(true);
+  });
+
+  test('চাইনিজ নাম ঠিক পড়ে; একই গেমের ব্যানার আর আইকন থাকলে কার্ডের মাপের কাছেরটা বসে', async () => {
+    jest.spyOn(mediaStore, 'isR2Configured').mockReturnValue(true);
+    const put = jest.spyOn(mediaStore, 'uploadBuffer').mockResolvedValue({ secure_url: '/media/games/sq.png' });
+    await pool.query("UPDATE games SET name = '龙虎测试' WHERE id = $1", [game2Id]);
+    const res = await adminAgent.post('/admin/games/thumbnails/bulk').set('x-csrf-token', csrf)
+      .field('provider', 'thumbtest')
+      .attach('images', pngOf(2560, 1440), { filename: '龙虎测试 PC.png', contentType: 'image/png' })
+      .attach('images', pngOf(200, 200), { filename: '龙虎测试.png', contentType: 'image/png' });
+    expect(res.status).toBe(200);
+    const by = Object.fromEntries(res.body.results.map((r) => [r.file, r.status]));
+    expect(by).toEqual({ '龙虎测试.png': 'ok', '龙虎测试 PC.png': 'duplicate' });
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(put.mock.calls[0][0].readUInt32BE(16)).toBe(200);
   });
 
   test('প্রোভাইডার sync হাতে বসানো ছবি বদলায় না', async () => {

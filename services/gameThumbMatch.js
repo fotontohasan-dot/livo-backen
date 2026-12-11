@@ -9,11 +9,11 @@
 
 // DB Live game types (docs §6.4) — Chinese names as the provider writes them
 const DB_LIVE_CN = {
-  2001: ['经典百家乐', '百家乐'], 2002: ['极速百家乐'], 2003: ['咪牌百家乐'], 2004: ['vip百家乐', '包桌百家乐'],
+  2001: ['经典百家乐', '百家乐'], 2002: ['极速百家乐'], 2003: ['咪牌百家乐'], 2004: ['vip百家乐', '包桌百家乐', 'vip baccarat'],
   2005: ['共咪百家乐'], 2006: ['龙虎'], 2007: ['轮盘'], 2008: ['骰宝'], 2009: ['牛牛'], 2010: ['炸金花'],
   2011: ['三公'], 2013: ['多台'], 2014: ['高额百家乐'], 2016: ['保险百家乐'], 2019: ['德州扑克'], 2020: ['番摊'],
   2021: ['21点', '二十一点'], 2022: ['色碟'], 2023: ['温州牌九', '牌九'], 2025: ['安达巴哈'], 2026: ['印度炸金花'],
-  2030: ['主播百家乐'], 2034: ['闪电百家乐'], 2037: ['赌场德州'], 2038: ['电投百家乐'], 2039: ['幸运轮盘']
+  2030: ['主播百家乐'], 2034: ['闪电百家乐', 'lightning', 'lightning baccarat'], 2037: ['赌场德州'], 2038: ['电投百家乐'], 2039: ['幸运轮盘']
 };
 
 /** lower-case, no extension, no folder, only letters/digits (any script) */
@@ -71,4 +71,30 @@ function matchGame(fileName, games) {
   return { game: null, reason: hits.length ? 'ambiguous' : 'none' };
 }
 
-module.exports = { normalize, keysFor, matchGame, DB_LIVE_CN };
+/** width/height from PNG, JPEG, GIF or WebP bytes; null when unknown */
+function imageSize(b) {
+  try {
+    if (!b || b.length < 24) return null;
+    if (b[0] === 0x89 && b[1] === 0x50) return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+    if (b.slice(0, 3).toString('ascii') === 'GIF') return { w: b.readUInt16LE(6), h: b.readUInt16LE(8) };
+    if (b.slice(0, 4).toString('ascii') === 'RIFF' && b.slice(8, 12).toString('ascii') === 'WEBP') {
+      const kind = b.slice(12, 16).toString('ascii');
+      if (kind === 'VP8X') return { w: 1 + b.readUIntLE(24, 3), h: 1 + b.readUIntLE(27, 3) };
+      if (kind === 'VP8L') { const v = b.readUInt32LE(21); return { w: (v & 0x3fff) + 1, h: ((v >> 14) & 0x3fff) + 1 }; }
+      if (kind === 'VP8 ') return { w: b.readUInt16LE(26) & 0x3fff, h: b.readUInt16LE(28) & 0x3fff };
+      return null;
+    }
+    if (b[0] === 0xff && b[1] === 0xd8) {
+      let i = 2;
+      while (i + 9 < b.length) {
+        if (b[i] !== 0xff) { i++; continue; }
+        const m = b[i + 1];
+        if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { w: b.readUInt16BE(i + 7), h: b.readUInt16BE(i + 5) };
+        i += 2 + b.readUInt16BE(i + 2);
+      }
+    }
+  } catch (_) { /* corrupt header */ }
+  return null;
+}
+
+module.exports = { normalize, keysFor, matchGame, imageSize, DB_LIVE_CN };
