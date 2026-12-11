@@ -101,6 +101,12 @@ function keyFromUrl(url) {
 
 const folderOf = (key) => String(key).split('/')[0];
 const isPrivateKey = (key) => PRIVATE_FOLDERS.includes(folderOf(key));
+function mimeOf(t) {
+  const v = String(t || '').toLowerCase().trim();
+  if (v.includes('/')) return v;
+  return TYPE_BY_EXT[v === 'jpeg' ? 'jpg' : v] || v;
+}
+
 const contentTypeOf = (key) => TYPE_BY_EXT[String(key).split('.').pop()] || 'application/octet-stream';
 
 // ==================== R2 (S3 API, SigV4 via aws4) ====================
@@ -181,10 +187,12 @@ function cloudinaryClient() {
 async function uploadBuffer(buffer, o) {
   // R2 when configured; otherwise the legacy Cloudinary path exactly as before (it always tried)
   if (isR2Configured()) {
-    const ext = EXT_BY_TYPE[o.contentType];
+    // callers pass a MIME type ('image/png') or a bare type from byte sniffing ('png', 'jpeg')
+    const contentType = mimeOf(o.contentType);
+    const ext = EXT_BY_TYPE[contentType];
     const key = newKey(o.folder, ext);
     try {
-      await r2Put(key, buffer, o.contentType, o);
+      await r2Put(key, buffer, contentType, o);
       record(true);
     } catch (err) { record(false, err); throw err; }
     return { secure_url: urlForKey(key), public_id: `r2:${key}` };
@@ -260,6 +268,7 @@ async function destroy(publicId, resourceType = 'image') {
 
 module.exports = {
   FOLDERS, PRIVATE_FOLDERS,
+  mimeOf,
   r2Config, isR2Configured, isCloudinaryConfigured, backend, isConfigured,
   newKey, isValidKey, urlForKey, keyFromUrl, isPrivateKey, contentTypeOf,
   uploadBuffer, uploadRemote, destroy, getObject, parseDataUrl
