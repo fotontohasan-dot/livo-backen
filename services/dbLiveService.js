@@ -133,12 +133,9 @@ function hintFor(code) {
   }[String(code)] || null;
 }
 
+// fallback when the ping fails: the IP the provider sees (via PROVIDER_PROXY_URL when set)
 async function egressIp() {
-  try {
-    const { fetchWithTimeout } = require('../utils/httpClient');
-    const r = await fetchWithTimeout('https://api.ipify.org?format=json', {}, 3000);
-    return (await r.json()).ip || null;
-  } catch (_) { return null; }
+  try { return await require('../utils/providerProxy').egressIp({ timeoutMs: 3000 }); } catch (_) { return null; }
 }
 
 async function health() {
