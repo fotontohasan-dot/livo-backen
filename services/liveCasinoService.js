@@ -508,10 +508,12 @@ const checkMaintenance = () => call('checkMaintaince', {});
  */
 async function ping({ timeoutMs = 10000 } = {}) {
   const cfg = CONFIG;
-  const { fetchWithTimeout } = require('../utils/httpClient');
+  // same route as every other DB Live call: through PROVIDER_PROXY_URL (the whitelisted IP).
+  // Without it the ping left from Render's own IP and always came back 403.
+  const doFetch = require('../utils/providerProxy').fetchFor('live-casino');
   let res;
   try {
-    res = await fetchWithTimeout(`${cfg.apiRoot}${ENDPOINTS.ok.path}`, { method: 'GET', headers: { Accept: 'application/json' } }, timeoutMs);
+    res = await doFetch(`${cfg.apiRoot}${ENDPOINTS.ok.path}`, { method: 'GET', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs) });
   } catch (err) {
     const timedOut = err && (err.name === 'AbortError' || /timeout/i.test(err.message || ''));
     throw new LiveApiError(timedOut ? 'TIMEOUT' : 'NETWORK', { method: 'ok', providerMessage: err && err.message });

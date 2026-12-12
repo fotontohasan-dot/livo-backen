@@ -103,3 +103,15 @@ test('PROVIDER_PROXY_URL না থাকলে আচরণ অপরিবর�
   expect(r.status).toBe(200);
   expect(tunnels).toHaveLength(0);
 });
+
+test('DB Live health ping (GET /api/merchant/ok) প্রক্সির টানেল দিয়ে যায়', async () => {
+  process.env.PROVIDER_PROXY_URL = proxyUrl;
+  const api = require('../../services/liveCasinoService');
+  api.reloadConfig({ ...process.env, DB_LIVE_API_URL: targetUrl });
+  try {
+    // টার্গেট সার্ভার DB-র মতো উত্তর দেয় না, তাই ping ব্যর্থ — আমরা শুধু দেখি কলটা প্রক্সি দিয়ে গেছে কিনা
+    await api.ping({ timeoutMs: 3000 }).catch(() => {});
+    expect(tunnels).toHaveLength(1);
+    expect(tunnels[0].to).toBe(targetUrl.replace('http://', ''));
+  } finally { api.reloadConfig(); }
+});
