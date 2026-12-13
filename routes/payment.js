@@ -606,39 +606,36 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
     return res.redirect('/payment/withdraw');
   }
 
-  // ---- Login-password re-check (as already shown on the form) ----
+  // ---- Login-password re-check + withdraw PIN (fail-closed) ----
+  const failWithdraw = function (key) {
+    req.flash('error', req.t(key));
+    return res.redirect('/payment/withdraw');
+  };
   try {
     const u = await pool.query('SELECT password, withdraw_pin_hash FROM users WHERE id=$1', [userId]);
     const row = u.rows[0];
-    if (password && row && row.password) {
-      const okPass = await bcrypt.compare(password, row.password);
-      if (!okPass) {
-        req.flash('error', req.t('payment_password_incorrect'));
-        return res.redirect('/payment/withdraw');
+    if (!row) return failWithdraw('payment_generic_error');
+    if (row.password) {
+      if (!password || typeof password !== 'string' || !(await bcrypt.compare(password, row.password))) {
+        return failWithdraw('payment_password_incorrect');
       }
     }
-    // ---- Separate withdrawal PIN check ----
-    if (row && row.withdraw_pin_hash) {
-      if (!withdraw_pin) {
-        req.flash('error', req.t('payment_pin_required'));
-        return res.redirect('/payment/withdraw');
-      }
-      // bcrypt.compare সরাসরি করলে ব্রুট-ফোর্স লকআউট হতো না — verifyPin-এ
-      // ব্যর্থ চেষ্টা গোনা ও ১৫-মিনিট লক-আউট আগে থেকেই বিল্ট-ইন আছে (PIN
-      // পাল্টানোর নিজস্ব রুটেও এটাই ব্যবহার হয়), এখানে শুধু কল করা হয়নি এতদিন।
+    if (row.withdraw_pin_hash) {
+      if (!withdraw_pin) return failWithdraw('payment_pin_required');
       const pinCheck = await verifyPin(userId, withdraw_pin, req.ip);
       if (!pinCheck.success) {
         if (pinCheck.locked) {
           const mins = Math.ceil((pinCheck.remainingMs || 0) / 60000);
           req.flash('error', req.t('payment_pin_locked').replace('{value}', mins));
-        } else {
-          req.flash('error', req.t('payment_pin_incorrect'));
+          return res.redirect('/payment/withdraw');
         }
-        return res.redirect('/payment/withdraw');
+        return failWithdraw('payment_pin_incorrect');
       }
     }
+    if (!row.password && !row.withdraw_pin_hash) return failWithdraw('payment_pin_setup_required');
   } catch (e) {
     console.error('withdraw auth check error:', e.message);
+    return failWithdraw('payment_generic_error');
   }
 
   try {
