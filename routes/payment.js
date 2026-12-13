@@ -1124,6 +1124,16 @@ function isVerificationForRequest(verification, request) {
   return String(returnedTran) === String(request.gateway_tran_id);
 }
 
+// গেটওয়ে স্পষ্টভাবে ব্যর্থ বললে তবেই rejected। অমিল বা অস্পষ্ট উত্তরে রো pending থাকে, যাতে
+// IPN বা gatewayReconcile পরে আবার যাচাই করতে পারে। tran_id-ও মিলতে হবে — নাহলে অন্য
+// ট্রানজেকশনের ব্যর্থ val_id পাঠিয়ে কারো চলমান ডিপোজিট বাতিল করা যেত।
+const GATEWAY_FAILED_STATUSES = ['FAILED', 'CANCELLED', 'EXPIRED'];
+
+function isExplicitGatewayFailure(verification, request) {
+  return GATEWAY_FAILED_STATUSES.includes(String((verification && verification.status) || '').toUpperCase())
+    && isVerificationForRequest(verification, request);
+}
+
 router.post('/sslcommerz/init', isAuth, requireFeature('deposit'), paymentLimiter, async (req, res) => {
   const wantBonus = req.body.want_bonus === 'yes';
   const amount = parseAmount(req.body.amount);
@@ -1202,13 +1212,18 @@ router.post('/sslcommerz/success', async (req, res) => {
     const currencyMatches = paymentVerification.isExpectedCurrency(verification);
 
     if (!validStatus || !amountMatches || !tranMatches || !currencyMatches) {
+      const failed = isExplicitGatewayFailure(verification, request);
       await client.query(
-        `UPDATE payment_requests SET status='rejected', gateway_val_id=$1, gateway_response=$2, updated_at=NOW() WHERE id=$3`,
-        [val_id, JSON.stringify(verification), request.id]
+        `UPDATE payment_requests SET status=$1, gateway_val_id=$2, gateway_response=$3, updated_at=NOW() WHERE id=$4`,
+        [failed ? 'rejected' : 'pending', val_id, JSON.stringify(verification), request.id]
       );
       await client.query('COMMIT');
-      req.flash('error', req.t('payment_verification_failed'));
-      return res.redirect('/payment/deposit');
+      if (failed) {
+        req.flash('error', req.t('payment_failed'));
+        return res.redirect('/payment/deposit');
+      }
+      req.flash('success', req.t('payment_verification_pending'));
+      return res.redirect('/payment/history');
     }
 
     await client.query(
@@ -1330,6 +1345,11 @@ router.post('/sslcommerz/ipn', async (req, res) => {
       );
       await creditApprovedDeposit(client, request);
       credited = true;
+    } else if (isExplicitGatewayFailure(verification, request)) {
+      await client.query(
+        `UPDATE payment_requests SET status='rejected', gateway_val_id=$1, gateway_response=$2, updated_at=NOW() WHERE id=$3`,
+        [val_id, JSON.stringify(verification), request.id]
+      );
     }
     await client.query('COMMIT');
     if (credited) referralPending = { userId: request.user_id, depositId: request.id };
