@@ -4787,5 +4787,6 @@
   "ajs_bulk_error": "upload failed",
   "hc_cat_esports": "E-sports",
   "ajs_chat_yesterday": "Yesterday",
-  "payment_pin_setup_required": "Set a withdraw PIN in your Security settings before you can withdraw."
+  "payment_pin_setup_required": "Set a withdraw PIN in your Security settings before you can withdraw.",
+  "payment_verification_pending": "Your payment is being verified. It will be added to your balance once verification is complete."
 }

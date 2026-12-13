@@ -4787,5 +4787,6 @@
   "ajs_bulk_error": "আপলোড ব্যর্থ",
   "hc_cat_esports": "ই-স্পোর্টস",
   "ajs_chat_yesterday": "গতকাল",
-  "payment_pin_setup_required": "উইথড্র করার আগে সিকিউরিটি সেটিংসে একটি উইথড্র পিন সেট করুন।"
+  "payment_pin_setup_required": "উইথড্র করার আগে সিকিউরিটি সেটিংসে একটি উইথড্র পিন সেট করুন।",
+  "payment_verification_pending": "পেমেন্ট যাচাই চলছে। যাচাই সম্পন্ন হলে ব্যালেন্সে যোগ হবে।"
 }
