@@ -361,6 +361,10 @@ body.light-mode .promo-banner {
     return '/' + (parts.length ? '?' + parts.join('&') : '');
   };
   const catLabel = function (x) { return (x.key && t['hc_cat_' + x.key]) || x.name; };
+  // স্পোর্টস / ই-স্পোর্টস ক্যাটাগরি খুললে শুধু সেই ক্যাটাগরির গেম দেখাবে — হোমের বাকি অংশ (ব্যানার,
+  // শর্টকাট, লাইভ ম্যাচ, বড় জয়, জ্যাকপট) আসবে না।
+  const curCat = f.category ? c.categories.find(function (x) { return x.name === f.category; }) : null;
+  const catOnly = !!(curCat && (curCat.key === 'sports' || curCat.key === 'esports') && !f.q && !f.provider && !f.letter);
 %>
 
 <!-- ===== মূল ন্যাভিগেশন: ক্যাসিনো, লাইভ ক্যাসিনো, ক্রিকেট, স্পোর্টস, তারপর বাকি ট্যাব ===== -->
@@ -392,6 +396,7 @@ body.light-mode .promo-banner {
 </style>
 <%- include('partials/flash') %>
 
+<% if (!catOnly) { %>
 <!-- ===== হোম ক্রম: ওয়েলকাম ব্যানার → ডিপোজিট/উইথড্র/পুরস্কার/রিবেট → গেম সার্চ → মূল ক্যাটাগরি (শুধু জায়গা বদল; মার্কআপ/লজিক অপরিবর্তিত) ===== -->
 <div class="home-top">
     <!-- (১) প্রোমো ব্যানার স্লাইডার: ১০টা ব্যানার, প্রতি ৩ সেকেন্ডে অটো-স্লাইড; ক্লিক করলে /promotions পেজে যায়।
@@ -453,6 +458,8 @@ body.light-mode .promo-banner {
   </a>
 </div>
 
+<% } %>
+
 <div class="home-top">
     <!-- (২) গেম সার্চ -->
     <form class="cs-search" method="get" action="/" role="search" aria-label="<%= t.hc_search_label %>">
@@ -505,6 +512,7 @@ body.light-mode .promo-banner {
     .cs-layout { grid-template-columns: minmax(0, 1fr) 290px; align-items: start;
       grid-template-areas: "top matches" "all matches"; max-width: 1480px; margin: 0 auto; }
   }
+  .cs-layout.cs-cat-only { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "all"; max-width: none; }
   .cs-cats { grid-area: cats; }
   .cs-top { grid-area: top; min-width: 0; }
   .cs-matches { grid-area: matches; min-width: 0; }
@@ -562,7 +570,7 @@ body.light-mode .promo-banner {
   .cs-block { margin-top: 12px; }
 </style>
 
-<div class="cs-layout" id="casinoHome">
+<div class="cs-layout<%= catOnly ? ' cs-cat-only' : '' %>" id="casinoHome">
   <div class="cs-top">
 
 
@@ -576,7 +584,27 @@ body.light-mode .promo-banner {
       <div class="cs-sec-title"><span><%= t.hc_new %></span><a href="/#allGames" aria-label="<%= t.hc_new %>: <%= t.hc_see_all %>"><%= t.hc_see_all %></a></div>
       <div class="cs-h-scroll"><% c.fresh.forEach(function (g) { %><%- include('partials/home-game-card', { g: g }) %><% }); %></div>
       <% } %>
-      <% c.rowsByCat.forEach(function (row) { %>
+      <%
+        // Panda Sports ও ই-স্পোর্টস এক সারিতে: আগে স্পোর্টস, তারপর ই-স্পোর্টস (সারিটা বসে প্রথমটার জায়গায়)
+        const sportsRow = c.rowsByCat.find(function (r) { return r.key === 'sports'; });
+        const esportsRow = c.rowsByCat.find(function (r) { return r.key === 'esports'; });
+        const sportsCombined = (sportsRow && esportsRow) ? {
+          name: sportsRow.name, key: 'sports', combined: true, games: sportsRow.games.concat(esportsRow.games)
+        } : null;
+        const homeRows = [];
+        c.rowsByCat.forEach(function (r) {
+          if (sportsCombined && (r.key === 'sports' || r.key === 'esports')) {
+            if (!homeRows.some(function (x) { return x.combined; })) homeRows.push(sportsCombined);
+            return;
+          }
+          homeRows.push(r);
+        });
+      %>
+      <% homeRows.forEach(function (row) { %>
+      <% if (row.combined) { %>
+      <div class="cs-sec-title"><span><%= catLabel(row) %></span></div>
+      <div class="cs-h-scroll"><% row.games.forEach(function (g) { %><%- include('partials/home-game-card', { g: g }) %><% }); %></div>
+      <% return; } %>
       <div class="cs-sec-title"><span><%= catLabel(row) %></span><a href="<%= url({ category: row.name, q: '', provider: '', letter: '', page: '' }) %>#allGames" aria-label="<%= catLabel(row) %>: <%= t.hc_see_all %>"><%= t.hc_see_all %></a></div>
       <div class="cs-h-scroll"><% row.games.forEach(function (g) { %><%- include('partials/home-game-card', { g: g }) %><% }); %></div>
       <% }); %>
@@ -585,6 +613,7 @@ body.light-mode .promo-banner {
 
   <!-- লাইভ ম্যাচ: ডেস্কটপে ডান সংকীর্ণ সাইডবার (সর্বোচ্চ ৮), মোবাইলে ক্যাসিনো সেকশনের নিচে ছোট সারি (সর্বোচ্চ ৫)।
        ক্লিক-পথ (/matches/:id) ও বাজি আচরণ অপরিবর্তিত; ডেটা আগের মতোই /matches/api/live। -->
+  <% if (!catOnly) { %>
   <aside class="cs-matches" aria-label="<%= t.hc_live_matches %>">
 <section class="home-hub" id="homeHub"
          data-max-desktop="<%= c.matchCaps.sidebar %>" data-max-mobile="<%= c.matchCaps.mobile %>"
@@ -601,6 +630,7 @@ body.light-mode .promo-banner {
   <div class="hh-list" id="hhList"></div>
 </section>
   </aside>
+  <% } %>
 
   <!-- (৬) সব গেম — A-Z ক্রম, আইডেম্পোটেন্ট পেজিনেশন (একই URL = একই ফল) -->
   <section class="cs-all" id="allGames" aria-label="<%= t.hc_all_games %>">
@@ -651,6 +681,7 @@ body.light-mode .promo-banner {
   .hh-empty, .hh-more { grid-column: 1 / -1; text-align: center; padding: 14px; font-size: 12px; color: var(--text-muted); text-decoration: none; }
 </style>
 <script src="/js/views/home-matches.js" defer></script>
+<% if (!catOnly) { %>
 <!-- ===== 3D Hero Particles Background ===== -->
 <div id="hero-3d" style="position:absolute; top:0; left:0; right:0; height:400px; z-index:-1;"></div>
 <script src="/js/vendor/three.min.js"></script>
@@ -763,6 +794,7 @@ body.light-mode .promo-banner {
     </div>
   </div>
 </div>
+<% } %>
 <script src="/js/views/index.js"></script>
 
 <!-- ===== Footer ===== -->
