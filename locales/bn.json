@@ -875,7 +875,6 @@
   "profile_pin_set_failed": "❌ পিন সেট করতে সমস্যা হয়েছে।",
   "profile_device_logout_failed": "❌ লগআউট করা যায়নি।",
   "payment_pin_locked": "অনেকবার ভুল পিন — {value} মিনিট পর আবার চেষ্টা করুন।",
-  "payment_pin_setup_required": "উইথড্র করার আগে সিকিউরিটি সেটিংসে একটি উইথড্র পিন সেট করুন।",
   "payment_deposit_limit_hit": "দৈনিক ডিপোজিট সীমা {value} টাকা। আজ আর {value2} টাকা ডিপোজিট করতে পারবেন।",
   "cw_title": "আমার কার্ড / ই-ওয়ালেট",
   "cw_ewallet_count": "ই-ওয়ালেট যোগ করা হয়েছে:",
@@ -4787,5 +4786,6 @@
   "ajs_bulk_too_big": "৩ MB-এর বেশি বড়",
   "ajs_bulk_error": "আপলোড ব্যর্থ",
   "hc_cat_esports": "ই-স্পোর্টস",
-  "ajs_chat_yesterday": "গতকাল"
+  "ajs_chat_yesterday": "গতকাল",
+  "payment_pin_setup_required": "উইথড্র করার আগে সিকিউরিটি সেটিংসে একটি উইথড্র পিন সেট করুন।"
 }

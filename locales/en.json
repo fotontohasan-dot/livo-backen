@@ -875,7 +875,6 @@
   "profile_pin_set_failed": "❌ Could not set your PIN.",
   "profile_device_logout_failed": "❌ Could not sign that device out.",
   "payment_pin_locked": "Too many wrong PINs — try again in {value} minutes.",
-  "payment_pin_setup_required": "Set a withdraw PIN in your Security settings before you can withdraw.",
   "payment_deposit_limit_hit": "Your daily deposit limit is {value} taka. You can deposit {value2} more today.",
   "cw_title": "My cards / e-wallets",
   "cw_ewallet_count": "E-wallets added:",
@@ -4787,5 +4786,6 @@
   "ajs_bulk_too_big": "larger than 3 MB",
   "ajs_bulk_error": "upload failed",
   "hc_cat_esports": "E-sports",
-  "ajs_chat_yesterday": "Yesterday"
+  "ajs_chat_yesterday": "Yesterday",
+  "payment_pin_setup_required": "Set a withdraw PIN in your Security settings before you can withdraw."
 }
