@@ -759,6 +759,7 @@
   "payment_gateway_init_failed": "Could not start the payment gateway. Please try again.",
   "payment_transaction_not_found": "Transaction not found",
   "payment_verification_failed": "Payment could not be verified.",
+  "payment_verification_pending": "Your payment is being verified. It will be added to your balance once verification is complete.",
   "payment_deposit_success_amount": "Your deposit of {value} taka was successful!",
   "payment_error_contact_support": "Something went wrong, please contact support.",
   "payment_failed": "Payment failed.",

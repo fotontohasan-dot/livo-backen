@@ -759,6 +759,7 @@
   "payment_gateway_init_failed": "পেমেন্ট গেটওয়ে চালু করা যায়নি। আবার চেষ্টা করুন।",
   "payment_transaction_not_found": "ট্রানজেকশন খুঁজে পাওয়া যায়নি",
   "payment_verification_failed": "পেমেন্ট ভেরিফাই করা যায়নি।",
+  "payment_verification_pending": "পেমেন্ট যাচাই চলছে। যাচাই সম্পন্ন হলে ব্যালেন্সে যোগ হবে।",
   "payment_deposit_success_amount": "আপনার {value} টাকার ডিপোজিট সফল হয়েছে!",
   "payment_error_contact_support": "সমস্যা হয়েছে, সাপোর্টে যোগাযোগ করুন।",
   "payment_failed": "পেমেন্ট ব্যর্থ হয়েছে।",
