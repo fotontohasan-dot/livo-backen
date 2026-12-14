@@ -99,6 +99,23 @@ const PROVIDERS = [
       { key: 'DB_SLOTS_GAMES', label: 'Game list JSON (optional)', type: 'textarea', hint: 'Only if the game-list API is not available' },
       { key: 'DB_SLOTS_LOBBY_ENABLED', label: 'Show in lobby', options: ['true', 'false'], suggested: 'true' }
     ]
+  },
+  {
+    id: 'scorpio',
+    adapter: 'scorpio',
+    label: 'Scorpio Play (Plexaris)',
+    note: 'Seamless wallet. In the Scorpio back office → Settings: Callback URL = the URL below, Allowed IP = our proxy IP. Then run all tests on the "API/Callback API Testing" page.',
+    fields: [
+      { key: 'SCORPIO_API_URL', label: 'API URL (without /v1)', type: 'url' },
+      { key: 'SCORPIO_API_TOKEN', label: 'API token', secret: true },
+      { key: 'SCORPIO_CURRENCY', label: 'Currency', suggested: 'BDT' },
+      { key: 'SCORPIO_LANG', label: 'Game language', suggested: 'en' },
+      { key: 'SCORPIO_RTP', label: 'RTP (0 = back-office setting)', hint: '0 or 75–99' },
+      { key: 'SCORPIO_PROVIDER_IDS', label: 'Only these studio IDs (comma separated)', hint: 'Empty = every active studio' },
+      { key: 'SCORPIO_CALLBACK_IPS', label: 'Callback IPs allowed (comma separated)', hint: 'Empty = any (signature is always checked)' },
+      { key: 'SCORPIO_LAUNCH_MODE', label: 'Open games', options: ['redirect', 'iframe'], suggested: 'redirect' },
+      { key: 'SCORPIO_LOBBY_ENABLED', label: 'Show in lobby', options: ['true', 'false'], suggested: 'true' }
+    ]
   }
 ];
 
@@ -244,6 +261,7 @@ async function saveFromForm(body, adminId) {
 function providerProblems(id) {
   try {
     if (id === 'db-live') return require('./liveCasinoService').configProblems();
+    if (id === 'scorpio') return require('./scorpio/config').configProblems();
     const c = require('./dbGaming/config');
     return c.configProblems(c.readConfig(id));
   } catch (e) { return [e.message]; }
@@ -259,8 +277,10 @@ function view() {
     label: p.label,
     note: p.note,
     problems: providerProblems(p.id),
-    callbackUrl: p.id === 'db-live' ? `${base || 'https://bet420.net'}/wallet-callback/db-live` : null,
-    healthUrl: p.id === 'db-live' ? '/api/admin/db-live/health' : `/api/admin/db-gaming/${p.id}/health`,
+    callbackUrl: p.id === 'db-live' ? `${base || 'https://bet420.net'}/wallet-callback/db-live`
+      : p.id === 'scorpio' ? `${base || 'https://bet420.net'}/wallet-callback/plexaris` : null,
+    healthUrl: p.id === 'db-live' ? '/api/admin/db-live/health'
+      : p.id === 'scorpio' ? '/api/admin/scorpio/health' : `/api/admin/db-gaming/${p.id}/health`,
     fields: p.fields.map((f) => {
       const s = stored.get(f.key);
       const envVal = ORIGINAL_ENV[f.key];
