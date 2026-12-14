@@ -49,6 +49,25 @@ for (const action of ['transfer', 'status', 'balance']) {
   router.post(`/${action}`, (req, res) => handle(action, req, res));
 }
 
+// The provider may register only the base URL (/wallet-callback/panda-sports) or its own
+// path names instead of our three. Then pick the action from the body's fields:
+//   transferType → Add/Deduct, transferId + status → Callback Trade, userName → Player Bal.
+function inferAction(body) {
+  let p;
+  try { p = panda.parseForm(body); } catch (_) { return null; }
+  if (p.transferType !== undefined && p.transferType !== '') return 'transfer';
+  if (p.transferId && p.status !== undefined && p.status !== '') return 'status';
+  if (p.userName) return 'balance';
+  return null;
+}
+
+router.use((req, res, next) => {
+  if (req.method !== 'POST') return next();
+  const action = inferAction(req.body);
+  if (!action) return res.status(200).json({ code: panda.CODES.PARAM, msg: 'parm illegal', data: null });
+  return handle(action, req, res);
+});
+
 // body too large / unreadable → "parm illegal"
 // eslint-disable-next-line no-unused-vars
 router.use((err, req, res, next) => {

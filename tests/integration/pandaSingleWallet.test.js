@@ -184,6 +184,33 @@ describe('Callback Trade (status)', () => {
   });
 });
 
+describe('provider registered only the base URL (or its own path names)', () => {
+  const postBase = (path, body) => helpers.freshRequest().post(`/wallet-callback/panda-sports${path}`)
+    .set('Content-Type', 'application/x-www-form-urlencoded').send(form(body));
+
+  test('balance, add/deduct and callback trade all work on the base URL', async () => {
+    const p = await makePlayer(300);
+    const ts = String(Date.now());
+    const bal = await postBase('', { merchantCode: MERCHANT, userName: p.loginName, timestamp: ts, signature: sig([MERCHANT, p.loginName, ts]) });
+    expect(bal.body).toMatchObject({ code: '0000', data: '300.00' });
+    const t = transferBody(p.loginName, { amount: '50', transferType: '2', bizType: '1' });
+    const bet = await postBase('', t.body);
+    expect(bet.body).toEqual({ code: '0000', msg: 'deduct success', data: { balance: 250 } });
+    const st = await postBase('', { merchantCode: MERCHANT, transferId: t.transferId, timestamp: String(Date.now()), status: '0', msg: 'fail', orderList: '[]' });
+    expect(st.body.code).toBe('0000');
+    expect(await coins(p.id)).toBe(300);
+  });
+
+  test('an unknown path name is routed by the body too; an empty body is refused', async () => {
+    const p = await makePlayer(120);
+    const ts = String(Date.now());
+    const bal = await postBase('/callbackPlayerBal', { merchantCode: MERCHANT, userName: p.loginName, timestamp: ts, signature: sig([MERCHANT, p.loginName, ts]) });
+    expect(bal.body).toMatchObject({ code: '0000', data: '120.00' });
+    const empty = await postBase('', {});
+    expect(empty.body.code).toBe('1001');
+  });
+});
+
 describe('IP allow-list', () => {
   test('a caller outside WALLET_ALLOWED_IPS gets 403 before any handler runs', async () => {
     const res = await helpers.freshRequest().post('/wallet-callback/panda-sports/balance')
