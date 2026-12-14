@@ -84,17 +84,16 @@ describe('হোমপেজ — ম্যাচ আর সরাসরি দ�
 });
 
 describe('হোমপেজ থেকে খেলা নির্বাচন করা যায়', () => {
-  test('Football ও Cricket সরাসরি স্পোর্টসবুক খোলে (হোমপেজের মূল সারি থেকে)', async () => {
+  test('স্পোর্টস মূল সারির একটা ট্যাব — Football/Cricket আলাদা টাইল নয় (Panda Sports-এর ভিতরে)', async () => {
     const res = await request(app).get('/');
-    expect(res.text).toContain('href="/games/launch/panda-sports/lobby?sport=football"');
-    expect(res.text).toContain('href="/games/launch/panda-sports/lobby?sport=cricket"');
-    expect(res.text).toContain('<span>ফুটবল</span>');
-    expect(res.text).toContain('<span>ক্রিকেট</span>');
+    expect(res.text).toContain('href="/?tab=sports#allGames"');
+    expect(res.text).not.toContain('href="/games/launch/panda-sports/lobby?sport=football"');
   });
 
-  test('বটম নেভে স্পোর্টস এন্ট্রি এখনো আছে', async () => {
+  test('বটম নেভের স্পোর্টস হোমের স্পোর্টস ট্যাব খোলে', async () => {
     const res = await request(app).get('/');
-    expect(res.text).toContain('href="/sports"');
+    const nav = res.text.slice(res.text.indexOf('id="pubBottomNav"'));
+    expect(nav).toContain('href="/?tab=sports#allGames"');
   });
 });
 

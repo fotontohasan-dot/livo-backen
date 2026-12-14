@@ -97,9 +97,8 @@
     <span><%= t.nav_home %></span>
     <span class="pub-active-bar"></span>
   </a>
-  <!-- স্পোর্টস — আগে বটম নেভে স্পোর্টসের কোনো প্রবেশপথ ছিল না, ফলে ফুটবল/ক্রিকেট/
-       লাইভ ম্যাচ খুঁজে পাওয়া কঠিন ছিল। কোনো আইটেম সরানো হয়নি, শুধু যোগ করা হয়েছে। -->
-  <a href="/sports" class="pub-nav-item <%= ['sports','football','cricket','matches'].includes(locals.currentPage) ? 'active' : '' %>">
+  <!-- স্পোর্টস — হোমের স্পোর্টস ট্যাব: শুধু Panda Sports ও DB eSports (services/homeCasino.js)। -->
+  <a href="/?tab=sports#allGames" class="pub-nav-item <%= ['sports','football','cricket','matches'].includes(locals.currentPage) ? 'active' : '' %>">
     <i class="fas fa-futbol"></i>
     <span><%= t.nav_sports %></span>
     <span class="pub-active-bar"></span>

@@ -355,9 +355,9 @@ body.light-mode .promo-banner {
   const c = casino;
   const f = c.filters;
   const url = function (over) {
-    const p = Object.assign({ q: f.q, category: f.category, provider: f.provider, letter: f.letter }, over || {});
+    const p = Object.assign({ tab: f.tab, brand: f.brand, q: f.q, category: f.category, provider: f.provider, letter: f.letter }, over || {});
     const parts = [];
-    ['q', 'category', 'provider', 'letter', 'page'].forEach(function (k) { if (p[k]) parts.push(k + '=' + encodeURIComponent(p[k])); });
+    ['tab', 'brand', 'q', 'category', 'provider', 'letter', 'page'].forEach(function (k) { if (p[k]) parts.push(k + '=' + encodeURIComponent(p[k])); });
     return '/' + (parts.length ? '?' + parts.join('&') : '');
   };
   const catLabel = function (x) { return (x.key && t['hc_cat_' + x.key]) || x.name; };
@@ -456,6 +456,8 @@ body.light-mode .promo-banner {
 <div class="home-top">
     <!-- (২) গেম সার্চ -->
     <form class="cs-search" method="get" action="/" role="search" aria-label="<%= t.hc_search_label %>">
+      <% if (f.tab) { %><input type="hidden" name="tab" value="<%= f.tab %>"><% } %>
+      <% if (f.brand) { %><input type="hidden" name="brand" value="<%= f.brand %>"><% } %>
       <% if (f.category) { %><input type="hidden" name="category" value="<%= f.category %>"><% } %>
       <% if (f.provider) { %><input type="hidden" name="provider" value="<%= f.provider %>"><% } %>
       <% if (f.letter) { %><input type="hidden" name="letter" value="<%= f.letter %>"><% } %>
@@ -465,31 +467,15 @@ body.light-mode .promo-banner {
 </div>
 
 <%
-  // মূল ক্যাটাগরি: একটা সারি, মালিকের ক্রমে — গরম, স্লট, লাইভ, পোকার, তারপর খেলাধুলা একসাথে
-  // (স্পোর্টস, ই-স্পোর্টস, ক্রিকেট, ফুটবল), তারপর বাকি সব ক্যাটাগরি। যে ক্যাটাগরিতে গেম আছে
-  // সেটা কোনোভাবেই বাদ পড়ে না। স্পোর্টস/ক্রিকেট/ফুটবল সরাসরি স্পোর্টসবুক খোলে (প্রোভাইডারের নাম নেই)।
-  const catHref = function (name) { return url({ category: name, q: '', provider: '', letter: '', page: '' }) + '#allGames'; };
-  const sportsHref = function (sport) { return '/games/launch/panda-sports/lobby' + (sport ? '?sport=' + sport : ''); };
-  const CAT_ICON = { slots: 'fa-dice', live: 'fa-video', poker: 'fa-chess-pawn', esports: 'fa-gamepad', fishing: 'fa-fish', lottery: 'fa-ticket', table: 'fa-diamond', crash: 'fa-rocket' };
-  const catTile = function (cat) {
-    return { href: catHref(cat.name), icon: CAT_ICON[cat.key] || 'fa-dice', label: catLabel(cat), active: f.category === cat.name };
-  };
-  const byKey = function (key) { return c.categories.filter(function (x) { return x.key === key; }); };
-  const SPORTS_GROUP = [
-    { href: sportsHref(''), icon: 'fa-medal', label: t.cat_sports }
-  ].concat(byKey('esports').map(catTile), [
-    { href: sportsHref('cricket'), icon: 'fa-baseball-bat-ball', label: t.cat_cricket },
-    { href: sportsHref('football'), icon: 'fa-futbol', label: t.cat_football }
-  ]);
-  const FRONT = ['slots', 'live', 'poker'];
-  const TAIL = ['fishing', 'lottery', 'table', 'crash'];
-  const placed = ['sports', 'esports'].concat(FRONT, TAIL);
-  const mainCats = [{ href: '/#casinoHome', icon: 'fa-fire', label: t.cat_hot, active: !f.category && !f.q }]
-    .concat([].concat.apply([], FRONT.map(function (k) { return byKey(k).map(catTile); })))
-    .concat(SPORTS_GROUP)
-    .concat([].concat.apply([], TAIL.map(function (k) { return byKey(k).map(catTile); })))
-    // কোনো চেনা ধরনের নয় এমন ক্যাটাগরিও দেখায় — কিছুই হারায় না
-    .concat(c.categories.filter(function (x) { return placed.indexOf(x.key) === -1; }).map(catTile));
+  // মূল ক্যাটাগরি: একটা সারি, মালিকের ক্রমে — গরম, স্লট, লাইভ, পোকার, স্পোর্টস, ফিশিং, লটারি।
+  // প্রতিটা ট্যাব /?tab=<key> খোলে; নিচে সেই ট্যাবের প্রোভাইডার-লোগো সারি ও গেম।
+  // স্পোর্টস ট্যাবে শুধু Panda Sports ও DB eSports (services/homeCasino.js TAB_SQL)।
+  const TAB_ICON = { hot: 'fa-fire', slots: 'fa-dice', live: 'fa-video', poker: 'fa-chess-pawn', sports: 'fa-baseball-bat-ball', fishing: 'fa-fish', lottery: 'fa-ticket' };
+  const tabLabel = function (k) { return k === 'hot' ? t.cat_hot : k === 'sports' ? t.cat_sports : (t['hc_cat_' + k] || k); };
+  const tabHref = function (k) { return '/?tab=' + k + '#allGames'; };
+  const mainCats = c.tabs.map(function (k) {
+    return { href: tabHref(k), icon: TAB_ICON[k] || 'fa-dice', label: tabLabel(k), active: f.tab === k || (k === 'hot' && !c.filtered) };
+  });
 %>
 <nav class="main-cat-nav" aria-label="<%= t.main_categories %>">
   <% mainCats.forEach(function (m) { %>
@@ -560,6 +546,16 @@ body.light-mode .promo-banner {
   .cs-empty { grid-column: 1 / -1; text-align: center; padding: 24px; color: var(--text-muted); font-size: 13px; }
   .cs-pager { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
   .cs-block { margin-top: 12px; }
+  /* ট্যাবের প্রোভাইডার-লোগো সারি (সব, JILI, PG …) */
+  .cs-brands { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; margin: 0 0 12px; padding: 2px 0 4px; }
+  .cs-brands::-webkit-scrollbar { display: none; }
+  .cs-brand { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; min-width: 84px; height: 44px; padding: 4px 10px; box-sizing: border-box;
+    border-radius: 12px; text-decoration: none; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08);
+    color: var(--text-muted); font-size: 12px; font-weight: 800; white-space: nowrap; }
+  .cs-brand img { display: block; max-width: 96px; max-height: 32px; width: auto; height: auto; object-fit: contain; border-radius: 6px; }
+  .cs-brand.active { border-color: var(--gold); color: var(--text-main); background: var(--gold-soft, rgba(255,255,255,.08)); }
+  .cs-brand-all.active { background: var(--grad-gold); color: #000; border-color: transparent; }
+  .cs-brand:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 </style>
 
 <div class="cs-layout" id="casinoHome">
@@ -569,7 +565,7 @@ body.light-mode .promo-banner {
     <!-- (৫) জনপ্রিয়, নতুন, প্রতি ক্যাটাগরির সারি (ফিল্টার সক্রিয় থাকলে লুকানো — নিচের গ্রিডে ফল) -->
     <% if (!c.filtered) { %>
       <% if (c.popular.length) { %>
-      <div class="cs-sec-title"><span><%= t.hc_popular %></span><a href="/#allGames" aria-label="<%= t.hc_popular %>: <%= t.hc_see_all %>"><%= t.hc_see_all %></a></div>
+      <div class="cs-sec-title"><span><%= t.hc_popular %></span><a href="<%= tabHref('hot') %>" aria-label="<%= t.hc_popular %>: <%= t.hc_see_all %>"><%= t.hc_see_all %></a></div>
       <div class="cs-h-scroll"><% c.popular.forEach(function (g) { %><%- include('partials/home-game-card', { g: g }) %><% }); %></div>
       <% } %>
       <% if (c.fresh.length) { %>
@@ -577,7 +573,7 @@ body.light-mode .promo-banner {
       <div class="cs-h-scroll"><% c.fresh.forEach(function (g) { %><%- include('partials/home-game-card', { g: g }) %><% }); %></div>
       <% } %>
       <% c.rowsByCat.forEach(function (row) { %>
-      <div class="cs-sec-title"><span><%= catLabel(row) %></span><a href="<%= url({ category: row.name, q: '', provider: '', letter: '', page: '' }) %>#allGames" aria-label="<%= catLabel(row) %>: <%= t.hc_see_all %>"><%= t.hc_see_all %></a></div>
+      <div class="cs-sec-title"><span><%= catLabel(row) %></span><a href="<%= tabHref(row.tab) %>" aria-label="<%= catLabel(row) %>: <%= t.hc_see_all %>"><%= t.hc_see_all %></a></div>
       <div class="cs-h-scroll"><% row.games.forEach(function (g) { %><%- include('partials/home-game-card', { g: g }) %><% }); %></div>
       <% }); %>
     <% } %>
@@ -605,9 +601,19 @@ body.light-mode .promo-banner {
   <!-- (৬) সব গেম — A-Z ক্রম, আইডেম্পোটেন্ট পেজিনেশন (একই URL = একই ফল) -->
   <section class="cs-all" id="allGames" aria-label="<%= t.hc_all_games %>">
     <div class="cs-sec-title">
-      <span><%= c.filtered ? t.hc_results : t.hc_all_games %></span>
+      <span><%= f.tab && !f.q ? tabLabel(f.tab) : (c.filtered ? t.hc_results : t.hc_all_games) %></span>
       <% if (c.filtered) { %><a href="/#allGames"><%= t.hc_clear %></a><% } %>
     </div>
+    <% if (c.brands.length) { %>
+    <nav class="cs-brands" aria-label="<%= t.hc_providers %>">
+      <a href="<%= url({ brand: '', page: '', letter: '' }) %>#allGames" class="cs-brand cs-brand-all<%= !f.brand ? ' active' : '' %>"<%- !f.brand ? ' aria-current="true"' : '' %>><%= t.all %></a>
+      <% c.brands.forEach(function (b) { %>
+      <a href="<%= url({ brand: b.name, page: '', letter: '' }) %>#allGames" class="cs-brand<%= f.brand === b.name ? ' active' : '' %>"<%- f.brand === b.name ? ' aria-current="true"' : '' %> aria-label="<%= b.label %>">
+        <% if (b.logo) { %><img src="<%= b.logo %>" alt="<%= b.label %>" loading="lazy" decoding="async" width="90" height="34"><% } else { %><span><%= b.label %></span><% } %>
+      </a>
+      <% }); %>
+    </nav>
+    <% } %>
     <div class="cs-grid">
       <% if (!c.grid.games.length) { %><div class="cs-empty"><%= t.no_games_found %></div><% } %>
       <% c.grid.games.forEach(function (g) { %><%- include('partials/home-game-card', { g: g }) %><% }); %>
