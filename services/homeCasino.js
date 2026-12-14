@@ -21,6 +21,48 @@ const BASE_WHERE = `is_active = true AND admin_disabled = false
                     AND provider IS NOT NULL AND provider_game_id IS NOT NULL`;
 const CARD_COLS = 'id, slug, name, category, provider, provider_game_id, thumbnail_url';
 
+// ===== মূল ট্যাব (মালিকের ক্রম): গরম, স্লট, লাইভ, পোকার, স্পোর্টস, ফিশিং, লটারি =====
+// প্রতিটা গেম ঠিক একটা ট্যাবে পড়ে (TAB_SQL)। স্পোর্টস ট্যাবে শুধু Panda Sports ও DB eSports —
+// এই দুটো আর কোথাও (গরম, সারি, সব গেম) দেখায় না।
+const TABS = ['hot', 'slots', 'live', 'poker', 'sports', 'fishing', 'lottery'];
+const SPORTS_PROVIDERS = ['panda-sports', 'db-esports'];
+const SPORTS_IN = SPORTS_PROVIDERS.map((p) => `'${p}'`).join(',');
+const TAB_SQL = `(CASE
+  WHEN provider IN (${SPORTS_IN}) THEN 'sports'
+  WHEN category ~* 'live' THEN 'live'
+  WHEN category ~* 'fish' OR name ~* '(fishing|ocean king|fish hunter|dinosaur tycoon|boom legend)' THEN 'fishing'
+  WHEN category ~* '(lotter|keno|bingo|lotto)' OR name ~* '(lottery|keno|bingo|lotto)' THEN 'lottery'
+  WHEN category ~* '(poker|table|card|baccarat|blackjack|roulette)'
+    OR name ~* '(poker|baccarat|blackjack|teen ?patti|andar|rummy|dragon ?(&|and)? ?tiger|sic ?bo|roulette|callbreak|ludo|domino|jhandi|tongits|pusoy)' THEN 'poker'
+  ELSE 'slots' END)`;
+// প্রোভাইডার ফিল্টার (লোগো সারি): Scorpio-র গেমে আসল স্টুডিও (sub_category), বাকিদের নিজের নাম
+const BRAND_SQL = `(CASE WHEN provider = 'scorpio' AND sub_category IS NOT NULL THEN sub_category ELSE provider END)`;
+const NOT_SPORTS = `provider NOT IN (${SPORTS_IN})`;
+const BRAND_LABELS = { 'db-live': 'DB Live', 'db-slots': 'DB Slots', 'panda-sports': 'Panda Sports', 'db-esports': 'DB eSports' };
+// public/images/providers/<file>.jpg যেগুলো আছে — নামের বানান ভিন্ন হলে এখানে মিল
+const LOCAL_LOGOS = {
+  'pragmatic-play': 'pragmatic-play', jili: 'jili', pgsoft: 'pg-soft', 'pg-soft': 'pg-soft', spribe: 'spribe',
+  hacksaw: 'hacksaw-gaming', 'hacksaw-gaming': 'hacksaw-gaming', 'nolimit-city': 'nolimit-city', evolution: 'evolution',
+  netent: 'netent', 'red-tiger': 'red-tiger', microgaming: 'microgaming', playson: 'playson', 'playn-go': 'playn-go',
+  wazdan: 'wazdan', yggdrasil: 'yggdrasil', 'relax-gaming': 'relax-gaming', spinomenal: 'spinomenal', quickspin: 'quickspin',
+  betsoft: 'betsoft', 'big-time-gaming': 'big-time-gaming'
+};
+const slugify = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+/** নিজের সার্ভার বা Cloudinary-র ছবি — CSP (img-src) এগুলোই দেখায়; বাকি হলে লোগোর বদলে নাম। */
+function safeLogo(u) {
+  const s = String(u || '').trim();
+  return /^\/(?!\/)/.test(s) || /^https:\/\/res\.cloudinary\.com\//i.test(s) ? s : null;
+}
+function brandView(name, logo) {
+  const local = LOCAL_LOGOS[slugify(name)];
+  return { name, label: BRAND_LABELS[name] || name, logo: local ? `/images/providers/${local}.jpg` : safeLogo(logo) };
+}
+// গত ৩০ দিনে কতবার খোলা হয়েছে (game_sessions) — "গরম" ক্রম
+const PLAYS_JOIN = `LEFT JOIN (SELECT provider AS p_provider, game_id AS p_game, COUNT(*)::int AS plays
+                                 FROM game_sessions WHERE created_at > NOW() - INTERVAL '30 days'
+                                GROUP BY provider, game_id) pl
+                     ON pl.p_provider = games.provider AND pl.p_game = games.provider_game_id`;
+
 // ক্যাটাগরি যেমন প্রোভাইডার থেকে আসে (free text) — পরিচিতগুলোর জন্য লোকেল-কী, বাকিগুলো কাঁচা নামেই।
 const CATEGORY_ORDER = ['slots', 'live', 'crash', 'table', 'fishing', 'lottery', 'poker', 'esports', 'sports'];
 function categoryKey(category) {
@@ -54,11 +96,38 @@ function parseFilters(query) {
   const rawLetter = String((query && query.letter) || '').trim().toUpperCase();
   const letter = /^[A-Z]$/.test(rawLetter) ? rawLetter : '';
   const page = Math.min(Math.max(parseInt(query && query.page, 10) || 1, 1), 10000);
-  return { q, category, provider, letter, page };
+  const rawTab = String((query && query.tab) || '').trim().toLowerCase();
+  const tab = TABS.includes(rawTab) ? rawTab : '';
+  const brand = tab ? String((query && query.brand) || '').trim().slice(0, 60) : '';
+  return { q, category, provider, letter, page, tab, brand };
 }
 
 function hasActiveFilter(f) {
-  return !!(f.q || f.category || f.provider || f.letter);
+  return !!(f.q || f.category || f.provider || f.letter || f.tab);
+}
+
+/** ট্যাব → প্রোভাইডার (লোগো) তালিকা, গেম-সংখ্যাসহ। একটাই কোয়েরি, ক্যাশড। */
+async function getTabBrands() {
+  return cache.getOrSet('home:casino:brands', CACHE_TTL, async () => {
+    const r = await pool.query(
+      `SELECT ${TAB_SQL} AS tab, ${BRAND_SQL} AS brand, COUNT(*)::int AS n, MAX(raw_meta->>'providerLogo') AS logo
+         FROM games WHERE ${BASE_WHERE}
+        GROUP BY 1, 2`
+    );
+    const out = {};
+    for (const t of TABS) out[t] = [];
+    for (const row of r.rows) {
+      if (!row.brand || !out[row.tab]) continue;
+      out[row.tab].push({ ...brandView(row.brand, row.logo), count: row.n });
+      if (row.tab !== 'sports') out.hot.push({ ...brandView(row.brand, row.logo), count: row.n });
+    }
+    // গরম = সব (স্পোর্টস বাদে) — একই প্রোভাইডার একবার
+    const merged = new Map();
+    for (const b of out.hot) merged.set(b.name, merged.has(b.name) ? { ...b, count: merged.get(b.name).count + b.count } : b);
+    out.hot = [...merged.values()];
+    for (const t of TABS) out[t].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+    return out;
+  });
 }
 
 /** একটাই কোয়েরিতে ক্যাটাগরি/প্রোভাইডার/অক্ষরের গণনা (ক্যাশড)। খালি ক্যাটাগরি স্বভাবতই আসে না। */
@@ -92,22 +161,22 @@ async function getFacets() {
 async function getRows() {
   return cache.getOrSet('home:casino:rows', CACHE_TTL, async () => {
     const [popular, fresh, perCat] = await Promise.all([
-      pool.query(`SELECT ${CARD_COLS} FROM games WHERE ${BASE_WHERE}
-                   ORDER BY sort_order ASC, name ASC, id ASC LIMIT ${ROW_SIZE}`),
-      pool.query(`SELECT ${CARD_COLS} FROM games WHERE ${BASE_WHERE}
+      pool.query(`SELECT ${CARD_COLS} FROM games ${PLAYS_JOIN} WHERE ${BASE_WHERE} AND ${NOT_SPORTS}
+                   ORDER BY COALESCE(pl.plays, 0) DESC, sort_order ASC, name ASC, id ASC LIMIT ${ROW_SIZE}`),
+      pool.query(`SELECT ${CARD_COLS} FROM games WHERE ${BASE_WHERE} AND ${NOT_SPORTS}
                    ORDER BY created_at DESC, id DESC LIMIT ${ROW_SIZE}`),
       pool.query(
         `SELECT * FROM (
-           SELECT ${CARD_COLS},
-                  ROW_NUMBER() OVER (PARTITION BY category ORDER BY sort_order ASC, name ASC, id ASC) AS rn
-             FROM games WHERE ${BASE_WHERE} AND category IS NOT NULL
-         ) t WHERE rn <= ${ROW_SIZE} ORDER BY category, rn`
+           SELECT ${CARD_COLS}, ${TAB_SQL} AS tab,
+                  ROW_NUMBER() OVER (PARTITION BY ${TAB_SQL} ORDER BY sort_order ASC, name ASC, id ASC) AS rn
+             FROM games WHERE ${BASE_WHERE} AND ${NOT_SPORTS}
+         ) t WHERE rn <= ${ROW_SIZE} ORDER BY tab, rn`
       )
     ]);
     const byCat = new Map();
     for (const g of perCat.rows) {
-      if (!byCat.has(g.category)) byCat.set(g.category, []);
-      byCat.get(g.category).push(g);
+      if (!byCat.has(g.tab)) byCat.set(g.tab, []);
+      byCat.get(g.tab).push(g);
     }
     return { popular: popular.rows, fresh: fresh.rows, byCat: [...byCat.entries()] };
   });
@@ -135,14 +204,20 @@ async function getBanners() {
 async function getGrid(f) {
   const where = [BASE_WHERE];
   const params = [];
+  if (f.tab === 'sports') where.push(`provider IN (${SPORTS_IN})`);
+  else if (!(f.provider && SPORTS_PROVIDERS.includes(f.provider))) where.push(NOT_SPORTS);
+  if (f.tab && f.tab !== 'hot' && f.tab !== 'sports') { params.push(f.tab); where.push(`${TAB_SQL} = $${params.length}`); }
+  if (f.brand) { params.push(f.brand); where.push(`${BRAND_SQL} = $${params.length}`); }
   if (f.category) { params.push(f.category); where.push(`category = $${params.length}`); }
   if (f.provider) { params.push(f.provider); where.push(`provider = $${params.length}`); }
   if (f.letter) { params.push(f.letter); where.push(`UPPER(LEFT(LTRIM(name), 1)) = $${params.length}`); }
   if (f.q) { params.push(`%${escapeLike(f.q)}%`); where.push(`name ILIKE $${params.length} ESCAPE '\\'`); }
   const offset = (f.page - 1) * GRID_PAGE_SIZE;
+  // গরম: সবচেয়ে বেশি খেলা আগে; বাকিগুলো A-Z (একই URL = একই ফল)
+  const hot = f.tab === 'hot';
   const r = await pool.query(
-    `SELECT ${CARD_COLS} FROM games WHERE ${where.join(' AND ')}
-      ORDER BY name ASC, id ASC LIMIT ${GRID_PAGE_SIZE + 1} OFFSET ${offset}`,
+    `SELECT ${CARD_COLS} FROM games ${hot ? PLAYS_JOIN : ''} WHERE ${where.join(' AND ')}
+      ORDER BY ${hot ? 'COALESCE(pl.plays, 0) DESC, sort_order ASC, ' : ''}name ASC, id ASC LIMIT ${GRID_PAGE_SIZE + 1} OFFSET ${offset}`,
     params
   );
   return { games: r.rows.slice(0, GRID_PAGE_SIZE), hasMore: r.rows.length > GRID_PAGE_SIZE, page: f.page };
@@ -158,8 +233,9 @@ async function markSuspended(lists) {
 async function getHomeCasino(query) {
   const filters = parseFilters(query);
   const filtered = hasActiveFilter(filters);
-  const [facets, banners, grid, rows] = await Promise.all([
+  const [facets, brands, banners, grid, rows] = await Promise.all([
     getFacets(),
+    getTabBrands(),
     getBanners(),
     getGrid(filters),
     filtered ? Promise.resolve(null) : getRows()
@@ -169,8 +245,8 @@ async function getHomeCasino(query) {
   if (rows) {
     const [p, n, g, ...cats] = await markSuspended([rows.popular, rows.fresh, grid.games, ...rows.byCat.map(([, list]) => list)]);
     popular = p; fresh = n; gridGames = g;
-    rowsByCat = rows.byCat.map(([name], i) => ({ name, key: categoryKey(name), games: cats[i] }));
-    rowsByCat.sort((a, b) => categoryRank(a.name) - categoryRank(b.name) || a.name.localeCompare(b.name));
+    rowsByCat = rows.byCat.map(([tab], i) => ({ name: tab, key: tab, tab, games: cats[i] }));
+    rowsByCat.sort((a, b) => TABS.indexOf(a.tab) - TABS.indexOf(b.tab));
   } else {
     [gridGames] = await markSuspended([grid.games]);
   }
@@ -179,7 +255,7 @@ async function getHomeCasino(query) {
   const slotsCat = facets.categories.find((c) => c.key === 'slots');
   const esportsCat = facets.categories.find((c) => c.key === 'esports');
   return {
-    filters, filtered, banners,
+    filters, filtered, banners, tabs: TABS, brands: brandsFor(brands, filters),
     categories: facets.categories, providers: facets.providers, letters: facets.letters,
     popular, fresh, rowsByCat,
     grid: { games: gridGames, hasMore: grid.hasMore, page: grid.page },
@@ -190,17 +266,23 @@ async function getHomeCasino(query) {
   };
 }
 
+/** নির্বাচিত ট্যাবের প্রোভাইডার সারি (স্পোর্টসে দরকার নেই — মাত্র দুটো কার্ড) */
+function brandsFor(brands, f) {
+  if (!f.tab || f.tab === 'sports') return [];
+  return (brands && brands[f.tab]) || [];
+}
+
 /** DB ত্রুটিতে হোম যেন না ভাঙে: খালি অবস্থা (গ্রিডে "কোনো গেম নেই"), ম্যাচ সেকশন আগের মতোই কাজ করে। */
 function emptyHomeCasino(query) {
   const filters = parseFilters(query);
   return {
-    filters, filtered: hasActiveFilter(filters), banners: [], categories: [], providers: [], letters: [],
+    filters, filtered: hasActiveFilter(filters), banners: [], tabs: TABS, brands: [], categories: [], providers: [], letters: [],
     popular: [], fresh: [], rowsByCat: [], grid: { games: [], hasMore: false, page: 1 },
     liveCategory: null, slotsCategory: null, esportsCategory: null, matchCaps: { sidebar: MATCH_SIDEBAR_MAX, mobile: MATCH_MOBILE_MAX }
   };
 }
 
 module.exports = {
-  getHomeCasino, emptyHomeCasino, parseFilters, categoryKey,
+  getHomeCasino, emptyHomeCasino, parseFilters, categoryKey, TABS, SPORTS_PROVIDERS, brandView,
   GRID_PAGE_SIZE, ROW_SIZE, MATCH_SIDEBAR_MAX, MATCH_MOBILE_MAX, LETTERS
 };

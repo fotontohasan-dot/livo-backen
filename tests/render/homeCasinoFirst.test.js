@@ -33,7 +33,7 @@ const SEED = [
 ];
 
 async function clearCache() {
-  await cache.del('home:casino:facets', 'home:casino:rows', 'home:casino:banners');
+  await cache.del('home:casino:facets', 'home:casino:rows', 'home:casino:banners', 'home:casino:brands');
 }
 
 async function makeUser() {
@@ -99,19 +99,12 @@ describe('হোম — 200 ও নেভিগেশন ক্রম', () => {
   const navLabels = (html) => [...html.matchAll(/<a href="[^"]+" class="main-cat-item[^"]*"[^>]*>.*?<span>([^<]+)<\/span><\/a>/g)].map((m) => m[1]);
   const navLinks = (html) => [...html.matchAll(/<a href="([^"]+)" class="main-cat-item/g)].map((m) => m[1]);
 
-  test('ন্যাভ: একটাই সারি — হট, স্লট…, তারপর স্পোর্টস, ক্রিকেট, ফুটবল একসাথে; গেমওয়ালা ক্যাটাগরি বাদ পড়ে না', async () => {
+  test('ন্যাভ: একটাই সারি, মালিকের ক্রমে — গরম, স্লট, লাইভ, পোকার, স্পোর্টস, ফিশিং, লটারি', async () => {
     const res = await request(app).get('/');
-    const labels = navLabels(res.text);
-    expect(labels[0]).toBe('হট');
-    expect(labels[1]).toBe('স্লট');
-    const i = labels.indexOf('স্পোর্টস');
-    expect(labels.slice(i).filter((l) => ['স্পোর্টস', 'ক্রিকেট', 'ফুটবল'].includes(l))).toEqual(['স্পোর্টস', 'ক্রিকেট', 'ফুটবল']);
-    // গেমওয়ালা সিড ক্যাটাগরির টাইল আছে; খালি ক্যাটাগরির নেই
-    const links = navLinks(res.text);
-    expect(links.some((h) => h.includes(`category=${CAT_ACTIVE}`))).toBe(true);
-    expect(links.some((h) => h.includes(`category=${CAT_EMPTY}`))).toBe(false);
-    // স্পোর্টস টাইলগুলো সরাসরি স্পোর্টসবুক খোলে
-    expect(links.filter((h) => h.startsWith('/games/launch/panda-sports/lobby'))).toHaveLength(3);
+    expect(navLabels(res.text)).toEqual(['গরম', 'স্লট', 'লাইভ ক্যাসিনো', 'পোকার', 'স্পোর্টস', 'ফিশিং', 'লটারি']);
+    expect(navLinks(res.text)).toEqual(['hot', 'slots', 'live', 'poker', 'sports', 'fishing', 'lottery'].map((k) => `/?tab=${k}#allGames`));
+    // ক্রিকেট/ফুটবল আলাদা টাইল নেই — স্পোর্টসের ভিতরে
+    expect(res.text).not.toContain('/games/launch/panda-sports/lobby?sport=');
   });
 
   test('English locale-এ নতুন লেবেল ইংরেজিতে আসে', async () => {
@@ -120,7 +113,7 @@ describe('হোম — 200 ও নেভিগেশন ক্রম', () => {
     const res = await agent.get('/');
     expect(res.status).toBe(200);
     expect(res.text).toMatch(/<html lang="en"/);
-    for (const label of ['Sports', 'Cricket', 'Football', 'All games']) {
+    for (const label of ['Sports', 'Fishing', 'Lottery', 'All games']) {
       expect(res.text).toContain(label);
     }
     expect(navLabels(res.text)[0]).toBe('Hot');
@@ -226,11 +219,11 @@ describe('গেম লঞ্চ ও আচরণ অপরিবর্তিত
     }
   });
 
-  test('হোমের বটম-বার (হোম, স্পোর্টস, আমন্ত্রণ, প্রমোশন, সেবা, প্রোফাইল) — সব লিংক আসল রুটে যায়', async () => {
+  test('হোমের বটম-বার (হোম, স্পোর্টস→স্পোর্টস ট্যাব, আমন্ত্রণ, প্রমোশন, সেবা, প্রোফাইল) — সব লিংক আসল রুটে যায়', async () => {
     const res = await request(app).get('/');
     const nav = res.text.slice(res.text.indexOf('id="pubBottomNav"'));
     const hrefs = [...nav.matchAll(/<a href="([^"]+)" class="pub-nav-item/g)].map((m) => m[1]);
-    expect(hrefs).toEqual(['/', '/sports', '/extra/invitation', '/promotions', '/chat', '/profile']);
+    expect(hrefs).toEqual(['/', '/?tab=sports#allGames', '/extra/invitation', '/promotions', '/chat', '/profile']);
     for (const href of hrefs) {
       const r = await request(app).get(href);
       expect([200, 302]).toContain(r.status);
@@ -282,5 +275,79 @@ describe('ম্যাচ সাইডবার — সর্বোচ্চ স
   });
   test('সীমার কম ম্যাচ থাকলে সবগুলোই দেখায়', async () => {
     expect(await runHub(true, 3)).toBe(3);
+  });
+});
+
+
+describe('ট্যাব ও প্রোভাইডার সারি', () => {
+  const names = (html) => [...html.matchAll(/<div class="cs-name">([^<]*)<\/div>/g)].map((m) => m[1]);
+  const gridPart = (html) => html.slice(html.indexOf('id="allGames"'));
+  const TAB_SEED = [
+    // [name, slug, category, provider, gameId, sub_category]
+    ['Tab Panda Sports', 'hct-panda', 'sports', 'panda-sports', 'lobby-hct', null],
+    ['Tab eSports', 'hct-esports', 'esports', 'db-esports', 'lobby-hct', null],
+    ['Tab Royal Fishing', 'hct-fish', 'slots', 'scorpio', '5:hct-fish', 'JiLi'],
+    ['Tab Teen Patti', 'hct-teen', 'other', 'scorpio', '5:hct-teen', 'JiLi'],
+    ['Tab Keno Draw', 'hct-keno', 'other', 'scorpio', '1:hct-keno', 'Pragmatic Play'],
+    ['Tab Lucky Slot', 'hct-slot', 'slots', 'scorpio', '3:hct-slot', 'PGSoft'],
+    ['Tab Live Wheel', 'hct-live', 'live', 'scorpio', '1:hct-live', 'Pragmatic Play']
+  ];
+
+  beforeAll(async () => {
+    for (const [name, slug, category, provider, gid, sub] of TAB_SEED) {
+      await pool.query(
+        `INSERT INTO games (name, slug, emoji, category, sub_category, provider, provider_game_id, is_active, admin_disabled)
+         VALUES ($1, $2, '🎰', $3, $4, $5, $6, true, false)
+         ON CONFLICT (slug) DO UPDATE SET category = EXCLUDED.category, sub_category = EXCLUDED.sub_category, is_active = true`,
+        [name, slug, category, sub, provider, gid]
+      );
+    }
+    await clearCache();
+  });
+  afterAll(async () => {
+    await pool.query(`DELETE FROM games WHERE slug LIKE 'hct-%'`);
+    await clearCache();
+  });
+
+  test('স্পোর্টস ট্যাবে শুধু Panda Sports ও DB eSports', async () => {
+    const res = await request(app).get('/?tab=sports');
+    const got = names(gridPart(res.text));
+    expect(got).toEqual(expect.arrayContaining(['Tab Panda Sports', 'Tab eSports']));
+    expect(got).not.toContain('Tab Lucky Slot');
+    expect(gridPart(res.text)).not.toContain('class="cs-brands"');
+  });
+
+  test('Panda/eSports অন্য কোথাও দেখায় না (হোম, গরম, স্লট, সার্চ)', async () => {
+    for (const u of ['/', '/?tab=hot', '/?tab=slots', '/?q=Tab']) {
+      const res = await request(app).get(u);
+      const body = res.text.slice(res.text.indexOf('id="casinoHome"'));
+      expect(body).not.toContain('Tab Panda Sports');
+      expect(body).not.toContain('Tab eSports');
+    }
+  });
+
+  test('প্রতিটা গেম ঠিক ট্যাবে: ফিশিং, পোকার, লটারি, লাইভ, স্লট', async () => {
+    const tab = async (k) => names(gridPart((await request(app).get(`/?tab=${k}`)).text)).filter((n) => n.startsWith('Tab '));
+    expect(await tab('fishing')).toEqual(['Tab Royal Fishing']);
+    expect(await tab('poker')).toEqual(['Tab Teen Patti']);
+    expect(await tab('lottery')).toEqual(['Tab Keno Draw']);
+    expect(await tab('live')).toEqual(['Tab Live Wheel']);
+    expect(await tab('slots')).toEqual(['Tab Lucky Slot']);
+  });
+
+  test('ট্যাবে প্রোভাইডার সারি (লোগো বা নাম); প্রোভাইডার চাপলে শুধু তার গেম', async () => {
+    const res = await request(app).get('/?tab=poker');
+    const part = gridPart(res.text);
+    expect(part).toContain('class="cs-brands"');
+    expect(part).toContain('src="/images/providers/jili.jpg"');
+    const live = gridPart((await request(app).get('/?tab=live&brand=Pragmatic%20Play')).text);
+    expect(names(live).filter((n) => n.startsWith('Tab '))).toEqual(['Tab Live Wheel']);
+    expect(live).toMatch(/class="cs-brand active"[^>]*aria-current="true"/);
+  });
+
+  test('অজানা ট্যাব উপেক্ষিত', async () => {
+    const res = await request(app).get('/?tab=nope');
+    expect(res.status).toBe(200);
+    expect(res.text).not.toContain('class="cs-brands"');
   });
 });

@@ -36,6 +36,21 @@ async function withRetry(fn) {
   }
 }
 
+/**
+ * Studio logo for the lobby's provider row. Copied to our media store (Cloudinary / own store),
+ * because the page's CSP only shows images from there. Not available → null (the row shows the name).
+ */
+async function storeLogo(p, o = {}) {
+  if (!p.logo || o.skipLogos) return null;
+  try {
+    const url = await require('../mediaStore').uploadRemote(String(p.logo), { folder: 'providers', id: `scorpio-${p.providerId}` });
+    return url || null;
+  } catch (e) {
+    console.warn(JSON.stringify({ svc: 'scorpio', warn: 'logo_upload_failed', provider: p.providerName, error: e.message }));
+    return null;
+  }
+}
+
 async function catalogue(o = {}) {
   const c = o.c || config.readConfig();
   const providers = (await api.providerList({ ...o, c }))
@@ -44,6 +59,7 @@ async function catalogue(o = {}) {
   const items = [];
   for (const p of providers) {
     const games = await withRetry(() => api.gameList(p.providerId, { ...o, c }));
+    const providerLogo = await storeLogo(p, o);
     for (const g of games) {
       if (!g || g.gameID === undefined || g.gameID === null || !g.gameName) continue;
       items.push({
@@ -53,7 +69,7 @@ async function catalogue(o = {}) {
         subCategory: p.providerName ? String(p.providerName) : null,
         thumbnailUrl: g.gameImage || null,
         isActive: g.inMaintenance !== true,
-        raw: { providerId: p.providerId, providerName: p.providerName, gameID: g.gameID, gameType: g.gameType }
+        raw: { providerId: p.providerId, providerName: p.providerName, providerLogo, gameID: g.gameID, gameType: g.gameType }
       });
     }
   }
