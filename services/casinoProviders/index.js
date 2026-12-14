@@ -26,9 +26,11 @@ const dbLive = require('./dbLive');
 const pandaSports = require('./pandaSports');
 const dbEsports = require('./dbEsports');
 const dbSlots = require('./dbSlots');
+// Scorpio Play (Plexaris) — one API, many studios; seamless wallet at /wallet-callback/plexaris
+const scorpio = require('./scorpio');
 
 // _template.js ও dbGamingAdapter.js ইচ্ছাকৃতভাবে এখানে নেই — ওগুলো নমুনা/ফ্যাক্টরি, চালানোর জন্য নয়।
-const ADAPTERS = [mockCasino, dbGames, dbLive, pandaSports, dbEsports, dbSlots];
+const ADAPTERS = [mockCasino, dbGames, dbLive, pandaSports, dbEsports, dbSlots, scorpio];
 
 function allowList() {
   return (process.env.CASINO_PROVIDERS || '')
