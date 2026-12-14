@@ -110,6 +110,8 @@ app.use('/wallet-callback/panda-sports', require('./routes/pandaSportsCallback')
 app.use('/wallet-callback/db-esports', require('./routes/dbEsportsCallback'));
 // DB Slots (DB多寳电子) Single Wallet (balanceChange / queryBalance / queryOrderStatus)
 app.use('/wallet-callback/db-slots', require('./routes/dbSlotsCallback'));
+// Scorpio Play (Plexaris) Seamless Wallet (balance / bet / win / cancel, HMAC-SHA512) — separate from DB
+app.use('/wallet-callback/plexaris', require('./routes/scorpioCallback'));
 app.use('/wallet-callback', require('./routes/walletCallback'));
 // Telegram webhook (secret-token দিয়ে সুরক্ষিত; সেশন/CSRF প্রযোজ্য নয়) — বডি পার্সের আগেই secret যাচাই
 app.use(require('./routes/telegramWebhook'));
@@ -1188,6 +1190,7 @@ app.use('/api/admin/db-live', require('./middleware/auth').isAdminOrNotFound, re
 // DB Gaming — Panda Sports / DB eSports / DB Slots (transfer wallet). Before the generic /api router.
 app.use('/api/db-gaming', require('./routes/dbGaming'));
 app.use('/api/admin/db-gaming', require('./middleware/auth').isAdminOrNotFound, require('./routes/dbGamingAdmin'));
+app.use('/api/admin/scorpio', require('./middleware/auth').isAdminOrNotFound, require('./routes/scorpioAdmin'));
 app.use('/api', require('./routes/api'));
 // ==================== OpenAPI / Swagger UI ====================
 const swaggerUi = require('swagger-ui-express');
