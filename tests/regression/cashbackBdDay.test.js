@@ -71,18 +71,19 @@ describe('cashback — loss_date লেখা (addBet/addWin)', () => {
 describe('cashback — গতকাল (পড়া) লেখার একই নিয়মে', () => {
   test('BD ০০:৩০-এ (UTC তখনও আগের দিন) লেখা "আজকের" সারি পরদিন BD গতকাল হিসেবে ক্লেইম হয়', async () => {
     const u = await makeUser();
-    await at(BEFORE, () => cashback.addBet(u, 1000)); // BD ১০ মার্চ-এ লেখা, নিট লস ১০০০ → ৫% = ৫০
-    const early = await at(BEFORE, () => cashback.claimCashback(u, 'sports', 'bn')); // তখনও "আজ" — গতকালে সারি নেই
+    // daily_losses-ভিত্তিক ক্যাটাগরি (casino); স্পোর্টস এখন সেটেল হওয়া বেট থেকে গোনে
+    await at(BEFORE, () => cashback.addBet(u, 1000, 'casino')); // BD ১০ মার্চ-এ লেখা, নিট লস ১০০০ → ৫% = ৫০
+    const early = await at(BEFORE, () => cashback.claimCashback(u, 'casino', 'bn')); // তখনও "আজ" — গতকালে সারি নেই
     expect(early.success).toBe(false);
     const status = await at(AFTER, () => cashback.getCashbackStatus(u));
     expect(status.yesterday).toBe('2026-03-10');
-    expect(status.byCategory.sports).toMatchObject({ available: true, amount: 50, claimed: false });
+    expect(status.byCategory.casino).toMatchObject({ available: true, amount: 50, claimed: false });
     const before = await coinsOf(u);
-    const ok = await at(AFTER, () => cashback.claimCashback(u, 'sports', 'bn'));
+    const ok = await at(AFTER, () => cashback.claimCashback(u, 'casino', 'bn'));
     expect(ok.success).toBe(true);
     expect(ok.amount).toBe(50); // হার ৫% অপরিবর্তিত
     expect(await coinsOf(u) - before).toBe(50);
-    const again = await at(AFTER, () => cashback.claimCashback(u, 'sports', 'bn'));
+    const again = await at(AFTER, () => cashback.claimCashback(u, 'casino', 'bn'));
     expect(again.success).toBe(false); // ডুপ্লিকেট এখনও আটকায়
   });
 
@@ -108,7 +109,7 @@ describe('cashback — গতকাল (পড়া) লেখার একই 
 describe('periodicReward — BD তারিখ', () => {
   test('সাপ্তাহিক: ৭ দিনের উইন্ডো ও weekKey BD দিন ধরে', async () => {
     const u = await makeUser();
-    await seed(u, '2026-03-04', 20000, 19000, 'sports'); // BD আজ-৭ — ভেতরে (টার্নওভার ২০,০০০, নিট লস ১,০০০ — ০.৫% সীমা ১০০)
+    await seed(u, '2026-03-04', 20000, 19000, 'casino'); // BD আজ-৭ — ভেতরে (স্পোর্টস এখন সেটেল হওয়া বেট থেকে) (টার্নওভার ২০,০০০, নিট লস ১,০০০ — ০.৫% সীমা ১০০)
     await seed(u, '2026-03-03', 5000, 0, 'casino'); // বাইরে
     const st = await at(AFTER, () => periodic.getWeeklyStatus(u));
     expect(st.netLoss).toBe(1000);
