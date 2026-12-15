@@ -232,6 +232,8 @@ async function startServer(opts = {}) {
         server.listen(PORT, '0.0.0.0', resolve);
       });
       console.log(`✅ Server running on port ${PORT}`);
+      // গেম কার্ডের ছবি (public/images/games) — PROCESS_ROLE=web-এ ব্যাকগ্রাউন্ড sync চলে না, তাই এখানেই বসানো
+      setTimeout(() => require('./services/staticGameThumbs').applyStaticThumbs().catch(() => {}), 5000).unref();
       // Step 3: heartbeat (env ফ্ল্যাগ + breaker অবস্থা) — Integrations পেজে web কলামের উৎস
       try { require('./services/integrationStatus').startHeartbeat(role === 'all' ? 'all' : 'web'); } catch (e) { console.warn('heartbeat start failed:', e.message); }
 
