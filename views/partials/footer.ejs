@@ -112,9 +112,10 @@ body.light-mode .footer-link:hover, body.light-mode .footer-link:focus { color: 
       </div>
     </div>
 
+    <%# লাইসেন্স/সুরক্ষা/দায়িত্বশীল-গেমিং লোগো ও home-features শুধু আসল হোম পেজে (showHomeFeatures)।
+        অন্য সব পেজে শুধু ব্র্যান্ড, লিংক ও কপিরাইট। %>
     <% if (typeof showHomeFeatures !== 'undefined' && showHomeFeatures) { %>
       <%- include('home-features') %>
-    <% } %>
 
     <!-- লাইসেন্স সেকশন -->
     <div class="dz3-8">
@@ -148,6 +149,7 @@ body.light-mode .footer-link:hover, body.light-mode .footer-link:focus { color: 
         </div>
       </div>
     </div>
+    <% } %>
 
     <!-- Copyright -->
     <div class="dz3-14">

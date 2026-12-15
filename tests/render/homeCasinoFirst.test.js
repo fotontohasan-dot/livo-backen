@@ -5,9 +5,6 @@
 // ওয়ালেট/সেটেলমেন্ট/ডিপোজিট লজিক এখানে ছোঁয়া হয়নি — শুধু ভিউ ও হোমের ডেটা-পড়া।
 // ---------------------------------------------------------------------------
 
-const fs = require('fs');
-const path = require('path');
-const vm = require('vm');
 const request = require('supertest');
 const { app, getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
 const { pool } = require('../../db');
@@ -33,7 +30,7 @@ const SEED = [
 ];
 
 async function clearCache() {
-  await cache.del('home:casino:facets', 'home:casino:rows', 'home:casino:banners', 'home:casino:brands');
+  await cache.del('home:casino:facets', 'home:casino:rows', 'home:casino:banners', 'home:casino:brands', 'home:casino:providerRows');
 }
 
 async function makeUser() {
@@ -231,50 +228,64 @@ describe('গেম লঞ্চ ও আচরণ অপরিবর্তিত
   });
 });
 
-describe('ম্যাচ সাইডবার — সর্বোচ্চ সীমা', () => {
-  test('সার্ভার ডেস্কটপ ৮ ও মোবাইল ৫ সীমা দেয়, ম্যাচ হাব সাইডবারে আছে', async () => {
+describe('হোম পেজ — লাইভ ম্যাচ বক্স নেই, হোম-অনলি ব্লক', () => {
+  test('হোমে লাইভ ম্যাচ (ইন-প্লে) বক্স রেন্ডার হয় না', async () => {
     const res = await request(app).get('/');
-    expect(res.text).toContain('data-max-desktop="8"');
-    expect(res.text).toContain('data-max-mobile="5"');
-    expect(res.text).toMatch(/class="cs-matches"[\s\S]*id="homeHub"/);
+    expect(res.text).not.toContain('id="homeHub"');
+    expect(res.text).not.toContain('class="cs-matches"');
+    expect(res.text).not.toContain('home-matches.js');
   });
 
-  function runHub(desktop, total) {
-    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'views', 'home-matches.js'), 'utf8');
-    class El {
-      constructor(tag) { this.tag = tag; this.children = []; this.className = ''; this.attrs = {}; this._text = ''; }
-      appendChild(c) { this.children.push(c); return c; }
-      set textContent(v) { this._text = v; if (v === '') this.children = []; }
-      get textContent() { return this._text; }
-      getAttribute(k) { return this.attrs[k] == null ? null : this.attrs[k]; }
-      querySelectorAll() { return []; }
-      addEventListener() {}
+  test('আসল হোমে ডিপোজিট শর্টকাট, রিসেন্ট উইনস, মেগা জ্যাকপট ও লাইসেন্স লোগো আছে', async () => {
+    const res = await request(app).get('/');
+    expect(res.text).toContain('class="shortcut-bar"');
+    expect(res.text).toContain('class="recent-wins"');
+    expect(res.text).toContain('class="mega-jackpot"');
+    expect(res.text).toContain('class="footer-badge');
+  });
+
+  test.each([`/?provider=${P}`, '/?tab=slots', '/?tab=live', `/?category=${CAT_ACTIVE}`])(
+    'ফিল্টার/ট্যাব/প্রোভাইডার পেজে (%s) এগুলো নেই',
+    async (href) => {
+      const res = await request(app).get(href);
+      expect(res.status).toBe(200);
+      expect(res.text).not.toContain('class="shortcut-bar"');
+      expect(res.text).not.toContain('class="recent-wins"');
+      expect(res.text).not.toContain('class="mega-jackpot"');
+      expect(res.text).not.toContain('class="footer-badge');
     }
-    const listEl = new El('div');
-    const root = new El('section');
-    root.attrs = { 'data-max-desktop': '8', 'data-max-mobile': '5' };
-    const ids = { homeHub: root, hhList: listEl, hhTabs: new El('div'), hhLeague: new El('select') };
-    const matches = Array.from({ length: total }, (_, i) => ({
-      id: i + 1, status: 'live', sport: 'cricket', league: 'L', homeTeam: 'A', awayTeam: 'B', date: new Date().toISOString()
-    }));
-    const ctx = {
-      document: { getElementById: (id) => ids[id], createElement: (t) => new El(t) },
-      window: { matchMedia: () => ({ matches: desktop }) },
-      fetch: () => Promise.resolve({ json: () => Promise.resolve({ success: true, cricket: matches }) }),
-      setInterval: () => 0, setTimeout, clearTimeout, Date, Object, Array, parseInt, String, isNaN, encodeURIComponent
-    };
-    vm.runInNewContext(src, ctx);
-    return new Promise((resolve) => setTimeout(() => resolve(listEl.children.filter((c) => c.className === 'hh-row').length), 20));
-  }
+  );
 
-  test('ডেস্কটপে সর্বোচ্চ ৮টা ম্যাচ-সারি', async () => {
-    expect(await runHub(true, 20)).toBe(8);
-  });
-  test('মোবাইলে সর্বোচ্চ ৫টা ম্যাচ-সারি', async () => {
-    expect(await runHub(false, 20)).toBe(5);
-  });
-  test('সীমার কম ম্যাচ থাকলে সবগুলোই দেখায়', async () => {
-    expect(await runHub(true, 3)).toBe(3);
+  test('হোমের ওপরে DB Live, DB Slots, Scorpio — প্রতিটার নিজস্ব সারি (গেম থাকলে)', async () => {
+    const seed = [
+      ['HcRow Live', 'hc-row-live', 'live', 'db-live', 'type-9001'],
+      ['HcRow Slot', 'hc-row-slot', 'slots', 'db-slots', '9002'],
+      ['HcRow Scorpio', 'hc-row-scorpio', 'slots', 'scorpio', '9003']
+    ];
+    for (const [name, slug, category, provider, gid] of seed) {
+      await pool.query(
+        `INSERT INTO games (name, slug, emoji, category, provider, provider_game_id, is_active, admin_disabled)
+         VALUES ($1, $2, '🎰', $3, $4, $5, true, false)
+         ON CONFLICT (slug) DO UPDATE SET is_active = true, admin_disabled = false,
+           provider = EXCLUDED.provider, provider_game_id = EXCLUDED.provider_game_id`,
+        [name, slug, category, provider, gid]
+      );
+    }
+    await clearCache();
+    try {
+      const res = await request(app).get('/');
+      const html = res.text;
+      const live = html.indexOf('>DB Live</span>');
+      const slots = html.indexOf('>DB Slots</span>');
+      const scorpio = html.indexOf('>Scorpio</span>');
+      expect(live).toBeGreaterThan(-1);
+      expect(slots).toBeGreaterThan(live);
+      expect(scorpio).toBeGreaterThan(slots);
+      expect(html).toContain('/?provider=db-live#allGames');
+    } finally {
+      await pool.query(`DELETE FROM games WHERE slug = ANY($1::text[])`, [seed.map((x) => x[1])]);
+      await clearCache();
+    }
   });
 });
 
