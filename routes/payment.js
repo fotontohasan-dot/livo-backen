@@ -683,6 +683,12 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
       `INSERT INTO payment_requests (user_id, type, method, amount, account_number, status) VALUES ($1, 'withdraw', $2, $3, $4, 'pending') RETURNING id`,
       [userId, method, amount, account_number]
     );
+    // লেজার: ব্যালেন্স কাটার সাথে একই transaction-এ ডেবিট সারি। বাতিল হলে withdraw_refund এর বিপরীতে মেলে।
+    // বর্ণনার "(#id)" ফরম্যাট scripts/backfillWithdrawLedger.js-এর সাথে মিল — বদলালে দুটোই বদলাতে হবে।
+    await client.query(
+      `INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, $2, 'withdraw_request', $3)`,
+      [userId, -amount, `উইথড্র রিকোয়েস্ট (#${created.rows[0].id})`]
+    );
 
     await client.query('COMMIT');
 
