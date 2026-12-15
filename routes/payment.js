@@ -685,7 +685,9 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
       check = await canWithdraw(userId, client);
     } catch (e) {
       console.error('turnover check error:', e.message);
-      return await reject(req.t('payment_turnover_check_failed'));
+      await client.query('ROLLBACK');
+      req.flash('error', req.t('payment_turnover_check_failed'));
+      return res.redirect('/payment/withdraw');
     }
     if (!check.allowed) {
       let msg = req.t('payment_turnover_incomplete_prefix');
