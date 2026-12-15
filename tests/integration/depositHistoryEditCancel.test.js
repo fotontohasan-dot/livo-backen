@@ -57,17 +57,24 @@ test('এডিট: TrxID, অ্যাকাউন্ট ও পরিমাণ
 });
 
 test('হিস্টোরি: তারিখ ফিল্টার কাজ করে, বোনাস ও বাকি টার্নওভার দেখায়, কার্সারে পরের পাতা', async () => {
-  const old = await dep({ at: new Date(Date.now() - 10 * 86400e3), trx: trx() });
+  const old = await dep({ at: new Date(Date.now() - 10 * 86400e3) });
+  const fresh = await dep();
   const recent = await dep({ status: 'approved' });
   await pool.query(
     `INSERT INTO deposit_turnovers (user_id, deposit_id, source, deposit_amount, bonus_amount, multiplier, required, sports_done, status)
      VALUES ($1,$2,'deposit',500,123,2,1500,500,'active')`, [userId, recent]);
-  const today = (await agent.get('/payment/history?type=deposit&quick=today').set('User-Agent', REALISTIC_UA)).text;
-  expect(today).toContain(`/payment/deposit/`);
-  expect(today).not.toMatch(new RegExp(`"#?${old}"`));
-  const all = (await agent.get('/payment/history?type=deposit').set('User-Agent', REALISTIC_UA)).text;
+  const page = async (qs) => (await agent.get('/payment/history?' + qs).set('User-Agent', REALISTIC_UA)).text;
+  const today = await page('type=deposit&quick=today');
+  expect(today).toContain(`/payment/deposit/${fresh}/edit`);
+  expect(today).not.toContain(`/payment/deposit/${old}/edit`);
+  const all = await page('type=deposit');
+  expect(all).toContain(`/payment/deposit/${old}/edit`);
   expect(all).toMatch(/১২৩|123/);
   expect(all).toMatch(/1,000|১,০০০/);
+  // কার্সার: before=<fresh> দিলে fresh ও তার পরেরগুলো নেই, পুরনোটা আছে
+  const next = await page(`type=deposit&before=${fresh}`);
+  expect(next).not.toContain(`/payment/deposit/${fresh}/edit`);
+  expect(next).toContain(`/payment/deposit/${old}/edit`);
 });
 
 test('দৈনিক ডিপোজিট সীমায় cancelled গোনা হয় না', async () => {

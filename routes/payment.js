@@ -759,8 +759,8 @@ router.get('/history', isAuth, async (req, res) => {
     const params = [req.session.user.id, HISTORY_PAGE + 1];
     const where = ['pr.user_id = $1'];
     if (type) { params.push(type); where.push(`pr.type = $${params.length}`); }
-    if (from) { params.push(businessTime.startOfDay(from)); where.push(`pr.created_at >= $${params.length}`); }
-    if (to) { params.push(businessTime.endOfDay(to)); where.push(`pr.created_at < $${params.length}`); }
+    if (from) { params.push(businessTime.startOfDay(from)); where.push(`pr.created_at >= $${params.length}::timestamptz`); }
+    if (to) { params.push(businessTime.endOfDay(to)); where.push(`pr.created_at < $${params.length}::timestamptz`); }
     if (Number.isSafeInteger(before) && before > 0) { params.push(before); where.push(`pr.id < $${params.length}`); }
     const result = await pool.query(
       `SELECT pr.*, dt.bonus_amount AS turnover_bonus, dt.required AS turnover_required,
@@ -852,7 +852,7 @@ router.post('/deposit/:id/edit', isAuth, requireIntParam('id', '/payment/history
     if (limit) {
       const todayDep = await client.query(
         `SELECT COALESCE(SUM(amount),0) AS total FROM payment_requests
-          WHERE user_id = $1 AND type = 'deposit' AND status IN ('pending', 'approved') AND created_at >= $2 AND id <> $3`,
+          WHERE user_id = $1 AND type = 'deposit' AND status IN ('pending', 'approved') AND created_at >= $2::timestamptz AND id <> $3`,
         [userId, businessTime.startOfDay(), id]
       );
       const already = Number(todayDep.rows[0].total);
