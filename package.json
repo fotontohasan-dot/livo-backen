@@ -78,7 +78,9 @@
     "qs": "^6.16.0",
     "fast-uri": "^4.1.4",
     "browserslist": "^4.28.7",
-    "unzipper": "^0.12.5"
+    "unzipper": "^0.12.5",
+    "minimatch": "^11.0.13",
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@babel/plugin-transform-export-namespace-from": "7.29.17",
