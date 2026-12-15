@@ -123,13 +123,13 @@ describe('bet / win', () => {
 });
 
 describe('cancel', () => {
-  test('refunds the referenced bet once; a second cancel id → ERR_TRANSACTION_ROLLED_BACK', async () => {
+  test('refunds the referenced bet once; a repeated or second cancel → ERR_TRANSACTION_ROLLED_BACK', async () => {
     const p = await makePlayer(100);
     const tx = tid();
     await bet(p.playerId, { amount: 30, tx });
     const c1 = tid();
     expect(await cancel(p.playerId, tx, { amount: 30, tx: c1 })).toEqual({ balance: 100, statusCode: 'OK' });
-    expect(await cancel(p.playerId, tx, { amount: 30, tx: c1 })).toEqual({ balance: 100, statusCode: 'OK' });
+    expect(await cancel(p.playerId, tx, { amount: 30, tx: c1 })).toEqual({ balance: 100, statusCode: 'ERR_TRANSACTION_ROLLED_BACK' });
     expect(await cancel(p.playerId, tx, { amount: 30 })).toEqual({ balance: 100, statusCode: 'ERR_TRANSACTION_ROLLED_BACK' });
     expect(await coins(p.id)).toBe(100);
   });
@@ -139,6 +139,37 @@ describe('cancel', () => {
     expect((await cancel(p.playerId, tx, { amount: 10 })).statusCode).toBe('ERR_TRANSACTION_DOES_NOT_EXIST');
     expect((await bet(p.playerId, { amount: 10, tx })).statusCode).toBe('ERR_UNKNOWN');
     expect(await coins(p.id)).toBe(100);
+  });
+});
+
+describe('Seamless Test (back office) cases', () => {
+  test('a win and a cancel may share one transactionId (as in the test samples)', async () => {
+    const p = await makePlayer(100.5);
+    const betTx = tid();
+    const shared = tid();
+    expect(await bet(p.playerId, { amount: 10, tx: betTx })).toEqual({ balance: 90.5, statusCode: 'OK' });
+    expect(await win(p.playerId, { amount: 100, tx: shared })).toEqual({ balance: 190.5, statusCode: 'OK' });
+    expect(await cancel(p.playerId, betTx, { amount: 10, tx: shared })).toEqual({ balance: 200.5, statusCode: 'OK' });
+    expect(await coins(p.id)).toBe(200.5);
+  });
+  test('a repeated bet answers with the balance of the first answer', async () => {
+    const p = await makePlayer(100.5);
+    const b = { command: 'bet', ...base(p.playerId, { amount: 10 }) };
+    expect(await post(b)).toEqual({ balance: 90.5, statusCode: 'OK' });
+    await win(p.playerId, { amount: 5 });
+    expect(await post(b)).toEqual({ balance: 90.5, statusCode: 'OK' });
+    expect(await coins(p.id)).toBe(95.5);
+  });
+  test('balance: blocked player → ERR_NOT_AUTHENTICATED (checked before currency)', async () => {
+    const p = await makePlayer(10);
+    await pool.query('UPDATE users SET is_banned = true WHERE id = $1', [p.id]);
+    expect((await post({ command: 'balance', playerId: p.playerId, currency: 'EUR', timestamp: 1 })).statusCode).toBe('ERR_NOT_AUTHENTICATED');
+  });
+  test('cancel: unknown referenceId → ERR_TRANSACTION_DOES_NOT_EXIST; bad signature → ERR_INTEGRITY_CHECK_FAILED', async () => {
+    const p = await makePlayer(10);
+    expect((await cancel(p.playerId, tid(), { amount: 1 })).statusCode).toBe('ERR_TRANSACTION_DOES_NOT_EXIST');
+    const b = { command: 'cancel', ...base(p.playerId, { amount: 1 }), referenceId: tid() };
+    expect((await post(b, { token: 'wrong' })).statusCode).toBe('ERR_INTEGRITY_CHECK_FAILED');
   });
 });
 
