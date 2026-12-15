@@ -25,18 +25,17 @@
 |---|---|---|
 | ০১ | উইথড্র পাসওয়ার্ড/পিন fail-closed | শেষ। ব্রাঞ্চ `fix/01-withdraw-auth`, কমিট `836c1ec`, মার্জ `5dc837f` |
 | ০২ | SSLCommerz /success-এ rejected না করা | শেষ। ব্রাঞ্চ `fix/02-sslcommerz`, কমিট `38ab8fa`, `c6bb377`, মার্জ `cc9c70d` |
-| ০৩ | উইথড্র লেজার ডেবিট ও ব্যাকফিল স্ক্রিপ্ট | বাকি |
-| ০৪ | উইথড্র লিমিট প্রয়োগ, FOR UPDATE লক, টার্নওভার গেট একই transaction-এ | বাকি |
-| ০৫ | কিউ idempotency (effect_log) | বাকি |
-| ০৬ | settled_at মাইগ্রেশন ও settlement/accumulator | বাকি |
-| ০৭ | ক্যাশব্যাক ও সাপ্তাহিক রিওয়ার্ড নতুন সূত্র | বাকি |
-| ০৮ | লাভ-লস সূত্র (Lay, ডেমো, তারিখ) | বাকি |
-| ০৯ | টার্নওভারের ফাঁক | বাকি |
-| ১০ | বেট হিস্টোরি | বাকি |
-| ১১ | ডিপোজিট হিস্টোরি | বাকি |
-| ১ক | Google-লগইন ইউজারের উইথড্র: পাসওয়ার্ড-ধাপ বাদ, উইথড্র পিন বাধ্যতামূলক | বাকি |
+| ০৩ | উইথড্র লেজার ডেবিট ও ব্যাকফিল স্ক্রিপ্ট | শেষ। `fix/03-withdraw-ledger`, মার্জ `7b924f7` |
+| ০৪ | উইথড্র লিমিট প্রয়োগ, FOR UPDATE লক, টার্নওভার গেট একই transaction-এ | শেষ। `fix/04-withdraw-limits`, মার্জ `1d73916` |
+| ০৫ | কিউ idempotency (effect_log) | শেষ। `fix/05-queue-idempotency`, মার্জ `0c3bf1d` |
+| ০৬ | settled_at মাইগ্রেশন ও settlement/accumulator | শেষ। `fix/06-settled-at`, মার্জ `a367efc` |
+| ০৭ | ক্যাশব্যাক ও সাপ্তাহিক রিওয়ার্ড নতুন সূত্র | শেষ। `fix/07-cashback-settled`, মার্জ `2f83e95` |
+| ০৮ | লাভ-লস সূত্র (Lay, ডেমো, তারিখ) | শেষ (শুধু প্রোফাইল)। `fix/08-profit-loss`, মার্জ `49a8c14` |
+| ০৯ | টার্নওভারের ফাঁক | শেষ (নিরাপদ অংশ)। `fix/09-turnover-gaps`, মার্জ `60f73aa` |
+| ১০ | বেট হিস্টোরি | শেষ। `fix/10-bet-history`, মার্জ `8530487` |
+| ১১ | ডিপোজিট হিস্টোরি + pending ডিপোজিট এডিট/বাতিল | শেষ। `fix/11-deposit-history`, মার্জ `2b5723e` |
+| ১ক | Google-লগইন ইউজারের উইথড্র: পাসওয়ার্ড-ধাপ বাদ, উইথড্র পিন বাধ্যতামূলক | শেষ। `fix/01a-google-withdraw`, মার্জ `61b8be8` |
 
-০৩ থেকে পরের ভাগগুলো অডিটে চিহ্নিত; বিবরণ পরের স্ক্রিপ্টে আসবে।
 
 ## ভাগ ০২-এর বিবরণ
 **যা করা হলো**
@@ -53,14 +52,51 @@
 - ব্যর্থ পেমেন্টে গেটওয়ে `tran_id` না পাঠালে `/success` ও `/ipn` সারিটা `pending` রাখে।
 - `scripts/listRejectedSslcommerzDeposits.sql`-এ অ্যাডমিনের বাতিল করা সারিও আসতে পারে; প্রতিটা গেটওয়ে প্যানেলে মেলাতে হবে।
 
-## মালিকের হাতে শেষে
-মাইগ্রেশন চালানো, ব্যাকফিল, `bank_cards.holder_name` পরিষ্কার, ক্ষতির SQL, পাসওয়ার্ড রিসেট, Render সেটিং — এই ধরনের কাজ এখানে জমা হবে।
+## ভাগ ১ক ও ০৩–১১-এর বিবরণ (একসাথে করা, প্রতিটি আলাদা fix/* ব্রাঞ্চ)
 
-(এখনো খালি)
+**১ক Google উইথড্র** — `users.password_unusable` (ডিফল্ট false); শুধু Google দিয়ে নতুন অ্যাকাউন্টে true, লিংক হওয়া লোকাল অ্যাকাউন্টে নয়। change-password, টোকেন রিসেট ও কোড রিসেট সফল হলে false। /withdraw-এ true হলে পাসওয়ার্ড-ধাপ বাদ, PIN বাধ্যতামূলক (না থাকলে `payment_pin_setup_required`); ফর্মে পাসওয়ার্ড ফিল্ড লুকানো। `POST /profile/withdraw-pin/create` পাসওয়ার্ড চায় না — বদল লাগেনি। `/withdraw-pin/reset` অ্যাকাউন্ট পাসওয়ার্ড চায় — ইচ্ছাকৃতভাবে বদলানো হয়নি (ইউজার আগে "পাসওয়ার্ড ভুলে গেছি" দিয়ে পাসওয়ার্ড সেট করবে)।
+
+**০৩ লেজার** — উইথড্র রিকোয়েস্টের একই transaction-এ `coin_transactions` (type `withdraw_request`, −পরিমাণ, বর্ণনা `উইথড্র রিকোয়েস্ট (#id)`)। দুই reject পথই `FOR UPDATE` + `status='pending'` গার্ডে একবার refund করে — ডাবল-রিফান্ড নেই। উইথড্র তৈরির অন্য কোনো পথ নেই (শুধু `routes/payment.js` POST /withdraw)। স্ক্রিপ্ট: `scripts/backfillWithdrawLedger.js` (ডিফল্ট dry-run, `--apply`, idempotent), `scripts/ledgerMismatch.sql`।
+
+**০৪ লিমিট ও race** — একটাই transaction: users FOR UPDATE → `max_withdraw_per_request` / `max_withdraw_per_day` (site_settings থেকে; না পেলে fail-closed) → দৈনিক যোগফল (আজকের pending+approved) → `canWithdraw(userId, client)` → ডেবিট → লেজার → রিকোয়েস্ট → COMMIT। সমান্তরাল উইথড্রের টেস্টে একটি প্রত্যাখ্যাত।
+
+**০৫ কিউ** — `effect_log (ref, step)` ও `services/effectOnce.js` `once()`। provider_wallet_effects-এ ref সবসময় (tx id, নইলে job id); প্রতিটি ধাপ once()। স্পোর্টস বেটের পরের ধাপ `sports_bet_effects` (ref `bet:<id>`): কিউ worker না থাকলে ইনলাইনে, ব্যর্থ হলে কিউতে। ভুল মন্তব্য ঠিক।
+
+**০৬** — `bets.settled_at TIMESTAMPTZ`; settleBet/voidBet-এ NOW()। accumulators-এ settled_at আগে থেকেই ছিল (TIMESTAMP, টাইপ বদলানো হয়নি)।
+
+**০৭ ক্যাশব্যাক** — স্পোর্টসের বাজি/জয় সেটেল হওয়া bets+accumulators থেকে (settled_at, ব্যবসায়িক দিন; Lay = liability; won = potential_payout, ফাঁকা হলে settlementCredit সূত্র; ডেমো ও void বাদ)। দৈনিক ও সাপ্তাহিক দুটোতেই। ক্যাসিনো/লাইভ daily_losses থেকে আগের মতো। হার/সীমা অপরিবর্তিত। মাসিক রিওয়ার্ড ছোঁয়া হয়নি।
+
+**০৮ লাভ-লস** — বিকল্প খ (সেটেল-ভিত্তিক) বেছে নেওয়া: লেজারে বোনাস/রিফান্ড/অন্য ধরন মিশে থাকে, সেটেল-ভিত্তিকে প্রতিটি বাজির ফল সরাসরি। `services/betStats.js`, /profile/stats ও স্ট্যাটস মোডাল। **routes/admin.js (~1716, ~2058)-এ একই ভুল আছে**: Lay-এ stake গোনে (liability নয়), ডেমো বাদ দেয় না, তারিখ created_at, অ্যাকুমুলেটর নেই। (~1887 API-usage, লাভ-লস নয়।) অনুমতি ছাড়া বদলানো হয়নি।
+
+**০৯ টার্নওভার (নিরাপদ অংশ)** — (ক) `addTurnover` opts.placedAt; বেটের পরে তৈরি এন্ট্রি বাদ (settlement ও accumulator থেকে পাঠানো)। (খ) getTurnoverStatus পড়ার সময় আর কাটে না; মেয়াদোত্তীর্ণ এন্ট্রি শুধু তালিকা থেকে বাদ। কাটা হয় ক্রনে (`turnover_expire`, ১০ মিনিট পরপর, `expireAllDue`) ও উইথড্র গেটে (লকের ভেতরে) একবার। (গ) payment.js-এর «Deposit×1» মন্তব্য ঠিক (আসলে ×২ ডিফল্ট); matches.js-এর «একই transaction-এ টার্নওভার» মন্তব্য ০৫-এ ঠিক। HANDOVER.md-এর রেফারেল লাইন ছোঁয়া হয়নি (সিদ্ধান্ত ৬)।
+
+**১০ বেট হিস্টোরি** — `/matches/api/my-bets`-এ অ্যাকুমুলেটর (type `acca`, legs সহ) মার্জ, (created_at, kind, id) কার্সার (পুরনো সংখ্যা-before চলে), কাউন্টে `acca` ও `other`, `services/betStatus.js` শেয়ার্ড, `?demo=0|1`, Lay-এর ফাঁকা payout-এ calcPotentialPayout/settlementCredit।
+
+**১১ ডিপোজিট হিস্টোরি** — `/payment/history`-এ quick/from/to আগে ব্যবহারই হতো না (নিশ্চিত); এখন প্রয়োগ হয়, `?before=<id>` কার্সার, deposit_turnovers থেকে বোনাস ও বাকি টার্নওভার। দৈনিক ডিপোজিট সীমা `status IN ('pending','approved')`। **হিস্টোরির এডিট/ক্যান্সেল বোতামের রুটই ছিল না** (আর ফর্মে CSRF ছিল না) — এখন `GET/POST /payment/deposit/:id/edit` (TrxID, অ্যাকাউন্ট, পরিমাণ; নতুন ডিপোজিটের একই যাচাই) ও `POST /payment/deposit/:id/cancel` (status `cancelled`; payment_requests_status_valid-এ যোগ)।
+
+**টেস্ট (সব ভাগ)** — প্রতিটি ভাগের নতুন টেস্ট নতুন কোডে পাস, পুরনো কোডে ফেল (১ক: ৭, ০৩: ২, ০৪: ৩, ০৫: ৪, ০৬: ৩, ০৭: ৪, ০৯: ৩, ১০: ২, ১১: ৪ ফেল)। পুরো স্যুট: নতুন ফেল ০। পরিবর্তিত পুরনো টেস্ট: withdrawVerifyFailClosed (transaction-এ পৌঁছানো যাচাই), myBetsPage (কাউন্টে acca/other), cashbackBdDay/cashbackDuplicateClaim/rewardModalPart2Routes (daily_losses-এর স্পোর্টস সারির বদলে casino), paymentIntegrity/financialLedgerIntegrity (`cancelled`, `reversed`)।
+
+**জানা সীমাবদ্ধতা**
+- `once()`: ধাপ শুরু হয়ে প্রসেস মরে গেলে সেই ধাপ আর চলে না (দুবারের চেয়ে নিরাপদ)।
+- PROCESS_ROLE=web হলে কিউ worker নেই: provider_wallet_effects জব জমে থাকে (আগে থেকেই); স্পোর্টস ইফেক্ট ইনলাইনে চলে।
+- settled_at মাইগ্রেশনের আগে সেটেল হওয়া বেটে NULL: ক্যাশব্যাক/সাপ্তাহিকে আসে না, লাভ-লসে created_at দিয়ে।
+- লোকাল টেস্ট DB-র TimeZone UTC না হলে BD-দিনের অনেক টেস্ট ও বাস্তব-সময়ের হুইল/রিওয়ার্ড টেস্ট সময়ভেদে ফেল করে (বেসলাইনেও একই)।
+
+## মালিকের হাতে শেষে
+ক্রমানুসারে:
+1. রিপো **private** রাখুন যতক্ষণ সব শেষ না হয় (এই ফাইলে অমীমাংসিত দুর্বলতা আছে)।
+2. ডাটাবেস ব্যাকআপ নিন।
+3. মাইগ্রেশন: `migrations.js` বুটে নিজে চলে (users.password_unusable, effect_log, bets.settled_at, payment_requests_status_valid-এ 'cancelled')। ডিপ্লয় বা `node scripts/migrate.js`।
+4. উইথড্র লেজার ব্যাকফিল: `node scripts/backfillWithdrawLedger.js` (dry-run) → সংখ্যা দেখে `--apply` → `scripts/ledgerMismatch.sql` চালিয়ে বাকি অমিল দেখুন।
+5. ক্ষতির SQL (§৩.২) ও `scripts/listRejectedSslcommerzDeposits.sql` — প্রতিটি সারি গেটওয়ে প্যানেলে মেলান (অ্যাডমিনের বাতিল করা সারিও আসে)।
+6. `bank_cards.holder_name`: `node scripts/cleanupBankCardHolderName.js` (dry-run, শুধু সংখ্যা) → `--apply` (ব্যাকআপ টেবিল, NULL, আক্রান্তদের must_reset_password ও সেশন বাতিল)। Redis সেশন থাকলে REDIS_URL সেট রেখে চালান।
+7. Render: `PROCESS_ROLE=all` (বা আলাদা worker সার্ভিস) — নইলে কিউ ও ক্রন (`turnover_expire` সহ) চলে না।
+8. টেস্ট: লোকাল Postgres (TimeZone=UTC) + `.env.test`, `npm test` (~২০ মিনিট)।
+9. শেষে PR: `audit-integration` → `main` (নিজে মার্জ করবেন)।
 
 ## পরের চ্যাটের জন্য নোট
 - মুক্ত প্রশ্ন ও জানা সমস্যা এখানে লেখো।
-- সিদ্ধান্ত বাকি: reconcile জব `NOT_FOUND`/`UNATTEMPTED`-এ বাতিল করে (`services/gatewayReconcile.js`)।
+- সিদ্ধান্ত বাকি: (১) reconcile জব `NOT_FOUND`/`UNATTEMPTED`-এ বাতিল করে (`services/gatewayReconcile.js`) — pending রাখব? (২) আগে বেশি দেওয়া স্পোর্টস ক্যাশব্যাক ফেরত/সমন্বয় নাকি লেখা-বাদ। (৩) Back+Lay হেজিং টার্নওভারে। (৪) Lay-এর টার্নওভার liability নাকি stake (এখন settlement.js refundAmount)। (৫) ক্যাশ-আউট আসছে কিনা। (৬) রেফারেল গুণক (HANDOVER.md sports:3, casino:0) সিদ্ধান্ত নাকি অনুমান। (৭) routes/admin.js-এর লাভ-লস ঠিক করার অনুমতি। (৮) VIP `withdrawal_limit` উইথড্রে প্রয়োগ হবে কিনা (এখন হয় না; শুধু site_settings সীমা)।
 - ভাগ ০২-এর বাইরে রাখা: `/fail` ও `/cancel`, ৭ দিনের পুরনো `pending`, অ্যাডমিন approve, দৈনিক ডিপোজিট সীমায় `pending` গণনা।
 - পুরো টেস্ট স্যুটে 78 টা টেস্ট আগে থেকেই ফেল করে (Redis সার্ভার ছাড়া চালানো রানে, main `37f8bb58`)। Redis-ই কারণ কিনা যাচাই হয়নি।
 - পুরো স্যুটে প্রায় ২০ মিনিট লাগে। চালাতে লোকাল PostgreSQL লাগে (`.env.test`)।
