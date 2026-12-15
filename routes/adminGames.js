@@ -585,6 +585,7 @@ router.post('/thumbnails/bulk', rbac.requirePermission('games_manage'), (req, re
         if (img.error) { results.push({ file, status: 'too_big' }); continue; }
         const type = imageType(img.buffer);
         if (!type) { results.push({ file, status: 'not_image' }); continue; }
+        if (await require('../services/securityShield').rejectMaliciousUpload(req, img.buffer)) { results.push({ file, status: 'not_image' }); continue; }
         const { game, reason } = matchGame(img.name, games);
         if (!game) { results.push({ file, status: reason === 'ambiguous' ? 'ambiguous' : 'unmatched' }); continue; }
         if (!byGame.has(game.id)) byGame.set(game.id, { game, list: [] });
@@ -635,6 +636,7 @@ router.post('/:id/thumbnail', rbac.requirePermission('games_manage'), (req, res,
     if (!req.file) return res.status(400).json({ error: req.t('admin_popup_err_no_file') });
     const type = imageType(req.file.buffer);
     if (!type) return res.status(400).json({ error: req.t('admin_popup_err_not_image') });
+    if (await require('../services/securityShield').rejectMaliciousUpload(req, req.file.buffer)) return res.status(400).json({ error: req.t('admin_popup_err_not_image') });
     const mediaStore = require('../services/mediaStore');
     if (!mediaStore.isOwnStore()) return res.status(503).json({ error: req.t('adg_thumb_no_storage') });
     const game = await pool.query('SELECT id, name FROM games WHERE id = $1', [id]);

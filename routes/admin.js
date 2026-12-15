@@ -318,6 +318,11 @@ router.post('/login', adminLoginLimiter, async (req, res) => {
         action: 'ADMIN_LOGIN_FAILED', category: 'auth', status: 'failure', riskLevel: 'high',
         details: { reason: 'invalid_credentials' }
       });
+      // ৪ বার ভুল (১০ মিনিটে) → IP ব্লক + Telegram (services/securityShield.js)
+      await require('../services/securityShield').report(req, {
+        reason: 'অ্যাডমিন প্যানেলে ভুল পাসওয়ার্ড দিয়ে বারবার ঢোকার চেষ্টা', severity: 'medium',
+        detail: `identifier=${String(username || '').slice(0, 2)}***`
+      });
       return res.render('admin/login', { error: req.t('admin_login_invalid_credentials') });
     }
 
@@ -458,6 +463,9 @@ router.post('/login/2fa', strict2FALimiter, async (req, res) => {
         action: 'ADMIN_2FA_FAILED', category: 'auth', status: 'failure',
         riskLevel: failReason === 'totp_replay' ? 'critical' : 'high',
         details: { reason: failReason, attempt: req.session.twoFAAttempts }
+      });
+      await require('../services/securityShield').report(req, {
+        reason: 'অ্যাডমিন 2FA কোড বারবার ভুল', severity: 'medium', detail: `admin=${admin.username}`
       });
       if (req.session.twoFAAttempts >= 5) {
         req.session.pending2FA = null;
@@ -5977,6 +5985,7 @@ router.post('/popups/upload', rbac.requirePermission('settings_edit'), popupUplo
   try {
     if (!req.file) return res.status(400).json({ error: req.t('admin_popup_err_no_file') });
     if (!detectImageType(req.file.buffer)) return res.status(400).json({ error: req.t('admin_popup_err_not_image') });
+    if (await require('../services/securityShield').rejectMaliciousUpload(req, req.file.buffer)) return res.status(400).json({ error: req.t('admin_popup_err_not_image') });
     const mediaStore = require('../services/mediaStore');
     if (!mediaStore.isConfigured()) {
       return res.status(503).json({ error: req.t('admin_popup_err_no_cloudinary') });
