@@ -84,12 +84,21 @@ async function providerMap(provider) {
   return entry;
 }
 
+/** প্রোভাইডার http:// বা //host দিলে https করা — CSP (img-src https:) ও mixed-content শুধু https দেখায়। শুধু ডিসপ্লে, কিছু সংরক্ষণ হয় না। */
+function secureUrl(u) {
+  if (typeof u !== 'string') return u;
+  if (/^http:\/\//i.test(u)) return 'https://' + u.slice(7);
+  if (/^\/\/[^/]/.test(u)) return 'https:' + u;
+  return u;
+}
+
 /** কার্ডের তালিকায় ছবি বসায়: মিলে যাওয়া ছবি, না হলে (ছবি নেই বা বাইরের লিংক) প্রোভাইডারের সাধারণ ছবি। */
 async function withThumbs(games) {
   try {
     const provs = [...new Set(games.map((g) => g.provider).filter((p) => load()[p]))];
     const maps = new Map(await Promise.all(provs.map(async (p) => [p, await providerMap(p)])));
-    return games.map((g) => {
+    return games.map((g0) => {
+      const g = g0 && g0.thumbnail_url ? { ...g0, thumbnail_url: secureUrl(g0.thumbnail_url) } : g0;
       const m = maps.get(g.provider);
       if (!m) return g;
       const u = m.pick.get(g.id) || ((!g.thumbnail_url || !g.thumbnail_url.startsWith('/')) ? m.def : null);
@@ -97,8 +106,9 @@ async function withThumbs(games) {
     });
   } catch (e) {
     console.error('[staticThumbs] overlay ব্যর্থ:', e.message);
-    return games;
+    return games.map((g) => (g && g.thumbnail_url ? { ...g, thumbnail_url: secureUrl(g.thumbnail_url) } : g));
   }
 }
 
 module.exports.withThumbs = withThumbs;
+module.exports.secureUrl = secureUrl;

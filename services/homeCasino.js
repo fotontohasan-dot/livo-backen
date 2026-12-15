@@ -211,7 +211,14 @@ async function getGrid(f) {
   if (f.category) { params.push(f.category); where.push(`category = $${params.length}`); }
   if (f.provider) { params.push(f.provider); where.push(`provider = $${params.length}`); }
   if (f.letter) { params.push(f.letter); where.push(`UPPER(LEFT(LTRIM(name), 1)) = $${params.length}`); }
-  if (f.q) { params.push(`%${escapeLike(f.q)}%`); where.push(`name ILIKE $${params.length} ESCAPE '\\'`); }
+  if (f.q) {
+    params.push(`%${escapeLike(f.q)}%`);
+    const byLike = `name ILIKE $${params.length} ESCAPE '\\'`;
+    // ইংরেজি/বাংলা নামে সার্চ করলেও প্রোভাইডারের (চীনা) নামের গেমটা মেলে
+    const zh = require('./gameNameLocale').providerNamesMatching(f.q);
+    if (zh.length) { params.push(zh); where.push(`(${byLike} OR name = ANY($${params.length}::text[]))`); }
+    else where.push(byLike);
+  }
   const offset = (f.page - 1) * GRID_PAGE_SIZE;
   // গরম: সবচেয়ে বেশি খেলা আগে; বাকিগুলো A-Z (একই URL = একই ফল)
   const hot = f.tab === 'hot';
@@ -248,14 +255,15 @@ async function getProviderRows() {
 }
 
 /** সাসপেন্ড থাকা প্রোভাইডারের গেমে suspended=true (ফেইল-ওপেন: ত্রুটিতে সবই চালু, লবির মতোই)। */
-async function markSuspended(lists) {
+async function markSuspended(lists, lang) {
   const down = await autoSuspend.suspendedCasinoProviders().catch(() => new Set());
   const mark = (arr) => arr.map((g) => ({ ...g, suspended: down.has(g.provider) }));
   const { withThumbs } = require('./staticGameThumbs');
-  return Promise.all(lists.map((l) => withThumbs(mark(l))));
+  const { localizeGames } = require('./gameNameLocale');
+  return Promise.all(lists.map(async (l) => localizeGames(await withThumbs(mark(l)), lang)));
 }
 
-async function getHomeCasino(query) {
+async function getHomeCasino(query, lang) {
   const filters = parseFilters(query);
   const filtered = hasActiveFilter(filters);
   const [facets, brands, banners, grid, rows, provRows] = await Promise.all([
@@ -269,14 +277,14 @@ async function getHomeCasino(query) {
   let popular = []; let fresh = []; let rowsByCat = []; let providerRows = [];
   let gridGames;
   if (rows) {
-    const [p, n, g, ...cats] = await markSuspended([rows.popular, rows.fresh, grid.games, ...rows.byCat.map(([, list]) => list)]);
+    const [p, n, g, ...cats] = await markSuspended([rows.popular, rows.fresh, grid.games, ...rows.byCat.map(([, list]) => list)], lang);
     popular = p; fresh = n; gridGames = g;
     rowsByCat = rows.byCat.map(([tab], i) => ({ name: tab, key: tab, tab, games: cats[i] }));
     rowsByCat.sort((a, b) => TABS.indexOf(a.tab) - TABS.indexOf(b.tab));
-    const provLists = await markSuspended(provRows.map((row) => row.games));
+    const provLists = await markSuspended(provRows.map((row) => row.games), lang);
     providerRows = provRows.map((row, i) => ({ provider: row.provider, label: row.label, games: provLists[i] }));
   } else {
-    [gridGames] = await markSuspended([grid.games]);
+    [gridGames] = await markSuspended([grid.games], lang);
   }
   // "লাইভ ক্যাসিনো" ন্যাভ-লিংক: DB-তে থাকা live-জাতীয় ক্যাটাগরিতে (না থাকলে ক্যাসিনো সেকশনে)
   const liveCat = facets.categories.find((c) => c.key === 'live');
