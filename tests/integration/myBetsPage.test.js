@@ -1,3 +1,6 @@
+// এই ফাইল ইচ্ছা করে injection পে-লোড পাঠিয়ে রুট-স্তরের সুরক্ষা যাচাই করে; সামনের ফায়ারওয়ালের URL-স্ক্যান
+// (services/securityShield.js, নিজস্ব টেস্ট আছে) এগুলো আগেই আটকাত, তাই এখানে বন্ধ।
+process.env.FIREWALL_URL_SCAN = 'false';
 // My Bets page + GET /matches/api/my-bets (tabs, counts, pagination, ownership) against the real DB,
 // using the real bet-placement route and the real settlement service (no mocked money logic).
 const request = require('supertest');

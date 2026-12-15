@@ -20,6 +20,7 @@
 // ---------------------------------------------------------------------------
 
 const cache = require('../services/cache');
+const shield = require('../services/securityShield');
 
 // ডটফাইল/ডট-ডিরেক্টরি (/.well-known বাদে) — .env, .git, .aws, .ssh, .vscode, .DS_Store …
 const DOTFILE_RE = /(^|\/)\.(?!well-known(\/|$))[^/]+/i;
@@ -70,6 +71,8 @@ function createEdgeFirewall(opts = {}) {
   const strikeWindowSec = opts.strikeWindowSec || 10 * 60;
   const banSec = opts.banSec || Number(process.env.FIREWALL_BAN_SECONDS) || 30 * 60;
   const onBan = opts.onBan || defaultOnBan;
+  // প্রতি রিকোয়েস্টে পড়া হয়: FIREWALL_URL_SCAN=false দিলে URL-স্ক্যান বন্ধ (রুট-স্তরের টেস্টে কাজে লাগে)
+  const scanUrl = () => (opts.scanUrl !== undefined ? opts.scanUrl : process.env.FIREWALL_URL_SCAN !== 'false');
   const prefix = opts.prefix || 'fw:';
 
   // Redis না থাকলে in-memory fallback (প্রতি ইনস্ট্যান্স)
@@ -124,9 +127,20 @@ function createEdgeFirewall(opts = {}) {
     const ip = req.ip || (req.socket && req.socket.remoteAddress) || 'unknown';
     const pathOnly = String(req.path || '/');
 
-    if (banEnabled && !NEVER_BAN_RE.test(pathOnly) && await isBanned(ip)) {
+    const neverBan = NEVER_BAN_RE.test(pathOnly);
+    if (banEnabled && !neverBan && (shield.isBlocked(ip) || await isBanned(ip))) {
       res.set('Connection', 'close');
       return res.status(403).end();
+    }
+
+    // URL/query-তে SQL injection, XSS, কমান্ড/কোড ইনজেকশন, log4shell ইত্যাদি (services/securityShield.js)
+    if (scanUrl() && !neverBan) {
+      const attack = shield.classifyUrl(req);
+      if (attack) {
+        const r = await shield.report(req, { reason: `URL-এ আক্রমণ (${attack.reason})`, severity: attack.severity, detail: String(req.originalUrl || '').slice(0, 150) });
+        if (r.banned) res.set('Connection', 'close');
+        return res.status(r.banned ? 403 : 404).end();
+      }
     }
 
     const reason = classifyProbe(req);
@@ -141,26 +155,9 @@ function createEdgeFirewall(opts = {}) {
   };
 }
 
-async function defaultOnBan({ ip, reason, path, banSec, req }) {
-  console.warn(`🛡️ firewall: banned ${ip} for ${banSec}s (last probe: ${reason})`);
-  try {
-    const { logEvent } = require('../services/auditLog');
-    await logEvent({
-      req, actorType: 'system', actorUsername: 'firewall', action: 'FIREWALL_IP_BANNED',
-      category: 'security', status: 'success', riskLevel: 'high',
-      details: { ip, reason, path, banSeconds: banSec }
-    });
-  } catch (e) { /* অডিট ঐচ্ছিক */ }
-  try {
-    const { notifyTelegram } = require('../services/telegramNotify');
-    const { escapeHtml } = require('../services/telegramApi');
-    await notifyTelegram(
-      `🛡️ <b>ফায়ারওয়াল: সন্দেহজনক IP ব্লক করা হয়েছে</b>\nIP: <code>${escapeHtml(ip)}</code>\n` +
-      `কারণ: সাইটের গোপন ফাইল/সোর্স খোঁজার চেষ্টা (${escapeHtml(reason)})\nশেষ পাথ: <code>${escapeHtml(path)}</code>\n` +
-      `ব্লকের মেয়াদ: ${Math.round(banSec / 60)} মিনিট`,
-      { category: 'security', disablePreview: true }
-    );
-  } catch (e) { /* Telegram ঐচ্ছিক */ }
+// ব্লক ডাটাবেসে রাখা, মেয়াদ বাড়ানো, অডিট লগ আর Telegram — সব services/securityShield.js করে
+async function defaultOnBan({ reason, req }) {
+  await shield.ban(req, { reason: `সাইটের গোপন ফাইল/সোর্স খোঁজার চেষ্টা (${reason})`, severity: 'high' });
 }
 
-module.exports = { createEdgeFirewall, classifyProbe };
+module.exports = { createEdgeFirewall, classifyProbe, NEVER_BAN_RE };

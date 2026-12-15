@@ -1,3 +1,6 @@
+// এই ফাইল ইচ্ছা করে injection পে-লোড পাঠিয়ে রুট-স্তরের সুরক্ষা যাচাই করে; সামনের ফায়ারওয়ালের URL-স্ক্যান
+// (services/securityShield.js, নিজস্ব টেস্ট আছে) এগুলো আগেই আটকাত, তাই এখানে বন্ধ।
+process.env.FIREWALL_URL_SCAN = 'false';
 // ==================== ক্লিক→সাইন-আপ→ডিপোজিট ফানেল (আসল Postgres) ====================
 const { freshRequest, getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('./helpers/app');
 const { pool } = require('../db');
