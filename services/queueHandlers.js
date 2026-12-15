@@ -108,14 +108,17 @@ queue.registerHandler('fraud_scan', async (payload) => {
 // রিট্রাই নেই, কোনো দৃশ্যমানতা নেই)। কিউতে আনায় দুটোই ঠিক হলো — রেসপন্স আর
 // ব্লক হয় না, আর ব্যর্থ হলে queue নিজেই রিট্রাই করে ও DLQ-তে দেখা যায়।
 //
-// গুরুত্বপূর্ণ: এখানে কখনো ব্যালেন্স বদলানো হয় না। ব্যালেন্স মিউটেশনের
-// একমাত্র পথ services/wallet/index.js, এবং সেটা ইতিমধ্যেই commit হয়ে গেছে।
-// এই জব শুধু গৌণ হিসাব (turnover, cashback, VIP, mission, loyalty, badge)।
-// তাই জব ব্যর্থ বা রিট্রাই হলেও টাকার অঙ্কে কোনো প্রভাব পড়ে না।
-queue.registerHandler('provider_wallet_effects', async (payload) => {
+// এখানে users.coins বদলানো হয় না (ব্যালেন্সের একমাত্র পথ services/wallet/index.js, যা আগেই commit)।
+// কিন্তু ক্যাশব্যাক, কমিশন, পয়েন্ট ইত্যাদি পরে টাকায় রূপ নেয়, আর টার্নওভার উইথড্র লক খোলে —
+// তাই দুবার গুনলে টাকার হিসাবে প্রভাব পড়ে। প্রতিটি ধাপ effect_log দিয়ে ঠিক একবার
+// (services/effectOnce.js); ref = প্রোভাইডার tx id, না থাকলে job id (রিট্রাইয়ে একই থাকে)।
+queue.registerHandler('provider_wallet_effects', async (payload, job) => {
   const { kind, userId, gameId, amount, provider, providerTxId } = payload;
   if (!userId || !Number.isFinite(Number(amount))) return;
   const amt = Number(amount);
+  const ref = providerTxId ? `pwe:${kind}:${provider || 'p'}:${providerTxId}` : `job:${job && job.id}`;
+  if (!providerTxId && !(job && job.id)) throw new Error('provider_wallet_effects: ref বানানো গেল না (tx id ও job id নেই)');
+  const { once } = require('./effectOnce');
 
   // cashback-এর ক্যাটাগরি (casino বনাম live) আগে একটা হার্ডকোড স্লাগ-তালিকা
   // থেকে ঠিক হতো। এখন games টেবিলের category-ই একমাত্র উৎস — যেটা প্রোভাইডার
@@ -139,23 +142,50 @@ queue.registerHandler('provider_wallet_effects', async (payload) => {
   const { checkBadges } = require('./badges');
 
   if (kind === 'bet') {
-    // Turnover V2: Casino বেট জিতুক-হারুক গোনা হয়; tx id থাকলে কিউ-রিট্রাইয়ে দুবার গোনা হয় না।
-    await addTurnover(userId, 'casino', amt, providerTxId ? { ref: `casino:${provider || 'p'}:${providerTxId}` } : {});
-    await addBet(userId, amt, category);
-    await addVipTurnover(userId, amt);
+    // Turnover V2: Casino বেট জিতুক-হারুক গোনা হয়; addTurnover-এর নিজস্ব ref-গার্ডও থাকল।
+    const turnoverRef = providerTxId ? `casino:${provider || 'p'}:${providerTxId}` : `casino:${ref}`;
+    await once(ref, 'turnover', () => addTurnover(userId, 'casino', amt, { ref: turnoverRef }));
+    await once(ref, 'cashback', () => addBet(userId, amt, category));
+    await once(ref, 'vip', () => addVipTurnover(userId, amt));
     // DB Live (provider 'live'): referrals are paid ONLY by the 0.8% deposit-loss rule
     // (services/referralRewards.js), never per bet.
-    if (provider !== 'live') await distributeCommission(userId, amt);
-    await updateMissionProgress(userId, amt);
-    await addPoints(userId, amt);
+    if (provider !== 'live') await once(ref, 'commission', () => distributeCommission(userId, amt));
+    await once(ref, 'mission', () => updateMissionProgress(userId, amt));
+    await once(ref, 'points', () => addPoints(userId, amt));
   } else if (kind === 'win') {
-    if (amt > 0) await addWin(userId, amt, category);
-    await recordGameResult(userId, amt > 0, amt);
-    await checkBadges(userId);
+    if (amt > 0) await once(ref, 'cashback_win', () => addWin(userId, amt, category));
+    await once(ref, 'streak', () => recordGameResult(userId, amt > 0, amt));
+    await once(ref, 'badges', () => checkBadges(userId));
   } else {
     throw new Error(`অজানা provider_wallet_effects kind: "${kind}"`);
   }
 });
+
+// ==================== SPORTS BET EFFECTS ====================
+// স্পোর্টস বেট COMMIT-এর পরের গৌণ হিসাব। আগে fire-and-forget ছিল — প্রসেস মরলে হারাত।
+// এখন কিউতে, ref = bet:<id>, প্রতিটি ধাপ ঠিক একবার। হার/অঙ্ক অপরিবর্তিত।
+async function runSportsBetEffects(payload) {
+  const { betId, userId, risk } = payload;
+  if (!betId || !userId || !Number.isFinite(Number(risk))) throw new Error('sports_bet_effects: betId/userId/risk নেই');
+  const amt = Number(risk);
+  const ref = `bet:${betId}`;
+  const { once } = require('./effectOnce');
+  const { updateDailyTurnover } = require('./dailyReward');
+  const { distributeCommission } = require('./referral');
+  const { addBet } = require('./cashback');
+  const { addVipTurnover } = require('./vip');
+  const { updateMissionProgress } = require('./missions');
+  const { addPoints } = require('./loyalty');
+  const { checkBadges } = require('./badges');
+  await once(ref, 'daily_turnover', () => updateDailyTurnover(userId, amt));
+  await once(ref, 'commission', () => distributeCommission(userId, amt));
+  await once(ref, 'cashback', () => addBet(userId, amt, 'sports'));
+  await once(ref, 'vip', () => addVipTurnover(userId, amt));
+  await once(ref, 'mission', () => updateMissionProgress(userId, amt));
+  await once(ref, 'points', () => addPoints(userId, amt));
+  await once(ref, 'badges', () => checkBadges(userId));
+}
+queue.registerHandler('sports_bet_effects', (payload) => runSportsBetEffects(payload));
 
 // ==================== TICKET ISSUE (PHASE 4) ====================
 // পেমেন্ট সফল হওয়ার পর টিকেট তৈরি, QR জেনারেশন ও Cloudinary আপলোড।
@@ -190,4 +220,5 @@ queue.registerHandler('ticket_issue', async (payload) => {
   }
 });
 
-module.exports = {}; // require করলেই উপরের registerHandler কলগুলো চলে — কোনো এক্সপোর্ট লাগে না
+// require করলেই উপরের registerHandler কলগুলো চলে। runSportsBetEffects: কিউ worker না থাকলে ইনলাইনে চালাতে।
+module.exports = { runSportsBetEffects };

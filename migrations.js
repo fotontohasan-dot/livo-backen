@@ -1676,6 +1676,9 @@ async function applyMigrations(pool) {
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMP;`);
     // বাধ্যতামূলক পাসওয়ার্ড রিসেট ফ্ল্যাগ (scripts/cleanupBankCardHolderName.js বসায়; পাসওয়ার্ড বদলালে মুছে যায়)।
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS must_reset_password BOOLEAN NOT NULL DEFAULT false;`);
+    // কিউ পার্শ্ব-প্রতিক্রিয়া ঠিক একবার (services/effectOnce.js)
+    await pool.query(`CREATE TABLE IF NOT EXISTS effect_log (
+      ref TEXT NOT NULL, step TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (ref, step))`);
     // শুধু Google দিয়ে তৈরি অ্যাকাউন্টের পাসওয়ার্ড র‍্যান্ডম, ইউজার জানে না → উইথড্রে পাসওয়ার্ড-ধাপ বাদ, PIN বাধ্যতামূলক।
     // ইউজার নিজে পাসওয়ার্ড সেট/রিসেট করলে false হয়।
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS password_unusable BOOLEAN NOT NULL DEFAULT false;`);
