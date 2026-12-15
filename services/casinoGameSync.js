@@ -120,6 +120,7 @@ async function syncProvider(adapter) {
       [logId, added, updated, removed]
     );
     console.log(`✅ [casinoSync] ${adapter.name}: +${added} নতুন, ${updated} হালনাগাদ, ${removed} নিষ্ক্রিয়`);
+    await require('./staticGameThumbs').applyStaticThumbs(adapter.name);
     return { provider: adapter.name, status: 'success', added, updated, removed };
   } catch (err) {
     await pool.query(
@@ -213,6 +214,7 @@ function selfHealSoon(now = Date.now()) {
 /** বুট-টাইম sync (পুরোনো নাম রাখা হয়েছে) — এখন syncMissingProviders()। */
 async function syncNewProvidersOnBoot() {
   await syncMissingProviders();
+  await require('./staticGameThumbs').applyStaticThumbs();
 }
 
 /** অ্যাডমিন প্যানেলের জন্য শেষ কয়েকটা sync-এর ফলাফল। */
