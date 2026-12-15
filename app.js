@@ -278,7 +278,9 @@ const cspDirectives = {
   ],
   styleSrcAttr: ["'unsafe-inline'"],
   fontSrc: ["'self'", "https://fonts.gstatic.com", "https://cdnjs.cloudflare.com", "data:"],
-  imgSrc: ["'self'", "data:", "blob:", "https://res.cloudinary.com", "https://i.pravatar.cc", "https://img.icons8.com"],
+  // https: — প্রোভাইডারের গেম-ছবি (যেমন Scorpio-র gameImage) ব্রাউজার সরাসরি প্রোভাইডার থেকে আনে;
+  // আমাদের সার্ভারে কোনো চাপ নেই, ডাটাবেসেও কিছু জমা হয় না। শুধু ছবি — script/style আগের মতোই কড়া।
+  imgSrc: ["'self'", "data:", "blob:", "https:"],
   mediaSrc: ["'self'", "https://res.cloudinary.com"],
   connectSrc: ["'self'", "wss:", "ws:"],
   frameSrc: ["'self'"],
