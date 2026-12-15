@@ -269,7 +269,7 @@ describe('A-Z User Journey', () => {
     const before = Number((await pool.query('SELECT coins FROM users WHERE id=$1', [userId])).rows[0].coins);
     const csrf = await csrfFor(agent, '/payment/withdraw');
     const res = await agent.post('/payment/withdraw').type('form').send({
-      method: 'bkash', account_number: '01700000000', amount: '500', withdraw_pin: '135790', _csrf: csrf
+      method: 'bkash', account_number: '01700000000', amount: '500', password, withdraw_pin: '135790', _csrf: csrf
     });
     expect(res.status).toBe(302);
     const w = await pool.query(`SELECT * FROM payment_requests WHERE user_id=$1 AND type='withdraw' ORDER BY id DESC LIMIT 1`, [userId]);

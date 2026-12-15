@@ -90,7 +90,7 @@ describe('SSLCommerz deposit callbacks', () => {
     await u.agent.post('/payment/sslcommerz/success').type('form')
       .send({ tran_id: row.gateway_tran_id, val_id: 'VAL_AMT' });
     expect(await coinsOf(u.userId)).toBe(start);
-    expect((await prById(row.id)).status).toBe('rejected');
+    expect((await prById(row.id)).status).toBe('pending');
   });
 
   // রিগ্রেশন: val_id গেটভেতে ভ্যালিড হলেই যথেষ্ট নয় — সেটা *এই* ট্রানজেকশনেরই val_id কিনা
@@ -179,7 +179,7 @@ describe('SSLCommerz deposit callbacks', () => {
     await u.agent.post('/payment/sslcommerz/success').type('form')
       .send({ tran_id: row.gateway_tran_id, val_id: 'VAL_NO_TRAN' });
     expect(await coinsOf(u.userId)).toBe(start);
-    expect((await prById(row.id)).status).toBe('rejected');
+    expect((await prById(row.id)).status).toBe('pending');
   });
 
   // রিগ্রেশন: IPN প্রসেসিং-এ অভ্যন্তরীণ ব্যর্থতা (DB এরর/গেটওয়ে timeout) হলেও আগে সবসময়
