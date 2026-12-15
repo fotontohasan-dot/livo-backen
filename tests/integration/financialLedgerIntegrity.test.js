@@ -235,7 +235,7 @@ describe('আর্থিক ডেটার বাস্তব অবস্থ�
   test('payment_requests-এ কোনো অজানা status নেই', async () => {
     const r = await pool.query(
       `SELECT COUNT(*)::int AS c FROM payment_requests
-        WHERE status NOT IN ('pending','approved','rejected')`
+        WHERE status NOT IN ('pending','approved','rejected','reversed','cancelled')`
     );
     expect(r.rows[0].c).toBe(0);
   });

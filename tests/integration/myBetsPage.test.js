@@ -92,7 +92,7 @@ describe('placing a bet -> My Bets', () => {
     expect(b.selection).toBeTruthy();
     expect(new Date(b.startTime).getTime()).toBeGreaterThan(Date.now());
     expect(new Date(b.createdAt).getTime()).not.toBeNaN();
-    expect(r.body.counts).toEqual({ total: 1, open: 1, won: 0, lost: 0, void: 0 });
+    expect(r.body.counts).toEqual({ total: 1, open: 1, won: 0, lost: 0, void: 0, other: 0, acca: 0 });
 
     const tx = await pool.query(`SELECT amount FROM coin_transactions WHERE ref_bet_id = $1 AND type = 'bet'`, [b.id]);
     expect(tx.rowCount).toBe(1);
@@ -152,7 +152,7 @@ describe('tabs and settlement', () => {
     expect(await ids('?status=won')).toEqual([won]);
     expect(await ids('?status=lost')).toEqual([lost]);
     expect(await ids('?status=void')).toEqual([voided, cancelled].sort((x, y) => x - y));
-    expect((await myBets(p)).body.counts).toEqual({ total: 5, open: 1, won: 1, lost: 1, void: 2 });
+    expect((await myBets(p)).body.counts).toEqual({ total: 5, open: 1, won: 1, lost: 1, void: 2, other: 0, acca: 0 });
 
     const byId = Object.fromEntries((await myBets(p)).body.bets.map((x) => [x.id, x]));
     expect(byId[won]).toMatchObject({ statusGroup: 'won', payout: 100 });

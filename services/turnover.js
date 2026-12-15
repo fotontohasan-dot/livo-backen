@@ -175,9 +175,35 @@ async function expireDue(client, userId) {
   return due.rows.length;
 }
 
+// ক্রন: মেয়াদোত্তীর্ণ active এন্ট্রি থাকা প্রতিটি ইউজারের জন্য আলাদা transaction-এ expireDue (users FOR UPDATE সহ)।
+async function expireAllDue() {
+  const users = (await pool.query(
+    `SELECT DISTINCT user_id FROM deposit_turnovers
+      WHERE status = 'active' AND expires_at IS NOT NULL AND expires_at <= NOW()`
+  )).rows.map((r) => r.user_id);
+  let entries = 0;
+  for (const userId of users) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+      entries += await expireDue(client, userId);
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      console.error('turnover expireAllDue error:', err.message);
+    } finally {
+      client.release();
+    }
+  }
+  return { users: users.length, entries };
+}
+
 // ==================== ৩. যোগ্য বেট সেটেল/প্লেস হলে টার্নওভার ====================
 // addTurnover(client, userId, category, stake, opts)  — অথবা পুরোনো addTurnover(userId, category, stake)
-// opts: { ref, odds, kind: 'bet'|'cashout'|'void'|'cancelled'|'refund' }
+// opts: { ref, odds, kind: 'bet'|'cashout'|'void'|'cancelled'|'refund', placedAt }
+//   placedAt — বেট প্লেসের সময়; এর পরে তৈরি deposit_turnovers এন্ট্রিতে এই বেট গোনা হয় না
+//              (ডিপোজিটের আগে বসানো বেট পরে সেটেল হলে নতুন ডিপোজিটের লক খুলত)
 //   ref   — একই বেট দুবার গোনা ঠেকায় (যেমন "bet:123", "casino:<txId>")
 //   odds  — Sports-এ min odds যাচাই
 async function addTurnover(a, b, c, d, e) {
@@ -219,7 +245,7 @@ async function addTurnover(a, b, c, d, e) {
     await expireDue(db, userId);
 
     const rows = (await db.query(
-      `SELECT id, required, sports_done, casino_done FROM deposit_turnovers
+      `SELECT id, required, sports_done, casino_done, created_at FROM deposit_turnovers
         WHERE user_id = $1 AND status = 'active'
         ORDER BY created_at ASC, id ASC FOR UPDATE`,
       [userId]
@@ -228,8 +254,10 @@ async function addTurnover(a, b, c, d, e) {
     let remaining = stake;
     let counted = 0;
     const col = category === 'sports' ? 'sports_done' : 'casino_done';
+    const placedAt = opts.placedAt ? new Date(opts.placedAt) : null;
     for (const row of rows) {
       if (remaining <= 0) break;
+      if (placedAt && !Number.isNaN(placedAt.getTime()) && new Date(row.created_at) > placedAt) continue;
       const left = Number(row.required) - Number(row.sports_done) - Number(row.casino_done);
       if (left <= 0) {
         await db.query(`UPDATE deposit_turnovers SET status='completed', completed_at=NOW(), updated_at=NOW() WHERE id=$1 AND status='active'`, [row.id]);
@@ -280,14 +308,18 @@ function shape(b) {
 }
 
 // extClient দিলে কলারের transaction-এই চলে (BEGIN/COMMIT কলারের); না দিলে নিজের transaction।
-async function getTurnoverStatus(userId, extClient) {
+// পড়ার সময় ব্যালেন্স কাটা হয় না: মেয়াদোত্তীর্ণ এন্ট্রি শুধু তালিকা থেকে বাদ পড়ে। বোনাস কাটা (expireDue)
+// হয় ক্রনে (scheduler turnover_expire) আর উইথড্র গেটে (opts.expire, উইথড্রের FOR UPDATE লকের ভেতরে) একবার।
+async function getTurnoverStatus(userId, extClient, opts = {}) {
   const own = !extClient;
   const client = extClient || await pool.connect();
   try {
     if (own) await client.query('BEGIN');
-    await expireDue(client, userId);
+    if (opts.expire) await expireDue(client, userId);
     const res = await client.query(
-      `SELECT * FROM deposit_turnovers WHERE user_id = $1 AND status = 'active' ORDER BY created_at ASC, id ASC`,
+      `SELECT * FROM deposit_turnovers WHERE user_id = $1 AND status = 'active'
+          AND (expires_at IS NULL OR expires_at > NOW())
+        ORDER BY created_at ASC, id ASC`,
       [userId]
     );
     if (own) await client.query('COMMIT');
@@ -313,7 +345,8 @@ async function getTurnoverStatus(userId, extClient) {
 // কোনো active Deposit-টার্নওভার বাকি থাকলে উইথড্র লক। ১০০% হলেই স্বয়ংক্রিয় আনলক।
 // client দিলে কলারের transaction-এ (উইথড্রের FOR UPDATE লকের ভেতরে) চলে।
 async function canWithdraw(userId, client) {
-  const st = await getTurnoverStatus(userId, client);
+  // client = উইথড্র transaction (users FOR UPDATE সহ) → এখানেই মেয়াদোত্তীর্ণ বোনাস একবার কাটা
+  const st = await getTurnoverStatus(userId, client, { expire: !!client });
   if (st.items.length === 0) return { allowed: true, pending: [], summary: st };
   return { allowed: false, pending: st.items, summary: st };
 }
@@ -351,4 +384,4 @@ async function forfeitBonuses(userId) {
   }
 }
 
-module.exports = { createDepositTurnover, createBonus, releaseDepositTurnover, addTurnover, canWithdraw, getTurnoverStatus, forfeitBonuses, expireDue, loadConfig, DEFAULTS };
+module.exports = { createDepositTurnover, createBonus, releaseDepositTurnover, addTurnover, canWithdraw, getTurnoverStatus, forfeitBonuses, expireDue, expireAllDue, loadConfig, DEFAULTS };
