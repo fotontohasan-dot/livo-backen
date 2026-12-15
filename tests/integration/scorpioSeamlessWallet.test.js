@@ -123,13 +123,13 @@ describe('bet / win', () => {
 });
 
 describe('cancel', () => {
-  test('refunds the referenced bet once; a second cancel id → ERR_TRANSACTION_ROLLED_BACK', async () => {
+  test('refunds the referenced bet once; a repeated or second cancel → ERR_TRANSACTION_ROLLED_BACK', async () => {
     const p = await makePlayer(100);
     const tx = tid();
     await bet(p.playerId, { amount: 30, tx });
     const c1 = tid();
     expect(await cancel(p.playerId, tx, { amount: 30, tx: c1 })).toEqual({ balance: 100, statusCode: 'OK' });
-    expect(await cancel(p.playerId, tx, { amount: 30, tx: c1 })).toEqual({ balance: 100, statusCode: 'OK' });
+    expect(await cancel(p.playerId, tx, { amount: 30, tx: c1 })).toEqual({ balance: 100, statusCode: 'ERR_TRANSACTION_ROLLED_BACK' });
     expect(await cancel(p.playerId, tx, { amount: 30 })).toEqual({ balance: 100, statusCode: 'ERR_TRANSACTION_ROLLED_BACK' });
     expect(await coins(p.id)).toBe(100);
   });
