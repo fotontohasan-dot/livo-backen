@@ -163,7 +163,7 @@ router.get('/', async (req, res) => {
     let casino;
     try {
       require('../services/casinoGameSync').selfHealSoon(); // ফাঁকা প্রোভাইডার থাকলে ব্যাকগ্রাউন্ডে sync
-      casino = await homeCasino.getHomeCasino(req.query);
+      casino = await homeCasino.getHomeCasino(req.query, req.lang);
     } catch (gErr) {
       console.error('Homepage casino fetch error:', gErr.message);
       casino = homeCasino.emptyHomeCasino(req.query);
