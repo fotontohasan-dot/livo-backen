@@ -44,17 +44,23 @@ function lastMonthKey(d = new Date()) {
 
 // ==================== সাপ্তাহিক ক্যাশব্যাক ====================
 async function getWeeklyStatus(userId) {
-  // গত ৭ দিনের নিট লস
+  // গত ৭ দিনের নিট লস: ক্যাসিনো/লাইভ daily_losses থেকে; স্পোর্টস সেটেল হওয়া বেট থেকে
+  // (services/cashback.js sportsTotals — দৈনিক ক্যাশব্যাকের একই সূত্র)। হার ও সীমা অপরিবর্তিত।
+  const today = businessTime.today();
   const r = await pool.query(
     `SELECT COALESCE(SUM(total_bet),0) AS bet, COALESCE(SUM(total_win),0) AS win
      FROM daily_losses
-     WHERE user_id = $1 AND loss_date >= $2::date - INTERVAL '7 days'`,
-    [userId, businessTime.today()]
+     WHERE user_id = $1 AND loss_date >= $2::date - INTERVAL '7 days' AND category <> 'sports'`,
+    [userId, today]
   );
-  const netLoss = Number(r.rows[0].bet) - Number(r.rows[0].win);
+  const sports = await require('./cashback').sportsTotals(
+    pool, userId, businessTime.startOfDay(businessTime.addDays(today, -7)), businessTime.endOfDay(today)
+  );
+  const totalBet = Number(r.rows[0].bet) + sports.bet;
+  const netLoss = totalBet - (Number(r.rows[0].win) + sports.win);
   let amount = netLoss > 0 ? Math.floor(netLoss * WEEKLY_RATE) : 0;
   // যোগ্য টার্নওভার = একই ৭ দিনের মোট বাজি; রিওয়ার্ড তার ০.৫%-এর বেশি হবে না
-  const turnoverCap = Math.floor(Number(r.rows[0].bet) * TURNOVER_CAP_RATE);
+  const turnoverCap = Math.floor(totalBet * TURNOVER_CAP_RATE);
   if (amount > turnoverCap) amount = turnoverCap;
   if (amount > WEEKLY_MAX) amount = WEEKLY_MAX;
 
