@@ -527,8 +527,9 @@ router.get('/withdraw', isAuth, requireFeature('withdrawal'), attachWithdrawalWi
     //
     // pg ড্রাইভার NUMERIC(14,2) কলাম স্ট্রিং হিসেবে ফেরত দেয় ("1499.00"),
     // Number() না করলে টেমপ্লেটের (coins || 0).toFixed(2) ক্র্যাশ করত।
-    const result = await pool.query('SELECT coins FROM users WHERE id=$1', [req.session.user.id]);
+    const result = await pool.query('SELECT coins, password_unusable FROM users WHERE id=$1', [req.session.user.id]);
     const coins = Number(result.rows[0]?.coins) || 0;
+    const passwordUnusable = result.rows[0]?.password_unusable === true;
 
     // PIN স্ট্যাটাস আনতে না পারা মারাত্মক নয় — সেক্ষেত্রে fail-closed ধরে
     // নেওয়া হয় (PIN নেই), ফলে ফর্মটা gated থাকে।
@@ -562,6 +563,7 @@ router.get('/withdraw', isAuth, requireFeature('withdrawal'), attachWithdrawalWi
       cards: ewalletCards,
       cryptoCards,
       hasWithdrawPin,
+      passwordUnusable,
       withdrawLock
     });
   } catch (err) {
@@ -612,10 +614,13 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
     return res.redirect('/payment/withdraw');
   };
   try {
-    const u = await pool.query('SELECT password, withdraw_pin_hash FROM users WHERE id=$1', [userId]);
+    const u = await pool.query('SELECT password, withdraw_pin_hash, password_unusable FROM users WHERE id=$1', [userId]);
     const row = u.rows[0];
     if (!row) return failWithdraw('payment_generic_error');
-    if (row.password) {
+    // শুধু-Google অ্যাকাউন্ট: পাসওয়ার্ড ইউজার জানে না, তাই পাসওয়ার্ড-ধাপ বাদ; PIN ছাড়া উইথড্র নয়।
+    const passwordUnusable = row.password_unusable === true;
+    if (passwordUnusable && !row.withdraw_pin_hash) return failWithdraw('payment_pin_setup_required');
+    if (row.password && !passwordUnusable) {
       if (!password || typeof password !== 'string' || !(await bcrypt.compare(password, row.password))) {
         return failWithdraw('payment_password_incorrect');
       }
