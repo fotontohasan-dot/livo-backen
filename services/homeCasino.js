@@ -227,7 +227,8 @@ async function getGrid(f) {
 async function markSuspended(lists) {
   const down = await autoSuspend.suspendedCasinoProviders().catch(() => new Set());
   const mark = (arr) => arr.map((g) => ({ ...g, suspended: down.has(g.provider) }));
-  return lists.map(mark);
+  const { withThumbs } = require('./staticGameThumbs');
+  return Promise.all(lists.map((l) => withThumbs(mark(l))));
 }
 
 async function getHomeCasino(query) {
