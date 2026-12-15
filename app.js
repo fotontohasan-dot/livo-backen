@@ -1272,6 +1272,7 @@ app.get('/api/docs.json', apiDocsGate, apiDocsAuth, (req, res) => res.json(swagg
 app.use('/api/docs', apiDocsGate, apiDocsAuth, swaggerCspHeader, swaggerUi.serve, swaggerUi.setup(swaggerSpec, { customSiteTitle: 'Bet420 API Docs' }));
 app.use('/accumulator', require('./routes/accumulator'));
 app.use('/media', require('./routes/media'));
+app.use('/game-img', require('./routes/gameImage')); // প্রোভাইডারের গেম-ছবি নিজের ডোমেইন দিয়ে (CSP)
 app.use('/chat', require('./routes/chat'));
 app.use('/extra', require('./routes/extra'));
 // ===============================================
