@@ -40,14 +40,14 @@ async function sportsTotals(db, userId, fromTs, toTs) {
               ELSE 0 END), 0) AS won
        FROM bets
       WHERE user_id = $1 AND COALESCE(is_demo, false) = false AND status IN ('won', 'lost')
-        AND settled_at >= $2 AND settled_at < $3`,
+        AND settled_at >= $2::timestamptz AND settled_at < $3::timestamptz`,
     [userId, fromTs, toTs]
   );
   const a = await db.query(
     `SELECT COALESCE(SUM(stake), 0) AS staked,
             COALESCE(SUM(CASE WHEN status = 'won' THEN potential_win ELSE 0 END), 0) AS won
        FROM accumulators
-      WHERE user_id = $1 AND status IN ('won', 'lost') AND settled_at >= $2 AND settled_at < $3`,
+      WHERE user_id = $1 AND status IN ('won', 'lost') AND settled_at >= $2::timestamptz AND settled_at < $3::timestamptz`,
     [userId, fromTs, toTs]
   );
   return {
