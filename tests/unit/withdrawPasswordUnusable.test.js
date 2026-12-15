@@ -40,7 +40,12 @@ beforeEach(() => {
   // যাচাই পেরোলে টার্নওভার ধাপে থামানো হয় — টাকার পথে যাওয়ার দরকার নেই
   canWithdraw.mockResolvedValue({ allowed: false, pending: [] });
   verifyPin.mockResolvedValue({ success: true });
+  // যাচাই পেরোলে উইথড্র transaction শুরু হয় — সেখানে সীমা না পেয়ে থামে, টাকার পথে যায় না
+  pool.connect.mockResolvedValue({ query: jest.fn().mockResolvedValue({ rows: [] }), release: jest.fn() });
 });
+
+// যাচাই পেরিয়ে উইথড্র transaction-এ পৌঁছেছে কিনা
+const passedVerification = () => expect(pool.connect).toHaveBeenCalled();
 afterEach(() => { console.error.mockRestore(); });
 
 const userRow = (row) => pool.query.mockResolvedValue({ rows: row ? [row] : [] });
@@ -76,7 +81,7 @@ describe('password_unusable = true', () => {
     userRow({ password: hash, withdraw_pin_hash: 'h', password_unusable: true });
     await withdraw({ withdraw_pin: '135790' });
     expect(verifyPin).toHaveBeenCalledWith(7, '135790', '10.0.0.1');
-    expect(canWithdraw).toHaveBeenCalledWith(7);
+    passedVerification();
   });
 
   test('পিন সেট করা নেই → payment_pin_setup_required', async () => {
@@ -105,6 +110,6 @@ describe('সাধারণ ইউজার (password_unusable = false) আগ�
   test('পাসওয়ার্ড ও পিন সঠিক → পেরোয়', async () => {
     userRow({ password: hash, withdraw_pin_hash: 'h', password_unusable: false });
     await withdraw({ password: PASSWORD, withdraw_pin: '135790' });
-    expect(canWithdraw).toHaveBeenCalledWith(7);
+    passedVerification();
   });
 });
