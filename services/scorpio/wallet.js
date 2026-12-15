@@ -15,7 +15,8 @@
 // holding the user row lock; idempotency rows in provider_transactions (provider 'scorpio'):
 //   sc:<transactionId>          a bet that was applied (cancel finds it here by referenceId)
 //   sc-win:<transactionId>      a win that was applied
-//   sc-cancel:<transactionId>   a cancel that was applied
+//   sc-cancel:<transactionId>   a cancel that was applied (any later cancel of that bet,
+//                               the same one repeated too → ERR_TRANSACTION_ROLLED_BACK)
 //   sc-void:<referenceId>       cancel for a bet we never saw → that bet is refused if it arrives late
 // Keys are per command, so a win and a cancel may share a transactionId (as in Scorpio's
 // "Seamless Test" samples). A repeat answers OK with the balance_after of the first request.
@@ -128,6 +129,12 @@ async function move(command, b, c) {
 
       // repeat of a transaction we already applied → same answer, current balance, no new move
       const key = `${KEY[command]}${txId}`;
+      // Seamless Test: a cancel for a bet that is already rolled back — the same cancel repeated
+      // or another one — answers ERR_TRANSACTION_ROLLED_BACK (with the balance), nothing moves.
+      if (command === 'cancel') {
+        const orig = await find(`sc:${ref}`);
+        if (orig && orig.type === 'debit' && orig.status === 'cancelled') return fail(E.rolledBack, 'bet already cancelled');
+      }
       const prev = await find(key);
       if (prev) { await db.query('ROLLBACK'); return { balance: firstBalance(prev, bal), statusCode: OK }; }
 
@@ -175,6 +182,7 @@ async function move(command, b, c) {
         'SELECT balance_after FROM provider_transactions WHERE provider = $1 AND provider_tx_id = $2', [PROVIDER, `${KEY[command]}${txId}`]
       )).rows[0];
       const r = await pool.query('SELECT coins FROM users WHERE id = $1', [u.id]);
+      if (command === 'cancel') return { balance: r2(r.rows[0].coins), statusCode: E.rolledBack };
       return { balance: firstBalance(prev, r.rows[0].coins), statusCode: OK };
     }
     throw err;
