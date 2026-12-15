@@ -279,16 +279,18 @@ function shape(b) {
   };
 }
 
-async function getTurnoverStatus(userId) {
-  const client = await pool.connect();
+// extClient দিলে কলারের transaction-এই চলে (BEGIN/COMMIT কলারের); না দিলে নিজের transaction।
+async function getTurnoverStatus(userId, extClient) {
+  const own = !extClient;
+  const client = extClient || await pool.connect();
   try {
-    await client.query('BEGIN');
+    if (own) await client.query('BEGIN');
     await expireDue(client, userId);
     const res = await client.query(
       `SELECT * FROM deposit_turnovers WHERE user_id = $1 AND status = 'active' ORDER BY created_at ASC, id ASC`,
       [userId]
     );
-    await client.query('COMMIT');
+    if (own) await client.query('COMMIT');
     const items = res.rows.map(shape);
     const required = items.reduce((s, i) => s + i.required, 0);
     const completed = items.reduce((s, i) => s + i.completed, 0);
@@ -300,17 +302,18 @@ async function getTurnoverStatus(userId) {
       casinoDone: items.reduce((s, i) => s + i.casinoDone, 0)
     };
   } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
+    if (own) await client.query('ROLLBACK').catch(() => {});
     throw err;
   } finally {
-    client.release();
+    if (own) client.release();
   }
 }
 
 // ==================== ৫. উইথড্র গেট ====================
 // কোনো active Deposit-টার্নওভার বাকি থাকলে উইথড্র লক। ১০০% হলেই স্বয়ংক্রিয় আনলক।
-async function canWithdraw(userId) {
-  const st = await getTurnoverStatus(userId);
+// client দিলে কলারের transaction-এ (উইথড্রের FOR UPDATE লকের ভেতরে) চলে।
+async function canWithdraw(userId, client) {
+  const st = await getTurnoverStatus(userId, client);
   if (st.items.length === 0) return { allowed: true, pending: [], summary: st };
   return { allowed: false, pending: st.items, summary: st };
 }

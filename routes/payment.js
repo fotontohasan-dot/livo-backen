@@ -645,8 +645,48 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
     return failWithdraw('payment_generic_error');
   }
 
+  // একটাই transaction: users FOR UPDATE → লিমিট → টার্নওভার → ডেবিট → লেজার ও রিকোয়েস্ট → COMMIT।
+  // একই ইউজারের সমান্তরাল উইথড্র এই লকে সারিবদ্ধ হয়, তাই দৈনিক সীমা ও টার্নওভার পাশ কাটানো যায় না।
+  const client = await pool.connect();
+  const reject = async (msg) => {
+    await client.query('ROLLBACK');
+    req.flash('error', msg);
+    return res.redirect('/payment/withdraw');
+  };
   try {
-    const check = await canWithdraw(userId);
+    await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+
+    // সীমা site_settings থেকে (মান এখানে বসানো হয় না)। না পেলে/অবৈধ হলে fail-closed।
+    const lim = await client.query(
+      `SELECT key, value FROM site_settings WHERE key IN ('max_withdraw_per_request', 'max_withdraw_per_day')`
+    );
+    const limits = Object.fromEntries(lim.rows.map((r) => [r.key, Number(r.value)]));
+    const perRequest = limits.max_withdraw_per_request;
+    const perDay = limits.max_withdraw_per_day;
+    if (!Number.isFinite(perRequest) || perRequest <= 0 || !Number.isFinite(perDay) || perDay <= 0) {
+      console.error('withdraw limits missing in site_settings');
+      return await reject(req.t('payment_generic_error'));
+    }
+    if (amount > perRequest) {
+      return await reject(req.t('payment_withdraw_over_request_limit').replace('{value}', perRequest));
+    }
+    const usedToday = Number((await client.query(
+      `SELECT COALESCE(SUM(amount), 0) AS s FROM payment_requests
+        WHERE user_id = $1 AND type = 'withdraw' AND status IN ('pending', 'approved') AND created_at >= $2`,
+      [userId, businessTime.startOfDay()]
+    )).rows[0].s);
+    if (usedToday + amount > perDay) {
+      return await reject(req.t('payment_withdraw_over_daily_limit').replace('{value}', Math.max(0, perDay - usedToday)));
+    }
+
+    let check;
+    try {
+      check = await canWithdraw(userId, client);
+    } catch (e) {
+      console.error('turnover check error:', e.message);
+      return await reject(req.t('payment_turnover_check_failed'));
+    }
     if (!check.allowed) {
       let msg = req.t('payment_turnover_incomplete_prefix');
       const parts = [];
@@ -655,18 +695,8 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
         if (p.casinoLeft > 0) parts.push(req.t('payment_turnover_casino_left').replace('{value}', p.casinoLeft.toFixed(0)));
       });
       msg += parts.join(', ');
-      req.flash('error', msg);
-      return res.redirect('/payment/withdraw');
+      return await reject(msg);
     }
-  } catch (e) {
-    console.error('turnover check error:', e.message);
-    req.flash('error', req.t('payment_turnover_check_failed'));
-    return res.redirect('/payment/withdraw');
-  }
-
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
 
     const upd = await client.query(
       `UPDATE users SET coins = coins - $1 WHERE id = $2 AND coins >= $1 RETURNING coins`,
@@ -674,9 +704,7 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
     );
 
     if (upd.rowCount === 0) {
-      await client.query('ROLLBACK');
-      req.flash('error', req.t('payment_insufficient_coins'));
-      return res.redirect('/payment/withdraw');
+      return await reject(req.t('payment_insufficient_coins'));
     }
 
     const created = await client.query(
@@ -700,7 +728,7 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
     req.flash('success', req.t('payment_withdraw_request_sent'));
     res.redirect('/payment/history');
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error('withdraw error:', err.message);
     req.flash('error', req.t('payment_generic_error'));
     res.redirect('/payment/withdraw');
