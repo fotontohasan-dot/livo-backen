@@ -118,6 +118,8 @@ function isAjaxOrJson(req) {
 
 function sendCsrfError(req, res) {
   const message = 'Invalid or Expired CSRF Token';
+  // পুরোনো ট্যাবেও এটা হয়, তাই হালকা স্ট্রাইক (low); বারবার হলে (জাল ফর্ম/বট) ব্লক + Telegram
+  require('../services/securityShield').report(req, { reason: 'বারবার ভুল CSRF টোকেন (জাল ফর্ম/বট)', severity: 'low', detail: req.path }).catch(() => {});
   if (isAjaxOrJson(req)) {
     return res.status(403).json({ success: false, error: message, code: 'CSRF_TOKEN_INVALID' });
   }

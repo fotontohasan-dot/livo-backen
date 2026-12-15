@@ -1109,6 +1109,23 @@ app.use((req, res, next) => {
   return next();
 });
 
+// ==================== রিকোয়েস্ট-body-তে আক্রমণ (services/securityShield.js) ====================
+// log4shell, PHP কোড, SQL injection (UNION SELECT/information_schema), সিস্টেম ফাইল, prototype pollution —
+// ধরা পড়লে সাথে সাথে IP ব্লক + Telegram। শুধু গুরুতর নকশা, তাই সাধারণ লেখা ভুলে ব্লক হয় না।
+// টাকা/প্রোভাইডারের কলব্যাক পাথ বাদ; লগইন করা অ্যাডমিনও বাদ (অ্যাডমিন পেজে কোড/HTML থাকতে পারে)।
+app.use(async (req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
+  const shield = require('./services/securityShield');
+  if (require('./middleware/edgeFirewall').NEVER_BAN_RE.test(String(req.path || '/'))) return next();
+  const u = req.session && req.session.user;
+  if (u && (u.role === 'admin' || u.role === 'superadmin' || u.isAdmin)) return next();
+  const hit = shield.classifyBody(req.body);
+  if (!hit) return next();
+  const r = await shield.report(req, { reason: `ফর্ম/API-তে আক্রমণ (${hit.reason})`, severity: hit.severity, detail: req.path });
+  res.set('Connection', 'close');
+  return res.status(r.banned ? 403 : 400).end();
+});
+
 // ==================== CSRF টোকেন সুরক্ষা (Synchronizer Token Pattern) ====================
 const { csrfProtection } = require('./middleware/csrf');
 app.use(csrfProtection);
