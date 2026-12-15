@@ -527,9 +527,11 @@ router.get('/withdraw', isAuth, requireFeature('withdrawal'), attachWithdrawalWi
     //
     // pg ড্রাইভার NUMERIC(14,2) কলাম স্ট্রিং হিসেবে ফেরত দেয় ("1499.00"),
     // Number() না করলে টেমপ্লেটের (coins || 0).toFixed(2) ক্র্যাশ করত।
-    const result = await pool.query('SELECT coins, password_unusable FROM users WHERE id=$1', [req.session.user.id]);
+    const result = await pool.query('SELECT coins FROM users WHERE id=$1', [req.session.user.id]);
     const coins = Number(result.rows[0]?.coins) || 0;
-    const passwordUnusable = result.rows[0]?.password_unusable === true;
+    // শুধু-Google অ্যাকাউন্টে পাসওয়ার্ড ফিল্ড লুকানো (POST-এ পাসওয়ার্ড-ধাপ বাদ, PIN বাধ্যতামূলক)
+    const pu = await pool.query('SELECT password_unusable FROM users WHERE id=$1', [req.session.user.id]);
+    const passwordUnusable = pu.rows[0]?.password_unusable === true;
 
     // PIN স্ট্যাটাস আনতে না পারা মারাত্মক নয় — সেক্ষেত্রে fail-closed ধরে
     // নেওয়া হয় (PIN নেই), ফলে ফর্মটা gated থাকে।
