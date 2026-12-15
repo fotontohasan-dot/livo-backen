@@ -84,14 +84,6 @@ async function providerMap(provider) {
   return entry;
 }
 
-// প্রোভাইডারের বাইরের লিংক (যেমন Scorpio-র gameImage) CSP-তে ব্লক হয়, তাই কার্ডে /game-img/<id>
-// (routes/gameImage.js) বসে — ছবিটা আমাদের ডোমেইন দিয়ে আসে। Cloudinary আর নিজের পাথ যেমন আছে তেমনই।
-function viaOwnDomain(g) {
-  const u = String(g.thumbnail_url || '');
-  if (!/^https:\/\//i.test(u) || /^https:\/\/res\.cloudinary\.com\//i.test(u) || !Number.isInteger(Number(g.id))) return g;
-  return { ...g, thumbnail_url: `/game-img/${Number(g.id)}` };
-}
-
 /** কার্ডের তালিকায় ছবি বসায়: মিলে যাওয়া ছবি, না হলে (ছবি নেই বা বাইরের লিংক) প্রোভাইডারের সাধারণ ছবি। */
 async function withThumbs(games) {
   try {
@@ -99,9 +91,9 @@ async function withThumbs(games) {
     const maps = new Map(await Promise.all(provs.map(async (p) => [p, await providerMap(p)])));
     return games.map((g) => {
       const m = maps.get(g.provider);
-      if (!m) return viaOwnDomain(g);
+      if (!m) return g;
       const u = m.pick.get(g.id) || ((!g.thumbnail_url || !g.thumbnail_url.startsWith('/')) ? m.def : null);
-      return u ? { ...g, thumbnail_url: u } : viaOwnDomain(g);
+      return u ? { ...g, thumbnail_url: u } : g;
     });
   } catch (e) {
     console.error('[staticThumbs] overlay ব্যর্থ:', e.message);
