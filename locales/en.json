@@ -4788,5 +4788,13 @@
   "hc_cat_esports": "E-sports",
   "ajs_chat_yesterday": "Yesterday",
   "payment_pin_setup_required": "Set a withdraw PIN in your Security settings before you can withdraw.",
-  "payment_verification_pending": "Your payment is being verified. It will be added to your balance once verification is complete."
+  "payment_verification_pending": "Your payment is being verified. It will be added to your balance once verification is complete.",
+  "payment_deposit_updated": "Deposit request updated.",
+  "payment_deposit_cancelled": "Deposit request cancelled.",
+  "hist_bonus": "Bonus",
+  "hist_turnover_left": "Turnover left",
+  "hist_load_more": "Load more",
+  "dep_edit_title": "Edit deposit",
+  "dep_edit_note": "Fix a wrong TrxID, account number or amount here. You can edit until an admin approves it.",
+  "dep_edit_save": "Save"
 }

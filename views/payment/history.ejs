@@ -81,7 +81,7 @@
         <% var statusColor = tx.status === 'approved' ? '#10b981' : tx.status === 'rejected' ? '#ef4444' : '#f59e0b'; %>
         <% var statusText = tx.status === 'approved' ? t('hist_status_success') : tx.status === 'rejected' ? t('hist_status_rejected') : t('hist_status_pending'); %>
         <% if (tx.status === 'cancelled') { statusColor = '#ef4444'; statusText = t('hist_status_cancelled'); } %>
-        <div class="dz95-10 pm-rowlink" role="button" tabindex="0" data-pm-row="<%= JSON.stringify({ title: tx.type === 'deposit' ? '⬇️ ' + t('hist_deposit') : '⬆️ ' + t('hist_withdraw'), tone: tx.status === 'approved' ? 'won' : (tx.status === 'rejected' || tx.status === 'cancelled') ? 'lost' : 'pending', rows: [[t('amount'), '৳' + Number(tx.amount).toLocaleString('bn-BD')], [t('payment_method_label'), String(tx.method || '-')], [t('status_label'), statusText]].concat(tx.transaction_id ? [[t('dp_trx_label'), String(tx.transaction_id)]] : []).concat([[t('date'), new Date(tx.created_at).toLocaleString('bn-BD')]]) }) %>">
+        <div class="dz95-10 pm-rowlink" role="button" tabindex="0" data-pm-row="<%= JSON.stringify({ title: tx.type === 'deposit' ? '⬇️ ' + t('hist_deposit') : '⬆️ ' + t('hist_withdraw'), tone: tx.status === 'approved' ? 'won' : (tx.status === 'rejected' || tx.status === 'cancelled') ? 'lost' : 'pending', rows: [[t('amount'), '৳' + Number(tx.amount).toLocaleString('bn-BD')], [t('payment_method_label'), String(tx.method || '-')], [t('status_label'), statusText]].concat(tx.transaction_id ? [[t('dp_trx_label'), String(tx.transaction_id)]] : []).concat(tx.bonus > 0 ? [[t('hist_bonus'), '৳' + Number(tx.bonus).toLocaleString('bn-BD')]] : []).concat(tx.turnoverLeft > 0 ? [[t('hist_turnover_left'), '৳' + Number(tx.turnoverLeft).toLocaleString('bn-BD')]] : []).concat([[t('date'), new Date(tx.created_at).toLocaleString('bn-BD')]]) }) %>">
           <div class="im96-5">
             <div>
               <div class="dz95-11">
@@ -96,16 +96,20 @@
               <div style="color: <%= statusColor %>; font-size: 11px; font-weight: 700; margin-top: 3px;"><%= statusText %></div>
             </div>
           </div>
-          <% if (tx.type === 'deposit' && tx.status === 'pending') { %>
+          <% if (tx.type === 'deposit' && tx.status === 'pending' && !tx.gateway && !tx.gateway_tran_id) { %>
             <div class="dz95-16">
               <a class="dz95-17" href="/payment/deposit/<%= tx.id %>/edit">✏️ <%= t('hist_edit') %></a>
               <form class="dz95-18" method="POST" action="/payment/deposit/<%= tx.id %>/cancel" data-confirm="<%= t('hist_cancel_confirm') %>">
+                <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
                 <button class="dz95-19" type="submit">✖ <%= t('hist_cancel') %></button>
               </form>
             </div>
           <% } %>
         </div>
       <% }) %>
+      <% if (typeof nextBefore !== 'undefined' && nextBefore) { %>
+        <a class="dz95-5" href="/payment/history?<%= [filter.type ? 'type=' + encodeURIComponent(filter.type) : '', filter.quick ? 'quick=' + encodeURIComponent(filter.quick) : '', filter.from ? 'from=' + encodeURIComponent(filter.from) : '', filter.to ? 'to=' + encodeURIComponent(filter.to) : '', 'before=' + nextBefore].filter(Boolean).join('&') %>"><%= t('hist_load_more') %></a>
+      <% } %>
     <% } else if (!(typeof loadError !== 'undefined' && loadError)) { %>
       <div class="dz95-20"><%= t('hist_no_records') %></div>
     <% } %>
