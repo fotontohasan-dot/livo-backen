@@ -191,6 +191,9 @@ router.post('/report', isAuth, requireFeature('live_chat'), supportReportLimiter
     if (!detected || !extensionMatchesDetectedType(ext, detected)) {
       return res.status(400).json({ error: req.t('chat_file_content_mismatch'), field: 'proofs' });
     }
+    if (await require('../services/securityShield').rejectMaliciousUpload(req, file.buffer, { image: !detected.startsWith('video') })) {
+      return res.status(400).json({ error: req.t('chat_file_content_mismatch'), field: 'proofs' });
+    }
     accepted.push({ file, fileType: detected.startsWith('video') ? 'video' : 'image', contentType: detected });
   }
   const proofCheck = supportReports.validateProofs(checked.category, accepted);
@@ -266,6 +269,9 @@ router.post('/upload', isAuth, requireFeature('live_chat'), upload.single('file'
     // অথবা extension যা দাবি করছে তার সাথে প্রকৃত কনটেন্ট না মিললে — reject।
     // এভাবে কেউ malicious ফাইলের নাম/এক্সটেনশন/Content-Type বদলে ফাঁকি দিতে পারবে না।
     if (!detectedMime || !extensionMatchesDetectedType(ext, detectedMime)) {
+      return res.status(400).json({ error: req.t('chat_file_content_mismatch') });
+    }
+    if (await require('../services/securityShield').rejectMaliciousUpload(req, req.file.buffer, { image: !detectedMime.startsWith('video') })) {
       return res.status(400).json({ error: req.t('chat_file_content_mismatch') });
     }
 
