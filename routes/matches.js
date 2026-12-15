@@ -526,16 +526,20 @@ router.post('/:id/bet', isAuth, requireFeature('sports_betting'), async (req, re
 
     // গৌণ হিসাব (দৈনিক টার্নওভার, কমিশন, ক্যাশব্যাক, VIP, মিশন, পয়েন্ট, ব্যাজ) কিউতে — প্রতিটি ধাপ
     // ঠিক একবার (services/queueHandlers.js sports_bet_effects, ref = bet:<id>)। কিউ worker চালু না থাকলে
-    // (যেমন PROCESS_ROLE=web) একই কাজ এখনই ইনলাইনে চলে; ref একই, তাই পরে worker চালালেও দুবার নয়।
+    // (যেমন PROCESS_ROLE=web) এখনই ইনলাইনে চলে; ব্যর্থ হলে কিউতে যায়। ref একই, তাই দুবার নয়।
     {
       const queue = require('../services/queue');
       const effects = { betId: ins.rows[0].id, userId, risk };
-      queue.enqueue('sports_bet_effects', effects)
-        .then(async (jobId) => {
-          if (jobId && await queue.hasLiveQueueWorker()) return;
+      (async () => {
+        if (await queue.hasLiveQueueWorker() && await queue.enqueue('sports_bet_effects', effects)) return;
+        try {
           await require('../services/queueHandlers').runSportsBetEffects(effects);
-        })
-        .catch(e => console.error('sports bet effects:', e.message));
+        } catch (e) {
+          // বাকি ধাপ কিউতে — once() আগে সফল ধাপ আর চালাবে না
+          console.error('sports bet effects (inline):', e.message);
+          await queue.enqueue('sports_bet_effects', effects);
+        }
+      })().catch(e => console.error('sports bet effects:', e.message));
     }
 
     res.json({ success: true, message: req.t('matches_bet_placed'), betType, liability, potentialPayout, newBalance: upd.rows[0].coins });
