@@ -33,7 +33,7 @@ function describeTx(bet, won, credit) {
 // Returns { won, credit, notif } or null if the bet was not pending.
 async function settleBet(client, bet, won) {
   const upd = await client.query(
-    `UPDATE bets SET status = $1 WHERE id = $2 AND status = 'pending'`,
+    `UPDATE bets SET status = $1, settled_at = NOW() WHERE id = $2 AND status = 'pending'`,
     [won ? 'won' : 'lost', bet.id]
   );
   if (upd.rowCount === 0) return null;
@@ -113,7 +113,7 @@ function refundAmount(bet) {
 // ledger index (ref_bet_id, type) make a second refund impossible.
 async function voidBet(client, bet, reason) {
   const upd = await client.query(
-    `UPDATE bets SET status = 'void' WHERE id = $1 AND status = 'pending'`, [bet.id]);
+    `UPDATE bets SET status = 'void', settled_at = NOW() WHERE id = $1 AND status = 'pending'`, [bet.id]);
   if (upd.rowCount === 0) return null;
 
   const refund = refundAmount(bet);
