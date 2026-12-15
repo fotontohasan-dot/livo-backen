@@ -4788,5 +4788,13 @@
   "hc_cat_esports": "ই-স্পোর্টস",
   "ajs_chat_yesterday": "গতকাল",
   "payment_pin_setup_required": "উইথড্র করার আগে সিকিউরিটি সেটিংসে একটি উইথড্র পিন সেট করুন।",
-  "payment_verification_pending": "পেমেন্ট যাচাই চলছে। যাচাই সম্পন্ন হলে ব্যালেন্সে যোগ হবে।"
+  "payment_verification_pending": "পেমেন্ট যাচাই চলছে। যাচাই সম্পন্ন হলে ব্যালেন্সে যোগ হবে।",
+  "payment_deposit_updated": "ডিপোজিট রিকোয়েস্ট আপডেট হয়েছে।",
+  "payment_deposit_cancelled": "ডিপোজিট রিকোয়েস্ট বাতিল হয়েছে।",
+  "hist_bonus": "বোনাস",
+  "hist_turnover_left": "বাকি টার্নওভার",
+  "hist_load_more": "আরও দেখুন",
+  "dep_edit_title": "ডিপোজিট এডিট",
+  "dep_edit_note": "TrxID, অ্যাকাউন্ট নম্বর বা পরিমাণ ভুল হলে এখানে ঠিক করুন। অ্যাডমিন অনুমোদনের আগ পর্যন্ত এডিট করা যায়।",
+  "dep_edit_save": "সেভ করুন"
 }

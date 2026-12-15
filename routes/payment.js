@@ -12,6 +12,7 @@ const { logEvent: logAuditEvent } = require('../services/auditLog');
 const { publicMessage } = require('../utils/safeError');
 const businessTime = require('../utils/businessTime');
 const { requireFeature } = require('../middleware/featureGate');
+const { requireIntParam } = require('../middleware/validate');
 const { verifyPin, getPinStatus } = require('../services/withdrawPin');
 const { notifyPaymentRequest, notifyPaymentMethodChange } = require('../services/telegramNotifications');
 const withdrawalWindowSvc = require('../services/withdrawalWindow');
@@ -154,6 +155,9 @@ router.get('/deposit/methods', isAuth, async (req, res) => {
   }
 });
 
+// সর্বনিম্ন ডিপোজিট (আগের মান অপরিবর্তিত) — নতুন রিকোয়েস্ট ও pending এডিট দুটোতেই
+const MIN_DEPOSIT = 100;
+
 router.post('/deposit', isAuth, requireFeature('deposit'), async (req, res) => {
   const { method, account_number } = req.body;
   const wantBonus = req.body.want_bonus === 'yes';
@@ -189,7 +193,7 @@ router.post('/deposit', isAuth, requireFeature('deposit'), async (req, res) => {
       channelId = null;
     }
   }
-  if (amount < 100) {
+  if (amount < MIN_DEPOSIT) {
     req.flash('error', req.t('payment_min_deposit_100'));
     return res.redirect('/payment/deposit');
   }
@@ -227,7 +231,7 @@ router.post('/deposit', isAuth, requireFeature('deposit'), async (req, res) => {
     if (limit) {
       const todayDep = await pool.query(
         `SELECT COALESCE(SUM(amount),0) AS total FROM payment_requests
-         WHERE user_id = $1 AND type = 'deposit' AND status != 'rejected' AND created_at >= $2`,
+         WHERE user_id = $1 AND type = 'deposit' AND status IN ('pending', 'approved') AND created_at >= $2`,
         [userId, businessTime.startOfDay()]
       );
       const already = Number(todayDep.rows[0].total);
@@ -250,7 +254,7 @@ router.post('/deposit', isAuth, requireFeature('deposit'), async (req, res) => {
     if (limit) {
       const todayDep = await client.query(
         `SELECT COALESCE(SUM(amount),0) AS total FROM payment_requests
-         WHERE user_id = $1 AND type = 'deposit' AND status != 'rejected'
+         WHERE user_id = $1 AND type = 'deposit' AND status IN ('pending', 'approved')
            AND created_at >= $2`,
         [userId, businessTime.startOfDay()]
       );
@@ -739,30 +743,177 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
   }
 });
 
+// ইউজারের ডিপোজিট/উইথড্র ইতিহাস: ?type=deposit|withdraw, তারিখ (?quick=today|yesterday|7days অথবা ?from/?to,
+// ব্যবসায়িক দিন), কার্সার (?before=<id>, limit+1 → nextBefore)। ডিপোজিটে টার্নওভার এন্ট্রি জুড়ে বোনাস ও বাকি টার্নওভার।
+const HISTORY_PAGE = 50;
 router.get('/history', isAuth, async (req, res) => {
   const type = ['deposit', 'withdraw'].includes(req.query.type) ? req.query.type : null;
-  const filter = {
-    type: type || '',
-    quick: ['today', 'yesterday', '7days'].includes(req.query.quick) ? req.query.quick : '',
-    from: req.query.from || '',
-    to: req.query.to || ''
-  };
+  const quick = ['today', 'yesterday', '7days'].includes(req.query.quick) ? req.query.quick : '';
+  const dayRe = /^\d{4}-\d{2}-\d{2}$/;
+  const qr = businessTime.quickRange(quick || null);
+  const from = qr ? qr.dateFrom : (dayRe.test(req.query.from || '') ? req.query.from : '');
+  const to = qr ? qr.dateTo : (dayRe.test(req.query.to || '') ? req.query.to : '');
+  const filter = { type: type || '', quick, from: req.query.from && !qr ? from : '', to: req.query.to && !qr ? to : '' };
+  const before = parseInt(req.query.before, 10);
   try {
-    const result = type
-      ? await pool.query(
-          `SELECT * FROM payment_requests WHERE user_id=$1 AND type=$2 ORDER BY created_at DESC LIMIT 50`,
-          [req.session.user.id, type]
-        )
-      : await pool.query(
-          `SELECT * FROM payment_requests WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50`,
-          [req.session.user.id]
-        );
-    res.render('payment/history', { user: req.session.user, requests: result.rows, filter });
+    const params = [req.session.user.id, HISTORY_PAGE + 1];
+    const where = ['pr.user_id = $1'];
+    if (type) { params.push(type); where.push(`pr.type = $${params.length}`); }
+    if (from) { params.push(businessTime.startOfDay(from)); where.push(`pr.created_at >= $${params.length}::timestamptz`); }
+    if (to) { params.push(businessTime.endOfDay(to)); where.push(`pr.created_at < $${params.length}::timestamptz`); }
+    if (Number.isSafeInteger(before) && before > 0) { params.push(before); where.push(`pr.id < $${params.length}`); }
+    const result = await pool.query(
+      `SELECT pr.*, dt.bonus_amount AS turnover_bonus, dt.required AS turnover_required,
+              dt.sports_done + dt.casino_done AS turnover_done, dt.status AS turnover_status
+         FROM payment_requests pr
+         LEFT JOIN LATERAL (
+           SELECT bonus_amount, required, sports_done, casino_done, status FROM deposit_turnovers
+            WHERE deposit_id = pr.id AND pr.type = 'deposit' ORDER BY id DESC LIMIT 1
+         ) dt ON true
+        WHERE ${where.join(' AND ')}
+        ORDER BY pr.id DESC
+        LIMIT $2`,
+      params
+    );
+    const hasMore = result.rows.length > HISTORY_PAGE;
+    const requests = result.rows.slice(0, HISTORY_PAGE).map((r) => ({
+      ...r,
+      bonus: Number(r.turnover_bonus) || 0,
+      turnoverLeft: r.turnover_status === 'active' ? Math.max(0, Number(r.turnover_required) - Number(r.turnover_done)) : 0
+    }));
+    const nextBefore = hasMore && requests.length ? requests[requests.length - 1].id : null;
+    res.render('payment/history', { user: req.session.user, requests, filter, nextBefore });
   } catch (err) {
     console.error('history error:', err.message);
     // আগে এখানে loadError পাঠানো হতো না — ব্যর্থতাকে "খালি তালিকা" হিসেবে দেখানো হতো,
     // যেটা "সত্যিই কোনো রেকর্ড নেই"-র থেকে আলাদা করা যেত না।
-    res.render('payment/history', { user: req.session.user, requests: [], filter, loadError: true });
+    res.render('payment/history', { user: req.session.user, requests: [], filter, loadError: true, nextBefore: null });
+  }
+});
+
+// ==================== ইউজার: pending ডিপোজিট এডিট / বাতিল ====================
+// শুধু নিজের, type='deposit', status='pending', গেটওয়ে (SSLCommerz) নয়। এডিটে TrxID, অ্যাকাউন্ট নম্বর ও পরিমাণ
+// বদলায় — নতুন রিকোয়েস্টের একই যাচাই (TrxID ফরম্যাট ও ডুপ্লিকেট, সর্বনিম্ন, দৈনিক সীমা; এই রিকোয়েস্ট বাদে)।
+// বাতিলে status='cancelled'। pending ডিপোজিটে ব্যালেন্সে কিছু যোগ হয়নি, তাই কোনো টাকা নড়ে না।
+async function lockOwnPendingDeposit(client, id, userId) {
+  const r = await client.query(
+    `SELECT * FROM payment_requests WHERE id = $1 AND user_id = $2 AND type = 'deposit' FOR UPDATE`, [id, userId]
+  );
+  const row = r.rows[0];
+  if (!row || row.status !== 'pending' || row.gateway || row.gateway_tran_id) return null;
+  return row;
+}
+
+router.get('/deposit/:id/edit', isAuth, requireIntParam('id', '/payment/history'), async (req, res) => {
+  try {
+    const r = await pool.query(
+      `SELECT * FROM payment_requests WHERE id = $1 AND user_id = $2 AND type = 'deposit'`, [req.params.id, req.session.user.id]
+    );
+    const row = r.rows[0];
+    if (!row || row.status !== 'pending' || row.gateway || row.gateway_tran_id) {
+      req.flash('error', req.t('payment_request_not_found_or_processed'));
+      return res.redirect('/payment/history');
+    }
+    res.render('payment/deposit-edit', { user: req.session.user, request: row });
+  } catch (err) {
+    console.error('deposit edit page error:', err.message);
+    req.flash('error', req.t('payment_generic_error'));
+    res.redirect('/payment/history');
+  }
+});
+
+router.post('/deposit/:id/edit', isAuth, requireIntParam('id', '/payment/history'), async (req, res) => {
+  const id = Number(req.params.id);
+  const userId = req.session.user.id;
+  const back = `/payment/deposit/${id}/edit`;
+  const trx = trxIds.normalizeTransactionId(req.body.transaction_id);
+  const accountNumber = String(req.body.account_number || '').trim().slice(0, 50);
+  const amount = parseAmount(req.body.amount);
+  if (!trx.ok || !accountNumber || amount === null) {
+    req.flash('error', req.t(trx.ok || trx.reason === 'missing' || amount === null ? 'payment_all_fields_required' : 'payment_invalid_transaction_id'));
+    return res.redirect(back);
+  }
+  if (amount < MIN_DEPOSIT) {
+    req.flash('error', req.t('payment_min_deposit_100'));
+    return res.redirect(back);
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const row = await lockOwnPendingDeposit(client, id, userId);
+    if (!row) {
+      await client.query('ROLLBACK');
+      req.flash('error', req.t('payment_request_not_found_or_processed'));
+      return res.redirect('/payment/history');
+    }
+    // দৈনিক সীমা — নতুন রিকোয়েস্টের একই নিয়ম (users FOR UPDATE), এই রিকোয়েস্টের আগের পরিমাণ বাদে
+    const u = await client.query('SELECT daily_deposit_limit FROM users WHERE id = $1 FOR UPDATE', [userId]);
+    const limit = u.rows[0] && u.rows[0].daily_deposit_limit ? Number(u.rows[0].daily_deposit_limit) : null;
+    if (limit) {
+      const todayDep = await client.query(
+        `SELECT COALESCE(SUM(amount),0) AS total FROM payment_requests
+          WHERE user_id = $1 AND type = 'deposit' AND status IN ('pending', 'approved') AND created_at >= $2::timestamptz AND id <> $3`,
+        [userId, businessTime.startOfDay(), id]
+      );
+      const already = Number(todayDep.rows[0].total);
+      if (already + amount > limit) {
+        await client.query('ROLLBACK');
+        req.flash('error', req.t('payment_deposit_limit_hit').replace('{value}', limit).replace('{value2}', Math.max(0, limit - already)));
+        return res.redirect(back);
+      }
+    }
+    // নতুন TrxID-ও অন্য কোনো ডিপোজিটে ব্যবহার হয়নি তো (এই রিকোয়েস্ট নিজে বাদে) — create-এর একই লক ও চেক
+    await trxIds.lockKey(client, trx.key);
+    const dup = await trxIds.findDuplicate(client, trx.key, userId, id);
+    if (dup) {
+      await client.query('ROLLBACK');
+      req.flash('error', req.t('payment_duplicate_transaction_id'));
+      return res.redirect(back);
+    }
+    await client.query(
+      `UPDATE payment_requests SET transaction_id = $1, account_number = $2, amount = $3, updated_at = NOW()
+        WHERE id = $4 AND status = 'pending'`,
+      [trx.value, accountNumber, amount, id]
+    );
+    await client.query('COMMIT');
+    notifyPaymentRequest(id);
+    req.flash('success', req.t('payment_deposit_updated'));
+    res.redirect('/payment/history');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    if (trxIds.isUniqueViolation(err)) {
+      req.flash('error', req.t('payment_duplicate_transaction_id'));
+      return res.redirect(back);
+    }
+    console.error('deposit edit error:', err.message);
+    req.flash('error', req.t('payment_generic_error'));
+    res.redirect(back);
+  } finally {
+    client.release();
+  }
+});
+
+router.post('/deposit/:id/cancel', isAuth, requireIntParam('id', '/payment/history'), async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const row = await lockOwnPendingDeposit(client, Number(req.params.id), req.session.user.id);
+    if (!row) {
+      await client.query('ROLLBACK');
+      req.flash('error', req.t('payment_request_not_found_or_processed'));
+      return res.redirect('/payment/history');
+    }
+    await client.query(`UPDATE payment_requests SET status = 'cancelled', updated_at = NOW() WHERE id = $1 AND status = 'pending'`, [row.id]);
+    await client.query('COMMIT');
+    req.flash('success', req.t('payment_deposit_cancelled'));
+    res.redirect('/payment/history');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('deposit cancel error:', err.message);
+    req.flash('error', req.t('payment_generic_error'));
+    res.redirect('/payment/history');
+  } finally {
+    client.release();
   }
 });
 
