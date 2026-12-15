@@ -13,8 +13,13 @@
 //
 // Money safety (same pattern as services/dbGaming/slotsSeamless.js): one Postgres transaction
 // holding the user row lock; idempotency rows in provider_transactions (provider 'scorpio'):
-//   sc:<transactionId>        a bet / win / cancel that was applied (a repeat → same answer, no new move)
-//   sc-void:<referenceId>     cancel for a bet we never saw → that bet is refused if it arrives late
+//   sc:<transactionId>          a bet that was applied (cancel finds it here by referenceId)
+//   sc-win:<transactionId>      a win that was applied
+//   sc-cancel:<transactionId>   a cancel that was applied (any later cancel of that bet,
+//                               the same one repeated too → ERR_TRANSACTION_ROLLED_BACK)
+//   sc-void:<referenceId>       cancel for a bet we never saw → that bet is refused if it arrives late
+// Keys are per command, so a win and a cancel may share a transactionId (as in Scorpio's
+// "Seamless Test" samples). A repeat answers OK with the balance_after of the first request.
 // ---------------------------------------------------------------------------
 
 const { pool } = require('../../db');
@@ -57,13 +62,21 @@ function checkCurrency(b, c, errCode, balance) {
 // ==================== balance ====================
 
 async function balance(b, c) {
+  // order as in the Seamless Test: playerId → authenticated → currency
   const u = await findPlayer(b.playerId, c, E.player);
-  checkCurrency(b, c, E.account);
   if (blocked(u)) throw new CbError(E.auth, 'player blocked');
+  checkCurrency(b, c, E.account);
   return { balance: r2(u.coins), statusCode: OK };
 }
 
 // ==================== bet / win / cancel ====================
+
+const KEY = { bet: 'sc:', win: 'sc-win:', cancel: 'sc-cancel:' };
+/** balance to answer a repeat with: the one we sent the first time */
+const firstBalance = (row, fallback) => {
+  const v = row && row.balance_after !== null && row.balance_after !== undefined ? Number(row.balance_after) : NaN;
+  return r2(Number.isFinite(v) ? v : fallback);
+};
 
 const LEDGER = {
   bet: ['casino_bet', 'বাজি'],
@@ -90,7 +103,7 @@ async function move(command, b, c) {
       let bal = Number(row.rows[0].coins);
       const before = bal;
       const find = async (id) => (await db.query(
-        'SELECT id, type, amount, status, raw_payload FROM provider_transactions WHERE provider = $1 AND provider_tx_id = $2', [PROVIDER, id]
+        'SELECT id, type, amount, status, balance_after, raw_payload FROM provider_transactions WHERE provider = $1 AND provider_tx_id = $2', [PROVIDER, id]
       )).rows[0] || null;
       const done = async (code = OK) => { await db.query('COMMIT'); return code === OK ? { balance: r2(bal), statusCode: OK } : { balance: r2(bal), statusCode: code }; };
       const fail = async (code, msg) => { await db.query('ROLLBACK'); throw new CbError(code, msg, r2(bal)); };
@@ -115,7 +128,15 @@ async function move(command, b, c) {
       };
 
       // repeat of a transaction we already applied → same answer, current balance, no new move
-      if (await find(`sc:${txId}`)) { await db.query('ROLLBACK'); return { balance: r2(bal), statusCode: OK }; }
+      const key = `${KEY[command]}${txId}`;
+      // Seamless Test: a cancel for a bet that is already rolled back — the same cancel repeated
+      // or another one — answers ERR_TRANSACTION_ROLLED_BACK (with the balance), nothing moves.
+      if (command === 'cancel') {
+        const orig = await find(`sc:${ref}`);
+        if (orig && orig.type === 'debit' && orig.status === 'cancelled') return fail(E.rolledBack, 'bet already cancelled');
+      }
+      const prev = await find(key);
+      if (prev) { await db.query('ROLLBACK'); return { balance: firstBalance(prev, bal), statusCode: OK }; }
 
       if (command === 'cancel') {
         const orig = await find(`sc:${ref}`);
@@ -127,7 +148,7 @@ async function move(command, b, c) {
         if (orig.status === 'cancelled') return fail(E.rolledBack, 'bet already cancelled');
         await ledger(Number(orig.amount), LEDGER.cancel);
         await db.query('UPDATE provider_transactions SET status = $3 WHERE provider = $1 AND provider_tx_id = $2', [PROVIDER, `sc:${ref}`, 'cancelled']);
-        await insert(`sc:${txId}`, 'cancel', Number(orig.amount), raw);
+        await insert(key, 'cancel', Number(orig.amount), raw);
         return done();
       }
 
@@ -136,13 +157,13 @@ async function move(command, b, c) {
         if (blocked(u)) return fail(E.auth, 'player blocked');
         if (amount > bal) return fail(E.funds, 'not enough money');
         await ledger(-amount, LEDGER.bet);
-        await insert(`sc:${txId}`, 'debit', amount, raw);
+        await insert(key, 'debit', amount, raw);
         return done();
       }
 
       // win
       await ledger(amount, LEDGER.win);
-      await insert(`sc:${txId}`, 'credit', amount, raw);
+      await insert(key, 'credit', amount, raw);
       return done();
     } catch (err) {
       try { await db.query('ROLLBACK'); } catch (_) { /* already closed */ }
@@ -157,8 +178,12 @@ async function move(command, b, c) {
   } catch (err) {
     if (idempotency.isDuplicateError(err)) {
       // a parallel copy of the same transaction won → answer like a repeat
+      const prev = (await pool.query(
+        'SELECT balance_after FROM provider_transactions WHERE provider = $1 AND provider_tx_id = $2', [PROVIDER, `${KEY[command]}${txId}`]
+      )).rows[0];
       const r = await pool.query('SELECT coins FROM users WHERE id = $1', [u.id]);
-      return { balance: r2(r.rows[0].coins), statusCode: OK };
+      if (command === 'cancel') return { balance: r2(r.rows[0].coins), statusCode: E.rolledBack };
+      return { balance: firstBalance(prev, r.rows[0].coins), statusCode: OK };
     }
     throw err;
   }
