@@ -24,6 +24,41 @@ function yesterdayBd() {
   return businessTime.addDays(businessTime.today(), -1);
 }
 
+// ==================== স্পোর্টস: সেটেল হওয়া বেট থেকে ====================
+// স্পোর্টসে addWin কোথাও ডাকা হয় না, তাই daily_losses.total_win সবসময় ০ ছিল — জিতেও ক্যাশব্যাক মিলত।
+// এখন স্পোর্টসের বাজি/জয় আসে সেটেল হওয়া বেট থেকে (bets ও accumulators, settled_at দিয়ে, ব্যবসায়িক দিনে):
+//   বাজি = Lay হলে liability, নইলে stake;  জয় = won হলে ফেরত (potential_payout; ফাঁকা হলে settlementCredit-এর সূত্র)
+//   ডেমো বাদ; শুধু won/lost (void দুই দিকেই বাদ)। হার (CASHBACK_RATE) ও শর্ত অপরিবর্তিত।
+// ক্যাসিনো/লাইভ আগের মতোই daily_losses (addBet/addWin) থেকে।
+async function sportsTotals(db, userId, fromTs, toTs) {
+  const b = await db.query(
+    `SELECT COALESCE(SUM(CASE WHEN bet_type = 'lay' THEN liability ELSE stake END), 0) AS staked,
+            COALESCE(SUM(CASE WHEN status = 'won' THEN
+                CASE WHEN potential_payout > 0 THEN potential_payout
+                     WHEN bet_type = 'lay' THEN stake + liability
+                     ELSE stake * odd END
+              ELSE 0 END), 0) AS won
+       FROM bets
+      WHERE user_id = $1 AND COALESCE(is_demo, false) = false AND status IN ('won', 'lost')
+        AND settled_at >= $2 AND settled_at < $3`,
+    [userId, fromTs, toTs]
+  );
+  const a = await db.query(
+    `SELECT COALESCE(SUM(stake), 0) AS staked,
+            COALESCE(SUM(CASE WHEN status = 'won' THEN potential_win ELSE 0 END), 0) AS won
+       FROM accumulators
+      WHERE user_id = $1 AND status IN ('won', 'lost') AND settled_at >= $2 AND settled_at < $3`,
+    [userId, fromTs, toTs]
+  );
+  return {
+    bet: Number(b.rows[0].staked) + Number(a.rows[0].staked),
+    win: Number(b.rows[0].won) + Number(a.rows[0].won)
+  };
+}
+
+// একটা ব্যবসায়িক দিনের স্পোর্টস বাজি/জয়
+const sportsDay = (db, userId, day) => sportsTotals(db, userId, businessTime.startOfDay(day), businessTime.endOfDay(day));
+
 // বাজি ধরলে total_bet বাড়াও (category: sports/casino/live)
 async function addBet(userId, amount, category = 'sports') {
   if (!amount || amount <= 0) return;
@@ -67,9 +102,13 @@ async function getCashbackStatus(userId) {
     [userId, yesterday]
   );
 
+  const sports = await sportsDay(pool, userId, yesterday);
   const byCategory = {};
   for (const cat of CATEGORIES) {
-    const row = r.rows.find(x => x.category === cat);
+    let row = r.rows.find(x => x.category === cat);
+    if (cat === 'sports') {
+      row = (row || sports.bet > 0) ? { total_bet: sports.bet, total_win: sports.win, cashback_claimed: !!(row && row.cashback_claimed) } : null;
+    }
     if (!row) {
       byCategory[cat] = { label: CATEGORY_LABEL[cat], available: false, amount: 0, claimed: false, netLoss: 0 };
       continue;
@@ -119,11 +158,26 @@ async function claimCashback(userId, category = 'sports', lang = 'bn') {
   try {
     await client.query('BEGIN');
 
+    if (category === 'sports') {
+      // ক্লেইম-চিহ্ন রাখার সারি; বাজি/জয় নিচে সেটেল হওয়া বেট থেকে
+      const s = await sportsDay(client, userId, yesterday);
+      if (s.bet > 0) {
+        await client.query(
+          `INSERT INTO daily_losses (user_id, loss_date, category) VALUES ($1, $2, 'sports')
+           ON CONFLICT (user_id, loss_date, category) DO NOTHING`,
+          [userId, yesterday]
+        );
+      }
+    }
     const r = await client.query(
       `SELECT * FROM daily_losses WHERE user_id = $1 AND loss_date = $2 AND category = $3 FOR UPDATE`,
       [userId, yesterday, category]
     );
-    const row = r.rows[0];
+    let row = r.rows[0];
+    if (row && category === 'sports') {
+      const s = await sportsDay(client, userId, yesterday);
+      row = { ...row, total_bet: s.bet, total_win: s.win };
+    }
 
     if (!row) {
       await client.query('ROLLBACK');
@@ -171,4 +225,4 @@ async function claimCashback(userId, category = 'sports', lang = 'bn') {
   }
 }
 
-module.exports = { addBet, addWin, getCashbackStatus, claimCashback, getPeriodSummary, CASHBACK_RATE, MIN_CASHBACK, CATEGORIES };
+module.exports = { addBet, addWin, getCashbackStatus, claimCashback, getPeriodSummary, sportsTotals, CASHBACK_RATE, MIN_CASHBACK, CATEGORIES };

@@ -74,7 +74,8 @@ async function seedLoss(userId, category) {
 describe('Phase 8 — cashback claim duplicate protection', () => {
   jest.setTimeout(60000);
 
-  const CATEGORY = cashback.CATEGORIES[0];
+  // স্পোর্টস এখন সেটেল হওয়া বেট থেকে গোনে; daily_losses-ভিত্তিক ক্যাটাগরি দিয়ে ডুপ্লিকেট-সুরক্ষা যাচাই
+  const CATEGORY = 'casino';
 
   test('claim শর্তসাপেক্ষ — লকের উপর একমাত্র নির্ভরতা নেই', () => {
     expect(SRC).toMatch(/cashback_claimed = true WHERE id = \$1 AND cashback_claimed = false/);
