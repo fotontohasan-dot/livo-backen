@@ -529,6 +529,9 @@ router.get('/withdraw', isAuth, requireFeature('withdrawal'), attachWithdrawalWi
     // Number() না করলে টেমপ্লেটের (coins || 0).toFixed(2) ক্র্যাশ করত।
     const result = await pool.query('SELECT coins FROM users WHERE id=$1', [req.session.user.id]);
     const coins = Number(result.rows[0]?.coins) || 0;
+    // শুধু-Google অ্যাকাউন্টে পাসওয়ার্ড ফিল্ড লুকানো (POST-এ পাসওয়ার্ড-ধাপ বাদ, PIN বাধ্যতামূলক)
+    const pu = await pool.query('SELECT password_unusable FROM users WHERE id=$1', [req.session.user.id]);
+    const passwordUnusable = pu.rows[0]?.password_unusable === true;
 
     // PIN স্ট্যাটাস আনতে না পারা মারাত্মক নয় — সেক্ষেত্রে fail-closed ধরে
     // নেওয়া হয় (PIN নেই), ফলে ফর্মটা gated থাকে।
@@ -562,6 +565,7 @@ router.get('/withdraw', isAuth, requireFeature('withdrawal'), attachWithdrawalWi
       cards: ewalletCards,
       cryptoCards,
       hasWithdrawPin,
+      passwordUnusable,
       withdrawLock
     });
   } catch (err) {
@@ -606,43 +610,85 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
     return res.redirect('/payment/withdraw');
   }
 
-  // ---- Login-password re-check (as already shown on the form) ----
+  // ---- Login-password re-check + withdraw PIN (fail-closed) ----
+  const failWithdraw = function (key) {
+    req.flash('error', req.t(key));
+    return res.redirect('/payment/withdraw');
+  };
   try {
-    const u = await pool.query('SELECT password, withdraw_pin_hash FROM users WHERE id=$1', [userId]);
+    const u = await pool.query('SELECT password, withdraw_pin_hash, password_unusable FROM users WHERE id=$1', [userId]);
     const row = u.rows[0];
-    if (password && row && row.password) {
-      const okPass = await bcrypt.compare(password, row.password);
-      if (!okPass) {
-        req.flash('error', req.t('payment_password_incorrect'));
-        return res.redirect('/payment/withdraw');
+    if (!row) return failWithdraw('payment_generic_error');
+    // শুধু-Google অ্যাকাউন্ট: পাসওয়ার্ড ইউজার জানে না, তাই পাসওয়ার্ড-ধাপ বাদ; PIN ছাড়া উইথড্র নয়।
+    const passwordUnusable = row.password_unusable === true;
+    if (passwordUnusable && !row.withdraw_pin_hash) return failWithdraw('payment_pin_setup_required');
+    if (row.password && !passwordUnusable) {
+      if (!password || typeof password !== 'string' || !(await bcrypt.compare(password, row.password))) {
+        return failWithdraw('payment_password_incorrect');
       }
     }
-    // ---- Separate withdrawal PIN check ----
-    if (row && row.withdraw_pin_hash) {
-      if (!withdraw_pin) {
-        req.flash('error', req.t('payment_pin_required'));
-        return res.redirect('/payment/withdraw');
-      }
-      // bcrypt.compare সরাসরি করলে ব্রুট-ফোর্স লকআউট হতো না — verifyPin-এ
-      // ব্যর্থ চেষ্টা গোনা ও ১৫-মিনিট লক-আউট আগে থেকেই বিল্ট-ইন আছে (PIN
-      // পাল্টানোর নিজস্ব রুটেও এটাই ব্যবহার হয়), এখানে শুধু কল করা হয়নি এতদিন।
+    if (row.withdraw_pin_hash) {
+      if (!withdraw_pin) return failWithdraw('payment_pin_required');
       const pinCheck = await verifyPin(userId, withdraw_pin, req.ip);
       if (!pinCheck.success) {
         if (pinCheck.locked) {
           const mins = Math.ceil((pinCheck.remainingMs || 0) / 60000);
           req.flash('error', req.t('payment_pin_locked').replace('{value}', mins));
-        } else {
-          req.flash('error', req.t('payment_pin_incorrect'));
+          return res.redirect('/payment/withdraw');
         }
-        return res.redirect('/payment/withdraw');
+        return failWithdraw('payment_pin_incorrect');
       }
     }
+    if (!row.password && !row.withdraw_pin_hash) return failWithdraw('payment_pin_setup_required');
   } catch (e) {
     console.error('withdraw auth check error:', e.message);
+    return failWithdraw('payment_generic_error');
   }
 
+  // একটাই transaction: users FOR UPDATE → লিমিট → টার্নওভার → ডেবিট → লেজার ও রিকোয়েস্ট → COMMIT।
+  // একই ইউজারের সমান্তরাল উইথড্র এই লকে সারিবদ্ধ হয়, তাই দৈনিক সীমা ও টার্নওভার পাশ কাটানো যায় না।
+  const client = await pool.connect();
+  const reject = async (msg) => {
+    await client.query('ROLLBACK');
+    req.flash('error', msg);
+    return res.redirect('/payment/withdraw');
+  };
   try {
-    const check = await canWithdraw(userId);
+    await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+
+    // সীমা site_settings থেকে (মান এখানে বসানো হয় না)। না পেলে/অবৈধ হলে fail-closed।
+    const lim = await client.query(
+      `SELECT key, value FROM site_settings WHERE key IN ('max_withdraw_per_request', 'max_withdraw_per_day')`
+    );
+    const limits = Object.fromEntries(lim.rows.map((r) => [r.key, Number(r.value)]));
+    const perRequest = limits.max_withdraw_per_request;
+    const perDay = limits.max_withdraw_per_day;
+    if (!Number.isFinite(perRequest) || perRequest <= 0 || !Number.isFinite(perDay) || perDay <= 0) {
+      console.error('withdraw limits missing in site_settings');
+      return await reject(req.t('payment_generic_error'));
+    }
+    if (amount > perRequest) {
+      return await reject(req.t('payment_withdraw_over_request_limit').replace('{value}', perRequest));
+    }
+    const usedToday = Number((await client.query(
+      `SELECT COALESCE(SUM(amount), 0) AS s FROM payment_requests
+        WHERE user_id = $1 AND type = 'withdraw' AND status IN ('pending', 'approved') AND created_at >= $2::timestamptz`,
+      [userId, businessTime.startOfDay()]
+    )).rows[0].s);
+    if (usedToday + amount > perDay) {
+      return await reject(req.t('payment_withdraw_over_daily_limit').replace('{value}', Math.max(0, perDay - usedToday)));
+    }
+
+    let check;
+    try {
+      check = await canWithdraw(userId, client);
+    } catch (e) {
+      console.error('turnover check error:', e.message);
+      await client.query('ROLLBACK');
+      req.flash('error', req.t('payment_turnover_check_failed'));
+      return res.redirect('/payment/withdraw');
+    }
     if (!check.allowed) {
       let msg = req.t('payment_turnover_incomplete_prefix');
       const parts = [];
@@ -651,18 +697,8 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
         if (p.casinoLeft > 0) parts.push(req.t('payment_turnover_casino_left').replace('{value}', p.casinoLeft.toFixed(0)));
       });
       msg += parts.join(', ');
-      req.flash('error', msg);
-      return res.redirect('/payment/withdraw');
+      return await reject(msg);
     }
-  } catch (e) {
-    console.error('turnover check error:', e.message);
-    req.flash('error', req.t('payment_turnover_check_failed'));
-    return res.redirect('/payment/withdraw');
-  }
-
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
 
     const upd = await client.query(
       `UPDATE users SET coins = coins - $1 WHERE id = $2 AND coins >= $1 RETURNING coins`,
@@ -670,14 +706,18 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
     );
 
     if (upd.rowCount === 0) {
-      await client.query('ROLLBACK');
-      req.flash('error', req.t('payment_insufficient_coins'));
-      return res.redirect('/payment/withdraw');
+      return await reject(req.t('payment_insufficient_coins'));
     }
 
     const created = await client.query(
       `INSERT INTO payment_requests (user_id, type, method, amount, account_number, status) VALUES ($1, 'withdraw', $2, $3, $4, 'pending') RETURNING id`,
       [userId, method, amount, account_number]
+    );
+    // লেজার: ব্যালেন্স কাটার সাথে একই transaction-এ ডেবিট সারি। বাতিল হলে withdraw_refund এর বিপরীতে মেলে।
+    // বর্ণনার "(#id)" ফরম্যাট scripts/backfillWithdrawLedger.js-এর সাথে মিল — বদলালে দুটোই বদলাতে হবে।
+    await client.query(
+      `INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, $2, 'withdraw_request', $3)`,
+      [userId, -amount, `উইথড্র রিকোয়েস্ট (#${created.rows[0].id})`]
     );
 
     await client.query('COMMIT');
@@ -690,7 +730,7 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
     req.flash('success', req.t('payment_withdraw_request_sent'));
     res.redirect('/payment/history');
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error('withdraw error:', err.message);
     req.flash('error', req.t('payment_generic_error'));
     res.redirect('/payment/withdraw');
@@ -1127,6 +1167,16 @@ function isVerificationForRequest(verification, request) {
   return String(returnedTran) === String(request.gateway_tran_id);
 }
 
+// গেটওয়ে স্পষ্টভাবে ব্যর্থ বললে তবেই rejected। অমিল বা অস্পষ্ট উত্তরে রো pending থাকে, যাতে
+// IPN বা gatewayReconcile পরে আবার যাচাই করতে পারে। tran_id-ও মিলতে হবে — নাহলে অন্য
+// ট্রানজেকশনের ব্যর্থ val_id পাঠিয়ে কারো চলমান ডিপোজিট বাতিল করা যেত।
+const GATEWAY_FAILED_STATUSES = ['FAILED', 'CANCELLED', 'EXPIRED'];
+
+function isExplicitGatewayFailure(verification, request) {
+  return GATEWAY_FAILED_STATUSES.includes(String((verification && verification.status) || '').toUpperCase())
+    && isVerificationForRequest(verification, request);
+}
+
 router.post('/sslcommerz/init', isAuth, requireFeature('deposit'), paymentLimiter, async (req, res) => {
   const wantBonus = req.body.want_bonus === 'yes';
   const amount = parseAmount(req.body.amount);
@@ -1205,13 +1255,18 @@ router.post('/sslcommerz/success', async (req, res) => {
     const currencyMatches = paymentVerification.isExpectedCurrency(verification);
 
     if (!validStatus || !amountMatches || !tranMatches || !currencyMatches) {
+      const failed = isExplicitGatewayFailure(verification, request);
       await client.query(
-        `UPDATE payment_requests SET status='rejected', gateway_val_id=$1, gateway_response=$2, updated_at=NOW() WHERE id=$3`,
-        [val_id, JSON.stringify(verification), request.id]
+        `UPDATE payment_requests SET status=$1, gateway_val_id=$2, gateway_response=$3, updated_at=NOW() WHERE id=$4`,
+        [failed ? 'rejected' : 'pending', val_id, JSON.stringify(verification), request.id]
       );
       await client.query('COMMIT');
-      req.flash('error', req.t('payment_verification_failed'));
-      return res.redirect('/payment/deposit');
+      if (failed) {
+        req.flash('error', req.t('payment_failed'));
+        return res.redirect('/payment/deposit');
+      }
+      req.flash('success', req.t('payment_verification_pending'));
+      return res.redirect('/payment/history');
     }
 
     await client.query(
@@ -1333,6 +1388,11 @@ router.post('/sslcommerz/ipn', async (req, res) => {
       );
       await creditApprovedDeposit(client, request);
       credited = true;
+    } else if (isExplicitGatewayFailure(verification, request)) {
+      await client.query(
+        `UPDATE payment_requests SET status='rejected', gateway_val_id=$1, gateway_response=$2, updated_at=NOW() WHERE id=$3`,
+        [val_id, JSON.stringify(verification), request.id]
+      );
     }
     await client.query('COMMIT');
     if (credited) referralPending = { userId: request.user_id, depositId: request.id };
