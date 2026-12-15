@@ -92,13 +92,18 @@ function lobbyFilters(query) {
     where.push(`provider = $${params.length}`);
   }
   if (query.q) {
-    params.push(`%${String(query.q).slice(0, 60)}%`);
-    where.push(`name ILIKE $${params.length}`);
+    const q = String(query.q).slice(0, 60);
+    params.push(`%${q}%`);
+    const byLike = `name ILIKE $${params.length}`;
+    // ইংরেজি/বাংলা নামে সার্চ করলেও প্রোভাইডারের (চীনা) নামের গেমটা মেলে
+    const zh = require('../services/gameNameLocale').providerNamesMatching(q);
+    if (zh.length) { params.push(zh); where.push(`(${byLike} OR name = ANY($${params.length}::text[]))`); }
+    else where.push(byLike);
   }
   return { where: where.join(' AND '), params };
 }
 
-async function fetchLobbyPage(query) {
+async function fetchLobbyPage(query, lang) {
   const { where, params } = lobbyFilters(query);
   const page = Math.max(parseInt(query.page, 10) || 1, 1);
   const offset = (page - 1) * LOBBY_PAGE_SIZE;
@@ -114,8 +119,10 @@ async function fetchLobbyPage(query) {
   const hasMore = r.rows.length > LOBBY_PAGE_SIZE;
   // K10: সাসপেন্ড থাকা প্রোভাইডারের গেমে "সাময়িকভাবে বন্ধ" চিহ্ন (ফেইল-ওপেন: ত্রুটিতে সবই চালু দেখায়)
   const down = await autoSuspend.suspendedCasinoProviders().catch(() => new Set());
-  const games = await require('../services/staticGameThumbs').withThumbs(
-    r.rows.slice(0, LOBBY_PAGE_SIZE).map((g) => ({ ...g, suspended: down.has(g.provider) })));
+  const games = require('../services/gameNameLocale').localizeGames(
+    await require('../services/staticGameThumbs').withThumbs(
+      r.rows.slice(0, LOBBY_PAGE_SIZE).map((g) => ({ ...g, suspended: down.has(g.provider) }))),
+    lang);
   return { page, hasMore, games };
 }
 
@@ -123,7 +130,7 @@ router.get('/', async (req, res) => {
   require('../services/casinoGameSync').selfHealSoon(); // ফাঁকা প্রোভাইডার থাকলে ব্যাকগ্রাউন্ডে sync
   try {
     const [{ games, page, hasMore }, cats, provs] = await Promise.all([
-      fetchLobbyPage(req.query),
+      fetchLobbyPage(req.query, req.lang),
       pool.query(`SELECT DISTINCT category FROM games
                    WHERE is_active = true AND admin_disabled = false AND category IS NOT NULL
                    ORDER BY category`),
@@ -151,7 +158,7 @@ router.get('/', async (req, res) => {
 // infinite scroll / lazy-load এই এন্ডপয়েন্ট থেকে পরের পেজ আনে
 router.get('/api/list', async (req, res) => {
   try {
-    const data = await fetchLobbyPage(req.query);
+    const data = await fetchLobbyPage(req.query, req.lang);
     res.json({ success: true, ...data });
   } catch (err) {
     console.error('games list error:', err.message);
@@ -234,7 +241,7 @@ router.get('/launch/:provider/:gameId', isAuth, async (req, res) => {
 
     res.render('games/play', {
       user: req.session.user,
-      game,
+      game: { ...game, name: require('../services/gameNameLocale').localizeName(game.name, req.lang) },
       launchUrl: launch.url,
       launchMethod: launch.method || 'GET',
       mode

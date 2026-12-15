@@ -1,0 +1,557 @@
+{
+ "_note": "Display-only translations of provider (Chinese) game names. Keys are the provider's exact names. Not stored in the DB; unknown names are shown as the provider sent them.",
+ "names": {
+  "21点": {
+   "en": "Blackjack",
+   "bn": "ব্ল্যাকজ্যাক"
+  },
+  "3D": {
+   "en": "3D",
+   "bn": "থ্রিডি"
+  },
+  "5D": {
+   "en": "5D",
+   "bn": "ফাইভডি"
+  },
+  "OB哈希": {
+   "en": "OB Hash",
+   "bn": "ওবি হ্যাশ"
+  },
+  "OB滚球": {
+   "en": "OB Rolling Ball",
+   "bn": "ওবি রোলিং বল"
+  },
+  "PM赛车": {
+   "en": "PM Racing",
+   "bn": "পিএম রেসিং"
+  },
+  "三公": {
+   "en": "San Gong",
+   "bn": "সান গং"
+  },
+  "中文贵宾桌": {
+   "en": "Chinese VIP Table",
+   "bn": "চাইনিজ ভিআইপি টেবিল"
+  },
+  "主播百家乐": {
+   "en": "Host Baccarat",
+   "bn": "হোস্ট ব্যাকারেট"
+  },
+  "体育百家乐": {
+   "en": "Sports Baccarat",
+   "bn": "স্পোর্টস ব্যাকারেট"
+  },
+  "保险百家乐": {
+   "en": "Insurance Baccarat",
+   "bn": "ইনস্যুরেন্স ব্যাকারেট"
+  },
+  "六合彩": {
+   "en": "Mark Six",
+   "bn": "মার্ক সিক্স"
+  },
+  "共咪百家乐": {
+   "en": "Shared Squeeze Baccarat",
+   "bn": "শেয়ার্ড স্কুইজ ব্যাকারেট"
+  },
+  "咪牌百家乐": {
+   "en": "Squeeze Baccarat",
+   "bn": "স্কুইজ ব্যাকারেট"
+  },
+  "劲舞百家乐": {
+   "en": "Dance Baccarat",
+   "bn": "ড্যান্স ব্যাকারেট"
+  },
+  "包桌百家乐": {
+   "en": "Private Table Baccarat",
+   "bn": "প্রাইভেট টেবিল ব্যাকারেট"
+  },
+  "印度炸金花": {
+   "en": "Indian Teen Patti",
+   "bn": "ইন্ডিয়ান তিন পাত্তি"
+  },
+  "哈希包网": {
+   "en": "Hash Games",
+   "bn": "হ্যাশ গেমস"
+  },
+  "多利": {
+   "en": "Duoli",
+   "bn": "দুয়োলি"
+  },
+  "多台": {
+   "en": "Multi-Table",
+   "bn": "মাল্টি-টেবিল"
+  },
+  "安达巴哈": {
+   "en": "Andar Bahar",
+   "bn": "আন্দার বাহার"
+  },
+  "幸运轮盘": {
+   "en": "Lucky Roulette",
+   "bn": "লাকি রুলেট"
+  },
+  "轮盘": {
+   "en": "Roulette",
+   "bn": "রুলেট"
+  },
+  "转盘": {
+   "en": "Wheel",
+   "bn": "হুইল"
+  },
+  "德州扑克": {
+   "en": "Texas Hold'em",
+   "bn": "টেক্সাস হোল্ডেম"
+  },
+  "赌场德州": {
+   "en": "Casino Hold'em",
+   "bn": "ক্যাসিনো হোল্ডেম"
+  },
+  "极速百家乐": {
+   "en": "Speed Baccarat",
+   "bn": "স্পিড ব্যাকারেট"
+  },
+  "温州牌九": {
+   "en": "Wenzhou Pai Gow",
+   "bn": "ওয়েনঝো পাই গাও"
+  },
+  "牌九": {
+   "en": "Pai Gow",
+   "bn": "পাই গাও"
+  },
+  "炸金花": {
+   "en": "Golden Flower",
+   "bn": "গোল্ডেন ফ্লাওয়ার"
+  },
+  "牛牛": {
+   "en": "Niu Niu",
+   "bn": "নিউ নিউ"
+  },
+  "电投百家乐": {
+   "en": "Tele-bet Baccarat",
+   "bn": "টেলি-বেট ব্যাকারেট"
+  },
+  "番摊": {
+   "en": "Fan Tan",
+   "bn": "ফ্যান ট্যান"
+  },
+  "竞咪百家乐": {
+   "en": "Bid Squeeze Baccarat",
+   "bn": "বিড স্কুইজ ব্যাকারেট"
+  },
+  "经典百家乐": {
+   "en": "Classic Baccarat",
+   "bn": "ক্লাসিক ব্যাকারেট"
+  },
+  "百家乐": {
+   "en": "Baccarat",
+   "bn": "ব্যাকারেট"
+  },
+  "闪电百家乐": {
+   "en": "Lightning Baccarat",
+   "bn": "লাইটনিং ব্যাকারেট"
+  },
+  "骰宝": {
+   "en": "Sic Bo",
+   "bn": "সিক বো"
+  },
+  "色碟": {
+   "en": "Se Die",
+   "bn": "সে ডাই"
+  },
+  "高额贵宾百家乐": {
+   "en": "High-Limit VIP Baccarat",
+   "bn": "হাই-লিমিট ভিআইপি ব্যাকারেট"
+  },
+  "高额百家乐": {
+   "en": "High-Limit Baccarat",
+   "bn": "হাই-লিমিট ব্যাকারেট"
+  },
+  "龙虎": {
+   "en": "Dragon Tiger",
+   "bn": "ড্রাগন টাইগার"
+  },
+  "vip百家乐": {
+   "en": "VIP Baccarat",
+   "bn": "ভিআইপি ব্যাকারেট"
+  },
+  "二十一点": {
+   "en": "Blackjack",
+   "bn": "ব্ল্যাকজ্যাক"
+  },
+  "大厅": {
+   "en": "Lobby",
+   "bn": "লবি"
+  },
+  "万圣狂欢夜": {
+   "en": "Halloween Carnival Night",
+   "bn": "হ্যালোইন কার্নিভাল নাইট"
+  },
+  "丧尸之战": {
+   "en": "Zombie War",
+   "bn": "জম্বি যুদ্ধ"
+  },
+  "九线拉王": {
+   "en": "Nine-Line King",
+   "bn": "নাইন-লাইন কিং"
+  },
+  "五号宝藏": {
+   "en": "Treasure No. 5",
+   "bn": "৫ নম্বর গুপ্তধন"
+  },
+  "仙境传说": {
+   "en": "Ragnarok Legend",
+   "bn": "র‍্যাগনারক লিজেন্ড"
+  },
+  "八宝黄龙": {
+   "en": "Eight Treasures Golden Dragon",
+   "bn": "এইট ট্রেজার্স গোল্ডেন ড্রাগন"
+  },
+  "冰与火之歌": {
+   "en": "Song of Ice and Fire",
+   "bn": "আইস অ্যান্ড ফায়ারের গান"
+  },
+  "冰川时代": {
+   "en": "Ice Age",
+   "bn": "আইস এজ"
+  },
+  "冰球联盟": {
+   "en": "Ice Hockey League",
+   "bn": "আইস হকি লিগ"
+  },
+  "决战世界杯": {
+   "en": "World Cup Showdown",
+   "bn": "বিশ্বকাপ শোডাউন"
+  },
+  "功夫熊猫": {
+   "en": "Kung Fu Panda",
+   "bn": "কুংফু পান্ডা"
+  },
+  "博雅刮刮乐": {
+   "en": "Boya Scratch Card",
+   "bn": "বোয়া স্ক্র্যাচ কার্ড"
+  },
+  "咏春叶问": {
+   "en": "Wing Chun Ip Man",
+   "bn": "উইং চুন ইপ ম্যান"
+  },
+  "哪吒2": {
+   "en": "Ne Zha 2",
+   "bn": "নেজা ২"
+  },
+  "多福多财街机版": {
+   "en": "Fortune & Wealth Arcade",
+   "bn": "ফরচুন অ্যান্ড ওয়েলথ আর্কেড"
+  },
+  "大富大贵": {
+   "en": "Great Wealth and Honor",
+   "bn": "মহা ধন-সম্মান"
+  },
+  "大话西游": {
+   "en": "A Chinese Odyssey",
+   "bn": "আ চাইনিজ ওডিসি"
+  },
+  "大闹天宫": {
+   "en": "Havoc in Heaven",
+   "bn": "হ্যাভক ইন হেভেন"
+  },
+  "女神雅典娜": {
+   "en": "Goddess Athena",
+   "bn": "দেবী অ্যাথেনা"
+  },
+  "宙斯": {
+   "en": "Zeus",
+   "bn": "জিউস"
+  },
+  "寻妖录": {
+   "en": "Demon Hunt Chronicles",
+   "bn": "ডেমন হান্ট ক্রনিকলস"
+  },
+  "幸运金铲": {
+   "en": "Lucky Golden Shovel",
+   "bn": "লাকি গোল্ডেন শাবল"
+  },
+  "幸运魔力球": {
+   "en": "Lucky Magic Ball",
+   "bn": "লাকি ম্যাজিক বল"
+  },
+  "怪盗女神": {
+   "en": "Phantom Thief Goddess",
+   "bn": "ফ্যান্টম থিফ গডেস"
+  },
+  "招财金蟾": {
+   "en": "Fortune Golden Toad",
+   "bn": "ফরচুন গোল্ডেন টোড"
+  },
+  "摇钱树": {
+   "en": "Money Tree",
+   "bn": "মানি ট্রি"
+  },
+  "无尽宝藏": {
+   "en": "Endless Treasure",
+   "bn": "অন্তহীন গুপ্তধন"
+  },
+  "梦幻嘉年华": {
+   "en": "Dream Carnival",
+   "bn": "ড্রিম কার্নিভাল"
+  },
+  "森林舞会": {
+   "en": "Forest Party",
+   "bn": "ফরেস্ট পার্টি"
+  },
+  "植物大战僵尸": {
+   "en": "Plants vs Zombies",
+   "bn": "প্ল্যান্টস বনাম জম্বি"
+  },
+  "水果发发发": {
+   "en": "Fruit Fa Fa Fa",
+   "bn": "ফ্রুট ফা ফা ফা"
+  },
+  "水果超市": {
+   "en": "Fruit Supermarket",
+   "bn": "ফ্রুট সুপারমার্কেট"
+  },
+  "水浒Q传": {
+   "en": "Water Margin Q",
+   "bn": "ওয়াটার মার্জিন কিউ"
+  },
+  "活宝兔": {
+   "en": "Funny Rabbit",
+   "bn": "মজার খরগোশ"
+  },
+  "海神波塞冬": {
+   "en": "Poseidon",
+   "bn": "পসেইডন"
+  },
+  "深夜食堂": {
+   "en": "Midnight Diner",
+   "bn": "মিডনাইট ডাইনার"
+  },
+  "深海探宝": {
+   "en": "Deep Sea Treasure Hunt",
+   "bn": "গভীর সমুদ্রে গুপ্তধন"
+  },
+  "渔童钓宝": {
+   "en": "Fisher Boy Treasure",
+   "bn": "জেলে-বালকের গুপ্তধন"
+  },
+  "灌篮高手": {
+   "en": "Slam Dunk",
+   "bn": "স্ল্যাম ডাঙ্ক"
+  },
+  "灵蛇传说": {
+   "en": "Legend of the Spirit Snake",
+   "bn": "স্পিরিট স্নেকের কিংবদন্তি"
+  },
+  "爱尔兰精灵": {
+   "en": "Irish Leprechaun",
+   "bn": "আইরিশ লেপ্রেচন"
+  },
+  "牛气冲天": {
+   "en": "Bull Run",
+   "bn": "বুল রান"
+  },
+  "特洛伊木马": {
+   "en": "Trojan Horse",
+   "bn": "ট্রোজান হর্স"
+  },
+  "王国纪元": {
+   "en": "Rise of Kingdoms",
+   "bn": "রাইজ অব কিংডমস"
+  },
+  "甜点消消乐": {
+   "en": "Dessert Match",
+   "bn": "ডেজার্ট ম্যাচ"
+  },
+  "疯狂小玛莉": {
+   "en": "Crazy Mary",
+   "bn": "ক্রেজি মেরি"
+  },
+  "百万金轮": {
+   "en": "Million Gold Wheel",
+   "bn": "মিলিয়ন গোল্ড হুইল"
+  },
+  "皇室战争": {
+   "en": "Clash Royale",
+   "bn": "ক্ল্যাশ রয়্যাল"
+  },
+  "盗墓笔记": {
+   "en": "Tomb Raiders' Notes",
+   "bn": "টম্ব রেইডার্স নোটস"
+  },
+  "盗墓笔记2": {
+   "en": "Tomb Raiders' Notes 2",
+   "bn": "টম্ব রেইডার্স নোটস ২"
+  },
+  "盗贼之海": {
+   "en": "Sea of Thieves",
+   "bn": "সি অব থিভস"
+  },
+  "真金拉霸": {
+   "en": "Real Gold Slot",
+   "bn": "রিয়েল গোল্ড স্লট"
+  },
+  "神庙探险": {
+   "en": "Temple Adventure",
+   "bn": "টেম্পল অ্যাডভেঞ্চার"
+  },
+  "神灯传说": {
+   "en": "Legend of the Magic Lamp",
+   "bn": "জাদুর প্রদীপের কিংবদন্তি"
+  },
+  "福喵招财": {
+   "en": "Lucky Cat Fortune",
+   "bn": "লাকি ক্যাট ফরচুন"
+  },
+  "糖果来了": {
+   "en": "Candy Is Coming",
+   "bn": "ক্যান্ডি আসছে"
+  },
+  "糖果猫": {
+   "en": "Candy Cat",
+   "bn": "ক্যান্ডি ক্যাট"
+  },
+  "经典拉霸": {
+   "en": "Classic Slot",
+   "bn": "ক্লাসিক স্লট"
+  },
+  "经典拉霸2": {
+   "en": "Classic Slot 2",
+   "bn": "ক্লাসিক স্লট ২"
+  },
+  "绝地求生": {
+   "en": "PUBG",
+   "bn": "পাবজি"
+  },
+  "维加斯火箭": {
+   "en": "Vegas Rocket",
+   "bn": "ভেগাস রকেট"
+  },
+  "花开富贵": {
+   "en": "Blooming Riches",
+   "bn": "ব্লুমিং রিচেস"
+  },
+  "花木兰": {
+   "en": "Mulan",
+   "bn": "মুলান"
+  },
+  "西部警长": {
+   "en": "Western Sheriff",
+   "bn": "ওয়েস্টার্ন শেরিফ"
+  },
+  "财富连连": {
+   "en": "Wealth Streak",
+   "bn": "ওয়েলথ স্ট্রিক"
+  },
+  "财神到": {
+   "en": "God of Wealth Arrives",
+   "bn": "ধনদেবতা এসেছেন"
+  },
+  "财神的宝藏": {
+   "en": "God of Wealth's Treasure",
+   "bn": "ধনদেবতার গুপ্তধন"
+  },
+  "赤壁之战": {
+   "en": "Battle of Red Cliffs",
+   "bn": "রেড ক্লিফসের যুদ্ধ"
+  },
+  "超级ACE": {
+   "en": "Super ACE",
+   "bn": "সুপার এস"
+  },
+  "超级马里奥": {
+   "en": "Super Mario",
+   "bn": "সুপার মারিও"
+  },
+  "遗迹探险": {
+   "en": "Ruins Adventure",
+   "bn": "রুইনস অ্যাডভেঞ্চার"
+  },
+  "金吉报喜": {
+   "en": "Golden Rooster Good News",
+   "bn": "গোল্ডেন রুস্টারের সুসংবাদ"
+  },
+  "金币大师爆富计划": {
+   "en": "Coin Master Rich Plan",
+   "bn": "কয়েন মাস্টার রিচ প্ল্যান"
+  },
+  "金玉满堂": {
+   "en": "Golden Jade Hall",
+   "bn": "গোল্ডেন জেড হল"
+  },
+  "金色道虎": {
+   "en": "Golden Tiger Way",
+   "bn": "গোল্ডেন টাইগার ওয়ে"
+  },
+  "金色道龙": {
+   "en": "Golden Dragon Way",
+   "bn": "গোল্ডেন ড্রাগন ওয়ে"
+  },
+  "金鼓迎福": {
+   "en": "Golden Drum Fortune",
+   "bn": "গোল্ডেন ড্রাম ফরচুন"
+  },
+  "钻石永恒": {
+   "en": "Diamond Eternity",
+   "bn": "ডায়মন্ড ইটারনিটি"
+  },
+  "钻石永恒加强版": {
+   "en": "Diamond Eternity Plus",
+   "bn": "ডায়মন্ড ইটারনিটি প্লাস"
+  },
+  "闪电狗": {
+   "en": "Lightning Dog",
+   "bn": "লাইটনিং ডগ"
+  },
+  "马到金来": {
+   "en": "Horse Brings Gold",
+   "bn": "ঘোড়া আনে সোনা"
+  },
+  "魔力宝箱": {
+   "en": "Magic Chest",
+   "bn": "ম্যাজিক চেস্ট"
+  },
+  "魔童降世": {
+   "en": "Birth of the Demon Child",
+   "bn": "ডেমন চাইল্ডের জন্ম"
+  },
+  "麻将来了": {
+   "en": "Mahjong Is Coming",
+   "bn": "মাহজং আসছে"
+  },
+  "麻将来了2": {
+   "en": "Mahjong Is Coming 2",
+   "bn": "মাহজং আসছে ২"
+  },
+  "麻将来了3": {
+   "en": "Mahjong Is Coming 3",
+   "bn": "মাহজং আসছে ৩"
+  },
+  "麻将来了4": {
+   "en": "Mahjong Is Coming 4",
+   "bn": "মাহজং আসছে ৪"
+  },
+  "麻将来了5": {
+   "en": "Mahjong Is Coming 5",
+   "bn": "মাহজং আসছে ৫"
+  },
+  "黄金列车": {
+   "en": "Golden Train",
+   "bn": "গোল্ডেন ট্রেন"
+  },
+  "黄金矿工": {
+   "en": "Gold Miner",
+   "bn": "গোল্ড মাইনার"
+  },
+  "齐天大圣": {
+   "en": "Monkey King",
+   "bn": "মাংকি কিং"
+  },
+  "龙之财富": {
+   "en": "Dragon's Fortune",
+   "bn": "ড্রাগনের সম্পদ"
+  },
+  "龙凤呈祥": {
+   "en": "Dragon and Phoenix Prosperity",
+   "bn": "ড্রাগন ও ফিনিক্সের সমৃদ্ধি"
+  }
+ }
+}
