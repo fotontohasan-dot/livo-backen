@@ -241,7 +241,7 @@ describe('হোম পেজ — লাইভ ম্যাচ বক্স ন�
     expect(res.text).toContain('class="shortcut-bar"');
     expect(res.text).toContain('class="recent-wins"');
     expect(res.text).toContain('class="mega-jackpot"');
-    expect(res.text).toContain('footer-badge');
+    expect(res.text).toContain('class="footer-badge');
   });
 
   test.each([`/?provider=${P}`, '/?tab=slots', '/?tab=live', `/?category=${CAT_ACTIVE}`])(
@@ -252,7 +252,7 @@ describe('হোম পেজ — লাইভ ম্যাচ বক্স ন�
       expect(res.text).not.toContain('class="shortcut-bar"');
       expect(res.text).not.toContain('class="recent-wins"');
       expect(res.text).not.toContain('class="mega-jackpot"');
-      expect(res.text).not.toContain('footer-badge');
+      expect(res.text).not.toContain('class="footer-badge');
     }
   );
 
