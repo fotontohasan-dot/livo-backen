@@ -511,8 +511,8 @@ async function findOrCreateGoogleUser(profile) {
   // সাধারণ রেজিস্ট্রেশনের মতোই কলিশন-সেফ কোড — এখানেও আগে ৪ ডিজিট র‍্যান্ডম ব্যবহার হতো,
   // ফলে একই ইউনিক-কনস্ট্রেইন্ট ব্যর্থতায় Google Sign-In-ও ভেঙে পড়তে পারত।
   const created = await insertWithUniqueReferralCode(username, (code) => pool.query(`
-    INSERT INTO users (username, email, password, role, coins, referral_code, email_verified, google_id, auth_provider, full_name, avatar, created_at)
-    VALUES ($1, $2, $3, 'user', 0, $4, $5, $6, 'google', $7, $8, NOW()) RETURNING *
+    INSERT INTO users (username, email, password, role, coins, referral_code, email_verified, google_id, auth_provider, full_name, avatar, created_at, password_unusable)
+    VALUES ($1, $2, $3, 'user', 0, $4, $5, $6, 'google', $7, $8, NOW(), true) RETURNING *
   `, [username, normalizeEmail(profile.email), unusablePassword, code, profile.emailVerified, profile.googleId, profile.name, profile.picture]));
 
   logSystemEvent(created.rows[0].id, username, 'GOOGLE_ACCOUNT_CREATED', `Google Sign-In দিয়ে নতুন অ্যাকাউন্ট তৈরি: ${profile.email || ''}`, null)
@@ -1108,7 +1108,7 @@ router.post('/reset-password/:token', resetIpCeilingLimiter, resetLimiter, async
     // অর্থাৎ টোকেনটা কার্যত single-use ছিল না। WHERE-এ reset_token রাখার ফলে দ্বিতীয় কলটা
     // rowCount 0 পায় (প্রথমটা ইতিমধ্যে NULL করে দিয়েছে) এবং কিছুই পরিবর্তন করতে পারে না।
     const updated = await pool.query(
-      `UPDATE users SET password = $1, reset_token = NULL, reset_token_expiry = NULL, must_reset_password = false
+      `UPDATE users SET password = $1, reset_token = NULL, reset_token_expiry = NULL, must_reset_password = false, password_unusable = false
        WHERE reset_token = $2 AND reset_token_expiry > NOW()
        RETURNING id, username`,
       [hashed, hashToken(token)]

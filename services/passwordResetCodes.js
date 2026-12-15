@@ -270,7 +270,7 @@ async function redeem({ identifier, code, hashPassword }) {
     }
     const hashed = await hashPassword();
     await client.query(
-      `UPDATE users SET password = $1, reset_token = NULL, reset_token_expiry = NULL, must_reset_password = false
+      `UPDATE users SET password = $1, reset_token = NULL, reset_token_expiry = NULL, must_reset_password = false, password_unusable = false
         WHERE id = $2`,
       [hashed, user.id]
     );
