@@ -2566,6 +2566,21 @@ async function applyMigrations(pool) {
         );
       }
     }
+    // ইউজার নিজে pending ডিপোজিট বাতিল করলে 'cancelled' (টাকা নড়ে না; অ্যাডমিন approve আর করতে পারে না)।
+    // উপরের 'reversed'-এর মতোই: শুধু মান যোগ, VALID/NOT VALID অবস্থা বজায়, idempotent।
+    {
+      const sv = (await pool.query(
+        `SELECT pg_get_constraintdef(oid) AS def, convalidated FROM pg_constraint
+          WHERE conname = 'payment_requests_status_valid' AND conrelid = 'payment_requests'::regclass`
+      )).rows[0];
+      if (sv && !sv.def.includes("'cancelled'")) {
+        await pool.query(
+          `ALTER TABLE payment_requests DROP CONSTRAINT payment_requests_status_valid;
+           ALTER TABLE payment_requests ADD CONSTRAINT payment_requests_status_valid
+             CHECK (status IN ('pending','approved','rejected','reversed','cancelled'))${sv.convalidated ? '' : ' NOT VALID'};`
+        );
+      }
+    }
     await addCheck(
       'payment_requests', 'payment_requests_type_valid',
       `type IN ('deposit','withdraw')`,
