@@ -237,7 +237,7 @@ describe('আর্থিক ডেটার বাস্তব অবস্থ�
         (SELECT COUNT(*) FROM users WHERE coins < 0)                                       AS negative_balances,
         (SELECT COUNT(*) FROM payment_requests WHERE amount IS NULL OR amount <= 0)        AS bad_amounts,
         (SELECT COUNT(*) FROM payment_requests
-          WHERE status NOT IN ('pending','approved','rejected','reversed'))                 AS bad_statuses,
+          WHERE status NOT IN ('pending','approved','rejected','reversed','cancelled')) AS bad_statuses,
         (SELECT COUNT(*) FROM payment_requests WHERE type NOT IN ('deposit','withdraw'))   AS bad_types,
         (SELECT COUNT(*) FROM payment_requests p
           WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id))                 AS orphans
