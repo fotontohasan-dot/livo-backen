@@ -220,6 +220,19 @@ function buildJobDefinitions() {
       }
     },
 
+    turnover_expire: {
+      label: 'Turnover Expiry',
+      description: 'মেয়াদ পেরোনো ডিপোজিট-টার্নওভারের বোনাস কাটা ও লক খোলা (services/turnover.js expireAllDue)। আগে এটা ইউজারের পেজ পড়ার সময় হতো',
+      defaultIntervalMs: 10 * MIN,
+      defaultEnabled: true,
+      maxRetries: 1,
+      handler: async () => {
+        const { expireAllDue } = require('./turnover');
+        const r = await expireAllDue();
+        return `${r.users} জন ইউজার, ${r.entries}টা এন্ট্রি মেয়াদোত্তীর্ণ`;
+      }
+    },
+
     casino_game_sync_missing: {
       label: 'Casino Lobby Self-Heal',
       description: 'যে প্রোভাইডার সক্রিয় কিন্তু লবিতে গেম নেই, শুধু সেটা sync করে (services/casinoGameSync.js syncMissingProviders)',
