@@ -673,7 +673,7 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
     }
     const usedToday = Number((await client.query(
       `SELECT COALESCE(SUM(amount), 0) AS s FROM payment_requests
-        WHERE user_id = $1 AND type = 'withdraw' AND status IN ('pending', 'approved') AND created_at >= $2`,
+        WHERE user_id = $1 AND type = 'withdraw' AND status IN ('pending', 'approved') AND created_at >= $2::timestamptz`,
       [userId, businessTime.startOfDay()]
     )).rows[0].s);
     if (usedToday + amount > perDay) {
