@@ -36,7 +36,7 @@
   function cardHtml(g) {
     // থাম্বনেইল না থাকলে ইমোজি ফলব্যাক — স্লাগ থেকে কোনো পথ অনুমান করা হয় না।
     var thumb = g.thumbnail_url
-      ? '<img src="' + esc(g.thumbnail_url) + '" alt="" aria-hidden="true" loading="lazy" decoding="async">'
+      ? '<img src="' + esc(g.thumbnail_url) + '" referrerpolicy="no-referrer" alt="" aria-hidden="true" loading="lazy" decoding="async">'
       : '<div class="game-thumb-fallback">\uD83C\uDFB2</div>';
     // K10: সাসপেন্ড প্রোভাইডারের গেম — লিংক নয়, "সাময়িকভাবে বন্ধ" চিহ্ন
     if (g.suspended) {

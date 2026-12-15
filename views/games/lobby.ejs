@@ -71,7 +71,7 @@
       <% if (g.suspended) { %>
       <div class="game-card game-suspended" aria-disabled="true" title="<%= t.auto_suspend_badge %>">
         <% if (g.thumbnail_url) { %>
-          <img src="<%= g.thumbnail_url %>" alt="" aria-hidden="true" loading="lazy" decoding="async">
+          <img src="<%= g.thumbnail_url %>" referrerpolicy="no-referrer" alt="" aria-hidden="true" loading="lazy" decoding="async">
         <% } else { %>
           <div class="game-thumb-fallback">🎲</div>
         <% } %>
@@ -83,7 +83,7 @@
       <% } else { %>
       <a class="game-card" href="/games/launch/<%= encodeURIComponent(g.provider) %>/<%= encodeURIComponent(g.provider_game_id) %>">
         <% if (g.thumbnail_url) { %>
-          <img src="<%= g.thumbnail_url %>" alt="" aria-hidden="true" loading="lazy" decoding="async">
+          <img src="<%= g.thumbnail_url %>" referrerpolicy="no-referrer" alt="" aria-hidden="true" loading="lazy" decoding="async">
         <% } else { %>
           <div class="game-thumb-fallback">🎲</div>
         <% } %>
@@ -113,6 +113,7 @@
   noGamesFound: t.no_games_found,
   suspendedLabel: t.auto_suspend_badge
 }) %></script>
+<script src="/js/game-img-fallback.js"></script>
 <script src="/js/views/games-lobby.js"></script>
 </body>
 </html>
