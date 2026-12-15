@@ -423,7 +423,8 @@ body.light-mode .promo-banner {
     <%# পুরনো ব্যানার (হাইড) — c.banners / ওয়েলকাম ব্যানার আর রেন্ডার হয় না %>
 </div>
 
-<!-- ===== Deposit, Withdrawal, Reward, Rebate Highlighted Shortcuts ===== -->
+<!-- ===== Deposit, Withdrawal, Reward, Rebate Highlighted Shortcuts (শুধু আসল হোম; ফিল্টার/ট্যাব/প্রোভাইডার পেজে নয়) ===== -->
+<% if (!c.filtered) { %>
 <div class="shortcut-bar">
   <a href="/payment/deposit" class="shortcut-item">
     <div class="shortcut-icon-wrapper">
@@ -452,6 +453,7 @@ body.light-mode .promo-banner {
     <div class="shortcut-label"><%= t.rebate %></div>
   </a>
 </div>
+<% } %>
 
 <div class="home-top">
     <!-- (২) গেম সার্চ -->
@@ -486,10 +488,10 @@ body.light-mode .promo-banner {
 <style nonce="<%= cspNonce %>">
   /* ===== ক্যাসিনো-প্রথম লেআউট: মোবাইল = এক কলাম, ডেস্কটপ = বাম ক্যাটাগরি | মূল | ডান ম্যাচ ===== */
   .cs-layout { display: grid; gap: 12px; padding: 0 12px 16px; grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "top" "matches" "all"; }
+    grid-template-areas: "top" "all"; }
   @media (min-width: 1024px) {
-    .cs-layout { grid-template-columns: minmax(0, 1fr) 290px; align-items: start;
-      grid-template-areas: "top matches" "all matches"; max-width: 1480px; margin: 0 auto; }
+    .cs-layout { grid-template-columns: minmax(0, 1fr); align-items: start;
+      grid-template-areas: "top" "all"; max-width: 1480px; margin: 0 auto; }
   }
   .cs-cats { grid-area: cats; }
   .cs-top { grid-area: top; min-width: 0; }
@@ -564,6 +566,10 @@ body.light-mode .promo-banner {
 
     <!-- (৫) জনপ্রিয়, নতুন, প্রতি ক্যাটাগরির সারি (ফিল্টার সক্রিয় থাকলে লুকানো — নিচের গ্রিডে ফল) -->
     <% if (!c.filtered) { %>
+      <% (c.providerRows || []).forEach(function (row) { %>
+      <div class="cs-sec-title"><span><%= row.label %></span><a href="/?provider=<%= encodeURIComponent(row.provider) %>#allGames" aria-label="<%= row.label %>: <%= t.hc_see_all %>"><%= t.hc_see_all %></a></div>
+      <div class="cs-h-scroll"><% row.games.forEach(function (g) { %><%- include('partials/home-game-card', { g: g }) %><% }); %></div>
+      <% }); %>
       <% if (c.popular.length) { %>
       <div class="cs-sec-title"><span><%= t.hc_popular %></span><a href="<%= tabHref('hot') %>" aria-label="<%= t.hc_popular %>: <%= t.hc_see_all %>"><%= t.hc_see_all %></a></div>
       <div class="cs-h-scroll"><% c.popular.forEach(function (g) { %><%- include('partials/home-game-card', { g: g }) %><% }); %></div>
@@ -579,24 +585,6 @@ body.light-mode .promo-banner {
     <% } %>
   </div>
 
-  <!-- লাইভ ম্যাচ: ডেস্কটপে ডান সংকীর্ণ সাইডবার (সর্বোচ্চ ৮), মোবাইলে ক্যাসিনো সেকশনের নিচে ছোট সারি (সর্বোচ্চ ৫)।
-       ক্লিক-পথ (/matches/:id) ও বাজি আচরণ অপরিবর্তিত; ডেটা আগের মতোই /matches/api/live। -->
-  <aside class="cs-matches" aria-label="<%= t.hc_live_matches %>">
-<section class="home-hub" id="homeHub"
-         data-max-desktop="<%= c.matchCaps.sidebar %>" data-max-mobile="<%= c.matchCaps.mobile %>"
-         data-empty="<%= t.hub_no_matches || 'No matches in this view' %>"
-         data-more="<%= t.hub_view_all || 'View all matches' %>"
-         data-competitions="<%= t.hub_competitions || 'Competitions' %>">
-  <div class="hh-head"><h3><%= t.hc_live_matches %></h3><a href="/matches"><%= t.hub_view_all || 'View all matches' %></a></div>
-  <div class="hh-tabs" id="hhTabs">
-    <button type="button" class="hh-tab" data-filter="live"><%= t.hub_inplay || 'In-Play' %></button>
-    <button type="button" class="hh-tab" data-filter="today"><%= t.hub_today || 'Today' %></button>
-    <button type="button" class="hh-tab" data-filter="tomorrow"><%= t.hub_tomorrow || 'Tomorrow' %></button>
-    <select class="hh-select" id="hhLeague" aria-label="<%= t.hub_competitions || 'Competitions' %>"><option value=""><%= t.hub_competitions || 'Competitions' %></option></select>
-  </div>
-  <div class="hh-list" id="hhList"></div>
-</section>
-  </aside>
 
   <!-- (৬) সব গেম — A-Z ক্রম, আইডেম্পোটেন্ট পেজিনেশন (একই URL = একই ফল) -->
   <section class="cs-all" id="allGames" aria-label="<%= t.hc_all_games %>">
@@ -656,7 +644,6 @@ body.light-mode .promo-banner {
   .hh-logo-ph { display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }
   .hh-empty, .hh-more { grid-column: 1 / -1; text-align: center; padding: 14px; font-size: 12px; color: var(--text-muted); text-decoration: none; }
 </style>
-<script src="/js/views/home-matches.js" defer></script>
 <!-- ===== 3D Hero Particles Background ===== -->
 <div id="hero-3d" style="position:absolute; top:0; left:0; right:0; height:400px; z-index:-1;"></div>
 <script src="/js/vendor/three.min.js"></script>
@@ -746,7 +733,8 @@ body.light-mode .promo-banner {
 .jackpot-tagline { color: #fff; font-size: 13px; font-weight: 700; margin-top: 6px; text-shadow: 0 2px 6px rgba(0,0,0,.5); }
 </style>
 <!-- Mega Jackpot -->
-<!-- Recent Big Wins — আসল ডেটা /games/api/recent-wins থেকে -->
+<!-- Recent Big Wins — আসল ডেটা /games/api/recent-wins থেকে (শুধু আসল হোম) -->
+<% if (!c.filtered) { %>
 <div class="recent-wins">
   <h3><%= t('ui_recent_big_wins') %></h3>
   <div class="wins-container" id="winsContainer">
@@ -769,10 +757,11 @@ body.light-mode .promo-banner {
     </div>
   </div>
 </div>
+<% } %>
 <script src="/js/views/index.js"></script>
 
 <!-- ===== Footer ===== -->
-<%- include('partials/footer', { showHomeFeatures: true }) %>
+<%- include('partials/footer', { showHomeFeatures: !c.filtered }) %>
 
 <%- include('partials/bottom-nav') %>
 <%- include('partials/reward-modal-assets') %>
