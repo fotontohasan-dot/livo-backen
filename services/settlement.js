@@ -66,7 +66,7 @@ async function settleBet(client, bet, won) {
   // Turnover V2: যোগ্য বেট জিতুক/হারুক settle হলে টার্নওভারে যোগ (demo নয়)।
   // ref = bet:<id> → একই বেট দুবার গোনা হয় না; min odds সার্ভারে যাচাই।
   if (!bet.is_demo) {
-    await addTurnover(client, bet.user_id, 'sports', refundAmount(bet), { ref: `bet:${bet.id}`, odds: bet.odd });
+    await addTurnover(client, bet.user_id, 'sports', refundAmount(bet), { ref: `bet:${bet.id}`, odds: bet.odd, placedAt: bet.created_at });
   }
 
   const label = kind === 'lay' ? 'Lay' : '';

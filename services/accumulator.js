@@ -263,7 +263,7 @@ async function settleSelectionsForMarket(client, marketId, winningRunner) {
         [accaId]
       );
       // Turnover V2: হারলেও যোগ্য acca-র স্টেক টার্নওভারে গোনা হয় (total odds-এ min odds যাচাই)।
-      await addTurnover(client, acca.user_id, 'sports', acca.stake, { ref: `acca:${accaId}`, odds: acca.total_odd });
+      await addTurnover(client, acca.user_id, 'sports', acca.stake, { ref: `acca:${accaId}`, odds: acca.total_odd, placedAt: acca.created_at });
       const ln = await client.query(
         `INSERT INTO notifications (user_id, title, message, type)
          VALUES ($1, 'অ্যাকুমুলেটর', $2, 'error') RETURNING *`,
@@ -278,7 +278,7 @@ async function settleSelectionsForMarket(client, marketId, winningRunner) {
         `UPDATE accumulators SET status = 'won', settled_at = NOW() WHERE id = $1`,
         [accaId]
       );
-      await addTurnover(client, acca.user_id, 'sports', acca.stake, { ref: `acca:${accaId}`, odds: acca.total_odd });
+      await addTurnover(client, acca.user_id, 'sports', acca.stake, { ref: `acca:${accaId}`, odds: acca.total_odd, placedAt: acca.created_at });
       await client.query(
         `INSERT INTO coin_transactions (user_id, amount, type, description)
          VALUES ($1, $2, 'accumulator_win', 'অ্যাকুমুলেটর জয়')`,

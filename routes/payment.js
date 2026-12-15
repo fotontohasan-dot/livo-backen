@@ -962,7 +962,8 @@ async function creditApprovedDeposit(client, request) {
     }
     // প্রথম যোগ্য ডিপোজিটে একবার ফ্রি বেট — একই transaction, SAVEPOINT-এ আলাদা (এরর হলে ডিপোজিট চলে)।
     await grantFirstDepositFreeBet(client, request);
-    // Turnover V2: প্রতিটি approved Deposit-এর আলাদা এন্ট্রি — বোনাস নিলে (Deposit+Bonus)×multiplier, নাহলে Deposit×1।
+    // Turnover V2: প্রতিটি approved Deposit-এর আলাদা এন্ট্রি — required = Deposit × turnover_no_bonus_multiplier (ডিফল্ট ২)
+    // + Bonus × turnover_multiplier (ডিফল্ট ৫); services/turnover.js createDepositTurnover।
     await createDepositTurnover(client, { userId: request.user_id, depositId: request.id, depositAmount: request.amount, bonusAmount: bonusGiven });
     // রেফারেল বোনাস এখানে নয় — ডিপোজিট COMMIT-এর পরে আলাদা ট্রানজ্যাকশনে (services/referralRewards.js)।
   }
