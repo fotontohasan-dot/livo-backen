@@ -38,13 +38,13 @@ describe('সার্ভিসের সঙ্গে হুবহু মিল'
   test('ক্যাশব্যাক: অঙ্ক/যোগ্যতা getCashbackStatus-এর সমান; বাকি সেকেন্ড (০, ৮৬৪০০]', async () => {
     const { agent, id } = await makeUserAgent();
     const y = businessTime.addDays(businessTime.today(), -1);
-    await pool.query(`INSERT INTO daily_losses (user_id, loss_date, category, total_bet, total_win) VALUES ($1,$2,'sports',1000,0)`, [id, y]);
+    await pool.query(`INSERT INTO daily_losses (user_id, loss_date, category, total_bet, total_win) VALUES ($1,$2,'casino',1000,0)`, [id, y]);
     const res = await agent.get('/profile/api/modal/cashback?fresh=1');
     const st = await getCashbackStatus(id);
     expect(res.status).toBe(200); expect(res.body.ok).toBe(true);
     expect(res.body.categories.map((c) => [c.key, c.amount, c.available, c.claimed])).toEqual(
       Object.keys(st.byCategory).map((k) => [k, st.byCategory[k].amount, st.byCategory[k].available, st.byCategory[k].claimed]));
-    expect(res.body.categories.find((c) => c.key === 'sports').amount).toBeGreaterThan(0);
+    expect(res.body.categories.find((c) => c.key === 'casino').amount).toBeGreaterThan(0);
     expect(res.body.secondsLeft).toBeGreaterThan(0); expect(res.body.secondsLeft).toBeLessThanOrEqual(86400);
   });
 
