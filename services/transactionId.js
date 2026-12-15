@@ -40,7 +40,8 @@ function normalizeTransactionId(raw) {
 //   ২. নিজের ডিপোজিট — rejected ছাড়া সব ডুপ্লিকেট (টাইপো করে reject হওয়া আইডি
 //      শুদ্ধ করে আবার দেওয়া যাবে)।
 // db = pool বা transaction client। ফেরত: মিললে { id, method, user_id, status }, নাহলে null।
-async function findDuplicate(db, key, userId) {
+// excludeId: এই রিকোয়েস্ট নিজে বাদ (pending ডিপোজিট এডিটের সময়)।
+async function findDuplicate(db, key, userId, excludeId = null) {
   const res = await db.query(
     `SELECT id, method, user_id, status
        FROM payment_requests
@@ -48,8 +49,9 @@ async function findDuplicate(db, key, userId) {
         AND transaction_id IS NOT NULL
         AND ${KEY_SQL} = $1
         AND (user_id <> $2 OR status <> 'rejected')
+        AND ($3::int IS NULL OR id <> $3::int)
       LIMIT 1`,
-    [key, userId]
+    [key, userId, excludeId]
   );
   return res.rows[0] || null;
 }
