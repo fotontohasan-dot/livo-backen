@@ -60,3 +60,45 @@ async function applyStaticThumbs(only) {
 }
 
 module.exports = { applyStaticThumbs };
+
+// ---- পেজ দেখানোর সময় ছবি বসানো (ডাটাবেসে লেখা ব্যর্থ হলেও কার্ডে ছবি আসে) ----
+// প্রতি প্রোভাইডারে game id → ছবির URL, ১০ মিনিট মেমোরিতে।
+const mapCache = new Map();
+async function providerMap(provider) {
+  const c = mapCache.get(provider);
+  if (c && Date.now() - c.at < 600000) return c;
+  const files = load()[provider];
+  let entry = { at: Date.now(), pick: new Map(), def: null };
+  if (files) {
+    const games = (await pool.query(
+      'SELECT id, name, slug, provider, provider_game_id FROM games WHERE provider = $1', [provider]
+    )).rows;
+    for (const [file, orig] of Object.entries(files)) {
+      const u = `/images/games/${provider}/${file}`;
+      if (orig === '__default__') { entry.def = u; continue; }
+      const { game } = matchGame(orig, games);
+      if (game && !entry.pick.has(game.id)) entry.pick.set(game.id, u);
+    }
+  }
+  mapCache.set(provider, entry);
+  return entry;
+}
+
+/** কার্ডের তালিকায় ছবি বসায়: মিলে যাওয়া ছবি, না হলে (ছবি নেই বা বাইরের লিংক) প্রোভাইডারের সাধারণ ছবি। */
+async function withThumbs(games) {
+  try {
+    const provs = [...new Set(games.map((g) => g.provider).filter((p) => load()[p]))];
+    const maps = new Map(await Promise.all(provs.map(async (p) => [p, await providerMap(p)])));
+    return games.map((g) => {
+      const m = maps.get(g.provider);
+      if (!m) return g;
+      const u = m.pick.get(g.id) || ((!g.thumbnail_url || !g.thumbnail_url.startsWith('/')) ? m.def : null);
+      return u ? { ...g, thumbnail_url: u } : g;
+    });
+  } catch (e) {
+    console.error('[staticThumbs] overlay ব্যর্থ:', e.message);
+    return games;
+  }
+}
+
+module.exports.withThumbs = withThumbs;

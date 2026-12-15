@@ -114,7 +114,8 @@ async function fetchLobbyPage(query) {
   const hasMore = r.rows.length > LOBBY_PAGE_SIZE;
   // K10: সাসপেন্ড থাকা প্রোভাইডারের গেমে "সাময়িকভাবে বন্ধ" চিহ্ন (ফেইল-ওপেন: ত্রুটিতে সবই চালু দেখায়)
   const down = await autoSuspend.suspendedCasinoProviders().catch(() => new Set());
-  const games = r.rows.slice(0, LOBBY_PAGE_SIZE).map((g) => ({ ...g, suspended: down.has(g.provider) }));
+  const games = await require('../services/staticGameThumbs').withThumbs(
+    r.rows.slice(0, LOBBY_PAGE_SIZE).map((g) => ({ ...g, suspended: down.has(g.provider) })));
   return { page, hasMore, games };
 }
 
