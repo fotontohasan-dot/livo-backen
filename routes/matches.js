@@ -16,7 +16,7 @@ const { requireFeature } = require('../middleware/featureGate');
 router.use(requireFeature('sports'));
 const { getSetting } = require('../services/settings');
 const { resolveOdd, resolveLayOdd, isRunnerSuspended } = require('../services/oddsResolver');
-const { normalizeBetType, calcRisk, calcLiability, calcPotentialPayout } = require('../services/layBet');
+const { normalizeBetType, calcRisk, calcLiability, calcPotentialPayout, settlementCredit } = require('../services/layBet');
 const { broadcastDemoStats } = require('../services/socket');
 const { emitMyBetsChanged } = require('../services/notify');
 const cache = require('../services/cache');
@@ -152,36 +152,51 @@ router.get('/api/live', async (req, res) => {
   }
 });
 
-// My Bets tab filters -> fixed SQL fragments (values are never taken from the request).
-const MY_BETS_STATUS_SQL = {
-  open: "AND b.status = 'pending'",
-  won: "AND b.status = 'won'",
-  lost: "AND b.status = 'lost'",
-  void: "AND b.status IN ('void','cancelled','canceled','refunded')"
-};
-function myBetsStatusGroup(status) {
-  const st = String(status || 'pending').toLowerCase();
-  if (st === 'pending') return 'open';
-  if (st === 'won' || st === 'lost') return st;
-  if (st === 'void' || st === 'cancelled' || st === 'canceled' || st === 'refunded') return 'void';
-  return 'open';
+// "My Bets" প্যানেলের ডেটা: লগইন করা ইউজারের নিজের বাজি — সিঙ্গেল (bets) ও অ্যাকুমুলেটর (accumulators),
+// নতুন থেকে পুরনো, একসাথে। user_id সবসময় সেশন থেকে; ম্যাচ/মার্কেট মুছে গেলেও LEFT JOIN-এ সারি হারায় না।
+//   ?limit=1..100 (ডিফল্ট 50)  ?status=open|won|lost|void|other  ?demo=0|1 (অ্যাকুমুলেটর ডেমো হয় না)
+//   ?before=<nextBefore> — যুগ্ম কার্সার "<created_at µs>_<kind>_<id>" (kind: 1 সিঙ্গেল, 0 অ্যাকা);
+//   পুরনো ক্লায়েন্টের শুধু-সংখ্যা before = সিঙ্গেল বেট id।
+const { statusGroup, statusSql } = require('../services/betStatus');
+const TS_US = (alias) => `(EXTRACT(EPOCH FROM ${alias}.created_at) * 1000000)::bigint`;
+
+function parseMyBetsCursor(raw) {
+  const s = String(raw || '');
+  const m = /^(\d{1,20})_([01])_(\d{1,12})$/.exec(s);
+  if (m) return { ts: m[1], kind: Number(m[2]), id: Number(m[3]) };
+  const legacy = parseInt(s, 10);
+  if (Number.isSafeInteger(legacy) && legacy > 0 && String(legacy) === s) return { legacyId: legacy };
+  return null;
 }
 
-// "My Bets" প্যানেলের ডেটা: লগইন করা ইউজারের নিজের সাম্প্রতিক বাজি (স্টেক, অডস, সম্ভাব্য রিটার্ন, স্ট্যাটাস)।
-// শুধু নিজের বাজিই ফেরে (user_id সেশন থেকে); ম্যাচ বা মার্কেট মুছে গেলেও LEFT JOIN-এ সারি হারায় না।
+// এই টেবিলের (kind) সারি কার্সারের পরে কিনা: (ts, kind, id) ক্রমে ছোট
+function cursorSql(alias, kind, cur, params) {
+  if (!cur) return '';
+  if (cur.legacyId) {
+    if (kind !== 1) return 'AND false';
+    params.push(cur.legacyId);
+    return `AND ${alias}.id < $${params.length}`;
+  }
+  params.push(cur.ts, cur.kind, cur.id);
+  const [pTs, pKind, pId] = [params.length - 2, params.length - 1, params.length];
+  return `AND (${TS_US(alias)} < $${pTs}::bigint OR (${TS_US(alias)} = $${pTs}::bigint AND
+          (${kind} < $${pKind}::int OR (${kind} = $${pKind}::int AND ${alias}.id < $${pId}::int))))`;
+}
+
 router.get('/api/my-bets', isAuth, async (req, res) => {
   try {
-    // Cursor pagination: ?limit=1..100 (default 50) & ?before=<bet id>. user_id always comes from the session.
+    const userId = req.session.user.id;
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 100);
-    const before = parseInt(req.query.before, 10);
-    const params = [req.session.user.id, limit + 1];
-    let cursorSql = '';
-    if (Number.isSafeInteger(before) && before > 0) { params.push(before); cursorSql = `AND b.id < $${params.length}`; }
-    // Optional tab filter (?status=open|won|lost|void). Whitelisted and mapped to fixed SQL — never
-    // interpolated from the request. Unknown values fall back to "all" instead of erroring.
-    const statusSql = MY_BETS_STATUS_SQL[String(req.query.status || '').toLowerCase()] || '';
-    const r = await pool.query(
-      `SELECT b.id, b.match_id, b.runner, b.odd, b.stake, b.status, b.created_at,
+    const cur = parseMyBetsCursor(req.query.before);
+    const group = String(req.query.status || '').toLowerCase();
+    const demo = req.query.demo === '1' ? true : req.query.demo === '0' ? false : null;
+
+    const bp = [userId, limit + 1];
+    const bCursor = cursorSql('b', 1, cur, bp);
+    let bDemo = '';
+    if (demo !== null) { bp.push(demo); bDemo = `AND COALESCE(b.is_demo, false) = $${bp.length}`; }
+    const singles = (await pool.query(
+      `SELECT b.id, b.match_id, b.runner, b.odd, b.stake, b.status, b.created_at, ${TS_US('b')} AS ts_us,
               b.bet_type, b.liability, b.potential_payout,
               COALESCE(b.is_demo, false) AS is_demo, mk.name AS market_name,
               mk.type AS market_type, mk.odds AS market_odds, mk.depth AS market_depth,
@@ -191,15 +206,70 @@ router.get('/api/my-bets', isAuth, async (req, res) => {
          FROM bets b
          LEFT JOIN matches m ON m.id = b.match_id
          LEFT JOIN markets mk ON mk.id = b.market_id
-        WHERE b.user_id = $1 ${cursorSql} ${statusSql}
-        ORDER BY b.id DESC
+        WHERE b.user_id = $1 ${bCursor} ${statusSql(group, 'b.status')} ${bDemo}
+        ORDER BY b.created_at DESC, b.id DESC
         LIMIT $2`,
-      params
-    );
-    // limit+1 সারি আনা হয়েছিল শুধু "আরও আছে কি না" জানতে; ক্লায়েন্টকে শুধু limit-টাই পাঠাই।
-    const hasMore = r.rows.length > limit;
-    const pageRows = hasMore ? r.rows.slice(0, limit) : r.rows;
-    const bets = pageRows.map(b => {
+      bp
+    )).rows.map((b) => ({ kind: 1, row: b }));
+
+    let accas = [];
+    if (demo !== true) {
+      const ap = [userId, limit + 1];
+      const aCursor = cursorSql('a', 0, cur, ap);
+      accas = (await pool.query(
+        `SELECT a.id, a.stake, a.total_odd, a.potential_win, a.selection_count, a.status, a.created_at, ${TS_US('a')} AS ts_us,
+                COALESCE(json_agg(json_build_object('market', s.market_name, 'runner', s.runner, 'odd', s.odd, 'status', s.status,
+                                  'matchName', COALESCE(NULLIF(m.title, ''), m.team_a || ' vs ' || m.team_b)) ORDER BY s.id)
+                         FILTER (WHERE s.id IS NOT NULL), '[]') AS legs
+           FROM accumulators a
+           LEFT JOIN accumulator_selections s ON s.acca_id = a.id
+           LEFT JOIN matches m ON m.id = s.match_id
+          WHERE a.user_id = $1 ${aCursor} ${statusSql(group, 'a.status')}
+          GROUP BY a.id
+          ORDER BY a.created_at DESC, a.id DESC
+          LIMIT $2`,
+        ap
+      )).rows.map((a) => ({ kind: 0, row: a }));
+    }
+
+    // দুই তালিকা মিলিয়ে (created_at, kind, id) অবরোহী ক্রমে; limit+1 শুধু "আরও আছে কি না" জানতে
+    const merged = singles.concat(accas).sort((x, y) => {
+      const dx = BigInt(y.row.ts_us) - BigInt(x.row.ts_us);
+      if (dx !== 0n) return dx > 0n ? 1 : -1;
+      if (y.kind !== x.kind) return y.kind - x.kind;
+      return y.row.id - x.row.id;
+    });
+    const hasMore = merged.length > limit;
+    const page = merged.slice(0, limit);
+
+    const bets = page.map(({ kind, row: b }) => {
+      if (kind === 0) {
+        const legs = Array.isArray(b.legs) ? b.legs : [];
+        const g = statusGroup(b.status);
+        const stake = Number(b.stake);
+        const potential = Number(b.potential_win) || 0;
+        return {
+          type: 'acca',
+          id: b.id,
+          matchId: null,
+          matchName: legs.map((l) => l.matchName).filter(Boolean).join(' • ') || 'Accumulator',
+          market: `Accumulator (${legs.length || b.selection_count})`,
+          selection: legs.map((l) => l.runner).filter(Boolean).join(', '),
+          legs: legs.map((l) => ({ ...l, odd: Number(l.odd) })),
+          betType: 'back',
+          odd: Number(b.total_odd),
+          stake,
+          liability: 0,
+          potentialReturn: potential,
+          status: b.status || 'pending',
+          statusGroup: g,
+          payout: g === 'won' ? potential : g === 'lost' ? 0 : g === 'void' ? stake : null,
+          teamA: '', teamB: '', league: '', sport: '', startTime: null,
+          demo: false,
+          createdAt: b.created_at,
+          cursor: `${b.ts_us}_0_${b.id}`
+        };
+      }
       // runner কলামে কাঁচা key ('0', '1x', ...) থাকে; ইউজারকে দেখাতে মার্কেট-লেআউটের লেবেল (ফিড-নামসহ) লাগে।
       let selection = b.runner || '';
       try {
@@ -209,11 +279,16 @@ router.get('/api/my-bets', isAuth, async (req, res) => {
         ).find(x => String(x.key) === String(b.runner));
         if (hit && hit.label) selection = hit.label;
       } catch (_) { /* মার্কেট মুছে গেলে কাঁচা key-ই দেখাও */ }
-      const betType = normalizeBetType(b.bet_type);
+      const betType = normalizeBetType(b.bet_type) || 'back';
       const stake = Number(b.stake);
       const odd = Number(b.odd);
+      const liability = betType === 'lay' ? Number(b.liability) || 0 : 0;
       const stored = b.potential_payout != null ? Number(b.potential_payout) : NaN;
+      // বসানোর সময়ের potential_payout; পুরনো সারিতে (০/NULL) layBet-এর সূত্র (Lay = stake + liability)
+      const potentialReturn = Number.isFinite(stored) && stored > 0 ? stored : calcPotentialPayout(betType, stake, odd);
+      const g = statusGroup(b.status);
       return {
+        type: 'single',
         id: b.id,
         matchId: b.match_id,
         matchName: b.match_name || '',
@@ -222,42 +297,48 @@ router.get('/api/my-bets', isAuth, async (req, res) => {
         betType,
         odd,
         stake,
-        liability: betType === 'lay' ? Number(b.liability) || 0 : 0,
-        // বসানোর সময় সার্ভার যে potential_payout হিসাব করেছিল সেটাই; পুরনো সারিতে (০/NULL) Back-এর সূত্র।
-        potentialReturn: Number.isFinite(stored) && stored > 0 ? stored : Math.round(stake * odd * 100) / 100,
+        liability,
+        potentialReturn,
         status: b.status || 'pending',
-        statusGroup: myBetsStatusGroup(b.status),
-        // Final amount credited back: won -> the stored potential payout, void -> the reserved amount
-        // (Back stake / Lay liability, same rule as services/settlement.js refundAmount), lost -> 0.
-        // Pending bets have no final result yet (null).
-        payout: (() => {
-          const g = myBetsStatusGroup(b.status);
-          if (g === 'won') return Number.isFinite(stored) && stored > 0 ? stored : Math.round(stake * odd * 100) / 100;
-          if (g === 'lost') return 0;
-          if (g === 'void') return betType === 'lay' ? (Number(b.liability) || 0) : stake;
-          return null;
-        })(),
+        statusGroup: g,
+        // ফেরত: won → potential (ফাঁকা হলে settlementCredit), void → আটকে রাখা অঙ্ক (Back stake / Lay liability,
+        // services/settlement.js refundAmount-এর নিয়ম), lost → 0, বাকিগুলো null।
+        payout: g === 'won'
+          ? (Number.isFinite(stored) && stored > 0 ? stored : settlementCredit({ bet_type: betType, stake, odd, liability }, true))
+          : g === 'lost' ? 0 : g === 'void' ? (betType === 'lay' ? liability : stake) : null,
         teamA: b.team_a || '',
         teamB: b.team_b || '',
         league: b.match_league || '',
         sport: b.match_sport || '',
         startTime: b.match_start_time || null,
         demo: !!b.is_demo,
-        createdAt: b.created_at
+        createdAt: b.created_at,
+        cursor: `${b.ts_us}_1_${b.id}`
       };
     });
-    const nextBefore = hasMore && bets.length ? bets[bets.length - 1].id : null;
+    const nextBefore = hasMore && bets.length ? bets[bets.length - 1].cursor : null;
+    bets.forEach((b) => { delete b.cursor; });
     const body = { success: true, bets, hasMore, nextBefore };
-    // Tab badge counts, only on the first page (no cursor): one grouped query on idx_bets_user_status.
-    if (!(Number.isSafeInteger(before) && before > 0)) {
-      const c = await pool.query(
-        `SELECT COUNT(*)::int AS total,
-                COUNT(*) FILTER (WHERE status = 'pending')::int AS open,
-                COUNT(*) FILTER (WHERE status = 'won')::int AS won,
-                COUNT(*) FILTER (WHERE status = 'lost')::int AS lost,
-                COUNT(*) FILTER (WHERE status IN ('void','cancelled','canceled','refunded'))::int AS void
-           FROM bets WHERE user_id = $1`, [req.session.user.id]);
-      body.counts = c.rows[0];
+    // ট্যাব-কাউন্ট শুধু প্রথম পাতায় (কার্সার ছাড়া); অ্যাকুমুলেটর ও ?demo ফিল্টার সহ।
+    if (!cur) {
+      const cp = [userId];
+      let cDemo = '';
+      if (demo !== null) { cp.push(demo); cDemo = `AND COALESCE(is_demo, false) = $2`; }
+      const countSql = (table, extra) => `
+        SELECT COUNT(*)::int AS total,
+               COUNT(*) FILTER (WHERE true ${statusSql('open', 'status')})::int AS open,
+               COUNT(*) FILTER (WHERE true ${statusSql('won', 'status')})::int AS won,
+               COUNT(*) FILTER (WHERE true ${statusSql('lost', 'status')})::int AS lost,
+               COUNT(*) FILTER (WHERE true ${statusSql('void', 'status')})::int AS void,
+               COUNT(*) FILTER (WHERE true ${statusSql('other', 'status')})::int AS other
+          FROM ${table} WHERE user_id = $1 ${extra}`;
+      const c1 = (await pool.query(countSql('bets', cDemo), cp)).rows[0];
+      const c2 = demo === true
+        ? { total: 0, open: 0, won: 0, lost: 0, void: 0, other: 0 }
+        : (await pool.query(countSql('accumulators', ''), [userId])).rows[0];
+      body.counts = {};
+      for (const k of ['total', 'open', 'won', 'lost', 'void', 'other']) body.counts[k] = c1[k] + c2[k];
+      body.counts.acca = c2.total;
     }
     res.json(body);
   } catch (err) {
