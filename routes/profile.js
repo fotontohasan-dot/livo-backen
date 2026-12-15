@@ -253,40 +253,11 @@ router.get('/history', isAuth, async (req, res) => {
 router.get('/stats', isAuth, async (req, res) => {
   try {
     const { quick, from, to } = req.query;
-    const conditions = ['user_id=$1'];
-    const params = [req.session.user.id];
-
     let dateFrom = from, dateTo = to;
     { const qr = businessTime.quickRange(['today', 'yesterday', '7days'].includes(quick) ? quick : null); if (qr) { dateFrom = qr.dateFrom; dateTo = qr.dateTo; } }
 
-    if (dateFrom) { params.push(dateFrom, businessTime.sqlTimezone()); conditions.push(`${businessTime.sqlBusinessDate('created_at', `$${params.length}`)} >= $${params.length - 1}`); }
-    if (dateTo) { params.push(dateTo, businessTime.sqlTimezone()); conditions.push(`${businessTime.sqlBusinessDate('created_at', `$${params.length}`)} <= $${params.length - 1}`); }
-
-    const result = await pool.query(`
-      SELECT
-        COUNT(*) AS total,
-        COUNT(CASE WHEN status='won' THEN 1 END) AS won,
-        COUNT(CASE WHEN status='lost' THEN 1 END) AS lost,
-        COUNT(CASE WHEN status='pending' THEN 1 END) AS pending,
-        COALESCE(SUM(stake),0) AS total_staked,
-        COALESCE(SUM(CASE WHEN status='won' THEN (CASE WHEN side='lay' THEN stake+COALESCE(liability,0) ELSE stake*odd END) ELSE 0 END),0) AS total_won_amount
-      FROM bets WHERE ${conditions.join(' AND ')}
-    `, params);
-
-    const row = result.rows[0];
-    const settledStake = await pool.query(`
-      SELECT COALESCE(SUM(stake),0) AS s FROM bets WHERE ${conditions.join(' AND ')} AND status IN ('won','lost')
-    `, params);
-
-    const stats = {
-      total: parseInt(row.total),
-      won: parseInt(row.won),
-      lost: parseInt(row.lost),
-      pending: parseInt(row.pending),
-      total_staked: Number(row.total_staked),
-      total_won_amount: Number(row.total_won_amount),
-      net_profit: Number(row.total_won_amount) - Number(settledStake.rows[0].s)
-    };
+    // সেটেল-ভিত্তিক লাভ-লস (Lay = liability, সংরক্ষিত payout, ডেমো ও void বাদ, অ্যাকুমুলেটর সহ) — services/betStats.js
+    const stats = await require('../services/betStats').getBetStats(req.session.user.id, { dateFrom, dateTo });
 
     res.render('profile/stats', {
       user: req.session.user,
@@ -1395,33 +1366,8 @@ const PM_FRAGMENTS = {
   stats: {
     load: async (req) => {
       try {
-        // /profile/stats-এর হুবহু একই অ্যাগ্রিগেট, শুধু তারিখ-ফিল্টার ছাড়া (সর্বকালীন)
-        const r = await pool.query(
-          `SELECT COUNT(*) AS total,
-                  COUNT(CASE WHEN status='won' THEN 1 END) AS won,
-                  COUNT(CASE WHEN status='lost' THEN 1 END) AS lost,
-                  COUNT(CASE WHEN status='pending' THEN 1 END) AS pending,
-                  COALESCE(SUM(stake),0) AS total_staked,
-                  COALESCE(SUM(CASE WHEN status='won' THEN (CASE WHEN side='lay' THEN stake+COALESCE(liability,0) ELSE stake*odd END) ELSE 0 END),0) AS total_won_amount
-             FROM bets WHERE user_id = $1`,
-          [req.session.user.id]
-        );
-        const settled = await pool.query(
-          "SELECT COALESCE(SUM(stake),0) AS s FROM bets WHERE user_id = $1 AND status IN ('won','lost')",
-          [req.session.user.id]
-        );
-        const row = r.rows[0];
-        return {
-          stats: {
-            total: parseInt(row.total, 10),
-            won: parseInt(row.won, 10),
-            lost: parseInt(row.lost, 10),
-            pending: parseInt(row.pending, 10),
-            total_staked: Number(row.total_staked),
-            total_won_amount: Number(row.total_won_amount),
-            net_profit: Number(row.total_won_amount) - Number(settled.rows[0].s)
-          }
-        };
+        // /profile/stats-এর একই হিসাব (services/betStats.js), শুধু তারিখ-ফিল্টার ছাড়া (সর্বকালীন)
+        return { stats: await require('../services/betStats').getBetStats(req.session.user.id) };
       } catch (err) { console.error('stats modal error:', err.message); return { stats: null, loadError: true }; }
     }
   }
