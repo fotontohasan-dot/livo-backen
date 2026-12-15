@@ -14,13 +14,6 @@ const { requireFeature } = require('../middleware/featureGate');
 // বেটিং আলাদাভাবে `sports_betting` দিয়ে গেটেড (নিচে POST /:id/bet), যাতে
 // "ম্যাচ দেখা যাবে কিন্তু বাজি ধরা যাবে না" অবস্থাটাও সম্ভব হয়।
 router.use(requireFeature('sports'));
-const { updateDailyTurnover } = require('../services/dailyReward');
-const { distributeCommission } = require('../services/referral');
-const { addBet } = require('../services/cashback');
-const { addVipTurnover } = require('../services/vip');
-const { updateMissionProgress } = require('../services/missions');
-const { addPoints } = require('../services/loyalty');
-const { checkBadges } = require('../services/badges');
 const { getSetting } = require('../services/settings');
 const { resolveOdd, resolveLayOdd, isRunnerSuspended } = require('../services/oddsResolver');
 const { normalizeBetType, calcRisk, calcLiability, calcPotentialPayout } = require('../services/layBet');
@@ -523,24 +516,31 @@ router.post('/:id/bet', isAuth, requireFeature('sports_betting'), async (req, re
        `${betType === 'lay' ? 'লে (লায়াবিলিটি)' : 'বেট'}: ${m.rows[0].name}`, betId]
     );
 
-    // টার্নওভার আগে COMMIT-এর পরে fire-and-forget করা হতো — ব্যর্থ হলে স্টেক কাটা
-    // গেছে অথচ ওয়েজারিং প্রগ্রেস এগোয়নি, শুধু একটা console.error থাকত। এখন একই
-    // ট্রানজেকশনে, COMMIT-এর আগে — বেট আর টার্নওভার হয় একসাথে টেকে, নয় একসাথে
-    // রোলব্যাক হয় (coin_transactions ইনসার্টে যে সমস্যাটা আগেই ঠিক করা হয়েছিল)।
-    // Turnover V2: Sports টার্নওভার বেট settle হওয়ার পর (services/settlement.js) যোগ হয়।
+    // Turnover V2: Sports টার্নওভার বেট settle হওয়ার পর (services/settlement.js) যোগ হয় —
+    // বেট প্লেসের সময় একই transaction-এ নয়।
     await client.query('COMMIT');
 
     if (req.session.user) req.session.user.coins = upd.rows[0].coins;
     emitMyBetsChanged(userId, 'placed');
     broadcastDemoStats().catch(e => console.error('demo stats:', e.message));
 
-    updateDailyTurnover(userId, risk).catch(e => console.error('dailyReward:', e.message));
-    distributeCommission(userId, risk).catch(e => console.error('commission:', e.message));
-    addBet(userId, risk, 'sports').catch(e => console.error('cashback:', e.message));
-    addVipTurnover(userId, risk).catch(e => console.error('vip:', e.message));
-    updateMissionProgress(userId, risk).catch(e => console.error('mission:', e.message));
-    addPoints(userId, risk).catch(e => console.error('loyalty:', e.message));
-    checkBadges(userId).catch(e => console.error('badges:', e.message));
+    // গৌণ হিসাব (দৈনিক টার্নওভার, কমিশন, ক্যাশব্যাক, VIP, মিশন, পয়েন্ট, ব্যাজ) কিউতে — প্রতিটি ধাপ
+    // ঠিক একবার (services/queueHandlers.js sports_bet_effects, ref = bet:<id>)। কিউ worker চালু না থাকলে
+    // (যেমন PROCESS_ROLE=web) এখনই ইনলাইনে চলে; ব্যর্থ হলে কিউতে যায়। ref একই, তাই দুবার নয়।
+    {
+      const queue = require('../services/queue');
+      const effects = { betId: ins.rows[0].id, userId, risk };
+      (async () => {
+        if (await queue.hasLiveQueueWorker() && await queue.enqueue('sports_bet_effects', effects)) return;
+        try {
+          await require('../services/queueHandlers').runSportsBetEffects(effects);
+        } catch (e) {
+          // বাকি ধাপ কিউতে — once() আগে সফল ধাপ আর চালাবে না
+          console.error('sports bet effects (inline):', e.message);
+          await queue.enqueue('sports_bet_effects', effects);
+        }
+      })().catch(e => console.error('sports bet effects:', e.message));
+    }
 
     res.json({ success: true, message: req.t('matches_bet_placed'), betType, liability, potentialPayout, newBalance: upd.rows[0].coins });
   } catch (err) {

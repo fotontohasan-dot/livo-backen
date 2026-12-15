@@ -126,5 +126,6 @@ test('provider unreachable → commission waits (fail-closed)', async () => {
 
 test('DB Live bets never pay per-bet referral commission', async () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '../../services/queueHandlers.js'), 'utf8');
-  expect(src).toMatch(/if \(provider !== 'live'\) await distributeCommission/);
+  // কমিশন কল এখন once()-এ মোড়ানো (প্রতিটি ধাপ ঠিক একবার) — 'live' গার্ডটা আগের মতোই থাকতে হবে।
+  expect(src).toMatch(/if \(provider !== 'live'\) await (?:once\(ref, 'commission', \(\) => )?distributeCommission/);
 });
