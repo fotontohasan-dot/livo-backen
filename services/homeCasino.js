@@ -223,6 +223,30 @@ async function getGrid(f) {
   return { games: r.rows.slice(0, GRID_PAGE_SIZE), hasMore: r.rows.length > GRID_PAGE_SIZE, page: f.page };
 }
 
+
+// হোমের ওপরের ৩টা প্রোভাইডার-সারি (মালিকের ক্রম): DB Live, DB Slots, Scorpio — প্রতিটায় নিজের গেম।
+// Panda Sports / DB eSports এখানে নেই (ওরা স্পোর্টস ট্যাবে আলাদা)। এই সারির গেম নিচের সাধারণ সারিতেও থাকে।
+const PROVIDER_ROWS = [
+  { provider: 'db-live', label: 'DB Live' },
+  { provider: 'db-slots', label: 'DB Slots' },
+  { provider: 'scorpio', label: 'Scorpio' }
+];
+async function getProviderRows() {
+  return cache.getOrSet('home:casino:providerRows', CACHE_TTL, async () => {
+    const r = await pool.query(
+      `SELECT * FROM (
+         SELECT ${CARD_COLS},
+                ROW_NUMBER() OVER (PARTITION BY provider ORDER BY sort_order ASC, name ASC, id ASC) AS rn
+           FROM games WHERE ${BASE_WHERE} AND provider = ANY($1::text[])
+       ) t WHERE rn <= ${ROW_SIZE} ORDER BY rn`,
+      [PROVIDER_ROWS.map((p) => p.provider)]
+    );
+    return PROVIDER_ROWS
+      .map((p) => ({ ...p, games: r.rows.filter((g) => g.provider === p.provider) }))
+      .filter((row) => row.games.length);
+  });
+}
+
 /** সাসপেন্ড থাকা প্রোভাইডারের গেমে suspended=true (ফেইল-ওপেন: ত্রুটিতে সবই চালু, লবির মতোই)। */
 async function markSuspended(lists) {
   const down = await autoSuspend.suspendedCasinoProviders().catch(() => new Set());
@@ -234,20 +258,23 @@ async function markSuspended(lists) {
 async function getHomeCasino(query) {
   const filters = parseFilters(query);
   const filtered = hasActiveFilter(filters);
-  const [facets, brands, banners, grid, rows] = await Promise.all([
+  const [facets, brands, banners, grid, rows, provRows] = await Promise.all([
     getFacets(),
     getTabBrands(),
     getBanners(),
     getGrid(filters),
-    filtered ? Promise.resolve(null) : getRows()
+    filtered ? Promise.resolve(null) : getRows(),
+    filtered ? Promise.resolve([]) : getProviderRows()
   ]);
-  let popular = []; let fresh = []; let rowsByCat = [];
+  let popular = []; let fresh = []; let rowsByCat = []; let providerRows = [];
   let gridGames;
   if (rows) {
     const [p, n, g, ...cats] = await markSuspended([rows.popular, rows.fresh, grid.games, ...rows.byCat.map(([, list]) => list)]);
     popular = p; fresh = n; gridGames = g;
     rowsByCat = rows.byCat.map(([tab], i) => ({ name: tab, key: tab, tab, games: cats[i] }));
     rowsByCat.sort((a, b) => TABS.indexOf(a.tab) - TABS.indexOf(b.tab));
+    const provLists = await markSuspended(provRows.map((row) => row.games));
+    providerRows = provRows.map((row, i) => ({ provider: row.provider, label: row.label, games: provLists[i] }));
   } else {
     [gridGames] = await markSuspended([grid.games]);
   }
@@ -258,7 +285,7 @@ async function getHomeCasino(query) {
   return {
     filters, filtered, banners, tabs: TABS, brands: brandsFor(brands, filters),
     categories: facets.categories, providers: facets.providers, letters: facets.letters,
-    popular, fresh, rowsByCat,
+    popular, fresh, rowsByCat, providerRows,
     grid: { games: gridGames, hasMore: grid.hasMore, page: grid.page },
     liveCategory: liveCat ? liveCat.name : null,
     slotsCategory: slotsCat ? slotsCat.name : null,
@@ -278,7 +305,7 @@ function emptyHomeCasino(query) {
   const filters = parseFilters(query);
   return {
     filters, filtered: hasActiveFilter(filters), banners: [], tabs: TABS, brands: [], categories: [], providers: [], letters: [],
-    popular: [], fresh: [], rowsByCat: [], grid: { games: [], hasMore: false, page: 1 },
+    popular: [], fresh: [], rowsByCat: [], providerRows: [], grid: { games: [], hasMore: false, page: 1 },
     liveCategory: null, slotsCategory: null, esportsCategory: null, matchCaps: { sidebar: MATCH_SIDEBAR_MAX, mobile: MATCH_MOBILE_MAX }
   };
 }
