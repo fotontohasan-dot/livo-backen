@@ -984,6 +984,8 @@ async function applyMigrations(pool) {
 
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS demo_balance NUMERIC(14,2) DEFAULT 1000`);
     await pool.query(`ALTER TABLE bets ADD COLUMN IF NOT EXISTS is_demo BOOLEAN DEFAULT false`);
+    // কখন সেটেল/void হলো (ক্যাশব্যাক, লাভ-লস, টার্নওভারের তারিখ এটা দিয়ে); পুরনো সারিতে NULL
+    await pool.query(`ALTER TABLE bets ADD COLUMN IF NOT EXISTS settled_at TIMESTAMPTZ`);
 
     // Back/Lay betting: bet_type, liability (coins reserved for a Lay bet) and
     // potential_payout (total credited if the bet wins). Legacy rows are Back bets.
