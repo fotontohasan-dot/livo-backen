@@ -41,6 +41,13 @@
 </form>
 <% } -%>
 
+<% if (can('games_manage')) { -%>
+<form method="POST" action="/admin/games/check-popular" class="u-mb-4" data-ui-busy>
+  <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+  <button type="submit" class="ui-btn ui-btn--secondary"><i class="fas fa-fire" aria-hidden="true"></i><span>Check popular games</span></button>
+</form>
+<% } -%>
+
 <% if (!list.length) { -%>
 <div class="ui-card"><%- include('partials/ui/empty-state', { emptyIcon: 'fa-plug', emptyTitle: t('adm_prov_none'), emptyText: false, emptyTone: null }) %></div>
 <% } -%>

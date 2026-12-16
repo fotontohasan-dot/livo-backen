@@ -228,12 +228,21 @@ router.get('/launch/:provider/:gameId', isAuth, async (req, res) => {
       [sessionToken, req.session.user.id, provider, gameId, mode, ip, String(SESSION_TTL_MINUTES)]
     );
 
-    const launch = await adapter.getLaunchUrl(req.session.user, game, {
-      sessionToken, mode, ip,
-      lang: req.session.lang || 'en',
-      isMobile: /Mobi|Android|iPhone|iPad/i.test(req.get('User-Agent') || ''),
-      userAgent: String(req.get('User-Agent') || '').slice(0, 300)
-    });
+    const launchStatus = require('../services/gameLaunchStatus');
+    let launch;
+    try {
+      launch = await adapter.getLaunchUrl(req.session.user, game, {
+        sessionToken, mode, ip,
+        lang: req.session.lang || 'en',
+        isMobile: /Mobi|Android|iPhone|iPad/i.test(req.get('User-Agent') || ''),
+        userAgent: String(req.get('User-Agent') || '').slice(0, 300)
+      });
+    } catch (err) {
+      // last launch result per game — the home page's popular row shows only games that open
+      if (mode === 'real') launchStatus.record(provider, gameId, false, { error: `${err.code || ''} ${err.providerMessage || err.message || ''}`.trim() });
+      throw err;
+    }
+    if (mode === 'real') launchStatus.record(provider, gameId, true);
 
     // Providers whose game page refuses to be framed (DB Live) open top-level and send
     // the player back to our lobby via their own return URL.
