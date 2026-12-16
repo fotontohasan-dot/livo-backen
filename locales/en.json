@@ -4797,5 +4797,7 @@
   "dep_edit_title": "Edit deposit",
   "dep_edit_note": "Fix a wrong TrxID, account number or amount here. You can edit until an admin approves it.",
   "dep_edit_save": "Save",
-  "adm_prv_check_popular": "Check popular games"
+  "payment_trx_attempts_exhausted": "This transaction ID has already been submitted 3 times and can't be used again. Contact support if you need help.",
+  "payment_invalid_account_number": "Enter a valid account number (the number you sent the money from, e.g. 01XXXXXXXXX).",
+  "payment_too_many_pending": "You have {value} deposits waiting for review. Please wait until they are processed."
 }
