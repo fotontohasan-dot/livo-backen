@@ -143,18 +143,20 @@ describe('হোমপেজ — বানানো আর্থিক ডেট
 });
 
 describe('বটম নেভিগেশন', () => {
-  test('হোমের বটম-বার: হোম, স্পোর্টস, আমন্ত্রণ, প্রমোশন, সেবা, প্রোফাইল', async () => {
+  test('হোমের বটম-বার: হোম, আমন্ত্রণ, প্রমোশন, সেবা, প্রোফাইল (স্পোর্টস নেই)', async () => {
     const res = await request(app).get('/');
-    for (const label of ['হোম', 'স্পোর্টস', 'আমন্ত্রণ', 'প্রমোশন', 'সেবা', 'প্রোফাইল']) {
-      expect(res.text).toContain(`<span>${label}</span>`);
+    const nav = res.text.slice(res.text.indexOf('id="pubBottomNav"'), res.text.indexOf('</nav>', res.text.indexOf('id="pubBottomNav"')));
+    for (const label of ['হোম', 'আমন্ত্রণ', 'প্রমোশন', 'সেবা', 'প্রোফাইল']) {
+      expect(nav).toContain(`<span>${label}</span>`);
     }
+    expect(nav).not.toContain('<span>স্পোর্টস</span>');
   });
 
   test('বটম নেভের সব লিংক আসল রুটে যায়', async () => {
     const res = await request(app).get('/');
     const nav = res.text.slice(res.text.indexOf('id="pubBottomNav"'));
     const hrefs = [...nav.matchAll(/<a href="([^"]+)" class="pub-nav-item/g)].map((m) => m[1]);
-    expect(hrefs.length).toBeGreaterThanOrEqual(5);
+    expect(hrefs.length).toBe(5);
 
     const dead = [];
     for (const href of hrefs) {
