@@ -97,7 +97,7 @@ describe('cashback — গতকাল (পড়া) লেখার একই 
 
   test('সপ্তাহ/মাস সামারির সীমা BD আজ থেকে (DB CURRENT_DATE নয়)', async () => {
     const u = await makeUser();
-    await seed(u, '2026-03-04', 100, 0, 'sports'); // BD আজ (১১ মার্চ) - ৭
+    await seed(u, '2026-03-04', 100, 0, 'casino'); // BD আজ (১১ মার্চ) - ৭ (স্পোর্টস এখন সেটেল হওয়া বেট থেকে)
     await seed(u, '2026-03-03', 900, 0, 'casino'); // ৮ দিন আগে — বাদ
     const s = await at(AFTER, () => cashback.getPeriodSummary(u, 7));
     expect(s.totalBet).toBe(100);

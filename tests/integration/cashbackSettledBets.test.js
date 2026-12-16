@@ -75,3 +75,18 @@ test('সাপ্তাহিক একই সূত্র: জয় বাদ
 afterAll(async () => {
   await pool.query('DELETE FROM bets WHERE match_id=$1', [matchId]).catch(() => {});
 });
+
+test('সামারি: স্পোর্টস বাজি/জয় সেটেল হওয়া বেট থেকে, "মোট ক্যাশব্যাক" = আসলে পাওয়া ক্যাশব্যাক', async () => {
+  const u = await user();
+  await bet(u, { stake: 1000, status: 'lost' });
+  expect((await claimCashback(u, 'sports')).success).toBe(true);
+  const got = Math.floor(1000 * CASHBACK_RATE);
+  // daily_losses-এ স্পোর্টসের পুরনো (ভুল) গণনা থাকলেও সামারিতে আসবে না
+  await pool.query(`UPDATE daily_losses SET total_bet = 99999, total_win = 0 WHERE user_id = $1 AND category = 'sports'`, [u]);
+  const { weekly, monthly } = await getCashbackStatus(u);
+  for (const p of [weekly, monthly]) {
+    expect(p.totalBet).toBe(1000);
+    expect(p.totalWin).toBe(0);
+    expect(p.cashbackEarned).toBe(got);
+  }
+});
