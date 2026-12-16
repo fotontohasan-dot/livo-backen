@@ -101,7 +101,11 @@ function createWalletIpWhitelist(options = {}) {
         method: req.method, path, status: denyStatus
       }));
     }
-    require('../services/gameAlerts').alert('callback_ip_blocked', hit.id, { ip: req.ip, path });
+    // প্রোভাইডারের কলব্যাক সবসময় POST। GET/HEAD আসে লিংক-প্রিভিউ বট (Telegram/Teams ইত্যাদি) বা ক্রলার থেকে —
+    // আটকানো হয়, কিন্তু Telegram সতর্কবার্তা যায় না (ভুল "IP যোগ করুন" বার্তা এড়াতে)।
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      require('../services/gameAlerts').alert('callback_ip_blocked', hit.id, { ip: req.ip, path });
+    }
     // কারণ জানানো হয় না — কোন স্তরে আটকেছে সেটা আক্রমণকারীর জন্য তথ্য
     if (denyStatus === 404) return res.status(404).end();
     return res.status(403).json({ success: false, error: 'FORBIDDEN' });
