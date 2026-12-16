@@ -208,6 +208,9 @@ async function handle(action, query, body) {
   try {
     p = readParams(query, body);
     const c = cfg();
+    // The provider calls the transfer URL with balance parameters only (username, time, sign —
+    // no merOrderId/type/amount): answer it as a balance query. Read-only, no money moves.
+    if (action === 'transfer' && !p.merOrderId && !p.type && !p.amount) action = 'balance';
     const fn = HANDLERS[action];
     if (!fn) throw new CallbackError(CODES.PARAM, 'method not allowed');
     if (!isConfigured(c) || c.walletMode !== 'single') throw new CallbackError(CODES.MERCHANT, 'merchant inactivated');
