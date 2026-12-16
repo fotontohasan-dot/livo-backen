@@ -79,7 +79,7 @@ describe('back-nav.js', () => {
 describe('ভিউতে data-back', () => {
   const views = [
     'profile/streak', 'profile/loyalty', 'profile/badges', 'profile/referral', 'profile/share',
-    'profile/vip', 'profile/wheel', 'profile/stats', 'profile/transactions', 'profile/freebet',
+    'profile/vip', 'profile/wheel', 'profile/history', 'profile/transactions', 'profile/freebet',
     'profile/missions', 'profile/periodic', 'profile/contest', 'profile/feedback', 'profile/support',
     'profile/app-download', 'profile/responsible', 'profile/cards', 'profile/claim-center',
     'profile/login-history', 'payment/deposit', 'payment/withdraw', 'payment/wallet'
