@@ -392,3 +392,29 @@ body:has(.rw-page) .pm-btn:not(:disabled):active{transform:scale(.98)}
 body:has(.rw-page) .pm-stats>*,body:has(.rw-page) .pm-kv{border-radius:10px;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.1)}
 @media (max-width:420px){body:has(.rw-page) .pm-card{max-width:calc(100vw - 16px)}}
 @media (prefers-reduced-motion:reduce){body:has(.rw-page) .pm-btn{transition:none}body:has(.rw-page) .pm-btn:not(:disabled):active{transform:none}}
+
+/* ---- সাইটের রঙে মেলানো (ডিসেম্বর ২০২৬, প্রোফাইল পেজের রঙ দেখে): মেরুন বাদ।
+   ডার্ক: গাঢ় নেভি-সবুজ সারফেস + টিল বর্ডার/অ্যাকসেন্ট; লাইট: হালকা মিন্ট/সাদা সারফেস + টিল; সিগনেচার গ্রেডিয়েন্ট
+   এমারেল্ড → টিল → স্কাই (#00C48C → #0FA3A3 → #0284C7), টাকার চিপ সোনালি। শুধু চেহারা, মার্কআপ/JS অপরিবর্তিত। ---- */
+:root{--rw-s1:#152329;--rw-s2:#0d171c;--rw-bd:rgba(45,212,191,.32);--rw-tx:#f2f7f6;--rw-sub:rgba(226,236,234,.72);--rw-acc:#2dd4bf;--rw-chip:#0f1d22;--rw-chip-bd:rgba(45,212,191,.22);--rw-track:#0f1d22;--rw-ico:#13282e;--rw-ico-bd:rgba(45,212,191,.35);--rw-sh:0 6px 18px rgba(0,0,0,.35)}
+body.light-mode{--rw-s1:#f4fbfa;--rw-s2:#e3f4f1;--rw-bd:rgba(15,163,163,.30);--rw-tx:#0B1B14;--rw-sub:#5A6B64;--rw-acc:#0FA3A3;--rw-chip:#ffffff;--rw-chip-bd:rgba(15,163,163,.22);--rw-track:#d9ecea;--rw-ico:#ffffff;--rw-ico-bd:rgba(15,163,163,.28);--rw-sh:0 6px 18px rgba(15,110,110,.10)}
+.rw-ach,.rw-tier,.rw-page .rw-row{background:linear-gradient(150deg,var(--rw-s1) 0%,var(--rw-s2) 100%)!important;border:1px solid var(--rw-bd)!important;color:var(--rw-tx)!important;box-shadow:var(--rw-sh),inset 0 1px 0 rgba(255,255,255,.05)!important}
+.rw-ach-ico,.rw-tier-ico,.rw-page .rw-row .im76-5{background:var(--rw-ico)!important;border:1px solid var(--rw-ico-bd);border-radius:16px!important}
+.rw-page .rw-row .dz75-11,.rw-page .rw-row .dz75-44,.rw-ach-title{color:var(--rw-tx)!important}
+.rw-page .rw-row .dz75-12,.rw-page .rw-row .dz75-27,.rw-page .rw-row .dz75-45,.rw-ach-empty,.rw-tier-lbl,.rw-tier-hint{color:var(--rw-sub)!important;opacity:1}
+.rw-ach-go,.rw-tier-go,.rw-page .rw-row .rw-go.rw-gray{color:var(--rw-acc)!important}
+.rw-tier-num{color:#E0BC4A!important}
+body.light-mode .rw-tier-num{color:#b7791f!important}
+.rw-tier-pill{color:var(--rw-acc)}
+.rw-ach-chip{background:var(--rw-chip);border:1px solid var(--rw-chip-bd)}
+.rw-tier-chip{background:var(--rw-chip)!important;border:1px solid var(--rw-chip-bd)!important;color:var(--rw-tx)!important}
+.rw-tier-chip-gold,.rw-ach-count{background:linear-gradient(180deg,#FDE68A,#F59E0B)!important;color:#1a1400!important;border-color:transparent!important}
+.rw-tier-bar{background:var(--rw-track)!important;border:1px solid var(--rw-chip-bd)!important}
+.rw-tier-bar i{background:linear-gradient(90deg,#00C48C,#0FA3A3 55%,#0284C7)!important;box-shadow:none!important}
+.rw-tier-bar b{color:var(--rw-tx)!important;text-shadow:none!important}
+.rw-page .rw-row .rc-cd,.rw-page .rw-row .rf-cd{background:var(--rw-chip)!important;border-color:var(--rw-chip-bd)!important;color:var(--rw-tx)!important;-webkit-text-fill-color:var(--rw-tx)!important}
+.rw-sec-ico{background:var(--rw-ico)!important;border:1px solid var(--rw-ico-bd)}
+.rw-ach:focus-visible,.rw-tier:focus-visible,.rw-page .rw-row:focus-visible{outline-color:var(--rw-acc)}
+/* মডাল/পপআপ: দুই থিমেই গাঢ় নেভি-সবুজ (ভেতরের লেখা সাদা/সোনালি — কনট্রাস্ট ঠিক থাকে), টিল বর্ডার */
+.rm-card,.rf-card,body:has(.rw-page) .pm-card{background:linear-gradient(160deg,#152329,#0b1418)!important;border-color:rgba(45,212,191,.45)!important}
+.rm-fab{background:radial-gradient(circle at 35% 30%,#1b3a40,#0b1418)!important;border-color:#2dd4bf!important}
