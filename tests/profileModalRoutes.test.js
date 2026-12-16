@@ -64,7 +64,7 @@ describe('GET /profile/modal/:name', () => {
     expect(home.text).toContain('/js/profile-modal.js');
     const rw = await agent.get('/profile/rewards');
     expect(rw.text).toContain('data-pm="streak"');
-    expect(rw.text).toContain('data-pm="claim-center"');
+    expect(rw.text).not.toContain('data-pm="claim-center"'); // বোতাম সরানো; পপআপ রুট আছে
     const sec = await agent.get('/profile/security/devices');
     expect(sec.text).toContain('data-pm="login-history"');
     const promo = await agent.get('/promotions');
