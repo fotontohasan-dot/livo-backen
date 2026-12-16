@@ -191,7 +191,8 @@ describe('গেম ফিল্টার (সার্ভার-সাইড)',
     const body = res.text.slice(res.text.indexOf('id="casinoHome"'));
     expect(body).not.toContain('class="cs-h-scroll"');
     const all = await request(app).get('/');
-    expect(all.text.slice(all.text.indexOf('id="casinoHome"'))).toContain('class="cs-h-scroll"');
+    // আনফিল্টার্ড হোমে "সব গেম"-এর পেজিনেশন নেই — শুধু গরম গ্রিড
+    expect(all.text.slice(all.text.indexOf('id="casinoHome"'))).not.toContain('class="cs-pager"');
   });
 });
 

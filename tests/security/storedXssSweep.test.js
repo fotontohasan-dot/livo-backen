@@ -53,7 +53,8 @@ describe('Stored XSS sweep (PHASE 9)', () => {
     test('ক্যাটাগরি লেবেল ও মূল ন্যাভ লিংক escape হয় (<%= ব্যবহার)', () => {
       expect(INDEX_EJS).toMatch(/<%= m\.label %>/);
       expect(INDEX_EJS).toMatch(/<%= m\.href %>/);
-      expect(INDEX_EJS).toMatch(/<%= catLabel\(row\) %>/);
+      // হোমের ক্যাটাগরি-সারি সরানো হয়েছে; ক্যাটাগরি লেবেল কাঁচা (<%-) বসবে না
+      expect(INDEX_EJS).not.toMatch(/<%-\s*(catLabel|tabLabel|t\[)/);
       expect(INDEX_EJS).not.toMatch(/<%-\s*(p|c)\.name/);
     });
 
