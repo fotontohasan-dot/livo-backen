@@ -69,6 +69,14 @@ describe('balance', () => {
     expect(b.body.status).toBe('true');
   });
 
+  test('balance parameters sent to the transfer URL → balance answer, no money moves', async () => {
+    const p = await makePlayer(77.5);
+    const r = await post('transfer', { username: p.username, time: String(Date.now()) });
+    expect(r.body).toEqual({ status: 'true', data: 77.5, message: 'success' });
+    const u = await pool.query('SELECT coins FROM users WHERE id = $1', [p.id]);
+    expect(Number(u.rows[0].coins)).toBe(77.5);
+  });
+
   test('wrong key / missing sign / unknown user → status false', async () => {
     const p = await makePlayer();
     expect((await post('balance', { username: p.username, time: time() }, { key: 'nope' })).body).toMatchObject({ status: 'false', message: 'wrong signature' });
