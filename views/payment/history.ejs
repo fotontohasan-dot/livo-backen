@@ -98,7 +98,6 @@
           </div>
           <% if (tx.type === 'deposit' && tx.status === 'pending' && !tx.gateway && !tx.gateway_tran_id) { %>
             <div class="dz95-16">
-              <a class="dz95-17" href="/payment/deposit/<%= tx.id %>/edit">✏️ <%= t('hist_edit') %></a>
               <form class="dz95-18" method="POST" action="/payment/deposit/<%= tx.id %>/cancel" data-confirm="<%= t('hist_cancel_confirm') %>">
                 <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
                 <button class="dz95-19" type="submit">✖ <%= t('hist_cancel') %></button>

@@ -189,6 +189,20 @@ async function applyMigrations(pool) {
       }
     }
 
+    // ডিসেম্বর ২০২৬ (মালিকের নিয়ম): ইউজার নিজে বাতিল (cancelled) করলেও একই TrxID আবার দেওয়া
+    // যায়, rejected-এর মতো (মোট ৩ বার পর্যন্ত — services/transactionId.js)। তাই দুই unique
+    // index থেকেই cancelled বাদ। ইনডেক্স একবারই নতুন করে বানানো হয় (সংজ্ঞায় cancelled না থাকলে)।
+    for (const [name, cols, extra] of [
+      ['idx_pr_deposit_trxid_unique', '(method, transaction_id)', ''],
+      ['idx_pr_deposit_trxid_global_unique', '((UPPER(BTRIM(transaction_id))))', ' AND transaction_id IS NOT NULL']
+    ]) {
+      const def = await pool.query('SELECT indexdef FROM pg_indexes WHERE indexname = $1', [name]);
+      if (!def.rows.length || /cancelled/.test(def.rows[0].indexdef)) continue;
+      await pool.query(`DROP INDEX IF EXISTS ${name}`);
+      await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ${name} ON payment_requests ${cols}
+                         WHERE type = 'deposit' AND status NOT IN ('rejected', 'cancelled')${extra}`);
+    }
+
     await pool.query(`
       CREATE TABLE IF NOT EXISTS notifications (
         id SERIAL PRIMARY KEY,

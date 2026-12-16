@@ -297,6 +297,6 @@ describe('#14 transaction ID পুনঃব্যবহার', () => {
   test('অন্য ইউজারের TrxID status নির্বিশেষে ব্লক', () => {
     // লজিক এখন services/transactionId.js-এ (payment.js শুধু findDuplicate ডাকে)
     const svc = read('services', 'transactionId.js');
-    expect(svc).toMatch(/user_id <> \$2 OR status <> 'rejected'/);
+    expect(svc).toMatch(/user_id <> \$2 OR status NOT IN \('rejected', 'cancelled'\)/);
   });
 });
