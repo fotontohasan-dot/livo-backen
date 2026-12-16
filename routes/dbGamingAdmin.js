@@ -29,6 +29,42 @@ router.get('/status', (req, res) => {
   });
 });
 
+// ক্যাসিনো খেলার হিসাব (টার্নওভার, VIP, ক্যাশব্যাক, কমিশন…) আসলে গোনা হচ্ছে কিনা — গত ২৪ ঘণ্টা।
+// DB Slots / eSports / Panda / Live-এর হিসাব প্রোভাইডারের বাজির তালিকা টেনে (sync) আসে; ওয়ালেটে বাজি
+// আছে অথচ sync-এ কিছু নেই মানে হিসাব গোনা হচ্ছে না। Scorpio-র হিসাব ওয়ালেট থেকেই (কিউ)।
+const PT_TO_SYNC = { db_slots: 'db-slots', db_esports: 'db-esports', panda_sports: 'panda-sports' };
+router.get('/casino-effects-check', wrap(async (req, res) => {
+  const q = (sql, p) => pool.query(sql, p).then((r) => r.rows).catch(() => []);
+  const wallet = await q(
+    `SELECT provider, COUNT(*)::int AS bets, COALESCE(SUM(amount), 0)::numeric AS amount
+       FROM provider_transactions
+      WHERE type IN ('debit','bet') AND status NOT IN ('cancelled','rolled_back') AND created_at > NOW() - INTERVAL '24 hours'
+      GROUP BY provider`);
+  const dbg = await q(
+    `SELECT provider, COUNT(*)::int AS records, COUNT(*) FILTER (WHERE effects_applied_at IS NOT NULL)::int AS counted
+       FROM dbg_bet_records WHERE COALESCE(bet_time, created_at) > NOW() - INTERVAL '24 hours' GROUP BY provider`);
+  const live = await q(
+    `SELECT COUNT(*)::int AS records, COUNT(*) FILTER (WHERE effects_applied_at IS NOT NULL)::int AS counted
+       FROM live_bet_records WHERE bet_time > NOW() - INTERVAL '24 hours'`);
+  const state = [
+    ...(await q('SELECT provider AS name, last_run_at, last_status, last_message FROM dbg_sync_state')),
+    ...(await q('SELECT key AS name, last_run_at, last_status, last_message FROM live_sync_state'))
+  ];
+  const scorpioJobs = await q(
+    `SELECT status, COUNT(*)::int AS n FROM job_queue
+      WHERE type IN ('casino_bet_effects','provider_wallet_effects') AND payload->>'provider' = 'scorpio'
+        AND created_at > NOW() - INTERVAL '24 hours' GROUP BY status`);
+  const out = wallet.map((w) => {
+    let synced = null;
+    if (w.provider === 'db_live') synced = live[0] || { records: 0, counted: 0 };
+    else if (PT_TO_SYNC[w.provider]) synced = dbg.find((d) => d.provider === PT_TO_SYNC[w.provider]) || { records: 0, counted: 0 };
+    const ok = w.provider === 'scorpio' ? !scorpioJobs.some((j) => j.status === 'failed') : !!(synced && synced.counted > 0);
+    return { provider: w.provider, walletBets24h: w.bets, walletAmount24h: Number(w.amount), synced, counted: ok,
+      note: ok ? 'ok' : 'বাজি আছে কিন্তু হিসাব (টার্নওভার/VIP/ক্যাশব্যাক) গোনা হয়নি — sync বা কিউ দেখুন' };
+  });
+  res.json({ success: true, providers: out, syncState: state, scorpioEffectJobs: scorpioJobs });
+}));
+
 // প্রোভাইডার কোন IP দেখে — সরাসরি (Render) আর প্রক্সি দিয়ে (PROVIDER_PROXY_URL)। whitelist যাচাইয়ের জন্য।
 router.get('/egress-ip', wrap(async (req, res) => {
   const providerProxy = require('../utils/providerProxy');
