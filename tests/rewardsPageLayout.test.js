@@ -54,21 +54,24 @@ describe.each(['en', 'bn'])('রিওয়ার্ড পেজ (%s)', (lang)
     expect(h).toContain('action="/profile/rewards/claim"');
   });
 
-  test('মিশন সারিতে কাঁচা কী নেই; id ও ক্লেইম-সেন্টার লিংক অপরিবর্তিত', () => {
+  test('মিশন সারিতে কাঁচা কী নেই; id অপরিবর্তিত; ক্লেইম-সেন্টার বোতাম সরানো (মালিকের সিদ্ধান্ত)', () => {
     const h = render(lang);
     expect(h).not.toContain('menu_missions');
     expect(h).toContain(dict.menu_missions);
-    expect(h).toContain('href="/profile/claim-center"');
+    expect(h).not.toContain('href="/profile/claim-center"');
     ['turnoverProgressFill', 'turnoverProgressPct', 'goldenEggCard'].forEach((id) => expect(h).toContain('id="' + id + '"'));
   });
 
-  test('ক্লেইম-সেন্টার পিল: ইনলাইন স্টাইল নেই, ক্লেইম থাকলে লাল ডট, না থাকলে ডট নেই', () => {
-    const on = render(lang, { badgesTotal: 3 });
-    const off = render(lang, { badgesTotal: 0 });
-    expect(on).toContain('class="rf-more rw-cc rw-hl"');
-    expect(on).not.toMatch(/rf-more[^>]*style=/);
-    expect(on).toContain('data-rw="claimCenter"');
-    expect(off).not.toContain('data-rw="claimCenter"');
+  test('ক্রম: লাকি হুইল, সোনার ডিম, লাল খাম সবার আগে; ক্লেইম-সেন্টার পিল নেই', () => {
+    const h = render(lang, { badgesTotal: 3 });
+    expect(h).not.toContain('rw-cc');
+    expect(h).not.toContain('data-rw="claimCenter"');
+    const at = (k) => h.indexOf(k);
+    const wheel = at('data-reward-modal="wheel"'); const egg = at('data-reward-modal="egg"'); const red = at('data-reward-modal="red"');
+    expect(wheel).toBeGreaterThan(-1);
+    expect(wheel).toBeLessThan(egg);
+    expect(egg).toBeLessThan(red);
+    ['class="rw-tier', 'data-rm2="freebet"', 'data-rm2="cashback"', 'class="rw-ach', 'data-rm2="tournaments"'].forEach((k) => expect(at(k)).toBeGreaterThan(red));
   });
 
   test('সাপ্তাহিক/মাসিক সারির শিরোনাম আলাদা; আইকন ডুপ্লিকেট নেই', () => {
