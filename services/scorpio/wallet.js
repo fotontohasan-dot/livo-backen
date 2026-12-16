@@ -95,6 +95,9 @@ async function move(command, b, c) {
   const ref = str(b.referenceId).trim();
   if (command === 'cancel' && !ref) throw new CbError(E.notExist, 'referenceId required', r2(u.coins));
 
+  // সফল নতুন বাজি/জয়ের পরের হিসাব (টার্নওভার, VIP, ক্যাশব্যাক, মিশন, কমিশন, পয়েন্ট…) — COMMIT-এর পরে কিউতে।
+  // বাজির হিসাব EFFECT_DELAY_S পরে: এর মধ্যে বাজি বাতিল হলে কিছুই গোনা হয় না (services/queueHandlers.js)।
+  let effect = null;
   const run = async () => {
     const db = await pool.connect();
     try {
@@ -158,12 +161,14 @@ async function move(command, b, c) {
         if (amount > bal) return fail(E.funds, 'not enough money');
         await ledger(-amount, LEDGER.bet);
         await insert(key, 'debit', amount, raw);
+        effect = { kind: 'bet', providerTxId: key };
         return done();
       }
 
       // win
       await ledger(amount, LEDGER.win);
       await insert(key, 'credit', amount, raw);
+      effect = { kind: 'win', providerTxId: key };
       return done();
     } catch (err) {
       try { await db.query('ROLLBACK'); } catch (_) { /* already closed */ }
@@ -174,7 +179,9 @@ async function move(command, b, c) {
   };
 
   try {
-    return await run();
+    const out = await run();
+    if (effect && out.statusCode === OK && amount > 0) await queueEffect(effect, u.id, b, amount);
+    return out;
   } catch (err) {
     if (idempotency.isDuplicateError(err)) {
       // a parallel copy of the same transaction won → answer like a repeat
@@ -187,6 +194,17 @@ async function move(command, b, c) {
     }
     throw err;
   }
+}
+
+const EFFECT_DELAY_S = Math.max(parseInt(process.env.SCORPIO_BET_EFFECT_DELAY_SECONDS, 10) || 120, 0);
+async function queueEffect(effect, userId, b, amount) {
+  const queue = require('../queue');
+  const gameId = b.gameCode ? `${b.providerId || ''}:${String(b.gameCode).slice(0, 100)}` : null;
+  const payload = { kind: effect.kind, userId, provider: PROVIDER, gameId, amount: r2(amount), providerTxId: effect.providerTxId };
+  const id = effect.kind === 'bet'
+    ? await queue.enqueue('casino_bet_effects', payload, { delaySeconds: EFFECT_DELAY_S })
+    : await queue.enqueue('provider_wallet_effects', payload);
+  if (!id) console.error(JSON.stringify({ svc: 'scorpio-wallet', warn: 'effects_enqueue_failed', kind: effect.kind, tx: effect.providerTxId }));
 }
 
 const HANDLERS = {
