@@ -18,7 +18,7 @@ const userPage2FA = (action) => requireAdmin2FA({
 const settings2FA = (action) => requireAdmin2FA({ action, redirectTo: '/admin/settings' });
 const { buildRows: buildCricketTemplateRows, parseOdd: parseCricketOdd, oddsShape } = require('../services/cricketMarketTemplate');
 const { upsertMarket } = require('../services/marketUpsert');
-const { getHouseSportsPL } = require('../services/betStats');
+const { getHouseSportsPL, getHouseTotalPL } = require('../services/betStats');
 const rbac = require('../services/rbac');
 const scheduler = require('../services/scheduler');
 // publicMessage(): ইচ্ছাকৃত (PublicError) ভ্যালিডেশন বার্তা যেমন আছে তেমনই দেখায়, কিন্তু
@@ -1722,9 +1722,9 @@ router.get('/', rbac.requirePermission('dashboard_view'), async (req, res) => {
       `SELECT COALESCE(SUM(stake),0) AS total, COUNT(*) AS cnt FROM bets WHERE ${sqlBizDate('created_at', '$1')} = $2::date`,
       [bt.sqlTimezone(), today]
     );
-    // লাভ-লস: services/betStats.getHouseSportsPL (Lay-এ liability, ডেমো/void বাদ, অ্যাকুমুলেটর, settled_at-এর দিন)
-    const todayProfitLoss = { rows: [await getHouseSportsPL(today, today)] };
-    const yesterdayProfitLoss = { rows: [await getHouseSportsPL(bt.addDays(today, -1), bt.addDays(today, -1))] };
+    // লাভ-লস = স্পোর্টস + ক্যাসিনো (services/betStats.getHouseTotalPL)
+    const todayProfitLoss = { rows: [await getHouseTotalPL(today, today)] };
+    const yesterdayProfitLoss = { rows: [await getHouseTotalPL(bt.addDays(today, -1), bt.addDays(today, -1))] };
 
     // ==== সর্বমোট (লাইফটাইম) ডিপোজিট/উইথড্র — ড্যাশবোর্ড কার্ডের আসল সংখ্যা ====
     const totalDepositAll = await pool.query(
@@ -1869,7 +1869,7 @@ router.get('/', rbac.requirePermission('dashboard_view'), async (req, res) => {
              COALESCE(SUM(stake),0) AS staked
       FROM bets WHERE created_at >= ${BIZ_TS('$1')} AND created_at < ${BIZ_TS('$2')}
     `, [bt.startOfDay(dateRange.from).toISOString(), bt.endOfDay(dateRange.to).toISOString()]).catch(() => null);
-    const housePL = await getHouseSportsPL(dateRange.from, dateRange.to).catch(() => null);
+    const housePL = await getHouseTotalPL(dateRange.from, dateRange.to).catch(() => null);
     const totalBetsN = betStatsRes ? parseInt(betStatsRes.rows[0].total) : 0;
     const wonN = betStatsRes ? parseInt(betStatsRes.rows[0].won) : 0;
     const totalStakeN = betStatsRes ? Number(betStatsRes.rows[0].staked) : 0;
@@ -2053,9 +2053,9 @@ router.get('/api/dashboard-stats', rbac.requirePermission('dashboard_view'), asy
        WHERE type='withdraw' AND status='approved' AND ${sqlBizDate('created_at', '$1')} = $2::date`,
       [bt.sqlTimezone(), today]
     );
-    // লাভ-লস: services/betStats.getHouseSportsPL (Lay-এ liability, ডেমো/void বাদ, অ্যাকুমুলেটর, settled_at-এর দিন)
-    const todayProfitLoss = { rows: [await getHouseSportsPL(today, today)] };
-    const yesterdayProfitLoss = { rows: [await getHouseSportsPL(bt.addDays(today, -1), bt.addDays(today, -1))] };
+    // লাভ-লস = স্পোর্টস + ক্যাসিনো (services/betStats.getHouseTotalPL)
+    const todayProfitLoss = { rows: [await getHouseTotalPL(today, today)] };
+    const yesterdayProfitLoss = { rows: [await getHouseTotalPL(bt.addDays(today, -1), bt.addDays(today, -1))] };
     const totalDepositAll = await pool.query(
       `SELECT COALESCE(SUM(amount),0) AS total FROM payment_requests WHERE type='deposit' AND status='approved'`
     );
@@ -4867,7 +4867,7 @@ router.get('/reports', rbac.requirePermission('reports_view'), async (req, res) 
     const bets = betsRes.rows[0];
     // লাভ: সেটেল হওয়া বাজি থেকে (betStats.getHouseSportsPL) — আগে pending স্টেকও লাভে গোনা হতো
     const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d));
-    const housePL = await getHouseSportsPL(isDay(from) ? from : bt.addDays(bt.today(), -30), isDay(to) ? to : bt.today());
+    const housePL = await getHouseTotalPL(isDay(from) ? from : bt.addDays(bt.today(), -30), isDay(to) ? to : bt.today());
     bets.total_payout = housePL.paidout;
     const netRevenue = housePL.profit;
 
