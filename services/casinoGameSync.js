@@ -37,23 +37,32 @@ function slugFor(provider, providerGameId) {
 }
 
 /**
- * থাম্বনেইল Cloudinary-তে তুলে CDN URL ফেরত দেয়।
+ * গেম কার্ডের ছবির লিংক: প্রোভাইডারের ছবি ব্রাউজার সরাসরি প্রোভাইডার থেকে আনে (CSP img-src https:)।
+ * আমাদের সার্ভার/ডাটাবেস/মিডিয়া স্টোরে কিছু নামানো বা জমানো হয় না — শুধু যাচাই-করা https লিংক সেভ হয়।
  *
- * কেন প্রোভাইডারের URL সরাসরি ব্যবহার না: তাদের ছবি-হোস্ট প্রায়ই ধীর,
- * hotlink-ব্লকড, বা মেয়াদি টোকেনসহ আসে — লবিতে ভাঙা ছবি দেখা যেত।
- *
- * Cloudinary কনফিগার করা না থাকলে বা আপলোড ব্যর্থ হলে মূল URL-ই রাখা হয়:
- * ছবির জন্য পুরো গেম sync ব্যর্থ হওয়া অযৌক্তিক।
+ * নিরাপত্তা: লিংক <img src> ছাড়া কোথাও চলে না (ছবি কোড চালাতে পারে না; script/style CSP আগের মতোই কড়া)।
+ * তবু শুধু সাধারণ https URL নেওয়া হয় — ইউজারনেম/পাসওয়ার্ডসহ URL, লোকাল/প্রাইভেট হোস্ট, ফাঁকা স্থান বা
+ * উদ্ধৃতি চিহ্নওয়ালা, অতি-দীর্ঘ লিংক বাদ (ছবি তখন প্লেসহোল্ডার/স্ট্যাটিক ছবি পায়)।
  */
-async function uploadThumbnail(sourceUrl, publicId) {
+function safeImageUrl(raw) {
+  if (typeof raw !== 'string') return null;
+  let t = raw.trim();
+  if (!t || t.length > 500 || /[\s"'<>\\`]/.test(t)) return null;
+  if (/^http:\/\//i.test(t)) t = `https://${t.slice(7)}`;
+  else if (/^\/\/[^/]/.test(t)) t = `https:${t}`;
+  let u;
+  try { u = new URL(t); } catch (_) { return null; }
+  if (u.protocol !== 'https:' || u.username || u.password) return null;
+  const h = u.hostname.toLowerCase();
+  if (!h.includes('.') || h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal')) return null;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h) && /^(0|10|127|169\.254|172\.(1[6-9]|2\d|3[01])|192\.168)(\.|$)/.test(h)) return null;
+  return u.toString();
+}
+
+async function uploadThumbnail(sourceUrl) {
   if (!sourceUrl) return null;
-  const mediaStore = require('./mediaStore');
-  try {
-    return (await mediaStore.uploadRemote(sourceUrl, { folder: 'games', id: publicId })) || sourceUrl;
-  } catch (e) {
-    console.error(`[casinoSync] থাম্বনেইল আপলোড ব্যর্থ (${publicId}):`, e.message);
-    return sourceUrl;
-  }
+  if (String(sourceUrl).startsWith('/')) return sourceUrl; // আমাদের নিজের (স্ট্যাটিক/আগের) ছবি
+  return safeImageUrl(sourceUrl);
 }
 
 /** একটা প্রোভাইডারের সব গেম UPSERT করে; ফলাফলের গণনা ফেরত দেয়। */
@@ -72,7 +81,7 @@ async function syncProvider(adapter) {
     const seenIds = [];
     for (const g of games) {
       seenIds.push(g.providerGameId);
-      const thumb = await uploadThumbnail(g.thumbnailUrl, slugFor(adapter.name, g.providerGameId).replace(/[^a-zA-Z0-9_-]/g, '_'));
+      const thumb = await uploadThumbnail(g.thumbnailUrl);
 
       // ON CONFLICT (provider, provider_game_id) — নতুন হলে INSERT, থাকলে
       // তথ্য হালনাগাদ। xmax = 0 দিয়ে বোঝা যায় সারিটা নতুন ছিল কি না।
@@ -226,4 +235,4 @@ async function recentLogs(limit = 20) {
   return r.rows;
 }
 
-module.exports = { syncAll, syncProvider, syncMissingProviders, selfHealSoon, syncNewProvidersOnBoot, recentLogs, slugFor };
+module.exports = { syncAll, syncProvider, syncMissingProviders, selfHealSoon, syncNewProvidersOnBoot, recentLogs, slugFor, safeImageUrl };
