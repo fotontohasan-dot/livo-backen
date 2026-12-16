@@ -45,3 +45,19 @@ test('Back/Lay, ডেমো, void, অ্যাকুমুলেটর ও স
   expect(r.paidout - base.paidout).toBe(paid);
   expect(r.profit - base.profit).toBe(staked - paid);
 });
+
+test('ক্যাসিনো: বাতিল বাদ, জয় বাদ দিয়ে হাউসের লাভ; মোট = স্পোর্টস + ক্যাসিনো', async () => {
+  const { getHouseCasinoPL, getHouseTotalPL, getHouseSportsPL } = require('../../services/betStats');
+  const base = await getHouseCasinoPL(DAY, DAY);
+  const pt = (tx, type, amount, status = 'completed') => pool.query(
+    `INSERT INTO provider_transactions (provider, provider_tx_id, round_id, user_id, game_id, type, amount, balance_before, balance_after, status, created_at)
+     VALUES ('scorpio',$1,'r',$2,'1:x',$3,$4,0,0,$5,$6)`, [`hpl${Date.now()}${tx}`, u, type, amount, status, at(DAY)]);
+  await pt('a', 'debit', 300); await pt('b', 'credit', 120); await pt('c', 'debit', 999, 'cancelled');
+  const c = await getHouseCasinoPL(DAY, DAY);
+  expect(c.staked - base.staked).toBe(300);
+  expect(c.paidout - base.paidout).toBe(120);
+  const t = await getHouseTotalPL(DAY, DAY);
+  const s = await getHouseSportsPL(DAY, DAY);
+  expect(t.profit).toBe(s.profit + c.profit);
+  await pool.query(`DELETE FROM provider_transactions WHERE user_id = $1`, [u]);
+});
