@@ -1,8 +1,7 @@
 'use strict';
 // হোমপেজের ক্যাসিনো-প্রথম লেআউটের ডেটা-পড়া (শুধু SELECT — ওয়ালেট/সেটেলমেন্ট/ডিপোজিট অক্ষত)।
 //
-// কোয়েরির সংখ্যা ধ্রুবক (N+1 নয়): facets ১টা, ক্যাটাগরি-সারি ১টা (window function),
-// জনপ্রিয় ১টা, নতুন ১টা, ব্যানার ১টা — সবগুলো ৬০ সেকেন্ড ক্যাশে। গ্রিড ১টা কোয়েরি।
+// কোয়েরির সংখ্যা ধ্রুবক (N+1 নয়): facets ১টা, গরম ১টা (window function), ব্যানার ১টা — সবগুলো ৬০ সেকেন্ড ক্যাশে। গ্রিড ১টা কোয়েরি।
 // ফিল্টার (ক্যাটাগরি/প্রোভাইডার/অক্ষর/সার্চ) সম্পূর্ণ সার্ভার-সাইডে।
 
 const { pool } = require('../db');
@@ -157,28 +156,45 @@ async function getFacets() {
   });
 }
 
-/** জনপ্রিয় (sort_order), নতুন (created_at) ও প্রতি ক্যাটাগরির প্রথম ROW_SIZE — ৩টা কোয়েরি, ক্যাশড। */
-async function getRows() {
-  return cache.getOrSet('home:casino:rows', CACHE_TTL, async () => {
-    const [popular, fresh, perCat] = await Promise.all([
-      pool.query(`SELECT ${CARD_COLS} FROM games ${PLAYS_JOIN} WHERE ${BASE_WHERE} AND ${NOT_SPORTS}
-                   ORDER BY COALESCE(pl.plays, 0) DESC, sort_order ASC, name ASC, id ASC LIMIT ${ROW_SIZE}`),
-      pool.query(`SELECT ${CARD_COLS} FROM games WHERE ${BASE_WHERE} AND ${NOT_SPORTS}
-                   ORDER BY created_at DESC, id DESC LIMIT ${ROW_SIZE}`),
-      pool.query(
-        `SELECT * FROM (
-           SELECT ${CARD_COLS}, ${TAB_SQL} AS tab,
-                  ROW_NUMBER() OVER (PARTITION BY ${TAB_SQL} ORDER BY sort_order ASC, name ASC, id ASC) AS rn
-             FROM games WHERE ${BASE_WHERE} AND ${NOT_SPORTS}
-         ) t WHERE rn <= ${ROW_SIZE} ORDER BY tab, rn`
-      )
-    ]);
-    const byCat = new Map();
-    for (const g of perCat.rows) {
-      if (!byCat.has(g.tab)) byCat.set(g.tab, []);
-      byCat.get(g.tab).push(g);
-    }
-    return { popular: popular.rows, fresh: fresh.rows, byCat: [...byCat.entries()] };
+// হোমের "গরম" গ্রিড: প্রতি (ধরন, প্রোভাইডার) থেকে সর্বোচ্চ HOT_PER_GROUP টা, মোট HOT_SIZE (env দিয়ে বদলানো যায়)।
+const HOT_PER_GROUP = Math.max(parseInt(process.env.HOME_HOT_PER_GROUP, 10) || 2, 1);
+const HOT_SIZE = Math.max(parseInt(process.env.HOME_HOT_SIZE, 10) || 30, 3);
+const nameKey = (g) => String(g.name || '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** ধরন অনুযায়ী round-robin; পরপর একই ধরন নয়; একই গেম (id বা নাম) একবারই। rows আগে থেকে জনপ্রিয়তা ক্রমে সাজানো। */
+function mixHot(rows, shown = [], perGroup = HOT_PER_GROUP, size = HOT_SIZE) {
+  const ids = new Set(shown.map((g) => g.id));
+  const names = new Set(shown.map(nameKey));
+  const used = new Map();
+  const queues = new Map(TABS.map((t) => [t, []]));
+  for (const g of [...rows].sort((a, b) => a.rn - b.rn)) {
+    const group = `${g.tab}|${g.provider}`;
+    if (ids.has(g.id) || names.has(nameKey(g)) || (used.get(group) || 0) >= perGroup || !queues.has(g.tab)) continue;
+    ids.add(g.id); names.add(nameKey(g)); used.set(group, (used.get(group) || 0) + 1);
+    queues.get(g.tab).push(g);
+  }
+  const out = [];
+  while (out.length < size) {
+    // শেষ কার্ডের ধরন বাদে যার বাকি সবচেয়ে বেশি (সমান হলে ট্যাব-ক্রম)
+    const last = out.length ? out[out.length - 1].tab : null;
+    const next = [...queues.entries()].filter(([t, q]) => t !== last && q.length).sort((a, b) => b[1].length - a[1].length)[0];
+    if (!next) break;
+    out.push(next[1].shift());
+  }
+  return out;
+}
+
+async function getHotPool() {
+  return cache.getOrSet('home:casino:hot', CACHE_TTL, async () => {
+    const r = await pool.query(
+      `SELECT * FROM (
+         SELECT ${CARD_COLS}, ${TAB_SQL} AS tab,
+                ROW_NUMBER() OVER (PARTITION BY ${TAB_SQL}, provider
+                  ORDER BY sort_order ASC, COALESCE(pl.plays, 0) DESC, (thumbnail_url IS NULL), name ASC, id ASC) AS rn
+           FROM games ${PLAYS_JOIN} WHERE ${BASE_WHERE} AND ${NOT_SPORTS}
+       ) t WHERE rn <= ${HOT_PER_GROUP + 6} ORDER BY rn`
+    );
+    return r.rows.map((g) => ({ ...g, rn: Number(g.rn) }));
   });
 }
 
@@ -266,23 +282,27 @@ async function markSuspended(lists, lang) {
 async function getHomeCasino(query, lang) {
   const filters = parseFilters(query);
   const filtered = hasActiveFilter(filters);
-  const [facets, brands, banners, grid, rows, provRows] = await Promise.all([
+  const [facets, brands, banners, grid, hotPool, provRows] = await Promise.all([
     getFacets(),
     getTabBrands(),
     getBanners(),
-    getGrid(filters),
-    filtered ? Promise.resolve(null) : getRows(),
+    filtered ? getGrid(filters) : Promise.resolve({ games: [], hasMore: false, page: 1 }),
+    filtered ? Promise.resolve([]) : getHotPool(),
     filtered ? Promise.resolve([]) : getProviderRows()
   ]);
-  let popular = []; let fresh = []; let rowsByCat = []; let providerRows = [];
+  let providerRows = [];
   let gridGames;
-  if (rows) {
-    const [p, n, g, ...cats] = await markSuspended([rows.popular, rows.fresh, grid.games, ...rows.byCat.map(([, list]) => list)], lang);
-    popular = p; fresh = n; gridGames = g;
-    rowsByCat = rows.byCat.map(([tab], i) => ({ name: tab, key: tab, tab, games: cats[i] }));
-    rowsByCat.sort((a, b) => TABS.indexOf(a.tab) - TABS.indexOf(b.tab));
-    const provLists = await markSuspended(provRows.map((row) => row.games), lang);
-    providerRows = provRows.map((row, i) => ({ provider: row.provider, label: row.label, games: provLists[i] }));
+  if (!filtered) {
+    // এক গেম হোমে একবারই: আগের সারিতে থাকলে পরের সারি/গরম গ্রিডে আসে না
+    const seen = [];
+    const rows = provRows.map((row) => {
+      const games = row.games.filter((g) => !seen.some((s) => s.id === g.id || nameKey(s) === nameKey(g)));
+      seen.push(...games);
+      return { ...row, games };
+    }).filter((row) => row.games.length);
+    const [hot, ...lists] = await markSuspended([mixHot(hotPool, seen), ...rows.map((row) => row.games)], lang);
+    gridGames = hot;
+    providerRows = rows.map((row, i) => ({ provider: row.provider, label: row.label, games: lists[i] }));
   } else {
     [gridGames] = await markSuspended([grid.games], lang);
   }
@@ -293,7 +313,7 @@ async function getHomeCasino(query, lang) {
   return {
     filters, filtered, banners, tabs: TABS, brands: brandsFor(brands, filters),
     categories: facets.categories, providers: facets.providers, letters: facets.letters,
-    popular, fresh, rowsByCat, providerRows,
+    providerRows,
     grid: { games: gridGames, hasMore: grid.hasMore, page: grid.page },
     liveCategory: liveCat ? liveCat.name : null,
     slotsCategory: slotsCat ? slotsCat.name : null,
@@ -313,12 +333,12 @@ function emptyHomeCasino(query) {
   const filters = parseFilters(query);
   return {
     filters, filtered: hasActiveFilter(filters), banners: [], tabs: TABS, brands: [], categories: [], providers: [], letters: [],
-    popular: [], fresh: [], rowsByCat: [], providerRows: [], grid: { games: [], hasMore: false, page: 1 },
+    providerRows: [], grid: { games: [], hasMore: false, page: 1 },
     liveCategory: null, slotsCategory: null, esportsCategory: null, matchCaps: { sidebar: MATCH_SIDEBAR_MAX, mobile: MATCH_MOBILE_MAX }
   };
 }
 
 module.exports = {
-  getHomeCasino, emptyHomeCasino, parseFilters, categoryKey, TABS, SPORTS_PROVIDERS, brandView,
+  getHomeCasino, emptyHomeCasino, mixHot, parseFilters, categoryKey, TABS, SPORTS_PROVIDERS, brandView,
   GRID_PAGE_SIZE, ROW_SIZE, MATCH_SIDEBAR_MAX, MATCH_MOBILE_MAX, LETTERS
 };
