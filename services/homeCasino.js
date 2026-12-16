@@ -283,6 +283,23 @@ async function getProviderRows() {
   });
 }
 
+// হোমের প্রথম সারি "জনপ্রিয় গেম": বাংলাদেশে জনপ্রিয় গেম (services/gameLaunchStatus.js-এর তালিকা),
+// শুধু যেগুলোর শেষ লঞ্চ সফল (game_launch_status.ok = true) — না-খোলা গেম ইউজারকে দেখানো হয় না।
+const POPULAR_SIZE = Math.max(parseInt(process.env.HOME_POPULAR_SIZE, 10) || 24, 3);
+async function getPopularRow() {
+  return cache.getOrSet('home:casino:popular', CACHE_TTL, async () => {
+    const list = await require('./gameLaunchStatus').popularGames();
+    const okIds = list.filter((g) => g.ok === true).map((g) => g.id);
+    if (!okIds.length) return [];
+    const r = await pool.query(`SELECT ${CARD_COLS} FROM games WHERE id = ANY($1::int[]) AND ${BASE_WHERE}`, [okIds]);
+    const byId = new Map(r.rows.map((g) => [g.id, g]));
+    const names = new Set();
+    return okIds.map((id) => byId.get(id)).filter(Boolean)
+      .filter((g) => { const k = nameKey(g); if (names.has(k)) return false; names.add(k); return true; })
+      .slice(0, POPULAR_SIZE);
+  }).catch(() => []);
+}
+
 /** সাসপেন্ড থাকা প্রোভাইডারের গেমে suspended=true (ফেইল-ওপেন: ত্রুটিতে সবই চালু, লবির মতোই)। */
 async function markSuspended(lists, lang) {
   const down = await autoSuspend.suspendedCasinoProviders().catch(() => new Set());
@@ -295,13 +312,14 @@ async function markSuspended(lists, lang) {
 async function getHomeCasino(query, lang) {
   const filters = parseFilters(query);
   const filtered = hasActiveFilter(filters);
-  const [facets, brands, banners, grid, hotPool, provRows] = await Promise.all([
+  const [facets, brands, banners, grid, hotPool, provRows, popular] = await Promise.all([
     getFacets(),
     getTabBrands(),
     getBanners(),
     filtered ? getGrid(filters) : Promise.resolve({ games: [], hasMore: false, page: 1 }),
     filtered ? Promise.resolve([]) : getHotPool(),
-    filtered ? Promise.resolve([]) : getProviderRows()
+    filtered ? Promise.resolve([]) : getProviderRows(),
+    filtered ? Promise.resolve([]) : getPopularRow()
   ]);
   const scorpio = filters.provider === 'scorpio' && !filters.tab ? await getScorpioGroups() : null;
   let providerRows = [];
@@ -309,7 +327,10 @@ async function getHomeCasino(query, lang) {
   if (!filtered) {
     // এক গেম হোমে একবারই: আগের সারিতে থাকলে পরের সারি/গরম গ্রিডে আসে না
     const seen = [];
-    const rows = provRows.map((row) => {
+    const popularRow = popular.length
+      ? [{ provider: 'scorpio', label: lang === 'bn' ? 'জনপ্রিয় গেম' : 'Popular games', games: popular }]
+      : [];
+    const rows = [...popularRow, ...provRows].map((row) => {
       const games = row.games.filter((g) => !seen.some((s) => s.id === g.id || nameKey(s) === nameKey(g)));
       seen.push(...games);
       return { ...row, games };
