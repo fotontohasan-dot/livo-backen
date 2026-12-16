@@ -283,7 +283,10 @@ const cspDirectives = {
   imgSrc: ["'self'", "data:", "blob:", "https:"],
   mediaSrc: ["'self'", "https://res.cloudinary.com"],
   connectSrc: ["'self'", "wss:", "ws:"],
-  frameSrc: ["'self'"],
+  // https: — প্রোভাইডারের গেম (Scorpio ইত্যাদি) iframe-এ খোলে, আর গেমের ঠিকানা স্টুডিও অনুযায়ী আলাদা ডোমেইনে
+  // যায় (Pragmatic, PGSoft…)। 'self' থাকায় ব্রাউজার iframe আটকাত, গেম পেজ ফাঁকা থাকত।
+  // iframe sandbox করা (views/games/play.ejs), তাই আমাদের পেজ বা স্টোরেজে হাত দিতে পারে না।
+  frameSrc: ["'self'", "https:"],
   objectSrc: ["'none'"],
   frameAncestors: ["'self'"],
   baseUri: ["'self'"],
