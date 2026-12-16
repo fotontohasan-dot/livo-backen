@@ -8,7 +8,7 @@
   <% if (transactions && transactions.length > 0) { %>
     <div class="im61-2">
       <% transactions.forEach(tx => { %>
-        <div class="card glass ix60-4 pm-rowlink" role="button" tabindex="0" data-pm-row="<%= JSON.stringify({ title: tx.description || tx.type, tone: tx.amount > 0 ? 'won' : 'lost', rows: [[t('type'), String(tx.type)], [t('description'), String(tx.description || '-')], [t('amount'), (tx.amount > 0 ? '+' : '') + tx.amount.toLocaleString()], [t('date'), new Date(tx.created_at).toLocaleString('bn-BD')]] }) %>">
+        <div class="card glass ix60-4">
           <div class="im61-3">
             <div class="ix60-5">
                 <%= tx.type === 'deposit' ? '💰' : tx.type === 'withdraw' ? '💸' : tx.type === 'lucky_wheel' ? '🎡' : tx.type === 'bet' ? '🎲' : '✨' %>
@@ -63,6 +63,5 @@
     </div>
   <% } %>
 </div>
-<%- include('../partials/profile-modal-assets') %>
 <%- include('../partials/bottom-nav') %>
 </body></html>

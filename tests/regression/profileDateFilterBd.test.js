@@ -23,7 +23,7 @@ const hist = async (qs) => (await agent.get(`/profile/history?${qs}`)).text;
 const has = (html, label) => html.includes(`${TAG}${label}`);
 const statsTotal = async (qs) => {
   const html = (await agent.get(`/profile/stats?${qs}`)).text;
-  return Number((html.match(/dz67-11">(\d+)</) || [])[1]);
+  return Number((html.match(/data-count="(\d+)"/) || [])[1]); // মোট বাজি (সব ধরন) — services/betHistory.js
 };
 
 beforeAll(async () => {
