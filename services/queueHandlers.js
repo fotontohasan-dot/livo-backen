@@ -112,7 +112,21 @@ queue.registerHandler('fraud_scan', async (payload) => {
 // কিন্তু ক্যাশব্যাক, কমিশন, পয়েন্ট ইত্যাদি পরে টাকায় রূপ নেয়, আর টার্নওভার উইথড্র লক খোলে —
 // তাই দুবার গুনলে টাকার হিসাবে প্রভাব পড়ে। প্রতিটি ধাপ effect_log দিয়ে ঠিক একবার
 // (services/effectOnce.js); ref = প্রোভাইডার tx id, না থাকলে job id (রিট্রাইয়ে একই থাকে)।
-queue.registerHandler('provider_wallet_effects', async (payload, job) => {
+queue.registerHandler('provider_wallet_effects', (payload, job) => runProviderWalletEffects(payload, job));
+
+// ক্যাসিনো বাজির হিসাব দেরিতে (যেমন Scorpio: বাজির ২ মিনিট পর): এর মধ্যে বাজি বাতিল/রোলব্যাক হলে কিছুই
+// গোনা হয় না — বাতিল বাজি টার্নওভার, VIP, ক্যাশব্যাক, কমিশন, মিশন বা পয়েন্টে যায় না।
+const PT_PROVIDER = { scorpio: 'scorpio' };
+queue.registerHandler('casino_bet_effects', async (payload, job) => {
+  const prov = PT_PROVIDER[payload.provider];
+  if (!prov || !payload.providerTxId) return;
+  const r = await pool.query('SELECT status FROM provider_transactions WHERE provider = $1 AND provider_tx_id = $2', [prov, payload.providerTxId]);
+  const row = r.rows[0];
+  if (!row || ['cancelled', 'rolled_back', 'void'].includes(row.status)) return;
+  return runProviderWalletEffects({ ...payload, kind: 'bet' }, job);
+});
+
+async function runProviderWalletEffects(payload, job) {
   const { kind, userId, gameId, amount, provider, providerTxId } = payload;
   if (!userId || !Number.isFinite(Number(amount))) return;
   const amt = Number(amount);
@@ -159,7 +173,7 @@ queue.registerHandler('provider_wallet_effects', async (payload, job) => {
   } else {
     throw new Error(`অজানা provider_wallet_effects kind: "${kind}"`);
   }
-});
+}
 
 // ==================== SPORTS BET EFFECTS ====================
 // স্পোর্টস বেট COMMIT-এর পরের গৌণ হিসাব। আগে fire-and-forget ছিল — প্রসেস মরলে হারাত।
