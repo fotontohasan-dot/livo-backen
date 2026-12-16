@@ -4800,5 +4800,10 @@
   "payment_trx_attempts_exhausted": "এই ট্রানজেকশন আইডি দিয়ে ৩ বার জমা দেওয়া হয়ে গেছে, আর জমা দেওয়া যাবে না। সমস্যা হলে সাপোর্টে যোগাযোগ করুন।",
   "payment_invalid_account_number": "সঠিক অ্যাকাউন্ট নাম্বার দিন (যে নাম্বার থেকে টাকা পাঠিয়েছেন, যেমন 01XXXXXXXXX)।",
   "payment_too_many_pending": "আপনার {value}টা ডিপোজিট যাচাইয়ের অপেক্ষায় আছে। সেগুলো শেষ হলে নতুন ডিপোজিট দিন।",
-  "adm_prv_check_popular": "জনপ্রিয় গেম চেক করুন"
+  "adm_prv_check_popular": "জনপ্রিয় গেম চেক করুন",
+  "vip_gift_cards": "VIP উপহার কার্ড",
+  "vip_card_scratch_hint": "ঘষুন বা ট্যাপ করুন",
+  "vip_card_won": "আপনি পেয়েছেন!",
+  "vip_card_not_found": "কার্ডটি পাওয়া যায়নি।",
+  "vip_card_error": "কার্ড খোলা যায়নি, আবার চেষ্টা করুন।"
 }
