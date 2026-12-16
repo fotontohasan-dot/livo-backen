@@ -216,11 +216,11 @@ describe('গেম লঞ্চ ও আচরণ অপরিবর্তিত
     }
   });
 
-  test('হোমের বটম-বার (হোম, স্পোর্টস→স্পোর্টস ট্যাব, আমন্ত্রণ, প্রমোশন, সেবা, প্রোফাইল) — সব লিংক আসল রুটে যায়', async () => {
+  test('হোমের বটম-বার (হোম, আমন্ত্রণ, প্রমোশন, সেবা, প্রোফাইল) — সব লিংক আসল রুটে যায়', async () => {
     const res = await request(app).get('/');
     const nav = res.text.slice(res.text.indexOf('id="pubBottomNav"'));
     const hrefs = [...nav.matchAll(/<a href="([^"]+)" class="pub-nav-item/g)].map((m) => m[1]);
-    expect(hrefs).toEqual(['/', '/?tab=sports#allGames', '/extra/invitation', '/promotions', '/chat', '/profile']);
+    expect(hrefs).toEqual(['/', '/extra/invitation', '/promotions', '/chat', '/profile']);
     for (const href of hrefs) {
       const r = await request(app).get(href);
       expect([200, 302]).toContain(r.status);
