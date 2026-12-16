@@ -3146,6 +3146,21 @@ async function applyMigrations(pool) {
       );`);
     console.log('✅ provider_settings ready');
 
+    // ==================== VIP আপগ্রেড বোনাসের স্ক্র্যাচ কার্ড (services/vip.js) ====================
+    // লেভেল পূরণে টাকা সাথে সাথে নয় — কার্ড তৈরি হয়; ইউজার ঘষলে (claimed_at) টাকা জমা হয়।
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS vip_scratch_cards (
+        id          SERIAL PRIMARY KEY,
+        user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        to_level    INTEGER NOT NULL,
+        level_name  TEXT,
+        amount      NUMERIC(14,2) NOT NULL,
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        claimed_at  TIMESTAMPTZ,
+        UNIQUE (user_id, to_level)
+      );`);
+    console.log('✅ vip_scratch_cards ready');
+
   } catch (err) {
     // PHASE 2 fix: আগে error গিলে ফেলা হত, ফলে caller (server.js) migration
     // ব্যর্থ হওয়ার পরেও "migration done" ছাপত এবং broken schema নিয়ে listen করত।

@@ -3,7 +3,9 @@
 // await ছাড়া ডাকে, তাই একই ইউজারের একাধিক কল বাস্তবে সহজেই ওভারল্যাপ করে।
 const { pool } = require('../../db');
 const { checkBadges } = require('../../services/badges');
-const { addVipTurnover } = require('../../services/vip');
+const { addVipTurnover, listScratchCards, claimScratchCard } = require('../../services/vip');
+// বোনাস এখন স্ক্র্যাচ কার্ডে: লেভেল-আপের পর কার্ড ঘষলে তবেই জমা
+const claimAll = async (userId) => { for (const c of await listScratchCards(userId)) await claimScratchCard(userId, c.id); };
 const { recordGameResult } = require('../../services/streak');
 const { uniqueUsername } = require('../helpers/app');
 
@@ -121,6 +123,8 @@ describe('Reward integrity — VIP upgrade bonus', () => {
 
     await warmPool();
     await Promise.all(Array.from({ length: 5 }, () => addVipTurnover(userId, 10)));
+    expect(await listScratchCards(userId)).toHaveLength(1);
+    await claimAll(userId);
 
     const u = await pool.query('SELECT vip_level, total_turnover, coins FROM users WHERE id = $1', [userId]);
     expect(u.rows[0].vip_level).toBe(1);
@@ -144,9 +148,11 @@ describe('Reward integrity — VIP upgrade bonus', () => {
     const bonus = Number(silver.rows[0].upgrade_bonus);
 
     await addVipTurnover(userId, threshold);
+    await claimAll(userId);
     expect(await coinsOf(userId)).toBe(bonus);
 
     await addVipTurnover(userId, 100);
+    await claimAll(userId);
     expect(await coinsOf(userId)).toBe(bonus);
 
     const credits = await pool.query(
