@@ -324,7 +324,11 @@ describe('সারির বিস্তারিত মডাল (data-pm-row)
 });
 
 describe('স্ট্যাটিক: তালিকা-পেজ ও রেফারেল ওয়্যারিং', () => {
-  test.each(['views/profile/history.ejs', 'views/profile/stats.ejs', 'views/profile/transactions.ejs', 'views/payment/history.ejs'])('%s: data-pm-row, কীবোর্ড-অ্যাক্সেস, অ্যাসেট', (f) => {
+  // মালিকের সিদ্ধান্ত: বাজির ইতিহাস, লাভ-লস ও লেনদেন ইতিহাসের ভেতরে পপআপ নেই (সব তথ্য সারিতেই দেখায়)
+  test.each(['views/profile/history.ejs', 'views/profile/transactions.ejs'])('%s: ভেতরে সারি-পপআপ নেই', (f) => {
+    expect(read(f)).not.toContain('data-pm-row');
+  });
+  test.each(['views/payment/history.ejs'])('%s: data-pm-row, কীবোর্ড-অ্যাক্সেস, অ্যাসেট', (f) => {
     const s = read(f);
     expect(s).toContain('data-pm-row="<%= JSON.stringify(');
     expect(s).toContain('role="button" tabindex="0"');
@@ -332,7 +336,7 @@ describe('স্ট্যাটিক: তালিকা-পেজ ও রে�
   });
   test('ফিল্টার ফর্ম পেজেই আছে (GET), সারি-মডালের জন্য সরানো হয়নি', () => {
     expect(read('views/profile/history.ejs')).toContain('method="GET" action="/profile/history"');
-    expect(read('views/profile/stats.ejs')).toContain('method="GET" action="/profile/stats"');
+    expect(read('views/profile/history.ejs')).toContain('method="GET" action="/profile/stats"');
     expect(read('views/payment/history.ejs')).toContain('action="/payment/history"');
   });
   test('transactions.ejs-এ লুপ ভেরিয়েবল অনুবাদ-ফাংশন t ঢাকে না', () => {
