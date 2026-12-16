@@ -470,6 +470,25 @@ router.post('/providers/setup', rbac.requirePermission('settings_edit'),
 // ==================== POST /admin/games/sync ====================
 // ম্যানুয়াল sync। ইচ্ছাকৃতভাবে await করা হয় — অ্যাডমিন বোতাম চাপার পর
 // ফলাফল দেখতে চান; ব্যাকগ্রাউন্ডে ছেড়ে দিলে "কিছু হলো কি না" বোঝা যেত না।
+// ==================== POST /admin/games/check-popular ====================
+// Asks Scorpio for a launch URL for every popular game (services/gameLaunchStatus.js). Games that
+// fail drop out of the home page's popular row; the failures and the provider's reason are flashed.
+router.post('/check-popular', rbac.requirePermission('games_manage'), async (req, res) => {
+  try {
+    const out = await require('../services/gameLaunchStatus').checkPopular(req.session.user.id);
+    try { await require('../services/cache').del('home:casino:popular'); } catch (_) { /* expires in 60 s anyway */ }
+    const fails = out.failed.slice(0, 15).map((f) => `${f.name}${f.studio ? ` (${f.studio})` : ''}: ${f.error}`).join(' | ');
+    req.flash(out.failed.length ? 'error' : 'success',
+      `Popular games: ${out.checked} checked, ${out.ok} open, ${out.failed.length} failed${fails ? ` — ${fails}` : ''}`);
+    await logAdminAction(req.session.user.id, req.session.user.username, 'POPULAR_GAMES_CHECK',
+      `checked ${out.checked}, ok ${out.ok}, failed ${out.failed.length}`, req.ip);
+  } catch (err) {
+    console.error('popular games check error:', err && err.message);
+    req.flash('error', `Popular games check failed: ${err.providerMessage || err.message}`);
+  }
+  res.redirect('/admin/games/providers');
+});
+
 router.post('/sync', rbac.requirePermission('games_manage'), async (req, res) => {
   try {
     const { syncAll } = require('../services/casinoGameSync');
