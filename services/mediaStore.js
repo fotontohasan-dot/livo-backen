@@ -162,9 +162,13 @@ async function r2Put(key, buffer, contentType, o = {}) {
 async function getObject(key, { range } = {}) {
   if (!isValidKey(key)) throw new Error('invalid media key');
   if (backend() === 'db') return dbGet(key, { range });
+  // গেম-ছবির DB ব্যাকআপ (uploadGameFallback): কোনো স্টোর না থাকলে, বা স্টোরে না পেলে ডাটাবেস থেকে
+  if (!isR2Configured()) return dbGet(key, { range });
   const headers = { 'x-amz-content-sha256': 'UNSIGNED-PAYLOAD' };
   if (range) headers.Range = range;
-  return r2Fetch('GET', key, { headers, timeoutMs: 30000 });
+  const res = await r2Fetch('GET', key, { headers, timeoutMs: 30000 });
+  if (res.status === 404 && folderOf(key) === 'games') return dbGet(key, { range });
+  return res;
 }
 
 async function r2Delete(key) {
@@ -296,6 +300,33 @@ async function uploadRemote(source, { folder, id } = {}) {
   return urlForKey(key);
 }
 
+/**
+ * গেমের থাম্বনেইল সবসময় আমাদের নিজের ডাটাবেসে রাখে (media_files) এবং /media/games/… URL ফেরত দেয়।
+ * কেন: CSP-র img-src শুধু নিজের সাইট (+ data:) — প্রোভাইডারের ছবির URL সরাসরি দিলে ব্রাউজার
+ * আটকে দেয়, কার্ডে ছবি আসে না। R2/Cloudinary কনফিগার না থাকলে বা ব্যর্থ হলে এটাই ভরসা।
+ * একই গেমের ছবি ডাটাবেসে থাকলে আবার নামানো হয় না। ব্যর্থ হলে throw করে (ডাকনেওয়ালা মূল URL রাখে)।
+ */
+async function uploadGameFallback(source, { id } = {}) {
+  if (!/^https:\/\//i.test(String(source))) throw new Error('only https sources are fetched');
+  const sid = safeId(id);
+  if (sid) {
+    const have = await dbPool().query('SELECT key FROM media_files WHERE key LIKE $1 LIMIT 1', [`games/${sid}.%`]);
+    if (have.rows[0] && isValidKey(have.rows[0].key)) return urlForKey(have.rows[0].key);
+  }
+  const { fetchWithTimeout } = require('../utils/httpClient');
+  const res = await fetchWithTimeout(source, {}, 15000);
+  if (!res.ok) throw new Error(`source HTTP ${res.status}`);
+  const contentType = String(res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  const len = Number(res.headers.get('content-length') || 0);
+  if (len > MAX_REMOTE_BYTES) throw new Error('source too large');
+  const buffer = Buffer.from(await res.arrayBuffer());
+  if (buffer.length > MAX_REMOTE_BYTES) throw new Error('source too large');
+  if (!/^image\/(jpeg|png|webp|gif)$/.test(contentType)) throw new Error(`not an image (${contentType || 'unknown'})`);
+  const key = newKey('games', EXT_BY_TYPE[contentType], id);
+  await dbPut(key, buffer, contentType);
+  return urlForKey(key);
+}
+
 /** Delete one of our own files by key, from whichever store we use now. Never throws. */
 async function removeKey(key) {
   if (!isValidKey(key)) return;
@@ -328,5 +359,5 @@ module.exports = {
   mimeOf,
   r2Config, isR2Configured, isCloudinaryConfigured, backend, isConfigured, isOwnStore, removeKey,
   newKey, isValidKey, urlForKey, keyFromUrl, isPrivateKey, contentTypeOf,
-  uploadBuffer, uploadRemote, destroy, getObject, parseDataUrl
+  uploadBuffer, uploadRemote, uploadGameFallback, folderOf, destroy, getObject, parseDataUrl
 };

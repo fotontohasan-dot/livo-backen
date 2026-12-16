@@ -19,7 +19,8 @@ const router = express.Router();
 
 router.get(/^\/(.+)$/, async (req, res) => {
   const key = req.params[0];
-  if (!media.isValidKey(key) || !media.isOwnStore()) return res.status(404).end();
+  // গেম-ছবি (games/…) স্টোর কনফিগার না থাকলেও আমাদের ডাটাবেস থেকে দেওয়া হয় (uploadGameFallback)
+  if (!media.isValidKey(key) || !(media.isOwnStore() || media.folderOf(key) === 'games')) return res.status(404).end();
   const priv = media.isPrivateKey(key);
   if (priv && !(req.session && req.session.user)) return res.status(404).end();
 
