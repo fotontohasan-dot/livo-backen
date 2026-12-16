@@ -97,12 +97,6 @@
     <span><%= t.nav_home %></span>
     <span class="pub-active-bar"></span>
   </a>
-  <!-- স্পোর্টস — হোমের স্পোর্টস ট্যাব: শুধু Panda Sports ও DB eSports (services/homeCasino.js)। -->
-  <a href="/?tab=sports#allGames" class="pub-nav-item <%= ['sports','football','cricket','matches'].includes(locals.currentPage) ? 'active' : '' %>">
-    <i class="fas fa-futbol"></i>
-    <span><%= t.nav_sports %></span>
-    <span class="pub-active-bar"></span>
-  </a>
   <a href="/extra/invitation" class="pub-nav-item <%= locals.currentPage === 'invitation' ? 'active' : '' %>">
     <i class="fas fa-handshake"></i>
     <span><%= t.nav_invite %></span>
