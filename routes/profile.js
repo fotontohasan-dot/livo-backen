@@ -214,62 +214,22 @@ router.post('/set-transaction-password', isAuth, async (req, res) => {
   }
 });
 
-router.get('/history', isAuth, async (req, res) => {
-  try {
-    const { status, quick, from, to } = req.query;
-    const conditions = ['b.user_id=$1'];
-    const params = [req.session.user.id];
-
-    if (['pending', 'won', 'lost'].includes(status)) {
-      params.push(status);
-      conditions.push(`b.status=$${params.length}`);
+// বাজির ইতিহাস ও লাভ-লস — স্পোর্টস + সব ক্যাসিনো গেম, ধরন অনুযায়ী ট্যাব (services/betHistory.js)।
+// দুই পেজ একই ভিউ ও ফিল্টার: /history তালিকা, /stats ধরন-প্রতি হিসাবের টেবিল; নিচে সারাংশ।
+function betHistoryPage(page) {
+  return async (req, res) => {
+    try {
+      const h = await require('../services/betHistory').getBetHistory(req.session.user.id, req.query);
+      res.render('profile/history', { user: req.session.user, h, page });
+    } catch (err) {
+      console.error(`bet ${page} error:`, err.message);
+      req.flash('error', req.t(page === 'stats' ? 'profile_msg_22' : 'profile_msg_21'));
+      res.redirect('/profile');
     }
-
-    let dateFrom = from, dateTo = to;
-    { const qr = businessTime.quickRange(['today', 'yesterday', '7days'].includes(quick) ? quick : null); if (qr) { dateFrom = qr.dateFrom; dateTo = qr.dateTo; } }
-
-    if (dateFrom) { params.push(dateFrom, businessTime.sqlTimezone()); conditions.push(`${businessTime.sqlBusinessDate('b.created_at', `$${params.length}`)} >= $${params.length - 1}`); }
-    if (dateTo) { params.push(dateTo, businessTime.sqlTimezone()); conditions.push(`${businessTime.sqlBusinessDate('b.created_at', `$${params.length}`)} <= $${params.length - 1}`); }
-
-    const bets = await pool.query(`
-      SELECT b.*, m.title, m.team_a, m.team_b
-      FROM bets b LEFT JOIN matches m ON b.match_id = m.id
-      WHERE ${conditions.join(' AND ')}
-      ORDER BY b.created_at DESC LIMIT 200
-    `, params);
-
-    res.render('profile/history', {
-      user: req.session.user,
-      bets: bets.rows,
-      filter: { status: status || '', quick: quick || '', from: dateFrom || '', to: dateTo || '' }
-    });
-  } catch (err) {
-    console.error('betting history error:', err.message);
-    req.flash('error', req.t('profile_msg_21'));
-    res.redirect('/profile');
-  }
-});
-
-router.get('/stats', isAuth, async (req, res) => {
-  try {
-    const { quick, from, to } = req.query;
-    let dateFrom = from, dateTo = to;
-    { const qr = businessTime.quickRange(['today', 'yesterday', '7days'].includes(quick) ? quick : null); if (qr) { dateFrom = qr.dateFrom; dateTo = qr.dateTo; } }
-
-    // সেটেল-ভিত্তিক লাভ-লস (Lay = liability, সংরক্ষিত payout, ডেমো ও void বাদ, অ্যাকুমুলেটর সহ) — services/betStats.js
-    const stats = await require('../services/betStats').getBetStats(req.session.user.id, { dateFrom, dateTo });
-
-    res.render('profile/stats', {
-      user: req.session.user,
-      stats,
-      filter: { quick: quick || '', from: dateFrom || '', to: dateTo || '' }
-    });
-  } catch (err) {
-    console.error('stats error:', err.message);
-    req.flash('error', req.t('profile_msg_22'));
-    res.redirect('/profile');
-  }
-});
+  };
+}
+router.get('/history', isAuth, betHistoryPage('history'));
+router.get('/stats', isAuth, betHistoryPage('stats'));
 
 const SECURITY_TABS = ['personal', 'bank', 'security', 'devices'];
 // পুরনো/ভিন্ন URL (লগইন-পাসওয়ার্ড, ট্রানজেকশন-পাসওয়ার্ড) 'security' ট্যাবেই খোলে।

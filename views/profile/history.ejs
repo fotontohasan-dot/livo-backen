@@ -1,116 +1,142 @@
 <%- include('../partials/head') %>
+<%
+  var L = locals.lang === 'en' ? 'en-US' : 'bn-BD';
+  var money = function (n) { return Number(n || 0).toLocaleString(L, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  var f = h.filter;
+  var q = function (over) {
+    var o = { tab: f.tab, status: f.status, quick: f.quick === 'all' ? '' : f.quick, from: f.quick ? '' : f.from, to: f.quick ? '' : f.to, all: f.quick === 'all' ? '1' : '' };
+    Object.keys(over || {}).forEach(function (k) { o[k] = over[k]; });
+    return '/profile/' + (locals.page || 'history') + '?' + Object.keys(o).filter(function (k) { return o[k]; }).map(function (k) { return k + '=' + encodeURIComponent(o[k]); }).join('&');
+  };
+  var tabLabel = function (k) { return t('bh_tab_' + k); };
+  var stLabel = { won: t('hist_won'), lost: t('hist_lost'), pending: t('hist_status_pending'), void: t('bh_status_void') };
+%>
 <style nonce="<%= cspNonce %>">
-  /* filter chips — inline style → class (CSP style-src-attr) */
-  .hf-1{white-space:nowrap; padding: 8px 16px; border-radius: 20px; font-size: 12px; font-weight: 700; border: 1px solid var(--border-glass);}
-  .hf-2{flex:1; padding: 8px; border-radius: 10px; font-size: 12px; font-weight: 700; border: 1px solid var(--border-glass);}
-  .hf-quick-today{background:var(--bg-card);color:var(--text-main)}
-  .hf-quick-today.is-on{background:var(--grad-gold);color:#000}
-  .hf-quick-yesterday{background:var(--bg-card);color:var(--text-main)}
-  .hf-quick-yesterday.is-on{background:var(--grad-gold);color:#000}
-  .hf-quick-7days{background:var(--bg-card);color:var(--text-main)}
-  .hf-quick-7days.is-on{background:var(--grad-gold);color:#000}
-  .hf-status-won{background:var(--bg-card);color:var(--text-main)}
-  .hf-status-won.is-on{background:#10b981;color:var(--text-main)}
-  .hf-status-lost{background:var(--bg-card);color:var(--text-main)}
-  .hf-status-lost.is-on{background:#ef4444;color:var(--text-main)}
-  .hf-status-pending{background:var(--bg-card);color:var(--text-main)}
-  .hf-status-pending.is-on{background:#f59e0b;color:#000}
-  /* Inline style attributes migrated to classes (CSP style-src-attr
-     hardening). Every migrated declaration was proved cascade-equivalent:
-     see tools/cascade-check.js. */
-  .dz72-1 { padding: 15px; padding-bottom: 100px; }
-  .dz72-2 { color: var(--text-main); text-decoration: none; width: 40px; height: 40px; background: rgba(255,255,255,0.05); border-radius: 50%; display: flex; align-items: center; justify-content: center; }
-  .dz72-3 { color: var(--text-main); font-size: 20px; font-weight: 800; }
-  .dz72-4 { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 10px; }
-  .dz72-5 { white-space: nowrap; padding: 8px 16px; border-radius: 20px; font-size: 12px; font-weight: 700; border: 1px solid var(--border-glass); background: var(--bg-card); color: var(--text-main); text-decoration: none; }
-  .dz72-6 { flex: 1; background: var(--bg-card); border: 1px solid var(--border-glass); border-radius: 10px; padding: 8px 10px; color: var(--text-main); font-size: 12px; }
-  .dz72-7 { color: var(--text-muted); font-size: 12px; }
-  .dz72-8 { background: var(--grad-gold); border: none; color: #000; padding: 8px 14px; border-radius: 10px; font-size: 12px; font-weight: 800; }
-  .dz72-9 { background: var(--bg-card); border: 1px solid var(--border-glass); border-radius: 14px; padding: 14px 16px; }
-  .dz72-10 { color: var(--text-main); font-size: 13px; font-weight: 700; }
-  .dz72-11 { color: var(--text-muted); font-size: 11px; margin-top: 6px; }
-  .dz72-12 { color: var(--text-muted); font-size: 11px; }
-  .dz72-13 { color: var(--text-accent); font-size: 14px; font-weight: 800; }
-  .dz72-14 { color: #10b981; }
-  .dz72-15 { text-align: center; padding: 40px 0; color: var(--text-muted); font-size: 13px; }
-  /* Inline style attributes migrated to classes (CSP style-src-attr
-     hardening). Only declarations whose properties are free of any
-     !important rule in the site CSS were moved; otherwise such a rule
-     would suddenly start winning and change the layout. */
-  .im73-1 { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
-  .im73-2 { margin-bottom: 16px; }
-  .im73-3 { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
-  .im73-4 { display: flex; gap: 8px; }
-  .im73-5 { display: flex; flex-direction: column; gap: 10px; }
-  .im73-6 { display: flex; justify-content: space-between; }
-  .im73-7 { display: flex; justify-content: space-between; margin-top: 8px; align-items: center; }
-  /* ফিল্টার চিপ / স্ট্যাটাস বাটন — আগে শর্তনির্ভর ইনলাইন style ছিল; এখন is-active ক্লাস */
-  .hist-chip { white-space: nowrap; padding: 8px 16px; border-radius: 20px; font-size: 12px; font-weight: 700; border: 1px solid var(--border-glass); background: var(--bg-card); color: var(--text-main); }
-  .hist-chip.is-active { background: var(--grad-gold); color: #000; }
-  .hist-status { flex: 1; padding: 8px; border-radius: 10px; font-size: 12px; font-weight: 700; border: 1px solid var(--border-glass); background: var(--bg-card); color: var(--text-main); }
-  .hist-status.is-won.is-active { background: #10b981; }
-  .hist-status.is-lost.is-active { background: #ef4444; }
-  .hist-status.is-pending.is-active { background: #f59e0b; color: #000; }
-  .hist-bet-status { font-size: 12px; font-weight: 800; }
-  .hist-bet-status.is-won { color: #10b981; }
-  .hist-bet-status.is-lost { color: var(--red-text); }
-  .hist-bet-status.is-pending { color: #f59e0b; }
+  .bh { max-width: 640px; margin: 0 auto; padding: 12px 12px 190px; }
+  .bh-top { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .bh-top a { color: var(--text-main); font-size: 20px; text-decoration: none; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; }
+  .bh-top h1 { flex: 1; margin: 0; font-size: 18px; font-weight: 800; color: var(--text-main); }
+  .bh-switch { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 800; text-decoration: none;
+    color: #fff; background: linear-gradient(90deg, #00C48C, #0FA3A3 55%, #0284C7); }
+  .bh-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; margin-bottom: 10px; -webkit-overflow-scrolling: touch; border-bottom: 1px solid var(--border-glass); }
+  .bh-tab { flex: 0 0 auto; padding: 10px 14px; font-size: 14px; font-weight: 800; color: var(--text-muted, var(--muted)); text-decoration: none; border-bottom: 3px solid transparent; white-space: nowrap; }
+  .bh-tab.is-on { color: var(--text-main); border-bottom-color: #0FA3A3; }
+  .bh-tab small { font-weight: 700; opacity: .7; margin-left: 3px; }
+  .bh-chips { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; }
+  .bh-chip { flex: 0 0 auto; padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 800; text-decoration: none; border: 1px solid var(--border-glass);
+    background: var(--bg-card); color: var(--text-main); }
+  .bh-chip.is-on { background: linear-gradient(90deg, #00C48C, #0FA3A3); color: #fff; border-color: transparent; }
+  .bh-range { display: flex; gap: 6px; align-items: center; margin-bottom: 10px; }
+  .bh-range input { flex: 1; min-width: 0; min-height: 40px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--border-glass); background: var(--bg-card); color: var(--text-main); }
+  .bh-range button { min-height: 40px; padding: 0 14px; border: 0 !important; border-radius: 10px; font-weight: 800; color: #fff !important; background: linear-gradient(90deg, #00C48C, #0FA3A3) !important; box-shadow: none !important; }
+  .bh-item { padding: 12px 14px; margin-bottom: 8px; border-radius: 14px; border: 1px solid var(--border-glass); background: var(--bg-card); }
+  .bh-row { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .bh-title { font-weight: 800; color: var(--text-main); font-size: 14px; overflow-wrap: anywhere; }
+  .bh-sub { font-size: 12px; color: var(--text-muted, var(--muted)); margin-top: 3px; }
+  .bh-st { font-size: 12px; font-weight: 800; white-space: nowrap; }
+  .bh-st.won { color: #10b981; } .bh-st.lost { color: #ef4444; } .bh-st.pending { color: #f59e0b; } .bh-st.void { color: var(--text-muted, var(--muted)); }
+  .bh-amt { font-size: 13px; font-weight: 800; color: var(--text-main); white-space: nowrap; }
+  .bh-amt .up { color: #10b981; } .bh-amt .down { color: #ef4444; }
+  .bh-empty { text-align: center; padding: 48px 12px; color: var(--text-muted, var(--muted)); font-weight: 700; }
+  .bh-sum { position: fixed; left: 0; right: 0; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); z-index: 20; }
+  .bh-sum-in { max-width: 640px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; padding: 10px 16px; border-top: 1px solid var(--border-glass);
+    background: var(--bg-card); box-shadow: 0 -6px 18px rgba(0,0,0,.18); }
+  .bh-sum-in div { font-size: 12px; color: var(--text-muted, var(--muted)); }
+  .bh-sum-in b { display: block; font-size: 15px; color: #10b981; font-variant-numeric: tabular-nums; }
+  .bh-sum-in b.neg { color: #ef4444; }
+  .bh-table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 13px; }
+  .bh-table th, .bh-table td { padding: 10px 6px; border-bottom: 1px solid var(--border-glass); text-align: right; color: var(--text-main); }
+  .bh-table th:first-child, .bh-table td:first-child { text-align: left; }
+  .bh-table th { font-size: 12px; color: var(--text-muted, var(--muted)); font-weight: 700; }
+  .bh-table tr.total td { font-weight: 900; }
+  .bh-table a { color: #0FA3A3; font-weight: 800; text-decoration: none; }
+  .bh-table .up { color: #10b981; } .bh-table .down { color: #ef4444; }
 </style>
 
-
-<div class="container dz72-1">
-  <div class="im73-1">
-    <a class="dz72-2" href="/profile">
-      <i class="fas fa-chevron-left"></i>
-    </a>
-    <h1 class="dz72-3"><%= t('hist_betting_record') %></h1>
+<div class="container bh">
+  <div class="bh-top">
+    <a href="/profile" data-back aria-label="back"><i class="fas fa-chevron-left"></i></a>
+    <h1><%= locals.page === 'stats' ? t('st_title') : t('hist_betting_record') %></h1>
+    <% if (locals.page === 'stats') { %>
+      <a class="bh-switch" href="<%= q({}).replace('/profile/stats', '/profile/history') %>"><%= t('hist_betting_record') %></a>
+    <% } else { %>
+      <a class="bh-switch" href="<%= q({}).replace('/profile/history', '/profile/stats') %>"><%= t('st_title') %></a>
+    <% } %>
   </div>
 
   <%- include('../partials/flash') %>
 
-  <form class="im73-2" method="GET" action="/profile/history">
-    <div class="dz72-4">
-      <button type="submit" name="quick" value="today" class="hist-chip<%= filter.quick === 'today' ? ' is-active' : '' %>"><%= t('hist_today') %></button>
-      <button type="submit" name="quick" value="yesterday" class="hist-chip<%= filter.quick === 'yesterday' ? ' is-active' : '' %>"><%= t('hist_yesterday') %></button>
-      <button type="submit" name="quick" value="7days" class="hist-chip<%= filter.quick === '7days' ? ' is-active' : '' %>"><%= t('hist_7days') %></button>
-      <a class="dz72-5" href="/profile/history"><%= t('hist_all') %></a>
-    </div>
-    <div class="im73-3">
-      <input class="dz72-6" type="date" name="from" value="<%= filter.from %>">
-      <span class="dz72-7"><%= t('hist_from') %></span>
-      <input class="dz72-6" type="date" name="to" value="<%= filter.to %>">
-      <button class="dz72-8" type="submit"><%= t('hist_filter') %></button>
-    </div>
-    <div class="im73-4">
-      <button type="submit" name="status" value="won" class="hist-status is-won<%= filter.status === 'won' ? ' is-active' : '' %>"><%= t('hist_won') %></button>
-      <button type="submit" name="status" value="lost" class="hist-status is-lost<%= filter.status === 'lost' ? ' is-active' : '' %>"><%= t('hist_lost') %></button>
-      <button type="submit" name="status" value="pending" class="hist-status is-pending<%= filter.status === 'pending' ? ' is-active' : '' %>"><%= t('hist_status_pending') %></button>
-    </div>
+  <nav class="bh-tabs" aria-label="<%= t('bh_categories') %>">
+    <% h.tabs.forEach(function (k) { %>
+      <a class="bh-tab<%= f.tab === k ? ' is-on' : '' %>" href="<%= q({ tab: k === 'all' ? '' : k }) %>"<%- f.tab === k ? ' aria-current="page"' : '' %>><%= tabLabel(k) %><% if (h.byTab[k].n) { %><small><%= h.byTab[k].n %></small><% } %></a>
+    <% }) %>
+  </nav>
+
+  <div class="bh-chips">
+    <a class="bh-chip<%= f.quick === 'today' ? ' is-on' : '' %>" href="<%= q({ quick: 'today', from: '', to: '', all: '' }) %>"><%= t('hist_today') %></a>
+    <a class="bh-chip<%= f.quick === 'yesterday' ? ' is-on' : '' %>" href="<%= q({ quick: 'yesterday', from: '', to: '', all: '' }) %>"><%= t('hist_yesterday') %></a>
+    <a class="bh-chip<%= f.quick === '7days' ? ' is-on' : '' %>" href="<%= q({ quick: '7days', from: '', to: '', all: '' }) %>"><%= t('hist_7days') %></a>
+    <a class="bh-chip<%= f.quick === '30days' ? ' is-on' : '' %>" href="<%= q({ quick: '30days', from: '', to: '', all: '' }) %>"><%= t('bh_30days') %></a>
+    <a class="bh-chip<%= f.quick === 'all' ? ' is-on' : '' %>" href="<%= q({ quick: '', from: '', to: '', all: '1' }) %>"><%= t('hist_all') %></a>
+  </div>
+
+  <% if (locals.page === 'stats') { %><form class="bh-range" method="GET" action="/profile/stats"><% } else { %><form class="bh-range" method="GET" action="/profile/history"><% } %>
+    <% if (f.tab !== 'all') { %><input type="hidden" name="tab" value="<%= f.tab %>"><% } %>
+    <% if (f.status) { %><input type="hidden" name="status" value="<%= f.status %>"><% } %>
+    <input type="date" name="from" value="<%= f.quick === 'all' ? '' : f.from %>" aria-label="<%= t('hist_from') %>">
+    <input type="date" name="to" value="<%= f.quick === 'all' ? '' : f.to %>" aria-label="<%= t('bh_to') %>">
+    <button type="submit"><%= t('hist_filter') %></button>
   </form>
 
-  <div class="im73-5">
-    <% if (bets && bets.length) { %>
-      <% bets.forEach(function (b) { %>
-        <% var sc = b.status === 'won' ? '#10b981' : b.status === 'lost' ? '#ef4444' : '#f59e0b'; %>
-        <% var st = b.status === 'won' ? t('hist_won') : b.status === 'lost' ? t('hist_lost') : t('hist_status_pending'); %>
-        <div class="dz72-9 pm-rowlink" role="button" tabindex="0" data-pm-row="<%= JSON.stringify({ title: (b.team_a && b.team_b) ? (b.team_a + ' vs ' + b.team_b) : (b.title || t('hist_match')), tone: b.status === 'won' ? 'won' : b.status === 'lost' ? 'lost' : 'pending', rows: [[t('mybets_selection'), String(b.runner)], [t('hist_odd'), String(b.odd)], [t('stake_label'), '৳' + b.stake]].concat(b.status === 'won' ? [[t('my_bets_return'), '৳' + Math.floor(b.stake * b.odd)]] : []).concat([[t('status_label'), st], [t('date'), new Date(b.created_at).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD')]]) }) %>">
-          <div class="im73-6">
-            <div class="dz72-10"><%= b.team_a && b.team_b ? (b.team_a + ' vs ' + b.team_b) : (b.title || t('hist_match')) %></div>
-            <div class="hist-bet-status is-<%= b.status === 'won' ? 'won' : b.status === 'lost' ? 'lost' : 'pending' %>"><%= st %></div>
+  <% if (locals.page === 'stats') { %>
+    <table class="bh-table">
+      <thead><tr><th><%= t('bh_category') %></th><th><%= t('bh_bet_amount') %></th><th><%= t('bh_valid_bet') %></th><th><%= t('bh_win') %></th><th><%= t('bh_pnl') %></th></tr></thead>
+      <tbody>
+        <% h.tabs.filter(function (k) { return k !== 'all'; }).forEach(function (k) { var s = h.byTab[k]; %>
+          <tr><td><a href="<%= q({ tab: k }).replace('/profile/stats', '/profile/history') %>"><%= tabLabel(k) %></a></td><td><%= money(s.stake) %></td><td><%= money(s.valid) %></td><td><%= money(s.win) %></td>
+            <td class="<%= s.pnl > 0 ? 'up' : s.pnl < 0 ? 'down' : '' %>"><%= s.pnl > 0 ? '+' : '' %><%= money(s.pnl) %></td></tr>
+        <% }) %>
+        <% var a = h.byTab.all; %>
+        <tr class="total" data-count="<%= a.n %>"><td><%= t('bh_tab_all') %></td><td><%= money(a.stake) %></td><td><%= money(a.valid) %></td><td><%= money(a.win) %></td>
+          <td class="<%= a.pnl > 0 ? 'up' : a.pnl < 0 ? 'down' : '' %>"><%= a.pnl > 0 ? '+' : '' %><%= money(a.pnl) %></td></tr>
+      </tbody>
+    </table>
+  <% } else { %>
+    <div class="bh-chips">
+      <a class="bh-chip<%= !f.status ? ' is-on' : '' %>" href="<%= q({ status: '' }) %>"><%= t('bh_tab_all') %></a>
+      <% ['won', 'lost', 'pending', 'void'].forEach(function (s) { %>
+        <a class="bh-chip<%= f.status === s ? ' is-on' : '' %>" href="<%= q({ status: s }) %>"><%= stLabel[s] %></a>
+      <% }) %>
+    </div>
+
+    <% if (h.items.length) { %>
+      <% h.items.forEach(function (b) { var net = b.status === 'won' || b.status === 'lost' ? b.win - b.stake : 0; %>
+        <div class="bh-item">
+          <div class="bh-row">
+            <div class="bh-title"><%= b.title || tabLabel(b.tab) %></div>
+            <div class="bh-st <%= b.status %>"><%= stLabel[b.status] %></div>
           </div>
-          <div class="dz72-11"><%= b.runner %> · <%= t('hist_odd') %> <%= b.odd %></div>
-          <div class="im73-7">
-            <div class="dz72-12"><%= new Date(b.created_at).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %></div>
-            <div class="dz72-13">৳<%= b.stake %> <% if (b.status === 'won') { %><span class="dz72-14">→ ৳<%= Math.floor(b.stake * b.odd) %></span><% } %></div>
+          <div class="bh-row">
+            <div class="bh-sub"><%= tabLabel(b.tab) %><% if (b.detail) { %> · <%= b.detail %><% } %> · <%= new Date(b.at).toLocaleString(L) %></div>
+            <div class="bh-amt">৳<%= money(b.stake) %><% if (b.status === 'won' || b.status === 'lost') { %> <span class="<%= net >= 0 ? 'up' : 'down' %>"><%= net >= 0 ? '+' : '' %><%= money(net) %></span><% } %></div>
           </div>
         </div>
       <% }) %>
     <% } else { %>
-      <div class="dz72-15"><%= t('hist_no_bets') %></div>
+      <div class="bh-empty"><%= t('bh_no_data') %></div>
     <% } %>
+  <% } %>
+</div>
+
+<div class="bh-sum" role="region" aria-label="<%= t('bh_summary') %>">
+  <div class="bh-sum-in">
+    <div><%= t('bh_bet_amount') %><b><%= money(h.summary.stake) %></b></div>
+    <div><%= t('bh_valid_bet') %><b><%= money(h.summary.valid) %></b></div>
+    <div><%= t('bh_win') %><b><%= money(h.summary.win) %></b></div>
+    <div><%= t('bh_pnl') %><b class="<%= h.summary.pnl < 0 ? 'neg' : '' %>"><%= h.summary.pnl > 0 ? '+' : '' %><%= money(h.summary.pnl) %></b></div>
   </div>
 </div>
 
-<%- include('../partials/profile-modal-assets') %>
 <%- include('../partials/navbar') %>
 <%- include('../partials/bottom-nav') %>
+</body></html>
