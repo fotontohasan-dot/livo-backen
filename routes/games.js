@@ -176,7 +176,12 @@ const SESSION_TTL_MINUTES = 120;
 
 router.get('/launch/:provider/:gameId', isAuth, async (req, res) => {
   const { provider, gameId } = req.params;
-  const mode = req.query.mode === 'demo' ? 'demo' : 'real';
+  // ডেমো মোড নেই (মালিকের সিদ্ধান্ত, ডিসেম্বর ২০২৬) — শুধু আসল ব্যালেন্সে খেলা
+  if (req.query.mode === 'demo') {
+    req.flash('error', req.t('demo_not_available'));
+    return res.redirect('/games');
+  }
+  const mode = 'real';
   try {
     const g = await pool.query(
       `SELECT * FROM games
@@ -189,10 +194,6 @@ router.get('/launch/:provider/:gameId', isAuth, async (req, res) => {
       return res.redirect('/games');
     }
     const game = g.rows[0];
-    if (mode === 'demo' && !game.has_demo) {
-      req.flash('error', req.t('games_not_available'));
-      return res.redirect('/games');
-    }
 
     const adapter = casinoProviders.get(provider);
     if (!adapter) {

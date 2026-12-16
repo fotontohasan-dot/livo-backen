@@ -439,6 +439,10 @@ router.post('/:id/bet', isAuth, requireFeature('sports_betting'), async (req, re
     return res.status(400).json({ success: false, message: 'Invalid match id' });
   }
   const { market_id, runner, demo } = req.body;
+  // ডেমো মোড নেই (মালিকের সিদ্ধান্ত, ডিসেম্বর ২০২৬)। demo চাইলে আসল টাকায় চুপচাপ বাজি নয় — স্পষ্ট প্রত্যাখ্যান।
+  if (demo !== undefined && demo !== null && demo !== false && !['false', '0', ''].includes(String(demo))) {
+    return res.status(400).json({ success: false, code: 'DEMO_DISABLED', message: req.t('demo_not_available') });
+  }
   // One contract: `bet_type` is canonical, `side` is accepted as an alias. If both are sent they
   // must agree, and any unknown value is rejected — never silently downgraded to Back.
   const rawType = req.body.bet_type !== undefined ? req.body.bet_type : req.body.side;
@@ -461,7 +465,6 @@ router.post('/:id/bet', isAuth, requireFeature('sports_betting'), async (req, re
   if (clientRef && !/^[A-Za-z0-9_-]{8,64}$/.test(clientRef)) {
     return res.status(400).json({ success: false, message: 'Invalid idempotency key' });
   }
-  const isDemo = !!demo;
 
   const minBet = Number(await getSetting('min_bet'));
   const maxBet = Number(await getSetting('max_bet'));
@@ -556,39 +559,24 @@ router.post('/:id/bet', isAuth, requireFeature('sports_betting'), async (req, re
       return res.status(400).json({ success: false, message: req.t('bet_max_amount').replace('{value}', maxBet) });
     }
 
-    const balanceCol = isDemo ? 'demo_balance' : 'coins';
+    const balanceCol = 'coins';
     const upd = await client.query(
       `UPDATE users SET ${balanceCol} = ${balanceCol} - $1 WHERE id = $2 AND ${balanceCol} >= $1 RETURNING ${balanceCol}`,
       [risk, userId]
     );
     if (upd.rowCount === 0) {
       await client.query('ROLLBACK');
-      return res.status(400).json({ success: false, message: isDemo ? req.t('balance_insufficient_demo') : req.t('payment_insufficient_coins') });
+      return res.status(400).json({ success: false, message: req.t('payment_insufficient_coins') });
     }
 
     const ins = await client.query(
       `INSERT INTO bets (user_id, match_id, market_id, market_type, runner, odd, stake, status, is_demo,
                          bet_type, side, liability, potential_payout, client_ref)
        VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9, $9, $10, $11, $12) RETURNING id`,
-      [userId, matchId, marketIdNum, m.rows[0].type, runner || null, oddNum, stake, isDemo,
+      [userId, matchId, marketIdNum, m.rows[0].type, runner || null, oddNum, stake, false,
        betType, liability, potentialPayout, clientRef]
     );
     const betId = ins.rows[0].id;
-
-    if (isDemo) {
-      await client.query(
-        `INSERT INTO demo_transactions (user_id, category, type, amount, description)
-         VALUES ($1, 'sports', $2, $3, $4)`,
-        [userId, betType === 'lay' ? 'lay_bet' : 'bet', risk, `${betType === 'lay' ? 'লে' : 'বেট'}: ${m.rows[0].name} (ডেমো)`]
-      );
-      await client.query('COMMIT');
-
-      req.session.user.demo_balance = upd.rows[0].demo_balance;
-      emitMyBetsChanged(userId, 'placed');
-      broadcastDemoStats().catch(e => console.error('demo stats:', e.message));
-
-      return res.json({ success: true, message: req.t('matches_demo_bet_placed'), demo: true, betType, liability, potentialPayout, newBalance: upd.rows[0].demo_balance });
-    }
 
     await client.query(
       `INSERT INTO coin_transactions (user_id, amount, type, description, ref_bet_id)
