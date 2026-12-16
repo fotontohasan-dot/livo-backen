@@ -585,6 +585,12 @@ body.light-mode .promo-banner {
       <span><%= !c.filtered ? t.cat_hot : (f.tab && !f.q ? tabLabel(f.tab) : t.hc_results) %></span>
       <% if (c.filtered) { %><a href="/#allGames"><%= t.hc_clear %></a><% } else { %><a href="<%= tabHref('hot') %>"><%= t.hc_see_all %></a><% } %>
     </div>
+    <% if (c.types && c.types.length > 1) { %>
+    <nav class="cs-brands">
+      <a href="<%= url({ category: '', page: '' }) %>#allGames" class="cs-brand<%= !f.category ? ' active' : '' %>"><%= t.all %></a>
+      <% c.types.forEach(function (k) { %><a href="<%= url({ category: k, page: '' }) %>#allGames" class="cs-brand<%= f.category === k ? ' active' : '' %>"><%= t['hc_cat_' + k] || k %></a><% }); %>
+    </nav>
+    <% } %>
     <% if (c.brands.length) { %>
     <nav class="cs-brands" aria-label="<%= t.hc_providers %>">
       <a href="<%= url({ brand: '', page: '', letter: '' }) %>#allGames" class="cs-brand cs-brand-all<%= !f.brand ? ' active' : '' %>"<%- !f.brand ? ' aria-current="true"' : '' %>><%= t.all %></a>

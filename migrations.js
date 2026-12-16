@@ -1241,6 +1241,8 @@ async function applyMigrations(pool) {
         ON games(provider, is_active, admin_disabled, sort_order);
     `);
     await pool.query(`
+      CREATE INDEX IF NOT EXISTS idx_games_sub_category
+        ON games(provider, sub_category, name);
       CREATE INDEX IF NOT EXISTS idx_games_name_letter
         ON games((UPPER(LEFT(name, 1))), is_active, admin_disabled);
     `);
