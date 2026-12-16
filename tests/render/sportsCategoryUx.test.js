@@ -90,10 +90,10 @@ describe('হোমপেজ থেকে খেলা নির্বাচন 
     expect(res.text).not.toContain('href="/games/launch/panda-sports/lobby?sport=football"');
   });
 
-  test('বটম নেভের স্পোর্টস হোমের স্পোর্টস ট্যাব খোলে', async () => {
+  test('বটম নেভে স্পোর্টস নেই (ওপরের মেনুতে আছে)', async () => {
     const res = await request(app).get('/');
     const nav = res.text.slice(res.text.indexOf('id="pubBottomNav"'));
-    expect(nav).toContain('href="/?tab=sports#allGames"');
+    expect(nav.slice(0, nav.indexOf('</nav>'))).not.toContain('tab=sports');
   });
 });
 
