@@ -42,16 +42,24 @@ function slugFor(provider, providerGameId) {
  * কেন প্রোভাইডারের URL সরাসরি ব্যবহার না: তাদের ছবি-হোস্ট প্রায়ই ধীর,
  * hotlink-ব্লকড, বা মেয়াদি টোকেনসহ আসে — লবিতে ভাঙা ছবি দেখা যেত।
  *
- * Cloudinary কনফিগার করা না থাকলে বা আপলোড ব্যর্থ হলে মূল URL-ই রাখা হয়:
- * ছবির জন্য পুরো গেম sync ব্যর্থ হওয়া অযৌক্তিক।
+ * কোনো স্টোরেই না গেলে শেষে মূল URL রাখা হয়: ছবির জন্য পুরো গেম sync ব্যর্থ হওয়া অযৌক্তিক।
  */
 async function uploadThumbnail(sourceUrl, publicId) {
   if (!sourceUrl) return null;
   const mediaStore = require('./mediaStore');
+  // ইতিমধ্যে আমাদের নিজের (/media/…) ছবি হলে আবার নামানো/আপলোড নয়
+  if (String(sourceUrl).startsWith('/')) return sourceUrl;
   try {
-    return (await mediaStore.uploadRemote(sourceUrl, { folder: 'games', id: publicId })) || sourceUrl;
+    const url = await mediaStore.uploadRemote(sourceUrl, { folder: 'games', id: publicId });
+    if (url) return url;
   } catch (e) {
     console.error(`[casinoSync] থাম্বনেইল আপলোড ব্যর্থ (${publicId}):`, e.message);
+  }
+  // স্টোর নেই/ব্যর্থ: ছবি নিজের ডাটাবেসে রাখি — প্রোভাইডারের URL CSP আটকায়, তাই সরাসরি দেখানো যায় না
+  try {
+    return await mediaStore.uploadGameFallback(sourceUrl, { id: publicId });
+  } catch (e) {
+    console.error(`[casinoSync] থাম্বনেইল ডাটাবেসে রাখা ব্যর্থ (${publicId}):`, e.message);
     return sourceUrl;
   }
 }
