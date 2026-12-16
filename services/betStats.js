@@ -83,4 +83,30 @@ async function getBetStats(userId, range = {}) {
   };
 }
 
-module.exports = { getBetStats };
+/**
+ * হাউসের (সাইটের) স্পোর্টস লাভ-লস, ব্যবসায়িক তারিখ from..to (দুটোই সহ, 'YYYY-MM-DD') — অ্যাডমিন প্যানেল।
+ * ইউজারের প্রোফাইলের একই সূত্র উল্টো দিক থেকে: staked = সেটেল (won/lost) বাজির ঝুঁকি (Lay হলে liability),
+ * paidout = জেতা ফেরত; profit = staked − paidout। ডেমো ও void বাদ; অ্যাকুমুলেটর যোগ;
+ * তারিখ settled_at-এর দিন (পুরনো সারিতে settled_at না থাকলে created_at)।
+ */
+async function getHouseSportsPL(from, to) {
+  const range = { dateFrom: from, dateTo: to || from };
+  const p1 = [];
+  const settledDate = dateWhere(`COALESCE(settled_at, created_at::timestamptz)`, range, p1, true);
+  const b = (await pool.query(
+    `SELECT COUNT(*) AS n, COALESCE(SUM(${RISK}), 0) AS risk, COALESCE(SUM(${PAYOUT}) FILTER (WHERE status = 'won'), 0) AS paid
+       FROM bets WHERE COALESCE(is_demo, false) = false AND status IN ('won','lost')${settledDate}`,
+    p1
+  )).rows[0];
+  const p2 = [];
+  const a = (await pool.query(
+    `SELECT COUNT(*) AS n, COALESCE(SUM(stake), 0) AS risk, COALESCE(SUM(potential_win) FILTER (WHERE status = 'won'), 0) AS paid
+       FROM accumulators WHERE status IN ('won','lost')${dateWhere('COALESCE(settled_at, created_at)', range, p2)}`,
+    p2
+  )).rows[0];
+  const staked = Number(b.risk) + Number(a.risk);
+  const paidout = Number(b.paid) + Number(a.paid);
+  return { count: Number(b.n) + Number(a.n), staked, paidout, profit: staked - paidout };
+}
+
+module.exports = { getBetStats, getHouseSportsPL };

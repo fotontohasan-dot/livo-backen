@@ -64,22 +64,8 @@
               <div><label><%= t('admin_field_icon_emoji') %></label><input class="ui-input" type="text" name="icon" value="<%= l.icon || '👑' %>"></div>
               <div><label><%= t('admin_field_min_turnover') %></label><input class="ui-input" type="number" step="0.01" name="min_turnover" value="<%= l.min_turnover %>"></div>
               <div><label><%= t('admin_field_upgrade_bonus') %></label><input class="ui-input" type="number" step="0.01" name="upgrade_bonus" value="<%= l.upgrade_bonus %>"></div>
-              <div><label><%= t('admin_field_daily_bonus') %></label><input class="ui-input" type="number" step="0.01" name="daily_bonus" value="<%= l.daily_bonus || 0 %>"></div>
-              <div><label><%= t('admin_field_weekly_bonus') %></label><input class="ui-input" type="number" step="0.01" name="weekly_bonus" value="<%= l.weekly_bonus || 0 %>"></div>
-              <div><label><%= t('admin_field_monthly_bonus') %></label><input class="ui-input" type="number" step="0.01" name="monthly_bonus" value="<%= l.monthly_bonus || 0 %>"></div>
-              <div><label><%= t('admin_field_cashback_extra') %></label><input class="ui-input" type="number" step="0.01" name="cashback_percent" value="<%= l.cashback_percent || 0 %>"></div>
-              <div><label><%= t('admin_field_withdraw_limit') %></label><input class="ui-input" type="number" step="0.01" name="withdrawal_limit" value="<%= l.withdrawal_limit || 0 %>"></div>
-              <div><label><%= t('admin_field_deposit_bonus_pct') %></label><input class="ui-input" type="number" step="0.01" name="deposit_bonus_percent" value="<%= l.deposit_bonus_percent || 0 %>"></div>
-              <div><label><%= t('admin_field_birthday_bonus') %></label><input class="ui-input" type="number" step="0.01" name="birthday_bonus" value="<%= l.birthday_bonus || 0 %>"></div>
-            </div>
-            <div class="dz23-14">
-              <label><%= t('admin_field_exclusive_event') %></label>
-              <input class="ui-input dz23-15" type="text" name="exclusive_events" value="<%= l.exclusive_events || '' %>">
             </div>
             <div class="vip-toggle-row">
-              <label class="dz23-16">
-                <input type="checkbox" name="priority_support" <%= l.priority_support ? 'checked' : '' %>> <%= t('admin_field_priority_support') %>
-              </label>
               <label class="dz23-16">
                 <input type="checkbox" name="is_active" <%= l.is_active !== false ? 'checked' : '' %>> <%= t('admin_field_level_active') %>
               </label>
@@ -97,10 +83,6 @@
             <div><label><%= t('admin_col_icon') %></label><input class="ui-input" type="text" name="icon" value="🏆"></div>
             <div><label><%= t('admin_field_min_turnover') %></label><input class="ui-input" type="number" step="0.01" name="min_turnover" value="0"></div>
             <div><label><%= t('admin_field_upgrade_bonus') %></label><input class="ui-input" type="number" step="0.01" name="upgrade_bonus" value="0"></div>
-            <div><label><%= t('admin_field_daily_bonus') %></label><input class="ui-input" type="number" step="0.01" name="daily_bonus" value="0"></div>
-            <div><label><%= t('admin_field_weekly_bonus') %></label><input class="ui-input" type="number" step="0.01" name="weekly_bonus" value="0"></div>
-            <div><label><%= t('admin_field_monthly_bonus') %></label><input class="ui-input" type="number" step="0.01" name="monthly_bonus" value="0"></div>
-            <div><label><%= t('admin_field_cashback_pct') %></label><input class="ui-input" type="number" step="0.01" name="cashback_percent" value="0"></div>
           </div>
           <button type="submit" class="ui-btn ui-btn--primary dz23-14"><i class="fas fa-plus"></i> <%= t('admin_btn_create_level') %></button>
         </form>

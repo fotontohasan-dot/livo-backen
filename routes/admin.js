@@ -18,6 +18,7 @@ const userPage2FA = (action) => requireAdmin2FA({
 const settings2FA = (action) => requireAdmin2FA({ action, redirectTo: '/admin/settings' });
 const { buildRows: buildCricketTemplateRows, parseOdd: parseCricketOdd, oddsShape } = require('../services/cricketMarketTemplate');
 const { upsertMarket } = require('../services/marketUpsert');
+const { getHouseSportsPL } = require('../services/betStats');
 const rbac = require('../services/rbac');
 const scheduler = require('../services/scheduler');
 // publicMessage(): ইচ্ছাকৃত (PublicError) ভ্যালিডেশন বার্তা যেমন আছে তেমনই দেখায়, কিন্তু
@@ -1721,18 +1722,9 @@ router.get('/', rbac.requirePermission('dashboard_view'), async (req, res) => {
       `SELECT COALESCE(SUM(stake),0) AS total, COUNT(*) AS cnt FROM bets WHERE ${sqlBizDate('created_at', '$1')} = $2::date`,
       [bt.sqlTimezone(), today]
     );
-    const todayProfitLoss = await pool.query(
-      `SELECT COALESCE(SUM(stake),0) AS staked,
-              COALESCE(SUM(CASE WHEN status='won' THEN (CASE WHEN side='lay' THEN stake+COALESCE(liability,0) ELSE stake*odd END) ELSE 0 END),0) AS paidout
-       FROM bets WHERE ${sqlBizDate('created_at', '$1')} = $2::date AND status IN ('won','lost')`,
-      [bt.sqlTimezone(), today]
-    );
-    const yesterdayProfitLoss = await pool.query(
-      `SELECT COALESCE(SUM(stake),0) AS staked,
-              COALESCE(SUM(CASE WHEN status='won' THEN (CASE WHEN side='lay' THEN stake+COALESCE(liability,0) ELSE stake*odd END) ELSE 0 END),0) AS paidout
-       FROM bets WHERE ${sqlBizDate('created_at', '$1')} = $2::date AND status IN ('won','lost')`,
-      [bt.sqlTimezone(), bt.addDays(today, -1)]
-    );
+    // লাভ-লস: services/betStats.getHouseSportsPL (Lay-এ liability, ডেমো/void বাদ, অ্যাকুমুলেটর, settled_at-এর দিন)
+    const todayProfitLoss = { rows: [await getHouseSportsPL(today, today)] };
+    const yesterdayProfitLoss = { rows: [await getHouseSportsPL(bt.addDays(today, -1), bt.addDays(today, -1))] };
 
     // ==== সর্বমোট (লাইফটাইম) ডিপোজিট/উইথড্র — ড্যাশবোর্ড কার্ডের আসল সংখ্যা ====
     const totalDepositAll = await pool.query(
@@ -1877,13 +1869,11 @@ router.get('/', rbac.requirePermission('dashboard_view'), async (req, res) => {
              COALESCE(SUM(stake),0) AS staked
       FROM bets WHERE created_at >= ${BIZ_TS('$1')} AND created_at < ${BIZ_TS('$2')}
     `, [bt.startOfDay(dateRange.from).toISOString(), bt.endOfDay(dateRange.to).toISOString()]).catch(() => null);
-    const betPayoutRes = await pool.query(`
-      SELECT COALESCE(SUM(CASE WHEN side='lay' THEN stake+COALESCE(liability,0) ELSE stake*odd END),0) AS payout FROM bets WHERE status='won' AND created_at >= ${BIZ_TS('$1')} AND created_at < ${BIZ_TS('$2')}
-    `, [bt.startOfDay(dateRange.from).toISOString(), bt.endOfDay(dateRange.to).toISOString()]).catch(() => null);
+    const housePL = await getHouseSportsPL(dateRange.from, dateRange.to).catch(() => null);
     const totalBetsN = betStatsRes ? parseInt(betStatsRes.rows[0].total) : 0;
     const wonN = betStatsRes ? parseInt(betStatsRes.rows[0].won) : 0;
     const totalStakeN = betStatsRes ? Number(betStatsRes.rows[0].staked) : 0;
-    const totalPayoutN = betPayoutRes ? Number(betPayoutRes.rows[0].payout) : 0;
+    const totalPayoutN = housePL ? housePL.paidout : 0;
     const betStatistics = {
       totalBets: totalBetsN,
       wonCount: wonN,
@@ -1892,7 +1882,7 @@ router.get('/', rbac.requirePermission('dashboard_view'), async (req, res) => {
       winRatePercent: totalBetsN > 0 ? Math.round((wonN / totalBetsN) * 100) : 0,
       totalStake: totalStakeN,
       totalPayout: totalPayoutN,
-      houseProfit: totalStakeN - totalPayoutN
+      houseProfit: housePL ? housePL.profit : 0
     };
 
     const apiLogStatsRes = await pool.query(`
@@ -2063,18 +2053,9 @@ router.get('/api/dashboard-stats', rbac.requirePermission('dashboard_view'), asy
        WHERE type='withdraw' AND status='approved' AND ${sqlBizDate('created_at', '$1')} = $2::date`,
       [bt.sqlTimezone(), today]
     );
-    const todayProfitLoss = await pool.query(
-      `SELECT COALESCE(SUM(stake),0) AS staked,
-              COALESCE(SUM(CASE WHEN status='won' THEN (CASE WHEN side='lay' THEN stake+COALESCE(liability,0) ELSE stake*odd END) ELSE 0 END),0) AS paidout
-       FROM bets WHERE ${sqlBizDate('created_at', '$1')} = $2::date AND status IN ('won','lost')`,
-      [bt.sqlTimezone(), today]
-    );
-    const yesterdayProfitLoss = await pool.query(
-      `SELECT COALESCE(SUM(stake),0) AS staked,
-              COALESCE(SUM(CASE WHEN status='won' THEN (CASE WHEN side='lay' THEN stake+COALESCE(liability,0) ELSE stake*odd END) ELSE 0 END),0) AS paidout
-       FROM bets WHERE ${sqlBizDate('created_at', '$1')} = $2::date AND status IN ('won','lost')`,
-      [bt.sqlTimezone(), bt.addDays(today, -1)]
-    );
+    // লাভ-লস: services/betStats.getHouseSportsPL (Lay-এ liability, ডেমো/void বাদ, অ্যাকুমুলেটর, settled_at-এর দিন)
+    const todayProfitLoss = { rows: [await getHouseSportsPL(today, today)] };
+    const yesterdayProfitLoss = { rows: [await getHouseSportsPL(bt.addDays(today, -1), bt.addDays(today, -1))] };
     const totalDepositAll = await pool.query(
       `SELECT COALESCE(SUM(amount),0) AS total FROM payment_requests WHERE type='deposit' AND status='approved'`
     );
@@ -3560,11 +3541,7 @@ router.get('/bets', rbac.requirePermission('games_manage'), async (req, res) => 
     const todayStakeRes = await pool.query(
       `SELECT COALESCE(SUM(stake),0) AS total FROM bets WHERE ${sqlBizDate('created_at', '$1')} = $2::date`,
       [bt.sqlTimezone(), bt.today()]);
-    const todayGgrRes = await pool.query(`
-      SELECT COALESCE(SUM(stake),0) AS staked,
-             COALESCE(SUM(CASE WHEN status='won' THEN (CASE WHEN side='lay' THEN stake+COALESCE(liability,0) ELSE stake*odd END) ELSE 0 END),0) AS paidout
-      FROM bets WHERE ${sqlBizDate('created_at', '$1')} = $2::date AND status IN ('won','lost')
-    `, [bt.sqlTimezone(), bt.today()]);
+    const todayGgrRes = { rows: [await getHouseSportsPL(bt.today(), bt.today())] };
 
     res.render('admin/bets', {
       bets: bets.rows,
@@ -3609,11 +3586,7 @@ router.get('/api/bets-live', rbac.requirePermission('games_manage'), async (req,
     const todayStakeRes = await pool.query(
       `SELECT COALESCE(SUM(stake),0) AS total FROM bets WHERE ${sqlBizDate('created_at', '$1')} = $2::date`,
       [bt.sqlTimezone(), bt.today()]);
-    const todayGgrRes = await pool.query(`
-      SELECT COALESCE(SUM(stake),0) AS staked,
-             COALESCE(SUM(CASE WHEN status='won' THEN (CASE WHEN side='lay' THEN stake+COALESCE(liability,0) ELSE stake*odd END) ELSE 0 END),0) AS paidout
-      FROM bets WHERE ${sqlBizDate('created_at', '$1')} = $2::date AND status IN ('won','lost')
-    `, [bt.sqlTimezone(), bt.today()]);
+    const todayGgrRes = { rows: [await getHouseSportsPL(bt.today(), bt.today())] };
 
     res.json({
       success: true,
@@ -4880,8 +4853,8 @@ router.get('/reports', rbac.requirePermission('reports_view'), async (req, res) 
     );
     const betsRes = await pool.query(
       `SELECT COALESCE(SUM(stake),0) AS total_stake, COUNT(*) AS cnt,
-              COALESCE(SUM(CASE WHEN side='lay' THEN stake+COALESCE(liability,0) ELSE stake*odd END) FILTER (WHERE status = 'won'),0) AS total_payout
-       FROM bets WHERE ${inRange('created_at')}`,
+              0 AS total_payout
+       FROM bets WHERE COALESCE(is_demo, false) = false AND ${inRange('created_at')}`,
       rangeParams
     );
     const usersRes = await pool.query(
@@ -4892,7 +4865,11 @@ router.get('/reports', rbac.requirePermission('reports_view'), async (req, res) 
     const deposits = depositRes.rows[0];
     const withdrawals = withdrawRes.rows[0];
     const bets = betsRes.rows[0];
-    const netRevenue = parseFloat(bets.total_stake) - parseFloat(bets.total_payout);
+    // লাভ: সেটেল হওয়া বাজি থেকে (betStats.getHouseSportsPL) — আগে pending স্টেকও লাভে গোনা হতো
+    const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d));
+    const housePL = await getHouseSportsPL(isDay(from) ? from : bt.addDays(bt.today(), -30), isDay(to) ? to : bt.today());
+    bets.total_payout = housePL.paidout;
+    const netRevenue = housePL.profit;
 
     // ==== দৈনিক GGR ট্রেন্ড (চার্টের জন্য) ====
     const ggrTrendRes = await pool.query(`
