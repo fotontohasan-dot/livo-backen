@@ -34,10 +34,10 @@
   }
 
   function cardHtml(g) {
-    // থাম্বনেইল না থাকলে ইমোজি ফলব্যাক — স্লাগ থেকে কোনো পথ অনুমান করা হয় না।
-    var thumb = g.thumbnail_url
-      ? '<img src="' + esc(g.thumbnail_url) + '" referrerpolicy="no-referrer" alt="" aria-hidden="true" loading="lazy" decoding="async">'
-      : '<div class="game-thumb-fallback">\uD83C\uDFB2</div>';
+    // ছবি না থাকলে ক্যাটাগরি-আর্ট + ওপরে গেমের নাম
+    var thumb = '<div class="art-box' + (g.thumbnail_url ? '' : ' noimg') + '"><img src="' + esc(g.thumbnail_url || g.fallback_art)
+      + '" data-fallback="' + esc(g.fallback_art) + '" referrerpolicy="no-referrer" alt="" aria-hidden="true" loading="lazy" decoding="async">'
+      + '<span class="art-name" aria-hidden="true">' + esc(g.name) + '</span></div>';
     // K10: সাসপেন্ড প্রোভাইডারের গেম — লিংক নয়, "সাময়িকভাবে বন্ধ" চিহ্ন
     if (g.suspended) {
       return '<div class="game-card game-suspended" aria-disabled="true">'

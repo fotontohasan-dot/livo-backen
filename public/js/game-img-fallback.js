@@ -1,14 +1,15 @@
-// Game card images: if a provider image fails to load (404, blocked, bad link), swap it for the
-// card's placeholder instead of showing a broken-image icon. Display only — nothing is stored.
+// ছবি লোড না হলে (404/ব্লক/ভুল লিংক) ক্যাটাগরি-আর্ট বসায় ও নাম ওপরে দেখায়। শুধু ডিসপ্লে — কিছু সংরক্ষণ হয় না।
 (function () {
-  document.addEventListener('error', function (e) {
-    var img = e.target;
+  function swap(img) {
     if (!img || img.tagName !== 'IMG') return;
-    var card = img.closest && img.closest('.game-card, .cs-card');
-    if (!card) return;
-    var ph = document.createElement('div');
-    ph.className = card.classList.contains('cs-card') ? 'cs-thumb-fallback' : 'game-thumb-fallback';
-    ph.textContent = '\uD83C\uDFB2';
-    img.replaceWith(ph);
-  }, true);
+    var art = img.getAttribute('data-fallback');
+    if (!art || img.getAttribute('src') === art) return;
+    img.src = art;
+    if (img.parentElement) img.parentElement.classList.add('noimg');
+  }
+  document.addEventListener('error', function (e) { swap(e.target); }, true);
+  // স্ক্রিপ্ট চলার আগেই যে ছবি ফেল করেছে
+  document.querySelectorAll('img[data-fallback]').forEach(function (img) {
+    if (img.complete && !img.naturalWidth) swap(img);
+  });
 })();

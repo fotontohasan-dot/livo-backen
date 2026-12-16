@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { pool } = require('../db');
 const { matchGame } = require('./gameThumbMatch');
+const { fallbackArt } = require('./fallbackArt');
 
 const ROOT = path.join(__dirname, '..', 'public', 'images', 'games');
 let manifest = null;
@@ -94,6 +95,11 @@ function secureUrl(u) {
 
 /** কার্ডের তালিকায় ছবি বসায়: মিলে যাওয়া ছবি, না হলে (ছবি নেই বা বাইরের লিংক) প্রোভাইডারের সাধারণ ছবি। */
 async function withThumbs(games) {
+  const out = await overlayThumbs(games);
+  return out.map((g) => ({ ...g, fallback_art: fallbackArt(g) }));
+}
+
+async function overlayThumbs(games) {
   try {
     const provs = [...new Set(games.map((g) => g.provider).filter((p) => load()[p]))];
     const maps = new Map(await Promise.all(provs.map(async (p) => [p, await providerMap(p)])));
