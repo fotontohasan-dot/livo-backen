@@ -3132,6 +3132,21 @@ async function applyMigrations(pool) {
       );`);
     console.log('✅ provider_settings ready');
 
+    // ==================== Does a game open? (services/gameLaunchStatus.js) ====================
+    // Last launch result per game: real player launches + the admin "check popular games" run.
+    // The home page's popular row shows only games whose last launch worked.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS game_launch_status (
+        provider         TEXT NOT NULL,
+        provider_game_id TEXT NOT NULL,
+        ok               BOOLEAN NOT NULL,
+        error            TEXT,
+        source           TEXT NOT NULL,
+        checked_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (provider, provider_game_id)
+      );`);
+    console.log('✅ game_launch_status ready');
+
   } catch (err) {
     // PHASE 2 fix: আগে error গিলে ফেলা হত, ফলে caller (server.js) migration
     // ব্যর্থ হওয়ার পরেও "migration done" ছাপত এবং broken schema নিয়ে listen করত।
