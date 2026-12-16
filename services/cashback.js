@@ -130,22 +130,31 @@ async function getCashbackStatus(userId) {
   return { yesterday, byCategory, weekly, monthly };
 }
 
-// গত N দিনের ক্যাশব্যাক সামারি (মোট বাজি, মোট জয়, মোট ক্যাশব্যাক পাওয়া)
+// গত N দিনের ক্যাশব্যাক সামারি (মোট বাজি, মোট জয়, মোট ক্যাশব্যাক পাওয়া)।
+// স্পোর্টস: সেটেল হওয়া বেট থেকে (ক্লেইমের একই সূত্র); ক্যাসিনো/লাইভ: daily_losses থেকে।
+// "মোট ক্যাশব্যাক" = আসলে জমা হওয়া ক্যাশব্যাক (coin_transactions type 'cashback') — আগে
+// daily_losses × হার দিয়ে আন্দাজ করা হতো, স্পোর্টসে যা ভুল দেখাত।
 async function getPeriodSummary(userId, days) {
+  const fromDay = businessTime.addDays(today(), -days);
+  const fromTs = businessTime.startOfDay(fromDay);
+  const toTs = businessTime.endOfDay(today());
   const r = await pool.query(
-    `SELECT
-       COALESCE(SUM(total_bet), 0) AS total_bet,
-       COALESCE(SUM(total_win), 0) AS total_win,
-       COALESCE(SUM(CASE WHEN cashback_claimed THEN GREATEST(total_bet - total_win, 0) * $3 ELSE 0 END), 0) AS cashback_earned
-     FROM daily_losses
-     WHERE user_id = $1 AND loss_date >= ($4::date - $2::int)`,
-    [userId, days, CASHBACK_RATE, today()]
+    `SELECT COALESCE(SUM(total_bet), 0) AS total_bet, COALESCE(SUM(total_win), 0) AS total_win
+       FROM daily_losses
+      WHERE user_id = $1 AND category <> 'sports' AND loss_date >= $2::date`,
+    [userId, fromDay]
+  );
+  const sports = await sportsTotals(pool, userId, fromTs, toTs);
+  const cb = await pool.query(
+    `SELECT COALESCE(SUM(amount), 0) AS earned FROM coin_transactions
+      WHERE user_id = $1 AND type = 'cashback' AND created_at >= $2::timestamptz`,
+    [userId, fromTs]
   );
   const row = r.rows[0] || {};
   return {
-    totalBet: Number(row.total_bet || 0),
-    totalWin: Number(row.total_win || 0),
-    cashbackEarned: Math.floor(Number(row.cashback_earned || 0))
+    totalBet: Number(row.total_bet || 0) + sports.bet,
+    totalWin: Number(row.total_win || 0) + sports.win,
+    cashbackEarned: Math.floor(Number(cb.rows[0].earned || 0))
   };
 }
 

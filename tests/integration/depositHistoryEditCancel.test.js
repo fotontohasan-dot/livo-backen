@@ -41,20 +41,7 @@ test('বাতিল: নিজের pending → cancelled; আবার ব�
   expect((await status(gw)).status).toBe('pending');
 });
 
-test('এডিট: TrxID, অ্যাকাউন্ট ও পরিমাণ বদলায়; অন্যের TrxID-তে প্রত্যাখ্যান; এডিট পেজ খোলে', async () => {
-  const id = await dep({ amount: 500 });
-  expect((await agent.get(`/payment/deposit/${id}/edit`).set('User-Agent', REALISTIC_UA)).status).toBe(200);
-  const newTrx = trx();
-  await post(agent, `/payment/deposit/${id}/edit`, { transaction_id: newTrx, account_number: '01800000000', amount: '700' });
-  const s = await status(id);
-  expect(s.transaction_id).toBe(newTrx);
-  expect(Number(s.amount)).toBe(700);
-  const taken = trx();
-  const other = await dep({ trx: taken });
-  await post(agent, `/payment/deposit/${id}/edit`, { transaction_id: taken, account_number: '01800000000', amount: '700' });
-  expect((await status(id)).transaction_id).toBe(newTrx);
-  expect(other).toBeGreaterThan(0);
-});
+// এডিট সরানো হয়েছে (মালিকের সিদ্ধান্ত) — tests/integration/depositTrxRules.test.js দেখুন।
 
 test('হিস্টোরি: তারিখ ফিল্টার কাজ করে, বোনাস ও বাকি টার্নওভার দেখায়, কার্সারে পরের পাতা', async () => {
   const old = await dep({ at: new Date(Date.now() - 10 * 86400e3) });
@@ -65,16 +52,16 @@ test('হিস্টোরি: তারিখ ফিল্টার কাজ 
      VALUES ($1,$2,'deposit',500,123,2,1500,500,'active')`, [userId, recent]);
   const page = async (qs) => (await agent.get('/payment/history?' + qs).set('User-Agent', REALISTIC_UA)).text;
   const today = await page('type=deposit&quick=today');
-  expect(today).toContain(`/payment/deposit/${fresh}/edit`);
-  expect(today).not.toContain(`/payment/deposit/${old}/edit`);
+  expect(today).toContain(`/payment/deposit/${fresh}/cancel`);
+  expect(today).not.toContain(`/payment/deposit/${old}/cancel`);
   const all = await page('type=deposit');
-  expect(all).toContain(`/payment/deposit/${old}/edit`);
+  expect(all).toContain(`/payment/deposit/${old}/cancel`);
   expect(all).toMatch(/১২৩|123/);
   expect(all).toMatch(/1,000|১,০০০/);
   // কার্সার: before=<fresh> দিলে fresh ও তার পরেরগুলো নেই, পুরনোটা আছে
   const next = await page(`type=deposit&before=${fresh}`);
-  expect(next).not.toContain(`/payment/deposit/${fresh}/edit`);
-  expect(next).toContain(`/payment/deposit/${old}/edit`);
+  expect(next).not.toContain(`/payment/deposit/${fresh}/cancel`);
+  expect(next).toContain(`/payment/deposit/${old}/cancel`);
 });
 
 test('দৈনিক ডিপোজিট সীমায় cancelled গোনা হয় না', async () => {

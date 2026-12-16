@@ -41,6 +41,8 @@ function normalizeTransactionId(raw) {
 //      শুদ্ধ করে আবার দেওয়া যাবে)।
 // db = pool বা transaction client। ফেরত: মিললে { id, method, user_id, status }, নাহলে null।
 // excludeId: এই রিকোয়েস্ট নিজে বাদ (pending ডিপোজিট এডিটের সময়)।
+// ডিসেম্বর ২০২৬: নিজের cancelled-ও rejected-এর মতো আবার দেওয়া যায় (REUSABLE)।
+const REUSABLE = ['rejected', 'cancelled'];
 async function findDuplicate(db, key, userId, excludeId = null) {
   const res = await db.query(
     `SELECT id, method, user_id, status
@@ -48,12 +50,24 @@ async function findDuplicate(db, key, userId, excludeId = null) {
       WHERE type = 'deposit'
         AND transaction_id IS NOT NULL
         AND ${KEY_SQL} = $1
-        AND (user_id <> $2 OR status <> 'rejected')
+        AND (user_id <> $2 OR status NOT IN ('rejected', 'cancelled'))
         AND ($3::int IS NULL OR id <> $3::int)
       LIMIT 1`,
     [key, userId, excludeId]
   );
   return res.rows[0] || null;
+}
+
+// একটা TrxID মোট কতবার জমা দেওয়া হয়েছে (যেকোনো status, যেকোনো ইউজার)।
+// মালিকের নিয়ম: MAX_SUBMISSIONS বার হয়ে গেলে ওই TrxID আর কখনো জমা দেওয়া যায় না।
+const MAX_SUBMISSIONS = 3;
+async function countSubmissions(db, key) {
+  const res = await db.query(
+    `SELECT COUNT(*)::int AS n FROM payment_requests
+      WHERE type = 'deposit' AND transaction_id IS NOT NULL AND ${KEY_SQL} = $1`,
+    [key]
+  );
+  return res.rows[0].n;
 }
 
 // একই TrxID-র দুটো একসাথে আসা রিকোয়েস্ট সিরিয়ালাইজ করে। ট্রানজেকশনের শেষে লক নিজে ছাড়ে।
@@ -67,12 +81,32 @@ function isUniqueViolation(err) {
   return !!err && err.code === '23505';
 }
 
+// ইউজার যে নাম্বার/অ্যাকাউন্ট থেকে টাকা পাঠিয়েছে। মোবাইল ওয়ালেটে বৈধ বাংলাদেশি নাম্বার
+// (01XXXXXXXXX; Rocket-এ শেষে চেক-অঙ্ক সহ ১২ অঙ্কও), +880/880 ও ফাঁকা/ড্যাশ শুদ্ধ করে।
+// ব্যাংক/ক্রিপ্টো: ৪–৬০ অক্ষর, নিরাপদ অক্ষর মাত্র। ফেরত: শুদ্ধ রূপ বা null।
+const MOBILE_WALLETS = ['bkash', 'nagad', 'rocket', 'upay'];
+function normalizeAccountNumber(method, raw) {
+  if (typeof raw !== 'string') return null;
+  const v = raw.trim();
+  if (MOBILE_WALLETS.includes(method)) {
+    let d = v.replace(/[\s\-()]/g, '');
+    if (d.startsWith('+')) d = d.slice(1);
+    if (/^880\d+$/.test(d)) d = `0${d.slice(3)}`;
+    return /^01[3-9]\d{8,9}$/.test(d) ? d : null;
+  }
+  return /^[A-Za-z0-9][A-Za-z0-9 _.:\/-]{3,59}$/.test(v) ? v : null;
+}
+
 module.exports = {
+  normalizeAccountNumber,
   MIN_LEN,
   MAX_LEN,
   KEY_SQL,
   normalizeTransactionId,
   findDuplicate,
+  countSubmissions,
+  MAX_SUBMISSIONS,
+  REUSABLE,
   lockKey,
   isUniqueViolation
 };
