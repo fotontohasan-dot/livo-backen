@@ -31,6 +31,10 @@
   .game-card img { width: 100%; aspect-ratio: 1/1; object-fit: cover; display: block; }
   .game-thumb-fallback { width: 100%; aspect-ratio: 1/1; display: flex; align-items: center;
     justify-content: center; font-size: 26px; background: rgba(255,255,255,.04); }
+  /* ফলব্যাক আর্টের ওপর গেমের নাম */
+  .art-box { position: relative; }
+  .art-name { display: none; position: absolute; left: 0; right: 0; top: 0; padding: 6px; text-align: center; font-size: 11px; font-weight: 800; line-height: 1.25; color: #fff; text-shadow: 0 1px 3px #000; overflow: hidden; max-height: 2.5em; }
+  .art-box.noimg .art-name { display: block; }
   .game-meta { padding: 7px 8px; }
   .game-name { font-size: 12px; font-weight: 700; color: var(--text-main);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -70,11 +74,7 @@
     <% games.forEach(function (g) { %>
       <% if (g.suspended) { %>
       <div class="game-card game-suspended" aria-disabled="true" title="<%= t.auto_suspend_badge %>">
-        <% if (g.thumbnail_url) { %>
-          <img src="<%= g.thumbnail_url %>" referrerpolicy="no-referrer" alt="" aria-hidden="true" loading="lazy" decoding="async">
-        <% } else { %>
-          <div class="game-thumb-fallback">🎲</div>
-        <% } %>
+        <div class="art-box<%= g.thumbnail_url ? '' : ' noimg' %>"><img src="<%= g.thumbnail_url || g.fallback_art %>" data-fallback="<%= g.fallback_art %>" referrerpolicy="no-referrer" alt="" aria-hidden="true" loading="lazy" decoding="async"><span class="art-name" aria-hidden="true"><%= g.name %></span></div>
         <div class="game-meta">
           <div class="game-name"><%= g.name %></div>
           <div class="game-provider"><strong><%= t.auto_suspend_badge %></strong></div>
@@ -82,11 +82,7 @@
       </div>
       <% } else { %>
       <a class="game-card" href="/games/launch/<%= encodeURIComponent(g.provider) %>/<%= encodeURIComponent(g.provider_game_id) %>">
-        <% if (g.thumbnail_url) { %>
-          <img src="<%= g.thumbnail_url %>" referrerpolicy="no-referrer" alt="" aria-hidden="true" loading="lazy" decoding="async">
-        <% } else { %>
-          <div class="game-thumb-fallback">🎲</div>
-        <% } %>
+        <div class="art-box<%= g.thumbnail_url ? '' : ' noimg' %>"><img src="<%= g.thumbnail_url || g.fallback_art %>" data-fallback="<%= g.fallback_art %>" referrerpolicy="no-referrer" alt="" aria-hidden="true" loading="lazy" decoding="async"><span class="art-name" aria-hidden="true"><%= g.name %></span></div>
         <div class="game-meta">
           <div class="game-name"><%= g.name %></div>
         </div>
