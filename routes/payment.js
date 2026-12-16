@@ -109,6 +109,8 @@ async function approvedDepositCount(db, userId, excludeRequestId = null) {
 }
 
 const VALID_METHODS = ['bkash', 'nagad', 'rocket', 'upay', 'bank', 'crypto'];
+// একসাথে যাচাই-অপেক্ষমাণ ডিপোজিটের সর্বোচ্চ সংখ্যা (স্প্যাম/ভুয়া রিকোয়েস্ট ঠেকাতে)
+const MAX_PENDING_DEPOSITS = Math.max(parseInt(process.env.DEPOSIT_MAX_PENDING, 10) || 3, 1);
 
 router.get('/deposit', isAuth, requireFeature('deposit'), async (req, res) => {
   // নম্বরের একমাত্র উৎস payment_methods (অ্যাডমিন-নিয়ন্ত্রিত, Agent/Personal টাইপসহ)।
@@ -158,8 +160,8 @@ router.get('/deposit/methods', isAuth, async (req, res) => {
 // সর্বনিম্ন ডিপোজিট (আগের মান অপরিবর্তিত) — নতুন রিকোয়েস্ট ও pending এডিট দুটোতেই
 const MIN_DEPOSIT = 100;
 
-router.post('/deposit', isAuth, requireFeature('deposit'), async (req, res) => {
-  const { method, account_number } = req.body;
+router.post('/deposit', isAuth, requireFeature('deposit'), paymentLimiter, async (req, res) => {
+  const { method } = req.body;
   const wantBonus = req.body.want_bonus === 'yes';
   const amount = parseAmount(req.body.amount);
   const userId = req.session.user.id;
@@ -172,7 +174,7 @@ router.post('/deposit', isAuth, requireFeature('deposit'), async (req, res) => {
   }
   // TrxID: trim + ফরম্যাট যাচাই। `key` (বড়হাতের রূপ) দিয়ে ডুপ্লিকেট তুলনা হয়।
   const trx = trxIds.normalizeTransactionId(req.body.transaction_id);
-  if (!method || amount === null || (!trx.ok && trx.reason === 'missing') || !account_number) {
+  if (!method || amount === null || (!trx.ok && trx.reason === 'missing') || !String(req.body.account_number || '').trim()) {
     req.flash('error', req.t('payment_all_fields_required'));
     return res.redirect('/payment/deposit');
   }
@@ -181,6 +183,11 @@ router.post('/deposit', isAuth, requireFeature('deposit'), async (req, res) => {
     return res.redirect('/payment/deposit');
   }
   const transaction_id = trx.value;
+  const account_number = trxIds.normalizeAccountNumber(method, req.body.account_number);
+  if (!account_number) {
+    req.flash('error', req.t('payment_invalid_account_number'));
+    return res.redirect('/payment/deposit');
+  }
 
   if (channelId !== null) {
     try {
@@ -268,11 +275,27 @@ router.post('/deposit', isAuth, requireFeature('deposit'), async (req, res) => {
 
     // একই TrxID-র দুটো একসাথে আসা রিকোয়েস্ট (যেকোনো ইউজার/মেথড) এখানে সিরিয়াল হয়ে যায়;
     // দ্বিতীয়টা প্রথমটার COMMIT-এর পর চেক চালিয়ে ডুপ্লিকেট দেখতে পায়।
+    // একসাথে সর্বোচ্চ DEPOSIT_MAX_PENDING-টা যাচাই-অপেক্ষমাণ ডিপোজিট (users রো লকের ভেতরে গোনা)
+    const pend = await client.query(
+      `SELECT COUNT(*)::int AS n FROM payment_requests WHERE user_id = $1 AND type = 'deposit' AND status = 'pending'`, [userId]
+    );
+    if (pend.rows[0].n >= MAX_PENDING_DEPOSITS) {
+      await client.query('ROLLBACK');
+      req.flash('error', req.t('payment_too_many_pending').replace('{value}', pend.rows[0].n));
+      return res.redirect('/payment/deposit');
+    }
+
     await trxIds.lockKey(client, trx.key);
     const dupInTx = await trxIds.findDuplicate(client, trx.key, userId);
     if (dupInTx) {
       await client.query('ROLLBACK');
       req.flash('error', req.t('payment_duplicate_transaction_id'));
+      return res.redirect('/payment/deposit');
+    }
+    // একই TrxID মোট MAX_SUBMISSIONS বার (বাতিল হলে আবার দেওয়া যায়, কিন্তু এর বেশি নয়)
+    if (await trxIds.countSubmissions(client, trx.key) >= trxIds.MAX_SUBMISSIONS) {
+      await client.query('ROLLBACK');
+      req.flash('error', req.t('payment_trx_attempts_exhausted'));
       return res.redirect('/payment/deposit');
     }
 
@@ -804,94 +827,8 @@ async function lockOwnPendingDeposit(client, id, userId) {
   return row;
 }
 
-router.get('/deposit/:id/edit', isAuth, requireIntParam('id', '/payment/history'), async (req, res) => {
-  try {
-    const r = await pool.query(
-      `SELECT * FROM payment_requests WHERE id = $1 AND user_id = $2 AND type = 'deposit'`, [req.params.id, req.session.user.id]
-    );
-    const row = r.rows[0];
-    if (!row || row.status !== 'pending' || row.gateway || row.gateway_tran_id) {
-      req.flash('error', req.t('payment_request_not_found_or_processed'));
-      return res.redirect('/payment/history');
-    }
-    res.render('payment/deposit-edit', { user: req.session.user, request: row });
-  } catch (err) {
-    console.error('deposit edit page error:', err.message);
-    req.flash('error', req.t('payment_generic_error'));
-    res.redirect('/payment/history');
-  }
-});
-
-router.post('/deposit/:id/edit', isAuth, requireIntParam('id', '/payment/history'), async (req, res) => {
-  const id = Number(req.params.id);
-  const userId = req.session.user.id;
-  const back = `/payment/deposit/${id}/edit`;
-  const trx = trxIds.normalizeTransactionId(req.body.transaction_id);
-  const accountNumber = String(req.body.account_number || '').trim().slice(0, 50);
-  const amount = parseAmount(req.body.amount);
-  if (!trx.ok || !accountNumber || amount === null) {
-    req.flash('error', req.t(trx.ok || trx.reason === 'missing' || amount === null ? 'payment_all_fields_required' : 'payment_invalid_transaction_id'));
-    return res.redirect(back);
-  }
-  if (amount < MIN_DEPOSIT) {
-    req.flash('error', req.t('payment_min_deposit_100'));
-    return res.redirect(back);
-  }
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const row = await lockOwnPendingDeposit(client, id, userId);
-    if (!row) {
-      await client.query('ROLLBACK');
-      req.flash('error', req.t('payment_request_not_found_or_processed'));
-      return res.redirect('/payment/history');
-    }
-    // দৈনিক সীমা — নতুন রিকোয়েস্টের একই নিয়ম (users FOR UPDATE), এই রিকোয়েস্টের আগের পরিমাণ বাদে
-    const u = await client.query('SELECT daily_deposit_limit FROM users WHERE id = $1 FOR UPDATE', [userId]);
-    const limit = u.rows[0] && u.rows[0].daily_deposit_limit ? Number(u.rows[0].daily_deposit_limit) : null;
-    if (limit) {
-      const todayDep = await client.query(
-        `SELECT COALESCE(SUM(amount),0) AS total FROM payment_requests
-          WHERE user_id = $1 AND type = 'deposit' AND status IN ('pending', 'approved') AND created_at >= $2::timestamptz AND id <> $3`,
-        [userId, businessTime.startOfDay(), id]
-      );
-      const already = Number(todayDep.rows[0].total);
-      if (already + amount > limit) {
-        await client.query('ROLLBACK');
-        req.flash('error', req.t('payment_deposit_limit_hit').replace('{value}', limit).replace('{value2}', Math.max(0, limit - already)));
-        return res.redirect(back);
-      }
-    }
-    // নতুন TrxID-ও অন্য কোনো ডিপোজিটে ব্যবহার হয়নি তো (এই রিকোয়েস্ট নিজে বাদে) — create-এর একই লক ও চেক
-    await trxIds.lockKey(client, trx.key);
-    const dup = await trxIds.findDuplicate(client, trx.key, userId, id);
-    if (dup) {
-      await client.query('ROLLBACK');
-      req.flash('error', req.t('payment_duplicate_transaction_id'));
-      return res.redirect(back);
-    }
-    await client.query(
-      `UPDATE payment_requests SET transaction_id = $1, account_number = $2, amount = $3, updated_at = NOW()
-        WHERE id = $4 AND status = 'pending'`,
-      [trx.value, accountNumber, amount, id]
-    );
-    await client.query('COMMIT');
-    notifyPaymentRequest(id);
-    req.flash('success', req.t('payment_deposit_updated'));
-    res.redirect('/payment/history');
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    if (trxIds.isUniqueViolation(err)) {
-      req.flash('error', req.t('payment_duplicate_transaction_id'));
-      return res.redirect(back);
-    }
-    console.error('deposit edit error:', err.message);
-    req.flash('error', req.t('payment_generic_error'));
-    res.redirect(back);
-  } finally {
-    client.release();
-  }
-});
+// ডিপোজিট এডিট নেই (মালিকের সিদ্ধান্ত, ডিসেম্বর ২০২৬): জমা দেওয়ার পর TrxID/নাম্বার/পরিমাণ বদলানো যায়
+// না। ভুল হলে অ্যাডমিন বাতিল করে বা ইউজার নিজে বাতিল করে নতুন করে জমা দেয় (একই TrxID মোট ৩ বার)।
 
 router.post('/deposit/:id/cancel', isAuth, requireIntParam('id', '/payment/history'), async (req, res) => {
   const client = await pool.connect();
