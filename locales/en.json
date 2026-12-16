@@ -4796,5 +4796,6 @@
   "hist_load_more": "Load more",
   "dep_edit_title": "Edit deposit",
   "dep_edit_note": "Fix a wrong TrxID, account number or amount here. You can edit until an admin approves it.",
-  "dep_edit_save": "Save"
+  "dep_edit_save": "Save",
+  "adm_prv_check_popular": "Check popular games"
 }
