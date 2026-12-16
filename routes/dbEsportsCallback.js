@@ -30,7 +30,9 @@ async function handle(action, req, res) {
       svc: 'esports-wallet', action, ok, code: response.code, ms: Date.now() - t0, ip: req.ip,
       user: params.username ? mask(String(params.username)) : undefined,
       merOrderId: params.merOrderId || undefined, type: params.type || undefined, amount: params.amount || undefined,
-      message: ok ? undefined : response.message
+      message: ok ? undefined : response.message,
+      // on failure: the parameter NAMES the provider sent (no values), to spot renamed fields
+      keys: ok ? undefined : Object.keys(params || {}).sort().join(',')
     });
     if (ok) console.log(line); else console.warn(line);
   }
