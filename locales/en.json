@@ -2017,7 +2017,7 @@
   "cards_load_error": "Your saved wallets could not be loaded. Your cards have not been removed — please refresh the page.",
   "auth_kyc_required": "Please complete KYC verification before withdrawing.",
   "auth_kyc_pending": "Your KYC verification is still pending. You can withdraw once it is approved.",
-  "payment_invalid_account_number": "That account number is not valid. Mobile wallets need an 11-digit number.",
+  "payment_invalid_account_number": "Enter a valid account number (the number you sent the money from, e.g. 01XXXXXXXXX).",
   "payment_withdraw_over_request_limit": "The maximum per withdrawal is {value} taka.",
   "payment_withdraw_over_daily_limit": "You have nearly reached today's withdrawal limit. You can withdraw up to {value} taka more today.",
   "payment_forfeit_success": "Bonus forfeited. You can now withdraw.",
@@ -4798,12 +4798,12 @@
   "dep_edit_note": "Fix a wrong TrxID, account number or amount here. You can edit until an admin approves it.",
   "dep_edit_save": "Save",
   "payment_trx_attempts_exhausted": "This transaction ID has already been submitted 3 times and can't be used again. Contact support if you need help.",
-  "payment_invalid_account_number": "Enter a valid account number (the number you sent the money from, e.g. 01XXXXXXXXX).",
   "payment_too_many_pending": "You have {value} deposits waiting for review. Please wait until they are processed.",
   "adm_prv_check_popular": "Check popular games",
   "vip_gift_cards": "VIP gift cards",
   "vip_card_scratch_hint": "Scratch or tap",
   "vip_card_won": "You won!",
   "vip_card_not_found": "Card not found.",
-  "vip_card_error": "Couldn't open the card, please try again."
+  "vip_card_error": "Couldn't open the card, please try again.",
+  "demo_not_available": "Demo mode is no longer available — play with your balance."
 }
