@@ -4800,5 +4800,10 @@
   "payment_trx_attempts_exhausted": "This transaction ID has already been submitted 3 times and can't be used again. Contact support if you need help.",
   "payment_invalid_account_number": "Enter a valid account number (the number you sent the money from, e.g. 01XXXXXXXXX).",
   "payment_too_many_pending": "You have {value} deposits waiting for review. Please wait until they are processed.",
-  "adm_prv_check_popular": "Check popular games"
+  "adm_prv_check_popular": "Check popular games",
+  "vip_gift_cards": "VIP gift cards",
+  "vip_card_scratch_hint": "Scratch or tap",
+  "vip_card_won": "You won!",
+  "vip_card_not_found": "Card not found.",
+  "vip_card_error": "Couldn't open the card, please try again."
 }
