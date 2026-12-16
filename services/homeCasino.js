@@ -97,7 +97,7 @@ function parseFilters(query) {
   const page = Math.min(Math.max(parseInt(query && query.page, 10) || 1, 1), 10000);
   const rawTab = String((query && query.tab) || '').trim().toLowerCase();
   const tab = TABS.includes(rawTab) ? rawTab : '';
-  const brand = tab ? String((query && query.brand) || '').trim().slice(0, 60) : '';
+  const brand = tab || provider === 'scorpio' ? String((query && query.brand) || '').trim().slice(0, 60) : '';
   return { q, category, provider, letter, page, tab, brand };
 }
 
@@ -184,6 +184,19 @@ function mixHot(rows, shown = [], perGroup = HOT_PER_GROUP, size = HOT_SIZE) {
   return out;
 }
 
+/** Scorpio পেজের সাব-ক্যাটাগরি (স্টুডিও) ও ধরন — একটা কোয়েরি, ক্যাশড। */
+async function getScorpioGroups() {
+  return cache.getOrSet('home:casino:scorpioGroups', CACHE_TTL, async () => {
+    const r = await pool.query(
+      `SELECT sub_category AS studio, category, COUNT(*)::int AS n FROM games
+        WHERE ${BASE_WHERE} AND provider = 'scorpio' GROUP BY sub_category, category`
+    );
+    const studios = [...new Set(r.rows.map((x) => x.studio).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    const types = [...new Set(r.rows.map((x) => x.category).filter(Boolean))].sort();
+    return { studios: studios.map((s) => brandView(s)), types };
+  });
+}
+
 async function getHotPool() {
   return cache.getOrSet('home:casino:hot', CACHE_TTL, async () => {
     const r = await pool.query(
@@ -237,7 +250,7 @@ async function getGrid(f) {
   }
   const offset = (f.page - 1) * GRID_PAGE_SIZE;
   // গরম: সবচেয়ে বেশি খেলা আগে; বাকিগুলো A-Z (একই URL = একই ফল)
-  const hot = f.tab === 'hot';
+  const hot = f.tab === 'hot' || f.provider === 'scorpio'; // Scorpio পেজ: জনপ্রিয়তা, তারপর নাম
   const r = await pool.query(
     `SELECT ${CARD_COLS} FROM games ${hot ? PLAYS_JOIN : ''} WHERE ${where.join(' AND ')}
       ORDER BY ${hot ? 'COALESCE(pl.plays, 0) DESC, sort_order ASC, ' : ''}name ASC, id ASC LIMIT ${GRID_PAGE_SIZE + 1} OFFSET ${offset}`,
@@ -290,6 +303,7 @@ async function getHomeCasino(query, lang) {
     filtered ? Promise.resolve([]) : getHotPool(),
     filtered ? Promise.resolve([]) : getProviderRows()
   ]);
+  const scorpio = filters.provider === 'scorpio' && !filters.tab ? await getScorpioGroups() : null;
   let providerRows = [];
   let gridGames;
   if (!filtered) {
@@ -311,7 +325,7 @@ async function getHomeCasino(query, lang) {
   const slotsCat = facets.categories.find((c) => c.key === 'slots');
   const esportsCat = facets.categories.find((c) => c.key === 'esports');
   return {
-    filters, filtered, banners, tabs: TABS, brands: brandsFor(brands, filters),
+    filters, filtered, banners, tabs: TABS, brands: scorpio ? scorpio.studios : brandsFor(brands, filters), types: scorpio ? scorpio.types : [],
     categories: facets.categories, providers: facets.providers, letters: facets.letters,
     providerRows,
     grid: { games: gridGames, hasMore: grid.hasMore, page: grid.page },
@@ -332,7 +346,7 @@ function brandsFor(brands, f) {
 function emptyHomeCasino(query) {
   const filters = parseFilters(query);
   return {
-    filters, filtered: hasActiveFilter(filters), banners: [], tabs: TABS, brands: [], categories: [], providers: [], letters: [],
+    filters, filtered: hasActiveFilter(filters), banners: [], tabs: TABS, brands: [], types: [], categories: [], providers: [], letters: [],
     providerRows: [], grid: { games: [], hasMore: false, page: 1 },
     liveCategory: null, slotsCategory: null, esportsCategory: null, matchCaps: { sidebar: MATCH_SIDEBAR_MAX, mobile: MATCH_MOBILE_MAX }
   };
