@@ -225,7 +225,7 @@ describe('স্ট্যাটিক: হুক-তালিকা ও ওয�
   test('হুক সঠিক পেজে: রিওয়ার্ড (স্ট্রিক, ক্লেইম-সেন্টার), হোম (VIP, অ্যাপ), সিকিউরিটি (লগইন হিস্ট্রি); href ফলব্যাক অপরিবর্তিত', () => {
     const rw = read('views/profile/rewards.ejs');
     expect(rw).toContain('href="/profile/streak" data-pm="streak"');
-    expect(rw).toContain('href="/profile/claim-center" data-pm="claim-center"');
+    expect(rw).not.toContain('href="/profile/claim-center" data-pm="claim-center"'); // মালিকের সিদ্ধান্তে বোতাম সরানো
     const idx = read('views/profile/index.ejs');
     expect(idx).toContain('href="/profile/vip" class="mc-tile" data-pm="vip"');
     expect(idx).toContain('href="/profile/app-download" class="mc-tile" data-pm="app-download"');
