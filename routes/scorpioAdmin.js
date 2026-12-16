@@ -62,4 +62,17 @@ router.post('/sync', wrap(async (req, res) => {
   res.json({ success: true, result });
 }));
 
+// GET /popular — the popular list as matched in our catalogue, with each game's last launch result
+router.get('/popular', wrap(async (req, res) => {
+  const list = await require('../services/gameLaunchStatus').popularGames();
+  res.json({
+    success: true,
+    total: list.length,
+    open: list.filter((g) => g.ok === true).length,
+    failed: list.filter((g) => g.ok === false).length,
+    unchecked: list.filter((g) => g.ok === null || g.ok === undefined).length,
+    games: list.map((g) => ({ name: g.name, studio: g.studio, ok: g.ok, error: g.error || undefined, checkedAt: g.checked_at }))
+  });
+}));
+
 module.exports = router;

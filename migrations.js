@@ -3146,20 +3146,20 @@ async function applyMigrations(pool) {
       );`);
     console.log('✅ provider_settings ready');
 
-    // ==================== VIP আপগ্রেড বোনাসের স্ক্র্যাচ কার্ড (services/vip.js) ====================
-    // লেভেল পূরণে টাকা সাথে সাথে নয় — কার্ড তৈরি হয়; ইউজার ঘষলে (claimed_at) টাকা জমা হয়।
+    // ==================== Does a game open? (services/gameLaunchStatus.js) ====================
+    // Last launch result per game: real player launches + the admin "check popular games" run.
+    // The home page's popular row shows only games whose last launch worked.
     await pool.query(`
-      CREATE TABLE IF NOT EXISTS vip_scratch_cards (
-        id          SERIAL PRIMARY KEY,
-        user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        to_level    INTEGER NOT NULL,
-        level_name  TEXT,
-        amount      NUMERIC(14,2) NOT NULL,
-        created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        claimed_at  TIMESTAMPTZ,
-        UNIQUE (user_id, to_level)
+      CREATE TABLE IF NOT EXISTS game_launch_status (
+        provider         TEXT NOT NULL,
+        provider_game_id TEXT NOT NULL,
+        ok               BOOLEAN NOT NULL,
+        error            TEXT,
+        source           TEXT NOT NULL,
+        checked_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (provider, provider_game_id)
       );`);
-    console.log('✅ vip_scratch_cards ready');
+    console.log('✅ game_launch_status ready');
 
   } catch (err) {
     // PHASE 2 fix: আগে error গিলে ফেলা হত, ফলে caller (server.js) migration
