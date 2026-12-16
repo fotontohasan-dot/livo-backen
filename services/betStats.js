@@ -109,4 +109,31 @@ async function getHouseSportsPL(from, to) {
   return { count: Number(b.n) + Number(a.n), staked, paidout, profit: staked - paidout };
 }
 
-module.exports = { getBetStats, getHouseSportsPL };
+/**
+ * হাউসের ক্যাসিনো লাভ-লস (সব প্রোভাইডার, provider_transactions), ব্যবসায়িক তারিখ from..to।
+ * staked = বাতিল-না-হওয়া debit/bet, paidout = credit/win; profit = staked − paidout।
+ */
+async function getHouseCasinoPL(from, to) {
+  const businessTime = require('../utils/businessTime');
+  const r = (await pool.query(
+    `SELECT COALESCE(SUM(amount) FILTER (WHERE type IN ('debit','bet') AND status NOT IN ('cancelled','rolled_back')), 0) AS staked,
+            COALESCE(SUM(amount) FILTER (WHERE type IN ('credit','win')), 0) AS paid,
+            COUNT(*) FILTER (WHERE type IN ('debit','bet') AND status NOT IN ('cancelled','rolled_back'))::int AS n
+       FROM provider_transactions
+      WHERE created_at >= $1::timestamptz AND created_at < $2::timestamptz`,
+    [businessTime.startOfDay(from), businessTime.endOfDay(to || from)]
+  )).rows[0];
+  const staked = Number(r.staked); const paidout = Number(r.paid);
+  return { count: r.n, staked, paidout, profit: staked - paidout };
+}
+
+/** হাউসের মোট লাভ-লস = স্পোর্টস + ক্যাসিনো (অ্যাডমিন ড্যাশবোর্ড/রিপোর্ট) */
+async function getHouseTotalPL(from, to) {
+  const [s, c] = await Promise.all([getHouseSportsPL(from, to), getHouseCasinoPL(from, to)]);
+  return {
+    count: s.count + c.count, staked: s.staked + c.staked, paidout: s.paidout + c.paidout, profit: s.profit + c.profit,
+    sports: s, casino: c
+  };
+}
+
+module.exports = { getBetStats, getHouseSportsPL, getHouseCasinoPL, getHouseTotalPL };
