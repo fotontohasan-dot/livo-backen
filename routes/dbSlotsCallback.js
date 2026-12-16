@@ -55,6 +55,18 @@ for (const action of ['balanceChange', 'queryBalance', 'queryOrderStatus']) {
   router.post(`/${action}`, (req, res) => handle(action, req, res));
 }
 
+// Anything else under /wallet-callback/db-slots (other path or method): log it so a
+// mis-registered callback URL shows up in the logs instead of vanishing as a silent 404.
+router.use((req, res) => {
+  if (process.env.NODE_ENV !== 'test') {
+    console.warn(JSON.stringify({
+      svc: 'slots-wallet', unmatched: true, method: req.method, path: req.originalUrl.split('?')[0],
+      ip: req.ip, contentType: req.get('content-type') || undefined
+    }));
+  }
+  send(res, { code: 1002, msg: 'unknown callback path' });
+});
+
 // eslint-disable-next-line no-unused-vars
 router.use((err, req, res, next) => { send(res, { code: 1002, msg: '参数解析异常' }); });
 
