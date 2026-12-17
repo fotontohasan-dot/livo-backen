@@ -1,6 +1,6 @@
 <%#
   views/agent/panel.ejs — এজেন্ট প্যানেল (/ag/<code>/panel)।
-  হোমে শুধু ইউজারের তালিকা। বাকি সব ⋮ মেনু থেকে (?view=create|link|ledger|summary)।
+  হোমে শুধু ইউজারের তালিকা (টেবিল)। বাকি সব ওপরের ক্যাটাগরি মেনু থেকে (?view=create|link|ledger|summary)।
 -%>
 <%
   const money = (n) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -8,7 +8,6 @@
   const loc = locals.lang === 'en' ? 'en-GB' : 'bn-BD';
   const dt = (d) => new Date(d).toLocaleString(loc);
   const day = (d) => d ? new Date(d).toLocaleDateString(loc) : t('agent_never');
-  const kindLabel = { admin_credit: t('agent_kind_admin_credit'), admin_debit: t('agent_kind_admin_debit'), user_credit: t('agent_kind_user_credit'), user_debit: t('agent_kind_user_debit') };
   const list = users || [];
   const usersTotal = list.reduce((s, u) => s + Number(u.coins || 0), 0);
   const base = '/ag/' + code + '/panel';
@@ -44,25 +43,9 @@
     </section>
 
 <% } else if (view === 'ledger') { %>
-    <h1 class="ag-h1"><%= t('agent_ledger_heading') %></h1>
+    <h1 class="ag-h1"><%= t('agent_nav_statement') %></h1>
     <div class="ui-card ag-tablecard">
-      <div class="ui-table-scroll">
-        <table class="ui-table ui-table--cards">
-          <thead><tr><th><%= t('agent_col_date') %></th><th><%= t('agent_col_type') %></th><th class="u-num"><%= t('agent_col_amount') %></th><th class="u-num"><%= t('agent_col_balance_after') %></th></tr></thead>
-          <tbody>
-            <% if (ledger.length) { ledger.forEach(function (l) { const inFlow = l.kind === 'admin_credit' || l.kind === 'user_debit'; %>
-              <tr>
-                <td class="u-small" data-label="<%= t('agent_col_date') %>"><%= dt(l.created_at) %></td>
-                <td data-label="<%= t('agent_col_type') %>"><%= kindLabel[l.kind] || l.kind %><% if (l.user_username) { %> · <strong><%= l.user_username %></strong><% } %></td>
-                <td class="u-num <%= inFlow ? 'u-success' : 'u-danger' %>" data-label="<%= t('agent_col_amount') %>"><%= inFlow ? '+' : '−' %><%= money(l.amount) %></td>
-                <td class="u-num" data-label="<%= t('agent_col_balance_after') %>"><%= fmt(l.balance_after) %></td>
-              </tr>
-            <% }) } else { %>
-              <tr><td colspan="4"><div class="ui-empty"><%= t('agent_ledger_empty') %></div></td></tr>
-            <% } %>
-          </tbody>
-        </table>
-      </div>
+      <%- include('partials-statement', { ledger, agentName: agent.username }) %>
     </div>
 
 <% } else if (view === 'summary') { %>
@@ -80,30 +63,32 @@
       <h1 class="ag-h1"><%= t('agent_users_heading') %> <span class="ag-count"><%= list.length %></span></h1>
     </div>
     <% if (list.length) { %>
-    <ul class="ag-users">
-      <% list.forEach(function (u) { %>
-      <li>
-        <a class="ag-user" href="/ag/<%= code %>/users/<%= u.id %>">
-          <span class="ag-avatar" aria-hidden="true"><%= String(u.username).charAt(0).toUpperCase() %></span>
-          <span class="ag-user__main">
-            <span class="ag-user__name"><%= u.username %>
-              <% if (u.is_banned) { %><span class="ui-badge ui-badge--danger"><%= t('agent_status_blocked') %></span><% } else { %><span class="ui-badge ui-badge--success"><%= t('agent_status_active') %></span><% } %>
-            </span>
-            <span class="ag-user__meta">
-              <span><%= t('agent_col_user_id') %>: <b>#<%= u.id %></b></span>
-              <span><%= t('agent_col_created') %>: <%= day(u.created_at) %></span>
-              <span><%= t('agent_col_last_login') %>: <%= day(u.last_login) %></span>
-            </span>
-          </span>
-          <span class="ag-user__nums">
-            <span class="ag-user__bal"><%= fmt(u.coins) %></span>
-            <span class="ag-user__flow"><%= t('agent_col_given') %> <span class="u-success"><%= money(u.given) %></span> · <%= t('agent_col_taken') %> <span class="u-danger"><%= money(u.taken) %></span></span>
-          </span>
-          <i class="fas fa-chevron-right ag-user__go" aria-hidden="true"></i>
-        </a>
-      </li>
-      <% }) %>
-    </ul>
+    <div class="ui-card ag-tablecard">
+      <div class="ui-table-scroll">
+        <table class="ui-table ag-utable">
+          <thead><tr>
+            <th><%= t('agent_col_user_id') %></th><th><%= t('agent_col_username') %></th><th><%= t('agent_col_status') %></th>
+            <th class="u-num"><%= t('agent_col_balance') %></th><th class="u-num"><%= t('agent_col_given') %></th><th class="u-num"><%= t('agent_col_taken') %></th>
+            <th><%= t('agent_col_created') %></th><th><%= t('agent_col_last_login') %></th><th></th>
+          </tr></thead>
+          <tbody>
+            <% list.forEach(function (u) { %>
+            <tr>
+              <td class="u-mono">#<%= u.id %></td>
+              <td class="u-strong"><a class="ag-ulink" href="/ag/<%= code %>/users/<%= u.id %>"><%= u.username %></a></td>
+              <td><% if (u.is_banned) { %><span class="ui-badge ui-badge--danger"><%= t('agent_status_blocked') %></span><% } else { %><span class="ui-badge ui-badge--success"><%= t('agent_status_active') %></span><% } %></td>
+              <td class="u-num u-strong"><%= money(u.coins) %></td>
+              <td class="u-num u-success"><%= money(u.given) %></td>
+              <td class="u-num u-danger"><%= money(u.taken) %></td>
+              <td class="u-small"><%= day(u.created_at) %></td>
+              <td class="u-small"><%= day(u.last_login) %></td>
+              <td><a class="ui-btn ui-btn--sm ui-btn--soft-brand" href="/ag/<%= code %>/users/<%= u.id %>"><%= t('agent_open_btn') %></a></td>
+            </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </div>
     <% } else { %>
     <div class="ui-card ag-empty">
       <i class="fas fa-users" aria-hidden="true"></i>

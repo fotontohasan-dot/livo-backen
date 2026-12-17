@@ -1,12 +1,13 @@
 <%#
   views/agent/partials-shell.ejs — এজেন্ট প্যানেলের খোলস (লগইনের পরের সব পেজ)।
-  • ওপরে নেভিগেশন বার: লোগো, ব্যালেন্স, আর ⋮ বাটন।
-  • ⋮ চাপলে ডান দিক থেকে মেনু খোলে: ইউজার, নতুন ইউজার, ইউজারের লিংক, লেনদেন, সারাংশ, লগআউট।
+  • ডেস্কটপ মোড: ফোনেও ১২৮০px চওড়া পাতা (মালিকের সিদ্ধান্ত), লেখা ছোট।
+  • ওপরে বার: লোগো, এজেন্টের নাম, ব্যালেন্স, লগআউট। তার নিচে ক্যাটাগরি মেনু:
+    ইউজার তালিকা · নতুন ইউজার · ইউজারের লিংক · অ্যাকাউন্ট স্টেটমেন্ট · সারাংশ।
   ব্যবহার:
     include('partials-shell', { part: 'open', title, code, agent, view?, usersTotal?, backHref? })
     … মাঝের অংশ …
     include('partials-shell', { part: 'close' })
-  CSP: ইনলাইন স্ক্রিপ্ট নেই — মেনু আর কপি বাটন public/js/agent-panel.js-এ।
+  CSP: ইনলাইন স্ক্রিপ্ট নেই — কপি বাটন public/js/agent-panel.js-এ।
 -%>
 <% const _v = locals.assetVersion || 'dev'; -%>
 <% if (locals.part === 'open') { -%>
@@ -18,7 +19,7 @@
     { v: 'users',   href: _base,                    icon: 'fa-users',          label: t('agent_nav_users') },
     { v: 'create',  href: _base + '?view=create',   icon: 'fa-user-plus',      label: t('agent_user_create_heading') },
     { v: 'link',    href: _base + '?view=link',     icon: 'fa-link',           label: t('agent_user_link') },
-    { v: 'ledger',  href: _base + '?view=ledger',   icon: 'fa-receipt',        label: t('agent_ledger_heading') },
+    { v: 'ledger',  href: _base + '?view=ledger',   icon: 'fa-receipt',        label: t('agent_nav_statement') },
     { v: 'summary', href: _base + '?view=summary',  icon: 'fa-chart-simple',   label: t('agent_nav_summary') }
   ];
 -%>
@@ -26,7 +27,7 @@
 <html lang="<%= locals.lang === 'en' ? 'en' : 'bn' %>" data-theme="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="viewport" content="width=1280, viewport-fit=cover">
     <meta name="robots" content="noindex, nofollow">
     <title><%= title %></title>
     <script src="/js/admin-theme-init.js?v=<%= _v %>"></script>
@@ -53,6 +54,7 @@
       <a class="ag-brand" href="<%= _base %>" aria-label="<%= t('agent_panel_title') %>">
         <picture><source srcset="/images/brand/bet420-wordmark.webp" type="image/webp"><img src="/images/brand/bet420-wordmark.png" width="720" height="239" alt="Bet420" decoding="async"></picture>
       </a>
+      <span class="ag-who"><i class="fas fa-user-tie" aria-hidden="true"></i> <%= agent.username %></span>
       <div class="ag-bal">
         <div class="ag-bal__item">
           <span class="ag-bal__label"><%= t('agent_my_balance') %></span>
@@ -65,33 +67,18 @@
         </div>
         <% } %>
       </div>
-      <button type="button" class="ag-iconbtn ag-kebab" data-ag-drawer-open aria-controls="agDrawer" aria-expanded="false" aria-label="<%= t('agent_menu_open') %>">
-        <i class="fas fa-ellipsis-vertical" aria-hidden="true"></i>
-      </button>
+      <form method="POST" action="/ag/<%= code %>/logout" class="ag-logout">
+        <button type="submit" class="ui-btn ui-btn--ghost ui-btn--sm"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> <%= t('agent_logout_btn') %></button>
+      </form>
     </div>
-  </header>
-
-  <div class="ag-scrim" data-ag-drawer-close hidden></div>
-  <aside id="agDrawer" class="ag-drawer" aria-label="<%= t('agent_menu_open') %>" aria-hidden="true" inert>
-    <div class="ag-drawer__head">
-      <span class="ag-avatar ag-avatar--lg" aria-hidden="true"><%= String(agent.username || '?').charAt(0).toUpperCase() %></span>
-      <div class="ag-drawer__who">
-        <strong><%= agent.username %></strong>
-        <span><%= t('agent_panel_title') %></span>
+    <nav class="ag-nav" aria-label="<%= t('agent_menu_open') %>">
+      <div class="ag-nav__in">
+        <% _nav.forEach(function (n) { const on = _view === n.v; %>
+          <a class="ag-nav__link<%= on ? ' is-active' : '' %>" href="<%= n.href %>"<% if (on) { %> aria-current="page"<% } %>><i class="fas <%= n.icon %>" aria-hidden="true"></i> <%= n.label %></a>
+        <% }) %>
       </div>
-      <button type="button" class="ag-iconbtn" data-ag-drawer-close aria-label="<%= t('agent_menu_close') %>"><i class="fas fa-xmark" aria-hidden="true"></i></button>
-    </div>
-    <nav class="ag-drawer__nav">
-      <% _nav.forEach(function (n) { const on = _view === n.v; %>
-        <a class="ag-navlink<%= on ? ' is-active' : '' %>" href="<%= n.href %>"<% if (on) { %> aria-current="page"<% } %>>
-          <i class="fas <%= n.icon %>" aria-hidden="true"></i><span><%= n.label %></span><i class="fas fa-chevron-right ag-navlink__go" aria-hidden="true"></i>
-        </a>
-      <% }) %>
     </nav>
-    <form method="POST" action="/ag/<%= code %>/logout" class="ag-drawer__foot">
-      <button type="submit" class="ui-btn ui-btn--ghost ui-btn--block"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> <%= t('agent_logout_btn') %></button>
-    </form>
-  </aside>
+  </header>
 
   <main class="ag-main">
     <%- include('partials-flash') %>

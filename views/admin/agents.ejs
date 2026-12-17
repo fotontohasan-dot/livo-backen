@@ -10,7 +10,7 @@
   const T = overview.totals || {};
   const S = overview.split;
 -%>
-<%- include('./partials/admin-layout', { pageId: 'agents', part: 'open', title: t('agent_admin_title'), active: 'agents', pageHeader: { phTitle: t('agent_admin_title'), phSubtitle: t('agent_admin_sub') } }) %>
+<%- include('./partials/admin-layout', { pageId: 'agents', part: 'open', desktop: true, title: t('agent_admin_title'), active: 'agents', pageHeader: { phTitle: t('agent_admin_title'), phSubtitle: t('agent_admin_sub') } }) %>
 
   <% if (locals.loadError) { %><%- include('./partials/load-error') %><% } %>
 
