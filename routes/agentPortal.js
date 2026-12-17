@@ -14,7 +14,7 @@
 
 const express = require('express');
 const rateLimit = require('express-rate-limit');
-const { ipKeyGenerator } = rateLimit;
+const { ipKeyGenerator } = require('../middleware/rateLimitFactory');
 const RedisRateLimitStore = require('../services/redisRateLimitStore');
 const { regenerateSession, saveSession } = require('../utils/sessionRegenerate');
 const agents = require('../services/agents');
@@ -28,7 +28,7 @@ const agentLoginLimiter = rateLimit({
   skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => `${ipKeyGenerator(req.ip || '')}:${req.params.code}`,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip)}:${req.params.code}`,
   handler: (req, res) => res.status(429).render('agent/login', {
     code: req.params.code, error: req.t('agent_err_rate_limited'), username: ''
   }),
