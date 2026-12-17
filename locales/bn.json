@@ -4818,5 +4818,10 @@
   "bh_status_void": "বাতিল",
   "bh_no_data": "কোনো বেট নেই",
   "bh_summary": "সারাংশ",
-  "demo_not_available": "ডেমো মোড আর নেই — আপনার ব্যালেন্স দিয়ে খেলুন।"
+  "demo_not_available": "ডেমো মোড আর নেই — আপনার ব্যালেন্স দিয়ে খেলুন।",
+  "vip_gift_cards": "VIP উপহার কার্ড",
+  "vip_card_scratch_hint": "ঘষুন বা ট্যাপ করুন",
+  "vip_card_won": "আপনি পেয়েছেন!",
+  "vip_card_not_found": "কার্ডটি পাওয়া যায়নি।",
+  "vip_card_error": "কার্ড খোলা যায়নি, আবার চেষ্টা করুন।"
 }

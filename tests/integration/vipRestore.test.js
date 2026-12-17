@@ -123,6 +123,10 @@ describe('আপগ্রেড একবারই + ইতিহাসে স�
 
   test('একসাথে ৫টা বাজিতে আপগ্রেড বোনাস ঠিক একবার', async () => {
     await Promise.all([1, 2, 3, 4, 5].map(() => vip.addVipTurnover(userId, 1300)));
+    // বোনাস এখন স্ক্র্যাচ কার্ডে — ঠিক একটা কার্ড; ঘষলে তবেই জমা
+    const cards = await vip.listScratchCards(userId);
+    expect(cards).toHaveLength(1);
+    await vip.claimScratchCard(userId, cards[0].id);
     const u = (await pool.query(`SELECT vip_level, coins, total_turnover FROM users WHERE id=$1`, [userId])).rows[0];
     expect(u.vip_level).toBe(LVL_A);
     expect(Number(u.coins)).toBe(60);                       // দুইবার নয়
