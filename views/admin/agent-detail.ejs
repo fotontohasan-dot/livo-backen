@@ -1,28 +1,35 @@
 <%#
-  views/admin/agent-detail.ejs — একজন এজেন্ট: লিংক, ব্যালেন্স দেওয়া (শুধু পরিমাণ) / কাটা (2FA), ব্লক, পাসওয়ার্ড, লেনদেন
+  views/admin/agent-detail.ejs — একজন এজেন্ট। ওপরে ছোট হিসাব + ক্যাটাগরি মেনু:
+  ইউজার (ডিফল্ট) · ব্যালেন্স (দেওয়া শুধু পরিমাণ / কাটা 2FA) · স্টেটমেন্ট · সেটিংস (লিংক, পাসওয়ার্ড, ব্লক)
 -%>
 <%
   const fmt = (n) => '৳' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const dt = (d) => new Date(d).toLocaleString(locals.lang === 'en' ? 'en-GB' : 'bn-BD');
+  const v = locals.view || 'users';
+  const base = '/admin/agents/' + agent.id;
   const kindLabel = { admin_credit: t('agent_kind_admin_credit'), admin_debit: t('agent_kind_admin_debit'), user_credit: t('agent_kind_user_credit'), user_debit: t('agent_kind_user_debit') };
 -%>
 <%- include('./partials/admin-layout', { pageId: 'agents', part: 'open', desktop: true, title: t('agent_admin_title'), active: 'agents', pageHeader: { phTitle: agent.username, phSubtitle: t('agent_admin_sub') } }) %>
 
-  <div class="u-grid u-grid--kpi u-mb-4">
+  <div class="u-grid u-grid--kpi u-mb-3 adm-agkpi">
     <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('agent_col_balance') %></div><div class="ui-kpi__value"><%= fmt(agent.balance) %></div></div>
     <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('agent_total_from_admin') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= fmt(totals.fromAdmin) %></div></div>
     <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('agent_total_to_admin') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= fmt(totals.toAdmin) %></div></div>
     <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('agent_col_status') %></div><div class="ui-kpi__value ui-kpi__value--sm"><% if (agent.is_blocked) { %><span class="ui-badge ui-badge--danger"><%= t('agent_status_blocked') %></span><% } else { %><span class="ui-badge ui-badge--success"><%= t('agent_status_active') %></span><% } %></div></div>
   </div>
 
-  <div class="ui-card ui-card--pad u-mb-4">
-    <div class="ui-card__head"><span><i class="fas fa-link" aria-hidden="true"></i> <%= t('agent_col_link') %></span></div>
-    <p class="u-mono u-break"><%= agent.link %></p>
-    <p class="u-small"><%= t('agent_link_hint') %></p>
-    <div class="ui-card__head u-mt-5"><span><i class="fas fa-users" aria-hidden="true"></i> <%= t('agent_user_link') %></span></div>
-    <p class="u-mono u-break"><%= agent.userLink %></p>
-  </div>
+  <%- include('./partials/agent-subnav', {
+        navActive: v,
+        navItems: [
+          { v: 'back', href: '/admin/agents', icon: 'fa-arrow-left', label: t('agent_list_heading') },
+          { v: 'users', href: base, icon: 'fa-users', label: t('agent_users_heading') + ' (' + users.length + ')' },
+          { v: 'balance', href: base + '?view=balance', icon: 'fa-wallet', label: t('agent_col_balance') },
+          { v: 'statement', href: base + '?view=statement', icon: 'fa-receipt', label: t('agent_nav_statement') },
+          { v: 'settings', href: base + '?view=settings', icon: 'fa-gear', label: t('agent_nav_settings') }
+        ]
+      }) %>
 
+<% if (v === 'balance') { %>
   <div class="u-grid u-grid--main-side u-mb-4">
     <div class="ui-card ui-card--pad">
       <div class="ui-card__head"><span><i class="fas fa-plus" aria-hidden="true"></i> <%= t('agent_credit_heading') %></span></div>
@@ -40,6 +47,21 @@
         <button type="submit" class="ui-btn ui-btn--danger ui-btn--block"><%= t('agent_debit_btn') %></button>
       </form>
     </div>
+  </div>
+
+<% } else if (v === 'statement') { %>
+  <div class="ui-card">
+    <div class="ui-card__head"><span><%= t('agent_ledger_heading') %></span></div>
+    <%- include('../agent/partials-statement', { ledger, agentName: agent.username }) %>
+  </div>
+
+<% } else if (v === 'settings') { %>
+  <div class="ui-card ui-card--pad u-mb-4">
+    <div class="ui-card__head"><span><i class="fas fa-link" aria-hidden="true"></i> <%= t('agent_col_link') %></span></div>
+    <p class="u-mono u-break"><%= agent.link %></p>
+    <p class="u-small"><%= t('agent_link_hint') %></p>
+    <div class="ui-card__head u-mt-5"><span><i class="fas fa-users" aria-hidden="true"></i> <%= t('agent_user_link') %></span></div>
+    <p class="u-mono u-break"><%= agent.userLink %></p>
   </div>
 
   <div class="u-grid u-grid--main-side u-mb-4">
@@ -65,14 +87,16 @@
     </div>
   </div>
 
+<% } else { %>
   <div class="ui-card u-mb-4">
     <div class="ui-card__head"><span><%= t('agent_users_heading') %> (<%= users.length %>)</span></div>
     <div class="ui-table-scroll">
-      <table class="ui-table ui-table--cards">
-        <thead><tr><th><%= t('agent_col_username') %></th><th><%= t('agent_col_balance') %></th><th><%= t('agent_col_given') %></th><th><%= t('agent_col_taken') %></th><th><%= t('agent_col_status') %></th><th></th></tr></thead>
+      <table class="ui-table adm-agtable">
+        <thead><tr><th><%= t('agent_col_user_id') %></th><th><%= t('agent_col_username') %></th><th><%= t('agent_col_balance') %></th><th><%= t('agent_col_given') %></th><th><%= t('agent_col_taken') %></th><th><%= t('agent_col_status') %></th><th></th></tr></thead>
         <tbody>
           <% if (users.length) { users.forEach(function (u) { %>
             <tr>
+              <td class="u-mono">#<%= u.id %></td>
               <td class="u-strong"><%= u.username %></td>
               <td class="u-num"><%= fmt(u.coins) %></td>
               <td class="u-num"><%= fmt(u.given) %></td>
@@ -81,16 +105,13 @@
               <td><a class="ui-btn ui-btn--sm ui-btn--soft-brand" href="/admin/users/<%= u.id %>"><%= t('agent_open_btn') %></a></td>
             </tr>
           <% }) } else { %>
-            <tr><td colspan="6"><div class="ui-empty"><%= t('agent_users_empty') %></div></td></tr>
+            <tr><td colspan="7"><div class="ui-empty"><%= t('agent_users_empty') %></div></td></tr>
           <% } %>
         </tbody>
       </table>
     </div>
   </div>
 
-  <div class="ui-card">
-    <div class="ui-card__head"><span><%= t('agent_ledger_heading') %></span></div>
-    <%- include('../agent/partials-statement', { ledger, agentName: agent.username }) %>
-  </div>
+<% } %>
 
 <%- include('./partials/admin-layout', { part: 'close' }) %>
