@@ -25,7 +25,7 @@
 const crypto = require('crypto');
 const aws4 = require('aws4');
 
-const FOLDERS = ['chat', 'support-reports', 'popups', 'games', 'tickets'];
+const FOLDERS = ['chat', 'support-reports', 'popups', 'games', 'tickets', 'providers'];
 // folders whose files only a logged-in user may fetch (payment proofs, KYC documents)
 const PRIVATE_FOLDERS = ['chat', 'support-reports'];
 
@@ -36,7 +36,7 @@ const EXT_BY_TYPE = {
 const TYPE_BY_EXT = Object.fromEntries(Object.entries(EXT_BY_TYPE).map(([t, e]) => [e, t]));
 TYPE_BY_EXT.jpeg = 'image/jpeg';
 
-const KEY_RE = /^(chat|support-reports|popups|games|tickets)\/(?:\d{4}\/)?[A-Za-z0-9][A-Za-z0-9_-]{0,120}\.(jpg|png|webp|gif|mp4|mov|webm)$/;
+const KEY_RE = /^(chat|support-reports|popups|games|tickets|providers)\/(?:\d{4}\/)?[A-Za-z0-9][A-Za-z0-9_-]{0,120}\.(jpg|png|webp|gif|mp4|mov|webm)$/;
 const MAX_REMOTE_BYTES = 5 * 1024 * 1024;
 
 // ==================== config ====================
