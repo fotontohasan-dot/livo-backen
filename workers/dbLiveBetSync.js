@@ -103,13 +103,15 @@ function normalizeBetRecord(rec) {
   };
 }
 
+// নাম বড়-ছোট হাত না মিলিয়ে: DB ছোট হাতে পাঠায় (gl6h8a11), অ্যাকাউন্ট বড় হাতে (GL6H8A11) —
+// আগে হুবহু মেলানোয় user_id খালি থাকত, তাই বাজি কখনো হিসাবে গোনা হতো না (ওয়ালেট আগে থেকেই LOWER মেলায়)।
 async function upsertBetRecord(n) {
   const r = await pool.query(
     `INSERT INTO live_bet_records
        (bet_id, user_id, login_name, game_type_id, game_type_name, game_kind, table_code, round_no, bet_point,
         bet_amount, valid_bet_amount, net_amount, payout_amount, currency, bet_status, is_settled, is_void,
         card_info, parsed_result, bet_time, settle_time, raw)
-     VALUES ($1, (SELECT user_id FROM live_casino_accounts WHERE login_name = $2), $2, $3, $4, $5, $6, $7, $8,
+     VALUES ($1, (SELECT user_id FROM live_casino_accounts WHERE LOWER(login_name) = LOWER($2) LIMIT 1), $2, $3, $4, $5, $6, $7, $8,
              $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
      ON CONFLICT (bet_id) DO UPDATE SET
         user_id = COALESCE(live_bet_records.user_id, EXCLUDED.user_id),
