@@ -152,6 +152,8 @@ async function move(command, b, c) {
         await ledger(Number(orig.amount), LEDGER.cancel);
         await db.query('UPDATE provider_transactions SET status = $3 WHERE provider = $1 AND provider_tx_id = $2', [PROVIDER, `sc:${ref}`, 'cancelled']);
         await insert(key, 'cancel', Number(orig.amount), raw);
+        // হিসাব (২ মিনিট পরে) ইতিমধ্যে গোনা হয়ে থাকলে ফেরত — services/queueHandlers.js casino_bet_reversal
+        effect = { kind: 'cancel', providerTxId: `sc:${ref}`, amount: Number(orig.amount) };
         return done();
       }
 
@@ -180,7 +182,7 @@ async function move(command, b, c) {
 
   try {
     const out = await run();
-    if (effect && out.statusCode === OK && amount > 0) await queueEffect(effect, u.id, b, amount);
+    if (effect && out.statusCode === OK && (effect.amount || amount) > 0) await queueEffect(effect, u.id, b, effect.amount || amount);
     return out;
   } catch (err) {
     if (idempotency.isDuplicateError(err)) {
@@ -201,9 +203,12 @@ async function queueEffect(effect, userId, b, amount) {
   const queue = require('../queue');
   const gameId = b.gameCode ? `${b.providerId || ''}:${String(b.gameCode).slice(0, 100)}` : null;
   const payload = { kind: effect.kind, userId, provider: PROVIDER, gameId, amount: r2(amount), providerTxId: effect.providerTxId };
+  // বাতিলের ফেরত ৩০ সেকেন্ড পরে: ঠিক তখন চলতে থাকা হিসাবের জব শেষ হওয়ার সময় পায়
   const id = effect.kind === 'bet'
     ? await queue.enqueue('casino_bet_effects', payload, { delaySeconds: EFFECT_DELAY_S })
-    : await queue.enqueue('provider_wallet_effects', payload);
+    : effect.kind === 'cancel'
+      ? await queue.enqueue('casino_bet_reversal', payload, { delaySeconds: 30 })
+      : await queue.enqueue('provider_wallet_effects', payload);
   if (!id) console.error(JSON.stringify({ svc: 'scorpio-wallet', warn: 'effects_enqueue_failed', kind: effect.kind, tx: effect.providerTxId }));
 }
 
