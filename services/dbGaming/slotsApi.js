@@ -71,10 +71,10 @@ class SlotsApiError extends Error {
 }
 
 /** POST one call; returns data on code 1000, throws SlotsApiError otherwise. */
-async function call(cfg, path, body, { base, fetchImpl } = {}) {
+async function call(cfg, path, body, { base, fetchImpl, records = false } = {}) {
   const url = urlFor(base || cfg.apiUrl, path, cfg);
   const opts = { method: 'POST', headers: { 'Content-Type': 'text/plain', Accept: 'application/json' }, body: body === undefined ? '' : encrypt(body, cfg.secretKey, cfg.aesIv) };
-  const res = fetchImpl ? await fetchImpl(url, opts) : await integrationFetch(`casino:${cfg.id}`, url, opts, { timeoutMs: cfg.timeoutMs });
+  const res = fetchImpl ? await fetchImpl(url, opts) : await integrationFetch(records ? `casino:${cfg.id}:records` : `casino:${cfg.id}`, url, opts, { timeoutMs: cfg.timeoutMs });
   const text = await res.text();
   if (!res.ok) throw new SlotsApiError(`HTTP_${res.status}`, text.slice(0, 200));
   let json;
@@ -123,7 +123,7 @@ async function gameConfig(cfg, o = {}) {
 
 /** One page of bet records (window ≤ 30 min, same day). */
 async function queryGameOrders(cfg, { beginTime, endTime, pageNum = 1, pageSize = 1000, lang = 'EN' }, o = {}) {
-  const data = await call(cfg, '/queryGameOrders', { beginTime, endTime, pageNum, pageSize, lang }, { base: cfg.dataUrl, ...o });
+  const data = await call(cfg, '/queryGameOrders', { beginTime, endTime, pageNum, pageSize, lang }, { base: cfg.dataUrl, records: true, ...o });
   return { list: Array.isArray(data && data.list) ? data.list : [], total: Number(data && data.total) || 0 };
 }
 

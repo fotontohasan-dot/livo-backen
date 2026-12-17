@@ -259,7 +259,7 @@ function buildJobDefinitions() {
         const { ADAPTERS } = require('./casinoProviders');
         for (const a of ADAPTERS) {
           if (a && a.name && !/^mock/i.test(a.name) && typeof a.fetchGames === 'function') {
-            autoSuspend.registerProbe(`casino:${a.name}`, () => a.fetchGames());
+            autoSuspend.registerProbe(`casino:${a.name}`, () => (typeof a.probe === 'function' ? a.probe() : a.fetchGames()));
           }
         }
         // স্পোর্টস: শুধু-পড়া, ক্যাশ-বাইপাস probe (sportsAPI.probe*) — ম্যাচ সিঙ্ক/DB/ইউজার/বাজি/ওয়ালেট ছোঁয় না
