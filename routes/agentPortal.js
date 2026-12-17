@@ -122,18 +122,23 @@ const { parsePositiveInt, parseAmount } = require('../middleware/validate');
 
 const userLink = (req, agent) => buildUrl(req, `/p/${agent.user_link_code}`);
 
+// হোমে শুধু ইউজারের তালিকা; বাকি অংশ ⋮ মেনু থেকে ?view= দিয়ে
+const PANEL_VIEWS = ['users', 'create', 'link', 'ledger', 'summary'];
+const panelView = (req) => (PANEL_VIEWS.includes(req.query.view) ? req.query.view : 'users');
+
 router.get('/:code/panel', loadLinkAgent, requireAgent, async (req, res) => {
+  const view = panelView(req);
   try {
     const [ledger, totals, users] = await Promise.all([
       agents.getLedger(req.agent.id, { limit: 100 }),
       agents.getTotals(req.agent.id),
       agents.listAgentUsers(req.agent.id)
     ]);
-    return res.render('agent/panel', { code: req.params.code, agent: req.agent, ledger, totals, users, userLink: userLink(req, req.agent) });
+    return res.render('agent/panel', { code: req.params.code, agent: req.agent, view, ledger, totals, users, userLink: userLink(req, req.agent) });
   } catch (err) {
     console.error('agent panel error:', err.message);
     return res.render('agent/panel', {
-      code: req.params.code, agent: req.agent, ledger: [], totals: { fromAdmin: 0, toAdmin: 0 }, users: [],
+      code: req.params.code, agent: req.agent, view, ledger: [], totals: { fromAdmin: 0, toAdmin: 0 }, users: [],
       userLink: userLink(req, req.agent), loadError: true
     });
   }
@@ -174,7 +179,7 @@ router.post('/:code/users', loadLinkAgent, requireAgent, async (req, res) => {
   const { username, password, confirmPassword } = req.body || {};
   if (String(password || '') !== String(confirmPassword || '')) {
     req.flash('error', req.t('agent_err_password_mismatch'));
-    return res.redirect(panelPath(req));
+    return res.redirect(`${panelPath(req)}?view=create`);
   }
   try {
     const u = await agents.createAgentUser(req.agent.id, { username, password });
@@ -182,7 +187,7 @@ router.post('/:code/users', loadLinkAgent, requireAgent, async (req, res) => {
     return res.redirect(`/ag/${req.params.code}/users/${u.id}`);
   } catch (err) {
     flashErr(req, err);
-    return res.redirect(panelPath(req));
+    return res.redirect(`${panelPath(req)}?view=create`);
   }
 });
 
