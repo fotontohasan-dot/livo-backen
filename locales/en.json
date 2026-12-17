@@ -4942,5 +4942,14 @@
   "agent_group_all": "All",
   "agent_pl_split_hint": "Sports, accumulators and casino — the same calculation as the dashboard. All = regular + agent.",
   "agent_col_users": "Users (played / total)",
-  "agent_table_hint": "Bets and profit/loss are for the chosen period; balances and transfers are all-time."
+  "agent_table_hint": "Bets and profit/loss are for the chosen period; balances and transfers are all-time.",
+  "agent_nav_users": "Users",
+  "agent_nav_summary": "Summary",
+  "agent_menu_open": "Menu",
+  "agent_menu_close": "Close menu",
+  "agent_never": "Never",
+  "agent_copy_btn": "Copy",
+  "agent_copied": "Copied",
+  "agent_col_user_id": "ID",
+  "agent_col_last_login": "Last login"
 }
