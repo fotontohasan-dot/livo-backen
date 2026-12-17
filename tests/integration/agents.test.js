@@ -72,9 +72,24 @@ describe('অ্যাডমিন: এজেন্ট তৈরি', () => {
     expect(row.link_code).toMatch(/^[a-z0-9]{10}$/);
     expect(row.password_hash).not.toContain(PASS);
     expect(Number(row.balance)).toBe(0);
-    const page = await admin.agent.get(`/admin/agents/${row.id}`);
+    const page = await admin.agent.get(`/admin/agents/${row.id}?view=settings`); // লিংক এখন সেটিংস ক্যাটাগরিতে
     expect(page.status).toBe(200);
     expect(page.text).toContain(`/ag/${row.link_code}`);
+  });
+
+  test('সার্চ: এজেন্টের নাম আর এজেন্টের ইউজারের নাম দুটোই খুঁজে পায়', async () => {
+    const { row, username } = await createViaAdmin(admin);
+    const uname = ('srch' + Math.random().toString(36).slice(2, 8)).slice(0, 12);
+    const u = await agentsSvc.createAgentUser(row.id, { username: uname, password: 'PlayerPass#2026z' });
+    created.push(u.id);
+    const byAgent = await admin.agent.get(`/admin/agents?q=${encodeURIComponent(username)}`);
+    expect(byAgent.text).toContain(`/admin/agents/${row.id}`);
+    const byUser = await admin.agent.get(`/admin/agents?q=${encodeURIComponent(uname.slice(0, 8))}`);
+    expect(byUser.text).toContain(uname);
+    expect(byUser.text).toContain(`/admin/users/${u.id}`);
+    const none = await admin.agent.get('/admin/agents?q=%25');
+    expect(none.status).toBe(200);
+    await pool.query('UPDATE users SET agent_id = NULL WHERE id = $1', [u.id]); // এজেন্ট মোছার আগে
   });
 
   test('একই ইউজারনেম (বড়-ছোট হাতের পার্থক্যসহ) দুবার হয় না', async () => {
@@ -125,7 +140,7 @@ describe('অ্যাডমিন: এজেন্টকে ব্যালে�
   });
 
   test('এজেন্ট পেজ: ডেস্কটপ মোড; দেওয়ার ফর্মে শুধু পরিমাণ, কাটার ফর্মে 2FA', async () => {
-    const page = await admin.agent.get(`/admin/agents/${ag.id}`);
+    const page = await admin.agent.get(`/admin/agents/${ag.id}?view=balance`);
     expect(page.text).toContain('content="width=1280');
     const credit = page.text.slice(page.text.indexOf(`/admin/agents/${ag.id}/credit`), page.text.indexOf('</form>', page.text.indexOf(`/admin/agents/${ag.id}/credit`)));
     expect(credit).toContain('name="amount"');
@@ -133,7 +148,17 @@ describe('অ্যাডমিন: এজেন্টকে ব্যালে�
     expect(credit).not.toContain('name="note"');
     const debit = page.text.slice(page.text.indexOf(`/admin/agents/${ag.id}/debit`));
     expect(debit.slice(0, debit.indexOf('</form>'))).toContain('twofa_code');
-    expect(page.text).toContain('ag-statement');
+    expect((await admin.agent.get(`/admin/agents/${ag.id}?view=statement`)).text).toContain('ag-statement');
+  });
+
+  test('ক্যাটাগরি মেনু; ইউজার হোমে, ব্যালেন্স/সেটিংস আলাদা; কাজের পরে একই ক্যাটাগরিতে ফেরে', async () => {
+    const home = await admin.agent.get(`/admin/agents/${ag.id}`);
+    expect(home.text).toContain('adm-agnav__link');
+    expect(home.text).not.toContain(`/admin/agents/${ag.id}/credit`);
+    const other = (await createViaAdmin(admin)).row; // অন্য এজেন্ট — ag-এর হিসাব যেন না বদলায়
+    const token = await csrfFrom(admin.agent, `/admin/agents/${other.id}`);
+    const res = await admin.agent.post(`/admin/agents/${other.id}/credit`).type('form').send({ _csrf: token, amount: '1' });
+    expect(res.headers.location).toBe(`/admin/agents/${other.id}?view=balance`);
   });
 
   test('ব্যালেন্সের বেশি কাটতে চাইলে কিছুই কাটে না', async () => {
