@@ -10,6 +10,10 @@
 //     বাজি = বাতিল-না-হওয়া debit/bet-এর যোগফল, জয় = credit/win-এর যোগফল।
 //     ধরন: Scorpio-তে games টেবিলের ক্যাটাগরি/নাম থেকে; DB Slots = স্লট, DB Live = লাইভ,
 //     DB eSports / Panda = খেলাধুলা।
+//   • DB eSports: provider_transactions নয়, dbg_bet_records (প্রোভাইডার থেকে টানা রেকর্ড) — কলব্যাকে
+//     বাজির আইডি থাকে না (শুধু merOrderId), তাই সেখানে বাজি আর জয় আলাদা সারি হয়ে যেত।
+//     এক বাজি = এক সারি; চলমান = pending, বাতিল (4, 7) আর ড্র (10, বাজি ফেরত) = void।
+//     রেকর্ড sync হয় কয়েক মিনিট দেরিতে (প্রোভাইডারের নিয়ম: এখন − ৫ মিনিট পর্যন্ত)।
 // হিসাব (সারাংশ): বেট পরিমাণ = সব বাজি; বৈধ বেট = ফল হওয়া (জয়/হার) বাজি; জয় = ফেরত;
 //   লাভ-লস = জয় − বৈধ বেট। বাতিল/void বাজি লাভ-লসে নেই।
 // ---------------------------------------------------------------------------
@@ -39,7 +43,7 @@ function unifiedSql() {
            SUM(CASE WHEN pt.type IN ('credit','win') THEN pt.amount ELSE 0 END) AS win,
            BOOL_OR(pt.type IN ('debit','bet')) AS has_bet
       FROM provider_transactions pt
-     WHERE pt.user_id = $1 AND pt.type IN ('debit','bet','credit','win')
+     WHERE pt.user_id = $1 AND pt.type IN ('debit','bet','credit','win') AND pt.provider <> 'db_esports'
      GROUP BY pt.provider, COALESCE(pt.round_id, pt.provider_tx_id)
   ), rows AS (
     SELECT 'b' || b.id AS id,
@@ -72,6 +76,17 @@ function unifiedSql() {
            c.at
       FROM casino c
       LEFT JOIN games g ON g.provider = REPLACE(c.provider, '_', '-') AND g.provider_game_id = c.game_id
+    UNION ALL
+    SELECT 'e' || r.id, 'sports', NULL, NULL,
+           COALESCE(r.bet_amount, 0)::numeric,
+           (CASE WHEN r.is_settled AND NOT r.is_void THEN COALESCE(r.payout_amount, 0) ELSE 0 END)::numeric,
+           CASE WHEN r.is_void OR r.status = '10' THEN 'void'
+                WHEN NOT r.is_settled THEN 'pending'
+                WHEN COALESCE(r.payout_amount, 0) > COALESCE(r.bet_amount, 0) THEN 'won'
+                ELSE 'lost' END,
+           COALESCE(r.bet_time, r.created_at)
+      FROM dbg_bet_records r
+     WHERE r.provider = 'db-esports' AND r.user_id = $1
   )`;
 }
 
