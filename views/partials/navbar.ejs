@@ -65,10 +65,18 @@
   <% if (locals.user) { %>
   <a href="/my-bets" class="menu-item"><i class="fas fa-receipt"></i> <%= t.my_bets %></a>
   <% } %>
+  <% if (typeof features === 'undefined' || features.tournaments) { %>
   <a href="/tournaments" class="menu-item"><i class="fas fa-trophy"></i> <%= t.menu_tournament %></a>
+  <% } %>
+  <% if (!locals.isAgentUser && (typeof features === 'undefined' || features.deposit)) { %>
   <a href="/payment/deposit" class="menu-item"><i class="fas fa-wallet"></i> <%= t.menu_deposit %></a>
+  <% } %>
+  <% if (!locals.isAgentUser && (typeof features === 'undefined' || features.withdrawal)) { %>
   <a href="/payment/withdraw" class="menu-item"><i class="fas fa-money-bill-wave"></i> <%= t.menu_withdraw %></a>
+  <% } %>
+  <% if (typeof features === 'undefined' || features.leaderboard) { %>
   <a href="/leaderboard" class="menu-item"><i class="fas fa-medal"></i> <%= t.menu_leaderboard %></a>
+  <% } %>
   <a href="/news" class="menu-item"><i class="fas fa-newspaper"></i> <%= t.menu_news %></a>
   <a href="/profile" class="menu-item"><i class="fas fa-user"></i> <%= t.menu_profile %></a>
   <% if(locals.user && user.role === 'admin') { %>
@@ -100,7 +108,9 @@
       <div class="nav-balance-box">
         <span class="nav-balance-currency">৳</span>
         <span class="js-balance"><%= Number(user.coins).toLocaleString(lang === 'bn' ? 'bn-BD' : 'en-US') %></span>
+        <% if (!locals.isAgentUser && (typeof features === 'undefined' || features.deposit)) { %>
         <a href="/payment/deposit" class="nav-balance-add" aria-label="<%= t.deposit %>"><i class="fas fa-plus"></i></a>
+        <% } %>
       </div>
       <button data-navbar-action="refresh-balance" class="nav-refresh-btn" id="refreshBtn" aria-label="<%= t.refresh %>">
         <i class="fas fa-sync-alt"></i>
@@ -111,10 +121,12 @@
           <i class="fas fa-bell"></i>
           <span class="badge-dot"></span>
         </a>
+        <% if (!locals.isAgentUser) { %>
         <a href="/profile/chat" class="nav-icon-link">
           <i class="fas fa-envelope"></i>
           <span class="badge-dot" data-badge="message-dot" style="display:none;"></span>
         </a>
+        <% } %>
       </div>
     <% } else { %>
       <!-- Auth Buttons -->

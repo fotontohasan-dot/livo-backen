@@ -69,7 +69,7 @@ async function withTx(fn) {
   }
 }
 
-const PUBLIC_COLS = 'id, username, link_code, balance, is_blocked, created_at, last_login_at';
+const PUBLIC_COLS = 'id, username, link_code, user_link_code, balance, is_blocked, created_at, last_login_at';
 
 async function createAgent({ username: rawUsername, password, adminId }) {
   const username = cleanUsername(rawUsername);
@@ -79,15 +79,15 @@ async function createAgent({ username: rawUsername, password, adminId }) {
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       const r = await pool.query(
-        `INSERT INTO agents (username, password_hash, link_code, created_by)
-         VALUES ($1, $2, $3, $4) RETURNING ${PUBLIC_COLS}`,
-        [username, hash, newLinkCode(), adminId || null]
+        `INSERT INTO agents (username, password_hash, link_code, user_link_code, created_by)
+         VALUES ($1, $2, $3, $4, $5) RETURNING ${PUBLIC_COLS}`,
+        [username, hash, newLinkCode(), newLinkCode(), adminId || null]
       );
       return r.rows[0];
     } catch (err) {
       if (err.code !== '23505') throw err;
       if (String(err.constraint || '').includes('username')) throw new AgentError('agent_err_username_taken');
-      // link_code-এর সংঘর্ষ (খুবই বিরল) — নতুন কোড দিয়ে আবার
+      // link_code / user_link_code-এর সংঘর্ষ (খুবই বিরল) — নতুন কোড দিয়ে আবার
     }
   }
   throw new AgentError('agent_err_generic');
@@ -100,6 +100,12 @@ async function listAgents() {
 
 async function getAgent(id) {
   const r = await pool.query(`SELECT ${PUBLIC_COLS} FROM agents WHERE id = $1`, [id]);
+  return r.rows[0] || null;
+}
+
+async function getAgentByUserCode(code) {
+  if (!isLinkCode(code)) return null;
+  const r = await pool.query(`SELECT ${PUBLIC_COLS} FROM agents WHERE user_link_code = $1`, [code]);
   return r.rows[0] || null;
 }
 
@@ -142,6 +148,28 @@ async function setBlocked(id, blocked) {
     [id, !!blocked]
   );
   if (!r.rowCount) throw new AgentError('agent_err_not_found');
+  // এজেন্ট ব্লক = তার সব ইউজারও বন্ধ (middleware/auth.js isUserActive এজেন্টের ব্লকও দেখে)।
+  // ৩০ সেকেন্ডের ক্যাশ সাথে সাথে মুছে ফেলা হয়, আর ব্লক হলে খোলা সেশনও বাতিল।
+  const users = await pool.query('SELECT id FROM users WHERE agent_id = $1', [id]);
+  for (const u of users.rows) {
+    await forgetUserStatus(u.id);
+    if (blocked) await revokeUserSessions(u.id);
+  }
+}
+
+async function forgetUserStatus(userId) {
+  const cache = require('./cache');
+  const cacheKeys = require('./cacheKeys');
+  await cache.del(cacheKeys.userActiveStatus(userId)).catch(() => {});
+  await cache.del(agentUserCacheKey(userId)).catch(() => {});
+}
+
+async function revokeUserSessions(userId) {
+  try {
+    await require('./deviceTracking').revokeAllOtherSessions(userId, '', 'AGENT');
+  } catch (err) {
+    console.error('agent user session revoke error:', err.message);
+  }
 }
 
 async function setPassword(id, password) {
@@ -224,6 +252,186 @@ async function getTotals(agentId) {
   return { fromAdmin: Number(r.rows[0].from_admin), toAdmin: Number(r.rows[0].to_admin) };
 }
 
+// ==================== এজেন্ট-ইউজার (ধাপ ২) ====================
+// এজেন্ট-ইউজার users টেবিলেই থাকে (agent_id সেট), যাতে সব গেম/প্রোভাইডার ওয়ালেট আগের মতোই চলে
+// (users.coins)। ইউজারনেম পুরো সাইটে অনন্য — সাধারণ ইউজারের সাথেও মিলতে পারবে না।
+// ব্যালেন্স: এজেন্ট শুধু নিজের ব্যালেন্স থেকে দেয়; নিলে এজেন্টের ব্যালেন্সে ফেরে।
+// লক-ক্রম সবসময় আগে এজেন্ট, পরে ইউজার — দুই দিকের লেনদেনে deadlock হয় না।
+
+const AGENT_USER_TTL_SECONDS = 30;
+
+// এজেন্ট-ইউজারের জন্য সবসময় বন্ধ ফিচার (middleware/featureGate.js + middleware/agentUserGuard.js)
+const AGENT_USER_BLOCKED_FEATURES = Object.freeze([
+  'deposit', 'withdrawal', 'vip', 'cashback', 'referral', 'missions', 'lucky_wheel', 'daily_rewards',
+  'free_bet', 'leaderboard', 'promotions', 'live_chat', 'tournaments', 'tickets'
+]);
+function agentUserCacheKey(userId) { return `agentuser:${userId}`; }
+
+/**
+ * ইউজার এজেন্টের কিনা (৩০ সেকেন্ড ক্যাশ)। সাধারণ ইউজারের জন্য { agentId: null }।
+ * ব্লক বদলালে forgetUserStatus() ক্যাশ মোছে।
+ */
+async function getAgentUserStatus(userId) {
+  const load = async () => {
+    const r = await pool.query(
+      `SELECT u.agent_id, a.is_blocked, a.user_link_code
+         FROM users u LEFT JOIN agents a ON a.id = u.agent_id
+        WHERE u.id = $1`,
+      [userId]
+    );
+    const row = r.rows[0];
+    if (!row || !row.agent_id) return { agentId: null };
+    return { agentId: row.agent_id, agentBlocked: !!row.is_blocked, userCode: row.user_link_code };
+  };
+  try {
+    const cache = require('./cache');
+    const v = await cache.getOrSet(agentUserCacheKey(userId), AGENT_USER_TTL_SECONDS, load);
+    if (v && Object.prototype.hasOwnProperty.call(v, 'agentId')) return v;
+  } catch (e) { /* ক্যাশ ব্যর্থ — সরাসরি DB */ }
+  return load();
+}
+
+/** হিসাবের (টার্নওভার, VIP, ক্যাশব্যাক ...) গার্ড — এজেন্ট-ইউজারের খেলা এগুলোতে গোনা হয় না। */
+async function isAgentUser(userId, db) {
+  if (!userId) return false;
+  const r = await (db || pool).query('SELECT agent_id FROM users WHERE id = $1', [userId]);
+  return !!(r.rows[0] && r.rows[0].agent_id);
+}
+
+async function createAgentUser(agentId, { username: rawUsername, password }) {
+  const username = cleanUsername(rawUsername);
+  if (!USERNAME_RE.test(username)) throw new AgentError('agent_err_username_format');
+  checkPassword(password, username);
+  const taken = await pool.query('SELECT 1 FROM users WHERE LOWER(username) = LOWER($1)', [username]);
+  if (taken.rowCount) throw new AgentError('agent_err_username_taken');
+  const hash = await bcrypt.hash(String(password), BCRYPT_COST);
+  try {
+    const r = await pool.query(
+      `INSERT INTO users (username, password, role, coins, agent_id, password_changed_at, created_at)
+       VALUES ($1, $2, 'user', 0, $3, NOW(), NOW())
+       RETURNING id, username, coins, is_banned, created_at`,
+      [username, hash, agentId]
+    );
+    return r.rows[0];
+  } catch (err) {
+    if (err.code === '23505') throw new AgentError('agent_err_username_taken');
+    throw err;
+  }
+}
+
+async function listAgentUsers(agentId) {
+  const r = await pool.query(
+    `SELECT u.id, u.username, u.coins, COALESCE(u.is_banned, false) AS is_banned, u.created_at, u.last_login,
+            COALESCE(SUM(l.amount) FILTER (WHERE l.kind = 'user_credit'), 0) AS given,
+            COALESCE(SUM(l.amount) FILTER (WHERE l.kind = 'user_debit'), 0)  AS taken
+       FROM users u
+       LEFT JOIN agent_ledger l ON l.user_id = u.id AND l.agent_id = u.agent_id
+      WHERE u.agent_id = $1 AND u.deleted_at IS NULL
+      GROUP BY u.id
+      ORDER BY u.id DESC`,
+    [agentId]
+  );
+  return r.rows;
+}
+
+async function getAgentUser(agentId, userId) {
+  const r = await pool.query(
+    'SELECT id, username, coins, COALESCE(is_banned, false) AS is_banned, created_at, last_login FROM users WHERE id = $1 AND agent_id = $2',
+    [userId, agentId]
+  );
+  return r.rows[0] || null;
+}
+
+/** এজেন্ট → ইউজার। ফেরত: { agentBalance, userBalance } */
+async function creditUser(agentId, userId, amount) {
+  const amt = toAmount(amount);
+  return withTx(async (client) => {
+    const a = await client.query('SELECT balance, is_blocked FROM agents WHERE id = $1 FOR UPDATE', [agentId]);
+    if (!a.rowCount) throw new AgentError('agent_err_not_found');
+    if (a.rows[0].is_blocked) throw new AgentError('agent_err_blocked');
+    const u = await client.query('SELECT id FROM users WHERE id = $1 AND agent_id = $2 FOR UPDATE', [userId, agentId]);
+    if (!u.rowCount) throw new AgentError('agent_err_user_not_found');
+    if (Number(a.rows[0].balance) < amt) throw new AgentError('agent_err_insufficient_own');
+    const ab = await client.query('UPDATE agents SET balance = balance - $2 WHERE id = $1 RETURNING balance', [agentId, amt]);
+    const ub = await client.query('UPDATE users SET coins = coins + $2 WHERE id = $1 RETURNING coins', [userId, amt]);
+    await client.query(
+      `INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, $2, 'agent_credit', 'এজেন্ট ব্যালেন্স দিয়েছেন')`,
+      [userId, amt]
+    );
+    await client.query(
+      `INSERT INTO agent_ledger (agent_id, kind, amount, balance_after, user_id) VALUES ($1, 'user_credit', $2, $3, $4)`,
+      [agentId, amt, ab.rows[0].balance, userId]
+    );
+    return { agentBalance: Number(ab.rows[0].balance), userBalance: Number(ub.rows[0].coins) };
+  });
+}
+
+/** ইউজার → এজেন্ট (কেটে নেওয়া)। ইউজারের ব্যালেন্সের বেশি হলে কিছুই কাটে না। */
+async function debitUser(agentId, userId, amount) {
+  const amt = toAmount(amount);
+  return withTx(async (client) => {
+    const a = await client.query('SELECT balance, is_blocked FROM agents WHERE id = $1 FOR UPDATE', [agentId]);
+    if (!a.rowCount) throw new AgentError('agent_err_not_found');
+    if (a.rows[0].is_blocked) throw new AgentError('agent_err_blocked');
+    const u = await client.query('SELECT coins FROM users WHERE id = $1 AND agent_id = $2 FOR UPDATE', [userId, agentId]);
+    if (!u.rowCount) throw new AgentError('agent_err_user_not_found');
+    if (Number(u.rows[0].coins) < amt) throw new AgentError('agent_err_user_insufficient');
+    const ub = await client.query('UPDATE users SET coins = coins - $2 WHERE id = $1 RETURNING coins', [userId, amt]);
+    const ab = await client.query('UPDATE agents SET balance = balance + $2 WHERE id = $1 RETURNING balance', [agentId, amt]);
+    await client.query(
+      `INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, $2, 'agent_debit', 'এজেন্ট ব্যালেন্স নিয়েছেন')`,
+      [userId, -amt]
+    );
+    await client.query(
+      `INSERT INTO agent_ledger (agent_id, kind, amount, balance_after, user_id) VALUES ($1, 'user_debit', $2, $3, $4)`,
+      [agentId, amt, ab.rows[0].balance, userId]
+    );
+    return { agentBalance: Number(ab.rows[0].balance), userBalance: Number(ub.rows[0].coins) };
+  });
+}
+
+async function setUserBlocked(agentId, userId, blocked) {
+  const r = await pool.query('UPDATE users SET is_banned = $3 WHERE id = $1 AND agent_id = $2 RETURNING id', [userId, agentId, !!blocked]);
+  if (!r.rowCount) throw new AgentError('agent_err_user_not_found');
+  await forgetUserStatus(userId);
+  if (blocked) await revokeUserSessions(userId);
+}
+
+async function setUserPassword(agentId, userId, password) {
+  const user = await getAgentUser(agentId, userId);
+  if (!user) throw new AgentError('agent_err_user_not_found');
+  checkPassword(password, user.username);
+  const hash = await bcrypt.hash(String(password), BCRYPT_COST);
+  await pool.query(
+    'UPDATE users SET password = $3, password_changed_at = NOW(), must_reset_password = false, password_unusable = false WHERE id = $1 AND agent_id = $2',
+    [userId, agentId, hash]
+  );
+  await revokeUserSessions(userId);
+}
+
+/** এজেন্টের ইউজার-লিংকে লগইন — শুধু এই এজেন্টের ইউজার, এজেন্ট ব্লক থাকলে নয়। */
+async function authenticateAgentUser(userCode, rawUsername, password) {
+  const username = cleanUsername(rawUsername);
+  let row = null;
+  if (isLinkCode(userCode) && username) {
+    const r = await pool.query(
+      `SELECT u.id, u.username, u.email, u.phone, u.password, u.role, u.coins, u.demo_balance, u.avatar, u.kyc_status,
+              COALESCE(u.is_banned, false) AS is_banned,
+              u.self_exclude_until, u.email_verified, u.deleted_at, a.is_blocked AS agent_blocked
+         FROM users u JOIN agents a ON a.id = u.agent_id
+        WHERE a.user_link_code = $1 AND LOWER(u.username) = LOWER($2)`,
+      [userCode, username]
+    );
+    row = r.rows[0] || null;
+  }
+  const ok = await bcrypt.compare(String(password || ''), row ? row.password : DUMMY_HASH);
+  if (!row || !ok || row.deleted_at) throw new AgentError('agent_err_bad_login');
+  if (row.is_banned || row.agent_blocked) throw new AgentError('agent_err_blocked');
+  delete row.agent_blocked;
+  delete row.deleted_at;
+  return row;
+}
+
 module.exports = {
   AgentError,
   USERNAME_RE,
@@ -239,5 +447,18 @@ module.exports = {
   creditAgent,
   debitAgent,
   getLedger,
-  getTotals
+  getTotals,
+  getAgentByUserCode,
+  getAgentUserStatus,
+  agentUserCacheKey,
+  isAgentUser,
+  createAgentUser,
+  listAgentUsers,
+  getAgentUser,
+  creditUser,
+  debitUser,
+  setUserBlocked,
+  setUserPassword,
+  authenticateAgentUser,
+  AGENT_USER_BLOCKED_FEATURES
 };

@@ -13,6 +13,11 @@ const { tr } = require('../utils/i18n');
 // হওয়া দরকার এমন জায়গায় (routes/admin.js ব্যান টগল) এই ক্যাশ invalidate করা হয়, তাই
 // worst-case বিলম্ব ৩০ সেকেন্ডের বেশি না এমনকি cache invalidate মিস হলেও।
 const ACTIVE_STATUS_TTL_SECONDS = 30;
+// এজেন্ট-ইউজারের এজেন্ট ব্লক হলে ইউজারও ব্লক গণ্য (services/agents.js setBlocked ক্যাশ মোছে)
+const ACTIVE_STATUS_SQL = `SELECT (COALESCE(u.is_banned, false) OR COALESCE(a.is_blocked, false)) AS is_banned,
+                                  u.self_exclude_until, u.must_reset_password
+                             FROM users u LEFT JOIN agents a ON a.id = u.agent_id
+                            WHERE u.id = $1`;
 
 function rowToStatus(row) {
   // তিনটা ফিল্ডই সবসময় স্পষ্ট boolean — undefined কখনো ফেরত যাবে না, কারণ
@@ -38,7 +43,7 @@ async function isUserActive(userId) {
   const key = cacheKeys.userActiveStatus(userId);
   try {
     const cached = await cache.getOrSet(key, ACTIVE_STATUS_TTL_SECONDS, async () => {
-      const result = await pool.query('SELECT is_banned, self_exclude_until, must_reset_password FROM users WHERE id = $1', [userId]);
+      const result = await pool.query(ACTIVE_STATUS_SQL, [userId]);
       return rowToStatus(result.rows[0]);
     });
     if (!isDefinitiveStatus(cached)) {
@@ -47,7 +52,7 @@ async function isUserActive(userId) {
       // যাতে ব্যানড ইউজার ভুলবশত ঢুকতে না পারে এবং সুস্থ ইউজার ভুলবশত
       // "অস্তিত্বহীন" গণ্য হয়ে লগআউট না হয়।
       if (cached) await cache.del(key).catch(() => {});
-      const result = await pool.query('SELECT is_banned, self_exclude_until, must_reset_password FROM users WHERE id = $1', [userId]);
+      const result = await pool.query(ACTIVE_STATUS_SQL, [userId]);
       return rowToStatus(result.rows[0]);
     }
     return cached;

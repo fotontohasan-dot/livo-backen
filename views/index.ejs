@@ -395,6 +395,8 @@ body.light-mode .promo-banner {
 <div class="home-top">
     <!-- (১) প্রোমো ব্যানার স্লাইডার: ১০টা ব্যানার, প্রতি ৩ সেকেন্ডে অটো-স্লাইড; ক্লিক করলে /promotions পেজে যায়।
          আগের DB-ব্যানার ও স্ট্যাটিক ওয়েলকাম ব্যানার এখান থেকে সরিয়ে হাইড করা হয়েছে (git history-তে আছে)। -->
+    <%# এজেন্ট-ইউজারের জন্য প্রোমোশন নেই — ব্যানারও নয় %>
+    <% if (!locals.isAgentUser) { %>
     <div class="ps-slider" id="promoSlider" role="region" aria-label="<%= t('ps_region_label') %>" aria-roledescription="carousel">
       <div class="ps-track">
         <% for (var pi = 1; pi <= 10; pi++) { %>
@@ -419,11 +421,12 @@ body.light-mode .promo-banner {
       @media (prefers-reduced-motion: reduce) { .ps-track { transition: none; } }
     </style>
     <script nonce="<%= cspNonce %>" src="/js/promo-slider.js" defer></script>
+    <% } %>
     <%# পুরনো ব্যানার (হাইড) — c.banners / ওয়েলকাম ব্যানার আর রেন্ডার হয় না %>
 </div>
 
 <!-- ===== Deposit, Withdrawal, Reward, Rebate Highlighted Shortcuts (শুধু আসল হোম; ফিল্টার/ট্যাব/প্রোভাইডার পেজে নয়) ===== -->
-<% if (!c.filtered) { %>
+<% if (!c.filtered && !locals.isAgentUser) { %>
 <div class="shortcut-bar">
   <a href="/payment/deposit" class="shortcut-item">
     <div class="shortcut-icon-wrapper">

@@ -91,7 +91,8 @@ async function findUserByIdentifier(identifier, db = pool) {
   const lowered = v.includes('@') ? v.toLowerCase() : v;
   const r = await db.query(
     `SELECT id, username, phone FROM users
-      WHERE LOWER(email) = $1 OR phone = $1 OR username = $1
+      WHERE (LOWER(email) = $1 OR phone = $1 OR username = $1)
+        AND agent_id IS NULL -- এজেন্ট-ইউজারের পাসওয়ার্ড শুধু তার এজেন্ট বদলায়
       ORDER BY (username = $1) DESC, id ASC
       LIMIT 1`,
     [lowered]
