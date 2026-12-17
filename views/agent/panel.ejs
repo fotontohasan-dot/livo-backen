@@ -1,0 +1,46 @@
+<%#
+  views/agent/panel.ejs — এজেন্ট প্যানেল (/ag/<code>/panel)।
+  ধাপ ১: নিজের ব্যালেন্স আর অ্যাডমিনের সাথে লেনদেন। ইউজার তৈরি/ব্যালেন্স পরের ধাপে।
+-%>
+<%
+  const fmt = (n) => '৳' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const dt = (d) => new Date(d).toLocaleString(locals.lang === 'en' ? 'en-GB' : 'bn-BD');
+  const kindLabel = { admin_credit: t('agent_kind_admin_credit'), admin_debit: t('agent_kind_admin_debit'), user_credit: t('agent_kind_user_credit'), user_debit: t('agent_kind_user_debit') };
+-%>
+<%- include('../admin/partials/auth-shell', { part: 'open', authTitle: t('agent_panel_title'), authIcon: 'fa-user-tie',
+      authHeading: agent.username, authText: t('agent_panel_sub'), authWide: true }) %>
+
+      <% if (locals.loadError) { %>
+      <div class="ui-alert ui-alert--danger" role="alert"><span><%= t('agent_err_generic') %></span></div>
+      <% } %>
+
+      <div class="u-stack u-stack--sm">
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('agent_my_balance') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= fmt(agent.balance) %></div></div>
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('agent_total_from_admin') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= fmt(totals.fromAdmin) %></div></div>
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('agent_total_to_admin') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= fmt(totals.toAdmin) %></div></div>
+      </div>
+
+      <div class="ui-card__head u-mt-5"><%= t('agent_ledger_heading') %></div>
+      <div class="ui-table-scroll">
+        <table class="ui-table ui-table--cards">
+          <thead><tr><th><%= t('agent_col_date') %></th><th><%= t('agent_col_type') %></th><th><%= t('agent_col_amount') %></th><th><%= t('agent_col_balance_after') %></th></tr></thead>
+          <tbody>
+            <% if (ledger.length) { ledger.forEach(function (l) { const inFlow = l.kind === 'admin_credit' || l.kind === 'user_debit'; %>
+              <tr>
+                <td class="u-small"><%= dt(l.created_at) %></td>
+                <td><%= kindLabel[l.kind] || l.kind %><% if (l.user_username) { %> · <%= l.user_username %><% } %></td>
+                <td class="u-num <%= inFlow ? 'u-success' : 'u-danger' %>"><%= inFlow ? '+' : '−' %><%= Number(l.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %></td>
+                <td class="u-num"><%= fmt(l.balance_after) %></td>
+              </tr>
+            <% }) } else { %>
+              <tr><td colspan="4"><div class="ui-empty"><%= t('agent_ledger_empty') %></div></td></tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+
+      <form method="POST" action="/ag/<%= code %>/logout" class="u-mt-5">
+        <button type="submit" class="ui-btn ui-btn--ghost ui-btn--block"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> <%= t('agent_logout_btn') %></button>
+      </form>
+
+<%- include('../admin/partials/auth-shell', { part: 'close' }) %>

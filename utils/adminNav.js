@@ -68,7 +68,9 @@ const NAV = [
       { id: 'kyc', href: '/admin/kyc', label: 'KYC', labelKey: 'anav_kyc', icon: 'fa-id-card',
         active: 'kyc', permission: 'kyc_view', badge: 'kyc' },
       { id: 'password-resets', href: '/admin/password-resets', label: 'Password resets', labelKey: 'anav_password_resets', icon: 'fa-key',
-        active: 'password-resets', permission: 'users_view' }
+        active: 'password-resets', permission: 'users_view' },
+      { id: 'agents', href: '/admin/agents', label: 'Agents', labelKey: 'anav_agents', icon: 'fa-user-tie',
+        active: 'agents', permission: 'agents_manage', match: ['/admin/agents/'] }
     ]
   },
   {

@@ -1,0 +1,174 @@
+'use strict';
+// routes/adminAgents.js — মেইন অ্যাডমিন প্যানেল: এজেন্ট ম্যানেজমেন্ট (/admin/agents)
+// ---------------------------------------------------------------------------
+// • এজেন্ট তৈরি (ইউজারনেম + পাসওয়ার্ড) → সাথে সাথে এজেন্টের লিংক তৈরি হয়।
+// • এজেন্টকে ব্যালেন্স দেওয়া / কেটে নেওয়া — প্রতিবার অ্যাডমিনের 2FA কোড লাগে
+//   (ইউজারকে ম্যানুয়ালি টাকা দেওয়ার একই নিয়ম, routes/admin.js coins/add)।
+// • ব্লক/আনব্লক, পাসওয়ার্ড বদল — এজেন্টের সব খোলা সেশন সাথে সাথে বাতিল হয়।
+// শুধু super_admin (agents_manage permission, services/rbac.js SUPER_ADMIN_ONLY)।
+// ---------------------------------------------------------------------------
+
+const express = require('express');
+const rateLimit = require('express-rate-limit');
+const { isAdmin } = require('../middleware/auth');
+const rbac = require('../services/rbac');
+const { requireAdmin2FA } = require('../middleware/requireAdmin2FA');
+const { requireIntParam, requireAmount } = require('../middleware/validate');
+const { buildUrl } = require('../utils/publicUrl');
+const { alertSecurityEvent } = require('../services/telegramNotifications');
+const RedisRateLimitStore = require('../services/redisRateLimitStore');
+const { pool } = require('../db');
+const agents = require('../services/agents');
+
+const router = express.Router();
+router.use(isAdmin, require('../middleware/adminNavLocals').adminNavLocals);
+
+// টাকা নড়াচড়ার রুটে routes/admin.js-এর adminFinancialLimiter-এর একই সীমা ও একই কাউন্টার
+// (একই Redis prefix) — তাই ইউজার আর এজেন্টে ভাগ করে সীমা এড়ানো যায় না।
+const adminFinancialLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: (req) => req.t('admin_rate_limited_financial'),
+  store: new RedisRateLimitStore('rl:adminfinancial:')
+});
+
+const detailPath = (req) => `/admin/agents/${req.params.id}`;
+const agent2FA = (action) => requireAdmin2FA({ action, redirectTo: detailPath });
+
+async function logAdminAction(req, actionType, details) {
+  try {
+    await pool.query(
+      'INSERT INTO admin_logs (admin_id, admin_username, action_type, details, ip_address) VALUES ($1, $2, $3, $4, $5)',
+      [req.session.user.id, req.session.user.username, actionType, details, req.ip]
+    );
+  } catch (err) {
+    console.error('Admin Log Error:', err.message);
+  }
+}
+
+function flashAgentError(req, err, fallbackKey) {
+  if (err instanceof agents.AgentError) {
+    req.flash('error', req.t(err.code));
+  } else {
+    console.error('admin agents error:', err.message);
+    req.flash('error', req.t(fallbackKey || 'admin_something_went_wrong_x'));
+  }
+}
+
+const agentLink = (req, code) => buildUrl(req, `/ag/${code}`);
+
+router.get('/', rbac.requirePermission('agents_manage'), async (req, res) => {
+  try {
+    const list = await agents.listAgents();
+    res.render('admin/agents', {
+      title: req.t('agent_admin_title'),
+      agents: list.map((a) => ({ ...a, link: agentLink(req, a.link_code) }))
+    });
+  } catch (err) {
+    console.error('admin agents list error:', err.message);
+    res.render('admin/agents', { title: req.t('agent_admin_title'), agents: [], loadError: true });
+  }
+});
+
+router.post('/create', rbac.requirePermission('agents_manage'), async (req, res) => {
+  const { username, password, confirmPassword } = req.body || {};
+  if (String(password || '') !== String(confirmPassword || '')) {
+    req.flash('error', req.t('agent_err_password_mismatch'));
+    return res.redirect('/admin/agents');
+  }
+  try {
+    const agent = await agents.createAgent({ username, password, adminId: req.session.user.id });
+    await logAdminAction(req, 'AGENT_CREATE', `এজেন্ট তৈরি: ${agent.username} (#${agent.id})`);
+    req.flash('success', req.t('agent_created'));
+    return res.redirect(`/admin/agents/${agent.id}`);
+  } catch (err) {
+    flashAgentError(req, err);
+    return res.redirect('/admin/agents');
+  }
+});
+
+router.get('/:id', rbac.requirePermission('agents_manage'), requireIntParam('id', '/admin/agents'), async (req, res) => {
+  try {
+    const agent = await agents.getAgent(req.params.id);
+    if (!agent) {
+      req.flash('error', req.t('agent_err_not_found'));
+      return res.redirect('/admin/agents');
+    }
+    const [ledger, totals] = await Promise.all([
+      agents.getLedger(agent.id, { limit: 100 }),
+      agents.getTotals(agent.id)
+    ]);
+    return res.render('admin/agent-detail', {
+      title: req.t('agent_admin_title'),
+      agent: { ...agent, link: agentLink(req, agent.link_code) },
+      ledger,
+      totals
+    });
+  } catch (err) {
+    console.error('admin agent detail error:', err.message);
+    req.flash('error', req.t('admin_something_went_wrong_x'));
+    return res.redirect('/admin/agents');
+  }
+});
+
+router.post('/:id/credit', rbac.requirePermission('agents_manage'), adminFinancialLimiter, requireIntParam('id', '/admin/agents'),
+  requireAmount('amount', { max: 10_000_000 }), ...agent2FA('AGENT_CREDIT'), async (req, res) => {
+    const amount = req.body.amount;
+    const note = String(req.body.note || '').trim().slice(0, 200);
+    try {
+      const after = await agents.creditAgent(req.params.id, amount, { adminId: req.session.user.id, note });
+      await logAdminAction(req, 'AGENT_CREDIT', `এজেন্ট #${req.params.id}-কে ${amount} টাকা দেওয়া হয়েছে (নতুন ব্যালেন্স ${after})${note ? ' — ' + note : ''}`);
+      alertSecurityEvent(req, { icon: '💰', title: 'অ্যাডমিন এজেন্টকে ব্যালেন্স দিয়েছেন', fields: [['এজেন্ট', `#${req.params.id}`], ['পরিমাণ', `৳${amount}`], ['নোট', note]] });
+      req.flash('success', req.t('agent_credit_done'));
+    } catch (err) {
+      flashAgentError(req, err);
+    }
+    res.redirect(detailPath(req));
+  });
+
+router.post('/:id/debit', rbac.requirePermission('agents_manage'), adminFinancialLimiter, requireIntParam('id', '/admin/agents'),
+  requireAmount('amount', { max: 10_000_000 }), ...agent2FA('AGENT_DEBIT'), async (req, res) => {
+    const amount = req.body.amount;
+    const note = String(req.body.note || '').trim().slice(0, 200);
+    try {
+      const after = await agents.debitAgent(req.params.id, amount, { adminId: req.session.user.id, note });
+      await logAdminAction(req, 'AGENT_DEBIT', `এজেন্ট #${req.params.id} থেকে ${amount} টাকা কেটে নেওয়া হয়েছে (নতুন ব্যালেন্স ${after})${note ? ' — ' + note : ''}`);
+      alertSecurityEvent(req, { icon: '💸', title: 'অ্যাডমিন এজেন্টের ব্যালেন্স কেটে নিয়েছেন', fields: [['এজেন্ট', `#${req.params.id}`], ['পরিমাণ', `৳${amount}`], ['নোট', note]] });
+      req.flash('success', req.t('agent_debit_done'));
+    } catch (err) {
+      flashAgentError(req, err);
+    }
+    res.redirect(detailPath(req));
+  });
+
+router.post('/:id/block', rbac.requirePermission('agents_manage'), requireIntParam('id', '/admin/agents'), async (req, res) => {
+  const blocked = req.body && req.body.blocked === '1';
+  try {
+    await agents.setBlocked(req.params.id, blocked);
+    await logAdminAction(req, blocked ? 'AGENT_BLOCK' : 'AGENT_UNBLOCK', `এজেন্ট #${req.params.id} ${blocked ? 'ব্লক' : 'আনব্লক'}`);
+    req.flash('success', req.t(blocked ? 'agent_blocked_done' : 'agent_unblocked_done'));
+  } catch (err) {
+    flashAgentError(req, err);
+  }
+  res.redirect(detailPath(req));
+});
+
+router.post('/:id/password', rbac.requirePermission('agents_manage'), requireIntParam('id', '/admin/agents'), async (req, res) => {
+  const { password, confirmPassword } = req.body || {};
+  if (String(password || '') !== String(confirmPassword || '')) {
+    req.flash('error', req.t('agent_err_password_mismatch'));
+    return res.redirect(detailPath(req));
+  }
+  try {
+    await agents.setPassword(req.params.id, password);
+    await logAdminAction(req, 'AGENT_PASSWORD', `এজেন্ট #${req.params.id}-এর পাসওয়ার্ড বদলানো হয়েছে`);
+    req.flash('success', req.t('agent_password_done'));
+  } catch (err) {
+    flashAgentError(req, err);
+  }
+  return res.redirect(detailPath(req));
+});
+
+module.exports = router;

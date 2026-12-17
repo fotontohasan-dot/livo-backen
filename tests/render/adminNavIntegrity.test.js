@@ -189,7 +189,7 @@ describe('মেনু/ট্যাবের permission রুটের requireP
   const MOUNTS = [
     ['routes/admin.js', '/admin'], ['routes/adminHealthFix.js', '/admin'], ['routes/adminGames.js', '/admin/games'],
     ['routes/adminTickets.js', '/admin/tickets'], ['routes/adminTelegram.js', '/admin/telegram'],
-    ['routes/adminLeaderboard.js', '/admin/leaderboard'], ['routes/payment.js', '/payment']
+    ['routes/adminLeaderboard.js', '/admin/leaderboard'], ['routes/adminAgents.js', '/admin/agents'], ['routes/payment.js', '/payment']
   ];
   const routePerm = {};
   for (const [file, base] of MOUNTS) {

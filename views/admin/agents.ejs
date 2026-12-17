@@ -1,0 +1,57 @@
+<%#
+  views/admin/agents.ejs — এজেন্ট তালিকা + নতুন এজেন্ট তৈরি (routes/adminAgents.js)
+-%>
+<%- include('./partials/admin-layout', { pageId: 'agents', part: 'open', title: t('agent_admin_title'), active: 'agents', pageHeader: { phTitle: t('agent_admin_title'), phSubtitle: t('agent_admin_sub') } }) %>
+
+  <% if (locals.loadError) { %><%- include('./partials/load-error') %><% } %>
+
+  <div class="ui-card ui-card--pad u-mb-4">
+    <div class="ui-card__head"><span><i class="fas fa-user-plus" aria-hidden="true"></i> <%= t('agent_create_heading') %></span></div>
+    <form method="POST" action="/admin/agents/create" class="u-stack u-stack--sm" autocomplete="off">
+      <div class="ui-field">
+        <label class="ui-label" for="agUser"><%= t('agent_col_username') %></label>
+        <input id="agUser" class="ui-input" type="text" name="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_.]{3,20}" autocapitalize="none" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="ui-field">
+        <label class="ui-label" for="agPass"><%= t('agent_col_password') %></label>
+        <input id="agPass" class="ui-input" type="password" name="password" required minlength="10" autocomplete="new-password">
+      </div>
+      <div class="ui-field">
+        <label class="ui-label" for="agPass2"><%= t('agent_col_password_confirm') %></label>
+        <input id="agPass2" class="ui-input" type="password" name="confirmPassword" required minlength="10" autocomplete="new-password">
+      </div>
+      <button type="submit" class="ui-btn ui-btn--primary"><i class="fas fa-plus" aria-hidden="true"></i> <%= t('agent_create_btn') %></button>
+    </form>
+  </div>
+
+  <div class="ui-card">
+    <div class="ui-card__head"><%= t('agent_list_heading') %></div>
+    <div class="ui-table-scroll">
+      <table class="ui-table ui-table--cards">
+        <thead><tr>
+          <th><%= t('agent_col_username') %></th>
+          <th><%= t('agent_col_balance') %></th>
+          <th><%= t('agent_col_status') %></th>
+          <th><%= t('agent_col_link') %></th>
+          <th><%= t('agent_col_created') %></th>
+          <th></th>
+        </tr></thead>
+        <tbody>
+          <% if (agents.length) { agents.forEach(function (a) { %>
+            <tr>
+              <td class="u-strong"><%= a.username %></td>
+              <td class="u-num">৳<%= Number(a.balance).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %></td>
+              <td><% if (a.is_blocked) { %><span class="ui-badge ui-badge--danger"><%= t('agent_status_blocked') %></span><% } else { %><span class="ui-badge ui-badge--success"><%= t('agent_status_active') %></span><% } %></td>
+              <td class="u-mono u-break u-small"><%= a.link %></td>
+              <td class="u-small"><%= new Date(a.created_at).toLocaleDateString(locals.lang === 'en' ? 'en-GB' : 'bn-BD') %></td>
+              <td><a class="ui-btn ui-btn--sm ui-btn--soft-brand" href="/admin/agents/<%= a.id %>"><%= t('agent_open_btn') %></a></td>
+            </tr>
+          <% }) } else { %>
+            <tr><td colspan="6"><div class="ui-empty"><%= t('agent_list_empty') %></div></td></tr>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+<%- include('./partials/admin-layout', { part: 'close' }) %>
