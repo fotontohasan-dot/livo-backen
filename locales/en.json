@@ -4951,5 +4951,8 @@
   "agent_copy_btn": "Copy",
   "agent_copied": "Copied",
   "agent_col_user_id": "ID",
-  "agent_col_last_login": "Last login"
+  "agent_col_last_login": "Last login",
+  "agent_nav_statement": "Account statement",
+  "agent_col_from_to": "From → To",
+  "agent_upline_admin": "Admin"
 }

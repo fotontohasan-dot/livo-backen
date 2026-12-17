@@ -1,4 +1,4 @@
-// এজেন্ট সিস্টেম — ধাপ ১: অ্যাডমিন এজেন্ট তৈরি করে, ব্যালেন্স দেয়/কাটে (2FA),
+// এজেন্ট সিস্টেম — ধাপ ১: অ্যাডমিন এজেন্ট তৈরি করে, ব্যালেন্স দেয় (শুধু পরিমাণ)/কাটে (2FA),
 // এজেন্ট শুধু নিজের লিংকে লগইন করতে পারে, ব্লক/পাসওয়ার্ড বদলে পুরনো সেশন বাতিল হয়।
 jest.mock('../../services/telegramNotify', () => ({
   notifyTelegram: jest.fn().mockResolvedValue({ sent: true })
@@ -111,13 +111,8 @@ describe('অ্যাডমিন: এজেন্টকে ব্যালে�
     return admin.agent.post(`/admin/agents/${ag.id}/${path}`).type('form').send({ _csrf: token, ...body });
   };
 
-  test('2FA কোড ছাড়া ব্যালেন্স দেওয়া যায় না', async () => {
+  test('দেওয়া: শুধু পরিমাণ দিলেই যায় (2FA/নোট লাগে না — মালিকের সিদ্ধান্ত); লেজারে সারি, balance_after মেলে', async () => {
     await post('credit', { amount: '500' });
-    expect(Number((await agentRow(ag.id)).balance)).toBe(0);
-  });
-
-  test('2FA দিয়ে দেওয়া যায়; লেজারে সারি, balance_after মেলে', async () => {
-    await post('credit', { amount: '500', note: 'প্রথম', twofa_code: await admin2faCode(admin.id) });
     expect(Number((await agentRow(ag.id)).balance)).toBe(500);
     const l = (await pool.query('SELECT * FROM agent_ledger WHERE agent_id = $1 ORDER BY id', [ag.id])).rows;
     expect(l).toHaveLength(1);
@@ -125,6 +120,20 @@ describe('অ্যাডমিন: এজেন্টকে ব্যালে�
     expect(Number(l[0].amount)).toBe(500);
     expect(Number(l[0].balance_after)).toBe(500);
     expect(l[0].admin_id).toBe(admin.id);
+    const log = (await pool.query("SELECT COUNT(*)::int AS n FROM admin_logs WHERE action_type = 'AGENT_CREDIT' AND admin_id = $1", [admin.id])).rows[0].n;
+    expect(log).toBe(1); // অডিট লগ থাকছে
+  });
+
+  test('এজেন্ট পেজ: ডেস্কটপ মোড; দেওয়ার ফর্মে শুধু পরিমাণ, কাটার ফর্মে 2FA', async () => {
+    const page = await admin.agent.get(`/admin/agents/${ag.id}`);
+    expect(page.text).toContain('content="width=1280');
+    const credit = page.text.slice(page.text.indexOf(`/admin/agents/${ag.id}/credit`), page.text.indexOf('</form>', page.text.indexOf(`/admin/agents/${ag.id}/credit`)));
+    expect(credit).toContain('name="amount"');
+    expect(credit).not.toContain('twofa_code');
+    expect(credit).not.toContain('name="note"');
+    const debit = page.text.slice(page.text.indexOf(`/admin/agents/${ag.id}/debit`));
+    expect(debit.slice(0, debit.indexOf('</form>'))).toContain('twofa_code');
+    expect(page.text).toContain('ag-statement');
   });
 
   test('ব্যালেন্সের বেশি কাটতে চাইলে কিছুই কাটে না', async () => {

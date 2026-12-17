@@ -4951,5 +4951,8 @@
   "agent_copy_btn": "কপি",
   "agent_copied": "কপি হয়েছে",
   "agent_col_user_id": "আইডি",
-  "agent_col_last_login": "শেষ লগইন"
+  "agent_col_last_login": "শেষ লগইন",
+  "agent_nav_statement": "অ্যাকাউন্ট স্টেটমেন্ট",
+  "agent_col_from_to": "থেকে → কাকে",
+  "agent_upline_admin": "অ্যাডমিন"
 }
