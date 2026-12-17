@@ -4,7 +4,7 @@
 //
 //   chat/…, support-reports/…   logged-in users only (payment proofs, KYC documents);
 //                               never cached by shared caches
-//   popups/…, games/…, tickets/… public, cached for a year (keys never change content)
+//   popups/…, games/…, tickets/…, providers/… public, cached for a year (keys never change content)
 //
 // Range requests pass through, so videos seek/play on iOS Safari (needs 206).
 // Only keys matching mediaStore's strict pattern are fetched — nothing user-supplied
