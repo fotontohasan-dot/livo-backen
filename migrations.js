@@ -3211,6 +3211,17 @@ async function applyMigrations(pool) {
     await pool.query('CREATE INDEX IF NOT EXISTS agent_ledger_agent_idx ON agent_ledger (agent_id, created_at DESC)');
     console.log('✅ agents ready');
 
+    // এজেন্ট-ইউজার: users.agent_id (NULL = সাধারণ ইউজার)। এজেন্টের সব ইউজারের লগইন লিংক
+    // /p/<user_link_code> — এজেন্টের নিজের লিংক (/ag/...) থেকে আলাদা, যাতে ইউজার এজেন্টের লগইন পেজ না পায়।
+    await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS agent_id INTEGER REFERENCES agents(id) ON DELETE RESTRICT');
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_users_agent_id ON users (agent_id) WHERE agent_id IS NOT NULL');
+    await pool.query('ALTER TABLE agents ADD COLUMN IF NOT EXISTS user_link_code TEXT');
+    await pool.query(`UPDATE agents SET user_link_code = substr(md5(random()::text || id::text || clock_timestamp()::text), 1, 10)
+                       WHERE user_link_code IS NULL`);
+    await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS agents_user_link_code_uq ON agents (user_link_code)');
+    await pool.query('ALTER TABLE agents ALTER COLUMN user_link_code SET NOT NULL');
+    console.log('✅ agent users ready');
+
   } catch (err) {
     // PHASE 2 fix: আগে error গিলে ফেলা হত, ফলে caller (server.js) migration
     // ব্যর্থ হওয়ার পরেও "migration done" ছাপত এবং broken schema নিয়ে listen করত।

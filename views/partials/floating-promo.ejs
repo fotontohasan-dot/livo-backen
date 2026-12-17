@@ -1,3 +1,5 @@
+<%# এজেন্ট-ইউজারের জন্য প্রোমো/রিওয়ার্ড নেই (middleware/agentUserGuard.js) -%>
+<% if (!locals.isAgentUser) { -%>
 <!-- ভাসমান প্রোমো + প্যানেল + দৈনিক রিওয়ার্ড (গ্লাস মডাল) -->
 <%
   // এই ৪টা পপআপ ইমেজ /public/images/popups/-এ রাখা আছে (PNG + সমনামের .webp জোড়া,
@@ -159,3 +161,5 @@
 <script src="/js/vendor/confetti.browser.js"></script>
 <script type="application/json" id="partials-floating-promoConfig"><%- jsonScriptSafe({ images: [popupImg1, popupImg2, popupImg3, popupImg4], popup: (typeof locals.promoPopup !== 'undefined' && locals.promoPopup) ? locals.promoPopup : null }) %></script>
 <script src="/js/views/partials-floating-promo.js"></script>
+
+<% } -%>

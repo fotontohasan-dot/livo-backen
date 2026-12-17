@@ -1,0 +1,68 @@
+<%#
+  views/agent/account.ejs — এজেন্ট-ইউজারের প্রোফাইল (/profile; middleware/agentUserGuard.js)।
+  শুধু: ব্যালেন্স, বাজির ইতিহাস, লাভ-লস, এজেন্টের দেওয়া/নেওয়া, লগআউট। আর কিছু নেই।
+-%>
+<%
+  const money = (n) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const dt = (d) => new Date(d).toLocaleString(locals.lang === 'en' ? 'en-GB' : 'bn-BD');
+-%>
+<%- include('../partials/head') %>
+<%- include('../partials/navbar') %>
+<style nonce="<%= cspNonce %>">
+  .agu-wrap { padding: 16px; padding-bottom: 110px; max-width: 640px; margin: 0 auto; }
+  .agu-card { background: var(--bg-card, rgba(255,255,255,0.04)); border: 1px solid var(--border-color, rgba(255,255,255,0.08)); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  .agu-name { font-size: 18px; font-weight: 700; color: var(--text-main); }
+  .agu-label { font-size: 12px; color: var(--text-muted); }
+  .agu-bal { font-size: 28px; font-weight: 800; color: var(--text-main); margin-top: 4px; }
+  .agu-row { display: flex; gap: 10px; }
+  .agu-row > .agu-card { flex: 1; }
+  .agu-num { font-size: 16px; font-weight: 700; margin-top: 4px; }
+  .agu-in { color: #10b981; }
+  .agu-out { color: #ef4444; }
+  .agu-links { display: grid; gap: 10px; }
+  .agu-link { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-radius: 12px; background: var(--bg-card, rgba(255,255,255,0.04)); border: 1px solid var(--border-color, rgba(255,255,255,0.08)); color: var(--text-main); text-decoration: none; font-weight: 600; }
+  .agu-link i { width: 20px; text-align: center; color: var(--primary, #14b8a6); }
+  .agu-h { font-size: 15px; font-weight: 700; color: var(--text-main); margin: 18px 0 10px; }
+  .agu-tx { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border-color, rgba(255,255,255,0.08)); }
+  .agu-tx:last-child { border-bottom: 0; }
+  .agu-empty { text-align: center; color: var(--text-muted); padding: 18px 0; }
+  .agu-logout { width: 100%; margin-top: 16px; padding: 12px; border-radius: 12px; border: 1px solid var(--border-color, rgba(255,255,255,0.12)); background: transparent; color: var(--text-main); font-weight: 600; }
+</style>
+<div class="agu-wrap">
+  <div class="agu-card">
+    <div class="agu-name"><i class="fas fa-user-circle"></i> <%= me.username %></div>
+    <div class="agu-label"><%= t('agent_col_balance') %></div>
+    <div class="agu-bal">৳<%= money(me.coins) %></div>
+  </div>
+
+  <div class="agu-row">
+    <div class="agu-card"><div class="agu-label"><%= t('agent_user_got') %></div><div class="agu-num agu-in">+<%= money(totals.given) %></div></div>
+    <div class="agu-card"><div class="agu-label"><%= t('agent_user_gave_back') %></div><div class="agu-num agu-out">−<%= money(totals.taken) %></div></div>
+  </div>
+
+  <div class="agu-links">
+    <a class="agu-link" href="/profile/history"><i class="fas fa-clipboard-list"></i> <%= t('pf2_bet_history') %></a>
+    <a class="agu-link" href="/profile/stats"><i class="fas fa-shuffle"></i> <%= t('pf2_profit_loss') %></a>
+  </div>
+
+  <div class="agu-h"><%= t('agent_user_tx_heading') %></div>
+  <div class="agu-card">
+    <% if (tx.length) { tx.forEach(function (x) { const inFlow = x.type === 'agent_credit'; %>
+      <div class="agu-tx">
+        <div>
+          <div><%= inFlow ? t('agent_user_got') : t('agent_user_gave_back') %></div>
+          <div class="agu-label"><%= dt(x.created_at) %></div>
+        </div>
+        <div class="agu-num <%= inFlow ? 'agu-in' : 'agu-out' %>"><%= inFlow ? '+' : '−' %><%= money(Math.abs(x.amount)) %></div>
+      </div>
+    <% }) } else { %>
+      <div class="agu-empty"><%= t('agent_ledger_empty') %></div>
+    <% } %>
+  </div>
+
+  <form method="POST" action="/logout">
+    <button type="submit" class="agu-logout"><i class="fas fa-right-from-bracket"></i> <%= t('agent_logout_btn') %></button>
+  </form>
+</div>
+<%- include('../partials/bottom-nav') %>
+</body></html>

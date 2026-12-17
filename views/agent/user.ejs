@@ -1,0 +1,96 @@
+<%#
+  views/agent/user.ejs — এজেন্টের একজন ইউজার (/ag/<code>/users/<id>)।
+  ব্যালেন্স দেওয়া/নেওয়া, ব্লক, পাসওয়ার্ড, বাজির ইতিহাস ও লাভ-লস, এজেন্টের দেওয়া-নেওয়ার রেকর্ড।
+-%>
+<%
+  const money = (n) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmt = (n) => '৳' + money(n);
+  const dt = (d) => new Date(d).toLocaleString(locals.lang === 'en' ? 'en-GB' : 'bn-BD');
+  const tabLabel = { all: t('bh_tab_all'), slots: t('bh_tab_slots'), live: t('bh_tab_live'), poker: t('bh_tab_poker'), sports: t('bh_tab_sports'), fishing: t('bh_tab_fishing'), lottery: t('bh_tab_lottery') };
+  const stLabel = { won: t('agent_bet_won'), lost: t('agent_bet_lost'), pending: t('agent_bet_pending'), void: t('bh_status_void') };
+  const s = h.byTab.all;
+-%>
+<%- include('../admin/partials/auth-shell', { part: 'open', authTitle: t('agent_panel_title'), authIcon: 'fa-user',
+      authHeading: u.username, authText: t('agent_user_page_sub'), authWide: true }) %>
+
+      <%- include('partials-flash') %>
+      <p><a class="ui-btn ui-btn--sm ui-btn--ghost" href="/ag/<%= code %>/panel"><i class="fas fa-arrow-left" aria-hidden="true"></i> <%= t('agent_back_to_panel') %></a></p>
+
+      <div class="u-stack u-stack--sm">
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('agent_col_balance') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= fmt(u.coins) %></div></div>
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('agent_my_balance') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= fmt(agent.balance) %></div></div>
+        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('bh_bet_amount') %> · <%= t('bh_pnl') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= money(s.stake) %> · <span class="<%= s.pnl >= 0 ? 'u-success' : 'u-danger' %>"><%= s.pnl >= 0 ? '+' : '−' %><%= money(Math.abs(s.pnl)) %></span></div></div>
+      </div>
+
+      <div class="ui-card ui-card--pad u-mt-5">
+        <div class="ui-card__head"><span><i class="fas fa-plus" aria-hidden="true"></i> <%= t('agent_user_credit_heading') %></span></div>
+        <form method="POST" action="/ag/<%= code %>/users/<%= u.id %>/credit" class="u-stack u-stack--sm" data-confirm="<%= t('agent_user_credit_confirm') %>">
+          <input class="ui-input" type="number" name="amount" min="1" step="1" required placeholder="<%= t('agent_col_amount') %>" aria-label="<%= t('agent_col_amount') %>">
+          <button type="submit" class="ui-btn ui-btn--success ui-btn--block"><%= t('agent_credit_btn') %></button>
+        </form>
+      </div>
+      <div class="ui-card ui-card--pad u-mt-5">
+        <div class="ui-card__head"><span><i class="fas fa-minus" aria-hidden="true"></i> <%= t('agent_user_debit_heading') %></span></div>
+        <form method="POST" action="/ag/<%= code %>/users/<%= u.id %>/debit" class="u-stack u-stack--sm" data-confirm="<%= t('agent_user_debit_confirm') %>" data-confirm-danger>
+          <input class="ui-input" type="number" name="amount" min="1" step="1" required placeholder="<%= t('agent_col_amount') %>" aria-label="<%= t('agent_col_amount') %>">
+          <button type="submit" class="ui-btn ui-btn--danger ui-btn--block"><%= t('agent_debit_btn') %></button>
+        </form>
+      </div>
+
+      <div class="ui-card ui-card--pad u-mt-5">
+        <div class="ui-card__head"><span><i class="fas fa-key" aria-hidden="true"></i> <%= t('agent_password_heading') %></span></div>
+        <form method="POST" action="/ag/<%= code %>/users/<%= u.id %>/password" class="u-stack u-stack--sm" autocomplete="off">
+          <input class="ui-input" type="password" name="password" required minlength="10" autocomplete="new-password" placeholder="<%= t('agent_col_password') %>" aria-label="<%= t('agent_col_password') %>">
+          <input class="ui-input" type="password" name="confirmPassword" required minlength="10" autocomplete="new-password" placeholder="<%= t('agent_col_password_confirm') %>" aria-label="<%= t('agent_col_password_confirm') %>">
+          <button type="submit" class="ui-btn ui-btn--secondary ui-btn--block"><%= t('agent_password_btn') %></button>
+        </form>
+      </div>
+
+      <form method="POST" action="/ag/<%= code %>/users/<%= u.id %>/block" class="u-mt-5" data-confirm="<%= u.is_banned ? t('agent_user_unblock_confirm') : t('agent_user_block_confirm') %>"<% if (!u.is_banned) { %> data-confirm-danger<% } %>>
+        <input type="hidden" name="blocked" value="<%= u.is_banned ? '0' : '1' %>">
+        <% if (u.is_banned) { %>
+          <button type="submit" class="ui-btn ui-btn--success ui-btn--block"><%= t('agent_unblock_btn') %></button>
+        <% } else { %>
+          <button type="submit" class="ui-btn ui-btn--danger ui-btn--block"><%= t('agent_block_btn') %></button>
+        <% } %>
+      </form>
+
+      <div class="ui-card__head u-mt-5"><span><%= t('agent_user_bets_heading') %></span></div>
+      <div class="ui-table-scroll">
+        <table class="ui-table ui-table--cards">
+          <thead><tr><th><%= t('agent_col_date') %></th><th><%= t('agent_col_type') %></th><th><%= t('bh_bet_amount') %></th><th><%= t('bh_win') %></th><th><%= t('agent_col_status') %></th></tr></thead>
+          <tbody>
+            <% if (h.items.length) { h.items.forEach(function (b) { %>
+              <tr>
+                <td class="u-small"><%= dt(b.at) %></td>
+                <td><%= tabLabel[b.tab] || b.tab %><% if (b.title) { %> · <%= b.title %><% } %></td>
+                <td class="u-num"><%= money(b.stake) %></td>
+                <td class="u-num"><%= money(b.win) %></td>
+                <td><%= stLabel[b.status] || b.status %></td>
+              </tr>
+            <% }) } else { %>
+              <tr><td colspan="5"><div class="ui-empty"><%= t('bh_no_data') %></div></td></tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="ui-card__head u-mt-5"><span><%= t('agent_user_tx_heading') %></span></div>
+      <div class="ui-table-scroll">
+        <table class="ui-table ui-table--cards">
+          <thead><tr><th><%= t('agent_col_date') %></th><th><%= t('agent_col_type') %></th><th><%= t('agent_col_amount') %></th></tr></thead>
+          <tbody>
+            <% if (tx.length) { tx.forEach(function (x) { const inFlow = x.type === 'agent_credit'; %>
+              <tr>
+                <td class="u-small"><%= dt(x.created_at) %></td>
+                <td><%= inFlow ? t('agent_kind_user_credit') : t('agent_kind_user_debit') %></td>
+                <td class="u-num <%= inFlow ? 'u-success' : 'u-danger' %>"><%= inFlow ? '+' : '−' %><%= money(Math.abs(x.amount)) %></td>
+              </tr>
+            <% }) } else { %>
+              <tr><td colspan="3"><div class="ui-empty"><%= t('agent_ledger_empty') %></div></td></tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+
+<%- include('../admin/partials/auth-shell', { part: 'close' }) %>

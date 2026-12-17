@@ -1,9 +1,52 @@
 <%#
-  views/admin/agents.ejs — এজেন্ট তালিকা + নতুন এজেন্ট তৈরি (routes/adminAgents.js)
+  views/admin/agents.ejs — এজেন্ট ড্যাশবোর্ড (routes/adminAgents.js, services/agentReports.js)
+  সময়সীমা ফিল্টার → মোট হিসাব → সাধারণ/এজেন্ট লাভ-লস ভাগ → নতুন এজেন্ট → এজেন্ট-প্রতি টেবিল।
+-%>
+<%
+  const money = (v) => Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmt = (v) => '৳' + money(v);
+  const signed = (v) => (Number(v) >= 0 ? '+' : '−') + money(Math.abs(Number(v || 0)));
+  const tone = (v) => (Number(v) >= 0 ? 'u-success' : 'u-danger');
+  const T = overview.totals || {};
+  const S = overview.split;
 -%>
 <%- include('./partials/admin-layout', { pageId: 'agents', part: 'open', title: t('agent_admin_title'), active: 'agents', pageHeader: { phTitle: t('agent_admin_title'), phSubtitle: t('agent_admin_sub') } }) %>
 
   <% if (locals.loadError) { %><%- include('./partials/load-error') %><% } %>
+
+  <form method="GET" action="/admin/agents" class="ui-card ui-card--pad u-mb-4 u-row u-row--wrap">
+    <label class="ui-label" for="agFrom"><%= t('agent_range_from') %></label>
+    <input id="agFrom" class="ui-input" type="date" name="from" value="<%= range.from %>" max="<%= range.today %>">
+    <label class="ui-label" for="agTo"><%= t('agent_range_to') %></label>
+    <input id="agTo" class="ui-input" type="date" name="to" value="<%= range.to %>" max="<%= range.today %>">
+    <button type="submit" class="ui-btn ui-btn--secondary"><i class="fas fa-filter" aria-hidden="true"></i> <%= t('agent_range_apply') %></button>
+  </form>
+
+  <div class="u-grid u-grid--kpi u-mb-4">
+    <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('agent_kpi_agents_users') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= T.agents || 0 %> · <%= T.usersCount || 0 %></div></div>
+    <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('agent_kpi_active_users') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= T.activeUsers || 0 %></div></div>
+    <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('agent_kpi_agents_balance') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= fmt(T.agentsBalance) %></div></div>
+    <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('agent_users_balance') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= fmt(T.usersBalance) %></div></div>
+    <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('agent_total_from_admin') %> / <%= t('agent_total_to_admin') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= money(T.fromAdmin) %> / <%= money(T.toAdmin) %></div></div>
+    <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('agent_col_given') %> / <%= t('agent_col_taken') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= money(T.given) %> / <%= money(T.taken) %></div></div>
+  </div>
+
+  <% if (S) { %>
+  <div class="ui-card u-mb-4">
+    <div class="ui-card__head"><span><i class="fas fa-scale-balanced" aria-hidden="true"></i> <%= t('agent_pl_split_heading') %></span></div>
+    <div class="ui-table-scroll">
+      <table class="ui-table ui-table--cards">
+        <thead><tr><th><%= t('agent_col_group') %></th><th><%= t('bh_bet_amount') %></th><th><%= t('agent_col_paidout') %></th><th><%= t('agent_col_house_pl') %></th></tr></thead>
+        <tbody>
+          <tr><td><%= t('agent_group_normal') %></td><td class="u-num"><%= money(S.normalUsers.staked) %></td><td class="u-num"><%= money(S.normalUsers.paidout) %></td><td class="u-num <%= tone(S.normalUsers.profit) %>"><%= signed(S.normalUsers.profit) %></td></tr>
+          <tr><td><%= t('agent_group_agent') %></td><td class="u-num"><%= money(S.agentUsers.staked) %></td><td class="u-num"><%= money(S.agentUsers.paidout) %></td><td class="u-num <%= tone(S.agentUsers.profit) %>"><%= signed(S.agentUsers.profit) %></td></tr>
+          <tr><td class="u-strong"><%= t('agent_group_all') %></td><td class="u-num u-strong"><%= money(S.all.staked) %></td><td class="u-num u-strong"><%= money(S.all.paidout) %></td><td class="u-num u-strong <%= tone(S.all.profit) %>"><%= signed(S.all.profit) %></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="u-small"><%= t('agent_pl_split_hint') %></p>
+  </div>
+  <% } %>
 
   <div class="ui-card ui-card--pad u-mb-4">
     <div class="ui-card__head"><span><i class="fas fa-user-plus" aria-hidden="true"></i> <%= t('agent_create_heading') %></span></div>
@@ -25,33 +68,42 @@
   </div>
 
   <div class="ui-card">
-    <div class="ui-card__head"><%= t('agent_list_heading') %></div>
+    <div class="ui-card__head"><span><%= t('agent_list_heading') %></span></div>
     <div class="ui-table-scroll">
       <table class="ui-table ui-table--cards">
         <thead><tr>
           <th><%= t('agent_col_username') %></th>
-          <th><%= t('agent_col_balance') %></th>
           <th><%= t('agent_col_status') %></th>
+          <th><%= t('agent_col_users') %></th>
+          <th><%= t('agent_col_balance') %></th>
+          <th><%= t('agent_users_balance') %></th>
+          <th><%= t('agent_col_given') %> / <%= t('agent_col_taken') %></th>
+          <th><%= t('bh_bet_amount') %></th>
+          <th><%= t('agent_col_house_pl') %></th>
           <th><%= t('agent_col_link') %></th>
-          <th><%= t('agent_col_created') %></th>
           <th></th>
         </tr></thead>
         <tbody>
-          <% if (agents.length) { agents.forEach(function (a) { %>
+          <% if (overview.rows.length) { overview.rows.forEach(function (a) { %>
             <tr>
               <td class="u-strong"><%= a.username %></td>
-              <td class="u-num">৳<%= Number(a.balance).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %></td>
-              <td><% if (a.is_blocked) { %><span class="ui-badge ui-badge--danger"><%= t('agent_status_blocked') %></span><% } else { %><span class="ui-badge ui-badge--success"><%= t('agent_status_active') %></span><% } %></td>
+              <td><% if (a.isBlocked) { %><span class="ui-badge ui-badge--danger"><%= t('agent_status_blocked') %></span><% } else { %><span class="ui-badge ui-badge--success"><%= t('agent_status_active') %></span><% } %></td>
+              <td class="u-num"><%= a.activeUsers %> / <%= a.usersCount %></td>
+              <td class="u-num"><%= fmt(a.balance) %></td>
+              <td class="u-num"><%= fmt(a.usersBalance) %></td>
+              <td class="u-num"><%= money(a.given) %> / <%= money(a.taken) %></td>
+              <td class="u-num"><%= money(a.staked) %></td>
+              <td class="u-num <%= tone(a.profit) %>"><%= signed(a.profit) %></td>
               <td class="u-mono u-break u-small"><%= a.link %></td>
-              <td class="u-small"><%= new Date(a.created_at).toLocaleDateString(locals.lang === 'en' ? 'en-GB' : 'bn-BD') %></td>
               <td><a class="ui-btn ui-btn--sm ui-btn--soft-brand" href="/admin/agents/<%= a.id %>"><%= t('agent_open_btn') %></a></td>
             </tr>
           <% }) } else { %>
-            <tr><td colspan="6"><div class="ui-empty"><%= t('agent_list_empty') %></div></td></tr>
+            <tr><td colspan="10"><div class="ui-empty"><%= t('agent_list_empty') %></div></td></tr>
           <% } %>
         </tbody>
       </table>
     </div>
+    <p class="u-small"><%= t('agent_table_hint') %></p>
   </div>
 
 <%- include('./partials/admin-layout', { part: 'close' }) %>

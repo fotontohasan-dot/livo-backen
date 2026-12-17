@@ -216,6 +216,8 @@ async function addTurnover(a, b, c, d, e) {
 
   if (!['sports', 'casino'].includes(category)) return { counted: 0 };
   if (!Number.isFinite(stake) || stake <= 0) return { counted: 0 };
+  // এজেন্ট-ইউজারের খেলা টার্নওভারে গোনা হয় না (services/agents.js)
+  if (await require('./agents').isAgentUser(userId, client)) return { counted: 0, reason: 'agent_user' };
 
   const kind = opts.kind || 'bet';
   if (['void', 'cancelled', 'canceled', 'refund', 'refunded'].includes(kind)) return { counted: 0, reason: kind };

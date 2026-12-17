@@ -129,6 +129,8 @@ queue.registerHandler('casino_bet_effects', async (payload, job) => {
 async function runProviderWalletEffects(payload, job) {
   const { kind, userId, gameId, amount, provider, providerTxId } = payload;
   if (!userId || !Number.isFinite(Number(amount))) return;
+  // এজেন্ট-ইউজারের খেলা টার্নওভার, ক্যাশব্যাক, VIP, কমিশন, মিশন, পয়েন্ট, স্ট্রিক, ব্যাজ — কোথাও গোনা হয় না
+  if (await require('./agents').isAgentUser(userId)) return;
   const amt = Number(amount);
   const ref = providerTxId ? `pwe:${kind}:${provider || 'p'}:${providerTxId}` : `job:${job && job.id}`;
   if (!providerTxId && !(job && job.id)) throw new Error('provider_wallet_effects: ref বানানো গেল না (tx id ও job id নেই)');
@@ -181,6 +183,8 @@ async function runProviderWalletEffects(payload, job) {
 async function runSportsBetEffects(payload) {
   const { betId, userId, risk } = payload;
   if (!betId || !userId || !Number.isFinite(Number(risk))) throw new Error('sports_bet_effects: betId/userId/risk নেই');
+  // এজেন্ট-ইউজারের বাজি দৈনিক টার্নওভার, কমিশন, ক্যাশব্যাক, VIP, মিশন, পয়েন্ট, ব্যাজে গোনা হয় না
+  if (await require('./agents').isAgentUser(userId)) return;
   const amt = Number(risk);
   const ref = `bet:${betId}`;
   const { once } = require('./effectOnce');
@@ -235,4 +239,4 @@ queue.registerHandler('ticket_issue', async (payload) => {
 });
 
 // require করলেই উপরের registerHandler কলগুলো চলে। runSportsBetEffects: কিউ worker না থাকলে ইনলাইনে চালাতে।
-module.exports = { runSportsBetEffects };
+module.exports = { runSportsBetEffects, runProviderWalletEffects };
