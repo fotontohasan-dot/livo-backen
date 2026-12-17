@@ -3176,6 +3176,41 @@ async function applyMigrations(pool) {
       );`);
     console.log('✅ vip_scratch_cards ready');
 
+    // ==================== এজেন্ট সিস্টেম (services/agents.js) ====================
+    // এজেন্ট আলাদা টেবিলে — users-এ নয়, তাই এজেন্টের লগইন মূল সাইটে কাজ করে না।
+    // link_code: এজেন্টের নিজের লিংক (/ag/<code>); শুধু সেই লিংকেই তার লগইন চলে।
+    // session_version: ব্লক/পাসওয়ার্ড বদলালে বাড়ে — পুরনো সব সেশন সাথে সাথে বাতিল।
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS agents (
+        id               SERIAL PRIMARY KEY,
+        username         TEXT NOT NULL,
+        password_hash    TEXT NOT NULL,
+        link_code        TEXT NOT NULL UNIQUE,
+        balance          NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (balance >= 0),
+        is_blocked       BOOLEAN NOT NULL DEFAULT false,
+        session_version  INTEGER NOT NULL DEFAULT 1,
+        created_by       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        last_login_at    TIMESTAMPTZ
+      );`);
+    await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS agents_username_lower_uq ON agents (LOWER(username))');
+    // এজেন্টের ব্যালেন্সের প্রতিটা নড়াচড়া — অ্যাডমিন দিল/নিল, এজেন্ট ইউজারকে দিল/নিল।
+    // amount সবসময় ধনাত্মক; দিক বোঝায় kind। balance_after = লেনদেনের পর এজেন্টের ব্যালেন্স।
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS agent_ledger (
+        id             BIGSERIAL PRIMARY KEY,
+        agent_id       INTEGER NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+        kind           TEXT NOT NULL CHECK (kind IN ('admin_credit','admin_debit','user_credit','user_debit')),
+        amount         NUMERIC(14,2) NOT NULL CHECK (amount > 0),
+        balance_after  NUMERIC(14,2) NOT NULL,
+        user_id        INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        admin_id       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        note           TEXT,
+        created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );`);
+    await pool.query('CREATE INDEX IF NOT EXISTS agent_ledger_agent_idx ON agent_ledger (agent_id, created_at DESC)');
+    console.log('✅ agents ready');
+
   } catch (err) {
     // PHASE 2 fix: আগে error গিলে ফেলা হত, ফলে caller (server.js) migration
     // ব্যর্থ হওয়ার পরেও "migration done" ছাপত এবং broken schema নিয়ে listen করত।

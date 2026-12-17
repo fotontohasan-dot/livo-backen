@@ -54,6 +54,7 @@ const PERMISSIONS = {
   reports_view: { label: 'রিপোর্ট/ফাইন্যান্স সামারি দেখা', group: 'Reports' },
   vip_manage: { label: 'VIP সিস্টেম ম্যানেজমেন্ট (লেভেল, বোনাস, অ্যানালিটিক্স)', group: 'Content' },
   bonus_manage: { label: 'বোনাস ম্যানেজমেন্ট ও টার্নওভার সেটিং (বোনাস দেওয়া/বাতিল, turnover_* সেটিং)', group: 'Content' },
+  agents_manage: { label: 'এজেন্ট ম্যানেজমেন্ট (এজেন্ট তৈরি, ব্যালেন্স দেওয়া/কাটা, ব্লক)', group: 'Users' },
 };
 
 function permissionGroups() {
@@ -191,7 +192,7 @@ function sanitizeKey(name) {
 }
 
 // K10: এই permission শুধু super_admin রোলের — অন্য কোনো রোলে (তৈরি/সম্পাদনা/ক্লোন/bulk/import) বসতে পারে না।
-const SUPER_ADMIN_ONLY_PERMISSIONS = ['system_diagnostics_manage'];
+const SUPER_ADMIN_ONLY_PERMISSIONS = ['system_diagnostics_manage', 'agents_manage'];
 function stripSuperAdminOnly(permissions, roleKey) {
   if (roleKey === 'super_admin') return permissions || {};
   const out = { ...(permissions || {}) };
