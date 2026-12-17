@@ -369,3 +369,48 @@ describe('অ্যাডমিন রিপোর্ট: সাধারণ + �
     expect(s.agentUsers.staked).toBeGreaterThanOrEqual(100);
   });
 });
+
+describe('এজেন্ট প্যানেলের লেআউট: হোমে শুধু ইউজার, বাকি ⋮ মেনুতে', () => {
+  let a, ab, u;
+  beforeAll(async () => {
+    a = await makeAgent(500);
+    ab = await agentBrowser(a);
+    u = await createUserVia(ab);
+    await ab.post(`/users/${u.row.id}/credit`, { amount: 75 });
+  });
+
+  test('হোমে ইউজারের সারি (নাম, আইডি, ব্যালেন্স) আর ওপরে ব্যালেন্স; ফর্ম বা লেনদেনের টেবিল নেই', async () => {
+    const res = await ab.b.get(`/ag/${a.link_code}/panel`);
+    expect(res.status).toBe(200);
+    expect(res.text).toContain(u.username);
+    expect(res.text).toContain(`#${u.row.id}`);
+    expect(res.text).toContain('75.00');
+    expect(res.text).toContain('425.00');
+    expect(res.text).toContain('data-ag-drawer-open');
+    expect(res.text).not.toContain(`action="/ag/${a.link_code}/users"`);
+    expect(res.text).not.toContain('ag-copy__text');
+  });
+
+  test.each([
+    ['create', `action="/ag/CODE/users"`],
+    ['link', '/p/'],
+    ['ledger', 'ui-table'],
+    ['summary', 'ag-kpis']
+  ])('?view=%s মেনু থেকে খোলে', async (view, marker) => {
+    const res = await ab.b.get(`/ag/${a.link_code}/panel?view=${view}`);
+    expect(res.status).toBe(200);
+    expect(res.text).toContain(marker.replace('CODE', a.link_code));
+  });
+
+  test('অচেনা view হলে হোম (ইউজার তালিকা)', async () => {
+    const res = await ab.b.get(`/ag/${a.link_code}/panel?view=bogus`);
+    expect(res.status).toBe(200);
+    expect(res.text).toContain(`#${u.row.id}`);
+  });
+
+  test('ইউজার তৈরিতে ভুল হলে তৈরির পেজেই ফেরে', async () => {
+    const res = await ab.post('/users', { username: 'x', password: UPASS, confirmPassword: UPASS });
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe(`/ag/${a.link_code}/panel?view=create`);
+  });
+});
