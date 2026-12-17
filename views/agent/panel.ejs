@@ -1,77 +1,61 @@
 <%#
   views/agent/panel.ejs — এজেন্ট প্যানেল (/ag/<code>/panel)।
-  নিজের ব্যালেন্স, ইউজারের লিংক, ইউজার তৈরি, ইউজারের তালিকা, অ্যাডমিন/ইউজারের সাথে লেনদেন।
+  হোমে শুধু ইউজারের তালিকা। বাকি সব ⋮ মেনু থেকে (?view=create|link|ledger|summary)।
 -%>
 <%
   const money = (n) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const fmt = (n) => '৳' + money(n);
-  const dt = (d) => new Date(d).toLocaleString(locals.lang === 'en' ? 'en-GB' : 'bn-BD');
+  const loc = locals.lang === 'en' ? 'en-GB' : 'bn-BD';
+  const dt = (d) => new Date(d).toLocaleString(loc);
+  const day = (d) => d ? new Date(d).toLocaleDateString(loc) : t('agent_never');
   const kindLabel = { admin_credit: t('agent_kind_admin_credit'), admin_debit: t('agent_kind_admin_debit'), user_credit: t('agent_kind_user_credit'), user_debit: t('agent_kind_user_debit') };
-  const usersTotal = (users || []).reduce((s, u) => s + Number(u.coins || 0), 0);
+  const list = users || [];
+  const usersTotal = list.reduce((s, u) => s + Number(u.coins || 0), 0);
+  const base = '/ag/' + code + '/panel';
 -%>
-<%- include('../admin/partials/auth-shell', { part: 'open', authTitle: t('agent_panel_title'), authIcon: 'fa-user-tie',
-      authHeading: agent.username, authText: t('agent_panel_sub'), authWide: true }) %>
+<%- include('partials-shell', { part: 'open', title: t('agent_panel_title'), code, agent, view, usersTotal }) %>
 
-      <%- include('partials-flash') %>
-      <% if (locals.loadError) { %>
-      <div class="ui-alert ui-alert--danger" role="alert"><span><%= t('agent_err_generic') %></span></div>
-      <% } %>
+    <% if (locals.loadError) { %>
+    <div class="ui-alert ui-alert--danger" role="alert"><span><%= t('agent_err_generic') %></span></div>
+    <% } %>
 
-      <div class="u-stack u-stack--sm">
-        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('agent_my_balance') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= fmt(agent.balance) %></div></div>
-        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('agent_users_balance') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= fmt(usersTotal) %></div></div>
-        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('agent_total_from_admin') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= fmt(totals.fromAdmin) %></div></div>
-        <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('agent_total_to_admin') %></div><div class="ui-kpi__value ui-kpi__value--sm"><%= fmt(totals.toAdmin) %></div></div>
+<% if (view === 'create') { %>
+    <h1 class="ag-h1"><%= t('agent_user_create_heading') %></h1>
+    <section class="ui-card ui-card--pad ag-narrow">
+      <form method="POST" action="/ag/<%= code %>/users" class="u-stack u-stack--sm" autocomplete="off">
+        <label class="ui-label" for="nuUser"><%= t('agent_col_username') %></label>
+        <input id="nuUser" class="ui-input" type="text" name="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_.]{3,20}" autocapitalize="none" spellcheck="false" autocomplete="off">
+        <label class="ui-label" for="nuPass"><%= t('agent_col_password') %></label>
+        <input id="nuPass" class="ui-input" type="password" name="password" required minlength="10" autocomplete="new-password">
+        <label class="ui-label" for="nuPass2"><%= t('agent_col_password_confirm') %></label>
+        <input id="nuPass2" class="ui-input" type="password" name="confirmPassword" required minlength="10" autocomplete="new-password">
+        <button type="submit" class="ui-btn ui-btn--primary ui-btn--block ui-btn--lg u-mt-3"><i class="fas fa-user-plus" aria-hidden="true"></i> <%= t('agent_user_create_btn') %></button>
+      </form>
+    </section>
+
+<% } else if (view === 'link') { %>
+    <h1 class="ag-h1"><%= t('agent_user_link') %></h1>
+    <section class="ui-card ui-card--pad ag-narrow">
+      <div class="ag-copy">
+        <code class="ag-copy__text" id="agUserLink"><%= userLink %></code>
+        <button type="button" class="ui-btn ui-btn--soft-brand" data-ag-copy="agUserLink" data-ag-copied="<%= t('agent_copied') %>"><i class="fas fa-copy" aria-hidden="true"></i> <span><%= t('agent_copy_btn') %></span></button>
       </div>
+      <p class="ag-muted u-mt-3"><%= t('agent_user_link_hint') %></p>
+    </section>
 
-      <div class="ui-card ui-card--pad u-mt-5">
-        <div class="ui-card__head"><span><i class="fas fa-link" aria-hidden="true"></i> <%= t('agent_user_link') %></span></div>
-        <p class="u-mono u-break"><%= userLink %></p>
-        <p class="u-small"><%= t('agent_user_link_hint') %></p>
-      </div>
-
-      <div class="ui-card ui-card--pad u-mt-5">
-        <div class="ui-card__head"><span><i class="fas fa-user-plus" aria-hidden="true"></i> <%= t('agent_user_create_heading') %></span></div>
-        <form method="POST" action="/ag/<%= code %>/users" class="u-stack u-stack--sm" autocomplete="off">
-          <input class="ui-input" type="text" name="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_.]{3,20}" autocapitalize="none" spellcheck="false" autocomplete="off" placeholder="<%= t('agent_col_username') %>" aria-label="<%= t('agent_col_username') %>">
-          <input class="ui-input" type="password" name="password" required minlength="10" autocomplete="new-password" placeholder="<%= t('agent_col_password') %>" aria-label="<%= t('agent_col_password') %>">
-          <input class="ui-input" type="password" name="confirmPassword" required minlength="10" autocomplete="new-password" placeholder="<%= t('agent_col_password_confirm') %>" aria-label="<%= t('agent_col_password_confirm') %>">
-          <button type="submit" class="ui-btn ui-btn--primary ui-btn--block"><%= t('agent_user_create_btn') %></button>
-        </form>
-      </div>
-
-      <div class="ui-card__head u-mt-5"><span><%= t('agent_users_heading') %> (<%= (users || []).length %>)</span></div>
+<% } else if (view === 'ledger') { %>
+    <h1 class="ag-h1"><%= t('agent_ledger_heading') %></h1>
+    <div class="ui-card ag-tablecard">
       <div class="ui-table-scroll">
         <table class="ui-table ui-table--cards">
-          <thead><tr><th><%= t('agent_col_username') %></th><th><%= t('agent_col_balance') %></th><th><%= t('agent_col_given') %></th><th><%= t('agent_col_taken') %></th><th><%= t('agent_col_status') %></th><th></th></tr></thead>
-          <tbody>
-            <% if (users && users.length) { users.forEach(function (u) { %>
-              <tr>
-                <td class="u-strong"><%= u.username %></td>
-                <td class="u-num"><%= fmt(u.coins) %></td>
-                <td class="u-num"><%= fmt(u.given) %></td>
-                <td class="u-num"><%= fmt(u.taken) %></td>
-                <td><% if (u.is_banned) { %><span class="ui-badge ui-badge--danger"><%= t('agent_status_blocked') %></span><% } else { %><span class="ui-badge ui-badge--success"><%= t('agent_status_active') %></span><% } %></td>
-                <td><a class="ui-btn ui-btn--sm ui-btn--soft-brand" href="/ag/<%= code %>/users/<%= u.id %>"><%= t('agent_open_btn') %></a></td>
-              </tr>
-            <% }) } else { %>
-              <tr><td colspan="6"><div class="ui-empty"><%= t('agent_users_empty') %></div></td></tr>
-            <% } %>
-          </tbody>
-        </table>
-      </div>
-
-      <div class="ui-card__head u-mt-5"><span><%= t('agent_ledger_heading') %></span></div>
-      <div class="ui-table-scroll">
-        <table class="ui-table ui-table--cards">
-          <thead><tr><th><%= t('agent_col_date') %></th><th><%= t('agent_col_type') %></th><th><%= t('agent_col_amount') %></th><th><%= t('agent_col_balance_after') %></th></tr></thead>
+          <thead><tr><th><%= t('agent_col_date') %></th><th><%= t('agent_col_type') %></th><th class="u-num"><%= t('agent_col_amount') %></th><th class="u-num"><%= t('agent_col_balance_after') %></th></tr></thead>
           <tbody>
             <% if (ledger.length) { ledger.forEach(function (l) { const inFlow = l.kind === 'admin_credit' || l.kind === 'user_debit'; %>
               <tr>
-                <td class="u-small"><%= dt(l.created_at) %></td>
-                <td><%= kindLabel[l.kind] || l.kind %><% if (l.user_username) { %> · <%= l.user_username %><% } %></td>
-                <td class="u-num <%= inFlow ? 'u-success' : 'u-danger' %>"><%= inFlow ? '+' : '−' %><%= money(l.amount) %></td>
-                <td class="u-num"><%= fmt(l.balance_after) %></td>
+                <td class="u-small" data-label="<%= t('agent_col_date') %>"><%= dt(l.created_at) %></td>
+                <td data-label="<%= t('agent_col_type') %>"><%= kindLabel[l.kind] || l.kind %><% if (l.user_username) { %> · <strong><%= l.user_username %></strong><% } %></td>
+                <td class="u-num <%= inFlow ? 'u-success' : 'u-danger' %>" data-label="<%= t('agent_col_amount') %>"><%= inFlow ? '+' : '−' %><%= money(l.amount) %></td>
+                <td class="u-num" data-label="<%= t('agent_col_balance_after') %>"><%= fmt(l.balance_after) %></td>
               </tr>
             <% }) } else { %>
               <tr><td colspan="4"><div class="ui-empty"><%= t('agent_ledger_empty') %></div></td></tr>
@@ -79,9 +63,54 @@
           </tbody>
         </table>
       </div>
+    </div>
 
-      <form method="POST" action="/ag/<%= code %>/logout" class="u-mt-5">
-        <button type="submit" class="ui-btn ui-btn--ghost ui-btn--block"><i class="fas fa-right-from-bracket" aria-hidden="true"></i> <%= t('agent_logout_btn') %></button>
-      </form>
+<% } else if (view === 'summary') { %>
+    <h1 class="ag-h1"><%= t('agent_nav_summary') %></h1>
+    <div class="ag-kpis">
+      <div class="ui-card ag-kpi"><span class="ag-kpi__label"><%= t('agent_my_balance') %></span><strong class="ag-kpi__value"><%= fmt(agent.balance) %></strong></div>
+      <div class="ui-card ag-kpi"><span class="ag-kpi__label"><%= t('agent_users_balance') %></span><strong class="ag-kpi__value"><%= fmt(usersTotal) %></strong></div>
+      <div class="ui-card ag-kpi"><span class="ag-kpi__label"><%= t('agent_total_from_admin') %></span><strong class="ag-kpi__value u-success"><%= fmt(totals.fromAdmin) %></strong></div>
+      <div class="ui-card ag-kpi"><span class="ag-kpi__label"><%= t('agent_total_to_admin') %></span><strong class="ag-kpi__value u-danger"><%= fmt(totals.toAdmin) %></strong></div>
+      <div class="ui-card ag-kpi"><span class="ag-kpi__label"><%= t('agent_users_heading') %></span><strong class="ag-kpi__value"><%= list.length %></strong></div>
+    </div>
 
-<%- include('../admin/partials/auth-shell', { part: 'close' }) %>
+<% } else { %>
+    <div class="ag-listhead">
+      <h1 class="ag-h1"><%= t('agent_users_heading') %> <span class="ag-count"><%= list.length %></span></h1>
+    </div>
+    <% if (list.length) { %>
+    <ul class="ag-users">
+      <% list.forEach(function (u) { %>
+      <li>
+        <a class="ag-user" href="/ag/<%= code %>/users/<%= u.id %>">
+          <span class="ag-avatar" aria-hidden="true"><%= String(u.username).charAt(0).toUpperCase() %></span>
+          <span class="ag-user__main">
+            <span class="ag-user__name"><%= u.username %>
+              <% if (u.is_banned) { %><span class="ui-badge ui-badge--danger"><%= t('agent_status_blocked') %></span><% } else { %><span class="ui-badge ui-badge--success"><%= t('agent_status_active') %></span><% } %>
+            </span>
+            <span class="ag-user__meta">
+              <span><%= t('agent_col_user_id') %>: <b>#<%= u.id %></b></span>
+              <span><%= t('agent_col_created') %>: <%= day(u.created_at) %></span>
+              <span><%= t('agent_col_last_login') %>: <%= day(u.last_login) %></span>
+            </span>
+          </span>
+          <span class="ag-user__nums">
+            <span class="ag-user__bal"><%= fmt(u.coins) %></span>
+            <span class="ag-user__flow"><%= t('agent_col_given') %> <span class="u-success"><%= money(u.given) %></span> · <%= t('agent_col_taken') %> <span class="u-danger"><%= money(u.taken) %></span></span>
+          </span>
+          <i class="fas fa-chevron-right ag-user__go" aria-hidden="true"></i>
+        </a>
+      </li>
+      <% }) %>
+    </ul>
+    <% } else { %>
+    <div class="ui-card ag-empty">
+      <i class="fas fa-users" aria-hidden="true"></i>
+      <p><%= t('agent_users_empty') %></p>
+      <a class="ui-btn ui-btn--primary" href="<%= base %>?view=create"><i class="fas fa-user-plus" aria-hidden="true"></i> <%= t('agent_user_create_heading') %></a>
+    </div>
+    <% } %>
+<% } %>
+
+<%- include('partials-shell', { part: 'close' }) %>
