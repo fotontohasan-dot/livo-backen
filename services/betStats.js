@@ -89,19 +89,38 @@ async function getBetStats(userId, range = {}) {
  * paidout = জেতা ফেরত; profit = staked − paidout। ডেমো ও void বাদ; অ্যাকুমুলেটর যোগ;
  * তারিখ settled_at-এর দিন (পুরনো সারিতে settled_at না থাকলে created_at)।
  */
-async function getHouseSportsPL(from, to) {
+/**
+ * ইউজার-গোষ্ঠী ফিল্টার (এজেন্ট রিপোর্ট): scope না দিলে সবাই (আগের মতো)।
+ *   { agentUsers: true }  → শুধু এজেন্ট-ইউজার;  { agentUsers: false } → শুধু সাধারণ ইউজার;
+ *   { agentId: n }        → নির্দিষ্ট এজেন্টের ইউজার।
+ */
+function scopeWhere(scope, params) {
+  if (!scope) return '';
+  if (scope.agentId) {
+    params.push(scope.agentId);
+    return ` AND user_id IN (SELECT id FROM users WHERE agent_id = $${params.length})`;
+  }
+  if (scope.agentUsers === true) return ' AND user_id IN (SELECT id FROM users WHERE agent_id IS NOT NULL)';
+  if (scope.agentUsers === false) return ' AND user_id NOT IN (SELECT id FROM users WHERE agent_id IS NOT NULL)';
+  return '';
+}
+
+async function getHouseSportsPL(from, to, scope) {
   const range = { dateFrom: from, dateTo: to || from };
   const p1 = [];
   const settledDate = dateWhere(`COALESCE(settled_at, created_at::timestamptz)`, range, p1, true);
+  const s1 = scopeWhere(scope, p1);
   const b = (await pool.query(
     `SELECT COUNT(*) AS n, COALESCE(SUM(${RISK}), 0) AS risk, COALESCE(SUM(${PAYOUT}) FILTER (WHERE status = 'won'), 0) AS paid
-       FROM bets WHERE COALESCE(is_demo, false) = false AND status IN ('won','lost')${settledDate}`,
+       FROM bets WHERE COALESCE(is_demo, false) = false AND status IN ('won','lost')${settledDate}${s1}`,
     p1
   )).rows[0];
   const p2 = [];
+  const accDate = dateWhere('COALESCE(settled_at, created_at)', range, p2);
+  const s2 = scopeWhere(scope, p2);
   const a = (await pool.query(
     `SELECT COUNT(*) AS n, COALESCE(SUM(stake), 0) AS risk, COALESCE(SUM(potential_win) FILTER (WHERE status = 'won'), 0) AS paid
-       FROM accumulators WHERE status IN ('won','lost')${dateWhere('COALESCE(settled_at, created_at)', range, p2)}`,
+       FROM accumulators WHERE status IN ('won','lost')${accDate}${s2}`,
     p2
   )).rows[0];
   const staked = Number(b.risk) + Number(a.risk);
@@ -113,23 +132,25 @@ async function getHouseSportsPL(from, to) {
  * হাউসের ক্যাসিনো লাভ-লস (সব প্রোভাইডার, provider_transactions), ব্যবসায়িক তারিখ from..to।
  * staked = বাতিল-না-হওয়া debit/bet, paidout = credit/win; profit = staked − paidout।
  */
-async function getHouseCasinoPL(from, to) {
+async function getHouseCasinoPL(from, to, scope) {
   const businessTime = require('../utils/businessTime');
+  const params = [businessTime.startOfDay(from), businessTime.endOfDay(to || from)];
+  const sc = scopeWhere(scope, params);
   const r = (await pool.query(
     `SELECT COALESCE(SUM(amount) FILTER (WHERE type IN ('debit','bet') AND status NOT IN ('cancelled','rolled_back')), 0) AS staked,
             COALESCE(SUM(amount) FILTER (WHERE type IN ('credit','win')), 0) AS paid,
             COUNT(*) FILTER (WHERE type IN ('debit','bet') AND status NOT IN ('cancelled','rolled_back'))::int AS n
        FROM provider_transactions
-      WHERE created_at >= $1::timestamptz AND created_at < $2::timestamptz`,
-    [businessTime.startOfDay(from), businessTime.endOfDay(to || from)]
+      WHERE created_at >= $1::timestamptz AND created_at < $2::timestamptz${sc}`,
+    params
   )).rows[0];
   const staked = Number(r.staked); const paidout = Number(r.paid);
   return { count: r.n, staked, paidout, profit: staked - paidout };
 }
 
 /** হাউসের মোট লাভ-লস = স্পোর্টস + ক্যাসিনো (অ্যাডমিন ড্যাশবোর্ড/রিপোর্ট) */
-async function getHouseTotalPL(from, to) {
-  const [s, c] = await Promise.all([getHouseSportsPL(from, to), getHouseCasinoPL(from, to)]);
+async function getHouseTotalPL(from, to, scope) {
+  const [s, c] = await Promise.all([getHouseSportsPL(from, to, scope), getHouseCasinoPL(from, to, scope)]);
   return {
     count: s.count + c.count, staked: s.staked + c.staked, paidout: s.paidout + c.paidout, profit: s.profit + c.profit,
     sports: s, casino: c

@@ -649,7 +649,7 @@ router.post('/login', async (req, res) => {
       // ব্যান করা ও সেল্ফ-এক্সক্লুড করা অ্যাকাউন্টও পাসওয়ার্ড লগইন দিয়ে ঢুকে যেতে পারত, আর
       // step-up ভেরিফিকেশনও কখনো ট্রিগার হতো না। কলামগুলো এখন স্পষ্টভাবে লোড করা হচ্ছে।
       `SELECT id, username, email, phone, password, role,
-              is_banned, self_exclude_until, email_verified
+              is_banned, self_exclude_until, email_verified, agent_id
          FROM users WHERE LOWER(email) = $1 OR phone = $1 OR username = $1`,
       [loginIdentifier]
     );
@@ -661,13 +661,15 @@ router.post('/login', async (req, res) => {
     // অ্যাকাউন্ট থাকলে দ্রুত/না থাকলে ধীর — টাইমিং-এ অস্তিত্ব ফাঁস। এখন নরম থ্রটল ওপরে (CAPTCHA+দেরি) এবং
     // bcrypt.compare সবসময় চলে।
     const passwordMatches = await bcrypt.compare(password, user ? user.password : DUMMY_BCRYPT_HASH);
-    if (!user || !passwordMatches) {
+    // এজেন্ট-ইউজারের লগইন শুধু তার এজেন্টের লিংকে (/p/<code>) — মূল সাইটে "ভুল তথ্য"-ই দেখায়
+    if (!user || !passwordMatches || user.agent_id) {
       scanFailedLogin(identifier, user ? user.id : null, loginIp, req.get('user-agent') || '')
         .catch(e => console.error('scanFailedLogin error:', e.message));
       req.flash('error', req.t('auth_invalid_credentials'));
       return res.redirect('/login');
     }
     // A2: ক্রেডেনশিয়াল সঠিক — এটা ব্যর্থ চেষ্টা নয়, তাই লিমিটার ব্যর্থ-বাজেট থেকে কাউন্ট ফেরত দেবে
+    delete user.agent_id;
     markLoginSuccess(res);
     if (req.session) req.session.loginCaptchaRequired = false;
     if (user.is_banned) {
@@ -1142,7 +1144,9 @@ async function doUserLogout(req, res) {
   }
   // রিফ্রেশ টোকেনের পুরো family বাতিল + কুকি মোছা — নইলে লগআউটের পর পরের GET-এ সেশন ফিরে আসত
   await persistentSession.revokeForLogout(req, res);
-  req.session.destroy(() => res.redirect('/login'));
+  // এজেন্ট-ইউজার লগআউট হলে নিজের লিংকের লগইন পেজে ফেরে (middleware/agentUserGuard.js req.agentUser বসায়)
+  const target = (req.agentUser && req.agentUser.userCode) ? `/p/${req.agentUser.userCode}` : '/login';
+  req.session.destroy(() => res.redirect(target));
 }
 
 router.post('/logout', doUserLogout);
@@ -1183,3 +1187,5 @@ router.get('/logout', async (req, res) => {
 });
 
 module.exports = router;
+// এজেন্ট-ইউজারের লগইন (routes/agentUserLogin.js) একই লগইন-সমাপ্তি ব্যবহার করে (সেশন রোটেশন, ডিভাইস, persistent session)
+router.completeLogin = completeLogin;

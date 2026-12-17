@@ -43,6 +43,15 @@ const accountSecurityLimiter = createLimiter('account_security', {
 });
 
 router.get('/', isAuth, async (req, res) => {
+  // এজেন্ট-ইউজার: নিজের সাদামাটা অ্যাকাউন্ট পেজ (ব্যালেন্স, এজেন্টের দেওয়া-নেওয়া, ইতিহাস) — middleware/agentUserGuard.js
+  if (req.agentUser) {
+    try {
+      return await require('../middleware/agentUserGuard').renderAccount(req, res);
+    } catch (err) {
+      console.error('agent user account page error:', err.message);
+      return res.redirect('/');
+    }
+  }
   try {
     const user = await pool.query(`SELECT * FROM users WHERE id=$1`, [req.session.user.id]);
 

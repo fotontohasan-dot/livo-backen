@@ -117,17 +117,133 @@ router.post('/:code/logout', async (req, res) => {
   return res.redirect(code ? `/ag/${code}` : '/');
 });
 
+const { buildUrl } = require('../utils/publicUrl');
+const { parsePositiveInt, parseAmount } = require('../middleware/validate');
+
+const userLink = (req, agent) => buildUrl(req, `/p/${agent.user_link_code}`);
+
 router.get('/:code/panel', loadLinkAgent, requireAgent, async (req, res) => {
   try {
-    const [ledger, totals] = await Promise.all([
+    const [ledger, totals, users] = await Promise.all([
       agents.getLedger(req.agent.id, { limit: 100 }),
-      agents.getTotals(req.agent.id)
+      agents.getTotals(req.agent.id),
+      agents.listAgentUsers(req.agent.id)
     ]);
-    return res.render('agent/panel', { code: req.params.code, agent: req.agent, ledger, totals });
+    return res.render('agent/panel', { code: req.params.code, agent: req.agent, ledger, totals, users, userLink: userLink(req, req.agent) });
   } catch (err) {
     console.error('agent panel error:', err.message);
-    return res.render('agent/panel', { code: req.params.code, agent: req.agent, ledger: [], totals: { fromAdmin: 0, toAdmin: 0 }, loadError: true });
+    return res.render('agent/panel', {
+      code: req.params.code, agent: req.agent, ledger: [], totals: { fromAdmin: 0, toAdmin: 0 }, users: [],
+      userLink: userLink(req, req.agent), loadError: true
+    });
   }
+});
+
+// ==================== এজেন্টের ইউজার (ধাপ ২) ====================
+// সব কাজ শুধু এই এজেন্টের নিজের ইউজারে (services/agents.js-এ agent_id মিলিয়ে)।
+
+const panelPath = (req) => `/ag/${req.params.code}/panel`;
+const userPath = (req) => `/ag/${req.params.code}/users/${req.params.uid}`;
+
+function flashErr(req, err) {
+  if (err instanceof agents.AgentError) req.flash('error', req.t(err.code));
+  else {
+    console.error('agent action error:', err.message);
+    req.flash('error', req.t('agent_err_generic'));
+  }
+}
+
+function requireUid(req, res, next) {
+  const uid = parsePositiveInt(req.params.uid);
+  if (uid === null) return res.redirect(panelPath(req));
+  req.params.uid = uid;
+  return next();
+}
+
+function requireAmountField(req, res, next) {
+  const amt = parseAmount(req.body && req.body.amount, { max: 10_000_000 });
+  if (amt === null) {
+    req.flash('error', req.t('validate_invalid_amount'));
+    return res.redirect(userPath(req));
+  }
+  req.body.amount = amt;
+  return next();
+}
+
+router.post('/:code/users', loadLinkAgent, requireAgent, async (req, res) => {
+  const { username, password, confirmPassword } = req.body || {};
+  if (String(password || '') !== String(confirmPassword || '')) {
+    req.flash('error', req.t('agent_err_password_mismatch'));
+    return res.redirect(panelPath(req));
+  }
+  try {
+    const u = await agents.createAgentUser(req.agent.id, { username, password });
+    req.flash('success', req.t('agent_user_created'));
+    return res.redirect(`/ag/${req.params.code}/users/${u.id}`);
+  } catch (err) {
+    flashErr(req, err);
+    return res.redirect(panelPath(req));
+  }
+});
+
+router.get('/:code/users/:uid', loadLinkAgent, requireAgent, requireUid, async (req, res) => {
+  try {
+    const u = await agents.getAgentUser(req.agent.id, req.params.uid);
+    if (!u) {
+      req.flash('error', req.t('agent_err_user_not_found'));
+      return res.redirect(panelPath(req));
+    }
+    const [h, tx] = await Promise.all([
+      require('../services/betHistory').getBetHistory(u.id, req.query, { limit: 100 }),
+      require('../db').pool.query(
+        "SELECT amount, type, created_at FROM coin_transactions WHERE user_id = $1 AND type IN ('agent_credit','agent_debit') ORDER BY created_at DESC, id DESC LIMIT 100",
+        [u.id]
+      )
+    ]);
+    return res.render('agent/user', { code: req.params.code, agent: req.agent, u, h, tx: tx.rows, userLink: userLink(req, req.agent) });
+  } catch (err) {
+    console.error('agent user page error:', err.message);
+    req.flash('error', req.t('agent_err_generic'));
+    return res.redirect(panelPath(req));
+  }
+});
+
+router.post('/:code/users/:uid/credit', loadLinkAgent, requireAgent, requireUid, requireAmountField, async (req, res) => {
+  try {
+    await agents.creditUser(req.agent.id, req.params.uid, req.body.amount);
+    req.flash('success', req.t('agent_user_credit_done'));
+  } catch (err) { flashErr(req, err); }
+  res.redirect(userPath(req));
+});
+
+router.post('/:code/users/:uid/debit', loadLinkAgent, requireAgent, requireUid, requireAmountField, async (req, res) => {
+  try {
+    await agents.debitUser(req.agent.id, req.params.uid, req.body.amount);
+    req.flash('success', req.t('agent_user_debit_done'));
+  } catch (err) { flashErr(req, err); }
+  res.redirect(userPath(req));
+});
+
+router.post('/:code/users/:uid/block', loadLinkAgent, requireAgent, requireUid, async (req, res) => {
+  const blocked = req.body && req.body.blocked === '1';
+  try {
+    await agents.setUserBlocked(req.agent.id, req.params.uid, blocked);
+    req.flash('success', req.t(blocked ? 'agent_user_blocked_done' : 'agent_user_unblocked_done'));
+  } catch (err) { flashErr(req, err); }
+  res.redirect(userPath(req));
+});
+
+router.post('/:code/users/:uid/password', loadLinkAgent, requireAgent, requireUid, async (req, res) => {
+  const { password, confirmPassword } = req.body || {};
+  if (String(password || '') !== String(confirmPassword || '')) {
+    req.flash('error', req.t('agent_err_password_mismatch'));
+    return res.redirect(userPath(req));
+  }
+  try {
+    await agents.setUserPassword(req.agent.id, req.params.uid, password);
+    req.flash('success', req.t('agent_password_done'));
+  } catch (err) { flashErr(req, err); }
+  return res.redirect(userPath(req));
 });
 
 module.exports = router;

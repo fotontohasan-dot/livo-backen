@@ -19,6 +19,8 @@
     <div class="ui-card__head"><span><i class="fas fa-link" aria-hidden="true"></i> <%= t('agent_col_link') %></span></div>
     <p class="u-mono u-break"><%= agent.link %></p>
     <p class="u-small"><%= t('agent_link_hint') %></p>
+    <div class="ui-card__head u-mt-5"><span><i class="fas fa-users" aria-hidden="true"></i> <%= t('agent_user_link') %></span></div>
+    <p class="u-mono u-break"><%= agent.userLink %></p>
   </div>
 
   <div class="u-grid u-grid--main-side u-mb-4">
@@ -65,8 +67,31 @@
     </div>
   </div>
 
+  <div class="ui-card u-mb-4">
+    <div class="ui-card__head"><span><%= t('agent_users_heading') %> (<%= users.length %>)</span></div>
+    <div class="ui-table-scroll">
+      <table class="ui-table ui-table--cards">
+        <thead><tr><th><%= t('agent_col_username') %></th><th><%= t('agent_col_balance') %></th><th><%= t('agent_col_given') %></th><th><%= t('agent_col_taken') %></th><th><%= t('agent_col_status') %></th><th></th></tr></thead>
+        <tbody>
+          <% if (users.length) { users.forEach(function (u) { %>
+            <tr>
+              <td class="u-strong"><%= u.username %></td>
+              <td class="u-num"><%= fmt(u.coins) %></td>
+              <td class="u-num"><%= fmt(u.given) %></td>
+              <td class="u-num"><%= fmt(u.taken) %></td>
+              <td><% if (u.is_banned) { %><span class="ui-badge ui-badge--danger"><%= t('agent_status_blocked') %></span><% } else { %><span class="ui-badge ui-badge--success"><%= t('agent_status_active') %></span><% } %></td>
+              <td><a class="ui-btn ui-btn--sm ui-btn--soft-brand" href="/admin/users/<%= u.id %>"><%= t('agent_open_btn') %></a></td>
+            </tr>
+          <% }) } else { %>
+            <tr><td colspan="6"><div class="ui-empty"><%= t('agent_users_empty') %></div></td></tr>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
   <div class="ui-card">
-    <div class="ui-card__head"><%= t('agent_ledger_heading') %></div>
+    <div class="ui-card__head"><span><%= t('agent_ledger_heading') %></span></div>
     <div class="ui-table-scroll">
       <table class="ui-table ui-table--cards">
         <thead><tr><th><%= t('agent_col_date') %></th><th><%= t('agent_col_type') %></th><th><%= t('agent_col_amount') %></th><th><%= t('agent_col_balance_after') %></th><th><%= t('agent_col_note') %></th></tr></thead>

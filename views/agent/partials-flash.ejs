@@ -1,0 +1,3 @@
+<%# এজেন্ট পেজের ফ্ল্যাশ বার্তা (app.js res.locals.success / error) -%>
+<% (locals.success || []).forEach(function (m) { %><div class="ui-alert ui-alert--success" role="status"><span><%= m %></span></div><% }) %>
+<% (locals.error || []).forEach(function (m) { %><div class="ui-alert ui-alert--danger" role="alert"><span><%= m %></span></div><% }) %>

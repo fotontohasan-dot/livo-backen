@@ -145,10 +145,12 @@
     <img src="/images/sports/cricket.svg" alt="" aria-hidden="true" loading="lazy" width="96" height="96">
     <span><b><%= t.cat_cricket %></b><small><%= t.live_matches %></small></span>
   </a>
+  <% if (typeof features === 'undefined' || features.tournaments) { %>
   <a href="/tournaments" class="sp-cat">
     <img src="/images/sports/tournament.svg" alt="" aria-hidden="true" loading="lazy" width="96" height="96">
     <span><b><%= t.cat_tournaments %></b><small><%= t.cat_leaderboard %></small></span>
   </a>
+  <% } %>
   <a href="/matches" class="sp-cat">
     <img src="/images/sports/live.svg" alt="" aria-hidden="true" loading="lazy" width="96" height="96">
     <span><b><%= t.cat_live_matches %></b><small><%= t.all %></small></span>
