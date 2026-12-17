@@ -1192,6 +1192,9 @@ app.use('/admin/games', require('./middleware/auth').isAdmin, require('./routes/
 app.use('/admin/tickets', require('./middleware/auth').isAdmin, require('./routes/adminTickets'));
 app.use('/admin/telegram', require('./middleware/auth').isAdmin, require('./routes/adminTelegram'));
 app.use('/admin/leaderboard', require('./middleware/auth').isAdmin, require('./routes/adminLeaderboard'));
+app.use('/admin/agents', require('./routes/adminAgents'));
+// এজেন্ট প্যানেল (/ag/<link_code>) — এজেন্টের নিজস্ব লগইন, মূল সাইটের সেশন-ইউজার থেকে আলাদা
+app.use('/ag', require('./routes/agentPortal'));
 app.use('/notifications', require('./routes/notifications'));
 app.use('/api/ticker', require('./routes/ticker'));
 app.use('/help-center', require('./routes/help-center'));
