@@ -43,7 +43,9 @@ router.get('/casino-effects-check', wrap(async (req, res) => {
       WHERE type IN ('debit','bet') AND status NOT IN ('cancelled','rolled_back') AND created_at > NOW() - INTERVAL '24 hours'
       GROUP BY provider`);
   const dbg = await q(
-    `SELECT provider, COUNT(*)::int AS records, COUNT(*) FILTER (WHERE effects_applied_at IS NOT NULL)::int AS counted
+    `SELECT provider, COUNT(*)::int AS records, COUNT(*) FILTER (WHERE effects_applied_at IS NOT NULL)::int AS counted,
+            COUNT(*) FILTER (WHERE is_settled)::int AS settled, COUNT(*) FILTER (WHERE NOT is_settled)::int AS pending,
+            COUNT(*) FILTER (WHERE user_id IS NULL)::int AS "noUser"
        FROM dbg_bet_records WHERE COALESCE(bet_time, created_at) > NOW() - INTERVAL '24 hours' GROUP BY provider`);
   const live = await q(
     `SELECT COUNT(*)::int AS records, COUNT(*) FILTER (WHERE effects_applied_at IS NOT NULL)::int AS counted
@@ -61,7 +63,16 @@ router.get('/casino-effects-check', wrap(async (req, res) => {
     if (w.provider === 'db_live') synced = live[0] || { records: 0, counted: 0 };
     else if (PT_TO_SYNC[w.provider]) synced = dbg.find((d) => d.provider === PT_TO_SYNC[w.provider]) || { records: 0, counted: 0 };
     const ok = w.provider === 'scorpio' ? !scorpioJobs.some((j) => j.status === 'failed') : !!(synced && synced.counted > 0);
-    return { provider: w.provider, walletBets24h: w.bets, walletAmount24h: Number(w.amount), synced, counted: ok,
+    // কারণ: no_records (sync-এ কিছু নেই) · no_user (রেকর্ডে ইউজার মেলেনি) · not_settled (বাজি এখনো শেষ হয়নি,
+    // শেষ হলে গোনা হবে) · not_counted (শেষ হয়েছে অথচ গোনা হয়নি — আসল সমস্যা)
+    let reason = 'ok';
+    if (!ok) {
+      if (w.provider === 'scorpio' || !synced || !synced.records) reason = w.provider === 'scorpio' ? 'queue_failed' : 'no_records';
+      else if (synced.noUser) reason = 'no_user';
+      else if (synced.settled === 0 && synced.pending > 0) reason = 'not_settled';
+      else reason = 'not_counted';
+    }
+    return { provider: w.provider, walletBets24h: w.bets, walletAmount24h: Number(w.amount), synced, counted: ok, reason,
       note: ok ? 'ok' : 'বাজি আছে কিন্তু হিসাব (টার্নওভার/VIP/ক্যাশব্যাক) গোনা হয়নি — sync বা কিউ দেখুন' };
   });
   res.json({ success: true, providers: out, syncState: state, scorpioEffectJobs: scorpioJobs });
