@@ -1,4 +1,4 @@
-/* public/css/agent-panel.css — এজেন্ট প্যানেল (views/agent/partials-shell.ejs)।
+/* public/css/agent-panel.css — এজেন্ট প্যানেল (views/agent/partials-shell.ejs)। ডেস্কটপ মোড (১২৮০px viewport)।
    admin-tokens.css-এর টোকেন ব্যবহার করে, তাই ডার্ক/লাইট দুটোতেই চলে। */
 
 .ag-root { min-height: 100vh; min-height: 100dvh; background: var(--bg-base); color: var(--text-1); font-family: var(--font-sans); }
@@ -12,7 +12,7 @@
   padding-top: env(safe-area-inset-top);
 }
 .ag-top__in {
-  max-width: 1080px; margin: 0 auto; height: 64px;
+  max-width: 1240px; margin: 0 auto; height: 58px;
   display: flex; align-items: center; gap: var(--sp-3);
   padding: 0 var(--sp-4);
 }
@@ -41,48 +41,29 @@
 .ag-iconbtn:hover { background: var(--bg-elevated); }
 .ag-iconbtn:focus-visible { outline: none; box-shadow: var(--ring); }
 
-/* ছোট ফোনে দ্বিতীয় ব্যালেন্স লুকানো (সারাংশে পাওয়া যায়), লোগো ছোট */
-@media (max-width: 479.98px) {
-  .ag-top__in { gap: var(--sp-2); padding: 0 var(--sp-3); }
-  .ag-brand img { height: 20px; }
-  .ag-bal__item--sub { display: none; }
-}
 
-/* ===== ⋮ মেনু (ডান দিকের ড্রয়ার) ===== */
-.ag-scrim { position: fixed; inset: 0; z-index: 50; background: var(--overlay, rgba(0,0,0,.55)); opacity: 0; transition: opacity .2s ease; }
-.ag-scrim.is-open { opacity: 1; }
-.ag-drawer {
-  position: fixed; top: 0; right: 0; bottom: 0; z-index: 60;
-  width: min(320px, 86vw);
-  display: flex; flex-direction: column;
-  background: var(--bg-surface); border-left: 1px solid var(--border);
-  box-shadow: var(--shadow-pop);
-  transform: translateX(100%); transition: transform .22s var(--ease-out, ease);
-  padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
-  visibility: hidden;
+/* ===== ক্যাটাগরি মেনু (ওপরের বারের নিচে) ===== */
+.ag-who { font-weight: 600; color: var(--text-2); white-space: nowrap; }
+.ag-logout { margin: 0; }
+.ag-nav { background: var(--brand-gradient, var(--brand)); }
+.ag-nav__in { max-width: 1240px; margin: 0 auto; display: flex; gap: 2px; padding: 0 var(--sp-4); overflow-x: auto; }
+.ag-nav__link {
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  padding: 9px 14px; font-size: 13px; font-weight: 600; color: var(--on-brand); text-decoration: none;
+  border-bottom: 3px solid transparent;
 }
-.ag-drawer.is-open { transform: none; visibility: visible; }
-.ag-drawer__head { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4); border-bottom: 1px solid var(--border); }
-.ag-drawer__who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.ag-drawer__who strong { font-size: var(--fs-card); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ag-drawer__who span { font-size: var(--fs-small); color: var(--text-2); }
-.ag-drawer__nav { flex: 1; overflow-y: auto; padding: var(--sp-3); display: flex; flex-direction: column; gap: 4px; }
-.ag-navlink {
-  display: flex; align-items: center; gap: var(--sp-3);
-  padding: 12px var(--sp-3); border-radius: var(--r-ctl);
-  color: var(--text-1); text-decoration: none; font-weight: 500;
-}
-.ag-navlink > i:first-child { width: 20px; text-align: center; color: var(--text-2); }
-.ag-navlink span { flex: 1; }
-.ag-navlink__go { font-size: 11px; color: var(--text-3); }
-.ag-navlink:hover { background: var(--bg-elevated); }
-.ag-navlink.is-active { background: var(--brand-soft); color: var(--brand); }
-.ag-navlink.is-active > i:first-child { color: var(--brand); }
-.ag-drawer__foot { padding: var(--sp-3) var(--sp-4) var(--sp-4); border-top: 1px solid var(--border); }
-body.ag-lock { overflow: hidden; }
+.ag-nav__link:hover { background: rgba(0,0,0,.12); }
+.ag-nav__link.is-active { background: rgba(0,0,0,.22); border-bottom-color: var(--on-brand); }
+
+/* ইউজারের টেবিল আর স্টেটমেন্ট — ঘন, ডেস্কটপের মতো */
+.ag-utable th, .ag-utable td, .ag-statement th, .ag-statement td { padding: 8px 12px; font-size: 13px; white-space: nowrap; }
+.ag-utable thead th, .ag-statement thead th { font-size: 12px; color: var(--text-2); font-weight: 600; }
+.ag-statement__dash { color: var(--text-3); }
+.ag-ulink { color: var(--text-1); text-decoration: none; }
+.ag-ulink:hover { color: var(--brand); text-decoration: underline; }
 
 /* ===== মাঝের অংশ ===== */
-.ag-main { max-width: 1080px; margin: 0 auto; padding: var(--sp-5) var(--sp-4) var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-4); }
+.ag-main { max-width: 1240px; margin: 0 auto; padding: var(--sp-5) var(--sp-4) var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-4); }
 .ag-h1 { font-size: var(--fs-page); font-weight: 700; margin: 0; display: flex; align-items: center; gap: var(--sp-2); }
 .ag-h2 { font-size: var(--fs-card); font-weight: 600; margin: 0 0 var(--sp-3); display: flex; align-items: center; gap: var(--sp-2); }
 .ag-sechead { margin: var(--sp-3) 0 0; }
@@ -117,12 +98,6 @@ body.ag-lock { overflow: hidden; }
 .ag-user__bal { font-weight: 700; font-size: var(--fs-card); font-variant-numeric: tabular-nums; }
 .ag-user__flow { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ag-user__go { color: var(--text-3); font-size: 12px; }
-@media (max-width: 599.98px) {
-  .ag-user { flex-wrap: wrap; padding: var(--sp-3); }
-  .ag-user__main { flex-basis: calc(100% - 80px); }
-  .ag-user__nums { flex-direction: row; justify-content: space-between; align-items: baseline; width: 100%; padding-top: var(--sp-2); border-top: 1px dashed var(--border); }
-  .ag-user__go { display: none; }
-}
 
 .ag-empty { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: var(--sp-6) var(--sp-4); text-align: center; color: var(--text-2); }
 .ag-empty > i { font-size: 32px; color: var(--text-3); }

@@ -1,12 +1,12 @@
 <%#
-  views/admin/agent-detail.ejs — একজন এজেন্ট: লিংক, ব্যালেন্স দেওয়া/কাটা (2FA), ব্লক, পাসওয়ার্ড, লেনদেন
+  views/admin/agent-detail.ejs — একজন এজেন্ট: লিংক, ব্যালেন্স দেওয়া (শুধু পরিমাণ) / কাটা (2FA), ব্লক, পাসওয়ার্ড, লেনদেন
 -%>
 <%
   const fmt = (n) => '৳' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const dt = (d) => new Date(d).toLocaleString(locals.lang === 'en' ? 'en-GB' : 'bn-BD');
   const kindLabel = { admin_credit: t('agent_kind_admin_credit'), admin_debit: t('agent_kind_admin_debit'), user_credit: t('agent_kind_user_credit'), user_debit: t('agent_kind_user_debit') };
 -%>
-<%- include('./partials/admin-layout', { pageId: 'agents', part: 'open', title: t('agent_admin_title'), active: 'agents', pageHeader: { phTitle: agent.username, phSubtitle: t('agent_admin_sub') } }) %>
+<%- include('./partials/admin-layout', { pageId: 'agents', part: 'open', desktop: true, title: t('agent_admin_title'), active: 'agents', pageHeader: { phTitle: agent.username, phSubtitle: t('agent_admin_sub') } }) %>
 
   <div class="u-grid u-grid--kpi u-mb-4">
     <div class="ui-card ui-kpi"><div class="ui-kpi__label"><%= t('agent_col_balance') %></div><div class="ui-kpi__value"><%= fmt(agent.balance) %></div></div>
@@ -26,11 +26,9 @@
   <div class="u-grid u-grid--main-side u-mb-4">
     <div class="ui-card ui-card--pad">
       <div class="ui-card__head"><span><i class="fas fa-plus" aria-hidden="true"></i> <%= t('agent_credit_heading') %></span></div>
-      <form method="POST" action="/admin/agents/<%= agent.id %>/credit" class="u-stack u-stack--sm" data-confirm="<%= t('agent_credit_confirm') %>">
-        <input class="ui-input" type="number" name="amount" min="1" step="1" required placeholder="<%= t('agent_col_amount') %>" aria-label="<%= t('agent_col_amount') %>">
-        <input class="ui-input" type="text" name="note" maxlength="200" placeholder="<%= t('agent_col_note') %>" aria-label="<%= t('agent_col_note') %>">
-        <input class="ui-input u-mono" type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="<%= t('admin_2fa_stepup_placeholder') %>" aria-label="<%= t('admin_2fa_stepup_placeholder') %>">
-        <button type="submit" class="ui-btn ui-btn--success ui-btn--block"><%= t('agent_credit_btn') %></button>
+      <form method="POST" action="/admin/agents/<%= agent.id %>/credit" class="ag-quick-credit">
+        <input class="ui-input" type="number" name="amount" min="1" step="1" required inputmode="numeric" placeholder="<%= t('agent_col_amount') %>" aria-label="<%= t('agent_col_amount') %>">
+        <button type="submit" class="ui-btn ui-btn--success"><%= t('agent_credit_btn') %></button>
       </form>
     </div>
     <div class="ui-card ui-card--pad">
@@ -92,24 +90,7 @@
 
   <div class="ui-card">
     <div class="ui-card__head"><span><%= t('agent_ledger_heading') %></span></div>
-    <div class="ui-table-scroll">
-      <table class="ui-table ui-table--cards">
-        <thead><tr><th><%= t('agent_col_date') %></th><th><%= t('agent_col_type') %></th><th><%= t('agent_col_amount') %></th><th><%= t('agent_col_balance_after') %></th><th><%= t('agent_col_note') %></th></tr></thead>
-        <tbody>
-          <% if (ledger.length) { ledger.forEach(function (l) { const inFlow = l.kind === 'admin_credit' || l.kind === 'user_debit'; %>
-            <tr>
-              <td class="u-small"><%= dt(l.created_at) %></td>
-              <td><%= kindLabel[l.kind] || l.kind %><% if (l.user_username) { %> · <%= l.user_username %><% } %></td>
-              <td class="u-num <%= inFlow ? 'u-success' : 'u-danger' %>"><%= inFlow ? '+' : '−' %><%= Number(l.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %></td>
-              <td class="u-num"><%= fmt(l.balance_after) %></td>
-              <td class="u-small"><%= l.note || '' %></td>
-            </tr>
-          <% }) } else { %>
-            <tr><td colspan="5"><div class="ui-empty"><%= t('agent_ledger_empty') %></div></td></tr>
-          <% } %>
-        </tbody>
-      </table>
-    </div>
+    <%- include('../agent/partials-statement', { ledger, agentName: agent.username }) %>
   </div>
 
 <%- include('./partials/admin-layout', { part: 'close' }) %>

@@ -863,3 +863,9 @@
 
 /* admin → games: uploaded game thumbnail in the list */
 .adg-thumb { width: 48px; height: 36px; object-fit: cover; border-radius: 6px; }
+
+/* ==================== এজেন্ট (views/admin/agent-detail.ejs, views/agent/partials-statement.ejs) ==================== */
+.ag-quick-credit { display: flex; gap: var(--sp-2); }
+.ag-quick-credit .ui-input { flex: 1; min-width: 0; }
+.ag-statement th, .ag-statement td { white-space: nowrap; }
+.ag-statement__dash { color: var(--text-3); }

@@ -370,7 +370,7 @@ describe('অ্যাডমিন রিপোর্ট: সাধারণ + �
   });
 });
 
-describe('এজেন্ট প্যানেলের লেআউট: হোমে শুধু ইউজার, বাকি ⋮ মেনুতে', () => {
+describe('এজেন্ট প্যানেলের লেআউট: ডেস্কটপ মোড, হোমে শুধু ইউজার, বাকি ওপরের ক্যাটাগরি মেনুতে', () => {
   let a, ab, u;
   beforeAll(async () => {
     a = await makeAgent(500);
@@ -386,7 +386,8 @@ describe('এজেন্ট প্যানেলের লেআউট: হো
     expect(res.text).toContain(`#${u.row.id}`);
     expect(res.text).toContain('75.00');
     expect(res.text).toContain('425.00');
-    expect(res.text).toContain('data-ag-drawer-open');
+    expect(res.text).toContain('ag-nav__link');
+    expect(res.text).toContain('content="width=1280');
     expect(res.text).not.toContain(`action="/ag/${a.link_code}/users"`);
     expect(res.text).not.toContain('ag-copy__text');
   });
@@ -394,7 +395,7 @@ describe('এজেন্ট প্যানেলের লেআউট: হো
   test.each([
     ['create', `action="/ag/CODE/users"`],
     ['link', '/p/'],
-    ['ledger', 'ui-table'],
+    ['ledger', 'ag-statement'],
     ['summary', 'ag-kpis']
   ])('?view=%s মেনু থেকে খোলে', async (view, marker) => {
     const res = await ab.b.get(`/ag/${a.link_code}/panel?view=${view}`);

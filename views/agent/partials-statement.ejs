@@ -1,0 +1,50 @@
+<%#
+  views/agent/partials-statement.ejs — এজেন্টের অ্যাকাউন্ট স্টেটমেন্ট (অ্যাডমিনের এজেন্ট পেজ আর এজেন্ট প্যানেল দুটোতেই)।
+  প্রতিটা লেনদেন এক সারি; ধরন অনুযায়ী নিজের কলামে পরিমাণ:
+    অ্যাডমিন দিয়েছেন | ইউজারকে দেওয়া | অ্যাডমিন কেটে নিয়েছেন | ইউজার থেকে নেওয়া | ব্যালেন্স | নোট | থেকে → কাকে
+  locals: ledger, agentName
+-%>
+<%
+  const _m = (n) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const _dt = (d) => new Date(d).toLocaleString(locals.lang === 'en' ? 'en-GB' : 'bn-BD');
+  const _cols = ['admin_credit', 'user_credit', 'admin_debit', 'user_debit'];
+  const _admin = t('agent_upline_admin');
+  const _flow = (l) => {
+    const user = l.user_username || '—';
+    if (l.kind === 'admin_credit') return _admin + ' → ' + agentName;
+    if (l.kind === 'admin_debit') return agentName + ' → ' + _admin;
+    if (l.kind === 'user_credit') return agentName + ' → ' + user;
+    return user + ' → ' + agentName;
+  };
+-%>
+<div class="ui-table-scroll">
+  <table class="ui-table ag-statement">
+    <thead>
+      <tr>
+        <th><%= t('agent_col_date') %></th>
+        <th class="u-num"><%= t('agent_kind_admin_credit') %></th>
+        <th class="u-num"><%= t('agent_kind_user_credit') %></th>
+        <th class="u-num"><%= t('agent_kind_admin_debit') %></th>
+        <th class="u-num"><%= t('agent_kind_user_debit') %></th>
+        <th class="u-num"><%= t('agent_col_balance') %></th>
+        <th><%= t('agent_col_note') %></th>
+        <th><%= t('agent_col_from_to') %></th>
+      </tr>
+    </thead>
+    <tbody>
+      <% if (ledger && ledger.length) { ledger.forEach(function (l) { %>
+        <tr>
+          <td class="u-small"><%= _dt(l.created_at) %></td>
+          <% _cols.forEach(function (k) { const inFlow = k === 'admin_credit' || k === 'user_debit'; %>
+            <td class="u-num <%= l.kind === k ? (inFlow ? 'u-success' : 'u-danger') : 'ag-statement__dash' %>"><%= l.kind === k ? _m(l.amount) : '-' %></td>
+          <% }) %>
+          <td class="u-num u-strong"><%= _m(l.balance_after) %></td>
+          <td class="u-small"><%= l.note || '' %></td>
+          <td class="u-small"><%= _flow(l) %></td>
+        </tr>
+      <% }) } else { %>
+        <tr><td colspan="8"><div class="ui-empty"><%= t('agent_ledger_empty') %></div></td></tr>
+      <% } %>
+    </tbody>
+  </table>
+</div>
