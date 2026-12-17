@@ -99,7 +99,7 @@ async function fetchPage(cfg, feed, { start, end, lastOrderId = '0', pageSize = 
   const qs = new URLSearchParams({ ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])), sign }).toString();
   const url = `${cfg.dataUrl}${FEEDS[feed].path}?${qs}`;
   const opts = { method: 'GET', headers: { Accept: 'application/json', 'Accept-Encoding': 'gzip' } };
-  const res = fetchImpl ? await fetchImpl(url, opts) : await integrationFetch(`casino:${cfg.id}`, url, opts, { timeoutMs: cfg.timeoutMs });
+  const res = fetchImpl ? await fetchImpl(url, opts) : await integrationFetch(`casino:${cfg.id}:records`, url, opts, { timeoutMs: cfg.timeoutMs });
   const text = await res.text();
   if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { code: `HTTP_${res.status}` });
   let json;
