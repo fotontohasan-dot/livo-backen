@@ -885,3 +885,14 @@
 .adm-agname:hover { color: var(--brand); text-decoration: underline; }
 .adm-agcreate { max-width: 420px; }
 .adm-agkpi .ui-kpi { padding: var(--sp-3) var(--sp-4); }
+
+/* দিন/নিন/ব্লক/ডিলিট সহ তালিকা */
+.adm-rowform { display: flex; gap: 4px; align-items: center; margin: 0; }
+.adm-rowform .ui-input { width: 120px; min-height: 32px; height: 32px; padding: 4px 8px; font-size: 13px; }
+.adm-rowform .ui-btn { min-width: 52px; }
+.adm-rowacts { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+.adm-rowacts form { margin: 0; }
+.adm-rowacts .ui-btn { width: 100%; min-height: 28px; padding: 2px 10px; }
+.adm-del { color: var(--danger-text, var(--danger)); }
+.adm-sn { color: var(--text-3); width: 36px; }
+tr.is-blocked td { opacity: .65; }

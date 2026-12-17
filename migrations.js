@@ -3194,6 +3194,8 @@ async function applyMigrations(pool) {
         last_login_at    TIMESTAMPTZ
       );`);
     await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS agents_username_lower_uq ON agents (LOWER(username))');
+    // এজেন্ট ডিলিট = সফট ডিলিট (লেজার/ইতিহাস থাকে; লগইন, লিংক, তালিকা থেকে বাদ)
+    await pool.query('ALTER TABLE agents ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ');
     // এজেন্টের ব্যালেন্সের প্রতিটা নড়াচড়া — অ্যাডমিন দিল/নিল, এজেন্ট ইউজারকে দিল/নিল।
     // amount সবসময় ধনাত্মক; দিক বোঝায় kind। balance_after = লেনদেনের পর এজেন্টের ব্যালেন্স।
     await pool.query(`
