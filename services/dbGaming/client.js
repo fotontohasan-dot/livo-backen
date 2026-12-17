@@ -179,7 +179,7 @@ async function callOnce(cfg, op, params, money, o) {
     const opts = { method: req.method, headers: req.headers, body: req.body };
     res = o.fetchImpl
       ? await o.fetchImpl(req.url, opts)
-      : await integrationFetch(`casino:${cfg.id}`, req.url, opts, { breaker: !money, timeoutMs: cfg.timeoutMs });
+      : await integrationFetch(op === 'betRecords' ? `casino:${cfg.id}:records` : `casino:${cfg.id}`, req.url, opts, { breaker: !money, timeoutMs: cfg.timeoutMs });
   } catch (err) {
     const timeout = /timeout|abort/i.test(String(err && (err.name + err.message)));
     logCall(cfg, { op, path: cfg.paths[op], ms: Date.now() - t0, error: timeout ? 'TIMEOUT' : 'NETWORK' });

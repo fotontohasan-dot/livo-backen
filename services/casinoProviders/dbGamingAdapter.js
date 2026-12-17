@@ -83,6 +83,21 @@ function create(id) {
       return normalizeAll(items.length ? items : [lobbyCard(c)]);
     },
 
+    /**
+     * Auto-suspend probe: one cheap signed call under "casino:<id>" (fetchGames makes no call for
+     * providers without a game-list API, so a suspended eSports/Panda would never resume).
+     * The answer itself does not matter — integrationFetch records the outcome.
+     */
+    async probe() {
+      const c = cfg();
+      try {
+        if (c.signMode === 'slots-aes') { await require('../dbGaming/slotsApi').gameConfig(c); return; }
+        const client = require('../dbGaming/client');
+        const wallet = require('../dbGaming/wallet');
+        await client.call(c, c.paths.probe ? 'probe' : 'balance', { account: wallet.loginNameFor(1, c), currency: c.currencyParam });
+      } catch (_) { /* outcome already recorded */ }
+    },
+
     async getLaunchUrl(user, game, opts = {}) {
       const dbGaming = require('../dbGaming');
       const out = await dbGaming.launchGame(id, user, {
