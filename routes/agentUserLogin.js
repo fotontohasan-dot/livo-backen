@@ -12,7 +12,7 @@ const rateLimit = require('express-rate-limit');
 const RedisRateLimitStore = require('../services/redisRateLimitStore');
 const agents = require('../services/agents');
 
-const { ipKeyGenerator } = rateLimit;
+const { ipKeyGenerator } = require('../middleware/rateLimitFactory');
 const router = express.Router();
 
 // লগইন ব্রুট-ফোর্স সীমা: IP + লিংক প্রতি ১৫ মিনিটে ১০টা ভুল চেষ্টা
@@ -22,7 +22,7 @@ const userLoginLimiter = rateLimit({
   skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => `${ipKeyGenerator(req.ip || '')}:${req.params.code}`,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip)}:${req.params.code}`,
   handler: (req, res) => res.status(429).render('agent/user-login', {
     code: req.params.code, error: req.t('agent_err_rate_limited'), username: ''
   }),
