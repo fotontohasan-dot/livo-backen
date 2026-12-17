@@ -869,3 +869,19 @@
 .ag-quick-credit .ui-input { flex: 1; min-width: 0; }
 .ag-statement th, .ag-statement td { white-space: nowrap; }
 .ag-statement__dash { color: var(--text-3); }
+
+/* এজেন্ট পেজের ক্যাটাগরি মেনু + সার্চ (views/admin/partials/agent-subnav.ejs) */
+.adm-agnav { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; margin-bottom: var(--sp-4);
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--r-card); padding: 6px; }
+.adm-agnav__tabs { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; }
+.adm-agnav__link { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: var(--r-ctl);
+  font-size: 13px; font-weight: 600; color: var(--text-2); text-decoration: none; white-space: nowrap; }
+.adm-agnav__link:hover { background: var(--bg-elevated); color: var(--text-1); }
+.adm-agnav__link.is-active { background: var(--brand-soft); color: var(--brand); }
+.adm-agnav__search { display: flex; align-items: center; gap: 6px; color: var(--text-3); }
+.adm-agnav__search .ui-input { width: 240px; min-height: 34px; height: 34px; font-size: 13px; }
+.adm-agtable th, .adm-agtable td { padding: 8px 12px; font-size: 13px; white-space: nowrap; }
+.adm-agname { color: var(--text-1); text-decoration: none; }
+.adm-agname:hover { color: var(--brand); text-decoration: underline; }
+.adm-agcreate { max-width: 420px; }
+.adm-agkpi .ui-kpi { padding: var(--sp-3) var(--sp-4); }

@@ -35,7 +35,10 @@ const adminFinancialLimiter = rateLimit({
 });
 
 const detailPath = (req) => `/admin/agents/${req.params.id}`;
-const agent2FA = (action) => requireAdmin2FA({ action, redirectTo: detailPath });
+// কাজের পরে একই ক্যাটাগরিতে ফেরা
+const balancePath = (req) => `${detailPath(req)}?view=balance`;
+const settingsPath = (req) => `${detailPath(req)}?view=settings`;
+const agent2FA = (action) => requireAdmin2FA({ action, redirectTo: balancePath });
 
 async function logAdminAction(req, actionType, details) {
   try {
@@ -68,21 +71,28 @@ router.get('/', rbac.requirePermission('agents_manage'), async (req, res) => {
   let to = DAY_RE.test(String(req.query.to || '')) ? req.query.to : from;
   if (to < from) [from, to] = [to, from];
   try {
-    const [list, overview] = await Promise.all([
+    // ওপরের ক্যাটাগরি মেনু: এজেন্ট (ডিফল্ট) · নতুন এজেন্ট · সারাংশ। সার্চ (q): এজেন্ট আর তাদের ইউজার দুটোই।
+    const view = ['agents', 'create', 'summary'].includes(req.query.view) ? req.query.view : 'agents';
+    const q = String(req.query.q || '').trim().slice(0, 30);
+    const [list, overview, foundUsers] = await Promise.all([
       agents.listAgents(),
-      require('../services/agentReports').getOverview(from, to)
+      require('../services/agentReports').getOverview(from, to),
+      q ? agents.searchAgentUsers(q) : Promise.resolve([])
     ]);
     const links = Object.fromEntries(list.map((a) => [a.id, agentLink(req, a.link_code)]));
+    const ql = q.toLowerCase();
+    const rows = overview.rows.map((r) => ({ ...r, link: links[r.id] }))
+      .filter((r) => !ql || String(r.username).toLowerCase().includes(ql));
     res.render('admin/agents', {
       title: req.t('agent_admin_title'),
-      overview: { ...overview, rows: overview.rows.map((r) => ({ ...r, link: links[r.id] })) },
-      range: { from, to, today }
+      overview: { ...overview, rows },
+      range: { from, to, today }, view, q, foundUsers
     });
   } catch (err) {
     console.error('admin agents list error:', err.message);
     res.render('admin/agents', {
       title: req.t('agent_admin_title'), loadError: true, range: { from, to, today },
-      overview: { rows: [], totals: {}, split: null }
+      overview: { rows: [], totals: {}, split: null }, view: 'agents', q: '', foundUsers: []
     });
   }
 });
@@ -116,8 +126,10 @@ router.get('/:id', rbac.requirePermission('agents_manage'), requireIntParam('id'
       agents.getTotals(agent.id),
       agents.listAgentUsers(agent.id)
     ]);
+    // ক্যাটাগরি মেনু: ইউজার (ডিফল্ট) · ব্যালেন্স · স্টেটমেন্ট · সেটিংস (লিংক, পাসওয়ার্ড, ব্লক)
+    const view = ['users', 'balance', 'statement', 'settings'].includes(req.query.view) ? req.query.view : 'users';
     return res.render('admin/agent-detail', {
-      title: req.t('agent_admin_title'),
+      title: req.t('agent_admin_title'), view,
       agent: { ...agent, link: agentLink(req, agent.link_code), userLink: buildUrl(req, `/p/${agent.user_link_code}`) },
       ledger,
       totals,
@@ -144,7 +156,7 @@ router.post('/:id/credit', rbac.requirePermission('agents_manage'), adminFinanci
     } catch (err) {
       flashAgentError(req, err);
     }
-    res.redirect(detailPath(req));
+    res.redirect(balancePath(req));
   });
 
 router.post('/:id/debit', rbac.requirePermission('agents_manage'), adminFinancialLimiter, requireIntParam('id', '/admin/agents'),
@@ -159,7 +171,7 @@ router.post('/:id/debit', rbac.requirePermission('agents_manage'), adminFinancia
     } catch (err) {
       flashAgentError(req, err);
     }
-    res.redirect(detailPath(req));
+    res.redirect(balancePath(req));
   });
 
 router.post('/:id/block', rbac.requirePermission('agents_manage'), requireIntParam('id', '/admin/agents'), async (req, res) => {
@@ -171,14 +183,14 @@ router.post('/:id/block', rbac.requirePermission('agents_manage'), requireIntPar
   } catch (err) {
     flashAgentError(req, err);
   }
-  res.redirect(detailPath(req));
+  res.redirect(settingsPath(req));
 });
 
 router.post('/:id/password', rbac.requirePermission('agents_manage'), requireIntParam('id', '/admin/agents'), async (req, res) => {
   const { password, confirmPassword } = req.body || {};
   if (String(password || '') !== String(confirmPassword || '')) {
     req.flash('error', req.t('agent_err_password_mismatch'));
-    return res.redirect(detailPath(req));
+    return res.redirect(settingsPath(req));
   }
   try {
     await agents.setPassword(req.params.id, password);
@@ -187,7 +199,7 @@ router.post('/:id/password', rbac.requirePermission('agents_manage'), requireInt
   } catch (err) {
     flashAgentError(req, err);
   }
-  return res.redirect(detailPath(req));
+  return res.redirect(settingsPath(req));
 });
 
 module.exports = router;

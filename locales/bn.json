@@ -4954,5 +4954,10 @@
   "agent_col_last_login": "শেষ লগইন",
   "agent_nav_statement": "অ্যাকাউন্ট স্টেটমেন্ট",
   "agent_col_from_to": "থেকে → কাকে",
-  "agent_upline_admin": "অ্যাডমিন"
+  "agent_upline_admin": "অ্যাডমিন",
+  "agent_search_btn": "খুঁজুন",
+  "agent_search_placeholder": "এজেন্ট বা ইউজারের নাম",
+  "agent_search_users_heading": "মেলা ইউজার:",
+  "agent_col_agent": "এজেন্ট",
+  "agent_nav_settings": "সেটিংস"
 }

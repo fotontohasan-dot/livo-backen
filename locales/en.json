@@ -4954,5 +4954,10 @@
   "agent_col_last_login": "Last login",
   "agent_nav_statement": "Account statement",
   "agent_col_from_to": "From → To",
-  "agent_upline_admin": "Admin"
+  "agent_upline_admin": "Admin",
+  "agent_search_btn": "Search",
+  "agent_search_placeholder": "Agent or user name",
+  "agent_search_users_heading": "Matching users:",
+  "agent_col_agent": "Agent",
+  "agent_nav_settings": "Settings"
 }

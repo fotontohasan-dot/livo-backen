@@ -319,6 +319,22 @@ async function createAgentUser(agentId, { username: rawUsername, password }) {
   }
 }
 
+/** অ্যাডমিনের সার্চ: নামের অংশ দিয়ে সব এজেন্টের ইউজার খোঁজা (সর্বোচ্চ ৫০), কোন এজেন্টের সেটাসহ। */
+async function searchAgentUsers(q) {
+  const term = String(q || '').trim().slice(0, 30);
+  if (!term) return [];
+  const like = '%' + term.replace(/[\\%_]/g, (c) => '\\' + c) + '%';
+  const r = await pool.query(
+    `SELECT u.id, u.username, u.coins, COALESCE(u.is_banned, false) AS is_banned, u.last_login,
+            a.id AS agent_id, a.username AS agent_username
+       FROM users u JOIN agents a ON a.id = u.agent_id
+      WHERE u.deleted_at IS NULL AND u.username ILIKE $1
+      ORDER BY u.username ASC LIMIT 50`,
+    [like]
+  );
+  return r.rows;
+}
+
 async function listAgentUsers(agentId) {
   const r = await pool.query(
     `SELECT u.id, u.username, u.coins, COALESCE(u.is_banned, false) AS is_banned, u.created_at, u.last_login,
@@ -434,6 +450,7 @@ async function authenticateAgentUser(userCode, rawUsername, password) {
 
 module.exports = {
   AgentError,
+  searchAgentUsers,
   USERNAME_RE,
   isLinkCode,
   createAgent,
