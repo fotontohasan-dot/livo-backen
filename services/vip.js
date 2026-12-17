@@ -7,6 +7,15 @@ const { createBonus } = require('./turnover');
 
 // ==================== বাজিতে টার্নওভার যোগ + লেভেল চেক ====================
 // গেম/স্পোর্টস বাজির পর ডাকা হবে।
+// বাতিল হওয়া বাজির VIP টার্নওভার ফেরত (Scorpio: হিসাবের পরে বাতিল)। লেভেল নামে না, শূন্যের নিচেও না।
+async function reverseVipTurnover(userId, amount) {
+  if (!amount || amount <= 0) return;
+  await pool.query(
+    'UPDATE users SET total_turnover = GREATEST(COALESCE(total_turnover,0) - $1, 0) WHERE id = $2',
+    [amount, userId]
+  );
+}
+
 async function addVipTurnover(userId, amount) {
   if (!amount || amount <= 0) return;
   try {
@@ -317,6 +326,7 @@ async function listAllUpgradeHistory({ page = 1, limit = 50 } = {}) {
 }
 
 module.exports = {
+  reverseVipTurnover,
   addVipTurnover, getVipStatus, listScratchCards, claimScratchCard,
   // অ্যাডমিন (7dd4627 থেকে পুনরুদ্ধার)
   listVipLevelsAdmin, upsertVipLevel, toggleVipLevelActive,

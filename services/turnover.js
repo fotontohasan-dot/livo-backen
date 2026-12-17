@@ -291,6 +291,59 @@ async function addTurnover(a, b, c, d, e) {
   }
 }
 
+// ==================== ৩ক. বাতিল হওয়া বাজির টার্নওভার ফেরত ====================
+// addTurnover-এ ref দিয়ে গোনা একটা বাজি পরে বাতিল হলে (যেমন Scorpio: হিসাব ২ মিনিট পরে, বাতিল তারও পরে)।
+// যে এন্ট্রিগুলোতে বাজিটা গোনা হতে পারত, শুধু সেগুলো থেকেই কমে: বাজির আগে তৈরি, আর হয় এখনো active,
+// নয়তো বাজির পরে পূরণ (completed) হয়েছে। এমন এন্ট্রি পূরণ-সীমার নিচে নামলে আবার active — উইথড্র আবার লক,
+// শর্ত পূরণ না হওয়া পর্যন্ত (মালিকের সিদ্ধান্ত)। বাজির আগেই পূরণ হওয়া, মেয়াদোত্তীর্ণ বা বাতিল এন্ট্রি ছোঁয়া হয় না।
+// একবারই চালাতে হয় (কলার services/effectOnce.js দিয়ে)। ফেরত: { reversed }
+async function reverseTurnover(userId, ref) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+    const ev = (await client.query(
+      `SELECT amount, category, created_at FROM turnover_events WHERE user_id = $1 AND ref = $2 FOR UPDATE`,
+      [userId, String(ref)]
+    )).rows[0];
+    if (!ev) { await client.query('ROLLBACK'); return { reversed: 0 }; }
+    const col = ev.category === 'sports' ? 'sports_done' : 'casino_done';
+    const rows = (await client.query(
+      `SELECT id, ${col} AS done FROM deposit_turnovers
+        WHERE user_id = $1 AND ${col} > 0 AND created_at <= $2
+          AND (status = 'active' OR (status = 'completed' AND completed_at >= $2))
+        ORDER BY created_at ASC, id ASC FOR UPDATE`,
+      [userId, ev.created_at]
+    )).rows;
+    let remaining = Number(ev.amount);
+    let reversed = 0;
+    for (const row of rows) {
+      if (remaining <= 0) break;
+      const take = Math.min(remaining, Number(row.done));
+      if (take <= 0) continue;
+      await client.query(
+        `UPDATE deposit_turnovers
+            SET ${col} = ${col} - $1,
+                status = CASE WHEN status = 'completed' AND sports_done + casino_done - $1 < required THEN 'active' ELSE status END,
+                completed_at = CASE WHEN status = 'completed' AND sports_done + casino_done - $1 < required THEN NULL ELSE completed_at END,
+                updated_at = NOW()
+          WHERE id = $2`,
+        [take, row.id]
+      );
+      remaining -= take;
+      reversed += take;
+    }
+    await client.query('COMMIT');
+    return { reversed };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('reverseTurnover error:', err.message);
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 // ==================== ৪. স্ট্যাটাস / ড্যাশবোর্ড ====================
 function shape(b) {
   const required = Number(b.required) || 0;
@@ -386,4 +439,4 @@ async function forfeitBonuses(userId) {
   }
 }
 
-module.exports = { createDepositTurnover, createBonus, releaseDepositTurnover, addTurnover, canWithdraw, getTurnoverStatus, forfeitBonuses, expireDue, expireAllDue, loadConfig, DEFAULTS };
+module.exports = { createDepositTurnover, createBonus, releaseDepositTurnover, addTurnover, reverseTurnover, canWithdraw, getTurnoverStatus, forfeitBonuses, expireDue, expireAllDue, loadConfig, DEFAULTS };

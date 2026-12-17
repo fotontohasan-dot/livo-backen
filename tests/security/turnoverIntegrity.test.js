@@ -61,8 +61,13 @@ describe('turnover progress is incremented atomically (P2-08)', () => {
   test('increments only apply to still-active turnovers', () => {
     const code = stripComments(source());
     const updates = code.match(/UPDATE deposit_turnovers\s+SET \$\{col\}[^`]*/g) || [];
-    expect(updates.length).toBe(1);
-    updates.forEach((sql) => expect(sql).toMatch(/status = 'active'/));
+    const increments = updates.filter((sql) => /\$\{col\} = \$\{col\} \+/.test(sql));
+    expect(increments.length).toBe(1);
+    increments.forEach((sql) => expect(sql).toMatch(/status = 'active'/));
+    // একমাত্র অন্য আপডেট: বাতিল বাজির ফেরত (reverseTurnover) — in-place বিয়োগ, অন্য কিছু নয়
+    const others = updates.filter((sql) => !increments.includes(sql));
+    expect(others.length).toBe(1);
+    expect(others[0]).toMatch(/\$\{col\} = \$\{col\} - \$1/);
   });
 });
 
