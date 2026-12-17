@@ -367,6 +367,21 @@ describe('§4.7 playerbetting / §4.8 activityRebate', () => {
     expect(await coins(p.id)).toBe(0); // records never move money
   });
 
+  test('নামের বড়-ছোট হাত না মিললেও (আসল সাইট: অ্যাকাউন্ট GL6H8A11, DB পাঠায় gl6h8a11) রেকর্ড ইউজারে বসে ও হিসাবে গোনা হয়', async () => {
+    const p = await makePlayer(0);
+    await pool.query('UPDATE live_casino_accounts SET login_name = UPPER(login_name) WHERE user_id = $1', [p.id]);
+    const lower = p.loginName.toLowerCase();
+    const recId = bigId();
+    const text = `{"gamePayout":{"transferNo":${bigId()},"transferType":"PAYOUT","gameTypeId":2001,"roundNo":"G994223318C3","playerId":675960,` +
+      `"loginName":"${lower}","payoutTime":1648707462506,"payoutAmount":0,"currency":"BDT"},"bettingRecordList":[{"id":${recId},` +
+      `"playerId":675960,"playerName":"${lower}","betAmount":100.000000,"validBetAmount":100.000000,"netAmount":-100.000000,` +
+      `"gameTypeId":2001,"betStatus":1,"betFlag":0,"betPointId":3001,"currency":"BDT","tableCode":"994","roundNo":"G994223318C3","payAmount":0}]}`;
+    expect(data(await call('playerbetting', text))).toEqual({ merchantCode: MERCHANT });
+    const row = (await pool.query('SELECT user_id, is_settled, effects_applied_at FROM live_bet_records WHERE bet_id = $1', [recId])).rows[0];
+    expect(row.user_id).toBe(p.id);
+    expect(row.effects_applied_at).not.toBeNull();
+  });
+
   test('activityRebate records are stored once and move no money', async () => {
     const p = await makePlayer(5);
     const detail = bigId();

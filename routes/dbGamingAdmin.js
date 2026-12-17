@@ -48,8 +48,22 @@ router.get('/casino-effects-check', wrap(async (req, res) => {
             COUNT(*) FILTER (WHERE user_id IS NULL)::int AS "noUser"
        FROM dbg_bet_records WHERE COALESCE(bet_time, created_at) > NOW() - INTERVAL '24 hours' GROUP BY provider`);
   const live = await q(
-    `SELECT COUNT(*)::int AS records, COUNT(*) FILTER (WHERE effects_applied_at IS NOT NULL)::int AS counted
-       FROM live_bet_records WHERE bet_time > NOW() - INTERVAL '24 hours'`);
+    `SELECT COUNT(*)::int AS records, COUNT(*) FILTER (WHERE effects_applied_at IS NOT NULL)::int AS counted,
+            COUNT(*) FILTER (WHERE is_settled)::int AS settled, COUNT(*) FILTER (WHERE NOT is_settled)::int AS pending,
+            COUNT(*) FILTER (WHERE user_id IS NULL)::int AS "noUser"
+       FROM live_bet_records WHERE COALESCE(bet_time, created_at) > NOW() - INTERVAL '24 hours'`);
+  // Scorpio: প্রতিটা বাজি হিসাবে গোনা হয়েছে কিনা (effect_log), এজেন্ট-ইউজারের বাজি (নিয়মমতো গোনা হয় না)
+  // আর ২ মিনিটের অপেক্ষায় থাকা বাজি আলাদা করে — "বাজি অনেক, জব কম" হলে কারণ এখানে দেখা যায়।
+  const scorpioBets = (await q(
+    `SELECT COUNT(*)::int AS total,
+            COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM effect_log e WHERE e.ref = 'pwe:bet:scorpio:' || pt.provider_tx_id))::int AS counted,
+            COUNT(*) FILTER (WHERE u.agent_id IS NOT NULL)::int AS "agentUsers",
+            COUNT(*) FILTER (WHERE pt.created_at > NOW() - INTERVAL '5 minutes')::int AS waiting,
+            COUNT(*) FILTER (WHERE u.agent_id IS NULL AND pt.created_at <= NOW() - INTERVAL '5 minutes'
+              AND NOT EXISTS (SELECT 1 FROM effect_log e WHERE e.ref = 'pwe:bet:scorpio:' || pt.provider_tx_id))::int AS missing
+       FROM provider_transactions pt JOIN users u ON u.id = pt.user_id
+      WHERE pt.provider = 'scorpio' AND pt.type = 'debit' AND pt.status NOT IN ('cancelled','rolled_back')
+        AND pt.created_at > NOW() - INTERVAL '24 hours'`))[0] || null;
   const state = [
     ...(await q('SELECT provider AS name, last_run_at, last_status, last_message FROM dbg_sync_state')),
     ...(await q('SELECT key AS name, last_run_at, last_status, last_message FROM live_sync_state'))
@@ -62,12 +76,16 @@ router.get('/casino-effects-check', wrap(async (req, res) => {
     let synced = null;
     if (w.provider === 'db_live') synced = live[0] || { records: 0, counted: 0 };
     else if (PT_TO_SYNC[w.provider]) synced = dbg.find((d) => d.provider === PT_TO_SYNC[w.provider]) || { records: 0, counted: 0 };
-    const ok = w.provider === 'scorpio' ? !scorpioJobs.some((j) => j.status === 'failed') : !!(synced && synced.counted > 0);
+    if (w.provider === 'scorpio') synced = scorpioBets;
+    const ok = w.provider === 'scorpio'
+      ? !scorpioJobs.some((j) => j.status === 'failed') && !(scorpioBets && scorpioBets.missing > 0)
+      : !!(synced && synced.counted > 0);
     // কারণ: no_records (sync-এ কিছু নেই) · no_user (রেকর্ডে ইউজার মেলেনি) · not_settled (বাজি এখনো শেষ হয়নি,
     // শেষ হলে গোনা হবে) · not_counted (শেষ হয়েছে অথচ গোনা হয়নি — আসল সমস্যা)
     let reason = 'ok';
     if (!ok) {
-      if (w.provider === 'scorpio' || !synced || !synced.records) reason = w.provider === 'scorpio' ? 'queue_failed' : 'no_records';
+      if (w.provider === 'scorpio') reason = scorpioBets && scorpioBets.missing > 0 ? 'not_counted' : 'queue_failed';
+      else if (!synced || !synced.records) reason = 'no_records';
       else if (synced.noUser) reason = 'no_user';
       else if (synced.settled === 0 && synced.pending > 0) reason = 'not_settled';
       else reason = 'not_counted';

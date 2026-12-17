@@ -230,6 +230,30 @@ describe('our calls', () => {
     expect(row).toMatchObject({ bet_id: '6870420769806483519', user_id: p.id, is_settled: true });
     expect([Number(row.bet_amount), Number(row.valid_bet_amount), Number(row.net_amount), Number(row.payout_amount)]).toEqual([53.26, 53.26, -49.99, 3.27]);
   });
+
+  test('bet sync: বেইজিং মধ্যরাতের সীমায় আটকে থাকে না (cursor মধ্যরাতের ১ সেকেন্ড আগে থাকলেও পরের দিনে এগোয়)', async () => {
+    // আসল সাইটে cursor 2026-12-15T15:59:59Z-এ (বেইজিং মধ্যরাত − ১s) দুদিন আটকে ছিল: overlap বাদ দিয়ে শুরু
+    // মধ্যরাতের আগে পড়ত, শেষ আবার মধ্যরাত − ১s — একই জানালা বারবার, "0 records"।
+    const BJ = 8 * 3600 * 1000;
+    const dayMs = 86400000;
+    const lastMidnight = Math.floor((Date.now() + BJ) / dayMs) * dayMs - BJ;   // আজকের বেইজিং মধ্যরাত (UTC)
+    const stuck = new Date(lastMidnight - dayMs - 1000);                         // গতকালের সীমা − ১s
+    await pool.query(
+      `INSERT INTO dbg_sync_state (provider, cursor_time, last_status) VALUES ('db-slots', $1, 'ok')
+       ON CONFLICT (provider) DO UPDATE SET cursor_time = EXCLUDED.cursor_time`, [stuck]);
+    const bodies = [];
+    const fetchImpl = async (url, opts) => {
+      bodies.push(JSON.parse(api.decrypt(opts.body, KEY, IV)));
+      return { ok: true, status: 200, text: async () => '{"code":1000,"msg":"ok","data":{"list":[],"pageNum":1,"pageSize":1000,"total":0}}' };
+    };
+    const w = require('../../workers/dbGamingSync');
+    const out = await w.syncSlots(cfg(), { fetchImpl, pageDelayMs: 0 });
+    expect(out.error).toBeUndefined();
+    const after = (await pool.query("SELECT cursor_time FROM dbg_sync_state WHERE provider = 'db-slots'")).rows[0].cursor_time;
+    expect(new Date(after).getTime()).toBeGreaterThan(stuck.getTime());           // এগিয়েছে
+    expect(bodies[0].beginTime * 1000).toBeGreaterThanOrEqual(lastMidnight - dayMs); // নতুন দিনের শুরু থেকে
+    expect(bodies[0].endTime - bodies[0].beginTime).toBeLessThanOrEqual(1800);
+  });
 });
 
 describe('callback answer format', () => {
