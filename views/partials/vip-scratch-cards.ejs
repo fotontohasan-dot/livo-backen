@@ -1,0 +1,22 @@
+<%# VIP উপহার কার্ড (স্ক্র্যাচ) — না-ঘষা কার্ডের পরিমাণ এখানে নেই; ঘষলে সার্ভার থেকে আসে (public/js/vip-scratch.js) %>
+<% var _cards = (typeof cards !== 'undefined' && cards) ? cards : []; %>
+<% if (_cards.length) { %>
+<section class="vsc-wrap" aria-label="<%= t('vip_gift_cards') %>"
+  data-vsc-hint="<%= t('vip_card_scratch_hint') %>" data-vsc-error="<%= t('vip_card_error') %>" data-vsc-won="<%= t('vip_card_won') %>">
+  <h3 class="vsc-title">🎁 <%= t('vip_gift_cards') %></h3>
+  <div class="vsc-list">
+    <% _cards.forEach(function (c) { %>
+    <div class="vsc-card<%= c.claimed ? ' vsc-done' : '' %>" data-vsc-id="<%= c.id %>">
+      <div class="vsc-prize">
+        <span class="vsc-amt"><%= c.claimed ? ('৳' + Number(c.amount).toLocaleString('bn-BD')) : '' %></span>
+        <small class="vsc-lbl">VIP <%= c.level_name || c.to_level %> — <%= c.claimed ? t('vip_card_won') : t('upgrade_bonus') %></small>
+      </div>
+      <% if (!c.claimed) { %>
+      <canvas class="vsc-cover" aria-hidden="true"></canvas>
+      <button type="button" class="vsc-open"><%= t('vip_card_scratch_hint') %></button>
+      <% } %>
+    </div>
+    <% }) %>
+  </div>
+</section>
+<% } %>

@@ -19,7 +19,7 @@ const { hasApprovedDeposit } = require('../services/depositGate');
 const { getReferralStats, buildShareLinks } = require('../services/referral');
 const { getReferralFunnel } = require('../services/referralClicks');
 const { getCashbackStatus, claimCashback } = require('../services/cashback');
-const { getVipStatus } = require('../services/vip');
+const { getVipStatus, listScratchCards, claimScratchCard } = require('../services/vip');
 const { getMissions, claimMission } = require('../services/missions');
 const { getSegments, canSpin, spin, getHistory: getWheelHistory, getTodayResult } = require('../services/wheel');
 const { getLoyalty, redeemPoints } = require('../services/loyalty');
@@ -420,6 +420,22 @@ router.get('/missions', isAuth, requireFeature('missions'), async (req, res) => 
   }
 });
 
+// VIP উপহার কার্ড ঘষা — টাকা তখনই জমা (services/vip.claimScratchCard, ঠিক একবার)
+router.post('/vip/scratch/:id', isAuth, requireFeature('vip'), claimLimiter, async (req, res) => {
+  try {
+    const r = await claimScratchCard(req.session.user.id, req.params.id);
+    if (!r.success) return res.status(404).json({ success: false, message: req.t('vip_card_not_found') });
+    if (!r.alreadyClaimed && req.session.user) {
+      const u = await pool.query('SELECT coins FROM users WHERE id = $1', [req.session.user.id]).catch(() => null);
+      if (u && u.rows[0]) req.session.user.coins = u.rows[0].coins;
+    }
+    res.json({ success: true, amount: r.amount, alreadyClaimed: !!r.alreadyClaimed });
+  } catch (err) {
+    console.error('vip scratch error:', err.message);
+    res.status(500).json({ success: false, message: req.t('common_server_error_short') });
+  }
+});
+
 router.post('/missions/claim/:id', isAuth, requireFeature('missions'), claimLimiter, async (req, res) => {
   try {
     const result = await claimMission(req.session.user.id, parseInt(req.params.id), req.lang);
@@ -701,7 +717,8 @@ router.post('/cashback/claim', isAuth, requireFeature('cashback'), claimLimiter,
 router.get('/vip', isAuth, requireFeature('vip'), async (req, res) => {
   try {
     const vip = await getVipStatus(req.session.user.id);
-    res.render('profile/vip', { user: req.session.user, vip });
+    const cards = await listScratchCards(req.session.user.id).catch(() => []);
+    res.render('profile/vip', { user: req.session.user, vip, cards });
   } catch (err) {
     console.error('vip page error:', err.message);
     res.render('profile/vip', { user: req.session.user, vip: null });
@@ -1232,7 +1249,7 @@ const profileModalLimiter = rateLimit({
 const PM_FRAGMENTS = {
   streak: { load: async (req) => ({ streak: await getStreak(req.session.user.id) }) },
   badges: { load: async (req) => ({ badges: await getBadges(req.session.user.id) }) },
-  vip: { feature: 'vip', load: async (req) => ({ vip: await getVipStatus(req.session.user.id) }) },
+  vip: { feature: 'vip', load: async (req) => ({ vip: await getVipStatus(req.session.user.id), cards: await listScratchCards(req.session.user.id).catch(() => []) }) },
   'login-history': {
     load: async (req) => {
       const page = Math.max(1, parseInt(req.query.page, 10) || 1);

@@ -6,6 +6,28 @@
     <div class="pm-hero-lbl"><%= vip.current.name %></div>
     <div class="pm-hero-sub"><%= t.vip_level %> <%= vip.level %></div>
   </div>
+<%# VIP উপহার কার্ড — views/partials/vip-scratch-cards.ejs-এর একই মার্কআপ (ফ্র্যাগমেন্ট include ছাড়া রেন্ডার হয়) %>
+<% var _cards = locals.cards || []; %>
+<% if (_cards.length) { %>
+<section class="vsc-wrap" aria-label="<%= t('vip_gift_cards') %>"
+  data-vsc-hint="<%= t('vip_card_scratch_hint') %>" data-vsc-error="<%= t('vip_card_error') %>" data-vsc-won="<%= t('vip_card_won') %>">
+  <h3 class="vsc-title">🎁 <%= t('vip_gift_cards') %></h3>
+  <div class="vsc-list">
+    <% _cards.forEach(function (c) { %>
+    <div class="vsc-card<%= c.claimed ? ' vsc-done' : '' %>" data-vsc-id="<%= c.id %>">
+      <div class="vsc-prize">
+        <span class="vsc-amt"><%= c.claimed ? ('৳' + Number(c.amount).toLocaleString('bn-BD')) : '' %></span>
+        <small class="vsc-lbl">VIP <%= c.level_name || c.to_level %> — <%= c.claimed ? t('vip_card_won') : t('upgrade_bonus') %></small>
+      </div>
+      <% if (!c.claimed) { %>
+      <canvas class="vsc-cover" aria-hidden="true"></canvas>
+      <button type="button" class="vsc-open"><%= t('vip_card_scratch_hint') %></button>
+      <% } %>
+    </div>
+    <% }) %>
+  </div>
+</section>
+<% } %>
   <div class="pm-row"><span><%= t.total_turnover %></span><strong><%= Number(vip.totalTurnover).toLocaleString(_loc) %></strong></div>
   <div class="pm-bar" role="progressbar" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="<%= vip.progress %>"><i data-pm-w="<%= Math.max(0, Math.min(100, vip.progress / 10)) %>"></i></div>
   <div class="pm-sub"><%= t.progress_label %> <%= vip.progress %> / <%= t('vip_progress_max') %></div>

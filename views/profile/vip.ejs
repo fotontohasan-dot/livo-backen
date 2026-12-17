@@ -64,6 +64,9 @@
       <div class="dz65-6"><%= t.vip_level %> <%= vip.level %></div>
     </div>
 
+    <link rel="stylesheet" href="/css/vip-scratch.css">
+    <%- include('../partials/vip-scratch-cards', { cards: locals.cards || [] }) %>
+
     <!-- প্রোগ্রেস -->
     <div class="dz65-7" id="vipProgressBox" data-progress="<%= vip.progress %>" data-total-turnover="<%= vip.totalTurnover %>" data-to-next="<%= vip.toNext %>" data-next-name="<%= vip.next ? vip.next.name : '' %>" data-is-max="<%= vip.next ? '0' : '1' %>">
       <div class="im66-3">
@@ -143,5 +146,6 @@
 <script src="/js/views/profile-vip.js"></script>
 <% } %>
 
+<script src="/js/vip-scratch.js"></script>
 <%- include('../partials/bottom-nav') %>
 </body></html>

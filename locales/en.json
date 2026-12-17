@@ -4818,5 +4818,10 @@
   "bh_status_void": "Cancelled",
   "bh_no_data": "No data",
   "bh_summary": "Summary",
-  "demo_not_available": "Demo mode is no longer available — play with your balance."
+  "demo_not_available": "Demo mode is no longer available — play with your balance.",
+  "vip_gift_cards": "VIP gift cards",
+  "vip_card_scratch_hint": "Scratch or tap",
+  "vip_card_won": "You won!",
+  "vip_card_not_found": "Card not found.",
+  "vip_card_error": "Couldn't open the card, please try again."
 }

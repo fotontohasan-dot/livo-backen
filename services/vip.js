@@ -60,13 +60,13 @@ async function addVipTurnover(userId, amount) {
           return;
         }
 
+        // বোনাস সাথে সাথে জমা নয় — স্ক্র্যাচ কার্ড (মালিকের সিদ্ধান্ত, ডিসেম্বর ২০২৬)। ইউজার কার্ড ঘষলে
+        // claimScratchCard() টাকা জমা দেয় (আগের মতোই coins + টার্নওভার + লেজার + reward history)।
         if (bonus > 0) {
-          await client.query(`UPDATE users SET coins = coins + $1 WHERE id = $2`, [bonus, userId]);
-          await createBonus(client, userId, 'daily', bonus); // টার্নওভার ৫x
           await client.query(
-            `INSERT INTO coin_transactions (user_id, amount, type, description)
-             VALUES ($1, $2, 'vip_upgrade', $3)`,
-            [userId, bonus, `VIP ${name} আপগ্রেড বোনাস`]
+            `INSERT INTO vip_scratch_cards (user_id, to_level, level_name, amount) VALUES ($1, $2, $3, $4)
+             ON CONFLICT (user_id, to_level) DO NOTHING`,
+            [userId, newLevel, name, bonus]
           );
         }
         // আপগ্রেড ও পুরস্কার ইতিহাস — একই ট্রানজেকশনে (অ্যাডমিন VIP হিস্ট্রি/অ্যানালিটিক্স এই টেবিল পড়ে)
@@ -75,13 +75,6 @@ async function addVipTurnover(userId, amount) {
            VALUES ($1, $2, $3, $4, $5)`,
           [userId, currentLevel, newLevel, bonus, totalTurnover]
         );
-        if (bonus > 0) {
-          await client.query(
-            `INSERT INTO vip_reward_history (user_id, vip_level, reward_type, amount, description)
-             VALUES ($1, $2, 'upgrade_bonus', $3, $4)`,
-            [userId, newLevel, bonus, `VIP ${name} আপগ্রেড বোনাস`]
-          );
-        }
         await client.query('COMMIT');
       } catch (e) {
         await client.query('ROLLBACK').catch(() => {});
@@ -92,11 +85,66 @@ async function addVipTurnover(userId, amount) {
       await pool.query(
         `INSERT INTO notifications (user_id, title, message, type)
          VALUES ($1, 'VIP আপগ্রেড!', $2, 'success')`,
-        [userId, `অভিনন্দন! আপনি VIP ${name} (লেভেল ${newLevel}) হয়েছেন।${bonus > 0 ? ' বোনাস: ' + bonus + ' টাকা।' : ''}`]
+        [userId, `অভিনন্দন! আপনি VIP ${name} (লেভেল ${newLevel}) হয়েছেন।${bonus > 0 ? ' আপনার উপহার কার্ড অপেক্ষা করছে — VIP পেজে ঘষে দেখুন!' : ''}`]
       );
     }
   } catch (e) {
     console.error('addVipTurnover error:', e.message);
+  }
+}
+
+// ==================== VIP উপহার কার্ড (স্ক্র্যাচ) ====================
+/** ইউজারের কার্ড, নতুন আগে। না-ঘষা কার্ডের পরিমাণ ফেরত দেওয়া হয় না (পেজের সোর্সেও দেখা যাবে না)। */
+async function listScratchCards(userId) {
+  const r = await pool.query(
+    `SELECT id, to_level, level_name, amount, claimed_at FROM vip_scratch_cards WHERE user_id = $1 ORDER BY claimed_at NULLS FIRST, id DESC`,
+    [userId]
+  );
+  return r.rows.map((c) => ({
+    id: c.id, to_level: c.to_level, level_name: c.level_name, claimed: !!c.claimed_at,
+    ...(c.claimed_at ? { amount: Number(c.amount) } : {})
+  }));
+}
+
+/**
+ * কার্ড ঘষা: নিজের না-ঘষা কার্ড হলে টাকা জমা (একই transaction-এ, row lock সহ) — ঠিক একবার।
+ * আগে ঘষা কার্ডে আবার চাপলে একই পরিমাণ দেখায়, টাকা আর জমা হয় না।
+ * @returns {Promise<{success:boolean, amount?:number, alreadyClaimed?:boolean}>}
+ */
+async function claimScratchCard(userId, cardId) {
+  const id = Number(cardId);
+  if (!Number.isSafeInteger(id) || id <= 0) return { success: false };
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const r = await client.query(
+      `SELECT id, to_level, level_name, amount, claimed_at FROM vip_scratch_cards WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+      [id, userId]
+    );
+    const card = r.rows[0];
+    if (!card) { await client.query('ROLLBACK'); return { success: false }; }
+    const amount = Number(card.amount);
+    if (card.claimed_at) { await client.query('ROLLBACK'); return { success: true, amount, alreadyClaimed: true }; }
+    const label = `VIP ${card.level_name || card.to_level} আপগ্রেড বোনাস`;
+    await client.query('UPDATE vip_scratch_cards SET claimed_at = NOW() WHERE id = $1', [id]);
+    await client.query('UPDATE users SET coins = coins + $1 WHERE id = $2', [amount, userId]);
+    await createBonus(client, userId, 'daily', amount); // টার্নওভার — আগের মতোই
+    await client.query(
+      `INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, $2, 'vip_upgrade', $3)`,
+      [userId, amount, label]
+    );
+    await client.query(
+      `INSERT INTO vip_reward_history (user_id, vip_level, reward_type, amount, description)
+       VALUES ($1, $2, 'upgrade_bonus', $3, $4)`,
+      [userId, card.to_level, amount, label]
+    );
+    await client.query('COMMIT');
+    return { success: true, amount, alreadyClaimed: false };
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
   }
 }
 
@@ -269,7 +317,7 @@ async function listAllUpgradeHistory({ page = 1, limit = 50 } = {}) {
 }
 
 module.exports = {
-  addVipTurnover, getVipStatus,
+  addVipTurnover, getVipStatus, listScratchCards, claimScratchCard,
   // অ্যাডমিন (7dd4627 থেকে পুনরুদ্ধার)
   listVipLevelsAdmin, upsertVipLevel, toggleVipLevelActive,
   getVipAnalytics, listAllRewardHistory, listAllUpgradeHistory
