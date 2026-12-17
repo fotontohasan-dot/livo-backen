@@ -1,0 +1,18 @@
+<%#
+  views/admin/partials/agent-subnav.ejs — অ্যাডমিনের এজেন্ট পেজের ক্যাটাগরি মেনু (এজেন্ট প্যানেলের মতো)।
+  locals: navItems [{ v, href, icon, label }], navActive, search? { action, q, placeholder, hidden: {k: v} }
+-%>
+<div class="adm-agnav">
+  <nav class="adm-agnav__tabs" aria-label="<%= t('agent_admin_title') %>">
+    <% navItems.forEach(function (n) { const on = n.v === navActive; %>
+      <a class="adm-agnav__link<%= on ? ' is-active' : '' %>" href="<%= n.href %>"<% if (on) { %> aria-current="page"<% } %>><i class="fas <%= n.icon %>" aria-hidden="true"></i> <%= n.label %></a>
+    <% }) %>
+  </nav>
+  <% if (locals.search) { %>
+  <form method="GET" action="<%= search.action %>" class="adm-agnav__search" role="search">
+    <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+    <input class="ui-input" type="search" name="q" value="<%= search.q || '' %>" maxlength="30" placeholder="<%= search.placeholder %>" aria-label="<%= search.placeholder %>" autocapitalize="none" spellcheck="false">
+    <button type="submit" class="ui-btn ui-btn--secondary ui-btn--sm"><%= t('agent_search_btn') %></button>
+  </form>
+  <% } %>
+</div>
