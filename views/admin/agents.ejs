@@ -1,7 +1,8 @@
 <%#
   views/admin/agents.ejs — এজেন্ট ড্যাশবোর্ড (routes/adminAgents.js, services/agentReports.js)
   ওপরে ক্যাটাগরি মেনু + সার্চ (এজেন্ট বা ইউজারের নাম)।
-  এজেন্ট (ডিফল্ট): সার্চে মেলা ইউজার + এজেন্টের টেবিল · নতুন এজেন্ট: ফর্ম · সারাংশ: সময়সীমা, মোট হিসাব, লাভ-লস ভাগ।
+  এজেন্ট (ডিফল্ট): সার্চে মেলা ইউজার + এজেন্টের টেবিল (# · নাম · ব্যালেন্স · দিন · নিন · ব্লক/ডিলিট)
+  নতুন এজেন্ট: ফর্ম · লেনদেন হিস্ট্রি: সব এজেন্টকে দেওয়া/নেওয়া · সারাংশ: সময়সীমা, মোট হিসাব, লাভ-লস ভাগ।
 -%>
 <%
   const money = (v) => Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -20,6 +21,7 @@
         navItems: [
           { v: 'agents', href: '/admin/agents', icon: 'fa-user-tie', label: t('agent_list_heading') },
           { v: 'create', href: '/admin/agents?view=create', icon: 'fa-user-plus', label: t('agent_create_heading') },
+          { v: 'history', href: '/admin/agents?view=history', icon: 'fa-clock-rotate-left', label: t('agent_nav_history') },
           { v: 'summary', href: qs({ view: 'summary' }), icon: 'fa-chart-simple', label: t('agent_nav_summary') }
         ],
         search: { action: '/admin/agents', q: q, placeholder: t('agent_search_placeholder') }
@@ -47,6 +49,30 @@
     </form>
   </div>
 
+<% } else if (v === 'history') { %>
+  <div class="ui-card">
+    <div class="ui-card__head"><span><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> <%= t('agent_nav_history') %></span></div>
+    <div class="ui-table-scroll">
+      <table class="ui-table adm-agtable">
+        <thead><tr><th>#</th><th><%= t('agent_col_date') %></th><th><%= t('agent_col_agent') %></th>
+          <th class="u-num"><%= t('agent_col_given') %></th><th class="u-num"><%= t('agent_col_taken') %></th><th class="u-num"><%= t('agent_col_balance_after') %></th></tr></thead>
+        <tbody>
+          <% if (history.length) { history.forEach(function (l, i) { %>
+            <tr>
+              <td class="u-mono adm-sn"><%= i + 1 %></td>
+              <td class="u-small"><%= new Date(l.created_at).toLocaleString(locals.lang === 'en' ? 'en-GB' : 'bn-BD') %></td>
+              <td class="u-strong"><%= l.agent_username %></td>
+              <td class="u-num u-danger"><%= l.kind === 'admin_credit' ? money(l.amount) : '-' %></td>
+              <td class="u-num u-success"><%= l.kind === 'admin_debit' ? money(l.amount) : '-' %></td>
+              <td class="u-num"><%= money(l.balance_after) %></td>
+            </tr>
+          <% }) } else { %>
+            <tr><td colspan="6"><div class="ui-empty"><%= t('agent_ledger_empty') %></div></td></tr>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+  </div>
 <% } else if (v === 'summary') { %>
   <form method="GET" action="/admin/agents" class="ui-card ui-card--pad u-mb-4 u-row u-row--wrap">
     <input type="hidden" name="view" value="<%= v %>">
@@ -113,41 +139,50 @@
   <div class="ui-card">
     <div class="ui-card__head"><span><%= t('agent_list_heading') %> (<%= overview.rows.length %>)</span></div>
     <div class="ui-table-scroll">
-      <table class="ui-table adm-agtable">
+      <table class="ui-table adm-agtable adm-actable">
         <thead><tr>
-          <th><%= t('agent_col_username') %></th>
-          <th><%= t('agent_col_status') %></th>
-          <th><%= t('agent_col_users') %></th>
-          <th><%= t('agent_col_balance') %></th>
-          <th><%= t('agent_users_balance') %></th>
-          <th><%= t('agent_col_given') %> / <%= t('agent_col_taken') %></th>
-          <th><%= t('bh_bet_amount') %></th>
-          <th><%= t('agent_col_house_pl') %></th>
-          <th></th>
+          <th>#</th><th><%= t('agent_col_username') %></th><th class="u-num"><%= t('agent_col_balance') %></th>
+          <th><%= t('agent_credit_btn_short') %></th><th><%= t('agent_debit_btn_short') %></th><th></th>
         </tr></thead>
         <tbody>
-          <% if (overview.rows.length) { overview.rows.forEach(function (a) { %>
-            <tr>
-              <td class="u-strong"><a class="adm-agname" href="/admin/agents/<%= a.id %>"><%= a.username %></a></td>
-              <td><% if (a.isBlocked) { %><span class="ui-badge ui-badge--danger"><%= t('agent_status_blocked') %></span><% } else { %><span class="ui-badge ui-badge--success"><%= t('agent_status_active') %></span><% } %></td>
-              <td class="u-num"><%= a.activeUsers %> / <%= a.usersCount %></td>
-              <td class="u-num"><%= fmt(a.balance) %></td>
-              <td class="u-num"><%= fmt(a.usersBalance) %></td>
-              <td class="u-num"><%= money(a.given) %> / <%= money(a.taken) %></td>
-              <td class="u-num"><%= money(a.staked) %></td>
-              <td class="u-num <%= tone(a.profit) %>"><%= signed(a.profit) %></td>
-              <td><a class="ui-btn ui-btn--sm ui-btn--soft-brand" href="/admin/agents/<%= a.id %>"><%= t('agent_open_btn') %></a></td>
+          <% if (overview.rows.length) { overview.rows.forEach(function (a, i) { const aBase = '/admin/agents/' + a.id; %>
+            <tr<% if (a.isBlocked) { %> class="is-blocked"<% } %>>
+              <td class="u-mono adm-sn"><%= i + 1 %></td>
+              <td class="u-strong"><a class="adm-agname" href="<%= aBase %>?view=settings" title="<%= t('agent_col_link') %>"><%= a.username %></a><% if (a.isBlocked) { %> <span class="ui-badge ui-badge--danger"><%= t('agent_status_blocked') %></span><% } %></td>
+              <td class="u-num u-strong"><%= money(a.balance) %></td>
+              <td>
+                <form method="POST" action="<%= aBase %>/credit" class="adm-rowform">
+                  <input type="hidden" name="back" value="list">
+                  <input class="ui-input" type="number" name="amount" min="1" step="1" max="9999999" required inputmode="numeric" placeholder="0" aria-label="<%= t('agent_col_amount') %>">
+                  <button type="submit" class="ui-btn ui-btn--success ui-btn--sm"><%= t('agent_credit_btn_short') %></button>
+                </form>
+              </td>
+              <td>
+                <form method="POST" action="<%= aBase %>/debit" class="adm-rowform">
+                  <input type="hidden" name="back" value="list">
+                  <input class="ui-input" type="number" name="amount" min="1" step="1" max="9999999" required inputmode="numeric" placeholder="0" aria-label="<%= t('agent_col_amount') %>">
+                  <button type="submit" class="ui-btn ui-btn--danger ui-btn--sm"><%= t('agent_debit_btn_short') %></button>
+                </form>
+              </td>
+              <td class="adm-rowacts">
+                <form method="POST" action="<%= aBase %>/block" data-confirm="<%= a.isBlocked ? t('agent_unblock_confirm') : t('agent_block_confirm') %>">
+                  <input type="hidden" name="back" value="list">
+                  <input type="hidden" name="blocked" value="<%= a.isBlocked ? '0' : '1' %>">
+                  <button type="submit" class="ui-btn ui-btn--ghost ui-btn--sm"><%= a.isBlocked ? t('agent_unblock_btn') : t('agent_block_btn') %></button>
+                </form>
+                <form method="POST" action="<%= aBase %>/delete" data-confirm="<%= t('agent_delete_confirm') %>" data-confirm-danger>
+                  <button type="submit" class="ui-btn ui-btn--ghost ui-btn--sm adm-del"><%= t('agent_delete_btn') %></button>
+                </form>
+              </td>
             </tr>
           <% }) } else { %>
-            <tr><td colspan="9"><div class="ui-empty"><%= t('agent_list_empty') %></div></td></tr>
+            <tr><td colspan="6"><div class="ui-empty"><%= t('agent_list_empty') %></div></td></tr>
           <% } %>
         </tbody>
       </table>
     </div>
-    <p class="u-small"><%= t('agent_table_hint') %></p>
   </div>
   <% } %>
-
 <% } %>
 
 <%- include('./partials/admin-layout', { part: 'close' }) %>

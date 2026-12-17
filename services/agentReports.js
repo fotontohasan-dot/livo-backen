@@ -28,6 +28,7 @@ async function getOverview(from, to) {
             COALESCE(SUM(l.amount) FILTER (WHERE l.kind = 'user_credit'), 0)  AS given,
             COALESCE(SUM(l.amount) FILTER (WHERE l.kind = 'user_debit'), 0)   AS taken
        FROM agents a LEFT JOIN agent_ledger l ON l.agent_id = a.id
+      WHERE a.deleted_at IS NULL
       GROUP BY a.id
       ORDER BY a.id DESC`
   )).rows;

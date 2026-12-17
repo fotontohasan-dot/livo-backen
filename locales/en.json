@@ -4959,5 +4959,16 @@
   "agent_search_placeholder": "Agent or user name",
   "agent_search_users_heading": "Matching users:",
   "agent_col_agent": "Agent",
-  "agent_nav_settings": "Settings"
+  "agent_nav_settings": "Settings",
+  "agent_credit_btn_short": "Give",
+  "agent_debit_btn_short": "Take",
+  "agent_delete_btn": "Delete",
+  "agent_nav_history": "Transaction history",
+  "agent_user_delete_confirm": "Delete this user? (only when the balance is 0)",
+  "agent_delete_confirm": "Delete this agent? (only when the agent and its users have 0 balance)",
+  "agent_deleted_done": "Agent deleted",
+  "agent_user_deleted_done": "User deleted",
+  "agent_err_delete_balance": "The agent still has a balance — take it first",
+  "agent_err_delete_users_balance": "This agent's users still have a balance — take it first",
+  "agent_err_delete_user_balance": "The user still has a balance — take it first"
 }

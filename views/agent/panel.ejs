@@ -42,6 +42,31 @@
       <p class="ag-muted u-mt-3"><%= t('agent_user_link_hint') %></p>
     </section>
 
+<% } else if (view === 'history') { %>
+    <h1 class="ag-h1"><%= t('agent_nav_history') %></h1>
+    <div class="ui-card ag-tablecard">
+      <div class="ui-table-scroll">
+        <table class="ui-table ag-utable">
+          <thead><tr><th>#</th><th><%= t('agent_col_date') %></th><th><%= t('agent_col_username') %></th>
+            <th class="u-num"><%= t('agent_col_given') %></th><th class="u-num"><%= t('agent_col_taken') %></th><th class="u-num"><%= t('agent_col_balance_after') %></th></tr></thead>
+          <tbody>
+            <% if (ledger.length) { ledger.forEach(function (l, i) { %>
+              <tr>
+                <td class="u-mono ag-sn"><%= i + 1 %></td>
+                <td class="u-small"><%= dt(l.created_at) %></td>
+                <td class="u-strong"><%= l.user_username || '—' %></td>
+                <td class="u-num u-danger"><%= l.kind === 'user_credit' ? money(l.amount) : '-' %></td>
+                <td class="u-num u-success"><%= l.kind === 'user_debit' ? money(l.amount) : '-' %></td>
+                <td class="u-num"><%= money(l.balance_after) %></td>
+              </tr>
+            <% }) } else { %>
+              <tr><td colspan="6"><div class="ui-empty"><%= t('agent_ledger_empty') %></div></td></tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
 <% } else if (view === 'ledger') { %>
     <h1 class="ag-h1"><%= t('agent_nav_statement') %></h1>
     <div class="ui-card ag-tablecard">
@@ -65,24 +90,38 @@
     <% if (list.length) { %>
     <div class="ui-card ag-tablecard">
       <div class="ui-table-scroll">
-        <table class="ui-table ag-utable">
+        <table class="ui-table ag-utable ag-actable">
           <thead><tr>
-            <th><%= t('agent_col_user_id') %></th><th><%= t('agent_col_username') %></th><th><%= t('agent_col_status') %></th>
-            <th class="u-num"><%= t('agent_col_balance') %></th><th class="u-num"><%= t('agent_col_given') %></th><th class="u-num"><%= t('agent_col_taken') %></th>
-            <th><%= t('agent_col_created') %></th><th><%= t('agent_col_last_login') %></th><th></th>
+            <th>#</th><th><%= t('agent_col_username') %></th><th class="u-num"><%= t('agent_col_balance') %></th>
+            <th><%= t('agent_credit_btn_short') %></th><th><%= t('agent_debit_btn_short') %></th><th></th>
           </tr></thead>
           <tbody>
-            <% list.forEach(function (u) { %>
-            <tr>
-              <td class="u-mono">#<%= u.id %></td>
-              <td class="u-strong"><a class="ag-ulink" href="/ag/<%= code %>/users/<%= u.id %>"><%= u.username %></a></td>
-              <td><% if (u.is_banned) { %><span class="ui-badge ui-badge--danger"><%= t('agent_status_blocked') %></span><% } else { %><span class="ui-badge ui-badge--success"><%= t('agent_status_active') %></span><% } %></td>
+            <% list.forEach(function (u, i) { const uBase = '/ag/' + code + '/users/' + u.id; %>
+            <tr<% if (u.is_banned) { %> class="is-blocked"<% } %>>
+              <td class="u-mono ag-sn"><%= i + 1 %></td>
+              <td class="u-strong"><%= u.username %><% if (u.is_banned) { %> <span class="ui-badge ui-badge--danger"><%= t('agent_status_blocked') %></span><% } %></td>
               <td class="u-num u-strong"><%= money(u.coins) %></td>
-              <td class="u-num u-success"><%= money(u.given) %></td>
-              <td class="u-num u-danger"><%= money(u.taken) %></td>
-              <td class="u-small"><%= day(u.created_at) %></td>
-              <td class="u-small"><%= day(u.last_login) %></td>
-              <td><a class="ui-btn ui-btn--sm ui-btn--soft-brand" href="/ag/<%= code %>/users/<%= u.id %>"><%= t('agent_open_btn') %></a></td>
+              <td>
+                <form method="POST" action="<%= uBase %>/credit" class="ag-rowform">
+                  <input class="ui-input" type="number" name="amount" min="1" step="1" max="9999999" required inputmode="numeric" placeholder="0" aria-label="<%= t('agent_col_amount') %>">
+                  <button type="submit" class="ui-btn ui-btn--success ui-btn--sm"><%= t('agent_credit_btn_short') %></button>
+                </form>
+              </td>
+              <td>
+                <form method="POST" action="<%= uBase %>/debit" class="ag-rowform">
+                  <input class="ui-input" type="number" name="amount" min="1" step="1" max="9999999" required inputmode="numeric" placeholder="0" aria-label="<%= t('agent_col_amount') %>">
+                  <button type="submit" class="ui-btn ui-btn--danger ui-btn--sm"><%= t('agent_debit_btn_short') %></button>
+                </form>
+              </td>
+              <td class="ag-rowacts">
+                <form method="POST" action="<%= uBase %>/block" data-confirm="<%= u.is_banned ? t('agent_user_unblock_confirm') : t('agent_user_block_confirm') %>">
+                  <input type="hidden" name="blocked" value="<%= u.is_banned ? '0' : '1' %>">
+                  <button type="submit" class="ui-btn ui-btn--ghost ui-btn--sm"><%= u.is_banned ? t('agent_unblock_btn') : t('agent_block_btn') %></button>
+                </form>
+                <form method="POST" action="<%= uBase %>/delete" data-confirm="<%= t('agent_user_delete_confirm') %>" data-confirm-danger>
+                  <button type="submit" class="ui-btn ui-btn--ghost ui-btn--sm ag-del"><%= t('agent_delete_btn') %></button>
+                </form>
+              </td>
             </tr>
             <% }) %>
           </tbody>

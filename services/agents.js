@@ -94,7 +94,7 @@ async function createAgent({ username: rawUsername, password, adminId }) {
 }
 
 async function listAgents() {
-  const r = await pool.query(`SELECT ${PUBLIC_COLS} FROM agents ORDER BY id DESC`);
+  const r = await pool.query(`SELECT ${PUBLIC_COLS} FROM agents WHERE deleted_at IS NULL ORDER BY id DESC`);
   return r.rows;
 }
 
@@ -105,19 +105,19 @@ async function getAgent(id) {
 
 async function getAgentByUserCode(code) {
   if (!isLinkCode(code)) return null;
-  const r = await pool.query(`SELECT ${PUBLIC_COLS} FROM agents WHERE user_link_code = $1`, [code]);
+  const r = await pool.query(`SELECT ${PUBLIC_COLS} FROM agents WHERE user_link_code = $1 AND deleted_at IS NULL`, [code]);
   return r.rows[0] || null;
 }
 
 async function getAgentByCode(code) {
   if (!isLinkCode(code)) return null;
-  const r = await pool.query(`SELECT ${PUBLIC_COLS} FROM agents WHERE link_code = $1`, [code]);
+  const r = await pool.query(`SELECT ${PUBLIC_COLS} FROM agents WHERE link_code = $1 AND deleted_at IS NULL`, [code]);
   return r.rows[0] || null;
 }
 
 /** সেশন যাচাইয়ের জন্য — ব্লক বা session_version বদলালে সেশন অচল। */
 async function getSessionAgent(id) {
-  const r = await pool.query(`SELECT ${PUBLIC_COLS}, session_version FROM agents WHERE id = $1`, [id]);
+  const r = await pool.query(`SELECT ${PUBLIC_COLS}, session_version FROM agents WHERE id = $1 AND deleted_at IS NULL`, [id]);
   return r.rows[0] || null;
 }
 
@@ -130,7 +130,7 @@ async function authenticate(code, rawUsername, password) {
   let row = null;
   if (isLinkCode(code) && username) {
     const r = await pool.query(
-      'SELECT id, username, password_hash, is_blocked, session_version, link_code FROM agents WHERE link_code = $1 AND LOWER(username) = LOWER($2)',
+      'SELECT id, username, password_hash, is_blocked, session_version, link_code FROM agents WHERE link_code = $1 AND LOWER(username) = LOWER($2) AND deleted_at IS NULL',
       [code, username]
     );
     row = r.rows[0] || null;
@@ -194,7 +194,7 @@ async function creditAgent(id, amount, { adminId, note } = {}) {
   const amt = toAmount(amount);
   return withTx(async (client) => {
     const r = await client.query(
-      'UPDATE agents SET balance = balance + $2 WHERE id = $1 RETURNING balance',
+      'UPDATE agents SET balance = balance + $2 WHERE id = $1 AND deleted_at IS NULL RETURNING balance',
       [id, amt]
     );
     if (!r.rowCount) throw new AgentError('agent_err_not_found');
@@ -212,7 +212,7 @@ async function creditAgent(id, amount, { adminId, note } = {}) {
 async function debitAgent(id, amount, { adminId, note } = {}) {
   const amt = toAmount(amount);
   return withTx(async (client) => {
-    const cur = await client.query('SELECT balance FROM agents WHERE id = $1 FOR UPDATE', [id]);
+    const cur = await client.query('SELECT balance FROM agents WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id]);
     if (!cur.rowCount) throw new AgentError('agent_err_not_found');
     if (Number(cur.rows[0].balance) < amt) throw new AgentError('agent_err_insufficient');
     const r = await client.query(
@@ -229,16 +229,57 @@ async function debitAgent(id, amount, { adminId, note } = {}) {
   });
 }
 
-async function getLedger(agentId, { limit = 50, offset = 0 } = {}) {
+async function getLedger(agentId, { limit = 50, offset = 0, kinds = null } = {}) {
   const r = await pool.query(
     `SELECT l.id, l.kind, l.amount, l.balance_after, l.note, l.created_at, l.user_id, u.username AS user_username
        FROM agent_ledger l LEFT JOIN users u ON u.id = l.user_id
-      WHERE l.agent_id = $1
+      WHERE l.agent_id = $1 AND ($4::text[] IS NULL OR l.kind = ANY($4::text[]))
       ORDER BY l.created_at DESC, l.id DESC
       LIMIT $2 OFFSET $3`,
-    [agentId, limit, offset]
+    [agentId, limit, offset, kinds]
   );
   return r.rows;
+}
+
+/** অ্যাডমিনের লেনদেন হিস্ট্রি: সব এজেন্টকে দেওয়া/নেওয়া, নতুন আগে (ডিলিট করা এজেন্টেরও — ইতিহাস থাকে)। */
+async function getAdminLedger({ limit = 200 } = {}) {
+  const r = await pool.query(
+    `SELECT l.id, l.kind, l.amount, l.balance_after, l.note, l.created_at, a.id AS agent_id, a.username AS agent_username
+       FROM agent_ledger l JOIN agents a ON a.id = l.agent_id
+      WHERE l.kind IN ('admin_credit', 'admin_debit')
+      ORDER BY l.created_at DESC, l.id DESC LIMIT $1`,
+    [limit]
+  );
+  return r.rows;
+}
+
+/**
+ * এজেন্ট ডিলিট (অ্যাডমিন) — সফট: লেজার/ইতিহাস থাকে, লগইন/লিংক/তালিকা থেকে বাদ, তার সব ইউজার বন্ধ।
+ * টাকা হারানো ঠেকাতে: এজেন্টের ব্যালেন্স আর তার ইউজারদের মোট ব্যালেন্স দুটোই ০ হলে তবেই।
+ */
+async function deleteAgent(id) {
+  await withTx(async (client) => {
+    const a = await client.query('SELECT balance FROM agents WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id]);
+    if (!a.rows[0]) throw new AgentError('agent_err_not_found');
+    if (Number(a.rows[0].balance) > 0) throw new AgentError('agent_err_delete_balance');
+    const u = await client.query('SELECT COALESCE(SUM(coins), 0) AS s FROM users WHERE agent_id = $1 AND deleted_at IS NULL', [id]);
+    if (Number(u.rows[0].s) > 0) throw new AgentError('agent_err_delete_users_balance');
+    await client.query('UPDATE agents SET deleted_at = NOW(), is_blocked = true, session_version = session_version + 1 WHERE id = $1', [id]);
+  });
+  const users = await pool.query('SELECT id FROM users WHERE agent_id = $1', [id]);
+  for (const u of users.rows) { await forgetUserStatus(u.id); await revokeUserSessions(u.id); }
+}
+
+/** এজেন্টের ইউজার ডিলিট — সফট (users.deleted_at), ব্যালেন্স ০ হলে তবেই; সাথে সাথে লগআউট। */
+async function deleteAgentUser(agentId, userId) {
+  await withTx(async (client) => {
+    const r = await client.query('SELECT coins FROM users WHERE id = $1 AND agent_id = $2 AND deleted_at IS NULL FOR UPDATE', [userId, agentId]);
+    if (!r.rows[0]) throw new AgentError('agent_err_user_not_found');
+    if (Number(r.rows[0].coins) > 0) throw new AgentError('agent_err_delete_user_balance');
+    await client.query('UPDATE users SET deleted_at = NOW(), is_banned = true WHERE id = $1', [userId]);
+  });
+  await forgetUserStatus(userId);
+  await revokeUserSessions(userId);
 }
 
 /** অ্যাডমিনের কাছ থেকে মোট পাওয়া / ফেরত দেওয়া */
@@ -450,6 +491,9 @@ async function authenticateAgentUser(userCode, rawUsername, password) {
 
 module.exports = {
   AgentError,
+  getAdminLedger,
+  deleteAgent,
+  deleteAgentUser,
   searchAgentUsers,
   USERNAME_RE,
   isLinkCode,

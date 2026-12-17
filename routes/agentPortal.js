@@ -123,14 +123,15 @@ const { parsePositiveInt, parseAmount } = require('../middleware/validate');
 const userLink = (req, agent) => buildUrl(req, `/p/${agent.user_link_code}`);
 
 // হোমে শুধু ইউজারের তালিকা; বাকি অংশ ⋮ মেনু থেকে ?view= দিয়ে
-const PANEL_VIEWS = ['users', 'create', 'link', 'ledger', 'summary'];
+const PANEL_VIEWS = ['users', 'create', 'link', 'history', 'ledger', 'summary'];
 const panelView = (req) => (PANEL_VIEWS.includes(req.query.view) ? req.query.view : 'users');
 
 router.get('/:code/panel', loadLinkAgent, requireAgent, async (req, res) => {
   const view = panelView(req);
   try {
     const [ledger, totals, users] = await Promise.all([
-      agents.getLedger(req.agent.id, { limit: 100 }),
+      // লেনদেন হিস্ট্রি = শুধু ইউজারদের দেওয়া/নেওয়া; স্টেটমেন্ট = সব
+      agents.getLedger(req.agent.id, { limit: 300, kinds: view === 'history' ? ['user_credit', 'user_debit'] : null }),
       agents.getTotals(req.agent.id),
       agents.listAgentUsers(req.agent.id)
     ]);
@@ -169,7 +170,7 @@ function requireAmountField(req, res, next) {
   const amt = parseAmount(req.body && req.body.amount, { max: 10_000_000 });
   if (amt === null) {
     req.flash('error', req.t('validate_invalid_amount'));
-    return res.redirect(userPath(req));
+    return res.redirect(panelPath(req));
   }
   req.body.amount = amt;
   return next();
@@ -218,7 +219,7 @@ router.post('/:code/users/:uid/credit', loadLinkAgent, requireAgent, requireUid,
     await agents.creditUser(req.agent.id, req.params.uid, req.body.amount);
     req.flash('success', req.t('agent_user_credit_done'));
   } catch (err) { flashErr(req, err); }
-  res.redirect(userPath(req));
+  res.redirect(panelPath(req));
 });
 
 router.post('/:code/users/:uid/debit', loadLinkAgent, requireAgent, requireUid, requireAmountField, async (req, res) => {
@@ -226,7 +227,7 @@ router.post('/:code/users/:uid/debit', loadLinkAgent, requireAgent, requireUid, 
     await agents.debitUser(req.agent.id, req.params.uid, req.body.amount);
     req.flash('success', req.t('agent_user_debit_done'));
   } catch (err) { flashErr(req, err); }
-  res.redirect(userPath(req));
+  res.redirect(panelPath(req));
 });
 
 router.post('/:code/users/:uid/block', loadLinkAgent, requireAgent, requireUid, async (req, res) => {
@@ -235,7 +236,16 @@ router.post('/:code/users/:uid/block', loadLinkAgent, requireAgent, requireUid, 
     await agents.setUserBlocked(req.agent.id, req.params.uid, blocked);
     req.flash('success', req.t(blocked ? 'agent_user_blocked_done' : 'agent_user_unblocked_done'));
   } catch (err) { flashErr(req, err); }
-  res.redirect(userPath(req));
+  res.redirect(panelPath(req));
+});
+
+// ইউজার ডিলিট (সফট) — ব্যালেন্স ০ হলে তবেই; সাথে সাথে লগআউট
+router.post('/:code/users/:uid/delete', loadLinkAgent, requireAgent, requireUid, async (req, res) => {
+  try {
+    await agents.deleteAgentUser(req.agent.id, req.params.uid);
+    req.flash('success', req.t('agent_user_deleted_done'));
+  } catch (err) { flashErr(req, err); }
+  res.redirect(panelPath(req));
 });
 
 router.post('/:code/users/:uid/password', loadLinkAgent, requireAgent, requireUid, async (req, res) => {
