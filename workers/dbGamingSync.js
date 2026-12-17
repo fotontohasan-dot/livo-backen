@@ -89,6 +89,7 @@ async function upsertRecords(provider, records) {
                                     status, is_settled, is_void, bet_time, settle_time, raw)
        VALUES ($1::varchar, $2, (SELECT user_id FROM dbg_accounts WHERE provider = $1::varchar AND login_name = $3::varchar), $3::varchar, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        ON CONFLICT (provider, bet_id) DO UPDATE SET
+         user_id = COALESCE(dbg_bet_records.user_id, EXCLUDED.user_id), -- রেকর্ড আগে এলে পরে অ্যাকাউন্ট মিললে
          valid_bet_amount = EXCLUDED.valid_bet_amount, payout_amount = EXCLUDED.payout_amount, net_amount = EXCLUDED.net_amount,
          status = EXCLUDED.status, is_settled = EXCLUDED.is_settled OR dbg_bet_records.is_settled,
          is_void = EXCLUDED.is_void, settle_time = EXCLUDED.settle_time, raw = EXCLUDED.raw, updated_at = NOW()
@@ -289,7 +290,7 @@ async function applyBetEffects({ limit = 200 } = {}) {
 
 async function resolvePendingTransfers(o) { return dbGaming.resolvePendingTransfers(o); }
 
-module.exports = { syncBetRecords, syncProvider, syncEsports, syncSlots, normalizeSlots, applyBetEffects, resolvePendingTransfers, normalizeRecord, formatTime, parseTime };
+module.exports = { syncBetRecords, syncProvider, upsertRecords, syncEsports, syncSlots, normalizeSlots, applyBetEffects, resolvePendingTransfers, normalizeRecord, formatTime, parseTime };
 
 if (require.main === module) {
   (async () => {
