@@ -126,6 +126,45 @@ queue.registerHandler('casino_bet_effects', async (payload, job) => {
   return runProviderWalletEffects({ ...payload, kind: 'bet' }, job);
 });
 
+// ক্যাশব্যাকের ক্যাটাগরি (casino বনাম live): games টেবিলের category থেকে (গোনা আর ফেরত — দুই জায়গায় একই)
+async function cashbackCategory({ category: given, gameId }) {
+  let category = given === 'live' ? 'live' : 'casino';
+  if (gameId && category !== 'live') {
+    try {
+      const g = await pool.query('SELECT category FROM games WHERE provider_game_id = $1 LIMIT 1', [gameId]);
+      if (g.rows[0] && /live/i.test(g.rows[0].category || '')) category = 'live';
+    } catch (e) { /* কলাম/সারি না থাকলে ডিফল্ট casino — নন-ব্লকিং */ }
+  }
+  return category;
+}
+
+// ক্যাসিনো বাজির হিসাব গোনার পরে বাজি বাতিল হলে (Scorpio: হিসাব ২ মিনিট পরে, বাতিল তারও পরে) — ফেরত:
+//   টার্নওভার (পূরণ হওয়া লক আবার চালু), VIP মোট টার্নওভার (লেভেল নামে না), সেদিনের ক্যাশব্যাক-বাজি।
+// কমিশন, মিশন আর পয়েন্ট ফেরত হয় না (টাকা/পুরস্কার হয়তো দেওয়া হয়ে গেছে; পরিমাণও ছোট)।
+// হিসাব আদৌ না হয়ে থাকলে (বাতিল ২ মিনিটের মধ্যে) কিছুই করা হয় না। প্রতিটা ধাপ ঠিক একবার।
+queue.registerHandler('casino_bet_reversal', (payload) => runCasinoBetReversal(payload));
+async function runCasinoBetReversal(payload) {
+  const prov = PT_PROVIDER[payload.provider];
+  const { userId, providerTxId } = payload;
+  if (!prov || !userId || !providerTxId) return;
+  const betRef = `pwe:bet:${prov}:${providerTxId}`;
+  const steps = new Map((await pool.query('SELECT step, created_at FROM effect_log WHERE ref = $1', [betRef])).rows.map((r) => [r.step, r.created_at]));
+  if (!steps.size) return; // গোনা হয়নি
+  if (!steps.has('points')) throw new Error('casino_bet_reversal: bet effects still running — retry'); // শেষ ধাপ এখনো হয়নি
+  const bet = (await pool.query('SELECT amount FROM provider_transactions WHERE provider = $1 AND provider_tx_id = $2', [prov, providerTxId])).rows[0];
+  const amt = Number(bet && bet.amount);
+  if (!(amt > 0)) return;
+  const { once } = require('./effectOnce');
+  const ref = `pwr:${prov}:${providerTxId}`;
+  if (steps.has('turnover')) await once(ref, 'turnover', () => require('./turnover').reverseTurnover(userId, `casino:${prov}:${providerTxId}`));
+  if (steps.has('vip')) await once(ref, 'vip', () => require('./vip').reverseVipTurnover(userId, amt));
+  if (steps.has('cashback')) {
+    const category = await cashbackCategory(payload);
+    const day = require('../utils/businessTime').businessDay(new Date(steps.get('cashback')));
+    await once(ref, 'cashback', () => require('./cashback').reverseBet(userId, amt, category, day));
+  }
+}
+
 async function runProviderWalletEffects(payload, job) {
   const { kind, userId, gameId, amount, provider, providerTxId } = payload;
   if (!userId || !Number.isFinite(Number(amount))) return;
@@ -140,13 +179,7 @@ async function runProviderWalletEffects(payload, job) {
   // থেকে ঠিক হতো। এখন games টেবিলের category-ই একমাত্র উৎস — যেটা প্রোভাইডার
   // sync থেকে আসে, তাই নতুন লাইভ-ডিলার গেম এলে কোড বদলাতে হয় না।
   // Live Client Dock API bets (workers/dbLiveBetSync.js) are always live-dealer.
-  let category = payload.category === 'live' ? 'live' : 'casino';
-  if (gameId && category !== 'live') {
-    try {
-      const g = await pool.query('SELECT category FROM games WHERE provider_game_id = $1 LIMIT 1', [gameId]);
-      if (g.rows[0] && /live/i.test(g.rows[0].category || '')) category = 'live';
-    } catch (e) { /* কলাম/সারি না থাকলে ডিফল্ট casino — নন-ব্লকিং */ }
-  }
+  const category = await cashbackCategory(payload);
 
   const { addTurnover } = require('./turnover');
   const { distributeCommission } = require('./referral');
