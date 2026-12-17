@@ -874,6 +874,10 @@ app.use(async (req, res, next) => {
 // লুকানো যায়। এটা শুধু UI স্তর; আসল প্রয়োগ requireFeature() মিডলওয়্যারে
 // (middleware/featureGate.js) — শুধু বাটন লুকিয়ে কিছু বন্ধ করা হয় না।
 // অ্যাডমিন প্যানেল বাদ: অ্যাডমিনকে বন্ধ ফিচারও ম্যানেজ করতে দিতে হবে।
+// এজেন্ট-ইউজার (users.agent_id) — সীমিত সাইট: বন্ধ জায়গা আটকায়, req.agentUser বসায়।
+// ফিচার-লোকালের আগে, যাতে তাদের নেভিগেশন থেকেও বন্ধ ফিচার লুকায়।
+app.use(require('./middleware/agentUserGuard').agentUserGuard);
+
 app.use((req, res, next) => {
   if (req.path.startsWith('/admin')) return next();
   return require('./middleware/featureGate').attachFeatureLocals(req, res, next);
@@ -1195,6 +1199,8 @@ app.use('/admin/leaderboard', require('./middleware/auth').isAdmin, require('./r
 app.use('/admin/agents', require('./routes/adminAgents'));
 // এজেন্ট প্যানেল (/ag/<link_code>) — এজেন্টের নিজস্ব লগইন, মূল সাইটের সেশন-ইউজার থেকে আলাদা
 app.use('/ag', require('./routes/agentPortal'));
+// এজেন্ট-ইউজারের লগইন লিংক (/p/<code>)
+app.use('/p', require('./routes/agentUserLogin'));
 app.use('/notifications', require('./routes/notifications'));
 app.use('/api/ticker', require('./routes/ticker'));
 app.use('/help-center', require('./routes/help-center'));

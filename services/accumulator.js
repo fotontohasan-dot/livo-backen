@@ -148,11 +148,15 @@ async function placeAccumulator(userId, stake, selections, lang = 'bn') {
     // Turnover V2: acca settle হলে (settleSelectionsForMarket) গোনা হয়।
     await client.query('COMMIT');
 
-    distributeCommission(userId, stake).catch(e => console.error('commission:', e.message));
-    addBet(userId, stake, 'sports').catch(e => console.error('cashback:', e.message));
-    addVipTurnover(userId, stake).catch(e => console.error('vip:', e.message));
-    updateMissionProgress(userId, stake).catch(e => console.error('mission:', e.message));
-    addPoints(userId, stake).catch(e => console.error('loyalty:', e.message));
+    // এজেন্ট-ইউজারের বাজি কমিশন, ক্যাশব্যাক, VIP, মিশন, পয়েন্টে গোনা হয় না (services/agents.js)
+    require('./agents').isAgentUser(userId).then((isAgent) => {
+      if (isAgent) return;
+      distributeCommission(userId, stake).catch(e => console.error('commission:', e.message));
+      addBet(userId, stake, 'sports').catch(e => console.error('cashback:', e.message));
+      addVipTurnover(userId, stake).catch(e => console.error('vip:', e.message));
+      updateMissionProgress(userId, stake).catch(e => console.error('mission:', e.message));
+      addPoints(userId, stake).catch(e => console.error('loyalty:', e.message));
+    }).catch(e => console.error('acca effects:', e.message));
 
     return {
       success: true,

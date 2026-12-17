@@ -20,7 +20,7 @@ router.get('/', async (req, res) => {
           COUNT(b.id) FILTER (WHERE b.status <> 'void') AS total_bets
         FROM users u
         LEFT JOIN bets b ON b.user_id = u.id
-        WHERE u.role='user' AND (u.is_banned IS NULL OR u.is_banned=false)
+        WHERE u.role='user' AND (u.is_banned IS NULL OR u.is_banned=false) AND u.agent_id IS NULL
         GROUP BY u.id, u.username, u.avatar, u.total_points
         ORDER BY u.total_points DESC
         LIMIT 50

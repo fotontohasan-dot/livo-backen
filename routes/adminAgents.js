@@ -59,16 +59,31 @@ function flashAgentError(req, err, fallbackKey) {
 
 const agentLink = (req, code) => buildUrl(req, `/ag/${code}`);
 
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 router.get('/', rbac.requirePermission('agents_manage'), async (req, res) => {
+  const bt = require('../utils/businessTime');
+  const today = bt.today();
+  let from = DAY_RE.test(String(req.query.from || '')) ? req.query.from : today;
+  let to = DAY_RE.test(String(req.query.to || '')) ? req.query.to : from;
+  if (to < from) [from, to] = [to, from];
   try {
-    const list = await agents.listAgents();
+    const [list, overview] = await Promise.all([
+      agents.listAgents(),
+      require('../services/agentReports').getOverview(from, to)
+    ]);
+    const links = Object.fromEntries(list.map((a) => [a.id, agentLink(req, a.link_code)]));
     res.render('admin/agents', {
       title: req.t('agent_admin_title'),
-      agents: list.map((a) => ({ ...a, link: agentLink(req, a.link_code) }))
+      overview: { ...overview, rows: overview.rows.map((r) => ({ ...r, link: links[r.id] })) },
+      range: { from, to, today }
     });
   } catch (err) {
     console.error('admin agents list error:', err.message);
-    res.render('admin/agents', { title: req.t('agent_admin_title'), agents: [], loadError: true });
+    res.render('admin/agents', {
+      title: req.t('agent_admin_title'), loadError: true, range: { from, to, today },
+      overview: { rows: [], totals: {}, split: null }
+    });
   }
 });
 
@@ -96,15 +111,17 @@ router.get('/:id', rbac.requirePermission('agents_manage'), requireIntParam('id'
       req.flash('error', req.t('agent_err_not_found'));
       return res.redirect('/admin/agents');
     }
-    const [ledger, totals] = await Promise.all([
+    const [ledger, totals, users] = await Promise.all([
       agents.getLedger(agent.id, { limit: 100 }),
-      agents.getTotals(agent.id)
+      agents.getTotals(agent.id),
+      agents.listAgentUsers(agent.id)
     ]);
     return res.render('admin/agent-detail', {
       title: req.t('agent_admin_title'),
-      agent: { ...agent, link: agentLink(req, agent.link_code) },
+      agent: { ...agent, link: agentLink(req, agent.link_code), userLink: buildUrl(req, `/p/${agent.user_link_code}`) },
       ledger,
-      totals
+      totals,
+      users
     });
   } catch (err) {
     console.error('admin agent detail error:', err.message);

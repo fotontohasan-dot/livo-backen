@@ -61,6 +61,8 @@ function requireFeature(key) {
       console.error('featureGate read error (' + key + '):', err.message);
       enabled = registry.defaultFor(key);
     }
+    // এজেন্ট-ইউজার: ডিপোজিট/উইথড্র/প্রোমো ইত্যাদি সবসময় বন্ধ (middleware/agentUserGuard.js req.agentUser বসায়)
+    if (enabled && req.agentUser && agentBlockedFeatures().includes(key)) enabled = false;
 
     if (enabled) return next();
 
@@ -91,13 +93,25 @@ function requireFeature(key) {
  * ব্যর্থ হলে fail-safe ডিফল্ট ম্যাপ বসিয়ে next() — ফ্ল্যাগ লোড না হওয়া
  * কখনো পুরো সাইট ভেঙে ফেলার কারণ হবে না।
  */
+function agentBlockedFeatures() {
+  return require('../services/agents').AGENT_USER_BLOCKED_FEATURES;
+}
+
 function attachFeatureLocals(req, res, next) {
   featureFlags.getEnabledMap()
-    .then(map => { res.locals.features = map; next(); })
+    .then(map => {
+      if (req.agentUser) {
+        map = { ...map };
+        for (const k of agentBlockedFeatures()) map[k] = false;
+      }
+      res.locals.features = map;
+      next();
+    })
     .catch(err => {
       console.error('attachFeatureLocals error:', err.message);
       const fallback = {};
       for (const f of registry.FEATURES) fallback[f.key] = f.defaultEnabled !== false;
+      if (req.agentUser) for (const k of agentBlockedFeatures()) fallback[k] = false;
       res.locals.features = fallback;
       next();
     });

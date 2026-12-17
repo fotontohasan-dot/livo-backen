@@ -55,7 +55,7 @@ describe('isAuth: বাড়তি DB কোয়েরি নেই', () => 
     pool.query.mockClear();
     await call('/profile/cards', { mustReset });
     expect(pool.query).toHaveBeenCalledTimes(1);
-    expect(String(pool.query.mock.calls[0][0])).toMatch(/SELECT is_banned, self_exclude_until, must_reset_password FROM users WHERE id = \$1/);
+    expect(String(pool.query.mock.calls[0][0])).toMatch(/must_reset_password\s+FROM users u LEFT JOIN agents a ON a.id = u.agent_id\s+WHERE u.id = \$1/);
   });
   test('অনুমোদিত পথে ফ্ল্যাগধারীর জন্যও একই — এক কোয়েরি', async () => {
     pool.query.mockClear();
