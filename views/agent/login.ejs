@@ -1,0 +1,31 @@
+<%#
+  views/agent/login.ejs — এজেন্ট লগইন (/ag/<code>)। শুধু এই লিংকের এজেন্টের তথ্য চলে।
+  নকশা: অ্যাডমিনের auth-shell (একই টোকেন/কম্পোনেন্ট, CSRF csrf-inject.js দিয়ে)।
+-%>
+<%- include('../admin/partials/auth-shell', { part: 'open', authTitle: t('agent_login_title'), authIcon: 'fa-user-tie',
+      authHeading: t('agent_login_heading'), authText: t('agent_login_sub') }) %>
+
+      <% if (error) { %>
+      <div class="ui-alert ui-alert--danger u-mb-0" role="alert"><i class="fas fa-circle-exclamation" aria-hidden="true"></i><span><%= error %></span></div>
+      <% } %>
+
+      <form action="/ag/<%= code %>/login" method="POST" class="adm-auth__form">
+        <div class="ui-field">
+          <label class="ui-label" for="agUser"><%= t('agent_col_username') %></label>
+          <div class="adm-auth__input-icon">
+            <i class="fas fa-user" aria-hidden="true"></i>
+            <input id="agUser" class="ui-input" type="text" name="username" autocapitalize="none" autocorrect="off" spellcheck="false"
+                   autocomplete="username" required maxlength="20" value="<%= username %>">
+          </div>
+        </div>
+        <div class="ui-field">
+          <label class="ui-label" for="agPass"><%= t('agent_col_password') %></label>
+          <div class="adm-auth__input-icon">
+            <i class="fas fa-lock" aria-hidden="true"></i>
+            <input id="agPass" class="ui-input" type="password" name="password" autocomplete="current-password" required>
+          </div>
+        </div>
+        <button type="submit" class="ui-btn ui-btn--primary ui-btn--block ui-btn--lg"><%= t('agent_login_btn') %></button>
+      </form>
+
+<%- include('../admin/partials/auth-shell', { part: 'close' }) %>
