@@ -2,7 +2,7 @@
 // routes/adminAgents.js — মেইন অ্যাডমিন প্যানেল: এজেন্ট ম্যানেজমেন্ট (/admin/agents)
 // ---------------------------------------------------------------------------
 // • এজেন্ট তৈরি (ইউজারনেম + পাসওয়ার্ড) → সাথে সাথে এজেন্টের লিংক তৈরি হয়।
-// • এজেন্টকে ব্যালেন্স দেওয়া / কেটে নেওয়া — প্রতিবার অ্যাডমিনের 2FA কোড লাগে
+// • এজেন্টকে ব্যালেন্স দেওয়া (শুধু পরিমাণ) / কেটে নেওয়া (প্রতিবার অ্যাডমিনের 2FA কোড লাগে)
 //   (ইউজারকে ম্যানুয়ালি টাকা দেওয়ার একই নিয়ম, routes/admin.js coins/add)।
 // • ব্লক/আনব্লক, পাসওয়ার্ড বদল — এজেন্টের সব খোলা সেশন সাথে সাথে বাতিল হয়।
 // শুধু super_admin (agents_manage permission, services/rbac.js SUPER_ADMIN_ONLY)।
@@ -131,7 +131,9 @@ router.get('/:id', rbac.requirePermission('agents_manage'), requireIntParam('id'
 });
 
 router.post('/:id/credit', rbac.requirePermission('agents_manage'), adminFinancialLimiter, requireIntParam('id', '/admin/agents'),
-  requireAmount('amount', { max: 10_000_000 }), ...agent2FA('AGENT_CREDIT'), async (req, res) => {
+  requireAmount('amount', { max: 10_000_000 }), async (req, res) => {
+    // মালিকের সিদ্ধান্ত: দেওয়ার সময় শুধু পরিমাণ — 2FA/নোট লাগে না। অডিট লগ, Telegram অ্যালার্ট আর রেট-লিমিট থাকছে।
+    // কেটে নেওয়ায় (debit) 2FA আগের মতোই।
     const amount = req.body.amount;
     const note = String(req.body.note || '').trim().slice(0, 200);
     try {
