@@ -414,3 +414,32 @@ describe('single mode blocks transfers', () => {
     expect(fwd.backurl).toMatch(/\/games\?from=db-live$/);
   });
 });
+
+describe('যেকোনো হেডারেও বডি পড়া যায় (DB-র অভিযোগ: betConfirm-এ 90000 "request body could not be read")', () => {
+  const zlib = require('zlib');
+  const raw = (path, buf, headers) => {
+    let r = helpers.freshRequest().post(`/wallet-callback/db-live/${path}`);
+    for (const [k, v] of Object.entries(headers)) r = r.set(k, v);
+    return r.serialize((x) => x).send(buf); // বাইট যেমন আছে তেমন পাঠানো (superagent যেন JSON-এ না মোড়ে)
+  };
+  test.each([
+    ['Content-Encoding: UTF-8 (জাভা ক্লায়েন্টের সাধারণ ভুল)', { 'Content-Type': 'application/json', 'Content-Encoding': 'UTF-8' }],
+    ['অচেনা charset', { 'Content-Type': 'application/json;charset=x-unknown' }],
+    ['Content-Type নেই', {}]
+  ])('%s → সফল betConfirm, টাকা একবার কাটে', async (_label, headers) => {
+    const p = await makePlayer(100);
+    const tn = bigId();
+    const text = bodyText(betConfirmText(p.loginName, tn, [{ id: bigId(), amount: 10 }]), { transferNo: tn });
+    const res = await raw('betConfirm', Buffer.from(text, 'utf8'), headers);
+    expect(res.body.code).toBe(200);
+    expect(await coins(p.id)).toBe(90);
+  });
+
+  test('gzip করা বডিও পড়া যায়', async () => {
+    const p = await makePlayer(50);
+    const text = bodyText(`{"loginName":"${p.loginName}"}`);
+    const res = await raw('getBalance', zlib.gzipSync(Buffer.from(text, 'utf8')), { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' });
+    expect(res.body.code).toBe(200);
+    expect(JSON.parse(res.body.data).balance).toBe(50);
+  });
+});
