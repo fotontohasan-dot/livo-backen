@@ -7,6 +7,8 @@
 //   GET  /transfers?status=unknown       transfers that need attention
 //   POST /transfers/:id/check            re-run the transfer query now
 //   POST /transfers/:id/resolve          { outcome: 'success' | 'failed' }  manual decision
+//   GET  /db-slots/orders-probe?minutes= DB Slots বেট-রেকর্ড API-র আসল উত্তরের গঠন (কোন ঘরে কী আসে) —
+//                                        sync "0 records" দিলে কারণ খোঁজার জন্য; শুধু পড়ে, কিছু লেখে না
 const express = require('express');
 const { pool } = require('../db');
 const dbGaming = require('../services/dbGaming');
@@ -107,9 +109,49 @@ router.post('/transfers/:id/resolve', wrap(async (req, res) => {
   res.json({ success: true, transfer: wallet.publicTransfer(t) });
 }));
 
+/** উত্তরের গঠন: ধরন, ঘরের নাম, অ্যারের দৈর্ঘ্য, প্রথম রেকর্ডের ঘর — মান নয় (নমুনা একটা রেকর্ড ছাড়া) */
+function describeShape(data) {
+  const kind = (v) => (Array.isArray(v) ? `array(${v.length})` : v === null ? 'null' : typeof v);
+  const out = { type: kind(data) };
+  let firstArray = Array.isArray(data) ? data : null;
+  if (data && typeof data === 'object' && !Array.isArray(data)) {
+    out.keys = Object.fromEntries(Object.keys(data).map((k) => [k, kind(data[k])]));
+    for (const k of Object.keys(data)) if (Array.isArray(data[k]) && data[k].length) { firstArray = data[k]; out.recordsIn = k; break; }
+  }
+  if (firstArray && firstArray.length) {
+    const first = firstArray[0];
+    out.recordFields = first && typeof first === 'object' ? Object.keys(first) : kind(first);
+    out.sampleRecord = first;
+  }
+  return out;
+}
+
+router.get('/db-slots/orders-probe', wrap(async (req, res) => {
+  const slotsApi = require('../services/dbGaming/slotsApi');
+  const cfg = readConfig('db-slots');
+  const minutes = Math.min(Math.max(parseInt(req.query.minutes, 10) || 30, 1), 30);
+  const BJ = 8 * 3600 * 1000;
+  const end = Date.now() - 60 * 1000;
+  const bjDayStart = Math.floor((end + BJ) / 86400000) * 86400000 - BJ; // ডক: বেইজিং-দিন পেরোনো যায় না
+  const start = Math.max(end - minutes * 60 * 1000, bjDayStart);
+  const st = (await pool.query('SELECT cursor_time, last_run_at, last_status, last_message FROM dbg_sync_state WHERE provider = $1', ['db-slots'])).rows[0] || null;
+  const window = { begin: new Date(start).toISOString(), end: new Date(end).toISOString() };
+  try {
+    const data = await slotsApi.call(cfg, '/queryGameOrders', {
+      beginTime: Math.floor(start / 1000), endTime: Math.floor(end / 1000), pageNum: 1, pageSize: 1000, lang: 'EN'
+    }, { base: cfg.dataUrl, records: true });
+    const shape = describeShape(data);
+    res.json({ success: true, window, dataUrlSet: !!cfg.dataUrl, syncState: st, shape,
+      codeReadsFrom: 'data.list', codeWouldRead: Array.isArray(data && data.list) ? data.list.length : 0 });
+  } catch (err) {
+    res.json({ success: false, window, dataUrlSet: !!cfg.dataUrl, syncState: st, error: { code: err.code || null, message: err.providerMessage || err.message } });
+  }
+}));
+
 router.get('/:provider/health', wrap(async (req, res) => {
   const report = await dbGaming.health(String(req.params.provider));
   res.status(report.ok ? 200 : 503).json({ success: report.ok, ...report });
 }));
 
 module.exports = router;
+module.exports.describeShape = describeShape;
