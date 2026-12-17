@@ -194,9 +194,17 @@ async function syncSlots(cfg, { fetchImpl, pageDelayMs = 2000 } = {}) {
   let start = st && st.cursor_time ? new Date(new Date(st.cursor_time).getTime() - cfg.syncOverlapMs) : new Date(now - cfg.syncInitialLookbackMs);
   if (start.getTime() < oldest) start = new Date(oldest);
   const BJ = 8 * 3600 * 1000;
-  const nextBjMidnight = Math.floor((start.getTime() + BJ) / 86400000 + 1) * 86400000 - BJ;
-  const endMs = Math.min(start.getTime() + Math.min(cfg.syncMaxWindowMs, 30 * 60 * 1000), now - cfg.syncLagMs, nextBjMidnight - 1000);
-  const end = new Date(endMs);
+  const windowEnd = (from) => {
+    const nextBjMidnight = Math.floor((from.getTime() + BJ) / 86400000 + 1) * 86400000 - BJ;
+    return new Date(Math.min(from.getTime() + Math.min(cfg.syncMaxWindowMs, 30 * 60 * 1000), now - cfg.syncLagMs, nextBjMidnight - 1000));
+  };
+  let end = windowEnd(start);
+  // দিনের সীমায় আটকে যাওয়া রোধ: cursor বেইজিং মধ্যরাতের ঠিক আগে থাকলে overlap বাদ দেওয়া শুরু আবার আগের দিনে
+  // পড়ে, আর শেষ আবার মধ্যরাত − ১s — একই জানালা বারবার (আসল সাইটে দুদিন "0 records")। তখন পরের দিনের শুরু থেকে।
+  if (st && st.cursor_time && end.getTime() <= new Date(st.cursor_time).getTime()) {
+    start = new Date(Math.floor((start.getTime() + BJ) / 86400000 + 1) * 86400000 - BJ);
+    end = windowEnd(start);
+  }
   if (end <= start) return { provider: cfg.id, skipped: true, reason: 'window_not_ready' };
   const pageSize = Math.min(Math.max(cfg.syncPageSize, 1000), 10000);
   let fetched = 0; let inserted = 0; let updated = 0; let page = 1;
