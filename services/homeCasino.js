@@ -20,14 +20,15 @@ const BASE_WHERE = `is_active = true AND admin_disabled = false
                     AND provider IS NOT NULL AND provider_game_id IS NOT NULL`;
 const CARD_COLS = 'id, slug, name, category, provider, provider_game_id, thumbnail_url';
 
-// ===== মূল ট্যাব (মালিকের ক্রম): গরম, স্লট, লাইভ, পোকার, স্পোর্টস, ফিশিং, লটারি =====
-// প্রতিটা গেম ঠিক একটা ট্যাবে পড়ে (TAB_SQL)। স্পোর্টস ট্যাবে শুধু Panda Sports ও DB eSports —
+// ===== মূল ট্যাব (মালিকের ক্রম): গরম, স্লট, লাইভ, পোকার, স্পোর্টস (শুধু Panda), ফিশিং, লটারি, ই-স্পোর্টস (একদম শেষে) =====
+// প্রতিটা গেম ঠিক একটা ট্যাবে পড়ে (TAB_SQL)। ই-স্পোর্টস ট্যাবে শুধু DB eSports, স্পোর্টস ট্যাবে শুধু Panda Sports —
 // এই দুটো আর কোথাও (গরম, সারি, সব গেম) দেখায় না।
-const TABS = ['hot', 'slots', 'live', 'poker', 'sports', 'fishing', 'lottery'];
+const TABS = ['hot', 'slots', 'live', 'poker', 'sports', 'fishing', 'lottery', 'esports'];
 const SPORTS_PROVIDERS = ['panda-sports', 'db-esports'];
 const SPORTS_IN = SPORTS_PROVIDERS.map((p) => `'${p}'`).join(',');
 const TAB_SQL = `(CASE
-  WHEN provider IN (${SPORTS_IN}) THEN 'sports'
+  WHEN provider = 'db-esports' THEN 'esports'
+  WHEN provider = 'panda-sports' THEN 'sports'
   WHEN category ~* 'live' THEN 'live'
   WHEN category ~* 'fish' OR name ~* '(fishing|ocean king|fish hunter|dinosaur tycoon|boom legend)' THEN 'fishing'
   WHEN category ~* '(lotter|keno|bingo|lotto)' OR name ~* '(lottery|keno|bingo|lotto)' THEN 'lottery'
@@ -118,7 +119,7 @@ async function getTabBrands() {
     for (const row of r.rows) {
       if (!row.brand || !out[row.tab]) continue;
       out[row.tab].push({ ...brandView(row.brand, row.logo), count: row.n });
-      if (row.tab !== 'sports') out.hot.push({ ...brandView(row.brand, row.logo), count: row.n });
+      if (row.tab !== 'sports' && row.tab !== 'esports') out.hot.push({ ...brandView(row.brand, row.logo), count: row.n });
     }
     // গরম = সব (স্পোর্টস বাদে) — একই প্রোভাইডার একবার
     const merged = new Map();
@@ -233,9 +234,10 @@ async function getBanners() {
 async function getGrid(f) {
   const where = [BASE_WHERE];
   const params = [];
-  if (f.tab === 'sports') where.push(`provider IN (${SPORTS_IN})`);
+  if (f.tab === 'sports') where.push(`provider = 'panda-sports'`);
+  else if (f.tab === 'esports') where.push(`provider = 'db-esports'`);
   else if (!(f.provider && SPORTS_PROVIDERS.includes(f.provider))) where.push(NOT_SPORTS);
-  if (f.tab && f.tab !== 'hot' && f.tab !== 'sports') { params.push(f.tab); where.push(`${TAB_SQL} = $${params.length}`); }
+  if (f.tab && f.tab !== 'hot' && f.tab !== 'sports' && f.tab !== 'esports') { params.push(f.tab); where.push(`${TAB_SQL} = $${params.length}`); }
   if (f.brand) { params.push(f.brand); where.push(`${BRAND_SQL} = $${params.length}`); }
   if (f.category) { params.push(f.category); where.push(`category = $${params.length}`); }
   if (f.provider) { params.push(f.provider); where.push(`provider = $${params.length}`); }
@@ -359,7 +361,7 @@ async function getHomeCasino(query, lang) {
 
 /** নির্বাচিত ট্যাবের প্রোভাইডার সারি (স্পোর্টসে দরকার নেই — মাত্র দুটো কার্ড) */
 function brandsFor(brands, f) {
-  if (!f.tab || f.tab === 'sports') return [];
+  if (!f.tab || f.tab === 'sports' || f.tab === 'esports') return [];
   return (brands && brands[f.tab]) || [];
 }
 
