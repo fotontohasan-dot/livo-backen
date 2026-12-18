@@ -126,7 +126,22 @@ async function fetchLobbyPage(query, lang) {
   return { page, hasMore, games };
 }
 
+
+// গেম থেকে ফেরার ঠিকানা: যে পাতা থেকে গেমে ঢুকেছিল (একই সাইট, শুধু path+query) — সেশনে রাখা হয়,
+// যাতে প্রোভাইডারের "হোম/ফেরত" বাটন (/games?from=…) বা প্লে-পেজের ← ইউজারকে ঠিক সেখানেই ফেরায়।
+function lobbyReturnFrom(referer, host) {
+  if (!referer || !host) return null;
+  let u;
+  try { u = new URL(referer); } catch (_) { return null; }
+  if (u.host !== host || !/^https?:$/.test(u.protocol)) return null;
+  const path = u.pathname + u.search;
+  if (!path.startsWith('/') || path.startsWith('//') || /^\/games\/launch\//.test(u.pathname) || path.length > 400) return null;
+  return path;
+}
+
 router.get('/', async (req, res) => {
+  // প্রোভাইডারের ফেরত-লিংক (/games?from=db-live ইত্যাদি): ইউজার যেখান থেকে গেমে ঢুকেছিল সেখানেই ফেরে
+  if (req.query.from && req.session && req.session.lobbyReturn) return res.redirect(req.session.lobbyReturn);
   require('../services/casinoGameSync').selfHealSoon(); // ফাঁকা প্রোভাইডার থাকলে ব্যাকগ্রাউন্ডে sync
   try {
     const [{ games, page, hasMore }, cats, provs] = await Promise.all([
@@ -182,6 +197,8 @@ router.get('/launch/:provider/:gameId', isAuth, async (req, res) => {
     return res.redirect('/games');
   }
   const mode = 'real';
+  const back = lobbyReturnFrom(req.get('Referer'), req.get('host'));
+  if (back) req.session.lobbyReturn = back;
   try {
     const g = await pool.query(
       `SELECT * FROM games
@@ -254,7 +271,8 @@ router.get('/launch/:provider/:gameId', isAuth, async (req, res) => {
       game: { ...game, name: require('../services/gameNameLocale').localizeName(game.name, req.lang) },
       launchUrl: launch.url,
       launchMethod: launch.method || 'GET',
-      mode
+      mode,
+      backHref: req.session.lobbyReturn || '/games'
     });
   } catch (err) {
     console.error('game launch error:', err.message);
@@ -268,3 +286,4 @@ router.get('/launch/:provider/:gameId', isAuth, async (req, res) => {
 });
 
 module.exports = router;
+module.exports.lobbyReturnFrom = lobbyReturnFrom;
