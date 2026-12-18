@@ -56,3 +56,9 @@ test('a later real launch overrides the last result', async () => {
   const g = (await status.popularGames()).find((x) => x.provider_game_id === `5:${TAG}-fg`);
   expect(g).toMatchObject({ ok: true, error: null });
 });
+
+test('ডিফল্ট জনপ্রিয় তালিকা স্টুডিও পালা করে সাজানো, JILI-সহ', () => {
+  expect(status.roundRobin([['a1', 'a2', 'a3'], ['b1'], ['c1', 'c2']])).toEqual(['a1', 'b1', 'c1', 'a2', 'c2', 'a3']);
+  const top = status.DEFAULT_POPULAR.slice(0, 6);
+  expect(top).toEqual(['Super Ace', 'Fortune Tiger', 'Aviator', 'Gates of Olympus', 'Hot Hot Fruit', 'Wanted Dead or a Wild']);
+});
