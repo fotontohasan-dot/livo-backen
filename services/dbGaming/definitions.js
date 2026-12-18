@@ -189,7 +189,8 @@ const DEFINITIONS = {
       SUCCESS_CODES: 'true',
       EXISTS_CODES: 'the username is already registered',
       NOT_FOUND_CODES: 'merOrderId not found',
-      MEMBER_MISSING_CODES: 'username not exist',
+      // production login answers "username or password is wrong" for a player it has never seen
+      MEMBER_MISSING_CODES: 'username not exist,username or password is wrong',
       TRANSFER_SUCCESS_STATUSES: '3',
       TRANSFER_FAILED_STATUSES: '2',
       CURRENCY_CODE: '44',
