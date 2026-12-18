@@ -896,3 +896,10 @@
 .adm-del { color: var(--danger-text, var(--danger)); }
 .adm-sn { color: var(--text-3); width: 36px; }
 tr.is-blocked td { opacity: .65; }
+
+/* ডিপোজিট নাম্বার পেজ: 2FA কোডের ঘর বাটনের পাশেই (যোগ ফর্মে আর প্রতিটা সারিতে) */
+[data-page="payment-admin-payment-methods"] .pm-2fa-submit { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
+[data-page="payment-admin-payment-methods"] .pm-2fa-submit .pm-2fa-input { flex: 1 1 160px; max-width: none; }
+[data-page="payment-admin-payment-methods"] .pm-2fa-submit .ui-btn { flex: 1 1 160px; }
+[data-page="payment-admin-payment-methods"] .pm-2fa-row { max-width: 150px; font-size: 15px; letter-spacing: 2px; padding: 8px 10px; min-height: 40px; }
+[data-page="payment-admin-payment-methods"] .pm-2fa-input::placeholder { letter-spacing: 0; font-size: 15px; }

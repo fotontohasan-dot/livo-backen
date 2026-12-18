@@ -297,12 +297,20 @@ describe('ব্রুট-ফোর্স সীমা', () => {
 });
 
 describe('অ্যাডমিন পেজ', () => {
-  test('পেজে 2FA কোড বক্স ও প্রতিটা ফর্মে লুকানো twofa_code ফিল্ড আছে', async () => {
+  // মালিকের নির্দেশ: উপরে আলাদা একটা বক্স নয় — কোডের ঘর বাটনের পাশেই
+  // (যোগ করার ফর্মে "যোগ" বাটনের পাশে, প্রতিটা নাম্বারের সারিতে আপডেট/চালু-বন্ধ/ডিলিট বাটনের পাশে)
+  test('2FA কোডের ঘর প্রতিটা বাটনের পাশে, উপরে আলাদা বক্স নেই', async () => {
+    const rec = await paymentMethods.create({ method: 'bkash', accountNumber: testNumber() }, admin.id);
     const res = await admin.agent.get(PM);
     expect(res.status).toBe(200);
-    expect(res.text).toContain('id="pm-2fa-code"');
+    expect(res.text).not.toContain('id="pm-2fa-code"');
     expect(res.text).toContain('/js/views/payment-admin-2fa.js');
-    expect(res.text).toMatch(/name="twofa_code"[^>]*data-pm-2fa-target/);
+    const create = res.text.split('class="pm-create-form"')[1].split('</form>')[0];
+    expect(create).toMatch(/name="twofa_code"[^>]*data-pm-2fa-input/);
+    const row = res.text.split(`/payment/admin/payment-methods/${rec.id}/update`)[1].split('</tr>')[0];
+    expect(row).toMatch(/data-pm-2fa-row/);
+    expect((row.match(/name="twofa_code"[^>]*data-pm-2fa-target/g) || []).length).toBe(3);
+    await paymentMethods.remove(rec.id, admin.id).catch(() => {});
   });
 });
 
