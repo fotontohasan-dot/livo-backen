@@ -13,26 +13,46 @@
 
 const { pool } = require('../db');
 
+// JILI-র গেম এখন খোলে না (লঞ্চ-লিংক আসে, কিন্তু গেম লোড হয়ে থেমে থাকে — প্রোভাইডারের দিক, ১৮ ডিসেম্বর),
+// তাই মালিকের নির্দেশে জনপ্রিয় সারি থেকে JILI বাদ (POPULAR_EXCLUDED_STUDIOS), অন্য স্টুডিওর জনপ্রিয় গেম যোগ।
 const DEFAULT_POPULAR = [
-  // JILI
-  'Super Ace', 'Super Ace Deluxe', 'Fortune Gems', 'Fortune Gems 2', 'Fortune Gems 3', 'Boxing King', 'Money Coming',
-  'Money Coming Expanded Bets', 'Crazy777', 'Golden Empire', 'Mega Ace', 'Fortune King Jackpot', 'Charge Buffalo',
-  'Wild Ace', 'Super Elements', 'Magic Ace Wild Lock', 'Circus Joker 4096', 'Lucky Coming', 'Pharaoh Treasure',
-  'Golden Bank', 'Ali Baba', 'Agent Ace', 'Jackpot Fishing', 'Happy Fishing', 'Mines', 'Plinko',
   // PG Soft
   'Fortune Tiger', 'Fortune Rabbit', 'Fortune Ox', 'Fortune Dragon', 'Fortune Mouse', 'Mahjong Ways', 'Mahjong Ways 2',
   'Lucky Neko', 'Treasures of Aztec', 'Wild Bandito', 'Wild Bounty Showdown', 'Ganesha Gold', 'Caishen Wins',
   'Dragon Hatch', 'Leprechaun Riches', 'Dreams of Macau', 'Double Fortune', 'Fortune Gods',
+  'Ways of the Qilin', 'Midas Fortune', 'Lucky Piggy', 'Asgardian Rising', 'Cocktail Nights', 'Queen of Bounty',
   // Spribe
-  'Aviator', 'Goal', 'Dice', 'Hi Lo', 'Keno',
+  'Aviator', 'Mines', 'Plinko', 'Goal', 'Dice', 'Hi Lo', 'Keno',
   // Pragmatic Play
   'Gates of Olympus', 'Gates of Olympus 1000', 'Sweet Bonanza', 'Sweet Bonanza 1000', 'Starlight Princess',
   'Starlight Princess 1000', 'Sugar Rush', 'Sugar Rush 1000', 'The Dog House', 'Big Bass Bonanza', 'Wild West Gold',
-  'Aztec Gems', 'Mahjong Wins'
+  'Aztec Gems', 'Mahjong Wins', 'Wolf Gold', 'Great Rhino', 'Fruit Party', 'Gems Bonanza', 'Big Bass Splash',
+  'The Dog House Megaways', 'Madame Destiny Megaways', 'Buffalo King Megaways',
+  // Habanero
+  'Hot Hot Fruit', 'Koi Gate', 'Wealth Inn', 'Fortune Dogs', 'Lucky Fortune Cat',
+  // Hacksaw
+  'Wanted Dead or a Wild', 'Chaos Crew', 'Le Bandit', 'Hand of Anubis', 'RIP City',
+  // Nolimit City
+  'Mental', 'San Quentin xWays', 'Tombstone RIP', 'Fire in the Hole xBomb',
+  // BGaming
+  'Elvis Frog in Vegas', 'Aztec Magic', 'Lucky Lady Moon',
+  // Amusnet
+  '40 Super Hot', '20 Super Hot', 'Shining Crown', 'Burning Hot',
+  // CQ9
+  'Jump High', 'Fa Cai Shen'
 ];
+
+// এই স্টুডিওর গেম জনপ্রিয় সারিতে আসে না (নাম মিললেও)। HOME_POPULAR_EXCLUDED_STUDIOS (কমা দিয়ে) দিয়ে বদলানো যায়।
+const POPULAR_EXCLUDED_STUDIOS = ['JILI'];
 
 /** "Super Ace" / "SuperAce" / "super-ace" → "superace" */
 const normName = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+function excludedStudios(env = process.env) {
+  const raw = env.HOME_POPULAR_EXCLUDED_STUDIOS;
+  const list = raw === undefined ? POPULAR_EXCLUDED_STUDIOS : String(raw).split(',');
+  return new Set(list.map(normName).filter(Boolean));
+}
 
 function popularNames(env = process.env) {
   const own = String(env.HOME_POPULAR_GAMES || '').split(',').map((x) => x.trim()).filter(Boolean);
@@ -73,9 +93,10 @@ async function popularGames({ providers = ['scorpio'] } = {}) {
     [providers]
   );
   const seen = new Set();
+  const excluded = excludedStudios();
   return r.rows
     .map((g) => ({ ...g, rank: rank.get(normName(g.name)) }))
-    .filter((g) => g.rank !== undefined)
+    .filter((g) => g.rank !== undefined && !excluded.has(normName(g.studio)))
     .sort((a, b) => a.rank - b.rank || String(a.studio || '').localeCompare(String(b.studio || '')) || a.id - b.id)
     .filter((g) => { const k = `${normName(g.name)}|${g.studio || ''}`; if (seen.has(k)) return false; seen.add(k); return true; });
 }
