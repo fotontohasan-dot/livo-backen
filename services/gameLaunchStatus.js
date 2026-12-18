@@ -7,29 +7,49 @@
 // The home page's popular row (services/homeCasino.js) shows only games whose last result is ok,
 // so a game that stops opening drops out on its own at the next failed launch.
 //
-// POPULAR: games that are popular in Bangladesh (JILI, PG Soft, Spribe, Pragmatic Play …),
+// POPULAR: games that are popular in Bangladesh (JILI, PG Soft, Spribe, Pragmatic Play and more, round-robin by studio),
 // matched by name against our catalogue. HOME_POPULAR_GAMES (comma separated names) replaces it.
 // ---------------------------------------------------------------------------
 
 const { pool } = require('../db');
 
-const DEFAULT_POPULAR = [
+// স্টুডিও অনুযায়ী জনপ্রিয় গেম। সারিতে একই স্টুডিওর গেম একটানা না এসে পালা করে আসে (round-robin),
+// যাতে প্রথম ২৪টায় সব বড় স্টুডিওর গেম থাকে (মালিকের নির্দেশ, ১৮ ডিসেম্বর: JILI থাকবে, সাথে অন্যরাও)।
+const POPULAR_BY_STUDIO = [
   // JILI
-  'Super Ace', 'Super Ace Deluxe', 'Fortune Gems', 'Fortune Gems 2', 'Fortune Gems 3', 'Boxing King', 'Money Coming',
-  'Money Coming Expanded Bets', 'Crazy777', 'Golden Empire', 'Mega Ace', 'Fortune King Jackpot', 'Charge Buffalo',
-  'Wild Ace', 'Super Elements', 'Magic Ace Wild Lock', 'Circus Joker 4096', 'Lucky Coming', 'Pharaoh Treasure',
-  'Golden Bank', 'Ali Baba', 'Agent Ace', 'Jackpot Fishing', 'Happy Fishing', 'Mines', 'Plinko',
+  ['Super Ace', 'Fortune Gems', 'Boxing King', 'Money Coming', 'Golden Empire', 'Fortune Gems 2', 'Crazy777', 'Mega Ace',
+    'Super Ace Deluxe', 'Fortune Gems 3', 'Fortune King Jackpot', 'Charge Buffalo', 'Wild Ace', 'Money Coming Expanded Bets',
+    'Super Elements', 'Magic Ace Wild Lock', 'Circus Joker 4096', 'Lucky Coming', 'Pharaoh Treasure', 'Golden Bank',
+    'Ali Baba', 'Agent Ace', 'Jackpot Fishing', 'Happy Fishing'],
   // PG Soft
-  'Fortune Tiger', 'Fortune Rabbit', 'Fortune Ox', 'Fortune Dragon', 'Fortune Mouse', 'Mahjong Ways', 'Mahjong Ways 2',
-  'Lucky Neko', 'Treasures of Aztec', 'Wild Bandito', 'Wild Bounty Showdown', 'Ganesha Gold', 'Caishen Wins',
-  'Dragon Hatch', 'Leprechaun Riches', 'Dreams of Macau', 'Double Fortune', 'Fortune Gods',
+  ['Fortune Tiger', 'Mahjong Ways 2', 'Lucky Neko', 'Treasures of Aztec', 'Fortune Rabbit', 'Wild Bandito', 'Mahjong Ways',
+    'Fortune Ox', 'Ganesha Gold', 'Fortune Dragon', 'Wild Bounty Showdown', 'Fortune Mouse', 'Caishen Wins', 'Dragon Hatch',
+    'Ways of the Qilin', 'Midas Fortune', 'Leprechaun Riches', 'Dreams of Macau', 'Double Fortune', 'Fortune Gods',
+    'Lucky Piggy', 'Asgardian Rising', 'Cocktail Nights', 'Queen of Bounty'],
   // Spribe
-  'Aviator', 'Goal', 'Dice', 'Hi Lo', 'Keno',
+  ['Aviator', 'Mines', 'Plinko', 'Goal', 'Dice', 'Hi Lo', 'Keno'],
   // Pragmatic Play
-  'Gates of Olympus', 'Gates of Olympus 1000', 'Sweet Bonanza', 'Sweet Bonanza 1000', 'Starlight Princess',
-  'Starlight Princess 1000', 'Sugar Rush', 'Sugar Rush 1000', 'The Dog House', 'Big Bass Bonanza', 'Wild West Gold',
-  'Aztec Gems', 'Mahjong Wins'
+  ['Gates of Olympus', 'Sweet Bonanza', 'Starlight Princess', 'Sugar Rush', 'Gates of Olympus 1000', 'Sweet Bonanza 1000',
+    'The Dog House', 'Big Bass Bonanza', 'Starlight Princess 1000', 'Sugar Rush 1000', 'Wild West Gold', 'Wolf Gold',
+    'Great Rhino', 'Fruit Party', 'Gems Bonanza', 'Big Bass Splash', 'Aztec Gems', 'Mahjong Wins', 'The Dog House Megaways',
+    'Madame Destiny Megaways', 'Buffalo King Megaways'],
+  // Habanero, Hacksaw, Nolimit City, BGaming, Amusnet, CQ9
+  ['Hot Hot Fruit', 'Koi Gate', 'Wealth Inn', 'Fortune Dogs', 'Lucky Fortune Cat'],
+  ['Wanted Dead or a Wild', 'Chaos Crew', 'Le Bandit', 'Hand of Anubis', 'RIP City'],
+  ['Mental', 'San Quentin xWays', 'Tombstone RIP', 'Fire in the Hole xBomb'],
+  ['Elvis Frog in Vegas', 'Aztec Magic', 'Lucky Lady Moon'],
+  ['40 Super Hot', '20 Super Hot', 'Shining Crown', 'Burning Hot'],
+  ['Jump High', 'Fa Cai Shen']
 ];
+
+/** পালা করে সাজানো: প্রতি স্টুডিওর ১ম, তারপর ২য় … (খালি হয়ে গেলে সেই স্টুডিও বাদ) */
+function roundRobin(groups) {
+  const out = [];
+  for (let i = 0; groups.some((g) => i < g.length); i++) groups.forEach((g) => { if (i < g.length) out.push(g[i]); });
+  return out;
+}
+
+const DEFAULT_POPULAR = roundRobin(POPULAR_BY_STUDIO);
 
 /** "Super Ace" / "SuperAce" / "super-ace" → "superace" */
 const normName = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -110,4 +130,5 @@ async function checkPopular(adminUserId, { api = require('./scorpio/api'), confi
   return { checked: games.length, ok, failed };
 }
 
-module.exports = { record, popularGames, checkPopular, popularNames, normName, DEFAULT_POPULAR };
+module.exports = {
+  roundRobin, record, popularGames, checkPopular, popularNames, normName, DEFAULT_POPULAR };
