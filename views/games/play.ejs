@@ -25,7 +25,7 @@
 </style>
 
 <div class="play-bar">
-  <a class="play-back" href="/games" aria-label="Back">&#8592;</a>
+  <a class="play-back" href="<%= (typeof backHref === 'string' && backHref) ? backHref : '/games' %>" aria-label="Back">&#8592;</a>
   <div class="play-name"><%= game.name %></div>
   <div class="play-mode"><%= mode === 'demo' ? 'DEMO' : (t.balance || 'Real') %></div>
 </div>

@@ -41,3 +41,25 @@
       });
   })();
 })();
+
+// গেম থেকে ফিরলে ঠিক আগের জায়গায় ফেরা: গেম-কার্ডে চাপার মুহূর্তে এই পাতার ঠিকানা আর স্ক্রল-অবস্থান
+// sessionStorage-এ রাখা হয়; একই ঠিকানায় ফিরলে (ব্যাক বাটন বা প্রোভাইডারের ফেরত-লিংক) সেই অবস্থানে স্ক্রল।
+(function () {
+  var KEY = 'bet420:lobbyScroll';
+  var here = location.pathname + location.search;
+  try {
+    var saved = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+    if (saved && saved.u === here && saved.y > 0) {
+      if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+      var go = function () { window.scrollTo(0, saved.y); };
+      go();
+      window.addEventListener('load', go);
+      setTimeout(go, 300);
+    }
+  } catch (e) { /* storage বন্ধ থাকলে স্বাভাবিক আচরণ */ }
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a.cs-card') : null;
+    if (!a) return;
+    try { sessionStorage.setItem(KEY, JSON.stringify({ u: here, y: Math.round(window.scrollY || 0) })); } catch (err) { /* ignore */ }
+  }, true);
+})();
