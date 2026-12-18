@@ -262,13 +262,20 @@ async function getGrid(f) {
 }
 
 
-// হোমের ওপরের ৩টা প্রোভাইডার-সারি (মালিকের ক্রম): DB Live, DB Slots, Scorpio — প্রতিটায় নিজের গেম।
+// হোমের ওপরের ৩টা সারি (মালিকের ক্রম): DB Live, DB Slots, Scorpio — প্রতিটায় নিজের গেম।
+// শিরোনামে প্রোভাইডারের নাম দেখানো হয় না (মালিকের নির্দেশ): ROW_TITLES থেকে ভাষা অনুযায়ী।
 // Panda Sports / DB eSports এখানে নেই (ওরা স্পোর্টস ট্যাবে আলাদা)। এই সারির গেম নিচের সাধারণ সারিতেও থাকে।
 const PROVIDER_ROWS = [
   { provider: 'db-live', label: 'DB Live' },
   { provider: 'db-slots', label: 'DB Slots' },
   { provider: 'scorpio', label: 'Scorpio' }
 ];
+const ROW_TITLES = {
+  'db-live': { bn: 'লাইভ ক্যাসিনো', en: 'Live Casino' },
+  'db-slots': { bn: 'স্লট', en: 'Slots' },
+  scorpio: { bn: 'সব গেম (A-Z)', en: 'All games (A-Z)' }
+};
+const rowTitle = (provider, label, lang) => (ROW_TITLES[provider] ? ROW_TITLES[provider][lang === 'en' ? 'en' : 'bn'] : label);
 async function getProviderRows() {
   return cache.getOrSet('home:casino:providerRows', CACHE_TTL, async () => {
     const r = await pool.query(
@@ -330,7 +337,7 @@ async function getHomeCasino(query, lang) {
     // এক গেম হোমে একবারই: আগের সারিতে থাকলে পরের সারি/গরম গ্রিডে আসে না
     const seen = [];
     const popularRow = popular.length
-      ? [{ provider: 'scorpio', label: lang === 'bn' ? 'জনপ্রিয় গেম' : 'Popular games', games: popular }]
+      ? [{ provider: 'scorpio', popular: true, label: lang === 'bn' ? 'জনপ্রিয় গেম' : 'Popular games', games: popular }]
       : [];
     const rows = [...popularRow, ...provRows].map((row) => {
       const games = row.games.filter((g) => !seen.some((s) => s.id === g.id || nameKey(s) === nameKey(g)));
@@ -339,7 +346,7 @@ async function getHomeCasino(query, lang) {
     }).filter((row) => row.games.length);
     const [hot, ...lists] = await markSuspended([mixHot(hotPool, seen), ...rows.map((row) => row.games)], lang);
     gridGames = hot;
-    providerRows = rows.map((row, i) => ({ provider: row.provider, label: row.label, games: lists[i] }));
+    providerRows = rows.map((row, i) => ({ provider: row.provider, label: row.popular ? row.label : rowTitle(row.provider, row.label, lang), games: lists[i] }));
   } else {
     [gridGames] = await markSuspended([grid.games], lang);
   }
