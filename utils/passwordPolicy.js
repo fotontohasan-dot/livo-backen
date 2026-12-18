@@ -44,11 +44,11 @@ const COMMON_PASSWORDS = new Set([
  * reason একটা locale key — কলার req.t() দিয়ে অনুবাদ করবে, যাতে বার্তা
  * ইংরেজি/বাংলা দুই ভাষাতেই ঠিক আসে।
  */
-function validatePassword(password, { username = '', email = '' } = {}) {
+function validatePassword(password, { username = '', email = '', minLength = MIN_LENGTH, minLengthReason = 'auth_password_min_length' } = {}) {
   const value = String(password == null ? '' : password);
 
-  if (value.length < MIN_LENGTH) {
-    return { valid: false, reason: 'auth_password_min_length' };
+  if (value.length < minLength) {
+    return { valid: false, reason: minLengthReason };
   }
 
   // কমপ্লেক্সিটি — অক্ষর ও সংখ্যা দুটোই থাকতে হবে। বিশেষ ক্যারেক্টার

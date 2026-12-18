@@ -49,8 +49,11 @@ function cleanUsername(raw) {
   return typeof raw === 'string' ? raw.trim() : '';
 }
 
+const AGENT_PASSWORD_MIN = 6;
+
 function checkPassword(password, username) {
-  const policy = validatePassword(password, { username });
+  // এজেন্ট আর এজেন্ট-ইউজার: সর্বনিম্ন ৬ অক্ষর (মালিকের সিদ্ধান্ত); বাকি নিয়ম সাধারণ ইউজারের মতোই
+  const policy = validatePassword(password, { username, minLength: AGENT_PASSWORD_MIN, minLengthReason: 'agent_password_min_length' });
   if (!policy.valid) throw new AgentError(policy.reason);
 }
 
