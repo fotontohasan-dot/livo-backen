@@ -307,4 +307,23 @@ describe('Phase 13 — disabled state', () => {
       await pool.query('DELETE FROM deposit_turnovers WHERE id=$1', [ins.rows[0].id]);
     }
   });
+
+  // মালিকের সিদ্ধান্ত: অনেক টার্নওভার থাকলেও পপআপে একটাই কার্ড — মোট কত বাকি
+  test('কয়েকটা টার্নওভার থাকলে পপআপে একটাই কার্ড, মোট বাকি দেখায়', async () => {
+    const ins = await pool.query(
+      `INSERT INTO deposit_turnovers (user_id, source, deposit_amount, bonus_amount, multiplier, required, status)
+       VALUES ($1, 'deposit', 0, 100, 5, 500, 'active'), ($1, 'daily', 0, 20, 5, 100, 'active'), ($1, 'daily', 0, 50, 5, 250, 'active')
+       RETURNING id`,
+      [pinUser.id]
+    );
+    try {
+      const res = await pinUser.agent.get('/payment/withdraw');
+      const list = res.text.split('id="turnoverList"')[1].split('id="turnoverActions"')[0];
+      expect((list.match(/class="to-row"/g) || []).length).toBe(1);
+      expect(list).toMatch(/850\.00/);
+      expect(list).not.toMatch(/দৈনিক রিওয়ার্ড|Daily reward/);
+    } finally {
+      await pool.query('DELETE FROM deposit_turnovers WHERE id = ANY($1::int[])', [ins.rows.map((r) => r.id)]);
+    }
+  });
 });
