@@ -139,16 +139,17 @@ describe('অ্যাডমিন: এজেন্টকে ব্যালে�
     expect(log).toBe(1); // অডিট লগ থাকছে
   });
 
-  test('এজেন্ট পেজ: ডেস্কটপ মোড; দেওয়ার ফর্মে শুধু পরিমাণ, কাটার ফর্মে 2FA', async () => {
-    const page = await admin.agent.get(`/admin/agents/${ag.id}?view=balance`);
+  test('এজেন্ট তালিকা: ডেস্কটপ মোড; প্রতি সারিতে দিন/নিন (শুধু পরিমাণ), ব্লক, ডিলিট; লেনদেন হিস্ট্রি', async () => {
+    const page = await admin.agent.get('/admin/agents');
     expect(page.text).toContain('content="width=1280');
-    const credit = page.text.slice(page.text.indexOf(`/admin/agents/${ag.id}/credit`), page.text.indexOf('</form>', page.text.indexOf(`/admin/agents/${ag.id}/credit`)));
-    expect(credit).toContain('name="amount"');
-    expect(credit).not.toContain('twofa_code');
-    expect(credit).not.toContain('name="note"');
-    const debit = page.text.slice(page.text.indexOf(`/admin/agents/${ag.id}/debit`));
-    expect(debit.slice(0, debit.indexOf('</form>'))).toContain('twofa_code');
-    expect((await admin.agent.get(`/admin/agents/${ag.id}?view=statement`)).text).toContain('ag-statement');
+    const row = page.text.slice(page.text.indexOf(`/admin/agents/${ag.id}/credit`));
+    expect(row.slice(0, row.indexOf('</form>'))).toContain('name="amount"');
+    expect(page.text).toContain(`/admin/agents/${ag.id}/debit`);
+    expect(page.text).toContain(`/admin/agents/${ag.id}/block`);
+    expect(page.text).toContain(`/admin/agents/${ag.id}/delete`);
+    expect(page.text).not.toContain('twofa_code');
+    const hist = await admin.agent.get('/admin/agents?view=history');
+    expect(hist.text).toContain(ag.username);
   });
 
   test('ক্যাটাগরি মেনু; ইউজার হোমে, ব্যালেন্স/সেটিংস আলাদা; কাজের পরে একই ক্যাটাগরিতে ফেরে', async () => {
@@ -162,19 +163,44 @@ describe('অ্যাডমিন: এজেন্টকে ব্যালে�
   });
 
   test('ব্যালেন্সের বেশি কাটতে চাইলে কিছুই কাটে না', async () => {
-    await post('debit', { amount: '501', twofa_code: await admin2faCode(admin.id) });
+    await post('debit', { amount: '501' });
     expect(Number((await agentRow(ag.id)).balance)).toBe(500);
     const n = (await pool.query("SELECT COUNT(*)::int AS n FROM agent_ledger WHERE agent_id = $1 AND kind = 'admin_debit'", [ag.id])).rows[0].n;
     expect(n).toBe(0);
   });
 
-  test('2FA ছাড়া কাটা যায় না; 2FA দিয়ে কাটা যায়', async () => {
+  test('কাটা: শুধু পরিমাণ দিলেই যায় (2FA নেই — মালিকের সিদ্ধান্ত)', async () => {
     await post('debit', { amount: '200' });
-    expect(Number((await agentRow(ag.id)).balance)).toBe(500);
-    await post('debit', { amount: '200', twofa_code: await admin2faCode(admin.id) });
     expect(Number((await agentRow(ag.id)).balance)).toBe(300);
     const totals = await agentsSvc.getTotals(ag.id);
     expect(totals).toEqual({ fromAdmin: 500, toAdmin: 200 });
+  });
+
+  test('তালিকা থেকে দিলে/নিলে তালিকাতেই ফেরে', async () => {
+    const other = (await createViaAdmin(admin)).row;
+    const token = await csrfFrom(admin.agent, '/admin/agents');
+    const res = await admin.agent.post(`/admin/agents/${other.id}/credit`).type('form').send({ _csrf: token, amount: '5', back: 'list' });
+    expect(res.headers.location).toBe('/admin/agents');
+    expect(Number((await agentRow(other.id)).balance)).toBe(5);
+  });
+
+  test('ডিলিট: ব্যালেন্স থাকলে হয় না; ০ হলে হয় — তালিকা আর লগইন থেকে বাদ, লেজার থাকে', async () => {
+    const { row, username } = await createViaAdmin(admin);
+    await agentsSvc.creditAgent(row.id, 50, { adminId: admin.id });
+    const token = await csrfFrom(admin.agent, '/admin/agents');
+    await admin.agent.post(`/admin/agents/${row.id}/delete`).type('form').send({ _csrf: token });
+    expect((await agentRow(row.id)).deleted_at).toBeNull();
+    await agentsSvc.debitAgent(row.id, 50, { adminId: admin.id });
+    const t2 = await csrfFrom(admin.agent, '/admin/agents');
+    const res = await admin.agent.post(`/admin/agents/${row.id}/delete`).type('form').send({ _csrf: t2 });
+    expect(res.headers.location).toBe('/admin/agents');
+    expect((await agentRow(row.id)).deleted_at).not.toBeNull();
+    expect((await admin.agent.get('/admin/agents')).text).not.toContain(`/admin/agents/${row.id}/credit`);
+    const login = await agentLogin(row.link_code, username);
+    expect(login.page.status).toBe(404);
+    await expect(agentsSvc.creditAgent(row.id, 10, { adminId: admin.id })).rejects.toThrow();
+    const n = (await pool.query('SELECT COUNT(*)::int AS n FROM agent_ledger WHERE agent_id = $1', [row.id])).rows[0].n;
+    expect(n).toBe(2);
   });
 
   test('একসাথে অনেক কাটার চেষ্টায় ব্যালেন্স কখনো শূন্যের নিচে নামে না', async () => {
