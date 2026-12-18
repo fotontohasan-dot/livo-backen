@@ -4,6 +4,7 @@
 //                    callback URL and allowed IPs as Scorpio sees them), studio list,
 //                    our callback URL, last callbacks
 //   POST /sync       pull the game list now (same as the scheduled catalogue sync)
+//   GET  /images     read-only: which games come without a usable picture, and why
 const express = require('express');
 const { pool } = require('../db');
 const config = require('../services/scorpio/config');
@@ -73,6 +74,49 @@ router.get('/popular', wrap(async (req, res) => {
     unchecked: list.filter((g) => g.ok === null || g.ok === undefined).length,
     games: list.map((g) => ({ name: g.name, studio: g.studio, ok: g.ok, error: g.error || undefined, checkedAt: g.checked_at }))
   });
+}));
+
+// GET /images — কোন গেমের ছবি আসছে না আর কেন (শুধু পড়া; কিছু লেখা/জমা হয় না)।
+// প্রতিটা স্টুডিওর গেম-তালিকা প্রোভাইডার থেকে এনে প্রতিটা gameImage-কে আমাদের নিয়মে (safeImageUrl) যাচাই করে।
+//   noImage  : প্রোভাইডার ছবির লিংকই দেয়নি
+//   rejected : লিংক আছে কিন্তু আমাদের নিয়মে বাদ (ফাঁকা স্থান/অদ্ভুত চিহ্ন/খুব লম্বা/লোকাল হোস্ট …)
+//   httpOnly : প্রোভাইডার http:// দিয়েছে — আমরা https:// করে দেখাই; ওই হোস্টে https না থাকলে ছবি ভাঙে
+// সাথে ডাটাবেসে ছবি-ছাড়া Scorpio গেমের সংখ্যা।
+router.get('/images', wrap(async (req, res) => {
+  const { safeImageUrl } = require('../services/casinoGameSync');
+  const c = config.readConfig();
+  const problems = config.configProblems(c);
+  if (problems.length) return res.json({ success: false, problems });
+  const studios = (await api.providerList({ c }))
+    .filter((p) => p && Number(p.status) === 1)
+    .filter((p) => !c.providerIds.length || c.providerIds.includes(Number(p.providerId)));
+  const SAMPLE = 5;
+  const out = [];
+  const total = { games: 0, ok: 0, noImage: 0, rejected: 0, httpOnly: 0 };
+  for (const p of studios) {
+    const row = { studio: p.providerName, games: 0, ok: 0, noImage: 0, rejected: 0, httpOnly: 0, hosts: {}, samples: { noImage: [], rejected: [], httpOnly: [] } };
+    let games = [];
+    try { games = await api.gameList(p.providerId, { c }); } catch (e) { row.error = e.providerMessage || e.message; out.push(row); continue; }
+    for (const g of games) {
+      if (!g || !g.gameName) continue;
+      row.games++;
+      const raw = typeof g.gameImage === 'string' ? g.gameImage.trim() : '';
+      let kind = 'ok';
+      if (!raw) kind = 'noImage';
+      else if (!safeImageUrl(raw)) kind = 'rejected';
+      else if (/^http:\/\//i.test(raw)) kind = 'httpOnly';
+      row[kind]++;
+      if (raw) { try { const h = new URL(raw.replace(/^\/\//, 'https://')).hostname; row.hosts[h] = (row.hosts[h] || 0) + 1; } catch (_) { /* অবৈধ লিংক */ } }
+      if (kind !== 'ok' && row.samples[kind].length < SAMPLE) row.samples[kind].push({ name: String(g.gameName), image: raw.slice(0, 300) || null });
+    }
+    for (const k of Object.keys(total)) total[k] += row[k];
+    out.push(row);
+  }
+  const db = await pool.query(
+    `SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE thumbnail_url IS NULL OR thumbnail_url = '')::int AS no_thumb
+       FROM games WHERE provider = 'scorpio'`
+  ).catch(() => ({ rows: [{}] }));
+  res.json({ success: true, total, db: { games: db.rows[0].n, withoutImage: db.rows[0].no_thumb }, studios: out });
 }));
 
 module.exports = router;
