@@ -86,7 +86,8 @@ describe('হোমপেজ — ম্যাচ আর সরাসরি দ�
 describe('হোমপেজ থেকে খেলা নির্বাচন করা যায়', () => {
   test('স্পোর্টস মূল সারির একটা ট্যাব — Football/Cricket আলাদা টাইল নয় (Panda Sports-এর ভিতরে)', async () => {
     const res = await request(app).get('/');
-    expect(res.text).toContain('href="/?tab=sports#allGames"');
+    // স্পোর্টসে চাপ দিলে মাঝের পেজ ছাড়াই সরাসরি Panda Sports লবি
+    expect(res.text).toContain('href="/games/launch/panda-sports/lobby"');
     expect(res.text).not.toContain('href="/games/launch/panda-sports/lobby?sport=football"');
   });
 

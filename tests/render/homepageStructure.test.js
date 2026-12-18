@@ -50,7 +50,7 @@ describe('হোমপেজ — প্রধান ক্যাটাগরি 
     const items = html.match(/<a href="[^"]+" class="main-cat-item[^"]*"[^>]*>.*?<\/a>/g) || [];
     expect(items.length).toBeGreaterThanOrEqual(4);
     for (const item of items) {
-      expect(item).toMatch(/<i class="fas [^"]+"><\/i>/); // আইকন
+      expect(item).toMatch(/<i class="fas [^"]+"><\/i>|<img class="main-cat-img" src="\/images\/tabs\/[a-z]+\.png"/); // আইকন (ছবি বা ফন্ট-আইকন)
       expect(item).toMatch(/<span>[^<]+<\/span>/);         // লেবেল
     }
   });
