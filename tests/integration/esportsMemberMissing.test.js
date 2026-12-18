@@ -88,3 +88,19 @@ test('health: GET provider (query-string parameters) → sample request shown, n
   expect(report.sampleRequest.body.merchant).toBe('1797579434464');
   expect(report.sampleRequest.body.sign).toMatch(/…$/);
 });
+
+test('production answers "username or password is wrong" for a player it does not know → register again, then launch', async () => {
+  const uid = await makeUser();
+  await dbGaming.launchGame('db-esports', { id: uid }, { callImpl: fakeProvider().callImpl });
+  const known = new Set();
+  const calls = [];
+  const callImpl = async (cfg, op, p) => {
+    calls.push(op);
+    if (op === 'register') { known.add(p.account); return { code: 'true', data: {}, raw: {} }; }
+    if (!known.has(p.account)) throw new DbgApiError('username or password is wrong', { provider: 'db-esports', op });
+    return { code: 'true', data: { pc: 'https://game.example/pc' }, raw: {} };
+  };
+  const out = await dbGaming.launchGame('db-esports', { id: uid }, { callImpl });
+  expect(out.url).toBe('https://game.example/pc');
+  expect(calls).toEqual(['login', 'register', 'login']);
+});
