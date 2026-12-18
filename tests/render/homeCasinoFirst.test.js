@@ -96,10 +96,10 @@ describe('হোম — 200 ও নেভিগেশন ক্রম', () => {
   const navLabels = (html) => [...html.matchAll(/<a href="[^"]+" class="main-cat-item[^"]*"[^>]*>.*?<span>([^<]+)<\/span><\/a>/g)].map((m) => m[1]);
   const navLinks = (html) => [...html.matchAll(/<a href="([^"]+)" class="main-cat-item/g)].map((m) => m[1]);
 
-  test('ন্যাভ: একটাই সারি, মালিকের ক্রমে — গরম, স্লট, লাইভ, পোকার, স্পোর্টস, ফিশিং, লটারি', async () => {
+  test('ন্যাভ: একটাই সারি, মালিকের ক্রমে — গরম, স্লট, লাইভ, পোকার, স্পোর্টস, ফিশিং, লটারি, ই-স্পোর্টস (শেষে)', async () => {
     const res = await request(app).get('/');
-    expect(navLabels(res.text)).toEqual(['গরম', 'স্লট', 'লাইভ ক্যাসিনো', 'পোকার', 'স্পোর্টস', 'ফিশিং', 'লটারি']);
-    expect(navLinks(res.text)).toEqual(['hot', 'slots', 'live', 'poker', 'sports', 'fishing', 'lottery'].map((k) => `/?tab=${k}#allGames`));
+    expect(navLabels(res.text)).toEqual(['গরম', 'স্লট', 'লাইভ ক্যাসিনো', 'পোকার', 'স্পোর্টস', 'ফিশিং', 'লটারি', 'ই-স্পোর্টস']);
+    expect(navLinks(res.text)).toEqual(['/?tab=hot#allGames', '/?tab=slots#allGames', '/?tab=live#allGames', '/?tab=poker#allGames', '/games/launch/panda-sports/lobby', '/?tab=fishing#allGames', '/?tab=lottery#allGames', '/?tab=esports#allGames']);
     // ক্রিকেট/ফুটবল আলাদা টাইল নেই — স্পোর্টসের ভিতরে
     expect(res.text).not.toContain('/games/launch/panda-sports/lobby?sport=');
   });
@@ -321,10 +321,15 @@ describe('ট্যাব ও প্রোভাইডার সারি', () =
     await clearCache();
   });
 
-  test('স্পোর্টস ট্যাবে শুধু Panda Sports ও DB eSports', async () => {
+  test('ই-স্পোর্টস ট্যাবে শুধু DB eSports, স্পোর্টস ট্যাবে শুধু Panda Sports', async () => {
+    const es = names(gridPart((await request(app).get('/?tab=esports')).text));
+    expect(es).toContain('Tab eSports');
+    expect(es).not.toContain('Tab Panda Sports');
+    expect(es).not.toContain('Tab Lucky Slot');
     const res = await request(app).get('/?tab=sports');
     const got = names(gridPart(res.text));
-    expect(got).toEqual(expect.arrayContaining(['Tab Panda Sports', 'Tab eSports']));
+    expect(got).toContain('Tab Panda Sports');
+    expect(got).not.toContain('Tab eSports');
     expect(got).not.toContain('Tab Lucky Slot');
     expect(gridPart(res.text)).not.toContain('class="cs-brands"');
   });

@@ -379,6 +379,7 @@ body.light-mode .promo-banner {
     text-align: center; transition: background .2s, color .2s, border-color .2s;
   }
   .main-cat-item i { font-size: 17px; }
+  .main-cat-item .main-cat-img { display: block; width: 28px; height: 28px; object-fit: contain; flex: 0 0 auto; }
   .main-cat-item:active { background: rgba(255,255,255,0.09); }
   .main-cat-item.is-primary {
     background: var(--grad-gold); color: #1a1a1a; border-color: transparent;
@@ -387,6 +388,7 @@ body.light-mode .promo-banner {
     .main-cat-nav { flex-wrap: wrap; justify-content: center; overflow-x: visible; }
     .main-cat-item { min-width: 88px; font-size: 12px; }
     .main-cat-item i { font-size: 20px; }
+    .main-cat-item .main-cat-img { width: 32px; height: 32px; }
   }
 </style>
 <%- include('partials/flash') %>
@@ -471,19 +473,20 @@ body.light-mode .promo-banner {
 </div>
 
 <%
-  // মূল ক্যাটাগরি: একটা সারি, মালিকের ক্রমে — গরম, স্লট, লাইভ, পোকার, স্পোর্টস, ফিশিং, লটারি।
+  // মূল ক্যাটাগরি: একটা সারি, মালিকের ক্রমে — গরম, স্লট, লাইভ, পোকার, স্পোর্টস (শুধু Panda), ফিশিং, লটারি, ই-স্পোর্টস (একদম শেষে)।
   // প্রতিটা ট্যাব /?tab=<key> খোলে; নিচে সেই ট্যাবের প্রোভাইডার-লোগো সারি ও গেম।
-  // স্পোর্টস ট্যাবে শুধু Panda Sports ও DB eSports (services/homeCasino.js TAB_SQL)।
-  const TAB_ICON = { hot: 'fa-fire', slots: 'fa-dice', live: 'fa-video', poker: 'fa-chess-pawn', sports: 'fa-baseball-bat-ball', fishing: 'fa-fish', lottery: 'fa-ticket' };
+  // স্পোর্টসে চাপ দিলে মাঝের পেজ ছাড়াই সরাসরি Panda Sports লবি; ই-স্পোর্টস ট্যাবে শুধু DB eSports (services/homeCasino.js TAB_SQL)।
+  const TAB_ICON = { hot: 'fa-fire', slots: 'fa-dice', live: 'fa-video', poker: 'fa-chess-pawn', esports: 'fa-gamepad', sports: 'fa-baseball-bat-ball', fishing: 'fa-fish', lottery: 'fa-ticket' };
+  const TAB_IMG = { hot: 1, slots: 1, live: 1, poker: 1, esports: 1, sports: 1, fishing: 1, lottery: 1 };
   const tabLabel = function (k) { return k === 'hot' ? t.cat_hot : k === 'sports' ? t.cat_sports : (t['hc_cat_' + k] || k); };
-  const tabHref = function (k) { return '/?tab=' + k + '#allGames'; };
+  const tabHref = function (k) { return k === 'sports' ? '/games/launch/panda-sports/lobby' : '/?tab=' + k + '#allGames'; };
   const mainCats = c.tabs.map(function (k) {
-    return { href: tabHref(k), icon: TAB_ICON[k] || 'fa-dice', label: tabLabel(k), active: f.tab === k || (k === 'hot' && !c.filtered) };
+    return { href: tabHref(k), icon: TAB_ICON[k] || 'fa-dice', img: TAB_IMG[k] ? '/images/tabs/' + k + '.png' : '', label: tabLabel(k), active: f.tab === k || (k === 'hot' && !c.filtered) };
   });
 %>
 <nav class="main-cat-nav" aria-label="<%= t.main_categories %>">
   <% mainCats.forEach(function (m) { %>
-  <a href="<%= m.href %>" class="main-cat-item<%= m.active ? ' is-primary' : '' %>"<%- m.active ? ' aria-current="true"' : '' %>><i class="fas <%= m.icon %>"></i><span><%= m.label %></span></a>
+  <a href="<%= m.href %>" class="main-cat-item<%= m.active ? ' is-primary' : '' %>"<%- m.active ? ' aria-current="true"' : '' %>><% if (m.img) { %><img class="main-cat-img" src="<%= m.img %>" alt="" aria-hidden="true" width="28" height="28" loading="lazy" decoding="async"><% } else { %><i class="fas <%= m.icon %>"></i><% } %><span><%= m.label %></span></a>
   <% }); %>
 </nav>
 
