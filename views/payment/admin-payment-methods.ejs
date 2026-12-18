@@ -46,6 +46,8 @@ function rowHtml(m) {
     '<td><select class="ui-select" name="account_type">' + accountTypeOptions(m.account_type) + '</select></td>' +
     '<td>' + statusBadge(m.status) + '</td>' +
     '<td class="pm-actions">' +
+      '<input type="text" class="ui-input pm-2fa-input pm-2fa-row" data-pm-2fa-row inputmode="numeric" autocomplete="one-time-code" maxlength="11"' +
+        ' placeholder="🔐 ' + esc(t('admin_2fa_stepup_placeholder')) + '" aria-label="' + esc(t('admin_2fa_stepup_label')) + '">' +
       '<input type="hidden" name="status" value="' + esc(m.status) + '">' +
       '<button type="submit" class="ui-btn ui-btn-ghost pm-btn-sm">' + esc(t('update_label')) + '</button>' +
     '</form>' +
@@ -82,18 +84,9 @@ const tableRows = allMethods.map(rowHtml).join('') ||
 
   <p class="pm-note">${esc(t('payment_methods_display_only_note'))}</p>
 
-  <div class="ui-card pm-2fa-card" id="pm-2fa-card">
-    <label class="pm-2fa-label" for="pm-2fa-code">🔐 ${esc(t('admin_2fa_stepup_label'))}</label>
-    <input type="text" id="pm-2fa-code" class="ui-input pm-2fa-input" inputmode="numeric" autocomplete="one-time-code"
-           maxlength="11" placeholder="${esc(t('admin_2fa_stepup_placeholder'))}" aria-describedby="pm-2fa-hint">
-    <p class="pm-2fa-hint" id="pm-2fa-hint">${esc(t('admin_2fa_stepup_hint'))}</p>
-    <p class="pm-2fa-missing" id="pm-2fa-missing" hidden>${esc(t('admin_2fa_stepup_required'))}</p>
-  </div>
-
   <div class="ui-card pm-create-card">
     <h2 class="pm-h2">${esc(t('add_payment_method'))}</h2>
     <form method="POST" action="/payment/admin/payment-methods" class="pm-create-form" data-pm-2fa-form>
-      <input type="hidden" name="twofa_code" value="" data-pm-2fa-target>
       <select class="ui-select" name="method" aria-label="${esc(t('payment_method_label'))}" required>${methodOptions('')}</select>
       <input class="ui-input" type="text" name="account_number" placeholder="${esc(t('account_number_label'))}" required>
       <input class="ui-input" type="text" name="account_name" placeholder="${esc(t('payment_method_label'))} — name (optional)">
@@ -102,9 +95,15 @@ const tableRows = allMethods.map(rowHtml).join('') ||
         <option value="active">${esc(t('status_active'))}</option>
         <option value="inactive">${esc(t('status_inactive'))}</option>
       </select>
-      <button type="submit" class="ui-btn ui-btn-primary">${esc(t('add_payment_method'))}</button>
+      <div class="pm-2fa-submit">
+        <input type="text" name="twofa_code" class="ui-input pm-2fa-input" data-pm-2fa-input inputmode="numeric" autocomplete="one-time-code"
+               maxlength="11" placeholder="🔐 ${esc(t('admin_2fa_stepup_placeholder'))}" aria-label="${esc(t('admin_2fa_stepup_label'))}">
+        <button type="submit" class="ui-btn ui-btn-primary">${esc(t('add_payment_method'))}</button>
+      </div>
     </form>
+    <p class="pm-2fa-hint">${esc(t('admin_2fa_stepup_hint'))}</p>
   </div>
+  <p class="pm-2fa-missing" id="pm-2fa-missing" hidden>${esc(t('admin_2fa_stepup_required'))}</p>
 
   <div class="ui-card ui-table-wrap pm-table-card">
     <table class="ui-table ui-table--cards">
