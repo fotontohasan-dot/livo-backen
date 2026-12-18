@@ -4959,5 +4959,16 @@
   "agent_search_placeholder": "এজেন্ট বা ইউজারের নাম",
   "agent_search_users_heading": "মেলা ইউজার:",
   "agent_col_agent": "এজেন্ট",
-  "agent_nav_settings": "সেটিংস"
+  "agent_nav_settings": "সেটিংস",
+  "agent_credit_btn_short": "দিন",
+  "agent_debit_btn_short": "নিন",
+  "agent_delete_btn": "ডিলিট",
+  "agent_nav_history": "লেনদেন হিস্ট্রি",
+  "agent_user_delete_confirm": "এই ইউজারকে ডিলিট করবেন? (ব্যালেন্স ০ হলে তবেই হবে)",
+  "agent_delete_confirm": "এই এজেন্টকে ডিলিট করবেন? (এজেন্ট আর তার ইউজারদের ব্যালেন্স ০ হলে তবেই হবে)",
+  "agent_deleted_done": "এজেন্ট ডিলিট করা হয়েছে",
+  "agent_user_deleted_done": "ইউজার ডিলিট করা হয়েছে",
+  "agent_err_delete_balance": "এজেন্টের ব্যালেন্স আছে — আগে \"নিন\" দিয়ে ব্যালেন্স নিয়ে নিন",
+  "agent_err_delete_users_balance": "এই এজেন্টের ইউজারদের কাছে ব্যালেন্স আছে — আগে সেটা নিয়ে নিন",
+  "agent_err_delete_user_balance": "ইউজারের ব্যালেন্স আছে — আগে \"নিন\" দিয়ে ব্যালেন্স নিয়ে নিন"
 }

@@ -2,7 +2,8 @@
 // routes/adminAgents.js — মেইন অ্যাডমিন প্যানেল: এজেন্ট ম্যানেজমেন্ট (/admin/agents)
 // ---------------------------------------------------------------------------
 // • এজেন্ট তৈরি (ইউজারনেম + পাসওয়ার্ড) → সাথে সাথে এজেন্টের লিংক তৈরি হয়।
-// • এজেন্টকে ব্যালেন্স দেওয়া (শুধু পরিমাণ) / কেটে নেওয়া (প্রতিবার অ্যাডমিনের 2FA কোড লাগে)
+// • এজেন্টকে ব্যালেন্স দেওয়া / কেটে নেওয়া — শুধু পরিমাণ (মালিকের সিদ্ধান্ত), অডিট লগ + Telegram
+// • এজেন্ট ব্লক / ডিলিট (সফট; ব্যালেন্স আর তার ইউজারদের ব্যালেন্স ০ হলে তবেই)
 //   (ইউজারকে ম্যানুয়ালি টাকা দেওয়ার একই নিয়ম, routes/admin.js coins/add)।
 // • ব্লক/আনব্লক, পাসওয়ার্ড বদল — এজেন্টের সব খোলা সেশন সাথে সাথে বাতিল হয়।
 // শুধু super_admin (agents_manage permission, services/rbac.js SUPER_ADMIN_ONLY)।
@@ -12,7 +13,6 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { isAdmin } = require('../middleware/auth');
 const rbac = require('../services/rbac');
-const { requireAdmin2FA } = require('../middleware/requireAdmin2FA');
 const { requireIntParam, requireAmount } = require('../middleware/validate');
 const { buildUrl } = require('../utils/publicUrl');
 const { alertSecurityEvent } = require('../services/telegramNotifications');
@@ -36,9 +36,10 @@ const adminFinancialLimiter = rateLimit({
 
 const detailPath = (req) => `/admin/agents/${req.params.id}`;
 // কাজের পরে একই ক্যাটাগরিতে ফেরা
-const balancePath = (req) => `${detailPath(req)}?view=balance`;
-const settingsPath = (req) => `${detailPath(req)}?view=settings`;
-const agent2FA = (action) => requireAdmin2FA({ action, redirectTo: balancePath });
+// তালিকার ভেতরের ফর্ম (back=list) কাজের পরে তালিকাতেই ফেরে
+const listBack = (req) => (req.body && req.body.back === 'list' ? '/admin/agents' : null);
+const balancePath = (req) => listBack(req) || `${detailPath(req)}?view=balance`;
+const settingsPath = (req) => listBack(req) || `${detailPath(req)}?view=settings`;
 
 async function logAdminAction(req, actionType, details) {
   try {
@@ -72,12 +73,13 @@ router.get('/', rbac.requirePermission('agents_manage'), async (req, res) => {
   if (to < from) [from, to] = [to, from];
   try {
     // ওপরের ক্যাটাগরি মেনু: এজেন্ট (ডিফল্ট) · নতুন এজেন্ট · সারাংশ। সার্চ (q): এজেন্ট আর তাদের ইউজার দুটোই।
-    const view = ['agents', 'create', 'summary'].includes(req.query.view) ? req.query.view : 'agents';
+    const view = ['agents', 'create', 'history', 'summary'].includes(req.query.view) ? req.query.view : 'agents';
     const q = String(req.query.q || '').trim().slice(0, 30);
-    const [list, overview, foundUsers] = await Promise.all([
+    const [list, overview, foundUsers, history] = await Promise.all([
       agents.listAgents(),
       require('../services/agentReports').getOverview(from, to),
-      q ? agents.searchAgentUsers(q) : Promise.resolve([])
+      q ? agents.searchAgentUsers(q) : Promise.resolve([]),
+      view === 'history' ? agents.getAdminLedger({ limit: 300 }) : Promise.resolve([])
     ]);
     const links = Object.fromEntries(list.map((a) => [a.id, agentLink(req, a.link_code)]));
     const ql = q.toLowerCase();
@@ -86,13 +88,13 @@ router.get('/', rbac.requirePermission('agents_manage'), async (req, res) => {
     res.render('admin/agents', {
       title: req.t('agent_admin_title'),
       overview: { ...overview, rows },
-      range: { from, to, today }, view, q, foundUsers
+      range: { from, to, today }, view, q, foundUsers, history
     });
   } catch (err) {
     console.error('admin agents list error:', err.message);
     res.render('admin/agents', {
       title: req.t('agent_admin_title'), loadError: true, range: { from, to, today },
-      overview: { rows: [], totals: {}, split: null }, view: 'agents', q: '', foundUsers: []
+      overview: { rows: [], totals: {}, split: null }, view: 'agents', q: '', foundUsers: [], history: []
     });
   }
 });
@@ -160,7 +162,8 @@ router.post('/:id/credit', rbac.requirePermission('agents_manage'), adminFinanci
   });
 
 router.post('/:id/debit', rbac.requirePermission('agents_manage'), adminFinancialLimiter, requireIntParam('id', '/admin/agents'),
-  requireAmount('amount', { max: 10_000_000 }), ...agent2FA('AGENT_DEBIT'), async (req, res) => {
+  requireAmount('amount', { max: 10_000_000 }), async (req, res) => {
+    // মালিকের সিদ্ধান্ত: তালিকার সারিতে দেওয়ার মতো নেওয়াও শুধু পরিমাণ দিয়ে (2FA নেই); অডিট লগ, Telegram, রেট-লিমিট থাকছে।
     const amount = req.body.amount;
     const note = String(req.body.note || '').trim().slice(0, 200);
     try {
@@ -184,6 +187,18 @@ router.post('/:id/block', rbac.requirePermission('agents_manage'), requireIntPar
     flashAgentError(req, err);
   }
   res.redirect(settingsPath(req));
+});
+
+router.post('/:id/delete', rbac.requirePermission('agents_manage'), requireIntParam('id', '/admin/agents'), async (req, res) => {
+  try {
+    await agents.deleteAgent(req.params.id);
+    await logAdminAction(req, 'AGENT_DELETE', `এজেন্ট #${req.params.id} ডিলিট করা হয়েছে`);
+    alertSecurityEvent(req, { icon: '🗑️', title: 'অ্যাডমিন এজেন্ট ডিলিট করেছেন', fields: [['এজেন্ট', `#${req.params.id}`]] });
+    req.flash('success', req.t('agent_deleted_done'));
+  } catch (err) {
+    flashAgentError(req, err);
+  }
+  res.redirect('/admin/agents');
 });
 
 router.post('/:id/password', rbac.requirePermission('agents_manage'), requireIntParam('id', '/admin/agents'), async (req, res) => {

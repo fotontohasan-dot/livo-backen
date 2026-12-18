@@ -133,3 +133,14 @@
 .ag-inline { display: flex; gap: var(--sp-2); }
 .ag-inline .ui-input { flex: 1; min-width: 0; }
 .ag-inline .ui-btn { flex-shrink: 0; }
+
+/* দিন/নিন/ব্লক/ডিলিট সহ তালিকা */
+.ag-rowform { display: flex; gap: 4px; align-items: center; margin: 0; }
+.ag-rowform .ui-input { width: 120px; min-height: 32px; height: 32px; padding: 4px 8px; font-size: 13px; }
+.ag-rowform .ui-btn { min-width: 52px; }
+.ag-rowacts { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+.ag-rowacts form { margin: 0; }
+.ag-rowacts .ui-btn { width: 100%; min-height: 28px; padding: 2px 10px; }
+.ag-del { color: var(--danger-text, var(--danger)); }
+.ag-sn { color: var(--text-3); width: 36px; }
+tr.is-blocked td { opacity: .65; }

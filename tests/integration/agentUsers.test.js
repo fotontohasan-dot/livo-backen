@@ -383,13 +383,17 @@ describe('এজেন্ট প্যানেলের লেআউট: ডে
     const res = await ab.b.get(`/ag/${a.link_code}/panel`);
     expect(res.status).toBe(200);
     expect(res.text).toContain(u.username);
-    expect(res.text).toContain(`#${u.row.id}`);
+    expect(res.text).toContain(`/users/${u.row.id}/credit`);
     expect(res.text).toContain('75.00');
     expect(res.text).toContain('425.00');
     expect(res.text).toContain('ag-nav__link');
     expect(res.text).toContain('content="width=1280');
     expect(res.text).not.toContain(`action="/ag/${a.link_code}/users"`);
     expect(res.text).not.toContain('ag-copy__text');
+    // প্রতি সারিতে দিন/নিন/ব্লক/ডিলিট; ক্রমিক নম্বর ১ থেকে; আলাদা "খুলুন" পেজ নেই
+    for (const act of ['credit', 'debit', 'block', 'delete']) expect(res.text).toContain(`/ag/${a.link_code}/users/${u.row.id}/${act}`);
+    expect(res.text).toMatch(/class="u-mono ag-sn">1</);
+    expect(res.text).not.toContain(`href="/ag/${a.link_code}/users/${u.row.id}"`);
   });
 
   test.each([
@@ -403,10 +407,32 @@ describe('এজেন্ট প্যানেলের লেআউট: ডে
     expect(res.text).toContain(marker.replace('CODE', a.link_code));
   });
 
+  test('লেনদেন হিস্ট্রি: ইউজারদের দেওয়া-নেওয়া', async () => {
+    const res = await ab.b.get(`/ag/${a.link_code}/panel?view=history`);
+    expect(res.status).toBe(200);
+    expect(res.text).toContain(u.username);
+    expect(res.text).toContain('75.00');
+  });
+
+  test('তালিকা থেকে দিলে প্যানেলেই ফেরে; ব্যালেন্স থাকলে ডিলিট হয় না, ০ হলে হয় ও লগইন বন্ধ', async () => {
+    const x = await createUserVia(ab);
+    let res = await ab.post(`/users/${x.row.id}/credit`, { amount: 20 });
+    expect(res.headers.location).toBe(`/ag/${a.link_code}/panel`);
+    await ab.post(`/users/${x.row.id}/delete`, {});
+    expect((await pool.query('SELECT deleted_at FROM users WHERE id = $1', [x.row.id])).rows[0].deleted_at).toBeNull();
+    await ab.post(`/users/${x.row.id}/debit`, { amount: 20 });
+    res = await ab.post(`/users/${x.row.id}/delete`, {});
+    expect(res.headers.location).toBe(`/ag/${a.link_code}/panel`);
+    expect((await pool.query('SELECT deleted_at FROM users WHERE id = $1', [x.row.id])).rows[0].deleted_at).not.toBeNull();
+    const login = await userLogin(a.user_link_code, x.username);
+    expect(login.res.headers.location || '').not.toMatch(/\/(profile|games)?$/);
+    expect((await ab.b.get(`/ag/${a.link_code}/panel`)).text).not.toContain(x.username);
+  });
+
   test('অচেনা view হলে হোম (ইউজার তালিকা)', async () => {
     const res = await ab.b.get(`/ag/${a.link_code}/panel?view=bogus`);
     expect(res.status).toBe(200);
-    expect(res.text).toContain(`#${u.row.id}`);
+    expect(res.text).toContain(`/users/${u.row.id}/credit`);
   });
 
   test('ইউজার তৈরিতে ভুল হলে তৈরির পেজেই ফেরে', async () => {
