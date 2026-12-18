@@ -258,27 +258,23 @@ async function getAdminLedger({ limit = 200 } = {}) {
 
 /**
  * এজেন্ট ডিলিট (অ্যাডমিন) — সফট: লেজার/ইতিহাস থাকে, লগইন/লিংক/তালিকা থেকে বাদ, তার সব ইউজার বন্ধ।
- * টাকা হারানো ঠেকাতে: এজেন্টের ব্যালেন্স আর তার ইউজারদের মোট ব্যালেন্স দুটোই ০ হলে তবেই।
+ * ব্যালেন্স থাকলেও ডিলিট হয় (মালিকের সিদ্ধান্ত): ব্যালেন্স যেমন আছে থেকে যায়, শুধু ব্যবহার বন্ধ।
  */
 async function deleteAgent(id) {
   await withTx(async (client) => {
     const a = await client.query('SELECT balance FROM agents WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id]);
     if (!a.rows[0]) throw new AgentError('agent_err_not_found');
-    if (Number(a.rows[0].balance) > 0) throw new AgentError('agent_err_delete_balance');
-    const u = await client.query('SELECT COALESCE(SUM(coins), 0) AS s FROM users WHERE agent_id = $1 AND deleted_at IS NULL', [id]);
-    if (Number(u.rows[0].s) > 0) throw new AgentError('agent_err_delete_users_balance');
     await client.query('UPDATE agents SET deleted_at = NOW(), is_blocked = true, session_version = session_version + 1 WHERE id = $1', [id]);
   });
   const users = await pool.query('SELECT id FROM users WHERE agent_id = $1', [id]);
   for (const u of users.rows) { await forgetUserStatus(u.id); await revokeUserSessions(u.id); }
 }
 
-/** এজেন্টের ইউজার ডিলিট — সফট (users.deleted_at), ব্যালেন্স ০ হলে তবেই; সাথে সাথে লগআউট। */
+/** এজেন্টের ইউজার ডিলিট — সফট (users.deleted_at), ব্যালেন্স থাকলেও (মালিকের সিদ্ধান্ত); সাথে সাথে লগআউট। */
 async function deleteAgentUser(agentId, userId) {
   await withTx(async (client) => {
     const r = await client.query('SELECT coins FROM users WHERE id = $1 AND agent_id = $2 AND deleted_at IS NULL FOR UPDATE', [userId, agentId]);
     if (!r.rows[0]) throw new AgentError('agent_err_user_not_found');
-    if (Number(r.rows[0].coins) > 0) throw new AgentError('agent_err_delete_user_balance');
     await client.query('UPDATE users SET deleted_at = NOW(), is_banned = true WHERE id = $1', [userId]);
   });
   await forgetUserStatus(userId);

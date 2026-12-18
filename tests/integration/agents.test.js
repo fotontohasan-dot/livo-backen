@@ -184,15 +184,14 @@ describe('অ্যাডমিন: এজেন্টকে ব্যালে�
     expect(Number((await agentRow(other.id)).balance)).toBe(5);
   });
 
-  test('ডিলিট: ব্যালেন্স থাকলে হয় না; ০ হলে হয় — তালিকা আর লগইন থেকে বাদ, লেজার থাকে', async () => {
+  test('ডিলিট: এজেন্ট বা তার ইউজারদের ব্যালেন্স থাকলেও সাথে সাথে হয় (মালিকের সিদ্ধান্ত) — তালিকা আর লগইন থেকে বাদ, লেজার থাকে', async () => {
     const { row, username } = await createViaAdmin(admin);
     await agentsSvc.creditAgent(row.id, 50, { adminId: admin.id });
-    const token = await csrfFrom(admin.agent, '/admin/agents');
-    await admin.agent.post(`/admin/agents/${row.id}/delete`).type('form').send({ _csrf: token });
-    expect((await agentRow(row.id)).deleted_at).toBeNull();
-    await agentsSvc.debitAgent(row.id, 50, { adminId: admin.id });
+    const pu = await agentsSvc.createAgentUser(row.id, { username: `du${Date.now().toString(36)}`, password: 'PlayerPass#2026z' });
+    await agentsSvc.creditUser(row.id, pu.id, 20);
     const t2 = await csrfFrom(admin.agent, '/admin/agents');
     const res = await admin.agent.post(`/admin/agents/${row.id}/delete`).type('form').send({ _csrf: t2 });
+    await pool.query('DELETE FROM users WHERE id = $1', [pu.id]).catch(() => {});
     expect(res.headers.location).toBe('/admin/agents');
     expect((await agentRow(row.id)).deleted_at).not.toBeNull();
     expect((await admin.agent.get('/admin/agents')).text).not.toContain(`/admin/agents/${row.id}/credit`);
