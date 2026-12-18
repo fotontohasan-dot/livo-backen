@@ -179,6 +179,10 @@
       return (t[k] && t[k] !== k) ? t[k] : ty;
     };
     const lockedRows = (lockInfo.pending || []).filter(function (p) { return p.remaining > 0; });
+    // মালিকের সিদ্ধান্ত: অনেক টার্নওভার থাকলেও ইউজার একটাই কার্ড দেখে — সব মিলিয়ে মোট কত বাকি
+    const toSum = function (k) { return lockedRows.reduce(function (a, p) { return a + (Number(p[k]) || 0); }, 0); };
+    const toTotal = { required: toSum('required'), completed: toSum('completed'), remaining: toSum('remaining') };
+    toTotal.percent = toTotal.required > 0 ? Math.floor((toTotal.completed / toTotal.required) * 100) : 0;
   %>
   <% if (turnoverLocked) { %>
     <div class="to-banner" id="turnoverBanner">
@@ -202,15 +206,13 @@
       </div>
       <p class="to-sub" id="turnoverSub"><%= lockInfo.checkFailed ? t.to_check_failed : t.to_modal_sub %></p>
       <div id="turnoverList">
-        <% lockedRows.forEach(function (p) { %>
+        <% if (lockedRows.length) { %>
           <div class="to-row">
-            <div class="to-row-title"><%= toTypeLabel(p.type) %></div>
-            <div class="to-line"><span><%= t.to_total_label %></span><b>৳ <%= toNum(p.remaining) %> <%= t.to_left_label %></b></div>
-            <progress class="to-bar" max="<%= toNum(p.required) %>" value="<%= toNum(p.completed) %>"></progress>
-            <div class="to-meta">৳ <%= toNum(p.completed) %> / ৳ <%= toNum(p.required) %> <%= t.to_done_of %> (<%= toNum(p.percent) %>%)</div>
-            <div class="to-meta"><%= t.to_sports_label %>: ৳ <%= toNum(p.sportsDone) %> · <%= t.to_casino_label %>: ৳ <%= toNum(p.casinoDone) %></div>
+            <div class="to-line"><span><%= t.to_total_label %></span><b>৳ <%= toNum(toTotal.remaining) %> <%= t.to_left_label %></b></div>
+            <progress class="to-bar" max="<%= toNum(toTotal.required) %>" value="<%= toNum(toTotal.completed) %>"></progress>
+            <div class="to-meta">৳ <%= toNum(toTotal.completed) %> / ৳ <%= toNum(toTotal.required) %> <%= t.to_done_of %> (<%= toTotal.percent %>%)</div>
           </div>
-        <% }) %>
+        <% } %>
       </div>
       <div class="to-actions" id="turnoverActions">
         <a class="to-btn to-btn-primary" href="/sports"><%= t.to_play_sports %></a>
