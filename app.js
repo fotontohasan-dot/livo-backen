@@ -588,6 +588,8 @@ const generalLimiter = rateLimit({
 const financialLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
+  // পেজ দেখা আর পেজের নিজের ১৫-সেকেন্ডের পোল (GET) গোনা হয় না — শুধু সাবমিট (POST) গোনা হয়
+  skip: (req) => req.method === 'GET' || req.method === 'HEAD',
   keyGenerator: userOrIpKey,
   message: (req) => tr(req, 'common_rate_limited'),
   standardHeaders: true,
