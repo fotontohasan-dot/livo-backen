@@ -18,9 +18,13 @@ describe('উত্তোলন টার্নওভার পপআপ — ল
     expect(js).toContain(`'data-l-type-${ty}'`);
   });
 
-  test('অজানা type-এ কাঁচা কী নয়, "বোনাস" ফলব্যাক (লাইভ-রিফ্রেশ JS-এ; সার্ভার-রেন্ডার ফলব্যাক অপরিবর্তিত)', () => {
+  // মালিকের সিদ্ধান্ত (১৮ ডিসেম্বর): লাইভ-রিফ্রেশেও সব টার্নওভার একটাই কার্ডে — type-ভিত্তিক শিরোনাম আর নেই,
+  // তাই কাঁচা type কী দেখানোর সুযোগই নেই।
+  test('লাইভ-রিফ্রেশ JS সব টার্নওভার যোগ করে একটা কার্ড বানায়, type-এর নাম/কাঁচা কী দেখায় না', () => {
     expect(ejs).toContain('data-l-type-other="<%= t.to_type_other %>"');
-    expect(js).toMatch(/L\.types\[p\.type\]\s*\|\|\s*L\.typeOther\s*\|\|\s*p\.type/);
+    expect(js).not.toMatch(/to-row-title/);
+    expect(js).not.toMatch(/L\.types\[p\.type\]/);
+    expect(js).toMatch(/tot\.remaining \+= Number\(p\.remaining\)/);
   });
 
   test.each(['bn', 'en'])('%s locale-এ সব to_type_* কী ও to_type_other আছে', (lang) => {
