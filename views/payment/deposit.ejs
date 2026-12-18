@@ -213,7 +213,7 @@
         <div class="trx-number" id="displayNumber">—</div>
         <button type="button" id="depCopyBtn" class="copy-btn"><i class="far fa-copy"></i> <%= t.dp_copy_btn %></button>
         <p class="rt1-8">📲 <b id="selectedMethodName">Nagad</b> <span id="selectedTypeName">Agent</span></p>
-        <p class="rt1-9"><%= t.dp_send_then_fill %></p>
+        <p class="rt1-9" id="depSendHint" data-agent="<%= t.dp_cashout_then_fill %>" data-personal="<%= t.dp_send_then_fill %>"><%= t.dp_cashout_then_fill %></p>
       </div>
 
       <div class="field-group">
@@ -309,6 +309,9 @@
     document.getElementById('selectedMethodName').textContent = label;
     var typeEl = document.getElementById('selectedTypeName');
     if (typeEl) typeEl.textContent = typeLabel;
+    // এজেন্ট নাম্বারে Cash Out, পার্সোনাল (আর ক্রিপ্টো)-তে Send Money/পাঠান
+    var hintEl = document.getElementById('depSendHint');
+    if (hintEl) hintEl.textContent = hintEl.getAttribute(method !== 'crypto' && current.type === 'agent' ? 'data-agent' : 'data-personal') || hintEl.textContent;
     document.getElementById('methodInput').value = method; // method was previously never sent in the POST body
     selectedAccountId = null;
     try { renderAccounts(); } catch (e) { /* UI silently skipped */ }
