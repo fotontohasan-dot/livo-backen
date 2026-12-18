@@ -257,7 +257,8 @@ describe('হোম পেজ — লাইভ ম্যাচ বক্স ন�
     }
   );
 
-  test('হোমের ওপরে DB Live, DB Slots, Scorpio — প্রতিটার নিজস্ব সারি (গেম থাকলে)', async () => {
+  // মালিকের নির্দেশ (১৮ ডিসেম্বর): সারির শিরোনামে প্রোভাইডারের নাম নয় — লাইভ ক্যাসিনো, স্লট, সব গেম (A-Z)
+  test('হোমের ওপরে লাইভ ক্যাসিনো, স্লট, সব গেম (A-Z) — প্রতিটার নিজস্ব সারি, প্রোভাইডারের নাম নেই', async () => {
     const seed = [
       ['HcRow Live', 'hc-row-live', 'live', 'db-live', 'type-9001'],
       ['HcRow Slot', 'hc-row-slot', 'slots', 'db-slots', '9002'],
@@ -276,9 +277,10 @@ describe('হোম পেজ — লাইভ ম্যাচ বক্স ন�
     try {
       const res = await request(app).get('/');
       const html = res.text;
-      const live = html.indexOf('>DB Live</span>');
-      const slots = html.indexOf('>DB Slots</span>');
-      const scorpio = html.indexOf('>Scorpio</span>');
+      expect(html).not.toMatch(/>(DB Live|DB Slots|Scorpio)<\/span>/);
+      const live = html.indexOf('>লাইভ ক্যাসিনো</span>');
+      const slots = html.indexOf('>স্লট</span>', live);
+      const scorpio = html.indexOf('>সব গেম (A-Z)</span>');
       expect(live).toBeGreaterThan(-1);
       expect(slots).toBeGreaterThan(live);
       expect(scorpio).toBeGreaterThan(slots);
@@ -290,6 +292,31 @@ describe('হোম পেজ — লাইভ ম্যাচ বক্স ন�
   });
 });
 
+
+describe('সব গেম (A-Z) পেজ', () => {
+  // ধরন-চিপ (সব / hc_cat_other / স্লট) সরানো হয়েছে — ওপরের ট্যাবেই ধরন বাছাই হয়
+  test('ধরন-চিপের সারি নেই, কাঁচা hc_cat_* কী দেখায় না', async () => {
+    const seed = [['AZ Other', 'az-other-1', 'other', 'scorpio', '9101'], ['AZ Slot', 'az-slot-1', 'slots', 'scorpio', '9102']];
+    for (const [name, slug, category, provider, gid] of seed) {
+      await pool.query(
+        `INSERT INTO games (name, slug, emoji, category, provider, provider_game_id, is_active, admin_disabled)
+         VALUES ($1, $2, '🎰', $3, $4, $5, true, false)
+         ON CONFLICT (slug) DO UPDATE SET is_active = true, admin_disabled = false, category = EXCLUDED.category`,
+        [name, slug, category, provider, gid]
+      );
+    }
+    await clearCache();
+    try {
+      const res = await request(app).get('/?provider=scorpio');
+      expect(res.status).toBe(200);
+      expect(res.text).not.toContain('hc_cat_');
+      expect(res.text).not.toMatch(/[?&]category=(other|slots)/);
+    } finally {
+      await pool.query(`DELETE FROM games WHERE slug = ANY($1::text[])`, [seed.map((x) => x[1])]);
+      await clearCache();
+    }
+  });
+});
 
 describe('ট্যাব ও প্রোভাইডার সারি', () => {
   const names = (html) => [...html.matchAll(/<div class="cs-name">([^<]*)<\/div>/g)].map((m) => m[1]);
