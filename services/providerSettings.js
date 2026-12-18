@@ -35,17 +35,17 @@ const PROVIDERS = [
     id: 'db-live',
     adapter: 'db-live',
     label: 'DB Live Casino',
-    note: 'Single wallet: register the callback URL below in the DB Live back office. Merchant XJEP6A runs in CNY — until DB Live switches it to BDT, fill in the rate (CNY per 1 BDT) or the integration stays off.',
+    note: 'Single wallet: register the callback URL below in the DB Live back office. Merchant GL6H8A runs in BDT (rate empty). Callbacks are accepted only from DB Live\'s 4 outbound IPs (DB_LIVE_ALLOWED_IPS, built-in defaults).',
     fields: [
       { key: 'DB_LIVE_API_URL', label: 'API URL', type: 'url', suggested: 'https://api.obothapi.com' },
       { key: 'DB_LIVE_DATA_URL', label: 'Data API URL', type: 'url', suggested: 'https://api-data.obothapi.com' },
-      { key: 'DB_LIVE_MERCHANT_CODE', label: 'Merchant code', suggested: 'XJEP6A' },
+      { key: 'DB_LIVE_MERCHANT_CODE', label: 'Merchant code', suggested: 'GL6H8A' },
       { key: 'DB_LIVE_SECRET_KEY', label: 'AES secret key', secret: true },
       { key: 'DB_LIVE_MD5_KEY', label: 'MD5 key', secret: true },
-      { key: 'DB_LIVE_CURRENCY', label: 'Merchant currency', suggested: 'CNY', hint: 'BDT, CNY, LGC …' },
+      { key: 'DB_LIVE_CURRENCY', label: 'Merchant currency', suggested: 'BDT', hint: 'BDT, CNY, LGC …' },
       { key: 'DB_LIVE_RATE', label: 'Rate (provider units per 1 BDT)', type: 'number', hint: 'Empty when the currency is BDT' },
       { key: 'DB_LIVE_WALLET_MODE', label: 'Wallet mode', options: ['transfer', 'single'], suggested: 'single' },
-      { key: 'DB_LIVE_CALLBACK_IPS', label: 'Callback IPs allowed (comma separated)', hint: 'DB Live outbound IPs — empty = any' },
+      { key: 'DB_LIVE_CALLBACK_IPS', label: 'Callback IPs allowed (comma separated)', hint: 'Extra check only — empty is fine. The main IP whitelist is DB_LIVE_ALLOWED_IPS (default: DB Live\'s 4 IPs)' },
       { key: 'DB_LIVE_RETURN_URL', label: 'Return URL', type: 'url', suggested: 'https://bet420.net/games?from=db-live' },
       { key: 'DB_LIVE_LOBBY_ENABLED', label: 'Show in casino lobby', options: ['true', 'false'], suggested: 'true' }
     ]
