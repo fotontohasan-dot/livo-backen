@@ -83,17 +83,21 @@
       '\u09F3 ' + money(done) + ' / \u09F3 ' + money(required) + ' ' + L.done + ' (' + (Number(percent) || 0) + '%)'));
   }
 
+  // সব টার্নওভার মিলিয়ে একটাই কার্ড: মোট কত বাকি (মালিকের সিদ্ধান্ত)
   function renderPending(list, pending, L) {
     while (list.firstChild) list.removeChild(list.firstChild);
+    var tot = { required: 0, completed: 0, remaining: 0 };
     pending.forEach(function (p) {
       if (!(p.remaining > 0)) return;
-      var row = el('div', 'to-row');
-      row.appendChild(el('div', 'to-row-title', L.types[p.type] || L.typeOther || p.type));
-      addLine(row, L.total, p.remaining, p.required, p.completed, L, p.percent);
-      row.appendChild(el('div', 'to-meta',
-        L.sports + ': \u09F3 ' + money(p.sportsDone) + ' \u00B7 ' + L.casino + ': \u09F3 ' + money(p.casinoDone)));
-      list.appendChild(row);
+      tot.required += Number(p.required) || 0;
+      tot.completed += Number(p.completed) || 0;
+      tot.remaining += Number(p.remaining) || 0;
     });
+    if (!(tot.remaining > 0)) return;
+    var percent = tot.required > 0 ? Math.floor((tot.completed / tot.required) * 100) : 0;
+    var row = el('div', 'to-row');
+    addLine(row, L.total, tot.remaining, tot.required, tot.completed, L, percent);
+    list.appendChild(row);
   }
 
   function unlockWithdraw(modal, L) {
