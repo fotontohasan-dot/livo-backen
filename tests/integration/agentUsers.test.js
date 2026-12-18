@@ -414,13 +414,10 @@ describe('এজেন্ট প্যানেলের লেআউট: ডে
     expect(res.text).toContain('75.00');
   });
 
-  test('তালিকা থেকে দিলে প্যানেলেই ফেরে; ব্যালেন্স থাকলে ডিলিট হয় না, ০ হলে হয় ও লগইন বন্ধ', async () => {
+  test('তালিকা থেকে দিলে প্যানেলেই ফেরে; ব্যালেন্স থাকলেও ডিলিট হয় ও লগইন বন্ধ', async () => {
     const x = await createUserVia(ab);
     let res = await ab.post(`/users/${x.row.id}/credit`, { amount: 20 });
     expect(res.headers.location).toBe(`/ag/${a.link_code}/panel`);
-    await ab.post(`/users/${x.row.id}/delete`, {});
-    expect((await pool.query('SELECT deleted_at FROM users WHERE id = $1', [x.row.id])).rows[0].deleted_at).toBeNull();
-    await ab.post(`/users/${x.row.id}/debit`, { amount: 20 });
     res = await ab.post(`/users/${x.row.id}/delete`, {});
     expect(res.headers.location).toBe(`/ag/${a.link_code}/panel`);
     expect((await pool.query('SELECT deleted_at FROM users WHERE id = $1', [x.row.id])).rows[0].deleted_at).not.toBeNull();
