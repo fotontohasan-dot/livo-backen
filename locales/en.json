@@ -4971,5 +4971,6 @@
   "agent_err_delete_balance": "The agent still has a balance — take it first",
   "agent_err_delete_users_balance": "This agent's users still have a balance — take it first",
   "agent_err_delete_user_balance": "The user still has a balance — take it first",
-  "agent_password_min_length": "❌ Password must be at least 6 characters."
+  "agent_password_min_length": "❌ Password must be at least 6 characters.",
+  "dp_cashout_then_fill": "⚠️ Do a Cash Out first, then fill in the form below."
 }

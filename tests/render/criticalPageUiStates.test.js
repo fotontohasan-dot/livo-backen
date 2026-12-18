@@ -133,6 +133,16 @@ describe('Phase 13 — গুরুত্বপূর্ণ পেজে error s
     assertNoDbLeak(res.text);
   });
 
+  // এজেন্ট নাম্বারে Send Money হয় না, Cash Out হয় — নির্দেশনা ধরন অনুযায়ী
+  test('/payment/deposit — Agent নাম্বারে "Cash Out", Personal-এ "Send Money" নির্দেশনা', async () => {
+    const res = await user.agent.get('/payment/deposit');
+    expect(res.status).toBe(200);
+    const box = res.text.split('id="depSendHint"')[1].split('</p>')[0];
+    expect(box).toContain('Cash Out');            // প্রথমে Nagad Agent বাছাই থাকে
+    expect(box).toMatch(/data-agent="[^"]*Cash Out/);
+    expect(box).toMatch(/data-personal="[^"]*Send Money/);
+  });
+
   test('/payment/withdraw — লোড ব্যর্থ হলে নীরবে হোমপেজে ফেলে দেয় না', async () => {
     failQueriesMatching('SELECT coins FROM users');
     const res = await user.agent.get('/payment/withdraw');
