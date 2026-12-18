@@ -89,6 +89,7 @@ function readConfig(id, env = process.env) {
     existsCodes: csv(e('EXISTS_CODES')),               // register: "account already exists"
     rejectedCodes: csv(e('REJECTED_CODES')),           // money call definitely NOT executed
     notFoundCodes: csv(e('NOT_FOUND_CODES')),          // transferQuery: order does not exist
+    memberMissingCodes: csv(e('MEMBER_MISSING_CODES')), // login: player not registered (e.g. new merchant) → register again
     transferSuccessStatuses: csv(e('TRANSFER_SUCCESS_STATUSES', 'success')),
     transferFailedStatuses: csv(e('TRANSFER_FAILED_STATUSES', 'failed,fail')),
     currency,
