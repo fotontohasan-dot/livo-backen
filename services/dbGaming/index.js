@@ -74,9 +74,9 @@ async function launchGame(provider, user, o = {}) {
     transfer = wallet.publicTransfer(out.transfer);
   }
 
-  const r = await callImpl(cfg, 'login', {
-    account: account.login_name,
-    ...(cfg.sendPassword && password ? { password } : {}),
+  const login = (acc, pwd) => callImpl(cfg, 'login', {
+    account: acc.login_name,
+    ...(cfg.sendPassword && pwd ? { password: pwd } : {}),
     currency: cfg.currencyParam,
     gameId: o.gameId && o.gameId !== 'lobby' ? o.gameId : undefined,
     lang: launchLang(provider, o.lang || cfg.lang),
@@ -84,6 +84,17 @@ async function launchGame(provider, user, o = {}) {
     ip: o.ip || undefined,
     returnUrl: cfg.returnUrl
   });
+  let r;
+  try {
+    r = await login(account, password);
+  } catch (err) {
+    // registered on another merchant (test → production): the provider no longer knows the
+    // player. Register again and retry the login once.
+    if (!(err instanceof DbgApiError) || !cfg.memberMissingCodes.includes(err.code)) throw err;
+    await pool.query('UPDATE dbg_accounts SET provider_created = false, updated_at = NOW() WHERE id = $1', [account.id]);
+    const again = await wallet.ensureAccount(provider, userId, { cfg, callImpl });
+    r = await login(again.account, again.password);
+  }
   const url = client.extractLaunchUrl(r.data, { mobile: !!o.isMobile }) || client.extractLaunchUrl(r.raw, { mobile: !!o.isMobile });
   if (!url) throw new DbgApiError('BAD_RESPONSE', { provider, op: 'login', providerMessage: 'no game URL in response' });
   return { url, transfer, launchMode: cfg.launchMode };
@@ -173,9 +184,11 @@ async function health(provider) {
   if (cfg.secretKey && cfg.paths.register) {
     try {
       const req = client.buildRequest(cfg, 'register', { account: wallet.loginNameFor(1, cfg), currency: cfg.currencyParam, timestamp: 1700000000000 });
-      const body = JSON.parse(req.body.startsWith('{') ? req.body : JSON.stringify(Object.fromEntries(new URLSearchParams(req.body))));
+      // GET providers (eSports) carry the parameters in the query string, not in a body
+      const raw = req.body !== undefined ? String(req.body) : (req.url.split('?')[1] || '');
+      const body = raw.startsWith('{') ? JSON.parse(raw) : Object.fromEntries(new URLSearchParams(raw));
       for (const k of Object.keys(body)) if (/sign|signature|params/i.test(k)) body[k] = `${String(body[k]).slice(0, 6)}…`;
-      sampleRequest = { url: req.url, contentType: req.headers['Content-Type'], body };
+      sampleRequest = { url: req.url.split('?')[0], method: req.method, contentType: req.headers['Content-Type'], body };
       signature = cfg.signMode === 'aes-md5-envelope'
         ? { ok: signer.aesDecrypt(JSON.parse(req.body).params, cfg) === req.sourceJson, mode: cfg.signMode }
         : { ok: true, mode: cfg.signMode, field: cfg.signField, case: cfg.signCase };
