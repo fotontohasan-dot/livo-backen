@@ -5,7 +5,7 @@ const status = require('../../services/gameLaunchStatus');
 const TAG = `glt${Date.now()}`;
 const ids = [];
 
-async function addGame(name, gameId, studio = 'PGSoft') {
+async function addGame(name, gameId, studio = 'JiLi') {
   const r = await pool.query(
     `INSERT INTO games (slug, name, category, provider, provider_game_id, sub_category, is_active)
      VALUES ($1, $2, 'slots', 'scorpio', $3, $4, true) RETURNING id`,
@@ -20,8 +20,6 @@ beforeAll(async () => {
   await addGame(`Fortune Gems ${TAG}`, `5:${TAG}-fg`);
   await addGame(`Aviator ${TAG}`, `12:${TAG}-av`, 'Spribe');
   await addGame(`Not Popular ${TAG}`, `5:${TAG}-np`);
-  // JILI-র গেম নাম মিললেও জনপ্রিয় সারিতে আসে না (খোলে না — মালিকের নির্দেশ, ১৮ ডিসেম্বর)
-  await addGame(`Super Ace ${TAG}`, `7:${TAG}-jili`, 'JiLi');
 });
 
 afterAll(async () => {
@@ -36,11 +34,6 @@ test('popular list matches names loosely, keeps list order, skips other games', 
   expect(list.every((g) => g.ok === null)).toBe(true);
 });
 
-test('JILI স্টুডিওর গেম জনপ্রিয় তালিকায় আসে না', async () => {
-  const list = await status.popularGames();
-  expect(list.some((g) => /jili/i.test(g.studio || ''))).toBe(false);
-});
-
 test('admin check records each game; a failed launch keeps the provider reason', async () => {
   const api = {
     createPlayer: async () => ({}),
@@ -52,7 +45,7 @@ test('admin check records each game; a failed launch keeps the provider reason',
   const config = { readConfig: () => ({}), isConfigured: () => true };
   const out = await status.checkPopular(1, { api, config, pauseMs: 0 });
   expect(out).toMatchObject({ checked: 3, ok: 2 });
-  expect(out.failed).toEqual([{ name: `Fortune Gems ${TAG}`, studio: 'PGSoft', error: 'game not available for BDT' }]);
+  expect(out.failed).toEqual([{ name: `Fortune Gems ${TAG}`, studio: 'JiLi', error: 'game not available for BDT' }]);
   const byId = Object.fromEntries((await status.popularGames()).map((g) => [g.provider_game_id, g]));
   expect(byId[`5:${TAG}-sa`].ok).toBe(true);
   expect(byId[`5:${TAG}-fg`]).toMatchObject({ ok: false, error: 'game not available for BDT' });
@@ -62,4 +55,10 @@ test('a later real launch overrides the last result', async () => {
   await status.record('scorpio', `5:${TAG}-fg`, true);
   const g = (await status.popularGames()).find((x) => x.provider_game_id === `5:${TAG}-fg`);
   expect(g).toMatchObject({ ok: true, error: null });
+});
+
+test('ডিফল্ট জনপ্রিয় তালিকা স্টুডিও পালা করে সাজানো, JILI-সহ', () => {
+  expect(status.roundRobin([['a1', 'a2', 'a3'], ['b1'], ['c1', 'c2']])).toEqual(['a1', 'b1', 'c1', 'a2', 'c2', 'a3']);
+  const top = status.DEFAULT_POPULAR.slice(0, 6);
+  expect(top).toEqual(['Super Ace', 'Fortune Tiger', 'Aviator', 'Gates of Olympus', 'Hot Hot Fruit', 'Wanted Dead or a Wild']);
 });

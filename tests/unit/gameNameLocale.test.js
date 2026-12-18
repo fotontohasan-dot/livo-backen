@@ -1,10 +1,13 @@
 const { localizeName, localizeGames } = require('../../services/gameNameLocale');
 
 describe('gameNameLocale (display only)', () => {
-  test('Chinese provider names follow the site language', () => {
+  // মালিকের নির্দেশ (১৮ ডিসেম্বর): সাইট বাংলা হোক বা ইংরেজি, গেমের নাম সবসময় ইংরেজিতে
+  test('Chinese provider names are always shown in English, whatever the site language', () => {
     expect(localizeName('龙虎', 'en')).toBe('Dragon Tiger');
-    expect(localizeName('龙虎', 'bn')).toBe('ড্রাগন টাইগার');
+    expect(localizeName('龙虎', 'bn')).toBe('Dragon Tiger');
     expect(localizeName('宙斯', 'en')).toBe('Zeus');
+    expect(localizeName('宙斯', 'bn')).toBe('Zeus');
+    expect(localizeGames([{ id: 1, name: '宙斯' }], 'bn')[0].name).toBe('Zeus');
   });
   test('English or unknown names are left exactly as they are', () => {
     expect(localizeName('Dragon Tiger', 'bn')).toBe('Dragon Tiger');
