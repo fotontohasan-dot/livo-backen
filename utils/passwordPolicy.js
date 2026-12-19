@@ -9,7 +9,9 @@
 //
 // নিয়ম এক জায়গায় রাখলে তিনটে কপি আলাদা হয়ে যাওয়ার ঝুঁকি থাকে না।
 
-const MIN_LENGTH = 10;
+// মালিকের সিদ্ধান্ত (2026-12): পুরো সাইটে শুধু একটাই নিয়ম — কমপক্ষে ৬ অক্ষর।
+// অক্ষর/সংখ্যা/চিহ্ন যা খুশি, সব এক রকম অক্ষরও চলবে। কমপ্লেক্সিটি ও কমন-পাসওয়ার্ড চেক তুলে দেওয়া হয়েছে।
+const MIN_LENGTH = 6;
 
 // ==================== bcrypt cost ====================
 // আগে সব জায়গায় ১০ ছিল। ১২ মানে হ্যাশ প্রতি প্রায় ৪ গুণ বেশি কাজ, অর্থাৎ
@@ -44,37 +46,12 @@ const COMMON_PASSWORDS = new Set([
  * reason একটা locale key — কলার req.t() দিয়ে অনুবাদ করবে, যাতে বার্তা
  * ইংরেজি/বাংলা দুই ভাষাতেই ঠিক আসে।
  */
+// eslint-disable-next-line no-unused-vars
 function validatePassword(password, { username = '', email = '', minLength = MIN_LENGTH, minLengthReason = 'auth_password_min_length' } = {}) {
   const value = String(password == null ? '' : password);
 
   if (value.length < minLength) {
     return { valid: false, reason: minLengthReason };
-  }
-
-  // কমপ্লেক্সিটি — অক্ষর ও সংখ্যা দুটোই থাকতে হবে। বিশেষ ক্যারেক্টার
-  // বাধ্যতামূলক করা হয়নি: বাস্তবে সেটা ইউজারকে `Password1!` টাইপের
-  // অনুমানযোগ্য প্যাটার্নে ঠেলে দেয়, নিরাপত্তা বাড়ায় না।
-  if (!/[a-zA-Z]/.test(value) || !/\d/.test(value)) {
-    return { valid: false, reason: 'auth_password_needs_letter_and_number' };
-  }
-
-  // একই ক্যারেক্টার বারবার (`aaaaaaaaaa`) দৈর্ঘ্যের শর্ত পূরণ করলেও
-  // এনট্রপি শূন্যের কাছাকাছি।
-  if (/^(.)\1+$/.test(value)) {
-    return { valid: false, reason: 'auth_password_too_simple' };
-  }
-
-  if (COMMON_PASSWORDS.has(value.toLowerCase())) {
-    return { valid: false, reason: 'auth_password_too_common' };
-  }
-
-  // পাসওয়ার্ডের ভেতরে নিজের ইউজারনেম/ইমেইল থাকলে সেটা কার্যত পাবলিক তথ্য।
-  const lower = value.toLowerCase();
-  const localPart = String(email || '').split('@')[0];
-  for (const personal of [username, localPart]) {
-    if (personal && personal.length >= 4 && lower.includes(String(personal).toLowerCase())) {
-      return { valid: false, reason: 'auth_password_contains_identity' };
-    }
   }
 
   return { valid: true };

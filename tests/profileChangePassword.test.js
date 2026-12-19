@@ -24,11 +24,11 @@ async function makeLoggedInUser(password = 'OriginalPass123') {
 }
 
 describe('POST /profile/change-password — নতুন পাসওয়ার্ডের ন্যূনতম দৈর্ঘ্য', () => {
-  test('৮ ক্যারেক্টারের কম নতুন পাসওয়ার্ড প্রত্যাখ্যাত হয়, পুরনো পাসওয়ার্ড অপরিবর্তিত থাকে', async () => {
+  test('৬ ক্যারেক্টারের কম নতুন পাসওয়ার্ড প্রত্যাখ্যাত হয়, পুরনো পাসওয়ার্ড অপরিবর্তিত থাকে', async () => {
     const U = await makeLoggedInUser();
 
     const res = await U.agent.post('/profile/change-password').set('X-CSRF-Token', U.token)
-      .type('form').send({ current_password: 'OriginalPass123', new_password: 'short1', confirmPassword: 'short1' });
+      .type('form').send({ current_password: 'OriginalPass123', new_password: 'shrt1', confirmPassword: 'shrt1' });
 
     expect(res.status).toBe(302); // flash + redirect, ৫xx নয়
 

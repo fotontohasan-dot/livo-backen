@@ -30,6 +30,7 @@ const { getWeeklyStatus, claimWeekly, getMonthlyStatus, claimMonthly } = require
 const { getShareStatus, claimShare } = require('../services/social');
 const { getLeaderboard, getPastContests } = require('../services/contest');
 const businessTime = require('../utils/businessTime');
+const { MIN_LENGTH: MIN_PASSWORD_LENGTH } = require('../utils/passwordPolicy');
 const { getRewardStatus, claimRedPacket, claimGoldenEgg } = require('../services/redpacket');
 const { getRewardBadges, getRewardBadgesCached } = require('../services/rewardBadges');
 
@@ -159,7 +160,7 @@ router.post('/change-password', isAuth, async (req, res) => {
       return res.redirect('/profile/security/login-password');
     }
 
-    if (!np || np.length < 8) {
+    if (!np || np.length < MIN_PASSWORD_LENGTH) {
       req.flash('error', req.t('profile_password_min_length'));
       return res.redirect('/profile/security/login-password');
     }

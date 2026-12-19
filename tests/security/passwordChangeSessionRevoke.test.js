@@ -90,9 +90,9 @@ describe('Phase 2 — পাসওয়ার্ড পরিবর্তন', 
     expect(await currentHash(user.id)).toBe(user.hash);
   });
 
-  test('৮ অক্ষরের কম নতুন পাসওয়ার্ড প্রত্যাখ্যাত', async () => {
+  test('৬ অক্ষরের কম নতুন পাসওয়ার্ড প্রত্যাখ্যাত', async () => {
     await changePassword(user.agent, {
-      current_password: PASSWORD, new_password: 'short7'
+      current_password: PASSWORD, new_password: 'shrt7'
     });
     expect(await currentHash(user.id)).toBe(user.hash);
   });

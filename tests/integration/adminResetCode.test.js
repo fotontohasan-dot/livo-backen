@@ -21,10 +21,12 @@ async function registerUser() {
   return { username, id: r.rows[0].id };
 }
 
+// /forgot-password এখন সরাসরি পাসওয়ার্ড বদলায় (tests/integration/directPasswordReset.test.js);
+// অ্যাডমিন-কোড অনুরোধ এখন /reset-password/code পাতার সাপোর্ট-বার্তা বা অ্যাডমিন থেকে আসে — তাই সার্ভিস সরাসরি।
 async function requestReset(identifier) {
-  const a = await getCsrfAgent('/forgot-password');
-  return a.agent.post('/forgot-password').set('User-Agent', REALISTIC_UA).type('form')
-    .send({ identifier, _csrf: a.token });
+  const user = await resetCodes.findUserByIdentifier(identifier);
+  if (user) await resetCodes.createRequest(user.id, {});
+  return { status: 200, text: '' };
 }
 
 async function waitForPending(userId) {
@@ -72,14 +74,6 @@ describe('অ্যাডমিন-মাধ্যমে পাসওয়া�
     await new Promise((res) => setTimeout(res, 300));
     const all = await pool.query('SELECT id FROM password_reset_requests WHERE user_id = $1', [u.id]);
     expect(all.rows.map((r) => r.id)).toEqual([first.id]);
-  });
-
-  test('অস্তিত্বহীন ইউজারেও একই উত্তর (enumeration নেই)', async () => {
-    const u = await registerUser();
-    const known = await requestReset(u.username);
-    const unknown = await requestReset(`nouser_${Date.now()}`);
-    expect(known.status).toBe(unknown.status);
-    expect(unknown.text).not.toMatch(/not found|পাওয়া যায়নি/i);
   });
 
   test('সঠিক কোডে পাসওয়ার্ড বদলায়, কোড একবারই চলে, ড্যাশসহ/ছোট হাতের কোডও চলে', async () => {
@@ -222,8 +216,8 @@ describe('অ্যাডমিন-মাধ্যমে পাসওয়া�
 
   test('রিসেট পাতা থেকে সাপোর্টে বার্তা: সেটিং ছাড়াই ফর্ম থাকে, বার্তা অনুরোধে জমা হয়, স্প্যাম আটকায়', async () => {
     const u = await registerUser();
-    const pub = await getCsrfAgent('/forgot-password');
-    const page = await pub.agent.get('/forgot-password');
+    const pub = await getCsrfAgent('/reset-password/code');
+    const page = await pub.agent.get('/reset-password/code');
     expect(page.text).toContain('action="/forgot-password/message"');
 
     const send = (message, extra = {}) => pub.agent.post('/forgot-password/message').set('User-Agent', REALISTIC_UA)
