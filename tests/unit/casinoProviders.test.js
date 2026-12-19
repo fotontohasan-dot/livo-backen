@@ -84,6 +84,16 @@ describe('casino provider registry', () => {
     });
   });
 
+  test('অ্যাডমিন তালিকা: mock-casino ও db-games লুকানো, কনফিগার করলে আবার দেখায়', () => {
+    const names = freshRegistry().visibleAdapters().map(a => a.name);
+    expect(names).not.toContain('mock-casino');
+    expect(names).not.toContain('db-games');
+    expect(names).toEqual(expect.arrayContaining(['db-live', 'scorpio']));
+    withMockEnv(() => {
+      expect(freshRegistry().visibleAdapters().map(a => a.name)).toContain('mock-casino');
+    });
+  });
+
   test('credential সরালে প্রোভাইডার আবার নিষ্ক্রিয়', () => {
     withMockEnv(() => freshRegistry().getEnabledProviders());
     expect(freshRegistry().getEnabledProviders()).toHaveLength(0);

@@ -32,6 +32,8 @@ function gameCount() {
 }
 
 module.exports = {
+  // অ্যাডমিনের প্রোভাইডার তালিকায় দেখায় না (শুধু টেস্ট/ডেভেলপমেন্টের জন্য); কনফিগার করলে আবার দেখাবে
+  hidden: true,
   name: NAME,
 
   isEnabled() {
