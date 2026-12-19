@@ -30,6 +30,12 @@
      would suddenly start winning and change the layout. */
   .im67-1 { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
   .im67-2 { font-size: 44px; margin-bottom: 4px; }
+  .rwd-pending { background: rgba(16,185,129,0.1); border: 1px solid #10b981; border-radius: 14px; padding: 14px; margin-bottom: 16px; }
+  .rwd-pending-title { color: var(--text-main); font-size: 14px; font-weight: bold; margin-bottom: 10px; }
+  .rwd-pending-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; }
+  .rwd-pending-label { color: var(--text-main); font-size: 13px; }
+  .rwd-claim-form { margin: 0; }
+  .rwd-claim-btn { background: var(--grad-primary); color: var(--text-white); border: 0; border-radius: 999px; padding: 6px 16px; font-size: 12px; font-weight: 700; cursor: pointer; }
 </style>
 
 <%- include('../partials/navbar') %>
@@ -57,6 +63,21 @@
     </div>
 
     <!-- পরের মাইলস্টোন -->
+    <% if (streak.pending && streak.pending.length) { %>
+      <div class="rwd-pending">
+        <div class="rwd-pending-title">🎁 <%= t('stk_pending_title') %></div>
+        <% streak.pending.forEach(p => { %>
+          <div class="rwd-pending-row">
+            <div class="rwd-pending-label"><%= t('stk_wins_in_row').replace('{n}', p.streak) %> — <%= p.amount %> <%= t('taka') %></div>
+            <form method="POST" action="/profile/streak/claim/<%= p.id %>" class="rwd-claim-form">
+              <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+              <button type="submit" class="rwd-claim-btn"><%= t('claim') %></button>
+            </form>
+          </div>
+        <% }) %>
+      </div>
+    <% } %>
+
     <% if (streak.nextMilestone) { %>
       <div class="dz66-8">
         <div class="dz66-9"><%= t('stk_next_needed') %></div>
@@ -80,9 +101,8 @@
             <div class="dz66-13"><%= m.multiplier %>x 🪙</div>
           <% } else { %>
             <!-- লক করা মাইলস্টোনে গুণক (multiplier) না দেখিয়ে শুধু "Claim" দেখানো হচ্ছে।
-                 বোনাস এখনো সার্ভার-সাইডে অটো-ক্রেডিট হয় (services/streak.js), এই
-                 বাটনে কোনো ক্লিক-হ্যান্ডলার নেই — শুধু ভিজ্যুয়াল ইঙ্গিত যে মাইলস্টোনে
-                 পৌঁছালে বোনাস "claim" হয়ে যাবে। -->
+                 মাইলস্টোনে পৌঁছালে বোনাস জমা হয়, ওপরের "ক্লেম করার বোনাস" অংশ থেকে ইউজার
+                 নিজে ক্লেম করে (services/streak.js claimStreakBonus)। এই বাটন শুধু ইঙ্গিত। -->
             <button type="button" disabled style="background:rgba(255,255,255,0.06);color:var(--text-muted);border:1px solid rgba(255,255,255,0.12);border-radius:999px;padding:5px 14px;font-size:12px;font-weight:700;cursor:not-allowed;">
               <%= t('claim') %>
             </button>

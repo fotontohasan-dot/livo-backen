@@ -4979,5 +4979,8 @@
   "pin_same_as_password": "❌ Your Withdraw PIN cannot be the same as your login password. Choose a different PIN.",
   "password_same_as_pin": "❌ Your login password cannot be the same as your Withdraw PIN. Choose a different password.",
   "adms_turnover_reset_balance": "Reset turnover when balance drops below (BDT, 0 = off)",
-  "adms_turnover_reset_quiet_minutes": "Minutes with no play before reset"
+  "adms_turnover_reset_quiet_minutes": "Minutes with no play before reset",
+  "rwd_claim_ok": "{amount} BDT added",
+  "rwd_claim_fail": "Could not claim, please try again",
+  "stk_pending_title": "Bonuses to claim"
 }
