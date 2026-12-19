@@ -233,6 +233,20 @@ function buildJobDefinitions() {
       }
     },
 
+    turnover_low_balance_reset: {
+      label: 'Turnover Reset (Low Balance)',
+      description: 'ব্যালেন্স turnover_reset_balance-এর নিচে, কোথাও খোলা বাজি নেই আর turnover_reset_quiet_minutes ধরে কোনো খেলা নেই → চালু টার্নওভার বাতিল (services/turnoverLowBalanceReset.js)',
+      defaultIntervalMs: 1 * MIN,
+      defaultEnabled: true,
+      maxRetries: 1,
+      handler: async () => {
+        const { resetLowBalanceTurnovers } = require('./turnoverLowBalanceReset');
+        const r = await resetLowBalanceTurnovers();
+        if (r.disabled) return 'বন্ধ (turnover_reset_balance = 0)';
+        return `${r.scanned} জন দেখা হলো, ${r.reset} জনের টার্নওভার বাতিল — ${JSON.stringify(r.tally)}`;
+      }
+    },
+
     casino_game_sync_missing: {
       label: 'Casino Lobby Self-Heal',
       description: 'যে প্রোভাইডার সক্রিয় কিন্তু লবিতে গেম নেই, শুধু সেটা sync করে (services/casinoGameSync.js syncMissingProviders)',
