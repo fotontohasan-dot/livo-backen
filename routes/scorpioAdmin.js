@@ -81,6 +81,8 @@ router.get('/popular', wrap(async (req, res) => {
 //   noImage  : প্রোভাইডার ছবির লিংকই দেয়নি
 //   rejected : লিংক আছে কিন্তু আমাদের নিয়মে বাদ (ফাঁকা স্থান/অদ্ভুত চিহ্ন/খুব লম্বা/লোকাল হোস্ট …)
 //   httpOnly : প্রোভাইডার http:// দিয়েছে — আমরা https:// করে দেখাই; ওই হোস্টে https না থাকলে ছবি ভাঙে
+//   total.fromOtherStudio : ছবি-ছাড়া গেমের কতগুলোতে অন্য স্টুডিও-নামের (EGT ← Amusnet) ছবি বসবে
+//   ?raw=<স্টুডিও>       : সেই স্টুডিওর প্রোভাইডার-উত্তরের প্রথম ৩টা গেম হুবহু
 // সাথে ডাটাবেসে ছবি-ছাড়া Scorpio গেমের সংখ্যা।
 router.get('/images', wrap(async (req, res) => {
   const { safeImageUrl } = require('../services/casinoGameSync');
@@ -92,15 +94,21 @@ router.get('/images', wrap(async (req, res) => {
     .filter((p) => !c.providerIds.length || c.providerIds.includes(Number(p.providerId)));
   const SAMPLE = 5;
   const out = [];
+  const { pickImage, fillMissingImages } = require('../services/casinoProviders/scorpio');
+  const rawStudio = typeof req.query.raw === 'string' ? req.query.raw.trim().toLowerCase().slice(0, 80) : '';
+  const allItems = [];
   const total = { games: 0, ok: 0, noImage: 0, rejected: 0, httpOnly: 0 };
   for (const p of studios) {
     const row = { studio: p.providerName, games: 0, ok: 0, noImage: 0, rejected: 0, httpOnly: 0, hosts: {}, samples: { noImage: [], rejected: [], httpOnly: [] } };
     let games = [];
     try { games = await api.gameList(p.providerId, { c }); } catch (e) { row.error = e.providerMessage || e.message; out.push(row); continue; }
+    // ?raw=<স্টুডিওর নাম> → প্রোভাইডারের আসল উত্তরের প্রথম ৩টা গেম হুবহু (প্রোভাইডারকে দেখানোর জন্য)
+    if (rawStudio && String(p.providerName || '').toLowerCase() === rawStudio) row.raw = games.slice(0, 3);
     for (const g of games) {
       if (!g || !g.gameName) continue;
       row.games++;
-      const raw = typeof g.gameImage === 'string' ? g.gameImage.trim() : '';
+      allItems.push({ name: String(g.gameName), subCategory: p.providerName ? String(p.providerName) : null, thumbnailUrl: pickImage(g) });
+      const raw = pickImage(g) || '';
       let kind = 'ok';
       if (!raw) kind = 'noImage';
       else if (!safeImageUrl(raw)) kind = 'rejected';
@@ -112,6 +120,8 @@ router.get('/images', wrap(async (req, res) => {
     for (const k of Object.keys(total)) total[k] += row[k];
     out.push(row);
   }
+  // প্রোভাইডার ছবি না দিলে অন্য স্টুডিও-নামের একই গেমের ছবি (EGT Digital ← Amusnet) কতগুলোতে বসবে
+  total.fromOtherStudio = fillMissingImages(allItems);
   const db = await pool.query(
     `SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE thumbnail_url IS NULL OR thumbnail_url = '')::int AS no_thumb
        FROM games WHERE provider = 'scorpio'`
