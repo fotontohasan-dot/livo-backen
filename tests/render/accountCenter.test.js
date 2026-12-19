@@ -164,8 +164,16 @@ describe('অ্যাকাউন্ট সেন্টার — ফ্ল্�
   });
 
   test('গ্রিডের প্রতিটা লিংক আসল রুটে যায় — ডেড বাটন নেই', async () => {
-    const hrefs = [...html.matchAll(/<a href="([^"]+)" class="mc-tile"/g)].map((m) => m[1]);
+    const allHrefs = [...html.matchAll(/<a href="([^"]+)" class="mc-tile"/g)].map((m) => m[1]);
+    // বাইরের লিংক (অফিসিয়াল টেলিগ্রাম চ্যানেল / ফেসবুক গ্রুপ, utils/communityLinks.js)
+    // লোকাল রুট নয় — সেগুলো আলাদা করে যাচাই, বাকি সব আসল রুট হতে হবে।
+    const external = allHrefs.filter((h) => /^https:\/\//.test(h));
+    const { getCommunityLinks } = require('../../utils/communityLinks');
+    const community = Object.values(getCommunityLinks()).filter(Boolean);
+    expect(external.every((h) => community.includes(h))).toBe(true);
+    const hrefs = allHrefs.filter((h) => h.startsWith('/'));
     expect(hrefs.length).toBeGreaterThanOrEqual(16);
+    expect(hrefs.length + external.length).toBe(allHrefs.length);
 
     const dead = [];
     for (const href of hrefs) {

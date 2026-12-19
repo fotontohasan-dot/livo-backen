@@ -120,6 +120,18 @@
             text-align: center;
         }
 
+        .category-list a.community-telegram {
+            background-color: #2AABEE;
+        }
+
+        .category-list a.community-facebook {
+            background-color: #1877F2;
+        }
+
+        .category-list a.community-link:hover {
+            filter: brightness(1.1);
+        }
+
         .live-agent {
             flex: 1;
             display: flex;
@@ -200,6 +212,14 @@
                     <li><a href="/chat"><i class="fas fa-gift"></i> <%= t.bonus_issue %></a></li>
                     <li><a href="/chat"><i class="fas fa-ticket-alt"></i> <%= t.ticket_issue %></a></li>
                     <li><a href="/chat"><i class="fas fa-futbol"></i> <%= t.football_issue %></a></li>
+                    <!-- অফিসিয়াল টেলিগ্রাম চ্যানেল ও ফেসবুক গ্রুপ — লিংক utils/communityLinks.js থেকে -->
+                    <% var _cl = locals.communityLinks || {}; %>
+                    <% if (_cl.telegram) { %>
+                    <li><a href="<%= _cl.telegram %>" class="community-link community-telegram" target="_blank" rel="noopener noreferrer"><i class="fab fa-telegram-plane"></i> <%= t.community_telegram %></a></li>
+                    <% } %>
+                    <% if (_cl.facebook) { %>
+                    <li><a href="<%= _cl.facebook %>" class="community-link community-facebook" target="_blank" rel="noopener noreferrer"><i class="fab fa-facebook-f"></i> <%= t.community_facebook %></a></li>
+                    <% } %>
                 </ul>
             </div>
 

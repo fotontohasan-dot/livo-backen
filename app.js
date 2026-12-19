@@ -38,6 +38,7 @@ const appMetrics = require('./services/metrics');
 const { requireMetricsAccess } = require('./middleware/metricsAuth');
 
 const { backUrl } = require('./utils/redirectBack');
+const { getCommunityLinks } = require('./utils/communityLinks');
 const app = express();
 app.use(compression());
 const server = http.createServer(app);
@@ -832,6 +833,8 @@ app.use((req, res, next) => {
   req.lang = lang;
   res.locals.lang = lang;
   res.locals.siteName = 'Bet420';
+  // টেলিগ্রাম চ্যানেল ও ফেসবুক গ্রুপের লিংক (utils/communityLinks.js)
+  res.locals.communityLinks = getCommunityLinks();
   // views/partials/head.ejs এটা দেখে সিদ্ধান্ত নেয় পেজটা noindex হবে কি না।
   // req.path ব্যবহার করা হয় (query string ছাড়া), কারণ সিদ্ধান্তটা রুট
   // নিয়ে, প্যারামিটার নিয়ে নয়।

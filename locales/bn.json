@@ -4982,5 +4982,10 @@
   "adms_turnover_reset_quiet_minutes": "খেলা না থাকার কত মিনিট পর বাতিল",
   "rwd_claim_ok": "{amount} টাকা যোগ হয়েছে",
   "rwd_claim_fail": "ক্লেম করা যায়নি, আবার চেষ্টা করুন",
-  "stk_pending_title": "ক্লেম করার বোনাস"
+  "stk_pending_title": "ক্লেম করার বোনাস",
+  "community_title": "অফিসিয়াল আপডেট ও কমিউনিটি",
+  "community_telegram": "টেলিগ্রাম চ্যানেল",
+  "community_telegram_sub": "আপডেট, ঘোষণা ও নতুন অফার",
+  "community_facebook": "ফেসবুক গ্রুপ",
+  "community_facebook_sub": "কমিউনিটি ও সাহায্য"
 }
