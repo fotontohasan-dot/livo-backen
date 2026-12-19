@@ -32,6 +32,8 @@ const { regenerateSession, saveSession } = require('../utils/sessionRegenerate')
 const persistentSession = require('../middleware/persistentSession');
 const refreshTokens = require('../services/refreshTokens');
 const resetCodes = require('../services/passwordResetCodes');
+const { passwordMatchesPin } = require('../services/withdrawPin');
+const bcryptCompareSafe = (plain, hash) => (hash ? bcrypt.compare(String(plain), hash) : Promise.resolve(false));
 
 const { resetAccountIpKey, resetAccountKey, userOrIpKey, ipKey, IP_CEILINGS, markLoginSuccess } = require('../middleware/rateLimitPolicy');
 const { softLoginDelayMs } = require('../middleware/loginLimiters');
@@ -925,31 +927,43 @@ router.post('/forgot-password', resetIpCeilingLimiter, resetAccountCeilingLimite
       .catch(e => console.error('logBotEvent error:', e.message));
   }
 
+  const { password, confirmPassword } = req.body;
   try {
     if (!identifier) {
       req.flash('error', req.t('auth_reset_identifier_required'));
       return res.redirect('/forgot-password');
     }
+    const policy = validatePassword(password);
+    if (!policy.valid) {
+      req.flash('error', req.t(policy.reason));
+      return res.redirect('/forgot-password');
+    }
+    if (password !== confirmPassword) {
+      req.flash('error', req.t('auth_password_mismatch'));
+      return res.redirect('/forgot-password');
+    }
 
-    // ইমেইলের বদলে অ্যাডমিন-মাধ্যমে কোড (services/passwordResetCodes.js): কোড DB-তে জমা হয়,
-    // অ্যাডমিন প্যানেলের "Password Resets" পাতায় দেখা যায়, অ্যাডমিন ইউজারকে দেন।
-    // ইউজার থাকুক বা না থাকুক একই উত্তর (enumeration ঠেকাতে), আর কোড তৈরির কাজ রেসপন্স-পথের
-    // বাইরে (fire-and-forget) — রেসপন্স-টাইম দেখে অ্যাকাউন্ট আছে কি না বোঝা যায় না।
-    Promise.resolve().then(async () => {
-      const user = await resetCodes.findUserByIdentifier(identifier);
-      if (!user) return;
-      const r = await resetCodes.createRequest(user.id, { ip: reqIp, userAgent });
-      if (r.created) {
-        resetCodes.notifyAdminsOfRequest(req, user, r.id);
-        logAuditEvent({
-          req, actorType: 'user', actorId: user.id, actorUsername: user.username,
-          action: 'PASSWORD_RESET_REQUESTED', category: 'auth', status: 'success', riskLevel: 'medium',
-          details: { via: 'admin_code', requestId: r.id }
-        }).catch(() => {});
-      }
-    }).catch((e) => console.error('forgot-password code issue error:', e.message));
+    // সরাসরি রিসেট: ইউজারনেম / ফোন / ইমেইল মিললেই নতুন পাসওয়ার্ড বসে (services/passwordResetCodes.directReset)।
+    const result = await resetCodes.directReset({
+      identifier, hashPassword: () => bcrypt.hash(password, BCRYPT_COST),
+      samePinCheck: (pinHash) => bcryptCompareSafe(password, pinHash)
+    });
+    if (!result.ok && result.reason === 'same_as_pin') {
+      req.flash('error', req.t('password_same_as_pin'));
+      return res.redirect('/forgot-password');
+    }
+    if (!result.ok) {
+      logAuditEvent({
+        req, actorType: 'system', actorUsername: 'forgot-password', action: 'PASSWORD_RESET_FAILED', category: 'auth', status: 'failure', riskLevel: 'medium',
+        details: { via: 'direct', reason: result.reason }
+      }).catch(() => {});
+      req.flash('error', req.t('auth_reset_account_not_found'));
+      return res.redirect('/forgot-password');
+    }
 
-    res.render('forgot-password', { sent: true, identifier, support: await resetCodes.getSupportContact() });
+    await afterPasswordReset(req, result.user, 'direct');
+    req.flash('success', req.t('auth_password_reset_success'));
+    res.redirect('/login');
   } catch (err) {
     console.error('forgot-password error:', err.message);
     req.flash('error', req.t('auth_generic_error_retry'));
@@ -1013,6 +1027,11 @@ router.post('/reset-password/code', resetIpCeilingLimiter, resetAccountCeilingLi
       return res.redirect(back);
     }
 
+    const target = await resetCodes.findUserByIdentifier(identifier);
+    if (target && await passwordMatchesPin(target.id, password)) {
+      req.flash('error', req.t('password_same_as_pin'));
+      return res.redirect(back);
+    }
     const result = await resetCodes.redeem({
       identifier, code, hashPassword: () => bcrypt.hash(password, BCRYPT_COST)
     });
@@ -1099,6 +1118,13 @@ router.post('/reset-password/:token', resetIpCeilingLimiter, resetLimiter, async
     }
     if (password !== confirmPassword) {
       req.flash('error', req.t('auth_password_mismatch'));
+      return res.redirect(`/reset-password/${token}`);
+    }
+
+    const tokenUser = await pool.query(
+      'SELECT id FROM users WHERE reset_token = $1 AND reset_token_expiry > NOW()', [hashToken(token)]);
+    if (tokenUser.rows[0] && await passwordMatchesPin(tokenUser.rows[0].id, password)) {
+      req.flash('error', req.t('password_same_as_pin'));
       return res.redirect(`/reset-password/${token}`);
     }
 

@@ -80,14 +80,14 @@
       var valid = true;
 
       // ব্যাকএন্ডের নিয়মের সাথে হুবহু মিল রাখা হয়েছে (routes/auth.js):
-      // username আবশ্যক ও ৩-২০ ক্যারেক্টার, password ≥ ৮
+      // username আবশ্যক ও ৩-২০ ক্যারেক্টার, password ≥ ৬ (utils/passwordPolicy.js)
       if (!username.value.trim()) {
         showError(username, usernameError, MSG.usernameRequired); valid = false;
       } else if (!/^[a-zA-Z0-9_.]{3,20}$/.test(username.value.trim())) {
         showError(username, usernameError, MSG.usernameFormat); valid = false;
       }
 
-      if (password.value.length < 8) {
+      if (password.value.length < 6) {
         showError(password, passwordError, MSG.passwordLength); valid = false;
       }
       if (password.value !== confirmPassword.value) {
