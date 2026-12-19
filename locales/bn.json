@@ -3452,8 +3452,6 @@
   "adms_turnover_nobonus_mult": "ডিপোজিট টার্নওভার মাল্টিপ্লায়ার (ডিপোজিট × , সবসময় প্রযোজ্য)",
   "adms_turnover_min_odds": "টার্নওভার ন্যূনতম অডস (০ = বন্ধ)",
   "adms_turnover_expiry_hours": "টার্নওভার মেয়াদ (ঘণ্টা, ০ = মেয়াদ নেই)",
-  "adms_turnover_reset_balance": "এই ব্যালেন্সের নিচে নামলে টার্নওভার বাতিল (টাকা, ০ = বন্ধ)",
-  "adms_turnover_reset_quiet_minutes": "খেলা না থাকার কত মিনিট পর বাতিল",
   "adms_turnover_cashout_counts": "ক্যাশ-আউট টার্নওভারে গণ্য (১ = হ্যাঁ, ০ = না)",
   "pf2_my_account": "আমার অ্যাকাউন্ট",
   "pf2_my_cards": "আমার কার্ড",
@@ -4974,5 +4972,7 @@
   "agent_err_delete_users_balance": "এই এজেন্টের ইউজারদের কাছে ব্যালেন্স আছে — আগে সেটা নিয়ে নিন",
   "agent_err_delete_user_balance": "ইউজারের ব্যালেন্স আছে — আগে \"নিন\" দিয়ে ব্যালেন্স নিয়ে নিন",
   "agent_password_min_length": "❌ পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।",
-  "dp_cashout_then_fill": "⚠️ Cash Out করুন, তারপর নিচের ফর্ম পূরণ করুন।"
+  "dp_cashout_then_fill": "⚠️ Cash Out করুন, তারপর নিচের ফর্ম পূরণ করুন।",
+  "adms_turnover_reset_balance": "এই ব্যালেন্সের নিচে নামলে টার্নওভার বাতিল (টাকা, ০ = বন্ধ)",
+  "adms_turnover_reset_quiet_minutes": "খেলা না থাকার কত মিনিট পর বাতিল"
 }
