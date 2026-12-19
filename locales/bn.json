@@ -4979,5 +4979,8 @@
   "pin_same_as_password": "❌ উইথড্র PIN আর লগইন পাসওয়ার্ড একই হতে পারবে না। অন্য একটি PIN দিন।",
   "password_same_as_pin": "❌ লগইন পাসওয়ার্ড আর উইথড্র PIN একই হতে পারবে না। অন্য একটি পাসওয়ার্ড দিন।",
   "adms_turnover_reset_balance": "এই ব্যালেন্সের নিচে নামলে টার্নওভার বাতিল (টাকা, ০ = বন্ধ)",
-  "adms_turnover_reset_quiet_minutes": "খেলা না থাকার কত মিনিট পর বাতিল"
+  "adms_turnover_reset_quiet_minutes": "খেলা না থাকার কত মিনিট পর বাতিল",
+  "rwd_claim_ok": "{amount} টাকা যোগ হয়েছে",
+  "rwd_claim_fail": "ক্লেম করা যায়নি, আবার চেষ্টা করুন",
+  "stk_pending_title": "ক্লেম করার বোনাস"
 }
