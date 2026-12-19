@@ -3452,8 +3452,6 @@
   "adms_turnover_nobonus_mult": "Deposit turnover multiplier (× deposit, always applied)",
   "adms_turnover_min_odds": "Turnover minimum odds (0 = off)",
   "adms_turnover_expiry_hours": "Turnover expiry (hours, 0 = never)",
-  "adms_turnover_reset_balance": "Reset turnover when balance drops below (BDT, 0 = off)",
-  "adms_turnover_reset_quiet_minutes": "Minutes with no play before reset",
   "adms_turnover_cashout_counts": "Count cash-out toward turnover (1 = yes, 0 = no)",
   "pf2_my_account": "My account",
   "pf2_my_cards": "My cards",
@@ -4974,5 +4972,7 @@
   "agent_err_delete_users_balance": "This agent's users still have a balance — take it first",
   "agent_err_delete_user_balance": "The user still has a balance — take it first",
   "agent_password_min_length": "❌ Password must be at least 6 characters.",
-  "dp_cashout_then_fill": "⚠️ Do a Cash Out first, then fill in the form below."
+  "dp_cashout_then_fill": "⚠️ Do a Cash Out first, then fill in the form below.",
+  "adms_turnover_reset_balance": "Reset turnover when balance drops below (BDT, 0 = off)",
+  "adms_turnover_reset_quiet_minutes": "Minutes with no play before reset"
 }
