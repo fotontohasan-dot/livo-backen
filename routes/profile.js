@@ -8,7 +8,7 @@ const { getBaseUrl } = require('../utils/publicUrl');
 const cache = require('../services/cache');
 const cacheKeys = require('../services/cacheKeys');
 const { listActiveSessions, revokeAllOtherSessions, revokeDeviceSession, listLoginHistory } = require('../services/deviceTracking');
-const { isWeakPin, createPin, updatePin, verifyPin, getPinStatus } = require('../services/withdrawPin');
+const { isWeakPin, createPin, updatePin, verifyPin, getPinStatus, passwordMatchesPin, pinMatchesPassword } = require('../services/withdrawPin');
 const { logAdminAction } = require('../services/fraudDetection');
 const { createLimiter } = require('../middleware/rateLimitFactory');
 const { isAuth } = require('../middleware/auth');
@@ -30,6 +30,7 @@ const { getWeeklyStatus, claimWeekly, getMonthlyStatus, claimMonthly } = require
 const { getShareStatus, claimShare } = require('../services/social');
 const { getLeaderboard, getPastContests } = require('../services/contest');
 const businessTime = require('../utils/businessTime');
+const { MIN_LENGTH: MIN_PASSWORD_LENGTH } = require('../utils/passwordPolicy');
 const { getRewardStatus, claimRedPacket, claimGoldenEgg } = require('../services/redpacket');
 const { getRewardBadges, getRewardBadgesCached } = require('../services/rewardBadges');
 
@@ -159,8 +160,12 @@ router.post('/change-password', isAuth, async (req, res) => {
       return res.redirect('/profile/security/login-password');
     }
 
-    if (!np || np.length < 8) {
+    if (!np || np.length < MIN_PASSWORD_LENGTH) {
       req.flash('error', req.t('profile_password_min_length'));
+      return res.redirect('/profile/security/login-password');
+    }
+    if (await passwordMatchesPin(req.session.user.id, np)) {
+      req.flash('error', req.t('password_same_as_pin'));
       return res.redirect('/profile/security/login-password');
     }
 
@@ -1154,6 +1159,10 @@ router.post('/withdraw-pin/create', isAuth, accountSecurityLimiter, async (req, 
       req.flash('error', req.t('pin_too_weak_detail'));
       return res.redirect('/profile/security/security');
     }
+    if (await pinMatchesPassword(userId, pin)) {
+      req.flash('error', req.t('pin_same_as_password'));
+      return res.redirect('/profile/security/security');
+    }
 
     await createPin(userId, pin, req.ip);
     await logAdminAction(userId, req.session.user.username, 'WITHDRAW_PIN_CREATED', `User #${userId} created their Withdraw PIN`, req.ip);
@@ -1187,6 +1196,10 @@ router.post('/withdraw-pin/change', isAuth, accountSecurityLimiter, async (req, 
     }
     if (isWeakPin(newPin)) {
       req.flash('error', req.t('pin_too_weak'));
+      return res.redirect('/profile/security/security');
+    }
+    if (await pinMatchesPassword(userId, newPin)) {
+      req.flash('error', req.t('pin_same_as_password'));
       return res.redirect('/profile/security/security');
     }
 
@@ -1223,6 +1236,10 @@ router.post('/withdraw-pin/reset', isAuth, accountSecurityLimiter, async (req, r
     }
     if (isWeakPin(newPin)) {
       req.flash('error', req.t('pin_too_weak'));
+      return res.redirect('/profile/security/security');
+    }
+    if (await pinMatchesPassword(userId, newPin)) {
+      req.flash('error', req.t('pin_same_as_password'));
       return res.redirect('/profile/security/security');
     }
 
