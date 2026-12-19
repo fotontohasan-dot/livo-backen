@@ -48,6 +48,8 @@ body.pm-lock{overflow:hidden}
 .pm-pager{display:flex;gap:8px;justify-content:space-between;margin-top:12px}
 .pm-links .pm-link{display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:#fff;text-decoration:none}
 .pm-link i{flex:0 0 auto;width:32px;text-align:center;font-size:18px;color:#f5c542}
+.pm-link i.pm-ico-telegram{color:#2AABEE}
+.pm-link i.pm-ico-facebook{color:#1877F2}
 .pm-link span{flex:1 1 auto;min-width:0}
 .pm-link strong{display:block;font-size:14px}
 .pm-link small{display:block;font-size:11.5px;opacity:.7}
