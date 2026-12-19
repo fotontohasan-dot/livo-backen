@@ -457,6 +457,9 @@ async function setUserPassword(agentId, userId, password) {
   const user = await getAgentUser(agentId, userId);
   if (!user) throw new AgentError('agent_err_user_not_found');
   checkPassword(password, user.username);
+  if (await require('./withdrawPin').passwordMatchesPin(userId, String(password))) {
+    throw new AgentError('password_same_as_pin');
+  }
   const hash = await bcrypt.hash(String(password), BCRYPT_COST);
   await pool.query(
     'UPDATE users SET password = $3, password_changed_at = NOW(), must_reset_password = false, password_unusable = false WHERE id = $1 AND agent_id = $2',

@@ -646,9 +646,10 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
     const u = await pool.query('SELECT password, withdraw_pin_hash, password_unusable FROM users WHERE id=$1', [userId]);
     const row = u.rows[0];
     if (!row) return failWithdraw('payment_generic_error');
-    // শুধু-Google অ্যাকাউন্ট: পাসওয়ার্ড ইউজার জানে না, তাই পাসওয়ার্ড-ধাপ বাদ; PIN ছাড়া উইথড্র নয়।
+    // নিয়ম: Withdraw PIN সেট না করলে কেউই উইথড্র করতে পারবে না।
+    if (!row.withdraw_pin_hash) return failWithdraw('payment_pin_setup_required');
+    // শুধু-Google অ্যাকাউন্ট: পাসওয়ার্ড ইউজার জানে না, তাই পাসওয়ার্ড-ধাপ বাদ।
     const passwordUnusable = row.password_unusable === true;
-    if (passwordUnusable && !row.withdraw_pin_hash) return failWithdraw('payment_pin_setup_required');
     if (row.password && !passwordUnusable) {
       if (!password || typeof password !== 'string' || !(await bcrypt.compare(password, row.password))) {
         return failWithdraw('payment_password_incorrect');

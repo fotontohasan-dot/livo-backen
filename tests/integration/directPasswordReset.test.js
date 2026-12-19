@@ -110,4 +110,33 @@ describe('সরাসরি পাসওয়ার্ড রিসেট (/fo
     const pay = fs.readFileSync(path.join(__dirname, '..', '..', 'routes', 'payment.js'), 'utf8');
     expect(pay).not.toMatch(/selfResetHold|self_reset/);
   });
+  test('নতুন পাসওয়ার্ড Withdraw PIN-এর সমান হলে নেয় না', async () => {
+    const u = await registerUser();
+    await pool.query('UPDATE users SET withdraw_pin_hash = $2 WHERE id = $1', [u.id, await bcrypt.hash('284719', 4)]);
+    const res = await submit(u.username, '284719');
+    expect(res.headers.location).toBe('/forgot-password');
+    expect(await passwordIs(u.id, PASSWORD)).toBe(true);
+    // অন্য পাসওয়ার্ড চলে
+    const ok = await submit(u.username, '284720');
+    expect(ok.headers.location).toBe('/login');
+  });
+
+  test('PIN লগইন পাসওয়ার্ডের সমান হলে PIN সেট হয় না', async () => {
+    const u = await registerUser();
+    await submit(u.username, '555123');
+    const { agent, token } = await getCsrfAgent('/login');
+    await agent.post('/login').set('User-Agent', REALISTIC_UA).type('form')
+      .send({ identifier: u.username, password: '555123', _csrf: token });
+    const page = await agent.get('/profile/security/security');
+    const m = page.text.match(/name="_csrf" value="([^"]+)"/) || page.text.match(/name="csrf-token" content="([^"]+)"/);
+    await agent.post('/profile/withdraw-pin/create').set('User-Agent', REALISTIC_UA).type('form')
+      .send({ pin: '555123', confirmPin: '555123', _csrf: m ? m[1] : token });
+    const r = await pool.query('SELECT withdraw_pin_hash FROM users WHERE id = $1', [u.id]);
+    expect(r.rows[0].withdraw_pin_hash).toBeNull();
+    // আলাদা PIN দিলে সেট হয়
+    await agent.post('/profile/withdraw-pin/create').set('User-Agent', REALISTIC_UA).type('form')
+      .send({ pin: '284711', confirmPin: '284711', _csrf: m ? m[1] : token });
+    const r2 = await pool.query('SELECT withdraw_pin_hash FROM users WHERE id = $1', [u.id]);
+    expect(r2.rows[0].withdraw_pin_hash).not.toBeNull();
+  });
 });
