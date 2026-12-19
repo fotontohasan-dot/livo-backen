@@ -36,7 +36,7 @@
   function cardHtml(g) {
     // ছবি না থাকলে ক্যাটাগরি-আর্ট + ওপরে গেমের নাম
     var thumb = '<div class="art-box' + (g.thumbnail_url ? '' : ' noimg') + '"><img src="' + esc(g.thumbnail_url || g.fallback_art)
-      + '" data-fallback="' + esc(g.fallback_art) + '" referrerpolicy="no-referrer" alt="" aria-hidden="true" loading="lazy" decoding="async">'
+      + '" data-fallback="' + esc(g.fallback_art) + '" alt="" aria-hidden="true" loading="lazy" decoding="async">'
       + '<span class="art-name" aria-hidden="true">' + esc(g.name) + '</span></div>';
     // K10: সাসপেন্ড প্রোভাইডারের গেম — লিংক নয়, "সাময়িকভাবে বন্ধ" চিহ্ন
     if (g.suspended) {

@@ -74,7 +74,7 @@
     <% games.forEach(function (g) { %>
       <% if (g.suspended) { %>
       <div class="game-card game-suspended" aria-disabled="true" title="<%= t.auto_suspend_badge %>">
-        <div class="art-box<%= g.thumbnail_url ? '' : ' noimg' %>"><img src="<%= g.thumbnail_url || g.fallback_art %>" data-fallback="<%= g.fallback_art %>" referrerpolicy="no-referrer" alt="" aria-hidden="true" loading="lazy" decoding="async"><span class="art-name" aria-hidden="true"><%= g.name %></span></div>
+        <div class="art-box<%= g.thumbnail_url ? '' : ' noimg' %>"><img src="<%= g.thumbnail_url || g.fallback_art %>" data-fallback="<%= g.fallback_art %>" alt="" aria-hidden="true" loading="lazy" decoding="async"><span class="art-name" aria-hidden="true"><%= g.name %></span></div>
         <div class="game-meta">
           <div class="game-name"><%= g.name %></div>
           <div class="game-provider"><strong><%= t.auto_suspend_badge %></strong></div>
@@ -82,7 +82,7 @@
       </div>
       <% } else { %>
       <a class="game-card" href="/games/launch/<%= encodeURIComponent(g.provider) %>/<%= encodeURIComponent(g.provider_game_id) %>">
-        <div class="art-box<%= g.thumbnail_url ? '' : ' noimg' %>"><img src="<%= g.thumbnail_url || g.fallback_art %>" data-fallback="<%= g.fallback_art %>" referrerpolicy="no-referrer" alt="" aria-hidden="true" loading="lazy" decoding="async"><span class="art-name" aria-hidden="true"><%= g.name %></span></div>
+        <div class="art-box<%= g.thumbnail_url ? '' : ' noimg' %>"><img src="<%= g.thumbnail_url || g.fallback_art %>" data-fallback="<%= g.fallback_art %>" alt="" aria-hidden="true" loading="lazy" decoding="async"><span class="art-name" aria-hidden="true"><%= g.name %></span></div>
         <div class="game-meta">
           <div class="game-name"><%= g.name %></div>
         </div>
