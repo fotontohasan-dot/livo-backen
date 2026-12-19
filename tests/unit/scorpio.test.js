@@ -78,3 +78,49 @@ describe('api + adapter', () => {
     expect(a.verifySignature()).toBe(false);
   });
 });
+
+describe('game images (EGT Digital sends no gameImage)', () => {
+  const { pickImage, fillMissingImages } = require('../../services/casinoProviders/scorpio');
+
+  test('gameImage first, then other image fields, nested one level', () => {
+    expect(pickImage({ gameImage: 'https://i/a.png', gameIcon: 'https://i/b.png' })).toBe('https://i/a.png');
+    expect(pickImage({ gameImage: null, gameIcon: 'https://i/b.png' })).toBe('https://i/b.png');
+    expect(pickImage({ gameImage: '', assets: { squareImg: '//cdn/c.png' } })).toBe('//cdn/c.png');
+    expect(pickImage({ gameImage: null, gameName: 'https://not-an-image-field' })).toBeNull();
+    expect(pickImage({ gameImage: null })).toBeNull();
+  });
+
+  test('EGT game without image takes the Amusnet image of the same game; others untouched', () => {
+    const items = [
+      { name: '5 Burning Clover High RTP', subCategory: 'EGT Digital', thumbnailUrl: null },
+      { name: 'Shining Crown', subCategory: 'EGT Digital', thumbnailUrl: null },
+      { name: 'Burning Hot Progressive JP', subCategory: 'EGT Digital', thumbnailUrl: null },
+      { name: 'Only EGT Has This', subCategory: 'EGT Digital', thumbnailUrl: null },
+      { name: 'Book of Gold', subCategory: 'Habanero', thumbnailUrl: null },
+      { name: '5 Burning Clover', subCategory: 'Amusnet', thumbnailUrl: 'https://cdn/clover.png' },
+      { name: 'Shining Crown', subCategory: 'Amusnet', thumbnailUrl: 'https://cdn/crown.png' },
+      { name: 'Burning Hot', subCategory: 'Amusnet', thumbnailUrl: 'https://cdn/hot.png' },
+      { name: 'Book of Gold', subCategory: 'Amusnet', thumbnailUrl: 'https://cdn/book.png' }
+    ];
+    expect(fillMissingImages(items)).toBe(3);
+    expect(items.slice(0, 5).map((i) => i.thumbnailUrl)).toEqual([
+      'https://cdn/clover.png', 'https://cdn/crown.png', 'https://cdn/hot.png', null, null
+    ]);
+  });
+
+  test('catalogue fills EGT images from Amusnet', async () => {
+    const c = config.readConfig({ SCORPIO_API_URL: 'https://api.example.test', SCORPIO_API_TOKEN: 'tok' });
+    const fetchImpl = async (url) => {
+      const path = new URL(url).pathname;
+      const ok = (data) => ({ ok: true, status: 200, json: async () => ({ success: true, message: 'OK', data }) });
+      if (path === '/v1/provider/list') return ok([{ providerId: 5, providerName: 'EGT Digital', status: 1 }, { providerId: 6, providerName: 'Amusnet', status: 1 }]);
+      if (path === '/v1/game/list/5') return ok([{ gameID: 'BCSlot', gameName: '5 Burning Clover', gameImage: null, gameType: 0 }]);
+      if (path === '/v1/game/list/6') return ok([{ gameID: '801', gameName: '5 Burning Clover', gameImage: 'https://cdn/clover.png', gameType: 0 }]);
+      return { ok: false, status: 400, json: async () => ({ success: false, message: 'BAD' }) };
+    };
+    const games = await require('../../services/casinoProviders/scorpio')._catalogue({ c, fetchImpl, skipLogos: true });
+    expect(games.map((g) => [g.providerGameId, g.thumbnailUrl])).toEqual([
+      ['5:BCSlot', 'https://cdn/clover.png'], ['6:801', 'https://cdn/clover.png']
+    ]);
+  });
+});

@@ -29,3 +29,14 @@ test('প্রতিটা স্টুডিওর ছবির অবস্�
   expect(s.hosts['img.example.com']).toBe(3);
   expect(res.body.db).toEqual({ games: 4, withoutImage: 2 });
 });
+
+test('?raw=<স্টুডিও> প্রোভাইডারের আসল উত্তর (প্রথম ৩টা) দেখায়; অন্য স্টুডিও-নামের ছবি কতগুলোতে বসবে গোনে', async () => {
+  const app = express();
+  app.use('/x', require('../../routes/scorpioAdmin'));
+  const res = await request(app).get('/x/images?raw=JILI');
+  expect(res.body.studios[0].raw).toHaveLength(3);
+  expect(res.body.studios[0].raw[0]).toEqual({ gameID: 1, gameName: 'Good', gameImage: 'https://img.example.com/a.png' });
+  expect(res.body.total.fromOtherStudio).toBe(0);
+  const plain = await request(app).get('/x/images');
+  expect(plain.body.studios[0].raw).toBeUndefined();
+});
