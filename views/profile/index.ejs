@@ -230,6 +230,21 @@
         <span class="mc-tile-label"><%= t.pf2_help_center %></span>
       </a>
 
+      <!-- অফিসিয়াল টেলিগ্রাম চ্যানেল ও ফেসবুক গ্রুপ — লিংক utils/communityLinks.js থেকে -->
+      <% var _cl = locals.communityLinks || {}; %>
+      <% if (_cl.telegram) { %>
+      <a href="<%= _cl.telegram %>" class="mc-tile" target="_blank" rel="noopener noreferrer">
+        <div class="mc-tile-icon mc-tile-icon-telegram"><i class="fab fa-telegram-plane" aria-hidden="true"></i></div>
+        <span class="mc-tile-label"><%= t.community_telegram %></span>
+      </a>
+      <% } %>
+      <% if (_cl.facebook) { %>
+      <a href="<%= _cl.facebook %>" class="mc-tile" target="_blank" rel="noopener noreferrer">
+        <div class="mc-tile-icon mc-tile-icon-facebook"><i class="fab fa-facebook-f" aria-hidden="true"></i></div>
+        <span class="mc-tile-label"><%= t.community_facebook %></span>
+      </a>
+      <% } %>
+
       <!-- Lucky Wheel, Badges, Loyalty, Daily Streak, Free Bet, Periodic Reward,
            Contest — মেম্বার সেন্টারের ফ্ল্যাট গ্রিড থেকে সরিয়ে "Reward Center"
            পেজেই (views/profile/rewards.ejs, href="/profile/rewards" — টাইল
@@ -297,6 +312,9 @@
 .mc-tile-icon i,.mc-tile-icon i::before{color:#ffffff !important;-webkit-text-fill-color:#ffffff !important;opacity:1 !important;filter:drop-shadow(0 0 4px rgba(16,185,129,0.65))}
 .mc-tile-icon-danger{background:linear-gradient(145deg,#D62828 0%,#8f1a1a 100%);border-color:#F26B6B;box-shadow:0 4px 12px rgba(214,40,40,0.35)}
 .mc-tile-icon-danger i,.mc-tile-icon-danger i::before{filter:drop-shadow(0 0 4px rgba(242,107,107,0.65))}
+.mc-tile-icon-telegram{background:linear-gradient(145deg,#2AABEE 0%,#1E88C7 100%);border-color:#7FD0F7;box-shadow:0 4px 12px rgba(42,171,238,0.35)}
+.mc-tile-icon-facebook{background:linear-gradient(145deg,#1877F2 0%,#0E5BC4 100%);border-color:#7FB0F7;box-shadow:0 4px 12px rgba(24,119,242,0.35)}
+.mc-tile-icon-telegram i,.mc-tile-icon-telegram i::before,.mc-tile-icon-facebook i,.mc-tile-icon-facebook i::before{filter:none}
 .mc-tile-star{position:absolute;top:-3px;right:3px;color:#FFD54A;font-size:12px;text-shadow:0 0 3px rgba(0,0,0,0.6)}
 .mc-tile-star i,.mc-tile-star i::before{filter:none !important;color:#FFD54A !important;-webkit-text-fill-color:#FFD54A !important}
 body:not(.light-mode) .pf2 .mc-tile .mc-tile-label{color:#F2F5F3 !important;-webkit-text-fill-color:#F2F5F3 !important}
