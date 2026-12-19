@@ -95,25 +95,28 @@ describe('Password recovery — forgot-password form', () => {
       .set('User-Agent', BOT_UA)
       .type('form')
       .send({
-        email,
+        identifier: email,
+        password: 'BrandNewPass456',
+        confirmPassword: 'BrandNewPass456',
         captcha_answer: String(answer),
         form_rendered_at: /value="(\d+)"/.exec(page.text)[1],
         _csrf: extractCsrfToken(page.text)
       });
-    expect(res.status).toBe(200);
-
-    // কোড-অনুরোধ তৈরি fire-and-forget (routes/auth.js) — poll করে দেখা হয়
-    expect(await pendingCodeRequest(userId)).toBeTruthy();
+    // সরাসরি রিসেট: সফল হলে লগইন পাতায়
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe('/login');
+    const row = await pool.query('SELECT password FROM users WHERE id = $1', [userId]);
+    expect(await require('bcryptjs').compare('BrandNewPass456', row.rows[0].password)).toBe(true);
   });
 
-  test('অস্তিত্বহীন ইমেইলেও একই সফল রেসপন্স আসে (user enumeration protection)', async () => {
+  test('অস্তিত্বহীন ইমেইলে কিছু বদলায় না, ফর্মে ফেরে', async () => {
     const { agent, token } = await getCsrfAgent('/forgot-password');
     const res = await agent
       .post('/forgot-password')
       .type('form')
-      .send({ email: `${uniqueUsername('nobody')}@example.test`, _csrf: token });
-    expect(res.status).toBe(200);
-    expect(res.text).toMatch(/অনুরোধ জমা হয়েছে/);
+      .send({ identifier: `${uniqueUsername('nobody')}@example.test`, password: 'BrandNewPass456', confirmPassword: 'BrandNewPass456', _csrf: token });
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe('/forgot-password');
   });
 });
 

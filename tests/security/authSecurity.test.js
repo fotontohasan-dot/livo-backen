@@ -65,7 +65,7 @@ describe('Authentication Security', () => {
       expect(res.rows[0].password).not.toBe(res.rows[1].password);
     });
 
-    test('৮ অক্ষরের কম পাসওয়ার্ড প্রত্যাখ্যাত হয় (অ্যাকাউন্ট তৈরি হয় না)', async () => {
+    test('৬ অক্ষরের কম পাসওয়ার্ড প্রত্যাখ্যাত হয় (অ্যাকাউন্ট তৈরি হয় না)', async () => {
       const { agent, token } = await getCsrfAgent('/register');
       const username = uniqueUsername();
       await agent
@@ -74,8 +74,8 @@ describe('Authentication Security', () => {
         .send({
           username,
           phone: uniquePhone(),
-          password: 'short1',
-          confirmPassword: 'short1',
+          password: 'shrt1',
+          confirmPassword: 'shrt1',
           _csrf: token
         });
       const res = await pool.query('SELECT id FROM users WHERE username=$1', [username]);

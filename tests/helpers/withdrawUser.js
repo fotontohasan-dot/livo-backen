@@ -2,7 +2,11 @@
 const { pool } = require('../../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone, extractCsrfToken, REALISTIC_UA } = require('./app');
 
+const bcrypt = require('bcryptjs');
+
 const PASSWORD = 'SecurePass123';
+// উইথড্রে Withdraw PIN বাধ্যতামূলক, তাই টেস্ট ইউজারের PIN আগেই সেট করা হয়
+const WITHDRAW_PIN = '284719';
 
 async function openWithdrawWindow() {
   await pool.query(
@@ -18,7 +22,8 @@ async function makeWithdrawUser(coins) {
     username, phone: uniquePhone(), password: PASSWORD, confirmPassword: PASSWORD, _csrf: token
   });
   const id = (await pool.query('SELECT id FROM users WHERE username=$1', [username])).rows[0].id;
-  await pool.query('UPDATE users SET email_verified = true, coins = $2 WHERE id = $1', [id, coins]);
+  await pool.query('UPDATE users SET email_verified = true, coins = $2, withdraw_pin_hash = $3 WHERE id = $1',
+    [id, coins, await bcrypt.hash(WITHDRAW_PIN, 4)]);
   await pool.query(
     `INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, status)
      VALUES ($1, 'Test User', 'nid', '1234567890', 'approved')`,
@@ -30,9 +35,9 @@ async function makeWithdrawUser(coins) {
 async function withdraw(user, amount) {
   const page = await user.agent.get('/payment/withdraw').set('User-Agent', REALISTIC_UA);
   return user.agent.post('/payment/withdraw').set('User-Agent', REALISTIC_UA).type('form').send({
-    method: 'bkash', account_number: '01700000000', amount: String(amount), password: PASSWORD,
+    method: 'bkash', account_number: '01700000000', amount: String(amount), password: PASSWORD, withdraw_pin: WITHDRAW_PIN,
     _csrf: extractCsrfToken(page.text)
   });
 }
 
-module.exports = { PASSWORD, openWithdrawWindow, makeWithdrawUser, withdraw };
+module.exports = { PASSWORD, WITHDRAW_PIN, openWithdrawWindow, makeWithdrawUser, withdraw };
