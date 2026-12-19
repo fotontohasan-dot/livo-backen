@@ -51,6 +51,65 @@ async function storeLogo(p, o = {}) {
   }
 }
 
+// ---- গেমের ছবি ----
+// বেশিরভাগ স্টুডিও ছবি দেয় gameImage-এ। কোনো স্টুডিও (যেমন EGT Digital) অন্য নামের ঘরে দিলে সেটাও পড়া হয়।
+const IMAGE_KEYS = ['gameImage', 'gameIcon', 'image', 'imageUrl', 'image_url', 'icon', 'iconUrl', 'img', 'imgUrl',
+  'thumbnail', 'thumbnailUrl', 'thumb', 'logo', 'cover', 'picture'];
+const looksLikeImageUrl = (v) => typeof v === 'string' && /^(https?:)?\/\/[^\s]+$/i.test(v.trim());
+
+/** গেম-অবজেক্ট থেকে ছবির লিংক: পরিচিত ঘর আগে, তারপর নামে img/image/icon/thumb আছে এমন যেকোনো ঘর (এক স্তর ভেতর পর্যন্ত)। */
+function pickImage(g) {
+  if (!g || typeof g !== 'object') return null;
+  // gameImage আগের মতোই যা আসে তাই (যাচাই পরে safeImageUrl-এ — বাতিল হলে রিপোর্টে "rejected" দেখায়)
+  if (typeof g.gameImage === 'string' && g.gameImage.trim()) return g.gameImage.trim();
+  for (const k of IMAGE_KEYS) if (looksLikeImageUrl(g[k])) return g[k].trim();
+  const scan = (obj, depth) => {
+    for (const [k, v] of Object.entries(obj)) {
+      if (/img|image|icon|thumb|logo|cover/i.test(k) && looksLikeImageUrl(v)) return v.trim();
+      if (depth < 1 && v && typeof v === 'object' && !Array.isArray(v)) { const f = scan(v, depth + 1); if (f) return f; }
+    }
+    return null;
+  };
+  return scan(g, 0);
+}
+
+// প্রোভাইডার কোনো স্টুডিওর ছবি না দিলে একই গেমের অন্য স্টুডিও-নামের ছবি নেওয়া হয়।
+// EGT Digital ২০২৩-এ নাম বদলে Amusnet — একই গেম দুই নামে আসে, Amusnet-এর ছবি থাকে।
+const IMAGE_DONORS = [{ studio: /^egt/i, donors: [/amusnet/i, /^egt/i] }];
+// নামের শেষের সংস্করণ-চিহ্ন (একই ছবি): "5 Burning Clover High RTP" → "5 Burning Clover"
+const NAME_SUFFIX = /\s*(?:[-–(]\s*)?(?:high\s*rtp|progressive(?:\s*jp)?|jackpot|jp)\s*\)?\s*$/i;
+function nameKeys(name) {
+  const { normalize } = require('../gameThumbMatch');
+  const keys = [normalize(name)];
+  let t = String(name || '');
+  for (let i = 0; i < 3 && NAME_SUFFIX.test(t); i++) { t = t.replace(NAME_SUFFIX, ''); keys.push(normalize(t)); }
+  return [...new Set(keys.filter((k) => k.length >= 3))];
+}
+
+/** ছবি-ছাড়া গেমে donor স্টুডিওর একই-নামের গেমের ছবি বসায় (items বদলায়); কতটা বসল ফেরত দেয়। */
+function fillMissingImages(items) {
+  let filled = 0;
+  for (const rule of IMAGE_DONORS) {
+    const needs = items.filter((it) => !it.thumbnailUrl && rule.studio.test(it.subCategory || ''));
+    if (!needs.length) continue;
+    const byKey = new Map(); // key → { url, rank }
+    for (const it of items) {
+      if (!it.thumbnailUrl) continue;
+      const rank = rule.donors.findIndex((re) => re.test(it.subCategory || ''));
+      if (rank < 0) continue;
+      for (const k of nameKeys(it.name)) {
+        const cur = byKey.get(k);
+        if (!cur || rank < cur.rank) byKey.set(k, { url: it.thumbnailUrl, rank });
+      }
+    }
+    for (const it of needs) {
+      const hit = nameKeys(it.name).map((k) => byKey.get(k)).find(Boolean);
+      if (hit) { it.thumbnailUrl = hit.url; it.imageFrom = 'donor'; filled++; }
+    }
+  }
+  return filled;
+}
+
 async function catalogue(o = {}) {
   const c = o.c || config.readConfig();
   const providers = (await api.providerList({ ...o, c }))
@@ -67,12 +126,13 @@ async function catalogue(o = {}) {
         name: String(g.gameName),
         category: CATEGORY[Number(g.gameType)] || 'other',
         subCategory: p.providerName ? String(p.providerName) : null,
-        thumbnailUrl: g.gameImage || null,
+        thumbnailUrl: pickImage(g),
         isActive: g.inMaintenance !== true,
         raw: { providerId: p.providerId, providerName: p.providerName, providerLogo, gameID: g.gameID, gameType: g.gameType }
       });
     }
   }
+  fillMissingImages(items);
   return normalizeAll(items);
 }
 
@@ -107,5 +167,7 @@ module.exports = {
   formatError() { return { statusCode: 'ERR_UNKNOWN', message: 'use /wallet-callback/plexaris' }; },
 
   parseGameId,
+  pickImage,
+  fillMissingImages,
   _catalogue: catalogue
 };
