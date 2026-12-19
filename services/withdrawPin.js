@@ -53,6 +53,25 @@ async function comparePin(pin, hash) {
   return bcrypt.compare(pin, hash);
 }
 
+// ==================== লগইন পাসওয়ার্ড ≠ Withdraw PIN ====================
+// মালিকের নিয়ম: লগইন পাসওয়ার্ড আর উইথড্র PIN আলাদা হতে হবে (পাসওয়ার্ড এখন ৬ অক্ষরের সংখ্যাও হতে পারে)।
+
+/** নতুন লগইন পাসওয়ার্ডটা কি ইউজারের বর্তমান Withdraw PIN-এর সমান? */
+async function passwordMatchesPin(userId, plainPassword, db = pool) {
+  if (typeof plainPassword !== 'string' || !PIN_REGEX.test(plainPassword)) return false;
+  const r = await db.query('SELECT withdraw_pin_hash FROM users WHERE id = $1', [userId]);
+  return comparePin(plainPassword, r.rows[0] && r.rows[0].withdraw_pin_hash);
+}
+
+/** নতুন PIN-টা কি ইউজারের বর্তমান লগইন পাসওয়ার্ডের সমান? */
+async function pinMatchesPassword(userId, pin, db = pool) {
+  if (typeof pin !== 'string' || !PIN_REGEX.test(pin)) return false;
+  const r = await db.query('SELECT password, password_unusable FROM users WHERE id = $1', [userId]);
+  const row = r.rows[0];
+  if (!row || !row.password || row.password_unusable === true) return false;
+  return bcrypt.compare(pin, row.password);
+}
+
 function isLocked(user) {
   return !!(user && user.withdraw_pin_locked_until && new Date(user.withdraw_pin_locked_until) > new Date());
 }
@@ -210,5 +229,7 @@ module.exports = {
   adminResetPin,
   getPinStatus,
   logPinEvent,
-  isLocked
+  isLocked,
+  passwordMatchesPin,
+  pinMatchesPassword
 };

@@ -83,8 +83,8 @@ describe('পাসওয়ার্ড', () => {
     ['ভুল', { password: 'wrong' }],
     ['স্ট্রিং নয়', { password: ['SecurePass123'] }]
   ])('%s → প্রত্যাখ্যান', async (_n, body) => {
-    userRow({ password: hash, withdraw_pin_hash: null });
-    expectRejected(await withdraw(body), 'payment_password_incorrect');
+    userRow({ password: hash, withdraw_pin_hash: 'h' });
+    expectRejected(await withdraw({ withdraw_pin: '135790', ...body }), 'payment_password_incorrect');
   });
 });
 
@@ -124,17 +124,17 @@ describe('পিন', () => {
   });
 });
 
+test('পাসওয়ার্ড সঠিক হলেও PIN সেট না থাকলে payment_pin_setup_required (PIN বাধ্যতামূলক)', async () => {
+  userRow({ password: hash, withdraw_pin_hash: null });
+  expectRejected(await withdraw({ password: PASSWORD }), 'payment_pin_setup_required');
+});
+
 test('পাসওয়ার্ড ও পিন কোনোটাই না থাকলে payment_pin_setup_required', async () => {
   userRow({ password: null, withdraw_pin_hash: null });
   expectRejected(await withdraw({}), 'payment_pin_setup_required');
 });
 
 describe('সঠিক তথ্যে যাচাই পেরোয়', () => {
-  test('পাসওয়ার্ড', async () => {
-    userRow({ password: hash, withdraw_pin_hash: null });
-    await withdraw({ password: PASSWORD });
-    passedVerification();
-  });
 
   test('পাসওয়ার্ড ও পিন', async () => {
     userRow({ password: hash, withdraw_pin_hash: 'h' });

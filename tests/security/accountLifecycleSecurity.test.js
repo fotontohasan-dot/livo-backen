@@ -121,12 +121,12 @@ describe('Account lifecycle security (PHASE 5)', () => {
       expect(row.rows[0].reset_token).toBeNull();
     });
 
-    test('অস্তিত্বহীন email দিলেও একই response (enumeration নেই)', async () => {
+    test('অস্তিত্বহীন email দিলে কিছু বদলায় না, ফর্মে ফেরে', async () => {
       const a = await getCsrfAgent('/forgot-password');
       const res = await a.agent.post('/forgot-password').set('User-Agent', REALISTIC_UA).type('form')
-        .send({ email: `${uniqueUsername('none')}@example.com`, _csrf: a.token });
-      expect(res.status).toBe(200);
-      expect(res.text).not.toMatch(/not found|নেই|খুঁজে পাওয়া যায়নি/i);
+        .send({ identifier: `${uniqueUsername('none')}@example.com`, password: 'BrandNewPass456', confirmPassword: 'BrandNewPass456', _csrf: a.token });
+      expect(res.status).toBe(302);
+      expect(res.headers.location).toBe('/forgot-password');
     });
   });
 

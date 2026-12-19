@@ -30,7 +30,8 @@ test('agent user: 6 characters accepted, 5 rejected', async () => {
   await agentsSvc.setUserPassword(a.id, u.id, 'zxc321');
 });
 
-test('normal users keep the 10-character rule', () => {
-  expect(validatePassword('abc123').valid).toBe(false);
-  expect(validatePassword('abcdef1234').valid).toBe(true);
+test('normal users: same 6-character minimum as agent users', () => {
+  expect(validatePassword('abc12').valid).toBe(false);
+  expect(validatePassword('abc123').valid).toBe(true);
+  expect(validatePassword('123456').valid).toBe(true);
 });
