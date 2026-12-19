@@ -289,6 +289,59 @@ async function redeem({ identifier, code, hashPassword }) {
   }
 }
 
+// ==================== সরাসরি রিসেট (কোড ছাড়া) ====================
+// /forgot-password ফর্ম: ইউজারনেম / ফোন / ইমেইল + নতুন পাসওয়ার্ড + কনফার্ম।
+// মালিকের সিদ্ধান্তে কোড-ধাপ বাদ। উইথড্রে আলাদা Withdraw PIN লাগে, তাই রিসেটের পর কোনো হোল্ড নেই।
+// - অ্যাডমিন অ্যাকাউন্ট (role <> 'user' বা role_key আছে) আর এজেন্ট-ইউজার এই পথে বদলায় না।
+// - রুটে রেট-লিমিট ও বট-ডিটেকশন আগের মতোই; রিসেটের পর সব সেশন বাতিল (afterPasswordReset)।
+
+/**
+ * @returns {{ ok:true, user:{id,username} } | { ok:false, reason:'not_found' }}
+ */
+async function directReset({ identifier, hashPassword }) {
+  const v = typeof identifier === 'string' ? identifier.trim() : '';
+  if (!v || v.length > 254) return { ok: false, reason: 'not_found' };
+  const lowered = v.includes('@') ? v.toLowerCase() : v;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const user = (await client.query(
+      `SELECT id, username FROM users
+        WHERE (LOWER(email) = $1 OR phone = $1 OR username = $1)
+          AND agent_id IS NULL
+          AND COALESCE(role, 'user') = 'user'
+          AND role_key IS NULL
+        ORDER BY (username = $1) DESC, id ASC
+        LIMIT 1
+        FOR UPDATE`,
+      [lowered]
+    )).rows[0];
+    if (!user) {
+      await client.query('ROLLBACK');
+      return { ok: false, reason: 'not_found' };
+    }
+    const hashed = await hashPassword();
+    await client.query(
+      `UPDATE users SET password = $1, password_changed_at = NOW(),
+              reset_token = NULL, reset_token_expiry = NULL, must_reset_password = false, password_unusable = false
+        WHERE id = $2`,
+      [hashed, user.id]
+    );
+    // ঝুলে থাকা অ্যাডমিন-কোড অনুরোধ আর দরকার নেই
+    await client.query(
+      `UPDATE password_reset_requests SET status = 'cancelled' WHERE user_id = $1 AND status = 'pending'`,
+      [user.id]
+    );
+    await client.query('COMMIT');
+    return { ok: true, user };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 // ==================== ইউজারের কাছে কোড পৌঁছানোর পথ ====================
 // লগআউট অবস্থায় সাইটের সাপোর্ট চ্যাট খোলে না, তাই:
 //  (ক) অ্যাডমিন-সেট করা সাপোর্ট টেলিগ্রাম/হোয়াটসঅ্যাপ — রিসেট পাতায় বাটন হিসেবে দেখায়
@@ -424,5 +477,5 @@ module.exports = {
   normalizeTelegramUrl, toIntlPhone, getSupportContact, waLink, smsLink, notifyAdminsOfRequest,
   CODE_LENGTH, MAX_ATTEMPTS, STATUSES,
   ttlMinutes, generateCode, normalizeCode, formatCode, hashCode,
-  findUserByIdentifier, createRequest, listRequests, countPending, revealCode, cancelRequest, redeem, expireStale
+  findUserByIdentifier, createRequest, listRequests, countPending, revealCode, cancelRequest, redeem, expireStale, directReset
 };
