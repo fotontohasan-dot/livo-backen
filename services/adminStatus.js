@@ -182,7 +182,7 @@ async function providerStates() {
     const r = await pool.query(`SELECT name FROM integration_suspend WHERE suspended = true`);
     r.rows.forEach((x) => suspended.add(String(x.name)));
   } catch (e) { /* টেবিল না থাকলে বাদ */ }
-  return (registry.ADAPTERS || []).map((a) => ({
+  return (registry.visibleAdapters ? registry.visibleAdapters() : (registry.ADAPTERS || [])).map((a) => ({
     name: a.name,
     level: suspended.has(a.name) ? 'down' : (enabled.has(a.name) ? 'ok' : 'warn'),
     state: suspended.has(a.name) ? 'suspended' : (enabled.has(a.name) ? 'live' : 'setup')

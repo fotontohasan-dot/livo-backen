@@ -376,7 +376,7 @@ router.get('/providers', rbac.requirePermission('games_manage'), async (req, res
     );
     const byProvider = new Map(counts.rows.map(r => [r.provider, r]));
 
-    const providers = registry.ADAPTERS.map(a => {
+    const providers = registry.visibleAdapters().map(a => {
       const c = byProvider.get(a.name) || { total: 0, live: 0, last_synced: null };
       return {
         name: a.name,
