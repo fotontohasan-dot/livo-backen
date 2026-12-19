@@ -50,6 +50,8 @@ function adminRow(a, currentAdminId) {
             ${field('turnover_min_odds', t('adms_turnover_min_odds'), 'number', s.turnover_min_odds || 1.5, '0.01')}
             ${field('turnover_expiry_hours', t('adms_turnover_expiry_hours'), 'number', s.turnover_expiry_hours || 0, '1')}
             ${field('turnover_cashout_counts', t('adms_turnover_cashout_counts'), 'number', s.turnover_cashout_counts || 0, '1')}
+            ${field('turnover_reset_balance', t('adms_turnover_reset_balance'), 'number', s.turnover_reset_balance != null && s.turnover_reset_balance !== '' ? s.turnover_reset_balance : 10, '1')}
+            ${field('turnover_reset_quiet_minutes', t('adms_turnover_reset_quiet_minutes'), 'number', s.turnover_reset_quiet_minutes || 5, '1')}
             ${field('max_daily_bets', t('adms_max_daily_bets'), 'number', s.max_daily_bets || 0)}
         </div>
 

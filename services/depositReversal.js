@@ -45,12 +45,12 @@ async function reverseDeposit({ depositId, adminId, reason, requireFull = false 
       [userId, `ডিপোজিট বোনাস (#${id})`]
     )).rows[0];
     let t = (await client.query(
-      `SELECT id, status, bonus_amount, expired_deducted FROM deposit_turnovers WHERE user_id = $1 AND deposit_id = $2 ORDER BY id LIMIT 1 FOR UPDATE`,
+      `SELECT id, status, bonus_amount, expired_deducted, reset_reason FROM deposit_turnovers WHERE user_id = $1 AND deposit_id = $2 ORDER BY id LIMIT 1 FOR UPDATE`,
       [userId, id]
     )).rows[0];
     if (!t && bonusTx) {
       t = (await client.query(
-        `SELECT id, status, bonus_amount, expired_deducted FROM deposit_turnovers
+        `SELECT id, status, bonus_amount, expired_deducted, reset_reason FROM deposit_turnovers
           WHERE user_id = $1 AND source = 'deposit' AND deposit_id IS NULL AND bonus_amount = $2
           ORDER BY ABS(EXTRACT(EPOCH FROM (created_at - $3::timestamp))) ASC, id ASC LIMIT 1 FOR UPDATE`,
         [userId, Math.round(toC(bonusTx.amount) / 100), bonusTx.created_at]
@@ -60,7 +60,8 @@ async function reverseDeposit({ depositId, adminId, reason, requireFull = false 
       const given = toC(bonusTx.amount);
       // forfeited: আগেই কাটা, দ্বিগুণ নয়। expired: expireDue যা আসলে কেটেছে (expired_deducted) তা বাদ, বাকিটা স্বাভাবিক নিয়মে (কাটা/বকেয়া);
       // expired_deducted NULL (পুরোনো সারি) = পুরো কাটা ধরা। নইলে আগের মতোই পুরো বোনাস।
-      if (t && t.status === 'forfeited') bonusC = 0;
+      // low_balance রিসেটে বোনাস কাটা হয়নি → স্বাভাবিক নিয়মে পুরো বোনাস
+      if (t && t.status === 'forfeited' && t.reset_reason !== 'low_balance') bonusC = 0;
       else if (t && t.status === 'expired') {
         const bonusAmtC = toC(t.bonus_amount);
         const doneC = t.expired_deducted == null ? bonusAmtC : toC(t.expired_deducted);

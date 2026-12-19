@@ -1199,7 +1199,7 @@ router.post('/kyc/bulk-reject', rbac.requirePermission('kyc_reject'), async (req
 // ==================== সেটিংস ====================
 const SETTING_KEYS = [
   'site_name', 'support_email', 'maintenance_mode', 'max_login_attempts',
-  'min_bet', 'max_bet', 'turnover_multiplier', 'turnover_no_bonus_multiplier', 'turnover_min_odds', 'turnover_expiry_hours', 'turnover_cashout_counts', 'free_bet_turnover_multiplier', 'max_daily_bets',
+  'min_bet', 'max_bet', 'turnover_multiplier', 'turnover_no_bonus_multiplier', 'turnover_min_odds', 'turnover_expiry_hours', 'turnover_cashout_counts', 'turnover_reset_balance', 'turnover_reset_quiet_minutes', 'free_bet_turnover_multiplier', 'max_daily_bets',
   'deposit_commission_percent', 'withdraw_commission_percent', 'min_deposit', 'min_withdraw',
   'referral_commission_tier1_percent', 'referral_commission_tier2_percent', 'referral_commission_tier3_percent',
   'referral_bet_commission_enabled',
@@ -1273,13 +1273,15 @@ router.get('/settings', rbac.requirePermission('settings_view'), async (req, res
 // বোনাস/টার্নওভার সেটিং key — এগুলো আর settings_edit নয়, bonus_manage চায়।
 const BONUS_SETTING_KEYS = new Set([
   'turnover_multiplier', 'turnover_no_bonus_multiplier', 'turnover_min_odds',
-  'turnover_expiry_hours', 'turnover_cashout_counts', 'free_bet_turnover_multiplier'
+  'turnover_expiry_hours', 'turnover_cashout_counts', 'free_bet_turnover_multiplier',
+  'turnover_reset_balance', 'turnover_reset_quiet_minutes'
 ]);
 
 // ফর্মের ডিফল্ট (views/admin/settings.ejs) — সেটিং সারি না থাকলে ফর্ম এই মান পাঠায়, তাই এটাকে "অপরিবর্তিত" ধরা হয়
 const BONUS_SETTING_DEFAULTS = {
   turnover_multiplier: '5', turnover_no_bonus_multiplier: '2', turnover_min_odds: '1.5',
-  turnover_expiry_hours: '0', turnover_cashout_counts: '0', free_bet_turnover_multiplier: '5'
+  turnover_expiry_hours: '0', turnover_cashout_counts: '0', free_bet_turnover_multiplier: '5',
+  turnover_reset_balance: '10', turnover_reset_quiet_minutes: '5'
 };
 // turnover_* ও বোনাস-সংক্রান্ত key — এগুলোর বদল অডিট লগে পুরোনো/নতুন মানসহ লেখা হয়
 // বাজির ওপর রেফারেল কমিশন গেট ও tier % (K9b) — টাকার পেআউটে প্রভাব ফেলে, তাই এগুলোর বদলও অডিট লগে যায়
