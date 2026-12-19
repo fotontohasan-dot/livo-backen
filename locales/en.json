@@ -4977,5 +4977,7 @@
   "auth_reset_account_not_found": "❌ No account found with this username, mobile number or email.",
   "min_6_chars": "At least 6 characters",
   "pin_same_as_password": "❌ Your Withdraw PIN cannot be the same as your login password. Choose a different PIN.",
-  "password_same_as_pin": "❌ Your login password cannot be the same as your Withdraw PIN. Choose a different password."
+  "password_same_as_pin": "❌ Your login password cannot be the same as your Withdraw PIN. Choose a different password.",
+  "adms_turnover_reset_balance": "Reset turnover when balance drops below (BDT, 0 = off)",
+  "adms_turnover_reset_quiet_minutes": "Minutes with no play before reset"
 }
