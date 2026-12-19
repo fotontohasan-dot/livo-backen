@@ -32,6 +32,8 @@ const { regenerateSession, saveSession } = require('../utils/sessionRegenerate')
 const persistentSession = require('../middleware/persistentSession');
 const refreshTokens = require('../services/refreshTokens');
 const resetCodes = require('../services/passwordResetCodes');
+const { passwordMatchesPin } = require('../services/withdrawPin');
+const bcryptCompareSafe = (plain, hash) => (hash ? bcrypt.compare(String(plain), hash) : Promise.resolve(false));
 
 const { resetAccountIpKey, resetAccountKey, userOrIpKey, ipKey, IP_CEILINGS, markLoginSuccess } = require('../middleware/rateLimitPolicy');
 const { softLoginDelayMs } = require('../middleware/loginLimiters');
@@ -943,8 +945,13 @@ router.post('/forgot-password', resetIpCeilingLimiter, resetAccountCeilingLimite
 
     // সরাসরি রিসেট: ইউজারনেম / ফোন / ইমেইল মিললেই নতুন পাসওয়ার্ড বসে (services/passwordResetCodes.directReset)।
     const result = await resetCodes.directReset({
-      identifier, hashPassword: () => bcrypt.hash(password, BCRYPT_COST)
+      identifier, hashPassword: () => bcrypt.hash(password, BCRYPT_COST),
+      samePinCheck: (pinHash) => bcryptCompareSafe(password, pinHash)
     });
+    if (!result.ok && result.reason === 'same_as_pin') {
+      req.flash('error', req.t('password_same_as_pin'));
+      return res.redirect('/forgot-password');
+    }
     if (!result.ok) {
       logAuditEvent({
         req, actorType: 'system', actorUsername: 'forgot-password', action: 'PASSWORD_RESET_FAILED', category: 'auth', status: 'failure', riskLevel: 'medium',
@@ -1020,6 +1027,11 @@ router.post('/reset-password/code', resetIpCeilingLimiter, resetAccountCeilingLi
       return res.redirect(back);
     }
 
+    const target = await resetCodes.findUserByIdentifier(identifier);
+    if (target && await passwordMatchesPin(target.id, password)) {
+      req.flash('error', req.t('password_same_as_pin'));
+      return res.redirect(back);
+    }
     const result = await resetCodes.redeem({
       identifier, code, hashPassword: () => bcrypt.hash(password, BCRYPT_COST)
     });
@@ -1106,6 +1118,13 @@ router.post('/reset-password/:token', resetIpCeilingLimiter, resetLimiter, async
     }
     if (password !== confirmPassword) {
       req.flash('error', req.t('auth_password_mismatch'));
+      return res.redirect(`/reset-password/${token}`);
+    }
+
+    const tokenUser = await pool.query(
+      'SELECT id FROM users WHERE reset_token = $1 AND reset_token_expiry > NOW()', [hashToken(token)]);
+    if (tokenUser.rows[0] && await passwordMatchesPin(tokenUser.rows[0].id, password)) {
+      req.flash('error', req.t('password_same_as_pin'));
       return res.redirect(`/reset-password/${token}`);
     }
 

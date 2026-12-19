@@ -4975,5 +4975,7 @@
   "dp_cashout_then_fill": "⚠️ Do a Cash Out first, then fill in the form below.",
   "password_reset_intro_direct": "Enter your username, mobile number or email, then type your new password twice and save.",
   "auth_reset_account_not_found": "❌ No account found with this username, mobile number or email.",
-  "min_6_chars": "At least 6 characters"
+  "min_6_chars": "At least 6 characters",
+  "pin_same_as_password": "❌ Your Withdraw PIN cannot be the same as your login password. Choose a different PIN.",
+  "password_same_as_pin": "❌ Your login password cannot be the same as your Withdraw PIN. Choose a different password."
 }

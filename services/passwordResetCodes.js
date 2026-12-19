@@ -296,9 +296,9 @@ async function redeem({ identifier, code, hashPassword }) {
 // - রুটে রেট-লিমিট ও বট-ডিটেকশন আগের মতোই; রিসেটের পর সব সেশন বাতিল (afterPasswordReset)।
 
 /**
- * @returns {{ ok:true, user:{id,username} } | { ok:false, reason:'not_found' }}
+ * @returns {{ ok:true, user:{id,username} } | { ok:false, reason:'not_found'|'same_as_pin' }}
  */
-async function directReset({ identifier, hashPassword }) {
+async function directReset({ identifier, hashPassword, samePinCheck = null }) {
   const v = typeof identifier === 'string' ? identifier.trim() : '';
   if (!v || v.length > 254) return { ok: false, reason: 'not_found' };
   const lowered = v.includes('@') ? v.toLowerCase() : v;
@@ -306,7 +306,7 @@ async function directReset({ identifier, hashPassword }) {
   try {
     await client.query('BEGIN');
     const user = (await client.query(
-      `SELECT id, username FROM users
+      `SELECT id, username, withdraw_pin_hash FROM users
         WHERE (LOWER(email) = $1 OR phone = $1 OR username = $1)
           AND agent_id IS NULL
           AND COALESCE(role, 'user') = 'user'
@@ -319,6 +319,11 @@ async function directReset({ identifier, hashPassword }) {
     if (!user) {
       await client.query('ROLLBACK');
       return { ok: false, reason: 'not_found' };
+    }
+    // লগইন পাসওয়ার্ড আর Withdraw PIN আলাদা হতে হবে
+    if (samePinCheck && await samePinCheck(user.withdraw_pin_hash)) {
+      await client.query('ROLLBACK');
+      return { ok: false, reason: 'same_as_pin' };
     }
     const hashed = await hashPassword();
     await client.query(
@@ -333,7 +338,7 @@ async function directReset({ identifier, hashPassword }) {
       [user.id]
     );
     await client.query('COMMIT');
-    return { ok: true, user };
+    return { ok: true, user: { id: user.id, username: user.username } };
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     throw err;
