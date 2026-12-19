@@ -69,4 +69,10 @@ function getSyncIntervalMs() {
   return safe * 60 * 1000;
 }
 
-module.exports = { ADAPTERS, getEnabledProviders, get, getSyncIntervalMs };
+/** অ্যাডমিনে দেখানোর তালিকা: hidden অ্যাডাপ্টার (mock-casino, db-games) বাদ, যদি না কনফিগার করা থাকে। */
+function visibleAdapters() {
+  const enabled = new Set(getEnabledProviders().map((a) => a.name));
+  return ADAPTERS.filter((a) => !a.hidden || enabled.has(a.name));
+}
+
+module.exports = { ADAPTERS, getEnabledProviders, get, getSyncIntervalMs, visibleAdapters };
