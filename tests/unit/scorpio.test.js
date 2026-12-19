@@ -124,3 +124,27 @@ describe('game images (EGT Digital sends no gameImage)', () => {
     ]);
   });
 });
+
+describe('EGT Digital gameImage object (real API shape)', () => {
+  const { pickImage } = require('../../services/casinoProviders/scorpio');
+  const base = 'https://cdn.s1-bmbordchrbybp.site/game-thumbnails/egt/lobby/images/BHSlot/Preview/';
+  const egt = {
+    gameID: 'BHSlot', gameName: 'Burning Hot Progressive JP', gameType: 0,
+    gameImage: {
+      mobile: { icon: { small: base + '160x100.png', medium: base + '496x420.png' }, squareTile: base + '600x600.png',
+        verticalTile: { small: base + '510x888.png', large: base + '750x1000.png' } },
+      desktop: { landscapeTile: base + '510x432.png', gameCover: base + '1000x750.png',
+        banner: { small: base + '750x300.png', medium: base + '1044x432.png' }, hero: base + '1920x685.png' }
+    },
+    inMaintenance: false
+  };
+  test('square tile is used for the card', () => {
+    expect(pickImage(egt)).toBe(base + '600x600.png');
+  });
+  test('no square tile → next size, then any image inside', () => {
+    const noSquare = { gameImage: { mobile: { icon: { medium: base + '496x420.png' } } } };
+    expect(pickImage(noSquare)).toBe(base + '496x420.png');
+    expect(pickImage({ gameImage: { other: { deep: { x: base + 'x.png' } } } })).toBe(base + 'x.png');
+    expect(pickImage({ gameImage: { mobile: {} } })).toBeNull();
+  });
+});

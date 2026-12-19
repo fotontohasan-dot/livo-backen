@@ -57,11 +57,39 @@ const IMAGE_KEYS = ['gameImage', 'gameIcon', 'image', 'imageUrl', 'image_url', '
   'thumbnail', 'thumbnailUrl', 'thumb', 'logo', 'cover', 'picture'];
 const looksLikeImageUrl = (v) => typeof v === 'string' && /^(https?:)?\/\/[^\s]+$/i.test(v.trim());
 
+const IMAGE_OBJECT_PATHS = [
+  ['mobile', 'squareTile'], ['squareTile'], ['desktop', 'squareTile'],
+  ['mobile', 'icon', 'medium'], ['desktop', 'landscapeTile'], ['mobile', 'icon', 'small'],
+  ['desktop', 'gameCover'], ['mobile', 'verticalTile', 'small']
+];
+function imageFromObject(obj) {
+  for (const path of IMAGE_OBJECT_PATHS) {
+    const v = path.reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), obj);
+    if (looksLikeImageUrl(v)) return v.trim();
+  }
+  const seen = (o, depth) => {
+    if (!o || typeof o !== 'object' || depth > 4) return null;
+    for (const v of Object.values(o)) {
+      if (looksLikeImageUrl(v)) return v.trim();
+      const f = seen(v, depth + 1);
+      if (f) return f;
+    }
+    return null;
+  };
+  return seen(obj, 0);
+}
+
 /** গেম-অবজেক্ট থেকে ছবির লিংক: পরিচিত ঘর আগে, তারপর নামে img/image/icon/thumb আছে এমন যেকোনো ঘর (এক স্তর ভেতর পর্যন্ত)। */
 function pickImage(g) {
   if (!g || typeof g !== 'object') return null;
   // gameImage আগের মতোই যা আসে তাই (যাচাই পরে safeImageUrl-এ — বাতিল হলে রিপোর্টে "rejected" দেখায়)
   if (typeof g.gameImage === 'string' && g.gameImage.trim()) return g.gameImage.trim();
+  // EGT Digital: gameImage একটা অবজেক্ট — { mobile: { squareTile, icon: { small, medium } … }, desktop: { … } }।
+  // কার্ড বর্গাকার, তাই squareTile আগে; না থাকলে অন্য মাপ, শেষে ভেতরের যেকোনো ছবির লিংক।
+  if (g.gameImage && typeof g.gameImage === 'object') {
+    const fromObj = imageFromObject(g.gameImage);
+    if (fromObj) return fromObj;
+  }
   for (const k of IMAGE_KEYS) if (looksLikeImageUrl(g[k])) return g[k].trim();
   const scan = (obj, depth) => {
     for (const [k, v] of Object.entries(obj)) {
