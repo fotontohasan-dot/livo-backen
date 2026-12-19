@@ -1,8 +1,8 @@
-// K10 — "১৫০ স্টেকের পর ব্যালেন্স ৮৫০ নয়, ৮৭০" — ওই ২০ কোথা থেকে আসে এবং সাসপেন্ডের সঙ্গে তার কোনো সম্পর্ক নেই, তার প্রমাণ।
+// K10 — "১৫০ স্টেকের পর ব্যালেন্স ৮৫০" — প্রথম বাজির ব্যাজ আসে কিন্তু টাকা নিজে থেকে যোগ হয় না, আর সাসপেন্ডের সঙ্গে এর কোনো সম্পর্ক নেই।
 //
 // ২০ = `first_bet` ব্যাজের রিওয়ার্ড (services/badges.js, BADGES[first_bet].reward = 20)।
 // routes/matches.js বাজির COMMIT-এর *পরে* await ছাড়া checkBadges(userId) চালায়; ইউজারের প্রথম বাজি-সারি
-// (coin_transactions.type = 'bet') থাকলেই ব্যাজ মেলে, coins += 20 ও coin_transactions(type='badge') লেখা হয়।
+// (coin_transactions.type = 'bet') থাকলেই ব্যাজ মেলে — user_badges-এ reward = 20 জমা হয়, টাকা ইউজার ক্লেম করলে তবেই।
 // এটা বাজির পথের নিজস্ব নিয়ম — সাসপেন্ড চেক (autoSuspend.getMatchProviderSuspension) এর আগে/পরে কোথাও ছোঁয় না।
 //
 // এখানে একই দৃশ্য তিনবার চালানো হয় — সাসপেন্ড ছাড়া / অটো সাসপেন্ড / ম্যানুয়াল সাসপেন্ড — এবং প্রতিটা ধাপের ব্যালেন্স
@@ -41,11 +41,11 @@ async function makeMarket() {
 const bet = (u, matchId, body) => u.agent.post(`/matches/${matchId}/bet`).set('X-CSRF-Token', u.token).type('form').send(body);
 const coins = async (id) => Number((await pool.query('SELECT coins FROM users WHERE id=$1', [id])).rows[0].coins);
 const badgeRows = async (id) => (await pool.query(
-  "SELECT amount, description FROM coin_transactions WHERE user_id=$1 AND type='badge' ORDER BY id", [id])).rows
-  .map((r) => ({ amount: Number(r.amount), description: r.description }));
+  "SELECT badge_code, reward, reward_claimed_at FROM user_badges WHERE user_id=$1 ORDER BY id", [id])).rows
+  .map((r) => ({ code: r.badge_code, reward: Number(r.reward), claimed: !!r.reward_claimed_at }));
 
 // বাজির পরের রিওয়ার্ড কাজগুলো (ব্যাজ ইত্যাদি) fire-and-forget — ব্যালেন্স স্থির হওয়া পর্যন্ত অপেক্ষা।
-// প্রথম-বাজির ব্যাজ-সারি না আসা পর্যন্ত "স্থির" ধরা হয় না, নইলে ৮৫০ বনাম ৮৭০ রেসে পড়ত।
+// প্রথম-বাজির ব্যাজ-সারি না আসা পর্যন্ত "স্থির" ধরা হয় না।
 async function settledCoins(userId) {
   let prev = null; let stable = 0;
   for (let i = 0; i < 60; i++) {
@@ -123,17 +123,17 @@ describe('"২০ ফেরত" ব্যাখ্যা ও সাসপেন�
     results[kind] = await runScenario(kind);
     const r = results[kind];
 
-    // ২০ কী: ঠিক একটা `first_bet` ব্যাজের রিওয়ার্ড-সারি
-    expect(r.badges).toEqual([{ amount: FIRST_BET_BADGE_REWARD, description: 'ব্যাজ: প্রথম বাজি' }]);
-    // ১০০০ − ১৫০ (স্টেক) + ২০ (ব্যাজ) = ৮৭০ — ৮৫০ নয়
-    expect(r.afterBets).toBe(START - STAKES.reduce((a, b) => a + b, 0) + FIRST_BET_BADGE_REWARD);
-    expect(r.afterBets).toBe(870);
-    // লেজার: বাজি −১৫০, ব্যাজ +২০ (শুধু এই দুটো ধরনই বাজি-পথে ব্যালেন্স নাড়ায়)
+    // ঠিক একটা `first_bet` ব্যাজ, ২০ টাকা ক্লেমের অপেক্ষায়
+    expect(r.badges).toEqual([{ code: 'first_bet', reward: FIRST_BET_BADGE_REWARD, claimed: false }]);
+    // ১০০০ − ১৫০ (স্টেক) = ৮৫০ — ব্যাজের টাকা নিজে থেকে যোগ হয় না
+    expect(r.afterBets).toBe(START - STAKES.reduce((a, b) => a + b, 0));
+    expect(r.afterBets).toBe(850);
+    // লেজার: শুধু বাজি −১৫০, ব্যাজের কোনো সারি নেই
     expect(r.ledger.bet).toBe(-150);
-    expect(r.ledger.badge).toBe(20);
+    expect(r.ledger.badge).toBeUndefined();
     // জয় +২০০, void +৫০
-    expect(r.afterWin).toBe(870 + 200);
-    expect(r.final).toBe(870 + 200 + 50);
+    expect(r.afterWin).toBe(850 + 200);
+    expect(r.final).toBe(850 + 200 + 50);
   });
 
   test('সাসপেন্ড থাকা-না-থাকায় প্রতিটা ধাপের ব্যালেন্স অভিন্ন (অটো ও ম্যানুয়াল, দুটোই)', () => {

@@ -93,17 +93,17 @@ async function checkBadges(userId) {
             await client.query('ROLLBACK'); // অন্য একটা concurrent কল ইতিমধ্যে এই ব্যাজ দিয়ে দিয়েছে
           } else {
             inserted = true;
-            if (b.reward > 0) {
-              await client.query(`UPDATE users SET coins = coins + $1 WHERE id = $2`, [b.reward, userId]);
-              await createBonus(client, userId, 'daily', b.reward); // টার্নওভার ৫x
-              await client.query(
-                `INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, $2, 'badge', $3)`,
-                [userId, b.reward, `ব্যাজ: ${b.name}`]
-              );
-            }
+            // টাকা নিজে থেকে যোগ হয় না — ইউজার ব্যাজ পাতায় "ক্লেম" চাপলে claimBadgeReward() দেয়
+            await client.query(
+              `UPDATE user_badges SET reward = $3::numeric, reward_claimed_at = CASE WHEN $3::numeric > 0 THEN NULL ELSE NOW() END
+                WHERE user_id = $1 AND badge_code = $2`,
+              [userId, b.code, b.reward]
+            );
             await client.query(
               `INSERT INTO notifications (user_id, title, message, type) VALUES ($1, 'নতুন ব্যাজ!', $2, 'success')`,
-              [userId, `${b.icon} "${b.name}" ব্যাজ অর্জন করেছেন! +${b.reward} টাকা`]
+              [userId, b.reward > 0
+                ? `${b.icon} "${b.name}" ব্যাজ অর্জন করেছেন! ব্যাজ পাতা থেকে +${b.reward} টাকা ক্লেম করুন।`
+                : `${b.icon} "${b.name}" ব্যাজ অর্জন করেছেন!`]
             );
             await client.query('COMMIT');
           }
@@ -127,20 +127,65 @@ async function checkBadges(userId) {
 // প্রোফাইলে দেখানোর জন্য — সব ব্যাজ + অর্জিত কিনা
 async function getBadges(userId) {
   const earned = (await pool.query(
-    `SELECT badge_code, earned_at FROM user_badges WHERE user_id = $1`,
+    `SELECT badge_code, earned_at, reward, reward_claimed_at FROM user_badges WHERE user_id = $1`,
     [userId]
   )).rows;
   const earnedMap = {};
-  earned.forEach(r => { earnedMap[r.badge_code] = r.earned_at; });
+  earned.forEach(r => { earnedMap[r.badge_code] = r; });
 
-  return BADGES.map(b => ({
-    icon: b.icon,
-    name: b.name,
-    desc: b.desc,
-    reward: b.reward,
-    earned: !!earnedMap[b.code],
-    earnedAt: earnedMap[b.code] || null
-  }));
+  return BADGES.map(b => {
+    const row = earnedMap[b.code];
+    const claimable = !!(row && !row.reward_claimed_at && Number(row.reward) > 0);
+    return {
+      code: b.code,
+      icon: b.icon,
+      name: b.name,
+      desc: b.desc,
+      reward: row && row.reward != null ? Number(row.reward) : b.reward,
+      earned: !!row,
+      earnedAt: row ? row.earned_at : null,
+      claimable
+    };
+  });
 }
 
-module.exports = { checkBadges, getBadges, BADGES };
+/**
+ * ব্যাজের টাকা ক্লেম — ইউজার নিজে চাপলে। একবারই (FOR UPDATE + reward_claimed_at)।
+ * টাকা যোগ + টার্নওভার (৫x) + লেনদেন-ইতিহাস, একই ট্রানজেকশনে।
+ * @returns {Promise<{success:boolean, amount?:number, reason?:string}>}
+ */
+async function claimBadgeReward(userId, code) {
+  const badge = BADGES.find((b) => b.code === code);
+  if (!badge) return { success: false, reason: 'not_found' };
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const r = await client.query(
+      `SELECT id, reward, reward_claimed_at FROM user_badges WHERE user_id = $1 AND badge_code = $2 FOR UPDATE`,
+      [userId, code]
+    );
+    const row = r.rows[0];
+    const amount = row ? Number(row.reward) : 0;
+    if (!row || row.reward_claimed_at || !(amount > 0)) {
+      await client.query('ROLLBACK');
+      return { success: false, reason: row ? 'already_claimed' : 'not_earned' };
+    }
+    await client.query('UPDATE user_badges SET reward_claimed_at = NOW() WHERE id = $1', [row.id]);
+    await client.query('UPDATE users SET coins = coins + $1 WHERE id = $2', [amount, userId]);
+    await createBonus(client, userId, 'daily', amount); // টার্নওভার ৫x
+    await client.query(
+      `INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, $2, 'badge', $3)`,
+      [userId, amount, `ব্যাজ: ${badge.name}`]
+    );
+    await client.query('COMMIT');
+    return { success: true, amount };
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('claimBadgeReward error:', e.message);
+    return { success: false, reason: 'error' };
+  } finally {
+    client.release();
+  }
+}
+
+module.exports = { checkBadges, getBadges, claimBadgeReward, BADGES };

@@ -23,6 +23,8 @@
   .im74-2 { font-size: 40px; margin-bottom: 6px; }
   .im74-3 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .im74-4 { margin-top: 8px; }
+  .rwd-claim-form { margin: 0; }
+  .rwd-claim-btn { background: var(--grad-primary); color: var(--text-white); border: 0; border-radius: 999px; padding: 6px 16px; font-size: 12px; font-weight: 700; cursor: pointer; }
 </style>
 
 <%- include('../partials/navbar') %>
@@ -60,7 +62,12 @@
         <div class="dz73-7"><%= b.name %></div>
         <div class="dz73-8"><%= b.desc %></div>
         <div class="im74-4">
-          <% if (b.earned) { %>
+          <% if (b.earned && b.claimable) { %>
+            <form method="POST" action="/profile/badges/<%= encodeURIComponent(b.code) %>/claim" class="rwd-claim-form">
+              <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+              <button type="submit" class="rwd-claim-btn"><%= t('claim') %> +<%= b.reward %></button>
+            </form>
+          <% } else if (b.earned) { %>
             <span class="dz73-9">✅ <%= t('badge_earned') %> (+<%= b.reward %>)</span>
           <% } else { %>
             <span class="dz73-10">🔒 +<%= b.reward %> <%= t('taka') %></span>

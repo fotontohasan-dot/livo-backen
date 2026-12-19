@@ -29,17 +29,17 @@ async function makeMarket() {
 }
 const bet = (u, matchId, body) => u.agent.post(`/matches/${matchId}/bet`).set('X-CSRF-Token', u.token).type('form').send(body);
 const coins = async (id) => Number((await pool.query('SELECT coins FROM users WHERE id=$1', [id])).rows[0].coins);
-// "২০" = first_bet ব্যাজের রিওয়ার্ড (services/badges.js: BADGES[first_bet].reward = 20)। routes/matches.js বাজির COMMIT-এর *পরে*
-// await ছাড়া checkBadges(userId) চালায় (fire-and-forget), তাই বাজির রেসপন্সের পরপরই ব্যালেন্স পড়লে ৮৫০ বা ৮৭০ — রেস।
-// এখানে sleep-অনুমান নয়: ব্যাজের coin_transactions(type='badge') সারি না আসা পর্যন্ত পোল করা হয় (সারি লেখা ও coins += reward একই
-// ট্রানজ্যাকশনে বলে সারি দেখা মানেই ব্যালেন্সে বোনাস জমা)। সারি না এলে টাইমআউটে স্পষ্ট ত্রুটি — নীরবে ৮৫০ ধরে এগোয় না।
+// first_bet ব্যাজ (services/badges.js, reward ২০): routes/matches.js বাজির COMMIT-এর *পরে* await ছাড়া checkBadges(userId) চালায়।
+// ব্যাজের টাকা এখন নিজে থেকে যোগ হয় না — user_badges-এ জমা থাকে, ইউজার ব্যাজ পাতায় ক্লেম করে। তাই ব্যালেন্স = শুধু স্টেক বাদ।
+// sleep-অনুমান নয়: ব্যাজের সারি না আসা পর্যন্ত পোল করা হয়, যাতে প্রমাণ হয় ব্যাজ এসেছে কিন্তু টাকা যোগ হয়নি।
 const BADGE_REWARD = 20;
 async function coinsAfterBadgeSettled(userId, expectedBadgeRows = 1) {
   const end = Date.now() + 10000;
   for (;;) {
-    const rows = (await pool.query("SELECT amount FROM coin_transactions WHERE user_id=$1 AND type='badge'", [userId])).rows;
-    if (rows.length >= expectedBadgeRows) return { coins: await coins(userId), badge: rows.reduce((a, r) => a + Number(r.amount), 0) };
-    if (Date.now() > end) throw new Error('first_bet ব্যাজ-রিওয়ার্ড ১০ সেকেন্ডে আসেনি');
+    const rows = (await pool.query(
+      "SELECT reward FROM user_badges WHERE user_id=$1 AND reward_claimed_at IS NULL AND reward > 0", [userId])).rows;
+    if (rows.length >= expectedBadgeRows) return { coins: await coins(userId), badge: rows.reduce((a, r) => a + Number(r.reward), 0) };
+    if (Date.now() > end) throw new Error('first_bet ব্যাজ ১০ সেকেন্ডে আসেনি');
     await new Promise((r) => setTimeout(r, 25));
   }
 }
@@ -67,11 +67,11 @@ describe.each([['auto', async () => setAuto('sports:cricapi')], ['manual', async
       // সাসপেন্ডের আগে দুটো বাজি
       expect((await bet(u, m1.matchId, { market_id: m1.marketId, runner: 'A', side: 'back', stake: '100' })).status).toBe(200);
       expect((await bet(u, m2.matchId, { market_id: m2.marketId, runner: 'A', side: 'back', stake: '50' })).status).toBe(200);
-      // সাসপেন্ডের আগের ব্যালেন্স — ব্যাজ-বোনাস সম্পূর্ণ হওয়ার *পরে* পড়া (রেস নেই)। ১০০০ − ১৫০ (স্টেক) + ২০ (first_bet ব্যাজ) = ৮৭০।
+      // সাসপেন্ডের আগের ব্যালেন্স — ব্যাজ আসার *পরে* পড়া (রেস নেই)। ১০০০ − ১৫০ (স্টেক) = ৮৫০; ব্যাজের ২০ ক্লেমের অপেক্ষায়।
       const settled = await coinsAfterBadgeSettled(u.userId);
       const afterBets = settled.coins;
       expect(settled.badge).toBe(BADGE_REWARD);
-      expect(afterBets).toBe(1000 - 100 - 50 + BADGE_REWARD);
+      expect(afterBets).toBe(1000 - 100 - 50);
 
       await suspend();
       expect(await autoSuspend.getMatchProviderSuspension('cricket-cricapi')).toBeTruthy();
@@ -82,8 +82,9 @@ describe.each([['auto', async () => setAuto('sports:cricapi')], ['manual', async
       expect(blocked.status).toBe(503);
       expect(blocked.body).toMatchObject({ success: false, code: 'STALE_ODDS', suspended: true });
       expect(await coins(u.userId)).toBe(afterBets);
-      // ব্লকড বাজি নতুন কোনো বোনাসও আনে না (ব্যাজ আগেই একবার পেয়েছে; দ্বিতীয়বার সারি আসার জো নেই)
-      expect((await pool.query("SELECT COUNT(*)::int AS c FROM coin_transactions WHERE user_id=$1 AND type='badge'", [u.userId])).rows[0].c).toBe(1);
+      // ব্লকড বাজি নতুন কোনো ব্যাজও আনে না, আর ব্যাজের টাকা নিজে থেকে যোগ হয় না
+      expect((await pool.query("SELECT COUNT(*)::int AS c FROM user_badges WHERE user_id=$1", [u.userId])).rows[0].c).toBe(1);
+      expect((await pool.query("SELECT COUNT(*)::int AS c FROM coin_transactions WHERE user_id=$1 AND type='badge'", [u.userId])).rows[0].c).toBe(0);
 
       // সেটলমেন্ট (জয়) চলে: ১০০ × ২.০ = ২০০ ক্রেডিট
       const c1 = await pool.connect();
@@ -120,7 +121,7 @@ describe.each([['auto', async () => setAuto('sports:cricapi')], ['manual', async
   });
 
 describe('একই দৃশ্য সাসপেন্ড ছাড়া: ব্যালেন্স-পথ অভিন্ন', () => {
-  test('সাসপেন্ড না থাকলে ৮৭০ → ১০৭০ → ১১২০; অটো ও ম্যানুয়াল সাসপেন্ডের ফলের সঙ্গে হুবহু সমান', async () => {
+  test('সাসপেন্ড না থাকলে ৮৫০ → ১০৫০ → ১১০০; অটো ও ম্যানুয়াল সাসপেন্ডের ফলের সঙ্গে হুবহু সমান', async () => {
     await clear('sports:cricapi');
     expect(await autoSuspend.getMatchProviderSuspension('cricket-cricapi')).toBeFalsy();
     const u = await makeUser(1000);
@@ -130,14 +131,14 @@ describe('একই দৃশ্য সাসপেন্ড ছাড়া: �
     expect((await bet(u, m2.matchId, { market_id: m2.marketId, runner: 'A', side: 'back', stake: '50' })).status).toBe(200);
     const { coins: afterBets, badge } = await coinsAfterBadgeSettled(u.userId);
     expect(badge).toBe(BADGE_REWARD);
-    expect(afterBets).toBe(870);
+    expect(afterBets).toBe(850);
     const c1 = await pool.connect();
     try { await c1.query('BEGIN'); await settlement.settleMarketBets(c1, m1.marketId, 'A'); await c1.query('COMMIT'); } finally { c1.release(); }
     const afterWin = await coins(u.userId);
     const c2 = await pool.connect();
     try { await c2.query('BEGIN'); await settlement.voidMarketBets(c2, m2.marketId, 'match cancelled'); await c2.query('COMMIT'); } finally { c2.release(); }
     const none = { afterBets, afterWin, final: await coins(u.userId) };
-    expect(none).toEqual({ afterBets: 870, afterWin: 1070, final: 1120 });
+    expect(none).toEqual({ afterBets: 850, afterWin: 1050, final: 1100 });
     // উপরের দুই describe আগে চলেছে; দুটোর ফলই থাকতে হবে (না থাকলে তুলনা ফাঁকা পাস না করে ব্যর্থ হয়)
     expect(Object.keys(trajectories).sort()).toEqual(['auto', 'manual']);
     expect(trajectories.auto).toEqual(none);

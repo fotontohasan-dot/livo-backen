@@ -23,8 +23,8 @@ const { getVipStatus, listScratchCards, claimScratchCard } = require('../service
 const { getMissions, claimMission } = require('../services/missions');
 const { getSegments, canSpin, spin, getHistory: getWheelHistory, getTodayResult } = require('../services/wheel');
 const { getLoyalty, redeemPoints } = require('../services/loyalty');
-const { getStreak } = require('../services/streak');
-const { getBadges } = require('../services/badges');
+const { getStreak, claimStreakBonus } = require('../services/streak');
+const { getBadges, claimBadgeReward } = require('../services/badges');
 const { getAllFreeBets, claimFreeBet } = require('../services/freebet');
 const { getWeeklyStatus, claimWeekly, getMonthlyStatus, claimMonthly } = require('../services/periodicReward');
 const { getShareStatus, claimShare } = require('../services/social');
@@ -954,6 +954,21 @@ router.get('/badges', isAuth, async (req, res) => {
     console.error('badges page error:', err.message);
     res.render('profile/badges', { user: req.session.user, badges: [] });
   }
+});
+
+// ব্যাজ ও টানা-জয় বোনাস: নিজে থেকে যোগ হয় না, ইউজার এখানে চাপলে
+router.post('/badges/:code/claim', isAuth, claimLimiter, async (req, res) => {
+  const r = await claimBadgeReward(req.session.user.id, String(req.params.code || '').slice(0, 40));
+  req.flash(r.success ? 'success' : 'error',
+    r.success ? req.t('rwd_claim_ok').replace('{amount}', r.amount) : req.t('rwd_claim_fail'));
+  res.redirect('/profile/badges');
+});
+
+router.post('/streak/claim/:id', isAuth, claimLimiter, async (req, res) => {
+  const r = await claimStreakBonus(req.session.user.id, req.params.id);
+  req.flash(r.success ? 'success' : 'error',
+    r.success ? req.t('rwd_claim_ok').replace('{amount}', r.amount) : req.t('rwd_claim_fail'));
+  res.redirect('/profile/streak');
 });
 
 // ==================== ফ্রি বেট ====================
