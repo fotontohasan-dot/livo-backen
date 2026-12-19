@@ -699,6 +699,23 @@ async function applyMigrations(pool) {
       );
     `);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_badge_user ON user_badges(user_id);`);
+    // ব্যাজের টাকা আর নিজে থেকে যোগ হয় না — ইউজার ব্যাজ পাতায় "ক্লেম" চাপলে (services/badges.js claimBadgeReward)।
+    // reward = অর্জনের সময়ের টাকা; reward IS NULL মানে পুরোনো সারি, যার টাকা আগেই দেওয়া হয়েছে → ক্লেম-করা ধরা হয়।
+    await pool.query(`ALTER TABLE user_badges ADD COLUMN IF NOT EXISTS reward NUMERIC(14,2)`);
+    await pool.query(`ALTER TABLE user_badges ADD COLUMN IF NOT EXISTS reward_claimed_at TIMESTAMP`);
+    await pool.query(`UPDATE user_badges SET reward_claimed_at = earned_at WHERE reward IS NULL AND reward_claimed_at IS NULL`);
+    // টানা-জয় বোনাস: জমা থাকে, ইউজার স্ট্রিক পাতায় ক্লেম করে (services/streak.js claimStreakBonus)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS streak_bonuses (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        streak INTEGER NOT NULL,
+        amount NUMERIC(14,2) NOT NULL,
+        created_at TIMESTAMP DEFAULT NOW(),
+        claimed_at TIMESTAMP
+      );
+    `);
+    await pool.query(`CREATE INDEX IF NOT EXISTS idx_streak_bonus_open ON streak_bonuses(user_id) WHERE claimed_at IS NULL`);
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS free_bets (

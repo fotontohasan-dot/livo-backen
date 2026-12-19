@@ -62,17 +62,15 @@ async function recordGameResult(userId, won, betAmount) {
       // প্রতি ৩ জয়ে বোনাস (৩, ৬, ৯, ১২...)
       if (streak > 0 && streak % STREAK_INTERVAL === 0) {
         const bonus = calcStreakBonus(betAmount);
-        await client.query(`UPDATE users SET coins = coins + $1 WHERE id = $2`, [bonus, userId]);
-        await createBonus(client, userId, 'daily', bonus); // টার্নওভার ৫x
+        // টাকা নিজে থেকে যোগ হয় না — জমা থাকে, ইউজার স্ট্রিক পাতায় ক্লেম করে (claimStreakBonus)
         await client.query(
-          `INSERT INTO coin_transactions (user_id, amount, type, description)
-           VALUES ($1, $2, 'win_streak', $3)`,
-          [userId, bonus, `${streak} টানা জয় বোনাস`]
+          `INSERT INTO streak_bonuses (user_id, streak, amount) VALUES ($1, $2, $3)`,
+          [userId, streak, bonus]
         );
         await client.query(
           `INSERT INTO notifications (user_id, title, message, type)
            VALUES ($1, 'উইন স্ট্রিক!', $2, 'success')`,
-          [userId, `🔥 ${streak} টানা জয়! আপনি ${bonus} টাকা বোনাস পেয়েছেন!`]
+          [userId, `🔥 ${streak} টানা জয়! স্ট্রিক পাতা থেকে ${bonus} টাকা বোনাস ক্লেম করুন।`]
         );
         await client.query('COMMIT');
         return { streak, bonus, milestone: streak };
@@ -117,9 +115,16 @@ async function getStreak(userId) {
     multiplier: STREAK_PERCENT
   }));
 
+  const pending = (await pool.query(
+    `SELECT id, streak, amount, created_at FROM streak_bonuses
+      WHERE user_id = $1 AND claimed_at IS NULL ORDER BY id`,
+    [userId]
+  )).rows.map((r) => ({ id: r.id, streak: r.streak, amount: Number(r.amount), createdAt: r.created_at }));
+
   return {
     current,
     best,
+    pending,
     nextMilestone: next,
     nextMultiplier: STREAK_PERCENT,
     milestones,
@@ -131,4 +136,42 @@ async function getStreak(userId) {
   };
 }
 
-module.exports = { recordGameResult, getStreak, calcStreakBonus };
+/**
+ * জমা থাকা টানা-জয় বোনাস ক্লেম — ইউজার নিজে চাপলে, একবারই।
+ * টাকা যোগ + টার্নওভার (৫x) + লেনদেন-ইতিহাস, একই ট্রানজেকশনে।
+ */
+async function claimStreakBonus(userId, bonusId) {
+  const id = Number(bonusId);
+  if (!Number.isSafeInteger(id) || id <= 0) return { success: false, reason: 'not_found' };
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const r = await client.query(
+      `SELECT id, streak, amount, claimed_at FROM streak_bonuses WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+      [id, userId]
+    );
+    const row = r.rows[0];
+    if (!row || row.claimed_at) {
+      await client.query('ROLLBACK');
+      return { success: false, reason: row ? 'already_claimed' : 'not_found' };
+    }
+    const amount = Number(row.amount);
+    await client.query('UPDATE streak_bonuses SET claimed_at = NOW() WHERE id = $1', [id]);
+    await client.query('UPDATE users SET coins = coins + $1 WHERE id = $2', [amount, userId]);
+    await createBonus(client, userId, 'daily', amount); // টার্নওভার ৫x
+    await client.query(
+      `INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, $2, 'win_streak', $3)`,
+      [userId, amount, `${row.streak} টানা জয় বোনাস`]
+    );
+    await client.query('COMMIT');
+    return { success: true, amount };
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('claimStreakBonus error:', e.message);
+    return { success: false, reason: 'error' };
+  } finally {
+    client.release();
+  }
+}
+
+module.exports = { recordGameResult, getStreak, calcStreakBonus, claimStreakBonus };

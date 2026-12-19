@@ -2,11 +2,11 @@
 // routes/games.js ও routes/matches.js প্রতিটা বাজিতে checkBadges()/addVipTurnover()
 // await ছাড়া ডাকে, তাই একই ইউজারের একাধিক কল বাস্তবে সহজেই ওভারল্যাপ করে।
 const { pool } = require('../../db');
-const { checkBadges } = require('../../services/badges');
+const { checkBadges, claimBadgeReward } = require('../../services/badges');
 const { addVipTurnover, listScratchCards, claimScratchCard } = require('../../services/vip');
 // বোনাস এখন স্ক্র্যাচ কার্ডে: লেভেল-আপের পর কার্ড ঘষলে তবেই জমা
 const claimAll = async (userId) => { for (const c of await listScratchCards(userId)) await claimScratchCard(userId, c.id); };
-const { recordGameResult } = require('../../services/streak');
+const { recordGameResult, claimStreakBonus } = require('../../services/streak');
 const { uniqueUsername } = require('../helpers/app');
 
 // coin_transactions-এ ইনসার্ট হওয়ার সাথে সাথে ব্যর্থ করে দেয় (শুধু নির্দিষ্ট userId-এর জন্য) —
@@ -77,7 +77,13 @@ describe('Reward integrity — badges', () => {
       [userId]
     );
     expect(badgeRows.rows[0].c).toBe(1);
+    // ব্যাজের টাকা নিজে থেকে যোগ হয় না — ক্লেমের অপেক্ষায়
+    expect(await coinsOf(userId)).toBe(0);
 
+    // concurrent ক্লেমেও টাকা ঠিক একবার
+    await warmPool();
+    const claims = await Promise.all(Array.from({ length: 5 }, () => claimBadgeReward(userId, 'first_bet')));
+    expect(claims.filter((c) => c.success)).toHaveLength(1);
     const credits = await pool.query(
       `SELECT COUNT(*)::int AS c, COALESCE(SUM(amount),0)::int AS total
        FROM coin_transactions WHERE user_id = $1 AND type = 'badge'`,
@@ -86,6 +92,7 @@ describe('Reward integrity — badges', () => {
     expect(credits.rows[0].c).toBe(1);
     expect(credits.rows[0].total).toBe(20); // first_bet reward
     expect(await coinsOf(userId)).toBe(20);
+    expect((await claimBadgeReward(userId, 'first_bet')).success).toBe(false);
   });
 
   test('দ্বিতীয়বার checkBadges ডাকলে আগের ব্যাজে আর কোনো টাকা যোগ হয় না', async () => {
@@ -169,26 +176,25 @@ describe('Reward integrity — ব্যালেন্স ↔ লেজার a
   // কিন্তু লেজার এন্ট্রি স্থায়ীভাবে হারিয়ে যেত। এখন একই ট্রানজেকশনে, তাই লেজার-ইনসার্ট
   // ব্যর্থ হলে পুরো রিওয়ার্ডই (balance-সহ) রোলব্যাক হয়ে যাওয়া উচিত।
 
-  test('badge রিওয়ার্ডে ledger-ইনসার্ট ব্যর্থ হলে coins বৃদ্ধিও রোলব্যাক হয়', async () => {
+  test('badge ক্লেমে ledger-ইনসার্ট ব্যর্থ হলে coins বৃদ্ধিও রোলব্যাক হয়, ব্যাজ ক্লেমযোগ্য থাকে', async () => {
     const userId = await createUser();
     await pool.query(
       `INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, -10, 'bet', 'test bet')`,
       [userId]
     );
+    const earned = await checkBadges(userId);
+    expect(earned.map(x => x.code)).toContain('first_bet');
+    expect(await coinsOf(userId)).toBe(0);
 
-    await withFailingLedgerInsert(userId, () => checkBadges(userId));
-
+    const failed = await withFailingLedgerInsert(userId, () => claimBadgeReward(userId, 'first_bet'));
+    expect(failed.success).toBe(false);
     expect(await coinsOf(userId)).toBe(0); // রোলব্যাক — টাকা বাড়েনি
-    // ব্যাজ-ইনসার্টও একই ট্রানজেকশনে থাকায় রোলব্যাক হয়ে গেছে — earned হিসেবে "আটকে" থাকেনি
-    const badgeRows = await pool.query(
-      `SELECT COUNT(*)::int AS c FROM user_badges WHERE user_id = $1 AND badge_code = 'first_bet'`,
-      [userId]
-    );
-    expect(badgeRows.rows[0].c).toBe(0);
+    const row = await pool.query(
+      `SELECT reward_claimed_at FROM user_badges WHERE user_id = $1 AND badge_code = 'first_bet'`, [userId]);
+    expect(row.rows[0].reward_claimed_at).toBeNull(); // এখনো ক্লেম করা যায়
 
-    // ট্রিগার সরানোর পর পরের কলে ঠিকমতো ব্যাজ + reward দুটোই পাওয়া যায়
-    const retry = await checkBadges(userId);
-    expect(retry.map(x => x.code)).toContain('first_bet');
+    // ট্রিগার সরানোর পর ক্লেম সফল
+    expect((await claimBadgeReward(userId, 'first_bet')).success).toBe(true);
     expect(await coinsOf(userId)).toBe(20);
   });
 
@@ -208,8 +214,20 @@ describe('Reward integrity — ব্যালেন্স ↔ লেজার a
     await recordGameResult(userId, true, 100);
     await recordGameResult(userId, true, 100);
 
-    await withFailingLedgerInsert(userId, () => recordGameResult(userId, true, 100));
+    await recordGameResult(userId, true, 100);
+    // বোনাস জমা হয়, টাকা নিজে থেকে যোগ হয় না
+    expect(await coinsOf(userId)).toBe(0);
+    const pending = (await pool.query(
+      'SELECT id, amount FROM streak_bonuses WHERE user_id = $1 AND claimed_at IS NULL', [userId])).rows;
+    expect(pending).toHaveLength(1);
 
+    const failed = await withFailingLedgerInsert(userId, () => claimStreakBonus(userId, pending[0].id));
+    expect(failed.success).toBe(false);
     expect(await coinsOf(userId)).toBe(0); // রোলব্যাক — বোনাস টাকা যোগ হয়নি
+
+    // ট্রিগার সরানোর পর ক্লেম সফল, দ্বিতীয়বার নয়
+    expect((await claimStreakBonus(userId, pending[0].id)).success).toBe(true);
+    expect(await coinsOf(userId)).toBe(Number(pending[0].amount));
+    expect((await claimStreakBonus(userId, pending[0].id)).success).toBe(false);
   });
 });
