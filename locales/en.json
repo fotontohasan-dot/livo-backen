@@ -4982,5 +4982,10 @@
   "adms_turnover_reset_quiet_minutes": "Minutes with no play before reset",
   "rwd_claim_ok": "{amount} BDT added",
   "rwd_claim_fail": "Could not claim, please try again",
-  "stk_pending_title": "Bonuses to claim"
+  "stk_pending_title": "Bonuses to claim",
+  "community_title": "Official updates & community",
+  "community_telegram": "Telegram channel",
+  "community_telegram_sub": "Updates, announcements & new offers",
+  "community_facebook": "Facebook group",
+  "community_facebook_sub": "Community & help"
 }

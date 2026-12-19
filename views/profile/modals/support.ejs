@@ -5,6 +5,18 @@
     <li><a class="pm-link" href="/notifications"><i class="fas fa-envelope" aria-hidden="true"></i><span><strong><%= t.internal_messages %></strong><small><%= t.your_notifications_messages %></small></span><b aria-hidden="true">›</b></a></li>
     <li><a class="pm-link" href="/profile/feedback" data-pm="feedback"><i class="fas fa-comment-dots" aria-hidden="true"></i><span><strong><%= t.suggestions %></strong><small><%= t.give_feedback %></small></span><b aria-hidden="true">›</b></a></li>
   </ul>
+  <% var _cl = locals.communityLinks || {}; %>
+  <% if (_cl.telegram || _cl.facebook) { %>
+  <h3 class="pm-h"><i class="fas fa-bullhorn" aria-hidden="true"></i> <%= t.community_title %></h3>
+  <ul class="pm-list pm-links">
+    <% if (_cl.telegram) { %>
+    <li><a class="pm-link" href="<%= _cl.telegram %>" target="_blank" rel="noopener noreferrer"><i class="fab fa-telegram-plane pm-ico-telegram" aria-hidden="true"></i><span><strong><%= t.community_telegram %></strong><small><%= t.community_telegram_sub %></small></span><b aria-hidden="true">›</b></a></li>
+    <% } %>
+    <% if (_cl.facebook) { %>
+    <li><a class="pm-link" href="<%= _cl.facebook %>" target="_blank" rel="noopener noreferrer"><i class="fab fa-facebook pm-ico-facebook" aria-hidden="true"></i><span><strong><%= t.community_facebook %></strong><small><%= t.community_facebook_sub %></small></span><b aria-hidden="true">›</b></a></li>
+    <% } %>
+  </ul>
+  <% } %>
   <h3 class="pm-h"><i class="fas fa-circle-info" aria-hidden="true"></i> <%= t.faq_title %></h3>
   <details class="pm-faq"><summary><%= t.faq_deposit_time_q %></summary><div><%= t.faq_deposit_time_a %></div></details>
   <details class="pm-faq"><summary><%= t.faq_withdraw_req_q %></summary><div><%= t.faq_withdraw_req_a %></div></details>
