@@ -3015,6 +3015,9 @@ async function applyMigrations(pool) {
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_deposit_turnovers_user_status ON deposit_turnovers(user_id, status)`);
     // expireDue মেয়াদে এই সারির ভাগে আসলে যা কাটা হয়েছে (NULL = পুরোনো সারি, রেকর্ড নেই → পুরো কাটা ধরা হয়)
     await pool.query(`ALTER TABLE deposit_turnovers ADD COLUMN IF NOT EXISTS expired_deducted NUMERIC(14,2)`);
+    // ব্যালেন্স শেষ হয়ে টার্নওভার বাতিল হলে 'low_balance' (services/turnoverLowBalanceReset.js) — বোনাস কাটা হয়নি,
+    // তাই ডিপোজিট রিভার্সে বোনাস স্বাভাবিক নিয়মে ফেরত নেওয়া হয় (services/depositReversal.js)
+    await pool.query(`ALTER TABLE deposit_turnovers ADD COLUMN IF NOT EXISTS reset_reason VARCHAR(30)`);
     await pool.query(`
       CREATE TABLE IF NOT EXISTS turnover_events (
         id BIGSERIAL PRIMARY KEY,
@@ -3031,7 +3034,9 @@ async function applyMigrations(pool) {
         ('turnover_no_bonus_multiplier', '2'),
         ('turnover_min_odds', '1.5'),
         ('turnover_expiry_hours', '0'),
-        ('turnover_cashout_counts', '0')
+        ('turnover_cashout_counts', '0'),
+        ('turnover_reset_balance', '10'),
+        ('turnover_reset_quiet_minutes', '5')
       ON CONFLICT (key) DO NOTHING
     `);
     // নতুন নিয়ম (একবারই): ডিপোজিট ২x, বোনাস ৫x, ফ্রি বেট ৫x। মার্কার থাকলে আর ছোঁয়া হয় না — পরে অ্যাডমিন বদলালে রিস্টার্টে ফিরে যাবে না।
