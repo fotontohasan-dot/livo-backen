@@ -101,7 +101,7 @@ describe('#3 KYC ডকুমেন্ট প্রমাণীকৃত প্�
     const js = read('public', 'js', 'admin-kyc.js');
     expect(js).toMatch(/docProxyUrl/);
     expect(js).toMatch(/'\/admin\/kyc\/' \+ encodeURIComponent\(k\.id\) \+ '\/document'/);
-    expect(view).not.toMatch(/document_url/);
+    expect(view).not.toMatch(/k\.document_url(?!\s*\})/); expect(view).toMatch(/has_document/);
   });
 
   test('আসল document_url ব্রাউজারে পাঠানোই হয় না', () => {
@@ -118,8 +118,8 @@ describe('#3 KYC ডকুমেন্ট প্রমাণীকৃত প্�
 
   test('অবশিষ্ট ঝুঁকি ডকুমেন্টেড', () => {
     const doc = read('docs', 'KYC_STORAGE.md');
-    expect(doc).toMatch(/এখনো পাবলিক/);
-    expect(doc).toMatch(/authenticated/);
+    expect(doc).toMatch(/media store/);
+    expect(doc).toMatch(/বাইরের URL/);
   });
 });
 

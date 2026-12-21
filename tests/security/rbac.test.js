@@ -123,8 +123,7 @@ describe('RBAC (services/rbac.js)', () => {
       await rbac.assignUserRole(userId, role.key);
 
       const res = await agent.get('/payment/admin/payments');
-      expect(res.status).toBe(302);
-      expect(res.headers.location).toBe('/admin');
+      expect(res.status).toBe(403);
     });
 
     test('পর্যাপ্ত permission থাকলে অ্যাক্সেস পায় (403 নয়)', async () => {
