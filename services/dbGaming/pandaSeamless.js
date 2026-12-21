@@ -40,6 +40,7 @@ const crypto = require('crypto');
 const { pool } = require('../../db');
 const { readConfig, isConfigured } = require('./config');
 const idempotency = require('../wallet/idempotency');
+const { isFreshTimestamp } = require('../../utils/callbackFreshness');
 
 const PROVIDER_ID = 'panda-sports';
 const PROVIDER = 'panda_sports'; // provider_transactions.provider
@@ -193,6 +194,7 @@ async function balance(p, c) {
   checkMerchant(p, c);
   if (!p.userName || !p.timestamp || !p.signature) throw new CallbackError(CODES.PARAM, 'parm illegal');
   if (!sameSig(signFields([p.merchantCode, p.userName, p.timestamp], key(c)), p.signature)) throw new CallbackError(CODES.SIGN, 'sign fail');
+  if (!isFreshTimestamp(p.timestamp)) throw new CallbackError(CODES.SIGN, 'stale timestamp');
   const player = await findPlayer(p.userName);
   return { code: CODES.OK, msg: 'success', data: r2(player.coins).toFixed(2), serverTime: serverTime(), status: true };
 }
@@ -218,6 +220,7 @@ async function transfer(p, c) {
   if (!p.userName || !p.bizType || !p.transferType || !p.timestamp || !signature) throw new CallbackError(CODES.PARAM, 'parm illegal');
   const expected = signFields([p.userName, p.bizType, p.merchantCode, transferId, p.amount, p.transferType, p.timestamp], key(c));
   if (!sameSig(expected, signature)) throw new CallbackError(CODES.SIGN, 'sign fail');
+  if (!isFreshTimestamp(p.timestamp)) throw new CallbackError(CODES.SIGN, 'stale timestamp');
 
   const dir = p.transferType === '1' ? 'credit' : p.transferType === '2' ? 'debit' : null;
   if (!dir) throw new CallbackError(CODES.TRANSFER_INCORRECT, 'transferType must be 1 or 2');

@@ -30,7 +30,7 @@ const { getWeeklyStatus, claimWeekly, getMonthlyStatus, claimMonthly } = require
 const { getShareStatus, claimShare } = require('../services/social');
 const { getLeaderboard, getPastContests } = require('../services/contest');
 const businessTime = require('../utils/businessTime');
-const { MIN_LENGTH: MIN_PASSWORD_LENGTH } = require('../utils/passwordPolicy');
+const { MIN_LENGTH: MIN_PASSWORD_LENGTH, ADMIN_MIN_LENGTH } = require('../utils/passwordPolicy');
 const { getRewardStatus, claimRedPacket, claimGoldenEgg } = require('../services/redpacket');
 const { getRewardBadges, getRewardBadgesCached } = require('../services/rewardBadges');
 
@@ -160,8 +160,10 @@ router.post('/change-password', isAuth, async (req, res) => {
       return res.redirect('/profile/security/login-password');
     }
 
-    if (!np || np.length < MIN_PASSWORD_LENGTH) {
-      req.flash('error', req.t('profile_password_min_length'));
+    const roleRow = await pool.query('SELECT role FROM users WHERE id=$1', [req.session.user.id]);
+    const minLen = roleRow.rows[0] && roleRow.rows[0].role === 'admin' ? ADMIN_MIN_LENGTH : MIN_PASSWORD_LENGTH;
+    if (!np || np.length < minLen) {
+      req.flash('error', req.t(minLen === ADMIN_MIN_LENGTH ? 'profile_password_min_length_admin' : 'profile_password_min_length'));
       return res.redirect('/profile/security/login-password');
     }
     if (await passwordMatchesPin(req.session.user.id, np)) {

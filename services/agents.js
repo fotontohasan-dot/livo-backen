@@ -49,7 +49,7 @@ function cleanUsername(raw) {
   return typeof raw === 'string' ? raw.trim() : '';
 }
 
-const AGENT_PASSWORD_MIN = 6;
+const AGENT_PASSWORD_MIN = 8;
 
 function checkPassword(password, username) {
   // এজেন্ট আর এজেন্ট-ইউজার: সর্বনিম্ন ৬ অক্ষর (মালিকের সিদ্ধান্ত); বাকি নিয়ম সাধারণ ইউজারের মতোই

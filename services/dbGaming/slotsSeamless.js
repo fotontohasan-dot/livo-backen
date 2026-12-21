@@ -24,6 +24,7 @@ const { pool } = require('../../db');
 const { readConfig, isConfigured } = require('./config');
 const api = require('./slotsApi');
 const idempotency = require('../wallet/idempotency');
+const { isFreshTimestamp } = require('../../utils/callbackFreshness');
 
 const PROVIDER_ID = 'db-slots';
 const PROVIDER = 'db_slots';
@@ -47,6 +48,7 @@ function open(query, body, c, errs) {
   const q = query || {};
   if (String(q.agent || '') !== String(c.merchantCode)) throw new CbError(errs.sign, 'merchant mismatch');
   if (!api.verifySign(q.agent, q.timestamp, c.secretKey, q.sign)) throw new CbError(errs.sign, 'sign error');
+  if (!isFreshTimestamp(q.timestamp)) throw new CbError(errs.sign, 'stale timestamp');
   let text;
   try { text = api.decrypt(typeof body === 'string' ? body : '', c.secretKey, c.aesIv); } catch (_) { throw new CbError(errs.sign, 'body could not be decrypted'); }
   try { return api.parseBigJson(text); } catch (_) { throw new CbError(errs.sign, 'body is not JSON'); }

@@ -703,7 +703,7 @@
   "auth_email_or_phone_required": "❌ ইমেইল অথবা ফোন নাম্বার অন্তত একটি দিতে হবে।",
   "auth_email_format_invalid": "❌ সঠিক ইমেইল ফরম্যাট দিন।",
   "auth_phone_format_invalid": "❌ সঠিক ফোন নাম্বার ফরম্যাট দিন।",
-  "auth_password_min_length": "❌ পাসওয়ার্ড কমপক্ষে ৬ অক্ষর হতে হবে।",
+  "auth_password_min_length": "❌ পাসওয়ার্ড কমপক্ষে ৮ অক্ষর হতে হবে।",
   "auth_password_mismatch": "❌ পাসওয়ার্ড মিলছে না।",
   "auth_email_already_registered": "❌ এই ইমেইল আগেই নিবন্ধিত।",
   "auth_phone_already_registered": "❌ এই ফোন নাম্বার আগেই নিবন্ধিত।",
@@ -871,7 +871,7 @@
   "profile_pin_six_digits": "৬ ডিজিটের পিন দিন",
   "profile_pin_set_ok": "✅ উইথড্র পিন সেট করা হয়েছে!",
   "profile_password_changed_ok": "✅ পাসওয়ার্ড পরিবর্তন হয়েছে!",
-  "profile_password_min_length": "❌ নতুন পাসওয়ার্ড কমপক্ষে ৬ ক্যারেক্টার হতে হবে।",
+  "profile_password_min_length": "❌ নতুন পাসওয়ার্ড কমপক্ষে ৮ ক্যারেক্টার হতে হবে।",
   "profile_pin_set_failed": "❌ পিন সেট করতে সমস্যা হয়েছে।",
   "profile_device_logout_failed": "❌ লগআউট করা যায়নি।",
   "payment_pin_locked": "অনেকবার ভুল পিন — {value} মিনিট পর আবার চেষ্টা করুন।",
@@ -4971,7 +4971,7 @@
   "agent_err_delete_balance": "এজেন্টের ব্যালেন্স আছে — আগে \"নিন\" দিয়ে ব্যালেন্স নিয়ে নিন",
   "agent_err_delete_users_balance": "এই এজেন্টের ইউজারদের কাছে ব্যালেন্স আছে — আগে সেটা নিয়ে নিন",
   "agent_err_delete_user_balance": "ইউজারের ব্যালেন্স আছে — আগে \"নিন\" দিয়ে ব্যালেন্স নিয়ে নিন",
-  "agent_password_min_length": "❌ পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।",
+  "agent_password_min_length": "❌ পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।",
   "dp_cashout_then_fill": "⚠️ Cash Out করুন, তারপর নিচের ফর্ম পূরণ করুন।",
   "password_reset_intro_direct": "আপনার ইউজারনেম, মোবাইল নম্বর বা ইমেইল দিন, তারপর নতুন পাসওয়ার্ড দুইবার লিখে সেভ করুন।",
   "auth_reset_account_not_found": "❌ এই ইউজারনেম, মোবাইল নম্বর বা ইমেইলে কোনো অ্যাকাউন্ট পাওয়া যায়নি।",
@@ -4987,5 +4987,6 @@
   "community_telegram": "টেলিগ্রাম চ্যানেল",
   "community_telegram_sub": "আপডেট, ঘোষণা ও নতুন অফার",
   "community_facebook": "ফেসবুক গ্রুপ",
-  "community_facebook_sub": "কমিউনিটি ও সাহায্য"
+  "community_facebook_sub": "কমিউনিটি ও সাহায্য",
+  "profile_password_min_length_admin": "❌ নতুন পাসওয়ার্ড কমপক্ষে ১০ ক্যারেক্টার হতে হবে।"
 }

@@ -703,7 +703,7 @@
   "auth_email_or_phone_required": "❌ Please provide at least an email or phone number.",
   "auth_email_format_invalid": "❌ Please enter a valid email address.",
   "auth_phone_format_invalid": "❌ Please enter a valid phone number format.",
-  "auth_password_min_length": "❌ Password must be at least 6 characters.",
+  "auth_password_min_length": "❌ Password must be at least 8 characters.",
   "auth_password_mismatch": "❌ Passwords do not match.",
   "auth_email_already_registered": "❌ This email is already registered.",
   "auth_phone_already_registered": "❌ This phone number is already registered.",
@@ -871,7 +871,7 @@
   "profile_pin_six_digits": "Enter a 6-digit PIN.",
   "profile_pin_set_ok": "✅ Your withdraw PIN is set.",
   "profile_password_changed_ok": "✅ Your password has been changed.",
-  "profile_password_min_length": "❌ The new password must be at least 6 characters.",
+  "profile_password_min_length": "❌ The new password must be at least 8 characters.",
   "profile_pin_set_failed": "❌ Could not set your PIN.",
   "profile_device_logout_failed": "❌ Could not sign that device out.",
   "payment_pin_locked": "Too many wrong PINs — try again in {value} minutes.",
@@ -4971,7 +4971,7 @@
   "agent_err_delete_balance": "The agent still has a balance — take it first",
   "agent_err_delete_users_balance": "This agent's users still have a balance — take it first",
   "agent_err_delete_user_balance": "The user still has a balance — take it first",
-  "agent_password_min_length": "❌ Password must be at least 6 characters.",
+  "agent_password_min_length": "❌ Password must be at least 8 characters.",
   "dp_cashout_then_fill": "⚠️ Do a Cash Out first, then fill in the form below.",
   "password_reset_intro_direct": "Enter your username, mobile number or email, then type your new password twice and save.",
   "auth_reset_account_not_found": "❌ No account found with this username, mobile number or email.",
@@ -4987,5 +4987,6 @@
   "community_telegram": "Telegram channel",
   "community_telegram_sub": "Updates, announcements & new offers",
   "community_facebook": "Facebook group",
-  "community_facebook_sub": "Community & help"
+  "community_facebook_sub": "Community & help",
+  "profile_password_min_length_admin": "❌ The new password must be at least 10 characters."
 }
