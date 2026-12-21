@@ -17,7 +17,7 @@ The page is linked from the admin menu (System group) and shown only to admins w
 Wraps sports, casino sync, SMS, email, Telegram. States closed → open → half_open (one probe). Default timeout 5s.
 No automatic retries anywhere. Sports serve last-good (stale) data when open/failing.
 **Payments (SSLCommerz) and wallet callbacks are NOT breaker-wrapped and never auto-retried** (fast-failing could lose
-a callback or double-charge). Cloudinary is record-only.
+a callback or double-charge).
 
 | Env | Default |
 |---|---|

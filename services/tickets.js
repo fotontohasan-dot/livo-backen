@@ -244,7 +244,7 @@ async function payWithBalance(userId, orderRef) {
 
     await client.query('COMMIT');
 
-    // টিকেট ইস্যু ও ডেলিভারি ব্যাকগ্রাউন্ডে — QR জেনারেশন ও Cloudinary
+    // টিকেট ইস্যু ও ডেলিভারি ব্যাকগ্রাউন্ডে — QR জেনারেশন ও media store
     // আপলোড ধীর, চেকআউট রেসপন্স তার জন্য অপেক্ষা করবে না।
     queue.enqueue('ticket_issue', { orderId: order.id });
     return updated.rows[0];
@@ -306,8 +306,8 @@ async function issueTickets(orderId) {
 }
 
 /**
- * QR তৈরি করে Cloudinary-তে তুলে CDN URL দেয়।
- * Cloudinary কনফিগার করা না থাকলে data-URL ফেরত যায় — টিকেট তখনো কাজ করে,
+ * QR তৈরি করে media store-তে তুলে CDN URL দেয়।
+ * media store কনফিগার করা না থাকলে data-URL ফেরত যায় — টিকেট তখনো কাজ করে,
  * শুধু ছবিটা DB-তে ইনলাইন থাকে। ছবির জন্য পুরো ইস্যু আটকে থাকা অযৌক্তিক।
  */
 async function makeQrUrl(code) {

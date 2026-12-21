@@ -118,7 +118,7 @@ describe('admin-kyc.js — রানটাইমে ইনলাইন হ্য
 
   test('ডকুমেন্ট URL এখনো সার্ভার-প্রক্সি — Cloudinary URL সরাসরি নয়', () => {
     expect(script).toMatch(/'\/admin\/kyc\/' \+ encodeURIComponent\(k\.id\) \+ '\/document'/);
-    expect(script).not.toMatch(/res\.cloudinary\.com/);
+    expect(script).not.toMatch(/document_url/);
   });
 
   test('eval / new Function ব্যবহার হয় না', () => {

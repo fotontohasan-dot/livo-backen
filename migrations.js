@@ -323,7 +323,7 @@ async function applyMigrations(pool) {
     `);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_support_reports_user ON support_reports(user_id, created_at);`);
 
-    // ফর্মের প্রমাণ (স্ক্রিনশট + ভিডিও): ফাইল Cloudinary-তে থাকে, এখানে লিংক ও মেটাডেটা —
+    // ফর্মের প্রমাণ (স্ক্রিনশট + ভিডিও): ফাইল media store-তে থাকে, এখানে লিংক ও মেটাডেটা —
     // এজেন্ট রিপোর্টের সাথে সরাসরি দেখতে পায়। রিপোর্ট মুছলে এই সারিগুলোও মুছে যায়।
     await pool.query(`
       CREATE TABLE IF NOT EXISTS support_report_files (

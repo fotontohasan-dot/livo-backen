@@ -46,7 +46,6 @@ describe('Secrets, CI/CD, dependencies and resource abuse (PHASE 10-13)', () => 
     // এই ফাইলগুলো নিজেরাই pattern নিয়ে আলোচনা করে, প্রকৃত secret ধারণ করে না।
     // scripts/scanSecrets.js-এর DOC_ALLOWLIST-এর সাথে মিলিয়ে রাখা হয়েছে।
     const DOC_ALLOWLIST = new Set([
-      'SECURITY_INCIDENT.md',
       path.join('scripts', 'scanSecrets.js'),
     ]);
 
@@ -80,14 +79,13 @@ describe('Secrets, CI/CD, dependencies and resource abuse (PHASE 10-13)', () => 
       expect(adminTg).not.toMatch(/details:\s*`[^`]*\$\{token\}/);
     });
 
-    test('Cloudinary/email secret কখনো view-তে পাঠানো হয় না', () => {
-      // storage secrets live only in services/mediaStore.js (Cloudinary config / R2 signing)
+    test('Storage/email secret কখনো view-তে পাঠানো হয় না', () => {
+      // storage secrets live only in services/mediaStore.js (R2 signing)
       const chat = read('routes', 'chat.js');
       const store = read('services', 'mediaStore.js');
-      expect(store).toMatch(/api_secret: process\.env\.CLOUDINARY_API_SECRET/);
       expect(store).toMatch(/R2_SECRET_ACCESS_KEY/);
       for (const src of [chat, store, read('routes', 'media.js')]) {
-        expect(src).not.toMatch(/res\.(json|render|send)\([^)]*(CLOUDINARY_API_SECRET|R2_SECRET_ACCESS_KEY|secretAccessKey)/);
+        expect(src).not.toMatch(/res\.(json|render|send)\([^)]*(R2_SECRET_ACCESS_KEY|secretAccessKey)/);
       }
     });
   });

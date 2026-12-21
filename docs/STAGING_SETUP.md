@@ -26,9 +26,6 @@
 | 2 | `PUBLIC_APP_URL` | staging ওয়েবের পূর্ণ ঠিকানা, `https://` সহ (`livo-web-staging`-এর পাতায় দেখুন) | প্রস্তাবিত (না দিলে ইমেইলের ভেরিফাই লিংক ভাঙা হবে; বুট আটকায় না) |
 | 3 | `FEED_API_KEY` | নতুন এলোমেলো, ৩২+ অক্ষর (লোড টেস্টের ফিডে লাগে; ফাঁকা রাখলে ফিড বন্ধ থাকে, বুট আটকায় না) | লোড টেস্ট করলে |
 | 4 | `METRICS_TOKEN` | নতুন এলোমেলো মান (না দিলে শুধু সতর্কতা আসে) | প্রস্তাবিত |
-| 5 | `CRICKET_API_KEY` | `mock` | হ্যাঁ (মক ব্যবহারে) |
-| 6 | `RAPIDAPI_KEY` | `mock` | হ্যাঁ (মক ব্যবহারে) |
-| 7 | `CRICKET_API_BASE_URL` | `<মক ঠিকানা>/cricket` | হ্যাঁ |
 | 8 | `FOOTBALL_API_BASE_URL` | `<মক ঠিকানা>/football` | হ্যাঁ |
 | 9 | `SMS_API_URL` | `<মক ঠিকানা>/sms/send` | হ্যাঁ |
 | 10 | `SMS_API_KEY` | `mock` | হ্যাঁ |
@@ -37,7 +34,6 @@
 - ⚠️ `CANONICAL_HOST` **বসাবেন না** (ফাঁকা রাখুন)। দিলে শুধু হোস্টনাম (`https://` ছাড়া) হতে হয়, আর একটু ভুল হলে সব পেজ ভুল ঠিকানায় রিডাইরেক্ট করবে।
 - ⚠️ `TRUST_PROXY_HOPS`, `NODE_ENV`, `SSLCZ_IS_LIVE`, `DATABASE_URL`, `REDIS_URL` — এগুলো ফাইলেই বসানো আছে, গ্রুপে যোগ করবেন না।
 
-**এই ভেরিয়েবলগুলো ফাঁকা রাখুন (staging-এ লাগে না):** `CASINO_PROVIDERS`, `SSLCZ_STORE_ID`, `SSLCZ_STORE_PASSWD`, bKash/Nagad/Rocket/Upay-এর সব কী, `EMAIL_USER`, `EMAIL_PASS`, `TELEGRAM_*`, `CLOUDINARY_*`, `GOOGLE_CLIENT_*`, `SENTRY_*`।
 (কোনো একটা জোড়ার শুধু অর্ধেক বসালে অ্যাপ বুটে "আংশিক কনফিগার" সতর্কতা দেখায় — তাই বসালে জোড়া দুটোই, আর নইলে দুটোই ফাঁকা।)
 
 ### ধাপ ৪ — আবার ডিপ্লয় ও যাচাই
@@ -69,7 +65,6 @@ It shares nothing with production (names, DB, Redis, env group, secrets).
    - `SESSION_SECRET`: a **new** random 48+ char value. Never copy production's.
    - `FEED_API_KEY`: new random value (used by the load test feed driver). `METRICS_TOKEN`: new random value.
    - `PUBLIC_APP_URL` / `CANONICAL_HOST`: the staging URL.
-   - `CRICKET_API_KEY=mock`, `RAPIDAPI_KEY=mock`, `CRICKET_API_BASE_URL=https://livo-mock-provider-staging.onrender.com/cricket`, `FOOTBALL_API_BASE_URL=.../football`.
    - `SMS_API_URL=https://livo-mock-provider-staging.onrender.com/sms/send`, `SMS_API_KEY=mock`.
    - Casino: leave `CASINO_PROVIDERS` empty, or point `PROVIDER_<NAME>_API_URL` at `.../casino` with fake credentials.
    - Payments: leave `SSLCZ_*` empty (or SSLCommerz sandbox credentials; `SSLCZ_IS_LIVE=false` is already set). No bKash/Nagad/Rocket/Upay secrets.

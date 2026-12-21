@@ -37,7 +37,7 @@ async function withRetry(fn) {
 }
 
 /**
- * Studio logo for the lobby's provider row. Copied to our media store (Cloudinary / own store),
+ * Studio logo for the lobby's provider row. Copied to our media store (media store / own store),
  * because the page's CSP only shows images from there. Not available → null (the row shows the name).
  */
 async function storeLogo(p, o = {}) {

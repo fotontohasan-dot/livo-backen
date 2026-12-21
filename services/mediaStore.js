@@ -8,15 +8,12 @@
 //      R2_SECRET_ACCESS_KEY + R2_BUCKET are set. The bucket stays PRIVATE: files are
 //      served by our own route /media/<key> (routes/media.js), same origin, so the CSP
 //      needs no new host and chat/KYC files can require a logged-in user.
-//   2. Cloudinary (the old setup) when CLOUDINARY_* are set and R2 is not.
 //   0. MEDIA_STORE=db overrides both: files live in our own Postgres (table media_files)
 //      and are served by the same /media/<key> route. The owner chose this (Dec 2026) so
 //      nothing sits with a third party; chat files are removed when a user starts a new
 //      chat (services/supportReports.js), so the table stays small.
 //
-// The Cloudinary account was closed by Cloudinary (Dec 2026: "policy violation", all
-// assets removed), which is why R2 exists. Results keep Cloudinary's shape
-// ({ secure_url, public_id }) so the call sites stay small.
+// Results keep the { secure_url, public_id } shape so call sites stay small.
 //
 // Keys: <folder>/<yyyy>/<random>.<ext>, or <folder>/<safe id>.<ext> when a caller gives a
 // stable id (ticket code, game id). public_id for R2 files is "r2:<key>".
@@ -59,14 +56,9 @@ function isR2Configured(env = process.env) {
   return !!(c.endpoint && c.accessKeyId && c.secretAccessKey && c.bucket);
 }
 
-function isCloudinaryConfigured(env = process.env) {
-  return !!(env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET);
-}
-
 function backend(env = process.env) {
   if (String(env.MEDIA_STORE || '').trim().toLowerCase() === 'db') return 'db';
   if (isR2Configured(env)) return 'r2';
-  if (isCloudinaryConfigured(env)) return 'cloudinary';
   return null;
 }
 
@@ -206,18 +198,6 @@ async function dbDelete(key) {
   await dbPool().query('DELETE FROM media_files WHERE key = $1', [key]);
 }
 
-// ==================== Cloudinary (legacy) ====================
-
-function cloudinaryClient() {
-  const cloudinary = require('cloudinary').v2;
-  cloudinary.config({
-    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-    api_key: process.env.CLOUDINARY_API_KEY,
-    api_secret: process.env.CLOUDINARY_API_SECRET
-  });
-  return cloudinary;
-}
-
 // ==================== public API ====================
 
 /**
@@ -227,7 +207,7 @@ function cloudinaryClient() {
  * @returns {Promise<{ secure_url: string, public_id: string }>}
  */
 async function uploadBuffer(buffer, o) {
-  // R2 when configured; otherwise the legacy Cloudinary path exactly as before (it always tried)
+  if (!isOwnStore()) throw new Error('media store is not configured');
   if (isOwnStore()) {
     // callers pass a MIME type ('image/png') or a bare type from byte sniffing ('png', 'jpeg')
     const contentType = mimeOf(o.contentType);
@@ -241,14 +221,6 @@ async function uploadBuffer(buffer, o) {
     } catch (err) { record(false, err, name === 'db' ? 'media-db' : 'r2'); throw err; }
     return { secure_url: urlForKey(key), public_id: `${name}:${key}` };
   }
-  const cloudinary = cloudinaryClient();
-  return new Promise((resolve, reject) => {
-    const stream = cloudinary.uploader.upload_stream(
-      { folder: `bet420/${o.folder}`, resource_type: o.resourceType || 'image', timeout: o.timeoutMs || 20000 },
-      (error, result) => { record(!error, error, 'cloudinary'); return error ? reject(error) : resolve(result); }
-    );
-    stream.end(buffer);
-  });
 }
 
 function parseDataUrl(s) {
@@ -262,15 +234,7 @@ function parseDataUrl(s) {
  * Throws on failure (callers keep their fallback).
  */
 async function uploadRemote(source, { folder, id } = {}) {
-  if (!isOwnStore()) {
-    // legacy rule of the old call sites: Cloudinary only with a cloud name + API key
-    if (!(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY)) return null;
-    const cloudinary = cloudinaryClient();
-    const res = await require('../utils/integrationHttp').integrationCall('cloudinary', () => cloudinary.uploader.upload(source, {
-      folder: `bet420/${folder}`, ...(id ? { public_id: id, overwrite: false } : {}), resource_type: 'image'
-    }), { breaker: false });
-    return res.secure_url || null;
-  }
+  if (!isOwnStore()) return null;
   let buffer; let contentType;
   const data = parseDataUrl(source);
   if (data) ({ buffer, contentType } = data);
@@ -307,7 +271,7 @@ async function removeKey(key) {
   }
 }
 
-/** Delete by public_id ("r2:<key>" or a Cloudinary public id). Never throws. */
+/** Delete by public_id ("r2:<key>" / "db:<key>"). Never throws. */
 async function destroy(publicId, resourceType = 'image') {
   if (!publicId) return;
   try {
@@ -316,8 +280,8 @@ async function destroy(publicId, resourceType = 'image') {
       await removeKey(m[2]);
       return;
     }
-    // legacy Cloudinary id: same call the old code always made
-    await cloudinaryClient().uploader.destroy(publicId, { resource_type: resourceType });
+    // Legacy external ids are no longer deletable from here; own-store
+    // files use the r2:/db: prefix handled above.
   } catch (e) {
     console.error('[media] delete failed:', e.message);
   }
@@ -326,7 +290,7 @@ async function destroy(publicId, resourceType = 'image') {
 module.exports = {
   FOLDERS, PRIVATE_FOLDERS,
   mimeOf,
-  r2Config, isR2Configured, isCloudinaryConfigured, backend, isConfigured, isOwnStore, removeKey,
+  r2Config, isR2Configured, backend, isConfigured, isOwnStore, removeKey,
   newKey, isValidKey, urlForKey, keyFromUrl, isPrivateKey, contentTypeOf,
   uploadBuffer, uploadRemote, destroy, getObject, parseDataUrl
 };

@@ -145,7 +145,7 @@ const supportReportLimiter = createLimiter('support_report', {
 });
 
 // প্রমাণ-ফাইলের (স্ক্রিনশট + ভিডিও) জন্য আলাদা multer — ভিডিও বড় হয়, তাই সীমা ৩০MB; ফাইল সর্বোচ্চ MAX_PROOF_FILES টি।
-// ফাইল মেমরিতে আসে, magic byte যাচাই পেরোলে তবেই Cloudinary-তে যায়।
+// ফাইল মেমরিতে আসে, magic byte যাচাই পেরোলে তবেই media store-তে যায়।
 const proofUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 30 * 1024 * 1024, files: supportReports.MAX_PROOF_FILES },
@@ -169,8 +169,8 @@ function receiveProofs(req, res, next) {
   });
 }
 
-// R2 (or legacy Cloudinary) — services/mediaStore.js
-function uploadProofToCloudinary(file, fileType, contentType) {
+// R2 (or legacy media store) — services/mediaStore.js
+function uploadProofToMediaStore(file, fileType, contentType) {
   return mediaStore.uploadBuffer(file.buffer, {
     folder: 'support-reports', contentType, resourceType: fileType === 'video' ? 'video' : 'image', timeoutMs: 60000
   });
@@ -207,7 +207,7 @@ router.post('/report', isAuth, requireFeature('live_chat'), supportReportLimiter
   try {
     const { id: userId, username } = req.session.user;
     uploaded = await Promise.all(accepted.map(async ({ file, fileType, contentType }) => {
-      const r = await uploadProofToCloudinary(file, fileType, contentType);
+      const r = await uploadProofToMediaStore(file, fileType, contentType);
       return { url: r.secure_url, publicId: r.public_id, fileType, originalName: file.originalname, size: file.size };
     }));
 
@@ -276,13 +276,13 @@ router.post('/upload', isAuth, requireFeature('live_chat'), upload.single('file'
     }
 
     const isVideo = detectedMime.startsWith('video');
-    // R2 (or legacy Cloudinary) — services/mediaStore.js; bounded 20 s wait
+    // R2 (or legacy media store) — services/mediaStore.js; bounded 20 s wait
     const result = await mediaStore.uploadBuffer(req.file.buffer, {
       folder: 'chat', contentType: detectedMime, resourceType: isVideo ? 'video' : 'image', timeoutMs: 20000
     });
     res.json({ url: result.secure_url, fileType: isVideo ? 'video' : 'image' });
   } catch (err) {
-    console.error('Cloudinary error:', err);
+    console.error('media upload error:', err);
     res.status(500).json({ error: req.t('upload_fail') });
   }
 });

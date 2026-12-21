@@ -21,7 +21,7 @@ async function makeUser(coins) {
 async function makeMarket() {
   const m = await pool.query(
     `INSERT INTO matches (title, team_a, team_b, sport, status, provider, synced_at)
-     VALUES ('SuspendExisting','Alpha','Beta','cricket','live','cricket-cricapi', NOW()) RETURNING id`);
+     VALUES ('SuspendExisting','Alpha','Beta','cricket','live','cricket-feed', NOW()) RETURNING id`);
   const mk = await pool.query(
     `INSERT INTO markets (match_id, type, name, odds, depth, status) VALUES ($1,'bookmaker','Bookmaker',$2,$3,'open') RETURNING id`,
     [m.rows[0].id, JSON.stringify({ A: 2.0, B: 3.0 }), JSON.stringify(DEPTH)]);
@@ -53,12 +53,12 @@ const clear = (name) => pool.query('DELETE FROM integration_suspend WHERE name =
 
 afterAll(async () => {
   await pool.query("UPDATE matches SET status = 'finished' WHERE title = 'SuspendExisting'");
-  await clear('sports:cricapi'); await clear('casino:db-games');
+  await clear('sports:cricket-feed'); await clear('casino:db-games');
 });
 
-describe.each([['auto', async () => setAuto('sports:cricapi')], ['manual', async () => autoSuspend.manualSuspend('sports:cricapi', { by: 'test', byId: null })]])(
+describe.each([['auto', async () => setAuto('sports:cricket-feed')], ['manual', async () => autoSuspend.manualSuspend('sports:cricket-feed', { by: 'test', byId: null })]])(
   'স্পোর্টস সাসপেন্ড (%s)', (kind, suspend) => {
-    afterEach(async () => { await clear('sports:cricapi'); });
+    afterEach(async () => { await clear('sports:cricket-feed'); });
 
     test('নতুন বাজি ৫০৩ (টাকা কাটে না), কিন্তু আগের বাজির সেটলমেন্ট ও void-রিফান্ড চলে', async () => {
       const u = await makeUser(1000);
@@ -74,7 +74,7 @@ describe.each([['auto', async () => setAuto('sports:cricapi')], ['manual', async
       expect(afterBets).toBe(1000 - 100 - 50);
 
       await suspend();
-      expect(await autoSuspend.getMatchProviderSuspension('cricket-cricapi')).toBeTruthy();
+      expect(await autoSuspend.getMatchProviderSuspension('cricket-feed')).toBeTruthy();
 
       // নতুন বাজি আটকায়
       const m3 = await makeMarket();
@@ -122,8 +122,8 @@ describe.each([['auto', async () => setAuto('sports:cricapi')], ['manual', async
 
 describe('একই দৃশ্য সাসপেন্ড ছাড়া: ব্যালেন্স-পথ অভিন্ন', () => {
   test('সাসপেন্ড না থাকলে ৮৫০ → ১০৫০ → ১১০০; অটো ও ম্যানুয়াল সাসপেন্ডের ফলের সঙ্গে হুবহু সমান', async () => {
-    await clear('sports:cricapi');
-    expect(await autoSuspend.getMatchProviderSuspension('cricket-cricapi')).toBeFalsy();
+    await clear('sports:cricket-feed');
+    expect(await autoSuspend.getMatchProviderSuspension('cricket-feed')).toBeFalsy();
     const u = await makeUser(1000);
     const m1 = await makeMarket();
     const m2 = await makeMarket();

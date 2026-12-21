@@ -46,14 +46,6 @@ cp sports-api/.env.example sports-api/.env   # তারপর আসল key ব
 | `EMAIL_USER` | পাঠানোর ইমেইল অ্যাড্রেস |
 | `EMAIL_PASS` | ইমেইল অ্যাপ পাসওয়ার্ড (Gmail হলে সাধারণ পাসওয়ার্ড না, App Password ব্যবহার করো) |
 
-### Cloudinary (ছবি আপলোড)
-
-| Variable | কী জন্য |
-|---|---|
-| `CLOUDINARY_CLOUD_NAME` | Cloudinary অ্যাকাউন্ট নাম |
-| `CLOUDINARY_API_KEY` | Cloudinary API key |
-| `CLOUDINARY_API_SECRET` | Cloudinary API secret |
-
 ### Push Notification (Web Push)
 
 | Variable | কী জন্য |
@@ -61,15 +53,6 @@ cp sports-api/.env.example sports-api/.env   # তারপর আসল key ব
 | `VAPID_PUBLIC_KEY` | `web-push generate-vapid-keys` দিয়ে বানাও |
 | `VAPID_PRIVATE_KEY` | উপরের কমান্ডের সাথেই পাবে |
 | `VAPID_SUBJECT` | `mailto:you@example.com` ফরম্যাটে |
-
-### Sports Data API
-
-| Variable | কী জন্য |
-|---|---|
-| `API_FOOTBALL_KEY` / `FOOTBALL_API_KEY` | ফুটবল ম্যাচ ডেটার জন্য |
-| `CRICKET_API_KEY` | ক্রিকেট ম্যাচ ডেটার জন্য |
-| `RAPIDAPI_KEY` | RapidAPI-নির্ভর sports endpoint-এর জন্য |
-| `POLL_INTERVAL_FOOTBALL` / `POLL_INTERVAL_CRICKET` | কত মিলিসেকেন্ড পরপর নতুন ডেটা পোল হবে |
 
 ### Telegram Bot (AI assistant, GitHub-এ write access সহ)
 

@@ -119,7 +119,7 @@ describe('Admin Panel', () => {
       const uname = uniqueUsername();
       const u = await pool.query(`INSERT INTO users (username, phone, password) VALUES ($1,$2,'x') RETURNING id`, [uname, uniquePhone()]);
       await pool.query(
-        `INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, document_url, status) VALUES ($1,'T','nid','N1','https://res.cloudinary.com/demo/x.jpg','pending')`,
+        `INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, document_url, status) VALUES ($1,'T','nid','N1','/media/chat/2026/x-test.jpg','pending')`,
         [u.rows[0].id]
       );
       const after = await agent.get('/admin/pending-counts');

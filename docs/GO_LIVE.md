@@ -11,7 +11,6 @@
 - [ ] git history-তে আর কোনো credential নেই — `npm run scan:secrets:history`
       পরিষ্কার (ধাপ: `docs/SECRET_HISTORY_PURGE.md`)
 - [ ] CI-র `secret-scan` জব সবুজ (`.github/workflows/node.js.yml`)
-- [ ] Neon DB password, Render DB password ও `SESSION_SECRET` — তিনটাই rotate করা
 
 ## ২. Environment
 
@@ -23,7 +22,6 @@
       `middleware/providerAuth.js`)। এটা ইচ্ছাকৃত: "সেট করতে ভুলে গেছি" আর
       "সবাইকে অনুমতি" এক জিনিস নয়।
 - [ ] `WALLET_CALLBACK_BASE_URL` ও `PUBLIC_APP_URL` — https, প্রকৃত ডোমেইন
-- [ ] `CLOUDINARY_*` সেট (গেম থাম্বনেইল ও টিকেট QR-এর CDN)
 
 ## ৩. প্রোভাইডারের দিকে
 

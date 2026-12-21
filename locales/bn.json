@@ -3170,7 +3170,7 @@
   "admin_popup_no_slides": "এখনো কোনো স্লাইড নেই — ওপরে যোগ করুন। স্লাইড না থাকলে পপআপ আসবে না।",
   "admin_popup_image": "ছবির URL",
   "admin_popup_upload": "আপলোড",
-  "admin_popup_or_url": "অথবা ছবির লিংক দিন (Cloudinary অথবা সাইটের নিজস্ব পাথ)",
+  "admin_popup_or_url": "অথবা ছবির লিংক দিন (সাইটের নিজস্ব পাথ)",
   "admin_popup_or_path": "অথবা",
   "admin_popup_title_bn": "টাইটেল (বাংলা)",
   "admin_popup_title_en": "টাইটেল (ইংরেজি)",
@@ -3191,12 +3191,10 @@
   "admin_popup_next": "পরবর্তী",
   "admin_popup_uploading": "আপলোড হচ্ছে…",
   "admin_popup_uploaded": "আপলোড হয়েছে ✓",
-  "admin_popup_cloudinary_warn": "ছবি আপলোড (Cloudinary) এখনো সেটআপ হয়নি — আপাতত ছবির লিংক বসিয়ে কাজ চালান।",
-  "admin_popup_err_image": "ছবির URL সঠিক নয় (শুধু Cloudinary লিংক অথবা সাইটের /images/… পাথ)",
+  "admin_popup_err_image": "ছবির URL সঠিক নয় (শুধু সাইটের /images/… পাথ)",
   "admin_popup_err_link": "ক্লিক-লিংক সঠিক নয় (/পাথ অথবা https://… হতে হবে)",
   "admin_popup_err_no_file": "আগে একটা ছবি বেছে নিন",
   "admin_popup_err_not_image": "এটা সঠিক ছবি নয় (PNG/JPG/WebP/GIF)",
-  "admin_popup_err_no_cloudinary": "Cloudinary সেটআপ নেই — ছবির লিংক বসান",
   "admin_popup_ph_link": "/deposit",
   "profile_msg_01": "প্রোফাইল লোড করতে সমস্যা হয়েছে।",
   "profile_msg_02": "ইউজার পাওয়া যায়নি",
@@ -4988,5 +4986,7 @@
   "community_telegram_sub": "আপডেট, ঘোষণা ও নতুন অফার",
   "community_facebook": "ফেসবুক গ্রুপ",
   "community_facebook_sub": "কমিউনিটি ও সাহায্য",
-  "profile_password_min_length_admin": "❌ নতুন পাসওয়ার্ড কমপক্ষে ১০ ক্যারেক্টার হতে হবে।"
+  "profile_password_min_length_admin": "❌ নতুন পাসওয়ার্ড কমপক্ষে ১০ ক্যারেক্টার হতে হবে।",
+  "admin_popup_err_no_media_store": "media store সেটআপ নেই — ছবির লিংক বসান",
+  "admin_popup_media_warn": "ছবি আপলোড (media store) এখনো সেটআপ হয়নি — আপাতত ছবির লিংক বসিয়ে কাজ চালান।"
 }

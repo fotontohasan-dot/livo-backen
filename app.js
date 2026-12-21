@@ -282,7 +282,7 @@ const cspDirectives = {
   // https: — প্রোভাইডারের গেম-ছবি (যেমন Scorpio-র gameImage) ব্রাউজার সরাসরি প্রোভাইডার থেকে আনে;
   // আমাদের সার্ভারে কোনো চাপ নেই, ডাটাবেসেও কিছু জমা হয় না। শুধু ছবি — script/style আগের মতোই কড়া।
   imgSrc: ["'self'", "data:", "blob:", "https:"],
-  mediaSrc: ["'self'", "https://res.cloudinary.com"],
+  mediaSrc: ["'self'"],
   connectSrc: ["'self'", "wss:", "ws:"],
   // https: — প্রোভাইডারের গেম (Scorpio ইত্যাদি) iframe-এ খোলে, আর গেমের ঠিকানা স্টুডিও অনুযায়ী আলাদা ডোমেইনে
   // যায় (Pragmatic, PGSoft…)। 'self' থাকায় ব্রাউজার iframe আটকাত, গেম পেজ ফাঁকা থাকত।
@@ -394,7 +394,7 @@ app.post('/csp-report', cspReportLimiter, express.json({ type: ['application/csp
 
 app.use(helmet({
   contentSecurityPolicy: { directives: cspDirectives },
-  // Cloudinary/Google Fonts/CDN-এর মতো ক্রস-অরিজিন রিসোর্স লোড করতে হয় বলে
+  // Google Fonts/CDN-এর মতো ক্রস-অরিজিন রিসোর্স লোড করতে হয় বলে
   // COEP বন্ধ রাখা হয়েছে — এটা চালু থাকলে ওই রিসোর্সগুলো ব্লক হয়ে যেত।
   crossOriginEmbedderPolicy: false,
   crossOriginResourcePolicy: { policy: 'cross-origin' },

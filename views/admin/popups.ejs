@@ -7,7 +7,7 @@
 
       <% if (error) { %><div class="pop-msg-err"><%= error %></div><% } %>
       <% if (saved) { %><div class="pop-msg-ok"><%= t('admin_msg_saved') %></div><% } %>
-      <% if (!cloudinaryReady) { %><div class="pop-msg-warn"><%= t('admin_popup_cloudinary_warn') %></div><% } %>
+      <% if (!mediaReady) { %><div class="pop-msg-warn"><%= t('admin_popup_media_warn') %></div><% } %>
 
       <div class="pop-split">
         <div>
@@ -92,7 +92,7 @@
                 <span class="pop-upload-status" data-popup-status></span>
               </div>
               <label class="pop-label"><%= t('admin_popup_or_url') %></label>
-              <input type="text" name="image_url" required data-popup-image-url placeholder="https://res.cloudinary.com/... <%= t('admin_popup_or_path') %> /images/popups/..." class="ui-input pop-mb">
+              <input type="text" name="image_url" required data-popup-image-url placeholder="/media/popups/... <%= t('admin_popup_or_path') %> /images/popups/..." class="ui-input pop-mb">
               <div class="pop-grid">
                 <div><label class="pop-label"><%= t('admin_popup_title_bn') %></label><input class="ui-input" type="text" name="title_bn" maxlength="200"></div>
                 <div><label class="pop-label"><%= t('admin_popup_title_en') %></label><input class="ui-input" type="text" name="title_en" maxlength="200"></div>

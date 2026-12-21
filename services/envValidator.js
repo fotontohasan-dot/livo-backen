@@ -6,7 +6,7 @@
 // সাইলেন্টলি রান হয়ে ডেটা-লস/সিকিউরিটি সমস্যা তৈরি না হয়। ডেভেলপমেন্টে শুধু warning দেয়,
 // বুট আটকায় না (স্থানীয় ডেভেলপমেন্ট অভিজ্ঞতা যেন না ভাঙে)।
 //
-// ঐচ্ছিক ইন্টিগ্রেশন (Cloudinary, Email, SSLCommerz, VAPID, Telegram) আংশিকভাবে
+// ঐচ্ছিক ইন্টিগ্রেশন (media store, Email, SSLCommerz, VAPID, Telegram) আংশিকভাবে
 // কনফিগার করা থাকলে (কিছু কী আছে, কিছু নেই) সেটা প্রায় সবসময়ই ভুল কনফিগারেশনের লক্ষণ —
 // এক্ষেত্রে সার্ভার বুট আটকানো হয় না (কারণ ওই ফিচারগুলো ঐচ্ছিক), শুধু স্পষ্ট warning দেওয়া হয়।
 // ---------------------------------------------------------------------------
@@ -15,7 +15,6 @@ const REQUIRED_ALWAYS = ['DATABASE_URL'];
 const REQUIRED_IN_PRODUCTION = ['SESSION_SECRET'];
 
 const OPTIONAL_GROUPS = {
-  Cloudinary: ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'],
   'Cloudflare R2': ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET'],
   Email: ['EMAIL_USER', 'EMAIL_PASS'],
   SSLCommerz: ['SSLCZ_STORE_ID', 'SSLCZ_STORE_PASSWD'],

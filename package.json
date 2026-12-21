@@ -39,7 +39,6 @@
     "bullmq": "^6.7.13",
     "canvas-confetti": "^1.9.4",
     "chart.js": "^4.6.3",
-    "cloudinary": "^2.11.0",
     "compression": "^1.8.2",
     "connect-flash": "^0.1.1",
     "connect-pg-simple": "^10.0.0",

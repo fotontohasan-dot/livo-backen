@@ -53,7 +53,7 @@
   function checked(name) { var el = form && form.elements[name]; return !!(el && el.checked); }
 
   function updatePreviewImage(url) {
-    if (img && /^(https:\/\/res\.cloudinary\.com\/|\/(?!\/))/.test(url)) img.src = url;
+    if (img && /^\/(?!\/)/.test(url)) img.src = url;
   }
 
   function applyPreview() {

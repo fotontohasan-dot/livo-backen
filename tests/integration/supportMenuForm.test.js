@@ -5,17 +5,7 @@ Object.assign(process.env, {
   TELEGRAM_ADMIN_CHAT_ID: '111'
 });
 
-// Cloudinary মক: নেটওয়ার্ক ছাড়াই আপলোড সফল ধরা হয়; destroy কল ট্র্যাক করা হয়
-let destroyed = [];
-jest.mock('cloudinary', () => {
-  const actual = jest.requireActual('cloudinary');
-  let n = 0;
-  actual.v2.uploader.upload_stream = (opts, cb) => ({
-    end: () => { n += 1; cb(null, { secure_url: `https://res.cloudinary.test/${opts.resource_type}/${n}`, public_id: `bet420/support-reports/f${n}` }); }
-  });
-  actual.v2.uploader.destroy = async (id) => { destroyed.push(id); return { result: 'ok' }; };
-  return actual;
-});
+process.env.MEDIA_STORE = 'db';
 
 const { app, getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
 const { pool } = require('../../db');
@@ -36,7 +26,7 @@ beforeAll(async () => {
   telegramConfig.invalidateCache();
 });
 afterAll(() => { global.fetch = realFetch; });
-beforeEach(() => { sent = []; destroyed = []; });
+beforeEach(() => { sent = []; });
 
 async function newUser() {
   const { agent, token } = await getCsrfAgent('/register');
@@ -148,11 +138,11 @@ describe('ফর্ম জমা', () => {
     // প্রমাণ-ফাইল ডেটাবেজে সংরক্ষিত — এজেন্ট রিপোর্টের সাথে দেখতে পায়
     const proofs = await proofRows(row.id);
     expect(proofs.map((p) => p.file_type).sort()).toEqual(['image', 'video']);
-    expect(proofs.every((p) => p.file_url.startsWith('https://res.cloudinary.test/'))).toBe(true);
+    expect(proofs.every((p) => p.file_url.startsWith('/media/support-reports/'))).toBe(true);
     expect(chat.message).toContain('🖼 1');
 
     const text = await telegramText();
-    expect(text).toContain('https://res.cloudinary.test/');
+    expect(text).toContain('/media/support-reports/');
     expect(text.split('\n')[0]).toBe(`🎫 SUPPORT #U${u.id} #M${chat.id}`);
     expect(text).toContain('জমার সমস্যা');
     expect(text).toContain('প্রেরকের নম্বর: <code>01711000000</code>');
@@ -218,12 +208,15 @@ describe('ফর্ম জমা', () => {
     expect(await reports(u.id)).toHaveLength(0);
   });
 
-  test('ডুপ্লিকেট জমায় এতিম আপলোড Cloudinary থেকে মোছা হয়', async () => {
+  test('ডুপ্লিকেট জমায় এতিম আপলোড media store থেকে মোছা হয়', async () => {
     const u = await newUser();
     expect((await postReport(u, DEPOSIT)).body.duplicate).toBe(false);
-    destroyed = [];
+    const count = async () => Number((await pool.query(
+      "SELECT COUNT(*)::int c FROM media_files WHERE key LIKE 'support-reports/%'")).rows[0].c);
+    const before = await count();
     expect((await postReport(u, DEPOSIT)).body.duplicate).toBe(true);
-    expect(destroyed).toHaveLength(2);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await count()).toBe(before);
   });
 
   test('connected কথোপকথন waiting-এ ফেরত যায় না', async () => {

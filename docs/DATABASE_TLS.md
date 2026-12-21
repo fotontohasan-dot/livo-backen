@@ -1,4 +1,4 @@
-# ডাটাবেস TLS যাচাই (Neon / Render)
+# ডাটাবেস TLS যাচাই (Render)
 
 ## আচরণ (db.js → `resolveSslConfig`)
 | পরিবেশ | `DATABASE_SSL_INSECURE=true` হলে |
@@ -8,11 +8,6 @@
 | ডিফল্ট (ভ্যারিয়েবল খালি) | যাচাই চালু (প্রোডাকশন), `rejectUnauthorized: true` |
 
 `DATABASE_SSL=false` এবং `NODE_ENV=test` সবকিছুর ওপরে — SSL বন্ধ।
-
-## Neon
-1. কানেকশন স্ট্রিংয়ে `?sslmode=verify-full` রাখুন (Neon-এর সার্টিফিকেট পাবলিক CA-সাইন্ড, তাই আলাদা CA লাগে না)।
-2. `DATABASE_SSL_INSECURE` ভ্যারিয়েবলটি মুছে দিন।
-3. কানেক্ট না হলে Neon ড্যাশবোর্ডের "Connection details" থেকে হোস্টনাম সঠিক কিনা মিলিয়ে নিন (হোস্ট না মিললে verify-full ব্যর্থ হয়)।
 
 ## Render PostgreSQL
 1. সম্ভব হলে Internal Database URL ব্যবহার করুন।

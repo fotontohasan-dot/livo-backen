@@ -27,10 +27,10 @@ describe('promoPopup — ইনপুট ভ্যালিডেশন', () => 
     expect(s.position).toBe('center');
   });
 
-  test('ছবির URL: শুধু সাইট-পাথ ও Cloudinary; javascript:/data:/অন্য হোস্ট/http বাদ', () => {
+  test('ছবির URL: শুধু সাইট-পাথ; javascript:/data:/অন্য হোস্ট/http বাদ', () => {
     expect(promoPopup.isSafeImageUrl('/images/popups/a.png')).toBe(true);
-    expect(promoPopup.isSafeImageUrl('https://res.cloudinary.com/x/image/upload/a.png')).toBe(true);
-    ['javascript:alert(1)', 'data:image/png;base64,AAAA', '//evil.com/a.png', 'http://res.cloudinary.com/a.png',
+    expect(promoPopup.isSafeImageUrl('https://example.com/a.png')).toBe(false);
+    ['javascript:alert(1)', 'data:image/png;base64,AAAA', '//evil.com/a.png', 'http://example.com/a.png',
       'https://evil.com/a.png', '/a b.png', '/a"onerror="x', ''].forEach((u) => {
       expect(promoPopup.isSafeImageUrl(u)).toBe(false);
     });

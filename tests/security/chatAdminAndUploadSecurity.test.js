@@ -181,13 +181,13 @@ describe('Chat admin authorization & upload security (PHASE 6/7)', () => {
   });
 
   describe('KYC document handling (PHASE 7)', () => {
-    test('KYC document_url শুধু নির্দিষ্ট Cloudinary path গ্রহণ করে', async () => {
+    test('KYC document_url শুধু নিজস্ব media path গ্রহণ করে', async () => {
       const user = await makeUser('user');
       const bad = [
-        'http://res.cloudinary.com/x/bet420/chat/a.png',   // http
-        'https://evil.com/bet420/chat/a.png',              //  host
-        'https://res.cloudinary.com/other/bet420/chat/a.png', //  cloud
-        'https://res.cloudinary.com/x/other/a.png',      //  path
+        'http://example.com/media/chat/a.png',
+        'https://evil.com/media/chat/a.png',
+        'https://example.com/media/chat/2026/a.png',
+        '/media/popups/2026/a.png',
       ];
       for (const url of bad) {
         const res = await user.agent.post('/extra/kyc').set('X-CSRF-Token', user.token).type('form')

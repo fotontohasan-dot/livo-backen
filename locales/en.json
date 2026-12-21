@@ -3170,7 +3170,7 @@
   "admin_popup_no_slides": "No slides yet — add one above. With no active slides the popup will not appear.",
   "admin_popup_image": "Image URL",
   "admin_popup_upload": "Upload",
-  "admin_popup_or_url": "Or paste an image link (Cloudinary or a site path)",
+  "admin_popup_or_url": "Or paste an image link (a site path)",
   "admin_popup_or_path": "or",
   "admin_popup_title_bn": "Title (Bengali)",
   "admin_popup_title_en": "Title (English)",
@@ -3191,12 +3191,10 @@
   "admin_popup_next": "Next",
   "admin_popup_uploading": "Uploading…",
   "admin_popup_uploaded": "Uploaded ✓",
-  "admin_popup_cloudinary_warn": "Image upload (Cloudinary) is not configured — paste an image link for now.",
-  "admin_popup_err_image": "Invalid image URL (Cloudinary link or a site /images/… path only)",
+  "admin_popup_err_image": "Invalid image URL (A site /images/… path only)",
   "admin_popup_err_link": "Invalid link (must be a /path or https://…)",
   "admin_popup_err_no_file": "Choose an image first",
   "admin_popup_err_not_image": "Not a valid image (PNG/JPG/WebP/GIF)",
-  "admin_popup_err_no_cloudinary": "Cloudinary is not configured — paste an image link",
   "admin_popup_ph_link": "/deposit",
   "profile_msg_01": "Could not load the profile.",
   "profile_msg_02": "User not found",
@@ -4988,5 +4986,7 @@
   "community_telegram_sub": "Updates, announcements & new offers",
   "community_facebook": "Facebook group",
   "community_facebook_sub": "Community & help",
-  "profile_password_min_length_admin": "❌ The new password must be at least 10 characters."
+  "profile_password_min_length_admin": "❌ The new password must be at least 10 characters.",
+  "admin_popup_err_no_media_store": "media store is not configured — paste an image link",
+  "admin_popup_media_warn": "Image upload (media store) is not configured — paste an image link for now."
 }

@@ -44,13 +44,13 @@
       .replace(/'/g, '&#39;');
   }
 
-  /* ডকুমেন্ট সার্ভার-প্রক্সি হয়ে আসে, Cloudinary URL সরাসরি নয়। আগে আসল URL
+  /* ডকুমেন্ট সার্ভার-প্রক্সি হয়ে আসে, media store URL সরাসরি নয়। আগে আসল URL
      পেইজের HTML-এ বসত — জাতীয় পরিচয়পত্রের ঠিকানা ব্রাউজার ইতিহাস, রেফারার
      হেডার ও এক্সটেনশনে ছড়িয়ে পড়ত, আর URL জানা থাকলে যে কেউ প্রমাণীকরণ
      ছাড়াই দেখতে পারত। প্রক্সি রুটে অনুমতি যাচাই হয় এবং প্রতিটা দেখা অডিট
      লগে যায়। */
   function docProxyUrl(k) {
-    // has_document একটা boolean — আসল Cloudinary URL ক্লায়েন্টে পাঠানোই হয় না।
+    // has_document একটা boolean — আসল media store URL ক্লায়েন্টে পাঠানোই হয় না।
     if (!k || !k.id || !k.has_document) return null;
     return '/admin/kyc/' + encodeURIComponent(k.id) + '/document';
   }

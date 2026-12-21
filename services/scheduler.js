@@ -276,10 +276,6 @@ function buildJobDefinitions() {
             autoSuspend.registerProbe(`casino:${a.name}`, () => (typeof a.probe === 'function' ? a.probe() : a.fetchGames()));
           }
         }
-        // স্পোর্টস: শুধু-পড়া, ক্যাশ-বাইপাস probe (sportsAPI.probe*) — ম্যাচ সিঙ্ক/DB/ইউজার/বাজি/ওয়ালেট ছোঁয় না
-        const sportsAPI = require('./sportsAPI');
-        autoSuspend.registerProbe('sports:cricapi', () => sportsAPI.probeCricket());
-        autoSuspend.registerProbe('sports:rapidapi', () => sportsAPI.probeFootball());
         const n = await autoSuspend.runProbes();
         return n ? `${n}টি probe চালানো হয়েছে` : 'কোনো probe লাগেনি';
       }

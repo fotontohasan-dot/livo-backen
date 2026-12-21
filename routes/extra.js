@@ -20,33 +20,12 @@ const KYC_NAME_RE = /^[\p{L}\p{M}\s.'-]{2,60}$/u;
 const KYC_DOCNUM_RE = /^[A-Za-z0-9\-\s]{3,30}$/;
 const KYC_DOCTYPE_RE = /^[A-Za-z_\-\s]{2,40}$/;
 
-// res.cloudinary.com একটা শেয়ার্ড মাল্টি-টেন্যান্ট CDN হোস্ট — আসল টেন্যান্ট শনাক্ত হয়
-// URL পাথের প্রথম সেগমেন্ট (cloud_name) দিয়ে। শুধু হোস্টনেম চেক করলে যে কেউ *যেকোনো*
-// Cloudinary অ্যাকাউন্টের পাবলিক URL (এমনকি Cloudinary-র নিজের পাবলিক ডেমো অ্যাসেট)
-// document_url হিসেবে জমা দিতে পারত এবং সেটা নিজের KYC ডকুমেন্ট হিসেবে গৃহীত হয়ে যেত।
-// এখন cloud_name আমাদের নিজের (CLOUDINARY_CLOUD_NAME) কিনা এবং পাথ আমাদের নিজস্ব
-// আপলোড ফোল্ডারের (routes/chat.js-এর 'bet420/chat', যেটা KYC আপলোডও ব্যবহার করে) ভেতরে
-// কিনা — দুটোই যাচাই করা হয়।
-const KYC_ALLOWED_UPLOAD_FOLDERS = ['/bet420/chat/'];
-
-function isSafeCloudinaryUrl(url) {
+// KYC documents are accepted only from our own media store
+// (/media/chat/...), never from an external URL.
+function isSafeKycDocumentUrl(url) {
   if (typeof url !== 'string' || !url) return false;
-  // R2 (services/mediaStore.js): শুধু আমাদের নিজের চ্যাট-আপলোড পাথ /media/chat/…
   const mediaKey = require('../services/mediaStore').keyFromUrl(url);
-  if (mediaKey) return url.startsWith('/media/chat/') && mediaKey.startsWith('chat/');
-  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
-  if (!cloudName) return false;
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== 'https:' || parsed.hostname !== 'res.cloudinary.com') return false;
-    const expectedPrefix = `/${cloudName}/`;
-    if (!parsed.pathname.startsWith(expectedPrefix)) return false;
-    // আসল আপলোড ফোল্ডার routes/chat.js-এ 'bet420/chat' — KYC ডকুমেন্ট এই ফোল্ডার থেকেই গ্রহণ করা হয়,
-    // ফলে প্রতিটা বৈধ KYC ডকুমেন্ট URL বাতিল হতো। ব্র্যান্ড রিনেমের সময়কার জন্য দুটোই গ্রহণযোগ্য।
-    return KYC_ALLOWED_UPLOAD_FOLDERS.some((folder) => parsed.pathname.includes(folder));
-  } catch (e) {
-    return false;
-  }
+  return !!mediaKey && url.startsWith('/media/chat/') && mediaKey.startsWith('chat/');
 }
 
 
@@ -107,7 +86,7 @@ router.post('/kyc', isAuth, kycLimiter, async (req, res) => {
         req.flash('error', req.t('kyc_document_image_required'));
         return res.redirect('/extra/kyc');
     }
-    if (!isSafeCloudinaryUrl(document_url)) {
+    if (!isSafeKycDocumentUrl(document_url)) {
         req.flash('error', req.t('kyc_document_image_source_invalid'));
         return res.redirect('/extra/kyc');
     }
@@ -171,5 +150,5 @@ router.post('/kyc', isAuth, kycLimiter, async (req, res) => {
 });
 
 // tests
-router._isSafeKycUrl = isSafeCloudinaryUrl;
+router._isSafeKycUrl = isSafeKycDocumentUrl;
 module.exports = router;

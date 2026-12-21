@@ -6,7 +6,7 @@ const status = require('../../services/integrationStatus');
 const autoSuspend = require('../../services/autoSuspend');
 const { integrationFetch } = require('../../utils/integrationHttp');
 
-const NAME = 'sports:cricapi';
+const NAME = 'sports:cricket-feed';
 const resp = (code) => ({ status: code, ok: code >= 200 && code < 300, headers: { get: () => null }, body: null });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const entry = async () => (await status.buildStatusReport()).integrations.find((i) => i.id === NAME);

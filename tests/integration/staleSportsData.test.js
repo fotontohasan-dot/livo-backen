@@ -22,7 +22,7 @@ async function makeUser(coins) {
 }
 
 // provider/syncedAgoMs: null provider = হাতে তৈরি ম্যাচ; syncedAgoMs null = কখনো সিঙ্ক হয়নি
-async function makeMarket({ provider = 'cricket-cricapi', syncedAgoMs = 0, sport = 'cricket' } = {}) {
+async function makeMarket({ provider = 'cricket-feed', syncedAgoMs = 0, sport = 'cricket' } = {}) {
   const syncedAt = syncedAgoMs === null ? null : new Date(Date.now() - syncedAgoMs);
   const m = await pool.query(
     `INSERT INTO matches (title, team_a, team_b, sport, status, provider, synced_at)
@@ -128,60 +128,16 @@ describe('বাজি গ্রহণ: বাসি ডেটায় প্�
   });
 });
 
-describe('সিঙ্ক: বাসি প্রোভাইডার ডেটা DB-তে তাজা সেজে ঢোকে না', () => {
-  const sportsAPI = require('../../services/sportsAPI');
-  const cric = require('../../services/providers/cricApi');
-  const rapid = require('../../services/providers/footballRapidApi');
-  const raw = { id: 'stale-test-1', name: 'Alpha vs Beta', matchType: 't20', status: 'Match started', teams: ['Alpha', 'Beta'], score: [], dateTimeGMT: new Date().toISOString() };
-  const markStale = (arr) => { Object.defineProperty(arr, 'stale', { value: true, enumerable: false }); Object.defineProperty(arr, 'staleSince', { value: new Date().toISOString(), enumerable: false }); return arr; };
-  let envBackup;
-  beforeEach(() => { envBackup = { c: process.env.CRICKET_API_KEY, r: process.env.RAPIDAPI_KEY }; process.env.CRICKET_API_KEY = 'test-not-a-real-key'; process.env.RAPIDAPI_KEY = 'test-not-a-real-key'; });
-  afterEach(() => { process.env.CRICKET_API_KEY = envBackup.c; process.env.RAPIDAPI_KEY = envBackup.r; if (envBackup.c === undefined) delete process.env.CRICKET_API_KEY; if (envBackup.r === undefined) delete process.env.RAPIDAPI_KEY; jest.restoreAllMocks(); });
-
-  test('cricApi/footballRapidApi: stale হলে খালি তালিকা (fresh হলে স্বাভাবিক)', async () => {
-    jest.spyOn(console, 'warn').mockImplementation(() => {});
-    jest.spyOn(sportsAPI, 'getCricketCurrentMatches').mockResolvedValue(markStale([raw]));
-    expect(await cric.fetchMatches()).toEqual([]);
-    jest.spyOn(sportsAPI, 'getFootballLiveScores').mockResolvedValue(markStale([{ fixture: { id: 1 } }]));
-    expect(await rapid.fetchMatches()).toEqual([]);
-    sportsAPI.getCricketCurrentMatches.mockResolvedValue([raw]);
-    expect((await cric.fetchMatches()).length).toBe(1);
-  });
-
-  test('syncOnce: বাসি ডেটায় বিদ্যমান ম্যাচের synced_at বদলায় না (তাই বাজি গার্ড কাজ করে)', async () => {
-    const { syncOnce } = require('../../services/matchUpdater');
-    const norm = cric.normalizeOne(raw);
-    expect(norm).toBeTruthy();
-    const old = new Date(Date.now() - 2 * HOUR);
-    await pool.query(`DELETE FROM matches WHERE provider = $1 AND external_id = $2`, [norm.provider, norm.externalId]);
-    const ins = await pool.query(
-      `INSERT INTO matches (title, team_a, team_b, sport, status, provider, external_id, synced_at)
-       VALUES ('StaleTest','Alpha','Beta','cricket','live',$1,$2,$3) RETURNING id`, [norm.provider, norm.externalId, old]);
-    jest.spyOn(console, 'warn').mockImplementation(() => {});
-    jest.spyOn(sportsAPI, 'getFootballLiveScores').mockResolvedValue([]);
-    jest.spyOn(sportsAPI, 'getCricketCurrentMatches').mockResolvedValue(markStale([raw]));
-    await syncOnce();
-    const row = (await pool.query('SELECT synced_at FROM matches WHERE id = $1', [ins.rows[0].id])).rows[0];
-    expect(new Date(row.synced_at).getTime()).toBe(old.getTime()); // অপরিবর্তিত
-
-    // তাজা ডেটা এলে সিঙ্ক হয় ও synced_at এগোয়
-    sportsAPI.getCricketCurrentMatches.mockResolvedValue([raw]);
-    await syncOnce();
-    const row2 = (await pool.query('SELECT synced_at FROM matches WHERE id = $1', [ins.rows[0].id])).rows[0];
-    expect(new Date(row2.synced_at).getTime()).toBeGreaterThan(old.getTime());
-  });
-});
-
 describe('সেটলমেন্ট: বাসি ক্যাশ/প্রোভাইডার ডেটা পড়ার কোনো পথ নেই', () => {
-  const importsProviderData = (src) => /require\(['"][^'"]*(sportsAPI|providers|matchUpdater)[^'"]*['"]\)/.test(src);
+  const importsProviderData = (src) => /require\(['"][^'"]*(providers|matchUpdater)[^'"]*['"]\)/.test(src);
 
-  test('সেটলমেন্ট-সংশ্লিষ্ট কোনো ফাইল sportsAPI / providers / matchUpdater import করে না', () => {
+  test('সেটলমেন্ট-সংশ্লিষ্ট কোনো ফাইল providers / matchUpdater import করে না', () => {
     for (const f of ['services/settlement.js', 'services/accumulator.js', 'routes/admin.js', 'routes/accumulator.js']) {
       expect({ file: f, importsProviderData: importsProviderData(read(f)) }).toEqual({ file: f, importsProviderData: false });
     }
   });
 
-  test('শুধু ম্যাচ-সিঙ্ক (matchUpdater ← providers ← sportsAPI) প্রোভাইডার ডেটা পড়ে; বাজি-গ্রহণ ফাইলও পড়ে না', () => {
+  test('শুধু ম্যাচ-সিঙ্ক প্রোভাইডার ডেটা পড়ে; বাজি-গ্রহণ ফাইলও পড়ে না', () => {
     for (const f of ['routes/matches.js', 'services/accumulator.js']) expect(importsProviderData(read(f))).toBe(false);
     expect(read('services/settlement.js')).not.toMatch(/stale|synced_at/); // ফলাফল আসে শুধু অ্যাডমিনের winning_runner থেকে
   });
@@ -192,7 +148,7 @@ describe('সেটলমেন্ট: বাসি ক্যাশ/প্রো
     const u = await makeUser(1000);
     await pool.query(`UPDATE matches SET provider = NULL, synced_at = NULL WHERE id = $1`, [matchId]); // বেট বসানোর জন্য
     expect((await bet(u, matchId, { market_id: marketId, runner: 'A', side: 'back', stake: '100' })).status).toBe(200);
-    await pool.query(`UPDATE matches SET provider = 'cricket-cricapi', synced_at = $2 WHERE id = $1`, [matchId, new Date(Date.now() - 5 * HOUR)]);
+    await pool.query(`UPDATE matches SET provider = 'cricket-feed', synced_at = $2 WHERE id = $1`, [matchId, new Date(Date.now() - 5 * HOUR)]);
     const client = await pool.connect();
     try {
       await client.query('BEGIN');

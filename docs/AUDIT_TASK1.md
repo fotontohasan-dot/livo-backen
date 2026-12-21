@@ -14,7 +14,6 @@ The project is "Bet420": sports betting plus casino, tickets and deposit/withdra
 2. Match sync has no distributed lock (`services/matchUpdater.js:147-155`).
 3. Backups have no lock and write to local disk (`services/backup.js:41-43`, `services/backupManager.js:170,616-622`).
 4. `bank_cards.holder_name` may contain legacy plaintext passwords (`REMAINING_WORK.md:62-80`, `routes/profile.js:96,676`). Production data not inspected.
-5. `SECURITY_INCIDENT.md` reports leaked credentials in git history, rotated 2026-08-29. Reported by the owner; not verified.
 
 **Medium**
 6. Pool `max` not set (`db.js:53-61`, default 10), shared by sessions, scheduler locks and requests.

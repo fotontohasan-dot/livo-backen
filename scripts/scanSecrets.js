@@ -102,7 +102,6 @@ function scanText(text, label, findings) {
 
 // এই ফাইলগুলো নিজেরাই pattern নিয়ে আলোচনা করে, প্রকৃত secret ধারণ করে না
 const DOC_ALLOWLIST = new Set([
-  'SECURITY_INCIDENT.md',
   path.join('scripts', 'scanSecrets.js'),
 ]);
 
@@ -162,7 +161,7 @@ function main() {
     process.exit(1);
   }
   if (historyIssues > 0) {
-    console.error(' Git history-তে credential আছে। SECURITY_INCIDENT.md দেখুন —');
+    console.error(' Git history-তে credential আছে — ইতিহাস পুনর্লিখন না করে সংশ্লিষ্ট credential rotate করুন।');
     console.error('   প্রথম কাজ rotation, history rewrite নয়।');
     process.exit(2);
   }

@@ -80,8 +80,8 @@ describe('#3 KYC ডকুমেন্ট প্রমাণীকৃত প্�
   });
 
   test('SSRF ঠেকাতে URL যাচাই হয়', () => {
-    expect(admin).toMatch(/res\.cloudinary\.com/);
-    expect(admin).toMatch(/CLOUDINARY_CLOUD_NAME/);
+    expect(admin).toMatch(/keyFromUrl/);
+    expect(admin).not.toMatch(/fetchWithTimeout\(target/);
   });
 
   test('প্রতিটা দেখা অডিট লগে যায়', () => {
@@ -93,7 +93,7 @@ describe('#3 KYC ডকুমেন্ট প্রমাণীকৃত প্�
     expect(admin).toMatch(/Referrer-Policy/);
   });
 
-  test('অ্যাডমিন ভিউ আসল Cloudinary URL বসায় না', () => {
+  test('অ্যাডমিন ভিউ আসল document URL বসায় না', () => {
     const view = read('views', 'admin', 'kyc.ejs');
     // CSP মাইগ্রেশনে স্ক্রিপ্টটা public/js/admin-kyc.js-এ সরানো হয়েছে,
     // তাই docProxyUrl এখন ওখানে। সম্পত্তিটা একই: ডকুমেন্ট প্রমাণীকৃত
@@ -101,13 +101,13 @@ describe('#3 KYC ডকুমেন্ট প্রমাণীকৃত প্�
     const js = read('public', 'js', 'admin-kyc.js');
     expect(js).toMatch(/docProxyUrl/);
     expect(js).toMatch(/'\/admin\/kyc\/' \+ encodeURIComponent\(k\.id\) \+ '\/document'/);
-    expect(view).not.toMatch(/hostname !== 'res\.cloudinary\.com'/);
+    expect(view).not.toMatch(/document_url/);
   });
 
   test('আসল document_url ব্রাউজারে পাঠানোই হয় না', () => {
     const view = read('views', 'admin', 'kyc.ejs');
     // আগে `onclick='viewKyc(<%- jsonScriptSafe(k) %>)'` গোটা সারিটা পাঠাত —
-    // SELECT k.* মানে document_url সহ, অর্থাৎ Cloudinary ঠিকানা প্রতিটা
+    // SELECT k.* মানে document_url সহ, অর্থাৎ document ঠিকানা প্রতিটা
     // অ্যাডমিন পেজলোডে HTML-এ বসত। এখন শুধু has_document boolean যায়।
     expect(view).toMatch(/has_document: !!k\.document_url/);
     expect(view).not.toMatch(/jsonScriptSafe\(kycList/);

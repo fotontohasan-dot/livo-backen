@@ -39,14 +39,6 @@ function nonMockProviders(env = process.env) {
   const out = [];
   const overrideOn = env.ALLOW_PROVIDER_BASE_URL_OVERRIDE === 'true';
 
-  if (env.CRICKET_API_KEY) {
-    const redirected = overrideOn && env.CRICKET_API_BASE_URL && looksMock(env.CRICKET_API_BASE_URL);
-    if (!redirected) out.push('sports:cricket (CRICKET_API_KEY সেট, মক URL-এ ঘোরানো নয়)');
-  }
-  if (env.RAPIDAPI_KEY) {
-    const redirected = overrideOn && env.FOOTBALL_API_BASE_URL && looksMock(env.FOOTBALL_API_BASE_URL);
-    if (!redirected) out.push('sports:football (RAPIDAPI_KEY সেট, মক URL-এ ঘোরানো নয়)');
-  }
   if (env.SMS_API_URL && env.SMS_API_KEY) {
     if (!looksMock(env.SMS_API_URL)) out.push('sms (SMS_API_URL মক হোস্ট নয়)');
   }

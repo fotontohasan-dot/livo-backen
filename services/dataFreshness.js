@@ -37,7 +37,7 @@ function assertMatchFresh(row, now) {
   return a;
 }
 
-/** প্রোভাইডার থেকে আসা ডেটা (sportsAPI) — `stale` চিহ্নিত হলে ব্যবহার নিষিদ্ধ। */
+/** প্রোভাইডার থেকে আসা ডেটা — `stale` চিহ্নিত হলে ব্যবহার নিষিদ্ধ। */
 function assertFreshProviderData(data) {
   if (data && data.stale === true) throw new StaleDataError('provider data is stale', { staleSince: data.staleSince || null });
   return data;

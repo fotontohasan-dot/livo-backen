@@ -34,7 +34,7 @@
 <%# ---------------- প্রোফাইল কার্ড ---------------- %>
 <section class="ui-card aud-profile" aria-labelledby="aud-name">
   <div class="aud-profile__id">
-    <span class="ui-avatar ui-avatar--lg" aria-hidden="true"><% if (u.avatar && /^\/|^https:\/\/res\.cloudinary\.com\//.test(u.avatar)) { %><img src="<%= u.avatar %>" alt=""><% } else { %><%= ui.initials(name) %><% } %></span>
+    <span class="ui-avatar ui-avatar--lg" aria-hidden="true"><% if (u.avatar && /^\/(?!\/)/.test(u.avatar)) { %><img src="<%= u.avatar %>" alt=""><% } else { %><%= ui.initials(name) %><% } %></span>
     <div class="u-grow">
       <h1 class="ui-page-head__title" id="aud-name"><%= name %></h1>
       <p class="ui-page-head__sub">@<%= u.username %> · <span class="u-mono">#<%= u.id %></span></p>

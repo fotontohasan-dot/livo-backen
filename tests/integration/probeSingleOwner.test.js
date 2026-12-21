@@ -4,7 +4,7 @@
 const { pool } = require('../../db');
 const { createAutoSuspend, pgStore } = require('../../services/autoSuspend');
 
-const NAME = 'sports:cricapi';
+const NAME = 'sports:cricket-feed';
 const INTERVAL = 400;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const env = { AUTO_SUSPEND_CACHE_TTL_MS: '1', AUTO_SUSPEND_PROBE_INTERVAL_MS: String(INTERVAL) };

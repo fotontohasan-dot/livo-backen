@@ -239,7 +239,7 @@ async function runSportsBetEffects(payload) {
 queue.registerHandler('sports_bet_effects', (payload) => runSportsBetEffects(payload));
 
 // ==================== TICKET ISSUE (PHASE 4) ====================
-// পেমেন্ট সফল হওয়ার পর টিকেট তৈরি, QR জেনারেশন ও Cloudinary আপলোড।
+// পেমেন্ট সফল হওয়ার পর টিকেট তৈরি, QR জেনারেশন ও media store আপলোড।
 // চেকআউট রেসপন্স এর জন্য অপেক্ষা করে না — QR তৈরি ও আপলোড ধীর কাজ।
 //
 // issueTickets() নিজে idempotent: ইতিমধ্যে ইস্যু হওয়া টিকেট আবার তৈরি করে

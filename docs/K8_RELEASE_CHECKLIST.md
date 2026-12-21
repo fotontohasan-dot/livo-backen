@@ -56,7 +56,7 @@ Render Postgres-এর নিজস্ব ব্যাকআপ আছে কি
 
 ## (গ) DB পাসওয়ার্ড রোটেট (Render ড্যাশবোর্ডে)
 
-`SECURITY_INCIDENT.md` (ধাপ ১) ও `docs/ENV_RENDER.md` মিলিয়ে:
+`docs/ENV_RENDER.md` মিলিয়ে:
 1. Render ড্যাশবোর্ডে `livo-postgres`-এর credential রোটেট করুন।
 2. `DATABASE_URL` আপডেট করুন (`livo-web` ও `livo-worker` দুটোতেই; `render.yaml` ডেটাবেস থেকে স্বয়ংক্রিয় নেয়,
    তবু রোটেটের পর দুই সার্ভিসে নতুন মান পৌঁছেছে কিনা দেখুন)।
@@ -65,7 +65,6 @@ Render Postgres-এর নিজস্ব ব্যাকআপ আছে কি
 
 **`SESSION_SECRET` কখনো রোটেট করবেন না।** `utils/secretBox.js` এনক্রিপশন কী না থাকলে `SESSION_SECRET` ধরে; বদলালে
 DB-তে এনক্রিপ্ট করা সিক্রেট (যেমন 2FA) আর খুলবে না। `SETTINGS_ENCRYPTION_KEY`-এও নতুন মান বসাবেন না (`docs/ENV_RENDER.md`)।
-(`SECURITY_INCIDENT.md` ২০২৬-০৮-২৯-এর ঘটনায় এটা রোটেট করার কথা বলেছে; এই ডকের নিয়ম পরবর্তী।
 ঘটনার সেই রোটেট এখন আর করবেন না।)
 
 ---
@@ -76,11 +75,9 @@ DB-তে এনক্রিপ্ট করা সিক্রেট (যেম
 - `SESSION_SECRET`
 - `SETTINGS_ENCRYPTION_KEY` (ঐচ্ছিক; নিয়ম ওপরে)
 - `PUBLIC_APP_URL`, `CANONICAL_HOST`
-- `RAPIDAPI_KEY`, `CRICKET_API_KEY`
 - `CASINO_PROVIDERS`
 - `PROVIDER_<NAME>_API_URL`, `_AGENT_ID`, `_SECRET`, `_IPS`, `_CURRENCY`, `_BDT_RATE`
 - `WALLET_CALLBACK_<WALLET>_SECRET`, `_PUBLIC_KEY`, `_IPS`
-- `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
 - `EMAIL_USER`, `EMAIL_PASS`
 - `SMS_API_URL`, `SMS_API_KEY`
 - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_ADMIN_CHAT_ID`, `TELEGRAM_ADMIN_USER_IDS`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_SETTINGS_KEY`
@@ -115,7 +112,6 @@ DB-তে এনক্রিপ্ট করা সিক্রেট (যেম
 ## (ছ) ক্রিকেট ও ফুটবল আসল API: ঝুঁকি ও সীমা
 
 কোড থেকে (`services/sportsAPI.js`, `services/providers/*`):
-- ক্রিকেট (cricapi) ও ফুটবল (RapidAPI) দুটোর কী `livo-shared`-এ: `CRICKET_API_KEY`, `RAPIDAPI_KEY`।
   কী না থাকলে ক্রিকেট খালি তালিকা দেয়, ফুটবল স্কিপ করে।
 - ক্যাশ: প্রতি প্রসেসে মেমরি-ক্যাশ, **৫ মিনিট** (`CACHE_TTL`)। API ব্যর্থ হলে পুরনো (stale) ক্যাশ বা খালি তালিকা ফেরে।
 - সিঙ্ক ব্যবধান: `MATCH_SYNC_INTERVAL_MINUTES`, ডিফল্ট **১৫**; ৫-এর কম দিলে ১৫-এ ফেরে।
@@ -123,5 +119,4 @@ DB-তে এনক্রিপ্ট করা সিক্রেট (যেম
   ১৫ মিনিটে ৯৬ কল/দিন। আপনার ১০০ কল/দিন সীমার খুব কাছে।
 - **ঝুঁকি:** ব্যবধান ১৫ মিনিটের নিচে (৫–১৪) করলে ক্রিকেটে সীমা ছাড়ায় (৫ মিনিটে ২৮৮ কল/দিন)।
   সিঙ্ক একাধিক প্রসেসে চললে কলও গুণ হয় (ক্যাশ প্রসেসের ভেতরের, শেয়ার্ড নয়)।
-- ফুটবলের দৈনিক সীমা রিপোতে নেই (RapidAPI প্ল্যানের ওপর নির্ভর); প্ল্যানের সীমা ড্যাশবোর্ডে দেখুন।
 - লোড টেস্টে পেইড API যেন না লাগে: staging-এ `ALLOW_PROVIDER_BASE_URL_OVERRIDE=true` ও মক URL (`scripts/loadtest/README.md`)।

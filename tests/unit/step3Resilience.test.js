@@ -150,8 +150,6 @@ describe('3.1 status — কোনো সিক্রেট নয়', () => {
     SMS_API_KEY: 'SMSKEY-super-secret-9f8e7d6c', SMS_API_URL: 'https://sms.example.com/send?token=abcd1234efgh5678',
     EMAIL_PASS: 'EmailPass!Secret#4567', EMAIL_USER: 'mailer@example.com',
     TELEGRAM_BOT_TOKEN: ['123456789', 'FAKE_TEST_TOKEN_NOT_REAL'].join(':'),
-    CLOUDINARY_API_SECRET: 'cloud-secret-zzzzzz-123', CLOUDINARY_API_KEY: '987654321012345', CLOUDINARY_CLOUD_NAME: 'mycloud',
-    RAPIDAPI_KEY: 'rapid-secret-key-abcdef', CRICKET_API_KEY: 'cric-secret-key-uvwxyz'
   };
   const saved = {};
   beforeAll(() => { for (const [k, v] of Object.entries(SECRETS)) { saved[k] = process.env[k]; process.env[k] = v; } });
@@ -172,7 +170,7 @@ describe('3.1 status — কোনো সিক্রেট নয়', () => {
     const flags = computeEnvFlags();
     expect(Object.values(flags).every((v) => typeof v === 'boolean')).toBe(true);
     expect(JSON.stringify(flags)).not.toMatch(/secret|SMSKEY|Pass!/i);
-    expect(flags.sms).toBe(true); expect(flags['sports:cricapi']).toBe(true);
+    expect(flags.sms).toBe(true);
   });
 
   test('DB-তে রেকর্ড → রিপোর্ট JSON ও রেন্ডার করা HTML-এ কোনো সিক্রেট নেই', async () => {
@@ -189,7 +187,7 @@ describe('3.1 status — কোনো সিক্রেট নয়', () => {
     const stored = JSON.stringify((await pool.query('SELECT * FROM integration_status')).rows);
     for (const blob of [json, stored]) {
       for (const [k, v] of Object.entries(SECRETS)) {
-        if (['EMAIL_USER', 'CLOUDINARY_CLOUD_NAME'].includes(k)) continue; // ঠিকানা/নাম গোপন সিক্রেট নয়
+        if (['EMAIL_USER'].includes(k)) continue; // ঠিকানা/নাম গোপন সিক্রেট নয়
         expect({ k, leaked: blob.includes(v) }).toEqual({ k, leaked: false });
       }
     }
@@ -199,7 +197,7 @@ describe('3.1 status — কোনো সিক্রেট নয়', () => {
 
     const html = await ejs.renderFile(path.join(ROOT, 'views/admin/integrations.ejs'), { adminUi: require('../../utils/adminUi'), report, t: (k) => k, layout: false, cspNonce: 'n', jsonScriptSafe: (v) => JSON.stringify(v === undefined ? null : v), csrfToken: 'c', user: { id: 1, username: 'a', role: 'admin' }, currentUser: { id: 1, username: 'a', role: 'admin' }, lang: 'en', locale: 'en', assetVersion: 'x', permissions: [], req: { path: '/admin/integrations' }, flash: {}, success: [], error: [], messages: {} }, { async: false }).catch((e) => { throw e; });
     for (const [k, v] of Object.entries(SECRETS)) {
-      if (['EMAIL_USER', 'CLOUDINARY_CLOUD_NAME'].includes(k)) continue;
+      if (['EMAIL_USER'].includes(k)) continue;
       expect({ k, leaked: html.includes(v) }).toEqual({ k, leaked: false });
     }
   });
