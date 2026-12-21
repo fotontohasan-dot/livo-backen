@@ -1,0 +1,4 @@
+#!/bin/sh
+# Block commits containing credentials. Enable once with:
+#   git config core.hooksPath .githooks
+node scripts/scanSecrets.js || exit 1

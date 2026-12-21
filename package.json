@@ -26,7 +26,8 @@
     "loadtest:ws": "node scripts/loadtest/ws.js",
     "loadtest:http": "node scripts/loadtest/http.js",
     "loadtest:drill": "node scripts/loadtest/drills.js",
-    "loadtest:pgstat": "node scripts/loadtest/pgStatReport.js"
+    "loadtest:pgstat": "node scripts/loadtest/pgStatReport.js",
+    "hooks:install": "git config core.hooksPath .githooks"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

@@ -31,6 +31,20 @@ const PATTERNS = [
   { name: 'Private key block',     re: /-----BEGIN (RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----/g },
   { name: 'JWT',                   re: /eyJ[A-Za-z0-9_\-]{20,}\.eyJ[A-Za-z0-9_\-]{20,}\./g },
   { name: 'DB URL with password',  re: /postgres(?:ql)?:\/\/[^\s:/@]+:[^\s@'"]{4,}@[^\s'"]+/g },
+  { name: 'Redis/MySQL/Mongo URL with password', re: /(?:redis|mysql|mongodb(?:\+srv)?):\/\/[^\s:/@]+:[^\s@'"]{4,}@[^\s'"]+/g },
+  { name: 'Brevo key',             re: /xkeysib-[A-Za-z0-9\-]{20,}/g },
+  { name: 'Render API key',        re: /rnd_[A-Za-z0-9]{20,}/g },
+  { name: 'Google client secret',  re: /GOCSPX-[A-Za-z0-9_\-]{20,}/g },
+  { name: 'OpenAI project key',    re: /sk-proj-[A-Za-z0-9_\-]{20,}/g },
+  // Generic assignment: NAME_SECRET / NAME_KEY / NAME_TOKEN / PASSWORD = 'literal'
+  // (env-style NAME=value too). Value must look like a real credential:
+  // >=16 chars, no spaces, not a placeholder (SAFE_MARKERS / isSafeValue).
+  { name: 'Generic secret assignment',
+    re: /\b[A-Z][A-Z0-9_]*(?:_SECRET|_KEY|_TOKEN|_PASSWORD|PASSWORD)\b\s*[:=]\s*['"]([^'"\s]{16,})['"]/g,
+    group: 1 },
+  { name: 'Generic secret env assignment',
+    re: /^[ \t]*[A-Z][A-Z0-9_]*(?:_SECRET|_KEY|_TOKEN|_PASSWORD|PASSWORD)[ \t]*=[ \t]*([^\s'"]{16,})[ \t]*$/gm,
+    group: 1 },
 ];
 
 // পরিচিত নিরাপদ মান — placeholder, test fixture, local dev
@@ -49,6 +63,17 @@ const SKIP_DIRS = new Set([
 
 const isSafe = (value) => SAFE_MARKERS.some((m) => value.includes(m));
 
+function isSafeValue(value) {
+  if (!value || isSafe(value)) return true;
+  const v = value.toLowerCase();
+  if (/test|example|dummy|fake|sample|placeholder|localhost|redacted|replace|insert|xxxx|\.\.\./.test(v)) return true;
+  if (/^(.)\1+$/.test(value)) return true;               // aaaaaaaa...
+  if (value.includes('${') || value.startsWith('<')) return true;
+  if (/^[a-z]+$/.test(value) || /^[0-9]+$/.test(value)) return true; // plain word/number, not a credential shape
+  if (/^[a-z0-9]+(?:[-_:][a-z0-9]+)+$/.test(value)) return true; // cache/theme/storage key names, not credentials
+  return false;
+}
+
 function walk(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (SKIP_DIRS.has(entry.name)) continue;
@@ -60,12 +85,17 @@ function walk(dir, out = []) {
 }
 
 function scanText(text, label, findings) {
-  for (const { name, re } of PATTERNS) {
+  for (const { name, re, group } of PATTERNS) {
     re.lastIndex = 0;
     let m;
     while ((m = re.exec(text)) !== null) {
-      if (isSafe(m[0])) continue;
-      findings.push({ kind: name, where: label });
+      const value = group ? m[group] : m[0];
+      if (group && (label.startsWith('tests/') || /CACHE_KEY|THEME_KEY|STORAGE_KEY|UNUSABLE_PASSWORD/.test(m[0]))) continue;
+      // *_KEY in code is often a storage/cache key name; only flag long values.
+      if (group && /_KEY\b/.test(m[0]) && value.length < 24) continue;
+      if (group ? isSafeValue(value) : isSafe(m[0])) continue;
+      const line = text.slice(0, m.index).split('\n').length;
+      findings.push({ kind: name, where: `${label}:${line}` });
     }
   }
 }
