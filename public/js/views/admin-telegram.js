@@ -39,7 +39,7 @@ async function sendTest(category) {
       body: JSON.stringify({ category: category })
     });
     const data = await res.json();
-    tgResult((data.success ? '<i class="fas fa-check-circle"></i> ' + data.message : '<i class="fas fa-circle-exclamation"></i> ' + (data.error || T('ajs_send_failed'))), !!data.success);
+    tgResult((data.success ? '<i class="fas fa-check-circle"></i> ' + escHtml(data.message) : '<i class="fas fa-circle-exclamation"></i> ' + escHtml(data.error || T('ajs_send_failed'))), !!data.success);
   } catch (e) {
     tgResult('<i class="fas fa-circle-exclamation"></i> ' + T('ajs_request_failed') + ': ' + escHtml(e.message), false);
   }

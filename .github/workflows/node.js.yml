@@ -2,9 +2,9 @@ name: Node.js CI
 
 on:
   push:
-    branches: [ "main", "staging" ]
+    branches: [ "main", "staging", "security-fix" ]
   pull_request:
-    branches: [ "main", "staging" ]
+    branches: [ "main", "staging", "security-fix" ]
 
 # PHASE 11: আগে কোনো permissions block ছিল না, ফলে GITHUB_TOKEN repository-র
 # default permission (প্রায়ই read/write) পেত। এই workflow শুধু কোড checkout

@@ -53,3 +53,10 @@ dump.rdb
 
 # Step 4: লোড টেস্টের ফলাফল ফাইল — রিপোতে কমিট হবে না
 scripts/loadtest/results/
+
+id_rsa
+id_ed25519
+secrets.json
+service-account.json
+*.pfx
+.npmrc
