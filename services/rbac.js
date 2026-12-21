@@ -76,9 +76,15 @@ async function getRoleByKey(key) {
 }
 
 async function getUserPermissions(userId) {
-  const r = await pool.query('SELECT role, role_key FROM users WHERE id = $1', [userId]);
+  const r = await pool.query('SELECT role, role_key, is_banned, deleted_at FROM users WHERE id = $1', [userId]);
   const row = r.rows[0];
   if (!row) return { isSuperAdmin: false, permissions: {} };
+  // A retained role_key must never grant permissions on its own: demoted,
+  // banned or deleted accounts lose every RBAC permission immediately,
+  // regardless of what the session or role_key still says.
+  if (row.role !== 'admin' || row.is_banned || row.deleted_at) {
+    return { isSuperAdmin: false, permissions: {} };
+  }
 
   // role_key সেট না থাকা admin = super_admin-সমতুল্য (backward compatible ডিফল্ট)
   if (!row.role_key) return { isSuperAdmin: row.role === 'admin', permissions: {} };
@@ -121,7 +127,7 @@ function requirePermission(permKey) {
         } catch (e) { console.error('UNAUTHORIZED_ACCESS log error:', e.message); }
       })();
 
-      if (req.path.includes('/api/')) {
+      if (req.path.includes('/api/') || (req.originalUrl || '').startsWith('/payment/admin/')) {
         return res.status(403).json({ success: false, error: tr(req, 'rbac_permission_denied') });
       }
       req.flash && req.flash('error', tr(req, 'rbac_permission_denied_x'));

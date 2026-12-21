@@ -219,6 +219,12 @@ const isAdminOrNotFound = makeIsAdmin((req, res) =>
   res.status(404).json({ success: false, error: 'Not found' })
 );
 
+// Payment admin routes: deny is always 403 (JSON), never a redirect, so a
+// demoted/banned/non-admin session cannot be mistaken for a login bounce.
+const isAdminForbidden = makeIsAdmin((req, res) =>
+  res.status(403).json({ success: false, error: tr(req, 'auth_admin_required') })
+);
+
 const requireAuth = isAuth;
 const requireAdmin = isAdmin;
 
@@ -280,4 +286,4 @@ const requireApprovedKyc = async (req, res, next) => {
   }
 };
 
-module.exports = { isAuth, isAdmin, isAdminOrNotFound, requireAuth, requireAdmin, requireVerifiedEmail, requireApprovedKyc };
+module.exports = { isAuth, isAdmin, isAdminForbidden, isAdminOrNotFound, requireAuth, requireAdmin, requireVerifiedEmail, requireApprovedKyc };

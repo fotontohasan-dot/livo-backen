@@ -1608,8 +1608,13 @@ router.post('/settings/admins/:id/demote', rbac.requireSuperAdmin(), ...settings
     if (parseInt(id) === req.session.user.id) {
       return res.redirect('/admin/settings');
     }
-    await pool.query("UPDATE users SET role = 'user' WHERE id = $1", [id]);
+    await pool.query("UPDATE users SET role = 'user', role_key = NULL WHERE id = $1", [id]);
     invalidateSocketAuth(id);
+    // Demotion must end existing sessions, not just future logins: revoke
+    // device sessions, stored express sessions and refresh tokens.
+    try {
+      await require('../services/deviceTracking').revokeAllOtherSessions(id, '', 'ADMIN');
+    } catch (e) { console.error('demote session revoke error:', e.message); }
     await logAdminAction(req.session.user.id, req.session.user.username, 'ADMIN_DEMOTE', `অ্যাডমিন আইডি #${id} থেকে অ্যাডমিন অ্যাক্সেস সরানো হয়েছে`, req.ip);
     alertSecurityEvent(req, { icon: '⬇️', title: 'একজন অ্যাডমিনের অ্যাক্সেস সরানো হয়েছে', fields: [['সরানো অ্যাডমিন', `user_id: ${parseInt(id, 10)}`]] });
     logAuditEvent({

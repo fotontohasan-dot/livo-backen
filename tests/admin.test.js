@@ -654,7 +654,7 @@ describe('Admin Panel', () => {
       const role = await rbac.createRole({ name: `NoApprove-${uniqueUsername()}`, permissions: {} });
       await rbac.assignUserRole(adminId, role.key);
       const res = await agent.post('/payment/admin/payments/bulk-approve').set('X-CSRF-Token', token).send({ ids: [depositId] });
-      expect(res.status).toBe(302);
+      expect(res.status).toBe(403);
       const check = await pool.query('SELECT status FROM payment_requests WHERE id=$1', [depositId]);
       expect(check.rows[0].status).toBe('pending');
     });

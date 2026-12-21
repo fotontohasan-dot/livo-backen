@@ -19,7 +19,7 @@ const withdrawalWindowSvc = require('../services/withdrawalWindow');
 const { requireWithdrawalWindow, attachWithdrawalWindow } = require('../middleware/withdrawalWindow');
 const { requireAdmin2FA } = require('../middleware/requireAdmin2FA');
 
-const { isAuth, requireVerifiedEmail, requireApprovedKyc } = require('../middleware/auth');
+const { isAuth, isAdminForbidden, requireVerifiedEmail, requireApprovedKyc } = require('../middleware/auth');
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const { getBaseUrl } = require('../utils/publicUrl');
@@ -40,24 +40,6 @@ const paymentLimiter = rateLimit({
   store: new RedisRateLimitStore('rl:payment:')
 });
 
-async function requireAdmin(req, res, next) {
-  if (!req.session.user) return res.redirect('/');
-  if (req.session.user.role === 'admin') return next();
-  // সেশন তৈরির পর কাউকে সরাসরি DB-তে admin করা হলে (যেমন টেস্টের
-  // register→UPDATE role প্যাটার্ন, বা ম্যানুয়াল প্রমোশনের পরপরই যদি
-  // ওই ইউজার রি-লগইন না করে থাকেন) — সেশনে cached পুরনো role থেকে যায়,
-  // ফলে আসল admin-ও ব্লক হয়ে যেতেন। এখানে একবার DB থেকে ঝালিয়ে দেখা হয়,
-  // শুধু তখনই যখন সেশন ইতিমধ্যে 'admin' বলছে না (তাই সাধারণ পথে এক্সট্রা
-  // কোয়েরি লাগে না)।
-  try {
-    const row = await pool.query('SELECT role FROM users WHERE id=$1', [req.session.user.id]);
-    if (row.rows[0] && row.rows[0].role === 'admin') {
-      req.session.user.role = 'admin';
-      return next();
-    }
-  } catch (e) { /* নিচের fail-closed redirect-এ যাবে */ }
-  return res.redirect('/');
-}
 
 function parseAmount(raw) {
   const n = Number(raw);
@@ -373,7 +355,7 @@ function alertPaymentMethodChange(req, action, before, after) {
 }
 const pm2FA = (action) => requireAdmin2FA({ action, redirectTo: PM_ADMIN_PATH });
 
-router.get('/admin/payment-methods', rbac.requirePermission('payment_methods_manage'), async (req, res) => {
+router.get('/admin/payment-methods', isAdminForbidden, rbac.requirePermission('payment_methods_manage'), async (req, res) => {
   try {
     const { method, status } = req.query;
     const methods = await paymentMethods.listForAdmin({ method, status });
@@ -396,7 +378,7 @@ router.get('/admin/payment-methods', rbac.requirePermission('payment_methods_man
   }
 });
 
-router.post('/admin/payment-methods', rbac.requirePermission('payment_methods_manage'), ...pm2FA('PAYMENT_METHOD_CREATE'), async (req, res) => {
+router.post('/admin/payment-methods', isAdminForbidden, rbac.requirePermission('payment_methods_manage'), ...pm2FA('PAYMENT_METHOD_CREATE'), async (req, res) => {
   try {
     // allowlist — req.body সরাসরি পাস করা হয় না, তাই created_by/deleted_at/id
     // ইত্যাদি ক্লায়েন্ট mass-assign করতে পারে না।
@@ -416,7 +398,7 @@ router.post('/admin/payment-methods', rbac.requirePermission('payment_methods_ma
   res.redirect('/payment/admin/payment-methods');
 });
 
-router.post('/admin/payment-methods/:id/update', rbac.requirePermission('payment_methods_manage'), ...pm2FA('PAYMENT_METHOD_UPDATE'), async (req, res) => {
+router.post('/admin/payment-methods/:id/update', isAdminForbidden, rbac.requirePermission('payment_methods_manage'), ...pm2FA('PAYMENT_METHOD_UPDATE'), async (req, res) => {
   try {
     const { before, after } = await paymentMethods.update(req.params.id, {
       method: req.body.method,
@@ -436,7 +418,7 @@ router.post('/admin/payment-methods/:id/update', rbac.requirePermission('payment
   res.redirect('/payment/admin/payment-methods');
 });
 
-router.post('/admin/payment-methods/:id/status', rbac.requirePermission('payment_methods_manage'), ...pm2FA('PAYMENT_METHOD_STATUS'), async (req, res) => {
+router.post('/admin/payment-methods/:id/status', isAdminForbidden, rbac.requirePermission('payment_methods_manage'), ...pm2FA('PAYMENT_METHOD_STATUS'), async (req, res) => {
   try {
     const { before, after } = await paymentMethods.setStatus(req.params.id, req.body.status, req.session.user.id);
     if (after) {
@@ -449,7 +431,7 @@ router.post('/admin/payment-methods/:id/status', rbac.requirePermission('payment
   res.redirect('/payment/admin/payment-methods');
 });
 
-router.post('/admin/payment-methods/:id/delete', rbac.requirePermission('payment_methods_manage'), ...pm2FA('PAYMENT_METHOD_DELETE'), async (req, res) => {
+router.post('/admin/payment-methods/:id/delete', isAdminForbidden, rbac.requirePermission('payment_methods_manage'), ...pm2FA('PAYMENT_METHOD_DELETE'), async (req, res) => {
   try {
     const removed = await paymentMethods.remove(req.params.id, req.session.user.id);
     await auditPaymentMethodEvent(req, 'PAYMENT_METHOD_DELETED', removed);
@@ -463,7 +445,7 @@ router.post('/admin/payment-methods/:id/delete', rbac.requirePermission('payment
 
 // ইউজার ওয়ালেট হাব — views/payment/wallet.ejs আগে থেকেই ছিল, কিন্তু কোনো
 // রুট সেটা রেন্ডার করত না (/payment/wallet 404 করত)।
-router.get('/admin/withdrawal-window', rbac.requirePermission('withdrawal_window_manage'), async (req, res) => {
+router.get('/admin/withdrawal-window', isAdminForbidden, rbac.requirePermission('withdrawal_window_manage'), async (req, res) => {
   try {
     const config = await withdrawalWindowSvc.readConfig();
     const state = await withdrawalWindowSvc.getState();
@@ -474,7 +456,7 @@ router.get('/admin/withdrawal-window', rbac.requirePermission('withdrawal_window
   }
 });
 
-router.post('/admin/withdrawal-window', rbac.requirePermission('withdrawal_window_manage'), async (req, res) => {
+router.post('/admin/withdrawal-window', isAdminForbidden, rbac.requirePermission('withdrawal_window_manage'), async (req, res) => {
   const result = await withdrawalWindowSvc.saveConfig(req.body);
   if (!result.ok) {
     req.flash('error', result.error || req.t('common_save_failed'));
@@ -875,7 +857,7 @@ function resolveDepositDateRange(query) {
 // ['bkash','nagad','rocket'] হার্ডকোড ছিল (ট্যাব, টোটাল কোয়েরি, ফলব্যাক),
 // VALID_METHODS-এ থাকা upay/bank/crypto কোথাও ধরা পড়ত না — সবসময় HTTP 200
 // আসায় লুকিয়ে থাকত। এখন VALID_METHODS-ই একমাত্র সত্যের উৎস।
-router.get('/admin/deposits', rbac.requirePermission('payments_view'), async (req, res) => {
+router.get('/admin/deposits', isAdminForbidden, rbac.requirePermission('payments_view'), async (req, res) => {
   const methods = VALID_METHODS.map((key) => ({ key, ...(DEPOSIT_METHOD_META[key] || { icon: 'fa-coins', label: key }) }));
   const rawMethod = String(req.query.method || '');
   const method = VALID_METHODS.includes(rawMethod) ? rawMethod : 'bkash';
@@ -935,7 +917,7 @@ router.get('/admin/deposits', rbac.requirePermission('payments_view'), async (re
 // অপেক্ষমাণ অনুরোধ। শুধু পড়া — টাকার কোনো হিসাব বদলায় না। ড্যাশবোর্ডের "আজকের
 // ডিপোজিট"-এর মতোই created_at-এর ব্যবসায়িক দিন ধরে গোনা হয়।
 const SUMMARY_MAX_DAYS = 366;
-router.get('/admin/summary', rbac.requirePermission('reports_view'), async (req, res) => {
+router.get('/admin/summary', isAdminForbidden, rbac.requirePermission('reports_view'), async (req, res) => {
   const quick = ['today', '7d', '30d', '90d'].includes(req.query.quick) ? req.query.quick : null;
   let from = businessTime.normalizeDay(req.query.from);
   let to = businessTime.normalizeDay(req.query.to);
@@ -987,7 +969,7 @@ const PAYMENT_LIST_COLS = `pr.id, pr.user_id, pr.type, pr.method, pr.amount, pr.
   pr.status, pr.created_at, u.username, u.avatar`;
 function paymentTab(req) { return req.query.tab === 'withdraw' ? 'withdraw' : 'deposit'; }
 
-router.get('/admin/payments', rbac.requirePermission('payments_view'), async (req, res) => {
+router.get('/admin/payments', isAdminForbidden, rbac.requirePermission('payments_view'), async (req, res) => {
   const tab = paymentTab(req);
   try {
     // আনবাউন্ডেড কোয়েরি ছিল — এখন সাম্প্রতিক ২,০০০টায় সীমাবদ্ধ (মেমরি/লেটেন্সি নিরাপত্তা)।
@@ -1134,7 +1116,7 @@ async function rejectPaymentRequestById(id) {
   }
 }
 
-router.post('/admin/approve/:id', requireAdmin, async (req, res) => {
+router.post('/admin/approve/:id', isAdminForbidden, rbac.requirePermission('payments_approve'), async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (!Number.isInteger(id) || id <= 0) {
     req.flash('error', req.t('payment_invalid_request_id'));
@@ -1159,7 +1141,7 @@ router.post('/admin/approve/:id', requireAdmin, async (req, res) => {
   res.redirect('/payment/admin/payments?tab=' + (result.request.type === 'withdraw' ? 'withdraw' : 'deposit'));
 });
 
-router.post('/admin/reject/:id', requireAdmin, async (req, res) => {
+router.post('/admin/reject/:id', isAdminForbidden, rbac.requirePermission('payments_reject'), async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (!Number.isInteger(id) || id <= 0) {
     req.flash('error', req.t('payment_invalid_request_id'));
@@ -1210,7 +1192,7 @@ async function logBulkPaymentAction(req, actionType, label, succeeded, failed, i
   }
 }
 
-router.post('/admin/payments/bulk-approve', rbac.requirePermission('payments_approve'), async (req, res) => {
+router.post('/admin/payments/bulk-approve', isAdminForbidden, rbac.requirePermission('payments_approve'), async (req, res) => {
   const cleanIds = parseBulkIds(req.body);
   if (cleanIds.length === 0) {
     return res.status(400).json({ success: false, error: req.t('payment_no_ids_selected') });
@@ -1226,7 +1208,7 @@ router.post('/admin/payments/bulk-approve', rbac.requirePermission('payments_app
   res.json({ success: true, total: cleanIds.length, succeeded, failed, results });
 });
 
-router.post('/admin/payments/bulk-reject', rbac.requirePermission('payments_reject'), async (req, res) => {
+router.post('/admin/payments/bulk-reject', isAdminForbidden, rbac.requirePermission('payments_reject'), async (req, res) => {
   const cleanIds = parseBulkIds(req.body);
   if (cleanIds.length === 0) {
     return res.status(400).json({ success: false, error: req.t('payment_no_ids_selected') });
