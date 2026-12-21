@@ -28,7 +28,7 @@ const OPTIONAL_GROUPS = {
 function maskSecret(value) {
   if (!value) return '(not set)';
   if (value.length <= 8) return '***';
-  return value.slice(0, 4) + '...' + value.slice(-2);
+  return value.slice(0, 3) + '...' + value.slice(-4);
 }
 
 /** DATABASE_URL-এর ফরম্যাট বৈধ কিনা (postgres:// বা postgresql://) যাচাই করে,
@@ -43,7 +43,7 @@ function validateDatabaseUrl(url) {
 
 function validateSessionSecret(secret) {
   if (!secret) return { valid: false, reason: 'সেট করা নেই' };
-  if (secret.length < 32) return { valid: false, reason: 'অন্তত ৩২ ক্যারেক্টার লম্বা হওয়া উচিত (বর্তমানে দুর্বল)' };
+  if (secret.length < 64) return { valid: false, reason: 'অন্তত ৬৪ ক্যারেক্টার লম্বা হতে হবে (openssl rand -hex 32)' };
   return { valid: true };
 }
 
@@ -97,6 +97,21 @@ function validateEnv() {
     const secretCheck = validateSessionSecret(process.env.SESSION_SECRET);
     if (process.env.SESSION_SECRET && !secretCheck.valid) {
       warnings.push(`SESSION_SECRET দুর্বল — ${secretCheck.reason} (ডেভেলপমেন্টে সতর্কতা মাত্র)`);
+    }
+  }
+
+  // ---- Encryption keys ----
+  // SETTINGS_ENCRYPTION_KEY unset is a warning, not a boot failure: stored
+  // provider keys may still be encrypted under the SESSION_SECRET fallback,
+  // so forcing a new key at boot could make them undecryptable. A dedicated
+  // key is introduced only through the approved re-encryption migration.
+  if (isProd && !process.env.SETTINGS_ENCRYPTION_KEY) {
+    warnings.push('SETTINGS_ENCRYPTION_KEY সেট করা নেই — provider key SESSION_SECRET fallback দিয়ে encrypt হচ্ছে; SESSION_SECRET বদলালে saved key decrypt নাও হতে পারে');
+  }
+  for (const key of ['SETTINGS_ENCRYPTION_KEY', 'BACKUP_ENCRYPTION_KEY', 'TELEGRAM_SETTINGS_KEY']) {
+    const v = process.env[key];
+    if (v && v.length < 32) {
+      (isProd ? errors : warnings).push(`${key} দুর্বল — অন্তত ৩২ ক্যারেক্টার লম্বা হতে হবে (openssl rand -hex 32)`);
     }
   }
 

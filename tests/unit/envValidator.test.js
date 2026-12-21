@@ -31,3 +31,40 @@ describe('envValidator — Google OAuth আংশিক কনফিগারে
     expect(warnings.some(w => w.includes('Google OAuth'))).toBe(false);
   });
 });
+
+describe('envValidator — SESSION_SECRET fail-fast (64+)', () => {
+  const ORIGINAL_ENV = { ...process.env };
+  afterEach(() => { process.env = { ...ORIGINAL_ENV }; });
+
+  test('production: missing SESSION_SECRET is an error', () => {
+    process.env.NODE_ENV = 'production';
+    delete process.env.SESSION_SECRET;
+    const { ok, errors } = validateEnv();
+    expect(ok).toBe(false);
+    expect(errors.some(e => e.includes('SESSION_SECRET'))).toBe(true);
+  });
+
+  test('production: 63-char SESSION_SECRET is an error, 64-char passes', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.SESSION_SECRET = 'a'.repeat(63);
+    expect(validateEnv().errors.some(e => e.includes('SESSION_SECRET'))).toBe(true);
+    process.env.SESSION_SECRET = 'a'.repeat(64);
+    expect(validateEnv().errors.some(e => e.includes('SESSION_SECRET'))).toBe(false);
+  });
+
+  test('production: unset SETTINGS_ENCRYPTION_KEY warns but does not fail', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.SESSION_SECRET = 'a'.repeat(64);
+    delete process.env.SETTINGS_ENCRYPTION_KEY;
+    const { errors, warnings } = validateEnv();
+    expect(errors.some(e => e.includes('SETTINGS_ENCRYPTION_KEY'))).toBe(false);
+    expect(warnings.some(w => w.includes('SETTINGS_ENCRYPTION_KEY'))).toBe(true);
+  });
+
+  test('production: weak SETTINGS_ENCRYPTION_KEY is an error', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.SESSION_SECRET = 'a'.repeat(64);
+    process.env.SETTINGS_ENCRYPTION_KEY = 'short';
+    expect(validateEnv().errors.some(e => e.includes('SETTINGS_ENCRYPTION_KEY'))).toBe(true);
+  });
+});

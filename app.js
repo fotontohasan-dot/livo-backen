@@ -85,12 +85,12 @@ if (CANONICAL_HOST) {
 // শুরু করত — কোনো এরর ছাড়াই। তাই এখানে defense-in-depth হিসেবে সরাসরি hard-fail করা হচ্ছে;
 // শুধু ডেভেলপমেন্টেই সুবিধার জন্য এলোমেলো (in-memory-only, প্রতি রিস্টার্টে বদলানো) secret চলে।
 let SESSION_SECRET = process.env.SESSION_SECRET;
-if (!SESSION_SECRET) {
+if (!SESSION_SECRET || SESSION_SECRET.length < 64) {
   if (process.env.NODE_ENV === 'production') {
-    console.error('❌ SESSION_SECRET প্রোডাকশনে সেট করা আবশ্যক — সার্ভার বুট বন্ধ করা হচ্ছে।');
+    console.error('❌ SESSION_SECRET প্রোডাকশনে অন্তত ৬৪ ক্যারেক্টারের হতে হবে — সার্ভার বুট বন্ধ করা হচ্ছে।');
     process.exit(1);
   }
-  SESSION_SECRET = require('crypto').randomBytes(32).toString('hex');
+  if (!SESSION_SECRET) SESSION_SECRET = require('crypto').randomBytes(32).toString('hex');
   console.warn('⚠️ SESSION_SECRET সেট করা নেই — শুধুমাত্র ডেভেলপমেন্টের জন্য সাময়িক র‍্যান্ডম সিক্রেট ব্যবহার হচ্ছে (প্রতি রিস্টার্টে বদলাবে, সব সেশন invalid হয়ে যাবে)। প্রোডাকশনে এটা চলবে না।');
 }
 
