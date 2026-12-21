@@ -25,11 +25,8 @@
 // কাজ শেষ হলে এই ফাইলটা ডিলিট করে দাও এবং Render থেকে NEW_ADMIN_EMAIL/NEW_ADMIN_PASSWORD
 // environment variable দুটোও মুছে ফেলো (পাসওয়ার্ড প্লেইনটেক্সটে থাকে বলে)।
 
-const NEW_ADMIN_EMAIL_FALLBACK = 'তোমার-নতুন-ইমেইল@example.com';   // <-- উপায় ২ ব্যবহার করলে এখানে বসাও
-const NEW_ADMIN_PASSWORD_FALLBACK = 'তোমার-নতুন-শক্তিশালী-পাসওয়ার্ড'; // <-- উপায় ২ ব্যবহার করলে এখানে বসাও
-
-const NEW_ADMIN_EMAIL = process.env.NEW_ADMIN_EMAIL || NEW_ADMIN_EMAIL_FALLBACK;
-const NEW_ADMIN_PASSWORD = process.env.NEW_ADMIN_PASSWORD || NEW_ADMIN_PASSWORD_FALLBACK;
+const NEW_ADMIN_EMAIL = process.env.NEW_ADMIN_EMAIL || '';
+const NEW_ADMIN_PASSWORD = process.env.NEW_ADMIN_PASSWORD || '';
 
 const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
@@ -38,12 +35,12 @@ if (!process.env.DATABASE_URL) {
   console.error('❌ DATABASE_URL সেট করা নেই। প্রোডাকশনের DATABASE_URL দিয়ে চালাও।');
   process.exit(1);
 }
-if (NEW_ADMIN_EMAIL.includes('example.com') || NEW_ADMIN_PASSWORD.includes('তোমার')) {
+if (!NEW_ADMIN_EMAIL || NEW_ADMIN_EMAIL.includes('example.com') || NEW_ADMIN_PASSWORD.length < 10) {
   console.error('❌ ইমেইল/পাসওয়ার্ড সেট করা হয়নি। হয় Render-এ NEW_ADMIN_EMAIL/NEW_ADMIN_PASSWORD এনভায়রনমেন্ট ভ্যারিয়েবল সেট করো, অথবা এই ফাইলের উপরে সরাসরি বসাও — তারপর node reset-admin.js চালাও।');
   process.exit(1);
 }
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: true } });
 
 (async () => {
   const client = await pool.connect();
@@ -69,7 +66,7 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejec
       );
       console.log(`✅ বিদ্যমান ইউজার #${existing.rows[0].id}-কে admin বানানো হলো, পাসওয়ার্ড আপডেট হলো: ${NEW_ADMIN_EMAIL}`);
     } else {
-      const username = 'admin_' + Math.random().toString(36).slice(2, 8);
+      const username = 'admin_' + require('crypto').randomBytes(6).toString('hex');
       const created = await client.query(
         `INSERT INTO users (username, email, password, role, coins, referral_code, email_verified)
          VALUES ($1, $2, $3, 'admin', 0, $4, true) RETURNING id`,

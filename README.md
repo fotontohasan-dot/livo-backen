@@ -183,7 +183,7 @@ docker compose -f docker-compose.yml up -d --build
 
 > ⚠️ **প্রোডাকশনে `-f docker-compose.yml` লেখাটা বাধ্যতামূলক।**
 >
-> এই রিপোতে `docker-compose.override.yml` ফাইলটা কমিট করা আছে (লোকাল ডেভেলপমেন্টের
+> এই রিপোতে `docker-compose.dev.yml` ফাইলটা কমিট করা আছে (লোকাল ডেভেলপমেন্টের
 > সুবিধার জন্য), আর Docker Compose কনভেনশন অনুযায়ী **override ফাইলটা `docker compose`
 > কমান্ডে নিজে থেকেই যুক্ত হয়ে যায়**। অর্থাৎ শুধু `docker compose up -d --build` লিখলে
 > যা হবে:

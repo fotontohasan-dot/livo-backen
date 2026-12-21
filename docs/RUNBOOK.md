@@ -17,7 +17,7 @@ cp .env.example .env      # তারপর .env-এ আসল মান বস�
 docker compose -f docker-compose.yml up -d --build
 ```
 
-> ⚠️ `-f docker-compose.yml` বাদ দিলে `docker-compose.override.yml` স্বয়ংক্রিয়ভাবে যুক্ত
+> ⚠️ `-f docker-compose.yml` বাদ দিলে `docker-compose.dev.yml` স্বয়ংক্রিয়ভাবে যুক্ত
 > হয়ে অ্যাপ **development** মোডে, nodemon-এ এবং দুর্বল ডেভ-ডিফল্ট পাসওয়ার্ড নিয়ে উঠবে।
 > প্রোডাকশনে `-f` বাধ্যতামূলক।
 

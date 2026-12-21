@@ -661,7 +661,7 @@ router.get('/api/notification-counts', async (req, res) => {
 // ==================== টপবার: নোটিফিকেশনের ঘণ্টা (শেষ ২০টা ঘটনা) ====================
 // নতুন ডিপোজিট, উত্তোলন আর প্রোভাইডারের সমস্যা। যে অংশ দেখার permission নেই সেটা
 // আনাই হয় না — শুধু লুকানো নয়।
-router.get('/api/notification-feed', async (req, res) => {
+router.get('/api/notification-feed', rbac.requirePermission('dashboard_view'), async (req, res) => {
   try {
     const { isSuperAdmin, permissions } = await rbac.getUserPermissions(req.session.user.id);
     const can = (k) => isSuperAdmin || (permissions && permissions[k] === true);
@@ -678,7 +678,7 @@ router.get('/api/notification-feed', async (req, res) => {
 
 // ==================== কমান্ড প্যালেট: TrxID দিয়ে লেনদেন খোঁজা ====================
 // শুধু পড়া; পেমেন্ট দেখার (payments_view) বা রিপোর্টের (reports_view) অনুমতি লাগে।
-router.get('/api/palette/transactions', async (req, res) => {
+router.get('/api/palette/transactions', rbac.requirePermission('payments_view'), async (req, res) => {
   try {
     const { isSuperAdmin, permissions } = await rbac.getUserPermissions(req.session.user.id);
     if (!isSuperAdmin && !(permissions && (permissions.payments_view || permissions.reports_view))) {
@@ -705,7 +705,7 @@ router.get('/api/palette/transactions', async (req, res) => {
 
 // ==================== টপবার: সিস্টেম স্ট্যাটাসের বিন্দু ====================
 // সবুজ / হলুদ / লাল। ৩০ সেকেন্ড ক্যাশ। বিস্তারিত দেখতে বিন্দু চাপলে সিস্টেম স্বাস্থ্য পেজ।
-router.get('/api/system-status', async (req, res) => {
+router.get('/api/system-status', rbac.requirePermission('system_diagnostics_view'), async (req, res) => {
   try {
     res.json(Object.assign({ success: true }, await adminStatus.systemStatus()));
   } catch (err) {
@@ -1651,7 +1651,7 @@ router.post('/notifications/broadcast', rbac.requirePermission('settings_edit'),
 // ==================== DASHBOARD ====================
 router.get('/dashboard', movedPermanently('/admin/dashboard'));
 
-router.get('/api/demo-stats', async (req, res) => {
+router.get('/api/demo-stats', rbac.requirePermission('dashboard_view'), async (req, res) => {
   try {
     const stats = await getDemoStats();
     res.json({ success: true, ...stats });

@@ -4,6 +4,7 @@
 // এই ব্লকে কোনো সার্ভার-সাইড মান ছিল না, তাই ফাইলটা স্ট্যাটিক।
 
 // লেখা ইউজারের ভাষায় — লেআউটের #admin-js-i18n (AdminUI.t)
+function escHtml(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
 function tgResult(html, ok) {
   document.getElementById('testResult').innerHTML =
@@ -20,12 +21,12 @@ async function runTest(sendMessage) {
     });
     const data = await res.json();
     if (data.success) {
-      tgResult('<i class="fas fa-check-circle"></i> ' + T('ajs_tg_ok') + (data.botUsername ? ' — ' + data.botUsername : '') + (data.messageSent ? ' (' + T('ajs_tg_msg_sent') + ')' : ''), true);
+      tgResult('<i class="fas fa-check-circle"></i> ' + T('ajs_tg_ok') + (data.botUsername ? ' — ' + escHtml(data.botUsername) : '') + (data.messageSent ? ' (' + T('ajs_tg_msg_sent') + ')' : ''), true);
     } else {
-      tgResult('<i class="fas fa-circle-exclamation"></i> ' + (data.error || T('ajs_tg_test_failed')), false);
+      tgResult('<i class="fas fa-circle-exclamation"></i> ' + escHtml(data.error || T('ajs_tg_test_failed')), false);
     }
   } catch (e) {
-    tgResult('<i class="fas fa-circle-exclamation"></i> ' + T('ajs_request_failed') + ': ' + e.message, false);
+    tgResult('<i class="fas fa-circle-exclamation"></i> ' + T('ajs_request_failed') + ': ' + escHtml(e.message), false);
   }
 }
 
@@ -40,7 +41,7 @@ async function sendTest(category) {
     const data = await res.json();
     tgResult((data.success ? '<i class="fas fa-check-circle"></i> ' + data.message : '<i class="fas fa-circle-exclamation"></i> ' + (data.error || T('ajs_send_failed'))), !!data.success);
   } catch (e) {
-    tgResult('<i class="fas fa-circle-exclamation"></i> ' + T('ajs_request_failed') + ': ' + e.message, false);
+    tgResult('<i class="fas fa-circle-exclamation"></i> ' + T('ajs_request_failed') + ': ' + escHtml(e.message), false);
   }
 }
 

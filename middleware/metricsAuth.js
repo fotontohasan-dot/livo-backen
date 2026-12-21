@@ -22,7 +22,7 @@ async function requireMetricsAccess(req, res, next) {
     // ১) Internal token — শুধুমাত্র METRICS_TOKEN সেট করা থাকলেই এই পথ সক্রিয় হয়
     const configuredToken = process.env.METRICS_TOKEN;
     if (configuredToken) {
-      const provided = req.headers['x-metrics-token'] || (req.query && req.query.token);
+      const provided = req.headers['x-metrics-token'];
       if (safeTokenEquals(provided, configuredToken)) {
         return next();
       }

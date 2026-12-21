@@ -209,6 +209,7 @@ const admin = express.Router();
 // JSON 404 for non-admins (isAdmin would answer with an HTML redirect here because
 // req.path inside this router no longer contains '/api/').
 admin.use(isAdminOrNotFound);
+admin.use(require('../services/rbac').requirePermission('games_manage'));
 const adminId = (req) => req.session.user.id;
 
 admin.get('/transfers', wrap(async (req, res) => {
