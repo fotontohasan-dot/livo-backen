@@ -190,6 +190,10 @@
           <label class="ix71-9"><%= t.phone %></label>
           <input class="dz71-5" type="text" name="phone" value="<%= user.phone || '' %>" placeholder="01XXXXXXXXX">
         </div>
+        <div>
+          <label class="ix71-9"><%= t.current_password %></label>
+          <input class="dz71-5" type="password" name="current_password" autocomplete="current-password">
+        </div>
         <button type="submit" class="btn btn-primary ix71-10"><%= t.update_info %></button>
       </form>
     </div>

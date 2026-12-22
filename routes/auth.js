@@ -23,7 +23,7 @@ const { evaluateDuplicateAccount } = require('../services/duplicateDetection');
 const { checkIp } = require('../services/vpnDetection');
 const { evaluateRequest, generateCaptcha, verifyCaptcha, logBotEvent } = require('../services/botDetection');
 const { getIpRule } = require('../services/ipRules');
-const { recordDeviceLogin, parseUserAgent, revokeAllOtherSessions } = require('../services/deviceTracking');
+const { recordDeviceLogin, parseUserAgent, revokeAllSessionsForUser } = require('../services/deviceTracking');
 const cache = require('../services/cache');
 const homeCasino = require('../services/homeCasino');
 const RedisRateLimitStore = require('../services/redisRateLimitStore');
@@ -1072,7 +1072,7 @@ async function afterPasswordReset(req, user, via) {
   // ফাঁকা স্ট্রিং দেওয়া হয় (এই রিকোয়েস্টটা unauthenticated, বাদ দেওয়ার মতো নিজস্ব সেশন নেই),
   // ফলে `sid != ''` শর্তে ইউজারের সব সক্রিয় সেশনই বাতিল হয়।
   try {
-    await revokeAllOtherSessions(user.id, '', 'PASSWORD_RESET');
+    await revokeAllSessionsForUser(user.id, 'PASSWORD_RESET');
   } catch (e) {
     console.error('reset-password session revoke error:', e.message);
   }

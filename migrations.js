@@ -92,8 +92,6 @@ async function applyMigrations(pool) {
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token TEXT;`);
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token_expiry TIMESTAMP;`);
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_verification_sent_at TIMESTAMP;`);
-    await pool.query(`UPDATE users SET email_verified = true WHERE email IS NULL AND email_verified = false;`);
-    await pool.query(`UPDATE users SET email_verified = true WHERE email_verified = false AND verification_token IS NULL;`);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_users_verification_token ON users(verification_token);`);
 
     // ==================== ট্রানজেকশন (ফান্ডস) পাসওয়ার্ড ====================

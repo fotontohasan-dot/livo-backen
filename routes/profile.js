@@ -81,7 +81,10 @@ router.get('/api/balance', isAuth, async (req, res) => {
 
 router.post('/update', isAuth, async (req, res) => {
   try {
-    const { username } = req.body;
+    const username = typeof req.body.username === 'string' ? req.body.username.trim() : '';
+    if (!/^[A-Za-z0-9_]{3,30}$/.test(username)) throw new Error('invalid username');
+    const dup = await pool.query('SELECT id FROM users WHERE username = $1 AND id <> $2', [username, req.session.user.id]);
+    if (dup.rows.length) throw new Error('username taken');
     await pool.query(`UPDATE users SET username=$1 WHERE id=$2`, [username, req.session.user.id]);
     req.session.user.username = username;
     req.flash('success', req.t('profile_msg_04'));
@@ -93,11 +96,23 @@ router.post('/update', isAuth, async (req, res) => {
 
 router.post('/update-personal', isAuth, async (req, res) => {
   try {
-    const { full_name, phone } = req.body;
-    await pool.query(`UPDATE users SET full_name=$1, phone=$2 WHERE id=$3`, [full_name, phone, req.session.user.id]);
-    req.session.user.full_name = full_name;
+    const fullName = typeof req.body.full_name === 'string' ? req.body.full_name.trim().slice(0, 100) : '';
+    const phone = typeof req.body.phone === 'string' ? req.body.phone.trim() : '';
+    if (phone && !/^\+?\d{8,15}$/.test(phone)) throw new Error('invalid phone');
+    const cur = (await pool.query('SELECT phone, password FROM users WHERE id=$1', [req.session.user.id])).rows[0];
+    if (!cur) throw new Error('no user');
+    if (phone !== (cur.phone || '')) {
+      // Phone is a login/reset identifier: changing it needs the account password.
+      const cp = req.body.current_password || req.body.currentPassword;
+      if (!cp || !(await bcrypt.compare(cp, cur.password))) throw new Error('password required');
+      if (phone) {
+        const dup = await pool.query('SELECT id FROM users WHERE phone = $1 AND id <> $2', [phone, req.session.user.id]);
+        if (dup.rows.length) throw new Error('phone taken');
+      }
+    }
+    await pool.query(`UPDATE users SET full_name=$1, phone=$2 WHERE id=$3`, [fullName || null, phone || null, req.session.user.id]);
+    req.session.user.full_name = fullName;
     req.session.user.phone = phone;
-
     req.flash('success', req.t('profile_msg_06'));
   } catch (err) {
     req.flash('error', req.t('profile_msg_07'));
@@ -211,9 +226,19 @@ router.post('/set-transaction-password', isAuth, async (req, res) => {
     const userRes = await pool.query(`SELECT * FROM users WHERE id=$1`, [req.session.user.id]);
     const existing = userRes.rows[0];
 
+    if (!newPassword || newPassword.length < 8) {
+      req.flash('error', req.t('profile_msg_16'));
+      return res.redirect('/profile/security/transaction-password');
+    }
     if (existing.transaction_password) {
-      // আগে থেকে সেট করা থাকলে বর্তমান ট্রানজেকশন পাসওয়ার্ড যাচাই বাধ্যতামূলক
       if (!currentPassword || !(await bcrypt.compare(currentPassword, existing.transaction_password))) {
+        req.flash('error', req.t('profile_msg_17'));
+        return res.redirect('/profile/security/transaction-password');
+      }
+    } else {
+      // First set: prove ownership with the login password.
+      const loginPassword = req.body.loginPassword || req.body.current_password;
+      if (!loginPassword || !(await bcrypt.compare(loginPassword, existing.password))) {
         req.flash('error', req.t('profile_msg_17'));
         return res.redirect('/profile/security/transaction-password');
       }
