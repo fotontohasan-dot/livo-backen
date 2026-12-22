@@ -22,9 +22,12 @@
 const crypto = require('crypto');
 const aws4 = require('aws4');
 
-const FOLDERS = ['chat', 'support-reports', 'popups', 'games', 'tickets', 'providers'];
+const FOLDERS = ['chat', 'support-reports', 'kyc', 'popups', 'games', 'tickets', 'providers'];
 // folders whose files only a logged-in user may fetch (payment proofs, KYC documents)
-const PRIVATE_FOLDERS = ['chat', 'support-reports'];
+const PRIVATE_FOLDERS = ['chat', 'support-reports', 'kyc'];
+// Never served by the public /media route at all — only through an
+// authorized admin proxy route that reads the store server-side.
+const ADMIN_ONLY_FOLDERS = ['kyc'];
 
 const EXT_BY_TYPE = {
   'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg',
@@ -33,7 +36,7 @@ const EXT_BY_TYPE = {
 const TYPE_BY_EXT = Object.fromEntries(Object.entries(EXT_BY_TYPE).map(([t, e]) => [e, t]));
 TYPE_BY_EXT.jpeg = 'image/jpeg';
 
-const KEY_RE = /^(chat|support-reports|popups|games|tickets|providers)\/(?:\d{4}\/)?[A-Za-z0-9][A-Za-z0-9_-]{0,120}\.(jpg|png|webp|gif|mp4|mov|webm)$/;
+const KEY_RE = /^(chat|support-reports|kyc|popups|games|tickets|providers)\/(?:\d{4}\/)?[A-Za-z0-9][A-Za-z0-9_-]{0,120}\.(jpg|png|webp|gif|mp4|mov|webm)$/;
 const MAX_REMOTE_BYTES = 5 * 1024 * 1024;
 
 // ==================== config ====================
@@ -100,6 +103,7 @@ function keyFromUrl(url) {
 
 const folderOf = (key) => String(key).split('/')[0];
 const isPrivateKey = (key) => PRIVATE_FOLDERS.includes(folderOf(key));
+const isAdminOnlyKey = (key) => ADMIN_ONLY_FOLDERS.includes(folderOf(key));
 function mimeOf(t) {
   const v = String(t || '').toLowerCase().trim();
   if (v.includes('/')) return v;
@@ -287,8 +291,17 @@ async function destroy(publicId, resourceType = 'image') {
   }
 }
 
+async function exists(key) {
+  if (!isValidKey(key) || !isOwnStore()) return false;
+  try {
+    const obj = await getObject(key, { range: 'bytes=0-0' });
+    if (obj.body && obj.body.cancel) { try { await obj.body.cancel(); } catch (_) {} }
+    return obj.status === 200 || obj.status === 206;
+  } catch (_) { return false; }
+}
+
 module.exports = {
-  FOLDERS, PRIVATE_FOLDERS,
+  FOLDERS, PRIVATE_FOLDERS, ADMIN_ONLY_FOLDERS, isAdminOnlyKey, exists,
   mimeOf,
   r2Config, isR2Configured, backend, isConfigured, isOwnStore, removeKey,
   newKey, isValidKey, urlForKey, keyFromUrl, isPrivateKey, contentTypeOf,

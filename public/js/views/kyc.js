@@ -51,7 +51,7 @@ async function handleFileSelect(e) {
   try {
     const formData = new FormData();
     formData.append('file', file);
-    const res = await fetch('/chat/upload', { method: 'POST', body: formData });
+    const res = await fetch('/extra/kyc/upload', { method: 'POST', body: formData });
     const data = await res.json();
 
     if (!res.ok || !data.url) {

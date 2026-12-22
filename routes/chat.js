@@ -62,57 +62,7 @@ const isAdmin = async (req, res, next) => {
 const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.mp4', '.mov', '.webm'];
 const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm'];
 
-// ফাইলের প্রথম কয়েক বাইট (magic number/signature) দেখে প্রকৃত ফাইল টাইপ শনাক্ত করে —
-// শুধু extension বা Content-Type header বদলে দিলে এটা ফাঁকি দেওয়া যায় না।
-function detectMagicBytes(buffer) {
-  if (!buffer || buffer.length < 12) return null;
-
-  // JPEG: FF D8 FF
-  if (buffer[0] === 0xFF && buffer[1] === 0xD8 && buffer[2] === 0xFF) return 'image/jpeg';
-
-  // PNG: 89 50 4E 47 0D 0A 1A 0A
-  if (
-    buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4E && buffer[3] === 0x47 &&
-    buffer[4] === 0x0D && buffer[5] === 0x0A && buffer[6] === 0x1A && buffer[7] === 0x0A
-  ) return 'image/png';
-
-  // WEBP: 'RIFF' <4 byte size> 'WEBP'
-  if (
-    buffer[0] === 0x52 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x46 &&
-    buffer[8] === 0x57 && buffer[9] === 0x45 && buffer[10] === 0x42 && buffer[11] === 0x50
-  ) return 'image/webp';
-
-  // WebM/Matroska EBML হেডার: 1A 45 DF A3
-  if (buffer[0] === 0x1A && buffer[1] === 0x45 && buffer[2] === 0xDF && buffer[3] === 0xA3) return 'video/webm';
-
-  // MP4/MOV (ISO base media container): অফসেট 4-7 এ 'ftyp' বক্স
-  if (
-    buffer[4] === 0x66 && buffer[5] === 0x74 && buffer[6] === 0x79 && buffer[7] === 0x70
-  ) {
-    const brand = buffer.subarray(8, 12).toString('ascii');
-    return brand.toLowerCase().startsWith('qt') ? 'video/quicktime' : 'video/mp4';
-  }
-
-  return null;
-}
-
-// extension আর magic-byte দিয়ে শনাক্ত হওয়া প্রকৃত টাইপ একই পরিবারের কিনা যাচাই —
-// mp4/mov একই container ফরম্যাট শেয়ার করে বলে ftyp brand সবসময় নির্ভরযোগ্যভাবে আলাদা করা যায় না,
-// তাই এই দুটোকে একে অপরের জন্য গ্রহণযোগ্য ধরা হয়েছে (তবে ছবি/ভিডিও আলাদা পরিবারের মধ্যে কখনো মেলে না)।
-function extensionMatchesDetectedType(ext, detectedMime) {
-  const imageExts = ['.jpg', '.jpeg', '.png', '.webp'];
-  const videoExts = ['.mp4', '.mov', '.webm'];
-  if (imageExts.includes(ext)) {
-    if (ext === '.jpg' || ext === '.jpeg') return detectedMime === 'image/jpeg';
-    if (ext === '.png') return detectedMime === 'image/png';
-    if (ext === '.webp') return detectedMime === 'image/webp';
-  }
-  if (videoExts.includes(ext)) {
-    if (ext === '.webm') return detectedMime === 'video/webm';
-    if (ext === '.mp4' || ext === '.mov') return detectedMime === 'video/mp4' || detectedMime === 'video/quicktime';
-  }
-  return false;
-}
+const { detectMagicBytes, extensionMatchesDetectedType } = require('../utils/fileMagic');
 
 // একটা কথোপকথনে সর্বোচ্চ কতগুলো মেসেজ ফেরত যাবে (সবচেয়ে সাম্প্রতিকগুলো)
 const MAX_HISTORY_MESSAGES = 500;

@@ -20,13 +20,67 @@ const KYC_NAME_RE = /^[\p{L}\p{M}\s.'-]{2,60}$/u;
 const KYC_DOCNUM_RE = /^[A-Za-z0-9\-\s]{3,30}$/;
 const KYC_DOCTYPE_RE = /^[A-Za-z_\-\s]{2,40}$/;
 
-// KYC documents are accepted only from our own media store
-// (/media/chat/...), never from an external URL.
+// KYC documents are accepted only from our own media store, as images:
+// new uploads land in the admin-only kyc/ folder; legacy chat/ images are
+// still accepted so already-uploaded documents keep working. External
+// URLs and videos are never accepted.
 function isSafeKycDocumentUrl(url) {
   if (typeof url !== 'string' || !url) return false;
   const mediaKey = require('../services/mediaStore').keyFromUrl(url);
-  return !!mediaKey && url.startsWith('/media/chat/') && mediaKey.startsWith('chat/');
+  if (!mediaKey || !/\.(jpg|png|webp)$/.test(mediaKey)) return false;
+  return (url.startsWith('/media/kyc/') && mediaKey.startsWith('kyc/'))
+    || (url.startsWith('/media/chat/') && mediaKey.startsWith('chat/'));
 }
+
+const kycUploadLimiter = createLimiter('kyc_upload', {
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  message: (req) => req.t('kyc_rate_limited'),
+  keyGenerator: (req) => (req.session && req.session.user) ? `u_${req.session.user.id}` : ipKeyGenerator(req.ip)
+});
+
+const kycUpload = require('multer')({
+  storage: require('multer').memoryStorage(),
+  limits: { fileSize: 20 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ext = require('path').extname(file.originalname || '').toLowerCase();
+    if (!['.jpg', '.jpeg', '.png', '.webp'].includes(ext)) return cb(new Error(req.t('chat_allowed_file_types')));
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) return cb(new Error(req.t('chat_unsupported_file_type')));
+    cb(null, true);
+  }
+});
+
+// KYC document upload: image only, magic-byte verified, stored in the
+// admin-only kyc/ media folder (never served by the public /media route).
+router.post('/kyc/upload', isAuth, kycUploadLimiter, (req, res) => {
+  kycUpload.single('file')(req, res, async (uploadErr) => {
+    if (uploadErr) return res.status(400).json({ error: uploadErr.message });
+    if (!req.file) return res.status(400).json({ error: req.t('chat_file_not_found') });
+    const mediaStore = require('../services/mediaStore');
+    if (!mediaStore.isConfigured()) {
+      return res.status(503).json({ error: req.t('upload_fail') });
+    }
+    try {
+      const ext = require('path').extname(req.file.originalname || '').toLowerCase();
+      const { detectMagicBytes, extensionMatchesDetectedType } = require('../utils/fileMagic');
+      const detectedMime = detectMagicBytes(req.file.buffer);
+      if (!detectedMime || !detectedMime.startsWith('image/')
+          || !extensionMatchesDetectedType(ext, detectedMime)) {
+        return res.status(400).json({ error: req.t('chat_file_content_mismatch') });
+      }
+      if (await require('../services/securityShield').rejectMaliciousUpload(req, req.file.buffer, { image: true })) {
+        return res.status(400).json({ error: req.t('chat_file_content_mismatch') });
+      }
+      const result = await mediaStore.uploadBuffer(req.file.buffer, {
+        folder: 'kyc', contentType: detectedMime, resourceType: 'image', timeoutMs: 20000
+      });
+      return res.json({ url: result.secure_url, fileType: 'image' });
+    } catch (err) {
+      console.error('kyc upload error:', err.message);
+      return res.status(500).json({ error: req.t('upload_fail') });
+    }
+  });
+});
 
 
 router.get('/invitation', isAuth, requireFeature('referral'), async (req, res) => {
@@ -89,6 +143,16 @@ router.post('/kyc', isAuth, kycLimiter, async (req, res) => {
     if (!isSafeKycDocumentUrl(document_url)) {
         req.flash('error', req.t('kyc_document_image_source_invalid'));
         return res.redirect('/extra/kyc');
+    }
+    // The referenced document must actually exist in our store — a
+    // fabricated path must not create an unreviewable request.
+    {
+        const mediaStore = require('../services/mediaStore');
+        const mediaKey = mediaStore.keyFromUrl(document_url);
+        if (!mediaKey || !(await mediaStore.exists(mediaKey))) {
+            req.flash('error', req.t('kyc_document_image_source_invalid'));
+            return res.redirect('/extra/kyc');
+        }
     }
     if (!KYC_NAME_RE.test(full_name.trim())) {
         req.flash('error', req.t('common_name_invalid_characters'));

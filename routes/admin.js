@@ -938,25 +938,16 @@ router.get('/kyc', rbac.requirePermission('kyc_view'), async (req, res) => {
 });
 
 // ==================== KYC ডকুমেন্ট — প্রমাণীকৃত প্রক্সি ====================
-// KYC ডকুমেন্ট media store-র পাবলিক URL-এ থাকে। আগে অ্যাডমিন প্যানেল সেই URL
-// সরাসরি HTML-এ বসাত — অর্থাৎ জাতীয় পরিচয়পত্র/পাসপোর্টের ঠিকানা ব্রাউজার
-// ইতিহাস, রেফারার হেডার, এক্সটেনশন ও স্ক্রিনশটে ছড়িয়ে পড়ত, আর একবার URL
-// জানা গেলে যে কেউ প্রমাণীকরণ ছাড়াই ডকুমেন্টটা দেখতে পারত।
-//
-// এই রুট ডকুমেন্টটা সার্ভার থেকে স্ট্রিম করে: অনুমতি যাচাই হয়, অ্যাক্সেস
-// অডিট লগে যায়, আর ব্রাউজারে আসল URL কখনো পৌঁছায় না।
-//
-// ⚠️ সীমাবদ্ধতা, সৎভাবে বলা: অ্যাসেটটা এখনো media store-তে পাবলিক। আগে থেকে
-// URL জানা কেউ সরাসরি সেটা খুলতে পারবে। পূর্ণ সমাধান হলো media store-র
-// authenticated delivery type ব্যবহার করা ও signed URL দিয়ে আপলোড করা —
-// সেটা আলাদা কাজ, docs/KYC_STORAGE.md দেখুন।
+// ডকুমেন্ট server-side স্ট্রিম হয়: kyc_view permission যাচাই, অডিট লগ,
+// no-store হেডার; আসল storage key ব্রাউজারে যায় না। kyc/ ফোল্ডার public
+// /media রুটে পরিবেশন হয় না।
 router.get('/kyc/:id/document', rbac.requirePermission('kyc_view'), requireIntParam('id'), async (req, res) => {
   try {
     const r = await pool.query('SELECT document_url, user_id FROM kyc_requests WHERE id = $1', [req.params.id]);
     const row = r.rows[0];
     if (!row || !row.document_url) return res.status(404).send(req.t('admin_kyc_document_not_found'));
 
-    // R2-তে রাখা ডকুমেন্ট (/media/chat/…): সরাসরি আমাদের বাকেট থেকে, কোনো বাইরের URL নয়
+    // নিজস্ব media store-এর ডকুমেন্ট: সরাসরি store থেকে, কোনো বাইরের URL নয়
     const mediaStore = require('../services/mediaStore');
     const mediaKey = mediaStore.keyFromUrl(row.document_url);
     if (mediaKey) {
