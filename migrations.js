@@ -3252,6 +3252,26 @@ async function applyMigrations(pool) {
     await pool.query('ALTER TABLE agents ALTER COLUMN user_link_code SET NOT NULL');
     console.log('✅ agent users ready');
 
+    // পাসওয়ার্ড রিসেট ও উইথড্র-সুরক্ষা (শুধু নতুন কলাম/সেটিং; পুরোনো ডেটা অপরিবর্তিত)
+    const prCol = await pool.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'password_direct_reset_at'`);
+    await pool.query(`ALTER TABLE users
+      ADD COLUMN IF NOT EXISTS password_reset_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS password_direct_reset_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS withdraw_pin_admin_reset_at TIMESTAMPTZ`);
+    if (prCol.rowCount === 0) {
+      // একবারই (কলাম প্রথম তৈরি হওয়ার সময়): আগের সরাসরি-রিসেটের সময় অডিট লগ থেকে নতুন কলামে তোলা
+      await pool.query(`UPDATE users u SET password_direct_reset_at = a.at
+        FROM (SELECT actor_id, MAX(created_at) AS at FROM audit_logs
+               WHERE action = 'PASSWORD_RESET_COMPLETED' AND details::text LIKE '%"direct"%' AND actor_id IS NOT NULL
+               GROUP BY actor_id) a
+        WHERE a.actor_id::text = u.id::text`);
+    }
+    await pool.query(`INSERT INTO site_settings (key, value) VALUES ('withdraw_cooldown_hours_after_password_reset', '0')
+      ON CONFLICT (key) DO NOTHING`);
+    console.log('✅ password reset policy columns ready');
+
   } catch (err) {
     // PHASE 2 fix: আগে error গিলে ফেলা হত, ফলে caller (server.js) migration
     // ব্যর্থ হওয়ার পরেও "migration done" ছাপত এবং broken schema নিয়ে listen করত।

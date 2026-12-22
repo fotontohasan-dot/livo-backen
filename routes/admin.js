@@ -122,6 +122,7 @@ const {
   qrFromSecret
 } = require('../services/twofactor');
 const { getPinStatus, adminResetPin } = require('../services/withdrawPin');
+const withdrawPolicy = require('../services/withdrawPolicy');
 // PHASE 4: /admin/diagnostics ও /admin/diagnostics/json এই function টি ব্যবহার
 // করত কিন্তু কোথাও import করা ছিল না — ফলে দুটি route-ই সবসময় ReferenceError
 // দিয়ে ব্যর্থ হত (পেজে loadError, API-তে 500)। Import যোগ করে ঠিক করা হল।
@@ -1321,6 +1322,40 @@ async function requirePermissionSettingsOrBonus(req, res, next) {
   }
 }
 
+// উইথড্র-নীতি: আলাদা রুট, কারণ এখানে step-up 2FA বাধ্যতামূলক। /settings/update এই key-গুলো নেয় না।
+router.post('/settings/withdraw-policy', rbac.requirePermission('settings_edit'), ...settings2FA('WITHDRAW_POLICY_CHANGE'), async (req, res) => {
+  try {
+    const next = {};
+    const hours = withdrawPolicy.parseCooldownHours(req.body.withdraw_cooldown_hours_after_password_reset);
+    if (hours === null) {
+      req.flash('error', req.t('adms_wpolicy_invalid'));
+      return res.redirect('/admin/settings');
+    }
+    next[withdrawPolicy.COOLDOWN_KEY] = String(hours);
+
+    const old = {};
+    (await pool.query('SELECT key, value FROM site_settings WHERE key = ANY($1)', [Object.keys(next)]))
+      .rows.forEach((r) => { old[r.key] = r.value; });
+    for (const [key, value] of Object.entries(next)) {
+      await pool.query(
+        `INSERT INTO site_settings (key, value, updated_at) VALUES ($1, $2, NOW())
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, [key, value]);
+      if (old[key] === value) continue;
+      await logAuditEvent({
+        req, actorType: 'admin', actorId: req.session.user.id, actorUsername: req.session.user.username,
+        action: 'WITHDRAW_POLICY_CHANGED', category: 'settings', status: 'success', riskLevel: 'high',
+        details: { key, old: old[key] === undefined ? null : old[key], new: value, secondFactor: req.adminSecondFactor.method }
+      });
+    }
+    await invalidateSettingsCache();
+    req.flash('success', req.t('adms_wpolicy_saved'));
+  } catch (err) {
+    console.error('withdraw-policy save error:', err.message);
+    req.flash('error', req.t('adms_save_error'));
+  }
+  res.redirect('/admin/settings');
+});
+
 router.post('/settings/update', requirePermissionSettingsOrBonus, async (req, res) => {
   try {
     const { canEdit, canBonus } = req.settingsAccess;
@@ -1575,7 +1610,7 @@ router.post('/settings/admins/:id/demote', rbac.requireSuperAdmin(), ...settings
     // every stored session (incl. admin-login sessions with no device row),
     // device sessions and refresh tokens.
     try {
-      await require('../services/deviceTracking').revokeAllSessionsForUser(id, 'ADMIN');
+      await require('../services/deviceTracking').revokeAllSessionsForUser(id, 'ADMIN', { deep: true });
     } catch (e) { console.error('demote session revoke error:', e.message); }
     await logAdminAction(req.session.user.id, req.session.user.username, 'ADMIN_DEMOTE', `অ্যাডমিন আইডি #${id} থেকে অ্যাডমিন অ্যাক্সেস সরানো হয়েছে`, req.ip);
     alertSecurityEvent(req, { icon: '⬇️', title: 'একজন অ্যাডমিনের অ্যাক্সেস সরানো হয়েছে', fields: [['সরানো অ্যাডমিন', `user_id: ${parseInt(id, 10)}`]] });

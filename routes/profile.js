@@ -8,7 +8,7 @@ const { getBaseUrl } = require('../utils/publicUrl');
 const cache = require('../services/cache');
 const cacheKeys = require('../services/cacheKeys');
 const { listActiveSessions, revokeAllOtherSessions, revokeDeviceSession, listLoginHistory } = require('../services/deviceTracking');
-const { isWeakPin, createPin, updatePin, verifyPin, getPinStatus, passwordMatchesPin, pinMatchesPassword } = require('../services/withdrawPin');
+const { isWeakPin, createPin, updatePin, resetPinWithPassword, pinNeedsAdminReset, verifyPin, getPinStatus, passwordMatchesPin, pinMatchesPassword } = require('../services/withdrawPin');
 const { logAdminAction } = require('../services/fraudDetection');
 const { createLimiter } = require('../middleware/rateLimitFactory');
 const { isAuth } = require('../middleware/auth');
@@ -236,6 +236,11 @@ router.post('/set-transaction-password', isAuth, async (req, res) => {
         return res.redirect('/profile/security/transaction-password');
       }
     } else {
+      // সরাসরি পাসওয়ার্ড রিসেটের পর লগইন পাসওয়ার্ড প্রমাণ নয় — PIN-এর মতোই অ্যাডমিনের রিসেট লাগে
+      if (await pinNeedsAdminReset(req.session.user.id)) {
+        req.flash('error', req.t('pin_needs_support'));
+        return res.redirect('/profile/security/transaction-password');
+      }
       // First set: prove ownership with the login password.
       const loginPassword = req.body.loginPassword || req.body.current_password;
       if (!loginPassword || !(await bcrypt.compare(loginPassword, existing.password))) {
@@ -1206,7 +1211,10 @@ router.post('/withdraw-pin/create', isAuth, accountSecurityLimiter, async (req, 
       return res.redirect('/profile/security/security');
     }
 
-    await createPin(userId, pin, req.ip);
+    if (!(await createPin(userId, pin, req.ip))) {
+      req.flash('error', req.t('pin_needs_support'));
+      return res.redirect('/profile/security/security');
+    }
     await logAdminAction(userId, req.session.user.username, 'WITHDRAW_PIN_CREATED', `User #${userId} created their Withdraw PIN`, req.ip);
     req.flash('success', req.t('pin_created'));
     res.redirect('/profile/security/security');
@@ -1291,7 +1299,10 @@ router.post('/withdraw-pin/reset', isAuth, accountSecurityLimiter, async (req, r
       return res.redirect('/profile/security/security');
     }
 
-    await updatePin(userId, newPin, req.ip, 'reset');
+    if (!(await resetPinWithPassword(userId, newPin, u.rows[0].password, req.ip))) {
+      req.flash('error', req.t('pin_needs_support'));
+      return res.redirect('/profile/security/security');
+    }
     await logAdminAction(userId, req.session.user.username, 'WITHDRAW_PIN_RESET', `User #${userId} reset their Withdraw PIN`, req.ip);
     req.flash('success', req.t('pin_reset_done'));
     res.redirect('/profile/security/security');

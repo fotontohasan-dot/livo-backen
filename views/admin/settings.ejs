@@ -136,6 +136,18 @@ function adminRow(a, currentAdminId) {
         ${saveError ? '<span class="ml-4 u-danger text-sm font-medium"><i class="fas fa-triangle-exclamation"></i> ' + t("adms_save_error") + '</span>' : ''}
     </form>
 
+    <form method="POST" action="/admin/settings/withdraw-policy" class="ui-card p-6 space-y-5">
+        <h3 class="font-semibold u-text-1 border-b pb-3">${t('adms_wpolicy_section')}</h3>
+        <div>
+            ${field('withdraw_cooldown_hours_after_password_reset', t('adms_wpolicy_cooldown'), 'number', s.withdraw_cooldown_hours_after_password_reset || 0, '1', 'min="0" max="720" required')}
+            <p class="text-xs u-text-2 mt-1.5">${t('adms_wpolicy_cooldown_hint')}</p>
+        </div>
+        <div class="flex gap-2">
+            <input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 ${t('admin_2fa_stepup_placeholder')}" aria-label="2FA" class="ui-input w-32 font-mono">
+            <button type="submit" class="ui-btn ui-btn--primary">${t('ap5_save_changes')}</button>
+        </div>
+    </form>
+
     <div class="ui-card p-6">
         <h3 class="font-semibold u-text-1 mb-4">${t('adms_admin_list')}</h3>
         <form method="POST" action="/admin/settings/admins/promote" class="flex gap-2 mb-4">

@@ -96,25 +96,27 @@ describe('Password recovery — forgot-password form', () => {
       .type('form')
       .send({
         identifier: email,
+        password: 'BrandNewPass456',
+        confirmPassword: 'BrandNewPass456',
         captcha_answer: String(answer),
         form_rendered_at: /value="(\d+)"/.exec(page.text)[1],
         _csrf: extractCsrfToken(page.text)
       });
-    // অনুরোধ জমা হয়, পাসওয়ার্ড বদলায় না
+    // সরাসরি রিসেট: লগইন পাতায় যায়
     expect(res.status).toBe(302);
-    expect(res.headers.location).toBe('/forgot-password');
+    expect(res.headers.location).toBe('/login');
     const row = await pool.query('SELECT password FROM users WHERE id = $1', [userId]);
-    expect(await require('bcryptjs').compare('SecurePass123', row.rows[0].password)).toBe(true);
+    expect(await require('bcryptjs').compare('BrandNewPass456', row.rows[0].password)).toBe(true);
   });
 
-  test('অস্তিত্বহীন ইমেইলে কিছু বদলায় না, ফর্মে ফেরে', async () => {
+  test('অস্তিত্বহীন ইমেইলেও সফল রিসেটের মতোই একই গন্তব্য', async () => {
     const { agent, token } = await getCsrfAgent('/forgot-password');
     const res = await agent
       .post('/forgot-password')
       .type('form')
-      .send({ identifier: `${uniqueUsername('nobody')}@example.test`, _csrf: token });
+      .send({ identifier: `${uniqueUsername('nobody')}@example.test`, password: 'BrandNewPass456', confirmPassword: 'BrandNewPass456', _csrf: token });
     expect(res.status).toBe(302);
-    expect(res.headers.location).toBe('/forgot-password');
+    expect(res.headers.location).toBe('/login');
   });
 });
 

@@ -271,7 +271,8 @@ async function redeem({ identifier, code, hashPassword }) {
     }
     const hashed = await hashPassword();
     await client.query(
-      `UPDATE users SET password = $1, reset_token = NULL, reset_token_expiry = NULL, must_reset_password = false, password_unusable = false
+      `UPDATE users SET password = $1, password_changed_at = NOW(), password_reset_at = NOW(),
+              reset_token = NULL, reset_token_expiry = NULL, must_reset_password = false, password_unusable = false
         WHERE id = $2`,
       [hashed, user.id]
     );
@@ -281,6 +282,73 @@ async function redeem({ identifier, code, hashPassword }) {
     );
     await client.query('COMMIT');
     return { ok: true, user, requestId: req.id };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+// ==================== সরাসরি রিসেট (কোড ছাড়া) ====================
+// /forgot-password: ইউজারনেম / ফোন / ইমেইল + নতুন পাসওয়ার্ড — মালিকের নির্ধারিত নীতি।
+// শুধু সাধারণ ইউজার; admin / role_key / এজেন্টের ইউজার / ব্যান / ডিলিট করা অ্যাকাউন্ট কখনো নয়।
+// PIN, transaction password, ব্যাংক কার্ড, KYC ও email_verified এখানে ছোঁয়া হয় না।
+
+/** @returns {null|string} না-যোগ্য হওয়ার কারণ (শুধু অডিট লগের জন্য; ব্যবহারকারীকে জানানো হয় না) */
+function directResetRefusal(u) {
+  if (String(u.role || 'user').toLowerCase() !== 'user') return 'privileged_role';
+  if (u.role_key) return 'privileged_role_key';
+  if (u.agent_id !== null && u.agent_id !== undefined) return 'agent_user';
+  if (u.deleted_at) return 'deleted';
+  if (u.is_banned) return 'banned';
+  return null;
+}
+
+/** ইনপুট কোন অ্যাকাউন্টের — যোগ্যতা দেখে না (রেট-লিমিট কী ও রিসেট একই অ্যাকাউন্ট ধরে) */
+const RESOLVE_ANY_SQL = `SELECT id, username, role, role_key, agent_id, deleted_at, is_banned FROM users
+  WHERE (LOWER(email) = $1 OR phone = $1 OR username = $1)
+  ORDER BY (username = $1) DESC, id ASC LIMIT 1`;
+function resetLookupValue(identifier) {
+  const v = typeof identifier === 'string' ? identifier.trim() : '';
+  if (!v || v.length > 254) return null;
+  return v.includes('@') ? v.toLowerCase() : v;
+}
+async function resolveAccountId(identifier) {
+  const v = resetLookupValue(identifier);
+  if (!v) return null;
+  const r = await pool.query(RESOLVE_ANY_SQL, [v]);
+  return r.rows[0] ? r.rows[0].id : null;
+}
+
+/**
+ * @returns {Promise<{ok:true,user:{id:number,username:string}}|{ok:false,reason:string,userId?:number}>}
+ */
+async function directReset({ identifier, passwordHash }) {
+  const v = resetLookupValue(identifier);
+  if (!v) return { ok: false, reason: 'not_found' };
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const user = (await client.query(`${RESOLVE_ANY_SQL} FOR UPDATE`, [v])).rows[0];
+    const refusal = user ? directResetRefusal(user) : 'not_found';
+    if (refusal) {
+      await client.query('ROLLBACK');
+      return { ok: false, reason: refusal, userId: user ? user.id : undefined };
+    }
+    await client.query(
+      `UPDATE users SET password = $1, password_changed_at = NOW(),
+              password_reset_at = clock_timestamp(), password_direct_reset_at = clock_timestamp(),
+              reset_token = NULL, reset_token_expiry = NULL, must_reset_password = false, password_unusable = false
+        WHERE id = $2`,
+      [passwordHash, user.id]
+    );
+    await client.query(
+      `UPDATE password_reset_requests SET status = 'cancelled' WHERE user_id = $1 AND status = 'pending'`,
+      [user.id]
+    );
+    await client.query('COMMIT');
+    return { ok: true, user: { id: user.id, username: user.username } };
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     throw err;
@@ -424,5 +492,6 @@ module.exports = {
   normalizeTelegramUrl, toIntlPhone, getSupportContact, waLink, smsLink, notifyAdminsOfRequest,
   CODE_LENGTH, MAX_ATTEMPTS, STATUSES,
   ttlMinutes, generateCode, normalizeCode, formatCode, hashCode,
-  findUserByIdentifier, createRequest, listRequests, countPending, revealCode, cancelRequest, redeem, expireStale
+  findUserByIdentifier, createRequest, listRequests, countPending, revealCode, cancelRequest, redeem, expireStale,
+  directReset, resolveAccountId
 };

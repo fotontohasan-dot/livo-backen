@@ -16,6 +16,7 @@ const { requireIntParam } = require('../middleware/validate');
 const { verifyPin, getPinStatus } = require('../services/withdrawPin');
 const { notifyPaymentRequest, notifyPaymentMethodChange } = require('../services/telegramNotifications');
 const withdrawalWindowSvc = require('../services/withdrawalWindow');
+const withdrawPolicy = require('../services/withdrawPolicy');
 const { requireWithdrawalWindow, attachWithdrawalWindow } = require('../middleware/withdrawalWindow');
 const { requireAdmin2FA } = require('../middleware/requireAdmin2FA');
 
@@ -669,6 +670,12 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
   try {
     await client.query('BEGIN');
     await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+
+    // পাসওয়ার্ড রিসেটের পর অপেক্ষার সময় (অ্যাডমিন সেটিং; ০ = বন্ধ)
+    const cooldown = await withdrawPolicy.resetCooldown(userId, client);
+    if (cooldown.blocked) {
+      return await reject(req.t('payment_withdraw_reset_cooldown').replace('{value}', cooldown.hoursLeft));
+    }
 
     // সীমা site_settings থেকে (মান এখানে বসানো হয় না)। না পেলে/অবৈধ হলে fail-closed।
     const lim = await client.query(
