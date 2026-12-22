@@ -448,7 +448,13 @@ router.post('/providers/setup', rbac.requirePermission('settings_edit'),
     const notes = [];
     for (const id of out.providers) {
       const problems = providerSettings.providerProblems(id);
-      if (problems.length) { notes.push(`${id}: saved, still off — ${problems[0]}`); continue; }
+      if (problems.length) {
+        let hidden = 0;
+        try { hidden = await require('../services/casinoGameSync').deactivateProvider(id); } catch (_) { /* next sync retries */ }
+        try { await require('../services/cache').del('home:casino:popular'); } catch (_) { /* expires soon */ }
+        notes.push(`${id}: saved, off — ${problems[0]}${hidden ? ` (${hidden} games hidden)` : ''}`);
+        continue;
+      }
       try {
         const r = await syncAll(id);
         const res0 = (r.results || [])[0];
