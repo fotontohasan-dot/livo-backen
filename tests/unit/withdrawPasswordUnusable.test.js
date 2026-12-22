@@ -8,7 +8,7 @@ jest.mock('express-rate-limit', () => {
 });
 jest.mock('../../middleware/auth', () => {
   const pass = (req, res, next) => next();
-  return { isAuth: pass, requireVerifiedEmail: pass, requireApprovedKyc: pass };
+  return { isAuth: pass, isAdminForbidden: pass, requireVerifiedEmail: pass, requireApprovedKyc: pass };
 });
 jest.mock('../../middleware/featureGate', () => ({ requireFeature: () => (req, res, next) => next() }));
 jest.mock('../../middleware/withdrawalWindow', () => ({

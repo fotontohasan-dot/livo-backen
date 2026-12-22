@@ -9,6 +9,7 @@ const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../
 const { admin2faCode, enableAdmin2FA } = require('../helpers/admin2fa');
 const { pool } = require('../../db');
 const rbac = require('../../services/rbac');
+const { getActiveSessionStore, findStoredSidsForUser } = require('../../services/sessionStore');
 
 const FULL_PAYMENT_PERMS = {
   payments_view: true, payments_approve: true, payments_reject: true,
@@ -43,7 +44,18 @@ async function registerAgent() {
   return { agent, token, userId: row.id, username };
 }
 
+// The suite must prove the same thing on both supported stores (Redis or Postgres).
+const storeIsRedis = () => typeof getActiveSessionStore().all === 'function';
+async function storedSessionCount(userId) {
+  if (storeIsRedis()) return (await findStoredSidsForUser(userId)).length;
+  return (await pool.query(`SELECT COUNT(*)::int AS n FROM user_sessions WHERE sess->'user'->>'id' = $1::text`, [String(userId)])).rows[0].n;
+}
 async function storedSessionRole(userId) {
+  if (storeIsRedis()) {
+    const [sid] = await findStoredSidsForUser(userId);
+    const sess = sid && await new Promise((ok, no) => getActiveSessionStore().get(sid, (e, s) => (e ? no(e) : ok(s))));
+    return sess && sess.user.role;
+  }
   const r = await pool.query(
     `SELECT sess->'user'->>'role' AS role FROM user_sessions
       WHERE sess->'user'->>'id' = $1::text ORDER BY expire DESC LIMIT 1`, [String(userId)]);
@@ -145,6 +157,10 @@ describe('payment admin stale sessions — all 14 routes', () => {
     const target = await staleAdminAgent({ roleKey: role.key });
     expect(await storedSessionRole(target.userId)).toBe('admin');
 
+    // Drop the device row: an admin-panel login never creates one, yet must be revoked too.
+    await pool.query('DELETE FROM device_sessions WHERE user_id = $1', [target.userId]);
+    expect(await storedSessionCount(target.userId)).toBeGreaterThan(0);
+
     const boss = await staleAdminAgent(); // legacy super-admin
     await enableAdmin2FA(boss.userId);
     const res = await boss.agent.post(`/admin/settings/admins/${target.userId}/demote`)
@@ -156,10 +172,7 @@ describe('payment admin stale sessions — all 14 routes', () => {
     expect(row.role).toBe('user');
     expect(row.role_key).toBeNull();
     // No stored session for the demoted admin survives.
-    const sessions = await pool.query(
-      `SELECT COUNT(*)::int AS n FROM user_sessions WHERE sess->'user'->>'id' = $1::text`,
-      [String(target.userId)]);
-    expect(sessions.rows[0].n).toBe(0);
+    expect(await storedSessionCount(target.userId)).toBe(0);
     const denied = await target.agent.get('/payment/admin/payments');
     expect(denied.status).toBe(403);
   }, 120000);

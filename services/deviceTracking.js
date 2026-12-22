@@ -3,7 +3,7 @@
 // "Active Devices" ট্র্যাক করে যাতে ইউজার নির্দিষ্ট ডিভাইস বা সব ডিভাইস থেকে লগআউট করতে পারে।
 
 const crypto = require('crypto');
-const { destroySessionById } = require('./sessionStore');
+const { destroySessionById, findStoredSidsForUser } = require('./sessionStore');
 const refreshTokens = require('./refreshTokens');
 const geoip = require('geoip-lite');
 const { pool } = require('../db');
@@ -228,13 +228,20 @@ async function revokeAllOtherSessions(userId, currentSid, actorLabel) {
 // Revoke every stored session belonging to a user, including sessions that
 // never created a device_sessions row (e.g. admin-panel logins). Used on
 // demotion so no pre-demotion session survives in the store.
-async function revokeAllSessionsForUser(userId, actorLabel) {
+async function revokeAllSessionsForUser(userId, actorLabel, { deep = false } = {}) {
   try { await refreshTokens.revokeAllExceptSid(userId, ''); } catch (e) { console.error('refresh token revoke (all) error:', e.message); }
   let sids = [];
+  // Redis স্টোরে সেশন থাকলে user_sessions খালি — তাই device_sessions-এর sid-ও নেওয়া হয়
+  try {
+    const dev = await pool.query('SELECT sid FROM device_sessions WHERE user_id = $1 AND revoked_at IS NULL', [userId]);
+    sids = dev.rows.map((r) => r.sid).filter(Boolean);
+  } catch (e) { console.error('device_sessions lookup error:', e.message); }
+  // deep: device_sessions সারি নেই এমন সেশনও (অ্যাডমিন লগইন) পুরো Redis স্টোর খুঁজে বাতিল — শুধু বিরল অ্যাডমিন কাজে
+  if (deep) sids = [...new Set([...sids, ...await findStoredSidsForUser(userId)])];
   try {
     const rows = await pool.query(
       `SELECT sid FROM user_sessions WHERE sess->'user'->>'id' = $1::text`, [String(userId)]);
-    sids = rows.rows.map((r) => r.sid);
+    sids = [...new Set([...sids, ...rows.rows.map((r) => r.sid)])];
     if (sids.length) await pool.query(`DELETE FROM user_sessions WHERE sid = ANY($1::text[])`, [sids]);
   } catch (e) { console.error('user_sessions revoke-all error:', e.message); }
   for (const sid of sids) await destroySessionById(sid);

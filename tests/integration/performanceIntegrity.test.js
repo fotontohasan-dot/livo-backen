@@ -44,13 +44,28 @@ describe('হট-পাথ ইনডেক্স — সিকুয়েনশ
   });
 
   test('প্রতি-লগইন last_ip কোয়েরি আর পুরো users টেবিল স্ক্যান করে না', async () => {
-    // fraudDetection.js-এর কোয়েরির হুবহু আকার
-    const plan = await planFor(
-      `SELECT COUNT(*) FROM users WHERE last_ip = $1 AND created_at > NOW() - INTERVAL '10 minutes'`,
-      ['203.0.113.9']
-    );
-    expect(plan).toMatch(/idx_users_last_ip/);
-    expect(plan).not.toMatch(/Seq Scan on users/);
+    // নিচের bank_cards টেস্টের মতোই: ছোট শেয়ার্ড টেবিলে planner ঠিকই Seq Scan নেয়, তাই আসল ইনডেক্সের সংজ্ঞা
+    // দিয়ে বাস্তবসম্মত আকারের অস্থায়ী টেবিলে একই দুটো assertion।
+    const def = await pool.query(`SELECT indexdef FROM pg_indexes WHERE indexname = 'idx_users_last_ip' AND tablename = 'users'`);
+    expect(def.rows).toHaveLength(1);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('CREATE TEMP TABLE users (id INTEGER, last_ip TEXT, created_at TIMESTAMP) ON COMMIT DROP');
+      await client.query(def.rows[0].indexdef.replace(/ ON (?:public\.)?users /, ' ON pg_temp.users '));
+      await client.query(`INSERT INTO pg_temp.users SELECT g, '10.' || (g % 250) || '.' || (g / 250) || '.1', NOW() FROM generate_series(1, 20000) g`);
+      await client.query('ANALYZE pg_temp.users');
+      // fraudDetection.js-এর কোয়েরির হুবহু আকার
+      const plan = await planFor(
+        `SELECT COUNT(*) FROM users WHERE last_ip = $1 AND created_at > NOW() - INTERVAL '10 minutes'`,
+        ['203.0.113.9'], client
+      );
+      expect(plan).toMatch(/idx_users_last_ip/);
+      expect(plan).not.toMatch(/Seq Scan on users/);
+    } finally {
+      await client.query('ROLLBACK').catch(() => {});
+      client.release();
+    }
   });
 
   test('bank_cards user_id লুকআপ ইনডেক্স ব্যবহার করে', async () => {
