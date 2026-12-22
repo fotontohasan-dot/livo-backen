@@ -40,9 +40,9 @@ npm run telegram:webhook -- --info  # বর্তমান অবস্থা
 ## জানা দরকার
 
 - রিকোয়েস্ট থাকে `payment_requests` টেবিলে (`type` = deposit/withdraw), সাপোর্ট `chat_messages`-এ। নতুন মাইগ্রেশন লাগে না।
-- Admin প্যানেলে (`/admin/telegram`) সেভ করা bot token থাকলে সেটাই ব্যবহার হয় (webhook-ও ওই বটে বসে)।
+- Admin প্যানেলে (অ্যাডমিন প্যানেল → **Telegram**) সেভ করা bot token থাকলে সেটাই ব্যবহার হয় (webhook-ও ওই বটে বসে)।
 - বাটন বন্ধ থাকার কারণ (যেমন অবৈধ webhook secret) নোটিফিকেশনেই লেখা থাকে।
-- অ্যাডমিন তালিকার যে কেউ RBAC ছাড়াই পেমেন্ট অনুমোদন করতে পারে। তাই তালিকা ছোট রাখুন ও Telegram-এ 2FA চালু রাখুন।
+- অ্যাডমিন তালিকা ছোট রাখুন ও Telegram-এ 2FA চালু রাখুন।
 - সব অ্যাকশন `audit_logs`-এ `TELEGRAM:<userId>` নামে লেখা হয়।
 
 ## ফাইল

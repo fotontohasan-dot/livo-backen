@@ -81,11 +81,9 @@ function getOrCreateSecret(req) {
 }
 
 function extractSubmittedToken(req) {
-  // query string থেকে _csrf আগে গ্রহণযোগ্য ছিল — কিন্তু URL-এ থাকা টোকেন ব্রাউজার হিস্ট্রি,
-  // সার্ভার অ্যাক্সেস লগ, এবং Referer হেডারের মাধ্যমে (থার্ড-পার্টি লিঙ্কে ক্লিক করলে) ফাঁস হতে
-  // পারে। এই রিপোর প্রকৃত এক্সটার্নাল কলব্যাক/webhook (payment gateway ইত্যাদি) EXEMPT_EXACT/
-  // EXEMPT_PREFIXES দিয়ে আলাদাভাবে বাদ দেওয়া আছে, তাই কোনো বৈধ ফ্লো query-string টোকেনের উপর
-  // নির্ভর করে না — body/header-ভিত্তিক টোকেনই যথেষ্ট এবং নিরাপদ।
+  // এই রিপোর প্রকৃত এক্সটার্নাল কলব্যাক/webhook (payment gateway ইত্যাদি) EXEMPT_EXACT/ EXEMPT_PREFIXES দিয়ে
+  // আলাদাভাবে বাদ দেওয়া আছে, তাই কোনো বৈধ ফ্লো query-string টোকেনের উপর নির্ভর করে না — body/header-ভিত্তিক
+  // টোকেনই যথেষ্ট এবং নিরাপদ।
   return (
     (req.body && req.body._csrf) ||
     req.get('x-csrf-token') ||

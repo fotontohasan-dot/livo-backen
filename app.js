@@ -221,15 +221,12 @@ const cspDirectives = {
   // tests/security/cspInlineRatchet.test.js সেটাকে ০-তেই আটকে রাখে।
   //
   // ধাপ ২-এ scriptSrcAttr আগেই 'none' হয়েছিল। দুটো মিলে এখন reflected বা
-  // stored XSS দিয়ে স্ক্রিপ্ট চালানোর পথ ব্রাউজারই বন্ধ করে — আমাদের
-  // এস্কেপিং প্রতিটা পথে নিখুঁত ছিল কি না তার উপর আর নির্ভর করতে হয় না।
+  // ব্রাউজার অচেনা স্ক্রিপ্ট চালায় না (এস্কেপিংয়ের ওপর আরেক স্তর)।
   // cdn.tailwindcss.com সরানো হয়েছে — Tailwind এখন বিল্ড-টাইমে কম্পাইল করা
   // স্ট্যাটিক CSS (public/css/tailwind.css)। একটা কম বাইরের স্ক্রিপ্ট-সোর্স
-  // মানে একটা কম সাপ্লাই-চেইন নির্ভরতা: ওই CDN কম্প্রোমাইজ হলে আক্রমণকারী
-  // আমাদের প্রতিটা পেজে ইচ্ছেমতো JS চালাতে পারত।
+  // মানে একটা কম সাপ্লাই-চেইন নির্ভরতা।
     // CDN ডোমেইন (jsdelivr/cdnjs) আর নেই — তৃতীয় পক্ষের লাইব্রেরি /js/vendor/ থেকে
-    // নিজের অরিজিনে আসে (উপরে VENDOR_SCRIPTS দেখুন)। পুরো CDN অনুমতি দেওয়া মানে
-    // যেকোনো GitHub রিপোর স্ক্রিপ্ট চালানোর অনুমতি — CSP বাইপাস।
+    // নিজের অরিজিনে আসে (উপরে VENDOR_SCRIPTS দেখুন)।
     scriptSrc: [
     "'self'",
     (req, res) => `'nonce-${res.locals.cspNonce}'`
@@ -242,9 +239,8 @@ const cspDirectives = {
   // অ্যাট্রিবিউট আর addEventListener-এ সরানো হয়েছে। বর্তমান সংখ্যা ০, আর
   // tests/security/cspInlineRatchet.test.js সেটাকে ০-তেই আটকে রাখে।
   //
-  // এর ফলে reflected/stored XSS দিয়ে `onerror=`/`onclick=` ইনজেক্ট করে
-  // কোড চালানোর পথটা ব্রাউজার নিজেই বন্ধ করে — আমাদের এস্কেপিং ঠিক ছিল
-  // কি না তার উপর আর নির্ভর করতে হয় না।
+  // এর ফলে reflected/stored XSS দিয়ে `onerror=`/`onclick=` ইনজেক্ট করে কোড চালানোর পথটা ব্রাউজার নিজেই বন্ধ করে —
+  // আমাদের এস্কেপিং ঠিক ছিল কি না তার উপর আর নির্ভর করতে হয় না।
   //
   // scriptSrc-এর ইনলাইন <script> মাইগ্রেশনও শেষ (বর্তমান সংখ্যা ০, উপরে দেখুন) —
   // এই কমেন্টে আগে "২৫৪টা বাকি" লেখা ছিল, যা এখন স্টেল।
@@ -357,11 +353,9 @@ app.use(helmet.contentSecurityPolicy({
 // লঙ্ঘন রিপোর্ট গ্রহণ। ব্রাউজার এখানে POST করে; শুধু গোনা ও লগ করা হয়,
 // কোনো ব্যবহারকারী-ডেটা সংরক্ষণ করা হয় না।
 const cspViolationCounts = new Map();
-// PHASE 13 fix: এই endpoint টি unauthenticated এবং global rate limiter-এর
-// আগে mount করা, আর প্রতিটি unique key একটি unbounded Map-এ জমা হত। যেকোনো
-// ব্যক্তি ভিন্ন ভিন্ন directive/source পাঠিয়ে Map টি অসীম বড় করে process-এর
-// memory শেষ করে দিতে পারত। তাই (১) নিজস্ব rate limiter, (২) ছোট body limit,
-// (৩) Map-এর সর্বোচ্চ আকার নির্ধারণ।
+// PHASE 13 fix: এই endpoint টি unauthenticated এবং global rate limiter-এর আগে mount করা, আর প্রতিটি unique key
+// একটি unbounded Map-এ জমা হত। তাই (১) নিজস্ব rate limiter, (২) ছোট body limit, (৩) Map-এর সর্বোচ্চ আকার
+// নির্ধারণ।
 const CSP_REPORT_MAX_KEYS = 500;
 const cspReportLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -434,16 +428,9 @@ const { isAllowedOrigin } = require('./utils/allowedOrigins');
 app.use(cors({
   origin(origin, callback) {
     // Origin হেডার একদম না থাকা (সরাসরি সার্ভার-টু-সার্ভার কল, cURL, নেটিভ HTTP ক্লায়েন্ট —
-    // ব্রাউজার নয়) অনুমোদিত, কারণ ব্রাউজার-চালিত cross-site অ্যাটাক সবসময় কোনো না কোনো
-    // Origin হেডার পাঠায়।
+    // ব্রাউজার নয়) অনুমোদিত।
     //
-    // কিন্তু Origin: "null" ব্রাউজার নিজেই পাঠায় sandboxed <iframe>, data:/file: URL, বা
-    // redirect chain থেকে — আর এগুলো ঠিক সেই ভেক্টর যেটা credentialed cross-origin অ্যাটাকে
-    // ব্যবহার করা যায় (আক্রমণকারী নিজের ডোমেইনে একটা sandboxed iframe বসিয়ে ব্রাউজারের
-    // সেশন কুকি সমেত এই সার্ভারে ক্রেডেনশিয়াল রিকোয়েস্ট পাঠাতে পারত)। এই রিপোতে এমন কোনো
-    // বৈধ ফ্লো (নেটিভ WebView শেল, sandboxed callback ইত্যাদি) পাওয়া যায়নি যা "null" origin-এ
-    // নির্ভর করে — তাই আর সেটা আলাদা করে অনুমোদন করা হচ্ছে না, ডিফল্ট allow-list আচরণেই পড়বে
-    // (অর্থাৎ প্রত্যাখ্যাত হবে)।
+    // Origin: "null" আলাদা করে অনুমোদিত নয়, allow-list আচরণেই পড়ে (প্রত্যাখ্যাত)।
     return callback(null, isAllowedOrigin(origin, { allowMissing: true }));
   },
   credentials: true, // session cookie পাঠাতে/পেতে দরকার
@@ -731,12 +718,7 @@ app.get('/lang/:code', (req, res) => {
     pool.query('UPDATE users SET preferred_language = $1 WHERE id = $2', [chosen, req.session.user.id])
       .catch((e) => console.error('preferred_language save failed:', e.message));
   }
-  // Referer সম্পূর্ণভাবে ক্লায়েন্ট-নিয়ন্ত্রিত। আগে এটা সরাসরি res.redirect()-এ বসানো হতো,
-  // ফলে `/lang/en` একটা open redirect ছিল — Referer হিসেবে https://evil.example.com,
-  // //evil.example.com বা javascript: স্কিম পাঠালে ব্রাউজার সেখানেই চলে যেত (যাচাই করা হয়েছে)।
-  // utils/redirectBack.js-এর backUrl() আগে থেকেই এই সমস্যার নিরাপদ সমাধান রাখে
-  // (same-host যাচাই, protocol-relative ও non-http স্কিম প্রত্যাখ্যান), তাই নতুন কিছু
-  // না বানিয়ে সেটাই পুনর্ব্যবহার করা হলো। বৈধ সাইট-অভ্যন্তরীণ Referer আগের মতোই কাজ করে।
+  // backUrl(): শুধু নিজের সাইটের পাথে ফেরে (utils/redirectBack.js)।
   res.redirect(backUrl(req, '/'));
 });
 
@@ -1246,16 +1228,9 @@ app.use('/api', require('./routes/api'));
 // ==================== OpenAPI / Swagger UI ====================
 const swaggerUi = require('swagger-ui-express');
 const { swaggerSpec } = require('./services/swagger');
-// PHASE 1 fix: আগে `/api/docs` ও `/api/docs.json` দুটোই সম্পূর্ণ unauthenticated
-// ছিল — যেকোনো anonymous ব্যক্তি পুরো API surface (প্রতিটি route, parameter,
-// auth scheme) পড়ে নিতে পারত, যা attacker-এর reconnaissance কাজ সহজ করে দেয়।
+// API ডকুমেন্টেশনের প্রবেশ-নীতি:
 //
-// তার চেয়েও গুরুতর: `/api/docs`-এ enforced CSP হেডারটি response থেকে মুছে
-// ফেলা হত। উদ্দেশ্য ছিল Swagger UI-এর inline script/style চালানো, কিন্তু ফল
-// দাঁড়াত — ওই path-এ enforced CSP সম্পূর্ণ অনুপস্থিত। spec-এর কোনো field বা
-// Swagger bundle দিয়ে XSS হলে সেটা শূন্য CSP-র নিচে চলত।
-//
-// এখন দুই স্তর:
+// দুই স্তর:
 //   ১. Availability — production-এ default বন্ধ। ব্যবসায়িক প্রয়োজন থাকলে
 //      ENABLE_API_DOCS=true দিয়ে ইচ্ছাকৃতভাবে খুলতে হয়। বন্ধ থাকলে 404 —
 //      403 নয়, কারণ 403 বলে দেয় জিনিসটার অস্তিত্ব আছে।
@@ -1263,7 +1238,7 @@ const { swaggerSpec } = require('./services/swagger');
 //      প্রতি রিকোয়েস্টে DB থেকে role + ban + deleted যাচাই করে, তাই ডিমোট বা
 //      ব্যান করা admin-এর পুরনো session কাজ করে না।
 //
-// CSP আর মুছে ফেলা হয় না। বদলে এই path-এর জন্য একটা scoped policy বসানো হয়:
+// এই path-এর জন্য একটা scoped CSP বসানো হয়:
 // Swagger UI-এর যতটুকু inline দরকার ততটুকুই, আর object-src/frame-ancestors
 // শক্ত করে বাঁধা। global policy-র চেয়ে এটা সংকীর্ণ, অনুপস্থিত নয়।
 // নীতিটা এখন তিন-মোডের, boolean নয়:

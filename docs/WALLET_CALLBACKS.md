@@ -53,7 +53,7 @@
 ## timestamp (replay) যাচাই — ঐচ্ছিক, ডিফল্ট বন্ধ
 - চালু করতে `WALLET_CALLBACK_<W>_TS_HEADER=<header নাম>` দিন। তখন header না থাকলে বা সময়ের ব্যবধান বেশি হলে 401।
 - সর্বোচ্চ বয়স: `WALLET_CALLBACK_<W>_WINDOW_SECONDS`, না থাকলে `WALLET_CALLBACK_WINDOW_SECONDS`, না থাকলে ৩০০ সেকেন্ড (৫ মিনিট)। timestamp সেকেন্ড বা মিলিসেকেন্ড, দুটোই বোঝা যায়।
-- **সতর্কতা:** timestamp যদি signature-এর অংশ না হয় (`SIGNED_FORMAT=body`), আক্রমণকারী পুরনো callback নতুন timestamp দিয়ে আবার পাঠাতে পারে, তাই এই যাচাই প্রায় অকেজো। প্রোভাইডার timestamp signature-এ ঢোকালে `SIGNED_FORMAT=ts+body` দিন। বুটে এই অবস্থার সতর্কতা আসে।
+- timestamp যাচাই কাজের হতে হলে timestamp signature-এর অংশ হতে হবে। প্রোভাইডার timestamp signature-এ ঢোকালে `SIGNED_FORMAT=ts+body` দিন। বুটে এই অবস্থার সতর্কতা আসে।
 - timestamp বন্ধ থাকলে replay ঠেকায় শুধু "একবারই pending → approved" নিয়ম (একই callback দুইবার এলে দ্বিতীয়বার ব্যালেন্স যোগ হয় না)।
 
 ## IP allowlist ও proxy

@@ -1,14 +1,5 @@
 // tests/security/auditBackupProdConfig.test.js
-// ---------------------------------------------------------------------------
-// PHASE 14 (AUDIT LOGGING) + 15 (BACKUP/RESTORE) + 16 (PRODUCTION CONFIG)
-//
-//   MEDIUM-11 : logEvent() details কোনো redaction ছাড়াই JSONB-তে লিখত।
-//               বর্তমান caller গুলো সতর্ক, কিন্তু একটি নতুন caller ভুল করে
-//               req.body দিলে password/token চিরকাল audit_logs-এ থেকে যেত।
-//
-//   বাকিগুলো regression lock: প্রকৃত restore যাচাই, checksum tamper rejection,
-//   session cookie ও production config।
-// ---------------------------------------------------------------------------
+// প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
 
 const fs = require('fs');
 const path = require('path');
@@ -21,7 +12,7 @@ const ROOT = path.join(__dirname, '..', '..');
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 
 describe('Audit, backup and production config (PHASE 14-16)', () => {
-  describe('PHASE 14: MEDIUM-11 audit redaction', () => {
+  describe('PHASE 14: audit redaction', () => {
     test('sensitive key গুলো redact হয়', () => {
       const out = auditLog.redactDetails({
         password: 'hunter2',

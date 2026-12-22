@@ -160,6 +160,7 @@ function validateEnv() {
 
 /** app.js বুটের শুরুতে কল করা হয়। প্রোডাকশনে error থাকলে process.exit(1)। */
 function runStartupValidation() {
+  require('../utils/envMode').normalizeNodeEnv();
   const isProd = isProductionEnv();
   const { ok, errors, warnings } = validateEnv();
 

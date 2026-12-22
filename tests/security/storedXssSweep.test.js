@@ -1,16 +1,5 @@
 // tests/security/storedXssSweep.test.js
-// ---------------------------------------------------------------------------
-// PHASE 9 — XSS SWEEP
-//
-//   MEDIUM-8 : games.name / provider / emoji / badge / slug হোমপেজে
-//              innerHTML দিয়ে বসানো হত, কোনো escaping ছাড়া।
-//              JSON.stringify()-এর \u003C escaping শুধু <script> block থেকে
-//              বেরোনো ঠেকায়, DOM-এ HTML হিসেবে ব্যাখ্যা হওয়া ঠেকায় না।
-//              ফলে games_manage permission থাকা যেকোনো admin প্রতিটি
-//              দর্শকের ব্রাউজারে stored XSS বসাতে পারত।
-//
-//   Fix দুই স্তরে: (১) render-সময় escHtml(), (২) server-side validation
-// ---------------------------------------------------------------------------
+// প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
 
 const fs = require('fs');
 const path = require('path');
@@ -32,7 +21,7 @@ const PAYLOADS = [
 ];
 
 describe('Stored XSS sweep (PHASE 9)', () => {
-  describe('MEDIUM-8: homepage game rendering', () => {
+  describe('homepage game rendering', () => {
     // ক্যাসিনো-প্রথম হোমে গেম/ক্যাটাগরি/প্রোভাইডার এখন সার্ভারে EJS দিয়ে রেন্ডার হয় (ক্লায়েন্টে
     // innerHTML দিয়ে নয়)। তাই আগের escHtml()-ভিত্তিক সোর্স-চেক বদলে নিচের চেকগুলো: নিরাপত্তার উদ্দেশ্য
     // একই — গেমের কোনো ফিল্ড escape ছাড়া HTML-এ বসবে না।
@@ -68,7 +57,7 @@ describe('Stored XSS sweep (PHASE 9)', () => {
     });
   });
 
-  describe('MEDIUM-8: server-side validation (defence in depth)', () => {
+  describe('server-side validation (defence in depth)', () => {
     const { validateGame } = (() => {
       //         source contract  
       return {};
@@ -111,9 +100,8 @@ describe('Stored XSS sweep (PHASE 9)', () => {
       const src = fs.readFileSync(
         path.join(ROOT, 'public', 'js', 'views', 'admin-leaderboard.js'), 'utf8'
       );
-      const idx = src.indexOf('innerHTML');
-      expect(idx).toBeGreaterThan(-1);
-      expect(src.slice(idx, idx + 200)).toMatch(/esc\(/);
+      expect(src).toMatch(/innerHTML = [^\n]*esc\(e\.message\)/);
+      for (const v of ['l.rank', 'l.username', 'l.referrals', 'm.monthName']) expect(src).toContain(`esc(${v})`);
     });
 
     test('socket chat বার্তা Telegram-এ escape করা হয় (regression)', () => {

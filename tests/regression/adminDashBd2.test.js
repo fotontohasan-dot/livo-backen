@@ -1,5 +1,5 @@
 // tests/regression/adminDashBd2.test.js
-// routes/admin.js ড্যাশবোর্ড ও লাইভ-স্ট্যাটস (docs/admin-report-dates-bd-5.md-এর S9–S14) এখন Asia/Dhaka ব্যবসায়িক দিনে
+// routes/admin.js ড্যাশবোর্ড ও লাইভ-স্ট্যাটস (রিপোর্টের তারিখ-সীমা: S9–S14) এখন Asia/Dhaka ব্যবসায়িক দিনে
 // (আগে CURRENT_DATE / created_at::date / toISOString().slice = UTC):
 //   S9   ড্যাশবোর্ড newUsersToday         S10 revenueTrend ১৪ দিন     S11 userGrowth ১৪ দিন
 //   S12  ড্যাশবোর্ড loadError fallback dateRange

@@ -1,5 +1,5 @@
 // tests/regression/adminReportsBd.test.js
-// routes/admin.js /reports ও লগ-এক্সপোর্ট (docs/admin-report-dates-bd-5.md-এর S22–S26) এখন Asia/Dhaka ব্যবসায়িক দিনে:
+// routes/admin.js /reports ও লগ-এক্সপোর্ট (রিপোর্টের তারিখ-সীমা: S22–S26) এখন Asia/Dhaka ব্যবসায়িক দিনে:
 //   S22 /reports রিপোর্ট-রেঞ্জ (ডিফল্ট from/to + ডিপোজিট/উইথড্র/বেট/নতুন-ইউজার চার কোয়েরির `BETWEEN`)
 //   S23 /reports দৈনিক গ্রুপিং (ggrTrend staked/payout, userTrend নতুন ইউজার)
 //   S24 /login-history   S25 /api-logs   S26 /api-logs/export.csv   (from/to; আগে `<= to::date + 1 day`)

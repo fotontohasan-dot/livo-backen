@@ -1210,9 +1210,8 @@ function isVerificationForRequest(verification, request) {
   return String(returnedTran) === String(request.gateway_tran_id);
 }
 
-// গেটওয়ে স্পষ্টভাবে ব্যর্থ বললে তবেই rejected। অমিল বা অস্পষ্ট উত্তরে রো pending থাকে, যাতে
-// IPN বা gatewayReconcile পরে আবার যাচাই করতে পারে। tran_id-ও মিলতে হবে — নাহলে অন্য
-// ট্রানজেকশনের ব্যর্থ val_id পাঠিয়ে কারো চলমান ডিপোজিট বাতিল করা যেত।
+// গেটওয়ে স্পষ্টভাবে ব্যর্থ বললে তবেই rejected। অমিল বা অস্পষ্ট উত্তরে রো pending থাকে, যাতে IPN বা
+// gatewayReconcile পরে আবার যাচাই করতে পারে।
 const GATEWAY_FAILED_STATUSES = ['FAILED', 'CANCELLED', 'EXPIRED'];
 
 function isExplicitGatewayFailure(verification, request) {
@@ -1314,8 +1313,6 @@ router.post('/sslcommerz/success', async (req, res) => {
     // অঙ্ক তুলনা সবসময় স্টোর-কারেন্সির (BDT) মানের সাথে — currency_amount নয়।
     const amountMatches = paymentVerification.amountMatchesRequest(verification, request.amount);
     const tranMatches = isVerificationForRequest(verification, request);
-    // আগে currency কখনো যাচাই হতো না — অন্য মুদ্রায় সেটল হওয়া ট্রানজেকশনের সংখ্যাগত
-    // তুলনা পাস করে যেতে পারত যদিও আসল মূল্য বহুগুণ কম।
     const currencyMatches = paymentVerification.isExpectedCurrency(verification);
 
     if (!validStatus || !amountMatches || !tranMatches || !currencyMatches) {
@@ -1358,13 +1355,11 @@ router.post('/sslcommerz/success', async (req, res) => {
   }
 });
 
-// fail/cancel কলব্যাক দুটো CSRF-এক্সেম্পট (middleware/csrf.js) এবং /success ও /ipn-এর মতো
-// গেটওয়ে ভ্যালিডেশনও করে না — আগে শুধু tran_id মিললেই pending রিকোয়েস্ট rejected করে দিত।
-// অর্থাৎ কারো tran_id জানা থাকলে (এটা গোপন নয় — গেটওয়েতে যায়, /payment/history-তেও দেখা যায়)
-// সে অন্যের চলমান ডিপোজিট বাতিল করে দিতে পারত। এখন দুই স্তরের যাচাই:
-//   ১) লগইন করা ইউজারের নিজের রিকোয়েস্ট হলে সরাসরি বাতিল করা যায় (user_id দিয়ে স্কোপড),
-//   ২) সেশন না থাকলে (গেটওয়ে সরাসরি সার্ভার-টু-সার্ভার পোস্ট করলে) গেটওয়েতে ভ্যালিডেট করে
-//      নিশ্চিত হওয়া হয় যে পেমেন্টটা আসলেই সফল হয়নি — তবেই rejected করা হয়।
+// fail/cancel কলব্যাক দুটো CSRF-এক্সেম্পট (middleware/csrf.js) এবং /success ও /ipn-এর মতো গেটওয়ে ভ্যালিডেশনও
+// করে না — আগে শুধু tran_id মিললেই pending রিকোয়েস্ট rejected করে দিত। এখন দুই স্তরের যাচাই: ১) লগইন করা
+// ইউজারের নিজের রিকোয়েস্ট হলে সরাসরি বাতিল করা যায় (user_id দিয়ে স্কোপড), ২) সেশন না থাকলে (গেটওয়ে সরাসরি
+// সার্ভার-টু-সার্ভার পোস্ট করলে) গেটওয়েতে ভ্যালিডেট করে নিশ্চিত হওয়া হয় যে পেমেন্টটা আসলেই সফল হয়নি — তবেই
+// rejected করা হয়।
 async function rejectPendingGatewayRequest(req, tranId) {
   if (!tranId) return false;
 
@@ -1441,8 +1436,6 @@ router.post('/sslcommerz/ipn', async (req, res) => {
     // অঙ্ক তুলনা সবসময় স্টোর-কারেন্সির (BDT) মানের সাথে — currency_amount নয়।
     const amountMatches = paymentVerification.amountMatchesRequest(verification, request.amount);
     const tranMatches = isVerificationForRequest(verification, request);
-    // আগে currency কখনো যাচাই হতো না — অন্য মুদ্রায় সেটল হওয়া ট্রানজেকশনের সংখ্যাগত
-    // তুলনা পাস করে যেতে পারত যদিও আসল মূল্য বহুগুণ কম।
     const currencyMatches = paymentVerification.isExpectedCurrency(verification);
 
     if (validStatus && amountMatches && tranMatches && currencyMatches) {
@@ -1477,7 +1470,6 @@ router.post('/sslcommerz/ipn', async (req, res) => {
   }
 });
 
-// (নিরাপত্তা) POST /single-wallet/callback সরানো হয়েছে — signature যাচাই ছাড়া যে কেউ ডিপোজিট ক্রেডিট করাতে পারত।
 // স্বাক্ষর-যাচাইসহ বৈধ রুট: POST /wallet-callback/:provider (routes/walletCallback.js)।
 
 router.creditApprovedDeposit = creditApprovedDeposit;

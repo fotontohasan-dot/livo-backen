@@ -230,14 +230,7 @@ describe('Backup & Restore System', () => {
     });
   });
 
-  // ==================== ৭. Admin Route — Full Functional Test (HTTP) ====================
-  // পূর্বের AUDIT FINDING (এখন ঠিক করা হয়েছে): views/admin/backups.ejs-এর fmtSize(bytes)
-  // ফাংশনে `bytes < 1024` হলে while লুপ একবারও চলত না, ফলে `n` তখনও pg ড্রাইভারের রিটার্ন
-  // করা BIGINT স্ট্রিং-ই থেকে যেত (নাম্বার নয়) — আর `n.toFixed(1)` স্ট্রিং-এ কল করলে
-  // "n.toFixed is not a function" থ্রো করত, পুরো পেজ 500 দিত। অর্থাৎ 1KB-এর কম সাইজের
-  // যেকোনো ব্যাকআপ রেকর্ড (ছোট config/uploads ব্যাকআপ, বা ব্যর্থ ব্যাকআপ যার size_bytes=0)
-  // থাকলেই /admin/backups history পেজ ভেঙে পড়ত। fmtSize() এখন শুরুতেই Number()-এ কনভার্ট
-  // করে, আর নিচের টেস্টটা সেই ফিক্সের রিগ্রেশন গার্ড হিসেবে কাজ করে।
+  // প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
   describe('Admin backup routes (HTTP, full functional flow)', () => {
     test('unauthenticated ব্যবহারকারী /admin/backups-এ অ্যাক্সেস পায় না', async () => {
       const res = await freshRequest().get('/admin/backups').set('User-Agent', REALISTIC_UA);

@@ -38,9 +38,7 @@ const BIZ_TS = (p) => `(${p}::timestamptz AT TIME ZONE current_setting('TimeZone
 const bizFrom = (day) => bt.startOfDay(day).toISOString();
 const bizToExcl = (day) => bt.endOfDay(day).toISOString();
 
-// এই এন্ডপয়েন্টে আগে কোনো auth middleware ছিল না (নিচের router.use(isAdmin)-এর
-// আগে ডিফাইন করা ছিল বলে সেটার আওতায় পড়ছিল না) — ফলে যে কেউ লগইন ছাড়াই রেভিনিউ,
-// ইউজার গ্রোথ, টপ ডিপোজিটরদের নাম+পরিমাণ ও KYC সামারি দেখতে পারতো। route-level isAdmin দিয়ে ঠিক করা হলো।
+// route-level isAdmin দিয়ে ঠিক করা হলো।
 router.get('/api/analytics', isAdmin, rbac.requirePermission('dashboard_view'), async (req, res) => {
   try {
     const days  = Math.min(90, Math.max(1, parseInt(req.query.days) || 14));
@@ -130,8 +128,7 @@ const withdrawPolicy = require('../services/withdrawPolicy');
 // করত কিন্তু কোথাও import করা ছিল না — ফলে দুটি route-ই সবসময় ReferenceError
 // দিয়ে ব্যর্থ হত (পেজে loadError, API-তে 500)। Import যোগ করে ঠিক করা হল।
 const { runAllChecks } = require('../services/healthCheck');
-// HIGH-3: ban/demote হলে socket layer-এর auth cache সঙ্গে সঙ্গে invalidate করতে হয়,
-// নাহলে খোলা socket connection সর্বোচ্চ TTL সময় পর্যন্ত পুরনো privilege ধরে রাখত।
+// ban/demote হলে socket layer-এর auth cache সঙ্গে সঙ্গে invalidate করতে হয়।
 const { invalidateSocketAuth, emitTickerUpdate, emitMarketStatusChange, emitRunnerStatusChange } = require('../services/socket');
 const { getUserFraudStatus, getFraudDashboardStats } = require('../services/fraudDetection');
 const persistentSession = require('../middleware/persistentSession');
@@ -316,7 +313,7 @@ router.post('/login', adminLoginLimiter, async (req, res) => {
       // কোনো পাসওয়ার্ড/পূর্ণ ইমেইল লগ হয় না।
       console.warn(`[admin-login] failed: reason=${admin ? 'bad_password' : 'no_admin_for_identifier'} ` +
         `identifier=${username.slice(0, 2)}***(len ${username.length})`);
-      // MEDIUM-2: ব্যর্থ admin login অবশ্যই audit করতে হবে (কোনো password/secret log নয়)
+      // ব্যর্থ admin login অবশ্যই audit করতে হবে (কোনো password/secret log নয়)
       await logAuditEvent({
         req, actorType: 'admin', actorId: admin ? admin.id : null,
         actorUsername: admin ? admin.username : String(username || '').slice(0, 64),
@@ -331,7 +328,7 @@ router.post('/login', adminLoginLimiter, async (req, res) => {
       return res.render('admin/login', { error: req.t('admin_login_invalid_credentials') });
     }
 
-    // HIGH-1: banned/disabled admin কখনো login করতে পারবে না।
+    // banned/disabled admin login করতে পারে না।
     // Generic error ব্যবহার করা হয়েছে যাতে account enumeration না হয়।
     if (admin.is_banned || admin.deleted_at) {
       await logAuditEvent({
@@ -392,7 +389,7 @@ router.post('/login/2fa', strict2FALimiter, async (req, res) => {
       return res.redirect('/admin/login');
     }
 
-    // HIGH-1: 2FA ধাপেও ban state পুনরায় যাচাই (login-এর পরে ban হলে যেন session না পায়)
+    // 2FA ধাপেও ban state পুনরায় যাচাই (login-এর পরে ban হলে যেন session না পায়)
     if (admin.is_banned || admin.deleted_at) {
       req.session.pending2FA = null;
       await logAuditEvent({
@@ -407,18 +404,7 @@ router.post('/login/2fa', strict2FALimiter, async (req, res) => {
     let failReason = 'invalid_code';
 
     if (backupCode && backupCode.trim()) {
-      // AUDIT FINDING: এটা আগে lock ছাড়া read-modify-write ছিল —
-      // verifyAndConsumeBackupCode() `admin.totp_backup_codes` (রুটের শুরুতে পড়া
-      // স্ন্যাপশট) থেকে বাকি কোডের তালিকা বানাত, তারপর সেটা সরাসরি UPDATE করে
-      // বসাত। ফলে দুটো সমস্যা ছিল:
-      //   (ক) একই ব্যাকআপ কোড নিয়ে সমান্তরাল দুটো রিকোয়েস্ট এলে দুটোই একই
-      //       স্ন্যাপশট পড়ে দুটোই valid হতো — অর্থাৎ single-use কোড একাধিকবার
-      //       ব্যবহার করা যেত।
-      //   (খ) দুটো ভিন্ন কোড সমান্তরালে ব্যবহার করলে পরের UPDATE আগেরটাকে
-      //       ওভাররাইট করত, ফলে ইতিমধ্যে খরচ হয়ে যাওয়া কোড তালিকায় ফিরে আসত।
-      // একই হ্যান্ডলারের TOTP শাখা atomic conditional UPDATE ব্যবহার করে, অর্থাৎ
-      // এটা নকশা নয়, নজর এড়িয়ে যাওয়া। এখন সারি লক করে, লক নেওয়ার পর তালিকা
-      // আবার পড়ে, তারপরই consume করা হয়।
+      // সারি লক করে, লক নেওয়ার পর তালিকা আবার পড়ে, তারপর কোড consume করা হয়।
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
@@ -445,7 +431,7 @@ router.post('/login/2fa', strict2FALimiter, async (req, res) => {
         client.release();
       }
     } else if (token && token.trim()) {
-      // MEDIUM-1: TOTP replay prevention — প্রতিটি time-step সর্বোচ্চ একবার ব্যবহারযোগ্য।
+      // TOTP replay prevention — প্রতিটি time-step সর্বোচ্চ একবার ব্যবহারযোগ্য।
       // Atomic conditional UPDATE ব্যবহার করা হয়েছে যাতে concurrent race-এও
       // একটির বেশি request একই step consume করতে না পারে।
       const verdict = verifyTotpTokenWithStep(secretBox.decrypt(admin.totp_secret), token);
@@ -465,7 +451,7 @@ router.post('/login/2fa', strict2FALimiter, async (req, res) => {
 
     if (!ok) {
       req.session.twoFAAttempts = (req.session.twoFAAttempts || 0) + 1;
-      // MEDIUM-2: 2FA ব্যর্থতা audit (কোনো code/secret log করা হয় না)
+      // 2FA ব্যর্থতা audit (কোনো code/secret log করা হয় না)
       await logAuditEvent({
         req, actorType: 'admin', actorId: admin.id, actorUsername: admin.username,
         action: 'ADMIN_2FA_FAILED', category: 'auth', status: 'failure',
@@ -517,7 +503,7 @@ router.get('/2fa/mandatory-setup', async (req, res) => {
   if (!pending) return res.redirect('/admin/login');
   try {
     const fresh = await pool.query('SELECT totp_enabled, is_banned, deleted_at FROM users WHERE id = $1', [pending.id]);
-    // HIGH-1: enrollment path দিয়েও banned admin session পেতে পারবে না
+    // enrollment path দিয়েও banned admin session পেতে পারবে না
     if (!fresh.rows[0] || fresh.rows[0].is_banned || fresh.rows[0].deleted_at) {
       req.session.pendingEnrollment = null;
       req.session.pendingEnrollmentSecret = null;
@@ -579,7 +565,7 @@ router.post('/2fa/mandatory-setup/verify', strict2FALimiter, async (req, res) =>
       });
     }
 
-    // HIGH-1: session তৈরির ঠিক আগে ban state পুনরায় যাচাই
+    // session তৈরির ঠিক আগে ban state পুনরায় যাচাই
     const stateRes = await pool.query('SELECT is_banned, deleted_at FROM users WHERE id = $1', [pending.id]);
     const state = stateRes.rows[0];
     if (!state || state.is_banned || state.deleted_at) {
@@ -621,7 +607,7 @@ router.post('/2fa/mandatory-setup/verify', strict2FALimiter, async (req, res) =>
 });
 
 // ==================== ADMIN LOGOUT ====================
-// LOW-1 fix: logout একটি state-changing action, তাই এটি POST + CSRF-protected।
+// logout একটি state-changing action, তাই এটি POST + CSRF-protected।
 // পুরনো GET /admin/logout link গুলো ভাঙে না — সেগুলো একটি confirm page-এ যায়
 // যেখান থেকে auto-submit POST form logout সম্পন্ন করে (zero-regression)।
 const doAdminLogout = async (req, res) => {
@@ -820,12 +806,7 @@ router.post('/2fa/disable', strict2FALimiter, async (req, res) => {
 
     const passOk = admin && await bcrypt.compare(password || '', admin.password);
 
-    // AUDIT FINDING: এখানে verifyTotpToken() ব্যবহার হতো, অর্থাৎ কোনো replay
-    // protection ছিল না — অথচ /admin/login/2fa একই কোডবেসে
-    // verifyTotpTokenWithStep() + atomic step claim দিয়ে প্রতিটা time-step
-    // একবারের বেশি ব্যবহার হওয়া আটকায়। ফলে ৩০ সেকেন্ডের উইন্ডোর মধ্যে একবার
-    // দেখা/ধরা পড়া TOTP কোড দিয়ে এই রুটে দ্বিতীয় ফ্যাক্টর একেবারে বন্ধ করে
-    // দেওয়া যেত — লগইনের চেয়ে দুর্বল সুরক্ষা, অথচ পরিণতি বেশি গুরুতর।
+    // লগইনের মতোই প্রতিটা time-step একবারই ব্যবহার করা যায়।
     //
     // পাসওয়ার্ড আগে যাচাই করা হচ্ছে যাতে নিছক পাসওয়ার্ড টাইপো ইউজারের বৈধ
     // TOTP step অকারণে খরচ করে না ফেলে।
@@ -842,8 +823,6 @@ router.post('/2fa/disable', strict2FALimiter, async (req, res) => {
       }
       if (!codeOk && admin.totp_backup_codes) {
         // ব্যাকআপ কোড এখানে সারি-লক নিয়ে consume করা হয় (লগইন রুটের মতোই)।
-        // সফল হলে নিচে সব কোড NULL হয়ে যাচ্ছে, কিন্তু consume না করলে
-        // ব্যর্থ পথে একই কোড বারবার পরীক্ষা করা যেত।
         const client = await pool.connect();
         try {
           await client.query('BEGIN');
@@ -956,10 +935,7 @@ router.post('/kyc/:id/approve', rbac.requirePermission('kyc_approve'), async (re
     const { id } = req.params;
     // দুটো পরিবর্তন, দুটোই আগে অনুপস্থিত ছিল:
     //
-    // ১. **স্টেট গার্ড** — আগে যেকোনো অবস্থা থেকে approved করা যেত, তাই
-    //    আগে reject করা KYC পরে approve, বা উল্টোটা করা যেত। বাল্ক অপারেশনে
-    //    শুধু 'pending' প্রসেস হতো, একক রুটে সেই নিয়ম ছিল না — দুই পথে দুই
-    //    নিয়ম। এখন দুটোতেই একই: শুধু pending → approved।
+    // এখন দুটোতেই একই: শুধু pending → approved।
     //
     // ২. **atomicity** — kyc_requests ও users দুটো আলাদা কোয়েরিতে আপডেট হতো।
     //    প্রথমটা সফল হয়ে দ্বিতীয়টা ব্যর্থ হলে রিকোয়েস্ট approved দেখাত অথচ
@@ -1593,9 +1569,7 @@ router.post('/settings/admins/promote', rbac.requireSuperAdmin(), ...settings2FA
   }
 });
 
-// শুধু roles_manage পারমিশন-ওয়ালা (super_admin নয়, এমন) অ্যাডমিনও আগে এই রুট দিয়ে
-// যেকোনো অ্যাডমিনকে — এমনকি আসল super_admin-কেও — ডিমোট করে দিতে পারত। sibling
-// /promote রুট আগে থেকেই requireSuperAdmin() ব্যবহার করে; এখানেও একই বাউন্ডারি প্রয়োজন।
+// sibling /promote রুট আগে থেকেই requireSuperAdmin() ব্যবহার করে; এখানেও একই বাউন্ডারি প্রয়োজন।
 router.post('/settings/admins/:id/demote', rbac.requireSuperAdmin(), ...settings2FA('ADMIN_DEMOTE'), async (req, res) => {
   try {
     const { id } = req.params;
@@ -2950,8 +2924,6 @@ router.post('/users/:id/ban', rbac.requirePermission('users_ban'), requireIntPar
     invalidateSocketAuth(req.params.id);
     if (r.rows[0]) {
       // isAuth মিডলওয়্যার active/banned স্ট্যাটাস ৩০ সেকেন্ডের জন্য ক্যাশ করে (middleware/auth.js)।
-      // ব্যান/আনব্যান সাথে সাথেই effective করতে হলে ওই ক্যাশ এখানেই invalidate করা দরকার,
-      // নাহলে সদ্য-ব্যান হওয়া ইউজার পুরনো সেশন দিয়ে আরও কিছুক্ষণ অ্যাক্সেস পেতে পারত।
       await cache.del(cacheKeys.userActiveStatus(req.params.id)).catch(() => {});
       await logAdminAction(req.session.user.id, req.session.user.username, r.rows[0].is_banned ? 'USER_BAN' : 'USER_UNBAN', `${r.rows[0].username} (#${req.params.id}) কে ${r.rows[0].is_banned ? 'ব্যান' : 'আনব্যান'} করা হয়েছে`, req.ip);
       logAuditEvent({
@@ -3413,15 +3385,10 @@ router.post('/markets/:matchId/cricket-template', rbac.requirePermission('matche
 const MARKET_TOGGLE_STATUSES = ['open', 'suspended'];
 
 router.post('/markets/:marketId/toggle', rbac.requirePermission('matches_manage'), async (req, res) => {
-  // AUDIT FINDING: views/admin/markets.ejs-এর Suspend/Open ফর্মে কোনো status ইনপুটই
-  // নেই — শুধু একটা submit বাটন। তাই req.body.status সবসময় undefined আসত এবং
-  // `UPDATE markets SET status = $1` মার্কেটের status NULL করে দিত। NULL কখনোই
-  // 'open'-এর সমান নয়, ফলে ওই মার্কেটে আর কোনো বাজি ধরা যেত না
-  // (routes/matches.js status='open' খোঁজে), আর বাটনটা আবার চাপলেও প্রতিবার
-  // NULL-ই বসত — অর্থাৎ মার্কেট চিরতরে অচল হয়ে যেত, ফেরানোর কোনো UI পথ ছিল না।
+  // ফর্মে কোনো status ইনপুট নেই, শুধু একটা submit বাটন।
   //
   // status এখন সার্ভারেই ঠিক হয় (open ⇄ suspended)। বডিতে স্পষ্ট মান এলে সেটাও
-  // মানা হয়, তবে whitelist-এ থাকলে তবেই — আগে যেকোনো স্ট্রিং সরাসরি DB-তে যেত।
+  // মানা হয়, তবে whitelist-এ থাকলে তবেই।
   const marketId = parseInt(req.params.marketId, 10);
   if (!Number.isInteger(marketId) || marketId <= 0) {
     req.flash('error', req.t('admin_market_not_found'));
@@ -3435,8 +3402,6 @@ router.post('/markets/:marketId/toggle', rbac.requirePermission('matches_manage'
   }
 
   try {
-    // সেটেল হয়ে যাওয়া মার্কেট আবার 'open' করা যাবে না — ফলাফল প্রকাশের পর
-    // মার্কেট খুলে দিলে ইউজাররা জানা ফলাফলের ওপর বাজি ধরতে পারত।
     const upd = await pool.query(
       `UPDATE markets
        SET status = COALESCE($2, CASE WHEN status = 'open' THEN 'suspended' ELSE 'open' END),
@@ -3468,11 +3433,7 @@ router.post('/markets/:marketId/settle', rbac.requirePermission('matches_manage'
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    // ইতিমধ্যে সেটেল হওয়া মার্কেট আবার সেটেল করা যাবে না। বিদ্যমান বাজিগুলো
-    // status='pending' ফিল্টারের কারণে দ্বিতীয়বার পেআউট পেত না, কিন্তু গার্ড
-    // ছাড়া অ্যাডমিন ভিন্ন winning_runner দিয়ে আবার সেটেল করে markets সারি ও
-    // অডিট লগ বিভ্রান্ত করতে পারত, আর সেটেলমেন্টের পর বসা যেকোনো নতুন বাজি
-    // (উদাহরণ: মার্কেট আবার open করা হলে) জানা ফলাফলে পেআউট পেয়ে যেত।
+    // ইতিমধ্যে সেটেল হওয়া মার্কেট আবার সেটেল করা যাবে না।
     const marketRow = await client.query(
       `SELECT status, odds, depth FROM markets WHERE id = $1 FOR UPDATE`, [marketId]
     );
@@ -4254,8 +4215,7 @@ router.post('/roles', rbac.requirePermission('roles_manage'), async (req, res) =
     const permissions = {};
     Object.keys(rbac.PERMISSIONS).forEach(key => { permissions[key] = req.body[`perm_${key}`] === 'on'; });
 
-    // নতুন role তৈরিতেও একই গার্ড। নাহলে সম্পাদনার পথ বন্ধ করেও কেউ
-    // একটা সর্ব-permission role বানিয়ে নিজেকে assign করে নিতে পারত।
+    // নতুন role তৈরিতেও একই গার্ড।
     const creator = await rbac.getUserPermissions(req.session.user.id);
     if (!creator.isSuperAdmin) {
       const beyond = rbac.permissionsBeyondCaller(creator.permissions, permissions);
@@ -4303,10 +4263,7 @@ router.post('/roles/:id', rbac.requirePermission('roles_manage'), async (req, re
     });
 
     // ==================== privilege escalation গার্ড ====================
-    // roles_manage থাকা একজন অ্যাডমিন এতদিন যেকোনো role-এ *সব* permission
-    // true করে দিতে পারত — নিজের role সহ। অর্থাৎ একটা Finance বা Support
-    // অ্যাডমিন নিজেকে কার্যত super admin বানিয়ে ফেলতে পারত। isSuperAdmin
-    // ফ্ল্যাগ না পেলেও সব permission পাওয়া কার্যত সমতুল্য।
+    // isSuperAdmin ফ্ল্যাগ না পেলেও সব permission পাওয়া কার্যত সমতুল্য।
     //
     // এখন super_admin ছাড়া কেউ এমন permission দিতে পারবে না যা তার নিজের
     // নেই — একজন কেবল নিজের ক্ষমতার উপসেট বিতরণ করতে পারে।
@@ -4447,11 +4404,7 @@ router.post('/user-roles/:userId/assign', rbac.requirePermission('roles_manage')
     }
     if (!userRes.rows[0]) { req.flash('error', req.t('admin_user_not_found_dot')); return res.redirect('/admin/user-roles'); }
     const requestedRoleKey = req.body.role_key || null;
-    // role_key=NULL বা 'super_admin' বসানো মানে (getUserPermissions()-এ) টার্গেট পূর্ণ
-    // super_admin-সমতুল্য অ্যাক্সেস পেয়ে যাওয়া — এই রুট আগে শুধু requirePermission('roles_manage')
-    // দিয়ে গার্ড করা ছিল, অর্থাৎ শুধু roles_manage পাওয়া একজন সীমিত অ্যাডমিনও নিজেকে (বা যেকোনো
-    // অ্যাডমিনকে) এভাবে সরাসরি super_admin বানিয়ে নিতে পারতেন। তাই শুধু এই নির্দিষ্ট
-    // super-admin-grant করা assignment-এর জন্য caller-কেই আগে থেকে super_admin হতে হবে —
+    // তাই শুধু এই নির্দিষ্ট super-admin-grant করা assignment-এর জন্য caller-কেই আগে থেকে super_admin হতে হবে —
     // সীমিত/কাস্টম role এসাইন করা (roles_manage-এর আসল উদ্দেশ্য) আগের মতোই অপরিবর্তিত থাকে।
     if (requestedRoleKey === null || requestedRoleKey === 'super_admin') {
       const { isSuperAdmin } = await rbac.getUserPermissions(req.session.user.id);
@@ -4957,10 +4910,7 @@ router.get('/reports', rbac.requirePermission('reports_view'), async (req, res) 
 });
 
 // ==================== Background Queue System ড্যাশবোর্ড (BullMQ + Redis) ====================
-// এই তিনটে read এন্ডপয়েন্টে requirePermission ছিল না, অথচ নিচের সব queue mutation রুট
-// 'cron_jobs_manage' চায়। ফলে সীমিত-অনুমতির স্টাফ অ্যাকাউন্ট (support/finance ইত্যাদি)
-// dead-letter জবের পে-লোড, ব্যর্থ জবের বিবরণ ও Redis হেলথ দেখে ফেলতে পারত। mutation
-// রুটগুলোর সাথে মিলিয়ে একই permission-এ আনা হলো (isAdmin গেট আগের মতোই অপরিবর্তিত)।
+// mutation রুটগুলোর সাথে মিলিয়ে একই permission-এ আনা হলো (isAdmin গেট আগের মতোই অপরিবর্তিত)।
 router.get('/queues', rbac.requirePermission('cron_jobs_manage'), async (req, res) => {
   try {
     const { getQueueHealthStats } = require('../queues');

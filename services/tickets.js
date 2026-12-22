@@ -17,7 +17,6 @@
 //      চিরতরে আটকে থাকত।
 // ---------------------------------------------------------------------------
 
-const crypto = require('crypto');
 const { pool } = require('../db');
 const queue = require('./queue');
 
@@ -55,10 +54,7 @@ function reservationMinutes() {
 /** পড়তে সহজ, অনুমান করা কঠিন — মানুষের চোখে বিভ্রান্তিকর অক্ষর বাদ। */
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function randomCode(prefix, len = 10) {
-  const bytes = crypto.randomBytes(len);
-  let out = '';
-  for (let i = 0; i < len; i++) out += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
-  return `${prefix}-${out}`;
+  return `${prefix}-${require('../utils/secureRandom').randomString(CODE_ALPHABET, len)}`;
 }
 
 // ==================== পাবলিক রিড ====================

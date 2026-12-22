@@ -32,7 +32,7 @@ function verifyTotpToken(base32Secret, token) {
 }
 
 // ==================== ব্যাকআপ কোড তৈরি (একবারই দেখানো হবে) ====================
-// ==================== TOTP replay prevention helper (MEDIUM-1) ====================
+// ==================== TOTP time-step helper ====================
 // valid/invalid ছাড়াও কোন time-step-এ code টি valid হয়েছে সেটি জানা দরকার,
 // যাতে একই step-এর code দ্বিতীয়বার ব্যবহার করা না যায়।
 // verifyTotpToken()-এর আচরণ অপরিবর্তিত (zero-regression)।

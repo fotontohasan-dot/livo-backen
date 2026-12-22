@@ -115,7 +115,7 @@ function createWalletIpWhitelist(options = {}) {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       require('../services/gameAlerts').alert('callback_ip_blocked', hit.id, { ip: req.ip, path });
     }
-    // কারণ জানানো হয় না — কোন স্তরে আটকেছে সেটা আক্রমণকারীর জন্য তথ্য
+    // উত্তরে কারণ জানানো হয় না
     if (denyStatus === 404) return res.status(404).end();
     return res.status(403).json({ success: false, error: 'FORBIDDEN' });
   };

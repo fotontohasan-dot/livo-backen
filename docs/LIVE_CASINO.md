@@ -12,7 +12,7 @@
 | `services/casinoProviders/dbLive.js` | Lobby provider `db-live` (cards in `/games` and the home "Live Casino" link) |
 | `public/js/db-live-launcher.js` | Card/button launch, loading overlay, error toast, sweep + balance refresh on return |
 | `routes/liveCasinoRoutes.js` | `/api/live-casino/*` player + admin routes |
-| `routes/dbLiveAdmin.js` | `GET /api/admin/db-live/health` |
+| `routes/dbLiveAdmin.js` | Admin health check |
 | `workers/dbLiveBetSync.js` | Bet sync from `api-data.obothapi.com`, turnover effects, unresolved-transfer resolver |
 | `migrations/live_casino.sql` | `live_casino_accounts`, `live_wallet_transfers`, `live_bet_records`, `live_sync_state` |
 
@@ -43,11 +43,11 @@ The bare `/wallet-callback/db-live` also works: the interface is recognised from
 
 Codes: `200` ok, `1000` member not found, `1002` insufficient balance (both from the docs). The docs name no others, and any non-200 means "failed" to DB Live, so we use: `90000` bad parameters, `90001` signature, `90002` merchant code, `90003` account suspended, `90004` already cancelled/rolled back, `90005` currency mismatch, `90006` not configured, `90007` IP not allowed (`DB_LIVE_CALLBACK_IPS`), `99999` system error.
 
-Admin: `GET /api/live-casino/admin/bad-debts[?status=open|recovered|written_off|all]`, `POST /api/live-casino/admin/bad-debts/:id/resolve { status: recovered|written_off, note }` (logged in `admin_logs`), `GET /api/live-casino/admin/activity-rebates`.
+Admin JSON routes cover bad debts (list, resolve; logged in `admin_logs`) and activity rebates; see `routes/liveCasinoRoutes.js`.
 
 ## Admin
 
-`GET /api/admin/db-live/health` (404 for non-admins) checks config (including the `9JENAA` parent-code mistake), runs a signature self-test, pings the API and data API, checks sub-merchant status and maintenance, and returns the server egress IP to whitelist, the callback URL to register, unresolved transfers and sync cursors. Each failure code comes with a hint.
+The admin health check checks config (including the `9JENAA` parent-code mistake), runs a signature self-test, pings the API and data API, checks sub-merchant status and maintenance, and returns the server egress IP to whitelist, the callback URL to register, unresolved transfers and sync cursors. Each failure code comes with a hint.
 
 ## Go-live checklist
 
@@ -56,7 +56,7 @@ Admin: `GET /api/live-casino/admin/bad-debts[?status=open|recovered|written_off|
 3. Health check returns `ok: true`.
 4. Single wallet: register every URL from `callbackUrls` (health check) in the back office and set `DB_LIVE_CALLBACK_IPS` to DB Live's IPs.
 5. Run the "Casino Game Sync" cron once (admin panel) so the lobby card appears. Add tables with `DB_LIVE_GAMES`.
-6. Place one small real bet and compare it with `GET /api/live-casino/admin/reports/player`.
+6. Place one small real bet and compare it with the admin player report.
 
 ## Referral commission (0.8% deposit-loss rule only)
 

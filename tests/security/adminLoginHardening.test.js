@@ -1,17 +1,5 @@
 // tests/security/adminLoginHardening.test.js
-// ---------------------------------------------------------------------------
-// Admin authentication hardening regression suite
-//
-//   HIGH-1   : banned/deleted admin login  privileged access   
-//   MEDIUM-1 : একই TOTP code replay করা যাবে না
-//   MEDIUM-2 : ব্যর্থ admin login / 2FA failure audit_logs- 
-//   LOW-1    : /admin/logout state change  POST- ; GET   
-//
-//   :  admin login + TOTP  dashboard    (zero-regression)
-//
-//        test user     
-//        ( production admin  )
-// ---------------------------------------------------------------------------
+// প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
 const speakeasy = require('speakeasy');
 const bcrypt = require('bcryptjs');
 const { pool } = require('../../db');
@@ -84,8 +72,7 @@ describe('Admin authentication hardening', () => {
     });
   });
 
-  // ---------------- HIGH-1 ----------------
-  describe('HIGH-1: banned admin ', () => {
+  describe('banned admin ', () => {
     test('banned admin       ', async () => {
       const admin = await createAdmin({ banned: true });
       const { res } = await loginAgent(admin.username);
@@ -132,8 +119,7 @@ describe('Admin authentication hardening', () => {
     });
   });
 
-  // ---------------- MEDIUM-1 ----------------
-  describe('MEDIUM-1: TOTP replay ', () => {
+  describe('TOTP replay ', () => {
     test('    TOTP code    ', async () => {
       const admin = await createAdmin({ totp: true });
       const code = totpFor(admin.secret);
@@ -209,8 +195,7 @@ describe('Admin authentication hardening', () => {
     });
   });
 
-  // ---------------- MEDIUM-2 ----------------
-  describe('MEDIUM-2: failed admin login / 2FA audit', () => {
+  describe('failed admin login / 2FA audit', () => {
     test('  ADMIN_LOGIN_FAILED audit  ', async () => {
       const admin = await createAdmin();
       const { agent, token } = await getCsrfAgent('/admin/login');
@@ -247,8 +232,7 @@ describe('Admin authentication hardening', () => {
     });
   });
 
-  // ---------------- LOW-1 ----------------
-  describe('LOW-1: logout  state-changing GET  ', () => {
+  describe('logout  state-changing GET  ', () => {
     test('POST /admin/logout session   ', async () => {
       const admin = await createAdmin({ totp: true });
       const { agent } = await loginAgent(admin.username);

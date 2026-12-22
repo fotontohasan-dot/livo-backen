@@ -14,7 +14,7 @@
 //   • ব্লক বা পাসওয়ার্ড বদলালে session_version বাড়ে → এজেন্টের সব খোলা সেশন বাতিল।
 // ---------------------------------------------------------------------------
 
-const crypto = require('crypto');
+const { randomString } = require('../utils/secureRandom');
 const bcrypt = require('bcryptjs');
 const { pool } = require('../db');
 const { validatePassword, BCRYPT_COST } = require('../utils/passwordPolicy');
@@ -35,10 +35,7 @@ class AgentError extends Error {
 }
 
 function newLinkCode() {
-  const bytes = crypto.randomBytes(10);
-  let out = '';
-  for (let i = 0; i < 10; i++) out += LINK_ALPHABET[bytes[i] % LINK_ALPHABET.length];
-  return out;
+  return randomString(LINK_ALPHABET, 10);
 }
 
 function isLinkCode(code) {
@@ -499,6 +496,7 @@ module.exports = {
   searchAgentUsers,
   USERNAME_RE,
   isLinkCode,
+  newLinkCode,
   createAgent,
   listAgents,
   getAgent,

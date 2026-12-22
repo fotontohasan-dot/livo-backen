@@ -4,12 +4,10 @@ const { fetchWithTimeout } = require('../utils/httpClient');
 
 const { resetTokenTtlMinutes } = require('../utils/resetTokenTtl');
 
-// SMTP কনফিগ — যেকোনো SMTP সার্ভার (Gmail, Zoho, Brevo, Mailgun, SendGrid, cPanel মেইল…)।
-// কিছু সেট না থাকলে আগের মতোই Gmail (smtp.gmail.com:587, STARTTLS) + EMAIL_USER/EMAIL_PASS।
-//   SMTP_HOST, SMTP_PORT (ডিফল্ট 587), SMTP_SECURE (465 পোর্টে true; ডিফল্ট পোর্ট দেখে ঠিক হয়),
-//   SMTP_USER / SMTP_PASS (না থাকলে EMAIL_USER / EMAIL_PASS), MAIL_FROM (না থাকলে SMTP_USER)।
-// TLS সার্টিফিকেট যাচাই এখন ডিফল্টে চালু (আগে বন্ধ ছিল — মাঝপথে কেউ নকল সার্ভার বসিয়ে
-// SMTP পাসওয়ার্ড ও রিসেট লিংক পড়ে ফেলতে পারত)। খুব দরকার হলে SMTP_TLS_REJECT_UNAUTHORIZED=false।
+// SMTP কনফিগ — যেকোনো SMTP সার্ভার (Gmail, Zoho, Brevo, Mailgun, SendGrid, cPanel মেইল…)। কিছু সেট না থাকলে আগের
+// মতোই Gmail (smtp.gmail.com:587, STARTTLS) + EMAIL_USER/EMAIL_PASS। SMTP_HOST, SMTP_PORT (ডিফল্ট 587),
+// SMTP_SECURE (465 পোর্টে true; ডিফল্ট পোর্ট দেখে ঠিক হয়), SMTP_USER / SMTP_PASS (না থাকলে EMAIL_USER /
+// EMAIL_PASS), MAIL_FROM (না থাকলে SMTP_USER)। খুব দরকার হলে SMTP_TLS_REJECT_UNAUTHORIZED=false।
 const SMTP_PORT = Number(process.env.SMTP_PORT) || 587;
 const SMTP_SECURE = process.env.SMTP_SECURE !== undefined && process.env.SMTP_SECURE !== ''
   ? String(process.env.SMTP_SECURE).toLowerCase() === 'true'

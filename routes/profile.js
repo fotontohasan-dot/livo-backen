@@ -1152,8 +1152,6 @@ const ALLOWED_AVATARS = [
 router.post('/update-avatar', isAuth, async (req, res) => {
   try {
     const { avatar } = req.body || {};
-    // শুধুমাত্র পূর্বনির্ধারিত তালিকার URL গ্রহণযোগ্য — নইলে ইউজার
-    // যেকোনো external/malicious URL সেট করতে পারত।
     if (!avatar || !ALLOWED_AVATARS.includes(avatar)) {
       return res.status(400).json({ success: false, error: req.t('profile_avatar_invalid') });
     }

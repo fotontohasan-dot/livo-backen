@@ -1,14 +1,5 @@
 // tests/security/endpointAuthSweep.test.js
-// ---------------------------------------------------------------------------
-// PHASE 6 (deep) — প্রতিটি privileged endpoint সরাসরি HTTP request দিয়ে যাচাই
-//
-// আগে শুধু static scan + নির্বাচিত manual review করা হয়েছিল। এই suite
-// routes/ থেকে সব route enumerate করে প্রতিটি privileged endpoint-এ
-// unauthenticated request পাঠায় এবং নিশ্চিত করে যে কোনোটিই 200 দেয় না।
-//
-// MEDIUM-12 (ঐতিহাসিক; endpoint টি এখন সরানো): POST /help-center/api/chat একটি
-// পয়সা-খরচকারী LLM API-তে proxy করত, নিজস্ব rate limit বা দৈর্ঘ্যসীমা ছাড়া।
-// ---------------------------------------------------------------------------
+// প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
 
 const fs = require('fs');
 const path = require('path');
@@ -118,7 +109,7 @@ describe('Endpoint authorization sweep (PHASE 6 deep)', () => {
     });
   });
 
-  describe('MEDIUM-12: public AI chat endpoint সরানো হয়েছে', () => {
+  describe('public AI chat endpoint সরানো হয়েছে', () => {
     test('help-center আর কোনো বট API দেয় না', async () => {
       const agent = request.agent(app);
       const page = await agent.get('/help-center/').set('User-Agent', REALISTIC_UA);

@@ -1,18 +1,5 @@
 // tests/integration/paymentConcurrencyIntegrity.test.js
-// ---------------------------------------------------------------------------
-// PHASE 3 — PAYMENT & WALLET SECURITY
-//
-// এখানে যাচাই করা হয়:
-//   * Concurrent approve → ONE VALID STATE CHANGE, NO DOUBLE CREDIT
-//   * Concurrent reject (withdraw refund) → NO DOUBLE REFUND
-//   * Concurrent withdraw → NO NEGATIVE BALANCE, NO DOUBLE DEBIT
-//   * Approve-after-reject / reject-after-approve → দ্বিতীয়টি প্রত্যাখ্যাত
-//   * Wallet invariant: balance change == verified transaction
-//   * MEDIUM-3 fix: single payment approve/reject audit trail তৈরি করে
-//
-// সব test নিজস্ব isolated user + payment_request তৈরি করে; কোনো existing
-// user balance বা production payment record স্পর্শ করা হয় না।
-// ---------------------------------------------------------------------------
+// প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
 
 const { pool } = require('../../db');
 const { uniqueUsername, uniquePhone } = require('../helpers/app');
@@ -154,7 +141,7 @@ describe('Payment concurrency & wallet integrity (PHASE 3)', () => {
     });
   });
 
-  describe('MEDIUM-3: single approve/reject audit trail', () => {
+  describe('single approve/reject audit trail', () => {
     test('single approve/reject route audit event লেখে', () => {
       const fs = require('fs');
       const path = require('path');

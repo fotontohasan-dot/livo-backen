@@ -8,9 +8,7 @@ const { pool } = require('../db');
 const { redirectBack } = require('../utils/redirectBack');
 const { logAdminAction } = require('../services/fraudDetection');
 const rbac = require('../services/rbac');
-// catch ব্লকে কাঁচা err.message ফ্ল্যাশ/JSON-এ যেত — pg এরর মেসেজে টেবিল/কলাম/কনস্ট্রেইন্টের
-// নাম ও সার্ভার পাথ থাকে, যা অ্যাডমিন ব্রাউজারে (এবং XSS হলে আক্রমণকারীর কাছে) পৌঁছাত।
-// এখন ইচ্ছাকৃত ভ্যালিডেশন বার্তা ছাড়া বাকি সব জেনেরিক বাংলা বার্তায় রূপান্তরিত হয়।
+// ইচ্ছাকৃত ভ্যালিডেশন বার্তা ছাড়া বাকি সব এরর জেনেরিক বার্তায় দেখানো হয়।
 const { publicMessage } = require('../utils/safeError');
 const { t } = require('../utils/i18n');
 const { uploadsDisabled } = require('../middleware/uploadsDisabled');

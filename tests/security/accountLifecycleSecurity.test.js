@@ -1,12 +1,5 @@
 // tests/security/accountLifecycleSecurity.test.js
-// ---------------------------------------------------------------------------
-// PHASE 5 — AUTHENTICATION & ACCOUNT SECURITY
-//
-//   MEDIUM-5 : password reset সম্পন্ন হলে audit trail থাকতে হবে
-//   LOW-2    : cross-site GET /logout সরাসরি session ধ্বংস করবে না
-//   Regression: registration mass-assignment, session fixation,
-//               account enumeration, banned-user login
-// ---------------------------------------------------------------------------
+// প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
 
 const { pool } = require('../../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA, freshRequest } = require('../helpers/app');
@@ -69,7 +62,7 @@ describe('Account lifecycle security (PHASE 5)', () => {
   });
 
   describe('Password reset', () => {
-    test('MEDIUM-5: reset সম্পন্ন হলে PASSWORD_RESET_COMPLETED audit event লেখা হয়', async () => {
+    test('reset সম্পন্ন হলে PASSWORD_RESET_COMPLETED audit event লেখা হয়', async () => {
       const { user } = await registerUser();
       const email = `${uniqueUsername('mail')}@example.com`;
       await pool.query('UPDATE users SET email = $1, email_verified = true WHERE id = $2', [email, user.id]);
@@ -130,7 +123,7 @@ describe('Account lifecycle security (PHASE 5)', () => {
     });
   });
 
-  describe('LOW-2: logout CSRF', () => {
+  describe('logout CSRF', () => {
     test('same-origin GET /logout আগের মতোই কাজ করে (zero-regression)', async () => {
       const { agent } = await registerUser();
       expect((await agent.get('/profile/security')).status).toBe(200);

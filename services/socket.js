@@ -173,12 +173,7 @@ const emitAdminAlert = (type, data = {}) => {
   }
 };
 
-// ===== HIGH-3 fix: socket-এ session snapshot বিশ্বাস করা যায় না =====
-// আগে socket.request.session.user.role দেখে 'admins' room-এ join করানো হত এবং
-// message গুলো isAdmin হিসেবে সংরক্ষণ/broadcast করা হত। session snapshot login-এর
-// সময়কার, তাই ban/demote হওয়ার পরেও পুরনো socket session আজীবন admin privilege
-// ধরে রাখত — HTTP layer প্রতিটি request-এ DB re-check করলেও socket layer করত না।
-// এখন প্রতিটি privileged সিদ্ধান্ত DB state থেকে নেওয়া হয়।
+// প্রতিটি privileged সিদ্ধান্ত DB state থেকে নেওয়া হয়, session snapshot থেকে নয়।
 const AUTH_CACHE_TTL_MS = 10 * 1000;
 // PHASE 8: এই দুটি Map user-নিয়ন্ত্রিত key নিয়ে বাড়ে। সীমা না থাকলে দীর্ঘ
 // uptime-এ distinct user সংখ্যার সমান হয়ে memory খেয়ে ফেলবে। তাই সীমা +
@@ -233,10 +228,8 @@ function invalidateSocketAuth(userId) {
 
 const initSocket = (server, sessionMiddleware) => {
   // ===== নিরাপত্তা: Socket.IO-র origin পলিসি এখন মূল অ্যাপের সাথে অভিন্ন =====
-  // আগে এখানে `origin: "*"` ছিল। handshake-এ সেশন কুকি যুক্ত থাকায় (নিচে io.engine.use)
-  // যেকোনো তৃতীয়-পক্ষের ওয়েবসাইট ভিকটিমের ব্রাউজার থেকে credentialed handshake করে
-  // `user:<id>` রুমের প্রাইভেট ইভেন্ট পড়তে পারত। এখন utils/allowedOrigins.js-এর একই
-  // allow-list দুই লেয়ারেই প্রযোজ্য, আর fail-closed — তালিকায় না থাকলে সংযোগ প্রত্যাখ্যাত।
+  // এখন utils/allowedOrigins.js-এর একই allow-list দুই লেয়ারেই প্রযোজ্য, আর fail-closed — তালিকায় না থাকলে সংযোগ
+  // প্রত্যাখ্যাত।
   io = new Server(server, {
     // শুধু WebSocket: একাধিক web ইনস্ট্যান্সে HTTP long-polling "Session ID unknown" ঘটায় (sticky session নেই)।
     // ক্লায়েন্টের তালিকা public/js/socket-client.js-এ — দুটো একসাথে বদলাতে হবে।
@@ -321,8 +314,7 @@ const initSocket = (server, sessionMiddleware) => {
         const u = getSessionUser();
         if (!u) return; // লগইন ছাড়া মেসেজ পাঠানো যাবে না
 
-        // HIGH-3: sender-এর প্রকৃত অবস্থা DB থেকে যাচাই — ban/demote হওয়ার পরে
-        // পুরনো socket দিয়ে admin হিসেবে বার্তা পাঠানো যাবে না
+        // sender-এর প্রকৃত অবস্থা DB থেকে যাচাই
         const verified = await verifyUserState(u.id);
         if (!verified) return;
 
@@ -331,10 +323,7 @@ const initSocket = (server, sessionMiddleware) => {
         if (!(await allowChatMessage(senderId))) return; // রেট-লিমিট
 
         const isAdmin = verified.isAdmin;
-        // MEDIUM-7: আগে যেকোনো non-admin ইচ্ছেমতো receiverId পাঠাতে পারত এবং সেটি
-        // DB-তে সংরক্ষিত হত। /chat/history যেহেতু receiver_id দিয়েও খোঁজে, তাই একজন
-        // user অন্য user-এর conversation-এ বার্তা ঢুকিয়ে দিতে পারত। সাধারণ user-এর
-        // বার্তা সবসময় support-এর উদ্দেশ্যে, তাই receiver null রাখা হয়।
+        // সাধারণ user-এর বার্তা সবসময় support-এর উদ্দেশ্যে, তাই receiver null রাখা হয়।
         let receiverId = null;
         if (isAdmin) {
           const parsedReceiver = Number(data && data.receiverId);
@@ -563,8 +552,7 @@ const TOTAL_DEMO_FIXED = 9999999;
 
 const getDemoStats = async () => {
   const heldByUsers = await pool.query(`SELECT COALESCE(SUM(coins),0) AS total FROM users`);
-  // casino_bet এন্ট্রি এখন ঠিক সাইনে (নেগেটিভ, debit) লেখা হয় — মাস্টার অডিট
-  // BUG-002 দেখুন (migrations.js Phase 08)। এখানে wagered টোটাল পূর্বের মতোই
+  // casino_bet এন্ট্রি নেগেটিভ (debit) সাইনে লেখা হয়। এখানে wagered টোটাল
   // ধনাত্মক দেখাতে -amount নেওয়া হচ্ছে (আচরণ অপরিবর্তিত রাখা)।
   const casinoWagered = await pool.query(
     `SELECT COALESCE(SUM(-amount),0) AS total FROM coin_transactions WHERE type='casino_bet'`

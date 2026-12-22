@@ -4,9 +4,7 @@
 //
 // আগে chart.js / canvas-confetti / three.js আসত cdn.jsdelivr.net ও
 // cdnjs.cloudflare.com থেকে, আর CSP-র script-src ওই দুই ডোমেইনকে পুরোপুরি অনুমতি
-// দিত। jsdelivr যেকোনো GitHub/npm ফাইল সার্ভ করে — অর্থাৎ কোথাও HTML ইনজেকশন হলে
-// আক্রমণকারী নিজের লেখা স্ক্রিপ্ট `https://cdn.jsdelivr.net/gh/<attacker>/…` থেকে
-// চালাতে পারত, CSP আটকাত না। এখন এগুলো npm প্যাকেজ (package-lock-এ integrity
+// দিত। এখন এগুলো npm প্যাকেজ (package-lock-এ integrity
 // হ্যাশসহ নির্দিষ্ট ভার্সন) থেকে সার্ভ হয় এবং script-src থেকে CDN সরানো হয়েছে।
 // সোর্স-ম্যাপ রেফারেন্স সরানো হয় (.map রিকোয়েস্ট ফায়ারওয়ালে প্রোব হিসেবে গোনা হয়)।
 // public/-এর static ফাইলের মতোই app.use দিয়ে মাউন্ট হয়।

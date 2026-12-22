@@ -1,6 +1,6 @@
 # Feed contract: live scoreboard, logos, volumes, player markets
 
-All fields are optional and go inside each match of `POST /api/admin/feed-update`
+All fields are optional and go inside each match of the feed-update API call
 (header `x-feed-key`). Missing data never breaks a page: the UI shows
 "Waiting for live feed…" / "–" and fills in by itself when data arrives.
 

@@ -6,7 +6,7 @@
 > `views/`-এর EJS টেমপ্লেট থেকে রেন্ডার হয়। `src/`-এর Next.js অংশটা এখনো ডেভেলপমেন্ট/প্রিভিউ
 > পর্যায়ে; এটা কোনো প্রোডাকশন ট্র্যাফিক সার্ভ করে না, Docker ইমেজেও বিল্ড হয় না। সেজন্য
 > `next`, `react`, `react-dom`, `framer-motion`, `lucide-react` — এগুলো `devDependencies`-এ
-> রাখা হয়েছে, ফলে প্রোডাকশন ইমেজ (`npm ci --omit=dev`) অনেক ছোট থাকে ও কম attack surface পায়।
+> রাখা হয়েছে, ফলে প্রোডাকশন ইমেজ (`npm ci --omit=dev`) অনেক ছোট হয়।
 > `npm run build` শুধু Next অংশটার বিল্ড যাচাই করে (CI-তেও তাই), সার্ভার চালু করার জন্য দরকার নেই।
 
 > **প্রোডাকশন অপারেশন:** ডিপ্লয়, হেলথ ভেরিফিকেশন, ব্যাকআপ/রিস্টোর, রিস্টার্ট-রিকভারি ও
@@ -212,7 +212,7 @@ tests/
   admin.test.js, api.test.js, auth.test.js, health.test.js, payment.test.js, security.test.js
   unit/             # DB ছাড়া pure/mocked ইউনিট টেস্ট (validate.js, apiKeyAuth.js)
   integration/
-    backup.test.js   — Backup & Restore System পূর্ণাঙ্গ audit (দেখুন docs/archive/AUDIT_REPORT.md)
+    backup.test.js   — Backup & Restore System পরীক্ষা
     profile.test.js  — প্রোফাইল রুট (balance, security, change-password)
 ```
 

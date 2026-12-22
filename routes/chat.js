@@ -15,16 +15,12 @@ const isAuth = (req, res, next) => {
   res.redirect('/login');
 };
 
-// নোট: আগে এখানে শুধু req.session.user.role চেক হতো — ডিমোট করা অ্যাডমিনের পুরনো
-// (স্টেল) সেশন দিয়েও অ্যাক্সেস করা যেত। এখন প্রতিটা রিকোয়েস্টে DB থেকে বর্তমান role
-// যাচাই করা হয় (middleware/auth.js-এর isAdmin-এর একই প্যাটার্ন), এই রাউটারের সব
-// admin এন্ডপয়েন্ট AJAX/JSON হওয়ায় আগের মতোই JSON 403 রেসপন্স রাখা হয়েছে।
+// এখন প্রতিটা রিকোয়েস্টে DB থেকে বর্তমান role যাচাই করা হয় (middleware/auth.js-এর isAdmin-এর একই প্যাটার্ন),
+// এই রাউটারের সব admin এন্ডপয়েন্ট AJAX/JSON হওয়ায় আগের মতোই JSON 403 রেসপন্স রাখা হয়েছে।
 const rbac = require('../services/rbac');
 const { today: businessToday, sqlBusinessDate, sqlTimezone } = require('../utils/businessTime');
 
-// MEDIUM-6: chat admin route গুলো প্রতিটি user-এর private conversation প্রকাশ
-// করে, তাই এগুলো support_view permission-এর অধীনে আনা হয়েছে।
-// super_admin অপরিবর্তিতভাবে access পায়।
+// chat admin route-এ support_view permission লাগে (super_admin সবসময় পায়)।
 const requireSupportView = rbac.requirePermission('support_view');
 
 const isAdmin = async (req, res, next) => {
@@ -37,9 +33,7 @@ const isAdmin = async (req, res, next) => {
     );
     const row = result.rows[0];
     const currentRole = row && row.role;
-    // HIGH-2 fix: এই local isAdmin, middleware/auth.js-এর কপি হলেও ban/deleted
-    // state যাচাই করত না — ফলে ban করা admin-ও প্রতিটি user-এর ব্যক্তিগত chat
-    // history পড়তে পারত।
+    // middleware/auth.js-এর মতোই ban/deleted state যাচাই।
     if (row && (row.is_banned || row.deleted_at)) {
       req.session.destroy(() => {});
       return res.status(403).send('Access denied');

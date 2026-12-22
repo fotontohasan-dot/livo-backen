@@ -20,7 +20,7 @@ services/dbGaming/index.js         launch / sweep / balances / health / resolver
 services/casinoProviders/{pandaSports,dbEsports,dbSlots}.js   লবি অ্যাডাপ্টার (dbGamingAdapter.js ফ্যাক্টরি)
 workers/dbGamingSync.js            বেট রেকর্ড sync + turnover/VIP/cashback ইফেক্ট + ট্রান্সফার যাচাই
 routes/dbGaming.js                 /api/db-gaming  (প্লেয়ার)
-routes/dbGamingAdmin.js            /api/admin/db-gaming  (অ্যাডমিন, অন্যদের কাছে 404)
+routes/dbGamingAdmin.js            অ্যাডমিন JSON রুট
 public/js/db-gaming-return.js      গেম থেকে ফিরলে ব্যালেন্স মেইন ওয়ালেটে ফেরত
 migrations/db_gaming.sql           dbg_accounts, dbg_transfers, dbg_bet_records, dbg_sync_state
 ```
@@ -37,7 +37,7 @@ migrations/db_gaming.sql           dbg_accounts, dbg_transfers, dbg_bet_records,
 
 ## অ্যাডমিন প্যানেল থেকে সেটআপ (রিডিপ্লয় ছাড়া)
 
-**Admin → Games → Providers → DB Provider Setup** (`/admin/games/providers/setup`, পারমিশন `settings_edit`)।
+**Admin → Games → Providers → DB Provider Setup** (অ্যাডমিন প্যানেল → **Games → Providers → DB Provider Setup**, পারমিশন `settings_edit`)।
 DB Live, Panda Sports, DB eSports, DB Slots — প্রতিটার merchant code, key, currency, rate, sign mode এখানে বসানো যায়।
 
 - সেভ করা মান `provider_settings` টেবিলে থাকে; key/secret AES-256-GCM-এ এনক্রিপ্টেড (`utils/secretBox`, `SETTINGS_ENCRYPTION_KEY` বা `SESSION_SECRET` লাগে) এবং ব্রাউজারে কখনো ফেরত যায় না।
@@ -49,7 +49,7 @@ DB Live, Panda Sports, DB eSports, DB Slots — প্রতিটার merchan
 
 1. env বসান (`.env.example`-এর "DB Gaming" সেকশন): `<P>_API_URL`, `<P>_MERCHANT_CODE`, `<P>_SECRET_KEY` (বা `<P>_MD5_KEY`), `<P>_CURRENCY`।
 2. সার্ভারের outbound IP প্রোভাইডারকে whitelist করতে দিন (হেলথ চেকে `egressIp`)।
-3. হেলথ চেক: `GET /api/admin/db-gaming/<id>/health` — `config.problems` খালি, `signedCall.ok` সত্য হওয়া চাই। `sampleRequest` দেখায় ঠিক কী পাঠানো হচ্ছে (সাইন মাস্ক করা) — API ডকের সাথে মিলিয়ে নিন।
+3. হেলথ চেক: অ্যাডমিনের DB Gaming health JSON — `config.problems` খালি, `signedCall.ok` সত্য হওয়া চাই। `sampleRequest` দেখায় ঠিক কী পাঠানো হচ্ছে (সাইন মাস্ক করা) — API ডকের সাথে মিলিয়ে নিন।
 4. মিললে `<P>_SIGN_VERIFIED=true`।
 
 ## Panda Sports — প্রোভাইডারের নমুনা (tyDemo.java) অনুযায়ী মেলানো
@@ -146,16 +146,6 @@ API ডকুমেন্টগুলো (api-doc-2.dbsporxxxw1box.com, doc.p4x6
 - কোড: `<P>_SUCCESS_CODES`, `<P>_EXISTS_CODES`, `<P>_REJECTED_CODES`, `<P>_NOT_FOUND_CODES`, `<P>_TRANSFER_SUCCESS_STATUSES`
 
 ডক পাওয়া গেলে ডিফল্টগুলো `services/dbGaming/definitions.js`-এ বসিয়ে দেওয়া ভালো।
-
-## অ্যাডমিন এন্ডপয়েন্ট
-
-| | |
-|---|---|
-| `GET /api/admin/db-gaming/status` | তিনটার কনফিগ অবস্থা |
-| `GET /api/admin/db-gaming/<id>/health` | পূর্ণ ডায়াগনস্টিক |
-| `GET /api/admin/db-gaming/transfers?status=unknown,manual_review` | আটকে থাকা ট্রান্সফার |
-| `POST /api/admin/db-gaming/transfers/<id>/check` | এখনই আবার যাচাই |
-| `POST /api/admin/db-gaming/transfers/<id>/resolve` `{ "outcome": "success" \| "failed" }` | হাতে সিদ্ধান্ত (অডিট লগ হয়) |
 
 ## টেস্ট
 

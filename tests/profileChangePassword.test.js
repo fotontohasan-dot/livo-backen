@@ -1,14 +1,5 @@
 // tests/profileChangePassword.test.js
-// ---------------------------------------------------------------------------
-// মাস্টার অডিট — routes/profile.js POST /profile/change-password।
-//
-// registration (routes/auth.js:251) ও reset-password (routes/auth.js:855) দুটোই
-// নতুন পাসওয়ার্ডে ≥8 ক্যারেক্টার বাধ্যতামূলক করে, কিন্তু এই self-service
-// change-password পথে কোনো length চেক-ই ছিল না — একটা লগইন করা ইউজার নিজের পাসওয়ার্ড
-// এক ক্যারেক্টারে বদলে ফেলতে পারত। এই টেস্ট নিশ্চিত করে দুর্বল নতুন পাসওয়ার্ড
-// প্রত্যাখ্যাত হয় (আসল পাসওয়ার্ড অপরিবর্তিত থাকে) এবং যথেষ্ট লম্বা পাসওয়ার্ড স্বাভাবিকভাবে
-// কাজ করে (ফলস-পজিটিভ ব্লক নয়)।
-// ---------------------------------------------------------------------------
+// প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
 
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('./helpers/app');
 const bcrypt = require('bcryptjs');

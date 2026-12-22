@@ -18,6 +18,7 @@
 // ---------------------------------------------------------------------------
 
 const crypto = require('crypto');
+const { randomString } = require('../../utils/secureRandom');
 const { pool } = require('../../db');
 const secretBox = require('../../utils/secretBox');
 const { readConfig } = require('./config');
@@ -62,11 +63,7 @@ function loginNameFor(userId, cfg) {
 }
 
 function newPassword() {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-  const bytes = crypto.randomBytes(14);
-  let s = '';
-  for (let i = 0; i < 14; i++) s += alphabet[bytes[i] % alphabet.length];
-  return s;
+  return randomString('ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', 14);
 }
 const seal = (pw) => (secretBox.isAvailable() ? secretBox.encrypt(pw) : pw);
 const unseal = (v) => {

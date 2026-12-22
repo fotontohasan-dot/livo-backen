@@ -151,14 +151,9 @@ function requirePermission(permKey) {
 }
 
 /**
- * শুধু super_admin-এর জন্য — role_key দেওয়া কোনো নির্দিষ্ট permission নয়, কারণ role='admin'
- * বসিয়ে role_key NULL রেখে দেওয়াটাই (getUserPermissions()-এ) super_admin-সমতুল্য অ্যাক্সেস দেয়।
- * আগে /admin/settings/admins/promote শুধু requirePermission('roles_manage') দিয়ে গার্ড করা
- * ছিল — অর্থাৎ শুধু "Role ও Permission ম্যানেজমেন্ট" পারমিশন পাওয়া একজন সীমিত অ্যাডমিনও যেকোনো
- * ইউজারকে (নিজের একটা alt অ্যাকাউন্ট সহ) role_key ছাড়া admin বানিয়ে নিজের জন্য পূর্ণ
- * super_admin অ্যাক্সেস তৈরি করে নিতে পারতেন — RBAC-এর least-privilege সীমা পুরোপুরি
- * পাশ কাটিয়ে। যে রুট role_key=NULL দিয়ে অ্যাডমিন বানায়, সেটা তাই এখন সরাসরি isSuperAdmin
- * চেক করে, কোনো permission key দিয়ে নয়।
+ * শুধু super_admin-এর জন্য — role_key দেওয়া কোনো নির্দিষ্ট permission নয়, কারণ role='admin' বসিয়ে role_key
+ * NULL রেখে দেওয়াটাই (getUserPermissions()-এ) super_admin-সমতুল্য অ্যাক্সেস দেয়। যে রুট role_key=NULL দিয়ে
+ * অ্যাডমিন বানায়, সেটা তাই এখন সরাসরি isSuperAdmin চেক করে, কোনো permission key দিয়ে নয়।
  */
 function requireSuperAdmin() {
   return async function (req, res, next) {
@@ -316,10 +311,7 @@ async function importRoles(data) {
 
 // ==================== privilege escalation গার্ড ====================
 //
-// roles_manage permission থাকা একজন অ্যাডমিন role সম্পাদনা করতে পারে।
-// কোনো সীমা না থাকলে সে নিজের role-এ *সব* permission true করে দিতে
-// পারত — অর্থাৎ একটা Finance বা Support অ্যাডমিন নিজেকে কার্যত
-// super admin বানিয়ে ফেলতে পারত। isSuperAdmin ফ্ল্যাগ না পেলেও সব
+// roles_manage permission থাকা একজন অ্যাডমিন role সম্পাদনা করতে পারে। isSuperAdmin ফ্ল্যাগ না পেলেও সব
 // permission পাওয়া কার্যত সমতুল্য।
 //
 // নিয়ম: super_admin ছাড়া কেউ এমন permission দিতে পারবে না যা তার

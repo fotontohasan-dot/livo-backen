@@ -1,13 +1,5 @@
 // tests/security/chatAdminAndUploadSecurity.test.js
-// ---------------------------------------------------------------------------
-// PHASE 6 (API SECURITY) + PHASE 7 (FILE UPLOAD SECURITY)
-//
-//   HIGH-2   : routes/chat.js-এর নিজস্ব isAdmin ban state যাচাই করত না,
-//              ফলে ban করা admin সব user-এর private chat পড়তে পারত
-//   MEDIUM-6 : chat admin route গুলোতে কোনো permission check ছিল না
-//   IDOR     : :userId অবশ্যই integer, অন্য user-এর chat সাধারণ user পাবে না
-//   Upload   : extension / MIME / magic-byte spoofing প্রত্যাখ্যাত হয়
-// ---------------------------------------------------------------------------
+// প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
 
 const { pool } = require('../../db');
 const rbac = require('../../services/rbac');
@@ -28,7 +20,7 @@ async function makeUser(role = 'user', roleKey = null) {
 }
 
 describe('Chat admin authorization & upload security (PHASE 6/7)', () => {
-  describe('HIGH-2: banned admin chat access', () => {
+  describe('banned admin chat access', () => {
     test('ban করা admin অন্য user-এর chat history পড়তে পারে না', async () => {
       const victim = await makeUser('user');
       const admin = await makeUser('admin', null);
@@ -53,7 +45,7 @@ describe('Chat admin authorization & upload security (PHASE 6/7)', () => {
     });
   });
 
-  describe('MEDIUM-6: chat admin permission', () => {
+  describe('chat admin permission', () => {
     test('support permission ছাড়া limited admin chat history পড়তে পারে না', async () => {
       const victim = await makeUser('user');
       const role = await rbac.createRole({

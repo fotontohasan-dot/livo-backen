@@ -1,7 +1,7 @@
 # Integrations: status page, circuit breaker, API-log queue (Step 3)
 
 ## Status page
-`/admin/integrations` (JSON: `/admin/api/integrations`) — needs admin + `system_diagnostics_view`.
+অ্যাডমিন প্যানেল → **Integrations** — needs admin + `system_diagnostics_view`.
 Per integration: web/worker **configured** (true/false/unknown — from a 30s heartbeat each process writes to Postgres,
 env *presence booleans only*), last success, last error (sanitized, ≤200 chars), breaker state per process.
 Never shows any env value, URL or token. Errors are redacted by `services/integrationStatus.js#sanitizeError`.

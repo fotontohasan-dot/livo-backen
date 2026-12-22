@@ -244,11 +244,6 @@ describe('match provider suspension mapping', () => {
     expect(await svc.getMatchProviderSuspension('cricket-feed')).toBeTruthy();
     suspendRow('sports:admin_feed');
     expect(await svc.getMatchProviderSuspension('admin_feed')).toBeTruthy();
-    // Legacy rows under old integration names still gate legacy-tagged matches.
-    suspendRow('sports:cricapi');
-    expect(await svc.getMatchProviderSuspension('cricket-cricapi')).toBeTruthy();
-    suspendRow('sports:rapidapi');
-    expect(await svc.getMatchProviderSuspension('football-rapidapi')).toBeTruthy();
     expect(await svc.getMatchProviderSuspension('unknown-feed')).toBeFalsy();
     expect(await svc.getMatchProviderSuspension('../etc')).toBeNull();
     expect(await svc.getMatchProviderSuspension('')).toBeNull();

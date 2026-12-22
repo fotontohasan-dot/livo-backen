@@ -1,15 +1,5 @@
 // tests/security/socketHandshakeLive.test.js
-// ---------------------------------------------------------------------------
-// PHASE 8 (deep) — প্রকৃত Socket.IO handshake দিয়ে authorization যাচাই
-//
-// আগের socketAuthorization.test.js শুধু source contract পরীক্ষা করত।
-// এই suite একটি সত্যিকারের HTTP + Socket.IO server চালু করে, প্রকৃত session
-// cookie দিয়ে handshake করে এবং live connection-এর উপর যাচাই করে:
-//
-//   HIGH-3   : ban/demote হওয়ার পরে পুরনো socket admin privilege হারায়
-//   MEDIUM-7 : non-admin অন্য user-এর conversation-এ বার্তা ঢোকাতে পারে না
-//   Room isolation : একজন user অন্যজনের user:<id> room-এর event পায় না
-// ---------------------------------------------------------------------------
+// প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
 
 const { io: ioClient } = require('socket.io-client');
 const request = require('supertest');
@@ -104,7 +94,7 @@ afterAll(async () => {
 }, 20000);
 
 describe('Socket.IO live handshake authorization (PHASE 8 deep)', () => {
-  describe('HIGH-3: ban/demote live connection-এ কার্যকর হয়', () => {
+  describe('ban/demote live connection-এ কার্যকর হয়', () => {
     test('admin socket admins room-এর alert পায়', async () => {
       // admin হিসেবে /login করলে mandatory 2FA enrollment-এ পাঠানো হয়, তাই
       // সাধারণ user হিসেবে login করে DB-তে promote করা হয়। এতে বরং আরও
@@ -195,7 +185,7 @@ describe('Socket.IO live handshake authorization (PHASE 8 deep)', () => {
     }, 30000);
   });
 
-  describe('MEDIUM-7: cross-user message injection live', () => {
+  describe('cross-user message injection live', () => {
     test('non-admin receiverId পাঠালেও DB-তে receiver null থাকে', async () => {
       const sender = await makeUser('user');
       const victim = await makeUser('user');

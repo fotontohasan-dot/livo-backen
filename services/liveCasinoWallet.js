@@ -22,6 +22,7 @@
 // ---------------------------------------------------------------------------
 
 const crypto = require('crypto');
+const { randomString } = require('../utils/secureRandom');
 const { pool } = require('../db');
 const secretBox = require('../utils/secretBox');
 const api = require('./liveCasinoService');
@@ -99,11 +100,7 @@ function loginNameFor(userId, prefix = api.getConfig().prefix) {
 }
 
 function newPassword() {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-  const bytes = crypto.randomBytes(16);
-  let s = '';
-  for (let i = 0; i < 16; i++) s += alphabet[bytes[i] % alphabet.length];
-  return s;
+  return randomString('ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', 16);
 }
 
 function sealPassword(pw) {
