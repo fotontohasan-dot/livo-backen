@@ -233,7 +233,9 @@ router.get('/launch/:provider/:gameId', isAuth, async (req, res) => {
       req.flash('error', req.t('error_action_not_completed'));
       return res.redirect('/games');
     }
-    const vpn = await checkIp(ip).catch(() => null);
+    // VPN/proxy players may play (owner's decision, Dec 2026). Set GAME_LAUNCH_BLOCK_VPN=true to block again.
+    const blockVpn = process.env.GAME_LAUNCH_BLOCK_VPN === 'true';
+    const vpn = blockVpn ? await checkIp(ip).catch(() => null) : null;
     if (vpn && (vpn.isTor || vpn.isProxy)) {
       req.flash('error', req.t('error_action_not_completed'));
       return res.redirect('/games');
