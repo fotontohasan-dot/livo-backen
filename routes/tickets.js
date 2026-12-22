@@ -13,7 +13,8 @@ const { requireFeature } = require('../middleware/featureGate');
 // রাউটার-লেভেল ফিচার গেট — নতুন সাব-রুট যোগ হলেও আপনাআপনি সুরক্ষিত।
 router.use(requireFeature('tickets'));
 
-const { isAuth } = require('../middleware/auth');
+const { isAuth, isAdminForbidden } = require('../middleware/auth');
+const rbac = require('../services/rbac');
 const tickets = require('../services/tickets');
 
 function fail(req, res, err, redirectTo) {
@@ -124,24 +125,25 @@ router.get('/my-tickets', isAuth, async (req, res) => {
 });
 
 // ==================== গেটে যাচাই ====================
-// QR স্ক্যান করলে এখানে আসে। ইচ্ছাকৃতভাবে GET এবং লগইন ছাড়াই — গেটের
-// স্ক্যানার ডিভাইসে আমাদের সেশন থাকে না। কোডটাই একমাত্র প্রমাণ, এবং সেটা
-// ১২ অক্ষরের র‍্যান্ডম (৩২^১২ সম্ভাবনা), তাই অনুমান করা অবাস্তব।
-//
-// একবার স্ক্যান হলেই status = used — দ্বিতীয় স্ক্যানে সাফ প্রত্যাখ্যান।
-router.get('/verify/:code', async (req, res) => {
+// Staff-only: GET শুধু তথ্য দেখায়, POST (CSRF সহ) used হিসেবে চিহ্নিত করে।
+const requireTicketVerify = [isAdminForbidden, rbac.requirePermission('tickets_verify')];
+async function verifyHandler(markUsed, req, res) {
   try {
-    const t = await tickets.verifyTicket(req.params.code, { markUsed: true });
+    const t = await tickets.verifyTicket(req.params.code, { markUsed });
+    res.set('Referrer-Policy', 'no-referrer');
     res.json({
-      success: true, valid: true,
+      success: true, valid: true, used: markUsed,
       event: t.title, date: t.event_date, venue: t.venue,
-      category: t.category_name, seat: t.seat_label, order: t.order_ref
+      category: t.category_name, seat: t.seat_label, order: t.order_ref,
+      csrfToken: res.locals.csrfToken || null
     });
   } catch (err) {
     const code = err instanceof tickets.TicketError ? err.code : 'SERVER_ERROR';
     const status = err instanceof tickets.TicketError ? err.httpStatus : 500;
     res.status(status).json({ success: false, valid: false, error: code });
   }
-});
+}
+router.get('/verify/:code', ...requireTicketVerify, (req, res) => verifyHandler(false, req, res));
+router.post('/verify/:code', ...requireTicketVerify, (req, res) => verifyHandler(true, req, res));
 
 module.exports = router;

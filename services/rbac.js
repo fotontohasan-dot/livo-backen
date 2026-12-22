@@ -36,6 +36,7 @@ const PERMISSIONS = {
   kyc_approve: { label: 'KYC অনুমোদন', group: 'KYC' },
   kyc_reject: { label: 'KYC বাতিল', group: 'KYC' },
   support_view: { label: 'সাপোর্ট টিকিট দেখা', group: 'Support' },
+  tickets_verify: { label: 'টিকেট যাচাই', group: 'Support' },
   support_reply: { label: 'সাপোর্ট টিকিটে রিপ্লাই', group: 'Support' },
   games_manage: { label: 'গেমস ম্যানেজমেন্ট', group: 'Content' },
   matches_manage: { label: 'ম্যাচ/টুর্নামেন্ট ম্যানেজমেন্ট', group: 'Content' },

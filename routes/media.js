@@ -2,7 +2,7 @@
 // ---------------------------------------------------------------------------
 // GET /media/<key> — files kept in our private R2 bucket or our own database (services/mediaStore.js).
 //
-//   chat/…, support-reports/…   logged-in users only (payment proofs);
+//   chat/…, support-reports/…   owner or support_view only;
 //                               never cached by shared caches
 //   popups/…, games/…, tickets/…, providers/… public, cached for a year (keys never change content)
 //
@@ -14,6 +14,8 @@
 const express = require('express');
 const { Readable } = require('stream');
 const media = require('../services/mediaStore');
+const { pool } = require('../db');
+const rbac = require('../services/rbac');
 
 const router = express.Router();
 
@@ -23,6 +25,35 @@ router.get(/^\/(.+)$/, async (req, res) => {
   if (media.isAdminOnlyKey(key)) return res.status(404).end();
   const priv = media.isPrivateKey(key);
   if (priv && !(req.session && req.session.user)) return res.status(404).end();
+  if (priv) {
+    // Owner-or-support only: the file must belong to the signed-in user
+    // (chat sender/receiver or support-report owner), or the user must hold
+    // the support_view permission. Anything else is a plain 404.
+    const uid = req.session.user.id;
+    const url = `/media/${key}`;
+    let owned = false;
+    try {
+      const r = await pool.query(
+        `SELECT 1 FROM chat_messages
+          WHERE file_url = $1 AND (sender_id = $2 OR receiver_id = $2)
+         UNION ALL
+         SELECT 1 FROM media_file_owners WHERE key = $3 AND owner_id = $2
+         UNION ALL
+         SELECT 1 FROM support_report_files f
+           JOIN support_reports r ON r.id = f.report_id
+          WHERE f.file_url = $1 AND r.user_id = $2
+         LIMIT 1`,
+        [url, uid, key]
+      );
+      owned = r.rows.length > 0;
+    } catch (err) {
+      console.error('[media] ownership check failed:', err.message);
+      return res.status(404).end();
+    }
+    if (!owned && !(await rbac.hasPermission(uid, 'support_view'))) {
+      return res.status(404).end();
+    }
+  }
 
   let upstream;
   try {

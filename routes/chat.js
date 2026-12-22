@@ -120,9 +120,9 @@ function receiveProofs(req, res, next) {
 }
 
 // R2 (or legacy media store) — services/mediaStore.js
-function uploadProofToMediaStore(file, fileType, contentType) {
+function uploadProofToMediaStore(file, fileType, contentType, ownerId) {
   return mediaStore.uploadBuffer(file.buffer, {
-    folder: 'support-reports', contentType, resourceType: fileType === 'video' ? 'video' : 'image', timeoutMs: 60000
+    folder: 'support-reports', contentType, resourceType: fileType === 'video' ? 'video' : 'image', timeoutMs: 60000, ownerId
   });
 }
 
@@ -157,7 +157,7 @@ router.post('/report', isAuth, requireFeature('live_chat'), supportReportLimiter
   try {
     const { id: userId, username } = req.session.user;
     uploaded = await Promise.all(accepted.map(async ({ file, fileType, contentType }) => {
-      const r = await uploadProofToMediaStore(file, fileType, contentType);
+      const r = await uploadProofToMediaStore(file, fileType, contentType, req.session.user.id);
       return { url: r.secure_url, publicId: r.public_id, fileType, originalName: file.originalname, size: file.size };
     }));
 
@@ -228,7 +228,7 @@ router.post('/upload', isAuth, requireFeature('live_chat'), upload.single('file'
     const isVideo = detectedMime.startsWith('video');
     // R2 (or legacy media store) — services/mediaStore.js; bounded 20 s wait
     const result = await mediaStore.uploadBuffer(req.file.buffer, {
-      folder: 'chat', contentType: detectedMime, resourceType: isVideo ? 'video' : 'image', timeoutMs: 20000
+      folder: 'chat', contentType: detectedMime, resourceType: isVideo ? 'video' : 'image', timeoutMs: 20000, ownerId: req.session.user.id
     });
     res.json({ url: result.secure_url, fileType: isVideo ? 'video' : 'image' });
   } catch (err) {

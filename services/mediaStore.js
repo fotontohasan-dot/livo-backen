@@ -221,6 +221,12 @@ async function uploadBuffer(buffer, o) {
     try {
       if (name === 'db') await dbPut(key, buffer, contentType);
       else await r2Put(key, buffer, contentType, o);
+      if (o.ownerId) {
+        await dbPool().query(
+          `INSERT INTO media_file_owners (key, owner_id) VALUES ($1, $2)
+           ON CONFLICT (key) DO UPDATE SET owner_id = EXCLUDED.owner_id`,
+          [key, o.ownerId]);
+      }
       record(true, null, name === 'db' ? 'media-db' : 'r2');
     } catch (err) { record(false, err, name === 'db' ? 'media-db' : 'r2'); throw err; }
     return { secure_url: urlForKey(key), public_id: `${name}:${key}` };
