@@ -47,17 +47,11 @@ function clearRefreshCookie(res) {
 }
 
 function reqMeta(req) {
-  const xff = (req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const xff = req.ip || '';
   return { ip: xff || req.ip || '', userAgent: (req.get && req.get('user-agent')) || '', sid: req.sessionID };
 }
 
-function stripSecrets(u) {
-  const safe = { ...u };
-  delete safe.password;
-  delete safe.reset_token;
-  delete safe.reset_token_expiry;
-  return safe;
-}
+const { sessionUser: stripSecrets } = require('../utils/sessionUser');
 
 function isAdminRole(user) {
   return !!(user && user.role && String(user.role).toLowerCase() === 'admin');

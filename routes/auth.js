@@ -118,22 +118,15 @@ async function issueVerificationToken(userId) {
 }
 
 function getReqIp(req) {
-  return (req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+  return (req.ip || '');
 }
 
-function sanitizeUser(u) {
-  if (!u) return null;
-  const safe = { ...u };
-  delete safe.password;
-  delete safe.reset_token;
-  delete safe.reset_token_expiry;
-  return safe;
-}
+const { sessionUser: sanitizeUser } = require('../utils/sessionUser');
 
 async function recordLogin(req, userId, vpnInfo = null) {
   let loginLogId = null;
   try {
-    const ip = (req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+    const ip = (req.ip || '');
     const ua = req.get('user-agent') || '';
     // ডিভাইস ফিঙ্গারপ্রিন্ট ঐচ্ছিক — ফ্রন্টএন্ড পাঠালে ব্যবহার হয়, না পাঠালে fraud check শুধু IP/UA দিয়ে চলে
     const deviceFingerprint = req.headers['x-device-fingerprint'] || req.body?.device_fingerprint || null;
@@ -153,7 +146,7 @@ async function recordLogin(req, userId, vpnInfo = null) {
     console.error('recordLogin error:', e.message);
   }
   return {
-    ip: (req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim(),
+    ip: (req.ip || ''),
     deviceFingerprint: req.headers['x-device-fingerprint'] || req.body?.device_fingerprint || null,
     loginLogId
   };
@@ -385,7 +378,7 @@ router.post('/register', async (req, res) => {
 
     // ফ্রড চেক — কখনো রেজিস্ট্রেশন ব্লক করে না, ব্যর্থ হলেও silently এগিয়ে যায়
     scanRegistration(newUserId, {
-      ip: (req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim(),
+      ip: (req.ip || ''),
       deviceFingerprint: req.headers['x-device-fingerprint'] || req.body?.device_fingerprint || null,
       email: email || null,
       phone: phone || null
@@ -394,7 +387,7 @@ router.post('/register', async (req, res) => {
     // ডুপ্লিকেট অ্যাকাউন্ট চেক — কখনো রেজিস্ট্রেশন ব্লক করে না, ব্যর্থ হলেও silently এগিয়ে যায়
     const regParsedUA = parseUserAgent(req.get('user-agent') || '');
     evaluateDuplicateAccount(newUserId, {
-      ip: (req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim(),
+      ip: (req.ip || ''),
       deviceFingerprint: req.headers['x-device-fingerprint'] || req.body?.device_fingerprint || null,
       deviceSignature: regDevice?.signature || null,
       browser: regParsedUA.browser,

@@ -144,7 +144,7 @@ async function ban(req, { reason, severity = 'high', detail } = {}) {
   const until = Date.now() + banSec * 1000;
   bans.set(ip, { until, reason, offenses });
   strikes.delete(ip);
-  const path = req && String(req.originalUrl || '').slice(0, 200);
+  const path = req && require('../utils/redactUrl').redactUrl(req.originalUrl);
   console.warn(JSON.stringify({ svc: 'shield', banned: ip, reason, severity, banSec, offenses, path }));
   try {
     const pool = await db();

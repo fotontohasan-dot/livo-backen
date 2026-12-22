@@ -38,6 +38,7 @@ const appMetrics = require('./services/metrics');
 const { requireMetricsAccess } = require('./middleware/metricsAuth');
 
 const { backUrl } = require('./utils/redirectBack');
+const { redactUrl } = require('./utils/redactUrl');
 const { getCommunityLinks } = require('./utils/communityLinks');
 const app = express();
 app.use(compression());
@@ -46,7 +47,8 @@ global.__bet420Server = server; // গ্রেসফুল শাটডাউ�
 
 // প্রক্সি লেয়ার বদলালে (Cloudflare + Render = ২ hop) হার্ডকোডেড 1 ভুল হয়ে যায়,
 // তখন `secure` কুকি কখনো সেট হয় না এবং ব্যবহারকারী প্রতিবার লগআউট দেখে।
-app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS || 1));
+const _trustProxyHops = Number(process.env.TRUST_PROXY_HOPS || 1);
+app.set('trust proxy', Number.isInteger(_trustProxyHops) && _trustProxyHops >= 0 && _trustProxyHops <= 5 ? _trustProxyHops : 1);
 
 // ==================== অ্যাপ-স্তরের ফায়ারওয়াল (middleware/edgeFirewall.js) ====================
 // .env/.git/সোর্স ফাইল/wp-admin/*.php/পাথ-ট্র্যাভার্সাল ইত্যাদি প্রোব সাথে সাথে 404;
@@ -1268,7 +1270,8 @@ const { swaggerSpec } = require('./services/swagger');
 // যায় না, আর প্রতিটা মোড আলাদা module registry-তে টেস্ট করতে হয়।
 const API_DOCS_ACCESS = (() => {
   const raw = String(process.env.API_DOCS_ACCESS || '').trim().toLowerCase();
-  if (raw === 'off' || raw === 'admin' || raw === 'public') return raw;
+  if (raw === 'off' || raw === 'admin') return raw;
+  if (raw === 'public' && process.env.NODE_ENV !== 'production') return raw;
   if (process.env.NODE_ENV === 'production') {
     return process.env.ENABLE_API_DOCS === 'true' ? 'admin' : 'off';
   }
@@ -1332,7 +1335,7 @@ app.use((err, req, res, next) => {
   const statusCode = isClientError ? rawStatus : 500;
 
   if (isClientError) {
-    console.warn(`⚠️ Client error ${statusCode} on ${req.method} ${req.originalUrl}: ${err.message}`);
+    console.warn(`⚠️ Client error ${statusCode} on ${req.method} ${redactUrl(req.originalUrl)}: ${err.message}`);
   } else {
     console.error('❌ Unhandled Error:', err.stack);
   }
@@ -1344,7 +1347,7 @@ app.use((err, req, res, next) => {
     [
       err.message || 'Unknown error',
       err.stack || null,
-      req.originalUrl || null,
+      redactUrl(req.originalUrl) || null,
       req.method || null,
       (req.session && req.session.user) ? req.session.user.id : null
     ]

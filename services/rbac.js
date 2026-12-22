@@ -133,7 +133,7 @@ function requirePermission(permKey) {
           await pool.query(
             `INSERT INTO admin_logs (admin_id, admin_username, action_type, details, ip_address) VALUES ($1,$2,$3,$4,$5)`,
             [req.session.user.id, req.session.user.username, 'UNAUTHORIZED_ACCESS',
-             `প্রয়োজনীয় permission ছাড়া অ্যাক্সেসের চেষ্টা: ${permKey} (${req.method} ${req.originalUrl})`, req.ip]
+             `প্রয়োজনীয় permission ছাড়া অ্যাক্সেসের চেষ্টা: ${permKey} (${req.method} ${require('../utils/redactUrl').redactUrl(req.originalUrl)})`, req.ip]
           );
         } catch (e) { console.error('UNAUTHORIZED_ACCESS log error:', e.message); }
       })();
@@ -172,7 +172,7 @@ function requireSuperAdmin() {
           await pool.query(
             `INSERT INTO admin_logs (admin_id, admin_username, action_type, details, ip_address) VALUES ($1,$2,$3,$4,$5)`,
             [req.session.user.id, req.session.user.username, 'UNAUTHORIZED_ACCESS',
-             `super_admin ছাড়া অ্যাক্সেসের চেষ্টা: (${req.method} ${req.originalUrl})`, req.ip]
+             `super_admin ছাড়া অ্যাক্সেসের চেষ্টা: (${req.method} ${require('../utils/redactUrl').redactUrl(req.originalUrl)})`, req.ip]
           );
         } catch (e) { console.error('UNAUTHORIZED_ACCESS log error:', e.message); }
       })();

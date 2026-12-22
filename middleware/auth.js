@@ -120,8 +120,7 @@ const isAuth = async (req, res, next) => {
     console.warn('[session-destroy]', {
       where: 'isAuth',
       userId: req.session?.user?.id,
-      sid: req.sessionID,
-      path: req.originalUrl,
+      path: require('../utils/redactUrl').redactUrl(req.originalUrl),
       reason: { exists: status.exists, banned: status.banned, selfExcluded: status.selfExcluded }
     });
     req.session.destroy(() => {});
@@ -167,8 +166,7 @@ const makeIsAdmin = (denyResponseFor) => async (req, res, next) => {
       console.warn('[session-destroy]', {
         where: 'isAdmin',
         userId: req.session?.user?.id,
-        sid: req.sessionID,
-        path: req.originalUrl,
+        path: require('../utils/redactUrl').redactUrl(req.originalUrl),
         reason: { is_banned: row.is_banned, deleted_at: row.deleted_at, role: row.role }
       });
       req.session.destroy(() => {});
@@ -179,8 +177,7 @@ const makeIsAdmin = (denyResponseFor) => async (req, res, next) => {
       console.warn('[session-destroy]', {
         where: 'isAdmin',
         userId: req.session?.user?.id,
-        sid: req.sessionID,
-        path: req.originalUrl,
+        path: require('../utils/redactUrl').redactUrl(req.originalUrl),
         reason: { is_banned: row && row.is_banned, deleted_at: row && row.deleted_at, role: currentRole }
       });
       req.session.destroy(() => {});

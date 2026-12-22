@@ -458,7 +458,7 @@ router.post('/:id/bet', isAuth, requireFeature('sports_betting'), async (req, re
   if (!Number.isSafeInteger(marketIdNum) || marketIdNum <= 0) {
     return res.status(400).json({ success: false, message: req.t('matches_market_not_found') });
   }
-  const stake = Number(req.body.stake);
+  const stake = (typeof req.body.stake === 'number' || typeof req.body.stake === 'string') ? Number(req.body.stake) : NaN;
   // Optional idempotency key: a retry with the same key can never place (or charge) twice.
   const rawRef = req.get('Idempotency-Key') || req.body.client_ref;
   const clientRef = rawRef ? String(rawRef).slice(0, 64) : null;
@@ -466,8 +466,10 @@ router.post('/:id/bet', isAuth, requireFeature('sports_betting'), async (req, re
     return res.status(400).json({ success: false, message: 'Invalid idempotency key' });
   }
 
-  const minBet = Number(await getSetting('min_bet'));
-  const maxBet = Number(await getSetting('max_bet'));
+  const minBetRaw = Number(await getSetting('min_bet'));
+  const maxBetRaw = Number(await getSetting('max_bet'));
+  const minBet = Number.isFinite(minBetRaw) && minBetRaw > 0 ? minBetRaw : 10;
+  const maxBet = Number.isFinite(maxBetRaw) && maxBetRaw >= minBet ? maxBetRaw : 50000;
   if (!Number.isInteger(stake) || stake < minBet) {
     return res.status(400).json({ success: false, message: req.t('bet_min_amount').replace('{value}', minBet) });
   }

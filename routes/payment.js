@@ -41,9 +41,12 @@ const paymentLimiter = rateLimit({
 });
 
 
+const MAX_MONEY_AMOUNT = 10000000;
 function parseAmount(raw) {
+  if (typeof raw !== 'number' && typeof raw !== 'string') return null;
+  if (typeof raw === 'string' && !/^\d+(\.\d{1,2})?$/.test(raw.trim())) return null;
   const n = Number(raw);
-  if (!Number.isFinite(n) || !Number.isInteger(n) || n <= 0) return null;
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n <= 0 || n > MAX_MONEY_AMOUNT) return null;
   return n;
 }
 
@@ -1177,7 +1180,7 @@ function rejectReason(body) {
 // পুনরায় ব্যবহার করে, যাতে ক্রেডিট-লজিক দুই জায়গায় আলাদাভাবে না লেখা হয়। ---
 function parseBulkIds(body) {
   const ids = Array.isArray(body.ids) ? body.ids : (body.ids ? [body.ids] : []);
-  return [...new Set(ids.map((x) => parseInt(x, 10)).filter((x) => Number.isInteger(x) && x > 0))];
+  return [...new Set(ids.map((x) => parseInt(x, 10)).filter((x) => Number.isInteger(x) && x > 0))].slice(0, 100);
 }
 
 async function logBulkPaymentAction(req, actionType, label, succeeded, failed, ids) {
@@ -1259,7 +1262,7 @@ router.post('/sslcommerz/init', isAuth, requireFeature('deposit'), paymentLimite
     return res.redirect('/payment/deposit');
   }
 
-  const tranId = `BET420${userId}${Date.now()}${crypto.randomBytes(3).toString('hex')}`;
+  const tranId = `BET420${crypto.randomBytes(12).toString('hex')}`;
 
   try {
     await pool.query(

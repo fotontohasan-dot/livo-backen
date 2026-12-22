@@ -21,15 +21,13 @@ function backUrl(req, fallback = '/') {
   if (!referrer) return fallback;
 
   // `//evil.com/x` — প্রোটোকল-রিলেটিভ, ব্রাউজার এটাকে বাইরের সাইট হিসেবেই ধরে
-  if (referrer.startsWith('//')) return fallback;
-
-  // সাইট-রিলেটিভ পাথ হলে সরাসরি নিরাপদ
+  if (referrer.startsWith('//') || referrer.startsWith('/\\') || referrer.includes('\\')) return fallback;
   if (referrer.startsWith('/')) return referrer;
 
   try {
     const parsed = new URL(referrer);
     const host = req.get('host');
-    if (host && parsed.host === host) {
+    if (host && parsed.host === host && !parsed.pathname.startsWith('//') && !parsed.pathname.includes('\\')) {
       return parsed.pathname + parsed.search + parsed.hash;
     }
   } catch (e) {

@@ -212,7 +212,8 @@ async function createUploadsBackup({ source = 'manual', createdById, createdByUs
     const key = getEncryptionKey();
     let packed;
     if (!key) {
-      packed = Buffer.concat([Buffer.from([0x02]), tarball]); // flag 2 = tar.gz, এনক্রিপ্টেড নয়
+      if (process.env.NODE_ENV === 'production') throw new Error('BACKUP_ENCRYPTION_KEY required in production');
+      packed = Buffer.concat([Buffer.from([0x02]), tarball]);
     } else {
       const iv = crypto.randomBytes(12);
       const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);

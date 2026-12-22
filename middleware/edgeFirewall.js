@@ -119,7 +119,7 @@ function createEdgeFirewall(opts = {}) {
   async function ban(ip, reason, req) {
     memBans.set(ip, Date.now() + banSec * 1000);
     try { await cache.set(`${prefix}ban:${ip}`, '1', banSec); } catch (e) { /* মেমরিতে আছে */ }
-    try { await onBan({ ip, reason, path: String(req.originalUrl || '').slice(0, 200), banSec, req }); } catch (e) { /* অ্যালার্ট ঐচ্ছিক */ }
+    try { await onBan({ ip, reason, path: require('../utils/redactUrl').redactUrl(req.originalUrl), banSec, req }); } catch (e) { /* অ্যালার্ট ঐচ্ছিক */ }
   }
 
   return async function edgeFirewall(req, res, next) {
@@ -137,7 +137,7 @@ function createEdgeFirewall(opts = {}) {
     if (scanUrl() && !neverBan) {
       const attack = shield.classifyUrl(req);
       if (attack) {
-        const r = await shield.report(req, { reason: `URL-এ আক্রমণ (${attack.reason})`, severity: attack.severity, detail: String(req.originalUrl || '').slice(0, 150) });
+        const r = await shield.report(req, { reason: `URL-এ আক্রমণ (${attack.reason})`, severity: attack.severity, detail: require('../utils/redactUrl').redactUrl(req.originalUrl) });
         if (r.banned) res.set('Connection', 'close');
         return res.status(r.banned ? 403 : 404).end();
       }

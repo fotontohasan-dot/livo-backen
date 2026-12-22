@@ -65,7 +65,7 @@ function computeSignature(fingerprint, ua) {
 }
 
 function extractIp(req) {
-  return (req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+  return (req.ip || '');
 }
 
 /**

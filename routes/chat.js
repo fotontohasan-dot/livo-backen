@@ -153,6 +153,9 @@ router.post('/report', isAuth, requireFeature('live_chat'), supportReportLimiter
     return res.status(400).json({ error: req.t(key), field: 'proofs' });
   }
 
+  if (accepted.length && !mediaStore.isConfigured()) {
+    return res.status(503).json({ error: req.t('upload_fail'), field: 'proofs' });
+  }
   let uploaded = [];
   try {
     const { id: userId, username } = req.session.user;
@@ -210,6 +213,7 @@ router.get('/admin', isAdmin, requireSupportView, (req, res) => {
 });
 
 router.post('/upload', isAuth, requireFeature('live_chat'), upload.single('file'), async (req, res) => {
+  if (!mediaStore.isConfigured()) return res.status(503).json({ error: req.t('upload_fail') });
   if (!req.file) return res.status(400).json({ error: req.t('chat_file_not_found') });
   try {
     const ext = path.extname(req.file.originalname || '').toLowerCase();
@@ -233,7 +237,7 @@ router.post('/upload', isAuth, requireFeature('live_chat'), upload.single('file'
     res.json({ url: result.secure_url, fileType: isVideo ? 'video' : 'image' });
   } catch (err) {
     console.error('media upload error:', err);
-    res.status(500).json({ error: req.t('upload_fail') });
+    res.status(503).json({ error: req.t('upload_fail') });
   }
 });
 

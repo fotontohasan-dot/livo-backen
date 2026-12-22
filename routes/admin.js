@@ -4374,9 +4374,25 @@ router.get('/user-roles', rbac.requirePermission('roles_manage'), async (req, re
   }
 });
 
+router.get('/legacy-admins', rbac.requirePermission('roles_manage'), async (req, res) => {
+  try {
+    const rows = (await pool.query(
+      `SELECT id, username, email, phone, created_at, last_login FROM users
+       WHERE role='admin' AND role_key IS NULL AND deleted_at IS NULL ORDER BY username ASC LIMIT 200`)).rows;
+    const roles = await rbac.listRoles();
+    res.render('admin/legacy-admins', { users: rows, roles });
+  } catch (err) {
+    console.error('legacy-admins error:', err.message);
+    res.render('admin/legacy-admins', { users: [], roles: [] });
+  }
+});
+
 router.post('/user-roles/:userId/assign', rbac.requirePermission('roles_manage'), async (req, res) => {
   try {
-    const userRes = await pool.query('SELECT username FROM users WHERE id=$1', [req.params.userId]);
+    const userRes = await pool.query("SELECT username, role FROM users WHERE id=$1", [req.params.userId]);
+    if (userRes.rows[0] && userRes.rows[0].role !== 'admin') {
+      req.flash('error', req.t('admin_user_not_found_dot')); return res.redirect('/admin/user-roles');
+    }
     if (!userRes.rows[0]) { req.flash('error', req.t('admin_user_not_found_dot')); return res.redirect('/admin/user-roles'); }
     const requestedRoleKey = req.body.role_key || null;
     // role_key=NULL বা 'super_admin' বসানো মানে (getUserPermissions()-এ) টার্গেট পূর্ণ
@@ -4390,6 +4406,17 @@ router.post('/user-roles/:userId/assign', rbac.requirePermission('roles_manage')
       if (!isSuperAdmin) {
         req.flash('error', req.t('admin_only_super_admin_can_grant'));
         return res.redirect('/admin/user-roles');
+      }
+    }
+    if (requestedRoleKey && requestedRoleKey !== 'super_admin') {
+      const caller = await rbac.getUserPermissions(req.session.user.id);
+      if (!caller.isSuperAdmin) {
+        const targetRole = await rbac.getRole(requestedRoleKey);
+        const targetPerms = targetRole ? Object.keys(targetRole.permissions || {}).filter((k) => targetRole.permissions[k]) : [];
+        if (!targetRole || targetPerms.some((k) => caller.permissions[k] !== true)) {
+          req.flash('error', req.t('admin_only_super_admin_can_grant'));
+          return res.redirect('/admin/user-roles');
+        }
       }
     }
     await rbac.assignUserRole(req.params.userId, requestedRoleKey);

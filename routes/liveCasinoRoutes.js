@@ -112,7 +112,7 @@ router.get('/status', wrap(async (req, res) => {
   res.json({ success: true, configured: true, maintenance: !!m.maintenance, walletMode: api.getConfig().walletMode });
 }));
 
-router.post('/try-play', requireConfigured, requireNotMaintenance, wrap(async (req, res) => {
+router.post('/try-play', isAuth, requireConfigured, requireNotMaintenance, wrap(async (req, res) => {
   // tryPlay is struck through in docs §1.1 (deprecated); kept for merchants that still have it enabled
   const r = await api.tryPlay({ deviceType: deviceType(req) });
   res.json({ success: true, ...api.extractLaunch(r.data) });

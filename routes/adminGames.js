@@ -294,7 +294,7 @@ router.post('/bulk-toggle', rbac.requirePermission('games_manage'), async (req, 
   const { ids, action } = req.body;
   if (!ids || !action) { req.flash('error', req.t('admin_invalid_request')); return res.redirect('/admin/games'); }
 
-  const idList = (Array.isArray(ids) ? ids : [ids]).map(Number).filter(n => n > 0);
+  const idList = [...new Set((Array.isArray(ids) ? ids : [ids]).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))].slice(0, 500);
   if (!idList.length) { req.flash('error', req.t('admin_no_game_selected')); return res.redirect('/admin/games'); }
 
   const isActive = action === 'activate';
