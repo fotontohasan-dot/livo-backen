@@ -277,7 +277,17 @@ function createAutoSuspend({ store, now = Date.now, env = process.env, logger = 
 
   async function getMatchProviderSuspension(provider) {
     const name = String(provider || '');
-    return /^[a-z0-9][a-z0-9-]{0,60}$/i.test(name) ? readState(`sports:${name}`) : null;
+    if (!/^[a-z0-9][a-z0-9_-]{0,60}$/i.test(name)) return null;
+    // Legacy provider tags may still have suspend rows under their old
+    // integration names; honour both so an old suspension keeps gating.
+    const candidates = [`sports:${name}`];
+    if (name === 'cricket-cricapi') candidates.push('sports:cricapi');
+    if (name === 'football-rapidapi') candidates.push('sports:rapidapi');
+    for (const candidate of candidates) {
+      const state = await readState(candidate);
+      if (state) return state;
+    }
+    return null;
   }
 
   async function listStates() {

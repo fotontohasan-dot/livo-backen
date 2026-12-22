@@ -231,3 +231,27 @@ describe('ফেইল-ওপেন ও পরিষ্কার', () => {
     expect(evaluateTrip({ consecutive: 0, window: [], rateLimited: [] }, c, 1)).toBeNull();
   });
 });
+
+
+describe('match provider suspension mapping', () => {
+  test('generic provider, underscore feed provider, and legacy aliases all gate', async () => {
+    const { svc, store } = setup();
+    const suspendRow = (name) => store.rows.set(name, {
+      name, suspended: true, source: 'manual', reason: 'manual',
+      suspended_at: new Date(1_000_000), success_streak: 0, suspend_count: 1,
+    });
+    suspendRow('sports:cricket-feed');
+    expect(await svc.getMatchProviderSuspension('cricket-feed')).toBeTruthy();
+    suspendRow('sports:admin_feed');
+    expect(await svc.getMatchProviderSuspension('admin_feed')).toBeTruthy();
+    // Legacy rows under old integration names still gate legacy-tagged matches.
+    suspendRow('sports:cricapi');
+    expect(await svc.getMatchProviderSuspension('cricket-cricapi')).toBeTruthy();
+    suspendRow('sports:rapidapi');
+    expect(await svc.getMatchProviderSuspension('football-rapidapi')).toBeTruthy();
+    expect(await svc.getMatchProviderSuspension('unknown-feed')).toBeFalsy();
+    expect(await svc.getMatchProviderSuspension('../etc')).toBeNull();
+    expect(await svc.getMatchProviderSuspension('')).toBeNull();
+    expect(await svc.getMatchProviderSuspension(null)).toBeNull();
+  });
+});

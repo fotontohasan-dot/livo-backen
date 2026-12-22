@@ -117,13 +117,14 @@ describe('RBAC (services/rbac.js)', () => {
   });
 
   describe('requirePermission() মিডলওয়্যার — HTTP-লেভেল গেট', () => {
-    test('অপর্যাপ্ত permission-এ ব্লক হয় (browser GET রুটে /admin-এ রিডাইরেক্ট, অ্যাকশন সম্পন্ন হয় না)', async () => {
+    test('অপর্যাপ্ত permission-এ ব্লক হয় (payment admin GET রুটে 403, অ্যাকশন সম্পন্ন হয় না)', async () => {
       const { agent, userId } = await makeAdminAgent();
       const role = await rbac.createRole({ name: `NoPay ${uniqueUsername()}`, permissions: { payments_view: false } });
       await rbac.assignUserRole(userId, role.key);
 
       const res = await agent.get('/payment/admin/payments');
       expect(res.status).toBe(403);
+      expect(res.body && res.body.success).toBe(false);
     });
 
     test('পর্যাপ্ত permission থাকলে অ্যাক্সেস পায় (403 নয়)', async () => {
