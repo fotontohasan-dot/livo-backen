@@ -14,9 +14,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     services:
       postgres:
@@ -180,7 +185,7 @@ jobs:
           if(bad){console.error(bad+' টেমপ্লেট কম্পাইল হয়নি');process.exit(1);}
           console.log('সব EJS টেমপ্লেট কম্পাইল হয়েছে');
         "
-        for f in app.js db.js migrations.js routes/*.js services/*.js middleware/*.js utils/*.js; do
+        for f in $(find . -path ./node_modules -prune -o -path ./coverage -prune -o -name '*.js' -print | grep -v '^./tests/' | grep -v '^./public/'); do
           node --check "$f" || exit 1
         done
         echo "সব JS ফাইলের সিনট্যাক্স ঠিক আছে"
@@ -191,8 +196,9 @@ jobs:
         # listen → ব্যাকগ্রাউন্ড কাজ। NODE_ENV নির্বিশেষে এটা listen করে
         # (আগের "test মোডে listen বাদ" শর্ট-সার্কিট সরানো হয়েছে), তবে এখানে
         # development রাখা হলো যাতে প্রোডাকশন-সদৃশ পথটাই যাচাই হয়।
-        NODE_ENV: development
-        PUBLIC_APP_URL: http://localhost:3000
+        NODE_ENV: production
+        PUBLIC_APP_URL: https://localhost:3000
+        SESSION_SECRET: ci-boot-smoke-secret-ci-boot-smoke-secret-ci-boot-smoke-0123456789
         PORT: 3000
       run: |
         node server.js & APP_PID=$!
