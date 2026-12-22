@@ -116,7 +116,7 @@ describe('admin-kyc.js — রানটাইমে ইনলাইন হ্য
     expect(script).toMatch(/img\.addEventListener\('error'/);
   });
 
-  test('ডকুমেন্ট URL এখনো সার্ভার-প্রক্সি — Cloudinary URL সরাসরি নয়', () => {
+  test('ডকুমেন্ট URL এখনো সার্ভার-প্রক্সি — storage URL সরাসরি নয়', () => {
     expect(script).toMatch(/'\/admin\/kyc\/' \+ encodeURIComponent\(k\.id\) \+ '\/document'/);
     expect(script).not.toMatch(/document_url/);
   });

@@ -57,7 +57,7 @@ async function loggedInAgent() {
 }
 
 describe('mediaStore', () => {
-  test('R2 wins over Cloudinary; keys are strict', () => {
+  test('R2 backend selection; keys are strict', () => {
     expect(media.backend()).toBe('r2');
     expect(media.keyFromUrl('/media/chat/2026/0b6c7a1e-1111-4222-8333-944455556666.png')).toBe('chat/2026/0b6c7a1e-1111-4222-8333-944455556666.png');
     for (const bad of ['/media/../etc/passwd', '/media/chat/x.exe', '/media/secret/x.png', '/other/chat/x.png', '/media/chat/2026/a/b.png']) {
@@ -65,7 +65,7 @@ describe('mediaStore', () => {
     }
   });
 
-  test('uploadBuffer → private bucket object, signed request, Cloudinary-shaped result', async () => {
+  test('uploadBuffer → private bucket object, signed request, upload result shape', async () => {
     const r = await media.uploadBuffer(PNG, { folder: 'popups', contentType: 'image/png' });
     expect(r.secure_url).toMatch(/^\/media\/popups\/\d{4}\/[0-9a-f-]{36}\.png$/);
     expect(r.public_id).toBe(`r2:${r.secure_url.slice(7)}`);

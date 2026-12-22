@@ -68,7 +68,7 @@ It shares nothing with production (names, DB, Redis, env group, secrets).
    - `SMS_API_URL=https://livo-mock-provider-staging.onrender.com/sms/send`, `SMS_API_KEY=mock`.
    - Casino: leave `CASINO_PROVIDERS` empty, or point `PROVIDER_<NAME>_API_URL` at `.../casino` with fake credentials.
    - Payments: leave `SSLCZ_*` empty (or SSLCommerz sandbox credentials; `SSLCZ_IS_LIVE=false` is already set). No bKash/Nagad/Rocket/Upay secrets.
-   - Email/Telegram/Cloudinary/Sentry: empty, or separate test accounts. Do not reuse production tokens.
+   - Email/Telegram/Sentry: empty, or separate test accounts. Do not reuse production tokens.
 4. Set `MOCK_CONTROL_KEY` on the mock service (random). Set `TRUST_PROXY_HOPS` as in the file (1).
 5. Wait for the first deploy; confirm `GET /health` and `/ready` return 200 and `/metrics` with the token works.
 6. Enable pg_stat_statements: `psql "<staging external DB url>" -f scripts/loadtest/sql/enable_pg_stat_statements.sql`. First run `SHOW shared_preload_libraries;`; if it does not list `pg_stat_statements` the extension cannot collect data and Render support/plan limits need checking (not verified here). **Never run this on production without owner approval.**

@@ -1,5 +1,5 @@
 // রিগ্রেশন: GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET আগে services/envValidator.js-এর
-// OPTIONAL_GROUPS-এ ছিল না — Cloudinary/Email/SSLCommerz/VAPID/Telegram সবগুলোর জন্য
+// OPTIONAL_GROUPS-এ ছিল না — Email/SSLCommerz/VAPID/Telegram সবগুলোর জন্য
 // আংশিক কনফিগারেশন (একটা কী সেট, অন্যটা নেই) বুট-টাইমে warning দিলেও Google OAuth-এর
 // জন্য কোনো সংকেত ছিল না, ফলে অপারেটর একটা টাইপো/আংশিক পেস্ট করা credential নিয়ে কিছু না
 // জেনেই সার্ভার চালিয়ে যেতে পারতেন (Google লগইন বাটন নীরবে no-op হয়ে যেত)।

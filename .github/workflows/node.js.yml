@@ -59,7 +59,7 @@ jobs:
       VAPID_SUBJECT: mailto:test@example.com
       FRONTEND_URL: http://localhost:4123
       # সেট না থাকলে যেকোনো document_url বাতিল হয়, তাই KYC সাবমিশন E2E-তে কখনো
-      # সফল হতো না। টেস্টও এই একই ডিফল্ট নামই ব্যবহার করে (কোনো লাইভ Cloudinary
+      # সফল হতো না। টেস্টও এই একই ডিফল্ট নামই ব্যবহার করে (কোনো লাইভ সার্ভিস
       # ক্রেডেনশিয়াল নয় — শুধু URL যাচাইয়ের জন্য টেন্যান্ট নাম)।
 
     steps:
@@ -214,7 +214,7 @@ jobs:
       # E2E সার্ভারের এনভায়রনমেন্ট playwright.config.js-এ এক জায়গায় তৈরি হয়
       # (.env.test = ডিফল্ট, job env/secrets = ওভাররাইড, NODE_ENV=test জোরালো)।
       # আগে webServer `NODE_ENV=development` দিয়ে চলত এবং `.env.test` কখনো পড়ত না,
-      # ফলে KYC-র Cloudinary যাচাই fail-closed হয়ে pending সারি তৈরি হতো না।
+      # ফলে KYC ডকুমেন্ট যাচাই fail-closed হয়ে pending সারি তৈরি হতো না।
       env:
         PUBLIC_APP_URL: http://localhost:3000
         E2E_BASE_URL: http://localhost:3000
