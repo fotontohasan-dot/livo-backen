@@ -533,7 +533,7 @@ function getBackupFilePath(record) {
   const filename = String(record && record.filename ? record.filename : '');
   const root = path.resolve(BACKUP_DIR);
   const resolved = path.resolve(root, filename);
-  if (resolved !== path.join(root, path.basename(resolved)) || !resolved.startsWith(root + path.sep)) {
+  if (!/^[A-Za-z0-9._-]+$/.test(filename) || resolved !== path.join(root, path.basename(resolved)) || !resolved.startsWith(root + path.sep)) {
     throw new Error('ব্যাকআপ ফাইলের নাম অবৈধ — ব্যাকআপ ডিরেক্টরির বাইরের পাথ গ্রহণ করা হয় না।');
   }
 

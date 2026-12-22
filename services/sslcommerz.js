@@ -35,7 +35,8 @@ async function fetchWithTimeout(url, options) {
     if (err.name === 'AbortError' || /timeout/i.test(err.message || '')) {
       throw new Error('SSLCommerz গেটওয়ে সময়মতো সাড়া দেয়নি (timeout)');
     }
-    throw err;
+    // যাচাইয়ের ঠিকানায় দোকানের পাসওয়ার্ড থাকে (গেটওয়ের নিয়ম) — এররে সেই ঠিকানা কখনো যায় না
+    throw new Error(`SSLCommerz: ${String(err.message || err.name).replace(/https?:\/\/\S+/gi, '[url]').replace(/store_passwd=[^&\s]*/gi, 'store_passwd=[redacted]')}`);
   }
 }
 

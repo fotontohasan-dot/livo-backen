@@ -72,7 +72,7 @@ if (CANONICAL_HOST) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
     const host = String(req.hostname || '').toLowerCase();
     if (!host || host === CANONICAL_HOST || host === 'www.' + CANONICAL_HOST) return next();
-    if (skip.test(req.path)) return next();
+    if (skip.test(req.path) || !req.originalUrl.startsWith('/')) return next();
     return res.redirect(301, 'https://' + CANONICAL_HOST + req.originalUrl);
   });
 }
@@ -404,6 +404,13 @@ app.use(helmet({
   noSniff: true,
   referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
 }));
+
+// URL-এ টোকেন/কোড থাকা পেজ: ঠিকানা Referer-এ অন্য সাইটে যায় না, ব্রাউজার বা প্রক্সির ক্যাশেও থাকে না
+const CODE_URL_PATHS = ['/reset-password', '/verify-email', '/ag', '/p', '/tickets/verify'];
+app.use(CODE_URL_PATHS, (req, res, next) => {
+  res.set({ 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store, private' });
+  next();
+});
 // লিগ্যাসি ব্রাউজারের জন্য X-XSS-Protection (আধুনিক ব্রাউজার CSP-ই যথেষ্ট মানে, হেডারটা ignore করে,
 // কিন্তু পুরনো ব্রাউজার সাপোর্টের জন্য স্ট্যান্ডার্ড হিসেবে রাখা হলো)
 app.use((req, res, next) => {
@@ -1113,6 +1120,10 @@ app.use((req, res, next) => {
   // URL থেকে আসা, যেটা new URL() থ্রো করে) আগে সেটা নিঃশব্দে next()-এ চলে যেত (খালি catch)।
   // অর্থাৎ malformed/"null" Origin দিয়ে এই origin-check কার্যত বাইপাস হয়ে যেত। এখন পার্স করা
   // না গেলে (Origin হেডার পাঠানো হয়েছে কিন্তু বৈধ URL না) আটকে দেওয়া হয় — fail-closed।
+  // no-referrer পেজের (CODE_URL_PATHS) নিজের ফর্মে ব্রাউজার "Origin: null" পাঠায়। ওই পাথে, আর ব্রাউজার নিজে
+  // same-origin বললে (Sec-Fetch-Site জাল করা যায় না), সিদ্ধান্ত নিচের CSRF টোকেন যাচাইয়ের ওপর ছাড়া হয়।
+  if (origin === 'null' && req.get('sec-fetch-site') === 'same-origin' &&
+      CODE_URL_PATHS.some((p) => req.path.startsWith(`${p}/`))) return next();
   if (origin) {
     let parsedHost;
     try {

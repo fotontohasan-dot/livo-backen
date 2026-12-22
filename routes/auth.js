@@ -1031,7 +1031,6 @@ router.post('/forgot-password/message', resetIpCeilingLimiter, resetAccountCeili
 // ==================== অ্যাডমিনের দেওয়া কোড দিয়ে পাসওয়ার্ড রিসেট ====================
 // '/reset-password/:token'-এর আগে থাকতে হবে, নইলে 'code' শব্দটাই টোকেন হিসেবে ধরা পড়ত।
 router.get('/reset-password/code', async (req, res) => {
-  res.set('Referrer-Policy', 'no-referrer');
   const identifier = typeof req.query.u === 'string' ? req.query.u.slice(0, 254) : '';
   res.render('reset-password-code', { identifier, ttlMinutes: resetCodes.ttlMinutes(), support: await resetCodes.getSupportContact() });
 });
@@ -1126,7 +1125,6 @@ async function afterPasswordReset(req, user, via) {
 }
 
 router.get('/reset-password/:token', async (req, res) => {
-  res.set('Referrer-Policy', 'no-referrer');
   try {
     const token = req.params.token;
     // আগে Redis-এ চেক করা হচ্ছে (দ্রুত, DB-তে না গিয়েই) — ক্যাশ মিস/Redis ডাউন হলে স্বাভাবিকভাবে DB fallback হবে
@@ -1156,18 +1154,18 @@ router.post('/reset-password/:token', resetIpCeilingLimiter, resetLimiter, async
     const policy = validatePassword(password);
     if (!policy.valid) {
       req.flash('error', req.t(policy.reason));
-      return res.redirect(`/reset-password/${token}`);
+      return res.redirect(`/reset-password/${encodeURIComponent(token)}`);
     }
     if (password !== confirmPassword) {
       req.flash('error', req.t('auth_password_mismatch'));
-      return res.redirect(`/reset-password/${token}`);
+      return res.redirect(`/reset-password/${encodeURIComponent(token)}`);
     }
 
     const tokenUser = await pool.query(
       'SELECT id FROM users WHERE reset_token = $1 AND reset_token_expiry > NOW()', [hashToken(token)]);
     if (tokenUser.rows[0] && await passwordMatchesPin(tokenUser.rows[0].id, password)) {
       req.flash('error', req.t('password_same_as_pin'));
-      return res.redirect(`/reset-password/${token}`);
+      return res.redirect(`/reset-password/${encodeURIComponent(token)}`);
     }
 
     const hashed = await bcrypt.hash(password, BCRYPT_COST);
@@ -1196,7 +1194,7 @@ router.post('/reset-password/:token', resetIpCeilingLimiter, resetLimiter, async
   } catch (err) {
     console.error('reset-password POST error:', err.message);
     req.flash('error', req.t('auth_generic_error_retry'));
-    res.redirect(`/reset-password/${token}`);
+    res.redirect(`/reset-password/${encodeURIComponent(token)}`);
   }
 });
 

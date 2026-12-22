@@ -189,7 +189,12 @@ router.get('/api/list', async (req, res) => {
 // যাতে ব্যর্থ লঞ্চে কোনো অনাথ game_sessions সারি না জমে।
 const SESSION_TTL_MINUTES = 120;
 
-router.get('/launch/:provider/:gameId', isAuth, async (req, res) => {
+// লঞ্চে মূল ব্যালেন্স প্রোভাইডারের ওয়ালেটে সরে (transfer wallet) — এমন গেমে GET শুধু একটা ফর্ম দেখায়,
+// টাকা সরে কেবল POST + CSRF টোকেনে। বাকি প্রোভাইডারে (single/seamless wallet) GET-এ টাকা নড়ে না।
+router.get('/launch/:provider/:gameId', isAuth, (req, res) => launchHandler(req, res, false));
+router.post('/launch/:provider/:gameId', isAuth, (req, res) => launchHandler(req, res, true));
+
+async function launchHandler(req, res, isPost) {
   const { provider, gameId } = req.params;
   // ডেমো মোড নেই (মালিকের সিদ্ধান্ত, ডিসেম্বর ২০২৬) — শুধু আসল ব্যালেন্সে খেলা
   if (req.query.mode === 'demo') {
@@ -239,6 +244,16 @@ router.get('/launch/:provider/:gameId', isAuth, async (req, res) => {
       return res.redirect('/games');
     }
 
+    if (!isPost && adapter.movesMoneyOnLaunch && adapter.movesMoneyOnLaunch()) {
+      return res.render('games/launch-confirm', {
+        action: `/games/launch/${encodeURIComponent(provider)}/${encodeURIComponent(gameId)}`,
+        gameName: require('../services/gameNameLocale').localizeName(game.name, req.lang),
+        // নিজের সাইটের লিংক থেকে এলে ফর্ম নিজেই জমা হয়; বাইরের লিংকে ইউজারকে বোতাম চাপতে হয়
+        auto: req.get('sec-fetch-site') === 'same-origin',
+        backHref: req.session.lobbyReturn || '/games'
+      });
+    }
+
     const sessionToken = crypto.randomBytes(32).toString('hex');
     await pool.query(
       `INSERT INTO game_sessions (session_token, user_id, provider, game_id, mode, ip, expires_at)
@@ -264,7 +279,14 @@ router.get('/launch/:provider/:gameId', isAuth, async (req, res) => {
 
     // Providers whose game page refuses to be framed (DB Live) open top-level and send
     // the player back to our lobby via their own return URL.
-    if (launch.redirect || adapter.launchMode === 'redirect') return res.redirect(launch.url);
+    if (launch.redirect || adapter.launchMode === 'redirect') {
+      // ফর্মের POST থেকে সরাসরি বাইরের সাইটে রিডাইরেক্ট CSP form-action আটকায়, তাই মাঝে একটা পেজ
+      if (isPost) {
+        res.set('Refresh', `0;url=${new URL(launch.url).href}`);
+        return res.render('games/launch-go', { url: launch.url, gameName: game.name });
+      }
+      return res.redirect(launch.url);
+    }
 
     res.render('games/play', {
       user: req.session.user,
@@ -283,7 +305,7 @@ router.get('/launch/:provider/:gameId', isAuth, async (req, res) => {
     req.flash('error', req.t('common_server_error_short'));
     res.redirect('/games');
   }
-});
+}
 
 module.exports = router;
 module.exports.lobbyReturnFrom = lobbyReturnFrom;

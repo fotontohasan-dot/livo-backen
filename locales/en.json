@@ -4965,5 +4965,6 @@
   "profile_msg_card_duplicate": "❌ This account number is already added.",
   "profile_msg_card_limit": "❌ You can keep at most {value} accounts.",
   "admin_staff_edit_denied": "Only an admin who manages roles can edit a staff account.",
-  "abk_2fa_hint": "Creating, downloading, restoring or deleting a backup needs the current 6-digit code from your authenticator app. Each code works once."
+  "abk_2fa_hint": "Creating, downloading, restoring or deleting a backup needs the current 6-digit code from your authenticator app. Each code works once.",
+  "games_launch_play": "Play now"
 }

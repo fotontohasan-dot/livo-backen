@@ -130,7 +130,6 @@ const requireTicketVerify = [isAdminForbidden, rbac.requirePermission('tickets_v
 async function verifyHandler(markUsed, req, res) {
   try {
     const t = await tickets.verifyTicket(req.params.code, { markUsed });
-    res.set('Referrer-Policy', 'no-referrer');
     res.json({
       success: true, valid: true, used: markUsed,
       event: t.title, date: t.event_date, venue: t.venue,
