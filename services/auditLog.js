@@ -21,7 +21,8 @@ const VALID_RISK_LEVELS = ['low', 'medium', 'high', 'critical'];
 // আগে এই ফাইলে এক্সপোর্ট করা ছিল না (undefined ছিল), যার ফলে প্রতিটা `await logAdminAction(...)`
 // কল (যেগুলো .catch() দিয়ে গার্ড করা ছিল না, যেমন পাসওয়ার্ড/PIN পরিবর্তন) throw করে পুরো
 // অ্যাকশনকে ব্যর্থ হিসেবে দেখাত, যদিও মূল ডেটা-পরিবর্তন ইতিমধ্যে সফল হয়ে গিয়েছিল।
-async function logAdminAction(adminId, adminUsername, actionType, details, ip = null) {
+async function logAdminAction(adminId, adminUsername, actionType, rawDetails, ip = null) {
+  const details = redactText(rawDetails);
   try {
     await pool.query(
       `INSERT INTO admin_logs (admin_id, admin_username, action_type, details, ip_address)
@@ -57,33 +58,7 @@ async function logAdminAction(adminId, adminUsername, actionType, details, ip = 
 // API/bot token বা payment secret যাওয়া চলবে না। বর্তমান caller গুলো সতর্ক,
 // কিন্তু কোনো নতুন caller ভুল করে req.body পাঠিয়ে দিলে সেই গোপন তথ্য চিরকাল
 // সংরক্ষিত থেকে যাবে। তাই লেখার ঠিক আগে একটি redaction পাস।
-const SENSITIVE_KEY_RE = /(pass(word|wd)?|secret|token|otp|totp|cookie|authorization|api[_-]?key|private[_-]?key|cvv|pin|backup[_-]?code)/i;
-
-// token-সদৃশ দীর্ঘ মান (bot token, JWT, PAT) মান দেখেও ধরা হয়
-const TOKEN_VALUE_RE = /(\b\d{8,10}:AA[A-Za-z0-9_-]{30,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.|gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9-]{20,})/;
-
-const REDACTED = '[REDACTED]';
-const MAX_REDACT_DEPTH = 6;
-
-function redactDetails(value, depth = 0) {
-  if (depth > MAX_REDACT_DEPTH) return REDACTED;
-  if (value === null || value === undefined) return value;
-
-  if (typeof value === 'string') {
-    return TOKEN_VALUE_RE.test(value) ? REDACTED : value;
-  }
-  if (typeof value === 'number' || typeof value === 'boolean') return value;
-  if (Array.isArray(value)) return value.map((v) => redactDetails(v, depth + 1));
-
-  if (typeof value === 'object') {
-    const out = {};
-    for (const [k, v] of Object.entries(value)) {
-      out[k] = SENSITIVE_KEY_RE.test(k) ? REDACTED : redactDetails(v, depth + 1);
-    }
-    return out;
-  }
-  return REDACTED; // function/symbol কখনো সংরক্ষণ করা হয় না
-}
+const { redactDetails, redactText } = require('../utils/redactSecrets');
 
 async function logEvent(opts) {
   try {
@@ -168,6 +143,9 @@ function buildFilterQuery(filters = {}) {
   return { where, params };
 }
 
+// পুরোনো সারিও দেখানো/এক্সপোর্টের আগে একই ছাঁকনি পেরোয়
+const cleanRow = (row) => ({ ...row, details: redactDetails(row.details) });
+
 async function listAuditLogs(filters = {}, { page = 1, limit = 25 } = {}) {
   const { where, params } = buildFilterQuery(filters);
   const offset = (page - 1) * limit;
@@ -181,19 +159,19 @@ async function listAuditLogs(filters = {}, { page = 1, limit = 25 } = {}) {
     listParams
   );
 
-  return { rows: rowsRes.rows, total, page, totalPages: Math.max(1, Math.ceil(total / limit)) };
+  return { rows: rowsRes.rows.map(cleanRow), total, page, totalPages: Math.max(1, Math.ceil(total / limit)) };
 }
 
 async function getAuditLogById(id) {
   const r = await pool.query(`SELECT * FROM audit_logs WHERE id = $1`, [id]);
-  return r.rows[0] || null;
+  return r.rows[0] ? cleanRow(r.rows[0]) : null;
 }
 
 /** এক্সপোর্টের জন্য (CSV/Excel) — সর্বোচ্চ ৫০০০ রো, ফিল্টার প্রযোজ্য */
 async function exportAuditLogs(filters = {}) {
   const { where, params } = buildFilterQuery(filters);
   const r = await pool.query(`SELECT * FROM audit_logs ${where} ORDER BY created_at DESC LIMIT 5000`, params);
-  return r.rows;
+  return r.rows.map(cleanRow);
 }
 
 async function getCategoryCounts() {

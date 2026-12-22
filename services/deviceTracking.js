@@ -7,6 +7,7 @@ const { destroySessionById, findStoredSidsForUser } = require('./sessionStore');
 const refreshTokens = require('./refreshTokens');
 const geoip = require('geoip-lite');
 const { pool } = require('../db');
+const { DEVICE_SESSION_COLS, LOGIN_LOG_COLS } = require('../utils/listColumns');
 const { logAdminAction } = require('./fraudDetection');
 const { sendQueuedEmail } = require('./email');
 
@@ -168,15 +169,16 @@ async function touchDeviceActivity(req) {
 
 async function listActiveSessions(userId, currentSid) {
   const r = await pool.query(
-    `SELECT * FROM device_sessions WHERE user_id = $1 AND revoked_at IS NULL ORDER BY last_activity DESC`,
-    [userId]
+    `SELECT ${DEVICE_SESSION_COLS}, COALESCE(sid = $2, false) AS is_current
+       FROM device_sessions WHERE user_id = $1 AND revoked_at IS NULL ORDER BY last_activity DESC`,
+    [userId, currentSid || null]
   );
-  return r.rows.map(row => ({ ...row, is_current: row.sid === currentSid }));
+  return r.rows; // sid কখনো বাইরে যায় না
 }
 
 async function listLoginHistory(userId, limit = 50, offset = 0) {
   const r = await pool.query(
-    `SELECT * FROM login_logs WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
+    `SELECT ${LOGIN_LOG_COLS} FROM login_logs l WHERE l.user_id = $1 ORDER BY l.created_at DESC LIMIT $2 OFFSET $3`,
     [userId, limit, offset]
   );
   return r.rows.map(row => ({ ...row, ...parseUserAgent(row.user_agent) }));

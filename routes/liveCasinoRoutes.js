@@ -32,6 +32,7 @@ const dbLive = require('../services/dbLiveService');
 const { sendLiveError, userError } = require('../utils/liveErrorHandler');
 const { getClientIp } = require('../services/ipRules');
 
+const { BAD_DEBT_COLS } = require('../utils/listColumns');
 const router = express.Router();
 
 const moneyLimiter = createLimiter('live_casino_money', {
@@ -219,13 +220,13 @@ admin.get('/transfers', wrap(async (req, res) => {
       WHERE ($1::text IS NULL OR t.status = $1) ORDER BY t.created_at DESC LIMIT 200`,
     [status]
   );
-  res.json({ success: true, transfers: r.rows });
+  res.json({ success: true, transfers: r.rows.map(wallet.adminTransfer) });
 }));
 
 admin.post('/transfers/:id/recheck', requireConfigured, wrap(async (req, res) => {
   const t = await wallet.resolveTransfer(Number(req.params.id), { by: `admin:${adminId(req)}` });
   if (!t) throw userError('Transfer not found.', 404, 'NOT_FOUND');
-  res.json({ success: true, transfer: t });
+  res.json({ success: true, transfer: wallet.adminTransfer(t) });
 }));
 
 admin.post('/transfers/:id/resolve', wrap(async (req, res) => {
@@ -237,7 +238,7 @@ admin.post('/transfers/:id/resolve', wrap(async (req, res) => {
       [adminId(req), req.session.user.username || null, JSON.stringify({ transferId: Number(req.params.id), outcome }), req.ip]
     );
   } catch (_) { /* audit table shape differs → non-blocking */ }
-  res.json({ success: true, transfer: t });
+  res.json({ success: true, transfer: wallet.adminTransfer(t) });
 }));
 
 async function accountOf(userId) {
@@ -352,7 +353,7 @@ admin.post('/sync-now', requireConfigured, wrap(async (req, res) => {
 admin.get('/bad-debts', wrap(async (req, res) => {
   const status = req.query.status ? String(req.query.status) : 'open';
   const r = await pool.query(
-    `SELECT d.*, u.username FROM live_bad_debts d LEFT JOIN users u ON u.id = d.user_id
+    `SELECT ${BAD_DEBT_COLS.map((c) => `d.${c}`).join(', ')}, u.username FROM live_bad_debts d LEFT JOIN users u ON u.id = d.user_id
       WHERE ($1 = 'all' OR d.status = $1) ORDER BY d.created_at DESC LIMIT 200`,
     [status]
   );
@@ -364,7 +365,7 @@ admin.post('/bad-debts/:id/resolve', wrap(async (req, res) => {
   if (!['recovered', 'written_off'].includes(status)) throw userError('status must be recovered or written_off.', 400, 'BAD_STATUS');
   const note = req.body && req.body.note ? String(req.body.note).slice(0, 500) : null;
   const r = await pool.query(
-    `UPDATE live_bad_debts SET status = $2, note = $3, resolved_at = NOW() WHERE id = $1 AND status = 'open' RETURNING *`,
+    `UPDATE live_bad_debts SET status = $2, note = $3, resolved_at = NOW() WHERE id = $1 AND status = 'open' RETURNING ${BAD_DEBT_COLS.join(', ')}`,
     [Number(req.params.id), status, note]
   );
   if (!r.rows.length) throw userError('Open bad debt not found.', 404, 'NOT_FOUND');

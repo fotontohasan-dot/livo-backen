@@ -27,6 +27,7 @@ const { getBaseUrl } = require('../utils/publicUrl');
 const sslcommerz = require('../services/sslcommerz');
 const paymentVerification = require('../services/paymentVerification');
 const RedisRateLimitStore = require('../services/redisRateLimitStore');
+const { PAYMENT_ROW_COLS, PAYMENT_LIST_COLS } = require('../utils/listColumns');
 const depositRules = require('../services/depositRules');
 
 // ডিপোজিট/উইথড্র/গেটওয়ে endpoint-গুলোর জন্য rate limit। bd8b1b2-এর rewrite-এ এটা
@@ -734,7 +735,7 @@ router.get('/history', isAuth, async (req, res) => {
     if (to) { params.push(businessTime.endOfDay(to)); where.push(`pr.created_at < $${params.length}::timestamptz`); }
     if (Number.isSafeInteger(before) && before > 0) { params.push(before); where.push(`pr.id < $${params.length}`); }
     const result = await pool.query(
-      `SELECT pr.*, dt.bonus_amount AS turnover_bonus, dt.required AS turnover_required,
+      `SELECT ${PAYMENT_ROW_COLS}, pr.gateway, (pr.gateway_tran_id IS NOT NULL) AS gateway_tran_id, dt.bonus_amount AS turnover_bonus, dt.required AS turnover_required,
               dt.sports_done + dt.casino_done AS turnover_done, dt.status AS turnover_status
          FROM payment_requests pr
          LEFT JOIN LATERAL (
@@ -840,7 +841,7 @@ router.get('/admin/deposits', isAdminForbidden, rbac.requirePermission('payments
     }
 
     const listRes = await pool.query(
-      `SELECT pr.*, u.username FROM payment_requests pr JOIN users u ON pr.user_id = u.id
+      `SELECT ${PAYMENT_LIST_COLS} FROM payment_requests pr JOIN users u ON pr.user_id = u.id
        WHERE pr.type = 'deposit' AND pr.method = $1${dateClause}
        ORDER BY pr.created_at DESC LIMIT 500`,
       params
@@ -930,8 +931,6 @@ router.get('/admin/summary', isAdminForbidden, rbac.requirePermission('reports_v
 // অ্যাডমিন রিডিজাইন: পেজের ট্যাব (ডিপোজিট · উত্তোলন) URL-এর ?tab= দিয়ে, তাই প্রতিটা
 // ট্যাব শুধু নিজের ধরনের অনুরোধ আনে। অপেক্ষমাণগুলো আগে, তারপর সাম্প্রতিক নিষ্পন্ন।
 // ?format=json — নতুন অনুরোধ এলে পেজ রিফ্রেশ ছাড়াই কার্ড যোগ করার জন্য (একই permission)।
-const PAYMENT_LIST_COLS = `pr.id, pr.user_id, pr.type, pr.method, pr.amount, pr.transaction_id, pr.account_number,
-  pr.status, pr.created_at, u.username, u.avatar`;
 function paymentTab(req) { return req.query.tab === 'withdraw' ? 'withdraw' : 'deposit'; }
 
 router.get('/admin/payments', isAdminForbidden, rbac.requirePermission('payments_view'), async (req, res) => {

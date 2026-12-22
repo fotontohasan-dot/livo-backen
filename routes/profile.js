@@ -1,6 +1,7 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { ipKeyGenerator } = rateLimit;
+const { PROFILE_COLS } = require('../utils/listColumns');
 const router = express.Router();
 const { parseNumber } = require('../utils/numberRules');
 const { pool } = require('../db');
@@ -55,7 +56,7 @@ router.get('/', isAuth, async (req, res) => {
     }
   }
   try {
-    const user = await pool.query(`SELECT * FROM users WHERE id=$1`, [req.session.user.id]);
+    const user = await pool.query(`SELECT ${PROFILE_COLS} FROM users WHERE id=$1`, [req.session.user.id]);
 
     res.render('profile/index', {
       user: user.rows[0],
@@ -219,7 +220,7 @@ router.post('/change-password', isAuth, async (req, res) => {
       return res.redirect('/profile/security/login-password');
     }
 
-    const user = await pool.query(`SELECT * FROM users WHERE id=$1`, [req.session.user.id]);
+    const user = await pool.query('SELECT password FROM users WHERE id=$1', [req.session.user.id]);
     if (!cp || !(await bcrypt.compare(cp, user.rows[0].password))) {
       req.flash('error', req.t('profile_msg_13'));
       return res.redirect('/profile/security/login-password');
@@ -256,7 +257,7 @@ router.post('/set-transaction-password', isAuth, async (req, res) => {
       return res.redirect('/profile/security/transaction-password');
     }
 
-    const userRes = await pool.query(`SELECT * FROM users WHERE id=$1`, [req.session.user.id]);
+    const userRes = await pool.query('SELECT password, transaction_password FROM users WHERE id=$1', [req.session.user.id]);
     const existing = userRes.rows[0];
 
     if (!newPassword || newPassword.length < 8) {

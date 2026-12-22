@@ -15,6 +15,8 @@ const { alertSecurityEvent } = require('../services/telegramNotifications');
 const userPage2FA = (action) => requireAdmin2FA({
   action, redirectTo: (req) => `/admin/users/${parseInt(req.params.id, 10) || ''}`
 });
+const cols = require('../utils/listColumns');
+const { redactText, redactDetails } = require('../utils/redactSecrets');
 const settings2FA = (action) => requireAdmin2FA({ action, redirectTo: '/admin/settings' });
 const { buildRows: buildCricketTemplateRows, parseOdd: parseCricketOdd, oddsShape } = require('../services/cricketMarketTemplate');
 const { upsertMarket } = require('../services/marketUpsert');
@@ -368,6 +370,9 @@ router.post('/login', adminLoginLimiter, async (req, res) => {
 });
 
 // ==================== লগইন-টাইম 2FA ভেরিফিকেশন ====================
+// 2FA সেটআপ (QR/সিক্রেট) ও ব্যাকআপ কোড ব্রাউজার/প্রক্সির ক্যাশে থাকে না
+router.use(['/2fa', '/login/2fa'], (req, res, next) => { res.set('Cache-Control', 'no-store, private'); next(); });
+
 router.get('/login/2fa', (req, res) => {
   if (!req.session.pending2FA) return res.redirect('/admin/login');
   res.render('admin/2fa-verify', { error: null, username: req.session.pending2FA.username });
@@ -1149,11 +1154,15 @@ const SETTING_KEYS = [
   'default_language', 'default_timezone', 'default_currency'
 ];
 
+// সেটিংস পেজে শুধু দেখানোর মতো মান যায় — টোকেন/সিক্রেট-জাতীয় key কখনো টেমপ্লেটে পৌঁছায় না
+async function loadPageSettings() {
+  const { rows } = await pool.query('SELECT key, value FROM site_settings');
+  return Object.fromEntries(rows.filter((r) => !SECRET_SETTING_KEY_RE.test(r.key)).map((r) => [r.key, r.value]));
+}
+
 router.get('/system-settings', rbac.requirePermission('settings_view'), async (req, res) => {
   try {
-    const result = await pool.query('SELECT key, value FROM site_settings');
-    const settings = {};
-    result.rows.forEach(r => { settings[r.key] = r.value; });
+    const settings = await loadPageSettings();
     settings.maintenance_mode = settings.maintenance_mode === 'true';
     settings.payment_deposit_enabled = settings.payment_deposit_enabled !== 'false';
     settings.payment_withdraw_enabled = settings.payment_withdraw_enabled !== 'false';
@@ -1174,9 +1183,7 @@ router.get('/system-settings', rbac.requirePermission('settings_view'), async (r
 
 router.get('/settings', rbac.requirePermission('settings_view'), async (req, res) => {
   try {
-    const result = await pool.query('SELECT key, value FROM site_settings');
-    const settings = {};
-    result.rows.forEach(r => { settings[r.key] = r.value; });
+    const settings = await loadPageSettings();
     settings.maintenance_mode = settings.maintenance_mode === 'true';
 
     const adminsRes = await pool.query(
@@ -1703,7 +1710,6 @@ router.get('/', rbac.requirePermission('dashboard_view'), async (req, res) => {
     const totalBets = await pool.query('SELECT COUNT(*) as count FROM bets');
 
     const recentMatchesRes = await pool.query(`SELECT * FROM matches ORDER BY start_time DESC LIMIT 8`);
-    const recentUsersRes = await pool.query(`SELECT * FROM users ORDER BY created_at DESC LIMIT 8`);
 
     const todayDeposit = await pool.query(
       `SELECT COALESCE(SUM(amount),0) AS total, COUNT(*) AS cnt FROM payment_requests 
@@ -1779,12 +1785,12 @@ router.get('/', rbac.requirePermission('dashboard_view'), async (req, res) => {
     `);
 
     const recentDeposits = await pool.query(`
-      SELECT pr.*, u.username FROM payment_requests pr JOIN users u ON pr.user_id = u.id
+      SELECT ${cols.PAYMENT_LIST_COLS} FROM payment_requests pr JOIN users u ON pr.user_id = u.id
       WHERE pr.type='deposit' ORDER BY pr.created_at DESC LIMIT 8
     `);
 
     const recentWithdrawals = await pool.query(`
-      SELECT pr.*, u.username FROM payment_requests pr JOIN users u ON pr.user_id = u.id
+      SELECT ${cols.PAYMENT_LIST_COLS} FROM payment_requests pr JOIN users u ON pr.user_id = u.id
       WHERE pr.type='withdraw' ORDER BY pr.created_at DESC LIMIT 8
     `);
 
@@ -2003,7 +2009,6 @@ router.get('/', rbac.requirePermission('dashboard_view'), async (req, res) => {
       recentWithdrawals: recentWithdrawals.rows,
       recentActivity,
       recentMatches: recentMatchesRes.rows,
-      recentUsers: recentUsersRes.rows,
       suspicious: suspicious.rows,
       fraudAlerts,
       recentFraudFlags: recentFraudFlags.rows,
@@ -2025,7 +2030,7 @@ router.get('/', rbac.requirePermission('dashboard_view'), async (req, res) => {
       demoStats: { totalDemo: 9999999, userHeldDemo: 0, casinoDemoWagered: 0, sportsDemoWagered: 0 },
       redisStatus: cache.getStatus(),
       queueStatus: { enabled: false, running: false, pending: 0, processing: 0, completed: 0, failed: 0 },
-      stats: {}, revenueTrend: [], userGrowth: [], recentBets: [], recentDeposits: [], recentWithdrawals: [], recentActivity: [], recentMatches: [], recentUsers: [], suspicious: [],
+      stats: {}, revenueTrend: [], userGrowth: [], recentBets: [], recentDeposits: [], recentWithdrawals: [], recentActivity: [], recentMatches: [], suspicious: [],
       fraudAlerts: { high: 0, medium: 0, low: 0 }, recentFraudFlags: [],
       dupAlerts: { high: 0, medium: 0, low: 0 }, recentDupFlags: []
     });
@@ -2074,11 +2079,11 @@ router.get('/api/dashboard-stats', rbac.requirePermission('dashboard_view'), asy
     );
 
     const recentDeposits = await pool.query(`
-      SELECT pr.*, u.username FROM payment_requests pr JOIN users u ON pr.user_id = u.id
+      SELECT ${cols.PAYMENT_LIST_COLS} FROM payment_requests pr JOIN users u ON pr.user_id = u.id
       WHERE pr.type='deposit' ORDER BY pr.created_at DESC LIMIT 8
     `);
     const recentWithdrawals = await pool.query(`
-      SELECT pr.*, u.username FROM payment_requests pr JOIN users u ON pr.user_id = u.id
+      SELECT ${cols.PAYMENT_LIST_COLS} FROM payment_requests pr JOIN users u ON pr.user_id = u.id
       WHERE pr.type='withdraw' ORDER BY pr.created_at DESC LIMIT 8
     `);
     const recentBets = await pool.query(`
@@ -2131,14 +2136,14 @@ router.get('/deposits/legacy-disabled', rbac.requirePermission('payments_view'),
   try {
     const { from, to } = req.query;
     const pending = await pool.query(`
-      SELECT pr.*, u.username, u.phone FROM payment_requests pr
+      SELECT ${cols.PAYMENT_LIST_COLS}, u.phone FROM payment_requests pr
       JOIN users u ON pr.user_id = u.id
       WHERE pr.type='deposit' AND pr.status='pending'
       ORDER BY pr.created_at ASC
     `);
 
     let recentQuery = `
-      SELECT pr.*, u.username, u.phone FROM payment_requests pr
+      SELECT ${cols.PAYMENT_LIST_COLS}, u.phone FROM payment_requests pr
       JOIN users u ON pr.user_id = u.id
       WHERE pr.type='deposit' AND pr.status != 'pending'
     `;
@@ -2286,14 +2291,14 @@ router.get('/withdrawals/legacy-disabled', rbac.requirePermission('payments_view
   try {
     const { from, to } = req.query;
     const pending = await pool.query(`
-      SELECT pr.*, u.username, u.phone FROM payment_requests pr
+      SELECT ${cols.PAYMENT_LIST_COLS}, u.phone FROM payment_requests pr
       JOIN users u ON pr.user_id = u.id
       WHERE pr.type='withdraw' AND pr.status='pending'
       ORDER BY pr.created_at ASC
     `);
 
     let recentQuery = `
-      SELECT pr.*, u.username, u.phone FROM payment_requests pr
+      SELECT ${cols.PAYMENT_LIST_COLS}, u.phone FROM payment_requests pr
       JOIN users u ON pr.user_id = u.id
       WHERE pr.type='withdraw' AND pr.status != 'pending'
     `;
@@ -2557,7 +2562,7 @@ router.get('/transactions', rbac.requirePermission('reports_view'), async (req, 
     const countRes = await pool.query(`SELECT COUNT(*) FROM payment_requests`);
     const total = parseInt(countRes.rows[0].count);
     const txns = await pool.query(`
-      SELECT pr.*, u.username FROM payment_requests pr
+      SELECT ${cols.PAYMENT_LIST_COLS} FROM payment_requests pr
       JOIN users u ON pr.user_id = u.id
       ORDER BY pr.created_at DESC LIMIT $1 OFFSET $2
     `, [limit, offset]);
@@ -2748,7 +2753,7 @@ router.get('/users', rbac.requirePermission('users_view'), async (req, res) => {
 router.get('/users/:id', rbac.requirePermission('users_view'), async (req, res) => {
   try {
     const uId = req.params.id;
-    const userRes = await pool.query('SELECT * FROM users WHERE id = $1', [uId]);
+    const userRes = await pool.query(`SELECT ${cols.USER_DETAIL_COLS} FROM users WHERE id = $1`, [uId]);
     const user = userRes.rows[0];
     if (!user) {
       req.flash('error', req.t('admin_user_not_found_x'));
@@ -2770,7 +2775,7 @@ router.get('/users/:id', rbac.requirePermission('users_view'), async (req, res) 
     } catch (e) {}
 
     try {
-      const p = await pool.query(`SELECT * FROM payment_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`, [uId]);
+      const p = await pool.query(`SELECT ${cols.PAYMENT_ROW_COLS} FROM payment_requests pr WHERE pr.user_id = $1 ORDER BY pr.created_at DESC LIMIT 50`, [uId]);
       payments = p.rows;
     } catch (e) {}
 
@@ -4171,7 +4176,7 @@ router.get('/activity/export.csv', rbac.requirePermission('activity_log_view'), 
 
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const header = ['id', 'admin_username', 'action_type', 'details', 'ip_address', 'created_at'];
-    const rows = result.rows.map(r => header.map(h => esc(r[h])).join(','));
+    const rows = result.rows.map(r => header.map(h => esc(h === 'details' ? redactText(r[h]) : r[h])).join(','));
     const csv = [header.join(','), ...rows].join('\n');
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -4536,7 +4541,7 @@ router.get('/activity', rbac.requirePermission('activity_log_view'), async (req,
     query += ' ORDER BY created_at DESC LIMIT 300';
     const result = await pool.query(query, params);
     const typesRes = await pool.query('SELECT DISTINCT action_type FROM admin_logs ORDER BY action_type');
-    res.render('admin/activity', { logs: result.rows, actionTypes: typesRes.rows.map(r => r.action_type), filters: { action_type, q } });
+    res.render('admin/activity', { logs: result.rows.map(r => ({ ...r, details: redactText(r.details) })), actionTypes: typesRes.rows.map(r => r.action_type), filters: { action_type, q } });
   } catch (err) {
     console.error('Activity list error:', err.message);
     res.render('admin/activity', { loadError: true, logs: [], actionTypes: [], filters: { action_type: '', q: '' } });
@@ -4962,10 +4967,14 @@ router.get('/queues', rbac.requirePermission('cron_jobs_manage'), async (req, re
     const health = await getQueueHealthStats();
 
     const dlqRes = await pool.query(
-      `SELECT * FROM queue_dead_letter WHERE status = 'dead' ORDER BY created_at DESC LIMIT 100`
+      `SELECT id, queue_name, job_id, job_name, job_data, failed_reason, attempts_made, status, created_at
+         FROM queue_dead_letter WHERE status = 'dead' ORDER BY created_at DESC LIMIT 100`
     );
 
-    res.render('admin/queues', { health, deadLetterJobs: dlqRes.rows });
+    res.render('admin/queues', {
+      health,
+      deadLetterJobs: dlqRes.rows.map((j) => ({ ...j, job_data: redactDetails(j.job_data), failed_reason: redactText(j.failed_reason) }))
+    });
   } catch (err) {
     console.error('Queue dashboard error:', err && err.stack ? err.stack : err);
     res.render('admin/queues', { loadError: true, health: { redisConnected: false, queues: [] }, deadLetterJobs: [] });
@@ -4991,7 +5000,7 @@ router.get('/queues/api/jobs/:queueName', rbac.requirePermission('cron_jobs_mana
     const { getRecentJobs } = require('../queues');
     const state = req.query.state || 'failed';
     const jobs = await getRecentJobs(req.params.queueName, state, 30);
-    res.json({ success: true, jobs });
+    res.json({ success: true, jobs: jobs.map((j) => ({ ...j, data: redactDetails(j.data), failedReason: redactText(j.failedReason) })) });
   } catch (err) {
     console.error('queue jobs API error:', err && err.stack ? err.stack : err);
     res.json({ success: false, error: req.t('admin_jobs_load_failed') });
@@ -5081,7 +5090,7 @@ router.get('/login-history', rbac.requirePermission('activity_log_view'), async 
 
     const listParams = [...params, limit, offset];
     const result = await pool.query(
-      `SELECT l.*, u.username
+      `SELECT ${cols.LOGIN_LOG_COLS}, u.username
        FROM login_logs l LEFT JOIN users u ON u.id = l.user_id
        ${where}
        ORDER BY l.created_at DESC LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
@@ -5232,7 +5241,7 @@ function generateApiKey() {
 router.get('/api-keys', rbac.requirePermission('settings_view'), async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT k.*, u.username AS created_by_username
+      `SELECT ${cols.API_KEY_COLS}, u.username AS created_by_username
        FROM api_keys k LEFT JOIN users u ON u.id = k.created_by
        ORDER BY k.created_at DESC`
     );
@@ -5278,7 +5287,7 @@ router.post('/api-keys/create', rbac.requirePermission('settings_edit'), async (
     }).catch(e => console.error('logAuditEvent (API_KEY_CREATED) error:', e.message));
 
     const result = await pool.query(
-      `SELECT k.*, u.username AS created_by_username
+      `SELECT ${cols.API_KEY_COLS}, u.username AS created_by_username
        FROM api_keys k LEFT JOIN users u ON u.id = k.created_by
        ORDER BY k.created_at DESC`
     );
@@ -5482,6 +5491,8 @@ router.post('/cache/clear', rbac.requirePermission('cron_jobs_manage'), async (r
 
 // ==================== BACKUP & RESTORE SYSTEM ====================
 const backupManager = require('../services/backupManager');
+// ব্যাকআপে পুরো ডেটাবেস থাকে — তৈরি, ডাউনলোড, রিস্টোর, ডিলিট সবকটায় চলতি 2FA কোড লাগে
+const backup2FA = (action) => requireAdmin2FA({ action, redirectTo: '/admin/backups' });
 
 router.get('/backups', rbac.requirePermission('backups_manage'), async (req, res) => {
   try {
@@ -5499,7 +5510,7 @@ router.get('/backups', rbac.requirePermission('backups_manage'), async (req, res
   }
 });
 
-router.post('/backups/create', rbac.requirePermission('backups_manage'), async (req, res) => {
+router.post('/backups/create', rbac.requirePermission('backups_manage'), ...backup2FA('BACKUP_CREATE'), async (req, res) => {
   try {
     const { type } = req.body; // 'database' | 'uploads' | 'config' | 'all'
     const ctx = { source: 'manual', createdById: req.session.user.id, createdByUsername: req.session.user.username };
@@ -5531,12 +5542,13 @@ router.post('/backups/create', rbac.requirePermission('backups_manage'), async (
   }
 });
 
-router.get('/backups/:id/download', rbac.requirePermission('backups_manage'), async (req, res) => {
+router.post('/backups/:id/download', rbac.requirePermission('backups_manage'), requireIntParam('id'), ...backup2FA('BACKUP_DOWNLOAD'), async (req, res) => {
   try {
     const record = await backupManager.getBackupById(req.params.id);
     if (!record || record.status !== 'completed') return res.status(404).send(req.t('admin_backup_not_found'));
     const filePath = backupManager.getBackupFilePath(record);
     await logAdminAction(req.session.user.id, req.session.user.username, 'BACKUP_DOWNLOADED', `${record.type} ব্যাকআপ ডাউনলোড হয়েছে (${record.filename})`, req.ip);
+    res.set('Cache-Control', 'no-store, private');
     res.download(filePath, record.filename);
   } catch (err) {
     console.error('Backup download error:', err && err.stack ? err.stack : err);
@@ -5544,7 +5556,7 @@ router.get('/backups/:id/download', rbac.requirePermission('backups_manage'), as
   }
 });
 
-router.post('/backups/:id/restore', rbac.requirePermission('backups_manage'), async (req, res) => {
+router.post('/backups/:id/restore', rbac.requirePermission('backups_manage'), requireIntParam('id'), ...backup2FA('BACKUP_RESTORE'), async (req, res) => {
   try {
     const record = await backupManager.getBackupById(req.params.id);
     if (!record) return res.redirect('/admin/backups?error=not_found');
@@ -5590,7 +5602,7 @@ router.post('/backups/:id/restore', rbac.requirePermission('backups_manage'), as
   }
 });
 
-router.post('/backups/:id/delete', rbac.requirePermission('backups_manage'), async (req, res) => {
+router.post('/backups/:id/delete', rbac.requirePermission('backups_manage'), requireIntParam('id'), ...backup2FA('BACKUP_DELETE'), async (req, res) => {
   try {
     const record = await backupManager.getBackupById(req.params.id);
     await backupManager.deleteBackup(req.params.id);

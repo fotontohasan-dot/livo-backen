@@ -51,7 +51,12 @@ const notifyUserSeen = (userId) => {
 // Telegram থেকে পাঠানো সাপোর্ট উত্তর — ইউজার ও খোলা অ্যাডমিন চ্যাট প্যানেল দুই জায়গাতেই রিয়েল-টাইমে
 const emitSupportReply = (userId, payload) => {
   const bus = emitBus(); if (!bus || !userId) return;
-  try { bus.to(`user:${userId}`).to('admins').emit('new_message', payload); }
+  const p = payload || {};
+  const message = {
+    senderId: p.senderId ?? null, receiverId: p.receiverId ?? null, message: p.message, isAdmin: p.isAdmin === true,
+    fileUrl: p.fileUrl ?? null, fileType: p.fileType ?? null, createdAt: p.createdAt
+  };
+  try { bus.to(`user:${userId}`).to('admins').emit('new_message', message); }
   catch (err) { console.error('emitSupportReply error:', err.message); }
 };
 
@@ -539,7 +544,9 @@ const updateLiveScore = async (matchId, scoreData) => {
 
     bus.to(`match:${matchId}`).emit("scoreUpdate", {
       matchId,
-      ...scoreData,
+      score_a: scoreData.score_a,
+      score_b: scoreData.score_b,
+      overs: scoreData.overs,
       timestamp: new Date()
     });
   } catch (err) {
@@ -605,7 +612,7 @@ const broadcastDemoStats = async () => {
 const emitTickerUpdate = (payload = {}) => {
   const bus = emitBus(); if (!bus) return;
   try {
-    bus.emit('new_notice', { updatedAt: Date.now(), ...payload });
+    bus.emit('new_notice', { updatedAt: Date.now(), id: payload.id, type: payload.type });
   } catch (err) {
     console.error('emitTickerUpdate error:', err.message);
   }

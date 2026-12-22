@@ -4964,5 +4964,6 @@
   "profile_msg_card_invalid": "❌ The account name or number is not valid.",
   "profile_msg_card_duplicate": "❌ This account number is already added.",
   "profile_msg_card_limit": "❌ You can keep at most {value} accounts.",
-  "admin_staff_edit_denied": "Only an admin who manages roles can edit a staff account."
+  "admin_staff_edit_denied": "Only an admin who manages roles can edit a staff account.",
+  "abk_2fa_hint": "Creating, downloading, restoring or deleting a backup needs the current 6-digit code from your authenticator app. Each code works once."
 }

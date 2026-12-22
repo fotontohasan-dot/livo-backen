@@ -204,6 +204,13 @@ function publicTransfer(t) {
   };
 }
 
+// অ্যাডমিন প্যানেলের জন্য নির্দিষ্ট ঘর — idempotency_key ও প্রোভাইডারের কাঁচা উত্তর বাদ
+const ADMIN_TRANSFER_FIELDS = ['id', 'transfer_no', 'user_id', 'username', 'login_name', 'direction', 'amount', 'provider_amount', 'status', 'source',
+  'local_debited', 'local_credited', 'provider_code', 'provider_message', 'check_attempts', 'last_checked_at', 'resolved_at', 'resolved_by', 'created_at', 'updated_at'];
+function adminTransfer(t) {
+  return t ? Object.fromEntries(ADMIN_TRANSFER_FIELDS.filter((k) => t[k] !== undefined).map((k) => [k, t[k]])) : null;
+}
+
 function isUniqueViolation(err, constraint) {
   return err && err.code === '23505' && (!constraint || err.constraint === constraint);
 }
@@ -828,7 +835,7 @@ module.exports = {
   depositToLive, withdrawFromLive, exitAndWithdrawAll, getBalances,
   launchGame, fastLaunch, getMaintenanceStatus, liveCasinoHold,
   resolveTransfer, interpretTransferQuery, markSuccess, markFailed, markUnknown,
-  adminResolve, publicTransfer, validateAmount, alertAdmins,
+  adminResolve, publicTransfer, adminTransfer, validateAmount, alertAdmins,
   _resetMaintenanceCache: () => { maintenanceCache = { at: 0, value: null }; },
   _clearLaunchCache: () => launchCache.clear()
 };

@@ -15,6 +15,7 @@
 //   4. RBAC অপরিবর্তিত — নন-অ্যাডমিন এই রুটগুলোতে পৌঁছাতেই পারে না।
 // ---------------------------------------------------------------------------
 
+const { admin2faCode } = require('../helpers/admin2fa');
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
 const { pool } = require('../../db');
 const backupManager = require('../../services/backupManager');
@@ -27,8 +28,8 @@ async function makeAdminAgent() {
   const username = uniqueUsername();
   await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
     .send({ username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-  await pool.query("UPDATE users SET role='admin', role_key='super_admin' WHERE username=$1", [username]);
-  return { agent, token };
+  const id = (await pool.query("UPDATE users SET role='admin', role_key='super_admin' WHERE username=$1 RETURNING id", [username])).rows[0].id;
+  return { agent, token, id };
 }
 
 async function makePlainAgent() {
@@ -64,7 +65,7 @@ describe('অ্যাডমিন এরর-পাথে ডেটাবেস 
       .mockRejectedValue(new Error(LEAKY_DB_ERROR));
     try {
       const res = await admin.agent.post('/admin/backups/999999/restore')
-        .type('form').send({ _csrf: csrf });
+        .type('form').send({ twofa_code: await admin2faCode(admin.id), _csrf: csrf });
       expect([302, 403]).toContain(res.status);
       if (res.status === 302) {
         const location = res.headers.location || '';
