@@ -1549,8 +1549,8 @@ router.post('/settings/update', requirePermissionSettingsOrBonus, async (req, re
 router.post('/settings/admins/promote', rbac.requireSuperAdmin(), ...settings2FA('ADMIN_PROMOTE'), async (req, res) => {
   try {
     const { username } = req.body;
-    const r = await pool.query("UPDATE users SET role = 'admin' WHERE username = $1 RETURNING id", [username]);
-    if (r.rows[0]) invalidateSocketAuth(r.rows[0].id);
+    const r = await pool.query("UPDATE users SET role = 'admin' WHERE username = $1 RETURNING id, role_key", [username]);
+    if (r.rows[0]) { invalidateSocketAuth(r.rows[0].id); await rbac.invalidateRoleCache(r.rows[0].role_key); }
     if (r.rows[0]) {
       await logAdminAction(req.session.user.id, req.session.user.username, 'ADMIN_PROMOTE', `${username} কে অ্যাডমিন করা হয়েছে`, req.ip);
       alertSecurityEvent(req, { icon: '👑', title: 'নতুন অ্যাডমিন বানানো হয়েছে', fields: [['নতুন অ্যাডমিন', `${username} (user_id: ${r.rows[0].id})`]] });
@@ -1576,12 +1576,15 @@ router.post('/settings/admins/:id/demote', rbac.requireSuperAdmin(), ...settings
     if (parseInt(id) === req.session.user.id) {
       return res.redirect('/admin/settings');
     }
+    const prev = await pool.query('SELECT role_key FROM users WHERE id = $1', [id]);
     await pool.query("UPDATE users SET role = 'user', role_key = NULL WHERE id = $1", [id]);
     invalidateSocketAuth(id);
+    await rbac.invalidateRoleCache(prev.rows[0] && prev.rows[0].role_key);
     // Demotion must end existing sessions, not just future logins: revoke
-    // device sessions, stored express sessions and refresh tokens.
+    // every stored session (incl. admin-login sessions with no device row),
+    // device sessions and refresh tokens.
     try {
-      await require('../services/deviceTracking').revokeAllOtherSessions(id, '', 'ADMIN');
+      await require('../services/deviceTracking').revokeAllSessionsForUser(id, 'ADMIN');
     } catch (e) { console.error('demote session revoke error:', e.message); }
     await logAdminAction(req.session.user.id, req.session.user.username, 'ADMIN_DEMOTE', `অ্যাডমিন আইডি #${id} থেকে অ্যাডমিন অ্যাক্সেস সরানো হয়েছে`, req.ip);
     alertSecurityEvent(req, { icon: '⬇️', title: 'একজন অ্যাডমিনের অ্যাক্সেস সরানো হয়েছে', fields: [['সরানো অ্যাডমিন', `user_id: ${parseInt(id, 10)}`]] });

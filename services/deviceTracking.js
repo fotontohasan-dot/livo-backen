@@ -225,6 +225,29 @@ async function revokeAllOtherSessions(userId, currentSid, actorLabel) {
   return rows.rows.length;
 }
 
+// Revoke every stored session belonging to a user, including sessions that
+// never created a device_sessions row (e.g. admin-panel logins). Used on
+// demotion so no pre-demotion session survives in the store.
+async function revokeAllSessionsForUser(userId, actorLabel) {
+  try { await refreshTokens.revokeAllExceptSid(userId, ''); } catch (e) { console.error('refresh token revoke (all) error:', e.message); }
+  let sids = [];
+  try {
+    const rows = await pool.query(
+      `SELECT sid FROM user_sessions WHERE sess->'user'->>'id' = $1::text`, [String(userId)]);
+    sids = rows.rows.map((r) => r.sid);
+    if (sids.length) await pool.query(`DELETE FROM user_sessions WHERE sid = ANY($1::text[])`, [sids]);
+  } catch (e) { console.error('user_sessions revoke-all error:', e.message); }
+  for (const sid of sids) await destroySessionById(sid);
+  try {
+    await pool.query(`UPDATE device_sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`, [userId]);
+  } catch (e) { /* device table is bookkeeping; session deletion above is the gate */ }
+  if (sids.length) {
+    await logAdminAction(null, actorLabel || 'SYSTEM', 'ALL_SESSIONS_REVOKED',
+      `ইউজার #${userId} — সব সেশন বাতিল করা হয়েছে (${sids.length}টি)`, null);
+  }
+  return sids.length;
+}
+
 /** অ্যাডমিন ইউজার ডিটেইল পেজের জন্য — সাম্প্রতিক লগইন + সক্রিয় ডিভাইস */
 async function getUserDeviceOverview(userId, limit = 10) {
   const [recentLogins, activeSessions] = await Promise.all([
@@ -260,7 +283,7 @@ module.exports = {
   listActiveSessions,
   listLoginHistory,
   revokeDeviceSession,
-  revokeAllOtherSessions,
+  revokeAllOtherSessions, revokeAllSessionsForUser,
   getUserDeviceOverview,
   isSessionNewDevice,
   lookupLocation

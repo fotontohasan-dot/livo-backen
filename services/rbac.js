@@ -75,6 +75,16 @@ async function getRoleByKey(key) {
   });
 }
 
+// Role-definition cache invalidation. The user->role mapping itself is read
+// fresh from `users` on every request, but the cached role definition must
+// still be dropped immediately on any role change/demotion so no instance
+// serves a stale permission set for the old or new role.
+async function invalidateRoleCache(...keys) {
+  for (const key of [...new Set(keys.filter(Boolean))]) {
+    try { await cache.del(`role:${key}`); } catch (e) { /* DB re-read still gates */ }
+  }
+}
+
 async function getUserPermissions(userId) {
   const r = await pool.query('SELECT role, role_key, is_banned, deleted_at FROM users WHERE id = $1', [userId]);
   const row = r.rows[0];
@@ -215,6 +225,7 @@ async function createRole({ name, description, permissions }) {
     `INSERT INTO roles (key, name, description, is_system, permissions) VALUES ($1,$2,$3,false,$4) RETURNING *`,
     [key, name.trim(), description || null, JSON.stringify(stripSuperAdminOnly(permissions, key))]
   );
+  await invalidateRoleCache(key);
   return r.rows[0];
 }
 
@@ -231,7 +242,7 @@ async function updateRole(id, { name, description, permissions }) {
     `UPDATE roles SET name=$2, description=$3, permissions=$4, updated_at=NOW() WHERE id=$1 RETURNING *`,
     [role.id, name || role.name, description ?? role.description, JSON.stringify(effectivePermissions)]
   );
-  await cache.del(`role:${role.key}`);
+  await invalidateRoleCache(role.key);
   return r.rows[0];
 }
 
@@ -242,7 +253,7 @@ async function deleteRole(id) {
   const usersRes = await pool.query('SELECT COUNT(*)::int AS cnt FROM users WHERE role_key = $1', [role.key]);
   if (usersRes.rows[0].cnt > 0) throw new PublicError(`এই Role-এ ${usersRes.rows[0].cnt} জন ইউজার আছে — আগে তাদের অন্য Role-এ সরান।`);
   await pool.query('DELETE FROM roles WHERE id = $1', [role.id]);
-  await cache.del(`role:${role.key}`);
+  await invalidateRoleCache(role.key);
 }
 
 async function cloneRole(id, newName) {
@@ -260,7 +271,7 @@ async function bulkUpdatePermission(roleIds, permKey, value) {
     if (SUPER_ADMIN_ONLY_PERMISSIONS.includes(permKey)) continue; // শুধু super_admin
     const permissions = { ...(role.permissions || {}), [permKey]: value };
     await pool.query('UPDATE roles SET permissions=$2, updated_at=NOW() WHERE id=$1', [role.id, JSON.stringify(permissions)]);
-    await cache.del(`role:${role.key}`);
+    await invalidateRoleCache(role.key);
     roles.push(role.name);
   }
   return roles;
@@ -271,7 +282,9 @@ async function assignUserRole(userId, roleKey) {
     const role = await getRole(roleKey);
     if (!role) throw new PublicError('Role পাওয়া যায়নি।');
   }
+  const prev = await pool.query('SELECT role_key FROM users WHERE id = $1', [userId]);
   await pool.query('UPDATE users SET role_key = $2 WHERE id = $1', [userId, roleKey || null]);
+  await invalidateRoleCache(prev.rows[0] && prev.rows[0].role_key, roleKey);
 }
 
 function exportRoles(roles) {
@@ -288,7 +301,7 @@ async function importRoles(data) {
       if (existing.rows[0].is_system) { skipped++; continue; } // সিস্টেম Role import দিয়ে ওভাররাইট করা যাবে না
       await pool.query('UPDATE roles SET name=$2, description=$3, permissions=$4, updated_at=NOW() WHERE key=$1',
         [item.key, item.name, item.description || null, JSON.stringify(stripSuperAdminOnly(item.permissions, item.key))]);
-      await cache.del(`role:${item.key}`);
+      await invalidateRoleCache(item.key);
       updated++;
     } else {
       await pool.query('INSERT INTO roles (key, name, description, is_system, permissions) VALUES ($1,$2,$3,false,$4)',
@@ -328,6 +341,6 @@ module.exports = {
   PERMISSIONS, permissionGroups,
   getUserPermissions, hasPermission, requirePermission, requireSuperAdmin,
   listRoles, getRole, createRole, updateRole, deleteRole, cloneRole,
-  bulkUpdatePermission, assignUserRole, exportRoles, importRoles,
+  bulkUpdatePermission, assignUserRole, exportRoles, importRoles, invalidateRoleCache,
   permissionsBeyondCaller
 };
