@@ -183,6 +183,6 @@ describe('আনবাউন্ডেড কোয়েরি — গুরু�
 
   test('অ্যাডমিন ইউজার-ডিটেইলের পেমেন্ট তালিকা বাউন্ডেড', () => {
     const src = fs.readFileSync(path.join(ROOT, 'routes', 'admin.js'), 'utf8');
-    expect(src).toMatch(/FROM payment_requests WHERE user_id = \$1 ORDER BY created_at DESC LIMIT \d+/);
+    expect(src).toMatch(/FROM payment_requests pr WHERE pr.user_id = \$1 ORDER BY pr.created_at DESC LIMIT \d+/);
   });
 });

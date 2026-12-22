@@ -1203,7 +1203,7 @@ function isCrossSiteNavigation(req) {
   const fetchSite = req.get('sec-fetch-site');
   if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') return true;
 
-  // Host header সরাসরি ব্যবহার করা হয় না (host poisoning প্রতিরোধ) —
+  // Host header সরাসরি ব্যবহার করা হয় না —
   // trusted base URL থেকে expected host নেওয়া হয়।
   const origin = req.get('origin');
   if (origin) {

@@ -44,8 +44,8 @@ function getBaseUrl(req) {
 
   if (isProduction()) {
     throw new Error(
-      'PUBLIC_APP_URL সেট করা নেই। ইমেইলের লিংক Host হেডার থেকে বানানো হয় না ' +
-      '(Host header poisoning ঝুঁকি), তাই প্রোডাকশনে এটি বাধ্যতামূলক।'
+      'PUBLIC_APP_URL সেট করা নেই। ইমেইলের লিংক Host হেডার থেকে বানানো হয় না, ' +
+      'তাই প্রোডাকশনে এটি বাধ্যতামূলক।'
     );
   }
 
