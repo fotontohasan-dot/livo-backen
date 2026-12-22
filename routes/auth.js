@@ -32,6 +32,7 @@ const { regenerateSession, saveSession } = require('../utils/sessionRegenerate')
 const persistentSession = require('../middleware/persistentSession');
 const refreshTokens = require('../services/refreshTokens');
 const resetCodes = require('../services/passwordResetCodes');
+const { resetTokenTtlMinutes } = require('../utils/resetTokenTtl');
 const { passwordMatchesPin } = require('../services/withdrawPin');
 const bcryptCompareSafe = (plain, hash) => (hash ? bcrypt.compare(String(plain), hash) : Promise.resolve(false));
 
@@ -927,46 +928,44 @@ router.post('/forgot-password', resetIpCeilingLimiter, resetAccountCeilingLimite
       .catch(e => console.error('logBotEvent error:', e.message));
   }
 
-  const { password, confirmPassword } = req.body;
+  const startedAt = Date.now();
   try {
     if (!identifier) {
       req.flash('error', req.t('auth_reset_identifier_required'));
       return res.redirect('/forgot-password');
     }
-    const policy = validatePassword(password);
-    if (!policy.valid) {
-      req.flash('error', req.t(policy.reason));
-      return res.redirect('/forgot-password');
+    // অ্যাকাউন্ট থাকুক বা না থাকুক একই উত্তর ও প্রায় একই সময়। পাসওয়ার্ড এখানে
+    // কখনো বদলায় না: verified email থাকলে একবারের token ওই email-এ যায়,
+    // না থাকলে admin-issued code-এর অনুরোধ তৈরি হয়।
+    const user = await resetCodes.findUserByIdentifier(identifier);
+    if (user && user.email && user.email_verified) {
+      const { token, tokenHash } = issueToken();
+      const ttl = resetTokenTtlMinutes();
+      await pool.query(
+        `UPDATE users SET reset_token = $1, reset_token_expiry = NOW() + ($2 || ' minutes')::interval WHERE id = $3`,
+        [tokenHash, String(ttl), user.id]
+      );
+      cache.set(`reset_token:${tokenHash}`, String(user.id), ttl * 60).catch(() => {});
+      const resetUrl = buildUrl(req, `/reset-password/${token}`);
+      sendQueuedEmail('password_reset', user.email, { resetUrl, ttlMinutes: ttl })
+        .catch(e => console.error('forgot-password email error:', e.message));
+    } else if (user) {
+      const r = await resetCodes.createRequest(user.id, { ip: reqIp, userAgent });
+      if (r.created) {
+        resetCodes.notifyAdminsOfRequest(req, user, r.id)
+          .catch(e => console.error('forgot-password notify error:', e.message));
+      }
+    } else {
+      // অস্তিত্বহীন অ্যাকাউন্টেও একই ধরনের কাজ, যাতে সময় দেখে বোঝা না যায়
+      hashToken(crypto.randomBytes(32).toString('hex'));
     }
-    if (password !== confirmPassword) {
-      req.flash('error', req.t('auth_password_mismatch'));
-      return res.redirect('/forgot-password');
-    }
-
-    // সরাসরি রিসেট: ইউজারনেম / ফোন / ইমেইল মিললেই নতুন পাসওয়ার্ড বসে (services/passwordResetCodes.directReset)।
-    const result = await resetCodes.directReset({
-      identifier, hashPassword: () => bcrypt.hash(password, BCRYPT_COST),
-      samePinCheck: (pinHash) => bcryptCompareSafe(password, pinHash)
-    });
-    if (!result.ok && result.reason === 'same_as_pin') {
-      req.flash('error', req.t('password_same_as_pin'));
-      return res.redirect('/forgot-password');
-    }
-    if (!result.ok) {
-      logAuditEvent({
-        req, actorType: 'system', actorUsername: 'forgot-password', action: 'PASSWORD_RESET_FAILED', category: 'auth', status: 'failure', riskLevel: 'medium',
-        details: { via: 'direct', reason: result.reason }
-      }).catch(() => {});
-      req.flash('error', req.t('auth_reset_account_not_found'));
-      return res.redirect('/forgot-password');
-    }
-
-    await afterPasswordReset(req, result.user, 'direct');
-    req.flash('success', req.t('auth_password_reset_success'));
-    res.redirect('/login');
+    const elapsed = Date.now() - startedAt;
+    if (elapsed < 350) await new Promise((resolve) => setTimeout(resolve, 350 - elapsed));
+    req.flash('success', req.t('password_reset_sent_generic'));
+    res.redirect('/forgot-password');
   } catch (err) {
     console.error('forgot-password error:', err.message);
-    req.flash('error', req.t('auth_generic_error_retry'));
+    req.flash('success', req.t('password_reset_sent_generic'));
     res.redirect('/forgot-password');
   }
 });
@@ -1004,6 +1003,7 @@ router.post('/forgot-password/message', resetIpCeilingLimiter, resetAccountCeili
 // ==================== অ্যাডমিনের দেওয়া কোড দিয়ে পাসওয়ার্ড রিসেট ====================
 // '/reset-password/:token'-এর আগে থাকতে হবে, নইলে 'code' শব্দটাই টোকেন হিসেবে ধরা পড়ত।
 router.get('/reset-password/code', async (req, res) => {
+  res.set('Referrer-Policy', 'no-referrer');
   const identifier = typeof req.query.u === 'string' ? req.query.u.slice(0, 254) : '';
   res.render('reset-password-code', { identifier, ttlMinutes: resetCodes.ttlMinutes(), support: await resetCodes.getSupportContact() });
 });
@@ -1082,9 +1082,20 @@ async function afterPasswordReset(req, user, via) {
   } catch (e) {
     console.error('reset-password refresh-token revoke error:', e.message);
   }
+  // মালিককে জানানো (email থাকলে) — token/password কখনো পাঠানো হয় না
+  try {
+    const row = user.email ? user : (await pool.query('SELECT email FROM users WHERE id = $1', [user.id])).rows[0];
+    if (row && row.email) {
+      sendQueuedEmail('password_changed', row.email, {})
+        .catch(e => console.error('password-changed email error:', e.message));
+    }
+  } catch (e) {
+    console.error('password-changed notify error:', e.message);
+  }
 }
 
 router.get('/reset-password/:token', async (req, res) => {
+  res.set('Referrer-Policy', 'no-referrer');
   try {
     const token = req.params.token;
     // আগে Redis-এ চেক করা হচ্ছে (দ্রুত, DB-তে না গিয়েই) — ক্যাশ মিস/Redis ডাউন হলে স্বাভাবিকভাবে DB fallback হবে
@@ -1138,7 +1149,7 @@ router.post('/reset-password/:token', resetIpCeilingLimiter, resetLimiter, async
     const updated = await pool.query(
       `UPDATE users SET password = $1, reset_token = NULL, reset_token_expiry = NULL, must_reset_password = false, password_unusable = false
        WHERE reset_token = $2 AND reset_token_expiry > NOW()
-       RETURNING id, username`,
+       RETURNING id, username, email`,
       [hashed, hashToken(token)]
     );
     if (updated.rowCount === 0) {

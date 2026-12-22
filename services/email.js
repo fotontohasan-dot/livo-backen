@@ -215,6 +215,13 @@ async function deliverEmailJob(payload) {
       return sendOTP(to, payload.otp);
     case 'password_reset':
       return sendPasswordReset(to, payload.resetUrl, payload.ttlMinutes);
+    case 'password_changed':
+      return sendMailGuarded({
+        from: `"BET420" <${MAIL_FROM_ADDRESS}>`,
+        to,
+        subject: 'BET420 - পাসওয়ার্ড পরিবর্তন হয়েছে',
+        html: '<div style="font-family:sans-serif;max-width:420px;margin:auto;padding:20px;border:1px solid #eee;border-radius:10px"><h2 style="color:#e53e3e">BET420</h2><p>আপনার অ্যাকাউন্টের পাসওয়ার্ড পরিবর্তন করা হয়েছে এবং আগের সব সেশন বন্ধ করা হয়েছে।</p><p style="font-size:13px;color:#666">আপনি যদি এটা না করে থাকেন, সঙ্গে সঙ্গে সাপোর্টে যোগাযোগ করুন।</p></div>'
+      });
     case 'verification':
       return sendVerificationEmail(to, payload.verifyUrl);
     case 'new_device':

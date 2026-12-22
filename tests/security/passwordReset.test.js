@@ -38,7 +38,7 @@ async function registerUser(email, password) {
   return row.rows[0].id;
 }
 
-// forgot-password এখন ইমেইল-লিংক পাঠায় না — অ্যাডমিন-মাধ্যমে কোড দেয়
+// verified email-এ token যায়; না থাকলে অ্যাডমিন-মাধ্যমে কোড
 // (services/passwordResetCodes.js, tests/integration/adminResetCode.test.js)।
 // /reset-password/:token লিংক-পথটা এখনো আছে (অ্যাডমিন/পুরোনো লিংক), তাই তার
 // লাইফসাইকেল টেস্টে টোকেন সরাসরি বসানো হয় — ঠিক যেভাবে ইস্যু হতো: DB-তে শুধু
@@ -96,17 +96,15 @@ describe('Password recovery — forgot-password form', () => {
       .type('form')
       .send({
         identifier: email,
-        password: 'BrandNewPass456',
-        confirmPassword: 'BrandNewPass456',
         captcha_answer: String(answer),
         form_rendered_at: /value="(\d+)"/.exec(page.text)[1],
         _csrf: extractCsrfToken(page.text)
       });
-    // সরাসরি রিসেট: সফল হলে লগইন পাতায়
+    // অনুরোধ জমা হয়, পাসওয়ার্ড বদলায় না
     expect(res.status).toBe(302);
-    expect(res.headers.location).toBe('/login');
+    expect(res.headers.location).toBe('/forgot-password');
     const row = await pool.query('SELECT password FROM users WHERE id = $1', [userId]);
-    expect(await require('bcryptjs').compare('BrandNewPass456', row.rows[0].password)).toBe(true);
+    expect(await require('bcryptjs').compare('SecurePass123', row.rows[0].password)).toBe(true);
   });
 
   test('অস্তিত্বহীন ইমেইলে কিছু বদলায় না, ফর্মে ফেরে', async () => {
@@ -114,7 +112,7 @@ describe('Password recovery — forgot-password form', () => {
     const res = await agent
       .post('/forgot-password')
       .type('form')
-      .send({ identifier: `${uniqueUsername('nobody')}@example.test`, password: 'BrandNewPass456', confirmPassword: 'BrandNewPass456', _csrf: token });
+      .send({ identifier: `${uniqueUsername('nobody')}@example.test`, _csrf: token });
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe('/forgot-password');
   });
