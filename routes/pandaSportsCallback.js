@@ -15,15 +15,19 @@
 const express = require('express');
 const panda = require('../services/dbGaming/pandaSeamless');
 const gameAlerts = require('../services/gameAlerts');
+const { providerConfigured } = require('../middleware/providerConfigured');
+const { readConfig, isConfigured } = require('../services/dbGaming/config');
+
 
 const router = express.Router();
+router.use(providerConfigured(() => { const c = readConfig('panda-sports'); return isConfigured(c) && c.walletMode === 'single'; }));
 router.use(express.text({ type: () => true, limit: '1mb' }));
 
 const mask = (s) => (s && s.length > 4 ? `${s.slice(0, 2)}***${s.slice(-2)}` : s);
 
 async function handle(action, req, res) {
   const t0 = Date.now();
-  const { response, params } = await panda.handle(action, req.body);
+  const { response, params } = await panda.handle(action, req.body, { ip: req.ip });
   if (process.env.NODE_ENV !== 'test') {
     const line = JSON.stringify({
       svc: 'panda-wallet', action, code: response.code, ms: Date.now() - t0, ip: req.ip,

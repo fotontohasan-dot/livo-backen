@@ -42,6 +42,9 @@ function deny(res, status, code) {
 router.post('/:provider', limiter, rawJson, async (req, res) => {
   const provider = String(req.params.provider || '').toLowerCase();
   if (!walletCallback.WALLETS.includes(provider)) return deny(res, 404, 'UNKNOWN_PROVIDER');
+  const wcfg = walletCallback.getWalletConfig(provider);
+  const cred = wcfg && wcfg.algo === 'rsa-sha256' ? walletCallback.publicKeyFor(provider) : walletCallback.secretFor(provider);
+  if (!wcfg || wcfg.invalid.length || !cred) return res.status(404).end();
 
   if (!Buffer.isBuffer(req.body)) {
     console.error('[walletCallback] raw body পাওয়া যায়নি — app.js-এ মাউন্টের ক্রম দেখুন');

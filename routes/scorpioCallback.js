@@ -13,11 +13,13 @@
 
 const express = require('express');
 const { parseIpList, isIpAllowed } = require('../utils/ipList');
-const { readConfig } = require('../services/scorpio/config');
+const { readConfig, isConfigured } = require('../services/scorpio/config');
+const { providerConfigured } = require('../middleware/providerConfigured');
 const signature = require('../services/scorpio/signature');
 const wallet = require('../services/scorpio/wallet');
 
 const router = express.Router();
+router.use(providerConfigured(() => isConfigured()));
 router.use(express.raw({ type: () => true, limit: '64kb' }));
 
 const mask = (s) => (s && s.length > 4 ? `${s.slice(0, 3)}***${s.slice(-2)}` : s);

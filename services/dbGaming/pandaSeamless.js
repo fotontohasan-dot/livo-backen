@@ -266,10 +266,11 @@ async function transfer(p, c) {
 
 // ==================== Callback Trade ====================
 
-async function status(p, c) {
+async function status(p, c, meta = {}) {
   checkMerchant(p, c);
   const transferId = str(p.transferId).trim();
   if (!transferId) throw new CallbackError(CODES.ID_NULL, "ID can't null");
+  if (!/^\d{1,19}$/.test(transferId)) throw new CallbackError(CODES.PARAM, 'transferId must be digits');
   if (p.status !== '0' && p.status !== '1') throw new CallbackError(CODES.PARAM, 'status must be 0 or 1');
   const ok = { msg: 'success', code: CODES.OK, serverTime: serverTime() };
 
@@ -280,7 +281,7 @@ async function status(p, c) {
       await db.query('BEGIN');
       await lockTransfer(db, transferId);
       const r = await db.query(
-        'SELECT user_id, raw_payload FROM provider_transactions WHERE provider = $1 AND provider_tx_id = $2',
+        'SELECT user_id, raw_payload, status, created_at FROM provider_transactions WHERE provider = $1 AND provider_tx_id = $2',
         [PROVIDER, `pt:${transferId}`]
       );
       const row = r.rows[0] || null;
@@ -313,6 +314,20 @@ async function status(p, c) {
 
   const userId = orig.user_id;
   const o = orig.raw_payload || {};
+  if (p.status === '0' && orig.status === 'reversed') return ok; // idempotent
+  if (p.status === '0' && orig.status !== 'completed') {
+    require('../gameAlerts').alert('money_mismatch', 'panda-sports',
+      { reason: `status=0 for transfer in non-reversible state ${orig.status}`, transferId, userId },
+      { key: `mm:panda-state:${transferId}` });
+    throw new CallbackError(CODES.NO_TRANSACTION, 'transfer not in a reversible state');
+  }
+  const ageHours = orig.created_at ? (Date.now() - new Date(orig.created_at).getTime()) / 3600000 : 0;
+  if (p.status === '0' && ageHours > 72) {
+    require('../gameAlerts').alert('money_mismatch', 'panda-sports',
+      { reason: 'late status=0 reversal (>72h)', transferId, userId, ageHours: Math.round(ageHours) },
+      { key: `mm:panda-late:${transferId}` });
+  }
+  let reversalInfo = null;
   try {
     return await withUser(userId, async (ctx) => {
       if (await ctx.find(`pt-status:${transferId}`)) return ok; // already handled
@@ -341,13 +356,24 @@ async function status(p, c) {
         amount: reversed,
         before,
         status: p.status === '1' ? 'completed' : 'reversed',
-        raw: { transferId, status: p.status, msg: p.msg || null, reversed, shortfall }
+        raw: { transferId, status: p.status, msg: p.msg || null, reversed, shortfall, ip: meta.ip || null }
       });
+      if (p.status === '0') reversalInfo = { reversed, shortfall, dir: o.dir };
       return ok;
     });
   } catch (err) {
     if (idempotency.isDuplicateError(err)) return ok;
     throw err;
+  } finally {
+    if (reversalInfo) {
+      const info = reversalInfo; reversalInfo = null;
+      require('../gameAlerts').alert('money_mismatch', 'panda-sports',
+        { reason: 'status=0 reversal applied', transferId, userId, reversed: info.reversed, shortfall: info.shortfall, ip: meta.ip || null },
+        { key: `mm:panda-rev:${transferId}` });
+      require('../auditLog').logAdminAction(null, 'SYSTEM', 'PANDA_STATUS_REVERSAL',
+        `transferId=${transferId} userId=${userId} dir=${info.dir} reversed=${info.reversed} shortfall=${info.shortfall}`,
+        meta.ip || null).catch(() => {});
+    }
   }
 }
 
@@ -360,14 +386,14 @@ const HANDLERS = { balance, transfer, status };
  * @param {string|object} body raw form body
  * @returns {Promise<{ response: object, params: object }>}
  */
-async function handle(action, body) {
+async function handle(action, body, meta = {}) {
   const p = parseForm(body);
   const c = cfg();
   const fn = HANDLERS[action];
   try {
     if (!fn) throw new CallbackError(CODES.PARAM, 'unknown callback');
     if (!isConfigured(c) || c.walletMode !== 'single') throw new CallbackError(CODES.NO_MERCHANT, 'merchant not configured');
-    return { response: await fn(p, c), params: p };
+    return { response: await fn(p, c, meta), params: p };
   } catch (err) {
     const known = err instanceof CallbackError;
     if (!known) console.error(JSON.stringify({ svc: 'panda-wallet', action, error: err.message }));
