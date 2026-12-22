@@ -16,12 +16,13 @@
 //   . পরিমাণ/মুদ্রা না মিললে ব্যালেন্স যোগ হয় না
 //
 // স্বাক্ষরের সঠিক নিয়ম (হেডারের নাম, অ্যালগরিদম, টাইমস্ট্যাম্প আছে কিনা) প্রতিটি
-// ওয়ালেটের মার্চেন্ট ডকুমেন্টেশন অনুযায়ী WALLET_CONFIG-এ বসাতে হবে। নিচের মান
-// অনুমানভিত্তিক ডিফল্ট; আসল ডক না মিলিয়ে প্রোডাকশনে চালাবেন না।
+// ওয়ালেটের মার্চেন্ট ডকুমেন্টেশন অনুযায়ী env-এ বসাতে হবে। নিচের মান অনুমানভিত্তিক
+// ডিফল্ট; প্রোডাকশনে WALLET_CALLBACK_<W>_DOC_CONFIRMED=true না দেওয়া পর্যন্ত রুট বন্ধ।
 // ---------------------------------------------------------------------------
 
 const crypto = require('crypto');
 const { pool } = require('../db');
+const { isProductionEnv } = require('../utils/envMode');
 
 const WALLETS = Object.freeze(['bkash', 'nagad', 'rocket', 'upay']);
 
@@ -58,6 +59,7 @@ const DEFAULT_WINDOW_SECONDS = 300; // ৫ মিনিট
 const ALGOS = ['hmac-sha256', 'rsa-sha256'];
 const ENCODINGS = ['hex', 'base64'];
 const SIGNED_FORMATS = ['body', 'ts+body'];
+const OPTIONAL_FIELDS = ['payer', 'currency', 'payment_id'];
 const HEADER_RE = /^[A-Za-z0-9-]{1,64}$/;
 const FIELD_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -136,7 +138,7 @@ function getWalletConfig(wallet, env = process.env) {
 function getFieldMap(wallet, env = process.env) {
   const base = FIELD_MAP[wallet];
   if (!base) return null;
-  const map = { ...base, invalid: [] };
+  const map = { ...base, optional: [], invalid: [] };
   const list = (suffix, key, lower = false) => {
     const v = envVal(env, wallet, suffix);
     if (v === undefined) return;
@@ -147,7 +149,14 @@ function getFieldMap(wallet, env = process.env) {
   list('FIELD_TRX_ID', 'trxId'); list('FIELD_AMOUNT', 'amount'); list('FIELD_STATUS', 'status');
   list('FIELD_CURRENCY', 'currency'); list('FIELD_PAYER', 'payer'); list('FIELD_PAYMENT_ID', 'paymentId');
   list('SUCCESS_VALUES', 'success', true);
+  list('OPTIONAL_FIELDS', 'optional', true); // ওয়ালেট যে ফিল্ড কখনো পাঠায় না (ডক দেখে): payer, currency, payment_id
+  if (!map.optional.every((x) => OPTIONAL_FIELDS.includes(x))) { map.optional = []; map.invalid.push(envKey(wallet, 'OPTIONAL_FIELDS')); }
   return map;
+}
+
+/** প্রোডাকশনে মালিক ডক মিলিয়ে নিশ্চিত করার আগে আন্দাজ-করা নিয়মে কোনো কলব্যাক চলে না */
+function isConfirmed(wallet, env = process.env) {
+  return !isProductionEnv(env) || envVal(env, wallet, 'DOC_CONFIRMED') === 'true';
 }
 
 /** @returns {{ ok: boolean, reason?: string }} */
@@ -155,6 +164,7 @@ function verifyRequest(req, wallet) {
   const cfg = getWalletConfig(wallet);
   if (!cfg) return { ok: false, reason: 'unsupported_wallet' };
   if (cfg.invalid.length > 0) return { ok: false, reason: 'invalid_config' }; // ভুল env — fail-closed
+  if (!isConfirmed(wallet)) return { ok: false, reason: 'not_confirmed' };
 
   const raw = req.rawBody;
   if (!Buffer.isBuffer(raw) || raw.length === 0) return { ok: false, reason: 'missing_raw_body' };
@@ -215,13 +225,19 @@ function normalizePayload(wallet, body) {
   if (amount === null) return { ok: false, reason: 'invalid_amount' };
 
   const status = String(pick(body, map.status) || '').toLowerCase();
-  const currency = String(pick(body, map.currency) || 'BDT').toUpperCase();
+  const rawCurrency = pick(body, map.currency);
+  const currency = String(rawCurrency || 'BDT').toUpperCase();
   const payer = pick(body, map.payer);
   const paymentId = pick(body, map.paymentId);
+
+  // না-পাঠানো ফিল্ড মিলেছে ধরে নেওয়া হয় না: reconcile() জমা আটকে অ্যাডমিনের জন্য রেখে দেয়
+  const missing = [['payer', payer], ['currency', rawCurrency], ['payment_id', paymentId]]
+    .filter(([name, v]) => (v === undefined || typeof v === 'object') && !map.optional.includes(name)).map(([name]) => name);
 
   return {
     ok: true,
     data: {
+      missing,
       wallet, trxId, amount, currency, status,
       isSuccess: map.success.includes(status),
       payer: payer ? String(payer).slice(0, 32) : null,
@@ -244,6 +260,7 @@ function bootWarnings(env = process.env) {
     if (bad.length) out.push(`${w}: অবৈধ env মান (${bad.join(', ')}) — এই ওয়ালেটের callback প্রত্যাখ্যাত হবে`);
     const credName = envKey(w, cfg.algo === 'rsa-sha256' ? 'PUBLIC_KEY' : 'SECRET');
     if (!env[credName] || !String(env[credName]).trim()) out.push(`${w}: ${credName} সেট নেই — এই ওয়ালেটের সব callback প্রত্যাখ্যাত হবে (fail-closed)`);
+    if (env[credName] && String(env[credName]).trim() && !isConfirmed(w, env)) out.push(`${w}: ${envKey(w, 'DOC_CONFIRMED')}=true সেট নেই — মার্চেন্ট ডক মিলিয়ে নিশ্চিত না করা পর্যন্ত callback বন্ধ`);
     if (cfg.tsHeader && cfg.signedFormat !== 'ts+body') out.push(`${w}: TS_HEADER সেট কিন্তু SIGNED_FORMAT=ts+body নয় — timestamp স্বাক্ষরিত না হলে replay সুরক্ষা দুর্বল (docs/WALLET_CALLBACKS.md)`);
   }
   return out;
@@ -286,8 +303,15 @@ async function reconcile(data, creditApprovedDeposit) {
       return { outcome: 'not_successful', requestId: request.id };
     }
 
+    const missing = data.missing || [];
+    if (missing.length) {
+      await client.query(`UPDATE payment_requests SET gateway_response=$1, updated_at=NOW() WHERE id=$2`, [note({ mismatch: true, missing }), request.id]);
+      await client.query('COMMIT');
+      return { outcome: 'missing_fields', requestId: request.id };
+    }
+
     const normPhone = (v) => String(v || '').replace(/\D/g, '').replace(/^880/, '0');
-    if (data.payer && request.account_number && normPhone(data.payer) !== normPhone(request.account_number)) {
+    if (data.payer && normPhone(data.payer) !== normPhone(request.account_number)) {
       await client.query(`UPDATE payment_requests SET gateway_response=$1, updated_at=NOW() WHERE id=$2`,
         [note({ mismatch: true, payerMismatch: true }), request.id]);
       await client.query('COMMIT');
@@ -314,6 +338,8 @@ async function reconcile(data, creditApprovedDeposit) {
     return { outcome: 'credited', requestId: request.id, userId: request.user_id, amount: request.amount };
   } catch (err) {
     try { await client.query('ROLLBACK'); } catch (_) { /* ignore */ }
+    // একই paymentId একসাথে দুই ডিপোজিটে এলে দ্বিতীয়টা unique index-এ আটকায়
+    if (err && err.code === '23505' && err.constraint === 'idx_pr_wallet_payment_unique') return { outcome: 'already_processed' };
     throw err;
   } finally {
     client.release();
@@ -322,4 +348,4 @@ async function reconcile(data, creditApprovedDeposit) {
   }
 }
 
-module.exports = { WALLETS, WALLET_CONFIG, FIELD_MAP, getWalletConfig, getFieldMap, isFreshTimestamp, bootWarnings, logBootWarnings, secretFor, publicKeyFor, allowedIps, isIpAllowed, verifyRequest, normalizePayload, parseAmount, reconcile };
+module.exports = { WALLETS, WALLET_CONFIG, FIELD_MAP, getWalletConfig, getFieldMap, isFreshTimestamp, bootWarnings, logBootWarnings, secretFor, publicKeyFor, allowedIps, isIpAllowed, isConfirmed, verifyRequest, normalizePayload, parseAmount, reconcile };

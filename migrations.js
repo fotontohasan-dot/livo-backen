@@ -201,6 +201,15 @@ async function applyMigrations(pool) {
                          WHERE type = 'deposit' AND status NOT IN ('rejected', 'cancelled')${extra}`);
     }
 
+    // ওয়ালেট কলব্যাকের একই paymentId দিয়ে দুইটা ডিপোজিট অনুমোদিত হয় না
+    await pool.query('ALTER TABLE payment_requests ADD COLUMN IF NOT EXISTS gateway_val_id TEXT');
+    {
+      const where = `type = 'deposit' AND status = 'approved' AND gateway_val_id IS NOT NULL AND method IN ('bkash', 'nagad', 'rocket', 'upay')`;
+      const dup = await pool.query(`SELECT 1 FROM payment_requests WHERE ${where} GROUP BY method, gateway_val_id HAVING COUNT(*) > 1 LIMIT 1`);
+      if (dup.rows.length) console.warn('⚠️ payment_requests: একই paymentId একাধিক অনুমোদিত ডিপোজিটে আছে — idx_pr_wallet_payment_unique বানানো হয়নি, পর্যালোচনা দরকার।');
+      else await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_pr_wallet_payment_unique ON payment_requests (method, gateway_val_id) WHERE ${where}`);
+    }
+
     await pool.query(`
       CREATE TABLE IF NOT EXISTS notifications (
         id SERIAL PRIMARY KEY,

@@ -166,8 +166,8 @@ describe('পেআউট নিয়ম', () => {
   test('ওয়ালেট callback ডুপ্লিকেট + পরে অ্যাডমিন অনুমোদন — ডিপোজিট ও রেফারেল দুটোই একবার', async () => {
     const { referrer, referred } = await pair();
     const dep = await makeDeposit(referred, 800);
-    const row = (await pool.query('SELECT transaction_id FROM payment_requests WHERE id=$1', [dep])).rows[0];
-    const data = { wallet: 'bkash', trxId: row.transaction_id, amount: 800, currency: 'BDT', isSuccess: true, status: 'success', paymentId: 'pay_' + dep };
+    const row = (await pool.query('SELECT transaction_id, account_number FROM payment_requests WHERE id=$1', [dep])).rows[0];
+    const data = { wallet: 'bkash', trxId: row.transaction_id, amount: 800, currency: 'BDT', isSuccess: true, status: 'success', paymentId: 'pay_' + dep, payer: row.account_number };
     const [a, b] = await Promise.all([
       walletCallback.reconcile(data, payment.creditApprovedDeposit),
       walletCallback.reconcile(data, payment.creditApprovedDeposit)
