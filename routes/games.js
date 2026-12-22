@@ -261,6 +261,7 @@ router.get('/launch/:provider/:gameId', isAuth, async (req, res) => {
       throw err;
     }
     if (mode === 'real') launchStatus.record(provider, gameId, true);
+    if (provider === 'db-live') require('../middleware/liveCasinoAutoSweep').markLaunched(req);
 
     // Providers whose game page refuses to be framed (DB Live) open top-level and send
     // the player back to our lobby via their own return URL.
