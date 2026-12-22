@@ -106,12 +106,16 @@ describe('lobby adapter', () => {
     // DB_LIVE_AUTO_TRANSFER=all (default): whole main wallet moved in
     expect(Number((await pool.query('SELECT coins FROM users WHERE id = $1', [uid])).rows[0].coins)).toBe(0);
 
-    // returning to the lobby: sweep brings it all back
+    // returning to any page: the server-side auto-sweep (middleware/liveCasinoAutoSweep.js)
+    // brings it all back before the page renders — no browser flag needed
     const page = await agent.get('/profile');
+    expect(Number((await pool.query('SELECT coins FROM users WHERE id = $1', [uid])).rows[0].coins)).toBe(120);
+
+    // the browser sweep afterwards is a harmless no-op
     const csrf = helpers.extractCsrfToken(page.text);
     const s = await agent.post('/api/live-casino/sweep').set('x-csrf-token', csrf).set('Accept', 'application/json');
     expect(s.status).toBe(200);
-    expect(s.body.swept).toBe(120);
+    expect(s.body.swept).toBe(0);
     expect(Number((await pool.query('SELECT coins FROM users WHERE id = $1', [uid])).rows[0].coins)).toBe(120);
   });
 });
