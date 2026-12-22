@@ -100,13 +100,13 @@ describe('POST /wallet-callback/:provider — নিরাপত্তা', () =
   test('সিক্রেট কনফিগার না থাকলে fail-closed', async () => {
     delete process.env.WALLET_CALLBACK_BKASH_SECRET;
     const r = await request(buildApp()).post('/wallet-callback/bkash').set('Content-Type', 'application/json').set('x-bkash-signature', hmac(body)).send(body);
-    expect(r.status).toBe(401);
+    expect(r.status).toBe(404); // unconfigured provider: route does not exist
     expect(pool.connect).not.toHaveBeenCalled();
   });
   test('খালি সিক্রেট দিয়ে তৈরি স্বাক্ষরও গ্রহণযোগ্য নয়', async () => {
     process.env.WALLET_CALLBACK_BKASH_SECRET = '';
     const r = await request(buildApp()).post('/wallet-callback/bkash').set('Content-Type', 'application/json').set('x-bkash-signature', hmac(body, '')).send(body);
-    expect(r.status).toBe(401);
+    expect(r.status).toBe(404);
   });
   test('allow-list-বহির্ভূত IP -> 403', async () => {
     process.env.WALLET_CALLBACK_BKASH_IPS = '203.0.113.9';
@@ -169,6 +169,17 @@ describe('POST /wallet-callback/:provider — সমন্বয়', () => {
     const r = await send(JSON.stringify({ trxID: 'TRX123', amount: '500.00', transactionStatus: 'Failed' }));
     expect(r.body.outcome).toBe('not_successful');
     expect(creditApprovedDeposit).not.toHaveBeenCalled();
+  });
+  test('payer account mismatch -> no credit', async () => {
+    mockDb([pending({ account_number: '01711111111' })]);
+    const r = await send(JSON.stringify({ trxID: 'TRX123', amount: '500.00', currency: 'BDT', transactionStatus: 'Completed', customerMsisdn: '01822222222' }));
+    expect(r.body.outcome).toBe('payer_mismatch');
+    expect(creditApprovedDeposit).not.toHaveBeenCalled();
+  });
+  test('payer account match (+880 form) -> credited', async () => {
+    mockDb([pending({ account_number: '01711111111' })]);
+    const r = await send(JSON.stringify({ trxID: 'TRX123', amount: '500.00', currency: 'BDT', transactionStatus: 'Completed', customerMsisdn: '+8801711111111' }));
+    expect(r.body.outcome).toBe('credited');
   });
   test('অজানা TrxID -> 200, কিছুই তৈরি/যোগ হয় না', async () => {
     const { queries } = mockDb([]);

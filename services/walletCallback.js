@@ -286,6 +286,19 @@ async function reconcile(data, creditApprovedDeposit) {
       return { outcome: 'not_successful', requestId: request.id };
     }
 
+    const normPhone = (v) => String(v || '').replace(/\D/g, '').replace(/^880/, '0');
+    if (data.payer && request.account_number && normPhone(data.payer) !== normPhone(request.account_number)) {
+      await client.query(`UPDATE payment_requests SET gateway_response=$1, updated_at=NOW() WHERE id=$2`,
+        [note({ mismatch: true, payerMismatch: true }), request.id]);
+      await client.query('COMMIT');
+      return { outcome: 'payer_mismatch', requestId: request.id };
+    }
+    if (data.paymentId) {
+      const dup = await client.query(
+        `SELECT id FROM payment_requests WHERE method=$1 AND gateway_val_id=$2 AND id<>$3 AND status='approved' LIMIT 1`,
+        [data.wallet, data.paymentId, request.id]);
+      if (dup.rows.length) { await client.query('ROLLBACK'); return { outcome: 'already_processed', requestId: request.id }; }
+    }
     if (!amountsEqual(request.amount, data.amount) || data.currency !== 'BDT') {
       await client.query(`UPDATE payment_requests SET gateway_response=$1, updated_at=NOW() WHERE id=$2`,
         [note({ mismatch: true, callbackAmount: data.amount, currency: data.currency }), request.id]);
