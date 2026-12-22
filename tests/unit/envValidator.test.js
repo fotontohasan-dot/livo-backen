@@ -68,3 +68,38 @@ describe('envValidator — SESSION_SECRET fail-fast (64+)', () => {
     expect(validateEnv().errors.some(e => e.includes('SETTINGS_ENCRYPTION_KEY'))).toBe(true);
   });
 });
+
+describe('envMode — production unless explicitly development/test', () => {
+  const { isProductionEnv } = require('../../utils/envMode');
+  const ORIGINAL_ENV = { ...process.env };
+  afterEach(() => { process.env = { ...ORIGINAL_ENV }; });
+
+  test.each([
+    [undefined, true], ['', true], ['production', true], ['staging', true],
+    ['prod', true], ['Production', true], ['development', false],
+    ['test', false], ['TEST', false], [' development ', false],
+  ])('NODE_ENV=%p -> production=%p', (value, expected) => {
+    expect(isProductionEnv(value === undefined ? {} : { NODE_ENV: value })).toBe(expected);
+  });
+
+  test.each([undefined, 'staging', 'prod'])(
+    'NODE_ENV=%p: missing SESSION_SECRET is a boot error, not a warning',
+    (value) => {
+      if (value === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = value;
+      delete process.env.SESSION_SECRET;
+      const { ok, errors } = validateEnv();
+      expect(ok).toBe(false);
+      expect(errors.some(e => e.includes('SESSION_SECRET'))).toBe(true);
+    }
+  );
+
+  test('worker.js and server.js run the same startup validation as app.js', () => {
+    const fs = require('fs');
+    const path = require('path');
+    for (const file of ['worker.js', 'server.js', 'app.js']) {
+      const src = fs.readFileSync(path.join(__dirname, '../..', file), 'utf8');
+      expect(src).toMatch(/envValidator'\)\.runStartupValidation\(\)/);
+    }
+  });
+});

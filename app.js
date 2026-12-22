@@ -86,7 +86,7 @@ if (CANONICAL_HOST) {
 // শুধু ডেভেলপমেন্টেই সুবিধার জন্য এলোমেলো (in-memory-only, প্রতি রিস্টার্টে বদলানো) secret চলে।
 let SESSION_SECRET = process.env.SESSION_SECRET;
 if (!SESSION_SECRET || SESSION_SECRET.length < 64) {
-  if (process.env.NODE_ENV === 'production') {
+  if (require('./utils/envMode').isProductionEnv()) {
     console.error('❌ SESSION_SECRET প্রোডাকশনে অন্তত ৬৪ ক্যারেক্টারের হতে হবে — সার্ভার বুট বন্ধ করা হচ্ছে।');
     process.exit(1);
   }

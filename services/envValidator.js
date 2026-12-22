@@ -11,6 +11,8 @@
 // এক্ষেত্রে সার্ভার বুট আটকানো হয় না (কারণ ওই ফিচারগুলো ঐচ্ছিক), শুধু স্পষ্ট warning দেওয়া হয়।
 // ---------------------------------------------------------------------------
 
+const { isProductionEnv } = require('../utils/envMode');
+
 const REQUIRED_ALWAYS = ['DATABASE_URL'];
 const REQUIRED_IN_PRODUCTION = ['SESSION_SECRET'];
 
@@ -66,7 +68,7 @@ function validateFeedKey(key) {
 
 /** @returns {{ok: boolean, errors: string[], warnings: string[]}} */
 function validateEnv() {
-  const isProd = process.env.NODE_ENV === 'production';
+  const isProd = isProductionEnv();
   const errors = [];
   const warnings = [];
 
@@ -159,7 +161,7 @@ function validateEnv() {
 
 /** app.js বুটের শুরুতে কল করা হয়। প্রোডাকশনে error থাকলে process.exit(1)। */
 function runStartupValidation() {
-  const isProd = process.env.NODE_ENV === 'production';
+  const isProd = isProductionEnv();
   const { ok, errors, warnings } = validateEnv();
 
   if (warnings.length > 0) {

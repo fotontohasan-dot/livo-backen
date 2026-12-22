@@ -19,6 +19,8 @@
 
 require('dotenv').config();
 require('./utils/normalizeRedisEnv').normalizeRedisEnv();
+// Same boot validation for every process role (worker role never loads app.js).
+require('./services/envValidator').runStartupValidation();
 const process = require('node:process');
 const sentryService = require('./services/sentry');
 const { resolveProcessRole, runsWeb, runsWorker } = require('./services/processRole');

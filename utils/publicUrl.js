@@ -17,8 +17,9 @@
 
 const CONFIGURED = (process.env.PUBLIC_APP_URL || process.env.BASE_URL || '').trim();
 
+const { isProductionEnv } = require('./envMode');
 function isProduction() {
-  return process.env.NODE_ENV === 'production';
+  return isProductionEnv();
 }
 
 /** শেষের `/` ছেঁটে ফেলা, যাতে জোড়া লাগানোর সময় `//` না হয়। */
