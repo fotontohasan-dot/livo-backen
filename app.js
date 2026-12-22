@@ -513,6 +513,10 @@ app.use(cookieParser());
 const persistentSession = require('./middleware/persistentSession');
 app.use(persistentSession.persistentSessionMiddleware);
 
+// DB Live transfer wallet: after a game launch, the next page view brings the live casino
+// balance back to the main wallet on the server (works across tabs / typed URLs).
+app.use(require('./middleware/liveCasinoAutoSweep').liveCasinoAutoSweep());
+
 // session middleware রেডি হওয়ার পর socket.io ইনিশিয়ালাইজ করা হচ্ছে,
 // যাতে socket connection-এও একই লগইন session ব্যবহার করে ইউজার/অ্যাডমিন যাচাই করা যায়
 const ioInstance = initSocket(server, sessionMiddleware);

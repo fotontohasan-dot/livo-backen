@@ -135,6 +135,7 @@ router.post('/launch', requireConfigured, requireNotMaintenance, moneyLimiter, w
     isMobile: o.deviceType === Number(process.env.LIVE_DEVICE_TYPE_MOBILE || 2),
     tableId: o.tableId, gameTypeId: o.gameTypeId, ip: getClientIp(req)
   });
+  if (out.walletMode !== 'single') require('../middleware/liveCasinoAutoSweep').markLaunched(req);
   res.json({ success: true, url: out.url, token: out.token, transfer: out.transfer, walletMode: out.walletMode });
 }));
 
@@ -143,6 +144,7 @@ router.post('/fast-launch', requireConfigured, requireNotMaintenance, moneyLimit
   const { deviceType: dt, gameTypeId } = launchOptions(req);
   const out = await wallet.fastLaunch({ userId: uid(req), amount, idempotencyKey: idemKey(req), deviceType: dt, gameTypeId, ip: getClientIp(req) });
   if (!out.url) return res.status(502).json({ success: false, code: 'NO_URL', error: 'Could not open the game. Please try again.' });
+  require('../middleware/liveCasinoAutoSweep').markLaunched(req);
   res.json({ success: true, url: out.url, token: out.token, transfer: out.transfer });
 }));
 
