@@ -72,7 +72,7 @@
       sweep(from);
       return;
     }
-    if (hasFlag() && /^\/(games\/?$|payment\/wallet|payment\/withdraw|coins)/.test(window.location.pathname)) sweep(null);
+    if (hasFlag() && !/^\/games\/launch\//.test(window.location.pathname)) sweep(null); // any page = player left the game
   }
 
   window.addEventListener('pageshow', function (e) { if (e.persisted && hasFlag()) sweep(null); });

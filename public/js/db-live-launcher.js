@@ -163,7 +163,8 @@
   function onArrive() {
     var params = new URLSearchParams(window.location.search);
     var returning = params.get('from') === 'db-live';
-    var walletOrLobby = /^\/(games\/?$|payment\/wallet|payment\/withdraw|coins)/.test(window.location.pathname);
+    // any page of our site (except the launch route itself) means the player has left the game
+    var walletOrLobby = !/^\/games\/launch\//.test(window.location.pathname);
     if (returning) {
       params.delete('from');
       var qs = params.toString();
