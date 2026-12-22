@@ -53,7 +53,8 @@ async function loggedInAgent() {
   });
   const page = await agent.get('/chat');
   const csrf = /<meta name="csrf-token" content="([^"]*)"/.exec(page.text)[1];
-  return { agent, csrf, username };
+  const userId = (await pool.query('SELECT id FROM users WHERE username=$1',[username])).rows[0].id;
+  return { agent, csrf, username, userId };
 }
 
 describe('mediaStore', () => {
@@ -110,10 +111,10 @@ describe('GET /media/*', () => {
     expect(part.headers['content-range']).toBe(`bytes 0-7/${PNG.length}`);
   });
 
-  test('chat folder: 404 without a session, 200 when logged in; bad keys 404', async () => {
-    const r = await media.uploadBuffer(PNG, { folder: 'chat', contentType: 'image/png' });
+  test('chat folder: 404 without a session, 200 for owner only; bad keys 404', async () => {
+    const { agent, userId } = await loggedInAgent();
+    const r = await media.uploadBuffer(PNG, { folder: 'chat', contentType: 'image/png', ownerId: userId });
     expect((await helpers.freshRequest().get(r.secure_url)).status).toBe(404);
-    const { agent } = await loggedInAgent();
     const ok = await agent.get(r.secure_url);
     expect(ok.status).toBe(200);
     expect(ok.headers['cache-control']).toMatch(/no-store/);

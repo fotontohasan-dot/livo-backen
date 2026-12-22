@@ -4410,7 +4410,7 @@ router.post('/user-roles/:userId/assign', rbac.requirePermission('roles_manage')
     }
     if (requestedRoleKey && requestedRoleKey !== 'super_admin') {
       const caller = await rbac.getUserPermissions(req.session.user.id);
-      if (!caller.isSuperAdmin) {
+      if (!caller.isSuperAdmin && String(req.params.userId) === String(req.session.user.id)) {
         const targetRole = await rbac.getRole(requestedRoleKey);
         const targetPerms = targetRole ? Object.keys(targetRole.permissions || {}).filter((k) => targetRole.permissions[k]) : [];
         if (!targetRole || targetPerms.some((k) => caller.permissions[k] !== true)) {

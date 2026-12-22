@@ -46,7 +46,7 @@ describe('ফ্র্যাগমেন্ট রেন্ডার', () => {
     expect(fn.getAttribute('autocomplete')).toBe('name');
     expect(ph.value).toBe('01711111111');
     expect(ph.getAttribute('autocomplete')).toBe('tel');
-    expect(Array.from(f.querySelectorAll('input[name]')).map((i) => i.name).sort()).toEqual(['_csrf', 'full_name', 'phone']);
+    expect(Array.from(f.querySelectorAll('input[name]')).map((i) => i.name).sort()).toEqual(['_csrf', 'current_password', 'full_name', 'phone']);
   });
 
   test('username/email ইনপুট disabled ও নামহীন', () => {
@@ -90,7 +90,7 @@ describe('জমার আচরণ (আসল ফ্র্যাগমেন্
     await submit(e);
     expect(e.posts[0][0]).toBe('/profile/update-personal');
     expect(e.posts[0][1].method).toBe('POST');
-    expect(e.posts[0][1].body).toBe('_csrf=TOK123&full_name=Alice+A&phone=01711111111');
+    expect(e.posts[0][1].body).toBe('_csrf=TOK123&full_name=Alice+A&phone=01711111111&current_password=');
     expect(e.posts[0][1].headers['X-Requested-With']).toBe('XMLHttpRequest');
   });
 

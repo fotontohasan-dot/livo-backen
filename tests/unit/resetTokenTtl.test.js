@@ -6,8 +6,8 @@ describe('resetTokenTtlMinutes', () => {
 
   test.each([
     [undefined, 15], ['', 15], ['abc', 15], ['0', 15], ['-3', 15],
-    ['5', 5], ['15', 15], ['30', 30], ['60', 60],
-    ['1', 5], ['600', 60], ['10.9', 10]
+    ['5', 5], ['15', 15], ['30', 30], ['60', 30],
+    ['1', 5], ['600', 30], ['10.9', 10]
   ])('RESET_TOKEN_TTL_MINUTES=%p → %p', (value, expected) => {
     if (value === undefined) delete process.env.RESET_TOKEN_TTL_MINUTES; else process.env.RESET_TOKEN_TTL_MINUTES = value;
     expect(resetTokenTtlMinutes()).toBe(expected);
