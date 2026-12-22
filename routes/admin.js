@@ -122,6 +122,7 @@ const {
   qrFromSecret
 } = require('../services/twofactor');
 const { getPinStatus, adminResetPin } = require('../services/withdrawPin');
+const numberRules = require('../utils/numberRules');
 const withdrawPolicy = require('../services/withdrawPolicy');
 // PHASE 4: /admin/diagnostics ও /admin/diagnostics/json এই function টি ব্যবহার
 // করত কিন্তু কোথাও import করা ছিল না — ফলে দুটি route-ই সবসময় ReferenceError
@@ -1020,10 +1021,39 @@ router.post('/kyc/:id/reject', rbac.requirePermission('kyc_reject'), async (req,
 });
 
 // ==================== KYC বাল্ক অনুমোদন/বাতিল ====================
-// users/bulk-ban-এর মতোই প্যাটার্ন: প্রতিটা আইডি আলাদাভাবে try/catch-এ প্রসেস হয়,
-// তাই একটা আইডি ব্যর্থ হলে বাকিগুলো আটকায় না (partial-failure safe)। শুধু 'pending'
+// পুরো ব্যাচ একটাই ট্রানজেকশনে: ডেটাবেজ-ত্রুটি হলে একটাও বদলায় না, তাই kyc_requests ও users কখনো অমিল হয় না। শুধু 'pending'
 // অবস্থায় থাকা রিকোয়েস্টই প্রসেস করা হয় — আগে থেকে approved/rejected কে আবার
 // প্রসেস করার চেষ্টা "কিছুই বদলায়নি" হিসেবে গণ্য হয়, এরর হিসেবে না।
+async function decideKycBatch(req, ids, status, reason = null) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const rows = new Map((await client.query(
+      'SELECT id, user_id, status FROM kyc_requests WHERE id = ANY($1) ORDER BY id FOR UPDATE', [ids]
+    )).rows.map((r) => [Number(r.id), r]));
+    const open = ids.filter((id) => rows.has(id) && rows.get(id).status === 'pending');
+    if (open.length) {
+      await client.query(
+        `UPDATE kyc_requests SET status = $2::text, updated_at = NOW(),
+                reject_reason = CASE WHEN $2::text = 'rejected' THEN $3::text ELSE reject_reason END
+          WHERE id = ANY($1)`, [open, status, reason || null]);
+      await client.query('UPDATE users SET kyc_status = $2 WHERE id = ANY($1)', [open.map((id) => rows.get(id).user_id), status]);
+    }
+    await client.query('COMMIT');
+    return ids.map((id) => {
+      const row = rows.get(id);
+      if (!row) return { id, success: false, error: req.t('admin_application_not_found') };
+      if (row.status !== 'pending') return { id, success: false, error: req.t('admin_already_in_status').replace('{value}', row.status), alreadyProcessed: true };
+      return { id, success: true, userId: row.user_id };
+    });
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
 router.post('/kyc/bulk-approve', rbac.requirePermission('kyc_approve'), async (req, res) => {
   const ids = Array.isArray(req.body.ids) ? req.body.ids : (req.body.ids ? [req.body.ids] : []);
   const cleanIds = [...new Set(ids.map((x) => parseInt(x, 10)).filter((x) => Number.isInteger(x) && x > 0))];
@@ -1034,27 +1064,12 @@ router.post('/kyc/bulk-approve', rbac.requirePermission('kyc_approve'), async (r
     return res.status(400).json({ success: false, error: req.t('admin_kyc_bulk_limit') });
   }
 
-  const results = [];
-  for (const id of cleanIds) {
-    try {
-      const r = await pool.query(
-        "UPDATE kyc_requests SET status = 'approved', updated_at = NOW() WHERE id = $1 AND status = 'pending' RETURNING user_id",
-        [id]
-      );
-      if (r.rows[0]) {
-        await pool.query("UPDATE users SET kyc_status = 'approved' WHERE id = $1", [r.rows[0].user_id]);
-        results.push({ id, success: true, userId: r.rows[0].user_id });
-      } else {
-        const existing = await pool.query('SELECT status FROM kyc_requests WHERE id = $1', [id]);
-        if (!existing.rows[0]) results.push({ id, success: false, error: req.t('admin_application_not_found') });
-        else results.push({ id, success: false, error: req.t('admin_already_in_status').replace('{value}', existing.rows[0].status), alreadyProcessed: true });
-      }
-    } catch (err) {
-      // প্রতি-সারির ব্যর্থতা ক্লায়েন্টে JSON হিসেবে ফেরত যায়, তাই কাঁচা pg মেসেজ (টেবিল/কলাম/
-      // কনস্ট্রেইন্টের নাম) এখানে বসানো যাবে না — গুনতি ও আইডি রিপোর্ট হয়, কারণ লগে থাকে।
-      console.error(`bulk operation row ${id} failed:`, err && err.stack ? err.stack : err);
-      results.push({ id, success: false, error: req.t('admin_process_failed_db') });
-    }
+  let results;
+  try {
+    results = await decideKycBatch(req, cleanIds, 'approved');
+  } catch (err) {
+    console.error('KYC bulk error:', err && err.stack ? err.stack : err);
+    return res.status(500).json({ success: false, error: req.t('admin_process_failed_db') });
   }
 
   const succeeded = results.filter((r) => r.success);
@@ -1086,27 +1101,12 @@ router.post('/kyc/bulk-reject', rbac.requirePermission('kyc_reject'), async (req
     return res.status(400).json({ success: false, error: req.t('admin_kyc_bulk_limit') });
   }
 
-  const results = [];
-  for (const id of cleanIds) {
-    try {
-      const r = await pool.query(
-        "UPDATE kyc_requests SET status = 'rejected', reject_reason = $2, updated_at = NOW() WHERE id = $1 AND status = 'pending' RETURNING user_id",
-        [id, reason || null]
-      );
-      if (r.rows[0]) {
-        await pool.query("UPDATE users SET kyc_status = 'rejected' WHERE id = $1", [r.rows[0].user_id]);
-        results.push({ id, success: true, userId: r.rows[0].user_id });
-      } else {
-        const existing = await pool.query('SELECT status FROM kyc_requests WHERE id = $1', [id]);
-        if (!existing.rows[0]) results.push({ id, success: false, error: req.t('admin_application_not_found') });
-        else results.push({ id, success: false, error: req.t('admin_already_in_status').replace('{value}', existing.rows[0].status), alreadyProcessed: true });
-      }
-    } catch (err) {
-      // প্রতি-সারির ব্যর্থতা ক্লায়েন্টে JSON হিসেবে ফেরত যায়, তাই কাঁচা pg মেসেজ (টেবিল/কলাম/
-      // কনস্ট্রেইন্টের নাম) এখানে বসানো যাবে না — গুনতি ও আইডি রিপোর্ট হয়, কারণ লগে থাকে।
-      console.error(`bulk operation row ${id} failed:`, err && err.stack ? err.stack : err);
-      results.push({ id, success: false, error: req.t('admin_process_failed_db') });
-    }
+  let results;
+  try {
+    results = await decideKycBatch(req, cleanIds, 'rejected', reason);
+  } catch (err) {
+    console.error('KYC bulk error:', err && err.stack ? err.stack : err);
+    return res.status(500).json({ success: false, error: req.t('admin_process_failed_db') });
   }
 
   const succeeded = results.filter((r) => r.success);
@@ -1131,7 +1131,7 @@ router.post('/kyc/bulk-reject', rbac.requirePermission('kyc_reject'), async (req
 const SETTING_KEYS = [
   'site_name', 'support_email', 'maintenance_mode', 'max_login_attempts',
   'min_bet', 'max_bet', 'turnover_multiplier', 'turnover_no_bonus_multiplier', 'turnover_min_odds', 'turnover_expiry_hours', 'turnover_cashout_counts', 'turnover_reset_balance', 'turnover_reset_quiet_minutes', 'free_bet_turnover_multiplier', 'max_daily_bets',
-  'deposit_commission_percent', 'withdraw_commission_percent', 'min_deposit', 'min_withdraw',
+  'deposit_commission_percent', 'withdraw_commission_percent', 'min_deposit', 'max_deposit', 'min_withdraw',
   'referral_commission_tier1_percent', 'referral_commission_tier2_percent', 'referral_commission_tier3_percent',
   'referral_bet_commission_enabled',
   'referral_loss_commission_percent',
@@ -1385,6 +1385,18 @@ router.post('/settings/update', requirePermissionSettingsOrBonus, async (req, re
         return res.redirect(`${req.body.redirect_to === 'system-settings' ? '/admin/system-settings' : '/admin/settings'}?error=1`);
       }
     }
+    // বাজি/ডিপোজিট/উইথড্র/কমিশনের সংখ্যা: অবৈধ, সীমার বাইরে বা min > max হলে কিছুই সেভ হয় না
+    let numericSettings = { values: {}, bad: [], skip: [] };
+    if (canEdit) {
+      const cur = {};
+      (await pool.query('SELECT key, value FROM site_settings WHERE key = ANY($1)', [Object.keys(numberRules.SETTING_RULES)]))
+        .rows.forEach(r => { cur[r.key] = r.value; });
+      numericSettings = numberRules.checkNumericSettings(req.body, cur);
+      if (numericSettings.bad.length) {
+        req.flash('error', req.t('admin_numeric_setting_invalid').replace('{keys}', numericSettings.bad.join(', ')));
+        return res.redirect(`${req.body.redirect_to === 'system-settings' ? '/admin/system-settings' : '/admin/settings'}?error=1`);
+      }
+    }
     // টগল করার আগের অবস্থা জেনে রাখা — যাতে ON/OFF কোন দিকে গেল সেটা স্পষ্টভাবে লগ করা যায়
     const prevRes = await pool.query("SELECT value FROM site_settings WHERE key = 'maintenance_mode'");
     const wasOn = prevRes.rows[0] && prevRes.rows[0].value === 'true';
@@ -1412,6 +1424,10 @@ router.post('/settings/update', requirePermissionSettingsOrBonus, async (req, re
       let raw = req.body[key];
       if (Array.isArray(raw)) raw = raw[raw.length - 1];
       let value = raw === null || raw === undefined ? '' : String(raw);
+      if (key in numberRules.SETTING_RULES) {
+        if (numericSettings.skip.includes(key)) continue;
+        value = numericSettings.values[key];
+      }
 
       // মেইনটেন্যান্স মেসেজ ইউজার-facing পেজে (মেইনটেন্যান্স স্ক্রিন) সরাসরি দেখানো হয়,
       // তাই stored-XSS ঠেকাতে HTML স্ট্রিপ করে sanitize করা হচ্ছে
@@ -2820,11 +2836,17 @@ const ADMIN_EDIT_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 router.post('/users/:id/edit-profile', rbac.requirePermission('users_edit'), adminActionLimiter, requireIntParam('id'), async (req, res) => {
   const uId = req.params.id;
   try {
-    const existingRes = await pool.query('SELECT username, email, phone, email_verified FROM users WHERE id = $1', [uId]);
+    const existingRes = await pool.query('SELECT username, email, phone, email_verified, role, role_key FROM users WHERE id = $1', [uId]);
     const existing = existingRes.rows[0];
     if (!existing) {
       req.flash('error', req.t('admin_user_not_found_x'));
       return res.redirect('/admin/users');
+    }
+
+    // স্টাফ/অ্যাডমিন অ্যাকাউন্টের লগইন-পরিচয় বদলাতে roles_manage লাগে — শুধু users_edit যথেষ্ট নয়
+    if ((existing.role === 'admin' || existing.role_key) && !(await rbac.hasPermission(req.session.user.id, 'roles_manage'))) {
+      req.flash('error', req.t('admin_staff_edit_denied'));
+      return res.redirect('/admin/users/' + uId);
     }
 
     const newUsername = req.body.username !== undefined ? String(req.body.username).trim() : existing.username;
@@ -3957,11 +3979,24 @@ router.get('/tournaments', rbac.requirePermission('matches_manage'), async (req,
 
 router.post('/tournaments/add', rbac.requirePermission('matches_manage'), async (req, res) => {
   try {
-    const { name, sport, description, entry_fee, prize_pool, max_participants, start_date, end_date } = req.body;
+    const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+    const blank = (v) => v === undefined || v === null || v === '';
+    const name = text(req.body.name, 200), sport = text(req.body.sport, 30), description = text(req.body.description, 2000);
+    const num = (v, def, rule) => (blank(v) ? def : numberRules.parseNumber(v, rule));
+    const entry_fee = num(req.body.entry_fee, 0, { max: 1000000 });
+    const prize_pool = num(req.body.prize_pool, 0, { max: 100000000 });
+    const max_participants = num(req.body.max_participants, 100, { min: 1, max: 100000 });
+    const day = (v) => (blank(v) ? '' : (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : null));
+    const start_date = day(req.body.start_date), end_date = day(req.body.end_date);
+    if (!name || [entry_fee, prize_pool, max_participants, start_date, end_date].includes(null) ||
+        (start_date && end_date && Date.parse(end_date) < Date.parse(start_date))) {
+      req.flash('error', req.t('admin_number_invalid'));
+      return res.redirect('/admin/tournaments');
+    }
     await pool.query(
       `INSERT INTO tournaments (name, sport, description, entry_fee, prize_pool, max_participants, start_date, end_date, status)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'upcoming')`,
-      [name, sport || null, description || null, entry_fee || 0, prize_pool || 0, max_participants || 100, start_date || null, end_date || null]
+      [name, sport || null, description || null, entry_fee, prize_pool, max_participants, start_date || null, end_date || null]
     );
     await logAdminAction(req.session.user.id, req.session.user.username, 'TOURNAMENT_ADD', `নতুন টুর্নামেন্ট যোগ করা হয়েছে: ${name}`, req.ip);
     res.redirect('/admin/tournaments');

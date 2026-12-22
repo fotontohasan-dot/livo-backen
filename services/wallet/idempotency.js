@@ -27,7 +27,7 @@ function isDuplicateError(err) {
  */
 async function findExisting(db, provider, providerTxId) {
   const r = await db.query(
-    `SELECT id, type, amount, currency, balance_before, balance_after, status, round_id, game_id, created_at
+    `SELECT id, user_id, type, amount, currency, balance_before, balance_after, status, round_id, game_id, created_at
        FROM provider_transactions
       WHERE provider = $1 AND provider_tx_id = $2`,
     [provider, providerTxId]

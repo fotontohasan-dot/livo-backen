@@ -71,7 +71,9 @@ describe('লেখার পথের তালিকা বাঁধা (ন�
     const hits = walk(root).filter((f) => /(INSERT\s+INTO|UPDATE)\s+bank_cards/i.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(root, f)).sort();
     expect(hits).toEqual(['migrations.js', 'routes/profile.js', 'scripts/cleanupBankCardHolderName.js', 'scripts/stagingCleanupProof.js'].filter((f) => hits.includes(f)));
     const prof = fs.readFileSync(path.join(root, 'routes/profile.js'), 'utf8');
-    expect((prof.match(/INSERT INTO bank_cards/g) || []).length).toBe(2);
+    // দুই যোগের রুটই একটাই যাচাই করা পথ (saveBankCard) ব্যবহার করে
+    expect((prof.match(/INSERT INTO bank_cards/g) || []).length).toBe(1);
+    expect((prof.match(/await saveBankCard\(req, /g) || []).length).toBe(2);
   });
   test('রিস্টোর পথে sanitizeImportedRows আছে', () => {
     expect(fs.readFileSync(path.join(__dirname, '../../services/backupManager.js'), 'utf8')).toMatch(/table === 'bank_cards'[\s\S]{0,200}sanitizeImportedRows/);

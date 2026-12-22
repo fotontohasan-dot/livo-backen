@@ -70,6 +70,7 @@ function adminRow(a, currentAdminId) {
         <h3 class="font-semibold u-text-1 border-b pb-3 pt-2">${t('adms_payment')}</h3>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
             ${field('min_deposit', t('adms_min_deposit'), 'number', s.min_deposit || 100)}
+            ${field('max_deposit', t('adms_max_deposit'), 'number', s.max_deposit || 500000)}
             ${field('min_withdraw', t('adms_min_withdraw'), 'number', s.min_withdraw || 300)}
             ${field('deposit_commission_percent', t('adms_dep_commission'), 'number', s.deposit_commission_percent || 0, '0.1')}
             ${field('withdraw_commission_percent', t('adms_wd_commission'), 'number', s.withdraw_commission_percent || 0, '0.1')}

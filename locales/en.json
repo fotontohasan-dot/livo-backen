@@ -4954,5 +4954,15 @@
   "adms_wpolicy_kyc": "KYC approval before withdrawal",
   "adms_wpolicy_kyc_on": "Required (default)",
   "adms_wpolicy_kyc_off": "Not required",
-  "adms_wpolicy_kyc_hint": "When required, a user can withdraw only after an admin approves their KYC details."
+  "adms_wpolicy_kyc_hint": "When required, a user can withdraw only after an admin approves their KYC details.",
+  "payment_max_deposit": "The maximum for one deposit is {value} taka",
+  "payment_bulk_limit": "A maximum of 100 requests can be processed at once",
+  "adms_max_deposit": "Maximum deposit at once (৳)",
+  "admin_numeric_setting_invalid": "Nothing was saved. These need a valid number (minimum cannot be above maximum): {keys}",
+  "admin_number_invalid": "Please enter valid numbers and dates within the allowed range. Nothing was saved.",
+  "admin_bulk_too_many": "Too many items were selected. The maximum is {value} at once.",
+  "profile_msg_card_invalid": "❌ The account name or number is not valid.",
+  "profile_msg_card_duplicate": "❌ This account number is already added.",
+  "profile_msg_card_limit": "❌ You can keep at most {value} accounts.",
+  "admin_staff_edit_denied": "Only an admin who manages roles can edit a staff account."
 }

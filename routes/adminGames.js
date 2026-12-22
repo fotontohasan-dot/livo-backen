@@ -273,12 +273,17 @@ router.post('/:id/delete', rbac.requirePermission('games_manage'), async (req, r
 });
 
 // ==================== POST /admin/games/bulk-toggle ====================
+const BULK_MAX = 500;
+const SORT_MAX = 5000;
 router.post('/bulk-toggle', rbac.requirePermission('games_manage'), async (req, res) => {
   const { ids, action } = req.body;
   if (!ids || !action) { req.flash('error', req.t('admin_invalid_request')); return res.redirect('/admin/games'); }
 
-  const idList = [...new Set((Array.isArray(ids) ? ids : [ids]).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))].slice(0, 500);
+  const idList = [...new Set((Array.isArray(ids) ? ids : [ids]).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))];
   if (!idList.length) { req.flash('error', req.t('admin_no_game_selected')); return res.redirect('/admin/games'); }
+
+  if (idList.length > BULK_MAX) { req.flash('error', req.t('admin_bulk_too_many').replace('{value}', BULK_MAX)); return res.redirect('/admin/games'); }
+  if (!['activate', 'deactivate'].includes(action)) { req.flash('error', req.t('admin_invalid_request')); return res.redirect('/admin/games'); }
 
   const isActive = action === 'activate';
   try {
@@ -303,9 +308,15 @@ router.post('/sort', rbac.requirePermission('games_manage'), async (req, res) =>
   try {
     const order = req.body.order;
     if (!Array.isArray(order)) return res.status(400).json({ ok: false, error: 'Invalid order' });
-    for (let i = 0; i < order.length; i++) {
-      await pool.query('UPDATE games SET sort_order = $1 WHERE id = $2', [i, parseInt(order[i])]);
+    const ids = order.map(Number);
+    if (ids.length > SORT_MAX) return res.status(400).json({ ok: false, error: req.t('admin_bulk_too_many').replace('{value}', SORT_MAX) });
+    if (ids.some((n) => !Number.isSafeInteger(n) || n <= 0) || new Set(ids).size !== ids.length) {
+      return res.status(400).json({ ok: false, error: 'Invalid order' });
     }
+    // একটাই UPDATE = একটাই ট্রানজেকশন: হয় পুরো ক্রম বদলায়, নয়তো কিছুই না
+    await pool.query(
+      `UPDATE games g SET sort_order = o.pos - 1
+         FROM UNNEST($1::bigint[]) WITH ORDINALITY AS o(id, pos) WHERE g.id = o.id`, [ids]);
     await logAdminAction(
       req.session.user.id, req.session.user.username,
       'GAME_SORT_CHANGED',

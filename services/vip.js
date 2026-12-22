@@ -2,6 +2,7 @@
 // VIP লেভেল সিস্টেম — মোট লাইফটাইম টার্নওভার (বাজি) অনুযায়ী লেভেল।
 // বাজি ধরলে total_turnover বাড়ে; নতুন লেভেলে পৌঁছালে আপগ্রেড বোনাস।
 
+const { parseNumber } = require('../utils/numberRules');
 const { pool } = require('../db');
 const { createBonus } = require('./turnover');
 
@@ -190,24 +191,31 @@ async function listVipLevelsAdmin() {
 }
 
 async function upsertVipLevel(data) {
-  const level = parseInt(data.level, 10);
-  if (!Number.isFinite(level) || level < 0) throw new Error('অবৈধ VIP লেভেল নম্বর');
+  const level = parseNumber(data.level, { max: 10000 });
+  if (level === null) throw new Error('অবৈধ VIP লেভেল নম্বর');
 
   const name = String(data.name || '').trim().slice(0, 40) || `Level ${level}`;
-  const num = (v, def = 0) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : def; };
+  // খালি ঘর = ০; অবৈধ, ঋণাত্মক বা সীমার বাইরের মান নীরবে ০ না হয়ে পুরো সেভ আটকায়
+  const num = (v, rule) => {
+    if (v === undefined || v === null || v === '') return 0;
+    const n = parseNumber(v, rule);
+    if (n === null) throw new Error('অবৈধ VIP সংখ্যা');
+    return n;
+  };
+  const MONEY = { max: 10000000, decimals: 2 }, WHOLE = { max: 10000000 }, PERCENT = { max: 100, decimals: 2 };
 
   const existing = await pool.query(`SELECT id FROM vip_levels WHERE level = $1`, [level]);
   const fields = {
     name,
-    min_turnover: num(data.min_turnover),
-    upgrade_bonus: num(data.upgrade_bonus),
-    daily_bonus: num(data.daily_bonus),
-    weekly_bonus: num(data.weekly_bonus),
-    monthly_bonus: num(data.monthly_bonus),
-    cashback_percent: num(data.cashback_percent),
-    withdrawal_limit: num(data.withdrawal_limit),
-    deposit_bonus_percent: num(data.deposit_bonus_percent),
-    birthday_bonus: num(data.birthday_bonus),
+    min_turnover: num(data.min_turnover, { max: 1000000000000, decimals: 2 }),
+    upgrade_bonus: num(data.upgrade_bonus, WHOLE),
+    daily_bonus: num(data.daily_bonus, MONEY),
+    weekly_bonus: num(data.weekly_bonus, WHOLE),
+    monthly_bonus: num(data.monthly_bonus, MONEY),
+    cashback_percent: num(data.cashback_percent, PERCENT),
+    withdrawal_limit: num(data.withdrawal_limit, { max: 100000000000, decimals: 2 }),
+    deposit_bonus_percent: num(data.deposit_bonus_percent, PERCENT),
+    birthday_bonus: num(data.birthday_bonus, MONEY),
     priority_support: !!data.priority_support,
     exclusive_events: String(data.exclusive_events || '').slice(0, 500),
     icon: String(data.icon || '👑').slice(0, 10),

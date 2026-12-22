@@ -95,7 +95,7 @@ describe('error-leak সুইপ — ইন্টারনাল এরর ব�
   });
 
   test('গেম সর্ট API ব্যর্থ হলে JSON-এ ইন্টারনাল এরর ফেরত যায় না', async () => {
-    failQueriesMatching(/UPDATE games SET sort_order/i);
+    failQueriesMatching(/UPDATE games g SET sort_order/i);
     const res = await admin.agent.post('/admin/games/sort')
       .send({ order: [1, 2], _csrf: csrf });
     expect(res.status).toBe(500);

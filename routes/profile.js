@@ -2,6 +2,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { ipKeyGenerator } = rateLimit;
 const router = express.Router();
+const { parseNumber } = require('../utils/numberRules');
 const { pool } = require('../db');
 const { requireFeature } = require('../middleware/featureGate');
 const { getBaseUrl } = require('../utils/publicUrl');
@@ -129,9 +130,44 @@ function parseWalletKind(value) {
   return typeof value === 'string' && ALLOWED_WALLET_KINDS.includes(value) ? value : null;
 }
 
+// পেমেন্ট অ্যাকাউন্ট সংরক্ষণের যাচাই (দুই রুটেই এক): নাম ও নম্বরের ফরম্যাট, ডুপ্লিকেট নয়, সর্বোচ্চ সংখ্যা।
+// users রো-র লকের ভেতরে, তাই একসাথে আসা রিকোয়েস্টও সীমা পেরোয় না। সফল হলে null, নইলে এরর-লেখা।
+const MAX_BANK_CARDS = 20;
+const BANK_NAME_RE = /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} .,&()\/-]{1,59}$/u;
+const BANK_NUMBER_RE = /^[A-Za-z0-9][A-Za-z0-9 _.:\/-]{3,99}$/;
+async function saveBankCard(req, walletKind) {
+  const bankName = typeof req.body.bank_name === 'string' ? req.body.bank_name.trim() : '';
+  const number = typeof req.body.account_number === 'string' ? req.body.account_number.trim() : '';
+  if (!BANK_NAME_RE.test(bankName) || !BANK_NUMBER_RE.test(number)) return req.t('profile_msg_card_invalid');
+  const userId = req.session.user.id;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+    const r = (await client.query(
+      `SELECT COUNT(*)::int AS n, COALESCE(BOOL_OR(bank_name = $2 AND account_number = $3), false) AS dup FROM bank_cards WHERE user_id = $1`,
+      [userId, bankName, number])).rows[0];
+    let problem = null;
+    if (r.dup) problem = req.t('profile_msg_card_duplicate');
+    else if (r.n >= MAX_BANK_CARDS) problem = req.t('profile_msg_card_limit').replace('{value}', MAX_BANK_CARDS);
+    else {
+      await client.query(
+        'INSERT INTO bank_cards (user_id, bank_name, account_number, wallet_kind) VALUES ($1, $2, $3, $4)',
+        [userId, bankName, number, walletKind]);
+    }
+    await client.query(problem ? 'ROLLBACK' : 'COMMIT');
+    return problem;
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
 router.post('/add-bank-card', isAuth, async (req, res) => {
   try {
-    const { bank_name, account_number } = req.body;
+    const { bank_name } = req.body;
     const walletKind = parseWalletKind(req.body.wallet_kind);
     if (!walletKind) {
       req.flash('error', req.t('profile_msg_wallet_kind_invalid'));
@@ -143,11 +179,8 @@ router.post('/add-bank-card', isAuth, async (req, res) => {
       return res.redirect('/profile/security/bank');
     }
     // নাম আর নেওয়া হয় না — টাকা তোলার নিরাপত্তা উত্তোলন পাসওয়ার্ড দিয়ে
-    await pool.query(
-      `INSERT INTO bank_cards (user_id, bank_name, account_number, wallet_kind) VALUES ($1, $2, $3, $4)`,
-      [req.session.user.id, bank_name, account_number, walletKind]
-    );
-    req.flash('success', req.t('profile_msg_08'));
+    const problem = await saveBankCard(req, walletKind);
+    req.flash(problem ? 'error' : 'success', problem || req.t('profile_msg_08'));
   } catch (err) {
     req.flash('error', req.t('profile_msg_09'));
   }
@@ -377,8 +410,9 @@ router.get('/responsible', isAuth, async (req, res) => {
 
 router.post('/responsible/deposit-limit', isAuth, async (req, res) => {
   try {
-    const limit = req.body.limit ? parseInt(req.body.limit) : null;
-    if (limit !== null && (isNaN(limit) || limit < 0)) {
+    const raw = req.body.limit;
+    const limit = raw === undefined || raw === '' || String(raw).trim() === '0' ? null : parseNumber(raw, { min: 1, max: 1000000000 });
+    if (limit === null && !(raw === undefined || raw === '' || String(raw).trim() === '0')) {
       req.flash('error', req.t('profile_msg_27'));
       return res.redirect('/profile/responsible');
     }
@@ -393,8 +427,8 @@ router.post('/responsible/deposit-limit', isAuth, async (req, res) => {
 
 router.post('/responsible/self-exclude', isAuth, async (req, res) => {
   try {
-    const days = parseInt(req.body.days);
-    if (isNaN(days) || days < 1) {
+    const days = parseNumber(req.body.days, { min: 1, max: 3650 });
+    if (days === null) {
       req.flash('error', req.t('profile_msg_29'));
       return res.redirect('/profile/responsible');
     }
@@ -877,7 +911,7 @@ router.get('/cards', isAuth, async (req, res) => {
 
 router.post('/cards/add', isAuth, async (req, res) => {
   try {
-    const { bank_name, account_number } = req.body;
+    const { bank_name } = req.body;
     const walletKind = parseWalletKind(req.body.wallet_kind);
     if (!walletKind) {
       req.flash('error', req.t('profile_msg_wallet_kind_invalid'));
@@ -889,11 +923,8 @@ router.post('/cards/add', isAuth, async (req, res) => {
       return res.redirect('/profile/cards');
     }
     // নাম আর নেওয়া হয় না — টাকা তোলার নিরাপত্তা উত্তোলন পাসওয়ার্ড দিয়ে
-    await pool.query(
-      'INSERT INTO bank_cards (user_id, bank_name, account_number, wallet_kind) VALUES ($1,$2,$3,$4)',
-      [req.session.user.id, bank_name, account_number, walletKind]
-    );
-    req.flash('success', req.t('profile_msg_32'));
+    const problem = await saveBankCard(req, walletKind);
+    req.flash(problem ? 'error' : 'success', problem || req.t('profile_msg_32'));
   } catch (err) {
     req.flash('error', req.t('profile_msg_09'));
   }
@@ -924,7 +955,8 @@ router.get('/feedback', isAuth, (req, res) => {
 
 router.post('/feedback', isAuth, async (req, res) => {
   try {
-    const { message } = req.body;
+    const message = typeof req.body.message === 'string' ? req.body.message.trim().slice(0, 1000) : '';
+    if (!message) throw new Error('empty feedback');
     await pool.query(
       'INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, 0, $2, $3)',
       [req.session.user.id, 'feedback', message]

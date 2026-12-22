@@ -27,6 +27,7 @@ const { getBaseUrl } = require('../utils/publicUrl');
 const sslcommerz = require('../services/sslcommerz');
 const paymentVerification = require('../services/paymentVerification');
 const RedisRateLimitStore = require('../services/redisRateLimitStore');
+const depositRules = require('../services/depositRules');
 
 // ডিপোজিট/উইথড্র/গেটওয়ে endpoint-গুলোর জন্য rate limit। bd8b1b2-এর rewrite-এ এটা
 // হারিয়ে গিয়েছিল, ফলে পেমেন্ট রুটগুলো সম্পূর্ণ unthrottled ছিল।
@@ -96,7 +97,6 @@ async function approvedDepositCount(db, userId, excludeRequestId = null) {
 
 const VALID_METHODS = ['bkash', 'nagad', 'rocket', 'upay', 'bank', 'crypto'];
 // একসাথে যাচাই-অপেক্ষমাণ ডিপোজিটের সর্বোচ্চ সংখ্যা (স্প্যাম/ভুয়া রিকোয়েস্ট ঠেকাতে)
-const MAX_PENDING_DEPOSITS = Math.max(parseInt(process.env.DEPOSIT_MAX_PENDING, 10) || 3, 1);
 
 router.get('/deposit', isAuth, requireFeature('deposit'), async (req, res) => {
   // নম্বরের একমাত্র উৎস payment_methods (অ্যাডমিন-নিয়ন্ত্রিত, Agent/Personal টাইপসহ)।
@@ -144,7 +144,6 @@ router.get('/deposit/methods', isAuth, async (req, res) => {
 });
 
 // সর্বনিম্ন ডিপোজিট (আগের মান অপরিবর্তিত) — নতুন রিকোয়েস্ট ও pending এডিট দুটোতেই
-const MIN_DEPOSIT = 100;
 
 router.post('/deposit', isAuth, requireFeature('deposit'), paymentLimiter, async (req, res) => {
   const { method } = req.body;
@@ -186,8 +185,9 @@ router.post('/deposit', isAuth, requireFeature('deposit'), paymentLimiter, async
       channelId = null;
     }
   }
-  if (amount < MIN_DEPOSIT) {
-    req.flash('error', req.t('payment_min_deposit_100'));
+  const amountIssue = await depositRules.amountProblem(amount);
+  if (amountIssue) {
+    req.flash('error', depositRules.problemText(req, amountIssue));
     return res.redirect('/payment/deposit');
   }
 
@@ -212,65 +212,20 @@ router.post('/deposit', isAuth, requireFeature('deposit'), paymentLimiter, async
     return res.redirect('/payment/deposit');
   }
 
-  // দৈনিক লিমিট-চেক ও INSERT একই ট্রানজেকশনে, users রো-তে FOR UPDATE লক সহ —
-  // আগে দুটো আলাদা pool.query() ছিল, তাই একই মুহূর্তে দুটো রিকোয়েস্ট একসাথে
-  // লিমিট চেক পাস করে দুটোই ঢুকে যেতে পারত (race condition)। দিনের সীমানাও
-  // এখন ব্যবসায়িক টাইমজোন (Asia/Dhaka) থেকে, DB সার্ভারের CURRENT_DATE (UTC) নয়।
-  // ডিপোজিট সীমা প্রাক-লেনদেন যাচাই। fail-closed: ডেটাবেজ অ্যাক্সেস ব্যর্থ হলে
-  // ডিপোজিট ব্লক করা হয়, চুপচাপ পার করা হয় না।
-  try {
-    const limitRow = await pool.query('SELECT daily_deposit_limit FROM users WHERE id=$1', [userId]);
-    const limit = limitRow.rows[0] && limitRow.rows[0].daily_deposit_limit ? Number(limitRow.rows[0].daily_deposit_limit) : null;
-    if (limit) {
-      const todayDep = await pool.query(
-        `SELECT COALESCE(SUM(amount),0) AS total FROM payment_requests
-         WHERE user_id = $1 AND type = 'deposit' AND status IN ('pending', 'approved') AND created_at >= $2`,
-        [userId, businessTime.startOfDay()]
-      );
-      const already = Number(todayDep.rows[0].total);
-      if (already + amount > limit) {
-        req.flash('error', req.t('payment_deposit_limit_hit').replace('{value}', limit).replace('{value2}', Math.max(0, limit - already)));
-        return res.redirect('/payment/deposit');
-      }
-    }
-  } catch (e) {
-    console.error('deposit limit check error:', e.message);
-    req.flash('error', req.t('payment_limit_check_failed'));
-    return res.redirect('/payment/deposit');
-  }
-
+  // দৈনিক সীমা, অপেক্ষমাণ সংখ্যা ও INSERT একই ট্রানজেকশনে, users রো-র লকের ভেতরে (services/depositRules.js)।
+  // fail-closed: ডেটাবেজে সমস্যা হলে ডিপোজিট জমা হয় না।
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const u = await client.query(`SELECT daily_deposit_limit FROM users WHERE id = $1 FOR UPDATE`, [userId]);
-    const limit = u.rows[0] && u.rows[0].daily_deposit_limit ? Number(u.rows[0].daily_deposit_limit) : null;
-    if (limit) {
-      const todayDep = await client.query(
-        `SELECT COALESCE(SUM(amount),0) AS total FROM payment_requests
-         WHERE user_id = $1 AND type = 'deposit' AND status IN ('pending', 'approved')
-           AND created_at >= $2`,
-        [userId, businessTime.startOfDay()]
-      );
-      const already = Number(todayDep.rows[0].total);
-      if (already + amount > limit) {
-        await client.query('ROLLBACK');
-        req.flash('error', req.t('payment_deposit_limit_hit').replace('{value}', limit).replace('{value2}', Math.max(0, limit - already)));
-        return res.redirect('/payment/deposit');
-      }
+    const issue = await depositRules.lockAndCheckUser(client, userId, amount);
+    if (issue) {
+      await client.query('ROLLBACK');
+      req.flash('error', depositRules.problemText(req, issue));
+      return res.redirect('/payment/deposit');
     }
 
     // একই TrxID-র দুটো একসাথে আসা রিকোয়েস্ট (যেকোনো ইউজার/মেথড) এখানে সিরিয়াল হয়ে যায়;
     // দ্বিতীয়টা প্রথমটার COMMIT-এর পর চেক চালিয়ে ডুপ্লিকেট দেখতে পায়।
-    // একসাথে সর্বোচ্চ DEPOSIT_MAX_PENDING-টা যাচাই-অপেক্ষমাণ ডিপোজিট (users রো লকের ভেতরে গোনা)
-    const pend = await client.query(
-      `SELECT COUNT(*)::int AS n FROM payment_requests WHERE user_id = $1 AND type = 'deposit' AND status = 'pending'`, [userId]
-    );
-    if (pend.rows[0].n >= MAX_PENDING_DEPOSITS) {
-      await client.query('ROLLBACK');
-      req.flash('error', req.t('payment_too_many_pending').replace('{value}', pend.rows[0].n));
-      return res.redirect('/payment/deposit');
-    }
-
     await trxIds.lockKey(client, trx.key);
     const dupInTx = await trxIds.findDuplicate(client, trx.key, userId);
     if (dupInTx) {
@@ -1185,9 +1140,10 @@ function rejectReason(body) {
 
 // --- বাল্ক অ্যাকশন — single approve/reject-এর concurrency-safe ফাংশনগুলোই
 // পুনরায় ব্যবহার করে, যাতে ক্রেডিট-লজিক দুই জায়গায় আলাদাভাবে না লেখা হয়। ---
+const BULK_MAX = 100;
 function parseBulkIds(body) {
   const ids = Array.isArray(body.ids) ? body.ids : (body.ids ? [body.ids] : []);
-  return [...new Set(ids.map((x) => parseInt(x, 10)).filter((x) => Number.isInteger(x) && x > 0))].slice(0, 100);
+  return [...new Set(ids.map((x) => parseInt(x, 10)).filter((x) => Number.isInteger(x) && x > 0))];
 }
 
 async function logBulkPaymentAction(req, actionType, label, succeeded, failed, ids) {
@@ -1207,6 +1163,9 @@ router.post('/admin/payments/bulk-approve', isAdminForbidden, rbac.requirePermis
   if (cleanIds.length === 0) {
     return res.status(400).json({ success: false, error: req.t('payment_no_ids_selected') });
   }
+  if (cleanIds.length > BULK_MAX) {
+    return res.status(400).json({ success: false, error: req.t('payment_bulk_limit') });
+  }
   const results = [];
   for (const id of cleanIds) {
     const r = await approvePaymentRequestById(id);
@@ -1222,6 +1181,9 @@ router.post('/admin/payments/bulk-reject', isAdminForbidden, rbac.requirePermiss
   const cleanIds = parseBulkIds(req.body);
   if (cleanIds.length === 0) {
     return res.status(400).json({ success: false, error: req.t('payment_no_ids_selected') });
+  }
+  if (cleanIds.length > BULK_MAX) {
+    return res.status(400).json({ success: false, error: req.t('payment_bulk_limit') });
   }
   const results = [];
   for (const id of cleanIds) {
@@ -1264,19 +1226,40 @@ router.post('/sslcommerz/init', isAuth, requireFeature('deposit'), paymentLimite
   const amount = parseAmount(req.body.amount);
   const userId = req.session.user.id;
 
-  if (amount === null || amount < 100) {
-    req.flash('error', req.t('payment_min_deposit_100'));
+  const amountIssue = await depositRules.amountProblem(amount);
+  if (amountIssue) {
+    req.flash('error', depositRules.problemText(req, amountIssue));
     return res.redirect('/payment/deposit');
   }
 
   const tranId = `BET420${crypto.randomBytes(12).toString('hex')}`;
 
+  // হাতে-দেওয়া ডিপোজিটের একই সীমা (দৈনিক সীমা ও অপেক্ষমাণ সংখ্যা), একই লকের ভেতরে
+  const client = await pool.connect();
   try {
-    await pool.query(
+    await client.query('BEGIN');
+    const issue = await depositRules.lockAndCheckUser(client, userId, amount);
+    if (issue) {
+      await client.query('ROLLBACK');
+      req.flash('error', depositRules.problemText(req, issue));
+      return res.redirect('/payment/deposit');
+    }
+    await client.query(
       `INSERT INTO payment_requests (user_id, type, method, amount, status, want_bonus, gateway, gateway_tran_id)
        VALUES ($1, 'deposit', 'sslcommerz', $2, 'pending', $3, 'sslcommerz', $4)`,
       [userId, amount, wantBonus, tranId]
     );
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('sslcommerz deposit create error:', err.message);
+    req.flash('error', req.t('payment_generic_error'));
+    return res.redirect('/payment/deposit');
+  } finally {
+    client.release();
+  }
+
+  try {
 
     const baseUrl = getBaseUrl(req);
     const gatewayUrl = await sslcommerz.initPayment({

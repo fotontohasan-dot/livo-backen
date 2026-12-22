@@ -15,6 +15,7 @@ const REDIS_TTL = 30;
 const DEFAULTS = {
   min_bet: '10',
   max_bet: '50000',
+  max_deposit: '500000',
   turnover_multiplier: '5',
   deposit_commission_percent: '0',
   withdraw_commission_percent: '0',

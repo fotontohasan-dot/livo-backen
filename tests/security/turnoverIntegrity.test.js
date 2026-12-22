@@ -32,11 +32,10 @@ describe('withdraw turnover gate fails closed (P2-07)', () => {
   });
 
   test('the daily deposit limit check also fails closed', () => {
+    // সীমা যাচাই দুই ডিপোজিট পথেই একই ট্রানজেকশনে; ব্যর্থ হলে সারি জমা হয় না —
+    // আচরণটা tests/integration/depositRules.test.js-এ ("যাচাই ব্যর্থ হলে") প্রমাণিত।
     const code = stripComments(source());
-    const catchBlock = code.match(/catch \(e\) \{[^}]*deposit limit check error[^}]*\}/);
-    expect(catchBlock).not.toBeNull();
-    expect(catchBlock[0]).toMatch(/return res\.redirect/);
-    expect(catchBlock[0]).toMatch(/payment_limit_check_failed/);
+    expect(code.match(/const issue = await depositRules\.lockAndCheckUser\(client, userId, amount\);\s*if \(issue\) \{\s*await client\.query\('ROLLBACK'\);/g)).toHaveLength(2);
   });
 
   test('the balance deduction still happens conditionally in one statement', () => {

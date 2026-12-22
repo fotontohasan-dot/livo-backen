@@ -18,6 +18,8 @@ const tickets = require('../services/tickets');
 const { logAdminAction } = require('../services/fraudDetection');
 const { publicMessage } = require('../utils/safeError');
 
+const { parseNumber } = require('../utils/numberRules');
+
 const PERM = 'games_manage'; // টিকেট মডিউল একই কন্টেন্ট-ব্যবস্থাপনার আওতায়
 
 // ==================== GET /admin/tickets ====================
@@ -80,16 +82,19 @@ router.post('/events', rbac.requirePermission(PERM), async (req, res) => {
 router.post('/events/:id/categories', rbac.requirePermission(PERM), async (req, res) => {
   try {
     const { name, price, total_qty, max_per_user } = req.body;
-    const qty = parseInt(total_qty, 10);
-    const p = Number(price);
-    if (!String(name || '').trim()) throw new Error('name required');
-    if (!Number.isFinite(qty) || qty < 1) throw new Error('invalid quantity');
-    if (!Number.isFinite(p) || p < 0) throw new Error('invalid price');
+    const eventId = parseNumber(req.params.id, { min: 1, max: 1e12 });
+    const qty = parseNumber(total_qty, { min: 1, max: 1000000 });
+    const p = parseNumber(price, { max: 1000000, decimals: 2 });
+    const perUser = max_per_user === undefined || max_per_user === '' ? 4 : parseNumber(max_per_user, { min: 1, max: 100 });
+    if (!String(name || '').trim() || [eventId, qty, p, perUser].includes(null)) {
+      req.flash('error', req.t('admin_number_invalid'));
+      return res.redirect('/admin/tickets');
+    }
 
     await pool.query(
       `INSERT INTO ticket_categories (event_id, name, price, total_qty, max_per_user)
        VALUES ($1,$2,$3,$4,$5)`,
-      [req.params.id, String(name).trim().slice(0, 100), p, qty, parseInt(max_per_user, 10) || 4]
+      [eventId, String(name).trim().slice(0, 100), p, qty, perUser]
     );
     req.flash('success', req.t('admin_ticket_category_added'));
   } catch (err) {

@@ -39,11 +39,11 @@ function getSegments() {
 }
 
 // আজ ডিপোজিট করেছে কিনা — শুধু ডিপোজিট করলেই হুইল আনলক হবে
-async function hasQualifyingActivityToday(userId) {
+async function hasQualifyingActivityToday(userId, db = pool) {
   // ব্যবসায়িক (BD) দিনের রেঞ্জ — updated_at::date DB-টাইমজোনে (UTC) কাটত, spin_date-এর সঙ্গে মিলত না
   const d = today();
 
-  const dep = await pool.query(
+  const dep = await db.query(
     `SELECT 1 FROM payment_requests
      WHERE user_id=$1 AND type='deposit' AND status='approved'
        AND updated_at >= $2 AND updated_at < $3
@@ -107,7 +107,8 @@ async function spin(userId, lang = 'bn') {
     }
 
     // লক চেক: আজ ডিপোজিট বা গেম/বেট খেলা না থাকলে স্পিন করা যাবে না
-    const qualifies = await hasQualifyingActivityToday(userId);
+    // একই client: ট্রানজেকশন খোলা রেখে দ্বিতীয় কানেকশন চাইলে একসাথে অনেক স্পিনে পুল আটকে যেত
+    const qualifies = await hasQualifyingActivityToday(userId, client);
     if (!qualifies) {
       await client.query('ROLLBACK');
       return { success: false, message: t(lang, 'wheel_locked_deposit_required') };
