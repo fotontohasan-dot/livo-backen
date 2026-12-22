@@ -93,6 +93,15 @@ function requireConfigured(req, res, next) {
   next();
 }
 
+// Admin switched DB Live off (Show in casino lobby = false): no new games. Balance / withdraw /
+// sweep stay open so players can still take their money back.
+function requireLobbyEnabled(req, res, next) {
+  if (String(process.env.DB_LIVE_LOBBY_ENABLED || 'true') === 'false') {
+    return res.status(503).json({ success: false, code: 'DISABLED', error: 'Live casino is not available.' });
+  }
+  next();
+}
+
 async function requireNotMaintenance(req, res, next) {
   const m = await wallet.getMaintenanceStatus();
   if (m.maintenance) return res.status(503).json({ success: false, code: '97779', maintenance: true, error: 'Live casino is under maintenance. Please try again later.' });
@@ -112,7 +121,7 @@ router.get('/status', wrap(async (req, res) => {
   res.json({ success: true, configured: true, maintenance: !!m.maintenance, walletMode: api.getConfig().walletMode });
 }));
 
-router.post('/try-play', requireConfigured, requireNotMaintenance, wrap(async (req, res) => {
+router.post('/try-play', requireConfigured, requireLobbyEnabled, requireNotMaintenance, wrap(async (req, res) => {
   // tryPlay is struck through in docs §1.1 (deprecated); kept for merchants that still have it enabled
   const r = await api.tryPlay({ deviceType: deviceType(req) });
   res.json({ success: true, ...api.extractLaunch(r.data) });
@@ -127,7 +136,7 @@ router.get('/balance', requireConfigured, wrap(async (req, res) => {
   res.json({ success: true, ...b });
 }));
 
-router.post('/launch', requireConfigured, requireNotMaintenance, moneyLimiter, wrap(async (req, res) => {
+router.post('/launch', requireConfigured, requireLobbyEnabled, requireNotMaintenance, moneyLimiter, wrap(async (req, res) => {
   const b = req.body || {};
   const o = launchOptions(req);
   const out = await dbLive.launchGame(req.session.user, {
@@ -139,7 +148,7 @@ router.post('/launch', requireConfigured, requireNotMaintenance, moneyLimiter, w
   res.json({ success: true, url: out.url, token: out.token, transfer: out.transfer, walletMode: out.walletMode });
 }));
 
-router.post('/fast-launch', requireConfigured, requireNotMaintenance, moneyLimiter, wrap(async (req, res) => {
+router.post('/fast-launch', requireConfigured, requireLobbyEnabled, requireNotMaintenance, moneyLimiter, wrap(async (req, res) => {
   const amount = req.body && req.body.amount;
   const { deviceType: dt, gameTypeId } = launchOptions(req);
   const out = await wallet.fastLaunch({ userId: uid(req), amount, idempotencyKey: idemKey(req), deviceType: dt, gameTypeId, ip: getClientIp(req) });
@@ -148,7 +157,7 @@ router.post('/fast-launch', requireConfigured, requireNotMaintenance, moneyLimit
   res.json({ success: true, url: out.url, token: out.token, transfer: out.transfer });
 }));
 
-router.post('/deposit', requireConfigured, requireNotMaintenance, moneyLimiter, wrap(async (req, res) => {
+router.post('/deposit', requireConfigured, requireLobbyEnabled, requireNotMaintenance, moneyLimiter, wrap(async (req, res) => {
   const amount = req.body && req.body.amount;
   if (amount === undefined) throw userError('amount is required.', 400, 'INVALID_AMOUNT');
   const { transfer, duplicate } = await wallet.depositToLive({ userId: uid(req), amount, idempotencyKey: idemKey(req), source: 'manual' });
