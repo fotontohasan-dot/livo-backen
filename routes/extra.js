@@ -3,6 +3,7 @@ const router = express.Router();
 const { isAuth } = require('../middleware/auth');
 const { requireFeature } = require('../middleware/featureGate');
 const { pool } = require('../db');
+const { uploadsDisabled } = require('../middleware/uploadsDisabled');
 const { createLimiter, ipKeyGenerator } = require('../middleware/rateLimitFactory');
 const { buildUrl } = require('../utils/publicUrl');
 
@@ -20,68 +21,18 @@ const KYC_NAME_RE = /^[\p{L}\p{M}\s.'-]{2,60}$/u;
 const KYC_DOCNUM_RE = /^[A-Za-z0-9\-\s]{3,30}$/;
 const KYC_DOCTYPE_RE = /^[A-Za-z_\-\s]{2,40}$/;
 
-// KYC documents are accepted only from our own media store, as images:
-// new uploads land in the admin-only kyc/ folder; legacy chat/ images are
-// still accepted so already-uploaded documents keep working. External
-// URLs and videos are never accepted.
-function isSafeKycDocumentUrl(url) {
-  if (typeof url !== 'string' || !url) return false;
-  const mediaKey = require('../services/mediaStore').keyFromUrl(url);
-  if (!mediaKey || !/\.(jpg|png|webp)$/.test(mediaKey)) return false;
-  return (url.startsWith('/media/kyc/') && mediaKey.startsWith('kyc/'))
-    || (url.startsWith('/media/chat/') && mediaKey.startsWith('chat/'));
+// জন্মতারিখ 'YYYY-MM-DD' — আসল তারিখ, বয়স ১৮–১২০; নইলে null
+function parseBirthDate(raw, now = new Date()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof raw === 'string' ? raw.trim() : '');
+  if (!m) return null;
+  const [y, mo, d] = m.slice(1).map(Number);
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  const age = now.getUTCFullYear() - y - (now.getUTCMonth() + 1 < mo || (now.getUTCMonth() + 1 === mo && now.getUTCDate() < d) ? 1 : 0);
+  return age >= 18 && age <= 120 ? m[0] : null;
 }
 
-const kycUploadLimiter = createLimiter('kyc_upload', {
-  windowMs: 60 * 60 * 1000,
-  max: 10,
-  message: (req) => req.t('kyc_rate_limited'),
-  keyGenerator: (req) => (req.session && req.session.user) ? `u_${req.session.user.id}` : ipKeyGenerator(req.ip)
-});
-
-const kycUpload = require('multer')({
-  storage: require('multer').memoryStorage(),
-  limits: { fileSize: 20 * 1024 * 1024 },
-  fileFilter: (req, file, cb) => {
-    const ext = require('path').extname(file.originalname || '').toLowerCase();
-    if (!['.jpg', '.jpeg', '.png', '.webp'].includes(ext)) return cb(new Error(req.t('chat_allowed_file_types')));
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) return cb(new Error(req.t('chat_unsupported_file_type')));
-    cb(null, true);
-  }
-});
-
-// KYC document upload: image only, magic-byte verified, stored in the
-// admin-only kyc/ media folder (never served by the public /media route).
-router.post('/kyc/upload', isAuth, kycUploadLimiter, (req, res) => {
-  kycUpload.single('file')(req, res, async (uploadErr) => {
-    if (uploadErr) return res.status(400).json({ error: uploadErr.message });
-    if (!req.file) return res.status(400).json({ error: req.t('chat_file_not_found') });
-    const mediaStore = require('../services/mediaStore');
-    if (!mediaStore.isConfigured()) {
-      return res.status(503).json({ error: req.t('upload_fail') });
-    }
-    try {
-      const ext = require('path').extname(req.file.originalname || '').toLowerCase();
-      const { detectMagicBytes, extensionMatchesDetectedType } = require('../utils/fileMagic');
-      const detectedMime = detectMagicBytes(req.file.buffer);
-      if (!detectedMime || !detectedMime.startsWith('image/')
-          || !extensionMatchesDetectedType(ext, detectedMime)) {
-        return res.status(400).json({ error: req.t('chat_file_content_mismatch') });
-      }
-      if (await require('../services/securityShield').rejectMaliciousUpload(req, req.file.buffer, { image: true })) {
-        return res.status(400).json({ error: req.t('chat_file_content_mismatch') });
-      }
-      const result = await mediaStore.uploadBuffer(req.file.buffer, {
-        folder: 'kyc', contentType: detectedMime, resourceType: 'image', timeoutMs: 20000
-      });
-      return res.json({ url: result.secure_url, fileType: 'image' });
-    } catch (err) {
-      console.error('kyc upload error:', err.message);
-      return res.status(500).json({ error: req.t('upload_fail') });
-    }
-  });
-});
-
+router.post('/kyc/upload', isAuth, uploadsDisabled);
 
 router.get('/invitation', isAuth, requireFeature('referral'), async (req, res) => {
     try {
@@ -113,7 +64,8 @@ router.get('/faq', (req, res) => {
 router.get('/kyc', isAuth, async (req, res) => {
     try {
         const r = await pool.query(
-            'SELECT * FROM kyc_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1',
+            `SELECT id, full_name, document_type, document_number, status, reject_reason, created_at
+               FROM kyc_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
             [req.session.user.id]
         );
         res.render('kyc', { kyc: r.rows[0] || null, loadError: false });
@@ -130,52 +82,29 @@ router.get('/kyc', isAuth, async (req, res) => {
 // KYC সাবমিট
 router.post('/kyc', isAuth, kycLimiter, async (req, res) => {
     const userId = req.session.user.id;
-    const { full_name, document_type, document_number, document_url } = req.body;
+    // শুধু লেখা তথ্য — ফাইল বা ছবির ঠিকানা নেওয়া হয় না (পাঠালেও উপেক্ষিত)
+    const text = (k) => (typeof req.body[k] === 'string' ? req.body[k].trim() : '');
+    const full_name = text('full_name');
+    const document_type = text('document_type');
+    const document_number = text('document_number');
+    const birthDate = parseBirthDate(req.body.date_of_birth);
+    const reject = (key) => { req.flash('error', req.t(key)); return res.redirect('/extra/kyc'); };
 
-    if (!full_name || !document_number) {
-        req.flash('error', req.t('kyc_name_and_number_required'));
-        return res.redirect('/extra/kyc');
-    }
-    if (!document_url) {
-        req.flash('error', req.t('kyc_document_image_required'));
-        return res.redirect('/extra/kyc');
-    }
-    if (!isSafeKycDocumentUrl(document_url)) {
-        req.flash('error', req.t('kyc_document_image_source_invalid'));
-        return res.redirect('/extra/kyc');
-    }
-    // The referenced document must actually exist in our store — a
-    // fabricated path must not create an unreviewable request.
-    {
-        const mediaStore = require('../services/mediaStore');
-        const mediaKey = mediaStore.keyFromUrl(document_url);
-        if (!mediaKey || !(await mediaStore.exists(mediaKey))) {
-            req.flash('error', req.t('kyc_document_image_source_invalid'));
-            return res.redirect('/extra/kyc');
-        }
-    }
-    if (!KYC_NAME_RE.test(full_name.trim())) {
-        req.flash('error', req.t('common_name_invalid_characters'));
-        return res.redirect('/extra/kyc');
-    }
-    if (!KYC_DOCNUM_RE.test(document_number.trim())) {
-        req.flash('error', req.t('kyc_document_number_format'));
-        return res.redirect('/extra/kyc');
-    }
-    if (document_type && !KYC_DOCTYPE_RE.test(document_type.trim())) {
-        req.flash('error', req.t('kyc_document_type_invalid'));
-        return res.redirect('/extra/kyc');
-    }
+    if (!full_name || !document_number) return reject('kyc_name_and_number_required');
+    if (!KYC_NAME_RE.test(full_name)) return reject('common_name_invalid_characters');
+    if (!KYC_DOCNUM_RE.test(document_number)) return reject('kyc_document_number_format');
+    if (document_type && !KYC_DOCTYPE_RE.test(document_type)) return reject('kyc_document_type_invalid');
+    if (!birthDate) return reject('kyc_birth_date_invalid');
 
     try {
         // আগের পেন্ডিং রকোয়েস্ট থাকলে নতুন করে নয়
         const existing = await pool.query(
-            "SELECT id FROM kyc_requests WHERE user_id = $1 AND status = 'pending'",
+            "SELECT status FROM kyc_requests WHERE user_id = $1 AND status IN ('pending', 'approved') ORDER BY created_at DESC LIMIT 1",
             [userId]
         );
         if (existing.rows[0]) {
-            req.flash('error', req.t('kyc_request_already_pending'));
-            return res.redirect('/extra/kyc');
+            // অনুমোদিত হলে আবার জমা নয় — নইলে নতুন pending অনুরোধ উইথড্র আটকে দিত
+            return reject(existing.rows[0].status === 'approved' ? 'kyc_approved_title' : 'kyc_request_already_pending');
         }
 
         // উপরের SELECT-টা দ্রুত ও বন্ধুত্বপূর্ণ বার্তা দেয়, কিন্তু সেটাই একমাত্র
@@ -187,9 +116,9 @@ router.post('/kyc', isAuth, kycLimiter, async (req, res) => {
         try {
             await client.query('BEGIN');
             await client.query(
-                `INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, document_url, status)
+                `INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, date_of_birth, status)
                  VALUES ($1, $2, $3, $4, $5, 'pending')`,
-                [userId, full_name, document_type || null, document_number, document_url || null]
+                [userId, full_name, document_type || null, document_number, birthDate]
             );
             await client.query("UPDATE users SET kyc_status = 'pending' WHERE id = $1", [userId]);
             await client.query('COMMIT');
@@ -213,6 +142,4 @@ router.post('/kyc', isAuth, kycLimiter, async (req, res) => {
     }
 });
 
-// tests
-router._isSafeKycUrl = isSafeKycDocumentUrl;
 module.exports = router;

@@ -898,7 +898,8 @@ router.get('/kyc', rbac.requirePermission('kyc_view'), async (req, res) => {
     const q = req.query.q || '';
     const params = [];
     let query = `
-      SELECT k.*, u.username, u.phone
+      SELECT k.id, k.full_name, k.document_type, k.document_number, to_char(k.date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
+             k.status, k.reject_reason, k.created_at, u.username, u.phone
       FROM kyc_requests k
       LEFT JOIN users u ON u.id = k.user_id
       WHERE 1=1
@@ -938,40 +939,10 @@ router.get('/kyc', rbac.requirePermission('kyc_view'), async (req, res) => {
   }
 });
 
-// ==================== KYC ডকুমেন্ট — প্রমাণীকৃত প্রক্সি ====================
-// ডকুমেন্ট server-side স্ট্রিম হয়: kyc_view permission যাচাই, অডিট লগ,
-// no-store হেডার; আসল storage key ব্রাউজারে যায় না। kyc/ ফোল্ডার public
-// /media রুটে পরিবেশন হয় না।
-router.get('/kyc/:id/document', rbac.requirePermission('kyc_view'), requireIntParam('id'), async (req, res) => {
-  try {
-    const r = await pool.query('SELECT document_url, user_id FROM kyc_requests WHERE id = $1', [req.params.id]);
-    const row = r.rows[0];
-    if (!row || !row.document_url) return res.status(404).send(req.t('admin_kyc_document_not_found'));
-
-    // নিজস্ব media store-এর ডকুমেন্ট: সরাসরি store থেকে, কোনো বাইরের URL নয়
-    const mediaStore = require('../services/mediaStore');
-    const mediaKey = mediaStore.keyFromUrl(row.document_url);
-    if (mediaKey) {
-      if (!mediaStore.isOwnStore()) return res.status(502).send(req.t('admin_kyc_document_fetch_failed'));
-      const contentType = mediaStore.contentTypeOf(mediaKey);
-      if (!/^image\/(jpeg|png|webp|gif)$/.test(contentType)) return res.status(415).send(req.t('admin_kyc_document_bad_format'));
-      await logAdminAction(
-        req.session.user.id, req.session.user.username, 'KYC_DOCUMENT_VIEWED',
-        `KYC #${req.params.id} (ইউজার #${row.user_id}) এর ডকুমেন্ট দেখা হয়েছে`, req.ip
-      );
-      const obj = await mediaStore.getObject(mediaKey);
-      if (!obj.ok) return res.status(502).send(req.t('admin_kyc_document_fetch_failed'));
-      res.set('Content-Type', contentType);
-      res.set('Cache-Control', 'no-store, private');
-      res.set('Referrer-Policy', 'no-referrer');
-      return res.send(Buffer.from(await obj.arrayBuffer()));
-    }
-
-    return res.status(400).send(req.t('admin_kyc_document_invalid_url'));
-  } catch (err) {
-    console.error('KYC document proxy error:', err.message);
-    return res.status(500).send(req.t('common_server_error_short'));
-  }
+// পুরনো KYC ডকুমেন্টের লিংক: ফাইল আর রাখা হয় না, তাই অনুমতি যাচাইয়ের পর পরিষ্কার 404
+router.get('/kyc/:id/document', rbac.requirePermission('kyc_view'), requireIntParam('id'), (req, res) => {
+  res.set('Cache-Control', 'no-store, private');
+  return res.status(404).send(req.t('admin_kyc_document_not_found'));
 });
 
 router.post('/kyc/:id/approve', rbac.requirePermission('kyc_approve'), async (req, res) => {
@@ -1332,8 +1303,14 @@ router.post('/settings/withdraw-policy', rbac.requirePermission('settings_edit')
       return res.redirect('/admin/settings');
     }
     next[withdrawPolicy.COOLDOWN_KEY] = String(hours);
+    const kyc = req.body[withdrawPolicy.KYC_KEY];
+    if (kyc !== '0' && kyc !== '1') {
+      req.flash('error', req.t('adms_wpolicy_invalid'));
+      return res.redirect('/admin/settings');
+    }
+    next[withdrawPolicy.KYC_KEY] = kyc;
 
-    const old = {};
+    const old = { [withdrawPolicy.COOLDOWN_KEY]: '0', [withdrawPolicy.KYC_KEY]: '1' }; // সেটিং না থাকলে যে মান কার্যকর
     (await pool.query('SELECT key, value FROM site_settings WHERE key = ANY($1)', [Object.keys(next)]))
       .rows.forEach((r) => { old[r.key] = r.value; });
     for (const [key, value] of Object.entries(next)) {
@@ -1344,7 +1321,7 @@ router.post('/settings/withdraw-policy', rbac.requirePermission('settings_edit')
       await logAuditEvent({
         req, actorType: 'admin', actorId: req.session.user.id, actorUsername: req.session.user.username,
         action: 'WITHDRAW_POLICY_CHANGED', category: 'settings', status: 'success', riskLevel: 'high',
-        details: { key, old: old[key] === undefined ? null : old[key], new: value, secondFactor: req.adminSecondFactor.method }
+        details: { key, old: old[key], new: value, secondFactor: req.adminSecondFactor.method }
       });
     }
     await invalidateSettingsCache();
@@ -5935,33 +5912,17 @@ router.post('/localization/refresh-cache', rbac.requirePermission('settings_edit
 
 // ==================== হোমপেজ পপআপ ম্যানেজার (ছবি/ফ্রেম/সময় — সব অ্যাডমিন নিয়ন্ত্রিত) ====================
 const promoPopup = require('../services/promoPopup');
-const popupUpload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024, files: 1 }
-});
-
-// ফাইলের ভেতরের বাইট দেখে ছবি চেনা (এক্সটেনশন/Content-Type বিশ্বাস করা হয় না)
-function detectImageType(buf) {
-  if (!buf || buf.length < 12) return null;
-  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'png';
-  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
-  if (buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP') return 'webp';
-  if (buf.slice(0, 3).toString('ascii') === 'GIF') return 'gif';
-  return null;
-}
-
 router.get('/popups', rbac.requirePermission('settings_edit'), async (req, res) => {
   try {
     const [settings, slides] = await Promise.all([promoPopup.getSettings(), promoPopup.listSlides()]);
     res.render('admin/popups', {
       settings, slides, ratios: promoPopup.SHAPES,
       error: req.query.error ? req.t(String(req.query.error)) : '',
-      saved: req.query.saved === '1',
-      mediaReady: require('../services/mediaStore').isConfigured()
+      saved: req.query.saved === '1'
     });
   } catch (err) {
     console.error('admin/popups load error:', err.message);
-    res.render('admin/popups', { loadError: true, settings: promoPopup.DEFAULTS, slides: [], ratios: promoPopup.SHAPES, error: '', saved: false, mediaReady: false });
+    res.render('admin/popups', { loadError: true, settings: promoPopup.DEFAULTS, slides: [], ratios: promoPopup.SHAPES, error: '', saved: false });
   }
 });
 
@@ -5988,25 +5949,8 @@ router.post('/popups/reset-views', rbac.requirePermission('settings_edit'), asyn
   }
 });
 
-// ছবি আপলোড (media store) — fetch দিয়ে আসে, CSRF হেডারে; ফেরত দেয় শুধু URL
-router.post('/popups/upload', rbac.requirePermission('settings_edit'), popupUpload.single('image'), async (req, res) => {
-  try {
-    if (!req.file) return res.status(400).json({ error: req.t('admin_popup_err_no_file') });
-    if (!detectImageType(req.file.buffer)) return res.status(400).json({ error: req.t('admin_popup_err_not_image') });
-    if (await require('../services/securityShield').rejectMaliciousUpload(req, req.file.buffer)) return res.status(400).json({ error: req.t('admin_popup_err_not_image') });
-    const mediaStore = require('../services/mediaStore');
-    if (!mediaStore.isConfigured()) {
-      return res.status(503).json({ error: req.t('admin_popup_err_no_media_store') });
-    }
-    const result = await mediaStore.uploadBuffer(req.file.buffer, {
-      folder: 'popups', contentType: detectImageType(req.file.buffer), resourceType: 'image', timeoutMs: 20000
-    });
-    res.json({ url: result.secure_url });
-  } catch (err) {
-    console.error('popup upload error:', err.message);
-    res.status(500).json({ error: req.t('upload_fail') });
-  }
-});
+// ফাইল জমা রাখা হয় না — স্লাইডে সাইটের নিজস্ব ছবির পাথ দেওয়া হয়
+router.post('/popups/upload', rbac.requirePermission('settings_edit'), require('../middleware/uploadsDisabled').uploadsDisabled);
 
 // Express 5 (path-to-regexp v8) পাথে ইনলাইন regex সমর্থন করে না — আইডি যাচাই এখানে
 router.use('/popups/slides/:id', (req, res, next) => {

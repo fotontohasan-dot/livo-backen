@@ -72,56 +72,26 @@ describe('#33 অ্যাডমিনের মিশন কনফিগ স্
   });
 });
 
-describe('#3 KYC ডকুমেন্ট প্রমাণীকৃত প্রক্সি দিয়ে আসে', () => {
+describe('#3 KYC শুধু লেখা তথ্য', () => {
   const admin = codeOnly(read('routes', 'admin.js'));
 
-  test('প্রক্সি রুট আছে ও পারমিশন লাগে', () => {
-    expect(admin).toMatch(/router\.get\('\/kyc\/:id\/document', rbac\.requirePermission\('kyc_view'\)/);
+  test('পুরনো ডকুমেন্ট রুট পারমিশন চায়, ক্যাশ হয় না, কোনো ঠিকানা থেকে ফাইল আনে না', () => {
+    const at = admin.indexOf("router.get('/kyc/:id/document'");
+    const block = admin.slice(at, admin.indexOf('});', at));
+    expect(block).toMatch(/rbac\.requirePermission\('kyc_view'\)/);
+    expect(block).toMatch(/no-store, private/);
+    expect(block).toMatch(/404/);
+    expect(block).not.toMatch(/fetch|document_url/);
   });
 
-  test('SSRF ঠেকাতে URL যাচাই হয়', () => {
-    expect(admin).toMatch(/keyFromUrl/);
-    expect(admin).not.toMatch(/fetchWithTimeout\(target/);
+  test('document_url অ্যাডমিন ভিউ বা ব্রাউজারে যায় না', () => {
+    expect(read('views', 'admin', 'kyc.ejs')).not.toMatch(/document_url/);
+    expect(read('views', 'admin', 'kyc.ejs')).not.toMatch(/jsonScriptSafe\(kycList/);
+    expect(read('public', 'js', 'admin-kyc.js')).not.toMatch(/document_url/);
   });
 
-  test('প্রতিটা দেখা অডিট লগে যায়', () => {
-    expect(admin).toMatch(/KYC_DOCUMENT_VIEWED/);
-  });
-
-  test('ব্যক্তিগত ডকুমেন্ট ক্যাশ হয় না', () => {
-    expect(admin).toMatch(/no-store, private/);
-    expect(admin).toMatch(/Referrer-Policy/);
-  });
-
-  test('অ্যাডমিন ভিউ আসল document URL বসায় না', () => {
-    const view = read('views', 'admin', 'kyc.ejs');
-    // CSP মাইগ্রেশনে স্ক্রিপ্টটা public/js/admin-kyc.js-এ সরানো হয়েছে,
-    // তাই docProxyUrl এখন ওখানে। সম্পত্তিটা একই: ডকুমেন্ট প্রমাণীকৃত
-    // প্রক্সি রুট দিয়েই আসে।
-    const js = read('public', 'js', 'admin-kyc.js');
-    expect(js).toMatch(/docProxyUrl/);
-    expect(js).toMatch(/'\/admin\/kyc\/' \+ encodeURIComponent\(k\.id\) \+ '\/document'/);
-    // Exactly one k.document_url occurrence in the view, and only as the
-    // has_document boolean — never the URL value itself.
-    expect(view.match(/k\.document_url/g)).toHaveLength(1);
-    expect(view).toMatch(/has_document: !!k\.document_url\s*\}/);
-  });
-
-  test('আসল document_url ব্রাউজারে পাঠানোই হয় না', () => {
-    const view = read('views', 'admin', 'kyc.ejs');
-    // আগে `onclick='viewKyc(<%- jsonScriptSafe(k) %>)'` গোটা সারিটা পাঠাত —
-    // SELECT k.* মানে document_url সহ, অর্থাৎ document ঠিকানা প্রতিটা
-    // অ্যাডমিন পেজলোডে HTML-এ বসত। এখন শুধু has_document boolean যায়।
-    expect(view).toMatch(/has_document: !!k\.document_url/);
-    expect(view).not.toMatch(/jsonScriptSafe\(kycList/);
-    const js = read('public', 'js', 'admin-kyc.js');
-    expect(js).toMatch(/k\.has_document/);
-    expect(js).not.toMatch(/k\.document_url/);
-  });
-
-  test('KYC storage নিয়ম ডকুমেন্টেড: বাইরের URL গ্রহণ নয়, admin proxy + kyc_view', () => {
+  test('নিয়ম ডকুমেন্টেড: ফাইল/বাইরের URL নয়, kyc_view', () => {
     const doc = read('docs', 'KYC_STORAGE.md');
-    expect(doc).toMatch(/media store/);
     expect(doc).toMatch(/বাইরের URL[\s\S]*গ্রহণ করা হয় না/);
     expect(doc).toMatch(/kyc_view/);
   });

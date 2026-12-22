@@ -312,7 +312,7 @@ describe('withdraw_cooldown_hours_after_password_reset', () => {
   test('সেটিং বদলাতে 2FA লাগে, অবৈধ মান সেভ হয় না, অডিট লগ হয়; /settings/update দিয়ে বদলায় না', async () => {
     const adm = await makeAdmin();
     const save = async (v, extra = {}) => adm.agent.post('/admin/settings/withdraw-policy').type('form')
-      .send({ [withdrawPolicy.COOLDOWN_KEY]: v, kyc_required_for_withdrawal: 'true', _csrf: await csrf(adm.agent, '/admin/settings'), ...extra });
+      .send({ [withdrawPolicy.COOLDOWN_KEY]: v, kyc_required_for_withdrawal: '1', _csrf: await csrf(adm.agent, '/admin/settings'), ...extra });
     await save('24');
     expect(await value()).toBe('0');
     for (const bad of ['-1', '721', 'abc', '1.5', '', '1e2']) await save(bad, { twofa_code: await admin2faCode(adm.id) });

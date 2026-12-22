@@ -7,9 +7,7 @@
 // error, এবং ব্যর্থ same-origin নেটওয়ার্ক রিকোয়েস্ট ধরা হয় (attachErrorTracking())।
 //
 // সীমাবদ্ধতা (সৎভাবে বলা প্রয়োজন — NOT VERIFIED অংশ):
-//   • media store/Google OAuth/SSLCommerz/Email/SMS-এর জন্য এই sandbox-এ কোনো লাইভ credential
-//     নেই। KYC-তে ছবি আপলোড সিমুলেট করা হয়েছে (client-side state সরাসরি সেট করে, ঠিক
-//     যেমন আসল আপলোড সফল হলে হতো) — আসল media store আপলোড *NOT VERIFIED*।
+//   • Google OAuth/SSLCommerz/Email/SMS-এর জন্য এই sandbox-এ কোনো লাইভ credential নেই।
 //   • ডিপোজিট manual bkash পদ্ধতিতে অ্যাডমিন-অনুমোদন সাপেক্ষ — তাই টাকা ক্রেডিট এখানে
 //     যাচাই হয়নি, শুধু রিকোয়েস্ট তৈরি হওয়া পর্যন্ত।
 // ---------------------------------------------------------------------------
@@ -331,7 +329,7 @@ test.describe('গুরুত্বপূর্ণ ইউজার ফ্লো
     }
   });
 
-  test('KYC জমাদান — ইনপুট ভ্যালিডেশনসহ সফল সাবমিশন (media store আপলোড সিমুলেটেড — NOT VERIFIED লাইভ)', async ({ page }) => {
+  test('KYC জমাদান — ইনপুট ভ্যালিডেশনসহ সফল সাবমিশন (শুধু লেখা তথ্য)', async ({ page }) => {
     await restoreSession(page, sessionCookies);
     const issues = attachErrorTracking(page);
     await page.goto('/extra/kyc', { waitUntil: 'domcontentloaded' });
@@ -340,27 +338,13 @@ test.describe('গুরুত্বপূর্ণ ইউজার ফ্লো
     await page.selectOption('select[name="document_type"]', { index: 1 });
     await page.fill('input[name="document_number"]', 'NID-E2E-' + Date.now());
 
-    // আসল media store আপলোড এই sandbox-এ সম্ভব না (কোনো লাইভ credential নেই) — সফল আপলোডের
-    // পরের client-state সরাসরি সেট করে দেওয়া হচ্ছে, ঠিক client JS যা করত (routes/extra.js-এর
-    // isSafemedia storeUrl() ফিক্সের সাথে মিলিয়ে নিজস্ব /media/chat/ পাথ)।
-    // views/kyc.ejs-এর client JS-এ `uploadedOk` একটা script-লোকাল `let` ভেরিয়েবল (window-এ
-    // attach হয় না), তাই বাইরে থেকে সরাসরি সেট করা যায় না — আর ফর্মের onsubmit হ্যান্ডলার
-    // (handleKycSubmit) uploadedOk false থাকলে submit আটকে দেয়। যেহেতু এই sandbox-এ আসল
-    // আপলোড সম্ভবই না (কোনো লাইভ media store credential নেই), তাই HTMLFormElement.submit()
-    // দিয়ে সরাসরি ফর্ম সাবমিট করা হচ্ছে — এটা native browser API, `submit` ইভেন্ট/onsubmit
-    // হ্যান্ডলার ট্রিগার করে না (স্পেক অনুযায়ী), তাই client-side আপলোড-গার্ডটা বাইপাস হয়ে
-    // যায় আর সরাসরি সার্ভার-সাইড রাউট হ্যান্ডলার (routes/extra.js) যাচাই হয়।
-    // form.submit() একটা ন্যাটিভ নেভিগেশন শুরু করে — evaluate()-এর ভেতর থেকে ট্রিগার করা এই
-    // নেভিগেশনের সাথে waitForLoadState()-এর টাইমিং রেস হতে পারে (POST-এর আসল রেসপন্স আসার
-    // আগেই resolve হয়ে যাওয়া), তাই নির্দিষ্টভাবে POST /extra/kyc রেসপন্সের জন্য অপেক্ষা করা হচ্ছে।
+    await page.fill('input[name="date_of_birth"]', '1990-05-17');
+
     const [kycResponse] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/extra/kyc') && r.request().method() === 'POST'),
-      page.evaluate(() => {
-        document.getElementById('documentUrl').value = '/media/chat/2026/e2e-test.jpg';
-        document.getElementById('kycForm').submit();
-      })
+      page.click('#submitBtn')
     ]);
-    // DB assertion-এর আগে HTTP ফল যাচাই — আপলোড URL বাতিল/রেট-লিমিট/সার্ভার এরর হলে
+    // DB assertion-এর আগে HTTP ফল যাচাই — ভ্যালিডেশন/রেট-লিমিট/সার্ভার এরর হলে
     // ব্যর্থতাটা এখানেই সঠিক কারণসহ ধরা পড়বে, "সারি পাওয়া যায়নি" হয়ে নয়।
     expect(kycResponse.status(), 'POST /extra/kyc গ্রহণ করা উচিত').toBeLessThan(400);
     assertClean(issues);

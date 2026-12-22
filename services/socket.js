@@ -337,23 +337,21 @@ const initSocket = (server, sessionMiddleware) => {
           receiverId = parsedReceiver;
         }
         const message = (data && data.message) || null;
-        const fileUrl = (data && data.fileUrl) || null;
-        const fileType = (data && data.fileType) || null;
-
-        if (!message && !fileUrl) return;
+        // শুধু লেখা — ক্লায়েন্টের পাঠানো fileUrl/fileType উপেক্ষিত
+        if (typeof message !== 'string' || !message.trim()) return;
 
         // সার্ভার-সাইড দৈর্ঘ্য সীমা — ক্লায়েন্টের textarea-র maxlength বিশ্বাসযোগ্য নয়;
         // সীমা ছাড়া একটামাত্র মেসেজেই DB row/broadcast/Telegram পে-লোড ফুলিয়ে দেওয়া যেত।
         const MAX_MESSAGE_LEN = 4000;
-        if (message && String(message).length > MAX_MESSAGE_LEN) return;
+        if (message.length > MAX_MESSAGE_LEN) return;
 
         const createdAt = new Date();
 
         // ডেটাবেসে সেভ
         const saved = await pool.query(
-          `INSERT INTO chat_messages (sender_id, receiver_id, message, is_admin, file_url, file_type, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-          [senderId, receiverId, message, isAdmin, fileUrl, fileType, createdAt]
+          `INSERT INTO chat_messages (sender_id, receiver_id, message, is_admin, created_at)
+           VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+          [senderId, receiverId, message, isAdmin, createdAt]
         );
 
         const payload = {
@@ -361,8 +359,8 @@ const initSocket = (server, sessionMiddleware) => {
           receiverId,
           message,
           isAdmin,
-          fileUrl,
-          fileType,
+          fileUrl: null,
+          fileType: null,
           createdAt
         };
 
@@ -382,13 +380,13 @@ const initSocket = (server, sessionMiddleware) => {
           io.to("admins").emit("new_message", payload);
           emitAdminAlert('chat', {
             title: 'নতুন সাপোর্ট মেসেজ',
-            message: message || 'একটি ফাইল পাঠানো হয়েছে'
+            message
           });
           notifySupportMessage({
             userId: senderId,
             username: u.username,
             messageId: saved && saved.rows && saved.rows[0] ? saved.rows[0].id : null,
-            message: message ? String(message) : null
+            message
           });
           await advanceSupportStatus(senderId, false);
         }

@@ -147,15 +147,10 @@ describe('A-Z User Journey', () => {
   });
 
   test('10. KYC', async () => {
-    process.env.MEDIA_STORE = 'db';
-    await pool.query(
-      `INSERT INTO media_files (key, content_type, size_bytes, data) VALUES ($1,'image/jpeg',3,$2)
-       ON CONFLICT (key) DO NOTHING`,
-      ['chat/2026/nid-test.jpg', Buffer.from([0xff, 0xd8, 0xff])]);
     const csrf = await csrfFor(agent, '/extra/kyc');
     const res = await agent.post('/extra/kyc').type('form').send({
       full_name: 'Journey Test User', document_type: 'nid', document_number: `NID-${Date.now()}`,
-      document_url: '/media/chat/2026/nid-test.jpg', _csrf: csrf
+      date_of_birth: '1990-05-17', _csrf: csrf
     });
     expect(res.status).toBe(302);
     const k = await pool.query('SELECT status FROM kyc_requests WHERE user_id=$1', [userId]);

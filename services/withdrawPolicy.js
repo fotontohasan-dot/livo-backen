@@ -5,6 +5,7 @@ const { pool } = require('../db');
 
 const COOLDOWN_KEY = 'withdraw_cooldown_hours_after_password_reset';
 const MAX_COOLDOWN_HOURS = 720;
+const KYC_KEY = 'kyc_required_for_withdrawal';
 
 /** পূর্ণসংখ্যা ঘণ্টা ০–৭২০, নইলে null */
 function parseCooldownHours(raw) {
@@ -32,4 +33,10 @@ async function resetCooldown(userId, db = pool) {
   return { blocked: left > 0, hoursLeft: Math.max(0, Math.ceil(left / 3600)) };
 }
 
-module.exports = { COOLDOWN_KEY, MAX_COOLDOWN_HOURS, parseCooldownHours, resetCooldown };
+/** উইথড্রর আগে অনুমোদিত KYC লাগবে কি না। ডিফল্ট হ্যাঁ; শুধু হুবহু '0' বসানো থাকলে না। */
+async function isKycRequired(db = pool) {
+  const r = await db.query('SELECT value FROM site_settings WHERE key = $1', [KYC_KEY]);
+  return !(r.rows[0] && r.rows[0].value === '0');
+}
+
+module.exports = { KYC_KEY, isKycRequired, COOLDOWN_KEY, MAX_COOLDOWN_HOURS, parseCooldownHours, resetCooldown };

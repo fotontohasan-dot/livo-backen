@@ -47,7 +47,7 @@ const susp = (i) => {
   }
   return out;
 };
-const groups = ['sports', 'casino', 'payment', 'messaging', 'media'];
+const groups = ['sports', 'casino', 'payment', 'messaging'];
 const rows = groups.map((g) => {
   const items = rep.integrations.filter((i) => i.group === g);
   if (!items.length) return '';

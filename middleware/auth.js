@@ -266,6 +266,7 @@ const requireApprovedKyc = async (req, res, next) => {
     const status = r.rows[0] && r.rows[0].status;
 
     if (status === 'approved') return next();
+    if (!(await require('../services/withdrawPolicy').isKycRequired())) return next();
 
     const key = status === 'pending' ? 'auth_kyc_pending' : 'auth_kyc_required';
     if (req.path.includes('/api/')) {

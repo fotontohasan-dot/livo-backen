@@ -28,8 +28,6 @@ function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
 
   let currentUserId = null;
   let currentSupportStatus = null;
-  let selectedFile = null;
-  let selectedFileType = null;
   let seenByCurrentUser = false;
 
   // লাইভ সাপোর্টের status লেবেল/ব্যাজ রং।
@@ -380,61 +378,21 @@ function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
   }
 
   // File handling
-  const fileInput = document.getElementById('file-input');
-  const filePreview = document.getElementById('file-preview');
-  const previewName = document.getElementById('preview-name');
-
-  fileInput.addEventListener('change', () => {
-      const file = fileInput.files[0];
-      if (!file) return;
-      selectedFile = file;
-      selectedFileType = file.type.startsWith('video') ? 'video' : 'image';
-      filePreview.classList.remove('hidden');
-      previewName.textContent = file.name;
-  });
-
-  function clearFile() {
-      selectedFile = null;
-      selectedFileType = null;
-      fileInput.value = '';
-      filePreview.classList.add('hidden');
-  }
-
   // Send message
   async function sendMessage() {
       const text = document.getElementById('message-input').value.trim();
-      if (!text && !selectedFile) return;
+      if (!text) return;
       if (!currentUserId) return;
-
-      let fileUrl = null;
-      let fileType = null;
-
-      if (selectedFile) {
-          const formData = new FormData();
-          formData.append('file', selectedFile);
-          try {
-              const res = await fetch('/chat/upload', { method: 'POST', body: formData });
-              const data = await res.json();
-              fileUrl = data.url;
-              fileType = selectedFileType;
-          } catch (e) {
-              if (window.AdminUI) window.AdminUI.toast(T('ajs_upload_failed'), 'error');
-              return;
-          }
-      }
 
       socket.emit('send_message', {
           senderId: adminId,
           receiverId: currentUserId,
           message: text,
-          isAdmin: true,
-          fileUrl,
-          fileType
+          isAdmin: true
       });
 
-      appendMessage(text, true, new Date(), fileUrl, fileType);
+      appendMessage(text, true, new Date());
       document.getElementById('message-input').value = '';
-      clearFile();
       scrollToBottom();
   }
 
@@ -504,7 +462,6 @@ function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
         else if (action === 'back') showConversationList();
         else if (action === 'view-profile') viewUserProfile();
         else if (action === 'quick-ban') quickBanUser();
-        else if (action === 'clear-file') clearFile();
         else if (action === 'accept-live') acceptLiveAgent();
         else if (action === 'resolve-live') resolveLiveAgent();
       });

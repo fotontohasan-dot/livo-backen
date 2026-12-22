@@ -173,11 +173,12 @@ describe('অ্যাডমিন পপআপ রুট', () => {
     expect((await promoPopup.getSettings()).resetVersion).toBe(before + 1);
   });
 
-  test('ছবি আপলোড: ছবি নয় এমন ফাইল প্রত্যাখ্যান (400), ফাইল ছাড়া 400', async () => {
-    const noFile = await adminAgent.post('/admin/popups/upload').set('x-csrf-token', csrf);
-    expect(noFile.status).toBe(400);
-    const notImg = await adminAgent.post('/admin/popups/upload').set('x-csrf-token', csrf)
-      .attach('image', Buffer.from('<?php echo 1; ?> not an image at all'), { filename: 'x.png', contentType: 'image/png' });
-    expect(notImg.status).toBe(400);
+  test('ছবি আপলোড: পরিষ্কার বার্তাসহ 503, ক্র্যাশ নয়', async () => {
+    for (const buf of [null, Buffer.from('<?php echo 1; ?> not an image at all')]) {
+      const r = adminAgent.post('/admin/popups/upload').set('x-csrf-token', csrf);
+      const res = await (buf ? r.attach('image', buf, { filename: 'x.png', contentType: 'image/png' }) : r);
+      expect(res.status).toBe(503);
+      expect(res.body.code).toBe('UPLOADS_DISABLED');
+    }
   });
 });

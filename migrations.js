@@ -345,7 +345,7 @@ async function applyMigrations(pool) {
       );
     `);
 
-    // MEDIA_STORE=db: uploaded files kept in our own database (services/mediaStore.js)
+    // আগের আপলোড-করা ফাইলের টেবিল — অ্যাপ আর পড়ে বা লেখে না; পুরনো ডেটা যেন না হারায় তাই রাখা হয়েছে
     await pool.query(`
       CREATE TABLE IF NOT EXISTS media_files (
         key TEXT PRIMARY KEY,

@@ -305,23 +305,11 @@ async function issueTickets(orderId) {
   return created;
 }
 
-/**
- * QR তৈরি করে media store-তে তুলে CDN URL দেয়।
- * media store কনফিগার করা না থাকলে data-URL ফেরত যায় — টিকেট তখনো কাজ করে,
- * শুধু ছবিটা DB-তে ইনলাইন থাকে। ছবির জন্য পুরো ইস্যু আটকে থাকা অযৌক্তিক।
- */
+/** QR ছবি data-URL হিসেবে — টিকেটের কোড কোনো পাবলিক ফাইল বা ফাইলের নামে যায় না। */
 async function makeQrUrl(code) {
   const QRCode = require('qrcode');
   const verifyUrl = `${process.env.PUBLIC_APP_URL || ''}/tickets/verify/${code}`;
-  const dataUrl = await QRCode.toDataURL(verifyUrl, { margin: 1, width: 400 });
-
-  const mediaStore = require('./mediaStore');
-  try {
-    return (await mediaStore.uploadRemote(dataUrl, { folder: 'tickets', id: code })) || dataUrl;
-  } catch (e) {
-    console.error('[tickets] QR আপলোড ব্যর্থ:', e.message);
-    return dataUrl;
-  }
+  return QRCode.toDataURL(verifyUrl, { margin: 1, width: 400 });
 }
 
 // ==================== মেয়াদোত্তীর্ণ রিজার্ভেশন ====================

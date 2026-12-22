@@ -151,11 +151,8 @@
 
   <%# KYC ডেটা executable স্ক্রিপ্ট নয় — type="application/json" ব্লক, তাই CSP-র
      script-src এতে বাধা দেয় না এবং কোনো nonce লাগে না। %>
-  <script type="application/json" id="kycConfig"><%- jsonScriptSafe({ docAlt: t('admin_ui_kyc_document') }) %></script>
-  <%# শুধু মডালে দরকারি ফিল্ডগুলো পাঠানো হয়। আসল document_url (media store
-     ঠিকানা) ইচ্ছাকৃতভাবে বাদ — ওটা পেইজের HTML-এ থাকলে ব্রাউজার ইতিহাস,
-     রেফারার হেডার ও এক্সটেনশনে ছড়িয়ে পড়ত। ক্লায়েন্টের শুধু জানা দরকার
-     ডকুমেন্ট আছে কি না; দেখার সময় প্রমাণীকৃত প্রক্সি রুট ব্যবহার হয়। %>
+  <script type="application/json" id="kycConfig"><%- jsonScriptSafe({ birthLabel: t('kyc_birth_date') }) %></script>
+  <%# শুধু মডালে দরকারি ফিল্ডগুলো পাঠানো হয়। পেজটা kyc_view ছাড়া খোলে না, তাই নম্বর ও জন্মতারিখ শুধু তারাই দেখে। %>
   <script type="application/json" id="kycData"><%- jsonScriptSafe((kycList || []).map(k => ({
     id: k.id,
     full_name: k.full_name,
@@ -163,8 +160,8 @@
     phone: k.phone,
     document_type: k.document_type,
     document_number: k.document_number,
-    created_at: k.created_at,
-    has_document: !!k.document_url
+    date_of_birth: k.date_of_birth,
+    created_at: k.created_at
   }))) %></script>
   <script src="/js/admin-kyc.js"></script>
 <%- include('./partials/admin-layout', { part: 'close' }) %>

@@ -1,24 +1,12 @@
 // tests/security/kyc.test.js
 // ---------------------------------------------------------------------------
 // KYC নিরাপত্তা কভারেজ: submit করতে auth লাগে, ইনপুট ভ্যালিডেশন (নাম/ডকুমেন্ট নম্বর),
-// document_url শুধুমাত্র নিজস্ব media store থেকে আসতে হবে (SSRF/arbitrary-URL সুরক্ষা),
+// শুধু লেখা তথ্য (নাম, নম্বর, জন্মতারিখ) — কোনো document_url জমা হয় না,
 // একই সময়ে দুইটা pending রিকোয়েস্ট না, সাবমিট রেট-লিমিট, এবং approve/reject শুধু admin
 // অ্যাক্সেস করতে পারে ও kyc_requests + users.kyc_status দুটোই সঠিকভাবে আপডেট হয়।
 // ---------------------------------------------------------------------------
 const { pool } = require('../../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
-
-// document_url must be our own media path (/media/chat/...).
-const VALID_DOC_URL = '/media/chat/2026/nid-test.jpg';
-
-// Submitted documents must exist in the media store; seed the fixture file.
-beforeAll(async () => {
-  process.env.MEDIA_STORE = 'db';
-  await pool.query(
-    `INSERT INTO media_files (key, content_type, size_bytes, data) VALUES ($1,'image/jpeg',3,$2)
-     ON CONFLICT (key) DO NOTHING`,
-    ['chat/2026/nid-test.jpg', Buffer.from([0xff, 0xd8, 0xff])]);
-});
 
 async function registerUser() {
   const { agent, token } = await getCsrfAgent('/register');
@@ -62,7 +50,7 @@ async function submitKyc(agent, overrides = {}) {
       full_name: 'Rahim Uddin',
       document_type: 'nid',
       document_number: 'NID-123456',
-      document_url: VALID_DOC_URL,
+      date_of_birth: '1990-05-17',
       _csrf: csrf,
       ...overrides
     });
@@ -75,7 +63,7 @@ describe('KYC Security', () => {
       const res = await freshRequest()
         .post('/extra/kyc')
         .type('form')
-        .send({ full_name: 'Test', document_number: '123456', document_url: VALID_DOC_URL });
+        .send({ full_name: 'Test', document_number: '123456', date_of_birth: '1990-05-17' });
       expect([302, 401, 403]).toContain(res.status);
     });
 
@@ -94,7 +82,8 @@ describe('KYC Security', () => {
       const kycRes = await pool.query('SELECT * FROM kyc_requests WHERE user_id = $1', [userId]);
       expect(kycRes.rows.length).toBe(1);
       expect(kycRes.rows[0].status).toBe('pending');
-      expect(kycRes.rows[0].document_url).toBe(VALID_DOC_URL);
+      expect(kycRes.rows[0].document_url).toBeNull();
+      expect((await pool.query("SELECT to_char(date_of_birth,'YYYY-MM-DD') d FROM kyc_requests WHERE user_id = $1", [userId])).rows[0].d).toBe('1990-05-17');
 
       const userRes = await pool.query('SELECT kyc_status FROM users WHERE id = $1', [userId]);
       expect(userRes.rows[0].kyc_status).toBe('pending');
@@ -107,11 +96,31 @@ describe('KYC Security', () => {
       expect(kycRes.rows.length).toBe(0);
     });
 
-    test('document_url ছাড়া রিকোয়েস্ট তৈরি হয় না', async () => {
+    test.each([['ফাঁকা', ''], ['ভুল ফরম্যাট', '17/05/1990'], ['অসম্ভব তারিখ', '1990-02-31'], ['১৮-র কম', `${new Date().getUTCFullYear() - 10}-01-01`], ['ভবিষ্যৎ', '2999-01-01'], ['অতিপ্রাচীন', '1700-01-01']])(
+      'জন্মতারিখ %s হলে রিকোয়েস্ট তৈরি হয় না', async (_n, dob) => {
+        const { agent, userId } = await registerUser();
+        await submitKyc(agent, { date_of_birth: dob });
+        expect((await pool.query('SELECT 1 FROM kyc_requests WHERE user_id = $1', [userId])).rows.length).toBe(0);
+      });
+
+    test('অনুমোদিত ইউজার আবার জমা দিলে নতুন pending হয় না (উইথড্র আটকে যেত)', async () => {
       const { agent, userId } = await registerUser();
-      await submitKyc(agent, { document_url: '' });
-      const kycRes = await pool.query('SELECT * FROM kyc_requests WHERE user_id = $1', [userId]);
-      expect(kycRes.rows.length).toBe(0);
+      await submitKyc(agent);
+      await pool.query("UPDATE kyc_requests SET status='approved' WHERE user_id = $1", [userId]);
+      await submitKyc(agent, { document_number: 'NID-777' });
+      expect((await pool.query('SELECT status FROM kyc_requests WHERE user_id = $1', [userId])).rows).toEqual([{ status: 'approved' }]);
+    });
+
+    test('ফাইল আপলোড ঠিকানা: 503 ও পরিষ্কার বার্তা', async () => {
+      const { agent } = await registerUser();
+      const { extractCsrfToken } = require('../helpers/app');
+      const page = await agent.get('/extra/kyc');
+      expect(page.text).toContain('name="date_of_birth"');
+      expect(page.text).not.toContain('type="file"');
+      const res = await agent.post('/extra/kyc/upload').set('X-CSRF-Token', extractCsrfToken(page.text))
+        .attach('file', Buffer.alloc(100), { filename: 'nid.png', contentType: 'image/png' });
+      expect(res.status).toBe(503);
+      expect(res.body.code).toBe('UPLOADS_DISABLED');
     });
 
     test('নামে script/HTML ইনজেকশনের চেষ্টা প্রত্যাখ্যাত হয়', async () => {
@@ -131,7 +140,7 @@ describe('KYC Security', () => {
     });
   });
 
-  describe('document_url — শুধুমাত্র নিজস্ব media path (SSRF/arbitrary-URL সুরক্ষা)', () => {
+  describe('document_url — পাঠালেও উপেক্ষিত, কখনো জমা হয় না (SSRF/arbitrary-URL সুরক্ষা)', () => {
     const badUrls = [
       'http://example.com/nid.jpg',
       'https://evil.com/nid.jpg',
@@ -143,11 +152,12 @@ describe('KYC Security', () => {
       '//evil.com/media/chat/2026/nid.jpg'
     ];
 
-    test.each(badUrls)('অস্বীকৃত হয়: %s', async (badUrl) => {
+    test.each(badUrls)('জমা হয় না: %s', async (badUrl) => {
       const { agent, userId } = await registerUser();
       await submitKyc(agent, { document_url: badUrl });
-      const kycRes = await pool.query('SELECT * FROM kyc_requests WHERE user_id = $1', [userId]);
-      expect(kycRes.rows.length).toBe(0);
+      const kycRes = await pool.query('SELECT document_url FROM kyc_requests WHERE user_id = $1', [userId]);
+      // একটা URL ('file:///etc/passwd') অ্যাপে পৌঁছানোর আগেই রিকোয়েস্ট-ফিল্টারে আটকায়, তাই সেখানে সারিই হয় না
+      expect(kycRes.rows).toEqual(badUrl.startsWith('file:') ? [] : [{ document_url: null }]);
     });
   });
 

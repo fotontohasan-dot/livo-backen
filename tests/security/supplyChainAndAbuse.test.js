@@ -80,13 +80,10 @@ describe('Secrets, CI/CD, dependencies and resource abuse (PHASE 10-13)', () => 
     });
 
     test('Storage/email secret কখনো view-তে পাঠানো হয় না', () => {
-      // storage secrets live only in services/mediaStore.js (R2 signing)
-      const chat = read('routes', 'chat.js');
-      const store = read('services', 'mediaStore.js');
-      expect(store).toMatch(/R2_SECRET_ACCESS_KEY/);
-      for (const src of [chat, store, read('routes', 'media.js')]) {
-        expect(src).not.toMatch(/res\.(json|render|send)\([^)]*(R2_SECRET_ACCESS_KEY|secretAccessKey)/);
-      }
+      const src = [read('routes', 'chat.js'), read('routes', 'media.js'), read('routes', 'admin.js')].join('\n');
+      expect(src).not.toMatch(/res\.(json|render|send)\([^)]*(_SECRET|_PASS\b|secretAccessKey)/);
+      // ফাইল-স্টোরেজের কোনো credential-ই আর কোডে নেই
+      expect(src).not.toMatch(/R2_|MEDIA_STORE/);
     });
   });
 

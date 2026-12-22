@@ -5,8 +5,6 @@ Object.assign(process.env, {
   TELEGRAM_ADMIN_CHAT_ID: '111'
 });
 
-process.env.MEDIA_STORE = 'db';
-
 const { app, getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
 const { pool } = require('../../db');
 const telegramConfig = require('../../services/telegramConfig');
@@ -53,18 +51,13 @@ const reports = async (id) => (await pool.query(
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), Buffer.alloc(32)]);
 const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypmp42'), Buffer.alloc(32)]);
 
-// multipart রিপোর্ট জমা: fields + প্রমাণ-ফাইল (ডিফল্ট: ১টি স্ক্রিনশট + ১টি ভিডিও)
-function postReport(u, fields, files = [
-  { buf: PNG, name: 'shot.png', type: 'image/png' },
-  { buf: MP4, name: 'clip.mp4', type: 'video/mp4' }
-]) {
+// multipart রিপোর্ট জমা (ফাইল ছাড়া; files দিলে ফাইলসহ)
+function postReport(u, fields, files = []) {
   const req = u.agent.post('/chat/report').set('X-CSRF-Token', u.csrf).set('Accept', 'application/json');
   Object.entries(fields).forEach(([k, v]) => req.field(k, v));
   files.forEach((f) => req.attach('proofs', f.buf, { filename: f.name, contentType: f.type }));
   return req;
 }
-const proofRows = async (reportId) => (await pool.query(
-  'SELECT * FROM support_report_files WHERE report_id=$1 ORDER BY id', [reportId])).rows;
 
 const DEPOSIT = {
   category: 'deposit', senderNumber: '01711-000000', receiverNumber: '০১৮১২০০০০০০',
@@ -135,14 +128,8 @@ describe('ফর্ম জমা', () => {
     expect(chat.message).toContain(`#R${row.id}`);
     expect(await status(u.id)).toBe('waiting');
 
-    // প্রমাণ-ফাইল ডেটাবেজে সংরক্ষিত — এজেন্ট রিপোর্টের সাথে দেখতে পায়
-    const proofs = await proofRows(row.id);
-    expect(proofs.map((p) => p.file_type).sort()).toEqual(['image', 'video']);
-    expect(proofs.every((p) => p.file_url.startsWith('/media/support-reports/'))).toBe(true);
-    expect(chat.message).toContain('🖼 1');
-
     const text = await telegramText();
-    expect(text).toContain('/media/support-reports/');
+    expect(text).not.toContain('/media/');
     expect(text.split('\n')[0]).toBe(`🎫 SUPPORT #U${u.id} #M${chat.id}`);
     expect(text).toContain('জমার সমস্যা');
     expect(text).toContain('প্রেরকের নম্বর: <code>01711000000</code>');
@@ -176,47 +163,17 @@ describe('ফর্ম জমা', () => {
     expect(anon.status).not.toBe(200);
   });
 
-  test('প্রমাণ বাধ্যতামূলক: স্ক্রিনশট বা ভিডিও না থাকলে 400, কিছু জমা/আপলোড হয় না', async () => {
+  test('ছবি/ভিডিও সাথে পাঠালে পরিষ্কার বার্তা (503), কিছু জমা হয় না; JSON-এও লেখা রিপোর্ট চলে', async () => {
     const u = await newUser();
-    const none = await postReport(u, DEPOSIT, []);
-    expect(none.status).toBe(400);
-    expect(none.body.field).toBe('proofs');
-    const onlyShot = await postReport(u, DEPOSIT, [{ buf: PNG, name: 'shot.png', type: 'image/png' }]);
-    expect(onlyShot.status).toBe(400);
-    expect(onlyShot.body.error).toMatch(/ভিডিও/);
-    const onlyVideo = await postReport(u, DEPOSIT, [{ buf: MP4, name: 'clip.mp4', type: 'video/mp4' }]);
-    expect(onlyVideo.status).toBe(400);
-    expect(onlyVideo.body.error).toMatch(/স্ক্রিনশট/);
+    for (const files of [[{ buf: PNG, name: 'shot.png', type: 'image/png' }], [{ buf: MP4, name: 'clip.mp4', type: 'video/mp4' }]]) {
+      const res = await postReport(u, DEPOSIT, files);
+      expect(res.status).toBe(503);
+      expect(res.body.code).toBe('UPLOADS_DISABLED');
+    }
     expect(await reports(u.id)).toHaveLength(0);
-  });
-
-  test('ফাইলের আসল কনটেন্ট না মিললে (নকল extension) 400', async () => {
-    const u = await newUser();
-    const fake = await postReport(u, DEPOSIT, [
-      { buf: Buffer.from('<?php echo 1; ?> padding padding'), name: 'shot.png', type: 'image/png' },
-      { buf: MP4, name: 'clip.mp4', type: 'video/mp4' }
-    ]);
-    expect(fake.status).toBe(400);
-    expect(await reports(u.id)).toHaveLength(0);
-  });
-
-  test('৪টির বেশি ফাইল 400', async () => {
-    const u = await newUser();
-    const many = await postReport(u, DEPOSIT, Array.from({ length: 5 }, (_, i) =>
-      ({ buf: PNG, name: `s${i}.png`, type: 'image/png' })));
-    expect(many.status).toBe(400);
-    expect(await reports(u.id)).toHaveLength(0);
-  });
-
-  test('ডুপ্লিকেট জমায় এতিম আপলোড media store থেকে মোছা হয়', async () => {
-    const u = await newUser();
-    expect((await postReport(u, DEPOSIT)).body.duplicate).toBe(false);
-    const count = async () => Number((await pool.query(
-      "SELECT COUNT(*)::int c FROM media_files WHERE key LIKE 'support-reports/%'")).rows[0].c);
-    const before = await count();
-    expect((await postReport(u, DEPOSIT)).body.duplicate).toBe(true);
-    await new Promise((r) => setTimeout(r, 300));
-    expect(await count()).toBe(before);
+    expect(u.page.text).not.toContain('type="file"');
+    expect((await u.post('/chat/report', DEPOSIT)).body.duplicate).toBe(false);
+    expect(await reports(u.id)).toHaveLength(1);
   });
 
   test('connected কথোপকথন waiting-এ ফেরত যায় না', async () => {
@@ -243,34 +200,17 @@ describe('মেনু থেকে লাইভ এজেন্ট', () => {
     expect(sent).toHaveLength(0);
   });
 
-  test('মেনু থেকে নতুন চ্যাট শুরু হলে আগের কথোপকথন ও তার ফাইল মুছে যায়; KYC-র ফাইল থাকে', async () => {
-    const media = require('../../services/mediaStore');
-    const removed = [];
-    const spy = jest.spyOn(media, 'removeKey').mockImplementation(async (k) => { removed.push(k); });
-    try {
-      const u = await newUser();
-      const admin = (await pool.query("SELECT id FROM users WHERE role = 'admin' LIMIT 1")).rows[0];
-      await pool.query(
-        `INSERT INTO chat_messages (sender_id, receiver_id, message, is_admin, file_url, file_type, created_at)
-         VALUES ($1, NULL, 'old question', false, '/media/chat/2026/0b6c2a3e-0000-4000-8000-000000000001.png', 'image', NOW() - interval '1 hour'),
-                ($1, NULL, 'kyc photo', false, '/media/chat/2026/0b6c2a3e-0000-4000-8000-000000000002.png', 'image', NOW() - interval '1 hour'),
-                ($2, $1, 'old answer', true, NULL, NULL, NOW() - interval '50 minutes')`,
-        [u.id, admin ? admin.id : u.id]
-      );
-      await pool.query(
-        `INSERT INTO kyc_requests (user_id, full_name, document_type, document_url, status)
-         VALUES ($1, 'Test', 'nid', '/media/chat/2026/0b6c2a3e-0000-4000-8000-000000000002.png', 'pending')`, [u.id]);
-
-      const res = await u.post('/chat/live-agent', { category: 'bonus' });
-      expect(res.status).toBe(200);
-      const left = (await pool.query('SELECT message FROM chat_messages WHERE sender_id = $1 OR receiver_id = $1', [u.id])).rows.map((r) => r.message);
-      expect(left).toHaveLength(1);
-      expect(left[0]).toContain('📌');
-      await new Promise((r) => setTimeout(r, 50));
-      expect(removed).toEqual(['chat/2026/0b6c2a3e-0000-4000-8000-000000000001.png']);
-    } finally {
-      spy.mockRestore();
-    }
+  test('মেনু থেকে নতুন চ্যাট শুরু হলে আগের কথোপকথন মুছে যায়', async () => {
+    const u = await newUser();
+    await pool.query(
+      `INSERT INTO chat_messages (sender_id, receiver_id, message, is_admin, file_url, file_type, created_at)
+       VALUES ($1, NULL, 'old question', false, '/media/chat/2026/0b6c2a3e-0000-4000-8000-000000000001.png', 'image', NOW() - interval '1 hour'),
+              ($1, $1, 'old answer', true, NULL, NULL, NOW() - interval '50 minutes')`, [u.id]);
+    const res = await u.post('/chat/live-agent', { category: 'bonus' });
+    expect(res.status).toBe(200);
+    const left = (await pool.query('SELECT message FROM chat_messages WHERE sender_id = $1 OR receiver_id = $1', [u.id])).rows.map((r) => r.message);
+    expect(left).toHaveLength(1);
+    expect(left[0]).toContain('📌');
   });
 
   test('অজানা ক্যাটাগরি 400', async () => {

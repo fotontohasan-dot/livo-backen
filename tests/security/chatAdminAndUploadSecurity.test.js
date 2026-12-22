@@ -181,7 +181,7 @@ describe('Chat admin authorization & upload security (PHASE 6/7)', () => {
   });
 
   describe('KYC document handling (PHASE 7)', () => {
-    test('KYC document_url শুধু নিজস্ব media path গ্রহণ করে', async () => {
+    test('KYC ফর্মে পাঠানো document_url কখনো জমা হয় না', async () => {
       const user = await makeUser('user');
       const bad = [
         'http://example.com/media/chat/a.png',
@@ -191,14 +191,12 @@ describe('Chat admin authorization & upload security (PHASE 6/7)', () => {
       ];
       for (const url of bad) {
         const res = await user.agent.post('/extra/kyc').set('X-CSRF-Token', user.token).type('form')
-          .send({ full_name: 'Test User', document_number: '1234567890', document_url: url, _csrf: user.token });
+          .send({ full_name: 'Test User', document_number: '1234567890', date_of_birth: '1990-01-01', document_url: url, _csrf: user.token });
         expect(res.headers.location).toBe('/extra/kyc');
       }
 
-      const pending = await pool.query(
-        `SELECT COUNT(*)::int c FROM kyc_requests WHERE user_id = $1`, [user.userId]
-      );
-      expect(pending.rows[0].c).toBe(0);
+      const rows = await pool.query('SELECT document_url FROM kyc_requests WHERE user_id = $1', [user.userId]);
+      expect(rows.rows).toEqual([{ document_url: null }]);
     });
   });
 });

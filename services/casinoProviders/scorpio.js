@@ -36,21 +36,6 @@ async function withRetry(fn) {
   }
 }
 
-/**
- * Studio logo for the lobby's provider row. Copied to our media store (media store / own store),
- * because the page's CSP only shows images from there. Not available → null (the row shows the name).
- */
-async function storeLogo(p, o = {}) {
-  if (!p.logo || o.skipLogos) return null;
-  try {
-    const url = await require('../mediaStore').uploadRemote(String(p.logo), { folder: 'providers', id: `scorpio-${p.providerId}` });
-    return url || null;
-  } catch (e) {
-    console.warn(JSON.stringify({ svc: 'scorpio', warn: 'logo_upload_failed', provider: p.providerName, error: e.message }));
-    return null;
-  }
-}
-
 // ---- গেমের ছবি ----
 // বেশিরভাগ স্টুডিও ছবি দেয় gameImage-এ। কোনো স্টুডিও (যেমন EGT Digital) অন্য নামের ঘরে দিলে সেটাও পড়া হয়।
 const IMAGE_KEYS = ['gameImage', 'gameIcon', 'image', 'imageUrl', 'image_url', 'icon', 'iconUrl', 'img', 'imgUrl',
@@ -146,7 +131,6 @@ async function catalogue(o = {}) {
   const items = [];
   for (const p of providers) {
     const games = await withRetry(() => api.gameList(p.providerId, { ...o, c }));
-    const providerLogo = await storeLogo(p, o);
     for (const g of games) {
       if (!g || g.gameID === undefined || g.gameID === null || !g.gameName) continue;
       items.push({
@@ -156,7 +140,7 @@ async function catalogue(o = {}) {
         subCategory: p.providerName ? String(p.providerName) : null,
         thumbnailUrl: pickImage(g),
         isActive: g.inMaintenance !== true,
-        raw: { providerId: p.providerId, providerName: p.providerName, providerLogo, gameID: g.gameID, gameType: g.gameType }
+        raw: { providerId: p.providerId, providerName: p.providerName, providerLogo: null, gameID: g.gameID, gameType: g.gameType }
       });
     }
   }
