@@ -162,7 +162,7 @@ describe('ক্লায়েন্ট JS মিনিফাই + অবফা
     expect([ctx.A, ctx.B]).toEqual(['a', 'b']);
   });
 
-  test('ভুল সিনট্যাক্সের ফাইল বাদ পড়ে (তখন আসল কপি সার্ভ হয়), বিল্ড ভাঙে না', async () => {
+  test('ভুল সিনট্যাক্সের ফাইল কোনো কোড দেয় না (বিল্ড থামে: clientJsGate.test.js)', async () => {
     const r = await transformSource('function (', 'broken.js');
     expect(r.mode).toBe('skipped');
     expect(r.code).toBeNull();
@@ -192,6 +192,9 @@ describe('ক্লায়েন্ট JS মিনিফাই + অবফা
     const publicIdx = src.indexOf("express.static(path.join(__dirname, 'public')");
     expect(builtIdx).toBeGreaterThan(-1);
     expect(builtIdx).toBeLessThan(publicIdx); // বিল্ড করা কপি আগে
+    const guardIdx = src.indexOf('app.use(rawJsGuard)');
+    expect(guardIdx).toBeGreaterThan(builtIdx);
+    expect(guardIdx).toBeLessThan(publicIdx); // সোর্সে ফেরত যাওয়া নেই
     const dockerfile = fs.readFileSync(path.join(ROOT, 'Dockerfile'), 'utf8');
     expect(dockerfile).toMatch(/RUN node scripts\/buildClientJs\.js/);
     expect(fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8')).toMatch(/^build$/m);
