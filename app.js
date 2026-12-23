@@ -53,6 +53,7 @@ app.set('trust proxy', require('./utils/trustProxy').resolveTrustProxyHops(proce
 // .env/.git/সোর্স ফাইল/wp-admin/*.php/পাথ-ট্র্যাভার্সাল ইত্যাদি প্রোব সাথে সাথে 404;
 // বারবার প্রোব করা IP সাময়িক ব্লক। trust proxy-র পরে, যাতে req.ip আসল ক্লায়েন্ট IP হয়;
 // সব রুট ও static-এর আগে, যাতে প্রোব কোনো রুট পর্যন্ত পৌঁছায়ই না।
+app.use(require('./middleware/edgeGuard').httpsRedirect, require('./middleware/edgeGuard').originGuard);
 app.use(require('./middleware/edgeFirewall').createEdgeFirewall());
 // ঐচ্ছিক অ্যাডমিন IP allow-list (ADMIN_ALLOWED_IPS) — সেট না থাকলে কিছুই করে না
 app.use(require('./middleware/adminIpAllowlist').createAdminIpAllowlist());

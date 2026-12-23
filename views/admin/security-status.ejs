@@ -69,7 +69,7 @@ const when = (d) => new Date(d).toLocaleString(locals.lang === 'en' ? 'en-GB' : 
     <h3 class="font-semibold u-text-1 mb-3"><%= t('asec_admins') %></h3>
     <table class="ui-table"><tbody>
       <% row('admins-total', t('asec_admins_total'), s.admins.total, 'neutral') %>
-      <% row('admins-legacy', t('asec_admins_legacy'), s.admins.legacy, s.admins.legacy > 1 ? 'warning' : 'success') %>
+      <% row('admins-legacy', t('asec_admins_legacy'), s.admins.legacy, s.admins.legacy > 0 ? 'warning' : 'success') %>
       <% row('admins-no-2fa', t('asec_admins_no2fa'), s.admins.without_2fa, s.admins.without_2fa > 0 ? 'danger' : 'success') %>
     </tbody></table>
   </div>

@@ -10,6 +10,8 @@ const { assessMatchFreshness, annotateStale } = require('../services/dataFreshne
 const autoSuspend = require('../services/autoSuspend');
 const { isAuth } = require('../middleware/auth');
 const { requireFeature } = require('../middleware/featureGate');
+const { createLimiter } = require('../middleware/rateLimitFactory');
+const { userOrIpKey } = require('../middleware/rateLimitPolicy');
 // পুরো রাউটারে `sports` গেট — ম্যাচ ব্রাউজিং স্পোর্টস সেকশনেরই অংশ।
 // বেটিং আলাদাভাবে `sports_betting` দিয়ে গেটেড (নিচে POST /:id/bet), যাতে
 // "ম্যাচ দেখা যাবে কিন্তু বাজি ধরা যাবে না" অবস্থাটাও সম্ভব হয়।
@@ -433,7 +435,14 @@ router.get('/:id/markets', async (req, res) => {
   }
 });
 
-router.post('/:id/bet', isAuth, requireFeature('sports_betting'), async (req, res) => {
+// প্রতি ইউজারে মিনিটে ৬০টা বাজির অনুরোধ — হাতে খেলার চেয়ে অনেক বেশি, স্ক্রিপ্টের চেয়ে কম
+const betLimiter = createLimiter('match-bet', {
+  windowMs: 60 * 1000,
+  max: 60,
+  keyGenerator: userOrIpKey,
+  message: (req) => req.t('common_rate_limited')
+});
+router.post('/:id/bet', isAuth, betLimiter, requireFeature('sports_betting'), async (req, res) => {
   const userId = req.session.user.id;
   const matchId = Number(req.params.id);
   if (!Number.isSafeInteger(matchId) || matchId <= 0) {

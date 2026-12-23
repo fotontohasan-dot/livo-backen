@@ -3,6 +3,7 @@ const { pool } = require('../db');
 const { notifySupportMessage } = require('./telegramNotifications');
 const cache = require('./cache');
 const { isAllowedOrigin, isSameHost } = require('../utils/allowedOrigins');
+const { originVerified } = require('../middleware/edgeGuard');
 
 // ===== চ্যাট মেসেজ রেট-লিমিট =====
 // HTTP রুটগুলো সবই কোনো না কোনো rate limiter-এর পেছনে, কিন্তু Socket.IO ইভেন্ট একটা আলাদা চ্যানেল
@@ -262,7 +263,7 @@ const initSocket = (server, sessionMiddleware) => {
     // CORS হেডার WebSocket handshake আটকায় না, তাই Origin এখানেই যাচাই হয়: অনুমোদিত তালিকা বা এই সাইট নিজে।
     allowRequest(req, callback) {
       const { origin, host } = req.headers;
-      callback(null, isAllowedOrigin(origin, { allowMissing: true }) || isSameHost(origin, host));
+      callback(null, originVerified(req.headers) && (isAllowedOrigin(origin, { allowMissing: true }) || isSameHost(origin, host)));
     },
     cors: {
       origin(origin, callback) {

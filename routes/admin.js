@@ -4602,6 +4602,7 @@ router.post('/user-roles/:userId/assign', rbac.requirePermission('roles_manage')
     await rbac.assignUserRole(req.params.userId, requestedRoleKey);
     await logAdminAction(req.session.user.id, req.session.user.username, 'ROLE_CHANGED',
       `"${userRes.rows[0].username}"-কে Role দেওয়া হয়েছে: ${requestedRoleKey}`, req.ip);
+    alertSecurityEvent(req, { icon: '👑', title: 'অ্যাডমিনের ভূমিকা বদলেছে', fields: [['ইউজার', userRes.rows[0].username], ['ভূমিকা', requestedRoleKey]] });
     req.flash('success', req.t('admin_user_role_updated'));
     res.redirect('/admin/user-roles');
   } catch (err) {

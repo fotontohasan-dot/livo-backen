@@ -182,6 +182,8 @@ IF NOT EXISTS`), কিছু ড্রপ করে না — তাই পু
 
 ## ১২. কিছু ভেঙে গেলে কোথায় দেখব
 
+হ্যাক সন্দেহ হলে: `docs/INCIDENT_PLAN.md`। ডাটাবেসের সীমিত ইউজার: `scripts/sql/app_role.sql`।
+
 | উপসর্গ | প্রথমে দেখো |
 |---|---|
 | অ্যাপ উঠছে না | `docker compose -f docker-compose.yml logs app` |

@@ -5043,7 +5043,7 @@
   "asec_no": "No",
   "asec_admins": "Admins",
   "asec_admins_total": "Active admin accounts",
-  "asec_admins_legacy": "Admins without a role (full access)",
+  "asec_admins_legacy": "Admins without a role (no access)",
   "asec_admins_no2fa": "Admins without 2FA",
   "asec_backup": "Backup",
   "asec_backup_last": "Last database backup",

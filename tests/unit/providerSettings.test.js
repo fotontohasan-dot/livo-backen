@@ -106,7 +106,7 @@ describe('encryption key change', () => {
 
     await ps.saveFromForm({ [`f__${KEY}`]: '', f__DB_ESPORTS_CURRENCY: 'CNY' }, 1);
     only({ SETTINGS_ENCRYPTION_KEY: 'dedicated-key-value' });
-    expect(secretBox.open(table.get(KEY).value)).toEqual({ value: 'my-provider-secret', current: true });
+    expect(secretBox.open(table.get(KEY).value)).toEqual({ value: 'my-provider-secret', current: true, keyName: 'SETTINGS_ENCRYPTION_KEY' });
   });
 
   test('no key opens it: status asks to re-enter, a save leaves it alone, typing it again repairs it', async () => {

@@ -5043,7 +5043,7 @@
   "asec_no": "না",
   "asec_admins": "অ্যাডমিন",
   "asec_admins_total": "সক্রিয় অ্যাডমিন অ্যাকাউন্ট",
-  "asec_admins_legacy": "রোল ছাড়া অ্যাডমিন (পূর্ণ ক্ষমতা)",
+  "asec_admins_legacy": "রোল ছাড়া অ্যাডমিন (কোনো ক্ষমতা নেই)",
   "asec_admins_no2fa": "2FA ছাড়া অ্যাডমিন",
   "asec_backup": "ব্যাকআপ",
   "asec_backup_last": "শেষ ডাটাবেস ব্যাকআপ",
