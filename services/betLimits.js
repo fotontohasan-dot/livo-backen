@@ -1,6 +1,5 @@
 // services/betLimits.js
 // max_daily_bets: একজন ইউজার ব্যবসায়িক দিনে মোট কত বাজি (একক + অ্যাকুমুলেটর) ধরতে পারে। ০ বা ফাঁকা = সীমা নেই।
-const { getSetting } = require('./settings');
 const businessTime = require('../utils/businessTime');
 const { parseNumber, SETTING_RULES } = require('../utils/numberRules');
 
@@ -9,7 +8,9 @@ const { parseNumber, SETTING_RULES } = require('../utils/numberRules');
  * @returns {Promise<number|null>} সীমা পূর্ণ হলে সীমার মান, নইলে null
  */
 async function dailyBetLimitHit(client, userId) {
-  const max = parseNumber(await getSetting('max_daily_bets'), SETTING_RULES.max_daily_bets);
+  // একই client-এ পড়া: ট্রানজেকশনের ভেতর থেকে পুলের দ্বিতীয় কানেকশন চাওয়া হয় না
+  const s = await client.query("SELECT value FROM site_settings WHERE key = 'max_daily_bets'");
+  const max = parseNumber(s.rows[0] && s.rows[0].value, SETTING_RULES.max_daily_bets);
   if (!max) return null;
   await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
   const r = await client.query(

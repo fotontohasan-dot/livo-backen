@@ -122,6 +122,15 @@ describe('কমিশন', () => {
     expect(await ledger(u.id, 'deposit_fee')).toEqual([]);
     expect(Number((await reqs(u.id, 'withdraw'))[0].fee_amount)).toBe(0);
   });
+  test('একসাথে ২০টা অনুমোদন, সেটিং ক্যাশ ফাঁকা: একটাই সফল, কোনোটা কানেকশনের অপেক্ষায় আটকায় না', async () => {
+    const u = await user(0);
+    const id = await makeDeposit(u.id, 500);
+    await invalidateSettingsCache();
+    const out = await Promise.all(Array.from({ length: 20 }, () => payment.approvePaymentRequestById(id)));
+    expect(out.filter((r) => r.success)).toHaveLength(1);
+    expect(out.filter((r) => r.reason === 'not_found_or_processed')).toHaveLength(19);
+    expect(await coins(u.id)).toBe(500);
+  });
   test('ডিপোজিট: ব্যালেন্সে কমিশন বাদ, আলাদা লেজার; রিভার্সে শুধু জমা হওয়া অংশ ফেরত যায়', async () => {
     await set({ deposit_commission_percent: '2.5' });
     const u = await user(0);

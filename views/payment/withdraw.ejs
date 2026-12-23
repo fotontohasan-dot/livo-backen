@@ -263,7 +263,7 @@
 
     <div class="field-group">
       <label><%= t.wd2_amount_label %></label>
-      <input type="number" name="amount" placeholder="<%= t.wd2_amount_placeholder %>" min="<%= minWithdraw %>" required>
+      <input type="number" name="amount" placeholder="<%= t.wd2_amount_placeholder %>" min="<%= minWithdraw %>" max="<%= Math.max(50000, minWithdraw) %>" required>
       <p class="pin-note"><%= t('payment_min_withdraw').replace('{value}', minWithdraw) %><% if (feePct > 0) { %> · <%= t('payment_fee_note_withdraw').replace('{value}', feePct) %><% } %></p>
     </div>
 

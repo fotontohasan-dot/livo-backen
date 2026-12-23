@@ -180,13 +180,13 @@
       <div class="dep-section rt1-6">
         <div class="dep-label"><%= t.dp_amount_label %></div>
         <div class="amount-grid" id="amountGrid">
-          <% [100,200,300,500,1000,3000,5000,10000,20000,30000,50000].filter(function(a){ return a >= minDeposit && a <= maxDeposit; }).forEach(function(amt){ %>
+          <% [100,200,300,500,1000,3000,5000,10000,20000,30000,50000].filter(function(a){ return a >= minDeposit; }).forEach(function(amt){ %>
             <div class="amount-btn <%= amt === 200 ? 'selected' : '' %>" data-amt="<%= amt %>"><%= amt.toLocaleString('en-US') %></div>
           <% }) %>
         </div>
         <div class="amount-input-wrap">
           <span>৳</span>
-          <input type="number" name="amount" id="amountInput" class="amount-input" value="<%= Math.min(Math.max(200, minDeposit), maxDeposit) %>" min="<%= minDeposit %>" max="<%= maxDeposit %>" placeholder="<%= Number(minDeposit).toLocaleString('en-US') %> - <%= Number(maxDeposit).toLocaleString('en-US') %>" required>
+          <input type="number" name="amount" id="amountInput" class="amount-input" value="<%= Math.max(200, minDeposit) %>" min="<%= minDeposit %>" max="<%= Math.max(50000, minDeposit) %>" placeholder="<%= Number(minDeposit).toLocaleString('en-US') %> - <%= Math.max(50000, minDeposit).toLocaleString('en-US') %>" required>
         </div>
         <% if (feePct > 0) { %><p class="rt1-8"><%= t('payment_fee_note_deposit').replace('{value}', feePct) %></p><% } %>
       </div>

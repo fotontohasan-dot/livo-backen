@@ -130,8 +130,7 @@ router.get('/deposit', isAuth, requireFeature('deposit'), async (req, res) => {
     loadError,
     bonusPct,
     minDeposit: await depositRules.getMinDeposit(),
-    maxDeposit: await depositRules.getMaxDeposit(),
-    feePct: await feePercent('deposit')
+    feePct: await feePercent('deposit', pool)
   });
 });
 
@@ -541,7 +540,7 @@ router.get('/withdraw', isAuth, requireFeature('withdrawal'), attachWithdrawalWi
       passwordUnusable,
       withdrawLock,
       minWithdraw: await depositRules.getMinWithdraw(),
-      feePct: await feePercent('withdraw')
+      feePct: await feePercent('withdraw', pool)
     });
   } catch (err) {
     // আগে নীরবে '/'-এ ফেলে দেওয়া হতো, কোনো বার্তা ছাড়া — ইউজারের কাছে
@@ -693,7 +692,7 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
     }
 
     // কমিশন মোট টাকার ভেতর থেকে: ব্যালেন্স থেকে পুরো amount কাটে, ইউজারকে পাঠাতে হয় amount − fee_amount
-    const fee = feeOf(amount, await feePercent('withdraw'));
+    const fee = feeOf(amount, await feePercent('withdraw', client));
     const created = await client.query(
       `INSERT INTO payment_requests (user_id, type, method, amount, account_number, status, fee_amount) VALUES ($1, 'withdraw', $2, $3, $4, 'pending', $5) RETURNING id`,
       [userId, method, amount, account_number, fee]
@@ -993,7 +992,7 @@ async function creditApprovedDeposit(client, request) {
     await client.query('UPDATE users SET total_deposited = COALESCE(total_deposited,0) + $1 WHERE id=$2', [request.amount, request.user_id]);
 
     // কমিশন (সেটিং; ডিফল্ট ০): আলাদা লেজার সারিতে, একই ট্রানজেকশনে
-    fee = feeOf(request.amount, await feePercent('deposit'));
+    fee = feeOf(request.amount, await feePercent('deposit', client));
     if (fee > 0) {
       await client.query('UPDATE users SET coins = coins - $1 WHERE id=$2', [fee, request.user_id]);
       await client.query(
