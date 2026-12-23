@@ -12,10 +12,10 @@ async function run({ env = process.env, args = process.argv.slice(2), log = cons
   if (!args.includes('--yes')) { log.error('❌ নিশ্চিত করতে শেষে --yes লিখুন'); return 1; }
   if (!/^[^\s@]+@[^\s@]+$/.test(email) || !password) { log.error('❌ NEW_ADMIN_EMAIL ও NEW_ADMIN_PASSWORD ঠিকভাবে সেট করা নেই'); return 1; }
 
-  const bcrypt = require('bcryptjs');
+  const passwordHash = require('../services/passwordHash');
   const { pool } = require('../db');
   const { withTransaction } = require('../utils/withTransaction');
-  const { validateForAccount, ACCOUNT_COLUMNS, BCRYPT_COST } = require('../utils/passwordPolicy');
+  const { validateForAccount, ACCOUNT_COLUMNS } = require('../utils/passwordPolicy');
   const { logEvent } = require('../services/auditLog');
   const audit = { actorType: 'system', actorUsername: 'ADMIN_RECOVERY', category: 'auth', riskLevel: 'critical' };
 
@@ -24,7 +24,7 @@ async function run({ env = process.env, args = process.argv.slice(2), log = cons
   const policy = validateForAccount(password, { ...(found || { email }), role: 'admin' });
   if (!policy.valid) { log.error('❌ NEW_ADMIN_PASSWORD চলবে না:', require('../locales/bn.json')[policy.reason]); return 1; }
 
-  const hash = await bcrypt.hash(password, BCRYPT_COST);
+  const hash = await passwordHash.hash(password);
   try {
     const user = await withTransaction(async (client) => {
       if (found) {

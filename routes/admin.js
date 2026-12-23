@@ -108,11 +108,7 @@ const { loadSettings, invalidateSettingsCache } = require('../services/settings'
 const { creditApprovedDeposit } = require('./payment');
 const { afterDepositCommit: referralAfterDepositCommit } = require('../services/referralRewards');
 const { emitToUser, emitMyBetsChanged, broadcastToAllUsers } = require('../services/notify');
-const bcrypt = require('bcryptjs');
-// routes/auth.js-এর মতোই — অস্তিত্বহীন অ্যাডমিন username/email-এ bcrypt.compare() না চালালে
-// টাইমিং দিয়ে বৈধ অ্যাডমিন অ্যাকাউন্ট এনিউমারেট করা যায়, তাই ডামি হ্যাশের বিপরীতে তুলনা।
-const { BCRYPT_COST } = require('../utils/passwordPolicy');
-const DUMMY_BCRYPT_HASH = bcrypt.hashSync('dummy-password-for-constant-time-compare', BCRYPT_COST);
+const passwordHash = require('../services/passwordHash');
 const { getDemoStats } = require('../services/socket');
 const {
   generateTotpSetup,
@@ -269,11 +265,13 @@ router.post('/login', adminLoginLimiter, async (req, res) => {
   try {
     const account = await findAccount(username, { columns: '*' });
     const admin = account && account.role === 'admin' ? account : null;
-    let isMatch = await bcrypt.compare(password, admin ? admin.password : DUMMY_BCRYPT_HASH);
+    let matched = password;
+    let isMatch = await passwordHash.verifyLogin(password, admin && admin.password);
     // রিকভারি রুট NEW_ADMIN_PASSWORD trim করে হ্যাশ করে; তাই ফোনে অটোমেটিক যোগ হওয়া
     // শুরু/শেষের স্পেসের কারণে বৈধ পাসওয়ার্ড ফেরত না যায় — সেই ক্ষেত্রে trim করা রূপটাও মেলানো হয়।
     if (admin && !isMatch && password !== password.trim()) {
-      isMatch = await bcrypt.compare(password.trim(), admin.password);
+      matched = password.trim();
+      isMatch = await passwordHash.verify(matched, admin.password);
     }
 
     if (!admin || !isMatch) {
@@ -306,6 +304,8 @@ router.post('/login', adminLoginLimiter, async (req, res) => {
       });
       return res.render('admin/login', { error: req.t('admin_login_invalid_credentials') });
     }
+
+    admin.password = await passwordHash.upgrade('user', admin.id, matched, admin.password);
 
     // A2: পাসওয়ার্ড সঠিক — ব্যর্থ-চেষ্টা বাজেট থেকে কাউন্ট ফেরত (2FA ধাপের নিজস্ব strict2FALimiter আছে)
     markLoginSuccess(res);
@@ -806,7 +806,7 @@ router.post('/2fa/disable', strict2FALimiter, async (req, res) => {
     const result = await pool.query('SELECT * FROM users WHERE id = $1', [req.session.user.id]);
     const admin = result.rows[0];
 
-    const passOk = admin && await bcrypt.compare(password || '', admin.password);
+    const passOk = admin && await passwordHash.verify(password, admin.password);
 
     // লগইনের মতোই প্রতিটা time-step একবারই ব্যবহার করা যায়।
     //
