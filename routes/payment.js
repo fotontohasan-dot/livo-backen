@@ -744,7 +744,7 @@ router.get('/history', isAuth, async (req, res) => {
   const before = parseInt(req.query.before, 10);
   try {
     const params = [req.session.user.id, HISTORY_PAGE + 1];
-    const where = [];
+    const where = ['TRUE'];
     if (type) { params.push(type); where.push(`pr.type = $${params.length}`); }
     if (from) { params.push(businessTime.startOfDay(from)); where.push(`pr.created_at >= $${params.length}::timestamptz`); }
     if (to) { params.push(businessTime.endOfDay(to)); where.push(`pr.created_at < $${params.length}::timestamptz`); }
@@ -757,7 +757,7 @@ router.get('/history', isAuth, async (req, res) => {
            SELECT bonus_amount, required, sports_done, casino_done, status FROM deposit_turnovers
             WHERE deposit_id = pr.id AND pr.type = 'deposit' ORDER BY id DESC LIMIT 1
          ) dt ON true
-        WHERE pr.user_id = $1${where.map((w) => ` AND ${w}`).join('')}
+        WHERE pr.user_id = $1 AND ${where.join(' AND ')}
         ORDER BY pr.id DESC
         LIMIT $2`,
       params
