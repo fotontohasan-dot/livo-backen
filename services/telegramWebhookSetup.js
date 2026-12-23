@@ -1,5 +1,5 @@
 // services/telegramWebhookSetup.js
-// ${RENDER_EXTERNAL_URL}/api/telegram/webhook + secret_token Telegram-এ রেজিস্টার করে।
+// ${PUBLIC_APP_URL}/api/telegram/webhook + secret_token Telegram-এ রেজিস্টার করে; PUBLIC_APP_URL না থাকলে RENDER_EXTERNAL_URL।
 const { telegramRequest, getBotToken } = require('./telegramApi');
 
 const WEBHOOK_PATH = '/api/telegram/webhook';
@@ -7,7 +7,9 @@ const WEBHOOK_PATH = '/api/telegram/webhook';
 let lastFailure = null;
 
 const secretValue = () => process.env.TELEGRAM_WEBHOOK_SECRET || '';
-const baseUrl = () => String(process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
+// Telegram শুধু https ঠিকানায় পাঠায়
+const baseUrl = () => [process.env.PUBLIC_APP_URL, process.env.RENDER_EXTERNAL_URL]
+  .map((u) => String(u || '').trim().replace(/\/+$/, '')).find((u) => u.startsWith('https://')) || '';
 
 /** env-এর যে ভুলে webhook কাজই করতে পারে না; সব ঠিক থাকলে null। */
 function configProblem() {
@@ -24,7 +26,7 @@ async function registerWebhook() {
   const fail = (description) => { lastFailure = description; return { ok: false, description }; };
   if (!(await getBotToken())) return fail('TELEGRAM_BOT_TOKEN সেট করা নেই');
   if (configProblem()) return fail(configProblem());
-  if (!baseUrl().startsWith('https://')) return fail('RENDER_EXTERNAL_URL (https://...) সেট করা নেই');
+  if (!baseUrl()) return fail('PUBLIC_APP_URL (https://...) সেট করা নেই');
 
   const url = `${baseUrl()}${WEBHOOK_PATH}`;
   const result = await telegramRequest('setWebhook', {

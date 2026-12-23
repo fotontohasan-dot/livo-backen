@@ -1,6 +1,7 @@
 // tests/security/socketHandshakeLive.test.js
 // প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
 
+process.env.ALLOWED_ORIGINS = 'https://partner.example.test';
 const { io: ioClient } = require('socket.io-client');
 const request = require('supertest');
 const bcrypt = require('bcryptjs');
@@ -294,12 +295,12 @@ describe('Socket.IO live handshake authorization (PHASE 8 deep)', () => {
   });
 
   describe('Origin যাচাই', () => {
-    test.each(['https://evil.example', 'null', 'https://127.0.0.1.evil.example'])('অচেনা Origin %s থেকে সংযোগ হয় না', async (origin) => {
+    test.each(['https://evil.example', 'https://bet420-backen.onrender.com', 'null', 'https://127.0.0.1.evil.example'])('অচেনা Origin %s থেকে সংযোগ হয় না', async (origin) => {
       await expect(connect('', { Origin: origin })).rejects.toThrow();
     });
 
     test('সাইটের নিজের ও অনুমোদিত Origin থেকে সংযোগ হয়', async () => {
-      for (const origin of [baseUrl, 'https://bet420-backen.onrender.com']) {
+      for (const origin of [baseUrl, 'https://partner.example.test']) {
         const socket = await connect('', { Origin: origin });
         expect(socket.connected).toBe(true);
         socket.close();

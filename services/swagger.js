@@ -3,7 +3,7 @@
 
 const swaggerJsdoc = require('swagger-jsdoc');
 
-const BASE_URL = process.env.BASE_URL || 'https://bet420-backen.onrender.com';
+const BASE_URL = require('../utils/publicUrl').getBaseUrl();
 
 const definition = {
   openapi: '3.0.3',

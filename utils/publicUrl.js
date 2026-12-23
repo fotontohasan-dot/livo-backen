@@ -57,6 +57,11 @@ function getBaseUrl(req) {
   return 'http://localhost:3000';
 }
 
+/** কনফিগার করা ঠিকানার origin (scheme + host + port); না থাকলে বা ভুল হলে null। */
+function configuredOrigin() {
+  try { return CONFIGURED ? new URL(validate(CONFIGURED)).origin : null; } catch (e) { return null; }
+}
+
 /** বেস URL-এর সাথে পাথ জোড়া। পাথ `/` দিয়ে শুরু হোক বা না হোক, দুটোই চলে। */
 function buildUrl(req, pathname) {
   const base = getBaseUrl(req);
@@ -74,4 +79,4 @@ function assertConfigured() {
   return { ok: true, url };
 }
 
-module.exports = { getBaseUrl, buildUrl, assertConfigured };
+module.exports = { getBaseUrl, configuredOrigin, buildUrl, assertConfigured };

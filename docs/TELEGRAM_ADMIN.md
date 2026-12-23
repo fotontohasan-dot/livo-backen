@@ -10,7 +10,7 @@
 | `TELEGRAM_ADMIN_USER_IDS` | অনুমোদিত numeric user id, কমা দিয়ে |
 | `ANTHROPIC_API_KEY` | AI assistant |
 | `ANTHROPIC_MODEL` | ঐচ্ছিক |
-| `RENDER_EXTERNAL_URL` | Render নিজে সেট করে |
+| `PUBLIC_APP_URL` | সাইটের আসল ঠিকানা; না থাকলে Render-এর `RENDER_EXTERNAL_URL` |
 
 ### কে কী করতে পারে
 
@@ -32,7 +32,7 @@ Approve/Reject বাটনে ওপরের নিয়মের সাথ�
 অ্যাপ বুট হলে স্বয়ংক্রিয় হয়। হাতে করতে (Render Shell):
 
 ```bash
-npm run telegram:webhook            # ${RENDER_EXTERNAL_URL}/api/telegram/webhook + secret_token
+npm run telegram:webhook            # ${PUBLIC_APP_URL}/api/telegram/webhook + secret_token
 npm run telegram:webhook -- --info  # বর্তমান অবস্থা
 ```
 
