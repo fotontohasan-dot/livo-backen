@@ -26,7 +26,7 @@ async function makeAdmin(permissions) {
   return { agent, id, token };
 }
 const save = (a, value, code) => a.agent.post('/admin/settings/withdraw-policy').type('form')
-  .send({ [HOLD_KEY]: '24', [KYC_KEY]: value, _csrf: a.token, ...(code ? { twofa_code: code } : {}) });
+  .send({ [HOLD_KEY]: '0', [KYC_KEY]: value, _csrf: a.token, ...(code ? { twofa_code: code } : {}) });
 
 beforeAll(openWithdrawWindow);
 beforeEach(() => setValue(null));

@@ -59,7 +59,7 @@ const withdrawCount = async (id) => (await pool.query(
 // এই ফাইলে হোল্ড বন্ধ: রিসেটের স্থায়ী PIN-নিয়ম একা যাচাই হয়। হোল্ডের টেস্ট postResetHold.test.js-এ।
 const setHold = (v) => pool.query(`UPDATE site_settings SET value = $2 WHERE key = $1`, [withdrawPolicy.HOLD_KEY, v]);
 beforeAll(async () => { await openWithdrawWindow(); await setHold('0'); });
-afterAll(() => setHold('24'));
+afterAll(() => setHold('0'));
 
 describe('সরাসরি রিসেট — সাধারণ ইউজার', () => {
   test('পাতায় পরিচয় ও দুটো পাসওয়ার্ডের ঘর', async () => {
