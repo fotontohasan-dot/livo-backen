@@ -17,7 +17,7 @@
   "GET /admin/api/demo-stats": ["casinoDemoWagered", "sportsDemoWagered", "totalDemo", "userHeldDemo"],
   "GET /admin/api/integrations": ["report.**"],
   "GET /admin/api/notification-counts": ["chats", "deposits", "kyc", "payments", "support", "withdrawals"],
-  "GET /admin/api/notification-feed": ["events[].amount", "events[].at", "events[].href", "events[].id", "events[].kind", "events[].status", "events[].user"],
+  "GET /admin/api/notification-feed": ["events[].amount", "events[].at", "events[].detail", "events[].href", "events[].id", "events[].kind", "events[].name", "events[].status", "events[].user"],
   "GET /admin/api/palette/transactions": ["results[].amount", "results[].at", "results[].id", "results[].status", "results[].trx", "results[].type", "results[].user", "results[].userId"],
   "GET /admin/api/support/:userId/messages": ["messages[].from", "messages[].text", "messages[].time"],
   "GET /admin/api/system-diagnostics": ["diagnostics.**", "result.**"],
