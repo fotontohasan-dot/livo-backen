@@ -64,7 +64,7 @@ test('ভাঙা ফাইল থাকলে বিল্ড exit 1; ঠি�
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cjsb-'));
   try {
     for (const d of ['scripts', 'utils', 'public/js', 'assets']) fs.mkdirSync(path.join(dir, d), { recursive: true });
-    for (const f of ['scripts/buildClientJs.js', 'scripts/scanSecrets.js', 'utils/clientJsGate.js', 'assets/service-worker.js']) fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));
+    for (const f of ['scripts/buildClientJs.js', 'scripts/scanSecrets.js', 'utils/clientJsGate.js', 'utils/vendorScripts.js', 'assets/service-worker.js']) fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));
     fs.symlinkSync(fs.realpathSync(path.join(ROOT, 'node_modules')), path.join(dir, 'node_modules'));
     fs.writeFileSync(path.join(dir, 'public/js/good.js'), 'function hello(){ return "hi"; }');
     const run = () => spawnSync(process.execPath, ['scripts/buildClientJs.js'], { cwd: dir, encoding: 'utf8' });
