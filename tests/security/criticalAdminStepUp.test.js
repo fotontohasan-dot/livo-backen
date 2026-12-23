@@ -219,10 +219,11 @@ describe('তৃতীয় পক্ষের স্ক্রিপ্ট ও 
     expect(scriptSrc).not.toMatch(/jsdelivr|cdnjs|https:/);
   });
 
-  test('কোনো ভিউ আর CDN থেকে স্ক্রিপ্ট লোড করে না', () => {
+  // Turnstile নিজের সার্ভারে রাখা যায় না; শুধু ওই একটি ফাইলে হুবহু ওই একটি ঠিকানা থাকতে পারে
+  test('Turnstile ছাড়া কোনো ভিউ বাইরের স্ক্রিপ্ট লোড করে না', () => {
     const { execSync } = require('child_process');
-    const out = execSync('grep -rlE "<script[^>]+src=\\"https?://" views || true', { cwd: require('path').join(__dirname, '..', '..') }).toString().trim();
-    expect(out).toBe('');
+    const out = execSync('grep -rnoE "<script[^>]+src=\\"https?://[^>]*" views || true', { cwd: require('path').join(__dirname, '..', '..') }).toString().trim();
+    expect(out.split('\n').map((l) => l.replace(/:\d+:/, ':'))).toEqual(['views/partials/captcha-field.ejs:<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer']);
   });
 });
 
