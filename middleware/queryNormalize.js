@@ -5,12 +5,12 @@ const PAGING = new Set(['page', 'limit', 'offset', 'size']);
 function queryNormalize(req, res, next) {
   const q = req.query;
   const keys = q ? Object.keys(q) : [];
-  if (!keys.some((k) => typeof q[k] !== 'string' || PAGING.has(k))) return next();
+  if (!keys.some((k) => typeof q[k] !== 'string' || PAGING.has(k) || q[k].includes('\0'))) return next();
   const fixed = {};
   for (const k of keys) {
     const v = Array.isArray(q[k]) ? q[k][0] : q[k];
     if (typeof v !== 'string' || (PAGING.has(k) && !/^\s*\d{1,6}\s*$/.test(v))) continue;
-    fixed[k] = v;
+    fixed[k] = v.replaceAll('\0', ''); // PostgreSQL এই অক্ষর নেয় না
   }
   // Express 5-এ req.query getter, তাই নিজস্ব মান বসানো হয়
   Object.defineProperty(req, 'query', { value: fixed, writable: true, configurable: true, enumerable: true });

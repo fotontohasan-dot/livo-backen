@@ -25,6 +25,7 @@ const fill = (text, date, number) => new URLSearchParams([
 const QUERIES = [
   fill(`x' OR '1'='1`, `2026-02-31`, '-1'),
   fill(`%_\\"; --`, `' OR 1=1`, `1;SELECT 1`),
+  fill('a\0b', '2026-01-01\0', '1\0'),
   fill('9'.repeat(40), '9999-99-99', '9'.repeat(30)),
   NAMES.concat(DATES, NUMBERS).map((n) => `${n}[a]=1&${n}[b]=2`).join('&'),
   NAMES.concat(DATES, NUMBERS).map((n) => `${n}=a&${n}=b`).join('&')
