@@ -1,10 +1,13 @@
 name: Node.js CI
 
+# একটা commit-এ একবারই চলে: কাজের ব্রাঞ্চ যাচাই হয় PR-এ, আর push-এ শুধু main/staging।
+# (private রিপোতে মিনিট গোনা হয়; পুরো রান ~৩৮ মিনিট।) PR ছাড়া চালাতে: Actions → Run workflow।
 on:
   push:
-    branches: [ "main", "staging", "security-fix", "security-fix-2" ]
+    branches: [ "main", "staging" ]
   pull_request:
-    branches: [ "main", "staging", "security-fix" ]
+    branches: [ "main", "staging" ]
+  workflow_dispatch:
 
 # PHASE 11: আগে কোনো permissions block ছিল না, ফলে GITHUB_TOKEN repository-র
 # default permission (প্রায়ই read/write) পেত। এই workflow শুধু কোড checkout
@@ -114,7 +117,7 @@ jobs:
         path: |
           jest-output.log
           coverage/coverage-final.json
-        retention-days: 14
+        retention-days: 5
         if-no-files-found: warn
 
     - name: Annotate test failures
@@ -317,5 +320,5 @@ jobs:
       with:
         name: playwright-report-${{ github.run_number }}
         path: playwright-report/
-        retention-days: 14
+        retention-days: 5
         if-no-files-found: warn

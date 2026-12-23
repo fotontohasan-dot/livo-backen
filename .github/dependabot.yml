@@ -7,7 +7,8 @@ updates:
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "monthly" # প্রতিটা PR পুরো CI চালায়; নিরাপত্তা-প্যাচের PR এর বাইরে, সাথে সাথে আসে
+    rebase-strategy: "disabled" # main বদলালেই PR আবার CI না চালায়
     open-pull-requests-limit: 5
     # প্যাচ ও মাইনর আপডেট একসাথে গুচ্ছ করা হয় — নাহলে প্রতি সপ্তাহে ডজনখানেক
     # আলাদা PR আসে এবং কেউ আর পড়ে না। মেজর আপডেট আলাদা PR-এ থাকে, কারণ

@@ -4,7 +4,7 @@
  <meta charset="UTF-8">
  <meta name="viewport" content="width=device-width, initial-scale=1.0">
  <title><%= t('mnt_title') %> - <%= siteName %></title>
- <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap" rel="stylesheet">
+ <link rel="stylesheet" href="/css/fonts.css?v=<%= locals.assetVersion || 'dev' %>">
  <link rel="stylesheet" href="/css/brand.css?v=<%= locals.assetVersion || 'dev' %>">
  <style nonce="<%= cspNonce %>">
    * { margin:0; padding:0; box-sizing:border-box; }

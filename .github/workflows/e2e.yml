@@ -76,5 +76,5 @@ jobs:
       with:
         name: playwright-report-${{ github.run_number }}
         path: playwright-report/
-        retention-days: 14
+        retention-days: 5
         if-no-files-found: warn

@@ -145,6 +145,8 @@ describe('অ্যাডমিন পেজিনেশন — উপরের 
   test('অস্বাভাবিক বড় page নিরাপদে ক্ল্যাম্প হয়', () => {
     expect(clampPage('99999999')).toBe(MAX_PAGE);
     expect(clampPage(Number.MAX_SAFE_INTEGER)).toBe(MAX_PAGE);
+    // হিসাবের চিহ্ন বা অন্য লেখা কখনো চলে না — সবসময় একটা পূর্ণ সংখ্যা
+    for (const [raw, n] of [['3-2', 3], ['2/2', 2], ['1 OR 1=1', 1], ["1'", 1], ['x', 1]]) expect(clampPage(raw)).toBe(n);
   });
 
   test('স্বাভাবিক ও অবৈধ মান আগের মতোই আচরণ করে', () => {
