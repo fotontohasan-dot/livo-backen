@@ -88,8 +88,26 @@ test('লেখা KYC জমা → তালিকায় নম্বর �
   expect((await other.agent.get(`/admin/users/${u.id}`)).text).not.toContain(number);
   const viewer = await makeAdmin({ kyc_view: true });
   const list = await viewer.agent.get('/admin/kyc');
-  expect(list.text).toContain(number);
-  expect(list.text).toContain('1990-05-17');
+  expect(list.text).not.toContain(number);
+  expect(list.text).not.toContain('1990-05-17');
+  expect(list.text).toContain(`••••${number.slice(-4)}`);
+  expect(list.text).toContain('••••-05-17');
+  const views = async () => (await pool.query(`SELECT actor_id, details FROM audit_logs WHERE action = 'KYC_DETAIL_VIEWED' AND details->>'kycId' = $1`, [String(id)])).rows;
+  expect(await views()).toHaveLength(0);
+  const blocked = await other.agent.get(`/admin/kyc/${id}`);
+  expect([blocked.status, blocked.text.includes(number)]).toEqual([302, false]);
+  expect(await views()).toHaveLength(0);
+  for (const n of [1, 2]) {
+    const full = await viewer.agent.get(`/admin/kyc/${id}`);
+    expect(full.text).toContain(number);
+    expect(full.text).toContain('1990-05-17');
+    expect(full.headers['cache-control']).toMatch(/no-store/);
+    expect(await views()).toHaveLength(n);
+  }
+  expect((await views()).every((v) => Number(v.actor_id) === viewer.id)).toBe(true);
+  const auditLog = require('../../services/auditLog');
+  const logged = (await pool.query(`SELECT 1 FROM audit_logs WHERE details::text LIKE $1 UNION ALL SELECT 1 FROM admin_logs WHERE details LIKE $1`, [`%${number}%`])).rowCount;
+  expect([typeof auditLog.logEvent, logged]).toEqual(['function', 0]);
   await viewer.agent.post(`/admin/kyc/${id}/approve`).set('X-CSRF-Token', viewer.token);
   expect((await pool.query('SELECT status FROM kyc_requests WHERE id = $1', [id])).rows[0].status).toBe('pending');
   const approver = await makeAdmin({ kyc_view: true, kyc_approve: true });

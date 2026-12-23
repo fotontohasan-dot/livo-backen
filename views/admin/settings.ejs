@@ -71,7 +71,7 @@ function adminRow(a, currentAdminId) {
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
             ${field('min_deposit', t('adms_min_deposit'), 'number', s.min_deposit || 100)}
             ${field('max_deposit', t('adms_max_deposit'), 'number', s.max_deposit || 500000)}
-            ${field('min_withdraw', t('adms_min_withdraw'), 'number', s.min_withdraw || 300)}
+            ${field('min_withdraw', t('adms_min_withdraw'), 'number', s.min_withdraw || 200)}
             ${field('deposit_commission_percent', t('adms_dep_commission'), 'number', s.deposit_commission_percent || 0, '0.1')}
             ${field('withdraw_commission_percent', t('adms_wd_commission'), 'number', s.withdraw_commission_percent || 0, '0.1')}
         </div>
@@ -150,6 +150,21 @@ function adminRow(a, currentAdminId) {
                 <option value="0" ${s.kyc_required_for_withdrawal === '0' ? 'selected' : ''}>${t('adms_wpolicy_kyc_off')}</option>
             </select>
             <p class="text-xs u-text-2 mt-1.5">${t('adms_wpolicy_kyc_hint')}</p>
+        </div>
+        <div class="flex gap-2">
+            <input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 ${t('admin_2fa_stepup_placeholder')}" aria-label="2FA" class="ui-input w-32 font-mono">
+            <button type="submit" class="ui-btn ui-btn--primary">${t('ap5_save_changes')}</button>
+        </div>
+    </form>
+
+    <form method="POST" action="/admin/settings/game-launch" class="ui-card p-6 space-y-5">
+        <h3 class="font-semibold u-text-1 border-b pb-3">${t('adms_launch_section')}</h3>
+        <div>
+            <label class="ui-label" for="launchProxy">${t('adms_launch_proxy')}</label>
+            <select id="launchProxy" name="block_proxy_on_game_launch" class="ui-select">
+                <option value="0" ${!(typeof launchBlocksProxy !== 'undefined' && launchBlocksProxy) ? 'selected' : ''}>${t('adms_launch_allow')}</option>
+                <option value="1" ${typeof launchBlocksProxy !== 'undefined' && launchBlocksProxy ? 'selected' : ''}>${t('adms_launch_block')}</option>
+            </select>
         </div>
         <div class="flex gap-2">
             <input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 ${t('admin_2fa_stepup_placeholder')}" aria-label="2FA" class="ui-input w-32 font-mono">

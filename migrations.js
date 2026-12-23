@@ -3250,6 +3250,11 @@ async function applyMigrations(pool) {
     await pool.query('ALTER TABLE agents ALTER COLUMN user_link_code SET NOT NULL');
     console.log('✅ agent users ready');
 
+    // পেমেন্ট কমিশন ও অ্যাডমিনের Telegram সংযোগ (শুধু নতুন কলাম; পুরোনো সারি অপরিবর্তিত)
+    await pool.query(`ALTER TABLE payment_requests ADD COLUMN IF NOT EXISTS fee_amount NUMERIC(14,2) NOT NULL DEFAULT 0`);
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_user_id BIGINT`);
+    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_users_telegram_user_id ON users(telegram_user_id) WHERE telegram_user_id IS NOT NULL`);
+
     // পাসওয়ার্ড রিসেট ও উইথড্র-সুরক্ষা (শুধু নতুন কলাম/সেটিং; পুরোনো ডেটা অপরিবর্তিত)
     const prCol = await pool.query(
       `SELECT 1 FROM information_schema.columns

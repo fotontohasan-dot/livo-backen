@@ -33,7 +33,7 @@ async function reverseDeposit({ depositId, adminId, reason, requireFull = false 
 
     const userId = dep.user_id;
     const balBefore = toC((await client.query('SELECT coins FROM users WHERE id = $1 FOR UPDATE', [userId])).rows[0]?.coins);
-    const depC = toC(dep.amount);
+    const depC = toC(dep.amount) - toC(dep.fee_amount); // কমিশন অনুমোদনের সময়ই কাটা — শুধু যা জমা হয়েছিল তা ফেরত নেওয়া হয়
 
     // ---- ডিপোজিট বোনাস ও টার্নওভার-লক (Turnover V2: deposit_turnovers; পুরোনো `bonuses` আর্কাইভ, পড়া/লেখা হয় না) ----
     // মেলানো: ১) deposit_id = এই ডিপোজিট (সরাসরি)। ২) পুরোনো সারি (deposit_id NULL): coin_transactions-এর \"(#id)\" বর্ণনা থেকে পরিমাণ + সময়ের নৈকট্য।

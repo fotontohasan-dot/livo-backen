@@ -1,7 +1,7 @@
 // utils/listColumns.js
 // অ্যাডমিন/প্রোফাইল পেজে যে কলামগুলো যায় তার নির্দিষ্ট তালিকা — গোপন কলাম (হ্যাশ, টোকেন, গেটওয়ের কাঁচা উত্তর) কখনো নয়।
 const PAYMENT_ROW_COLS = `pr.id, pr.user_id, pr.type, pr.method, pr.amount, pr.transaction_id, pr.account_number,
-  pr.status, pr.created_at`;
+  pr.status, pr.created_at, pr.fee_amount`;
 const PAYMENT_LIST_COLS = `${PAYMENT_ROW_COLS}, u.username, u.avatar`;
 
 const USER_DETAIL_COLS = `id, username, email, phone, full_name, avatar, role, role_key, coins, total_deposited, total_turnover, total_points,

@@ -29,6 +29,7 @@ const paymentVerification = require('../services/paymentVerification');
 const RedisRateLimitStore = require('../services/redisRateLimitStore');
 const { PAYMENT_ROW_COLS, PAYMENT_LIST_COLS } = require('../utils/listColumns');
 const depositRules = require('../services/depositRules');
+const { feePercent, feeOf } = require('../services/paymentFees');
 
 // ডিপোজিট/উইথড্র/গেটওয়ে endpoint-গুলোর জন্য rate limit। bd8b1b2-এর rewrite-এ এটা
 // হারিয়ে গিয়েছিল, ফলে পেমেন্ট রুটগুলো সম্পূর্ণ unthrottled ছিল।
@@ -127,7 +128,10 @@ router.get('/deposit', isAuth, requireFeature('deposit'), async (req, res) => {
     user: req.session.user,
     accounts,
     loadError,
-    bonusPct
+    bonusPct,
+    minDeposit: await depositRules.getMinDeposit(),
+    maxDeposit: await depositRules.getMaxDeposit(),
+    feePct: await feePercent('deposit')
   });
 });
 
@@ -535,7 +539,9 @@ router.get('/withdraw', isAuth, requireFeature('withdrawal'), attachWithdrawalWi
       cryptoCards,
       hasWithdrawPin,
       passwordUnusable,
-      withdrawLock
+      withdrawLock,
+      minWithdraw: await depositRules.getMinWithdraw(),
+      feePct: await feePercent('withdraw')
     });
   } catch (err) {
     // আগে নীরবে '/'-এ ফেলে দেওয়া হতো, কোনো বার্তা ছাড়া — ইউজারের কাছে
@@ -574,8 +580,9 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
     req.flash('error', req.t('payment_all_fields_required'));
     return res.redirect('/payment/withdraw');
   }
-  if (amount < 200) {
-    req.flash('error', req.t('payment_min_withdraw_200'));
+  const minWithdraw = await depositRules.getMinWithdraw();
+  if (amount < minWithdraw) {
+    req.flash('error', req.t('payment_min_withdraw').replace('{value}', minWithdraw));
     return res.redirect('/payment/withdraw');
   }
 
@@ -685,9 +692,11 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
       return await reject(req.t('payment_insufficient_coins'));
     }
 
+    // কমিশন মোট টাকার ভেতর থেকে: ব্যালেন্স থেকে পুরো amount কাটে, ইউজারকে পাঠাতে হয় amount − fee_amount
+    const fee = feeOf(amount, await feePercent('withdraw'));
     const created = await client.query(
-      `INSERT INTO payment_requests (user_id, type, method, amount, account_number, status) VALUES ($1, 'withdraw', $2, $3, $4, 'pending') RETURNING id`,
-      [userId, method, amount, account_number]
+      `INSERT INTO payment_requests (user_id, type, method, amount, account_number, status, fee_amount) VALUES ($1, 'withdraw', $2, $3, $4, 'pending', $5) RETURNING id`,
+      [userId, method, amount, account_number, fee]
     );
     // লেজার: ব্যালেন্স কাটার সাথে একই transaction-এ ডেবিট সারি। বাতিল হলে withdraw_refund এর বিপরীতে মেলে।
     // বর্ণনার "(#id)" ফরম্যাট scripts/backfillWithdrawLedger.js-এর সাথে মিল — বদলালে দুটোই বদলাতে হবে।
@@ -970,6 +979,7 @@ router.get('/admin/payments', isAdminForbidden, rbac.requirePermission('payments
 // করে, নিজে BEGIN/COMMIT করে না।
 async function creditApprovedDeposit(client, request) {
   let bonusGiven = 0;
+  let fee = 0;
 
   if (request.type === 'deposit') {
     // একই ইউজারের একাধিক ডিপোজিট একসাথে অনুমোদনে সিরিয়াল ক্রম নিশ্চিত করতে ইউজার-সারিতে স্পষ্ট লক —
@@ -981,6 +991,17 @@ async function creditApprovedDeposit(client, request) {
       [request.user_id, request.amount, `ডিপোজিট অনুমোদন (#${request.id})`]
     );
     await client.query('UPDATE users SET total_deposited = COALESCE(total_deposited,0) + $1 WHERE id=$2', [request.amount, request.user_id]);
+
+    // কমিশন (সেটিং; ডিফল্ট ০): আলাদা লেজার সারিতে, একই ট্রানজেকশনে
+    fee = feeOf(request.amount, await feePercent('deposit'));
+    if (fee > 0) {
+      await client.query('UPDATE users SET coins = coins - $1 WHERE id=$2', [fee, request.user_id]);
+      await client.query(
+        `INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1,$2,'deposit_fee',$3)`,
+        [request.user_id, -fee, `ডিপোজিট কমিশন (#${request.id})`]
+      );
+      await client.query('UPDATE payment_requests SET fee_amount = $1 WHERE id = $2', [fee, request.id]);
+    }
 
     if (request.want_bonus) {
       const before = await approvedDepositCount(client, request.user_id, request.id);
@@ -1005,11 +1026,12 @@ async function creditApprovedDeposit(client, request) {
 
   await client.query(`UPDATE payment_requests SET status='approved', updated_at=NOW() WHERE id=$1`, [request.id]);
 
-  const message = request.type === 'deposit'
+  const text = request.type === 'deposit'
     ? (bonusGiven > 0
       ? `আপনার ${request.amount} টাকার ডিপোজিট + ${bonusGiven} বোনাস যোগ হয়েছে! (টার্নওভার প্রযোজ্য)`
       : `আপনার ${request.amount} টাকার ডিপোজিট অনুমোদন হয়েছে!`)
     : `আপনার ${request.amount} টাকার উইথড্র অনুমোদন হয়েছে!`;
+  const message = fee > 0 ? `${text} (কমিশন ${fee} টাকা কাটা হয়েছে)` : text;
   const notifRes = await client.query(
     `INSERT INTO notifications (user_id, title, message, type) VALUES ($1, $2, $3, 'success') RETURNING *`,
     [request.user_id, 'পেমেন্ট অনুমোদন', message]

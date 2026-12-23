@@ -37,6 +37,7 @@ const casinoProviders = require('../services/casinoProviders');
 const autoSuspend = require('../services/autoSuspend');
 const { checkIp } = require('../services/vpnDetection');
 const { getIpRule, getClientIp } = require('../services/ipRules');
+const launchPolicy = require('../services/launchPolicy');
 
 // ==================== সাম্প্রতিক বড় জয় (পাবলিক, রিড-অনলি) ====================
 // ডেটা সোর্স: coin_transactions — গেম খেলার নিট ফল এখানেই লেখা হয়
@@ -238,9 +239,8 @@ async function launchHandler(req, res, isPost) {
       req.flash('error', req.t('error_action_not_completed'));
       return res.redirect('/games');
     }
-    // VPN/proxy players may play (owner's decision, Dec 2026). Set GAME_LAUNCH_BLOCK_VPN=true to block again.
-    const blockVpn = process.env.GAME_LAUNCH_BLOCK_VPN === 'true';
-    const vpn = blockVpn ? await checkIp(ip).catch(() => null) : null;
+    // অ্যাডমিন সেটিং block_proxy_on_game_launch (services/launchPolicy.js); ডিফল্টে আটকায় না
+    const vpn = (await launchPolicy.blocksProxy()) ? await checkIp(ip).catch(() => null) : null;
     if (vpn && (vpn.isTor || vpn.isProxy)) {
       req.flash('error', req.t('error_action_not_completed'));
       return res.redirect('/games');

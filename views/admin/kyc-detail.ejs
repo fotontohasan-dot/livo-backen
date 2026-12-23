@@ -1,0 +1,16 @@
+<%- include('./partials/admin-layout', { pageId: 'kyc-detail', part: 'open', title: t('admin_title_kyc'), active: 'kyc', pageHeader: { phTitle: t('admin_kyc_detail_heading'), phSubtitle: '#' + k.id } }) %>
+<div class="ui-card p-6">
+  <p class="ui-alert ui-alert--warning mb-4"><%= t('akyc_view_logged') %></p>
+  <table class="ui-table">
+    <tbody>
+      <tr><th><%= t('admin_col_user') %></th><td><%= k.full_name %> · @<%= k.username || '—' %> · <%= k.phone || '—' %></td></tr>
+      <tr><th><%= t('admin_col_document') %></th><td><%= k.document_type || '—' %></td></tr>
+      <tr><th><%= t('ajs_kyc_doc_number') %></th><td class="font-mono"><%= k.document_number || '—' %></td></tr>
+      <tr><th><%= t('kyc_birth_date') %></th><td class="font-mono"><%= k.date_of_birth || '—' %></td></tr>
+      <tr><th><%= t('admin_col_status') %></th><td><%= k.status %><%= k.reject_reason ? ' — ' + k.reject_reason : '' %></td></tr>
+      <tr><th><%= t('admin_col_submitted_at') %></th><td><%= new Date(k.created_at).toLocaleString(locals.lang === 'en' ? 'en-GB' : 'bn-BD') %></td></tr>
+    </tbody>
+  </table>
+  <a class="ui-btn mt-4" href="/admin/kyc"><%= t('akyc_back') %></a>
+</div>
+<%- include('./partials/admin-layout', { part: 'close' }) %>

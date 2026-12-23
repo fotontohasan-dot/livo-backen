@@ -114,6 +114,12 @@ async function placeAccumulator(userId, stake, selections, lang = 'bn') {
     totalOdd = parseFloat(totalOdd.toFixed(2));
     const potentialWin = Math.floor(stake * totalOdd * (1 + boost / 100));
 
+    const dayLimit = await require('./betLimits').dailyBetLimitHit(client, userId);
+    if (dayLimit !== null) {
+      await client.query('ROLLBACK');
+      return { success: false, code: 'DAILY_BET_LIMIT', message: t(lang, 'bet_daily_limit').replace('{value}', dayLimit) };
+    }
+
     // ব্যালেন্স কাটা
     const upd = await client.query(
       `UPDATE users SET coins = coins - $1 WHERE id = $2 AND coins >= $1 RETURNING coins`,

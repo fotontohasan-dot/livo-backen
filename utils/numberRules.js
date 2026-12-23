@@ -25,7 +25,7 @@ const SETTING_RULES = Object.freeze({
   withdraw_commission_percent: { min: 0, max: 100, decimals: 2 },
   max_login_attempts: { min: 1, max: 100, decimals: 0 }
 });
-const SETTING_DEFAULTS = Object.freeze({ min_bet: '10', max_bet: '50000', min_deposit: '100', max_deposit: '500000' });
+const SETTING_DEFAULTS = Object.freeze({ min_bet: '10', max_bet: '50000', min_deposit: '100', max_deposit: '500000', min_withdraw: '200' });
 const ORDERED_PAIRS = Object.freeze([['min_bet', 'max_bet'], ['min_deposit', 'max_deposit']]);
 
 /**

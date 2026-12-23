@@ -124,6 +124,8 @@ const {
 const { getPinStatus, adminResetPin } = require('../services/withdrawPin');
 const numberRules = require('../utils/numberRules');
 const withdrawPolicy = require('../services/withdrawPolicy');
+const launchPolicy = require('../services/launchPolicy');
+const { maskLast4, maskBirthDate } = require('../utils/maskId');
 // PHASE 4: /admin/diagnostics ও /admin/diagnostics/json এই function টি ব্যবহার
 // করত কিন্তু কোথাও import করা ছিল না — ফলে দুটি route-ই সবসময় ReferenceError
 // দিয়ে ব্যর্থ হত (পেজে loadError, API-তে 500)। Import যোগ করে ঠিক করা হল।
@@ -910,7 +912,7 @@ router.get('/kyc', rbac.requirePermission('kyc_view'), async (req, res) => {
     `);
 
     res.render('admin/kyc', {
-      kycList: result.rows,
+      kycList: result.rows.map((k) => ({ ...k, document_number: maskLast4(k.document_number), date_of_birth: maskBirthDate(k.date_of_birth) })),
       stats: statsRes.rows[0],
       filters: { status, q }
     });
@@ -921,6 +923,29 @@ router.get('/kyc', rbac.requirePermission('kyc_view'), async (req, res) => {
       stats: { total: 0, pending: 0, approved: 0, rejected: 0 },
       filters: { status: '', q: '' }
     });
+  }
+});
+
+// একটা আবেদনের পূর্ণ তথ্য। প্রতিবার দেখার অডিট এন্ট্রি আগে লেখা হয়; লেখা না গেলে তথ্য দেখানো হয় না।
+router.get('/kyc/:id', rbac.requirePermission('kyc_view'), requireIntParam('id'), async (req, res) => {
+  res.set('Cache-Control', 'no-store, private');
+  try {
+    const k = (await pool.query(
+      `SELECT k.id, k.user_id, k.full_name, k.document_type, k.document_number, to_char(k.date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
+              k.status, k.reject_reason, k.created_at, u.username, u.phone
+         FROM kyc_requests k LEFT JOIN users u ON u.id = k.user_id WHERE k.id = $1`, [req.params.id])).rows[0];
+    if (!k) { req.flash('error', req.t('admin_kyc_document_not_found')); return res.redirect('/admin/kyc'); }
+    const logged = await logAuditEvent({
+      req, actorType: 'admin', actorId: req.session.user.id, actorUsername: req.session.user.username,
+      action: 'KYC_DETAIL_VIEWED', category: 'security', status: 'success', riskLevel: 'medium',
+      details: { kycId: k.id, targetUserId: k.user_id }
+    });
+    if (!logged) throw new Error('audit entry not written');
+    return res.render('admin/kyc-detail', { k });
+  } catch (err) {
+    console.error('KYC detail error:', err.message);
+    req.flash('error', req.t('common_server_error_short'));
+    return res.redirect('/admin/kyc');
   }
 });
 
@@ -1174,6 +1199,7 @@ router.get('/settings', rbac.requirePermission('settings_view'), async (req, res
     res.render('admin/settings', {
       settings,
       referralSlabs,
+      launchBlocksProxy: await launchPolicy.blocksProxy(),
       admins: adminsRes.rows,
       saved: req.query.saved === '1',
       saveError: req.query.error === '1'
@@ -1311,6 +1337,32 @@ router.post('/settings/withdraw-policy', rbac.requirePermission('settings_edit')
     req.flash('success', req.t('adms_wpolicy_saved'));
   } catch (err) {
     console.error('withdraw-policy save error:', err.message);
+    req.flash('error', req.t('adms_save_error'));
+  }
+  res.redirect('/admin/settings');
+});
+
+// গেম খোলার সময় প্রক্সি/Tor আটকানো: আলাদা রুট, step-up 2FA বাধ্যতামূলক। /settings/update এই key নেয় না।
+router.post('/settings/game-launch', rbac.requirePermission('settings_edit'), ...settings2FA('GAME_LAUNCH_POLICY_CHANGE'), async (req, res) => {
+  try {
+    const value = req.body[launchPolicy.KEY];
+    if (value !== '0' && value !== '1') {
+      req.flash('error', req.t('adms_save_error'));
+      return res.redirect('/admin/settings');
+    }
+    const old = (await launchPolicy.blocksProxy()) ? '1' : '0';
+    await pool.query(
+      `INSERT INTO site_settings (key, value, updated_at) VALUES ($1, $2, NOW())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, [launchPolicy.KEY, value]);
+    await invalidateSettingsCache();
+    await logAuditEvent({
+      req, actorType: 'admin', actorId: req.session.user.id, actorUsername: req.session.user.username,
+      action: 'GAME_LAUNCH_POLICY_CHANGED', category: 'settings', status: 'success', riskLevel: 'medium',
+      details: { key: launchPolicy.KEY, old, new: value, secondFactor: req.adminSecondFactor.method }
+    });
+    req.flash('success', req.t('adms_launch_saved'));
+  } catch (err) {
+    console.error('game-launch setting save error:', err.message);
     req.flash('error', req.t('adms_save_error'));
   }
   res.redirect('/admin/settings');

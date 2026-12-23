@@ -86,6 +86,7 @@
                     </td>
                     <td class="dz29-10">
                       <button class="ui-btn ui-btn--sm" data-kyc-view="<%= k.id %>"><%= t('admin_col_details') %></button>
+                      <a class="ui-btn ui-btn--sm" href="/admin/kyc/<%= k.id %>"><%= t('akyc_full_link') %></a>
                       <% if (k.status === 'pending') { %>
                         <button class="ui-btn ui-btn--sm ui-btn--soft-success" data-kyc-approve="<%= k.id %>"><%= t('admin_btn_approve') %></button>
                         <button class="ui-btn ui-btn--sm ui-btn--soft-danger" data-kyc-reject="<%= k.id %>"><%= t('admin_btn_cancel') %></button>
@@ -152,7 +153,7 @@
   <%# KYC ডেটা executable স্ক্রিপ্ট নয় — type="application/json" ব্লক, তাই CSP-র
      script-src এতে বাধা দেয় না এবং কোনো nonce লাগে না। %>
   <script type="application/json" id="kycConfig"><%- jsonScriptSafe({ birthLabel: t('kyc_birth_date') }) %></script>
-  <%# শুধু মডালে দরকারি ফিল্ডগুলো পাঠানো হয়। পেজটা kyc_view ছাড়া খোলে না, তাই নম্বর ও জন্মতারিখ শুধু তারাই দেখে। %>
+  <%# শুধু মডালে দরকারি ফিল্ডগুলো পাঠানো হয়। নম্বর ও জন্মতারিখ এখানে ঢাকা (শেষ ৪); পূর্ণ মান /admin/kyc/:id-এ। %>
   <script type="application/json" id="kycData"><%- jsonScriptSafe((kycList || []).map(k => ({
     id: k.id,
     full_name: k.full_name,

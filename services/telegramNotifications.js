@@ -36,6 +36,7 @@ function buildPaymentMessage(p) {
     `পরিমাণ: ${escapeHtml(p.amount)} টাকা`,
     `মেথড: ${escapeHtml(p.method)}`
   ];
+  if (Number(p.fee_amount) > 0) lines.splice(4, 0, `কমিশন: ${escapeHtml(p.fee_amount)} টাকা — পাঠাতে হবে ${(Number(p.amount) - Number(p.fee_amount)).toFixed(2)} টাকা`);
   if (p.account_number) lines.push(`অ্যাকাউন্ট: <code>${escapeHtml(clip(p.account_number, 100))}</code>`);
   // ডিপোজিটে লাইনটা সবসময় থাকে, যাতে TrxID না থাকাটাও অ্যাডমিনের চোখে পড়ে
   if (p.type === 'deposit' || p.transaction_id) {

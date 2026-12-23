@@ -15,6 +15,7 @@ const { requireFeature } = require('../middleware/featureGate');
 // "ম্যাচ দেখা যাবে কিন্তু বাজি ধরা যাবে না" অবস্থাটাও সম্ভব হয়।
 router.use(requireFeature('sports'));
 const { getSetting } = require('../services/settings');
+const { dailyBetLimitHit } = require('../services/betLimits');
 const { resolveOdd, resolveLayOdd, isRunnerSuspended } = require('../services/oddsResolver');
 const { normalizeBetType, calcRisk, calcLiability, calcPotentialPayout, settlementCredit } = require('../services/layBet');
 const { broadcastDemoStats } = require('../services/socket');
@@ -559,6 +560,12 @@ router.post('/:id/bet', isAuth, requireFeature('sports_betting'), async (req, re
     if (risk > maxBet) {
       await client.query('ROLLBACK');
       return res.status(400).json({ success: false, message: req.t('bet_max_amount').replace('{value}', maxBet) });
+    }
+
+    const dayLimit = await dailyBetLimitHit(client, userId);
+    if (dayLimit !== null) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ success: false, code: 'DAILY_BET_LIMIT', message: req.t('bet_daily_limit').replace('{value}', dayLimit) });
     }
 
     const balanceCol = 'coins';

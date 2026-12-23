@@ -4,17 +4,21 @@ const { getSetting } = require('./settings');
 const businessTime = require('../utils/businessTime');
 const { parseNumber, SETTING_RULES, SETTING_DEFAULTS } = require('../utils/numberRules');
 
-const MIN_DEPOSIT = 100;
 const MAX_PENDING_DEPOSITS = Math.max(1, parseInt(process.env.DEPOSIT_MAX_PENDING, 10) || 3);
 
-async function getMaxDeposit() {
-  const n = parseNumber(await getSetting('max_deposit'), SETTING_RULES.max_deposit);
-  return n === null ? Number(SETTING_DEFAULTS.max_deposit) : n;
+// সেটিংয়ের মান, না থাকলে বা নষ্ট হলে ডিফল্ট
+async function limitOf(key) {
+  const n = parseNumber(await getSetting(key), SETTING_RULES[key]);
+  return n === null ? Number(SETTING_DEFAULTS[key]) : n;
 }
+const getMinDeposit = () => limitOf('min_deposit');
+const getMaxDeposit = () => limitOf('max_deposit');
+const getMinWithdraw = () => limitOf('min_withdraw');
 
 /** পরিমাণ সীমার বাইরে হলে { key, values }, নইলে null। */
 async function amountProblem(amount) {
-  if (amount === null || amount < MIN_DEPOSIT) return { key: 'payment_min_deposit_100', values: {} };
+  const min = await getMinDeposit();
+  if (amount === null || amount < min) return { key: 'payment_min_deposit', values: { value: min } };
   const max = await getMaxDeposit();
   return amount > max ? { key: 'payment_max_deposit', values: { value: max } } : null;
 }
@@ -48,4 +52,4 @@ function problemText(req, p) {
   return Object.entries(p.values).reduce((s, [k, v]) => s.replace(`{${k}}`, v), req.t(p.key));
 }
 
-module.exports = { MIN_DEPOSIT, MAX_PENDING_DEPOSITS, getMaxDeposit, amountProblem, lockAndCheckUser, problemText };
+module.exports = { MAX_PENDING_DEPOSITS, getMinDeposit, getMaxDeposit, getMinWithdraw, amountProblem, lockAndCheckUser, problemText };

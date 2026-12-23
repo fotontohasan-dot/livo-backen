@@ -180,14 +180,15 @@
       <div class="dep-section rt1-6">
         <div class="dep-label"><%= t.dp_amount_label %></div>
         <div class="amount-grid" id="amountGrid">
-          <% [100,200,300,500,1000,3000,5000,10000,20000,30000,50000].forEach(function(amt){ %>
+          <% [100,200,300,500,1000,3000,5000,10000,20000,30000,50000].filter(function(a){ return a >= minDeposit && a <= maxDeposit; }).forEach(function(amt){ %>
             <div class="amount-btn <%= amt === 200 ? 'selected' : '' %>" data-amt="<%= amt %>"><%= amt.toLocaleString('en-US') %></div>
           <% }) %>
         </div>
         <div class="amount-input-wrap">
           <span>৳</span>
-          <input type="number" name="amount" id="amountInput" class="amount-input" value="200" min="100" max="50000" placeholder="100 - 50,000" required>
+          <input type="number" name="amount" id="amountInput" class="amount-input" value="<%= Math.min(Math.max(200, minDeposit), maxDeposit) %>" min="<%= minDeposit %>" max="<%= maxDeposit %>" placeholder="<%= Number(minDeposit).toLocaleString('en-US') %> - <%= Number(maxDeposit).toLocaleString('en-US') %>" required>
         </div>
+        <% if (feePct > 0) { %><p class="rt1-8"><%= t('payment_fee_note_deposit').replace('{value}', feePct) %></p><% } %>
       </div>
 
       <div class="dep-section rt1-6">
@@ -388,7 +389,7 @@
       var nextBtn = document.getElementById('depNextBtn');
       if (nextBtn) nextBtn.addEventListener('click', function(){
         var amt = document.getElementById('amountInput').value;
-        if (!amt || amt < 100) { if (window.Bet420UI) window.Bet420UI.notify(<%- JSON.stringify(String(t.dp_min_amount_alert)).replace(/</g, '\\u003c') %>, 'error', 5000); return; }
+        if (!amt || amt < <%= Number(minDeposit) %>) { if (window.Bet420UI) window.Bet420UI.notify(<%- JSON.stringify(String(t.dp_min_amount_alert).replace('{value}', minDeposit)).replace(/</g, '\\u003c') %>, 'error', 5000); return; }
         document.getElementById('step1').style.display = 'none';
         document.getElementById('step2').style.display = 'block';
         window.scrollTo(0,0);
