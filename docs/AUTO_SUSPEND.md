@@ -36,7 +36,7 @@ auto-সাসপেন্ডের পর: টানা `RESUME_SUCCESSES` স�
 
 ### probe কোথায় ও কতবার চলে (একক মালিক)
 - probe চলে scheduler-এর `integration_suspend_probe` জবে (প্রতি ১ মিনিটের টিক)। **scheduler চলে** `PROCESS_ROLE=worker` এবং `PROCESS_ROLE=all` (ডিফল্ট, সেট না থাকলে) প্রসেসে; শুধু `PROCESS_ROLE=web`-এ নয় (`server.js`/`worker.js`)।
-- ⚠️ `render.yaml`-এ `livo-web`-এর জন্য `PROCESS_ROLE` সেট করা নেই (২ ইনস্ট্যান্স) এবং `livo-worker` আলাদা — অর্থাৎ ডিফল্টে **৩টা প্রসেসেই scheduler চলার কথা**। (Render-এর `livo-shared` env গ্রুপে `PROCESS_ROLE` আছে কিনা এই রিপো থেকে দেখা যায় না — ড্যাশবোর্ডে দেখুন।)
+- `render.yaml`-এ একটাই প্রসেস চলে (`PROCESS_ROLE=all`), তাই scheduler-ও একটাই।
 - আগে: cron জবের pg advisory lock শুধু *একই মুহূর্তে* দুই জায়গায় চলা আটকাত; probe-এর ২ মিনিটের সীমা ছিল প্রসেস-লোকাল (`lastProbeAt` মেমরিতে)। তাই প্রতিটা প্রসেস নিজের মতো probe করত — ৩ প্রসেসে ২ মিনিটে ৩টা কল।
 - এখন: সীমাটা DB-তে শেয়ার্ড (`integration_suspend.last_probe_at`, এক পরমাণু `UPDATE … RETURNING` দাবি, DB-র `NOW()` দিয়ে)। যত প্রসেসই হোক, ব্যবধানে **ঠিক ১টা** probe যায়। দাবি নিতে DB-ত্রুটি হলে সেই টিকে probe বাদ (ডুপ্লিকেটের চেয়ে নিরাপদ), পরের টিকে আবার। টেস্ট: `tests/integration/probeSingleOwner.test.js` (৩ প্রসেস একসাথে → ১টা probe; আগের আচরণে ৩টা, তারও প্রমাণ)।
 - কিছু বদলাতে হয়নি `PROCESS_ROLE`-এ: সঠিকতা এখন role-কনফিগের ওপর নির্ভর করে না। (`PROCESS_ROLE=web` দিয়ে web থেকে scheduler সরানো আলাদা, বড় ডিপ্লয় সিদ্ধান্ত — মালিকের।)

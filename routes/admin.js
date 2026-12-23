@@ -169,7 +169,7 @@ const { deleteOrDeactivateUser } = require('../services/userDeletion');
 // একাধিক সারি একসাথে বদলাতে হলে ছোট ট্রানজেকশন র‍্যাপার — ব্যালেন্স আর coin_transactions
 // লেজার যেন কখনো আলাদা হয়ে না যায়। কলব্যাক থ্রো করলে সবকিছু rollback হয়।
 const { withTransaction } = require('../utils/withTransaction');
-const RedisRateLimitStore = require('../services/redisRateLimitStore');
+const RateLimitStore = require('../services/rateLimitStore');
 const { loginAccountIpKey, loginRequestWasSuccessful, markLoginSuccess } = require('../middleware/rateLimitPolicy');
 const { softLoginDelayMs } = require('../middleware/loginLimiters');
 
@@ -190,7 +190,7 @@ const strict2FALimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: 'Too many attempts, please try again later.',
-  store: new RedisRateLimitStore('rl:2fa:'),
+  store: new RateLimitStore('rl:2fa:'),
   handler: (req, res) => {
     res.status(429).send('Too many attempts, please try again later.');
   }
@@ -204,7 +204,7 @@ const adminActionLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: (req) => tr(req, 'admin_rate_limited_action'),
-  store: new RedisRateLimitStore('rl:adminaction:')
+  store: new RateLimitStore('rl:adminaction:')
 });
 
 // টাকা/টাকা সরাসরি নড়াচড়া করে এমন রুটে (approve/reject/coins add-remove) আরও কড়া সীমা —
@@ -215,7 +215,7 @@ const adminFinancialLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: (req) => tr(req, 'admin_rate_limited_financial'),
-  store: new RedisRateLimitStore('rl:adminfinancial:')
+  store: new RateLimitStore('rl:adminfinancial:')
 });
 
 // ==================== ADMIN ACTIVITY LOG HELPER ====================
@@ -273,7 +273,7 @@ const adminLoginLimiter = rateLimit({
   message: (req) => tr(req, 'common_rate_limited_15m'),
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:adminlogin:acctip:')
+  store: new RateLimitStore('rl:adminlogin:acctip:')
 });
 
 router.post('/login', adminLoginLimiter, async (req, res) => {

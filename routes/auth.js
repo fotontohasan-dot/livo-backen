@@ -27,7 +27,7 @@ const { getIpRule } = require('../services/ipRules');
 const { recordDeviceLogin, parseUserAgent, revokeAllSessionsForUser } = require('../services/deviceTracking');
 const cache = require('../services/cache');
 const homeCasino = require('../services/homeCasino');
-const RedisRateLimitStore = require('../services/redisRateLimitStore');
+const RateLimitStore = require('../services/rateLimitStore');
 const googleAuth = require('../services/googleAuth');
 const { regenerateSession, saveSession } = require('../utils/sessionRegenerate');
 const persistentSession = require('../middleware/persistentSession');
@@ -47,7 +47,7 @@ const resetLimiter = rateLimit({
   message: (req) => req.t('common_rate_limited_15m'),
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:reset:acctip:')
+  store: new RateLimitStore('rl:reset:acctip:')
 });
 
 // প্রতি-অ্যাকাউন্ট (সব IP) উচ্চতর ছাদ — মেইল-বোমা ঠেকায়; ৫/IP × কয়েক IP ছাড়া ছোঁয়া যায় না। প্রতিক্রিয়া অস্তিত্ব-নিরপেক্ষ।
@@ -58,7 +58,7 @@ const resetAccountCeilingLimiter = rateLimit({
   message: (req) => req.t('common_rate_limited_15m'),
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:reset:acct:')
+  store: new RateLimitStore('rl:reset:acct:')
 });
 
 // Step 3 A2: প্রতি-IP ছাদ (শেয়ার্ড মোবাইল IP) — একক অ্যাকাউন্টের ৫-সীমা ঢিলা হয়নি
@@ -69,7 +69,7 @@ const resetIpCeilingLimiter = rateLimit({
   message: (req) => req.t('common_rate_limited_15m'),
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:reset:ip:')
+  store: new RateLimitStore('rl:reset:ip:')
 });
 
 // সরাসরি পাসওয়ার্ড রিসেট (/forgot-password): প্রতি অ্যাকাউন্টে ৫/ঘণ্টা (সব IP মিলে), প্রতি IP-তে ২০/ঘণ্টা।
@@ -91,7 +91,7 @@ const directResetIpLimiter = rateLimit({
   message: (req) => req.t('common_rate_limited_1h'),
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:directreset:ip:')
+  store: new RateLimitStore('rl:directreset:ip:')
 });
 const directResetAccountLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
@@ -100,7 +100,7 @@ const directResetAccountLimiter = rateLimit({
   message: (req) => req.t('common_rate_limited_1h'),
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:directreset:acct:')
+  store: new RateLimitStore('rl:directreset:acct:')
 });
 
 const verifyResendLimiter = rateLimit({
@@ -110,7 +110,7 @@ const verifyResendLimiter = rateLimit({
   message: (req) => req.t('common_rate_limited_15m'),
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:verifyresend:')
+  store: new RateLimitStore('rl:verifyresend:')
 });
 
 // Google OAuth redirect/callback — pre-authentication, তাই IP-ভিত্তিক রেট-লিমিট (ব্রুটফোর্স/abuse ঠেকাতে)
@@ -120,7 +120,7 @@ const googleAuthLimiter = rateLimit({
   message: (req) => req.t('common_rate_limited_15m'),
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:googleoauth:')
+  store: new RateLimitStore('rl:googleoauth:')
 });
 
 // ইউজার-সাইড ইভেন্ট (রেজিস্ট্রেশন, ভেরিফিকেশন) admin_logs টেবিলেই লগ হয়, যাতে

@@ -28,7 +28,7 @@ const rateLimit = require('express-rate-limit');
 const { getBaseUrl } = require('../utils/publicUrl');
 const sslcommerz = require('../services/sslcommerz');
 const paymentVerification = require('../services/paymentVerification');
-const RedisRateLimitStore = require('../services/redisRateLimitStore');
+const RateLimitStore = require('../services/rateLimitStore');
 const { PAYMENT_ROW_COLS, PAYMENT_LIST_COLS } = require('../utils/listColumns');
 const depositRules = require('../services/depositRules');
 const { feePercent, feeOf } = require('../services/paymentFees');
@@ -43,7 +43,7 @@ const paymentLimiter = rateLimit({
   message: (req) => req.t('common_rate_limited'),
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:payment:')
+  store: new RateLimitStore('rl:payment:')
 });
 
 
