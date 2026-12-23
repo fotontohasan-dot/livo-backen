@@ -17,4 +17,15 @@ function queryNormalize(req, res, next) {
   next();
 }
 
-module.exports = { queryNormalize };
+/** ফর্ম/JSON বডির লেখা থেকেও শূন্য-অক্ষর বাদ (কাঁচা বডি, যার উপর স্বাক্ষর হিসাব হয়, বদলায় না)। */
+function stripNull(v, depth = 0) {
+  if (typeof v === 'string') return v.includes('\0') ? v.replaceAll('\0', '') : v;
+  if (v && typeof v === 'object' && depth < 40) for (const k of Object.keys(v)) v[k] = stripNull(v[k], depth + 1);
+  return v;
+}
+function bodyNormalize(req, res, next) {
+  if (req.body) req.body = stripNull(req.body);
+  next();
+}
+
+module.exports = { queryNormalize, bodyNormalize };

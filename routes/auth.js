@@ -671,7 +671,7 @@ router.post('/login', async (req, res) => {
     const loginIp = reqIp;
 
     // এখন নরম থ্রটল ওপরে (CAPTCHA+দেরি) এবং bcrypt.compare সবসময় চলে।
-    const passwordMatches = await bcrypt.compare(password, user ? user.password : DUMMY_BCRYPT_HASH);
+    const passwordMatches = await bcrypt.compare(typeof password === 'string' ? password : '', user ? user.password : DUMMY_BCRYPT_HASH);
     // এজেন্ট-ইউজারের লগইন শুধু তার এজেন্টের লিংকে (/p/<code>) — মূল সাইটে "ভুল তথ্য"-ই দেখায়
     if (!user || !passwordMatches || user.agent_id) {
       scanFailedLogin(identifier, user ? user.id : null, loginIp, req.get('user-agent') || '')
