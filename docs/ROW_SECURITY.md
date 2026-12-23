@@ -45,3 +45,12 @@
 | সেকেন্ডে অনুরোধ (৫০টা একসাথে) | ৪,৪৭৪ | ৩,৩৬৭ |
 
 TrxID-এর খোঁজটা `payment_requests` বড় হলে আরও ধীর হবে, কারণ সুরক্ষা চালু থাকলে ডাটাবেস ওই index ব্যবহার করতে পারে না। তাই ওই টেবিলে চালু করার পরে ডিপোজিট জমার সময় দেখুন।
+
+## ডাটাবেসের বাকি সুরক্ষা ও প্রমাণ
+| বিষয় | অবস্থা | কোথায় যাচাই |
+|---|---|---|
+| TLS সার্টিফিকেট যাচাই | production-এ বন্ধ করা যায় না | `docs/DATABASE_TLS.md`, `tests/unit/dbSslStaging.test.js` |
+| Parameterized query | নতুন কাঁচা `${}` SQL ঢুকলে CI আটকায় | `tests/security/rawOutputBaseline.test.js` |
+| Transaction অক্ষত থাকা | একসাথে অনেক উইথড্র, বাজি ও callback-এ টাকা একবারই নড়ে | `moneyConcurrency20`, `concurrentDebitRace`, `providerWalletIdempotency` |
+| এনক্রিপ্টেড ব্যাকআপ ও ফেরানো | `BACKUP_ENCRYPTION_KEY` লাগে | `tests/integration/backupRestoreDrill.test.js`; staging-এ আসলটা করা হয়নি |
+| বাইরে থেকে ডাটাবেসে ঢোকা | **মালিকের কাজ:** Render → PostgreSQL → Networking/Access Control-এ বাইরের সব ঠিকানা (`0.0.0.0/0`) সরান, অ্যাপে Internal URL দিন | Render-এর পাতায় দেখে |
