@@ -73,7 +73,7 @@ const ACTIONS = {
 
 beforeAll(openWithdrawWindow);
 beforeEach(() => setHold('24'));
-afterAll(() => setHold('24'));
+afterAll(() => setHold('0'));
 
 describe('হোল্ড চলাকালে', () => {
   let u, agent;
@@ -223,11 +223,35 @@ test('রিসেট এখনো সব সেশন বাতিল করে
   expect(audit.rowCount).toBe(1);
 });
 
+test('ডিফল্ট সেটিংয়ে রিসেটের পরপরই পুরোনো PIN দিয়ে টাকা তোলা ও অ্যাকাউন্ট যোগ চলে; PIN আগের মতোই লাগে', async () => {
+  await pool.query('DELETE FROM site_settings WHERE key = $1', [policy.HOLD_KEY]);
+  const u = await registerUser();
+  await directReset(u.username);
+  const agent = await login(u.username, NEW_PASSWORD);
+  expect((await agent.get('/payment/withdraw')).text).not.toContain(HOLD_TEXT);
+  await post(agent, '/payment/withdraw', await withdrawBody(agent, NEW_PASSWORD, NEW_PIN)); // ভুল PIN
+  expect(await withdrawCount(u.id)).toBe(0);
+  await ACTIONS.withdraw(agent, u);
+  expect(await withdrawCount(u.id)).toBe(1);
+  await ACTIONS['bank card add'](agent, u);
+  expect(await cards(u.id)).toHaveLength(2);
+});
+
+test('মাইগ্রেশন আগের ২৪ একবারই ০ করে; পরে অ্যাডমিন যা বসায় তা থাকে', async () => {
+  const applyMigrations = require('../../migrations');
+  const run = async () => { await applyMigrations(); return policy.getHoldHours(); };
+  await pool.query(`DELETE FROM site_settings WHERE key = 'post_reset_hold_off_applied'`);
+  await setHold('24');
+  expect(await run()).toBe(0);
+  await setHold('24');
+  expect(await run()).toBe(24);
+}, 120000);
+
 describe('সেটিং-এর মান', () => {
-  test('না থাকলে/ফাঁকা হলে ২৪, নষ্ট হলে সর্বোচ্চ, ০ মানে বন্ধ', async () => {
+  test('না থাকলে/ফাঁকা হলে ০ (ডিফল্ট বন্ধ), নষ্ট হলে সর্বোচ্চ, ০ মানে বন্ধ', async () => {
     await pool.query('DELETE FROM site_settings WHERE key = $1', [policy.HOLD_KEY]);
-    expect(await policy.getHoldHours()).toBe(24);
-    for (const [v, want] of [['', 24], ['abc', 720], ['-5', 720], ['0', 0], ['48', 48]]) {
+    expect(await policy.getHoldHours()).toBe(0);
+    for (const [v, want] of [['', 0], ['abc', 720], ['-5', 720], ['0', 0], ['48', 48]]) {
       await setHold(v);
       expect(await policy.getHoldHours()).toBe(want);
     }

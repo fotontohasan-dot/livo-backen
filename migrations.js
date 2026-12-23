@@ -3277,8 +3277,12 @@ async function applyMigrations(pool) {
         WHERE a.actor_id::text = u.id::text`);
     }
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS post_reset_hold_cleared_at TIMESTAMPTZ`);
-    await pool.query(`INSERT INTO site_settings (key, value) VALUES ('post_reset_hold_hours', '24'), ('commission_enforcement_enabled', 'false')
+    await pool.query(`INSERT INTO site_settings (key, value) VALUES ('post_reset_hold_hours', '0'), ('commission_enforcement_enabled', 'false')
       ON CONFLICT (key) DO NOTHING`);
+    // একবারই: আগের ডিফল্ট ২৪ → ০। মার্কার থাকলে আর ছোঁয়া হয় না, তাই পরে অ্যাডমিন বদলালে সেটাই থাকে।
+    const holdOff = await pool.query(
+      `INSERT INTO site_settings (key, value) VALUES ('post_reset_hold_off_applied', '1') ON CONFLICT (key) DO NOTHING RETURNING key`);
+    if (holdOff.rowCount) await pool.query(`UPDATE site_settings SET value = '0' WHERE key = 'post_reset_hold_hours'`);
     console.log('✅ password reset policy columns ready');
 
     // ট্রান্সফার-ওয়ালেট গেম: প্রতি ইউজারে এক লক, আর গেম থেকে টাকা ফেরানোর অবস্থা (শুধু নতুন টেবিল)

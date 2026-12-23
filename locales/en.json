@@ -4946,7 +4946,7 @@
   "notif_password_reset_title": "🔐 Password changed",
   "notif_password_reset_body": "Your login password was reset and all old sessions were closed. If this was not you, contact support immediately.",
   "adms_wpolicy_section": "🔐 Withdrawal security",
-  "adms_wpolicy_cooldown": "Hold after a password reset, in hours (default 24, 0 = off)",
+  "adms_wpolicy_cooldown": "Hold after a password reset, in hours (default 0 = off)",
   "adms_wpolicy_cooldown_hint": "0 to 720. During the hold, withdrawals, withdraw PIN, bank cards and phone/email changes are blocked. Login, betting and deposits keep working. A normal password change does not start it.",
   "adms_wpolicy_invalid": "❌ Hours must be a whole number from 0 to 720. Nothing was saved.",
   "adms_wpolicy_saved": "✅ Withdrawal security settings saved.",

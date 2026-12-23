@@ -6,7 +6,7 @@ const { withTransaction } = require('../utils/withTransaction');
 const securityResetGuard = require('./securityResetGuard');
 
 const HOLD_KEY = 'post_reset_hold_hours';
-const DEFAULT_HOLD_HOURS = 24;
+const DEFAULT_HOLD_HOURS = 0; // বন্ধ (মালিকের সিদ্ধান্ত); দরকার হলে অ্যাডমিন সেটিংয়ে চালু করা যায়
 const MAX_HOLD_HOURS = 720;
 const KYC_KEY = 'kyc_required_for_withdrawal';
 
@@ -18,7 +18,7 @@ function parseHoldHours(raw) {
   return n <= MAX_HOLD_HOURS ? n : null;
 }
 
-/** কার্যকর ঘণ্টা: সেটিং না থাকলে ডিফল্ট ২৪; নষ্ট মান হলে সর্বোচ্চ (fail-closed); ০ = বন্ধ। */
+/** কার্যকর ঘণ্টা: সেটিং না থাকলে ডিফল্ট ০; নষ্ট মান হলে সর্বোচ্চ (fail-closed); ০ = বন্ধ। */
 async function getHoldHours(db = pool) {
   const s = await db.query('SELECT value FROM site_settings WHERE key = $1', [HOLD_KEY]);
   if (!s.rows[0] || s.rows[0].value === null || String(s.rows[0].value).trim() === '') return DEFAULT_HOLD_HOURS;

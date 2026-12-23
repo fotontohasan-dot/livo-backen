@@ -71,7 +71,7 @@ const when = (d) => new Date(d).toLocaleString(locals.lang === 'en' ? 'en-GB' : 
     <h3 class="font-semibold u-text-1 mb-3"><%= t('asec_policy') %></h3>
     <table class="ui-table"><tbody>
       <% row('kyc', t('asec_kyc'), s.policy.kycRequired ? t('asec_on') : t('asec_off'), s.policy.kycRequired ? 'success' : 'warning') %>
-      <% row('hold', 'post_reset_hold_hours', s.policy.holdHours, s.policy.holdHours > 0 ? 'success' : 'warning') %>
+      <% row('hold', 'post_reset_hold_hours', s.policy.holdHours, s.policy.holdHours > 0 ? 'success' : 'neutral') %>
       <% row('commission', 'commission_enforcement_enabled', s.policy.commissionOn ? t('asec_on') : t('asec_off'), 'neutral') %>
       <% row('launch-proxy', 'block_proxy_on_game_launch', s.policy.blocksProxy ? t('asec_on') : t('asec_off'), 'neutral') %>
     </tbody></table>
