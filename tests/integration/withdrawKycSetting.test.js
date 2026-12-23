@@ -5,7 +5,7 @@ const { getCsrfAgent, uniqueUsername, uniquePhone, extractCsrfToken, REALISTIC_U
 const { admin2faCode, enableAdmin2FA } = require('../helpers/admin2fa');
 const { openWithdrawWindow, makeWithdrawUser, withdraw } = require('../helpers/withdrawUser');
 const rbac = require('../../services/rbac');
-const { KYC_KEY, COOLDOWN_KEY, isKycRequired } = require('../../services/withdrawPolicy');
+const { KYC_KEY, HOLD_KEY, isKycRequired } = require('../../services/withdrawPolicy');
 
 const setValue = (v) => (v === null
   ? pool.query('DELETE FROM site_settings WHERE key = $1', [KYC_KEY])
@@ -25,7 +25,7 @@ async function makeAdmin(permissions) {
   return { agent, id, token };
 }
 const save = (a, value, code) => a.agent.post('/admin/settings/withdraw-policy').type('form')
-  .send({ [COOLDOWN_KEY]: '0', [KYC_KEY]: value, _csrf: a.token, ...(code ? { twofa_code: code } : {}) });
+  .send({ [HOLD_KEY]: '24', [KYC_KEY]: value, _csrf: a.token, ...(code ? { twofa_code: code } : {}) });
 
 beforeAll(openWithdrawWindow);
 beforeEach(() => setValue(null));

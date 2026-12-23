@@ -111,6 +111,7 @@
   <a href="/profile/cards" class="fab-add"><i class="fas fa-plus"></i></a>
 
   <%- include('../partials/flash') %>
+  <% if (typeof resetHoldMessage !== 'undefined' && resetHoldMessage) { %><div class="alert alert-error" role="status" data-reset-hold><%= resetHoldMessage %></div><% } %>
 
   <div class="wd-section" id="panelEwallet">
     <div class="wd-label"><%= t.wd2_linked_ewallet %> (<%= cards ? cards.length : 0 %>/5)</div>

@@ -144,7 +144,7 @@ const makeIsAdmin = (denyResponseFor) => async (req, res, next) => {
   if (!req.session || !req.session.user) return denyResponse();
 
   try {
-    const result = await pool.query('SELECT role, is_banned, deleted_at FROM users WHERE id = $1', [req.session.user.id]);
+    const result = await pool.query('SELECT role, is_banned, deleted_at, must_reset_password FROM users WHERE id = $1', [req.session.user.id]);
     const row = result.rows[0];
     const currentRole = row && row.role;
 
@@ -169,6 +169,15 @@ const makeIsAdmin = (denyResponseFor) => async (req, res, next) => {
       });
       req.session.destroy(() => {});
       return denyResponse();
+    }
+
+    // পাসওয়ার্ড বদল বাকি থাকলে আগে সেটা (সেশন অক্ষত থাকে; পাতাটা অ্যাডমিন রুটের বাইরে)
+    if (row.must_reset_password) {
+      if ((req.originalUrl || '').includes('/api/')) {
+        return res.status(403).json({ success: false, code: 'MUST_RESET_PASSWORD', error: tr(req, 'auth_password_reset_required'), redirect: PASSWORD_RESET_PATH });
+      }
+      if (req.flash) req.flash('error', tr(req, 'auth_password_reset_required'));
+      return res.redirect(PASSWORD_RESET_PATH);
     }
 
     // সেশনে role স্টেল হয়ে থাকলে সিঙ্ক করে রাখা (অন্য জায়গায় ইউজ হলে যেন সঠিক থাকে)

@@ -17,7 +17,7 @@
 const { randomString } = require('../utils/secureRandom');
 const bcrypt = require('bcryptjs');
 const { pool } = require('../db');
-const { validatePassword, BCRYPT_COST } = require('../utils/passwordPolicy');
+const { validatePassword, ADMIN_MIN_LENGTH, BCRYPT_COST } = require('../utils/passwordPolicy');
 
 // মূল সাইটের রেজিস্ট্রেশনের একই ইউজারনেম নিয়ম (routes/auth.js)
 const USERNAME_RE = /^[A-Za-z0-9_.]{3,20}$/;
@@ -48,9 +48,10 @@ function cleanUsername(raw) {
 
 const AGENT_PASSWORD_MIN = 8;
 
-function checkPassword(password, username) {
+// এজেন্ট নিজে টাকা নাড়ে, তাই অ্যাডমিনের মতোই ১০; এজেন্টের ইউজার সাধারণ ইউজারের মতো ৮
+function checkPassword(password, username, { staff = false } = {}) {
   // এজেন্ট আর এজেন্ট-ইউজার: সর্বনিম্ন ৬ অক্ষর (মালিকের সিদ্ধান্ত); বাকি নিয়ম সাধারণ ইউজারের মতোই
-  const policy = validatePassword(password, { username, minLength: AGENT_PASSWORD_MIN, minLengthReason: 'agent_password_min_length' });
+  const policy = validatePassword(password, { username, minLength: staff ? ADMIN_MIN_LENGTH : AGENT_PASSWORD_MIN, minLengthReason: staff ? 'profile_password_min_length_admin' : 'agent_password_min_length' });
   if (!policy.valid) throw new AgentError(policy.reason);
 }
 
@@ -74,7 +75,7 @@ const PUBLIC_COLS = 'id, username, link_code, user_link_code, balance, is_blocke
 async function createAgent({ username: rawUsername, password, adminId }) {
   const username = cleanUsername(rawUsername);
   if (!USERNAME_RE.test(username)) throw new AgentError('agent_err_username_format');
-  checkPassword(password, username);
+  checkPassword(password, username, { staff: true });
   const hash = await bcrypt.hash(String(password), BCRYPT_COST);
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
@@ -175,7 +176,7 @@ async function revokeUserSessions(userId) {
 async function setPassword(id, password) {
   const agent = await getAgent(id);
   if (!agent) throw new AgentError('agent_err_not_found');
-  checkPassword(password, agent.username);
+  checkPassword(password, agent.username, { staff: true });
   const hash = await bcrypt.hash(String(password), BCRYPT_COST);
   await pool.query(
     'UPDATE agents SET password_hash = $2, session_version = session_version + 1 WHERE id = $1',
@@ -459,7 +460,7 @@ async function setUserPassword(agentId, userId, password) {
   }
   const hash = await bcrypt.hash(String(password), BCRYPT_COST);
   await pool.query(
-    'UPDATE users SET password = $3, password_changed_at = NOW(), must_reset_password = false, password_unusable = false WHERE id = $1 AND agent_id = $2',
+    'UPDATE users SET password = $3, password_changed_at = NOW(), password_reset_at = clock_timestamp(), must_reset_password = false, password_unusable = false WHERE id = $1 AND agent_id = $2',
     [userId, agentId, hash]
   );
   await revokeUserSessions(userId);

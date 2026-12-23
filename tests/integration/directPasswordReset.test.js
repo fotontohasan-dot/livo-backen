@@ -5,7 +5,6 @@ const { pool } = require('../../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone, extractCsrfToken, wrapAgentWithIp, app, fakeIp, REALISTIC_UA } = require('../helpers/app');
 const request = require('supertest');
 const { openWithdrawWindow, WITHDRAW_PIN } = require('../helpers/withdrawUser');
-const { enableAdmin2FA, admin2faCode } = require('../helpers/admin2fa');
 const { adminResetPin } = require('../../services/withdrawPin');
 const withdrawPolicy = require('../../services/withdrawPolicy');
 
@@ -56,8 +55,10 @@ const withdrawAttempt = (agent, { password = NEW_PASSWORD, pin }) => post(agent,
 const withdrawCount = async (id) => (await pool.query(
   `SELECT COUNT(*)::int AS n FROM payment_requests WHERE user_id = $1 AND type = 'withdraw'`, [id])).rows[0].n;
 
-beforeAll(openWithdrawWindow);
-afterEach(() => pool.query(`UPDATE site_settings SET value = '0' WHERE key = $1`, [withdrawPolicy.COOLDOWN_KEY]));
+// এই ফাইলে হোল্ড বন্ধ: রিসেটের স্থায়ী PIN-নিয়ম একা যাচাই হয়। হোল্ডের টেস্ট postResetHold.test.js-এ।
+const setHold = (v) => pool.query(`UPDATE site_settings SET value = $2 WHERE key = $1`, [withdrawPolicy.HOLD_KEY, v]);
+beforeAll(async () => { await openWithdrawWindow(); await setHold('0'); });
+afterAll(() => setHold('24'));
 
 describe('সরাসরি রিসেট — সাধারণ ইউজার', () => {
   test('পাতায় পরিচয় ও দুটো পাসওয়ার্ডের ঘর', async () => {
@@ -281,48 +282,5 @@ describe('রিসেটের পর নতুন সেশনে টাকা
     expect(await bcrypt.compare(WITHDRAW_PIN, (await row(u.id, 'withdraw_pin_hash')).withdraw_pin_hash)).toBe(true);
     await post(agent, '/profile/withdraw-pin/reset', { accountPassword: PASSWORD, newPin: NEW_PIN, confirmNewPin: NEW_PIN });
     expect(await bcrypt.compare(NEW_PIN, (await row(u.id, 'withdraw_pin_hash')).withdraw_pin_hash)).toBe(true);
-  });
-});
-
-describe('withdraw_cooldown_hours_after_password_reset', () => {
-  async function makeAdmin() {
-    const u = await registerUser();
-    await pool.query(`UPDATE users SET role = 'admin' WHERE id = $1`, [u.id]);
-    await enableAdmin2FA(u.id);
-    return u; // রেজিস্ট্রেশনের সেশন; isAdmin প্রতি রিকোয়েস্টে DB থেকে role দেখে
-  }
-  const value = async () => (await pool.query('SELECT value FROM site_settings WHERE key = $1', [withdrawPolicy.COOLDOWN_KEY])).rows[0].value;
-
-  test('ডিফল্ট ০; চালু করলে রিসেট করা ইউজার আটকায়, অন্যরা নয়', async () => {
-    expect(await value()).toBe('0');
-    const reset = await registerUser({ coins: 5000 });
-    const normal = await registerUser({ coins: 5000 });
-    await submit(reset.username);
-    await pool.query('UPDATE site_settings SET value = $2 WHERE key = $1', [withdrawPolicy.COOLDOWN_KEY, '24']);
-    const { agent } = await login(reset.username, NEW_PASSWORD);
-    await withdrawAttempt(agent, { pin: WITHDRAW_PIN });
-    expect(await withdrawCount(reset.id)).toBe(0);
-    await withdrawAttempt(normal.agent, { password: PASSWORD, pin: WITHDRAW_PIN });
-    expect(await withdrawCount(normal.id)).toBe(1);
-    await pool.query(`UPDATE users SET password_reset_at = NOW() - INTERVAL '25 hours', password_direct_reset_at = NOW() - INTERVAL '25 hours' WHERE id = $1`, [reset.id]);
-    await withdrawAttempt(agent, { pin: WITHDRAW_PIN });
-    expect(await withdrawCount(reset.id)).toBe(1);
-  });
-
-  test('সেটিং বদলাতে 2FA লাগে, অবৈধ মান সেভ হয় না, অডিট লগ হয়; /settings/update দিয়ে বদলায় না', async () => {
-    const adm = await makeAdmin();
-    const save = async (v, extra = {}) => adm.agent.post('/admin/settings/withdraw-policy').type('form')
-      .send({ [withdrawPolicy.COOLDOWN_KEY]: v, kyc_required_for_withdrawal: '1', _csrf: await csrf(adm.agent, '/admin/settings'), ...extra });
-    await save('24');
-    expect(await value()).toBe('0');
-    for (const bad of ['-1', '721', 'abc', '1.5', '', '1e2']) await save(bad, { twofa_code: await admin2faCode(adm.id) });
-    expect(await value()).toBe('0');
-    await adm.agent.post('/admin/settings/update').type('form')
-      .send({ [withdrawPolicy.COOLDOWN_KEY]: '9', _csrf: await csrf(adm.agent, '/admin/settings') });
-    expect(await value()).toBe('0');
-    await save('24', { twofa_code: await admin2faCode(adm.id) });
-    expect(await value()).toBe('24');
-    const a = await pool.query(`SELECT details FROM audit_logs WHERE action = 'WITHDRAW_POLICY_CHANGED' AND actor_id = $1`, [adm.id]);
-    expect(a.rows[0].details).toMatchObject({ key: withdrawPolicy.COOLDOWN_KEY, old: '0', new: '24' });
   });
 });

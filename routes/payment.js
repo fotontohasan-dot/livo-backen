@@ -531,7 +531,10 @@ router.get('/withdraw', isAuth, requireFeature('withdrawal'), attachWithdrawalWi
       cryptoCards = cardRes.rows.filter(c => c.wallet_kind === 'crypto');
     } catch (e) { /* wallet_kind column may not exist yet if migration hasn't run */ }
 
+    const resetHold = await withdrawPolicy.resetHold(req.session.user.id);
+
     res.render('payment/withdraw', {
+      resetHoldMessage: resetHold.blocked ? withdrawPolicy.holdMessage(req.t, resetHold) : null,
       user: req.session.user,
       coins,
       cards: ewalletCards,
@@ -566,7 +569,7 @@ router.get('/withdraw/turnover-status', isAuth, requireFeature('withdrawal'), as
   }
 });
 
-router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawalWindow(), requireVerifiedEmail, requireApprovedKyc, paymentLimiter, async (req, res) => {
+router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawalWindow(), withdrawPolicy.blockDuringHold('/payment/withdraw'), requireVerifiedEmail, requireApprovedKyc, paymentLimiter, async (req, res) => {
   const { method, account_number, password, withdraw_pin } = req.body;
   const amount = parseAmount(req.body.amount);
   const userId = req.session.user.id;
@@ -634,10 +637,8 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
     await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
 
     // পাসওয়ার্ড রিসেটের পর অপেক্ষার সময় (অ্যাডমিন সেটিং; ০ = বন্ধ)
-    const cooldown = await withdrawPolicy.resetCooldown(userId, client);
-    if (cooldown.blocked) {
-      return await reject(req.t('payment_withdraw_reset_cooldown').replace('{value}', cooldown.hoursLeft));
-    }
+    const hold = await withdrawPolicy.resetHold(userId, client);
+    if (hold.blocked) return await reject(withdrawPolicy.holdMessage(req.t, hold));
 
     // সীমা site_settings থেকে (মান এখানে বসানো হয় না)। না পেলে/অবৈধ হলে fail-closed।
     const lim = await client.query(

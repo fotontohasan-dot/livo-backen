@@ -15,6 +15,7 @@ const bcrypt = require('bcryptjs');
 const { pool } = require('../db');
 const { BCRYPT_COST } = require('../utils/passwordPolicy');
 const auditLog = require('./auditLog');
+const { getHoldHours, holdActiveSql } = require('./withdrawPolicy');
 
 const PIN_LENGTH = 6;
 const MAX_FAILED_ATTEMPTS = 5;
@@ -126,8 +127,8 @@ async function createPin(userId, pin, ip) {
   const r = await pool.query(
     `UPDATE users SET withdraw_pin_hash=$1, withdraw_pin_created_at=NOW(), withdraw_pin_updated_at=NOW(),
       withdraw_pin_failed_attempts=0, withdraw_pin_locked_until=NULL
-      WHERE id=$2 AND withdraw_pin_hash IS NULL AND NOT ${PIN_NEEDS_ADMIN_SQL}`,
-    [hash, userId]
+      WHERE id=$2 AND withdraw_pin_hash IS NULL AND NOT ${PIN_NEEDS_ADMIN_SQL} AND NOT ${holdActiveSql('$3')}`,
+    [hash, userId, await getHoldHours()]
   );
   if (r.rowCount === 0) return false;
   await logPinEvent(userId, 'created', { ip });
@@ -140,8 +141,8 @@ async function resetPinWithPassword(userId, pin, verifiedPasswordHash, ip) {
   const r = await pool.query(
     `UPDATE users SET withdraw_pin_hash=$1, withdraw_pin_updated_at=NOW(),
       withdraw_pin_failed_attempts=0, withdraw_pin_locked_until=NULL
-      WHERE id=$2 AND password=$3 AND NOT ${PIN_NEEDS_ADMIN_SQL}`,
-    [hash, userId, verifiedPasswordHash]
+      WHERE id=$2 AND password=$3 AND NOT ${PIN_NEEDS_ADMIN_SQL} AND NOT ${holdActiveSql('$4')}`,
+    [hash, userId, verifiedPasswordHash, await getHoldHours()]
   );
   if (r.rowCount === 0) return false;
   await logPinEvent(userId, 'reset', { ip });
@@ -149,14 +150,18 @@ async function resetPinWithPassword(userId, pin, verifiedPasswordHash, ip) {
 }
 
 // ==================== PIN আপডেট (change/reset — actionType দিয়ে আলাদা করা হয়) ====================
+/** পাসওয়ার্ড-রিসেটের হোল্ড চললে false */
 async function updatePin(userId, pin, ip, actionType = 'changed') {
   const hash = await hashPin(pin);
-  await pool.query(
+  const r = await pool.query(
     `UPDATE users SET withdraw_pin_hash=$1, withdraw_pin_updated_at=NOW(),
-      withdraw_pin_failed_attempts=0, withdraw_pin_locked_until=NULL WHERE id=$2`,
-    [hash, userId]
+      withdraw_pin_failed_attempts=0, withdraw_pin_locked_until=NULL
+      WHERE id=$2 AND NOT ${holdActiveSql('$3')}`,
+    [hash, userId, await getHoldHours()]
   );
+  if (r.rowCount === 0) return false;
   await logPinEvent(userId, actionType, { ip });
+  return true;
 }
 
 // ==================== PIN ভেরিফিকেশন (লক-আউট লজিকসহ) ====================

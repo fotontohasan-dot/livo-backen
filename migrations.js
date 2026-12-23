@@ -3271,7 +3271,8 @@ async function applyMigrations(pool) {
                GROUP BY actor_id) a
         WHERE a.actor_id::text = u.id::text`);
     }
-    await pool.query(`INSERT INTO site_settings (key, value) VALUES ('withdraw_cooldown_hours_after_password_reset', '0')
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS post_reset_hold_cleared_at TIMESTAMPTZ`);
+    await pool.query(`INSERT INTO site_settings (key, value) VALUES ('post_reset_hold_hours', '24')
       ON CONFLICT (key) DO NOTHING`);
     console.log('✅ password reset policy columns ready');
 

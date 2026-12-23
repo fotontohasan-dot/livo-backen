@@ -140,7 +140,7 @@ function adminRow(a, currentAdminId) {
     <form method="POST" action="/admin/settings/withdraw-policy" class="ui-card p-6 space-y-5">
         <h3 class="font-semibold u-text-1 border-b pb-3">${t('adms_wpolicy_section')}</h3>
         <div>
-            ${field('withdraw_cooldown_hours_after_password_reset', t('adms_wpolicy_cooldown'), 'number', s.withdraw_cooldown_hours_after_password_reset || 0, '1', 'min="0" max="720" required')}
+            ${field('post_reset_hold_hours', t('adms_wpolicy_cooldown'), 'number', s.post_reset_hold_hours == null || s.post_reset_hold_hours === '' ? 24 : s.post_reset_hold_hours, '1', 'min="0" max="720" required')}
             <p class="text-xs u-text-2 mt-1.5">${t('adms_wpolicy_cooldown_hint')}</p>
         </div>
         <div>

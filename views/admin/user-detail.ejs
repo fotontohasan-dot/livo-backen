@@ -220,6 +220,11 @@
         <% if (can('settings_edit')) { %><button type="button" class="ui-btn ui-btn--secondary ui-btn--block" data-ui-modal-open="aud-notify"><i class="fas fa-paper-plane" aria-hidden="true"></i><span><%= t('aud_send_notification') %></span></button><% } %>
         <% if (can('users_view')) { %><a class="ui-btn ui-btn--secondary ui-btn--block" href="/admin/password-resets"><i class="fas fa-key" aria-hidden="true"></i><span><%= t('aud_password_reset') %></span></a><% } %>
         <% if (can('users_edit')) { -%>
+        <% if (typeof resetHold !== 'undefined' && resetHold && resetHold.blocked) { -%>
+        <form method="POST" action="<%= base %>/clear-reset-hold" data-confirm="<%= t('aud_hold_confirm') %>" data-confirm-user="<%= u.username %>">
+          <button type="submit" class="ui-btn ui-btn--secondary ui-btn--block"><i class="fas fa-hourglass-half" aria-hidden="true"></i><span><%= t('aud_hold_clear').replace('{hours}', Math.floor(resetHold.minutesLeft / 60)).replace('{minutes}', resetHold.minutesLeft % 60) %></span></button>
+        </form>
+        <% } -%>
         <form method="POST" action="<%= base %>/withdraw-pin/reset" data-confirm="<%= t('aud_pin_reset_confirm') %>" data-confirm-user="<%= u.username %>">
           <button type="submit" class="ui-btn ui-btn--secondary ui-btn--block"><i class="fas fa-unlock-keyhole" aria-hidden="true"></i><span><%= t('aud_pin_reset') %></span></button>
         </form>

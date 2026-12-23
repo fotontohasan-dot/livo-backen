@@ -31,8 +31,9 @@ const { getAllFreeBets, claimFreeBet } = require('../services/freebet');
 const { getWeeklyStatus, claimWeekly, getMonthlyStatus, claimMonthly } = require('../services/periodicReward');
 const { getShareStatus, claimShare } = require('../services/social');
 const { getLeaderboard, getPastContests } = require('../services/contest');
+const withdrawPolicy = require('../services/withdrawPolicy');
 const businessTime = require('../utils/businessTime');
-const { MIN_LENGTH: MIN_PASSWORD_LENGTH, ADMIN_MIN_LENGTH } = require('../utils/passwordPolicy');
+const { minLengthFor, ADMIN_MIN_LENGTH } = require('../utils/passwordPolicy');
 const { getRewardStatus, claimRedPacket, claimGoldenEgg } = require('../services/redpacket');
 const { getRewardBadges, getRewardBadgesCached } = require('../services/rewardBadges');
 
@@ -104,6 +105,11 @@ router.post('/update-personal', isAuth, async (req, res) => {
     const cur = (await pool.query('SELECT phone, password FROM users WHERE id=$1', [req.session.user.id])).rows[0];
     if (!cur) throw new Error('no user');
     if (phone !== (cur.phone || '')) {
+      const hold = await withdrawPolicy.resetHold(req.session.user.id);
+      if (hold.blocked) {
+        req.flash('error', withdrawPolicy.holdMessage(req.t, hold));
+        return res.redirect('/profile/security/personal');
+      }
       // Phone is a login/reset identifier: changing it needs the account password.
       const cp = req.body.current_password || req.body.currentPassword;
       if (!cp || !(await bcrypt.compare(cp, cur.password))) throw new Error('password required');
@@ -166,7 +172,7 @@ async function saveBankCard(req, walletKind) {
   }
 }
 
-router.post('/add-bank-card', isAuth, async (req, res) => {
+router.post('/add-bank-card', isAuth, withdrawPolicy.blockDuringHold('/profile/security/bank'), async (req, res) => {
   try {
     const { bank_name } = req.body;
     const walletKind = parseWalletKind(req.body.wallet_kind);
@@ -188,7 +194,7 @@ router.post('/add-bank-card', isAuth, async (req, res) => {
   res.redirect('/profile/security/bank');
 });
 
-router.post('/delete-bank-card/:id', isAuth, async (req, res) => {
+router.post('/delete-bank-card/:id', isAuth, withdrawPolicy.blockDuringHold('/profile/security/bank'), async (req, res) => {
   try {
     await pool.query(`DELETE FROM bank_cards WHERE id=$1 AND user_id=$2`, [req.params.id, req.session.user.id]);
     req.flash('success', req.t('profile_msg_10'));
@@ -209,9 +215,9 @@ router.post('/change-password', isAuth, async (req, res) => {
       return res.redirect('/profile/security/login-password');
     }
 
-    const roleRow = await pool.query('SELECT role FROM users WHERE id=$1', [req.session.user.id]);
-    const minLen = roleRow.rows[0] && roleRow.rows[0].role === 'admin' ? ADMIN_MIN_LENGTH : MIN_PASSWORD_LENGTH;
-    if (!np || np.length < minLen) {
+    const roleRow = await pool.query('SELECT role, role_key FROM users WHERE id=$1', [req.session.user.id]);
+    const minLen = minLengthFor(roleRow.rows[0]);
+    if (typeof np !== 'string' || np.length < minLen) {
       req.flash('error', req.t(minLen === ADMIN_MIN_LENGTH ? 'profile_password_min_length_admin' : 'profile_password_min_length'));
       return res.redirect('/profile/security/login-password');
     }
@@ -248,7 +254,7 @@ router.post('/change-password', isAuth, async (req, res) => {
 // সময় "বর্তমান পাসওয়ার্ড" চাওয়া হয় না (তখনও কিছু সেট করাই নেই); আগে থেকে
 // একটা থাকলে সেটা যাচাই করে তবেই বদলানো যায়। ফর্মে কয়টা ফিল্ড দেখানো হবে
 // সেটাও এই একই শর্তে (user.transaction_password আছে কিনা) security.ejs-এ ঠিক হয়।
-router.post('/set-transaction-password', isAuth, async (req, res) => {
+router.post('/set-transaction-password', isAuth, withdrawPolicy.blockDuringHold('/profile/security/transaction-password'), async (req, res) => {
   try {
     const { currentPassword, newPassword, confirmPassword } = req.body;
 
@@ -369,6 +375,12 @@ router.get('/security{/:tab}', isAuth, async (req, res) => {
       });
     } catch (e) { console.error('security recent activity error:', e.message); }
 
+    let resetHoldMessage = null;
+    try {
+      const hold = await withdrawPolicy.resetHold(req.session.user.id);
+      if (hold.blocked) resetHoldMessage = withdrawPolicy.holdMessage(req.t, hold);
+    } catch (e) { console.error('security hold status error:', e.message); }
+
     const personalInfoComplete = !!(req.session.user.full_name && req.session.user.phone);
     const lastLogin = recentLogins[0] || null;
 
@@ -380,7 +392,7 @@ router.get('/security{/:tab}', isAuth, async (req, res) => {
     res.render('profile/security', {
       user: req.session.user, bankCards: cards.rows, hasCryptoWallet, hasEwallet, pinStatus, activeSessions, recentLogins,
       emailStatus, passwordChangedAt, recentActivity, loadError: false,
-      personalInfoComplete, lastLogin, safetyScore, safetyLevel, activeTab, isDetail: !!req.params.tab
+      personalInfoComplete, lastLogin, safetyScore, safetyLevel, activeTab, resetHoldMessage, isDetail: !!req.params.tab
     });
   } catch (err) {
     // খালি bankCards দেখলে ইউজার ভাবতে পারে তার সংরক্ষিত ওয়ালেট মুছে
@@ -910,7 +922,7 @@ router.get('/cards', isAuth, async (req, res) => {
   }
 });
 
-router.post('/cards/add', isAuth, async (req, res) => {
+router.post('/cards/add', isAuth, withdrawPolicy.blockDuringHold('/profile/cards'), async (req, res) => {
   try {
     const { bank_name } = req.body;
     const walletKind = parseWalletKind(req.body.wallet_kind);
@@ -932,7 +944,7 @@ router.post('/cards/add', isAuth, async (req, res) => {
   res.redirect('/profile/cards');
 });
 
-router.post('/cards/delete/:id', isAuth, async (req, res) => {
+router.post('/cards/delete/:id', isAuth, withdrawPolicy.blockDuringHold('/profile/cards'), async (req, res) => {
   try {
     const { id } = req.params;
     await pool.query(
@@ -1219,7 +1231,7 @@ router.get('/support', isAuth, (req, res) => {
   res.render('profile/support', { user: req.session.user });
 });
 
-router.post('/withdraw-pin/create', isAuth, accountSecurityLimiter, async (req, res) => {
+router.post('/withdraw-pin/create', isAuth, accountSecurityLimiter, withdrawPolicy.blockDuringHold('/profile/security/security'), async (req, res) => {
   try {
     const userId = req.session.user.id;
     const status = await getPinStatus(userId);
@@ -1257,7 +1269,7 @@ router.post('/withdraw-pin/create', isAuth, accountSecurityLimiter, async (req, 
 });
 
 // ==================== Withdraw PIN পরিবর্তন (বর্তমান PIN জানা থাকলে) ====================
-router.post('/withdraw-pin/change', isAuth, accountSecurityLimiter, async (req, res) => {
+router.post('/withdraw-pin/change', isAuth, accountSecurityLimiter, withdrawPolicy.blockDuringHold('/profile/security/security'), async (req, res) => {
   try {
     const userId = req.session.user.id;
     const { currentPin, newPin, confirmNewPin } = req.body;
@@ -1294,7 +1306,10 @@ router.post('/withdraw-pin/change', isAuth, accountSecurityLimiter, async (req, 
       return res.redirect('/profile/security/security');
     }
 
-    await updatePin(userId, newPin, req.ip, 'changed');
+    if (!(await updatePin(userId, newPin, req.ip, 'changed'))) {
+      req.flash('error', req.t('pin_change_failed'));
+      return res.redirect('/profile/security/security');
+    }
     await logAdminAction(userId, req.session.user.username, 'WITHDRAW_PIN_CHANGED', `User #${userId} changed their Withdraw PIN`, req.ip);
     req.flash('success', req.t('pin_changed'));
     res.redirect('/profile/security/security');
@@ -1306,7 +1321,7 @@ router.post('/withdraw-pin/change', isAuth, accountSecurityLimiter, async (req, 
 });
 
 // ==================== Withdraw PIN রিসেট (PIN ভুলে গেলে — অ্যাকাউন্ট পাসওয়ার্ড দিয়ে যাচাই) ====================
-router.post('/withdraw-pin/reset', isAuth, accountSecurityLimiter, async (req, res) => {
+router.post('/withdraw-pin/reset', isAuth, accountSecurityLimiter, withdrawPolicy.blockDuringHold('/profile/security/security'), async (req, res) => {
   try {
     const userId = req.session.user.id;
     const { accountPassword, newPin, confirmNewPin } = req.body;

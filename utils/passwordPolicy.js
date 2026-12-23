@@ -58,4 +58,9 @@ function validatePassword(password, { username = '', email = '', minLength = MIN
   return { valid: true };
 }
 
-module.exports = { validatePassword, MIN_LENGTH, ADMIN_MIN_LENGTH, BCRYPT_COST, COMMON_PASSWORDS };
+/** অ্যাডমিন বা যেকোনো স্টাফ-ভূমিকার (role_key) অ্যাকাউন্টে ১০, বাকি সবার ৮ */
+function minLengthFor(account) {
+  return account && (account.role === 'admin' || account.role_key) ? ADMIN_MIN_LENGTH : MIN_LENGTH;
+}
+
+module.exports = { validatePassword, minLengthFor, MIN_LENGTH, ADMIN_MIN_LENGTH, BCRYPT_COST, COMMON_PASSWORDS };

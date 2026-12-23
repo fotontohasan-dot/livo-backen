@@ -10,7 +10,7 @@ const { normalizeEmail, normalizeUsername, normalizePhone, normalizeIdentifier }
 // এরর মেসেজ দুই ক্ষেত্রেই এক, এই টাইমিং পার্থক্য দিয়েই ইমেইল/ফোন অস্তিত্ব যাচাই (এনিউমারেশন) করা যায়।
 // তাই ইউজার না থাকলেও একটা ডামি হ্যাশের বিপরীতে bcrypt.compare() চালানো হয়, যাতে দুই পথের সময়
 // প্রায় সমান থাকে।
-const { validatePassword, BCRYPT_COST } = require('../utils/passwordPolicy');
+const { validatePassword, minLengthFor, BCRYPT_COST } = require('../utils/passwordPolicy');
 const DUMMY_BCRYPT_HASH = bcrypt.hashSync('dummy-password-for-constant-time-compare', BCRYPT_COST);
 const rateLimit = require('express-rate-limit');
 const { logEvent: logAuditEvent } = require('../services/auditLog');
@@ -1038,8 +1038,12 @@ router.post('/reset-password/code', resetIpCeilingLimiter, resetAccountCeilingLi
       return res.redirect(back);
     }
     const result = await resetCodes.redeem({
-      identifier, code, hashPassword: () => bcrypt.hash(password, BCRYPT_COST)
+      identifier, code, passwordLength: password.length, hashPassword: () => bcrypt.hash(password, BCRYPT_COST)
     });
+    if (!result.ok && result.reason === 'too_short') {
+      req.flash('error', req.t('profile_password_min_length_admin'));
+      return res.redirect(back);
+    }
     if (!result.ok) {
       // কোন অংশ ভুল (ইউজার না কোড) তা বলা হয় না; শুধু লক/মেয়াদ শেষ হলে নতুন কোড চাইতে বলা হয়
       const key = result.reason === 'locked' ? 'auth_reset_code_locked'
@@ -1139,7 +1143,11 @@ router.post('/reset-password/:token', resetIpCeilingLimiter, resetLimiter, async
     }
 
     const tokenUser = await pool.query(
-      'SELECT id FROM users WHERE reset_token = $1 AND reset_token_expiry > NOW()', [hashToken(token)]);
+      'SELECT id, role, role_key FROM users WHERE reset_token = $1 AND reset_token_expiry > NOW()', [hashToken(token)]);
+    if (tokenUser.rows[0] && password.length < minLengthFor(tokenUser.rows[0])) {
+      req.flash('error', req.t('profile_password_min_length_admin'));
+      return res.redirect(`/reset-password/${encodeURIComponent(token)}`);
+    }
     if (tokenUser.rows[0] && await passwordMatchesPin(tokenUser.rows[0].id, password)) {
       req.flash('error', req.t('password_same_as_pin'));
       return res.redirect(`/reset-password/${encodeURIComponent(token)}`);

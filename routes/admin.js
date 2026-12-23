@@ -1306,12 +1306,12 @@ async function requirePermissionSettingsOrBonus(req, res, next) {
 router.post('/settings/withdraw-policy', rbac.requirePermission('settings_edit'), ...settings2FA('WITHDRAW_POLICY_CHANGE'), async (req, res) => {
   try {
     const next = {};
-    const hours = withdrawPolicy.parseCooldownHours(req.body.withdraw_cooldown_hours_after_password_reset);
+    const hours = withdrawPolicy.parseHoldHours(req.body[withdrawPolicy.HOLD_KEY]);
     if (hours === null) {
       req.flash('error', req.t('adms_wpolicy_invalid'));
       return res.redirect('/admin/settings');
     }
-    next[withdrawPolicy.COOLDOWN_KEY] = String(hours);
+    next[withdrawPolicy.HOLD_KEY] = String(hours);
     const kyc = req.body[withdrawPolicy.KYC_KEY];
     if (kyc !== '0' && kyc !== '1') {
       req.flash('error', req.t('adms_wpolicy_invalid'));
@@ -1319,7 +1319,7 @@ router.post('/settings/withdraw-policy', rbac.requirePermission('settings_edit')
     }
     next[withdrawPolicy.KYC_KEY] = kyc;
 
-    const old = { [withdrawPolicy.COOLDOWN_KEY]: '0', [withdrawPolicy.KYC_KEY]: '1' }; // সেটিং না থাকলে যে মান কার্যকর
+    const old = { [withdrawPolicy.HOLD_KEY]: String(withdrawPolicy.DEFAULT_HOLD_HOURS), [withdrawPolicy.KYC_KEY]: '1' }; // সেটিং না থাকলে যে মান কার্যকর
     (await pool.query('SELECT key, value FROM site_settings WHERE key = ANY($1)', [Object.keys(next)]))
       .rows.forEach((r) => { old[r.key] = r.value; });
     for (const [key, value] of Object.entries(next)) {
@@ -1603,7 +1603,11 @@ router.post('/settings/update', requirePermissionSettingsOrBonus, async (req, re
 router.post('/settings/admins/promote', rbac.requireSuperAdmin(), ...settings2FA('ADMIN_PROMOTE'), async (req, res) => {
   try {
     const { username } = req.body;
-    const r = await pool.query("UPDATE users SET role = 'admin' WHERE username = $1 RETURNING id, role_key", [username]);
+    const r = await pool.query(
+      // নতুন অ্যাডমিনের আগের পাসওয়ার্ড ১০ অক্ষরের কম হতে পারে (হ্যাশ থেকে জানা যায় না), তাই প্রথমেই বদলাতে হয়
+      `UPDATE users SET must_reset_password = (role <> 'admin' OR COALESCE(must_reset_password, false)), role = 'admin'
+        WHERE username = $1 RETURNING id, role_key`, [username]);
+    if (r.rows[0]) await cache.del(`auth:active:${r.rows[0].id}`).catch(() => {});
     if (r.rows[0]) { invalidateSocketAuth(r.rows[0].id); await rbac.invalidateRoleCache(r.rows[0].role_key); }
     if (r.rows[0]) {
       await logAdminAction(req.session.user.id, req.session.user.username, 'ADMIN_PROMOTE', `${username} কে অ্যাডমিন করা হয়েছে`, req.ip);
@@ -2833,6 +2837,9 @@ router.get('/users/:id', rbac.requirePermission('users_view'), async (req, res) 
     let pinStatus = { configured: false, updatedAt: null, locked: false };
     try { pinStatus = await getPinStatus(uId); } catch (e) {}
 
+    let resetHold = { blocked: false, minutesLeft: 0 };
+    try { resetHold = await withdrawPolicy.resetHold(uId); } catch (e) { console.error('reset hold status error:', e.message); }
+
     // ফ্রড স্ট্যাটাস — শুধু তথ্য দেখানো হয়, কোনো অটোমেটিক অ্যাকশন না
     let fraudStatus = { currentRiskLevel: 'none', openCount: 0, flags: [] };
     try { fraudStatus = await getUserFraudStatus(uId); } catch (e) {}
@@ -2849,7 +2856,7 @@ router.get('/users/:id', rbac.requirePermission('users_view'), async (req, res) 
 
     const TABS = ['summary', 'transactions', 'bets', 'bonuses', 'devices', 'notes'];
     const tab = TABS.includes(req.query.tab) ? req.query.tab : 'summary';
-    res.render('admin/user-detail', { u: user, bets, transactions, payments, sameIp, referralCount, stats, pinStatus, fraudStatus, deviceOverview, bonuses, freeBets, tab });
+    res.render('admin/user-detail', { u: user, bets, transactions, payments, sameIp, referralCount, stats, pinStatus, resetHold, fraudStatus, deviceOverview, bonuses, freeBets, tab });
   } catch (err) {
     console.error('user detail error:', err.message);
     req.flash('error', req.t('admin_something_went_wrong_x'));
@@ -3241,6 +3248,36 @@ router.post('/users/:id/notify', rbac.requirePermission('settings_edit'), adminA
   } catch (err) {
     console.error('user notify error:', err.message);
     req.flash('error', req.t('admin_broadcast_failed'));
+  }
+  res.redirect(`/admin/users/${uId}`);
+});
+
+// পাসওয়ার্ড-রিসেটের পরের হোল্ড একজন ইউজারের জন্য তুলে দেওয়া
+router.post('/users/:id/clear-reset-hold', rbac.requirePermission('users_edit'), adminActionLimiter, requireIntParam('id'), async (req, res) => {
+  const uId = req.params.id;
+  try {
+    const target = (await pool.query('SELECT role, role_key FROM users WHERE id = $1', [uId])).rows[0];
+    if (!target) {
+      req.flash('error', req.t('admin_user_not_found_x'));
+      return res.redirect('/admin/users');
+    }
+    if ((target.role === 'admin' || target.role_key) && !(await rbac.hasPermission(req.session.user.id, 'roles_manage'))) {
+      req.flash('error', req.t('admin_staff_edit_denied'));
+      return res.redirect(`/admin/users/${uId}`);
+    }
+    if (await withdrawPolicy.clearHold(uId)) {
+      await logAuditEvent({
+        req, actorType: 'admin', actorId: req.session.user.id, actorUsername: req.session.user.username,
+        action: 'POST_RESET_HOLD_CLEARED', category: 'security', status: 'success', riskLevel: 'high',
+        details: { targetUserId: Number(uId) }
+      });
+      req.flash('success', req.t('aud_hold_cleared'));
+    } else {
+      req.flash('error', req.t('aud_hold_none'));
+    }
+  } catch (err) {
+    console.error('clear reset hold error:', err.message);
+    req.flash('error', req.t('admin_something_went_wrong_x'));
   }
   res.redirect(`/admin/users/${uId}`);
 });

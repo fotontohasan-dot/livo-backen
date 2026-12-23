@@ -26,6 +26,7 @@
 
 const crypto = require('crypto');
 const { pool } = require('../db');
+const { minLengthFor } = require('../utils/passwordPolicy');
 const secretBox = require('../utils/secretBox');
 
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -88,7 +89,7 @@ async function findUserByIdentifier(identifier, db = pool) {
   if (!v || v.length > 254) return null;
   const lowered = v.includes('@') ? v.toLowerCase() : v;
   const r = await db.query(
-    `SELECT id, username, phone, email, email_verified FROM users
+    `SELECT id, username, phone, email, email_verified, role, role_key FROM users
       WHERE (LOWER(email) = $1 OR phone = $1 OR username = $1)
         AND agent_id IS NULL -- এজেন্ট-ইউজারের পাসওয়ার্ড শুধু তার এজেন্ট বদলায়
       ORDER BY (username = $1) DESC, id ASC
@@ -230,7 +231,7 @@ async function cancelRequest(requestId, adminId) {
  * hashPassword — কোড মিললে তবেই চালানো হয় (ভুল কোডে bcrypt-এর খরচ হয় না)।
  * @returns {{ ok:true, user:{id,username}, requestId } | { ok:false, reason:'invalid'|'expired'|'locked' , attemptsLeft?:number }}
  */
-async function redeem({ identifier, code, hashPassword }) {
+async function redeem({ identifier, code, passwordLength = 0, hashPassword }) {
   const normalized = normalizeCode(code);
   const client = await pool.connect();
   try {
@@ -266,6 +267,11 @@ async function redeem({ identifier, code, hashPassword }) {
       );
       await client.query('COMMIT');
       return locked ? { ok: false, reason: 'locked' } : { ok: false, reason: 'invalid', attemptsLeft: MAX_ATTEMPTS - attempts };
+    }
+    // কোড মেলার পরেই অ্যাকাউন্ট-ভেদে ন্যূনতম দৈর্ঘ্য; ছোট হলে কোড খরচ হয় না
+    if (passwordLength < minLengthFor(user)) {
+      await client.query('ROLLBACK');
+      return { ok: false, reason: 'too_short' };
     }
     const hashed = await hashPassword();
     await client.query(

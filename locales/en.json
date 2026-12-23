@@ -4940,10 +4940,9 @@
   "pin_needs_support": "🔒 Your login password was reset recently, so the PIN cannot be set with the password alone. Use your old PIN, or contact support to have the PIN reset.",
   "notif_password_reset_title": "🔐 Password changed",
   "notif_password_reset_body": "Your login password was reset and all old sessions were closed. If this was not you, contact support immediately.",
-  "payment_withdraw_reset_cooldown": "⏳ Your password was reset recently. You can withdraw after {value} hour(s).",
   "adms_wpolicy_section": "🔐 Withdrawal security",
-  "adms_wpolicy_cooldown": "Hours to block withdrawal after a password reset (0 = off)",
-  "adms_wpolicy_cooldown_hint": "0 to 720. Applies to every password reset, not to a normal password change.",
+  "adms_wpolicy_cooldown": "Hold after a password reset, in hours (default 24, 0 = off)",
+  "adms_wpolicy_cooldown_hint": "0 to 720. During the hold, withdrawals, withdraw PIN, bank cards and phone/email changes are blocked. Login, betting and deposits keep working. A normal password change does not start it.",
   "adms_wpolicy_invalid": "❌ Hours must be a whole number from 0 to 720. Nothing was saved.",
   "adms_wpolicy_saved": "✅ Withdrawal security settings saved.",
   "uploads_disabled": "File upload is not available on this site. Please send the details as text.",
@@ -4985,5 +4984,10 @@
   "tg_link_label": "Your Telegram user ID (numbers only)",
   "tg_link_invalid": "The Telegram ID must be a number of 5 to 15 digits.",
   "tg_link_taken": "This Telegram ID is already linked to another account.",
-  "tg_link_saved": "✅ Saved."
+  "tg_link_saved": "✅ Saved.",
+  "post_reset_hold_active": "⏳ Your password was reset recently. For your safety, withdrawals, withdraw PIN, bank cards and phone changes are paused for another {hours} h {minutes} min.",
+  "aud_hold_clear": "Clear reset hold ({hours} h {minutes} min left)",
+  "aud_hold_confirm": "Clear the hold for this user? Do this only after confirming the real owner.",
+  "aud_hold_cleared": "✅ Hold cleared for this user.",
+  "aud_hold_none": "❌ This user has no active hold."
 }
