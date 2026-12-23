@@ -1363,6 +1363,11 @@ async function applyMigrations(pool) {
     // জন্মতারিখ ছাড়া ১৮+ যাচাই করার কোনো উপায় ছিল না — age-gate কেবল একটা কুকি,
     // আইনি অর্থে বয়স যাচাই নয়। KYC অ্যাপ্রুভালে এই মাঠ থেকেই users.age_verified সেট হবে।
     await pool.query(`ALTER TABLE kyc_requests ADD COLUMN IF NOT EXISTS date_of_birth DATE`);
+    // এনক্রিপ্ট করা রূপ (utils/kycCrypto.js); পুরনো কলাম থাকে, কোনো সারি এখানে বদলায় না
+    await pool.query(`ALTER TABLE kyc_requests ADD COLUMN IF NOT EXISTS document_number_enc TEXT,
+                                               ADD COLUMN IF NOT EXISTS date_of_birth_enc TEXT,
+                                               ADD COLUMN IF NOT EXISTS document_number_last4 VARCHAR(4),
+                                               ADD COLUMN IF NOT EXISTS enc_key_version VARCHAR(20)`);
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS age_verified BOOLEAN DEFAULT false`);
 
     // একজন ইউজারের একসাথে একটাই pending KYC রিকোয়েস্ট থাকতে পারে।

@@ -5000,5 +5000,16 @@
   "adms_comm_switch": "Deduct deposit and withdrawal commission",
   "adms_comm_off": "Off (default): nothing is deducted, even if a percentage is saved",
   "adms_comm_on": "On: the saved percentages are deducted",
-  "adms_comm_saved": "✅ Commission setting saved."
+  "adms_comm_saved": "✅ Commission setting saved.",
+  "adms_kycenc_title": "KYC data encryption",
+  "adms_kycenc_counts": "Encrypted: {encrypted} · Not encrypted: {plain}",
+  "adms_kycenc_nokey_note": "KYC_ENCRYPTION_KEY (32+ characters) is not set on the server, so nothing can be encrypted yet.",
+  "adms_kycenc_backup": "⚠️ Take a database backup first. Each press encrypts up to 200 records.",
+  "adms_kycenc_btn": "KYC data encrypt (batch)",
+  "adms_kycenc_done": "✅ Encrypted: {done}. Remaining: {remaining}.",
+  "adms_kycenc_no_key": "KYC_ENCRYPTION_KEY is not set (32+ characters needed).",
+  "adms_kycenc_other_key": "Stopped: some records were encrypted with a different key. Restore the earlier KYC_ENCRYPTION_KEY first.",
+  "akyc_undecryptable": "This record cannot be opened with the current KYC_ENCRYPTION_KEY.",
+  "ap5_key_ok": "OK",
+  "ap5_key_unreadable": "Cannot decrypt, re-enter"
 }

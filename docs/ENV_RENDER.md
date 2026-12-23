@@ -7,16 +7,15 @@
 
 ## ⚠️ SESSION_SECRET ও এনক্রিপশন কী — বদলানো যাবে না
 
-`utils/secretBox.js` (2FA/TOTP সিক্রেট) কী বেছে নেয় এই ক্রমে:
+`utils/secretBox.js` (2FA সিক্রেট, provider key) **লেখে** এই ক্রমের প্রথম সেট করা কী দিয়ে:
 `SETTINGS_ENCRYPTION_KEY` → `TELEGRAM_SETTINGS_KEY` → `BACKUP_ENCRYPTION_KEY` → **`SESSION_SECRET`**।
-`services/telegramConfig.js`-এও একই ধরনের ফলব্যাক চেইন আছে।
+**পড়ার** সময় একে একে সবগুলো চেষ্টা করে, তাই পরে `SETTINGS_ENCRYPTION_KEY` বসালে আগের মানও খোলে।
 
-অর্থাৎ production-এ উপরের তিনটা না থাকলে DB-তে এনক্রিপ্ট করা সিক্রেটের কী = বর্তমান `SESSION_SECRET`।
-
-- production-এর বর্তমান `SESSION_SECRET` **বদলাবেন না** — বদলালে আগের এনক্রিপ্ট করা ডেটা ডিক্রিপ্ট হবে না।
+- `SETTINGS_ENCRYPTION_KEY` না থাকলে নতুন একটা বসানো যায় (৩২+ অক্ষর)। তারপর `/admin/games/providers/setup`-এ যেকোনো
+  প্রোভাইডার একবার সেভ করলে সব saved key নতুন কী দিয়ে লেখা হয়; প্রতিটা key-র পাশে "OK" বা "আবার বসান" দেখায়।
+- 2FA সিক্রেট ও Telegram token আগের কী দিয়েই লেখা থাকে, তাই production-এর বর্তমান `SESSION_SECRET` তবু **বদলাবেন না**।
 - worker-এ **হুবহু একই** মান লাগবে (গ্রুপ ব্যবহারের কারণ এটাই)।
-- আগে থেকে সেট না থাকলে `SETTINGS_ENCRYPTION_KEY`-এ **নতুন** মান বসাবেন না; বসালে চেইনের শীর্ষে উঠে
-  সব পুরনো ডেটা ডিক্রিপশন ভাঙবে। বসাতে হলে মান = বর্তমান `SESSION_SECRET`।
+- `KYC_ENCRYPTION_KEY`-এর কোনো ফলব্যাক নেই: বসানোর পর বদলালে বা হারালে ওই কী-তে লেখা KYC নম্বর ও জন্মতারিখ খোলে না।
 - পুরনো `SESSION_SECRET` Web-এর `generateValue` থেকে এসেছিল; `render.yaml` থেকে সেটা সরানো হয়েছে।
   generateValue শুধু সার্ভিস তৈরির সময় চলে, তাই চালু সার্ভিসের মান অপরিবর্তিত থাকে —
   তবু গ্রুপে বসানোর আগে ড্যাশবোর্ড থেকে বর্তমান মান কপি করে নিন।
@@ -27,6 +26,7 @@
 |---|---|
 | `SESSION_SECRET` | সেশন সাইনিং + এনক্রিপশন ফলব্যাক কী। উপরের সতর্কতা দেখুন। |
 | `SETTINGS_ENCRYPTION_KEY` | ঐচ্ছিক; উপরের নিয়ম মানতে হবে। |
+| `KYC_ENCRYPTION_KEY` | ঐচ্ছিক; KYC নম্বর ও জন্মতারিখের আলাদা কী (৩২+ অক্ষর)। |
 | `PUBLIC_APP_URL` | সাইটের পাবলিক URL, production-এ অবশ্যই `https://…` (ইমেইল লিংক/টিকেট verify URL)। |
 | `CANONICAL_HOST` | মূল হোস্টনেম (রিডাইরেক্ট/হোস্ট যাচাই)। |
 | `CASINO_PROVIDERS` | সক্রিয় ক্যাসিনো প্রোভাইডারের তালিকা (worker-এর casinoBootSync)। |

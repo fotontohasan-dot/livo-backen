@@ -171,6 +171,19 @@ function adminRow(a, currentAdminId) {
         </form>
     </div>
 
+    ${locals.kycEncryption ? `
+    <form method="POST" action="/admin/settings/kyc-encrypt" class="ui-card p-6 space-y-3" data-kyc-encrypt data-confirm="${t('adms_kycenc_backup')}">
+        <h3 class="font-semibold u-text-1 border-b pb-3">${t('adms_kycenc_title')}</h3>
+        <p class="text-sm u-text-1">${t('adms_kycenc_counts').replace('{encrypted}', kycEncryption.encrypted).replace('{plain}', kycEncryption.plain)}</p>
+        ${kycEncryption.enabled ? '' : '<p class="ui-alert ui-alert--warning">' + t('adms_kycenc_nokey_note') + '</p>'}
+        ${kycEncryption.enabled && kycEncryption.other_key > 0 ? '<p class="ui-alert ui-alert--danger">' + t('adms_kycenc_other_key') + '</p>' : ''}
+        <p class="text-xs u-text-2">${t('adms_kycenc_backup')}</p>
+        <div class="flex gap-2">
+            <input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 ${t('admin_2fa_stepup_placeholder')}" aria-label="${t('admin_2fa_stepup_placeholder')}" class="ui-input w-32 font-mono">
+            <button type="submit" class="ui-btn ui-btn--primary" ${kycEncryption.enabled && kycEncryption.plain > 0 ? '' : 'disabled'}>${t('adms_kycenc_btn')}</button>
+        </div>
+    </form>` : ''}
+
     <form method="POST" action="/admin/settings/withdraw-policy" class="ui-card p-6 space-y-5">
         <h3 class="font-semibold u-text-1 border-b pb-3">${t('adms_wpolicy_section')}</h3>
         <div>

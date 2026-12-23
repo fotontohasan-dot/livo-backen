@@ -5000,5 +5000,16 @@
   "adms_comm_switch": "ডিপোজিট ও উইথড্র থেকে কমিশন কাটা",
   "adms_comm_off": "বন্ধ (ডিফল্ট): শতাংশ সেভ থাকলেও কিছু কাটে না",
   "adms_comm_on": "চালু: সেভ করা শতাংশ কাটা হয়",
-  "adms_comm_saved": "✅ কমিশন সেটিং সেভ হয়েছে।"
+  "adms_comm_saved": "✅ কমিশন সেটিং সেভ হয়েছে।",
+  "adms_kycenc_title": "KYC তথ্য এনক্রিপশন",
+  "adms_kycenc_counts": "এনক্রিপ্ট করা: {encrypted}টি · বাকি: {plain}টি",
+  "adms_kycenc_nokey_note": "সার্ভারে KYC_ENCRYPTION_KEY (৩২+ অক্ষর) বসানো নেই, তাই এখনো এনক্রিপ্ট করা যাবে না।",
+  "adms_kycenc_backup": "⚠️ আগে ডাটাবেস ব্যাকআপ নিন। প্রতি চাপে সর্বোচ্চ ২০০টি তথ্য এনক্রিপ্ট হয়।",
+  "adms_kycenc_btn": "KYC তথ্য এনক্রিপ্ট করুন (ব্যাচ)",
+  "adms_kycenc_done": "✅ এনক্রিপ্ট হয়েছে: {done}টি। বাকি: {remaining}টি।",
+  "adms_kycenc_no_key": "KYC_ENCRYPTION_KEY বসানো নেই (৩২+ অক্ষর লাগবে)।",
+  "adms_kycenc_other_key": "থামানো হলো: কিছু তথ্য অন্য কী দিয়ে এনক্রিপ্ট করা। আগে আগের KYC_ENCRYPTION_KEY ফিরিয়ে দিন।",
+  "akyc_undecryptable": "বর্তমান KYC_ENCRYPTION_KEY দিয়ে এই তথ্য খোলা যাচ্ছে না।",
+  "ap5_key_ok": "OK",
+  "ap5_key_unreadable": "খোলা যাচ্ছে না, আবার বসান"
 }

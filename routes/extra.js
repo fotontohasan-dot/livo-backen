@@ -18,6 +18,8 @@ const kycLimiter = createLimiter('kyc_submit', {
 
 // ==== KYC ইনপুট ভ্যালিডেশন ====
 const KYC_NAME_RE = /^[\p{L}\p{M}\s.'-]{2,60}$/u;
+const kycCrypto = require('../utils/kycCrypto');
+const { maskStored } = require('../utils/maskId');
 const KYC_DOCNUM_RE = /^[A-Za-z0-9\-\s]{3,30}$/;
 const KYC_DOCTYPE_RE = /^[A-Za-z_\-\s]{2,40}$/;
 
@@ -64,11 +66,14 @@ router.get('/faq', (req, res) => {
 router.get('/kyc', isAuth, async (req, res) => {
     try {
         const r = await pool.query(
-            `SELECT id, full_name, document_type, document_number, status, reject_reason, created_at
-               FROM kyc_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
+            `SELECT k.id, k.full_name, k.document_type, ${kycCrypto.columns('k')}, k.status, k.reject_reason, k.created_at
+               FROM kyc_requests k WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
             [req.session.user.id]
         );
-        res.render('kyc', { kyc: r.rows[0] || null, loadError: false });
+        const kyc = kycCrypto.readRow(r.rows[0]) || null;
+        // নম্বর খোলা না গেলে (সার্ভারের কী বদলেছে) শেষ ৪ অক্ষরই দেখানো হয়
+        if (kyc && kyc.document_number === null) kyc.document_number = maskStored(kyc);
+        res.render('kyc', { kyc, loadError: false });
     } catch (err) {
         console.error('kyc page error:', err.message);
         // আগে এখানে `{ kyc: null }` রেন্ডার হত — অর্থাৎ ডেটাবেস ব্যর্থ হলে
@@ -112,13 +117,16 @@ router.post('/kyc', isAuth, kycLimiter, async (req, res) => {
         // আসল নিশ্চয়তা DB-র partial unique index (uniq_kyc_pending_per_user)।
         // দুই টেবিল একই ট্রানজেকশনে, যাতে রিকোয়েস্ট ঢুকে গিয়ে users.kyc_status
         // পিছিয়ে না থাকে।
+        const c = kycCrypto.toColumns({ userId, documentNumber: document_number, birthDate });
         const client = await pool.connect();
         try {
             await client.query('BEGIN');
             await client.query(
-                `INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, date_of_birth, status)
-                 VALUES ($1, $2, $3, $4, $5, 'pending')`,
-                [userId, full_name, document_type || null, document_number, birthDate]
+                `INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, date_of_birth, status,
+                                           document_number_enc, date_of_birth_enc, document_number_last4, enc_key_version)
+                 VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7, $8, $9)`,
+                [userId, full_name, document_type || null, c.document_number, c.date_of_birth,
+                    c.document_number_enc, c.date_of_birth_enc, c.document_number_last4, c.enc_key_version]
             );
             await client.query("UPDATE users SET kyc_status = 'pending' WHERE id = $1", [userId]);
             await client.query('COMMIT');

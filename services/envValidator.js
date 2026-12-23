@@ -115,6 +115,14 @@ function validateEnv() {
     }
   }
 
+  // KYC তথ্যের আলাদা কী: না থাকলে বা ছোট হলে শুধু সতর্কতা, বুট কখনো আটকায় না (utils/kycCrypto.js)
+  const kycKey = String(process.env.KYC_ENCRYPTION_KEY || '').trim();
+  if (isProd && !kycKey) {
+    warnings.push('KYC_ENCRYPTION_KEY সেট করা নেই — KYC নম্বর ও জন্মতারিখ এনক্রিপ্ট ছাড়া জমা হচ্ছে (openssl rand -hex 32)');
+  } else if (kycKey && kycKey.length < 32) {
+    warnings.push('KYC_ENCRYPTION_KEY ৩২ অক্ষরের কম — ব্যবহার হচ্ছে না; KYC নম্বর ও জন্মতারিখ এনক্রিপ্ট ছাড়া জমা হচ্ছে');
+  }
+
   // ---- PORT ও FEED_API_KEY ----
   const portCheck = validatePort(process.env.PORT);
   if (!portCheck.valid) errors.push(`PORT সঠিক নয় — ${portCheck.reason}`);

@@ -8,10 +8,15 @@ process.env.DB_ESPORTS_CURRENCY = 'BDT';
 const table = new Map();
 function runQuery(sql, params = []) {
   if (/^SELECT env_key/i.test(sql)) {
-    return { rows: [...table.entries()].map(([env_key, r]) => ({ env_key, ...r })) };
+    const rows = [...table.entries()].map(([env_key, r]) => ({ env_key, ...r }));
+    return { rows: /is_secret = true/.test(sql) ? rows.filter((r) => r.is_secret) : rows };
   }
   if (/^\s*INSERT INTO provider_settings/i.test(sql)) {
     table.set(params[0], { value: params[1], is_secret: params[2], updated_at: new Date() });
+    return { rows: [] };
+  }
+  if (/^UPDATE provider_settings/i.test(sql)) {
+    table.get(params[0]).value = params[1];
     return { rows: [] };
   }
   if (/^DELETE FROM provider_settings/i.test(sql)) {
@@ -79,4 +84,45 @@ test('unknown keys are ignored and bad values are rejected', async () => {
   expect(out.errors.length).toBe(3);
   expect(table.size).toBe(0);
   expect(process.env.NODE_OPTIONS).toBe(before);
+});
+
+describe('encryption key change', () => {
+  const secretBox = require('../../utils/secretBox');
+  const KEY = 'DB_ESPORTS_SECRET_KEY';
+  const status = () => ps.view().find((p) => p.id === 'db-esports').fields.find((f) => f.key === KEY).keyStatus;
+  const names = ['SETTINGS_ENCRYPTION_KEY', 'TELEGRAM_SETTINGS_KEY', 'BACKUP_ENCRYPTION_KEY', 'SESSION_SECRET'];
+  const saved = Object.fromEntries(names.map((n) => [n, process.env[n]]));
+  const only = (env) => names.forEach((n) => { if (env[n]) process.env[n] = env[n]; else delete process.env[n]; });
+  afterEach(() => only(saved));
+
+  test.each(names.slice(1))('value written under %s still opens after a dedicated key is added, and moves to it on the next save', async (legacy) => {
+    only({ [legacy]: 'legacy-key-value' });
+    await ps.saveFromForm({ [`f__${KEY}`]: 'my-provider-secret' }, 1);
+    only({ [legacy]: 'legacy-key-value', SETTINGS_ENCRYPTION_KEY: 'dedicated-key-value' });
+    await ps.load();
+    expect(process.env[KEY]).toBe('my-provider-secret');
+    expect(status()).toBe('ok');
+    expect(secretBox.open(table.get(KEY).value).current).toBe(false);
+
+    await ps.saveFromForm({ [`f__${KEY}`]: '', f__DB_ESPORTS_CURRENCY: 'CNY' }, 1);
+    only({ SETTINGS_ENCRYPTION_KEY: 'dedicated-key-value' });
+    expect(secretBox.open(table.get(KEY).value)).toEqual({ value: 'my-provider-secret', current: true });
+  });
+
+  test('no key opens it: status asks to re-enter, a save leaves it alone, typing it again repairs it', async () => {
+    only({ SESSION_SECRET: 'old-one' });
+    await ps.saveFromForm({ [`f__${KEY}`]: 'my-provider-secret' }, 1);
+    only({ SETTINGS_ENCRYPTION_KEY: 'dedicated-key-value', SESSION_SECRET: 'new-one' });
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    await ps.load();
+    expect(status()).toBe('unreadable');
+    const before = table.get(KEY).value;
+    await ps.saveFromForm({ f__DB_ESPORTS_CURRENCY: 'CNY' }, 1);
+    expect(table.get(KEY).value).toBe(before);
+    await ps.saveFromForm({ [`f__${KEY}`]: 'typed-again-secret' }, 1);
+    expect(status()).toBe('ok');
+    expect(JSON.stringify(ps.view())).not.toContain('typed-again');
+    expect(log.mock.calls.join()).not.toContain('provider-secret');
+    log.mockRestore();
+  });
 });

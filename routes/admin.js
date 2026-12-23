@@ -126,7 +126,9 @@ const numberRules = require('../utils/numberRules');
 const withdrawPolicy = require('../services/withdrawPolicy');
 const { ENFORCE_KEY: COMMISSION_KEY } = require('../services/paymentFees');
 const launchPolicy = require('../services/launchPolicy');
-const { maskLast4, maskBirthDate } = require('../utils/maskId');
+const { maskBirthDate, maskStored } = require('../utils/maskId');
+const kycCrypto = require('../utils/kycCrypto');
+const kycEncryption = require('../services/kycEncryption');
 // PHASE 4: /admin/diagnostics ও /admin/diagnostics/json এই function টি ব্যবহার
 // করত কিন্তু কোথাও import করা ছিল না — ফলে দুটি route-ই সবসময় ReferenceError
 // দিয়ে ব্যর্থ হত (পেজে loadError, API-তে 500)। Import যোগ করে ঠিক করা হল।
@@ -886,7 +888,7 @@ router.get('/kyc', rbac.requirePermission('kyc_view'), async (req, res) => {
     const q = req.query.q || '';
     const params = [];
     let query = `
-      SELECT k.id, k.full_name, k.document_type, k.document_number, to_char(k.date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
+      SELECT k.id, k.full_name, k.document_type, ${kycCrypto.columns('k')},
              k.status, k.reject_reason, k.created_at, u.username, u.phone
       FROM kyc_requests k
       LEFT JOIN users u ON u.id = k.user_id
@@ -913,7 +915,7 @@ router.get('/kyc', rbac.requirePermission('kyc_view'), async (req, res) => {
     `);
 
     res.render('admin/kyc', {
-      kycList: result.rows.map((k) => ({ ...k, document_number: maskLast4(k.document_number), date_of_birth: maskBirthDate(k.date_of_birth) })),
+      kycList: result.rows.map(kycCrypto.readRow).map((k) => ({ ...k, document_number: maskStored(k), date_of_birth: maskBirthDate(k.date_of_birth) })),
       stats: statsRes.rows[0],
       filters: { status, q }
     });
@@ -932,7 +934,7 @@ router.get('/kyc/:id', rbac.requirePermission('kyc_view'), requireIntParam('id')
   res.set('Cache-Control', 'no-store, private');
   try {
     const k = (await pool.query(
-      `SELECT k.id, k.user_id, k.full_name, k.document_type, k.document_number, to_char(k.date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
+      `SELECT k.id, k.full_name, k.document_type, ${kycCrypto.columns('k')},
               k.status, k.reject_reason, k.created_at, u.username, u.phone
          FROM kyc_requests k LEFT JOIN users u ON u.id = k.user_id WHERE k.id = $1`, [req.params.id])).rows[0];
     if (!k) { req.flash('error', req.t('admin_kyc_document_not_found')); return res.redirect('/admin/kyc'); }
@@ -942,7 +944,7 @@ router.get('/kyc/:id', rbac.requirePermission('kyc_view'), requireIntParam('id')
       details: { kycId: k.id, targetUserId: k.user_id }
     });
     if (!logged) throw new Error('audit entry not written');
-    return res.render('admin/kyc-detail', { k });
+    return res.render('admin/kyc-detail', { k: kycCrypto.readRow(k), masked: maskStored(k) });
   } catch (err) {
     console.error('KYC detail error:', err.message);
     req.flash('error', req.t('common_server_error_short'));
@@ -1202,6 +1204,7 @@ router.get('/settings', rbac.requirePermission('settings_view'), async (req, res
       numberRules: require('../utils/numberRules'),
       referralSlabs,
       launchBlocksProxy: await launchPolicy.blocksProxy(),
+      kycEncryption: await kycEncryption.counts(),
       admins: adminsRes.rows,
       saved: req.query.saved === '1',
       saveError: req.query.error === '1'
@@ -1365,6 +1368,24 @@ router.post('/settings/commission', rbac.requirePermission('settings_edit'), ...
     req.flash('success', req.t('adms_comm_saved'));
   } catch (err) {
     console.error('commission setting save error:', err.message);
+    req.flash('error', req.t('adms_save_error'));
+  }
+  res.redirect('/admin/settings');
+});
+
+// পুরনো KYC সারি এনক্রিপ্ট: এক চাপে এক ব্যাচ (services/kycEncryption.js)। বার্তা ও অডিটে শুধু সংখ্যা।
+router.post('/settings/kyc-encrypt', rbac.requirePermission('settings_edit'), ...settings2FA('KYC_ENCRYPT_BATCH'), async (req, res) => {
+  try {
+    const out = await kycEncryption.encryptBatch();
+    await logAuditEvent({
+      req, actorType: 'admin', actorId: req.session.user.id, actorUsername: req.session.user.username,
+      action: 'KYC_ENCRYPT_BATCH', category: 'security', status: out.ok ? 'success' : 'failure', riskLevel: 'high',
+      details: { done: out.done, remaining: out.remaining, reason: out.reason, secondFactor: req.adminSecondFactor.method }
+    });
+    if (out.ok) req.flash('success', req.t('adms_kycenc_done').replace('{done}', out.done).replace('{remaining}', out.remaining));
+    else req.flash('error', req.t(`adms_kycenc_${out.reason}`));
+  } catch (err) {
+    console.error('KYC encrypt batch error:', err.message);
     req.flash('error', req.t('adms_save_error'));
   }
   res.redirect('/admin/settings');

@@ -14,21 +14,23 @@ const crypto = require('crypto');
 
 const PREFIX = 'v1';
 
-function rawEncryptionKey() {
-  return (
-    process.env.SETTINGS_ENCRYPTION_KEY ||
-    process.env.TELEGRAM_SETTINGS_KEY ||
-    process.env.BACKUP_ENCRYPTION_KEY ||
-    process.env.SESSION_SECRET ||
-    ''
-  );
+// লেখা হয় তালিকার প্রথম সেট করা কী দিয়ে; পড়ার সময় একে একে সবগুলো চেষ্টা হয়, তাই পরে
+// SETTINGS_ENCRYPTION_KEY বসালে আগের কী দিয়ে লেখা মানও খোলে।
+const KEY_NAMES = ['SETTINGS_ENCRYPTION_KEY', 'TELEGRAM_SETTINGS_KEY', 'BACKUP_ENCRYPTION_KEY', 'SESSION_SECRET'];
+
+function keyring() {
+  const seen = new Set();
+  const out = [];
+  for (const name of KEY_NAMES) {
+    const raw = process.env[name];
+    if (!raw || seen.has(raw)) continue;
+    seen.add(raw);
+    out.push(crypto.createHash('sha256').update(String(raw)).digest());
+  }
+  return out;
 }
 
-function getKey() {
-  const raw = rawEncryptionKey();
-  if (!raw) return null;
-  return crypto.createHash('sha256').update(String(raw)).digest();
-}
+const getKey = () => keyring()[0] || null;
 
 function isAvailable() {
   return !!getKey();
@@ -59,21 +61,27 @@ function encrypt(plain) {
  * লগইন পথে থাকে আর সেখানে ক্র্যাশ করার চেয়ে "ভুল কোড" বলা নিরাপদ।
  */
 function decrypt(packed) {
-  if (!packed || typeof packed !== 'string') return null;
-  if (!isEncrypted(packed)) return packed; // পুরনো প্লেইনটেক্সট — ব্যাকওয়ার্ড কম্প্যাটিবল
-  const key = getKey();
-  if (!key) return null;
-  const parts = packed.split(':');
-  try {
-    const iv = Buffer.from(parts[1], 'base64');
-    const authTag = Buffer.from(parts[2], 'base64');
-    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
-    decipher.setAuthTag(authTag);
-    return Buffer.concat([decipher.update(Buffer.from(parts[3], 'base64')), decipher.final()]).toString('utf8');
-  } catch (e) {
-    console.error('secretBox: ডিক্রিপ্ট করা যায়নি (এনক্রিপশন কী পরিবর্তিত হয়েছে?)');
-    return null;
-  }
+  return open(packed).value;
 }
 
-module.exports = { encrypt, decrypt, isEncrypted, isAvailable };
+/**
+ * decrypt()-এর মতোই, সঙ্গে current: এখনকার লেখার কী দিয়েই লেখা কি না
+ * (false হলে পরের সেভে নতুন কী দিয়ে আবার লেখা দরকার)।
+ */
+function open(packed) {
+  if (!packed || typeof packed !== 'string') return { value: null, current: false };
+  if (!isEncrypted(packed)) return { value: packed, current: false }; // পুরনো প্লেইনটেক্সট — ব্যাকওয়ার্ড কম্প্যাটিবল
+  const keys = keyring();
+  const [, iv, tag, body] = packed.split(':').map((part) => Buffer.from(part, 'base64'));
+  for (let i = 0; i < keys.length; i++) {
+    try {
+      const decipher = crypto.createDecipheriv('aes-256-gcm', keys[i], iv, { authTagLength: 16 });
+      decipher.setAuthTag(tag);
+      return { value: Buffer.concat([decipher.update(body), decipher.final()]).toString('utf8'), current: i === 0 };
+    } catch (_) { /* পরের কী */ }
+  }
+  if (keys.length) console.error('secretBox: ডিক্রিপ্ট করা যায়নি (এনক্রিপশন কী পরিবর্তিত হয়েছে?)');
+  return { value: null, current: false };
+}
+
+module.exports = { encrypt, decrypt, open, isEncrypted, isAvailable };
