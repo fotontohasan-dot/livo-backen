@@ -26,9 +26,11 @@ describe('stagingWithoutAppEnvWarning', () => {
 
 describe('render.staging.yaml — স্পষ্ট APP_ENV ও SSLCZ_IS_LIVE', () => {
   const yaml = fs.readFileSync(path.join(__dirname, '../../render.staging.yaml'), 'utf8');
-  test('web ও worker দুটোতেই APP_ENV=staging এবং SSLCZ_IS_LIVE=false', () => {
+  test('প্রতিটা সার্ভিসে APP_ENV=staging এবং SSLCZ_IS_LIVE=false', () => {
     const count = (re) => (yaml.match(re) || []).length;
-    expect(count(/key: APP_ENV\n\s+value: staging/g)).toBeGreaterThanOrEqual(2);
-    expect(count(/key: SSLCZ_IS_LIVE\n\s+value: "false"/g)).toBeGreaterThanOrEqual(2);
+    const services = count(/^\s+- type: (web|worker|pserv|cron)/gm);
+    expect(services).toBeGreaterThan(0);
+    expect(count(/key: APP_ENV\n\s+value: staging/g)).toBe(services);
+    expect(count(/key: SSLCZ_IS_LIVE\n\s+value: "false"/g)).toBe(services);
   });
 });

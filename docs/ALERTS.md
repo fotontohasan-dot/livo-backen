@@ -10,7 +10,7 @@ instance separately (Render exposes them behind one URL, so use Render metrics o
 | Uptime | `https://<prod>/health` | every 1 min, expect 200 | 2 consecutive failures (≈2 min) |
 | Readiness | `https://<prod>/ready` | every 1 min, expect 200 | 2 consecutive non-200. This is the **Redis down / DB down / migrations not complete** signal (`/ready` returns 503 when the session Redis PING fails). Page the owner, but do not use `/ready` as the Render health check (it would pull every instance when Redis blips). |
 
-Create the same two against staging first and fire a test alert (acceptance 6): pause the staging web service or restart staging Redis, confirm the notification arrives, record the time.
+Create the same two against staging first and fire a test alert (acceptance 6): pause the staging web service or block its database access, confirm the notification arrives, record the time.
 Free options: UptimeRobot / Better Stack / Render's own notifications. Alert channel: Telegram bot already used by the app (`TELEGRAM_*`) or email, owner's choice.
 
 ## Proposed thresholds

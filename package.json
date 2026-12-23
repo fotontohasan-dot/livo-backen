@@ -22,6 +22,7 @@
     "test:e2e": "playwright test",
     "audit:routes": "WRITE_API_AUDIT=1 jest --coverage=false tests/security/apiAudit.test.js",
     "check:launch": "node scripts/launchCheck.js",
+    "check:http": "node scripts/stagingHttpCheck.js",
     "scan:secrets": "node scripts/scanSecrets.js",
     "scan:secrets:history": "node scripts/scanSecrets.js --history",
     "prestart": "node scripts/buildCss.js && node scripts/buildClientJs.js",
@@ -32,6 +33,7 @@
     "loadtest:drill": "node scripts/loadtest/drills.js",
     "loadtest:pgstat": "node scripts/loadtest/pgStatReport.js",
     "admin:reset": "node scripts/resetAdmin.js",
+    "db:app-role": "node scripts/createAppRole.js",
     "hooks:install": "git config core.hooksPath .githooks"
   },
   "dependencies": {

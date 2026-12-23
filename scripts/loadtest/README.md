@@ -20,12 +20,16 @@ connections and 10 HTTP users to confirm the scripts work mechanically; those nu
 | `seedTestUsers.js` | Create/remove `loadtest_NNNN` users on the staging DB |
 | `ws.js` | Scenario 1: ramp to 1000 WebSockets over 5 min, hold 10 min, count live events |
 | `http.js` | Scenario 2: HTTP mix (reads / logins / demo bets), many users per IP |
-| `drills.js` | Scenario 3: Redis restart, web instance kill, slow/failing provider; measures recovery |
+| `drills.js` | Scenario 3: web restart, slow/failing provider; measures recovery. `redis` mode only applies to a setup that has Redis (staging and production do not) |
 | `pgStatReport.js` | Top queries (pg_stat_statements), connections, EXPLAIN |
 | `sql/enable_pg_stat_statements.sql` | Enable + reset on staging |
 | `lib/` | guard, recorder (p50/p95/p99, error, 429, WS stats), client |
 
 ## Run order (after the owner creates staging, see `docs/STAGING_SETUP.md`)
+Staging is one web instance with PostgreSQL only: no Redis, no worker and no hosted mock provider. Run `npm run loadtest:mock` on a host
+that staging can reach over https, and set `SMS_API_URL`, `SMS_API_KEY`, `FEED_API_KEY` and `METRICS_TOKEN` (test values) in `livo-shared-staging` first.
+The staging database accepts no outside connections: the owner has to allow the generator's IP for the test and remove it afterwards.
+
 ```bash
 export LOADTEST_STAGING_URL=https://livo-web-staging.onrender.com
 export LOADTEST_PASSWORD='<new random 16+ chars, not used anywhere else>'
@@ -34,16 +38,15 @@ export LOADTEST_FEED_KEY='<staging FEED_API_KEY>'
 
 # 0. enable pg_stat_statements on staging DB, then reset counters
 psql "$LOADTEST_DB_URL" -f scripts/loadtest/sql/enable_pg_stat_statements.sql
-# 1. test users (500) and mock provider (own service, or locally reachable from staging)
+# 1. test users (500)
 npm run loadtest:seed -- --count 500
 # 2. Scenario 1 (≈15 min)  — also run `npm run loadtest:pgstat -- --watch 5` in another terminal for peak DB connections
 npm run loadtest:ws
 # 3. Scenario 2 (≈10 min)
 LOADTEST_GENERATOR_IPS=1 VUS=300 DURATION_SEC=600 npm run loadtest:http
 # 4. Scenario 3 drills (each while the script's background load runs)
-MOCK_URL=https://livo-mock-provider-staging.onrender.com MOCK_CONTROL_KEY=… npm run loadtest:drill -- provider
-npm run loadtest:drill -- redis     # script prints ACTION NOW → restart Redis in the Render dashboard, press ENTER
-npm run loadtest:drill -- web       # same, kill/restart one web instance
+MOCK_URL=https://<mock-host> MOCK_CONTROL_KEY=… npm run loadtest:drill -- provider
+npm run loadtest:drill -- web       # script prints ACTION NOW → restart the web service in the Render dashboard, press ENTER
 # 5. DB report + cleanup
 npm run loadtest:pgstat
 npm run loadtest:seed -- --cleanup

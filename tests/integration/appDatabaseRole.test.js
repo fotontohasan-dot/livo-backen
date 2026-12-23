@@ -100,3 +100,18 @@ test('চলার সময় টেবিল নিশ্চিত করা�
   })().catch((e) => { console.error(e); process.exit(1); })`, { DATABASE_URL: urlFor(ROLE, PASS) });
   expect(out).not.toMatch(/permission denied/);
 });
+
+test('npm run db:app-role: একই ফাইল চালায়; ভুল পাসওয়ার্ড বা --yes ছাড়া থামে; পাসওয়ার্ড ছাপে না', () => {
+  const pass = 'A1b2C3d4'.repeat(4);
+  const go = (env, args) => node(`require('./scripts/createAppRole').run({ role: '${ROLE}', args: ${JSON.stringify(args)}, log: { log: console.log, error: console.log } }).then((c) => { console.log('exit', c); process.exit(0); })`,
+    { DATABASE_URL: urlFor(ROLE, PASS), MIGRATION_DATABASE_URL: urlFor(), APP_DB_PASSWORD: pass, ...env });
+  expect(go({}, [])).toMatch(/exit 1/);
+  for (const bad of ['', 'short1', `${pass}'; DROP TABLE users; --`, `${pass}@x`]) expect(go({ APP_DB_PASSWORD: bad }, ['--yes'])).toMatch(/exit 1/);
+  const out = go({}, ['--yes']);
+  expect(out).toMatch(/exit 0/);
+  expect(out).not.toContain(pass);
+  const login = (password) => node(`const { Client } = require('pg'); const c = new Client({ connectionString: process.env.U }); c.connect().then(() => c.query('SELECT 1 FROM users LIMIT 1')).then(() => { console.log('in'); process.exit(0); }, () => { console.log('no'); process.exit(0); })`, { U: urlFor(ROLE, password) }).trim();
+  expect([login(pass), login('ভুল')]).toEqual(['in', 'no']);
+  go({ APP_DB_PASSWORD: pass }, ['--yes']); // আবার চালালেও ক্ষতি নেই
+  expect(login(pass)).toBe('in');
+});

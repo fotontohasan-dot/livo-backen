@@ -37,7 +37,7 @@
 3. ডিপ্লয়ের পর অ্যাডমিন প্যানেল → **Settings** → KYC এনক্রিপশনের বোতাম চাপুন, যতক্ষণ না বাকি সংখ্যা **০** হয়। তারপর নতুন ব্যাকআপ নিন।
 
 ## সীমিত ডাটাবেস ইউজার
-`scripts/sql/app_role.sql` মালিক ইউজার দিয়ে একবার চালান। তারপর `DATABASE_URL`-এ `livo_app`-এর ঠিকানা, `MIGRATION_DATABASE_URL`-এ মালিক ইউজারের ঠিকানা দিন।
+`scripts/sql/app_role.sql` মালিক ইউজার দিয়ে একবার চালান (psql ছাড়া: `APP_DB_PASSWORD` বসিয়ে Shell-এ `npm run db:app-role -- --yes`)। তারপর `DATABASE_URL`-এ `livo_app`-এর ঠিকানা, `MIGRATION_DATABASE_URL`-এ মালিক ইউজারের ঠিকানা দিন।
 ফেরাতে `DATABASE_URL`-এ মালিক ইউজারের ঠিকানা দিয়ে `MIGRATION_DATABASE_URL` মুছুন।
 
 চালু হলে অ্যাপ লগ ও টাকার খাতা (`services/logPrivileges.js`-এর তালিকা) শুধু পড়তে ও লিখতে পারে, বদলাতে বা মুছতে পারে না।

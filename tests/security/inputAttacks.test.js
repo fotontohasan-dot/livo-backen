@@ -26,6 +26,18 @@ test('prototype: JSON ও ফর্ম দুভাবেই পাঠালে 
   }
 });
 
+test('Content-Type: অচেনা ধরনের বডি পড়া হয় না, তাই তার ভেতরের CSRF টোকেন বা তথ্য কাজে লাগে না', async () => {
+  const { agent, token } = await getCsrfAgent('/register');
+  const username = `ct${Date.now().toString(36)}`;
+  const fields = { username, phone: '01712345678', password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token };
+  for (const type of ['text/plain', 'application/xml', 'text/html', 'application/octet-stream']) {
+    for (const body of [JSON.stringify(fields), new URLSearchParams(fields).toString()]) {
+      expect([type, (await agent.post('/register').set('User-Agent', REALISTIC_UA).set('Content-Type', type).send(body)).status]).toEqual([type, 403]);
+    }
+  }
+  expect((await pool.query('SELECT 1 FROM users WHERE username = $1', [username])).rowCount).toBe(0);
+});
+
 test('ফাইলের পথ: ফোল্ডারের বাইরের ফাইল পড়া যায় না', async () => {
   const up = ['../', '..%2f', '%2e%2e/', '%2e%2e%2f', '..%5c', '%252e%252e%252f', '....//'];
   for (const base of ['/js/', '/css/', '/images/', '/uploads/', '/media/', '/media/kyc/', '/locales/']) {

@@ -78,7 +78,8 @@ test('কোনো JSON উত্তর বা Socket event-এ কাঁচা 
 });
 
 test('ইউজারের রুট ও পড়ার সার্ভিসে SELECT * নেই', () => {
-  const READERS = ['accumulator', 'freebet', 'loyalty', 'cashback', 'wheel', 'announcements', 'referral', 'missions', 'dailyReward', 'betHistory'].map((s) => `services/${s}.js`);
+  const READERS = ['accumulator', 'freebet', 'loyalty', 'cashback', 'wheel', 'announcements', 'referral', 'missions', 'dailyReward', 'betHistory',
+    'streak', 'badges', 'rewardBadges', 'contest', 'periodicReward', 'social', 'betStats', 'referralRewards', 'supportReports', 'homeCasino'].map((s) => `services/${s}.js`);
   // auth: নিজের সেশন তৈরির সারি utils/sessionUser.js ছেঁকে নেয়; payment-এর একটাই লক করা সারি FOR UPDATE
   const user = files('routes').filter((f) => !/routes\/(admin|dbGamingAdmin|auth|scorpioAdmin|dbLiveAdmin)/.test(f));
   const bad = [...user, ...READERS].flatMap((f) => selectStars(fs.readFileSync(path.join(ROOT, f), 'utf8')).map((q) => `${f}: ${q.replace(/\s+/g, ' ').slice(0, 80)}`));
