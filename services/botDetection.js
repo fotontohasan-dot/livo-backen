@@ -2,6 +2,7 @@ const { pool } = require('../db');
 const { logAdminAction } = require('./fraudDetection');
 const auditLog = require('./auditLog');
 const secureRandom = require('../utils/secureRandom');
+const turnstile = require('./turnstile');
 
 // ==================== Bot Detection System ====================
 // সন্দেহজনক Request Pattern, অস্বাভাবিক লগইন/রেজিস্ট্রেশন, অতিরিক্ত API Request ও
@@ -59,6 +60,19 @@ function verifyCaptcha(session, submittedAnswer) {
   const ok = String(submittedAnswer || '').trim() === String(session.botCaptcha.answer);
   session.botCaptcha = null; // এক-বার ব্যবহারযোগ্য
   return ok;
+}
+
+/** লগইন ও রেজিস্ট্রেশন পাতার যাচাই: Turnstile চালু থাকলে সেটা, নইলে অঙ্কের প্রশ্ন (সেশনে উত্তর)। */
+function captchaFor(session, action) {
+  if (turnstile.configured()) return { siteKey: turnstile.siteKey(), action };
+  session.botCaptcha = generateCaptcha();
+  return session.botCaptcha;
+}
+
+/** ওপরেরটার উত্তর যাচাই। Turnstile চালু থাকলে অঙ্কের উত্তর চলে না। */
+async function checkCaptcha(session, body, action) {
+  if (turnstile.configured()) return turnstile.verify(body['cf-turnstile-response'], action);
+  return verifyCaptcha(session, body.captcha_answer);
 }
 
 async function logBotEvent({ ip, userId = null, endpoint, signals, riskLevel, userAgent, blocked }) {
@@ -133,6 +147,8 @@ function evaluateRequest({ ip, userAgent, endpoint, honeypotTriggered = false, f
 
 module.exports = {
   evaluateRequest,
+  captchaFor,
+  checkCaptcha,
   generateCaptcha,
   verifyCaptcha,
   logBotEvent,

@@ -12,7 +12,7 @@ const { withPublicNames } = require('../utils/publicName');
 const cache = require('../services/cache');
 const { apiUsageLogger } = require('../middleware/apiLogger');
 const { requireApiKey } = require('../middleware/apiKeyAuth');
-const RedisRateLimitStore = require('../services/redisRateLimitStore');
+const RateLimitStore = require('../services/rateLimitStore');
 
 // ==================== গ্লোবাল সেফটি নেট ====================
 // key-নির্দিষ্ট rate limit এর আগে একটা IP-ভিত্তিক ঢিলা কড়া লিমিট, যাতে key ছাড়া/অবৈধ key দিয়ে spam করা না যায়
@@ -22,7 +22,7 @@ const globalIpLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: (req) => ({ error: 'rate_limited', message: req.t('api_rate_limited') }),
-  store: new RedisRateLimitStore('rl:api:ip:')
+  store: new RateLimitStore('rl:api:ip:')
 });
 
 // key-নির্দিষ্ট rate limit — প্রতিটা API key-এর নিজস্ব কোটা (IP পাল্টালেও same key = same কোটা)
@@ -33,7 +33,7 @@ const perKeyLimiter = rateLimit({
   legacyHeaders: false,
   keyGenerator: (req) => (req.apiKey ? `key:${req.apiKey.id}` : ipKeyGenerator(req.ip)),
   message: (req) => ({ error: 'rate_limited', message: req.t('api_key_rate_limit_exceeded') }),
-  store: new RedisRateLimitStore('rl:api:key:')
+  store: new RateLimitStore('rl:api:key:')
 });
 
 router.use(globalIpLimiter);

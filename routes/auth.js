@@ -4,7 +4,8 @@ const { issueToken, hashToken } = require('../utils/tokens');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
-const { normalizeEmail, normalizeUsername, normalizePhone, normalizeIdentifier } = require('../utils/identity');
+const { normalizeEmail, normalizeUsername, normalizePhone, isAllowedUsername } = require('../utils/identity');
+const { findAccount } = require('../services/accountLookup');
 // অস্তিত্বহীন ইউজারের ক্ষেত্রে bcrypt.compare() একদমই না চালালে (শুধু `!user ||` শর্ট-সার্কিটে থেমে গেলে)
 // রেসপন্স প্রায় তাৎক্ষণিক আসে, কিন্তু ভুল পাসওয়ার্ড দিলে পুরো bcrypt cost (~৫০-১০০ms) লাগে — যদিও
 // এরর মেসেজ দুই ক্ষেত্রেই এক, এই টাইমিং পার্থক্য দিয়েই ইমেইল/ফোন অস্তিত্ব যাচাই (এনিউমারেশন) করা যায়।
@@ -21,12 +22,13 @@ const { sendQueuedEmail } = require('../services/email');
 const { scanRegistration, scanFailedLogin, scanLogin } = require('../services/fraudDetection');
 const { evaluateDuplicateAccount } = require('../services/duplicateDetection');
 const { checkIp } = require('../services/vpnDetection');
-const { evaluateRequest, generateCaptcha, verifyCaptcha, logBotEvent } = require('../services/botDetection');
+const { evaluateRequest, generateCaptcha, verifyCaptcha, captchaFor, checkCaptcha, logBotEvent } = require('../services/botDetection');
+const turnstile = require('../services/turnstile');
 const { getIpRule } = require('../services/ipRules');
 const { recordDeviceLogin, parseUserAgent, revokeAllSessionsForUser } = require('../services/deviceTracking');
 const cache = require('../services/cache');
 const homeCasino = require('../services/homeCasino');
-const RedisRateLimitStore = require('../services/redisRateLimitStore');
+const RateLimitStore = require('../services/rateLimitStore');
 const googleAuth = require('../services/googleAuth');
 const { regenerateSession, saveSession } = require('../utils/sessionRegenerate');
 const persistentSession = require('../middleware/persistentSession');
@@ -34,7 +36,7 @@ const { startPending } = require('../utils/adminPending');
 const refreshTokens = require('../services/refreshTokens');
 const resetCodes = require('../services/passwordResetCodes');
 const { passwordMatchesPin } = require('../services/withdrawPin');
-const { notifyUser } = require('../services/notify');
+const { notifyUser, notifySecurity } = require('../services/notify');
 
 const { resetAccountIpKey, resetAccountKey, userOrIpKey, ipKey, IP_CEILINGS, markLoginSuccess } = require('../middleware/rateLimitPolicy');
 const { softLoginDelayMs } = require('../middleware/loginLimiters');
@@ -47,7 +49,7 @@ const resetLimiter = rateLimit({
   message: (req) => req.t('common_rate_limited_15m'),
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:reset:acctip:')
+  store: new RateLimitStore('rl:reset:acctip:')
 });
 
 // প্রতি-অ্যাকাউন্ট (সব IP) উচ্চতর ছাদ — মেইল-বোমা ঠেকায়; ৫/IP × কয়েক IP ছাড়া ছোঁয়া যায় না। প্রতিক্রিয়া অস্তিত্ব-নিরপেক্ষ।
@@ -58,7 +60,7 @@ const resetAccountCeilingLimiter = rateLimit({
   message: (req) => req.t('common_rate_limited_15m'),
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:reset:acct:')
+  store: new RateLimitStore('rl:reset:acct:')
 });
 
 // Step 3 A2: প্রতি-IP ছাদ (শেয়ার্ড মোবাইল IP) — একক অ্যাকাউন্টের ৫-সীমা ঢিলা হয়নি
@@ -69,7 +71,7 @@ const resetIpCeilingLimiter = rateLimit({
   message: (req) => req.t('common_rate_limited_15m'),
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:reset:ip:')
+  store: new RateLimitStore('rl:reset:ip:')
 });
 
 // সরাসরি পাসওয়ার্ড রিসেট (/forgot-password): প্রতি অ্যাকাউন্টে ৫/ঘণ্টা (সব IP মিলে), প্রতি IP-তে ২০/ঘণ্টা।
@@ -91,7 +93,7 @@ const directResetIpLimiter = rateLimit({
   message: (req) => req.t('common_rate_limited_1h'),
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:directreset:ip:')
+  store: new RateLimitStore('rl:directreset:ip:')
 });
 const directResetAccountLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
@@ -100,7 +102,7 @@ const directResetAccountLimiter = rateLimit({
   message: (req) => req.t('common_rate_limited_1h'),
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:directreset:acct:')
+  store: new RateLimitStore('rl:directreset:acct:')
 });
 
 const verifyResendLimiter = rateLimit({
@@ -110,7 +112,7 @@ const verifyResendLimiter = rateLimit({
   message: (req) => req.t('common_rate_limited_15m'),
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:verifyresend:')
+  store: new RateLimitStore('rl:verifyresend:')
 });
 
 // Google OAuth redirect/callback — pre-authentication, তাই IP-ভিত্তিক রেট-লিমিট (ব্রুটফোর্স/abuse ঠেকাতে)
@@ -120,7 +122,7 @@ const googleAuthLimiter = rateLimit({
   message: (req) => req.t('common_rate_limited_15m'),
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:googleoauth:')
+  store: new RateLimitStore('rl:googleoauth:')
 });
 
 // ইউজার-সাইড ইভেন্ট (রেজিস্ট্রেশন, ভেরিফিকেশন) admin_logs টেবিলেই লগ হয়, যাতে
@@ -249,10 +251,9 @@ router.get('/register', async (req, res) => {
   }
   const botCheck = evaluateRequest({ ip: getReqIp(req), userAgent: req.get('user-agent') || '', endpoint: '/register', req });
   let captcha = null;
-  if (botCheck.requiresCaptcha) {
-    captcha = generateCaptcha();
-    req.session.botCaptcha = captcha;
-    logBotEvent({ ip: getReqIp(req), endpoint: '/register', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent: req.get('user-agent') || '', blocked: false })
+  if (botCheck.requiresCaptcha || turnstile.configured()) {
+    captcha = captchaFor(req.session, 'register');
+    if (botCheck.requiresCaptcha) logBotEvent({ ip: getReqIp(req), endpoint: '/register', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent: req.get('user-agent') || '', blocked: false })
       .catch(e => console.error('logBotEvent error:', e.message));
   } else {
     req.session.botCaptcha = null;
@@ -261,7 +262,7 @@ router.get('/register', async (req, res) => {
 });
 
 router.post('/register', async (req, res) => {
-  const { username: rawUsername, email: rawEmail, phone: rawPhone, password, confirmPassword, referralCode, website, form_rendered_at, captcha_answer } = req.body;
+  const { username: rawUsername, email: rawEmail, phone: rawPhone, password, confirmPassword, referralCode, website, form_rendered_at } = req.body;
   // সংরক্ষণ ও খোঁজা — দুটোই normalize করা মানেই হয়, নাহলে কেস/স্পেসের
   // ভিন্নতায় একই ইমেইলে একাধিক অ্যাকাউন্ট তৈরি হয় (utils/identity.js দেখুন)।
   const username = normalizeUsername(rawUsername);
@@ -287,15 +288,16 @@ router.post('/register', async (req, res) => {
     formRenderedAt: form_rendered_at,
     req
   });
-  if (botCheck.requiresCaptcha) {
-    const captchaOk = verifyCaptcha(req.session, captcha_answer);
+  // Turnstile চালু থাকলে প্রতিটা রেজিস্ট্রেশনে লাগে, সন্দেহ না হলেও
+  if (botCheck.requiresCaptcha || turnstile.configured()) {
+    const captchaOk = await checkCaptcha(req.session, req.body, 'register');
     if (!captchaOk) {
-      logBotEvent({ ip: reqIp, endpoint: '/register', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent, blocked: true , fingerprint: botCheck.fingerprint })
+      if (botCheck.requiresCaptcha) logBotEvent({ ip: reqIp, endpoint: '/register', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent, blocked: true , fingerprint: botCheck.fingerprint })
         .catch(e => console.error('logBotEvent error:', e.message));
-      req.flash('error', req.t('error_suspicious_activity_captcha'));
+      req.flash('error', req.t(turnstile.configured() ? 'error_captcha_required' : 'error_suspicious_activity_captcha'));
       return res.redirect('/register');
     }
-    logBotEvent({ ip: reqIp, endpoint: '/register', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent, blocked: false , fingerprint: botCheck.fingerprint })
+    if (botCheck.requiresCaptcha) logBotEvent({ ip: reqIp, endpoint: '/register', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent, blocked: false , fingerprint: botCheck.fingerprint })
       .catch(e => console.error('logBotEvent error:', e.message));
   }
 
@@ -304,7 +306,7 @@ router.post('/register', async (req, res) => {
       req.flash('error', req.t('auth_username_password_required'));
       return res.redirect('/register');
     }
-    if (!/^[A-Za-z0-9_.]{3,20}$/.test(username)) {
+    if (!isAllowedUsername(username)) {
       req.flash('error', req.t('auth_username_format_invalid'));
       return res.redirect('/register');
     }
@@ -341,6 +343,11 @@ router.post('/register', async (req, res) => {
         req.flash('error', req.t('auth_phone_already_registered'));
         return res.redirect('/register');
       }
+    }
+
+    if ((await pool.query('SELECT 1 FROM users WHERE LOWER(username) = LOWER($1)', [username])).rowCount) {
+      req.flash('error', req.t('admin_username_taken'));
+      return res.redirect('/register');
     }
 
     const hashed = await bcrypt.hash(password, BCRYPT_COST);
@@ -423,8 +430,12 @@ router.post('/register', async (req, res) => {
     await saveSession(req);
     res.redirect('/');
   } catch (err) {
-    console.error(err);
-    req.flash('error', req.t('auth_registration_failed'));
+    // একসাথে দুটো অনুরোধ এলে দ্বিতীয়টা unique index-এ আটকায়
+    const taken = err.code === '23505' && /phone|email|username/.exec(String(err.constraint));
+    if (!taken) console.error(err);
+    req.flash('error', req.t(taken
+      ? { phone: 'auth_phone_already_registered', email: 'auth_email_already_registered', username: 'admin_username_taken' }[taken[0]]
+      : 'auth_registration_failed'));
     res.redirect('/register');
   }
 });
@@ -497,8 +508,8 @@ function googleRedirectUri(req) {
 /**
  * ভেরিফাইড Google প্রোফাইল দিয়ে ইউজার খুঁজে বের করে বা তৈরি করে:
  * 1. আগে থেকে এই google_id দিয়ে লিংক করা অ্যাকাউন্ট থাকলে সেটাই।
- * 2. না থাকলে কিন্তু একই ইমেইলের local অ্যাকাউন্ট থাকলে — সেটার সাথে google_id লিংক করে দেওয়া হয়
- *    (একবার লিংক হলে ভবিষ্যতে সরাসরি ধাপ ১-এই মিলে যাবে)। পাসওয়ার্ড/অন্য কোনো ডেটা বদলানো হয় না।
+ * 2. না থাকলে কিন্তু একই ইমেইলের সাধারণ অ্যাকাউন্ট থাকলে আর সেখানে ইমেইল যাচাই করা থাকলে সেটার সাথে যুক্ত হয়,
+ *    মালিক নোটিশ পান। যাচাই না করা, admin/role/এজেন্টের বা অন্য Google-এ যুক্ত অ্যাকাউন্ট যুক্ত হয় না: null।
  * 3. দুটোর কোনোটাই না থাকলে — নতুন অ্যাকাউন্ট, কখনো Google-এর আসল পাসওয়ার্ড স্টোর করা হয় না
  *    (এমনকি Google আমাদের কখনো সেটা দেয়ও না) — বরং একটা র‍্যান্ডম, কখনো কাউকে না-জানানো ৩২-বাইট
  *    সিক্রেটের bcrypt hash বসানো হয় শুধু NOT NULL কলাম পূরণের জন্য, যা দিয়ে কখনো লগইন করা সম্ভব না।
@@ -508,20 +519,26 @@ async function findOrCreateGoogleUser(profile) {
   if (existing.rows[0]) return existing.rows[0];
 
   if (profile.email) {
-    existing = await pool.query('SELECT * FROM users WHERE LOWER(email) = $1', [normalizeEmail(profile.email)]);
-    if (existing.rows[0]) {
-      await pool.query('UPDATE users SET google_id = $1 WHERE id = $2', [profile.googleId, existing.rows[0].id]);
-      existing.rows[0].google_id = profile.googleId;
-      return existing.rows[0];
+    const email = normalizeEmail(profile.email);
+    const linked = await pool.query(
+      `UPDATE users SET google_id = $1
+        WHERE LOWER(email) = $2 AND email_verified = true AND google_id IS NULL AND deleted_at IS NULL
+          AND LOWER(COALESCE(role, 'user')) = 'user' AND COALESCE(role_key, '') = '' AND agent_id IS NULL
+        RETURNING *`, [profile.googleId, email]);
+    if (linked.rows[0]) {
+      await notifySecurity(linked.rows[0].id, 'auth_google_linked');
+      return linked.rows[0];
     }
+    if ((await pool.query('SELECT 1 FROM users WHERE LOWER(email) = $1', [email])).rowCount) return null;
   }
 
   const unusablePassword = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), BCRYPT_COST);
-  const baseUsername = ((profile.email || '').split('@')[0] || 'user').replace(/[^A-Za-z0-9_.]/g, '').slice(0, 15) || 'user';
+  const local = (profile.email || '').split('@')[0].replace(/[^A-Za-z0-9_.]/g, '').slice(0, 15);
+  const baseUsername = isAllowedUsername(local) ? local : 'user';
   let username = baseUsername;
   let suffix = 0;
   while (true) {
-    const clash = await pool.query('SELECT 1 FROM users WHERE username = $1', [username]);
+    const clash = await pool.query('SELECT 1 FROM users WHERE LOWER(username) = LOWER($1)', [username]);
     if (clash.rows.length === 0) break;
     suffix++;
     username = `${baseUsername}${suffix}`.slice(0, 20);
@@ -579,6 +596,10 @@ router.get('/auth/google/callback', googleAuthLimiter, async (req, res) => {
     }
 
     const user = await findOrCreateGoogleUser(profile);
+    if (!user) {
+      req.flash('error', req.t('auth_google_not_linked'));
+      return res.redirect('/login');
+    }
     if (user.is_banned) {
       req.flash('error', req.t('auth_account_banned'));
       return res.redirect('/login');
@@ -604,8 +625,7 @@ router.get('/login', (req, res) => {
   let captcha = null;
   // A2: অ্যাকাউন্ট-ব্যাপী নরম থ্রটলে লগইন POST সেশনে loginCaptchaRequired বসায় — পরের GET-এ CAPTCHA দেখানো হয়
   if (botCheck.requiresCaptcha || req.session.loginCaptchaRequired) {
-    captcha = generateCaptcha();
-    req.session.botCaptcha = captcha;
+    captcha = captchaFor(req.session, 'login');
     if (botCheck.requiresCaptcha) logBotEvent({ ip: getReqIp(req), endpoint: '/login', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent: req.get('user-agent') || '', blocked: false })
       .catch(e => console.error('logBotEvent error:', e.message));
   } else {
@@ -615,7 +635,7 @@ router.get('/login', (req, res) => {
 });
 
 router.post('/login', async (req, res) => {
-  const { identifier, password, website, form_rendered_at, captcha_answer } = req.body;
+  const { identifier, password, website, form_rendered_at } = req.body;
   const reqIp = getReqIp(req);
   const userAgent = req.get('user-agent') || '';
 
@@ -643,9 +663,9 @@ router.post('/login', async (req, res) => {
     if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
   }
   if (botCheck.requiresCaptcha || softThrottled) {
-    const captchaOk = verifyCaptcha(req.session, captcha_answer);
+    const captchaOk = await checkCaptcha(req.session, req.body, 'login');
     if (!captchaOk) {
-      if (softThrottled) req.session.loginCaptchaRequired = true;
+      if (softThrottled || turnstile.configured()) req.session.loginCaptchaRequired = true;
       if (botCheck.requiresCaptcha) logBotEvent({ ip: reqIp, endpoint: '/login', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent, blocked: true , fingerprint: botCheck.fingerprint })
         .catch(e => console.error('logBotEvent error:', e.message));
       req.flash('error', req.t('error_suspicious_activity_captcha'));
@@ -656,19 +676,9 @@ router.post('/login', async (req, res) => {
   }
 
   try {
-    // LOWER(email) — পুরোনো রেকর্ড মিশ্র-কেসে জমা থাকতে পারে, সেগুলোতেও লগইন কাজ করবে।
-    // username = $1 — email/phone ছাড়া রেজিস্টার করা অ্যাকাউন্টের (এখন সম্ভব, যেহেতু
-    // রেজিস্ট্রেশনে email/phone আর বাধ্যতামূলক নয়) একমাত্র লগইন-পথ username, তাই এটা
-    // যোগ না করলে সেই অ্যাকাউন্টগুলো তৈরি হওয়ার পরই চিরতরে লক হয়ে যেত।
-    const loginIdentifier = normalizeIdentifier(identifier);
-    const result = await pool.query(
-      // কলামগুলো এখন স্পষ্টভাবে লোড করা হচ্ছে।
-      `SELECT id, username, email, phone, password, role,
-              is_banned, self_exclude_until, email_verified, agent_id
-         FROM users WHERE LOWER(email) = $1 OR phone = $1 OR username = $1`,
-      [loginIdentifier]
-    );
-    const user = result.rows[0];
+    const user = await findAccount(identifier, {
+      columns: 'id, username, email, phone, password, role, is_banned, self_exclude_until, email_verified, agent_id'
+    });
     const loginIp = reqIp;
 
     // এখন নরম থ্রটল ওপরে (CAPTCHA+দেরি) এবং bcrypt.compare সবসময় চলে।
@@ -1000,6 +1010,7 @@ router.post('/forgot-password/message', resetIpCeilingLimiter, resetAccountCeili
     const user = await resetCodes.findUserByIdentifier(identifier);
     if (!user) return;
     const r = await resetCodes.createRequest(user.id, { ip: reqIp, userAgent });
+    if (!r) return;
     const stored = await resetCodes.addUserNote(r.id, note);
     if (stored.stored) resetCodes.notifyAdminsOfMessage(req, user, r.id, note);
   }).catch((e) => console.error('forgot-password message error:', e.message));

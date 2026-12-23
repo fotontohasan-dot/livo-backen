@@ -35,7 +35,7 @@ function generalMax(req) {
   return sessionUserId(req) !== null ? LIMITS.general.userMax : LIMITS.general.anonIpMax;
 }
 
-const { normalizeIdentifier, normalizeEmail } = require('../utils/identity');
+const { identifierKey } = require('../services/accountLookup');
 const crypto = require('crypto');
 
 function ipKey(req) { return `ip:${ipKeyGenerator(req.ip)}`; }
@@ -50,7 +50,7 @@ function hashKey(prefix, value) {
 }
 function loginAccountKey(req) {
   const raw = req.body && (req.body.identifier || req.body.username || req.body.phone || req.body.email);
-  const id = typeof raw === 'string' ? normalizeIdentifier(raw) : '';
+  const id = identifierKey(raw);
   return id ? hashKey('acct', id) : ipKey(req);
 }
 function resetAccountKey(req) {
@@ -59,7 +59,7 @@ function resetAccountKey(req) {
   // forgot-password / reset-password/code ফর্মে নতুন ফিল্ড `identifier` (username/ইমেইল/ফোন); পুরোনো `email`-ও চলে
   const raw = typeof b.identifier === 'string' && b.identifier.trim() ? b.identifier
     : (typeof b.email === 'string' ? b.email : '');
-  const e = raw ? (raw.includes('@') ? normalizeEmail(raw) : raw.trim().slice(0, 254)) : '';
+  const e = identifierKey(raw) || raw.trim().slice(0, 254);
   return e ? hashKey('acct', e) : ipKey(req);
 }
 

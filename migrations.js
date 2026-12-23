@@ -3277,8 +3277,12 @@ async function applyMigrations(pool) {
         WHERE a.actor_id::text = u.id::text`);
     }
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS post_reset_hold_cleared_at TIMESTAMPTZ`);
-    await pool.query(`INSERT INTO site_settings (key, value) VALUES ('post_reset_hold_hours', '24'), ('commission_enforcement_enabled', 'false')
+    await pool.query(`INSERT INTO site_settings (key, value) VALUES ('post_reset_hold_hours', '0'), ('commission_enforcement_enabled', 'false')
       ON CONFLICT (key) DO NOTHING`);
+    // একবারই: আগের ডিফল্ট ২৪ → ০। মার্কার থাকলে আর ছোঁয়া হয় না, তাই পরে অ্যাডমিন বদলালে সেটাই থাকে।
+    const holdOff = await pool.query(
+      `INSERT INTO site_settings (key, value) VALUES ('post_reset_hold_off_applied', '1') ON CONFLICT (key) DO NOTHING RETURNING key`);
+    if (holdOff.rowCount) await pool.query(`UPDATE site_settings SET value = '0' WHERE key = 'post_reset_hold_hours'`);
     console.log('✅ password reset policy columns ready');
 
     // ট্রান্সফার-ওয়ালেট গেম: প্রতি ইউজারে এক লক, আর গেম থেকে টাকা ফেরানোর অবস্থা (শুধু নতুন টেবিল)
@@ -3327,6 +3331,23 @@ async function applyMigrations(pool) {
       diff NUMERIC(16,2) NOT NULL,
       checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
+
+    // রিসেট কোড দেখা ও PIN রিসেট/হোল্ড তোলা কে করেছে (services/securityResetGuard.js)
+    await pool.query(`CREATE TABLE IF NOT EXISTS security_reset_actions (
+      id BIGSERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      admin_id INTEGER,
+      action TEXT NOT NULL CHECK (action IN ('code_viewed', 'pin_reset', 'hold_cleared')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_security_reset_actions_user ON security_reset_actions (user_id, admin_id)');
+
+    // ফোনের এক ফরম্যাট ও পরিচয়ের unique index (services/identityAudit.js)
+    await require('./services/identityAudit').applyIdentityRules(pool);
+
+    // Redis ছাড়া রেট-লিমিটের হিসাব (services/rateLimitStore.js)
+    await pool.query('CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, hits INTEGER NOT NULL, reset_at TIMESTAMPTZ NOT NULL)');
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_rate_limits_reset_at ON rate_limits (reset_at)');
 
   } catch (err) {
     // PHASE 2 fix: আগে error গিলে ফেলা হত, ফলে caller (server.js) migration

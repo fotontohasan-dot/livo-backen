@@ -241,9 +241,7 @@ function isAvailable() {
   return !!(state.client && state.connected);
 }
 
-// middleware/redisRateLimitStore.js এই ফাংশন দিয়ে raw ioredis ক্লায়েন্ট নেয় atomic
-// multi/incr/pexpire অপারেশনের জন্য — Redis অনুপলব্ধ হলে null রিটার্ন করে, caller নিজেই
-// in-memory ফলব্যাকে চলে যায়।
+// raw ioredis ক্লায়েন্ট (services/opsMetrics.js); Redis অনুপলব্ধ হলে null
 function getRawClient() {
   return isAvailable() ? state.client : null;
 }
@@ -444,7 +442,7 @@ async function incrWithExpiry(key, ttlSeconds) {
 
 /**
  * Rate-limit কাউন্টার ১ কমায় (০-এর নিচে নামে না)। Redis অনুপলব্ধ/এরর হলে null — কখনো throw করে না।
- * services/redisRateLimitStore.js-এর decrement() ব্যবহার করে: সফল লগইন যেন ব্যর্থ-চেষ্টার বাজেট খরচ না করে।
+ * services/rateLimitStore.js-এর decrement() ব্যবহার করে: সফল লগইন যেন ব্যর্থ-চেষ্টার বাজেট খরচ না করে।
  */
 async function decrFloor(key) {
   if (!isAvailable()) return null;
@@ -459,7 +457,7 @@ async function decrFloor(key) {
   }
 }
 
-/** নির্দিষ্ট rate-limit key রিসেট করে (services/redisRateLimitStore.js ব্যবহার করে)। Redis অনুপলব্ধ হলে/এরর হলে silently ignore করে — কখনো throw করে না। */
+/** নির্দিষ্ট rate-limit key রিসেট করে (services/rateLimitStore.js ব্যবহার করে)। Redis অনুপলব্ধ হলে/এরর হলে silently ignore করে — কখনো throw করে না। */
 async function resetKey(key) {
   if (!isAvailable()) return false;
   try {

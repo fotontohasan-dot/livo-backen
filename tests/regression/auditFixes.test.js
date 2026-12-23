@@ -10,6 +10,7 @@ const path = require('path');
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA, extractCsrfToken } = require('../helpers/app');
 const { cleanupUsers } = require('../helpers/cleanup');
 const { pool } = require('../../db');
+const { walletIdOf } = require('../helpers/withdrawUser');
 
 const root = path.join(__dirname, '..', '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
@@ -31,7 +32,7 @@ async function makeUser(prefix) {
 async function tryWithdraw(user) {
   const page = await user.agent.get('/payment/withdraw');
   return user.agent.post('/payment/withdraw').type('form').send({
-    method: 'bkash', account_number: '01712345678', amount: 500,
+    wallet_id: await walletIdOf(user.id), amount: 500,
     _csrf: extractCsrfToken(page.text)
   });
 }

@@ -17,7 +17,7 @@ const rbac = require('../services/rbac');
 const { requireIntParam, requireAmount } = require('../middleware/validate');
 const { buildUrl } = require('../utils/publicUrl');
 const { alertSecurityEvent } = require('../services/telegramNotifications');
-const RedisRateLimitStore = require('../services/redisRateLimitStore');
+const RateLimitStore = require('../services/rateLimitStore');
 const { pool } = require('../db');
 const agents = require('../services/agents');
 
@@ -32,7 +32,7 @@ const adminFinancialLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: (req) => req.t('admin_rate_limited_financial'),
-  store: new RedisRateLimitStore('rl:adminfinancial:')
+  store: new RateLimitStore('rl:adminfinancial:')
 });
 
 const detailPath = (req) => `/admin/agents/${req.params.id}`;

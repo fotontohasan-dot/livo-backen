@@ -2,7 +2,7 @@
 process.env.FIREWALL_URL_SCAN = 'false';
 const { pool } = require('../../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone, extractCsrfToken, REALISTIC_UA } = require('../helpers/app');
-const { admin2faCode, enableAdmin2FA } = require('../helpers/admin2fa');
+const { confirmAdmin2FA, admin2faCode, enableAdmin2FA } = require('../helpers/admin2fa');
 const { openWithdrawWindow, makeWithdrawUser, withdraw } = require('../helpers/withdrawUser');
 const rbac = require('../../services/rbac');
 const { KYC_KEY, HOLD_KEY, isKycRequired } = require('../../services/withdrawPolicy');
@@ -22,10 +22,11 @@ async function makeAdmin(permissions) {
   const id = (await pool.query("UPDATE users SET role = 'admin', role_key = 'super_admin' WHERE username = $1 RETURNING id", [username])).rows[0].id;
   if (permissions) await rbac.assignUserRole(id, (await rbac.createRole({ name: `R-${uniqueUsername()}`, permissions })).key);
   await enableAdmin2FA(id);
+  await confirmAdmin2FA(agent, id);
   return { agent, id, token };
 }
 const save = (a, value, code) => a.agent.post('/admin/settings/withdraw-policy').type('form')
-  .send({ [HOLD_KEY]: '24', [KYC_KEY]: value, _csrf: a.token, ...(code ? { twofa_code: code } : {}) });
+  .send({ [HOLD_KEY]: '0', [KYC_KEY]: value, _csrf: a.token, ...(code ? { twofa_code: code } : {}) });
 
 beforeAll(openWithdrawWindow);
 beforeEach(() => setValue(null));

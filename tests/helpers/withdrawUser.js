@@ -15,6 +15,14 @@ async function openWithdrawWindow() {
   );
 }
 
+/** ইউজারের সেভ করা অ্যাকাউন্টের id (উইথড্র ফর্মের wallet_id); না থাকলে বানায় */
+async function walletIdOf(userId) {
+  const old = await pool.query('SELECT id FROM bank_cards WHERE user_id = $1 ORDER BY id LIMIT 1', [userId]);
+  if (old.rows[0]) return String(old.rows[0].id);
+  return String((await pool.query(
+    `INSERT INTO bank_cards (user_id, bank_name, account_number, wallet_kind) VALUES ($1, 'bKash', '01700000000', 'ewallet') RETURNING id`, [userId])).rows[0].id);
+}
+
 async function makeWithdrawUser(coins) {
   const { agent, token } = await getCsrfAgent('/register');
   const username = uniqueUsername('wd');
@@ -35,9 +43,9 @@ async function makeWithdrawUser(coins) {
 async function withdraw(user, amount) {
   const page = await user.agent.get('/payment/withdraw').set('User-Agent', REALISTIC_UA);
   return user.agent.post('/payment/withdraw').set('User-Agent', REALISTIC_UA).type('form').send({
-    method: 'bkash', account_number: '01700000000', amount: String(amount), password: PASSWORD, withdraw_pin: WITHDRAW_PIN,
+    wallet_id: await walletIdOf(user.id), amount: String(amount), password: PASSWORD, withdraw_pin: WITHDRAW_PIN,
     _csrf: extractCsrfToken(page.text)
   });
 }
 
-module.exports = { PASSWORD, WITHDRAW_PIN, openWithdrawWindow, makeWithdrawUser, withdraw };
+module.exports = { walletIdOf, PASSWORD, WITHDRAW_PIN, openWithdrawWindow, makeWithdrawUser, withdraw };
