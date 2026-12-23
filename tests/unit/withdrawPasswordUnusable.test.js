@@ -59,7 +59,7 @@ const userRow = (row) => pool.query.mockResolvedValue({ rows: row ? [row] : [] }
 async function withdraw(body) {
   const flashes = [];
   const req = {
-    body: { method: 'bkash', account_number: '01700000000', amount: '500', ...body },
+    body: { wallet_id: '1', amount: '500', ...body },
     session: { user: { id: 7, username: 'u' } },
     ip: '10.0.0.1',
     t: (k) => k,

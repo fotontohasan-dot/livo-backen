@@ -231,35 +231,20 @@
         data-loading-target="withdrawSubmitBtn" data-loading-label="<%= t('awd_sending') %>"
         data-confirm="<%= t('withdraw_submit_confirm') %>">
     <%
-      // গন্তব্য শুধু সংরক্ষিত ওয়ালেট থেকেই বাছা যায়। আগে এখানে একটা খোলা
-      // method dropdown আর হাতে-টাইপ করা account_number ছিল — অর্থাৎ
-      // /profile/cards-এ যাচাই করা ওয়ালেটের বাইরে যেকোনো নম্বরে টাকা
-      // পাঠানোর রিকোয়েস্ট করা যেত, আর টাইপো ধরার কোনো উপায় ছিল না।
+      // গন্তব্য শুধু সংরক্ষিত ওয়ালেট; সার্ভারে শুধু এর id যায় (routes/payment.js)।
       const withdrawWallets = [].concat(cards || [], cryptoCards || []);
     %>
     <div class="field-group">
       <label><%= t.select_ewallet %></label>
-      <select id="walletSelect" name="wallet_id" required data-sync-wallet>
+      <select id="walletSelect" name="wallet_id" required>
         <option value="" disabled<%= withdrawWallets.length ? '' : ' selected' %>><%= t.choose_linked_wallet %></option>
-        <% withdrawWallets.forEach(function (c, i) {
-             const bn = (c.bank_name || '').toLowerCase();
-             let methodCode = 'bank';
-             if (c.wallet_kind === 'crypto') methodCode = 'crypto';
-             else if (bn.includes('bkash')) methodCode = 'bkash';
-             else if (bn.includes('nagad')) methodCode = 'nagad';
-             else if (bn.includes('rocket')) methodCode = 'rocket';
-             else if (bn.includes('upay')) methodCode = 'upay';
-        %>
-          <option value="<%= c.id %>" data-method="<%= methodCode %>" data-number="<%= c.account_number %>"<%= i === 0 ? ' selected' : '' %>>
+        <% withdrawWallets.forEach(function (c, i) { %>
+          <option value="<%= c.id %>"<%= i === 0 ? ' selected' : '' %>>
             <%= c.bank_name %> — <%= c.account_number %>
           </option>
         <% }) %>
       </select>
     </div>
-
-    <%# সার্ভারে এই দুটোই যায়; ইউজার নিজে টাইপ করতে পারে না। %>
-    <input type="hidden" name="method" id="methodField">
-    <input type="hidden" name="account_number" id="accountNumberField">
 
     <div class="field-group">
       <label><%= t.wd2_amount_label %></label>

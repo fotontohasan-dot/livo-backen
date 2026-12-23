@@ -16,7 +16,7 @@ const NEW_PASSWORD = 'BrandNewPass456';
 const NEW_PIN = '907341';
 const HOLD_TEXT = 'data-reset-hold';
 
-async function registerUser({ withPin = true, coins = 5000, card = false } = {}) {
+async function registerUser({ withPin = true, coins = 5000, card = true } = {}) {
   const { agent, token } = await getCsrfAgent('/register');
   const username = uniqueUsername('ph');
   const phone = uniquePhone();
@@ -48,7 +48,8 @@ const post = async (agent, url, body, page) => agent.post(url).type('form').send
 const row = async (id, cols) => (await pool.query(`SELECT ${cols} FROM users WHERE id = $1`, [id])).rows[0];
 const setHold = (v) => pool.query(
   `INSERT INTO site_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [policy.HOLD_KEY, v]);
-const withdrawBody = (password, withdraw_pin) => ({ method: 'bkash', account_number: '01700000000', amount: '300', password, withdraw_pin });
+// নিজের সেভ করা অ্যাকাউন্ট, উইথড্র পাতার তালিকা থেকে
+const withdrawBody = async (a, password, withdraw_pin) => ({ wallet_id: (/<option value="(\d+)"/.exec((await a.get('/payment/withdraw')).text) || [])[1], amount: '300', password, withdraw_pin });
 const withdrawCount = async (id) => (await pool.query(
   `SELECT COUNT(*)::int AS n FROM payment_requests WHERE user_id = $1 AND type = 'withdraw'`, [id])).rows[0].n;
 const cards = async (id) => (await pool.query('SELECT id FROM bank_cards WHERE user_id = $1 ORDER BY id', [id])).rows.map((r) => r.id);
@@ -59,7 +60,7 @@ const age = (id, hours) => pool.query(`UPDATE users SET password_reset_at = pass
 const snapshot = async (id) => JSON.stringify([
   await row(id, 'withdraw_pin_hash, transaction_password, phone, coins'), await cards(id), await withdrawCount(id)]);
 const ACTIONS = {
-  withdraw: (a) => post(a, '/payment/withdraw', withdrawBody(NEW_PASSWORD, WITHDRAW_PIN)),
+  withdraw: async (a) => post(a, '/payment/withdraw', await withdrawBody(a, NEW_PASSWORD, WITHDRAW_PIN)),
   'PIN change (current PIN known)': (a) => post(a, '/profile/withdraw-pin/change', { currentPin: WITHDRAW_PIN, newPin: NEW_PIN, confirmNewPin: NEW_PIN }),
   'PIN reset with login password': (a) => post(a, '/profile/withdraw-pin/reset', { accountPassword: NEW_PASSWORD, newPin: NEW_PIN, confirmNewPin: NEW_PIN }),
   'funds password': (a) => post(a, '/profile/set-transaction-password', { loginPassword: NEW_PASSWORD, newPassword: 'TxnPass12345', confirmPassword: 'TxnPass12345' }),
@@ -130,7 +131,7 @@ describe('PIN নেই এমন অ্যাকাউন্ট', () => {
     const agent = await login(u.username, NEW_PASSWORD);
     const attack = async () => {
       await post(agent, '/profile/withdraw-pin/create', { pin: NEW_PIN, confirmPin: NEW_PIN });
-      await post(agent, '/payment/withdraw', withdrawBody(NEW_PASSWORD, NEW_PIN));
+      await post(agent, '/payment/withdraw', await withdrawBody(agent, NEW_PASSWORD, NEW_PIN));
       expect((await row(u.id, 'withdraw_pin_hash')).withdraw_pin_hash).toBeNull();
       expect(Number((await row(u.id, 'coins')).coins)).toBe(5000);
       expect(await withdrawCount(u.id)).toBe(0);
@@ -174,7 +175,7 @@ test('হোল্ড শেষ হলে (বা ০ হলে) পুরোন
   await ACTIONS['PIN change (current PIN known)'](agent, u);
   expect(await bcrypt.compare(NEW_PIN, (await row(u.id, 'withdraw_pin_hash')).withdraw_pin_hash)).toBe(true);
 
-  const v = await registerUser();
+  const v = await registerUser({ card: true });
   await directReset(v.username);
   await setHold('0');
   await ACTIONS.withdraw(await login(v.username, NEW_PASSWORD), v);

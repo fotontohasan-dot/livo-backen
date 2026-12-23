@@ -20,4 +20,11 @@ function walletKindMatchesName(walletKind, bankName) {
   return false;
 }
 
-module.exports = { isCryptoName, walletKindMatchesName, CRYPTO_NAME_RE, CRYPTO_NAME_SQL_RE };
+/** সেভ করা কার্ড থেকে payment_requests.method */
+function payoutMethod(card) {
+  if (card.wallet_kind === 'crypto') return 'crypto';
+  const name = String(card.bank_name || '').toLowerCase();
+  return ['bkash', 'nagad', 'rocket', 'upay'].find((m) => name.includes(m)) || 'bank';
+}
+
+module.exports = { payoutMethod, isCryptoName, walletKindMatchesName, CRYPTO_NAME_RE, CRYPTO_NAME_SQL_RE };

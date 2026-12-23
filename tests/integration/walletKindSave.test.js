@@ -4,6 +4,7 @@
 // withdraw ড্রপডাউনে methodCode 'bank'। আসল Postgres, কোনো mock নেই।
 const { app, getCsrfAgent, extractCsrfToken, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
 const { pool } = require('../../db');
+const { payoutMethod } = require('../../utils/walletKind');
 
 const createdUserIds = [];
 
@@ -142,12 +143,11 @@ describe('crypto কার্ডের প্রভাব — কার্ড-�
   test('withdraw ড্রপডাউন: crypto কার্ডের methodCode = crypto', async () => {
     const page = await agent.get('/payment/withdraw');
     expect(page.status).toBe(200);
-    const opts = [...page.text.matchAll(/<option value="\d+" data-method="([a-z]+)" data-number="([^"]*)"/g)]
-      .map((m) => ({ method: m[1], number: m[2] }));
-    expect(opts).toEqual(expect.arrayContaining([
-      { method: 'crypto', number: CRYPTO_ACC },
-      { method: 'bkash', number: EWALLET_ACC }
-    ]));
+    for (const [number, method] of [[CRYPTO_ACC, 'crypto'], [EWALLET_ACC, 'bkash']]) {
+      const card = (await pool.query('SELECT * FROM bank_cards WHERE user_id = $1 AND account_number = $2', [userId, number])).rows[0];
+      expect(new RegExp(`<option value="${card.id}"[^>]*>([^<]*)`).exec(page.text)[1]).toContain(number);
+      expect(payoutMethod(card)).toBe(method);
+    }
   });
 
   test('শুধু e-wallet কার্ড থাকলে security পাতায় crypto "linked" দেখায় না', async () => {

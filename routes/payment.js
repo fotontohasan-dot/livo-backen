@@ -19,6 +19,7 @@ const { verifyPin, getPinStatus } = require('../services/withdrawPin');
 const { notifyPaymentRequest, notifyPaymentMethodChange } = require('../services/telegramNotifications');
 const withdrawalWindowSvc = require('../services/withdrawalWindow');
 const withdrawPolicy = require('../services/withdrawPolicy');
+const { payoutMethod } = require('../utils/walletKind');
 const { requireWithdrawalWindow, attachWithdrawalWindow } = require('../middleware/withdrawalWindow');
 const { requireAdmin2FA } = require('../middleware/requireAdmin2FA');
 
@@ -572,15 +573,12 @@ router.get('/withdraw/turnover-status', isAuth, requireFeature('withdrawal'), as
 });
 
 router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawalWindow(), withdrawPolicy.blockDuringHold('/payment/withdraw'), requireVerifiedEmail, requireApprovedKyc, paymentLimiter, async (req, res) => {
-  const { method, account_number, password, withdraw_pin } = req.body;
+  // টাকা যায় শুধু সেভ করা অ্যাকাউন্টে: ফর্ম থেকে শুধু তার id আসে, নম্বর ও মেথড নিচে bank_cards থেকে
+  const { wallet_id: walletId, password, withdraw_pin } = req.body;
   const amount = parseAmount(req.body.amount);
   const userId = req.session.user.id;
 
-  if (!VALID_METHODS.includes(method)) {
-    req.flash('error', req.t('payment_invalid_method'));
-    return res.redirect('/payment/withdraw');
-  }
-  if (!method || amount === null || !account_number) {
+  if (amount === null || typeof walletId !== 'string' || !/^\d{1,9}$/.test(walletId)) {
     req.flash('error', req.t('payment_all_fields_required'));
     return res.redirect('/payment/withdraw');
   }
@@ -637,6 +635,11 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
   try {
     await client.query('BEGIN');
     await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+
+    const card = (await client.query(
+      'SELECT bank_name, account_number, wallet_kind FROM bank_cards WHERE id = $1 AND user_id = $2 FOR SHARE', [walletId, userId])).rows[0];
+    if (!card) return await reject(req.t('payment_wallet_not_found'));
+    const method = payoutMethod(card);
 
     // পাসওয়ার্ড রিসেটের পর অপেক্ষার সময় (অ্যাডমিন সেটিং; ০ = বন্ধ)
     const hold = await withdrawPolicy.resetHold(userId, client);
@@ -698,7 +701,7 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
     const fee = feeOf(amount, await feePercent('withdraw', client));
     const created = await client.query(
       `INSERT INTO payment_requests (user_id, type, method, amount, account_number, status, fee_amount) VALUES ($1, 'withdraw', $2, $3, $4, 'pending', $5) RETURNING id`,
-      [userId, method, amount, account_number, fee]
+      [userId, method, amount, card.account_number, fee]
     );
     // লেজার: ব্যালেন্স কাটার সাথে একই transaction-এ ডেবিট সারি। বাতিল হলে withdraw_refund এর বিপরীতে মেলে।
     // বর্ণনার "(#id)" ফরম্যাট scripts/backfillWithdrawLedger.js-এর সাথে মিল — বদলালে দুটোই বদলাতে হবে।

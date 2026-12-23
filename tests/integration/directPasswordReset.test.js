@@ -4,7 +4,7 @@ const bcrypt = require('bcryptjs');
 const { pool } = require('../../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone, extractCsrfToken, wrapAgentWithIp, app, fakeIp, REALISTIC_UA } = require('../helpers/app');
 const request = require('supertest');
-const { openWithdrawWindow, WITHDRAW_PIN } = require('../helpers/withdrawUser');
+const { walletIdOf, openWithdrawWindow, WITHDRAW_PIN } = require('../helpers/withdrawUser');
 const { adminResetPin } = require('../../services/withdrawPin');
 const withdrawPolicy = require('../../services/withdrawPolicy');
 
@@ -24,6 +24,7 @@ async function registerUser({ pin = true, coins = 0 } = {}) {
     [id, coins, pin ? await bcrypt.hash(WITHDRAW_PIN, 4) : null]);
   await pool.query(`INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, status)
      VALUES ($1, 'Test User', 'nid', '1234567890', 'approved')`, [id]);
+  await walletIdOf(id); // উইথড্র আটকানোর কারণ যেন অ্যাকাউন্ট না থাকা না হয়
   return { agent, id, username, phone, email };
 }
 async function submit(identifier, { password = NEW_PASSWORD, confirmPassword = password, ip } = {}) {
@@ -50,8 +51,8 @@ async function csrf(agent, path = '/profile/security/security') { return extract
 const row = async (id, cols) => (await pool.query(`SELECT ${cols} FROM users WHERE id = $1`, [id])).rows[0];
 const passwordIs = async (id, plain) => bcrypt.compare(plain, (await row(id, 'password')).password);
 const post = async (agent, url, body) => agent.post(url).type('form').send({ ...body, _csrf: await csrf(agent) });
-const withdrawAttempt = (agent, { password = NEW_PASSWORD, pin }) => post(agent, '/payment/withdraw', {
-  method: 'bkash', account_number: '01700000000', amount: '300', password, withdraw_pin: pin });
+const withdrawAttempt = async (agent, { password = NEW_PASSWORD, pin }) => post(agent, '/payment/withdraw', {
+  wallet_id: (/<option value="(\d+)"/.exec((await agent.get('/payment/withdraw')).text) || [])[1], amount: '300', password, withdraw_pin: pin });
 const withdrawCount = async (id) => (await pool.query(
   `SELECT COUNT(*)::int AS n FROM payment_requests WHERE user_id = $1 AND type = 'withdraw'`, [id])).rows[0].n;
 
