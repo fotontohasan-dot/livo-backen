@@ -2,8 +2,8 @@
 // প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
 
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('./helpers/app');
-const bcrypt = require('bcryptjs');
 const { pool } = require('../db');
+const passwordHash = require('../services/passwordHash');
 
 async function makeLoggedInUser(password = 'OriginalPass123') {
   const { agent, token } = await getCsrfAgent('/register');
@@ -27,7 +27,7 @@ describe('POST /profile/change-password — নতুন পাসওয়া�
     expect(row.rows[0].password).toBe(U.originalHash); // বদলায়নি
 
     // পুরনো পাসওয়ার্ড দিয়ে এখনো লগইন করা যায় (নতুন দুর্বল পাসওয়ার্ড সেভ হয়নি প্রমাণ)
-    const stillMatches = await bcrypt.compare('OriginalPass123', row.rows[0].password);
+    const stillMatches = await passwordHash.verify('OriginalPass123', row.rows[0].password);
     expect(stillMatches).toBe(true);
   });
 
@@ -41,7 +41,7 @@ describe('POST /profile/change-password — নতুন পাসওয়া�
 
     const row = await pool.query('SELECT password FROM users WHERE id=$1', [U.userId]);
     expect(row.rows[0].password).not.toBe(U.originalHash); // বদলেছে
-    const matchesNew = await bcrypt.compare('NewLongPass456', row.rows[0].password);
+    const matchesNew = await passwordHash.verify('NewLongPass456', row.rows[0].password);
     expect(matchesNew).toBe(true);
   });
 });

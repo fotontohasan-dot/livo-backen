@@ -3,6 +3,7 @@
 const bcrypt = require('bcryptjs');
 const request = require('supertest');
 const { pool } = require('../../db');
+const passwordHash = require('../../services/passwordHash');
 const { getCsrfAgent, uniqueUsername, uniquePhone, extractCsrfToken, wrapAgentWithIp, app, fakeIp } = require('../helpers/app');
 const { openWithdrawWindow, WITHDRAW_PIN } = require('../helpers/withdrawUser');
 const { confirmAdmin2FA, enableAdmin2FA, admin2faCode } = require('../helpers/admin2fa');
@@ -173,7 +174,7 @@ test('হোল্ড শেষ হলে (বা ০ হলে) পুরোন
   await ACTIONS['phone change'](agent, u);
   expect((await row(u.id, 'phone')).phone).not.toBe(oldPhone);
   await ACTIONS['PIN change (current PIN known)'](agent, u);
-  expect(await bcrypt.compare(NEW_PIN, (await row(u.id, 'withdraw_pin_hash')).withdraw_pin_hash)).toBe(true);
+  expect(await passwordHash.verify(NEW_PIN, (await row(u.id, 'withdraw_pin_hash')).withdraw_pin_hash)).toBe(true);
 
   const v = await registerUser({ card: true });
   await directReset(v.username);
@@ -208,7 +209,7 @@ test('সব ধরনের রিসেটে হোল্ড শুরু হ
   // সাধারণ বদল
   const c = await registerUser();
   await post(c.agent, '/profile/change-password', { currentPassword: PASSWORD, newPassword: NEW_PASSWORD, confirmPassword: NEW_PASSWORD });
-  expect(await bcrypt.compare(NEW_PASSWORD, (await row(c.id, 'password')).password)).toBe(true);
+  expect(await passwordHash.verify(NEW_PASSWORD, (await row(c.id, 'password')).password)).toBe(true);
   expect((await policy.resetHold(c.id)).blocked).toBe(false);
 });
 
