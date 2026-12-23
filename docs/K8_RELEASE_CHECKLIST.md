@@ -38,8 +38,7 @@ Render Postgres-এর নিজস্ব ব্যাকআপ আছে কি
 ## (খ) Rollback
 
 1. Render ড্যাশবোর্ড → `livo-web` → আগের known-good কমিট **ম্যানুয়াল ডিপ্লয়**।
-2. `livo-worker`-এও একই কমিট ডিপ্লয় করুন (দুটো আলাদা কোডে থাকলে ভুল হবে)।
-3. `/health` ও `/ready` দুটোই 200 কিনা দেখুন।
+2. `/health` ও `/ready` দুটোই 200 কিনা দেখুন।
 
 **যা rollback-এ ফেরে না (কোড ফিরলেও ডেটা থাকে):**
 - মাইগ্রেশন শুধু যোগ করে; পুরনো কোডে ফিরলে বাড়তি কলাম/ইনডেক্স থেকে যায়।
@@ -58,9 +57,9 @@ Render Postgres-এর নিজস্ব ব্যাকআপ আছে কি
 
 `docs/ENV_RENDER.md` মিলিয়ে:
 1. Render ড্যাশবোর্ডে `livo-postgres`-এর credential রোটেট করুন।
-2. `DATABASE_URL` আপডেট করুন (`livo-web` ও `livo-worker` দুটোতেই; `render.yaml` ডেটাবেস থেকে স্বয়ংক্রিয় নেয়,
-   তবু রোটেটের পর দুই সার্ভিসে নতুন মান পৌঁছেছে কিনা দেখুন)।
-3. দুই সার্ভিস রিস্টার্ট করুন; `/ready` 200 দেখুন।
+2. `DATABASE_URL` আপডেট করুন (`livo-web`; `render.yaml` ডেটাবেস থেকে স্বয়ংক্রিয় নেয়,
+   তবু রোটেটের পর নতুন মান পৌঁছেছে কিনা দেখুন)।
+3. সার্ভিস রিস্টার্ট করুন; `/ready` 200 দেখুন।
 4. সাইটে লগইন করে একটা সাধারণ পাতা খুলে দেখুন।
 
 **`SESSION_SECRET` সরাসরি বদলাবেন না।** আগে সংরক্ষিত মান আলাদা কী-তে সরাতে হয়; ধাপগুলো `docs/ENV_RENDER.md`-এ।
@@ -70,7 +69,7 @@ Render Postgres-এর নিজস্ব ব্যাকআপ আছে কি
 
 ## (ঘ) প্রোডাকশন env গ্রুপ `livo-shared`-এর কী-তালিকা (শুধু নাম)
 
-`docs/ENV_RENDER.md` থেকে। web ও worker দুজনেই পড়ে।
+`docs/ENV_RENDER.md` থেকে। `livo-web` পড়ে।
 - `SESSION_SECRET`
 - `SETTINGS_ENCRYPTION_KEY` (ঐচ্ছিক; নিয়ম ওপরে)
 - `PUBLIC_APP_URL`, `CANONICAL_HOST`
@@ -81,7 +80,7 @@ Render Postgres-এর নিজস্ব ব্যাকআপ আছে কি
 - `SMS_API_URL`, `SMS_API_KEY`
 - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_ADMIN_CHAT_ID`, `TELEGRAM_ADMIN_USER_IDS`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_SETTINGS_KEY`
 
-গ্রুপের বাইরে (`render.yaml`-এ): `REDIS_URL`, `CACHE_REDIS_URL`, `DATABASE_URL`, `DB_POOL_MAX`, `TRUST_PROXY_HOPS`
+গ্রুপের বাইরে (`render.yaml`-এ): `REDIS_ENABLED`, `SESSION_STORE_TYPE`, `PROCESS_ROLE`, `DATABASE_URL`, `DB_POOL_MAX`, `TRUST_PROXY_HOPS`
 (`TRUST_PROXY_HOPS` মালিককে ড্যাশবোর্ডে বসাতে হয়: Cloudflare + Render হলে `2`, শুধু Render হলে `1`)।
 
 ---

@@ -37,7 +37,7 @@ async function alertBeforeChange(req, title) {
   });
   await Promise.race([send, new Promise((r) => setTimeout(r, 3000))]).catch(() => {});
 }
-const RedisRateLimitStore = require('../services/redisRateLimitStore');
+const RateLimitStore = require('../services/rateLimitStore');
 const { logAdminAction, logEvent: logAuditEvent } = require('../services/auditLog');
 const telegramConfig = require('../services/telegramConfig');
 const { notifyTelegram } = require('../services/telegramNotify');
@@ -51,7 +51,7 @@ const telegramTestLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: (req) => tr(req, 'admin_rate_limited_test'),
-  store: new RedisRateLimitStore('rl:tgtest:'),
+  store: new RateLimitStore('rl:tgtest:'),
   handler: (req, res) => res.status(429).json({ success: false, error: tr(req, 'admin_rate_limited_test') })
 });
 
@@ -61,7 +61,7 @@ const telegramSaveLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: (req) => tr(req, 'admin_rate_limited_save'),
-  store: new RedisRateLimitStore('rl:tgsave:')
+  store: new RateLimitStore('rl:tgsave:')
 });
 
 function actorOf(req) {

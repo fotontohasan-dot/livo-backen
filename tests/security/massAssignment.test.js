@@ -2,6 +2,7 @@
 process.env.FIREWALL_URL_SCAN = 'false';
 const { pool } = require('../../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
+const { confirmAdmin2FA } = require('../helpers/admin2fa');
 
 const EXTRA = (victim) => ({
   role: 'admin', role_key: 'super_admin', coins: '999999', balance: '999999', is_banned: 'true', status: 'approved', id: victim, user_id: victim, userId: victim,
@@ -53,6 +54,7 @@ test.each(USER_ROUTES)('%s: নিজের বা অন্যের সংর�
 
 test('অ্যাডমিনের প্রোফাইল-এডিট ও নোট: শুধু নির্ধারিত ঘর বদলায়', async () => {
   const admin = await register(); await pool.query(`UPDATE users SET role='admin', role_key = 'super_admin' WHERE id=$1`, [admin.id]);
+  await confirmAdmin2FA(admin.agent, admin.id, { 'User-Agent': REALISTIC_UA });
   const target = await register(); const other = await register();
   const before = [await guarded(target.id), await guarded(other.id)];
   const name = uniqueUsername('mc').slice(0, 20);
@@ -66,6 +68,7 @@ test('স্টাফ অ্যাকাউন্টের প্রোফাই
   const rbac = require('../../services/rbac');
   const editor = await register(); const boss = await register(); const player = await register();
   await pool.query(`UPDATE users SET role='admin', role_key = 'super_admin' WHERE id = ANY($1)`, [[editor.id, boss.id]]);
+  for (const a of [editor, boss]) await confirmAdmin2FA(a.agent, a.id, { 'User-Agent': REALISTIC_UA });
   await rbac.assignUserRole(editor.id, (await rbac.createRole({ name: `R-${uniqueUsername()}`, permissions: { users_edit: true, users_view: true } })).key);
   const email = async (id) => (await pool.query('SELECT email FROM users WHERE id=$1', [id])).rows[0].email;
   await editor.post(`/admin/users/${boss.id}/edit-profile`, { email: 'taken@example.test' });

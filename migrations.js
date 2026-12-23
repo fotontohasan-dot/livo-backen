@@ -3328,6 +3328,23 @@ async function applyMigrations(pool) {
       checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
 
+    // রিসেট কোড দেখা ও PIN রিসেট/হোল্ড তোলা কে করেছে (services/securityResetGuard.js)
+    await pool.query(`CREATE TABLE IF NOT EXISTS security_reset_actions (
+      id BIGSERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      admin_id INTEGER,
+      action TEXT NOT NULL CHECK (action IN ('code_viewed', 'pin_reset', 'hold_cleared')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_security_reset_actions_user ON security_reset_actions (user_id, admin_id)');
+
+    // ফোনের এক ফরম্যাট ও পরিচয়ের unique index (services/identityAudit.js)
+    await require('./services/identityAudit').applyIdentityRules(pool);
+
+    // Redis ছাড়া রেট-লিমিটের হিসাব (services/rateLimitStore.js)
+    await pool.query('CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, hits INTEGER NOT NULL, reset_at TIMESTAMPTZ NOT NULL)');
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_rate_limits_reset_at ON rate_limits (reset_at)');
+
   } catch (err) {
     // PHASE 2 fix: আগে error গিলে ফেলা হত, ফলে caller (server.js) migration
     // ব্যর্থ হওয়ার পরেও "migration done" ছাপত এবং broken schema নিয়ে listen করত।

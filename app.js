@@ -215,6 +215,9 @@ if (SERVE_BUILT_JS && fs.existsSync(BUILT_PUBLIC_DIR)) {
 }
 app.use(express.static(path.join(__dirname, 'public'), publicStaticOptions));
 
+// Turnstile-এর ডোমেইন শুধু লগইন ও রেজিস্ট্রেশন পাতায়, আর শুধু চালু থাকলে
+const turnstile = require('./services/turnstile');
+const turnstileSrc = (req) => (turnstile.configured() && /^\/(login|register)\/?$/i.test(req.path) ? turnstile.ORIGIN : "'self'");
 const cspDirectives = {
   defaultSrc: ["'self'"],
   // ইনলাইন স্ক্রিপ্ট সম্পূর্ণ নিষিদ্ধ — docs/CSP.md ধাপ ৩ শেষ।
@@ -233,6 +236,7 @@ const cspDirectives = {
     // নিজের অরিজিনে আসে (উপরে VENDOR_SCRIPTS দেখুন)।
     scriptSrc: [
     "'self'",
+    turnstileSrc,
     (req, res) => `'nonce-${res.locals.cspNonce}'`
   ],
 
@@ -289,7 +293,7 @@ const cspDirectives = {
   // যায় (Pragmatic, PGSoft…)। 'self' থাকায় ব্রাউজার iframe আটকাত, গেম পেজ ফাঁকা থাকত।
   // iframe sandbox করা (views/games/play.ejs), তাই আমাদের পেজ বা স্টোরেজে হাত দিতে পারে না।
   // শুধু গেম খোলার পাতায় (/games/launch/…); বাকি সব পাতায় নিজের সাইট ছাড়া কোনো iframe নয়।
-  frameSrc: ["'self'", (req) => (/^\/games\/launch\//i.test(req.path) ? 'https:' : "'self'")],
+  frameSrc: ["'self'", (req) => (/^\/games\/launch\//i.test(req.path) ? 'https:' : turnstileSrc(req))],
   objectSrc: ["'none'"],
   frameAncestors: ["'self'"],
   baseUri: ["'self'"],
@@ -527,7 +531,7 @@ require('./services/notify').initNotifyIo(ioInstance);
 app.use(flash());
 app.use(sentryService.userContextMiddleware); // লগইন করা থাকলে Sentry ইভেন্টে ইউজার কনটেক্সট যোগ হবে
 
-const RedisRateLimitStore = require('./services/redisRateLimitStore');
+const RateLimitStore = require('./services/rateLimitStore');
 const { LIMITS: RL, userOrIpKey, generalMax, ipKey, IP_CEILINGS, loginAccountIpKey, loginRequestWasSuccessful } = require('./middleware/rateLimitPolicy');
 const { loginSoftChain } = require('./middleware/loginLimiters');
 
@@ -546,7 +550,7 @@ const loginLimiter = rateLimit({
   requestWasSuccessful: loginRequestWasSuccessful,
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:login:acctip:')
+  store: new RateLimitStore('rl:login:acctip:')
 });
 
 // Step 3 A2: প্রতি-IP ছাদ — শেয়ার্ড মোবাইল/CGNAT IP-তে অনেক ইউজার একে অপরকে আটকাবে না (শুধু ব্যর্থ চেষ্টা গোনে)।
@@ -560,7 +564,7 @@ const loginIpCeilingLimiter = rateLimit({
   requestWasSuccessful: loginRequestWasSuccessful,
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:login:ip:')
+  store: new RateLimitStore('rl:login:ip:')
 });
 
 // রেজিস্ট্রেশনে বিদ্যমান অ্যাকাউন্ট নেই — আগের কড়া প্রতি-IP ১০/১৫মি-ই থাকল
@@ -572,7 +576,7 @@ const registerLimiter = rateLimit({
   skip: (req) => req.method === 'GET' || req.method === 'HEAD',
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:register:')
+  store: new RateLimitStore('rl:register:')
 });
 
 // সাধারণ লিমিট: লগইন করা ইউজার → ইউজার ID দিয়ে (u:<id>), অ্যানোনিমাস → IP দিয়ে। session middleware
@@ -585,7 +589,7 @@ const generalLimiter = rateLimit({
   legacyHeaders: false,
   // RATE_LIMIT_GENERAL_STORE=memory: এই সবচেয়ে ব্যস্ত (প্রতি রিকোয়েস্টে) লিমিটার প্রতি-ইনস্ট্যান্স মেমরিতে চলে — Redis কমান্ড খরচ নেই।
   // লগইন/রেজিস্ট্রেশন/আর্থিক/পেমেন্ট লিমিটার সবসময় Redis-এ থাকে। ডিফল্ট: redis (আগের আচরণ)।
-  store: process.env.RATE_LIMIT_GENERAL_STORE === 'memory' ? undefined : new RedisRateLimitStore('rl:general:')
+  store: process.env.RATE_LIMIT_GENERAL_STORE === 'memory' ? undefined : new RateLimitStore('rl:general:')
 });
 
 // ডিপোজিট/উইথড্র/কার্ড/পাসওয়ার্ড — টাকা-সংক্রান্ত ও অ্যাকাউন্ট-সংবেদনশীল রুটে কড়া রেট-লিমিট
@@ -599,7 +603,7 @@ const financialLimiter = rateLimit({
   message: (req) => tr(req, 'common_rate_limited'),
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:financial:')
+  store: new RateLimitStore('rl:financial:')
 });
 
 app.use(generalLimiter);

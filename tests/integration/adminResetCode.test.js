@@ -7,6 +7,7 @@
 const bcrypt = require('bcryptjs');
 const { pool } = require('../../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
+const { confirmAdmin2FA } = require('../helpers/admin2fa');
 const resetCodes = require('../../services/passwordResetCodes');
 
 const PASSWORD = 'SecurePass123';
@@ -164,6 +165,7 @@ describe('অ্যাডমিন-মাধ্যমে পাসওয়া�
     await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
       .send({ username: adminName, phone: uniquePhone(), password: PASSWORD, confirmPassword: PASSWORD, _csrf: token });
     await pool.query("UPDATE users SET role = 'admin', role_key = 'super_admin' WHERE username = $1", [adminName]);
+    await confirmAdmin2FA(agent, (await pool.query('SELECT id FROM users WHERE username = $1', [adminName])).rows[0].id);
 
     const u = await registerUser();
     await requestReset(u.username);

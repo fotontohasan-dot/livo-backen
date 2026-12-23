@@ -133,7 +133,7 @@ describe('Google Sign-In', () => {
       expect(profileRes.status).toBe(200);
     });
 
-    test('বিদ্যমান local অ্যাকাউন্টের একই ইমেইলে Google লগইন করলে — নতুন অ্যাকাউন্ট তৈরি না হয়ে বিদ্যমানটার সাথে google_id লিংক হয়', async () => {
+    test('যাচাই করা ইমেইলের local অ্যাকাউন্টে একই ইমেইলে Google লগইন করলে — নতুন অ্যাকাউন্ট তৈরি না হয়ে বিদ্যমানটার সাথে google_id লিংক হয়', async () => {
       const { agent: regAgent, token } = await getCsrfAgent('/register');
       const username = uniqueUsername();
       const email = `linkme_${Date.now()}@example.com`;
@@ -141,6 +141,7 @@ describe('Google Sign-In', () => {
         .send({ username, email, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
       const before = await pool.query('SELECT id, password FROM users WHERE email=$1', [email]);
       expect(before.rows.length).toBe(1);
+      await pool.query('UPDATE users SET email_verified = true WHERE id = $1', [before.rows[0].id]);
 
       const googleId = `g_link_${Date.now()}`;
       mockConfigured(async () => ({ googleId, email, emailVerified: true, name: 'Link Me', picture: null }));
@@ -156,6 +157,30 @@ describe('Google Sign-In', () => {
       expect(after.rows[0].id).toBe(before.rows[0].id);
       expect(after.rows[0].google_id).toBe(googleId);
       expect(after.rows[0].password).toBe(before.rows[0].password); // বিদ্যমান পাসওয়ার্ড অপরিবর্তিত
+      const n = await pool.query('SELECT title FROM notifications WHERE user_id = $1', [before.rows[0].id]);
+      expect(n.rows.map((r) => r.title)).toContain(require('../locales/bn.json').auth_google_linked_title);
+    });
+
+    test.each([
+      ['ইমেইল যাচাই করা নয়', { email_verified: false }],
+      ['admin', { role: 'admin' }],
+      ['role_key আছে', { role_key: 'support' }],
+      ['আগে থেকে অন্য Google-এ যুক্ত', { google_id: 'other' }],
+      ['মুছে ফেলা', { deleted_at: new Date() }]
+    ])('নিজে থেকে যুক্ত হয় না, লগইনও নয়: %s', async (_label, over) => {
+      const email = `nolink_${Date.now()}_${Math.random().toString(36).slice(2, 7)}@example.com`;
+      const row = { username: uniqueUsername(), email, password: 'x', email_verified: true, ...over };
+      if (row.google_id) row.google_id += email;
+      const cols = Object.keys(row);
+      const { rows: [u] } = await pool.query(
+        `INSERT INTO users (${cols.join(',')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(',')}) RETURNING id, google_id`, Object.values(row));
+      mockConfigured(async () => ({ googleId: `g_${email}`, email: email.toUpperCase(), emailVerified: true, name: 'X', picture: null }));
+      const agent = ipAgent();
+      const start = await agent.get('/auth/google');
+      const res = await agent.get(`/auth/google/callback?code=x&state=${extractStateFromRedirect(start.headers.location)}`);
+      expect(res.headers.location).toBe('/login');
+      expect((await pool.query('SELECT id, google_id FROM users WHERE LOWER(email) = $1', [email])).rows).toEqual([u]);
+      expect((await agent.get('/profile')).status).toBe(302);
     });
 
     test('আগে থেকেই লিংক করা google_id দিয়ে আবার লগইন করলে একই অ্যাকাউন্টেই ঢোকে (ডুপ্লিকেট হয় না)', async () => {

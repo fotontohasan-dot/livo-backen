@@ -142,4 +142,33 @@ describe('গেম প্রোভাইডার ও বেট', () => {
     expect(res.text).toMatch(/<a class="ui-chip is-active" href="\/admin\/bets\?status=won"/);
     expect(res.text).toContain('ui-table ui-table--cards');
   });
+
+  test('সব খেলার বাজি: Panda চলমান, DB Live জয় — তালিকায়, পেন্ডিং ফিল্টারে ও ইউজারের পাতায়', async () => {
+    const tx = `core${player.id}`;
+    const before = await require('../../services/betHistory').getAllBets({ status: 'pending' });
+    await pool.query(
+      `INSERT INTO provider_transactions (provider, provider_tx_id, user_id, type, amount, balance_before, balance_after, status)
+       VALUES ('panda_sports', $1, $2, 'debit', 153.25, 0, 0, 'completed')`, [`pt:${tx}`, player.id]);
+    await pool.query(
+      `INSERT INTO live_bet_records (bet_id, user_id, login_name, game_type_name, game_kind, bet_amount, valid_bet_amount, net_amount, is_settled, bet_time, raw)
+       VALUES ($1, $2, 'x', '经典百家乐', 'baccarat', 27.75, 27.75, 27.75, true, NOW(), '{}')`, [tx, player.id]);
+    try {
+      const after = await require('../../services/betHistory').getAllBets({ status: 'pending' });
+      expect(after.pending - before.pending).toBe(1);
+      expect(after.pendingStake - before.pendingStake).toBeCloseTo(153.25);
+      expect(after.items[0]).toMatchObject({ username: player.username, provider: 'panda_sports', stake: 153.25, status: 'pending' });
+
+      const list = await admin.agent.get('/admin/bets');
+      for (const x of ['Panda Sports', 'DB Live', 'Baccarat', '153.25', '27.75', '55.50', player.username]) expect(list.text).toContain(x);
+      const pending = await admin.agent.get('/admin/bets?status=pending');
+      expect(pending.text).toContain('153.25');
+      expect(pending.text).not.toContain('27.75');
+      const user = await admin.agent.get(`/admin/users/${player.id}?tab=bets`);
+      for (const x of ['153.25', 'Baccarat', '27.75']) expect(user.text).toContain(x);
+      expect(list.text + user.text).not.toContain('Invalid Date');
+    } finally {
+      await pool.query('DELETE FROM provider_transactions WHERE provider_tx_id = $1', [`pt:${tx}`]);
+      await pool.query('DELETE FROM live_bet_records WHERE bet_id = $1', [tx]);
+    }
+  });
 });
