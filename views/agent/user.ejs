@@ -56,8 +56,8 @@
       <section class="ui-card ui-card--pad">
         <h2 class="ag-h2"><i class="fas fa-key" aria-hidden="true"></i> <%= t('agent_password_heading') %></h2>
         <form method="POST" action="/ag/<%= code %>/users/<%= u.id %>/password" class="u-stack u-stack--sm" autocomplete="off">
-          <input class="ui-input" type="password" name="password" required minlength="6" autocomplete="new-password" placeholder="<%= t('agent_col_password') %>" aria-label="<%= t('agent_col_password') %>">
-          <input class="ui-input" type="password" name="confirmPassword" required minlength="6" autocomplete="new-password" placeholder="<%= t('agent_col_password_confirm') %>" aria-label="<%= t('agent_col_password_confirm') %>">
+          <input class="ui-input" type="password" name="password" required minlength="8" autocomplete="new-password" placeholder="<%= t('agent_col_password') %>" aria-label="<%= t('agent_col_password') %>">
+          <input class="ui-input" type="password" name="confirmPassword" required minlength="8" autocomplete="new-password" placeholder="<%= t('agent_col_password_confirm') %>" aria-label="<%= t('agent_col_password_confirm') %>">
           <button type="submit" class="ui-btn ui-btn--secondary ui-btn--block"><%= t('agent_password_btn') %></button>
         </form>
       </section>

@@ -200,7 +200,7 @@ test('সব ধরনের রিসেটে হোল্ড শুরু হ
   await b.agent.post(`/reset-password/${token}`).type('form').send({ password: NEW_PASSWORD, confirmPassword: NEW_PASSWORD, _csrf: b.token });
   expect((await policy.resetHold(byLink.id)).blocked).toBe(true);
   // এজেন্ট তার ইউজারের পাসওয়ার্ড বদলালে
-  const ag = await agentsSvc.createAgent({ username: uniqueUsername('ag'), password: 'AgentPass12' });
+  const ag = await agentsSvc.createAgent({ username: uniqueUsername('ag'), password: 'AgentPass#2026x' });
   const au = await agentsSvc.createAgentUser(ag.id, { username: uniqueUsername('au'), password: PASSWORD });
   expect((await policy.resetHold(au.id)).blocked).toBe(false);
   await agentsSvc.setUserPassword(ag.id, au.id, NEW_PASSWORD);

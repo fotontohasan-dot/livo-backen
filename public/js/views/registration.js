@@ -87,7 +87,7 @@
         showError(username, usernameError, MSG.usernameFormat); valid = false;
       }
 
-      if (password.value.length < 6) {
+      if (password.value.length < 8) {
         showError(password, passwordError, MSG.passwordLength); valid = false;
       }
       if (password.value !== confirmPassword.value) {

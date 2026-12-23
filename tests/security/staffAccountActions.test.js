@@ -118,7 +118,7 @@ describe('রিসেট কোড শুধু সাধারণ সক্র
     const before = (await get(id)).password;
     for (const [k, v] of Object.entries(over)) await pool.query(`UPDATE users SET ${k} = $2 WHERE id = $1`, [id, v]);
     expect(await codes.revealCode(req, b.id)).toEqual({ ok: false, reason: 'not_pending' });
-    const r = await codes.redeem({ identifier: (await get(id)).username, code, passwordLength: 20, hashPassword: async () => 'new' });
+    const r = await codes.redeem({ identifier: (await get(id)).username, code, password: 'k4Lmw-29xQvT-longer', hashPassword: async () => 'new' });
     expect(r).toEqual({ ok: false, reason: 'invalid' });
     expect((await get(id)).password).toBe(before);
   });
