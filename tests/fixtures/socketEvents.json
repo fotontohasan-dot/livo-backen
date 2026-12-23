@@ -1,0 +1,227 @@
+{
+ "in disconnect": [
+  "কিছু না",
+  "লাগে না",
+  "লাগে না",
+  "নেই",
+  "কিছু না",
+  "কিছু না",
+  "সংযোগের লগ"
+ ],
+ "in join": [
+  "কিছু না (id নেওয়া হয় না)",
+  "সেশন, DB-তে যাচাই",
+  "চালু অ্যাকাউন্ট, শুধু নিজের room",
+  "users",
+  "কিছু না",
+  "শুধু নিজের room",
+  "ত্রুটির লগ"
+ ],
+ "in joinMatch": [
+  "ম্যাচ id, শুধু ধনাত্মক পূর্ণসংখ্যা",
+  "লাগে না",
+  "লাগে না",
+  "নেই",
+  "কিছু না",
+  "প্রকাশ্য স্কোর",
+  "লাগে না"
+ ],
+ "in join_admin": [
+  "কিছু না",
+  "সেশন, role DB-তে যাচাই",
+  "অ্যাডমিন; support room-এ support_view",
+  "users, roles",
+  "কিছু না",
+  "অ্যাডমিন room",
+  "ত্রুটির লগ"
+ ],
+ "in join_matches": [
+  "কিছু না",
+  "লাগে না",
+  "লাগে না",
+  "নেই",
+  "কিছু না",
+  "প্রকাশ্য তালিকা",
+  "লাগে না"
+ ],
+ "in leave_matches": [
+  "কিছু না",
+  "লাগে না",
+  "লাগে না",
+  "নেই",
+  "কিছু না",
+  "কিছু না",
+  "লাগে না"
+ ],
+ "in send_message": [
+  "message (লেখা, সর্বোচ্চ ৪০০০), অ্যাডমিন হলে receiverId; ১০ সেকেন্ডে ১৫টা",
+  "সেশন, DB-তে যাচাই",
+  "ইউজার: শুধু সাপোর্টে; অ্যাডমিন: support_reply",
+  "chat_messages, users",
+  "new_message",
+  "প্রেরকের id সেশন থেকে",
+  "chat_messages, ত্রুটির লগ"
+ ],
+ "out admin_alert": [
+  "সার্ভার থেকে",
+  "room-এ ঢোকার সময় যাচাই",
+  "admins room; চ্যাট হলে support room",
+  "নেই",
+  "type, title, message, createdAt",
+  "শুধু কর্মী",
+  "ত্রুটির লগ"
+ ],
+ "out badges:refresh": [
+  "সার্ভার থেকে",
+  "room-এ ঢোকার সময় যাচাই",
+  "সব সংযোগ (প্রকাশ্য)",
+  "নেই",
+  "category",
+  "ব্যক্তিগত কিছু নেই",
+  "ত্রুটির লগ"
+ ],
+ "out badges:update": [
+  "সার্ভার থেকে",
+  "room-এ ঢোকার সময় যাচাই",
+  "শুধু ওই ইউজারের room",
+  "notifications, chat_messages",
+  "reward, mission, message, total (সংখ্যা)",
+  "শুধু নিজের",
+  "ত্রুটির লগ"
+ ],
+ "out demo_stats_update": [
+  "সার্ভার থেকে",
+  "room-এ ঢোকার সময় যাচাই",
+  "admins room",
+  "users, bets, coin_transactions",
+  "totalDemo, userHeldDemo, casinoDemoWagered, sportsDemoWagered",
+  "শুধু মোট সংখ্যা",
+  "ত্রুটির লগ"
+ ],
+ "out liveUpdate": [
+  "সার্ভার থেকে",
+  "room-এ ঢোকার সময় যাচাই",
+  "ম্যাচ room (প্রকাশ্য)",
+  "matches",
+  "matchId, live, timestamp",
+  "প্রকাশ্য",
+  "ত্রুটির লগ"
+ ],
+ "out marketStatusChange": [
+  "সার্ভার থেকে",
+  "room-এ ঢোকার সময় যাচাই",
+  "ম্যাচ room (প্রকাশ্য)",
+  "markets",
+  "matchId, marketId, status",
+  "প্রকাশ্য",
+  "ত্রুটির লগ"
+ ],
+ "out marketUpdate": [
+  "সার্ভার থেকে",
+  "room-এ ঢোকার সময় যাচাই",
+  "ম্যাচ room (প্রকাশ্য)",
+  "markets",
+  "matchId, markets",
+  "প্রকাশ্য",
+  "ত্রুটির লগ"
+ ],
+ "out matchListUpdate": [
+  "সার্ভার থেকে",
+  "room-এ ঢোকার সময় যাচাই",
+  "matches room (প্রকাশ্য)",
+  "matches",
+  "ম্যাচের স্কোর ও অবস্থা",
+  "প্রকাশ্য",
+  "ত্রুটির লগ"
+ ],
+ "out messages_seen": [
+  "সার্ভার থেকে",
+  "room-এ ঢোকার সময় যাচাই",
+  "ওই ইউজার বা support room",
+  "নেই",
+  "by",
+  "দেখা হয়েছে শুধু",
+  "ত্রুটির লগ"
+ ],
+ "out myBetsChanged": [
+  "সার্ভার থেকে",
+  "room-এ ঢোকার সময় যাচাই",
+  "শুধু ওই ইউজারের room",
+  "নেই",
+  "reason, at",
+  "বাজির তথ্য নেই",
+  "ত্রুটির লগ"
+ ],
+ "out new_message": [
+  "সার্ভার থেকে",
+  "room-এ ঢোকার সময় যাচাই",
+  "ওই ইউজার ও support room",
+  "chat_messages",
+  "senderId, receiverId, message, isAdmin, fileUrl, fileType, createdAt",
+  "শুধু ওই কথোপকথন",
+  "ত্রুটির লগ"
+ ],
+ "out new_notice": [
+  "সার্ভার থেকে",
+  "room-এ ঢোকার সময় যাচাই",
+  "সব সংযোগ (প্রকাশ্য)",
+  "নেই",
+  "updatedAt, id, type",
+  "ব্যক্তিগত কিছু নেই",
+  "ত্রুটির লগ"
+ ],
+ "out notification": [
+  "সার্ভার থেকে",
+  "room-এ ঢোকার সময় যাচাই",
+  "ওই ইউজার; ঘোষণা হলে সবাই",
+  "notifications",
+  "id, title, message, type, category, is_read, created_at, broadcast",
+  "শুধু নিজের বা ঘোষণা",
+  "ত্রুটির লগ"
+ ],
+ "out oddsUpdate": [
+  "সার্ভার থেকে",
+  "room-এ ঢোকার সময় যাচাই",
+  "ম্যাচ room (প্রকাশ্য)",
+  "markets",
+  "matchId, markets, timestamp",
+  "প্রকাশ্য",
+  "ত্রুটির লগ"
+ ],
+ "out payment-methods:updated": [
+  "সার্ভার থেকে",
+  "room-এ ঢোকার সময় যাচাই",
+  "সব সংযোগ (প্রকাশ্য)",
+  "নেই",
+  "updatedAt",
+  "নম্বর নেই",
+  "ত্রুটির লগ"
+ ],
+ "out runnerStatusChange": [
+  "সার্ভার থেকে",
+  "room-এ ঢোকার সময় যাচাই",
+  "ম্যাচ room (প্রকাশ্য)",
+  "markets",
+  "matchId, marketId, runner, status",
+  "প্রকাশ্য",
+  "ত্রুটির লগ"
+ ],
+ "out scoreUpdate": [
+  "সার্ভার থেকে",
+  "room-এ ঢোকার সময় যাচাই",
+  "ম্যাচ room (প্রকাশ্য)",
+  "matches",
+  "ম্যাচের স্কোর ও অবস্থা",
+  "প্রকাশ্য",
+  "ত্রুটির লগ"
+ ],
+ "out support_status": [
+  "সার্ভার থেকে",
+  "room-এ ঢোকার সময় যাচাই",
+  "ওই ইউজার; support room-এ userId সহ",
+  "users",
+  "status, userId",
+  "শুধু নিজের অবস্থা",
+  "ত্রুটির লগ"
+ ]
+}
