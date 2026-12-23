@@ -204,7 +204,7 @@ async function launchHandler(req, res, isPost) {
   }
   const mode = 'real';
   const back = lobbyReturnFrom(req.get('Referer'), req.get('host'));
-  if (back) req.session.lobbyReturn = back;
+  if (back && req.session.user) req.session.lobbyReturn = back;
   try {
     const g = await pool.query(
       `SELECT * FROM games
