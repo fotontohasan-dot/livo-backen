@@ -1,6 +1,6 @@
-# Render এনভায়রনমেন্ট ভেরিয়েবল (livo-web + livo-worker)
+# Render এনভায়রনমেন্ট ভেরিয়েবল (livo-web)
 
-`render.yaml` দুটো সার্ভিসেই `livo-shared` Environment Group সংযুক্ত করে। **গ্রুপের ভেতরের মান এই রিপোতে নেই** —
+`render.yaml` একটাই সার্ভিস (`livo-web`, এক ইনস্ট্যান্স) চালায়, Redis ছাড়া। তাতে `livo-shared` Environment Group সংযুক্ত করে। **গ্রুপের ভেতরের মান এই রিপোতে নেই** —
 মালিক Render ড্যাশবোর্ডে (Environment Groups → `livo-shared`) বসাবেন। গ্রুপটা `render.yaml`-এ ইচ্ছাকৃতভাবে
 খালি: Blueprint গ্রুপে `sync: false` সমর্থন করে না, আর ফাঁকা `""` দিলে পরের sync-এ ড্যাশবোর্ডের মান মুছে
 যাওয়ার ঝুঁকি থাকে।
@@ -19,18 +19,18 @@
 4. `BACKUP_ENCRYPTION_KEY_PREVIOUS` রাখুন, যতদিন পুরোনো ব্যাকআপ দরকার।
 
 ### SESSION_SECRET বদলানোর ধাপ (এই ক্রমেই)
-1. `SETTINGS_ENCRYPTION_KEY` না থাকলে নতুন এলোমেলো মান (৬৪ অক্ষর) `livo-shared` গ্রুপে বসান, যাতে web ও worker দুটোতেই যায়। দুটোই ডিপ্লয় করুন।
+1. `SETTINGS_ENCRYPTION_KEY` না থাকলে নতুন এলোমেলো মান (৬৪ অক্ষর) `livo-shared` গ্রুপে বসান, তারপর ডিপ্লয় করুন।
    আগে থেকে থাকলে মানটা বদলাবেন না।
 2. অ্যাডমিন প্যানেল → **সিকিউরিটি স্ট্যাটাস** → **"সেভ করা মান নতুন কী-তে সরান"** চাপুন (2FA কোড লাগে)।
 3. একই পাতায় "এখনো SESSION_SECRET-এ আছে", "এখনো অন্য পুরনো কী-তে আছে" ও "খোলা যাচ্ছে না" তিনটাই **০** কি না দেখুন। ০ না হলে এখানেই থামুন।
-4. নতুন `SESSION_SECRET` (৬৪+ অক্ষর) গ্রুপে বসিয়ে web ও worker একসাথে ডিপ্লয় করুন। সবাই একবার লগআউট হবে।
+4. নতুন `SESSION_SECRET` (৬৪+ অক্ষর) গ্রুপে বসিয়ে ডিপ্লয় করুন। সবাই একবার লগআউট হবে।
 5. অ্যাডমিন হিসেবে লগইন করে 2FA চলে কি না এবং গেম প্রোভাইডার পাতায় key-র পাশে "OK" দেখুন।
 
 - `REFERRAL_CLICK_SECRET` আলাদা বসালে রেফারেল ক্লিকের হিসাব `SESSION_SECRET` বদলালেও একই থাকে (ঐচ্ছিক)।
 - অপেক্ষমাণ পাসওয়ার্ড-রিসেট কোড থাকলে সেগুলো আবার নিতে হবে।
 - `KYC_ENCRYPTION_KEY` ও `BACKUP_ENCRYPTION_KEY`-এ লেখা তথ্যের ফলব্যাক নেই: বসানোর পর বদলালে বা হারালে পুরনো তথ্য খোলে না।
 
-## `livo-shared` গ্রুপে যা বসাবেন (web ও worker দুজনেই পড়ে)
+## `livo-shared` গ্রুপে যা বসাবেন
 
 | ভেরিয়েবল | বিবরণ |
 |---|---|
@@ -57,13 +57,14 @@
 
 ## সার্ভিস-নির্দিষ্ট (গ্রুপে নয়, `render.yaml`-এ)
 
-| ভেরিয়েবল | কোথায় | বিবরণ |
+| ভেরিয়েবল | মান | বিবরণ |
 |---|---|---|
-| `REDIS_URL` | web + worker | `livo-redis` (**noeviction**) — সেশন, BullMQ, Socket.IO adapter। |
-| `CACHE_REDIS_URL` | web + worker | `livo-redis-cache` (**allkeys-lru**) — ক্যাশ + রেট-লিমিট। না থাকলে `REDIS_URL`-এ ফলব্যাক। |
-| `DATABASE_URL` | web + worker | `livo-postgres` থেকে স্বয়ংক্রিয়। |
-| `DB_POOL_MAX` | web=`10`, worker=`5` | মোট স্থির ২৫; ডিপ্লয় ওভারল্যাপে ~৫০ — ১০০ সীমার ভেতরে। |
-| `TRUST_PROXY_HOPS` | web | **মালিককে জানাতে হবে**: Cloudflare + Render হলে `2`, শুধু Render হলে `1`। ড্যাশবোর্ডে বসান। |
+| `REDIS_ENABLED` | `false` | Redis লাগে না। রেট-লিমিট PostgreSQL-এর `rate_limits` টেবিলে। |
+| `SESSION_STORE_TYPE` | `postgres` | সেশন PostgreSQL-এর `user_sessions` টেবিলে। |
+| `PROCESS_ROLE` | `all` | ওয়েব, settlement, ব্যাকআপ ও শিডিউল এক প্রসেসে। `DISABLE_BACKGROUND_WORKER` বসাবেন না। |
+| `DATABASE_URL` | স্বয়ংক্রিয় | `livo-postgres` থেকে। |
+| `DB_POOL_MAX` | `15` | ডিপ্লয়ের ওভারল্যাপে ~৩০; ১০০ সীমার ভেতরে। |
+| `TRUST_PROXY_HOPS` | ড্যাশবোর্ড | **মালিককে জানাতে হবে**: Cloudflare + Render হলে `2`, শুধু Render হলে `1`। ড্যাশবোর্ডে বসান। |
 
 ## TRUST_PROXY_HOPS যাচাই (staging)
 

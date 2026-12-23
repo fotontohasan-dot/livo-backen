@@ -3328,6 +3328,10 @@ async function applyMigrations(pool) {
       checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
 
+    // Redis ছাড়া রেট-লিমিটের হিসাব (services/rateLimitStore.js)
+    await pool.query('CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, hits INTEGER NOT NULL, reset_at TIMESTAMPTZ NOT NULL)');
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_rate_limits_reset_at ON rate_limits (reset_at)');
+
   } catch (err) {
     // PHASE 2 fix: আগে error গিলে ফেলা হত, ফলে caller (server.js) migration
     // ব্যর্থ হওয়ার পরেও "migration done" ছাপত এবং broken schema নিয়ে listen করত।

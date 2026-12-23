@@ -15,7 +15,7 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { ipKeyGenerator } = require('../middleware/rateLimitFactory');
-const RedisRateLimitStore = require('../services/redisRateLimitStore');
+const RateLimitStore = require('../services/rateLimitStore');
 const { regenerateSession, saveSession } = require('../utils/sessionRegenerate');
 const agents = require('../services/agents');
 const twofactor = require('../services/twofactor');
@@ -33,7 +33,7 @@ const agentLoginLimiter = rateLimit({
   handler: (req, res) => res.status(429).render('agent/login', {
     code: req.params.code, error: req.t('agent_err_rate_limited'), username: ''
   }),
-  store: new RedisRateLimitStore('rl:agentlogin:')
+  store: new RateLimitStore('rl:agentlogin:')
 });
 
 // লিংক কোড যাচাই — অচেনা হলে সাইটের সাধারণ 404 (app.js-এর শেষ হ্যান্ডলার)
@@ -129,7 +129,7 @@ const agentCodeLimiter = rateLimit({
   legacyHeaders: false,
   keyGenerator: (req) => `agent:${pendingAgent(req).id}`,
   handler: (req, res) => res.status(429).render('agent/2fa', { code: req.params.code, setup: null, error: req.t('agent_err_rate_limited') }),
-  store: new RedisRateLimitStore('rl:agent2fa:')
+  store: new RateLimitStore('rl:agent2fa:')
 });
 
 function requirePending(req, res, next) {
