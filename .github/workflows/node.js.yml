@@ -255,8 +255,9 @@ jobs:
 
     # Tailwind এখন বিল্ড-টাইমে কম্পাইল হয় (আগে ব্রাউজারে CDN থেকে JIT চলত)।
     # টেস্টের আগে বিল্ড করা হয়, কারণ রেন্ডার-টেস্টগুলো তৈরি ফাইলটা প্রত্যাশা করে।
-    - name: Build CSS
-      run: npm run build:css
+    # ব্রাউজারের JS-ও (একটা ফাইল ব্যর্থ হলেই লাল): নিচের production boot বিল্ড ছাড়া চালু হয় না।
+    - name: Build CSS and client JS
+      run: npm run build
 
     # আসল প্রোডাকশন রানটাইম Express/EJS (`node server.js`), Next.js নয়।
     # `next build` একটা আলাদা src/ ট্রি বিল্ড করে যা ডিপ্লয় হয় না — অর্থাৎ
