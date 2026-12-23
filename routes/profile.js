@@ -899,7 +899,11 @@ router.get('/account-record', isAuth, async (req, res) => {
   }
 });
 
+// উইথড্র পাতা থেকে এলে কাজ শেষে সেখানেই ফেরে। ঠিকানা কখনো রিকোয়েস্ট থেকে নেওয়া হয় না, শুধু এই একটা মান চেনা হয়।
+const fromWithdraw = (value) => value === 'withdraw';
+
 router.get('/cards', isAuth, async (req, res) => {
+  const returnToWithdraw = fromWithdraw(req.query.from);
   // cards.ejs টেমপ্লেট `cards` (ই-ওয়ালেট) আর `cryptoCards` দুটো আলাদা
   // ভ্যারিয়েবল আশা করে। আগে এখানে শুধু `cards` পাঠানো হতো —
   // `cryptoCards` কখনোই পাস হতো না, তাই টেমপ্লেটের
@@ -918,33 +922,36 @@ router.get('/cards', isAuth, async (req, res) => {
       ewalletCards = result.rows.filter(c => c.wallet_kind !== 'crypto');
       cryptoCards = result.rows.filter(c => c.wallet_kind === 'crypto');
     } catch (e) { /* wallet_kind column may not exist yet if migration hasn't run */ }
-    res.render('profile/cards', { user: req.session.user, cards: ewalletCards, cryptoCards });
+    res.render('profile/cards', { user: req.session.user, cards: ewalletCards, cryptoCards, returnToWithdraw });
   } catch (err) {
     console.error('cards GET error:', err.message);
-    res.render('profile/cards', { user: req.session.user, cards: [], cryptoCards: [], loadError: true });
+    res.render('profile/cards', { user: req.session.user, cards: [], cryptoCards: [], loadError: true, returnToWithdraw });
   }
 });
 
 router.post('/cards/add', isAuth, withdrawPolicy.blockDuringHold('/profile/cards'), async (req, res) => {
+  const back = fromWithdraw(req.body.from) ? '/profile/cards?from=withdraw' : '/profile/cards';
+  let done = false;
   try {
     const { bank_name } = req.body;
     const walletKind = parseWalletKind(req.body.wallet_kind);
     if (!walletKind) {
       req.flash('error', req.t('profile_msg_wallet_kind_invalid'));
-      return res.redirect('/profile/cards');
+      return res.redirect(back);
     }
     // wallet_kind ও bank_name মিলতে হবে (crypto ↔ USDT/Bitcoin…, ewallet ↔ ক্রিপ্টো-নাম নয়); নইলে সংরক্ষণ নয়
     if (!walletKindMatchesName(walletKind, bank_name)) {
       req.flash('error', req.t('profile_msg_wallet_name_mismatch'));
-      return res.redirect('/profile/cards');
+      return res.redirect(back);
     }
     // নাম আর নেওয়া হয় না — টাকা তোলার নিরাপত্তা উত্তোলন পাসওয়ার্ড দিয়ে
     const problem = await saveBankCard(req, walletKind);
+    done = !problem;
     req.flash(problem ? 'error' : 'success', problem || req.t('profile_msg_32'));
   } catch (err) {
     req.flash('error', req.t('profile_msg_09'));
   }
-  res.redirect('/profile/cards');
+  res.redirect(done && fromWithdraw(req.body.from) ? '/payment/withdraw' : back);
 });
 
 router.post('/cards/delete/:id', isAuth, withdrawPolicy.blockDuringHold('/profile/cards'), async (req, res) => {
