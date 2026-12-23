@@ -5,7 +5,8 @@ const path = require('node:path');
 
 jest.setTimeout(90000);
 const ROOT = path.join(__dirname, '..', '..');
-const PORT = 41000 + Math.floor(Math.random() * 2000);
+// ৩২৭৬৮-এর নিচে: এর ওপরের port সিস্টেম নিজে অন্য সংযোগে দেয়, তখন সার্ভার উঠতে পারে না
+const PORT = 21000 + Math.floor(Math.random() * 2000);
 let child; let out = '';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

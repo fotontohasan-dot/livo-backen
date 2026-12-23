@@ -744,7 +744,7 @@ router.get('/history', isAuth, async (req, res) => {
   const before = parseInt(req.query.before, 10);
   try {
     const params = [req.session.user.id, HISTORY_PAGE + 1];
-    const where = ['pr.user_id = $1'];
+    const where = ['TRUE'];
     if (type) { params.push(type); where.push(`pr.type = $${params.length}`); }
     if (from) { params.push(businessTime.startOfDay(from)); where.push(`pr.created_at >= $${params.length}::timestamptz`); }
     if (to) { params.push(businessTime.endOfDay(to)); where.push(`pr.created_at < $${params.length}::timestamptz`); }
@@ -757,7 +757,7 @@ router.get('/history', isAuth, async (req, res) => {
            SELECT bonus_amount, required, sports_done, casino_done, status FROM deposit_turnovers
             WHERE deposit_id = pr.id AND pr.type = 'deposit' ORDER BY id DESC LIMIT 1
          ) dt ON true
-        WHERE ${where.join(' AND ')}
+        WHERE pr.user_id = $1 AND ${where.join(' AND ')}
         ORDER BY pr.id DESC
         LIMIT $2`,
       params
@@ -804,7 +804,7 @@ router.post('/deposit/:id/cancel', isAuth, requireIntParam('id', '/payment/histo
       req.flash('error', req.t('payment_request_not_found_or_processed'));
       return res.redirect('/payment/history');
     }
-    await client.query(`UPDATE payment_requests SET status = 'cancelled', updated_at = NOW() WHERE id = $1 AND status = 'pending'`, [row.id]);
+    await client.query(`UPDATE payment_requests SET status = 'cancelled', updated_at = NOW() WHERE id = $1 AND user_id = $2 AND status = 'pending'`, [row.id, req.session.user.id]);
     await client.query('COMMIT');
     req.flash('success', req.t('payment_deposit_cancelled'));
     res.redirect('/payment/history');
