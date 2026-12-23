@@ -166,16 +166,14 @@ describe('ব্যাচ বোতাম', () => {
   });
 });
 
-test('স্টার্টআপ সতর্কতা: কী না থাকলে বা ছোট হলে warning, কখনো error নয়', () => {
+test('production-এ কী না থাকলে বা ছোট হলে সার্ভার ওঠে না', () => {
   const { validateEnv } = require('../../services/envValidator');
   const env = process.env.NODE_ENV;
   process.env.NODE_ENV = 'production';
   try {
-    for (const [key, warns] of [[null, true], ['short', true], [KEY_A, false]]) {
+    for (const [key, fails] of [[null, true], ['short', true], [KEY_A, false]]) {
       useKey(key);
-      const { errors, warnings } = validateEnv();
-      expect(errors.some((e) => e.includes('KYC_ENCRYPTION_KEY'))).toBe(false);
-      expect(warnings.some((w) => w.includes('KYC_ENCRYPTION_KEY'))).toBe(warns);
+      expect(validateEnv().errors.some((e) => e.includes('KYC_ENCRYPTION_KEY'))).toBe(fails);
     }
   } finally { process.env.NODE_ENV = env; }
 });

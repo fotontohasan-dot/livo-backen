@@ -3,22 +3,23 @@
 // বুটে এই ফাংশন আলাদা try/catch-এ critical টেবিলগুলো নিশ্চিত করে।
 
 const { pool } = require('../db');
+const { ensureTable } = require('../utils/ensureTable');
 
 // PHASE 2 fix: আগে প্রতিটি ব্যর্থতা শুধু console-এ লেখা হত এবং function টি
 // সফল হিসেবে return করত — অর্থাৎ critical table না থাকা সত্ত্বেও application
 // listen করত। এখন ব্যর্থতাগুলো সংগ্রহ করে শেষে aggregate error throw করা হয়।
-async function ensure(sql, label, failures) {
+async function ensure(sql, table, failures) {
   try {
-    await pool.query(sql);
+    await ensureTable(pool, table, ...[].concat(sql));
   } catch (err) {
-    console.error('[ensureCriticalTables]', label + ':', err.message);
-    if (failures) failures.push(`${label}: ${err.message}`);
+    console.error('[ensureCriticalTables]', table + ':', err.message);
+    if (failures) failures.push(`${table}: ${err.message}`);
   }
 }
 
 async function ensureCriticalTables() {
   const failures = [];
-  await ensure(`
+  await ensure([`
     CREATE TABLE IF NOT EXISTS ip_rules (
       id SERIAL PRIMARY KEY,
       ip TEXT NOT NULL UNIQUE,
@@ -27,8 +28,7 @@ async function ensureCriticalTables() {
       created_by TEXT,
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
-  `, 'ip_rules', failures);
-  await ensure(`CREATE INDEX IF NOT EXISTS idx_ip_rules_ip ON ip_rules(ip)`, 'ip_rules index', failures);
+  `, 'CREATE INDEX IF NOT EXISTS idx_ip_rules_ip ON ip_rules(ip)'], 'ip_rules', failures);
 
   await ensure(`
     CREATE TABLE IF NOT EXISTS announcements (

@@ -65,6 +65,8 @@ function validateFeedKey(key) {
   return { valid: true };
 }
 
+const ENCRYPTION_KEYS = ['KYC_ENCRYPTION_KEY', 'SETTINGS_ENCRYPTION_KEY', 'BACKUP_ENCRYPTION_KEY'];
+
 /** @returns {{ok: boolean, errors: string[], warnings: string[]}} */
 function validateEnv() {
   const isProd = isProductionEnv();
@@ -101,27 +103,19 @@ function validateEnv() {
   }
 
   // ---- Encryption keys ----
-  // SETTINGS_ENCRYPTION_KEY unset is a warning, not a boot failure: stored
-  // provider keys may still be encrypted under the SESSION_SECRET fallback,
-  // so forcing a new key at boot could make them undecryptable. A dedicated
-  // key is introduced only through the approved re-encryption migration.
-  if (isProd && !process.env.SETTINGS_ENCRYPTION_KEY) {
-    warnings.push('SETTINGS_ENCRYPTION_KEY সেট করা নেই — provider key SESSION_SECRET fallback দিয়ে encrypt হচ্ছে; SESSION_SECRET বদলালে saved key decrypt নাও হতে পারে');
+  // production-এ তিনটি আলাদা কী ছাড়া সার্ভার ওঠে না। বদলানোর বা প্রথমবার বসানোর ধাপ: docs/ENV_RENDER.md
+  const keyOf = (name) => String(process.env[name] || '').trim();
+  for (const key of ENCRYPTION_KEYS) {
+    if (isProd && !keyOf(key)) errors.push(`${key} প্রোডাকশনে সেট করা আবশ্যক (openssl rand -hex 32)`);
   }
-  for (const key of ['SETTINGS_ENCRYPTION_KEY', 'BACKUP_ENCRYPTION_KEY', 'TELEGRAM_SETTINGS_KEY']) {
-    const v = process.env[key];
-    if (v && v.length < 32) {
+  for (const key of [...ENCRYPTION_KEYS, 'TELEGRAM_SETTINGS_KEY']) {
+    if (keyOf(key) && keyOf(key).length < 32) {
       (isProd ? errors : warnings).push(`${key} দুর্বল — অন্তত ৩২ ক্যারেক্টার লম্বা হতে হবে (openssl rand -hex 32)`);
     }
   }
-
-  // KYC তথ্যের আলাদা কী: না থাকলে বা ছোট হলে শুধু সতর্কতা, বুট কখনো আটকায় না (utils/kycCrypto.js)
-  const kycKey = String(process.env.KYC_ENCRYPTION_KEY || '').trim();
-  if (isProd && !kycKey) {
-    warnings.push('KYC_ENCRYPTION_KEY সেট করা নেই — KYC নম্বর ও জন্মতারিখ এনক্রিপ্ট ছাড়া জমা হচ্ছে (openssl rand -hex 32)');
-  } else if (kycKey && kycKey.length < 32) {
-    warnings.push('KYC_ENCRYPTION_KEY ৩২ অক্ষরের কম — ব্যবহার হচ্ছে না; KYC নম্বর ও জন্মতারিখ এনক্রিপ্ট ছাড়া জমা হচ্ছে');
-  }
+  ENCRYPTION_KEYS.forEach((a, i) => ENCRYPTION_KEYS.slice(i + 1).forEach((b) => {
+    if (keyOf(a) && keyOf(a) === keyOf(b)) (isProd ? errors : warnings).push(`${a} ও ${b} একই — দুটো আলাদা হতে হবে`);
+  }));
 
   // ---- PORT ও FEED_API_KEY ----
   const portCheck = validatePort(process.env.PORT);

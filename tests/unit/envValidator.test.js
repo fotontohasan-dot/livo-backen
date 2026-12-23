@@ -52,13 +52,38 @@ describe('envValidator — SESSION_SECRET fail-fast (64+)', () => {
     expect(validateEnv().errors.some(e => e.includes('SESSION_SECRET'))).toBe(false);
   });
 
-  test('production: unset SETTINGS_ENCRYPTION_KEY warns but does not fail', () => {
+  const KEYS = ['KYC_ENCRYPTION_KEY', 'SETTINGS_ENCRYPTION_KEY', 'BACKUP_ENCRYPTION_KEY'];
+  const setKeys = (over = {}) => Object.assign(process.env, { SESSION_SECRET: 'a'.repeat(64), ...Object.fromEntries(KEYS.map((k) => [k, k.repeat(2)])), ...over });
+  const keyErrors = () => validateEnv().errors.filter((e) => KEYS.some((k) => e.includes(k)));
+
+  test('production: তিনটি আলাদা কী থাকলে চলে; যেকোনোটা না থাকলে, ফাঁকা বা ছোট হলে error', () => {
     process.env.NODE_ENV = 'production';
-    process.env.SESSION_SECRET = 'a'.repeat(64);
-    delete process.env.SETTINGS_ENCRYPTION_KEY;
-    const { errors, warnings } = validateEnv();
-    expect(errors.some(e => e.includes('SETTINGS_ENCRYPTION_KEY'))).toBe(false);
-    expect(warnings.some(w => w.includes('SETTINGS_ENCRYPTION_KEY'))).toBe(true);
+    setKeys();
+    expect(keyErrors()).toEqual([]);
+    for (const key of KEYS) for (const bad of ['', '   ', 'k'.repeat(31)]) {
+      setKeys({ [key]: bad });
+      expect([key, bad, keyErrors().length]).toEqual([key, bad, 1]);
+      expect(validateEnv().ok).toBe(false);
+    }
+  });
+
+  test('production: যেকোনো দুটো কী একই হলে error, আর মান বার্তায় থাকে না', () => {
+    process.env.NODE_ENV = 'production';
+    for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) {
+      setKeys({ [KEYS[a]]: 'same-value-'.repeat(4), [KEYS[b]]: ` ${'same-value-'.repeat(4)} ` });
+      const errors = keyErrors();
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toContain(KEYS[a]);
+      expect(errors[0]).toContain(KEYS[b]);
+      expect(errors[0]).not.toContain('same-value');
+    }
+  });
+
+  test('টেস্ট/ডেভেলপমেন্টে কী না থাকলেও চলে', () => {
+    process.env.NODE_ENV = 'test';
+    setKeys();
+    KEYS.forEach((k) => delete process.env[k]);
+    expect(keyErrors()).toEqual([]);
   });
 
   test('production: weak SETTINGS_ENCRYPTION_KEY is an error', () => {

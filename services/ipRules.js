@@ -2,6 +2,7 @@
 // Bot Detection System-এর IP Block/Whitelist অংশ।
 
 const { pool } = require('../db');
+const { ensureTable: createIfMissing } = require('../utils/ensureTable');
 const cache = require('./cache');
 
 let tableReady = false;
@@ -12,7 +13,7 @@ async function ensureTable() {
   if (tableEnsurePromise) return tableEnsurePromise;
   tableEnsurePromise = (async () => {
     try {
-      await pool.query(`
+      await createIfMissing(pool, 'ip_rules', `
         CREATE TABLE IF NOT EXISTS ip_rules (
           id SERIAL PRIMARY KEY,
           ip TEXT NOT NULL UNIQUE,
@@ -21,8 +22,7 @@ async function ensureTable() {
           created_by TEXT,
           created_at TIMESTAMPTZ DEFAULT NOW()
         )
-      `);
-      await pool.query(`CREATE INDEX IF NOT EXISTS idx_ip_rules_ip ON ip_rules(ip)`);
+      `, 'CREATE INDEX IF NOT EXISTS idx_ip_rules_ip ON ip_rules(ip)');
       tableReady = true;
     } catch (e) {
       console.error('ip_rules ensureTable error:', e.message);

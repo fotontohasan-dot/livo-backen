@@ -1,4 +1,5 @@
-const { pool: appPool } = require('./db');
+const { Pool } = require('pg');
+const { pool: appPool, resolveSslConfig } = require('./db');
 
 // ---------------------------------------------------------------------------
 // মাইগ্রেশন মিউচুয়াল-এক্সক্লুশন (Task 2.4)
@@ -3349,6 +3350,15 @@ async function applyMigrations(pool) {
     await pool.query('CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, hits INTEGER NOT NULL, reset_at TIMESTAMPTZ NOT NULL)');
     await pool.query('CREATE INDEX IF NOT EXISTS idx_rate_limits_reset_at ON rate_limits (reset_at)');
 
+    // অ্যাপের সীমিত ডাটাবেস ইউজার নিজে টেবিল বানাতে পারে না (services/securityShield.js)
+    await pool.query(`CREATE TABLE IF NOT EXISTS firewall_bans (
+      ip TEXT PRIMARY KEY,
+      until TIMESTAMPTZ NOT NULL,
+      reason TEXT,
+      offenses INT NOT NULL DEFAULT 1,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
+
   } catch (err) {
     // PHASE 2 fix: আগে error গিলে ফেলা হত, ফলে caller (server.js) migration
     // ব্যর্থ হওয়ার পরেও "migration done" ছাপত এবং broken schema নিয়ে listen করত।
@@ -3361,12 +3371,24 @@ async function applyMigrations(pool) {
   try { require('./services/startupState').markMigrationsCompleted(); } catch (e) { /* non-blocking */ }
 }
 
+/** MIGRATION_DATABASE_URL থাকলে migration সেই ইউজারে চলে, অ্যাপ চলে DATABASE_URL-এর সীমিত ইউজারে (scripts/sql/app_role.sql) */
+function ownerPool() {
+  const url = (process.env.MIGRATION_DATABASE_URL || '').trim();
+  if (!url || url === process.env.DATABASE_URL) return null;
+  return new Pool({ connectionString: url, ssl: resolveSslConfig(), max: 1, connectionTimeoutMillis: 10000 });
+}
+
 async function runMigrations() {
+  const owner = ownerPool();
+  try { await runLocked(owner || appPool); } finally { if (owner) await owner.end().catch(() => {}); }
+}
+
+async function runLocked(source) {
   const timeoutMs = parseInt(process.env.MIGRATION_LOCK_TIMEOUT_MS || '120000', 10);
   let client = null;
   let locked = false;
   try {
-    client = await appPool.connect();
+    client = await source.connect();
     await acquireMigrationLock(client, timeoutMs);
     locked = true;
     await applyMigrations(singleConnectionPool(client));

@@ -295,6 +295,9 @@ jobs:
         PROCESS_ROLE: all
         PUBLIC_APP_URL: https://localhost:3000
         SESSION_SECRET: ci-boot-smoke-secret-ci-boot-smoke-secret-ci-boot-smoke-0123456789
+        KYC_ENCRYPTION_KEY: ci-boot-smoke-kyc-ci-boot-smoke-kyc-01
+        SETTINGS_ENCRYPTION_KEY: ci-boot-smoke-settings-ci-boot-smoke-02
+        BACKUP_ENCRYPTION_KEY: ci-boot-smoke-backup-ci-boot-smoke-03
         PORT: 3000
       run: |
         node server.js & APP_PID=$!

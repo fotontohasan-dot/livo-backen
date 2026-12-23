@@ -180,12 +180,8 @@ describe('Audit, backup and production config (PHASE 14-16)', () => {
       expect(appSrc).toMatch(/maxAge:\s*31536000/);
     });
 
-    test('admin reset endpoint token, rate limit ও timing-safe compare দিয়ে সুরক্ষিত', () => {
-      expect(appSrc).toMatch(/ADMIN_RESET_TOKEN/);
-      expect(appSrc).toMatch(/timingSafeEqual/);
-      expect(appSrc).toMatch(/resetAdminLimiter/);
-      //   token       
-      expect(appSrc).toMatch(/if \(process\.env\.ADMIN_RESET_TOKEN\)/);
+    test('ওয়েব থেকে অ্যাডমিন রিকভারির কোনো রুট নেই', () => {
+      expect(appSrc).not.toMatch(/reset-admin|ADMIN_RESET_TOKEN|NEW_ADMIN_PASSWORD/);
     });
 
     test('CSP কনফিগার করা আছে এবং report endpoint কাজ করে', () => {

@@ -1,6 +1,6 @@
 // ছোট/পুরোনো কী বদলানো: আগের মান *_PREVIOUS-এ রাখলে পুরোনো তথ্য খোলে, নতুন লেখা সবসময় নতুন কী দিয়ে।
 const crypto = require('crypto');
-const NAMES = ['SETTINGS_ENCRYPTION_KEY', 'TELEGRAM_SETTINGS_KEY', 'BACKUP_ENCRYPTION_KEY', 'SESSION_SECRET',
+const NAMES = ['KYC_ENCRYPTION_KEY', 'SETTINGS_ENCRYPTION_KEY', 'TELEGRAM_SETTINGS_KEY', 'BACKUP_ENCRYPTION_KEY', 'SESSION_SECRET',
   'SETTINGS_ENCRYPTION_KEY_PREVIOUS', 'BACKUP_ENCRYPTION_KEY_PREVIOUS'];
 const saved = {};
 beforeAll(() => NAMES.forEach((n) => { saved[n] = process.env[n]; }));
@@ -34,6 +34,7 @@ test('বুট যাচাই: *_PREVIOUS ছোট হলেও চলে, �
   const mode = process.env.NODE_ENV;
   process.env.NODE_ENV = 'production';
   try {
+    process.env.KYC_ENCRYPTION_KEY = long();
     process.env.SETTINGS_ENCRYPTION_KEY = long();
     process.env.BACKUP_ENCRYPTION_KEY = long();
     process.env.SETTINGS_ENCRYPTION_KEY_PREVIOUS = 'a';
