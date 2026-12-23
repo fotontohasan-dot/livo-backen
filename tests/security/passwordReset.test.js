@@ -106,7 +106,7 @@ describe('Password recovery — forgot-password form', () => {
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe('/login');
     const row = await pool.query('SELECT password FROM users WHERE id = $1', [userId]);
-    expect(await require('bcryptjs').compare('BrandNewPass456', row.rows[0].password)).toBe(true);
+    expect(await require('../../services/passwordHash').verify('BrandNewPass456', row.rows[0].password)).toBe(true);
   });
 
   test('অস্তিত্বহীন ইমেইলেও সফল রিসেটের মতোই একই গন্তব্য', async () => {
