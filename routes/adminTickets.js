@@ -69,6 +69,7 @@ router.post('/events', rbac.requirePermission(PERM), async (req, res) => {
       [String(title).trim().slice(0, 200), competition || null, home_team || null, away_team || null,
        venue || null, city || null, country || null, event_date, banner_url || null]
     );
+    await require('../utils/imageHosts').refresh(); // নতুন ছবির ডোমেইন সাথে সাথে অনুমোদিত
     await logAdminAction(req.session.user.id, req.session.user.username,
       'TICKET_EVENT_CREATED', `${r.rows[0].title} (#${r.rows[0].id})`, req.ip);
     req.flash('success', req.t('admin_ticket_event_created'));

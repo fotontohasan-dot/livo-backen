@@ -4066,6 +4066,7 @@ router.post('/promotions/add', rbac.requirePermission('content_manage'), async (
       'INSERT INTO promotions (title, image_url, link_url, position, active) VALUES ($1, $2, $3, $4, true)',
       [title, image_url, link_url, position]
     );
+    await require('../utils/imageHosts').refresh(); // নতুন ছবির ডোমেইন সাথে সাথে অনুমোদিত
     await logAdminAction(req.session.user.id, req.session.user.username, 'PROMOTION_ADD', `নতুন প্রমোশন ব্যানার যোগ করা হয়েছে: ${title || ''}`, req.ip);
     res.redirect('/admin/promotions');
   } catch (err) {
@@ -4277,6 +4278,7 @@ router.post('/news/add', rbac.requirePermission('content_manage'), async (req, r
       'INSERT INTO news (title, content, image_url, sport, author_id) VALUES ($1, $2, $3, $4, $5)',
       [title, content || null, image_url, sport, req.session.user.id]
     );
+    await require('../utils/imageHosts').refresh(); // নতুন ছবির ডোমেইন সাথে সাথে অনুমোদিত
     await logAdminAction(req.session.user.id, req.session.user.username, 'NEWS_ADD', `নতুন নিউজ যোগ করা হয়েছে: ${title}`, req.ip);
     res.redirect('/admin/news');
   } catch (err) {

@@ -85,7 +85,7 @@ async function providerMap(provider) {
   return entry;
 }
 
-/** প্রোভাইডার http:// বা //host দিলে https করা — CSP (img-src https:) ও mixed-content শুধু https দেখায়। শুধু ডিসপ্লে, কিছু সংরক্ষণ হয় না। */
+/** প্রোভাইডার http:// বা //host দিলে https করা — CSP ও mixed-content শুধু https দেখায়। শুধু ডিসপ্লে, কিছু সংরক্ষণ হয় না। */
 function secureUrl(u) {
   if (typeof u !== 'string') return u;
   if (/^http:\/\//i.test(u)) return 'https://' + u.slice(7);

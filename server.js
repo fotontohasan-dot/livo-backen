@@ -230,6 +230,7 @@ async function startServer(opts = {}) {
       const app = loadApp();
       const server = app.httpServer;
       require('./utils/serverTimeouts').applyServerTimeouts(server);
+      await require('./utils/imageHosts').start(); // CSP img-src-এর ডোমেইন তালিকা
       await new Promise((resolve, reject) => {
         server.once('error', reject);
         server.listen(PORT, '0.0.0.0', resolve);

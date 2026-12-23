@@ -271,18 +271,17 @@ const cspDirectives = {
   // key-টা বাদ দিলে helmet তার নিজের ডিফল্ট বসায়, যেখানে `https:`
   // থাকে — অর্থাৎ যেকোনো HTTPS origin থেকে stylesheet, আমাদের তালিকার
   // চেয়ে অনেক আলগা।
-  styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://cdnjs.cloudflare.com"],
+  // ফন্ট ও আইকন এখন নিজের সার্ভার থেকে (/css/fonts.css, /fonts/) — বাইরের কোনো stylesheet বা ফন্ট অনুমোদিত নয়।
+  styleSrc: ["'self'", "'unsafe-inline'"],
   styleSrcElem: [
     "'self'",
-    "https://fonts.googleapis.com",
-    "https://cdnjs.cloudflare.com",
     (req, res) => `'nonce-${res.locals.cspNonce}'`
   ],
   styleSrcAttr: ["'unsafe-inline'"],
-  fontSrc: ["'self'", "https://fonts.gstatic.com", "https://cdnjs.cloudflare.com", "data:"],
-  // https: — প্রোভাইডারের গেম-ছবি (যেমন Scorpio-র gameImage) ব্রাউজার সরাসরি প্রোভাইডার থেকে আনে;
-  // আমাদের সার্ভারে কোনো চাপ নেই, ডাটাবেসেও কিছু জমা হয় না। শুধু ছবি — script/style আগের মতোই কড়া।
-  imgSrc: ["'self'", "data:", "blob:", "https:"],
+  fontSrc: ["'self'", "data:"],
+  // বাইরের ছবি শুধু ব্যবহৃত ডোমেইন থেকে (প্রোভাইডারের গেম-ছবি, অ্যাডমিনের খবর/প্রমোশন, অবতার);
+  // তালিকা utils/imageHosts.js নিজে হালনাগাদ রাখে।
+  imgSrc: ["'self'", "data:", "blob:", () => require('./utils/imageHosts').imgSrcHosts()],
   mediaSrc: ["'self'"],
   // WebSocket শুধু এই সাইটেই (পুরনো Safari-তে 'self' wss ধরে না, তাই হোস্ট আলাদা করে)
   connectSrc: ["'self'", (req) => (/^[a-z0-9.-]+(:\d+)?$/i.test(req.headers.host || '') ? `${isProdEnv ? 'wss' : 'ws'}://${req.headers.host}` : "'self'")],
@@ -375,7 +374,9 @@ app.post('/csp-report', cspReportLimiter, express.json({ type: ['application/csp
     const report = (req.body && (req.body['csp-report'] || req.body)) || {};
     const directive = String(report['violated-directive'] || report.violatedDirective || 'unknown').slice(0, 80);
     const source = String(report['source-file'] || report.sourceFile || '').slice(0, 200);
-    const key = `${directive} | ${source}`;
+    // কোন ডোমেইন আটকাল (শুধু হোস্ট, পুরো ঠিকানা নয়) — বাদ পড়া ছবির ডোমেইন লগ দেখেই চেনা যায়
+    const blockedHost = require('./utils/imageHosts').hostOf(String(report['blocked-uri'] || report.blockedURL || ''));
+    const key = `${directive} | ${source}${blockedHost ? ` | ${blockedHost}` : ''}`;
     // নতুন key তখনই যোগ হয় যখন Map সীমার নিচে; বিদ্যমান key সবসময় গোনা হয়
     if (!cspViolationCounts.has(key) && cspViolationCounts.size >= CSP_REPORT_MAX_KEYS) {
       return res.status(204).end();
@@ -394,7 +395,7 @@ app.post('/csp-report', cspReportLimiter, express.json({ type: ['application/csp
 
 app.use(helmet({
   contentSecurityPolicy: { directives: cspDirectives },
-  // Google Fonts/CDN-এর মতো ক্রস-অরিজিন রিসোর্স লোড করতে হয় বলে
+  // প্রোভাইডারের ছবি ও গেমের মতো ক্রস-অরিজিন রিসোর্স লোড করতে হয় বলে
   // COEP বন্ধ রাখা হয়েছে — এটা চালু থাকলে ওই রিসোর্সগুলো ব্লক হয়ে যেত।
   crossOriginEmbedderPolicy: false,
   crossOriginResourcePolicy: { policy: 'cross-origin' },
@@ -1285,8 +1286,8 @@ const apiDocsAuth = API_DOCS_ACCESS === 'public'
 const SWAGGER_CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com data:",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:",
   "img-src 'self' data:",
   "connect-src 'self'",
   "object-src 'none'",

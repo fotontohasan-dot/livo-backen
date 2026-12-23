@@ -32,7 +32,8 @@ test.each(['/js/team-crest.js', '/js/vendor/chart.umd.min.js', '/manifest.json']
   expect(res.headers['x-content-type-options']).toBe('nosniff');
 });
 
-test('বাইরের আইকন CSS-এ integrity আছে', async () => {
-  const res = await freshRequest().get('/login');
-  for (const tag of res.text.match(/<link[^>]*cdnjs[^>]*>/g) || []) expect(tag).toMatch(/integrity="sha512-.+crossorigin="anonymous"/);
+test.each(['/', '/login', '/help', '/no-such-page-xyz'])('%s: বাইরের কোনো CSS বা ফন্ট নেই', async (path) => {
+  const res = await freshRequest().get(path);
+  expect(res.text).not.toMatch(/<link[^>]*rel="(stylesheet|preconnect)"[^>]*https?:|@import url\(/);
+  expect(res.text).not.toMatch(/cdnjs\.cloudflare|fonts\.(googleapis|gstatic)/);
 });
