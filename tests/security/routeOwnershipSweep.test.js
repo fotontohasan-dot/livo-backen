@@ -21,6 +21,11 @@ jest.spyOn(console, 'error').mockImplementation(() => {});
 
 const ID = 900000000 + (process.pid % 1000) * 1000 + Math.floor(Math.random() * 1000);
 const MARK = `ZQ${ID}`;
+// A-র ব্যালেন্স ও লেনদেনের চেনা মান; পাতায় কমা দিয়েও লেখা হতে পারে
+const BALANCE = 7391846; const AMOUNT = 6283185;
+const money = (n) => [String(n), n.toLocaleString('en-US'), n.toLocaleString('en-IN'), n.toLocaleString('bn-BD')];
+// অন্য কারো পরিচয় দাবি করা header
+const SPOOF = Object.fromEntries(['X-User-Id', 'X-User', 'X-Account-Id', 'X-Forwarded-User', 'X-Auth-User', 'X-Agent-Id'].map((h) => [h, String(ID)]));
 const RULES = routes.map((r) => ({ ...r, who: (ACCESS[r.key] || '').split(' ')[0] }));
 // পরিচয় ছাড়া চলা রুটের মধ্যে যেগুলো সেশন বানায়/ভাঙে (লগইন, রিসেট…) বা যন্ত্রের জন্য, সেগুলোর নিজের টেস্ট আছে
 const NOT_HERE = /^\/(login|register|logout|auth|forgot-password|reset-password|verify-email|verify-access|resend-verification|admin|ag|p|wallet-callback|telegram-webhook|api\/telegram|api\/admin|csp-report)(\/|$)/;
@@ -41,7 +46,8 @@ for (const n of fields) {
 }
 
 const SPECIAL = { // CHECK বা আলাদা অর্থের ঘর
-  payment_requests: { type: 'deposit', status: 'pending', method: 'bkash', amount: 500, gateway: undefined, gateway_tran_id: undefined },
+  payment_requests: { type: 'deposit', status: 'pending', method: 'bkash', amount: AMOUNT, gateway: undefined, gateway_tran_id: undefined },
+  coin_transactions: { amount: AMOUNT },
   live_wallet_transfers: { direction: 'in', status: 'success' },
   dbg_transfers: { direction: 'in', status: 'success' },
   ticket_orders: { status: 'reserved' },
@@ -108,7 +114,7 @@ const diff = (a, b) => Object.keys(a).filter((t) => JSON.stringify(a[t]) !== JSO
 let A; let B; let secrets; let before;
 beforeAll(async () => {
   const a = await register('owna');
-  await pool.query('UPDATE users SET email = $2, full_name = $3, coins = 5000, total_points = 2000000000 WHERE id = $1', [a.id, `${MARK}@example.com`.toLowerCase(), MARK]);
+  await pool.query('UPDATE users SET email = $2, full_name = $3, coins = $4, total_points = 2000000000 WHERE id = $1', [a.id, `${MARK}@example.com`.toLowerCase(), MARK, BALANCE]);
   A = await capture(a.agent, a);
   const b = await register('ownb');
   await pool.query('UPDATE users SET coins = 5000 WHERE id = $1', [b.id]);
@@ -117,7 +123,8 @@ beforeAll(async () => {
   await pool.query("INSERT INTO tournaments (id, name, status) VALUES ($1, 'T', 'upcoming')", [ID]);
   await pool.query('UPDATE tournament_participants SET tournament_id = $1 WHERE user_id = $2', [ID, a.id]);
   await cache.del('leaderboard:top50'); // A সবার উপরে, তাই লিডারবোর্ড ও টুর্নামেন্টের পাতায় অবশ্যই আছে
-  secrets = [MARK, MARK.toLowerCase(), a.username, a.phone];
+  secrets = [MARK, MARK.toLowerCase(), a.username, a.phone, ...money(BALANCE), ...money(AMOUNT)];
+  Object.keys(SPOOF).forEach((h) => { SPOOF[h] = String(a.id); });
   before = await rowsOf(a.id);
 });
 afterAll(async () => {
@@ -132,18 +139,23 @@ afterAll(async () => {
 
 const textOf = (res) => `${res.text || ''} ${JSON.stringify(res.headers)}`;
 const send = (who, r, id = ID, ref = MARK) => hit(who, r, {
-  vars: { '*': String(id), ref, transferNo: ref, code: ref, token: ref }, query: payload, body: payload
+  vars: { '*': String(id), ref, transferNo: ref, code: ref, token: ref }, query: payload, body: payload, headers: SPOOF
 });
 // B-র নিজের পাঠানো MARK ফেরত দেখালে (খোঁজার ঘর, রিডাইরেক্ট) সেটা ফাঁস নয়
 const withoutEcho = (text) => text.replace(new RegExp(`[?&"'=/\\s][^"'\\s<>]*${MARK}[^"'\\s<>]*`, 'gi'), (m) => (/[?&=/]/.test(m) ? ' ' : m));
 
 test('তুলনা: A নিজের জিনিস দেখতে পায়, তাই চিহ্নগুলো সত্যিই পেজে আসে', async () => {
-  const seen = [];
+  const seen = []; let sawBalance = 0; let sawAmount = 0;
   for (const r of mine.filter((x) => x.method === 'GET' && x.who === 'login')) {
     const res = await send(A, r);
-    if (withoutEcho(textOf(res)).includes(MARK)) seen.push(r.key);
+    const body = withoutEcho(textOf(res));
+    if (body.includes(MARK)) seen.push(r.key);
+    if (money(BALANCE).some((v) => body.includes(v))) sawBalance++;
+    if (money(AMOUNT).some((v) => body.includes(v))) sawAmount++;
   }
   expect(seen.length).toBeGreaterThan(8);
+  expect(sawBalance).toBeGreaterThan(3);
+  expect(sawAmount).toBeGreaterThan(0);
   before = await rowsOf(A.id); // নিজে দেখলে is_read, claim ইত্যাদি বদলাতে পারে
 });
 
@@ -201,6 +213,7 @@ test('তুলনা: একই অনুরোধগুলো A নিজে �
   ]));
 });
 
+const VIEWS = ['users', 'create', 'link', 'history', 'ledger', 'summary']; // routes/agentPortal.js-এর PANEL_VIEWS
 test('এজেন্ট Y নিজের প্যানেল থেকে এজেন্ট X-এর ইউজারকে দেখতে বা বদলাতে পারে না', async () => {
   const [X, Y] = [await makeAgent(), await makeAgent()];
   const c = await register('ownc');
@@ -219,4 +232,17 @@ test('এজেন্ট Y নিজের প্যানেল থেকে �
   }
   const page = own.find((r) => r.method === 'GET');
   expect((await hit(X, page, vars(X.code))).text).toContain(c.username); // তুলনা: নিজের এজেন্ট পারে
+
+  // প্যানেলের সব তালিকায়ও না; X-এর লিংকের কোড বা header-এ X-এর id দিলেও না
+  await pool.query('UPDATE users SET coins = $2 WHERE id = $1', [c.id, BALANCE]);
+  const panel = RULES.find((r) => r.key === 'GET /ag/:code/panel');
+  let xSaw = 0;
+  for (const view of [undefined, ...VIEWS]) {
+    for (const code of [Y.code, X.code]) {
+      const res = await hit(Y, panel, { vars: { code }, query: { view, user_id: c.id, agent_id: X.agentId, q: c.username.slice(0, 4) }, headers: { 'X-Agent-Id': String(X.agentId) } });
+      for (const s of [c.username, ...money(BALANCE)]) expect([view, code === X.code, (res.text || '').includes(s)]).toEqual([view, code === X.code, false]);
+    }
+    if ((await hit(X, panel, { vars: { code: X.code }, query: { view } })).text.includes(c.username)) xSaw++;
+  }
+  expect(xSaw).toBeGreaterThan(0);
 });

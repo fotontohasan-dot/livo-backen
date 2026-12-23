@@ -199,6 +199,7 @@ async function startServer(opts = {}) {
     const role = opts.role || PROCESS_ROLE;
     activeRole = role;
     console.log(`🧭 PROCESS_ROLE=${role}`);
+    if (runsWeb(role)) require('./utils/clientJsGate').assertClientBuild(); // প্রোডাকশনে JS-এর সোর্স কখনো যায় না
 
     await connectDB();
     console.log("✅ PostgreSQL connected successfully");
