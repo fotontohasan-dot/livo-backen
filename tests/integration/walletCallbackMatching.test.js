@@ -46,11 +46,11 @@ const coins = async (id) => Number((await pool.query('SELECT coins FROM users WH
 const status = async (id) => (await pool.query('SELECT status FROM payment_requests WHERE id=$1', [id])).rows[0].status;
 
 describe.each(Object.keys(W))('%s', (w) => {
-  test('২০টা একসাথে একই কলব্যাক → ঠিক একবার জমা', async () => {
+  test('১০০টা একসাথে একই কলব্যাক → ঠিক একবার জমা', async () => {
     const d = await deposit(w);
-    const out = (await Promise.all(Array.from({ length: 20 }, () => send(w, d.body)))).map((r) => r.body.outcome);
+    const out = (await Promise.all(Array.from({ length: 100 }, () => send(w, d.body)))).map((r) => r.body.outcome);
     expect(out.filter((o) => o === 'credited')).toHaveLength(1);
-    expect(out.filter((o) => o === 'already_processed')).toHaveLength(19);
+    expect(out.filter((o) => o === 'already_processed')).toHaveLength(99);
     expect(await coins(d.userId)).toBe(500);
     expect((await send(w, d.body)).body.outcome).toBe('already_processed'); // পরে আবার পাঠালে
     expect(await coins(d.userId)).toBe(500);
