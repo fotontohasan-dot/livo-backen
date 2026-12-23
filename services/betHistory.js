@@ -18,6 +18,8 @@
 //     বাজি আসে live_bet_records থেকে (live_bet_sync, ~১–২ মিনিট দেরি)। single wallet-এর বাজি
 //     (provider_tx_id 'bet:<betId>') আগের মতো provider_transactions থেকেই, তাই দুবার গোনা হয় না।
 //     টাই/বাজি ফেরত (net 0) = void।
+//   • Panda: ম্যাচ শেষ না হওয়া পর্যন্ত pending। ফল = জমার কলব্যাক, নইলে dbg_bet_records-এ settled রেকর্ড;
+//     ৭ দিনেও কোনোটা না এলে হার ধরা হয়। ব্যর্থ লেনদেন (status 'reversed') বাজি বা জয়ে গোনা হয় না।
 // হিসাব (সারাংশ): বেট পরিমাণ = সব বাজি; বৈধ বেট = ফল হওয়া (জয়/হার) বাজি; জয় = ফেরত;
 //   লাভ-লস = জয় − বৈধ বেট। বাতিল/void বাজি লাভ-লসে নেই।
 // ---------------------------------------------------------------------------
@@ -43,9 +45,11 @@ function unifiedSql() {
   WITH casino AS (
     SELECT pt.provider, COALESCE(pt.round_id, pt.provider_tx_id) AS rk, MIN(pt.id) AS first_id, MIN(pt.created_at) AS at,
            MAX(pt.game_id) AS game_id,
-           SUM(CASE WHEN pt.type IN ('debit','bet') AND pt.status NOT IN ('cancelled','rolled_back') THEN pt.amount ELSE 0 END) AS stake,
-           SUM(CASE WHEN pt.type IN ('credit','win') THEN pt.amount ELSE 0 END) AS win,
-           BOOL_OR(pt.type IN ('debit','bet')) AS has_bet
+           SUM(CASE WHEN pt.type IN ('debit','bet') AND pt.status NOT IN ('cancelled','rolled_back','reversed') THEN pt.amount ELSE 0 END) AS stake,
+           SUM(CASE WHEN pt.type IN ('credit','win') AND pt.status <> 'reversed' THEN pt.amount ELSE 0 END) AS win,
+           BOOL_OR(pt.type IN ('debit','bet')) AS has_bet,
+           BOOL_OR(pt.type IN ('credit','win') AND pt.status <> 'reversed') AS has_credit,
+           MAX(pt.raw_payload->>'orderStr') FILTER (WHERE pt.provider = 'panda_sports' AND pt.type = 'debit') AS order_str
       FROM provider_transactions pt
      WHERE pt.user_id = $1 AND pt.type IN ('debit','bet','credit','win') AND pt.provider <> 'db_esports'
      GROUP BY pt.provider, COALESCE(pt.round_id, pt.provider_tx_id)
@@ -76,7 +80,12 @@ function unifiedSql() {
                            ELSE ${GAME_TAB} END,
            g.name, NULL,
            c.stake::numeric, c.win::numeric,
-           CASE WHEN c.has_bet AND c.stake = 0 THEN 'void' WHEN c.win >= c.stake AND c.win > 0 THEN 'won' ELSE 'lost' END,
+           CASE WHEN c.has_bet AND c.stake = 0 THEN 'void'
+                WHEN c.provider = 'panda_sports' AND c.has_bet AND NOT c.has_credit AND c.at > NOW() - INTERVAL '7 days'
+                     AND NOT EXISTS (SELECT 1 FROM dbg_bet_records r
+                                      WHERE r.provider = 'panda-sports' AND r.user_id = $1 AND r.is_settled
+                                        AND POSITION(r.bet_id IN COALESCE(c.order_str, '')) > 0) THEN 'pending'
+                WHEN c.win >= c.stake AND c.win > 0 THEN 'won' ELSE 'lost' END,
            c.at
       FROM casino c
       LEFT JOIN games g ON g.provider = REPLACE(c.provider, '_', '-') AND g.provider_game_id = c.game_id

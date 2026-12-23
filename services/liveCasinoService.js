@@ -288,16 +288,22 @@ function minDeposit(cfg = CONFIG) {
 
 // ==================== core request ====================
 
+// বাজির আইডি ১৯ অঙ্কের পূর্ণসংখ্যা — JS number-এ শেষ অঙ্কগুলো বদলে যায় (…775104 → …775200), তাই
+// একই মুহূর্তের দুটো বাজির আইডি এক হয়ে একটা হারিয়ে যেতে পারত। বড় পূর্ণসংখ্যা হুবহু string হিসেবে থাকে।
+function parseProviderJson(text) {
+  return JSON.parse(text, (k, v, ctx) => (typeof v === 'number' && !Number.isSafeInteger(v) && ctx && /^-?\d+$/.test(ctx.source || '') ? ctx.source : v));
+}
+
 function maybeDecryptData(data, cfg) {
   if (typeof data !== 'string' || !data) return data;
   if (/^\s*[[{]/.test(data)) {           // JSON delivered as a string
-    try { return JSON.parse(data); } catch (_) { return data; }
+    try { return parseProviderJson(data); } catch (_) { return data; }
   }
   // Some interfaces return the data block AES-encrypted (Base64). Plain URLs etc. are left alone.
   if (data.length % 4 !== 0 || !/^[A-Za-z0-9+/=\r\n]+$/.test(data)) return data;
   try {
     const plain = aesDecrypt(data, cfg.aesKey, cfg);
-    try { return JSON.parse(plain); } catch (_) { return plain; }
+    try { return parseProviderJson(plain); } catch (_) { return plain; }
   } catch (_) {
     return data;
   }
@@ -389,7 +395,7 @@ async function callInner(method, params = {}, opts = {}) {
     if (!res.ok) throw new LiveApiError(`HTTP_${res.status}`, { method, providerMessage: text && text.slice(0, 200) });
 
     let json;
-    try { json = JSON.parse(text); } catch (_) {
+    try { json = parseProviderJson(text); } catch (_) {
       throw new LiveApiError('BAD_RESPONSE', { method, providerMessage: String(text).slice(0, 200) });
     }
     const code = json && json.code !== undefined ? String(json.code) : 'BAD_RESPONSE';
@@ -627,6 +633,6 @@ module.exports = {
   getBetHistoryRecords, getBetRecordsIncrement, getAgentReport, getPlayerReport, getActivityRecords, getTipRecords,
   getMatchAccountChanges, getLives, getAbnormalBets, getGoodRoadTables, getPlayerOnline, getAnchorSchedule, getOnlineUsers,
   // helpers
-  extractPage, extractBalance, extractLaunch,
+  extractPage, extractBalance, extractLaunch, parseProviderJson,
   assertLoginName, assertPassword, assertTransferNo, assertAmount
 };
