@@ -288,7 +288,8 @@ const cspDirectives = {
   // https: — প্রোভাইডারের গেম (Scorpio ইত্যাদি) iframe-এ খোলে, আর গেমের ঠিকানা স্টুডিও অনুযায়ী আলাদা ডোমেইনে
   // যায় (Pragmatic, PGSoft…)। 'self' থাকায় ব্রাউজার iframe আটকাত, গেম পেজ ফাঁকা থাকত।
   // iframe sandbox করা (views/games/play.ejs), তাই আমাদের পেজ বা স্টোরেজে হাত দিতে পারে না।
-  frameSrc: ["'self'", "https:"],
+  // শুধু গেম খোলার পাতায় (/games/launch/…); বাকি সব পাতায় নিজের সাইট ছাড়া কোনো iframe নয়।
+  frameSrc: ["'self'", (req) => (/^\/games\/launch\//i.test(req.path) ? 'https:' : "'self'")],
   objectSrc: ["'none'"],
   frameAncestors: ["'self'"],
   baseUri: ["'self'"],
