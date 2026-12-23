@@ -19,6 +19,7 @@
 // ফিক্স: utils/allowedOrigins.js-এ একটাই পলিসি, দুই লেয়ারেই ব্যবহৃত।
 // ---------------------------------------------------------------------------
 
+process.env.ALLOWED_ORIGINS = 'https://partner.example.test';
 const fs = require('fs');
 const path = require('path');
 const { isAllowedOrigin, ALLOWED_ORIGINS } = require('../../utils/allowedOrigins');
@@ -33,9 +34,9 @@ describe('শেয়ার্ড অরিজিন পলিসি', () => {
 
   test('অজানা origin প্রত্যাখ্যান করে', () => {
     expect(isAllowedOrigin('https://evil.example')).toBe(false);
-    expect(isAllowedOrigin('https://bet420-backen.onrender.com.evil.example')).toBe(false);
+    expect(isAllowedOrigin('https://partner.example.test.evil.example')).toBe(false);
     // সাবস্ট্রিং নয়, পুরো মান মিলতে হবে।
-    expect(isAllowedOrigin('https://evil.example/bet420-backen.onrender.com')).toBe(false);
+    expect(isAllowedOrigin('https://evil.example/partner.example.test')).toBe(false);
   });
 
   test('Origin: "null" কখনো অনুমোদিত নয়', () => {

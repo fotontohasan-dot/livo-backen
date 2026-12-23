@@ -1,19 +1,14 @@
 // ==================== শেয়ার্ড ট্রাস্টেড-অরিজিন পলিসি ====================
 // দুই লেয়ারে একই পলিসি থাকা দরকার, তাই সেটা এখানে একবারই সংজ্ঞায়িত করা হচ্ছে।
 
-const DEFAULT_ORIGINS = [
-  'https://bet420-backen.onrender.com',
-];
+const { configuredOrigin } = require('./publicUrl');
 
 const LOCALHOST_ANY_PORT = /^http:\/\/localhost:\d+$/;
 
-// কাস্টম ডোমেইন কেনা হলে কোড না বদলে ALLOWED_ORIGINS env var-এ কমা-সেপারেটেড করে দেওয়া যাবে।
-const ENV_ORIGINS = String(process.env.ALLOWED_ORIGINS || '')
-  .split(',')
-  .map((o) => o.trim())
-  .filter(Boolean);
+const originOf = (value) => { try { const u = new URL(value); return /^https?:$/.test(u.protocol) ? u.origin : null; } catch (e) { return null; } };
 
-const ALLOWED_ORIGINS = [...new Set([...DEFAULT_ORIGINS, ...ENV_ORIGINS])];
+// সাইটের নিজের ঠিকানা (PUBLIC_APP_URL) আর কমা দিয়ে লেখা ALLOWED_ORIGINS; কোডে কোনো স্থায়ী ঠিকানা নেই
+const ALLOWED_ORIGINS = [...new Set([configuredOrigin(), ...String(process.env.ALLOWED_ORIGINS || '').split(',').map((o) => originOf(o.trim()))].filter(Boolean))];
 
 /**
  * @param {string|undefined|null} origin  Origin হেডারের মান

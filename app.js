@@ -62,7 +62,7 @@ app.use(require('./middleware/adminIpAllowlist').createAdminIpAllowlist());
 // তালিকা: middleware/walletIpWhitelist.js, বা Render-এ WALLET_ALLOWED_IPS দিয়ে বদলানো যায়।
 app.use(require('./middleware/walletIpWhitelist').createWalletIpWhitelist());
 
-// CANONICAL_HOST (যেমন bet420.net) সেট করা থাকলে অন্য হোস্ট (যেমন livo-backen.onrender.com) থেকে
+// CANONICAL_HOST (যেমন bet420.net) সেট করা থাকলে অন্য হোস্ট (যেমন Render-এর নিজের ঠিকানা) থেকে
 // আসা GET পেজ রিকোয়েস্ট ওই হোস্টে রিডাইরেক্ট হয়। কুকি ডোমেইন-ভিত্তিক, তাই দুই ডোমেইনে
 // আলাদা লগইন/১৮+ কুকি থাকত — ইউজার ডোমেইন বদলালেই "লগআউট" ও বারবার ১৮+ পপআপ দেখত।
 // সেট না থাকলে কিছুই বদলায় না। হেলথচেক, API ও ওয়েবহুক/কলব্যাক পাথ বাদ।
@@ -426,10 +426,7 @@ app.use(require('./middleware/requestId'));
 app.use(appMetrics.httpMiddleware);
 
 // ==================== CORS ====================
-// কাস্টম ডোমেইন এখনো কেনা হয়নি, তাই আপাতত Render subdomain + লোকাল ডেভেলপমেন্ট origin-ই অনুমোদিত।
-// কাস্টম ডোমেইন কেনা হলে ALLOWED_ORIGINS-এ যোগ করে দিতে হবে।
-// অনুমোদিত origin-এর তালিকা ও যাচাই এখন utils/allowedOrigins.js-এ — একই পলিসি
-// Socket.IO লেয়ারেও ব্যবহার করা হয় (আগে সেখানে `origin: "*"` ছিল)।
+// অনুমোদিত ঠিকানা: PUBLIC_APP_URL ও ALLOWED_ORIGINS (utils/allowedOrigins.js); Socket.IO-তেও একই নিয়ম।
 const { isAllowedOrigin } = require('./utils/allowedOrigins');
 
 app.use(cors({

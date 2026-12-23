@@ -64,7 +64,7 @@ cp sports-api/.env.example sports-api/.env   # তারপর আসল key ব
 | `TELEGRAM_WEBHOOK_SECRET` | নিজে বানাও, যেমন: `openssl rand -hex 24`। Telegram-এর webhook request সত্যি Telegram থেকে এসেছে কিনা যাচাই করতে ব্যবহার হয়। |
 | `TELEGRAM_ADMIN_CHAT_ID` | তোমার নিজের Telegram chat id। শুধু এই chat থেকে আসা মেসেজেই বট সাড়া দেবে। বট-কে `/start` পাঠালে বা [@userinfobot](https://t.me/userinfobot)-কে মেসেজ দিলে chat id পাওয়া যায়। |
 | `ANTHROPIC_API_KEY` | বট যে AI মডেল ব্যবহার করে তার জন্য। |
-| `RENDER_EXTERNAL_URL` | Render-এ ডিপ্লয় করা সার্ভারের পাবলিক URL (webhook রেজিস্টার করতে লাগে)। |
+| `RENDER_EXTERNAL_URL` (শুধু `PUBLIC_APP_URL` না থাকলে) | Render-এ ডিপ্লয় করা সার্ভারের পাবলিক URL (webhook রেজিস্টার করতে লাগে)। |
 
 ### অন্যান্য
 
