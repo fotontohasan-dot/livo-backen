@@ -122,7 +122,7 @@ describe('লগইনে অ্যাকাউন্ট-স্টেট এন�
     // "পরিষ্কার" করতে গিয়ে কলামগুলো আবার বাদ দিলে সেটা এখানেই ধরা পড়বে,
     // কারণ কলাম বাদ পড়লে চেকগুলো নীরবে অকার্যকর হয়ে যায় — কোনো এরর হয় না।
     const source = require('fs').readFileSync(require.resolve('../../routes/auth.js'), 'utf8');
-    const loginQuery = /SELECT[^;]*?FROM users WHERE LOWER\(email\) = \$1 OR phone = \$1/s.exec(source);
+    const loginQuery = /const user = await findAccount\(identifier, \{\s*columns: '[^']*'/s.exec(source);
     expect(loginQuery).not.toBeNull();
     expect(loginQuery[0]).toMatch(/is_banned/);
     expect(loginQuery[0]).toMatch(/self_exclude_until/);
