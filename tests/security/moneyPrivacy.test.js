@@ -6,9 +6,8 @@ jest.mock('express-rate-limit', () => { // এক পরিচয় থেক�
 const { io: ioClient } = require('socket.io-client');
 const { routes } = require('../helpers/routeInventory'); // app লোডের আগে
 const { pool } = require('../../db');
-const app = require('../../app');
 const { capture, hit, register } = require('../helpers/routeIdentity');
-const { getCsrfAgent } = require('../helpers/app');
+const { getCsrfAgent, expressApp } = require('../helpers/app');
 const { walletIdOf } = require('../helpers/withdrawUser');
 const featureFlags = require('../../services/featureFlags');
 const ACCESS = require('../fixtures/routeAccess.json');
@@ -59,7 +58,7 @@ test('B ও অতিথি A-র কোনো তথ্য কোথাও প�
   expect(await sweep(guest)).toEqual([]);
 });
 test('A-র টাকা ও চ্যাটের ঘটনা B বা অতিথির socket-এ যায় না', async () => {
-  const server = app.httpServer;
+  const server = expressApp.httpServer; // Socket.IO যুক্ত আসল সার্ভার
   if (!server.listening) await new Promise((ok) => server.listen(0, ok));
   const open = (cookie) => new Promise((ok, no) => {
     const s = ioClient(`http://127.0.0.1:${server.address().port}`, { transports: ['websocket'], reconnection: false, extraHeaders: cookie ? { Cookie: cookie } : {} });
