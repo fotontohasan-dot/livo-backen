@@ -2882,10 +2882,7 @@ router.get('/users/:id', rbac.requirePermission('users_view'), async (req, res) 
     let bets = [], transactions = [], payments = [], sameIp = [], referralCount = 0, stats = {};
 
     try {
-      const b = await pool.query(
-        `SELECT b.*, m.title AS match_title FROM bets b LEFT JOIN matches m ON b.match_id = m.id
-         WHERE b.user_id = $1 ORDER BY b.created_at DESC LIMIT 50`, [uId]);
-      bets = b.rows;
+      bets = (await require('../services/betHistory').getBetHistory(uId, { all: 1 }, { limit: 50 })).items;
     } catch (e) {}
 
     try {
@@ -3665,41 +3662,26 @@ router.get('/bets', rbac.requirePermission('games_manage'), async (req, res) => 
     const page = clampPage(req.query.page);
     const limit = 30;
     const offset = (page - 1) * limit;
-    const status = req.query.status || '';
-    const conditions = [];
-    const params = [];
-    if (['pending', 'won', 'lost'].includes(status)) {
-      params.push(status);
-      conditions.push(`b.status = $${params.length}`);
-    }
-    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const status = ['pending', 'won', 'lost', 'void'].includes(req.query.status) ? req.query.status : '';
+    // সব খেলা এক তালিকায় (নিজস্ব স্পোর্টস + Panda, DB Live, Slots, eSports, Scorpio) — services/betHistory.js
+    const all = await require('../services/betHistory').getAllBets({ status, limit, offset });
+    const total = all.total;
 
-    const countRes = await pool.query(`SELECT COUNT(*) FROM bets b ${where}`, params);
-    const total = parseInt(countRes.rows[0].count);
-
-    params.push(limit, offset);
-    const bets = await pool.query(`
-      SELECT b.*, u.username, m.team_a, m.team_b, m.title
-      FROM bets b JOIN users u ON b.user_id = u.id LEFT JOIN matches m ON b.match_id = m.id
-      ${where} ORDER BY b.created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}
-    `, params);
-
-    const pendingCountRes = await pool.query(`SELECT COUNT(*) FROM bets WHERE status='pending'`);
     const todayStakeRes = await pool.query(
       `SELECT COALESCE(SUM(stake),0) AS total FROM bets WHERE ${sqlBizDate('created_at', '$1')} = $2::date`,
       [bt.sqlTimezone(), bt.today()]);
     const todayGgrRes = { rows: [await getHouseSportsPL(bt.today(), bt.today())] };
 
     res.render('admin/bets', {
-      bets: bets.rows,
+      bets: all.items,
       page, totalPages: Math.max(1, Math.ceil(total / limit)), total, status,
-      pendingSettlement: parseInt(pendingCountRes.rows[0].count),
+      pendingSettlement: all.pending, pendingStake: all.pendingStake,
       todayStake: Number(todayStakeRes.rows[0].total),
       todayGgr: Number(todayGgrRes.rows[0].staked) - Number(todayGgrRes.rows[0].paidout)
     });
   } catch (err) {
     console.error(err);
-    res.render('admin/bets', { loadError: true, bets: [], page: 1, totalPages: 1, total: 0, status: '', pendingSettlement: 0, todayStake: 0, todayGgr: 0 });
+    res.render('admin/bets', { loadError: true, bets: [], page: 1, totalPages: 1, total: 0, status: '', pendingSettlement: 0, pendingStake: 0, todayStake: 0, todayGgr: 0 });
   }
 });
 
