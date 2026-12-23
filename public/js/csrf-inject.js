@@ -20,7 +20,7 @@
 (function() {
   var META = document.querySelector('meta[name="csrf-token"]');
   var CSRF_TOKEN = (META && META.getAttribute('content')) || '';
-  if (!CSRF_TOKEN) return;
+  // খালি থাকলে: লগইন ছাড়া পাতা, যেখানে ফর্ম নেই। দরকার হলে তখনই /csrf-token থেকে আনা হয়।
 
   // ===== টোকেন রিফ্রেশ =====
   // সেশন রোটেট হলে (লগইন), bfcache/back-forward থেকে পেজ ফিরলে, বা ট্যাব ঘণ্টার পর ঘণ্টা
@@ -51,10 +51,11 @@
   }
 
   // bfcache থেকে ফিরলে (ব্যাক বাটন) এবং ট্যাবে ফিরে এলে টোকেন নবায়ন
-  window.addEventListener('pageshow', function(e) { if (e.persisted) refreshToken(); });
-  document.addEventListener('visibilitychange', function() { if (!document.hidden) refreshToken(); });
+  function renewIfUsed() { if (CSRF_TOKEN) refreshToken(); }
+  window.addEventListener('pageshow', function(e) { if (e.persisted) renewIfUsed(); });
+  document.addEventListener('visibilitychange', function() { if (!document.hidden) renewIfUsed(); });
   // দীর্ঘক্ষণ খোলা পেজের জন্য ১০ মিনিটে একবার
-  setInterval(refreshToken, 10 * 60 * 1000);
+  setInterval(renewIfUsed, 10 * 60 * 1000);
 
   // ফর্ম সাবমিটের ঠিক আগে টোকেন ফিল্ড সর্বশেষ মানে সিঙ্ক রাখা
   document.addEventListener('submit', function(e) {
@@ -74,6 +75,7 @@
       input.name = '_csrf';
       input.value = CSRF_TOKEN;
       form.appendChild(input);
+      if (!CSRF_TOKEN) refreshToken(); // পরে JS দিয়ে যোগ হওয়া ফর্ম
     });
   }
   document.addEventListener('DOMContentLoaded', injectIntoForms);
@@ -112,7 +114,7 @@
 
     if (!mutating) return send();
 
-    return send().then(function(res) {
+    return (CSRF_TOKEN ? send() : refreshToken().then(send)).then(function(res) {
       // টোকেন মেয়াদোত্তীর্ণ হলে একবার নতুন টোকেন এনে স্বয়ংক্রিয়ভাবে পুনরায় চেষ্টা।
       // শুধু string/FormData/JSON বডিতে নিরাপদ (Request অবজেক্টের বডি একবারই পড়া যায়)।
       if (res.status !== 403 || typeof input !== 'string') return res;
@@ -153,7 +155,14 @@
   };
   XMLHttpRequest.prototype.send = function(body) {
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(this._csrfMethod) && this._csrfSameOrigin) {
-      try { this.setRequestHeader('X-CSRF-Token', CSRF_TOKEN); } catch (e) {}
+      var xhr = this;
+      var go = function() {
+        try { xhr.setRequestHeader('X-CSRF-Token', CSRF_TOKEN); } catch (e) {}
+        return origSend.call(xhr, body);
+      };
+      if (CSRF_TOKEN) return go();
+      refreshToken().then(go);
+      return undefined;
     }
     return origSend.call(this, body);
   };
