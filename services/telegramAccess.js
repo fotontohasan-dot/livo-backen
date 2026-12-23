@@ -4,7 +4,7 @@
 //   • গ্রুপ: অ্যাডমিন চ্যাট হতে হবে *এবং* user id TELEGRAM_ADMIN_USER_IDS-এ থাকতে হবে
 // অ্যাডমিন চ্যাট = TELEGRAM_ADMIN_CHAT_ID (না থাকলে TELEGRAM_CHAT_ID)। env-এ কোনো id-ই না থাকলে
 // তবেই Admin প্যানেলের chat id ধরা হয় — নইলে সেটিংস-অনুমতি দিয়ে পেমেন্ট অনুমোদনের ক্ষমতা নেওয়া যেত।
-// (GitHub-এ লিখতে পারা AI assistant আলাদা ও কড়া নিয়মে চলে: telegram-bot.js isAuthorizedSender)
+// (AI assistant আলাদা ও কড়া নিয়মে চলে: telegram-bot.js isAuthorizedSender)
 const telegramConfig = require('./telegramConfig');
 
 // Render-এ মান বসাতে গিয়ে স্পেস বা কোট চলে এলে id মিলত না
