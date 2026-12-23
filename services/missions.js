@@ -62,8 +62,8 @@ function buildMission(d, progress, claimed) {
 
 // ডেইলি মিশনের প্রোগ্রেস (আজকের row থেকে)
 async function getDailyMissions(userId) {
-  const defs = (await pool.query(`SELECT * FROM mission_defs WHERE active = true AND period = 'daily' ORDER BY reward ASC`)).rows;
-  const um = await pool.query(`SELECT * FROM user_missions WHERE user_id = $1 AND mission_date = $2`, [userId, today()]);
+  const defs = (await pool.query(`SELECT id, title, target_type, target_value, reward, period, start_date, end_date FROM mission_defs WHERE active = true AND period = 'daily' ORDER BY reward ASC`)).rows;
+  const um = await pool.query(`SELECT bet_count, turnover, claimed_ids FROM user_missions WHERE user_id = $1 AND mission_date = $2`, [userId, today()]);
   const row = um.rows[0] || { bet_count: 0, turnover: 0, claimed_ids: [] };
   const claimedIds = row.claimed_ids || [];
   return defs.map(d => {
@@ -74,7 +74,7 @@ async function getDailyMissions(userId) {
 
 // উইকলি মিশনের প্রোগ্রেস (এই সপ্তাহের সব দিনের যোগফল)
 async function getWeeklyMissions(userId) {
-  const defs = (await pool.query(`SELECT * FROM mission_defs WHERE active = true AND period = 'weekly' ORDER BY reward ASC`)).rows;
+  const defs = (await pool.query(`SELECT id, title, target_type, target_value, reward, period, start_date, end_date FROM mission_defs WHERE active = true AND period = 'weekly' ORDER BY reward ASC`)).rows;
   const agg = await pool.query(
     `SELECT COALESCE(SUM(bet_count),0) AS bet_count, COALESCE(SUM(turnover),0) AS turnover
      FROM user_missions WHERE user_id = $1 AND mission_date BETWEEN $2 AND $3`,
@@ -95,7 +95,7 @@ async function getWeeklyMissions(userId) {
 // স্পেশাল মিশনের প্রোগ্রেস (মিশনের নিজের start_date - end_date সময়কালের যোগফল)
 async function getSpecialMissions(userId) {
   const defs = (await pool.query(
-    `SELECT * FROM mission_defs WHERE active = true AND period = 'special'
+    `SELECT id, title, target_type, target_value, reward, period, start_date, end_date FROM mission_defs WHERE active = true AND period = 'special'
      AND $1::date BETWEEN start_date AND end_date ORDER BY reward ASC`,
     [today()]
   )).rows;
@@ -133,7 +133,7 @@ async function claimMission(userId, missionId, lang = 'bn') {
   try {
     await client.query('BEGIN');
 
-    const d = (await client.query(`SELECT * FROM mission_defs WHERE id = $1 AND active = true`, [missionId])).rows[0];
+    const d = (await client.query(`SELECT id, title, target_type, target_value, reward, active, period, start_date, end_date FROM mission_defs WHERE id = $1 AND active = true`, [missionId])).rows[0];
     if (!d) {
       await client.query('ROLLBACK');
       return { success: false, message: t(lang, 'missions_not_found') };

@@ -21,7 +21,7 @@ const claimLimiter = rateLimit({
 
 router.get('/', isAuth, async (req, res) => {
   try {
-    const transactions = await pool.query(`SELECT * FROM coin_transactions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 20`, [req.session.user.id]);
+    const transactions = await pool.query(`SELECT id, amount, type, description, created_at FROM coin_transactions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 20`, [req.session.user.id]);
     const user = await pool.query(`SELECT coins FROM users WHERE id=$1`, [req.session.user.id]);
     res.render('coins', { transactions: transactions.rows, coins: user.rows[0].coins });
   } catch (err) {
@@ -36,7 +36,7 @@ router.get('/', isAuth, async (req, res) => {
 // ৫০০টা রাখা হচ্ছে (ক্রম ও রেসপন্স শেপ অপরিবর্তিত)।
 router.get('/history', isAuth, async (req, res) => {
   try {
-    const transactions = await pool.query(`SELECT * FROM coin_transactions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 500`, [req.session.user.id]);
+    const transactions = await pool.query(`SELECT id, amount, type, description, created_at FROM coin_transactions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 500`, [req.session.user.id]);
     res.render('coins', { transactions: transactions.rows, coins: req.session.user.coins });
   } catch (err) {
     req.flash('error', req.t('common_server_error_short'));

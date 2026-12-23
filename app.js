@@ -41,6 +41,7 @@ const { backUrl } = require('./utils/redirectBack');
 const { redactUrl } = require('./utils/redactUrl');
 const { getCommunityLinks } = require('./utils/communityLinks');
 const app = express();
+app.use(require('./services/responseGuard').responseGuard); // JSON উত্তরে শুধু তালিকার ঘর
 app.use(compression());
 const server = http.createServer(app);
 global.__bet420Server = server; // গ্রেসফুল শাটডাউনে চলমান রিকোয়েস্ট শেষ করার জন্য
