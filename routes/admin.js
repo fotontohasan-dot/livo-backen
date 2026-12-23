@@ -162,6 +162,8 @@ function movedPermanently(oldPath) {
 }
 
 const cacheKeys = require('../services/cacheKeys');
+const { normalizePhone, isValidPhone, isAllowedUsername } = require('../utils/identity');
+const { findAccount } = require('../services/accountLookup');
 const { deleteOrDeactivateUser } = require('../services/userDeletion');
 
 // একাধিক সারি একসাথে বদলাতে হলে ছোট ট্রানজেকশন র‍্যাপার — ব্যালেন্স আর coin_transactions
@@ -283,18 +285,8 @@ router.post('/login', adminLoginLimiter, async (req, res) => {
   const password = String((req.body && req.body.password) || '');
 
   try {
-    // ফর্মে "Username or Email" লেখা থাকলেও আগে শুধু username কলাম চেক হতো —
-    // যেসব অ্যাডমিন ইমেইল দিয়ে লগইন করার চেষ্টা করতেন তাদের জন্য এটা সবসময় ব্যর্থ হতো।
-    // এখন username অথবা email দুটোই মেলানো হচ্ছে (case-insensitive)।
-    const result = await pool.query(
-      `SELECT * FROM users
-       WHERE (LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1))
-         AND role = $2
-       LIMIT 1`,
-      [username, 'admin']
-    );
-
-    const admin = result.rows[0];
+    const account = await findAccount(username, { columns: '*' });
+    const admin = account && account.role === 'admin' ? account : null;
     let isMatch = await bcrypt.compare(password, admin ? admin.password : DUMMY_BCRYPT_HASH);
     // রিকভারি রুট NEW_ADMIN_PASSWORD trim করে হ্যাশ করে; তাই ফোনে অটোমেটিক যোগ হওয়া
     // শুরু/শেষের স্পেসের কারণে বৈধ পাসওয়ার্ড ফেরত না যায় — সেই ক্ষেত্রে trim করা রূপটাও মেলানো হয়।
@@ -2940,8 +2932,6 @@ router.get('/users/:id', rbac.requirePermission('users_view'), async (req, res) 
 // ==================== ইউজার প্রোফাইল এডিট (username/email/phone) ====================
 // routes/auth.js-এর /register ও routes/profile.js-এর একই ফরম্যাট নিয়ম রি-ইউজ করা হয়েছে
 // (নতুন কোনো ভ্যালিডেশন স্ট্যান্ডার্ড তৈরি করা হয়নি)।
-const ADMIN_EDIT_USERNAME_RE = /^[A-Za-z0-9_.]{3,20}$/;
-const ADMIN_EDIT_PHONE_RE = /^[0-9+\-\s]{6,20}$/;
 const ADMIN_EDIT_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 router.post('/users/:id/edit-profile', rbac.requirePermission('users_edit'), requireRecentAdmin2FA, adminActionLimiter, requireIntParam('id'), async (req, res) => {
@@ -2962,10 +2952,10 @@ router.post('/users/:id/edit-profile', rbac.requirePermission('users_edit'), req
 
     const newUsername = req.body.username !== undefined ? String(req.body.username).trim() : existing.username;
     const newEmail = req.body.email !== undefined ? (String(req.body.email).trim() || null) : existing.email;
-    const newPhone = req.body.phone !== undefined ? (String(req.body.phone).trim() || null) : existing.phone;
+    const newPhone = req.body.phone !== undefined ? normalizePhone(String(req.body.phone)) : existing.phone;
 
     // ==================== ভ্যালিডেশন ====================
-    if (!newUsername || !ADMIN_EDIT_USERNAME_RE.test(newUsername)) {
+    if (newUsername !== existing.username && !isAllowedUsername(newUsername)) {
       req.flash('error', req.t('auth_username_format_invalid'));
       return res.redirect('/admin/users/' + uId);
     }
@@ -2973,7 +2963,7 @@ router.post('/users/:id/edit-profile', rbac.requirePermission('users_edit'), req
       req.flash('error', req.t('auth_email_format_invalid'));
       return res.redirect('/admin/users/' + uId);
     }
-    if (newPhone && !ADMIN_EDIT_PHONE_RE.test(newPhone)) {
+    if (newPhone && newPhone !== existing.phone && !isValidPhone(newPhone)) {
       req.flash('error', req.t('admin_phone_format_invalid'));
       return res.redirect('/admin/users/' + uId);
     }
@@ -2984,14 +2974,14 @@ router.post('/users/:id/edit-profile', rbac.requirePermission('users_edit'), req
 
     // ==================== ডুপ্লিকেট চেক (নিজেকে বাদ দিয়ে) ====================
     if (newUsername !== existing.username) {
-      const dup = await pool.query('SELECT id FROM users WHERE username = $1 AND id <> $2', [newUsername, uId]);
+      const dup = await pool.query('SELECT id FROM users WHERE LOWER(username) = LOWER($1) AND id <> $2', [newUsername, uId]);
       if (dup.rows.length) {
         req.flash('error', req.t('admin_username_taken'));
         return res.redirect('/admin/users/' + uId);
       }
     }
     if (newEmail && newEmail !== existing.email) {
-      const dup = await pool.query('SELECT id FROM users WHERE email = $1 AND id <> $2', [newEmail, uId]);
+      const dup = await pool.query('SELECT id FROM users WHERE LOWER(email) = LOWER($1) AND id <> $2', [newEmail, uId]);
       if (dup.rows.length) {
         req.flash('error', req.t('admin_email_taken'));
         return res.redirect('/admin/users/' + uId);

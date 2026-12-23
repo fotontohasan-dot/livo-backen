@@ -3,9 +3,9 @@ const path = require('path');
 const {
   normalizeEmail,
   normalizeUsername,
-  normalizePhone,
-  normalizeIdentifier
+  normalizePhone
 } = require('../../utils/identity');
+const { classify } = require('../../services/accountLookup');
 
 const ROOT = path.join(__dirname, '..', '..');
 
@@ -29,17 +29,18 @@ describe('identity normalization (P2-06)', () => {
     expect(normalizeUsername(null)).toBeNull();
   });
 
-  test('phone is trimmed only', () => {
+  test('phone is trimmed (format variants: accountIdentity.test.js)', () => {
     expect(normalizePhone(' 01712345678 ')).toBe('01712345678');
     expect(normalizePhone('')).toBeNull();
     expect(normalizePhone(null)).toBeNull();
   });
 
   test('login identifier lowercases emails but leaves phone numbers alone', () => {
-    expect(normalizeIdentifier(' Foo@Example.com ')).toBe('foo@example.com');
-    expect(normalizeIdentifier(' 01712345678 ')).toBe('01712345678');
-    expect(normalizeIdentifier('')).toBeNull();
-    expect(normalizeIdentifier(null)).toBeNull();
+    expect(classify(' Foo@Example.com ')).toEqual({ by: 'email', value: 'foo@example.com' });
+    expect(classify(' 01712345678 ')).toEqual({ by: 'phone', value: '01712345678' });
+    expect(classify(' Rahim_1 ')).toEqual({ by: 'username', value: 'Rahim_1' });
+    expect(classify('')).toBeNull();
+    expect(classify(null)).toBeNull();
   });
 
   test('case and whitespace variants collapse to one identity', () => {
@@ -63,7 +64,7 @@ describe('auth lookups are case-insensitive (P2-06 regression)', () => {
   test('registration, login, reset and Google linking all normalize', () => {
     const code = source();
     expect(code).toMatch(/normalizeEmail/);
-    expect(code).toMatch(/normalizeIdentifier/);
+    expect(code).toMatch(/findAccount\(identifier/);
     expect(code).toMatch(/LOWER\(email\) = \$1/);
   });
 });
