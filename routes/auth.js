@@ -21,7 +21,8 @@ const { sendQueuedEmail } = require('../services/email');
 const { scanRegistration, scanFailedLogin, scanLogin } = require('../services/fraudDetection');
 const { evaluateDuplicateAccount } = require('../services/duplicateDetection');
 const { checkIp } = require('../services/vpnDetection');
-const { evaluateRequest, generateCaptcha, verifyCaptcha, logBotEvent } = require('../services/botDetection');
+const { evaluateRequest, generateCaptcha, verifyCaptcha, captchaFor, checkCaptcha, logBotEvent } = require('../services/botDetection');
+const turnstile = require('../services/turnstile');
 const { getIpRule } = require('../services/ipRules');
 const { recordDeviceLogin, parseUserAgent, revokeAllSessionsForUser } = require('../services/deviceTracking');
 const cache = require('../services/cache');
@@ -248,10 +249,9 @@ router.get('/register', async (req, res) => {
   }
   const botCheck = evaluateRequest({ ip: getReqIp(req), userAgent: req.get('user-agent') || '', endpoint: '/register', req });
   let captcha = null;
-  if (botCheck.requiresCaptcha) {
-    captcha = generateCaptcha();
-    req.session.botCaptcha = captcha;
-    logBotEvent({ ip: getReqIp(req), endpoint: '/register', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent: req.get('user-agent') || '', blocked: false })
+  if (botCheck.requiresCaptcha || turnstile.configured()) {
+    captcha = captchaFor(req.session, 'register');
+    if (botCheck.requiresCaptcha) logBotEvent({ ip: getReqIp(req), endpoint: '/register', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent: req.get('user-agent') || '', blocked: false })
       .catch(e => console.error('logBotEvent error:', e.message));
   } else {
     req.session.botCaptcha = null;
@@ -260,7 +260,7 @@ router.get('/register', async (req, res) => {
 });
 
 router.post('/register', async (req, res) => {
-  const { username: rawUsername, email: rawEmail, phone: rawPhone, password, confirmPassword, referralCode, website, form_rendered_at, captcha_answer } = req.body;
+  const { username: rawUsername, email: rawEmail, phone: rawPhone, password, confirmPassword, referralCode, website, form_rendered_at } = req.body;
   // সংরক্ষণ ও খোঁজা — দুটোই normalize করা মানেই হয়, নাহলে কেস/স্পেসের
   // ভিন্নতায় একই ইমেইলে একাধিক অ্যাকাউন্ট তৈরি হয় (utils/identity.js দেখুন)।
   const username = normalizeUsername(rawUsername);
@@ -286,15 +286,16 @@ router.post('/register', async (req, res) => {
     formRenderedAt: form_rendered_at,
     req
   });
-  if (botCheck.requiresCaptcha) {
-    const captchaOk = verifyCaptcha(req.session, captcha_answer);
+  // Turnstile চালু থাকলে প্রতিটা রেজিস্ট্রেশনে লাগে, সন্দেহ না হলেও
+  if (botCheck.requiresCaptcha || turnstile.configured()) {
+    const captchaOk = await checkCaptcha(req.session, req.body, 'register');
     if (!captchaOk) {
-      logBotEvent({ ip: reqIp, endpoint: '/register', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent, blocked: true , fingerprint: botCheck.fingerprint })
+      if (botCheck.requiresCaptcha) logBotEvent({ ip: reqIp, endpoint: '/register', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent, blocked: true , fingerprint: botCheck.fingerprint })
         .catch(e => console.error('logBotEvent error:', e.message));
-      req.flash('error', req.t('error_suspicious_activity_captcha'));
+      req.flash('error', req.t(turnstile.configured() ? 'error_captcha_required' : 'error_suspicious_activity_captcha'));
       return res.redirect('/register');
     }
-    logBotEvent({ ip: reqIp, endpoint: '/register', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent, blocked: false , fingerprint: botCheck.fingerprint })
+    if (botCheck.requiresCaptcha) logBotEvent({ ip: reqIp, endpoint: '/register', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent, blocked: false , fingerprint: botCheck.fingerprint })
       .catch(e => console.error('logBotEvent error:', e.message));
   }
 
@@ -603,8 +604,7 @@ router.get('/login', (req, res) => {
   let captcha = null;
   // A2: অ্যাকাউন্ট-ব্যাপী নরম থ্রটলে লগইন POST সেশনে loginCaptchaRequired বসায় — পরের GET-এ CAPTCHA দেখানো হয়
   if (botCheck.requiresCaptcha || req.session.loginCaptchaRequired) {
-    captcha = generateCaptcha();
-    req.session.botCaptcha = captcha;
+    captcha = captchaFor(req.session, 'login');
     if (botCheck.requiresCaptcha) logBotEvent({ ip: getReqIp(req), endpoint: '/login', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent: req.get('user-agent') || '', blocked: false })
       .catch(e => console.error('logBotEvent error:', e.message));
   } else {
@@ -614,7 +614,7 @@ router.get('/login', (req, res) => {
 });
 
 router.post('/login', async (req, res) => {
-  const { identifier, password, website, form_rendered_at, captcha_answer } = req.body;
+  const { identifier, password, website, form_rendered_at } = req.body;
   const reqIp = getReqIp(req);
   const userAgent = req.get('user-agent') || '';
 
@@ -642,9 +642,9 @@ router.post('/login', async (req, res) => {
     if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
   }
   if (botCheck.requiresCaptcha || softThrottled) {
-    const captchaOk = verifyCaptcha(req.session, captcha_answer);
+    const captchaOk = await checkCaptcha(req.session, req.body, 'login');
     if (!captchaOk) {
-      if (softThrottled) req.session.loginCaptchaRequired = true;
+      if (softThrottled || turnstile.configured()) req.session.loginCaptchaRequired = true;
       if (botCheck.requiresCaptcha) logBotEvent({ ip: reqIp, endpoint: '/login', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent, blocked: true , fingerprint: botCheck.fingerprint })
         .catch(e => console.error('logBotEvent error:', e.message));
       req.flash('error', req.t('error_suspicious_activity_captcha'));

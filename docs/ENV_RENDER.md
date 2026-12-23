@@ -39,6 +39,7 @@
 | `LARGE_WITHDRAW_ALERT` | ঐচ্ছিক; এই অঙ্ক বা বেশি উইথড্রতে Telegram অ্যালার্ট (ডিফল্ট ২০০০০)। |
 | `ORIGIN_VERIFY_SECRET` | ঐচ্ছিক; শুধু CDN বসানোর পর (`docs/CLOUDFLARE.md`)। |
 | `KYC_ENCRYPTION_KEY` | ঐচ্ছিক; KYC নম্বর ও জন্মতারিখের আলাদা কী (৩২+ অক্ষর)। |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile (রেজিস্ট্রেশন ও সন্দেহজনক লগইন)। `TURNSTILE_HOSTNAMES` ঐচ্ছিক। |
 | `PUBLIC_APP_URL` | সাইটের পাবলিক URL, production-এ অবশ্যই `https://…` (ইমেইল লিংক/টিকেট verify URL)। |
 | `CANONICAL_HOST` | মূল হোস্টনেম (রিডাইরেক্ট/হোস্ট যাচাই)। |
 | `CASINO_PROVIDERS` | সক্রিয় ক্যাসিনো প্রোভাইডারের তালিকা (worker-এর casinoBootSync)। |
