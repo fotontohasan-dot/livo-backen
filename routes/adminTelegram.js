@@ -17,6 +17,7 @@ const express = require('express');
 const router = express.Router();
 const rateLimit = require('express-rate-limit');
 
+const { pool } = require('../db');
 const rbac = require('../services/rbac');
 const { requireAdmin2FA } = require('../middleware/requireAdmin2FA');
 const { notifySecurityEvent } = require('../services/telegramNotifications');
@@ -114,6 +115,40 @@ router.get('/', rbac.requirePermission('settings_view'), async (req, res) => {
       saveError: 'সেটিংস লোড করা যায়নি।'
     });
   }
+});
+
+// ==================== নিজের Telegram অ্যাকাউন্ট যুক্ত করা ====================
+// প্রত্যেক অ্যাডমিন শুধু নিজের অ্যাকাউন্টে বসাতে পারে (অন্যের হয়ে নয়), তাই settings_* অনুমতি লাগে না; বদলাতে 2FA লাগে।
+// Telegram-এর পেমেন্ট বাটন এই সংযোগ ও ওই অ্যাডমিনের payments_* অনুমতি দেখে (services/telegramAdmin.js)।
+router.get('/my-link', async (req, res) => {
+  res.set('Cache-Control', 'no-store, private');
+  try {
+    const r = await pool.query('SELECT telegram_user_id FROM users WHERE id = $1', [req.session.user.id]);
+    res.render('admin/telegram-link', { current: r.rows[0] && r.rows[0].telegram_user_id ? String(r.rows[0].telegram_user_id) : '' });
+  } catch (err) {
+    console.error('telegram link load error:', err.message);
+    req.flash('error', req.t('common_server_error_short'));
+    res.redirect('/admin');
+  }
+});
+
+router.post('/my-link', telegramSaveLimiter, ...requireAdmin2FA({ action: 'TELEGRAM_ACCOUNT_LINK', redirectTo: '/admin/telegram/my-link' }), async (req, res) => {
+  const back = '/admin/telegram/my-link';
+  try {
+    const raw = typeof req.body.telegram_user_id === 'string' ? req.body.telegram_user_id.trim() : '';
+    if (raw && !/^[1-9]\d{4,14}$/.test(raw)) { req.flash('error', req.t('tg_link_invalid')); return res.redirect(back); }
+    await pool.query('UPDATE users SET telegram_user_id = $1 WHERE id = $2', [raw || null, req.session.user.id]);
+    await audit(req, {
+      actionType: 'TELEGRAM_ACCOUNT_LINK', details: raw ? `Telegram ID ${raw} যুক্ত` : 'Telegram ID সরানো',
+      action: raw ? 'TELEGRAM_ACCOUNT_LINKED' : 'TELEGRAM_ACCOUNT_UNLINKED', riskLevel: 'high', meta: { telegramUserId: raw || null }
+    });
+    await alertBeforeChange(req, raw ? `অ্যাডমিন নিজের Telegram ID যুক্ত করেছে: ${raw}` : 'অ্যাডমিন নিজের Telegram ID সরিয়েছে');
+    req.flash('success', req.t('tg_link_saved'));
+  } catch (err) {
+    if (err.code === '23505') req.flash('error', req.t('tg_link_taken'));
+    else { console.error('telegram link save error:', err.message); req.flash('error', req.t('common_server_error_short')); }
+  }
+  return res.redirect(back);
 });
 
 // JSON স্ট্যাটাস (পেজের auto-refresh ব্যাজের জন্য) — টোকেন কখনো এখানে থাকে না
