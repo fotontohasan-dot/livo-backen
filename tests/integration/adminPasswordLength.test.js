@@ -33,18 +33,17 @@ test.each(KINDS)('প্রোফাইল থেকে বদল (%s): ৯ ন�
   expect(await is(u.id, TEN)).toBe(true);
 });
 
-test.each(KINDS)('অ্যাডমিনের দেওয়া কোড (%s): ৯ নয় (কোড খরচ হয় না), ১০ চলে', async (_n, fields) => {
-  const u = await registerUser(fields);
+test.each(KINDS)('অ্যাডমিনের দেওয়া কোড (%s): স্টাফের জন্য তৈরি হয় না, আগে তৈরি কোডও কোনো দৈর্ঘ্যেই চলে না', async (_n, fields) => {
+  const u = await registerUser();
   const r = await resetCodes.createRequest(u.id);
   const { code } = await resetCodes.revealCode(r.id, null);
-  const submit = async (c, password) => {
+  await pool.query('UPDATE users SET role = $2, role_key = $3 WHERE id = $1', [u.id, fields.role, fields.role_key || null]);
+  for (const password of [NINE, TEN, 'Abcdefg1234567']) {
     const { agent, token } = await getCsrfAgent('/reset-password/code');
-    return agent.post('/reset-password/code').type('form').send({ identifier: u.username, code: c, password, confirmPassword: password, _csrf: token });
-  };
-  await submit(code, NINE);
-  expect(await is(u.id, PASSWORD)).toBe(true);
-  await submit(code, TEN);
-  expect(await is(u.id, TEN)).toBe(true);
+    await agent.post('/reset-password/code').type('form').send({ identifier: u.username, code, password, confirmPassword: password, _csrf: token });
+    expect(await is(u.id, PASSWORD)).toBe(true);
+  }
+  expect(await resetCodes.createRequest(u.id)).toBeNull();
 });
 
 test('রিসেট লিংক: অ্যাডমিনে ৯ নয়, ১০ চলে; সাধারণ ইউজারে ৮ চলে', async () => {
