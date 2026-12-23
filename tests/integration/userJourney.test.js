@@ -1,6 +1,7 @@
 // tests/integration/userJourney.test.js
 const { confirmAdmin2FA } = require('../helpers/admin2fa');
 const { pool } = require('../../db');
+const { walletIdOf } = require('../helpers/withdrawUser');
 const { getCsrfAgent, uniqueUsername, uniquePhone, extractCsrfToken, REALISTIC_UA } = require('../helpers/app');
 
 async function csrfFor(agent, getPath) {
@@ -271,7 +272,7 @@ describe('A-Z User Journey', () => {
     const before = Number((await pool.query('SELECT coins FROM users WHERE id=$1', [userId])).rows[0].coins);
     const csrf = await csrfFor(agent, '/payment/withdraw');
     const res = await agent.post('/payment/withdraw').type('form').send({
-      method: 'bkash', account_number: '01700000000', amount: '500', password, withdraw_pin: '135790', _csrf: csrf
+      wallet_id: await walletIdOf(userId), amount: '500', password, withdraw_pin: '135790', _csrf: csrf
     });
     expect(res.status).toBe(302);
     const w = await pool.query(`SELECT * FROM payment_requests WHERE user_id=$1 AND type='withdraw' ORDER BY id DESC LIMIT 1`, [userId]);
@@ -332,7 +333,7 @@ describe('A-Z User Journey', () => {
       const before = await pool.query('SELECT coins FROM users WHERE id=$1', [userId]);
       const csrf = await csrfFor(g.agent, '/payment/withdraw');
       await g.agent.post('/payment/withdraw').type('form').send({
-        method: 'bkash', account_number: '01700000000', amount: '100', withdraw_pin: '000000', _csrf: csrf
+        wallet_id: await walletIdOf(userId), amount: '100', withdraw_pin: '000000', _csrf: csrf
       });
       const after = await pool.query('SELECT coins FROM users WHERE id=$1', [userId]);
       expect(after.rows[0].coins).toBe(before.rows[0].coins);

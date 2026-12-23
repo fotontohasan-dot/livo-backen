@@ -1,6 +1,7 @@
 // PR #271 K1 — must_reset_password: আসল অ্যাপ + Postgres। ফ্ল্যাগ থাকলে শুধু পাসওয়ার্ড বদল/রিসেট, লগআউট, লগইন চলে;
 // বাজি/ওয়ালেট/উত্তোলন/বাকি সব আটকায়; ফ্ল্যাগ পরিষ্কার হলে সব ফেরে; বার্তা bn/en দুটোতেই বোধগম্য।
 const { pool } = require('../../db');
+const { walletIdOf } = require('../helpers/withdrawUser');
 const cache = require('../../services/cache');
 const { hashToken } = require('../../utils/tokens');
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
@@ -53,7 +54,7 @@ describe('ফ্ল্যাগ আছে: বাজি/ওয়ালেট/�
   });
 
   test('উত্তোলন → আটকায়, কোনো withdrawal রো নেই', async () => {
-    const r = await post(u, '/payment/withdraw', { amount: '500', method: 'bKash', account_number: '01712345678' });
+    const r = await post(u, '/payment/withdraw', { amount: '500', wallet_id: await walletIdOf(u.userId) });
     expect([302, 403]).toContain(r.status);
     if (r.status === 302) expect(r.headers.location).toBe(GATE);
     expect((await pool.query("SELECT 1 FROM payment_requests WHERE user_id=$1 AND type='withdraw'", [u.userId])).rowCount).toBe(0);
@@ -69,7 +70,7 @@ describe('ফ্ল্যাগ আছে: বাজি/ওয়ালেট/�
     const r = await post(u, '/profile/cards/add', { bank_name: 'bKash', account_number: '01711112222', holder_name: 'Rahim Uddin' });
     expect(r.status).toBe(302);
     expect(r.headers.location).toBe(GATE);
-    expect((await pool.query('SELECT 1 FROM bank_cards WHERE user_id=$1', [u.userId])).rowCount).toBe(0);
+    expect((await pool.query("SELECT 1 FROM bank_cards WHERE user_id=$1 AND account_number='01711112222'", [u.userId])).rowCount).toBe(0);
   });
 });
 

@@ -175,10 +175,9 @@ describe('payment/withdraw.ejs — ইনলাইন কোড সরানো 
     expect(withdrawJs).toContain('[data-reveal-field]');
   });
 
-  test('ওয়ালেট সিঙ্ক hidden ফিল্ড দুটোই ভরে', () => {
-    expect(withdrawView).toMatch(/data-sync-wallet/);
-    expect(withdrawJs).toMatch(/getElementById\('methodField'\)/);
-    expect(withdrawJs).toMatch(/getElementById\('accountNumberField'\)/);
+  test('ফর্ম থেকে শুধু সেভ করা অ্যাকাউন্টের id যায়, নম্বর বা মেথড নয়', () => {
+    expect(withdrawView).toMatch(/<select id="walletSelect" name="wallet_id" required>/);
+    expect(withdrawView).not.toMatch(/name="(method|account_number)"/);
   });
 
   test('সাবমিটে লোডিং স্টেট ও নিশ্চিতকরণ টিকে আছে', () => {

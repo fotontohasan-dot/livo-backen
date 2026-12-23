@@ -10,6 +10,7 @@
 // type: 'deposit' | 'withdraw' | 'bet' | 'security' | 'announcement' | 'system' | 'info' | 'success' | 'error'
 // ---------------------------------------------------------------------------
 const { pool } = require('../db');
+const { userLang, tf } = require('../utils/i18n');
 
 let io = null;
 // web প্রসেসে সরাসরি io; worker-এ (io == null) Redis emitter — settlement/নোটিফিকেশন ইভেন্ট যাতে worker থেকেও
@@ -64,6 +65,12 @@ async function notifyUser(userId, { title, message, type = 'info', category = 'g
     console.error('notifyUser error:', err.message);
     return null;
   }
+}
+
+/** অ্যাকাউন্টের নিরাপত্তা নোটিশ, ইউজারের নিজের ভাষায়: locale-এর `<key>_title` ও `<key>_message`। ব্যর্থ হলেও মূল কাজ আটকায় না। */
+async function notifySecurity(userId, key, params) {
+  const lang = await userLang(pool, userId).catch(() => 'bn');
+  return notifyUser(userId, { title: tf(lang, `${key}_title`, params), message: tf(lang, `${key}_message`, params), type: 'warning' });
 }
 
 // ===== রিয়েল-টাইম ব্যাজ সিস্টেম =====
@@ -170,4 +177,4 @@ function notifyAdmins(type, { title, message } = {}) {
 }
 
 module.exports = {
-  emitMyBetsChanged, initNotifyIo, notifyUser, emitToUser, broadcastToAllUsers, notifyAdmins, getBadgeCounts, emitBadgeUpdate };
+  emitMyBetsChanged, initNotifyIo, notifyUser, notifySecurity, emitToUser, broadcastToAllUsers, notifyAdmins, getBadgeCounts, emitBadgeUpdate };

@@ -13,6 +13,7 @@
 const { getCsrfAgent, freshRequest, uniqueUsername, uniquePhone, REALISTIC_UA, extractCsrfToken } = require('./helpers/app');
 const { cleanupUsers } = require('./helpers/cleanup');
 const { pool } = require('../db');
+const { walletIdOf } = require('./helpers/withdrawUser');
 const withdrawalWindow = require('../services/withdrawalWindow');
 
 const createdUserIds = [];
@@ -170,7 +171,7 @@ describe('উইথড্র রুট', () => {
 
     const page = await user.agent.get('/payment/withdraw');
     const res = await user.agent.post('/payment/withdraw').type('form').send({
-      method: 'bkash', account_number: '01712345678', amount: 500,
+      wallet_id: await walletIdOf(user.id), amount: 500,
       _csrf: extractCsrfToken(page.text)
     });
     expect(res.status).not.toBe(200);
@@ -185,7 +186,7 @@ describe('উইথড্র রুট', () => {
     await pool.query('UPDATE users SET coins = 5000 WHERE id = $1', [user.id]);
     const page = await user.agent.get('/payment/withdraw');
     await user.agent.post('/payment/withdraw').type('form').send({
-      method: 'bkash', account_number: '01712345678', amount: 500,
+      wallet_id: await walletIdOf(user.id), amount: 500,
       _csrf: extractCsrfToken(page.text)
     });
     const coins = await pool.query('SELECT coins FROM users WHERE id = $1', [user.id]);
@@ -231,7 +232,7 @@ describe('উইথড্র রুট', () => {
     const user = await makeUser('wwopen');
     const page = await user.agent.get('/payment/withdraw');
     const res = await user.agent.post('/payment/withdraw').type('form').send({
-      method: 'bkash', account_number: '01712345678', amount: 500,
+      wallet_id: await walletIdOf(user.id), amount: 500,
       _csrf: extractCsrfToken(page.text)
     });
     // অন্য কারণে (ব্যালেন্স/কার্ড/ইমেইল যাচাই) আটকাতে পারে, কিন্তু

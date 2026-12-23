@@ -15,6 +15,7 @@ const { logAdminAction } = require('../services/fraudDetection');
 const { createLimiter } = require('../middleware/rateLimitFactory');
 const { isAuth } = require('../middleware/auth');
 const { walletKindMatchesName } = require('../utils/walletKind');
+const { notifySecurity } = require('../services/notify');
 const bcrypt = require('bcryptjs');
 const { getTodayReward, claimDailyReward } = require('../services/dailyReward');
 const { hasApprovedDeposit } = require('../services/depositGate');
@@ -163,6 +164,7 @@ async function saveBankCard(req, walletKind) {
         [userId, bankName, number, walletKind]);
     }
     await client.query(problem ? 'ROLLBACK' : 'COMMIT');
+    if (!problem) await notifySecurity(userId, 'card_added', { name: bankName, last: number.slice(-4) });
     return problem;
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
