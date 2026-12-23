@@ -25,7 +25,7 @@ async function makeAdminAgent() {
     .set('User-Agent', REALISTIC_UA)
     .type('form')
     .send({ username, phone, password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-  const userRes = await pool.query('UPDATE users SET role = $1 WHERE username = $2 RETURNING id', ['admin', username]);
+  const userRes = await pool.query("UPDATE users SET role = $1, role_key = 'super_admin' WHERE username = $2 RETURNING id", ['admin', username]);
   // সেটিংস/টোকেন বদলাতে প্রতিবার অথেন্টিকেটর কোড লাগে (middleware/requireAdmin2FA.js)
   await enableAdmin2FA(userRes.rows[0].id);
   agent.adminUserId = userRes.rows[0].id;

@@ -2,8 +2,7 @@
 // ---------------------------------------------------------------------------
 // Express-এর `res.redirect('back')` / `res.location('back')` deprecated (Express 5-এ
 // সম্পূর্ণ সরিয়ে ফেলা হয়েছে)। অফিসিয়াল রিপ্লেসমেন্ট হলো `req.get('Referrer') || '/'`,
-// কিন্তু Referrer হেডার সম্পূর্ণভাবে ক্লায়েন্ট-নিয়ন্ত্রিত — সেটাকে সরাসরি redirect-এ বসিয়ে
-// দিলে open redirect তৈরি হয় (আক্রমণকারী ভিক্টিমকে নিজের সাইটে পাঠিয়ে ফিশিং করতে পারে)।
+// কিন্তু Referrer ক্লায়েন্টের পাঠানো মান, তাই সরাসরি redirect-এ বসানো হয় না।
 //
 // তাই এখানে Referrer শুধু তখনই ব্যবহার হয় যখন সেটা নিশ্চিতভাবে এই সাইটেরই একটা পাথ:
 //   • প্রোটোকল-রিলেটিভ (`//evil.com`) বা absolute URL হলে host মিলিয়ে দেখা হয়,
@@ -21,15 +20,13 @@ function backUrl(req, fallback = '/') {
   if (!referrer) return fallback;
 
   // `//evil.com/x` — প্রোটোকল-রিলেটিভ, ব্রাউজার এটাকে বাইরের সাইট হিসেবেই ধরে
-  if (referrer.startsWith('//')) return fallback;
-
-  // সাইট-রিলেটিভ পাথ হলে সরাসরি নিরাপদ
+  if (referrer.startsWith('//') || referrer.startsWith('/\\') || referrer.includes('\\')) return fallback;
   if (referrer.startsWith('/')) return referrer;
 
   try {
     const parsed = new URL(referrer);
     const host = req.get('host');
-    if (host && parsed.host === host) {
+    if (host && parsed.host === host && !parsed.pathname.startsWith('//') && !parsed.pathname.includes('\\')) {
       return parsed.pathname + parsed.search + parsed.hash;
     }
   } catch (e) {

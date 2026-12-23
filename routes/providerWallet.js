@@ -72,29 +72,46 @@ function parseRequest(req, type) {
 }
 
 /**
- * প্রোভাইডার কোন ইউজারের কথা বলছে সেটা নির্ধারণ।
+ * প্রোভাইডার কোন ইউজারের কথা বলছে সেটা নির্ধারণ। বডির user_id একা কখনো যথেষ্ট নয়; বাঁধন দুটোর একটা:
  *
- * পছন্দের পথ session token: গেম লঞ্চের সময় আমরা যে টোকেন তৈরি করেছি
- * (game_sessions) প্রোভাইডার সেটাই ফেরত পাঠায়। এতে একটা কলব্যাক কখনো
- * নিজের ইচ্ছেমতো user_id দাবি করতে পারে না — টোকেনই বাঁধন।
+ *   ১. session token — গেম লঞ্চের সময় আমরা যে টোকেন বানিয়েছি (game_sessions), একই প্রোভাইডারের।
+ *   ২. win/rollback-এ টোকেন না থাকলে: এই প্রোভাইডারেরই আগের bet (একই reference tx বা round) যে ইউজারের।
+ *
+ * bet শেষ হতে হতে সেশনের মেয়াদ ফুরাতে পারে, তাই win/rollback মেয়াদোত্তীর্ণ টোকেনেও চলে — টাকা তবু
+ * টোকেনের নিজের ইউজারেরই। user_id পাঠালে সেটা বাঁধনের ইউজারের সঙ্গে মিলতেই হবে।
  */
-async function resolveUser(parsed) {
+const SETTLING = new Set(['win', 'rollback']);
+const invalidSession = (message, status = 401) => new wallet.WalletError(wallet.CODES.SESSION_INVALID, message, status);
+
+async function resolveUser(req, parsed) {
+  const provider = req.providerName;
+  const settling = SETTLING.has(parsed.type);
+  let owner = null;
   if (parsed.sessionToken) {
     const r = await pool.query(
       `SELECT user_id, mode, game_id FROM game_sessions
-        WHERE session_token = $1 AND closed_at IS NULL AND expires_at > NOW()`,
-      [parsed.sessionToken]
+        WHERE session_token = $1 AND LOWER(provider) = LOWER($2)
+          AND ($3::boolean OR (closed_at IS NULL AND expires_at > NOW()))`,
+      [String(parsed.sessionToken), provider, settling]
     );
-    if (!r.rows.length) {
-      throw new wallet.WalletError(wallet.CODES.SESSION_INVALID, 'invalid or expired session', 401);
-    }
-    return { userId: r.rows[0].user_id, mode: r.rows[0].mode || 'real', gameId: parsed.gameId || r.rows[0].game_id };
+    owner = r.rows[0] || null;
+  } else if (settling && (parsed.referenceTxId || parsed.roundId)) {
+    const r = await pool.query(
+      `SELECT DISTINCT user_id, game_id FROM provider_transactions
+        WHERE provider = $1 AND type = 'bet'
+          AND CASE WHEN $2::text IS NOT NULL THEN provider_tx_id = $2 ELSE round_id = $3 END
+        LIMIT 2`,
+      [provider, parsed.referenceTxId ? String(parsed.referenceTxId) : null, parsed.roundId ? String(parsed.roundId) : null]
+    );
+    // একই round-এ একাধিক ইউজার থাকলে (যেমন লাইভ টেবিল) অনুমান করা হয় না — টোকেন লাগবে
+    const users = new Set(r.rows.map((x) => Number(x.user_id)));
+    if (users.size === 1) owner = { ...r.rows[0], mode: 'real' };
   }
-  const id = parseInt(parsed.userId, 10);
-  if (!Number.isFinite(id)) {
-    throw new wallet.WalletError(wallet.CODES.SESSION_INVALID, 'no session token or user id', 400);
+  if (!owner) throw invalidSession('session token required or invalid');
+  if (parsed.userId !== null && parsed.userId !== undefined && String(parsed.userId) !== String(owner.user_id)) {
+    throw invalidSession('user mismatch');
   }
-  return { userId: id, mode: 'real', gameId: parsed.gameId };
+  return { userId: owner.user_id, mode: owner.mode || 'real', gameId: owner.game_id || parsed.gameId };
 }
 
 // ==================== রেসপন্স ফরম্যাটিং ====================
@@ -129,7 +146,7 @@ function fail(req, res, err) {
 router.post('/:provider/account/activate', walletLimiter, providerAuth, async (req, res) => {
   try {
     const parsed = parseRequest(req, 'account_activate');
-    const { userId } = await resolveUser(parsed);
+    const { userId } = await resolveUser(req, parsed);
 
     const result = await pool.query(
       `UPDATE users
@@ -157,7 +174,7 @@ router.post('/:provider/account/activate', walletLimiter, providerAuth, async (r
 router.post('/:provider/balance', walletLimiter, providerAuth, async (req, res) => {
   try {
     const parsed = parseRequest(req, 'balance');
-    const { userId, mode } = await resolveUser(parsed);
+    const { userId, mode } = await resolveUser(req, parsed);
     const balance = await wallet.getBalance(userId, mode);
     return ok(req, res, { balance, currency: parsed.currency });
   } catch (err) {
@@ -169,7 +186,7 @@ router.post('/:provider/bet', walletLimiter, providerAuth, async (req, res) => {
   try {
     const parsed = parseRequest(req, 'bet');
     if (!parsed.txId) throw new wallet.WalletError('MISSING_TX_ID', 'tx id required');
-    const { userId, mode, gameId } = await resolveUser(parsed);
+    const { userId, mode, gameId } = await resolveUser(req, parsed);
     const result = await wallet.debit({
       provider: req.providerName,
       providerTxId: parsed.txId,
@@ -194,7 +211,7 @@ router.post('/:provider/win', walletLimiter, providerAuth, async (req, res) => {
   try {
     const parsed = parseRequest(req, 'win');
     if (!parsed.txId) throw new wallet.WalletError('MISSING_TX_ID', 'tx id required');
-    const { userId, mode, gameId } = await resolveUser(parsed);
+    const { userId, mode, gameId } = await resolveUser(req, parsed);
     const result = await wallet.credit({
       provider: req.providerName,
       providerTxId: parsed.txId,
@@ -219,7 +236,7 @@ router.post('/:provider/rollback', walletLimiter, providerAuth, async (req, res)
   try {
     const parsed = parseRequest(req, 'rollback');
     if (!parsed.txId) throw new wallet.WalletError('MISSING_TX_ID', 'tx id required');
-    const { userId, mode, gameId } = await resolveUser(parsed);
+    const { userId, mode, gameId } = await resolveUser(req, parsed);
     const result = await wallet.rollback({
       provider: req.providerName,
       providerTxId: parsed.txId,

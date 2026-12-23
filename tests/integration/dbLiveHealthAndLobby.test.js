@@ -99,21 +99,40 @@ describe('lobby adapter', () => {
     const uid = (await pool.query('UPDATE users SET coins = 120 WHERE username = $1 RETURNING id', [username])).rows[0].id;
     created.push(uid);
 
-    const r = await agent.get('/games/launch/db-live/type-2001').set('User-Agent', helpers.REALISTIC_UA);
-    expect(r.status).toBe(302);
-    expect(r.headers.location).toMatch(/^https:\/\/game\.example\/play/);
+    // টাকা সরে শুধু POST + CSRF-এ; GET কেবল ফর্ম দেখায়
+    const coins = async () => Number((await pool.query('SELECT coins FROM users WHERE id = $1', [uid])).rows[0].coins);
+    const before = mock.calls('forwardGame').length;
+    const form = await agent.get('/games/launch/db-live/type-2001').set('User-Agent', helpers.REALISTIC_UA).set('Sec-Fetch-Site', 'cross-site');
+    expect(form.status).toBe(200);
+    expect(form.text).toContain('action="/games/launch/db-live/type-2001"');
+    expect(form.text).not.toContain('data-auto');
+    expect((await agent.get('/games/launch/db-live/type-2001').set('Sec-Fetch-Site', 'same-origin')).text).toContain('data-auto="1"');
+    const noToken = await agent.post('/games/launch/db-live/type-2001').set('User-Agent', helpers.REALISTIC_UA).type('form').send({});
+    expect(noToken.status).toBe(403);
+    expect([await coins(), mock.calls('forwardGame').length]).toEqual([120, before]);
+    const r = await agent.post('/games/launch/db-live/type-2001').set('User-Agent', helpers.REALISTIC_UA).type('form').send({ _csrf: helpers.extractCsrfToken(form.text) });
+    expect(r.status).toBe(200);
+    expect(r.headers.refresh).toMatch(/^0;url=https:\/\/game\.example\/play/);
     expect(mock.calls('forwardGame').pop().params.gameTypeId).toBe(2001);
     // DB_LIVE_AUTO_TRANSFER=all (default): whole main wallet moved in
     expect(Number((await pool.query('SELECT coins FROM users WHERE id = $1', [uid])).rows[0].coins)).toBe(0);
 
-    // returning to any page: the server-side auto-sweep (middleware/liveCasinoAutoSweep.js)
-    // brings it all back before the page renders — no browser flag needed
+    // returning to any page only marks the player as back; the money waits until the balance is quiet
+    // (services/gameBalanceReturn.js, tests/integration/gameBalanceReturn.test.js)
     const page = await agent.get('/profile');
-    expect(Number((await pool.query('SELECT coins FROM users WHERE id = $1', [uid])).rows[0].coins)).toBe(120);
+    let row;
+    for (let i = 0; i < 50 && !(row && row.last_result); i++) {
+      row = (await pool.query('SELECT arrived_at, last_result FROM game_balance_returns WHERE user_id = $1', [uid])).rows[0];
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    expect(row).toMatchObject({ last_result: 'watching' });
+    expect(await coins()).toBe(0);
 
-    // the browser sweep afterwards is a harmless no-op
+    // "return now" button: everything comes back once, a second press is a harmless no-op
     const csrf = helpers.extractCsrfToken(page.text);
-    const s = await agent.post('/api/live-casino/sweep').set('x-csrf-token', csrf).set('Accept', 'application/json');
+    const sweepNow = () => agent.post('/api/live-casino/sweep').set('x-csrf-token', csrf).set('Accept', 'application/json');
+    expect((await sweepNow()).body).toMatchObject({ success: true, swept: 120 });
+    const s = await sweepNow();
     expect(s.status).toBe(200);
     expect(s.body.swept).toBe(0);
     expect(Number((await pool.query('SELECT coins FROM users WHERE id = $1', [uid])).rows[0].coins)).toBe(120);

@@ -116,6 +116,7 @@ envVarGroups:
 # ---------------------------------------------------------------------------
 databases:
   - name: livo-postgres
+    ipAllowList: [] # internal only; external DB tools (pgAdmin etc.) are blocked
     plan: 0.5c-1g # সর্বোচ্চ ১০০ কানেকশন (৮GB-এর নিচে সব প্ল্যানে); ডিপ্লয়ের সময় ওভারল্যাপ সহ ~৫০ লাগে
     region: singapore
     postgresMajorVersion: "16"

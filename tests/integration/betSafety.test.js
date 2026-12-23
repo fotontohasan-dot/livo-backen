@@ -4,6 +4,7 @@
 const crypto = require('crypto');
 const { pool } = require('../../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
+const { confirmAdmin2FA } = require('../helpers/admin2fa');
 const { validatePort, validateFeedKey } = require('../../services/envValidator');
 const { settleMarketBets, voidMarketBets, isValidWinningRunner } = require('../../services/settlement');
 
@@ -23,7 +24,8 @@ async function makeUser(coins) {
 }
 async function makeAdmin() {
   const a = await makeUser(0);
-  await pool.query("UPDATE users SET role='admin' WHERE id=$1", [a.userId]);
+  await pool.query("UPDATE users SET role='admin', role_key = 'super_admin' WHERE id=$1", [a.userId]);
+  await confirmAdmin2FA(a.agent, a.userId);
   return a;
 }
 async function makeMarket({ matchStatus = 'live', marketStatus = 'open' } = {}) {

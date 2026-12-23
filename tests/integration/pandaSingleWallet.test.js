@@ -178,6 +178,31 @@ describe('Callback Trade (status)', () => {
     expect(await coins(p.id)).toBe(100);
   });
 
+  test('status 0 reversal writes audit log + caller ip, non-digit id refused', async () => {
+    const p = await makePlayer(100);
+    const { transferId } = await transfer(p.loginName, { amount: '30' });
+    expect((await status(transferId, '0')).body.code).toBe('0000');
+    expect(await coins(p.id)).toBe(100);
+    // লগ উত্তরের পরে আলাদাভাবে লেখা হয়, তাই একটু অপেক্ষা
+    let audit;
+    for (let i = 0; i < 50; i += 1) {
+      audit = await pool.query(
+        "SELECT details FROM admin_logs WHERE action_type='PANDA_STATUS_REVERSAL' AND details LIKE $1",
+        [`%transferId=${transferId}%`]);
+      if (audit.rows.length) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    expect(audit.rows.length).toBeGreaterThanOrEqual(1);
+    const raw = await pool.query(
+      "SELECT raw_payload FROM provider_transactions WHERE provider='panda_sports' AND provider_tx_id=$1",
+      [`pt-status:${transferId}`]);
+    expect(raw.rows[0].raw_payload.ip).toBeTruthy();
+    expect((await status('abc123', '0')).body.code).toBe('1001');
+    // already reversed: idempotent, no double refund
+    expect((await status(transferId, '0')).body.code).toBe('0000');
+    expect(await coins(p.id)).toBe(100);
+  });
+
   test('status 1 for an unknown transferId → 6004; wrong merchant → 2001', async () => {
     expect((await status(tid(), '1')).body.code).toBe('6004');
     expect((await status(tid(), '1', '111111')).body.code).toBe('2001');

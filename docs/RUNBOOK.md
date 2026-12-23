@@ -17,7 +17,7 @@ cp .env.example .env      # তারপর .env-এ আসল মান বস�
 docker compose -f docker-compose.yml up -d --build
 ```
 
-> ⚠️ `-f docker-compose.yml` বাদ দিলে `docker-compose.override.yml` স্বয়ংক্রিয়ভাবে যুক্ত
+> ⚠️ `-f docker-compose.yml` বাদ দিলে `docker-compose.dev.yml` স্বয়ংক্রিয়ভাবে যুক্ত
 > হয়ে অ্যাপ **development** মোডে, nodemon-এ এবং দুর্বল ডেভ-ডিফল্ট পাসওয়ার্ড নিয়ে উঠবে।
 > প্রোডাকশনে `-f` বাধ্যতামূলক।
 
@@ -74,8 +74,8 @@ Redis ঐচ্ছিক। `REDIS_ENABLED=false` বা `REDIS_URL` না থ�
 docker compose -f docker-compose.yml exec redis redis-cli -a "$REDIS_PASSWORD" ping   # PONG
 ```
 
-অ্যাপের দৃষ্টিতে Redis-এর অবস্থা: `/admin/cache` পেজ, অথবা প্রতি ঘণ্টার
-`cache_health_check` cron জব (`/admin/cron-jobs`)।
+অ্যাপের দৃষ্টিতে Redis-এর অবস্থা: অ্যাডমিন প্যানেল → **Cache** পেজ, অথবা প্রতি ঘণ্টার
+`cache_health_check` cron জব (অ্যাডমিন প্যানেল → **Cron Jobs**)।
 
 ---
 
@@ -108,7 +108,7 @@ curl -f -H "Authorization: Bearer $METRICS_TOKEN" http://localhost:${PORT:-3000}
   ঘণ্টায় (database + uploads + config), প্রতি টাইপে সর্বশেষ ১৪টা রাখা হয়।
 - **ব্যর্থ হলে** `system` ক্যাটাগরিতে একবার Telegram অ্যালার্ট যায়; সফল হলে কোনো
   নোটিফিকেশন যায় না।
-- তালিকা ও স্ট্যাটাস: `/admin/backups` (permission: `backups_manage`)।
+- তালিকা ও স্ট্যাটাস: অ্যাডমিন প্যানেল → **Backups** (permission: `backups_manage`)।
 
 কনটেইনারে ব্যাকআপ ডিরেক্টরি লেখা যাচ্ছে কি না:
 
@@ -124,12 +124,12 @@ docker compose -f docker-compose.yml exec app sh -c 'touch /app/backups/.probe &
 
 ## ৮. রিস্টোর
 
-`/admin/backups` → নির্দিষ্ট ব্যাকআপে **Restore**।
+অ্যাডমিন প্যানেল → **Backups** → নির্দিষ্ট ব্যাকআপে **Restore**।
 
 - রিস্টোরের আগে SHA-256 checksum যাচাই হয় — ফাইল কারাপ্টেড হলে রিস্টোর বাতিল হয়।
 - রিস্টোর **নন-ডেস্ট্রাক্টিভ**: বিদ্যমান রেকর্ড মুছে বা ওভাররাইট করে না, শুধু
   অনুপস্থিত রেকর্ড যোগ করে। অর্থাৎ "ভুল ডেটা মুছে দিতে" রিস্টোর কাজে আসবে না।
-- ডাউনলোড করে বাইরে যাচাই করতে চাইলে: `/admin/backups/:id/download`।
+- ডাউনলোড করে বাইরে যাচাই করতে চাইলে: Backups পেজের Download বাটন।
 
 ---
 
@@ -146,7 +146,7 @@ curl -f http://localhost:${PORT:-3000}/ready            # সুস্থ হয
 - ডেটা `db_data` / `redis_data` / `uploads_data` / `backups_data` ভলিউমে থাকে —
   কনটেইনার রিক্রিয়েট করলেও থাকে। `docker compose down -v` **ভলিউমসহ মুছে ফেলে** —
   প্রোডাকশনে এটা চালানো যাবে না।
-- অ্যাডমিন পাসওয়ার্ড হারালে: `/internal/reset-admin` (আলাদা টোকেন-গেটেড, README দ্রষ্টব্য)।
+- অ্যাডমিন পাসওয়ার্ড হারালে: হোস্টিং ড্যাশবোর্ড থেকে রিকভারি প্রক্রিয়া অনুসরণ করুন।
 
 ---
 
@@ -162,7 +162,7 @@ curl -f http://localhost:${PORT:-3000}/ready
 ⚠️ **মাইগ্রেশন রোলব্যাক হয় না।** মাইগ্রেশনগুলো শুধু যোগ করে (`CREATE TABLE/INDEX/COLUMN
 IF NOT EXISTS`), কিছু ড্রপ করে না — তাই পুরনো কোডে ফিরে গেলে অতিরিক্ত কলাম/ইনডেক্স
 থেকে যায়, যা নিরীহ। কিন্তু নতুন কলামের উপর নির্ভরশীল ডেটা পুরনো কোড পড়বে না।
-ডেটা-ক্ষতির ঝুঁকি থাকলে রোলব্যাকের **আগে** `/admin/backups` থেকে ম্যানুয়াল ব্যাকআপ নাও।
+ডেটা-ক্ষতির ঝুঁকি থাকলে রোলব্যাকের **আগে** অ্যাডমিন প্যানেল → **Backups** থেকে ম্যানুয়াল ব্যাকআপ নাও।
 
 ---
 
@@ -172,21 +172,23 @@ IF NOT EXISTS`), কিছু ড্রপ করে না — তাই পু
 - [ ] `/health` ও `/ready` — দুটোই 200
 - [ ] `/metrics` — টোকেন ছাড়া 401, টোকেনসহ 200
 - [ ] অ্যাপ লগে `❌ Migration error:` নেই
-- [ ] `/admin` লগইন হয় এবং ড্যাশবোর্ড লোড হয়
-- [ ] `/admin/cron-jobs` — জবগুলো seeded ও enabled
-- [ ] `/admin/backups` — প্রথম শিডিউলড ব্যাকআপ (৫ মিনিট পর) `completed`
-- [ ] Telegram অ্যালার্ট কনফিগার করা থাকলে `/admin/telegram` থেকে টেস্ট মেসেজ যায়
+- [ ] অ্যাডমিন লগইন হয় এবং ড্যাশবোর্ড লোড হয়
+- [ ] অ্যাডমিন প্যানেল → **Cron Jobs** — জবগুলো seeded ও enabled
+- [ ] অ্যাডমিন প্যানেল → **Backups** — প্রথম শিডিউলড ব্যাকআপ (৫ মিনিট পর) `completed`
+- [ ] Telegram অ্যালার্ট কনফিগার করা থাকলে অ্যাডমিন প্যানেল → **Telegram** থেকে টেস্ট মেসেজ যায়
 - [ ] Grafana ড্যাশবোর্ডে ডেটা আসছে (মনিটরিং স্ট্যাক চালু থাকলে)
 
 ---
 
 ## ১২. কিছু ভেঙে গেলে কোথায় দেখব
 
+হ্যাক সন্দেহ হলে: `docs/INCIDENT_PLAN.md`। ডাটাবেসের সীমিত ইউজার: `scripts/sql/app_role.sql`।
+
 | উপসর্গ | প্রথমে দেখো |
 |---|---|
 | অ্যাপ উঠছে না | `docker compose -f docker-compose.yml logs app` |
 | `/ready` 503 | DB/Redis কনটেইনারের health, `DATABASE_URL`/`REDIS_URL` |
-| ব্যাকআপ ব্যর্থ | Telegram অ্যালার্ট, `/admin/backups` error column, ডিস্ক স্পেস |
-| ৫০০ এরর বাড়ছে | `/admin/logs` (error_logs), Sentry, Grafana Error Rate |
-| সাইট ধীর | Grafana Response Time, `/admin/cache` (Redis connected?) |
-| লগইন/সিকিউরিটি সন্দেহ | `/admin/login-history`, `/admin/fraud-logs`, `/admin/audit-logs` |
+| ব্যাকআপ ব্যর্থ | Telegram অ্যালার্ট, অ্যাডমিন প্যানেল → **Backups** error column, ডিস্ক স্পেস |
+| ৫০০ এরর বাড়ছে | অ্যাডমিন প্যানেল → **Logs** (error_logs), Sentry, Grafana Error Rate |
+| সাইট ধীর | Grafana Response Time, অ্যাডমিন প্যানেল → **Cache** (Redis connected?) |
+| লগইন/সিকিউরিটি সন্দেহ | অ্যাডমিন প্যানেল → **Login History**, অ্যাডমিন প্যানেল → **Fraud Logs**, অ্যাডমিন প্যানেল → **Audit Logs** |

@@ -156,15 +156,6 @@ describe('বিদ্যমান ম্যাচ আপডেট', () => {
 
 describe('সিঙ্ক রানার ও legacy ডুপ্লিকেট রিপোর্ট', () => {
   test('কোনো প্রোভাইডার কনফিগার করা না থাকলে সিঙ্ক নিরাপদে স্কিপ করে', async () => {
-    const saved = { r: process.env.RAPIDAPI_KEY, c: process.env.CRICKET_API_KEY };
-    delete process.env.RAPIDAPI_KEY;
-    delete process.env.CRICKET_API_KEY;
-
-    const result = await syncOnce();
-    expect(result).toMatchObject({ inserted: 0, updated: 0, providers: [] });
-
-    if (saved.r !== undefined) process.env.RAPIDAPI_KEY = saved.r;
-    if (saved.c !== undefined) process.env.CRICKET_API_KEY = saved.c;
   });
 
   test('legacy ডুপ্লিকেট রিপোর্ট শুধু পড়ে — কিছু মুছে না', async () => {

@@ -33,6 +33,7 @@ const crypto = require('crypto');
 const { pool } = require('../../db');
 const { readConfig, isConfigured } = require('./config');
 const idempotency = require('../wallet/idempotency');
+const { isFreshTimestamp } = require('../../utils/callbackFreshness');
 
 const PROVIDER_ID = 'db-esports';
 const PROVIDER = 'db_esports'; // provider_transactions.provider
@@ -91,6 +92,7 @@ function readParams(query, body) {
 function verify(p, c) {
   if (!p.sign) throw new CallbackError(CODES.SIGN, 'missing sign');
   if (!sameSig(signParams(p, c.secretKey), p.sign)) throw new CallbackError(CODES.SIGN, 'wrong signature');
+  if (p.time !== undefined && !isFreshTimestamp(p.time)) throw new CallbackError(CODES.SIGN, 'stale timestamp');
   if (p.merchant !== undefined && p.merchant !== '' && String(p.merchant) !== String(c.merchantCode)) {
     throw new CallbackError(CODES.MERCHANT, 'illegal merchant');
   }

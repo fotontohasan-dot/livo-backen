@@ -1,8 +1,9 @@
 // public/js/db-gaming-return.js
-// Panda Sports / DB eSports / DB Slots (transfer wallet): bring the game balance back to the
-// main wallet when the player returns.
-//   • the provider sends the player to /games?from=<provider>  → sweep that provider
-//   • any later lobby / wallet visit after a launch               → sweep all (safety net)
+// Panda Sports / DB eSports / DB Slots (transfer wallet): tell the server the player is back.
+//   • the provider sends the player to /games?from=<provider>  → that provider
+//   • any later page after a launch                            → every provider
+// The server decides whether money may move now (services/gameBalanceReturn.js); what stays in
+// the game is shown with a "return now" button.
 // Loaded from views/partials/head.ejs (no inline script, CSP-safe).
 (function () {
   'use strict';
@@ -39,19 +40,39 @@
       }).catch(function () { /* keep the old figure */ });
   }
 
-  function sweep(provider) {
-    return fetch('/api/db-gaming/' + (provider ? encodeURIComponent(provider) + '/' : '') + 'sweep', {
+  function post(path, body) {
+    return fetch('/api/db-gaming/' + path, {
       method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrf() },
-      body: '{}'
-    }).then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); })
+      body: JSON.stringify(body || {})
+    }).then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); });
+  }
+
+  function arrived(provider) {
+    return post('arrived', provider ? { provider: provider } : {}).then(function (res) {
+      var list = (res.body && res.body.results) || [];
+      if (res.status !== 200) return;
+      if (list.every(function (r) { return r.state === 'done' || r.state === 'idle' || r.state === 'returned'; })) setFlag(false);
+      list.forEach(function (r) {
+        if (r.state === 'returned') toast(t('Game balance returned to your wallet', 'গেমের ব্যালেন্স আপনার ওয়ালেটে ফেরত এসেছে'));
+        if (window.GameReturnBar) window.GameReturnBar.show(r.provider, r, function () { sweep(r.provider); });
+      });
+      return refreshBalance();
+    }).catch(function () { /* flag stays: reported again on the next page */ });
+  }
+
+  // "return now" button
+  function sweep(provider) {
+    return post(encodeURIComponent(provider) + '/sweep')
       .then(function (res) {
         var b = res.body || {};
+        if (window.GameReturnBar) window.GameReturnBar.hide(provider);
+        if (b.error) toast(b.error);
         if (res.status === 200 && b.success) setFlag(false);
         if (b.swept > 0) toast(t('Game balance returned to your wallet', 'গেমের ব্যালেন্স আপনার ওয়ালেটে ফেরত এসেছে'));
         else if (res.status === 202) toast(t('Returning your game balance — this can take up to a minute.', 'গেমের ব্যালেন্স ফেরত আসছে — এক মিনিট পর্যন্ত লাগতে পারে।'));
         return refreshBalance();
-      }).catch(function () { /* flag stays: next lobby visit retries */ });
+      }).catch(function () { /* flag stays */ });
   }
 
   document.addEventListener('click', function (e) {
@@ -69,13 +90,13 @@
       params.delete('from');
       var qs = params.toString();
       history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash);
-      sweep(from);
+      arrived(from);
       return;
     }
-    if (hasFlag() && !/^\/games\/launch\//.test(window.location.pathname)) sweep(null); // any page = player left the game
+    if (hasFlag() && !/^\/games\/launch\//.test(window.location.pathname)) arrived(null);
   }
 
-  window.addEventListener('pageshow', function (e) { if (e.persisted && hasFlag()) sweep(null); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted && hasFlag()) arrived(null); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onArrive);
   else onArrive();
 })();

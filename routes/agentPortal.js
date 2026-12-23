@@ -18,6 +18,7 @@ const { ipKeyGenerator } = require('../middleware/rateLimitFactory');
 const RedisRateLimitStore = require('../services/redisRateLimitStore');
 const { regenerateSession, saveSession } = require('../utils/sessionRegenerate');
 const agents = require('../services/agents');
+const twofactor = require('../services/twofactor');
 
 const router = express.Router();
 
@@ -49,7 +50,7 @@ async function loadLinkAgent(req, res, next) {
 }
 
 function clearAgentSession(req) {
-  if (req.session) delete req.session.agent;
+  if (req.session) { delete req.session.agent; delete req.session.agentPending; }
 }
 
 // এই লিংকের এজেন্ট হিসেবে লগইন করা আছে কিনা (ব্লক/পাসওয়ার্ড বদলের পর পুরনো সেশন অচল)
@@ -101,10 +102,78 @@ router.post('/:code/login', agentLoginLimiter, loadLinkAgent, async (req, res) =
   try {
     // সেশন ফিক্সেশন রোধ: নতুন সেশন আইডি। একই ব্রাউজারে মূল সাইটের লগইন থাকলে সেটা শেষ হয়।
     await regenerateSession(req);
-    req.session.agent = { id: agent.id, code: agent.link_code, sv: agent.session_version };
+    // পাসওয়ার্ড ঠিক, কিন্তু 2FA কোড না দেওয়া পর্যন্ত req.session.agent বসে না।
+    req.session.agentPending = { id: agent.id, code: agent.link_code, sv: agent.session_version, username: agent.username, at: Date.now() };
     await saveSession(req);
   } catch (err) {
     console.error('agent session save error:', err.message);
+    return res.status(503).render('error', { user: null, message: req.t('auth_status_unavailable') });
+  }
+  return res.redirect(`/ag/${req.params.code}/2fa`);
+});
+
+// ==================== লগইনের দ্বিতীয় ধাপ: 2FA ====================
+const PENDING_MS = 10 * 60 * 1000;
+
+function pendingAgent(req) {
+  const p = req.session && req.session.agentPending;
+  return p && p.code === req.params.code && Date.now() - p.at < PENDING_MS ? p : null;
+}
+
+// এজেন্ট প্রতি ১৫ মিনিটে ১০টা ভুল কোড (IP বা নতুন সেশনে গোনা শূন্য হয় না)
+const agentCodeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `agent:${pendingAgent(req).id}`,
+  handler: (req, res) => res.status(429).render('agent/2fa', { code: req.params.code, setup: null, error: req.t('agent_err_rate_limited') }),
+  store: new RedisRateLimitStore('rl:agent2fa:')
+});
+
+function requirePending(req, res, next) {
+  res.set('Cache-Control', 'no-store, private');
+  return pendingAgent(req) ? next() : res.redirect(`/ag/${encodeURIComponent(req.params.code)}`);
+}
+
+/** চালু না থাকলে QR-এর তথ্য; এই লগইনের সিক্রেট একবারই তৈরি হয় (ভুল কোডে বা রিফ্রেশে বদলায় না) */
+async function setupData(req, p) {
+  const state = await agents.get2FAState(p.id);
+  if (!state) return { gone: true };
+  if (state.totp_enabled) return { setup: null };
+  if (p.secret) return { setup: { base32: p.secret, qrDataUrl: await twofactor.qrFromSecret(p.secret, p.username) } };
+  const setup = await twofactor.generateTotpSetup(p.username);
+  p.secret = setup.base32;
+  await saveSession(req);
+  return { setup };
+}
+
+router.get('/:code/2fa', loadLinkAgent, requirePending, async (req, res) => {
+  try {
+    const { gone, setup } = await setupData(req, pendingAgent(req));
+    if (gone) return res.redirect(`/ag/${req.params.code}`);
+    return res.render('agent/2fa', { code: req.params.code, setup, error: null });
+  } catch (err) {
+    console.error('agent 2fa page error:', err.message);
+    return res.status(503).render('error', { user: null, message: req.t('auth_status_unavailable') });
+  }
+});
+
+router.post('/:code/2fa', loadLinkAgent, requirePending, agentCodeLimiter, async (req, res) => {
+  const p = pendingAgent(req);
+  try {
+    const { gone, setup } = await setupData(req, p);
+    if (gone) return res.redirect(`/ag/${req.params.code}`);
+    const code = req.body && req.body.token;
+    const ok = setup ? await agents.enable2FA(p.id, p.secret, code) : await agents.verify2FA(p.id, code);
+    if (!ok) return res.status(401).render('agent/2fa', { code: req.params.code, setup, error: req.t('admin_2fa_code_invalid') });
+    await regenerateSession(req);
+    req.session.agent = { id: p.id, code: p.code, sv: p.sv };
+    await saveSession(req);
+    await agents.markLogin(p.id);
+  } catch (err) {
+    console.error('agent 2fa error:', err.message);
     return res.status(503).render('error', { user: null, message: req.t('auth_status_unavailable') });
   }
   return res.redirect(`/ag/${req.params.code}/panel`);

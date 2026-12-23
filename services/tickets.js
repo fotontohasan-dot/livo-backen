@@ -17,7 +17,6 @@
 //      চিরতরে আটকে থাকত।
 // ---------------------------------------------------------------------------
 
-const crypto = require('crypto');
 const { pool } = require('../db');
 const queue = require('./queue');
 
@@ -55,10 +54,7 @@ function reservationMinutes() {
 /** পড়তে সহজ, অনুমান করা কঠিন — মানুষের চোখে বিভ্রান্তিকর অক্ষর বাদ। */
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function randomCode(prefix, len = 10) {
-  const bytes = crypto.randomBytes(len);
-  let out = '';
-  for (let i = 0; i < len; i++) out += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
-  return `${prefix}-${out}`;
+  return `${prefix}-${require('../utils/secureRandom').randomString(CODE_ALPHABET, len)}`;
 }
 
 // ==================== পাবলিক রিড ====================
@@ -244,7 +240,7 @@ async function payWithBalance(userId, orderRef) {
 
     await client.query('COMMIT');
 
-    // টিকেট ইস্যু ও ডেলিভারি ব্যাকগ্রাউন্ডে — QR জেনারেশন ও Cloudinary
+    // টিকেট ইস্যু ও ডেলিভারি ব্যাকগ্রাউন্ডে — QR জেনারেশন ও media store
     // আপলোড ধীর, চেকআউট রেসপন্স তার জন্য অপেক্ষা করবে না।
     queue.enqueue('ticket_issue', { orderId: order.id });
     return updated.rows[0];
@@ -305,23 +301,11 @@ async function issueTickets(orderId) {
   return created;
 }
 
-/**
- * QR তৈরি করে Cloudinary-তে তুলে CDN URL দেয়।
- * Cloudinary কনফিগার করা না থাকলে data-URL ফেরত যায় — টিকেট তখনো কাজ করে,
- * শুধু ছবিটা DB-তে ইনলাইন থাকে। ছবির জন্য পুরো ইস্যু আটকে থাকা অযৌক্তিক।
- */
+/** QR ছবি data-URL হিসেবে — টিকেটের কোড কোনো পাবলিক ফাইল বা ফাইলের নামে যায় না। */
 async function makeQrUrl(code) {
   const QRCode = require('qrcode');
   const verifyUrl = `${process.env.PUBLIC_APP_URL || ''}/tickets/verify/${code}`;
-  const dataUrl = await QRCode.toDataURL(verifyUrl, { margin: 1, width: 400 });
-
-  const mediaStore = require('./mediaStore');
-  try {
-    return (await mediaStore.uploadRemote(dataUrl, { folder: 'tickets', id: code })) || dataUrl;
-  } catch (e) {
-    console.error('[tickets] QR আপলোড ব্যর্থ:', e.message);
-    return dataUrl;
-  }
+  return QRCode.toDataURL(verifyUrl, { margin: 1, width: 400 });
 }
 
 // ==================== মেয়াদোত্তীর্ণ রিজার্ভেশন ====================

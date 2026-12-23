@@ -37,7 +37,7 @@ function createLimiter(name, options = {}) {
         require('../services/auditLog').logRateLimitExceeded({
           ip: req.ip,
           userId: getUserId(req),
-          path: req.originalUrl || req.path,
+          path: require('../utils/redactUrl').redactUrl(req.originalUrl || req.path),
           method: req.method,
           limiterName: name,
           userAgent: req.get('user-agent') || null

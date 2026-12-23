@@ -79,7 +79,7 @@ describe('Docker ডিপ্লয়মেন্ট কনফিগ স্ম�
     const fsMod = require('fs');
     const pathMod = require('path');
     const ROOT = pathMod.join(__dirname, '..', '..');
-    const override = fsMod.readFileSync(pathMod.join(ROOT, 'docker-compose.override.yml'), 'utf8');
+    const override = fsMod.readFileSync(pathMod.join(ROOT, 'docker-compose.dev.yml'), 'utf8');
     const envExample = fsMod.readFileSync(pathMod.join(ROOT, '.env.example'), 'utf8');
 
     test('বেস compose প্রোডাকশন বিল্ড টার্গেট ব্যবহার করে', () => {
@@ -128,7 +128,7 @@ describe('Docker ডিপ্লয়মেন্ট কনফিগ স্ম�
 describe('compose কনফিগ পার্সার-স্তরের যাচাই (Docker ডিমন ছাড়াই)', () => {
   const yaml = require('js-yaml');
   const baseDoc = yaml.load(compose, { schema: yaml.YAML11_SCHEMA });
-  const overrideDoc = yaml.load(fs.readFileSync(path.join(ROOT, 'docker-compose.override.yml'), 'utf8'));
+  const overrideDoc = yaml.load(fs.readFileSync(path.join(ROOT, 'docker-compose.dev.yml'), 'utf8'));
 
   test('তিনটে compose ফাইলই সিনট্যাক্টিক্যালি বৈধ YAML', () => {
     expect(baseDoc).toBeTruthy();

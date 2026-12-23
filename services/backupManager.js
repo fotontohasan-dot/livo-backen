@@ -19,6 +19,9 @@ const UPLOADS_DIR = path.join(__dirname, '..', 'public', 'uploads');
 
 // SKIP_TABLES: সেশন/ভারী-লগ টাইপ টেবিল বাদ (services/backup.js এর সাথে সামঞ্জস্যপূর্ণ)
 const SKIP_TABLES = ['session'];
+// SQL identifiers cannot be bound parameters; quote by doubling embedded
+// quotes, and (on restore) only accept columns that exist on the table.
+const quoteIdent = (name) => '"' + String(name).replace(/"/g, '""') + '"';
 // ক্রম গুরুত্বপূর্ণ — প্রতিটা টেবিল তার নির্ভরশীল (FK) টেবিলের পরে আসতে হবে, নাহলে INSERT
 // foreign-key violation-এ নিচের catch-এ সাইলেন্টলি স্কিপ হয়ে যায় এবং রিস্টোর "সফল" দেখায়।
 //   • 'roles' users-এর আগে যোগ করা হয়েছে: users.role_key → roles(key) FK। roles রিস্টোর না
@@ -150,7 +153,7 @@ async function dumpAllTables() {
     const t = row.table_name;
     if (SKIP_TABLES.includes(t)) continue;
     try {
-      const data = await pool.query(`SELECT * FROM "${t}"`);
+      const data = await pool.query(`SELECT * FROM ${quoteIdent(t)}`);
       dump[t] = data.rows;
     } catch (e) {
       console.error(`backup: table ${t} skip করা হলো —`, e.message);
@@ -209,7 +212,8 @@ async function createUploadsBackup({ source = 'manual', createdById, createdByUs
     const key = getEncryptionKey();
     let packed;
     if (!key) {
-      packed = Buffer.concat([Buffer.from([0x02]), tarball]); // flag 2 = tar.gz, এনক্রিপ্টেড নয়
+      if (process.env.NODE_ENV === 'production') throw new Error('BACKUP_ENCRYPTION_KEY required in production');
+      packed = Buffer.concat([Buffer.from([0x02]), tarball]);
     } else {
       const iv = crypto.randomBytes(12);
       const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
@@ -329,8 +333,12 @@ async function restoreDatabaseBackup(record) {
       rows = require('../utils/holderName').sanitizeImportedRows(rows).rows;
     }
     if (!rows || rows.length === 0) { results[table] = 0; continue; }
-    const columns = Object.keys(rows[0]);
-    const colList = columns.map(c => `"${c}"`).join(', ');
+    const knownCols = new Set((await pool.query(
+      'SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = $2',
+      ['public', table])).rows.map((r) => r.column_name));
+    const columns = Object.keys(rows[0]).filter((c) => knownCols.has(c));
+    if (!columns.length) { results[table] = 0; skipped[table] = rows.length; continue; }
+    const colList = columns.map(quoteIdent).join(', ');
     const conflictKey = TABLE_CONFLICT_KEY[table] || 'id';
     const deferred = (SELF_REFERENCING_COLUMNS[table] || []).filter(c => columns.includes(c));
     let inserted = 0;
@@ -342,7 +350,7 @@ async function restoreDatabaseBackup(record) {
       try {
         // বিদ্যমান ডেটা কখনো মোছা/ওভাররাইট হয় না — শুধু প্রাইমারি-কী conflict এ skip (নন-ডেস্ট্রাক্টিভ রিস্টোর)
         const r = await pool.query(
-          `INSERT INTO "${table}" (${colList}) VALUES (${placeholders}) ON CONFLICT ("${conflictKey}") DO NOTHING`,
+          `INSERT INTO ${quoteIdent(table)} (${colList}) VALUES (${placeholders}) ON CONFLICT (${quoteIdent(conflictKey)}) DO NOTHING`,
           values
         );
         inserted += r.rowCount;
@@ -362,7 +370,7 @@ async function restoreDatabaseBackup(record) {
       });
       try {
         const r = await pool.query(
-          `INSERT INTO "${table}" (${colList}) VALUES ${tuples.join(', ')} ON CONFLICT ("${conflictKey}") DO NOTHING`,
+          `INSERT INTO ${quoteIdent(table)} (${colList}) VALUES ${tuples.join(', ')} ON CONFLICT (${quoteIdent(conflictKey)}) DO NOTHING`,
           params
         );
         inserted += r.rowCount;
@@ -379,7 +387,7 @@ async function restoreDatabaseBackup(record) {
         if (row[col] === null || row[col] === undefined) continue;
         try {
           await pool.query(
-            `UPDATE "${table}" SET "${col}" = $1 WHERE "${conflictKey}" = $2 AND "${col}" IS NULL`,
+            `UPDATE ${quoteIdent(table)} SET ${quoteIdent(col)} = $1 WHERE ${quoteIdent(conflictKey)} = $2 AND ${quoteIdent(col)} IS NULL`,
             [row[col], row[conflictKey]]
           );
         } catch (e) {
@@ -525,7 +533,7 @@ function getBackupFilePath(record) {
   const filename = String(record && record.filename ? record.filename : '');
   const root = path.resolve(BACKUP_DIR);
   const resolved = path.resolve(root, filename);
-  if (resolved !== path.join(root, path.basename(resolved)) || !resolved.startsWith(root + path.sep)) {
+  if (!/^[A-Za-z0-9._-]+$/.test(filename) || resolved !== path.join(root, path.basename(resolved)) || !resolved.startsWith(root + path.sep)) {
     throw new Error('ব্যাকআপ ফাইলের নাম অবৈধ — ব্যাকআপ ডিরেক্টরির বাইরের পাথ গ্রহণ করা হয় না।');
   }
 
@@ -714,7 +722,7 @@ async function pruneOldScheduledBackups() {
   }
 }
 
-module.exports = {
+module.exports = { quoteIdent,
   createDatabaseBackup, createUploadsBackup, createConfigBackup,
   restoreBackup, listBackups, getBackupById, deleteBackup, getBackupFilePath,
   scheduleAutoBackup, stopAutoBackup, runScheduledBackups, runScheduledBackupsOnce, isEncryptionEnabled, BACKUP_DIR

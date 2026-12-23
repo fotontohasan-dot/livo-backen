@@ -1,20 +1,5 @@
 // tests/security/adminAuthorizationMatrix.test.js
-// ---------------------------------------------------------------------------
-// PHASE 4 — ADMIN PANEL AUTHORIZATION
-//
-// প্রতিটি privileged route-এর জন্য সরাসরি HTTP request পাঠিয়ে যাচাই:
-//
-//   Unauthenticated  → DENY
-//   Normal user      → DENY
-//   Wrong admin role → DENY (limited RBAC role)
-//   Authorized admin → ALLOW
-//
-// UI-তে link লুকানো থাকলেই secure ধরা হয়নি — প্রতিটি assertion সরাসরি
-// HTTP request দিয়ে করা হয়েছে।
-//
-// MEDIUM-4 fix লক করা হয়: system diagnostics / cache / sentry-status
-// route গুলো আগে শুধু isAdmin-এর পিছনে ছিল, কোনো permission check ছাড়া।
-// ---------------------------------------------------------------------------
+// প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
 
 const bcrypt = require('bcryptjs');
 const { pool } = require('../../db');
@@ -66,6 +51,7 @@ const PRIVILEGED_GET_ROUTES = [
   '/admin/cache',
   '/admin/sentry-status',
   '/admin/system-diagnostics',
+  '/admin/security-status',
   '/admin/api/system-diagnostics',
   '/payment/admin/payments',
   '/payment/admin/deposits',
@@ -110,7 +96,7 @@ describe('Admin authorization matrix (PHASE 4)', () => {
       limited = await makeSessionAgent('admin', key);
     });
 
-    test('limited admin system diagnostics দেখতে পারে না (MEDIUM-4)', async () => {
+    test('limited admin system diagnostics দেখতে পারে না', async () => {
       for (const route of ['/admin/diagnostics', '/admin/diagnostics/json', '/admin/cache', '/admin/sentry-status']) {
         const res = await limited.agent.get(route);
         expect(res.status).not.toBe(200);
@@ -159,8 +145,7 @@ describe('Admin authorization matrix (PHASE 4)', () => {
   describe('Authorized super admin → ALLOW (zero-regression)', () => {
     let superAdmin;
     beforeAll(async () => {
-      // role_key = NULL  admin  backward-compatible super_admin
-      superAdmin = await makeSessionAgent('admin', null);
+      superAdmin = await makeSessionAgent('admin', 'super_admin');
     });
 
     test('super admin system diagnostics দেখতে পারে', async () => {
@@ -194,7 +179,7 @@ describe('Admin authorization matrix (PHASE 4)', () => {
     });
 
     test('super_admin সব permission পায় (existing admin access অক্ষত)', async () => {
-      const admin = await makeSessionAgent('admin', null);
+      const admin = await makeSessionAgent('admin', 'super_admin');
       expect(await rbac.hasPermission(admin.userId, 'system_diagnostics_view')).toBe(true);
     });
   });

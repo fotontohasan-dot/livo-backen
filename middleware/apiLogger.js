@@ -33,7 +33,7 @@ function apiUsageLogger(req, res, next) {
     const payload = {
       apiKeyId: req.apiKey ? req.apiKey.id : null,
       userId: (req.session && req.session.user) ? req.session.user.id : (req.user ? req.user.id : null),
-      ip: req.ip || req.headers['x-forwarded-for'] || (req.connection && req.connection.remoteAddress) || null,
+      ip: req.ip || (req.connection && req.connection.remoteAddress) || null,
       // কোয়েরি-স্ট্রিং বাদ: টোকেন/কোড থাকতে পারে (gateway.js-এর লগিংয়ের মতোই)
       endpoint: String(req.originalUrl || req.url || '').split('?')[0].slice(0, 500),
       method: req.method || 'GET',

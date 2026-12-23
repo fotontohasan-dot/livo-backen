@@ -1,24 +1,17 @@
 // utils/publicUrl.js
 // অ্যাপের নিজের পাবলিক ঠিকানা — ক্লায়েন্টের পাঠানো Host হেডার থেকে নয়।
 //
-// আগে reset/verification লিংক এভাবে বানানো হতো:
+// reset/verification/রেফারেল লিংক ও পেমেন্ট কলব্যাক URL — সব এখান থেকে।
 //
-//     `${req.protocol}://${req.get('host')}/reset-password/${token}`
-//
-// `Host` হেডার সম্পূর্ণভাবে ক্লায়েন্ট-নিয়ন্ত্রিত। অ্যাটাকার ভিক্টিমের ইমেইলে
-// পাসওয়ার্ড রিসেট ট্রিগার করে `Host: attacker.example` পাঠালে ভিক্টিম পেত
-// `https://attacker.example/reset-password/<আসল টোকেন>` — লিংকে ক্লিক করলেই
-// বৈধ রিসেট টোকেন অ্যাটাকারের সার্ভারে চলে যেত। একই সমস্যা ইমেইল ভেরিফিকেশন,
-// রেফারেল ও পেমেন্ট কলব্যাক URL-এও ছিল।
-//
-// এখন ঠিকানা আসে কনফিগারেশন থেকে (`PUBLIC_APP_URL`, না থাকলে `BASE_URL`)।
+// ঠিকানা আসে কনফিগারেশন থেকে (`PUBLIC_APP_URL`, না থাকলে `BASE_URL`)।
 // প্রোডাকশনে কনফিগার না থাকলে অ্যাপ বুট হওয়ার সময়ই থেমে যায় — অনুমান করে
 // ভুল লিংক পাঠানোর চেয়ে স্পষ্ট ব্যর্থতা ভালো।
 
 const CONFIGURED = (process.env.PUBLIC_APP_URL || process.env.BASE_URL || '').trim();
 
+const { isProductionEnv } = require('./envMode');
 function isProduction() {
-  return process.env.NODE_ENV === 'production';
+  return isProductionEnv();
 }
 
 /** শেষের `/` ছেঁটে ফেলা, যাতে জোড়া লাগানোর সময় `//` না হয়। */
@@ -51,8 +44,8 @@ function getBaseUrl(req) {
 
   if (isProduction()) {
     throw new Error(
-      'PUBLIC_APP_URL সেট করা নেই। ইমেইলের লিংক Host হেডার থেকে বানানো হয় না ' +
-      '(Host header poisoning ঝুঁকি), তাই প্রোডাকশনে এটি বাধ্যতামূলক।'
+      'PUBLIC_APP_URL সেট করা নেই। ইমেইলের লিংক Host হেডার থেকে বানানো হয় না, ' +
+      'তাই প্রোডাকশনে এটি বাধ্যতামূলক।'
     );
   }
 

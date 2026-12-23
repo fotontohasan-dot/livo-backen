@@ -1,0 +1,13 @@
+<%- include('../partials/head') %>
+<style nonce="<%= cspNonce %>">.launch-box { max-width: 420px; margin: 12vh auto; padding: 24px; text-align: center; }</style>
+<main class="ui-card launch-box">
+  <h1 class="u-text-1 text-xl font-bold mb-4"><%= gameName %></h1>
+  <form method="POST" action="<%= action %>" id="launch-form"<% if (auto) { %> data-auto="1"<% } %>>
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <button type="submit" class="ui-btn ui-btn--primary ui-btn--block"><%= t.games_launch_play %></button>
+  </form>
+  <p class="mt-4"><a href="<%= backHref %>"><%= t.back %></a></p>
+</main>
+<script src="/js/views/game-launch.js"></script>
+</body>
+</html>

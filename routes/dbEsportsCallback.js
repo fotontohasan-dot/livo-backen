@@ -15,8 +15,12 @@
 const express = require('express');
 const esports = require('../services/dbGaming/esportsSeamless');
 const gameAlerts = require('../services/gameAlerts');
+const { providerConfigured } = require('../middleware/providerConfigured');
+const { readConfig, isConfigured } = require('../services/dbGaming/config');
+
 
 const router = express.Router();
+router.use(providerConfigured(() => { const c = readConfig('db-esports'); return isConfigured(c) && c.walletMode === 'single'; }));
 router.use(express.text({ type: () => true, limit: '1mb' }));
 
 const mask = (s) => (s && s.length > 4 ? `${s.slice(0, 2)}***${s.slice(-2)}` : s);

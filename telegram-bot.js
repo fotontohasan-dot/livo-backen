@@ -131,7 +131,7 @@ const FORBIDDEN_WRITE_FILES = new Set([
   'db.js',
   'Dockerfile',
   'docker-compose.yml',
-  'docker-compose.override.yml',
+  'docker-compose.dev.yml',
   'docker-compose.test.yml',
   'package.json',
   'package-lock.json'

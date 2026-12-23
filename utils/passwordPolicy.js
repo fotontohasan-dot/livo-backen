@@ -11,7 +11,8 @@
 
 // মালিকের সিদ্ধান্ত (2026-12): পুরো সাইটে শুধু একটাই নিয়ম — কমপক্ষে ৬ অক্ষর।
 // অক্ষর/সংখ্যা/চিহ্ন যা খুশি, সব এক রকম অক্ষরও চলবে। কমপ্লেক্সিটি ও কমন-পাসওয়ার্ড চেক তুলে দেওয়া হয়েছে।
-const MIN_LENGTH = 6;
+const MIN_LENGTH = 8;
+const ADMIN_MIN_LENGTH = 10;
 
 // ==================== bcrypt cost ====================
 // আগে সব জায়গায় ১০ ছিল। ১২ মানে হ্যাশ প্রতি প্রায় ৪ গুণ বেশি কাজ, অর্থাৎ
@@ -57,4 +58,9 @@ function validatePassword(password, { username = '', email = '', minLength = MIN
   return { valid: true };
 }
 
-module.exports = { validatePassword, MIN_LENGTH, BCRYPT_COST, COMMON_PASSWORDS };
+/** অ্যাডমিন বা যেকোনো স্টাফ-ভূমিকার (role_key) অ্যাকাউন্টে ১০, বাকি সবার ৮ */
+function minLengthFor(account) {
+  return account && (account.role === 'admin' || account.role_key) ? ADMIN_MIN_LENGTH : MIN_LENGTH;
+}
+
+module.exports = { validatePassword, minLengthFor, MIN_LENGTH, ADMIN_MIN_LENGTH, BCRYPT_COST, COMMON_PASSWORDS };

@@ -16,10 +16,6 @@
 // ⚠️ ফেইল-ওপেন: DB/টেবিল না থাকলে "সাসপেন্ড নেই" ধরা হয় (আগের আচরণ) — এই ফিচার নিজে সাইট বন্ধ করে না।
 // কোনো সিক্রেট এখানে সংরক্ষিত হয় না; detail integrationStatus.sanitizeError দিয়ে পরিষ্কার ও ২০০ অক্ষরে ছাঁটা।
 
-const MATCH_PROVIDER_INTEGRATION = {
-  'cricket-cricapi': 'sports:cricapi',
-  'football-rapidapi': 'sports:rapidapi'
-};
 
 const NEVER_SUSPEND = [/^payment:/, /^wallet:/];
 const SUSPENDABLE = [/^sports:/, /^casino:/, /^sms$/, /^email$/];
@@ -280,8 +276,9 @@ function createAutoSuspend({ store, now = Date.now, env = process.env, logger = 
   async function getSuspension(name) { return readState(name); }
 
   async function getMatchProviderSuspension(provider) {
-    const integ = MATCH_PROVIDER_INTEGRATION[String(provider || '')];
-    return integ ? readState(integ) : null;
+    const name = String(provider || '');
+    if (!/^[a-z0-9][a-z0-9_-]{0,60}$/i.test(name)) return null;
+    return (await readState(`sports:${name}`)) || null;
   }
 
   async function listStates() {
@@ -359,7 +356,7 @@ function instance() {
 const lazy = (fn) => (...args) => instance()[fn](...args);
 
 module.exports = {
-  MATCH_PROVIDER_INTEGRATION, isSuspendable, resolveConfig, evaluateTrip, pgStore, createAutoSuspend,
+  isSuspendable, resolveConfig, evaluateTrip, pgStore, createAutoSuspend,
   recordOutcome: lazy('recordOutcome'),
   isSuspended: lazy('isSuspended'),
   getSuspension: lazy('getSuspension'),

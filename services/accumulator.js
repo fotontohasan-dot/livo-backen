@@ -32,14 +32,15 @@ function boostFor(count) {
 // অ্যাকুমুলেটর বাজি স্থাপন
 // selections = [{ match_id, market_id, market_name, runner, odd }, ...]
 async function placeAccumulator(userId, stake, selections, lang = 'bn') {
-  stake = parseInt(stake);
-  if (isNaN(stake) || stake < MIN_STAKE) {
+  if (typeof stake === 'string' && /^\d+$/.test(stake.trim())) stake = Number(stake);
+  if (!Number.isSafeInteger(stake) || stake < MIN_STAKE) {
     return { success: false, message: t(lang, 'accumulator_min_stake').replace('{value}', MIN_STAKE) };
   }
   // সর্বোচ্চ স্টেক — routes/games.js ও routes//:id/bet একই max_bet সেটিং মানে,
   // কিন্তু অ্যাকুমুলেটরে কোনো ঊর্ধ্বসীমা ছিল না, তাই এই পথে সীমা পুরোপুরি এড়ানো যেত।
-  const maxBet = Number(await getSetting('max_bet'));
-  if (Number.isFinite(maxBet) && maxBet > 0 && stake > maxBet) {
+  const maxBetRaw = Number(await getSetting('max_bet'));
+  const maxBet = Number.isFinite(maxBetRaw) && maxBetRaw > 0 ? maxBetRaw : 50000;
+  if (stake > maxBet) {
     return { success: false, message: t(lang, 'bet_max_amount').replace('{value}', maxBet) };
   }
   if (!Array.isArray(selections) || selections.length < 2) {
@@ -50,8 +51,12 @@ async function placeAccumulator(userId, stake, selections, lang = 'bn') {
   }
 
   // ডুপ্লিকেট ম্যাচ চেক (একই ম্যাচে দুই সিলেকশন নয়)
-  const matchIds = selections.map(s => s.match_id);
-  if (new Set(matchIds).size !== matchIds.length) {
+  const matchIds = selections.map(s => Number(s && s.match_id));
+  const marketIds = selections.map(s => Number(s && s.market_id));
+  if (matchIds.some((n) => !Number.isSafeInteger(n) || n <= 0) ||
+      marketIds.some((n) => !Number.isSafeInteger(n) || n <= 0) ||
+      new Set(matchIds).size !== matchIds.length ||
+      new Set(marketIds).size !== marketIds.length) {
     return { success: false, message: t(lang, 'accumulator_duplicate_match') };
   }
 
@@ -65,7 +70,7 @@ async function placeAccumulator(userId, stake, selections, lang = 'bn') {
     for (const sel of selections) {
       const m = await client.query(`SELECT * FROM markets WHERE id = $1`, [sel.market_id]);
       const market = m.rows[0];
-      if (!market || market.status !== 'open') {
+      if (!market || market.status !== 'open' || Number(market.match_id) !== Number(sel.match_id)) {
         await client.query('ROLLBACK');
         return { success: false, message: t(lang, 'accumulator_market_closed') };
       }
@@ -97,8 +102,8 @@ async function placeAccumulator(userId, stake, selections, lang = 'bn') {
       }
       totalOdd *= odd;
       verified.push({
-        match_id: sel.match_id,
-        market_id: sel.market_id,
+        match_id: market.match_id,
+        market_id: market.id,
         market_name: market.name,
         runner: sel.runner || null,
         odd
@@ -108,6 +113,12 @@ async function placeAccumulator(userId, stake, selections, lang = 'bn') {
     const boost = boostFor(verified.length);
     totalOdd = parseFloat(totalOdd.toFixed(2));
     const potentialWin = Math.floor(stake * totalOdd * (1 + boost / 100));
+
+    const dayLimit = await require('./betLimits').dailyBetLimitHit(client, userId);
+    if (dayLimit !== null) {
+      await client.query('ROLLBACK');
+      return { success: false, code: 'DAILY_BET_LIMIT', message: t(lang, 'bet_daily_limit').replace('{value}', dayLimit) };
+    }
 
     // ব্যালেন্স কাটা
     const upd = await client.query(

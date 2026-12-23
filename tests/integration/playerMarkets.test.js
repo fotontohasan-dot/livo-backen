@@ -1,6 +1,7 @@
 // Player Performance markets (player_runs / player_h2h): tab, labels, Back+Lay, settle, void.
 const crypto = require('crypto');
 const { pool } = require('../../db');
+const { confirmAdmin2FA } = require('../helpers/admin2fa');
 const { buildMarketView, filterMarketView } = require('../../services/marketLayout');
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
 
@@ -61,7 +62,8 @@ describe('end to end', () => {
     const backer = await makeUser(1000);
     const layer = await makeUser(1000);
     const admin = await makeUser(0);
-    await pool.query("UPDATE users SET role='admin' WHERE id=$1", [admin.userId]);
+    await pool.query("UPDATE users SET role='admin', role_key = 'super_admin' WHERE id=$1", [admin.userId]);
+    await confirmAdmin2FA(admin.agent, admin.userId);
 
     expect((await post(backer, `/matches/${m.id}/bet`, { market_id: h2h, runner: 'kohli', side: 'back', stake: '100' })).body).toMatchObject({ success: true });
     expect((await post(layer, `/matches/${m.id}/bet`, { market_id: h2h, runner: 'kohli', side: 'lay', stake: '100' })).body).toMatchObject({ success: true });

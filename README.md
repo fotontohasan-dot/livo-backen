@@ -6,7 +6,7 @@
 > `views/`-এর EJS টেমপ্লেট থেকে রেন্ডার হয়। `src/`-এর Next.js অংশটা এখনো ডেভেলপমেন্ট/প্রিভিউ
 > পর্যায়ে; এটা কোনো প্রোডাকশন ট্র্যাফিক সার্ভ করে না, Docker ইমেজেও বিল্ড হয় না। সেজন্য
 > `next`, `react`, `react-dom`, `framer-motion`, `lucide-react` — এগুলো `devDependencies`-এ
-> রাখা হয়েছে, ফলে প্রোডাকশন ইমেজ (`npm ci --omit=dev`) অনেক ছোট থাকে ও কম attack surface পায়।
+> রাখা হয়েছে, ফলে প্রোডাকশন ইমেজ (`npm ci --omit=dev`) অনেক ছোট হয়।
 > `npm run build` শুধু Next অংশটার বিল্ড যাচাই করে (CI-তেও তাই), সার্ভার চালু করার জন্য দরকার নেই।
 
 > **প্রোডাকশন অপারেশন:** ডিপ্লয়, হেলথ ভেরিফিকেশন, ব্যাকআপ/রিস্টোর, রিস্টার্ট-রিকভারি ও
@@ -46,14 +46,6 @@ cp sports-api/.env.example sports-api/.env   # তারপর আসল key ব
 | `EMAIL_USER` | পাঠানোর ইমেইল অ্যাড্রেস |
 | `EMAIL_PASS` | ইমেইল অ্যাপ পাসওয়ার্ড (Gmail হলে সাধারণ পাসওয়ার্ড না, App Password ব্যবহার করো) |
 
-### Cloudinary (ছবি আপলোড)
-
-| Variable | কী জন্য |
-|---|---|
-| `CLOUDINARY_CLOUD_NAME` | Cloudinary অ্যাকাউন্ট নাম |
-| `CLOUDINARY_API_KEY` | Cloudinary API key |
-| `CLOUDINARY_API_SECRET` | Cloudinary API secret |
-
 ### Push Notification (Web Push)
 
 | Variable | কী জন্য |
@@ -61,15 +53,6 @@ cp sports-api/.env.example sports-api/.env   # তারপর আসল key ব
 | `VAPID_PUBLIC_KEY` | `web-push generate-vapid-keys` দিয়ে বানাও |
 | `VAPID_PRIVATE_KEY` | উপরের কমান্ডের সাথেই পাবে |
 | `VAPID_SUBJECT` | `mailto:you@example.com` ফরম্যাটে |
-
-### Sports Data API
-
-| Variable | কী জন্য |
-|---|---|
-| `API_FOOTBALL_KEY` / `FOOTBALL_API_KEY` | ফুটবল ম্যাচ ডেটার জন্য |
-| `CRICKET_API_KEY` | ক্রিকেট ম্যাচ ডেটার জন্য |
-| `RAPIDAPI_KEY` | RapidAPI-নির্ভর sports endpoint-এর জন্য |
-| `POLL_INTERVAL_FOOTBALL` / `POLL_INTERVAL_CRICKET` | কত মিলিসেকেন্ড পরপর নতুন ডেটা পোল হবে |
 
 ### Telegram Bot (AI assistant, GitHub-এ write access সহ)
 
@@ -90,51 +73,8 @@ cp sports-api/.env.example sports-api/.env   # তারপর আসল key ব
 
 | Variable | কী জন্য |
 |---|---|
-| `ADMIN_RESET_TOKEN` | ব্রেক-গ্লাস অ্যাডমিন রিকভারি রুট (`/internal/reset-admin`) সক্রিয় করে। সেট না থাকলে রুটটা রেজিস্টারই হয় না। প্রোডাকশনে অন্তত ৩২ ক্যারেক্টার — ছোট হলে fail-closed। |
-| `NEW_ADMIN_EMAIL` | রিকভারিতে যে অ্যাকাউন্টটা admin হবে। ইমেইলটা আগে থেকে থাকলে সেটাকেই promote করা হয়, না থাকলে নতুন অ্যাকাউন্ট তৈরি হয়। |
-| `NEW_ADMIN_PASSWORD` | ঐ অ্যাকাউন্টের পাসওয়ার্ড (bcrypt হ্যাশ করে রাখা হয়)। **কোডে কখনো হার্ডকোড কোরো না** — env var-এ দাও, রিকভারির পরেই মুছে ফেলো। |
 | `FRONTEND_URL` | CORS/লিংক জেনারেশনে ব্যবহৃত |
 | `NODE_ENV` | `production` সেট করলে cookie-তে `secure: true` চালু হয় |
-
-## প্রথম অ্যাডমিন অ্যাকাউন্ট / অ্যাডমিন রিকভারি
-
-আলাদা কোনো সেটআপ রুট বা আলাদা অথেন্টিকেশন সিস্টেম নেই — অ্যাডমিন তৈরি ও
-পাসওয়ার্ড রিকভারি দুটোই `/internal/reset-admin` দিয়ে হয় (কোড: `app.js`)।
-
-> আগের README-তে এখানে `SETUP_KEY` নামে একটা ভ্যারিয়েবল লেখা ছিল। কোডে ওই
-> নামে কিছু কখনোই ছিল না — ডকুমেন্টেশনটা ভুল ছিল, নিচেরটাই আসল ফ্লো।
-
-**ধাপ ১ — env var সেট করো** (হোস্টের ড্যাশবোর্ডে বা `.env`-এ; কোনো মান কোডে
-বা কমিটে যাবে না):
-
-```bash
-ADMIN_RESET_TOKEN=$(openssl rand -hex 24)   # >= 32 ক্যারেক্টার
-NEW_ADMIN_EMAIL=you@example.com
-NEW_ADMIN_PASSWORD=$(openssl rand -base64 18)
-```
-
-**ধাপ ২ — সার্ভার রিস্টার্ট করো।** `ADMIN_RESET_TOKEN` না থাকলে রুটটা
-রেজিস্টার হয় না, তাই রিস্টার্ট ছাড়া কাজ করবে না।
-
-**ধাপ ৩ — রিকভারি চালাও।** `https://<host>/internal/reset-admin`-এ গিয়ে
-টোকেন বসাও ও নিশ্চিতকরণ চেকবক্স টিক করো। GET কিছুই বদলায় না, শুধু POST-এ
-পরিবর্তন হয়। ব্রাউজার না থাকলে:
-
-```bash
-curl -X POST https://<host>/internal/reset-admin \
-  -d "token=$ADMIN_RESET_TOKEN&confirm=yes"
-```
-
-**ধাপ ৪ — `/admin/login`-এ লগইন করো**, তারপর **তিনটা env var-ই মুছে ফেলে
-আবার রিস্টার্ট করো**। তাহলে রুটটা আবার নিষ্ক্রিয় হয়ে যাবে।
-
-আচরণ ও সুরক্ষা:
-
-- বিদ্যমান কোনো অ্যাডমিনকে ডিমোট করা হয় না — লকআউটের ঝুঁকি নেই।
-- ভুল টোকেনে `404` (রুটের অস্তিত্বই ফাঁস হয় না), নিশ্চিতকরণ ছাড়া `400`।
-- ঘণ্টায় ৫টা চেষ্টার রেট লিমিট; সফল ও ব্যর্থ দুটোই `audit_logs`-এ
-  (`ADMIN_RECOVERY_EXECUTED` / `ADMIN_RECOVERY_DENIED`) IP-সহ জমা হয়।
-- টোকেন `timingSafeEqual` দিয়ে মেলানো হয়, আর query string-এ নেওয়া হয় না।
 
 ## চালানো
 
@@ -200,7 +140,7 @@ docker compose -f docker-compose.yml up -d --build
 
 > ⚠️ **প্রোডাকশনে `-f docker-compose.yml` লেখাটা বাধ্যতামূলক।**
 >
-> এই রিপোতে `docker-compose.override.yml` ফাইলটা কমিট করা আছে (লোকাল ডেভেলপমেন্টের
+> এই রিপোতে `docker-compose.dev.yml` ফাইলটা কমিট করা আছে (লোকাল ডেভেলপমেন্টের
 > সুবিধার জন্য), আর Docker Compose কনভেনশন অনুযায়ী **override ফাইলটা `docker compose`
 > কমান্ডে নিজে থেকেই যুক্ত হয়ে যায়**। অর্থাৎ শুধু `docker compose up -d --build` লিখলে
 > যা হবে:
@@ -272,7 +212,7 @@ tests/
   admin.test.js, api.test.js, auth.test.js, health.test.js, payment.test.js, security.test.js
   unit/             # DB ছাড়া pure/mocked ইউনিট টেস্ট (validate.js, apiKeyAuth.js)
   integration/
-    backup.test.js   — Backup & Restore System পূর্ণাঙ্গ audit (দেখুন docs/archive/AUDIT_REPORT.md)
+    backup.test.js   — Backup & Restore System পরীক্ষা
     profile.test.js  — প্রোফাইল রুট (balance, security, change-password)
 ```
 

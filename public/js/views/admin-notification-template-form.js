@@ -8,6 +8,7 @@
 
   (function() {
         // লেখা ইউজারের ভাষায় — লেআউটের #admin-js-i18n (AdminUI.t)
+        const escHtml = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
         const T = (k, v) => (window.AdminUI ? window.AdminUI.t(k, v) : k);
         const tmplId = cfg.templateId;
         const previewBtn = document.getElementById('previewBtn');
@@ -22,7 +23,7 @@
             const data = await res.json();
             if (!data.success) throw new Error(data.error || T('ajs_preview_failed'));
             previewSubject.textContent = data.subject || '';
-            previewBody.innerHTML = data.body || '';
+            previewBody.textContent = data.body || '';
             previewPanel.classList.remove('hidden');
           } catch (e) {
             if (window.AdminUI) window.AdminUI.toast(T('ajs_preview_failed') + ': ' + e.message, 'error');
@@ -42,9 +43,9 @@
             const res = await fetch('/admin/notification-templates/' + tmplId + '/test-send', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ target }) });
             const data = await res.json();
             if (!data.success) throw new Error(data.error || T('ajs_test_send_failed'));
-            testResult.innerHTML = '<span class="u-success font-medium">✅ ' + (data.message || T('ajs_sent')) + (data.simulated ? ' <span class=\'u-warning\'>(' + T('ajs_simulated') + ')</span>' : '') + '</span>';
+            testResult.innerHTML = '<span class="u-success font-medium">✅ ' + escHtml(data.message || T('ajs_sent')) + (data.simulated ? ' <span class=\'u-warning\'>(' + T('ajs_simulated') + ')</span>' : '') + '</span>';
           } catch (e) {
-            testResult.innerHTML = '<span class="u-danger">❌ ' + e.message + '</span>';
+            testResult.innerHTML = '<span class="u-danger">❌ ' + escHtml(e.message) + '</span>';
           } finally {
             testSendBtn.disabled = false;
           }

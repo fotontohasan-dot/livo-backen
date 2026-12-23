@@ -1,5 +1,5 @@
 // tests/regression/adminListFiltersBd.test.js
-// routes/admin.js তালিকা-ফিল্টার ও "আজ"-কার্ড (docs/admin-report-dates-bd-5.md-এর S15–S21) এখন Asia/Dhaka ব্যবসায়িক দিনে:
+// routes/admin.js তালিকা-ফিল্টার ও "আজ"-কার্ড (রিপোর্টের তারিখ-সীমা: S15–S21) এখন Asia/Dhaka ব্যবসায়িক দিনে:
 //   S15 /deposits/legacy-disabled   S16 /withdrawals/legacy-disabled   (from/to রেঞ্জ ফিল্টার)
 //   S17 /bot-logs   S21 /fraud-logs                                    (from/to; আগে `<= to::date + 1 day` — মধ্যরাতের ঠিক সারিও ঢুকত)
 //   S18 /bets (আজ স্টেক ও P&L)   S19 /api/bets-live   S20 /bot-monitoring (আজকের bot_activity_logs)

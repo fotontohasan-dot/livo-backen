@@ -42,6 +42,7 @@ function deny(res, status, code) {
 router.post('/:provider', limiter, rawJson, async (req, res) => {
   const provider = String(req.params.provider || '').toLowerCase();
   if (!walletCallback.WALLETS.includes(provider)) return deny(res, 404, 'UNKNOWN_PROVIDER');
+  if (walletCallback.closedReason(provider)) return res.status(404).end();
 
   if (!Buffer.isBuffer(req.body)) {
     console.error('[walletCallback] raw body পাওয়া যায়নি — app.js-এ মাউন্টের ক্রম দেখুন');
@@ -85,8 +86,8 @@ router.post('/:provider', limiter, rawJson, async (req, res) => {
         action: 'PAYMENT_AUTO_APPROVED', category: 'financial', riskLevel: 'high',
         details: { requestId: result.requestId, userId: result.userId, amount: result.amount, wallet: provider, trxId: parsed.data.trxId }
       }).catch((e) => console.error('audit log error:', e.message));
-    } else if (result.outcome === 'amount_mismatch') {
-      console.warn(`[walletCallback] ${provider}: পরিমাণ মেলেনি request=${result.requestId} — অ্যাডমিন পর্যালোচনা দরকার`);
+    } else if (['amount_mismatch', 'payer_mismatch', 'missing_fields'].includes(result.outcome)) {
+      console.warn(`[walletCallback] ${provider}: ${result.outcome} request=${result.requestId} — অ্যাডমিন পর্যালোচনা দরকার`);
     }
 
     return res.status(200).json({ success: true, outcome: result.outcome });

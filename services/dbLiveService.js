@@ -105,9 +105,10 @@ async function sweep(user) {
   if (walletMode() === 'single') return { walletMode: 'single', swept: 0 };
   const account = await wallet.getAccount(userId(user));
   if (!account || !account.provider_created) return { swept: 0 };
+  if (await require('./gameBalanceReturn').hasOpenBet('db-live', userId(user))) throw userError('You have an open bet at the table. The balance can be returned after it settles.', 409, 'OPEN_BETS');
   const out = await wallet.exitAndWithdrawAll(userId(user));
   if (out.nothingToWithdraw) return { swept: 0 };
-  return { swept: Number(out.transfer.amount), transfer: wallet.publicTransfer(out.transfer) };
+  return { swept: out.transfer.status === 'success' ? Number(out.transfer.amount) : 0, transfer: wallet.publicTransfer(out.transfer) };
 }
 
 // ==================== admin health ====================

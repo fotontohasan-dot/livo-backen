@@ -58,6 +58,8 @@ async function anonymizeUser(userId) {
             phone      = NULL,
             password   = $2,
             is_banned  = true,
+            role       = 'user',
+            role_key   = NULL,
             deleted_at = COALESCE(deleted_at, NOW())
       WHERE id = $1
       RETURNING id, username, deleted_at`,

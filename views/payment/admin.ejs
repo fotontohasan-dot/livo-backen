@@ -65,7 +65,7 @@
   <article class="ui-card apay-card<%= isPending ? ' is-pending' : '' %>" data-pr-id="<%= r.id %>" data-status="<%= r.status %>" data-amount="<%= Number(r.amount) || 0 %>" data-user="<%= r.username %>" data-search="<%= (r.username + ' ' + (r.transaction_id || '') + ' ' + (r.account_number || '') + ' ' + m).toLowerCase() %>"<% if (!isPending) { %> hidden<% } %>>
     <header class="apay-card__head">
       <% if (isPending && (can('payments_approve') || can('payments_reject'))) { %><label class="apay-card__check"><input type="checkbox" data-apay-select="<%= r.id %>" aria-label="<%= t('apay_select').replace('{user}', r.username) %>"></label><% } %>
-      <span class="ui-avatar" aria-hidden="true"><% if (r.avatar && /^\/|^https:\/\/res\.cloudinary\.com\//.test(r.avatar)) { %><img src="<%= r.avatar %>" alt="" loading="lazy"><% } else { %><%= ui.initials(r.username) %><% } %></span>
+      <span class="ui-avatar" aria-hidden="true"><% if (r.avatar && /^\/(?!\/)/.test(r.avatar)) { %><img src="<%= r.avatar %>" alt="" loading="lazy"><% } else { %><%= ui.initials(r.username) %><% } %></span>
       <div class="u-grow">
         <a class="apay-card__user" href="/admin/users/<%= r.user_id %>"><%= r.username %></a>
         <div class="u-small u-text-2"><time datetime="<%= ui.isoTime(r.created_at) %>" data-reltime><%= ui.relTime(r.created_at, t) %></time> · #<%= r.id %></div>
@@ -73,6 +73,7 @@
       <%- include('../admin/partials/ui/badge', { badgeStatus: r.status, badgeLabel: null, badgeTone: null, badgeSize: 'sm', badgeIcon: null }) %>
     </header>
     <div class="apay-card__amount"><%- ui.moneyHtml(r.amount, dir, 'ui-money--lg') %></div>
+    <% if (Number(r.fee_amount) > 0) { %><div class="u-small u-text-2"><%= t('apay_fee_line').replace('{fee}', Number(r.fee_amount)).replace('{net}', (Number(r.amount) - Number(r.fee_amount)).toFixed(2)) %></div><% } %>
     <dl class="apay-card__meta">
       <div><dt><%= t('apay_method') %></dt><dd class="u-row"><% if (LOGO[m]) { %><img class="apay-logo" src="<%= LOGO[m] %>" alt="" width="20" height="20"><% } else { %><i class="fas fa-building-columns u-text-2" aria-hidden="true"></i><% } %><span><%= NAME[m] || r.method || '—' %></span></dd></div>
       <div><dt>TrxID</dt><dd><%- include('../admin/partials/ui/trx', { trxValue: r.transaction_id || null }) %></dd></div>

@@ -16,6 +16,7 @@
 
 const { integrationFetch } = require('../utils/integrationHttp');
 const crypto = require('crypto');
+const secretBox = require('../utils/secretBox');
 
 const CATEGORIES = ['deposit', 'withdraw', 'support', 'security', 'system', 'games'];
 
@@ -68,23 +69,9 @@ function encryptSecret(plain) {
   return ['v1', iv.toString('base64'), cipher.getAuthTag().toString('base64'), enc.toString('base64')].join(':');
 }
 
-/** encryptSecret()-এর বিপরীত। কী বদলে গেলে/ডেটা করাপ্ট হলে null (throw করে না)। */
+/** encryptSecret()-এর বিপরীত (একই ফরম্যাট, সেট থাকা সব কী চেষ্টা হয়)। না খুললে null (throw করে না)। */
 function decryptSecret(packed) {
-  if (!packed || typeof packed !== 'string') return null;
-  const key = getEncryptionKey();
-  if (!key) return null;
-  const parts = packed.split(':');
-  if (parts.length !== 4 || parts[0] !== 'v1') return null;
-  try {
-    const iv = Buffer.from(parts[1], 'base64');
-    const authTag = Buffer.from(parts[2], 'base64');
-    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
-    decipher.setAuthTag(authTag);
-    return Buffer.concat([decipher.update(Buffer.from(parts[3], 'base64')), decipher.final()]).toString('utf8');
-  } catch (e) {
-    console.error('telegramConfig: token ডিক্রিপ্ট করা যায়নি (কী পরিবর্তিত হয়েছে?)');
-    return null;
-  }
+  return secretBox.isEncrypted(packed) ? secretBox.decrypt(packed) : null;
 }
 
 // ==================== Pure helpers (UI + ভ্যালিডেশন) ====================

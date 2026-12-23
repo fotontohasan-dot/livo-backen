@@ -2,20 +2,7 @@
 // (services/securityShield.js, নিজস্ব টেস্ট আছে) এগুলো আগেই আটকাত, তাই এখানে বন্ধ।
 process.env.FIREWALL_URL_SCAN = 'false';
 // tests/integration/adminDepositMethodCoverage.test.js
-// ---------------------------------------------------------------------------
-// PHASE 3 — অ্যাডমিন ডিপোজিট কিউ: মেথড কভারেজ।
-//
-// AUDIT FINDING (এখানে ঠিক করা হয়েছে): routes/payment.js-এর ডিপোজিট ফর্ম
-// VALID_METHODS = ['bkash','nagad','rocket','upay','bank','crypto'] গ্রহণ করে,
-// কিন্তু GET /payment/admin/deposits-এ তিন জায়গাতেই আলাদা করে
-// ['bkash','nagad','rocket'] হার্ডকোড করা ছিল — ট্যাব ফিল্টার, টোটাল কোয়েরি ও
-// error fallback। ফলে upay/bank/crypto দিয়ে করা ডিপোজিট এই পেজে কোথাও দেখা
-// যেত না: ?method=upay দিলেও চুপচাপ bkash-এ ফিরে যেত, আর মেথড-ভিত্তিক আয়ের
-// হিসাব নীরবে অসম্পূর্ণ থাকত। HTTP 200 আসায় ধরা পড়ত না।
-//
-// এই suite নিশ্চিত করে ট্যাব তালিকা VALID_METHODS-এর সাথে সিঙ্কে থাকে — ভবিষ্যতে
-// নতুন মেথড যোগ করে ভিউ আপডেট করতে ভুলে গেলে এখানেই ফেল করবে।
-// ---------------------------------------------------------------------------
+// প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
 
 const { pool } = require('../../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
@@ -37,7 +24,7 @@ async function makeAdminAgent() {
     confirmPassword: 'SecurePass123', _csrf: token
   });
   const res = await pool.query(
-    'UPDATE users SET role = $1 WHERE username = $2 RETURNING id', ['admin', username]
+    "UPDATE users SET role = $1, role_key = 'super_admin' WHERE username = $2 RETURNING id", ['admin', username]
   );
   return { agent, userId: res.rows[0].id };
 }

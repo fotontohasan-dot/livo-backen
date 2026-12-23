@@ -7,7 +7,7 @@
 
       <% if (error) { %><div class="pop-msg-err"><%= error %></div><% } %>
       <% if (saved) { %><div class="pop-msg-ok"><%= t('admin_msg_saved') %></div><% } %>
-      <% if (!cloudinaryReady) { %><div class="pop-msg-warn"><%= t('admin_popup_cloudinary_warn') %></div><% } %>
+      <div class="pop-msg-warn"><%= t('admin_popup_media_warn') %></div>
 
       <div class="pop-split">
         <div>
@@ -86,13 +86,8 @@
           <div class="pop-box">
             <h3><i class="fas fa-plus"></i> <%= t('admin_popup_add_heading') %></h3>
             <form method="POST" action="/admin/popups/slides/create" data-popup-slide-form>
-              <div class="pop-upload-row">
-                <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-popup-file>
-                <button type="button" class="pop-btn pop-btn-sec pop-btn-sm" data-popup-upload><%= t('admin_popup_upload') %></button>
-                <span class="pop-upload-status" data-popup-status></span>
-              </div>
-              <label class="pop-label"><%= t('admin_popup_or_url') %></label>
-              <input type="text" name="image_url" required data-popup-image-url placeholder="https://res.cloudinary.com/... <%= t('admin_popup_or_path') %> /images/popups/..." class="ui-input pop-mb">
+              <label class="pop-label"><%= t('admin_popup_image') %></label>
+              <input type="text" name="image_url" required data-popup-image-url class="ui-input pop-mb">
               <div class="pop-grid">
                 <div><label class="pop-label"><%= t('admin_popup_title_bn') %></label><input class="ui-input" type="text" name="title_bn" maxlength="200"></div>
                 <div><label class="pop-label"><%= t('admin_popup_title_en') %></label><input class="ui-input" type="text" name="title_en" maxlength="200"></div>
@@ -127,11 +122,6 @@
                   <details class="pop-edit">
                     <summary><%= t('admin_popup_edit') %></summary>
                     <form method="POST" action="/admin/popups/slides/<%= s.id %>/update" data-popup-slide-form>
-                      <div class="pop-upload-row">
-                        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-popup-file>
-                        <button type="button" class="pop-btn pop-btn-sec pop-btn-sm" data-popup-upload><%= t('admin_popup_upload') %></button>
-                        <span class="pop-upload-status" data-popup-status></span>
-                      </div>
                       <label class="pop-label"><%= t('admin_popup_image') %></label>
                       <input class="ui-input" type="text" name="image_url" required data-popup-image-url value="<%= s.image_url %>">
                       <div class="pop-grid">
@@ -170,6 +160,6 @@
 
     
   
-  <script type="application/json" id="admin-popupsConfig"><%- jsonScriptSafe({ ratios: ratios, uploadingLabel: t('admin_popup_uploading'), uploadedLabel: t('admin_popup_uploaded'), pickFileLabel: t('admin_popup_err_no_file') }) %></script>
+  <script type="application/json" id="admin-popupsConfig"><%- jsonScriptSafe({ ratios: ratios }) %></script>
   <script src="/js/views/admin-popups.js"></script>
 <%- include('./partials/admin-layout', { part: 'close' }) %>

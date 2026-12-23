@@ -2,6 +2,7 @@
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA, extractCsrfToken } = require('../helpers/app');
 const { pool } = require('../../db');
 const rbac = require('../../services/rbac');
+const { confirmAdmin2FA } = require('../helpers/admin2fa');
 const { makeUser, link, makeDeposit, coins, reward, cleanup, uniq } = require('../helpers/referralDeposit');
 const { runEngine } = require('../helpers/referralDeposit');
 
@@ -13,12 +14,13 @@ async function makeAdmin(perms) {
   await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
     .send({ username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
   const row = (await pool.query('SELECT id FROM users WHERE username=$1', [username])).rows[0];
-  await pool.query("UPDATE users SET role='admin' WHERE id=$1", [row.id]);
+  await pool.query("UPDATE users SET role='admin', role_key = 'super_admin' WHERE id=$1", [row.id]);
   if (perms) {
     const role = await rbac.createRole({ name: `R-${uniq()}`, permissions: perms });
     await rbac.assignUserRole(row.id, role.key);
   }
   created.push(row.id);
+  await confirmAdmin2FA(agent, row.id);
   await agent.get('/lang/en');
   return { agent, userId: row.id };
 }

@@ -48,8 +48,8 @@ const ok = async (svc, name, n, tick) => { for (let i = 0; i < n; i++) { await s
 describe('সাসপেন্ডযোগ্যতা', () => {
   test('payment:* ও wallet:* কখনো নয়; sports/casino/sms/email হ্যাঁ', () => {
     for (const n of ['payment:sslcommerz', 'wallet:bkash', 'wallet:nagad', 'payment:anything']) expect(isSuspendable(n)).toBe(false);
-    for (const n of ['sports:cricapi', 'sports:rapidapi', 'casino:db-games', 'sms', 'email']) expect(isSuspendable(n)).toBe(true);
-    expect(isSuspendable('cloudinary')).toBe(false);
+    for (const n of ['sports:cricket-feed', 'sports:football-feed', 'casino:db-games', 'sms', 'email']) expect(isSuspendable(n)).toBe(true);
+    expect(isSuspendable('media')).toBe(false);
     expect(isSuspendable('telegram')).toBe(false);
   });
 });
@@ -57,45 +57,45 @@ describe('সাসপেন্ডযোগ্যতা', () => {
 describe('সাসপেন্ড শর্ত', () => {
   test('একটা ব্যর্থতায় বন্ধ হয় না; ৪টায়ও নয়; টানা ৫-এ হয়', async () => {
     const { svc, tick } = setup();
-    await fail(svc, 'sports:cricapi', 1, tick);
-    expect(await svc.isSuspended('sports:cricapi')).toBe(false);
-    await fail(svc, 'sports:cricapi', 3, tick);
-    expect(await svc.isSuspended('sports:cricapi')).toBe(false);
-    await fail(svc, 'sports:cricapi', 1, tick);
-    expect(await svc.isSuspended('sports:cricapi')).toBe(true);
+    await fail(svc, 'sports:cricket-feed', 1, tick);
+    expect(await svc.isSuspended('sports:cricket-feed')).toBe(false);
+    await fail(svc, 'sports:cricket-feed', 3, tick);
+    expect(await svc.isSuspended('sports:cricket-feed')).toBe(false);
+    await fail(svc, 'sports:cricket-feed', 1, tick);
+    expect(await svc.isSuspended('sports:cricket-feed')).toBe(true);
   });
   test('মাঝে একটা সফল কল টানা-ব্যর্থতা শূন্য করে', async () => {
     const { svc, tick } = setup();
-    await fail(svc, 'sports:cricapi', 4, tick);
-    await ok(svc, 'sports:cricapi', 1, tick);
-    await fail(svc, 'sports:cricapi', 4, tick);
-    expect(await svc.isSuspended('sports:cricapi')).toBe(false);
+    await fail(svc, 'sports:cricket-feed', 4, tick);
+    await ok(svc, 'sports:cricket-feed', 1, tick);
+    await fail(svc, 'sports:cricket-feed', 4, tick);
+    expect(await svc.isSuspended('sports:cricket-feed')).toBe(false);
   });
   test('উইন্ডোতে ≥৫০% ব্যর্থতা (ন্যূনতম ১০ কল) → সাসপেন্ড', async () => {
     const { svc, tick } = setup();
-    for (let i = 0; i < 5; i++) { await ok(svc, 'sports:rapidapi', 1, tick); await fail(svc, 'sports:rapidapi', 1, tick); }
-    expect(await svc.isSuspended('sports:rapidapi')).toBe(true);
+    for (let i = 0; i < 5; i++) { await ok(svc, 'sports:football-feed', 1, tick); await fail(svc, 'sports:football-feed', 1, tick); }
+    expect(await svc.isSuspended('sports:football-feed')).toBe(true);
   });
   test('অনেক আগের (>১০ মিনিট) ব্যর্থতার সাথে ১টা নতুন ব্যর্থতা জুড়ে "টানা ৫" হয় না', async () => {
     const { svc, tick } = setup();
-    await fail(svc, 'sports:cricapi', 4, tick);
+    await fail(svc, 'sports:cricket-feed', 4, tick);
     tick(11 * 60 * 1000);
-    await fail(svc, 'sports:cricapi', 1, tick);
-    expect(await svc.isSuspended('sports:cricapi')).toBe(false);
+    await fail(svc, 'sports:cricket-feed', 1, tick);
+    expect(await svc.isSuspended('sports:cricket-feed')).toBe(false);
   });
   test('উইন্ডোর বাইরের পুরনো ব্যর্থতা error-rate-এ গোনা হয় না', async () => {
     // ৪টা ব্যর্থ + ৮টা সফল (মোট ১২ কল, হার <৫০%), উইন্ডো পেরিয়ে ১টা ব্যর্থ → সাসপেন্ড নয়
     const ctx = setup();
-    for (let i = 0; i < 4; i++) { await ok(ctx.svc, 'sports:cricapi', 1, ctx.tick); await ctx.svc.recordOutcome('sports:cricapi', false); ctx.tick(10); await ok(ctx.svc, 'sports:cricapi', 1, ctx.tick); }
+    for (let i = 0; i < 4; i++) { await ok(ctx.svc, 'sports:cricket-feed', 1, ctx.tick); await ctx.svc.recordOutcome('sports:cricket-feed', false); ctx.tick(10); await ok(ctx.svc, 'sports:cricket-feed', 1, ctx.tick); }
     ctx.tick(61000);
-    await ctx.svc.recordOutcome('sports:cricapi', false);
-    expect(await ctx.svc.isSuspended('sports:cricapi')).toBe(false);
+    await ctx.svc.recordOutcome('sports:cricket-feed', false);
+    expect(await ctx.svc.isSuspended('sports:cricket-feed')).toBe(false);
   });
   test('রেট-লিমিট (429) বারবার → সাসপেন্ড, reason rate_limited', async () => {
     const { svc, tick, store } = setup();
-    for (let i = 0; i < 3; i++) { await svc.recordOutcome('sports:cricapi', false, { rateLimited: true }); tick(10); }
-    expect(await svc.isSuspended('sports:cricapi')).toBe(true);
-    expect(store.rows.get('sports:cricapi').reason).toMatch(/rate_limited|consecutive_failures/);
+    for (let i = 0; i < 3; i++) { await svc.recordOutcome('sports:cricket-feed', false, { rateLimited: true }); tick(10); }
+    expect(await svc.isSuspended('sports:cricket-feed')).toBe(true);
+    expect(store.rows.get('sports:cricket-feed').reason).toMatch(/rate_limited|consecutive_failures/);
   });
   test('সীমা env থেকে বদলানো যায়', async () => {
     const { svc, tick } = setup({ AUTO_SUSPEND_CONSECUTIVE_FAILURES: '2' });
@@ -111,9 +111,9 @@ describe('সাসপেন্ড শর্ত', () => {
   });
   test('AUTO_SUSPEND_ENABLED=false হলে auto সাসপেন্ড হয় না', async () => {
     const { svc, tick } = setup({ AUTO_SUSPEND_ENABLED: 'false' });
-    await fail(svc, 'sports:cricapi', 10, tick);
-    await svc.onBreakerChange({ name: 'sports:cricapi', to: 'open' });
-    expect(await svc.isSuspended('sports:cricapi')).toBe(false);
+    await fail(svc, 'sports:cricket-feed', 10, tick);
+    await svc.onBreakerChange({ name: 'sports:cricket-feed', to: 'open' });
+    expect(await svc.isSuspended('sports:cricket-feed')).toBe(false);
   });
   test('payment:*/wallet:* ব্যর্থতা যতই হোক সাসপেন্ড হয় না, breaker OPEN-এও না', async () => {
     const { svc, tick, store } = setup();
@@ -132,60 +132,60 @@ describe('সাসপেন্ড শর্ত', () => {
     expect(await svc.isSuspended('casino:alpha')).toBe(true);
     expect(await svc.isSuspended('casino:beta')).toBe(false);
     expect([...(await svc.suspendedCasinoProviders())]).toEqual(['alpha']);
-    expect(await svc.isSuspended('sports:cricapi')).toBe(false);
+    expect(await svc.isSuspended('sports:cricket-feed')).toBe(false);
   });
 });
 
 describe('নিজে চালু হওয়া ও flapping', () => {
   async function suspended() {
     const ctx = setup();
-    await fail(ctx.svc, 'sports:cricapi', 5, ctx.tick);
-    expect(await ctx.svc.isSuspended('sports:cricapi')).toBe(true);
+    await fail(ctx.svc, 'sports:cricket-feed', 5, ctx.tick);
+    expect(await ctx.svc.isSuspended('sports:cricket-feed')).toBe(true);
     return ctx;
   }
   test('ন্যূনতম বন্ধ থাকার সময় পেরোনোর আগে ৩ সফল কলেও খোলে না', async () => {
     const { svc, tick } = await suspended();
-    await ok(svc, 'sports:cricapi', 5, tick);
-    expect(await svc.isSuspended('sports:cricapi')).toBe(true);
+    await ok(svc, 'sports:cricket-feed', 5, tick);
+    expect(await svc.isSuspended('sports:cricket-feed')).toBe(true);
   });
   test('সময় পেরোলে ও ৩ সফল কলের পর খোলে; ২টায় নয়', async () => {
     const { svc, tick } = await suspended();
     tick(121000);
-    await ok(svc, 'sports:cricapi', 2, tick);
-    expect(await svc.isSuspended('sports:cricapi')).toBe(true);
-    await ok(svc, 'sports:cricapi', 1, tick);
-    expect(await svc.isSuspended('sports:cricapi')).toBe(false);
+    await ok(svc, 'sports:cricket-feed', 2, tick);
+    expect(await svc.isSuspended('sports:cricket-feed')).toBe(true);
+    await ok(svc, 'sports:cricket-feed', 1, tick);
+    expect(await svc.isSuspended('sports:cricket-feed')).toBe(false);
   });
   test('মাঝে ব্যর্থতা এলে সফল-ধারা শূন্য হয়', async () => {
     const { svc, tick } = await suspended();
     tick(121000);
-    await ok(svc, 'sports:cricapi', 2, tick);
-    await fail(svc, 'sports:cricapi', 1, tick);
-    await ok(svc, 'sports:cricapi', 2, tick);
-    expect(await svc.isSuspended('sports:cricapi')).toBe(true);
-    await ok(svc, 'sports:cricapi', 1, tick);
-    expect(await svc.isSuspended('sports:cricapi')).toBe(false);
+    await ok(svc, 'sports:cricket-feed', 2, tick);
+    await fail(svc, 'sports:cricket-feed', 1, tick);
+    await ok(svc, 'sports:cricket-feed', 2, tick);
+    expect(await svc.isSuspended('sports:cricket-feed')).toBe(true);
+    await ok(svc, 'sports:cricket-feed', 1, tick);
+    expect(await svc.isSuspended('sports:cricket-feed')).toBe(false);
   });
   test('breaker এখনো closed না হলে খোলে না', async () => {
-    const breakers = { getAllBreakerSnapshots: () => [{ name: 'sports:cricapi', state: 'half_open' }] };
+    const breakers = { getAllBreakerSnapshots: () => [{ name: 'sports:cricket-feed', state: 'half_open' }] };
     const { svc, tick } = setup({}, breakers);
-    await fail(svc, 'sports:cricapi', 5, tick);
+    await fail(svc, 'sports:cricket-feed', 5, tick);
     tick(121000);
-    await ok(svc, 'sports:cricapi', 5, tick);
-    expect(await svc.isSuspended('sports:cricapi')).toBe(true);
-    breakers.getAllBreakerSnapshots = () => [{ name: 'sports:cricapi', state: 'closed' }];
-    await ok(svc, 'sports:cricapi', 1, tick);
-    expect(await svc.isSuspended('sports:cricapi')).toBe(false);
+    await ok(svc, 'sports:cricket-feed', 5, tick);
+    expect(await svc.isSuspended('sports:cricket-feed')).toBe(true);
+    breakers.getAllBreakerSnapshots = () => [{ name: 'sports:cricket-feed', state: 'closed' }];
+    await ok(svc, 'sports:cricket-feed', 1, tick);
+    expect(await svc.isSuspended('sports:cricket-feed')).toBe(false);
   });
   test('খোলার পর ১টা ব্যর্থতায় আবার বন্ধ হয় না (flapping নেই)', async () => {
     const { svc, tick } = await suspended();
     tick(121000);
-    await ok(svc, 'sports:cricapi', 3, tick);
-    expect(await svc.isSuspended('sports:cricapi')).toBe(false);
-    await fail(svc, 'sports:cricapi', 1, tick);
-    expect(await svc.isSuspended('sports:cricapi')).toBe(false);
-    await fail(svc, 'sports:cricapi', 3, tick);
-    expect(await svc.isSuspended('sports:cricapi')).toBe(false); // মোট ৪ < ৫
+    await ok(svc, 'sports:cricket-feed', 3, tick);
+    expect(await svc.isSuspended('sports:cricket-feed')).toBe(false);
+    await fail(svc, 'sports:cricket-feed', 1, tick);
+    expect(await svc.isSuspended('sports:cricket-feed')).toBe(false);
+    await fail(svc, 'sports:cricket-feed', 3, tick);
+    expect(await svc.isSuspended('sports:cricket-feed')).toBe(false); // মোট ৪ < ৫
   });
 });
 
@@ -204,9 +204,9 @@ describe('হাতে (manual) নিয়ন্ত্রণ', () => {
   });
   test('auto সংকেত হাতের সাসপেন্ড বদলায় না', async () => {
     const { svc, tick, store } = setup();
-    await svc.manualSuspend('sports:cricapi', { by: 'admin1' });
-    await fail(svc, 'sports:cricapi', 6, tick);
-    expect(store.rows.get('sports:cricapi').source).toBe('manual');
+    await svc.manualSuspend('sports:cricket-feed', { by: 'admin1' });
+    await fail(svc, 'sports:cricket-feed', 6, tick);
+    expect(store.rows.get('sports:cricket-feed').source).toBe('manual');
   });
 });
 
@@ -214,8 +214,8 @@ describe('ফেইল-ওপেন ও পরিষ্কার', () => {
   test('স্টোর ব্যর্থ হলে isSuspended=false, recordOutcome throw করে না', async () => {
     const store = { get: async () => { throw new Error('db down'); }, list: async () => { throw new Error('db down'); } };
     const svc = createAutoSuspend({ store, env: {}, logger: { warn: () => {} } });
-    expect(await svc.isSuspended('sports:cricapi')).toBe(false);
-    await expect(svc.recordOutcome('sports:cricapi', false)).resolves.toBeUndefined();
+    expect(await svc.isSuspended('sports:cricket-feed')).toBe(false);
+    await expect(svc.recordOutcome('sports:cricket-feed', false)).resolves.toBeUndefined();
     expect(await svc.listStates()).toEqual([]);
   });
   test('detail থেকে URL/টোকেন মুছে যায়', async () => {
@@ -229,5 +229,24 @@ describe('ফেইল-ওপেন ও পরিষ্কার', () => {
     expect(c.errorRate).toBe(0.5);
     expect(c.resumeSuccesses).toBe(3);
     expect(evaluateTrip({ consecutive: 0, window: [], rateLimited: [] }, c, 1)).toBeNull();
+  });
+});
+
+
+describe('match provider suspension mapping', () => {
+  test('generic provider, underscore feed provider, and legacy aliases all gate', async () => {
+    const { svc, store } = setup();
+    const suspendRow = (name) => store.rows.set(name, {
+      name, suspended: true, source: 'manual', reason: 'manual',
+      suspended_at: new Date(1_000_000), success_streak: 0, suspend_count: 1,
+    });
+    suspendRow('sports:cricket-feed');
+    expect(await svc.getMatchProviderSuspension('cricket-feed')).toBeTruthy();
+    suspendRow('sports:admin_feed');
+    expect(await svc.getMatchProviderSuspension('admin_feed')).toBeTruthy();
+    expect(await svc.getMatchProviderSuspension('unknown-feed')).toBeFalsy();
+    expect(await svc.getMatchProviderSuspension('../etc')).toBeNull();
+    expect(await svc.getMatchProviderSuspension('')).toBeNull();
+    expect(await svc.getMatchProviderSuspension(null)).toBeNull();
   });
 });

@@ -1,0 +1,13 @@
+<%- include('./partials/admin-layout', { pageId: 'telegram-link', part: 'open', title: t('tg_link_title'), active: 'telegram', pageHeader: { phTitle: t('tg_link_title'), phSubtitle: null } }) %>
+<form method="POST" action="/admin/telegram/my-link" class="ui-card p-6 space-y-5">
+  <p class="text-sm u-text-2"><%= t('tg_link_hint') %></p>
+  <div>
+    <label class="ui-label" for="tgUserId"><%= t('tg_link_label') %></label>
+    <input id="tgUserId" type="text" name="telegram_user_id" inputmode="numeric" maxlength="15" value="<%= current %>" class="ui-input w-full font-mono">
+  </div>
+  <div class="flex gap-2">
+    <input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 <%= t('admin_2fa_stepup_placeholder') %>" aria-label="<%= t('admin_2fa_stepup_placeholder') %>" class="ui-input w-40 font-mono">
+    <button type="submit" class="ui-btn ui-btn--primary"><%= t('ap5_save_changes') %></button>
+  </div>
+</form>
+<%- include('./partials/admin-layout', { part: 'close' }) %>

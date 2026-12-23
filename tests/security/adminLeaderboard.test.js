@@ -32,7 +32,7 @@ async function registerUser(agent, token) {
 async function makeAdminAgent() {
   const { agent, token } = await getCsrfAgent('/register');
   const { username } = await registerUser(agent, token);
-  const userRes = await pool.query('UPDATE users SET role = $1 WHERE username = $2 RETURNING id', ['admin', username]);
+  const userRes = await pool.query("UPDATE users SET role = $1, role_key = 'super_admin' WHERE username = $2 RETURNING id", ['admin', username]);
   return { agent, token, username, userId: userRes.rows[0].id };
 }
 

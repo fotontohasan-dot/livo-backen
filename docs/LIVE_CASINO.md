@@ -10,15 +10,15 @@
 | `services/dbLiveSeamless.js` + `routes/dbLiveCallback.js` | Single-wallet callbacks at `/wallet-callback/db-live` |
 | `services/wallet/index.js` | Shared seamless wallet core (row lock, ledger, `provider_transactions` idempotency); added `tip()` and `effects:false` |
 | `services/casinoProviders/dbLive.js` | Lobby provider `db-live` (cards in `/games` and the home "Live Casino" link) |
-| `public/js/db-live-launcher.js` | Card/button launch, loading overlay, error toast, sweep + balance refresh on return |
+| `public/js/db-live-launcher.js` | Card/button launch, loading overlay, error toast, reports the return + balance refresh |
 | `routes/liveCasinoRoutes.js` | `/api/live-casino/*` player + admin routes |
-| `routes/dbLiveAdmin.js` | `GET /api/admin/db-live/health` |
+| `routes/dbLiveAdmin.js` | Admin health check |
 | `workers/dbLiveBetSync.js` | Bet sync from `api-data.obothapi.com`, turnover effects, unresolved-transfer resolver |
 | `migrations/live_casino.sql` | `live_casino_accounts`, `live_wallet_transfers`, `live_bet_records`, `live_sync_state` |
 
 ## Wallet modes (`DB_LIVE_WALLET_MODE`)
 
-**transfer** (default): on launch the whole main wallet moves in (`DB_LIVE_AUTO_TRANSFER=all`). When the player comes back to `/games?from=db-live`, or opens the lobby or wallet page after a launch, `POST /api/live-casino/sweep` pulls everything back. The main wallet is debited before a deposit goes out and credited only after a withdrawal is confirmed. A timeout or `98888` is checked with `/transfer/v1` and never refunded blindly.
+**transfer** (default): on launch the whole main wallet moves in (`DB_LIVE_AUTO_TRANSFER=all`). When the player opens any page of ours after a launch, `services/gameBalanceReturn.js` is told they are back and returns the balance once no transfer is unresolved, no open bet is known and the balance has not changed for `AUTO_RETURN_QUIET_SECONDS` (default 120). The scheduler job `game_balance_return` finishes this in the background; pages never wait. `POST /api/live-casino/sweep` is the player's own "return now" button. All money moves of one player share one lock (`services/walletMoveLock.js`). The main wallet is debited before a deposit goes out and credited only after a withdrawal is confirmed. A timeout or `98888` is checked with `/transfer/v1` and never refunded blindly.
 
 **single**: no money leaves our database. DB Live calls one URL per interface under `/wallet-callback/db-live/`; register each of them in the merchant back office (the health check lists them as `callbackUrls`).
 
@@ -43,11 +43,11 @@ The bare `/wallet-callback/db-live` also works: the interface is recognised from
 
 Codes: `200` ok, `1000` member not found, `1002` insufficient balance (both from the docs). The docs name no others, and any non-200 means "failed" to DB Live, so we use: `90000` bad parameters, `90001` signature, `90002` merchant code, `90003` account suspended, `90004` already cancelled/rolled back, `90005` currency mismatch, `90006` not configured, `90007` IP not allowed (`DB_LIVE_CALLBACK_IPS`), `99999` system error.
 
-Admin: `GET /api/live-casino/admin/bad-debts[?status=open|recovered|written_off|all]`, `POST /api/live-casino/admin/bad-debts/:id/resolve { status: recovered|written_off, note }` (logged in `admin_logs`), `GET /api/live-casino/admin/activity-rebates`.
+Admin JSON routes cover bad debts (list, resolve; logged in `admin_logs`) and activity rebates; see `routes/liveCasinoRoutes.js`.
 
 ## Admin
 
-`GET /api/admin/db-live/health` (404 for non-admins) checks config (including the `9JENAA` parent-code mistake), runs a signature self-test, pings the API and data API, checks sub-merchant status and maintenance, and returns the server egress IP to whitelist, the callback URL to register, unresolved transfers and sync cursors. Each failure code comes with a hint.
+The admin health check checks config (including the `9JENAA` parent-code mistake), runs a signature self-test, pings the API and data API, checks sub-merchant status and maintenance, and returns the server egress IP to whitelist, the callback URL to register, unresolved transfers and sync cursors. Each failure code comes with a hint.
 
 ## Go-live checklist
 
@@ -56,7 +56,7 @@ Admin: `GET /api/live-casino/admin/bad-debts[?status=open|recovered|written_off|
 3. Health check returns `ok: true`.
 4. Single wallet: register every URL from `callbackUrls` (health check) in the back office and set `DB_LIVE_CALLBACK_IPS` to DB Live's IPs.
 5. Run the "Casino Game Sync" cron once (admin panel) so the lobby card appears. Add tables with `DB_LIVE_GAMES`.
-6. Place one small real bet and compare it with `GET /api/live-casino/admin/reports/player`.
+6. Place one small real bet and compare it with the admin player report.
 
 ## Referral commission (0.8% deposit-loss rule only)
 

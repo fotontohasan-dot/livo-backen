@@ -41,7 +41,7 @@
         if (loading) {
           if (!btn.dataset.bet420OriginalHtml) btn.dataset.bet420OriginalHtml = btn.innerHTML;
           btn.disabled = true;
-          btn.innerHTML = '<span class="bet420-spinner"></span>' + (loadingText || 'অপেক্ষা করুন...');
+          btn.innerHTML = '<span class="bet420-spinner"></span>'; btn.appendChild(document.createTextNode(loadingText || 'অপেক্ষা করুন...'));
         } else {
           btn.disabled = false;
           if (btn.dataset.bet420OriginalHtml) btn.innerHTML = btn.dataset.bet420OriginalHtml;

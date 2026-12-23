@@ -179,15 +179,22 @@ describe('A2 — লগইন লক-আউট অপব্যবহার ঠ�
       expect(normalize(lastKnown.text, u.email)).toBe(normalize(lastUnknown.text, ghost));
     });
 
-    test('রিসেট কী = অ্যাকাউন্ট+IP: আক্রমণকারী IP ভিকটিমের রিসেট-বাজেট পোড়ালেও মালিক অন্য IP থেকে পায়', async () => {
+    // মালিকের নীতি: সরাসরি রিসেট প্রতি অ্যাকাউন্টে ৫/ঘণ্টা (সব IP মিলে)। তাই বাজেট শেষ হলে মালিকও ওই ঘণ্টায়
+    // সরাসরি রিসেট পান না, কিন্তু অ্যাডমিনের দেওয়া কোডের পথ ও লগইন খোলা থাকে।
+    test('অ্যাকাউন্টের ঘণ্টার বাজেট শেষ হলেও মালিকের কোড-রিসেট ও লগইনের পথ অন্য IP থেকে খোলা', async () => {
       const u = await registerUser({ withEmail: true });
       const attackerIp = fakeIp();
       for (let i = 0; i < 7; i++) await requestReset(attackerIp, u.email);
       const blocked = await requestReset(attackerIp, u.email);
       expect(blocked.status).toBe(429);
 
-      const owner = await requestReset(fakeIp(), u.email);
-      expect(owner.status).not.toBe(429);
+      const ownerIp = fakeIp();
+      expect((await requestReset(ownerIp, u.email)).status).toBe(429);
+      const { agent, token } = await agentAt(ownerIp, '/reset-password/code');
+      const byCode = await agent.post('/reset-password/code').type('form')
+        .send({ identifier: u.email, code: '00000000', password: PASSWORD, confirmPassword: PASSWORD, _csrf: token });
+      expect(byCode.status).not.toBe(429);
+      expect(loggedIn((await loginSolvingCaptchaIfAsked(ownerIp, u.email, PASSWORD)).res)).toBe(true);
     });
   });
 
@@ -270,7 +277,7 @@ describe('A2 — লগইন লক-আউট অপব্যবহার ঠ�
   // ---------- অ্যাডমিন লগইন ----------
   test('অ্যাডমিন লগইন: সফল চেষ্টা বাজেট খায় না; ব্যর্থ সীমা ৮ অপরিবর্তিত; কী অ্যাকাউন্ট+IP', async () => {
     const admin = await registerUser();
-    await pool.query('UPDATE users SET role = $1 WHERE username = $2', ['admin', admin.username]);
+    await pool.query("UPDATE users SET role = $1, role_key = 'super_admin' WHERE username = $2", ['admin', admin.username]);
     const ip = fakeIp();
 
     const adminPost = async (username, password, ipAddr = ip) => {

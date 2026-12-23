@@ -1,15 +1,5 @@
 // tests/security/socketHandshakeLive.test.js
-// ---------------------------------------------------------------------------
-// PHASE 8 (deep) — প্রকৃত Socket.IO handshake দিয়ে authorization যাচাই
-//
-// আগের socketAuthorization.test.js শুধু source contract পরীক্ষা করত।
-// এই suite একটি সত্যিকারের HTTP + Socket.IO server চালু করে, প্রকৃত session
-// cookie দিয়ে handshake করে এবং live connection-এর উপর যাচাই করে:
-//
-//   HIGH-3   : ban/demote হওয়ার পরে পুরনো socket admin privilege হারায়
-//   MEDIUM-7 : non-admin অন্য user-এর conversation-এ বার্তা ঢোকাতে পারে না
-//   Room isolation : একজন user অন্যজনের user:<id> room-এর event পায় না
-// ---------------------------------------------------------------------------
+// প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
 
 const { io: ioClient } = require('socket.io-client');
 const request = require('supertest');
@@ -22,6 +12,7 @@ const bcrypt = require('bcryptjs');
 const app = require('../../app');
 const server = app.httpServer;
 const { pool } = require('../../db');
+const rbac = require('../../services/rbac');
 const { invalidateSocketAuth, emitAdminAlert } = require('../../services/socket');
 const { uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
 
@@ -57,11 +48,11 @@ async function loginCookie(user) {
 // তাই প্রতিটি socket ট্র্যাক করা হয় এবং error নীরবে গিলে ফেলা হয়।
 const openSockets = new Set();
 
-function connect(cookie) {
+function connect(cookie, headers = {}) {
   return new Promise((resolve, reject) => {
     const socket = ioClient(baseUrl, {
       transports: ['websocket'],
-      extraHeaders: { Cookie: cookie },
+      extraHeaders: { Cookie: cookie, ...headers },
       reconnection: false,
       timeout: 8000,
     });
@@ -104,7 +95,7 @@ afterAll(async () => {
 }, 20000);
 
 describe('Socket.IO live handshake authorization (PHASE 8 deep)', () => {
-  describe('HIGH-3: ban/demote live connection-এ কার্যকর হয়', () => {
+  describe('ban/demote live connection-এ কার্যকর হয়', () => {
     test('admin socket admins room-এর alert পায়', async () => {
       // admin হিসেবে /login করলে mandatory 2FA enrollment-এ পাঠানো হয়, তাই
       // সাধারণ user হিসেবে login করে DB-তে promote করা হয়। এতে বরং আরও
@@ -112,7 +103,7 @@ describe('Socket.IO live handshake authorization (PHASE 8 deep)', () => {
       const admin = await makeUser('user');
       const cookie = await loginCookie(admin);
 
-      await pool.query("UPDATE users SET role = 'admin' WHERE id = $1", [admin.id]);
+      await pool.query("UPDATE users SET role = 'admin', role_key = 'super_admin' WHERE id = $1", [admin.id]);
       invalidateSocketAuth(admin.id);
 
       const socket = await connect(cookie);
@@ -143,7 +134,7 @@ describe('Socket.IO live handshake authorization (PHASE 8 deep)', () => {
     test('ban করার পরে নতুন socket connection admins room পায় না', async () => {
       const admin = await makeUser('user');
       const cookie = await loginCookie(admin);
-      await pool.query("UPDATE users SET role = 'admin' WHERE id = $1", [admin.id]);
+      await pool.query("UPDATE users SET role = 'admin', role_key = 'super_admin' WHERE id = $1", [admin.id]);
 
       // session তৈরির পরে ban করা হয় — session snapshot এখনো admin বলবে
       await pool.query('UPDATE users SET is_banned = true WHERE id = $1', [admin.id]);
@@ -162,7 +153,7 @@ describe('Socket.IO live handshake authorization (PHASE 8 deep)', () => {
     test('demote করার পরে নতুন connection admin privilege পায় না', async () => {
       const admin = await makeUser('user');
       const cookie = await loginCookie(admin);
-      await pool.query("UPDATE users SET role = 'admin' WHERE id = $1", [admin.id]);
+      await pool.query("UPDATE users SET role = 'admin', role_key = 'super_admin' WHERE id = $1", [admin.id]);
 
       // session তৈরির পরে demote করা হয়
       await pool.query("UPDATE users SET role = 'user' WHERE id = $1", [admin.id]);
@@ -195,7 +186,7 @@ describe('Socket.IO live handshake authorization (PHASE 8 deep)', () => {
     }, 30000);
   });
 
-  describe('MEDIUM-7: cross-user message injection live', () => {
+  describe('cross-user message injection live', () => {
     test('non-admin receiverId পাঠালেও DB-তে receiver null থাকে', async () => {
       const sender = await makeUser('user');
       const victim = await makeUser('user');
@@ -249,6 +240,71 @@ describe('Socket.IO live handshake authorization (PHASE 8 deep)', () => {
       }
       socket.close();
     }, 30000);
+  });
+
+  describe('অ্যাডমিন role-এর অনুমতি ও সেশন বাতিল', () => {
+    async function limitedAdmin(permissions) {
+      const admin = await makeUser('user');
+      const cookie = await loginCookie(admin);
+      const role = await rbac.createRole({ name: `sock ${uniqueUsername('r')}`, permissions });
+      await pool.query("UPDATE users SET role = 'admin', role_key = $2 WHERE id = $1", [admin.id, role.key]);
+      invalidateSocketAuth(admin.id);
+      return { admin, socket: await connect(cookie) };
+    }
+    const saved = async (marker) => (await pool.query('SELECT 1 FROM chat_messages WHERE message = $1', [marker])).rowCount;
+
+    test('সাপোর্টের অনুমতি ছাড়া অ্যাডমিন চ্যাট দেখে না, পাঠাতেও পারে না', async () => {
+      const { socket } = await limitedAdmin({ payments_view: true });
+      const user = await makeUser('user');
+      const userSocket = await connect(await loginCookie(user));
+      await wait(500);
+      const seen = [];
+      socket.onAny((name) => seen.push(name));
+      userSocket.emit('send_message', { message: 'private question' });
+      const marker = `no-perm-${Date.now()}`;
+      socket.emit('join_admin');
+      socket.emit('send_message', { message: marker, receiverId: user.id });
+      await wait(900);
+      expect(seen).toEqual([]);
+      expect(await saved(marker)).toBe(0);
+      socket.close(); userSocket.close();
+    }, 30000);
+
+    test('অনুমতি থাকলে দেখে ও পাঠায়; role বদলালে খোলা সংযোগ সাথে সাথে বন্ধ', async () => {
+      const { admin, socket } = await limitedAdmin({ support_view: true, support_reply: true });
+      const user = await makeUser('user');
+      await wait(500);
+      const marker = `with-perm-${Date.now()}`;
+      socket.emit('send_message', { message: marker, receiverId: user.id });
+      await wait(700);
+      expect(await saved(marker)).toBe(1);
+      const closed = waitForEvent(socket, 'disconnect', 3000);
+      await rbac.assignUserRole(admin.id, null);
+      expect(await closed).not.toBeNull();
+    }, 30000);
+
+    test('সেশন বাতিল হলে ওই সেশনের সংযোগও বন্ধ', async () => {
+      const user = await makeUser('user');
+      const socket = await connect(await loginCookie(user));
+      await wait(500);
+      const closed = waitForEvent(socket, 'disconnect', 3000);
+      await require('../../services/deviceTracking').revokeAllSessionsForUser(user.id, 'TEST');
+      expect(await closed).not.toBeNull();
+    }, 30000);
+  });
+
+  describe('Origin যাচাই', () => {
+    test.each(['https://evil.example', 'null', 'https://127.0.0.1.evil.example'])('অচেনা Origin %s থেকে সংযোগ হয় না', async (origin) => {
+      await expect(connect('', { Origin: origin })).rejects.toThrow();
+    });
+
+    test('সাইটের নিজের ও অনুমোদিত Origin থেকে সংযোগ হয়', async () => {
+      for (const origin of [baseUrl, 'https://bet420-backen.onrender.com']) {
+        const socket = await connect('', { Origin: origin });
+        expect(socket.connected).toBe(true);
+        socket.close();
+      }
+    });
   });
 
   describe('Payload limits live', () => {

@@ -3,20 +3,16 @@
 // ⚠️ এই ফাইল কোনো env *মান* কোথাও পাঠায় না — computeEnvFlags() শুধু boolean ফেরত দেয়।
 // নাম (যেমন "wallet:bkash") env ভেরিয়েবলের *নাম* থেকে আসে, মান থেকে নয়।
 
-const GROUPS = ['sports', 'casino', 'payment', 'messaging', 'media'];
+const GROUPS = ['sports', 'casino', 'payment', 'messaging'];
 
 // কোন env দরকার: all = সবগুলো থাকতে হবে, any = অন্তত একটা
 const STATIC_INTEGRATIONS = [
-  { id: 'sports:cricapi',   group: 'sports',    label: 'Cricket API (CricAPI)', all: ['CRICKET_API_KEY'] },
-  { id: 'sports:rapidapi',  group: 'sports',    label: 'Football (RapidAPI)',   all: ['RAPIDAPI_KEY'] },
   { id: 'payment:sslcommerz', group: 'payment', label: 'SSLCommerz (পেমেন্ট গেটওয়ে)', all: ['SSLCZ_STORE_ID', 'SSLCZ_STORE_PASSWD'] },
   { id: 'wallet:bkash',     group: 'payment',   label: 'bKash (ওয়ালেট callback)', all: ['WALLET_CALLBACK_BKASH_SECRET'], anyOf: ['WALLET_CALLBACK_BKASH_PUBLIC_KEY'], orAll: true },
   { id: 'wallet:nagad',     group: 'payment',   label: 'Nagad (ওয়ালেট callback)', all: ['WALLET_CALLBACK_NAGAD_SECRET'], anyOf: ['WALLET_CALLBACK_NAGAD_PUBLIC_KEY'], orAll: true },
   { id: 'sms',              group: 'messaging', label: 'SMS গেটওয়ে',            all: ['SMS_API_URL', 'SMS_API_KEY'] },
   { id: 'email',            group: 'messaging', label: 'Email (SMTP / Brevo API)', all: ['EMAIL_USER', 'EMAIL_PASS'], anyOf: ['BREVO_API_KEY', 'SMTP_PASS'], orAll: true },
-  { id: 'telegram',         group: 'messaging', label: 'Telegram',              all: ['TELEGRAM_BOT_TOKEN'], any: ['TELEGRAM_CHAT_ID', 'TELEGRAM_ADMIN_CHAT_ID'] },
-  { id: 'cloudinary',       group: 'media',     label: 'Cloudinary',            all: ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'] },
-  { id: 'r2',               group: 'media',     label: 'Cloudflare R2',         all: ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET'] }
+  { id: 'telegram',         group: 'messaging', label: 'Telegram',              all: ['TELEGRAM_BOT_TOKEN'], any: ['TELEGRAM_CHAT_ID', 'TELEGRAM_ADMIN_CHAT_ID'] }
 ];
 
 const present = (env, k) => String(env[k] === undefined || env[k] === null ? '' : env[k]).trim() !== '';

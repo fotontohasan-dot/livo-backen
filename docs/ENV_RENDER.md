@@ -5,35 +5,38 @@
 খালি: Blueprint গ্রুপে `sync: false` সমর্থন করে না, আর ফাঁকা `""` দিলে পরের sync-এ ড্যাশবোর্ডের মান মুছে
 যাওয়ার ঝুঁকি থাকে।
 
-## ⚠️ SESSION_SECRET ও এনক্রিপশন কী — বদলানো যাবে না
+## SESSION_SECRET ও এনক্রিপশন কী
 
-`utils/secretBox.js` (2FA/TOTP সিক্রেট) কী বেছে নেয় এই ক্রমে:
-`SETTINGS_ENCRYPTION_KEY` → `TELEGRAM_SETTINGS_KEY` → `BACKUP_ENCRYPTION_KEY` → **`SESSION_SECRET`**।
-`services/telegramConfig.js`-এও একই ধরনের ফলব্যাক চেইন আছে।
+`utils/secretBox.js` (2FA সিক্রেট, provider key, Telegram token) **লেখে** এই ক্রমের প্রথম সেট করা কী দিয়ে:
+`SETTINGS_ENCRYPTION_KEY` → `TELEGRAM_SETTINGS_KEY` → `BACKUP_ENCRYPTION_KEY` → `SESSION_SECRET`।
+**পড়ার** সময় একে একে সবগুলো চেষ্টা করে। তাই `SESSION_SECRET` বদলানোর আগে পুরনো মানগুলো আলাদা কী-তে সরাতে হয়।
 
-অর্থাৎ production-এ উপরের তিনটা না থাকলে DB-তে এনক্রিপ্ট করা সিক্রেটের কী = বর্তমান `SESSION_SECRET`।
+### SESSION_SECRET বদলানোর ধাপ (এই ক্রমেই)
+1. `SETTINGS_ENCRYPTION_KEY` না থাকলে নতুন এলোমেলো মান (৬৪ অক্ষর) `livo-shared` গ্রুপে বসান, যাতে web ও worker দুটোতেই যায়। দুটোই ডিপ্লয় করুন।
+   আগে থেকে থাকলে মানটা বদলাবেন না।
+2. অ্যাডমিন প্যানেল → **সিকিউরিটি স্ট্যাটাস** → **"সেভ করা মান নতুন কী-তে সরান"** চাপুন (2FA কোড লাগে)।
+3. একই পাতায় "এখনো SESSION_SECRET-এ আছে", "এখনো অন্য পুরনো কী-তে আছে" ও "খোলা যাচ্ছে না" তিনটাই **০** কি না দেখুন। ০ না হলে এখানেই থামুন।
+4. নতুন `SESSION_SECRET` (৬৪+ অক্ষর) গ্রুপে বসিয়ে web ও worker একসাথে ডিপ্লয় করুন। সবাই একবার লগআউট হবে।
+5. অ্যাডমিন হিসেবে লগইন করে 2FA চলে কি না এবং গেম প্রোভাইডার পাতায় key-র পাশে "OK" দেখুন।
 
-- production-এর বর্তমান `SESSION_SECRET` **বদলাবেন না** — বদলালে আগের এনক্রিপ্ট করা ডেটা ডিক্রিপ্ট হবে না।
-- worker-এ **হুবহু একই** মান লাগবে (গ্রুপ ব্যবহারের কারণ এটাই)।
-- আগে থেকে সেট না থাকলে `SETTINGS_ENCRYPTION_KEY`-এ **নতুন** মান বসাবেন না; বসালে চেইনের শীর্ষে উঠে
-  সব পুরনো ডেটা ডিক্রিপশন ভাঙবে। বসাতে হলে মান = বর্তমান `SESSION_SECRET`।
-- পুরনো `SESSION_SECRET` Web-এর `generateValue` থেকে এসেছিল; `render.yaml` থেকে সেটা সরানো হয়েছে।
-  generateValue শুধু সার্ভিস তৈরির সময় চলে, তাই চালু সার্ভিসের মান অপরিবর্তিত থাকে —
-  তবু গ্রুপে বসানোর আগে ড্যাশবোর্ড থেকে বর্তমান মান কপি করে নিন।
+- `REFERRAL_CLICK_SECRET` আলাদা বসালে রেফারেল ক্লিকের হিসাব `SESSION_SECRET` বদলালেও একই থাকে (ঐচ্ছিক)।
+- অপেক্ষমাণ পাসওয়ার্ড-রিসেট কোড থাকলে সেগুলো আবার নিতে হবে।
+- `KYC_ENCRYPTION_KEY` ও `BACKUP_ENCRYPTION_KEY`-এ লেখা তথ্যের ফলব্যাক নেই: বসানোর পর বদলালে বা হারালে পুরনো তথ্য খোলে না।
 
 ## `livo-shared` গ্রুপে যা বসাবেন (web ও worker দুজনেই পড়ে)
 
 | ভেরিয়েবল | বিবরণ |
 |---|---|
-| `SESSION_SECRET` | সেশন সাইনিং + এনক্রিপশন ফলব্যাক কী। উপরের সতর্কতা দেখুন। |
-| `SETTINGS_ENCRYPTION_KEY` | ঐচ্ছিক; উপরের নিয়ম মানতে হবে। |
+| `SESSION_SECRET` | সেশন সাইনিং, ৬৪+ অক্ষর। বদলানোর ধাপ ওপরে। |
+| `SETTINGS_ENCRYPTION_KEY` | সংরক্ষিত গোপন মানের আলাদা কী (৬৪ অক্ষর)। বসানোর পর বদলাবেন না। |
+| `LARGE_WITHDRAW_ALERT` | ঐচ্ছিক; এই অঙ্ক বা বেশি উইথড্রতে Telegram অ্যালার্ট (ডিফল্ট ২০০০০)। |
+| `ORIGIN_VERIFY_SECRET` | ঐচ্ছিক; শুধু CDN বসানোর পর (`docs/CLOUDFLARE.md`)। |
+| `KYC_ENCRYPTION_KEY` | ঐচ্ছিক; KYC নম্বর ও জন্মতারিখের আলাদা কী (৩২+ অক্ষর)। |
 | `PUBLIC_APP_URL` | সাইটের পাবলিক URL, production-এ অবশ্যই `https://…` (ইমেইল লিংক/টিকেট verify URL)। |
 | `CANONICAL_HOST` | মূল হোস্টনেম (রিডাইরেক্ট/হোস্ট যাচাই)। |
-| `RAPIDAPI_KEY`, `CRICKET_API_KEY` | স্পোর্টস ফিড (worker-এর matchSync)। |
 | `CASINO_PROVIDERS` | সক্রিয় ক্যাসিনো প্রোভাইডারের তালিকা (worker-এর casinoBootSync)। |
 | `PROVIDER_<NAME>_*` | প্রতিটা প্রোভাইডারের `API_URL`, `AGENT_ID`, `SECRET`, `IPS`, `CURRENCY`, `BDT_RATE` (যেমন `PROVIDER_DB_GAMES_*`)। নাম ডাইনামিক — `services/casinoProviders/*`। |
 | `WALLET_CALLBACK_<WALLET>_SECRET` / `_PUBLIC_KEY` / `_IPS` | ওয়ালেট callback যাচাই (`services/walletCallback.js`)। |
-| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | ছবি আপলোড। |
 | `EMAIL_USER`, `EMAIL_PASS` | SMTP ইমেইল। |
 | `SMS_API_URL`, `SMS_API_KEY` | SMS গেটওয়ে। |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_ADMIN_CHAT_ID`, `TELEGRAM_ADMIN_USER_IDS`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_SETTINGS_KEY` | টেলিগ্রাম বট/অ্যালার্ট। `TELEGRAM_SETTINGS_KEY` এনক্রিপশন চেইনের অংশ — নতুন মান বসাবেন না। |

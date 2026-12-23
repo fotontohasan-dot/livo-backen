@@ -90,7 +90,7 @@ describe('probe', () => {
   });
 
   test('সাসপেন্ড অবস্থায় probe প্রতি ২ মিনিটে একবার; টানা ৩ সফল probe-এ নিজে খোলে (স্পোর্টস ও ক্যাসিনো)', async () => {
-    for (const name of ['sports:cricapi', 'sports:rapidapi', 'casino:db-games']) {
+    for (const name of ['sports:cricket-feed', 'sports:football-feed', 'casino:db-games']) {
       const { svc, clock } = setup();
       const probe = jest.fn(async () => { await svc.recordOutcome(name, true); });
       svc.registerProbe(name, probe);
@@ -112,7 +112,7 @@ describe('probe', () => {
 
   test('মাঝে ব্যর্থ probe ধারা শূন্য করে', async () => {
     const { svc, clock } = setup();
-    const name = 'sports:cricapi';
+    const name = 'sports:cricket-feed';
     let okNext = true;
     svc.registerProbe(name, async () => { await svc.recordOutcome(name, okNext); });
     await trip(svc, clock, name);
@@ -130,54 +130,9 @@ describe('probe', () => {
   test('হাতে সাসপেন্ডে probe চলে না', async () => {
     const { svc } = setup();
     const probe = jest.fn();
-    svc.registerProbe('sports:cricapi', probe);
-    await svc.manualSuspend('sports:cricapi', { by: 'admin', byId: 1 });
+    svc.registerProbe('sports:cricket-feed', probe);
+    await svc.manualSuspend('sports:cricket-feed', { by: 'admin', byId: 1 });
     expect(await svc.runProbes()).toBe(0);
     expect(probe).not.toHaveBeenCalled();
-  });
-});
-
-// ---------- স্পোর্টস probe শুধু-পড়া ----------
-describe('sportsAPI probe শুধু-পড়া', () => {
-  const realFetch = global.fetch;
-  afterEach(() => { global.fetch = realFetch; jest.resetModules(); });
-
-  test('একটা GET, বডি/মেথড নেই, ক্যাশে লেখে না, ইউজার/বাজি/ওয়ালেট ছোঁয় না', async () => {
-    process.env.CRICKET_API_KEY = 'k_test_dummy';
-    process.env.RAPIDAPI_KEY = 'k_test_dummy';
-    const query = jest.fn();
-    jest.doMock('../../db', () => ({ pool: { query, connect: query } }));
-    const calls = [];
-    global.fetch = jest.fn(async (url, opts = {}) => { calls.push({ url: String(url), opts }); return { status: 200, ok: true, headers: { get: () => 'application/json' }, body: null, json: async () => ({ data: [{ id: 1 }] }) }; });
-    const api = require('../../services/sportsAPI');
-    await api.probeCricket();
-    await api.probeFootball();
-    expect(calls).toHaveLength(2);
-    for (const c of calls) { expect(c.opts.method === undefined || c.opts.method === 'GET').toBe(true); expect(c.opts.body).toBeUndefined(); }
-    // শুধু বিদ্যমান API-স্বাস্থ্য রেকর্ড (integration_status/integration_suspend); ইউজার, বাজি, ওয়ালেট, লেনদেন টেবিল কখনো নয়
-    for (const [sql] of query.mock.calls) {
-      expect(String(sql)).toMatch(/integration_status|integration_suspend/);
-      expect(String(sql)).not.toMatch(/\b(users|bets|wallets?|transactions|accumulator\w*|game_sessions|payment_requests)\b/i);
-    }
-    // ক্যাশে কিছু লেখা হয়নি: এখন স্বাভাবিক ফাংশন আবার আপস্ট্রিমে যায়
-    await api.getCricketCurrentMatches();
-    expect(calls).toHaveLength(3);
-  });
-
-  test('কী না থাকলে কোনো কল নেই', async () => {
-    delete process.env.CRICKET_API_KEY; delete process.env.RAPIDAPI_KEY;
-    global.fetch = jest.fn();
-    const api = require('../../services/sportsAPI');
-    await api.probeCricket(); await api.probeFootball();
-    expect(global.fetch).not.toHaveBeenCalled();
-  });
-
-  test('scheduler probe জবে স্পোর্টস probe নিবন্ধিত; payment/wallet নয়', () => {
-    const src = require('fs').readFileSync(require('path').join(__dirname, '../../services/scheduler.js'), 'utf8');
-    const i = src.indexOf('integration_suspend_probe: {');
-    const block = src.slice(i, src.indexOf('system_health_check: {', i));
-    expect(block).toMatch(/registerProbe\('sports:cricapi'/);
-    expect(block).toMatch(/registerProbe\('sports:rapidapi'/);
-    expect(block).not.toMatch(/payment:|wallet:/);
   });
 });

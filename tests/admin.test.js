@@ -4,6 +4,7 @@ process.env.FIREWALL_URL_SCAN = 'false';
 const { getCsrfAgent, freshRequest, uniqueUsername, uniquePhone, REALISTIC_UA, extractCsrfToken } = require('./helpers/app');
 const secretBox = require('../utils/secretBox');
 const { pool } = require('../db');
+const { confirmAdmin2FA } = require('./helpers/admin2fa');
 const speakeasy = require('speakeasy');
 
 async function makeAdminAgent() {
@@ -15,7 +16,7 @@ async function makeAdminAgent() {
     .set('User-Agent', REALISTIC_UA)
     .type('form')
     .send({ username, phone, password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-  await pool.query('UPDATE users SET role = $1 WHERE username = $2', ['admin', username]);
+  await pool.query("UPDATE users SET role = $1, role_key = 'super_admin' WHERE username = $2", ['admin', username]);
   return agent;
 }
 
@@ -31,7 +32,8 @@ async function makeAdminAgentWithToken() {
     .set('User-Agent', REALISTIC_UA)
     .type('form')
     .send({ username, phone, password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-  const row = (await pool.query('UPDATE users SET role = $1 WHERE username = $2 RETURNING id', ['admin', username])).rows[0];
+  const row = (await pool.query("UPDATE users SET role = $1, role_key = 'super_admin' WHERE username = $2 RETURNING id", ['admin', username])).rows[0];
+  await confirmAdmin2FA(agent, row.id);
   return { agent, token, userId: row.id, username };
 }
 
@@ -119,7 +121,7 @@ describe('Admin Panel', () => {
       const uname = uniqueUsername();
       const u = await pool.query(`INSERT INTO users (username, phone, password) VALUES ($1,$2,'x') RETURNING id`, [uname, uniquePhone()]);
       await pool.query(
-        `INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, document_url, status) VALUES ($1,'T','nid','N1','https://res.cloudinary.com/demo/x.jpg','pending')`,
+        `INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, document_url, status) VALUES ($1,'T','nid','N1','/media/chat/2026/x-test.jpg','pending')`,
         [u.rows[0].id]
       );
       const after = await agent.get('/admin/pending-counts');
@@ -323,7 +325,7 @@ describe('Admin Panel', () => {
       const password = 'SecurePass123';
       await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
         .send({ username, phone, password, confirmPassword: password, _csrf: token });
-      await pool.query("UPDATE users SET role='admin' WHERE username=$1", [username]);
+      await pool.query("UPDATE users SET role='admin', role_key = 'super_admin' WHERE username=$1", [username]);
       return { username, phone, password };
     }
 
@@ -654,7 +656,7 @@ describe('Admin Panel', () => {
       const role = await rbac.createRole({ name: `NoApprove-${uniqueUsername()}`, permissions: {} });
       await rbac.assignUserRole(adminId, role.key);
       const res = await agent.post('/payment/admin/payments/bulk-approve').set('X-CSRF-Token', token).send({ ids: [depositId] });
-      expect(res.status).toBe(302);
+      expect(res.status).toBe(403);
       const check = await pool.query('SELECT status FROM payment_requests WHERE id=$1', [depositId]);
       expect(check.rows[0].status).toBe('pending');
     });

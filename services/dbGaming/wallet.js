@@ -18,10 +18,12 @@
 // ---------------------------------------------------------------------------
 
 const crypto = require('crypto');
+const { randomString } = require('../../utils/secureRandom');
 const { pool } = require('../../db');
 const secretBox = require('../../utils/secretBox');
 const { readConfig } = require('./config');
 const client = require('./client');
+const { withMoveLock } = require('../walletMoveLock');
 
 const { DbgApiError, DbgUserError } = client;
 const UNRESOLVED = ['pending', 'unknown', 'manual_review'];
@@ -62,11 +64,7 @@ function loginNameFor(userId, cfg) {
 }
 
 function newPassword() {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-  const bytes = crypto.randomBytes(14);
-  let s = '';
-  for (let i = 0; i < 14; i++) s += alphabet[bytes[i] % alphabet.length];
-  return s;
+  return randomString('ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', 14);
 }
 const seal = (pw) => (secretBox.isAvailable() ? secretBox.encrypt(pw) : pw);
 const unseal = (v) => {
@@ -301,7 +299,26 @@ async function handleTransferError(transfer, err, cfg) {
   return getTransferById(transfer.id);
 }
 
-async function deposit(provider, { userId, amount, idempotencyKey = null, source = 'manual', callImpl = client.call }) {
+const moveBusy = () => { throw new DbgUserError('Another transfer is in progress. Please wait a moment.', 409, 'TRANSFER_IN_PROGRESS'); };
+
+/** Same idempotency key → the first transfer; otherwise run under the player's move lock (services/walletMoveLock.js). */
+async function locked(provider, o, run) {
+  const existing = await findByIdempotencyKey(provider, o.userId, o.idempotencyKey);
+  if (existing) return { transfer: existing, duplicate: true };
+  if (o.locked) return run(provider, o);
+  return withMoveLock(o.userId, () => run(provider, o), {
+    busy: async () => {
+      const same = await findByIdempotencyKey(provider, o.userId, o.idempotencyKey);
+      return same ? { transfer: same, duplicate: true } : moveBusy();
+    }
+  });
+}
+
+const deposit = async (provider, o) => { validateAmount(o.amount, readConfig(provider)); return locked(provider, o, depositLocked); };
+/** o.expectedBalance: move only if the provider balance is still exactly this (BDT) */
+const withdraw = (provider, o) => locked(provider, o, withdrawLocked);
+
+async function depositLocked(provider, { userId, amount, idempotencyKey = null, source = 'manual', callImpl = client.call }) {
   const cfg = readConfig(provider);
   const amt = validateAmount(amount, cfg);
   const existing = await findByIdempotencyKey(provider, userId, idempotencyKey);
@@ -358,7 +375,7 @@ async function providerBalance(provider, account, { cfg = readConfig(provider), 
   return bal;
 }
 
-async function withdraw(provider, { userId, amount = 'all', idempotencyKey = null, source = 'manual', callImpl = client.call }) {
+async function withdrawLocked(provider, { userId, amount = 'all', idempotencyKey = null, source = 'manual', callImpl = client.call, expectedBalance = null }) {
   const cfg = readConfig(provider);
   const existing = await findByIdempotencyKey(provider, userId, idempotencyKey);
   if (existing) return { transfer: existing, duplicate: true };
@@ -366,7 +383,12 @@ async function withdraw(provider, { userId, amount = 'all', idempotencyKey = nul
   const account = await getAccount(provider, userId);
   if (!account || !account.provider_created) return { transfer: null, nothingToWithdraw: true };
 
+  // an earlier transfer whose outcome is not known yet may still execute: never stack a withdraw on top of it
+  const open = await pool.query("SELECT 1 FROM dbg_transfers WHERE provider = $1 AND user_id = $2 AND status IN ('pending','unknown') LIMIT 1", [provider, userId]);
+  if (open.rowCount) moveBusy();
+
   const bal = await providerBalance(provider, account, { cfg, callImpl });
+  if (expectedBalance !== null && fromProvider(bal, cfg) !== expectedBalance) return { transfer: null, balanceChanged: true };
   let amt; let providerAmount;
   if (amount === 'all' || amount === undefined || amount === null) {
     providerAmount = floor2(bal);
@@ -413,7 +435,7 @@ async function adminResolve(transferId, outcome, adminId) {
 }
 
 module.exports = {
-  ensureAccount, getAccount, deposit, withdraw, providerBalance, resolveTransfer, adminResolve,
+  ensureAccount, getAccount, deposit, withdraw, moveBusy, providerBalance, resolveTransfer, adminResolve,
   interpretTransferQuery, publicTransfer, validateAmount, loginNameFor, newTransferNo,
   toProvider, fromProvider, markSuccess, markFailed, getTransferById
 };

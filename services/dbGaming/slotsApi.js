@@ -21,7 +21,7 @@ const { integrationFetch } = require('../../utils/integrationHttp');
 const OK = 1000;
 const md5 = (s) => crypto.createHash('md5').update(String(s), 'utf8').digest('hex');
 const ALPHA = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-const noise = () => { const b = crypto.randomBytes(2); return ALPHA[b[0] % ALPHA.length] + ALPHA[b[1] % ALPHA.length]; };
+const noise = () => require('../../utils/secureRandom').randomString(ALPHA, 2);
 
 function cipherName(key) {
   const n = Buffer.byteLength(String(key || ''), 'utf8');

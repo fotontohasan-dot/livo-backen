@@ -79,9 +79,15 @@ test('lobby launch route redirects to the provider page', async () => {
   ).catch(() => {});
   const g = await pool.query('SELECT 1 FROM games WHERE provider = $1 AND provider_game_id = $2', [P, 'lobby']);
   if (!g.rows.length) return; // games table shape differs — covered by the API launch above
-  const r = await agent.get(`/games/launch/${P}/lobby`);
-  expect(r.status).toBe(302);
-  expect(r.headers.location).toMatch(/^https:\/\/game\.example\/play/);
+  // transfer wallet: GET-এ শুধু ফর্ম, টাকা সরে POST + CSRF-এ
+  const coins = async () => Number((await pool.query('SELECT coins FROM users WHERE id = $1', [userId])).rows[0].coins);
+  const before = await coins();
+  expect((await agent.get(`/games/launch/${P}/lobby`)).text).toContain(`action="/games/launch/${P}/lobby"`);
+  expect(await coins()).toBe(before);
+  const r = await agent.post(`/games/launch/${P}/lobby`).set('x-csrf-token', token).send({});
+  expect(r.status).toBe(200);
+  expect(r.headers.refresh).toMatch(/^0;url=https:\/\/game\.example\/play/);
+  expect(await coins()).toBe(0);
   await post('/sweep');
 });
 

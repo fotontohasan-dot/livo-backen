@@ -5,6 +5,7 @@
 //                 status / maintenance, server egress IP (for whitelisting),
 //                 callback URL to register, unresolved transfers, sync cursors.
 const express = require('express');
+const { providerErrorText } = require('../utils/safeError');
 const dbLive = require('../services/dbLiveService');
 
 const router = express.Router();
@@ -14,7 +15,7 @@ router.get('/health', async (req, res) => {
     const report = await dbLive.health();
     res.status(report.ok ? 200 : 503).json({ success: report.ok, ...report });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: providerErrorText(err, 'db-live health') });
   }
 });
 

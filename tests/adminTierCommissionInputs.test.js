@@ -10,7 +10,7 @@ async function makeAdminAgent() {
   await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
     .send({ username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
   const row = (await pool.query('SELECT id FROM users WHERE username=$1', [username])).rows[0];
-  await pool.query("UPDATE users SET role='admin' WHERE id=$1", [row.id]);
+  await pool.query("UPDATE users SET role='admin', role_key = 'super_admin' WHERE id=$1", [row.id]);
   return agent;
 }
 

@@ -25,7 +25,7 @@ const express = require('express');
 const seamless = require('../services/dbLiveSeamless');
 const gameAlerts = require('../services/gameAlerts');
 const api = require('../services/liveCasinoService');
-const { getClientIp } = require('../services/ipRules');
+const { providerConfigured } = require('../middleware/providerConfigured');
 
 const zlib = require('zlib');
 
@@ -59,6 +59,7 @@ function decode(buf, encoding) {
   } catch (_) { /* হেডার ভুল হলেও বডি হয়তো খোলা — নিচে যেমন আছে তেমন */ }
   return buf;
 }
+router.use(providerConfigured(() => api.isConfigured()));
 router.use((req, res, next) => {
   if (req.method !== 'POST') return next();
   readBody(req).then((buf) => {
@@ -77,7 +78,7 @@ function allowedIps() {
 async function handle(req, res) {
   const t0 = Date.now();
   const ips = allowedIps();
-  const ip = getClientIp(req);
+  const ip = req.ip;
   let out;
   let action = req.params.action || null;
   let params = null;
@@ -118,7 +119,7 @@ router.post('/:action', handle);
 router.use((err, req, res, next) => {
   // আগে এখানে কিছুই লগ হতো না — তাই Render লগে db-live-callback খুঁজে কিছু পাওয়া যেত না
   console.warn(JSON.stringify({
-    svc: 'db-live-callback', action: req.params && req.params.action, code: seamless.CODES.PARAM, ip: getClientIp(req),
+    svc: 'db-live-callback', action: req.params && req.params.action, code: seamless.CODES.PARAM, ip: req.ip,
     message: 'request body could not be read', error: err && (err.type || err.message), ...(err && err.bodyMeta)
   }));
   res.status(200).json({ code: seamless.CODES.PARAM, message: 'request body could not be read' });

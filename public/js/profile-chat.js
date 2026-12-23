@@ -14,9 +14,7 @@
   var socket = null;
   var userId = null;
 
-  var messagesDiv, messageInput, sendButton, fileInput, filePreview, previewImg, previewName;
-  var selectedFile = null;
-  var selectedFileType = null;
+  var messagesDiv, messageInput, sendButton;
 
   // ==== মেনু → (ফর্ম) → লাইভ এজেন্ট চ্যাট ====
   // তিনটি ভিউর একটিই একসময় দেখা যায়: ক্যাটাগরি মেনু, তথ্য-ফর্ম, লাইভ চ্যাট।
@@ -72,71 +70,6 @@
     });
   }
 
-  // multipart (ফাইলসহ) POST — Content-Type ব্রাউজার নিজেই boundary-সহ বসায়
-  function postForm(url, formData) {
-    return fetch(url, { method: 'POST', headers: { 'Accept': 'application/json' }, body: formData })
-      .then(function (res) {
-        return res.json().catch(function () { return {}; }).then(function (data) {
-          return { ok: res.ok, data: data || {} };
-        });
-      });
-  }
-
-  var MAX_PROOF_FILES = 4;
-  var MAX_PROOF_BYTES = 30 * 1024 * 1024;
-  // বাছাই করা প্রমাণ-ফাইল নিজের অ্যারেতে থাকে (FileList থেকে একটা মোছা যায় না)
-  var proofs = { image: [], video: [] };
-
-  function proofCount() { return proofs.image.length + proofs.video.length; }
-
-  function renderProofList() {
-    var list = document.getElementById('report-proof-list');
-    if (!list) return;
-    list.textContent = '';
-    ['image', 'video'].forEach(function (kind) {
-      proofs[kind].forEach(function (file, index) {
-        var li = document.createElement('li');
-        var name = document.createElement('span');
-        name.className = 'sc-file-name';
-        name.textContent = (kind === 'video' ? '🎥 ' : '🖼 ') + file.name;
-        var remove = document.createElement('button');
-        remove.type = 'button';
-        remove.className = 'sc-file-remove';
-        remove.textContent = '✕';
-        remove.setAttribute('aria-label', 'remove');
-        remove.addEventListener('click', function () {
-          proofs[kind].splice(index, 1);
-          renderProofList();
-        });
-        li.appendChild(name);
-        li.appendChild(remove);
-        list.appendChild(li);
-      });
-    });
-    var shotBox = document.querySelector('label[for="report-shots"]');
-    var videoBox = document.querySelector('label[for="report-video"]');
-    if (shotBox) { shotBox.classList.toggle('sc-done', proofs.image.length > 0); shotBox.classList.remove('sc-input-invalid'); }
-    if (videoBox) { videoBox.classList.toggle('sc-done', proofs.video.length > 0); videoBox.classList.remove('sc-input-invalid'); }
-  }
-
-  function addProofs(kind, input) {
-    var files = Array.prototype.slice.call(input.files || []);
-    input.value = '';
-    var error = null;
-    files.forEach(function (file) {
-      if (error) return;
-      if (file.size > MAX_PROOF_BYTES) { error = t('chat_report_proof_too_big'); return; }
-      if (kind === 'video') proofs.video = [file];            // ভিডিও একটাই — নতুনটা আগেরটা বদলায়
-      else if (proofCount() - proofs.video.length >= MAX_PROOF_FILES - 1) error = t('chat_report_proof_too_many');
-      else proofs.image.push(file);
-    });
-    renderProofList();
-    if (error) showFormError(error, null);
-    else clearFormError();
-  }
-
-  function resetProofs() { proofs = { image: [], video: [] }; renderProofList(); }
-
   function showSubmitted(data) {
     if (data.message) {
       appendMessage(data.message.message, false, data.message.createdAt);
@@ -172,7 +105,7 @@
   // ---- ফর্ম ----
   function clearFormError() {
     reportError.hidden = true;
-    reportForm.querySelectorAll('input, .sc-upload').forEach(function (input) {
+    reportForm.querySelectorAll('input').forEach(function (input) {
       input.classList.remove('sc-input-invalid');
     });
   }
@@ -189,7 +122,7 @@
 
   function openForm(key) {
     var category = config.categories[key];
-    if (activeCategory !== key) { reportForm.reset(); resetProofs(); }
+    if (activeCategory !== key) reportForm.reset();
     activeCategory = key;
     clearFormError();
     reportTitle.textContent = category.title;
@@ -217,26 +150,15 @@
       return;
     }
 
-    // প্রমাণ: কমপক্ষে ১টি স্ক্রিনশট ও ১টি ভিডিও বাধ্যতামূলক
-    var formData = new FormData();
-    Object.keys(body).forEach(function (k) { formData.append(k, body[k]); });
-    if (category.proofRequired) {
-      var markInvalid = function (sel) { var el = document.querySelector(sel); if (el) el.classList.add('sc-input-invalid'); };
-      if (!proofs.image.length) { showFormError(t('chat_report_proof_screenshot_missing')); markInvalid('label[for="report-shots"]'); return; }
-      if (!proofs.video.length) { showFormError(t('chat_report_proof_video_missing')); markInvalid('label[for="report-video"]'); return; }
-      proofs.image.concat(proofs.video).forEach(function (f) { formData.append('proofs', f); });
-    }
-
     reportSubmit.disabled = true;
     historyReady
-      .then(function () { return postForm('/chat/report', formData); })
+      .then(function () { return postJson('/chat/report', body); })
       .then(function (r) {
         if (!r.ok) {
           showFormError(r.data.error || t('chat_report_failed'), r.data.field);
           return;
         }
         reportForm.reset();
-        resetProofs();
         activeCategory = null;
         showSubmitted(r.data);
         if (r.data.duplicate) statusBanner.textContent = t('chat_report_duplicate');
@@ -261,15 +183,6 @@
   function t(key, fallback) {
     var value = config.t && config.t[key];
     return value == null || value === '' ? (fallback || '') : value;
-  }
-
-  function clearFile() {
-    selectedFile = null;
-    selectedFileType = null;
-    fileInput.value = '';
-    filePreview.style.display = 'none';
-    previewImg.style.display = 'none';
-    previewName.textContent = '';
   }
 
   function appendMessage(text, isAdmin, timestamp, fileUrl, fileType) {
@@ -329,9 +242,9 @@
     messagesDiv.scrollTop = messagesDiv.scrollHeight;
   }
 
-  async function sendMessage() {
+  function sendMessage() {
     var text = messageInput.value.trim();
-    if (!text && !selectedFile) return;
+    if (!text) return;
 
     // ==== রিয়েল-টাইম ফ্রন্টএন্ড ফিল্টার — পাঠানোর আগে শেষবার চেক ====
     if (text && window.contentFilterIsBad && window.contentFilterIsBad(text)) {
@@ -339,37 +252,16 @@
       return;
     }
 
-    var fileUrl = null;
-    var fileType = null;
-
-    if (selectedFile) {
-      var formData = new FormData();
-      formData.append('file', selectedFile);
-      try {
-        var res = await fetch('/chat/upload', { method: 'POST', body: formData });
-        var data = await res.json().catch(function () { return {}; });
-        if (!res.ok || !data.url) { chatNotify((data && data.error) || t('upload_fail')); return; } // লেখা ঘরে থেকে যায়
-        fileUrl = data.url;
-        fileType = selectedFileType;
-      } catch (e) {
-        chatNotify(t('upload_fail'));
-        return;
-      }
-    }
-
     socket.emit('send_message', {
       senderId: userId,
       receiverId: null,
       message: text,
-      isAdmin: false,
-      fileUrl: fileUrl,
-      fileType: fileType
+      isAdmin: false
     });
 
-    appendMessage(text, false, new Date(), fileUrl, fileType);
+    appendMessage(text, false, new Date());
     openChatBtn.hidden = false;
     messageInput.value = '';
-    clearFile();
     scrollToBottom();
   }
 
@@ -380,10 +272,6 @@
     messagesDiv = document.getElementById('messages');
     messageInput = document.getElementById('message-input');
     sendButton = document.getElementById('send-button');
-    fileInput = document.getElementById('file-input');
-    filePreview = document.getElementById('file-preview');
-    previewImg = document.getElementById('preview-img');
-    previewName = document.getElementById('preview-name');
     if (!messagesDiv || !messageInput || !sendButton) return;
 
     menuPanel = document.getElementById('support-menu');
@@ -407,11 +295,6 @@
     openChatBtn.addEventListener('click', function () { showView('chat'); });
     newReplyNotice.addEventListener('click', function () { showView('chat'); });
     reportForm.addEventListener('submit', submitReport);
-    var shotsInput = document.getElementById('report-shots');
-    var videoInput = document.getElementById('report-video');
-    if (shotsInput) shotsInput.addEventListener('change', function () { addProofs('image', shotsInput); });
-    if (videoInput) videoInput.addEventListener('change', function () { addProofs('video', videoInput); });
-
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', fitViewport);
       window.visualViewport.addEventListener('scroll', fitViewport);
@@ -421,10 +304,6 @@
 
     socket = window.livoSocket();
     socket.emit('join', userId);
-
-    document.querySelectorAll('[data-clear-file]').forEach(function (btn) {
-      btn.addEventListener('click', clearFile);
-    });
 
     var statusReady = fetch('/chat/status')
       .then(function (res) { return res.json(); })
@@ -459,21 +338,6 @@
         showView(isActiveStatus(results[0]) || unread ? 'chat' : 'menu');
       } else if (unread) {
         surfaceAgentActivity();
-      }
-    });
-
-    fileInput.addEventListener('change', function () {
-      var file = fileInput.files[0];
-      if (!file) return;
-      selectedFile = file;
-      selectedFileType = file.type.indexOf('video') === 0 ? 'video' : 'image';
-      filePreview.style.display = 'block';
-      previewName.textContent = file.name;
-      if (selectedFileType === 'image') {
-        previewImg.style.display = 'block';
-        previewImg.src = URL.createObjectURL(file);
-      } else {
-        previewImg.style.display = 'none';
       }
     });
 

@@ -98,7 +98,6 @@ async function providerDrill(target) {
   const mockUrl = process.env.MOCK_URL, key = process.env.MOCK_CONTROL_KEY;
   if (!mockUrl || !key) { console.error('❌ MOCK_URL ও MOCK_CONTROL_KEY লাগবে (mockProvider.js-এর ঠিকানা ও কন্ট্রোল key)।'); process.exit(2); }
   // মক নিজেও আসল প্রোভাইডার নয় — তবু অজান্তে আসল API-তে নিয়ন্ত্রণ পাঠানো এড়াতে হোস্ট যাচাই
-  if (/cricapi\.com|rapidapi\.com/i.test(mockUrl)) { console.error('❌ MOCK_URL আসল প্রোভাইডারের মতো দেখাচ্ছে — প্রত্যাখ্যাত।'); process.exit(2); }
   const mock = makeClient(mockUrl, { maxSockets: 2 });
   const setMode = (body) => mock.request({ method: 'POST', path: '/__control', headers: { 'x-mock-control-key': key }, body });
   const app = makeClient(target.url, { maxSockets: 32 });

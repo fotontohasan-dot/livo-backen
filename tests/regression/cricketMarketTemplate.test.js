@@ -70,7 +70,7 @@ describe('POST /admin/markets/:matchId/cricket-template', () => {
     const username = uniqueUsername();
     await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
       .send({ username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-    const u = await pool.query('UPDATE users SET role = $1 WHERE username = $2 RETURNING id', ['admin', username]);
+    const u = await pool.query("UPDATE users SET role = $1, role_key = 'super_admin' WHERE username = $2 RETURNING id", ['admin', username]);
     userIds.push(u.rows[0].id);
     return { agent, token };
   }

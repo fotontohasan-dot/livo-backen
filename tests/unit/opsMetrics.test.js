@@ -41,7 +41,7 @@ describe('refreshOpsMetrics', () => {
       redisTargets: [['queue', () => fakeRedis()], ['cache', () => { throw new Error('boom'); }]],
       queueHealth: { getQueueHealthStats: async () => ({ queues: [{ name: 'api-log', enabled: true, counts: { waiting: 12, active: 1 } }] }) },
       apiLogger: { getApiLogStats: () => ({ dropped: 5, failed: 1, pending: 9 }) },
-      breakers: { getAllBreakerSnapshots: () => [{ name: 'sports:cricapi', state: 'open', windowErrorRate: 0.8 }] }
+      breakers: { getAllBreakerSnapshots: () => [{ name: 'sports:cricket-feed', state: 'open', windowErrorRate: 0.8 }] }
     });
     const text = await register.metrics();
     expect(text).toMatch(/bet420_db_pool_in_use 5/);
@@ -51,7 +51,7 @@ describe('refreshOpsMetrics', () => {
     expect(text).toMatch(/bet420_redis_info_ok\{instance="cache"\} 0/);
     expect(text).toMatch(/bet420_bullmq_jobs\{queue="api-log",state="waiting"\} 12/);
     expect(text).toMatch(/bet420_apilog_dropped 5/);
-    expect(text).toMatch(/bet420_circuit_breaker_state\{name="sports:cricapi"\} 2/);
+    expect(text).toMatch(/bet420_circuit_breaker_state\{name="sports:cricket-feed"\} 2/);
   });
 
   test('createOpsGauges(null) is a no-op, refresh(null) never throws', async () => {

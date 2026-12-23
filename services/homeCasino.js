@@ -48,10 +48,10 @@ const LOCAL_LOGOS = {
   betsoft: 'betsoft', 'big-time-gaming': 'big-time-gaming'
 };
 const slugify = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-/** নিজের সার্ভার বা Cloudinary-র ছবি — CSP (img-src) এগুলোই দেখায়; বাকি হলে লোগোর বদলে নাম। */
+/** নিজের সার্ভার বা media store-র ছবি — CSP (img-src) এগুলোই দেখায়; বাকি হলে লোগোর বদলে নাম। */
 function safeLogo(u) {
   const s = String(u || '').trim();
-  return /^\/(?!\/)/.test(s) || /^https:\/\/res\.cloudinary\.com\//i.test(s) ? s : null;
+  return /^\/(?!\/|media\/)/.test(s) ? s : null; // /media/ ফাইল আর নেই
 }
 function brandView(name, logo) {
   const local = LOCAL_LOGOS[slugify(name)];

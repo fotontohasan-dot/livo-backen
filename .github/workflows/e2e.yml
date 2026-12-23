@@ -47,7 +47,6 @@ jobs:
       SSLCZ_IS_LIVE: false
       VAPID_SUBJECT: mailto:test@example.com
       FRONTEND_URL: http://localhost:4123
-      CLOUDINARY_CLOUD_NAME: bet420_test_cloud
       PUBLIC_APP_URL: http://localhost:3000
       E2E_BASE_URL: http://localhost:3000
       CI: true

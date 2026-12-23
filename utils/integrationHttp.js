@@ -72,7 +72,7 @@ async function plainTimeoutFetch(url, options, timeoutMs, doFetch = fetch) {
   }
 }
 
-/** non-fetch কল (nodemailer, Cloudinary SDK ইত্যাদি): breaker + স্ট্যাটাস, fn(signal) ফেরত দেয়। */
+/** non-fetch কল (nodemailer, media store SDK ইত্যাদি): breaker + স্ট্যাটাস, fn(signal) ফেরত দেয়। */
 async function integrationCall(name, fn, cfg = {}) {
   const useBreaker = cfg.breaker !== false;
   try {

@@ -1,0 +1,25 @@
+<%#
+  views/admin/2fa-confirm.ejs — টাকার কাজের আগে 2FA কোড (৫ মিনিট চলে)।
+-%>
+<%- include('partials/auth-shell', { part: 'open', authTitle: t('admin_2fa_confirm_title'), authIcon: 'fa-shield-halved',
+      authHeading: t('admin_2fa_confirm_title'), authText: t('admin_2fa_confirm_text') }) %>
+
+      <% if (error) { %>
+      <div class="ui-alert ui-alert--danger u-mb-0" role="alert"><i class="fas fa-circle-exclamation" aria-hidden="true"></i><span><%= error %></span></div>
+      <% } %>
+
+      <form action="/admin/2fa/confirm" method="POST" class="adm-auth__form">
+        <input type="hidden" name="next" value="<%= next %>">
+        <div class="ui-field">
+          <label class="ui-label u-center" for="stepupCode"><%= t('admin_2fa_stepup_label') %></label>
+          <input id="stepupCode" class="ui-input adm-auth__otp" type="text" name="twofa_code" inputmode="numeric" maxlength="11"
+                 autocomplete="one-time-code" autofocus required placeholder="······">
+        </div>
+        <button type="submit" class="ui-btn ui-btn--primary ui-btn--block ui-btn--lg" data-ui-busy>
+          <i class="fas fa-check" aria-hidden="true"></i><span><%= t('admin_btn_verify') %></span>
+        </button>
+      </form>
+
+      <a href="<%= next %>" class="adm-auth__link"><%= t('admin_2fa_confirm_back') %></a>
+
+<%- include('partials/auth-shell', { part: 'close', authScripts: [] }) %>

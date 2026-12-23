@@ -1,0 +1,21 @@
+<%
+function esc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+%>
+<%- include('partials/admin-layout', { pageId: 'legacy-admins', title: 'Legacy Admins', active: 'user-roles', body: `
+<div class="max-w-4xl mx-auto">
+  <h1 class="text-lg font-bold mb-2">Legacy Admins (no role_key)</h1>
+  <p class="text-sm mb-5">Read-only list. Current access is unchanged. Assign a role below (works from phone).</p>
+  <div class="ui-card overflow-x-auto"><table class="ui-table ui-table--cards">
+    <thead><tr><th>Username</th><th>Email</th><th>Phone</th><th>Assign role</th></tr></thead>
+    <tbody>
+    ${users.map(u => `<tr>
+      <td>${esc(u.username)}</td><td>${esc(u.email||'-')}</td><td>${esc(u.phone||'-')}</td>
+      <td><form method="POST" action="/admin/user-roles/${u.id}/assign" class="flex gap-2">
+        <select name="role_key" class="ui-select" required>
+          <option value="">- choose role -</option>
+          ${roles.filter(r=>r.key!=='super_admin').map(r=>`<option value="${esc(r.key)}">${esc(r.name)}</option>`).join('')}
+        </select>
+        <button type="submit" class="ui-btn ui-btn--secondary ui-btn--sm">Save</button>
+      </form></td></tr>`).join('') || '<tr><td colspan="4">No legacy admins.</td></tr>'}
+    </tbody></table></div>
+</div>` }) %>

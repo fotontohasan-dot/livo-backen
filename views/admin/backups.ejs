@@ -17,26 +17,33 @@ function fmtSize(bytes) {
   return n.toFixed(1) + ' ' + units[i];
 }
 function typeLabel(kind) {
-  return t === 'database' ? '<span class="ui-badge ui-badge--brand">' + t('ap5_database') + '</span>'
-    : t === 'uploads' ? '<span class="ui-badge ui-badge--info">' + t('ap5_uploads') + '</span>'
+  return kind === 'database' ? '<span class="ui-badge ui-badge--brand">' + t('ap5_database') + '</span>'
+    : kind === 'uploads' ? '<span class="ui-badge ui-badge--info">' + t('ap5_uploads') + '</span>'
     : '<span class="ui-badge ui-badge--warning">' + t('ap5_config') + '</span>';
 }
+// প্রতি সারিতে একটা 2FA ঘর; জমার সময় public/js/views/payment-admin-2fa.js কোডটা ফর্মে বসায়
+const codeBox = '<input type="text" class="ui-input pm-2fa-input" data-pm-2fa-row inputmode="numeric" autocomplete="one-time-code" maxlength="11" placeholder="🔐 ' + escapeHtml(t('admin_2fa_stepup_placeholder')) + '" aria-label="' + escapeHtml(t('admin_2fa_stepup_label')) + '">';
+const codeField = '<input type="hidden" name="twofa_code" value="" data-pm-2fa-target>';
 function row(b) {
   const statusBadge = b.status === 'completed'
     ? '<span class="u-success text-xs font-semibold"><i class="fas fa-check-circle"></i> ' + t('ap5_completed') + '</span>'
     : '<span class="u-danger text-xs font-semibold" title="' + escapeHtml(b.error_message || '') + '"><i class="fas fa-triangle-exclamation"></i> ' + t('ap5_failed') + '</span>';
   const actions = b.status === 'completed' ? (
     '<div class="flex gap-2 justify-end flex-wrap">' +
-      '<a href="/admin/backups/' + b.id + '/download" class="ui-btn ui-btn--secondary ui-btn--sm">' + t('ap5_download') + '</a>' +
-      '<form class="js1" method="POST" action="/admin/backups/' + b.id + '/restore" data-confirm="' + t("abk_restore_confirm") + ' (' + escapeHtml(b.type) + ')।">' +
+      codeBox +
+      '<form class="js1" method="POST" action="/admin/backups/' + b.id + '/download" data-pm-2fa-form>' + codeField +
+        '<button type="submit" class="ui-btn ui-btn--secondary ui-btn--sm">' + t('ap5_download') + '</button>' +
+      '</form>' +
+      '<form class="js1" method="POST" action="/admin/backups/' + b.id + '/restore" data-pm-2fa-form data-confirm="' + t("abk_restore_confirm") + ' (' + escapeHtml(b.type) + ')।">' + codeField +
         '<button type="submit" class="ui-btn ui-btn--soft-brand ui-btn--sm">' + t('ap5_restore') + '</button>' +
       '</form>' +
-      '<form class="js1" method="POST" action="/admin/backups/' + b.id + '/delete" data-confirm="' + t("abk_delete_confirm") + '">' +
+      '<form class="js1" method="POST" action="/admin/backups/' + b.id + '/delete" data-pm-2fa-form data-confirm="' + t("abk_delete_confirm") + '">' + codeField +
         '<button type="submit" class="ui-btn ui-btn--soft-danger ui-btn--sm">' + t('ap5_delete') + '</button>' +
       '</form>' +
     '</div>'
   ) : (
-    '<form class="js1" method="POST" action="/admin/backups/' + b.id + '/delete" data-confirm="' + t("abk_delete_short") + '">' +
+    codeBox +
+    '<form class="js1" method="POST" action="/admin/backups/' + b.id + '/delete" data-pm-2fa-form data-confirm="' + t("abk_delete_short") + '">' + codeField +
       '<button type="submit" class="ui-btn ui-btn--soft-danger ui-btn--sm">' + t('ap5_delete') + '</button>' +
     '</form>'
   );
@@ -76,40 +83,35 @@ const rows = (backups || []).map(row).join('') || '<tr><td colspan="8" class="te
       : '<div class="mb-4 px-4 py-3 u-bg-brand-soft u-brand u-r-card text-sm font-medium">✅ ' + escapeHtml(restored) + ' ' + t("abk_restore_done") + '</div>') : ''}
     ${error ? '<div class="mb-4 px-4 py-3 u-bg-danger-soft u-danger u-r-card text-sm font-medium">❌ ' + escapeHtml(error) + '</div>' : ''}
 
+    <form method="POST" action="/admin/backups/create">
+    <div class="mb-4">
+        <input type="text" name="twofa_code" class="ui-input pm-2fa-input" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 ${t('admin_2fa_stepup_placeholder')}" aria-label="${t('admin_2fa_stepup_label')}">
+        <p class="text-xs u-text-2 mt-1">${t('abk_2fa_hint')}</p>
+    </div>
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <form method="POST" action="/admin/backups/create">
-            <input type="hidden" name="type" value="database">
-            <button type="submit" class="ui-btn ui-btn--secondary text-left ui-btn--block">
+            <button type="submit" name="type" value="database" class="ui-btn ui-btn--secondary text-left ui-btn--block">
                 <i class="fas fa-database u-brand text-xl"></i>
                 <p class="font-semibold u-text-1 mt-2">${t('ap5_database_backup')}</p>
                 <p class="text-xs u-text-2 mt-1">${t('abk_manual_db')}</p>
             </button>
-        </form>
-        <form method="POST" action="/admin/backups/create">
-            <input type="hidden" name="type" value="uploads">
-            <button type="submit" class="ui-btn ui-btn--secondary text-left ui-btn--block">
+            <button type="submit" name="type" value="uploads" class="ui-btn ui-btn--secondary text-left ui-btn--block">
                 <i class="fas fa-folder u-info text-xl"></i>
                 <p class="font-semibold u-text-1 mt-2">${t('ap5_uploads_backup')}</p>
                 <p class="text-xs u-text-2 mt-1">${t('abk_uploads')}</p>
             </button>
-        </form>
-        <form method="POST" action="/admin/backups/create">
-            <input type="hidden" name="type" value="config">
-            <button type="submit" class="ui-btn ui-btn--secondary text-left ui-btn--block">
+            <button type="submit" name="type" value="config" class="ui-btn ui-btn--secondary text-left ui-btn--block">
                 <i class="fas fa-gear u-warning text-xl"></i>
                 <p class="font-semibold u-text-1 mt-2">${t('ap5_config_backup')}</p>
                 <p class="text-xs u-text-2 mt-1">${t('abk_config')}</p>
             </button>
-        </form>
-        <form method="POST" action="/admin/backups/create">
-            <input type="hidden" name="type" value="all">
-            <button type="submit" class="ui-btn ui-btn--primary text-left ui-btn--block">
+            <button type="submit" name="type" value="all" class="ui-btn ui-btn--primary text-left ui-btn--block">
                 <i class="fas fa-shield-halved text-xl"></i>
                 <p class="font-semibold mt-2">${t('ap5_full_backup')}</p>
                 <p class="text-xs u-brand mt-1">${t('abk_all_three')}</p>
             </button>
-        </form>
     </div>
+    </form>
+    <p class="ui-alert ui-alert--warning mb-4" id="pm-2fa-missing" hidden>${t('abk_2fa_hint')}</p>
 
     <div class="flex gap-2 mb-4">
         <a href="/admin/backups" class="px-4 py-2 u-r-ctl text-sm font-medium ${!filterType ? 'u-bg-elevated u-text-1' : 'u-bg-card border u-text-2'}">${t('adm_all')}</a>
@@ -146,5 +148,6 @@ const rows = (backups || []).map(row).join('') || '<tr><td colspan="8" class="te
         </ul>
     </div>
 </div>
+<script src="/js/views/payment-admin-2fa.js"></script>
 `
 }) %>

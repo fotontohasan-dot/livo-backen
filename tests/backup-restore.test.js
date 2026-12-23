@@ -206,14 +206,15 @@ describe('Backup path containment', () => {
 
 describe('Backup path containment — HTTP স্তরে', () => {
   const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('./helpers/app');
+  const { admin2faCode } = require('./helpers/admin2fa');
 
   async function makeBackupAdmin() {
     const { agent, token } = await getCsrfAgent('/register');
     const username = uniqueUsername();
     await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
       .send({ username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-    await pool.query("UPDATE users SET role='admin', role_key='super_admin' WHERE username=$1", [username]);
-    return { agent, token };
+    const id = (await pool.query("UPDATE users SET role='admin', role_key='super_admin' WHERE username=$1 RETURNING id", [username])).rows[0].id;
+    return { agent, token, id };
   }
 
   async function forgeRecord(filename) {
@@ -231,7 +232,8 @@ describe('Backup path containment — HTTP স্তরে', () => {
   ])('%s filename দিয়ে ডাউনলোড ফাইল সার্ভ করে না', async (_label, filename) => {
     const admin = await makeBackupAdmin();
     const rec = await forgeRecord(filename);
-    const res = await admin.agent.get(`/admin/backups/${rec.id}/download`);
+    const res = await admin.agent.post(`/admin/backups/${rec.id}/download`)
+      .type('form').send({ twofa_code: await admin2faCode(admin.id), _csrf: admin.token });
     expect(res.status).toBeGreaterThanOrEqual(400);
     expect(res.text || '').not.toMatch(/root:x:/);
     await pool.query('DELETE FROM backup_history WHERE id=$1', [rec.id]);
@@ -241,7 +243,7 @@ describe('Backup path containment — HTTP স্তরে', () => {
     const admin = await makeBackupAdmin();
     const rec = await forgeRecord('../../etc/passwd');
     const res = await admin.agent.post(`/admin/backups/${rec.id}/restore`)
-      .type('form').send({ _csrf: admin.token });
+      .type('form').send({ twofa_code: await admin2faCode(admin.id), _csrf: admin.token });
     expect(res.status).toBe(302);
     expect(res.headers.location).toMatch(/error=/);
     await pool.query('DELETE FROM backup_history WHERE id=$1', [rec.id]);
@@ -250,7 +252,8 @@ describe('Backup path containment — HTTP স্তরে', () => {
   test('বৈধ ব্যাকআপ আগের মতোই ডাউনলোড হয় (রিগ্রেশন গার্ড)', async () => {
     const admin = await makeBackupAdmin();
     const rec = await bm.createDatabaseBackup({ source: 'manual' });
-    const res = await admin.agent.get(`/admin/backups/${rec.id}/download`);
+    const res = await admin.agent.post(`/admin/backups/${rec.id}/download`)
+      .type('form').send({ twofa_code: await admin2faCode(admin.id), _csrf: admin.token });
     expect(res.status).toBe(200);
     expect(res.headers['content-disposition']).toMatch(new RegExp(rec.filename));
     await bm.deleteBackup(rec.id);

@@ -11,7 +11,6 @@
 - [ ] git history-তে আর কোনো credential নেই — `npm run scan:secrets:history`
       পরিষ্কার (ধাপ: `docs/SECRET_HISTORY_PURGE.md`)
 - [ ] CI-র `secret-scan` জব সবুজ (`.github/workflows/node.js.yml`)
-- [ ] Neon DB password, Render DB password ও `SESSION_SECRET` — তিনটাই rotate করা
 
 ## ২. Environment
 
@@ -23,7 +22,6 @@
       `middleware/providerAuth.js`)। এটা ইচ্ছাকৃত: "সেট করতে ভুলে গেছি" আর
       "সবাইকে অনুমতি" এক জিনিস নয়।
 - [ ] `WALLET_CALLBACK_BASE_URL` ও `PUBLIC_APP_URL` — https, প্রকৃত ডোমেইন
-- [ ] `CLOUDINARY_*` সেট (গেম থাম্বনেইল ও টিকেট QR-এর CDN)
 
 ## ৩. প্রোভাইডারের দিকে
 
@@ -68,8 +66,7 @@
 
 সমাধান: অফিসিয়াল merchant API + webhook ইন্টিগ্রেশন। কাঠামোটা ইতিমধ্যে
 আছে — `payment_requests` টেবিল, `services/gatewayReconcile.js` (আটকে থাকা
-ডিপোজিট মেলানোর cron) এবং SSLCommerz-এর কলব্যাক প্যাটার্ন
-(`middleware/csrf.js`-এর `EXEMPT_EXACT` দেখুন)। নতুন গেটওয়ে ওই একই
+ডিপোজিট মেলানোর cron) এবং SSLCommerz-এর কলব্যাক প্যাটার্ন। নতুন গেটওয়ে ওই একই
 প্যাটার্নেই বসবে; আলাদা কোনো সমান্তরাল ব্যবস্থা তৈরি করার দরকার নেই।
 
 **টিকেটের এক্সটার্নাল পেমেন্ট।** টিকেট এখন ব্যালেন্স থেকে কেনা যায়
@@ -79,15 +76,4 @@
 
 **টিকেট প্রোভাইডার।** `services/ticketProviders/`-এ কোনো বাস্তব অ্যাডাপ্টার
 নেই — ইচ্ছাকৃতভাবে। ইভেন্ট আপাতত অ্যাডমিন হাতে তৈরি করেন
-(`/admin/tickets`)। অ্যাডাপ্টার যোগ হলে সেটা একই টেবিলেই লিখবে।
-
-## যাচাই করে দেখা গেছে — কোনো পরিবর্তন লাগেনি
-
-- **`views/admin/backups.ejs`-এর `fmtSize()`** — `docs/archive/AUDIT_REPORT.md`-এ ছোট
-  সাইজে ক্র্যাশের কথা ছিল। কোডে ইতিমধ্যে `Number(bytes)` কনভার্শন ও
-  `Number.isFinite` গার্ড আছে, তাই ১০২৪ বাইটের কম মানেও আর TypeError হয় না।
-- **`sports-api/`** — মূল অ্যাপের `services/providers/`-এর সাথে ধারণাগতভাবে
-  ডুপ্লিকেট, কিন্তু কোথাও ইমপোর্ট বা প্রক্সি করা হয় না।
-  `sports-api/README.md`-এ ইতিমধ্যে স্পষ্ট লেখা আছে যে এটি প্রোডাকশনের অংশ
-  নয়, এবং `tests/atomicityAndIntegrity.test.js` সেই নোটের উপস্থিতি যাচাই
-  করে। তাই ডিলিট না করে রাখা হলো — ডিলিট করলে ওই টেস্টও ভাঙত।
+(অ্যাডমিন প্যানেল → **Tickets**)। অ্যাডাপ্টার যোগ হলে সেটা একই টেবিলেই লিখবে।

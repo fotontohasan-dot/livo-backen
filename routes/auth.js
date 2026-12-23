@@ -10,7 +10,7 @@ const { normalizeEmail, normalizeUsername, normalizePhone, normalizeIdentifier }
 // এরর মেসেজ দুই ক্ষেত্রেই এক, এই টাইমিং পার্থক্য দিয়েই ইমেইল/ফোন অস্তিত্ব যাচাই (এনিউমারেশন) করা যায়।
 // তাই ইউজার না থাকলেও একটা ডামি হ্যাশের বিপরীতে bcrypt.compare() চালানো হয়, যাতে দুই পথের সময়
 // প্রায় সমান থাকে।
-const { validatePassword, BCRYPT_COST } = require('../utils/passwordPolicy');
+const { validatePassword, minLengthFor, BCRYPT_COST } = require('../utils/passwordPolicy');
 const DUMMY_BCRYPT_HASH = bcrypt.hashSync('dummy-password-for-constant-time-compare', BCRYPT_COST);
 const rateLimit = require('express-rate-limit');
 const { logEvent: logAuditEvent } = require('../services/auditLog');
@@ -23,7 +23,7 @@ const { evaluateDuplicateAccount } = require('../services/duplicateDetection');
 const { checkIp } = require('../services/vpnDetection');
 const { evaluateRequest, generateCaptcha, verifyCaptcha, logBotEvent } = require('../services/botDetection');
 const { getIpRule } = require('../services/ipRules');
-const { recordDeviceLogin, parseUserAgent, revokeAllOtherSessions } = require('../services/deviceTracking');
+const { recordDeviceLogin, parseUserAgent, revokeAllSessionsForUser } = require('../services/deviceTracking');
 const cache = require('../services/cache');
 const homeCasino = require('../services/homeCasino');
 const RedisRateLimitStore = require('../services/redisRateLimitStore');
@@ -33,13 +33,12 @@ const persistentSession = require('../middleware/persistentSession');
 const refreshTokens = require('../services/refreshTokens');
 const resetCodes = require('../services/passwordResetCodes');
 const { passwordMatchesPin } = require('../services/withdrawPin');
-const bcryptCompareSafe = (plain, hash) => (hash ? bcrypt.compare(String(plain), hash) : Promise.resolve(false));
+const { notifyUser } = require('../services/notify');
 
 const { resetAccountIpKey, resetAccountKey, userOrIpKey, ipKey, IP_CEILINGS, markLoginSuccess } = require('../middleware/rateLimitPolicy');
 const { softLoginDelayMs } = require('../middleware/loginLimiters');
 
-// A2: অ্যাকাউন্ট+IP কী, ৫/১৫মি (সংখ্যা অপরিবর্তিত)। আগে কী ছিল শুধু ইমেইল — যে কেউ ভিকটিমের ইমেইলে ৫ বার
-// রিকোয়েস্ট পাঠিয়ে আসল মালিকের রিসেট আটকে দিতে পারত। কী শুধু ইনপুট থেকে গণনা, অ্যাকাউন্ট আছে কি না দেখে না।
+// A2: অ্যাকাউন্ট+IP কী, ৫/১৫মি (সংখ্যা অপরিবর্তিত)। কী শুধু ইনপুট থেকে গণনা, অ্যাকাউন্ট আছে কি না দেখে না।
 const resetLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 5,
@@ -70,6 +69,37 @@ const resetIpCeilingLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   store: new RedisRateLimitStore('rl:reset:ip:')
+});
+
+// সরাসরি পাসওয়ার্ড রিসেট (/forgot-password): প্রতি অ্যাকাউন্টে ৫/ঘণ্টা (সব IP মিলে), প্রতি IP-তে ২০/ঘণ্টা।
+// অ্যাকাউন্ট-কী আসল user id — ইউজারনেম/ফোন/ইমেইল বদলে বদলে দিলেও একই বাজেট। অ্যাকাউন্ট না থাকলে
+// ইনপুটের হ্যাশ দিয়ে একই সীমা, তাই ৪২৯ দেখে অস্তিত্ব বোঝা যায় না।
+async function directResetAccountKey(req) {
+  const fallback = resetAccountKey(req);
+  try {
+    const id = await resetCodes.resolveAccountId(req.body && (req.body.identifier || req.body.email));
+    return id === null ? fallback : `uid:${id}`;
+  } catch (e) {
+    return fallback;
+  }
+}
+const directResetIpLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  keyGenerator: ipKey,
+  message: (req) => req.t('common_rate_limited_1h'),
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: new RedisRateLimitStore('rl:directreset:ip:')
+});
+const directResetAccountLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  keyGenerator: directResetAccountKey,
+  message: (req) => req.t('common_rate_limited_1h'),
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: new RedisRateLimitStore('rl:directreset:acct:')
 });
 
 const verifyResendLimiter = rateLimit({
@@ -117,22 +147,15 @@ async function issueVerificationToken(userId) {
 }
 
 function getReqIp(req) {
-  return (req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+  return (req.ip || '');
 }
 
-function sanitizeUser(u) {
-  if (!u) return null;
-  const safe = { ...u };
-  delete safe.password;
-  delete safe.reset_token;
-  delete safe.reset_token_expiry;
-  return safe;
-}
+const { sessionUser: sanitizeUser } = require('../utils/sessionUser');
 
 async function recordLogin(req, userId, vpnInfo = null) {
   let loginLogId = null;
   try {
-    const ip = (req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+    const ip = (req.ip || '');
     const ua = req.get('user-agent') || '';
     // ডিভাইস ফিঙ্গারপ্রিন্ট ঐচ্ছিক — ফ্রন্টএন্ড পাঠালে ব্যবহার হয়, না পাঠালে fraud check শুধু IP/UA দিয়ে চলে
     const deviceFingerprint = req.headers['x-device-fingerprint'] || req.body?.device_fingerprint || null;
@@ -152,7 +175,7 @@ async function recordLogin(req, userId, vpnInfo = null) {
     console.error('recordLogin error:', e.message);
   }
   return {
-    ip: (req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim(),
+    ip: (req.ip || ''),
     deviceFingerprint: req.headers['x-device-fingerprint'] || req.body?.device_fingerprint || null,
     loginLogId
   };
@@ -181,7 +204,7 @@ router.get('/', async (req, res) => {
 
 // ==================== রেফারেল কোড জেনারেশন (কলিশন-সেফ) ====================
 // কোড = ইউজারনেমের প্রথম ৪ অক্ষর (পড়তে সহজ রাখার জন্য, আগের ফরম্যাটের সাথে সামঞ্জস্যপূর্ণ)
-// + crypto.randomBytes থেকে নেওয়া ৬ ক্যারেক্টার base32-সদৃশ সাফিক্স। বিভ্রান্তিকর অক্ষর
+// + CSPRNG থেকে নেওয়া ৬ ক্যারেক্টার base32-সদৃশ সাফিক্স। বিভ্রান্তিকর অক্ষর
 // (O/0, I/1) বাদ দেওয়া হয়েছে যাতে ইউজার হাতে টাইপ করতে ভুল না করে।
 const REFERRAL_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // ৩২টা ক্যারেক্টার
 const REFERRAL_CODE_SUFFIX_LEN = 6; // ৩২^৬ ≈ ১০৭ কোটি সম্ভাবনা প্রতি প্রিফিক্সে
@@ -189,12 +212,7 @@ const REFERRAL_CODE_MAX_ATTEMPTS = 5;
 
 function generateReferralCode(username) {
   const prefix = String(username || 'USER').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4) || 'USER';
-  const bytes = crypto.randomBytes(REFERRAL_CODE_SUFFIX_LEN);
-  let suffix = '';
-  for (let i = 0; i < REFERRAL_CODE_SUFFIX_LEN; i++) {
-    suffix += REFERRAL_CODE_ALPHABET[bytes[i] % REFERRAL_CODE_ALPHABET.length];
-  }
-  return prefix + suffix;
+  return prefix + require('../utils/secureRandom').randomString(REFERRAL_CODE_ALPHABET, REFERRAL_CODE_SUFFIX_LEN);
 }
 
 /**
@@ -350,10 +368,7 @@ router.post('/register', async (req, res) => {
     }
 
     const regLogin = await recordLogin(req, newUserId);
-    // session fixation প্রতিরোধ: লগইনের মতোই রেজিস্ট্রেশনে অথেন্টিকেটেড হওয়ার মুহূর্তে
-    // সেশন আইডি রোটেট — আগে থেকে জানা/বসানো sid দিয়ে নতুন অ্যাকাউন্টে ঢোকা যাবে না।
-    // CSRF সিক্রেট রাখা হয়: রেজিস্ট্রেশন পেজে খোলা অন্য ট্যাব/ফর্ম যেন ভেঙে না যায়।
-    // এতে ঝুঁকি নেই — নতুন sid আক্রমণকারী জানে না, আর কুকি ছাড়া CSRF টোকেন একা অকেজো।
+    // লগইনের মতোই রেজিস্ট্রেশনেও সেশন আইডি নতুন হয়। CSRF সিক্রেট রাখা হয়, যাতে খোলা অন্য ট্যাব/ফর্ম না ভাঙে।
     const preservedCsrfSecret = req.session.csrfSecret;
     await regenerateSession(req);
     if (preservedCsrfSecret) req.session.csrfSecret = preservedCsrfSecret;
@@ -384,7 +399,7 @@ router.post('/register', async (req, res) => {
 
     // ফ্রড চেক — কখনো রেজিস্ট্রেশন ব্লক করে না, ব্যর্থ হলেও silently এগিয়ে যায়
     scanRegistration(newUserId, {
-      ip: (req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim(),
+      ip: (req.ip || ''),
       deviceFingerprint: req.headers['x-device-fingerprint'] || req.body?.device_fingerprint || null,
       email: email || null,
       phone: phone || null
@@ -393,7 +408,7 @@ router.post('/register', async (req, res) => {
     // ডুপ্লিকেট অ্যাকাউন্ট চেক — কখনো রেজিস্ট্রেশন ব্লক করে না, ব্যর্থ হলেও silently এগিয়ে যায়
     const regParsedUA = parseUserAgent(req.get('user-agent') || '');
     evaluateDuplicateAccount(newUserId, {
-      ip: (req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim(),
+      ip: (req.ip || ''),
       deviceFingerprint: req.headers['x-device-fingerprint'] || req.body?.device_fingerprint || null,
       deviceSignature: regDevice?.signature || null,
       browser: regParsedUA.browser,
@@ -646,10 +661,7 @@ router.post('/login', async (req, res) => {
     // যোগ না করলে সেই অ্যাকাউন্টগুলো তৈরি হওয়ার পরই চিরতরে লক হয়ে যেত।
     const loginIdentifier = normalizeIdentifier(identifier);
     const result = await pool.query(
-      // নিরাপত্তা: is_banned / self_exclude_until / email_verified কলামগুলো আগে SELECT-এ ছিল না,
-      // ফলে নিচের `user.is_banned` ও `user.self_exclude_until` সবসময় undefined হতো — অর্থাৎ
-      // ব্যান করা ও সেল্ফ-এক্সক্লুড করা অ্যাকাউন্টও পাসওয়ার্ড লগইন দিয়ে ঢুকে যেতে পারত, আর
-      // step-up ভেরিফিকেশনও কখনো ট্রিগার হতো না। কলামগুলো এখন স্পষ্টভাবে লোড করা হচ্ছে।
+      // কলামগুলো এখন স্পষ্টভাবে লোড করা হচ্ছে।
       `SELECT id, username, email, phone, password, role,
               is_banned, self_exclude_until, email_verified, agent_id
          FROM users WHERE LOWER(email) = $1 OR phone = $1 OR username = $1`,
@@ -658,10 +670,7 @@ router.post('/login', async (req, res) => {
     const user = result.rows[0];
     const loginIp = reqIp;
 
-    // A2: আগে এখানে isAccountThrottled(user.id) ছিল — (ক) ৮টা ব্যর্থ চেষ্টার পর সঠিক পাসওয়ার্ডও ৬০ সেকেন্ড রিজেক্ট
-    // করত, অর্থাৎ যে কেউ ভিকটিমকে ইচ্ছেমতো লক-আউট করতে পারত; (খ) bcrypt.compare-এর *আগে* ফিরে আসত, তাই
-    // অ্যাকাউন্ট থাকলে দ্রুত/না থাকলে ধীর — টাইমিং-এ অস্তিত্ব ফাঁস। এখন নরম থ্রটল ওপরে (CAPTCHA+দেরি) এবং
-    // bcrypt.compare সবসময় চলে।
+    // এখন নরম থ্রটল ওপরে (CAPTCHA+দেরি) এবং bcrypt.compare সবসময় চলে।
     const passwordMatches = await bcrypt.compare(password, user ? user.password : DUMMY_BCRYPT_HASH);
     // এজেন্ট-ইউজারের লগইন শুধু তার এজেন্টের লিংকে (/p/<code>) — মূল সাইটে "ভুল তথ্য"-ই দেখায়
     if (!user || !passwordMatches || user.agent_id) {
@@ -691,9 +700,7 @@ router.post('/login', async (req, res) => {
     const needsStepUp = vpnInfo && (vpnInfo.isTor || vpnInfo.riskScore >= STEP_UP_RISK_THRESHOLD);
 
     if (needsStepUp && user.email && user.email_verified) {
-      // মাস্টার অডিট: Math.random() একটা নিরাপত্তা-সংবেদনশীল কোডের জন্য CSPRNG নয়
-      // (predictable seed/state) — crypto.randomInt একটা uniform, cryptographically
-      // secure ৬-অঙ্কের কোড দেয়।
+      // CSPRNG থেকে uniform ৬-অঙ্কের কোড।
       const code = String(crypto.randomInt(100000, 1000000));
       await pool.query(
         `INSERT INTO step_up_verifications (user_id, code, purpose, ip, expires_at)
@@ -730,14 +737,9 @@ router.post('/verify-access', async (req, res) => {
 
     const { code } = req.body;
 
-    // AUDIT FINDING: আগে এটা check-then-act ছিল — প্রথমে SELECT করে attempts পড়া
-    // হতো, তারপর আলাদা কোয়েরিতে attempts + 1 করা হতো। দুটোর মাঝে কোনো লক ছিল না,
-    // আর এই রুটে কোনো rate limiter-ও নেই। ফলে বহু রিকোয়েস্ট একসাথে পাঠালে সবাই
-    // একই attempts মান (যেমন 0) পড়ত এবং প্রত্যেকে একটি করে ভিন্ন কোড পরীক্ষা করতে
-    // পারত — অর্থাৎ ৫ চেষ্টার সীমাটাই কার্যত অর্থহীন হয়ে যেত এবং ৬-অঙ্কের কোড
-    // সমান্তরালে ব্রুট-ফোর্স করা যেত।
+    // চেষ্টার সীমা সমান্তরাল রিকোয়েস্টেও মানা হয়।
     //
-    // এখন একটাই atomic UPDATE — attempts বাড়ানো ও কোড মেলানো একসাথে, একই সারি-লকের
+    // একটাই atomic UPDATE — attempts বাড়ানো ও কোড মেলানো একসাথে, একই সারি-লকের
     // নিচে। PostgreSQL-এর READ COMMITTED-এ সমান্তরাল UPDATE দ্বিতীয়টি ব্লক হয়ে
     // হালনাগাদ সারির বিপরীতে WHERE আবার যাচাই করে, তাই `attempts < 5` সত্যিই
     // ক্রমিকভাবে প্রয়োগ হয়।
@@ -891,7 +893,7 @@ router.get('/forgot-password', async (req, res) => {
   res.render('forgot-password', { sent: false, captcha, formRenderedAt: Date.now(), support: await resetCodes.getSupportContact() });
 });
 
-router.post('/forgot-password', resetIpCeilingLimiter, resetAccountCeilingLimiter, resetLimiter, async (req, res) => {
+router.post('/forgot-password', directResetIpLimiter, directResetAccountLimiter, async (req, res) => {
   const { website, form_rendered_at, captcha_answer } = req.body;
   // username / ইমেইল / ফোন — ফর্মের নতুন ফিল্ড `identifier`; পুরোনো ক্লায়েন্টের `email` ফিল্ডও চলে
   const rawIdentifier = typeof req.body.identifier === 'string' ? req.body.identifier
@@ -933,7 +935,7 @@ router.post('/forgot-password', resetIpCeilingLimiter, resetAccountCeilingLimite
       req.flash('error', req.t('auth_reset_identifier_required'));
       return res.redirect('/forgot-password');
     }
-    const policy = validatePassword(password);
+    const policy = validatePassword(typeof password === 'string' ? password : '');
     if (!policy.valid) {
       req.flash('error', req.t(policy.reason));
       return res.redirect('/forgot-password');
@@ -943,26 +945,13 @@ router.post('/forgot-password', resetIpCeilingLimiter, resetAccountCeilingLimite
       return res.redirect('/forgot-password');
     }
 
-    // সরাসরি রিসেট: ইউজারনেম / ফোন / ইমেইল মিললেই নতুন পাসওয়ার্ড বসে (services/passwordResetCodes.directReset)।
-    const result = await resetCodes.directReset({
-      identifier, hashPassword: () => bcrypt.hash(password, BCRYPT_COST),
-      samePinCheck: (pinHash) => bcryptCompareSafe(password, pinHash)
-    });
-    if (!result.ok && result.reason === 'same_as_pin') {
-      req.flash('error', req.t('password_same_as_pin'));
-      return res.redirect('/forgot-password');
-    }
-    if (!result.ok) {
-      logAuditEvent({
-        req, actorType: 'system', actorUsername: 'forgot-password', action: 'PASSWORD_RESET_FAILED', category: 'auth', status: 'failure', riskLevel: 'medium',
-        details: { via: 'direct', reason: result.reason }
-      }).catch(() => {});
-      req.flash('error', req.t('auth_reset_account_not_found'));
-      return res.redirect('/forgot-password');
-    }
-
-    await afterPasswordReset(req, result.user, 'direct');
-    req.flash('success', req.t('auth_password_reset_success'));
+    // অ্যাকাউন্ট থাকুক, না থাকুক বা যোগ্য না হোক — একই উত্তর, একই bcrypt খরচ ও একই ন্যূনতম সময়।
+    const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
+    await Promise.all([
+      performDirectReset(req, identifier, passwordHash),
+      new Promise((resolve) => setTimeout(resolve, DIRECT_RESET_FLOOR_MS))
+    ]);
+    req.flash('success', req.t('password_reset_direct_done'));
     res.redirect('/login');
   } catch (err) {
     console.error('forgot-password error:', err.message);
@@ -970,6 +959,22 @@ router.post('/forgot-password', resetIpCeilingLimiter, resetAccountCeilingLimite
     res.redirect('/forgot-password');
   }
 });
+
+const DIRECT_RESET_FLOOR_MS = 400;
+async function performDirectReset(req, identifier, passwordHash) {
+  const result = await resetCodes.directReset({ identifier, passwordHash });
+  if (result.ok) {
+    await afterPasswordReset(req, result.user, 'direct');
+    return;
+  }
+  const refused = result.reason !== 'not_found';
+  logAuditEvent({
+    req, actorType: 'system', actorUsername: 'forgot-password',
+    action: refused ? 'PASSWORD_RESET_REFUSED' : 'PASSWORD_RESET_FAILED', category: 'security', status: 'failure',
+    riskLevel: refused ? 'high' : 'medium',
+    details: { via: 'direct', reason: result.reason, targetUserId: result.userId || null }
+  }).catch(() => {});
+}
 
 // ==================== রিসেট পাতা থেকে সাপোর্টে বার্তা ====================
 // লগআউট অবস্থায় সাপোর্ট চ্যাট খোলে না; কোনো সাপোর্ট লিংক সেট না থাকলেও এই পথ সবসময় চালু।
@@ -1033,8 +1038,12 @@ router.post('/reset-password/code', resetIpCeilingLimiter, resetAccountCeilingLi
       return res.redirect(back);
     }
     const result = await resetCodes.redeem({
-      identifier, code, hashPassword: () => bcrypt.hash(password, BCRYPT_COST)
+      identifier, code, passwordLength: password.length, hashPassword: () => bcrypt.hash(password, BCRYPT_COST)
     });
+    if (!result.ok && result.reason === 'too_short') {
+      req.flash('error', req.t('profile_password_min_length_admin'));
+      return res.redirect(back);
+    }
     if (!result.ok) {
       // কোন অংশ ভুল (ইউজার না কোড) তা বলা হয় না; শুধু লক/মেয়াদ শেষ হলে নতুন কোড চাইতে বলা হয়
       const key = result.reason === 'locked' ? 'auth_reset_code_locked'
@@ -1066,21 +1075,33 @@ async function afterPasswordReset(req, user, via) {
   }).catch((e) => console.error('logAuditEvent (PASSWORD_RESET_COMPLETED) error:', e.message));
 
   // পাসওয়ার্ড রিসেটের পর ওই অ্যাকাউন্টের সব পুরনো সেশন বাতিল করা হয়।
-  // এটা না থাকলে অ্যাকাউন্ট টেকওভারের পর ভিকটিম পাসওয়ার্ড রিসেট করলেও আক্রমণকারীর
-  // আগের লগইন সেশনটা বহাল থাকত — রিসেট করেও অ্যাকাউন্ট ফেরত পাওয়া যেত না।
+  // (সব ডিভাইসে নতুন পাসওয়ার্ডে আবার লগইন করতে হয়।)
   // services/deviceTracking.js-এর বিদ্যমান হেল্পারটাই ব্যবহার করা হচ্ছে; currentSid হিসেবে
   // ফাঁকা স্ট্রিং দেওয়া হয় (এই রিকোয়েস্টটা unauthenticated, বাদ দেওয়ার মতো নিজস্ব সেশন নেই),
   // ফলে `sid != ''` শর্তে ইউজারের সব সক্রিয় সেশনই বাতিল হয়।
   try {
-    await revokeAllOtherSessions(user.id, '', 'PASSWORD_RESET');
+    await revokeAllSessionsForUser(user.id, 'PASSWORD_RESET');
   } catch (e) {
     console.error('reset-password session revoke error:', e.message);
   }
-  // রিফ্রেশ টোকেনও বাতিল — নইলে আক্রমণকারীর কুকি দিয়ে পাসওয়ার্ড রিসেটের পরেও সেশন ফিরে আসত
+  // রিফ্রেশ টোকেনও বাতিল
   try {
     await refreshTokens.revokeAllForUser(user.id);
   } catch (e) {
     console.error('reset-password refresh-token revoke error:', e.message);
+  }
+  // মালিককে জানানো: অ্যাপের ভেতরে নোটিফিকেশন, আর যাচাই করা ইমেইল থাকলে ইমেইল — token/password কখনো পাঠানো হয় না
+  await notifyUser(user.id, {
+    title: req.t('notif_password_reset_title'), message: req.t('notif_password_reset_body'), type: 'security'
+  });
+  try {
+    const row = (await pool.query('SELECT email, email_verified FROM users WHERE id = $1', [user.id])).rows[0];
+    if (row && row.email && row.email_verified) {
+      sendQueuedEmail('password_changed', row.email, {})
+        .catch(e => console.error('password-changed email error:', e.message));
+    }
+  } catch (e) {
+    console.error('password-changed notify error:', e.message);
   }
 }
 
@@ -1114,18 +1135,22 @@ router.post('/reset-password/:token', resetIpCeilingLimiter, resetLimiter, async
     const policy = validatePassword(password);
     if (!policy.valid) {
       req.flash('error', req.t(policy.reason));
-      return res.redirect(`/reset-password/${token}`);
+      return res.redirect(`/reset-password/${encodeURIComponent(token)}`);
     }
     if (password !== confirmPassword) {
       req.flash('error', req.t('auth_password_mismatch'));
-      return res.redirect(`/reset-password/${token}`);
+      return res.redirect(`/reset-password/${encodeURIComponent(token)}`);
     }
 
     const tokenUser = await pool.query(
-      'SELECT id FROM users WHERE reset_token = $1 AND reset_token_expiry > NOW()', [hashToken(token)]);
+      'SELECT id, role, role_key FROM users WHERE reset_token = $1 AND reset_token_expiry > NOW()', [hashToken(token)]);
+    if (tokenUser.rows[0] && password.length < minLengthFor(tokenUser.rows[0])) {
+      req.flash('error', req.t('profile_password_min_length_admin'));
+      return res.redirect(`/reset-password/${encodeURIComponent(token)}`);
+    }
     if (tokenUser.rows[0] && await passwordMatchesPin(tokenUser.rows[0].id, password)) {
       req.flash('error', req.t('password_same_as_pin'));
-      return res.redirect(`/reset-password/${token}`);
+      return res.redirect(`/reset-password/${encodeURIComponent(token)}`);
     }
 
     const hashed = await bcrypt.hash(password, BCRYPT_COST);
@@ -1136,7 +1161,8 @@ router.post('/reset-password/:token', resetIpCeilingLimiter, resetLimiter, async
     // অর্থাৎ টোকেনটা কার্যত single-use ছিল না। WHERE-এ reset_token রাখার ফলে দ্বিতীয় কলটা
     // rowCount 0 পায় (প্রথমটা ইতিমধ্যে NULL করে দিয়েছে) এবং কিছুই পরিবর্তন করতে পারে না।
     const updated = await pool.query(
-      `UPDATE users SET password = $1, reset_token = NULL, reset_token_expiry = NULL, must_reset_password = false, password_unusable = false
+      `UPDATE users SET password = $1, password_changed_at = NOW(), password_reset_at = NOW(),
+              reset_token = NULL, reset_token_expiry = NULL, must_reset_password = false, password_unusable = false
        WHERE reset_token = $2 AND reset_token_expiry > NOW()
        RETURNING id, username`,
       [hashed, hashToken(token)]
@@ -1153,11 +1179,11 @@ router.post('/reset-password/:token', resetIpCeilingLimiter, resetLimiter, async
   } catch (err) {
     console.error('reset-password POST error:', err.message);
     req.flash('error', req.t('auth_generic_error_retry'));
-    res.redirect(`/reset-password/${token}`);
+    res.redirect(`/reset-password/${encodeURIComponent(token)}`);
   }
 });
 
-// LOW-2 fix: logout একটি state-changing action, তাই এটি POST + CSRF-protected।
+// logout একটি state-changing action, তাই POST + CSRF-protected।
 // পুরনো GET /logout link গুলো ভাঙে না — সেগুলো একটি confirm page দেখায়
 // যেখান থেকে CSRF token সহ POST করা হয়।
 async function doUserLogout(req, res) {
@@ -1172,6 +1198,7 @@ async function doUserLogout(req, res) {
   await persistentSession.revokeForLogout(req, res);
   // এজেন্ট-ইউজার লগআউট হলে নিজের লিংকের লগইন পেজে ফেরে (middleware/agentUserGuard.js req.agentUser বসায়)
   const target = (req.agentUser && req.agentUser.userCode) ? `/p/${req.agentUser.userCode}` : '/login';
+  require('../services/socket').disconnectSession(req.sessionID);
   req.session.destroy(() => res.redirect(target));
 }
 
@@ -1185,7 +1212,7 @@ function isCrossSiteNavigation(req) {
   const fetchSite = req.get('sec-fetch-site');
   if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') return true;
 
-  // Host header সরাসরি ব্যবহার করা হয় না (host poisoning প্রতিরোধ) —
+  // Host header সরাসরি ব্যবহার করা হয় না —
   // trusted base URL থেকে expected host নেওয়া হয়।
   const origin = req.get('origin');
   if (origin) {

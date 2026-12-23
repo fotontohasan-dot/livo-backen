@@ -163,7 +163,7 @@ describe('অ্যাডমিন-মাধ্যমে পাসওয়া�
     const adminName = uniqueUsername('adm');
     await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
       .send({ username: adminName, phone: uniquePhone(), password: PASSWORD, confirmPassword: PASSWORD, _csrf: token });
-    await pool.query("UPDATE users SET role = 'admin' WHERE username = $1", [adminName]);
+    await pool.query("UPDATE users SET role = 'admin', role_key = 'super_admin' WHERE username = $1", [adminName]);
 
     const u = await registerUser();
     await requestReset(u.username);

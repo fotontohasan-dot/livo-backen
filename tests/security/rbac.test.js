@@ -20,18 +20,20 @@ async function makeAdminAgent() {
     .set('User-Agent', REALISTIC_UA)
     .type('form')
     .send({ username, phone, password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-  const userRes = await pool.query('UPDATE users SET role = $1 WHERE username = $2 RETURNING id', ['admin', username]);
+  const userRes = await pool.query("UPDATE users SET role = $1, role_key = 'super_admin' WHERE username = $2 RETURNING id", ['admin', username]);
   return { agent, username, userId: userRes.rows[0].id };
 }
 
 describe('RBAC (services/rbac.js)', () => {
   describe('getUserPermissions() — backward-compatible ডিফল্ট', () => {
-    test('role_key NULL থাকা admin সব permission-এ super_admin-সমতুল্য অ্যাক্সেস পায়', async () => {
+    test('role_key NULL থাকা admin কোনো permission পায় না', async () => {
       const { userId } = await makeAdminAgent();
-      const { isSuperAdmin } = await rbac.getUserPermissions(userId);
-      expect(isSuperAdmin).toBe(true);
-      expect(await rbac.hasPermission(userId, 'roles_manage')).toBe(true);
-      expect(await rbac.hasPermission(userId, 'anything_undefined')).toBe(true);
+      await rbac.assignUserRole(userId, null);
+      const { isSuperAdmin, permissions } = await rbac.getUserPermissions(userId);
+      expect(isSuperAdmin).toBe(false);
+      expect(permissions).toEqual({});
+      expect(await rbac.hasPermission(userId, 'roles_manage')).toBe(false);
+      expect(await rbac.hasPermission(userId, 'anything_undefined')).toBe(false);
     });
 
     test('role_key সেট করা limited role শুধু নিজের permissions পায়', async () => {
@@ -117,14 +119,14 @@ describe('RBAC (services/rbac.js)', () => {
   });
 
   describe('requirePermission() মিডলওয়্যার — HTTP-লেভেল গেট', () => {
-    test('অপর্যাপ্ত permission-এ ব্লক হয় (browser GET রুটে /admin-এ রিডাইরেক্ট, অ্যাকশন সম্পন্ন হয় না)', async () => {
+    test('অপর্যাপ্ত permission-এ ব্লক হয় (payment admin GET রুটে 403, অ্যাকশন সম্পন্ন হয় না)', async () => {
       const { agent, userId } = await makeAdminAgent();
       const role = await rbac.createRole({ name: `NoPay ${uniqueUsername()}`, permissions: { payments_view: false } });
       await rbac.assignUserRole(userId, role.key);
 
       const res = await agent.get('/payment/admin/payments');
-      expect(res.status).toBe(302);
-      expect(res.headers.location).toBe('/admin');
+      expect(res.status).toBe(403);
+      expect(res.body && res.body.success).toBe(false);
     });
 
     test('পর্যাপ্ত permission থাকলে অ্যাক্সেস পায় (403 নয়)', async () => {
@@ -227,18 +229,19 @@ describe('RBAC (services/rbac.js)', () => {
       }
     });
 
-    test('role_key NULL (ব্যাকওয়ার্ড-কম্প্যাটিবল ডিফল্ট admin) দিয়েও সব সুরক্ষিত রুটে অ্যাক্সেস বজায় থাকে', async () => {
-      const { agent } = await makeAdminAgent(); // role_key কখনো সেট করা হয়নি এখানে
+    test('role_key NULL দিয়ে কোনো সুরক্ষিত রুট খোলে না', async () => {
+      const { agent, userId } = await makeAdminAgent();
+      await rbac.assignUserRole(userId, null);
       for (const { path: routePath } of cases) {
         const res = await agent.get(routePath);
-        expect(res.status).toBe(200);
+        expect(res.status).not.toBe(200);
       }
     });
   });
 
   describe('POST /admin/settings/admins/promote — role_key=NULL দিয়ে super_admin এসকেলেশন', () => {
     // দ্রষ্টব্য: আগে এই রুট শুধু requirePermission('roles_manage') দিয়ে গার্ড করা ছিল।
-    // role_key ছাড়া role='admin' বসানো মানেই (getUserPermissions()-এ) super_admin-সমতুল্য
+    // তখন role_key ছাড়া role='admin' বসানো মানেই ছিল super_admin-সমতুল্য
     // পূর্ণ অ্যাক্সেস — অর্থাৎ শুধু "roles_manage" পারমিশনধারী একজন সীমিত অ্যাডমিনও নিজের
     // একটা alt অ্যাকাউন্টকে এই রুট দিয়ে পূর্ণ super_admin বানিয়ে নিতে পারতেন। এখন রুটটা
     // requireSuperAdmin() দিয়ে গার্ড করা — শুধু roles_manage থাকলে আর যথেষ্ট নয়।
@@ -251,7 +254,7 @@ describe('RBAC (services/rbac.js)', () => {
         .set('User-Agent', REALISTIC_UA)
         .type('form')
         .send({ username, phone, password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-      const userRes = await pool.query('UPDATE users SET role = $1 WHERE username = $2 RETURNING id', ['admin', username]);
+      const userRes = await pool.query("UPDATE users SET role = $1, role_key = 'super_admin' WHERE username = $2 RETURNING id", ['admin', username]);
       // অ্যাডমিন বানানো/সরানো প্রতিবার অথেন্টিকেটর কোড চায় (middleware/requireAdmin2FA.js)
       await enableAdmin2FA(userRes.rows[0].id);
       agent.adminUserId = userRes.rows[0].id;
@@ -263,7 +266,7 @@ describe('RBAC (services/rbac.js)', () => {
       const role = await rbac.createRole({ name: `RolesManageOnly-${uniqueUsername()}`, permissions: { roles_manage: true } });
       await rbac.assignUserRole(userId, role.key);
 
-      const target = await makeAdminAgentWithToken(); // role='admin' কিন্তু role_key এখনো সেট হয়নি
+      const target = await makeAdminAgentWithToken();
       await pool.query('UPDATE users SET role = $1 WHERE id = $2', ['user', target.userId]); // সাধারণ ইউজারে নামানো, প্রোমোট করার আগের অবস্থা
 
       const res = await agent.post('/admin/settings/admins/promote').type('form').send({ username: target.username, _csrf: token, twofa_code: await admin2faCode(agent.adminUserId) });
@@ -287,17 +290,20 @@ describe('RBAC (services/rbac.js)', () => {
       expect(check.rows[0].role).toBe('admin');
     });
 
-    test('role_key=NULL (ব্যাকওয়ার্ড-কম্প্যাটিবল ডিফল্ট super_admin) দিয়েও প্রোমোট করা যায়', async () => {
-      const { agent, token } = await makeAdminAgentWithToken(); // role_key সেট করা হয়নি — ডিফল্ট super_admin-সমতুল্য
-
+    test('role_key=NULL দিয়ে প্রোমোট করা যায় না; নতুন অ্যাডমিন সবসময় স্পষ্ট রোল পায়', async () => {
+      const { agent, token, userId } = await makeAdminAgentWithToken();
       const target = await makeAdminAgentWithToken();
-      await pool.query('UPDATE users SET role = $1 WHERE id = $2', ['user', target.userId]);
+      await pool.query("UPDATE users SET role = 'user', role_key = NULL WHERE id = $1", [target.userId]);
+      const promote = async () => agent.post('/admin/settings/admins/promote').type('form').send({ username: target.username, _csrf: token, twofa_code: await admin2faCode(agent.adminUserId) });
+      const row = async () => (await pool.query('SELECT role, role_key FROM users WHERE id = $1', [target.userId])).rows[0];
 
-      const res = await agent.post('/admin/settings/admins/promote').type('form').send({ username: target.username, _csrf: token, twofa_code: await admin2faCode(agent.adminUserId) });
-      expect(res.status).toBe(302);
+      await rbac.assignUserRole(userId, null);
+      await promote();
+      expect(await row()).toEqual({ role: 'user', role_key: null });
 
-      const check = await pool.query('SELECT role FROM users WHERE id = $1', [target.userId]);
-      expect(check.rows[0].role).toBe('admin');
+      await rbac.assignUserRole(userId, 'super_admin');
+      await promote();
+      expect(await row()).toEqual({ role: 'admin', role_key: 'super_admin' });
     });
   });
 
@@ -311,7 +317,7 @@ describe('RBAC (services/rbac.js)', () => {
         .set('User-Agent', REALISTIC_UA)
         .type('form')
         .send({ username, phone, password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-      const userRes = await pool.query('UPDATE users SET role = $1 WHERE username = $2 RETURNING id', ['admin', username]);
+      const userRes = await pool.query("UPDATE users SET role = $1, role_key = 'super_admin' WHERE username = $2 RETURNING id", ['admin', username]);
       // অ্যাডমিন বানানো/সরানো প্রতিবার অথেন্টিকেটর কোড চায় (middleware/requireAdmin2FA.js)
       await enableAdmin2FA(userRes.rows[0].id);
       agent.adminUserId = userRes.rows[0].id;
@@ -354,6 +360,7 @@ describe('RBAC (services/rbac.js)', () => {
       await rbac.assignUserRole(userId, managerRole.key);
 
       const target = await makeAdminAgentWithToken();
+      await rbac.assignUserRole(target.userId, null); // এখনো role পাননি
       const limitedRole = await rbac.createRole({ name: `Limited-${uniqueUsername()}`, permissions: { users_view: true } });
 
       const res = await agent.post(`/admin/user-roles/${target.userId}/assign`).type('form').send({ role_key: limitedRole.key, _csrf: token });
@@ -363,7 +370,7 @@ describe('RBAC (services/rbac.js)', () => {
       expect(check.rows[0].role_key).toBe(limitedRole.key); // সীমিত role এসাইন সফল
     });
 
-    test('সত্যিকার super_admin role_key=NULL বা super_admin দুটোই বসাতে পারেন', async () => {
+    test('সত্যিকার super_admin রোল বসাতে পারেন, কিন্তু খালি রোল কেউ বসাতে পারে না', async () => {
       const { agent, token, userId } = await makeAdminAgentWithToken();
       await rbac.assignUserRole(userId, 'super_admin');
 
@@ -376,7 +383,7 @@ describe('RBAC (services/rbac.js)', () => {
       const res2 = await agent.post(`/admin/user-roles/${target.userId}/assign`).type('form').send({ role_key: '', _csrf: token });
       expect(res2.status).toBe(302);
       check = await pool.query('SELECT role_key FROM users WHERE id = $1', [target.userId]);
-      expect(check.rows[0].role_key).toBeNull();
+      expect(check.rows[0].role_key).toBe('super_admin');
     });
   });
 });

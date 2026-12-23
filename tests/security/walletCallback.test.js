@@ -39,7 +39,7 @@ function mockDb(rows) {
   return { client, queries };
 }
 
-const pending = (over = {}) => ({ id: 7, user_id: 3, type: 'deposit', method: 'bkash', transaction_id: 'TRX123', amount: '500.00', status: 'pending', ...over });
+const pending = (over = {}) => ({ id: 7, user_id: 3, type: 'deposit', method: 'bkash', transaction_id: 'TRX123', amount: '500.00', account_number: '01711111111', status: 'pending', ...over });
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -76,7 +76,7 @@ describe('normalizePayload', () => {
 });
 
 describe('POST /wallet-callback/:provider — নিরাপত্তা', () => {
-  const body = JSON.stringify({ trxID: 'TRX123', amount: '500.00', transactionStatus: 'Completed', paymentID: 'P9' });
+  const body = JSON.stringify({ trxID: 'TRX123', amount: '500.00', currency: 'BDT', customerMsisdn: '01711111111', transactionStatus: 'Completed', paymentID: 'P9' });
 
   test('অজানা প্রোভাইডার -> 404', async () => {
     const r = await request(buildApp()).post('/wallet-callback/paypal').set('Content-Type', 'application/json').send(body);
@@ -100,13 +100,13 @@ describe('POST /wallet-callback/:provider — নিরাপত্তা', () =
   test('সিক্রেট কনফিগার না থাকলে fail-closed', async () => {
     delete process.env.WALLET_CALLBACK_BKASH_SECRET;
     const r = await request(buildApp()).post('/wallet-callback/bkash').set('Content-Type', 'application/json').set('x-bkash-signature', hmac(body)).send(body);
-    expect(r.status).toBe(401);
+    expect(r.status).toBe(404); // unconfigured provider: route does not exist
     expect(pool.connect).not.toHaveBeenCalled();
   });
   test('খালি সিক্রেট দিয়ে তৈরি স্বাক্ষরও গ্রহণযোগ্য নয়', async () => {
     process.env.WALLET_CALLBACK_BKASH_SECRET = '';
     const r = await request(buildApp()).post('/wallet-callback/bkash').set('Content-Type', 'application/json').set('x-bkash-signature', hmac(body, '')).send(body);
-    expect(r.status).toBe(401);
+    expect(r.status).toBe(404);
   });
   test('allow-list-বহির্ভূত IP -> 403', async () => {
     process.env.WALLET_CALLBACK_BKASH_IPS = '203.0.113.9';
@@ -135,7 +135,7 @@ describe('POST /wallet-callback/:provider — নিরাপত্তা', () =
 describe('POST /wallet-callback/:provider — সমন্বয়', () => {
   const send = (body, provider = 'bkash') =>
     request(buildApp()).post(`/wallet-callback/${provider}`).set('Content-Type', 'application/json').set(`x-${provider === 'bkash' ? 'bkash' : provider}-signature`, hmac(body)).send(body);
-  const good = JSON.stringify({ trxID: 'TRX123', amount: '500.00', transactionStatus: 'Completed', paymentID: 'P9' });
+  const good = JSON.stringify({ trxID: 'TRX123', amount: '500.00', currency: 'BDT', customerMsisdn: '01711111111', transactionStatus: 'Completed', paymentID: 'P9' });
 
   test('মিললে ব্যালেন্স যোগ হয় (credited) এবং COMMIT হয়', async () => {
     const { queries } = mockDb([pending()]);
@@ -160,7 +160,7 @@ describe('POST /wallet-callback/:provider — সমন্বয়', () => {
   });
   test('মুদ্রা BDT নয় -> ব্যালেন্স যোগ হয় না', async () => {
     mockDb([pending()]);
-    const r = await send(JSON.stringify({ trxID: 'TRX123', amount: '500.00', currency: 'USD', transactionStatus: 'Completed' }));
+    const r = await send(JSON.stringify({ trxID: 'TRX123', amount: '500.00', currency: 'USD', transactionStatus: 'Completed', customerMsisdn: '01711111111', paymentID: 'P9' }));
     expect(r.body.outcome).toBe('amount_mismatch');
     expect(creditApprovedDeposit).not.toHaveBeenCalled();
   });
@@ -169,6 +169,36 @@ describe('POST /wallet-callback/:provider — সমন্বয়', () => {
     const r = await send(JSON.stringify({ trxID: 'TRX123', amount: '500.00', transactionStatus: 'Failed' }));
     expect(r.body.outcome).toBe('not_successful');
     expect(creditApprovedDeposit).not.toHaveBeenCalled();
+  });
+  test('payer account mismatch -> no credit', async () => {
+    mockDb([pending({ account_number: '01711111111' })]);
+    const r = await send(JSON.stringify({ trxID: 'TRX123', amount: '500.00', currency: 'BDT', transactionStatus: 'Completed', customerMsisdn: '01822222222', paymentID: 'P9' }));
+    expect(r.body.outcome).toBe('payer_mismatch');
+    expect(creditApprovedDeposit).not.toHaveBeenCalled();
+  });
+  test('payer account match (+880 form) -> credited', async () => {
+    mockDb([pending({ account_number: '01711111111' })]);
+    const r = await send(JSON.stringify({ trxID: 'TRX123', amount: '500.00', currency: 'BDT', transactionStatus: 'Completed', customerMsisdn: '+8801711111111', paymentID: 'P9' }));
+    expect(r.body.outcome).toBe('credited');
+  });
+  test.each([['customerMsisdn', 'payer'], ['currency', 'currency'], ['paymentID', 'payment_id']])('%s না থাকলে জমা হয় না; ডকে "আসে না" নিশ্চিত হলে OPTIONAL_FIELDS দিয়ে চলে', async (field, name) => {
+    const b = JSON.parse(good); delete b[field];
+    const { client } = mockDb([pending()]);
+    expect((await send(JSON.stringify(b))).body.outcome).toBe('missing_fields');
+    expect(creditApprovedDeposit).not.toHaveBeenCalled();
+    expect(JSON.stringify(client.query.mock.calls)).toContain(name);
+    process.env.WALLET_CALLBACK_BKASH_OPTIONAL_FIELDS = name;
+    try { mockDb([pending()]); expect((await send(JSON.stringify(b))).body.outcome).toBe('credited'); } finally { delete process.env.WALLET_CALLBACK_BKASH_OPTIONAL_FIELDS; }
+  });
+  test('প্রোডাকশনে DOC_CONFIRMED ছাড়া চার ওয়ালেটই বন্ধ (404)', async () => {
+    const env = { ...process.env };
+    process.env.NODE_ENV = 'production'; process.env.WALLET_CALLBACK_NAGAD_PUBLIC_KEY = 'x';
+    try {
+      for (const w of svc.WALLETS) expect((await send(good, w)).status).toBe(404);
+      expect(svc.bootWarnings().filter((x) => /DOC_CONFIRMED/.test(x))).toHaveLength(4);
+      process.env.WALLET_CALLBACK_BKASH_DOC_CONFIRMED = 'true'; mockDb([pending()]);
+      expect((await send(good)).body.outcome).toBe('credited');
+    } finally { process.env = env; }
   });
   test('অজানা TrxID -> 200, কিছুই তৈরি/যোগ হয় না', async () => {
     const { queries } = mockDb([]);

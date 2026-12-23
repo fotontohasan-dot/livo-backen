@@ -33,7 +33,7 @@ beforeAll(async () => {
   const mk = async (suffix, role, roleKey) => (await pool.query(
     `INSERT INTO users (username, password, role, role_key, coins) VALUES ($1,'x',$2,$3,0) RETURNING id`,
     [`${PFX}_${suffix}`, role, roleKey])).rows[0].id;
-  adminId = await mk('adm', 'admin', null);
+  adminId = await mk('adm', 'admin', 'super_admin');
   userId = await mk('usr', 'user', null);
   app = buildApp();
 });

@@ -37,11 +37,11 @@ describe('profile/chat.ejs — ইনলাইন কোড সরানো হ�
     expect(chatJs).toMatch(/btn\.addEventListener\('click'/);
   });
 
-  test('AI/বট অংশ নেই — শুধু লাইভ এজেন্ট; ফাইল-বাতিল hook আছে', () => {
+  test('AI/বট অংশ নেই — শুধু লাইভ এজেন্ট; ফাইল-সংযুক্তি নেই', () => {
     expect(chatView + chatJs).not.toMatch(/chatbase|botMode|<iframe/i);
     expect(count(chatView, /data-chat-mode=/g)).toBe(0);
-    expect(count(chatView, /data-clear-file/g)).toBe(1);
-    expect(chatJs).toContain('[data-clear-file]');
+    expect(count(chatView, /type="file"/g)).toBe(0);
+    expect(chatJs).not.toMatch(/\/chat\/upload|FormData/);
   });
 
   test('চ্যাটে innerHTML ব্যবহার হয় না', () => {

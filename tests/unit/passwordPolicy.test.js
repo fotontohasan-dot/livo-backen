@@ -5,22 +5,25 @@
 // অক্ষর, সংখ্যা, চিহ্ন, সব এক রকম অক্ষর — যা খুশি চলবে।
 // ---------------------------------------------------------------------------
 
-const { validatePassword, MIN_LENGTH, BCRYPT_COST } = require('../../utils/passwordPolicy');
+const { validatePassword, MIN_LENGTH, ADMIN_MIN_LENGTH, BCRYPT_COST } = require('../../utils/passwordPolicy');
 
 describe('পাসওয়ার্ড নীতি (utils/passwordPolicy.js)', () => {
   test('bcrypt cost অন্তত ১২', () => {
     expect(BCRYPT_COST).toBeGreaterThanOrEqual(12);
   });
 
-  test('ন্যূনতম দৈর্ঘ্য ৬', () => {
-    expect(MIN_LENGTH).toBe(6);
+  test('ন্যূনতম দৈর্ঘ্য: user ৮, admin ১০', () => {
+    expect(MIN_LENGTH).toBe(8);
+    expect(ADMIN_MIN_LENGTH).toBe(10);
+    expect(validatePassword('a'.repeat(9), { minLength: ADMIN_MIN_LENGTH }).valid).toBe(false);
+    expect(validatePassword('a'.repeat(10), { minLength: ADMIN_MIN_LENGTH }).valid).toBe(true);
   });
 
   describe('প্রত্যাখ্যান', () => {
     test.each([
       ['খালি', ''],
-      ['৫ অক্ষর', 'ab123'],
-      ['৫ সংখ্যা', '12345']
+      ['৭ অক্ষর', 'ab12345'],
+      ['৭ সংখ্যা', '1234567']
     ])('%s → বাতিল', (_label, password) => {
       const result = validatePassword(password);
       expect(result.valid).toBe(false);
@@ -35,11 +38,11 @@ describe('পাসওয়ার্ড নীতি (utils/passwordPolicy.js)'
 
   describe('গ্রহণ — ৬ বা তার বেশি অক্ষর হলে যা খুশি', () => {
     test.each([
-      '123456',
-      'abcdef',
-      'ABCDEFG',
-      '@@@...',
-      'aaaaaa',
+      '12345678',
+      'abcdefgh',
+      'ABCDEFGH',
+      '@@@@....',
+      'aaaaaaaa',
       'password',
       'SecurePass123',
       'my-long-pass-42'

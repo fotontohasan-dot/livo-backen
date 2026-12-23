@@ -8,7 +8,7 @@ jest.mock('express-rate-limit', () => {
 });
 jest.mock('../../middleware/auth', () => {
   const pass = (req, res, next) => next();
-  return { isAuth: pass, requireVerifiedEmail: pass, requireApprovedKyc: pass };
+  return { isAuth: pass, isAdminForbidden: pass, requireVerifiedEmail: pass, requireApprovedKyc: pass };
 });
 jest.mock('../../middleware/featureGate', () => ({ requireFeature: () => (req, res, next) => next() }));
 jest.mock('../../middleware/withdrawalWindow', () => ({
@@ -16,6 +16,12 @@ jest.mock('../../middleware/withdrawalWindow', () => ({
   attachWithdrawalWindow: () => (req, res, next) => next()
 }));
 jest.mock('../../services/withdrawPin', () => ({ verifyPin: jest.fn(), getPinStatus: jest.fn() }));
+// রিসেট-পরবর্তী হোল্ড আলাদা টেস্টে (tests/integration/postResetHold.test.js); এখানে হোল্ড নেই ধরা
+jest.mock('../../services/withdrawPolicy', () => ({
+  ...jest.requireActual('../../services/withdrawPolicy'),
+  resetHold: async () => ({ blocked: false, minutesLeft: 0 }),
+  blockDuringHold: () => (req, res, next) => next()
+}));
 jest.mock('../../services/turnover', () => ({
   canWithdraw: jest.fn(), createBonus: jest.fn(), createDepositTurnover: jest.fn()
 }));

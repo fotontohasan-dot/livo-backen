@@ -6,17 +6,17 @@
 // সাইলেন্টলি রান হয়ে ডেটা-লস/সিকিউরিটি সমস্যা তৈরি না হয়। ডেভেলপমেন্টে শুধু warning দেয়,
 // বুট আটকায় না (স্থানীয় ডেভেলপমেন্ট অভিজ্ঞতা যেন না ভাঙে)।
 //
-// ঐচ্ছিক ইন্টিগ্রেশন (Cloudinary, Email, SSLCommerz, VAPID, Telegram) আংশিকভাবে
+// ঐচ্ছিক ইন্টিগ্রেশন (Email, SSLCommerz, VAPID, Telegram) আংশিকভাবে
 // কনফিগার করা থাকলে (কিছু কী আছে, কিছু নেই) সেটা প্রায় সবসময়ই ভুল কনফিগারেশনের লক্ষণ —
 // এক্ষেত্রে সার্ভার বুট আটকানো হয় না (কারণ ওই ফিচারগুলো ঐচ্ছিক), শুধু স্পষ্ট warning দেওয়া হয়।
 // ---------------------------------------------------------------------------
+
+const { isProductionEnv } = require('../utils/envMode');
 
 const REQUIRED_ALWAYS = ['DATABASE_URL'];
 const REQUIRED_IN_PRODUCTION = ['SESSION_SECRET'];
 
 const OPTIONAL_GROUPS = {
-  Cloudinary: ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'],
-  'Cloudflare R2': ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET'],
   Email: ['EMAIL_USER', 'EMAIL_PASS'],
   SSLCommerz: ['SSLCZ_STORE_ID', 'SSLCZ_STORE_PASSWD'],
   'Google OAuth': ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'],
@@ -28,7 +28,7 @@ const OPTIONAL_GROUPS = {
 function maskSecret(value) {
   if (!value) return '(not set)';
   if (value.length <= 8) return '***';
-  return value.slice(0, 4) + '...' + value.slice(-2);
+  return value.slice(0, 3) + '...' + value.slice(-4);
 }
 
 /** DATABASE_URL-এর ফরম্যাট বৈধ কিনা (postgres:// বা postgresql://) যাচাই করে,
@@ -43,7 +43,7 @@ function validateDatabaseUrl(url) {
 
 function validateSessionSecret(secret) {
   if (!secret) return { valid: false, reason: 'সেট করা নেই' };
-  if (secret.length < 32) return { valid: false, reason: 'অন্তত ৩২ ক্যারেক্টার লম্বা হওয়া উচিত (বর্তমানে দুর্বল)' };
+  if (secret.length < 64) return { valid: false, reason: 'অন্তত ৬৪ ক্যারেক্টার লম্বা হতে হবে (openssl rand -hex 32)' };
   return { valid: true };
 }
 
@@ -67,7 +67,7 @@ function validateFeedKey(key) {
 
 /** @returns {{ok: boolean, errors: string[], warnings: string[]}} */
 function validateEnv() {
-  const isProd = process.env.NODE_ENV === 'production';
+  const isProd = isProductionEnv();
   const errors = [];
   const warnings = [];
 
@@ -98,6 +98,29 @@ function validateEnv() {
     if (process.env.SESSION_SECRET && !secretCheck.valid) {
       warnings.push(`SESSION_SECRET দুর্বল — ${secretCheck.reason} (ডেভেলপমেন্টে সতর্কতা মাত্র)`);
     }
+  }
+
+  // ---- Encryption keys ----
+  // SETTINGS_ENCRYPTION_KEY unset is a warning, not a boot failure: stored
+  // provider keys may still be encrypted under the SESSION_SECRET fallback,
+  // so forcing a new key at boot could make them undecryptable. A dedicated
+  // key is introduced only through the approved re-encryption migration.
+  if (isProd && !process.env.SETTINGS_ENCRYPTION_KEY) {
+    warnings.push('SETTINGS_ENCRYPTION_KEY সেট করা নেই — provider key SESSION_SECRET fallback দিয়ে encrypt হচ্ছে; SESSION_SECRET বদলালে saved key decrypt নাও হতে পারে');
+  }
+  for (const key of ['SETTINGS_ENCRYPTION_KEY', 'BACKUP_ENCRYPTION_KEY', 'TELEGRAM_SETTINGS_KEY']) {
+    const v = process.env[key];
+    if (v && v.length < 32) {
+      (isProd ? errors : warnings).push(`${key} দুর্বল — অন্তত ৩২ ক্যারেক্টার লম্বা হতে হবে (openssl rand -hex 32)`);
+    }
+  }
+
+  // KYC তথ্যের আলাদা কী: না থাকলে বা ছোট হলে শুধু সতর্কতা, বুট কখনো আটকায় না (utils/kycCrypto.js)
+  const kycKey = String(process.env.KYC_ENCRYPTION_KEY || '').trim();
+  if (isProd && !kycKey) {
+    warnings.push('KYC_ENCRYPTION_KEY সেট করা নেই — KYC নম্বর ও জন্মতারিখ এনক্রিপ্ট ছাড়া জমা হচ্ছে (openssl rand -hex 32)');
+  } else if (kycKey && kycKey.length < 32) {
+    warnings.push('KYC_ENCRYPTION_KEY ৩২ অক্ষরের কম — ব্যবহার হচ্ছে না; KYC নম্বর ও জন্মতারিখ এনক্রিপ্ট ছাড়া জমা হচ্ছে');
   }
 
   // ---- PORT ও FEED_API_KEY ----
@@ -145,7 +168,8 @@ function validateEnv() {
 
 /** app.js বুটের শুরুতে কল করা হয়। প্রোডাকশনে error থাকলে process.exit(1)। */
 function runStartupValidation() {
-  const isProd = process.env.NODE_ENV === 'production';
+  require('../utils/envMode').normalizeNodeEnv();
+  const isProd = isProductionEnv();
   const { ok, errors, warnings } = validateEnv();
 
   if (warnings.length > 0) {
@@ -183,4 +207,4 @@ function runStartupValidation() {
   return { ok, errors, warnings };
 }
 
-module.exports = { validateEnv, runStartupValidation, maskSecret, validatePort, validateFeedKey };
+module.exports = { validateSessionSecret, validateDatabaseUrl, validateEnv, runStartupValidation, maskSecret, validatePort, validateFeedKey };

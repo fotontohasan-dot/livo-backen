@@ -99,7 +99,7 @@ async function getBalance(userId, mode = 'real') {
 async function applyMutation({
   provider, providerTxId, roundId, userId, gameId, type, amount, delta,
   currency = 'BDT', mode = 'real', ledgerType, ledgerDescription, rawPayload,
-  requireFunds = false
+  requireFunds = false, refundOfBetId = null
 }) {
   // দ্রুত পথ: ইতিমধ্যে দেখা tx হলে DB ট্রানজেকশন খোলার দরকারই নেই।
   const seen = await idempotency.findExisting(pool, provider, providerTxId);
@@ -119,6 +119,18 @@ async function applyMutation({
     if (!userRes.rows.length) {
       await client.query('ROLLBACK');
       throw new WalletError(CODES.USER_NOT_FOUND, 'user not found', 404);
+    }
+
+    // ফেরত: মূল bet একই ট্রানজেকশনে দাবি করা হয় — একই bet-এর একাধিক সমান্তরাল rollback-এ একটাই টাকা পায়
+    if (refundOfBetId !== null) {
+      const claimed = await client.query(
+        `UPDATE provider_transactions SET status = 'rolled_back' WHERE id = $1 AND user_id = $2 AND type = 'bet' AND status = 'completed'`,
+        [refundOfBetId, userId]
+      );
+      if (claimed.rowCount !== 1) {
+        await client.query('ROLLBACK');
+        return { duplicate: true, noop: true, balance: Number(userRes.rows[0].balance), transaction: null };
+      }
     }
 
     const before = Number(userRes.rows[0].balance);
@@ -257,8 +269,13 @@ async function rollback({ provider, providerTxId, roundId, referenceTxId, userId
   if (referenceTxId) {
     original = await idempotency.findExisting(pool, provider, referenceTxId);
   } else if (roundId) {
-    const rows = await idempotency.findByRound(pool, provider, roundId, 'bet');
+    const rows = (await idempotency.findByRound(pool, provider, roundId, 'bet')).filter(r => Number(r.user_id) === Number(userId));
     original = rows.find(r => r.status === 'completed') || rows[0] || null;
+  }
+
+  // শুধু নিজের bet ফেরত হয় — অন্য ইউজারের লেনদেন বা win/rollback সারি নয়
+  if (original && (original.type !== 'bet' || Number(original.user_id) !== Number(userId))) {
+    throw new WalletError(CODES.TX_NOT_FOUND, 'original bet not found', 404);
   }
 
   if (!original) {
@@ -275,7 +292,7 @@ async function rollback({ provider, providerTxId, roundId, referenceTxId, userId
   }
 
   const amt = Number(original.amount);
-  const result = await applyMutation({
+  return applyMutation({
     provider, providerTxId, roundId: roundId || original.round_id, userId, gameId,
     type: 'rollback',
     amount: amt,
@@ -283,16 +300,9 @@ async function rollback({ provider, providerTxId, roundId, referenceTxId, userId
     currency, mode, rawPayload,
     requireFunds: false,
     ledgerType: 'casino_rollback',
-    ledgerDescription: `${provider} ${gameId || ''} বাজি ফেরত`.trim()
+    ledgerDescription: `${provider} ${gameId || ''} বাজি ফেরত`.trim(),
+    refundOfBetId: original.id
   });
-
-  if (!result.duplicate) {
-    await pool.query(
-      `UPDATE provider_transactions SET status = 'rolled_back' WHERE id = $1 AND status = 'completed'`,
-      [original.id]
-    );
-  }
-  return result;
 }
 
 // ==================== tip (dealer tip / reward) ====================

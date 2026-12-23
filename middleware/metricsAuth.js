@@ -7,9 +7,7 @@
 const crypto = require('crypto');
 const { pool } = require('../db');
 
-/** টোকেন তুলনা constant-time-এ — সাধারণ === তুলনায় প্রতি-বাইট টাইমিং পার্থক্য থেকে
- *  টোকেন ধীরে ধীরে অনুমান করে ফেলা তাত্ত্বিকভাবে সম্ভব। দৈর্ঘ্য ফাঁস হওয়া ঠেকাতে দুই পাশের
- *  SHA-256 ডাইজেস্ট তুলনা করা হয় (সবসময় সমান ৩২ বাইট)। */
+/** টোকেন তুলনা constant-time-এ (দুই পাশের SHA-256 ডাইজেস্ট)। */
 function safeTokenEquals(provided, expected) {
   if (typeof provided !== 'string' || typeof expected !== 'string' || !provided || !expected) return false;
   const a = crypto.createHash('sha256').update(provided).digest();
@@ -22,7 +20,7 @@ async function requireMetricsAccess(req, res, next) {
     // ১) Internal token — শুধুমাত্র METRICS_TOKEN সেট করা থাকলেই এই পথ সক্রিয় হয়
     const configuredToken = process.env.METRICS_TOKEN;
     if (configuredToken) {
-      const provided = req.headers['x-metrics-token'] || (req.query && req.query.token);
+      const provided = req.headers['x-metrics-token'];
       if (safeTokenEquals(provided, configuredToken)) {
         return next();
       }
@@ -30,8 +28,7 @@ async function requireMetricsAccess(req, res, next) {
 
     // ২) লগইন করা অ্যাডমিন সেশন (ব্রাউজার থেকে সরাসরি /metrics দেখার জন্য)
     if (req.session && req.session.user) {
-      // HIGH-4: এটি একই ban-bypass-এর চতুর্থ কপি ছিল — শুধু role দেখা হত,
-      // ban/deleted state নয়। ফলে ban করা admin-ও /metrics পড়তে পারত।
+      // role-এর সঙ্গে ban/deleted state-ও যাচাই হয়।
       const result = await pool.query(
         'SELECT role, is_banned, deleted_at FROM users WHERE id = $1',
         [req.session.user.id]

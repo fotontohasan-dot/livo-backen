@@ -28,6 +28,7 @@ const ALLOWED_WITHOUT_PERMISSION = new Set([
   'POST /2fa/mandatory-setup/verify',   // বাধ্যতামূলক 2FA সেটআপ, লগইন সম্পূর্ণ হওয়ার আগে
   'POST /2fa/setup/verify',             // নিজের 2FA সেটআপ
   'POST /2fa/backup-codes/acknowledge', // নিজের backup code দেখা হয়েছে জানানো
+  'POST /2fa/confirm',                  // নিজের 2FA কোড নিশ্চিত করা (টাকার কাজের আগে; isAdmin + নিজের অ্যাকাউন্ট)
   'POST /2fa/disable'                   // নিজের 2FA বন্ধ (isAdmin + নিজের অ্যাকাউন্ট)
 ]);
 

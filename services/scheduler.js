@@ -23,7 +23,7 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
 // ব্যর্থ হলে Telegram (category 'games') — services/gameAlerts.js
-const GAME_JOBS = ['casino_game_sync', 'casino_game_sync_missing', 'live_transfer_resolver', 'live_bet_sync', 'dbg_transfer_resolver', 'dbg_bet_sync'];
+const GAME_JOBS = ['casino_game_sync', 'casino_game_sync_missing', 'live_transfer_resolver', 'game_balance_return', 'live_bet_sync', 'dbg_transfer_resolver', 'dbg_bet_sync'];
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -276,10 +276,6 @@ function buildJobDefinitions() {
             autoSuspend.registerProbe(`casino:${a.name}`, () => (typeof a.probe === 'function' ? a.probe() : a.fetchGames()));
           }
         }
-        // স্পোর্টস: শুধু-পড়া, ক্যাশ-বাইপাস probe (sportsAPI.probe*) — ম্যাচ সিঙ্ক/DB/ইউজার/বাজি/ওয়ালেট ছোঁয় না
-        const sportsAPI = require('./sportsAPI');
-        autoSuspend.registerProbe('sports:cricapi', () => sportsAPI.probeCricket());
-        autoSuspend.registerProbe('sports:rapidapi', () => sportsAPI.probeFootball());
         const n = await autoSuspend.runProbes();
         return n ? `${n}টি probe চালানো হয়েছে` : 'কোনো probe লাগেনি';
       }
@@ -295,6 +291,18 @@ function buildJobDefinitions() {
         const out = await require('../workers/dbLiveBetSync').resolvePendingTransfers();
         if (out.skipped) return 'Live casino কনফিগার করা নেই — কিছু করা হয়নি';
         return `checked ${out.checked}: success ${out.success}, refunded ${out.refunded}, failed ${out.failed}, unknown ${out.unknown}, manual_review ${out.manual_review}`;
+      }
+    },
+
+    game_balance_return: {
+      label: 'Game Balance Return',
+      description: 'সাইটে ফেরা ইউজারের গেম-ওয়ালেটের টাকা মূল ওয়ালেটে ফেরায় — খোলা বাজি বা অমীমাংসিত ট্রান্সফার না থাকলে ও ব্যালেন্স স্থির থাকলে তবেই (services/gameBalanceReturn.js)',
+      defaultIntervalMs: 30 * SEC,
+      defaultEnabled: true,
+      maxRetries: 0,
+      handler: async () => {
+        const out = await require('./gameBalanceReturn').runDue();
+        return Object.entries(out).map(([k, v]) => `${k} ${v}`).join(', ') || 'কিছু বাকি নেই';
       }
     },
 
@@ -342,6 +350,20 @@ function buildJobDefinitions() {
         }
         const fx = await w.applyBetEffects();
         return bets.results.map((r) => (r.error ? `${r.provider}: error ${r.error}` : r.skipped ? `${r.provider}: ${r.reason}` : `${r.provider}: ${r.fetched} records (${r.inserted} new)`)).join('; ') + `; effects ${fx.applied}`;
+      }
+    },
+
+    security_watch: {
+      label: 'Security Watch',
+      description: 'বারবার ভুল লগইন, আর দিনে একবার ব্যালেন্স বনাম লেজারের অমিল হলে Telegram-এ জানায় (কিছু বদলায় না)',
+      defaultIntervalMs: 10 * MIN,
+      defaultEnabled: true,
+      maxRetries: 1,
+      handler: async () => {
+        const watch = require('./moneyWatch');
+        const l = await watch.checkLogins(10);
+        const b = await watch.checkBalancesDaily();
+        return `ভুল লগইন: অ্যাডমিন ${l.admin}, মোট ${l.total}; লেজার: ${b ? (b.baseline ? 'ভিত্তি লেখা হয়েছে' : `নতুন অমিল ${b.mismatches}`) : 'আজ দেখা হয়েছে'}`;
       }
     },
 

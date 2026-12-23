@@ -32,8 +32,6 @@ async function ensureTable() {
 }
 
 function getClientIp(req) {
-  const fwd = req.headers['x-forwarded-for'];
-  if (fwd) return fwd.split(',')[0].trim();
   return req.ip || (req.connection && req.connection.remoteAddress) || '';
 }
 

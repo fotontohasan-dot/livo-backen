@@ -32,7 +32,7 @@ async function makeUser(coins) {
 async function makeMarket() {
   const m = await pool.query(
     `INSERT INTO matches (title, team_a, team_b, sport, status, provider, synced_at)
-     VALUES ('SuspendParity','Alpha','Beta','cricket','live','cricket-cricapi', NOW()) RETURNING id`);
+     VALUES ('SuspendParity','Alpha','Beta','cricket','live','cricket-feed', NOW()) RETURNING id`);
   const mk = await pool.query(
     `INSERT INTO markets (match_id, type, name, odds, depth, status) VALUES ($1,'bookmaker','Bookmaker',$2,$3,'open') RETURNING id`,
     [m.rows[0].id, JSON.stringify({ A: 2.0, B: 3.0 }), JSON.stringify(DEPTH)]);
@@ -66,8 +66,8 @@ const clear = (name) => pool.query('DELETE FROM integration_suspend WHERE name =
 
 const SUSPENDERS = {
   none: null,
-  auto: () => setAuto('sports:cricapi'),
-  manual: () => autoSuspend.manualSuspend('sports:cricapi', { by: 'test', byId: null })
+  auto: () => setAuto('sports:cricket-feed'),
+  manual: () => autoSuspend.manualSuspend('sports:cricket-feed', { by: 'test', byId: null })
 };
 
 async function runScenario(kind) {
@@ -83,7 +83,7 @@ async function runScenario(kind) {
 
   if (SUSPENDERS[kind]) {
     await SUSPENDERS[kind]();
-    expect(await autoSuspend.getMatchProviderSuspension('cricket-cricapi')).toBeTruthy();
+    expect(await autoSuspend.getMatchProviderSuspension('cricket-feed')).toBeTruthy();
     // নতুন বাজি আটকায়, টাকা কাটে না, কোনো রিওয়ার্ডও আসে না
     const m3 = await makeMarket();
     const blocked = await bet(u, m3.matchId, { market_id: m3.marketId, runner: 'A', side: 'back', stake: '10' });
@@ -113,11 +113,11 @@ const results = {};
 
 afterAll(async () => {
   await pool.query("UPDATE matches SET status = 'finished' WHERE title = 'SuspendParity'");
-  await clear('sports:cricapi');
+  await clear('sports:cricket-feed');
 });
 
 describe('"২০ ফেরত" ব্যাখ্যা ও সাসপেন্ড-অপরিবর্তনীয়তা', () => {
-  afterEach(async () => { await clear('sports:cricapi'); });
+  afterEach(async () => { await clear('sports:cricket-feed'); });
 
   test.each(['none', 'auto', 'manual'])('দৃশ্য চলে: সাসপেন্ড = %s', async (kind) => {
     results[kind] = await runScenario(kind);

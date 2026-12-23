@@ -4,7 +4,7 @@ const path = require('path');
 const { pool } = require('../db');
 const { requireFeature } = require('../middleware/featureGate');
 const multer = require('multer');
-const mediaStore = require('../services/mediaStore');
+const { uploadsDisabled } = require('../middleware/uploadsDisabled');
 const { notifyUserSeen, notifyAdminsSeen, notifySupportStatus, emitUserSupportMessage } = require('../services/socket');
 const { createLimiter } = require('../middleware/rateLimitFactory');
 const supportReports = require('../services/supportReports');
@@ -15,16 +15,12 @@ const isAuth = (req, res, next) => {
   res.redirect('/login');
 };
 
-// নোট: আগে এখানে শুধু req.session.user.role চেক হতো — ডিমোট করা অ্যাডমিনের পুরনো
-// (স্টেল) সেশন দিয়েও অ্যাক্সেস করা যেত। এখন প্রতিটা রিকোয়েস্টে DB থেকে বর্তমান role
-// যাচাই করা হয় (middleware/auth.js-এর isAdmin-এর একই প্যাটার্ন), এই রাউটারের সব
-// admin এন্ডপয়েন্ট AJAX/JSON হওয়ায় আগের মতোই JSON 403 রেসপন্স রাখা হয়েছে।
+// এখন প্রতিটা রিকোয়েস্টে DB থেকে বর্তমান role যাচাই করা হয় (middleware/auth.js-এর isAdmin-এর একই প্যাটার্ন),
+// এই রাউটারের সব admin এন্ডপয়েন্ট AJAX/JSON হওয়ায় আগের মতোই JSON 403 রেসপন্স রাখা হয়েছে।
 const rbac = require('../services/rbac');
 const { today: businessToday, sqlBusinessDate, sqlTimezone } = require('../utils/businessTime');
 
-// MEDIUM-6: chat admin route গুলো প্রতিটি user-এর private conversation প্রকাশ
-// করে, তাই এগুলো support_view permission-এর অধীনে আনা হয়েছে।
-// super_admin অপরিবর্তিতভাবে access পায়।
+// chat admin route-এ support_view permission লাগে (super_admin সবসময় পায়)।
 const requireSupportView = rbac.requirePermission('support_view');
 
 const isAdmin = async (req, res, next) => {
@@ -37,9 +33,7 @@ const isAdmin = async (req, res, next) => {
     );
     const row = result.rows[0];
     const currentRole = row && row.role;
-    // HIGH-2 fix: এই local isAdmin, middleware/auth.js-এর কপি হলেও ban/deleted
-    // state যাচাই করত না — ফলে ban করা admin-ও প্রতিটি user-এর ব্যক্তিগত chat
-    // history পড়তে পারত।
+    // middleware/auth.js-এর মতোই ban/deleted state যাচাই।
     if (row && (row.is_banned || row.deleted_at)) {
       req.session.destroy(() => {});
       return res.status(403).send('Access denied');
@@ -57,80 +51,8 @@ const isAdmin = async (req, res, next) => {
 };
 
 // ==================== ফাইল আপলোড: শুধু নির্দিষ্ট image/video ফরম্যাট ====================
-// তিন স্তরে যাচাই করা হয় — extension, browser-reported MIME type, এবং magic byte
-// (ফাইলের প্রকৃত বাইনারি কনটেন্ট)। তিনটাই মিলতে হবে, নাহলে reject।
-const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.mp4', '.mov', '.webm'];
-const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm'];
-
-// ফাইলের প্রথম কয়েক বাইট (magic number/signature) দেখে প্রকৃত ফাইল টাইপ শনাক্ত করে —
-// শুধু extension বা Content-Type header বদলে দিলে এটা ফাঁকি দেওয়া যায় না।
-function detectMagicBytes(buffer) {
-  if (!buffer || buffer.length < 12) return null;
-
-  // JPEG: FF D8 FF
-  if (buffer[0] === 0xFF && buffer[1] === 0xD8 && buffer[2] === 0xFF) return 'image/jpeg';
-
-  // PNG: 89 50 4E 47 0D 0A 1A 0A
-  if (
-    buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4E && buffer[3] === 0x47 &&
-    buffer[4] === 0x0D && buffer[5] === 0x0A && buffer[6] === 0x1A && buffer[7] === 0x0A
-  ) return 'image/png';
-
-  // WEBP: 'RIFF' <4 byte size> 'WEBP'
-  if (
-    buffer[0] === 0x52 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x46 &&
-    buffer[8] === 0x57 && buffer[9] === 0x45 && buffer[10] === 0x42 && buffer[11] === 0x50
-  ) return 'image/webp';
-
-  // WebM/Matroska EBML হেডার: 1A 45 DF A3
-  if (buffer[0] === 0x1A && buffer[1] === 0x45 && buffer[2] === 0xDF && buffer[3] === 0xA3) return 'video/webm';
-
-  // MP4/MOV (ISO base media container): অফসেট 4-7 এ 'ftyp' বক্স
-  if (
-    buffer[4] === 0x66 && buffer[5] === 0x74 && buffer[6] === 0x79 && buffer[7] === 0x70
-  ) {
-    const brand = buffer.subarray(8, 12).toString('ascii');
-    return brand.toLowerCase().startsWith('qt') ? 'video/quicktime' : 'video/mp4';
-  }
-
-  return null;
-}
-
-// extension আর magic-byte দিয়ে শনাক্ত হওয়া প্রকৃত টাইপ একই পরিবারের কিনা যাচাই —
-// mp4/mov একই container ফরম্যাট শেয়ার করে বলে ftyp brand সবসময় নির্ভরযোগ্যভাবে আলাদা করা যায় না,
-// তাই এই দুটোকে একে অপরের জন্য গ্রহণযোগ্য ধরা হয়েছে (তবে ছবি/ভিডিও আলাদা পরিবারের মধ্যে কখনো মেলে না)।
-function extensionMatchesDetectedType(ext, detectedMime) {
-  const imageExts = ['.jpg', '.jpeg', '.png', '.webp'];
-  const videoExts = ['.mp4', '.mov', '.webm'];
-  if (imageExts.includes(ext)) {
-    if (ext === '.jpg' || ext === '.jpeg') return detectedMime === 'image/jpeg';
-    if (ext === '.png') return detectedMime === 'image/png';
-    if (ext === '.webp') return detectedMime === 'image/webp';
-  }
-  if (videoExts.includes(ext)) {
-    if (ext === '.webm') return detectedMime === 'video/webm';
-    if (ext === '.mp4' || ext === '.mov') return detectedMime === 'video/mp4' || detectedMime === 'video/quicktime';
-  }
-  return false;
-}
-
 // একটা কথোপকথনে সর্বোচ্চ কতগুলো মেসেজ ফেরত যাবে (সবচেয়ে সাম্প্রতিকগুলো)
 const MAX_HISTORY_MESSAGES = 500;
-
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 20 * 1024 * 1024 },
-  fileFilter: (req, file, cb) => {
-    const ext = path.extname(file.originalname || '').toLowerCase();
-    if (!ALLOWED_EXTENSIONS.includes(ext)) {
-      return cb(new Error(req.t('chat_allowed_file_types')));
-    }
-    if (!ALLOWED_MIME_TYPES.includes(file.mimetype)) {
-      return cb(new Error(req.t('chat_unsupported_file_type')));
-    }
-    cb(null, true);
-  }
-});
 
 router.get('/', isAuth, requireFeature('live_chat'), (req, res) => {
   res.render('profile/chat', { user: req.session.user, supportCategories: supportReports.CATEGORIES });
@@ -144,85 +66,35 @@ const supportReportLimiter = createLimiter('support_report', {
   handler: (req, res) => res.status(429).json({ error: req.t('common_rate_limited') })
 });
 
-// প্রমাণ-ফাইলের (স্ক্রিনশট + ভিডিও) জন্য আলাদা multer — ভিডিও বড় হয়, তাই সীমা ৩০MB; ফাইল সর্বোচ্চ MAX_PROOF_FILES টি।
-// ফাইল মেমরিতে আসে, magic byte যাচাই পেরোলে তবেই Cloudinary-তে যায়।
-const proofUpload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 30 * 1024 * 1024, files: supportReports.MAX_PROOF_FILES },
-  fileFilter: (req, file, cb) => {
-    const ext = path.extname(file.originalname || '').toLowerCase();
-    if (!ALLOWED_EXTENSIONS.includes(ext)) return cb(new Error('FILE_TYPE'));
-    if (!ALLOWED_MIME_TYPES.includes(file.mimetype)) return cb(new Error('FILE_TYPE'));
-    cb(null, true);
-  }
-}).array('proofs', supportReports.MAX_PROOF_FILES);
+// ফর্ম multipart/urlencoded/JSON যেভাবেই আসুক পড়া হয়; সাথে ফাইল থাকলে পরিষ্কার বার্তা, কিছু জমা হয় না।
+const CHAT_COLS = 'id, sender_id, receiver_id, message, is_admin, is_read, is_bot, file_url, file_type, created_at';
 
-function receiveProofs(req, res, next) {
-  proofUpload(req, res, (err) => {
+const parseTextForm = multer().none();
+function receiveTextForm(req, res, next) {
+  parseTextForm(req, res, (err) => {
     if (!err) return next();
-    const tooBig = err.code === 'LIMIT_FILE_SIZE';
-    const tooMany = err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE';
-    return res.status(400).json({
-      error: req.t(tooBig ? 'chat_report_proof_too_big' : tooMany ? 'chat_report_proof_too_many' : 'chat_report_proof_bad_type'),
-      field: 'proofs'
-    });
+    if (err.code === 'LIMIT_UNEXPECTED_FILE') return uploadsDisabled(req, res);
+    return res.status(400).json({ error: req.t('chat_report_invalid') });
   });
 }
 
-// R2 (or legacy Cloudinary) — services/mediaStore.js
-function uploadProofToCloudinary(file, fileType, contentType) {
-  return mediaStore.uploadBuffer(file.buffer, {
-    folder: 'support-reports', contentType, resourceType: fileType === 'video' ? 'video' : 'image', timeoutMs: 60000
-  });
-}
-
-// ডিপোজিট/উইথড্র সমস্যার ফর্ম: তথ্য + প্রমাণ (স্ক্রিনশট ও ভিডিও) জমা → DB → চ্যাটে বসা → অ্যাডমিন প্যানেল ও Telegram
-router.post('/report', isAuth, requireFeature('live_chat'), supportReportLimiter, receiveProofs, async (req, res) => {
+// ডিপোজিট/উইথড্র সমস্যার ফর্ম: লেখা তথ্য জমা → DB → চ্যাটে বসা → অ্যাডমিন প্যানেল ও Telegram
+router.post('/report', isAuth, requireFeature('live_chat'), supportReportLimiter, receiveTextForm, async (req, res) => {
   const checked = supportReports.validateReport(req.body || {});
   if (!checked.ok) {
     return res.status(400).json({ error: req.t('chat_report_invalid'), field: checked.field });
   }
-
-  // প্রতিটা ফাইলের প্রকৃত টাইপ magic byte দিয়ে যাচাই (extension/MIME ফাঁকি ধরতে)
-  const accepted = [];
-  for (const file of req.files || []) {
-    const ext = path.extname(file.originalname || '').toLowerCase();
-    const detected = detectMagicBytes(file.buffer);
-    if (!detected || !extensionMatchesDetectedType(ext, detected)) {
-      return res.status(400).json({ error: req.t('chat_file_content_mismatch'), field: 'proofs' });
-    }
-    if (await require('../services/securityShield').rejectMaliciousUpload(req, file.buffer, { image: !detected.startsWith('video') })) {
-      return res.status(400).json({ error: req.t('chat_file_content_mismatch'), field: 'proofs' });
-    }
-    accepted.push({ file, fileType: detected.startsWith('video') ? 'video' : 'image', contentType: detected });
-  }
-  const proofCheck = supportReports.validateProofs(checked.category, accepted);
-  if (!proofCheck.ok) {
-    const key = proofCheck.reason === 'video_missing' ? 'chat_report_proof_video_missing'
-      : proofCheck.reason === 'too_many' ? 'chat_report_proof_too_many' : 'chat_report_proof_screenshot_missing';
-    return res.status(400).json({ error: req.t(key), field: 'proofs' });
-  }
-
-  let uploaded = [];
   try {
     const { id: userId, username } = req.session.user;
-    uploaded = await Promise.all(accepted.map(async ({ file, fileType, contentType }) => {
-      const r = await uploadProofToCloudinary(file, fileType, contentType);
-      return { url: r.secure_url, publicId: r.public_id, fileType, originalName: file.originalname, size: file.size };
-    }));
-
     const result = await supportReports.createReport({
-      userId, category: checked.category, data: checked.data, t: req.t, files: uploaded
+      userId, category: checked.category, data: checked.data, t: req.t
     });
-    if (result.duplicate) {
-      // একই তথ্য আগেই জমা হয়েছে — এই আপলোডগুলো এতিম হয়ে যাবে, তাই মুছে ফেলা
-      await cleanupProofs(uploaded);
-    } else {
+    if (!result.duplicate) {
       emitUserSupportMessage(userId, result.chat);
       if (result.statusChanged) notifySupportStatus(userId, result.status);
       require('../services/telegramNotifications').notifySupportReport({
         userId, username, messageId: result.chat.id, reportId: result.reportId,
-        category: checked.category, data: checked.data, files: uploaded
+        category: checked.category, data: checked.data
       });
     }
     res.json({
@@ -233,15 +105,9 @@ router.post('/report', isAuth, requireFeature('live_chat'), supportReportLimiter
     });
   } catch (err) {
     console.error('chat report error:', err.message);
-    await cleanupProofs(uploaded);
     res.status(500).json({ error: req.t('chat_report_failed') });
   }
 });
-
-async function cleanupProofs(files) {
-  await Promise.all((files || []).filter((f) => f.publicId).map((f) =>
-    mediaStore.destroy(f.publicId, f.fileType === 'video' ? 'video' : 'image')));
-}
 
 // এজেন্ট/অ্যাডমিন: একটি রিপোর্টের প্রমাণ-ফাইল দ্রুত দেখার জন্য
 router.get('/report/:id/files', isAdmin, requireSupportView, async (req, res) => {
@@ -259,33 +125,7 @@ router.get('/admin', isAdmin, requireSupportView, (req, res) => {
   res.render('admin/chat', { user: req.session.user });
 });
 
-router.post('/upload', isAuth, requireFeature('live_chat'), upload.single('file'), async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: req.t('chat_file_not_found') });
-  try {
-    const ext = path.extname(req.file.originalname || '').toLowerCase();
-    const detectedMime = detectMagicBytes(req.file.buffer);
-
-    // ফাইলের প্রকৃত বাইনারি কনটেন্ট (magic byte) allowlist-এর কোনো ফরম্যাটের সাথেই না মিললে,
-    // অথবা extension যা দাবি করছে তার সাথে প্রকৃত কনটেন্ট না মিললে — reject।
-    // এভাবে কেউ malicious ফাইলের নাম/এক্সটেনশন/Content-Type বদলে ফাঁকি দিতে পারবে না।
-    if (!detectedMime || !extensionMatchesDetectedType(ext, detectedMime)) {
-      return res.status(400).json({ error: req.t('chat_file_content_mismatch') });
-    }
-    if (await require('../services/securityShield').rejectMaliciousUpload(req, req.file.buffer, { image: !detectedMime.startsWith('video') })) {
-      return res.status(400).json({ error: req.t('chat_file_content_mismatch') });
-    }
-
-    const isVideo = detectedMime.startsWith('video');
-    // R2 (or legacy Cloudinary) — services/mediaStore.js; bounded 20 s wait
-    const result = await mediaStore.uploadBuffer(req.file.buffer, {
-      folder: 'chat', contentType: detectedMime, resourceType: isVideo ? 'video' : 'image', timeoutMs: 20000
-    });
-    res.json({ url: result.secure_url, fileType: isVideo ? 'video' : 'image' });
-  } catch (err) {
-    console.error('Cloudinary error:', err);
-    res.status(500).json({ error: req.t('upload_fail') });
-  }
-});
+router.post('/upload', isAuth, uploadsDisabled);
 
 router.get('/history', isAuth, requireFeature('live_chat'), async (req, res) => {
   try {
@@ -296,7 +136,7 @@ router.get('/history', isAuth, requireFeature('live_chat'), async (req, res) => 
     // আকার (প্লেইন অ্যারে) ও ক্রম অপরিবর্তিত, তাই ফ্রন্টএন্ড কনট্র্যাক্ট ভাঙে না।
     const result = await pool.query(
       `SELECT * FROM (
-         SELECT * FROM chat_messages
+         SELECT ${CHAT_COLS} FROM chat_messages
           WHERE sender_id = $1 OR receiver_id = $1
           ORDER BY created_at DESC
           LIMIT $2
@@ -540,7 +380,7 @@ router.get('/admin/history/:userId', isAdmin, requireSupportView, async (req, re
     }
     const result = await pool.query(
       `SELECT * FROM (
-         SELECT * FROM chat_messages
+         SELECT ${CHAT_COLS} FROM chat_messages
           WHERE sender_id = $1 OR receiver_id = $1
           ORDER BY created_at DESC
           LIMIT $2
@@ -556,15 +396,6 @@ router.get('/admin/history/:userId', isAdmin, requireSupportView, async (req, re
   } catch (err) {
     res.status(500).json({ error: req.t('common_server_error_short') });
   }
-});
-
-// multer fileFilter/সাইজ-লিমিট থেকে আসা error যেন JSON 400 হিসেবে ফেরত যায়
-// (global HTML error page-এর বদলে, যেহেতু ফ্রন্টএন্ড JSON আশা করে)
-router.use((err, req, res, next) => {
-  if (req.path === '/upload') {
-    return res.status(400).json({ error: err.message || req.t('upload_fail') });
-  }
-  next(err);
 });
 
 module.exports = router;

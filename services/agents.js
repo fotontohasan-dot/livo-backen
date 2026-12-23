@@ -14,10 +14,12 @@
 //   • ব্লক বা পাসওয়ার্ড বদলালে session_version বাড়ে → এজেন্টের সব খোলা সেশন বাতিল।
 // ---------------------------------------------------------------------------
 
-const crypto = require('crypto');
+const { randomString } = require('../utils/secureRandom');
 const bcrypt = require('bcryptjs');
 const { pool } = require('../db');
-const { validatePassword, BCRYPT_COST } = require('../utils/passwordPolicy');
+const secretBox = require('../utils/secretBox');
+const { verifyTotpTokenWithStep } = require('./twofactor');
+const { validatePassword, ADMIN_MIN_LENGTH, BCRYPT_COST } = require('../utils/passwordPolicy');
 
 // মূল সাইটের রেজিস্ট্রেশনের একই ইউজারনেম নিয়ম (routes/auth.js)
 const USERNAME_RE = /^[A-Za-z0-9_.]{3,20}$/;
@@ -35,10 +37,7 @@ class AgentError extends Error {
 }
 
 function newLinkCode() {
-  const bytes = crypto.randomBytes(10);
-  let out = '';
-  for (let i = 0; i < 10; i++) out += LINK_ALPHABET[bytes[i] % LINK_ALPHABET.length];
-  return out;
+  return randomString(LINK_ALPHABET, 10);
 }
 
 function isLinkCode(code) {
@@ -49,11 +48,12 @@ function cleanUsername(raw) {
   return typeof raw === 'string' ? raw.trim() : '';
 }
 
-const AGENT_PASSWORD_MIN = 6;
+const AGENT_PASSWORD_MIN = 8;
 
-function checkPassword(password, username) {
+// এজেন্ট নিজে টাকা নাড়ে, তাই অ্যাডমিনের মতোই ১০; এজেন্টের ইউজার সাধারণ ইউজারের মতো ৮
+function checkPassword(password, username, { staff = false } = {}) {
   // এজেন্ট আর এজেন্ট-ইউজার: সর্বনিম্ন ৬ অক্ষর (মালিকের সিদ্ধান্ত); বাকি নিয়ম সাধারণ ইউজারের মতোই
-  const policy = validatePassword(password, { username, minLength: AGENT_PASSWORD_MIN, minLengthReason: 'agent_password_min_length' });
+  const policy = validatePassword(password, { username, minLength: staff ? ADMIN_MIN_LENGTH : AGENT_PASSWORD_MIN, minLengthReason: staff ? 'profile_password_min_length_admin' : 'agent_password_min_length' });
   if (!policy.valid) throw new AgentError(policy.reason);
 }
 
@@ -77,7 +77,7 @@ const PUBLIC_COLS = 'id, username, link_code, user_link_code, balance, is_blocke
 async function createAgent({ username: rawUsername, password, adminId }) {
   const username = cleanUsername(rawUsername);
   if (!USERNAME_RE.test(username)) throw new AgentError('agent_err_username_format');
-  checkPassword(password, username);
+  checkPassword(password, username, { staff: true });
   const hash = await bcrypt.hash(String(password), BCRYPT_COST);
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
@@ -141,8 +141,49 @@ async function authenticate(code, rawUsername, password) {
   const ok = await bcrypt.compare(String(password || ''), row ? row.password_hash : DUMMY_HASH);
   if (!row || !ok) throw new AgentError('agent_err_bad_login');
   if (row.is_blocked) throw new AgentError('agent_err_blocked');
-  await pool.query('UPDATE agents SET last_login_at = NOW() WHERE id = $1', [row.id]);
   return { id: row.id, username: row.username, link_code: row.link_code, session_version: row.session_version };
+}
+
+// ==================== এজেন্টের 2FA ====================
+// লগইনে পাসওয়ার্ডের পরে অথেন্টিকেটর কোড বাধ্যতামূলক। ফোন হারালে অ্যাডমিন রিসেট করে, পরের লগইনে নতুন করে সেট হয়।
+
+async function get2FAState(id) {
+  const r = await pool.query('SELECT totp_enabled FROM agents WHERE id = $1 AND deleted_at IS NULL AND is_blocked = false', [id]);
+  return r.rows[0] || null;
+}
+
+/** প্রথমবার চালু — আগে থেকে চালু থাকলে বদলায় না। ভুল কোড = false */
+async function enable2FA(id, secret, code) {
+  const verdict = verifyTotpTokenWithStep(secret, String(code || '').trim());
+  if (!verdict.valid) return false;
+  const r = await pool.query(
+    `UPDATE agents SET totp_secret = $2, totp_enabled = true, totp_last_used_step = $3
+      WHERE id = $1 AND totp_enabled = false AND deleted_at IS NULL AND is_blocked = false`,
+    [id, secretBox.encrypt(secret), verdict.step]);
+  return r.rowCount === 1;
+}
+
+/** লগইনের কোড; প্রতিটি time-step একবারই চলে। */
+async function verify2FA(id, code) {
+  const r = await pool.query(
+    'SELECT totp_secret FROM agents WHERE id = $1 AND totp_enabled = true AND deleted_at IS NULL AND is_blocked = false', [id]);
+  const secret = r.rows[0] && secretBox.decrypt(r.rows[0].totp_secret);
+  if (!secret) return false;
+  const verdict = verifyTotpTokenWithStep(secret, String(code || '').trim());
+  if (!verdict.valid) return false;
+  const claim = await pool.query(
+    'UPDATE agents SET totp_last_used_step = $2 WHERE id = $1 AND (totp_last_used_step IS NULL OR totp_last_used_step < $2)',
+    [id, verdict.step]);
+  return claim.rowCount === 1;
+}
+
+const markLogin = (id) => pool.query('UPDATE agents SET last_login_at = NOW() WHERE id = $1', [id]);
+
+async function reset2FA(id) {
+  const r = await pool.query(
+    `UPDATE agents SET totp_secret = NULL, totp_enabled = false, totp_last_used_step = NULL, session_version = session_version + 1
+      WHERE id = $1 AND deleted_at IS NULL`, [id]);
+  if (!r.rowCount) throw new AgentError('agent_err_not_found');
 }
 
 async function setBlocked(id, blocked) {
@@ -178,7 +219,7 @@ async function revokeUserSessions(userId) {
 async function setPassword(id, password) {
   const agent = await getAgent(id);
   if (!agent) throw new AgentError('agent_err_not_found');
-  checkPassword(password, agent.username);
+  checkPassword(password, agent.username, { staff: true });
   const hash = await bcrypt.hash(String(password), BCRYPT_COST);
   await pool.query(
     'UPDATE agents SET password_hash = $2, session_version = session_version + 1 WHERE id = $1',
@@ -462,7 +503,7 @@ async function setUserPassword(agentId, userId, password) {
   }
   const hash = await bcrypt.hash(String(password), BCRYPT_COST);
   await pool.query(
-    'UPDATE users SET password = $3, password_changed_at = NOW(), must_reset_password = false, password_unusable = false WHERE id = $1 AND agent_id = $2',
+    'UPDATE users SET password = $3, password_changed_at = NOW(), password_reset_at = clock_timestamp(), must_reset_password = false, password_unusable = false WHERE id = $1 AND agent_id = $2',
     [userId, agentId, hash]
   );
   await revokeUserSessions(userId);
@@ -492,6 +533,7 @@ async function authenticateAgentUser(userCode, rawUsername, password) {
 }
 
 module.exports = {
+  get2FAState, enable2FA, verify2FA, reset2FA, markLogin,
   AgentError,
   getAdminLedger,
   deleteAgent,
@@ -499,6 +541,7 @@ module.exports = {
   searchAgentUsers,
   USERNAME_RE,
   isLinkCode,
+  newLinkCode,
   createAgent,
   listAgents,
   getAgent,

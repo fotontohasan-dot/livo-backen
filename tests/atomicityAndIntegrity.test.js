@@ -170,14 +170,17 @@ describe('#39/#40 বাজির মার্কেট ও রানার য�
 
 describe('#13 দৈনিক ডিপোজিট লিমিটের রেস', () => {
   const payment = codeOnly(read('routes', 'payment.js'));
+  const rules = codeOnly(read('services', 'depositRules.js'));
 
   test('লিমিট যাচাই লক নিয়ে, INSERT-এর সাথে একই ট্রানজেকশনে', () => {
-    expect(payment).toMatch(/SELECT daily_deposit_limit FROM users WHERE id = \$1 FOR UPDATE/);
+    expect(rules).toMatch(/client\.query\('SELECT daily_deposit_limit FROM users WHERE id = \$1 FOR UPDATE'/);
+    expect(payment.match(/depositRules\.lockAndCheckUser\(client, /g)).toHaveLength(2);
     expect(payment).toMatch(/client\.query\(\s*\n?\s*`INSERT INTO payment_requests/);
   });
 
   test('দিনের সীমানা ব্যবসায়িক টাইমজোন থেকে, CURRENT_DATE নয়', () => {
-    expect(payment).toMatch(/businessTime\.startOfDay\(\)/);
+    expect(rules).toMatch(/businessTime\.startOfDay\(\)/);
+    expect(rules).not.toMatch(/created_at::date = CURRENT_DATE/);
     expect(payment).not.toMatch(/created_at::date = CURRENT_DATE/);
   });
 });

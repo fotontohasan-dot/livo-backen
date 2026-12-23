@@ -1,0 +1,26 @@
+<%#
+  views/agent/2fa.ejs — এজেন্ট লগইনের দ্বিতীয় ধাপ। setup থাকলে প্রথমবারের QR, নইলে শুধু কোড।
+-%>
+<%- include('../admin/partials/auth-shell', { part: 'open', authTitle: t('agent_2fa_title'), authIcon: 'fa-shield-halved',
+      authHeading: t('agent_2fa_title'), authText: t(setup ? 'agent_2fa_setup_text' : 'agent_2fa_text') }) %>
+
+      <% if (error) { %>
+      <div class="ui-alert ui-alert--danger u-mb-0" role="alert"><i class="fas fa-circle-exclamation" aria-hidden="true"></i><span><%= error %></span></div>
+      <% } %>
+
+      <% if (setup) { %>
+      <p class="adm-auth__text u-center"><%= t('admin_2fa_step1') %></p>
+      <div class="adm-auth__qr"><img alt="<%= t('admin_2fa_qr_alt') %>" width="192" height="192" src="<%= setup.qrDataUrl %>"></div>
+      <div class="adm-auth__secret"><span class="u-small u-text-2"><%= t('admin_2fa_manual_key') %></span><code data-totp-secret><%= setup.base32 %></code></div>
+      <% } %>
+
+      <form action="/ag/<%= code %>/2fa" method="POST" class="adm-auth__form">
+        <label class="ui-label u-center" for="agToken"><%= t(setup ? 'admin_2fa_step2' : 'agent_2fa_code_label') %></label>
+        <input id="agToken" class="ui-input adm-auth__otp" type="text" name="token" maxlength="6" inputmode="numeric" pattern="[0-9]*" required autofocus
+               autocomplete="one-time-code" placeholder="······">
+        <button type="submit" class="ui-btn ui-btn--primary ui-btn--block ui-btn--lg" data-ui-busy><%= t('admin_btn_verify') %></button>
+      </form>
+
+      <a href="/ag/<%= code %>" class="adm-auth__link"><%= t('admin_2fa_confirm_back') %></a>
+
+<%- include('../admin/partials/auth-shell', { part: 'close' }) %>

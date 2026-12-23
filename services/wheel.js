@@ -39,11 +39,11 @@ function getSegments() {
 }
 
 // আজ ডিপোজিট করেছে কিনা — শুধু ডিপোজিট করলেই হুইল আনলক হবে
-async function hasQualifyingActivityToday(userId) {
+async function hasQualifyingActivityToday(userId, db = pool) {
   // ব্যবসায়িক (BD) দিনের রেঞ্জ — updated_at::date DB-টাইমজোনে (UTC) কাটত, spin_date-এর সঙ্গে মিলত না
   const d = today();
 
-  const dep = await pool.query(
+  const dep = await db.query(
     `SELECT 1 FROM payment_requests
      WHERE user_id=$1 AND type='deposit' AND status='approved'
        AND updated_at >= $2 AND updated_at < $3
@@ -107,7 +107,8 @@ async function spin(userId, lang = 'bn') {
     }
 
     // লক চেক: আজ ডিপোজিট বা গেম/বেট খেলা না থাকলে স্পিন করা যাবে না
-    const qualifies = await hasQualifyingActivityToday(userId);
+    // একই client: ট্রানজেকশন খোলা রেখে দ্বিতীয় কানেকশন চাইলে একসাথে অনেক স্পিনে পুল আটকে যেত
+    const qualifies = await hasQualifyingActivityToday(userId, client);
     if (!qualifies) {
       await client.query('ROLLBACK');
       return { success: false, message: t(lang, 'wheel_locked_deposit_required') };
@@ -194,10 +195,9 @@ async function getHistory(userId, limit = 10) {
 /**
  * আজকের স্পিনের সার্ভার-রেকর্ডেড ফলাফল পড়ে (রিড-অনলি)।
  *
- * কেন দরকার: POST /wheel/spin আগে রেসপন্সেই prize ও জয়ের বার্তা পাঠিয়ে দিত, অথচ
- * হুইলের অ্যানিমেশন চলত আরও ৪ সেকেন্ড। ফলে ইউজার হুইল থামার আগেই নেটওয়ার্ক রেসপন্সে
- * পুরস্কারটা দেখে ফেলতে পারত। এখন স্পিন রেসপন্সে শুধু কোন ঘরে থামবে সেই index যায়,
- * আর অ্যানিমেশন শেষ হওয়ার পর ফ্রন্টএন্ড এই ফাংশনের মাধ্যমে সার্ভার-নিশ্চিত ফলাফল আনে।
+ * কেন দরকার: POST /wheel/spin আগে রেসপন্সেই prize ও জয়ের বার্তা পাঠিয়ে দিত, অথচ হুইলের অ্যানিমেশন চলত আরও ৪
+ * সেকেন্ড। এখন স্পিন রেসপন্সে শুধু কোন ঘরে থামবে সেই index যায়, আর অ্যানিমেশন শেষ হওয়ার পর ফ্রন্টএন্ড এই
+ * ফাংশনের মাধ্যমে সার্ভার-নিশ্চিত ফলাফল আনে।
  *
  * এটা কোনো পুরস্কার হিসাব করে না — spin() যা ইতিমধ্যে wheel_spins-এ লিখে ফেলেছে
  * শুধু সেটাই ফেরত দেয়। পুরস্কার নির্বাচন, ওয়ালেট ক্রেডিট ও নোটিফিকেশন অপরিবর্তিত।

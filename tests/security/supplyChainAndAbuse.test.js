@@ -1,15 +1,5 @@
 // tests/security/supplyChainAndAbuse.test.js
-// ---------------------------------------------------------------------------
-// PHASE 10 (SECRETS) + 11 (CI/CD) + 12 (DEPENDENCIES) + 13 (RESOURCE ABUSE)
-//
-//   MEDIUM-9  : GitHub Actions workflow-এ কোনো permissions block ছিল না,
-//               ফলে GITHUB_TOKEN repository-র default (প্রায়ই write) পেত
-//   MEDIUM-10 : /csp-report unauthenticated, global rate limiter-এর আগে
-//               mount করা, এবং প্রতিটি unique key unbounded Map-এ জমা হত
-//               → remote memory exhaustion
-//
-//   বাকিগুলো regression lock: secret leak নেই, token masked, lockfile আছে
-// ---------------------------------------------------------------------------
+// প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
 
 const fs = require('fs');
 const path = require('path');
@@ -46,7 +36,6 @@ describe('Secrets, CI/CD, dependencies and resource abuse (PHASE 10-13)', () => 
     // এই ফাইলগুলো নিজেরাই pattern নিয়ে আলোচনা করে, প্রকৃত secret ধারণ করে না।
     // scripts/scanSecrets.js-এর DOC_ALLOWLIST-এর সাথে মিলিয়ে রাখা হয়েছে।
     const DOC_ALLOWLIST = new Set([
-      'SECURITY_INCIDENT.md',
       path.join('scripts', 'scanSecrets.js'),
     ]);
 
@@ -80,22 +69,18 @@ describe('Secrets, CI/CD, dependencies and resource abuse (PHASE 10-13)', () => 
       expect(adminTg).not.toMatch(/details:\s*`[^`]*\$\{token\}/);
     });
 
-    test('Cloudinary/email secret কখনো view-তে পাঠানো হয় না', () => {
-      // storage secrets live only in services/mediaStore.js (Cloudinary config / R2 signing)
-      const chat = read('routes', 'chat.js');
-      const store = read('services', 'mediaStore.js');
-      expect(store).toMatch(/api_secret: process\.env\.CLOUDINARY_API_SECRET/);
-      expect(store).toMatch(/R2_SECRET_ACCESS_KEY/);
-      for (const src of [chat, store, read('routes', 'media.js')]) {
-        expect(src).not.toMatch(/res\.(json|render|send)\([^)]*(CLOUDINARY_API_SECRET|R2_SECRET_ACCESS_KEY|secretAccessKey)/);
-      }
+    test('Storage/email secret কখনো view-তে পাঠানো হয় না', () => {
+      const src = [read('routes', 'chat.js'), read('routes', 'media.js'), read('routes', 'admin.js')].join('\n');
+      expect(src).not.toMatch(/res\.(json|render|send)\([^)]*(_SECRET|_PASS\b|secretAccessKey)/);
+      // ফাইল-স্টোরেজের কোনো credential-ই আর কোডে নেই
+      expect(src).not.toMatch(/R2_|MEDIA_STORE/);
     });
   });
 
   describe('PHASE 11: CI/CD', () => {
     const wf = read('.github', 'workflows', 'node.js.yml');
 
-    test('MEDIUM-9: workflow least-privilege permissions ঘোষণা করে', () => {
+    test('workflow least-privilege permissions ঘোষণা করে', () => {
       expect(wf).toMatch(/^permissions:/m);
       expect(wf).toMatch(/contents:\s*read/);
     });
@@ -153,18 +138,18 @@ describe('Secrets, CI/CD, dependencies and resource abuse (PHASE 10-13)', () => 
   describe('PHASE 13: resource abuse', () => {
     const appSrc = read('app.js');
 
-    test('MEDIUM-10: /csp-report-এর নিজস্ব rate limiter আছে', () => {
+    test('/csp-report-এর নিজস্ব rate limiter আছে', () => {
       expect(appSrc).toMatch(/cspReportLimiter/);
       const idx = appSrc.indexOf("app.post('/csp-report'");
       expect(appSrc.slice(idx, idx + 200)).toMatch(/cspReportLimiter/);
     });
 
-    test('MEDIUM-10: /csp-report body limit নির্ধারিত', () => {
+    test('/csp-report body limit নির্ধারিত', () => {
       const idx = appSrc.indexOf("app.post('/csp-report'");
       expect(appSrc.slice(idx, idx + 300)).toMatch(/limit:\s*'16kb'/);
     });
 
-    test('MEDIUM-10: violation Map-এর সর্বোচ্চ আকার আছে', () => {
+    test('violation Map-এর সর্বোচ্চ আকার আছে', () => {
       expect(appSrc).toMatch(/CSP_REPORT_MAX_KEYS/);
       expect(appSrc).toMatch(/cspViolationCounts\.size >= CSP_REPORT_MAX_KEYS/);
     });

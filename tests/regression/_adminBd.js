@@ -44,7 +44,7 @@ function newCtx(label) {
     const username = uniqueUsername();
     await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form').send({
       username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-    const r = await pool.query('UPDATE users SET role=$1 WHERE username=$2 RETURNING id', ['admin', username]);
+    const r = await pool.query("UPDATE users SET role=$1, role_key = 'super_admin' WHERE username=$2 RETURNING id", ['admin', username]);
     ctx.agent = agent; ctx.adminId = r.rows[0].id;
   };
 

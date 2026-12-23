@@ -15,6 +15,7 @@ const bcrypt = require('bcryptjs');
 const { pool } = require('../db');
 const { BCRYPT_COST } = require('../utils/passwordPolicy');
 const auditLog = require('./auditLog');
+const { getHoldHours, holdActiveSql } = require('./withdrawPolicy');
 
 const PIN_LENGTH = 6;
 const MAX_FAILED_ATTEMPTS = 5;
@@ -107,26 +108,60 @@ async function logPinEvent(userId, actionType, opts = {}) {
   }
 }
 
+// ==================== সরাসরি পাসওয়ার্ড রিসেটের পর PIN-সুরক্ষা ====================
+// পাসওয়ার্ড সরাসরি রিসেট হলে লগইন পাসওয়ার্ড আর মালিকানার প্রমাণ নয়। তাই PIN তৈরি/রিসেটে
+// হয় পুরোনো PIN, নয় রিসেটের *পরে* দেওয়া অ্যাডমিনের PIN-রিসেট লাগে।
+const PIN_NEEDS_ADMIN_SQL = `(password_direct_reset_at IS NOT NULL
+  AND (withdraw_pin_admin_reset_at IS NULL OR withdraw_pin_admin_reset_at <= password_direct_reset_at))`;
+
+/** true = লগইন পাসওয়ার্ড/সেশন দিয়ে PIN বসানো যাবে না; অ্যাডমিনের PIN-রিসেট লাগবে। ইউজার না পেলে true (fail-closed)। */
+async function pinNeedsAdminReset(userId, db = pool) {
+  const r = await db.query(`SELECT ${PIN_NEEDS_ADMIN_SQL} AS needs FROM users WHERE id = $1`, [userId]);
+  return !(r.rows[0] && r.rows[0].needs === false);
+}
+
 // ==================== PIN তৈরি (প্রথমবার) ====================
+/** শর্তগুলো UPDATE-এর ভেতরেই, তাই একসাথে আসা রিকোয়েস্টে পাশ কাটানো যায় না। @returns {Promise<boolean>} */
 async function createPin(userId, pin, ip) {
   const hash = await hashPin(pin);
-  await pool.query(
+  const r = await pool.query(
     `UPDATE users SET withdraw_pin_hash=$1, withdraw_pin_created_at=NOW(), withdraw_pin_updated_at=NOW(),
-      withdraw_pin_failed_attempts=0, withdraw_pin_locked_until=NULL WHERE id=$2`,
-    [hash, userId]
+      withdraw_pin_failed_attempts=0, withdraw_pin_locked_until=NULL
+      WHERE id=$2 AND withdraw_pin_hash IS NULL AND NOT ${PIN_NEEDS_ADMIN_SQL} AND NOT ${holdActiveSql('$3')}`,
+    [hash, userId, await getHoldHours()]
   );
+  if (r.rowCount === 0) return false;
   await logPinEvent(userId, 'created', { ip });
+  return true;
+}
+
+/** PIN ভুলে গেলে লগইন পাসওয়ার্ড দিয়ে রিসেট — যাচাই করা পাসওয়ার্ড-হ্যাশ এখনো একই থাকলে তবেই। @returns {Promise<boolean>} */
+async function resetPinWithPassword(userId, pin, verifiedPasswordHash, ip) {
+  const hash = await hashPin(pin);
+  const r = await pool.query(
+    `UPDATE users SET withdraw_pin_hash=$1, withdraw_pin_updated_at=NOW(),
+      withdraw_pin_failed_attempts=0, withdraw_pin_locked_until=NULL
+      WHERE id=$2 AND password=$3 AND NOT ${PIN_NEEDS_ADMIN_SQL} AND NOT ${holdActiveSql('$4')}`,
+    [hash, userId, verifiedPasswordHash, await getHoldHours()]
+  );
+  if (r.rowCount === 0) return false;
+  await logPinEvent(userId, 'reset', { ip });
+  return true;
 }
 
 // ==================== PIN আপডেট (change/reset — actionType দিয়ে আলাদা করা হয়) ====================
+/** পাসওয়ার্ড-রিসেটের হোল্ড চললে false */
 async function updatePin(userId, pin, ip, actionType = 'changed') {
   const hash = await hashPin(pin);
-  await pool.query(
+  const r = await pool.query(
     `UPDATE users SET withdraw_pin_hash=$1, withdraw_pin_updated_at=NOW(),
-      withdraw_pin_failed_attempts=0, withdraw_pin_locked_until=NULL WHERE id=$2`,
-    [hash, userId]
+      withdraw_pin_failed_attempts=0, withdraw_pin_locked_until=NULL
+      WHERE id=$2 AND NOT ${holdActiveSql('$3')}`,
+    [hash, userId, await getHoldHours()]
   );
+  if (r.rowCount === 0) return false;
   await logPinEvent(userId, actionType, { ip });
+  return true;
 }
 
 // ==================== PIN ভেরিফিকেশন (লক-আউট লজিকসহ) ====================
@@ -193,7 +228,7 @@ async function verifyPin(userId, pin, ip) {
 // এরপর ইউজারকে নতুন করে PIN তৈরি করতে হয়
 async function adminResetPin(userId, adminId, adminUsername, ip) {
   await pool.query(
-    `UPDATE users SET withdraw_pin_hash=NULL, withdraw_pin_updated_at=NOW(),
+    `UPDATE users SET withdraw_pin_hash=NULL, withdraw_pin_updated_at=NOW(), withdraw_pin_admin_reset_at=clock_timestamp(),
       withdraw_pin_failed_attempts=0, withdraw_pin_locked_until=NULL WHERE id=$1`,
     [userId]
   );
@@ -223,7 +258,9 @@ module.exports = {
   MAX_FAILED_ATTEMPTS,
   LOCK_DURATION_MS,
   isWeakPin,
+  pinNeedsAdminReset,
   createPin,
+  resetPinWithPassword,
   updatePin,
   verifyPin,
   adminResetPin,

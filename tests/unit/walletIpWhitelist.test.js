@@ -81,4 +81,12 @@ describe('walletIpWhitelist', () => {
     expect((await request(app).post('/wallet-callback/db-live/x').set('X-Forwarded-For', '18.166.41.182')).status).toBe(403);
     expect((await request(app).post('/wallet-callback/panda-sports/x').set('X-Forwarded-For', '18.166.41.182')).status).toBe(403);
   });
+
+  test('production Panda without explicit env allowlist denies even default IPs', async () => {
+    const app = buildApp({ env: { NODE_ENV: 'production' } });
+    expect((await request(app).post('/wallet-callback/panda-sports/x').set('X-Forwarded-For', '16.163.151.167')).status).toBe(403);
+    const ok = buildApp({ env: { NODE_ENV: 'production', WALLET_ALLOWED_IPS_PANDA_SPORTS: '203.0.113.9' } });
+    expect((await request(ok).post('/wallet-callback/panda-sports/x').set('X-Forwarded-For', '203.0.113.9')).status).toBe(200);
+    expect((await request(ok).post('/wallet-callback/panda-sports/x').set('X-Forwarded-For', '16.163.151.167')).status).toBe(403);
+  });
 });

@@ -4,6 +4,7 @@ const path = require('path');
 const { JSDOM } = require('../helpers/jsdomTrack');
 
 const SRC = fs.readFileSync(path.join(__dirname, '../../public/js/db-live-launcher.js'), 'utf8');
+const BAR = fs.readFileSync(path.join(__dirname, '../../public/js/game-return-bar.js'), 'utf8');
 
 function setup({ url = 'https://bet420.net/games', auth = '1', responses = {} } = {}) {
   const dom = new JSDOM(`<!doctype html><html lang="en"><head><meta name="csrf-token" content="tok123"></head><body>
@@ -23,6 +24,7 @@ function setup({ url = 'https://bet420.net/games', auth = '1', responses = {} } 
   const s = w.document.createElement('script');
   s.setAttribute('data-auth', auth);
   Object.defineProperty(w.document, 'currentScript', { value: s, configurable: true });
+  w.eval(BAR);
   w.eval(SRC);
   return { w, calls, dom };
 }
@@ -59,25 +61,51 @@ test('other providers are not intercepted; guests are sent to login', async () =
   expect(calls.find((c) => /launch/.test(c.url))).toBeUndefined();
 });
 
-test('returning with ?from=db-live sweeps, cleans the URL and refreshes the balance', async () => {
-  const { w, calls } = setup({
-    url: 'https://bet420.net/games?from=db-live',
-    responses: { '/api/live-casino/sweep': { status: 200, body: { success: true, swept: 55, transfer: { status: 'success', amount: 55 } } }, '/coins/balance': { status: 200, body: { success: true, coins: 155 } } }
-  });
+const arrive = (state, extra = {}) => setup({
+  url: 'https://bet420.net/games?from=db-live',
+  responses: {
+    '/api/live-casino/arrived': { status: 200, body: { success: true, state, ...extra } },
+    '/api/live-casino/sweep': { status: 200, body: { success: true, swept: 55, transfer: { status: 'success', amount: 55 } } },
+    '/coins/balance': { status: 200, body: { success: true, coins: 155 } }
+  }
+});
+
+test('returning with ?from=db-live only reports the arrival, cleans the URL and refreshes the balance', async () => {
+  const { w, calls } = arrive('returned', { swept: 55 });
   await flush(); await flush();
-  expect(calls.map((c) => c.url)).toEqual(['/api/live-casino/sweep', '/coins/balance']);
+  expect(calls.map((c) => c.url)).toEqual(['/api/live-casino/arrived', '/coins/balance']);
   expect(w.location.search).toBe('');
   expect(w.document.querySelector('.js-balance').textContent).toBe('155');
   expect(w.document.querySelector('[role="alert"]').textContent).toMatch(/returned to your wallet/);
 });
 
-test('sweep refused by the provider (97788 bonus turnover) shows the provider note', async () => {
+test.each([['watching', true], ['open_bets', true], ['transfer_pending', false]])('money still in the game (%s) is shown in the bar', async (state, button) => {
+  const { w, calls } = arrive(state, { balance: 55 });
+  await flush(); await flush();
+  const bar = w.document.querySelector('[data-game-return="db-live"]');
+  expect(bar).not.toBeNull();
+  if (state !== 'transfer_pending') expect(bar.textContent).toContain('৳55');
+  expect(!!bar.querySelector('button')).toBe(button);
+  expect(calls.some((c) => c.url === '/api/live-casino/sweep')).toBe(false);
+  if (!button) return;
+  bar.querySelector('button').click();
+  await flush(); await flush();
+  expect(calls.some((c) => c.url === '/api/live-casino/sweep')).toBe(true);
+  expect(w.document.querySelector('[data-game-return]')).toBeNull();
+});
+
+test('nothing left in the game: no bar', async () => {
+  const { w } = arrive('done', { balance: 0 });
+  await flush(); await flush();
+  expect(w.document.querySelector('[data-game-return]')).toBeNull();
+});
+
+test('"return now" refused by the provider (97788 bonus turnover) shows the provider note', async () => {
   const note = 'Your live casino bonus turnover is not completed yet, so the balance cannot be withdrawn.';
   const { w } = setup({
-    url: 'https://bet420.net/games?from=db-live',
     responses: { '/api/live-casino/sweep': { status: 400, body: { success: false, code: '97788', error: note, transfer: { status: 'failed', note } } }, '/coins/balance': { status: 200, body: { success: true, coins: 1 } } }
   });
-  await flush(); await flush();
+  await w.DbLiveLauncher.sweep();
+  await flush();
   expect(w.document.querySelector('[role="alert"]').textContent).toBe(note);
-  expect(w.sessionStorage.getItem('dbLiveLaunched')).toBeNull();
 });

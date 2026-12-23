@@ -21,6 +21,7 @@ const { pool } = require('../../db');
 const { notifyPaymentRequest } = require('../../services/telegramNotifications');
 const { registerWebhook } = require('../../services/telegramWebhookSetup');
 const telegramConfig = require('../../services/telegramConfig');
+const rbac = require('../../services/rbac');
 const { uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
 
 const realFetch = global.fetch;
@@ -49,6 +50,20 @@ afterAll(async () => {
 });
 
 beforeEach(() => { calls = []; mockCreate.mockReset(); });
+
+// Telegram ID ১১১ একজন সক্রিয় অ্যাডমিনের সাথে যুক্ত (পেমেন্ট বাটনের শর্ত)
+let boss;
+async function makeAdmin(telegramId, permissions) {
+  const u = await makeUser();
+  await pool.query("UPDATE users SET role = 'admin', role_key = 'super_admin', totp_enabled = true, admin_2fa_verified_at = NOW(), telegram_user_id = $2 WHERE id = $1", [u.id, telegramId]);
+  if (permissions) await rbac.assignUserRole(u.id, (await rbac.createRole({ name: `TG-${uniqueUsername('r')}`, permissions })).key);
+  return u;
+}
+beforeAll(async () => {
+  await pool.query('UPDATE users SET telegram_user_id = NULL WHERE telegram_user_id IS NOT NULL');
+  boss = await makeAdmin(111);
+});
+afterAll(() => pool.query('UPDATE users SET telegram_user_id = NULL WHERE telegram_user_id IS NOT NULL'));
 
 async function waitFor(fn, ms = 8000) {
   const end = Date.now() + ms;
@@ -271,6 +286,101 @@ describe('ডিপোজিট/উইথড্র বাটন', () => {
     await click(`pay:approve:deposit:${id}`);
     await waitCall('editMessageText');
     expect(await status(id)).toBe('pending');
+  });
+});
+
+describe('পেমেন্ট বাটনে যুক্ত অ্যাডমিনের অনুমতি', () => {
+  const relink = (id) => pool.query('UPDATE users SET telegram_user_id = CASE WHEN id = $1 THEN 111 END WHERE id = $1 OR telegram_user_id = 111', [id]);
+  const swap = async (id) => { await pool.query('UPDATE users SET telegram_user_id = NULL WHERE telegram_user_id = 111'); if (id) await relink(id); };
+  afterEach(() => swap(boss.id));
+
+  async function attempt(action, type = 'deposit') {
+    const u = await makeUser();
+    const id = await makePayment(u.id, type);
+    calls = [];
+    await click(`pay:${action}:${type}:${id}`);
+    return { u, id };
+  }
+  async function denied(action, reason) {
+    const { u, id } = await attempt(action);
+    await waitCall('answerCallbackQuery', (b) => b.show_alert === true);
+    await waitCall('sendMessage', (b) => b.text.includes('আটকানো হয়েছে') && b.text.includes(reason));
+    expect(await status(id)).toBe('pending');
+    expect(await coins(u.id)).toBe(1000);
+    const log = await waitFor(async () => (await pool.query(
+      `SELECT status, details FROM audit_logs WHERE action = 'TELEGRAM_PAYMENT_DENIED' AND details->>'requestId' = $1`, [String(id)])).rows[0]);
+    expect(log).toMatchObject({ status: 'failure', details: { reason, action, telegramUserId: '111' } });
+  }
+  async function allowed(action, admin) {
+    const { id } = await attempt(action);
+    await waitCall('editMessageText');
+    expect(await status(id)).toBe(action === 'approve' ? 'approved' : 'rejected');
+    await waitCall('sendMessage', (b) => b.text.includes('Telegram থেকে deposit') && b.text.includes(`user_id: ${admin.id}`));
+    const log = await waitFor(async () => (await pool.query(
+      `SELECT actor_id FROM audit_logs WHERE action = $1 AND details->>'requestId' = $2`, [action === 'approve' ? 'PAYMENT_APPROVED' : 'PAYMENT_REJECTED', String(id)])).rows[0]);
+    expect(Number(log.actor_id)).toBe(admin.id);
+  }
+
+  test.each([['কখনো হয়নি', 'admin_2fa_verified_at = NULL'], ['৬ মিনিট আগের', "admin_2fa_verified_at = NOW() - INTERVAL '6 minutes'"], ['2FA বন্ধ', 'totp_enabled = false']])(
+    'সাম্প্রতিক 2FA নেই (%s) → কিছুই বদলায় না', async (_n, set) => {
+      const a = await makeAdmin(null);
+      await swap(a.id);
+      await pool.query(`UPDATE users SET ${set} WHERE id = $1`, [a.id]);
+      for (const action of ['approve', 'reject']) {
+        const { u, id } = await attempt(action);
+        await waitCall('answerCallbackQuery', (b) => b.show_alert === true && b.text.includes('2FA'));
+        expect(await status(id)).toBe('pending');
+        expect(await coins(u.id)).toBe(1000);
+      }
+    });
+
+  test('কারো সাথে যুক্ত নয় → আটকায়', async () => {
+    await swap(null);
+    await denied('approve', 'not_linked');
+    await denied('reject', 'not_linked');
+  });
+  test.each([
+    ['সাধারণ ইউজার', "role = 'user'"], ['ব্যান করা অ্যাডমিন', 'is_banned = true'], ['মুছে ফেলা অ্যাডমিন', 'deleted_at = NOW()']
+  ])('%s → আটকায়', async (_n, set) => {
+    const a = await makeAdmin(null);
+    await swap(a.id);
+    await pool.query(`UPDATE users SET ${set} WHERE id = $1`, [a.id]);
+    await denied('approve', 'no_permission');
+    await denied('reject', 'no_permission');
+  });
+  test('শুধু অনুমোদনের অনুমতি → বাতিল করতে পারে না; শুধু বাতিলের অনুমতি → অনুমোদন করতে পারে না', async () => {
+    const a = await makeAdmin(null, { payments_view: true, payments_approve: true });
+    await swap(a.id);
+    await allowed('approve', a);
+    await denied('reject', 'no_permission');
+    const b = await makeAdmin(null, { payments_view: true, payments_reject: true });
+    await swap(b.id);
+    await allowed('reject', b);
+    await denied('approve', 'no_permission');
+  });
+  test('অনুমতি কেড়ে নিলে পরের ক্লিকেই কার্যকর', async () => {
+    const a = await makeAdmin(null, { payments_approve: true });
+    await swap(a.id);
+    await allowed('approve', a);
+    await pool.query("UPDATE users SET role = 'user', role_key = NULL WHERE id = $1", [a.id]);
+    await denied('approve', 'no_permission');
+  });
+  test('যুক্ত অ্যাডমিনও TELEGRAM_ADMIN_USER_IDS-এর বাইরে হলে আটকায়', async () => {
+    const a = await makeAdmin(222);
+    const u = await makeUser();
+    const id = await makePayment(u.id, 'deposit');
+    await click(`pay:approve:deposit:${id}`, { id: 222 }, 222);
+    await waitCall('answerCallbackQuery', (b) => b.show_alert === true);
+    expect(await status(id)).toBe('pending');
+    await pool.query('UPDATE users SET telegram_user_id = NULL WHERE id = $1', [a.id]);
+  });
+  test('অনুমতি যাচাইয়ের DB ত্রুটিতে কিছুই বদলায় না', async () => {
+    const spy = jest.spyOn(rbac, 'hasPermission').mockRejectedValue(new Error('db down'));
+    try {
+      const { id } = await attempt('approve');
+      await waitCall('answerCallbackQuery', (b) => b.show_alert === true);
+      expect(await status(id)).toBe('pending');
+    } finally { spy.mockRestore(); }
   });
 });
 

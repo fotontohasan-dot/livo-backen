@@ -76,7 +76,7 @@ const isAuthErrorStatus = (s) => AUTH_ERROR_STATUSES.has(Number(s));
 const lastAuthWrite = new Map(); // name -> at
 
 /**
- * recordAuthError('sports:cricapi', 401) — কখনো throw/reject করে না; Promise ফেরত দেয় (টেস্ট await করতে পারে, কলার করে না)।
+ * recordAuthError('sports', 401) — কখনো throw/reject করে না; Promise ফেরত দেয় (টেস্ট await করতে পারে, কলার করে না)।
  * throttle: একই নামে ব্যর্থ-লেখার মতোই ৫ সেকেন্ডে একবার।
  */
 function recordAuthError(name, status) {

@@ -3,7 +3,7 @@
 // নতুন bonus_manage পারমিশন (আসল PostgreSQL, আসল Express app):
 //   • /admin/bonuses (তালিকা/যোগ/বাতিল) এখন bonus_manage চায় (আগে users_edit)
 //   • turnover_* সেটিং key এখন bonus_manage-ওয়ালা বদলাতে পারে (আগে settings_edit)
-//   • role_key NULL / super_admin সব পায় — বিদ্যমান সিড করা role বদলায়নি
+//   • super_admin সব পায়, role_key NULL কিছুই পায় না — বিদ্যমান সিড করা role বদলায়নি
 // নোট: requirePermission HTML পাথে 403 নয়, ৩০২ → /admin রিডাইরেক্ট করে (এবং
 // admin_logs-এ UNAUTHORIZED_ACCESS লেখে); তাই "প্রত্যাখ্যাত" মানে ৩০২/৪০৩ + কোনো
 // স্টেট বদল নেই + UNAUTHORIZED_ACCESS লগ।
@@ -11,15 +11,17 @@
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
 const { pool } = require('../../db');
 const rbac = require('../../services/rbac');
+const { confirmAdmin2FA } = require('../helpers/admin2fa');
 
 async function makeUser({ admin = false, roleKey = null } = {}) {
   const { agent, token } = await getCsrfAgent('/register');
   const username = uniqueUsername();
   await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
     .send({ username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-  if (admin) await pool.query("UPDATE users SET role='admin' WHERE username=$1", [username]);
+  if (admin) await pool.query("UPDATE users SET role='admin', role_key = 'super_admin' WHERE username=$1", [username]);
   if (roleKey) await pool.query('UPDATE users SET role_key=$1 WHERE username=$2', [roleKey, username]);
   const row = (await pool.query('SELECT id FROM users WHERE username=$1', [username])).rows[0];
+  if (admin) await confirmAdmin2FA(agent, row.id);
   return { agent, token, username, userId: row.id };
 }
 
@@ -109,11 +111,19 @@ describe('/admin/bonuses — bonus_manage থাকলে সফল', () => {
 });
 
 describe('/admin/bonuses — সুপার-অ্যাডমিন সফল', () => {
-  test.each([
-    ['role_key NULL admin', null],
-    ['role_key = super_admin', 'super_admin']
-  ])('%s: bonus_manage ছাড়াই সব পায়', async (_n, roleKey) => {
-    const a = await makeUser({ admin: true, roleKey });
+  test('role_key NULL: কিছুই পায় না', async () => {
+    const a = await makeUser({ admin: true });
+    await rbac.assignUserRole(a.userId, null);
+    const target = await makeUser();
+    expect((await a.agent.get('/admin/bonuses')).status).not.toBe(200);
+    await a.agent.post('/admin/bonuses/add').type('form')
+      .send({ _csrf: a.token, username: target.username, bonus_type: 'x', bonus_amount: '25', sports_required: '0', casino_required: '0' });
+    expect(await bonusCount(target.userId)).toBe(0);
+    expect(await rbac.hasPermission(a.userId, 'bonus_manage')).toBe(false);
+  });
+
+  test('role_key = super_admin: bonus_manage ছাড়াই সব পায়', async () => {
+    const a = await makeUser({ admin: true, roleKey: 'super_admin' });
     const target = await makeUser();
     expect((await a.agent.get('/admin/bonuses')).status).toBe(200);
     const add = await a.agent.post('/admin/bonuses/add').type('form')
@@ -140,7 +150,6 @@ describe('/admin/settings/update — turnover_* ⇒ bonus_manage, বাকি �
   let adm;
   beforeAll(async () => { adm = await makeUser({ admin: true }); }); // একবারই রেজিস্ট্রেশন; role প্রতি টেস্টে বদলায়
   const withRole = async (permissions) => {
-    if (permissions === null) { await pool.query('UPDATE users SET role_key=NULL WHERE id=$1', [adm.userId]); return adm; }
     const role = await rbac.createRole({ name: `BM ${uniqueUsername()}`, permissions });
     await pool.query('UPDATE users SET role_key=$1 WHERE id=$2', [role.key, adm.userId]);
     return adm;
@@ -176,9 +185,10 @@ describe('/admin/settings/update — turnover_* ⇒ bonus_manage, বাকি �
     expect(await getSetting('site_name')).toBe('OkName');
   });
 
-  test('সুপার-অ্যাডমিন (role_key NULL): দুটোই বদলায়', async () => {
+  test('সুপার-অ্যাডমিন: দুটোই বদলায়', async () => {
     await setSetting('turnover_multiplier', '5');
-    const a = await withRole(null);
+    await pool.query("UPDATE users SET role_key='super_admin' WHERE id=$1", [adm.userId]);
+    const a = adm;
     const res = await post(a, { turnover_multiplier: '6', site_name: 'SuperName' });
     expect(res.status).toBe(302);
     expect(await getSetting('turnover_multiplier')).toBe('6');

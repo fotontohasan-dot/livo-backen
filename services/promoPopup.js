@@ -105,16 +105,12 @@ function settingsFromForm(body, current) {
   return normalizeSettings(merged);
 }
 
-// ছবির URL: শুধু নিজের সাইটের পাথ অথবা Cloudinary (CSP img-src এই দুটোই অনুমোদন করে)
+// ছবির URL: শুধু নিজের সাইটের পাথ অথবা media store (CSP img-src এই দুটোই অনুমোদন করে)
 function isSafeImageUrl(u) {
   if (typeof u !== 'string') return false;
   const s = u.trim();
   if (!s || s.length > 1000) return false;
-  if (s.startsWith('/') && !s.startsWith('//') && !/[\s"'<>\\]/.test(s)) return true;
-  try {
-    const p = new URL(s);
-    return p.protocol === 'https:' && p.hostname === 'res.cloudinary.com' && !/[\s"'<>\\]/.test(s);
-  } catch (_) { return false; }
+  return s.startsWith('/') && !s.startsWith('//') && !/[\s"'<>\\]/.test(s);
 }
 // ক্লিক-লিংক: নিজের সাইটের পাথ অথবা যেকোনো https (javascript:/data: কখনো নয়)
 function isSafeLink(u) {

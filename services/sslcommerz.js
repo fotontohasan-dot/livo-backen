@@ -35,7 +35,8 @@ async function fetchWithTimeout(url, options) {
     if (err.name === 'AbortError' || /timeout/i.test(err.message || '')) {
       throw new Error('SSLCommerz গেটওয়ে সময়মতো সাড়া দেয়নি (timeout)');
     }
-    throw err;
+    // যাচাইয়ের ঠিকানায় দোকানের পাসওয়ার্ড থাকে (গেটওয়ের নিয়ম) — এররে সেই ঠিকানা কখনো যায় না
+    throw new Error(`SSLCommerz: ${String(err.message || err.name).replace(/https?:\/\/\S+/gi, '[url]').replace(/store_passwd=[^&\s]*/gi, 'store_passwd=[redacted]')}`);
   }
 }
 
@@ -98,10 +99,8 @@ async function validatePayment(valId) {
   return data; // data.status === 'VALID' / 'VALIDATED' হলে সফল
 }
 
-// tran_id দিয়ে ট্রানজেকশনের বর্তমান অবস্থা যাচাই করে। fail/cancel কলব্যাকে val_id আসে না,
-// তাই ওখানে এই এন্ডপয়েন্ট দিয়েই নিশ্চিত হওয়া হয় যে পেমেন্টটা আসলেই সফল হয়নি — তবেই
-// রিকোয়েস্ট rejected করা হয় (নাহলে tran_id জানা যে কেউ অন্যের ডিপোজিট বাতিল করতে পারত)।
-// রিটার্ন: { status, amount, raw }। কোনো ট্রানজেকশন না পাওয়া গেলে status = 'NOT_FOUND'।
+// tran_id দিয়ে ট্রানজেকশনের বর্তমান অবস্থা যাচাই করে। রিটার্ন: { status, amount, raw }। কোনো ট্রানজেকশন না
+// পাওয়া গেলে status = 'NOT_FOUND'।
 async function validateByTransactionId(tranId) {
   if (!STORE_ID || !STORE_PASSWD) {
     throw new Error('SSLCZ_STORE_ID / SSLCZ_STORE_PASSWD সেট করা নেই (.env)');

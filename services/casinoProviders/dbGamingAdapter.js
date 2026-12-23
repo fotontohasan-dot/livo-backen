@@ -98,6 +98,8 @@ function create(id) {
       } catch (_) { /* outcome already recorded */ }
     },
 
+    movesMoneyOnLaunch() { const c = cfg(); return c.signMode !== 'slots-aes' && c.walletMode !== 'single' && c.autoTransfer === 'all'; },
+
     async getLaunchUrl(user, game, opts = {}) {
       const dbGaming = require('../dbGaming');
       const out = await dbGaming.launchGame(id, user, {

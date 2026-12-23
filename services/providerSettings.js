@@ -129,6 +129,7 @@ const ORIGINAL_ENV = {};
 for (const k of MANAGED_KEYS) ORIGINAL_ENV[k] = process.env[k];
 
 let stored = new Map();          // key -> { value (plain), isSecret, updatedAt }
+let undecryptable = new Set();   // saved keys that no configured encryption key opens
 let lastLoad = 0;
 let timer = null;
 
@@ -151,16 +152,19 @@ async function load() {
   try {
     const r = await pool.query('SELECT env_key, value, is_secret, updated_at FROM provider_settings');
     const next = new Map();
+    const bad = new Set();
     for (const row of r.rows) {
       if (!FIELD_BY_KEY.has(row.env_key)) continue;
       const value = row.is_secret ? secretBox.decrypt(row.value) : row.value;
       if (value === null || value === undefined) {
+        bad.add(row.env_key);
         console.error(`[providerSettings] ${row.env_key} could not be decrypted (encryption key changed?) — using server env`);
         continue;
       }
       next.set(row.env_key, { value, isSecret: row.is_secret, updatedAt: row.updated_at });
     }
     stored = next;
+    undecryptable = bad;
     lastLoad = Date.now();
     applyToEnv();
     return { ok: true, count: stored.size };
@@ -211,7 +215,7 @@ async function saveFromForm(body, adminId) {
     const raw = has ? String(body[`f__${key}`] ?? '') : '';
     const value = raw.trim();
 
-    if (clear) { if (stored.has(key)) deletes.push(key); continue; }
+    if (clear) { if (stored.has(key) || undecryptable.has(key)) deletes.push(key); continue; }
     if (value === '') {
       // Empty secret = keep the current one. Empty normal field = remove the admin value.
       if (!field.secret && stored.has(key)) deletes.push(key);
@@ -241,6 +245,13 @@ async function saveFromForm(body, adminId) {
                                              updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
         [u.key, u.secret ? secretBox.encrypt(u.value) : u.value, u.secret, adminId || null]
       );
+    }
+    // Saved secrets written under an older key move to the current one on any save.
+    const secrets = await client.query('SELECT env_key, value FROM provider_settings WHERE is_secret = true FOR UPDATE');
+    for (const row of secrets.rows) {
+      const box = secretBox.open(row.value);
+      if (box.value === null || box.current) continue;
+      await client.query('UPDATE provider_settings SET value = $2 WHERE env_key = $1', [row.env_key, secretBox.encrypt(box.value)]);
     }
     if (deletes.length) await client.query('DELETE FROM provider_settings WHERE env_key = ANY($1)', [deletes]);
     await client.query('COMMIT');
@@ -295,6 +306,8 @@ function view() {
         secret: !!f.secret,
         suggested: f.suggested || '',
         source,
+        // saved secrets only: 'ok' | 'unreadable' (must be typed again); null = nothing saved here
+        keyStatus: !f.secret ? null : undecryptable.has(f.key) ? 'unreadable' : s ? 'ok' : null,
         value: f.secret ? '' : current,
         masked: f.secret ? mask(current) : '',
         updatedAt: s ? s.updatedAt : null

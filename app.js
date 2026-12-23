@@ -38,6 +38,7 @@ const appMetrics = require('./services/metrics');
 const { requireMetricsAccess } = require('./middleware/metricsAuth');
 
 const { backUrl } = require('./utils/redirectBack');
+const { redactUrl } = require('./utils/redactUrl');
 const { getCommunityLinks } = require('./utils/communityLinks');
 const app = express();
 app.use(compression());
@@ -46,12 +47,13 @@ global.__bet420Server = server; // গ্রেসফুল শাটডাউ�
 
 // প্রক্সি লেয়ার বদলালে (Cloudflare + Render = ২ hop) হার্ডকোডেড 1 ভুল হয়ে যায়,
 // তখন `secure` কুকি কখনো সেট হয় না এবং ব্যবহারকারী প্রতিবার লগআউট দেখে।
-app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS || 1));
+app.set('trust proxy', require('./utils/trustProxy').resolveTrustProxyHops(process.env.TRUST_PROXY_HOPS));
 
 // ==================== অ্যাপ-স্তরের ফায়ারওয়াল (middleware/edgeFirewall.js) ====================
 // .env/.git/সোর্স ফাইল/wp-admin/*.php/পাথ-ট্র্যাভার্সাল ইত্যাদি প্রোব সাথে সাথে 404;
 // বারবার প্রোব করা IP সাময়িক ব্লক। trust proxy-র পরে, যাতে req.ip আসল ক্লায়েন্ট IP হয়;
 // সব রুট ও static-এর আগে, যাতে প্রোব কোনো রুট পর্যন্ত পৌঁছায়ই না।
+app.use(require('./middleware/edgeGuard').httpsRedirect, require('./middleware/edgeGuard').originGuard);
 app.use(require('./middleware/edgeFirewall').createEdgeFirewall());
 // ঐচ্ছিক অ্যাডমিন IP allow-list (ADMIN_ALLOWED_IPS) — সেট না থাকলে কিছুই করে না
 app.use(require('./middleware/adminIpAllowlist').createAdminIpAllowlist());
@@ -71,7 +73,7 @@ if (CANONICAL_HOST) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
     const host = String(req.hostname || '').toLowerCase();
     if (!host || host === CANONICAL_HOST || host === 'www.' + CANONICAL_HOST) return next();
-    if (skip.test(req.path)) return next();
+    if (skip.test(req.path) || !req.originalUrl.startsWith('/')) return next();
     return res.redirect(301, 'https://' + CANONICAL_HOST + req.originalUrl);
   });
 }
@@ -85,12 +87,12 @@ if (CANONICAL_HOST) {
 // শুরু করত — কোনো এরর ছাড়াই। তাই এখানে defense-in-depth হিসেবে সরাসরি hard-fail করা হচ্ছে;
 // শুধু ডেভেলপমেন্টেই সুবিধার জন্য এলোমেলো (in-memory-only, প্রতি রিস্টার্টে বদলানো) secret চলে।
 let SESSION_SECRET = process.env.SESSION_SECRET;
-if (!SESSION_SECRET) {
-  if (process.env.NODE_ENV === 'production') {
-    console.error('❌ SESSION_SECRET প্রোডাকশনে সেট করা আবশ্যক — সার্ভার বুট বন্ধ করা হচ্ছে।');
+if (!SESSION_SECRET || SESSION_SECRET.length < 64) {
+  if (require('./utils/envMode').isProductionEnv()) {
+    console.error('❌ SESSION_SECRET প্রোডাকশনে অন্তত ৬৪ ক্যারেক্টারের হতে হবে — সার্ভার বুট বন্ধ করা হচ্ছে।');
     process.exit(1);
   }
-  SESSION_SECRET = require('crypto').randomBytes(32).toString('hex');
+  if (!SESSION_SECRET) SESSION_SECRET = require('crypto').randomBytes(32).toString('hex');
   console.warn('⚠️ SESSION_SECRET সেট করা নেই — শুধুমাত্র ডেভেলপমেন্টের জন্য সাময়িক র‍্যান্ডম সিক্রেট ব্যবহার হচ্ছে (প্রতি রিস্টার্টে বদলাবে, সব সেশন invalid হয়ে যাবে)। প্রোডাকশনে এটা চলবে না।');
 }
 
@@ -116,6 +118,7 @@ app.use('/wallet-callback/plexaris', require('./routes/scorpioCallback'));
 app.use('/wallet-callback', require('./routes/walletCallback'));
 // Telegram webhook (secret-token দিয়ে সুরক্ষিত; সেশন/CSRF প্রযোজ্য নয়) — বডি পার্সের আগেই secret যাচাই
 app.use(require('./routes/telegramWebhook'));
+app.use(require('./middleware/queryNormalize').queryNormalize);
 app.use(express.urlencoded({ extended: true }));
 // প্রোভাইডার কলব্যাকের HMAC স্বাক্ষর *কাঁচা* বডির উপর হিসাব হয় — JSON.parse
 // করে আবার stringify করলে key-order বা whitespace বদলে যায় এবং স্বাক্ষর কখনো
@@ -220,15 +223,12 @@ const cspDirectives = {
   // tests/security/cspInlineRatchet.test.js সেটাকে ০-তেই আটকে রাখে।
   //
   // ধাপ ২-এ scriptSrcAttr আগেই 'none' হয়েছিল। দুটো মিলে এখন reflected বা
-  // stored XSS দিয়ে স্ক্রিপ্ট চালানোর পথ ব্রাউজারই বন্ধ করে — আমাদের
-  // এস্কেপিং প্রতিটা পথে নিখুঁত ছিল কি না তার উপর আর নির্ভর করতে হয় না।
+  // ব্রাউজার অচেনা স্ক্রিপ্ট চালায় না (এস্কেপিংয়ের ওপর আরেক স্তর)।
   // cdn.tailwindcss.com সরানো হয়েছে — Tailwind এখন বিল্ড-টাইমে কম্পাইল করা
   // স্ট্যাটিক CSS (public/css/tailwind.css)। একটা কম বাইরের স্ক্রিপ্ট-সোর্স
-  // মানে একটা কম সাপ্লাই-চেইন নির্ভরতা: ওই CDN কম্প্রোমাইজ হলে আক্রমণকারী
-  // আমাদের প্রতিটা পেজে ইচ্ছেমতো JS চালাতে পারত।
+  // মানে একটা কম সাপ্লাই-চেইন নির্ভরতা।
     // CDN ডোমেইন (jsdelivr/cdnjs) আর নেই — তৃতীয় পক্ষের লাইব্রেরি /js/vendor/ থেকে
-    // নিজের অরিজিনে আসে (উপরে VENDOR_SCRIPTS দেখুন)। পুরো CDN অনুমতি দেওয়া মানে
-    // যেকোনো GitHub রিপোর স্ক্রিপ্ট চালানোর অনুমতি — CSP বাইপাস।
+    // নিজের অরিজিনে আসে (উপরে VENDOR_SCRIPTS দেখুন)।
     scriptSrc: [
     "'self'",
     (req, res) => `'nonce-${res.locals.cspNonce}'`
@@ -241,9 +241,8 @@ const cspDirectives = {
   // অ্যাট্রিবিউট আর addEventListener-এ সরানো হয়েছে। বর্তমান সংখ্যা ০, আর
   // tests/security/cspInlineRatchet.test.js সেটাকে ০-তেই আটকে রাখে।
   //
-  // এর ফলে reflected/stored XSS দিয়ে `onerror=`/`onclick=` ইনজেক্ট করে
-  // কোড চালানোর পথটা ব্রাউজার নিজেই বন্ধ করে — আমাদের এস্কেপিং ঠিক ছিল
-  // কি না তার উপর আর নির্ভর করতে হয় না।
+  // এর ফলে reflected/stored XSS দিয়ে `onerror=`/`onclick=` ইনজেক্ট করে কোড চালানোর পথটা ব্রাউজার নিজেই বন্ধ করে —
+  // আমাদের এস্কেপিং ঠিক ছিল কি না তার উপর আর নির্ভর করতে হয় না।
   //
   // scriptSrc-এর ইনলাইন <script> মাইগ্রেশনও শেষ (বর্তমান সংখ্যা ০, উপরে দেখুন) —
   // এই কমেন্টে আগে "২৫৪টা বাকি" লেখা ছিল, যা এখন স্টেল।
@@ -282,8 +281,9 @@ const cspDirectives = {
   // https: — প্রোভাইডারের গেম-ছবি (যেমন Scorpio-র gameImage) ব্রাউজার সরাসরি প্রোভাইডার থেকে আনে;
   // আমাদের সার্ভারে কোনো চাপ নেই, ডাটাবেসেও কিছু জমা হয় না। শুধু ছবি — script/style আগের মতোই কড়া।
   imgSrc: ["'self'", "data:", "blob:", "https:"],
-  mediaSrc: ["'self'", "https://res.cloudinary.com"],
-  connectSrc: ["'self'", "wss:", "ws:"],
+  mediaSrc: ["'self'"],
+  // WebSocket শুধু এই সাইটেই (পুরনো Safari-তে 'self' wss ধরে না, তাই হোস্ট আলাদা করে)
+  connectSrc: ["'self'", (req) => (/^[a-z0-9.-]+(:\d+)?$/i.test(req.headers.host || '') ? `${isProdEnv ? 'wss' : 'ws'}://${req.headers.host}` : "'self'")],
   // https: — প্রোভাইডারের গেম (Scorpio ইত্যাদি) iframe-এ খোলে, আর গেমের ঠিকানা স্টুডিও অনুযায়ী আলাদা ডোমেইনে
   // যায় (Pragmatic, PGSoft…)। 'self' থাকায় ব্রাউজার iframe আটকাত, গেম পেজ ফাঁকা থাকত।
   // iframe sandbox করা (views/games/play.ejs), তাই আমাদের পেজ বা স্টোরেজে হাত দিতে পারে না।
@@ -356,11 +356,9 @@ app.use(helmet.contentSecurityPolicy({
 // লঙ্ঘন রিপোর্ট গ্রহণ। ব্রাউজার এখানে POST করে; শুধু গোনা ও লগ করা হয়,
 // কোনো ব্যবহারকারী-ডেটা সংরক্ষণ করা হয় না।
 const cspViolationCounts = new Map();
-// PHASE 13 fix: এই endpoint টি unauthenticated এবং global rate limiter-এর
-// আগে mount করা, আর প্রতিটি unique key একটি unbounded Map-এ জমা হত। যেকোনো
-// ব্যক্তি ভিন্ন ভিন্ন directive/source পাঠিয়ে Map টি অসীম বড় করে process-এর
-// memory শেষ করে দিতে পারত। তাই (১) নিজস্ব rate limiter, (২) ছোট body limit,
-// (৩) Map-এর সর্বোচ্চ আকার নির্ধারণ।
+// PHASE 13 fix: এই endpoint টি unauthenticated এবং global rate limiter-এর আগে mount করা, আর প্রতিটি unique key
+// একটি unbounded Map-এ জমা হত। তাই (১) নিজস্ব rate limiter, (২) ছোট body limit, (৩) Map-এর সর্বোচ্চ আকার
+// নির্ধারণ।
 const CSP_REPORT_MAX_KEYS = 500;
 const cspReportLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -394,7 +392,7 @@ app.post('/csp-report', cspReportLimiter, express.json({ type: ['application/csp
 
 app.use(helmet({
   contentSecurityPolicy: { directives: cspDirectives },
-  // Cloudinary/Google Fonts/CDN-এর মতো ক্রস-অরিজিন রিসোর্স লোড করতে হয় বলে
+  // Google Fonts/CDN-এর মতো ক্রস-অরিজিন রিসোর্স লোড করতে হয় বলে
   // COEP বন্ধ রাখা হয়েছে — এটা চালু থাকলে ওই রিসোর্সগুলো ব্লক হয়ে যেত।
   crossOriginEmbedderPolicy: false,
   crossOriginResourcePolicy: { policy: 'cross-origin' },
@@ -403,6 +401,13 @@ app.use(helmet({
   noSniff: true,
   referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
 }));
+
+// URL-এ টোকেন/কোড থাকা পেজ: ঠিকানা Referer-এ অন্য সাইটে যায় না, ব্রাউজার বা প্রক্সির ক্যাশেও থাকে না
+const CODE_URL_PATHS = ['/reset-password', '/verify-email', '/ag', '/p', '/tickets/verify'];
+app.use(CODE_URL_PATHS, (req, res, next) => {
+  res.set({ 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store, private' });
+  next();
+});
 // লিগ্যাসি ব্রাউজারের জন্য X-XSS-Protection (আধুনিক ব্রাউজার CSP-ই যথেষ্ট মানে, হেডারটা ignore করে,
 // কিন্তু পুরনো ব্রাউজার সাপোর্টের জন্য স্ট্যান্ডার্ড হিসেবে রাখা হলো)
 app.use((req, res, next) => {
@@ -426,16 +431,9 @@ const { isAllowedOrigin } = require('./utils/allowedOrigins');
 app.use(cors({
   origin(origin, callback) {
     // Origin হেডার একদম না থাকা (সরাসরি সার্ভার-টু-সার্ভার কল, cURL, নেটিভ HTTP ক্লায়েন্ট —
-    // ব্রাউজার নয়) অনুমোদিত, কারণ ব্রাউজার-চালিত cross-site অ্যাটাক সবসময় কোনো না কোনো
-    // Origin হেডার পাঠায়।
+    // ব্রাউজার নয়) অনুমোদিত।
     //
-    // কিন্তু Origin: "null" ব্রাউজার নিজেই পাঠায় sandboxed <iframe>, data:/file: URL, বা
-    // redirect chain থেকে — আর এগুলো ঠিক সেই ভেক্টর যেটা credentialed cross-origin অ্যাটাকে
-    // ব্যবহার করা যায় (আক্রমণকারী নিজের ডোমেইনে একটা sandboxed iframe বসিয়ে ব্রাউজারের
-    // সেশন কুকি সমেত এই সার্ভারে ক্রেডেনশিয়াল রিকোয়েস্ট পাঠাতে পারত)। এই রিপোতে এমন কোনো
-    // বৈধ ফ্লো (নেটিভ WebView শেল, sandboxed callback ইত্যাদি) পাওয়া যায়নি যা "null" origin-এ
-    // নির্ভর করে — তাই আর সেটা আলাদা করে অনুমোদন করা হচ্ছে না, ডিফল্ট allow-list আচরণেই পড়বে
-    // (অর্থাৎ প্রত্যাখ্যাত হবে)।
+    // Origin: "null" আলাদা করে অনুমোদিত নয়, allow-list আচরণেই পড়ে (প্রত্যাখ্যাত)।
     return callback(null, isAllowedOrigin(origin, { allowMissing: true }));
   },
   credentials: true, // session cookie পাঠাতে/পেতে দরকার
@@ -513,8 +511,8 @@ app.use(cookieParser());
 const persistentSession = require('./middleware/persistentSession');
 app.use(persistentSession.persistentSessionMiddleware);
 
-// DB Live transfer wallet: after a game launch, the next page view brings the live casino
-// balance back to the main wallet on the server (works across tabs / typed URLs).
+// DB Live transfer wallet: the next page view after a launch tells services/gameBalanceReturn.js that the
+// player is back (works across tabs / typed URLs). The page never waits for the provider.
 app.use(require('./middleware/liveCasinoAutoSweep').liveCasinoAutoSweep());
 
 // session middleware রেডি হওয়ার পর socket.io ইনিশিয়ালাইজ করা হচ্ছে,
@@ -727,12 +725,7 @@ app.get('/lang/:code', (req, res) => {
     pool.query('UPDATE users SET preferred_language = $1 WHERE id = $2', [chosen, req.session.user.id])
       .catch((e) => console.error('preferred_language save failed:', e.message));
   }
-  // Referer সম্পূর্ণভাবে ক্লায়েন্ট-নিয়ন্ত্রিত। আগে এটা সরাসরি res.redirect()-এ বসানো হতো,
-  // ফলে `/lang/en` একটা open redirect ছিল — Referer হিসেবে https://evil.example.com,
-  // //evil.example.com বা javascript: স্কিম পাঠালে ব্রাউজার সেখানেই চলে যেত (যাচাই করা হয়েছে)।
-  // utils/redirectBack.js-এর backUrl() আগে থেকেই এই সমস্যার নিরাপদ সমাধান রাখে
-  // (same-host যাচাই, protocol-relative ও non-http স্কিম প্রত্যাখ্যান), তাই নতুন কিছু
-  // না বানিয়ে সেটাই পুনর্ব্যবহার করা হলো। বৈধ সাইট-অভ্যন্তরীণ Referer আগের মতোই কাজ করে।
+  // backUrl(): শুধু নিজের সাইটের পাথে ফেরে (utils/redirectBack.js)।
   res.redirect(backUrl(req, '/'));
 });
 
@@ -989,6 +982,9 @@ if (process.env.ADMIN_RESET_TOKEN) {
       if (!email || !password) {
         return res.status(400).type('text/plain').send('NEW_ADMIN_EMAIL / NEW_ADMIN_PASSWORD environment variable সেট করা নেই।');
       }
+      if (password.length < 10) {
+        return res.status(400).type('text/plain').send('NEW_ADMIN_PASSWORD কমপক্ষে ১০ অক্ষর হতে হবে।');
+      }
 
       const client = await pool.connect();
       try {
@@ -1011,7 +1007,7 @@ if (process.env.ADMIN_RESET_TOKEN) {
           await client.query(
             // deleted_at পরিষ্কার না করলে সফট-ডিলিট করা অ্যাকাউন্টে রিকভারি "সম্পন্ন" বলত,
             // কিন্তু লগইন (admin.deleted_at চেক) নীরবে ব্যর্থ হতো।
-            `UPDATE users SET password = $1, role = 'admin', email_verified = true, is_banned = false, deleted_at = NULL WHERE id = $2`,
+            `UPDATE users SET password = $1, role = 'admin', role_key = 'super_admin', email_verified = true, is_banned = false, deleted_at = NULL WHERE id = $2`,
             [hashed, targetId]
           );
           resultLine = `বিদ্যমান ইউজার #${targetId}-কে admin বানানো হলো।`;
@@ -1020,8 +1016,8 @@ if (process.env.ADMIN_RESET_TOKEN) {
         } else {
           const username = 'admin_' + crypto.randomBytes(4).toString('hex');
           const created = await client.query(
-            `INSERT INTO users (username, email, password, role, coins, referral_code, email_verified)
-             VALUES ($1, $2, $3, 'admin', 0, $4, true) RETURNING id`,
+            `INSERT INTO users (username, email, password, role, role_key, coins, referral_code, email_verified)
+             VALUES ($1, $2, $3, 'admin', 'super_admin', 0, $4, true) RETURNING id`,
             [username, email, hashed, username.toUpperCase().slice(0, 8)]
           );
           targetId = created.rows[0].id;
@@ -1113,6 +1109,10 @@ app.use((req, res, next) => {
   // URL থেকে আসা, যেটা new URL() থ্রো করে) আগে সেটা নিঃশব্দে next()-এ চলে যেত (খালি catch)।
   // অর্থাৎ malformed/"null" Origin দিয়ে এই origin-check কার্যত বাইপাস হয়ে যেত। এখন পার্স করা
   // না গেলে (Origin হেডার পাঠানো হয়েছে কিন্তু বৈধ URL না) আটকে দেওয়া হয় — fail-closed।
+  // no-referrer পেজের (CODE_URL_PATHS) নিজের ফর্মে ব্রাউজার "Origin: null" পাঠায়। ওই পাথে, আর ব্রাউজার নিজে
+  // same-origin বললে (Sec-Fetch-Site জাল করা যায় না), সিদ্ধান্ত নিচের CSRF টোকেন যাচাইয়ের ওপর ছাড়া হয়।
+  if (origin === 'null' && req.get('sec-fetch-site') === 'same-origin' &&
+      CODE_URL_PATHS.some((p) => req.path.startsWith(`${p}/`))) return next();
   if (origin) {
     let parsedHost;
     try {
@@ -1226,25 +1226,18 @@ app.use('/api/admin/feed-update', require('./routes/feedIngest'));
 // Live Casino — Live Client Dock API (transfer wallet). Must be mounted before the generic /api router.
 app.use('/api/live-casino', require('./routes/liveCasinoRoutes'));
 // DB Live admin diagnostics (signature, reachability, sub-merchant status). 404 for non-admins.
-app.use('/api/admin/db-live', require('./middleware/auth').isAdminOrNotFound, require('./routes/dbLiveAdmin'));
+app.use('/api/admin/db-live', require('./middleware/auth').isAdminOrNotFound, require('./services/rbac').requirePermission('games_manage'), require('./routes/dbLiveAdmin'));
 // DB Gaming — Panda Sports / DB eSports / DB Slots (transfer wallet). Before the generic /api router.
 app.use('/api/db-gaming', require('./routes/dbGaming'));
-app.use('/api/admin/db-gaming', require('./middleware/auth').isAdminOrNotFound, require('./routes/dbGamingAdmin'));
-app.use('/api/admin/scorpio', require('./middleware/auth').isAdminOrNotFound, require('./routes/scorpioAdmin'));
+app.use('/api/admin/db-gaming', require('./middleware/auth').isAdminOrNotFound, require('./services/rbac').requirePermission('games_manage'), require('./routes/dbGamingAdmin'));
+app.use('/api/admin/scorpio', require('./middleware/auth').isAdminOrNotFound, require('./services/rbac').requirePermission('games_manage'), require('./routes/scorpioAdmin'));
 app.use('/api', require('./routes/api'));
 // ==================== OpenAPI / Swagger UI ====================
 const swaggerUi = require('swagger-ui-express');
 const { swaggerSpec } = require('./services/swagger');
-// PHASE 1 fix: আগে `/api/docs` ও `/api/docs.json` দুটোই সম্পূর্ণ unauthenticated
-// ছিল — যেকোনো anonymous ব্যক্তি পুরো API surface (প্রতিটি route, parameter,
-// auth scheme) পড়ে নিতে পারত, যা attacker-এর reconnaissance কাজ সহজ করে দেয়।
+// API ডকুমেন্টেশনের প্রবেশ-নীতি:
 //
-// তার চেয়েও গুরুতর: `/api/docs`-এ enforced CSP হেডারটি response থেকে মুছে
-// ফেলা হত। উদ্দেশ্য ছিল Swagger UI-এর inline script/style চালানো, কিন্তু ফল
-// দাঁড়াত — ওই path-এ enforced CSP সম্পূর্ণ অনুপস্থিত। spec-এর কোনো field বা
-// Swagger bundle দিয়ে XSS হলে সেটা শূন্য CSP-র নিচে চলত।
-//
-// এখন দুই স্তর:
+// দুই স্তর:
 //   ১. Availability — production-এ default বন্ধ। ব্যবসায়িক প্রয়োজন থাকলে
 //      ENABLE_API_DOCS=true দিয়ে ইচ্ছাকৃতভাবে খুলতে হয়। বন্ধ থাকলে 404 —
 //      403 নয়, কারণ 403 বলে দেয় জিনিসটার অস্তিত্ব আছে।
@@ -1252,7 +1245,7 @@ const { swaggerSpec } = require('./services/swagger');
 //      প্রতি রিকোয়েস্টে DB থেকে role + ban + deleted যাচাই করে, তাই ডিমোট বা
 //      ব্যান করা admin-এর পুরনো session কাজ করে না।
 //
-// CSP আর মুছে ফেলা হয় না। বদলে এই path-এর জন্য একটা scoped policy বসানো হয়:
+// এই path-এর জন্য একটা scoped CSP বসানো হয়:
 // Swagger UI-এর যতটুকু inline দরকার ততটুকুই, আর object-src/frame-ancestors
 // শক্ত করে বাঁধা। global policy-র চেয়ে এটা সংকীর্ণ, অনুপস্থিত নয়।
 // নীতিটা এখন তিন-মোডের, boolean নয়:
@@ -1269,7 +1262,8 @@ const { swaggerSpec } = require('./services/swagger');
 // যায় না, আর প্রতিটা মোড আলাদা module registry-তে টেস্ট করতে হয়।
 const API_DOCS_ACCESS = (() => {
   const raw = String(process.env.API_DOCS_ACCESS || '').trim().toLowerCase();
-  if (raw === 'off' || raw === 'admin' || raw === 'public') return raw;
+  if (raw === 'off' || raw === 'admin') return raw;
+  if (raw === 'public' && process.env.NODE_ENV !== 'production') return raw;
   if (process.env.NODE_ENV === 'production') {
     return process.env.ENABLE_API_DOCS === 'true' ? 'admin' : 'off';
   }
@@ -1333,7 +1327,7 @@ app.use((err, req, res, next) => {
   const statusCode = isClientError ? rawStatus : 500;
 
   if (isClientError) {
-    console.warn(`⚠️ Client error ${statusCode} on ${req.method} ${req.originalUrl}: ${err.message}`);
+    console.warn(`⚠️ Client error ${statusCode} on ${req.method} ${redactUrl(req.originalUrl)}: ${err.message}`);
   } else {
     console.error('❌ Unhandled Error:', err.stack);
   }
@@ -1345,7 +1339,7 @@ app.use((err, req, res, next) => {
     [
       err.message || 'Unknown error',
       err.stack || null,
-      req.originalUrl || null,
+      redactUrl(req.originalUrl) || null,
       req.method || null,
       (req.session && req.session.user) ? req.session.user.id : null
     ]

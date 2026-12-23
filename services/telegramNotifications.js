@@ -36,6 +36,7 @@ function buildPaymentMessage(p) {
     `পরিমাণ: ${escapeHtml(p.amount)} টাকা`,
     `মেথড: ${escapeHtml(p.method)}`
   ];
+  if (Number(p.fee_amount) > 0) lines.splice(4, 0, `কমিশন: ${escapeHtml(p.fee_amount)} টাকা — পাঠাতে হবে ${(Number(p.amount) - Number(p.fee_amount)).toFixed(2)} টাকা`);
   if (p.account_number) lines.push(`অ্যাকাউন্ট: <code>${escapeHtml(clip(p.account_number, 100))}</code>`);
   // ডিপোজিটে লাইনটা সবসময় থাকে, যাতে TrxID না থাকাটাও অ্যাডমিনের চোখে পড়ে
   if (p.type === 'deposit' || p.transaction_id) {
@@ -106,14 +107,7 @@ function sendSupportText({ id, username, messageId, bodyLines }) {
 }
 
 /** লাইভ চ্যাটের ডিপোজিট/উইথড্র সমস্যার ফর্ম — নির্দিষ্ট ফরম্যাটে (data আগেই যাচাই করা)। */
-// /media/… (R2) is relative — Telegram needs a full link
-function absoluteMediaUrl(u) {
-  const s = String(u || '');
-  if (!s.startsWith('/')) return s;
-  try { return require('../utils/publicUrl').buildUrl(null, s); } catch (_) { return s; }
-}
-
-async function notifySupportReport({ userId, username, messageId, reportId, category, data, files = [] }) {
+async function notifySupportReport({ userId, username, messageId, reportId, category, data }) {
   try {
     const id = Number(userId);
     if (!Number.isSafeInteger(id) || id <= 0 || !CATEGORIES[category]) return { sent: false, reason: 'invalid_report' };
@@ -125,8 +119,7 @@ async function notifySupportReport({ userId, username, messageId, reportId, cate
         `প্রেরকের নম্বর: ${value(data.senderNumber)}`,
         `রিসিভার নম্বর: ${value(data.receiverNumber)}`,
         `ট্রানজ্যাকশন আইডি: ${value(data.transactionId)}`,
-        `সময়: ${data.occurredAt ? escapeHtml(data.occurredAt) : 'দেওয়া হয়নি'}`,
-        ...files.map((f, i) => `${f.fileType === 'video' ? '🎥 ভিডিও' : '🖼 স্ক্রিনশট'} ${i + 1}: ${escapeHtml(absoluteMediaUrl(f.url))}`)
+        `সময়: ${data.occurredAt ? escapeHtml(data.occurredAt) : 'দেওয়া হয়নি'}`
       ]
     });
   } catch (err) {
@@ -193,7 +186,7 @@ async function notifyPaymentMethodChange(opts) {
 // ==================== সাধারণ নিরাপত্তা অ্যালার্ট ====================
 // অ্যাডমিন লগইন, অ্যাডমিন বানানো/সরানো, প্রোভাইডার ক্রেডেনশিয়াল বা Telegram সেটিংস
 // বদল, ম্যানুয়াল ব্যালেন্স পরিবর্তন, অ্যাডমিন রিকভারি — এগুলো ঘটলেই মালিক যেন সাথে
-// সাথে জানেন। কেউ অ্যাডমিন অ্যাকাউন্ট দখল করলে প্রথম কাজগুলোই এগুলো।
+// সাথে জানেন।
 // 'security' ক্যাটাগরি; কোনো পাসওয়ার্ড/কোড/সিক্রেট কখনো মেসেজে যায় না। কখনো throw করে না।
 function buildSecurityEventMessage({ icon = '🛡️', title, fields = [], actor, ip, at }) {
   if (!title) return null;

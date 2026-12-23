@@ -19,7 +19,7 @@ const { integrationFetch } = require('../../utils/integrationHttp');
 
 const md5 = (s) => crypto.createHash('md5').update(String(s), 'utf8').digest('hex');
 const ALPHA = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-const noise = () => { const b = crypto.randomBytes(2); return ALPHA[b[0] % ALPHA.length] + ALPHA[b[1] % ALPHA.length]; };
+const noise = () => require('../../utils/secureRandom').randomString(ALPHA, 2);
 
 /** md5 of the sorted query (key included), before the interference characters. */
 function pullMd5(params, secret) {

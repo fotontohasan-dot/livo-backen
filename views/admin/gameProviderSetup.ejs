@@ -70,7 +70,10 @@ function input(f) {
           ${sourcePill(f.source)}
         </span>
         ${input(f)}
-        ${f.secret && f.source === 'admin' ? '<span class="flex items-center gap-1 mt-1 text-[11px] u-text-2"><input type="checkbox" name="clear__' + esc(f.key) + '" value="1"> ' + t('ap5_remove_saved_value') + '</span>' : ''}
+        ${f.keyStatus ? '<span class="block mt-1" data-key-status="' + f.keyStatus + '">' + (f.keyStatus === 'ok'
+          ? '<span class="ui-badge ui-badge--success">' + t('ap5_key_ok') + '</span>'
+          : '<span class="ui-badge ui-badge--danger">' + t('ap5_key_unreadable') + '</span>') + '</span>' : ''}
+        ${f.secret && (f.source === 'admin' || f.keyStatus) ? '<span class="flex items-center gap-1 mt-1 text-[11px] u-text-2"><input type="checkbox" name="clear__' + esc(f.key) + '" value="1"> ' + t('ap5_remove_saved_value') + '</span>' : ''}
       </label>`).join('')}
     </div>
 

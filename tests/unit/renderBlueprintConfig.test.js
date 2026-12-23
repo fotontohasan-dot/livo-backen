@@ -15,10 +15,11 @@ describe('render.yaml Blueprint', () => {
     expect((yml.match(/fromGroup:\s*livo-shared/g) || []).length).toBe(2);
     expect(yml).toMatch(/envVarGroups:\s*\n\s*-\s*name:\s*livo-shared/);
   });
-  test('দুটো keyvalue: সেশন/কিউ noeviction, ক্যাশ allkeys-lru, ipAllowList আছে', () => {
+  test('দুটো keyvalue ও Postgres — তিনটাতেই ipAllowList খালি; সেশন/কিউ noeviction, ক্যাশ allkeys-lru', () => {
     expect(yml).toMatch(/name:\s*livo-redis\n[\s\S]*?maxmemoryPolicy:\s*noeviction/);
     expect(yml).toMatch(/name:\s*livo-redis-cache\n[\s\S]*?maxmemoryPolicy:\s*allkeys-lru/);
-    expect((yml.match(/ipAllowList:/g) || []).length).toBe(2);
+    expect((yml.match(/ipAllowList:/g) || []).length).toBe(3);
+    expect((yml.match(/ipAllowList:\s*\[\]/g) || []).length).toBe(3);
   });
   test('সব env value স্ট্রিং, সিক্রেট কমিট করা নেই', () => {
     expect(yml).not.toMatch(/^\s+value:\s*\d+\s*(#.*)?$/m);

@@ -23,7 +23,7 @@ async function makeUser(coins) {
 async function makeMarket(syncedAt = new Date()) {
   const m = await pool.query(
     `INSERT INTO matches (title, team_a, team_b, sport, status, provider, synced_at)
-     VALUES ('SuspendFailOpen','Alpha','Beta','cricket','live','cricket-cricapi', $1) RETURNING id`, [syncedAt]);
+     VALUES ('SuspendFailOpen','Alpha','Beta','cricket','live','cricket-feed', $1) RETURNING id`, [syncedAt]);
   const mk = await pool.query(
     `INSERT INTO markets (match_id, type, name, odds, depth, status) VALUES ($1,'bookmaker','Bookmaker',$2,$3,'open') RETURNING id`,
     [m.rows[0].id, JSON.stringify({ A: 2.0, B: 3.0 }), JSON.stringify(DEPTH)]);
@@ -33,9 +33,9 @@ const bet = (u, matchId, body) => u.agent.post(`/matches/${matchId}/bet`).set('X
 const betCount = async (userId) => Number((await pool.query('SELECT COUNT(*)::int AS n FROM bets WHERE user_id = $1', [userId])).rows[0].n);
 const setSuspended = () => pool.query(
   `INSERT INTO integration_suspend (name, suspended, source, reason, suspended_at, updated_at)
-   VALUES ('sports:cricapi', true, 'auto', 'consecutive_failures', NOW(), NOW())
+   VALUES ('sports:cricket-feed', true, 'auto', 'consecutive_failures', NOW(), NOW())
    ON CONFLICT (name) DO UPDATE SET suspended = true, source = 'auto', reason = 'consecutive_failures', suspended_at = NOW()`);
-const clear = () => pool.query("DELETE FROM integration_suspend WHERE name = 'sports:cricapi'");
+const clear = () => pool.query("DELETE FROM integration_suspend WHERE name = 'sports:cricket-feed'");
 async function failureCount() {
   const m = metrics.register && metrics.register.getSingleMetric('bet420_auto_suspend_read_failures_total');
   if (!m) return null;
@@ -63,8 +63,8 @@ describe('সার্ভিস স্তর: পড়া ব্যর্থ �
     const warn = jest.fn(); const hook = jest.fn();
     const store = { get: async () => { throw Object.assign(new Error(SECRET_MARK), { code: 'ECONNRESET' }); }, list: async () => { throw new Error(SECRET_MARK); } };
     const svc = createAutoSuspend({ store, env: { AUTO_SUSPEND_CACHE_TTL_MS: '1' }, logger: { warn }, onReadFailure: hook });
-    expect(await svc.isSuspended('sports:cricapi')).toBe(false);
-    expect(await svc.getMatchProviderSuspension('cricket-cricapi')).toBeNull();
+    expect(await svc.isSuspended('sports:cricket-feed')).toBe(false);
+    expect(await svc.getMatchProviderSuspension('cricket-feed')).toBeNull();
     expect(await svc.listStates()).toEqual([]);
     expect(hook).toHaveBeenCalledTimes(3);              // প্রতিটা ব্যর্থ পড়ায় মেট্রিক
     expect(warn).toHaveBeenCalledTimes(1);              // লগ throttled (৩০ সেকেন্ডে একবার)
@@ -75,15 +75,15 @@ describe('সার্ভিস স্তর: পড়া ব্যর্থ �
   test('hook নিজে ব্যর্থ হলেও ফেইল-ওপেন বজায় থাকে', async () => {
     const store = { get: async () => { throw new Error('x'); }, list: async () => [] };
     const svc = createAutoSuspend({ store, env: {}, logger: { warn: () => {} }, onReadFailure: () => { throw new Error('metric down'); } });
-    await expect(svc.isSuspended('sports:cricapi')).resolves.toBe(false);
+    await expect(svc.isSuspended('sports:cricket-feed')).resolves.toBe(false);
   });
 
   test('পড়া সফল ও সাসপেন্ড থাকলে true; hook ডাকা হয় না', async () => {
     const hook = jest.fn();
-    const store = { get: async () => ({ name: 'sports:cricapi', suspended: true, source: 'auto' }), list: async () => [] };
+    const store = { get: async () => ({ name: 'sports:cricket-feed', suspended: true, source: 'auto' }), list: async () => [] };
     const svc = createAutoSuspend({ store, env: {}, logger: { warn: () => {} }, onReadFailure: hook });
-    expect(await svc.isSuspended('sports:cricapi')).toBe(true);
-    expect(await svc.getMatchProviderSuspension('cricket-cricapi')).toBeTruthy();
+    expect(await svc.isSuspended('sports:cricket-feed')).toBe(true);
+    expect(await svc.getMatchProviderSuspension('cricket-feed')).toBeTruthy();
     expect(hook).not.toHaveBeenCalled();
   });
 });

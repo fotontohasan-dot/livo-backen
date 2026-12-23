@@ -5,10 +5,7 @@
 // জন্য। TOTP সিক্রেটেও একই সুরক্ষা দরকার, তাই লজিকটা এখানে তুলে আনা হলো —
 // একই ফরম্যাট, একই কী-ফলব্যাক, যাতে দুই জায়গায় দুরকম আচরণ না হয়।
 //
-// কেন দরকার: `users.totp_secret` প্লেইনটেক্সটে থাকলে ডাটাবেস পড়তে পারা যেকোনো
-// পথ — SQL ইনজেকশন, ফাঁস হওয়া ব্যাকআপ, রিড-অ্যাক্সেসওয়ালা অভ্যন্তরীণ
-// অ্যাকাউন্ট — সরাসরি অ্যাডমিনের 2FA কোড তৈরি করতে পারত। তখন দ্বিতীয় ফ্যাক্টর
-// আর দ্বিতীয় থাকে না, পাসওয়ার্ডের মতো একই জায়গায় বসে থাকে।
+// তখন দ্বিতীয় ফ্যাক্টর আর দ্বিতীয় থাকে না, পাসওয়ার্ডের মতো একই জায়গায় বসে থাকে।
 //
 // ফরম্যাট: "v1:<iv>:<authTag>:<ciphertext>" (সবগুলো base64)। GCM ব্যবহার করায়
 // ডিক্রিপশনের সময় টেম্পারিং ধরা পড়ে।
@@ -17,21 +14,23 @@ const crypto = require('crypto');
 
 const PREFIX = 'v1';
 
-function rawEncryptionKey() {
-  return (
-    process.env.SETTINGS_ENCRYPTION_KEY ||
-    process.env.TELEGRAM_SETTINGS_KEY ||
-    process.env.BACKUP_ENCRYPTION_KEY ||
-    process.env.SESSION_SECRET ||
-    ''
-  );
+// লেখা হয় তালিকার প্রথম সেট করা কী দিয়ে; পড়ার সময় একে একে সবগুলো চেষ্টা হয়, তাই পরে
+// SETTINGS_ENCRYPTION_KEY বসালে আগের কী দিয়ে লেখা মানও খোলে।
+const KEY_NAMES = ['SETTINGS_ENCRYPTION_KEY', 'TELEGRAM_SETTINGS_KEY', 'BACKUP_ENCRYPTION_KEY', 'SESSION_SECRET'];
+
+function keyring() {
+  const seen = new Set();
+  const out = [];
+  for (const name of KEY_NAMES) {
+    const raw = process.env[name];
+    if (!raw || seen.has(raw)) continue;
+    seen.add(raw);
+    out.push(Object.assign(crypto.createHash('sha256').update(String(raw)).digest(), { keyName: name }));
+  }
+  return out;
 }
 
-function getKey() {
-  const raw = rawEncryptionKey();
-  if (!raw) return null;
-  return crypto.createHash('sha256').update(String(raw)).digest();
-}
+const getKey = () => keyring()[0] || null;
 
 function isAvailable() {
   return !!getKey();
@@ -62,21 +61,27 @@ function encrypt(plain) {
  * লগইন পথে থাকে আর সেখানে ক্র্যাশ করার চেয়ে "ভুল কোড" বলা নিরাপদ।
  */
 function decrypt(packed) {
-  if (!packed || typeof packed !== 'string') return null;
-  if (!isEncrypted(packed)) return packed; // পুরনো প্লেইনটেক্সট — ব্যাকওয়ার্ড কম্প্যাটিবল
-  const key = getKey();
-  if (!key) return null;
-  const parts = packed.split(':');
-  try {
-    const iv = Buffer.from(parts[1], 'base64');
-    const authTag = Buffer.from(parts[2], 'base64');
-    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
-    decipher.setAuthTag(authTag);
-    return Buffer.concat([decipher.update(Buffer.from(parts[3], 'base64')), decipher.final()]).toString('utf8');
-  } catch (e) {
-    console.error('secretBox: ডিক্রিপ্ট করা যায়নি (এনক্রিপশন কী পরিবর্তিত হয়েছে?)');
-    return null;
-  }
+  return open(packed).value;
 }
 
-module.exports = { encrypt, decrypt, isEncrypted, isAvailable };
+/**
+ * decrypt()-এর মতোই, সঙ্গে current: এখনকার লেখার কী দিয়েই লেখা কি না
+ * (false হলে পরের সেভে নতুন কী দিয়ে আবার লেখা দরকার) এবং keyName: কোন env কী-তে খুলল।
+ */
+function open(packed) {
+  if (!packed || typeof packed !== 'string') return { value: null, current: false };
+  if (!isEncrypted(packed)) return { value: packed, current: false }; // পুরনো প্লেইনটেক্সট — ব্যাকওয়ার্ড কম্প্যাটিবল
+  const keys = keyring();
+  const [, iv, tag, body] = packed.split(':').map((part) => Buffer.from(part, 'base64'));
+  for (let i = 0; i < keys.length; i++) {
+    try {
+      const decipher = crypto.createDecipheriv('aes-256-gcm', keys[i], iv, { authTagLength: 16 });
+      decipher.setAuthTag(tag);
+      return { value: Buffer.concat([decipher.update(body), decipher.final()]).toString('utf8'), current: i === 0, keyName: keys[i].keyName };
+    } catch (_) { /* পরের কী */ }
+  }
+  if (keys.length) console.error('secretBox: ডিক্রিপ্ট করা যায়নি (এনক্রিপশন কী পরিবর্তিত হয়েছে?)');
+  return { value: null, current: false };
+}
+
+module.exports = { encrypt, decrypt, open, isEncrypted, isAvailable };

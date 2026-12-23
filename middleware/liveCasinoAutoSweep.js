@@ -1,63 +1,49 @@
 // middleware/liveCasinoAutoSweep.js
 // ---------------------------------------------------------------------------
-// DB Live (transfer wallet): bring the player's live casino balance back to the main
-// wallet on the server, the first time they load any page of our site after a launch.
+// DB Live (transfer wallet): the first page a player loads on our site after a launch tells
+// services/gameBalanceReturn.js that they are back. That service alone decides if and when the
+// balance may move (no open round, no unresolved transfer, balance quiet, one lock per player).
 //
-// Why: the browser-side sweep (public/js/db-live-launcher.js) depends on a sessionStorage
-// flag in the same tab. A player who closes the game tab, opens a new tab, or types a URL
-// lost that flag, so the money stayed inside DB Live and the main wallet showed 0.
-//
-// How: the launch routes set req.session.liveLaunchAt. On the next GET of an HTML page
-// (not the launch route, not /api, not callbacks/static), we call dbLive.sweep() before the
-// page renders, so the balance shown is already correct. The flag is cleared once the
-// sweep succeeds or there is nothing to bring back; on failure it stays and the next page
-// view retries (the background transfer resolver still covers timeouts).
+// Works without the browser flag of public/js/db-live-launcher.js (closed tab, typed URL).
+// The page is never delayed: the call is started and not awaited. At most one call per player
+// per THROTTLE_MS; the session mark is dropped once the service has nothing left to watch.
 // ---------------------------------------------------------------------------
 
 const SKIP_RE = /^\/(api|games\/launch|wallet-callback|socket\.io|public|css|js|images|img|fonts|assets|uploads|favicon|manifest|sw\.js|robots\.txt|health)/i;
-const TIMEOUT_MS = 8000;
+const THROTTLE_MS = 20 * 1000;
+const MAX_TRACKED = 5000;
 
 function markLaunched(req) {
   try { if (req.session) req.session.liveLaunchAt = Date.now(); } catch (_) { /* no session */ }
 }
 
-function withTimeout(promise, ms) {
-  let timer;
-  return Promise.race([
-    promise,
-    new Promise((resolve) => { timer = setTimeout(() => resolve({ timedOut: true }), ms); })
-  ]).finally(() => clearTimeout(timer));
-}
-
 function liveCasinoAutoSweep(options = {}) {
-  const getService = options.getService || (() => require('../services/dbLiveService'));
-  const timeoutMs = options.timeoutMs || TIMEOUT_MS;
+  const getService = options.getService || (() => require('../services/gameBalanceReturn'));
+  const throttleMs = options.throttleMs === undefined ? THROTTLE_MS : options.throttleMs;
+  const seen = new Map(); // userId → { at, doneAt }
 
-  return async function autoSweep(req, res, next) {
+  return function autoSweep(req, res, next) {
     try {
       const s = req.session;
       if (!s || !s.liveLaunchAt || !s.user || !s.user.id) return next();
-      if (req.method !== 'GET') return next();
-      if (SKIP_RE.test(req.path || '/')) return next();
+      if (req.method !== 'GET' || SKIP_RE.test(req.path || '/')) return next();
       const accept = String(req.get('Accept') || '');
       if (accept && !accept.includes('text/html') && !accept.includes('*/*')) return next();
 
-      const out = await withTimeout(getService().sweep(s.user), timeoutMs);
-      if (out && !out.timedOut) {
-        const status = out.transfer && out.transfer.status;
-        if (!out.transfer || status === 'success') delete s.liveLaunchAt;
-        if (out.swept > 0 && status === 'success') {
-          try {
-            const { pool } = require('../db');
-            const r = await pool.query('SELECT coins FROM users WHERE id = $1', [s.user.id]);
-            if (r.rows.length) s.user.coins = r.rows[0].coins;
-          } catch (_) { /* page reads the balance itself anyway */ }
-          console.log(JSON.stringify({ svc: 'db-live', event: 'auto-sweep', user: s.user.id, amount: out.swept, path: req.path }));
-        }
-      }
+      const id = s.user.id;
+      const last = seen.get(id) || {};
+      if (last.doneAt > s.liveLaunchAt) { delete s.liveLaunchAt; return next(); }
+      if (last.at && Date.now() - last.at < throttleMs) return next();
+      const entry = { at: Date.now() };
+      seen.delete(id);
+      seen.set(id, entry);
+      if (seen.size > MAX_TRACKED) seen.delete(seen.keys().next().value);
+
+      Promise.resolve(getService().onArrival(id, 'db-live'))
+        .then((out) => { if (out && ['done', 'idle', 'returned'].includes(out.state)) entry.doneAt = Date.now(); })
+        .catch((err) => console.warn(JSON.stringify({ svc: 'db-live', event: 'arrival-failed', error: err && (err.code || err.message) })));
     } catch (err) {
-      // never block the page; the flag stays so the next page view retries
-      console.warn(JSON.stringify({ svc: 'db-live', event: 'auto-sweep-failed', error: err && (err.code || err.message) }));
+      console.warn(JSON.stringify({ svc: 'db-live', event: 'arrival-failed', error: err && (err.code || err.message) }));
     }
     next();
   };

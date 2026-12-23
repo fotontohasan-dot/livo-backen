@@ -22,10 +22,12 @@
 // ---------------------------------------------------------------------------
 
 const crypto = require('crypto');
+const { randomString } = require('../utils/secureRandom');
 const { pool } = require('../db');
 const secretBox = require('../utils/secretBox');
 const api = require('./liveCasinoService');
 const { LiveApiError, userError, describe: describeError } = require('../utils/liveErrorHandler');
+const { withMoveLock } = require('./walletMoveLock');
 
 /** user-safe text for a stored provider code (e.g. 97788 on withdraw) */
 function describeCode(code) {
@@ -99,11 +101,7 @@ function loginNameFor(userId, prefix = api.getConfig().prefix) {
 }
 
 function newPassword() {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-  const bytes = crypto.randomBytes(16);
-  let s = '';
-  for (let i = 0; i < 16; i++) s += alphabet[bytes[i] % alphabet.length];
-  return s;
+  return randomString('ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', 16);
 }
 
 function sealPassword(pw) {
@@ -202,6 +200,13 @@ function publicTransfer(t) {
     providerCode: t.status === 'success' ? undefined : (t.provider_code || undefined),
     note: t.status === 'success' || !t.provider_code ? undefined : describeCode(t.provider_code)
   };
+}
+
+// অ্যাডমিন প্যানেলের জন্য নির্দিষ্ট ঘর — idempotency_key ও প্রোভাইডারের কাঁচা উত্তর বাদ
+const ADMIN_TRANSFER_FIELDS = ['id', 'transfer_no', 'user_id', 'username', 'login_name', 'direction', 'amount', 'provider_amount', 'status', 'source',
+  'local_debited', 'local_credited', 'provider_code', 'provider_message', 'check_attempts', 'last_checked_at', 'resolved_at', 'resolved_by', 'created_at', 'updated_at'];
+function adminTransfer(t) {
+  return t ? Object.fromEntries(ADMIN_TRANSFER_FIELDS.filter((k) => t[k] !== undefined).map((k) => [k, t[k]])) : null;
 }
 
 function isUniqueViolation(err, constraint) {
@@ -410,14 +415,34 @@ function validateAmount(amount, { deposit = false } = {}) {
   return n;
 }
 
+const moveBusy = () => { throw userError('Another live casino transfer is in progress. Please wait a moment.', 409, 'TRANSFER_IN_PROGRESS'); };
+
+/** Same idempotency key → the first transfer; otherwise run under the player's move lock (services/walletMoveLock.js). */
+async function locked(o, run) {
+  const existing = await findByIdempotencyKey(o.userId, o.idempotencyKey);
+  if (existing) return { transfer: existing, duplicate: true };
+  if (o.locked) return run(o);
+  return withMoveLock(o.userId, () => run(o), {
+    busy: async () => {
+      const same = await findByIdempotencyKey(o.userId, o.idempotencyKey);
+      return same ? { transfer: same, duplicate: true } : moveBusy();
+    }
+  });
+}
+
 // ==================== Scenario 1 — deposit (main → live) ====================
 
 /**
  * Debit main wallet first, then call provider. Never refunds on an uncertain answer.
  * @returns {{ transfer, mainBalance }}  transfer.status ∈ success | refunded | unknown | manual_review
  */
-async function depositToLive({ userId, amount, idempotencyKey = null, source = 'manual', transferNo: wantedNo = null, _apiCall = null, _credentials = null }) {
+async function depositToLive(o) {
   if (api.getConfig().walletMode === 'single') throw userError('Transfers are not used in single wallet mode.', 400, 'SINGLE_WALLET_MODE');
+  validateAmount(o.amount, { deposit: true });
+  return locked(o, depositLocked);
+}
+
+async function depositLocked({ userId, amount, idempotencyKey = null, source = 'manual', transferNo: wantedNo = null, _apiCall = null, _credentials = null }) {
   const amt = validateAmount(amount, { deposit: true });
   const existing = await findByIdempotencyKey(userId, idempotencyKey);
   if (existing) return { transfer: existing, duplicate: true };
@@ -509,14 +534,23 @@ async function handleTransferError(transfer, err) {
 
 /**
  * @param {number|'all'} amount  'all' = query /balance/v1 and withdraw everything
+ * @param {number} [expectedBalance]  move only if the live balance is still exactly this (BDT)
  */
-async function withdrawFromLive({ userId, amount = 'all', idempotencyKey = null, source = 'manual', transferNo: wantedNo = null }) {
+async function withdrawFromLive(o) {
   if (api.getConfig().walletMode === 'single') throw userError('Transfers are not used in single wallet mode.', 400, 'SINGLE_WALLET_MODE');
+  return locked(o, withdrawLocked);
+}
+
+async function withdrawLocked({ userId, amount = 'all', idempotencyKey = null, source = 'manual', transferNo: wantedNo = null, expectedBalance = null }) {
   const existing = await findByIdempotencyKey(userId, idempotencyKey);
   if (existing) return { transfer: existing, duplicate: true };
 
   const account = await getAccount(userId);
   if (!account || !account.provider_created) throw userError('No live casino account yet.', 404, 'NO_ACCOUNT');
+
+  // an earlier transfer whose outcome is not known yet may still execute: never stack a withdraw on top of it
+  const open = await pool.query("SELECT 1 FROM live_wallet_transfers WHERE user_id = $1 AND status IN ('pending','unknown') LIMIT 1", [userId]);
+  if (open.rowCount) moveBusy();
 
   // exact withdrawable amount from the provider
   const bal = await api.getBalance({ loginName: account.login_name });
@@ -524,6 +558,7 @@ async function withdrawFromLive({ userId, amount = 'all', idempotencyKey = null,
   if (providerBalance === null) throw new LiveApiError('BAD_RESPONSE', { method: 'balance' });
   const liveBalance = api.fromProvider(providerBalance);
   await pool.query('UPDATE live_casino_accounts SET last_known_balance = $2, balance_synced_at = NOW() WHERE id = $1', [account.id, liveBalance]);
+  if (expectedBalance !== null && liveBalance !== expectedBalance) return { transfer: null, balanceChanged: true, liveBalance };
 
   let amt;            // BDT credited to the main wallet
   let providerAmount; // amount sent to the provider
@@ -709,19 +744,24 @@ async function forwardWithRecoveryUncached(userId, launchParams) {
 async function launchGame({ userId, depositAmount, idempotencyKey, deviceType, lang, tableId, gameTypeId, backurl, ip }) {
   let transfer = null;
   const cfg = api.getConfig();
+  if (cfg.walletMode === 'transfer') await require('./gameBalanceReturn').markLaunched(userId, 'db-live');
   if (cfg.walletMode === 'transfer' && (depositAmount === undefined || depositAmount === null || depositAmount === '')) {
     // Transfer mode: move the whole main wallet in on launch (DB_LIVE_AUTO_TRANSFER=none disables)
     if ((process.env.DB_LIVE_AUTO_TRANSFER || 'all').toLowerCase() === 'all') {
-      const u = await pool.query('SELECT coins FROM users WHERE id = $1', [userId]);
-      const main = u.rows.length ? floor2(u.rows[0].coins) : 0;
-      if (main >= envNum('LIVE_MIN_TRANSFER', 1)) depositAmount = main;
+      // the amount is read under the same lock, so a return that is just finishing is counted once
+      transfer = await withMoveLock(userId, async () => {
+        const u = await pool.query('SELECT coins FROM users WHERE id = $1', [userId]);
+        const main = u.rows.length ? floor2(u.rows[0].coins) : 0;
+        if (!(main >= envNum('LIVE_MIN_TRANSFER', 1))) return null;
+        return (await depositToLive({ userId, amount: main, idempotencyKey, source: 'game_entry', locked: true })).transfer;
+      }, { busy: moveBusy });
     }
   }
   if (cfg.walletMode === 'single') depositAmount = undefined; // single wallet: money never leaves our DB
   if (depositAmount !== undefined && depositAmount !== null && Number(depositAmount) > 0) {
     const dep = await depositToLive({ userId, amount: depositAmount, idempotencyKey, source: 'game_entry' });
     transfer = dep.transfer;
-  } else {
+  } else if (!transfer) {
     await ensureAccount(userId);
   }
   const r = await forwardWithRecovery(userId, { deviceType, tableId, gameTypeId, backurl, ip });
@@ -756,6 +796,7 @@ async function fastLaunch({ userId, amount, idempotencyKey, deviceType, lang, ba
   }
 
   if (cfg.walletMode === 'single') amount = undefined; // seamless: no transfer
+  else await require('./gameBalanceReturn').markLaunched(userId, 'db-live');
   const markCreated = () => pool.query('UPDATE live_casino_accounts SET provider_created = true, updated_at = NOW() WHERE id = $1', [account.id]);
   const params = { loginName: account.login_name, loginPassword: password, oddType: account.odd_type, deviceType, backurl, ip, gameTypeId };
 
@@ -828,7 +869,7 @@ module.exports = {
   depositToLive, withdrawFromLive, exitAndWithdrawAll, getBalances,
   launchGame, fastLaunch, getMaintenanceStatus, liveCasinoHold,
   resolveTransfer, interpretTransferQuery, markSuccess, markFailed, markUnknown,
-  adminResolve, publicTransfer, validateAmount, alertAdmins,
+  adminResolve, publicTransfer, adminTransfer, validateAmount, alertAdmins,
   _resetMaintenanceCache: () => { maintenanceCache = { at: 0, value: null }; },
   _clearLaunchCache: () => launchCache.clear()
 };

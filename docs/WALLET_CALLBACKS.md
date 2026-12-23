@@ -4,6 +4,8 @@
 এখন প্রতিটা আন্দাজ-করা মান env দিয়ে বদলানো যায় (ডিফল্ট আগের মতোই)। প্রোডাকশনে চালুর আগে প্রতিটা ওয়ালেটের আসল
 মার্চেন্ট ডক বা sandbox থেকে নিচের তথ্য নিয়ে মিলিয়ে নিন। **মিলে না গেলে ওই ওয়ালেটের callback চালু করবেন না।**
 
+প্রোডাকশনে secret/key-র সঙ্গে `WALLET_CALLBACK_<W>_DOC_CONFIRMED=true` না দিলে রুট বন্ধ (404) — ডক মিলিয়ে নিশ্চিত হওয়ার পরেই দিন।
+
 কিছু সেট না থাকলে (secret / public key) ওই ওয়ালেটের **সব callback প্রত্যাখ্যাত** হয় (fail-closed)। বুটে কোন
 ওয়ালেটের secret/key নেই তা সতর্কতা হিসেবে লগে আসে (মান নয়, শুধু env-এর নাম)।
 
@@ -43,14 +45,15 @@
 ### কোডে স্থির — env দিয়ে বদলায় না (প্রোভাইডার আলাদা হলে কোড বদলাতে হবে)
 - body শুধু **JSON object**; form-encoded বা nested field (যেমন `data.amount`) পড়া হয় না, শুধু উপরের স্তরের key।
 - trxId: ১–৬৪ অক্ষর, শুধু `A-Za-z0-9_-`। amount: ধনাত্মক, সর্বোচ্চ ২ দশমিক (string বা number)।
-- currency না থাকলে `BDT` ধরা হয়; `BDT` ছাড়া অন্য হলে পরিমাণ-অমিল হিসেবে জমা হয় না (সেটেলমেন্ট নিয়ম, বদলানো হয়নি)।
+- payer, currency ও paymentId — তিনটাই লাগে; একটা না থাকলে জমা হয় না, pending থেকে অ্যাডমিনের অপেক্ষায় থাকে। ডকে লেখা থাকে যে কোনোটা কখনো পাঠায় না, তবেই `WALLET_CALLBACK_<W>_OPTIONAL_FIELDS=payer,currency,payment_id` থেকে সেটা দিন। `BDT` ছাড়া অন্য মুদ্রায় জমা হয় না।
+- payer মেলে ইউজারের দেওয়া নম্বরের সঙ্গে; একই paymentId দিয়ে দুইটা ডিপোজিট অনুমোদিত হয় না।
 - callback দিয়ে কোনো নতুন ডিপোজিট হয় না; ব্যবহারকারীর তোলা pending ডিপোজিটের `transaction_id` যদি callback-এর trxId-র সাথে হুবহু মেলে এবং পরিমাণ মেলে, তবেই ব্যালেন্স যোগ হয়।
 - timestamp-যুক্ত `ts+body` মানে timestamp-এর লেখা সরাসরি raw body-র **আগে** জোড়া (মাঝে কোনো বিভাজক নেই)। প্রোভাইডারের ফরম্যাট আলাদা হলে কোড বদলাতে হবে।
 
 ## timestamp (replay) যাচাই — ঐচ্ছিক, ডিফল্ট বন্ধ
 - চালু করতে `WALLET_CALLBACK_<W>_TS_HEADER=<header নাম>` দিন। তখন header না থাকলে বা সময়ের ব্যবধান বেশি হলে 401।
 - সর্বোচ্চ বয়স: `WALLET_CALLBACK_<W>_WINDOW_SECONDS`, না থাকলে `WALLET_CALLBACK_WINDOW_SECONDS`, না থাকলে ৩০০ সেকেন্ড (৫ মিনিট)। timestamp সেকেন্ড বা মিলিসেকেন্ড, দুটোই বোঝা যায়।
-- **সতর্কতা:** timestamp যদি signature-এর অংশ না হয় (`SIGNED_FORMAT=body`), আক্রমণকারী পুরনো callback নতুন timestamp দিয়ে আবার পাঠাতে পারে, তাই এই যাচাই প্রায় অকেজো। প্রোভাইডার timestamp signature-এ ঢোকালে `SIGNED_FORMAT=ts+body` দিন। বুটে এই অবস্থার সতর্কতা আসে।
+- timestamp যাচাই কাজের হতে হলে timestamp signature-এর অংশ হতে হবে। প্রোভাইডার timestamp signature-এ ঢোকালে `SIGNED_FORMAT=ts+body` দিন। বুটে এই অবস্থার সতর্কতা আসে।
 - timestamp বন্ধ থাকলে replay ঠেকায় শুধু "একবারই pending → approved" নিয়ম (একই callback দুইবার এলে দ্বিতীয়বার ব্যালেন্স যোগ হয় না)।
 
 ## IP allowlist ও proxy

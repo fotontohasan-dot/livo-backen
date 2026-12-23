@@ -1,6 +1,7 @@
 const { pool } = require('../db');
 const { settleSelectionsForMarket } = require('../services/accumulator');
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('./helpers/app');
+const { confirmAdmin2FA } = require('./helpers/admin2fa');
 
 async function makeAdminAgentWithToken() {
   const { agent, token } = await getCsrfAgent('/register');
@@ -11,7 +12,8 @@ async function makeAdminAgentWithToken() {
     .set('User-Agent', REALISTIC_UA)
     .type('form')
     .send({ username, phone, password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-  await pool.query('UPDATE users SET role = $1 WHERE username = $2', ['admin', username]);
+  const { id } = (await pool.query("UPDATE users SET role = $1, role_key = 'super_admin' WHERE username = $2 RETURNING id", ['admin', username])).rows[0];
+  await confirmAdmin2FA(agent, id);
   return { agent, token, username };
 }
 

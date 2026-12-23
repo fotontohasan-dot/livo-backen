@@ -1,5 +1,7 @@
 const express = require('express');
+const { requireRecentAdmin2FA } = require('../middleware/requireRecentAdmin2FA');
 const router = express.Router();
+const { alertLargeWithdraw } = require('../services/moneyWatch');
 const { pool } = require('../db');
 const bcrypt = require('bcryptjs');
 const { createBonus, createDepositTurnover, canWithdraw } = require('../services/turnover');
@@ -16,16 +18,20 @@ const { requireIntParam } = require('../middleware/validate');
 const { verifyPin, getPinStatus } = require('../services/withdrawPin');
 const { notifyPaymentRequest, notifyPaymentMethodChange } = require('../services/telegramNotifications');
 const withdrawalWindowSvc = require('../services/withdrawalWindow');
+const withdrawPolicy = require('../services/withdrawPolicy');
 const { requireWithdrawalWindow, attachWithdrawalWindow } = require('../middleware/withdrawalWindow');
 const { requireAdmin2FA } = require('../middleware/requireAdmin2FA');
 
-const { isAuth, requireVerifiedEmail, requireApprovedKyc } = require('../middleware/auth');
+const { isAuth, isAdminForbidden, requireVerifiedEmail, requireApprovedKyc } = require('../middleware/auth');
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const { getBaseUrl } = require('../utils/publicUrl');
 const sslcommerz = require('../services/sslcommerz');
 const paymentVerification = require('../services/paymentVerification');
 const RedisRateLimitStore = require('../services/redisRateLimitStore');
+const { PAYMENT_ROW_COLS, PAYMENT_LIST_COLS } = require('../utils/listColumns');
+const depositRules = require('../services/depositRules');
+const { feePercent, feeOf } = require('../services/paymentFees');
 
 // ডিপোজিট/উইথড্র/গেটওয়ে endpoint-গুলোর জন্য rate limit। bd8b1b2-এর rewrite-এ এটা
 // হারিয়ে গিয়েছিল, ফলে পেমেন্ট রুটগুলো সম্পূর্ণ unthrottled ছিল।
@@ -40,28 +46,13 @@ const paymentLimiter = rateLimit({
   store: new RedisRateLimitStore('rl:payment:')
 });
 
-async function requireAdmin(req, res, next) {
-  if (!req.session.user) return res.redirect('/');
-  if (req.session.user.role === 'admin') return next();
-  // সেশন তৈরির পর কাউকে সরাসরি DB-তে admin করা হলে (যেমন টেস্টের
-  // register→UPDATE role প্যাটার্ন, বা ম্যানুয়াল প্রমোশনের পরপরই যদি
-  // ওই ইউজার রি-লগইন না করে থাকেন) — সেশনে cached পুরনো role থেকে যায়,
-  // ফলে আসল admin-ও ব্লক হয়ে যেতেন। এখানে একবার DB থেকে ঝালিয়ে দেখা হয়,
-  // শুধু তখনই যখন সেশন ইতিমধ্যে 'admin' বলছে না (তাই সাধারণ পথে এক্সট্রা
-  // কোয়েরি লাগে না)।
-  try {
-    const row = await pool.query('SELECT role FROM users WHERE id=$1', [req.session.user.id]);
-    if (row.rows[0] && row.rows[0].role === 'admin') {
-      req.session.user.role = 'admin';
-      return next();
-    }
-  } catch (e) { /* নিচের fail-closed redirect-এ যাবে */ }
-  return res.redirect('/');
-}
 
+const MAX_MONEY_AMOUNT = 10000000;
 function parseAmount(raw) {
+  if (typeof raw !== 'number' && typeof raw !== 'string') return null;
+  if (typeof raw === 'string' && !/^\d+(\.\d{1,2})?$/.test(raw.trim())) return null;
   const n = Number(raw);
-  if (!Number.isFinite(n) || !Number.isInteger(n) || n <= 0) return null;
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n <= 0 || n > MAX_MONEY_AMOUNT) return null;
   return n;
 }
 
@@ -110,7 +101,6 @@ async function approvedDepositCount(db, userId, excludeRequestId = null) {
 
 const VALID_METHODS = ['bkash', 'nagad', 'rocket', 'upay', 'bank', 'crypto'];
 // একসাথে যাচাই-অপেক্ষমাণ ডিপোজিটের সর্বোচ্চ সংখ্যা (স্প্যাম/ভুয়া রিকোয়েস্ট ঠেকাতে)
-const MAX_PENDING_DEPOSITS = Math.max(parseInt(process.env.DEPOSIT_MAX_PENDING, 10) || 3, 1);
 
 router.get('/deposit', isAuth, requireFeature('deposit'), async (req, res) => {
   // নম্বরের একমাত্র উৎস payment_methods (অ্যাডমিন-নিয়ন্ত্রিত, Agent/Personal টাইপসহ)।
@@ -140,7 +130,9 @@ router.get('/deposit', isAuth, requireFeature('deposit'), async (req, res) => {
     user: req.session.user,
     accounts,
     loadError,
-    bonusPct
+    bonusPct,
+    minDeposit: await depositRules.getMinDeposit(),
+    feePct: await feePercent('deposit', pool)
   });
 });
 
@@ -158,7 +150,6 @@ router.get('/deposit/methods', isAuth, async (req, res) => {
 });
 
 // সর্বনিম্ন ডিপোজিট (আগের মান অপরিবর্তিত) — নতুন রিকোয়েস্ট ও pending এডিট দুটোতেই
-const MIN_DEPOSIT = 100;
 
 router.post('/deposit', isAuth, requireFeature('deposit'), paymentLimiter, async (req, res) => {
   const { method } = req.body;
@@ -200,8 +191,9 @@ router.post('/deposit', isAuth, requireFeature('deposit'), paymentLimiter, async
       channelId = null;
     }
   }
-  if (amount < MIN_DEPOSIT) {
-    req.flash('error', req.t('payment_min_deposit_100'));
+  const amountIssue = await depositRules.amountProblem(amount);
+  if (amountIssue) {
+    req.flash('error', depositRules.problemText(req, amountIssue));
     return res.redirect('/payment/deposit');
   }
 
@@ -226,65 +218,20 @@ router.post('/deposit', isAuth, requireFeature('deposit'), paymentLimiter, async
     return res.redirect('/payment/deposit');
   }
 
-  // দৈনিক লিমিট-চেক ও INSERT একই ট্রানজেকশনে, users রো-তে FOR UPDATE লক সহ —
-  // আগে দুটো আলাদা pool.query() ছিল, তাই একই মুহূর্তে দুটো রিকোয়েস্ট একসাথে
-  // লিমিট চেক পাস করে দুটোই ঢুকে যেতে পারত (race condition)। দিনের সীমানাও
-  // এখন ব্যবসায়িক টাইমজোন (Asia/Dhaka) থেকে, DB সার্ভারের CURRENT_DATE (UTC) নয়।
-  // ডিপোজিট সীমা প্রাক-লেনদেন যাচাই। fail-closed: ডেটাবেজ অ্যাক্সেস ব্যর্থ হলে
-  // ডিপোজিট ব্লক করা হয়, চুপচাপ পার করা হয় না।
-  try {
-    const limitRow = await pool.query('SELECT daily_deposit_limit FROM users WHERE id=$1', [userId]);
-    const limit = limitRow.rows[0] && limitRow.rows[0].daily_deposit_limit ? Number(limitRow.rows[0].daily_deposit_limit) : null;
-    if (limit) {
-      const todayDep = await pool.query(
-        `SELECT COALESCE(SUM(amount),0) AS total FROM payment_requests
-         WHERE user_id = $1 AND type = 'deposit' AND status IN ('pending', 'approved') AND created_at >= $2`,
-        [userId, businessTime.startOfDay()]
-      );
-      const already = Number(todayDep.rows[0].total);
-      if (already + amount > limit) {
-        req.flash('error', req.t('payment_deposit_limit_hit').replace('{value}', limit).replace('{value2}', Math.max(0, limit - already)));
-        return res.redirect('/payment/deposit');
-      }
-    }
-  } catch (e) {
-    console.error('deposit limit check error:', e.message);
-    req.flash('error', req.t('payment_limit_check_failed'));
-    return res.redirect('/payment/deposit');
-  }
-
+  // দৈনিক সীমা, অপেক্ষমাণ সংখ্যা ও INSERT একই ট্রানজেকশনে, users রো-র লকের ভেতরে (services/depositRules.js)।
+  // fail-closed: ডেটাবেজে সমস্যা হলে ডিপোজিট জমা হয় না।
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const u = await client.query(`SELECT daily_deposit_limit FROM users WHERE id = $1 FOR UPDATE`, [userId]);
-    const limit = u.rows[0] && u.rows[0].daily_deposit_limit ? Number(u.rows[0].daily_deposit_limit) : null;
-    if (limit) {
-      const todayDep = await client.query(
-        `SELECT COALESCE(SUM(amount),0) AS total FROM payment_requests
-         WHERE user_id = $1 AND type = 'deposit' AND status IN ('pending', 'approved')
-           AND created_at >= $2`,
-        [userId, businessTime.startOfDay()]
-      );
-      const already = Number(todayDep.rows[0].total);
-      if (already + amount > limit) {
-        await client.query('ROLLBACK');
-        req.flash('error', req.t('payment_deposit_limit_hit').replace('{value}', limit).replace('{value2}', Math.max(0, limit - already)));
-        return res.redirect('/payment/deposit');
-      }
+    const issue = await depositRules.lockAndCheckUser(client, userId, amount);
+    if (issue) {
+      await client.query('ROLLBACK');
+      req.flash('error', depositRules.problemText(req, issue));
+      return res.redirect('/payment/deposit');
     }
 
     // একই TrxID-র দুটো একসাথে আসা রিকোয়েস্ট (যেকোনো ইউজার/মেথড) এখানে সিরিয়াল হয়ে যায়;
     // দ্বিতীয়টা প্রথমটার COMMIT-এর পর চেক চালিয়ে ডুপ্লিকেট দেখতে পায়।
-    // একসাথে সর্বোচ্চ DEPOSIT_MAX_PENDING-টা যাচাই-অপেক্ষমাণ ডিপোজিট (users রো লকের ভেতরে গোনা)
-    const pend = await client.query(
-      `SELECT COUNT(*)::int AS n FROM payment_requests WHERE user_id = $1 AND type = 'deposit' AND status = 'pending'`, [userId]
-    );
-    if (pend.rows[0].n >= MAX_PENDING_DEPOSITS) {
-      await client.query('ROLLBACK');
-      req.flash('error', req.t('payment_too_many_pending').replace('{value}', pend.rows[0].n));
-      return res.redirect('/payment/deposit');
-    }
-
     await trxIds.lockKey(client, trx.key);
     const dupInTx = await trxIds.findDuplicate(client, trx.key, userId);
     if (dupInTx) {
@@ -373,7 +320,7 @@ function alertPaymentMethodChange(req, action, before, after) {
 }
 const pm2FA = (action) => requireAdmin2FA({ action, redirectTo: PM_ADMIN_PATH });
 
-router.get('/admin/payment-methods', rbac.requirePermission('payment_methods_manage'), async (req, res) => {
+router.get('/admin/payment-methods', isAdminForbidden, rbac.requirePermission('payment_methods_manage'), async (req, res) => {
   try {
     const { method, status } = req.query;
     const methods = await paymentMethods.listForAdmin({ method, status });
@@ -396,7 +343,7 @@ router.get('/admin/payment-methods', rbac.requirePermission('payment_methods_man
   }
 });
 
-router.post('/admin/payment-methods', rbac.requirePermission('payment_methods_manage'), ...pm2FA('PAYMENT_METHOD_CREATE'), async (req, res) => {
+router.post('/admin/payment-methods', isAdminForbidden, rbac.requirePermission('payment_methods_manage'), ...pm2FA('PAYMENT_METHOD_CREATE'), async (req, res) => {
   try {
     // allowlist — req.body সরাসরি পাস করা হয় না, তাই created_by/deleted_at/id
     // ইত্যাদি ক্লায়েন্ট mass-assign করতে পারে না।
@@ -416,7 +363,7 @@ router.post('/admin/payment-methods', rbac.requirePermission('payment_methods_ma
   res.redirect('/payment/admin/payment-methods');
 });
 
-router.post('/admin/payment-methods/:id/update', rbac.requirePermission('payment_methods_manage'), ...pm2FA('PAYMENT_METHOD_UPDATE'), async (req, res) => {
+router.post('/admin/payment-methods/:id/update', isAdminForbidden, rbac.requirePermission('payment_methods_manage'), ...pm2FA('PAYMENT_METHOD_UPDATE'), async (req, res) => {
   try {
     const { before, after } = await paymentMethods.update(req.params.id, {
       method: req.body.method,
@@ -436,7 +383,7 @@ router.post('/admin/payment-methods/:id/update', rbac.requirePermission('payment
   res.redirect('/payment/admin/payment-methods');
 });
 
-router.post('/admin/payment-methods/:id/status', rbac.requirePermission('payment_methods_manage'), ...pm2FA('PAYMENT_METHOD_STATUS'), async (req, res) => {
+router.post('/admin/payment-methods/:id/status', isAdminForbidden, rbac.requirePermission('payment_methods_manage'), ...pm2FA('PAYMENT_METHOD_STATUS'), async (req, res) => {
   try {
     const { before, after } = await paymentMethods.setStatus(req.params.id, req.body.status, req.session.user.id);
     if (after) {
@@ -449,7 +396,7 @@ router.post('/admin/payment-methods/:id/status', rbac.requirePermission('payment
   res.redirect('/payment/admin/payment-methods');
 });
 
-router.post('/admin/payment-methods/:id/delete', rbac.requirePermission('payment_methods_manage'), ...pm2FA('PAYMENT_METHOD_DELETE'), async (req, res) => {
+router.post('/admin/payment-methods/:id/delete', isAdminForbidden, rbac.requirePermission('payment_methods_manage'), ...pm2FA('PAYMENT_METHOD_DELETE'), async (req, res) => {
   try {
     const removed = await paymentMethods.remove(req.params.id, req.session.user.id);
     await auditPaymentMethodEvent(req, 'PAYMENT_METHOD_DELETED', removed);
@@ -463,7 +410,7 @@ router.post('/admin/payment-methods/:id/delete', rbac.requirePermission('payment
 
 // ইউজার ওয়ালেট হাব — views/payment/wallet.ejs আগে থেকেই ছিল, কিন্তু কোনো
 // রুট সেটা রেন্ডার করত না (/payment/wallet 404 করত)।
-router.get('/admin/withdrawal-window', rbac.requirePermission('withdrawal_window_manage'), async (req, res) => {
+router.get('/admin/withdrawal-window', isAdminForbidden, rbac.requirePermission('withdrawal_window_manage'), async (req, res) => {
   try {
     const config = await withdrawalWindowSvc.readConfig();
     const state = await withdrawalWindowSvc.getState();
@@ -474,7 +421,7 @@ router.get('/admin/withdrawal-window', rbac.requirePermission('withdrawal_window
   }
 });
 
-router.post('/admin/withdrawal-window', rbac.requirePermission('withdrawal_window_manage'), async (req, res) => {
+router.post('/admin/withdrawal-window', isAdminForbidden, rbac.requirePermission('withdrawal_window_manage'), async (req, res) => {
   const result = await withdrawalWindowSvc.saveConfig(req.body);
   if (!result.ok) {
     req.flash('error', result.error || req.t('common_save_failed'));
@@ -586,14 +533,19 @@ router.get('/withdraw', isAuth, requireFeature('withdrawal'), attachWithdrawalWi
       cryptoCards = cardRes.rows.filter(c => c.wallet_kind === 'crypto');
     } catch (e) { /* wallet_kind column may not exist yet if migration hasn't run */ }
 
+    const resetHold = await withdrawPolicy.resetHold(req.session.user.id);
+
     res.render('payment/withdraw', {
+      resetHoldMessage: resetHold.blocked ? withdrawPolicy.holdMessage(req.t, resetHold) : null,
       user: req.session.user,
       coins,
       cards: ewalletCards,
       cryptoCards,
       hasWithdrawPin,
       passwordUnusable,
-      withdrawLock
+      withdrawLock,
+      minWithdraw: await depositRules.getMinWithdraw(),
+      feePct: await feePercent('withdraw', pool)
     });
   } catch (err) {
     // আগে নীরবে '/'-এ ফেলে দেওয়া হতো, কোনো বার্তা ছাড়া — ইউজারের কাছে
@@ -619,7 +571,7 @@ router.get('/withdraw/turnover-status', isAuth, requireFeature('withdrawal'), as
   }
 });
 
-router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawalWindow(), requireVerifiedEmail, requireApprovedKyc, paymentLimiter, async (req, res) => {
+router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawalWindow(), withdrawPolicy.blockDuringHold('/payment/withdraw'), requireVerifiedEmail, requireApprovedKyc, paymentLimiter, async (req, res) => {
   const { method, account_number, password, withdraw_pin } = req.body;
   const amount = parseAmount(req.body.amount);
   const userId = req.session.user.id;
@@ -632,8 +584,9 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
     req.flash('error', req.t('payment_all_fields_required'));
     return res.redirect('/payment/withdraw');
   }
-  if (amount < 200) {
-    req.flash('error', req.t('payment_min_withdraw_200'));
+  const minWithdraw = await depositRules.getMinWithdraw();
+  if (amount < minWithdraw) {
+    req.flash('error', req.t('payment_min_withdraw').replace('{value}', minWithdraw));
     return res.redirect('/payment/withdraw');
   }
 
@@ -684,6 +637,10 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
   try {
     await client.query('BEGIN');
     await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+
+    // পাসওয়ার্ড রিসেটের পর অপেক্ষার সময় (অ্যাডমিন সেটিং; ০ = বন্ধ)
+    const hold = await withdrawPolicy.resetHold(userId, client);
+    if (hold.blocked) return await reject(withdrawPolicy.holdMessage(req.t, hold));
 
     // সীমা site_settings থেকে (মান এখানে বসানো হয় না)। না পেলে/অবৈধ হলে fail-closed।
     const lim = await client.query(
@@ -737,9 +694,11 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
       return await reject(req.t('payment_insufficient_coins'));
     }
 
+    // কমিশন মোট টাকার ভেতর থেকে: ব্যালেন্স থেকে পুরো amount কাটে, ইউজারকে পাঠাতে হয় amount − fee_amount
+    const fee = feeOf(amount, await feePercent('withdraw', client));
     const created = await client.query(
-      `INSERT INTO payment_requests (user_id, type, method, amount, account_number, status) VALUES ($1, 'withdraw', $2, $3, $4, 'pending') RETURNING id`,
-      [userId, method, amount, account_number]
+      `INSERT INTO payment_requests (user_id, type, method, amount, account_number, status, fee_amount) VALUES ($1, 'withdraw', $2, $3, $4, 'pending', $5) RETURNING id`,
+      [userId, method, amount, account_number, fee]
     );
     // লেজার: ব্যালেন্স কাটার সাথে একই transaction-এ ডেবিট সারি। বাতিল হলে withdraw_refund এর বিপরীতে মেলে।
     // বর্ণনার "(#id)" ফরম্যাট scripts/backfillWithdrawLedger.js-এর সাথে মিল — বদলালে দুটোই বদলাতে হবে।
@@ -754,6 +713,7 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
 
     await notifyAdmins('নতুন উইথড্র রিকোয়েস্ট', `${req.session.user.username} ${amount} টাকা উইথড্র চেয়েছে (${method})।`);
     notifyPaymentRequest(created.rows[0].id);
+    alertLargeWithdraw({ requestId: created.rows[0].id, userId, amount });
 
     req.flash('success', req.t('payment_withdraw_request_sent'));
     res.redirect('/payment/history');
@@ -787,7 +747,7 @@ router.get('/history', isAuth, async (req, res) => {
     if (to) { params.push(businessTime.endOfDay(to)); where.push(`pr.created_at < $${params.length}::timestamptz`); }
     if (Number.isSafeInteger(before) && before > 0) { params.push(before); where.push(`pr.id < $${params.length}`); }
     const result = await pool.query(
-      `SELECT pr.*, dt.bonus_amount AS turnover_bonus, dt.required AS turnover_required,
+      `SELECT ${PAYMENT_ROW_COLS}, pr.gateway, (pr.gateway_tran_id IS NOT NULL) AS gateway_tran_id, dt.bonus_amount AS turnover_bonus, dt.required AS turnover_required,
               dt.sports_done + dt.casino_done AS turnover_done, dt.status AS turnover_status
          FROM payment_requests pr
          LEFT JOIN LATERAL (
@@ -875,7 +835,7 @@ function resolveDepositDateRange(query) {
 // ['bkash','nagad','rocket'] হার্ডকোড ছিল (ট্যাব, টোটাল কোয়েরি, ফলব্যাক),
 // VALID_METHODS-এ থাকা upay/bank/crypto কোথাও ধরা পড়ত না — সবসময় HTTP 200
 // আসায় লুকিয়ে থাকত। এখন VALID_METHODS-ই একমাত্র সত্যের উৎস।
-router.get('/admin/deposits', rbac.requirePermission('payments_view'), async (req, res) => {
+router.get('/admin/deposits', isAdminForbidden, rbac.requirePermission('payments_view'), require('../middleware/dateRangeNormalize').dateRangeNormalize, async (req, res) => {
   const methods = VALID_METHODS.map((key) => ({ key, ...(DEPOSIT_METHOD_META[key] || { icon: 'fa-coins', label: key }) }));
   const rawMethod = String(req.query.method || '');
   const method = VALID_METHODS.includes(rawMethod) ? rawMethod : 'bkash';
@@ -893,7 +853,7 @@ router.get('/admin/deposits', rbac.requirePermission('payments_view'), async (re
     }
 
     const listRes = await pool.query(
-      `SELECT pr.*, u.username FROM payment_requests pr JOIN users u ON pr.user_id = u.id
+      `SELECT ${PAYMENT_LIST_COLS} FROM payment_requests pr JOIN users u ON pr.user_id = u.id
        WHERE pr.type = 'deposit' AND pr.method = $1${dateClause}
        ORDER BY pr.created_at DESC LIMIT 500`,
       params
@@ -935,7 +895,7 @@ router.get('/admin/deposits', rbac.requirePermission('payments_view'), async (re
 // অপেক্ষমাণ অনুরোধ। শুধু পড়া — টাকার কোনো হিসাব বদলায় না। ড্যাশবোর্ডের "আজকের
 // ডিপোজিট"-এর মতোই created_at-এর ব্যবসায়িক দিন ধরে গোনা হয়।
 const SUMMARY_MAX_DAYS = 366;
-router.get('/admin/summary', rbac.requirePermission('reports_view'), async (req, res) => {
+router.get('/admin/summary', isAdminForbidden, rbac.requirePermission('reports_view'), async (req, res) => {
   const quick = ['today', '7d', '30d', '90d'].includes(req.query.quick) ? req.query.quick : null;
   let from = businessTime.normalizeDay(req.query.from);
   let to = businessTime.normalizeDay(req.query.to);
@@ -983,11 +943,9 @@ router.get('/admin/summary', rbac.requirePermission('reports_view'), async (req,
 // অ্যাডমিন রিডিজাইন: পেজের ট্যাব (ডিপোজিট · উত্তোলন) URL-এর ?tab= দিয়ে, তাই প্রতিটা
 // ট্যাব শুধু নিজের ধরনের অনুরোধ আনে। অপেক্ষমাণগুলো আগে, তারপর সাম্প্রতিক নিষ্পন্ন।
 // ?format=json — নতুন অনুরোধ এলে পেজ রিফ্রেশ ছাড়াই কার্ড যোগ করার জন্য (একই permission)।
-const PAYMENT_LIST_COLS = `pr.id, pr.user_id, pr.type, pr.method, pr.amount, pr.transaction_id, pr.account_number,
-  pr.status, pr.created_at, u.username, u.avatar`;
 function paymentTab(req) { return req.query.tab === 'withdraw' ? 'withdraw' : 'deposit'; }
 
-router.get('/admin/payments', rbac.requirePermission('payments_view'), async (req, res) => {
+router.get('/admin/payments', isAdminForbidden, rbac.requirePermission('payments_view'), async (req, res) => {
   const tab = paymentTab(req);
   try {
     // আনবাউন্ডেড কোয়েরি ছিল — এখন সাম্প্রতিক ২,০০০টায় সীমাবদ্ধ (মেমরি/লেটেন্সি নিরাপত্তা)।
@@ -1024,6 +982,7 @@ router.get('/admin/payments', rbac.requirePermission('payments_view'), async (re
 // করে, নিজে BEGIN/COMMIT করে না।
 async function creditApprovedDeposit(client, request) {
   let bonusGiven = 0;
+  let fee = 0;
 
   if (request.type === 'deposit') {
     // একই ইউজারের একাধিক ডিপোজিট একসাথে অনুমোদনে সিরিয়াল ক্রম নিশ্চিত করতে ইউজার-সারিতে স্পষ্ট লক —
@@ -1035,6 +994,17 @@ async function creditApprovedDeposit(client, request) {
       [request.user_id, request.amount, `ডিপোজিট অনুমোদন (#${request.id})`]
     );
     await client.query('UPDATE users SET total_deposited = COALESCE(total_deposited,0) + $1 WHERE id=$2', [request.amount, request.user_id]);
+
+    // কমিশন (সেটিং; ডিফল্ট ০): আলাদা লেজার সারিতে, একই ট্রানজেকশনে
+    fee = feeOf(request.amount, await feePercent('deposit', client));
+    if (fee > 0) {
+      await client.query('UPDATE users SET coins = coins - $1 WHERE id=$2', [fee, request.user_id]);
+      await client.query(
+        `INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1,$2,'deposit_fee',$3)`,
+        [request.user_id, -fee, `ডিপোজিট কমিশন (#${request.id})`]
+      );
+      await client.query('UPDATE payment_requests SET fee_amount = $1 WHERE id = $2', [fee, request.id]);
+    }
 
     if (request.want_bonus) {
       const before = await approvedDepositCount(client, request.user_id, request.id);
@@ -1059,11 +1029,12 @@ async function creditApprovedDeposit(client, request) {
 
   await client.query(`UPDATE payment_requests SET status='approved', updated_at=NOW() WHERE id=$1`, [request.id]);
 
-  const message = request.type === 'deposit'
+  const text = request.type === 'deposit'
     ? (bonusGiven > 0
       ? `আপনার ${request.amount} টাকার ডিপোজিট + ${bonusGiven} বোনাস যোগ হয়েছে! (টার্নওভার প্রযোজ্য)`
       : `আপনার ${request.amount} টাকার ডিপোজিট অনুমোদন হয়েছে!`)
     : `আপনার ${request.amount} টাকার উইথড্র অনুমোদন হয়েছে!`;
+  const message = fee > 0 ? `${text} (কমিশন ${fee} টাকা কাটা হয়েছে)` : text;
   const notifRes = await client.query(
     `INSERT INTO notifications (user_id, title, message, type) VALUES ($1, $2, $3, 'success') RETURNING *`,
     [request.user_id, 'পেমেন্ট অনুমোদন', message]
@@ -1134,7 +1105,7 @@ async function rejectPaymentRequestById(id) {
   }
 }
 
-router.post('/admin/approve/:id', requireAdmin, async (req, res) => {
+router.post('/admin/approve/:id', isAdminForbidden, rbac.requirePermission('payments_approve'), requireRecentAdmin2FA, async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (!Number.isInteger(id) || id <= 0) {
     req.flash('error', req.t('payment_invalid_request_id'));
@@ -1159,7 +1130,7 @@ router.post('/admin/approve/:id', requireAdmin, async (req, res) => {
   res.redirect('/payment/admin/payments?tab=' + (result.request.type === 'withdraw' ? 'withdraw' : 'deposit'));
 });
 
-router.post('/admin/reject/:id', requireAdmin, async (req, res) => {
+router.post('/admin/reject/:id', isAdminForbidden, rbac.requirePermission('payments_reject'), requireRecentAdmin2FA, async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (!Number.isInteger(id) || id <= 0) {
     req.flash('error', req.t('payment_invalid_request_id'));
@@ -1193,6 +1164,7 @@ function rejectReason(body) {
 
 // --- বাল্ক অ্যাকশন — single approve/reject-এর concurrency-safe ফাংশনগুলোই
 // পুনরায় ব্যবহার করে, যাতে ক্রেডিট-লজিক দুই জায়গায় আলাদাভাবে না লেখা হয়। ---
+const BULK_MAX = 100;
 function parseBulkIds(body) {
   const ids = Array.isArray(body.ids) ? body.ids : (body.ids ? [body.ids] : []);
   return [...new Set(ids.map((x) => parseInt(x, 10)).filter((x) => Number.isInteger(x) && x > 0))];
@@ -1210,10 +1182,13 @@ async function logBulkPaymentAction(req, actionType, label, succeeded, failed, i
   }
 }
 
-router.post('/admin/payments/bulk-approve', rbac.requirePermission('payments_approve'), async (req, res) => {
+router.post('/admin/payments/bulk-approve', isAdminForbidden, rbac.requirePermission('payments_approve'), requireRecentAdmin2FA, async (req, res) => {
   const cleanIds = parseBulkIds(req.body);
   if (cleanIds.length === 0) {
     return res.status(400).json({ success: false, error: req.t('payment_no_ids_selected') });
+  }
+  if (cleanIds.length > BULK_MAX) {
+    return res.status(400).json({ success: false, error: req.t('payment_bulk_limit') });
   }
   const results = [];
   for (const id of cleanIds) {
@@ -1226,10 +1201,13 @@ router.post('/admin/payments/bulk-approve', rbac.requirePermission('payments_app
   res.json({ success: true, total: cleanIds.length, succeeded, failed, results });
 });
 
-router.post('/admin/payments/bulk-reject', rbac.requirePermission('payments_reject'), async (req, res) => {
+router.post('/admin/payments/bulk-reject', isAdminForbidden, rbac.requirePermission('payments_reject'), requireRecentAdmin2FA, async (req, res) => {
   const cleanIds = parseBulkIds(req.body);
   if (cleanIds.length === 0) {
     return res.status(400).json({ success: false, error: req.t('payment_no_ids_selected') });
+  }
+  if (cleanIds.length > BULK_MAX) {
+    return res.status(400).json({ success: false, error: req.t('payment_bulk_limit') });
   }
   const results = [];
   for (const id of cleanIds) {
@@ -1257,9 +1235,8 @@ function isVerificationForRequest(verification, request) {
   return String(returnedTran) === String(request.gateway_tran_id);
 }
 
-// গেটওয়ে স্পষ্টভাবে ব্যর্থ বললে তবেই rejected। অমিল বা অস্পষ্ট উত্তরে রো pending থাকে, যাতে
-// IPN বা gatewayReconcile পরে আবার যাচাই করতে পারে। tran_id-ও মিলতে হবে — নাহলে অন্য
-// ট্রানজেকশনের ব্যর্থ val_id পাঠিয়ে কারো চলমান ডিপোজিট বাতিল করা যেত।
+// গেটওয়ে স্পষ্টভাবে ব্যর্থ বললে তবেই rejected। অমিল বা অস্পষ্ট উত্তরে রো pending থাকে, যাতে IPN বা
+// gatewayReconcile পরে আবার যাচাই করতে পারে।
 const GATEWAY_FAILED_STATUSES = ['FAILED', 'CANCELLED', 'EXPIRED'];
 
 function isExplicitGatewayFailure(verification, request) {
@@ -1272,19 +1249,40 @@ router.post('/sslcommerz/init', isAuth, requireFeature('deposit'), paymentLimite
   const amount = parseAmount(req.body.amount);
   const userId = req.session.user.id;
 
-  if (amount === null || amount < 100) {
-    req.flash('error', req.t('payment_min_deposit_100'));
+  const amountIssue = await depositRules.amountProblem(amount);
+  if (amountIssue) {
+    req.flash('error', depositRules.problemText(req, amountIssue));
     return res.redirect('/payment/deposit');
   }
 
-  const tranId = `BET420${userId}${Date.now()}${crypto.randomBytes(3).toString('hex')}`;
+  const tranId = `BET420${crypto.randomBytes(12).toString('hex')}`;
 
+  // হাতে-দেওয়া ডিপোজিটের একই সীমা (দৈনিক সীমা ও অপেক্ষমাণ সংখ্যা), একই লকের ভেতরে
+  const client = await pool.connect();
   try {
-    await pool.query(
+    await client.query('BEGIN');
+    const issue = await depositRules.lockAndCheckUser(client, userId, amount);
+    if (issue) {
+      await client.query('ROLLBACK');
+      req.flash('error', depositRules.problemText(req, issue));
+      return res.redirect('/payment/deposit');
+    }
+    await client.query(
       `INSERT INTO payment_requests (user_id, type, method, amount, status, want_bonus, gateway, gateway_tran_id)
        VALUES ($1, 'deposit', 'sslcommerz', $2, 'pending', $3, 'sslcommerz', $4)`,
       [userId, amount, wantBonus, tranId]
     );
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('sslcommerz deposit create error:', err.message);
+    req.flash('error', req.t('payment_generic_error'));
+    return res.redirect('/payment/deposit');
+  } finally {
+    client.release();
+  }
+
+  try {
 
     const baseUrl = getBaseUrl(req);
     const gatewayUrl = await sslcommerz.initPayment({
@@ -1340,8 +1338,6 @@ router.post('/sslcommerz/success', async (req, res) => {
     // অঙ্ক তুলনা সবসময় স্টোর-কারেন্সির (BDT) মানের সাথে — currency_amount নয়।
     const amountMatches = paymentVerification.amountMatchesRequest(verification, request.amount);
     const tranMatches = isVerificationForRequest(verification, request);
-    // আগে currency কখনো যাচাই হতো না — অন্য মুদ্রায় সেটল হওয়া ট্রানজেকশনের সংখ্যাগত
-    // তুলনা পাস করে যেতে পারত যদিও আসল মূল্য বহুগুণ কম।
     const currencyMatches = paymentVerification.isExpectedCurrency(verification);
 
     if (!validStatus || !amountMatches || !tranMatches || !currencyMatches) {
@@ -1384,13 +1380,11 @@ router.post('/sslcommerz/success', async (req, res) => {
   }
 });
 
-// fail/cancel কলব্যাক দুটো CSRF-এক্সেম্পট (middleware/csrf.js) এবং /success ও /ipn-এর মতো
-// গেটওয়ে ভ্যালিডেশনও করে না — আগে শুধু tran_id মিললেই pending রিকোয়েস্ট rejected করে দিত।
-// অর্থাৎ কারো tran_id জানা থাকলে (এটা গোপন নয় — গেটওয়েতে যায়, /payment/history-তেও দেখা যায়)
-// সে অন্যের চলমান ডিপোজিট বাতিল করে দিতে পারত। এখন দুই স্তরের যাচাই:
-//   ১) লগইন করা ইউজারের নিজের রিকোয়েস্ট হলে সরাসরি বাতিল করা যায় (user_id দিয়ে স্কোপড),
-//   ২) সেশন না থাকলে (গেটওয়ে সরাসরি সার্ভার-টু-সার্ভার পোস্ট করলে) গেটওয়েতে ভ্যালিডেট করে
-//      নিশ্চিত হওয়া হয় যে পেমেন্টটা আসলেই সফল হয়নি — তবেই rejected করা হয়।
+// fail/cancel কলব্যাক দুটো CSRF-এক্সেম্পট (middleware/csrf.js) এবং /success ও /ipn-এর মতো গেটওয়ে ভ্যালিডেশনও
+// করে না — আগে শুধু tran_id মিললেই pending রিকোয়েস্ট rejected করে দিত। এখন দুই স্তরের যাচাই: ১) লগইন করা
+// ইউজারের নিজের রিকোয়েস্ট হলে সরাসরি বাতিল করা যায় (user_id দিয়ে স্কোপড), ২) সেশন না থাকলে (গেটওয়ে সরাসরি
+// সার্ভার-টু-সার্ভার পোস্ট করলে) গেটওয়েতে ভ্যালিডেট করে নিশ্চিত হওয়া হয় যে পেমেন্টটা আসলেই সফল হয়নি — তবেই
+// rejected করা হয়।
 async function rejectPendingGatewayRequest(req, tranId) {
   if (!tranId) return false;
 
@@ -1467,8 +1461,6 @@ router.post('/sslcommerz/ipn', async (req, res) => {
     // অঙ্ক তুলনা সবসময় স্টোর-কারেন্সির (BDT) মানের সাথে — currency_amount নয়।
     const amountMatches = paymentVerification.amountMatchesRequest(verification, request.amount);
     const tranMatches = isVerificationForRequest(verification, request);
-    // আগে currency কখনো যাচাই হতো না — অন্য মুদ্রায় সেটল হওয়া ট্রানজেকশনের সংখ্যাগত
-    // তুলনা পাস করে যেতে পারত যদিও আসল মূল্য বহুগুণ কম।
     const currencyMatches = paymentVerification.isExpectedCurrency(verification);
 
     if (validStatus && amountMatches && tranMatches && currencyMatches) {
@@ -1503,7 +1495,6 @@ router.post('/sslcommerz/ipn', async (req, res) => {
   }
 });
 
-// (নিরাপত্তা) POST /single-wallet/callback সরানো হয়েছে — signature যাচাই ছাড়া যে কেউ ডিপোজিট ক্রেডিট করাতে পারত।
 // স্বাক্ষর-যাচাইসহ বৈধ রুট: POST /wallet-callback/:provider (routes/walletCallback.js)।
 
 router.creditApprovedDeposit = creditApprovedDeposit;

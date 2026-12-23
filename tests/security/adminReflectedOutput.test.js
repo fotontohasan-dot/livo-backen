@@ -17,6 +17,7 @@ process.env.FIREWALL_URL_SCAN = 'false';
 //    ব্যাকআপ সিস্টেমে এটাই সবচেয়ে বিপজ্জনক ব্যর্থতা, কারণ ভুল আত্মবিশ্বাস তৈরি করে।
 // ---------------------------------------------------------------------------
 
+const { admin2faCode } = require('../helpers/admin2fa');
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
 const { pool } = require('../../db');
 const backupManager = require('../../services/backupManager');
@@ -29,8 +30,8 @@ async function makeAdminAgent() {
   const username = uniqueUsername();
   await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
     .send({ username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-  await pool.query("UPDATE users SET role='admin', role_key='super_admin' WHERE username=$1", [username]);
-  return { agent, token };
+  const id = (await pool.query("UPDATE users SET role='admin', role_key='super_admin' WHERE username=$1 RETURNING id", [username])).rows[0].id;
+  return { agent, token, id };
 }
 
 describe('অ্যাডমিন পেজে রিফ্লেক্টেড মান ও রিস্টোর রিপোর্টিং', () => {
@@ -76,7 +77,7 @@ describe('অ্যাডমিন পেজে রিফ্লেক্টে�
     });
 
     const res = await admin.agent.post(`/admin/backups/${record.id}/restore`)
-      .type('form').send({ _csrf: csrf });
+      .type('form').send({ twofa_code: await admin2faCode(admin.id), _csrf: csrf });
 
     expect(res.status).toBe(302);
     const location = res.headers.location || '';
@@ -102,7 +103,7 @@ describe('অ্যাডমিন পেজে রিফ্লেক্টে�
     jest.spyOn(backupManager, 'restoreBackup').mockResolvedValue({ users: 10, bets: 7 });
 
     const res = await admin.agent.post(`/admin/backups/${record.id}/restore`)
-      .type('form').send({ _csrf: csrf });
+      .type('form').send({ twofa_code: await admin2faCode(admin.id), _csrf: csrf });
 
     expect(res.status).toBe(302);
     const location = res.headers.location || '';

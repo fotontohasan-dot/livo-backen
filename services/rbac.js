@@ -4,9 +4,9 @@
 // middleware/auth.js-এর isAdmin গেট সম্পূর্ণ অপরিবর্তিত রাখা হয়েছে — এটাই এখনো
 // admin panel-এ ঢোকার মূল/প্রথম গেট (backward compatible)। এই ফাইলের
 // requirePermission() একটা দ্বিতীয়, ঐচ্ছিক, আরও সূক্ষ্ম গেট — শুধু যেসব রুটে
-// explicitly বসানো হয়েছে সেখানেই কাজ করে। কোনো admin-এর role_key সেট করা না থাকলে
-// (NULL) সে super_admin-এর মতোই পূর্ণ অ্যাক্সেস পায় — অর্থাৎ role_key ফিচার চালুর
-// আগে যত admin অ্যাকাউন্ট ছিল, তাদের অ্যাক্সেসে কোনো পরিবর্তন হয় না।
+// explicitly বসানো হয়েছে সেখানেই কাজ করে। কোনো admin-এর role_key না থাকলে তার কোনো
+// permission নেই। role_key চালুর আগের অ্যাডমিনদের migrations.js একবার super_admin রোল
+// বসিয়ে দেয়, তাই তাদের অ্যাক্সেস একই থাকে।
 // ---------------------------------------------------------------------------
 
 const { pool } = require('../db');
@@ -36,6 +36,7 @@ const PERMISSIONS = {
   kyc_approve: { label: 'KYC অনুমোদন', group: 'KYC' },
   kyc_reject: { label: 'KYC বাতিল', group: 'KYC' },
   support_view: { label: 'সাপোর্ট টিকিট দেখা', group: 'Support' },
+  tickets_verify: { label: 'টিকেট যাচাই', group: 'Support' },
   support_reply: { label: 'সাপোর্ট টিকিটে রিপ্লাই', group: 'Support' },
   games_manage: { label: 'গেমস ম্যানেজমেন্ট', group: 'Content' },
   matches_manage: { label: 'ম্যাচ/টুর্নামেন্ট ম্যানেজমেন্ট', group: 'Content' },
@@ -75,13 +76,29 @@ async function getRoleByKey(key) {
   });
 }
 
+// Role-definition cache invalidation. The user->role mapping itself is read
+// fresh from `users` on every request, but the cached role definition must
+// still be dropped immediately on any role change/demotion so no instance
+// serves a stale permission set for the old or new role.
+async function invalidateRoleCache(...keys) {
+  for (const key of [...new Set(keys.filter(Boolean))]) {
+    try { await cache.del(`role:${key}`); } catch (e) { /* DB re-read still gates */ }
+  }
+}
+
 async function getUserPermissions(userId) {
-  const r = await pool.query('SELECT role, role_key FROM users WHERE id = $1', [userId]);
+  const r = await pool.query('SELECT role, role_key, is_banned, deleted_at FROM users WHERE id = $1', [userId]);
   const row = r.rows[0];
   if (!row) return { isSuperAdmin: false, permissions: {} };
+  // A retained role_key must never grant permissions on its own: demoted,
+  // banned or deleted accounts lose every RBAC permission immediately,
+  // regardless of what the session or role_key still says.
+  if (row.role !== 'admin' || row.is_banned || row.deleted_at) {
+    return { isSuperAdmin: false, permissions: {} };
+  }
 
-  // role_key সেট না থাকা admin = super_admin-সমতুল্য (backward compatible ডিফল্ট)
-  if (!row.role_key) return { isSuperAdmin: row.role === 'admin', permissions: {} };
+  // রোল ছাড়া অ্যাডমিন = কোনো permission নেই (fail-closed)
+  if (!row.role_key) return { isSuperAdmin: false, permissions: {} };
 
   const role = await getRoleByKey(row.role_key);
   if (!role) return { isSuperAdmin: false, permissions: {} };
@@ -116,12 +133,12 @@ function requirePermission(permKey) {
           await pool.query(
             `INSERT INTO admin_logs (admin_id, admin_username, action_type, details, ip_address) VALUES ($1,$2,$3,$4,$5)`,
             [req.session.user.id, req.session.user.username, 'UNAUTHORIZED_ACCESS',
-             `প্রয়োজনীয় permission ছাড়া অ্যাক্সেসের চেষ্টা: ${permKey} (${req.method} ${req.originalUrl})`, req.ip]
+             `প্রয়োজনীয় permission ছাড়া অ্যাক্সেসের চেষ্টা: ${permKey} (${req.method} ${require('../utils/redactUrl').redactUrl(req.originalUrl)})`, req.ip]
           );
         } catch (e) { console.error('UNAUTHORIZED_ACCESS log error:', e.message); }
       })();
 
-      if (req.path.includes('/api/')) {
+      if (req.path.includes('/api/') || (req.originalUrl || '').startsWith('/payment/admin/')) {
         return res.status(403).json({ success: false, error: tr(req, 'rbac_permission_denied') });
       }
       req.flash && req.flash('error', tr(req, 'rbac_permission_denied_x'));
@@ -134,14 +151,7 @@ function requirePermission(permKey) {
 }
 
 /**
- * শুধু super_admin-এর জন্য — role_key দেওয়া কোনো নির্দিষ্ট permission নয়, কারণ role='admin'
- * বসিয়ে role_key NULL রেখে দেওয়াটাই (getUserPermissions()-এ) super_admin-সমতুল্য অ্যাক্সেস দেয়।
- * আগে /admin/settings/admins/promote শুধু requirePermission('roles_manage') দিয়ে গার্ড করা
- * ছিল — অর্থাৎ শুধু "Role ও Permission ম্যানেজমেন্ট" পারমিশন পাওয়া একজন সীমিত অ্যাডমিনও যেকোনো
- * ইউজারকে (নিজের একটা alt অ্যাকাউন্ট সহ) role_key ছাড়া admin বানিয়ে নিজের জন্য পূর্ণ
- * super_admin অ্যাক্সেস তৈরি করে নিতে পারতেন — RBAC-এর least-privilege সীমা পুরোপুরি
- * পাশ কাটিয়ে। যে রুট role_key=NULL দিয়ে অ্যাডমিন বানায়, সেটা তাই এখন সরাসরি isSuperAdmin
- * চেক করে, কোনো permission key দিয়ে নয়।
+ * শুধু super_admin রোলের জন্য। যে রুট নতুন অ্যাডমিন বানায় সেটা কোনো permission key নয়, সরাসরি এটাই চেক করে।
  */
 function requireSuperAdmin() {
   return async function (req, res, next) {
@@ -155,7 +165,7 @@ function requireSuperAdmin() {
           await pool.query(
             `INSERT INTO admin_logs (admin_id, admin_username, action_type, details, ip_address) VALUES ($1,$2,$3,$4,$5)`,
             [req.session.user.id, req.session.user.username, 'UNAUTHORIZED_ACCESS',
-             `super_admin ছাড়া অ্যাক্সেসের চেষ্টা: (${req.method} ${req.originalUrl})`, req.ip]
+             `super_admin ছাড়া অ্যাক্সেসের চেষ্টা: (${req.method} ${require('../utils/redactUrl').redactUrl(req.originalUrl)})`, req.ip]
           );
         } catch (e) { console.error('UNAUTHORIZED_ACCESS log error:', e.message); }
       })();
@@ -209,6 +219,7 @@ async function createRole({ name, description, permissions }) {
     `INSERT INTO roles (key, name, description, is_system, permissions) VALUES ($1,$2,$3,false,$4) RETURNING *`,
     [key, name.trim(), description || null, JSON.stringify(stripSuperAdminOnly(permissions, key))]
   );
+  await invalidateRoleCache(key);
   return r.rows[0];
 }
 
@@ -225,7 +236,7 @@ async function updateRole(id, { name, description, permissions }) {
     `UPDATE roles SET name=$2, description=$3, permissions=$4, updated_at=NOW() WHERE id=$1 RETURNING *`,
     [role.id, name || role.name, description ?? role.description, JSON.stringify(effectivePermissions)]
   );
-  await cache.del(`role:${role.key}`);
+  await invalidateRoleCache(role.key);
   return r.rows[0];
 }
 
@@ -236,7 +247,7 @@ async function deleteRole(id) {
   const usersRes = await pool.query('SELECT COUNT(*)::int AS cnt FROM users WHERE role_key = $1', [role.key]);
   if (usersRes.rows[0].cnt > 0) throw new PublicError(`এই Role-এ ${usersRes.rows[0].cnt} জন ইউজার আছে — আগে তাদের অন্য Role-এ সরান।`);
   await pool.query('DELETE FROM roles WHERE id = $1', [role.id]);
-  await cache.del(`role:${role.key}`);
+  await invalidateRoleCache(role.key);
 }
 
 async function cloneRole(id, newName) {
@@ -254,7 +265,7 @@ async function bulkUpdatePermission(roleIds, permKey, value) {
     if (SUPER_ADMIN_ONLY_PERMISSIONS.includes(permKey)) continue; // শুধু super_admin
     const permissions = { ...(role.permissions || {}), [permKey]: value };
     await pool.query('UPDATE roles SET permissions=$2, updated_at=NOW() WHERE id=$1', [role.id, JSON.stringify(permissions)]);
-    await cache.del(`role:${role.key}`);
+    await invalidateRoleCache(role.key);
     roles.push(role.name);
   }
   return roles;
@@ -265,7 +276,10 @@ async function assignUserRole(userId, roleKey) {
     const role = await getRole(roleKey);
     if (!role) throw new PublicError('Role পাওয়া যায়নি।');
   }
+  const prev = await pool.query('SELECT role_key FROM users WHERE id = $1', [userId]);
   await pool.query('UPDATE users SET role_key = $2 WHERE id = $1', [userId, roleKey || null]);
+  await invalidateRoleCache(prev.rows[0] && prev.rows[0].role_key, roleKey);
+  require('./socket').invalidateSocketAuth(userId);
 }
 
 function exportRoles(roles) {
@@ -282,7 +296,7 @@ async function importRoles(data) {
       if (existing.rows[0].is_system) { skipped++; continue; } // সিস্টেম Role import দিয়ে ওভাররাইট করা যাবে না
       await pool.query('UPDATE roles SET name=$2, description=$3, permissions=$4, updated_at=NOW() WHERE key=$1',
         [item.key, item.name, item.description || null, JSON.stringify(stripSuperAdminOnly(item.permissions, item.key))]);
-      await cache.del(`role:${item.key}`);
+      await invalidateRoleCache(item.key);
       updated++;
     } else {
       await pool.query('INSERT INTO roles (key, name, description, is_system, permissions) VALUES ($1,$2,$3,false,$4)',
@@ -296,10 +310,7 @@ async function importRoles(data) {
 
 // ==================== privilege escalation গার্ড ====================
 //
-// roles_manage permission থাকা একজন অ্যাডমিন role সম্পাদনা করতে পারে।
-// কোনো সীমা না থাকলে সে নিজের role-এ *সব* permission true করে দিতে
-// পারত — অর্থাৎ একটা Finance বা Support অ্যাডমিন নিজেকে কার্যত
-// super admin বানিয়ে ফেলতে পারত। isSuperAdmin ফ্ল্যাগ না পেলেও সব
+// roles_manage permission থাকা একজন অ্যাডমিন role সম্পাদনা করতে পারে। isSuperAdmin ফ্ল্যাগ না পেলেও সব
 // permission পাওয়া কার্যত সমতুল্য।
 //
 // নিয়ম: super_admin ছাড়া কেউ এমন permission দিতে পারবে না যা তার
@@ -322,6 +333,6 @@ module.exports = {
   PERMISSIONS, permissionGroups,
   getUserPermissions, hasPermission, requirePermission, requireSuperAdmin,
   listRoles, getRole, createRole, updateRole, deleteRole, cloneRole,
-  bulkUpdatePermission, assignUserRole, exportRoles, importRoles,
+  bulkUpdatePermission, assignUserRole, exportRoles, importRoles, invalidateRoleCache,
   permissionsBeyondCaller
 };

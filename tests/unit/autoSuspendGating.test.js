@@ -1,8 +1,8 @@
 // K10 — গেটিং কোথায় আছে আর কোথায় কখনো নেই (সোর্স-স্তরের নিরাপত্তা-জাল)।
 const fs = require('fs');
 const path = require('path');
+const { isSuspendable } = require('../../services/autoSuspend');
 const read = (p) => fs.readFileSync(path.join(__dirname, '../..', p), 'utf8');
-const { MATCH_PROVIDER_INTEGRATION, isSuspendable } = require('../../services/autoSuspend');
 
 describe('টাকা/সেটেলমেন্ট পথে autoSuspend কখনো নেই', () => {
   const money = [
@@ -39,10 +39,6 @@ describe('গেট যেখানে থাকার কথা', () => {
     expect(src.indexOf('autoSuspend.isSuspended(`casino:${provider}`)')).toBeGreaterThan(0);
     expect(src.indexOf('autoSuspend.isSuspended(`casino:${provider}`)')).toBeLessThan(src.indexOf('INSERT INTO game_sessions'));
     expect(src).toMatch(/suspended: down\.has\(g\.provider\)/);
-  });
-  test('ম্যাচ-প্রোভাইডার ম্যাপিং', () => {
-    expect(MATCH_PROVIDER_INTEGRATION['cricket-cricapi']).toBe('sports:cricapi');
-    expect(MATCH_PROVIDER_INTEGRATION['football-rapidapi']).toBe('sports:rapidapi');
   });
   test('বার্তা bn ও en দুটোতেই আছে', () => {
     for (const l of ['bn', 'en']) {

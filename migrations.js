@@ -92,8 +92,6 @@ async function applyMigrations(pool) {
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token TEXT;`);
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token_expiry TIMESTAMP;`);
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_verification_sent_at TIMESTAMP;`);
-    await pool.query(`UPDATE users SET email_verified = true WHERE email IS NULL AND email_verified = false;`);
-    await pool.query(`UPDATE users SET email_verified = true WHERE email_verified = false AND verification_token IS NULL;`);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_users_verification_token ON users(verification_token);`);
 
     // ==================== ট্রানজেকশন (ফান্ডস) পাসওয়ার্ড ====================
@@ -201,6 +199,15 @@ async function applyMigrations(pool) {
       await pool.query(`DROP INDEX IF EXISTS ${name}`);
       await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS ${name} ON payment_requests ${cols}
                          WHERE type = 'deposit' AND status NOT IN ('rejected', 'cancelled')${extra}`);
+    }
+
+    // ওয়ালেট কলব্যাকের একই paymentId দিয়ে দুইটা ডিপোজিট অনুমোদিত হয় না
+    await pool.query('ALTER TABLE payment_requests ADD COLUMN IF NOT EXISTS gateway_val_id TEXT');
+    {
+      const where = `type = 'deposit' AND status = 'approved' AND gateway_val_id IS NOT NULL AND method IN ('bkash', 'nagad', 'rocket', 'upay')`;
+      const dup = await pool.query(`SELECT 1 FROM payment_requests WHERE ${where} GROUP BY method, gateway_val_id HAVING COUNT(*) > 1 LIMIT 1`);
+      if (dup.rows.length) console.warn('⚠️ payment_requests: একই paymentId একাধিক অনুমোদিত ডিপোজিটে আছে — idx_pr_wallet_payment_unique বানানো হয়নি, পর্যালোচনা দরকার।');
+      else await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_pr_wallet_payment_unique ON payment_requests (method, gateway_val_id) WHERE ${where}`);
     }
 
     await pool.query(`
@@ -323,7 +330,7 @@ async function applyMigrations(pool) {
     `);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_support_reports_user ON support_reports(user_id, created_at);`);
 
-    // ফর্মের প্রমাণ (স্ক্রিনশট + ভিডিও): ফাইল Cloudinary-তে থাকে, এখানে লিংক ও মেটাডেটা —
+    // ফর্মের প্রমাণ (স্ক্রিনশট + ভিডিও): ফাইল media store-তে থাকে, এখানে লিংক ও মেটাডেটা —
     // এজেন্ট রিপোর্টের সাথে সরাসরি দেখতে পায়। রিপোর্ট মুছলে এই সারিগুলোও মুছে যায়।
     await pool.query(`
       CREATE TABLE IF NOT EXISTS support_report_files (
@@ -339,7 +346,15 @@ async function applyMigrations(pool) {
     `);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_support_report_files_report ON support_report_files(report_id);`);
 
-    // MEDIA_STORE=db: uploaded files kept in our own database (services/mediaStore.js)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS media_file_owners (
+        key TEXT PRIMARY KEY,
+        owner_id INTEGER NOT NULL,
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+    `);
+
+    // আগের আপলোড-করা ফাইলের টেবিল — অ্যাপ আর পড়ে বা লেখে না; পুরনো ডেটা যেন না হারায় তাই রাখা হয়েছে
     await pool.query(`
       CREATE TABLE IF NOT EXISTS media_files (
         key TEXT PRIMARY KEY,
@@ -1348,6 +1363,11 @@ async function applyMigrations(pool) {
     // জন্মতারিখ ছাড়া ১৮+ যাচাই করার কোনো উপায় ছিল না — age-gate কেবল একটা কুকি,
     // আইনি অর্থে বয়স যাচাই নয়। KYC অ্যাপ্রুভালে এই মাঠ থেকেই users.age_verified সেট হবে।
     await pool.query(`ALTER TABLE kyc_requests ADD COLUMN IF NOT EXISTS date_of_birth DATE`);
+    // এনক্রিপ্ট করা রূপ (utils/kycCrypto.js); পুরনো কলাম থাকে, কোনো সারি এখানে বদলায় না
+    await pool.query(`ALTER TABLE kyc_requests ADD COLUMN IF NOT EXISTS document_number_enc TEXT,
+                                               ADD COLUMN IF NOT EXISTS date_of_birth_enc TEXT,
+                                               ADD COLUMN IF NOT EXISTS document_number_last4 VARCHAR(4),
+                                               ADD COLUMN IF NOT EXISTS enc_key_version VARCHAR(20)`);
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS age_verified BOOLEAN DEFAULT false`);
 
     // একজন ইউজারের একসাথে একটাই pending KYC রিকোয়েস্ট থাকতে পারে।
@@ -2083,8 +2103,8 @@ async function applyMigrations(pool) {
       );
     `);
     // users.role (TEXT: 'admin'/'user') বিদ্যমান সব isAdmin/গেট লজিক অপরিবর্তিত রাখতে স্পর্শ করা হয়নি।
-    // role_key নতুন, ঐচ্ছিক, granular permission layer — role_key না থাকলে (NULL) সেই admin
-    // আগের মতোই পূর্ণ অ্যাক্সেস পাবে (backward compatible, super_admin-এর সমতুল্য আচরণ)।
+    // role_key নতুন, ঐচ্ছিক, granular permission layer — role_key না থাকলে (NULL) সেই admin-এর
+    // কোনো permission নেই (services/rbac.js); পুরনো অ্যাডমিনদের রোল নিচে একবার বসে।
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS role_key TEXT REFERENCES roles(key) ON DELETE SET NULL;`);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_users_role_key ON users(role_key);`);
 
@@ -2700,14 +2720,7 @@ async function applyMigrations(pool) {
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_device_sessions_browser_os ON device_sessions(browser, os);`);
     console.log("✅ Phase 07 কোয়েরি পারফরম্যান্স ইনডেক্স ready");
 
-    // ==================== Phase 08: মাস্টার অডিট — Aviator/Crash রাউন্ড অখণ্ডতা ====================
-    // BUG-001: routes/games.js-এ cashout শুধু session-এর gameState-এর ওপর নির্ভর করত।
-    // (ক) কোনো elapsed-time যাচাই ছিল না — বেট বসানোর সাথে সাথেই ক্লায়েন্ট যেকোনো
-    //     multiplier দাবি করে ক্যাশআউট করতে পারত (crashPoint uniform(1,10) হওয়ায়
-    //     প্রায় সবসময় জিতে যাওয়া যেত — পুনরুৎপাদন করা হয়েছে, ৪০ রাউন্ডে ৩৬ জয়)।
-    // (খ) session-ভিত্তিক single-use স্টেট concurrent request-এর বিরুদ্ধে atomic নয় —
-    //     resave:false হওয়ায় একাধিক সমান্তরাল অনুরোধ একই gameState পড়ে ফেলতে পারে,
-    //     একই রাউন্ড একাধিকবার ক্যাশআউট হয় (পুনরুৎপাদন: ১০টা সমান্তরাল রিকোয়েস্টে ৯টা সফল)।
+    // ==================== Phase 08: Aviator/Crash রাউন্ড অখণ্ডতা ====================
     // এই টেবিল রাউন্ডের crash_point/bet_amount/started_at DB-তে রাখে এবং settled_at
     // atomic `UPDATE ... WHERE settled_at IS NULL RETURNING` দিয়ে একবারই claim করা যায় —
     // Postgres-এর row-level lock স্বাভাবিকভাবেই সমান্তরাল claim সিরিয়ালাইজ করে।
@@ -2728,14 +2741,9 @@ async function applyMigrations(pool) {
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_game_rounds_token ON game_rounds(round_token);`);
     console.log("✅ Phase 08 game_rounds টেবিল ready");
 
-    // ==================== Phase 08: মাস্টার অডিট — BUG-002 casino_bet লেজার সাইন ====================
-    // routes/games.js-এ 'casino_bet' এন্ট্রি সবসময় ধনাত্মক betAmount হিসেবে লেখা হতো, অথচ
-    // এটা প্রকৃতপক্ষে ব্যালেন্স থেকে টাকা কাটার (debit) এন্ট্রি — অন্য সব ফ্লোতে (withdraw,
-    // admin add/remove — দেখুন tests/integration/financialLedgerIntegrity.test.js) এই কোডবেসের
-    // মূল ইনভেরিয়েন্ট হলো balance == starting_balance + SUM(coin_transactions.amount)। ধনাত্মক
-    // casino_bet এই ইনভেরিয়েন্ট ভাঙত: প্রতিটা ক্যাসিনো বাজিতে SUM(amount) আসল ব্যালেন্স-পরিবর্তনের
-    // চেয়ে betAmount বেশি দেখাত (aviator/crash-এ ২×betAmount, বাকি ইনস্ট্যান্ট গেমে ১×betAmount,
-    // কারণ সেখানে game_play এন্ট্রিও আলাদাভাবে লেখা হয়)। কোড-সাইন এখন ঠিক করা হলো (নিচে
+    // ==================== Phase 08: casino_bet লেজার সাইন ====================
+    // casino_bet একটা debit এন্ট্রি, তাই লেজারে নেগেটিভ:
+    //  balance == starting_balance + SUM(coin_transactions.amount)।
     // routes/games.js দেখুন); এই ব্যাকফিল পুরনো সারিগুলোকেও সঙ্গতিপূর্ণ করে — শুধু ledger-এর
     // amount কলাম বদলায়, users.coins বা কোনো বাস্তব ব্যালেন্সে হাত দেয় না, তাই idempotent ও নিরাপদ।
     const casinoBetBackfill = await pool.query(
@@ -3240,11 +3248,85 @@ async function applyMigrations(pool) {
     await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS agent_id INTEGER REFERENCES agents(id) ON DELETE RESTRICT');
     await pool.query('CREATE INDEX IF NOT EXISTS idx_users_agent_id ON users (agent_id) WHERE agent_id IS NOT NULL');
     await pool.query('ALTER TABLE agents ADD COLUMN IF NOT EXISTS user_link_code TEXT');
-    await pool.query(`UPDATE agents SET user_link_code = substr(md5(random()::text || id::text || clock_timestamp()::text), 1, 10)
-                       WHERE user_link_code IS NULL`);
+    for (const a of (await pool.query('SELECT id FROM agents WHERE user_link_code IS NULL')).rows) {
+      await pool.query('UPDATE agents SET user_link_code = $1 WHERE id = $2 AND user_link_code IS NULL', [require('./services/agents').newLinkCode(), a.id]);
+    }
     await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS agents_user_link_code_uq ON agents (user_link_code)');
     await pool.query('ALTER TABLE agents ALTER COLUMN user_link_code SET NOT NULL');
     console.log('✅ agent users ready');
+
+    // পেমেন্ট কমিশন ও অ্যাডমিনের Telegram সংযোগ (শুধু নতুন কলাম; পুরোনো সারি অপরিবর্তিত)
+    await pool.query(`ALTER TABLE payment_requests ADD COLUMN IF NOT EXISTS fee_amount NUMERIC(14,2) NOT NULL DEFAULT 0`);
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_user_id BIGINT`);
+    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_users_telegram_user_id ON users(telegram_user_id) WHERE telegram_user_id IS NOT NULL`);
+
+    // পাসওয়ার্ড রিসেট ও উইথড্র-সুরক্ষা (শুধু নতুন কলাম/সেটিং; পুরোনো ডেটা অপরিবর্তিত)
+    const prCol = await pool.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'password_direct_reset_at'`);
+    await pool.query(`ALTER TABLE users
+      ADD COLUMN IF NOT EXISTS password_reset_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS password_direct_reset_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS withdraw_pin_admin_reset_at TIMESTAMPTZ`);
+    if (prCol.rowCount === 0) {
+      // একবারই (কলাম প্রথম তৈরি হওয়ার সময়): আগের সরাসরি-রিসেটের সময় অডিট লগ থেকে নতুন কলামে তোলা
+      await pool.query(`UPDATE users u SET password_direct_reset_at = a.at
+        FROM (SELECT actor_id, MAX(created_at) AS at FROM audit_logs
+               WHERE action = 'PASSWORD_RESET_COMPLETED' AND details::text LIKE '%"direct"%' AND actor_id IS NOT NULL
+               GROUP BY actor_id) a
+        WHERE a.actor_id::text = u.id::text`);
+    }
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS post_reset_hold_cleared_at TIMESTAMPTZ`);
+    await pool.query(`INSERT INTO site_settings (key, value) VALUES ('post_reset_hold_hours', '24'), ('commission_enforcement_enabled', 'false')
+      ON CONFLICT (key) DO NOTHING`);
+    console.log('✅ password reset policy columns ready');
+
+    // ট্রান্সফার-ওয়ালেট গেম: প্রতি ইউজারে এক লক, আর গেম থেকে টাকা ফেরানোর অবস্থা (শুধু নতুন টেবিল)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS wallet_move_locks (
+        user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        token      TEXT NOT NULL,
+        expires_at TIMESTAMPTZ NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS game_balance_returns (
+        user_id          INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        provider         VARCHAR(30) NOT NULL,
+        launched_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        arrived_at       TIMESTAMPTZ,
+        observed_balance NUMERIC(14,2),
+        observed_at      TIMESTAMPTZ,
+        last_attempt_at  TIMESTAMPTZ,
+        next_check_at    TIMESTAMPTZ,
+        last_result      VARCHAR(30),
+        PRIMARY KEY (user_id, provider)
+      );
+      CREATE INDEX IF NOT EXISTS idx_game_balance_returns_due ON game_balance_returns (next_check_at) WHERE arrived_at IS NOT NULL;`);
+    console.log('✅ game balance return tables ready');
+
+    // রোল ছাড়া পুরনো অ্যাডমিনরা এতদিন পূর্ণ ক্ষমতা পেত; একবারই তাদের সেই ক্ষমতা স্পষ্ট super_admin রোল হিসেবে বসে।
+    // এরপর রোল ছাড়া অ্যাডমিনের কোনো permission নেই (services/rbac.js), তাই মার্কার থাকলে আর চলে না।
+    await pool.query(`
+      WITH once AS (
+        INSERT INTO site_settings (key, value) VALUES ('legacy_admin_roles_assigned', '1') ON CONFLICT (key) DO NOTHING RETURNING key
+      )
+      UPDATE users SET role_key = 'super_admin'
+       WHERE role = 'admin' AND role_key IS NULL AND EXISTS (SELECT 1 FROM once)
+    `);
+
+    // এজেন্ট লগইনের 2FA (services/agents.js)
+    await pool.query(`ALTER TABLE agents ADD COLUMN IF NOT EXISTS totp_secret TEXT`);
+    await pool.query(`ALTER TABLE agents ADD COLUMN IF NOT EXISTS totp_enabled BOOLEAN NOT NULL DEFAULT false`);
+    await pool.query(`ALTER TABLE agents ADD COLUMN IF NOT EXISTS totp_last_used_step BIGINT`);
+
+    // টাকার অ্যাডমিন কাজের আগে সাম্প্রতিক 2FA (middleware/requireRecentAdmin2FA.js)
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS admin_2fa_verified_at TIMESTAMPTZ`);
+
+    // দৈনিক ব্যালেন্স বনাম লেজার মিলানো (services/moneyWatch.js)
+    await pool.query(`CREATE TABLE IF NOT EXISTS balance_checks (
+      user_id INTEGER PRIMARY KEY,
+      diff NUMERIC(16,2) NOT NULL,
+      checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
 
   } catch (err) {
     // PHASE 2 fix: আগে error গিলে ফেলা হত, ফলে caller (server.js) migration

@@ -60,13 +60,14 @@ const opsMetrics = require('./opsMetrics');
 const opsGauges = opsMetrics.createOpsGauges(client, register);
 
 // ==================== Route path normalize — /users/123 কে /users/:id বানায়, যাতে লেবেল কার্ডিনালিটি না বাড়ে ====================
+const { redactUrl } = require('../utils/redactUrl');
 function normalizeRoute(req) {
   if (req.route && req.route.path) {
     const base = req.baseUrl || '';
     return (base + req.route.path).replace(/\/+/g, '/') || '/';
   }
   // ম্যাচ না পাওয়া রুট (404 ইত্যাদি) — কার্ডিনালিটি বিস্ফোরণ ঠেকাতে path সরাসরি ব্যবহার না করে সাধারণীকরণ
-  return (req.path || '/unknown').replace(/\/\d+(?=\/|$)/g, '/:id');
+  return redactUrl(req.path || '/unknown').replace(/\/\d+(?=\/|$)/g, '/:id').replace(/\/[A-Za-z0-9_-]{16,}(?=\/|$)/g, '/:id');
 }
 
 /** app.js-এ সবার আগে বসাতে হবে যাতে সব রিকোয়েস্টের সময়/স্ট্যাটাস মাপা যায়। prom-client না থাকলে বা কোনো এরর হলেও রিকোয়েস্ট আটকায় না। */

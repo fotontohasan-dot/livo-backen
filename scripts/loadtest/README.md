@@ -53,6 +53,5 @@ npm run loadtest:seed -- --cleanup
 - **CGNAT**: the generator does not spoof `X-Forwarded-For` (behind Render's LB that would not work). Many users sharing few IPs happens naturally when you run from 1–3 machines; set `LOADTEST_GENERATOR_IPS`. Run once with the generator IP unlisted and watch for 429s and captcha demands (bot detection) on `/login`: that is what real CGNAT users would see.
 - **Login cost**: bcrypt cost 12 makes `POST /login` CPU-heavy; keep the login share low (default 5%).
 - **Per-account login limit**: each VU re-logs in rarely so it stays under 10 attempts / 15 min per account (the limiter counts every attempt, see `docs/STEP3_AUDIT.md` A2).
-- **Slow provider**: the app reaches the mock only when `ALLOW_PROVIDER_BASE_URL_OVERRIDE=true` plus `CRICKET_API_BASE_URL` / `FOOTBALL_API_BASE_URL` are set (staging only; ignored otherwise).
 - **Drills** do not call the Render API; recovery time is measured from the moment you mark the action (ENTER) until 10 consecutive healthy probes of `/health`, `/ready`, `/matches/api/live`.
 - Acceptance targets are in the Step 4 brief; the scripts print the 1000-WS target check (<1% disconnects, 0 "Session ID unknown"). Owner confirms latency targets.

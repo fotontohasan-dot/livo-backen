@@ -1,21 +1,8 @@
 // tests/integration/marketStatusIntegrity.test.js
-// ---------------------------------------------------------------------------
-// স্পোর্টস মার্কেট status ও সেটেলমেন্ট ইন্টিগ্রিটি।
-//
-// AUDIT FINDING ১ (এখানে ঠিক করা হয়েছে): views/admin/markets.ejs-এর Suspend/Open
-// ফর্মে কোনো status ইনপুটই নেই — শুধু একটা submit বাটন। তাই
-// `UPDATE markets SET status = $1` [req.body.status] সবসময় undefined পেয়ে
-// status NULL করে দিত। routes/matches.js বাজি নেওয়ার আগে `status = 'open'`
-// খোঁজে, আর NULL কখনো 'open'-এর সমান নয় — অর্থাৎ বাটনটা একবার চাপলেই মার্কেট
-// চিরতরে অচল, এবং আবার চাপলেও প্রতিবার NULL-ই বসত বলে ফেরানোর কোনো পথ ছিল না।
-// HTTP 302 আসায় অ্যাডমিনের কাছে সফল দেখাত।
-//
-// AUDIT FINDING ২: /markets/:id/settle-এ মার্কেট ইতিমধ্যে সেটেল কি না তার কোনো
-// গার্ড ছিল না, আর toggle যেকোনো স্ট্রিং (whitelist ছাড়া) বসাতে পারত — দুটো
-// মিলে সেটেল হওয়া মার্কেট আবার 'open' করে জানা ফলাফলে বাজি নেওয়ার পথ খুলত।
-// ---------------------------------------------------------------------------
+// প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
 
 const { pool } = require('../../db');
+const { confirmAdmin2FA } = require('../helpers/admin2fa');
 const {
   getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA, extractCsrfToken
 } = require('../helpers/app');
@@ -30,8 +17,9 @@ async function makeAdminAgent() {
     confirmPassword: 'SecurePass123', _csrf: token
   });
   const res = await pool.query(
-    'UPDATE users SET role = $1 WHERE username = $2 RETURNING id', ['admin', username]
+    "UPDATE users SET role = $1, role_key = 'super_admin' WHERE username = $2 RETURNING id", ['admin', username]
   );
+  await confirmAdmin2FA(agent, res.rows[0].id);
   return { agent, userId: res.rows[0].id };
 }
 

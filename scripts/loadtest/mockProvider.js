@@ -1,14 +1,11 @@
 #!/usr/bin/env node
 // scripts/loadtest/mockProvider.js
 // ---------------------------------------------------------------------------
-// C2 — স্পোর্টস / ক্যাসিনো / SMS মক সার্ভার। লোড টেস্টে আসল (পেইড) API কখনো ডাকা হয় না।
+// C2 — ক্যাসিনো / SMS মক সার্ভার। লোড টেস্টে আসল (পেইড) API কখনো ডাকা হয় না।
 // কোনো বাইরের নেটওয়ার্ক কল নেই, কোনো আসল key লাগে না; শুধু নিজের পোর্টে শোনে।
 //
 // অ্যাপকে এখানে ঘোরানো (staging env, শুধু staging-এ — production-এ কখনো নয়):
 //   ALLOW_PROVIDER_BASE_URL_OVERRIDE=true
-//   CRICKET_API_BASE_URL=https://<mock-host>/cricket      (→ /cricket/v1/currentMatches ...)
-//   FOOTBALL_API_BASE_URL=https://<mock-host>/football    (→ /football/predictions/list)
-//   CRICKET_API_KEY=mock  RAPIDAPI_KEY=mock               (নকল মান)
 //   SMS_API_URL=https://<mock-host>/sms/send  SMS_API_KEY=mock
 //   PROVIDER_<NAME>_API_URL=https://<mock-host>/casino     (ক্যাসিনো অ্যাডাপ্টারের জন্য)
 // মক হোস্টটা staging-এর নিজের একটা ছোট Render Web Service হিসেবে চালানো যায় (docs/STAGING_SETUP.md), অথবা
@@ -33,21 +30,6 @@ setInterval(() => { tick++; }, 2000).unref(); // স্কোর ধীরে �
 const json = (res, code, body) => { const s = JSON.stringify(body); res.writeHead(code, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(s) }); res.end(s); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function cricketMatches() {
-  return Array.from({ length: MATCH_COUNT }, (_, i) => ({
-    id: `mock-cric-${i + 1}`, name: `Mock Team A${i + 1} vs Mock Team B${i + 1}`,
-    status: i % 3 === 0 ? 'Match not started' : 'Live',
-    venue: 'Mock Ground', date: new Date().toISOString().slice(0, 10), dateTimeGMT: new Date().toISOString(),
-    teams: [`Mock Team A${i + 1}`, `Mock Team B${i + 1}`], teamInfo: [], matchType: 't20',
-    score: [{ r: (tick * 3 + i) % 200, w: (tick + i) % 10, o: ((tick + i) % 20) + 0.1, inning: 'Mock Team A Inning 1' }]
-  }));
-}
-function footballList() {
-  return Array.from({ length: MATCH_COUNT }, (_, i) => ({
-    id: `mock-fb-${i + 1}`, home_team: `Mock FC H${i + 1}`, away_team: `Mock FC A${i + 1}`,
-    competition_name: 'Mock League', date: new Date().toISOString().slice(0, 10)
-  }));
-}
 
 /** মোড অনুযায়ী বিলম্ব/ব্যর্থতা। true = ইতিমধ্যে সাড়া দেওয়া হয়েছে (ব্যর্থতা)। */
 async function applyMode(res) {
@@ -80,15 +62,10 @@ const server = http.createServer(async (req, res) => {
   }
   if (p === '/health') return json(res, 200, { ok: true });
 
-  if (p.startsWith('/cricket/v1/') || p.startsWith('/football/') || p.startsWith('/sms/') || p.startsWith('/casino/')) {
+  if (p.startsWith('/sms/') || p.startsWith('/casino/')) {
     if (await applyMode(res)) return;
   }
 
-  // ---- cricapi.com আকার ----
-  if (p === '/cricket/v1/currentMatches' || p === '/cricket/v1/matches') return json(res, 200, { status: 'success', data: cricketMatches(), info: { hitsToday: 1, hitsLimit: 100000 } });
-  if (p === '/cricket/v1/match_info') return json(res, 200, { status: 'success', data: cricketMatches()[0] });
-  // ---- RapidAPI football আকার ----
-  if (p === '/football/predictions/list') return json(res, 200, { data: footballList() });
   // ---- SMS জেনেরিক গেটওয়ে: শুধু গ্রহণ করে, কোথাও পাঠায় না ----
   if (p === '/sms/send') { for await (const _ of req) { /* বডি ফেলে দেওয়া */ } return json(res, 200, { ok: true, id: crypto.randomUUID(), mock: true }); }
   // ---- ক্যাসিনো: গেম তালিকা (adapter-এর আকার প্রোভাইডারভেদে; এটা সাধারণ ফরম্যাট, প্রয়োজনে মানিয়ে নিন) ----

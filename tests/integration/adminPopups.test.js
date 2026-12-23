@@ -27,10 +27,10 @@ describe('promoPopup — ইনপুট ভ্যালিডেশন', () => 
     expect(s.position).toBe('center');
   });
 
-  test('ছবির URL: শুধু সাইট-পাথ ও Cloudinary; javascript:/data:/অন্য হোস্ট/http বাদ', () => {
+  test('ছবির URL: শুধু সাইট-পাথ; javascript:/data:/অন্য হোস্ট/http বাদ', () => {
     expect(promoPopup.isSafeImageUrl('/images/popups/a.png')).toBe(true);
-    expect(promoPopup.isSafeImageUrl('https://res.cloudinary.com/x/image/upload/a.png')).toBe(true);
-    ['javascript:alert(1)', 'data:image/png;base64,AAAA', '//evil.com/a.png', 'http://res.cloudinary.com/a.png',
+    expect(promoPopup.isSafeImageUrl('https://example.com/a.png')).toBe(false);
+    ['javascript:alert(1)', 'data:image/png;base64,AAAA', '//evil.com/a.png', 'http://example.com/a.png',
       'https://evil.com/a.png', '/a b.png', '/a"onerror="x', ''].forEach((u) => {
       expect(promoPopup.isSafeImageUrl(u)).toBe(false);
     });
@@ -62,7 +62,7 @@ beforeAll(async () => {
   await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form').send({
     username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token
   });
-  await pool.query('UPDATE users SET role = $1 WHERE username = $2', ['admin', username]);
+  await pool.query("UPDATE users SET role = $1, role_key = 'super_admin' WHERE username = $2", ['admin', username]);
   adminAgent = agent;
   csrf = extractCsrfToken((await adminAgent.get('/admin/popups')).text);
   if (!csrf) throw new Error('CSRF token not found on /admin/popups');
@@ -173,11 +173,12 @@ describe('অ্যাডমিন পপআপ রুট', () => {
     expect((await promoPopup.getSettings()).resetVersion).toBe(before + 1);
   });
 
-  test('ছবি আপলোড: ছবি নয় এমন ফাইল প্রত্যাখ্যান (400), ফাইল ছাড়া 400', async () => {
-    const noFile = await adminAgent.post('/admin/popups/upload').set('x-csrf-token', csrf);
-    expect(noFile.status).toBe(400);
-    const notImg = await adminAgent.post('/admin/popups/upload').set('x-csrf-token', csrf)
-      .attach('image', Buffer.from('<?php echo 1; ?> not an image at all'), { filename: 'x.png', contentType: 'image/png' });
-    expect(notImg.status).toBe(400);
+  test('ছবি আপলোড: পরিষ্কার বার্তাসহ 503, ক্র্যাশ নয়', async () => {
+    for (const buf of [null, Buffer.from('<?php echo 1; ?> not an image at all')]) {
+      const r = adminAgent.post('/admin/popups/upload').set('x-csrf-token', csrf);
+      const res = await (buf ? r.attach('image', buf, { filename: 'x.png', contentType: 'image/png' }) : r);
+      expect(res.status).toBe(503);
+      expect(res.body.code).toBe('UPLOADS_DISABLED');
+    }
   });
 });

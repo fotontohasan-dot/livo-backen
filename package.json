@@ -26,19 +26,18 @@
     "loadtest:ws": "node scripts/loadtest/ws.js",
     "loadtest:http": "node scripts/loadtest/http.js",
     "loadtest:drill": "node scripts/loadtest/drills.js",
-    "loadtest:pgstat": "node scripts/loadtest/pgStatReport.js"
+    "loadtest:pgstat": "node scripts/loadtest/pgStatReport.js",
+    "hooks:install": "git config core.hooksPath .githooks"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
     "@sentry/node": "^11.27.0",
     "@socket.io/redis-adapter": "^8.3.0",
     "@tailwindcss/postcss": "^4.3.5",
-    "aws4": "^1.13.2",
     "bcryptjs": "^3.0.3",
     "bullmq": "^6.7.13",
     "canvas-confetti": "^1.9.4",
     "chart.js": "^4.6.3",
-    "cloudinary": "^2.11.0",
     "compression": "^1.8.2",
     "connect-flash": "^0.1.1",
     "connect-pg-simple": "^10.0.0",
@@ -80,7 +79,22 @@
     "browserslist": "^4.28.7",
     "unzipper": "^0.12.5",
     "minimatch": "^11.0.13",
-    "zod": "^4.6.6"
+    "zod": "^4.6.6",
+    "swagger-jsdoc": {
+      "glob": "^14.0.9"
+    },
+    "test-exclude": {
+      "glob": "^14.0.9"
+    },
+    "@jest/reporters": {
+      "glob": "^14.0.9"
+    },
+    "jest-config": {
+      "glob": "^14.0.9"
+    },
+    "jest-runtime": {
+      "glob": "^14.0.9"
+    }
   },
   "devDependencies": {
     "@babel/plugin-transform-export-namespace-from": "7.29.17",

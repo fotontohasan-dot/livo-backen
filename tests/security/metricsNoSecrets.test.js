@@ -29,7 +29,7 @@ async function makeAdminAgent() {
   await agent.post('/login').set('User-Agent', REALISTIC_UA).type('form')
     .send({ identifier: phone, password: PASSWORD, _csrf: token });
   // বিদ্যমান metricsAuthBanCheck-এর মতোই: সাধারণ লগইনের পর role উন্নীত (metricsAuth প্রতি অনুরোধে DB থেকে role দেখে)
-  await pool.query(`UPDATE users SET role = 'admin' WHERE id = $1`, [r.rows[0].id]);
+  await pool.query(`UPDATE users SET role = 'admin', role_key = 'super_admin' WHERE id = $1`, [r.rows[0].id]);
   return agent;
 }
 

@@ -14,6 +14,7 @@
 
 require('dotenv').config();
 require('./utils/normalizeRedisEnv').normalizeRedisEnv();
+require('./services/envValidator').runStartupValidation();
 const process = require('node:process');
 const sentryService = require('./services/sentry');
 const { connectDB } = require('./db');

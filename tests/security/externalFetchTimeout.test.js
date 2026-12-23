@@ -4,7 +4,7 @@ const path = require('path');
 // ==================== external HTTP কলে টাইমআউট ====================
 //
 // Node-এর গ্লোবাল fetch()-এ ডিফল্ট টাইমআউট নেই। কোডবেসে ১৩টা জায়গায়
-// তৃতীয় পক্ষের API ডাকা হত (Cloudinary, Telegram, SMS গেটওয়ে, AI API,
+// তৃতীয় পক্ষের API ডাকা হত (Telegram, SMS গেটওয়ে, AI API,
 // GitHub) — কোথাও টাইমআউট ছিল না। একটা ধীর upstream পুরো রিকোয়েস্ট আটকে
 // রাখত, আর scheduler/queue থেকে ডাকা হলে কাজ জমতে থাকত।
 //

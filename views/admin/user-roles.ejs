@@ -28,11 +28,11 @@ function escapeHtml(str) {
           <tr class="">
             <td class="">${escapeHtml(u.username)}</td>
             <td class="is-muted">${escapeHtml(u.email || '-')}</td>
-            <td class="">${u.role_key ? `<span class="ui-badge ui-badge--brand">${escapeHtml(u.role_key)}</span>` : '<span class="ui-badge ui-badge--warning">' + t('ap5_super_admin') + ' ' + t('adm_default_paren') + '</span>'}</td>
+            <td class="">${u.role_key ? `<span class="ui-badge ui-badge--brand">${escapeHtml(u.role_key)}</span>` : '<span class="ui-badge ui-badge--danger">' + t('admin_role_none') + '</span>'}</td>
             <td class="">
               <form method="POST" action="/admin/user-roles/${u.id}/assign" class="flex gap-2">
-                <select name="role_key" class="ui-select">
-                  <option value="">${t('aur_none')}</option>
+                <select name="role_key" class="ui-select" required>
+                  ${u.role_key ? '' : `<option value="">${t('admin_role_none')}</option>`}
                   ${roles.map(r => `<option value="${r.key}" ${u.role_key === r.key ? 'selected' : ''}>${escapeHtml(r.name)}</option>`).join('')}
                 </select>
                 <button type="submit" class="ui-btn ui-btn--secondary ui-btn--sm">${t('aur_save')}</button>

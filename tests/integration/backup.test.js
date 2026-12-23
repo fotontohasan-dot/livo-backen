@@ -11,6 +11,8 @@ const { pool } = require('../../db');
 const backupManager = require('../../services/backupManager');
 const { app, getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA, freshRequest } = require('../helpers/app');
 
+const { admin2faCode } = require('../helpers/admin2fa');
+
 async function makeAdminAgent() {
   const { agent, token } = await getCsrfAgent('/register');
   const username = uniqueUsername();
@@ -20,8 +22,8 @@ async function makeAdminAgent() {
     .set('User-Agent', REALISTIC_UA)
     .type('form')
     .send({ username, phone, password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-  await pool.query('UPDATE users SET role = $1 WHERE username = $2', ['admin', username]);
-  return { agent, username };
+  const userId = (await pool.query("UPDATE users SET role = $1, role_key = 'super_admin' WHERE username = $2 RETURNING id", ['admin', username])).rows[0].id;
+  return { agent, username, userId };
 }
 
 describe('Backup & Restore System', () => {
@@ -228,14 +230,7 @@ describe('Backup & Restore System', () => {
     });
   });
 
-  // ==================== ৭. Admin Route — Full Functional Test (HTTP) ====================
-  // পূর্বের AUDIT FINDING (এখন ঠিক করা হয়েছে): views/admin/backups.ejs-এর fmtSize(bytes)
-  // ফাংশনে `bytes < 1024` হলে while লুপ একবারও চলত না, ফলে `n` তখনও pg ড্রাইভারের রিটার্ন
-  // করা BIGINT স্ট্রিং-ই থেকে যেত (নাম্বার নয়) — আর `n.toFixed(1)` স্ট্রিং-এ কল করলে
-  // "n.toFixed is not a function" থ্রো করত, পুরো পেজ 500 দিত। অর্থাৎ 1KB-এর কম সাইজের
-  // যেকোনো ব্যাকআপ রেকর্ড (ছোট config/uploads ব্যাকআপ, বা ব্যর্থ ব্যাকআপ যার size_bytes=0)
-  // থাকলেই /admin/backups history পেজ ভেঙে পড়ত। fmtSize() এখন শুরুতেই Number()-এ কনভার্ট
-  // করে, আর নিচের টেস্টটা সেই ফিক্সের রিগ্রেশন গার্ড হিসেবে কাজ করে।
+  // প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
   describe('Admin backup routes (HTTP, full functional flow)', () => {
     test('unauthenticated ব্যবহারকারী /admin/backups-এ অ্যাক্সেস পায় না', async () => {
       const res = await freshRequest().get('/admin/backups').set('User-Agent', REALISTIC_UA);
@@ -266,11 +261,11 @@ describe('Backup & Restore System', () => {
     });
 
     test('admin POST /admin/backups/create type=all — manual backup তৈরি করে ও history-তে যোগ হয়', async () => {
-      const { agent } = await makeAdminAgent();
+      const { agent, userId } = await makeAdminAgent();
       const page = await agent.get('/login').set('User-Agent', REALISTIC_UA);
       const token = /<meta name="csrf-token" content="([^"]*)"/.exec(page.text || '')?.[1] || '';
 
-      const res = await agent.post('/admin/backups/create').set('User-Agent', REALISTIC_UA).type('form').send({ type: 'all', _csrf: token });
+      const res = await agent.post('/admin/backups/create').set('User-Agent', REALISTIC_UA).type('form').send({ type: 'all', twofa_code: await admin2faCode(userId), _csrf: token });
       expect(res.status).toBe(302);
       expect(res.headers.location).toMatch(/created=3/);
 
@@ -279,22 +274,24 @@ describe('Backup & Restore System', () => {
       expect(created.every((b) => b.status === 'completed')).toBe(true);
     });
 
-    test('admin GET /admin/backups/:id/download — সঠিক ফাইল বাইট ডাউনলোড হয়', async () => {
+    test('admin POST /admin/backups/:id/download — সঠিক ফাইল বাইট ডাউনলোড হয়', async () => {
       const record = await backupManager.createDatabaseBackup({ source: 'manual' });
-      const { agent } = await makeAdminAgent();
+      const { agent, userId } = await makeAdminAgent();
 
-      const res = await agent.get(`/admin/backups/${record.id}/download`).set('User-Agent', REALISTIC_UA);
+      const page = await agent.get('/login').set('User-Agent', REALISTIC_UA);
+      const token = /<meta name="csrf-token" content="([^"]*)"/.exec(page.text || '')?.[1] || '';
+      const res = await agent.post(`/admin/backups/${record.id}/download`).set('User-Agent', REALISTIC_UA).type('form').send({ twofa_code: await admin2faCode(userId), _csrf: token });
       expect(res.status).toBe(200);
       expect(res.headers['content-disposition']).toMatch(new RegExp(record.filename));
     });
 
     test('admin POST /admin/backups/:id/restore — সফল হলে redirect করে restored= প্যারামিটার সহ', async () => {
       const record = await backupManager.createDatabaseBackup({ source: 'manual' });
-      const { agent } = await makeAdminAgent();
+      const { agent, userId } = await makeAdminAgent();
       const page = await agent.get('/login').set('User-Agent', REALISTIC_UA);
       const token = /<meta name="csrf-token" content="([^"]*)"/.exec(page.text || '')?.[1] || '';
 
-      const res = await agent.post(`/admin/backups/${record.id}/restore`).set('User-Agent', REALISTIC_UA).type('form').send({ _csrf: token });
+      const res = await agent.post(`/admin/backups/${record.id}/restore`).set('User-Agent', REALISTIC_UA).type('form').send({ twofa_code: await admin2faCode(userId), _csrf: token });
       expect(res.status).toBe(302);
       expect(res.headers.location).toMatch(/restored=database/);
     });
@@ -307,11 +304,11 @@ describe('Backup & Restore System', () => {
       corrupted[corrupted.length - 1] ^= 0xff;
       fs.writeFileSync(filePath, corrupted);
 
-      const { agent } = await makeAdminAgent();
+      const { agent, userId } = await makeAdminAgent();
       const page = await agent.get('/login').set('User-Agent', REALISTIC_UA);
       const token = /<meta name="csrf-token" content="([^"]*)"/.exec(page.text || '')?.[1] || '';
 
-      const res = await agent.post(`/admin/backups/${record.id}/restore`).set('User-Agent', REALISTIC_UA).type('form').send({ _csrf: token });
+      const res = await agent.post(`/admin/backups/${record.id}/restore`).set('User-Agent', REALISTIC_UA).type('form').send({ twofa_code: await admin2faCode(userId), _csrf: token });
       expect(res.status).toBe(302);
       expect(res.headers.location).toMatch(/error=/);
 
@@ -320,11 +317,11 @@ describe('Backup & Restore System', () => {
 
     test('admin POST /admin/backups/:id/delete — history থেকে সরিয়ে দেয়', async () => {
       const record = await backupManager.createDatabaseBackup({ source: 'manual' });
-      const { agent } = await makeAdminAgent();
+      const { agent, userId } = await makeAdminAgent();
       const page = await agent.get('/login').set('User-Agent', REALISTIC_UA);
       const token = /<meta name="csrf-token" content="([^"]*)"/.exec(page.text || '')?.[1] || '';
 
-      const res = await agent.post(`/admin/backups/${record.id}/delete`).set('User-Agent', REALISTIC_UA).type('form').send({ _csrf: token });
+      const res = await agent.post(`/admin/backups/${record.id}/delete`).set('User-Agent', REALISTIC_UA).type('form').send({ twofa_code: await admin2faCode(userId), _csrf: token });
       expect(res.status).toBe(302);
 
       const gone = await backupManager.getBackupById(record.id);

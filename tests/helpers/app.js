@@ -133,9 +133,9 @@ function nextPhoneSeq() {
 }
 
 function uniquePhone() {
-  const epoch = Math.floor(Date.now() / 1000) % 10000;
+  const epoch = 3000 + (Math.floor(Date.now() / 1000) % 7000); // তৃতীয় ডিজিট সবসময় ৩–৯ (বৈধ অপারেটর)
   const seq = nextPhoneSeq() % 100000;
-  return `01${String(epoch).padStart(4, '0')}${String(seq).padStart(5, '0')}`;
+  return `01${epoch}${String(seq).padStart(5, '0')}`;
 }
 
 module.exports = { app, server, expressApp, ensureListening, extractCsrfToken, getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA, fakeIp, wrapAgentWithIp, freshRequest };

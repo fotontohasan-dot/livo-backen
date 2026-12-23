@@ -141,7 +141,8 @@ describe('বুট সতর্কতা', () => {
   });
 
   test('সব সেট থাকলে কোনো সতর্কতা নেই', () => {
-    const env = { WALLET_CALLBACK_BKASH_SECRET: 'a', WALLET_CALLBACK_NAGAD_PUBLIC_KEY: 'b', WALLET_CALLBACK_ROCKET_SECRET: 'c', WALLET_CALLBACK_UPAY_SECRET: 'd' };
+    const env = {
+      WALLET_CALLBACK_BKASH_DOC_CONFIRMED: 'true', WALLET_CALLBACK_NAGAD_DOC_CONFIRMED: 'true', WALLET_CALLBACK_ROCKET_DOC_CONFIRMED: 'true', WALLET_CALLBACK_UPAY_DOC_CONFIRMED: 'true', WALLET_CALLBACK_BKASH_SECRET: 'a', WALLET_CALLBACK_NAGAD_PUBLIC_KEY: 'b', WALLET_CALLBACK_ROCKET_SECRET: 'c', WALLET_CALLBACK_UPAY_SECRET: 'd' };
     expect(svc.bootWarnings(env)).toEqual([]);
   });
 

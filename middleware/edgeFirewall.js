@@ -2,9 +2,7 @@
 // ---------------------------------------------------------------------------
 // অ্যাপ-স্তরের ফায়ারওয়াল — হ্যাকারদের স্ক্যানার/প্রোব আটকানো।
 //
-// হ্যাকার সাধারণত সাইটের গঠন জানতে প্রথমে স্বয়ংক্রিয় স্ক্যানার চালায়:
-// /.env, /.git/config, /package.json, /server.js, /wp-admin, *.php, *.map,
-// /../../etc/passwd ইত্যাদি। এই মিডলওয়্যার:
+// স্বয়ংক্রিয় স্ক্যানারের চেনা পাথগুলো থামায়। এই মিডলওয়্যার:
 //   ১. এমন প্রতিটা রিকোয়েস্টে সাথে সাথে সাধারণ 404 দেয় — কোনো রুট/ভিউ/ডিবি
 //      পর্যন্ত পৌঁছায় না, কোনো তথ্য ফাঁস হয় না।
 //   ২. প্রতিটা প্রোবকে ওই IP-র "স্ট্রাইক" হিসেবে গোনে; ১০ মিনিটে ১০টা স্ট্রাইক
@@ -119,7 +117,7 @@ function createEdgeFirewall(opts = {}) {
   async function ban(ip, reason, req) {
     memBans.set(ip, Date.now() + banSec * 1000);
     try { await cache.set(`${prefix}ban:${ip}`, '1', banSec); } catch (e) { /* মেমরিতে আছে */ }
-    try { await onBan({ ip, reason, path: String(req.originalUrl || '').slice(0, 200), banSec, req }); } catch (e) { /* অ্যালার্ট ঐচ্ছিক */ }
+    try { await onBan({ ip, reason, path: require('../utils/redactUrl').redactUrl(req.originalUrl), banSec, req }); } catch (e) { /* অ্যালার্ট ঐচ্ছিক */ }
   }
 
   return async function edgeFirewall(req, res, next) {
@@ -137,7 +135,7 @@ function createEdgeFirewall(opts = {}) {
     if (scanUrl() && !neverBan) {
       const attack = shield.classifyUrl(req);
       if (attack) {
-        const r = await shield.report(req, { reason: `URL-এ আক্রমণ (${attack.reason})`, severity: attack.severity, detail: String(req.originalUrl || '').slice(0, 150) });
+        const r = await shield.report(req, { reason: `URL-এ আক্রমণ (${attack.reason})`, severity: attack.severity, detail: require('../utils/redactUrl').redactUrl(req.originalUrl) });
         if (r.banned) res.set('Connection', 'close');
         return res.status(r.banned ? 403 : 404).end();
       }

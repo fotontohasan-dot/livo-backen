@@ -87,8 +87,6 @@ describe('nonMockProviders — staging বুট সতর্কতা', () => {
   test('সব মক URL-এ ঘোরানো থাকলে খালি', () => {
     const env = {
       ALLOW_PROVIDER_BASE_URL_OVERRIDE: 'true',
-      CRICKET_API_KEY: 'mock', RAPIDAPI_KEY: 'mock',
-      CRICKET_API_BASE_URL: 'https://livo-mock-provider-staging.onrender.com/cricket',
       FOOTBALL_API_BASE_URL: 'https://livo-mock-provider-staging.onrender.com/football',
       SMS_API_URL: 'https://livo-mock-provider-staging.onrender.com/sms/send', SMS_API_KEY: 'mock',
       PROVIDER_MOCK_CASINO_API_URL: 'https://x/casino'
@@ -97,16 +95,15 @@ describe('nonMockProviders — staging বুট সতর্কতা', () => {
   });
   test('আসল কী/URL থাকলে নাম আসে, মান (সিক্রেট) কখনো নয়', () => {
     const env = {
-      CRICKET_API_KEY: 'SECRET-CRICKET-123', RAPIDAPI_KEY: 'SECRET-RAPID-456',
       SMS_API_URL: 'https://sms.real.example/send', SMS_API_KEY: 'SECRET-SMS-789',
       PROVIDER_DB_GAMES_API_URL: 'https://casino.real.example', PROVIDER_DB_GAMES_SECRET: 'SECRET-CASINO',
       SSLCZ_STORE_ID: 'SECRET-ID', SSLCZ_STORE_PASSWD: 'SECRET-PW'
     };
     const out = nonMockProviders(env);
-    expect(out.length).toBe(5);
+    expect(out.length).toBe(3);
     const text = out.join('\n');
     expect(text).not.toMatch(/SECRET-|real\.example/);
-    expect(text).toMatch(/cricket/); expect(text).toMatch(/football/); expect(text).toMatch(/sms/);
+    expect(text).toMatch(/sms/);
     expect(text).toMatch(/casino:db_games/); expect(text).toMatch(/sslcommerz/);
   });
 });

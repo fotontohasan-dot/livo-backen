@@ -111,14 +111,9 @@ describe('admin-kyc.js — রানটাইমে ইনলাইন হ্য
     expect(script).not.toMatch(/onerror=\\?["']/);
   });
 
-  test('ডকুমেন্ট প্রিভিউ DOM API দিয়ে বানানো হয়, error হ্যান্ডলার addEventListener-এ', () => {
-    expect(script).toMatch(/createElement\('img'\)/);
-    expect(script).toMatch(/img\.addEventListener\('error'/);
-  });
-
-  test('ডকুমেন্ট URL এখনো সার্ভার-প্রক্সি — Cloudinary URL সরাসরি নয়', () => {
-    expect(script).toMatch(/'\/admin\/kyc\/' \+ encodeURIComponent\(k\.id\) \+ '\/document'/);
-    expect(script).not.toMatch(/res\.cloudinary\.com/);
+  test('ফাইল রাখা হয় না — কোনো ডকুমেন্ট ছবি বা লিংক চাওয়া হয় না, জন্মতারিখ দেখানো হয়', () => {
+    expect(script).not.toMatch(/createElement\('img'\)|\/document'|document_url/);
+    expect(script).toMatch(/k\.date_of_birth/);
   });
 
   test('eval / new Function ব্যবহার হয় না', () => {

@@ -24,12 +24,7 @@ function clampPage(value, max = MAX_PAGE) {
  * ---------------------------------------------------------------------------
  */
 
-// দ্রষ্টব্য: redirectTo==='back' হলে আগে সরাসরি req.get('Referer') ব্যবহার করা হতো।
-// Referer সম্পূর্ণ ক্লায়েন্ট-নিয়ন্ত্রিত, তাই বাইরের কোনো পেজ থেকে ত্রুটিপূর্ণ id/amount-সহ
-// লিংকে ক্লিক করালে অ্যাডমিনকে ওই বাইরের সাইটেই ফেরত পাঠানো যেত — যাচাই করে দেখা গেছে
-// Location হেডারে আক্রমণকারীর URL-ই বসত (open redirect)। utils/redirectBack.js-এর
-// backUrl() একই সমস্যার নিরাপদ সমাধান আগে থেকেই রাখে: same-host যাচাই করে, আর
-// protocol-relative বা non-http স্কিম প্রত্যাখ্যান করে।
+// redirectTo==='back' হলে utils/redirectBack.js-এর backUrl() — শুধু নিজের সাইটের পাথ।
 const { backUrl } = require('../utils/redirectBack');
 const { tr } = require('../utils/i18n');
 

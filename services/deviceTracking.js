@@ -3,10 +3,11 @@
 // "Active Devices" ট্র্যাক করে যাতে ইউজার নির্দিষ্ট ডিভাইস বা সব ডিভাইস থেকে লগআউট করতে পারে।
 
 const crypto = require('crypto');
-const { destroySessionById } = require('./sessionStore');
+const { destroySessionById, findStoredSidsForUser } = require('./sessionStore');
 const refreshTokens = require('./refreshTokens');
 const geoip = require('geoip-lite');
 const { pool } = require('../db');
+const { DEVICE_SESSION_COLS, LOGIN_LOG_COLS } = require('../utils/listColumns');
 const { logAdminAction } = require('./fraudDetection');
 const { sendQueuedEmail } = require('./email');
 
@@ -65,7 +66,7 @@ function computeSignature(fingerprint, ua) {
 }
 
 function extractIp(req) {
-  return (req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+  return (req.ip || '');
 }
 
 /**
@@ -168,15 +169,16 @@ async function touchDeviceActivity(req) {
 
 async function listActiveSessions(userId, currentSid) {
   const r = await pool.query(
-    `SELECT * FROM device_sessions WHERE user_id = $1 AND revoked_at IS NULL ORDER BY last_activity DESC`,
-    [userId]
+    `SELECT ${DEVICE_SESSION_COLS}, COALESCE(sid = $2, false) AS is_current
+       FROM device_sessions WHERE user_id = $1 AND revoked_at IS NULL ORDER BY last_activity DESC`,
+    [userId, currentSid || null]
   );
-  return r.rows.map(row => ({ ...row, is_current: row.sid === currentSid }));
+  return r.rows; // sid কখনো বাইরে যায় না
 }
 
 async function listLoginHistory(userId, limit = 50, offset = 0) {
   const r = await pool.query(
-    `SELECT * FROM login_logs WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
+    `SELECT ${LOGIN_LOG_COLS} FROM login_logs l WHERE l.user_id = $1 ORDER BY l.created_at DESC LIMIT $2 OFFSET $3`,
     [userId, limit, offset]
   );
   return r.rows.map(row => ({ ...row, ...parseUserAgent(row.user_agent) }));
@@ -206,7 +208,8 @@ async function revokeDeviceSession(userId, deviceSessionId, actorLabel) {
   return true;
 }
 
-async function revokeAllOtherSessions(userId, currentSid, actorLabel) {
+// deep: device_sessions সারি নেই এমন সেশনও (অ্যাডমিন লগইন) — অ্যাডমিন নিজের পাসওয়ার্ড বদলালে
+async function revokeAllOtherSessions(userId, currentSid, actorLabel, { deep = false } = {}) {
   // বর্তমান সেশন বাদে বাকি সব ডিভাইসের রিফ্রেশ টোকেন বাতিল (device_sessions সারি না থাকলেও)
   try { await refreshTokens.revokeAllExceptSid(userId, currentSid); } catch (e) { console.error('refresh token revoke (others) error:', e.message); }
   const rows = await pool.query(
@@ -218,11 +221,50 @@ async function revokeAllOtherSessions(userId, currentSid, actorLabel) {
     try { await pool.query(`DELETE FROM user_sessions WHERE sid = $1`, [row.sid]); } catch (e) {}
     await destroySessionById(row.sid); // Redis স্টোর সক্রিয় থাকলে সেখান থেকেও
   }
+  if (deep) {
+    const stored = await pool.query(`SELECT sid FROM user_sessions WHERE sess->'user'->>'id' = $1::text`, [String(userId)])
+      .catch(() => ({ rows: [] }));
+    for (const sid of new Set([...stored.rows.map((r) => r.sid), ...await findStoredSidsForUser(userId)])) {
+      if (sid === currentSid) continue;
+      await pool.query('DELETE FROM user_sessions WHERE sid = $1', [sid]).catch(() => {});
+      await destroySessionById(sid);
+    }
+  }
   if (rows.rows.length) {
     await logAdminAction(null, actorLabel || 'SYSTEM', 'ALL_OTHER_SESSIONS_REVOKED',
       `ইউজার #${userId} — ${rows.rows.length}টি অন্য ডিভাইস থেকে লগআউট করা হয়েছে`, null);
   }
   return rows.rows.length;
+}
+
+// Revoke every stored session belonging to a user, including sessions that
+// never created a device_sessions row (e.g. admin-panel logins). Used on
+// demotion so no pre-demotion session survives in the store.
+async function revokeAllSessionsForUser(userId, actorLabel, { deep = false } = {}) {
+  try { await refreshTokens.revokeAllExceptSid(userId, ''); } catch (e) { console.error('refresh token revoke (all) error:', e.message); }
+  let sids = [];
+  // Redis স্টোরে সেশন থাকলে user_sessions খালি — তাই device_sessions-এর sid-ও নেওয়া হয়
+  try {
+    const dev = await pool.query('SELECT sid FROM device_sessions WHERE user_id = $1 AND revoked_at IS NULL', [userId]);
+    sids = dev.rows.map((r) => r.sid).filter(Boolean);
+  } catch (e) { console.error('device_sessions lookup error:', e.message); }
+  // deep: device_sessions সারি নেই এমন সেশনও (অ্যাডমিন লগইন) পুরো Redis স্টোর খুঁজে বাতিল — শুধু বিরল অ্যাডমিন কাজে
+  if (deep) sids = [...new Set([...sids, ...await findStoredSidsForUser(userId)])];
+  try {
+    const rows = await pool.query(
+      `SELECT sid FROM user_sessions WHERE sess->'user'->>'id' = $1::text`, [String(userId)]);
+    sids = [...new Set([...sids, ...rows.rows.map((r) => r.sid)])];
+    if (sids.length) await pool.query(`DELETE FROM user_sessions WHERE sid = ANY($1::text[])`, [sids]);
+  } catch (e) { console.error('user_sessions revoke-all error:', e.message); }
+  for (const sid of sids) await destroySessionById(sid);
+  try {
+    await pool.query(`UPDATE device_sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`, [userId]);
+  } catch (e) { /* device table is bookkeeping; session deletion above is the gate */ }
+  if (sids.length) {
+    await logAdminAction(null, actorLabel || 'SYSTEM', 'ALL_SESSIONS_REVOKED',
+      `ইউজার #${userId} — সব সেশন বাতিল করা হয়েছে (${sids.length}টি)`, null);
+  }
+  return sids.length;
 }
 
 /** অ্যাডমিন ইউজার ডিটেইল পেজের জন্য — সাম্প্রতিক লগইন + সক্রিয় ডিভাইস */
@@ -260,7 +302,7 @@ module.exports = {
   listActiveSessions,
   listLoginHistory,
   revokeDeviceSession,
-  revokeAllOtherSessions,
+  revokeAllOtherSessions, revokeAllSessionsForUser,
   getUserDeviceOverview,
   isSessionNewDevice,
   lookupLocation

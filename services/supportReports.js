@@ -9,9 +9,9 @@ const { tzOffsetMinutes } = require('../utils/businessTime');
 // উইথড্রয় টাকা না পৌঁছালে ইউজারের কাছে প্রেরকের নম্বর/TrxID থাকে না, তাই সেগুলো ঐচ্ছিক।
 const CATEGORIES = {
   deposit: { labelKey: 'chat_deposit_issue', adminLabel: 'জমার সমস্যা', icon: '💳', form: true,
-    required: ['senderNumber', 'receiverNumber', 'transactionId', 'occurredAt'], proofRequired: true },
+    required: ['senderNumber', 'receiverNumber', 'transactionId', 'occurredAt'] },
   withdraw: { labelKey: 'chat_withdraw_issue', adminLabel: 'উত্তোলনের সমস্যা', icon: '💵', form: true,
-    required: ['receiverNumber', 'occurredAt'], proofRequired: true },
+    required: ['receiverNumber', 'occurredAt'] },
   bonus: { labelKey: 'chat_bonus_issue', adminLabel: 'বোনাস সমস্যা', icon: '🎁' },
   login: { labelKey: 'chat_login_issue', adminLabel: 'লগইন সমস্যা', icon: '🔑' },
   kyc: { labelKey: 'chat_kyc_issue', adminLabel: 'KYC ভেরিফিকেশন', icon: '🪪' },
@@ -82,31 +82,12 @@ function validateReport(body = {}) {
   return { ok: true, category: body.category, data };
 }
 
-// প্রমাণ: কমপক্ষে ১টি স্ক্রিনশট (ছবি) ও ১টি ভিডিও বাধ্যতামূলক, সর্বোচ্চ MAX_PROOF_FILES টি ফাইল।
-const MAX_PROOF_FILES = 4;
-
-/** files: [{ fileType: 'image'|'video', ... }] → { ok } | { ok:false, field:'proofs', reason } */
-function validateProofs(categoryKey, files) {
-  const category = getCategory(categoryKey);
-  if (!category || !category.proofRequired) return { ok: true };
-  const list = Array.isArray(files) ? files : [];
-  if (list.length > MAX_PROOF_FILES) return { ok: false, field: 'proofs', reason: 'too_many' };
-  if (!list.some((f) => f.fileType === 'image')) return { ok: false, field: 'proofs', reason: 'screenshot_missing' };
-  if (!list.some((f) => f.fileType === 'video')) return { ok: false, field: 'proofs', reason: 'video_missing' };
-  return { ok: true };
-}
-
 /** চ্যাটে ইউজারের মেসেজ হিসেবে যে লেখাটা জমা হয়। */
-function formatReportMessage(t, categoryKey, reportId, data, files = []) {
+function formatReportMessage(t, categoryKey, reportId, data) {
   const category = CATEGORIES[categoryKey];
   const lines = [`📋 ${t(category.labelKey)} (${t('chat_report_ref')} #R${reportId})`];
   for (const [field, labelKey] of Object.entries(FIELD_LABEL_KEYS)) {
     lines.push(`${t(labelKey)}: ${data[field] || '—'}`);
-  }
-  if (files.length) {
-    const images = files.filter((f) => f.fileType === 'image').length;
-    const videos = files.filter((f) => f.fileType === 'video').length;
-    lines.push(`${t('chat_report_proof')}: 🖼 ${images} · 🎥 ${videos}`);
   }
   return lines.join('\n');
 }
@@ -157,45 +138,20 @@ async function insertUserMessage(client, userId, message) {
 
 /**
  * নতুন চ্যাট শুরু হলে আগের কথোপকথন মুছে যায় (মালিকের সিদ্ধান্ত, ডিসেম্বর ২০২৬): ইউজার
- * মেনু থেকে আবার সমস্যা বাছলে বা ফর্ম জমা দিলে আগের সব মেসেজ, তাদের ছবি/ভিডিও আর
- * আগের রিপোর্টের প্রমাণ-ফাইল সরে যায় — ডেটাবেস হালকা থাকে। রিপোর্টের লেখা-তথ্য
- * (support_reports) আর KYC-র ডকুমেন্ট থাকে। ফেরত দেয় মুছতে হবে এমন ফাইলের key।
+ * মেনু থেকে আবার সমস্যা বাছলে বা ফর্ম জমা দিলে আগের সব মেসেজ সরে যায় — ডেটাবেস হালকা
+ * থাকে। রিপোর্টের লেখা-তথ্য (support_reports) থাকে।
  */
 async function clearPreviousConversation(client, userId) {
-  const media = require('./mediaStore');
-  const files = await client.query(
-    `SELECT file_url AS url FROM chat_messages
-      WHERE (sender_id = $1 OR receiver_id = $1) AND file_url IS NOT NULL
-     UNION
-     SELECT f.file_url FROM support_report_files f JOIN support_reports r ON r.id = f.report_id
-      WHERE r.user_id = $1`,
-    [userId]
-  );
-  const kyc = await client.query('SELECT document_url FROM kyc_requests WHERE user_id = $1 AND document_url IS NOT NULL', [userId]);
-  const keep = new Set(kyc.rows.map((r) => r.document_url));
-  const keys = files.rows
-    .filter((r) => r.url && !keep.has(r.url))
-    .map((r) => media.keyFromUrl(r.url))
-    .filter(Boolean);
   await client.query(
     'DELETE FROM support_report_files WHERE report_id IN (SELECT id FROM support_reports WHERE user_id = $1)',
     [userId]
   );
   await client.query('DELETE FROM chat_messages WHERE sender_id = $1 OR receiver_id = $1', [userId]);
-  return keys;
-}
-
-/** কমিটের পরে ফাইলগুলো স্টোর থেকে সরানো (ব্যর্থ হলে শুধু লগ — মেসেজ আগেই মুছেছে)। */
-function removeFiles(keys) {
-  if (!keys || !keys.length) return;
-  const media = require('./mediaStore');
-  Promise.all(keys.map((k) => media.removeKey(k))).catch(() => {});
 }
 
 /** ফর্মের রিপোর্ট জমা। একই তথ্য ১০ মিনিটের মধ্যে আবার এলে duplicate: true। */
-async function createReport({ userId, category, data, t, files = [] }) {
-  let oldFiles = [];
-  const result = await inTransaction(async (client) => {
+async function createReport({ userId, category, data, t }) {
+  return inTransaction(async (client) => {
     const current = await lockUser(client, userId);
     const same = await client.query(
       `SELECT id FROM support_reports
@@ -209,33 +165,23 @@ async function createReport({ userId, category, data, t, files = [] }) {
     );
     if (same.rows[0]) return { duplicate: true, reportId: same.rows[0].id, status: nextStatus(current) };
 
-    oldFiles = await clearPreviousConversation(client, userId);
+    await clearPreviousConversation(client, userId);
     const report = await client.query(
       `INSERT INTO support_reports (user_id, category, sender_number, receiver_number, transaction_id, occurred_at)
        VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
       [userId, category, data.senderNumber, data.receiverNumber, data.transactionId, data.occurredAt]
     );
     const reportId = report.rows[0].id;
-    for (const f of files) {
-      await client.query(
-        `INSERT INTO support_report_files (report_id, file_url, file_type, public_id, original_name, size_bytes)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [reportId, f.url, f.fileType, f.publicId || null, (f.originalName || '').slice(0, 255) || null, f.size || null]
-      );
-    }
-    const chat = await insertUserMessage(client, userId, formatReportMessage(t, category, reportId, data, files));
+    const chat = await insertUserMessage(client, userId, formatReportMessage(t, category, reportId, data));
     await client.query('UPDATE support_reports SET chat_message_id = $2 WHERE id = $1', [reportId, chat.id]);
     return { duplicate: false, reportId, chat, ...(await setStatus(client, userId, current)) };
   });
-  removeFiles(oldFiles);
-  return result;
 }
 
 /** ফর্ম ছাড়া ক্যাটাগরি বেছে লাইভ এজেন্ট চাওয়া — বিষয়টা চ্যাটে বসে। */
 async function startCategoryChat({ userId, category, t }) {
   const message = `📌 ${t('chat_report_topic')}: ${t(CATEGORIES[category].labelKey)}`;
-  let oldFiles = [];
-  const result = await inTransaction(async (client) => {
+  return inTransaction(async (client) => {
     const current = await lockUser(client, userId);
     const same = await client.query(
       `SELECT id FROM chat_messages
@@ -243,12 +189,10 @@ async function startCategoryChat({ userId, category, t }) {
       [userId, message, new Date(Date.now() - DUPLICATE_WINDOW_MIN * 60 * 1000)]
     );
     if (same.rows[0]) return { duplicate: true, ...(await setStatus(client, userId, current)) };
-    oldFiles = await clearPreviousConversation(client, userId);
+    await clearPreviousConversation(client, userId);
     const chat = await insertUserMessage(client, userId, message);
     return { duplicate: false, chat, ...(await setStatus(client, userId, current)) };
   });
-  removeFiles(oldFiles);
-  return result;
 }
 
 /** এজেন্টের যাচাইয়ের জন্য: একটি রিপোর্টের সব প্রমাণ-ফাইল। */
@@ -260,6 +204,6 @@ async function getReportFiles(reportId) {
 }
 
 module.exports = {
-  CATEGORIES, MAX_PROOF_FILES, getCategory, validateReport, validateProofs, parseOccurredAt,
+  CATEGORIES, getCategory, validateReport, parseOccurredAt,
   formatReportMessage, createReport, startCategoryChat, getReportFiles, clearPreviousConversation
 };

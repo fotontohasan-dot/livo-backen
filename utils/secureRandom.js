@@ -1,10 +1,6 @@
 // utils/secureRandom.js
 // আসল-টাকার আউটকাম (গেম রেজাল্ট, পুরস্কার, ক্র্যাশ পয়েন্ট) কখনো Math.random()
-// দিয়ে ঠিক করা যাবে না। V8-এর Math.random() হলো xorshift128+ — CSPRNG নয়।
-// অল্প কিছু আউটপুট দেখেই এর ভেতরের state বের করে ফেলা যায়, তারপর পরের সব
-// আউটকাম আগেভাগে জানা সম্ভব। Aviator-এর ক্ষেত্রে ঝুঁকি সবচেয়ে বেশি, কারণ
-// crash_point DB-তে জমা হয় ও প্লেয়ারকে দেখানো হয় — অর্থাৎ আক্রমণকারী
-// generator-এর কাঁচা আউটপুটের ধারাবাহিক নমুনাই হাতে পেয়ে যায়।
+// দিয়ে ঠিক করা যাবে না — সেটা CSPRNG নয়।
 //
 // এখানকার সব ফাংশন crypto.randomInt()-এর উপর দাঁড়ানো, যা rejection sampling
 // করে uniform ও cryptographically secure মান দেয়।
@@ -59,6 +55,14 @@ function pick(items) {
   return items[crypto.randomInt(0, items.length)];
 }
 
+// দেওয়া বর্ণমালা থেকে n অক্ষরের কোড — প্রতিটা অক্ষর সমান সম্ভাবনায় (rejection sampling, modulo নয়)
+function randomString(alphabet, n) {
+  if (typeof alphabet !== 'string' || alphabet.length < 2 || !Number.isInteger(n) || n < 1) throw new RangeError('randomString: বর্ণমালা ও দৈর্ঘ্য লাগবে');
+  let out = '';
+  for (let i = 0; i < n; i++) out += alphabet[crypto.randomInt(0, alphabet.length)];
+  return out;
+}
+
 // weight অনুযায়ী নির্বাচন। weight ভগ্নাংশ হতে পারে (যেমন 0.3), তাই সব weight
 // একটা সাধারণ scale দিয়ে integer বানিয়ে integer রেঞ্জে ড্র করা হয় — float
 // জমা করলে rounding-এ সম্ভাবনা সামান্য সরে যেত।
@@ -89,5 +93,6 @@ module.exports = {
   randomIntInclusive,
   chance,
   pick,
+  randomString,
   weightedIndex
 };

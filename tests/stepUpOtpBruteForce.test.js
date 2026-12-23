@@ -1,21 +1,5 @@
 // tests/stepUpOtpBruteForce.test.js
-// ---------------------------------------------------------------------------
-// মাস্টার অডিট — routes/auth.js POST /verify-access (VPN/Tor লগইনের ইমেইল step-up OTP)।
-//
-// আগে ব্রুট-ফোর্স ক্যাপ ভাঙা ছিল: SELECT কোয়েরিতে `attempts` কলামটাই আনা হতো না
-// (`SELECT id, user_id, purpose, code, expires_at, verified_at, created_at ...`), অথচ
-// পরের চেক করত `if (row.attempts >= 5)` — row.attempts সবসময় undefined, তাই
-// `undefined >= 5` কখনোই true হতো না। DB-তে attempts কাউন্ট ঠিকই বাড়ত (UPDATE ...
-// SET attempts = attempts + 1), কিন্তু সেই কাউন্ট কখনো enforce হতো না — ইউজার
-// unlimited বার ভুল কোড চেষ্টা করতে পারত, শুধু generalLimiter (300/15min, IP-ভিত্তিক)
-// ছাড়া আর কোনো বাধা ছাড়াই। ৬-অঙ্কের কোড আর ১০ মিনিটের TTL মিলিয়ে এটা বাস্তবে
-// ব্রুট-ফোর্সেবল ছিল।
-//
-// ফিক্স: SELECT-এ attempts কলাম যোগ করা হয়েছে। এই টেস্ট pendingLoginUserId সরাসরি
-// session store-এ (user_sessions টেবিল, connect-pg-simple) লিখে এবং একটা
-// step_up_verifications সারি সরাসরি DB-তে বসিয়ে পুরো VPN-detection/email-পাঠানো
-// নির্ভরতা এড়িয়ে সরাসরি /verify-access রুটের ব্রুট-ফোর্স-ক্যাপ লজিক যাচাই করে।
-// ---------------------------------------------------------------------------
+// প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
 
 const request = require('supertest');
 // supertest-কে সরাসরি express অ্যাপ না দিয়ে helpers/app.js-এর শেয়ার্ড listening

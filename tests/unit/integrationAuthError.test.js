@@ -106,7 +106,7 @@ describe('integrationFetch: 401/403 → অথ ত্রুটি রেকর�
 
 describe('Integrations Status ভিউ', () => {
   const view = path.join(__dirname, '../../views/admin/integrations.ejs');
-  const base = { id: 'sports:cricapi', label: 'CricAPI', group: 'sports', configured: { web: true, worker: true },
+  const base = { id: 'sports:cricket-feed', label: 'Cricket feed', group: 'sports', configured: { web: true, worker: true },
     lastSuccessAt: null, lastErrorAt: null, lastError: null, breaker: { web: null, worker: null },
     suspend: { suspendable: true, suspended: false, suspendCount: 0 } };
   const render = (integration) => ejs.renderFile(view, {

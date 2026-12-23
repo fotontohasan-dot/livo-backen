@@ -38,4 +38,15 @@ function publicMessage(err, fallback) {
   return fallback;
 }
 
-module.exports = { PublicError, publicMessage };
+/**
+ * অ্যাডমিনের প্রোভাইডার-ডায়াগনস্টিক পাতার জন্য: প্রোভাইডারের নিজের উত্তর (providerMessage) দেখানো যায়,
+ * নইলে শুধু এরর কোড; কাঁচা err.message (হোস্ট, পাথ, SQL) শুধু সার্ভার লগে।
+ */
+function providerErrorText(err, context = 'provider') {
+  if (err && err.providerMessage && err.code !== 'NETWORK') return String(err.providerMessage).slice(0, 200);
+  if (err && err.expose === true && err.message) return err.message;
+  console.error(`${context} error:`, err && err.message);
+  return `failed (${(err && (err.code || (err.cause && err.cause.code))) || 'ERROR'}) — see server log`;
+}
+
+module.exports = { PublicError, publicMessage, providerErrorText };

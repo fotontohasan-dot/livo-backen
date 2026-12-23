@@ -10,11 +10,14 @@ const { assessMatchFreshness, annotateStale } = require('../services/dataFreshne
 const autoSuspend = require('../services/autoSuspend');
 const { isAuth } = require('../middleware/auth');
 const { requireFeature } = require('../middleware/featureGate');
+const { createLimiter } = require('../middleware/rateLimitFactory');
+const { userOrIpKey } = require('../middleware/rateLimitPolicy');
 // পুরো রাউটারে `sports` গেট — ম্যাচ ব্রাউজিং স্পোর্টস সেকশনেরই অংশ।
 // বেটিং আলাদাভাবে `sports_betting` দিয়ে গেটেড (নিচে POST /:id/bet), যাতে
 // "ম্যাচ দেখা যাবে কিন্তু বাজি ধরা যাবে না" অবস্থাটাও সম্ভব হয়।
 router.use(requireFeature('sports'));
 const { getSetting } = require('../services/settings');
+const { dailyBetLimitHit } = require('../services/betLimits');
 const { resolveOdd, resolveLayOdd, isRunnerSuspended } = require('../services/oddsResolver');
 const { normalizeBetType, calcRisk, calcLiability, calcPotentialPayout, settlementCredit } = require('../services/layBet');
 const { broadcastDemoStats } = require('../services/socket');
@@ -432,7 +435,14 @@ router.get('/:id/markets', async (req, res) => {
   }
 });
 
-router.post('/:id/bet', isAuth, requireFeature('sports_betting'), async (req, res) => {
+// প্রতি ইউজারে মিনিটে ৬০টা বাজির অনুরোধ — হাতে খেলার চেয়ে অনেক বেশি, স্ক্রিপ্টের চেয়ে কম
+const betLimiter = createLimiter('match-bet', {
+  windowMs: 60 * 1000,
+  max: 60,
+  keyGenerator: userOrIpKey,
+  message: (req) => req.t('common_rate_limited')
+});
+router.post('/:id/bet', isAuth, betLimiter, requireFeature('sports_betting'), async (req, res) => {
   const userId = req.session.user.id;
   const matchId = Number(req.params.id);
   if (!Number.isSafeInteger(matchId) || matchId <= 0) {
@@ -458,7 +468,7 @@ router.post('/:id/bet', isAuth, requireFeature('sports_betting'), async (req, re
   if (!Number.isSafeInteger(marketIdNum) || marketIdNum <= 0) {
     return res.status(400).json({ success: false, message: req.t('matches_market_not_found') });
   }
-  const stake = Number(req.body.stake);
+  const stake = (typeof req.body.stake === 'number' || typeof req.body.stake === 'string') ? Number(req.body.stake) : NaN;
   // Optional idempotency key: a retry with the same key can never place (or charge) twice.
   const rawRef = req.get('Idempotency-Key') || req.body.client_ref;
   const clientRef = rawRef ? String(rawRef).slice(0, 64) : null;
@@ -466,8 +476,10 @@ router.post('/:id/bet', isAuth, requireFeature('sports_betting'), async (req, re
     return res.status(400).json({ success: false, message: 'Invalid idempotency key' });
   }
 
-  const minBet = Number(await getSetting('min_bet'));
-  const maxBet = Number(await getSetting('max_bet'));
+  const minBetRaw = Number(await getSetting('min_bet'));
+  const maxBetRaw = Number(await getSetting('max_bet'));
+  const minBet = Number.isFinite(minBetRaw) && minBetRaw > 0 ? minBetRaw : 10;
+  const maxBet = Number.isFinite(maxBetRaw) && maxBetRaw >= minBet ? maxBetRaw : 50000;
   if (!Number.isInteger(stake) || stake < minBet) {
     return res.status(400).json({ success: false, message: req.t('bet_min_amount').replace('{value}', minBet) });
   }
@@ -557,6 +569,12 @@ router.post('/:id/bet', isAuth, requireFeature('sports_betting'), async (req, re
     if (risk > maxBet) {
       await client.query('ROLLBACK');
       return res.status(400).json({ success: false, message: req.t('bet_max_amount').replace('{value}', maxBet) });
+    }
+
+    const dayLimit = await dailyBetLimitHit(client, userId);
+    if (dayLimit !== null) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ success: false, code: 'DAILY_BET_LIMIT', message: req.t('bet_daily_limit').replace('{value}', dayLimit) });
     }
 
     const balanceCol = 'coins';

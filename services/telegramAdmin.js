@@ -4,13 +4,16 @@
 //   • /pending                  → অপেক্ষমাণ রিকোয়েস্ট, বাটনসহ
 //   • সাপোর্ট মেসেজে Reply, /reply → ইউজারের সাপোর্ট চ্যাটে উত্তর
 //   • বাকি সব মেসেজ              → telegram-bot.js (Claude AI assistant)
-// অনুমোদনের নিয়ম: services/telegramAccess.js (AI assistant-এর নিয়ম আলাদা ও কড়া)।
+// কে বটের সাথে কথা বলতে পারে: services/telegramAccess.js। পেমেন্ট বাটনে এর ওপর আরও লাগে — ওই Telegram ID-র সাথে
+// যুক্ত (/admin/telegram/my-link) সক্রিয় অ্যাডমিন এবং তার payments_approve / payments_reject অনুমতি; প্রতি ক্লিকে DB থেকে পড়া হয়।
 const { pool } = require('../db');
 const bot = require('../telegram-bot');
 const { escapeHtml, getBotToken, telegramRequest, sendTelegramMessage } = require('./telegramApi');
 const { isAdminActor, denialHint } = require('./telegramAccess');
 const { buildPaymentMessage, listPendingPayments } = require('./telegramNotifications');
 const { logEvent } = require('./auditLog');
+const rbac = require('./rbac');
+const { notifySecurityEvent } = require('./telegramNotifications');
 const notify = require('./notify');
 const { sanitizeText } = require('../middleware/validate');
 
@@ -21,12 +24,28 @@ const MAX_REPLY_LEN = 2000;
 
 const actorName = (from) => `TELEGRAM:${from.id}`;
 
-function audit(from, action, { status = 'success', riskLevel = 'high', category = 'financial', details = {} } = {}) {
-  logEvent({ actorType: 'admin', actorUsername: actorName(from), action, category, status, riskLevel, details })
+function audit(from, action, { status = 'success', riskLevel = 'high', category = 'financial', details = {}, admin = null } = {}) {
+  logEvent({ actorType: 'admin', actorId: admin ? admin.id : null, actorUsername: admin ? admin.username : actorName(from), action, category, status, riskLevel, details })
     .catch((e) => console.error('telegram audit error:', e.message));
 }
 
 // ==================== পেমেন্ট বাটন ====================
+const PERMISSION = { approve: 'payments_approve', reject: 'payments_reject' };
+
+/** Telegram ID → যুক্ত অ্যাডমিন ও অনুমতি। DB পড়া না গেলে ত্রুটি ছোড়ে (কলার কিছুই করে না)। */
+async function paymentActor(telegramId, action) {
+  const u = (await pool.query('SELECT id, username FROM users WHERE telegram_user_id = $1', [String(telegramId)])).rows[0];
+  if (!u) return { admin: null, reason: 'not_linked' };
+  // rbac.hasPermission: role='admin', ব্যান/মুছে-ফেলা নয়, তারপর role-এর অনুমতি
+  if (!(await rbac.hasPermission(u.id, PERMISSION[action]))) return { admin: u, reason: 'no_permission' };
+  return { admin: u, reason: null };
+}
+
+const DENIED_TEXT = {
+  not_linked: 'এই Telegram অ্যাকাউন্ট কোনো অ্যাডমিনের সাথে যুক্ত নয়। অ্যাডমিন প্যানেল → Telegram → "আমার Telegram যুক্ত করুন"।',
+  no_permission: 'যুক্ত অ্যাডমিন অ্যাকাউন্টের এই কাজের অনুমতি নেই।'
+};
+
 async function finishCallbackMessage(message, resultLine) {
   const original = String(message.text || '').slice(0, 3500);
   const text = `${escapeHtml(original)}\n\n<b>${escapeHtml(resultLine)}</b>`;
@@ -59,6 +78,30 @@ async function handleCallbackQuery(query) {
   }
   const [, action, type, rawId] = match;
   const id = Number(rawId);
+
+  let actorAdmin;
+  try {
+    const checked = await paymentActor(from.id, action);
+    if (checked.reason) {
+      const details = { requestId: id, type, action, reason: checked.reason, telegramUserId: String(from.id) };
+      audit(from, 'TELEGRAM_PAYMENT_DENIED', { status: 'failure', category: 'security', details, admin: checked.admin });
+      notifySecurityEvent({
+        icon: '⛔', title: 'Telegram থেকে পেমেন্ট অ্যাকশন আটকানো হয়েছে', actor: checked.admin,
+        fields: [['রিকোয়েস্ট', `#${id}`], ['কাজ', action], ['কারণ', checked.reason], ['Telegram ID', String(from.id)]]
+      }).catch(() => {});
+      await answer(DENIED_TEXT[checked.reason], true);
+      return;
+    }
+    actorAdmin = checked.admin;
+    if (!(await require('../middleware/requireRecentAdmin2FA').userHasRecent2FA(actorAdmin.id))) {
+      await answer('🔐 আগে অ্যাডমিন প্যানেলে /admin/2fa/confirm খুলে 2FA কোড দিন, তারপর ৫ মিনিটের মধ্যে এই বোতাম আবার চাপুন। কিছুই বদলায়নি।', true);
+      return;
+    }
+  } catch (err) {
+    console.error('telegram payment permission error:', err.message);
+    await answer('অনুমতি যাচাই করা যায়নি, কিছুই বদলায়নি।', true);
+    return;
+  }
   await answer('⏳ প্রসেস হচ্ছে…');
 
   try {
@@ -90,11 +133,16 @@ async function handleCallbackQuery(query) {
       notify.emitBadgeUpdate(result.request.user_id);
     }
     const details = { requestId: id, userId: result.request.user_id, type, amount: result.request.amount, telegramUserId: String(from.id) };
-    audit(from, action === 'approve' ? 'PAYMENT_APPROVED' : 'PAYMENT_REJECTED', { details });
+    audit(from, action === 'approve' ? 'PAYMENT_APPROVED' : 'PAYMENT_REJECTED', { details, admin: actorAdmin });
     await pool.query(
-      `INSERT INTO admin_logs (admin_id, admin_username, action_type, details) VALUES (NULL, $1, $2, $3)`,
-      [actorName(from), `${type}_${action}`, `${type} #${id} ${status} via Telegram`]
+      `INSERT INTO admin_logs (admin_id, admin_username, action_type, details) VALUES ($1, $2, $3, $4)`,
+      [actorAdmin.id, actorAdmin.username, `${type}_${action}`, `${type} #${id} ${status} via Telegram`]
     ).catch((e) => console.error('telegram admin_logs error:', e.message));
+
+    notifySecurityEvent({
+      icon: action === 'approve' ? '✅' : '❌', title: `Telegram থেকে ${type} ${action === 'approve' ? 'অনুমোদন' : 'বাতিল'} করা হয়েছে`, actor: actorAdmin,
+      fields: [['রিকোয়েস্ট', `#${id}`], ['পরিমাণ', String(result.request.amount)], ['Telegram ID', String(from.id)]]
+    }).catch(() => {});
 
     const who = from.username ? `@${from.username}` : `user ${from.id}`;
     const refund = action === 'reject' && type === 'withdraw' ? ' — টাকা ইউজারকে ফেরত দেওয়া হয়েছে' : '';

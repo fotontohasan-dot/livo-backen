@@ -1,13 +1,5 @@
 // tests/security/chatAdminAndUploadSecurity.test.js
-// ---------------------------------------------------------------------------
-// PHASE 6 (API SECURITY) + PHASE 7 (FILE UPLOAD SECURITY)
-//
-//   HIGH-2   : routes/chat.js-এর নিজস্ব isAdmin ban state যাচাই করত না,
-//              ফলে ban করা admin সব user-এর private chat পড়তে পারত
-//   MEDIUM-6 : chat admin route গুলোতে কোনো permission check ছিল না
-//   IDOR     : :userId অবশ্যই integer, অন্য user-এর chat সাধারণ user পাবে না
-//   Upload   : extension / MIME / magic-byte spoofing প্রত্যাখ্যাত হয়
-// ---------------------------------------------------------------------------
+// প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
 
 const { pool } = require('../../db');
 const rbac = require('../../services/rbac');
@@ -28,10 +20,10 @@ async function makeUser(role = 'user', roleKey = null) {
 }
 
 describe('Chat admin authorization & upload security (PHASE 6/7)', () => {
-  describe('HIGH-2: banned admin chat access', () => {
+  describe('banned admin chat access', () => {
     test('ban করা admin অন্য user-এর chat history পড়তে পারে না', async () => {
       const victim = await makeUser('user');
-      const admin = await makeUser('admin', null);
+      const admin = await makeUser('admin', 'super_admin');
 
       //   admin  ,   
       const ok = await admin.agent.get(`/chat/admin/history/${victim.userId}`);
@@ -45,7 +37,7 @@ describe('Chat admin authorization & upload security (PHASE 6/7)', () => {
     });
 
     test('ban করা admin conversation list পায় না', async () => {
-      const admin = await makeUser('admin', null);
+      const admin = await makeUser('admin', 'super_admin');
       expect((await admin.agent.get('/chat/admin/conversations')).status).toBe(200);
 
       await pool.query('UPDATE users SET is_banned = true WHERE id = $1', [admin.userId]);
@@ -53,7 +45,7 @@ describe('Chat admin authorization & upload security (PHASE 6/7)', () => {
     });
   });
 
-  describe('MEDIUM-6: chat admin permission', () => {
+  describe('chat admin permission', () => {
     test('support permission ছাড়া limited admin chat history পড়তে পারে না', async () => {
       const victim = await makeUser('user');
       const role = await rbac.createRole({
@@ -80,7 +72,7 @@ describe('Chat admin authorization & upload security (PHASE 6/7)', () => {
 
     test('super admin অপরিবর্তিতভাবে access পায় (zero-regression)', async () => {
       const victim = await makeUser('user');
-      const admin = await makeUser('admin', null);
+      const admin = await makeUser('admin', 'super_admin');
       const res = await admin.agent.get(`/chat/admin/history/${victim.userId}`);
       expect(res.status).toBe(200);
       expect(Array.isArray(res.body)).toBe(true);
@@ -102,7 +94,7 @@ describe('Chat admin authorization & upload security (PHASE 6/7)', () => {
     });
 
     test('অবৈধ :userId গ্রহণ করা হয় না', async () => {
-      const admin = await makeUser('admin', null);
+      const admin = await makeUser('admin', 'super_admin');
       for (const bad of ['abc', '1;DROP', '-5', '0']) {
         const res = await admin.agent.get(`/chat/admin/history/${encodeURIComponent(bad)}`);
         expect(res.status).toBe(400);
@@ -181,24 +173,22 @@ describe('Chat admin authorization & upload security (PHASE 6/7)', () => {
   });
 
   describe('KYC document handling (PHASE 7)', () => {
-    test('KYC document_url শুধু নির্দিষ্ট Cloudinary path গ্রহণ করে', async () => {
+    test('KYC ফর্মে পাঠানো document_url কখনো জমা হয় না', async () => {
       const user = await makeUser('user');
       const bad = [
-        'http://res.cloudinary.com/x/bet420/chat/a.png',   // http
-        'https://evil.com/bet420/chat/a.png',              //  host
-        'https://res.cloudinary.com/other/bet420/chat/a.png', //  cloud
-        'https://res.cloudinary.com/x/other/a.png',      //  path
+        'http://example.com/media/chat/a.png',
+        'https://evil.com/media/chat/a.png',
+        'https://example.com/media/chat/2026/a.png',
+        '/media/popups/2026/a.png',
       ];
       for (const url of bad) {
         const res = await user.agent.post('/extra/kyc').set('X-CSRF-Token', user.token).type('form')
-          .send({ full_name: 'Test User', document_number: '1234567890', document_url: url, _csrf: user.token });
+          .send({ full_name: 'Test User', document_number: '1234567890', date_of_birth: '1990-01-01', document_url: url, _csrf: user.token });
         expect(res.headers.location).toBe('/extra/kyc');
       }
 
-      const pending = await pool.query(
-        `SELECT COUNT(*)::int c FROM kyc_requests WHERE user_id = $1`, [user.userId]
-      );
-      expect(pending.rows[0].c).toBe(0);
+      const rows = await pool.query('SELECT document_url FROM kyc_requests WHERE user_id = $1', [user.userId]);
+      expect(rows.rows).toEqual([{ document_url: null }]);
     });
   });
 });

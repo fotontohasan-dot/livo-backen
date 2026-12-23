@@ -42,12 +42,12 @@ describe('মেট্রিক্স', () => {
       breakers: { getAllBreakerSnapshots: () => [] },
       suspend: { listStates: async () => [
         { name: 'casino:alpha', suspended: true, source: 'auto', suspended_at: since, suspend_count: 2 },
-        { name: 'sports:cricapi', suspended: false, source: 'auto', suspended_at: null, suspend_count: 1 }
+        { name: 'sports:cricket-feed', suspended: false, source: 'auto', suspended_at: null, suspend_count: 1 }
       ] }
     });
     const text = await register.metrics();
     expect(text).toMatch(/bet420_integration_suspended\{name="casino:alpha",source="auto"\} 1/);
-    expect(text).toMatch(/bet420_integration_suspended\{name="sports:cricapi",source="auto"\} 0/);
+    expect(text).toMatch(/bet420_integration_suspended\{name="sports:cricket-feed",source="auto"\} 0/);
     expect(text).toMatch(/bet420_integration_suspend_count\{name="casino:alpha"\} 2/);
     expect(text).toMatch(/bet420_integration_suspended_seconds\{name="casino:alpha"\} (9\d|8\d)/);
   });

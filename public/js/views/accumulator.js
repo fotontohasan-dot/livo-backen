@@ -9,6 +9,7 @@
   let slip = [];
   const i18n = cfg;
 
+  function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
   function boostFor(n){ if(n>=5) return 30; if(n===4) return 20; if(n===3) return 10; return 0; }
 
   function renderSlip() {
@@ -19,7 +20,7 @@
     box.style.display='block';
     items.innerHTML = slip.map((s,i) =>
       '<div style="display:flex;justify-content:space-between;padding:4px 0;font-size:12px;color:var(--text-muted);">'
-      + '<span>'+s.mname+' — '+s.runner+' <span style="color:#f59e0b;">'+s.odd+'</span></span>'
+      + '<span>'+esc(s.mname)+' — '+esc(s.runner)+' <span style="color:#f59e0b;">'+esc(s.odd)+'</span></span>'
       + '<span data-remove-pick="'+i+'" style="color:#ef4444;cursor:pointer;">✕</span></div>'
     ).join('');
 

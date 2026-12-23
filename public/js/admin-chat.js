@@ -28,8 +28,6 @@ function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
 
   let currentUserId = null;
   let currentSupportStatus = null;
-  let selectedFile = null;
-  let selectedFileType = null;
   let seenByCurrentUser = false;
 
   // লাইভ সাপোর্টের status লেবেল/ব্যাজ রং।
@@ -52,11 +50,7 @@ function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
   }
 
   // ===== নিরাপত্তা: স্টোরড XSS প্রতিরোধ =====
-  // চ্যাটের message, username এবং file_url — তিনটাই সম্পূর্ণ ইউজার-নিয়ন্ত্রিত মান,
-  // অথচ আগে এগুলো সরাসরি innerHTML টেমপ্লেটে বসানো হতো। ফলে একজন সাধারণ ইউজার
-  // `<img src=x onerror=...>` জাতীয় মেসেজ পাঠিয়ে অ্যাডমিন যখন চ্যাট খুলত তখনই
-  // অ্যাডমিনের সেশনে JavaScript চালাতে পারত (সেশন হাইজ্যাক)। অন্য অ্যাডমিন ভিউগুলোর
-  // (audit-logs, withdrawals ইত্যাদি) মতো একই escapeHtml কনভেনশন এখানেও ব্যবহার হচ্ছে।
+  // অন্য অ্যাডমিন ভিউগুলোর (audit-logs, withdrawals ইত্যাদি) মতো একই escapeHtml কনভেনশন এখানেও ব্যবহার হচ্ছে।
   // তালিকার সময়: আজ হলে ঘণ্টা:মিনিট, গতকাল হলে "গতকাল", তার আগে তারিখ
   function listTime(ts) {
       if (!ts) return '';
@@ -380,61 +374,21 @@ function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
   }
 
   // File handling
-  const fileInput = document.getElementById('file-input');
-  const filePreview = document.getElementById('file-preview');
-  const previewName = document.getElementById('preview-name');
-
-  fileInput.addEventListener('change', () => {
-      const file = fileInput.files[0];
-      if (!file) return;
-      selectedFile = file;
-      selectedFileType = file.type.startsWith('video') ? 'video' : 'image';
-      filePreview.classList.remove('hidden');
-      previewName.textContent = file.name;
-  });
-
-  function clearFile() {
-      selectedFile = null;
-      selectedFileType = null;
-      fileInput.value = '';
-      filePreview.classList.add('hidden');
-  }
-
   // Send message
   async function sendMessage() {
       const text = document.getElementById('message-input').value.trim();
-      if (!text && !selectedFile) return;
+      if (!text) return;
       if (!currentUserId) return;
-
-      let fileUrl = null;
-      let fileType = null;
-
-      if (selectedFile) {
-          const formData = new FormData();
-          formData.append('file', selectedFile);
-          try {
-              const res = await fetch('/chat/upload', { method: 'POST', body: formData });
-              const data = await res.json();
-              fileUrl = data.url;
-              fileType = selectedFileType;
-          } catch (e) {
-              if (window.AdminUI) window.AdminUI.toast(T('ajs_upload_failed'), 'error');
-              return;
-          }
-      }
 
       socket.emit('send_message', {
           senderId: adminId,
           receiverId: currentUserId,
           message: text,
-          isAdmin: true,
-          fileUrl,
-          fileType
+          isAdmin: true
       });
 
-      appendMessage(text, true, new Date(), fileUrl, fileType);
+      appendMessage(text, true, new Date());
       document.getElementById('message-input').value = '';
-      clearFile();
       scrollToBottom();
   }
 
@@ -504,7 +458,6 @@ function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
         else if (action === 'back') showConversationList();
         else if (action === 'view-profile') viewUserProfile();
         else if (action === 'quick-ban') quickBanUser();
-        else if (action === 'clear-file') clearFile();
         else if (action === 'accept-live') acceptLiveAgent();
         else if (action === 'resolve-live') resolveLiveAgent();
       });

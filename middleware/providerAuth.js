@@ -67,8 +67,7 @@ function findAdapter(provider) {
 }
 
 function reject(res, status, code) {
-  // ইচ্ছাকৃতভাবে কোনো বিবরণ নেই: কোন স্তরে আটকেছে (IP, স্বাক্ষর, নাকি
-  // timestamp) সেটা জানানো মানে আক্রমণকারীকে ওরাকল দেওয়া।
+  // উত্তরে কোনো বিবরণ নেই (IP, স্বাক্ষর বা timestamp — কোনটায় আটকেছে)।
   return res.status(status).json({ success: false, error: code });
 }
 

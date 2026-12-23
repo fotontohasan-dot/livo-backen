@@ -78,10 +78,22 @@ let activeStore = null;
 function setActiveSessionStore(store) { activeStore = store || null; }
 function getActiveSessionStore() { return activeStore; }
 function destroySessionById(sid) {
+  if (sid) require('./socket').disconnectSession(sid);
   return new Promise((resolve) => {
     if (!activeStore || typeof activeStore.destroy !== 'function' || !sid) return resolve(false);
     try { activeStore.destroy(sid, (err) => resolve(!err)); } catch (e) { resolve(false); }
   });
 }
 
-module.exports = { shouldSkipTouch, createRedisSessionStore, adaptIoredis, setActiveSessionStore, getActiveSessionStore, destroySessionById };
+/** সক্রিয় স্টোর `all()` সমর্থন করলে (Redis) এই ইউজারের সব sid; নইলে [] (Postgres স্টোরে user_sessions থেকেই পাওয়া যায়)। */
+function findStoredSidsForUser(userId) {
+  return new Promise((resolve) => {
+    if (!activeStore || typeof activeStore.all !== 'function') return resolve([]);
+    Promise.resolve(activeStore.all((err, sessions) => {
+      if (err || !Array.isArray(sessions)) return resolve([]);
+      resolve(sessions.filter((s) => s && s.user && String(s.user.id) === String(userId)).map((s) => s.id).filter(Boolean));
+    })).catch(() => resolve([]));
+  });
+}
+
+module.exports = { shouldSkipTouch, createRedisSessionStore, adaptIoredis, setActiveSessionStore, getActiveSessionStore, destroySessionById, findStoredSidsForUser };

@@ -1,18 +1,5 @@
 // tests/security/socketAuthorization.test.js
-// ---------------------------------------------------------------------------
-// PHASE 8 — SOCKET.IO SECURITY
-//
-//   HIGH-3   : socket layer session snapshot-এর role বিশ্বাস করত, DB re-check
-//              করত না — ban/demote হওয়ার পরেও পুরনো socket admin privilege
-//              ধরে রাখত (admins room + isAdmin বার্তা)
-//   MEDIUM-7 : non-admin ইচ্ছেমতো receiverId পাঠিয়ে অন্য user-এর
-//              conversation-এ বার্তা ঢুকিয়ে দিতে পারত
-//   Room isolation / payload validation regression
-//
-// এই suite socket module-এর authorization যুক্তি সরাসরি পরীক্ষা করে
-// (verifyUserState + handler গুলোর source contract), কারণ পূর্ণ Socket.IO
-// handshake harness এখানে নেই।
-// ---------------------------------------------------------------------------
+// প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
 
 const fs = require('fs');
 const path = require('path');
@@ -32,7 +19,7 @@ async function makeUser(role = 'user', banned = false) {
 }
 
 describe('Socket.IO authorization (PHASE 8)', () => {
-  describe('HIGH-3: DB state যাচাই, session snapshot নয়', () => {
+  describe('DB state যাচাই, session snapshot নয়', () => {
     test('socket connection handler session-এর role সরাসরি ব্যবহার করে না', () => {
       //  : authUser.role === 'admin'  join('admins')
       expect(SRC).not.toMatch(/if \(authUser\.role === 'admin'\) socket\.join\('admins'\)/);
@@ -72,7 +59,7 @@ describe('Socket.IO authorization (PHASE 8)', () => {
     });
   });
 
-  describe('MEDIUM-7: cross-user message injection', () => {
+  describe('cross-user message injection', () => {
     test('non-admin sender-এর receiverId সবসময় null করা হয়', () => {
       const idx = SRC.indexOf('socket.on("send_message"');
       const block = SRC.slice(idx, idx + 2500);

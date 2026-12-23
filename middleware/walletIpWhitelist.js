@@ -19,6 +19,7 @@
 // ---------------------------------------------------------------------------
 
 const { parseIpList, isIpAllowed } = require('../utils/ipList');
+const { isProductionEnv } = require('../utils/envMode');
 
 // প্রোভাইডার → (পাথ, ডিফল্ট outbound IP, env override)। IP-গুলো প্রোভাইডারের দেওয়া
 // (Panda: গ্রুপ বার্তা — শুধু স্পোর্টস টেস্ট পরিবেশ; বাকিগুলো: DB-র ইমেইল, Dec 2026)।
@@ -57,7 +58,7 @@ const PROTECTED_PATH_RE = PROVIDERS[0].path;
 // env তালিকা (প্রথম যে নামে মান আছে ও অন্তত একটা বৈধ এন্ট্রি আছে) → rules।
 // ভুল এন্ট্রি বাদ পড়ে ও warning লগ হয়। কোনো env থেকেই বৈধ rule না এলে ডিফল্ট IP (সীমাবদ্ধ,
 // কখনো "সবাইকে অনুমতি" নয়)।
-function resolveRules(provider, env = process.env, warn = console.warn) {
+function resolveRulesWithSource(provider, env = process.env, warn = console.warn) {
   for (const k of provider.env) {
     const v = String(env[k] || '').trim();
     if (!v) continue;
@@ -65,12 +66,15 @@ function resolveRules(provider, env = process.env, warn = console.warn) {
     if (invalid.length && env.NODE_ENV !== 'test') {
       warn(JSON.stringify({ svc: 'wallet-ip-whitelist', warn: 'invalid_ip_entries', provider: provider.id, env: k, invalid }));
     }
-    if (rules.length) return rules;
+    if (rules.length) return { rules, explicit: true };
     if (env.NODE_ENV !== 'test') {
       warn(JSON.stringify({ svc: 'wallet-ip-whitelist', warn: 'no_valid_ips_using_defaults', provider: provider.id, env: k }));
     }
   }
-  return parseIpList(provider.ips.join(',')).rules;
+  return { rules: parseIpList(provider.ips.join(',')).rules, explicit: false };
+}
+function resolveRules(provider, env = process.env, warn = console.warn) {
+  return resolveRulesWithSource(provider, env, warn).rules;
 }
 
 function resolveDenyStatus(env = process.env) {
@@ -81,10 +85,13 @@ function createWalletIpWhitelist(options = {}) {
   const env = options.env || process.env;
   const denyStatus = options.denyStatus || resolveDenyStatus(env);
   // options.allowedIps (টেস্ট): শুধু Panda-র তালিকা বদলায়
-  const table = PROVIDERS.map((p, i) => ({
-    ...p,
-    rules: i === 0 && options.allowedIps !== undefined ? parseIpList(options.allowedIps).rules : resolveRules(p, env)
-  }));
+  const table = PROVIDERS.map((p, i) => {
+    if (i === 0 && options.allowedIps !== undefined) {
+      return { ...p, rules: parseIpList(options.allowedIps).rules, explicit: true };
+    }
+    const { rules, explicit } = resolveRulesWithSource(p, env);
+    return { ...p, rules, explicit };
+  });
 
   return function walletIpWhitelist(req, res, next) {
     const path = req.path || '';
@@ -92,8 +99,10 @@ function createWalletIpWhitelist(options = {}) {
     // শুধু প্রোভাইডারের ওয়ালেট কলব্যাক পাথ; বাকি সাইটে কোনো প্রভাব নেই
     if (!hit) return next();
 
-    // তালিকা কখনো খালি হলে fail-closed — "সবাইকে অনুমতি" কখনো নয়
-    if (hit.rules.length && isIpAllowed(req.ip, hit.rules)) return next();
+    // Panda-র ডিফল্ট IP টেস্ট পরিবেশের; production-এ env দিয়ে স্পষ্ট allowlist
+    // না দিলে কোনো কলব্যাক গ্রহণ হয় না (fail-closed)।
+    const pandaProdUnconfigured = hit.id === 'panda-sports' && isProductionEnv(env) && !hit.explicit;
+    if (!pandaProdUnconfigured && hit.rules.length && isIpAllowed(req.ip, hit.rules)) return next();
 
     if (env.NODE_ENV !== 'test') {
       console.warn(JSON.stringify({
@@ -106,7 +115,7 @@ function createWalletIpWhitelist(options = {}) {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       require('../services/gameAlerts').alert('callback_ip_blocked', hit.id, { ip: req.ip, path });
     }
-    // কারণ জানানো হয় না — কোন স্তরে আটকেছে সেটা আক্রমণকারীর জন্য তথ্য
+    // উত্তরে কারণ জানানো হয় না
     if (denyStatus === 404) return res.status(404).end();
     return res.status(403).json({ success: false, error: 'FORBIDDEN' });
   };
@@ -116,5 +125,6 @@ module.exports = {
   createWalletIpWhitelist,
   PROVIDERS,
   DEFAULT_ALLOWED_IPS,
-  PROTECTED_PATH_RE
+  PROTECTED_PATH_RE,
+  resolveRulesWithSource
 };

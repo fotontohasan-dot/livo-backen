@@ -73,6 +73,10 @@ module.exports = {
     return catalog();
   },
 
+  movesMoneyOnLaunch() {
+    return api.getConfig().walletMode === 'transfer' && (process.env.DB_LIVE_AUTO_TRANSFER || 'all').toLowerCase() === 'all';
+  },
+
   async getLaunchUrl(user, game, opts = {}) {
     const dbLive = require('../dbLiveService');
     const out = await dbLive.launchGame(user, {

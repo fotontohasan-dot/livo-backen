@@ -2,7 +2,8 @@ const { Server } = require("socket.io");
 const { pool } = require('../db');
 const { notifySupportMessage } = require('./telegramNotifications');
 const cache = require('./cache');
-const { isAllowedOrigin } = require('../utils/allowedOrigins');
+const { isAllowedOrigin, isSameHost } = require('../utils/allowedOrigins');
+const { originVerified } = require('../middleware/edgeGuard');
 
 // ===== চ্যাট মেসেজ রেট-লিমিট =====
 // HTTP রুটগুলো সবই কোনো না কোনো rate limiter-এর পেছনে, কিন্তু Socket.IO ইভেন্ট একটা আলাদা চ্যানেল
@@ -51,7 +52,12 @@ const notifyUserSeen = (userId) => {
 // Telegram থেকে পাঠানো সাপোর্ট উত্তর — ইউজার ও খোলা অ্যাডমিন চ্যাট প্যানেল দুই জায়গাতেই রিয়েল-টাইমে
 const emitSupportReply = (userId, payload) => {
   const bus = emitBus(); if (!bus || !userId) return;
-  try { bus.to(`user:${userId}`).to('admins').emit('new_message', payload); }
+  const p = payload || {};
+  const message = {
+    senderId: p.senderId ?? null, receiverId: p.receiverId ?? null, message: p.message, isAdmin: p.isAdmin === true,
+    fileUrl: p.fileUrl ?? null, fileType: p.fileType ?? null, createdAt: p.createdAt
+  };
+  try { bus.to(`user:${userId}`).to('support').emit('new_message', message); }
   catch (err) { console.error('emitSupportReply error:', err.message); }
 };
 
@@ -59,7 +65,7 @@ const emitSupportReply = (userId, payload) => {
 const emitUserSupportMessage = (userId, chat) => {
   const bus = emitBus(); if (!bus || !userId || !chat) return;
   try {
-    bus.to('admins').emit('new_message', {
+    bus.to('support').emit('new_message', {
       senderId: Number(userId), receiverId: null, message: chat.message, isAdmin: false,
       fileUrl: null, fileType: null, createdAt: chat.createdAt
     });
@@ -88,7 +94,7 @@ async function advanceSupportStatus(userId, fromAdmin) {
 
 const notifyAdminsSeen = (userId) => {
   const bus = emitBus(); if (!bus || !userId) return;
-  try { bus.to('admins').emit('messages_seen', { by: Number(userId) }); }
+  try { bus.to('support').emit('messages_seen', { by: Number(userId) }); }
   catch (err) { console.error('notifyAdminsSeen error:', err.message); }
 };
 
@@ -99,7 +105,7 @@ const notifySupportStatus = (userId, status) => {
   const bus = emitBus(); if (!bus || !userId) return;
   try {
     bus.to(`user:${userId}`).emit('support_status', { status });
-    bus.to('admins').emit('support_status', { userId: Number(userId), status });
+    bus.to('support').emit('support_status', { userId: Number(userId), status });
   } catch (err) { console.error('notifySupportStatus error:', err.message); }
 };
 
@@ -157,7 +163,9 @@ let subClient = null;
 const emitAdminAlert = (type, data = {}) => {
   const bus = emitBus(); if (!bus) return;
   try {
-    bus.to('admins').emit('admin_alert', {
+    // চ্যাটের লেখা শুধু সাপোর্ট দেখার অনুমতি যাদের আছে; বাকি অ্যালার্ট সব অ্যাডমিন
+    const room = type === 'chat' ? bus.to('support') : bus.to('admins');
+    room.emit('admin_alert', {
       type,
       title: data.title || '',
       message: data.message || '',
@@ -168,12 +176,7 @@ const emitAdminAlert = (type, data = {}) => {
   }
 };
 
-// ===== HIGH-3 fix: socket-এ session snapshot বিশ্বাস করা যায় না =====
-// আগে socket.request.session.user.role দেখে 'admins' room-এ join করানো হত এবং
-// message গুলো isAdmin হিসেবে সংরক্ষণ/broadcast করা হত। session snapshot login-এর
-// সময়কার, তাই ban/demote হওয়ার পরেও পুরনো socket session আজীবন admin privilege
-// ধরে রাখত — HTTP layer প্রতিটি request-এ DB re-check করলেও socket layer করত না।
-// এখন প্রতিটি privileged সিদ্ধান্ত DB state থেকে নেওয়া হয়।
+// প্রতিটি privileged সিদ্ধান্ত DB state থেকে নেওয়া হয়, session snapshot থেকে নয়।
 const AUTH_CACHE_TTL_MS = 10 * 1000;
 // PHASE 8: এই দুটি Map user-নিয়ন্ত্রিত key নিয়ে বাড়ে। সীমা না থাকলে দীর্ঘ
 // uptime-এ distinct user সংখ্যার সমান হয়ে memory খেয়ে ফেলবে। তাই সীমা +
@@ -209,7 +212,13 @@ async function verifyUserState(userId) {
     );
     const row = r.rows[0];
     if (row && !row.is_banned && !row.deleted_at) {
-      value = { id: row.id, username: row.username, role: row.role, isAdmin: row.role === 'admin' };
+      const isAdmin = row.role === 'admin';
+      const perms = isAdmin ? await require('./rbac').getUserPermissions(row.id) : null;
+      const can = (key) => !!perms && (perms.isSuperAdmin || perms.permissions[key] === true);
+      value = {
+        id: row.id, username: row.username, role: row.role, isAdmin,
+        canViewSupport: can('support_view'), canReplySupport: can('support_reply')
+      };
     }
   } catch (err) {
     console.error('socket verifyUserState error:', err.message);
@@ -221,17 +230,29 @@ async function verifyUserState(userId) {
   return value;
 }
 
-// ban/demote সঙ্গে সঙ্গে কার্যকর করতে cache invalidate করার হুক
+// ban/demote/role বদল সঙ্গে সঙ্গে কার্যকর: cache মোছা + খোলা সংযোগ বন্ধ (room-এ থাকলে বার্তা পেতেই থাকত)
 function invalidateSocketAuth(userId) {
   socketAuthCache.delete(Number(userId));
+  disconnectRoom(`user:${Number(userId)}`);
+}
+
+function disconnectRoom(room) {
+  const bus = emitBus(); if (!bus) return;
+  try { bus.in(room).disconnectSockets(true); } catch (err) { console.error('socket disconnect error:', err.message); }
+}
+
+/** সেশন বাতিল/লগআউট হলে ওই সেশনের খোলা সংযোগও বন্ধ */
+const disconnectSession = (sid) => { if (sid) disconnectRoom(`sid:${sid}`); };
+
+function joinAdminRooms(socket, verified) {
+  socket.join('admins');
+  if (verified.canViewSupport) socket.join('support');
 }
 
 const initSocket = (server, sessionMiddleware) => {
   // ===== নিরাপত্তা: Socket.IO-র origin পলিসি এখন মূল অ্যাপের সাথে অভিন্ন =====
-  // আগে এখানে `origin: "*"` ছিল। handshake-এ সেশন কুকি যুক্ত থাকায় (নিচে io.engine.use)
-  // যেকোনো তৃতীয়-পক্ষের ওয়েবসাইট ভিকটিমের ব্রাউজার থেকে credentialed handshake করে
-  // `user:<id>` রুমের প্রাইভেট ইভেন্ট পড়তে পারত। এখন utils/allowedOrigins.js-এর একই
-  // allow-list দুই লেয়ারেই প্রযোজ্য, আর fail-closed — তালিকায় না থাকলে সংযোগ প্রত্যাখ্যাত।
+  // এখন utils/allowedOrigins.js-এর একই allow-list দুই লেয়ারেই প্রযোজ্য, আর fail-closed — তালিকায় না থাকলে সংযোগ
+  // প্রত্যাখ্যাত।
   io = new Server(server, {
     // শুধু WebSocket: একাধিক web ইনস্ট্যান্সে HTTP long-polling "Session ID unknown" ঘটায় (sticky session নেই)।
     // ক্লায়েন্টের তালিকা public/js/socket-client.js-এ — দুটো একসাথে বদলাতে হবে।
@@ -239,6 +260,11 @@ const initSocket = (server, sessionMiddleware) => {
     // মেসেজ সাইজ লিমিট: ডিফল্ট 1MB-ও একটা সকেট থেকে বড় পে-লোড স্প্যাম করার সুযোগ দেয়;
     // চ্যাট মেসেজ/ইভেন্ট পে-লোডের জন্য 64KB যথেষ্ট (ফাইল আপলোড আলাদা HTTP রুটে হয়)।
     maxHttpBufferSize: 64 * 1024,
+    // CORS হেডার WebSocket handshake আটকায় না, তাই Origin এখানেই যাচাই হয়: অনুমোদিত তালিকা বা এই সাইট নিজে।
+    allowRequest(req, callback) {
+      const { origin, host } = req.headers;
+      callback(null, originVerified(req.headers) && (isAllowedOrigin(origin, { allowMissing: true }) || isSameHost(origin, host)));
+    },
     cors: {
       origin(origin, callback) {
         // ব্রাউজার WebSocket/polling handshake-এ সবসময় Origin পাঠায়। Origin না থাকা মানে
@@ -277,7 +303,8 @@ const initSocket = (server, sessionMiddleware) => {
           return;
         }
         socket.join(`user:${verified.id}`);
-        if (verified.isAdmin) socket.join('admins');
+        if (socket.request.sessionID) socket.join(`sid:${socket.request.sessionID}`);
+        if (verified.isAdmin) joinAdminRooms(socket, verified);
       }).catch((err) => console.error('socket connection verify error:', err.message));
     }
 
@@ -307,7 +334,7 @@ const initSocket = (server, sessionMiddleware) => {
       // session-এর role নয়, DB-র বর্তমান role দেখে সিদ্ধান্ত
       const verified = await verifyUserState(u.id);
       if (!verified || !verified.isAdmin) return;
-      socket.join("admins");
+      joinAdminRooms(socket, verified);
     });
 
     // ===== চ্যাট মেসেজ পাঠানো/গ্রহণ =====
@@ -316,8 +343,7 @@ const initSocket = (server, sessionMiddleware) => {
         const u = getSessionUser();
         if (!u) return; // লগইন ছাড়া মেসেজ পাঠানো যাবে না
 
-        // HIGH-3: sender-এর প্রকৃত অবস্থা DB থেকে যাচাই — ban/demote হওয়ার পরে
-        // পুরনো socket দিয়ে admin হিসেবে বার্তা পাঠানো যাবে না
+        // sender-এর প্রকৃত অবস্থা DB থেকে যাচাই
         const verified = await verifyUserState(u.id);
         if (!verified) return;
 
@@ -326,34 +352,30 @@ const initSocket = (server, sessionMiddleware) => {
         if (!(await allowChatMessage(senderId))) return; // রেট-লিমিট
 
         const isAdmin = verified.isAdmin;
-        // MEDIUM-7: আগে যেকোনো non-admin ইচ্ছেমতো receiverId পাঠাতে পারত এবং সেটি
-        // DB-তে সংরক্ষিত হত। /chat/history যেহেতু receiver_id দিয়েও খোঁজে, তাই একজন
-        // user অন্য user-এর conversation-এ বার্তা ঢুকিয়ে দিতে পারত। সাধারণ user-এর
-        // বার্তা সবসময় support-এর উদ্দেশ্যে, তাই receiver null রাখা হয়।
+        // সাধারণ user-এর বার্তা সবসময় support-এর উদ্দেশ্যে, তাই receiver null রাখা হয়।
         let receiverId = null;
         if (isAdmin) {
+          if (!verified.canReplySupport) return;
           const parsedReceiver = Number(data && data.receiverId);
           if (!Number.isSafeInteger(parsedReceiver) || parsedReceiver <= 0) return;
           receiverId = parsedReceiver;
         }
         const message = (data && data.message) || null;
-        const fileUrl = (data && data.fileUrl) || null;
-        const fileType = (data && data.fileType) || null;
-
-        if (!message && !fileUrl) return;
+        // শুধু লেখা — ক্লায়েন্টের পাঠানো fileUrl/fileType উপেক্ষিত
+        if (typeof message !== 'string' || !message.trim()) return;
 
         // সার্ভার-সাইড দৈর্ঘ্য সীমা — ক্লায়েন্টের textarea-র maxlength বিশ্বাসযোগ্য নয়;
         // সীমা ছাড়া একটামাত্র মেসেজেই DB row/broadcast/Telegram পে-লোড ফুলিয়ে দেওয়া যেত।
         const MAX_MESSAGE_LEN = 4000;
-        if (message && String(message).length > MAX_MESSAGE_LEN) return;
+        if (message.length > MAX_MESSAGE_LEN) return;
 
         const createdAt = new Date();
 
         // ডেটাবেসে সেভ
         const saved = await pool.query(
-          `INSERT INTO chat_messages (sender_id, receiver_id, message, is_admin, file_url, file_type, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-          [senderId, receiverId, message, isAdmin, fileUrl, fileType, createdAt]
+          `INSERT INTO chat_messages (sender_id, receiver_id, message, is_admin, created_at)
+           VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+          [senderId, receiverId, message, isAdmin, createdAt]
         );
 
         const payload = {
@@ -361,8 +383,8 @@ const initSocket = (server, sessionMiddleware) => {
           receiverId,
           message,
           isAdmin,
-          fileUrl,
-          fileType,
+          fileUrl: null,
+          fileType: null,
           createdAt
         };
 
@@ -379,16 +401,16 @@ const initSocket = (server, sessionMiddleware) => {
           }
         } else {
           // ইউজার → সব অ্যাডমিনের কাছে
-          io.to("admins").emit("new_message", payload);
+          io.to("support").emit("new_message", payload);
           emitAdminAlert('chat', {
             title: 'নতুন সাপোর্ট মেসেজ',
-            message: message || 'একটি ফাইল পাঠানো হয়েছে'
+            message
           });
           notifySupportMessage({
             userId: senderId,
             username: u.username,
             messageId: saved && saved.rows && saved.rows[0] ? saved.rows[0].id : null,
-            message: message ? String(message) : null
+            message
           });
           await advanceSupportStatus(senderId, false);
         }
@@ -541,7 +563,9 @@ const updateLiveScore = async (matchId, scoreData) => {
 
     bus.to(`match:${matchId}`).emit("scoreUpdate", {
       matchId,
-      ...scoreData,
+      score_a: scoreData.score_a,
+      score_b: scoreData.score_b,
+      overs: scoreData.overs,
       timestamp: new Date()
     });
   } catch (err) {
@@ -558,8 +582,7 @@ const TOTAL_DEMO_FIXED = 9999999;
 
 const getDemoStats = async () => {
   const heldByUsers = await pool.query(`SELECT COALESCE(SUM(coins),0) AS total FROM users`);
-  // casino_bet এন্ট্রি এখন ঠিক সাইনে (নেগেটিভ, debit) লেখা হয় — মাস্টার অডিট
-  // BUG-002 দেখুন (migrations.js Phase 08)। এখানে wagered টোটাল পূর্বের মতোই
+  // casino_bet এন্ট্রি নেগেটিভ (debit) সাইনে লেখা হয়। এখানে wagered টোটাল
   // ধনাত্মক দেখাতে -amount নেওয়া হচ্ছে (আচরণ অপরিবর্তিত রাখা)।
   const casinoWagered = await pool.query(
     `SELECT COALESCE(SUM(-amount),0) AS total FROM coin_transactions WHERE type='casino_bet'`
@@ -607,10 +630,10 @@ const broadcastDemoStats = async () => {
 const emitTickerUpdate = (payload = {}) => {
   const bus = emitBus(); if (!bus) return;
   try {
-    bus.emit('new_notice', { updatedAt: Date.now(), ...payload });
+    bus.emit('new_notice', { updatedAt: Date.now(), id: payload.id, type: payload.type });
   } catch (err) {
     console.error('emitTickerUpdate error:', err.message);
   }
 };
 
-module.exports = { emitSupportReply, emitUserSupportMessage, initSocket, getIo, getEmitter, emitFeedUpdate, emitOddsAndStatus, emitMarketStatusChange, emitRunnerStatusChange, invalidateSocketAuth, emitPaymentMethodsUpdated, updateLiveScore, getDemoStats, broadcastDemoStats, emitAdminAlert, notifyUserSeen, notifyAdminsSeen, notifySupportStatus, allowChatMessage, emitTickerUpdate, CHAT_RATE_LIMIT, CHAT_RATE_WINDOW_SEC };
+module.exports = { emitSupportReply, emitUserSupportMessage, initSocket, getIo, getEmitter, emitFeedUpdate, emitOddsAndStatus, emitMarketStatusChange, emitRunnerStatusChange, invalidateSocketAuth, disconnectSession, emitPaymentMethodsUpdated, updateLiveScore, getDemoStats, broadcastDemoStats, emitAdminAlert, notifyUserSeen, notifyAdminsSeen, notifySupportStatus, allowChatMessage, emitTickerUpdate, CHAT_RATE_LIMIT, CHAT_RATE_WINDOW_SEC };

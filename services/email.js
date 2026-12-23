@@ -4,12 +4,10 @@ const { fetchWithTimeout } = require('../utils/httpClient');
 
 const { resetTokenTtlMinutes } = require('../utils/resetTokenTtl');
 
-// SMTP কনফিগ — যেকোনো SMTP সার্ভার (Gmail, Zoho, Brevo, Mailgun, SendGrid, cPanel মেইল…)।
-// কিছু সেট না থাকলে আগের মতোই Gmail (smtp.gmail.com:587, STARTTLS) + EMAIL_USER/EMAIL_PASS।
-//   SMTP_HOST, SMTP_PORT (ডিফল্ট 587), SMTP_SECURE (465 পোর্টে true; ডিফল্ট পোর্ট দেখে ঠিক হয়),
-//   SMTP_USER / SMTP_PASS (না থাকলে EMAIL_USER / EMAIL_PASS), MAIL_FROM (না থাকলে SMTP_USER)।
-// TLS সার্টিফিকেট যাচাই এখন ডিফল্টে চালু (আগে বন্ধ ছিল — মাঝপথে কেউ নকল সার্ভার বসিয়ে
-// SMTP পাসওয়ার্ড ও রিসেট লিংক পড়ে ফেলতে পারত)। খুব দরকার হলে SMTP_TLS_REJECT_UNAUTHORIZED=false।
+// SMTP কনফিগ — যেকোনো SMTP সার্ভার (Gmail, Zoho, Brevo, Mailgun, SendGrid, cPanel মেইল…)। কিছু সেট না থাকলে আগের
+// মতোই Gmail (smtp.gmail.com:587, STARTTLS) + EMAIL_USER/EMAIL_PASS। SMTP_HOST, SMTP_PORT (ডিফল্ট 587),
+// SMTP_SECURE (465 পোর্টে true; ডিফল্ট পোর্ট দেখে ঠিক হয়), SMTP_USER / SMTP_PASS (না থাকলে EMAIL_USER /
+// EMAIL_PASS), MAIL_FROM (না থাকলে SMTP_USER)। খুব দরকার হলে SMTP_TLS_REJECT_UNAUTHORIZED=false।
 const SMTP_PORT = Number(process.env.SMTP_PORT) || 587;
 const SMTP_SECURE = process.env.SMTP_SECURE !== undefined && process.env.SMTP_SECURE !== ''
   ? String(process.env.SMTP_SECURE).toLowerCase() === 'true'
@@ -28,7 +26,8 @@ const transporter = nodemailer.createTransport({
     pass: SMTP_PASS
   },
   tls: {
-    rejectUnauthorized: String(process.env.SMTP_TLS_REJECT_UNAUTHORIZED || 'true').toLowerCase() !== 'false'
+    // প্রোডাকশনে সবসময় যাচাই; বন্ধ করা যায় শুধু লোকাল পরীক্ষায়
+    rejectUnauthorized: process.env.NODE_ENV === 'production' || String(process.env.SMTP_TLS_REJECT_UNAUTHORIZED || 'true').toLowerCase() !== 'false'
   },
   // অনেক হোস্টিং প্রোভাইডার (Render ইত্যাদি) আউটবাউন্ড SMTP পোর্ট ব্লক করে দেয় —
   // timeout ছাড়া nodemailer তখন OS-লেভেল TCP timeout (৬০-১২০+ সেকেন্ড) পর্যন্ত ঝুলে থাকে।
@@ -215,6 +214,13 @@ async function deliverEmailJob(payload) {
       return sendOTP(to, payload.otp);
     case 'password_reset':
       return sendPasswordReset(to, payload.resetUrl, payload.ttlMinutes);
+    case 'password_changed':
+      return sendMailGuarded({
+        from: `"BET420" <${MAIL_FROM_ADDRESS}>`,
+        to,
+        subject: 'BET420 - পাসওয়ার্ড পরিবর্তন হয়েছে',
+        html: '<div style="font-family:sans-serif;max-width:420px;margin:auto;padding:20px;border:1px solid #eee;border-radius:10px"><h2 style="color:#e53e3e">BET420</h2><p>আপনার অ্যাকাউন্টের পাসওয়ার্ড পরিবর্তন করা হয়েছে এবং আগের সব সেশন বন্ধ করা হয়েছে।</p><p style="font-size:13px;color:#666">আপনি যদি এটা না করে থাকেন, সঙ্গে সঙ্গে সাপোর্টে যোগাযোগ করুন।</p></div>'
+      });
     case 'verification':
       return sendVerificationEmail(to, payload.verifyUrl);
     case 'new_device':

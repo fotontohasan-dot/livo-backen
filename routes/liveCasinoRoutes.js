@@ -23,6 +23,7 @@
 // ---------------------------------------------------------------------------
 
 const express = require('express');
+const { requireRecentAdmin2FA } = require('../middleware/requireRecentAdmin2FA');
 const { pool } = require('../db');
 const { isAuth, isAdminOrNotFound } = require('../middleware/auth');
 const { createLimiter, ipKeyGenerator } = require('../middleware/rateLimitFactory');
@@ -32,6 +33,7 @@ const dbLive = require('../services/dbLiveService');
 const { sendLiveError, userError } = require('../utils/liveErrorHandler');
 const { getClientIp } = require('../services/ipRules');
 
+const { BAD_DEBT_COLS } = require('../utils/listColumns');
 const router = express.Router();
 
 const moneyLimiter = createLimiter('live_casino_money', {
@@ -73,7 +75,7 @@ const wrap = (fn) => async (req, res) => {
   try { await fn(req, res); } catch (err) {
     if (err && err.transfer) {
       // money call rejected by provider — tell the client the transfer outcome too
-      return res.status(err.httpStatus || 400).json({ success: false, code: err.code, error: err.userMessage || err.message, transfer: err.transfer });
+      return res.status(err.httpStatus || 400).json({ success: false, code: err.code, error: err.userMessage || req.t('common_something_went_wrong'), transfer: err.transfer });
     }
     // প্রোভাইডার/নেটওয়ার্ক/কনফিগ/সার্ভার সমস্যা → Telegram (services/gameAlerts.js)।
     // ইউজারের নিজের ভুল (expose) আর অ্যাকাউন্ট/ব্যালেন্স/প্যারামিটার/রেট-লিমিট নয়।
@@ -121,7 +123,7 @@ router.get('/status', wrap(async (req, res) => {
   res.json({ success: true, configured: true, maintenance: !!m.maintenance, walletMode: api.getConfig().walletMode });
 }));
 
-router.post('/try-play', requireConfigured, requireLobbyEnabled, requireNotMaintenance, wrap(async (req, res) => {
+router.post('/try-play', isAuth, requireConfigured, requireLobbyEnabled, requireNotMaintenance, wrap(async (req, res) => {
   // tryPlay is struck through in docs §1.1 (deprecated); kept for merchants that still have it enabled
   const r = await api.tryPlay({ deviceType: deviceType(req) });
   res.json({ success: true, ...api.extractLaunch(r.data) });
@@ -129,7 +131,9 @@ router.post('/try-play', requireConfigured, requireLobbyEnabled, requireNotMaint
 
 // ==================== player ====================
 
-router.use(['/balance', '/launch', '/fast-launch', '/deposit', '/withdraw', '/exit', '/sweep', '/transfers', '/bets'], isAuth);
+const { arrivalLimiter, answerArrival } = require('../middleware/gameArrival');
+
+router.use(['/balance', '/launch', '/fast-launch', '/deposit', '/withdraw', '/exit', '/sweep', '/arrived', '/transfers', '/bets'], isAuth);
 
 router.get('/balance', requireConfigured, wrap(async (req, res) => {
   const b = await wallet.getBalances(uid(req));
@@ -180,7 +184,13 @@ router.post('/exit', requireConfigured, moneyLimiter, wrap(async (req, res) => {
   res.status(transferStatusCode(out.transfer)).json({ success: true, transfer: wallet.publicTransfer(out.transfer) });
 }));
 
-// Transfer mode: pull the whole DB Live balance back (lobby / wallet page visit, game exit).
+// The player is back on our site (sent by public/js/db-live-launcher.js on page load). Money moves
+// only when services/gameBalanceReturn.js finds it safe; the answer never waits more than 2 s.
+router.post('/arrived', requireConfigured, arrivalLimiter, wrap(async (req, res) => {
+  res.json({ success: true, provider: 'db-live', ...(await answerArrival(uid(req), 'db-live')) });
+}));
+
+// Transfer mode: the player asked to pull the whole DB Live balance back now.
 // Cheap no-op in single-wallet mode or when the player never launched.
 router.post('/sweep', requireConfigured, moneyLimiter, wrap(async (req, res) => {
   const out = await dbLive.sweep(req.session.user);
@@ -220,6 +230,7 @@ const admin = express.Router();
 // JSON 404 for non-admins (isAdmin would answer with an HTML redirect here because
 // req.path inside this router no longer contains '/api/').
 admin.use(isAdminOrNotFound);
+admin.use(require('../services/rbac').requirePermission('games_manage'));
 const adminId = (req) => req.session.user.id;
 
 admin.get('/transfers', wrap(async (req, res) => {
@@ -229,16 +240,16 @@ admin.get('/transfers', wrap(async (req, res) => {
       WHERE ($1::text IS NULL OR t.status = $1) ORDER BY t.created_at DESC LIMIT 200`,
     [status]
   );
-  res.json({ success: true, transfers: r.rows });
+  res.json({ success: true, transfers: r.rows.map(wallet.adminTransfer) });
 }));
 
-admin.post('/transfers/:id/recheck', requireConfigured, wrap(async (req, res) => {
+admin.post('/transfers/:id/recheck', requireRecentAdmin2FA, requireConfigured, wrap(async (req, res) => {
   const t = await wallet.resolveTransfer(Number(req.params.id), { by: `admin:${adminId(req)}` });
   if (!t) throw userError('Transfer not found.', 404, 'NOT_FOUND');
-  res.json({ success: true, transfer: t });
+  res.json({ success: true, transfer: wallet.adminTransfer(t) });
 }));
 
-admin.post('/transfers/:id/resolve', wrap(async (req, res) => {
+admin.post('/transfers/:id/resolve', requireRecentAdmin2FA, wrap(async (req, res) => {
   const outcome = String((req.body && req.body.outcome) || '');
   const t = await wallet.adminResolve(Number(req.params.id), outcome, adminId(req));
   try {
@@ -247,7 +258,7 @@ admin.post('/transfers/:id/resolve', wrap(async (req, res) => {
       [adminId(req), req.session.user.username || null, JSON.stringify({ transferId: Number(req.params.id), outcome }), req.ip]
     );
   } catch (_) { /* audit table shape differs → non-blocking */ }
-  res.json({ success: true, transfer: t });
+  res.json({ success: true, transfer: wallet.adminTransfer(t) });
 }));
 
 async function accountOf(userId) {
@@ -362,19 +373,19 @@ admin.post('/sync-now', requireConfigured, wrap(async (req, res) => {
 admin.get('/bad-debts', wrap(async (req, res) => {
   const status = req.query.status ? String(req.query.status) : 'open';
   const r = await pool.query(
-    `SELECT d.*, u.username FROM live_bad_debts d LEFT JOIN users u ON u.id = d.user_id
+    `SELECT ${BAD_DEBT_COLS.map((c) => `d.${c}`).join(', ')}, u.username FROM live_bad_debts d LEFT JOIN users u ON u.id = d.user_id
       WHERE ($1 = 'all' OR d.status = $1) ORDER BY d.created_at DESC LIMIT 200`,
     [status]
   );
   res.json({ success: true, badDebts: r.rows });
 }));
 
-admin.post('/bad-debts/:id/resolve', wrap(async (req, res) => {
+admin.post('/bad-debts/:id/resolve', requireRecentAdmin2FA, wrap(async (req, res) => {
   const status = String((req.body && req.body.status) || '');
   if (!['recovered', 'written_off'].includes(status)) throw userError('status must be recovered or written_off.', 400, 'BAD_STATUS');
   const note = req.body && req.body.note ? String(req.body.note).slice(0, 500) : null;
   const r = await pool.query(
-    `UPDATE live_bad_debts SET status = $2, note = $3, resolved_at = NOW() WHERE id = $1 AND status = 'open' RETURNING *`,
+    `UPDATE live_bad_debts SET status = $2, note = $3, resolved_at = NOW() WHERE id = $1 AND status = 'open' RETURNING ${BAD_DEBT_COLS.join(', ')}`,
     [Number(req.params.id), status, note]
   );
   if (!r.rows.length) throw userError('Open bad debt not found.', 404, 'NOT_FOUND');

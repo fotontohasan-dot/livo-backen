@@ -32,8 +32,8 @@
     const tournament = esc(m.league || m.name || cfg.matchLabel);
     const teamA = esc((m.teams && m.teams[0]) || m.homeTeam || cfg.teamA);
     const teamB = esc((m.teams && m.teams[1]) || m.awayTeam || cfg.teamB);
-    const scoreA = m.homeScore != null ? esc(m.homeScore) : (m.score && m.score[0] ? `${m.score[0].r}/${m.score[0].w}` : null);
-    const scoreB = m.awayScore != null ? esc(m.awayScore) : (m.score && m.score[1] ? `${m.score[1].r}/${m.score[1].w}` : null);
+    const scoreA = m.homeScore != null ? esc(m.homeScore) : (m.score && m.score[0] ? esc(`${m.score[0].r}/${m.score[0].w}`) : null);
+    const scoreB = m.awayScore != null ? esc(m.awayScore) : (m.score && m.score[1] ? esc(`${m.score[1].r}/${m.score[1].w}`) : null);
     const dateStr = m.date ? new Date(m.date).toLocaleString(cfg.locale, {dateStyle:'medium', timeStyle:'short'}) : '';
     
     const badge = isLive 

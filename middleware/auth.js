@@ -3,15 +3,10 @@ const cache = require('../services/cache');
 const cacheKeys = require('../services/cacheKeys');
 const { tr } = require('../utils/i18n');
 
-// isAuth আগে শুধু req.session.user-এর অস্তিত্ব দেখত — অর্থাৎ কাউকে ব্যান/ডিলিট করার পরও
-// তার আগের সেশন দিয়ে (লগআউট না করা পর্যন্ত) পুরো সাইট ব্যবহার করা যেত। isAdmin-এ এই
-// সমস্যা আগে থেকেই ঠিক করা ছিল (প্রতি রিকোয়েস্টে DB থেকে role যাচাই), কিন্তু isAuth-এ ছিল
-// না — অথচ isAuth ৯০+ জায়গায় ব্যবহৃত হয়, তাই প্রতি রিকোয়েস্টে সরাসরি DB কল করা পারফরম্যান্সে
-// আঘাত করত। তাই এখানে একটা সংক্ষিপ্ত-মেয়াদি (৩০ সেকেন্ড) cache-ব্যাকড active-check —
-// Redis থাকলে দ্রুত, Redis না থাকলে/ডাউন থাকলে services/cache.js এমনিতেই DB fallback করে
-// (getOrSet-এর ভেতরের fetchFn সবসময় নিরাপদ)। ব্যান/আনব্যান হওয়ার সাথে সাথেই effective
-// হওয়া দরকার এমন জায়গায় (routes/admin.js ব্যান টগল) এই ক্যাশ invalidate করা হয়, তাই
-// worst-case বিলম্ব ৩০ সেকেন্ডের বেশি না এমনকি cache invalidate মিস হলেও।
+// তাই এখানে একটা সংক্ষিপ্ত-মেয়াদি (৩০ সেকেন্ড) cache-ব্যাকড active-check — Redis থাকলে দ্রুত, Redis না
+// থাকলে/ডাউন থাকলে services/cache.js এমনিতেই DB fallback করে (getOrSet-এর ভেতরের fetchFn সবসময় নিরাপদ)।
+// ব্যান/আনব্যান হওয়ার সাথে সাথেই effective হওয়া দরকার এমন জায়গায় (routes/admin.js ব্যান টগল) এই ক্যাশ
+// invalidate করা হয়, তাই worst-case বিলম্ব ৩০ সেকেন্ডের বেশি না এমনকি cache invalidate মিস হলেও।
 const ACTIVE_STATUS_TTL_SECONDS = 30;
 // এজেন্ট-ইউজারের এজেন্ট ব্লক হলে ইউজারও ব্লক গণ্য (services/agents.js setBlocked ক্যাশ মোছে)
 const ACTIVE_STATUS_SQL = `SELECT (COALESCE(u.is_banned, false) OR COALESCE(a.is_blocked, false)) AS is_banned,
@@ -62,10 +57,7 @@ async function isUserActive(userId) {
     // ফেরত দিয়ে রিকোয়েস্ট চালিয়ে যাওয়া হতো, যুক্তি ছিল DB hiccup-এ সবাইকে
     // লগ-আউট করা বেশি ক্ষতিকর।
     //
-    // কিন্তু এটা টাকার প্ল্যাটফর্ম। fail-open মানে DB অস্থির থাকা অবস্থায়
-    // ব্যানড ইউজার, self-excluded ইউজার (দায়িত্বশীল জুয়া), আর ডিলিট করা
-    // অ্যাকাউন্ট — সবাই ডিপোজিট, বাজি ও উইথড্র করতে পারত। যাচাই করা যাচ্ছে
-    // না মানে যাচাই পাস করেছে নয়।
+    // কিন্তু এটা টাকার প্ল্যাটফর্ম। যাচাই করা যাচ্ছে না মানে যাচাই পাস করেছে নয়।
     //
     // এখন fail-closed: স্ট্যাটাস অজানা থাকলে অ্যাক্সেস দেওয়া হয় না। সেশন
     // ধ্বংস করা হয় না — DB ফিরলে ইউজার রিফ্রেশ করলেই আবার ঢুকতে পারবে।
@@ -85,12 +77,8 @@ const isAuth = async (req, res, next) => {
   if (!(req.session && req.session.user)) return res.redirect('/login');
 
   const status = await isUserActive(req.session.user.id);
-  // self-exclude আগে শুধু লগইন করার সময় (routes/auth.js) চেক হতো — অর্থাৎ এক্সক্লুশন সেট করার
-  // মুহূর্তে যেসব সেশন ইতিমধ্যে লগইন করা ছিল (অন্য ডিভাইস/ব্রাউজার) সেগুলো দিয়ে পুরো
-  // এক্সক্লুশন পিরিয়ড জুড়ে ডিপোজিট/উইথড্র/বেট করা যেত। এখন প্রতিটা isAuth-সুরক্ষিত রিকোয়েস্টেই
-  // যাচাই হয়, যেমন is_banned হয়।
-  // স্ট্যাটাস যাচাই করা যায়নি (DB/ক্যাশ ব্যর্থ) — সেশন ধ্বংস না করে 503।
-  // ইউজারের দোষ নয়, তাই লগ-আউট করানো হয় না; কিন্তু যাচাই ছাড়া ভেতরেও ঢুকতে
+  // এখন প্রতিটা isAuth-সুরক্ষিত রিকোয়েস্টেই যাচাই হয়, যেমন is_banned হয়। স্ট্যাটাস যাচাই করা যায়নি (DB/ক্যাশ
+  // ব্যর্থ) — সেশন ধ্বংস না করে 503। ইউজারের দোষ নয়, তাই লগ-আউট করানো হয় না; কিন্তু যাচাই ছাড়া ভেতরেও ঢুকতে
   // দেওয়া হয় না।
   if (status.checkFailed) {
     if (req.path.includes('/api/')) {
@@ -120,8 +108,7 @@ const isAuth = async (req, res, next) => {
     console.warn('[session-destroy]', {
       where: 'isAuth',
       userId: req.session?.user?.id,
-      sid: req.sessionID,
-      path: req.originalUrl,
+      path: require('../utils/redactUrl').redactUrl(req.originalUrl),
       reason: { exists: status.exists, banned: status.banned, selfExcluded: status.selfExcluded }
     });
     req.session.destroy(() => {});
@@ -157,18 +144,16 @@ const makeIsAdmin = (denyResponseFor) => async (req, res, next) => {
   if (!req.session || !req.session.user) return denyResponse();
 
   try {
-    const result = await pool.query('SELECT role, is_banned, deleted_at FROM users WHERE id = $1', [req.session.user.id]);
+    const result = await pool.query('SELECT role, is_banned, deleted_at, must_reset_password FROM users WHERE id = $1', [req.session.user.id]);
     const row = result.rows[0];
     const currentRole = row && row.role;
 
-    // HIGH-1: role ছাড়াও ban/deleted state প্রতিটি privileged request-এ যাচাই করতে হবে,
-    // নাহলে ban করা admin-এর existing session দিয়ে /admin/* ব্যবহার করা যায়।
+    // role ছাড়াও ban/deleted state প্রতিটি privileged request-এ যাচাই করা হয়।
     if (row && (row.is_banned || row.deleted_at)) {
       console.warn('[session-destroy]', {
         where: 'isAdmin',
         userId: req.session?.user?.id,
-        sid: req.sessionID,
-        path: req.originalUrl,
+        path: require('../utils/redactUrl').redactUrl(req.originalUrl),
         reason: { is_banned: row.is_banned, deleted_at: row.deleted_at, role: row.role }
       });
       req.session.destroy(() => {});
@@ -179,12 +164,20 @@ const makeIsAdmin = (denyResponseFor) => async (req, res, next) => {
       console.warn('[session-destroy]', {
         where: 'isAdmin',
         userId: req.session?.user?.id,
-        sid: req.sessionID,
-        path: req.originalUrl,
+        path: require('../utils/redactUrl').redactUrl(req.originalUrl),
         reason: { is_banned: row && row.is_banned, deleted_at: row && row.deleted_at, role: currentRole }
       });
       req.session.destroy(() => {});
       return denyResponse();
+    }
+
+    // পাসওয়ার্ড বদল বাকি থাকলে আগে সেটা (সেশন অক্ষত থাকে; পাতাটা অ্যাডমিন রুটের বাইরে)
+    if (row.must_reset_password) {
+      if ((req.originalUrl || '').includes('/api/')) {
+        return res.status(403).json({ success: false, code: 'MUST_RESET_PASSWORD', error: tr(req, 'auth_password_reset_required'), redirect: PASSWORD_RESET_PATH });
+      }
+      if (req.flash) req.flash('error', tr(req, 'auth_password_reset_required'));
+      return res.redirect(PASSWORD_RESET_PATH);
     }
 
     // সেশনে role স্টেল হয়ে থাকলে সিঙ্ক করে রাখা (অন্য জায়গায় ইউজ হলে যেন সঠিক থাকে)
@@ -217,6 +210,12 @@ const isAdmin = makeIsAdmin((req, res) => {
 // অস্তিত্বই প্রকাশ পায় না। যাচাইয়ের কড়াকড়ি isAdmin-এর সমান।
 const isAdminOrNotFound = makeIsAdmin((req, res) =>
   res.status(404).json({ success: false, error: 'Not found' })
+);
+
+// Payment admin routes: deny is always 403 (JSON), never a redirect, so a
+// demoted/banned/non-admin session cannot be mistaken for a login bounce.
+const isAdminForbidden = makeIsAdmin((req, res) =>
+  res.status(403).json({ success: false, error: tr(req, 'auth_admin_required') })
 );
 
 const requireAuth = isAuth;
@@ -263,6 +262,7 @@ const requireApprovedKyc = async (req, res, next) => {
     const status = r.rows[0] && r.rows[0].status;
 
     if (status === 'approved') return next();
+    if (!(await require('../services/withdrawPolicy').isKycRequired())) return next();
 
     const key = status === 'pending' ? 'auth_kyc_pending' : 'auth_kyc_required';
     if (req.path.includes('/api/')) {
@@ -280,4 +280,4 @@ const requireApprovedKyc = async (req, res, next) => {
   }
 };
 
-module.exports = { isAuth, isAdmin, isAdminOrNotFound, requireAuth, requireAdmin, requireVerifiedEmail, requireApprovedKyc };
+module.exports = { isAuth, isAdmin, isAdminForbidden, isAdminOrNotFound, requireAuth, requireAdmin, requireVerifiedEmail, requireApprovedKyc };

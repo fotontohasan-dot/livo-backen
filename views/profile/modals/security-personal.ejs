@@ -14,6 +14,9 @@
     <label class="pm-label"><%= t.phone %>
       <input class="pm-input" type="text" name="phone" value="<%= user.phone || '' %>" placeholder="01XXXXXXXXX" autocomplete="tel">
     </label>
+    <label class="pm-label"><%= t.current_password %>
+      <input class="pm-input" type="password" name="current_password" autocomplete="current-password">
+    </label>
     <button type="submit" class="pm-btn pm-btn-gold pm-wide"><%= t.update_info %></button>
   </form>
 </div>

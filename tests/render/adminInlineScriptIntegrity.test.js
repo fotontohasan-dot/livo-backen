@@ -40,7 +40,7 @@ beforeAll(async () => {
   await r.agent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
     .send({ username, phone: uniquePhone(), password: 'SecurePass123',
             confirmPassword: 'SecurePass123', _csrf: r.token });
-  const row = await pool.query("UPDATE users SET role='admin' WHERE username=$1 RETURNING id", [username]);
+  const row = await pool.query("UPDATE users SET role='admin', role_key = 'super_admin' WHERE username=$1 RETURNING id", [username]);
   if (row.rows[0]) createdUserIds.push(row.rows[0].id);
   agent = r.agent;
 });

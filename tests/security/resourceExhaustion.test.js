@@ -1,17 +1,5 @@
 // tests/security/resourceExhaustion.test.js
-// ---------------------------------------------------------------------------
-// PHASE 13 (deep) — বাস্তব চাপ দিয়ে resource abuse যাচাই
-//
-// আগে শুধু কনফিগ পড়ে PASS বলা হয়েছিল। এই suite সত্যিকারের request পাঠিয়ে
-// দেখে যে সীমাগুলো আসলেই প্রয়োগ হয়:
-//
-//   * বিশাল JSON / urlencoded body প্রত্যাখ্যাত হয় (413), process টেকে
-//   * গভীরভাবে nested JSON প্রক্রিয়া করতে গিয়ে crash হয় না
-//   * HTTP parameter pollution নিরাপদে সামলানো হয়
-//   * বিশাল query string / header প্রত্যাখ্যাত হয়
-//   * /csp-report-এর নতুন সীমা বাস্তবে কাজ করে (MEDIUM-10)
-//   * অনেকগুলো concurrent request-এর পরেও server সাড়া দেয়
-// ---------------------------------------------------------------------------
+// প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
 
 const request = require('supertest');
 // tests/testHarnessIntegrity.test.js অনুযায়ী সব suite helpers/app.js-এর
@@ -119,7 +107,7 @@ describe('Resource exhaustion (PHASE 13 deep)', () => {
     }, 30000);
   });
 
-  describe('MEDIUM-10: /csp-report bounded', () => {
+  describe('/csp-report bounded', () => {
     test('অনেক ভিন্ন key পাঠালেও server টিকে থাকে এবং সাড়া দেয়', async () => {
       //   Map      
       for (let i = 0; i < 120; i++) {

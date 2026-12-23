@@ -2,9 +2,9 @@ name: Node.js CI
 
 on:
   push:
-    branches: [ "main", "staging" ]
+    branches: [ "main", "staging", "security-fix", "security-fix-2" ]
   pull_request:
-    branches: [ "main", "staging" ]
+    branches: [ "main", "staging", "security-fix" ]
 
 # PHASE 11: আগে কোনো permissions block ছিল না, ফলে GITHUB_TOKEN repository-র
 # default permission (প্রায়ই read/write) পেত। এই workflow শুধু কোড checkout
@@ -14,9 +14,19 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
+  # পুরো সুইট ৪ ভাগে, প্রতিটা নিজের Postgres ও Redis নিয়ে — একটা runner-এ মেমরি বা সময় ফুরায় না।
+  test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    timeout-minutes: 30
 
     services:
       postgres:
@@ -58,18 +68,9 @@ jobs:
       SSLCZ_IS_LIVE: false
       VAPID_SUBJECT: mailto:test@example.com
       FRONTEND_URL: http://localhost:4123
-      # routes/extra.js-এর isSafeCloudinaryUrl() ফেল-ক্লোজড — CLOUDINARY_CLOUD_NAME
-      # সেট না থাকলে যেকোনো document_url বাতিল হয়, তাই KYC সাবমিশন E2E-তে কখনো
-      # সফল হতো না। টেস্টও এই একই ডিফল্ট নামই ব্যবহার করে (কোনো লাইভ Cloudinary
-      # ক্রেডেনশিয়াল নয় — শুধু URL যাচাইয়ের জন্য টেন্যান্ট নাম)।
-      CLOUDINARY_CLOUD_NAME: bet420_test_cloud
 
     steps:
     - uses: actions/checkout@v7
-      with:
-        # secret scan-এর জন্য পূর্ণ history দরকার; shallow clone-এ history-তে
-        # থাকা credential ধরাই পড়ে না (SECURITY_INCIDENT.md দ্রষ্টব্য)
-        fetch-depth: 0
 
     - name: Use Node.js 22.x
       uses: actions/setup-node@v7
@@ -79,29 +80,6 @@ jobs:
 
     - name: Install dependencies
       run: npm ci --legacy-peer-deps
-
-    # Working tree-তে কোনো credential commit হয়ে গেলে সেটি এখানেই ধরা পড়বে।
-    # History scan ইচ্ছাকৃতভাবে এখানে নেই: history-তে থাকা পুরনো (এখন rotate
-    # করা, অর্থাৎ মৃত) credential প্রতিটি run লাল করে দিত। History পরীক্ষা
-    # করতে হলে ম্যানুয়ালি: npm run scan:secrets:history
-    - name: Scan for committed credentials
-      run: npm run scan:secrets
-
-    # আজ ০টা ভালনারেবিলিটি, কিন্তু নতুন CVE প্রকাশ হলে কেউ জানত না — CI-তে
-    # কোনো ডিপেন্ডেন্সি স্ক্যানই ছিল না। high/critical-এ বিল্ড লাল হয়;
-    # moderate ও নিচেরগুলো রিপোর্টে দেখা যায় কিন্তু আটকায় না, নাহলে
-    # ট্রানজিটিভ নয়েজে গেটটা উপেক্ষিত হয়ে যেত।
-    #
-    # গেটটা এখন শুধু প্রোডাকশন ডিপেন্ডেন্সির উপর (--omit=dev): ডেভ-টুল (jest, nodemon)
-    # শুধু টেস্ট/লোকাল ডেভেলপমেন্টে চলে, প্রোডাকশনে ডিপ্লয় হয় না। ওগুলোর transitive
-    # `braces` (GHSA-vfj7-8cjw-p6xm) এ এখনো কোনো প্যাচ করা ভার্সন প্রকাশিত হয়নি,
-    # তাই পুরো গেট লাল থাকলে টেস্টগুলোই স্কিপ হয়ে যেত। ডেভ-টুলের স্ক্যান নিচের
-    # আলাদা ধাপে রিপোর্ট হিসেবে থাকছে (আটকায় না) — প্যাচ এলে `|| true` সরিয়ে দিন।
-    - name: Dependency audit
-      run: npm audit --omit=dev --audit-level=high
-
-    - name: Dependency audit (dev tools, report only)
-      run: npm audit --audit-level=high || true
 
     # Tailwind এখন বিল্ড-টাইমে কম্পাইল হয় (আগে ব্রাউজারে CDN থেকে JIT চলত)।
     # টেস্টের আগে বিল্ড করা হয়, কারণ রেন্ডার-টেস্টগুলো তৈরি ফাইলটা প্রত্যাশা করে।
@@ -123,7 +101,7 @@ jobs:
         NODE_OPTIONS: --max-old-space-size=2048
       run: |
         set -o pipefail
-        npm test 2>&1 | tee jest-output.log
+        npm test -- --shard=${{ matrix.shard }}/4 --coverageReporters=json --coverageThreshold='{}' 2>&1 | tee jest-output.log
 
     # Actions-এর নিজস্ব লগ blob storage-এ থাকে, যা অনেক নেটওয়ার্ক থেকে
     # পড়া যায় না। artifact হিসেবে রাখলে ব্যর্থ রানের কারণ নির্ণয় করতে
@@ -132,10 +110,10 @@ jobs:
       if: always()
       uses: actions/upload-artifact@v7
       with:
-        name: jest-output-${{ github.run_number }}
+        name: jest-output-${{ github.run_number }}-${{ matrix.shard }}
         path: |
           jest-output.log
-          coverage/lcov-report/
+          coverage/coverage-final.json
         retention-days: 14
         if-no-files-found: warn
 
@@ -160,6 +138,120 @@ jobs:
         done || true
         echo "::error::npm test ব্যর্থ — jest-output artifact দেখো।"
 
+  # চার শার্ডের coverage জোড়া দিয়ে jest.config.js-এর সীমা মেলানো হয় (একা একটা শার্ডের সংখ্যা অর্থহীন)
+  coverage:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Use Node.js 22.x
+      uses: actions/setup-node@v7
+      with:
+        node-version: 22.x
+        cache: 'npm'
+
+    - name: Install dependencies
+      run: npm ci --legacy-peer-deps
+
+    - name: Download shard results
+      uses: actions/download-artifact@v7
+      with:
+        pattern: jest-output-${{ github.run_number }}-*
+        path: shards
+
+    - name: Check merged coverage
+      run: node scripts/checkCoverage.js shards
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bet420_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      # Redis: সেশন/ক্যাশ/BullMQ পথ ও processRoleProcess-এর Redis টেস্ট (আগে skip হতো) এখন আসল Redis-এ চলে।
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/bet420_test
+      # postgres:16 সার্ভিস কন্টেইনারে SSL বন্ধ থাকে, তাই CI-তে প্লেইন TCP কানেকশন।
+      # NODE_ENV=test হলে db.js এমনিতেই SSL বন্ধ করে; এখানে স্পষ্ট করে লেখা হলো যাতে
+      # কনফিগারেশনটা ওয়ার্কফ্লো পড়েই বোঝা যায়।
+      DATABASE_SSL: false
+      SESSION_SECRET: test_secret_key_for_ci_only
+      REDIS_ENABLED: true
+      REDIS_URL: redis://localhost:6379
+      TEST_REDIS_URL: redis://localhost:6379
+      SSLCZ_IS_LIVE: false
+      VAPID_SUBJECT: mailto:test@example.com
+      FRONTEND_URL: http://localhost:4123
+
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        # secret scan-এর জন্য পূর্ণ history দরকার; shallow clone-এ history-তে
+        # থাকা credential ধরাই পড়ে না
+        fetch-depth: 0
+
+    - name: Use Node.js 22.x
+      uses: actions/setup-node@v7
+      with:
+        node-version: 22.x
+        cache: 'npm'
+
+    # Working tree-তে কোনো credential commit হয়ে গেলে সেটি এখানেই ধরা পড়বে।
+    # History scan ইচ্ছাকৃতভাবে এখানে নেই: history-তে থাকা পুরনো (এখন rotate
+    # করা, অর্থাৎ মৃত) credential প্রতিটি run লাল করে দিত। History পরীক্ষা
+    # করতে হলে ম্যানুয়ালি: npm run scan:secrets:history
+    - name: Scan for committed credentials
+      run: npm run scan:secrets
+
+    - name: Install dependencies
+      run: npm ci --legacy-peer-deps
+
+    # আজ ০টা ভালনারেবিলিটি, কিন্তু নতুন CVE প্রকাশ হলে কেউ জানত না — CI-তে
+    # কোনো ডিপেন্ডেন্সি স্ক্যানই ছিল না। high/critical-এ বিল্ড লাল হয়;
+    # moderate ও নিচেরগুলো রিপোর্টে দেখা যায় কিন্তু আটকায় না, নাহলে
+    # ট্রানজিটিভ নয়েজে গেটটা উপেক্ষিত হয়ে যেত।
+    #
+    # গেটটা এখন শুধু প্রোডাকশন ডিপেন্ডেন্সির উপর (--omit=dev): ডেভ-টুল (jest, nodemon)
+    # শুধু টেস্ট/লোকাল ডেভেলপমেন্টে চলে, প্রোডাকশনে ডিপ্লয় হয় না। ওগুলোর transitive
+    # `braces` (GHSA-vfj7-8cjw-p6xm) এ এখনো কোনো প্যাচ করা ভার্সন প্রকাশিত হয়নি,
+    # তাই পুরো গেট লাল থাকলে টেস্টগুলোই স্কিপ হয়ে যেত। ডেভ-টুলের স্ক্যান নিচের
+    # আলাদা ধাপে রিপোর্ট হিসেবে থাকছে (আটকায় না) — প্যাচ এলে `|| true` সরিয়ে দিন।
+    - name: Dependency audit
+      run: npm audit --omit=dev --audit-level=high
+
+    - name: Dependency audit (dev tools, report only)
+      run: npm audit --audit-level=high || true
+
+    # Tailwind এখন বিল্ড-টাইমে কম্পাইল হয় (আগে ব্রাউজারে CDN থেকে JIT চলত)।
+    # টেস্টের আগে বিল্ড করা হয়, কারণ রেন্ডার-টেস্টগুলো তৈরি ফাইলটা প্রত্যাশা করে।
+    - name: Build CSS
+      run: npm run build:css
+
     # আসল প্রোডাকশন রানটাইম Express/EJS (`node server.js`), Next.js নয়।
     # `next build` একটা আলাদা src/ ট্রি বিল্ড করে যা ডিপ্লয় হয় না — অর্থাৎ
     # আগের বিল্ড-গেট আসল অ্যাপ্লিকেশনটাই যাচাই করত না।
@@ -181,7 +273,7 @@ jobs:
           if(bad){console.error(bad+' টেমপ্লেট কম্পাইল হয়নি');process.exit(1);}
           console.log('সব EJS টেমপ্লেট কম্পাইল হয়েছে');
         "
-        for f in app.js db.js migrations.js routes/*.js services/*.js middleware/*.js utils/*.js; do
+        for f in $(find . -path ./node_modules -prune -o -path ./coverage -prune -o -name '*.js' -print | grep -v '^./tests/' | grep -v '^./public/'); do
           node --check "$f" || exit 1
         done
         echo "সব JS ফাইলের সিনট্যাক্স ঠিক আছে"
@@ -189,11 +281,10 @@ jobs:
     - name: Boot smoke test
       env:
         # server.js-ই আসল প্রোডাকশন এন্ট্রিপয়েন্ট: connectDB → migrations →
-        # listen → ব্যাকগ্রাউন্ড কাজ। NODE_ENV নির্বিশেষে এটা listen করে
-        # (আগের "test মোডে listen বাদ" শর্ট-সার্কিট সরানো হয়েছে), তবে এখানে
-        # development রাখা হলো যাতে প্রোডাকশন-সদৃশ পথটাই যাচাই হয়।
-        NODE_ENV: development
-        PUBLIC_APP_URL: http://localhost:3000
+        # listen → ব্যাকগ্রাউন্ড কাজ। এখানে production মোডেই চালানো হয়।
+        NODE_ENV: production
+        PUBLIC_APP_URL: https://localhost:3000
+        SESSION_SECRET: ci-boot-smoke-secret-ci-boot-smoke-secret-ci-boot-smoke-0123456789
         PORT: 3000
       run: |
         node server.js & APP_PID=$!
@@ -214,8 +305,7 @@ jobs:
       id: e2e
       # E2E সার্ভারের এনভায়রনমেন্ট playwright.config.js-এ এক জায়গায় তৈরি হয়
       # (.env.test = ডিফল্ট, job env/secrets = ওভাররাইড, NODE_ENV=test জোরালো)।
-      # আগে webServer `NODE_ENV=development` দিয়ে চলত এবং `.env.test` কখনো পড়ত না,
-      # ফলে KYC-র Cloudinary যাচাই fail-closed হয়ে pending সারি তৈরি হতো না।
+      # আগে webServer `NODE_ENV=development` দিয়ে চলত এবং `.env.test` কখনো পড়ত না।
       env:
         PUBLIC_APP_URL: http://localhost:3000
         E2E_BASE_URL: http://localhost:3000

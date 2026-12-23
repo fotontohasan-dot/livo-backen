@@ -6,13 +6,14 @@
 //   POST /sync       pull the game list now (same as the scheduled catalogue sync)
 //   GET  /images     read-only: which games come without a usable picture, and why
 const express = require('express');
+const { providerErrorText } = require('../utils/safeError');
 const { pool } = require('../db');
 const config = require('../services/scorpio/config');
 const api = require('../services/scorpio/api');
 
 const router = express.Router();
 const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((err) =>
-  res.status(200).json({ success: false, error: err.providerMessage || err.message }));
+  res.status(200).json({ success: false, error: providerErrorText(err, 'scorpio admin') }));
 
 function callbackUrl() {
   let base = '';
@@ -33,7 +34,7 @@ router.get('/health', wrap(async (req, res) => {
   };
   if (problems.length) return res.json(out);
 
-  const settle = (p) => p.then((v) => ({ ok: true, value: v }), (e) => ({ ok: false, error: e.providerMessage || e.message }));
+  const settle = (p) => p.then((v) => ({ ok: true, value: v }), (e) => ({ ok: false, error: providerErrorText(e, 'scorpio') }));
   const [info, providers] = await Promise.all([settle(api.operatorInfo({ c })), settle(api.providerList({ c }))]);
   if (info.ok && info.value) {
     const v = info.value;
@@ -101,7 +102,7 @@ router.get('/images', wrap(async (req, res) => {
   for (const p of studios) {
     const row = { studio: p.providerName, games: 0, ok: 0, noImage: 0, rejected: 0, httpOnly: 0, hosts: {}, samples: { noImage: [], rejected: [], httpOnly: [] } };
     let games = [];
-    try { games = await api.gameList(p.providerId, { c }); } catch (e) { row.error = e.providerMessage || e.message; out.push(row); continue; }
+    try { games = await api.gameList(p.providerId, { c }); } catch (e) { row.error = providerErrorText(e, 'scorpio games'); out.push(row); continue; }
     // ?raw=<স্টুডিওর নাম> → প্রোভাইডারের আসল উত্তরের প্রথম ৩টা গেম হুবহু (প্রোভাইডারকে দেখানোর জন্য)
     if (rawStudio && String(p.providerName || '').toLowerCase() === rawStudio) row.raw = games.slice(0, 3);
     for (const g of games) {
