@@ -7,7 +7,7 @@ process.env.TZ = 'UTC';
 // তাই babel দিয়ে CJS-এ ট্রান্সফর্ম করা হয়। connect-redis ১১ ছাড়াও jsdom ৩১-এর নির্ভরতাগুলো এখানে।
 const ESM_ONLY = [
   'connect-redis',
-  '@exodus[\\/]bytes', 'bcp-47', 'bcp-47-match', 'is-alphabetical', 'is-alphanumerical', 'is-decimal',
+  '@exodus[\\/]bytes', 'bcp-47', 'bcp-47-match', 'is-alphabetical', 'is-alphanumerical', 'is-decimal', 'character-entities',
   'parse5', 'parse5-parser-stream', 'entities'
 ].join('|');
 

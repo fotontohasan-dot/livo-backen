@@ -29,6 +29,7 @@ const vm = require('vm');
 const crypto = require('crypto');
 const { minify } = require('terser');
 const JavaScriptObfuscator = require('javascript-obfuscator');
+const { MODULES, MINIFIED_DIR, vendorFilePath } = require('../utils/vendorScripts');
 
 const ROOT = path.join(__dirname, '..');
 const SRC_PUBLIC = path.join(ROOT, 'public');
@@ -139,6 +140,19 @@ async function build({ quiet = false } = {}) {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, code);
     stats.outBytes += Buffer.byteLength(code);
+  }
+
+  // three.js প্যাকেজে ছোট করা ফাইল থাকে না, তাই এখানে করা হয় (ব্যর্থ হলে আসল ফাইলই যায়)
+  fs.rmSync(MINIFIED_DIR, { recursive: true, force: true });
+  stats.vendor = 0;
+  for (const name of MODULES) {
+    try {
+      const { code } = await minify(fs.readFileSync(vendorFilePath(name), 'utf8'), { ...TERSER_OPTIONS, ecma: 2020, module: true, compress: { passes: 1 } });
+      if (!code) continue;
+      fs.mkdirSync(MINIFIED_DIR, { recursive: true });
+      fs.writeFileSync(path.join(MINIFIED_DIR, name), code);
+      stats.vendor += 1;
+    } catch (e) { console.warn(`vendor minify failed (${name}):`, e.message); }
   }
 
   stats.serviceWorker = 'skipped';
