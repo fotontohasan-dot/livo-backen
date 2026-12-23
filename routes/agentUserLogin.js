@@ -9,7 +9,7 @@
 
 const express = require('express');
 const rateLimit = require('express-rate-limit');
-const RedisRateLimitStore = require('../services/redisRateLimitStore');
+const RateLimitStore = require('../services/rateLimitStore');
 const agents = require('../services/agents');
 
 const { ipKeyGenerator } = require('../middleware/rateLimitFactory');
@@ -26,7 +26,7 @@ const userLoginLimiter = rateLimit({
   handler: (req, res) => res.status(429).render('agent/user-login', {
     code: req.params.code, error: req.t('agent_err_rate_limited'), username: ''
   }),
-  store: new RedisRateLimitStore('rl:agentuserlogin:')
+  store: new RateLimitStore('rl:agentuserlogin:')
 });
 
 async function loadLink(req, res, next) {

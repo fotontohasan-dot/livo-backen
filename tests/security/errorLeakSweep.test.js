@@ -14,6 +14,7 @@
 // ---------------------------------------------------------------------------
 
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
+const { confirmAdmin2FA } = require('../helpers/admin2fa');
 const { pool } = require('../../db');
 const { PublicError } = require('../../utils/safeError');
 
@@ -35,6 +36,7 @@ async function makeAdminAgent() {
   await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
     .send({ username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
   await pool.query("UPDATE users SET role='admin', role_key='super_admin' WHERE username=$1", [username]);
+  await confirmAdmin2FA(agent, (await pool.query('SELECT id FROM users WHERE username = $1', [username])).rows[0].id);
   return { agent, token };
 }
 

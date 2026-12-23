@@ -24,6 +24,7 @@ const PERMISSIONS = {
   dashboard_view: { label: 'ড্যাশবোর্ড দেখা', group: 'General' },
   users_view: { label: 'ইউজার তালিকা দেখা', group: 'Users' },
   users_edit: { label: 'ইউজার তথ্য এডিট', group: 'Users' },
+  security_reset: { label: 'রিসেট কোড দেখা, PIN রিসেট ও হোল্ড তোলা', group: 'Users' },
   users_ban: { label: 'ইউজার ব্যান/আনব্যান', group: 'Users' },
   users_delete: { label: 'ইউজার ডিলিট', group: 'Users' },
   payments_view: { label: 'পেমেন্ট রিকোয়েস্ট দেখা', group: 'Payments' },

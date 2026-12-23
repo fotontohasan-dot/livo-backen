@@ -4,6 +4,7 @@ const { ipKeyGenerator } = rateLimit;
 const { PROFILE_COLS } = require('../utils/listColumns');
 const router = express.Router();
 const { parseNumber } = require('../utils/numberRules');
+const { normalizePhone, isValidPhone, isAllowedUsername } = require('../utils/identity');
 const { pool } = require('../db');
 const { requireFeature } = require('../middleware/featureGate');
 const { getBaseUrl } = require('../utils/publicUrl');
@@ -86,8 +87,8 @@ router.get('/api/balance', isAuth, async (req, res) => {
 router.post('/update', isAuth, async (req, res) => {
   try {
     const username = typeof req.body.username === 'string' ? req.body.username.trim() : '';
-    if (!/^[A-Za-z0-9_]{3,30}$/.test(username)) throw new Error('invalid username');
-    const dup = await pool.query('SELECT id FROM users WHERE username = $1 AND id <> $2', [username, req.session.user.id]);
+    if (!isAllowedUsername(username)) throw new Error('invalid username');
+    const dup = await pool.query('SELECT id FROM users WHERE LOWER(username) = LOWER($1) AND id <> $2', [username, req.session.user.id]);
     if (dup.rows.length) throw new Error('username taken');
     await pool.query(`UPDATE users SET username=$1 WHERE id=$2`, [username, req.session.user.id]);
     req.session.user.username = username;
@@ -101,8 +102,8 @@ router.post('/update', isAuth, async (req, res) => {
 router.post('/update-personal', isAuth, async (req, res) => {
   try {
     const fullName = typeof req.body.full_name === 'string' ? req.body.full_name.trim().slice(0, 100) : '';
-    const phone = typeof req.body.phone === 'string' ? req.body.phone.trim() : '';
-    if (phone && !/^\+?\d{8,15}$/.test(phone)) throw new Error('invalid phone');
+    const phone = normalizePhone(req.body.phone) || '';
+    if (phone && !isValidPhone(phone)) throw new Error('invalid phone');
     const cur = (await pool.query('SELECT phone, password FROM users WHERE id=$1', [req.session.user.id])).rows[0];
     if (!cur) throw new Error('no user');
     if (phone !== (cur.phone || '')) {

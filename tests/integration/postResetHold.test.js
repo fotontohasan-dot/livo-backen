@@ -5,7 +5,7 @@ const request = require('supertest');
 const { pool } = require('../../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone, extractCsrfToken, wrapAgentWithIp, app, fakeIp } = require('../helpers/app');
 const { openWithdrawWindow, WITHDRAW_PIN } = require('../helpers/withdrawUser');
-const { enableAdmin2FA, admin2faCode } = require('../helpers/admin2fa');
+const { confirmAdmin2FA, enableAdmin2FA, admin2faCode } = require('../helpers/admin2fa');
 const pin = require('../../services/withdrawPin');
 const policy = require('../../services/withdrawPolicy');
 const resetCodes = require('../../services/passwordResetCodes');
@@ -239,6 +239,7 @@ describe('অ্যাডমিন', () => {
   async function makeAdmin(roleKey = 'super_admin') {
     const u = await registerUser();
     await pool.query(`UPDATE users SET role = 'admin', role_key = $2 WHERE id = $1`, [u.id, roleKey]);
+    await confirmAdmin2FA(u.agent, u.id);
     await enableAdmin2FA(u.id);
     return u;
   }
@@ -259,7 +260,7 @@ describe('অ্যাডমিন', () => {
     expect(a.rows[0].details).toMatchObject({ key: policy.HOLD_KEY, old: '24', new: '0' });
   });
 
-  test('হোল্ড তোলা: users_edit লাগে, অডিট লগ হয়, শুধু ওই ইউজার ও ওই রিসেটের জন্য', async () => {
+  test('হোল্ড তোলা: security_reset লাগে, অডিট লগ হয়, শুধু ওই ইউজার ও ওই রিসেটের জন্য', async () => {
     const viewKey = `t_hold_view_${Date.now()}`;
     await pool.query(`INSERT INTO roles (key, name, is_system, permissions) VALUES ($1, $1, false, $2)`, [viewKey, JSON.stringify({ users_view: true })]);
     const viewer = await makeAdmin(viewKey);

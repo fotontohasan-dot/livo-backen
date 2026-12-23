@@ -15,7 +15,7 @@
 // ---------------------------------------------------------------------------
 
 const rateLimit = require('express-rate-limit');
-const RedisRateLimitStore = require('../services/redisRateLimitStore');
+const RateLimitStore = require('../services/rateLimitStore');
 const { userOrIpKey } = require('./rateLimitPolicy');
 const { verifyAdminSecondFactor } = require('../services/adminSecondFactor');
 const { logEvent: logAuditEvent } = require('../services/auditLog');
@@ -53,7 +53,7 @@ const admin2FAStepUpLimiter = rateLimit({
   handler: onStepUpLimited,
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:admin2fastepup:')
+  store: new RateLimitStore('rl:admin2fastepup:')
 });
 
 // redirectTo: স্থির পাথ, অথবা (req) => পাথ (যেমন নির্দিষ্ট ইউজারের পেজে ফেরা)।

@@ -12,7 +12,7 @@
 
 const rateLimit = require('express-rate-limit');
 const { ipKeyGenerator } = rateLimit;   // express-rate-limit v8: IPv6-safe IP key (একই /56 সাবনেটকে এক ধরা হয়)
-const { createRedisStore } = require('./redisRateLimitStore');
+const RateLimitStore = require('../services/rateLimitStore');
 const { tr } = require('../utils/i18n');
 
 function getUserId(req) {
@@ -29,7 +29,7 @@ function createLimiter(name, options = {}) {
   return rateLimit({
     standardHeaders: true,
     legacyHeaders: false,
-    store: createRedisStore(name),
+    store: new RateLimitStore(`rl:${name}:`),
     ...rest,
     handler: (req, res, next, opts) => {
       // non-blocking — লগিং ব্যর্থ হলেও রেসপন্স আটকাবে না

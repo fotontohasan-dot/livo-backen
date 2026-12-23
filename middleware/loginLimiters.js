@@ -5,7 +5,7 @@
 // সংখ্যা সোর্সে আক্ষরিক থাকে, যাতে tests/security/rateLimitAuditMatrix.test.js পাহারা দিতে পারে।
 
 const rateLimit = require('express-rate-limit');
-const RedisRateLimitStore = require('../services/redisRateLimitStore');
+const RateLimitStore = require('../services/rateLimitStore');
 const { loginAccountKey, loginRequestWasSuccessful } = require('./rateLimitPolicy');
 
 const notGet = (req) => req.method === 'GET' || req.method === 'HEAD';
@@ -15,13 +15,13 @@ const soft = (delayMs) => (req, res, next) => { req.loginSoftThrottle = true; re
 const loginAccountSoftLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, max: 8, keyGenerator: loginAccountKey, handler: soft(1000), skip: notGet,
   skipSuccessfulRequests: true, requestWasSuccessful: loginRequestWasSuccessful,
-  standardHeaders: false, legacyHeaders: false, store: new RedisRateLimitStore('rl:login:acctsoft:')
+  standardHeaders: false, legacyHeaders: false, store: new RateLimitStore('rl:login:acctsoft:')
 });
 
 const loginAccountCeilingLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, max: 50, keyGenerator: loginAccountKey, handler: soft(5000), skip: notGet,
   skipSuccessfulRequests: true, requestWasSuccessful: loginRequestWasSuccessful,
-  standardHeaders: false, legacyHeaders: false, store: new RedisRateLimitStore('rl:login:acctceil:')
+  standardHeaders: false, legacyHeaders: false, store: new RateLimitStore('rl:login:acctceil:')
 });
 
 /** নরম থ্রটলে দেরি (ms) — লগইন রুটগুলো এটা await করে। পতাকা না থাকলে ০। */

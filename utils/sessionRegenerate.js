@@ -42,6 +42,7 @@ function saveSession(req) {
       resolve();
       return;
     }
+    require('../middleware/sessionLifetime').applyLifetime(req.session);
     req.session.save((err) => (err ? reject(err) : resolve()));
   });
 }
