@@ -3647,7 +3647,7 @@ router.post('/markets/:marketId/settle', rbac.requirePermission('matches_manage'
       if (mRow.rows[0]) await cache.del(cacheKeys.matchDetail(mRow.rows[0].match_id));
     } catch (e) {}
     await logAdminAction(req.session.user.id, req.session.user.username, 'MARKET_SETTLED', `Market #${marketId} settled — winning_runner=${winning_runner}, ${bets.rows.length} bets, ${winnersCount} winners`, req.ip);
-    logAuditEvent({
+    await logAuditEvent({
       req, actorType: 'admin', actorId: req.session.user.id, actorUsername: req.session.user.username,
       action: 'MARKET_SETTLED', category: 'financial', status: 'success', riskLevel: 'high',
       details: { marketId, winningRunner: winning_runner, betsSettled: bets.rows.length, winnersCount }
@@ -3882,7 +3882,7 @@ router.post('/bets/:id/settle', rbac.requirePermission('games_manage'), requireR
     if (settleNotif.rows[0]) emitToUser(bet.user_id, settleNotif.rows[0]);
     emitMyBetsChanged(bet.user_id, 'settled');
     await logAdminAction(req.session.user.id, req.session.user.username, 'BET_SETTLED', `Bet #${id} settled as ${result} (user #${bet.user_id}, stake ${bet.stake})`, req.ip);
-    logAuditEvent({
+    await logAuditEvent({
       req, actorType: 'admin', actorId: req.session.user.id, actorUsername: req.session.user.username,
       action: 'BET_SETTLED', category: 'financial', status: 'success', riskLevel: 'high',
       details: { betId: id, result, userId: bet.user_id, stake: bet.stake, odd: bet.odd }
