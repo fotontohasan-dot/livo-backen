@@ -4,6 +4,7 @@ const { ipKeyGenerator } = rateLimit;
 const { PROFILE_COLS } = require('../utils/listColumns');
 const router = express.Router();
 const { parseNumber } = require('../utils/numberRules');
+const { normalizePhone, isValidPhone, isAllowedUsername } = require('../utils/identity');
 const { pool } = require('../db');
 const { requireFeature } = require('../middleware/featureGate');
 const { getBaseUrl } = require('../utils/publicUrl');
@@ -15,6 +16,7 @@ const { logAdminAction } = require('../services/fraudDetection');
 const { createLimiter } = require('../middleware/rateLimitFactory');
 const { isAuth } = require('../middleware/auth');
 const { walletKindMatchesName } = require('../utils/walletKind');
+const { notifySecurity } = require('../services/notify');
 const bcrypt = require('bcryptjs');
 const { getTodayReward, claimDailyReward } = require('../services/dailyReward');
 const { hasApprovedDeposit } = require('../services/depositGate');
@@ -33,7 +35,7 @@ const { getShareStatus, claimShare } = require('../services/social');
 const { getLeaderboard, getPastContests } = require('../services/contest');
 const withdrawPolicy = require('../services/withdrawPolicy');
 const businessTime = require('../utils/businessTime');
-const { minLengthFor, ADMIN_MIN_LENGTH } = require('../utils/passwordPolicy');
+const { validateForAccount, ACCOUNT_COLUMNS } = require('../utils/passwordPolicy');
 const { getRewardStatus, claimRedPacket, claimGoldenEgg } = require('../services/redpacket');
 const { getRewardBadges, getRewardBadgesCached } = require('../services/rewardBadges');
 
@@ -85,8 +87,8 @@ router.get('/api/balance', isAuth, async (req, res) => {
 router.post('/update', isAuth, async (req, res) => {
   try {
     const username = typeof req.body.username === 'string' ? req.body.username.trim() : '';
-    if (!/^[A-Za-z0-9_]{3,30}$/.test(username)) throw new Error('invalid username');
-    const dup = await pool.query('SELECT id FROM users WHERE username = $1 AND id <> $2', [username, req.session.user.id]);
+    if (!isAllowedUsername(username)) throw new Error('invalid username');
+    const dup = await pool.query('SELECT id FROM users WHERE LOWER(username) = LOWER($1) AND id <> $2', [username, req.session.user.id]);
     if (dup.rows.length) throw new Error('username taken');
     await pool.query(`UPDATE users SET username=$1 WHERE id=$2`, [username, req.session.user.id]);
     req.session.user.username = username;
@@ -100,8 +102,8 @@ router.post('/update', isAuth, async (req, res) => {
 router.post('/update-personal', isAuth, async (req, res) => {
   try {
     const fullName = typeof req.body.full_name === 'string' ? req.body.full_name.trim().slice(0, 100) : '';
-    const phone = typeof req.body.phone === 'string' ? req.body.phone.trim() : '';
-    if (phone && !/^\+?\d{8,15}$/.test(phone)) throw new Error('invalid phone');
+    const phone = normalizePhone(req.body.phone) || '';
+    if (phone && !isValidPhone(phone)) throw new Error('invalid phone');
     const cur = (await pool.query('SELECT phone, password FROM users WHERE id=$1', [req.session.user.id])).rows[0];
     if (!cur) throw new Error('no user');
     if (phone !== (cur.phone || '')) {
@@ -163,6 +165,7 @@ async function saveBankCard(req, walletKind) {
         [userId, bankName, number, walletKind]);
     }
     await client.query(problem ? 'ROLLBACK' : 'COMMIT');
+    if (!problem) await notifySecurity(userId, 'card_added', { name: bankName, last: number.slice(-4) });
     return problem;
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
@@ -215,10 +218,10 @@ router.post('/change-password', isAuth, async (req, res) => {
       return res.redirect('/profile/security/login-password');
     }
 
-    const roleRow = await pool.query('SELECT role, role_key FROM users WHERE id=$1', [req.session.user.id]);
-    const minLen = minLengthFor(roleRow.rows[0]);
-    if (typeof np !== 'string' || np.length < minLen) {
-      req.flash('error', req.t(minLen === ADMIN_MIN_LENGTH ? 'profile_password_min_length_admin' : 'profile_password_min_length'));
+    const roleRow = await pool.query(`SELECT ${ACCOUNT_COLUMNS} FROM users WHERE id=$1`, [req.session.user.id]);
+    const policy = validateForAccount(np, roleRow.rows[0]);
+    if (!policy.valid) {
+      req.flash('error', req.t(policy.reason));
       return res.redirect('/profile/security/login-password');
     }
     if (await passwordMatchesPin(req.session.user.id, np)) {
@@ -1350,6 +1353,7 @@ router.post('/withdraw-pin/reset', isAuth, accountSecurityLimiter, withdrawPolic
       return res.redirect('/profile/security/security');
     }
     await logAdminAction(userId, req.session.user.username, 'WITHDRAW_PIN_RESET', `User #${userId} reset their Withdraw PIN`, req.ip);
+    await notifySecurity(userId, 'pin_reset');
     req.flash('success', req.t('pin_reset_done'));
     res.redirect('/profile/security/security');
   } catch (err) {

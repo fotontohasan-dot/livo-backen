@@ -17,12 +17,12 @@
 const { randomString } = require('../utils/secureRandom');
 const bcrypt = require('bcryptjs');
 const { pool } = require('../db');
+const { isAllowedUsername } = require('../utils/identity');
 const secretBox = require('../utils/secretBox');
 const { verifyTotpTokenWithStep } = require('./twofactor');
 const { validatePassword, ADMIN_MIN_LENGTH, BCRYPT_COST } = require('../utils/passwordPolicy');
 
 // মূল সাইটের রেজিস্ট্রেশনের একই ইউজারনেম নিয়ম (routes/auth.js)
-const USERNAME_RE = /^[A-Za-z0-9_.]{3,20}$/;
 const LINK_CODE_RE = /^[a-z0-9]{10}$/;
 const LINK_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'; // বিভ্রান্তিকর অক্ষর (0/o, 1/l/i) বাদ
 
@@ -50,10 +50,9 @@ function cleanUsername(raw) {
 
 const AGENT_PASSWORD_MIN = 8;
 
-// এজেন্ট নিজে টাকা নাড়ে, তাই অ্যাডমিনের মতোই ১০; এজেন্টের ইউজার সাধারণ ইউজারের মতো ৮
+// এজেন্ট নিজে টাকা নাড়ে, তাই অ্যাডমিনের মতোই ১৪; এজেন্টের ইউজার সাধারণ ইউজারের মতো ৮
 function checkPassword(password, username, { staff = false } = {}) {
-  // এজেন্ট আর এজেন্ট-ইউজার: সর্বনিম্ন ৬ অক্ষর (মালিকের সিদ্ধান্ত); বাকি নিয়ম সাধারণ ইউজারের মতোই
-  const policy = validatePassword(password, { username, minLength: staff ? ADMIN_MIN_LENGTH : AGENT_PASSWORD_MIN, minLengthReason: staff ? 'profile_password_min_length_admin' : 'agent_password_min_length' });
+  const policy = validatePassword(password, { own: [username], minLength: staff ? ADMIN_MIN_LENGTH : AGENT_PASSWORD_MIN, minLengthReason: staff ? 'profile_password_min_length_admin' : 'agent_password_min_length' });
   if (!policy.valid) throw new AgentError(policy.reason);
 }
 
@@ -76,7 +75,7 @@ const PUBLIC_COLS = 'id, username, link_code, user_link_code, balance, is_blocke
 
 async function createAgent({ username: rawUsername, password, adminId }) {
   const username = cleanUsername(rawUsername);
-  if (!USERNAME_RE.test(username)) throw new AgentError('agent_err_username_format');
+  if (!isAllowedUsername(username)) throw new AgentError('agent_err_username_format');
   checkPassword(password, username, { staff: true });
   const hash = await bcrypt.hash(String(password), BCRYPT_COST);
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -381,7 +380,7 @@ async function isAgentUser(userId, db) {
 
 async function createAgentUser(agentId, { username: rawUsername, password }) {
   const username = cleanUsername(rawUsername);
-  if (!USERNAME_RE.test(username)) throw new AgentError('agent_err_username_format');
+  if (!isAllowedUsername(username)) throw new AgentError('agent_err_username_format');
   checkPassword(password, username);
   const taken = await pool.query('SELECT 1 FROM users WHERE LOWER(username) = LOWER($1)', [username]);
   if (taken.rowCount) throw new AgentError('agent_err_username_taken');
@@ -539,7 +538,6 @@ module.exports = {
   deleteAgent,
   deleteAgentUser,
   searchAgentUsers,
-  USERNAME_RE,
   isLinkCode,
   newLinkCode,
   createAgent,

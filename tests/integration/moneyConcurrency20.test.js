@@ -8,7 +8,7 @@ jest.mock('express-rate-limit', () => {
 process.env.FIREWALL_URL_SCAN = 'false';
 const { pool } = require('../../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone, extractCsrfToken, REALISTIC_UA } = require('../helpers/app');
-const { openWithdrawWindow, makeWithdrawUser, PASSWORD, WITHDRAW_PIN } = require('../helpers/withdrawUser');
+const { walletIdOf, openWithdrawWindow, makeWithdrawUser, PASSWORD, WITHDRAW_PIN } = require('../helpers/withdrawUser');
 const businessTime = require('../../utils/businessTime');
 
 const N = 20;
@@ -49,7 +49,8 @@ describe('২০টা সমান্তরাল রিকোয়েস্�
     const w = await makeWithdrawUser(500);
     const token = extractCsrfToken((await w.agent.get('/payment/withdraw').set('User-Agent', REALISTIC_UA)).text);
     const u = { ...w, token, start: 500, ledger0: await ledger(w.id) };
-    const res = await parallel(() => post(u, '/payment/withdraw', { method: 'bkash', account_number: '01700000000', amount: '500', password: PASSWORD, withdraw_pin: WITHDRAW_PIN }));
+    const wallet_id = await walletIdOf(w.id);
+    const res = await parallel(() => post(u, '/payment/withdraw', { wallet_id, amount: '500', password: PASSWORD, withdraw_pin: WITHDRAW_PIN }));
     expect(res.every((r) => r.status === 302)).toBe(true);
     expect(Number((await one(`SELECT COUNT(*) n FROM payment_requests WHERE user_id=$1 AND type='withdraw'`, [u.id])).n)).toBe(1);
     expect(await balanced(u)).toBe(0);

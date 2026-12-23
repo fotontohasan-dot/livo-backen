@@ -5,7 +5,7 @@ const request = require('supertest');
 const { pool } = require('../../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone, extractCsrfToken, wrapAgentWithIp, app, fakeIp } = require('../helpers/app');
 const { openWithdrawWindow, WITHDRAW_PIN } = require('../helpers/withdrawUser');
-const { enableAdmin2FA, admin2faCode } = require('../helpers/admin2fa');
+const { confirmAdmin2FA, enableAdmin2FA, admin2faCode } = require('../helpers/admin2fa');
 const pin = require('../../services/withdrawPin');
 const policy = require('../../services/withdrawPolicy');
 const resetCodes = require('../../services/passwordResetCodes');
@@ -16,7 +16,7 @@ const NEW_PASSWORD = 'BrandNewPass456';
 const NEW_PIN = '907341';
 const HOLD_TEXT = 'data-reset-hold';
 
-async function registerUser({ withPin = true, coins = 5000, card = false } = {}) {
+async function registerUser({ withPin = true, coins = 5000, card = true } = {}) {
   const { agent, token } = await getCsrfAgent('/register');
   const username = uniqueUsername('ph');
   const phone = uniquePhone();
@@ -48,7 +48,8 @@ const post = async (agent, url, body, page) => agent.post(url).type('form').send
 const row = async (id, cols) => (await pool.query(`SELECT ${cols} FROM users WHERE id = $1`, [id])).rows[0];
 const setHold = (v) => pool.query(
   `INSERT INTO site_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [policy.HOLD_KEY, v]);
-const withdrawBody = (password, withdraw_pin) => ({ method: 'bkash', account_number: '01700000000', amount: '300', password, withdraw_pin });
+// নিজের সেভ করা অ্যাকাউন্ট, উইথড্র পাতার তালিকা থেকে
+const withdrawBody = async (a, password, withdraw_pin) => ({ wallet_id: (/<option value="(\d+)"/.exec((await a.get('/payment/withdraw')).text) || [])[1], amount: '300', password, withdraw_pin });
 const withdrawCount = async (id) => (await pool.query(
   `SELECT COUNT(*)::int AS n FROM payment_requests WHERE user_id = $1 AND type = 'withdraw'`, [id])).rows[0].n;
 const cards = async (id) => (await pool.query('SELECT id FROM bank_cards WHERE user_id = $1 ORDER BY id', [id])).rows.map((r) => r.id);
@@ -59,7 +60,7 @@ const age = (id, hours) => pool.query(`UPDATE users SET password_reset_at = pass
 const snapshot = async (id) => JSON.stringify([
   await row(id, 'withdraw_pin_hash, transaction_password, phone, coins'), await cards(id), await withdrawCount(id)]);
 const ACTIONS = {
-  withdraw: (a) => post(a, '/payment/withdraw', withdrawBody(NEW_PASSWORD, WITHDRAW_PIN)),
+  withdraw: async (a) => post(a, '/payment/withdraw', await withdrawBody(a, NEW_PASSWORD, WITHDRAW_PIN)),
   'PIN change (current PIN known)': (a) => post(a, '/profile/withdraw-pin/change', { currentPin: WITHDRAW_PIN, newPin: NEW_PIN, confirmNewPin: NEW_PIN }),
   'PIN reset with login password': (a) => post(a, '/profile/withdraw-pin/reset', { accountPassword: NEW_PASSWORD, newPin: NEW_PIN, confirmNewPin: NEW_PIN }),
   'funds password': (a) => post(a, '/profile/set-transaction-password', { loginPassword: NEW_PASSWORD, newPassword: 'TxnPass12345', confirmPassword: 'TxnPass12345' }),
@@ -72,7 +73,7 @@ const ACTIONS = {
 
 beforeAll(openWithdrawWindow);
 beforeEach(() => setHold('24'));
-afterAll(() => setHold('24'));
+afterAll(() => setHold('0'));
 
 describe('হোল্ড চলাকালে', () => {
   let u, agent;
@@ -130,7 +131,7 @@ describe('PIN নেই এমন অ্যাকাউন্ট', () => {
     const agent = await login(u.username, NEW_PASSWORD);
     const attack = async () => {
       await post(agent, '/profile/withdraw-pin/create', { pin: NEW_PIN, confirmPin: NEW_PIN });
-      await post(agent, '/payment/withdraw', withdrawBody(NEW_PASSWORD, NEW_PIN));
+      await post(agent, '/payment/withdraw', await withdrawBody(agent, NEW_PASSWORD, NEW_PIN));
       expect((await row(u.id, 'withdraw_pin_hash')).withdraw_pin_hash).toBeNull();
       expect(Number((await row(u.id, 'coins')).coins)).toBe(5000);
       expect(await withdrawCount(u.id)).toBe(0);
@@ -174,7 +175,7 @@ test('হোল্ড শেষ হলে (বা ০ হলে) পুরোন
   await ACTIONS['PIN change (current PIN known)'](agent, u);
   expect(await bcrypt.compare(NEW_PIN, (await row(u.id, 'withdraw_pin_hash')).withdraw_pin_hash)).toBe(true);
 
-  const v = await registerUser();
+  const v = await registerUser({ card: true });
   await directReset(v.username);
   await setHold('0');
   await ACTIONS.withdraw(await login(v.username, NEW_PASSWORD), v);
@@ -199,7 +200,7 @@ test('সব ধরনের রিসেটে হোল্ড শুরু হ
   await b.agent.post(`/reset-password/${token}`).type('form').send({ password: NEW_PASSWORD, confirmPassword: NEW_PASSWORD, _csrf: b.token });
   expect((await policy.resetHold(byLink.id)).blocked).toBe(true);
   // এজেন্ট তার ইউজারের পাসওয়ার্ড বদলালে
-  const ag = await agentsSvc.createAgent({ username: uniqueUsername('ag'), password: 'AgentPass12' });
+  const ag = await agentsSvc.createAgent({ username: uniqueUsername('ag'), password: 'AgentPass#2026x' });
   const au = await agentsSvc.createAgentUser(ag.id, { username: uniqueUsername('au'), password: PASSWORD });
   expect((await policy.resetHold(au.id)).blocked).toBe(false);
   await agentsSvc.setUserPassword(ag.id, au.id, NEW_PASSWORD);
@@ -222,11 +223,35 @@ test('রিসেট এখনো সব সেশন বাতিল করে
   expect(audit.rowCount).toBe(1);
 });
 
+test('ডিফল্ট সেটিংয়ে রিসেটের পরপরই পুরোনো PIN দিয়ে টাকা তোলা ও অ্যাকাউন্ট যোগ চলে; PIN আগের মতোই লাগে', async () => {
+  await pool.query('DELETE FROM site_settings WHERE key = $1', [policy.HOLD_KEY]);
+  const u = await registerUser();
+  await directReset(u.username);
+  const agent = await login(u.username, NEW_PASSWORD);
+  expect((await agent.get('/payment/withdraw')).text).not.toContain(HOLD_TEXT);
+  await post(agent, '/payment/withdraw', await withdrawBody(agent, NEW_PASSWORD, NEW_PIN)); // ভুল PIN
+  expect(await withdrawCount(u.id)).toBe(0);
+  await ACTIONS.withdraw(agent, u);
+  expect(await withdrawCount(u.id)).toBe(1);
+  await ACTIONS['bank card add'](agent, u);
+  expect(await cards(u.id)).toHaveLength(2);
+});
+
+test('মাইগ্রেশন আগের ২৪ একবারই ০ করে; পরে অ্যাডমিন যা বসায় তা থাকে', async () => {
+  const applyMigrations = require('../../migrations');
+  const run = async () => { await applyMigrations(); return policy.getHoldHours(); };
+  await pool.query(`DELETE FROM site_settings WHERE key = 'post_reset_hold_off_applied'`);
+  await setHold('24');
+  expect(await run()).toBe(0);
+  await setHold('24');
+  expect(await run()).toBe(24);
+}, 120000);
+
 describe('সেটিং-এর মান', () => {
-  test('না থাকলে/ফাঁকা হলে ২৪, নষ্ট হলে সর্বোচ্চ, ০ মানে বন্ধ', async () => {
+  test('না থাকলে/ফাঁকা হলে ০ (ডিফল্ট বন্ধ), নষ্ট হলে সর্বোচ্চ, ০ মানে বন্ধ', async () => {
     await pool.query('DELETE FROM site_settings WHERE key = $1', [policy.HOLD_KEY]);
-    expect(await policy.getHoldHours()).toBe(24);
-    for (const [v, want] of [['', 24], ['abc', 720], ['-5', 720], ['0', 0], ['48', 48]]) {
+    expect(await policy.getHoldHours()).toBe(0);
+    for (const [v, want] of [['', 0], ['abc', 720], ['-5', 720], ['0', 0], ['48', 48]]) {
       await setHold(v);
       expect(await policy.getHoldHours()).toBe(want);
     }
@@ -238,6 +263,7 @@ describe('অ্যাডমিন', () => {
   async function makeAdmin(roleKey = 'super_admin') {
     const u = await registerUser();
     await pool.query(`UPDATE users SET role = 'admin', role_key = $2 WHERE id = $1`, [u.id, roleKey]);
+    await confirmAdmin2FA(u.agent, u.id);
     await enableAdmin2FA(u.id);
     return u;
   }
@@ -258,7 +284,7 @@ describe('অ্যাডমিন', () => {
     expect(a.rows[0].details).toMatchObject({ key: policy.HOLD_KEY, old: '24', new: '0' });
   });
 
-  test('হোল্ড তোলা: users_edit লাগে, অডিট লগ হয়, শুধু ওই ইউজার ও ওই রিসেটের জন্য', async () => {
+  test('হোল্ড তোলা: security_reset লাগে, অডিট লগ হয়, শুধু ওই ইউজার ও ওই রিসেটের জন্য', async () => {
     const viewKey = `t_hold_view_${Date.now()}`;
     await pool.query(`INSERT INTO roles (key, name, is_system, permissions) VALUES ($1, $1, false, $2)`, [viewKey, JSON.stringify({ users_view: true })]);
     const viewer = await makeAdmin(viewKey);

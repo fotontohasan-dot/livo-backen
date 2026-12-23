@@ -215,6 +215,9 @@ if (SERVE_BUILT_JS && fs.existsSync(BUILT_PUBLIC_DIR)) {
 }
 app.use(express.static(path.join(__dirname, 'public'), publicStaticOptions));
 
+// Turnstile-এর ডোমেইন শুধু লগইন ও রেজিস্ট্রেশন পাতায়, আর শুধু চালু থাকলে
+const turnstile = require('./services/turnstile');
+const turnstileSrc = (req) => (turnstile.configured() && /^\/(login|register)\/?$/i.test(req.path) ? turnstile.ORIGIN : "'self'");
 const cspDirectives = {
   defaultSrc: ["'self'"],
   // ইনলাইন স্ক্রিপ্ট সম্পূর্ণ নিষিদ্ধ — docs/CSP.md ধাপ ৩ শেষ।
@@ -233,6 +236,7 @@ const cspDirectives = {
     // নিজের অরিজিনে আসে (উপরে VENDOR_SCRIPTS দেখুন)।
     scriptSrc: [
     "'self'",
+    turnstileSrc,
     (req, res) => `'nonce-${res.locals.cspNonce}'`
   ],
 
@@ -289,7 +293,7 @@ const cspDirectives = {
   // যায় (Pragmatic, PGSoft…)। 'self' থাকায় ব্রাউজার iframe আটকাত, গেম পেজ ফাঁকা থাকত।
   // iframe sandbox করা (views/games/play.ejs), তাই আমাদের পেজ বা স্টোরেজে হাত দিতে পারে না।
   // শুধু গেম খোলার পাতায় (/games/launch/…); বাকি সব পাতায় নিজের সাইট ছাড়া কোনো iframe নয়।
-  frameSrc: ["'self'", (req) => (/^\/games\/launch\//i.test(req.path) ? 'https:' : "'self'")],
+  frameSrc: ["'self'", (req) => (/^\/games\/launch\//i.test(req.path) ? 'https:' : turnstileSrc(req))],
   objectSrc: ["'none'"],
   frameAncestors: ["'self'"],
   baseUri: ["'self'"],
@@ -480,12 +484,9 @@ if (isProd && !sessionStore) {
   process.exit(1);
 }
 
-// rolling: true — প্রতি রিকোয়েস্টে মেয়াদ বাড়ে, তাই সক্রিয় ব্যবহারকারী কখনো কাটা
-// পড়ে না; কেবল টানা ৩০ দিন নিষ্ক্রিয় থাকলেই সেশন শেষ হয়। অ্যাডমিন সেশনও একই
-// নিয়মে চলে — "চিরকাল" নয়, কারণ ল্যাপটপ/কুকি চুরি হলে অসীম সেশন মানে অনির্দিষ্টকাল
-// অ্যাক্সেস (সিদ্ধান্ত: মালিকের "লগআউট না চাপলে লগইন থাকবে" চাহিদা পূরণ হয়,
-// শুধু নিষ্ক্রিয়তার একটা সীমা থাকে)।
-const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+// rolling: true — প্রতি রিকোয়েস্টে মেয়াদ বাড়ে, তাই সক্রিয় ব্যবহারকারী কখনো কাটা পড়ে না।
+// কার মেয়াদ কত: middleware/sessionLifetime.js
+const { GUEST_MS, sessionLifetime } = require('./middleware/sessionLifetime');
 const sessionMiddleware = session({
   store: sessionStore,
   secret: SESSION_SECRET,
@@ -498,13 +499,14 @@ const sessionMiddleware = session({
   saveUninitialized: false,
   rolling: true,
   cookie: {
-    maxAge: SESSION_MAX_AGE_MS,
+    maxAge: GUEST_MS,
     httpOnly: true,
     secure: isProd,
     sameSite: 'lax'
   }
 });
 app.use(sessionMiddleware);
+app.use(sessionLifetime);
 app.use(cookieParser());
 
 // স্থায়ী সেশন + silent token refresh: সেশন কুকি হারালে HttpOnly রিফ্রেশ কুকি থেকে নিঃশব্দে সেশন
@@ -526,7 +528,7 @@ require('./services/notify').initNotifyIo(ioInstance);
 app.use(flash());
 app.use(sentryService.userContextMiddleware); // লগইন করা থাকলে Sentry ইভেন্টে ইউজার কনটেক্সট যোগ হবে
 
-const RedisRateLimitStore = require('./services/redisRateLimitStore');
+const RateLimitStore = require('./services/rateLimitStore');
 const { LIMITS: RL, userOrIpKey, generalMax, ipKey, IP_CEILINGS, loginAccountIpKey, loginRequestWasSuccessful } = require('./middleware/rateLimitPolicy');
 const { loginSoftChain } = require('./middleware/loginLimiters');
 
@@ -545,7 +547,7 @@ const loginLimiter = rateLimit({
   requestWasSuccessful: loginRequestWasSuccessful,
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:login:acctip:')
+  store: new RateLimitStore('rl:login:acctip:')
 });
 
 // Step 3 A2: প্রতি-IP ছাদ — শেয়ার্ড মোবাইল/CGNAT IP-তে অনেক ইউজার একে অপরকে আটকাবে না (শুধু ব্যর্থ চেষ্টা গোনে)।
@@ -559,7 +561,7 @@ const loginIpCeilingLimiter = rateLimit({
   requestWasSuccessful: loginRequestWasSuccessful,
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:login:ip:')
+  store: new RateLimitStore('rl:login:ip:')
 });
 
 // রেজিস্ট্রেশনে বিদ্যমান অ্যাকাউন্ট নেই — আগের কড়া প্রতি-IP ১০/১৫মি-ই থাকল
@@ -571,7 +573,7 @@ const registerLimiter = rateLimit({
   skip: (req) => req.method === 'GET' || req.method === 'HEAD',
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:register:')
+  store: new RateLimitStore('rl:register:')
 });
 
 // সাধারণ লিমিট: লগইন করা ইউজার → ইউজার ID দিয়ে (u:<id>), অ্যানোনিমাস → IP দিয়ে। session middleware
@@ -584,7 +586,7 @@ const generalLimiter = rateLimit({
   legacyHeaders: false,
   // RATE_LIMIT_GENERAL_STORE=memory: এই সবচেয়ে ব্যস্ত (প্রতি রিকোয়েস্টে) লিমিটার প্রতি-ইনস্ট্যান্স মেমরিতে চলে — Redis কমান্ড খরচ নেই।
   // লগইন/রেজিস্ট্রেশন/আর্থিক/পেমেন্ট লিমিটার সবসময় Redis-এ থাকে। ডিফল্ট: redis (আগের আচরণ)।
-  store: process.env.RATE_LIMIT_GENERAL_STORE === 'memory' ? undefined : new RedisRateLimitStore('rl:general:')
+  store: process.env.RATE_LIMIT_GENERAL_STORE === 'memory' ? undefined : new RateLimitStore('rl:general:')
 });
 
 // ডিপোজিট/উইথড্র/কার্ড/পাসওয়ার্ড — টাকা-সংক্রান্ত ও অ্যাকাউন্ট-সংবেদনশীল রুটে কড়া রেট-লিমিট
@@ -598,7 +600,7 @@ const financialLimiter = rateLimit({
   message: (req) => tr(req, 'common_rate_limited'),
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:financial:')
+  store: new RateLimitStore('rl:financial:')
 });
 
 app.use(generalLimiter);
@@ -715,7 +717,9 @@ app.set('getTranslations', () => translations);
 
 app.get('/lang/:code', (req, res) => {
   const chosen = req.params.code === 'en' ? 'en' : 'bn';
-  req.session.lang = chosen;
+  // অতিথির পছন্দ কুকিতে (এর জন্য সেশন লাগে না); লগইনের পর নিচের মিডলওয়্যার সেটা সেশনে নেয়
+  if (req.session.user || req.session.lang) req.session.lang = chosen;
+  else res.cookie('lang', chosen, { maxAge: 30 * 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax', secure: isProd });
   // লগইন করা থাকলে পছন্দটা users.preferred_language-এ লেখা হয়, যাতে সেশন শেষ
   // হলে বা অন্য ডিভাইস থেকে লগইন করলেও ভাষা মনে থাকে (আগে শুধু সেশনে থাকত,
   // তাই প্রতিবার লগইনে ডিফল্টে ফিরে যেত)। লেখাটা fire-and-forget —
@@ -747,6 +751,10 @@ app.use(async (req, res, next) => {
   if (!req.session || !req.session.user || !req.session.user.id) return next();
   if (req.session.langRestored) return next();
   req.session.langRestored = true;
+  if (!req.session.lang && (req.cookies.lang === 'en' || req.cookies.lang === 'bn')) {
+    req.session.lang = req.cookies.lang;
+    res.clearCookie('lang');
+  }
   if (req.session.lang) return next();
   try {
     const r = await pool.query('SELECT preferred_language FROM users WHERE id = $1', [req.session.user.id]);
@@ -769,8 +777,9 @@ app.post('/announcements/:id/dismiss', async (req, res) => {
 app.use((req, res, next) => {
   res.locals.baseUrl = req.protocol + '://' + req.get('host');
   res.locals.user = req.session.user || null;
-  res.locals.success = req.flash('success');
-  res.locals.error = req.flash('error');
+  // req.flash() পড়লেও সেশনে খালি ঘর বসে; বার্তা না থাকলে ডাকা হয় না, যাতে অতিথির জন্য সেশন না বানায়
+  res.locals.success = req.session.flash ? req.flash('success') : [];
+  res.locals.error = req.session.flash ? req.flash('error') : [];
   // views/partials/head.ejs ফ্ল্যাশ মেসেজ ইনলাইন <script>-এ নিরাপদে বসানোর জন্য এটা ব্যবহার করে।
   // আগে JSON.stringify(String(value)) করত — array/object পাঠালে String() সেটাকে "[object Object],..."
   // এ ভেঙে ফেলত (analytics.ejs, kyc.ejs, payment/admin.ejs, profile/wheel.ejs ভাঙত)। এখন value-টা
@@ -812,7 +821,7 @@ app.use((req, res, next) => {
     touchDeviceActivity(req).catch(() => {});
   }
 
-  const lang = req.session.lang === 'en' ? 'en' : 'bn';
+  const lang = (req.session.lang || req.cookies.lang) === 'en' ? 'en' : 'bn';
   const t_func = (key) => translations[lang][key] || key;
   // Proxy allow both t('key') and t.key
   res.locals.t = new Proxy(t_func, {
@@ -983,8 +992,9 @@ if (process.env.ADMIN_RESET_TOKEN) {
       if (!email || !password) {
         return res.status(400).type('text/plain').send('NEW_ADMIN_EMAIL / NEW_ADMIN_PASSWORD environment variable সেট করা নেই।');
       }
-      if (password.length < 10) {
-        return res.status(400).type('text/plain').send('NEW_ADMIN_PASSWORD কমপক্ষে ১০ অক্ষর হতে হবে।');
+      const { ADMIN_MIN_LENGTH } = require('./utils/passwordPolicy');
+      if (password.length < ADMIN_MIN_LENGTH) {
+        return res.status(400).type('text/plain').send('NEW_ADMIN_PASSWORD কমপক্ষে ১৪ অক্ষর হতে হবে।');
       }
 
       const client = await pool.connect();
@@ -1146,7 +1156,7 @@ app.use(async (req, res, next) => {
 });
 
 // ==================== CSRF টোকেন সুরক্ষা (Synchronizer Token Pattern) ====================
-const { csrfProtection } = require('./middleware/csrf');
+const { csrfProtection, issueToken } = require('./middleware/csrf');
 app.use(csrfProtection);
 
 // দীর্ঘক্ষণ খোলা ট্যাব/bfcache থেকে ফিরে আসা পেজের CSRF টোকেন পুরনো হয়ে যেতে পারে
@@ -1155,7 +1165,7 @@ app.use(csrfProtection);
 // GET-only, সেশন-বাউন্ড, কখনো ক্যাশ হয় না, আর cross-origin পড়া যায় না (CORS allow-list + SameSite)।
 app.get('/csrf-token', (req, res) => {
   res.set('Cache-Control', 'no-store, private');
-  res.json({ token: res.locals.csrfToken || null, authenticated: !!(req.session && req.session.user) });
+  res.json({ token: issueToken(req), authenticated: !!(req.session && req.session.user) });
 });
 
 // সব ডায়নামিক HTML পেজ no-store — নইলে ব্রাউজার back/forward বা প্রক্সি ক্যাশ থেকে পুরনো

@@ -7,6 +7,7 @@ jest.mock('../../services/telegramNotify', () => ({
 
 const request = require('supertest');
 const { pool } = require('../../db');
+const { walletIdOf } = require('../helpers/withdrawUser');
 const { app, getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA, extractCsrfToken } = require('../helpers/app');
 const { cleanupUsers } = require('../helpers/cleanup');
 const { passAgent2FA } = require('../helpers/admin2fa');
@@ -222,7 +223,7 @@ describe('সীমিত সাইট: খেলা আর ইতিহাস �
   test('ডিপোজিট বা উইথড্র রিকোয়েস্ট পাঠানো যায় না (সার্ভারে আটকায়)', async () => {
     const token = extractCsrfToken((await b.get('/profile')).text);
     await b.post('/payment/deposit').type('form').send({ _csrf: token, amount: '500', method: 'bkash', transaction_id: 'AGTEST12345', account_number: '01712345678' });
-    await b.post('/payment/withdraw').type('form').send({ _csrf: token, amount: '100', method: 'bkash', account_number: '01712345678' });
+    await b.post('/payment/withdraw').type('form').send({ _csrf: token, amount: '100', wallet_id: await walletIdOf(u.row.id) });
     const n = (await pool.query('SELECT COUNT(*)::int AS n FROM payment_requests WHERE user_id = $1', [u.row.id])).rows[0].n;
     expect(n).toBe(0);
     expect(await coins(u.row.id)).toBe(200);

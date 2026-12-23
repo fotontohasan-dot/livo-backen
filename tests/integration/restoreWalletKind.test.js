@@ -5,6 +5,7 @@
 const backupManager = require('../../services/backupManager');
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
 const { pool } = require('../../db');
+const { payoutMethod } = require('../../utils/walletKind');
 
 jest.setTimeout(180000);
 
@@ -83,8 +84,9 @@ describe("রিস্টোরে অবৈধ wallet_kind='foo'", () => {
   test("/payment/withdraw ক্র্যাশ করে না: কার্ড ড্রপডাউনে আসে, methodCode নিরাপদ ডিফল্ট 'bank'", async () => {
     const res = await agent.get('/payment/withdraw');
     expect(res.status).toBe(200);
-    const opts = [...res.text.matchAll(/<option value="\d+" data-method="([a-z]+)" data-number="([^"]*)"/g)]
-      .map((m) => ({ method: m[1], number: m[2] }));
-    expect(opts).toEqual(expect.arrayContaining([{ method: 'bank', number: FOO_ACC }]));
+    const card = (await pool.query('SELECT * FROM bank_cards WHERE user_id = $1 AND account_number = $2', [userId, FOO_ACC])).rows[0];
+    const option = new RegExp(`<option value="${card.id}"[^>]*>([^<]*)`).exec(res.text);
+    expect(option[1]).toContain(FOO_ACC);
+    expect(payoutMethod(card)).toBe('bank');
   });
 });

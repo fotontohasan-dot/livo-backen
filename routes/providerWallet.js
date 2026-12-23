@@ -31,7 +31,7 @@ const { pool } = require('../db');
 const wallet = require('../services/wallet');
 const providerAuth = require('../middleware/providerAuth');
 const { requireFeature } = require('../middleware/featureGate');
-const { createRedisStore } = require('../middleware/redisRateLimitStore');
+const RateLimitStore = require('../services/rateLimitStore');
 
 // প্রোভাইডার সার্ভার থেকে আসা ট্রাফিক ব্যবহারকারীর ট্রাফিকের চেয়ে অনেক বেশি
 // ঘন — সীমাটা উদার, কিন্তু অসীম নয় (ভুল কনফিগারে অসীম রিট্রাই লুপ ঠেকাতে)।
@@ -40,7 +40,7 @@ const walletLimiter = rateLimit({
   max: 1200,
   standardHeaders: false,
   legacyHeaders: false,
-  store: createRedisStore('provider-wallet'),
+  store: new RateLimitStore('rl:provider-wallet:'),
   keyGenerator: (req) => `${req.params.provider || 'unknown'}:${ipKeyGenerator(req.ip)}`,
   handler: (req, res) => res.status(429).json({ success: false, error: 'RATE_LIMITED' })
 });

@@ -172,7 +172,7 @@ router.post('/:id/toggle-ban', rbac.requirePermission('users_ban'), requireIntPa
 
   try {
     const r = await pool.query(
-      `UPDATE users SET is_banned = NOT COALESCE(is_banned, false) WHERE id = $1 AND role = 'user' RETURNING is_banned, username`,
+      `UPDATE users SET is_banned = NOT COALESCE(is_banned, false) WHERE id = $1 AND role = 'user' AND role_key IS NULL RETURNING is_banned, username`,
       [req.params.id]
     );
     if (!r.rows.length) {

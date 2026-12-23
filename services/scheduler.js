@@ -179,6 +179,11 @@ function buildJobDefinitions() {
       defaultEnabled: true,
       maxRetries: 1,
       handler: async () => {
+        // লগইন ছাড়া পুরনো সেশনের ৩০ দিনের মেয়াদ এখনকার সীমায় (২ ঘণ্টা) নামে, পরের বার মোছে
+        const { GUEST_MS } = require('../middleware/sessionLifetime');
+        await pool.query(
+          `UPDATE user_sessions SET expire = NOW() + make_interval(secs => $1)
+            WHERE expire > NOW() + make_interval(secs => $1 + 60) AND sess->'user' IS NULL AND sess->'agent' IS NULL`, [GUEST_MS / 1000]);
         const r = await pool.query(`DELETE FROM user_sessions WHERE expire < NOW()`);
         return `${r.rowCount}টা মেয়াদ-শেষ সেশন মোছা হয়েছে`;
       }

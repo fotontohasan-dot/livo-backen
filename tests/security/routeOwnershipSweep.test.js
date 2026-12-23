@@ -48,7 +48,8 @@ const SPECIAL = { // CHECK বা আলাদা অর্থের ঘর
   chat_messages: { is_admin: false },
   bot_activity_logs: { risk_level: 'low' },
   fraud_flags: { risk_level: 'low' },
-  agent_ledger: { kind: 'user_credit' }
+  agent_ledger: { kind: 'user_credit' },
+  security_reset_actions: { action: 'pin_reset' }
 };
 let userTables;
 

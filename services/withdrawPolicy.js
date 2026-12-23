@@ -2,9 +2,11 @@
 // উইথড্র-নীতির অ্যাডমিন সেটিং (site_settings)। বদলানোর একমাত্র পথ
 // POST /admin/settings/withdraw-policy (settings_edit + 2FA + অডিট লগ)।
 const { pool } = require('../db');
+const { withTransaction } = require('../utils/withTransaction');
+const securityResetGuard = require('./securityResetGuard');
 
 const HOLD_KEY = 'post_reset_hold_hours';
-const DEFAULT_HOLD_HOURS = 24;
+const DEFAULT_HOLD_HOURS = 0; // বন্ধ (মালিকের সিদ্ধান্ত); দরকার হলে অ্যাডমিন সেটিংয়ে চালু করা যায়
 const MAX_HOLD_HOURS = 720;
 const KYC_KEY = 'kyc_required_for_withdrawal';
 
@@ -16,7 +18,7 @@ function parseHoldHours(raw) {
   return n <= MAX_HOLD_HOURS ? n : null;
 }
 
-/** কার্যকর ঘণ্টা: সেটিং না থাকলে ডিফল্ট ২৪; নষ্ট মান হলে সর্বোচ্চ (fail-closed); ০ = বন্ধ। */
+/** কার্যকর ঘণ্টা: সেটিং না থাকলে ডিফল্ট ০; নষ্ট মান হলে সর্বোচ্চ (fail-closed); ০ = বন্ধ। */
 async function getHoldHours(db = pool) {
   const s = await db.query('SELECT value FROM site_settings WHERE key = $1', [HOLD_KEY]);
   if (!s.rows[0] || s.rows[0].value === null || String(s.rows[0].value).trim() === '') return DEFAULT_HOLD_HOURS;
@@ -67,12 +69,19 @@ function blockDuringHold(redirectTo) {
   };
 }
 
-/** অ্যাডমিন হোল্ড তুলে দেয় (শুধু এই ইউজারের, শুধু এবারের রিসেটের)। @returns {Promise<boolean>} হোল্ড ছিল ও তোলা হলো কি না */
-async function clearHold(userId) {
+/**
+ * অ্যাডমিন হোল্ড তুলে দেয় (শুধু এই ইউজারের, শুধু এবারের রিসেটের)।
+ * @returns {Promise<'cleared'|'none'|'same_staff'>} same_staff = এই স্টাফই রিসেট কোড দেখেছে (services/securityResetGuard.js)
+ */
+async function clearHold(userId, adminId) {
   const hours = await getHoldHours();
-  const r = await pool.query(
-    `UPDATE users SET post_reset_hold_cleared_at = clock_timestamp() WHERE id = $1 AND ${holdActiveSql('$2')}`, [userId, hours]);
-  return r.rowCount === 1;
+  return withTransaction(async (client) => {
+    const r = await client.query(`SELECT 1 FROM users WHERE id = $1 AND ${holdActiveSql('$2')} FOR UPDATE`, [userId, hours]);
+    if (!r.rowCount) return 'none';
+    if (!(await securityResetGuard.claim(client, { userId, adminId, action: securityResetGuard.HOLD_CLEARED }))) return 'same_staff';
+    await client.query('UPDATE users SET post_reset_hold_cleared_at = clock_timestamp() WHERE id = $1', [userId]);
+    return 'cleared';
+  });
 }
 
 /** উইথড্রর আগে অনুমোদিত KYC লাগবে কি না। ডিফল্ট হ্যাঁ; শুধু হুবহু '0' বসানো থাকলে না। */

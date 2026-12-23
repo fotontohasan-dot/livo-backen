@@ -22,13 +22,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # পুরো সুইট ৪ ভাগে, প্রতিটা নিজের Postgres ও Redis নিয়ে — একটা runner-এ মেমরি বা সময় ফুরায় না।
+  # পুরো সুইট ৪ ভাগে, প্রতিটা নিজের Postgres নিয়ে — একটা runner-এ মেমরি বা সময় ফুরায় না।
+  # দুবার চলে: Redis সহ, আর Redis ছাড়া (production যেভাবে চলে, render.yaml)।
   test:
+    name: test (${{ matrix.shard }})${{ matrix.redis == 'false' && ' without redis' || '' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
+        redis: ['true', 'false']
     timeout-minutes: 30
 
     services:
@@ -65,9 +68,9 @@ jobs:
       # কনফিগারেশনটা ওয়ার্কফ্লো পড়েই বোঝা যায়।
       DATABASE_SSL: false
       SESSION_SECRET: test_secret_key_for_ci_only
-      REDIS_ENABLED: true
-      REDIS_URL: redis://localhost:6379
-      TEST_REDIS_URL: redis://localhost:6379
+      REDIS_ENABLED: ${{ matrix.redis }}
+      REDIS_URL: ${{ matrix.redis == 'true' && 'redis://localhost:6379' || '' }}
+      TEST_REDIS_URL: ${{ matrix.redis == 'true' && 'redis://localhost:6379' || '' }}
       SSLCZ_IS_LIVE: false
       VAPID_SUBJECT: mailto:test@example.com
       FRONTEND_URL: http://localhost:4123
@@ -113,7 +116,7 @@ jobs:
       if: always()
       uses: actions/upload-artifact@v7
       with:
-        name: jest-output-${{ github.run_number }}-${{ matrix.shard }}
+        name: jest-output${{ matrix.redis == 'false' && '-no-redis' || '' }}-${{ github.run_number }}-${{ matrix.shard }}
         path: |
           jest-output.log
           coverage/coverage-final.json
@@ -286,6 +289,10 @@ jobs:
         # server.js-ই আসল প্রোডাকশন এন্ট্রিপয়েন্ট: connectDB → migrations →
         # listen → ব্যাকগ্রাউন্ড কাজ। এখানে production মোডেই চালানো হয়।
         NODE_ENV: production
+        REDIS_ENABLED: false
+        REDIS_URL: ''
+        SESSION_STORE_TYPE: postgres
+        PROCESS_ROLE: all
         PUBLIC_APP_URL: https://localhost:3000
         SESSION_SECRET: ci-boot-smoke-secret-ci-boot-smoke-secret-ci-boot-smoke-0123456789
         PORT: 3000
