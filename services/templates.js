@@ -2,6 +2,7 @@
 // ==================== Notification Template Engine ====================
 
 const { pool } = require('../db');
+const { ensureTable: createIfMissing } = require('../utils/ensureTable');
 const { PublicError } = require('../utils/safeError'); // ইচ্ছাকৃত, অ্যাডমিন-মুখী ভ্যালিডেশন বার্তা
 
 const VALID_CHANNELS = ['email', 'sms', 'in_app'];
@@ -15,7 +16,7 @@ async function ensureTable() {
   if (tableEnsurePromise) return tableEnsurePromise;
   tableEnsurePromise = (async () => {
     try {
-      await pool.query(`
+      await createIfMissing(pool, 'notification_templates', `
         CREATE TABLE IF NOT EXISTS notification_templates (
           id SERIAL PRIMARY KEY,
           template_key VARCHAR(100) NOT NULL,

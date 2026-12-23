@@ -59,7 +59,7 @@ let tableReady = false;
 async function db() {
   const { pool } = require('../db');
   if (!tableReady) {
-    await pool.query(`CREATE TABLE IF NOT EXISTS firewall_bans (
+    await require('../utils/ensureTable').ensureTable(pool, 'firewall_bans', `CREATE TABLE IF NOT EXISTS firewall_bans (
       ip TEXT PRIMARY KEY,
       until TIMESTAMPTZ NOT NULL,
       reason TEXT,

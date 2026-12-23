@@ -30,6 +30,19 @@
 - অপেক্ষমাণ পাসওয়ার্ড-রিসেট কোড থাকলে সেগুলো আবার নিতে হবে।
 - `KYC_ENCRYPTION_KEY` ও `BACKUP_ENCRYPTION_KEY`-এ লেখা তথ্যের ফলব্যাক নেই: বসানোর পর বদলালে বা হারালে পুরনো তথ্য খোলে না।
 
+## প্রথমবার তিনটি কী বসানো
+`KYC_ENCRYPTION_KEY`, `SETTINGS_ENCRYPTION_KEY` ও `BACKUP_ENCRYPTION_KEY`-এর কোনোটা না থাকলে, ৩২ অক্ষরের কম হলে বা দুটো একই হলে production সার্ভার ওঠে না। ডিপ্লয়ের **আগে**:
+1. অ্যাডমিন প্যানেল → **Backups** থেকে ব্যাকআপ নিন ও নামিয়ে রাখুন।
+2. যে কী নেই সেটির জন্য নতুন এলোমেলো মান দিন (৬৪ অক্ষর, তিনটি আলাদা)। যে কী আগে থেকে আছে সেটি বদলাবেন না; দুটো একই হলে উপরের `_PREVIOUS` ধাপ মেনে একটি বদলান।
+3. ডিপ্লয়ের পর অ্যাডমিন প্যানেল → **Settings** → KYC এনক্রিপশনের বোতাম চাপুন, যতক্ষণ না বাকি সংখ্যা **০** হয়। তারপর নতুন ব্যাকআপ নিন।
+
+## সীমিত ডাটাবেস ইউজার
+`scripts/sql/app_role.sql` মালিক ইউজার দিয়ে একবার চালান। তারপর `DATABASE_URL`-এ `livo_app`-এর ঠিকানা, `MIGRATION_DATABASE_URL`-এ মালিক ইউজারের ঠিকানা দিন।
+ফেরাতে `DATABASE_URL`-এ মালিক ইউজারের ঠিকানা দিয়ে `MIGRATION_DATABASE_URL` মুছুন।
+
+## অ্যাডমিন ঢুকতে না পারলে
+`NEW_ADMIN_EMAIL` ও `NEW_ADMIN_PASSWORD` (১৪+ অক্ষর) বসিয়ে Render → `livo-web` → **Shell**-এ `npm run admin:reset -- --yes` চালান, তারপর দুটো ভেরিয়েবলই মুছুন।
+
 ## `livo-shared` গ্রুপে যা বসাবেন
 
 | ভেরিয়েবল | বিবরণ |
@@ -38,7 +51,9 @@
 | `SETTINGS_ENCRYPTION_KEY` | সংরক্ষিত গোপন মানের আলাদা কী (৬৪ অক্ষর)। বসানোর পর বদলাবেন না। |
 | `LARGE_WITHDRAW_ALERT` | ঐচ্ছিক; এই অঙ্ক বা বেশি উইথড্রতে Telegram অ্যালার্ট (ডিফল্ট ২০০০০)। |
 | `ORIGIN_VERIFY_SECRET` | ঐচ্ছিক; শুধু CDN বসানোর পর (`docs/CLOUDFLARE.md`)। |
-| `KYC_ENCRYPTION_KEY` | ঐচ্ছিক; KYC নম্বর ও জন্মতারিখের আলাদা কী (৩২+ অক্ষর)। |
+| `KYC_ENCRYPTION_KEY` | আবশ্যক; KYC নম্বর ও জন্মতারিখের আলাদা কী (৩২+ অক্ষর)। |
+| `BACKUP_ENCRYPTION_KEY` | আবশ্যক; ব্যাকআপ ফাইলের আলাদা কী (৩২+ অক্ষর)। |
+| `MIGRATION_DATABASE_URL` | ঐচ্ছিক; মালিক ডাটাবেস ইউজার, শুধু migration-এর জন্য (নিচে)। |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile (রেজিস্ট্রেশন ও সন্দেহজনক লগইন)। `TURNSTILE_HOSTNAMES` ঐচ্ছিক। |
 | `PUBLIC_APP_URL` | সাইটের পাবলিক URL, production-এ অবশ্যই `https://…` (ইমেইল লিংক/টিকেট verify URL)। |
 | `CANONICAL_HOST` | মূল হোস্টনেম (রিডাইরেক্ট/হোস্ট যাচাই)। |
