@@ -51,6 +51,7 @@ const PRIVILEGED_GET_ROUTES = [
   '/admin/cache',
   '/admin/sentry-status',
   '/admin/system-diagnostics',
+  '/admin/security-status',
   '/admin/api/system-diagnostics',
   '/payment/admin/payments',
   '/payment/admin/deposits',

@@ -101,7 +101,7 @@ describe('ব্রিফের নতুন মেনু কাঠামো', (
   test('একই কাজের পেজ একটা আইটেমের ট্যাবে', () => {
     const tabsOf = (id) => adminNav.allItems().find((i) => i.id === id).tabs.map((t) => t.href);
     expect(tabsOf('settings')).toEqual(['/admin/settings', '/admin/system-settings', '/admin/features', '/admin/localization']);
-    expect(tabsOf('health')).toEqual(['/admin/system-diagnostics', '/admin/diagnostics', '/admin/integrations', '/admin/sentry-status']);
+    expect(tabsOf('health')).toEqual(['/admin/system-diagnostics', '/admin/security-status', '/admin/diagnostics', '/admin/integrations', '/admin/sentry-status']);
     expect(tabsOf('tickets')).toEqual(['/admin/support', '/admin/tickets']);
     expect(tabsOf('finance-reports')).toEqual(['/payment/admin/summary', '/payment/admin/deposits']);
     expect(tabsOf('logs')).toEqual(['/admin/audit-logs', '/admin/activity', '/admin/login-history', '/admin/api-logs']);

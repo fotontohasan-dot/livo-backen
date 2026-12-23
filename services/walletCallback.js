@@ -159,6 +159,15 @@ function isConfirmed(wallet, env = process.env) {
   return !isProductionEnv(env) || envVal(env, wallet, 'DOC_CONFIRMED') === 'true';
 }
 
+/** রুট কেন 404 দেয় (null = চালু)। routes/walletCallback.js ও সিকিউরিটি স্ট্যাটাস পেজ দুটোই এটাই দেখে। */
+function closedReason(wallet) {
+  const cfg = getWalletConfig(wallet);
+  if (!cfg) return 'not_configured';
+  if (cfg.invalid.length) return 'invalid_config';
+  if (!(cfg.algo === 'rsa-sha256' ? publicKeyFor(wallet) : secretFor(wallet))) return 'not_configured';
+  return isConfirmed(wallet) ? null : 'not_confirmed';
+}
+
 /** @returns {{ ok: boolean, reason?: string }} */
 function verifyRequest(req, wallet) {
   const cfg = getWalletConfig(wallet);
@@ -348,4 +357,4 @@ async function reconcile(data, creditApprovedDeposit) {
   }
 }
 
-module.exports = { WALLETS, WALLET_CONFIG, FIELD_MAP, getWalletConfig, getFieldMap, isFreshTimestamp, bootWarnings, logBootWarnings, secretFor, publicKeyFor, allowedIps, isIpAllowed, isConfirmed, verifyRequest, normalizePayload, parseAmount, reconcile };
+module.exports = { WALLETS, WALLET_CONFIG, FIELD_MAP, getWalletConfig, getFieldMap, isFreshTimestamp, bootWarnings, logBootWarnings, secretFor, publicKeyFor, allowedIps, isIpAllowed, isConfirmed, closedReason, verifyRequest, normalizePayload, parseAmount, reconcile };

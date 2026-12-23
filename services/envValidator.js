@@ -207,4 +207,4 @@ function runStartupValidation() {
   return { ok, errors, warnings };
 }
 
-module.exports = { validateEnv, runStartupValidation, maskSecret, validatePort, validateFeedKey };
+module.exports = { validateSessionSecret, validateDatabaseUrl, validateEnv, runStartupValidation, maskSecret, validatePort, validateFeedKey };

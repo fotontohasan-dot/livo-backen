@@ -223,6 +223,8 @@ const NAV = [
         tabs: [
           { href: '/admin/system-diagnostics', label: 'Overview', labelKey: 'anav_tab_overview', icon: 'fa-heart-pulse',
             active: 'system-diagnostics', permission: 'system_diagnostics_view' },
+          { href: '/admin/security-status', label: 'Security status', labelKey: 'anav_tab_security_status', icon: 'fa-shield-halved',
+            active: 'security-status', permission: 'system_diagnostics_view' },
           { href: '/admin/diagnostics', label: 'Diagnostics', labelKey: 'anav_tab_diagnostics', icon: 'fa-stethoscope',
             active: 'diagnostics', permission: 'system_diagnostics_view' },
           { href: '/admin/integrations', label: 'Integrations', labelKey: 'anav_tab_integrations', icon: 'fa-plug',

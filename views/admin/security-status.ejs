@@ -1,0 +1,77 @@
+<%- include('./partials/admin-layout', { pageId: 'security-status', part: 'open', title: t('asec_title'), active: 'security-status', pageHeader: { phTitle: t('asec_title'), phSubtitle: t('asec_sub') } }) %>
+<%
+// শুধু হ্যাঁ/না, সংখ্যা ও ভেরিয়েবলের নাম — services/securityStatus.js কোনো মান পাঠায়ই না
+const when = (d) => new Date(d).toLocaleString(locals.lang === 'en' ? 'en-GB' : 'bn-BD', { timeZone: 'Asia/Dhaka' });
+%>
+<% const row = (id, label, value, tone) => { %>
+  <tr data-sec="<%= id %>"><th class="text-left"><%= label %></th><td><span class="ui-badge ui-badge--<%= tone %>"><%= value %></span></td></tr>
+<% } %>
+<% if (locals.loadError || !s) { %>
+  <p class="ui-alert ui-alert--danger"><%= t('admin_diagnostic_failed_log') %></p>
+<% } else { %>
+<div class="space-y-6">
+  <div class="ui-card p-6">
+    <h3 class="font-semibold u-text-1 mb-3"><%= t('asec_server') %></h3>
+    <table class="ui-table"><tbody>
+      <% row('production', 'NODE_ENV = production', s.production ? t('asec_yes') : t('asec_no'), s.production ? 'success' : 'danger') %>
+      <% row('session-secret', t('asec_session_secret'), s.sessionSecretOk ? 'OK' : t('asec_weak'), s.sessionSecretOk ? 'success' : 'danger') %>
+      <% row('client-ip', t('asec_client_ip'), s.proxy.ip, 'neutral') %>
+      <% row('proxy-hops', 'TRUST_PROXY_HOPS', s.proxy.hops, 'neutral') %>
+      <% row('proxy-chain', t('asec_chain'), s.proxy.chain, 'neutral') %>
+      <% row('media-store', t('asec_media'), s.mediaStore ? t('asec_on') : t('asec_disabled'), s.mediaStore ? 'danger' : 'success') %>
+    </tbody></table>
+    <p class="text-xs u-text-2 mt-2"><%= t('asec_ip_hint') %></p>
+  </div>
+
+  <div class="ui-card p-6">
+    <h3 class="font-semibold u-text-1 mb-3"><%= t('asec_env') %></h3>
+    <table class="ui-table"><tbody>
+      <% s.env.forEach((e) => row('env-' + e.name, e.name + (e.required ? '' : ' (' + t('asec_optional') + ')'), e.ok ? 'OK' : 'MISSING', e.ok ? 'success' : e.required ? 'danger' : 'warning')) %>
+    </tbody></table>
+  </div>
+
+  <div class="ui-card p-6">
+    <h3 class="font-semibold u-text-1 mb-3"><%= t('asec_keys') %></h3>
+    <table class="ui-table"><tbody>
+      <% s.keys.forEach((k) => row('key-' + k.name, k.name, k.set ? t('asec_set') : t('asec_not_set'), k.set ? 'success' : 'warning')) %>
+    </tbody></table>
+  </div>
+
+  <div class="ui-card p-6">
+    <h3 class="font-semibold u-text-1 mb-3"><%= t('asec_callbacks') %></h3>
+    <table class="ui-table"><tbody>
+      <% s.callbacks.forEach((c) => row('cb-' + c.path.split('/').pop(), c.path, c.enabled ? t('asec_enabled') : '404 · ' + t('asec_why_' + c.reason), c.enabled ? 'success' : 'neutral')) %>
+      <% row('freshness', t('asec_freshness'), s.freshnessOn ? t('asec_on') : t('asec_off'), s.freshnessOn ? 'success' : 'warning') %>
+    </tbody></table>
+  </div>
+
+  <div class="ui-card p-6">
+    <h3 class="font-semibold u-text-1 mb-3"><%= t('asec_policy') %></h3>
+    <table class="ui-table"><tbody>
+      <% row('kyc', t('asec_kyc'), s.policy.kycRequired ? t('asec_on') : t('asec_off'), s.policy.kycRequired ? 'success' : 'warning') %>
+      <% row('hold', 'post_reset_hold_hours', s.policy.holdHours, s.policy.holdHours > 0 ? 'success' : 'warning') %>
+      <% row('commission', 'commission_enforcement_enabled', s.policy.commissionOn ? t('asec_on') : t('asec_off'), 'neutral') %>
+      <% row('launch-proxy', 'block_proxy_on_game_launch', s.policy.blocksProxy ? t('asec_on') : t('asec_off'), 'neutral') %>
+    </tbody></table>
+  </div>
+
+  <div class="ui-card p-6">
+    <h3 class="font-semibold u-text-1 mb-3"><%= t('asec_admins') %></h3>
+    <table class="ui-table"><tbody>
+      <% row('admins-total', t('asec_admins_total'), s.admins.total, 'neutral') %>
+      <% row('admins-legacy', t('asec_admins_legacy'), s.admins.legacy, s.admins.legacy > 1 ? 'warning' : 'success') %>
+      <% row('admins-no-2fa', t('asec_admins_no2fa'), s.admins.without_2fa, s.admins.without_2fa > 0 ? 'danger' : 'success') %>
+    </tbody></table>
+  </div>
+
+  <div class="ui-card p-6">
+    <h3 class="font-semibold u-text-1 mb-3"><%= t('asec_backup') %></h3>
+    <table class="ui-table"><tbody>
+      <% row('backup-at', t('asec_backup_last'), s.backup.at ? when(s.backup.at) : t('asec_never'), s.backup.at ? 'success' : 'danger') %>
+      <% row('backup-encrypted', t('asec_backup_enc'), s.backup.encrypted === null ? '—' : s.backup.encrypted ? t('asec_yes') : t('asec_no'), s.backup.encrypted === null ? 'neutral' : s.backup.encrypted ? 'success' : 'danger') %>
+      <% row('backup-key', t('asec_backup_key'), s.backup.keySet ? t('asec_yes') : t('asec_no'), s.backup.keySet ? 'success' : 'danger') %>
+    </tbody></table>
+  </div>
+</div>
+<% } %>
+<%- include('./partials/admin-layout', { part: 'close' }) %>
