@@ -1,6 +1,6 @@
 // scripts/resetAdmin.js: হাতে চালানো অ্যাডমিন রিকভারি।
-const bcrypt = require('bcryptjs');
 const { pool } = require('../../db');
+const passwordHash = require('../../services/passwordHash');
 const { uniqueUsername, uniquePhone, getCsrfAgent } = require('../helpers/app');
 const { run } = require('../../scripts/resetAdmin');
 
@@ -27,7 +27,7 @@ test('নতুন অ্যাকাউন্ট তৈরি হয়; পা
   expect(await go(email)).toBe(0);
   const [u] = await byEmail(email);
   expect(u).toMatchObject({ role: 'admin', role_key: 'super_admin', email_verified: true });
-  expect(await bcrypt.compare(PASSWORD, u.password)).toBe(true);
+  expect(await passwordHash.verify(PASSWORD, u.password)).toBe(true);
   const audit = (await pool.query(`SELECT details::text AS d FROM audit_logs WHERE action = 'ADMIN_RECOVERY_EXECUTED' ORDER BY id DESC LIMIT 1`)).rows[0];
   expect(audit.d).toContain(String(u.id));
   expect(logs.join('\n') + audit.d).not.toContain(PASSWORD);
@@ -44,7 +44,7 @@ test('বিদ্যমান অ্যাকাউন্ট ফেরে, ত�
   expect(await go(email.toUpperCase())).toBe(0);
   const [u] = await byEmail(email);
   expect(u).toMatchObject({ username, role: 'admin', role_key: 'super_admin', is_banned: false, deleted_at: null, totp_enabled: true });
-  expect(await bcrypt.compare(PASSWORD, u.password)).toBe(true);
+  expect(await passwordHash.verify(PASSWORD, u.password)).toBe(true);
   expect((await agent.get('/profile')).headers.location || '').toMatch(/login/);
   expect(await admins()).toEqual(before);
 });

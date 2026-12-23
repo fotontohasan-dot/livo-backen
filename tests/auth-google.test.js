@@ -7,11 +7,11 @@ jest.mock('../services/googleAuth');
 
 const googleAuth = require('../services/googleAuth');
 const { pool } = require('../db');
+const passwordHash = require('../services/passwordHash');
 // `app` এখানে helpers/app.js-এর শেয়ার্ড listening সার্ভার — supertest-কে non-listening
 // express অ্যাপ দিলে সে প্রতি রিকোয়েস্টে নিজে listen/close করে (ECONNRESET-এর উৎস)।
 const { app, getCsrfAgent, freshRequest, uniqueUsername, uniquePhone, REALISTIC_UA } = require('./helpers/app');
 const supertest = require('supertest');
-const bcrypt = require('bcryptjs');
 
 function mockConfigured(exchangeImpl) {
   googleAuth.isConfigured.mockReturnValue(true);
@@ -126,7 +126,7 @@ describe('Google Sign-In', () => {
       expect(u.rows[0].auth_provider).toBe('google');
       expect(u.rows[0].email_verified).toBe(true);
       expect(u.rows[0].password).toBeTruthy();
-      expect(await bcrypt.compare(googleId, u.rows[0].password)).toBe(false); // পাসওয়ার্ডটা আসলেই র‍্যান্ডম, google id নয়
+      expect(await passwordHash.verify(googleId, u.rows[0].password)).toBe(false); // পাসওয়ার্ডটা আসলেই র‍্যান্ডম, google id নয়
 
       // session সত্যিই establish হয়েছে কিনা — এখনই /profile অ্যাক্সেসযোগ্য হওয়া উচিত
       const profileRes = await agent.get('/profile');

@@ -52,7 +52,7 @@ describe('Authentication Security', () => {
       expect(stored).toBeTruthy();
       expect(stored).not.toBe(password);
       expect(stored).not.toContain(password);
-      expect(stored).toMatch(/^\$2[aby]\$/);
+      expect(stored).toMatch(require('../helpers/hashFormat').currentFormat());
     });
 
     test('একই পাসওয়ার্ডের দুইটা অ্যাকাউন্টে আলাদা হ্যাশ হয় (salt আছে)', async () => {

@@ -90,7 +90,7 @@ describe('Withdraw PIN (services/withdrawPin.js)', () => {
       expect(hash).toBeTruthy();
       expect(hash).not.toBe('284617');
       expect(hash).not.toContain('284617');
-      expect(hash).toMatch(/^\$2[aby]\$/); // bcrypt হ্যাশ ফরম্যাট
+      expect(hash).toMatch(require('../helpers/hashFormat').currentFormat()); // bcrypt হ্যাশ ফরম্যাট
     });
 
     test('PIN তৈরি অডিট লগে "created" হিসেবে রেকর্ড হয়', async () => {

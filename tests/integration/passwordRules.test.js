@@ -2,12 +2,13 @@
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { pool } = require('../../db');
+const passwordHash = require('../../services/passwordHash');
 const { getCsrfAgent, extractCsrfToken, uniqueUsername, uniquePhone } = require('../helpers/app');
 const { PASSWORD, openWithdrawWindow, makeWithdrawUser, walletIdOf } = require('../helpers/withdrawUser');
 const resetCodes = require('../../services/passwordResetCodes');
 
 const row = async (id) => (await pool.query('SELECT * FROM users WHERE id = $1', [id])).rows[0];
-const is = async (id, plain) => bcrypt.compare(plain, (await row(id)).password);
+const is = async (id, plain) => passwordHash.verify(plain, (await row(id)).password);
 const weak = (u) => ['12345678', 'Password123', u.username.toUpperCase(), `x${u.phone}`];
 async function register(password, username = uniqueUsername('pr'), phone = uniquePhone()) {
   const { agent, token } = await getCsrfAgent('/register');
