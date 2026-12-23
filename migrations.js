@@ -3328,6 +3328,16 @@ async function applyMigrations(pool) {
       checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
 
+    // রিসেট কোড দেখা ও PIN রিসেট/হোল্ড তোলা কে করেছে (services/securityResetGuard.js)
+    await pool.query(`CREATE TABLE IF NOT EXISTS security_reset_actions (
+      id BIGSERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      admin_id INTEGER,
+      action TEXT NOT NULL CHECK (action IN ('code_viewed', 'pin_reset', 'hold_cleared')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_security_reset_actions_user ON security_reset_actions (user_id, admin_id)');
+
   } catch (err) {
     // PHASE 2 fix: আগে error গিলে ফেলা হত, ফলে caller (server.js) migration
     // ব্যর্থ হওয়ার পরেও "migration done" ছাপত এবং broken schema নিয়ে listen করত।

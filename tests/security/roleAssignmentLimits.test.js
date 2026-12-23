@@ -2,6 +2,7 @@
 process.env.FIREWALL_URL_SCAN = 'false';
 const { pool } = require('../../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
+const { confirmAdmin2FA } = require('../helpers/admin2fa');
 const rbac = require('../../services/rbac');
 
 const role = async (permissions) => (await rbac.createRole({ name: `RA-${uniqueUsername()}`, permissions })).key;
@@ -13,6 +14,7 @@ async function makeAdmin(key) {
     .send({ username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
   const id = (await pool.query(`UPDATE users SET role = 'admin' WHERE username = $1 RETURNING id`, [username])).rows[0].id;
   await rbac.assignUserRole(id, key);
+  await confirmAdmin2FA(agent, id);
   return { agent, token, id };
 }
 const assign = (by, target, key) => by.agent.post(`/admin/user-roles/${target.id}/assign`).type('form').send({ _csrf: by.token, role_key: key });

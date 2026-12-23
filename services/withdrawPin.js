@@ -16,6 +16,8 @@ const { pool } = require('../db');
 const { BCRYPT_COST } = require('../utils/passwordPolicy');
 const auditLog = require('./auditLog');
 const { getHoldHours, holdActiveSql } = require('./withdrawPolicy');
+const { withTransaction } = require('../utils/withTransaction');
+const securityResetGuard = require('./securityResetGuard');
 
 const PIN_LENGTH = 6;
 const MAX_FAILED_ATTEMPTS = 5;
@@ -226,13 +228,19 @@ async function verifyPin(userId, pin, ip) {
 // ==================== অ্যাডমিন PIN রিসেট ====================
 // অ্যাডমিন কখনোই আসল PIN দেখতে/সেট করতে পারে না — শুধু হ্যাশ ক্লিয়ার করে দেয়,
 // এরপর ইউজারকে নতুন করে PIN তৈরি করতে হয়
+/** একই স্টাফ এই ইউজারের রিসেট কোড দেখে থাকলে false, কিছুই বদলায় না (services/securityResetGuard.js)। */
 async function adminResetPin(userId, adminId, adminUsername, ip) {
-  await pool.query(
+  const done = await withTransaction(async (client) => {
+    if (!(await securityResetGuard.claim(client, { userId, adminId, action: securityResetGuard.PIN_RESET }))) return false;
+    await client.query(
     `UPDATE users SET withdraw_pin_hash=NULL, withdraw_pin_updated_at=NOW(), withdraw_pin_admin_reset_at=clock_timestamp(),
       withdraw_pin_failed_attempts=0, withdraw_pin_locked_until=NULL WHERE id=$1`,
     [userId]
-  );
-  await logPinEvent(userId, 'admin_reset', { actorType: 'admin', actorId: adminId, actorUsername: adminUsername, ip });
+    );
+    return true;
+  });
+  if (done) await logPinEvent(userId, 'admin_reset', { actorType: 'admin', actorId: adminId, actorUsername: adminUsername, ip });
+  return done;
 }
 
 // ==================== বর্তমান PIN স্ট্যাটাস (Security পেজ ও Admin প্যানেলে ব্যবহৃত) ====================
