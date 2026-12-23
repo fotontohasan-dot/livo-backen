@@ -356,7 +356,7 @@ router.get('/api/my-bets', isAuth, async (req, res) => {
 // গন্তব্য আগের catch ব্লকের মতোই।
 router.get('/:id', requireIntParam('id', '/matches'), async (req, res) => {
   try {
-    const matchRes = await pool.query(`SELECT * FROM matches WHERE id = $1`, [req.params.id]);
+    const matchRes = await pool.query(`SELECT id, title, team_a, team_b, sport, status, score_a, score_b, overs, league, live_data, logo_a, logo_b, provider, synced_at, start_time FROM matches WHERE id = $1`, [req.params.id]);
     const row = matchRes.rows[0];
     if (!row) return res.redirect('/matches');
 
@@ -380,7 +380,7 @@ router.get('/:id', requireIntParam('id', '/matches'), async (req, res) => {
       // হাতে/পুরনো সিঙ্কে তৈরি ম্যাচে মার্কেট না থাকলে এখানেই তৈরি হয়ে যাবে
       await ensureDefaultMarkets(row.id, row.status);
       const marketRes = await pool.query(
-        `SELECT * FROM markets WHERE match_id = $1 AND status IN ('open','suspended') ORDER BY id ASC`,
+        `SELECT id, match_id, type, name, odds, status, depth, market_key, runner_status, updated_at FROM markets WHERE match_id = $1 AND status IN ('open','suspended') ORDER BY id ASC`,
         [req.params.id]
       );
       markets = marketRes.rows;
@@ -422,7 +422,7 @@ router.get('/:id/markets', async (req, res) => {
       const mr = await pool.query('SELECT id, sport, team_a, team_b, status, provider, synced_at FROM matches WHERE id = $1', [id]);
       if (!mr.rows[0]) return null;
       const mk = await pool.query(
-        `SELECT * FROM markets WHERE match_id = $1 AND status IN ('open','suspended') ORDER BY id ASC`, [id]);
+        `SELECT id, match_id, type, name, odds, status, depth, market_key, runner_status, updated_at FROM markets WHERE match_id = $1 AND status IN ('open','suspended') ORDER BY id ASC`, [id]);
       const v = buildMarketView(mk.rows, { sport: mr.rows[0].sport, teams: [mr.rows[0].team_a || 'Team A', mr.rows[0].team_b || 'Team B'] });
       v.data_stale = annotateStale(mr.rows[0]).data_stale; // A1
       return v;

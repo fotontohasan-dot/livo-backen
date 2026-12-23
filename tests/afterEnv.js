@@ -72,3 +72,15 @@ function boundedClear() {
 if (typeof beforeAll === 'function') beforeAll(boundedClear, 15000);
 
 module.exports = {};
+
+// ---------------------------------------------------------------------------
+// JSON উত্তর ও Socket event-এ config/responseSchemas.json-এর বাইরের ঘর গেলে সেই টেস্ট ব্যর্থ
+// (services/responseGuard.js)। তালিকায় ঘর যোগের আগে দেখুন সেটা ইউজারের সত্যিই লাগে কিনা।
+// ---------------------------------------------------------------------------
+globalThis.__responseGuardViolations = [];
+if (typeof afterEach === 'function') {
+  afterEach(() => {
+    const extra = [...new Set(globalThis.__responseGuardViolations.splice(0))];
+    if (extra.length) throw new Error(`উত্তরে তালিকার বাইরের ঘর (config/responseSchemas.json):\n${extra.join('\n')}`);
+  });
+}

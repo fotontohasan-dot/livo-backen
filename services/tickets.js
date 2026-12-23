@@ -61,7 +61,7 @@ function randomCode(prefix, len = 10) {
 
 async function listEvents({ limit = 50 } = {}) {
   const r = await pool.query(
-    `SELECT e.*,
+    `SELECT e.id, e.title, e.competition, e.home_team, e.away_team, e.venue, e.city, e.country, e.event_date, e.banner_url, e.status,
             COALESCE(MIN(c.price), 0) AS min_price,
             COALESCE(SUM(c.total_qty - c.sold_qty), 0) AS available
        FROM ticket_events e
@@ -76,7 +76,7 @@ async function listEvents({ limit = 50 } = {}) {
 }
 
 async function getEvent(eventId) {
-  const e = await pool.query('SELECT * FROM ticket_events WHERE id = $1', [eventId]);
+  const e = await pool.query('SELECT id, title, competition, home_team, away_team, venue, city, country, event_date, banner_url, status FROM ticket_events WHERE id = $1', [eventId]);
   if (!e.rows.length) throw new TicketError(CODES.EVENT_NOT_FOUND, 'event not found', 404);
   const c = await pool.query(
     `SELECT id, name, price, currency, total_qty, sold_qty, max_per_user,
@@ -89,7 +89,7 @@ async function getEvent(eventId) {
 
 async function myOrders(userId) {
   const r = await pool.query(
-    `SELECT o.*, e.title, e.event_date, e.venue, c.name AS category_name,
+    `SELECT o.id, o.order_ref, o.event_id, o.category_id, o.qty, o.unit_price, o.total, o.status, o.reserved_until, o.created_at, e.title, e.event_date, e.venue, c.name AS category_name,
             COALESCE(json_agg(json_build_object(
               'code', it.ticket_code, 'qr', it.qr_url,
               'seat', it.seat_label, 'status', it.status
@@ -344,7 +344,7 @@ async function expireReservations() {
 
 async function verifyTicket(code, { markUsed = true } = {}) {
   const r = await pool.query(
-    `SELECT it.*, o.order_ref, o.user_id, e.title, e.event_date, e.venue, c.name AS category_name
+    `SELECT it.id, it.ticket_code, it.seat_label, it.status, it.used_at, o.order_ref, o.user_id, e.title, e.event_date, e.venue, c.name AS category_name
        FROM issued_tickets it
        JOIN ticket_orders o ON o.id = it.order_id
        JOIN ticket_events e ON e.id = o.event_id
