@@ -643,9 +643,17 @@ body.light-mode .promo-banner {
   .hh-logo-ph { display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }
   .hh-empty, .hh-more { grid-column: 1 / -1; text-align: center; padding: 14px; font-size: 12px; color: var(--text-muted); text-decoration: none; }
 </style>
-<!-- ===== 3D Hero Particles Background ===== -->
-<div id="hero-3d" style="position:absolute; top:0; left:0; right:0; height:400px; z-index:-1;"></div>
-<script src="/js/vendor/three.min.js"></script>
+<!-- ===== পেছনের 3D (চিপ, ছক্কা, তাস, ক্রিকেট বল, ফুটবল): সব কার্ডের পেছনে, ক্লিক আটকায় না ===== -->
+<style nonce="<%= cspNonce %>">
+  .hero-3d { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; z-index: -1; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity 1s ease; }
+  .hero-3d.is-on { opacity: .9; }
+  body.light-mode .hero-3d.is-on { opacity: .75; }
+  /* স্বচ্ছ বাক্সগুলো এই পেজে ঘন রঙের, যাতে 3D লেখার ওপর না আসে */
+  body:not(.light-mode) { --dm-glass: #101415; --dm-panel: #0A1110; --bg-card: #0E1413; }
+  body.light-mode { --bg-card: #FFFFFF; }
+  .hero-3d canvas { display: block; width: 100%; height: 100%; }
+</style>
+<div id="hero-3d" class="hero-3d" aria-hidden="true" data-three="/js/vendor/three.module.js?v=<%= locals.assetVersion || 'dev' %>"></div>
 <script src="/js/views/index-hero3d.js"></script>
 
 
