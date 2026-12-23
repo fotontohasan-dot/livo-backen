@@ -4924,6 +4924,7 @@
   "auth_google_not_linked": "❌ An account with this email already exists but is not linked to Google. Log in with your password and verify your email, or contact support.",
   "auth_google_linked_title": "Google login linked",
   "auth_google_linked_message": "You can now log in to your account with the Google account of the same email. If this was not you, change your password now and tell support.",
+  "error_captcha_required": "⚠️ Complete the \"you are human\" check and try again.",
   "min_6_chars": "At least 6 characters",
   "pin_same_as_password": "❌ Your Withdraw PIN cannot be the same as your login password. Choose a different PIN.",
   "password_same_as_pin": "❌ Your login password cannot be the same as your Withdraw PIN. Choose a different password.",

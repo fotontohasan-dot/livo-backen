@@ -215,6 +215,9 @@ if (SERVE_BUILT_JS && fs.existsSync(BUILT_PUBLIC_DIR)) {
 }
 app.use(express.static(path.join(__dirname, 'public'), publicStaticOptions));
 
+// Turnstile-এর ডোমেইন শুধু লগইন ও রেজিস্ট্রেশন পাতায়, আর শুধু চালু থাকলে
+const turnstile = require('./services/turnstile');
+const turnstileSrc = (req) => (turnstile.configured() && /^\/(login|register)\/?$/i.test(req.path) ? turnstile.ORIGIN : "'self'");
 const cspDirectives = {
   defaultSrc: ["'self'"],
   // ইনলাইন স্ক্রিপ্ট সম্পূর্ণ নিষিদ্ধ — docs/CSP.md ধাপ ৩ শেষ।
@@ -233,6 +236,7 @@ const cspDirectives = {
     // নিজের অরিজিনে আসে (উপরে VENDOR_SCRIPTS দেখুন)।
     scriptSrc: [
     "'self'",
+    turnstileSrc,
     (req, res) => `'nonce-${res.locals.cspNonce}'`
   ],
 
@@ -289,7 +293,7 @@ const cspDirectives = {
   // যায় (Pragmatic, PGSoft…)। 'self' থাকায় ব্রাউজার iframe আটকাত, গেম পেজ ফাঁকা থাকত।
   // iframe sandbox করা (views/games/play.ejs), তাই আমাদের পেজ বা স্টোরেজে হাত দিতে পারে না।
   // শুধু গেম খোলার পাতায় (/games/launch/…); বাকি সব পাতায় নিজের সাইট ছাড়া কোনো iframe নয়।
-  frameSrc: ["'self'", (req) => (/^\/games\/launch\//i.test(req.path) ? 'https:' : "'self'")],
+  frameSrc: ["'self'", (req) => (/^\/games\/launch\//i.test(req.path) ? 'https:' : turnstileSrc(req))],
   objectSrc: ["'none'"],
   frameAncestors: ["'self'"],
   baseUri: ["'self'"],

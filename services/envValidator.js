@@ -148,6 +148,11 @@ function validateEnv() {
     warnings.push('Redis: REDIS_URL/REDIS_HOST কোনোটাই সেট করা নেই। Redis ছাড়া চালাতে REDIS_ENABLED=false দিন (সেশন ও রেট-লিমিট PostgreSQL-এ থাকবে)');
   }
 
+  // ---- প্রোডাকশনে Turnstile না থাকলে warning: রেজিস্ট্রেশন ও লগইনে আগের দুর্বল যাচাই চলে ----
+  if (isProd && !require('./turnstile').configured()) {
+    warnings.push('Turnstile: TURNSTILE_SITE_KEY ও TURNSTILE_SECRET_KEY দুটোই দিন। না থাকলে লগইন ও রেজিস্ট্রেশনে শুধু অঙ্কের প্রশ্ন থাকে');
+  }
+
   // ---- প্রোডাকশনে METRICS_TOKEN না থাকলে warning ----
   // /metrics শুধু অ্যাডমিন সেশন অথবা X-Metrics-Token দিয়ে খোলে (middleware/metricsAuth.js)।
   // Prometheus স্ক্র্যাপার কুকি/সেশন পাঠাতে পারে না, তাই METRICS_TOKEN না থাকলে প্রতিটা স্ক্র্যাপ
