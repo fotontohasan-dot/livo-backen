@@ -167,7 +167,7 @@ async function getVipStatus(userId) {
   const totalTurnover = u.rows[0] ? Number(u.rows[0].total_turnover) : 0;
   const level = u.rows[0] ? (u.rows[0].vip_level || 0) : 0;
 
-  const levels = (await pool.query(`SELECT * FROM vip_levels ORDER BY level ASC`)).rows;
+  const levels = (await pool.query(`SELECT id, level, name, icon, min_turnover, upgrade_bonus, weekly_bonus, monthly_bonus, birthday_bonus, daily_bonus, deposit_bonus_percent, cashback_percent, withdrawal_limit, priority_support, exclusive_events, is_active FROM vip_levels ORDER BY level ASC`)).rows;
 
   const current = levels.find(l => l.level === level) || levels[0];
   const next = levels.find(l => l.level === level + 1) || null;
