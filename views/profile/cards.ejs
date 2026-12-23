@@ -72,7 +72,7 @@
 %>
 <div class="cd-wrap">
   <div class="cd-topbar">
-    <a href="/profile" data-back><i class="fas fa-chevron-left"></i></a>
+    <% if (locals.returnToWithdraw) { %><a href="/payment/withdraw" data-back><i class="fas fa-chevron-left"></i></a><% } else { %><a href="/profile" data-back><i class="fas fa-chevron-left"></i></a><% } %>
     <h1><%= t.cw_title %></h1>
   </div>
 
@@ -144,6 +144,7 @@
     </div>
 
     <form action="/profile/cards/add" method="POST">
+      <% if (locals.returnToWithdraw) { %><input type="hidden" name="from" value="withdraw"><% } %>
       <div class="kind-toggle">
         <div class="kind-btn active" id="kindEwallet"><%= t.cw_ewallet %></div>
         <div class="kind-btn" id="kindCrypto"><%= t.cw_crypto %></div>
@@ -204,6 +205,7 @@
     var overlay = document.getElementById('modalOverlay');
     if (overlay) overlay.addEventListener('click', function(){ toggleModal(false); });
 
+    if (document.querySelector('#bottomSheet input[name="from"]')) toggleModal(true);
     var closeBtn = document.getElementById('closeSheetBtn');
     if (closeBtn) closeBtn.addEventListener('click', function(){ toggleModal(false); });
 

@@ -4925,6 +4925,8 @@
   "auth_google_linked_title": "Google login linked",
   "auth_google_linked_message": "You can now log in to your account with the Google account of the same email. If this was not you, change your password now and tell support.",
   "error_captcha_required": "⚠️ Complete the \"you are human\" check and try again.",
+  "wd2_add_wallet_first": "Add your bKash, Nagad or other account before withdrawing. You will come straight back to this page.",
+  "wd2_add_wallet_btn": "Add account",
   "min_6_chars": "At least 8 characters",
   "pin_same_as_password": "❌ Your Withdraw PIN cannot be the same as your login password. Choose a different PIN.",
   "password_same_as_pin": "❌ Your login password cannot be the same as your Withdraw PIN. Choose a different password.",
