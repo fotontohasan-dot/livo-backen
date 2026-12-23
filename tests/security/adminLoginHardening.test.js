@@ -16,8 +16,8 @@ async function createAdmin({ totp = false, banned = false } = {}) {
   const secret = totp ? speakeasy.generateSecret({ length: 20 }).base32 : null;
 
   const r = await pool.query(
-    `INSERT INTO users (username, phone, password, role, is_banned, totp_enabled, totp_secret)
-     VALUES ($1, $2, $3, 'admin', $4, $5, $6)
+    `INSERT INTO users (username, phone, password, role, role_key, is_banned, totp_enabled, totp_secret)
+     VALUES ($1, $2, $3, 'admin', 'super_admin', $4, $5, $6)
      RETURNING id`,
     [username, phone, hash, banned, totp, secret ? secretBox.encrypt(secret) : null]
   );

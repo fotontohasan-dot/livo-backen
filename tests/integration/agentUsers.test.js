@@ -9,6 +9,7 @@ const request = require('supertest');
 const { pool } = require('../../db');
 const { app, getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA, extractCsrfToken } = require('../helpers/app');
 const { cleanupUsers } = require('../helpers/cleanup');
+const { passAgent2FA } = require('../helpers/admin2fa');
 const agentsSvc = require('../../services/agents');
 const cache = require('../../services/cache');
 const cacheKeys = require('../../services/cacheKeys');
@@ -34,6 +35,7 @@ async function agentBrowser(a) {
   const res = await b.post(`/ag/${a.link_code}/login`).set('User-Agent', REALISTIC_UA).type('form')
     .send({ _csrf: extractCsrfToken(page.text), username: a.username, password: PASS });
   expect(res.status).toBe(302);
+  expect((await passAgent2FA(b, a.link_code)).status).toBe(302);
   const post = async (path, body) => {
     const tok = extractCsrfToken((await b.get(`/ag/${a.link_code}/panel`)).text);
     return b.post(`/ag/${a.link_code}${path}`).type('form').send({ _csrf: tok, ...body });

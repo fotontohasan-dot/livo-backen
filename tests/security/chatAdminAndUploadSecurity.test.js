@@ -23,7 +23,7 @@ describe('Chat admin authorization & upload security (PHASE 6/7)', () => {
   describe('banned admin chat access', () => {
     test('ban করা admin অন্য user-এর chat history পড়তে পারে না', async () => {
       const victim = await makeUser('user');
-      const admin = await makeUser('admin', null);
+      const admin = await makeUser('admin', 'super_admin');
 
       //   admin  ,   
       const ok = await admin.agent.get(`/chat/admin/history/${victim.userId}`);
@@ -37,7 +37,7 @@ describe('Chat admin authorization & upload security (PHASE 6/7)', () => {
     });
 
     test('ban করা admin conversation list পায় না', async () => {
-      const admin = await makeUser('admin', null);
+      const admin = await makeUser('admin', 'super_admin');
       expect((await admin.agent.get('/chat/admin/conversations')).status).toBe(200);
 
       await pool.query('UPDATE users SET is_banned = true WHERE id = $1', [admin.userId]);
@@ -72,7 +72,7 @@ describe('Chat admin authorization & upload security (PHASE 6/7)', () => {
 
     test('super admin অপরিবর্তিতভাবে access পায় (zero-regression)', async () => {
       const victim = await makeUser('user');
-      const admin = await makeUser('admin', null);
+      const admin = await makeUser('admin', 'super_admin');
       const res = await admin.agent.get(`/chat/admin/history/${victim.userId}`);
       expect(res.status).toBe(200);
       expect(Array.isArray(res.body)).toBe(true);
@@ -94,7 +94,7 @@ describe('Chat admin authorization & upload security (PHASE 6/7)', () => {
     });
 
     test('অবৈধ :userId গ্রহণ করা হয় না', async () => {
-      const admin = await makeUser('admin', null);
+      const admin = await makeUser('admin', 'super_admin');
       for (const bad of ['abc', '1;DROP', '-5', '0']) {
         const res = await admin.agent.get(`/chat/admin/history/${encodeURIComponent(bad)}`);
         expect(res.status).toBe(400);

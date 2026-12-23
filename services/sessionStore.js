@@ -78,6 +78,7 @@ let activeStore = null;
 function setActiveSessionStore(store) { activeStore = store || null; }
 function getActiveSessionStore() { return activeStore; }
 function destroySessionById(sid) {
+  if (sid) require('./socket').disconnectSession(sid);
   return new Promise((resolve) => {
     if (!activeStore || typeof activeStore.destroy !== 'function' || !sid) return resolve(false);
     try { activeStore.destroy(sid, (err) => resolve(!err)); } catch (e) { resolve(false); }

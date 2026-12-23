@@ -25,7 +25,7 @@ async function makeAdminAgent() {
     username, phone: uniquePhone(), password: 'SecurePass123',
     confirmPassword: 'SecurePass123', _csrf: token
   });
-  await pool.query("UPDATE users SET role='admin' WHERE username=$1", [username]);
+  await pool.query("UPDATE users SET role='admin', role_key = 'super_admin' WHERE username=$1", [username]);
   const row = (await pool.query('SELECT id FROM users WHERE username=$1', [username])).rows[0];
   return { agent, username, userId: row.id };
 }

@@ -26,7 +26,8 @@ const transporter = nodemailer.createTransport({
     pass: SMTP_PASS
   },
   tls: {
-    rejectUnauthorized: String(process.env.SMTP_TLS_REJECT_UNAUTHORIZED || 'true').toLowerCase() !== 'false'
+    // প্রোডাকশনে সবসময় যাচাই; বন্ধ করা যায় শুধু লোকাল পরীক্ষায়
+    rejectUnauthorized: process.env.NODE_ENV === 'production' || String(process.env.SMTP_TLS_REJECT_UNAUTHORIZED || 'true').toLowerCase() !== 'false'
   },
   // অনেক হোস্টিং প্রোভাইডার (Render ইত্যাদি) আউটবাউন্ড SMTP পোর্ট ব্লক করে দেয় —
   // timeout ছাড়া nodemailer তখন OS-লেভেল TCP timeout (৬০-১২০+ সেকেন্ড) পর্যন্ত ঝুলে থাকে।

@@ -25,7 +25,7 @@ async function separateNetwork(userId) {
 
 async function makeAdminAgent() {
   const { agent, username, userId } = await registerUser();
-  await pool.query("UPDATE users SET role='admin' WHERE id=$1", [userId]);
+  await pool.query("UPDATE users SET role='admin', role_key = 'super_admin' WHERE id=$1", [userId]);
   return { agent, username, userId };
 }
 

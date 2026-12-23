@@ -178,7 +178,7 @@ describe('অ্যাডমিন সেটিংস পাতা', () => {
   const stored = async () => ((await one("SELECT value FROM site_settings WHERE key = 'commission_enforcement_enabled'")) || {}).value;
   const admin = async (role) => {
     const u = await user(0);
-    await pool.query("UPDATE users SET role = 'admin', role_key = $2 WHERE id = $1", [u.id, role || null]);
+    await pool.query("UPDATE users SET role = 'admin', role_key = $2 WHERE id = $1", [u.id, role || 'super_admin']);
     await enableAdmin2FA(u.id);
     return u;
   };

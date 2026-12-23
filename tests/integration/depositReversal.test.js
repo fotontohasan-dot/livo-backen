@@ -3,6 +3,7 @@
 // বেটিং/সেটেলমেন্ট/গেটওয়ে/ডিপোজিট-অনুমোদন হিসাব এখানে বদলানো হয়নি — শুধু বিদ্যমান approve চালিয়ে ফল যাচাই।
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
 const { pool } = require('../../db');
+const { confirmAdmin2FA } = require('../helpers/admin2fa');
 const rbac = require('../../services/rbac');
 const { approvePaymentRequestById } = require('../../routes/payment');
 const { grantFreeBet } = require('../../services/freebet');
@@ -21,6 +22,7 @@ async function makeAgentUser({ admin = false } = {}) {
   if (admin) await pool.query("UPDATE users SET role='admin', role_key='super_admin' WHERE username=$1", [username]);
   const row = (await pool.query('SELECT id FROM users WHERE username=$1', [username])).rows[0];
   created.push(row.id);
+  if (admin) await confirmAdmin2FA(agent, row.id);
   return { agent, token, username, userId: row.id };
 }
 

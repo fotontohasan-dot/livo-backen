@@ -37,7 +37,7 @@ describe('/metrics ban enforcement', () => {
 
   test('সক্রিয় admin /metrics পড়তে পারে (zero-regression)', async () => {
     const user = await makeLoggedInUser('user');
-    await pool.query("UPDATE users SET role = 'admin' WHERE id = $1", [user.id]);
+    await pool.query("UPDATE users SET role = 'admin', role_key = 'super_admin' WHERE id = $1", [user.id]);
 
     const res = await user.agent.get('/metrics');
     expect(res.status).toBe(200);
@@ -45,7 +45,7 @@ describe('/metrics ban enforcement', () => {
 
   test('ban করা admin /metrics পড়তে পারে না', async () => {
     const user = await makeLoggedInUser('user');
-    await pool.query("UPDATE users SET role = 'admin' WHERE id = $1", [user.id]);
+    await pool.query("UPDATE users SET role = 'admin', role_key = 'super_admin' WHERE id = $1", [user.id]);
     expect((await user.agent.get('/metrics')).status).toBe(200);
 
     //   session ,  ban 
@@ -58,7 +58,7 @@ describe('/metrics ban enforcement', () => {
 
   test('soft-deleted admin /metrics পড়তে পারে না', async () => {
     const user = await makeLoggedInUser('user');
-    await pool.query("UPDATE users SET role = 'admin' WHERE id = $1", [user.id]);
+    await pool.query("UPDATE users SET role = 'admin', role_key = 'super_admin' WHERE id = $1", [user.id]);
     expect((await user.agent.get('/metrics')).status).toBe(200);
 
     await pool.query('UPDATE users SET deleted_at = NOW() WHERE id = $1', [user.id]);

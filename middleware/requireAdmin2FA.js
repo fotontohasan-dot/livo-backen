@@ -19,6 +19,7 @@ const RedisRateLimitStore = require('../services/redisRateLimitStore');
 const { userOrIpKey } = require('./rateLimitPolicy');
 const { verifyAdminSecondFactor } = require('../services/adminSecondFactor');
 const { logEvent: logAuditEvent } = require('../services/auditLog');
+const { markRecent2FA } = require('./requireRecentAdmin2FA');
 
 const REASON_MESSAGE_KEY = {
   missing_code: 'admin_2fa_stepup_required',
@@ -88,6 +89,7 @@ function requireAdmin2FA({ action, redirectTo }) {
 
     if (result.ok) {
       req.adminSecondFactor = { method: result.method, action };
+      try { await markRecent2FA(req, user.id); } catch (e) { console.error('mark recent 2FA error:', e.message); }
       return next();
     }
 

@@ -353,6 +353,20 @@ function buildJobDefinitions() {
       }
     },
 
+    security_watch: {
+      label: 'Security Watch',
+      description: 'বারবার ভুল লগইন, আর দিনে একবার ব্যালেন্স বনাম লেজারের অমিল হলে Telegram-এ জানায় (কিছু বদলায় না)',
+      defaultIntervalMs: 10 * MIN,
+      defaultEnabled: true,
+      maxRetries: 1,
+      handler: async () => {
+        const watch = require('./moneyWatch');
+        const l = await watch.checkLogins(10);
+        const b = await watch.checkBalancesDaily();
+        return `ভুল লগইন: অ্যাডমিন ${l.admin}, মোট ${l.total}; লেজার: ${b ? (b.baseline ? 'ভিত্তি লেখা হয়েছে' : `নতুন অমিল ${b.mismatches}`) : 'আজ দেখা হয়েছে'}`;
+      }
+    },
+
     system_health_check: {
       label: 'System Health Check',
       description: 'DB/Redis/Queue/Email চেক করে; overall status "error" হলে Telegram-এ অ্যাডমিনকে সতর্ক করে',

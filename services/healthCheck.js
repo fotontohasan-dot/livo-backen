@@ -92,7 +92,7 @@ async function checkEmail() {
     const transporter = nodemailer.createTransport({
       host: 'smtp.gmail.com', port: 587, secure: false,
       auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
-      tls: { rejectUnauthorized: false }
+      requireTLS: true
     });
     await withTimeout(transporter.verify(), 5000);
     return { status: 'healthy', latencyMs: ms(t), provider: 'smtp.gmail.com' };

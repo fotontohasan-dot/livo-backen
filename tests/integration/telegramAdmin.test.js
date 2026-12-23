@@ -55,7 +55,7 @@ beforeEach(() => { calls = []; mockCreate.mockReset(); });
 let boss;
 async function makeAdmin(telegramId, permissions) {
   const u = await makeUser();
-  await pool.query("UPDATE users SET role = 'admin', telegram_user_id = $2 WHERE id = $1", [u.id, telegramId]);
+  await pool.query("UPDATE users SET role = 'admin', role_key = 'super_admin', totp_enabled = true, admin_2fa_verified_at = NOW(), telegram_user_id = $2 WHERE id = $1", [u.id, telegramId]);
   if (permissions) await rbac.assignUserRole(u.id, (await rbac.createRole({ name: `TG-${uniqueUsername('r')}`, permissions })).key);
   return u;
 }
@@ -320,6 +320,19 @@ describe('পেমেন্ট বাটনে যুক্ত অ্যাড�
       `SELECT actor_id FROM audit_logs WHERE action = $1 AND details->>'requestId' = $2`, [action === 'approve' ? 'PAYMENT_APPROVED' : 'PAYMENT_REJECTED', String(id)])).rows[0]);
     expect(Number(log.actor_id)).toBe(admin.id);
   }
+
+  test.each([['কখনো হয়নি', 'admin_2fa_verified_at = NULL'], ['৬ মিনিট আগের', "admin_2fa_verified_at = NOW() - INTERVAL '6 minutes'"], ['2FA বন্ধ', 'totp_enabled = false']])(
+    'সাম্প্রতিক 2FA নেই (%s) → কিছুই বদলায় না', async (_n, set) => {
+      const a = await makeAdmin(null);
+      await swap(a.id);
+      await pool.query(`UPDATE users SET ${set} WHERE id = $1`, [a.id]);
+      for (const action of ['approve', 'reject']) {
+        const { u, id } = await attempt(action);
+        await waitCall('answerCallbackQuery', (b) => b.show_alert === true && b.text.includes('2FA'));
+        expect(await status(id)).toBe('pending');
+        expect(await coins(u.id)).toBe(1000);
+      }
+    });
 
   test('কারো সাথে যুক্ত নয় → আটকায়', async () => {
     await swap(null);

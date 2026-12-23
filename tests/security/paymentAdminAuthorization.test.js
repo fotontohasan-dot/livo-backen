@@ -5,6 +5,7 @@ process.env.FIREWALL_URL_SCAN = 'false';
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
 const { pool } = require('../../db');
 const rbac = require('../../services/rbac');
+const { confirmAdmin2FA } = require('../helpers/admin2fa');
 
 async function registerAgent() {
   const { agent, token } = await getCsrfAgent('/register');
@@ -17,7 +18,8 @@ async function registerAgent() {
 
 async function makeAdmin() {
   const u = await registerAgent();
-  await pool.query("UPDATE users SET role='admin' WHERE id=$1", [u.userId]);
+  await pool.query("UPDATE users SET role='admin', role_key = 'super_admin' WHERE id=$1", [u.userId]);
+  await confirmAdmin2FA(u.agent, u.userId);
   return u;
 }
 

@@ -52,7 +52,7 @@ test.each(USER_ROUTES)('%s: নিজের বা অন্যের সংর�
 });
 
 test('অ্যাডমিনের প্রোফাইল-এডিট ও নোট: শুধু নির্ধারিত ঘর বদলায়', async () => {
-  const admin = await register(); await pool.query(`UPDATE users SET role='admin' WHERE id=$1`, [admin.id]);
+  const admin = await register(); await pool.query(`UPDATE users SET role='admin', role_key = 'super_admin' WHERE id=$1`, [admin.id]);
   const target = await register(); const other = await register();
   const before = [await guarded(target.id), await guarded(other.id)];
   const name = uniqueUsername('mc').slice(0, 20);
@@ -65,7 +65,7 @@ test('অ্যাডমিনের প্রোফাইল-এডিট ও �
 test('স্টাফ অ্যাকাউন্টের প্রোফাইল শুধু roles_manage-ওয়ালা এডিট করতে পারে', async () => {
   const rbac = require('../../services/rbac');
   const editor = await register(); const boss = await register(); const player = await register();
-  await pool.query(`UPDATE users SET role='admin' WHERE id = ANY($1)`, [[editor.id, boss.id]]);
+  await pool.query(`UPDATE users SET role='admin', role_key = 'super_admin' WHERE id = ANY($1)`, [[editor.id, boss.id]]);
   await rbac.assignUserRole(editor.id, (await rbac.createRole({ name: `R-${uniqueUsername()}`, permissions: { users_edit: true, users_view: true } })).key);
   const email = async (id) => (await pool.query('SELECT email FROM users WHERE id=$1', [id])).rows[0].email;
   await editor.post(`/admin/users/${boss.id}/edit-profile`, { email: 'taken@example.test' });

@@ -237,7 +237,7 @@ router.post('/change-password', isAuth, async (req, res) => {
     // পাসওয়ার্ড বদলের পর অন্য সব ডিভাইসের পুরনো সেশন বাতিল (সেশন হাইজ্যাক ঝুঁকি কমায়);
     // বর্তমান সেশন চালু থাকে। routes/auth.js-এর password-reset-এও একই আচরণ।
     try {
-      await revokeAllOtherSessions(req.session.user.id, req.sessionID, 'PASSWORD_CHANGE');
+      await revokeAllOtherSessions(req.session.user.id, req.sessionID, 'PASSWORD_CHANGE', { deep: roleRow.rows[0].role === 'admin' });
     } catch (e) {
       console.error('revokeAllOtherSessions error:', e.message);
     }

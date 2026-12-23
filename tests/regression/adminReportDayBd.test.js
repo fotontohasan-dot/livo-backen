@@ -78,7 +78,7 @@ beforeAll(async () => {
   const username = uniqueUsername();
   await a.post('/register').set('User-Agent', REALISTIC_UA).type('form').send({
     username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-  const r = await pool.query('UPDATE users SET role=$1 WHERE username=$2 RETURNING id', ['admin', username]);
+  const r = await pool.query("UPDATE users SET role=$1, role_key = 'super_admin' WHERE username=$2 RETURNING id", ['admin', username]);
   agent = a; adminId = r.rows[0].id;
 });
 afterAll(async () => {

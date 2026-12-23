@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const { isAdmin } = require('../middleware/auth');
 const rbac = require('../services/rbac');
+const { requireRecentAdmin2FA } = require('../middleware/requireRecentAdmin2FA');
+const { logEvent: logAuditEvent } = require('../services/auditLog');
 // সাইডবার/ট্যাব/শিরোনাম (admin-layout) — admin.js-এর router.use-এর আগে এই রুটগুলো মেলে, তাই এখানে আলাদা করে।
 const { adminNavLocals } = require('../middleware/adminNavLocals');
 
@@ -38,11 +40,27 @@ router.get('/system-diagnostics', isAdmin, rbac.requirePermission('system_diagno
 router.get('/security-status', isAdmin, rbac.requirePermission('system_diagnostics_view'), adminNavLocals, async (req, res) => {
   res.set('Cache-Control', 'no-store, private');
   try {
-    res.render('admin/security-status', { s: await require('../services/securityStatus').build(req), user: req.session.user });
+    res.render('admin/security-status', { s: await require('../services/securityStatus').build(req), canManage: await rbac.hasPermission(req.session.user.id, 'system_diagnostics_manage'), user: req.session.user });
   } catch (err) {
     console.error('Security status page error:', err && err.stack ? err.stack : err);
     res.render('admin/security-status', { s: null, loadError: true, user: req.session.user });
   }
+});
+
+// সেভ করা গোপন মান SETTINGS_ENCRYPTION_KEY-তে সরানো; বার্তা ও অডিটে শুধু সংখ্যা
+router.post('/security-status/re-encrypt', isAdmin, rbac.requirePermission('system_diagnostics_manage'), requireRecentAdmin2FA, async (req, res) => {
+  try {
+    const out = await require('../services/keyRotation').reencrypt();
+    await logAuditEvent({
+      req, actorType: 'admin', actorId: req.session.user.id, actorUsername: req.session.user.username,
+      action: 'STORED_SECRETS_REENCRYPTED', category: 'security', status: out.ok ? 'success' : 'failure', riskLevel: 'high', details: { moved: out.moved }
+    });
+    req.flash(out.ok ? 'success' : 'error', req.t(out.ok ? 'asec_reenc_done' : 'asec_reenc_nokey').replace('{n}', out.moved));
+  } catch (err) {
+    console.error('re-encrypt error:', err && err.message);
+    req.flash('error', req.t('common_server_error_short'));
+  }
+  res.redirect('/admin/security-status');
 });
 
 // ==================== Step 3: Integrations Status (শুধু অ্যাডমিন) ====================

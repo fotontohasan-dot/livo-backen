@@ -67,6 +67,8 @@ const supportReportLimiter = createLimiter('support_report', {
 });
 
 // ফর্ম multipart/urlencoded/JSON যেভাবেই আসুক পড়া হয়; সাথে ফাইল থাকলে পরিষ্কার বার্তা, কিছু জমা হয় না।
+const CHAT_COLS = 'id, sender_id, receiver_id, message, is_admin, is_read, is_bot, file_url, file_type, created_at';
+
 const parseTextForm = multer().none();
 function receiveTextForm(req, res, next) {
   parseTextForm(req, res, (err) => {
@@ -134,7 +136,7 @@ router.get('/history', isAuth, requireFeature('live_chat'), async (req, res) => 
     // আকার (প্লেইন অ্যারে) ও ক্রম অপরিবর্তিত, তাই ফ্রন্টএন্ড কনট্র্যাক্ট ভাঙে না।
     const result = await pool.query(
       `SELECT * FROM (
-         SELECT * FROM chat_messages
+         SELECT ${CHAT_COLS} FROM chat_messages
           WHERE sender_id = $1 OR receiver_id = $1
           ORDER BY created_at DESC
           LIMIT $2
@@ -378,7 +380,7 @@ router.get('/admin/history/:userId', isAdmin, requireSupportView, async (req, re
     }
     const result = await pool.query(
       `SELECT * FROM (
-         SELECT * FROM chat_messages
+         SELECT ${CHAT_COLS} FROM chat_messages
           WHERE sender_id = $1 OR receiver_id = $1
           ORDER BY created_at DESC
           LIMIT $2

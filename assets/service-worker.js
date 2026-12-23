@@ -15,7 +15,6 @@ const OFFLINE_URL = '/offline.html';
 const OFFLINE_CSS = '/css/offline.css';
 
 const PRECACHE_ASSETS = [
-  '/',
   '/css/style.css',
   '/manifest.json',
   '/icon-192.png',
@@ -112,7 +111,7 @@ self.addEventListener('fetch', (event) => {
     '/admin', '/api', '/socket.io',
     '/profile', '/wallet', '/payment', '/payments', '/kyc',
     '/history', '/transactions', '/withdraw', '/deposit',
-    '/games', '/bets', '/notifications', '/chat',
+    '/games', '/bets', '/notifications', '/chat', '/ag', '/extra', '/coins', '/tickets', '/csrf-token',
     '/login', '/register', '/reset-password', '/verify-email', '/logout'
   ];
   if (PRIVATE_PREFIXES.some((prefix) => url.pathname === prefix || url.pathname.startsWith(prefix + '/'))) {

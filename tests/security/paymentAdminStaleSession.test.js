@@ -6,7 +6,7 @@
 // request must be denied by the DB-backed gate, never by the session role.
 process.env.FIREWALL_URL_SCAN = 'false';
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
-const { admin2faCode, enableAdmin2FA } = require('../helpers/admin2fa');
+const { admin2faCode, enableAdmin2FA, confirmAdmin2FA } = require('../helpers/admin2fa');
 const { pool } = require('../../db');
 const rbac = require('../../services/rbac');
 const { getActiveSessionStore, findStoredSidsForUser } = require('../../services/sessionStore');
@@ -65,7 +65,7 @@ async function storedSessionRole(userId) {
 // Admin whose STORED session genuinely says role='admin'.
 async function staleAdminAgent({ roleKey = undefined } = {}) {
   const u = await registerAgent();
-  await pool.query("UPDATE users SET role='admin' WHERE id=$1", [u.userId]);
+  await pool.query("UPDATE users SET role='admin', role_key = 'super_admin' WHERE id=$1", [u.userId]);
   if (roleKey !== undefined) await rbac.assignUserRole(u.userId, roleKey);
   const warm = await u.agent.get('/payment/admin/payments');
   expect(warm.status).toBe(200);
@@ -119,17 +119,22 @@ describe('payment admin stale sessions — all 14 routes', () => {
     }
   }, 240000);
 
-  test('legacy admin (role=admin, role_key NULL) keeps correct access', async () => {
-    const u = await staleAdminAgent(); // role_key stays NULL
+  test('role_key NULL gives no access; the assigned super_admin role keeps full access', async () => {
+    const none = await staleAdminAgent();
+    await rbac.assignUserRole(none.userId, null);
+    for (const path of ['/payment/admin/payments', '/payment/admin/deposits']) {
+      expect((await none.agent.get(path)).status).toBe(403);
+    }
+    const u = await staleAdminAgent();
     const row = (await pool.query('SELECT role, role_key FROM users WHERE id=$1', [u.userId])).rows[0];
-    expect(row.role).toBe('admin');
-    expect(row.role_key).toBeNull();
+    expect(row).toEqual({ role: 'admin', role_key: 'super_admin' });
+    await confirmAdmin2FA(u.agent, u.userId);
     for (const path of ['/payment/admin/payments', '/payment/admin/deposits', '/payment/admin/summary',
       '/payment/admin/payment-methods', '/payment/admin/withdrawal-window']) {
       const res = await u.agent.get(path);
       expect({ path, status: res.status }).toEqual({ path, status: 200 });
     }
-    // Money action still works for the legacy admin.
+    // Money action works for that admin.
     const target = await registerAgent();
     const dep = await pool.query(
       `INSERT INTO payment_requests (user_id, type, method, amount, account_number, status)

@@ -277,7 +277,7 @@ describe('A2 — লগইন লক-আউট অপব্যবহার ঠ�
   // ---------- অ্যাডমিন লগইন ----------
   test('অ্যাডমিন লগইন: সফল চেষ্টা বাজেট খায় না; ব্যর্থ সীমা ৮ অপরিবর্তিত; কী অ্যাকাউন্ট+IP', async () => {
     const admin = await registerUser();
-    await pool.query('UPDATE users SET role = $1 WHERE username = $2', ['admin', admin.username]);
+    await pool.query("UPDATE users SET role = $1, role_key = 'super_admin' WHERE username = $2", ['admin', admin.username]);
     const ip = fakeIp();
 
     const adminPost = async (username, password, ipAddr = ip) => {

@@ -31,7 +31,7 @@ async function makeAdminAgent() {
     .send({ username, phone: uniquePhone(), password: 'SecurePass123',
             confirmPassword: 'SecurePass123', _csrf: token });
   const row = (await pool.query(
-    "UPDATE users SET role='admin' WHERE username=$1 RETURNING id", [username])).rows[0];
+    "UPDATE users SET role='admin', role_key = 'super_admin' WHERE username=$1 RETURNING id", [username])).rows[0];
   createdUserIds.push(row.id);
   return { agent, username, userId: row.id };
 }

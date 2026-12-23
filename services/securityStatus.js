@@ -49,7 +49,7 @@ function callbackRows() {
 async function build(req) {
   const withdrawPolicy = require('./withdrawPolicy');
   const settings = require('./settings');
-  const [kycRequired, holdHours, commission, blocksProxy, admins, backup] = await Promise.all([
+  const [kycRequired, holdHours, commission, blocksProxy, admins, backup, stored] = await Promise.all([
     withdrawPolicy.isKycRequired(),
     withdrawPolicy.getHoldHours(),
     settings.getSetting(require('./paymentFees').ENFORCE_KEY),
@@ -58,7 +58,8 @@ async function build(req) {
                        COUNT(*) FILTER (WHERE role_key IS NULL)::int AS legacy,
                        COUNT(*) FILTER (WHERE totp_enabled IS NOT TRUE OR totp_secret IS NULL)::int AS without_2fa
                   FROM users WHERE (role = 'admin' OR role_key IS NOT NULL) AND deleted_at IS NULL AND is_banned IS NOT TRUE`),
-    pool.query(`SELECT created_at, encrypted FROM backup_history WHERE type = 'database' AND status = 'completed' ORDER BY created_at DESC LIMIT 1`)
+    pool.query(`SELECT created_at, encrypted FROM backup_history WHERE type = 'database' AND status = 'completed' ORDER BY created_at DESC LIMIT 1`),
+    require('./keyRotation').status()
   ]);
   const chain = String(req.headers['x-forwarded-for'] || '').split(',').filter((s) => s.trim()).length;
   const last = backup.rows[0];
@@ -68,6 +69,7 @@ async function build(req) {
     sessionSecretOk: validateSessionSecret(process.env.SESSION_SECRET).valid,
     env: envRows(),
     keys: keyRows(),
+    stored,
     callbacks: callbackRows(),
     freshnessOn: maxAgeSeconds() > 0,
     mediaStore: false, // ফাইল আপলোড/মিডিয়া স্টোর অ্যাপে নেই

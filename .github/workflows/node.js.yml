@@ -2,7 +2,7 @@ name: Node.js CI
 
 on:
   push:
-    branches: [ "main", "staging", "security-fix" ]
+    branches: [ "main", "staging", "security-fix", "security-fix-2" ]
   pull_request:
     branches: [ "main", "staging", "security-fix" ]
 

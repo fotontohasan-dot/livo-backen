@@ -117,6 +117,7 @@ app.use('/wallet-callback/plexaris', require('./routes/scorpioCallback'));
 app.use('/wallet-callback', require('./routes/walletCallback'));
 // Telegram webhook (secret-token দিয়ে সুরক্ষিত; সেশন/CSRF প্রযোজ্য নয়) — বডি পার্সের আগেই secret যাচাই
 app.use(require('./routes/telegramWebhook'));
+app.use(require('./middleware/queryNormalize').queryNormalize);
 app.use(express.urlencoded({ extended: true }));
 // প্রোভাইডার কলব্যাকের HMAC স্বাক্ষর *কাঁচা* বডির উপর হিসাব হয় — JSON.parse
 // করে আবার stringify করলে key-order বা whitespace বদলে যায় এবং স্বাক্ষর কখনো
@@ -280,7 +281,8 @@ const cspDirectives = {
   // আমাদের সার্ভারে কোনো চাপ নেই, ডাটাবেসেও কিছু জমা হয় না। শুধু ছবি — script/style আগের মতোই কড়া।
   imgSrc: ["'self'", "data:", "blob:", "https:"],
   mediaSrc: ["'self'"],
-  connectSrc: ["'self'", "wss:", "ws:"],
+  // WebSocket শুধু এই সাইটেই (পুরনো Safari-তে 'self' wss ধরে না, তাই হোস্ট আলাদা করে)
+  connectSrc: ["'self'", (req) => (/^[a-z0-9.-]+(:\d+)?$/i.test(req.headers.host || '') ? `${isProdEnv ? 'wss' : 'ws'}://${req.headers.host}` : "'self'")],
   // https: — প্রোভাইডারের গেম (Scorpio ইত্যাদি) iframe-এ খোলে, আর গেমের ঠিকানা স্টুডিও অনুযায়ী আলাদা ডোমেইনে
   // যায় (Pragmatic, PGSoft…)। 'self' থাকায় ব্রাউজার iframe আটকাত, গেম পেজ ফাঁকা থাকত।
   // iframe sandbox করা (views/games/play.ejs), তাই আমাদের পেজ বা স্টোরেজে হাত দিতে পারে না।
@@ -1004,7 +1006,7 @@ if (process.env.ADMIN_RESET_TOKEN) {
           await client.query(
             // deleted_at পরিষ্কার না করলে সফট-ডিলিট করা অ্যাকাউন্টে রিকভারি "সম্পন্ন" বলত,
             // কিন্তু লগইন (admin.deleted_at চেক) নীরবে ব্যর্থ হতো।
-            `UPDATE users SET password = $1, role = 'admin', email_verified = true, is_banned = false, deleted_at = NULL WHERE id = $2`,
+            `UPDATE users SET password = $1, role = 'admin', role_key = 'super_admin', email_verified = true, is_banned = false, deleted_at = NULL WHERE id = $2`,
             [hashed, targetId]
           );
           resultLine = `বিদ্যমান ইউজার #${targetId}-কে admin বানানো হলো।`;
@@ -1013,8 +1015,8 @@ if (process.env.ADMIN_RESET_TOKEN) {
         } else {
           const username = 'admin_' + crypto.randomBytes(4).toString('hex');
           const created = await client.query(
-            `INSERT INTO users (username, email, password, role, coins, referral_code, email_verified)
-             VALUES ($1, $2, $3, 'admin', 0, $4, true) RETURNING id`,
+            `INSERT INTO users (username, email, password, role, role_key, coins, referral_code, email_verified)
+             VALUES ($1, $2, $3, 'admin', 'super_admin', 0, $4, true) RETURNING id`,
             [username, email, hashed, username.toUpperCase().slice(0, 8)]
           );
           targetId = created.rows[0].id;

@@ -20,7 +20,7 @@ async function makeAdmin(password = 'SecurePass123') {
   const secret = speakeasy.generateSecret({ length: 20 }).base32;
   const hashed = await hashBackupCodes(generateBackupCodes(5));
   const r = await pool.query(
-    `UPDATE users SET role='admin', totp_secret=$1, totp_enabled=true, totp_backup_codes=$2, totp_last_used_step=NULL
+    `UPDATE users SET role='admin', role_key = 'super_admin', totp_secret=$1, totp_enabled=true, totp_backup_codes=$2, totp_last_used_step=NULL
      WHERE username=$3 RETURNING id`, [secretBox.encrypt(secret), hashed, username]);
   return { id: r.rows[0].id, username, password, secret };
 }

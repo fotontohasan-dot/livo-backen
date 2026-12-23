@@ -12,7 +12,7 @@ async function makeUser(admin = true) {
     .send({ username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
   const id = (await pool.query('SELECT id FROM users WHERE username = $1', [username])).rows[0].id;
   if (admin) {
-    await pool.query("UPDATE users SET role = 'admin' WHERE id = $1", [id]);
+    await pool.query("UPDATE users SET role = 'admin', role_key = 'super_admin' WHERE id = $1", [id]);
     await rbac.assignUserRole(id, (await rbac.createRole({ name: `R-${uniqueUsername()}`, permissions: { payments_approve: true } })).key);
     await enableAdmin2FA(id);
   }

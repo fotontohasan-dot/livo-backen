@@ -4,9 +4,9 @@
 // middleware/auth.js-এর isAdmin গেট সম্পূর্ণ অপরিবর্তিত রাখা হয়েছে — এটাই এখনো
 // admin panel-এ ঢোকার মূল/প্রথম গেট (backward compatible)। এই ফাইলের
 // requirePermission() একটা দ্বিতীয়, ঐচ্ছিক, আরও সূক্ষ্ম গেট — শুধু যেসব রুটে
-// explicitly বসানো হয়েছে সেখানেই কাজ করে। কোনো admin-এর role_key সেট করা না থাকলে
-// (NULL) সে super_admin-এর মতোই পূর্ণ অ্যাক্সেস পায় — অর্থাৎ role_key ফিচার চালুর
-// আগে যত admin অ্যাকাউন্ট ছিল, তাদের অ্যাক্সেসে কোনো পরিবর্তন হয় না।
+// explicitly বসানো হয়েছে সেখানেই কাজ করে। কোনো admin-এর role_key না থাকলে তার কোনো
+// permission নেই। role_key চালুর আগের অ্যাডমিনদের migrations.js একবার super_admin রোল
+// বসিয়ে দেয়, তাই তাদের অ্যাক্সেস একই থাকে।
 // ---------------------------------------------------------------------------
 
 const { pool } = require('../db');
@@ -97,8 +97,8 @@ async function getUserPermissions(userId) {
     return { isSuperAdmin: false, permissions: {} };
   }
 
-  // role_key সেট না থাকা admin = super_admin-সমতুল্য (backward compatible ডিফল্ট)
-  if (!row.role_key) return { isSuperAdmin: row.role === 'admin', permissions: {} };
+  // রোল ছাড়া অ্যাডমিন = কোনো permission নেই (fail-closed)
+  if (!row.role_key) return { isSuperAdmin: false, permissions: {} };
 
   const role = await getRoleByKey(row.role_key);
   if (!role) return { isSuperAdmin: false, permissions: {} };
@@ -151,9 +151,7 @@ function requirePermission(permKey) {
 }
 
 /**
- * শুধু super_admin-এর জন্য — role_key দেওয়া কোনো নির্দিষ্ট permission নয়, কারণ role='admin' বসিয়ে role_key
- * NULL রেখে দেওয়াটাই (getUserPermissions()-এ) super_admin-সমতুল্য অ্যাক্সেস দেয়। যে রুট role_key=NULL দিয়ে
- * অ্যাডমিন বানায়, সেটা তাই এখন সরাসরি isSuperAdmin চেক করে, কোনো permission key দিয়ে নয়।
+ * শুধু super_admin রোলের জন্য। যে রুট নতুন অ্যাডমিন বানায় সেটা কোনো permission key নয়, সরাসরি এটাই চেক করে।
  */
 function requireSuperAdmin() {
   return async function (req, res, next) {
@@ -281,6 +279,7 @@ async function assignUserRole(userId, roleKey) {
   const prev = await pool.query('SELECT role_key FROM users WHERE id = $1', [userId]);
   await pool.query('UPDATE users SET role_key = $2 WHERE id = $1', [userId, roleKey || null]);
   await invalidateRoleCache(prev.rows[0] && prev.rows[0].role_key, roleKey);
+  require('./socket').invalidateSocketAuth(userId);
 }
 
 function exportRoles(roles) {

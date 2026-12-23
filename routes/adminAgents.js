@@ -10,6 +10,7 @@
 // ---------------------------------------------------------------------------
 
 const express = require('express');
+const { requireRecentAdmin2FA } = require('../middleware/requireRecentAdmin2FA');
 const rateLimit = require('express-rate-limit');
 const { isAdmin } = require('../middleware/auth');
 const rbac = require('../services/rbac');
@@ -99,7 +100,7 @@ router.get('/', rbac.requirePermission('agents_manage'), async (req, res) => {
   }
 });
 
-router.post('/create', rbac.requirePermission('agents_manage'), async (req, res) => {
+router.post('/create', rbac.requirePermission('agents_manage'), requireRecentAdmin2FA, async (req, res) => {
   const { username, password, confirmPassword } = req.body || {};
   if (String(password || '') !== String(confirmPassword || '')) {
     req.flash('error', req.t('agent_err_password_mismatch'));
@@ -144,10 +145,9 @@ router.get('/:id', rbac.requirePermission('agents_manage'), requireIntParam('id'
   }
 });
 
-router.post('/:id/credit', rbac.requirePermission('agents_manage'), adminFinancialLimiter, requireIntParam('id', '/admin/agents'),
+router.post('/:id/credit', rbac.requirePermission('agents_manage'), requireRecentAdmin2FA, adminFinancialLimiter, requireIntParam('id', '/admin/agents'),
   requireAmount('amount', { max: 10_000_000 }), async (req, res) => {
-    // মালিকের সিদ্ধান্ত: দেওয়ার সময় শুধু পরিমাণ — 2FA/নোট লাগে না। অডিট লগ, Telegram অ্যালার্ট আর রেট-লিমিট থাকছে।
-    // কেটে নেওয়ায় (debit) 2FA আগের মতোই।
+    // ফর্মে শুধু পরিমাণ লাগে; সাম্প্রতিক 2FA যাচাই (৫ মিনিট) middleware-এ। অডিট লগ, Telegram অ্যালার্ট আর রেট-লিমিট থাকছে।
     const amount = req.body.amount;
     const note = String(req.body.note || '').trim().slice(0, 200);
     try {
@@ -161,9 +161,9 @@ router.post('/:id/credit', rbac.requirePermission('agents_manage'), adminFinanci
     res.redirect(balancePath(req));
   });
 
-router.post('/:id/debit', rbac.requirePermission('agents_manage'), adminFinancialLimiter, requireIntParam('id', '/admin/agents'),
+router.post('/:id/debit', rbac.requirePermission('agents_manage'), requireRecentAdmin2FA, adminFinancialLimiter, requireIntParam('id', '/admin/agents'),
   requireAmount('amount', { max: 10_000_000 }), async (req, res) => {
-    // মালিকের সিদ্ধান্ত: তালিকার সারিতে দেওয়ার মতো নেওয়াও শুধু পরিমাণ দিয়ে (2FA নেই); অডিট লগ, Telegram, রেট-লিমিট থাকছে।
+    // দেওয়ার মতোই: শুধু পরিমাণ, সাম্প্রতিক 2FA যাচাই middleware-এ; অডিট লগ, Telegram, রেট-লিমিট থাকছে।
     const amount = req.body.amount;
     const note = String(req.body.note || '').trim().slice(0, 200);
     try {
@@ -189,7 +189,7 @@ router.post('/:id/block', rbac.requirePermission('agents_manage'), requireIntPar
   res.redirect(settingsPath(req));
 });
 
-router.post('/:id/delete', rbac.requirePermission('agents_manage'), requireIntParam('id', '/admin/agents'), async (req, res) => {
+router.post('/:id/delete', rbac.requirePermission('agents_manage'), requireRecentAdmin2FA, requireIntParam('id', '/admin/agents'), async (req, res) => {
   try {
     await agents.deleteAgent(req.params.id);
     await logAdminAction(req, 'AGENT_DELETE', `এজেন্ট #${req.params.id} ডিলিট করা হয়েছে`);
@@ -201,7 +201,7 @@ router.post('/:id/delete', rbac.requirePermission('agents_manage'), requireIntPa
   res.redirect('/admin/agents');
 });
 
-router.post('/:id/password', rbac.requirePermission('agents_manage'), requireIntParam('id', '/admin/agents'), async (req, res) => {
+router.post('/:id/password', rbac.requirePermission('agents_manage'), requireRecentAdmin2FA, requireIntParam('id', '/admin/agents'), async (req, res) => {
   const { password, confirmPassword } = req.body || {};
   if (String(password || '') !== String(confirmPassword || '')) {
     req.flash('error', req.t('agent_err_password_mismatch'));
@@ -211,6 +211,18 @@ router.post('/:id/password', rbac.requirePermission('agents_manage'), requireInt
     await agents.setPassword(req.params.id, password);
     await logAdminAction(req, 'AGENT_PASSWORD', `এজেন্ট #${req.params.id}-এর পাসওয়ার্ড বদলানো হয়েছে`);
     req.flash('success', req.t('agent_password_done'));
+  } catch (err) {
+    flashAgentError(req, err);
+  }
+  return res.redirect(settingsPath(req));
+});
+
+router.post('/:id/2fa/reset', rbac.requirePermission('agents_manage'), requireRecentAdmin2FA, requireIntParam('id', '/admin/agents'), async (req, res) => {
+  try {
+    await agents.reset2FA(req.params.id);
+    await logAdminAction(req, 'AGENT_2FA_RESET', `এজেন্ট #${req.params.id}-এর 2FA রিসেট করা হয়েছে`);
+    alertSecurityEvent(req, { icon: '🔐', title: 'এজেন্টের 2FA রিসেট হয়েছে', fields: [['এজেন্ট', `#${req.params.id}`]] });
+    req.flash('success', req.t('agent_2fa_reset_done'));
   } catch (err) {
     flashAgentError(req, err);
   }

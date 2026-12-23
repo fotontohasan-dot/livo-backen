@@ -1,0 +1,60 @@
+// ব্যালেন্স বনাম লেজার, বারবার ভুল লগইন, বড় উইথড্র: কখন জানায়, কখন জানায় না।
+jest.mock('../../services/telegramNotifications', () => ({
+  ...jest.requireActual('../../services/telegramNotifications'), notifySecurityEvent: jest.fn().mockResolvedValue({ sent: true })
+}));
+const { pool } = require('../../db');
+const { uniqueUsername, uniquePhone } = require('../helpers/app');
+const { notifySecurityEvent } = require('../../services/telegramNotifications');
+const watch = require('../../services/moneyWatch');
+
+const makeUser = async () => (await pool.query(`INSERT INTO users (username, phone, password, coins) VALUES ($1,$2,'x',0) RETURNING id`, [uniqueUsername('mw'), uniquePhone()])).rows[0].id;
+const move = (id, amount, ledger = amount) => pool.query('UPDATE users SET coins = coins + $2 WHERE id = $1', [id, amount])
+  .then(() => ledger && pool.query(`INSERT INTO coin_transactions (user_id, amount, type) VALUES ($1,$2,'test')`, [id, ledger]));
+
+beforeEach(() => notifySecurityEvent.mockClear());
+afterAll(() => pool.query('DELETE FROM balance_checks'));
+
+test('ভিত্তির পর লেজারসহ বদলে চুপ; লেজারের বাইরের বদল একবারই জানায়, ব্যালেন্স বদলায় না', async () => {
+  await pool.query('DELETE FROM balance_checks');
+  const [a, b] = [await makeUser(), await makeUser()];
+  await move(a, 300, 0); // আগের অমিল ভিত্তিতে থাকে
+  expect(await watch.checkBalances()).toEqual({ baseline: true, mismatches: 0 });
+  await move(a, 50); await move(b, 500); await move(b, -120.5);
+  expect(await watch.checkBalances()).toEqual({ baseline: false, mismatches: 0 });
+  expect(notifySecurityEvent).not.toHaveBeenCalled();
+
+  await move(b, 1000, 0);
+  expect(await watch.checkBalances()).toEqual({ baseline: false, mismatches: 1 });
+  expect(notifySecurityEvent).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(notifySecurityEvent.mock.calls[0][0].fields)).toContain(`"ইউজার #${b}","+1000 টাকা"`);
+  expect((await pool.query(`SELECT 1 FROM audit_logs WHERE action = 'BALANCE_LEDGER_MISMATCH' AND details::text LIKE $1`, [`%${b}%`])).rowCount).toBe(1);
+  expect((await watch.checkBalances()).mismatches).toBe(0);
+  expect(await watch.checkBalancesDaily()).toBeNull(); // দিনে একবার
+  await pool.query(`UPDATE balance_checks SET checked_at = NOW() - INTERVAL '25 hours' WHERE user_id = 0`);
+  expect(await watch.checkBalancesDaily()).toEqual({ baseline: false, mismatches: 0 });
+  expect(Number((await pool.query('SELECT coins FROM users WHERE id = $1', [b])).rows[0].coins)).toBe(1379.5);
+});
+
+test('ভুল লগইন: সীমার নিচে চুপ, এক অ্যাকাউন্টে ১০ বা অ্যাডমিনে ৫ হলে জানায়', async () => {
+  await pool.query('DELETE FROM failed_login_attempts');
+  await pool.query(`UPDATE audit_logs SET created_at = NOW() - INTERVAL '1 day' WHERE action LIKE 'ADMIN_%FAILED'`);
+  const u = await makeUser();
+  const fail = (n) => pool.query(`INSERT INTO failed_login_attempts (identifier, user_id, ip) SELECT 'x', $1, '192.0.2.1' FROM generate_series(1, $2)`, [u, n]);
+  await fail(9);
+  expect((await watch.checkLogins()).alert).toBe(false);
+  await fail(1);
+  expect(await watch.checkLogins()).toMatchObject({ accounts: 1, alert: true });
+  await pool.query('DELETE FROM failed_login_attempts');
+  await pool.query(`INSERT INTO audit_logs (action, category, status) SELECT 'ADMIN_2FA_FAILED', 'auth', 'failure' FROM generate_series(1, 5)`);
+  expect(await watch.checkLogins()).toMatchObject({ admin: 5, alert: true });
+  expect(notifySecurityEvent).toHaveBeenCalledTimes(2);
+});
+
+test('বড় উইথড্রর সীমা', () => {
+  expect(watch.alertLargeWithdraw({ requestId: 1, userId: 2, amount: 19999 })).toBe(false);
+  expect(watch.alertLargeWithdraw({ requestId: 1, userId: 2, amount: 20000 })).toBe(true);
+  process.env.LARGE_WITHDRAW_ALERT = '500';
+  expect(watch.alertLargeWithdraw({ requestId: 1, userId: 2, amount: 600 })).toBe(true);
+  delete process.env.LARGE_WITHDRAW_ALERT;
+  expect(notifySecurityEvent).toHaveBeenCalledTimes(2);
+});

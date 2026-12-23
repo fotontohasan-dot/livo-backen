@@ -11,7 +11,7 @@ async function makeAdminAgentWithToken() {
     .set('User-Agent', REALISTIC_UA)
     .type('form')
     .send({ username, phone, password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-  await pool.query('UPDATE users SET role = $1 WHERE username = $2', ['admin', username]);
+  await pool.query("UPDATE users SET role = $1, role_key = 'super_admin' WHERE username = $2", ['admin', username]);
   return { agent, token, username };
 }
 

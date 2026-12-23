@@ -41,7 +41,7 @@ async function register(prefix = 'su') {
 
 async function makeAdmin() {
   const a = await register('suadm');
-  await pool.query("UPDATE users SET role = 'admin' WHERE id = $1", [a.id]);
+  await pool.query("UPDATE users SET role = 'admin', role_key = 'super_admin' WHERE id = $1", [a.id]);
   await enableAdmin2FA(a.id);
   return a;
 }
@@ -151,7 +151,7 @@ describe('লগইন ও 2FA নীতি', () => {
     const a = await register('sulog');
     const secret = speakeasy.generateSecret({ length: 20 }).base32;
     const secretBox = require('../../utils/secretBox');
-    await pool.query("UPDATE users SET role = 'admin', totp_enabled = true, totp_secret = $1 WHERE id = $2",
+    await pool.query("UPDATE users SET role = 'admin', role_key = 'super_admin', totp_enabled = true, totp_secret = $1 WHERE id = $2",
       [secretBox.encrypt(secret), a.id]);
     const { agent, token } = await getCsrfAgent('/admin/login');
     await agent.post('/admin/login').type('form').send({ _csrf: token, username: a.username, password: 'SecurePass123' });

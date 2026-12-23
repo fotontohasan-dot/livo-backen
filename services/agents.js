@@ -17,6 +17,8 @@
 const { randomString } = require('../utils/secureRandom');
 const bcrypt = require('bcryptjs');
 const { pool } = require('../db');
+const secretBox = require('../utils/secretBox');
+const { verifyTotpTokenWithStep } = require('./twofactor');
 const { validatePassword, ADMIN_MIN_LENGTH, BCRYPT_COST } = require('../utils/passwordPolicy');
 
 // মূল সাইটের রেজিস্ট্রেশনের একই ইউজারনেম নিয়ম (routes/auth.js)
@@ -139,8 +141,49 @@ async function authenticate(code, rawUsername, password) {
   const ok = await bcrypt.compare(String(password || ''), row ? row.password_hash : DUMMY_HASH);
   if (!row || !ok) throw new AgentError('agent_err_bad_login');
   if (row.is_blocked) throw new AgentError('agent_err_blocked');
-  await pool.query('UPDATE agents SET last_login_at = NOW() WHERE id = $1', [row.id]);
   return { id: row.id, username: row.username, link_code: row.link_code, session_version: row.session_version };
+}
+
+// ==================== এজেন্টের 2FA ====================
+// লগইনে পাসওয়ার্ডের পরে অথেন্টিকেটর কোড বাধ্যতামূলক। ফোন হারালে অ্যাডমিন রিসেট করে, পরের লগইনে নতুন করে সেট হয়।
+
+async function get2FAState(id) {
+  const r = await pool.query('SELECT totp_enabled FROM agents WHERE id = $1 AND deleted_at IS NULL AND is_blocked = false', [id]);
+  return r.rows[0] || null;
+}
+
+/** প্রথমবার চালু — আগে থেকে চালু থাকলে বদলায় না। ভুল কোড = false */
+async function enable2FA(id, secret, code) {
+  const verdict = verifyTotpTokenWithStep(secret, String(code || '').trim());
+  if (!verdict.valid) return false;
+  const r = await pool.query(
+    `UPDATE agents SET totp_secret = $2, totp_enabled = true, totp_last_used_step = $3
+      WHERE id = $1 AND totp_enabled = false AND deleted_at IS NULL AND is_blocked = false`,
+    [id, secretBox.encrypt(secret), verdict.step]);
+  return r.rowCount === 1;
+}
+
+/** লগইনের কোড; প্রতিটি time-step একবারই চলে। */
+async function verify2FA(id, code) {
+  const r = await pool.query(
+    'SELECT totp_secret FROM agents WHERE id = $1 AND totp_enabled = true AND deleted_at IS NULL AND is_blocked = false', [id]);
+  const secret = r.rows[0] && secretBox.decrypt(r.rows[0].totp_secret);
+  if (!secret) return false;
+  const verdict = verifyTotpTokenWithStep(secret, String(code || '').trim());
+  if (!verdict.valid) return false;
+  const claim = await pool.query(
+    'UPDATE agents SET totp_last_used_step = $2 WHERE id = $1 AND (totp_last_used_step IS NULL OR totp_last_used_step < $2)',
+    [id, verdict.step]);
+  return claim.rowCount === 1;
+}
+
+const markLogin = (id) => pool.query('UPDATE agents SET last_login_at = NOW() WHERE id = $1', [id]);
+
+async function reset2FA(id) {
+  const r = await pool.query(
+    `UPDATE agents SET totp_secret = NULL, totp_enabled = false, totp_last_used_step = NULL, session_version = session_version + 1
+      WHERE id = $1 AND deleted_at IS NULL`, [id]);
+  if (!r.rowCount) throw new AgentError('agent_err_not_found');
 }
 
 async function setBlocked(id, blocked) {
@@ -490,6 +533,7 @@ async function authenticateAgentUser(userCode, rawUsername, password) {
 }
 
 module.exports = {
+  get2FAState, enable2FA, verify2FA, reset2FA, markLogin,
   AgentError,
   getAdminLedger,
   deleteAgent,

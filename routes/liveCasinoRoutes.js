@@ -23,6 +23,7 @@
 // ---------------------------------------------------------------------------
 
 const express = require('express');
+const { requireRecentAdmin2FA } = require('../middleware/requireRecentAdmin2FA');
 const { pool } = require('../db');
 const { isAuth, isAdminOrNotFound } = require('../middleware/auth');
 const { createLimiter, ipKeyGenerator } = require('../middleware/rateLimitFactory');
@@ -74,7 +75,7 @@ const wrap = (fn) => async (req, res) => {
   try { await fn(req, res); } catch (err) {
     if (err && err.transfer) {
       // money call rejected by provider — tell the client the transfer outcome too
-      return res.status(err.httpStatus || 400).json({ success: false, code: err.code, error: err.userMessage || err.message, transfer: err.transfer });
+      return res.status(err.httpStatus || 400).json({ success: false, code: err.code, error: err.userMessage || req.t('common_something_went_wrong'), transfer: err.transfer });
     }
     // প্রোভাইডার/নেটওয়ার্ক/কনফিগ/সার্ভার সমস্যা → Telegram (services/gameAlerts.js)।
     // ইউজারের নিজের ভুল (expose) আর অ্যাকাউন্ট/ব্যালেন্স/প্যারামিটার/রেট-লিমিট নয়।
@@ -242,13 +243,13 @@ admin.get('/transfers', wrap(async (req, res) => {
   res.json({ success: true, transfers: r.rows.map(wallet.adminTransfer) });
 }));
 
-admin.post('/transfers/:id/recheck', requireConfigured, wrap(async (req, res) => {
+admin.post('/transfers/:id/recheck', requireRecentAdmin2FA, requireConfigured, wrap(async (req, res) => {
   const t = await wallet.resolveTransfer(Number(req.params.id), { by: `admin:${adminId(req)}` });
   if (!t) throw userError('Transfer not found.', 404, 'NOT_FOUND');
   res.json({ success: true, transfer: wallet.adminTransfer(t) });
 }));
 
-admin.post('/transfers/:id/resolve', wrap(async (req, res) => {
+admin.post('/transfers/:id/resolve', requireRecentAdmin2FA, wrap(async (req, res) => {
   const outcome = String((req.body && req.body.outcome) || '');
   const t = await wallet.adminResolve(Number(req.params.id), outcome, adminId(req));
   try {
@@ -379,7 +380,7 @@ admin.get('/bad-debts', wrap(async (req, res) => {
   res.json({ success: true, badDebts: r.rows });
 }));
 
-admin.post('/bad-debts/:id/resolve', wrap(async (req, res) => {
+admin.post('/bad-debts/:id/resolve', requireRecentAdmin2FA, wrap(async (req, res) => {
   const status = String((req.body && req.body.status) || '');
   if (!['recovered', 'written_off'].includes(status)) throw userError('status must be recovered or written_off.', 400, 'BAD_STATUS');
   const note = req.body && req.body.note ? String(req.body.note).slice(0, 500) : null;

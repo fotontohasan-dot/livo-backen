@@ -7,7 +7,9 @@ router.use(require('../middleware/dateRangeNormalize').dateRangeNormalize);
 const { isAdmin } = require('../middleware/auth');
 const { redirectBack } = require('../utils/redirectBack');
 const { regenerateSession, saveSession } = require('../utils/sessionRegenerate');
-const { requireAdmin2FA } = require('../middleware/requireAdmin2FA');
+const { requireAdmin2FA, admin2FAStepUpLimiter } = require('../middleware/requireAdmin2FA');
+const { requireRecentAdmin2FA, markRecent2FA } = require('../middleware/requireRecentAdmin2FA');
+const { verifyAdminSecondFactor } = require('../services/adminSecondFactor');
 const { alertSecurityEvent } = require('../services/telegramNotifications');
 // সবচেয়ে বিপজ্জনক অ্যাডমিন কাজগুলো (অ্যাডমিন বানানো/সরানো, ম্যানুয়াল টাকা/ফ্রি বেট)
 // লগইনের 2FA-র বাইরেও প্রতিবার নতুন অথেন্টিকেটর কোড চায় — চুরি যাওয়া সেশন বা
@@ -480,6 +482,7 @@ router.post('/login/2fa', strict2FALimiter, async (req, res) => {
     req.session.pending2FA = null;
     req.session.twoFAAttempts = 0;
     applyAdminSessionPolicy(req);
+    await markRecent2FA(req, admin.id);
     // পরের বার সেশন শেষ হলে পাসওয়ার্ড ছাড়া শুধু ২FA কোডেই ঢোকার জন্য (ব্যর্থ হলেও লগইন আটকায় না)
     await persistentSession.issueAdminRemember(req, res, admin);
     logAdminAction(admin.id, admin.username, 'LOGIN_2FA', '2FA দিয়ে লগইন সম্পন্ন', req.ip);
@@ -593,6 +596,7 @@ router.post('/2fa/mandatory-setup/verify', strict2FALimiter, async (req, res) =>
     req.session.pendingEnrollment = null;
     req.session.pendingEnrollmentSecret = null;
     applyAdminSessionPolicy(req);
+    await markRecent2FA(req, pending.id);
     await logAdminAction(pending.id, pending.username, '2FA_ENABLED', 'বাধ্যতামূলক 2FA এনরোলমেন্ট সম্পন্ন (লগইনের সময়)', req.ip);
     logAdminAction(pending.id, pending.username, 'LOGIN', '2FA এনরোলমেন্টসহ লগইন সম্পন্ন', req.ip);
     alertSecurityEvent(req, {
@@ -617,6 +621,7 @@ router.post('/2fa/mandatory-setup/verify', strict2FALimiter, async (req, res) =>
 // যেখান থেকে auto-submit POST form logout সম্পন্ন করে (zero-regression)।
 const doAdminLogout = async (req, res) => {
   await persistentSession.revokeAdminForLogout(req, res);
+  require('../services/socket').disconnectSession(req.sessionID);
   req.session.destroy(() => {
     res.redirect('/admin/login');
   });
@@ -632,6 +637,42 @@ router.get('/logout', (req, res) => {
 // ==================== সব রাউট প্রোটেক্টেড ====================
 router.use(isAdmin);
 router.use(adminActionLimiter);
+
+// ==================== টাকার কাজের আগে 2FA নিশ্চিতকরণ (৫ মিনিট চলে) ====================
+const localNext = (v) => (typeof v === 'string' && /^\/(?![/\\])/.test(v) && !v.includes('\\') ? v : '/admin');
+const STEPUP_ERROR = { not_enrolled: 'admin_2fa_stepup_not_enrolled', totp_replay: 'admin_2fa_stepup_replay' };
+
+router.get('/2fa/confirm', (req, res) => {
+  res.render('admin/2fa-confirm', { error: null, next: localNext(req.query.next) });
+});
+
+router.post('/2fa/confirm', admin2FAStepUpLimiter, async (req, res) => {
+  const next = localNext(req.body && req.body.next);
+  const json = !/text\/html/.test(req.get('accept') || '');
+  let result;
+  try {
+    result = await verifyAdminSecondFactor(req.session.user.id, req.body && req.body.twofa_code);
+    if (result.ok) {
+      await markRecent2FA(req, req.session.user.id);
+      await saveSession(req);
+      if (json) return res.json({ success: true });
+      req.flash('success', req.t('admin_2fa_confirm_done'));
+      return res.redirect(next);
+    }
+  } catch (err) {
+    console.error('admin 2fa confirm error:', err.message);
+    result = { ok: false, reason: 'error' };
+  }
+  res.locals.stepUp2faFailed = true;
+  await logAuditEvent({
+    req, actorType: 'admin', actorId: req.session.user.id, actorUsername: req.session.user.username,
+    action: 'ADMIN_2FA_STEPUP_FAILED', category: 'security', status: 'failure', riskLevel: 'high',
+    details: { reason: result.reason, targetAction: 'CONFIRM' }
+  });
+  const error = req.t(STEPUP_ERROR[result.reason] || 'admin_2fa_stepup_invalid');
+  if (json) return res.status(403).json({ success: false, error });
+  return res.status(403).render('admin/2fa-confirm', { error, next });
+});
 
 // ==================== অ্যাডমিন নেভিগেশন (res.locals.adminNav) ====================
 // নেভিগেশনের কাঠামো utils/adminNav.js-এ ডেটা হিসেবে থাকে (আগে ~৩১৫ লাইন
@@ -1654,7 +1695,8 @@ router.post('/settings/admins/promote', rbac.requireSuperAdmin(), ...settings2FA
     const { username } = req.body;
     const r = await pool.query(
       // নতুন অ্যাডমিনের আগের পাসওয়ার্ড ১০ অক্ষরের কম হতে পারে (হ্যাশ থেকে জানা যায় না), তাই প্রথমেই বদলাতে হয়
-      `UPDATE users SET must_reset_password = (role <> 'admin' OR COALESCE(must_reset_password, false)), role = 'admin'
+      `UPDATE users SET must_reset_password = (role <> 'admin' OR COALESCE(must_reset_password, false)), role = 'admin',
+              role_key = COALESCE(role_key, 'super_admin')
         WHERE username = $1 RETURNING id, role_key`, [username]);
     if (r.rows[0]) await cache.del(`auth:active:${r.rows[0].id}`).catch(() => {});
     if (r.rows[0]) { invalidateSocketAuth(r.rows[0].id); await rbac.invalidateRoleCache(r.rows[0].role_key); }
@@ -2256,7 +2298,7 @@ router.get('/deposits/legacy-disabled', rbac.requirePermission('payments_view'),
   }
 });
 
-router.post('/api/deposits/:id/approve', rbac.requirePermission('payments_approve'), adminFinancialLimiter, requireIntParam('id'), async (req, res) => {
+router.post('/api/deposits/:id/approve', rbac.requirePermission('payments_approve'), requireRecentAdmin2FA, adminFinancialLimiter, requireIntParam('id'), async (req, res) => {
   const { id } = req.params;
   let referralPending = null; // ইঞ্জিন client.release()-এর পরে চলে
   const client = await pool.connect();
@@ -2289,7 +2331,7 @@ router.post('/api/deposits/:id/approve', rbac.requirePermission('payments_approv
   }
 });
 
-router.post('/api/deposits/:id/reject', rbac.requirePermission('payments_reject'), adminFinancialLimiter, requireIntParam('id'), async (req, res) => {
+router.post('/api/deposits/:id/reject', rbac.requirePermission('payments_reject'), requireRecentAdmin2FA, adminFinancialLimiter, requireIntParam('id'), async (req, res) => {
   const { id } = req.params;
   const reason = sanitizeText(req.body.reason || '', { maxLen: 300 });
   const client = await pool.connect();
@@ -2330,7 +2372,7 @@ router.post('/api/deposits/:id/reject', rbac.requirePermission('payments_reject'
 // স্বয়ংক্রিয় নয়; কারণ বাধ্যতামূলক (না থাকলে 400, কিছুই বদলায় না)। বিস্তারিত: services/depositReversal.js
 // body: { reason, require_full? } — require_full=true হলে কম ব্যালেন্সে অস্বীকৃত; নইলে যা আছে কেটে বাকিটা বকেয়া।
 // রেফারেল বোনাস পেআউট স্বয়ংক্রিয় কাটা হয় না — referral_payouts তালিকা ফেরত যায়।
-router.post('/api/deposits/:id/reverse', rbac.requirePermission('deposit_reverse'), adminFinancialLimiter, requireIntParam('id'), async (req, res) => {
+router.post('/api/deposits/:id/reverse', rbac.requirePermission('deposit_reverse'), requireRecentAdmin2FA, adminFinancialLimiter, requireIntParam('id'), async (req, res) => {
   const reason = String((req.body && req.body.reason) || '').replace(/\s+/g, ' ').trim();
   if (!reason) return res.status(400).json({ success: false, error: 'reason_required' });
   const requireFull = !!(req.body && (req.body.require_full === true || req.body.require_full === 'true' || req.body.require_full === '1'));
@@ -2411,7 +2453,7 @@ router.get('/withdrawals/legacy-disabled', rbac.requirePermission('payments_view
   }
 });
 
-router.post('/api/withdrawals/:id/approve', rbac.requirePermission('payments_approve'), adminFinancialLimiter, requireIntParam('id'), async (req, res) => {
+router.post('/api/withdrawals/:id/approve', rbac.requirePermission('payments_approve'), requireRecentAdmin2FA, adminFinancialLimiter, requireIntParam('id'), async (req, res) => {
   const { id } = req.params;
   const txn = req.body.txn ? sanitizeText(req.body.txn, { maxLen: 120 }) : null;
   const client = await pool.connect();
@@ -2450,7 +2492,7 @@ router.post('/api/withdrawals/:id/approve', rbac.requirePermission('payments_app
   }
 });
 
-router.post('/api/withdrawals/:id/reject', rbac.requirePermission('payments_reject'), adminFinancialLimiter, requireIntParam('id'), async (req, res) => {
+router.post('/api/withdrawals/:id/reject', rbac.requirePermission('payments_reject'), requireRecentAdmin2FA, adminFinancialLimiter, requireIntParam('id'), async (req, res) => {
   const { id } = req.params;
   const reason = sanitizeText(req.body.reason || '', { maxLen: 300 });
   const client = await pool.connect();
@@ -2769,8 +2811,8 @@ async function reviewReferralHandler(decision, req, res) {
     return res.redirect(back);
   }
 }
-router.post('/referrals/:id/approve', rbac.requirePermission('bonus_manage'), (req, res) => reviewReferralHandler('approve', req, res));
-router.post('/referrals/:id/reject', rbac.requirePermission('bonus_manage'), (req, res) => reviewReferralHandler('reject', req, res));
+router.post('/referrals/:id/approve', rbac.requirePermission('bonus_manage'), requireRecentAdmin2FA, (req, res) => reviewReferralHandler('approve', req, res));
+router.post('/referrals/:id/reject', rbac.requirePermission('bonus_manage'), requireRecentAdmin2FA, (req, res) => reviewReferralHandler('reject', req, res));
 
 // ==================== USERS ====================
 router.get('/users', rbac.requirePermission('users_view'), async (req, res) => {
@@ -3564,7 +3606,7 @@ router.post('/markets/:marketId/toggle', rbac.requirePermission('matches_manage'
   redirectBack(req, res, '/admin');
 });
 
-router.post('/markets/:marketId/settle', rbac.requirePermission('matches_manage'), async (req, res) => {
+router.post('/markets/:marketId/settle', rbac.requirePermission('matches_manage'), requireRecentAdmin2FA, async (req, res) => {
   const marketId = req.params.marketId;
   const { winning_runner } = req.body;
   if (!winning_runner) { req.flash('error', req.t('admin_select_winner')); return redirectBack(req, res, '/admin'); }
@@ -3762,7 +3804,7 @@ async function voidMarketTx(client, marketId, reason) {
 }
 const VOID_ERRORS = { not_found: 'admin_market_not_found', already_settled: 'admin_market_already_settled' };
 
-router.post('/markets/:marketId/void', rbac.requirePermission('matches_manage'), async (req, res) => {
+router.post('/markets/:marketId/void', rbac.requirePermission('matches_manage'), requireRecentAdmin2FA, async (req, res) => {
   const marketId = parseInt(req.params.marketId, 10);
   if (!Number.isSafeInteger(marketId) || marketId <= 0) return res.status(400).json({ success: false, message: 'Invalid market id' });
   const client = await pool.connect();
@@ -3787,7 +3829,7 @@ router.post('/markets/:marketId/void', rbac.requirePermission('matches_manage'),
 
 // Cancel a whole match: status -> cancelled (blocks new bets), every non-settled market is voided
 // and every pending bet refunded, all in ONE transaction.
-router.post('/matches/:id/cancel', rbac.requirePermission('matches_manage'), async (req, res) => {
+router.post('/matches/:id/cancel', rbac.requirePermission('matches_manage'), requireRecentAdmin2FA, async (req, res) => {
   const matchId = parseInt(req.params.id, 10);
   if (!Number.isSafeInteger(matchId) || matchId <= 0) return res.status(400).json({ success: false, message: 'Invalid match id' });
   const client = await pool.connect();
@@ -3816,7 +3858,7 @@ router.post('/matches/:id/cancel', rbac.requirePermission('matches_manage'), asy
   } finally { client.release(); }
 });
 
-router.post('/bets/:id/settle', rbac.requirePermission('games_manage'), async (req, res) => {
+router.post('/bets/:id/settle', rbac.requirePermission('games_manage'), requireRecentAdmin2FA, async (req, res) => {
   const { id } = req.params;
   const { result } = req.body;
   if (!['won', 'lost'].includes(result)) {
@@ -3878,7 +3920,7 @@ router.get('/bonuses', rbac.requirePermission('bonus_manage'), async (req, res) 
   }
 });
 
-router.post('/bonuses/add', rbac.requirePermission('bonus_manage'), async (req, res) => {
+router.post('/bonuses/add', rbac.requirePermission('bonus_manage'), requireRecentAdmin2FA, async (req, res) => {
   try {
     const { username } = req.body;
     const bonus_type = sanitizeText(req.body.bonus_type || '', { maxLen: 50 });
@@ -3901,7 +3943,7 @@ router.post('/bonuses/add', rbac.requirePermission('bonus_manage'), async (req, 
   }
 });
 
-router.post('/bonuses/:id/cancel', rbac.requirePermission('bonus_manage'), async (req, res) => {
+router.post('/bonuses/:id/cancel', rbac.requirePermission('bonus_manage'), requireRecentAdmin2FA, async (req, res) => {
   try {
     const { id } = req.params;
     await pool.query("UPDATE bonuses SET status = 'cancelled', updated_at = NOW() WHERE id = $1", [id]);
@@ -4116,7 +4158,7 @@ router.post('/tournaments/add', rbac.requirePermission('matches_manage'), async 
 // নীরবে এড়ানো যেত।
 const TOURNAMENT_STATUSES = ['upcoming', 'live', 'completed', 'cancelled'];
 
-router.post('/tournaments/:id/status', rbac.requirePermission('matches_manage'), async (req, res) => {
+router.post('/tournaments/:id/status', rbac.requirePermission('matches_manage'), requireRecentAdmin2FA, async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
     const { status } = req.body;
@@ -4542,29 +4584,24 @@ router.post('/user-roles/:userId/assign', rbac.requirePermission('roles_manage')
     }
     if (!userRes.rows[0]) { req.flash('error', req.t('admin_user_not_found_dot')); return res.redirect('/admin/user-roles'); }
     const requestedRoleKey = req.body.role_key || null;
-    // তাই শুধু এই নির্দিষ্ট super-admin-grant করা assignment-এর জন্য caller-কেই আগে থেকে super_admin হতে হবে —
-    // সীমিত/কাস্টম role এসাইন করা (roles_manage-এর আসল উদ্দেশ্য) আগের মতোই অপরিবর্তিত থাকে।
-    if (requestedRoleKey === null || requestedRoleKey === 'super_admin') {
-      const { isSuperAdmin } = await rbac.getUserPermissions(req.session.user.id);
-      if (!isSuperAdmin) {
-        req.flash('error', req.t('admin_only_super_admin_can_grant'));
-        return res.redirect('/admin/user-roles');
-      }
+    const caller = await rbac.getUserPermissions(req.session.user.id);
+    const refuse = () => { req.flash('error', req.t('admin_only_super_admin_can_grant')); return res.redirect('/admin/user-roles'); };
+    // super_admin রোল দিতে বা role সরাতে হলে caller-কেই আগে থেকে super_admin হতে হবে
+    if ((requestedRoleKey === null || requestedRoleKey === 'super_admin') && !caller.isSuperAdmin) return refuse();
+    if (requestedRoleKey === null) {
+      req.flash('error', req.t('admin_role_required'));
+      return res.redirect('/admin/user-roles');
     }
-    if (requestedRoleKey && requestedRoleKey !== 'super_admin') {
-      const caller = await rbac.getUserPermissions(req.session.user.id);
-      if (!caller.isSuperAdmin && String(req.params.userId) === String(req.session.user.id)) {
-        const targetRole = await rbac.getRole(requestedRoleKey);
-        const targetPerms = targetRole ? Object.keys(targetRole.permissions || {}).filter((k) => targetRole.permissions[k]) : [];
-        if (!targetRole || targetPerms.some((k) => caller.permissions[k] !== true)) {
-          req.flash('error', req.t('admin_only_super_admin_can_grant'));
-          return res.redirect('/admin/user-roles');
-        }
-      }
+    // বাকিরা: super_admin-এর role বদলাতে পারে না, আর নিজেকে নিজের নেই এমন অনুমতির role দিতে পারে না
+    if (!caller.isSuperAdmin) {
+      const target = await rbac.getUserPermissions(req.params.userId);
+      const role = await rbac.getRole(requestedRoleKey);
+      const self = String(req.params.userId) === String(req.session.user.id);
+      if (target.isSuperAdmin || !role || (self && rbac.permissionsBeyondCaller(caller.permissions, role.permissions || {}).length)) return refuse();
     }
     await rbac.assignUserRole(req.params.userId, requestedRoleKey);
     await logAdminAction(req.session.user.id, req.session.user.username, 'ROLE_CHANGED',
-      `"${userRes.rows[0].username}"-কে Role দেওয়া হয়েছে: ${requestedRoleKey || '(কোনোটা না — সুপার-অ্যাডমিন-সমতুল্য)'}`, req.ip);
+      `"${userRes.rows[0].username}"-কে Role দেওয়া হয়েছে: ${requestedRoleKey}`, req.ip);
     req.flash('success', req.t('admin_user_role_updated'));
     res.redirect('/admin/user-roles');
   } catch (err) {
@@ -4798,7 +4835,7 @@ router.post('/notification-templates/:id/test-send', rbac.requirePermission('set
       const transporter = nodemailer.createTransport({
         host: 'smtp.gmail.com', port: 587, secure: false,
         auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
-        tls: { rejectUnauthorized: false },
+        requireTLS: true,
         // services/email.js-এর মূল transporter-এ যে কারণে এই timeout তিনটা আছে (অনেক হোস্টিং
         // প্রোভাইডার আউটবাউন্ড SMTP পোর্ট ব্লক করে দেয়, timeout ছাড়া ৬০-১২০+ সেকেন্ড ঝুলে থাকে)
         // — এই আলাদা টেস্ট-সেন্ড transporter-এও একই কারণ প্রযোজ্য।
@@ -5439,7 +5476,7 @@ router.get('/api-logs', rbac.requirePermission('reports_view'), async (req, res)
     const params = [];
     if (endpoint) { params.push(`%${endpoint}%`); conditions.push(`l.endpoint ILIKE $${params.length}`); }
     if (method) { params.push(method); conditions.push(`l.method = $${params.length}`); }
-    if (status) { params.push(parseInt(status)); conditions.push(`l.status_code = $${params.length}`); }
+    if (/^\d{3}$/.test(status)) { params.push(Number(status)); conditions.push(`l.status_code = $${params.length}`); }
     if (ip) { params.push(ip); conditions.push(`l.ip = $${params.length}`); }
     if (api_key_id) { params.push(api_key_id); conditions.push(`l.api_key_id = $${params.length}`); }
     if (from) { params.push(bizFrom(from)); conditions.push(`l.created_at >= ${BIZ_TS('$' + params.length)}`); }
@@ -5510,7 +5547,7 @@ router.get('/api-logs/export.csv', rbac.requirePermission('reports_view'), async
     const params = [];
     if (endpoint) { params.push(`%${endpoint}%`); conditions.push(`l.endpoint ILIKE $${params.length}`); }
     if (method) { params.push(method); conditions.push(`l.method = $${params.length}`); }
-    if (status) { params.push(parseInt(status)); conditions.push(`l.status_code = $${params.length}`); }
+    if (/^\d{3}$/.test(status)) { params.push(Number(status)); conditions.push(`l.status_code = $${params.length}`); }
     if (ip) { params.push(ip); conditions.push(`l.ip = $${params.length}`); }
     if (from) { params.push(bizFrom(from)); conditions.push(`l.created_at >= ${BIZ_TS('$' + params.length)}`); }
     if (to) { params.push(bizToExcl(to)); conditions.push(`l.created_at < ${BIZ_TS('$' + params.length)}`); }

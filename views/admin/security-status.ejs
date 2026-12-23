@@ -34,7 +34,17 @@ const when = (d) => new Date(d).toLocaleString(locals.lang === 'en' ? 'en-GB' : 
     <h3 class="font-semibold u-text-1 mb-3"><%= t('asec_keys') %></h3>
     <table class="ui-table"><tbody>
       <% s.keys.forEach((k) => row('key-' + k.name, k.name, k.set ? t('asec_set') : t('asec_not_set'), k.set ? 'success' : 'warning')) %>
+      <% row('stored-total', t('asec_stored_total'), s.stored.total, 'neutral') %>
+      <% row('stored-session', t('asec_stored_session'), s.stored.onSession, s.stored.onSession > 0 ? 'warning' : 'success') %>
+      <% row('stored-other', t('asec_stored_other'), s.stored.other, s.stored.other > 0 ? 'warning' : 'success') %>
+      <% row('stored-unreadable', t('asec_stored_unreadable'), s.stored.unreadable, s.stored.unreadable > 0 ? 'danger' : 'success') %>
     </tbody></table>
+    <p class="text-xs u-text-2 mt-2"><%= t(s.stored.ready ? 'asec_reenc_hint' : 'asec_reenc_nokey') %></p>
+    <% if (locals.canManage && s.stored.ready && s.stored.onSession + s.stored.other > 0) { %>
+    <form method="POST" action="/admin/security-status/re-encrypt" class="mt-3" data-confirm="<%= t('asec_reenc_confirm') %>">
+      <button type="submit" class="ui-btn ui-btn--primary"><%= t('asec_reenc_btn') %></button>
+    </form>
+    <% } %>
   </div>
 
   <div class="ui-card p-6">

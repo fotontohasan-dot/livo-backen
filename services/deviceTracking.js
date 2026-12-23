@@ -208,7 +208,8 @@ async function revokeDeviceSession(userId, deviceSessionId, actorLabel) {
   return true;
 }
 
-async function revokeAllOtherSessions(userId, currentSid, actorLabel) {
+// deep: device_sessions সারি নেই এমন সেশনও (অ্যাডমিন লগইন) — অ্যাডমিন নিজের পাসওয়ার্ড বদলালে
+async function revokeAllOtherSessions(userId, currentSid, actorLabel, { deep = false } = {}) {
   // বর্তমান সেশন বাদে বাকি সব ডিভাইসের রিফ্রেশ টোকেন বাতিল (device_sessions সারি না থাকলেও)
   try { await refreshTokens.revokeAllExceptSid(userId, currentSid); } catch (e) { console.error('refresh token revoke (others) error:', e.message); }
   const rows = await pool.query(
@@ -219,6 +220,15 @@ async function revokeAllOtherSessions(userId, currentSid, actorLabel) {
     await pool.query(`UPDATE device_sessions SET revoked_at = NOW() WHERE id = $1`, [row.id]);
     try { await pool.query(`DELETE FROM user_sessions WHERE sid = $1`, [row.sid]); } catch (e) {}
     await destroySessionById(row.sid); // Redis স্টোর সক্রিয় থাকলে সেখান থেকেও
+  }
+  if (deep) {
+    const stored = await pool.query(`SELECT sid FROM user_sessions WHERE sess->'user'->>'id' = $1::text`, [String(userId)])
+      .catch(() => ({ rows: [] }));
+    for (const sid of new Set([...stored.rows.map((r) => r.sid), ...await findStoredSidsForUser(userId)])) {
+      if (sid === currentSid) continue;
+      await pool.query('DELETE FROM user_sessions WHERE sid = $1', [sid]).catch(() => {});
+      await destroySessionById(sid);
+    }
   }
   if (rows.rows.length) {
     await logAdminAction(null, actorLabel || 'SYSTEM', 'ALL_OTHER_SESSIONS_REVOKED',

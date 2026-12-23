@@ -17,6 +17,7 @@
 
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('./helpers/app');
 const { pool } = require('../db');
+const { confirmAdmin2FA } = require('./helpers/admin2fa');
 const cache = require('../services/cache');
 const cacheKeys = require('../services/cacheKeys');
 
@@ -27,6 +28,7 @@ async function makeUser({ admin = false } = {}) {
     .send({ username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
   if (admin) await pool.query("UPDATE users SET role='admin', role_key='super_admin' WHERE username=$1", [username]);
   const row = (await pool.query('SELECT id FROM users WHERE username=$1', [username])).rows[0];
+  if (admin) await confirmAdmin2FA(agent, row.id);
   return { agent, token, username, userId: row.id };
 }
 

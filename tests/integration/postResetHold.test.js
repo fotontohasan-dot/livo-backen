@@ -235,7 +235,7 @@ describe('সেটিং-এর মান', () => {
 });
 
 describe('অ্যাডমিন', () => {
-  async function makeAdmin(roleKey = null) {
+  async function makeAdmin(roleKey = 'super_admin') {
     const u = await registerUser();
     await pool.query(`UPDATE users SET role = 'admin', role_key = $2 WHERE id = $1`, [u.id, roleKey]);
     await enableAdmin2FA(u.id);

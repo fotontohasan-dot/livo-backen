@@ -9,7 +9,7 @@ const { redirectBack } = require('../utils/redirectBack');
 const { logAdminAction } = require('../services/fraudDetection');
 const rbac = require('../services/rbac');
 // ইচ্ছাকৃত ভ্যালিডেশন বার্তা ছাড়া বাকি সব এরর জেনেরিক বার্তায় দেখানো হয়।
-const { publicMessage } = require('../utils/safeError');
+const { publicMessage, providerErrorText } = require('../utils/safeError');
 const { t } = require('../utils/i18n');
 const { uploadsDisabled } = require('../middleware/uploadsDisabled');
 
@@ -454,7 +454,7 @@ router.post('/providers/setup', rbac.requirePermission('settings_edit'),
           ? `${id}: live — ${res0.added} games added, ${res0.updated} updated`
           : `${id}: saved, game sync failed${res0 && res0.error ? ` (${String(res0.error).slice(0, 160)})` : ''}`);
       } catch (e) {
-        notes.push(`${id}: saved, game sync failed (${String(e.message).slice(0, 160)})`);
+        notes.push(`${id}: saved, game sync failed (${providerErrorText(e, 'game sync')})`);
       }
     }
     req.flash('success', `Saved. ${notes.join(' | ')}`);
@@ -482,7 +482,7 @@ router.post('/check-popular', rbac.requirePermission('games_manage'), async (req
       `checked ${out.checked}, ok ${out.ok}, failed ${out.failed.length}`, req.ip);
   } catch (err) {
     console.error('popular games check error:', err && err.message);
-    req.flash('error', `Popular games check failed: ${err.providerMessage || err.message}`);
+    req.flash('error', `Popular games check failed: ${providerErrorText(err, 'popular games')}`);
   }
   res.redirect('/admin/games/providers');
 });

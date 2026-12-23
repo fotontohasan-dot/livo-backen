@@ -2,6 +2,7 @@
 // Back/Lay এক্সচেঞ্জ গ্রিড: লায়াবিলিটি হিসাব, সার্ভার-নির্ধারিত Lay দাম, রানার/মার্কেট সাসপেনশন,
 // Lay সেটেলমেন্ট আর ম্যাচ পেজের রেন্ডার।
 const { pool } = require('../../db');
+const { confirmAdmin2FA } = require('../helpers/admin2fa');
 const { calcLiability, settlementCredit, betWins } = require('../../services/layBet');
 const { resolveLayOdd, isRunnerSuspended } = require('../../services/oddsResolver');
 const { buildMarketView } = require('../../services/marketLayout');
@@ -23,7 +24,8 @@ async function makeUser(coins) {
 }
 async function makeAdmin() {
   const a = await makeUser(0);
-  await pool.query("UPDATE users SET role='admin' WHERE id=$1", [a.userId]);
+  await pool.query("UPDATE users SET role='admin', role_key = 'super_admin' WHERE id=$1", [a.userId]);
+  await confirmAdmin2FA(a.agent, a.userId);
   return a;
 }
 async function makeMarket({ status = 'open', depth = DEPTH, odds = { A: 2.0, B: 3.0 } } = {}) {

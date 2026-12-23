@@ -159,7 +159,7 @@ describe('সরাসরি রিসেট — নিষিদ্ধ অ্য
     for (let i = 0; i < 4; i++) {
       const real = await registerUser();
       const adm = await registerUser();
-      await pool.query(`UPDATE users SET role = 'admin' WHERE id = $1`, [adm.id]);
+      await pool.query(`UPDATE users SET role = 'admin', role_key = 'super_admin' WHERE id = $1`, [adm.id]);
       for (const [k, id] of [['real', real.username], ['none', uniqueUsername('nobody')], ['admin', adm.username]]) {
         const r = await submit(id);
         times[k].push(r.ms);

@@ -93,6 +93,10 @@ async function handleCallbackQuery(query) {
       return;
     }
     actorAdmin = checked.admin;
+    if (!(await require('../middleware/requireRecentAdmin2FA').userHasRecent2FA(actorAdmin.id))) {
+      await answer('🔐 আগে অ্যাডমিন প্যানেলে /admin/2fa/confirm খুলে 2FA কোড দিন, তারপর ৫ মিনিটের মধ্যে এই বোতাম আবার চাপুন। কিছুই বদলায়নি।', true);
+      return;
+    }
   } catch (err) {
     console.error('telegram payment permission error:', err.message);
     await answer('অনুমতি যাচাই করা যায়নি, কিছুই বদলায়নি।', true);

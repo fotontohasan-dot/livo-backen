@@ -41,7 +41,7 @@ beforeAll(async () => {
   adminUsername = uniqueUsername('sd');
   const hash = await bcrypt.hash(PASSWORD, 10);
   const r = await pool.query(
-    `INSERT INTO users (username, phone, password, role) VALUES ($1, $2, $3, 'admin') RETURNING id`,
+    `INSERT INTO users (username, phone, password, role, role_key) VALUES ($1, $2, $3, 'admin', 'super_admin') RETURNING id`,
     [adminUsername, uniquePhone(), hash]
   );
   adminId = r.rows[0].id;

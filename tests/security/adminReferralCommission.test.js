@@ -13,7 +13,7 @@ async function makeUser({ admin = false, roleKey = null } = {}) {
   const username = uniqueUsername();
   await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
     .send({ username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-  if (admin) await pool.query("UPDATE users SET role='admin' WHERE username=$1", [username]);
+  if (admin) await pool.query("UPDATE users SET role='admin', role_key = 'super_admin' WHERE username=$1", [username]);
   if (roleKey) await pool.query('UPDATE users SET role_key=$1 WHERE username=$2', [roleKey, username]);
   const row = (await pool.query('SELECT id FROM users WHERE username=$1', [username])).rows[0];
   return { agent, token, username, userId: row.id };

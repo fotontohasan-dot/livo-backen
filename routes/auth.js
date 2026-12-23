@@ -1198,6 +1198,7 @@ async function doUserLogout(req, res) {
   await persistentSession.revokeForLogout(req, res);
   // এজেন্ট-ইউজার লগআউট হলে নিজের লিংকের লগইন পেজে ফেরে (middleware/agentUserGuard.js req.agentUser বসায়)
   const target = (req.agentUser && req.agentUser.userCode) ? `/p/${req.agentUser.userCode}` : '/login';
+  require('../services/socket').disconnectSession(req.sessionID);
   req.session.destroy(() => res.redirect(target));
 }
 

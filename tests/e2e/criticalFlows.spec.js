@@ -459,8 +459,8 @@ test.describe('অ্যাডমিন ফ্লো', () => {
     // না, কিন্তু লগইন-টাইম TOTP ভেরিফিকেশন লজিকটা আসল।
     const hashed = await bcrypt.hash(adminPassword, 10);
     await pool.query(
-      `INSERT INTO users (username, phone, password, role, totp_enabled, totp_secret, email_verified)
-       VALUES ($1, $2, $3, 'admin', true, $4, true)`,
+      `INSERT INTO users (username, phone, password, role, role_key, totp_enabled, totp_secret, email_verified)
+       VALUES ($1, $2, $3, 'admin', 'super_admin', true, $4, true)`,
       [adminUsername, adminPhone, hashed, totpSecret]
     );
   });

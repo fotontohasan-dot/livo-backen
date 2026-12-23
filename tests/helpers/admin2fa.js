@@ -31,4 +31,30 @@ async function admin2faCode(userId) {
   return speakeasy.totp({ secret, encoding: 'base32' });
 }
 
-module.exports = { enableAdmin2FA, admin2faCode };
+/**
+ * টাকার অ্যাডমিন কাজের আগে সাম্প্রতিক 2FA (middleware/requireRecentAdmin2FA.js) — ব্রাউজারের মতোই
+ * /admin/2fa/confirm দিয়ে। agent = লগইন করা অ্যাডমিন।
+ */
+async function confirmAdmin2FA(agent, userId, headers = {}) {
+  await enableAdmin2FA(userId);
+  const page = await agent.get('/admin/2fa/confirm').set(headers);
+  const token = (/<meta name="csrf-token" content="([^"]*)"/.exec(page.text) || [])[1] || (/name="_csrf" value="([^"]*)"/.exec(page.text) || [])[1];
+  const res = await agent.post('/admin/2fa/confirm').set({ Accept: 'application/json', ...headers })
+    .send({ twofa_code: await admin2faCode(userId), _csrf: token });
+  if (res.status !== 200) throw new Error(`2FA confirm failed: ${res.status} ${res.text.slice(0, 200)}`);
+}
+
+/** এজেন্ট লগইনের দ্বিতীয় ধাপ: প্রথমবার QR-এর সিক্রেট দিয়ে চালু, পরে অ্যাপের কোড। browser = পাসওয়ার্ড দেওয়া সেশন। */
+const agentSecrets = new Map();
+async function passAgent2FA(browser, code) {
+  const page = await browser.get(`/ag/${code}/2fa`);
+  const shown = /data-totp-secret>([A-Z2-7]+)</.exec(page.text);
+  if (shown) agentSecrets.set(code, shown[1]);
+  await pool.query('UPDATE agents SET totp_last_used_step = NULL WHERE link_code = $1', [code]);
+  return browser.post(`/ag/${code}/2fa`).type('form').send({
+    _csrf: (/<meta name="csrf-token" content="([^"]*)"/.exec(page.text) || /name="_csrf" value="([^"]*)"/.exec(page.text) || [])[1],
+    token: speakeasy.totp({ secret: agentSecrets.get(code), encoding: 'base32' })
+  });
+}
+
+module.exports = { passAgent2FA, enableAdmin2FA, admin2faCode, confirmAdmin2FA };

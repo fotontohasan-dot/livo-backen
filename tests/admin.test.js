@@ -4,6 +4,7 @@ process.env.FIREWALL_URL_SCAN = 'false';
 const { getCsrfAgent, freshRequest, uniqueUsername, uniquePhone, REALISTIC_UA, extractCsrfToken } = require('./helpers/app');
 const secretBox = require('../utils/secretBox');
 const { pool } = require('../db');
+const { confirmAdmin2FA } = require('./helpers/admin2fa');
 const speakeasy = require('speakeasy');
 
 async function makeAdminAgent() {
@@ -15,7 +16,7 @@ async function makeAdminAgent() {
     .set('User-Agent', REALISTIC_UA)
     .type('form')
     .send({ username, phone, password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-  await pool.query('UPDATE users SET role = $1 WHERE username = $2', ['admin', username]);
+  await pool.query("UPDATE users SET role = $1, role_key = 'super_admin' WHERE username = $2", ['admin', username]);
   return agent;
 }
 
@@ -31,7 +32,8 @@ async function makeAdminAgentWithToken() {
     .set('User-Agent', REALISTIC_UA)
     .type('form')
     .send({ username, phone, password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-  const row = (await pool.query('UPDATE users SET role = $1 WHERE username = $2 RETURNING id', ['admin', username])).rows[0];
+  const row = (await pool.query("UPDATE users SET role = $1, role_key = 'super_admin' WHERE username = $2 RETURNING id", ['admin', username])).rows[0];
+  await confirmAdmin2FA(agent, row.id);
   return { agent, token, userId: row.id, username };
 }
 
@@ -323,7 +325,7 @@ describe('Admin Panel', () => {
       const password = 'SecurePass123';
       await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
         .send({ username, phone, password, confirmPassword: password, _csrf: token });
-      await pool.query("UPDATE users SET role='admin' WHERE username=$1", [username]);
+      await pool.query("UPDATE users SET role='admin', role_key = 'super_admin' WHERE username=$1", [username]);
       return { username, phone, password };
     }
 

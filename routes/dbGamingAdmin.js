@@ -10,6 +10,8 @@
 //   GET  /db-slots/orders-probe?minutes= DB Slots বেট-রেকর্ড API-র আসল উত্তরের গঠন (কোন ঘরে কী আসে) —
 //                                        sync "0 records" দিলে কারণ খোঁজার জন্য; শুধু পড়ে, কিছু লেখে না
 const express = require('express');
+const { providerErrorText } = require('../utils/safeError');
+const { requireRecentAdmin2FA } = require('../middleware/requireRecentAdmin2FA');
 const { pool } = require('../db');
 const dbGaming = require('../services/dbGaming');
 const defs = require('../services/dbGaming/definitions');
@@ -99,7 +101,7 @@ router.get('/casino-effects-check', wrap(async (req, res) => {
 // প্রোভাইডার কোন IP দেখে — সরাসরি (Render) আর প্রক্সি দিয়ে (PROVIDER_PROXY_URL)। whitelist যাচাইয়ের জন্য।
 router.get('/egress-ip', wrap(async (req, res) => {
   const providerProxy = require('../utils/providerProxy');
-  const settle = (p) => p.then((ip) => ({ ip }), (e) => ({ error: String(e && e.message || e).slice(0, 200) }));
+  const settle = (p) => p.then((ip) => ({ ip }), (e) => ({ error: providerErrorText(e, 'egress-ip') }));
   const [direct, viaProxy] = await Promise.all([
     settle(providerProxy.egressIp({ viaProxy: false })),
     process.env.PROVIDER_PROXY_URL ? settle(providerProxy.egressIp({ viaProxy: true })) : Promise.resolve(null)
@@ -120,13 +122,13 @@ router.get('/transfers', wrap(async (req, res) => {
   res.json({ success: true, transfers: r.rows.map((t) => ({ id: t.id, userId: t.user_id, ...wallet.publicTransfer(t), providerCode: t.provider_code, providerMessage: t.provider_message, checks: t.check_attempts })) });
 }));
 
-router.post('/transfers/:id/check', wrap(async (req, res) => {
+router.post('/transfers/:id/check', requireRecentAdmin2FA, wrap(async (req, res) => {
   const t = await wallet.resolveTransfer(Number(req.params.id), { by: 'admin_check' });
   if (!t) return res.status(404).json({ success: false, error: 'Transfer not found' });
   res.json({ success: true, transfer: wallet.publicTransfer(t) });
 }));
 
-router.post('/transfers/:id/resolve', wrap(async (req, res) => {
+router.post('/transfers/:id/resolve', requireRecentAdmin2FA, wrap(async (req, res) => {
   const adminId = req.session && req.session.user ? req.session.user.id : 'unknown';
   const t = await wallet.adminResolve(Number(req.params.id), String((req.body || {}).outcome || ''), adminId);
   if (!t) return res.status(409).json({ success: false, error: 'Transfer is already resolved' });
@@ -173,7 +175,7 @@ router.get('/db-slots/orders-probe', wrap(async (req, res) => {
     res.json({ success: true, window, dataUrlSet: !!cfg.dataUrl, syncState: st, shape,
       codeReadsFrom: 'data.list', codeWouldRead: Array.isArray(data && data.list) ? data.list.length : 0 });
   } catch (err) {
-    res.json({ success: false, window, dataUrlSet: !!cfg.dataUrl, syncState: st, error: { code: err.code || null, message: err.providerMessage || err.message } });
+    res.json({ success: false, window, dataUrlSet: !!cfg.dataUrl, syncState: st, error: { code: err.code || null, message: providerErrorText(err, 'orders-probe') } });
   }
 }));
 

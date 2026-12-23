@@ -2,7 +2,7 @@ const { Server } = require("socket.io");
 const { pool } = require('../db');
 const { notifySupportMessage } = require('./telegramNotifications');
 const cache = require('./cache');
-const { isAllowedOrigin } = require('../utils/allowedOrigins');
+const { isAllowedOrigin, isSameHost } = require('../utils/allowedOrigins');
 
 // ===== চ্যাট মেসেজ রেট-লিমিট =====
 // HTTP রুটগুলো সবই কোনো না কোনো rate limiter-এর পেছনে, কিন্তু Socket.IO ইভেন্ট একটা আলাদা চ্যানেল
@@ -56,7 +56,7 @@ const emitSupportReply = (userId, payload) => {
     senderId: p.senderId ?? null, receiverId: p.receiverId ?? null, message: p.message, isAdmin: p.isAdmin === true,
     fileUrl: p.fileUrl ?? null, fileType: p.fileType ?? null, createdAt: p.createdAt
   };
-  try { bus.to(`user:${userId}`).to('admins').emit('new_message', message); }
+  try { bus.to(`user:${userId}`).to('support').emit('new_message', message); }
   catch (err) { console.error('emitSupportReply error:', err.message); }
 };
 
@@ -64,7 +64,7 @@ const emitSupportReply = (userId, payload) => {
 const emitUserSupportMessage = (userId, chat) => {
   const bus = emitBus(); if (!bus || !userId || !chat) return;
   try {
-    bus.to('admins').emit('new_message', {
+    bus.to('support').emit('new_message', {
       senderId: Number(userId), receiverId: null, message: chat.message, isAdmin: false,
       fileUrl: null, fileType: null, createdAt: chat.createdAt
     });
@@ -93,7 +93,7 @@ async function advanceSupportStatus(userId, fromAdmin) {
 
 const notifyAdminsSeen = (userId) => {
   const bus = emitBus(); if (!bus || !userId) return;
-  try { bus.to('admins').emit('messages_seen', { by: Number(userId) }); }
+  try { bus.to('support').emit('messages_seen', { by: Number(userId) }); }
   catch (err) { console.error('notifyAdminsSeen error:', err.message); }
 };
 
@@ -104,7 +104,7 @@ const notifySupportStatus = (userId, status) => {
   const bus = emitBus(); if (!bus || !userId) return;
   try {
     bus.to(`user:${userId}`).emit('support_status', { status });
-    bus.to('admins').emit('support_status', { userId: Number(userId), status });
+    bus.to('support').emit('support_status', { userId: Number(userId), status });
   } catch (err) { console.error('notifySupportStatus error:', err.message); }
 };
 
@@ -162,7 +162,9 @@ let subClient = null;
 const emitAdminAlert = (type, data = {}) => {
   const bus = emitBus(); if (!bus) return;
   try {
-    bus.to('admins').emit('admin_alert', {
+    // চ্যাটের লেখা শুধু সাপোর্ট দেখার অনুমতি যাদের আছে; বাকি অ্যালার্ট সব অ্যাডমিন
+    const room = type === 'chat' ? bus.to('support') : bus.to('admins');
+    room.emit('admin_alert', {
       type,
       title: data.title || '',
       message: data.message || '',
@@ -209,7 +211,13 @@ async function verifyUserState(userId) {
     );
     const row = r.rows[0];
     if (row && !row.is_banned && !row.deleted_at) {
-      value = { id: row.id, username: row.username, role: row.role, isAdmin: row.role === 'admin' };
+      const isAdmin = row.role === 'admin';
+      const perms = isAdmin ? await require('./rbac').getUserPermissions(row.id) : null;
+      const can = (key) => !!perms && (perms.isSuperAdmin || perms.permissions[key] === true);
+      value = {
+        id: row.id, username: row.username, role: row.role, isAdmin,
+        canViewSupport: can('support_view'), canReplySupport: can('support_reply')
+      };
     }
   } catch (err) {
     console.error('socket verifyUserState error:', err.message);
@@ -221,9 +229,23 @@ async function verifyUserState(userId) {
   return value;
 }
 
-// ban/demote সঙ্গে সঙ্গে কার্যকর করতে cache invalidate করার হুক
+// ban/demote/role বদল সঙ্গে সঙ্গে কার্যকর: cache মোছা + খোলা সংযোগ বন্ধ (room-এ থাকলে বার্তা পেতেই থাকত)
 function invalidateSocketAuth(userId) {
   socketAuthCache.delete(Number(userId));
+  disconnectRoom(`user:${Number(userId)}`);
+}
+
+function disconnectRoom(room) {
+  const bus = emitBus(); if (!bus) return;
+  try { bus.in(room).disconnectSockets(true); } catch (err) { console.error('socket disconnect error:', err.message); }
+}
+
+/** সেশন বাতিল/লগআউট হলে ওই সেশনের খোলা সংযোগও বন্ধ */
+const disconnectSession = (sid) => { if (sid) disconnectRoom(`sid:${sid}`); };
+
+function joinAdminRooms(socket, verified) {
+  socket.join('admins');
+  if (verified.canViewSupport) socket.join('support');
 }
 
 const initSocket = (server, sessionMiddleware) => {
@@ -237,6 +259,11 @@ const initSocket = (server, sessionMiddleware) => {
     // মেসেজ সাইজ লিমিট: ডিফল্ট 1MB-ও একটা সকেট থেকে বড় পে-লোড স্প্যাম করার সুযোগ দেয়;
     // চ্যাট মেসেজ/ইভেন্ট পে-লোডের জন্য 64KB যথেষ্ট (ফাইল আপলোড আলাদা HTTP রুটে হয়)।
     maxHttpBufferSize: 64 * 1024,
+    // CORS হেডার WebSocket handshake আটকায় না, তাই Origin এখানেই যাচাই হয়: অনুমোদিত তালিকা বা এই সাইট নিজে।
+    allowRequest(req, callback) {
+      const { origin, host } = req.headers;
+      callback(null, isAllowedOrigin(origin, { allowMissing: true }) || isSameHost(origin, host));
+    },
     cors: {
       origin(origin, callback) {
         // ব্রাউজার WebSocket/polling handshake-এ সবসময় Origin পাঠায়। Origin না থাকা মানে
@@ -275,7 +302,8 @@ const initSocket = (server, sessionMiddleware) => {
           return;
         }
         socket.join(`user:${verified.id}`);
-        if (verified.isAdmin) socket.join('admins');
+        if (socket.request.sessionID) socket.join(`sid:${socket.request.sessionID}`);
+        if (verified.isAdmin) joinAdminRooms(socket, verified);
       }).catch((err) => console.error('socket connection verify error:', err.message));
     }
 
@@ -305,7 +333,7 @@ const initSocket = (server, sessionMiddleware) => {
       // session-এর role নয়, DB-র বর্তমান role দেখে সিদ্ধান্ত
       const verified = await verifyUserState(u.id);
       if (!verified || !verified.isAdmin) return;
-      socket.join("admins");
+      joinAdminRooms(socket, verified);
     });
 
     // ===== চ্যাট মেসেজ পাঠানো/গ্রহণ =====
@@ -326,6 +354,7 @@ const initSocket = (server, sessionMiddleware) => {
         // সাধারণ user-এর বার্তা সবসময় support-এর উদ্দেশ্যে, তাই receiver null রাখা হয়।
         let receiverId = null;
         if (isAdmin) {
+          if (!verified.canReplySupport) return;
           const parsedReceiver = Number(data && data.receiverId);
           if (!Number.isSafeInteger(parsedReceiver) || parsedReceiver <= 0) return;
           receiverId = parsedReceiver;
@@ -371,7 +400,7 @@ const initSocket = (server, sessionMiddleware) => {
           }
         } else {
           // ইউজার → সব অ্যাডমিনের কাছে
-          io.to("admins").emit("new_message", payload);
+          io.to("support").emit("new_message", payload);
           emitAdminAlert('chat', {
             title: 'নতুন সাপোর্ট মেসেজ',
             message
@@ -606,4 +635,4 @@ const emitTickerUpdate = (payload = {}) => {
   }
 };
 
-module.exports = { emitSupportReply, emitUserSupportMessage, initSocket, getIo, getEmitter, emitFeedUpdate, emitOddsAndStatus, emitMarketStatusChange, emitRunnerStatusChange, invalidateSocketAuth, emitPaymentMethodsUpdated, updateLiveScore, getDemoStats, broadcastDemoStats, emitAdminAlert, notifyUserSeen, notifyAdminsSeen, notifySupportStatus, allowChatMessage, emitTickerUpdate, CHAT_RATE_LIMIT, CHAT_RATE_WINDOW_SEC };
+module.exports = { emitSupportReply, emitUserSupportMessage, initSocket, getIo, getEmitter, emitFeedUpdate, emitOddsAndStatus, emitMarketStatusChange, emitRunnerStatusChange, invalidateSocketAuth, disconnectSession, emitPaymentMethodsUpdated, updateLiveScore, getDemoStats, broadcastDemoStats, emitAdminAlert, notifyUserSeen, notifyAdminsSeen, notifySupportStatus, allowChatMessage, emitTickerUpdate, CHAT_RATE_LIMIT, CHAT_RATE_WINDOW_SEC };

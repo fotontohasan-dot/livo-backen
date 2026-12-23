@@ -2103,8 +2103,8 @@ async function applyMigrations(pool) {
       );
     `);
     // users.role (TEXT: 'admin'/'user') বিদ্যমান সব isAdmin/গেট লজিক অপরিবর্তিত রাখতে স্পর্শ করা হয়নি।
-    // role_key নতুন, ঐচ্ছিক, granular permission layer — role_key না থাকলে (NULL) সেই admin
-    // আগের মতোই পূর্ণ অ্যাক্সেস পাবে (backward compatible, super_admin-এর সমতুল্য আচরণ)।
+    // role_key নতুন, ঐচ্ছিক, granular permission layer — role_key না থাকলে (NULL) সেই admin-এর
+    // কোনো permission নেই (services/rbac.js); পুরনো অ্যাডমিনদের রোল নিচে একবার বসে।
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS role_key TEXT REFERENCES roles(key) ON DELETE SET NULL;`);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_users_role_key ON users(role_key);`);
 
@@ -3302,6 +3302,31 @@ async function applyMigrations(pool) {
       );
       CREATE INDEX IF NOT EXISTS idx_game_balance_returns_due ON game_balance_returns (next_check_at) WHERE arrived_at IS NOT NULL;`);
     console.log('✅ game balance return tables ready');
+
+    // রোল ছাড়া পুরনো অ্যাডমিনরা এতদিন পূর্ণ ক্ষমতা পেত; একবারই তাদের সেই ক্ষমতা স্পষ্ট super_admin রোল হিসেবে বসে।
+    // এরপর রোল ছাড়া অ্যাডমিনের কোনো permission নেই (services/rbac.js), তাই মার্কার থাকলে আর চলে না।
+    await pool.query(`
+      WITH once AS (
+        INSERT INTO site_settings (key, value) VALUES ('legacy_admin_roles_assigned', '1') ON CONFLICT (key) DO NOTHING RETURNING key
+      )
+      UPDATE users SET role_key = 'super_admin'
+       WHERE role = 'admin' AND role_key IS NULL AND EXISTS (SELECT 1 FROM once)
+    `);
+
+    // এজেন্ট লগইনের 2FA (services/agents.js)
+    await pool.query(`ALTER TABLE agents ADD COLUMN IF NOT EXISTS totp_secret TEXT`);
+    await pool.query(`ALTER TABLE agents ADD COLUMN IF NOT EXISTS totp_enabled BOOLEAN NOT NULL DEFAULT false`);
+    await pool.query(`ALTER TABLE agents ADD COLUMN IF NOT EXISTS totp_last_used_step BIGINT`);
+
+    // টাকার অ্যাডমিন কাজের আগে সাম্প্রতিক 2FA (middleware/requireRecentAdmin2FA.js)
+    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS admin_2fa_verified_at TIMESTAMPTZ`);
+
+    // দৈনিক ব্যালেন্স বনাম লেজার মিলানো (services/moneyWatch.js)
+    await pool.query(`CREATE TABLE IF NOT EXISTS balance_checks (
+      user_id INTEGER PRIMARY KEY,
+      diff NUMERIC(16,2) NOT NULL,
+      checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
 
   } catch (err) {
     // PHASE 2 fix: আগে error গিলে ফেলা হত, ফলে caller (server.js) migration

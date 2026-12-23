@@ -145,8 +145,7 @@ describe('Admin authorization matrix (PHASE 4)', () => {
   describe('Authorized super admin → ALLOW (zero-regression)', () => {
     let superAdmin;
     beforeAll(async () => {
-      // role_key = NULL  admin  backward-compatible super_admin
-      superAdmin = await makeSessionAgent('admin', null);
+      superAdmin = await makeSessionAgent('admin', 'super_admin');
     });
 
     test('super admin system diagnostics দেখতে পারে', async () => {
@@ -180,7 +179,7 @@ describe('Admin authorization matrix (PHASE 4)', () => {
     });
 
     test('super_admin সব permission পায় (existing admin access অক্ষত)', async () => {
-      const admin = await makeSessionAgent('admin', null);
+      const admin = await makeSessionAgent('admin', 'super_admin');
       expect(await rbac.hasPermission(admin.userId, 'system_diagnostics_view')).toBe(true);
     });
   });

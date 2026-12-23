@@ -66,7 +66,7 @@ test('রিসেট লিংক: অ্যাডমিনে ৯ নয়, �
 });
 
 test('ইউজারকে অ্যাডমিন বানালে ১০ অক্ষরের নতুন পাসওয়ার্ড না দেওয়া পর্যন্ত প্যানেলে ঢোকা যায় না', async () => {
-  const owner = await registerUser({ role: 'admin' });
+  const owner = await registerUser({ role: 'admin', role_key: 'super_admin' });
   await enableAdmin2FA(owner.id);
   const u = await registerUser();
   await post(owner.agent, '/admin/settings/admins/promote', { username: u.username, twofa_code: await admin2faCode(owner.id) }, '/admin/settings');

@@ -25,7 +25,7 @@ function keyring() {
     const raw = process.env[name];
     if (!raw || seen.has(raw)) continue;
     seen.add(raw);
-    out.push(crypto.createHash('sha256').update(String(raw)).digest());
+    out.push(Object.assign(crypto.createHash('sha256').update(String(raw)).digest(), { keyName: name }));
   }
   return out;
 }
@@ -66,7 +66,7 @@ function decrypt(packed) {
 
 /**
  * decrypt()-এর মতোই, সঙ্গে current: এখনকার লেখার কী দিয়েই লেখা কি না
- * (false হলে পরের সেভে নতুন কী দিয়ে আবার লেখা দরকার)।
+ * (false হলে পরের সেভে নতুন কী দিয়ে আবার লেখা দরকার) এবং keyName: কোন env কী-তে খুলল।
  */
 function open(packed) {
   if (!packed || typeof packed !== 'string') return { value: null, current: false };
@@ -77,7 +77,7 @@ function open(packed) {
     try {
       const decipher = crypto.createDecipheriv('aes-256-gcm', keys[i], iv, { authTagLength: 16 });
       decipher.setAuthTag(tag);
-      return { value: Buffer.concat([decipher.update(body), decipher.final()]).toString('utf8'), current: i === 0 };
+      return { value: Buffer.concat([decipher.update(body), decipher.final()]).toString('utf8'), current: i === 0, keyName: keys[i].keyName };
     } catch (_) { /* পরের কী */ }
   }
   if (keys.length) console.error('secretBox: ডিক্রিপ্ট করা যায়নি (এনক্রিপশন কী পরিবর্তিত হয়েছে?)');

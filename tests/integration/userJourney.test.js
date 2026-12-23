@@ -1,4 +1,5 @@
 // tests/integration/userJourney.test.js
+const { confirmAdmin2FA } = require('../helpers/admin2fa');
 const { pool } = require('../../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone, extractCsrfToken, REALISTIC_UA } = require('../helpers/app');
 
@@ -88,7 +89,8 @@ describe('A-Z User Journey', () => {
     await admin.agent.post('/register').set('User-Agent', REALISTIC_UA).type('form').send({
       username: adminUsername, phone: uniquePhone(), password, confirmPassword: password, _csrf: admin.token
     });
-    await pool.query('UPDATE users SET role=$1 WHERE username=$2', ['admin', adminUsername]);
+    await pool.query("UPDATE users SET role=$1, role_key = 'super_admin' WHERE username=$2", ['admin', adminUsername]);
+    await confirmAdmin2FA(admin.agent, (await pool.query('SELECT id FROM users WHERE username=$1', [adminUsername])).rows[0].id);
     const approveRes = await admin.agent.post(`/payment/admin/approve/${r.rows[0].id}`).type('form').send({ _csrf: admin.token });
     expect(approveRes.status).toBe(302);
 

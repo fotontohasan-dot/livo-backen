@@ -2,6 +2,7 @@
 // প্রত্যাশিত আচরণ নিচের টেস্টগুলোর নামেই লেখা।
 
 const { pool } = require('../../db');
+const { confirmAdmin2FA } = require('../helpers/admin2fa');
 const {
   getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA, extractCsrfToken
 } = require('../helpers/app');
@@ -16,8 +17,9 @@ async function makeAdminAgent() {
     confirmPassword: 'SecurePass123', _csrf: token
   });
   const res = await pool.query(
-    'UPDATE users SET role = $1 WHERE username = $2 RETURNING id', ['admin', username]
+    "UPDATE users SET role = $1, role_key = 'super_admin' WHERE username = $2 RETURNING id", ['admin', username]
   );
+  await confirmAdmin2FA(agent, res.rows[0].id);
   return { agent, userId: res.rows[0].id };
 }
 

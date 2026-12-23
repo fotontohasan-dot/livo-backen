@@ -8,6 +8,7 @@ jest.mock('express-rate-limit', () => {
 process.env.FIREWALL_URL_SCAN = 'false';
 const { pool } = require('../../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
+const { confirmAdmin2FA } = require('../helpers/admin2fa');
 const { parseNumber, checkNumericSettings } = require('../../utils/numberRules');
 
 const BAD = ['-1', 'abc', 'NaN', 'Infinity', '1e9', '0x10', '1,000', '5 5'];
@@ -15,7 +16,8 @@ async function makeUser(admin) {
   const { agent, token } = await getCsrfAgent('/register');
   const username = uniqueUsername('nr');
   await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form').send({ username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-  const id = (await pool.query('UPDATE users SET role = $2 WHERE username = $1 RETURNING id', [username, admin ? 'admin' : 'user'])).rows[0].id;
+  const id = (await pool.query("UPDATE users SET role = $2::text, role_key = CASE WHEN $2::text = 'admin' THEN 'super_admin' END WHERE username = $1 RETURNING id", [username, admin ? 'admin' : 'user'])).rows[0].id;
+  if (admin) await confirmAdmin2FA(agent, id);
   return { agent, id, username, json: (path, body) => agent.post(path).set('X-CSRF-Token', token).send(body), post: (path, body) => agent.post(path).set('X-CSRF-Token', token).type('form').send({ _csrf: token, ...body }) };
 }
 const setting = async (k) => { const r = await pool.query('SELECT value FROM site_settings WHERE key=$1', [k]); return r.rows[0] ? r.rows[0].value : null; };

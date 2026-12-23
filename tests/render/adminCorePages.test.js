@@ -6,6 +6,7 @@
 
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
 const { pool } = require('../../db');
+const { confirmAdmin2FA } = require('../helpers/admin2fa');
 const { cleanupUsers } = require('../helpers/cleanup');
 const bn = require('../../locales/bn.json');
 
@@ -17,9 +18,10 @@ async function makeUser(role) {
   const username = uniqueUsername('core');
   await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
     .send({ username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-  if (role) await pool.query('UPDATE users SET role=$1 WHERE username=$2', [role, username]);
+  if (role) await pool.query('UPDATE users SET role=$1, role_key=$3 WHERE username=$2', [role, username, role === 'admin' ? 'super_admin' : null]);
   const id = (await pool.query('SELECT id FROM users WHERE username=$1', [username])).rows[0].id;
   createdUserIds.push(id);
+  if (role === 'admin') await confirmAdmin2FA(agent, id);
   return { agent, id, username };
 }
 async function csrf(agent, path) {

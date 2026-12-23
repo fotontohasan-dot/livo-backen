@@ -189,7 +189,7 @@ describe('রিলিজ গেট ৫ — admin state-changing রুটে pe
   const ALLOWED = new Set([
     'POST /login', 'POST /login/2fa', 'POST /logout',
     'POST /2fa/mandatory-setup/verify', 'POST /2fa/setup/verify',
-    'POST /2fa/backup-codes/acknowledge', 'POST /2fa/disable'
+    'POST /2fa/backup-codes/acknowledge', 'POST /2fa/disable', 'POST /2fa/confirm'
   ]);
 
   const routes = [...SRC.matchAll(

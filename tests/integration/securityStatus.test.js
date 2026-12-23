@@ -43,6 +43,7 @@ test('শুধু system_diagnostics_view থাকা অ্যাডমিন
 
 test('কোনো গোপন env বা saved মান, বা তার অংশ, পেজে নেই', async () => {
   const a = await makeUser('admin');
+  await rbac.assignUserRole(a.id, 'super_admin');
   // ব্যবহার হয় এমন প্রতিটা সংবেদনশীল নামে চেনা যায় এমন মান; DB-র ঠিকানা ও সেশন-কী চালু অ্যাপের আসলটাই থাকে
   const planted = {};
   ['SETTINGS_ENCRYPTION_KEY', 'KYC_ENCRYPTION_KEY', 'BACKUP_ENCRYPTION_KEY', 'TELEGRAM_SETTINGS_KEY', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_WEBHOOK_SECRET',

@@ -392,7 +392,7 @@ describe('অ্যাডমিন কনফিগ (/admin/settings/update)', ()
       .send({ username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
     const row = (await pool.query('SELECT id FROM users WHERE username=$1', [username])).rows[0];
     created.push(row.id);
-    await pool.query("UPDATE users SET role='admin' WHERE id=$1", [row.id]);
+    await pool.query("UPDATE users SET role='admin', role_key = 'super_admin' WHERE id=$1", [row.id]);
     return { agent, token };
   }
 

@@ -220,7 +220,7 @@ describe('অ্যাডমিন ফ্রি বেট — reason admin:<id>:
       .send({ username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
     const adminId = (await pool.query('SELECT id FROM users WHERE username=$1', [username])).rows[0].id;
     users.push(adminId);
-    await pool.query("UPDATE users SET role='admin' WHERE id=$1", [adminId]);
+    await pool.query("UPDATE users SET role='admin', role_key = 'super_admin' WHERE id=$1", [adminId]);
     // ফ্রি বেট দিতে প্রতিবার অথেন্টিকেটর কোড লাগে (middleware/requireAdmin2FA.js)
     await enableAdmin2FA(adminId);
 

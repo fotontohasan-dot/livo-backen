@@ -43,7 +43,6 @@
       <form method="POST" action="/admin/agents/<%= agent.id %>/debit" class="u-stack u-stack--sm" data-confirm="<%= t('agent_debit_confirm') %>" data-confirm-danger>
         <input class="ui-input" type="number" name="amount" min="1" step="1" required placeholder="<%= t('agent_col_amount') %>" aria-label="<%= t('agent_col_amount') %>">
         <input class="ui-input" type="text" name="note" maxlength="200" placeholder="<%= t('agent_col_note') %>" aria-label="<%= t('agent_col_note') %>">
-        <input class="ui-input u-mono" type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="<%= t('admin_2fa_stepup_placeholder') %>" aria-label="<%= t('admin_2fa_stepup_placeholder') %>">
         <button type="submit" class="ui-btn ui-btn--danger ui-btn--block"><%= t('agent_debit_btn') %></button>
       </form>
     </div>
@@ -71,6 +70,13 @@
         <input class="ui-input" type="password" name="password" required minlength="10" autocomplete="new-password" placeholder="<%= t('agent_col_password') %>" aria-label="<%= t('agent_col_password') %>">
         <input class="ui-input" type="password" name="confirmPassword" required minlength="10" autocomplete="new-password" placeholder="<%= t('agent_col_password_confirm') %>" aria-label="<%= t('agent_col_password_confirm') %>">
         <button type="submit" class="ui-btn ui-btn--secondary ui-btn--block"><%= t('agent_password_btn') %></button>
+      </form>
+    </div>
+    <div class="ui-card ui-card--pad">
+      <div class="ui-card__head"><span><i class="fas fa-shield-halved" aria-hidden="true"></i> <%= t('agent_2fa_reset_heading') %></span></div>
+      <p class="u-small"><%= t('agent_2fa_reset_hint') %></p>
+      <form method="POST" action="/admin/agents/<%= agent.id %>/2fa/reset" data-confirm="<%= t('agent_2fa_reset_confirm') %>" data-confirm-danger>
+        <button type="submit" class="ui-btn ui-btn--secondary ui-btn--block"><%= t('agent_2fa_reset_btn') %></button>
       </form>
     </div>
     <div class="ui-card ui-card--pad">

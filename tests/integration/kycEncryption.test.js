@@ -26,6 +26,7 @@ async function register(role) {
 async function makeAdmin(permissions) {
   const a = await register('admin');
   if (permissions) await rbac.assignUserRole(a.id, (await rbac.createRole({ name: `R-${uniqueUsername()}`, permissions })).key);
+  else await rbac.assignUserRole(a.id, 'super_admin');
   await enableAdmin2FA(a.id);
   return a;
 }

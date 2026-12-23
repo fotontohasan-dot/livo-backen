@@ -3,7 +3,6 @@
 
 const DEFAULT_ORIGINS = [
   'https://bet420-backen.onrender.com',
-  'http://localhost:3000',
 ];
 
 const LOCALHOST_ANY_PORT = /^http:\/\/localhost:\d+$/;
@@ -27,7 +26,13 @@ function isAllowedOrigin(origin, opts = {}) {
   const allowMissing = opts.allowMissing !== false;
   if (!origin) return allowMissing;
   if (origin === 'null') return false;
-  return ALLOWED_ORIGINS.includes(origin) || LOCALHOST_ANY_PORT.test(origin);
+  return ALLOWED_ORIGINS.includes(origin) || (process.env.NODE_ENV !== 'production' && LOCALHOST_ANY_PORT.test(origin));
 }
 
-module.exports = { ALLOWED_ORIGINS, LOCALHOST_ANY_PORT, isAllowedOrigin };
+/** Origin আর রিকোয়েস্টের Host একই সাইট কি না ("null" বা ভাঙা মান কখনো নয়)। */
+function isSameHost(origin, host) {
+  if (!origin || !host) return false;
+  try { return new URL(origin).host === String(host).toLowerCase(); } catch (e) { return false; }
+}
+
+module.exports = { ALLOWED_ORIGINS, LOCALHOST_ANY_PORT, isAllowedOrigin, isSameHost };

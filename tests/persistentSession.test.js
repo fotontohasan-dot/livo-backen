@@ -15,6 +15,7 @@ const client = pool.__client;
 const RAW = 'a'.repeat(64);
 
 beforeEach(() => {
+  jest.spyOn(Math, 'random').mockReturnValue(0.5); // issueToken-এর ১% পরিষ্কারের কোয়েরি যেন মকের ক্রম না ভাঙে
   pool.query.mockReset();
   pool.connect.mockClear();
   client.query.mockReset();

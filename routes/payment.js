@@ -1,5 +1,7 @@
 const express = require('express');
+const { requireRecentAdmin2FA } = require('../middleware/requireRecentAdmin2FA');
 const router = express.Router();
+const { alertLargeWithdraw } = require('../services/moneyWatch');
 const { pool } = require('../db');
 const bcrypt = require('bcryptjs');
 const { createBonus, createDepositTurnover, canWithdraw } = require('../services/turnover');
@@ -711,6 +713,7 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
 
     await notifyAdmins('নতুন উইথড্র রিকোয়েস্ট', `${req.session.user.username} ${amount} টাকা উইথড্র চেয়েছে (${method})।`);
     notifyPaymentRequest(created.rows[0].id);
+    alertLargeWithdraw({ requestId: created.rows[0].id, userId, amount });
 
     req.flash('success', req.t('payment_withdraw_request_sent'));
     res.redirect('/payment/history');
@@ -832,7 +835,7 @@ function resolveDepositDateRange(query) {
 // ['bkash','nagad','rocket'] হার্ডকোড ছিল (ট্যাব, টোটাল কোয়েরি, ফলব্যাক),
 // VALID_METHODS-এ থাকা upay/bank/crypto কোথাও ধরা পড়ত না — সবসময় HTTP 200
 // আসায় লুকিয়ে থাকত। এখন VALID_METHODS-ই একমাত্র সত্যের উৎস।
-router.get('/admin/deposits', isAdminForbidden, rbac.requirePermission('payments_view'), async (req, res) => {
+router.get('/admin/deposits', isAdminForbidden, rbac.requirePermission('payments_view'), require('../middleware/dateRangeNormalize').dateRangeNormalize, async (req, res) => {
   const methods = VALID_METHODS.map((key) => ({ key, ...(DEPOSIT_METHOD_META[key] || { icon: 'fa-coins', label: key }) }));
   const rawMethod = String(req.query.method || '');
   const method = VALID_METHODS.includes(rawMethod) ? rawMethod : 'bkash';
@@ -1102,7 +1105,7 @@ async function rejectPaymentRequestById(id) {
   }
 }
 
-router.post('/admin/approve/:id', isAdminForbidden, rbac.requirePermission('payments_approve'), async (req, res) => {
+router.post('/admin/approve/:id', isAdminForbidden, rbac.requirePermission('payments_approve'), requireRecentAdmin2FA, async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (!Number.isInteger(id) || id <= 0) {
     req.flash('error', req.t('payment_invalid_request_id'));
@@ -1127,7 +1130,7 @@ router.post('/admin/approve/:id', isAdminForbidden, rbac.requirePermission('paym
   res.redirect('/payment/admin/payments?tab=' + (result.request.type === 'withdraw' ? 'withdraw' : 'deposit'));
 });
 
-router.post('/admin/reject/:id', isAdminForbidden, rbac.requirePermission('payments_reject'), async (req, res) => {
+router.post('/admin/reject/:id', isAdminForbidden, rbac.requirePermission('payments_reject'), requireRecentAdmin2FA, async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (!Number.isInteger(id) || id <= 0) {
     req.flash('error', req.t('payment_invalid_request_id'));
@@ -1179,7 +1182,7 @@ async function logBulkPaymentAction(req, actionType, label, succeeded, failed, i
   }
 }
 
-router.post('/admin/payments/bulk-approve', isAdminForbidden, rbac.requirePermission('payments_approve'), async (req, res) => {
+router.post('/admin/payments/bulk-approve', isAdminForbidden, rbac.requirePermission('payments_approve'), requireRecentAdmin2FA, async (req, res) => {
   const cleanIds = parseBulkIds(req.body);
   if (cleanIds.length === 0) {
     return res.status(400).json({ success: false, error: req.t('payment_no_ids_selected') });
@@ -1198,7 +1201,7 @@ router.post('/admin/payments/bulk-approve', isAdminForbidden, rbac.requirePermis
   res.json({ success: true, total: cleanIds.length, succeeded, failed, results });
 });
 
-router.post('/admin/payments/bulk-reject', isAdminForbidden, rbac.requirePermission('payments_reject'), async (req, res) => {
+router.post('/admin/payments/bulk-reject', isAdminForbidden, rbac.requirePermission('payments_reject'), requireRecentAdmin2FA, async (req, res) => {
   const cleanIds = parseBulkIds(req.body);
   if (cleanIds.length === 0) {
     return res.status(400).json({ success: false, error: req.t('payment_no_ids_selected') });

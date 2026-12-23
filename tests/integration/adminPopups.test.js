@@ -62,7 +62,7 @@ beforeAll(async () => {
   await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form').send({
     username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token
   });
-  await pool.query('UPDATE users SET role = $1 WHERE username = $2', ['admin', username]);
+  await pool.query("UPDATE users SET role = $1, role_key = 'super_admin' WHERE username = $2", ['admin', username]);
   adminAgent = agent;
   csrf = extractCsrfToken((await adminAgent.get('/admin/popups')).text);
   if (!csrf) throw new Error('CSRF token not found on /admin/popups');

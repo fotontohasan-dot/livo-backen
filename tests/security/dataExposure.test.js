@@ -20,7 +20,7 @@ async function make(role) {
   const { agent, token } = await getCsrfAgent('/register');
   const username = uniqueUsername('de');
   await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form').send({ username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-  const id = (await pool.query('UPDATE users SET role=$2 WHERE username=$1 RETURNING id', [username, role])).rows[0].id;
+  const id = (await pool.query('UPDATE users SET role=$2, role_key=$3 WHERE username=$1 RETURNING id', [username, role, role === 'admin' ? 'super_admin' : null])).rows[0].id;
   return { agent, token, id, username, post: (p, b) => agent.post(p).set('X-CSRF-Token', token).type('form').send({ _csrf: token, ...b }) };
 }
 

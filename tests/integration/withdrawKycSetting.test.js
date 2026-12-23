@@ -19,7 +19,7 @@ async function makeAdmin(permissions) {
   const username = uniqueUsername('kst');
   await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
     .send({ username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
-  const id = (await pool.query("UPDATE users SET role = 'admin' WHERE username = $1 RETURNING id", [username])).rows[0].id;
+  const id = (await pool.query("UPDATE users SET role = 'admin', role_key = 'super_admin' WHERE username = $1 RETURNING id", [username])).rows[0].id;
   if (permissions) await rbac.assignUserRole(id, (await rbac.createRole({ name: `R-${uniqueUsername()}`, permissions })).key);
   await enableAdmin2FA(id);
   return { agent, id, token };

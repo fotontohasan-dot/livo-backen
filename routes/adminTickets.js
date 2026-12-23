@@ -11,6 +11,7 @@
 // ---------------------------------------------------------------------------
 
 const express = require('express');
+const { requireRecentAdmin2FA } = require('../middleware/requireRecentAdmin2FA');
 const router = express.Router();
 const { pool } = require('../db');
 const rbac = require('../services/rbac');
@@ -122,7 +123,7 @@ router.post('/events/:id/status', rbac.requirePermission(PERM), async (req, res)
 // রিফান্ডে টিকেট void হয়, sold_qty কমে (ইনভেন্টরি ফিরে আসে) এবং টাকা
 // ইউজারের ব্যালেন্সে ক্রেডিট হয় — তিনটাই একই ট্রানজেকশনে
 // (services/tickets.js-এর refundOrder)।
-router.post('/orders/:id/refund', rbac.requirePermission(PERM), async (req, res) => {
+router.post('/orders/:id/refund', rbac.requirePermission(PERM), requireRecentAdmin2FA, async (req, res) => {
   try {
     const order = await tickets.refundOrder(req.params.id, { refundToBalance: true });
     await logAdminAction(req.session.user.id, req.session.user.username,

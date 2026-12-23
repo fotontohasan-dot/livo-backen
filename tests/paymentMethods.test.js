@@ -46,7 +46,7 @@ async function makeAdmin() {
   const u = await makeUser('pmadm');
   const secret = speakeasy.generateSecret({ length: 20 }).base32;
   await pool.query(
-    `UPDATE users SET role = 'admin', totp_secret = $1, totp_enabled = true, totp_last_used_step = NULL
+    `UPDATE users SET role = 'admin', role_key = 'super_admin', totp_secret = $1, totp_enabled = true, totp_last_used_step = NULL
      WHERE id = $2`,
     [secretBox.encrypt(secret), u.id]
   );

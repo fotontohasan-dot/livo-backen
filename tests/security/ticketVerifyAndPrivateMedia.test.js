@@ -13,7 +13,7 @@ async function registerAgent() {
 }
 async function makeStaff(permissions) {
   const u = await registerAgent();
-  await pool.query("UPDATE users SET role='admin' WHERE id=$1", [u.userId]);
+  await pool.query("UPDATE users SET role='admin', role_key = 'super_admin' WHERE id=$1", [u.userId]);
   const role = await rbac.createRole({ name: `Staff-${uniqueUsername()}`, permissions });
   await rbac.assignUserRole(u.userId, role.key);
   return u;

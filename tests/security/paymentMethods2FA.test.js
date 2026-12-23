@@ -48,12 +48,12 @@ async function makeAdmin({ with2FA = true } = {}) {
   const codes = generateBackupCodes(3);
   const r = with2FA
     ? await pool.query(
-      `UPDATE users SET role = 'admin', totp_secret = $1, totp_enabled = true,
+      `UPDATE users SET role = 'admin', role_key = 'super_admin', totp_secret = $1, totp_enabled = true,
               totp_backup_codes = $2, totp_last_used_step = NULL
         WHERE username = $3 RETURNING id`,
       [secretBox.encrypt(secret), await hashBackupCodes(codes), username])
     : await pool.query(
-      `UPDATE users SET role = 'admin', totp_secret = NULL, totp_enabled = false
+      `UPDATE users SET role = 'admin', role_key = 'super_admin', totp_secret = NULL, totp_enabled = false
         WHERE username = $1 RETURNING id`, [username]);
   const id = r.rows[0].id;
   createdUserIds.push(id);

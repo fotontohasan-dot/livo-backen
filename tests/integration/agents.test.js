@@ -1,4 +1,4 @@
-// এজেন্ট সিস্টেম — ধাপ ১: অ্যাডমিন এজেন্ট তৈরি করে, ব্যালেন্স দেয় (শুধু পরিমাণ)/কাটে (2FA),
+// এজেন্ট সিস্টেম — ধাপ ১: অ্যাডমিন এজেন্ট তৈরি করে, ব্যালেন্স দেয় /কাটে (শুধু পরিমাণ; সাম্প্রতিক 2FA লাগে),
 // এজেন্ট শুধু নিজের লিংকে লগইন করতে পারে, ব্লক/পাসওয়ার্ড বদলে পুরনো সেশন বাতিল হয়।
 jest.mock('../../services/telegramNotify', () => ({
   notifyTelegram: jest.fn().mockResolvedValue({ sent: true })
@@ -8,7 +8,7 @@ const request = require('supertest');
 const { pool } = require('../../db');
 const { app, getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA, extractCsrfToken } = require('../helpers/app');
 const { cleanupUsers } = require('../helpers/cleanup');
-const { enableAdmin2FA, admin2faCode } = require('../helpers/admin2fa');
+const { enableAdmin2FA, confirmAdmin2FA, passAgent2FA } = require('../helpers/admin2fa');
 const agentsSvc = require('../../services/agents');
 
 const created = [];
@@ -28,8 +28,9 @@ async function register(prefix) {
 
 async function makeAdmin() {
   const a = await register('agadm');
-  await pool.query("UPDATE users SET role = 'admin' WHERE id = $1", [a.id]);
+  await pool.query("UPDATE users SET role = 'admin', role_key = 'super_admin' WHERE id = $1", [a.id]);
   await enableAdmin2FA(a.id);
+  await confirmAdmin2FA(a.agent, a.id);
   return a;
 }
 
@@ -53,7 +54,8 @@ async function agentLogin(code, username, password = PASS) {
   const token = extractCsrfToken(page.text);
   const res = await browser.post(`/ag/${code}/login`).set('User-Agent', REALISTIC_UA).type('form')
     .send({ _csrf: token, username, password });
-  return { browser, res, page };
+  if (res.status !== 302) return { browser, res, page };
+  return { browser, res: await passAgent2FA(browser, code), page };
 }
 
 afterAll(async () => {
@@ -126,7 +128,7 @@ describe('অ্যাডমিন: এজেন্টকে ব্যালে�
     return admin.agent.post(`/admin/agents/${ag.id}/${path}`).type('form').send({ _csrf: token, ...body });
   };
 
-  test('দেওয়া: শুধু পরিমাণ দিলেই যায় (2FA/নোট লাগে না — মালিকের সিদ্ধান্ত); লেজারে সারি, balance_after মেলে', async () => {
+  test('দেওয়া: শুধু পরিমাণ দিলেই যায় (নোট লাগে না); লেজারে সারি, balance_after মেলে', async () => {
     await post('credit', { amount: '500' });
     expect(Number((await agentRow(ag.id)).balance)).toBe(500);
     const l = (await pool.query('SELECT * FROM agent_ledger WHERE agent_id = $1 ORDER BY id', [ag.id])).rows;
@@ -169,7 +171,7 @@ describe('অ্যাডমিন: এজেন্টকে ব্যালে�
     expect(n).toBe(0);
   });
 
-  test('কাটা: শুধু পরিমাণ দিলেই যায় (2FA নেই — মালিকের সিদ্ধান্ত)', async () => {
+  test('কাটা: শুধু পরিমাণ দিলেই যায়', async () => {
     await post('debit', { amount: '200' });
     expect(Number((await agentRow(ag.id)).balance)).toBe(300);
     const totals = await agentsSvc.getTotals(ag.id);
@@ -314,5 +316,58 @@ describe('ব্লক ও পাসওয়ার্ড বদল — পু�
     expect((await browser.get(`/ag/${a.row.link_code}/panel`)).status).toBe(302);
     expect((await agentLogin(a.row.link_code, a.username)).res.status).toBe(401);
     expect((await agentLogin(a.row.link_code, a.username, NEW)).res.status).toBe(302);
+  });
+});
+
+describe('এজেন্টের 2FA', () => {
+  let admin; let a;
+  beforeAll(async () => { admin = await makeAdmin(); a = await createViaAdmin(admin); });
+
+  const passwordOnly = async () => {
+    const browser = request.agent(app);
+    const token = extractCsrfToken((await browser.get(`/ag/${a.row.link_code}`)).text);
+    const res = await browser.post(`/ag/${a.row.link_code}/login`).type('form').send({ _csrf: token, username: a.username, password: PASS });
+    return { browser, res };
+  };
+  const sendCode = async (browser, token) => {
+    const csrf = extractCsrfToken((await browser.get(`/ag/${a.row.link_code}/2fa`)).text);
+    return browser.post(`/ag/${a.row.link_code}/2fa`).type('form').send({ _csrf: csrf, token });
+  };
+
+  test('শুধু পাসওয়ার্ডে প্যানেল খোলে না; ভুল কোডেও না; সেট করার পরেই খোলে', async () => {
+    const { browser, res } = await passwordOnly();
+    expect(res.headers.location).toBe(`/ag/${a.row.link_code}/2fa`);
+    expect((await browser.get(`/ag/${a.row.link_code}/panel`)).status).toBe(302);
+    expect((await sendCode(browser, '000000')).status).toBe(401);
+    expect((await agentRow(a.row.id)).totp_enabled).toBe(false);
+    expect((await passAgent2FA(browser, a.row.link_code)).headers.location).toBe(`/ag/${a.row.link_code}/panel`);
+    expect((await browser.get(`/ag/${a.row.link_code}/panel`)).status).toBe(200);
+    const row = await agentRow(a.row.id);
+    expect(row.totp_enabled).toBe(true);
+    expect(row.totp_secret).toMatch(/^v1:/); // সিক্রেট এনক্রিপ্টেড
+  });
+
+  test('চালু থাকলে সিক্রেট আর দেখানো হয় না; একই কোড দুবার চলে না', async () => {
+    const { browser } = await passwordOnly();
+    const page = await browser.get(`/ag/${a.row.link_code}/2fa`);
+    expect(page.text).not.toContain('data-totp-secret');
+    expect((await passAgent2FA(browser, a.row.link_code)).status).toBe(302);
+    const step = (await agentRow(a.row.id)).totp_last_used_step;
+    expect(await agentsSvc.verify2FA(a.row.id, '000000')).toBe(false);
+    const code = require('speakeasy').totp({ secret: require('../../utils/secretBox').decrypt((await agentRow(a.row.id)).totp_secret), encoding: 'base32', time: Number(step) * 30 });
+    expect(await agentsSvc.verify2FA(a.row.id, code)).toBe(false);
+  });
+
+  test('পাসওয়ার্ড ছাড়া 2FA পাতা খোলে না; অ্যাডমিন রিসেট করলে খোলা সেশন বাতিল ও নতুন করে সেট হয়', async () => {
+    const guest = await request(app).get(`/ag/${a.row.link_code}/2fa`);
+    expect(guest.headers.location).toBe(`/ag/${a.row.link_code}`);
+    const { browser } = await agentLogin(a.row.link_code, a.username);
+    expect((await browser.get(`/ag/${a.row.link_code}/panel`)).status).toBe(200);
+    const token = await csrfFrom(admin.agent, `/admin/agents/${a.row.id}`);
+    await admin.agent.post(`/admin/agents/${a.row.id}/2fa/reset`).type('form').send({ _csrf: token });
+    expect((await agentRow(a.row.id)).totp_enabled).toBe(false);
+    expect((await browser.get(`/ag/${a.row.link_code}/panel`)).status).toBe(302);
+    const again = await passwordOnly();
+    expect((await again.browser.get(`/ag/${a.row.link_code}/2fa`)).text).toContain('data-totp-secret');
   });
 });
