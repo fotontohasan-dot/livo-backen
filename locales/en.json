@@ -4964,6 +4964,7 @@
   "profile_msg_card_duplicate": "❌ This account number is already added.",
   "profile_msg_card_limit": "❌ You can keep at most {value} accounts.",
   "admin_staff_edit_denied": "Only an admin who manages roles can edit a staff account.",
+  "admin_reset_same_staff": "Viewing this user's reset code and resetting the PIN or clearing the hold must be done by different staff. Ask another staff member.",
   "abk_2fa_hint": "Creating, downloading, restoring or deleting a backup needs the current 6-digit code from your authenticator app. Each code works once.",
   "games_launch_play": "Play now",
   "bet_daily_limit": "You have reached today's limit of {value} bets. Please try again tomorrow.",

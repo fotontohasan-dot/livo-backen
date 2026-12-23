@@ -28,6 +28,7 @@ const crypto = require('crypto');
 const { pool } = require('../db');
 const { minLengthFor } = require('../utils/passwordPolicy');
 const secretBox = require('../utils/secretBox');
+const securityResetGuard = require('./securityResetGuard');
 
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 8;
@@ -99,6 +100,13 @@ async function findUserByIdentifier(identifier, db = pool) {
   return r.rows[0] || null;
 }
 
+/** কোড দিয়ে রিসেট চলে কি না — সরাসরি রিসেটের একই শর্ত; সারি লক করে পড়ে। */
+async function isCodeResettable(userId, client) {
+  const u = (await client.query(
+    'SELECT role, role_key, agent_id, deleted_at, is_banned FROM users WHERE id = $1 FOR UPDATE', [userId])).rows[0];
+  return !!u && directResetRefusal(u) === null;
+}
+
 /** মেয়াদ পেরোনো pending কোডগুলোকে 'expired' করা (তালিকা ও নতুন অনুরোধের আগে)। */
 async function expireStale(db = pool) {
   await db.query(
@@ -109,7 +117,8 @@ async function expireStale(db = pool) {
 
 /**
  * ইউজারের জন্য রিসেট কোড তৈরি (বা মেয়াদ থাকা আগের কোডটাই রাখা)।
- * @returns {{ id:number, created:boolean, expiresAt:Date }}
+ * শুধু সাধারণ সক্রিয় ইউজার (directResetRefusal); অন্যদের জন্য null।
+ * @returns {Promise<null|{ id:number, created:boolean, expiresAt:Date }>}
  */
 async function createRequest(userId, { ip = null, userAgent = null } = {}) {
   const client = await pool.connect();
@@ -117,6 +126,10 @@ async function createRequest(userId, { ip = null, userAgent = null } = {}) {
     await client.query('BEGIN');
     // একই ইউজারের দুটো সমান্তরাল অনুরোধ যেন দুটো কোড না বানায়
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`pwreset:${userId}`]);
+    if (!(await isCodeResettable(userId, client))) {
+      await client.query('ROLLBACK');
+      return null;
+    }
     await client.query(
       `UPDATE password_reset_requests SET status = 'expired'
         WHERE user_id = $1 AND status = 'pending' AND expires_at <= NOW()`,
@@ -198,23 +211,33 @@ async function countPending() {
  * @returns {{ ok:true, code:string, username:string, expiresAt:Date } | { ok:false, reason:string }}
  */
 async function revealCode(requestId, adminId) {
-  const r = await pool.query(
-    `UPDATE password_reset_requests r
-        SET revealed_by = COALESCE(r.revealed_by, $2), revealed_at = COALESCE(r.revealed_at, NOW())
-       FROM users u
-      WHERE r.id = $1 AND u.id = r.user_id AND r.status = 'pending' AND r.expires_at > NOW()
-      RETURNING r.code_encrypted, r.expires_at, u.username, u.phone, r.user_id`,
-    [requestId, adminId]
-  );
-  if (!r.rows[0]) return { ok: false, reason: 'not_pending' };
-  return {
-    ok: true,
-    code: formatCode(secretBox.decrypt(r.rows[0].code_encrypted)),
-    username: r.rows[0].username,
-    phone: r.rows[0].phone || null,
-    userId: r.rows[0].user_id,
-    expiresAt: r.rows[0].expires_at
-  };
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const refuse = async (reason) => { await client.query('ROLLBACK'); return { ok: false, reason }; };
+    const target = (await client.query('SELECT user_id FROM password_reset_requests WHERE id = $1', [requestId])).rows[0];
+    if (!target || !(await isCodeResettable(target.user_id, client))) return await refuse('not_pending');
+    if (!(await securityResetGuard.claim(client, { userId: target.user_id, adminId, action: securityResetGuard.CODE_VIEWED }))) {
+      return await refuse('same_staff');
+    }
+    const row = (await client.query(
+      `UPDATE password_reset_requests r
+          SET revealed_by = COALESCE(r.revealed_by, $2), revealed_at = COALESCE(r.revealed_at, NOW())
+         FROM users u
+        WHERE r.id = $1 AND u.id = r.user_id AND r.status = 'pending' AND r.expires_at > NOW()
+        RETURNING r.code_encrypted, r.expires_at, u.username, u.phone, r.user_id`,
+      [requestId, adminId]
+    )).rows[0];
+    if (!row) return await refuse('not_pending');
+    const code = formatCode(secretBox.decrypt(row.code_encrypted));
+    await client.query('COMMIT');
+    return { ok: true, code, username: row.username, phone: row.phone || null, userId: row.user_id, expiresAt: row.expires_at };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 async function cancelRequest(requestId, adminId) {
@@ -272,6 +295,10 @@ async function redeem({ identifier, code, passwordLength = 0, hashPassword }) {
     if (passwordLength < minLengthFor(user)) {
       await client.query('ROLLBACK');
       return { ok: false, reason: 'too_short' };
+    }
+    if (!(await isCodeResettable(user.id, client))) {
+      await client.query('ROLLBACK');
+      return { ok: false, reason: 'invalid' };
     }
     const hashed = await hashPassword();
     await client.query(
