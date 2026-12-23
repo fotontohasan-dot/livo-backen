@@ -199,7 +199,7 @@ describe('লগইন ও 2FA নীতি', () => {
 });
 
 describe('তৃতীয় পক্ষের স্ক্রিপ্ট ও CSP', () => {
-  test.each(['chart.umd.min.js', 'confetti.browser.js', 'three.min.js'])('/js/vendor/%s নিজের সার্ভার থেকে আসে', async (f) => {
+  test.each(['chart.umd.min.js', 'confetti.browser.js', 'three.module.js', 'three.core.js'])('/js/vendor/%s নিজের সার্ভার থেকে আসে', async (f) => {
     const res = await request(app).get(`/js/vendor/${f}`);
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toMatch(/javascript/);

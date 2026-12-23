@@ -43,6 +43,7 @@
   .instr .muted { color: var(--text-muted); }
   .instr .bold { font-weight: 700; }
   .refresh-btn { width: 100%; margin-top: 14px; padding: 10px; border-radius: 30px; border: none; background: rgba(59,130,246,0.15); color: #60a5fa; font-weight: 700; }
+  a.refresh-btn { display: block; text-align: center; text-decoration: none; }
 
   .field-group { padding: 0 16px; margin-bottom: 16px; }
   .field-group label { display: block; font-weight: 700; margin-bottom: 6px; font-size: 14px; }
@@ -107,7 +108,7 @@
     </div>
   </div>
 
-  <a href="/profile/cards" class="fab-add"><i class="fas fa-plus"></i></a>
+  <a href="/profile/cards?from=withdraw" class="fab-add"><i class="fas fa-plus"></i></a>
 
   <%- include('../partials/flash') %>
   <% if (typeof resetHoldMessage !== 'undefined' && resetHoldMessage) { %><div class="alert alert-error" role="status" data-reset-hold><%= resetHoldMessage %></div><% } %>
@@ -224,6 +225,13 @@
   <% if (!hasWithdrawPin) { %>
     <div class="instr rt2-4" id="pinNotConfiguredNotice">
       <p class="rt2-5">⚠️ <%= t('wd2_set_pin_first') %> <a class="rt2-6" href="/profile/security"><%= t.wd2_set_here %></a></p>
+    </div>
+  <% } %>
+
+  <% if (noDestination) { %>
+    <div class="instr rt2-4" id="noWalletNotice">
+      <p class="bold"><%= t.wd2_add_wallet_first %></p>
+      <a class="refresh-btn" id="addWalletLink" href="/profile/cards?from=withdraw"><i class="fas fa-plus"></i> <%= t.wd2_add_wallet_btn %></a>
     </div>
   <% } %>
 
