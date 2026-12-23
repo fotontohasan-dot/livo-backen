@@ -54,9 +54,9 @@ cp sports-api/.env.example sports-api/.env   # তারপর আসল key ব
 | `VAPID_PRIVATE_KEY` | উপরের কমান্ডের সাথেই পাবে |
 | `VAPID_SUBJECT` | `mailto:you@example.com` ফরম্যাটে |
 
-### Telegram Bot (AI assistant, GitHub-এ write access সহ)
+### Telegram Bot (নোটিশ, পেমেন্ট অনুমোদন ও AI assistant)
 
-⚠️ **এই বট GitHub repo-তে সরাসরি কমিট করতে পারে — নিচের তিনটা variable ছাড়া বট চালু হবে না (ইচ্ছাকৃতভাবে fail-closed রাখা হয়েছে):**
+বট রিপো বা সার্ভারের কোনো ফাইল পড়তে বা বদলাতে পারে না। নিচের variable ছাড়া বট কোনো মেসেজ নেয় না (fail-closed):
 
 | Variable | কী জন্য |
 |---|---|
@@ -64,10 +64,7 @@ cp sports-api/.env.example sports-api/.env   # তারপর আসল key ব
 | `TELEGRAM_WEBHOOK_SECRET` | নিজে বানাও, যেমন: `openssl rand -hex 24`। Telegram-এর webhook request সত্যি Telegram থেকে এসেছে কিনা যাচাই করতে ব্যবহার হয়। |
 | `TELEGRAM_ADMIN_CHAT_ID` | তোমার নিজের Telegram chat id। শুধু এই chat থেকে আসা মেসেজেই বট সাড়া দেবে। বট-কে `/start` পাঠালে বা [@userinfobot](https://t.me/userinfobot)-কে মেসেজ দিলে chat id পাওয়া যায়। |
 | `ANTHROPIC_API_KEY` | বট যে AI মডেল ব্যবহার করে তার জন্য। |
-| `GITHUB_TOKEN` | GitHub Personal Access Token — **শুধু এই একটা repo-তে Contents: Read & Write** পারমিশন দিয়ে fine-grained token বানানো উচিত, পুরো অ্যাকাউন্টের access দেওয়া উচিত না। |
 | `RENDER_EXTERNAL_URL` | Render-এ ডিপ্লয় করা সার্ভারের পাবলিক URL (webhook রেজিস্টার করতে লাগে)। |
-
-বট এখন যেকোনো GitHub ফাইল edit করার আগে Telegram-এ "হ্যাঁ/না" জিজ্ঞেস করে নিশ্চিত হবে — না লিখলে ৫ মিনিট পর নিজে থেকেই বাতিল হয়ে যায়।
 
 ### অন্যান্য
 
