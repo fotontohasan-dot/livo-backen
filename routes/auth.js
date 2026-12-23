@@ -4,7 +4,8 @@ const { issueToken, hashToken } = require('../utils/tokens');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
-const { normalizeEmail, normalizeUsername, normalizePhone, normalizeIdentifier } = require('../utils/identity');
+const { normalizeEmail, normalizeUsername, normalizePhone, isAllowedUsername } = require('../utils/identity');
+const { findAccount } = require('../services/accountLookup');
 // অস্তিত্বহীন ইউজারের ক্ষেত্রে bcrypt.compare() একদমই না চালালে (শুধু `!user ||` শর্ট-সার্কিটে থেমে গেলে)
 // রেসপন্স প্রায় তাৎক্ষণিক আসে, কিন্তু ভুল পাসওয়ার্ড দিলে পুরো bcrypt cost (~৫০-১০০ms) লাগে — যদিও
 // এরর মেসেজ দুই ক্ষেত্রেই এক, এই টাইমিং পার্থক্য দিয়েই ইমেইল/ফোন অস্তিত্ব যাচাই (এনিউমারেশন) করা যায়।
@@ -303,7 +304,7 @@ router.post('/register', async (req, res) => {
       req.flash('error', req.t('auth_username_password_required'));
       return res.redirect('/register');
     }
-    if (!/^[A-Za-z0-9_.]{3,20}$/.test(username)) {
+    if (!isAllowedUsername(username)) {
       req.flash('error', req.t('auth_username_format_invalid'));
       return res.redirect('/register');
     }
@@ -340,6 +341,11 @@ router.post('/register', async (req, res) => {
         req.flash('error', req.t('auth_phone_already_registered'));
         return res.redirect('/register');
       }
+    }
+
+    if ((await pool.query('SELECT 1 FROM users WHERE LOWER(username) = LOWER($1)', [username])).rowCount) {
+      req.flash('error', req.t('admin_username_taken'));
+      return res.redirect('/register');
     }
 
     const hashed = await bcrypt.hash(password, BCRYPT_COST);
@@ -422,8 +428,12 @@ router.post('/register', async (req, res) => {
     await saveSession(req);
     res.redirect('/');
   } catch (err) {
-    console.error(err);
-    req.flash('error', req.t('auth_registration_failed'));
+    // একসাথে দুটো অনুরোধ এলে দ্বিতীয়টা unique index-এ আটকায়
+    const taken = err.code === '23505' && /phone|email|username/.exec(String(err.constraint));
+    if (!taken) console.error(err);
+    req.flash('error', req.t(taken
+      ? { phone: 'auth_phone_already_registered', email: 'auth_email_already_registered', username: 'admin_username_taken' }[taken[0]]
+      : 'auth_registration_failed'));
     res.redirect('/register');
   }
 });
@@ -516,11 +526,12 @@ async function findOrCreateGoogleUser(profile) {
   }
 
   const unusablePassword = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), BCRYPT_COST);
-  const baseUsername = ((profile.email || '').split('@')[0] || 'user').replace(/[^A-Za-z0-9_.]/g, '').slice(0, 15) || 'user';
+  const local = (profile.email || '').split('@')[0].replace(/[^A-Za-z0-9_.]/g, '').slice(0, 15);
+  const baseUsername = isAllowedUsername(local) ? local : 'user';
   let username = baseUsername;
   let suffix = 0;
   while (true) {
-    const clash = await pool.query('SELECT 1 FROM users WHERE username = $1', [username]);
+    const clash = await pool.query('SELECT 1 FROM users WHERE LOWER(username) = LOWER($1)', [username]);
     if (clash.rows.length === 0) break;
     suffix++;
     username = `${baseUsername}${suffix}`.slice(0, 20);
@@ -655,19 +666,9 @@ router.post('/login', async (req, res) => {
   }
 
   try {
-    // LOWER(email) — পুরোনো রেকর্ড মিশ্র-কেসে জমা থাকতে পারে, সেগুলোতেও লগইন কাজ করবে।
-    // username = $1 — email/phone ছাড়া রেজিস্টার করা অ্যাকাউন্টের (এখন সম্ভব, যেহেতু
-    // রেজিস্ট্রেশনে email/phone আর বাধ্যতামূলক নয়) একমাত্র লগইন-পথ username, তাই এটা
-    // যোগ না করলে সেই অ্যাকাউন্টগুলো তৈরি হওয়ার পরই চিরতরে লক হয়ে যেত।
-    const loginIdentifier = normalizeIdentifier(identifier);
-    const result = await pool.query(
-      // কলামগুলো এখন স্পষ্টভাবে লোড করা হচ্ছে।
-      `SELECT id, username, email, phone, password, role,
-              is_banned, self_exclude_until, email_verified, agent_id
-         FROM users WHERE LOWER(email) = $1 OR phone = $1 OR username = $1`,
-      [loginIdentifier]
-    );
-    const user = result.rows[0];
+    const user = await findAccount(identifier, {
+      columns: 'id, username, email, phone, password, role, is_banned, self_exclude_until, email_verified, agent_id'
+    });
     const loginIp = reqIp;
 
     // এখন নরম থ্রটল ওপরে (CAPTCHA+দেরি) এবং bcrypt.compare সবসময় চলে।
@@ -999,6 +1000,7 @@ router.post('/forgot-password/message', resetIpCeilingLimiter, resetAccountCeili
     const user = await resetCodes.findUserByIdentifier(identifier);
     if (!user) return;
     const r = await resetCodes.createRequest(user.id, { ip: reqIp, userAgent });
+    if (!r) return;
     const stored = await resetCodes.addUserNote(r.id, note);
     if (stored.stored) resetCodes.notifyAdminsOfMessage(req, user, r.id, note);
   }).catch((e) => console.error('forgot-password message error:', e.message));

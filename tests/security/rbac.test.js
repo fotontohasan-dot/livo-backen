@@ -5,7 +5,7 @@
 // কলগুলো services/rbac.js-এর PERMISSIONS catalog-এর সাথে key মেলে কিনা।
 // ---------------------------------------------------------------------------
 const fs = require('fs');
-const { enableAdmin2FA, admin2faCode } = require('../helpers/admin2fa');
+const { confirmAdmin2FA, enableAdmin2FA, admin2faCode } = require('../helpers/admin2fa');
 const path = require('path');
 const { pool } = require('../../db');
 const rbac = require('../../services/rbac');
@@ -339,6 +339,7 @@ describe('RBAC (services/rbac.js)', () => {
       // অ্যাডমিন বানানো/সরানো প্রতিবার অথেন্টিকেটর কোড চায় (middleware/requireAdmin2FA.js)
       await enableAdmin2FA(userRes.rows[0].id);
       agent.adminUserId = userRes.rows[0].id;
+      await confirmAdmin2FA(agent, userRes.rows[0].id);
       return { agent, token, username, userId: userRes.rows[0].id };
     }
 

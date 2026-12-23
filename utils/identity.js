@@ -27,19 +27,31 @@ function normalizeUsername(value) {
   return username || null;
 }
 
+const PHONE_CHARS = /^\+?[\d\s().-]+$/;
+
+/** এক ফরম্যাট: শুধু অঙ্ক, বাংলাদেশি নম্বর সবসময় 01XXXXXXXXX। ফোন না হলে মানটা অপরিবর্তিত (কলার যাচাই করে)। */
 function normalizePhone(value) {
   if (typeof value !== 'string') return null;
-  // ফোনে শুধু অঙ্ক রাখা হয় না — ফরম্যাট ভ্যালিডেশন (^01\d{9}$) কলার দিকেই থাকে।
-  const phone = value.trim();
-  return phone || null;
+  const raw = value.trim();
+  if (!raw) return null;
+  if (!PHONE_CHARS.test(raw)) return raw;
+  const d = raw.replace(/\D/g, '').replace(/^00/, '');
+  if (/^8801[3-9]\d{8}$/.test(d)) return d.slice(2);
+  if (/^1[3-9]\d{8}$/.test(d)) return `0${d}`;
+  return d || raw;
 }
 
-// লগইন ফর্মের একক ইনপুট — ইমেইল বা ফোন দুটোই হতে পারে।
-function normalizeIdentifier(value) {
-  if (typeof value !== 'string') return null;
-  const identifier = value.trim();
-  if (!identifier) return null;
-  return identifier.includes('@') ? identifier.toLowerCase() : identifier;
+/** normalizePhone()-এর পরের মান গ্রহণযোগ্য ফোন কি না */
+const isValidPhone = (phone) => typeof phone === 'string' && /^\d{8,15}$/.test(phone);
+
+/** লগইন/রিসেটের ইনপুট ফোন কি না */
+const isPhoneLike = (value) => typeof value === 'string' && PHONE_CHARS.test(value.trim()) && isValidPhone(normalizePhone(value));
+
+/** নতুন ইউজারনেম: ৩–২০ অক্ষর, অন্তত একটা ইংরেজি অক্ষর, আর ফোন নম্বরের মতো দেখতে নয় (01→o1, 1→l লেখা সহ)। */
+function isAllowedUsername(username) {
+  if (typeof username !== 'string' || !/^[A-Za-z0-9_.]{3,20}$/.test(username) || !/[A-Za-z]/.test(username)) return false;
+  const digits = username.toLowerCase().replace(/[_.]/g, '').replace(/o/g, '0').replace(/[il]/g, '1');
+  return !/^(00)?(88)?0?1[3-9]\d{8}$/.test(digits);
 }
 
-module.exports = { normalizeEmail, normalizeUsername, normalizePhone, normalizeIdentifier };
+module.exports = { normalizeEmail, normalizeUsername, normalizePhone, isValidPhone, isPhoneLike, isAllowedUsername };

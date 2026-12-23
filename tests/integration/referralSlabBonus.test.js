@@ -6,6 +6,7 @@ const payment = require('../../routes/payment');
 const settings = require('../../services/settings');
 const { canWithdraw, addTurnover } = require('../../services/turnover');
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
+const { confirmAdmin2FA } = require('../helpers/admin2fa');
 const { makeUser, link, makeDeposit, coins, reward, cleanup } = require('../helpers/referralDeposit');
 
 // ==================== রেফারেল ধাপ-ভিত্তিক (slab) বোনাস — আসল Postgres + Redis ====================
@@ -393,6 +394,7 @@ describe('অ্যাডমিন কনফিগ (/admin/settings/update)', ()
     const row = (await pool.query('SELECT id FROM users WHERE username=$1', [username])).rows[0];
     created.push(row.id);
     await pool.query("UPDATE users SET role='admin', role_key = 'super_admin' WHERE id=$1", [row.id]);
+    await confirmAdmin2FA(agent, row.id);
     return { agent, token };
   }
 
