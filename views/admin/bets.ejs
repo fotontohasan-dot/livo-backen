@@ -7,23 +7,20 @@
   const ui = adminUi;
   const st = locals.status || '';
   const chip = (v, k) => ({ label: t(k), href: '/admin/bets' + (v ? '?status=' + v : ''), active: st === v });
-  function sideLabel(b) {
-    if (!b.side) return '';
-    return b.side === 'lay' ? t('abet_side_lay') : t('abet_side_back');
-  }
+  const PROVIDERS = { panda_sports: 'Panda Sports', db_live: 'DB Live', db_slots: 'DB Slots', db_esports: 'DB eSports', scorpio: 'Scorpio' };
 -%>
 <%- include('partials/admin-layout', { part: 'open', title: t('anav_tab_all_bets'), active: 'bets' }) %>
 
 <section class="u-grid u-grid--kpi u-mb-5" aria-label="<%= t('abet_summary') %>">
   <%- include('partials/ui/kpi-card', { kpiLabel: t('abet_kpi_ggr'), kpiValue: todayGgr, kpiFormat: 'money', kpiSub: t('abet_kpi_ggr_sub'), kpiIcon: 'fa-chart-line', kpiIconTone: null, kpiDelta: null, kpiSpark: null, kpiHero: true, kpiHref: null, kpiDeltaInvert: false }) %>
-  <%- include('partials/ui/kpi-card', { kpiLabel: t('abet_kpi_stake'), kpiValue: todayStake, kpiFormat: 'money', kpiSub: null, kpiIcon: 'fa-coins', kpiIconTone: 'gold', kpiDelta: null, kpiSpark: null, kpiHero: false, kpiHref: null, kpiDeltaInvert: false }) %>
-  <%- include('partials/ui/kpi-card', { kpiLabel: t('abet_kpi_pending'), kpiValue: pendingSettlement, kpiFormat: 'int', kpiSub: t('abet_kpi_pending_sub'), kpiIcon: 'fa-hourglass-half', kpiIconTone: 'info', kpiDelta: null, kpiSpark: null, kpiHero: false, kpiHref: '/admin/bets?status=pending', kpiDeltaInvert: false }) %>
+  <%- include('partials/ui/kpi-card', { kpiLabel: t('abet_kpi_stake'), kpiValue: todayStake, kpiFormat: 'money', kpiSub: t('abet_kpi_own_sports'), kpiIcon: 'fa-coins', kpiIconTone: 'gold', kpiDelta: null, kpiSpark: null, kpiHero: false, kpiHref: null, kpiDeltaInvert: false }) %>
+  <%- include('partials/ui/kpi-card', { kpiLabel: t('abet_kpi_pending'), kpiValue: pendingSettlement, kpiFormat: 'int', kpiSub: t('abet_kpi_pending_stake').replace('{amount}', '৳' + ui.formatNumber(pendingStake, 2)), kpiIcon: 'fa-hourglass-half', kpiIconTone: 'info', kpiDelta: null, kpiSpark: null, kpiHero: false, kpiHref: '/admin/bets?status=pending', kpiDeltaInvert: false }) %>
   <%- include('partials/ui/kpi-card', { kpiLabel: t('abet_kpi_total'), kpiValue: total, kpiFormat: 'int', kpiSub: st ? t('abet_kpi_total_filtered') : null, kpiIcon: 'fa-ticket', kpiIconTone: 'success', kpiDelta: null, kpiSpark: null, kpiHero: false, kpiHref: null, kpiDeltaInvert: false }) %>
 </section>
 
 <%- include('partials/ui/filter-bar', {
       fbAction: '/admin/bets', fbSearch: null, fbDates: null, fbHidden: null, fbExtraHtml: null,
-      fbChips: [chip('', 'aui_all'), chip('pending', 'aui_status_pending'), chip('won', 'aui_status_won'), chip('lost', 'aui_status_lost')] }) %>
+      fbChips: [chip('', 'aui_all'), chip('pending', 'aui_status_pending'), chip('won', 'aui_status_won'), chip('lost', 'aui_status_lost'), chip('void', 'aui_status_cancelled')] }) %>
 
 <%- include('partials/ui/data-table', {
       dtId: 'abet-table', dtCaption: t('anav_tab_all_bets'), dtRows: bets, dtSearch: { placeholder: t('abet_search') }, dtSticky: true,
@@ -34,13 +31,13 @@
       dtColumns: [
         { key: 'id', label: '#', type: 'mono', muted: true, sortable: true, render: null },
         { key: 'title', label: t('aud_col_match'), primary: true, render: function (b) {
-            var name = b.title || ((b.team_a && b.team_b) ? b.team_a + ' vs ' + b.team_b : (b.game_name || b.provider || '—'));
-            var sub = [b.runner || b.market_type || '', sideLabel(b)].filter(Boolean).join(' · ');
+            var name = b.title || t('bh_tab_' + b.tab);
+            var sub = [PROVIDERS[b.provider] || b.provider || '', b.detail || ''].filter(Boolean).join(' · ');
             return '<div class="u-strong">' + adminUi.escapeHtml(name) + '</div>' + (sub ? '<div class="u-small u-text-2">' + adminUi.escapeHtml(sub) + '</div>' : ''); } },
-        { key: 'username', label: t('aui_confirm_user'), render: function (b) { return '<a href="/admin/users/' + Number(b.user_id) + '">' + adminUi.escapeHtml(b.username) + '</a>'; } },
+        { key: 'username', label: t('aui_confirm_user'), render: function (b) { return '<a href="/admin/users/' + Number(b.user_id) + '">' + adminUi.escapeHtml(b.username || ('#' + b.user_id)) + '</a>'; } },
         { key: 'stake', label: t('aud_col_stake'), type: 'money', align: 'right', sortable: true },
-        { key: 'odd', label: t('aud_col_odd'), align: 'right', sortable: true, render: function (b) { return b.odd ? '<span class="u-num">' + Number(b.odd).toFixed(2) + '</span>' : '—'; } },
+        { key: 'win', label: t('bh_win'), type: 'money', align: 'right', sortable: true },
         { key: 'status', label: t('aud_col_status'), type: 'badge' },
-        { key: 'created_at', label: t('aud_col_time'), type: 'date', sortable: true }
+        { key: 'at', label: t('aud_col_time'), type: 'date', sortable: true }
       ] }) %>
 <%- include('partials/admin-layout', { part: 'close' }) %>

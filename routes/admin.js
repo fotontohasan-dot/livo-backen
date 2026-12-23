@@ -168,20 +168,7 @@ const { deleteOrDeactivateUser } = require('../services/userDeletion');
 
 // একাধিক সারি একসাথে বদলাতে হলে ছোট ট্রানজেকশন র‍্যাপার — ব্যালেন্স আর coin_transactions
 // লেজার যেন কখনো আলাদা হয়ে না যায়। কলব্যাক থ্রো করলে সবকিছু rollback হয়।
-async function withTransaction(fn) {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
-  } finally {
-    client.release();
-  }
-}
+const { withTransaction } = require('../utils/withTransaction');
 const RedisRateLimitStore = require('../services/redisRateLimitStore');
 const { loginAccountIpKey, loginRequestWasSuccessful, markLoginSuccess } = require('../middleware/rateLimitPolicy');
 const { softLoginDelayMs } = require('../middleware/loginLimiters');
@@ -989,7 +976,7 @@ router.get('/kyc/:id/document', rbac.requirePermission('kyc_view'), requireIntPa
   return res.status(404).send(req.t('admin_kyc_document_not_found'));
 });
 
-router.post('/kyc/:id/approve', rbac.requirePermission('kyc_approve'), async (req, res) => {
+router.post('/kyc/:id/approve', rbac.requirePermission('kyc_approve'), requireRecentAdmin2FA, async (req, res) => {
   try {
     const { id } = req.params;
     // দুটো পরিবর্তন, দুটোই আগে অনুপস্থিত ছিল:
@@ -1094,7 +1081,7 @@ async function decideKycBatch(req, ids, status, reason = null) {
   }
 }
 
-router.post('/kyc/bulk-approve', rbac.requirePermission('kyc_approve'), async (req, res) => {
+router.post('/kyc/bulk-approve', rbac.requirePermission('kyc_approve'), requireRecentAdmin2FA, async (req, res) => {
   const ids = Array.isArray(req.body.ids) ? req.body.ids : (req.body.ids ? [req.body.ids] : []);
   const cleanIds = [...new Set(ids.map((x) => parseInt(x, 10)).filter((x) => Number.isInteger(x) && x > 0))];
   if (cleanIds.length === 0) {
@@ -1448,7 +1435,7 @@ router.post('/settings/game-launch', rbac.requirePermission('settings_edit'), ..
   res.redirect('/admin/settings');
 });
 
-router.post('/settings/update', requirePermissionSettingsOrBonus, async (req, res) => {
+router.post('/settings/update', requirePermissionSettingsOrBonus, requireRecentAdmin2FA, async (req, res) => {
   try {
     const { canEdit, canBonus } = req.settingsAccess;
     // টার্নওভার গুণক যাচাই — অবৈধ হলে বাংলা এরর, কিছুই সেভ হয় না (bonus_manage থাকলেই শুধু প্রযোজ্য)
@@ -2874,10 +2861,7 @@ router.get('/users/:id', rbac.requirePermission('users_view'), async (req, res) 
     let bets = [], transactions = [], payments = [], sameIp = [], referralCount = 0, stats = {};
 
     try {
-      const b = await pool.query(
-        `SELECT b.*, m.title AS match_title FROM bets b LEFT JOIN matches m ON b.match_id = m.id
-         WHERE b.user_id = $1 ORDER BY b.created_at DESC LIMIT 50`, [uId]);
-      bets = b.rows;
+      bets = (await require('../services/betHistory').getBetHistory(uId, { all: 1 }, { limit: 50 })).items;
     } catch (e) {}
 
     try {
@@ -2950,7 +2934,7 @@ router.get('/users/:id', rbac.requirePermission('users_view'), async (req, res) 
 // (নতুন কোনো ভ্যালিডেশন স্ট্যান্ডার্ড তৈরি করা হয়নি)।
 const ADMIN_EDIT_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-router.post('/users/:id/edit-profile', rbac.requirePermission('users_edit'), adminActionLimiter, requireIntParam('id'), async (req, res) => {
+router.post('/users/:id/edit-profile', rbac.requirePermission('users_edit'), requireRecentAdmin2FA, adminActionLimiter, requireIntParam('id'), async (req, res) => {
   const uId = req.params.id;
   try {
     const existingRes = await pool.query('SELECT username, email, phone, email_verified, role, role_key FROM users WHERE id = $1', [uId]);
@@ -3055,9 +3039,19 @@ router.post('/users/:id/edit-profile', rbac.requirePermission('users_edit'), adm
   }
 });
 
+/** লক্ষ্য স্টাফ/অ্যাডমিন হলে roles_manage লাগে। @returns {Promise<boolean>} true = অনুমতি নেই */
+async function staffTargetDenied(req, userId) {
+  const t = (await pool.query('SELECT role, role_key FROM users WHERE id = $1', [userId])).rows[0];
+  return !!t && (t.role === 'admin' || !!t.role_key) && !(await rbac.hasPermission(req.session.user.id, 'roles_manage'));
+}
+
 // ==================== USER ACTIONS ====================
 router.post('/users/:id/ban', rbac.requirePermission('users_ban'), requireIntParam('id'), async (req, res) => {
   try {
+    if (await staffTargetDenied(req, req.params.id)) {
+      req.flash('error', req.t('admin_staff_edit_denied'));
+      return redirectBack(req, res, '/admin');
+    }
     const r = await pool.query('UPDATE users SET is_banned = NOT is_banned WHERE id = $1 RETURNING is_banned, username', [req.params.id]);
     invalidateSocketAuth(req.params.id);
     if (r.rows[0]) {
@@ -3094,6 +3088,10 @@ router.post('/users/bulk-ban', rbac.requirePermission('users_ban'), async (req, 
   const results = [];
   for (const id of cleanIds) {
     try {
+      if (await staffTargetDenied(req, id)) {
+        results.push({ id, success: false, error: req.t('admin_staff_edit_denied') });
+        continue;
+      }
       const r = await pool.query('UPDATE users SET is_banned = true WHERE id = $1 AND is_banned = false RETURNING username', [id]);
       if (r.rows[0]) {
         await cache.del(cacheKeys.userActiveStatus(id)).catch(() => {});
@@ -3143,6 +3141,11 @@ router.post('/users/:id/delete', rbac.requirePermission('users_delete'), require
   try {
     if (String(req.session.user.id) === String(req.params.id)) {
       req.flash('error', req.t('admin_cannot_delete_self'));
+      return res.redirect('/admin/users');
+    }
+
+    if (await staffTargetDenied(req, req.params.id)) {
+      req.flash('error', req.t('admin_staff_edit_denied'));
       return res.redirect('/admin/users');
     }
 
@@ -3332,7 +3335,7 @@ router.post('/users/:id/notify', rbac.requirePermission('settings_edit'), adminA
 });
 
 // পাসওয়ার্ড-রিসেটের পরের হোল্ড একজন ইউজারের জন্য তুলে দেওয়া
-router.post('/users/:id/clear-reset-hold', rbac.requirePermission('users_edit'), adminActionLimiter, requireIntParam('id'), async (req, res) => {
+router.post('/users/:id/clear-reset-hold', rbac.requirePermission('security_reset'), requireRecentAdmin2FA, adminActionLimiter, requireIntParam('id'), async (req, res) => {
   const uId = req.params.id;
   try {
     const target = (await pool.query('SELECT role, role_key FROM users WHERE id = $1', [uId])).rows[0];
@@ -3344,7 +3347,8 @@ router.post('/users/:id/clear-reset-hold', rbac.requirePermission('users_edit'),
       req.flash('error', req.t('admin_staff_edit_denied'));
       return res.redirect(`/admin/users/${uId}`);
     }
-    if (await withdrawPolicy.clearHold(uId)) {
+    const cleared = await withdrawPolicy.clearHold(uId, req.session.user.id);
+    if (cleared === 'cleared') {
       await logAuditEvent({
         req, actorType: 'admin', actorId: req.session.user.id, actorUsername: req.session.user.username,
         action: 'POST_RESET_HOLD_CLEARED', category: 'security', status: 'success', riskLevel: 'high',
@@ -3352,7 +3356,7 @@ router.post('/users/:id/clear-reset-hold', rbac.requirePermission('users_edit'),
       });
       req.flash('success', req.t('aud_hold_cleared'));
     } else {
-      req.flash('error', req.t('aud_hold_none'));
+      req.flash('error', req.t(cleared === 'same_staff' ? 'admin_reset_same_staff' : 'aud_hold_none'));
     }
   } catch (err) {
     console.error('clear reset hold error:', err.message);
@@ -3361,9 +3365,16 @@ router.post('/users/:id/clear-reset-hold', rbac.requirePermission('users_edit'),
   res.redirect(`/admin/users/${uId}`);
 });
 
-router.post('/users/:id/withdraw-pin/reset', rbac.requirePermission('users_edit'), adminActionLimiter, requireIntParam('id'), async (req, res) => {
+router.post('/users/:id/withdraw-pin/reset', rbac.requirePermission('security_reset'), requireRecentAdmin2FA, adminActionLimiter, requireIntParam('id'), async (req, res) => {
   try {
-    await adminResetPin(req.params.id, req.session.user.id, req.session.user.username, req.ip);
+    if (await staffTargetDenied(req, req.params.id)) {
+      req.flash('error', req.t('admin_staff_edit_denied'));
+      return redirectBack(req, res, '/admin');
+    }
+    if (!(await adminResetPin(req.params.id, req.session.user.id, req.session.user.username, req.ip))) {
+      req.flash('error', req.t('admin_reset_same_staff'));
+      return redirectBack(req, res, '/admin');
+    }
     await logAdminAction(
       req.session.user.id,
       req.session.user.username,
@@ -3655,41 +3666,26 @@ router.get('/bets', rbac.requirePermission('games_manage'), async (req, res) => 
     const page = clampPage(req.query.page);
     const limit = 30;
     const offset = (page - 1) * limit;
-    const status = req.query.status || '';
-    const conditions = [];
-    const params = [];
-    if (['pending', 'won', 'lost'].includes(status)) {
-      params.push(status);
-      conditions.push(`b.status = $${params.length}`);
-    }
-    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const status = ['pending', 'won', 'lost', 'void'].includes(req.query.status) ? req.query.status : '';
+    // সব খেলা এক তালিকায় (নিজস্ব স্পোর্টস + Panda, DB Live, Slots, eSports, Scorpio) — services/betHistory.js
+    const all = await require('../services/betHistory').getAllBets({ status, limit, offset });
+    const total = all.total;
 
-    const countRes = await pool.query(`SELECT COUNT(*) FROM bets b ${where}`, params);
-    const total = parseInt(countRes.rows[0].count);
-
-    params.push(limit, offset);
-    const bets = await pool.query(`
-      SELECT b.*, u.username, m.team_a, m.team_b, m.title
-      FROM bets b JOIN users u ON b.user_id = u.id LEFT JOIN matches m ON b.match_id = m.id
-      ${where} ORDER BY b.created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}
-    `, params);
-
-    const pendingCountRes = await pool.query(`SELECT COUNT(*) FROM bets WHERE status='pending'`);
     const todayStakeRes = await pool.query(
       `SELECT COALESCE(SUM(stake),0) AS total FROM bets WHERE ${sqlBizDate('created_at', '$1')} = $2::date`,
       [bt.sqlTimezone(), bt.today()]);
     const todayGgrRes = { rows: [await getHouseSportsPL(bt.today(), bt.today())] };
 
     res.render('admin/bets', {
-      bets: bets.rows,
+      bets: all.items,
       page, totalPages: Math.max(1, Math.ceil(total / limit)), total, status,
-      pendingSettlement: parseInt(pendingCountRes.rows[0].count),
+      pendingSettlement: all.pending, pendingStake: all.pendingStake,
       todayStake: Number(todayStakeRes.rows[0].total),
       todayGgr: Number(todayGgrRes.rows[0].staked) - Number(todayGgrRes.rows[0].paidout)
     });
   } catch (err) {
     console.error(err);
-    res.render('admin/bets', { loadError: true, bets: [], page: 1, totalPages: 1, total: 0, status: '', pendingSettlement: 0, todayStake: 0, todayGgr: 0 });
+    res.render('admin/bets', { loadError: true, bets: [], page: 1, totalPages: 1, total: 0, status: '', pendingSettlement: 0, pendingStake: 0, todayStake: 0, todayGgr: 0 });
   }
 });
 
@@ -4380,7 +4376,7 @@ router.get('/roles/matrix', rbac.requirePermission('roles_manage'), async (req, 
   }
 });
 
-router.post('/roles', rbac.requirePermission('roles_manage'), async (req, res) => {
+router.post('/roles', rbac.requirePermission('roles_manage'), requireRecentAdmin2FA, async (req, res) => {
   try {
     const permissions = {};
     Object.keys(rbac.PERMISSIONS).forEach(key => { permissions[key] = req.body[`perm_${key}`] === 'on'; });
@@ -4422,7 +4418,7 @@ router.get('/roles/:id/edit', rbac.requirePermission('roles_manage'), async (req
   }
 });
 
-router.post('/roles/:id', rbac.requirePermission('roles_manage'), async (req, res) => {
+router.post('/roles/:id', rbac.requirePermission('roles_manage'), requireRecentAdmin2FA, async (req, res) => {
   try {
     const existing = await rbac.getRole(req.params.id);
     if (!existing) { req.flash('error', req.t('admin_role_not_found')); return res.redirect('/admin/roles'); }
@@ -4461,7 +4457,7 @@ router.post('/roles/:id', rbac.requirePermission('roles_manage'), async (req, re
   }
 });
 
-router.post('/roles/:id/clone', rbac.requirePermission('roles_manage'), async (req, res) => {
+router.post('/roles/:id/clone', rbac.requirePermission('roles_manage'), requireRecentAdmin2FA, async (req, res) => {
   try {
     const role = await rbac.cloneRole(req.params.id, req.body.name);
     await logAdminAction(req.session.user.id, req.session.user.username, 'ROLE_CLONED', `"${req.params.id}" থেকে ক্লোন করে নতুন Role: ${role.name}`, req.ip);
@@ -4474,7 +4470,7 @@ router.post('/roles/:id/clone', rbac.requirePermission('roles_manage'), async (r
   }
 });
 
-router.post('/roles/:id/delete', rbac.requirePermission('roles_manage'), async (req, res) => {
+router.post('/roles/:id/delete', rbac.requirePermission('roles_manage'), requireRecentAdmin2FA, async (req, res) => {
   try {
     const role = await rbac.getRole(req.params.id);
     await rbac.deleteRole(req.params.id);
@@ -4488,7 +4484,7 @@ router.post('/roles/:id/delete', rbac.requirePermission('roles_manage'), async (
   }
 });
 
-router.post('/roles/bulk-permission-update', rbac.requirePermission('roles_manage'), async (req, res) => {
+router.post('/roles/bulk-permission-update', rbac.requirePermission('roles_manage'), requireRecentAdmin2FA, async (req, res) => {
   try {
     const roleIds = [].concat(req.body.role_ids || []);
     const permKey = req.body.perm_key;
@@ -4520,7 +4516,7 @@ router.get('/roles/export', rbac.requirePermission('roles_manage'), async (req, 
   }
 });
 
-router.post('/roles/import', rbac.requirePermission('roles_manage'), upload.single('file'), async (req, res) => {
+router.post('/roles/import', rbac.requirePermission('roles_manage'), requireRecentAdmin2FA, upload.single('file'), async (req, res) => {
   try {
     if (!req.file) throw new Error(req.t('admin_select_json_file'));
     const data = JSON.parse(req.file.buffer.toString('utf8'));
@@ -4566,7 +4562,7 @@ router.get('/legacy-admins', rbac.requirePermission('roles_manage'), async (req,
   }
 });
 
-router.post('/user-roles/:userId/assign', rbac.requirePermission('roles_manage'), async (req, res) => {
+router.post('/user-roles/:userId/assign', rbac.requirePermission('roles_manage'), requireRecentAdmin2FA, async (req, res) => {
   try {
     const userRes = await pool.query("SELECT username, role FROM users WHERE id=$1", [req.params.userId]);
     if (userRes.rows[0] && userRes.rows[0].role !== 'admin') {
@@ -5230,7 +5226,7 @@ router.get('/login-history', rbac.requirePermission('activity_log_view'), async 
 // ==================== PASSWORD RESETS (অ্যাডমিন-মাধ্যমে রিসেট কোড) ====================
 // ইউজার /forgot-password-এ অনুরোধ করলে কোড এখানে জমা হয়। অ্যাডমিন "কোড দেখুন" চাপলে কোডটা
 // দেখানো হয় (প্রতিবার audit-লগ), তারপর সাপোর্ট চ্যাট/ফোনে ইউজারকে দেন। দেখা: users_view;
-// কোড দেখা/বাতিল: users_edit। services/passwordResetCodes.js
+// কোড দেখা: security_reset; বাতিল: users_edit। services/passwordResetCodes.js
 const resetCodes = require('../services/passwordResetCodes');
 
 async function renderPasswordResets(req, res, extra = {}) {
@@ -5247,6 +5243,7 @@ async function renderPasswordResets(req, res, extra = {}) {
     res.render('admin/password-resets', {
       ...data, filters: { status, q }, ttlMinutes: resetCodes.ttlMinutes(),
       canEdit: await rbac.hasPermission(req.session.user.id, 'users_edit'),
+      canReveal: await rbac.hasPermission(req.session.user.id, 'security_reset'),
       canEditSettings: await rbac.hasPermission(req.session.user.id, 'settings_edit'),
       supportSettings,
       supportSaved: req.query.support === 'saved', supportError: req.query.support === 'invalid',
@@ -5256,7 +5253,7 @@ async function renderPasswordResets(req, res, extra = {}) {
     console.error('Password resets page error:', err && err.stack ? err.stack : err);
     res.render('admin/password-resets', {
       loadError: true, rows: [], total: 0, page: 1, limit: 30, totalPages: 1,
-      filters: { status, q }, ttlMinutes: resetCodes.ttlMinutes(), canEdit: false, canEditSettings: false,
+      filters: { status, q }, ttlMinutes: resetCodes.ttlMinutes(), canEdit: false, canReveal: false, canEditSettings: false,
       supportSettings: {}, revealed: null
     });
   }
@@ -5265,7 +5262,7 @@ async function renderPasswordResets(req, res, extra = {}) {
 router.get('/password-resets', rbac.requirePermission('users_view'), (req, res) => renderPasswordResets(req, res));
 
 // POST + সরাসরি রেন্ডার (রিডাইরেক্ট নয়) — কোড শুধু এই রেসপন্সেই থাকে, সেশন/URL/লগে যায় না
-router.post('/password-resets/:id/reveal', rbac.requirePermission('users_edit'), async (req, res) => {
+router.post('/password-resets/:id/reveal', rbac.requirePermission('security_reset'), requireRecentAdmin2FA, async (req, res) => {
   const id = parseInt(req.params.id, 10);
   const admin = req.session.user;
   if (!Number.isInteger(id) || id <= 0) return renderPasswordResets(req, res, { actionError: 'not_pending' });
@@ -5368,7 +5365,7 @@ router.get('/api-keys', rbac.requirePermission('settings_view'), async (req, res
   }
 });
 
-router.post('/api-keys/create', rbac.requirePermission('settings_edit'), async (req, res) => {
+router.post('/api-keys/create', rbac.requirePermission('settings_edit'), requireRecentAdmin2FA, async (req, res) => {
   try {
     const name = sanitizeText(req.body.name || '').slice(0, 100);
     const description = sanitizeText(req.body.description || '').slice(0, 500);
@@ -5415,7 +5412,7 @@ router.post('/api-keys/create', rbac.requirePermission('settings_edit'), async (
   }
 });
 
-router.post('/api-keys/:id/toggle', rbac.requirePermission('settings_edit'), requireIntParam('id'), async (req, res) => {
+router.post('/api-keys/:id/toggle', rbac.requirePermission('settings_edit'), requireRecentAdmin2FA, requireIntParam('id'), async (req, res) => {
   try {
     const r = await pool.query(`UPDATE api_keys SET enabled = NOT enabled WHERE id = $1 RETURNING name, enabled`, [req.params.id]);
     if (r.rows[0]) {
@@ -5435,7 +5432,7 @@ router.post('/api-keys/:id/toggle', rbac.requirePermission('settings_edit'), req
   res.redirect('/admin/api-keys');
 });
 
-router.post('/api-keys/:id/revoke', rbac.requirePermission('settings_edit'), requireIntParam('id'), async (req, res) => {
+router.post('/api-keys/:id/revoke', rbac.requirePermission('settings_edit'), requireRecentAdmin2FA, requireIntParam('id'), async (req, res) => {
   try {
     const r = await pool.query(`UPDATE api_keys SET enabled = false WHERE id = $1 RETURNING name`, [req.params.id]);
     if (r.rows[0]) {

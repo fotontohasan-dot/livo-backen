@@ -1,6 +1,7 @@
 // tests/security/adminReferralLossCap.test.js
 // K9c — অ্যাডমিন সেটিংসে referral_loss_commission_percent (০–১০), referral_bonus_cap (১০০–১,০০,০০০) ও slab টেবিল (শুধু-পড়া)
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
+const { confirmAdmin2FA } = require('../helpers/admin2fa');
 const { pool } = require('../../db');
 const rbac = require('../../services/rbac');
 const rr = require('../../services/referralRewards');
@@ -13,6 +14,7 @@ async function makeUser({ admin = false, roleKey = null } = {}) {
   await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
     .send({ username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
   if (admin) await pool.query("UPDATE users SET role='admin', role_key = 'super_admin' WHERE username=$1", [username]);
+  if (admin) await confirmAdmin2FA(agent, (await pool.query('SELECT id FROM users WHERE username = $1', [username])).rows[0].id);
   if (roleKey) await pool.query('UPDATE users SET role_key=$1 WHERE username=$2', [roleKey, username]);
   return { agent, token, username };
 }

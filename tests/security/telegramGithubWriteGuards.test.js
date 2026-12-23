@@ -1,53 +1,54 @@
+// বট সার্ভার থেকে রিপো পড়তে বা বদলাতে পারে না: কোড, কনফিগ ও AI-র নির্দেশনা — কোথাও সেই পথ নেই।
 const fs = require('fs');
 const path = require('path');
 
-// ==================== Phase 12: Telegram → GitHub write ====================
-//
-// roadmap Phase 12 এটাকে high-risk বলেছে এবং স্পষ্ট করেছে: "Direct
-// production write নিষিদ্ধ"। telegram-bot.js একটা Telegram কমান্ড থেকে
-// GitHub-এ ফাইল কমিট করতে পারে, অর্থাৎ চ্যাট থেকে কোড রিপোতে যায়।
-//
-// দুটো গার্ড এখানে সবচেয়ে গুরুত্বপূর্ণ, আর দুটোরই কোনো টেস্ট ছিল না:
-//
-//   ১. PROTECTED_BRANCHES — main/master/production-এ কখনো লেখা যাবে না।
-//      GITHUB_BOT_BRANCH env ভুল করে 'main' দিলে বট সরাসরি প্রোডাকশন
-//      ব্রাঞ্চে কমিট করত।
-//
-//   ২. fail-closed authorization — TELEGRAM_ADMIN_USER_IDS খালি থাকলে
-//      কেউই অনুমোদিত নয়। উল্টোটা (খালি মানে সবাই অনুমোদিত) হলে env
-//      সেট করতে ভুলে গেলেই যেকোনো Telegram ব্যবহারকারী রিপোতে লিখতে
-//      পারত।
-
 const ROOT = path.join(__dirname, '..', '..');
-const SRC = fs.readFileSync(path.join(ROOT, 'telegram-bot.js'), 'utf8');
+const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const SRC = read('telegram-bot.js');
 
-describe('Phase 12 — protected branch-এ লেখা যায় না', () => {
-  test('PROTECTED_BRANCHES-এ প্রোডাকশন ব্রাঞ্চগুলো আছে', () => {
-    const m = /const PROTECTED_BRANCHES = \[([^\]]*)\]/.exec(SRC);
-    expect(m).not.toBeNull();
-    const list = m[1];
-    ['main', 'master', 'production'].forEach((b) => {
-      expect(list).toContain(`'${b}'`);
-    });
+const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+
+describe('বটে রিপোর কোনো প্রবেশাধিকার নেই', () => {
+  test('telegram-bot.js-এ GitHub-এর কোনো কোড বা নির্দেশনা নেই', () => {
+    expect(SRC).not.toMatch(/github/i);
+    expect(SRC).not.toMatch(/fetchWithTimeout|edit_file|read_file/);
   });
 
-  test('তালিকাটা সত্যিই প্রয়োগ হয়, শুধু ঘোষণা নয়', () => {
-    // একটা ধ্রুবক ঘোষণা করে ব্যবহার না করলে সেটা মিথ্যা আশ্বাস।
-    expect(SRC).toMatch(/PROTECTED_BRANCHES\.includes\(BOT_BRANCH\)/);
+  test('সার্ভারের কোনো কোড GitHub API বা টোকেন ব্যবহার করে না', () => {
+    const files = ['routes', 'services', 'middleware', 'utils', 'queues'].flatMap((d) => walk(path.join(ROOT, d)))
+      .concat(['app.js', 'server.js', 'worker.js', 'telegram-bot.js'].map((f) => path.join(ROOT, f)))
+      .filter((f) => f.endsWith('.js') && fs.existsSync(f));
+    expect(files.length).toBeGreaterThan(50);
+    const hits = files.filter((f) => /api\.github\.com|GITHUB_(TOKEN|REPO|OWNER|BOT_BRANCH)/.test(fs.readFileSync(f, 'utf8')));
+    expect(hits.map((f) => path.relative(ROOT, f))).toEqual([]);
   });
 
-  test('গার্ডটা লেখার আগেই চলে', () => {
-    // চেকটা কমিট করার পরে হলে ক্ষতি ইতিমধ্যেই হয়ে যেত।
-    const guardIdx = SRC.indexOf('PROTECTED_BRANCHES.includes(BOT_BRANCH)');
-    const putIdx = SRC.indexOf("method: 'PUT'");
-    expect(guardIdx).toBeGreaterThan(-1);
-    if (putIdx > -1) expect(guardIdx).toBeLessThan(putIdx);
+  test('.env.example ও README-তে সংশ্লিষ্ট নাম নেই', () => {
+    for (const f of ['.env.example', 'README.md']) expect([f, /GITHUB_(TOKEN|REPO|BOT_BRANCH)/.test(read(f))]).toEqual([f, false]);
   });
+});
 
-  test('ডিফল্ট ব্রাঞ্চ প্রোডাকশন নয়', () => {
-    const m = /const BOT_BRANCH = process\.env\.GITHUB_BOT_BRANCH \|\| '([^']+)'/.exec(SRC);
-    expect(m).not.toBeNull();
-    expect(['main', 'master', 'production']).not.toContain(m[1]);
+describe('AI-র উত্তর শুধু লেখা হিসেবে যায়', () => {
+  const env = { ...process.env };
+  afterEach(() => { process.env = { ...env }; jest.resetModules(); jest.dontMock('@anthropic-ai/sdk'); jest.dontMock('../../services/telegramApi'); });
+
+  test('কমান্ডের মতো দেখতে উত্তরেও কোনো নেটওয়ার্ক কল বা অপেক্ষমাণ কাজ হয় না', async () => {
+    jest.resetModules();
+    Object.assign(process.env, { NODE_ENV: 'test', TELEGRAM_ADMIN_CHAT_ID: '111', TELEGRAM_ADMIN_USER_IDS: '111' });
+    const reply = 'GITHUB_ACTION: edit_file\nFILE: app.js\nCONTENT: x';
+    const create = jest.fn(async () => ({ content: [{ type: 'text', text: reply }] }));
+    const sendPlainText = jest.fn(async () => ({}));
+    jest.doMock('@anthropic-ai/sdk', () => function Anthropic() { this.messages = { create }; });
+    jest.doMock('../../services/telegramApi', () => ({ sendPlainText, telegramRequest: jest.fn(async () => ({})) }));
+    const fetchSpy = jest.spyOn(global, 'fetch').mockRejectedValue(new Error('নেটওয়ার্ক নয়'));
+    try {
+      const bot = require('../../telegram-bot');
+      await bot.handleMessage({ chat: { id: 111 }, from: { id: 111 }, text: 'app.js বদলাও' });
+      await bot.handleMessage({ chat: { id: 111 }, from: { id: 111 }, text: 'হ্যাঁ' });
+      expect(sendPlainText).toHaveBeenNthCalledWith(1, 111, reply);
+      expect(create).toHaveBeenCalledTimes(2); // "হ্যাঁ" কোনো কাজ নিশ্চিত করে না, সাধারণ বার্তা
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally { fetchSpy.mockRestore(); }
   });
 });
 
@@ -61,12 +62,5 @@ describe('Phase 12 — authorization fail-closed', () => {
   test('অনুমোদন client-প্রদত্ত মান নয়, env তালিকা থেকে', () => {
     expect(SRC).toMatch(/ADMIN_USER_IDS\.has\(String\(fromId\)\)/);
     expect(SRC).toMatch(/process\.env\.TELEGRAM_ADMIN_USER_IDS/);
-  });
-
-  test('GitHub টোকেন সোর্সে হার্ডকোড নেই', () => {
-    expect(SRC).toMatch(/process\.env\.GITHUB_TOKEN/);
-    // ghp_ / github_pat_ ধরনের আসল টোকেন যেন কখনো কমিট না হয়
-    expect(SRC).not.toMatch(/gh[pousr]_[A-Za-z0-9]{20,}/);
-    expect(SRC).not.toMatch(/github_pat_[A-Za-z0-9_]{20,}/);
   });
 });

@@ -1000,6 +1000,7 @@ router.post('/forgot-password/message', resetIpCeilingLimiter, resetAccountCeili
     const user = await resetCodes.findUserByIdentifier(identifier);
     if (!user) return;
     const r = await resetCodes.createRequest(user.id, { ip: reqIp, userAgent });
+    if (!r) return;
     const stored = await resetCodes.addUserNote(r.id, note);
     if (stored.stored) resetCodes.notifyAdminsOfMessage(req, user, r.id, note);
   }).catch((e) => console.error('forgot-password message error:', e.message));

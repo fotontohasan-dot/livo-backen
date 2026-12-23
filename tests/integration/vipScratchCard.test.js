@@ -5,7 +5,8 @@ const { pool } = require('../../db');
 const vip = require('../../services/vip');
 
 const LVL = 9201;
-const PFX = 'vsc' + Date.now().toString(36).slice(-5);
+// শুধু অক্ষর: নামে অঙ্ক থাকলে নিচের "পরিমাণ (75) নেই" যাচাই নামের সাথেই মিলে যেত
+const PFX = 'vsc' + Date.now().toString(36).slice(-5).replace(/\d/g, (d) => 'ghijklmnop'[d]);
 let userId; let otherId;
 
 beforeAll(async () => {
