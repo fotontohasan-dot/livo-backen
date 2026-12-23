@@ -3,6 +3,7 @@ const { requireRecentAdmin2FA } = require('../middleware/requireRecentAdmin2FA')
 const router = express.Router();
 const { alertLargeWithdraw } = require('../services/moneyWatch');
 const { pool } = require('../db');
+const { as } = require('../services/dbContext');
 const bcrypt = require('bcryptjs');
 const { createBonus, createDepositTurnover, canWithdraw } = require('../services/turnover');
 const { grantFirstDepositFreeBet } = require('../services/freebet');
@@ -1315,7 +1316,7 @@ router.post('/sslcommerz/init', isAuth, requireFeature('deposit'), paymentLimite
 });
 
 // SSLCommerz পেমেন্ট সফল হলে ইউজারের ব্রাউজার এখানে রিডাইরেক্ট হয়ে আসে
-router.post('/sslcommerz/success', async (req, res) => {
+router.post('/sslcommerz/success', as('callback'), async (req, res) => {
   const { tran_id, val_id } = req.body;
   let referralPending = null; // ইঞ্জিন client.release()-এর পরে চলে
   const client = await pool.connect();
@@ -1426,7 +1427,7 @@ async function rejectPendingGatewayRequest(req, tranId) {
   return updated.rowCount > 0;
 }
 
-router.post('/sslcommerz/fail', async (req, res) => {
+router.post('/sslcommerz/fail', as('callback'), async (req, res) => {
   try {
     await rejectPendingGatewayRequest(req, req.body.tran_id);
   } catch (e) { console.error('sslcommerz fail error:', e.message); }
@@ -1434,7 +1435,7 @@ router.post('/sslcommerz/fail', async (req, res) => {
   res.redirect('/payment/deposit');
 });
 
-router.post('/sslcommerz/cancel', async (req, res) => {
+router.post('/sslcommerz/cancel', as('callback'), async (req, res) => {
   try {
     await rejectPendingGatewayRequest(req, req.body.tran_id);
   } catch (e) { console.error('sslcommerz cancel error:', e.message); }
@@ -1443,7 +1444,7 @@ router.post('/sslcommerz/cancel', async (req, res) => {
 });
 
 // সার্ভার-টু-সার্ভার IPN — ব্যাকআপ হিসেবে, যদি ইউজারের ব্রাউজার success_url এ ফিরে না আসে
-router.post('/sslcommerz/ipn', async (req, res) => {
+router.post('/sslcommerz/ipn', as('callback'), async (req, res) => {
   const { tran_id, val_id } = req.body;
   let credited = false;
   let referralPending = null; // ইঞ্জিন client.release()-এর পরে চলে

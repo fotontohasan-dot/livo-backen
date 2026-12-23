@@ -21,7 +21,7 @@ function thresholdHours(env = process.env) {
 }
 
 const BASE_CTE = `
-  WITH bets AS (
+  WITH stakes AS (
     SELECT pt.provider, pt.round_id, pt.user_id,
            SUM(pt.amount) AS stake,
            MAX(pt.created_at) AS last_bet_at,
@@ -32,7 +32,7 @@ const BASE_CTE = `
      WHERE pt.type = 'bet' AND pt.status = 'completed' AND pt.round_id IS NOT NULL
      GROUP BY pt.provider, pt.round_id, pt.user_id
   ), stuck AS (
-    SELECT b.* FROM bets b
+    SELECT b.* FROM stakes b
      WHERE COALESCE(b.is_demo, false) = false
        AND b.last_bet_at < NOW() - make_interval(secs => $1::float8 * 3600)
        AND NOT EXISTS (

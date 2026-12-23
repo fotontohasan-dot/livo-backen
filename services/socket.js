@@ -1,5 +1,6 @@
 const { Server } = require("socket.io");
 const { pool } = require('../db');
+const dbContext = require('./dbContext');
 const { notifySupportMessage } = require('./telegramNotifications');
 const cache = require('./cache');
 const { isAllowedOrigin, isSameHost } = require('../utils/allowedOrigins');
@@ -314,6 +315,7 @@ const initSocket = (server, sessionMiddleware) => {
 
   io.on("connection", (socket) => {
     socket.use(eventGate(socket));
+    socket.use((_packet, next) => dbContext.runForSession(() => socket.request.session, next));
     console.log("🟢 User connected:", socket.id);
 
     const getSessionUser = () => {
@@ -615,7 +617,7 @@ const updateLiveScore = async (matchId, scoreData) => {
 // রিয়েল-টাইম হিসাব হয় — তাই এটা ইউজারের প্রোফাইলে দেখা ব্যালেন্সের সাথে মিলবে।
 const TOTAL_DEMO_FIXED = 9999999;
 
-const getDemoStats = async () => {
+const getDemoStats = () => dbContext.runAs('public', async () => {
   const heldByUsers = await pool.query(`SELECT COALESCE(SUM(coins),0) AS total FROM users`);
   // casino_bet এন্ট্রি নেগেটিভ (debit) সাইনে লেখা হয়। এখানে wagered টোটাল
   // ধনাত্মক দেখাতে -amount নেওয়া হচ্ছে (আচরণ অপরিবর্তিত রাখা)।
@@ -632,7 +634,7 @@ const getDemoStats = async () => {
     casinoDemoWagered: Number(casinoWagered.rows[0].total),
     sportsDemoWagered: Number(sportsWagered.rows[0].total)
   };
-};
+});
 
 // ===== পেমেন্ট মেথড পরিবর্তনের রিয়েল-টাইম সংকেত =====
 // পে-লোডে ইচ্ছাকৃতভাবে কোনো অ্যাকাউন্ট নম্বর/অ্যাডমিন তথ্য নেই — এটা শুধু

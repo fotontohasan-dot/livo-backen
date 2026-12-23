@@ -68,6 +68,7 @@
 | `BACKUP_ENCRYPTION_KEY` | আবশ্যক; ব্যাকআপ ফাইলের আলাদা কী (৩২+ অক্ষর)। |
 | `MIGRATION_DATABASE_URL` | ঐচ্ছিক; মালিক ডাটাবেস ইউজার, শুধু migration-এর জন্য (নিচে)। |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile (রেজিস্ট্রেশন ও সন্দেহজনক লগইন)। `TURNSTILE_HOSTNAMES` ঐচ্ছিক। |
+| `RLS_TABLES` | ঐচ্ছিক; সারি-ভিত্তিক সুরক্ষার টেবিলের তালিকা। ধাপ ও ফেরানো: `docs/ROW_SECURITY.md`। |
 | `PUBLIC_APP_URL` | সাইটের পাবলিক URL, production-এ অবশ্যই `https://…` (ইমেইল লিংক/টিকেট verify URL)। |
 | `CANONICAL_HOST` | মূল হোস্টনেম (রিডাইরেক্ট/হোস্ট যাচাই)। |
 | `CASINO_PROVIDERS` | সক্রিয় ক্যাসিনো প্রোভাইডারের তালিকা (worker-এর casinoBootSync)। |

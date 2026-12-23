@@ -18,13 +18,14 @@ const WORKER_CONFIG = [
   { name: QUEUE_NAMES.FRAUD_SCAN, processor: processFraudScanJob, concurrency: 3 }
 ];
 
+const { runAs } = require('../services/dbContext');
 let workers = [];
 
 function startWorkers() {
   if (!connection) return [];
   if (workers.length) return workers; // একই প্রসেসে দ্বিতীয়বার consumer চালু হবে না
   workers = WORKER_CONFIG.map(({ name, processor, concurrency }) => {
-    const worker = new Worker(name, processor, { connection, concurrency, ...workerTuning() });
+    const worker = new Worker(name, (job) => runAs('job', () => processor(job)), { connection, concurrency, ...workerTuning() });
 
     worker.on('completed', (job) => {
       console.log(`✅ [Queue:${name}] job #${job.id} (${job.name}) সম্পন্ন হয়েছে`);

@@ -32,6 +32,7 @@ router.use(requireFeature('games'));
 
 const crypto = require('crypto');
 const { pool } = require('../db');
+const { runAs } = require('../services/dbContext');
 const { isAuth } = require('../middleware/auth');
 const casinoProviders = require('../services/casinoProviders');
 const autoSuspend = require('../services/autoSuspend');
@@ -49,14 +50,14 @@ const launchPolicy = require('../services/launchPolicy');
 // user_id, ইমেইল, ফোন বা ব্যালেন্স কিছুই বের হয় না। ফলে সেকশনটা পাবলিক থাকতে পারে।
 router.get('/api/recent-wins', async (req, res) => {
   try {
-    const result = await pool.query(
+    const result = await runAs('public', () => pool.query(
       `SELECT u.username, ct.amount, ct.description, ct.created_at
        FROM coin_transactions ct
        JOIN users u ON u.id = ct.user_id
        WHERE ct.type = 'game_play' AND ct.amount > 0
        ORDER BY ct.created_at DESC
        LIMIT 10`
-    );
+    ));
 
     const wins = result.rows.map((row) => {
       const name = String(row.username || '');

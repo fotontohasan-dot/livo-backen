@@ -8,6 +8,7 @@ const { annotateStale } = require('../services/dataFreshness');
 const rateLimit = require('express-rate-limit');
 const { ipKeyGenerator } = rateLimit;
 const { pool } = require('../db');
+const { runAs } = require('../services/dbContext');
 const { withPublicNames } = require('../utils/publicName');
 const cache = require('../services/cache');
 const { apiUsageLogger } = require('../middleware/apiLogger');
@@ -91,7 +92,7 @@ router.get('/v1/matches', requireApiKey('read:matches'), perKeyLimiter, validate
 router.get('/v1/leaderboard', requireApiKey('read:leaderboard'), perKeyLimiter, validatePagination, async (req, res) => {
   try {
     const { limit, offset } = req.pagination;
-    const data = await cache.getOrSet(`api:leaderboard:${limit}:${offset}`, 45, async () => {
+    const data = await cache.getOrSet(`api:leaderboard:${limit}:${offset}`, 45, () => runAs('public', async () => {
       const result = await pool.query(
         // 'predictions' নামে কোনো টেবিল নেই — বাজির টেবিলটার নাম 'bets' (routes/profile.js,
         // routes/adminLeaderboard.js একই টেবিল ব্যবহার করে)। আগে এই সাব-ক্যোয়ারি দুটোর জন্যই
@@ -106,7 +107,7 @@ router.get('/v1/leaderboard', requireApiKey('read:leaderboard'), perKeyLimiter, 
         [limit, offset]
       );
       return withPublicNames(result.rows);
-    });
+    }));
 
     res.json({ data, pagination: { limit, offset, count: data.length } });
   } catch (err) {

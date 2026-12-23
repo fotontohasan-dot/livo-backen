@@ -247,7 +247,7 @@ async function startServer(opts = {}) {
       try { require('./services/walletCallback').logBootWarnings(); } catch (e) { console.warn('wallet callback boot check failed:', e.message); }
 
       if (role === 'all') {
-        startBackgroundWork();
+        require('./services/dbContext').runAs('job', startBackgroundWork);
       } else {
         // web: শুধু producer — enqueue-এর জন্য Redis সংযোগ; কোনো consumer/scheduler/timer নয়
         require('./queues').initQueueProducers()
@@ -264,7 +264,7 @@ async function startServer(opts = {}) {
       strict: true,
       heartbeatMs: parseInt(process.env.WORKER_HEARTBEAT_MS || '60000', 10)
     });
-    await workerRuntime.start();
+    await require('./services/dbContext').runAs('job', () => workerRuntime.start());
     try { require('./services/integrationStatus').startHeartbeat('worker'); } catch (e) { console.warn('heartbeat start failed:', e.message); }
     console.log('✅ Worker process running (HTTP listener নেই)');
     return null;

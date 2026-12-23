@@ -10,6 +10,7 @@
 // type: 'deposit' | 'withdraw' | 'bet' | 'security' | 'announcement' | 'system' | 'info' | 'success' | 'error'
 // ---------------------------------------------------------------------------
 const { pool } = require('../db');
+const { runForUser } = require('./dbContext');
 const { userLang, tf } = require('../utils/i18n');
 
 let io = null;
@@ -80,7 +81,8 @@ async function notifySecurity(userId, key, params) {
 async function getBadgeCounts(userId) {
   if (!userId) return { reward: 0, mission: 0, message: 0, total: 0 };
   try {
-    const [notifRes, msgRes] = await Promise.all([
+    // যে ইউজারের ব্যাজ, তার হয়েই গোনা হয় (ডাক আসে অন্যের অনুরোধ বা ব্যাকগ্রাউন্ড কাজ থেকেও)
+    const [notifRes, msgRes] = await runForUser(userId, () => Promise.all([
       pool.query(
         `SELECT category, COUNT(*)::int AS count
          FROM notifications
@@ -93,7 +95,7 @@ async function getBadgeCounts(userId) {
          WHERE receiver_id = $1 AND is_admin = true AND is_read = false`,
         [userId]
       ),
-    ]);
+    ]));
 
     const counts = { reward: 0, mission: 0 };
     for (const row of notifRes.rows) {

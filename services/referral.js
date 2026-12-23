@@ -243,7 +243,8 @@ function buildShareLinks(baseUrl, referralCode, shareText) {
   };
 }
 
-module.exports = {
+// অন্য ইউজারের সারির সাথে মেলাতে হয়, তাই ইউজারের নিজের context-এ নয়
+module.exports = require('./dbContext').scoped('job', {
   computeNextStep,
   buildShareLinks,
   createReferral,
@@ -252,4 +253,4 @@ module.exports = {
   getReferralProgramInfo,
   getCommissionRates,
   DEFAULT_COMMISSION_RATES
-};
+});

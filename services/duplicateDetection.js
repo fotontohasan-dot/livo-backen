@@ -311,9 +311,10 @@ async function reviewDuplicateFlag(id, status, adminId, adminUsername, ip) {
   return r.rows[0] || null;
 }
 
-module.exports = {
+// অন্য ইউজারের সারির সাথে মেলাতে হয়, তাই ইউজারের নিজের context-এ নয়
+module.exports = require('./dbContext').scoped('job', {
   evaluateDuplicateAccount,
   scanAllUsers,
   listDuplicateFlags,
   reviewDuplicateFlag
-};
+});
