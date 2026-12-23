@@ -6,9 +6,13 @@
 
 const crypto = require('crypto');
 
+// বাইরের মান লগে ও পাতায় যায়, তাই শুধু সাধারণ আইডির মতো হলে নেওয়া হয়
+const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{7,63}$/;
+
 function requestId(req, res, next) {
   try {
-    req.requestId = req.headers['x-request-id'] || crypto.randomUUID();
+    const given = req.headers['x-request-id'];
+    req.requestId = ID_RE.test(given || '') ? given : crypto.randomUUID();
     res.setHeader('X-Request-Id', req.requestId);
   } catch (err) {
     // ব্যর্থ হলেও রিকোয়েস্ট আটকাবে না — শুধু requestId undefined থাকবে

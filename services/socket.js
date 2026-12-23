@@ -2,6 +2,7 @@ const { Server } = require("socket.io");
 const { pool } = require('../db');
 const { notifySupportMessage } = require('./telegramNotifications');
 const cache = require('./cache');
+const { guardBus } = require('./responseGuard');
 const { isAllowedOrigin, isSameHost } = require('../utils/allowedOrigins');
 const { originVerified } = require('../middleware/edgeGuard');
 
@@ -152,7 +153,7 @@ function getEmitter() {
 }
 
 // ইভেন্ট পাঠানোর টার্গেট: web প্রসেসে সরাসরি io, worker-এ Redis emitter (দুটোরই .to(room).emit / .emit একই আকৃতি)।
-const emitBus = () => io || getEmitter();
+const emitBus = () => guardBus(io || getEmitter());
 
 // Redis adapter clients (pub/sub)
 let pubClient = null;
@@ -251,6 +252,32 @@ function joinAdminRooms(socket, verified) {
 
 const { ADMIN_MAX_MS } = require('../middleware/sessionLifetime');
 
+// ===== প্রতি সংযোগে সব ইভেন্টের সীমা =====
+const EVENTS = { // ইভেন্ট → পাঠানো মানের সাধারণ যাচাই
+  joinMatch: (v) => ['string', 'number'].includes(typeof v),
+  join_matches: () => true,
+  leave_matches: () => true,
+  join: () => true,
+  join_admin: () => true,
+  send_message: (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && typeof v.message === 'string'
+};
+const EVENT_LIMIT = 40; // ১০ সেকেন্ডে
+const EVENT_WINDOW_MS = 10 * 1000;
+const MAX_ROOMS = 100;
+
+function eventGate(socket) {
+  let start = Date.now();
+  let count = 0;
+  return ([event, value], next) => {
+    const now = Date.now();
+    if (now - start > EVENT_WINDOW_MS) { start = now; count = 0; }
+    count += 1;
+    if (count > EVENT_LIMIT * 5) return socket.disconnect(true); // থামছে না এমন সংযোগ বন্ধ
+    if (count > EVENT_LIMIT || !Object.hasOwn(EVENTS, event) || !EVENTS[event](value)) return undefined;
+    return next();
+  };
+}
+
 const initSocket = (server, sessionMiddleware) => {
   // ===== নিরাপত্তা: Socket.IO-র origin পলিসি এখন মূল অ্যাপের সাথে অভিন্ন =====
   // এখন utils/allowedOrigins.js-এর একই allow-list দুই লেয়ারেই প্রযোজ্য, আর fail-closed — তালিকায় না থাকলে সংযোগ
@@ -287,6 +314,7 @@ const initSocket = (server, sessionMiddleware) => {
   }
 
   io.on("connection", (socket) => {
+    socket.use(eventGate(socket));
     console.log("🟢 User connected:", socket.id);
 
     const getSessionUser = () => {
@@ -320,7 +348,7 @@ const initSocket = (server, sessionMiddleware) => {
     socket.on("joinMatch", (matchId) => {
       // room name-এ যা খুশি ঢোকানো যেত; শুধু positive integer গ্রহণ করা হয়
       const id = Number(matchId);
-      if (!Number.isSafeInteger(id) || id <= 0) return;
+      if (!Number.isSafeInteger(id) || id <= 0 || socket.rooms.size >= MAX_ROOMS) return;
       socket.join(`match:${id}`);
     });
     socket.on("join_matches", () => socket.join("matches"));
@@ -399,7 +427,7 @@ const initSocket = (server, sessionMiddleware) => {
         if (isAdmin) {
           // অ্যাডমিন → নির্দিষ্ট ইউজারের কাছে
           if (receiverId) {
-            io.to(`user:${receiverId}`).emit("new_message", payload);
+            emitBus().to(`user:${receiverId}`).emit("new_message", payload);
             await advanceSupportStatus(receiverId, true);
             // 'ইনটারনাল মেসেজ' আইকনের ব্যাজ সাথে সাথে আপডেট (chat_messages আনরিড কাউন্ট)
             try {
@@ -409,7 +437,7 @@ const initSocket = (server, sessionMiddleware) => {
           }
         } else {
           // ইউজার → সব অ্যাডমিনের কাছে
-          io.to("support").emit("new_message", payload);
+          emitBus().to("support").emit("new_message", payload);
           emitAdminAlert('chat', {
             title: 'নতুন সাপোর্ট মেসেজ',
             message

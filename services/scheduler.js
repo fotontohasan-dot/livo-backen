@@ -84,14 +84,15 @@ function buildJobDefinitions() {
       defaultEnabled: true,
       maxRetries: 1,
       handler: async () => {
+        const { purgeOldRows } = require('./logPrivileges');
         const tables = ['admin_logs', 'error_logs', 'bot_activity_logs'];
         let total = 0;
         const parts = [];
         for (const t of tables) {
           try {
-            const r = await pool.query(`DELETE FROM ${t} WHERE created_at < NOW() - INTERVAL '90 days'`);
-            total += r.rowCount;
-            parts.push(`${t}: ${r.rowCount}`);
+            const n = await purgeOldRows(t);
+            total += n;
+            parts.push(`${t}: ${n}`);
           } catch (e) {
             parts.push(`${t}: skip (${e.message})`);
           }
@@ -360,15 +361,16 @@ function buildJobDefinitions() {
 
     security_watch: {
       label: 'Security Watch',
-      description: 'বারবার ভুল লগইন, আর দিনে একবার ব্যালেন্স বনাম লেজারের অমিল হলে Telegram-এ জানায় (কিছু বদলায় না)',
+      description: 'বারবার ভুল লগইন, হঠাৎ অনেক রেজিস্ট্রেশন/রিসেট/ডিপোজিট/উইথড্র, আর দিনে একবার ব্যালেন্স বনাম লেজারের অমিল হলে Telegram-এ জানায় (কিছু বদলায় না)',
       defaultIntervalMs: 10 * MIN,
       defaultEnabled: true,
       maxRetries: 1,
       handler: async () => {
         const watch = require('./moneyWatch');
         const l = await watch.checkLogins(10);
+        const a = await watch.checkActivity(10);
         const b = await watch.checkBalancesDaily();
-        return `ভুল লগইন: অ্যাডমিন ${l.admin}, মোট ${l.total}; লেজার: ${b ? (b.baseline ? 'ভিত্তি লেখা হয়েছে' : `নতুন অমিল ${b.mismatches}`) : 'আজ দেখা হয়েছে'}`;
+        return `ভুল লগইন: অ্যাডমিন ${l.admin}, মোট ${l.total}; হঠাৎ বেড়েছে: ${a.seen.join(', ') || 'কিছু না'}; লেজার: ${b ? (b.baseline ? 'ভিত্তি লেখা হয়েছে' : `নতুন অমিল ${b.mismatches}`) : 'আজ দেখা হয়েছে'}`;
       }
     },
 

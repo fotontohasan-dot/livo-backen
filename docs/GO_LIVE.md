@@ -14,6 +14,7 @@
 
 ## ২. Environment
 
+- [ ] `npm run check:launch` সবুজ (লাল থাকলে "Production Security সম্পূর্ণ" লেখা যাবে না)
 - [ ] `.env`-এ sandbox → production credential
 - [ ] প্রতিটা প্রোভাইডারের জন্য `PROVIDER_<NAME>_API_URL`, `_AGENT_ID`,
       `_SECRET`, `_IPS` — চারটাই সেট

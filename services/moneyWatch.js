@@ -11,8 +11,21 @@ const DEFAULT_LARGE_WITHDRAW = 20000;
 const ADMIN_FAILS = 5;
 const ACCOUNT_FAILS = 10;
 const TOTAL_FAILS = 100;
+const ACCOUNTS_PER_IP = 10; // এক IP থেকে এতগুলো আলাদা অ্যাকাউন্টে ভুল লগইন
+const IPS_PER_ACCOUNT = 5;  // এক অ্যাকাউন্টে এতগুলো আলাদা IP থেকে ভুল লগইন
+const REPEAT_HOURS = 6;     // একই বিষয়ে এর মধ্যে আবার জানানো হয় না
+const SPIKE = 5;            // আগের ২৪ ঘণ্টার গড়ের এত গুণ হলে অস্বাভাবিক
 
 const notify = (opts) => require('./telegramNotifications').notifySecurityEvent(opts);
+
+/** যেসব বিষয়ে সম্প্রতি জানানো হয়নি শুধু সেগুলো ফেরায় (rate_limits টেবিল; মেয়াদ শেষে নিজে মোছে) */
+async function onlyNew(keys) {
+  if (!keys.length) return [];
+  const r = await pool.query(
+    `INSERT INTO rate_limits (key, hits, reset_at) SELECT 'alert:' || k, 1, NOW() + make_interval(hours => $2) FROM unnest($1::text[]) k
+     ON CONFLICT (key) DO UPDATE SET reset_at = EXCLUDED.reset_at WHERE rate_limits.reset_at <= NOW() RETURNING key`, [[...new Set(keys)], REPEAT_HOURS]);
+  return r.rows.map((x) => x.key.slice(6));
+}
 
 async function checkBalances() {
   const client = await pool.connect();
@@ -68,28 +81,67 @@ async function checkBalancesDaily() {
   return recent.rowCount ? null : checkBalances();
 }
 
-/** minutes = জবের বিরতির সমান, তাই একই ঘটনায় দুবার অ্যালার্ট যায় না */
+/** শুধু জানায়, কাউকে আটকায় না। ফেরত alert = নতুন কিছু জানানো হয়েছে */
 async function checkLogins(minutes = 10) {
-  const [admin, accounts, all] = await Promise.all([
+  const [admin, accounts, all, ips, spread] = await Promise.all([
     pool.query(`SELECT COUNT(*)::int AS c FROM audit_logs
                  WHERE action IN ('ADMIN_LOGIN_FAILED', 'ADMIN_2FA_FAILED', 'ADMIN_2FA_STEPUP_FAILED') AND created_at > NOW() - make_interval(mins => $1)`, [minutes]),
     pool.query(`SELECT user_id, COUNT(*)::int AS c FROM failed_login_attempts
                  WHERE user_id IS NOT NULL AND created_at > NOW() - make_interval(mins => $1)
                  GROUP BY user_id HAVING COUNT(*) >= $2 ORDER BY 2 DESC LIMIT ${REPORT_LIMIT}`, [minutes, ACCOUNT_FAILS]),
-    pool.query('SELECT COUNT(*)::int AS c FROM failed_login_attempts WHERE created_at > NOW() - make_interval(mins => $1)', [minutes])
+    pool.query('SELECT COUNT(*)::int AS c FROM failed_login_attempts WHERE created_at > NOW() - make_interval(mins => $1)', [minutes]),
+    pool.query(`SELECT ip, COUNT(DISTINCT COALESCE(user_id::text, lower(identifier)))::int AS c FROM failed_login_attempts
+                 WHERE ip IS NOT NULL AND created_at > NOW() - make_interval(mins => $1)
+                 GROUP BY ip HAVING COUNT(DISTINCT COALESCE(user_id::text, lower(identifier))) >= $2 ORDER BY 2 DESC LIMIT 10`, [minutes, ACCOUNTS_PER_IP]),
+    pool.query(`SELECT user_id, COUNT(DISTINCT ip)::int AS c FROM failed_login_attempts
+                 WHERE user_id IS NOT NULL AND created_at > NOW() - make_interval(mins => $1)
+                 GROUP BY user_id HAVING COUNT(DISTINCT ip) >= $2 ORDER BY 2 DESC LIMIT 10`, [minutes, IPS_PER_ACCOUNT])
   ]);
-  const out = { admin: admin.rows[0].c, accounts: accounts.rows.length, total: all.rows[0].c };
-  const alert = out.admin >= ADMIN_FAILS || out.accounts > 0 || out.total >= TOTAL_FAILS;
+  const out = { admin: admin.rows[0].c, accounts: accounts.rows.length, total: all.rows[0].c, ips: ips.rows.length, spread: spread.rows.length };
+  const alert = (await onlyNew([
+    ...(out.admin >= ADMIN_FAILS ? ['admin'] : []), ...(out.total >= TOTAL_FAILS ? ['total'] : []),
+    ...accounts.rows.map((r) => `account:${r.user_id}`), ...ips.rows.map((r) => `ip:${r.ip}`), ...spread.rows.map((r) => `spread:${r.user_id}`)
+  ])).length > 0;
   if (alert) {
     await notify({
       icon: '🚨', title: 'বারবার ভুল লগইন',
       fields: [
         ['সময়কাল', `${minutes} মিনিট`], ['অ্যাডমিন লগইন/2FA ভুল', out.admin], ['মোট ভুল লগইন', out.total],
-        ...accounts.rows.map((r) => [`ইউজার #${r.user_id}`, `${r.c} বার`])
+        ...accounts.rows.map((r) => [`ইউজার #${r.user_id}`, `${r.c} বার`]),
+        ...ips.rows.map((r) => [`এক IP থেকে (${r.ip})`, `${r.c}টা আলাদা অ্যাকাউন্টে`]),
+        ...spread.rows.map((r) => [`ইউজার #${r.user_id}-এ`, `${r.c}টা আলাদা IP থেকে`])
       ]
     });
   }
   return { ...out, alert };
+}
+
+const ACTIVITY = { // কী → [শিরোনাম, অন্তত কতটা হলে অস্বাভাবিক]
+  register: ['রেজিস্ট্রেশন', 20], reset: ['পাসওয়ার্ড রিসেট', 10], deposit: ['ডিপোজিট অনুরোধ', 30],
+  withdraw: ['উইথড্র অনুরোধ', 20], scanner: ['ফায়ারওয়ালে নতুন ব্লক', 5]
+};
+
+/** হঠাৎ বেড়ে যাওয়া কাজ: আগের ২৪ ঘণ্টার গড়ের ৫ গুণ আর ন্যূনতম সংখ্যার বেশি হলে জানায়; কাউকে আটকায় না */
+async function checkActivity(minutes = 10) {
+  const rows = (await pool.query(`
+    SELECT kind, COUNT(*) FILTER (WHERE t > NOW() - make_interval(mins => $1))::int AS now, COUNT(*) FILTER (WHERE t <= NOW() - make_interval(mins => $1))::int AS before
+      FROM (SELECT 'register' AS kind, created_at AS t FROM users
+            UNION ALL SELECT 'reset', created_at FROM audit_logs WHERE action = 'PASSWORD_RESET_COMPLETED'
+            UNION ALL SELECT type, created_at FROM payment_requests WHERE type IN ('deposit', 'withdraw')
+            UNION ALL SELECT 'scanner', updated_at FROM firewall_bans) x
+     WHERE t > NOW() - INTERVAL '24 hours' GROUP BY kind`, [minutes])).rows;
+  const seen = [];
+  for (const r of rows) {
+    const [title, floor] = ACTIVITY[r.kind];
+    const usual = r.before / ((24 * 60 - minutes) / minutes);
+    if (r.now >= floor && r.now >= usual * SPIKE) seen.push({ key: r.kind, title, now: r.now, usual: Math.round(usual * 10) / 10 });
+  }
+  const fresh = new Set(await onlyNew(seen.map((x) => `activity:${x.key}`)));
+  const out = seen.filter((x) => fresh.has(`activity:${x.key}`));
+  if (out.length) {
+    await notify({ icon: '📈', title: 'হঠাৎ অনেক বেশি কাজ', fields: [['সময়কাল', `${minutes} মিনিট`], ...out.map((x) => [x.title, `${x.now}টা (সাধারণত ${x.usual})`])] });
+  }
+  return { seen: seen.map((x) => x.key), alerted: out.map((x) => x.key) };
 }
 
 function largeWithdrawLimit() {
@@ -106,4 +158,4 @@ function alertLargeWithdraw({ requestId, userId, amount }) {
   return true;
 }
 
-module.exports = { checkBalances, checkBalancesDaily, checkLogins, alertLargeWithdraw, largeWithdrawLimit };
+module.exports = { checkBalances, checkBalancesDaily, checkLogins, checkActivity, alertLargeWithdraw, largeWithdrawLimit };

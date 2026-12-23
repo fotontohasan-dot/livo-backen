@@ -16,16 +16,19 @@ function allowedHostnames() {
   try { return [new URL(env('PUBLIC_APP_URL')).hostname.toLowerCase()]; } catch (_) { return []; }
 }
 
-/** সত্যি শুধু তখনই, যখন Cloudflare টোকেনটা মেনেছে এবং hostname ও action মেলে। যোগাযোগ ব্যর্থ হলেও false। */
-async function verify(token, action) {
+/** সত্যি শুধু তখনই, যখন Cloudflare টোকেনটা মেনেছে এবং hostname ও action মেলে। যোগাযোগ ব্যর্থ হলেও false,
+ *  তখন info.unavailable বসে, যাতে ইউজার ঠিক কারণটা দেখে। */
+async function verify(token, action, info = {}) {
   if (typeof token !== 'string' || !token || token.length > 2048) return false;
   try {
     const res = await fetch(`${ORIGIN}/turnstile/v0/siteverify`, { signal: AbortSignal.timeout(TIMEOUT_MS),
       method: 'POST', redirect: 'error',
       body: new URLSearchParams({ secret: env('TURNSTILE_SECRET_KEY'), response: token })
     });
+    if (res.status >= 500) throw new Error(`HTTP ${res.status}`);
     const r = await res.json();
     if (r.success !== true) {
+      if ((r['error-codes'] || []).includes('internal-error')) info.unavailable = true;
       console.warn('[turnstile] rejected:', (Array.isArray(r['error-codes']) ? r['error-codes'] : []).join(',') || res.status);
       return false;
     }
@@ -33,6 +36,7 @@ async function verify(token, action) {
     if (!ok) console.warn('[turnstile] hostname বা action মেলেনি');
     return ok;
   } catch (err) {
+    info.unavailable = true;
     console.error('[turnstile] verify error:', err.message);
     return false;
   }

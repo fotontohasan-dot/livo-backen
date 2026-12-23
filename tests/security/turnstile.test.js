@@ -77,6 +77,23 @@ test('লগইনে সন্দেহ না হলে লাগে না; �
   expect(sent).toEqual([{ secret: 'secret-key-test', response: 'tok-2' }]);
 });
 
+test('Cloudflare সাড়া না দিলে আলাদা সহজ বার্তা ও আবার চেষ্টার বোতাম; ভুল উত্তরে আগের বার্তা', async () => {
+  const visit = async (reply) => {
+    answer = reply;
+    const { agent, token } = await getCsrfAgent('/register');
+    await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
+      .send({ username: uniqueUsername('ts'), phone: uniquePhone(), password: 'Str0ngPassw0rd', confirmPassword: 'Str0ngPassw0rd', _csrf: token, 'cf-turnstile-response': 'x' });
+    return (await agent.get('/register').set('User-Agent', REALISTIC_UA)).text.replace(/<div id="captchaFailed"[\s\S]*?<\/div>/, '');
+  };
+  const { error_captcha_unavailable: down, captcha_retry: retry } = require('../../locales/bn.json');
+  expect(await visit(new Error('network'))).toContain(down);
+  expect(await visit({ success: false, 'error-codes': ['internal-error'] })).toContain(down);
+  expect(await visit({ success: false, 'error-codes': ['invalid-input-response'] })).not.toContain(down);
+  const page = (await freshRequest().get('/register').set('User-Agent', REALISTIC_UA)).text;
+  expect(page).toMatch(/id="captchaFailed" role="alert" hidden/);
+  expect(page).toContain(retry);
+});
+
 test('রিসেট পাতায় Turnstile নেই', async () => {
   const page = await freshRequest().get('/forgot-password').set('User-Agent', 'curl/8');
   expect(page.text).toContain('name="captcha_answer"');

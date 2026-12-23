@@ -111,3 +111,28 @@ test('অ্যাডমিন সংখ্যা ও শেষ ব্যাক�
   expect(now.backup).toMatchObject({ encrypted: true, at: expect.any(Date) });
   await pool.query('DELETE FROM backup_history WHERE id = $1', [b]);
 });
+
+test('লঞ্চ-পরীক্ষা: Cloudflare-এর যাচাই ও Turnstile ছাড়া কখনো "সম্পূর্ণ" নয়; শুধু নাম দেখায়', () => {
+  const { spawnSync } = require('node:child_process');
+  const full = { NODE_ENV: 'production', DATABASE_URL: 'postgres://livo_app:pw-planted@db.example.com:5432/app', MIGRATION_DATABASE_URL: 'postgres://owner:pw-planted@db.example.com:5432/app',
+    SESSION_SECRET: require('node:crypto').randomBytes(48).toString('hex'), PUBLIC_APP_URL: 'https://play.example.com', TRUST_PROXY_HOPS: '2',
+    BACKUP_ENCRYPTION_KEY: 'b'.repeat(64), KYC_ENCRYPTION_KEY: 'k'.repeat(64), SETTINGS_ENCRYPTION_KEY: 's'.repeat(64),
+    ORIGIN_VERIFY_SECRET: 'o'.repeat(40), TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'planted-secret' };
+  const run = (over = {}) => spawnSync(process.execPath, ['scripts/launchCheck.js'], { cwd: require('node:path').join(__dirname, '..', '..'), encoding: 'utf8', env: { PATH: process.env.PATH, ...full, ...over } });
+  const ok = run();
+  expect([ok.status, ok.stdout]).toEqual([0, expect.stringContaining('Production Security সম্পূর্ণ')]);
+  for (const [k, v] of [['ORIGIN_VERIFY_SECRET', ''], ['ORIGIN_VERIFY_SECRET', 'short'], ['TURNSTILE_SITE_KEY', ''], ['TURNSTILE_SECRET_KEY', ''], ['MIGRATION_DATABASE_URL', ''], ['KYC_ENCRYPTION_KEY', '']]) {
+    const r = run({ [k]: v });
+    expect([k, r.status]).toEqual([k, 1]);
+    expect(r.stdout).toContain(k);
+    expect(r.stdout).not.toMatch(/সম্পূর্ণ: |planted|oooo|kkkk/);
+  }
+});
+
+test('পাতার ওপরে লাল সতর্কতা ও বাকি সেটিংয়ের নাম', async () => {
+  delete process.env.ORIGIN_VERIFY_SECRET; delete process.env.TURNSTILE_SITE_KEY;
+  const res = await (await makeUser('admin', { system_diagnostics_view: true })).agent.get('/admin/security-status');
+  const el = new JSDOM(res.text).window.document.querySelector('[data-launch]');
+  expect(el.dataset.launch).toBe('no');
+  expect(el.textContent).toMatch(/ORIGIN_VERIFY_SECRET[\s\S]*TURNSTILE_SITE_KEY/);
+});

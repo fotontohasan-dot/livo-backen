@@ -53,8 +53,8 @@
 ## timestamp (replay) যাচাই — ঐচ্ছিক, ডিফল্ট বন্ধ
 - চালু করতে `WALLET_CALLBACK_<W>_TS_HEADER=<header নাম>` দিন। তখন header না থাকলে বা সময়ের ব্যবধান বেশি হলে 401।
 - সর্বোচ্চ বয়স: `WALLET_CALLBACK_<W>_WINDOW_SECONDS`, না থাকলে `WALLET_CALLBACK_WINDOW_SECONDS`, না থাকলে ৩০০ সেকেন্ড (৫ মিনিট)। timestamp সেকেন্ড বা মিলিসেকেন্ড, দুটোই বোঝা যায়।
-- timestamp যাচাই কাজের হতে হলে timestamp signature-এর অংশ হতে হবে। প্রোভাইডার timestamp signature-এ ঢোকালে `SIGNED_FORMAT=ts+body` দিন। বুটে এই অবস্থার সতর্কতা আসে।
-- timestamp বন্ধ থাকলে replay ঠেকায় শুধু "একবারই pending → approved" নিয়ম (একই callback দুইবার এলে দ্বিতীয়বার ব্যালেন্স যোগ হয় না)।
+- timestamp যাচাই কাজের হতে হলে timestamp signature-এর অংশ হতে হবে। প্রোভাইডার timestamp signature-এ ঢোকালে `SIGNED_FORMAT=ts+body` দিন; শুধু `TS_HEADER` দিলে ওই ওয়ালেটের callback বন্ধ থাকে ও বুটে সতর্কতা আসে।
+- প্রোভাইডার timestamp না দিলে replay ঠেকায় দুটো জিনিস: TrxID ও paymentId ডাটাবেজে unique, আর ডিপোজিট একবারই pending → approved হয় (একই callback ১০০ বার একসাথে এলেও ব্যালেন্স একবার যোগ হয়: `tests/integration/walletCallbackMatching.test.js`)।
 
 ## IP allowlist ও proxy
 - `_IPS` খালি থাকলে কোনো IP যাচাই হয় না, শুধু signature। থাকলে `req.ip` মিলিয়ে দেখা হয়।

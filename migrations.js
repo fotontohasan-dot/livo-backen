@@ -3359,6 +3359,9 @@ async function applyMigrations(pool) {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
 
+    // অ্যাপের সীমিত ইউজার লগ ও টাকার খাতা শুধু লিখতে ও পড়তে পারে
+    await require('./services/logPrivileges').protectLogTables(pool);
+
   } catch (err) {
     // PHASE 2 fix: আগে error গিলে ফেলা হত, ফলে caller (server.js) migration
     // ব্যর্থ হওয়ার পরেও "migration done" ছাপত এবং broken schema নিয়ে listen করত।

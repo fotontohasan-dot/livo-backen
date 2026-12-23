@@ -128,3 +128,23 @@ describe('envMode — production unless explicitly development/test', () => {
     }
   });
 });
+
+describe('envValidator — Cloudflare', () => {
+  const ORIGINAL_ENV = { ...process.env };
+  afterEach(() => { process.env = { ...ORIGINAL_ENV }; });
+  const check = (over) => { process.env = { ...ORIGINAL_ENV, NODE_ENV: 'production', ORIGIN_VERIFY_SECRET: '', TURNSTILE_SITE_KEY: '', TURNSTILE_SECRET_KEY: '', ...over }; return validateEnv(); };
+
+  test('production: ছোট ORIGIN_VERIFY_SECRET-এ সার্ভার ওঠে না; মান বার্তায় নেই', () => {
+    const { ok, errors } = check({ ORIGIN_VERIFY_SECRET: 'short-value-123' });
+    expect(ok).toBe(false);
+    expect(errors.join()).toMatch(/ORIGIN_VERIFY_SECRET/);
+    expect(errors.join()).not.toContain('short-value-123');
+    expect(check({ ORIGIN_VERIFY_SECRET: 'x'.repeat(32) }).errors.join()).not.toMatch(/ORIGIN_VERIFY/);
+  });
+
+  test('না থাকলে বুটে লাল সতর্কতা, দুটোর জন্যই', () => {
+    const red = (r) => r.warnings.filter((w) => w.startsWith('🔴')).join();
+    expect(red(check({}))).toMatch(/Turnstile[\s\S]*ORIGIN_VERIFY_SECRET/);
+    expect(red(check({ ORIGIN_VERIFY_SECRET: 'x'.repeat(40), TURNSTILE_SITE_KEY: 'a', TURNSTILE_SECRET_KEY: 'b' }))).toBe('');
+  });
+});

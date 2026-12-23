@@ -34,6 +34,11 @@ const { sendLiveError, userError } = require('../utils/liveErrorHandler');
 const { getClientIp } = require('../services/ipRules');
 
 const { BAD_DEBT_COLS } = require('../utils/listColumns');
+const { pickFields } = require('../utils/pickFields');
+const badDebtRow = pickFields([...BAD_DEBT_COLS, 'username']);
+const rebateRow = pickFields(['detail_id', 'user_id', 'login_name', 'activity_type', 'activity_id', 'activity_name', 'reward_amount', 'created_time', 'received_at']);
+const betRow = pickFields(['bet_id', 'game_type_name', 'game_kind', 'table_code', 'round_no', 'bet_point', 'bet_amount', 'valid_bet_amount',
+  'net_amount', 'payout_amount', 'bet_status', 'is_settled', 'is_void', 'card_info', 'parsed_result', 'bet_time', 'settle_time']);
 const router = express.Router();
 
 const moneyLimiter = createLimiter('live_casino_money', {
@@ -200,14 +205,14 @@ router.post('/sweep', requireConfigured, moneyLimiter, wrap(async (req, res) => 
 router.get('/transfers', wrap(async (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 20, 100);
   const r = await pool.query(
-    'SELECT * FROM live_wallet_transfers WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2',
+    'SELECT id, transfer_no, direction, amount, status, provider_code, created_at, resolved_at FROM live_wallet_transfers WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2',
     [uid(req), limit]
   );
   res.json({ success: true, transfers: r.rows.map(wallet.publicTransfer) });
 }));
 
 router.get('/transfers/:transferNo', wrap(async (req, res) => {
-  const r = await pool.query('SELECT * FROM live_wallet_transfers WHERE user_id = $1 AND transfer_no = $2', [uid(req), String(req.params.transferNo)]);
+  const r = await pool.query('SELECT id, transfer_no, direction, amount, status, provider_code, created_at, resolved_at FROM live_wallet_transfers WHERE user_id = $1 AND transfer_no = $2', [uid(req), String(req.params.transferNo)]);
   if (!r.rows.length) throw userError('Transfer not found.', 404, 'NOT_FOUND');
   res.json({ success: true, transfer: wallet.publicTransfer(r.rows[0]) });
 }));
@@ -221,7 +226,7 @@ router.get('/bets', wrap(async (req, res) => {
        FROM live_bet_records WHERE user_id = $1 ORDER BY bet_time DESC NULLS LAST, id DESC LIMIT $2 OFFSET $3`,
     [uid(req), limit, (page - 1) * limit]
   );
-  res.json({ success: true, page, bets: r.rows });
+  res.json({ success: true, page, bets: r.rows.map(betRow) });
 }));
 
 // ==================== admin ====================
@@ -236,7 +241,9 @@ const adminId = (req) => req.session.user.id;
 admin.get('/transfers', wrap(async (req, res) => {
   const status = req.query.status ? String(req.query.status) : null;
   const r = await pool.query(
-    `SELECT t.*, u.username FROM live_wallet_transfers t JOIN users u ON u.id = t.user_id
+    `SELECT t.id, t.transfer_no, t.user_id, t.login_name, t.direction, t.amount, t.provider_amount, t.status, t.source, t.local_debited,
+            t.local_credited, t.provider_code, t.provider_message, t.check_attempts, t.last_checked_at, t.resolved_at, t.resolved_by, t.created_at, t.updated_at, u.username
+       FROM live_wallet_transfers t JOIN users u ON u.id = t.user_id
       WHERE ($1::text IS NULL OR t.status = $1) ORDER BY t.created_at DESC LIMIT 200`,
     [status]
   );
@@ -377,7 +384,7 @@ admin.get('/bad-debts', wrap(async (req, res) => {
       WHERE ($1 = 'all' OR d.status = $1) ORDER BY d.created_at DESC LIMIT 200`,
     [status]
   );
-  res.json({ success: true, badDebts: r.rows });
+  res.json({ success: true, badDebts: r.rows.map(badDebtRow) });
 }));
 
 admin.post('/bad-debts/:id/resolve', requireRecentAdmin2FA, wrap(async (req, res) => {
@@ -395,7 +402,7 @@ admin.post('/bad-debts/:id/resolve', requireRecentAdmin2FA, wrap(async (req, res
       [adminId(req), req.session.user.username || null, JSON.stringify({ badDebtId: Number(req.params.id), status, note }), req.ip]
     );
   } catch (_) { /* audit table shape differs → non-blocking */ }
-  res.json({ success: true, badDebt: r.rows[0] });
+  res.json({ success: true, badDebt: badDebtRow(r.rows[0]) });
 }));
 
 admin.get('/activity-rebates', wrap(async (req, res) => {
@@ -403,7 +410,7 @@ admin.get('/activity-rebates', wrap(async (req, res) => {
     `SELECT detail_id, user_id, login_name, activity_type, activity_id, activity_name, reward_amount, created_time, received_at
        FROM live_activity_rebates ORDER BY received_at DESC LIMIT 200`
   );
-  res.json({ success: true, rebates: r.rows });
+  res.json({ success: true, rebates: r.rows.map(rebateRow) });
 }));
 
 router.use('/admin', admin);

@@ -40,6 +40,19 @@
 `scripts/sql/app_role.sql` মালিক ইউজার দিয়ে একবার চালান। তারপর `DATABASE_URL`-এ `livo_app`-এর ঠিকানা, `MIGRATION_DATABASE_URL`-এ মালিক ইউজারের ঠিকানা দিন।
 ফেরাতে `DATABASE_URL`-এ মালিক ইউজারের ঠিকানা দিয়ে `MIGRATION_DATABASE_URL` মুছুন।
 
+চালু হলে অ্যাপ লগ ও টাকার খাতা (`services/logPrivileges.js`-এর তালিকা) শুধু পড়তে ও লিখতে পারে, বদলাতে বা মুছতে পারে না।
+
+## লগ কে দেখে, কতদিন থাকে
+| লগ | কে দেখে | কতদিন |
+|---|---|---|
+| Render-এর সার্ভার লগ | Render অ্যাকাউন্টে যাদের ঢোকার অনুমতি আছে | Render প্ল্যান অনুযায়ী |
+| `error_logs`, `bot_activity_logs`, `cron_job_logs` | অনুমতিওয়ালা অ্যাডমিন | ৯০ দিন |
+| `admin_logs` | অনুমতিওয়ালা অ্যাডমিন | ৯০ দিন, মোছে আলাদা ডাটাবেস role |
+| `audit_logs`, `coin_transactions`, `agent_ledger`, `withdraw_pin_logs` | অনুমতিওয়ালা অ্যাডমিন | মোছা হয় না |
+| Sentry (চালু থাকলে) | Sentry অ্যাকাউন্টের সদস্য | Sentry প্ল্যান অনুযায়ী |
+
+ইউজার সমস্যার পাতায় একটা নম্বর দেখে। সার্ভার লগে সেই নম্বর খুঁজলে আসল ত্রুটি পাওয়া যায়।
+
 ## অ্যাডমিন ঢুকতে না পারলে
 `NEW_ADMIN_EMAIL` ও `NEW_ADMIN_PASSWORD` (১৪+ অক্ষর) বসিয়ে Render → `livo-web` → **Shell**-এ `npm run admin:reset -- --yes` চালান, তারপর দুটো ভেরিয়েবলই মুছুন।
 

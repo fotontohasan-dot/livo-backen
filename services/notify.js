@@ -12,10 +12,11 @@
 const { pool } = require('../db');
 const { userLang, tf } = require('../utils/i18n');
 
+const { guardBus } = require('./responseGuard');
 let io = null;
 // web প্রসেসে সরাসরি io; worker-এ (io == null) Redis emitter — settlement/নোটিফিকেশন ইভেন্ট যাতে worker থেকেও
 // ক্লায়েন্টদের কাছে পৌঁছায় (services/socket.js-এর getEmitter; একই Redis ও adapter-এর মাধ্যমে)।
-const bus = () => io || require('./socket').getEmitter();
+const bus = () => guardBus(io || require('./socket').getEmitter());
 function initNotifyIo(socketIoInstance) {
   io = socketIoInstance;
 }

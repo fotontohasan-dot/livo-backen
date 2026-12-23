@@ -20,6 +20,7 @@
     "telegram:webhook": "node scripts/setTelegramWebhook.js",
     "test:e2e": "playwright test",
     "audit:routes": "WRITE_API_AUDIT=1 jest --coverage=false tests/security/apiAudit.test.js",
+    "check:launch": "node scripts/launchCheck.js",
     "scan:secrets": "node scripts/scanSecrets.js",
     "scan:secrets:history": "node scripts/scanSecrets.js --history",
     "prestart": "node scripts/buildCss.js && node scripts/buildClientJs.js",

@@ -123,6 +123,8 @@ function getWalletConfig(wallet, env = process.env) {
   enumOpt('SIGNED_FORMAT', 'signedFormat', SIGNED_FORMATS);
   headerOpt('SIG_HEADER', 'sigHeader');
   headerOpt('TS_HEADER', 'tsHeader'); // সেট থাকলেই timestamp যাচাই চালু; খালি = বন্ধ (ডিফল্ট)
+  // স্বাক্ষরের বাইরের timestamp যে কেউ বদলাতে পারে, তাই এমন কনফিগে callback বন্ধ
+  if (cfg.tsHeader && cfg.signedFormat !== 'ts+body') cfg.invalid.push(envKey(wallet, 'SIGNED_FORMAT'));
 
   // উইন্ডো: <W>_WINDOW_SECONDS > WALLET_CALLBACK_WINDOW_SECONDS > ৩০০
   const rawWin = envVal(env, wallet, 'WINDOW_SECONDS') ?? (String(env.WALLET_CALLBACK_WINDOW_SECONDS || '').trim() || undefined);
@@ -270,7 +272,7 @@ function bootWarnings(env = process.env) {
     const credName = envKey(w, cfg.algo === 'rsa-sha256' ? 'PUBLIC_KEY' : 'SECRET');
     if (!env[credName] || !String(env[credName]).trim()) out.push(`${w}: ${credName} সেট নেই — এই ওয়ালেটের সব callback প্রত্যাখ্যাত হবে (fail-closed)`);
     if (env[credName] && String(env[credName]).trim() && !isConfirmed(w, env)) out.push(`${w}: ${envKey(w, 'DOC_CONFIRMED')}=true সেট নেই — মার্চেন্ট ডক মিলিয়ে নিশ্চিত না করা পর্যন্ত callback বন্ধ`);
-    if (cfg.tsHeader && cfg.signedFormat !== 'ts+body') out.push(`${w}: TS_HEADER সেট কিন্তু SIGNED_FORMAT=ts+body নয় — timestamp স্বাক্ষরিত না হলে replay সুরক্ষা দুর্বল (docs/WALLET_CALLBACKS.md)`);
+    if (cfg.tsHeader && cfg.signedFormat !== 'ts+body') out.push(`${w}: TS_HEADER সেট কিন্তু SIGNED_FORMAT=ts+body নয় — timestamp স্বাক্ষরিত না হলে callback বন্ধ থাকে (docs/WALLET_CALLBACKS.md)`);
   }
   return out;
 }

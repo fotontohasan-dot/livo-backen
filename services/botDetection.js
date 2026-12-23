@@ -70,8 +70,8 @@ function captchaFor(session, action) {
 }
 
 /** ওপরেরটার উত্তর যাচাই। Turnstile চালু থাকলে অঙ্কের উত্তর চলে না। */
-async function checkCaptcha(session, body, action) {
-  if (turnstile.configured()) return turnstile.verify(body['cf-turnstile-response'], action);
+async function checkCaptcha(session, body, action, info) {
+  if (turnstile.configured()) return turnstile.verify(body['cf-turnstile-response'], action, info);
   return verifyCaptcha(session, body.captcha_answer);
 }
 

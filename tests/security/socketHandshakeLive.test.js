@@ -294,6 +294,66 @@ describe('Socket.IO live handshake authorization (PHASE 8 deep)', () => {
     }, 30000);
   });
 
+  describe('দুই ইউজার একসাথে যুক্ত', () => {
+    test('একজনের চ্যাট, ব্যালেন্স, বাজি ও নোটিফিকেশনের খবর অন্যজন পায় না', async () => {
+      const [a, b] = [await makeUser(), await makeUser()];
+      const [sa, sb] = [await connect(await loginCookie(a)), await connect(await loginCookie(b))];
+      const got = { a: [], b: [] };
+      sa.onAny((e, p) => got.a.push([e, JSON.stringify(p)])); sb.onAny((e, p) => got.b.push([e, JSON.stringify(p)]));
+      await wait(500);
+      // অন্যের ঘরে ঢোকার চেষ্টা
+      for (const v of [a.id, `user:${a.id}`, { userId: a.id }]) { sb.emit('join', v); sb.emit('joinMatch', v); }
+      sb.emit('join_admin', a.id);
+      await wait(300);
+      got.a.length = 0; got.b.length = 0;
+      const { notifyUser, emitMyBetsChanged, emitBadgeUpdate } = require('../../services/notify');
+      const { emitSupportReply } = require('../../services/socket');
+      emitSupportReply(a.id, { senderId: 1, receiverId: a.id, message: 'secret-chat-A', isAdmin: true, createdAt: new Date() });
+      await notifyUser(a.id, { title: 'secret-balance-A', message: 'secret-balance-A', type: 'payment' });
+      emitMyBetsChanged(a.id, 'secret-bet-A');
+      await emitBadgeUpdate(a.id);
+      sa.emit('send_message', { message: 'secret-from-A' });
+      await wait(900);
+      expect(got.a.map((x) => x[1]).join()).toMatch(/secret-chat-A/);
+      expect(got.a.map((x) => x[1]).join()).toMatch(/secret-balance-A/);
+      expect(got.a.map((x) => x[1]).join()).toMatch(/secret-bet-A/);
+      expect(got.b.filter(([, p]) => /secret-/.test(p || ''))).toEqual([]);
+      expect(got.b.filter(([e]) => ['new_message', 'notification', 'myBetsChanged', 'badges:update'].includes(e))).toEqual([]);
+      sa.close(); sb.close();
+    }, 30000);
+  });
+
+  describe('ইভেন্টের সীমা ও গঠন', () => {
+    const roomsOf = async (id) => (await require('../../services/socket').getIo().fetchSockets()).find((s) => s.id === id)?.rooms;
+
+    test('ভুল গঠনের বা অচেনা ইভেন্টে কিছু হয় না, সংযোগ চলে', async () => {
+      const user = await makeUser();
+      const socket = await connect(await loginCookie(user));
+      const count = async () => Number((await pool.query('SELECT COUNT(*) n FROM chat_messages WHERE sender_id = $1', [user.id])).rows[0].n);
+      await wait(400);
+      for (const v of [null, 'text', 5, [], { message: { $gt: '' } }, { message: ['x'] }]) socket.emit('send_message', v);
+      for (const v of [{ a: 1 }, ['1'], '-1', 'abc', '1e999', null]) socket.emit('joinMatch', v);
+      socket.emit('delete_everything', { all: true }); socket.emit('__proto__', 1); socket.emit('constructor', 1);
+      await wait(500);
+      expect(await count()).toBe(0);
+      expect([...(await roomsOf(socket.id))].filter((r) => r.startsWith('match:'))).toEqual([]);
+      socket.emit('send_message', { message: 'normal' });
+      await wait(500);
+      expect(await count()).toBe(1);
+      socket.close();
+    }, 30000);
+
+    test('১০ সেকেন্ডে ৪০টার বেশি ইভেন্ট চলে না; বহুগুণ পাঠালে সংযোগ বন্ধ', async () => {
+      const socket = await connect('');
+      for (let i = 1; i <= 90; i++) socket.emit('joinMatch', i);
+      await wait(500);
+      expect([...(await roomsOf(socket.id))].filter((r) => r.startsWith('match:'))).toHaveLength(40);
+      const closed = waitForEvent(socket, 'disconnect', 3000);
+      for (let i = 1; i <= 150; i++) socket.emit('join_matches');
+      expect(await closed).not.toBeNull();
+    }, 30000);
+  });
+
   describe('Origin যাচাই', () => {
     test.each(['https://evil.example', 'https://bet420-backen.onrender.com', 'null', 'https://127.0.0.1.evil.example'])('অচেনা Origin %s থেকে সংযোগ হয় না', async (origin) => {
       await expect(connect('', { Origin: origin })).rejects.toThrow();

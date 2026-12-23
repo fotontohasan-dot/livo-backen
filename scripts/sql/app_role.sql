@@ -7,6 +7,9 @@
 \set ON_ERROR_STOP on
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'livo_app') THEN CREATE ROLE livo_app; END IF;
+  -- শুধু ৯০ দিনের পুরনো লগ মোছার আলাদা role; এটা দিয়ে লগইন করা যায় না (services/logPrivileges.js)
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'livo_app_logs') THEN CREATE ROLE livo_app_logs NOLOGIN; END IF;
+  EXECUTE format('GRANT livo_app_logs TO %I', current_user);
   EXECUTE format('REVOKE ALL ON DATABASE %I FROM PUBLIC', current_database());
   EXECUTE format('GRANT CONNECT ON DATABASE %I TO livo_app', current_database());
 END $$;

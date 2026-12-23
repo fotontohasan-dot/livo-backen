@@ -56,7 +56,7 @@ async function hasQualifyingActivityToday(userId, db = pool) {
 // আজ স্পিন করা হয়েছে কিনা
 async function canSpin(userId) {
   const r = await pool.query(
-    `SELECT * FROM wheel_spins WHERE user_id = $1 AND spin_date = $2`,
+    `SELECT prize FROM wheel_spins WHERE user_id = $1 AND spin_date = $2`,
     [userId, today()]
   );
   if (r.rows[0]) {

@@ -284,11 +284,12 @@ router.post('/register', async (req, res) => {
   });
   // Turnstile চালু থাকলে প্রতিটা রেজিস্ট্রেশনে লাগে, সন্দেহ না হলেও
   if (botCheck.requiresCaptcha || turnstile.configured()) {
-    const captchaOk = await checkCaptcha(req.session, req.body, 'register');
+    const captchaInfo = {};
+    const captchaOk = await checkCaptcha(req.session, req.body, 'register', captchaInfo);
     if (!captchaOk) {
       if (botCheck.requiresCaptcha) logBotEvent({ ip: reqIp, endpoint: '/register', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent, blocked: true , fingerprint: botCheck.fingerprint })
         .catch(e => console.error('logBotEvent error:', e.message));
-      req.flash('error', req.t(turnstile.configured() ? 'error_captcha_required' : 'error_suspicious_activity_captcha'));
+      req.flash('error', req.t(captchaInfo.unavailable ? 'error_captcha_unavailable' : turnstile.configured() ? 'error_captcha_required' : 'error_suspicious_activity_captcha'));
       return res.redirect('/register');
     }
     if (botCheck.requiresCaptcha) logBotEvent({ ip: reqIp, endpoint: '/register', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent, blocked: false , fingerprint: botCheck.fingerprint })
@@ -657,12 +658,13 @@ router.post('/login', async (req, res) => {
     if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
   }
   if (botCheck.requiresCaptcha || softThrottled) {
-    const captchaOk = await checkCaptcha(req.session, req.body, 'login');
+    const captchaInfo = {};
+    const captchaOk = await checkCaptcha(req.session, req.body, 'login', captchaInfo);
     if (!captchaOk) {
       if (softThrottled || turnstile.configured()) req.session.loginCaptchaRequired = true;
       if (botCheck.requiresCaptcha) logBotEvent({ ip: reqIp, endpoint: '/login', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent, blocked: true , fingerprint: botCheck.fingerprint })
         .catch(e => console.error('logBotEvent error:', e.message));
-      req.flash('error', req.t('error_suspicious_activity_captcha'));
+      req.flash('error', req.t(captchaInfo.unavailable ? 'error_captcha_unavailable' : 'error_suspicious_activity_captcha'));
       return res.redirect('/login');
     }
     if (botCheck.requiresCaptcha) logBotEvent({ ip: reqIp, endpoint: '/login', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent, blocked: false , fingerprint: botCheck.fingerprint })
