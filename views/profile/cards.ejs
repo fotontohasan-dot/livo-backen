@@ -72,7 +72,7 @@
 %>
 <div class="cd-wrap">
   <div class="cd-topbar">
-    <a href="<%= locals.returnToWithdraw ? '/payment/withdraw' : '/profile' %>" data-back><i class="fas fa-chevron-left"></i></a>
+    <% if (locals.returnToWithdraw) { %><a href="/payment/withdraw" data-back><i class="fas fa-chevron-left"></i></a><% } else { %><a href="/profile" data-back><i class="fas fa-chevron-left"></i></a><% } %>
     <h1><%= t.cw_title %></h1>
   </div>
 
@@ -205,7 +205,7 @@
     var overlay = document.getElementById('modalOverlay');
     if (overlay) overlay.addEventListener('click', function(){ toggleModal(false); });
 
-    if (document.querySelector('#bottomSheet input[name="from"]')) toggleModal(true); // উইথড্র পাতা থেকে এলে ফর্ম খোলা থাকে
+    if (document.querySelector('#bottomSheet input[name="from"]')) toggleModal(true);
     var closeBtn = document.getElementById('closeSheetBtn');
     if (closeBtn) closeBtn.addEventListener('click', function(){ toggleModal(false); });
 
