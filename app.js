@@ -299,9 +299,8 @@ const cspDirectives = {
   baseUri: ["'self'"],
   formAction: ["'self'"],
 };
-if (process.env.NODE_ENV === 'production') {
-  cspDirectives.upgradeInsecureRequests = [];
-}
+// null না দিলে helmet নিজের ডিফল্ট থেকে সব পরিবেশে বসায়; http-তে চলা লোকাল/টেস্ট সার্ভারে তখন redirect ভাঙে
+cspDirectives.upgradeInsecureRequests = process.env.NODE_ENV === 'production' ? [] : null;
 
 // ==================== CSP কড়াকড়ির পথ ====================
 // প্রয়োগ করা নীতিতে এখনো `'unsafe-inline'` আছে, কারণ কোডবেসে ৭০টি ফাইলে
