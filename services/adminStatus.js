@@ -42,13 +42,14 @@ async function count(sql, params) {
 }
 
 /** লাইভ ব্যাজের সংখ্যা। support = এমন ইউজার যাদের না-পড়া মেসেজ আছে (খোলা কথোপকথন)। */
-async function pendingCounts() {
+async function pendingCounts(can = { payments: true, kyc: true, support: true }) {
+  const zero = Promise.resolve(0);
   const [deposits, withdrawals, chats, kyc, support] = await Promise.all([
-    count(`SELECT COUNT(*)::int AS c FROM payment_requests WHERE type='deposit' AND status='pending'`),
-    count(`SELECT COUNT(*)::int AS c FROM payment_requests WHERE type='withdraw' AND status='pending'`),
-    count(`SELECT COUNT(*)::int AS c FROM chat_messages WHERE is_admin=false AND is_read=false`),
-    count(`SELECT COUNT(*)::int AS c FROM kyc_requests WHERE status='pending'`),
-    count(`SELECT COUNT(DISTINCT sender_id)::int AS c FROM chat_messages WHERE is_admin=false AND is_read=false`)
+    can.payments ? count(`SELECT COUNT(*)::int AS c FROM payment_requests WHERE type='deposit' AND status='pending'`) : zero,
+    can.payments ? count(`SELECT COUNT(*)::int AS c FROM payment_requests WHERE type='withdraw' AND status='pending'`) : zero,
+    can.support ? count(`SELECT COUNT(*)::int AS c FROM chat_messages WHERE is_admin=false AND is_read=false`) : zero,
+    can.kyc ? count(`SELECT COUNT(*)::int AS c FROM kyc_requests WHERE status='pending'`) : zero,
+    can.support ? count(`SELECT COUNT(DISTINCT sender_id)::int AS c FROM chat_messages WHERE is_admin=false AND is_read=false`) : zero
   ]);
   return { deposits, withdrawals, payments: deposits + withdrawals, chats, kyc, support };
 }

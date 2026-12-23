@@ -229,9 +229,7 @@ async function startServer(opts = {}) {
     if (runsWeb(role)) {
       const app = loadApp();
       const server = app.httpServer;
-      // ধীরে ধীরে পাঠানো অনুরোধে সংযোগ আটকে না থাকে (উত্তর পাঠানোর সময়ের সীমা নয়)
-      server.headersTimeout = 30 * 1000;
-      server.requestTimeout = 60 * 1000;
+      require('./utils/serverTimeouts').applyServerTimeouts(server);
       await new Promise((resolve, reject) => {
         server.once('error', reject);
         server.listen(PORT, '0.0.0.0', resolve);
