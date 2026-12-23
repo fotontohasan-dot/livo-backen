@@ -90,7 +90,7 @@ async function ownPasswordMatches(userHash, value, compare) {
  * ঠিক তা-ই ব্যাকআপ/ফাঁকা হয়। কোনো মান ফেরত দেয় না — শুধু আইডি ও গণনা।
  */
 async function scanAffected(db, { lock = false, compare } = {}) {
-  const cmp = compare || ((plain, hash) => require('bcryptjs').compare(plain, hash));
+  const cmp = compare || ((plain, hash) => require('../services/passwordHash').verify(plain, hash));
   const { rows } = await db.query(
     `SELECT id, user_id, holder_name FROM bank_cards WHERE ${NON_BLANK_WHERE} ORDER BY id${lock ? ' FOR UPDATE' : ''}`
   );

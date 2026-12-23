@@ -1,6 +1,6 @@
 const speakeasy = require('speakeasy');
 const QRCode = require('qrcode');
-const bcrypt = require('bcryptjs');
+const passwordHash = require('./passwordHash');
 const crypto = require('crypto');
 
 const ISSUER = 'Bet420 Admin';
@@ -64,7 +64,7 @@ function generateBackupCodes(count = 8) {
 async function hashBackupCodes(codes) {
   const hashed = [];
   for (const c of codes) {
-    hashed.push(await bcrypt.hash(c, 10));
+    hashed.push(await passwordHash.hash(c, 10));
   }
   return JSON.stringify(hashed);
 }
@@ -79,7 +79,7 @@ async function verifyAndConsumeBackupCode(storedJson, inputCode) {
   const clean = String(inputCode).trim().toUpperCase();
 
   for (let i = 0; i < hashes.length; i++) {
-    const match = await bcrypt.compare(clean, hashes[i]);
+    const match = await passwordHash.verify(clean, hashes[i]);
     if (match) {
       const remaining = hashes.filter((_, idx) => idx !== i);
       return { valid: true, remainingJson: JSON.stringify(remaining) };

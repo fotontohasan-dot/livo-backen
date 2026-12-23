@@ -3,7 +3,7 @@ const { requireRecentAdmin2FA } = require('../middleware/requireRecentAdmin2FA')
 const router = express.Router();
 const { alertLargeWithdraw } = require('../services/moneyWatch');
 const { pool } = require('../db');
-const bcrypt = require('bcryptjs');
+const passwordHash = require('../services/passwordHash');
 const { createBonus, createDepositTurnover, canWithdraw } = require('../services/turnover');
 const { grantFirstDepositFreeBet } = require('../services/freebet');
 const { afterDepositCommit: referralAfterDepositCommit } = require('../services/referralRewards');
@@ -602,7 +602,7 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
     // শুধু-Google অ্যাকাউন্ট: পাসওয়ার্ড ইউজার জানে না, তাই পাসওয়ার্ড-ধাপ বাদ।
     const passwordUnusable = row.password_unusable === true;
     if (row.password && !passwordUnusable) {
-      if (!password || typeof password !== 'string' || !(await bcrypt.compare(password, row.password))) {
+      if (!password || typeof password !== 'string' || !(await passwordHash.verify(password, row.password))) {
         return failWithdraw('payment_password_incorrect');
       }
     }
