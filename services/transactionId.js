@@ -90,7 +90,8 @@ function normalizeAccountNumber(method, raw) {
   return /^[A-Za-z0-9][A-Za-z0-9 _.:\/-]{3,59}$/.test(v) ? v : null;
 }
 
-module.exports = {
+// অন্য ইউজারের সারির সাথে মেলাতে হয়, তাই ইউজারের নিজের context-এ নয়
+module.exports = require('./dbContext').scoped('job', {
   normalizeAccountNumber,
   MIN_LEN,
   MAX_LEN,
@@ -102,4 +103,4 @@ module.exports = {
   REUSABLE,
   lockKey,
   isUniqueViolation
-};
+});

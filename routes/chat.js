@@ -46,7 +46,7 @@ const isAdmin = async (req, res, next) => {
       return res.status(403).send('Access denied');
     }
     req.session.user.role = currentRole;
-    return next();
+    return require('../services/dbContext').runAs('staff', () => next());
   } catch (err) {
     console.error('chat isAdmin role check error:', err.message);
     return res.status(403).send('Access denied');

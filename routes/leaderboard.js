@@ -8,12 +8,13 @@ const { requireFeature } = require('../middleware/featureGate');
 router.use(requireFeature('leaderboard'));
 
 const { pool } = require('../db');
+const { runAs } = require('../services/dbContext');
 const cache = require('../services/cache');
 const { withPublicNames } = require('../utils/publicName');
 
 router.get('/', async (req, res) => {
   try {
-    const users = await cache.getOrSet('leaderboard:top50', 60, async () => {
+    const users = await cache.getOrSet('leaderboard:top50', 60, () => runAs('public', async () => {
       const result = await pool.query(`
         SELECT
           u.id, u.username, u.avatar, u.total_points,
@@ -27,7 +28,7 @@ router.get('/', async (req, res) => {
         LIMIT 50
       `);
       return result.rows;
-    });
+    }));
     const me = req.session && req.session.user;
     res.render('leaderboard', { users: withPublicNames(users, { ownId: me ? me.id : null }) });
   } catch (err) {

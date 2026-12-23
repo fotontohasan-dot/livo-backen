@@ -3361,6 +3361,8 @@ async function applyMigrations(pool) {
 
     // অ্যাপের সীমিত ইউজার লগ ও টাকার খাতা শুধু লিখতে ও পড়তে পারে
     await require('./services/logPrivileges').protectLogTables(pool);
+    // RLS_TABLES-এর টেবিলে সারি-ভিত্তিক সুরক্ষা চালু, বাকিগুলোয় বন্ধ
+    await require('./services/rowSecurity').applyRowSecurity(pool);
 
   } catch (err) {
     // PHASE 2 fix: আগে error গিলে ফেলা হত, ফলে caller (server.js) migration

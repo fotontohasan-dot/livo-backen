@@ -81,4 +81,5 @@ async function reviewHeldReward({ rewardId, adminId, decision, reason }) {
   }
 }
 
-module.exports = { reviewHeldReward };
+// অন্য ইউজারের সারির সাথে মেলাতে হয়, তাই ইউজারের নিজের context-এ নয়
+module.exports = require('./dbContext').scoped('job', { reviewHeldReward });

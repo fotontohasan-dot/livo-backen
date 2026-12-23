@@ -19,6 +19,7 @@ const { getBaseUrl } = require('./utils/publicUrl');
 const fs = require('fs');
 const http = require('http');
 const { initSocket } = require('./services/socket');
+const { as, requestContext } = require('./services/dbContext');
 const session = require('express-session');
 const pgSession = require('connect-pg-simple')(session);
 const flash = require('connect-flash');
@@ -107,18 +108,18 @@ app.locals.adminUi = require('./utils/adminUi');
 // তাই গ্লোবাল body parser-এর আগে মাউন্ট। সেশন/CSRF/কুকি এই রুটে প্রযোজ্য নয় (সার্ভার-টু-সার্ভার)
 // DB Live Casino single-wallet callbacks (MD5-signed JSON, server-to-server, raw body). Must come
 // before the generic /wallet-callback router; no session / CSRF on this path.
-app.use('/wallet-callback/db-live', require('./routes/dbLiveCallback'));
+app.use('/wallet-callback/db-live', as('callback'), require('./routes/dbLiveCallback'));
 // Panda Sports Single Wallet (transfer / status / balance) — same rules as db-live
-app.use('/wallet-callback/panda-sports', require('./routes/pandaSportsCallback'));
+app.use('/wallet-callback/panda-sports', as('callback'), require('./routes/pandaSportsCallback'));
 // DB eSports Single Wallet (transfer / balance)
-app.use('/wallet-callback/db-esports', require('./routes/dbEsportsCallback'));
+app.use('/wallet-callback/db-esports', as('callback'), require('./routes/dbEsportsCallback'));
 // DB Slots (DB多寳电子) Single Wallet (balanceChange / queryBalance / queryOrderStatus)
-app.use('/wallet-callback/db-slots', require('./routes/dbSlotsCallback'));
+app.use('/wallet-callback/db-slots', as('callback'), require('./routes/dbSlotsCallback'));
 // Scorpio Play (Plexaris) Seamless Wallet (balance / bet / win / cancel, HMAC-SHA512) — separate from DB
-app.use('/wallet-callback/plexaris', require('./routes/scorpioCallback'));
-app.use('/wallet-callback', require('./routes/walletCallback'));
+app.use('/wallet-callback/plexaris', as('callback'), require('./routes/scorpioCallback'));
+app.use('/wallet-callback', as('callback'), require('./routes/walletCallback'));
 // Telegram webhook (secret-token দিয়ে সুরক্ষিত; সেশন/CSRF প্রযোজ্য নয়) — বডি পার্সের আগেই secret যাচাই
-app.use(require('./routes/telegramWebhook'));
+app.use(require('./routes/telegramWebhook')); // scope: routes/telegramWebhook.js
 app.use(require('./middleware/queryNormalize').queryNormalize);
 app.use(express.urlencoded({ extended: true }));
 // প্রোভাইডার কলব্যাকের HMAC স্বাক্ষর *কাঁচা* বডির উপর হিসাব হয় — JSON.parse
@@ -506,6 +507,7 @@ const sessionMiddleware = session({
 });
 app.use(sessionMiddleware);
 app.use(sessionLifetime);
+app.use(requestContext); // ডাটাবেসে কার সারি দেখা যাবে (services/rowSecurity.js); session-এর পরেই
 app.use(cookieParser());
 
 // স্থায়ী সেশন + silent token refresh: সেশন কুকি হারালে HttpOnly রিফ্রেশ কুকি থেকে নিঃশব্দে সেশন
@@ -1058,10 +1060,10 @@ app.use('/games', require('./routes/games'));
 // রুটের পাশে মাউন্ট করা হয়নি বরং নিজস্ব /provider প্রিফিক্সে: এখানে কোনো
 // সেশন, CSRF বা ভাষা-মিডলওয়্যার প্রযোজ্য নয়, অথেন্টিকেশন সম্পূর্ণ আলাদা
 // (HMAC + IP allow-list — middleware/providerAuth.js)।
-app.use('/provider', require('./routes/providerWallet'));
+app.use('/provider', as('callback'), require('./routes/providerWallet'));
 // PHASE 4 — ইভেন্ট টিকেট (ইউজার ও অ্যাডমিন)।
 app.use('/tickets', require('./routes/tickets'));
-app.use('/api/admin/feed-update', require('./routes/feedIngest'));
+app.use('/api/admin/feed-update', as('job'), require('./routes/feedIngest'));
 // Live Casino — Live Client Dock API (transfer wallet). Must be mounted before the generic /api router.
 app.use('/api/live-casino', require('./routes/liveCasinoRoutes'));
 // DB Live admin diagnostics (signature, reachability, sub-merchant status). 404 for non-admins.

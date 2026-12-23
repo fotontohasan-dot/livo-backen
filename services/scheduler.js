@@ -361,7 +361,7 @@ function buildJobDefinitions() {
 
     security_watch: {
       label: 'Security Watch',
-      description: 'বারবার ভুল লগইন, হঠাৎ অনেক রেজিস্ট্রেশন/রিসেট/ডিপোজিট/উইথড্র, আর দিনে একবার ব্যালেন্স বনাম লেজারের অমিল হলে Telegram-এ জানায় (কিছু বদলায় না)',
+      description: 'বারবার ভুল লগইন, হঠাৎ অনেক রেজিস্ট্রেশন/রিসেট/ডিপোজিট/উইথড্র, আর দিনে একবার ব্যালেন্স বনাম লেজারের অমিল, আর ডাটাবেসের অনুমতি বা সংযোগে বদল হলে Telegram-এ জানায় (কিছু বদলায় না)',
       defaultIntervalMs: 10 * MIN,
       defaultEnabled: true,
       maxRetries: 1,
@@ -370,7 +370,8 @@ function buildJobDefinitions() {
         const l = await watch.checkLogins(10);
         const a = await watch.checkActivity(10);
         const b = await watch.checkBalancesDaily();
-        return `ভুল লগইন: অ্যাডমিন ${l.admin}, মোট ${l.total}; হঠাৎ বেড়েছে: ${a.seen.join(', ') || 'কিছু না'}; লেজার: ${b ? (b.baseline ? 'ভিত্তি লেখা হয়েছে' : `নতুন অমিল ${b.mismatches}`) : 'আজ দেখা হয়েছে'}`;
+        const d = await require('./dbAccessWatch').check();
+        return `ভুল লগইন: অ্যাডমিন ${l.admin}, মোট ${l.total}; হঠাৎ বেড়েছে: ${a.seen.join(', ') || 'কিছু না'}; লেজার: ${b ? (b.baseline ? 'ভিত্তি লেখা হয়েছে' : `নতুন অমিল ${b.mismatches}`) : 'আজ দেখা হয়েছে'}; ডাটাবেসের অনুমতি: ${d.changes.length + d.direct.length ? 'বদল পাওয়া গেছে' : 'একই'}`;
       }
     },
 

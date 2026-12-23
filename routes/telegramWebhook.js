@@ -33,7 +33,8 @@ function handleUpdate(req, res) {
 
 const parseJson = express.json({ limit: '256kb' });
 
-router.post('/api/telegram/webhook', telegramWebhookLimiter, requireSecret(403), parseJson, handleUpdate);
-router.post('/telegram-webhook', telegramWebhookLimiter, requireSecret(401), parseJson, handleUpdate);
+const { as } = require('../services/dbContext'); // অনুমতি (secret ও অ্যাডমিন id) এর আগেই যাচাই
+router.post('/api/telegram/webhook', telegramWebhookLimiter, requireSecret(403), parseJson, as('staff'), handleUpdate);
+router.post('/telegram-webhook', telegramWebhookLimiter, requireSecret(401), parseJson, as('staff'), handleUpdate);
 
 module.exports = router;

@@ -664,7 +664,7 @@ function backupLockId() {
   return crypto.createHash('sha256').update(BACKUP_LOCK_KEY).digest().readInt32BE(0);
 }
 
-async function runScheduledBackupsOnce({ intervalMs, runner = runScheduledBackups, minGapMs } = {}) {
+async function runScheduledBackupsOnce({ intervalMs, runner = inBackup(runScheduledBackups), minGapMs } = {}) {
   // সর্বনিম্ন ব্যবধান: interval-এর অর্ধেক (ডিফল্ট), অন্তত ১ মিনিট
   const gap = minGapMs != null ? minGapMs : Math.max(60 * 1000, Math.floor((intervalMs || 24 * 3600 * 1000) / 2));
   const client = await pool.connect();
@@ -737,8 +737,10 @@ async function pruneOldScheduledBackups() {
   }
 }
 
+// ব্যাকআপে সব সারি লাগে; নইলে সারি-ভিত্তিক সুরক্ষায় চুপচাপ ফাঁকা ব্যাকআপ হতো
+const inBackup = (fn) => (...args) => require('./dbContext').runAs('backup', () => fn(...args));
 module.exports = { quoteIdent,
-  createDatabaseBackup, createUploadsBackup, createConfigBackup,
-  restoreBackup, listBackups, getBackupById, deleteBackup, getBackupFilePath,
-  scheduleAutoBackup, stopAutoBackup, runScheduledBackups, runScheduledBackupsOnce, isEncryptionEnabled, BACKUP_DIR, packBuffer, unpackBuffer
+  createDatabaseBackup: inBackup(createDatabaseBackup), createUploadsBackup, createConfigBackup,
+  restoreBackup: inBackup(restoreBackup), listBackups, getBackupById, deleteBackup, getBackupFilePath,
+  scheduleAutoBackup, stopAutoBackup, runScheduledBackups: inBackup(runScheduledBackups), runScheduledBackupsOnce, isEncryptionEnabled, BACKUP_DIR, packBuffer, unpackBuffer
 };

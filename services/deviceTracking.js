@@ -292,18 +292,23 @@ async function isSessionNewDevice(sessionId) {
   }
 }
 
+// লগইন বা রিসেটের সময় সেশনে তখনো ইউজার থাকে না, তাই যার কাজ তার id দিয়েই চলে
+const { runForUser, scoped } = require('./dbContext');
+const forUser = (fn) => (userId, ...args) => runForUser(userId, () => fn(userId, ...args));
+
 module.exports = {
   parseUserAgent,
   buildDeviceName,
   computeSignature,
   extractIp,
-  recordDeviceLogin,
+  ...scoped('job', { recordDeviceLogin }), // একই ব্রাউজারের সেশনের সারি আগে অন্য অ্যাকাউন্টের থাকতে পারে
   touchDeviceActivity,
-  listActiveSessions,
+  listActiveSessions: forUser(listActiveSessions),
   listLoginHistory,
-  revokeDeviceSession,
-  revokeAllOtherSessions, revokeAllSessionsForUser,
-  getUserDeviceOverview,
+  revokeDeviceSession: forUser(revokeDeviceSession),
+  revokeAllOtherSessions: forUser(revokeAllOtherSessions),
+  revokeAllSessionsForUser: forUser(revokeAllSessionsForUser),
+  getUserDeviceOverview: forUser(getUserDeviceOverview),
   isSessionNewDevice,
   lookupLocation
 };

@@ -3,6 +3,7 @@
 // তার UPDATE ও DELETE তুলে নেওয়া হয়। ৯০ দিনের পুরনো admin_logs মোছে আলাদা role `<ইউজার>_logs`,
 // একটা ফাংশনের মাধ্যমে, যেটা এর চেয়ে নতুন সারি মুছতে পারে না।
 const { pool } = require('../db');
+const { limitedUser } = require('../utils/dbUsers');
 
 const KEEP_FOREVER = ['audit_logs', 'coin_transactions', 'agent_ledger', 'withdraw_pin_logs', 'security_reset_actions'];
 const APPEND_ONLY = [...KEEP_FOREVER, 'admin_logs'];
@@ -37,15 +38,6 @@ BEGIN
   REVOKE ALL ON FUNCTION public.purge_old_admin_logs() FROM PUBLIC;
   EXECUTE format('GRANT EXECUTE ON FUNCTION public.purge_old_admin_logs() TO %I', app);
 END $do$`;
-
-/** অ্যাপের ইউজার মালিক ইউজারের থেকে আলাদা হলে তার নাম, নইলে null */
-function limitedUser(env = process.env) {
-  const owner = (env.MIGRATION_DATABASE_URL || '').trim();
-  if (!owner || !env.DATABASE_URL) return null;
-  const user = (url) => decodeURIComponent(new URL(url).username);
-  const name = user(env.DATABASE_URL);
-  return name && name !== user(owner) ? name : null;
-}
 
 /** মালিক ইউজারের সংযোগে চলে (migrations.js) */
 async function protectLogTables(db, env = process.env) {

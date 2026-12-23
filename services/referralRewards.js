@@ -599,10 +599,11 @@ async function payoutApprovedHeld(client, reward, amount) {
   );
 }
 
-module.exports = {
+// অন্য ইউজারের সারির সাথে মেলাতে হয়, তাই ইউজারের নিজের context-এ নয়
+module.exports = require('./dbContext').scoped('job', {
   processReferralReward, payoutApprovedHeld, afterDepositCommit, retryPending, collectEvidence,
   tierFor, parseTiers, getTiers, getMinDeposit, phoneKey,
   getBonusMode, parseSlabs, getSlabs, getBonusCap, slabFor,
   getLossCommissionPercent, recordCycleDeposit, settleOneCycle, settleLossCycles,
   DEFAULT_TIERS, DEFAULT_MIN_DEPOSIT, DEFAULT_SLABS, DEFAULT_BONUS_CAP, DEFAULT_TURNOVER, DEFAULT_LOSS_COMMISSION_PERCENT
-};
+});

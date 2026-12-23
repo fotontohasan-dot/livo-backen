@@ -58,4 +58,5 @@ async function getReferralFunnel(userId) {
   return { clicks: Number(row.clicks) || 0, signups: Number(row.signups) || 0, deposits: Number(row.deposits) || 0 };
 }
 
-module.exports = { recordReferralClick, getReferralFunnel, visitorHash, isCrawler };
+// অন্য ইউজারের সারির সাথে মেলাতে হয়, তাই ইউজারের নিজের context-এ নয়
+module.exports = require('./dbContext').scoped('job', { recordReferralClick, getReferralFunnel, visitorHash, isCrawler });

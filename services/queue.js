@@ -139,7 +139,7 @@ async function runJob(job) {
   try {
     if (!handler) throw new Error(`কোনো হ্যান্ডলার রেজিস্টার করা নেই টাইপের জন্য: "${job.type}"`);
     const payload = typeof job.payload === 'string' ? JSON.parse(job.payload) : job.payload;
-    await handler(payload, job);
+    await require('./dbContext').runAs('job', () => handler(payload, job));
     const durationMs = Date.now() - startedAt.getTime();
     await pool.query(
       `UPDATE job_queue SET status = 'completed', completed_at = NOW(), attempts = attempts + 1, duration_ms = $2 WHERE id = $1`,
