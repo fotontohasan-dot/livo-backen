@@ -50,6 +50,7 @@ function vendorScriptsMiddleware(req, res, next) {
   const body = readVendor(name);
   if (body === null) return next();
   res.type('application/javascript');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   res.set('Cache-Control', 'public, max-age=2592000, immutable');
   return res.send(body);
 }

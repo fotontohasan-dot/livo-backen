@@ -195,6 +195,7 @@ const publicStaticOptions = {
   // করে না — ফলে পুরনো pwa.js আটকে থাকত (সার্ভিস ওয়ার্কারের fetch-ও
   // HTTP ক্যাশ ঘুরে একই পুরনো কপি পেত)। তাই এই দুটো প্রতিবার revalidate হবে।
   setHeaders: (res, filePath) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff'); // static ফাইল helmet-এর আগেই চলে যায়
     const base = path.basename(filePath);
     if (base === 'pwa.js' || base === 'manifest.json' || base === 'admin-manifest.json') {
       res.setHeader('Cache-Control', 'no-cache');

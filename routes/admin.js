@@ -3482,7 +3482,7 @@ router.post('/matches/:id/delete', rbac.requirePermission('matches_manage'), asy
 });
 
 // ==================== MARKETS ====================
-router.get('/markets/:matchId', rbac.requirePermission('matches_manage'), async (req, res) => {
+router.get('/markets/:matchId', rbac.requirePermission('matches_manage'), requireIntParam('matchId', '/admin/matches'), async (req, res) => {
   try {
     const matchResult = await pool.query('SELECT * FROM matches WHERE id = $1', [req.params.matchId]);
     const match = matchResult.rows[0];

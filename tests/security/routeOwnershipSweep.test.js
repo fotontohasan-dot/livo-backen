@@ -10,6 +10,8 @@ const { routes } = require('../helpers/routeInventory'); // app লোডের 
 const { pool } = require('../../db');
 const { capture, hit, register, makeAgent } = require('../helpers/routeIdentity');
 const featureFlags = require('../../services/featureFlags');
+const cache = require('../../services/cache');
+const { publicName } = require('../../utils/publicName');
 const ACCESS = require('../fixtures/routeAccess.json');
 
 jest.setTimeout(240000);
@@ -105,12 +107,15 @@ const diff = (a, b) => Object.keys(a).filter((t) => JSON.stringify(a[t]) !== JSO
 let A; let B; let secrets; let before;
 beforeAll(async () => {
   const a = await register('owna');
-  await pool.query('UPDATE users SET email = $2, full_name = $3, coins = 5000 WHERE id = $1', [a.id, `${MARK}@example.com`.toLowerCase(), MARK]);
+  await pool.query('UPDATE users SET email = $2, full_name = $3, coins = 5000, total_points = 2000000000 WHERE id = $1', [a.id, `${MARK}@example.com`.toLowerCase(), MARK]);
   A = await capture(a.agent, a);
   const b = await register('ownb');
   await pool.query('UPDATE users SET coins = 5000 WHERE id = $1', [b.id]);
   B = await capture(b.agent, b);
   expect(await seedEverywhere(a.id)).toEqual([]);
+  await pool.query("INSERT INTO tournaments (id, name, status) VALUES ($1, 'T', 'upcoming')", [ID]);
+  await pool.query('UPDATE tournament_participants SET tournament_id = $1 WHERE user_id = $2', [ID, a.id]);
+  await cache.del('leaderboard:top50'); // A সবার উপরে, তাই লিডারবোর্ড ও টুর্নামেন্টের পাতায় অবশ্যই আছে
   secrets = [MARK, MARK.toLowerCase(), a.username, a.phone];
   before = await rowsOf(a.id);
 });
@@ -118,6 +123,7 @@ afterAll(async () => {
   const db = await pool.connect();
   await db.query("SET session_replication_role = 'replica'");
   for (const t of userTables) await db.query(`DELETE FROM ${t} WHERE ${t === 'chat_messages' ? 'sender_id' : 'user_id'} = ANY($1::int[])`, [[A.id, B.id]]);
+  await db.query('DELETE FROM tournaments WHERE id = $1', [ID]);
   await db.query('DELETE FROM users WHERE id = ANY($1::int[])', [[A.id, B.id]]);
   await db.query("SET session_replication_role = 'origin'");
   db.release();
@@ -151,6 +157,15 @@ test('B প্রতিটা GET রুটে A-র id পাঠায়: A-�
   expect(leaks).toEqual([]);
   expect(loggedOut).toEqual([]); // সব অনুরোধ লগইন করা অবস্থাতেই গেছে
   expect(diff(before, await rowsOf(A.id))).toEqual([]);
+});
+
+test('লিডারবোর্ড ও টুর্নামেন্ট: অন্যের নাম ঢাকা, নিজেরটা পুরো', async () => {
+  for (const [method, path] of [['GET', '/leaderboard'], ['GET', '/tournaments/:id']]) {
+    const other = await send(B, { method, path });
+    expect(other.text).toContain(publicName(A.username));
+    expect(other.text).not.toContain(A.username);
+    expect((await send(A, { method, path })).text).toContain(A.username);
+  }
 });
 
 test('B প্রতিটা বদলানোর রুটে A-র id পাঠায়: A-র একটা সারিও বদলায় না, তথ্যও আসে না', async () => {

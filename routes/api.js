@@ -8,6 +8,7 @@ const { annotateStale } = require('../services/dataFreshness');
 const rateLimit = require('express-rate-limit');
 const { ipKeyGenerator } = rateLimit;
 const { pool } = require('../db');
+const { withPublicNames } = require('../utils/publicName');
 const cache = require('../services/cache');
 const { apiUsageLogger } = require('../middleware/apiLogger');
 const { requireApiKey } = require('../middleware/apiKeyAuth');
@@ -104,7 +105,7 @@ router.get('/v1/leaderboard', requireApiKey('read:leaderboard'), perKeyLimiter, 
          LIMIT $1 OFFSET $2`,
         [limit, offset]
       );
-      return result.rows;
+      return withPublicNames(result.rows);
     });
 
     res.json({ data, pagination: { limit, offset, count: data.length } });
