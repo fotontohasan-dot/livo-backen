@@ -1172,7 +1172,7 @@ app.use((err, req, res, next) => {
   if (isClientError) {
     console.warn(`⚠️ Client error ${statusCode} on ${req.method} ${redactUrl(req.originalUrl)}: ${err.message}`);
   } else {
-    console.error('❌ Unhandled Error:', err.stack);
+    console.error(`❌ Unhandled Error [${req.requestId}]:`, err.stack);
   }
 
   // ক্লায়েন্টের ভুলে সার্ভারের error_logs ভরানো হয় না — শুধু আসল 5xx লগ হয়
@@ -1213,11 +1213,12 @@ app.use((err, req, res, next) => {
   const message = isClientError ? clientErrorMsg : serverErrorMsg;
 
   if (wantsJson) {
-    return res.status(statusCode).json({ success: false, message });
+    return res.status(statusCode).json({ success: false, message, requestId: req.requestId });
   }
 
   res.status(statusCode).render('error', {
     message,
+    requestId: req.requestId,
     siteName: 'Bet420'
   });
 });

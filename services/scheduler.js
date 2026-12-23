@@ -84,14 +84,15 @@ function buildJobDefinitions() {
       defaultEnabled: true,
       maxRetries: 1,
       handler: async () => {
+        const { purgeOldRows } = require('./logPrivileges');
         const tables = ['admin_logs', 'error_logs', 'bot_activity_logs'];
         let total = 0;
         const parts = [];
         for (const t of tables) {
           try {
-            const r = await pool.query(`DELETE FROM ${t} WHERE created_at < NOW() - INTERVAL '90 days'`);
-            total += r.rowCount;
-            parts.push(`${t}: ${r.rowCount}`);
+            const n = await purgeOldRows(t);
+            total += n;
+            parts.push(`${t}: ${n}`);
           } catch (e) {
             parts.push(`${t}: skip (${e.message})`);
           }

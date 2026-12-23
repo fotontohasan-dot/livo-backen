@@ -35,6 +35,7 @@ const _t = (typeof t !== 'undefined' && t) ? t : {
    .error-icon { font-size:60px; margin-bottom:16px; }
    h1 { color:#e8003d; font-size:22px; margin-bottom:12px; }
    p { color:#aaa; font-size:14px; line-height:1.6; margin-bottom:24px; }
+   .req-id { font-size:11px; color:#8a8aa8; word-break:break-all; }
    .btn-home {
      display:inline-block;
      background:linear-gradient(135deg,#f5c518,#e6a800);
@@ -60,6 +61,7 @@ const _t = (typeof t !== 'undefined' && t) ? t : {
    <div class="error-icon">⚠️</div>
    <h1><%= _t.error_title %></h1>
    <p><%= message || _t.server_error %></p>
+   <% if (locals.requestId) { %><p class="req-id"><%= _t.error_request_id || 'Request ID' %>: <%= requestId %></p><% } %>
    <a href="/" class="btn-home">🏠 <%= _t.go_to_homepage %></a>
    <br>
    <a href="/" data-history-back="1" class="btn-back">← <%= _t.go_back %></a>
