@@ -3272,7 +3272,7 @@ async function applyMigrations(pool) {
         WHERE a.actor_id::text = u.id::text`);
     }
     await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS post_reset_hold_cleared_at TIMESTAMPTZ`);
-    await pool.query(`INSERT INTO site_settings (key, value) VALUES ('post_reset_hold_hours', '24')
+    await pool.query(`INSERT INTO site_settings (key, value) VALUES ('post_reset_hold_hours', '24'), ('commission_enforcement_enabled', 'false')
       ON CONFLICT (key) DO NOTHING`);
     console.log('✅ password reset policy columns ready');
 

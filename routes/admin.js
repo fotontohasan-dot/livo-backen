@@ -124,6 +124,7 @@ const {
 const { getPinStatus, adminResetPin } = require('../services/withdrawPin');
 const numberRules = require('../utils/numberRules');
 const withdrawPolicy = require('../services/withdrawPolicy');
+const { ENFORCE_KEY: COMMISSION_KEY } = require('../services/paymentFees');
 const launchPolicy = require('../services/launchPolicy');
 const { maskLast4, maskBirthDate } = require('../utils/maskId');
 // PHASE 4: /admin/diagnostics ও /admin/diagnostics/json এই function টি ব্যবহার
@@ -1198,6 +1199,7 @@ router.get('/settings', rbac.requirePermission('settings_view'), async (req, res
 
     res.render('admin/settings', {
       settings,
+      numberRules: require('../utils/numberRules'),
       referralSlabs,
       launchBlocksProxy: await launchPolicy.blocksProxy(),
       admins: adminsRes.rows,
@@ -1206,7 +1208,7 @@ router.get('/settings', rbac.requirePermission('settings_view'), async (req, res
     });
   } catch (err) {
     console.error('Settings load error:', err && err.stack ? err.stack : err);
-    res.render('admin/settings', { loadError: true, settings: {}, admins: [], saved: false, saveError: false });
+    res.render('admin/settings', { loadError: true, numberRules: require('../utils/numberRules'), settings: {}, admins: [], saved: false, saveError: false });
   }
 });
 
@@ -1337,6 +1339,32 @@ router.post('/settings/withdraw-policy', rbac.requirePermission('settings_edit')
     req.flash('success', req.t('adms_wpolicy_saved'));
   } catch (err) {
     console.error('withdraw-policy save error:', err.message);
+    req.flash('error', req.t('adms_save_error'));
+  }
+  res.redirect('/admin/settings');
+});
+
+// কমিশন কাটা চালু/বন্ধ: আলাদা রুট, step-up 2FA বাধ্যতামূলক। /settings/update এই key নেয় না।
+router.post('/settings/commission', rbac.requirePermission('settings_edit'), ...settings2FA('COMMISSION_ENFORCEMENT_CHANGE'), async (req, res) => {
+  try {
+    const value = req.body[COMMISSION_KEY];
+    if (value !== 'true' && value !== 'false') {
+      req.flash('error', req.t('adms_save_error'));
+      return res.redirect('/admin/settings');
+    }
+    const cur = (await pool.query('SELECT value FROM site_settings WHERE key = $1', [COMMISSION_KEY])).rows[0];
+    await pool.query(
+      `INSERT INTO site_settings (key, value, updated_at) VALUES ($1, $2, NOW())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, [COMMISSION_KEY, value]);
+    await invalidateSettingsCache();
+    await logAuditEvent({
+      req, actorType: 'admin', actorId: req.session.user.id, actorUsername: req.session.user.username,
+      action: 'COMMISSION_ENFORCEMENT_CHANGED', category: 'settings', status: 'success', riskLevel: 'high',
+      details: { key: COMMISSION_KEY, old: cur && cur.value === 'true' ? 'true' : 'false', new: value, secondFactor: req.adminSecondFactor.method }
+    });
+    req.flash('success', req.t('adms_comm_saved'));
+  } catch (err) {
+    console.error('commission setting save error:', err.message);
     req.flash('error', req.t('adms_save_error'));
   }
   res.redirect('/admin/settings');

@@ -15,6 +15,20 @@ function field(name, label, type, value, step, extraAttrs) {
     (extraAttrs ? ' ' + extraAttrs : '') +
     ' class="ui-input w-full"></div>';
 }
+// পাঁচটা টাকার সেটিং: কার্যকর মান ও এখন প্রয়োগ হচ্ছে কি না
+const { parseNumber: num_, SETTING_RULES: rules_, SETTING_DEFAULTS: defs_ } = numberRules;
+function moneyValue(key, fallback) { const n = num_(s[key], rules_[key]); return n === null ? Number(fallback) : n; }
+const commissionOn = s.commission_enforcement_enabled === 'true';
+const enforcementRows = [
+  ['min_deposit', t('adms_min_deposit'), moneyValue('min_deposit', defs_.min_deposit), true],
+  ['min_withdraw', t('adms_min_withdraw'), moneyValue('min_withdraw', defs_.min_withdraw), true],
+  ['max_daily_bets', t('adms_max_daily_bets'), moneyValue('max_daily_bets', 0), moneyValue('max_daily_bets', 0) > 0],
+  ['deposit_commission_percent', t('adms_dep_commission'), moneyValue('deposit_commission_percent', 0), commissionOn && moneyValue('deposit_commission_percent', 0) > 0],
+  ['withdraw_commission_percent', t('adms_wd_commission'), moneyValue('withdraw_commission_percent', 0), commissionOn && moneyValue('withdraw_commission_percent', 0) > 0]
+];
+function enforcementRow(r) {
+  return '<tr data-enforce="' + r[0] + '" data-on="' + (r[3] ? '1' : '0') + '"><td>' + escapeHtml(r[1]) + '</td><td>' + escapeHtml(r[2]) + '</td><td>' + (r[3] ? '✅ ' + t('adms_enf_on') : '⛔ ' + t('adms_enf_off')) + '</td></tr>';
+}
 function adminRow(a, currentAdminId) {
   const isSelf = String(a.id) === String(currentAdminId);
   return '<tr class=""><td class="">' + escapeHtml(a.username) + '</td>' +
@@ -136,6 +150,26 @@ function adminRow(a, currentAdminId) {
         ${saved ? '<span class="ml-4 u-success text-sm font-medium"><i class="fas fa-check-circle"></i> ' + t("adms_saved") + '</span>' : ''}
         ${saveError ? '<span class="ml-4 u-danger text-sm font-medium"><i class="fas fa-triangle-exclamation"></i> ' + t("adms_save_error") + '</span>' : ''}
     </form>
+
+    <div class="ui-card p-6 space-y-4">
+        <h3 class="font-semibold u-text-1 border-b pb-3">${t('adms_enf_title')}</h3>
+        <div class="overflow-x-auto"><table class="ui-table">
+            <thead><tr class="text-left is-muted"><th>${t('adms_enf_setting')}</th><th>${t('adms_enf_value')}</th><th>${t('adms_enf_status')}</th></tr></thead>
+            <tbody>${enforcementRows.map(enforcementRow).join('')}</tbody>
+        </table></div>
+        <p class="text-xs u-text-2">${t('adms_enf_note')}</p>
+        <form method="POST" action="/admin/settings/commission" class="space-y-3">
+            <label class="ui-label" for="commissionSwitch">${t('adms_comm_switch')}</label>
+            <select id="commissionSwitch" name="commission_enforcement_enabled" class="ui-select">
+                <option value="false" ${commissionOn ? '' : 'selected'}>${t('adms_comm_off')}</option>
+                <option value="true" ${commissionOn ? 'selected' : ''}>${t('adms_comm_on')}</option>
+            </select>
+            <div class="flex gap-2">
+                <input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 ${t('admin_2fa_stepup_placeholder')}" aria-label="${t('admin_2fa_stepup_placeholder')}" class="ui-input w-32 font-mono">
+                <button type="submit" class="ui-btn ui-btn--primary">${t('ap5_save_changes')}</button>
+            </div>
+        </form>
+    </div>
 
     <form method="POST" action="/admin/settings/withdraw-policy" class="ui-card p-6 space-y-5">
         <h3 class="font-semibold u-text-1 border-b pb-3">${t('adms_wpolicy_section')}</h3>

@@ -4989,5 +4989,16 @@
   "aud_hold_clear": "Clear reset hold ({hours} h {minutes} min left)",
   "aud_hold_confirm": "Clear the hold for this user? Do this only after confirming the real owner.",
   "aud_hold_cleared": "✅ Hold cleared for this user.",
-  "aud_hold_none": "❌ This user has no active hold."
+  "aud_hold_none": "❌ This user has no active hold.",
+  "adms_enf_title": "Which money settings are in force now",
+  "adms_enf_setting": "Setting",
+  "adms_enf_value": "Value",
+  "adms_enf_status": "Status",
+  "adms_enf_on": "In force",
+  "adms_enf_off": "Not in force",
+  "adms_enf_note": "Minimum deposit and withdrawal always apply. The daily bet limit applies when it is above 0. Commission is deducted only when the switch below is on.",
+  "adms_comm_switch": "Deduct deposit and withdrawal commission",
+  "adms_comm_off": "Off (default): nothing is deducted, even if a percentage is saved",
+  "adms_comm_on": "On: the saved percentages are deducted",
+  "adms_comm_saved": "✅ Commission setting saved."
 }

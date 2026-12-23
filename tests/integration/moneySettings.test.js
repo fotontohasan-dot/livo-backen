@@ -12,10 +12,11 @@ const { openWithdrawWindow, makeWithdrawUser, withdraw } = require('../helpers/w
 const { invalidateSettingsCache } = require('../../services/settings');
 const payment = require('../../routes/payment');
 const { feeOf } = require('../../services/paymentFees');
+const { enableAdmin2FA, admin2faCode } = require('../helpers/admin2fa');
 const { reverseDeposit } = require('../../services/depositReversal');
 
 jest.setTimeout(90000);
-const KEYS = ['min_deposit', 'min_withdraw', 'max_daily_bets', 'deposit_commission_percent', 'withdraw_commission_percent'];
+const KEYS = ['min_deposit', 'min_withdraw', 'max_daily_bets', 'deposit_commission_percent', 'withdraw_commission_percent', 'commission_enforcement_enabled'];
 const set = async (o) => {
   for (const [k, v] of Object.entries(o)) await pool.query('INSERT INTO site_settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value = $2', [k, v]);
   await invalidateSettingsCache();
@@ -64,7 +65,7 @@ test.each([['ডিফল্ট', null, 199, 200], ['নষ্ট মান', '-
 });
 
 test('পেজে আসল সীমা দেখায়', async () => {
-  await set({ min_deposit: '250', min_withdraw: '350', withdraw_commission_percent: '2' });
+  await set({ min_deposit: '250', min_withdraw: '350', withdraw_commission_percent: '2', commission_enforcement_enabled: 'true' });
   const u = await user(1000);
   expect((await u.agent.get('/payment/deposit').set('User-Agent', REALISTIC_UA)).text).toContain('min="250"');
   const page = (await u.agent.get('/payment/withdraw').set('User-Agent', REALISTIC_UA)).text;
@@ -113,6 +114,7 @@ describe('কমিশন', () => {
     expect([feeOf(1000, 2.5), feeOf(333, 1.85), feeOf(100, 0), feeOf(100, 100)]).toEqual([25, 6.16, 0, 100]);
   });
   test.each([[null], ['0'], ['abc']])('সেটিং %s: কিছু কাটে না', async (v) => {
+    await set({ commission_enforcement_enabled: 'true' });
     if (v) await set({ deposit_commission_percent: v, withdraw_commission_percent: v });
     const u = await user(1000);
     await withdraw(u, 300); // আগে উইথড্র: ডিপোজিটের পরে টার্নওভার লাগে
@@ -132,7 +134,7 @@ describe('কমিশন', () => {
     expect(await coins(u.id)).toBe(500);
   });
   test('ডিপোজিট: ব্যালেন্সে কমিশন বাদ, আলাদা লেজার; রিভার্সে শুধু জমা হওয়া অংশ ফেরত যায়', async () => {
-    await set({ deposit_commission_percent: '2.5' });
+    await set({ commission_enforcement_enabled: 'true', deposit_commission_percent: '2.5' });
     const u = await user(0);
     const id = await makeDeposit(u.id, 1000);
     await payment.approvePaymentRequestById(id);
@@ -147,7 +149,7 @@ describe('কমিশন', () => {
     expect(Number(d.due_amount)).toBe(0);
   });
   test('উইথড্র: পুরো টাকা কাটে, কমিশন লেখা থাকে; পরে হার বদলালেও আগেরটা বদলায় না; বাতিলে পুরো ফেরত', async () => {
-    await set({ withdraw_commission_percent: '10' });
+    await set({ commission_enforcement_enabled: 'true', withdraw_commission_percent: '10' });
     const u = await user(1000);
     await withdraw(u, 500);
     const [w] = await reqs(u.id, 'withdraw');
@@ -156,5 +158,58 @@ describe('কমিশন', () => {
     await payment.rejectPaymentRequestById(w.id);
     expect(await coins(u.id)).toBe(1000);
     expect(Number((await reqs(u.id, 'withdraw'))[0].fee_amount)).toBe(50);
+  });
+
+  test.each([[null], ['false'], ['0'], ['1'], ['TRUE'], ['']])('সুইচ %s: শতাংশ সেভ থাকলেও কিছু কাটে না, পেজেও দেখায় না', async (sw) => {
+    await set({ deposit_commission_percent: '5', withdraw_commission_percent: '10' });
+    if (sw !== null) await set({ commission_enforcement_enabled: sw });
+    const u = await user(1000);
+    expect((await u.agent.get('/payment/withdraw')).text).not.toMatch(/10\s*%/);
+    await withdraw(u, 300);
+    const id = await makeDeposit(u.id, 500);
+    expect((await payment.approvePaymentRequestById(id)).success).toBe(true);
+    expect(await coins(u.id)).toBe(1200);
+    expect(await ledger(u.id, 'deposit_fee')).toEqual([]);
+    expect(Number((await reqs(u.id, 'withdraw'))[0].fee_amount)).toBe(0);
+  });
+});
+
+describe('অ্যাডমিন সেটিংস পাতা', () => {
+  const stored = async () => ((await one("SELECT value FROM site_settings WHERE key = 'commission_enforcement_enabled'")) || {}).value;
+  const admin = async (role) => {
+    const u = await user(0);
+    await pool.query("UPDATE users SET role = 'admin', role_key = $2 WHERE id = $1", [u.id, role || null]);
+    await enableAdmin2FA(u.id);
+    return u;
+  };
+  const save = async (a, value, code, url = '/admin/settings/commission') => a.agent.post(url).type('form').send({
+    commission_enforcement_enabled: value, ...(code ? { twofa_code: code } : {}),
+    _csrf: extractCsrfToken((await a.agent.get('/admin/settings')).text) });
+  const states = (html) => Object.fromEntries([...html.matchAll(/data-enforce="(\w+)" data-on="(\d)"/g)].map((m) => [m[1], m[2]]));
+
+  test('পাঁচটা মানের প্রতিটার আসল অবস্থা দেখায়', async () => {
+    const a = await admin();
+    await set({ deposit_commission_percent: '5', withdraw_commission_percent: '0' });
+    expect(states((await a.agent.get('/admin/settings')).text)).toEqual({
+      min_deposit: '1', min_withdraw: '1', max_daily_bets: '0', deposit_commission_percent: '0', withdraw_commission_percent: '0' });
+    await set({ commission_enforcement_enabled: 'true', max_daily_bets: '9' });
+    expect(states((await a.agent.get('/admin/settings')).text)).toEqual({
+      min_deposit: '1', min_withdraw: '1', max_daily_bets: '1', deposit_commission_percent: '1', withdraw_commission_percent: '0' });
+  });
+
+  test('সুইচ: 2FA, পারমিশন, বৈধ মান লাগে; সাধারণ সেভে বদলায় না; অডিট হয়', async () => {
+    const a = await admin();
+    await save(a, 'true');
+    await save(a, 'yes', await admin2faCode(a.id));
+    await save(a, 'true', null, '/admin/settings/update');
+    const key = `t_comm_${Date.now()}`;
+    await pool.query('INSERT INTO roles (key, name, is_system, permissions) VALUES ($1, $1, false, $2)', [key, JSON.stringify({ settings_view: true })]);
+    const viewer = await admin(key);
+    await save(viewer, 'true', await admin2faCode(viewer.id));
+    expect(await stored()).toBeUndefined();
+    await save(a, 'true', await admin2faCode(a.id));
+    expect(await stored()).toBe('true');
+    const log = await one("SELECT details FROM audit_logs WHERE action = 'COMMISSION_ENFORCEMENT_CHANGED' AND actor_id = $1", [a.id]);
+    expect(log.details).toMatchObject({ old: 'false', new: 'true' });
   });
 });
