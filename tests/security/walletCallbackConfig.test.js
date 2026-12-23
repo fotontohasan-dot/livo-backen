@@ -119,6 +119,13 @@ describe('ঐচ্ছিক timestamp যাচাই', () => {
     expect(r).toEqual({ ok: false, reason: 'bad_signature' });
   });
 
+  test('timestamp স্বাক্ষরের বাইরে থাকলে ওয়ালেটটা বন্ধ', () => {
+    process.env.WALLET_CALLBACK_BKASH_SIGNED_FORMAT = 'body';
+    const s = Math.floor(NOW / 1000);
+    expect(svc.verifyRequest(fakeReq({ 'x-bkash-signature': hmac(BODY), 'x-bk-ts': String(s) }), 'bkash')).toEqual({ ok: false, reason: 'invalid_config' });
+    expect(svc.closedReason('bkash')).toBe('invalid_config');
+  });
+
   test('উইন্ডো কনফিগযোগ্য: ওয়ালেট-নির্দিষ্ট > গ্লোবাল', () => {
     const s = Math.floor(NOW / 1000) - 120;
     const req = () => fakeReq({ 'x-bkash-signature': signedTs(s), 'x-bk-ts': String(s) });
