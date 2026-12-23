@@ -14,6 +14,10 @@
 //     বাজির আইডি থাকে না (শুধু merOrderId), তাই সেখানে বাজি আর জয় আলাদা সারি হয়ে যেত।
 //     এক বাজি = এক সারি; চলমান = pending, বাতিল (4, 7) আর ড্র (10, বাজি ফেরত) = void।
 //     রেকর্ড sync হয় কয়েক মিনিট দেরিতে (প্রোভাইডারের নিয়ম: এখন − ৫ মিনিট পর্যন্ত)।
+//   • DB Live: transfer wallet-এ বাজির কলব্যাক আসে না, তাই provider_transactions-এ কিছু থাকে না —
+//     বাজি আসে live_bet_records থেকে (live_bet_sync, ~১–২ মিনিট দেরি)। single wallet-এর বাজি
+//     (provider_tx_id 'bet:<betId>') আগের মতো provider_transactions থেকেই, তাই দুবার গোনা হয় না।
+//     টাই/বাজি ফেরত (net 0) = void।
 // হিসাব (সারাংশ): বেট পরিমাণ = সব বাজি; বৈধ বেট = ফল হওয়া (জয়/হার) বাজি; জয় = ফেরত;
 //   লাভ-লস = জয় − বৈধ বেট। বাতিল/void বাজি লাভ-লসে নেই।
 // ---------------------------------------------------------------------------
@@ -87,6 +91,21 @@ function unifiedSql() {
            COALESCE(r.bet_time, r.created_at)
       FROM dbg_bet_records r
      WHERE r.provider = 'db-esports' AND r.user_id = $1
+    UNION ALL
+    SELECT 'l' || l.id, 'live',
+           COALESCE(CASE WHEN l.game_type_name ~ '^[ -~]+$' THEN l.game_type_name END, INITCAP(REPLACE(l.game_kind, '_', ' '))), NULL,
+           l.bet_amount::numeric,
+           (CASE WHEN l.is_settled AND NOT l.is_void THEN GREATEST(l.bet_amount + l.net_amount, 0) ELSE 0 END)::numeric,
+           CASE WHEN l.is_void THEN 'void'
+                WHEN NOT l.is_settled THEN 'pending'
+                WHEN l.net_amount > 0 THEN 'won'
+                WHEN l.net_amount = 0 THEN 'void'
+                ELSE 'lost' END,
+           COALESCE(l.bet_time, l.created_at)
+      FROM live_bet_records l
+     WHERE l.user_id = $1
+       AND NOT EXISTS (SELECT 1 FROM provider_transactions p
+                        WHERE p.provider = 'db_live' AND p.provider_tx_id = 'bet:' || l.bet_id)
   )`;
 }
 
