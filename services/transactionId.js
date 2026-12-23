@@ -13,8 +13,8 @@ const MAX_LEN = 100;
 // অক্ষর/সংখ্যা দিয়ে শুরু; ভেতরে _ - . : / অনুমোদিত (ব্যাংক রেফারেন্স ও ক্রিপ্টো হ্যাশ কভার করতে)।
 const PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.:\/-]*$/;
 
-// ডাটাবেজ ইনডেক্সের এক্সপ্রেশনের সাথে হুবহু মিলতে হবে (migrations.js)।
-const KEY_SQL = 'UPPER(BTRIM(transaction_id))';
+// ডাটাবেজ নিজে UPPER(BTRIM(transaction_id)) বসিয়ে রাখে (migrations.js)। কলাম হওয়ায় সারি-ভিত্তিক সুরক্ষা চালু থাকলেও index চলে।
+const KEY_SQL = 'trx_key';
 
 // কাঁচা ইনপুট → { ok: true, value, key } বা { ok: false, reason }
 // value = ট্রিম করা মূল লেখা (যেভাবে সংরক্ষিত হবে), key = তুলনার জন্য বড়হাতের রূপ।

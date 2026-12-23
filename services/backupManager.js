@@ -165,12 +165,17 @@ async function dumpAllTables() {
     SELECT table_name FROM information_schema.tables
     WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
   `);
+  // ডাটাবেস যে কলাম নিজে বানায় (GENERATED) তা ব্যাকআপে লাগে না, আর ফেরানোর সময় হাতে বসানোও যায় না
+  const generated = (await pool.query(`
+    SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND is_generated = 'ALWAYS'`)).rows;
   const dump = {};
   for (const row of tablesRes.rows) {
     const t = row.table_name;
     if (SKIP_TABLES.includes(t)) continue;
     try {
       const data = await pool.query(`SELECT * FROM ${quoteIdent(t)}`);
+      const drop = generated.filter((g) => g.table_name === t).map((g) => g.column_name);
+      for (const r of data.rows) for (const c of drop) delete r[c];
       dump[t] = data.rows;
     } catch (e) {
       console.error(`backup: table ${t} skip করা হলো —`, e.message);
@@ -349,7 +354,7 @@ async function restoreDatabaseBackup(record) {
     }
     if (!rows || rows.length === 0) { results[table] = 0; continue; }
     const knownCols = new Set((await pool.query(
-      'SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = $2',
+      "SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = $2 AND is_generated = 'NEVER'",
       ['public', table])).rows.map((r) => r.column_name));
     const columns = Object.keys(rows[0]).filter((c) => knownCols.has(c));
     if (!columns.length) { results[table] = 0; skipped[table] = rows.length; continue; }

@@ -287,6 +287,10 @@ function logBootWarnings(logger = console, env = process.env) {
 
 function amountsEqual(a, b) { return Math.abs(Number(a) - Number(b)) < 0.005; }
 
+// trx_key শুধু index দিয়ে দ্রুত খোঁজার জন্য; মিলটা আগের মতোই হুবহু transaction_id ধরে
+const FIND_DEPOSIT_SQL = `SELECT * FROM payment_requests
+  WHERE type='deposit' AND method=$1 AND transaction_id=$2 AND trx_key=UPPER(BTRIM($2)) FOR UPDATE`;
+
 /**
  * pending ডিপোজিটের সাথে মিলিয়ে নিশ্চিত করা। creditApprovedDeposit ব্যবহার করে,
  * তাই অ্যাডমিন অনুমোদনের সাথে ব্যালেন্স/বোনাস/রেফারেল/নোটিফিকেশন লজিক অভিন্ন।
@@ -298,7 +302,7 @@ async function reconcile(data, creditApprovedDeposit) {
   try {
     await client.query('BEGIN');
     const found = await client.query(
-      `SELECT * FROM payment_requests WHERE type='deposit' AND method=$1 AND transaction_id=$2 FOR UPDATE`,
+      FIND_DEPOSIT_SQL,
       [data.wallet, data.trxId]
     );
     const request = found.rows[0];
@@ -359,4 +363,4 @@ async function reconcile(data, creditApprovedDeposit) {
   }
 }
 
-module.exports = { WALLETS, WALLET_CONFIG, FIELD_MAP, getWalletConfig, getFieldMap, isFreshTimestamp, bootWarnings, logBootWarnings, secretFor, publicKeyFor, allowedIps, isIpAllowed, isConfirmed, closedReason, verifyRequest, normalizePayload, parseAmount, reconcile };
+module.exports = { WALLETS, WALLET_CONFIG, FIELD_MAP, getWalletConfig, getFieldMap, isFreshTimestamp, bootWarnings, logBootWarnings, secretFor, publicKeyFor, allowedIps, isIpAllowed, isConfirmed, closedReason, verifyRequest, normalizePayload, parseAmount, reconcile, FIND_DEPOSIT_SQL };

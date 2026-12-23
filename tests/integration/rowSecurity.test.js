@@ -156,6 +156,30 @@ test('session থেকে id: ভুল মান কখনো context হয�
   expect(runForSession(() => undefined, () => current())).toEqual({ userId: '', agentId: '', scope: '' });
 });
 
+test('ডিপোজিটের TrxID খোঁজা: সুরক্ষা চালু থাকলেও index দিয়ে চলে, ফল ঠিক, আর ইউজার নিজে শুধু নিজেরটা দেখে', async () => {
+  const trx = require('../../services/transactionId');
+  await owner.query(`INSERT INTO payment_requests (user_id, type, method, amount, transaction_id, status)
+    SELECT $1, 'deposit', 'bkash', 500, 'rlsx' || g, 'approved' FROM generate_series(1, 20000) g`, [B]);
+  await owner.query("INSERT INTO payment_requests (user_id, type, method, amount, transaction_id, status) VALUES ($1, 'deposit', 'nagad', 500, ' rlsX77 ', 'rejected')", [A]);
+  await owner.query('ANALYZE payment_requests');
+  const plans = [];
+  const explain = { query: async (sql, params) => { plans.push((await app.query(`EXPLAIN ${sql}`, params)).rows.map((r) => r['QUERY PLAN']).join('\n')); return app.query(sql, params); } };
+  expect(await trx.findDuplicate(explain, 'RLSX77', A)).toMatchObject({ user_id: B, status: 'approved' });
+  expect(await trx.findDuplicate(explain, 'RLSX-NONE', A)).toBeNull();
+  expect(await trx.countSubmissions(explain, 'RLSX77')).toBe(2);
+  // ওয়ালেট callback-এর খোঁজা (services/walletCallback.js)
+  const { FIND_DEPOSIT_SQL } = require('../../services/walletCallback');
+  const found = await runAs('callback', () => explain.query(FIND_DEPOSIT_SQL, ['bkash', 'rlsx77']));
+  expect(found.rows.map((r) => r.user_id)).toEqual([B]);
+  expect((await runAs('callback', () => app.query(FIND_DEPOSIT_SQL, ['bkash', 'RLSX77']))).rows).toEqual([]); // আগের মতোই হুবহু মিল
+  expect(plans).toHaveLength(4);
+  for (const plan of plans) { expect(plan).toMatch(/idx_pr_trx_key/); expect(plan).not.toMatch(/Seq Scan/); }
+  const mine = await runForUser(A, () => app.query("SELECT DISTINCT user_id FROM payment_requests WHERE trx_key = 'RLSX77'"));
+  expect(mine.rows).toEqual([{ user_id: A }]);
+  expect((await app.query("SELECT 1 FROM payment_requests WHERE trx_key = 'RLSX77'")).rows).toEqual([]);
+  await owner.query("DELETE FROM payment_requests WHERE UPPER(BTRIM(transaction_id)) LIKE 'RLSX%'");
+});
+
 test('RLS_TABLES: অচেনা নামে থামে; সীমিত ইউজার ছাড়া চালু হয় না', () => {
   expect(() => enabledTables({ RLS_TABLES: 'users' })).toThrow();
   expect(enabledTables({ RLS_TABLES: 'bets', DATABASE_URL: 'postgres://o:p@h/d', MIGRATION_DATABASE_URL: 'postgres://o:p@h/d' })).toEqual([]);

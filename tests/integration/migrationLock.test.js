@@ -3,6 +3,7 @@
 const { Client } = require('pg');
 
 const BASE_URL = process.env.DATABASE_URL;
+delete process.env.MIGRATION_DATABASE_URL; // থাকলে migration scratch DB-তে নয়, মূল টেস্ট DB-তে চলে যেত
 const KEY = require('../../migrations').MIGRATION_LOCK_KEY;
 const created = [];
 

@@ -49,6 +49,24 @@ describe('Backup & Restore System', () => {
       expect(dbRow.status).toBe('completed');
     });
 
+    test('ডাটাবেসের নিজে বানানো কলাম ব্যাকআপে যায় না, আর ডিপোজিট ফেরালে TrxID ও তার খোঁজা ঠিক থাকে', async () => {
+      const trx = `BkGen${Date.now()}`;
+      const u = (await pool.query("INSERT INTO users (username, password) VALUES ($1, 'x') RETURNING id", [uniqueUsername()])).rows[0].id;
+      const id = (await pool.query(
+        "INSERT INTO payment_requests (user_id, type, method, amount, transaction_id, status) VALUES ($1, 'deposit', 'bkash', 500, $2, 'approved') RETURNING id", [u, trx])).rows[0].id;
+      const record = await backupManager.createDatabaseBackup({ source: 'manual' });
+      const raw = require('zlib').gunzipSync(fs.readFileSync(backupManager.getBackupFilePath(record)).subarray(1));
+      const row = JSON.parse(raw.toString('utf8')).tables.payment_requests.find((r) => r.id === id);
+      expect(row.transaction_id).toBe(trx);
+      expect(row).not.toHaveProperty('trx_key');
+
+      await pool.query('DELETE FROM payment_requests WHERE id = $1', [id]);
+      const result = await backupManager.restoreBackup(record);
+      expect((result._skipped || {}).payment_requests).toBeUndefined();
+      expect((await pool.query('SELECT transaction_id, trx_key FROM payment_requests WHERE id = $1', [id])).rows).toEqual([{ transaction_id: trx, trx_key: trx.toUpperCase() }]);
+      expect(await require('../../services/transactionId').findDuplicate(pool, trx.toUpperCase(), u)).toMatchObject({ id });
+    });
+
     test('createConfigBackup(): site_settings ও env key তালিকা ব্যাকআপ হয়, secret value নয়', async () => {
       await pool.query(
         `INSERT INTO site_settings (key, value, updated_at) VALUES ('qa_backup_test_key', 'qa_backup_test_value', NOW())
