@@ -20,8 +20,8 @@ function allowedHostnames() {
 async function verify(token, action) {
   if (typeof token !== 'string' || !token || token.length > 2048) return false;
   try {
-    const res = await fetch(`${ORIGIN}/turnstile/v0/siteverify`, {
-      method: 'POST', signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'error',
+    const res = await fetch(`${ORIGIN}/turnstile/v0/siteverify`, { signal: AbortSignal.timeout(TIMEOUT_MS),
+      method: 'POST', redirect: 'error',
       body: new URLSearchParams({ secret: env('TURNSTILE_SECRET_KEY'), response: token })
     });
     const r = await res.json();
