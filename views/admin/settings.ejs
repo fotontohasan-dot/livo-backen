@@ -167,7 +167,7 @@ function adminRow(a, currentAdminId) {
             </select>
         </div>
         <div class="flex gap-2">
-            <input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 ${t('admin_2fa_stepup_placeholder')}" aria-label="2FA" class="ui-input w-32 font-mono">
+            <input type="text" name="twofa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 ${t('admin_2fa_stepup_placeholder')}" aria-label="${t('admin_2fa_stepup_placeholder')}" class="ui-input w-32 font-mono">
             <button type="submit" class="ui-btn ui-btn--primary">${t('ap5_save_changes')}</button>
         </div>
     </form>

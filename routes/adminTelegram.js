@@ -19,6 +19,7 @@ const rateLimit = require('express-rate-limit');
 
 const { pool } = require('../db');
 const rbac = require('../services/rbac');
+const { isAdmin } = require('../middleware/auth');
 const { requireAdmin2FA } = require('../middleware/requireAdmin2FA');
 const { notifySecurityEvent } = require('../services/telegramNotifications');
 
@@ -120,7 +121,7 @@ router.get('/', rbac.requirePermission('settings_view'), async (req, res) => {
 // ==================== নিজের Telegram অ্যাকাউন্ট যুক্ত করা ====================
 // প্রত্যেক অ্যাডমিন শুধু নিজের অ্যাকাউন্টে বসাতে পারে (অন্যের হয়ে নয়), তাই settings_* অনুমতি লাগে না; বদলাতে 2FA লাগে।
 // Telegram-এর পেমেন্ট বাটন এই সংযোগ ও ওই অ্যাডমিনের payments_* অনুমতি দেখে (services/telegramAdmin.js)।
-router.get('/my-link', async (req, res) => {
+router.get('/my-link', isAdmin, async (req, res) => {
   res.set('Cache-Control', 'no-store, private');
   try {
     const r = await pool.query('SELECT telegram_user_id FROM users WHERE id = $1', [req.session.user.id]);
@@ -132,7 +133,7 @@ router.get('/my-link', async (req, res) => {
   }
 });
 
-router.post('/my-link', telegramSaveLimiter, ...requireAdmin2FA({ action: 'TELEGRAM_ACCOUNT_LINK', redirectTo: '/admin/telegram/my-link' }), async (req, res) => {
+router.post('/my-link', isAdmin, telegramSaveLimiter, ...requireAdmin2FA({ action: 'TELEGRAM_ACCOUNT_LINK', redirectTo: '/admin/telegram/my-link' }), async (req, res) => {
   const back = '/admin/telegram/my-link';
   try {
     const raw = typeof req.body.telegram_user_id === 'string' ? req.body.telegram_user_id.trim() : '';
