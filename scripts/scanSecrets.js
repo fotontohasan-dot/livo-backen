@@ -169,4 +169,6 @@ function main() {
   console.log(' কোনো credential পাওয়া যায়নি।');
 }
 
-main();
+module.exports = { scanText };
+
+if (require.main === module) main();

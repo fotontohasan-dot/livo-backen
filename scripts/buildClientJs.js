@@ -14,10 +14,9 @@
  *      eval/new Function ব্যবহার করে না, তাই CSP (script-src নন-ইনলাইন) অক্ষত থাকে।
  *   ৩. সোর্স ম্যাপ তৈরি হয় না — কোনো .map ফাইল কখনো পাবলিক হয় না।
  *
- * সুরক্ষা জাল: কোনো ফাইলের অবফাসকেশন ব্যর্থ হলে শুধু মিনিফাই করা কপি,
- * মিনিফাইও ব্যর্থ হলে সেই ফাইলটা বাদ (তখন আসল public/ কপিই সার্ভ হয়) —
- * ডিপ্লয় কখনো এই ধাপের কারণে ভাঙে না। প্রতিটা আউটপুট vm.Script দিয়ে
- * সিনট্যাক্স-যাচাই করা হয়।
+ * একটা ফাইলও ব্যর্থ, বাদ বা কম হলে, সোর্স-ম্যাপের চিহ্ন বা গোপন মান পেলে বিল্ড exit 1 দেয় —
+ * ডিপ্লয় থামে, আগের সংস্করণ চলতে থাকে। সোর্স কখনো বদলি হিসেবে যায় না
+ * (utils/clientJsGate.js)। প্রতিটা আউটপুট vm.Script দিয়ে সিনট্যাক্স-যাচাই করা হয়।
  *
  * সত্যি কথা: ব্রাউজারে যা চলে তা ব্রাউজারকে পাঠাতেই হয়, তাই অবফাসকেশন
  * পড়া/বোঝা অনেক কঠিন করে, অসম্ভব নয়। আসল সুরক্ষা হলো সব সংবেদনশীল লজিক
@@ -29,6 +28,8 @@ const vm = require('vm');
 const crypto = require('crypto');
 const { minify } = require('terser');
 const JavaScriptObfuscator = require('javascript-obfuscator');
+const { clientSources } = require('../utils/clientJsGate');
+const { scanText } = require('./scanSecrets');
 const { MODULES, MINIFIED_DIR, vendorFilePath } = require('../utils/vendorScripts');
 
 const ROOT = path.join(__dirname, '..');
@@ -70,20 +71,15 @@ const OBFUSCATOR_OPTIONS = {
   unicodeEscapeSequence: false
 };
 
-function listSources() {
-  const out = [];
-  const walk = (dir) => {
-    for (const name of fs.readdirSync(dir)) {
-      const p = path.join(dir, name);
-      const st = fs.statSync(p);
-      if (st.isDirectory()) walk(p);
-      else if (name.endsWith('.js') && !name.endsWith('.min.js')) out.push(p);
-    }
-  };
-  walk(path.join(SRC_PUBLIC, 'js'));
-  const pwa = path.join(SRC_PUBLIC, 'pwa.js');
-  if (fs.existsSync(pwa)) out.push(pwa);
-  return out;
+const listSources = () => clientSources(SRC_PUBLIC).map((f) => path.join(SRC_PUBLIC, f));
+
+/** মিনিফাই করা কোডে গোপন কিছু আছে কিনা: পরিচিত ধরনের কী, বা এই মেশিনের env-এর গোপন মান */
+function leaks(code, rel, env = process.env) {
+  const found = [];
+  scanText(code, rel, found);
+  const names = Object.keys(env).filter((k) => /(SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE|API_KEY|ENCRYPTION_KEY|DATABASE_URL|REDIS_URL)/.test(k)
+    && String(env[k]).length >= 12 && code.includes(env[k]));
+  return [...found.map((f) => f.kind), ...names.map((n) => `env ${n}`)];
 }
 
 function compiles(code, filename) {
@@ -116,30 +112,31 @@ async function transformSource(source, filename = 'input.js') {
     const prefix = '_' + crypto.createHash('sha1').update(filename).digest('hex').slice(0, 6);
     const obf = JavaScriptObfuscator.obfuscate(minified, { ...OBFUSCATOR_OPTIONS, identifiersPrefix: prefix })
       .getObfuscatedCode();
-    if (obf && compiles(obf, filename)) return { code: obf, mode: 'obfuscated' };
+    if (obf && compiles(obf, filename)) return { code: obf, mode: 'obfuscated', minified };
   } catch (e) { /* নিচে minified-এ fallback */ }
-  return { code: minified, mode: 'minified' };
+  return { code: minified, mode: 'minified', minified };
 }
 
 async function build({ quiet = false } = {}) {
   fs.rmSync(OUT_PUBLIC, { recursive: true, force: true });
+  fs.rmSync(SW_OUT, { force: true });
   const files = listSources();
-  const stats = { obfuscated: 0, minified: 0, skipped: 0, inBytes: 0, outBytes: 0, skippedFiles: [] };
+  const stats = { files: files.length, obfuscated: 0, inBytes: 0, outBytes: 0, problems: [] };
+  const write = (dest, code) => { fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, code); stats.outBytes += Buffer.byteLength(code); };
+  const check = (rel, code, readable) => {
+    if (/sourceMappingURL/.test(code)) stats.problems.push(`${rel}: সোর্স-ম্যাপের চিহ্ন`);
+    for (const kind of leaks(readable, rel)) stats.problems.push(`${rel}: গোপন মান (${kind})`);
+  };
 
   for (const src of files) {
     const rel = path.relative(SRC_PUBLIC, src);
     const source = fs.readFileSync(src, 'utf8');
-    const { code, mode } = await transformSource(source, rel);
-    stats[mode] += 1;
     stats.inBytes += Buffer.byteLength(source);
-    if (!code) {
-      stats.skippedFiles.push(rel);
-      continue;
-    }
-    const dest = path.join(OUT_PUBLIC, rel);
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.writeFileSync(dest, code);
-    stats.outBytes += Buffer.byteLength(code);
+    const { code, mode, minified, error } = await transformSource(source, rel);
+    if (mode !== 'obfuscated') { stats.problems.push(`${rel}: ${mode}${error ? ` (${error})` : ''}`); continue; }
+    stats.obfuscated += 1;
+    check(rel, code, minified);
+    write(path.join(OUT_PUBLIC, rel), code);
   }
 
   // three.js প্যাকেজে ছোট করা ফাইল থাকে না, তাই এখানে করা হয় (ব্যর্থ হলে আসল ফাইলই যায়)
@@ -155,36 +152,20 @@ async function build({ quiet = false } = {}) {
     } catch (e) { console.warn(`vendor minify failed (${name}):`, e.message); }
   }
 
-  stats.serviceWorker = 'skipped';
-  fs.rmSync(SW_OUT, { force: true });
-  if (fs.existsSync(SW_SRC)) {
-    try {
-      const swSource = fs.readFileSync(SW_SRC, 'utf8');
-      const r = await minify(swSource, TERSER_OPTIONS);
-      if (r.code && r.code.includes('__ASSET_VERSION__') === swSource.includes('__ASSET_VERSION__') && compiles(r.code, 'service-worker.js')) {
-        fs.mkdirSync(path.dirname(SW_OUT), { recursive: true });
-        fs.writeFileSync(SW_OUT, r.code);
-        stats.serviceWorker = 'minified';
-      }
-    } catch (e) { /* আসল সোর্সই সার্ভ হবে */ }
-  }
+  const swSource = fs.readFileSync(SW_SRC, 'utf8');
+  const sw = await minify(swSource, TERSER_OPTIONS).then((r) => r.code, () => null);
+  if (sw && sw.includes('__ASSET_VERSION__') === swSource.includes('__ASSET_VERSION__') && compiles(sw, 'service-worker.js')) {
+    check('service-worker.js', sw, sw);
+    write(SW_OUT, sw);
+  } else stats.problems.push('service-worker.js: মিনিফাই হয়নি');
 
-  if (!quiet) {
-    console.log(
-      `🔒 client JS: ${files.length} ফাইল — অবফাসকেটেড ${stats.obfuscated}, শুধু মিনিফাইড ${stats.minified}, বাদ ${stats.skipped}` +
-      ` (${(stats.inBytes / 1024).toFixed(0)}KB → ${(stats.outBytes / 1024).toFixed(0)}KB)`
-    );
-    if (stats.skippedFiles.length) console.warn('⚠️  বাদ পড়া (আসল কপি সার্ভ হবে):', stats.skippedFiles.join(', '));
-  }
+  if (!quiet) console.log(`🔒 client JS: ${stats.obfuscated}/${files.length} ফাইল (${(stats.inBytes / 1024).toFixed(0)}KB → ${(stats.outBytes / 1024).toFixed(0)}KB)`);
+  if (stats.problems.length) throw new Error(`ব্রাউজারের JS বিল্ড ব্যর্থ:\n  ${stats.problems.join('\n  ')}`);
   return stats;
 }
 
-module.exports = { build, transformSource, listSources, OUT_PUBLIC, SRC_PUBLIC, SW_OUT };
+module.exports = { build, transformSource, listSources, leaks, OUT_PUBLIC, SRC_PUBLIC, SW_OUT };
 
 if (require.main === module) {
-  build().catch((err) => {
-    // বিল্ড ভাঙলেও ডিপ্লয় থামে না — আসল public/ কপিই সার্ভ হবে
-    console.error('buildClientJs failed (serving unbuilt JS):', err.message);
-    process.exit(0);
-  });
+  build().catch((err) => { console.error(err.message); process.exit(1); });
 }
