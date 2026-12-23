@@ -4,7 +4,7 @@ async function getActiveForUser(user, type) {
   try {
     const params = [type];
     let q = `
-      SELECT * FROM announcements
+      SELECT id, type, title_bn, title_en, message_bn, message_en, starts_at, expires_at, created_at FROM announcements
       WHERE type = $1 AND active = true
         AND starts_at <= NOW()
         AND (expires_at IS NULL OR expires_at > NOW())
@@ -30,7 +30,7 @@ async function getAllActiveForUser(user) {
   try {
     const params = [];
     let q = `
-      SELECT a.* FROM announcements a
+      SELECT a.id, a.type, a.title_bn, a.title_en, a.message_bn, a.message_en, a.starts_at, a.expires_at, a.created_at FROM announcements a
       WHERE a.active = true
         AND a.starts_at <= NOW()
         AND (a.expires_at IS NULL OR a.expires_at > NOW())

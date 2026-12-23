@@ -31,6 +31,8 @@ const sslcommerz = require('../services/sslcommerz');
 const paymentVerification = require('../services/paymentVerification');
 const RateLimitStore = require('../services/rateLimitStore');
 const { PAYMENT_ROW_COLS, PAYMENT_LIST_COLS } = require('../utils/listColumns');
+const { pickFields } = require('../utils/pickFields');
+const paymentRow = pickFields(['id', 'user_id', 'type', 'method', 'amount', 'transaction_id', 'account_number', 'status', 'created_at', 'fee_amount', 'username', 'avatar']);
 const depositRules = require('../services/depositRules');
 const { feePercent, feeOf } = require('../services/paymentFees');
 
@@ -529,7 +531,7 @@ router.get('/withdraw', isAuth, requireFeature('withdrawal'), attachWithdrawalWi
     let ewalletCards = [];
     let cryptoCards = [];
     try {
-      const cardRes = await pool.query('SELECT * FROM bank_cards WHERE user_id=$1 ORDER BY created_at DESC', [req.session.user.id]);
+      const cardRes = await pool.query('SELECT id, bank_name, account_number, wallet_kind FROM bank_cards WHERE user_id=$1 ORDER BY created_at DESC', [req.session.user.id]);
       ewalletCards = cardRes.rows.filter(c => c.wallet_kind !== 'crypto');
       cryptoCards = cardRes.rows.filter(c => c.wallet_kind === 'crypto');
     } catch (e) { /* wallet_kind column may not exist yet if migration hasn't run */ }
@@ -959,7 +961,7 @@ router.get('/admin/payments', isAdminForbidden, rbac.requirePermission('payments
       [tab]
     );
     if (req.query.format === 'json') {
-      return res.json({ success: true, tab, requests: result.rows.filter((r) => r.status === 'pending').slice(0, 200) });
+      return res.json({ success: true, tab, requests: result.rows.filter((r) => r.status === 'pending').slice(0, 200).map(paymentRow) });
     }
     const counts = await pool.query(
       `SELECT type, COUNT(*)::int AS c FROM payment_requests WHERE status = 'pending' GROUP BY type`
