@@ -32,6 +32,7 @@ const RateLimitStore = require('../services/rateLimitStore');
 const googleAuth = require('../services/googleAuth');
 const { regenerateSession, saveSession } = require('../utils/sessionRegenerate');
 const persistentSession = require('../middleware/persistentSession');
+const { startPending } = require('../utils/adminPending');
 const refreshTokens = require('../services/refreshTokens');
 const resetCodes = require('../services/passwordResetCodes');
 const { passwordMatchesPin } = require('../services/withdrawPin');
@@ -450,13 +451,13 @@ async function completeLogin(req, user, vpnInfo) {
   // routes/admin.js-এর বাধ্যতামূলক 2FA এড়িয়ে যেতে না পারে — দুই জায়গাতেই একই
   // pending2FA/pendingEnrollment সেশন-স্টেট ও রুট ব্যবহার হয় (routes/admin.js-এই ডিফাইন করা)।
   if (user.role && user.role.toLowerCase() === 'admin') {
-    const fresh = await pool.query('SELECT totp_enabled FROM users WHERE id = $1', [user.id]);
-    if (fresh.rows[0]?.totp_enabled) {
-      req.session.pending2FA = { id: user.id, username: user.username, role: user.role };
+    const fresh = await pool.query('SELECT id, username, role, password, totp_enabled FROM users WHERE id = $1', [user.id]);
+    if (fresh.rows[0].totp_enabled) {
+      startPending(req.session, 'pending2FA', fresh.rows[0]);
       req.session.twoFAAttempts = 0;
       return '/admin/login/2fa';
     }
-    req.session.pendingEnrollment = { id: user.id, username: user.username, role: user.role };
+    startPending(req.session, 'pendingEnrollment', fresh.rows[0]);
     return '/admin/2fa/mandatory-setup';
   }
 

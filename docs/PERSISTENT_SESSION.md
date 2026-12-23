@@ -6,7 +6,7 @@
 
 | স্তর | কুকি | মেয়াদ | নোট |
 |---|---|---|---|
-| সেশন | `connect.sid` (express-session) | rolling ৩০ দিন | HttpOnly, Secure (prod), SameSite=Lax — আগের মতোই |
+| সেশন | `connect.sid` (express-session) | ইউজার rolling ৩০ দিন, অতিথি ২ ঘণ্টা | HttpOnly, Secure (prod), SameSite=Lax — আগের মতোই |
 | রিফ্রেশ | `livo_rt` | sliding ৬০ দিন, family সর্বোচ্চ ১৮০ দিন | HttpOnly, Secure (prod), SameSite=Lax, প্রতিবার রোটেট |
 
 ## কীভাবে কাজ করে
@@ -39,22 +39,12 @@
 - `public/js/session-keepalive.js` — ক্লায়েন্টের নিঃশব্দ ping
 - টেস্ট: `tests/persistentSession.test.js` (ইউনিট), `tests/persistentSession.integration.test.js` (HTTP + Postgres)
 
-## অ্যাডমিন: পাসওয়ার্ড বাদ, ২FA সবসময়
+## অ্যাডমিন সেশন
 
-অ্যাডমিন সেশন শেষ হলে অ্যাডমিন প্যানেলে গেলে ইউজারনেম-পাসওয়ার্ড লাগে না; সরাসরি ২FA কোড পেজে যায়, কোড দিলেই ঢোকে।
-
-| | ইউজার | অ্যাডমিন |
-|---|---|---|
-| কুকি | `livo_rt` | `livo_art` |
-| Path / SameSite | `/` / Lax | `/admin` / **Strict** |
-| মেয়াদ (sliding / absolute) | ৬০ / ১৮০ দিন | ৩০ / ৯০ দিন |
-| রিস্টোরের ফল | সরাসরি লগইন | **শুধু `pending2FA`** — ২FA কোড ছাড়া কিছুই খোলে না |
-| ইস্যু হয় | লগইন/রেজিস্টারে | ২FA সফল হওয়ার পর |
-
-- রিস্টোরের সময় যাচাই: role=admin, ban/delete নয়, **২FA এখনো চালু** (বন্ধ করলে remember অচল)।
-- `refresh_tokens.kind` (`user`/`admin`): একটা kind-এর টোকেন অন্যটার কুকিতে কাজ করে না।
-- বাতিল হয়: অ্যাডমিন লগআউট, পাসওয়ার্ড বদল, রিকভারি রুট (`ADMIN_RESET_TOKEN`), ব্যান, reuse শনাক্ত।
-- কনফিগ: `ADMIN_REMEMBER_TTL_DAYS`, `ADMIN_REMEMBER_FAMILY_MAX_DAYS`।
+- ৩০ মিনিট কাজ না করলে শেষ, লগইনের ৮ ঘণ্টা পর যেভাবেই হোক শেষ (`middleware/sessionLifetime.js`)। তারপর পাসওয়ার্ড ও 2FA দুটোই লাগে।
+- পাতা খোলা রেখে দিলে নিজে থেকে যে অনুরোধ যায় (ব্যাজ, লাইভ তালিকা, `/auth/refresh`) সেটা কাজ হিসেবে গোনা হয় না।
+- লগইনের মাঝের ধাপ (2FA কোড বা 2FA সেটআপ বাকি) ১০ মিনিট চলে; এর মধ্যে পাসওয়ার্ড বদলালে বাতিল (`utils/adminPending.js`)।
+- অ্যাডমিনকে "মনে রাখা"-র কোনো কুকি নেই।
 
 ## ইউজারনেম/পাসওয়ার্ড অটো-ফিল
 
