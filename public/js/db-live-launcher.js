@@ -1,6 +1,6 @@
 // public/js/db-live-launcher.js
 // DB Live Casino — launch from any game card / lobby button, loading overlay,
-// error toasts, transfer-wallet sweep and balance refresh on return.
+// error toasts, telling the server the player is back, and balance refresh on return.
 //
 // Hooks (no inline script, CSP-safe; loaded from views/partials/head.ejs):
 //   <a href="/games/launch/db-live/<lobby|type-2001|table-B01>">   lobby & home game cards
@@ -96,11 +96,26 @@
     });
   }
 
-  // ---------- sweep (transfer wallet) ----------
+  // ---------- back from the game (transfer wallet) ----------
+  // Page load only reports "the player is back"; the server decides whether money may move now
+  // (services/gameBalanceReturn.js). What stays in the game is shown with a "return now" button.
+  function arrived() {
+    if (!loggedIn()) return Promise.resolve();
+    return post('/arrived').then(function (res) {
+      var b = res.body || {};
+      if (res.status !== 200) return;
+      if (b.state === 'done' || b.state === 'idle' || b.state === 'returned') setFlag(false);
+      if (b.state === 'returned') toast(t('Live casino balance returned to your wallet', 'লাইভ ক্যাসিনোর ব্যালেন্স আপনার ওয়ালেটে ফেরত এসেছে'), 'ok');
+      if (window.GameReturnBar) window.GameReturnBar.show('db-live', b, sweep);
+    }).catch(function () { /* reported again on the next page */ }).then(refreshBalance);
+  }
+
+  // ---------- "return now" button ----------
   function sweep() {
     if (!loggedIn()) return Promise.resolve();
     return post('/sweep').then(function (res) {
       var b = res.body || {};
+      if (window.GameReturnBar) window.GameReturnBar.hide('db-live');
       if (res.status === 200 && b.transfer && b.transfer.status === 'success') {
         setFlag(false);
         if (b.swept > 0) toast(t('Live casino balance returned to your wallet', 'লাইভ ক্যাসিনোর ব্যালেন্স আপনার ওয়ালেটে ফেরত এসেছে'), 'ok');
@@ -170,17 +185,16 @@
       var qs = params.toString();
       history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash);
     }
-    if (returning || (walletOrLobby && hasFlag())) sweep();
-    else if (returning) refreshBalance();
+    if (returning || (walletOrLobby && hasFlag())) arrived();
   }
 
   // bfcache: coming "back" from the provider page restores this page without reloading
   window.addEventListener('pageshow', function (e) {
-    if (e.persisted) { busy = false; hideOverlay(); if (hasFlag()) sweep(); else refreshBalance(); }
+    if (e.persisted) { busy = false; hideOverlay(); if (hasFlag()) arrived(); else refreshBalance(); }
   });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onArrive);
   else onArrive();
 
-  window.DbLiveLauncher = { launch: launch, sweep: sweep, refreshBalance: refreshBalance };
+  window.DbLiveLauncher = { launch: launch, sweep: sweep, arrived: arrived, refreshBalance: refreshBalance };
 })();

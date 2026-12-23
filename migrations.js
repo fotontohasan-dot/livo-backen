@@ -3276,6 +3276,28 @@ async function applyMigrations(pool) {
       ON CONFLICT (key) DO NOTHING`);
     console.log('✅ password reset policy columns ready');
 
+    // ট্রান্সফার-ওয়ালেট গেম: প্রতি ইউজারে এক লক, আর গেম থেকে টাকা ফেরানোর অবস্থা (শুধু নতুন টেবিল)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS wallet_move_locks (
+        user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        token      TEXT NOT NULL,
+        expires_at TIMESTAMPTZ NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS game_balance_returns (
+        user_id          INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        provider         VARCHAR(30) NOT NULL,
+        launched_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        arrived_at       TIMESTAMPTZ,
+        observed_balance NUMERIC(14,2),
+        observed_at      TIMESTAMPTZ,
+        last_attempt_at  TIMESTAMPTZ,
+        next_check_at    TIMESTAMPTZ,
+        last_result      VARCHAR(30),
+        PRIMARY KEY (user_id, provider)
+      );
+      CREATE INDEX IF NOT EXISTS idx_game_balance_returns_due ON game_balance_returns (next_check_at) WHERE arrived_at IS NOT NULL;`);
+    console.log('✅ game balance return tables ready');
+
   } catch (err) {
     // PHASE 2 fix: আগে error গিলে ফেলা হত, ফলে caller (server.js) migration
     // ব্যর্থ হওয়ার পরেও "migration done" ছাপত এবং broken schema নিয়ে listen করত।

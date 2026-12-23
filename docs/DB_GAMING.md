@@ -31,7 +31,7 @@ migrations/db_gaming.sql           dbg_accounts, dbg_transfers, dbg_bet_records,
 2. ডিপোজিট: আগে লোকাল ডেবিট + `pending` সারি (এক ট্রানজেকশনে), তারপর API কল।
 3. উইথড্র: প্রোভাইডার নিশ্চিত করলে তবেই মেইন ওয়ালেটে ক্রেডিট।
 4. অনিশ্চিত উত্তর (timeout, 5xx, অচেনা কোড) → `unknown` → `dbg_transfer_resolver` (৩০ সেকেন্ড পরপর) transfer query দিয়ে যাচাই → success / refund / `manual_review` (Telegram সতর্কবার্তা)।
-5. ফিরে এলে (`/games?from=<id>`) বা লবি/ওয়ালেট পেজে এলে sweep — পুরো ব্যালেন্স মেইন ওয়ালেটে।
+5. ফিরে এলে (`/games?from=<id>`) বা যেকোনো পেজে এলে `services/gameBalanceReturn.js` চিহ্ন রাখে: খোলা বাজি/অমীমাংসিত ট্রান্সফার না থাকলে ও ব্যালেন্স ২ মিনিট স্থির থাকলে পুরো ব্যালেন্স মেইন ওয়ালেটে ফেরে (জব `game_balance_return`); ইউজার চাইলে "এখনই ফেরত আনুন" বোতামে।
 
 লেজার টাইপ: `dbg_transfer_in` (−), `dbg_refund` (+), `dbg_transfer_out` (+)।
 

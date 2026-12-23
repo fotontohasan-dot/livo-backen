@@ -130,7 +130,9 @@ router.post('/try-play', isAuth, requireConfigured, requireLobbyEnabled, require
 
 // ==================== player ====================
 
-router.use(['/balance', '/launch', '/fast-launch', '/deposit', '/withdraw', '/exit', '/sweep', '/transfers', '/bets'], isAuth);
+const { arrivalLimiter, answerArrival } = require('../middleware/gameArrival');
+
+router.use(['/balance', '/launch', '/fast-launch', '/deposit', '/withdraw', '/exit', '/sweep', '/arrived', '/transfers', '/bets'], isAuth);
 
 router.get('/balance', requireConfigured, wrap(async (req, res) => {
   const b = await wallet.getBalances(uid(req));
@@ -181,7 +183,13 @@ router.post('/exit', requireConfigured, moneyLimiter, wrap(async (req, res) => {
   res.status(transferStatusCode(out.transfer)).json({ success: true, transfer: wallet.publicTransfer(out.transfer) });
 }));
 
-// Transfer mode: pull the whole DB Live balance back (lobby / wallet page visit, game exit).
+// The player is back on our site (sent by public/js/db-live-launcher.js on page load). Money moves
+// only when services/gameBalanceReturn.js finds it safe; the answer never waits more than 2 s.
+router.post('/arrived', requireConfigured, arrivalLimiter, wrap(async (req, res) => {
+  res.json({ success: true, provider: 'db-live', ...(await answerArrival(uid(req), 'db-live')) });
+}));
+
+// Transfer mode: the player asked to pull the whole DB Live balance back now.
 // Cheap no-op in single-wallet mode or when the player never launched.
 router.post('/sweep', requireConfigured, moneyLimiter, wrap(async (req, res) => {
   const out = await dbLive.sweep(req.session.user);

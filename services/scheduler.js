@@ -23,7 +23,7 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
 // ব্যর্থ হলে Telegram (category 'games') — services/gameAlerts.js
-const GAME_JOBS = ['casino_game_sync', 'casino_game_sync_missing', 'live_transfer_resolver', 'live_bet_sync', 'dbg_transfer_resolver', 'dbg_bet_sync'];
+const GAME_JOBS = ['casino_game_sync', 'casino_game_sync_missing', 'live_transfer_resolver', 'game_balance_return', 'live_bet_sync', 'dbg_transfer_resolver', 'dbg_bet_sync'];
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -291,6 +291,18 @@ function buildJobDefinitions() {
         const out = await require('../workers/dbLiveBetSync').resolvePendingTransfers();
         if (out.skipped) return 'Live casino কনফিগার করা নেই — কিছু করা হয়নি';
         return `checked ${out.checked}: success ${out.success}, refunded ${out.refunded}, failed ${out.failed}, unknown ${out.unknown}, manual_review ${out.manual_review}`;
+      }
+    },
+
+    game_balance_return: {
+      label: 'Game Balance Return',
+      description: 'সাইটে ফেরা ইউজারের গেম-ওয়ালেটের টাকা মূল ওয়ালেটে ফেরায় — খোলা বাজি বা অমীমাংসিত ট্রান্সফার না থাকলে ও ব্যালেন্স স্থির থাকলে তবেই (services/gameBalanceReturn.js)',
+      defaultIntervalMs: 30 * SEC,
+      defaultEnabled: true,
+      maxRetries: 0,
+      handler: async () => {
+        const out = await require('./gameBalanceReturn').runDue();
+        return Object.entries(out).map(([k, v]) => `${k} ${v}`).join(', ') || 'কিছু বাকি নেই';
       }
     },
 

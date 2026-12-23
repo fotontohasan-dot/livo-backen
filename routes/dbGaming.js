@@ -69,6 +69,8 @@ router.get('/providers', (req, res) => {
   });
 });
 
+const { arrivalLimiter, answerArrival } = require('../middleware/gameArrival');
+
 router.use(isAuth);
 
 router.get('/balance', wrap(async (req, res) => {
@@ -98,6 +100,14 @@ router.post('/:provider/launch', moneyLimiter, wrap(async (req, res) => {
     lang: req.session.lang || undefined
   });
   res.json({ success: true, url: out.url, transfer: out.transfer, launchMode: out.launchMode });
+}));
+
+// The player is back on our site (public/js/db-gaming-return.js); see services/gameBalanceReturn.js
+router.post('/arrived', arrivalLimiter, wrap(async (req, res) => {
+  const wanted = req.body && req.body.provider;
+  const providers = wanted ? [providerParam({ params: { provider: wanted } })] : dbGaming.configuredProviders();
+  const results = await Promise.all(providers.map(async (provider) => ({ provider, ...(await answerArrival(req.session.user.id, provider)) })));
+  res.json({ success: true, results });
 }));
 
 router.post('/:provider/sweep', moneyLimiter, wrap(async (req, res) => {

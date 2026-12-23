@@ -10,7 +10,7 @@
 | `services/dbLiveSeamless.js` + `routes/dbLiveCallback.js` | Single-wallet callbacks at `/wallet-callback/db-live` |
 | `services/wallet/index.js` | Shared seamless wallet core (row lock, ledger, `provider_transactions` idempotency); added `tip()` and `effects:false` |
 | `services/casinoProviders/dbLive.js` | Lobby provider `db-live` (cards in `/games` and the home "Live Casino" link) |
-| `public/js/db-live-launcher.js` | Card/button launch, loading overlay, error toast, sweep + balance refresh on return |
+| `public/js/db-live-launcher.js` | Card/button launch, loading overlay, error toast, reports the return + balance refresh |
 | `routes/liveCasinoRoutes.js` | `/api/live-casino/*` player + admin routes |
 | `routes/dbLiveAdmin.js` | Admin health check |
 | `workers/dbLiveBetSync.js` | Bet sync from `api-data.obothapi.com`, turnover effects, unresolved-transfer resolver |
@@ -18,7 +18,7 @@
 
 ## Wallet modes (`DB_LIVE_WALLET_MODE`)
 
-**transfer** (default): on launch the whole main wallet moves in (`DB_LIVE_AUTO_TRANSFER=all`). When the player comes back to `/games?from=db-live`, or opens the lobby or wallet page after a launch, `POST /api/live-casino/sweep` pulls everything back. The main wallet is debited before a deposit goes out and credited only after a withdrawal is confirmed. A timeout or `98888` is checked with `/transfer/v1` and never refunded blindly.
+**transfer** (default): on launch the whole main wallet moves in (`DB_LIVE_AUTO_TRANSFER=all`). When the player opens any page of ours after a launch, `services/gameBalanceReturn.js` is told they are back and returns the balance once no transfer is unresolved, no open bet is known and the balance has not changed for `AUTO_RETURN_QUIET_SECONDS` (default 120). The scheduler job `game_balance_return` finishes this in the background; pages never wait. `POST /api/live-casino/sweep` is the player's own "return now" button. All money moves of one player share one lock (`services/walletMoveLock.js`). The main wallet is debited before a deposit goes out and credited only after a withdrawal is confirmed. A timeout or `98888` is checked with `/transfer/v1` and never refunded blindly.
 
 **single**: no money leaves our database. DB Live calls one URL per interface under `/wallet-callback/db-live/`; register each of them in the merchant back office (the health check lists them as `callbackUrls`).
 

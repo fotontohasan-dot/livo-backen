@@ -17,6 +17,7 @@ const { readConfig, configProblems, configWarnings, isConfigured } = require('./
 const client = require('./client');
 const signer = require('./signer');
 const wallet = require('./wallet');
+const { withMoveLock } = require('../walletMoveLock');
 
 const { DbgApiError, DbgUserError } = client;
 
@@ -63,11 +64,17 @@ async function launchGame(provider, user, o = {}) {
   // transfer wallet: move money in before opening the game
   // (Single Wallet: the provider debits/credits us by callback — never transfer)
   let transfer = null;
-  let amount = cfg.walletMode === 'single' ? undefined : o.depositAmount;
+  const amount = cfg.walletMode === 'single' ? undefined : o.depositAmount;
+  if (cfg.walletMode !== 'single') await require('../gameBalanceReturn').markLaunched(userId, provider);
   if (amount === undefined && cfg.autoTransfer === 'all' && cfg.walletMode !== 'single') {
-    const u = await pool.query('SELECT coins FROM users WHERE id = $1', [userId]);
-    amount = Math.floor(Number(u.rows[0] ? u.rows[0].coins : 0) * 100) / 100;
-    if (!(amount >= cfg.minTransfer)) amount = undefined;   // nothing worth moving
+    // the amount is read under the same lock, so a return that is just finishing is counted once
+    transfer = await withMoveLock(userId, async () => {
+      const u = await pool.query('SELECT coins FROM users WHERE id = $1', [userId]);
+      const main = Math.floor(Number(u.rows[0] ? u.rows[0].coins : 0) * 100) / 100;
+      if (!(main >= cfg.minTransfer)) return null;          // nothing worth moving
+      const out = await wallet.deposit(provider, { userId, amount: main, idempotencyKey: o.idempotencyKey || null, source: 'game_entry', callImpl, locked: true });
+      return wallet.publicTransfer(out.transfer);
+    }, { busy: wallet.moveBusy });
   }
   if (amount !== undefined && amount !== null && Number(amount) > 0) {
     const out = await wallet.deposit(provider, { userId, amount, idempotencyKey: o.idempotencyKey || null, source: 'game_entry', callImpl });
@@ -115,6 +122,7 @@ function launchLang(provider, lang) {
 async function sweep(provider, user, { callImpl } = {}) {
   const cfg = assertProvider(provider);
   if (cfg.walletMode === 'single') return { provider, swept: 0, transfer: null }; // money never left the site
+  if (await require('../gameBalanceReturn').hasOpenBet(provider, uid(user))) throw new DbgUserError('You have an open bet in this game. The balance can be returned after it settles.', 409, 'OPEN_BETS');
   const out = await wallet.withdraw(provider, { userId: uid(user), amount: 'all', source: 'exit', ...(callImpl ? { callImpl } : {}) });
   if (out.nothingToWithdraw || !out.transfer) return { provider, swept: 0, transfer: null };
   return { provider, swept: out.transfer.status === 'success' ? Number(out.transfer.amount) : 0, transfer: wallet.publicTransfer(out.transfer) };
