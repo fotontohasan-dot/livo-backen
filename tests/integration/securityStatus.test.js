@@ -79,9 +79,9 @@ test('env, কী ও সেশন-সিক্রেটের অবস্থ�
 
 test('কলব্যাকের অবস্থা আসল রুটের উত্তরের সঙ্গে মেলে, কারণসহ', async () => {
   const request = require('supertest');
-  const app = require('../../app');
+  const { server } = require('../helpers/app');
   const row = (id) => status.callbackRows().find((c) => c.path.endsWith(`/${id}`));
-  const hit = async (id) => (await request(app).post(`/wallet-callback/${id}`).set('User-Agent', REALISTIC_UA).send('{}')).status;
+  const hit = async (id) => (await request(server).post(`/wallet-callback/${id}`).set('User-Agent', REALISTIC_UA).send('{}')).status;
   for (const k of Object.keys(process.env)) if (/^WALLET_CALLBACK_(BKASH|NAGAD)_/.test(k)) delete process.env[k];
   expect(row('bkash')).toMatchObject({ enabled: false, reason: 'not_configured' });
   expect(await hit('bkash')).toBe(404);

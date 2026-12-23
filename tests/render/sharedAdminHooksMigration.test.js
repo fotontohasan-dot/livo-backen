@@ -210,12 +210,13 @@ describe('admin/user-detail.ejs — ইনলাইন কোড সরানো
   test('ধ্বংসাত্মক ও টাকার অ্যাকশনে নিশ্চিতকরণ টিকে আছে — ইউজারের নাম/পরিমাণসহ', () => {
     // ব্লক, Withdraw PIN রিসেট, ইউজার ডিলিট (অপরিবর্তনীয়/ব্যয়বহুল) আর রিডিজাইনের পর
     // ব্যালেন্স যোগ/কাটা ও ফ্রি বেট — সবগুলোতে data-confirm।
-    expect(count(userDetail, /data-confirm=/g)).toBe(6);
+    expect(count(userDetail, /data-confirm=/g)).toBe(7); // সপ্তমটা: রিসেট-হোল্ড তুলে নেওয়া
+    expect(userDetail).toMatch(/action="<%= base %>\/clear-reset-hold"[^>]* data-confirm=/);
     expect(userDetail).toMatch(/action="<%= base %>\/ban" data-confirm="<%= banned \? t\('aud_unban_confirm'\) : t\('aud_ban_confirm'\) %>"/);
     expect(userDetail).toMatch(/action="<%= base %>\/withdraw-pin\/reset" data-confirm="<%= t\('aud_pin_reset_confirm'\) %>"/);
     expect(userDetail).toMatch(/action="<%= base %>\/delete" data-confirm="<%= t\('aud_delete_confirm'\) %>"/);
     // মডালে ইউজারের নাম যায় (ব্রিফ: টাকা/ব্লক/মুছে ফেলার আগে পরিমাণ আর নাম)
-    expect(count(userDetail, /data-confirm-user=/g)).toBe(6);
+    expect(count(userDetail, /data-confirm-user=/g)).toBe(7);
 
     const bn = require('../../locales/bn.json');
     const en = require('../../locales/en.json');
