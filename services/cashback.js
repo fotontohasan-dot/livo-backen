@@ -109,7 +109,7 @@ async function getCashbackStatus(userId) {
   const yesterday = yesterdayBd();
 
   const r = await pool.query(
-    `SELECT * FROM daily_losses WHERE user_id = $1 AND loss_date = $2`,
+    `SELECT category, total_bet, total_win, cashback_claimed FROM daily_losses WHERE user_id = $1 AND loss_date = $2`,
     [userId, yesterday]
   );
 

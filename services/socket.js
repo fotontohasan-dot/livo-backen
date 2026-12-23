@@ -2,6 +2,7 @@ const { Server } = require("socket.io");
 const { pool } = require('../db');
 const { notifySupportMessage } = require('./telegramNotifications');
 const cache = require('./cache');
+const { guardBus } = require('./responseGuard');
 const { isAllowedOrigin, isSameHost } = require('../utils/allowedOrigins');
 const { originVerified } = require('../middleware/edgeGuard');
 
@@ -152,7 +153,7 @@ function getEmitter() {
 }
 
 // ইভেন্ট পাঠানোর টার্গেট: web প্রসেসে সরাসরি io, worker-এ Redis emitter (দুটোরই .to(room).emit / .emit একই আকৃতি)।
-const emitBus = () => io || getEmitter();
+const emitBus = () => guardBus(io || getEmitter());
 
 // Redis adapter clients (pub/sub)
 let pubClient = null;
@@ -426,7 +427,7 @@ const initSocket = (server, sessionMiddleware) => {
         if (isAdmin) {
           // অ্যাডমিন → নির্দিষ্ট ইউজারের কাছে
           if (receiverId) {
-            io.to(`user:${receiverId}`).emit("new_message", payload);
+            emitBus().to(`user:${receiverId}`).emit("new_message", payload);
             await advanceSupportStatus(receiverId, true);
             // 'ইনটারনাল মেসেজ' আইকনের ব্যাজ সাথে সাথে আপডেট (chat_messages আনরিড কাউন্ট)
             try {
@@ -436,7 +437,7 @@ const initSocket = (server, sessionMiddleware) => {
           }
         } else {
           // ইউজার → সব অ্যাডমিনের কাছে
-          io.to("support").emit("new_message", payload);
+          emitBus().to("support").emit("new_message", payload);
           emitAdminAlert('chat', {
             title: 'নতুন সাপোর্ট মেসেজ',
             message

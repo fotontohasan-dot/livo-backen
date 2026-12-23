@@ -37,13 +37,13 @@ async function updateDailyTurnover(userId, betAmount) {
 async function getTodayReward(userId) {
   // সব টিয়ার (ছোট থেকে বড়)
   const tierRes = await pool.query(
-    `SELECT * FROM daily_reward_tiers ORDER BY min_turnover ASC`
+    `SELECT id, min_turnover, bonus_amount FROM daily_reward_tiers ORDER BY min_turnover ASC`
   );
   const tiers = tierRes.rows;
 
   // আজকের রেকর্ড
   const r = await pool.query(
-    `SELECT * FROM user_daily_rewards WHERE user_id = $1 AND reward_date = $2`,
+    `SELECT sports_turnover, claimed, claimed_amount FROM user_daily_rewards WHERE user_id = $1 AND reward_date = $2`,
     [userId, today()]
   );
   const row = r.rows[0];

@@ -22,7 +22,7 @@ router.get('/', async (req, res) => {
   try {
     const tournaments = await pool.query(`
       SELECT
-        t.*,
+        t.id, t.name, t.sport, t.description, t.entry_fee, t.prize_pool, t.max_participants, t.start_date, t.end_date, t.status,
         COALESCE(t.name, 'টুর্নামেন্ট') as display_name,
         COUNT(tp.user_id) as participant_count
       FROM tournaments t
@@ -96,11 +96,11 @@ router.get('/api/:id/summary', requireIntParam('id', '/tournaments'), isAuth, as
 // গন্তব্য আগের catch ব্লকের মতোই।
 router.get('/:id', requireIntParam('id', '/tournaments'), isAuth, async (req, res) => {
   try {
-    const t = await pool.query(`SELECT * FROM tournaments WHERE id=$1`, [req.params.id]);
+    const t = await pool.query(`SELECT id, name, sport, description, entry_fee, prize_pool, max_participants, start_date, end_date, status, created_at, settled_at, refunded_at FROM tournaments WHERE id=$1`, [req.params.id]);
     if (!t.rows[0]) return res.redirect('/tournaments');
 
     const participants = await pool.query(`
-      SELECT tp.*, u.username, u.avatar, u.total_points,
+      SELECT tp.id, tp.user_id, tp.joined_at, tp.final_rank, tp.prize_awarded, u.username, u.avatar, u.total_points,
         COALESCE(tp.points, 0) as points
       FROM tournament_participants tp
       JOIN users u ON tp.user_id = u.id
@@ -109,7 +109,7 @@ router.get('/:id', requireIntParam('id', '/tournaments'), isAuth, async (req, re
     `, [req.params.id]);
 
     const joined = await pool.query(`
-      SELECT * FROM tournament_participants
+      SELECT 1 FROM tournament_participants
       WHERE tournament_id=$1 AND user_id=$2
     `, [req.params.id, req.session.user.id]);
 

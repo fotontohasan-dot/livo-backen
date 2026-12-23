@@ -83,7 +83,7 @@ router.post('/sweep', moneyLimiter, wrap(async (req, res) => {
 
 router.get('/transfers', wrap(async (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 20, 100);
-  const r = await pool.query('SELECT * FROM dbg_transfers WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2', [req.session.user.id, limit]);
+  const r = await pool.query('SELECT provider, id, transfer_no, direction, amount, status, provider_code, created_at, resolved_at FROM dbg_transfers WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2', [req.session.user.id, limit]);
   res.json({ success: true, transfers: r.rows.map(wallet.publicTransfer) });
 }));
 
