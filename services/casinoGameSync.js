@@ -149,7 +149,34 @@ async function syncProvider(adapter) {
  * সব সক্রিয় প্রোভাইডার sync করে।
  * @param {string} [only] শুধু একটা প্রোভাইডার (অ্যাডমিনের "Sync Now")
  */
+/**
+ * Hide every game of a provider that is switched off (credentials removed or
+ * <P>_LOBBY_ENABLED=false). The rows stay (bet history); the next successful sync
+ * after the provider is switched back on sets is_active = true again.
+ */
+async function deactivateProvider(name) {
+  const r = await pool.query(
+    'UPDATE games SET is_active = false WHERE provider = $1 AND is_active = true',
+    [name]
+  );
+  if (r.rowCount) console.log(`[casinoSync] ${name}: switched off — ${r.rowCount} games hidden`);
+  return r.rowCount;
+}
+
+async function deactivateDisabledProviders() {
+  const enabled = new Set(registry.getEnabledProviders().map((a) => a.name));
+  let hidden = 0;
+  // only the providers an admin can switch off in /admin/games/providers/setup
+  for (const name of ['db-live', 'panda-sports', 'db-esports', 'db-slots', 'scorpio']) {
+    if (!enabled.has(name)) hidden += await deactivateProvider(name);
+  }
+  return hidden;
+}
+
 async function syncAll(only) {
+  if (!only) {
+    try { await deactivateDisabledProviders(); } catch (e) { console.error('[casinoSync] deactivate error:', e.message); }
+  }
   let adapters = registry.getEnabledProviders();
   if (only) adapters = adapters.filter(a => a.name === only);
 
@@ -235,4 +262,4 @@ async function recentLogs(limit = 20) {
   return r.rows;
 }
 
-module.exports = { syncAll, syncProvider, syncMissingProviders, selfHealSoon, syncNewProvidersOnBoot, recentLogs, slugFor, safeImageUrl };
+module.exports = { deactivateProvider, deactivateDisabledProviders, syncAll, syncProvider, syncMissingProviders, selfHealSoon, syncNewProvidersOnBoot, recentLogs, slugFor, safeImageUrl };

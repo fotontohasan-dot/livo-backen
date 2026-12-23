@@ -238,7 +238,9 @@ async function launchHandler(req, res, isPost) {
       req.flash('error', req.t('error_action_not_completed'));
       return res.redirect('/games');
     }
-    const vpn = await checkIp(ip).catch(() => null);
+    // VPN/proxy players may play (owner's decision, Dec 2026). Set GAME_LAUNCH_BLOCK_VPN=true to block again.
+    const blockVpn = process.env.GAME_LAUNCH_BLOCK_VPN === 'true';
+    const vpn = blockVpn ? await checkIp(ip).catch(() => null) : null;
     if (vpn && (vpn.isTor || vpn.isProxy)) {
       req.flash('error', req.t('error_action_not_completed'));
       return res.redirect('/games');
@@ -276,6 +278,7 @@ async function launchHandler(req, res, isPost) {
       throw err;
     }
     if (mode === 'real') launchStatus.record(provider, gameId, true);
+    if (provider === 'db-live') require('../middleware/liveCasinoAutoSweep').markLaunched(req);
 
     // Providers whose game page refuses to be framed (DB Live) open top-level and send
     // the player back to our lobby via their own return URL.
