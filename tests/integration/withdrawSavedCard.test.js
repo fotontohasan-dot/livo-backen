@@ -61,3 +61,37 @@ test.each(['/profile/add-bank-card', '/profile/cards/add'])('%s: নতুন �
   await send(u, url, { bank_name: 'bKash', account_number: number, wallet_kind: 'ewallet' }); // ডুপ্লিকেট: যোগ হয় না, নোটিশও নয়
   expect((await notes()).length).toBe(count);
 });
+
+describe('অ্যাকাউন্ট না থাকলে উইথড্র পাতা থেকেই যোগ করে ফেরা যায়', () => {
+  let fresh;
+  const flash = (page) => page.text;
+  beforeAll(async () => { fresh = await makeWithdrawUser(1000); });
+
+  test('উইথড্র পাতায় যোগ করার বোতাম আছে, যোগের পাতা সেটা মনে রাখে', async () => {
+    const page = await fresh.agent.get('/payment/withdraw').set('User-Agent', REALISTIC_UA);
+    expect(page.text).toMatch(/<a[^>]*id="addWalletLink"[^>]*href="\/profile\/cards\?from=withdraw"/);
+    const add = await fresh.agent.get('/profile/cards?from=withdraw').set('User-Agent', REALISTIC_UA);
+    expect(add.text).toContain('<input type="hidden" name="from" value="withdraw">');
+    expect(add.text).toContain('href="/payment/withdraw" data-back');
+  });
+
+  test('ভুল হলে যোগের পাতাতেই থাকে, ঠিক হলে উইথড্র পাতায় ফেরে ও সাথে সাথে টাকা তোলা যায়', async () => {
+    const bad = await send(fresh, '/profile/cards/add', { bank_name: 'bKash', account_number: '1', wallet_kind: 'ewallet', from: 'withdraw' });
+    expect(bad.headers.location).toBe('/profile/cards?from=withdraw');
+    const ok = await send(fresh, '/profile/cards/add', { bank_name: 'bKash', account_number: '01611117777', wallet_kind: 'ewallet', from: 'withdraw' });
+    expect(ok.headers.location).toBe('/payment/withdraw');
+    const page = await fresh.agent.get('/payment/withdraw').set('User-Agent', REALISTIC_UA);
+    expect(flash(page)).toContain('01611117777');
+    expect(page.text).not.toContain('id="addWalletLink"');
+    const id = page.text.match(/<option value="(\d+)" selected>/)[1];
+    expect((await withdraw(fresh, { wallet_id: id })).headers.location).not.toBe('/payment/withdraw');
+    expect(await requests(fresh.id)).toEqual([{ method: 'bkash', account_number: '01611117777', amount: 500 }]);
+  });
+
+  test('from-এ অন্য কোনো ঠিকানা দিলে সেখানে যায় না', async () => {
+    for (const from of ['https://evil.example', '//evil.example', 'admin', ['withdraw', 'x']]) {
+      const r = await send(fresh, '/profile/cards/add', { bank_name: 'Nagad', account_number: '1', wallet_kind: 'ewallet', from });
+      expect(r.headers.location).toBe('/profile/cards');
+    }
+  });
+});
