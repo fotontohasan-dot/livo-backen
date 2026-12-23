@@ -17,7 +17,7 @@ const { createLimiter } = require('../middleware/rateLimitFactory');
 const { isAuth } = require('../middleware/auth');
 const { walletKindMatchesName } = require('../utils/walletKind');
 const { notifySecurity } = require('../services/notify');
-const bcrypt = require('bcryptjs');
+const passwordHash = require('../services/passwordHash');
 const { getTodayReward, claimDailyReward } = require('../services/dailyReward');
 const { hasApprovedDeposit } = require('../services/depositGate');
 const { getReferralStats, buildShareLinks } = require('../services/referral');
@@ -114,7 +114,7 @@ router.post('/update-personal', isAuth, async (req, res) => {
       }
       // Phone is a login/reset identifier: changing it needs the account password.
       const cp = req.body.current_password || req.body.currentPassword;
-      if (!cp || !(await bcrypt.compare(cp, cur.password))) throw new Error('password required');
+      if (!cp || !(await passwordHash.verify(cp, cur.password))) throw new Error('password required');
       if (phone) {
         const dup = await pool.query('SELECT id FROM users WHERE phone = $1 AND id <> $2', [phone, req.session.user.id]);
         if (dup.rows.length) throw new Error('phone taken');
@@ -230,11 +230,11 @@ router.post('/change-password', isAuth, async (req, res) => {
     }
 
     const user = await pool.query('SELECT password FROM users WHERE id=$1', [req.session.user.id]);
-    if (!cp || !(await bcrypt.compare(cp, user.rows[0].password))) {
+    if (!cp || !(await passwordHash.verify(cp, user.rows[0].password))) {
       req.flash('error', req.t('profile_msg_13'));
       return res.redirect('/profile/security/login-password');
     }
-    const hashed = await bcrypt.hash(np, 12);
+    const hashed = await passwordHash.hash(np);
     await pool.query(`UPDATE users SET password=$1, password_changed_at=NOW(), must_reset_password=false, password_unusable=false WHERE id=$2`, [hashed, req.session.user.id]);
     cache.del(`auth:active:${req.session.user.id}`).catch(() => {});
     // পাসওয়ার্ড বদলের পর অন্য সব ডিভাইসের পুরনো সেশন বাতিল (সেশন হাইজ্যাক ঝুঁকি কমায়);
@@ -274,7 +274,7 @@ router.post('/set-transaction-password', isAuth, withdrawPolicy.blockDuringHold(
       return res.redirect('/profile/security/transaction-password');
     }
     if (existing.transaction_password) {
-      if (!currentPassword || !(await bcrypt.compare(currentPassword, existing.transaction_password))) {
+      if (!currentPassword || !(await passwordHash.verify(currentPassword, existing.transaction_password))) {
         req.flash('error', req.t('profile_msg_17'));
         return res.redirect('/profile/security/transaction-password');
       }
@@ -286,13 +286,13 @@ router.post('/set-transaction-password', isAuth, withdrawPolicy.blockDuringHold(
       }
       // First set: prove ownership with the login password.
       const loginPassword = req.body.loginPassword || req.body.current_password;
-      if (!loginPassword || !(await bcrypt.compare(loginPassword, existing.password))) {
+      if (!loginPassword || !(await passwordHash.verify(loginPassword, existing.password))) {
         req.flash('error', req.t('profile_msg_17'));
         return res.redirect('/profile/security/transaction-password');
       }
     }
 
-    const hashed = await bcrypt.hash(newPassword, 10);
+    const hashed = await passwordHash.hash(newPassword, 10);
     await pool.query(`UPDATE users SET transaction_password=$1 WHERE id=$2`, [hashed, req.session.user.id]);
     req.flash('success', existing.transaction_password ? req.t('profile_msg_18') : req.t('profile_msg_19'));
     res.redirect('/profile/security/transaction-password');
@@ -1350,7 +1350,7 @@ router.post('/withdraw-pin/reset', isAuth, accountSecurityLimiter, withdrawPolic
     }
 
     const u = await pool.query('SELECT password FROM users WHERE id=$1', [userId]);
-    if (!u.rows[0] || !(await bcrypt.compare(accountPassword || '', u.rows[0].password))) {
+    if (!u.rows[0] || !(await passwordHash.verify(accountPassword || '', u.rows[0].password))) {
       req.flash('error', req.t('profile_account_password_wrong'));
       return res.redirect('/profile/security/security');
     }

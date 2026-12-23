@@ -2,18 +2,17 @@
  * services/withdrawPin.js
  * ---------------------------------------------------------------------------
  * Enterprise Withdraw PIN নিরাপত্তা স্তর — services/twofactor.js এর প্যাটার্ন
- * অনুসরণ করে বানানো (bcrypt হ্যাশিং, বিদ্যমান dependency, db.js এর pool)।
+ * অনুসরণ করে বানানো (হ্যাশিং services/passwordHash.js, বিদ্যমান dependency, db.js এর pool)।
  *
- * - PIN কখনো plain text এ রাখা হয় না, শুধু bcrypt হ্যাশ (users.withdraw_pin_hash)
+ * - PIN কখনো plain text এ রাখা হয় না, শুধু হ্যাশ (users.withdraw_pin_hash)
  * - দুর্বল/অনুমানযোগ্য PIN (একই ডিজিট, ক্রমিক প্যাটার্ন) প্রত্যাখ্যান করা হয়
  * - ৫ বার ভুল ভেরিফিকেশনে ১৫ মিনিটের জন্য লক হয়ে যায়
  * - প্রতিটি ইভেন্ট withdraw_pin_logs টেবিলে অডিট লগ হিসেবে রেকর্ড হয়
  * ---------------------------------------------------------------------------
  */
 
-const bcrypt = require('bcryptjs');
+const passwordHash = require('./passwordHash');
 const { pool } = require('../db');
-const { BCRYPT_COST } = require('../utils/passwordPolicy');
 const auditLog = require('./auditLog');
 const { getHoldHours, holdActiveSql } = require('./withdrawPolicy');
 const { withTransaction } = require('../utils/withTransaction');
@@ -48,12 +47,12 @@ function isWeakPin(pin) {
 }
 
 async function hashPin(pin) {
-  return bcrypt.hash(pin, BCRYPT_COST);
+  return passwordHash.hash(pin);
 }
 
 async function comparePin(pin, hash) {
   if (!hash || typeof pin !== 'string' || !PIN_REGEX.test(pin)) return false;
-  return bcrypt.compare(pin, hash);
+  return passwordHash.verify(pin, hash);
 }
 
 // ==================== লগইন পাসওয়ার্ড ≠ Withdraw PIN ====================
@@ -72,7 +71,7 @@ async function pinMatchesPassword(userId, pin, db = pool) {
   const r = await db.query('SELECT password, password_unusable FROM users WHERE id = $1', [userId]);
   const row = r.rows[0];
   if (!row || !row.password || row.password_unusable === true) return false;
-  return bcrypt.compare(pin, row.password);
+  return passwordHash.verify(pin, row.password);
 }
 
 function isLocked(user) {
@@ -187,6 +186,7 @@ async function verifyPin(userId, pin, ip) {
   const match = await comparePin(pin, user.withdraw_pin_hash);
 
   if (match) {
+    await passwordHash.upgrade('pin', userId, pin, user.withdraw_pin_hash);
     await pool.query(
       `UPDATE users SET withdraw_pin_failed_attempts=0, withdraw_pin_locked_until=NULL WHERE id=$1`,
       [userId]

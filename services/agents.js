@@ -15,19 +15,17 @@
 // ---------------------------------------------------------------------------
 
 const { randomString } = require('../utils/secureRandom');
-const bcrypt = require('bcryptjs');
+const passwordHash = require('./passwordHash');
 const { pool } = require('../db');
 const { isAllowedUsername } = require('../utils/identity');
 const secretBox = require('../utils/secretBox');
 const { verifyTotpTokenWithStep } = require('./twofactor');
-const { validatePassword, ADMIN_MIN_LENGTH, BCRYPT_COST } = require('../utils/passwordPolicy');
+const { validatePassword, ADMIN_MIN_LENGTH } = require('../utils/passwordPolicy');
 
 // মূল সাইটের রেজিস্ট্রেশনের একই ইউজারনেম নিয়ম (routes/auth.js)
 const LINK_CODE_RE = /^[a-z0-9]{10}$/;
 const LINK_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'; // বিভ্রান্তিকর অক্ষর (0/o, 1/l/i) বাদ
 
-// ইউজার না থাকলেও bcrypt চালানো হয়, যাতে সময় দেখে "এই ইউজারনেম আছে কিনা" বোঝা না যায়
-const DUMMY_HASH = bcrypt.hashSync('dummy-agent-password-for-constant-time', BCRYPT_COST);
 
 class AgentError extends Error {
   constructor(code) {
@@ -77,7 +75,7 @@ async function createAgent({ username: rawUsername, password, adminId }) {
   const username = cleanUsername(rawUsername);
   if (!isAllowedUsername(username)) throw new AgentError('agent_err_username_format');
   checkPassword(password, username, { staff: true });
-  const hash = await bcrypt.hash(String(password), BCRYPT_COST);
+  const hash = await passwordHash.hash(password);
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       const r = await pool.query(
@@ -137,9 +135,10 @@ async function authenticate(code, rawUsername, password) {
     );
     row = r.rows[0] || null;
   }
-  const ok = await bcrypt.compare(String(password || ''), row ? row.password_hash : DUMMY_HASH);
+  const ok = await passwordHash.verifyLogin(password, row && row.password_hash);
   if (!row || !ok) throw new AgentError('agent_err_bad_login');
   if (row.is_blocked) throw new AgentError('agent_err_blocked');
+  await passwordHash.upgrade('agent', row.id, password, row.password_hash);
   return { id: row.id, username: row.username, link_code: row.link_code, session_version: row.session_version };
 }
 
@@ -219,7 +218,7 @@ async function setPassword(id, password) {
   const agent = await getAgent(id);
   if (!agent) throw new AgentError('agent_err_not_found');
   checkPassword(password, agent.username, { staff: true });
-  const hash = await bcrypt.hash(String(password), BCRYPT_COST);
+  const hash = await passwordHash.hash(password);
   await pool.query(
     'UPDATE agents SET password_hash = $2, session_version = session_version + 1 WHERE id = $1',
     [id, hash]
@@ -384,7 +383,7 @@ async function createAgentUser(agentId, { username: rawUsername, password }) {
   checkPassword(password, username);
   const taken = await pool.query('SELECT 1 FROM users WHERE LOWER(username) = LOWER($1)', [username]);
   if (taken.rowCount) throw new AgentError('agent_err_username_taken');
-  const hash = await bcrypt.hash(String(password), BCRYPT_COST);
+  const hash = await passwordHash.hash(password);
   try {
     const r = await pool.query(
       `INSERT INTO users (username, password, role, coins, agent_id, password_changed_at, created_at)
@@ -500,7 +499,7 @@ async function setUserPassword(agentId, userId, password) {
   if (await require('./withdrawPin').passwordMatchesPin(userId, String(password))) {
     throw new AgentError('password_same_as_pin');
   }
-  const hash = await bcrypt.hash(String(password), BCRYPT_COST);
+  const hash = await passwordHash.hash(password);
   await pool.query(
     'UPDATE users SET password = $3, password_changed_at = NOW(), password_reset_at = clock_timestamp(), must_reset_password = false, password_unusable = false WHERE id = $1 AND agent_id = $2',
     [userId, agentId, hash]
@@ -523,9 +522,10 @@ async function authenticateAgentUser(userCode, rawUsername, password) {
     );
     row = r.rows[0] || null;
   }
-  const ok = await bcrypt.compare(String(password || ''), row ? row.password : DUMMY_HASH);
+  const ok = await passwordHash.verifyLogin(password, row && row.password);
   if (!row || !ok || row.deleted_at) throw new AgentError('agent_err_bad_login');
   if (row.is_banned || row.agent_blocked) throw new AgentError('agent_err_blocked');
+  row.password = await passwordHash.upgrade('user', row.id, password, row.password);
   delete row.agent_blocked;
   delete row.deleted_at;
   return row;
