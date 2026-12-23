@@ -35,7 +35,7 @@ const { getShareStatus, claimShare } = require('../services/social');
 const { getLeaderboard, getPastContests } = require('../services/contest');
 const withdrawPolicy = require('../services/withdrawPolicy');
 const businessTime = require('../utils/businessTime');
-const { minLengthFor, ADMIN_MIN_LENGTH } = require('../utils/passwordPolicy');
+const { validateForAccount, ACCOUNT_COLUMNS } = require('../utils/passwordPolicy');
 const { getRewardStatus, claimRedPacket, claimGoldenEgg } = require('../services/redpacket');
 const { getRewardBadges, getRewardBadgesCached } = require('../services/rewardBadges');
 
@@ -218,10 +218,10 @@ router.post('/change-password', isAuth, async (req, res) => {
       return res.redirect('/profile/security/login-password');
     }
 
-    const roleRow = await pool.query('SELECT role, role_key FROM users WHERE id=$1', [req.session.user.id]);
-    const minLen = minLengthFor(roleRow.rows[0]);
-    if (typeof np !== 'string' || np.length < minLen) {
-      req.flash('error', req.t(minLen === ADMIN_MIN_LENGTH ? 'profile_password_min_length_admin' : 'profile_password_min_length'));
+    const roleRow = await pool.query(`SELECT ${ACCOUNT_COLUMNS} FROM users WHERE id=$1`, [req.session.user.id]);
+    const policy = validateForAccount(np, roleRow.rows[0]);
+    if (!policy.valid) {
+      req.flash('error', req.t(policy.reason));
       return res.redirect('/profile/security/login-password');
     }
     if (await passwordMatchesPin(req.session.user.id, np)) {
@@ -1353,6 +1353,7 @@ router.post('/withdraw-pin/reset', isAuth, accountSecurityLimiter, withdrawPolic
       return res.redirect('/profile/security/security');
     }
     await logAdminAction(userId, req.session.user.username, 'WITHDRAW_PIN_RESET', `User #${userId} reset their Withdraw PIN`, req.ip);
+    await notifySecurity(userId, 'pin_reset');
     req.flash('success', req.t('pin_reset_done'));
     res.redirect('/profile/security/security');
   } catch (err) {

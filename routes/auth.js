@@ -11,7 +11,7 @@ const { findAccount } = require('../services/accountLookup');
 // এরর মেসেজ দুই ক্ষেত্রেই এক, এই টাইমিং পার্থক্য দিয়েই ইমেইল/ফোন অস্তিত্ব যাচাই (এনিউমারেশন) করা যায়।
 // তাই ইউজার না থাকলেও একটা ডামি হ্যাশের বিপরীতে bcrypt.compare() চালানো হয়, যাতে দুই পথের সময়
 // প্রায় সমান থাকে।
-const { validatePassword, minLengthFor, BCRYPT_COST } = require('../utils/passwordPolicy');
+const { validatePassword, validateForAccount, ACCOUNT_COLUMNS, BCRYPT_COST } = require('../utils/passwordPolicy');
 const DUMMY_BCRYPT_HASH = bcrypt.hashSync('dummy-password-for-constant-time-compare', BCRYPT_COST);
 const rateLimit = require('express-rate-limit');
 const { logEvent: logAuditEvent } = require('../services/auditLog');
@@ -320,7 +320,7 @@ router.post('/register', async (req, res) => {
     }
     // নীতি এক জায়গায় (utils/passwordPolicy.js) — দৈর্ঘ্য, কমপ্লেক্সিটি,
     // কমন-পাসওয়ার্ড ব্লকলিস্ট ও নিজের পরিচয় ব্যবহারের যাচাই একসাথে।
-    const policy = validatePassword(password, { username, email });
+    const policy = validatePassword(password, { own: [username, phone, email] });
     if (!policy.valid) {
       req.flash('error', req.t(policy.reason));
       return res.redirect('/register');
@@ -946,7 +946,7 @@ router.post('/forgot-password', directResetIpLimiter, directResetAccountLimiter,
       req.flash('error', req.t('auth_reset_identifier_required'));
       return res.redirect('/forgot-password');
     }
-    const policy = validatePassword(typeof password === 'string' ? password : '');
+    const policy = validatePassword(password, { own: [identifier] });
     if (!policy.valid) {
       req.flash('error', req.t(policy.reason));
       return res.redirect('/forgot-password');
@@ -1050,10 +1050,10 @@ router.post('/reset-password/code', resetIpCeilingLimiter, resetAccountCeilingLi
       return res.redirect(back);
     }
     const result = await resetCodes.redeem({
-      identifier, code, passwordLength: password.length, hashPassword: () => bcrypt.hash(password, BCRYPT_COST)
+      identifier, code, password, hashPassword: () => bcrypt.hash(password, BCRYPT_COST)
     });
-    if (!result.ok && result.reason === 'too_short') {
-      req.flash('error', req.t('profile_password_min_length_admin'));
+    if (!result.ok && result.reason === 'weak_password') {
+      req.flash('error', req.t(result.message));
       return res.redirect(back);
     }
     if (!result.ok) {
@@ -1155,9 +1155,10 @@ router.post('/reset-password/:token', resetIpCeilingLimiter, resetLimiter, async
     }
 
     const tokenUser = await pool.query(
-      'SELECT id, role, role_key FROM users WHERE reset_token = $1 AND reset_token_expiry > NOW()', [hashToken(token)]);
-    if (tokenUser.rows[0] && password.length < minLengthFor(tokenUser.rows[0])) {
-      req.flash('error', req.t('profile_password_min_length_admin'));
+      `SELECT id, ${ACCOUNT_COLUMNS} FROM users WHERE reset_token = $1 AND reset_token_expiry > NOW()`, [hashToken(token)]);
+    const own = tokenUser.rows[0] ? validateForAccount(password, tokenUser.rows[0]) : { valid: true };
+    if (!own.valid) {
+      req.flash('error', req.t(own.reason));
       return res.redirect(`/reset-password/${encodeURIComponent(token)}`);
     }
     if (tokenUser.rows[0] && await passwordMatchesPin(tokenUser.rows[0].id, password)) {

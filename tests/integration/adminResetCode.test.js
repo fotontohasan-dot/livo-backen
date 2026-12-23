@@ -123,7 +123,7 @@ describe('অ্যাডমিন-মাধ্যমে পাসওয়া�
     const { code } = await resetCodes.revealCode(row.id, null);
 
     for (let i = 0; i < resetCodes.MAX_ATTEMPTS; i++) {
-      await resetCodes.redeem({ identifier: u.username, code: 'ZZZZZZZZ', hashPassword: async () => 'x' });
+      await resetCodes.redeem({ identifier: u.username, code: 'ZZZZZZZZ', password: 'BrandNewPass456', hashPassword: async () => 'x' });
     }
     const st = await pool.query('SELECT status, attempts FROM password_reset_requests WHERE id = $1', [row.id]);
     expect(st.rows[0].status).toBe('locked');

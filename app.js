@@ -995,8 +995,9 @@ if (process.env.ADMIN_RESET_TOKEN) {
       if (!email || !password) {
         return res.status(400).type('text/plain').send('NEW_ADMIN_EMAIL / NEW_ADMIN_PASSWORD environment variable সেট করা নেই।');
       }
-      if (password.length < 10) {
-        return res.status(400).type('text/plain').send('NEW_ADMIN_PASSWORD কমপক্ষে ১০ অক্ষর হতে হবে।');
+      const { ADMIN_MIN_LENGTH } = require('./utils/passwordPolicy');
+      if (password.length < ADMIN_MIN_LENGTH) {
+        return res.status(400).type('text/plain').send('NEW_ADMIN_PASSWORD কমপক্ষে ১৪ অক্ষর হতে হবে।');
       }
 
       const client = await pool.connect();

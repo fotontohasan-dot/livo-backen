@@ -26,7 +26,7 @@
 
 const crypto = require('crypto');
 const { pool } = require('../db');
-const { minLengthFor } = require('../utils/passwordPolicy');
+const { validateForAccount, ACCOUNT_COLUMNS } = require('../utils/passwordPolicy');
 const secretBox = require('../utils/secretBox');
 const { findAccount } = require('./accountLookup');
 const securityResetGuard = require('./securityResetGuard');
@@ -245,7 +245,7 @@ async function cancelRequest(requestId, adminId) {
  * hashPassword — কোড মিললে তবেই চালানো হয় (ভুল কোডে bcrypt-এর খরচ হয় না)।
  * @returns {{ ok:true, user:{id,username}, requestId } | { ok:false, reason:'invalid'|'expired'|'locked' , attemptsLeft?:number }}
  */
-async function redeem({ identifier, code, passwordLength = 0, hashPassword }) {
+async function redeem({ identifier, code, password, hashPassword }) {
   const normalized = normalizeCode(code);
   const client = await pool.connect();
   try {
@@ -282,10 +282,12 @@ async function redeem({ identifier, code, passwordLength = 0, hashPassword }) {
       await client.query('COMMIT');
       return locked ? { ok: false, reason: 'locked' } : { ok: false, reason: 'invalid', attemptsLeft: MAX_ATTEMPTS - attempts };
     }
-    // কোড মেলার পরেই অ্যাকাউন্ট-ভেদে ন্যূনতম দৈর্ঘ্য; ছোট হলে কোড খরচ হয় না
-    if (passwordLength < minLengthFor(user)) {
+    // কোড মেলার পরেই অ্যাকাউন্ট-ভেদে পাসওয়ার্ডের নিয়ম; না মিললে কোড খরচ হয় না
+    const account = (await client.query(`SELECT ${ACCOUNT_COLUMNS} FROM users WHERE id = $1`, [user.id])).rows[0];
+    const policy = validateForAccount(password, account);
+    if (!policy.valid) {
       await client.query('ROLLBACK');
-      return { ok: false, reason: 'too_short' };
+      return { ok: false, reason: 'weak_password', message: policy.reason };
     }
     if (!(await isCodeResettable(user.id, client))) {
       await client.query('ROLLBACK');

@@ -50,10 +50,9 @@ function cleanUsername(raw) {
 
 const AGENT_PASSWORD_MIN = 8;
 
-// এজেন্ট নিজে টাকা নাড়ে, তাই অ্যাডমিনের মতোই ১০; এজেন্টের ইউজার সাধারণ ইউজারের মতো ৮
+// এজেন্ট নিজে টাকা নাড়ে, তাই অ্যাডমিনের মতোই ১৪; এজেন্টের ইউজার সাধারণ ইউজারের মতো ৮
 function checkPassword(password, username, { staff = false } = {}) {
-  // এজেন্ট আর এজেন্ট-ইউজার: সর্বনিম্ন ৬ অক্ষর (মালিকের সিদ্ধান্ত); বাকি নিয়ম সাধারণ ইউজারের মতোই
-  const policy = validatePassword(password, { username, minLength: staff ? ADMIN_MIN_LENGTH : AGENT_PASSWORD_MIN, minLengthReason: staff ? 'profile_password_min_length_admin' : 'agent_password_min_length' });
+  const policy = validatePassword(password, { own: [username], minLength: staff ? ADMIN_MIN_LENGTH : AGENT_PASSWORD_MIN, minLengthReason: staff ? 'profile_password_min_length_admin' : 'agent_password_min_length' });
   if (!policy.valid) throw new AgentError(policy.reason);
 }
 
