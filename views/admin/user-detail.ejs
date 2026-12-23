@@ -142,11 +142,11 @@
           dtRowAttrs: null, dtPager: null, dtFootHtml: null,
           dtEmpty: { icon: 'fa-ticket', title: t('aud_no_bets'), text: null },
           dtColumns: [
-            { key: 'match_title', label: t('aud_col_match'), primary: true, render: function (b) { return adminUi.escapeHtml(b.match_title || b.game_name || b.provider || ('#' + b.id)); } },
+            { key: 'title', label: t('aud_col_match'), primary: true, render: function (b) { return '<div class="u-strong">' + adminUi.escapeHtml(b.title || t('bh_tab_' + b.tab)) + '</div>' + (b.detail ? '<div class="u-small u-text-2">' + adminUi.escapeHtml(b.detail) + '</div>' : ''); } },
             { key: 'stake', label: t('aud_col_stake'), type: 'money', dir: 'out', align: 'right', sortable: true },
-            { key: 'odd', label: t('aud_col_odd'), align: 'right', sortable: true, render: function (b) { return b.odd ? '<span class="u-num">' + Number(b.odd).toFixed(2) + '</span>' : '—'; } },
+            { key: 'win', label: t('bh_win'), type: 'money', align: 'right', sortable: true },
             { key: 'status', label: t('aud_col_status'), type: 'badge' },
-            { key: 'created_at', label: t('aud_col_time'), type: 'date', sortable: true }
+            { key: 'at', label: t('aud_col_time'), type: 'date', sortable: true }
           ] }) %>
     <% } -%>
 
