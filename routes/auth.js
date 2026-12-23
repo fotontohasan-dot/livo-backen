@@ -34,7 +34,7 @@ const persistentSession = require('../middleware/persistentSession');
 const refreshTokens = require('../services/refreshTokens');
 const resetCodes = require('../services/passwordResetCodes');
 const { passwordMatchesPin } = require('../services/withdrawPin');
-const { notifyUser } = require('../services/notify');
+const { notifyUser, notifySecurity } = require('../services/notify');
 
 const { resetAccountIpKey, resetAccountKey, userOrIpKey, ipKey, IP_CEILINGS, markLoginSuccess } = require('../middleware/rateLimitPolicy');
 const { softLoginDelayMs } = require('../middleware/loginLimiters');
@@ -506,8 +506,8 @@ function googleRedirectUri(req) {
 /**
  * ভেরিফাইড Google প্রোফাইল দিয়ে ইউজার খুঁজে বের করে বা তৈরি করে:
  * 1. আগে থেকে এই google_id দিয়ে লিংক করা অ্যাকাউন্ট থাকলে সেটাই।
- * 2. না থাকলে কিন্তু একই ইমেইলের local অ্যাকাউন্ট থাকলে — সেটার সাথে google_id লিংক করে দেওয়া হয়
- *    (একবার লিংক হলে ভবিষ্যতে সরাসরি ধাপ ১-এই মিলে যাবে)। পাসওয়ার্ড/অন্য কোনো ডেটা বদলানো হয় না।
+ * 2. না থাকলে কিন্তু একই ইমেইলের সাধারণ অ্যাকাউন্ট থাকলে আর সেখানে ইমেইল যাচাই করা থাকলে সেটার সাথে যুক্ত হয়,
+ *    মালিক নোটিশ পান। যাচাই না করা, admin/role/এজেন্টের বা অন্য Google-এ যুক্ত অ্যাকাউন্ট যুক্ত হয় না: null।
  * 3. দুটোর কোনোটাই না থাকলে — নতুন অ্যাকাউন্ট, কখনো Google-এর আসল পাসওয়ার্ড স্টোর করা হয় না
  *    (এমনকি Google আমাদের কখনো সেটা দেয়ও না) — বরং একটা র‍্যান্ডম, কখনো কাউকে না-জানানো ৩২-বাইট
  *    সিক্রেটের bcrypt hash বসানো হয় শুধু NOT NULL কলাম পূরণের জন্য, যা দিয়ে কখনো লগইন করা সম্ভব না।
@@ -517,12 +517,17 @@ async function findOrCreateGoogleUser(profile) {
   if (existing.rows[0]) return existing.rows[0];
 
   if (profile.email) {
-    existing = await pool.query('SELECT * FROM users WHERE LOWER(email) = $1', [normalizeEmail(profile.email)]);
-    if (existing.rows[0]) {
-      await pool.query('UPDATE users SET google_id = $1 WHERE id = $2', [profile.googleId, existing.rows[0].id]);
-      existing.rows[0].google_id = profile.googleId;
-      return existing.rows[0];
+    const email = normalizeEmail(profile.email);
+    const linked = await pool.query(
+      `UPDATE users SET google_id = $1
+        WHERE LOWER(email) = $2 AND email_verified = true AND google_id IS NULL AND deleted_at IS NULL
+          AND LOWER(COALESCE(role, 'user')) = 'user' AND COALESCE(role_key, '') = '' AND agent_id IS NULL
+        RETURNING *`, [profile.googleId, email]);
+    if (linked.rows[0]) {
+      await notifySecurity(linked.rows[0].id, 'auth_google_linked');
+      return linked.rows[0];
     }
+    if ((await pool.query('SELECT 1 FROM users WHERE LOWER(email) = $1', [email])).rowCount) return null;
   }
 
   const unusablePassword = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), BCRYPT_COST);
@@ -589,6 +594,10 @@ router.get('/auth/google/callback', googleAuthLimiter, async (req, res) => {
     }
 
     const user = await findOrCreateGoogleUser(profile);
+    if (!user) {
+      req.flash('error', req.t('auth_google_not_linked'));
+      return res.redirect('/login');
+    }
     if (user.is_banned) {
       req.flash('error', req.t('auth_account_banned'));
       return res.redirect('/login');
