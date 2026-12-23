@@ -71,7 +71,8 @@ describe('ভুল বা না-থাকা মান বুট আটকা�
     const exit = jest.spyOn(process, 'exit').mockImplementation(() => { throw new Error('exit'); });
     try {
       Object.assign(process.env, { NODE_ENV: 'production', SESSION_SECRET: 'q7'.repeat(40), PUBLIC_APP_URL: 'https://example.com',
-        DATABASE_URL: 'postgres://u:p@h/db' });
+        DATABASE_URL: 'postgres://u:p@h/db', KYC_ENCRYPTION_KEY: 'k1'.repeat(32),
+        SETTINGS_ENCRYPTION_KEY: 's2'.repeat(32), BACKUP_ENCRYPTION_KEY: 'b3'.repeat(32) });
       for (const v of [undefined, '', 'abc', '99']) {
         if (v === undefined) delete process.env.TRUST_PROXY_HOPS; else process.env.TRUST_PROXY_HOPS = v;
         expect(() => runStartupValidation()).not.toThrow();
