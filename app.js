@@ -533,7 +533,7 @@ require('./services/notify').initNotifyIo(ioInstance);
 app.use(flash());
 app.use(sentryService.userContextMiddleware); // লগইন করা থাকলে Sentry ইভেন্টে ইউজার কনটেক্সট যোগ হবে
 
-const RedisRateLimitStore = require('./services/redisRateLimitStore');
+const RateLimitStore = require('./services/rateLimitStore');
 const { LIMITS: RL, userOrIpKey, generalMax, ipKey, IP_CEILINGS, loginAccountIpKey, loginRequestWasSuccessful } = require('./middleware/rateLimitPolicy');
 const { loginSoftChain } = require('./middleware/loginLimiters');
 
@@ -552,7 +552,7 @@ const loginLimiter = rateLimit({
   requestWasSuccessful: loginRequestWasSuccessful,
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:login:acctip:')
+  store: new RateLimitStore('rl:login:acctip:')
 });
 
 // Step 3 A2: প্রতি-IP ছাদ — শেয়ার্ড মোবাইল/CGNAT IP-তে অনেক ইউজার একে অপরকে আটকাবে না (শুধু ব্যর্থ চেষ্টা গোনে)।
@@ -566,7 +566,7 @@ const loginIpCeilingLimiter = rateLimit({
   requestWasSuccessful: loginRequestWasSuccessful,
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:login:ip:')
+  store: new RateLimitStore('rl:login:ip:')
 });
 
 // রেজিস্ট্রেশনে বিদ্যমান অ্যাকাউন্ট নেই — আগের কড়া প্রতি-IP ১০/১৫মি-ই থাকল
@@ -578,7 +578,7 @@ const registerLimiter = rateLimit({
   skip: (req) => req.method === 'GET' || req.method === 'HEAD',
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:register:')
+  store: new RateLimitStore('rl:register:')
 });
 
 // সাধারণ লিমিট: লগইন করা ইউজার → ইউজার ID দিয়ে (u:<id>), অ্যানোনিমাস → IP দিয়ে। session middleware
@@ -591,7 +591,7 @@ const generalLimiter = rateLimit({
   legacyHeaders: false,
   // RATE_LIMIT_GENERAL_STORE=memory: এই সবচেয়ে ব্যস্ত (প্রতি রিকোয়েস্টে) লিমিটার প্রতি-ইনস্ট্যান্স মেমরিতে চলে — Redis কমান্ড খরচ নেই।
   // লগইন/রেজিস্ট্রেশন/আর্থিক/পেমেন্ট লিমিটার সবসময় Redis-এ থাকে। ডিফল্ট: redis (আগের আচরণ)।
-  store: process.env.RATE_LIMIT_GENERAL_STORE === 'memory' ? undefined : new RedisRateLimitStore('rl:general:')
+  store: process.env.RATE_LIMIT_GENERAL_STORE === 'memory' ? undefined : new RateLimitStore('rl:general:')
 });
 
 // ডিপোজিট/উইথড্র/কার্ড/পাসওয়ার্ড — টাকা-সংক্রান্ত ও অ্যাকাউন্ট-সংবেদনশীল রুটে কড়া রেট-লিমিট
@@ -605,7 +605,7 @@ const financialLimiter = rateLimit({
   message: (req) => tr(req, 'common_rate_limited'),
   standardHeaders: true,
   legacyHeaders: false,
-  store: new RedisRateLimitStore('rl:financial:')
+  store: new RateLimitStore('rl:financial:')
 });
 
 app.use(generalLimiter);

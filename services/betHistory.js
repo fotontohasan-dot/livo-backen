@@ -40,10 +40,12 @@ const GAME_TAB = `(CASE
   ELSE 'slots' END)`;
 
 // প্রতিটা বাজি/রাউন্ড এক সারি: id, tab, title, detail, stake, win, status, at
-function unifiedSql() {
+// all: অ্যাডমিনের তালিকা — সব ইউজার; $1 তখন শুরুর সময়, তবে চলমান বাজি যত পুরোনোই হোক থাকে।
+function unifiedSql({ all = false } = {}) {
+  const own = (col, since) => (all ? since : `${col} = $1`);
   return `
   WITH casino AS (
-    SELECT pt.provider, COALESCE(pt.round_id, pt.provider_tx_id) AS rk, MIN(pt.id) AS first_id, MIN(pt.created_at) AS at,
+    SELECT pt.user_id, pt.provider, COALESCE(pt.round_id, pt.provider_tx_id) AS rk, MIN(pt.id) AS first_id, MIN(pt.created_at) AS at,
            MAX(pt.game_id) AS game_id,
            SUM(CASE WHEN pt.type IN ('debit','bet') AND pt.status NOT IN ('cancelled','rolled_back','reversed') THEN pt.amount ELSE 0 END) AS stake,
            SUM(CASE WHEN pt.type IN ('credit','win') AND pt.status <> 'reversed' THEN pt.amount ELSE 0 END) AS win,
@@ -51,10 +53,10 @@ function unifiedSql() {
            BOOL_OR(pt.type IN ('credit','win') AND pt.status <> 'reversed') AS has_credit,
            MAX(pt.raw_payload->>'orderStr') FILTER (WHERE pt.provider = 'panda_sports' AND pt.type = 'debit') AS order_str
       FROM provider_transactions pt
-     WHERE pt.user_id = $1 AND pt.type IN ('debit','bet','credit','win') AND pt.provider <> 'db_esports'
-     GROUP BY pt.provider, COALESCE(pt.round_id, pt.provider_tx_id)
+     WHERE ${own('pt.user_id', 'pt.created_at >= $1::timestamptz')} AND pt.type IN ('debit','bet','credit','win') AND pt.provider <> 'db_esports'
+     GROUP BY pt.user_id, pt.provider, COALESCE(pt.round_id, pt.provider_tx_id)
   ), rows AS (
-    SELECT 'b' || b.id AS id,
+    SELECT 'b' || b.id AS id, b.user_id, NULL::text AS provider,
            'sports' AS tab,
            COALESCE(NULLIF(TRIM(COALESCE(m.team_a, '') || ' vs ' || COALESCE(m.team_b, '')), 'vs'), m.title) AS title,
            b.runner || ' · ' || b.odd || CASE WHEN b.bet_type = 'lay' THEN ' (Lay)' ELSE '' END AS detail,
@@ -65,16 +67,16 @@ function unifiedSql() {
            CASE WHEN b.status IN ('won','lost','pending') THEN b.status ELSE 'void' END AS status,
            COALESCE(b.settled_at, b.created_at::timestamptz) AS at
       FROM bets b LEFT JOIN matches m ON m.id = b.match_id
-     WHERE b.user_id = $1 AND COALESCE(b.is_demo, false) = false
+     WHERE ${own('b.user_id', "(b.created_at >= $1::timestamptz OR b.status = 'pending')")} AND COALESCE(b.is_demo, false) = false
     UNION ALL
-    SELECT 'a' || a.id, 'sports', NULL, a.selection_count || 'x · ' || a.total_odd,
+    SELECT 'a' || a.id, a.user_id, NULL, 'sports', NULL, a.selection_count || 'x · ' || a.total_odd,
            a.stake::numeric,
            (CASE WHEN a.status = 'won' THEN a.potential_win ELSE 0 END)::numeric,
            CASE WHEN a.status IN ('won','lost','pending') THEN a.status ELSE 'void' END,
            COALESCE(a.settled_at, a.created_at)::timestamptz
-      FROM accumulators a WHERE a.user_id = $1
+      FROM accumulators a WHERE ${own('a.user_id', "(a.created_at >= $1::timestamptz OR a.status = 'pending')")}
     UNION ALL
-    SELECT 'c' || c.first_id,
+    SELECT 'c' || c.first_id, c.user_id, c.provider,
            CASE c.provider WHEN 'db_slots' THEN 'slots' WHEN 'db_live' THEN 'live'
                            WHEN 'db_esports' THEN 'sports' WHEN 'panda_sports' THEN 'sports'
                            ELSE ${GAME_TAB} END,
@@ -83,14 +85,14 @@ function unifiedSql() {
            CASE WHEN c.has_bet AND c.stake = 0 THEN 'void'
                 WHEN c.provider = 'panda_sports' AND c.has_bet AND NOT c.has_credit AND c.at > NOW() - INTERVAL '7 days'
                      AND NOT EXISTS (SELECT 1 FROM dbg_bet_records r
-                                      WHERE r.provider = 'panda-sports' AND r.user_id = $1 AND r.is_settled
+                                      WHERE r.provider = 'panda-sports' AND r.user_id = c.user_id AND r.is_settled
                                         AND POSITION(r.bet_id IN COALESCE(c.order_str, '')) > 0) THEN 'pending'
                 WHEN c.win >= c.stake AND c.win > 0 THEN 'won' ELSE 'lost' END,
            c.at
       FROM casino c
       LEFT JOIN games g ON g.provider = REPLACE(c.provider, '_', '-') AND g.provider_game_id = c.game_id
     UNION ALL
-    SELECT 'e' || r.id, 'sports', NULL, NULL,
+    SELECT 'e' || r.id, r.user_id, 'db_esports', 'sports', NULL, NULL,
            COALESCE(r.bet_amount, 0)::numeric,
            (CASE WHEN r.is_settled AND NOT r.is_void THEN COALESCE(r.payout_amount, 0) ELSE 0 END)::numeric,
            CASE WHEN r.is_void OR r.status = '10' THEN 'void'
@@ -99,9 +101,9 @@ function unifiedSql() {
                 ELSE 'lost' END,
            COALESCE(r.bet_time, r.created_at)
       FROM dbg_bet_records r
-     WHERE r.provider = 'db-esports' AND r.user_id = $1
+     WHERE r.provider = 'db-esports' AND ${own('r.user_id', '(COALESCE(r.bet_time, r.created_at) >= $1::timestamptz OR NOT r.is_settled)')}
     UNION ALL
-    SELECT 'l' || l.id, 'live',
+    SELECT 'l' || l.id, l.user_id, 'db_live', 'live',
            COALESCE(CASE WHEN l.game_type_name ~ '^[ -~]+$' THEN l.game_type_name END, INITCAP(REPLACE(l.game_kind, '_', ' '))), NULL,
            l.bet_amount::numeric,
            (CASE WHEN l.is_settled AND NOT l.is_void THEN GREATEST(l.bet_amount + l.net_amount, 0) ELSE 0 END)::numeric,
@@ -112,7 +114,7 @@ function unifiedSql() {
                 ELSE 'lost' END,
            COALESCE(l.bet_time, l.created_at)
       FROM live_bet_records l
-     WHERE l.user_id = $1
+     WHERE ${own('l.user_id', 'COALESCE(l.bet_time, l.created_at) >= $1::timestamptz')}
        AND NOT EXISTS (SELECT 1 FROM provider_transactions p
                         WHERE p.provider = 'db_live' AND p.provider_tx_id = 'bet:' || l.bet_id)
   )`;
@@ -148,7 +150,7 @@ async function getBetHistory(userId, query = {}, { limit = 200 } = {}) {
   if (f.status) { listParams.push(f.status); lw.push(`status = $${listParams.length}`); }
   listParams.push(limit);
   const list = await pool.query(
-    `${unifiedSql()} SELECT * FROM rows ${lw.length ? 'WHERE ' + lw.join(' AND ') : ''} ORDER BY at DESC, id DESC LIMIT $${listParams.length}`,
+    `${unifiedSql()} SELECT id, tab, title, detail, stake, win, status, at FROM rows ${lw.length ? 'WHERE ' + lw.join(' AND ') : ''} ORDER BY at DESC, id DESC LIMIT $${listParams.length}`,
     listParams
   );
   // ট্যাব-প্রতি সারাংশ (তারিখ ফিল্টার সহ, ট্যাব ছাড়া) — সব ট্যাবের সংখ্যা একবারেই
@@ -182,4 +184,23 @@ async function getBetHistory(userId, query = {}, { limit = 200 } = {}) {
   };
 }
 
-module.exports = { getBetHistory, parseFilters, TABS };
+/** অ্যাডমিন: সব ইউজারের সব খেলার বাজি (গত ADMIN_DAYS দিন, আর চলমান সব) — কে কত ধরেছে। শুধু পড়া। */
+const ADMIN_DAYS = 30;
+async function getAllBets({ status = '', limit = 30, offset = 0 } = {}) {
+  const since = businessTime.startOfDay(businessTime.addDays(businessTime.today(), -(ADMIN_DAYS - 1)));
+  const st = STATUSES.includes(status) ? status : '';
+  const r = await pool.query(
+    `${unifiedSql({ all: true })}, hit AS (SELECT * FROM rows WHERE $2 = '' OR status = $2)
+     SELECT (SELECT COUNT(*)::int FROM hit) AS total,
+            (SELECT COUNT(*)::int FROM rows WHERE status = 'pending') AS pending,
+            (SELECT COALESCE(SUM(stake), 0) FROM rows WHERE status = 'pending') AS pending_stake,
+            (SELECT COALESCE(json_agg(x), '[]'::json) FROM (
+               SELECT h.*, u.username FROM hit h LEFT JOIN users u ON u.id = h.user_id
+                ORDER BY h.at DESC, h.id DESC LIMIT $3 OFFSET $4) x) AS items`,
+    [since, st, limit, offset]
+  );
+  const { total, pending, pending_stake: ps, items } = r.rows[0];
+  return { total, pending, pendingStake: Number(ps), items: items.map((i) => ({ ...i, stake: Number(i.stake), win: Number(i.win) })) };
+}
+
+module.exports = { getBetHistory, getAllBets, parseFilters, TABS };

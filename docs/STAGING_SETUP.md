@@ -91,7 +91,7 @@ Render bills per second, so a short-lived staging costs a fraction of these amou
 Free plans sleep and have tight limits, so do not use them for web/worker.
 
 ## B3. Making production deploys manual until staging passes
-- `render.yaml` already has `autoDeploy: false` on `livo-web` and `livo-worker`. Confirm in the dashboard (each service → Settings → Build & Deploy → Auto-Deploy = **Off**), because a Blueprint sync can differ from the dashboard.
+- `render.yaml` already has `autoDeploy: false` on `livo-web`. Confirm in the dashboard (service → Settings → Build & Deploy → Auto-Deploy = **Off**), because a Blueprint sync can differ from the dashboard.
 - Deploy production only via **Manual Deploy → Deploy a specific commit**, using the exact commit SHA that passed on staging. Write that SHA in the PR.
 - Protect `main`: require PR review and the CI check; only the owner merges. Merging to `main` then deploys nothing by itself.
 - Promotion flow: PR → merge to `staging` branch (auto-deploys staging) → run load test + acceptance checks → owner approves → manual deploy of that commit to production.

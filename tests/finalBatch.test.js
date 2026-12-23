@@ -147,22 +147,9 @@ describe('#41 টুর্নামেন্ট জয়েনের নিয�
   });
 });
 
-describe('#7 Telegram বট সরাসরি প্রোডাকশনে লিখতে পারে না', () => {
-  const bot = codeOnly(read('telegram-bot.js'));
-
-  test('লেখা আলাদা ব্রাঞ্চে যায়', () => {
-    expect(bot).toMatch(/GITHUB_BOT_BRANCH/);
-    expect(bot).toMatch(/branch: BOT_BRANCH/);
-  });
-
-  test('সুরক্ষিত ব্রাঞ্চে লেখা আটকানো', () => {
-    expect(bot).toMatch(/PROTECTED_BRANCHES/);
-    expect(bot).toMatch(/'main', 'master', 'production'/);
-  });
-
-  test('PR ছাড়া লাইভ হয় না — বার্তায় স্পষ্ট', () => {
-    expect(bot).toMatch(/prUrl/);
-    expect(bot).not.toMatch(/Render এ deploy হচ্ছে/);
+describe('#7 Telegram বট প্রোডাকশনের কোডে হাত দিতে পারে না', () => {
+  test('রিপো পড়া বা লেখার কোনো পথ নেই', () => {
+    expect(read('telegram-bot.js')).not.toMatch(/github|method: 'PUT'|BOT_BRANCH/i);
   });
 });
 
