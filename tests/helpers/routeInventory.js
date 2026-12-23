@@ -23,7 +23,7 @@ proto.use = function use(...args) {
 const origRoute = proto.route;
 proto.route = function route(path) {
   const r = origRoute.call(this, path);
-  const entry = { paths: [path].flat(Infinity), methods: [] };
+  const entry = { paths: [path].flat(Infinity), methods: [], source: {} };
   r.inventory = entry;
   list(this).push(entry);
   return r;
@@ -35,6 +35,7 @@ for (const m of METHODS) {
     const handlers = args.flat(Infinity);
     const last = handlers.pop();
     this.inventory.methods.push(m);
+    this.inventory.source[m] = [...handlers, last].map(String).join('\n'); // audit তালিকার জন্য
     const probed = function probed(req, res, next) {
       if (req.headers[PROBE_HEADER]) return res.status(REACHED).end();
       return last.call(this, req, res, next);
@@ -52,7 +53,7 @@ function walk(router, prefix, out) {
       if (e.use) {
         for (const h of e.handlers) if (entries.has(h) && h !== router) walk(h, full, out);
       } else {
-        for (const m of e.methods) out.push({ method: m.toUpperCase(), path: full || '/' });
+        for (const m of e.methods) out.push({ method: m.toUpperCase(), path: full || '/', source: e.source[m] });
       }
     }
   }
