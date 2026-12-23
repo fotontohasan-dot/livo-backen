@@ -1,8 +1,13 @@
 <%# captcha = { siteKey, action } (Turnstile) অথবা { question } — services/botDetection.js captchaFor() %>
 <% if (captcha && captcha.siteKey) { %>
 <div class="auth-field">
-  <div class="cf-turnstile" data-sitekey="<%= captcha.siteKey %>" data-action="<%= captcha.action %>" data-size="flexible"></div>
+  <div class="cf-turnstile" data-sitekey="<%= captcha.siteKey %>" data-action="<%= captcha.action %>" data-size="flexible" data-error-callback="livoCaptchaFailed"></div>
+  <div id="captchaFailed" role="alert" hidden>
+    <p><%= t.error_captcha_unavailable %></p>
+    <button type="button" class="auth-link" id="captchaRetry"><%= t.captcha_retry %></button>
+  </div>
 </div>
+<script src="/js/captcha-status.js?v=<%= locals.assetVersion || 'dev' %>"></script>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 <% } else if (captcha) { %>
 <div class="auth-field">
