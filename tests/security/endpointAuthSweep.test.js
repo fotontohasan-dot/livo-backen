@@ -112,12 +112,14 @@ describe('Endpoint authorization sweep (PHASE 6 deep)', () => {
   describe('public AI chat endpoint সরানো হয়েছে', () => {
     test('help-center আর কোনো বট API দেয় না', async () => {
       const agent = request.agent(app);
-      const page = await agent.get('/help-center/').set('User-Agent', REALISTIC_UA);
-      const m = /<meta name="csrf-token" content="([^"]*)"/.exec(page.text || '');
+      await agent.get('/help-center/').set('User-Agent', REALISTIC_UA);
+      // এই পাতায় ফর্ম নেই, তাই টোকেনও নেই; ব্রাউজারের মতোই /csrf-token থেকে আসে
+      const { token } = (await agent.get('/csrf-token').set('User-Agent', REALISTIC_UA)).body;
+      expect(token).toBeTruthy();
       const res = await agent
         .post('/help-center/api/chat')
         .set('User-Agent', REALISTIC_UA)
-        .set('X-CSRF-Token', m ? m[1] : '')
+        .set('X-CSRF-Token', token)
         .send({ message: 'deposit koto?' });
 
       expect(res.status).toBe(404);

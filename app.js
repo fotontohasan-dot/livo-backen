@@ -487,12 +487,9 @@ if (isProd && !sessionStore) {
   process.exit(1);
 }
 
-// rolling: true — প্রতি রিকোয়েস্টে মেয়াদ বাড়ে, তাই সক্রিয় ব্যবহারকারী কখনো কাটা
-// পড়ে না; কেবল টানা ৩০ দিন নিষ্ক্রিয় থাকলেই সেশন শেষ হয়। অ্যাডমিন সেশনও একই
-// নিয়মে চলে — "চিরকাল" নয়, কারণ ল্যাপটপ/কুকি চুরি হলে অসীম সেশন মানে অনির্দিষ্টকাল
-// অ্যাক্সেস (সিদ্ধান্ত: মালিকের "লগআউট না চাপলে লগইন থাকবে" চাহিদা পূরণ হয়,
-// শুধু নিষ্ক্রিয়তার একটা সীমা থাকে)।
-const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+// rolling: true — প্রতি রিকোয়েস্টে মেয়াদ বাড়ে, তাই সক্রিয় ব্যবহারকারী কখনো কাটা পড়ে না।
+// কার মেয়াদ কত: middleware/sessionLifetime.js
+const { GUEST_MS, sessionLifetime } = require('./middleware/sessionLifetime');
 const sessionMiddleware = session({
   store: sessionStore,
   secret: SESSION_SECRET,
@@ -505,13 +502,14 @@ const sessionMiddleware = session({
   saveUninitialized: false,
   rolling: true,
   cookie: {
-    maxAge: SESSION_MAX_AGE_MS,
+    maxAge: GUEST_MS,
     httpOnly: true,
     secure: isProd,
     sameSite: 'lax'
   }
 });
 app.use(sessionMiddleware);
+app.use(sessionLifetime);
 app.use(cookieParser());
 
 // স্থায়ী সেশন + silent token refresh: সেশন কুকি হারালে HttpOnly রিফ্রেশ কুকি থেকে নিঃশব্দে সেশন
@@ -722,7 +720,9 @@ app.set('getTranslations', () => translations);
 
 app.get('/lang/:code', (req, res) => {
   const chosen = req.params.code === 'en' ? 'en' : 'bn';
-  req.session.lang = chosen;
+  // অতিথির পছন্দ কুকিতে (এর জন্য সেশন লাগে না); লগইনের পর নিচের মিডলওয়্যার সেটা সেশনে নেয়
+  if (req.session.user || req.session.lang) req.session.lang = chosen;
+  else res.cookie('lang', chosen, { maxAge: 30 * 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax', secure: isProd });
   // লগইন করা থাকলে পছন্দটা users.preferred_language-এ লেখা হয়, যাতে সেশন শেষ
   // হলে বা অন্য ডিভাইস থেকে লগইন করলেও ভাষা মনে থাকে (আগে শুধু সেশনে থাকত,
   // তাই প্রতিবার লগইনে ডিফল্টে ফিরে যেত)। লেখাটা fire-and-forget —
@@ -754,6 +754,10 @@ app.use(async (req, res, next) => {
   if (!req.session || !req.session.user || !req.session.user.id) return next();
   if (req.session.langRestored) return next();
   req.session.langRestored = true;
+  if (!req.session.lang && (req.cookies.lang === 'en' || req.cookies.lang === 'bn')) {
+    req.session.lang = req.cookies.lang;
+    res.clearCookie('lang');
+  }
   if (req.session.lang) return next();
   try {
     const r = await pool.query('SELECT preferred_language FROM users WHERE id = $1', [req.session.user.id]);
@@ -776,8 +780,9 @@ app.post('/announcements/:id/dismiss', async (req, res) => {
 app.use((req, res, next) => {
   res.locals.baseUrl = req.protocol + '://' + req.get('host');
   res.locals.user = req.session.user || null;
-  res.locals.success = req.flash('success');
-  res.locals.error = req.flash('error');
+  // req.flash() পড়লেও সেশনে খালি ঘর বসে; বার্তা না থাকলে ডাকা হয় না, যাতে অতিথির জন্য সেশন না বানায়
+  res.locals.success = req.session.flash ? req.flash('success') : [];
+  res.locals.error = req.session.flash ? req.flash('error') : [];
   // views/partials/head.ejs ফ্ল্যাশ মেসেজ ইনলাইন <script>-এ নিরাপদে বসানোর জন্য এটা ব্যবহার করে।
   // আগে JSON.stringify(String(value)) করত — array/object পাঠালে String() সেটাকে "[object Object],..."
   // এ ভেঙে ফেলত (analytics.ejs, kyc.ejs, payment/admin.ejs, profile/wheel.ejs ভাঙত)। এখন value-টা
@@ -819,7 +824,7 @@ app.use((req, res, next) => {
     touchDeviceActivity(req).catch(() => {});
   }
 
-  const lang = req.session.lang === 'en' ? 'en' : 'bn';
+  const lang = (req.session.lang || req.cookies.lang) === 'en' ? 'en' : 'bn';
   const t_func = (key) => translations[lang][key] || key;
   // Proxy allow both t('key') and t.key
   res.locals.t = new Proxy(t_func, {
@@ -1153,7 +1158,7 @@ app.use(async (req, res, next) => {
 });
 
 // ==================== CSRF টোকেন সুরক্ষা (Synchronizer Token Pattern) ====================
-const { csrfProtection } = require('./middleware/csrf');
+const { csrfProtection, issueToken } = require('./middleware/csrf');
 app.use(csrfProtection);
 
 // দীর্ঘক্ষণ খোলা ট্যাব/bfcache থেকে ফিরে আসা পেজের CSRF টোকেন পুরনো হয়ে যেতে পারে
@@ -1162,7 +1167,7 @@ app.use(csrfProtection);
 // GET-only, সেশন-বাউন্ড, কখনো ক্যাশ হয় না, আর cross-origin পড়া যায় না (CORS allow-list + SameSite)।
 app.get('/csrf-token', (req, res) => {
   res.set('Cache-Control', 'no-store, private');
-  res.json({ token: res.locals.csrfToken || null, authenticated: !!(req.session && req.session.user) });
+  res.json({ token: issueToken(req), authenticated: !!(req.session && req.session.user) });
 });
 
 // সব ডায়নামিক HTML পেজ no-store — নইলে ব্রাউজার back/forward বা প্রক্সি ক্যাশ থেকে পুরনো

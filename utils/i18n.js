@@ -45,7 +45,7 @@ function t(lang, key) {
 
 // req থেকে ভাষা বের করে অনুবাদ। ভাষা-মিডলওয়্যারের আগে চললেও session থেকে পড়ে।
 function tr(req, key) {
-  const lang = (req && req.lang) || (req && req.session && req.session.lang) || 'bn';
+  const lang = (req && req.lang) || (req && req.session && req.session.lang) || (req && req.cookies && req.cookies.lang) || 'bn';
   return t(lang, key);
 }
 

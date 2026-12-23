@@ -137,29 +137,47 @@ function sendCsrfError(req, res) {
   }
 }
 
+const POST_FORM = /<form\b[^>]*\bmethod\s*=\s*["']?post\b/i;
+
 /**
- * সব রিকোয়েস্টে চলে: GET-এ টোকেন জেনারেট/এক্সপোজ করে (res.locals.csrfToken),
+ * লগইন ছাড়া ও টোকেন ছাড়া কেউ পাতা দেখলে টোকেনটা আগে শুধু পাতায় বসে। পাতায় POST ফর্ম থাকলে সেটা সেশনে রাখা হয়,
+ * না থাকলে পাতা থেকে মুছে যায় এবং সেশন তৈরি হয় না। পরে দরকার হলে public/js/csrf-inject.js /csrf-token থেকে আনে।
+ */
+function deferGuestToken(req, res) {
+  const candidate = crypto.randomBytes(24).toString('hex');
+  res.locals.csrfToken = candidate;
+  const render = res.render;
+  res.render = function (view, options, callback) {
+    const cb = typeof options === 'function' ? options : callback;
+    const opts = typeof options === 'function' ? undefined : options;
+    return render.call(this, view, opts, (err, html) => {
+      if (err) return cb ? cb(err) : req.next(err);
+      let out = html;
+      if (POST_FORM.test(html.replace(/<!--[\s\S]*?-->/g, ''))) {
+        if (req.session && !req.session.csrfSecret) req.session.csrfSecret = candidate;
+      } else {
+        out = html.split(candidate).join('');
+      }
+      return cb ? cb(null, out) : this.send(out);
+    });
+  };
+}
+
+/**
+ * সব রিকোয়েস্টে চলে: GET-এ টোকেন এক্সপোজ করে (res.locals.csrfToken),
  * state-changing মেথডে টোকেন যাচাই করে।
  */
 function csrfProtection(req, res, next) {
   if (isExempt(req)) {
-    // এক্সেম্পট পাথেও যদি সেশন থাকে, ভিউ-এর জন্য টোকেন এক্সপোজ করে রাখা ক্ষতিকর না
-    if (req.session) res.locals.csrfToken = getOrCreateSecret(req);
+    if (!req.session) return next();
+    if (req.session.csrfSecret || req.session.user || req.session.agent) res.locals.csrfToken = getOrCreateSecret(req);
+    else if (SAFE_METHODS.has(req.method)) deferGuestToken(req, res);
     return next();
   }
 
-  const secret = getOrCreateSecret(req);
-
-  if (SAFE_METHODS.has(req.method)) {
-    res.locals.csrfToken = secret;
-    return next();
-  }
-
-  // সেশন/সিক্রেট না থাকলে state-changing রিকোয়েস্ট আর পাস করতে দেওয়া হয় না।
-  // আগে এখানে next() করা হতো, এই যুক্তিতে যে origin-check ইতিমধ্যেই cross-origin POST আটকায়।
-  // কিন্তু app.js-এর ওই origin-check শুধু তখনই ব্লক করে যখন Origin হেডার আসলেই পাঠানো হয়েছে
-  // এবং মিলছে না — Origin হেডার একেবারে না থাকলে সেটা রিকোয়েস্ট ছেড়ে দেয়। ফলে সেশন স্টোর ডাউন
-  // থাকলে (বা কুকি না পাঠালে) CSRF সুরক্ষা কার্যত বাইপাস হয়ে যেত। এখন fail-closed।
+  // সেশনে সিক্রেট না থাকলে state-changing রিকোয়েস্ট পাস করে না (নতুন সিক্রেটও বানানো হয় না, মেলার কিছু নেই)।
+  // app.js-এর origin-check Origin হেডার না থাকলে ছেড়ে দেয়, তাই এখানে fail-closed।
+  const secret = req.session && req.session.csrfSecret;
   if (!secret) return sendCsrfError(req, res);
 
   const submitted = extractSubmittedToken(req);
@@ -171,4 +189,4 @@ function csrfProtection(req, res, next) {
   next();
 }
 
-module.exports = { csrfProtection };
+module.exports = { csrfProtection, issueToken: getOrCreateSecret };
