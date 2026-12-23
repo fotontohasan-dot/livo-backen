@@ -9,6 +9,7 @@ jest.mock('express-rate-limit', () => {
 const { routes, PROBE_HEADER, REACHED } = require('../helpers/routeInventory'); // সবার আগে
 const { pool } = require('../../db');
 const { getCsrfAgent } = require('../helpers/app');
+const { openWithdrawWindow } = require('../helpers/withdrawUser');
 const identity = require('../helpers/routeIdentity');
 const { confirmAdmin2FA, enableAdmin2FA, admin2faCode } = require('../helpers/admin2fa');
 const liveCasino = require('../../services/liveCasinoService');
@@ -66,6 +67,7 @@ const mismatch = (who, expected) => async (r) => {
 const CUSTOM = 'route_matrix_test';
 let guest, user, agentX, agentY;
 beforeAll(async () => {
+  await openWithdrawWindow(); // উইথড্রর সময়সূচি নয়, অনুমতি যাচাই হয়; নইলে ফল দিনের সময়ে নির্ভর করে
   await pool.query("INSERT INTO roles (key, name, permissions) VALUES ($1, $1, '{}') ON CONFLICT (key) DO UPDATE SET permissions = '{}'", [CUSTOM]);
   guest = await capture((await getCsrfAgent('/login')).agent);
   const u = await register('rmu');
@@ -73,6 +75,7 @@ beforeAll(async () => {
   [agentX, agentY] = [await makeAgent(), await makeAgent()];
 });
 afterAll(async () => {
+  await pool.query("DELETE FROM site_settings WHERE key = 'withdrawal_window_mode'");
   await pool.query('UPDATE users SET role_key = NULL WHERE role_key = $1', [CUSTOM]);
   await pool.query('DELETE FROM roles WHERE key = $1', [CUSTOM]);
 });
