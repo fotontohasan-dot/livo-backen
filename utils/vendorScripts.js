@@ -19,8 +19,13 @@ const ROOT = path.join(__dirname, '..');
 const VENDOR_SCRIPTS = Object.freeze({
   'chart.umd.min.js': ['chart.js', 'dist', 'chart.umd.min.js'],
   'confetti.browser.js': ['canvas-confetti', 'dist', 'confetti.browser.js'],
-  'three.min.js': ['three', 'build', 'three.min.js']
+  // three.js এখন শুধু ES module হিসেবে আসে: module ফাইলটা নিজে core ফাইলটা আনে
+  'three.module.js': ['three', 'build', 'three.module.js'],
+  'three.core.js': ['three', 'build', 'three.core.js']
 });
+// scripts/buildClientJs.js এগুলোর ছোট করা কপি এখানে রাখে; না থাকলে প্যাকেজের আসল ফাইল যায়
+const MINIFIED_DIR = path.join(ROOT, 'build', 'vendor');
+const MODULES = Object.freeze(['three.module.js', 'three.core.js']);
 
 function vendorFilePath(name) {
   if (!Object.prototype.hasOwnProperty.call(VENDOR_SCRIPTS, name)) return null;
@@ -33,9 +38,16 @@ function readVendor(name) {
   if (cache.has(name)) return cache.get(name);
   const file = vendorFilePath(name);
   if (!file) return null;
+  const small = path.join(MINIFIED_DIR, name);
   let body;
   try {
-    body = fs.readFileSync(file, 'utf8').replace(/\n\/\/# sourceMappingURL=\S+\s*$/, '\n');
+    body = fs.readFileSync(MODULES.includes(name) && fs.existsSync(small) ? small : file, 'utf8')
+      .replace(/\n\/\/# sourceMappingURL=\S+\s*$/, '\n');
+    // core-এর ঠিকানায় ভার্সন: ৩০ দিনের ক্যাশে নতুন module-এর সাথে পুরনো core যেন না মেশে
+    if (name === 'three.module.js') {
+      const { version } = JSON.parse(fs.readFileSync(path.join(ROOT, 'node_modules', 'three', 'package.json'), 'utf8'));
+      body = body.replace(/(["'])\.\/three\.core\.js\1/g, `$1./three.core.js?v=${version}$1`);
+    }
   } catch (e) {
     return null;
   }
@@ -55,4 +67,4 @@ function vendorScriptsMiddleware(req, res, next) {
   return res.send(body);
 }
 
-module.exports = { VENDOR_SCRIPTS, vendorFilePath, vendorScriptsMiddleware };
+module.exports = { VENDOR_SCRIPTS, MODULES, MINIFIED_DIR, vendorFilePath, vendorScriptsMiddleware };
