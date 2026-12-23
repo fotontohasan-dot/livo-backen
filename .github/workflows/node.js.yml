@@ -161,7 +161,7 @@ jobs:
       run: npm ci --legacy-peer-deps
 
     - name: Download shard results
-      uses: actions/download-artifact@v7
+      uses: actions/download-artifact@v8
       with:
         pattern: jest-output-${{ github.run_number }}-*
         path: shards
