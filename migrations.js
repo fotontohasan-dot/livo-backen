@@ -3328,6 +3328,9 @@ async function applyMigrations(pool) {
       checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
 
+    // ফোনের এক ফরম্যাট ও পরিচয়ের unique index (services/identityAudit.js)
+    await require('./services/identityAudit').applyIdentityRules(pool);
+
   } catch (err) {
     // PHASE 2 fix: আগে error গিলে ফেলা হত, ফলে caller (server.js) migration
     // ব্যর্থ হওয়ার পরেও "migration done" ছাপত এবং broken schema নিয়ে listen করত।

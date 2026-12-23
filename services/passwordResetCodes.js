@@ -28,6 +28,7 @@ const crypto = require('crypto');
 const { pool } = require('../db');
 const { minLengthFor } = require('../utils/passwordPolicy');
 const secretBox = require('../utils/secretBox');
+const { findAccount } = require('./accountLookup');
 
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 8;
@@ -85,18 +86,8 @@ function safeEqualHex(a, b) {
 
 /** username / ইমেইল / ফোন — লগইনের মতো একই নিয়মে ইউজার খোঁজা। */
 async function findUserByIdentifier(identifier, db = pool) {
-  const v = typeof identifier === 'string' ? identifier.trim() : '';
-  if (!v || v.length > 254) return null;
-  const lowered = v.includes('@') ? v.toLowerCase() : v;
-  const r = await db.query(
-    `SELECT id, username, phone, email, email_verified, role, role_key FROM users
-      WHERE (LOWER(email) = $1 OR phone = $1 OR username = $1)
-        AND agent_id IS NULL -- এজেন্ট-ইউজারের পাসওয়ার্ড শুধু তার এজেন্ট বদলায়
-      ORDER BY (username = $1) DESC, id ASC
-      LIMIT 1`,
-    [lowered]
-  );
-  return r.rows[0] || null;
+  const u = await findAccount(identifier, { columns: 'id, username, phone, email, email_verified, role, role_key, agent_id', db });
+  return u && u.agent_id === null ? u : null; // এজেন্ট-ইউজারের পাসওয়ার্ড শুধু তার এজেন্ট বদলায়
 }
 
 /** মেয়াদ পেরোনো pending কোডগুলোকে 'expired' করা (তালিকা ও নতুন অনুরোধের আগে)। */
@@ -310,31 +301,21 @@ function directResetRefusal(u) {
 }
 
 /** ইনপুট কোন অ্যাকাউন্টের — যোগ্যতা দেখে না (রেট-লিমিট কী ও রিসেট একই অ্যাকাউন্ট ধরে) */
-const RESOLVE_ANY_SQL = `SELECT id, username, role, role_key, agent_id, deleted_at, is_banned FROM users
-  WHERE (LOWER(email) = $1 OR phone = $1 OR username = $1)
-  ORDER BY (username = $1) DESC, id ASC LIMIT 1`;
-function resetLookupValue(identifier) {
-  const v = typeof identifier === 'string' ? identifier.trim() : '';
-  if (!v || v.length > 254) return null;
-  return v.includes('@') ? v.toLowerCase() : v;
-}
 async function resolveAccountId(identifier) {
-  const v = resetLookupValue(identifier);
-  if (!v) return null;
-  const r = await pool.query(RESOLVE_ANY_SQL, [v]);
-  return r.rows[0] ? r.rows[0].id : null;
+  const u = await findAccount(identifier);
+  return u ? u.id : null;
 }
 
 /**
  * @returns {Promise<{ok:true,user:{id:number,username:string}}|{ok:false,reason:string,userId?:number}>}
  */
 async function directReset({ identifier, passwordHash }) {
-  const v = resetLookupValue(identifier);
-  if (!v) return { ok: false, reason: 'not_found' };
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const user = (await client.query(`${RESOLVE_ANY_SQL} FOR UPDATE`, [v])).rows[0];
+    const user = await findAccount(identifier, {
+      columns: 'id, username, role, role_key, agent_id, deleted_at, is_banned', db: client, lock: true
+    });
     const refusal = user ? directResetRefusal(user) : 'not_found';
     if (refusal) {
       await client.query('ROLLBACK');
