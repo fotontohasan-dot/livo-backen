@@ -138,7 +138,7 @@ const { runAllChecks } = require('../services/healthCheck');
 // ban/demote হলে socket layer-এর auth cache সঙ্গে সঙ্গে invalidate করতে হয়।
 const { invalidateSocketAuth, emitTickerUpdate, emitMarketStatusChange, emitRunnerStatusChange } = require('../services/socket');
 const { getUserFraudStatus, getFraudDashboardStats } = require('../services/fraudDetection');
-const persistentSession = require('../middleware/persistentSession');
+const { startPending, clearPending, passwordUnchanged } = require('../utils/adminPending');
 const { logEvent: logAuditEvent, listAuditLogs, getAuditLogById, exportAuditLogs, getCategoryCounts, getRiskCounts, VALID_CATEGORIES, VALID_RISK_LEVELS } = require('../services/auditLog');
 const { listDuplicateFlags, reviewDuplicateFlag, scanAllUsers } = require('../services/duplicateDetection');
 const { getUserDeviceOverview, parseUserAgent } = require('../services/deviceTracking');
@@ -247,24 +247,6 @@ async function logAdminAction(adminId, adminUsername, actionType, details, ip = 
     } catch (e) { /* queue মডিউল লোড না হলেও সমস্যা নেই */ }
 }
 
-// ==================== অ্যাডমিন সেশন পলিসি ====================
-// আগে প্রোডাকশনে অ্যাডমিন সেশন ৮ ঘণ্টা + SameSite=strict ছিল। দুটোই "বারবার লগআউট"-এর কারণ:
-//  • ৮ ঘণ্টা (rolling) — অ্যাডমিন একরাত নিষ্ক্রিয় থাকলেই সেশন শেষ।
-//  • SameSite=strict — পুশ নোটিফিকেশন/টেলিগ্রাম/ইমেইলের লিংক থেকে অ্যাডমিন পেজ খুললে
-//    ব্রাউজার কুকিই পাঠায় না, তাই লগইন পেজ দেখায়।
-// এখন ইউজার সেশনের মতোই (rolling) ৩০ দিন নিষ্ক্রিয়তার সীমা ও SameSite=lax।
-// কড়া করতে চাইলে ADMIN_SESSION_MAX_AGE_HOURS সেট করুন (যেমন 168 = ৭ দিন)।
-// নিরাপত্তা বজায় থাকে: লগইনে ২FA, প্রতি রিকোয়েস্টে DB থেকে role/ban যাচাই (middleware/auth.js),
-// ও সেশন রোটেশন — কুকির মেয়াদ বাড়ানো এগুলোর কোনোটা দুর্বল করে না।
-function applyAdminSessionPolicy(req) {
-  if (process.env.NODE_ENV === 'production' && req.session && req.session.cookie) {
-    const hours = Number(process.env.ADMIN_SESSION_MAX_AGE_HOURS);
-    const maxAgeHours = Number.isFinite(hours) && hours > 0 ? hours : 30 * 24;
-    req.session.cookie.maxAge = maxAgeHours * 60 * 60 * 1000;
-    req.session.cookie.sameSite = 'lax';
-  }
-}
-
 // ==================== ADMIN LOGIN ====================
 router.get('/login', (req, res) => {
   if (req.session.user && req.session.user.role === 'admin') {
@@ -351,11 +333,7 @@ router.post('/login', adminLoginLimiter, async (req, res) => {
 
     // ==================== 2FA চালু থাকলে সরাসরি লগইন না করিয়ে ভেরিফিকেশন স্টেপে পাঠানো ====================
     if (admin.totp_enabled) {
-      req.session.pending2FA = {
-        id: admin.id,
-        username: admin.username,
-        role: admin.role
-      };
+      startPending(req.session, 'pending2FA', admin);
       req.session.twoFAAttempts = 0;
       return res.redirect('/admin/login/2fa');
     }
@@ -365,7 +343,7 @@ router.post('/login', adminLoginLimiter, async (req, res) => {
     // req.session.user এখনো সেট করা হচ্ছে না — pendingEnrollment শুধু সেই একটামাত্র এনরোলমেন্ট
     // ফ্লো-তেই কাজ করে, isAdmin (router.use(isAdmin), নিচে) এটা চেনে না, তাই এনরোলমেন্ট সম্পূর্ণ
     // না হলে অন্য কোনো admin রুটে ঢোকা সম্ভব না।
-    req.session.pendingEnrollment = { id: admin.id, username: admin.username, role: admin.role };
+    startPending(req.session, 'pendingEnrollment', admin);
     return res.redirect('/admin/2fa/mandatory-setup');
   } catch (err) {
     console.error(err);
@@ -391,8 +369,8 @@ router.post('/login/2fa', strict2FALimiter, async (req, res) => {
     const result = await pool.query('SELECT * FROM users WHERE id = $1 LIMIT 1', [pending.id]);
     const admin = result.rows[0];
 
-    if (!admin || !admin.totp_enabled) {
-      req.session.pending2FA = null;
+    if (!admin || !admin.totp_enabled || !passwordUnchanged(pending, admin)) {
+      clearPending(req.session);
       return res.redirect('/admin/login');
     }
 
@@ -481,10 +459,7 @@ router.post('/login/2fa', strict2FALimiter, async (req, res) => {
     req.session.user = { id: admin.id, username: admin.username, role: admin.role };
     req.session.pending2FA = null;
     req.session.twoFAAttempts = 0;
-    applyAdminSessionPolicy(req);
     await markRecent2FA(req, admin.id);
-    // পরের বার সেশন শেষ হলে পাসওয়ার্ড ছাড়া শুধু ২FA কোডেই ঢোকার জন্য (ব্যর্থ হলেও লগইন আটকায় না)
-    await persistentSession.issueAdminRemember(req, res, admin);
     logAdminAction(admin.id, admin.username, 'LOGIN_2FA', '2FA দিয়ে লগইন সম্পন্ন', req.ip);
     // প্রতিটা সফল অ্যাডমিন লগইন Telegram-এ — অচেনা IP/সময়ে লগইন দেখলেই মালিক বুঝবেন
     alertSecurityEvent(req, {
@@ -510,11 +485,10 @@ router.get('/2fa/mandatory-setup', async (req, res) => {
   const pending = req.session.pendingEnrollment;
   if (!pending) return res.redirect('/admin/login');
   try {
-    const fresh = await pool.query('SELECT totp_enabled, is_banned, deleted_at FROM users WHERE id = $1', [pending.id]);
+    const fresh = await pool.query('SELECT password, totp_enabled, is_banned, deleted_at FROM users WHERE id = $1', [pending.id]);
     // enrollment path দিয়েও banned admin session পেতে পারবে না
-    if (!fresh.rows[0] || fresh.rows[0].is_banned || fresh.rows[0].deleted_at) {
-      req.session.pendingEnrollment = null;
-      req.session.pendingEnrollmentSecret = null;
+    if (!fresh.rows[0] || fresh.rows[0].is_banned || fresh.rows[0].deleted_at || !passwordUnchanged(pending, fresh.rows[0])) {
+      clearPending(req.session);
       return res.redirect('/admin/login');
     }
     if (fresh.rows[0]?.totp_enabled) {
@@ -574,20 +548,25 @@ router.post('/2fa/mandatory-setup/verify', strict2FALimiter, async (req, res) =>
     }
 
     // session তৈরির ঠিক আগে ban state পুনরায় যাচাই
-    const stateRes = await pool.query('SELECT is_banned, deleted_at FROM users WHERE id = $1', [pending.id]);
+    const stateRes = await pool.query('SELECT password, is_banned, deleted_at FROM users WHERE id = $1', [pending.id]);
     const state = stateRes.rows[0];
-    if (!state || state.is_banned || state.deleted_at) {
-      req.session.pendingEnrollment = null;
-      req.session.pendingEnrollmentSecret = null;
+    if (!state || state.is_banned || state.deleted_at || !passwordUnchanged(pending, state)) {
+      clearPending(req.session);
       return res.redirect('/admin/login');
     }
 
     const backupCodes = generateBackupCodes(8);
     const backupCodesJson = await hashBackupCodes(backupCodes);
-    await pool.query(
-      'UPDATE users SET totp_secret = $1, totp_enabled = true, totp_backup_codes = $2, backup_codes_viewed = false WHERE id = $3',
-      [secretBox.encrypt(pendingSecret), backupCodesJson, pending.id]
+    // এর মধ্যে অন্য কোথাও 2FA চালু বা পাসওয়ার্ড বদল হয়ে থাকলে কিছু বদলায় না, আবার লগইন করতে হয়
+    const enrolled = await pool.query(
+      `UPDATE users SET totp_secret = $1, totp_enabled = true, totp_backup_codes = $2, backup_codes_viewed = false
+        WHERE id = $3 AND totp_enabled IS NOT TRUE AND password = $4`,
+      [secretBox.encrypt(pendingSecret), backupCodesJson, pending.id, state.password]
     );
+    if (enrolled.rowCount === 0) {
+      clearPending(req.session);
+      return res.redirect('/admin/login');
+    }
 
     // এনরোলমেন্ট সম্পন্ন — এখন প্রকৃত লগইন সেশন স্থাপন করা হচ্ছে (এতক্ষণ ছিল না)।
     // session fixation প্রতিরোধে সেশন আইডি রোটেট করা হয় এই মুহূর্তেই।
@@ -595,7 +574,6 @@ router.post('/2fa/mandatory-setup/verify', strict2FALimiter, async (req, res) =>
     req.session.user = { id: pending.id, username: pending.username, role: pending.role };
     req.session.pendingEnrollment = null;
     req.session.pendingEnrollmentSecret = null;
-    applyAdminSessionPolicy(req);
     await markRecent2FA(req, pending.id);
     await logAdminAction(pending.id, pending.username, '2FA_ENABLED', 'বাধ্যতামূলক 2FA এনরোলমেন্ট সম্পন্ন (লগইনের সময়)', req.ip);
     logAdminAction(pending.id, pending.username, 'LOGIN', '2FA এনরোলমেন্টসহ লগইন সম্পন্ন', req.ip);
@@ -620,7 +598,6 @@ router.post('/2fa/mandatory-setup/verify', strict2FALimiter, async (req, res) =>
 // পুরনো GET /admin/logout link গুলো ভাঙে না — সেগুলো একটি confirm page-এ যায়
 // যেখান থেকে auto-submit POST form logout সম্পন্ন করে (zero-regression)।
 const doAdminLogout = async (req, res) => {
-  await persistentSession.revokeAdminForLogout(req, res);
   require('../services/socket').disconnectSession(req.sessionID);
   req.session.destroy(() => {
     res.redirect('/admin/login');
@@ -812,11 +789,13 @@ router.post('/2fa/setup/verify', strict2FALimiter, async (req, res) => {
     const backupCodes = generateBackupCodes(8);
     const backupCodesJson = await hashBackupCodes(backupCodes);
 
-    await pool.query(
-      'UPDATE users SET totp_secret = $1, totp_enabled = true, totp_backup_codes = $2, backup_codes_viewed = false WHERE id = $3',
+    const enrolled = await pool.query(
+      `UPDATE users SET totp_secret = $1, totp_enabled = true, totp_backup_codes = $2, backup_codes_viewed = false
+        WHERE id = $3 AND totp_enabled IS NOT TRUE`,
       [secretBox.encrypt(pendingSecret), backupCodesJson, req.session.user.id]
     );
     req.session.pending2FASetup = null;
+    if (enrolled.rowCount === 0) return res.redirect('/admin/2fa/setup');
     await logAdminAction(req.session.user.id, req.session.user.username, '2FA_ENABLED', '2FA চালু করা হয়েছে', req.ip);
 
     res.render('admin/2fa-backup-codes', { codes: backupCodes });
@@ -908,7 +887,6 @@ router.post('/2fa/disable', strict2FALimiter, async (req, res) => {
     alertSecurityEvent(req, { icon: '⚠️', title: 'একজন অ্যাডমিন নিজের 2FA বন্ধ করেছেন' });
     // অ্যাডমিনের 2FA বাধ্যতামূলক। বন্ধ করার পর এই সেশনটা 2FA ছাড়া চলতে থাকলে নীতিটা
     // অর্থহীন হয়ে যেত — তাই লগআউট; পরের লগইনে নতুন অথেন্টিকেটর সেটআপ বাধ্যতামূলক হবে।
-    // পুরনো "remember" কুকিও বাতিল।
     await pool.query('UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL', [req.session.user.id])
       .catch(() => {});
     await new Promise((resolve) => req.session.destroy(() => resolve()));

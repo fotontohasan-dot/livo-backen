@@ -249,6 +249,8 @@ function joinAdminRooms(socket, verified) {
   if (verified.canViewSupport) socket.join('support');
 }
 
+const { ADMIN_MAX_MS } = require('../middleware/sessionLifetime');
+
 const initSocket = (server, sessionMiddleware) => {
   // ===== নিরাপত্তা: Socket.IO-র origin পলিসি এখন মূল অ্যাপের সাথে অভিন্ন =====
   // এখন utils/allowedOrigins.js-এর একই allow-list দুই লেয়ারেই প্রযোজ্য, আর fail-closed — তালিকায় না থাকলে সংযোগ
@@ -295,6 +297,12 @@ const initSocket = (server, sessionMiddleware) => {
     // লগইন করা থাকলে সাথে সাথে নিজের চ্যাট রুমে ও (অ্যাডমিন হলে) admins রুমে জয়েন করানো
     // connection-এ room join করার আগে DB থেকে প্রকৃত state যাচাই করা হয়
     const sessionUser = getSessionUser();
+    const { adminLoginAt } = (socket.request && socket.request.session) || {};
+    if (adminLoginAt) { // অ্যাডমিন সেশনের সর্বোচ্চ মেয়াদ সকেটেও চলে
+      const end = setTimeout(() => socket.disconnect(true), Math.max(0, adminLoginAt + ADMIN_MAX_MS - Date.now()));
+      if (end.unref) end.unref();
+      socket.on('disconnect', () => clearTimeout(end));
+    }
     if (sessionUser) {
       verifyUserState(sessionUser.id).then((verified) => {
         if (!verified) {
