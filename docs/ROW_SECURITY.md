@@ -52,5 +52,5 @@ TrxID-এর খোঁজটা `payment_requests` বড় হলে আরও
 | TLS সার্টিফিকেট যাচাই | production-এ বন্ধ করা যায় না | `docs/DATABASE_TLS.md`, `tests/unit/dbSslStaging.test.js` |
 | Parameterized query | নতুন কাঁচা `${}` SQL ঢুকলে CI আটকায় | `tests/security/rawOutputBaseline.test.js` |
 | Transaction অক্ষত থাকা | একসাথে অনেক উইথড্র, বাজি ও callback-এ টাকা একবারই নড়ে | `moneyConcurrency20`, `concurrentDebitRace`, `providerWalletIdempotency` |
-| এনক্রিপ্টেড ব্যাকআপ ও ফেরানো | `BACKUP_ENCRYPTION_KEY` লাগে | `tests/integration/backupRestoreDrill.test.js`; staging-এ আসলটা করা হয়নি |
+| এনক্রিপ্টেড ব্যাকআপ ও ফেরানো | `BACKUP_ENCRYPTION_KEY` লাগে | `tests/integration/backup.test.js`, `backupRestoreDrill.test.js`; staging-এ আসলটা করা হয়নি |
 | বাইরে থেকে ডাটাবেসে ঢোকা | **মালিকের কাজ:** Render → PostgreSQL → Networking/Access Control-এ বাইরের সব ঠিকানা (`0.0.0.0/0`) সরান, অ্যাপে Internal URL দিন | Render-এর পাতায় দেখে |
