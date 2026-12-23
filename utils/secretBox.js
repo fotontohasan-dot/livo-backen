@@ -17,11 +17,13 @@ const PREFIX = 'v1';
 // লেখা হয় তালিকার প্রথম সেট করা কী দিয়ে; পড়ার সময় একে একে সবগুলো চেষ্টা হয়, তাই পরে
 // SETTINGS_ENCRYPTION_KEY বসালে আগের কী দিয়ে লেখা মানও খোলে।
 const KEY_NAMES = ['SETTINGS_ENCRYPTION_KEY', 'TELEGRAM_SETTINGS_KEY', 'BACKUP_ENCRYPTION_KEY', 'SESSION_SECRET'];
+// কী বদলানোর সময় আগের মান এখানে: শুধু পড়া, কখনো লেখা নয় (docs/ENV_RENDER.md)
+const PREVIOUS_KEY_NAMES = ['SETTINGS_ENCRYPTION_KEY_PREVIOUS', 'BACKUP_ENCRYPTION_KEY_PREVIOUS'];
 
 function keyring() {
   const seen = new Set();
   const out = [];
-  for (const name of KEY_NAMES) {
+  for (const name of [...KEY_NAMES, ...PREVIOUS_KEY_NAMES]) {
     const raw = process.env[name];
     if (!raw || seen.has(raw)) continue;
     seen.add(raw);
@@ -30,7 +32,7 @@ function keyring() {
   return out;
 }
 
-const getKey = () => keyring()[0] || null;
+const getKey = () => keyring().find((k) => KEY_NAMES.includes(k.keyName)) || null;
 
 function isAvailable() {
   return !!getKey();

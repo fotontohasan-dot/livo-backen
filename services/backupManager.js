@@ -83,6 +83,26 @@ function getEncryptionKey() {
   return crypto.scryptSync(ENC_KEY_RAW, 'bet420-backup-salt', 32);
 }
 
+// কী বদলানোর আগে নেওয়া ব্যাকআপ খোলার জন্য আগের কী — শুধু পড়া
+function getPreviousKey() {
+  const raw = process.env.BACKUP_ENCRYPTION_KEY_PREVIOUS || '';
+  return raw ? crypto.scryptSync(raw, 'bet420-backup-salt', 32) : null;
+}
+
+/** এখনকার কী, না খুললে আগের কী। কোনোটায় না খুললে (ভুল কী/নষ্ট ফাইল) throw করে। */
+function openWithKeys(key, iv, authTag, ciphertext) {
+  const open = (k) => {
+    const decipher = crypto.createDecipheriv('aes-256-gcm', k, iv);
+    decipher.setAuthTag(authTag);
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+  };
+  try { return open(key); } catch (err) {
+    const previous = getPreviousKey();
+    if (!previous) throw err;
+    return open(previous);
+  }
+}
+
 function isEncryptionEnabled() {
   return !!getEncryptionKey();
 }
@@ -121,10 +141,7 @@ function unpackBuffer(buffer) {
     const iv = buffer.subarray(1, 13);
     const authTag = buffer.subarray(13, 29);
     const ciphertext = buffer.subarray(29);
-    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
-    decipher.setAuthTag(authTag);
-    const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]); // authTag ভুল হলে এখানেই throw করবে
-    return zlib.gunzipSync(decrypted);
+    return zlib.gunzipSync(openWithKeys(key, iv, authTag, ciphertext));
   }
   throw new Error('অজানা ব্যাকআপ ফরম্যাট — ফাইল কারাপ্টেড হতে পারে।');
 }
@@ -245,9 +262,7 @@ function unpackUploadsBuffer(buffer) {
     const iv = buffer.subarray(1, 13);
     const authTag = buffer.subarray(13, 29);
     const ciphertext = buffer.subarray(29);
-    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
-    decipher.setAuthTag(authTag);
-    return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    return openWithKeys(key, iv, authTag, ciphertext);
   }
   throw new Error('অজানা uploads ব্যাকআপ ফরম্যাট।');
 }
@@ -725,5 +740,5 @@ async function pruneOldScheduledBackups() {
 module.exports = { quoteIdent,
   createDatabaseBackup, createUploadsBackup, createConfigBackup,
   restoreBackup, listBackups, getBackupById, deleteBackup, getBackupFilePath,
-  scheduleAutoBackup, stopAutoBackup, runScheduledBackups, runScheduledBackupsOnce, isEncryptionEnabled, BACKUP_DIR
+  scheduleAutoBackup, stopAutoBackup, runScheduledBackups, runScheduledBackupsOnce, isEncryptionEnabled, BACKUP_DIR, packBuffer, unpackBuffer
 };

@@ -11,6 +11,13 @@
 `SETTINGS_ENCRYPTION_KEY` → `TELEGRAM_SETTINGS_KEY` → `BACKUP_ENCRYPTION_KEY` → `SESSION_SECRET`।
 **পড়ার** সময় একে একে সবগুলো চেষ্টা করে। তাই `SESSION_SECRET` বদলানোর আগে পুরনো মানগুলো আলাদা কী-তে সরাতে হয়।
 
+### ছোট (৩২ অক্ষরের কম) বা পুরোনো কী বদলানোর ধাপ
+`SETTINGS_ENCRYPTION_KEY` বা `BACKUP_ENCRYPTION_KEY` ৩২ অক্ষরের কম হলে সার্ভার বুট হয় না। আগের মান না রেখে বদলালে সেভ করা তথ্য আর খোলে না।
+1. আগের মান হুবহু `SETTINGS_ENCRYPTION_KEY_PREVIOUS` ও `BACKUP_ENCRYPTION_KEY_PREVIOUS`-এ রাখুন। এগুলো শুধু পড়ার জন্য, দৈর্ঘ্যের শর্ত নেই।
+2. `SETTINGS_ENCRYPTION_KEY` ও `BACKUP_ENCRYPTION_KEY`-এ নতুন, আলাদা ৬৪ অক্ষরের মান দিন। একবারে সেভ করে ডিপ্লয় করুন।
+3. অ্যাডমিন প্যানেল → **সিকিউরিটি স্ট্যাটাস** → **"সেভ করা মান নতুন কী-তে সরান"**। "অন্য পুরনো কী-তে" ও "খোলা যাচ্ছে না" দুটোই **০** হলে `SETTINGS_ENCRYPTION_KEY_PREVIOUS` মোছা যায়।
+4. `BACKUP_ENCRYPTION_KEY_PREVIOUS` রাখুন, যতদিন পুরোনো ব্যাকআপ দরকার।
+
 ### SESSION_SECRET বদলানোর ধাপ (এই ক্রমেই)
 1. `SETTINGS_ENCRYPTION_KEY` না থাকলে নতুন এলোমেলো মান (৬৪ অক্ষর) `livo-shared` গ্রুপে বসান, যাতে web ও worker দুটোতেই যায়। দুটোই ডিপ্লয় করুন।
    আগে থেকে থাকলে মানটা বদলাবেন না।

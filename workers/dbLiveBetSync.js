@@ -106,6 +106,17 @@ function normalizeBetRecord(rec) {
 // নাম বড়-ছোট হাত না মিলিয়ে: DB ছোট হাতে পাঠায় (gl6h8a11), অ্যাকাউন্ট বড় হাতে (GL6H8A11) —
 // আগে হুবহু মেলানোয় user_id খালি থাকত, তাই বাজি কখনো হিসাবে গোনা হতো না (ওয়ালেট আগে থেকেই LOWER মেলায়)।
 async function upsertBetRecord(n) {
+  // আগে গোল হয়ে যাওয়া আইডিতে (String(Number(id))) জমা একই বাজি আসল আইডিতে আনা, যাতে দুবার না গোনা হয়
+  const rounded = /^\d{16,}$/.test(n.betId) ? String(Number(n.betId)) : n.betId;
+  if (rounded !== n.betId) {
+    await pool.query(
+      `UPDATE live_bet_records SET bet_id = $1, updated_at = NOW()
+        WHERE bet_id = $2 AND LOWER(login_name) = LOWER($3) AND round_no IS NOT DISTINCT FROM $4
+          AND bet_point IS NOT DISTINCT FROM $5 AND bet_time IS NOT DISTINCT FROM $6
+          AND NOT EXISTS (SELECT 1 FROM live_bet_records x WHERE x.bet_id = $1)`,
+      [n.betId, rounded, n.loginName, n.roundNo, n.betPoint, n.betTime]
+    );
+  }
   const r = await pool.query(
     `INSERT INTO live_bet_records
        (bet_id, user_id, login_name, game_type_id, game_type_name, game_kind, table_code, round_no, bet_point,
