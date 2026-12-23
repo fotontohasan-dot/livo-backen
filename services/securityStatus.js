@@ -49,7 +49,7 @@ function callbackRows() {
 async function build(req) {
   const withdrawPolicy = require('./withdrawPolicy');
   const settings = require('./settings');
-  const [kycRequired, holdHours, commission, blocksProxy, admins, backup, stored] = await Promise.all([
+  const [kycRequired, holdHours, commission, blocksProxy, admins, backup, stored, identity] = await Promise.all([
     withdrawPolicy.isKycRequired(),
     withdrawPolicy.getHoldHours(),
     settings.getSetting(require('./paymentFees').ENFORCE_KEY),
@@ -59,7 +59,8 @@ async function build(req) {
                        COUNT(*) FILTER (WHERE totp_enabled IS NOT TRUE OR totp_secret IS NULL)::int AS without_2fa
                   FROM users WHERE (role = 'admin' OR role_key IS NOT NULL) AND deleted_at IS NULL AND is_banned IS NOT TRUE`),
     pool.query(`SELECT created_at, encrypted FROM backup_history WHERE type = 'database' AND status = 'completed' ORDER BY created_at DESC LIMIT 1`),
-    require('./keyRotation').status()
+    require('./keyRotation').status(),
+    require('./identityAudit').listConflicts()
   ]);
   const chain = String(req.headers['x-forwarded-for'] || '').split(',').filter((s) => s.trim()).length;
   const last = backup.rows[0];
@@ -70,6 +71,7 @@ async function build(req) {
     env: envRows(),
     keys: keyRows(),
     stored,
+    identity,
     callbacks: callbackRows(),
     freshnessOn: maxAgeSeconds() > 0,
     mediaStore: false, // ফাইল আপলোড/মিডিয়া স্টোর অ্যাপে নেই

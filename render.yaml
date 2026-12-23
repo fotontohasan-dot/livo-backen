@@ -1,20 +1,18 @@
 services:
-  # ---------------------------------------------------------------------------
-  # 1. Livo Web Application (Stateless, Multi-Instance behind Render Load Balancer)
-  # ---------------------------------------------------------------------------
+  # একটাই সার্ভিস: ওয়েব, লাইভ আপডেট, settlement, ব্যাকআপ ও শিডিউল সব এক প্রসেসে। Redis লাগে না:
+  # সেশন ও রেট-লিমিট PostgreSQL-এ। ইনস্ট্যান্স ১-এর বেশি করবেন না, লাইভ আপডেট ও শিডিউল ভাগ হয়ে যাবে।
   - type: web
     name: livo-web
     runtime: node
-    plan: 0.5c-512mb # বর্তমান Render প্ল্যান ID (পুরনো "starter" নাম spec-এর তালিকায় নেই); ~$7/মাস
-    numInstances: 2 # 2 instances for high availability and 1,000+ CCU target
+    plan: 0.5c-512mb
+    numInstances: 1
     region: singapore # Closest low-latency region to Bangladesh / South Asia
     buildCommand: npm ci && npm run build
     startCommand: node server.js
     healthCheckPath: /health
-    autoDeploy: true # main-এ পুশ হলেই web ডিপ্লয় (worker নিচে এখনো ম্যানুয়াল)
+    autoDeploy: false # মালিক লঞ্চ অনুমোদন না করা পর্যন্ত হাতে ডিপ্লয়
     envVars:
-      # web + worker-এর সব শেয়ার্ড সিক্রেট/কনফিগ livo-shared গ্রুপ থেকে আসে
-      # (তালিকা: docs/ENV_RENDER.md)। মান বসান Render ড্যাশবোর্ডে — এই ফাইলে নয়।
+      # সব সিক্রেট/কনফিগ livo-shared গ্রুপ থেকে (docs/ENV_RENDER.md)। মান বসান ড্যাশবোর্ডে, এই ফাইলে নয়।
       - fromGroup: livo-shared
       - key: NODE_ENV
         value: production
@@ -22,88 +20,27 @@ services:
         value: "22"
       - key: PORT
         value: "3000"
+      - key: PROCESS_ROLE
+        value: all
+      - key: REDIS_ENABLED
+        value: "false"
+      - key: SESSION_STORE_TYPE
+        value: postgres
       - key: DB_POOL_MAX
-        value: "10" # 2 instances * 10 = 20 DB connections max from web tier
+        value: "15"
       - key: DB_IDLE_TIMEOUT_MS
         value: "30000"
       - key: DB_CONNECTION_TIMEOUT_MS
         value: "5000"
-      - key: DISABLE_BACKGROUND_WORKER
-        value: "true" # Web instances serve HTTP/WebSocket only; worker handles jobs
-      - key: SESSION_STORE_TYPE
-        value: "redis" # Primary session store in Redis with PostgreSQL fallback
       - key: TRUST_PROXY_HOPS
         sync: false # মালিক সেট করবেন: Cloudflare + Render = 2, শুধু Render = 1 (docs/ENV_RENDER.md)
-      - key: REDIS_URL # সেশন + BullMQ + Socket.IO adapter → noeviction
-        fromService:
-          type: keyvalue
-          name: livo-redis
-          property: connectionString
-      - key: CACHE_REDIS_URL # ক্যাশ + রেট-লিমিট → allkeys-lru
-        fromService:
-          type: keyvalue
-          name: livo-redis-cache
-          property: connectionString
       - key: DATABASE_URL
         fromDatabase:
           name: livo-postgres
           property: connectionString
-
-  # ---------------------------------------------------------------------------
-  # 2. Livo Background Worker (Dedicated Process for Cron, Sports Ingestion & Queues)
-  # ---------------------------------------------------------------------------
-  - type: worker
-    name: livo-worker
-    runtime: node
-    plan: 0.5c-512mb # বর্তমান Render প্ল্যান ID (পুরনো "starter" নাম spec-এর তালিকায় নেই); ~$7/মাস
-    region: singapore
-    buildCommand: npm ci
-    startCommand: node worker.js
-    autoDeploy: false
-    envVars:
-      - fromGroup: livo-shared
-      - key: NODE_ENV
-        value: production
-      - key: NODE_VERSION
-        value: "22"
-      - key: DB_POOL_MAX
-        value: "5" # 5 DB connections max for worker
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: livo-redis
-          property: connectionString
-      - key: CACHE_REDIS_URL
-        fromService:
-          type: keyvalue
-          name: livo-redis-cache
-          property: connectionString
-      - key: DATABASE_URL
-        fromDatabase:
-          name: livo-postgres
-          property: connectionString
-
-  # ---------------------------------------------------------------------------
-  # 3. Key Value stores (দুটো আলাদা eviction নীতি — সেশন/কিউ কখনো evict হবে না)
-  # ---------------------------------------------------------------------------
-  # সেশন + BullMQ: noeviction — মেমরি ভরলে লেখা ব্যর্থ হবে, কিন্তু সেশন/জব হারাবে না।
-  - type: keyvalue
-    name: livo-redis
-    plan: 256mb
-    region: singapore
-    maxmemoryPolicy: noeviction
-    ipAllowList: [] # শুধু Render ইন্টারনাল কানেকশন
-
-  # ক্যাশ + রেট-লিমিট: allkeys-lru — মেমরি ভরলে পুরনো key সরে যাবে।
-  - type: keyvalue
-    name: livo-redis-cache
-    plan: 256mb
-    region: singapore
-    maxmemoryPolicy: allkeys-lru
-    ipAllowList: [] # শুধু Render ইন্টারনাল কানেকশন
 
 # ---------------------------------------------------------------------------
-# 4. Environment Group — মান ফাঁকা; মালিক Render ড্যাশবোর্ডে বসান (docs/ENV_RENDER.md)
+# Environment Group — মান ফাঁকা; মালিক Render ড্যাশবোর্ডে বসান (docs/ENV_RENDER.md)
 # ---------------------------------------------------------------------------
 # গ্রুপ ইচ্ছাকৃতভাবে খালি: Blueprint গ্রুপে sync:false চলে না, আর "" মান দিলে পরবর্তী
 # Blueprint sync-এ ড্যাশবোর্ডে বসানো SESSION_SECRET মুছে যাওয়ার ঝুঁকি থাকে।
@@ -112,11 +49,11 @@ envVarGroups:
     envVars: []
 
 # ---------------------------------------------------------------------------
-# 5. PostgreSQL Database (Authoritative Source of Truth)
+# PostgreSQL Database (Authoritative Source of Truth)
 # ---------------------------------------------------------------------------
 databases:
   - name: livo-postgres
     ipAllowList: [] # internal only; external DB tools (pgAdmin etc.) are blocked
-    plan: 0.5c-1g # সর্বোচ্চ ১০০ কানেকশন (৮GB-এর নিচে সব প্ল্যানে); ডিপ্লয়ের সময় ওভারল্যাপ সহ ~৫০ লাগে
+    plan: 0.5c-1g # সর্বোচ্চ ১০০ কানেকশন (৮GB-এর নিচে সব প্ল্যানে); ডিপ্লয়ের সময় ওভারল্যাপ সহ ~৩০ লাগে
     region: singapore
     postgresMajorVersion: "16"

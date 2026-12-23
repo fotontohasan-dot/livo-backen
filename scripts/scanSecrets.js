@@ -24,6 +24,7 @@ const ROOT = path.join(__dirname, '..');
 const PATTERNS = [
   { name: 'AWS access key',        re: /AKIA[0-9A-Z]{16}/g },
   { name: 'GitHub token',          re: /gh[pousr]_[A-Za-z0-9]{30,}/g },
+  { name: 'GitHub fine-grained token', re: /github_pat_[A-Za-z0-9_]{30,}/g },
   { name: 'OpenAI key',            re: /sk-[A-Za-z0-9]{40,}/g },
   { name: 'Anthropic key',         re: /sk-ant-[A-Za-z0-9\-_]{20,}/g },
   { name: 'Telegram bot token',    re: /\b\d{8,10}:AA[A-Za-z0-9_\-]{30,}/g },

@@ -11,15 +11,20 @@ describe('render.yaml Blueprint', () => {
     expect(yml).not.toMatch(/type:\s*redis\b/);
     expect(yml).not.toMatch(/^redis:/m);
   });
-  test('web ও worker দুটোই livo-shared গ্রুপ পায়', () => {
-    expect((yml.match(/fromGroup:\s*livo-shared/g) || []).length).toBe(2);
+  test('একটাই web সার্ভিস, livo-shared গ্রুপসহ; সব কাজ এক প্রসেসে, এক ইনস্ট্যান্সে', () => {
+    expect(yml.match(/^ {2}- type: .*/gm)).toEqual(['  - type: web']);
+    expect((yml.match(/fromGroup:\s*livo-shared/g) || []).length).toBe(1);
+    expect(yml).toMatch(/numInstances: 1\n/);
+    expect(yml).toMatch(/key: PROCESS_ROLE\n\s+value: all\n/);
+    expect(yml).not.toMatch(/DISABLE_BACKGROUND_WORKER|IS_WORKER/);
     expect(yml).toMatch(/envVarGroups:\s*\n\s*-\s*name:\s*livo-shared/);
   });
-  test('দুটো keyvalue ও Postgres — তিনটাতেই ipAllowList খালি; সেশন/কিউ noeviction, ক্যাশ allkeys-lru', () => {
-    expect(yml).toMatch(/name:\s*livo-redis\n[\s\S]*?maxmemoryPolicy:\s*noeviction/);
-    expect(yml).toMatch(/name:\s*livo-redis-cache\n[\s\S]*?maxmemoryPolicy:\s*allkeys-lru/);
-    expect((yml.match(/ipAllowList:/g) || []).length).toBe(3);
-    expect((yml.match(/ipAllowList:\s*\[\]/g) || []).length).toBe(3);
+  test('Redis নেই: সেশন PostgreSQL-এ; Postgres শুধু ভেতরের সংযোগে; ডিপ্লয় হাতে', () => {
+    expect(yml).not.toMatch(/keyvalue|REDIS_URL/);
+    expect(yml).toMatch(/key: REDIS_ENABLED\n\s+value: "false"/);
+    expect(yml).toMatch(/key: SESSION_STORE_TYPE\n\s+value: postgres/);
+    expect(yml.match(/ipAllowList:.*/g)).toEqual([expect.stringMatching(/^ipAllowList: \[\]/)]);
+    expect(yml.match(/autoDeploy: \w+/g)).toEqual(['autoDeploy: false']);
   });
   test('সব env value স্ট্রিং, সিক্রেট কমিট করা নেই', () => {
     expect(yml).not.toMatch(/^\s+value:\s*\d+\s*(#.*)?$/m);
