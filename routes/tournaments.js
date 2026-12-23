@@ -9,6 +9,7 @@ const { requireFeature } = require('../middleware/featureGate');
 router.use(requireFeature('tournaments'));
 
 const { pool } = require('../db');
+const { withPublicNames } = require('../utils/publicName');
 const { isAuth } = require('../middleware/auth');
 
 // দ্রষ্টব্য: tournaments টেবিলে কোনো `title` কলাম নেই (migrations.js — id, name, sport,
@@ -117,7 +118,7 @@ router.get('/:id', requireIntParam('id', '/tournaments'), isAuth, async (req, re
 
     res.render('tournament-detail', {
       tournament,
-      participants: participants.rows,
+      participants: withPublicNames(participants.rows, { idKey: 'user_id', ownId: req.session.user.id }),
       joined: !!joined.rows[0]
     });
   } catch (err) {

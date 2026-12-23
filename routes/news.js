@@ -9,6 +9,8 @@ const { requireFeature } = require('../middleware/featureGate');
 router.use(requireFeature('news'));
 
 const { pool } = require('../db');
+const { publicName } = require('../utils/publicName');
+const withAuthor = (n) => ({ ...n, author: n.author ? publicName(n.author) : '' });
 
 router.get('/', async (req, res) => {
   try {
@@ -18,7 +20,7 @@ router.get('/', async (req, res) => {
     if (sport) { params.push(sport); query += ` WHERE n.sport=$1`; }
     query += ` ORDER BY n.created_at DESC`;
     const news = await pool.query(query, params);
-    res.render('news', { news: news.rows, sport });
+    res.render('news', { news: news.rows.map(withAuthor), sport });
   } catch (err) {
     res.render('news', { news: [], sport: null });
   }
@@ -34,7 +36,7 @@ router.get('/:id', requireIntParam('id', '/news'), async (req, res) => {
     const article = await pool.query(`SELECT n.*, u.username as author FROM news n LEFT JOIN users u ON n.author_id=u.id WHERE n.id=$1`, [req.params.id]);
     if (!article.rows[0]) return res.redirect('/news');
     const related = await pool.query(`SELECT * FROM news WHERE sport=$1 AND id!=$2 ORDER BY created_at DESC LIMIT 3`, [article.rows[0].sport, req.params.id]);
-    res.render('news-detail', { article: article.rows[0], related: related.rows });
+    res.render('news-detail', { article: withAuthor(article.rows[0]), related: related.rows });
   } catch (err) {
     res.redirect('/news');
   }

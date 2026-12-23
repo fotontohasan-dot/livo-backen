@@ -9,6 +9,7 @@ router.use(requireFeature('leaderboard'));
 
 const { pool } = require('../db');
 const cache = require('../services/cache');
+const { withPublicNames } = require('../utils/publicName');
 
 router.get('/', async (req, res) => {
   try {
@@ -27,7 +28,8 @@ router.get('/', async (req, res) => {
       `);
       return result.rows;
     });
-    res.render('leaderboard', { users });
+    const me = req.session && req.session.user;
+    res.render('leaderboard', { users: withPublicNames(users, { ownId: me ? me.id : null }) });
   } catch (err) {
     console.error('Leaderboard error:', err);
     req.flash('error', req.t('leaderboard_load_failed'));

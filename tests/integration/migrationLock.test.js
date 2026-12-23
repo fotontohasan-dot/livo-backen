@@ -43,6 +43,7 @@ async function rawClient(dbName) {
 const grantedHolders = (c) => c.query(
   `SELECT count(*)::int AS n FROM pg_locks
     WHERE locktype = 'advisory' AND granted
+      AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
       AND ((classid::bigint << 32) | objid::bigint) = $1::bigint`, [KEY]);
 
 const poolFullyReleased = (pool) => pool.totalCount === pool.idleCount && pool.waitingCount === 0;

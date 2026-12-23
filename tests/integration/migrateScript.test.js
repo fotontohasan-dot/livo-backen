@@ -38,6 +38,15 @@ async function query(dbName, sql, params) {
   try { return await c.query(sql, params); } finally { await c.end(); }
 }
 
+// pg_locks পুরো ক্লাস্টারের; advisory lock ডাটাবেস-প্রতি আলাদা। তাই শুধু এই ডাটাবেসের লক গোনা হয় — নইলে
+// সমান্তরালে অন্য ডাটাবেসে চলা migration-এর লকও গোনায় চলে আসে।
+async function heldLocks(db) {
+  const r = await query(db, `SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND granted
+       AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+       AND ((classid::bigint << 32) | objid::bigint) = $1::bigint`, [KEY]);
+  return r.rows[0].n;
+}
+
 afterAll(async () => {
   const admin = new Client({ connectionString: BASE_URL });
   await admin.connect();
@@ -53,8 +62,7 @@ describe('node scripts/migrate.js (scratch DB)', () => {
     expect(r.signal).toBeNull();
     expect(r.code).toBe(0);
     expect((await query(db, `SELECT to_regclass('public.users') AS t`)).rows[0].t).toBe('users');
-    expect((await query(db, `SELECT count(*)::int AS n FROM pg_locks WHERE locktype='advisory' AND granted
-       AND ((classid::bigint << 32) | objid::bigint) = $1::bigint`, [KEY])).rows[0].n).toBe(0);
+    expect(await heldLocks(db)).toBe(0);
     expect(r.out).toContain('DATABASE_URL');
     expect(r.out).not.toContain(url);
     const pw = new URL(url).password;
@@ -68,9 +76,17 @@ describe('node scripts/migrate.js (scratch DB)', () => {
     expect(r.signal).toBeNull();
     expect(r.code).not.toBe(0);
     expect(r.out).toMatch(/migrate: ব্যর্থ/);
-    const held = await query(db, `SELECT count(*)::int AS n FROM pg_locks WHERE locktype='advisory' AND granted
-       AND ((classid::bigint << 32) | objid::bigint) = $1::bigint`, [KEY]);
-    expect(held.rows[0].n).toBe(0);
+    expect(await heldLocks(db)).toBe(0);
+  });
+
+  test('লক গোনা: এই ডাটাবেসের লক ধরা পড়ে, অন্য ডাটাবেসের একই লক নয়', async () => {
+    const [mine, other] = [await makeDb('lock_a'), await makeDb('lock_b')];
+    const c = new Client({ connectionString: urlFor(other) });
+    await c.connect();
+    await c.query('SELECT pg_advisory_lock($1::bigint)', [KEY]);
+    expect(await heldLocks(other)).toBe(1);
+    expect(await heldLocks(mine)).toBe(0);
+    await c.end();
   });
 
   test('MIGRATION_DATABASE_URL ওভাররাইড: DATABASE_URL অস্তিত্বহীন DB হলেও ওভাররাইডের DB-তে migrate হয়', async () => {

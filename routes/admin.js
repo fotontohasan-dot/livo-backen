@@ -685,11 +685,18 @@ router.post('/2fa/confirm', admin2FAStepUpLimiter, async (req, res) => {
 router.use(require('../middleware/adminNavLocals').adminNavLocals);
 
 // ==================== নোটিফিকেশন ব্যাজ কাউন্ট (বটম-নেভ) ====================
+// যে অংশ দেখার permission নেই তার সংখ্যা সবসময় ০
+async function countPerms(req) {
+  const { isSuperAdmin, permissions } = await rbac.getUserPermissions(req.session.user.id);
+  const can = (k) => isSuperAdmin || (permissions && permissions[k] === true);
+  return { payments: can('payments_view'), kyc: can('kyc_view'), support: can('support_view') };
+}
+
 router.get('/api/notification-counts', async (req, res) => {
   // লাইভ ব্যাজ (সাইডবার, মোবাইলের নিচের বার): পেমেন্ট, KYC, টিকেট, লাইভ চ্যাট।
   // support = না-পড়া মেসেজসহ খোলা সাপোর্ট কথোপকথনের সংখ্যা। হিসাব services/adminStatus.js-এ।
   try {
-    const c = await adminStatus.pendingCounts();
+    const c = await adminStatus.pendingCounts(await countPerms(req));
     res.json(Object.assign({ success: true }, c));
   } catch (err) {
     console.error('notification-counts error:', err.message);
@@ -757,17 +764,8 @@ router.get('/api/system-status', rbac.requirePermission('system_diagnostics_view
 // উপরের /api/notification-counts-এর মতোই প্যাটার্ন (deposits/withdrawals), শুধু chats-এর বদলে kyc যোগ করা।
 router.get('/pending-counts', async (req, res) => {
   try {
-    const [deposits, withdrawals, kyc] = await Promise.all([
-      pool.query(`SELECT COUNT(*)::int AS c FROM payment_requests WHERE type='deposit' AND status='pending'`),
-      pool.query(`SELECT COUNT(*)::int AS c FROM payment_requests WHERE type='withdraw' AND status='pending'`),
-      pool.query(`SELECT COUNT(*)::int AS c FROM kyc_requests WHERE status='pending'`)
-    ]);
-    res.json({
-      success: true,
-      deposits: deposits.rows[0].c,
-      withdrawals: withdrawals.rows[0].c,
-      kyc: kyc.rows[0].c
-    });
+    const { deposits, withdrawals, kyc } = await adminStatus.pendingCounts(await countPerms(req));
+    res.json({ success: true, deposits, withdrawals, kyc });
   } catch (err) {
     console.error('pending-counts error:', err.message);
     res.json({ success: false, deposits: 0, withdrawals: 0, kyc: 0 });
@@ -3484,7 +3482,7 @@ router.post('/matches/:id/delete', rbac.requirePermission('matches_manage'), asy
 });
 
 // ==================== MARKETS ====================
-router.get('/markets/:matchId', rbac.requirePermission('matches_manage'), async (req, res) => {
+router.get('/markets/:matchId', rbac.requirePermission('matches_manage'), requireIntParam('matchId', '/admin/matches'), async (req, res) => {
   try {
     const matchResult = await pool.query('SELECT * FROM matches WHERE id = $1', [req.params.matchId]);
     const match = matchResult.rows[0];
