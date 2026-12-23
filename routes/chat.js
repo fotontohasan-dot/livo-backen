@@ -21,6 +21,9 @@ const rbac = require('../services/rbac');
 const { today: businessToday, sqlBusinessDate, sqlTimezone } = require('../utils/businessTime');
 
 // chat admin route-এ support_view permission লাগে (super_admin সবসময় পায়)।
+const { pickFields } = require('../utils/pickFields');
+const publicMessage = pickFields(['id', 'sender_id', 'receiver_id', 'message', 'is_admin', 'is_read', 'is_bot', 'file_url', 'file_type', 'created_at']);
+const conversationRow = pickFields(['id', 'username', 'support_status', 'last_message', 'last_message_time', 'last_file_url', 'last_is_admin', 'unread_count']);
 const requireSupportView = rbac.requirePermission('support_view');
 
 const isAdmin = async (req, res, next) => {
@@ -152,7 +155,7 @@ router.get('/history', isAuth, requireFeature('live_chat'), async (req, res) => 
       // ইউজার চ্যাট খুলে মেসেজ পড়ে ফেললে 'ইনটারনাল মেসেজ' ব্যাজ সাথে সাথে ক্লিয়ার হবে
       require('../services/notify').emitBadgeUpdate(userId);
     }
-    res.json(result.rows);
+    res.json(result.rows.map(publicMessage));
   } catch (err) {
     res.status(500).json({ error: req.t('common_server_error_short') });
   }
@@ -313,7 +316,7 @@ router.get('/admin/conversations', isAdmin, requireSupportView, async (req, res)
       WHERE u.role != 'admin'
       ORDER BY lm.created_at DESC
     `);
-    res.json(result.rows);
+    res.json(result.rows.map(conversationRow));
   } catch (err) {
     console.error('admin/conversations error:', err.message);
     res.status(500).json({ error: req.t('common_server_error_short') });
@@ -392,7 +395,7 @@ router.get('/admin/history/:userId', isAdmin, requireSupportView, async (req, re
       [targetUserId]
     );
     if (upd.rowCount > 0) notifyUserSeen(targetUserId);
-    res.json(result.rows);
+    res.json(result.rows.map(publicMessage));
   } catch (err) {
     res.status(500).json({ error: req.t('common_server_error_short') });
   }

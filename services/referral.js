@@ -146,7 +146,7 @@ async function getReferralStats(userId) {
   );
   // সাম্প্রতিক আয়ের হিস্ট্রি
   const historyRes = await pool.query(
-    `SELECT rc.*, u.username AS from_username
+    `SELECT rc.id, rc.level, rc.amount, rc.reason, rc.created_at, u.username AS from_username
        FROM referral_commissions rc
        LEFT JOIN users u ON rc.from_user_id = u.id
       WHERE rc.earner_id = $1

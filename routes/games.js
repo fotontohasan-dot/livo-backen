@@ -208,7 +208,7 @@ async function launchHandler(req, res, isPost) {
   if (back && req.session.user) req.session.lobbyReturn = back;
   try {
     const g = await pool.query(
-      `SELECT * FROM games
+      `SELECT id, name, slug, category, sub_category, provider, provider_game_id, thumbnail_url, rtp, has_demo, is_mobile FROM games
         WHERE provider = $1 AND provider_game_id = $2
           AND is_active = true AND admin_disabled = false`,
       [provider, gameId]

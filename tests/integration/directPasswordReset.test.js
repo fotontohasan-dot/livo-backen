@@ -2,6 +2,7 @@
 // /forgot-password: ইউজারনেম / ফোন / ইমেইল + নতুন পাসওয়ার্ড → সরাসরি বদল (মালিকের নীতি) ও তার সুরক্ষা।
 const bcrypt = require('bcryptjs');
 const { pool } = require('../../db');
+const passwordHash = require('../../services/passwordHash');
 const { getCsrfAgent, uniqueUsername, uniquePhone, extractCsrfToken, wrapAgentWithIp, app, fakeIp, REALISTIC_UA } = require('../helpers/app');
 const request = require('supertest');
 const { walletIdOf, openWithdrawWindow, WITHDRAW_PIN } = require('../helpers/withdrawUser');
@@ -49,7 +50,7 @@ async function login(username, password) {
 }
 async function csrf(agent, path = '/profile/security/security') { return extractCsrfToken((await agent.get(path)).text); }
 const row = async (id, cols) => (await pool.query(`SELECT ${cols} FROM users WHERE id = $1`, [id])).rows[0];
-const passwordIs = async (id, plain) => bcrypt.compare(plain, (await row(id, 'password')).password);
+const passwordIs = async (id, plain) => passwordHash.verify(plain, (await row(id, 'password')).password);
 const post = async (agent, url, body) => agent.post(url).type('form').send({ ...body, _csrf: await csrf(agent) });
 const withdrawAttempt = async (agent, { password = NEW_PASSWORD, pin }) => post(agent, '/payment/withdraw', {
   wallet_id: (/<option value="(\d+)"/.exec((await agent.get('/payment/withdraw')).text) || [])[1], amount: '300', password, withdraw_pin: pin });
@@ -256,7 +257,7 @@ describe('রিসেটের পর নতুন সেশনে টাকা
     await submit(u.username);
     const { agent } = await login(u.username, NEW_PASSWORD);
     await post(agent, '/profile/withdraw-pin/change', { currentPin: WITHDRAW_PIN, newPin: NEW_PIN, confirmNewPin: NEW_PIN });
-    expect(await bcrypt.compare(NEW_PIN, (await row(u.id, 'withdraw_pin_hash')).withdraw_pin_hash)).toBe(true);
+    expect(await passwordHash.verify(NEW_PIN, (await row(u.id, 'withdraw_pin_hash')).withdraw_pin_hash)).toBe(true);
     await withdrawAttempt(agent, { pin: NEW_PIN });
     expect(await withdrawCount(u.id)).toBe(1);
     expect(Number((await row(u.id, 'coins')).coins)).toBe(4700);
@@ -280,8 +281,8 @@ describe('রিসেটের পর নতুন সেশনে টাকা
     const u = await registerUser();
     const { agent } = await login(u.username, PASSWORD);
     await post(agent, '/profile/withdraw-pin/reset', { accountPassword: 'WrongPass999', newPin: NEW_PIN, confirmNewPin: NEW_PIN });
-    expect(await bcrypt.compare(WITHDRAW_PIN, (await row(u.id, 'withdraw_pin_hash')).withdraw_pin_hash)).toBe(true);
+    expect(await passwordHash.verify(WITHDRAW_PIN, (await row(u.id, 'withdraw_pin_hash')).withdraw_pin_hash)).toBe(true);
     await post(agent, '/profile/withdraw-pin/reset', { accountPassword: PASSWORD, newPin: NEW_PIN, confirmNewPin: NEW_PIN });
-    expect(await bcrypt.compare(NEW_PIN, (await row(u.id, 'withdraw_pin_hash')).withdraw_pin_hash)).toBe(true);
+    expect(await passwordHash.verify(NEW_PIN, (await row(u.id, 'withdraw_pin_hash')).withdraw_pin_hash)).toBe(true);
   });
 });

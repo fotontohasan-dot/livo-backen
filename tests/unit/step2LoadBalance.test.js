@@ -47,8 +47,8 @@ describe('2.2 Worker → socket (redis-emitter)', () => {
     expect(block).not.toMatch(/CACHE_REDIS_URL/);
     expect(block).toMatch(/redis-emitter/);
   });
-  test('emit ফাংশনগুলো io-এর বদলে emitBus() (io || emitter) ব্যবহার করে', () => {
-    expect(src).toMatch(/const emitBus = \(\) => io \|\| getEmitter\(\)/);
+  test('emit ফাংশনগুলো io-এর বদলে emitBus() (io || emitter, তালিকার পাহারাসহ) ব্যবহার করে', () => {
+    expect(src).toMatch(/const emitBus = \(\) => guardBus\(io \|\| getEmitter\(\)\)/);
     expect(read('services/notify.js')).toMatch(/require\('\.\/socket'\)\.getEmitter\(\)/);
   });
   test('Redis ডাউনে publish ব্যর্থতা unhandledRejection হয় না (র‍্যাপার .catch)', () => {

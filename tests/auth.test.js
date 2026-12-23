@@ -1,5 +1,4 @@
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA, freshRequest } = require('./helpers/app');
-const bcrypt = require('bcryptjs');
 
 describe('Authentication', () => {
   test('POST without a CSRF token is rejected with 403', async () => {
@@ -93,7 +92,7 @@ describe('Authentication', () => {
     // ইউজার না পাওয়া গেলে bcrypt.compare() স্কিপ করলে রেসপন্স-টাইম দিয়ে অস্তিত্ব
     // এনিউমারেট করা যায় (একই এরর মেসেজ হলেও)। এই টেস্ট নিশ্চিত করে bcrypt.compare()
     // বাস্তবেই কল হচ্ছে দুই পথেই — শুধু মেসেজ এক হওয়াই যথেষ্ট না।
-    const spy = jest.spyOn(bcrypt, 'compare');
+    const spy = require('./helpers/hashFormat').spyOnCompare();
     try {
       const { agent, token } = await getCsrfAgent('/login');
       await agent.post('/login').set('User-Agent', REALISTIC_UA).type('form')

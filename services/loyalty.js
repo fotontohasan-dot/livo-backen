@@ -42,7 +42,7 @@ async function getLoyalty(userId) {
   const points = u.rows[0] ? (u.rows[0].loyalty_points || 0) : 0;
 
   const history = (await pool.query(
-    `SELECT * FROM loyalty_ledger WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20`,
+    `SELECT id, points, reason, created_at FROM loyalty_ledger WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20`,
     [userId]
   )).rows;
 

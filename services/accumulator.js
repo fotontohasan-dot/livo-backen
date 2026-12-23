@@ -68,7 +68,7 @@ async function placeAccumulator(userId, stake, selections, lang = 'bn') {
     let totalOdd = 1;
     const verified = [];
     for (const sel of selections) {
-      const m = await client.query(`SELECT * FROM markets WHERE id = $1`, [sel.market_id]);
+      const m = await client.query(`SELECT id, match_id, type, name, odds, status, depth, market_key, runner_status FROM markets WHERE id = $1`, [sel.market_id]);
       const market = m.rows[0];
       if (!market || market.status !== 'open' || Number(market.match_id) !== Number(sel.match_id)) {
         await client.query('ROLLBACK');
@@ -189,13 +189,13 @@ async function placeAccumulator(userId, stake, selections, lang = 'bn') {
 // ইউজারের অ্যাকুমুলেটর তালিকা (সিলেকশন সহ)
 async function getUserAccumulators(userId) {
   const accas = (await pool.query(
-    `SELECT * FROM accumulators WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30`,
+    `SELECT id, stake, total_odd, boost_percent, potential_win, selection_count, status, settled_at, created_at FROM accumulators WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30`,
     [userId]
   )).rows;
 
   for (const a of accas) {
     a.selections = (await pool.query(
-      `SELECT * FROM accumulator_selections WHERE acca_id = $1 ORDER BY id ASC`,
+      `SELECT id, match_id, market_id, market_name, runner, odd, status FROM accumulator_selections WHERE acca_id = $1 ORDER BY id ASC`,
       [a.id]
     )).rows;
   }

@@ -42,6 +42,7 @@ const { backUrl } = require('./utils/redirectBack');
 const { redactUrl } = require('./utils/redactUrl');
 const { getCommunityLinks } = require('./utils/communityLinks');
 const app = express();
+app.use(require('./services/responseGuard').responseGuard); // JSON উত্তরে শুধু তালিকার ঘর
 app.use(compression());
 const server = http.createServer(app);
 global.__bet420Server = server; // গ্রেসফুল শাটডাউনে চলমান রিকোয়েস্ট শেষ করার জন্য
@@ -181,12 +182,9 @@ app.use((req, res, next) => {
 // scripts/buildClientJs.js (npm run build) public/js/** ও public/pwa.js-এর মিনিফাই +
 // অবফাসকেট করা কপি build/public-এ রাখে। প্রোডাকশনে /js/* ও /pwa.js আগে সেখান
 // থেকে সার্ভ হয় — ব্রাউজারে কখনো কমেন্টসহ পড়ার-যোগ্য সোর্স যায় না। বিল্ড না থাকলে
-// (বা কোনো ফাইল বিল্ডে বাদ পড়লে) নিচের সাধারণ public/ static-এ fallback।
-// SERVE_BUILT_JS=true/false দিয়ে যেকোনো পরিবেশে জোর করে চালু/বন্ধ করা যায়।
-const BUILT_PUBLIC_DIR = path.join(__dirname, 'build', 'public');
-const SERVE_BUILT_JS = process.env.SERVE_BUILT_JS
-  ? process.env.SERVE_BUILT_JS === 'true'
-  : process.env.NODE_ENV === 'production';
+// সার্ভার চালু হয় না, কোনো ফাইল না থাকলে 404 (utils/clientJsGate.js)।
+const { serveBuiltJs, rawJsGuard, BUILT_PUBLIC_DIR, BUILT_SW } = require('./utils/clientJsGate');
+const SERVE_BUILT_JS = serveBuiltJs();
 const publicStaticOptions = {
   maxAge: '30d',
   etag: true,
@@ -211,8 +209,9 @@ const publicStaticOptions = {
 // তৃতীয় পক্ষের ব্রাউজার লাইব্রেরি (chart.js / confetti / three.js) — CDN নয়, নিজের
 // অরিজিন থেকে। কেন: utils/vendorScripts.js দেখুন।
 app.use('/js/vendor', require('./utils/vendorScripts').vendorScriptsMiddleware);
-if (SERVE_BUILT_JS && fs.existsSync(BUILT_PUBLIC_DIR)) {
+if (SERVE_BUILT_JS) {
   app.use(express.static(BUILT_PUBLIC_DIR, { ...publicStaticOptions, index: false }));
+  app.use(rawJsGuard); // বিল্ডে নেই এমন JS: 404, সোর্স নয়
 }
 app.use(express.static(path.join(__dirname, 'public'), publicStaticOptions));
 
@@ -621,11 +620,8 @@ app.use(generalLimiter);
 // service-worker.js স্ট্যাটিক ফাইল হিসেবে সার্ভ করলে CACHE_NAME-এ ডিপ্লয় ভার্সন
 // বসানো যায় না। তাই এখানে ফাইলটা পড়ে প্লেসহোল্ডার প্রতিস্থাপন করা হয়।
 // SW ফাইল নিজে কখনো ক্যাশ করা হয় না — নাহলে নতুন SW কখনো ইনস্টল হতো না।
-// প্রোডাকশনে মিনিফাই করা কপি (scripts/buildClientJs.js), না থাকলে আসল সোর্স
-const swBuiltPath = path.join(__dirname, 'build', 'assets', 'service-worker.js');
-const swPath = (SERVE_BUILT_JS && fs.existsSync(swBuiltPath))
-  ? swBuiltPath
-  : path.join(__dirname, 'assets', 'service-worker.js');
+// প্রোডাকশনে শুধু মিনিফাই করা কপি (scripts/buildClientJs.js)
+const swPath = SERVE_BUILT_JS ? BUILT_SW : path.join(__dirname, 'assets', 'service-worker.js');
 app.get('/service-worker.js', (req, res) => {
   fs.readFile(swPath, 'utf8', (err, source) => {
     if (err) return res.status(404).end();

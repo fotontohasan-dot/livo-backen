@@ -87,8 +87,8 @@ router.get('/api/analytics', isAdmin, rbac.requirePermission('dashboard_view'), 
       revenue:    revenue.rows.map(r => ({ day: r.day, deposit: Number(r.deposit), withdraw: Number(r.withdraw), net: Number(r.deposit) - Number(r.withdraw) })),
       userGrowth: userGrowth.rows.map(r => ({ day: r.day, count: parseInt(r.new_users) })),
       betStats:   betStats.rows.map(r => ({ day: r.day, cnt: parseInt(r.cnt), staked: Number(r.staked) })),
-      topDepositors: topUsers.rows,
-      kycSummary: kycSummary.rows[0],
+      topDepositors: topUsers.rows.map((r) => ({ username: r.username, total: r.total })),
+      kycSummary: { pending: kycSummary.rows[0].pending, approved: kycSummary.rows[0].approved, rejected: kycSummary.rows[0].rejected },
       queueHealth: queueH
     });
   } catch (err) {
@@ -110,6 +110,7 @@ const { afterDepositCommit: referralAfterDepositCommit } = require('../services/
 const { emitToUser, emitMyBetsChanged, broadcastToAllUsers } = require('../services/notify');
 const passwordHash = require('../services/passwordHash');
 const { getDemoStats } = require('../services/socket');
+const { pickFields } = require('../utils/pickFields');
 const {
   generateTotpSetup,
   verifyTotpToken,
@@ -3669,6 +3670,8 @@ router.get('/bets', rbac.requirePermission('games_manage'), async (req, res) => 
 
 // ==================== লাইভ বেট টেবিল (Auto-refresh, প্রতি ৪ সেকেন্ডে) — views/admin/bets.ejs পোল করে ====================
 // উপরের GET /bets পেজ-রেন্ডার হ্যান্ডলারের ঠিক একই কোয়েরি-লজিক, শুধু res.render()-এর বদলে JSON রেসপন্স।
+const liveBetRow = pickFields(['id', 'user_id', 'match_id', 'market_id', 'market_type', 'runner', 'side', 'bet_type', 'odd', 'stake', 'liability',
+  'potential_payout', 'status', 'is_demo', 'client_ref', 'created_at', 'settled_at', 'username', 'team_a', 'team_b', 'title']);
 router.get('/api/bets-live', rbac.requirePermission('games_manage'), async (req, res) => {
   try {
     const page = clampPage(req.query.page);
@@ -3688,7 +3691,8 @@ router.get('/api/bets-live', rbac.requirePermission('games_manage'), async (req,
 
     params.push(limit, offset);
     const bets = await pool.query(`
-      SELECT b.*, u.username, m.team_a, m.team_b, m.title
+      SELECT b.id, b.user_id, b.match_id, b.market_id, b.market_type, b.runner, b.side, b.bet_type, b.odd, b.stake, b.liability,
+        b.potential_payout, b.status, b.is_demo, b.client_ref, b.created_at, b.settled_at, u.username, m.team_a, m.team_b, m.title
       FROM bets b JOIN users u ON b.user_id = u.id LEFT JOIN matches m ON b.match_id = m.id
       ${where} ORDER BY b.created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}
     `, params);
@@ -3701,7 +3705,7 @@ router.get('/api/bets-live', rbac.requirePermission('games_manage'), async (req,
 
     res.json({
       success: true,
-      bets: bets.rows,
+      bets: bets.rows.map(liveBetRow),
       total,
       pendingSettlement: parseInt(pendingCountRes.rows[0].count),
       todayStake: Number(todayStakeRes.rows[0].total),
