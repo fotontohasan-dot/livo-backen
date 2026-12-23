@@ -50,6 +50,8 @@ describe('অ্যাডমিন ড্যাশবোর্ড — ব্য�
       `INSERT INTO backup_history (type, filename, size_bytes, checksum, status, source, created_at)
        VALUES ('config', 'test-backup.bin', 128, 'abc', 'completed', 'scheduled', NOW())`
     );
+    // অবস্থা ৩০ সেকেন্ড মনে রাখা হয়; আগের টেস্টের "ব্যাকআপ নেই" যেন এখানে না আসে
+    await require('../../services/adminStatus').systemStatus({ fresh: true });
 
     const agent = await makeAdminAgent();
     const res = await agent.get('/admin').set('User-Agent', REALISTIC_UA);
