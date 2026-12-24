@@ -1,20 +1,24 @@
 <%- include('../partials/head') %>
-<style nonce="<%= cspNonce %>">
-  /* Inline style attributes migrated to classes (CSP style-src-attr
-     hardening). Only declarations whose properties are free of any
-     !important rule in the site CSS were moved; otherwise such a rule
-     would suddenly start winning and change the layout. */
-  .im55-1 { margin-bottom: 1.5rem; }
-</style>
-
 <%- include('../partials/navbar') %>
-<div class="container page">
-  <h1 class="im55-1"><%= t('ui_app_update') %></h1>
-  <div class="card">
-    <div class="card-body">
-      <p><%= t('ui_latest_version') %></p>
-    </div>
-  </div>
+<style nonce="<%= cspNonce %>">
+  body .container.apd { max-width: 480px; margin: 0 auto; padding: 24px 16px 100px !important; text-align: center; }
+  .apd img { width: 96px; height: 96px; border-radius: 22px; }
+  .apd h1 { font-size: 20px; margin: 14px 0 6px; color: var(--text-main); }
+  .apd-sub { font-size: 14px; color: var(--text-muted); margin: 0 0 20px; }
+  .apd-btn { display: block; padding: 15px; border-radius: 12px; background: linear-gradient(90deg,#f59e0b,#fbbf24); color: #000; font-weight: 800; text-decoration: none; }
+  .apd-btn[aria-disabled] { opacity: .55; }
+</style>
+<div class="container apd">
+  <img src="/icon-192.png" alt="" width="96" height="96">
+  <h1><%= t('app_name') %></h1>
+  <p class="apd-sub"><%= t('app_desc') %></p>
+  <% if (locals.release) { %>
+  <a class="apd-btn" href="/app/bet420.apk?v=<%= release.version %>" download>📥 <%= t('app_download_android') %></a>
+  <% } else { %>
+  <div class="apd-btn" aria-disabled="true">📥 <%= t('app_download_android') %></div>
+  <p class="apd-sub"><%= t('app_coming_soon') %></p>
+  <% } %>
+  <%- include('../partials/app-steps') %>
 </div>
 <%- include('../partials/bottom-nav') %>
 </body></html>

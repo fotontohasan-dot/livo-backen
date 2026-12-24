@@ -1,5 +1,6 @@
 // services/smsDeposit/appRelease.js
-// পেমেন্ট ফোনের অ্যাপের সবশেষ ভার্সন। GitHub Actions (android-app/tools/publish.py) APK বানিয়ে এখানে দেয়, ফোনগুলো heartbeat-এ
+// দুটো Android অ্যাপের সবশেষ ভার্সন: পেমেন্ট ফোনের SMS ব্রিজ (android-app/) ও খেলোয়াড়দের Bet420 (site-app/, routes/siteApp.js)।
+// GitHub Actions (android-app/tools/publish.py) APK বানিয়ে এখানে দেয়, ফোনগুলো heartbeat-এ
 // নতুন ভার্সনের খবর পেয়ে নিজে নামায়।
 //
 // কে দিতে পারে: শুধু অ্যাপের signing key যার কাছে। আলাদা কোনো পাসওয়ার্ড নেই; সই যাচাই হয় নিচের public key দিয়ে, আর Android নিজেও
@@ -14,30 +15,33 @@ T1PYor6lLVSRYmboAf3ukzswENYgZoCdLAk6bHRG6B5n5VQO2+q3Q/TMZg==
 -----END PUBLIC KEY-----`;
 const MAX_BYTES = 12 * 1024 * 1024;
 
-const signedText = (version, sha256) => `sms-bridge-release\n${version}\n${sha256}`;
+const TABLES = { 'sms-bridge': 'sms_app_release', bet420: 'site_app_release' };
+const signedText = (version, sha256, app = 'sms-bridge') => `${app}-release\n${version}\n${sha256}`;
 
-/** হেডারের সই ঠিক হলে { version, sha256 }, নইলে null। ফাইল পড়ার আগেই দেখা হয়। */
+/** হেডারের সই ঠিক হলে { app, version, sha256 }, নইলে null। ফাইল পড়ার আগেই দেখা হয়। */
 function verifyHeaders(get, publicKey = module.exports.PUBLIC_KEY) {
   const [version, sha256, sig] = ['x-app-version', 'x-app-sha256', 'x-app-signature'].map((h) => String(get(h) || ''));
+  const app = String(get('x-app-name') || 'sms-bridge');
+  if (!Object.hasOwn(TABLES, app)) return null;
   if (!/^[1-9]\d{0,8}$/.test(version) || !/^[0-9a-f]{64}$/.test(sha256) || !/^[A-Za-z0-9+/=]{40,200}$/.test(sig)) return null;
   try {
-    return crypto.verify('sha256', Buffer.from(signedText(version, sha256)), publicKey, Buffer.from(sig, 'base64')) ? { version: Number(version), sha256 } : null;
+    return crypto.verify('sha256', Buffer.from(signedText(version, sha256, app)), publicKey, Buffer.from(sig, 'base64')) ? { app, version: Number(version), sha256 } : null;
   } catch (_) { return null; }
 }
 
 /** @returns 'saved' | 'old' (একই বা আগের ভার্সন) | 'mismatch' (ফাইল সই করা ছাপের সাথে মেলে না) */
-async function save({ version, sha256 }, apk) {
+async function save({ app = 'sms-bridge', version, sha256 }, apk) {
   if (!Buffer.isBuffer(apk) || crypto.createHash('sha256').update(apk).digest('hex') !== sha256) return 'mismatch';
   // একটাই সারি থাকে
   const r = await pool.query(
-    `INSERT INTO sms_app_release (id, version, sha256, size, apk) VALUES (1, $1, $2, $3, $4)
+    `INSERT INTO ${TABLES[app]} (id, version, sha256, size, apk) VALUES (1, $1, $2, $3, $4)
      ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version, sha256 = EXCLUDED.sha256, size = EXCLUDED.size, apk = EXCLUDED.apk, created_at = NOW()
-      WHERE sms_app_release.version < EXCLUDED.version`, [version, sha256, Buffer.byteLength(apk), apk]);
+      WHERE ${TABLES[app]}.version < EXCLUDED.version`, [version, sha256, Buffer.byteLength(apk), apk]);
   return r.rowCount === 1 ? 'saved' : 'old';
 }
 
 /** heartbeat-এর উত্তরে যায়; না থাকলে null */
-const latest = async () => (await pool.query('SELECT version, sha256, size FROM sms_app_release WHERE id = 1')).rows[0] || null;
-const file = async () => (await pool.query('SELECT version, apk FROM sms_app_release WHERE id = 1')).rows[0] || null;
+const latest = async (app = 'sms-bridge') => (await pool.query(`SELECT version, sha256, size FROM ${TABLES[app]} WHERE id = 1`)).rows[0] || null;
+const file = async (app = 'sms-bridge') => (await pool.query(`SELECT version, apk FROM ${TABLES[app]} WHERE id = 1`)).rows[0] || null;
 
 module.exports = { PUBLIC_KEY, MAX_BYTES, signedText, verifyHeaders, save, latest, file };

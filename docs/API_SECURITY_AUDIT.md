@@ -1,6 +1,6 @@
 # API ও Socket তালিকা
 
-এই ফাইল কোড থেকে নিজে তৈরি হয় (`npm run audit:routes`), হাতে বদলাবেন না। মোট রুট: 573, Socket event: 21।
+এই ফাইল কোড থেকে নিজে তৈরি হয় (`npm run audit:routes`), হাতে বদলাবেন না। মোট রুট: 575, Socket event: 21।
 
 - **Authentication / Authorization**: `tests/fixtures/routeAccess.json` থেকে। `tests/security/routeAccessMatrix.test.js` আসল অনুরোধ পাঠিয়ে প্রতিটা ঘর মেলায়।
 - **Request, Database, Response, Logging**: হ্যান্ডলারের কোডে সরাসরি যা আছে। সার্ভিসের ভেতরের টেবিল আলাদা করে লেখা নেই, সার্ভিসের নাম আছে।
@@ -553,7 +553,7 @@
 | `GET /profile/wheel/result` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `POST /profile/wheel/spin` | CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সার্ভিস: featureFlags.isEnabled | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 
-## অন্যান্য (85)
+## অন্যান্য (87)
 
 | রুট | Request | Authentication | Authorization | Database | Response | Privacy | Logging |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -571,6 +571,8 @@
 | `GET /api/v1/matches` | query: limit, offset, status | খোলা | লাগে না | api_keys, matches | JSON | প্রকাশ্য তথ্য | ত্রুটির লগ |
 | `GET /api/v1/status` | কিছু না | খোলা | লাগে না | সরাসরি নয় | JSON | প্রকাশ্য তথ্য | HTTP লগ |
 | `GET /api/v1/tournaments` | query: limit, offset | খোলা | লাগে না | api_keys, tournaments | JSON | প্রকাশ্য তথ্য | ত্রুটির লগ |
+| `GET /app/bet420.apk` | কিছু না | খোলা | লাগে না | সরাসরি নয় | redirect, ফাইল | প্রকাশ্য তথ্য | HTTP লগ |
+| `GET /app/download` | কিছু না | খোলা | লাগে না | সরাসরি নয় | redirect | প্রকাশ্য তথ্য | HTTP লগ |
 | `GET /app/update` | কিছু না | খোলা | লাগে না | সরাসরি নয় | পাতা app/update | প্রকাশ্য তথ্য | HTTP লগ |
 | `GET /auth/google` | কিছু না | খোলা | লাগে না | সরাসরি নয় | redirect | প্রকাশ্য তথ্য | HTTP লগ |
 | `POST /auth/refresh` | CSRF | খোলা | লাগে না | users | JSON | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |

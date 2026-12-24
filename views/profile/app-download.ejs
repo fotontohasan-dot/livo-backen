@@ -10,6 +10,7 @@
   .dz81-5 { color: var(--text-main); font-size: 18px; font-weight: bold; margin-bottom: 8px; }
   .dz81-6 { color: var(--text-muted); font-size: 14px; margin-bottom: 24px; }
   .dz81-7 { display: block; background: linear-gradient(90deg,#f59e0b,#fbbf24); opacity: 0.6; color: #000; padding: 14px; border-radius: 12px; font-weight: bold; margin-bottom: 12px; cursor: not-allowed; }
+  .dz81-9 { display: block; background: linear-gradient(90deg,#f59e0b,#fbbf24); color: #000; padding: 14px; border-radius: 12px; font-weight: bold; text-decoration: none; }
   .dz81-8 { color: var(--text-muted); font-size: 12px; }
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Only declarations whose properties are free of any
@@ -30,10 +31,15 @@
     <div class="dz81-5"><%= t('app_name') %></div>
     <div class="dz81-6"><%= t('app_desc') %></div>
 
+    <% if (locals.release) { %>
+    <a class="dz81-9" href="/app/bet420.apk?v=<%= release.version %>" download>📥 <%= t('app_download_android') %></a>
+    <% } else { %>
     <div class="dz81-7" aria-disabled="true">
       📥 <%= t('app_download_android') %>
     </div>
     <div class="dz81-8"><%= t('app_coming_soon') %></div>
+    <% } %>
+    <%- include('../partials/app-steps') %>
   </div>
 </div>
 <%- include('../partials/navbar') %>

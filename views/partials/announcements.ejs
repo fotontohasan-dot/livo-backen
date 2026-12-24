@@ -29,7 +29,7 @@
           <% tickerMsgs.forEach(function(m, i) { %><span><%= m %></span><% if (i < tickerMsgs.length - 1) { %><span class="bk-ticker-sep">&nbsp;&nbsp;★&nbsp;&nbsp;</span><% } %><% }) %>
         </div>
       </div>
-      <a href="/app/update" class="bk-ticker-app"><i class="fas fa-download"></i> APP</a>
+      <% if (!locals.inApp) { %><a href="/app/download" class="bk-ticker-app"><i class="fas fa-download"></i> APP</a><% } %>
     </div>
     <style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr

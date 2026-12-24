@@ -839,6 +839,8 @@ app.use((req, res, next) => {
   req.lang = lang;
   res.locals.lang = lang;
   res.locals.siteName = 'Bet420';
+  // নিজেদের Android অ্যাপের ভেতর থেকে খোলা (site-app/): অ্যাপ নামানোর বোতাম আর Google লগইন (Google অ্যাপের ভেতরে চলতে দেয় না) দেখানো হয় না
+  res.locals.inApp = / Bet420App\/\d+/.test(req.get('user-agent') || '');
   // টেলিগ্রাম চ্যানেল ও ফেসবুক গ্রুপের লিংক (utils/communityLinks.js)
   res.locals.communityLinks = getCommunityLinks();
   // views/partials/head.ejs এটা দেখে সিদ্ধান্ত নেয় পেজটা noindex হবে কি না।
@@ -1152,7 +1154,7 @@ app.use('/chat', require('./routes/chat'));
 app.use('/extra', require('./routes/extra'));
 // ===============================================
 
-app.get('/app/update', (req, res) => res.render('app/update'));
+app.use('/app', require('./routes/siteApp'));
 
 // Error Handling
 sentryService.attachExpressErrorHandler(app); // HTTP এরর অটোমেটিক Sentry-তে রিপোর্ট হবে (নিজের error handler-এর আগে বসাতে হয়)

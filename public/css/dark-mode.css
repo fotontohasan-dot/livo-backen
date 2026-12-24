@@ -180,22 +180,20 @@ body:not(.light-mode) .sp-tab:not(.active) {
 
 /* ---------- ক্যাটাগরি টাইল ---------- */
 body:not(.light-mode) .main-cat-item {
-  background: var(--dm-glass) !important;
-  border: 1px solid var(--dm-line) !important;
-  box-shadow: var(--dm-hi), var(--dm-shadow-sm) !important;
+  background: transparent !important;
+  border: 1.5px solid transparent !important;
+  box-shadow: none !important;
   border-radius: 16px !important;
-  transition: transform .2s ease, box-shadow .2s ease;
 }
-body:not(.light-mode) .main-cat-item:hover { transform: translateY(-2px); }
 body:not(.light-mode) .main-cat-item i {
   background: var(--dm-grad); -webkit-background-clip: text; background-clip: text;
   color: transparent !important; -webkit-text-fill-color: transparent !important;
 }
-body:not(.light-mode) .main-cat-item span { color: var(--dm-ink-2) !important; -webkit-text-fill-color: var(--dm-ink-2) !important; }
+body:not(.light-mode) .main-cat-item span { color: #fff !important; -webkit-text-fill-color: #fff !important; }
 body:not(.light-mode) .main-cat-item.is-primary {
   border: 1.5px solid transparent !important;
   background:
-    linear-gradient(#0C1413, #0A1110) padding-box,
+    linear-gradient(#135a4b, #0A1110 85%) padding-box,
     var(--dm-grad) border-box !important;
   box-shadow: 0 0 0 1px rgba(0, 214, 154, 0.08), 0 10px 26px -12px rgba(0, 214, 154, 0.6) !important;
 }

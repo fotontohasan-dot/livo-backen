@@ -106,12 +106,12 @@ const releaseSigned = (req, res, next) => {
 };
 router.post('/app-release', releaseLimiter, releaseSigned, express.raw({ type: '*/*', limit: appRelease.MAX_BYTES }), async (req, res) => {
   try {
-    const { version } = req.appRelease;
+    const { app, version } = req.appRelease;
     const result = await appRelease.save(req.appRelease, req.body);
     if (result === 'mismatch') return deny(res, 400, 'INVALID_FILE');
     if (result === 'saved') {
-      await logEvent({ req, actorType: 'system', actorUsername: 'sms-deposit', action: 'SMS_APP_RELEASED', category: 'security', riskLevel: 'high', details: { version } });
-      await alerts.post(`app:${version}`, { security: { icon: '📲', title: 'SMS ব্রিজ অ্যাপের নতুন ভার্সন, ফোনগুলো নিজে আপডেট হবে', fields: [['ভার্সন', version]], ip: req.ip } });
+      await logEvent({ req, actorType: 'system', actorUsername: 'sms-deposit', action: 'SMS_APP_RELEASED', category: 'security', riskLevel: 'high', details: { app, version } });
+      await alerts.post(`app:${app}:${version}`, { security: { icon: '📲', title: app === 'bet420' ? 'Bet420 অ্যাপের নতুন ভার্সন সাইটে এসেছে' : 'SMS ব্রিজ অ্যাপের নতুন ভার্সন, ফোনগুলো নিজে আপডেট হবে', fields: [['ভার্সন', version]], ip: req.ip } });
     }
     return res.json({ success: true, result, serverTime: Date.now() });
   } catch (e) { return fail(res, 'app-release', e); }

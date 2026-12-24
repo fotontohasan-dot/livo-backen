@@ -968,8 +968,8 @@ router.post('/cards/delete/:id', isAuth, withdrawPolicy.blockDuringHold('/profil
   res.redirect('back');
 });
 
-router.get('/app-download', isAuth, (req, res) => {
-  res.render('profile/app-download', { user: req.session.user });
+router.get('/app-download', isAuth, async (req, res) => {
+  res.render('profile/app-download', { user: req.session.user, release: await require('./siteApp').safeCurrent() });
 });
 
 router.get('/feedback', isAuth, (req, res) => {
@@ -1438,7 +1438,7 @@ const PM_FRAGMENTS = {
       } catch (err) { console.error('cards modal error:', err.message); return { cards: [], cryptoCards: [], loadError: true }; }
     }
   },
-  'app-download': { load: async () => ({}) },
+  'app-download': { load: async () => ({ release: await require('./siteApp').safeCurrent() }) },
   support: { load: async () => ({}) },
   'claim-center': { load: async () => ({}) },
   'security-personal': { load: async () => ({}) },

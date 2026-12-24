@@ -18,7 +18,7 @@ const ENC_KEY_RAW = process.env.BACKUP_ENCRYPTION_KEY || '';
 const UPLOADS_DIR = path.join(__dirname, '..', 'public', 'uploads');
 
 // SKIP_TABLES: সেশন/ভারী-লগ টাইপ টেবিল বাদ (services/backup.js এর সাথে সামঞ্জস্যপূর্ণ)
-const SKIP_TABLES = ['session', 'sms_app_release'];
+const SKIP_TABLES = ['session', 'sms_app_release', 'site_app_release'];
 // SQL identifiers cannot be bound parameters; quote by doubling embedded
 // quotes, and (on restore) only accept columns that exist on the table.
 const quoteIdent = (name) => [].concat(name).map((n) => '"' + String(n).replace(/"/g, '""') + '"').join(', '); // অ্যারে = যৌথ কী

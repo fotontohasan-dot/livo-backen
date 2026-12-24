@@ -68,6 +68,7 @@
 
         <button type="submit" id="loginSubmitBtn" class="auth-submit"><%= t.login %></button>
 
+        <% if (!locals.inApp) { %>
         <div class="auth-divider"><%= t.or_divider %></div>
 
         <a href="/auth/google" class="auth-google-btn">
@@ -79,6 +80,7 @@
           </svg>
           <%= t.continue_with_google %>
         </a>
+        <% } %>
       </form>
 
       <p class="auth-alt">
