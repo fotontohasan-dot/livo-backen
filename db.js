@@ -98,7 +98,19 @@ pool.on('error', (err) => {
 });
 
 // সারি-ভিত্তিক সুরক্ষা চালু থাকলে (RLS_TABLES) প্রতিটা কোয়েরির আগে কার সারি তা বসে
-require('./services/rowSecurity').guardPool(pool);
+const { guardPool } = require('./services/rowSecurity');
+guardPool(pool);
+
+/** বুটে DATABASE_URL বদলালে (services/appRole.js) পুলকে নতুন ঠিকানায় নেয়; পুরনো ঠিকানার কোনো সংযোগ থাকে না */
+async function useDatabaseUrl() {
+  if (pool.options.connectionString === process.env.DATABASE_URL) return;
+  pool.options.connectionString = process.env.DATABASE_URL;
+  for (let i = 0; pool.totalCount > 0 && i < 100; i++) {
+    while (pool.idleCount > 0) (await pool.connect()).release(true);
+    if (pool.totalCount > 0) await new Promise((r) => setTimeout(r, 50));
+  }
+  guardPool(pool);
+}
 
 const connectDB = async () => {
   // PHASE 2 fix: DATABASE_URL না থাকলে বা DB unreachable হলে আগে function টি
@@ -107,6 +119,9 @@ const connectDB = async () => {
   if (!process.env.DATABASE_URL) {
     throw new Error('DATABASE_URL is not set — refusing to start without a database');
   }
+  // APP_DB_PASSWORD থাকলে সীমিত ইউজার তৈরি হয় ও পুল তাতে যায়; ব্যর্থ হলে মালিক-সংযোগেই থাকে (services/appRole.js)
+  await require('./services/appRole').ensureAppRole();
+  await useDatabaseUrl();
   let retries = 5;
   while (retries > 0) {
     try {

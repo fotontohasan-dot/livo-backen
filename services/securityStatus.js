@@ -7,6 +7,7 @@ const { resolveTrustProxyHops } = require('../utils/trustProxy');
 const { validateSessionSecret, validateDatabaseUrl } = require('./envValidator');
 const { isProductionEnv } = require('../utils/envMode');
 const { maxAgeSeconds } = require('../utils/callbackFreshness');
+const appRole = require('./appRole');
 
 const isSet = (name, min = 1) => String(process.env[name] || '').trim().length >= min;
 
@@ -33,7 +34,9 @@ const keyRows = () => ['SETTINGS_ENCRYPTION_KEY', 'KYC_ENCRYPTION_KEY', 'BACKUP_
 function missingForLaunch() {
   const out = [...envRows().filter((e) => e.required && !e.ok), ...keyRows().filter((k) => !k.set && k.name !== 'TELEGRAM_SETTINGS_KEY')].map((x) => x.name);
   if (!isProductionEnv()) out.push('NODE_ENV');
-  if (!require('./logPrivileges').limitedUser()) out.push('MIGRATION_DATABASE_URL');
+  // APP_DB_PASSWORD থাকলে বুটে অ্যাপ নিজেই সীমিত ইউজার বসায় (services/appRole.js); ব্যর্থ হলে সেটাই বাকি
+  if (appRole.currentWarning()) out.push('APP_DB_PASSWORD');
+  else if (!require('./logPrivileges').limitedUser() && !appRole.PASSWORD_OK.test(String(process.env.APP_DB_PASSWORD || '').trim())) out.push('MIGRATION_DATABASE_URL');
   return [...new Set(out)];
 }
 
@@ -83,6 +86,7 @@ async function build(req) {
     production: isProductionEnv(),
     proxy: { ip: req.ip, hops: resolveTrustProxyHops(process.env.TRUST_PROXY_HOPS, () => {}), chain },
     sessionSecretOk: validateSessionSecret(process.env.SESSION_SECRET).valid,
+    dbRoleWarning: appRole.currentWarning(),
     env: envRows(),
     keys: keyRows(),
     stored,

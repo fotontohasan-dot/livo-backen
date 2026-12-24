@@ -189,7 +189,11 @@ async function purgeExpired() {
   return r.rowCount || 0;
 }
 
-module.exports = {
+// টোকেন খোঁজা হয় hash দিয়ে (কোন ইউজার তা আগে জানা থাকে না, সেশন বসার আগেই রোটেট হয়),
+// তাই সব কাজ 'job' scope-এ চলে — refresh_tokens টেবিলে RLS চালু থাকলেও (services/rowSecurity.js)
+// এই সার্ভিস সব সারিতে পৌঁছায়, কিন্তু অন্য কোনো (ইউজার) context থেকে টেবিলটা দেখা যায় না।
+// RLS বন্ধ থাকলে (ডিফল্ট) scoped সম্পূর্ণ নিষ্ক্রিয়।
+module.exports = require('./dbContext').scoped('job', {
   getConfig,
   issueToken,
   rotateToken,
@@ -201,4 +205,4 @@ module.exports = {
   revokeBySid,
   purgeExpired,
   TOKEN_RE
-};
+});

@@ -160,13 +160,17 @@ async function recordLogin(req, userId, vpnInfo = null) {
       `UPDATE users SET last_login = NOW(), last_ip = $1, last_device = $2, login_count = COALESCE(login_count,0) + 1 WHERE id = $3`,
       [ip, ua, userId]
     );
-    const inserted = await pool.query(
+    // login_logs টেবিলে RLS চালু থাকতে পারে (services/rowSecurity.js); লগইনের এই মুহূর্তে
+    // সেশন এখনো পুরোপুরি বসেনি, কিন্তু userId জানা — তাই স্পষ্টভাবে সেই ইউজারের context-এ লেখা হয়।
+    // RLS বন্ধ থাকলে (ডিফল্ট) runForUser সম্পূর্ণ নিষ্ক্রিয়।
+    const { runForUser } = require('../services/dbContext');
+    const inserted = await runForUser(userId, () => pool.query(
       `INSERT INTO login_logs (user_id, ip, user_agent, device_fingerprint, is_vpn, is_proxy, is_tor, is_hosting, ip_risk_score)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
       [userId, ip, ua, deviceFingerprint,
         !!(vpnInfo && vpnInfo.isVpn), !!(vpnInfo && vpnInfo.isProxy), !!(vpnInfo && vpnInfo.isTor), !!(vpnInfo && vpnInfo.isHosting),
         (vpnInfo && vpnInfo.riskScore) || 0]
-    );
+    ));
     loginLogId = inserted.rows[0]?.id || null;
   } catch (e) {
     console.error('recordLogin error:', e.message);

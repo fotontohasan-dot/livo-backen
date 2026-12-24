@@ -48,6 +48,13 @@ async function protectLogTables(db, env = process.env) {
   return true;
 }
 
+/** role-কে সব টেবিলের অনুমতি দেওয়ার পরপরই, একই transaction-এ: তালিকার টেবিলের বদল ও মোছা তুলে নেয় (services/appRole.js) */
+async function lockAppendOnly(db, app) {
+  const { rows } = await db.query(`SELECT format('REVOKE UPDATE, DELETE, TRUNCATE ON public.%I FROM %I', t, $2::text) AS sql
+    FROM unnest($1::text[]) t WHERE to_regclass('public.' || quote_ident(t)) IS NOT NULL`, [APPEND_ONLY, app]);
+  for (const r of rows) await db.query(r.sql);
+}
+
 /** ৯০ দিনের পুরনো সারি মোছে, কতটা মুছল ফেরায় */
 async function purgeOldRows(table) {
   if (!Object.hasOwn(PURGE, table)) throw new Error('এই টেবিল পরিষ্কারের তালিকায় নেই');
@@ -55,4 +62,4 @@ async function purgeOldRows(table) {
   return (await pool.query(PURGE[table])).rowCount;
 }
 
-module.exports = { protectLogTables, purgeOldRows, limitedUser, APPEND_ONLY };
+module.exports = { protectLogTables, lockAppendOnly, purgeOldRows, limitedUser, APPEND_ONLY };
