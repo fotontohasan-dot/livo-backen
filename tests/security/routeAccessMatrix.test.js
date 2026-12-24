@@ -66,6 +66,8 @@ const mismatch = (who, expected) => async (r) => {
 
 const CUSTOM = 'route_matrix_test';
 let guest, user, agentX, agentY;
+require('../helpers/kycSetting').useKycRequired();
+
 beforeAll(async () => {
   await openWithdrawWindow(); // উইথড্রর সময়সূচি নয়, অনুমতি যাচাই হয়; নইলে ফল দিনের সময়ে নির্ভর করে
   await pool.query("INSERT INTO roles (key, name, permissions) VALUES ($1, $1, '{}') ON CONFLICT (key) DO UPDATE SET permissions = '{}'", [CUSTOM]);

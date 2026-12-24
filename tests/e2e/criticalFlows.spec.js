@@ -332,6 +332,8 @@ test.describe('গুরুত্বপূর্ণ ইউজার ফ্লো
   test('KYC জমাদান — ইনপুট ভ্যালিডেশনসহ সফল সাবমিশন (শুধু লেখা তথ্য)', async ({ page }) => {
     await restoreSession(page, sessionCookies);
     const issues = attachErrorTracking(page);
+    const setKyc = (v) => pool.query("INSERT INTO site_settings (key, value) VALUES ('kyc_required_for_withdrawal', $1) ON CONFLICT (key) DO UPDATE SET value = $1", [v]);
+    await setKyc('1'); // পাতা শুধু সেটিং চালু থাকলে খোলে
     await page.goto('/extra/kyc', { waitUntil: 'domcontentloaded' });
 
     await page.fill('input[name="full_name"]', 'Test KYC Name');
@@ -354,6 +356,7 @@ test.describe('গুরুত্বপূর্ণ ইউজার ফ্লো
       [username]
     );
     expect(kyc.rows[0]?.status).toBe('pending');
+    await setKyc('0');
   });
 
   test('ডিপোজিট — bKash ম্যানুয়াল ফ্লো (init → পেমেন্ট বিবরণী সাবমিট)', async ({ page }) => {

@@ -40,7 +40,6 @@ const REQUIRED_DESTINATIONS = [
   // দ্রষ্টব্য: /profile/login-history ইচ্ছাকৃতভাবে এই তালিকায় নেই — এখন সেটা
   // সিকিউরিটি সেন্টারের ভেতর দিয়ে পৌঁছানো হয়, প্রোফাইল হোমপেজের সরাসরি টাইল নয়।
   // কভারেজ: tests/render/loginHistoryAndWheel.test.js
-  '/extra/kyc',
   '/profile/chat',
   '/help-center',
   '/profile/feedback',

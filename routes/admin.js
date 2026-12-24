@@ -1321,7 +1321,7 @@ router.post('/settings/withdraw-policy', rbac.requirePermission('settings_edit')
     }
     next[withdrawPolicy.KYC_KEY] = kyc;
 
-    const old = { [withdrawPolicy.HOLD_KEY]: String(withdrawPolicy.DEFAULT_HOLD_HOURS), [withdrawPolicy.KYC_KEY]: '1' }; // সেটিং না থাকলে যে মান কার্যকর
+    const old = { [withdrawPolicy.HOLD_KEY]: String(withdrawPolicy.DEFAULT_HOLD_HOURS), [withdrawPolicy.KYC_KEY]: '0' }; // সেটিং না থাকলে যে মান কার্যকর
     (await pool.query('SELECT key, value FROM site_settings WHERE key = ANY($1)', [Object.keys(next)]))
       .rows.forEach((r) => { old[r.key] = r.value; });
     for (const [key, value] of Object.entries(next)) {

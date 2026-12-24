@@ -65,6 +65,7 @@ function assertNoDbLeak(body) {
 }
 
 let user;
+require('../helpers/kycSetting').useKycRequired();
 beforeAll(async () => { user = await makeUser(); });
 afterEach(() => { jest.restoreAllMocks(); });
 

@@ -193,8 +193,8 @@ function adminRow(a, currentAdminId) {
         <div>
             <label class="ui-label" for="wpolicyKyc">${t('adms_wpolicy_kyc')}</label>
             <select id="wpolicyKyc" name="kyc_required_for_withdrawal" class="ui-select">
-                <option value="1" ${s.kyc_required_for_withdrawal !== '0' ? 'selected' : ''}>${t('adms_wpolicy_kyc_on')}</option>
-                <option value="0" ${s.kyc_required_for_withdrawal === '0' ? 'selected' : ''}>${t('adms_wpolicy_kyc_off')}</option>
+                <option value="1" ${s.kyc_required_for_withdrawal === '1' ? 'selected' : ''}>${t('adms_wpolicy_kyc_on')}</option>
+                <option value="0" ${s.kyc_required_for_withdrawal !== '1' ? 'selected' : ''}>${t('adms_wpolicy_kyc_off')}</option>
             </select>
             <p class="text-xs u-text-2 mt-1.5">${t('adms_wpolicy_kyc_hint')}</p>
         </div>
