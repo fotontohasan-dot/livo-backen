@@ -268,8 +268,15 @@
   justify-content: center;
   min-width: 44px;
   min-height: 44px;
-  right: 4px;
+  /* ঘরের ভেতরে, লেবেল বাদে শুধু ইনপুটের মাঝ বরাবর */
+  top: auto;
+  bottom: 3px;
+  right: 19px;
+  transform: none;
 }
+.wd-wrap .field-with-icon button.toggle-eye[type="button"],
+.wd-wrap .field-with-icon button.toggle-eye[type="button"]:hover { background: transparent !important; box-shadow: none; color: var(--text-muted); }
+.wd-wrap .field-with-icon input { padding-right: 52px; }
 .wd-wrap .submit-btn { margin-top: 12px; }
 
 /* ---------- উইথড্র: টার্নওভার ব্যানার ও .to-modal ---------- */

@@ -3,7 +3,6 @@ const { requireRecentAdmin2FA } = require('../middleware/requireRecentAdmin2FA')
 const router = express.Router();
 const { alertLargeWithdraw } = require('../services/moneyWatch');
 const { pool } = require('../db');
-const passwordHash = require('../services/passwordHash');
 const { as } = require('../services/dbContext');
 const { createBonus, createDepositTurnover, canWithdraw } = require('../services/turnover');
 const { grantFirstDepositFreeBet } = require('../services/freebet');
@@ -507,9 +506,6 @@ router.get('/withdraw', isAuth, requireFeature('withdrawal'), attachWithdrawalWi
     // Number() না করলে টেমপ্লেটের (coins || 0).toFixed(2) ক্র্যাশ করত।
     const result = await pool.query('SELECT coins FROM users WHERE id=$1', [req.session.user.id]);
     const coins = Number(result.rows[0]?.coins) || 0;
-    // শুধু-Google অ্যাকাউন্টে পাসওয়ার্ড ফিল্ড লুকানো (POST-এ পাসওয়ার্ড-ধাপ বাদ, PIN বাধ্যতামূলক)
-    const pu = await pool.query('SELECT password_unusable FROM users WHERE id=$1', [req.session.user.id]);
-    const passwordUnusable = pu.rows[0]?.password_unusable === true;
 
     // PIN স্ট্যাটাস আনতে না পারা মারাত্মক নয় — সেক্ষেত্রে fail-closed ধরে
     // নেওয়া হয় (PIN নেই), ফলে ফর্মটা gated থাকে।
@@ -546,7 +542,6 @@ router.get('/withdraw', isAuth, requireFeature('withdrawal'), attachWithdrawalWi
       cards: ewalletCards,
       cryptoCards,
       hasWithdrawPin,
-      passwordUnusable,
       withdrawLock,
       minWithdraw: await depositRules.getMinWithdraw(),
       feePct: await feePercent('withdraw', pool)
@@ -577,7 +572,7 @@ router.get('/withdraw/turnover-status', isAuth, requireFeature('withdrawal'), as
 
 router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawalWindow(), withdrawPolicy.blockDuringHold('/payment/withdraw'), requireVerifiedEmail, requireApprovedKyc, paymentLimiter, async (req, res) => {
   // টাকা যায় শুধু সেভ করা অ্যাকাউন্টে: ফর্ম থেকে শুধু তার id আসে, নম্বর ও মেথড নিচে bank_cards থেকে
-  const { wallet_id: walletId, password, withdraw_pin } = req.body;
+  const { wallet_id: walletId, withdraw_pin } = req.body;
   const amount = parseAmount(req.body.amount);
   const userId = req.session.user.id;
 
@@ -591,37 +586,28 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
     return res.redirect('/payment/withdraw');
   }
 
-  // ---- Login-password re-check + withdraw PIN (fail-closed) ----
+  // ---- Withdraw PIN (fail-closed) ----
   const failWithdraw = function (key) {
     req.flash('error', req.t(key));
     return res.redirect('/payment/withdraw');
   };
   try {
-    const u = await pool.query('SELECT password, withdraw_pin_hash, password_unusable FROM users WHERE id=$1', [userId]);
+    const u = await pool.query('SELECT withdraw_pin_hash FROM users WHERE id=$1', [userId]);
     const row = u.rows[0];
     if (!row) return failWithdraw('payment_generic_error');
-    // নিয়ম: Withdraw PIN সেট না করলে কেউই উইথড্র করতে পারবে না।
+    // মালিকের সিদ্ধান্ত: উইথড্রতে শুধু Withdraw PIN লাগে, লগইন পাসওয়ার্ড আর চাওয়া হয় না।
+    // PIN সেট না করলে কেউই উইথড্র করতে পারে না; ভুল PIN-এ লক services/withdrawPin.js-এ।
     if (!row.withdraw_pin_hash) return failWithdraw('payment_pin_setup_required');
-    // শুধু-Google অ্যাকাউন্ট: পাসওয়ার্ড ইউজার জানে না, তাই পাসওয়ার্ড-ধাপ বাদ।
-    const passwordUnusable = row.password_unusable === true;
-    if (row.password && !passwordUnusable) {
-      if (!password || typeof password !== 'string' || !(await passwordHash.verify(password, row.password))) {
-        return failWithdraw('payment_password_incorrect');
+    if (!withdraw_pin) return failWithdraw('payment_pin_required');
+    const pinCheck = await verifyPin(userId, withdraw_pin, req.ip);
+    if (!pinCheck.success) {
+      if (pinCheck.locked) {
+        const mins = Math.ceil((pinCheck.remainingMs || 0) / 60000);
+        req.flash('error', req.t('payment_pin_locked').replace('{value}', mins));
+        return res.redirect('/payment/withdraw');
       }
+      return failWithdraw('payment_pin_incorrect');
     }
-    if (row.withdraw_pin_hash) {
-      if (!withdraw_pin) return failWithdraw('payment_pin_required');
-      const pinCheck = await verifyPin(userId, withdraw_pin, req.ip);
-      if (!pinCheck.success) {
-        if (pinCheck.locked) {
-          const mins = Math.ceil((pinCheck.remainingMs || 0) / 60000);
-          req.flash('error', req.t('payment_pin_locked').replace('{value}', mins));
-          return res.redirect('/payment/withdraw');
-        }
-        return failWithdraw('payment_pin_incorrect');
-      }
-    }
-    if (!row.password && !row.withdraw_pin_hash) return failWithdraw('payment_pin_setup_required');
   } catch (e) {
     console.error('withdraw auth check error:', e.message);
     return failWithdraw('payment_generic_error');
