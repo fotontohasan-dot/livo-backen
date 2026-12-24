@@ -60,6 +60,7 @@ beforeAll(async () => {
   await pool.query(`CREATE ROLE ${OWNER} LOGIN CREATEROLE PASSWORD '${OWNER_PASS}'`);
   await pool.query(`CREATE DATABASE ${DB} OWNER ${OWNER}`);
   root = new Pool({ connectionString: urlFor(), max: 1 });
+  root.on('error', () => {}); // afterAll-এর DROP DATABASE … FORCE বন্ধ হতে থাকা সংযোগ কাটলে টেস্ট যেন ব্যর্থ না হয়
 });
 afterAll(async () => {
   await root.end();
