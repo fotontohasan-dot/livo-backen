@@ -12,7 +12,7 @@ import android.text.InputType
 import android.text.format.DateFormat
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.view.WindowManager
+import android.view.WindowManager.LayoutParams.FLAG_SECURE
 import android.widget.*
 
 /** একটাই পাতা: সংযোগ, অনুমতি, ব্যাটারি, SIM, শেষ SMS, জমা কত, পরীক্ষা। */
@@ -23,7 +23,6 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) // কোড স্ক্রিনশটে আসে না
         val pad = dp(20)
         page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad) }
         setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(page) })
@@ -40,7 +39,9 @@ class MainActivity : Activity() {
     private fun draw() {
         page.removeAllViews()
         val prefs = bridge.prefs
-        if (!bridge.paired || bridge.revoked) pairing()
+        val pairing = !bridge.paired || bridge.revoked
+        window.setFlags(if (pairing) FLAG_SECURE else 0, FLAG_SECURE) // জোড়ার কোড স্ক্রিনশটে আসে না; বাকি পাতার স্ক্রিনশট নেওয়া যায়
+        if (pairing) pairing()
         section(R.string.connection, when {
             bridge.revoked -> getString(R.string.conn_revoked)
             !bridge.paired -> getString(R.string.conn_none)
@@ -49,6 +50,7 @@ class MainActivity : Activity() {
         })
         if (bridge.paired) button(R.string.test_btn) { test() }
         message?.let { text(it, 16f) }
+        updates()
 
         val missing = Phone.missing(this)
         val names = missing.map { getString(when (it) { READ_PHONE_STATE -> R.string.perm_phone; POST_NOTIFICATIONS -> R.string.perm_note; else -> R.string.perm_sms }) }.distinct()
@@ -73,6 +75,28 @@ class MainActivity : Activity() {
         section(R.string.sims, Phone.sims(this).orEmpty().joinToString("\n") { getString(R.string.sim_line, it.slot + 1, it.label) }.ifEmpty { getString(R.string.sim_none) })
         section(R.string.last_sms, time(prefs.lastSms))
         section(R.string.queued, bridge.queue.size().toString())
+    }
+
+    private fun updates() {
+        val new = bridge.prefs.release
+        val error = bridge.prefs.updateError
+        section(R.string.update, when {
+            new == null -> getString(R.string.update_none, BuildConfig.VERSION_NAME)
+            error != 0 -> getString(R.string.update_failed, new.version, error)
+            else -> getString(R.string.update_ready, new.version)
+        })
+        if (!Updater.allowed(this)) {
+            text(getString(R.string.update_off), 15f)
+            button(R.string.update_allow) { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
+        } else if (new != null) button(R.string.update_btn) {
+            run {
+                getString(when (Updater.install(this, true)) {
+                    Updater.Result.STARTED -> R.string.update_started
+                    Updater.Result.NO_NET -> R.string.no_net
+                    Updater.Result.BAD_FILE -> R.string.update_bad
+                })
+            }
+        }
     }
 
     private fun pairing() {

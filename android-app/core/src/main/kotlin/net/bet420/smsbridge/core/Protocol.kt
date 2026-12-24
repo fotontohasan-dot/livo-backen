@@ -28,6 +28,7 @@ object Protocol {
     const val PAIR = "/wallet-callback/sms/pair"
     const val EVENT = "/wallet-callback/sms/event"
     const val HEARTBEAT = "/wallet-callback/sms/heartbeat"
+    const val APP = "/wallet-callback/sms/app"
 
     fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
     fun sha256Hex(bytes: ByteArray): String = hex(MessageDigest.getInstance("SHA-256").digest(bytes))

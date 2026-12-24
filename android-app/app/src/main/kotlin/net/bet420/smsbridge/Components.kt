@@ -41,8 +41,11 @@ class SendWorker(context: Context, params: WorkerParameters) : Worker(context, p
     override fun doWork(): Result {
         val bridge = Bridge.get(applicationContext)
         CatchUp.run(applicationContext)
-        if (tags.contains(PERIODIC)) { bridge.heartbeat(); BridgeService.start(applicationContext) }
-        return if (bridge.flush() == Outcome.DONE || !bridge.paired || bridge.revoked) Result.success() else Result.retry()
+        val periodic = tags.contains(PERIODIC)
+        if (periodic) { bridge.heartbeat(); BridgeService.start(applicationContext) }
+        val sent = bridge.flush() == Outcome.DONE
+        if (periodic && sent) Updater.auto(applicationContext)
+        return if (sent || !bridge.paired || bridge.revoked) Result.success() else Result.retry()
     }
 
     companion object {
@@ -73,6 +76,7 @@ class BridgeService : Service() {
                 bridge.heartbeat()
                 if (bridge.flush() == Outcome.RETRY) SendWorker.now(this@BridgeService)
                 getSystemService(NotificationManager::class.java).notify(NOTE, notification())
+                Updater.auto(this@BridgeService)
             }
             handler.postDelayed(this, BEAT)
         }
@@ -105,14 +109,17 @@ class BridgeService : Service() {
             !bridge.paired -> getString(R.string.note_unpaired)
             else -> getString(R.string.note_ok, bridge.queue.size())
         }
-        return Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_app).setContentTitle(getString(R.string.app_name)).setContentText(text).setOngoing(true)
-            .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).build()
+        return note(this, text, PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).setOngoing(true).build()
     }
 
     companion object {
         private const val CHANNEL = "bridge"
         private const val NOTE = 1
+        const val UPDATE_NOTE = 2
         private const val BEAT = 5 * 60 * 1000L
+
+        fun note(context: Context, text: String, tap: PendingIntent): Notification.Builder =
+            Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_app).setContentTitle(context.getString(R.string.app_name)).setContentText(text).setContentIntent(tap)
 
         fun start(context: Context) {
             if (!Bridge.get(context).paired) return

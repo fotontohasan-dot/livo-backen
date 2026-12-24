@@ -219,7 +219,7 @@ test('ডিপোজিটের TrxID খোঁজা: সুরক্ষা �
 });
 
 test('SMS ডিপোজিটের টেবিল: ইউজার, এজেন্ট, public বা context ছাড়া পড়া-লেখা বন্ধ; staff, callback, job ও backup পারে', async () => {
-  expect(ALWAYS).toHaveLength(8);
+  expect(ALWAYS).toHaveLength(9);
   const read = async (t) => (await app.query(`SELECT 1 FROM ${t}`)).rowCount;
   await owner.query("INSERT INTO sms_devices (device_uid, name) VALUES (gen_random_uuid(), 'rls')");
   await owner.query("INSERT INTO sms_alerts (key) VALUES ('rls') ON CONFLICT DO NOTHING");

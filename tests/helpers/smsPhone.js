@@ -17,7 +17,7 @@ async function call(phone, name, body, over = {}) {
   const path = `/wallet-callback/sms/${name}`;
   const ts = String(over.ts || Date.now()); const nonce = over.nonce || crypto.randomBytes(16).toString('hex');
   const sig = over.sig || devices.sign(over.key || phone.key, 'POST', over.signPath || path, ts, nonce, over.signBody || raw);
-  const res = await freshRequest().post(path).set({ 'Content-Type': 'application/json', 'X-Sms-Device': phone.uid, 'X-Sms-Timestamp': ts, 'X-Sms-Nonce': nonce, 'X-Sms-Signature': sig }).send(raw);
+  const res = await freshRequest().post(path).set({ 'Content-Type': 'application/json', 'X-Sms-Device': phone.uid, 'X-Sms-Timestamp': ts, 'X-Sms-Nonce': nonce, 'X-Sms-Signature': sig }).responseType(over.binary ? 'blob' : '').send(raw);
   if (!over.noWait) await alerts.idle(); // পেছনে পাঠানো Telegram
   return res;
 }

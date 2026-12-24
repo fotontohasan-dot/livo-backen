@@ -69,6 +69,17 @@ class Prefs(context: Context) : Uploader.Clock, Link.Store {
     var pairedAt: Long
         get() = p.getLong("pairedAt", 0)
         set(v) = p.edit().putLong("pairedAt", v).apply()
+    /** সার্ভারে থাকা নতুন ভার্সন; এই অ্যাপটাই সবশেষ হলে null */
+    var release: Release?
+        get() = Updates.newer(BuildConfig.VERSION_CODE, p.getInt("newVersion", 0), p.getString("newSha256", null), p.getInt("newSize", 0))
+        set(v) = p.edit().putInt("newVersion", v?.version ?: 0).putString("newSha256", v?.sha256).putInt("newSize", v?.size ?: 0).apply()
+    var lastUpdateTry: Long
+        get() = p.getLong("lastUpdateTry", 0)
+        set(v) = p.edit().putLong("lastUpdateTry", v).apply()
+    /** বসেনি এমন হলে Android-এর কোড, নইলে 0 */
+    var updateError: Int
+        get() = p.getInt("updateError", 0)
+        set(v) = p.edit().putInt("updateError", v).apply()
     override var offset: Long
         get() = p.getLong("offset", 0)
         set(v) = p.edit().putLong("offset", v).apply()
@@ -119,8 +130,41 @@ class Bridge private constructor(private val app: Context) {
             prefs.lastOk = System.currentTimeMillis()
             uploader.learnClock(r.reply)
             saveSenders(r.json)
+            val offer = r.json?.optJSONObject("app")
+            val found = Updates.newer(BuildConfig.VERSION_CODE, offer?.optInt("version"), offer?.optString("sha256"), offer?.optInt("size"))
+            if (found != prefs.release) { prefs.release = found; prefs.updateError = 0; prefs.lastUpdateTry = 0 }
         }
         return ok
+    }
+
+    /** নতুন ভার্সনের ফাইল; পুরোটা এসেছে ও ছাপ মিলেছে তবেই true */
+    fun download(release: Release, target: File): Boolean {
+        var c: HttpURLConnection? = null
+        return try {
+            val body = "{}".toByteArray()
+            c = open(Protocol.APP, body, signed(Protocol.APP, body) ?: return false)
+            c.readTimeout = 60_000
+            if (c.responseCode != 200) return false
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            var total = 0L
+            c.inputStream.use { input ->
+                target.outputStream().use { out ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (total <= release.size) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        total += n
+                        digest.update(buffer, 0, n)
+                        out.write(buffer, 0, n)
+                    }
+                }
+            }
+            total == release.size.toLong() && Protocol.hex(digest.digest()) == release.sha256
+        } catch (_: java.io.IOException) {
+            false
+        } finally {
+            c?.disconnect()
+        }
     }
 
     /** @return HTTP কোড; 200 = জোড়া লেগেছে */
@@ -146,25 +190,34 @@ class Bridge private constructor(private val app: Context) {
 
     private fun post(path: String, body: String): Response {
         val bytes = body.toByteArray()
-        val device = prefs.deviceId ?: return Response(Reply(401), null)
+        return request(path, bytes, signed(path, bytes) ?: return Response(Reply(401), null))
+    }
+
+    private fun signed(path: String, body: ByteArray): Map<String, String>? {
+        val device = prefs.deviceId ?: return null
         val nonce = Protocol.hex(ByteArray(16).also(SecureRandom()::nextBytes))
-        return request(path, bytes, Protocol.signedHeaders(device, path, bytes, prefs.now() + prefs.offset, nonce, Keys::mac))
+        return Protocol.signedHeaders(device, path, body, prefs.now() + prefs.offset, nonce, Keys::mac)
+    }
+
+    private fun open(path: String, body: ByteArray, headers: Map<String, String>): HttpURLConnection {
+        val c = URL(Protocol.BASE_URL + path).openConnection() as HttpURLConnection
+        c.requestMethod = "POST"
+        c.connectTimeout = 10_000
+        c.readTimeout = 20_000
+        c.instanceFollowRedirects = false // সই করা তথ্য অন্য ঠিকানায় যাবে না
+        c.useCaches = false
+        c.doOutput = true
+        c.setRequestProperty("Content-Type", "application/json")
+        headers.forEach(c::setRequestProperty)
+        c.setFixedLengthStreamingMode(body.size)
+        c.outputStream.use { it.write(body) }
+        return c
     }
 
     private fun request(path: String, body: ByteArray, headers: Map<String, String>): Response {
         var c: HttpURLConnection? = null
         return try {
-            c = URL(Protocol.BASE_URL + path).openConnection() as HttpURLConnection
-            c.requestMethod = "POST"
-            c.connectTimeout = 10_000
-            c.readTimeout = 20_000
-            c.instanceFollowRedirects = false // সই করা তথ্য অন্য ঠিকানায় যাবে না
-            c.useCaches = false
-            c.doOutput = true
-            c.setRequestProperty("Content-Type", "application/json")
-            headers.forEach(c::setRequestProperty)
-            c.setFixedLengthStreamingMode(body.size)
-            c.outputStream.use { it.write(body) }
+            c = open(path, body, headers)
             val code = c.responseCode
             val text = (if (code < 400) c.inputStream else c.errorStream)?.use { it.readBytes().take(20_000).toByteArray().toString(Charsets.UTF_8) }
             val json = try { JSONObject(text.orEmpty()) } catch (_: Exception) { null }

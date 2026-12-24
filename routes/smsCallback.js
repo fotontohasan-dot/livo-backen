@@ -4,7 +4,9 @@
 //
 //   POST /wallet-callback/sms/pair        একবারের কোড দিয়ে ফোনের নিজের কী নেওয়া (এটাতে সই নেই)
 //   POST /wallet-callback/sms/event       একটা অফিসিয়াল SMS
-//   POST /wallet-callback/sms/heartbeat   ফোনের অবস্থা
+//   POST /wallet-callback/sms/heartbeat   ফোনের অবস্থা; উত্তরে অ্যাপের সবশেষ ভার্সন
+//   POST /wallet-callback/sms/app         অ্যাপের নতুন APK নামানো (সই করা ফোন)
+//   POST /wallet-callback/sms/app-release নতুন APK দেওয়া (GitHub Actions; অ্যাপের signing key-র সই, appRelease.js)
 //
 // সই: HMAC-SHA256(কী, "METHOD\nপথ\ntimestamp\nnonce\nsha256(body)")। সময় ±৫ মিনিট, nonce একবার। যেকোনো সন্দেহে 401;
 // কারণ শুধু ভেতরের লগে। 200 = পৌঁছেছে, অ্যাপ আর পাঠাবে না।
@@ -16,6 +18,7 @@ const ledger = require('../services/smsDeposit/ledger');
 const match = require('../services/smsDeposit/match');
 const config = require('../services/smsDeposit/config');
 const alerts = require('../services/smsDeposit/alerts');
+const appRelease = require('../services/smsDeposit/appRelease');
 
 const router = express.Router();
 const deny = (res, status, code) => res.status(status).json({ success: false, error: code, serverTime: Date.now() });
@@ -23,6 +26,7 @@ const byIp = (req) => ipKeyGenerator(req.ip);
 const limited = (req, res) => deny(res, 429, 'RATE_LIMITED');
 const pairLimiter = createLimiter('sms-pair', { windowMs: 15 * 60 * 1000, max: 10, keyGenerator: byIp, handler: limited });
 const deviceLimiter = createLimiter('sms-device', { windowMs: 60 * 1000, max: 240, keyGenerator: byIp, handler: limited });
+const releaseLimiter = createLimiter('sms-release', { windowMs: 15 * 60 * 1000, max: 10, keyGenerator: byIp, handler: limited });
 const rawBody = express.raw({ type: '*/*', limit: '8kb' });
 
 router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
@@ -83,8 +87,34 @@ router.post('/event', deviceLimiter, rawBody, signed, async (req, res) => {
 router.post('/heartbeat', deviceLimiter, rawBody, signed, async (req, res) => {
   try {
     await ledger.heartbeat(req.smsDevice, req.smsBody);
-    return res.json({ success: true, senders: (await config.getConfig()).senders, serverTime: Date.now() });
+    return res.json({ success: true, senders: (await config.getConfig()).senders, app: await appRelease.latest(), serverTime: Date.now() });
   } catch (e) { return fail(res, 'heartbeat', e); }
+});
+
+router.post('/app', deviceLimiter, rawBody, signed, async (req, res) => {
+  try {
+    const out = await appRelease.file();
+    if (!out) return deny(res, 404, 'NO_RELEASE');
+    return res.type('application/vnd.android.package-archive').send(out.apk);
+  } catch (e) { return fail(res, 'app', e); }
+});
+
+// সই আগে, ফাইল পরে: চাবি ছাড়া কেউ বড় ফাইল পড়াতে পারে না
+const releaseSigned = (req, res, next) => {
+  req.appRelease = appRelease.verifyHeaders((h) => req.get(h));
+  return req.appRelease ? next() : deny(res, 401, 'UNAUTHORIZED');
+};
+router.post('/app-release', releaseLimiter, releaseSigned, express.raw({ type: '*/*', limit: appRelease.MAX_BYTES }), async (req, res) => {
+  try {
+    const { version } = req.appRelease;
+    const result = await appRelease.save(req.appRelease, req.body);
+    if (result === 'mismatch') return deny(res, 400, 'INVALID_FILE');
+    if (result === 'saved') {
+      await logEvent({ req, actorType: 'system', actorUsername: 'sms-deposit', action: 'SMS_APP_RELEASED', category: 'security', riskLevel: 'high', details: { version } });
+      await alerts.post(`app:${version}`, { security: { icon: '📲', title: 'SMS ব্রিজ অ্যাপের নতুন ভার্সন, ফোনগুলো নিজে আপডেট হবে', fields: [['ভার্সন', version]], ip: req.ip } });
+    }
+    return res.json({ success: true, result, serverTime: Date.now() });
+  } catch (e) { return fail(res, 'app-release', e); }
 });
 
 // ভুল JSON-এর আকার বা বেশি বড় body: Express-এর নিজের পাতা নয়
