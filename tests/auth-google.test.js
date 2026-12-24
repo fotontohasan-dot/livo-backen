@@ -133,6 +133,32 @@ describe('Google Sign-In', () => {
       expect(profileRes.status).toBe(200);
     });
 
+    test('রেফারেল লিংকে এসে Google দিয়ে নতুন অ্যাকাউন্ট খুললে রেফারেল বসে; পুরনো অ্যাকাউন্টে বসে না', async () => {
+      const { agent: hostAgent, token } = await getCsrfAgent('/register');
+      const hostName = uniqueUsername();
+      await hostAgent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
+        .send({ username: hostName, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
+      const host = (await pool.query('SELECT id, referral_code FROM users WHERE username = $1', [hostName])).rows[0];
+      const login = async (googleId, email, code) => {
+        mockConfigured(async () => ({ googleId, email, emailVerified: true, name: 'Ref', picture: null }));
+        const agent = ipAgent();
+        if (code) await agent.get(`/register?ref=${code}`);
+        const start = await agent.get('/auth/google');
+        const res = await agent.get(`/auth/google/callback?code=fakecode&state=${extractStateFromRedirect(start.headers.location)}`);
+        expect(res.headers.location).not.toMatch(/\/login/);
+        const row = (await pool.query('SELECT id, referred_by_id FROM users WHERE google_id = $1', [googleId])).rows[0];
+        const refs = await pool.query('SELECT referrer_id FROM referrals WHERE referred_id = $1', [row.id]);
+        return { by: row.referred_by_id, refs: refs.rows.map((r) => Number(r.referrer_id)), cookies: String(res.headers['set-cookie']) };
+      };
+      const t = Date.now();
+      const fresh = await login(`g_ref_${t}`, `gref_${t}@example.com`, host.referral_code);
+      expect([Number(fresh.by), fresh.refs]).toEqual([host.id, [host.id]]);
+      expect(fresh.cookies).toMatch(/ref_code=;/); // একবার কাজ হলে কোড আর থাকে না
+      expect((await login(`g_old_${t}`, `gold_${t}@example.com`)).by).toBeNull();
+      expect(await login(`g_old_${t}`, `gold_${t}@example.com`, host.referral_code)).toMatchObject({ by: null, refs: [] });
+      expect((await login(`g_bad_${t}`, `gbad_${t}@example.com`, 'NOSUCHCODE')).by).toBeNull();
+    });
+
     test('যাচাই করা ইমেইলের local অ্যাকাউন্টে একই ইমেইলে Google লগইন করলে — নতুন অ্যাকাউন্ট তৈরি না হয়ে বিদ্যমানটার সাথে google_id লিংক হয়', async () => {
       const { agent: regAgent, token } = await getCsrfAgent('/register');
       const username = uniqueUsername();
