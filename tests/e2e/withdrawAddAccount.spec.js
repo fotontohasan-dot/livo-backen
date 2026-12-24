@@ -51,7 +51,6 @@ test('অ্যাকাউন্ট যোগ করে উইথড্র প�
   // মোবাইলে পাশে স্ক্রল হয় না
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
   await page.fill('#withdrawForm input[name="amount"]', '500');
-  await page.fill('#secPassword', PASSWORD);
   await page.fill('#withdrawForm input[name="withdraw_pin"]', PIN);
   await page.locator('#withdrawSubmitBtn').click();
   const confirm = page.locator('.uc-ok');

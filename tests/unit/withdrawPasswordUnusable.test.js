@@ -106,16 +106,3 @@ describe('password_unusable = true', () => {
     expectRejected(await withdraw({ withdraw_pin: '000111' }), 'payment_pin_incorrect');
   });
 });
-
-describe('সাধারণ ইউজার (password_unusable = false) আগের মতোই', () => {
-  test('ফাঁকা পাসওয়ার্ড → প্রত্যাখ্যান', async () => {
-    userRow({ password: hash, withdraw_pin_hash: 'h', password_unusable: false });
-    expectRejected(await withdraw({ password: '', withdraw_pin: '135790' }), 'payment_password_incorrect');
-  });
-
-  test('পাসওয়ার্ড ও পিন সঠিক → পেরোয়', async () => {
-    userRow({ password: hash, withdraw_pin_hash: 'h', password_unusable: false });
-    await withdraw({ password: PASSWORD, withdraw_pin: '135790' });
-    passedVerification();
-  });
-});

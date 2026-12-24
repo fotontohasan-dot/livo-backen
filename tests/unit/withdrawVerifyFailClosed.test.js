@@ -1,4 +1,4 @@
-// POST /payment/withdraw — পাসওয়ার্ড/পিন যাচাই fail-closed। ডাটাবেস লাগে না।
+// POST /payment/withdraw — পিন যাচাই fail-closed। ডাটাবেস লাগে না।
 jest.mock('../../db', () => ({ pool: { query: jest.fn(), connect: jest.fn() } }));
 jest.mock('express-rate-limit', () => {
   const limiter = () => (req, res, next) => next();
@@ -26,7 +26,6 @@ jest.mock('../../services/turnover', () => ({
   canWithdraw: jest.fn(), createBonus: jest.fn(), createDepositTurnover: jest.fn()
 }));
 
-const bcrypt = require('bcryptjs');
 const { pool } = require('../../db');
 const { verifyPin } = require('../../services/withdrawPin');
 const { canWithdraw } = require('../../services/turnover');
@@ -37,8 +36,6 @@ const stack = router.stack
   .route.stack.map((l) => l.handle);
 
 const PASSWORD = 'SecurePass123';
-let hash;
-beforeAll(async () => { hash = await bcrypt.hash(PASSWORD, 4); });
 
 beforeEach(() => {
   jest.resetAllMocks();
@@ -82,16 +79,16 @@ function expectRejected(out, key) {
   expect(pool.query.mock.calls.some(([sql]) => /UPDATE users SET coins/.test(sql))).toBe(false);
 }
 
-describe('পাসওয়ার্ড', () => {
-  test.each([
-    ['ফাঁকা', { password: '' }],
-    ['অনুপস্থিত', {}],
-    ['ভুল', { password: 'wrong' }],
-    ['স্ট্রিং নয়', { password: ['SecurePass123'] }]
-  ])('%s → প্রত্যাখ্যান', async (_n, body) => {
-    userRow({ password: hash, withdraw_pin_hash: 'h' });
-    expectRejected(await withdraw({ withdraw_pin: '135790', ...body }), 'payment_password_incorrect');
-  });
+test('লগইন পাসওয়ার্ড লাগে না: না পাঠালে বা ভুল পাঠালেও শুধু PIN ধরে সিদ্ধান্ত', async () => {
+  userRow({ withdraw_pin_hash: 'h' });
+  for (const body of [{}, { password: 'wrong' }]) {
+    pool.connect.mockClear();
+    await withdraw({ withdraw_pin: '135790', ...body });
+    passedVerification();
+  }
+  verifyPin.mockResolvedValue({ success: false, attemptsLeft: 4 });
+  pool.connect.mockClear(); canWithdraw.mockClear();
+  expectRejected(await withdraw({ password: PASSWORD, withdraw_pin: '000111' }), 'payment_pin_incorrect');
 });
 
 describe('এরর হলে প্রত্যাখ্যান', () => {
@@ -106,14 +103,14 @@ describe('এরর হলে প্রত্যাখ্যান', () => {
   });
 
   test('verifyPin এরর', async () => {
-    userRow({ password: hash, withdraw_pin_hash: 'h' });
+    userRow({ withdraw_pin_hash: 'h' });
     verifyPin.mockRejectedValue(new Error('boom'));
     expectRejected(await withdraw({ password: PASSWORD, withdraw_pin: '135790' }), 'payment_generic_error');
   });
 });
 
 describe('পিন', () => {
-  beforeEach(() => userRow({ password: hash, withdraw_pin_hash: 'h' }));
+  beforeEach(() => userRow({ withdraw_pin_hash: 'h' }));
 
   test('পিন ছাড়া', async () => {
     expectRejected(await withdraw({ password: PASSWORD }), 'payment_pin_required');
@@ -131,19 +128,19 @@ describe('পিন', () => {
 });
 
 test('পাসওয়ার্ড সঠিক হলেও PIN সেট না থাকলে payment_pin_setup_required (PIN বাধ্যতামূলক)', async () => {
-  userRow({ password: hash, withdraw_pin_hash: null });
+  userRow({ withdraw_pin_hash: null });
   expectRejected(await withdraw({ password: PASSWORD }), 'payment_pin_setup_required');
 });
 
 test('পাসওয়ার্ড ও পিন কোনোটাই না থাকলে payment_pin_setup_required', async () => {
-  userRow({ password: null, withdraw_pin_hash: null });
+  userRow({ withdraw_pin_hash: null });
   expectRejected(await withdraw({}), 'payment_pin_setup_required');
 });
 
 describe('সঠিক তথ্যে যাচাই পেরোয়', () => {
 
   test('পাসওয়ার্ড ও পিন', async () => {
-    userRow({ password: hash, withdraw_pin_hash: 'h' });
+    userRow({ withdraw_pin_hash: 'h' });
     await withdraw({ password: PASSWORD, withdraw_pin: '135790' });
     expect(verifyPin).toHaveBeenCalledWith(7, '135790', '10.0.0.1');
     passedVerification();
