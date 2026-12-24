@@ -267,7 +267,8 @@ async function ingest(device, body) {
   if (out.result === 'unknown') {
     const shape = crypto.createHash('sha256').update(parser.maskText(ev.text)).digest('hex').slice(0, 16);
     await alerts.raise(`unknown:${provider}:${shape}`, `অচেনা ফরম্যাটের SMS (${provider.toUpperCase()})`,
-      [`গঠন: ${parser.maskText(ev.text).slice(0, 400)}`, 'পুরো লেখা অ্যাডমিন → SMS ডিপোজিট পাতায়। এই SMS দিয়ে অটো হবে না।']);
+      [`গঠন: ${parser.maskText(ev.text).slice(0, 400)}`, 'পুরো লেখা অ্যাডমিন → SMS ডিপোজিট পাতায়। এই SMS দিয়ে অটো হবে না।',
+        ...(parser.lacksBalance(ev.text) ? ['বিল দেওয়ার SMS-এ ব্যালেন্স থাকে না। অ্যাডমিন পাতায় এখনকার আসল ব্যালেন্স আবার বসান, নইলে পরের SMS-এ নাম্বারটা hold হবে।'] : [])]);
   } else if (out.result === 'stored' && !(await config.confirmedFormats()).has(p.formatKey)) {
     await alerts.raise(`format:${p.formatKey}:${parser.BY_KEY.get(p.formatKey).hash}`, `নতুন ফরম্যাটের আসল SMS এসেছে: ${p.formatKey}`,
       ['অ্যাডমিন → SMS ডিপোজিট পাতায় মূল লেখা ও পড়া তথ্য মিলিয়ে "ঠিক আছে" দিন। না দেওয়া পর্যন্ত অটো হবে না।']);

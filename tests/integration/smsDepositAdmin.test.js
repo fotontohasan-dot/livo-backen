@@ -29,6 +29,7 @@ beforeEach(async () => { await h.cleanupSms(); f = await h.newPhone({ mode: 'off
 afterAll(async () => { await h.cleanupSms(); await cleanupUsers(ids); });
 
 test('2FA ছাড়া বা ভুল কোডে কোনো সংবেদনশীল বদল হয় না', async () => {
+  await pool.query(`UPDATE sms_devices SET sims = '[{"id":"1","slot":0}]'`); // SIM চেনা থাকে, তাই নাম্বার জোড়া আটকায় শুধু 2FA
   const main = a; a = await login(true); // ভুল কোডে এই অ্যাডমিন সাময়িক আটকাতে পারে
   const before = JSON.stringify([await h.account(f), (await pool.query('SELECT * FROM sms_settings')).rows]);
   const calls = [['/pair-code', { device_name: 'x' }], [`/accounts/${f.accountId}/mode`, { mode: 'on' }], [`/accounts/${f.accountId}/balance`, { balance: '9' }],

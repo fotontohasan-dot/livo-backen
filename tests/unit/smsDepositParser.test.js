@@ -3,7 +3,7 @@ const p = require('../../services/smsDeposit/parser');
 const { longestPath, cleanEvent } = require('../../services/smsDeposit/ledger');
 
 /** ফরম্যাটের লেখা থেকেই নমুনা: সব ঐচ্ছিক অংশসহ বা ছাড়া */
-const V = { amount: '1,250.50', fee: '5.00', commission: '2.05', balance: '10,000.00', phone: '01700000001', trx: 'TST1234567', time: '24/12/2026 14:05', ref: 'abc', name: 'Test Shop' };
+const V = { amount: '1,250.50', fee: '5.00', commission: '2.05', balance: '10,000.00', phone: '01700000001', trx: 'TST1234567', time: '24/12/2026 14:05', ref: 'abc', name: 'Test Shop', biz: 'Test Ltd', code: 'AB-12', rate: '13.95' };
 const sample = (text, full) => text.replace(/\[([^\]]*)\]/g, full ? '$1' : '').replace(/\{(\w+)\}/g, (_, k) => V[k]);
 
 describe('প্রতিটা ফরম্যাট', () => {
@@ -49,6 +49,22 @@ describe('গঠন পুরোটা মিলতে হয়', () => {
   test('ঢাকা নাম্বার: SMS পড়া যায়, কিন্তু গ্রাহকের নাম্বার null', () => {
     expect(parse(ok.replace('01700000001', '017****0001'))).toMatchObject({ ok: true, customerNumber: null });
   });
+});
+
+test.each(require('../fixtures/smsRealShapes.json').map((r) => [r.key, r]))('আসল SMS-এর গঠন (নাম্বার ও TrxID বানানো): %s', (key, r) => {
+  expect(p.parseSms(r.provider, 'personal', r.text)).toMatchObject({ ok: true, formatKey: key, kind: r.kind, delta: r.delta, balance: r.balance, customerNumber: r.number });
+  expect(p.looksSecret(r.text)).toBe(false);
+});
+test('ব্যালেন্স ছাড়া বিলের SMS পড়া হয় না, আলাদা করে চেনা যায়', () => {
+  const bill = 'Bill successfully paid.\nBiller: TEST\nMMYYYY/Contact: 102026\nA/C: 90000000\nAmount: Tk 904.00\nFee: Tk 0.00\nTrxID: TST5BA9IEX at 10/11/2026 18:44';
+  expect(p.parseSms('bkash', 'personal', bill).ok).toBe(false);
+  expect(p.lacksBalance(bill)).toBe(true);
+  for (const t of p.TEMPLATES) expect(p.lacksBalance(sample(t.text, true))).toBe(false);
+});
+test('দুটো ফরম্যাট একসাথে মিললে কোনোটাই নয়', () => {
+  const t = p.BY_KEY.get('bkash.receive');
+  p.TEMPLATES.push({ ...t, key: 'bkash.twin' });
+  try { expect(p.parseSms('bkash', 'personal', sample(t.text, true)).ok).toBe(false); } finally { p.TEMPLATES.pop(); }
 });
 
 test('নাম্বারের মিল: Rocket-এর ১১ ও ১২ অঙ্ক', () => {

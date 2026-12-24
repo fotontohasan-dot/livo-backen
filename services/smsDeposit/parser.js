@@ -5,7 +5,8 @@
 // নির্দিষ্ট ঘরের মাঝে থাকতে পারে; তার আগের ও পরের ঘরগুলো শুরু ও শেষ থেকে বাঁধা, তাই ref-এ "Balance Tk …" লিখলেও
 // আসল ঘরের জায়গা নেয় না। দুটো ফরম্যাট একসাথে মিললে কোনোটাই ধরা হয় না।
 //
-// আসল নমুনা এখনো নেই: নিচের সব ফরম্যাট "অনিশ্চিত"। মালিক আসল SMS দেখে 2FA দিয়ে নিশ্চিত করলে তবেই অটোতে লাগে
+// bKash ও Nagad personal-এর কয়েকটা আসল SMS-এর সাথে মেলানো (tests/fixtures/smsRealShapes.json); agent, merchant, Rocket ও
+// Upay-এর আসল নমুনা এখনো নেই। তবু সব ফরম্যাট শুরুতে "অনিশ্চিত"। মালিক আসল SMS দেখে 2FA দিয়ে নিশ্চিত করলে তবেই অটোতে লাগে
 // (sms_formats)। কোনো ফরম্যাটের লেখা বা সূত্র বদলালে templateHash বদলায়, আর আগের নিশ্চিতকরণ নিজে বাতিল হয়।
 const crypto = require('crypto');
 
@@ -18,7 +19,8 @@ const TOKENS = {
   trx: '([A-Z0-9]{8,14})',
   time: '(\\d{1,2}[/-](?:\\d{1,2}|[A-Za-z]{3})[/-]\\d{2,4},? \\d{1,2}:\\d{2}(?::\\d{2})?(?: ?[AaPp][Mm])?)'
 };
-const FREE = { name: '.{1,60}?', ref: '.{1,120}?' };
+// biz: অক্ষর দিয়ে শুরু, তাই কখনো ফোন নাম্বার নয়
+const FREE = { name: '.{1,60}?', ref: '.{1,120}?', biz: '[A-Za-z].{0,59}?', code: '[A-Za-z0-9-]{1,40}', rate: '\\d{1,3}(?:\\.\\d{1,2})?' };
 
 // সূত্র: ব্যালেন্সের বদল = amount, fee ও commission-এর যোগ-বিয়োগ (চিহ্ন প্রতিটা ফরম্যাটে আলাদা)
 const IN = { amount: 1, fee: -1 };
@@ -28,6 +30,7 @@ const AGENT_OUT = { amount: -1, fee: -1, commission: 1 };
 
 // [] = থাকতেও পারে, না-ও পারে। Tk-এর পরে ফাঁকা থাকা বা না থাকা দুটোই চলে।
 const BK_END = 'Balance Tk {balance}. TrxID {trx} at {time}[.][ Download App: https://bKa.sh/8app]';
+const PRIYO = 'Priyo Cash Out at {rate}/thousand'; // তারিখের পরে, ফাঁকা ছাড়াও আসে
 const RK_END = 'Your A/C Balance: Tk{balance} TxnId:{trx} Date:{time}.[ Download https://bit.ly/nexuspay]';
 const T = (key, provider, types, kind, sign, text) => ({ key, provider, types, kind, sign, text });
 const TEMPLATES = [
@@ -35,26 +38,32 @@ const TEMPLATES = [
   T('bkash.receive', 'bkash', ['personal', 'agent'], 'in', IN, `You have received Tk {amount} from {phone}.[ Ref {ref}.][ Fee Tk {fee}.] ${BK_END}`),
   T('bkash.cash_in', 'bkash', ['personal'], 'in', IN, `Cash In Tk {amount} from {phone} successful.[ Fee Tk {fee}.] ${BK_END}`),
   T('bkash.add_money', 'bkash', ['personal', 'agent', 'merchant'], 'in', IN, `You have received deposit from iBanking of Tk {amount} from {name}.[ Fee Tk {fee}.] ${BK_END}`),
-  T('bkash.cash_out', 'bkash', ['personal', 'merchant'], 'out', OUT, `Cash Out Tk {amount} to {phone} successful.[ Fee Tk {fee}.] ${BK_END}`),
+  T('bkash.cash_out', 'bkash', ['personal', 'merchant'], 'out', OUT, `Cash Out Tk {amount} to {phone} successful.[ Fee Tk {fee}.] ${BK_END}[${PRIYO}][ ${PRIYO}]`),
   T('bkash.send_money', 'bkash', ['personal', 'agent'], 'out', OUT, `Send Money Tk {amount} to {phone} successful.[ Ref {ref}.][ Fee Tk {fee}.] ${BK_END}`),
   T('bkash.payment', 'bkash', ['personal', 'merchant'], 'out', OUT, `Payment Tk {amount} to {name} successful.[ Ref {ref}.][ Fee Tk {fee}.] ${BK_END}`),
   T('bkash.payment_of', 'bkash', ['personal', 'merchant'], 'out', OUT, `Payment of Tk {amount} to {name} is successful.[ Ref {ref}.][ Fee Tk {fee}.] ${BK_END}`),
+  // একই TrxID-তে পরে "is successful" আসে, ব্যালেন্স একই থাকে; দ্বিতীয়টা তাই "আগেই এসেছে" ধরা হয় (ledger.js)
+  T('bkash.payment_reserved', 'bkash', ['personal', 'merchant'], 'out', OUT, `Payment of Tk {amount} is being reserved for {name}.[ Fee Tk {fee}.] ${BK_END}`),
+  T('bkash.to_bank', 'bkash', ['personal', 'agent', 'merchant'], 'out', OUT, `bKash to Bank of Tk {amount} for {name} is successful.[ Fee Tk {fee}.] ${BK_END}`),
+  // প্রতিষ্ঠান থেকে আসা টাকা ও ক্যাশব্যাক: গ্রাহকের নাম্বার নেই, তাই অটো হয় না; শুধু ব্যালেন্সের হিসাবে লাগে
+  T('bkash.receive_business', 'bkash', ['personal', 'agent', 'merchant'], 'in', IN, `You have received Tk {amount} from {biz}.[ Fee Tk {fee}.] ${BK_END}[ Ecommerce COD Payment of {code}]`),
+  T('bkash.cashback', 'bkash', ['personal', 'agent', 'merchant'], 'in', IN, 'Congratulations! You have received Cashback Tk {amount}. Balance Tk {balance}. TrxID {trx} at {time}[.][ Explore bKash My Offers!][ Thank You]'),
   T('bkash.recharge', 'bkash', ['personal', 'agent'], 'out', OUT, `Mobile Recharge Tk {amount} to {phone} successful.[ Fee Tk {fee}.] ${BK_END}`),
   T('bkash.agent_cash_out', 'bkash', ['agent'], 'in', AGENT_IN, `Cash Out Tk {amount} from {phone} successful.[ Fee Tk {fee}.][ Comm Tk {commission}.] ${BK_END}`),
   T('bkash.agent_cash_in', 'bkash', ['agent'], 'out', AGENT_OUT, `Cash In Tk {amount} to {phone} successful.[ Fee Tk {fee}.][ Comm Tk {commission}.] ${BK_END}`),
   T('bkash.merchant_payment', 'bkash', ['merchant'], 'in', IN, `You have received payment Tk {amount} from {phone}.[ Ref {ref}.][ Fee Tk {fee}.] ${BK_END}`),
   T('bkash.merchant_refund', 'bkash', ['merchant'], 'out', OUT, `Refund Tk {amount} to {phone} successful.[ Fee Tk {fee}.] ${BK_END}`),
   // ---- Nagad (কয়েক লাইনের; লাইন ভাঙা এক ফাঁকা ধরা হয়) ----
-  T('nagad.receive', 'nagad', ['personal', 'agent'], 'in', IN, 'Money Received. Amount: Tk {amount} Sender: {phone}[ Ref: {ref}] TxnID: {trx}[ Fee: Tk {fee}] Balance: Tk {balance} {time}'),
-  T('nagad.cash_in', 'nagad', ['personal'], 'in', IN, 'Cash In Received. Amount: Tk {amount} Uddokta: {phone} TxnID: {trx}[ Fee: Tk {fee}] Balance: Tk {balance} {time}'),
-  T('nagad.send_money', 'nagad', ['personal', 'agent'], 'out', OUT, 'Send Money Successful. Amount: Tk {amount} Receiver: {phone}[ Ref: {ref}][ Fee: Tk {fee}] TxnID: {trx}[ Fee: Tk {fee}] Balance: Tk {balance} {time}'),
-  T('nagad.cash_out', 'nagad', ['personal', 'merchant'], 'out', OUT, 'Cash Out Successful. Amount: Tk {amount} Uddokta: {phone}[ Fee: Tk {fee}] TxnID: {trx}[ Fee: Tk {fee}] Balance: Tk {balance} {time}'),
-  T('nagad.payment', 'nagad', ['personal'], 'out', OUT, 'Payment Successful. Amount: Tk {amount} Merchant: {name}[ Ref: {ref}] TxnID: {trx}[ Fee: Tk {fee}] Balance: Tk {balance} {time}'),
-  T('nagad.recharge', 'nagad', ['personal', 'agent'], 'out', OUT, 'Mobile Recharge Successful. Amount: Tk {amount} Mobile: {phone} TxnID: {trx} Balance: Tk {balance} {time}'),
-  T('nagad.agent_cash_out', 'nagad', ['agent'], 'in', AGENT_IN, 'Cash Out Received. Amount: Tk {amount} Customer: {phone} TxnID: {trx}[ Comm: Tk {commission}] Balance: Tk {balance} {time}'),
-  T('nagad.agent_cash_in', 'nagad', ['agent'], 'out', AGENT_OUT, 'Cash In Successful. Amount: Tk {amount} Customer: {phone} TxnID: {trx}[ Comm: Tk {commission}] Balance: Tk {balance} {time}'),
-  T('nagad.merchant_payment', 'nagad', ['merchant'], 'in', IN, 'Payment Received. Amount: Tk {amount} Customer: {phone}[ Ref: {ref}] TxnID: {trx}[ Fee: Tk {fee}] Balance: Tk {balance} {time}'),
-  T('nagad.merchant_refund', 'nagad', ['merchant'], 'out', OUT, 'Refund Successful. Amount: Tk {amount} Customer: {phone} TxnID: {trx}[ Fee: Tk {fee}] Balance: Tk {balance} {time}'),
+  T('nagad.receive', 'nagad', ['personal', 'agent'], 'in', IN, 'Money Received. Amount: Tk {amount} Sender: {phone}[ Ref: {ref}] TxnID: {trx}[ Fee: Tk {fee}] Balance: [Tk ]{balance} {time}'),
+  T('nagad.cash_in', 'nagad', ['personal'], 'in', IN, 'Cash In Received. Amount: Tk {amount} Uddokta: {phone} TxnID: {trx}[ Fee: Tk {fee}] Balance: [Tk ]{balance} {time}'),
+  T('nagad.send_money', 'nagad', ['personal', 'agent'], 'out', OUT, 'Send Money Successful. Amount: Tk {amount} Receiver: {phone}[ Ref: {ref}][ Fee: Tk {fee}] TxnID: {trx}[ Fee: Tk {fee}] Balance: [Tk ]{balance} {time}'),
+  T('nagad.cash_out', 'nagad', ['personal', 'merchant'], 'out', OUT, 'Cash Out Successful. Amount: Tk {amount} Uddokta: {phone}[ Fee: Tk {fee}] TxnID: {trx}[ Fee: Tk {fee}] Balance: [Tk ]{balance} {time}'),
+  T('nagad.payment', 'nagad', ['personal'], 'out', OUT, 'Payment Successful. Amount: Tk {amount} Merchant: {name}[ Ref: {ref}] TxnID: {trx}[ Fee: Tk {fee}] Balance: [Tk ]{balance} {time}'),
+  T('nagad.recharge', 'nagad', ['personal', 'agent'], 'out', OUT, 'Mobile Recharge Successful. Amount: Tk {amount} Mobile: {phone} TxnID: {trx} Balance: [Tk ]{balance} {time}'),
+  T('nagad.agent_cash_out', 'nagad', ['agent'], 'in', AGENT_IN, 'Cash Out Received. Amount: Tk {amount} Customer: {phone} TxnID: {trx}[ Comm: Tk {commission}] Balance: [Tk ]{balance} {time}'),
+  T('nagad.agent_cash_in', 'nagad', ['agent'], 'out', AGENT_OUT, 'Cash In Successful. Amount: Tk {amount} Customer: {phone} TxnID: {trx}[ Comm: Tk {commission}] Balance: [Tk ]{balance} {time}'),
+  T('nagad.merchant_payment', 'nagad', ['merchant'], 'in', IN, 'Payment Received. Amount: Tk {amount} Customer: {phone}[ Ref: {ref}] TxnID: {trx}[ Fee: Tk {fee}] Balance: [Tk ]{balance} {time}'),
+  T('nagad.merchant_refund', 'nagad', ['merchant'], 'out', OUT, 'Refund Successful. Amount: Tk {amount} Customer: {phone} TxnID: {trx}[ Fee: Tk {fee}] Balance: [Tk ]{balance} {time}'),
   // ---- Rocket (গ্রাহকের নাম্বার ১২ অঙ্ক: ১১ অঙ্ক + চেক অঙ্ক) ----
   T('rocket.receive', 'rocket', ['personal', 'agent'], 'in', IN, `Tk{amount} received from A/C:{phone}[ Ref:{ref}] Fee:Tk{fee}, ${RK_END}`),
   T('rocket.cash_in', 'rocket', ['personal'], 'in', IN, `Tk{amount} Cash-In from A/C:{phone} Fee:Tk{fee}, ${RK_END}`),
@@ -106,7 +115,7 @@ const normalizeText = (s) => String(s == null ? '' : s).normalize('NFC')
 const SECRET_VALUE = /\b(otp|pin|password|(?:verification|security|activation|login) code|code)\b\s*(?:is|:|-|=)?\s*\d{4,8}\b|\b\d{4,8}\b\s+is\s+(?:your|the)\b|\b(?:otp|pin|password|code)\b.{0,80}?\bis\s*:?\s*\d{4,8}\b/i;
 const SECRET_WORD = /\b(otp|one[- ]time|verification code|security code|activation code)\b|ওটিপি|যাচাই কোড/i;
 const REF_START = /\bTk\.? ?\d[^\n]*?[ .]Ref(?: |: ?|-)/;
-const REF_TAIL = /^.{1,120}(?=(?:[.,]? (?:Fee:? ?Tk\.? ?[\d,.]+|(?:Your A\/C )?Balance:? ?Tk\.? ?[\d,.]+|T(?:rx|xn)I[Dd]:? ?[A-Z0-9]{8,14})){2,4}(?: at| Date:)? ?\d{1,2}[/-])/;
+const REF_TAIL = /^.{1,120}(?=(?:[.,]? (?:Fee:? ?Tk\.? ?[\d,.]+|(?:Your A\/C )?Balance:? ?(?:Tk\.? ?)?[\d,.]+|T(?:rx|xn)I[Dd]:? ?[A-Z0-9]{8,14})){2,4}(?: at| Date:)? ?\d{1,2}[/-])/;
 function dropRef(s) {
   const m = s.length <= 700 ? REF_START.exec(s) : null;
   if (!m) return s;
@@ -179,7 +188,10 @@ function parseSms(provider, accountType, body) {
   return { ok: true, formatKey: t.key, kind: t.kind, trxKey: f.trx.toUpperCase(), customerNumber: normalizePhone(f.phone), ...money, delta, smsTime };
 }
 
+/** যেসব লেনদেনের SMS-এ ব্যালেন্স লেখা থাকে না: পড়া যায় না, আর পরের SMS-এ ব্যালেন্স মেলে না */
+const lacksBalance = (text) => /^Bill successfully paid\. Biller:/.test(normalizeText(text));
+
 /** অচেনা SMS-এর গঠন: অঙ্ক ও আইডি ঢাকা, তাই কোনো নাম্বার বা টাকা থাকে না */
 const maskText = (body) => normalizeText(body).replace(/\b(?=\w*\d)[A-Za-z0-9]{6,}\b/g, '#').replace(/\d/g, '#');
 
-module.exports = { PROVIDERS, TEMPLATES, BY_KEY, normalizeText, looksSecret, toPaisa, fromPaisa, parseTime, normalizePhone, sameNumber, parseSms, maskText };
+module.exports = { PROVIDERS, TEMPLATES, BY_KEY, normalizeText, looksSecret, toPaisa, fromPaisa, parseTime, normalizePhone, sameNumber, parseSms, lacksBalance, maskText };

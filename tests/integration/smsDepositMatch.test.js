@@ -272,6 +272,18 @@ describe('শিকল ও জাল SMS', () => {
     await h.sms(f, { amount: 500, trx }, { sim: null }); await h.sms(f, { amount: 900, trx }, { source: 'catchup' });
     expect(await h.account(f)).toMatchObject({ hold: true, hold_reason: 'conflict' }); expect((await h.record(trx)).status).toBe('conflict');
   });
+  test('পেমেন্ট "reserved" ও "successful" একই TrxID ও ব্যালেন্সে: একবারই গোনা, দ্বন্দ্ব বা hold নয়; পরের টাকা অটো', async () => {
+    const f = await h.newPhone();
+    const [trx, at] = [h.rnd(), h.dhaka(Date.now())];
+    f.balance -= 200;
+    const end = `Balance Tk ${f.balance.toFixed(2)}. TrxID ${trx} at ${at}`;
+    for (const s of [`Payment of Tk 200.00 is being reserved for TEST PLC. ${end}`, `Payment of Tk 200.00 to TEST PLC is successful. ${end}`]) await h.call(f, 'event', h.event(f, s));
+    await late(); await job(() => jobs.tick());
+    expect(await h.account(f)).toMatchObject({ hold: false });
+    const d = await h.newDeposit();
+    await h.sms(f, { amount: 500, trx: d.trx, from: d.from });
+    expect(await money(d)).toEqual([500, 'approved']);
+  });
   test('টাকা যাওয়ার SMS শিকলে লাগে, ডিপোজিটে নয়', async () => {
     const f = await h.newPhone(); const d = await h.newDeposit();
     f.balance = 900.5;

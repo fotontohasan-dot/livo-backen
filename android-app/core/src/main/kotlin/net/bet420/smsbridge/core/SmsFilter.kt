@@ -12,7 +12,7 @@ object SmsFilter {
     private val SECRET_WORD = Regex("""\b(otp|one[- ]time|verification code|security code|activation code)\b|ওটিপি|যাচাই কোড""", RegexOption.IGNORE_CASE)
     // গ্রাহকের লেখা Ref অংশ দেখা হয় না, যদি তার আগে টাকা আর পরে লেনদেনের বাকি ঘরগুলো (Balance, TrxID, সময়) ঠিকঠাক থাকে
     private val REF_START = Regex("""\bTk\.? ?\d[^\n]*?[ .]Ref(?: |: ?|-)""")
-    private val REF_TAIL = Regex("""^.{1,120}(?=(?:[.,]? (?:Fee:? ?Tk\.? ?[\d,.]+|(?:Your A/C )?Balance:? ?Tk\.? ?[\d,.]+|T(?:rx|xn)I[Dd]:? ?[A-Z0-9]{8,14})){2,4}(?: at| Date:)? ?\d{1,2}[/-])""")
+    private val REF_TAIL = Regex("""^.{1,120}(?=(?:[.,]? (?:Fee:? ?Tk\.? ?[\d,.]+|(?:Your A/C )?Balance:? ?(?:Tk\.? ?)?[\d,.]+|T(?:rx|xn)I[Dd]:? ?[A-Z0-9]{8,14})){2,4}(?: at| Date:)? ?\d{1,2}[/-])""")
     private val TRX = Regex("""\b(TrxID|TxnID|Transaction ID)\b:?\s*[A-Z0-9]{8,14}\b""", RegexOption.IGNORE_CASE)
     private val MONEY = Regex("""\bTk\.?\s?\d""", RegexOption.IGNORE_CASE)
     private val PHONE_LIKE = Regex("""^\+?\d{9,}$""")
