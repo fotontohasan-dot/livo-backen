@@ -65,7 +65,7 @@ beforeAll(async () => {
 afterAll(async () => {
   if (app) await app.end();
   if (owner) { await owner.query(`DROP OWNED BY ${ROLE}`).catch(() => {}); await owner.end(); }
-  await pool.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`);
+  await require('../helpers/dropDatabase')(pool, DB);
   await pool.query(`DROP ROLE IF EXISTS ${ROLE}`);
   await pool.query(`DROP ROLE IF EXISTS ${ROLE}_logs`);
 });

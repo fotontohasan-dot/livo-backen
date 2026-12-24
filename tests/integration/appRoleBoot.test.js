@@ -64,7 +64,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await root.end();
-  await pool.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`);
+  await require('../helpers/dropDatabase')(pool, DB);
   for (const r of [`${ROLE}_logs`, ROLE, OWNER]) await pool.query(`DROP ROLE IF EXISTS ${r}`);
 });
 const roleExists = async (name) => (await pool.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [name])).rowCount === 1;
