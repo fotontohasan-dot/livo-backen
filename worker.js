@@ -59,6 +59,7 @@ async function gracefulShutdown(signal) {
   try { require('./services/matchUpdater').stopMatchSync(); } catch (e) {}
   try { require('./services/scheduler').stop(); } catch (e) {}
   // ২. চলমান Postgres-queue batch গুছিয়ে শেষ করা — ক্লেইম করা জব মাঝপথে ফেলা হয় না
+  try { await require('./services/scheduler').drain(); } catch (e) {}
   try { await require('./services/queue').stopWorkerAndDrain(); } catch (e) {}
   try { await require('./queues').shutdownQueueSystem(); } catch (e) {}
 

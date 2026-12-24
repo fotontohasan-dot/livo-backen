@@ -4,7 +4,7 @@
 // নরম সীমা দুটো identifier-এর হ্যাশে গোনা — অ্যাকাউন্ট আছে কি না তার ওপর নির্ভর করে না (enumeration নেই)। সীমার
 // সংখ্যা সোর্সে আক্ষরিক থাকে, যাতে tests/security/rateLimitAuditMatrix.test.js পাহারা দিতে পারে।
 
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const RateLimitStore = require('../services/rateLimitStore');
 const { loginAccountKey, loginRequestWasSuccessful } = require('./rateLimitPolicy');
 

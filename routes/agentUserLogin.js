@@ -8,7 +8,7 @@
 // ---------------------------------------------------------------------------
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const RateLimitStore = require('../services/rateLimitStore');
 const agents = require('../services/agents');
 

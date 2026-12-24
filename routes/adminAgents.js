@@ -11,7 +11,7 @@
 
 const express = require('express');
 const { requireRecentAdmin2FA } = require('../middleware/requireRecentAdmin2FA');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const { isAdmin } = require('../middleware/auth');
 const rbac = require('../services/rbac');
 const { requireIntParam, requireAmount } = require('../middleware/validate');

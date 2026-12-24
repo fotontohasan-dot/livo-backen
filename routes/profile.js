@@ -1,6 +1,6 @@
 const express = require('express');
-const rateLimit = require('express-rate-limit');
-const { ipKeyGenerator } = rateLimit;
+const { rateLimit } = require('express-rate-limit');
+const { ipKeyGenerator } = require('express-rate-limit');
 const { PROFILE_COLS } = require('../utils/listColumns');
 const router = express.Router();
 const { parseNumber } = require('../utils/numberRules');

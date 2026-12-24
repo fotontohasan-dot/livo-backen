@@ -1,7 +1,6 @@
 // middleware/gameArrival.js
 // "ইউজার গেম থেকে সাইটে ফিরেছে" অনুরোধের সীমা ও উত্তর (routes/liveCasinoRoutes.js, routes/dbGaming.js)।
-const rateLimit = require('express-rate-limit');
-const { ipKeyGenerator } = require('express-rate-limit');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const gameReturn = require('../services/gameBalanceReturn');
 
 const ANSWER_MS = 2000;

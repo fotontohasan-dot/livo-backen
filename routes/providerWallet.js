@@ -23,8 +23,8 @@
 // ---------------------------------------------------------------------------
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
-const { ipKeyGenerator } = rateLimit;
+const { rateLimit } = require('express-rate-limit');
+const { ipKeyGenerator } = require('express-rate-limit');
 const router = express.Router();
 
 const { pool } = require('../db');
