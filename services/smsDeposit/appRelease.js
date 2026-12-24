@@ -32,7 +32,7 @@ async function save({ version, sha256 }, apk) {
   const r = await pool.query(
     `INSERT INTO sms_app_release (id, version, sha256, size, apk) VALUES (1, $1, $2, $3, $4)
      ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version, sha256 = EXCLUDED.sha256, size = EXCLUDED.size, apk = EXCLUDED.apk, created_at = NOW()
-      WHERE sms_app_release.version < EXCLUDED.version`, [version, sha256, apk.length, apk]);
+      WHERE sms_app_release.version < EXCLUDED.version`, [version, sha256, Buffer.byteLength(apk), apk]);
   return r.rowCount === 1 ? 'saved' : 'old';
 }
 
