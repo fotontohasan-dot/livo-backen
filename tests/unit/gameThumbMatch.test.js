@@ -73,3 +73,16 @@ test('copy numbers are ignored ("三公 2.png"); generic baccarat names do not f
   expect(matchGame('Fortune Gems 2.png', g2).game.id).toBe(50);
   expect(matchGame('Fortune Gems 1.png', g2).game.id).toBe(51);
 });
+
+test('DB Live-এর প্রতিটা গেমের নিজের ছবি আছে, manifest ও ফোল্ডারের ফাইল এক', () => {
+  const fs = require('fs'); const path = require('path');
+  const dir = path.join(__dirname, '../../public/images/games');
+  const files = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'))['db-live'];
+  expect(fs.readdirSync(path.join(dir, 'db-live')).sort()).toEqual(Object.keys(files).sort());
+  const saved = process.env.DB_LIVE_GAMES; delete process.env.DB_LIVE_GAMES;
+  const games = require('../../services/casinoProviders/dbLive')._catalog().filter((g) => g.providerGameId !== 'lobby')
+    .map((g, id) => ({ id, name: g.name, slug: '', provider: 'db-live', provider_game_id: g.providerGameId }));
+  if (saved !== undefined) process.env.DB_LIVE_GAMES = saved;
+  const hit = new Set(Object.values(files).map((name) => require('../../services/gameThumbMatch').matchGame(name, games).game).filter(Boolean).map((g) => g.name));
+  expect(games.filter((g) => !hit.has(g.name))).toEqual([]);
+});
