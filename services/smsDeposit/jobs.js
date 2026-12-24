@@ -25,6 +25,7 @@ async function tick() {
   const retried = await match.retryMissed();
   const expired = (await pool.query("UPDATE sms_records SET status = 'expired' WHERE status = 'unused' AND phone_time < NOW() - INTERVAL '60 minutes'")).rowCount;
   const silent = await checkSilent();
+  await alerts.flushDue();
   await pool.query('DELETE FROM sms_nonces WHERE expires_at < NOW()');
   await pool.query("DELETE FROM sms_pair_codes WHERE expires_at < NOW() - INTERVAL '1 day'");
   const purged = (await pool.query('UPDATE sms_records SET raw_text = NULL WHERE raw_text IS NOT NULL AND received_at < NOW() - make_interval(days => $1)', [RAW_DAYS])).rowCount;

@@ -3,7 +3,11 @@
 //
 // শিকল: পরের SMS সেটাই, যার (নতুন ব্যালেন্স − এই লেনদেনের বদল) = এখনকার ব্যালেন্স। যেটা মেলে না সেটা 'waiting' থাকে;
 // না-মেলা SMS দিয়ে শিকল কখনো এগোয় না বা নতুন করে শুরু হয় না। তাই জাল SMS-এর পরে তার সাথে মেলানো আরেকটা
-// জাল SMS-ও আটকায়। ২ মিনিটেও ফাঁক না ভরলে hold (অটো বন্ধ); ফাঁক ভরলে নিজে ওঠে, নইলে মালিক ব্যালেন্স বসালে ওঠে।
+// জাল SMS-ও আটকায়। ২ মিনিটেও ফাঁক না ভরলে hold (অটো বন্ধ); হারানো পুরনো SMS এসে ফাঁক ভরলে নিজে ওঠে, নইলে মালিক
+// ব্যালেন্স বসালে ওঠে।
+//
+// সময়ের নিয়ম: শিকলের কোনো SMS তার আগেরগুলোর চেয়ে ২ মিনিটের বেশি পুরনো হতে পারে না (ORDER_MS)। hold-এ থাকলে আরও কড়া:
+// এইমাত্র আসা SMS শুধু তার চেয়ে নতুন অপেক্ষমাণ SMS-কে জোড়া লাগাতে পারে।
 //
 // লকের ক্রম: sms_accounts → sms_records। এখানে payment_requests বা users লক হয় না; মিলানো COMMIT-এর পরে (match.js)।
 const crypto = require('crypto');
@@ -15,6 +19,7 @@ const parser = require('./parser');
 const alerts = require('./alerts');
 
 const GAP_SECONDS = 120;
+const ORDER_MS = 2 * 60 * 1000;
 const MAX_FUTURE_MS = 5 * 60 * 1000;
 const { toPaisa, fromPaisa } = parser;
 
@@ -36,30 +41,37 @@ async function inTx(fn) {
 const lockAccount = async (client, id) => (await client.query('SELECT * FROM sms_accounts WHERE id = $1 FOR UPDATE', [id])).rows[0];
 const label = (a) => `${String(a.provider).toUpperCase()} …${String(a.account_number).slice(-3)} (${a.account_type})`;
 
-/** এখনকার ব্যালেন্স থেকে শুরু করে waiting SMS-গুলোর সবচেয়ে লম্বা সাজানো ক্রম */
-function longestPath(balance, waiting) {
-  const items = waiting.map((r) => ({ id: r.id, from: toPaisa(r.balance) - toPaisa(r.delta), to: toPaisa(r.balance), kind: r.kind }));
+const ms = (t) => (t ? new Date(t).getTime() : null);
+/**
+ * এখনকার ব্যালেন্স থেকে শুরু করে waiting SMS-গুলোর সবচেয়ে লম্বা সাজানো ক্রম।
+ * lastAt: আগে জোড়া লাগা সবচেয়ে নতুন SMS-এর সময়; held: hold-এ আছে; freshId: এইমাত্র আসা SMS।
+ */
+function longestPath(balance, waiting, { lastAt = null, held = false, freshId = null } = {}) {
+  const items = waiting.map((r) => ({ id: r.id, from: toPaisa(r.balance) - toPaisa(r.delta), to: toPaisa(r.balance), at: ms(r.phone_time) }));
+  const freshAt = held ? (items.find((x) => x.id === freshId) || { at: null }).at : null;
+  const inOrder = (it, newest) => it.at === null || ((newest === null || it.at >= newest - ORDER_MS)
+    && (freshAt === null || !used.has(freshId) || it.at >= freshAt));
   let best = []; let steps = 0;
   const used = new Set(); const path = [];
-  (function walk(bal) {
+  (function walk(bal, newest) {
     if (path.length > best.length) best = path.slice();
     if (best.length === items.length || ++steps > 5000) return;
     for (const it of items) {
-      if (used.has(it.id) || it.from !== bal) continue;
+      if (used.has(it.id) || it.from !== bal || !inOrder(it, newest)) continue;
       used.add(it.id); path.push(it);
-      walk(it.to);
+      walk(it.to, Math.max(newest === null ? it.at : newest, it.at));
       used.delete(it.id); path.pop();
     }
-  }(balance));
+  }(balance, ms(lastAt)));
   return best;
 }
 
 /** শিকল যতদূর এগোয় এগিয়ে দেয়; নতুন জোড়া লাগা SMS-এর id ফেরত। account আগেই লক করা। */
-async function advance(client, account) {
+async function advance(client, account, freshId) {
   if (account.balance === null) return [];
   const waiting = (await client.query(
-    "SELECT id, kind, balance, delta FROM sms_records WHERE account_id = $1 AND chain_state = 'waiting' ORDER BY phone_time, id LIMIT 60", [account.id])).rows;
-  const path = longestPath(toPaisa(account.balance), waiting);
+    "SELECT id, balance, delta, phone_time FROM sms_records WHERE account_id = $1 AND chain_state = 'waiting' ORDER BY phone_time, id LIMIT 60", [account.id])).rows;
+  const path = longestPath(toPaisa(account.balance), waiting, { lastAt: account.last_linked_at, held: account.hold, freshId });
   if (!path.length) return [];
   const ids = path.map((x) => x.id);
   await client.query(
@@ -67,7 +79,9 @@ async function advance(client, account) {
     [ids, account.links === 0 ? ids[0] : null]);
   account.balance = fromPaisa(path[path.length - 1].to);
   account.links += ids.length;
-  await client.query('UPDATE sms_accounts SET balance = $2, links = $3, updated_at = NOW() WHERE id = $1', [account.id, account.balance, account.links]);
+  account.last_linked_at = new Date(Math.max(ms(account.last_linked_at) || 0, ...path.map((x) => x.at)));
+  await client.query('UPDATE sms_accounts SET balance = $2, links = $3, last_linked_at = $4, updated_at = NOW() WHERE id = $1',
+    [account.id, account.balance, account.links, account.last_linked_at]);
   return ids;
 }
 
@@ -152,6 +166,20 @@ function cleanEvent(b, now = Date.now()) {
 const sameMoney = (a, b) => (a === null || a === undefined ? null : toPaisa(a)) === (b === null || b === undefined ? null : toPaisa(b));
 const cents = (p) => (p === null || p === undefined ? null : fromPaisa(p));
 
+const chainState = (account, at) => (account.balance === null || new Date(at) <= new Date(account.baseline_at) ? 'orphan' : 'waiting');
+async function joinChain(client, account, recordId, at) {
+  await client.query('UPDATE sms_accounts SET last_sms_at = GREATEST(COALESCE(last_sms_at, $2), $2) WHERE id = $1', [account.id, at]);
+  return advance(client, account, recordId);
+}
+/** SIM ছাড়া জমা থাকা SMS-কে তার নাম্বার দেওয়া। শুধু ব্যালেন্সের হিসাবে লাগে: source catchup, তাই অটো-অ্যাপ্রুভ হয় না। */
+async function adopt(client, account, old, p) {
+  await client.query(
+    `UPDATE sms_records SET account_id = $2, format_key = $3, delta = $4, chain_state = $5, source = 'catchup', received_at = NOW() WHERE id = $1`,
+    [old.id, account.id, p.formatKey, cents(p.delta), chainState(account, old.phone_time)]);
+  const linked = await joinChain(client, account, old.id, old.phone_time);
+  return { result: 'stored', linked, recordId: old.id, account, hold: await refreshHold(client, account), other: null };
+}
+
 /**
  * একটা SMS জমা। ফেরত: { result: 'invalid'|'ignored'|'duplicate'|'conflict'|'unknown'|'stored', linked: [id], recordId }।
  * একই event আবার এলে কিছুই হয় না।
@@ -191,9 +219,12 @@ async function ingest(device, body) {
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`sms_trx:${provider}:${p.trxKey}`]);
       const old = (await client.query('SELECT * FROM sms_records WHERE provider = $1 AND trx_key = $2 FOR UPDATE', [provider, p.trxKey])).rows[0];
       if (old) {
-        const same = old.account_id === (account ? account.id : null) && old.kind === p.kind && old.customer_number === p.customerNumber
+        const same = old.kind === p.kind && old.customer_number === p.customerNumber
           && ['amount', 'balance', 'fee', 'commission'].every((k) => sameMoney(old[k], cents(p[k])));
-        if (same) return { result: 'duplicate', linked: [], recordId: old.id };
+        const place = account && account.id;
+        // আগে SIM চেনা যায়নি, এখন গেছে: আগের সারিটাই এই নাম্বারের শিকলে বসে
+        if (same && place && old.account_id === null && old.status !== 'conflict') return adopt(client, account, old, p);
+        if (same && (!place || old.account_id === null || old.account_id === place)) return { result: 'duplicate', linked: [], recordId: old.id };
         const own = account && old.account_id && old.account_id !== account.id && old.kind !== p.kind && sameMoney(old.amount, cents(p.amount));
         trxKey = null;
         if (own) {
@@ -208,8 +239,7 @@ async function ingest(device, body) {
       }
     }
     // ব্যালেন্স বসানোর আগে আসা SMS শিকলের বাইরে; conflict ও অচেনা কখনো শিকলে ঢোকে না
-    const chain = !account || !p.ok || status === 'conflict' ? 'excluded'
-      : account.balance === null || ev.at <= new Date(account.baseline_at) ? 'orphan' : 'waiting';
+    const chain = !account || !p.ok || status === 'conflict' ? 'excluded' : chainState(account, ev.at);
     const ins = await client.query(
       `INSERT INTO sms_records (device_id, account_id, event_id, provider, sender, format_key, kind, trx_key, customer_number, amount, fee, commission,
          balance, delta, sms_time, phone_time, raw_text, source, chain_state, status)
@@ -220,8 +250,7 @@ async function ingest(device, body) {
     const recordId = ins.rows[0].id;
     let linked = []; let hold = null;
     if (account) {
-      await client.query('UPDATE sms_accounts SET last_sms_at = GREATEST(COALESCE(last_sms_at, $2), $2) WHERE id = $1', [account.id, ev.at]);
-      linked = await advance(client, account);
+      linked = await joinChain(client, account, recordId, ev.at);
       hold = status === 'conflict' ? await setHold(client, account, 'conflict') : await refreshHold(client, account);
     }
     return { result: status === 'conflict' || status === 'unknown' ? status : 'stored', linked, recordId, account, hold, other };
@@ -229,7 +258,7 @@ async function ingest(device, body) {
 
   if (out.account) await announceHold(out.account, out.hold);
   if (out.result === 'conflict') {
-    await alerts.raise(`conflict:${out.recordId}`, `একই TrxID, আলাদা তথ্য (${provider.toUpperCase()})`, [`TrxID: ${p.trxKey}`, `ফোন: ${device.name}`, 'অটো বন্ধ। হাতে মিলিয়ে দেখুন।']);
+    await alerts.raise(`conflict:${provider}:${p.trxKey}`, `একই TrxID, আলাদা তথ্য (${provider.toUpperCase()})`, [`TrxID: ${p.trxKey}`, `ফোন: ${device.name}`, 'অটো বন্ধ। হাতে মিলিয়ে দেখুন।']);
     if (out.other && (!out.account || out.other !== out.account.id)) {
       const a = await inTx(async (client) => { const x = await lockAccount(client, out.other); await setHold(client, x, 'conflict'); return x; });
       await announceHold(a, 'held');
@@ -255,7 +284,7 @@ async function setBalance(accountId, raw) {
     if (!a || a.removed_at) throw new PublicError('নাম্বারটা পাওয়া যায়নি।');
     await client.query("UPDATE sms_records SET chain_state = 'orphan' WHERE account_id = $1 AND chain_state = 'waiting'", [a.id]);
     await client.query(
-      `UPDATE sms_accounts SET balance = $2, baseline_at = NOW(), links = 0, hold = false, hold_reason = NULL, hold_at = NULL, updated_at = NOW() WHERE id = $1`, [a.id, fromPaisa(p)]);
+      `UPDATE sms_accounts SET balance = $2, baseline_at = NOW(), links = 0, last_linked_at = NULL, hold = false, hold_reason = NULL, hold_at = NULL, updated_at = NOW() WHERE id = $1`, [a.id, fromPaisa(p)]);
     return { account: a, before: a.balance, after: fromPaisa(p) };
   });
   await alerts.clear(`hold:${accountId}`);

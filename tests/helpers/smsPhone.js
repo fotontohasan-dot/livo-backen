@@ -6,6 +6,7 @@ const { freshRequest, uniqueUsername, uniquePhone } = require('./app');
 const devices = require('../../services/smsDeposit/devices');
 const { BY_KEY } = require('../../services/smsDeposit/parser');
 const { runAs } = require('../../services/dbContext');
+const alerts = require('../../services/smsDeposit/alerts');
 
 const rnd = (n = 10) => crypto.randomBytes(12).toString('hex').toUpperCase().slice(0, n);
 const money = (v) => Number(v).toFixed(2);
@@ -16,7 +17,9 @@ async function call(phone, name, body, over = {}) {
   const path = `/wallet-callback/sms/${name}`;
   const ts = String(over.ts || Date.now()); const nonce = over.nonce || crypto.randomBytes(16).toString('hex');
   const sig = over.sig || devices.sign(over.key || phone.key, 'POST', over.signPath || path, ts, nonce, over.signBody || raw);
-  return freshRequest().post(path).set({ 'Content-Type': 'application/json', 'X-Sms-Device': phone.uid, 'X-Sms-Timestamp': ts, 'X-Sms-Nonce': nonce, 'X-Sms-Signature': sig }).send(raw);
+  const res = await freshRequest().post(path).set({ 'Content-Type': 'application/json', 'X-Sms-Device': phone.uid, 'X-Sms-Timestamp': ts, 'X-Sms-Nonce': nonce, 'X-Sms-Signature': sig }).send(raw);
+  if (!over.noWait) await alerts.idle(); // পেছনে পাঠানো Telegram
+  return res;
 }
 
 /** জোড়া লাগানো ফোন + এক SIM + এক নাম্বার; balance বসানো ও প্রথম SMS এসে গেছে (primed) */
@@ -64,6 +67,7 @@ const account = async (phone) => (await pool.query('SELECT * FROM sms_accounts W
 
 /** শেয়ার করা টেস্ট DB: পরের suite-এ চালু ফোন বা নাম্বার না থাকে */
 async function cleanupSms() {
+  await alerts.idle();
   await pool.query('TRUNCATE sms_records, sms_accounts, sms_nonces, sms_pair_codes, sms_devices, sms_formats, sms_alerts RESTART IDENTITY CASCADE');
   await pool.query("UPDATE sms_settings SET max_per_deposit = 5000, max_user_day = 20000, max_total_day = 100000");
 }

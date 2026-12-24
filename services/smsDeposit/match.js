@@ -17,11 +17,12 @@ const trxKeyOf = (r) => String(r.transaction_id || '').trim().toUpperCase();
 
 // অ্যাডমিন ও Telegram-এর জন্য; ইউজারকে কখনো দেখানো হয় না
 const REASON_TEXT = {
+  busy: 'একই সময়ে SMS এসেছে, আবার চেষ্টা হবে',
   sms: 'SMS এখনো আসেনি', provider: 'অন্য কোম্পানির SMS', number: 'গ্রাহকের নাম্বার মেলেনি', amount: 'টাকার পরিমাণ মেলেনি',
   incoming: 'টাকা আসার SMS নয়', unused: 'SMS আগেই ব্যবহার হয়েছে, মেয়াদ শেষ বা দ্বন্দ্বে আছে', live: 'SMS পরে তোলা (সরাসরি আসেনি)',
   fresh: 'SMS ৬০ মিনিটের বেশি পুরনো', balance: 'ব্যালেন্সের শিকল মেলেনি', first: 'ব্যালেন্স বসানোর পরের প্রথম SMS',
   format: 'SMS-এর ফরম্যাট এখনো নিশ্চিত করা হয়নি', hold: 'নাম্বারটা hold-এ', device: 'ফোন, SIM বা নাম্বার চেনা নয় বা বন্ধ',
-  user: 'ইউজার ব্যান বা মুছে ফেলা', gateway: 'গেটওয়ের ডিপোজিট', reuse: 'এই নাম্বার আগে অন্য ইউজারের ডিপোজিটে আছে',
+  user: 'ইউজার ব্যান বা মুছে ফেলা', gateway: 'গেটওয়ের ডিপোজিট', rejected: 'এই TrxID আগে রিজেক্ট করা হয়েছে', reuse: 'এই নাম্বার আগে অন্য ইউজারের ডিপোজিটে আছে',
   limit_deposit: 'এক ডিপোজিটের সীমার বেশি', limit_user: 'ইউজারের দৈনিক অটো-সীমা শেষ', limit_day: 'সব মিলিয়ে দৈনিক অটো-সীমা শেষ'
 };
 
@@ -55,8 +56,10 @@ async function loadFacts(db, requests) {
   const owners = (await db.query(
     `SELECT DISTINCT user_id, account_number FROM payment_requests
       WHERE type = 'deposit' AND status IN ('approved','reversed') AND account_number = ANY($1::text[])`, [numbers])).rows;
+  const rejected = new Set((await db.query(
+    "SELECT DISTINCT trx_key FROM payment_requests WHERE type = 'deposit' AND status = 'rejected' AND gateway IS NULL AND trx_key = ANY($1::text[])", [keys])).rows.map((x) => x.trx_key));
   return {
-    cfg: await config.getConfig(db), formats: await config.confirmedFormats(db), records, users, owners,
+    rejected, cfg: await config.getConfig(db), formats: await config.confirmedFormats(db), records, users, owners,
     userSpent: new Map(spent.map((x) => [x.uid, toPaisa(x.s)])), daySpent: spent.reduce((a, x) => a + toPaisa(x.s), 0)
   };
 }
@@ -90,6 +93,7 @@ function evaluate(request, facts, now = Date.now()) {
     check('device', r.account_id !== null && r.removed_at === null && r.device_status === 'active' && r.sim_ok === true && r.method_ok === true);
     check('user', !!u && !u.is_banned && !u.deleted_at);
     check('gateway', !request.gateway && !request.gateway_tran_id);
+    check('rejected', !facts.rejected.has(key));
     check('reuse', !facts.owners.some((o) => o.user_id !== request.user_id && baseNumber(o.account_number) === baseNumber(request.account_number)));
     check('limit_deposit', amount <= facts.cfg.max_per_deposit * 100);
     check('limit_user', (facts.userSpent.get(request.user_id) || 0) + amount <= facts.cfg.max_user_day * 100);
@@ -105,6 +109,15 @@ const baseNumberFull = (n) => String(n || '').replace(/^\+?88(?=01)/, '');
  * @returns {Promise<{ outcome: 'approved'|'would'|'pending'|'skip', failed?: string[], mode?: string }>}
  */
 async function matchDeposit(requestId) {
+  for (let i = 0; i < 3; i++) {
+    const out = await tryMatch(requestId);
+    if (out) return out;
+  }
+  return { outcome: 'pending', failed: ['busy'], mode: 'none' }; // প্রতি মিনিটের কাজ আবার চেষ্টা করে
+}
+
+/** @returns null = লক করা SMS আর যাচাই করা SMS এক নয় (ঠিক এই মুহূর্তে এসেছে বা বদলেছে): লক নিয়ে আবার */
+async function tryMatch(requestId) {
   const client = await pool.connect();
   let done = null; let out = { outcome: 'skip' };
   try {
@@ -119,6 +132,10 @@ async function matchDeposit(requestId) {
       await client.query('SELECT id FROM sms_records WHERE id = $1 FOR UPDATE', [rec.id]);
     }
     const v = evaluate(request, await loadFacts(client, [request]));
+    if (v.record && v.record.provider === request.method && (!rec || v.record.id !== rec.id || v.record.account_id !== rec.account_id)) {
+      await client.query('ROLLBACK');
+      return null;
+    }
     out = { outcome: 'pending', failed: v.failed, mode: v.mode };
     if (v.ok && v.mode === 'on') {
       const used = await client.query(
@@ -161,11 +178,11 @@ async function afterApproved({ request, record, notification }) {
   await safe('telegram', async () => {
     const { escapeHtml } = require('../telegramApi');
     const u = (await pool.query('SELECT username FROM users WHERE id = $1', [request.user_id])).rows[0];
-    await alerts.send([
+    await alerts.post(`approved:${request.id}`, { text: [
       '🤖✅ <b>অটো অ্যাপ্রুভ হয়েছে (SMS মিলেছে)</b>', `রেফারেন্স: <code>#${request.id}</code>`,
       `ইউজার: ${escapeHtml(u ? u.username : '')} (user_id: ${request.user_id})`, `পরিমাণ: ${escapeHtml(request.amount)} টাকা`,
       `মেথড: ${escapeHtml(request.method)}`, `ট্রানজ্যাকশন আইডি: <code>${escapeHtml(request.transaction_id)}</code>`
-    ].join('\n'));
+    ].join('\n') });
   });
 }
 
@@ -205,14 +222,14 @@ async function afterSms(ids, newId) {
     if (!dep) continue;
     if (dep.status !== 'pending') { await settleApproved(dep.id); continue; }
     const out = await matchDeposit(dep.id);
-    if (id === newId) await notifyPending(dep.id, out);
+    if (id === newId) await notifyPending(dep.id, out, newId);
   }
 }
-async function notifyPending(requestId, out) {
+async function notifyPending(requestId, out, recordId) {
   if (out.outcome !== 'pending' && out.outcome !== 'would') return;
   if (out.mode !== 'on' && out.mode !== 'watch') return;
   const note = out.outcome === 'would' ? 'সব মিলেছে: "চালু" থাকলে অ্যাপ্রুভ হতো' : `অটো হয়নি: ${reasonText(out.failed)}`;
-  await require('../telegramNotifications').notifyPaymentRequest(requestId, { note });
+  await alerts.post(`pending:${requestId}:${recordId}`, { requestId, note });
 }
 
 /** অন্তত একটা নাম্বারে 'চালু' বা 'শুধু দেখা' আছে কি না (এই কোম্পানির) */

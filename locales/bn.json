@@ -5217,6 +5217,7 @@
   "smsd_chk_reuse": "নাম্বার অন্য ইউজারের নয়",
   "smsd_chk_limit_deposit": "ডিপোজিট সীমা",
   "smsd_chk_limit_user": "ইউজারের দৈনিক সীমা",
+  "smsd_chk_rejected": "TrxID আগে রিজেক্ট হয়নি",
   "smsd_chk_limit_day": "মোট দৈনিক সীমা",
   "smsd_sim": "SIM",
   "smsd_trx": "TrxID"

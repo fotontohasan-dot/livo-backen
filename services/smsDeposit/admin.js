@@ -51,7 +51,7 @@ async function saveAccount(body, adminId) {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
        ON CONFLICT (payment_method_id) WHERE removed_at IS NULL DO UPDATE SET device_id = EXCLUDED.device_id, sim_id = EXCLUDED.sim_id, sim_slot = EXCLUDED.sim_slot,
          provider = EXCLUDED.provider, account_number = EXCLUDED.account_number, account_type = EXCLUDED.account_type, mode = 'off', balance = NULL,
-         baseline_at = NULL, links = 0, hold = false, hold_reason = NULL, hold_at = NULL, sim_ok = true, updated_at = NOW()
+         baseline_at = NULL, links = 0, last_linked_at = NULL, hold = false, hold_reason = NULL, hold_at = NULL, sim_ok = true, updated_at = NOW()
        RETURNING *`, args);
     return { account: r.rows[0], device: dev.name };
   } catch (e) {

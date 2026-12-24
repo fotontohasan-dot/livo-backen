@@ -138,8 +138,17 @@ const INDEXES = [
   "CREATE INDEX IF NOT EXISTS idx_payment_requests_deposit_number ON payment_requests (account_number) WHERE type = 'deposit'"
 ];
 
+// পরে যোগ হওয়া কলাম
+const COLUMNS = [
+  // শিকলে জোড়া লাগা SMS-গুলোর মধ্যে সবচেয়ে নতুনটা ফোনে কখন এসেছে
+  'ALTER TABLE sms_accounts ADD COLUMN IF NOT EXISTS last_linked_at TIMESTAMPTZ',
+  // payload: Telegram-এ এখনো না যাওয়া লেখা; গেলে NULL (alerts.js)
+  'ALTER TABLE sms_alerts ADD COLUMN IF NOT EXISTS payload JSONB',
+  'ALTER TABLE sms_alerts ADD COLUMN IF NOT EXISTS next_try_at TIMESTAMPTZ NOT NULL DEFAULT NOW()'
+];
+
 async function applySmsSchema(pool) {
-  for (const sql of [...TABLES, ...INDEXES]) await pool.query(sql);
+  for (const sql of [...TABLES, ...COLUMNS, ...INDEXES]) await pool.query(sql);
   await pool.query('INSERT INTO sms_settings (id) VALUES (1) ON CONFLICT DO NOTHING');
 }
 

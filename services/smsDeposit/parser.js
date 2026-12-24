@@ -102,10 +102,18 @@ const normalizeText = (s) => String(s == null ? '' : s).normalize('NFC')
   .replace(/[০-৯]/g, (c) => BN.indexOf(c)).replace(/[\u200b-\u200f\u2060\ufeff]/g, '').replace(/[\s\u00a0]+/g, ' ').trim();
 
 // OTP/PIN বা গোপন কোডের SMS কখনো রাখা হয় না (অ্যাপও পাঠায় না; android-app-এর SmsFilter-এ একই নিয়ম)
-const SECRET_VALUE = /\b(otp|pin|password|(?:verification|security|activation|login) code|code)\b\s*(?:is|:|-|=)?\s*\d{4,8}\b|\b\d{4,8}\b\s+is\s+(?:your|the)\b/i;
+// গ্রাহকের লেখা Ref অংশ দেখা হয় না, যদি তার আগে টাকা আর পরে লেনদেনের বাকি ঘরগুলো (Balance, TrxID, সময়) ঠিকঠাক থাকে।
+const SECRET_VALUE = /\b(otp|pin|password|(?:verification|security|activation|login) code|code)\b\s*(?:is|:|-|=)?\s*\d{4,8}\b|\b\d{4,8}\b\s+is\s+(?:your|the)\b|\b(?:otp|pin|password|code)\b.{0,80}?\bis\s*:?\s*\d{4,8}\b/i;
 const SECRET_WORD = /\b(otp|one[- ]time|verification code|security code|activation code)\b|ওটিপি|যাচাই কোড/i;
-const TRX_WORD = /\b(TrxID|TxnID|TxnId|Transaction ID)\b/i;
-const looksSecret = (text) => { const s = normalizeText(text); return SECRET_VALUE.test(s) || (SECRET_WORD.test(s) && !TRX_WORD.test(s)); };
+const REF_START = /\bTk\.? ?\d[^\n]*?[ .]Ref(?: |: ?|-)/;
+const REF_TAIL = /^.{1,120}(?=(?:[.,]? (?:Fee:? ?Tk\.? ?[\d,.]+|(?:Your A\/C )?Balance:? ?Tk\.? ?[\d,.]+|T(?:rx|xn)I[Dd]:? ?[A-Z0-9]{8,14})){2,4}(?: at| Date:)? ?\d{1,2}[/-])/;
+function dropRef(s) {
+  const m = s.length <= 700 ? REF_START.exec(s) : null;
+  if (!m) return s;
+  const from = m.index + m[0].length;
+  return s.slice(0, from) + s.slice(from).replace(REF_TAIL, '');
+}
+const looksSecret = (text) => { const s = dropRef(normalizeText(text)); return SECRET_VALUE.test(s) || SECRET_WORD.test(s); };
 
 /** "1,234.50" → পয়সা (পূর্ণসংখ্যা) */
 function toPaisa(v) {

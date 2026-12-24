@@ -15,6 +15,7 @@ const devices = require('../services/smsDeposit/devices');
 const ledger = require('../services/smsDeposit/ledger');
 const match = require('../services/smsDeposit/match');
 const config = require('../services/smsDeposit/config');
+const alerts = require('../services/smsDeposit/alerts');
 
 const router = express.Router();
 const deny = (res, status, code) => res.status(status).json({ success: false, error: code, serverTime: Date.now() });
@@ -61,7 +62,7 @@ router.post('/pair', pairLimiter, rawBody, async (req, res) => {
     const out = await devices.pair(body.code, version);
     if (!out) return deny(res, 401, 'INVALID_CODE');
     await logEvent({ req, actorType: 'system', actorUsername: 'sms-deposit', action: 'SMS_DEVICE_PAIRED', category: 'security', riskLevel: 'high', details: { deviceId: out.id, name: out.name } });
-    await require('../services/telegramNotifications').notifySecurityEvent({ icon: '📱', title: 'পেমেন্ট ফোন জোড়া লেগেছে', fields: [['ফোন', out.name]], ip: req.ip });
+    await alerts.post(`paired:${out.id}`, { security: { icon: '📱', title: 'পেমেন্ট ফোন জোড়া লেগেছে', fields: [['ফোন', out.name]], ip: req.ip } });
     return res.json({ success: true, device_id: out.deviceId, key: out.key, senders: (await config.getConfig()).senders, serverTime: Date.now() });
   } catch (e) { return fail(res, 'pair', e); }
 });

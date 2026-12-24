@@ -378,7 +378,7 @@
 | `POST /wallet-callback/plexaris` | body: toString; CSRF | খোলা | লাগে না | সার্ভিস: wallet.handle | JSON | প্রকাশ্য তথ্য | HTTP লগ |
 | `POST /wallet-callback/sms/event` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate, ledger.ingest, ledger.touch, match.afterSms | JSON | প্রকাশ্য তথ্য | ত্রুটির লগ |
 | `POST /wallet-callback/sms/heartbeat` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate, ledger.heartbeat, config.getConfig | JSON | প্রকাশ্য তথ্য | HTTP লগ |
-| `POST /wallet-callback/sms/pair` | CSRF | খোলা | লাগে না | সার্ভিস: devices.pair, config.getConfig | JSON | প্রকাশ্য তথ্য | audit_logs |
+| `POST /wallet-callback/sms/pair` | CSRF | খোলা | লাগে না | সার্ভিস: devices.pair, alerts.post, config.getConfig | JSON | প্রকাশ্য তথ্য | audit_logs |
 
 ## KYC (4)
 

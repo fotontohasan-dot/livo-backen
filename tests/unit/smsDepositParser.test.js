@@ -62,6 +62,15 @@ test('OTP ও PIN-এর SMS ধরা পড়ে, লেনদেনের SM
   for (const s of ['Your OTP is 123456', '123456 is your verification code', 'PIN: 1234', 'আপনার ওটিপি ১২৩৪৫৬']) expect(p.looksSecret(s)).toBe(true);
   for (const t of p.TEMPLATES) expect(p.looksSecret(sample(t.text, true))).toBe(false);
 });
+test('Ref-এর লেখা বাদে OTP/PIN যাচাই: অ্যাপের সাথে একই নমুনা', () => {
+  const fs = require('fs'); const path = require('path');
+  const file = path.join(__dirname, '../fixtures/smsOutgoing.txt');
+  const rows = fs.readFileSync(file, 'utf8').split('\n').filter((l) => /^(send|stop)\t/.test(l)).map((l) => l.replace(/\\n/g, '\n').split('\t'));
+  expect(rows.length).toBeGreaterThan(12);
+  for (const [kind, text] of rows) expect([text, p.looksSecret(text)]).toEqual([text, kind === 'stop']);
+  const copy = path.join(__dirname, '../../android-app/core/src/test/resources/smsOutgoing.txt');
+  if (fs.existsSync(path.dirname(copy))) expect(fs.readFileSync(copy, 'utf8')).toBe(fs.readFileSync(file, 'utf8'));
+});
 test('অচেনা SMS-এর ঢাকা রূপে কোনো অঙ্ক বা আইডি থাকে না', () => {
   const m = p.maskText('Offer 01700000001 Tk 55 TrxID ABC1234567');
   expect(m).not.toMatch(/\d|ABC/);
@@ -71,6 +80,19 @@ test('শিকল: উল্টো ক্রমের ৫টাই সাজা
   const list = [rec(5, '1500.00', '100.00'), rec(3, '1300.00', '100.00'), rec(9, '9999.00', '50.00'), rec(1, '1100.00', '100.00'), rec(4, '1400.00', '100.00'), rec(2, '1200.00', '100.00')];
   expect(longestPath(100000, list).map((x) => x.id)).toEqual([1, 2, 3, 4, 5]);
   expect(longestPath(5, list)).toEqual([]);
+});
+test('শিকলের সময়: ২ মিনিটের বেশি পুরনো জোড়া লাগে না; hold-এ শুধু নতুনটার চেয়ে নতুনগুলো', () => {
+  const t0 = Date.UTC(2026, 0, 1); const rec = (id, balance, delta, sec) => ({ id, balance, delta, phone_time: new Date(t0 + sec * 1000) });
+  const ids = (...a) => longestPath(...a).map((x) => x.id);
+  const next = rec(2, '1300.00', '200.00', 0);
+  expect(ids(100000, [rec(1, '1100.00', '100.00', 120), next])).toEqual([1, 2]);
+  expect(ids(100000, [rec(1, '1100.00', '100.00', 121), next])).toEqual([1]);
+  // অল্প অল্প করেও পিছানো যায় না
+  expect(ids(100000, [rec(1, '1100.00', '100.00', 200), rec(2, '1200.00', '100.00', 100), rec(3, '1300.00', '100.00', 10)])).toEqual([1, 2]);
+  expect(ids(110000, [next], { lastAt: new Date(t0 + 121000) })).toEqual([]);
+  expect(ids(110000, [next], { lastAt: new Date(t0 + 120000) })).toEqual([2]);
+  const held = (sec) => ids(100000, [rec(1, '1100.00', '100.00', sec), next], { held: true, freshId: 1 });
+  expect(held(1)).toEqual([1]); expect(held(-600)).toEqual([1, 2]);
 });
 test('ভুল আকারের event বাদ', () => {
   const good = { event_id: 'a'.repeat(32), sender: 'bKash', body: 'x', received_at: Date.now(), source: 'live', sim: { id: '1', slot: 0 } };

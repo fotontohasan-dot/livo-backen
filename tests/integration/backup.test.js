@@ -67,6 +67,41 @@ describe('Backup & Restore System', () => {
       expect(await require('../../services/transactionId').findDuplicate(pool, trx.toUpperCase(), u)).toMatchObject({ id });
     });
 
+    test('SMS ডিপোজিটের ৮টা টেবিল ব্যাকআপ থেকে হুবহু ফেরে', async () => {
+      const h = require('../helpers/smsPhone');
+      const { ALWAYS } = require('../../services/rowSecurity');
+      const { runAs } = require('../../services/dbContext');
+      await h.cleanupSms();
+      const f = await h.newPhone(); const d = await h.newDeposit();
+      await h.sms(f, { amount: 500, trx: d.trx, from: d.from });
+      expect(await h.status(d.id)).toBe('approved');
+      await h.call(f, 'heartbeat', { sims: [{ id: '1', slot: 0, label: 'A' }, { id: '2', slot: 1, label: 'B' }] });
+      const admin = await h.newUser();
+      await pool.query("UPDATE sms_settings SET max_per_deposit = 1234, senders = '{\"bkash\":[\"bKash\",\"x-test\"]}', updated_by = $1", [admin]);
+      await pool.query("UPDATE sms_formats SET record_id = (SELECT MAX(id) FROM sms_records)");
+      const all = async () => { const out = {}; for (const t of ALWAYS) out[t] = (await pool.query(`SELECT * FROM ${t} ORDER BY 1, 2`)).rows; return out; };
+      const before = await all();
+      expect(ALWAYS).toHaveLength(8);
+      for (const t of ALWAYS) expect([t, before[t].length > 0]).toEqual([t, true]);
+
+      const record = await runAs('backup', () => backupManager.createDatabaseBackup({ source: 'manual' }));
+      // নতুন ডাটাবেসের মতো: সব খালি, সেটিংসে শুধু migration-এর ডিফল্ট; ডিপোজিট নাম্বারও নেই
+      await pool.query('TRUNCATE sms_records, sms_accounts, sms_nonces, sms_pair_codes, sms_devices, sms_formats, sms_alerts, sms_settings CASCADE');
+      await pool.query('INSERT INTO sms_settings (id) VALUES (1)');
+      await pool.query('DELETE FROM payment_methods WHERE id = $1', [f.methodId]);
+      const result = await backupManager.restoreBackup(record);
+      for (const t of [...ALWAYS, 'payment_methods']) expect([t, (result._skipped || {})[t]]).toEqual([t, undefined]);
+      expect(await all()).toEqual(before);
+      // মালিকের বদলানো সেটিংস আবার restore করলেও চাপা পড়ে না
+      await pool.query('UPDATE sms_settings SET max_per_deposit = 99');
+      await backupManager.restoreBackup(record);
+      expect(Number((await pool.query('SELECT max_per_deposit FROM sms_settings')).rows[0].max_per_deposit)).toBe(99);
+      // ফেরানো কী দিয়েই ফোন চলে
+      expect((await h.call(f, 'heartbeat', { sims: [{ id: '1', slot: 0 }] })).status).toBe(200);
+      await pool.query(`UPDATE sms_settings SET senders = '{"bkash":["bKash"],"nagad":["NAGAD"],"rocket":["16216"],"upay":["upay"]}', updated_by = NULL`);
+      await h.cleanupSms();
+    }, 60000);
+
     test('createConfigBackup(): site_settings ও env key তালিকা ব্যাকআপ হয়, secret value নয়', async () => {
       await pool.query(
         `INSERT INTO site_settings (key, value, updated_at) VALUES ('qa_backup_test_key', 'qa_backup_test_value', NOW())

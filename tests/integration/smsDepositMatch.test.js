@@ -11,12 +11,15 @@ const { runAs } = require('../../services/dbContext');
 const match = require('../../services/smsDeposit/match');
 const ledger = require('../../services/smsDeposit/ledger');
 const jobs = require('../../services/smsDeposit/jobs');
+const alerts = require('../../services/smsDeposit/alerts');
+const { notifyTelegram } = require('../../services/telegramNotify');
 const payment = require('../../routes/payment');
 const h = require('../helpers/smsPhone');
 const { uniquePhone } = require('../helpers/app');
 
 const job = (fn) => runAs('job', fn);
-const submit = (d) => match.onDepositCreated(d.id, d.method);
+const submit = async (d) => { const out = await match.onDepositCreated(d.id, d.method); await alerts.idle(); return out; };
+const late = () => pool.query("UPDATE sms_records SET received_at = NOW() - INTERVAL '3 minutes' WHERE chain_state = 'waiting'");
 const money = async (d) => [await h.coins(d.userId), await h.status(d.id)];
 beforeEach(async () => { await h.cleanupSms(); mockSent.length = 0; });
 afterAll(h.cleanupSms);
@@ -220,6 +223,55 @@ describe('শিকল ও জাল SMS', () => {
     expect((await h.account(f)).hold).toBe(false); expect(await money(d)).toEqual([500, 'approved']);
     expect(mockSent.filter((t) => t.includes('hold উঠেছে'))).toHaveLength(1);
   });
+  test('hold-এ পরের আসল SMS এলে শিকল এগোয়, কিন্তু পুরনো অপেক্ষমাণ SMS জোড়া লাগে না; hold থাকে', async () => {
+    for (const ago of [10 * 60 * 1000, 30 * 1000]) {
+      await h.cleanupSms();
+      const f = await h.newPhone(); const d = await h.newDeposit(); const at = Date.now() - ago;
+      await h.sms(f, { amount: 500, trx: d.trx, from: d.from, balance: 1601, at }, { received_at: at });
+      await late(); await job(() => jobs.tick());
+      expect(await h.account(f)).toMatchObject({ hold: true, hold_reason: 'gap' });
+      await h.sms(f, { amount: 100 });
+      await job(() => jobs.tick());
+      expect(await h.account(f)).toMatchObject({ hold: true, hold_reason: 'gap', balance: '1101.00' });
+      expect((await h.record(d.trx))).toMatchObject({ balance_ok: false, chain_state: 'waiting' });
+      expect(await money(d)).toEqual([0, 'pending']);
+      // মালিক ব্যালেন্স বসালে hold ওঠে, ওই SMS তখনও কাজে লাগে না
+      await job(() => ledger.setBalance(f.accountId, '1101')); await job(() => jobs.tick());
+      expect((await h.account(f)).hold).toBe(false); expect(await money(d)).toEqual([0, 'pending']);
+    }
+  });
+  test('hold হওয়ার আগেও ২ মিনিটের বেশি পুরনো SMS জোড়া লাগে না', async () => {
+    const f = await h.newPhone(); const d = await h.newDeposit(); const at = Date.now() - 10 * 60 * 1000;
+    await h.sms(f, { amount: 500, trx: d.trx, from: d.from, balance: 1601, at }, { received_at: at });
+    await h.sms(f, { amount: 100 });
+    expect(await h.account(f)).toMatchObject({ balance: '1101.00', hold: false }); expect(await money(d)).toEqual([0, 'pending']);
+  });
+  test('Ref-এ pin লেখা থাকলেও SMS জমা হয় ও মেলে', async () => {
+    const f = await h.newPhone(); const d = await h.newDeposit(); f.balance += 500;
+    await h.call(f, 'event', h.event(f, `You have received Tk 500.00 from ${d.from}. Ref pin 1234. Fee Tk 0.00. Balance Tk ${f.balance}.00. TrxID ${d.trx} at ${h.dhaka(Date.now())}`));
+    expect(await money(d)).toEqual([500, 'approved']); expect((await h.account(f)).hold).toBe(false);
+  });
+  test('একই SMS আগে SIM ছাড়া, পরে SIM সহ: এক সারি, শিকলে লাগে, অটো নয়; উল্টো ক্রমেও দ্বন্দ্ব নয়', async () => {
+    const f = await h.newPhone(); const d = await h.newDeposit();
+    const text = h.receiveText(f, { amount: 500, trx: d.trx, from: d.from });
+    await h.call(f, 'event', h.event(f, text, { sim: null }));
+    const again = h.event(f, text, { source: 'catchup' });
+    for (const ev of [again, again, h.event(f, text, { sim: null }), h.event(f, text)]) expect((await h.call(f, 'event', ev)).status).toBe(200);
+    await late(); await job(() => jobs.tick());
+    expect(await h.account(f)).toMatchObject({ hold: false, balance: '1501.00' });
+    expect(await h.record(d.trx)).toMatchObject({ account_id: f.accountId, chain_state: 'linked', status: 'unused', source: 'catchup' });
+    expect(await money(d)).toEqual([0, 'pending']);
+    expect(mockSent.filter((t) => t.includes('আলাদা তথ্য'))).toHaveLength(0);
+    // SIM আগে, তারপর SIM ছাড়া
+    const e = await h.newDeposit(); const t2 = h.receiveText(f, { amount: 500, trx: e.trx, from: e.from });
+    await h.call(f, 'event', h.event(f, t2)); await h.call(f, 'event', h.event(f, t2, { sim: null }));
+    expect(await money(e)).toEqual([500, 'approved']); expect((await h.account(f)).hold).toBe(false);
+  });
+  test('SIM ছাড়া আসা SMS-এর পরে SIM সহ ভিন্ন তথ্য: দ্বন্দ্ব', async () => {
+    const f = await h.newPhone(); const trx = h.rnd();
+    await h.sms(f, { amount: 500, trx }, { sim: null }); await h.sms(f, { amount: 900, trx }, { source: 'catchup' });
+    expect(await h.account(f)).toMatchObject({ hold: true, hold_reason: 'conflict' }); expect((await h.record(trx)).status).toBe('conflict');
+  });
   test('টাকা যাওয়ার SMS শিকলে লাগে, ডিপোজিটে নয়', async () => {
     const f = await h.newPhone(); const d = await h.newDeposit();
     f.balance = 900.5;
@@ -292,6 +344,73 @@ describe('একসাথে হাতে ও অটো', () => {
     expect(await money(d)).toEqual([0, 'pending']); expect(await h.record(trx)).toMatchObject({ status: 'unused', matched_request_id: null });
     await job(() => jobs.tick());
     expect(await money(d)).toEqual([500, 'approved']);
+  });
+});
+
+describe('রিজেক্ট, লক ও Telegram', () => {
+  const actor = { type: 'admin', id: null, username: 'owner' };
+  test('রিজেক্ট করা TrxID আবার জমা: pending, কারণ Telegram-এর লেখায়; ইউজারের বাতিলের পরে আগের মতো', async () => {
+    const f = await h.newPhone(); const [trx, from, trx2] = [h.rnd(), uniquePhone(), h.rnd()];
+    const a = await h.newDeposit({ trx, from }); await job(() => payment.rejectPaymentRequestById(a.id, 'x', actor));
+    expect(await h.status(a.id)).toBe('rejected');
+    await h.sms(f, { amount: 500, trx, from });
+    const b = await h.newDeposit({ trx, from, userId: a.userId });
+    const out = await submit(b); await job(() => jobs.tick());
+    expect(out.approved).toBe(false); expect(out.note).toContain('রিজেক্ট'); expect(await money(b)).toEqual([0, 'pending']);
+    const c = await h.newDeposit({ trx: trx2 }); await pool.query("UPDATE payment_requests SET status = 'cancelled' WHERE id = $1", [c.id]);
+    await h.sms(f, { amount: 500, trx: trx2, from: c.from });
+    const d = await h.newDeposit({ trx: trx2, from: c.from, userId: c.userId });
+    expect((await submit(d)).approved).toBe(true); expect(await money(d)).toEqual([500, 'approved']);
+  });
+  test('যাচাইয়ের মাঝে SMS এলে লক নিয়ে আবার, ঠিক একবার জমা', async () => {
+    const f = await h.newPhone(); const d = await h.newDeposit();
+    const device = (await pool.query('SELECT * FROM sms_devices WHERE id = $1', [f.deviceId])).rows[0];
+    const ev = h.event(f, h.receiveText(f, { amount: 500, trx: d.trx, from: d.from }));
+    const connect = pool.connect.bind(pool); const steps = []; let inside = false;
+    const spy = jest.spyOn(pool, 'connect').mockImplementation(async (...args) => {
+      const client = await connect(...args);
+      if (inside || args.length) return client;
+      const query = client.query; const release = client.release;
+      client.query = async function (sql, ...rest) {
+        if (/sms_auto_limits/.test(sql)) steps.push('lock');
+        if (/auto_approved_at = NOW/.test(sql)) steps.push('approve');
+        const out = await query.call(client, sql, ...rest);
+        if (/^SELECT id, account_id FROM sms_records/.test(sql) && !steps.includes('sms')) {
+          steps.push('sms'); inside = true; await job(() => ledger.ingest(device, ev)); inside = false;
+        }
+        return out;
+      };
+      client.release = (...a) => { client.query = query; client.release = release; return release.apply(client, a); };
+      return client;
+    });
+    try { await job(() => match.matchDeposit(d.id)); } finally { spy.mockRestore(); }
+    expect(steps).toEqual(['sms', 'lock', 'approve']);
+    expect(await money(d)).toEqual([500, 'approved']);
+    await job(() => match.matchDeposit(d.id)); expect(await money(d)).toEqual([500, 'approved']);
+  });
+  test('Telegram ধীর হলেও ফোন ও গ্রাহক সাথে সাথে উত্তর পায়; না গেলে পরে আবার যায়', async () => {
+    const f = await h.newPhone(); const [d, e] = [await h.newDeposit(), await h.newDeposit()];
+    mockSent.length = 0;
+    const send = notifyTelegram.getMockImplementation();
+    try {
+      notifyTelegram.mockImplementation(async () => { await new Promise((r) => setTimeout(r, 3000)); return { sent: false, reason: 'network_error' }; });
+      const t0 = Date.now();
+      await h.call(f, 'event', h.event(f, h.receiveText(f, { amount: 500, trx: d.trx, from: d.from })), { noWait: true });
+      await h.call(f, 'event', h.event(f, h.receiveText(f, { amount: 500, trx: e.trx, from: e.from, balance: 9000 })), { noWait: true });
+      const g = await h.newDeposit(); await match.onDepositCreated(g.id, 'bkash');
+      expect(Date.now() - t0).toBeLessThan(2000);
+      expect(await money(d)).toEqual([500, 'approved']);
+      await alerts.idle(); expect(mockSent).toHaveLength(0);
+    } finally { notifyTelegram.mockImplementation(send); }
+    await pool.query('UPDATE sms_alerts SET next_try_at = NOW()');
+    await job(() => jobs.tick()); await job(() => jobs.tick());
+    expect(mockSent.filter((t) => t.includes('অটো অ্যাপ্রুভ হয়েছে') && t.includes(`#${d.id}`))).toHaveLength(1);
+    expect(mockSent.filter((t) => t.includes(`#${e.id}`))).toHaveLength(1);
+  }, 30000);
+  test('একই TrxID-র ভিন্ন তথ্য ৫ বার: একটাই অ্যালার্ট', async () => {
+    const f = await h.newPhone(); const trx = h.rnd(); await h.sms(f, { amount: 500, trx });
+    for (let i = 1; i <= 5; i++) await h.sms(f, { amount: 500 + i, trx, balance: 5000 + i });
+    expect(mockSent.filter((t) => t.includes('একই TrxID, আলাদা তথ্য'))).toHaveLength(1);
   });
 });
 
