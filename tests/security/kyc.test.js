@@ -58,6 +58,8 @@ async function submitKyc(agent, overrides = {}) {
     });
 }
 
+require('../helpers/kycSetting').useKycRequired();
+
 describe('KYC Security', () => {
   describe('অথেন্টিকেশন গেট', () => {
     test('লগইন ছাড়া KYC সাবমিট রিডাইরেক্ট হয়, রিকোয়েস্ট তৈরি হয় না', async () => {

@@ -58,7 +58,7 @@ const isAdmin = async (req, res, next) => {
 const MAX_HISTORY_MESSAGES = 500;
 
 router.get('/', isAuth, requireFeature('live_chat'), (req, res) => {
-  res.render('profile/chat', { user: req.session.user, supportCategories: supportReports.CATEGORIES });
+  res.render('profile/chat', { user: req.session.user, supportCategories: supportReports.MENU_CATEGORIES });
 });
 
 // ফর্ম ও ক্যাটাগরি রিকোয়েস্ট প্রতিটাই অ্যাডমিনের Telegram-এ যায় — তাই ইউজারপ্রতি সীমা

@@ -67,9 +67,10 @@ const DEPOSIT = {
 describe('পেজ', () => {
   test('মেনু ও ফর্ম আছে; কোনো AI/বট নেই', async () => {
     const u = await newUser();
-    for (const key of ['deposit', 'withdraw', 'bonus', 'login', 'kyc', 'ticket', 'football', 'other']) {
+    for (const key of ['deposit', 'withdraw', 'bonus', 'login', 'ticket', 'football', 'other']) {
       expect(u.page.text).toContain(`data-category="${key}"`);
     }
+    expect(u.page.text).not.toContain('data-category="kyc"');
     for (const field of ['senderNumber', 'receiverNumber', 'transactionId', 'occurredAt']) {
       expect(u.page.text).toContain(`name="${field}"`);
     }

@@ -62,8 +62,18 @@ router.get('/faq', (req, res) => {
     res.render('extra/faq');
 });
 
+// KYC বন্ধ থাকলে (ডিফল্ট) পাতা ও জমা দুটোই বন্ধ; কেউ পুরনো লিংকে এলে প্রোফাইলে যায়
+async function kycOpen(req, res, next) {
+    try {
+        if (await require('../services/withdrawPolicy').isKycRequired()) return next();
+    } catch (err) {
+        console.error('kyc setting error:', err.message);
+    }
+    return res.redirect('/profile');
+}
+
 // KYC পেজ (বর্তমান স্টাস সহ)
-router.get('/kyc', isAuth, async (req, res) => {
+router.get('/kyc', isAuth, kycOpen, async (req, res) => {
     try {
         const r = await pool.query(
             `SELECT k.id, k.full_name, k.document_type, ${kycCrypto.columns('k')}, k.status, k.reject_reason, k.created_at
@@ -85,7 +95,7 @@ router.get('/kyc', isAuth, async (req, res) => {
 });
 
 // KYC সাবমিট
-router.post('/kyc', isAuth, kycLimiter, async (req, res) => {
+router.post('/kyc', isAuth, kycOpen, kycLimiter, async (req, res) => {
     const userId = req.session.user.id;
     // শুধু লেখা তথ্য — ফাইল বা ছবির ঠিকানা নেওয়া হয় না (পাঠালেও উপেক্ষিত)
     const text = (k) => (typeof req.body[k] === 'string' ? req.body[k].trim() : '');

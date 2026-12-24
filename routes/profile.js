@@ -994,7 +994,7 @@ router.post('/feedback', isAuth, async (req, res) => {
 router.get('/chat', isAuth, (req, res) => {
   res.render('profile/chat', {
     user: req.session.user,
-    supportCategories: require('../services/supportReports').CATEGORIES
+    supportCategories: require('../services/supportReports').MENU_CATEGORIES
   });
 });
 

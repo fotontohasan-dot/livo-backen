@@ -42,6 +42,8 @@ const plainRow = async (number, dob = DOB) => {
 };
 const press = (a, code) => a.agent.post('/admin/settings/kyc-encrypt').type('form').send({ _csrf: a.token, ...(code ? { twofa_code: code } : {}) });
 
+require('../helpers/kycSetting').useKycRequired();
+
 beforeAll(() => pool.query('DELETE FROM kyc_requests'));
 beforeEach(() => useKey(KEY_A));
 afterAll(async () => { useKey(null); await pool.query('DELETE FROM kyc_requests'); });
