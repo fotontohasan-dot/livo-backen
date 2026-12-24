@@ -79,5 +79,14 @@
   "delta": -2531250,
   "balance": 220237,
   "number": null
+ },
+ {
+  "provider": "nagad",
+  "key": "nagad.recharge_request",
+  "kind": "out",
+  "text": "Mobile Recharge Request Received.\nAmount: Tk 19.00\nMobile:01700000019\nTxnID: TSTYJNZR\nBalance: Tk 78.36\n27/11/2026 14:10",
+  "delta": -1900,
+  "balance": 7836,
+  "number": "01700000019"
  }
 ]

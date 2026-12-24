@@ -60,6 +60,7 @@ const TEMPLATES = [
   T('nagad.cash_out', 'nagad', ['personal', 'merchant'], 'out', OUT, 'Cash Out Successful. Amount: Tk {amount} Uddokta: {phone}[ Fee: Tk {fee}] TxnID: {trx}[ Fee: Tk {fee}] Balance: [Tk ]{balance} {time}'),
   T('nagad.payment', 'nagad', ['personal'], 'out', OUT, 'Payment Successful. Amount: Tk {amount} Merchant: {name}[ Ref: {ref}] TxnID: {trx}[ Fee: Tk {fee}] Balance: [Tk ]{balance} {time}'),
   T('nagad.recharge', 'nagad', ['personal', 'agent'], 'out', OUT, 'Mobile Recharge Successful. Amount: Tk {amount} Mobile: {phone} TxnID: {trx} Balance: [Tk ]{balance} {time}'),
+  T('nagad.recharge_request', 'nagad', ['personal', 'agent'], 'out', OUT, 'Mobile Recharge Request Received. Amount: Tk {amount} Mobile: {phone} TxnID: {trx} Balance: [Tk ]{balance} {time}'),
   T('nagad.agent_cash_out', 'nagad', ['agent'], 'in', AGENT_IN, 'Cash Out Received. Amount: Tk {amount} Customer: {phone} TxnID: {trx}[ Comm: Tk {commission}] Balance: [Tk ]{balance} {time}'),
   T('nagad.agent_cash_in', 'nagad', ['agent'], 'out', AGENT_OUT, 'Cash In Successful. Amount: Tk {amount} Customer: {phone} TxnID: {trx}[ Comm: Tk {commission}] Balance: [Tk ]{balance} {time}'),
   T('nagad.merchant_payment', 'nagad', ['merchant'], 'in', IN, 'Payment Received. Amount: Tk {amount} Customer: {phone}[ Ref: {ref}] TxnID: {trx}[ Fee: Tk {fee}] Balance: [Tk ]{balance} {time}'),
