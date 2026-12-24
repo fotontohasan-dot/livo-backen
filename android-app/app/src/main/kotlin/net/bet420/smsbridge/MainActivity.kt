@@ -1,0 +1,117 @@
+package net.bet420.smsbridge
+
+import android.Manifest.permission.*
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.text.InputType
+import android.text.format.DateFormat
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.WindowManager
+import android.widget.*
+
+/** একটাই পাতা: সংযোগ, অনুমতি, ব্যাটারি, SIM, শেষ SMS, জমা কত, পরীক্ষা। */
+class MainActivity : Activity() {
+    private lateinit var page: LinearLayout
+    private val bridge by lazy { Bridge.get(this) }
+    private var message: String? = null
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) // কোড স্ক্রিনশটে আসে না
+        val pad = dp(20)
+        page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad) }
+        setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(page) })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        BridgeService.start(this)
+        draw()
+    }
+
+    override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) = draw()
+
+    private fun draw() {
+        page.removeAllViews()
+        val prefs = bridge.prefs
+        if (!bridge.paired) pairing()
+        section(R.string.connection, when {
+            prefs.revoked -> getString(R.string.conn_revoked)
+            !bridge.paired -> getString(R.string.conn_none)
+            prefs.lastFailed || prefs.lastOk == 0L -> getString(R.string.conn_bad, time(prefs.lastOk))
+            else -> getString(R.string.conn_ok, time(prefs.lastOk))
+        })
+        if (bridge.paired) button(R.string.test_btn) { test() }
+        message?.let { text(it, 16f) }
+
+        val missing = Phone.missing(this)
+        val names = missing.map { getString(when (it) { READ_PHONE_STATE -> R.string.perm_phone; POST_NOTIFICATIONS -> R.string.perm_note; else -> R.string.perm_sms }) }.distinct()
+        section(R.string.perms, if (missing.isEmpty()) getString(R.string.perms_ok) else getString(R.string.perms_bad, names.joinToString(", ")))
+        if (missing.isNotEmpty()) {
+            button(R.string.perms_btn) { requestPermissions(missing.toTypedArray(), 1) }
+            button(R.string.settings_btn) { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
+        }
+
+        val free = Phone.batteryFree(this)
+        section(R.string.battery, getString(if (free) R.string.battery_ok else R.string.battery_bad))
+        if (!free) button(R.string.battery_btn) { askBattery() }
+
+        section(R.string.sims, Phone.sims(this).orEmpty().joinToString("\n") { getString(R.string.sim_line, it.slot + 1, it.label) }.ifEmpty { getString(R.string.sim_none) })
+        section(R.string.last_sms, time(prefs.lastSms))
+        section(R.string.queued, bridge.queue.size().toString())
+    }
+
+    private fun pairing() {
+        text(getString(R.string.pair_title), 20f)
+        text(getString(R.string.pair_help), 15f)
+        val input = EditText(this).apply {
+            hint = getString(R.string.pair_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        page.addView(input, MATCH_PARENT, WRAP_CONTENT)
+        button(R.string.pair_btn) {
+            val code = input.text.toString()
+            run {
+                val result = bridge.pair(code)
+                if (result == 200) bridge.heartbeat()
+                getString(when (result) { 200 -> R.string.pair_ok; 0, in 500..599 -> R.string.no_net; 429 -> R.string.pair_wait; else -> R.string.pair_bad })
+            }
+        }
+    }
+
+    private fun test() = run {
+        val ok = bridge.heartbeat()
+        CatchUp.run(this)
+        bridge.flush()
+        getString(if (ok) R.string.test_ok else if (bridge.prefs.revoked) R.string.conn_revoked else R.string.no_net)
+    }
+
+    /** পেছনে কাজ, শেষে ফল দেখানো */
+    private fun run(work: () -> String) {
+        message = getString(R.string.working)
+        draw()
+        bridge.background {
+            val result = try { work() } catch (_: Exception) { getString(R.string.no_net) }
+            runOnUiThread { message = result; BridgeService.start(this); draw() }
+        }
+    }
+
+    // Play Store-এর জন্য নয়; মালিকের পেমেন্ট ফোনে সবসময় চালু থাকাই অ্যাপের কাজ
+    @SuppressLint("BatteryLife")
+    private fun askBattery() = startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+
+    private fun time(at: Long): String = if (at == 0L) getString(R.string.never) else DateFormat.format("dd/MM hh:mm a", at).toString()
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun text(value: String, size: Float) = page.addView(TextView(this).apply { text = value; textSize = size; setPadding(0, dp(4), 0, dp(4)) })
+    private fun section(title: Int, value: String) {
+        page.addView(TextView(this).apply { setText(title); textSize = 14f; alpha = 0.7f; setPadding(0, dp(18), 0, 0) })
+        text(value, 18f)
+    }
+    private fun button(label: Int, action: () -> Unit) = page.addView(Button(this).apply { setText(label); minHeight = dp(52); setOnClickListener { action() } }, MATCH_PARENT, WRAP_CONTENT)
+}

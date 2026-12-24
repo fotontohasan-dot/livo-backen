@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SMS ব্রিজ</string>
+    <string name="channel">সংযোগ</string>
+    <string name="note_ok">চালু আছে। জমা: %1$d</string>
+    <string name="note_unpaired">ফোন জোড়া হয়নি</string>
+    <string name="note_revoked">এই ফোন বাতিল করা হয়েছে। নতুন কোড দিন।</string>
+    <string name="pair_title">ফোন জোড়া লাগান</string>
+    <string name="pair_help">অ্যাডমিন → পেমেন্ট মেথড → SMS ডিপোজিট পাতা থেকে কোড নিন। কোড ১০ মিনিট চলে।</string>
+    <string name="pair_hint">ABCD-EFGH-JKLM</string>
+    <string name="pair_btn">জোড়া লাগান</string>
+    <string name="pair_ok">জোড়া লেগেছে</string>
+    <string name="pair_bad">কোড ভুল বা মেয়াদ শেষ। নতুন কোড নিন।</string>
+    <string name="pair_wait">অনেকবার চেষ্টা হয়েছে। ১৫ মিনিট পরে আবার দিন।</string>
+    <string name="no_net">সার্ভারে যাওয়া গেল না। নেট দেখুন।</string>
+    <string name="working">একটু অপেক্ষা করুন…</string>
+    <string name="connection">সংযোগ</string>
+    <string name="conn_ok">✅ ঠিক আছে। শেষ: %1$s</string>
+    <string name="conn_bad">❌ সার্ভারে যাচ্ছে না। শেষ সফল: %1$s</string>
+    <string name="conn_none">❌ ফোন জোড়া হয়নি</string>
+    <string name="conn_revoked">❌ ফোন বাতিল করা হয়েছে</string>
+    <string name="perms">অনুমতি</string>
+    <string name="perms_ok">✅ সব দেওয়া আছে</string>
+    <string name="perms_bad">❌ বাকি আছে: %1$s</string>
+    <string name="perm_sms">SMS</string>
+    <string name="perm_phone">ফোন (SIM চিনতে)</string>
+    <string name="perm_note">নোটিফিকেশন</string>
+    <string name="perms_btn">অনুমতি দিন</string>
+    <string name="settings_btn">অ্যাপের সেটিং খুলুন</string>
+    <string name="battery">ব্যাটারি সেটিং</string>
+    <string name="battery_ok">✅ ব্যাটারি বাঁচানো বন্ধ আছে</string>
+    <string name="battery_bad">❌ ফোন অ্যাপটা থামিয়ে দিতে পারে</string>
+    <string name="battery_btn">ঠিক করুন</string>
+    <string name="sims">SIM</string>
+    <string name="sim_line">SIM %1$d · %2$s</string>
+    <string name="sim_none">❌ SIM চেনা যাচ্ছে না</string>
+    <string name="last_sms">শেষ লেনদেনের SMS</string>
+    <string name="queued">ফোনে জমা</string>
+    <string name="never">এখনো নেই</string>
+    <string name="test_btn">পরীক্ষা করুন</string>
+    <string name="test_ok">✅ সার্ভারের সাথে সংযোগ ঠিক আছে</string>
+</resources>
