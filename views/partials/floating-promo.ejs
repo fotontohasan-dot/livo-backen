@@ -7,13 +7,13 @@
   // না থাকলে .png-এ fallback করে)। যে পেজ এই partial include করে সে চাইলে
   // popupImg1..4 locals পাস করে ওভাররাইড করতে পারবে; না করলে এই ডিফল্টগুলো ব্যবহৃত হয়।
   const popupImg1 = typeof locals.popupImg1 !== 'undefined' && locals.popupImg1
-    ? locals.popupImg1 : '/images/popups/popup_01_500cr_mystery_modal.png';
+    ? locals.popupImg1 : '/images/popups/popup_01_500cr_mystery.png';
   const popupImg2 = typeof locals.popupImg2 !== 'undefined' && locals.popupImg2
-    ? locals.popupImg2 : '/images/popups/popup_02_800cr_member_day_modal.png';
+    ? locals.popupImg2 : '/images/popups/popup_02_800cr_member_day.png';
   const popupImg3 = typeof locals.popupImg3 !== 'undefined' && locals.popupImg3
-    ? locals.popupImg3 : '/images/popups/popup_03_first_deposit_50pct_modal.png';
+    ? locals.popupImg3 : '/images/popups/popup_03_first_deposit_50pct.png';
   const popupImg4 = typeof locals.popupImg4 !== 'undefined' && locals.popupImg4
-    ? locals.popupImg4 : '/images/popups/popup_04_invite_500taka_modal.png';
+    ? locals.popupImg4 : '/images/popups/popup_04_invite_500taka.png';
 %>
 
 <style nonce="<%= cspNonce %>">
@@ -65,8 +65,8 @@
   #lpPopup .pp-anim-zoom .pp-media { animation: ppZoom 0.35s ease both; }
   #lpPopup .pp-anim-slide .pp-media { animation: ppSlide 0.35s ease both; }
   #lpPopup .pp-caption { padding: 14px 18px 4px; text-align: center; }
-  #lpPopup .pp-caption h2 { font-size: 16px; font-weight: 800; margin: 0 0 5px; color: #111; }
-  #lpPopup .pp-caption p { font-size: 12px; margin: 0; color: #555; line-height: 1.5; }
+  #lpPopup .pp-caption h2 { font-size: 16px; font-weight: 800; margin: 0 0 5px; color: #111 !important; -webkit-text-fill-color: #111 !important; background: none !important; }
+  #lpPopup .pp-caption p { font-size: 12px; margin: 0; color: #444 !important; -webkit-text-fill-color: #444 !important; line-height: 1.5; }
 
   /* ===== Cross / close button ===== */
   #lpPopup .pp-close {
