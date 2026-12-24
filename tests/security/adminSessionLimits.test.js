@@ -1,4 +1,4 @@
-// অ্যাডমিন সেশন: ৩০ মিনিট নিষ্ক্রিয়তা, সর্বোচ্চ ৮ ঘণ্টা; লগইনের মাঝের ধাপ ১০ মিনিট ও পাসওয়ার্ড বদলে বাতিল;
+// অ্যাডমিন সেশন: ৩০ দিন নিষ্ক্রিয়তা, সর্বোচ্চ ৯০ দিন; লগইনের মাঝের ধাপ ১০ মিনিট ও পাসওয়ার্ড বদলে বাতিল;
 // 2FA চালু থাকলে পুরোনো সেটআপ সেশন দিয়ে তা বদলানো যায় না।
 process.env.REDIS_ENABLED = 'false';
 process.env.SESSION_STORE_TYPE = 'postgres';
@@ -10,6 +10,7 @@ const { enableAdmin2FA, admin2faCode } = require('../helpers/admin2fa');
 
 const PASSWORD = 'SecurePass123456';
 const MIN = 60000;
+const DAY = 24 * 60 * MIN;
 async function makeAdmin(with2fa = true) {
   const username = uniqueUsername('asl');
   const { id } = (await pool.query(
@@ -43,26 +44,27 @@ async function rewind(a, changes) {
 }
 const open = async (agent, headers = {}) => (await agent.get('/admin').set(headers)).status;
 
-test('লগইনের পর কুকি ও সারি ৩০ মিনিটের; "মনে রাখা" কুকি বসে না', async () => {
+test('লগইনের পর কুকি ও সারি ৩০ দিনের; "মনে রাখা" কুকি বসে না', async () => {
   const a = await makeAdmin();
   const { agent, res } = await login(a);
-  const left = (new Date((await sess(a)).expire) - Date.now()) / MIN;
-  expect(left).toBeGreaterThan(28); expect(left).toBeLessThan(30.1);
+  const left = (new Date((await sess(a)).expire) - Date.now()) / DAY;
+  expect(left).toBeGreaterThan(29.9); expect(left).toBeLessThan(30.1);
   const cookies = [].concat(res.headers['set-cookie']);
   const sid = cookies.find((c) => c.startsWith('connect.sid='));
-  expect((new Date(/Expires=([^;]+)/.exec(sid)[1]) - Date.now()) / MIN).toBeLessThan(30.1);
+  const cookieDays = (new Date(/Expires=([^;]+)/.exec(sid)[1]) - Date.now()) / DAY;
+  expect(cookieDays).toBeGreaterThan(29.9); expect(cookieDays).toBeLessThan(30.1);
   expect(cookies.filter((c) => /^livo_a?rt=[^;]/.test(c))).toEqual([]);
   expect((await pool.query('SELECT 1 FROM refresh_tokens WHERE user_id = $1', [a.id])).rowCount).toBe(0);
   expect(await open(agent)).toBe(200);
 });
 
-test('৩০ মিনিট কাজ না করলে শেষ; কাজ করলে বাড়ে', async () => {
+test('৩০ দিন কাজ না করলে শেষ; কাজ করলে বাড়ে', async () => {
   const a = await makeAdmin();
   const { agent } = await login(a);
-  await rewind(a, { adminSeenAt: 29 * MIN });
+  await rewind(a, { adminSeenAt: 29 * DAY });
   expect(await open(agent)).toBe(200);
   expect(Date.now() - (await sess(a)).sess.adminSeenAt).toBeLessThan(MIN);
-  await rewind(a, { adminSeenAt: 31 * MIN });
+  await rewind(a, { adminSeenAt: 31 * DAY });
   const r = await agent.get('/admin');
   expect([r.status, r.headers.location]).toEqual([302, '/admin/login']);
   expect(await sess(a)).toBeUndefined();
@@ -71,22 +73,22 @@ test('৩০ মিনিট কাজ না করলে শেষ; কাজ 
 test('খোলা পাতার নিজে নিজে পাঠানো অনুরোধে মেয়াদ বাড়ে না', async () => {
   const a = await makeAdmin();
   const { agent } = await login(a);
-  await rewind(a, { adminSeenAt: 20 * MIN });
+  await rewind(a, { adminSeenAt: 20 * DAY });
   const { adminSeenAt } = (await sess(a)).sess;
   const csrf = extractCsrfToken((await agent.get('/admin').set('Sec-Fetch-Mode', 'cors')).text);
   await agent.get('/admin/api/notification-counts').set('Accept', 'application/json');
   expect((await agent.post('/auth/refresh').set('X-CSRF-Token', csrf)).status).toBe(200);
   const s = await sess(a);
   expect(s.sess.adminSeenAt).toBe(adminSeenAt);
-  expect((new Date(s.expire) - Date.now()) / MIN).toBeLessThan(10.1);
+  expect((new Date(s.expire) - Date.now()) / DAY).toBeLessThan(10.1);
   await agent.get('/admin').set('Sec-Fetch-Mode', 'navigate');
   expect((await sess(a)).sess.adminSeenAt).toBeGreaterThan(adminSeenAt);
 });
 
-test('৮ ঘণ্টা পর কাজ চলতে থাকলেও শেষ; শেষ দিকে মেয়াদ বাকি সময়ের বেশি নয়', async () => {
+test('৯০ দিন পর কাজ চলতে থাকলেও শেষ; শেষ দিকে মেয়াদ বাকি সময়ের বেশি নয়', async () => {
   const a = await makeAdmin();
   const { agent } = await login(a);
-  await rewind(a, { adminLoginAt: (8 * 60 - 5) * MIN });
+  await rewind(a, { adminLoginAt: 90 * DAY - 5 * MIN });
   expect(await open(agent)).toBe(200);
   expect((new Date((await sess(a)).expire) - Date.now()) / MIN).toBeLessThan(5.1);
   await rewind(a, { adminLoginAt: 6 * MIN });

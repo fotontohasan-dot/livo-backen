@@ -20,6 +20,15 @@ async function registerUser() {
   return { res, ip, username };
 }
 
+// সক্রিয় স্টোর দিয়েই বদলানো — Redis চালু থাকলে সেশন user_sessions টেবিলে থাকে না
+async function editStoredSession(sid, change) {
+  const store = require('../services/sessionStore').getActiveSessionStore();
+  const sess = await new Promise((ok, no) => store.get(sid, (e, v) => (e ? no(e) : ok(v))));
+  expect(sess).toBeTruthy();
+  change(sess);
+  await new Promise((ok, no) => store.set(sid, sess, (e) => (e ? no(e) : ok())));
+}
+
 // শুধু রিফ্রেশ কুকি পাঠায় — সেশন কুকি "হারিয়ে গেছে" সিমুলেট করতে
 function withOnlyRefresh(ip, rt, path = '/profile') {
   return freshRequest(ip).get(path).set('Cookie', `livo_rt=${rt}`);
@@ -69,6 +78,24 @@ describe('Persistent session (refresh token)', () => {
     const legit = await withOnlyRefresh(ip, rt2);           // family বাতিল, তাই নতুনটাও আর চলে না
     expect(legit.status).toBe(302);
     expect(legit.headers.location).toMatch(/\/login/);
+  });
+
+  test('রোটেশনের উত্তর হারিয়ে পুরনো কুকি থেকে গেলেও চালু সেশন লগআউট হয় না; নতুন টোকেন পায়, পুরনো family বাতিল', async () => {
+    process.env.REFRESH_REUSE_GRACE_SECONDS = '0';
+    const { res, ip } = await registerUser();
+    const [rt1, sid] = [cookieValue(res, 'livo_rt'), cookieValue(res, 'connect.sid')];
+    const other = cookieValue(await withOnlyRefresh(ip, rt1), 'livo_rt'); // rt1 রোটেট হলো, এই ব্রাউজার নতুন কুকি পায়নি
+    await new Promise((r) => setTimeout(r, 30));
+    const raw = decodeURIComponent(sid).slice(2).split('.')[0];
+    await editStoredSession(raw, (sess) => { sess.rtRotatedAt = 1; });
+
+    const page = await freshRequest(ip).get('/profile').set('Cookie', `connect.sid=${sid}; livo_rt=${rt1}`);
+    expect(page.status).toBe(200);
+    const rt2 = cookieValue(page, 'livo_rt');
+    expect(rt2).toMatch(/^[a-f0-9]{64}$/);
+    expect((await freshRequest(ip).get('/profile').set('Cookie', `connect.sid=${sid}; livo_rt=${rt2}`)).status).toBe(200);
+    expect((await withOnlyRefresh(ip, other)).status).toBe(302); // আগের family-র অন্য কপি আর চলে না
+    expect((await withOnlyRefresh(ip, rt2)).status).toBe(200);
   });
 
   test('লগআউটের পর রিফ্রেশ কুকি দিয়ে আর ঢোকা যায় না', async () => {
