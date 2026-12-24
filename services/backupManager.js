@@ -521,6 +521,19 @@ async function listBackups({ type = '', limit = 50 } = {}) {
   return r.rows;
 }
 
+/** পাতার তালিকা: প্রতি ধরনের নতুন perType-টা। যেটার ফাইল সার্ভারে আর নেই (নতুন deploy-এ মুছে যায়) সেটা নামানো বা ফেরানো যায় না, তাই বাদ; ইতিহাসের সারি থাকে। */
+async function listUsableBackups({ type = '', perType = 3 } = {}) {
+  const count = {};
+  return (await listBackups({ type, limit: 200 })).filter((b) => {
+    if ((count[b.type] || 0) >= perType) return false;
+    if (b.status === 'completed') {
+      try { if (!fs.existsSync(getBackupFilePath(b))) return false; } catch (_) { return false; }
+    }
+    count[b.type] = (count[b.type] || 0) + 1;
+    return true;
+  });
+}
+
 async function getBackupById(id) {
   const r = await pool.query('SELECT * FROM backup_history WHERE id = $1', [id]);
   return r.rows[0] || null;
@@ -746,6 +759,6 @@ async function pruneOldScheduledBackups() {
 const inBackup = (fn) => (...args) => require('./dbContext').runAs('backup', () => fn(...args));
 module.exports = { quoteIdent,
   createDatabaseBackup: inBackup(createDatabaseBackup), createUploadsBackup, createConfigBackup,
-  restoreBackup: inBackup(restoreBackup), listBackups, getBackupById, deleteBackup, getBackupFilePath,
+  restoreBackup: inBackup(restoreBackup), listBackups, listUsableBackups, getBackupById, deleteBackup, getBackupFilePath,
   scheduleAutoBackup, stopAutoBackup, runScheduledBackups: inBackup(runScheduledBackups), runScheduledBackupsOnce, isEncryptionEnabled, BACKUP_DIR, packBuffer, unpackBuffer
 };

@@ -2745,6 +2745,7 @@
   "abk_config": "Site settings (without secrets)",
   "abk_all_three": "Take all three at once",
   "abk_all": "All",
+  "abk_list_hint": "The latest 3 of each type, newest first. To download, take the top one. Older ones are removed when the server restarts.",
   "abk_note": "Note:",
   "abk_note_1": "Restore is non-destructive — existing records are never deleted or overwritten, only missing data is added",
   "abk_note_2": "Every backup is verified with a SHA-256 checksum before restore — a corrupted file aborts the restore",
