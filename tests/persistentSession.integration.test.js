@@ -71,6 +71,24 @@ describe('Persistent session (refresh token)', () => {
     expect(legit.headers.location).toMatch(/\/login/);
   });
 
+  test('রোটেশনের উত্তর হারিয়ে পুরনো কুকি থেকে গেলেও চালু সেশন লগআউট হয় না; নতুন টোকেন পায়, পুরনো family বাতিল', async () => {
+    process.env.REFRESH_REUSE_GRACE_SECONDS = '0';
+    const { res, ip } = await registerUser();
+    const [rt1, sid] = [cookieValue(res, 'livo_rt'), cookieValue(res, 'connect.sid')];
+    const other = cookieValue(await withOnlyRefresh(ip, rt1), 'livo_rt'); // rt1 রোটেট হলো, এই ব্রাউজার নতুন কুকি পায়নি
+    await new Promise((r) => setTimeout(r, 30));
+    const raw = decodeURIComponent(sid).slice(2).split('.')[0];
+    await pool.query("UPDATE user_sessions SET sess = jsonb_set(sess::jsonb, '{rtRotatedAt}', '1') WHERE sid = $1", [raw]);
+
+    const page = await freshRequest(ip).get('/profile').set('Cookie', `connect.sid=${sid}; livo_rt=${rt1}`);
+    expect(page.status).toBe(200);
+    const rt2 = cookieValue(page, 'livo_rt');
+    expect(rt2).toMatch(/^[a-f0-9]{64}$/);
+    expect((await freshRequest(ip).get('/profile').set('Cookie', `connect.sid=${sid}; livo_rt=${rt2}`)).status).toBe(200);
+    expect((await withOnlyRefresh(ip, other)).status).toBe(302); // আগের family-র অন্য কপি আর চলে না
+    expect((await withOnlyRefresh(ip, rt2)).status).toBe(200);
+  });
+
   test('লগআউটের পর রিফ্রেশ কুকি দিয়ে আর ঢোকা যায় না', async () => {
     const { agent, token, ip } = await getCsrfAgent('/register');
     const reg = await agent.post('/register').type('form')

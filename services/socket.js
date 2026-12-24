@@ -329,7 +329,8 @@ const initSocket = (server, sessionMiddleware) => {
     const sessionUser = getSessionUser();
     const { adminLoginAt } = (socket.request && socket.request.session) || {};
     if (adminLoginAt) { // অ্যাডমিন সেশনের সর্বোচ্চ মেয়াদ সকেটেও চলে
-      const end = setTimeout(() => socket.disconnect(true), Math.max(0, adminLoginAt + ADMIN_MAX_MS - Date.now()));
+      // setTimeout ২৪ দিনের বেশি ধরে না (বেশি দিলে সাথে সাথে চলে); তত দিন একটানা খোলা সকেট আবার যুক্ত হয়
+      const end = setTimeout(() => socket.disconnect(true), Math.min(2 ** 31 - 1, Math.max(0, adminLoginAt + ADMIN_MAX_MS - Date.now())));
       if (end.unref) end.unref();
       socket.on('disconnect', () => clearTimeout(end));
     }

@@ -10,12 +10,6 @@ on:
   pull_request:
     paths: ['android-app/**', '.github/workflows/android.yml']
   workflow_dispatch:
-    inputs:
-      job:
-        description: 'কী করবেন'
-        type: choice
-        default: 'APK বানাও'
-        options: ['APK বানাও', 'signing key বানাও (একবারই)']
 
 permissions:
   contents: read
@@ -29,38 +23,7 @@ defaults:
     working-directory: android-app
 
 jobs:
-  # একবারই: key বানায়, আর এনক্রিপ্ট করা ফাইল হিসেবে দেয়। পাসওয়ার্ড শুধু GitHub Secret-এ।
-  signing-key:
-    if: github.event_name == 'workflow_dispatch' && startsWith(inputs.job, 'signing key')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      # key-র ফাইল এই রানের পাতায় থাকে, তাই রিপো private না হলে এখানেই থামে (রানের সময়ের আসল অবস্থা দেখে)
-      - name: রিপো private কি না
-        working-directory: ${{ runner.temp }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true ] || { echo "::error::রিপো private নয়, তাই key বানানো হলো না। android-app/README.md-এর ধাপ ক্রমে করুন।"; exit 1; }
-      - name: key
-        working-directory: ${{ runner.temp }}
-        env:
-          PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          EXISTING: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          [ -z "$EXISTING" ] || { echo "::error::key আগেই বসানো আছে। নতুন key দিলে ফোনের অ্যাপ আর আপডেট হবে না।"; exit 1; }
-          [ "${#PASS}" -ge 20 ] || { echo "::error::আগে ANDROID_KEYSTORE_PASSWORD secret বসান (২০ অক্ষর বা বেশি)।"; exit 1; }
-          keytool -genkeypair -keystore key.p12 -storetype PKCS12 -storepass:env PASS -alias smsbridge -keyalg EC -groupname secp256r1 -validity 18000 -dname "CN=SMS Bridge"
-          base64 -w0 key.p12 > signing-key.txt
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: signing-key
-          path: ${{ runner.temp }}/signing-key.txt
-          retention-days: 1
-          if-no-files-found: error
-
   build:
-    if: github.event_name != 'workflow_dispatch' || !startsWith(inputs.job, 'signing key')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -73,18 +36,24 @@ jobs:
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
       - name: টেস্ট ও lint
         run: ./gradlew --no-daemon :core:test :app:lintRelease :app:assembleDebug
+      # key ফাইল কোথাও জমা থাকে না: একটাই secret থেকে প্রতিবার হুবহু একই key তৈরি হয় (tools/signing_key.py)
+      - name: signing key-র টুল
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q --only-binary :all: cryptography==50.0.1
+          # নকল পাসওয়ার্ডে জানা ফল: টুল বা লাইব্রেরি বদলে key বদলে গেলে এখানেই থামে
+          PASS=abcDEF-123ghi-JKL456x "$RUNNER_TEMP/venv/bin/python" tools/signing_key.py "$RUNNER_TEMP/check.p12" | grep -q 2e951e427dd060fc0973f79985414f299e4436ea72fc2f1b0b9f671dcaf2e6f4
       # PR-এ key লাগে না; main ও হাতে চালানোয় লাগে
       - name: signing key
         if: github.event_name != 'pull_request'
         env:
-          KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          if [ -z "$KEY" ] || [ -z "$PASS" ]; then
-            echo "::warning::signing key বসানো নেই, তাই ফোনে বসানোর APK তৈরি হলো না। android-app/README.md-এর ধাপ দেখুন।"
+          if [ -z "$PASS" ]; then
+            echo "::warning::ANDROID_KEYSTORE_PASSWORD বসানো নেই, তাই ফোনে বসানোর APK তৈরি হলো না। android-app/README.md দেখুন।"
             [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || exit 1
           else
-            printf %s "$KEY" | base64 -d > "$RUNNER_TEMP/key.p12"
+            "$RUNNER_TEMP/venv/bin/python" tools/signing_key.py "$RUNNER_TEMP/key.p12"
             echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/key.p12" >> "$GITHUB_ENV"
           fi
       - name: release APK
@@ -100,7 +69,7 @@ jobs:
           fi
       - name: key মোছা
         if: always()
-        run: rm -f "$RUNNER_TEMP/key.p12"
+        run: rm -f "$RUNNER_TEMP/key.p12" "$RUNNER_TEMP/check.p12"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.ANDROID_KEYSTORE_FILE != ''
         with:
