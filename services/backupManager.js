@@ -18,10 +18,10 @@ const ENC_KEY_RAW = process.env.BACKUP_ENCRYPTION_KEY || '';
 const UPLOADS_DIR = path.join(__dirname, '..', 'public', 'uploads');
 
 // SKIP_TABLES: সেশন/ভারী-লগ টাইপ টেবিল বাদ (services/backup.js এর সাথে সামঞ্জস্যপূর্ণ)
-const SKIP_TABLES = ['session'];
+const SKIP_TABLES = ['session', 'sms_app_release', 'site_app_release'];
 // SQL identifiers cannot be bound parameters; quote by doubling embedded
 // quotes, and (on restore) only accept columns that exist on the table.
-const quoteIdent = (name) => '"' + String(name).replace(/"/g, '""') + '"';
+const quoteIdent = (name) => [].concat(name).map((n) => '"' + String(n).replace(/"/g, '""') + '"').join(', '); // অ্যারে = যৌথ কী
 // ক্রম গুরুত্বপূর্ণ — প্রতিটা টেবিল তার নির্ভরশীল (FK) টেবিলের পরে আসতে হবে, নাহলে INSERT
 // foreign-key violation-এ নিচের catch-এ সাইলেন্টলি স্কিপ হয়ে যায় এবং রিস্টোর "সফল" দেখায়।
 //   • 'roles' users-এর আগে যোগ করা হয়েছে: users.role_key → roles(key) FK। roles রিস্টোর না
@@ -36,7 +36,10 @@ const RESTORE_ORDER = [
   'daily_losses', 'vip_levels', 'mission_defs', 'user_missions', 'mission_claims',
   'wheel_spins', 'loyalty_ledger', 'user_badges', 'free_bets', 'periodic_claims',
   'daily_rewards', 'social_shares', 'bank_cards', 'site_settings', 'bot_activity_logs',
-  'ip_rules', 'backup_history'
+  'ip_rules',
+  // SMS ডিপোজিট (services/smsDeposit/schema.js); sms_accounts → payment_methods, sms_records → payment_requests
+  'payment_methods', 'sms_devices', 'sms_pair_codes', 'sms_nonces', 'sms_accounts', 'sms_records', 'sms_formats', 'sms_settings', 'sms_alerts',
+  'backup_history'
 ];
 
 // RESTORE_ORDER-এর প্রায় সব টেবিলের প্রাইমারি কী 'id', কিন্তু site_settings-এর কী 'key'
@@ -46,7 +49,7 @@ const RESTORE_ORDER = [
 // (নিচের catch-এ) — site_settings ব্যাকআপ থেকে কখনো রিস্টোর হতোই না।
 // roles-এর PK 'id' হলেও migrations সিস্টেম রোলগুলো নিজেই সিড করে, তাই ফ্রেশ DB-তে id নয়,
 // 'key' দিয়েই ডুপ্লিকেট চেনা দরকার (নাহলে একই key দুইবার ঢোকানোর চেষ্টা UNIQUE-এ ভেঙে যেত)।
-const TABLE_CONFLICT_KEY = { site_settings: 'key', roles: 'key' };
+const TABLE_CONFLICT_KEY = { site_settings: 'key', roles: 'key', sms_nonces: ['device_id', 'nonce'], sms_formats: 'format_key', sms_alerts: 'key' };
 
 // users.referred_by_id → users(id) — নিজের টেবিলকেই রেফার করে। ডাম্পের সারিগুলো id-ক্রমে
 // ইনসার্ট হয়, তাই কেউ যদি তার চেয়ে পরে ইনসার্ট হওয়া ইউজারকে রেফার করে থাকে, সেই সারিটা
@@ -353,19 +356,23 @@ async function restoreDatabaseBackup(record) {
       rows = require('../utils/holderName').sanitizeImportedRows(rows).rows;
     }
     if (!rows || rows.length === 0) { results[table] = 0; continue; }
+    const jsonCols = new Set(); // pg অ্যারেকে JSON নয়, PostgreSQL অ্যারে হিসেবে পাঠায়; তাই নিজে লেখা
     const knownCols = new Set((await pool.query(
-      "SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = $2 AND is_generated = 'NEVER'",
-      ['public', table])).rows.map((r) => r.column_name));
+      "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = $1 AND table_name = $2 AND is_generated = 'NEVER'",
+      ['public', table])).rows.map((r) => { if (/^jsonb?$/.test(r.data_type)) jsonCols.add(r.column_name); return r.column_name; }));
     const columns = Object.keys(rows[0]).filter((c) => knownCols.has(c));
     if (!columns.length) { results[table] = 0; skipped[table] = rows.length; continue; }
     const colList = columns.map(quoteIdent).join(', ');
+    // migration এক সারি ডিফল্ট মান বসিয়ে রাখে; অ্যাডমিন কখনো না বদলালে সেটার জায়গায় ব্যাকআপের মান বসে
+    if (table === 'sms_settings') await pool.query('DELETE FROM sms_settings WHERE updated_by IS NULL');
     const conflictKey = TABLE_CONFLICT_KEY[table] || 'id';
     const deferred = (SELF_REFERENCING_COLUMNS[table] || []).filter(c => columns.includes(c));
+    const valueOf = (row, c) => (deferred.includes(c) ? null : jsonCols.has(c) && row[c] !== null && row[c] !== undefined ? JSON.stringify(row[c]) : row[c]);
     let inserted = 0;
     let failed = 0;
 
     const insertOneRow = async (row) => {
-      const values = columns.map(c => (deferred.includes(c) ? null : row[c]));
+      const values = columns.map((c) => valueOf(row, c));
       const placeholders = values.map((_, i) => `$${i + 1}`).join(', ');
       try {
         // বিদ্যমান ডেটা কখনো মোছা/ওভাররাইট হয় না — শুধু প্রাইমারি-কী conflict এ skip (নন-ডেস্ট্রাক্টিভ রিস্টোর)
@@ -384,7 +391,7 @@ async function restoreDatabaseBackup(record) {
       const chunk = rows.slice(i, i + BATCH_SIZE);
       const params = [];
       const tuples = chunk.map((row) => {
-        const rowVals = columns.map(c => (deferred.includes(c) ? null : row[c]));
+        const rowVals = columns.map((c) => valueOf(row, c));
         const placeholders = rowVals.map((v) => { params.push(v); return `$${params.length}`; });
         return `(${placeholders.join(', ')})`;
       });
@@ -519,6 +526,19 @@ async function listBackups({ type = '', limit = 50 } = {}) {
     params
   );
   return r.rows;
+}
+
+/** পাতার তালিকা: প্রতি ধরনের নতুন perType-টা। যেটার ফাইল সার্ভারে আর নেই (নতুন deploy-এ মুছে যায়) সেটা নামানো বা ফেরানো যায় না, তাই বাদ; ইতিহাসের সারি থাকে। */
+async function listUsableBackups({ type = '', perType = 3 } = {}) {
+  const count = {};
+  return (await listBackups({ type, limit: 200 })).filter((b) => {
+    if ((count[b.type] || 0) >= perType) return false;
+    if (b.status === 'completed') {
+      try { if (!fs.existsSync(getBackupFilePath(b))) return false; } catch (_) { return false; }
+    }
+    count[b.type] = (count[b.type] || 0) + 1;
+    return true;
+  });
 }
 
 async function getBackupById(id) {
@@ -746,6 +766,6 @@ async function pruneOldScheduledBackups() {
 const inBackup = (fn) => (...args) => require('./dbContext').runAs('backup', () => fn(...args));
 module.exports = { quoteIdent,
   createDatabaseBackup: inBackup(createDatabaseBackup), createUploadsBackup, createConfigBackup,
-  restoreBackup: inBackup(restoreBackup), listBackups, getBackupById, deleteBackup, getBackupFilePath,
+  restoreBackup: inBackup(restoreBackup), listBackups, listUsableBackups, getBackupById, deleteBackup, getBackupFilePath,
   scheduleAutoBackup, stopAutoBackup, runScheduledBackups: inBackup(runScheduledBackups), runScheduledBackupsOnce, isEncryptionEnabled, BACKUP_DIR, packBuffer, unpackBuffer
 };

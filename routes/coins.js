@@ -6,8 +6,8 @@ const { requireFeature } = require('../middleware/featureGate');
 const businessTime = require('../utils/businessTime');
 const { createBonus } = require('../services/turnover');
 const { hasApprovedDeposit } = require('../services/depositGate');
-const rateLimit = require('express-rate-limit');
-const { ipKeyGenerator } = rateLimit;
+const { rateLimit } = require('express-rate-limit');
+const { ipKeyGenerator } = require('express-rate-limit');
 
 // routes/profile.js-এর claimLimiter-এর হুবহু সীমা: প্রতি ইউজার/IP-তে মিনিটে সর্বোচ্চ ১০ বার
 const claimLimiter = rateLimit({

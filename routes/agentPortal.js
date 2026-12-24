@@ -13,7 +13,7 @@
 // ---------------------------------------------------------------------------
 
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const { ipKeyGenerator } = require('../middleware/rateLimitFactory');
 const RateLimitStore = require('../services/rateLimitStore');
 const { regenerateSession, saveSession } = require('../utils/sessionRegenerate');

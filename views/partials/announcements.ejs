@@ -29,7 +29,7 @@
           <% tickerMsgs.forEach(function(m, i) { %><span><%= m %></span><% if (i < tickerMsgs.length - 1) { %><span class="bk-ticker-sep">&nbsp;&nbsp;★&nbsp;&nbsp;</span><% } %><% }) %>
         </div>
       </div>
-      <a href="/app/update" class="bk-ticker-app"><i class="fas fa-download"></i> APP</a>
+      <% if (!locals.inApp) { %><a href="/app/download" class="bk-ticker-app"><i class="fas fa-download"></i> APP</a><% } %>
     </div>
     <style nonce="<%= cspNonce %>">
   /* Inline style attributes migrated to classes (CSP style-src-attr
@@ -102,7 +102,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    margin: 0 10px 0 8px;
+    margin: 0 14px 0 12px;
     padding: 4px 12px;
     background: #FFD700;
     color: #000;
@@ -111,7 +111,18 @@
     border-radius: 12px;
     text-decoration: none;
     white-space: nowrap;
+    animation: appBeat 1.6s ease-in-out infinite;
   }
+  /* নজর কাড়তে: একটু বড়-ছোট হয়, মাঝে হালকা দুলে ওঠে */
+  @keyframes appBeat {
+    0%, 100% { transform: scale(1); }
+    20% { transform: scale(1.13); }
+    40% { transform: scale(.96); }
+    55% { transform: scale(1.1) rotate(-4deg); }
+    65% { transform: scale(1.1) rotate(4deg); }
+    75% { transform: scale(1.06) rotate(-2deg); }
+  }
+  @media (prefers-reduced-motion: reduce) { .bk-ticker-app { animation: none; } }
   @keyframes scrollLeft {
     0% { transform: translateX(0); }
     100% { transform: translateX(-100%); }

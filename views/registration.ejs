@@ -90,6 +90,7 @@
         </div>
 
         <input type="hidden" name="referralCode" value="<%= ref || '' %>">
+        <% if (ref) { %><p class="auth-note" data-ref-code>🎁 <%= t.referral_code %>: <b><%= ref %></b></p><% } %>
 
         <%- include('partials/captcha-field', { captcha }) %>
 
@@ -104,6 +105,7 @@
           <a href="/privacy"><%= t.privacy_link %></a><%= t.terms_agree_suffix %>
         </p>
 
+        <% if (!locals.inApp) { %>
         <div class="auth-divider"><%= t.or_divider %></div>
 
         <a href="/auth/google" class="auth-google-btn">
@@ -115,6 +117,7 @@
           </svg>
           <%= t.continue_with_google %>
         </a>
+        <% } %>
       </form>
 
       <p class="auth-alt">

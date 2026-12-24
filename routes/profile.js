@@ -1,6 +1,6 @@
 const express = require('express');
-const rateLimit = require('express-rate-limit');
-const { ipKeyGenerator } = rateLimit;
+const { rateLimit } = require('express-rate-limit');
+const { ipKeyGenerator } = require('express-rate-limit');
 const { PROFILE_COLS } = require('../utils/listColumns');
 const router = express.Router();
 const { parseNumber } = require('../utils/numberRules');
@@ -968,8 +968,8 @@ router.post('/cards/delete/:id', isAuth, withdrawPolicy.blockDuringHold('/profil
   res.redirect('back');
 });
 
-router.get('/app-download', isAuth, (req, res) => {
-  res.render('profile/app-download', { user: req.session.user });
+router.get('/app-download', isAuth, async (req, res) => {
+  res.render('profile/app-download', { user: req.session.user, release: await require('./siteApp').safeCurrent() });
 });
 
 router.get('/feedback', isAuth, (req, res) => {
@@ -994,7 +994,7 @@ router.post('/feedback', isAuth, async (req, res) => {
 router.get('/chat', isAuth, (req, res) => {
   res.render('profile/chat', {
     user: req.session.user,
-    supportCategories: require('../services/supportReports').CATEGORIES
+    supportCategories: require('../services/supportReports').MENU_CATEGORIES
   });
 });
 
@@ -1438,7 +1438,7 @@ const PM_FRAGMENTS = {
       } catch (err) { console.error('cards modal error:', err.message); return { cards: [], cryptoCards: [], loadError: true }; }
     }
   },
-  'app-download': { load: async () => ({}) },
+  'app-download': { load: async () => ({ release: await require('./siteApp').safeCurrent() }) },
   support: { load: async () => ({}) },
   'claim-center': { load: async () => ({}) },
   'security-personal': { load: async () => ({}) },

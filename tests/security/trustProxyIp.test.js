@@ -7,7 +7,7 @@ const { expressApp, app } = require('../helpers/app');
 const { getClientIp } = require('../../services/ipRules');
 const { resolveTrustProxyHops } = require('../../utils/trustProxy');
 const { createAdminIpAllowlist } = require('../../middleware/adminIpAllowlist');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const { ipKey } = require('../../middleware/rateLimitPolicy');
 const { runStartupValidation } = require('../../services/envValidator');
 

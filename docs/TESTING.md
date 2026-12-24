@@ -4,6 +4,8 @@
 |---|---|
 | একটা ফাইল | `npx jest --coverage=false tests/<ফাইল>` |
 | পুরো টেস্ট, ৪ ভাগে একসাথে | `npm run test:shards` |
+| পুরো টেস্ট, সারি-ভিত্তিক সুরক্ষা (RLS) চালু রেখে | `RLS=1 npm run test:shards` |
+| RLS চালু রেখে একটা ফাইল | `npm run test:rls -- --runTestsByPath tests/<ফাইল>` |
 | ব্রাউজার (E2E) | `npm run test:e2e` |
 
 দরকার: লোকাল PostgreSQL ১৬ (`postgres:postgres@localhost:5432`) আর `redis-server`।

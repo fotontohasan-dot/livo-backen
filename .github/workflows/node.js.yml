@@ -144,6 +144,95 @@ jobs:
         done || true
         echo "::error::npm test ব্যর্থ — jest-output artifact দেখো।"
 
+  # একই পুরো সুইট, সারি-ভিত্তিক সুরক্ষা (RLS) চালু রেখে: অ্যাপ সীমিত ডাটাবেস ইউজারে, টেস্টের নিজের SQL মালিকে
+  # (jest.rls.config.js, docs/ROW_SECURITY.md)। production-এ RLS ডিফল্টে বন্ধই থাকে।
+  test-rls:
+    name: test with row security (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bet420_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      # অ্যাপ চলে Redis ছাড়া (production-এর মতো); যেসব টেস্ট নিজে Redis চায় শুধু সেগুলোর জন্য
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      NODE_ENV: test
+      # মালিকের ঠিকানা; সীমিত ইউজার ও তার ঠিকানা tests/rls নিজে বানায়
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/bet420_test
+      DATABASE_SSL: false
+      SESSION_SECRET: test_secret_key_for_ci_only
+      REDIS_ENABLED: false
+      REDIS_URL: ''
+      TEST_REDIS_URL: redis://localhost:6379
+      SSLCZ_IS_LIVE: false
+      VAPID_SUBJECT: mailto:test@example.com
+      FRONTEND_URL: http://localhost:4123
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Use Node.js 22.x
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22.x
+        cache: 'npm'
+
+    - name: Install dependencies
+      run: npm ci --legacy-peer-deps
+
+    - name: Build CSS
+      run: npm run build:css
+
+    - name: Run tests
+      id: tests
+      env:
+        NODE_OPTIONS: --max-old-space-size=2048
+      run: |
+        set -o pipefail
+        npm run test:rls -- --shard=${{ matrix.shard }}/4 2>&1 | tee jest-output.log
+
+    - name: Upload test logs
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: jest-rls-output-${{ github.run_number }}-${{ matrix.shard }}
+        path: jest-output.log
+        retention-days: 5
+        if-no-files-found: warn
+
+    - name: Annotate test failures
+      if: failure() && steps.tests.outcome == 'failure'
+      run: |
+        grep -E '^(FAIL|Tests:|Test Suites:)|ডাটাবেস আটকেছে|row-level security' jest-output.log | head -60 | while IFS= read -r line; do
+          echo "::error::$line"
+        done || true
+
   # চার শার্ডের coverage জোড়া দিয়ে jest.config.js-এর সীমা মেলানো হয় (একা একটা শার্ডের সংখ্যা অর্থহীন)
   coverage:
     needs: test

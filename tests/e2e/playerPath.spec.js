@@ -91,7 +91,6 @@ test('রেজিস্ট্রেশন থেকে রিসেটের �
     await page.locator('#bottomSheet input[name="account_number"]').fill(NUMBER);
     await Promise.all([page.waitForURL('**/payment/withdraw'), page.locator('#bottomSheet .sheet-submit').click()]);
     await page.fill('#withdrawForm input[name="amount"]', '300');
-    await page.fill('#secPassword', P2);
     await page.fill('#withdrawForm input[name="withdraw_pin"]', PIN);
     await page.locator('#withdrawSubmitBtn').click();
     await Promise.all([page.waitForURL('**/payment/history'), page.locator('.uc-ok').click()]);

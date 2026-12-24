@@ -5,8 +5,8 @@
 const express = require('express');
 const router = express.Router();
 const { annotateStale } = require('../services/dataFreshness');
-const rateLimit = require('express-rate-limit');
-const { ipKeyGenerator } = rateLimit;
+const { rateLimit } = require('express-rate-limit');
+const { ipKeyGenerator } = require('express-rate-limit');
 const { pool } = require('../db');
 const { runAs } = require('../services/dbContext');
 const { withPublicNames } = require('../utils/publicName');

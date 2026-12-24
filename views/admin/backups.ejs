@@ -120,8 +120,9 @@ const rows = (backups || []).map(row).join('') || '<tr><td colspan="8" class="te
         <a href="/admin/backups?type=config" class="px-4 py-2 u-r-ctl text-sm font-medium ${filterType === 'config' ? 'u-bg-elevated u-text-1' : 'u-bg-card border u-text-2'}">${t('ap5_config')}</a>
     </div>
 
+    <p class="text-sm u-text-2 mb-3">${t('abk_list_hint')}</p>
     <div class="ui-card overflow-x-auto">
-        <table class="ui-table ui-table--cards min-w-[900px]">
+        <table class="ui-table ui-table--cards">
             <thead class="">
                 <tr>
                     <th class="text-left is-muted">${t('ap5_type')}</th>
@@ -143,7 +144,6 @@ const rows = (backups || []).map(row).join('') || '<tr><td colspan="8" class="te
         <ul class="list-disc list-inside space-y-1">
             <li>${t('abk_note_1')}</li>
             <li>${t('abk_note_2')}</li>
-            <li>${t('abk_note_3')}</li>
             <li>${t('abk_note_4')}</li>
         </ul>
     </div>

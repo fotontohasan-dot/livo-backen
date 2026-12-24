@@ -500,7 +500,11 @@ async function notifyAdminsOfMessage(req, user, requestId, note) {
   }
 }
 
-module.exports = {
+// রিসেট কোড খোঁজা হয় code_hash/identifier দিয়ে (লগইন ছাড়াই, কোন ইউজার তা আগে জানা থাকে না),
+// তাই সব কাজ 'job' scope-এ চলে — password_reset_requests টেবিলে RLS চালু থাকলেও (services/rowSecurity.js)
+// এই সার্ভিস সব সারিতে পৌঁছায়, কিন্তু অন্য কোনো (ইউজার) context থেকে টেবিলটা দেখা যায় না।
+// রিসেটের নিয়ম বদলায় না — শুধু ডাটাবেস-context বসে। RLS বন্ধ থাকলে (ডিফল্ট) scoped সম্পূর্ণ নিষ্ক্রিয়।
+module.exports = require('./dbContext').scoped('job', {
   NOTE_MAX, cleanNote, addUserNote, notifyAdminsOfMessage,
   SUPPORT_TELEGRAM_KEY, SUPPORT_WHATSAPP_KEY, SUPPORT_MESSENGER_KEY, SUPPORT_PHONE_KEY, normalizeMessenger,
   normalizeTelegramUrl, toIntlPhone, getSupportContact, waLink, smsLink, notifyAdminsOfRequest,
@@ -508,4 +512,4 @@ module.exports = {
   ttlMinutes, generateCode, normalizeCode, formatCode, hashCode,
   findUserByIdentifier, createRequest, listRequests, countPending, revealCode, cancelRequest, redeem, expireStale,
   directReset, resolveAccountId
-};
+});

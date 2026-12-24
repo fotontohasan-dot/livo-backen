@@ -1,4 +1,4 @@
-// kyc_required_for_withdrawal: ডিফল্ট "লাগবে"; বদলাতে settings_edit + 2FA; লেখা KYC → অ্যাডমিন অনুমোদন → উইথড্র।
+// kyc_required_for_withdrawal: ডিফল্ট "লাগবে না"; বদলাতে settings_edit + 2FA; লেখা KYC → অ্যাডমিন অনুমোদন → উইথড্র।
 process.env.FIREWALL_URL_SCAN = 'false';
 const { pool } = require('../../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone, extractCsrfToken, REALISTIC_UA } = require('../helpers/app');
@@ -32,8 +32,22 @@ beforeAll(openWithdrawWindow);
 beforeEach(() => setValue(null));
 afterAll(() => setValue(null));
 
-test('ডিফল্ট ও অচেনা মানে KYC লাগে; উইথড্র হয় না', async () => {
-  for (const v of [null, '1', '', 'false', 'no', '00']) { await setValue(v); expect(await isKycRequired()).toBe(true); }
+test('ডিফল্টে KYC লাগে না, পাতা ও লিংক নেই, জমাও নেওয়া হয় না', async () => {
+  for (const v of [null, '0', '', 'false', '00']) { await setValue(v); expect(await isKycRequired()).toBe(false); }
+  await setValue(null);
+  const u = await noKyc();
+  expect((await u.agent.get('/extra/kyc')).headers.location).toBe('/profile');
+  const profile = await u.agent.get('/profile');
+  expect(profile.text).not.toMatch(/href="\/(extra\/)?kyc"/);
+  await u.agent.post('/extra/kyc').type('form').send({ full_name: 'Rahim Uddin', document_type: 'NID', document_number: 'NID-1', date_of_birth: '1990-05-17', _csrf: extractCsrfToken(profile.text) });
+  expect((await pool.query('SELECT 1 FROM kyc_requests WHERE user_id = $1', [u.id])).rowCount).toBe(0);
+  for (const page of ['/', '/help-center', '/chat', '/profile/support']) expect((await u.agent.get(page)).text).not.toMatch(/href="\/(extra\/)?kyc"|data-category="kyc"/);
+  await withdraw(u, 500);
+  expect(await withdrawals(u.id)).toBe(1);
+});
+
+test('অ্যাডমিন চালু করলে KYC ছাড়া উইথড্র হয় না', async () => {
+  await setValue('1');
   const u = await noKyc();
   const res = await withdraw(u, 500);
   expect(res.headers.location).toBe('/extra/kyc');
@@ -61,18 +75,19 @@ test('সেটিং: 2FA ছাড়া/ভুল মান/পারমি�
   expect(await stored()).toBeNull();
   for (const bad of ['false', '2', '']) await save(adm, bad, await admin2faCode(adm.id));
   expect(await stored()).toBeNull();
-  await adm.agent.post('/admin/settings/update').type('form').send({ [KYC_KEY]: '0', _csrf: adm.token });
+  await adm.agent.post('/admin/settings/update').type('form').send({ [KYC_KEY]: '1', _csrf: adm.token });
   expect(await stored()).toBeNull();
   const viewer = await makeAdmin({ settings_view: true });
-  await save(viewer, '0', await admin2faCode(viewer.id));
+  await save(viewer, '1', await admin2faCode(viewer.id));
   expect(await stored()).toBeNull();
-  await save(adm, '0', await admin2faCode(adm.id));
-  expect(await stored()).toBe('0');
+  await save(adm, '1', await admin2faCode(adm.id));
+  expect(await stored()).toBe('1');
   const a = await pool.query(`SELECT details FROM audit_logs WHERE action = 'WITHDRAW_POLICY_CHANGED' AND actor_id = $1`, [adm.id]);
-  expect(a.rows.map((r) => r.details)).toEqual([expect.objectContaining({ key: KYC_KEY, old: '1', new: '0' })]);
+  expect(a.rows.map((r) => r.details)).toEqual([expect.objectContaining({ key: KYC_KEY, old: '0', new: '1' })]);
 });
 
 test('লেখা KYC জমা → তালিকায় নম্বর ও জন্মতারিখ শুধু kyc_view দেখে → অনুমোদন → উইথড্র', async () => {
+  await setValue('1');
   const u = await noKyc();
   const page = await u.agent.get('/extra/kyc');
   const number = `NID-${Date.now()}`;

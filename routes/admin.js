@@ -98,7 +98,7 @@ router.get('/api/analytics', isAdmin, rbac.requirePermission('dashboard_view'), 
   }
 });
 
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const { pool } = require('../db');
 const { settleSelectionsForMarket } = require('../services/accumulator');
 const { settleBet, settleMarketBets, voidMarketBets, isValidWinningRunner } = require('../services/settlement');
@@ -1321,7 +1321,7 @@ router.post('/settings/withdraw-policy', rbac.requirePermission('settings_edit')
     }
     next[withdrawPolicy.KYC_KEY] = kyc;
 
-    const old = { [withdrawPolicy.HOLD_KEY]: String(withdrawPolicy.DEFAULT_HOLD_HOURS), [withdrawPolicy.KYC_KEY]: '1' }; // সেটিং না থাকলে যে মান কার্যকর
+    const old = { [withdrawPolicy.HOLD_KEY]: String(withdrawPolicy.DEFAULT_HOLD_HOURS), [withdrawPolicy.KYC_KEY]: '0' }; // সেটিং না থাকলে যে মান কার্যকর
     (await pool.query('SELECT key, value FROM site_settings WHERE key = ANY($1)', [Object.keys(next)]))
       .rows.forEach((r) => { old[r.key] = r.value; });
     for (const [key, value] of Object.entries(next)) {
@@ -5592,7 +5592,7 @@ const backup2FA = (action) => requireAdmin2FA({ action, redirectTo: '/admin/back
 router.get('/backups', rbac.requirePermission('backups_manage'), async (req, res) => {
   try {
     const { type = '' } = req.query;
-    const backups = await backupManager.listBackups({ type, limit: 100 });
+    const backups = await backupManager.listUsableBackups({ type });
     res.render('admin/backups', {
       backups, filterType: type,
       encryptionEnabled: backupManager.isEncryptionEnabled(),

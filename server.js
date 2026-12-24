@@ -90,6 +90,7 @@ async function gracefulShutdown(signal) {
     try { require('./services/scheduler').stop(); } catch (e) {}
     try { require('./services/queue').stopWorker(); } catch (e) {}
     // ২. চলমান কিউ কাজ গুছিয়ে শেষ করা (ক্লেইম করা batch মাঝপথে ফেলা হয় না)
+    try { await require('./services/scheduler').drain(); } catch (e) {}
     try { await require('./services/queue').stopWorkerAndDrain(); } catch (e) {}
     try { require('./services/matchUpdater').stopMatchSync(); } catch (e) {}
     try { require('./services/backupManager').stopAutoBackup(); } catch (e) {}

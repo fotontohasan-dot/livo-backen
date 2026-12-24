@@ -321,18 +321,23 @@ describe('পেমেন্ট বাটনে যুক্ত অ্যাড�
     expect(Number(log.actor_id)).toBe(admin.id);
   }
 
-  test.each([['কখনো হয়নি', 'admin_2fa_verified_at = NULL'], ['৬ মিনিট আগের', "admin_2fa_verified_at = NOW() - INTERVAL '6 minutes'"], ['2FA বন্ধ', 'totp_enabled = false']])(
-    'সাম্প্রতিক 2FA নেই (%s) → কিছুই বদলায় না', async (_n, set) => {
-      const a = await makeAdmin(null);
-      await swap(a.id);
-      await pool.query(`UPDATE users SET ${set} WHERE id = $1`, [a.id]);
-      for (const action of ['approve', 'reject']) {
-        const { u, id } = await attempt(action);
-        await waitCall('answerCallbackQuery', (b) => b.show_alert === true && b.text.includes('2FA'));
-        expect(await status(id)).toBe('pending');
-        expect(await coins(u.id)).toBe(1000);
-      }
-    });
+  test('যুক্ত করার পর আর 2FA কোড লাগে না, শেষ যাচাই যত পুরনোই হোক', async () => {
+    const a = await makeAdmin(null);
+    await swap(a.id);
+    for (const at of ['NULL', "NOW() - INTERVAL '90 days'"]) {
+      await pool.query(`UPDATE users SET admin_2fa_verified_at = ${at} WHERE id = $1`, [a.id]);
+      await allowed('approve', a);
+      await allowed('reject', a);
+    }
+  });
+
+  test('যুক্ত অ্যাডমিনের 2FA বন্ধ → আটকায়', async () => {
+    const a = await makeAdmin(null);
+    await swap(a.id);
+    await pool.query('UPDATE users SET totp_enabled = false WHERE id = $1', [a.id]);
+    await denied('approve', 'no_2fa');
+    await denied('reject', 'no_2fa');
+  });
 
   test('কারো সাথে যুক্ত নয় → আটকায়', async () => {
     await swap(null);

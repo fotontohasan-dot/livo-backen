@@ -3,13 +3,13 @@ const { requireRecentAdmin2FA } = require('../middleware/requireRecentAdmin2FA')
 const router = express.Router();
 const { alertLargeWithdraw } = require('../services/moneyWatch');
 const { pool } = require('../db');
-const passwordHash = require('../services/passwordHash');
-const { as } = require('../services/dbContext');
+const { as, runForUser } = require('../services/dbContext');
 const { createBonus, createDepositTurnover, canWithdraw } = require('../services/turnover');
 const { grantFirstDepositFreeBet } = require('../services/freebet');
 const { afterDepositCommit: referralAfterDepositCommit } = require('../services/referralRewards');
 const paymentMethods = require('../services/paymentMethods');
 const trxIds = require('../services/transactionId');
+const smsMatch = require('../services/smsDeposit/match');
 const rbac = require('../services/rbac');
 const { logEvent: logAuditEvent } = require('../services/auditLog');
 const { publicMessage } = require('../utils/safeError');
@@ -26,7 +26,7 @@ const { requireAdmin2FA } = require('../middleware/requireAdmin2FA');
 
 const { isAuth, isAdminForbidden, requireVerifiedEmail, requireApprovedKyc } = require('../middleware/auth');
 const crypto = require('crypto');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const { getBaseUrl } = require('../utils/publicUrl');
 const sslcommerz = require('../services/sslcommerz');
 const paymentVerification = require('../services/paymentVerification');
@@ -64,10 +64,11 @@ async function notifyAdmins(title, message) {
   try {
     const admins = await pool.query("SELECT id FROM users WHERE role = 'admin'");
     for (const a of admins.rows) {
-      await pool.query(
+      // সারিটা অ্যাডমিনের, অনুরোধটা ইউজারের; শুধু এই লেখাটা অ্যাডমিনের হয়ে চলে
+      await runForUser(a.id, () => pool.query(
         `INSERT INTO notifications (user_id, title, message, type) VALUES ($1, $2, $3, 'info')`,
         [a.id, title, message]
-      );
+      ));
     }
   } catch (e) {
     console.error('notifyAdmins error:', e.message);
@@ -225,6 +226,7 @@ router.post('/deposit', isAuth, requireFeature('deposit'), paymentLimiter, async
   // দৈনিক সীমা, অপেক্ষমাণ সংখ্যা ও INSERT একই ট্রানজেকশনে, users রো-র লকের ভেতরে (services/depositRules.js)।
   // fail-closed: ডেটাবেজে সমস্যা হলে ডিপোজিট জমা হয় না।
   const client = await pool.connect();
+  let createdId = null; // COMMIT হলে; জানানো ও SMS মিলানো client.release()-এর পরে
   try {
     await client.query('BEGIN');
     const issue = await depositRules.lockAndCheckUser(client, userId, amount);
@@ -255,10 +257,7 @@ router.post('/deposit', isAuth, requireFeature('deposit'), paymentLimiter, async
       [userId, method, amount, transaction_id, account_number, wantBonus, channelId]
     );
     await client.query('COMMIT');
-    await notifyAdmins('নতুন ডিপোজিট রিকোয়েস্ট', `${req.session.user.username} ${amount} টাকা ডিপোজিট চেয়েছে (${method})।`);
-    notifyPaymentRequest(created.rows[0].id); // fire-and-forget; কখনো throw করে না
-    req.flash('success', req.t('payment_deposit_request_sent'));
-    res.redirect('/payment/history');
+    createdId = created.rows[0].id;
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     if (trxIds.isUniqueViolation(err)) {
@@ -268,10 +267,19 @@ router.post('/deposit', isAuth, requireFeature('deposit'), paymentLimiter, async
     }
     console.error('deposit error:', err.message);
     req.flash('error', req.t('payment_generic_error'));
-    res.redirect('/payment/deposit');
+    return res.redirect('/payment/deposit');
   } finally {
     client.release();
   }
+  // SMS আগেই এসে থাকলে ও সব শর্ত মিললে অটো-অ্যাপ্রুভ (services/smsDeposit/match.js; কখনো throw করে না)।
+  // না মিললে আগের মতোই pending; কারণ শুধু অ্যাডমিনের Telegram-এ যায়, ইউজারকে বলা হয় না।
+  const sms = await smsMatch.onDepositCreated(createdId, method);
+  if (!sms.approved) {
+    await notifyAdmins('নতুন ডিপোজিট রিকোয়েস্ট', `${req.session.user.username} ${amount} টাকা ডিপোজিট চেয়েছে (${method})।`);
+    notifyPaymentRequest(createdId, { note: sms.note }); // fire-and-forget; কখনো throw করে না
+  }
+  req.flash('success', req.t(sms.approved ? 'payment_approved' : 'payment_deposit_request_sent'));
+  res.redirect('/payment/history');
 });
 
 // ==================== অ্যাডমিন: পেমেন্ট মেথড (ডিপোজিট অ্যাকাউন্ট) ম্যানেজমেন্ট ====================
@@ -507,9 +515,6 @@ router.get('/withdraw', isAuth, requireFeature('withdrawal'), attachWithdrawalWi
     // Number() না করলে টেমপ্লেটের (coins || 0).toFixed(2) ক্র্যাশ করত।
     const result = await pool.query('SELECT coins FROM users WHERE id=$1', [req.session.user.id]);
     const coins = Number(result.rows[0]?.coins) || 0;
-    // শুধু-Google অ্যাকাউন্টে পাসওয়ার্ড ফিল্ড লুকানো (POST-এ পাসওয়ার্ড-ধাপ বাদ, PIN বাধ্যতামূলক)
-    const pu = await pool.query('SELECT password_unusable FROM users WHERE id=$1', [req.session.user.id]);
-    const passwordUnusable = pu.rows[0]?.password_unusable === true;
 
     // PIN স্ট্যাটাস আনতে না পারা মারাত্মক নয় — সেক্ষেত্রে fail-closed ধরে
     // নেওয়া হয় (PIN নেই), ফলে ফর্মটা gated থাকে।
@@ -546,7 +551,6 @@ router.get('/withdraw', isAuth, requireFeature('withdrawal'), attachWithdrawalWi
       cards: ewalletCards,
       cryptoCards,
       hasWithdrawPin,
-      passwordUnusable,
       withdrawLock,
       minWithdraw: await depositRules.getMinWithdraw(),
       feePct: await feePercent('withdraw', pool)
@@ -577,7 +581,7 @@ router.get('/withdraw/turnover-status', isAuth, requireFeature('withdrawal'), as
 
 router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawalWindow(), withdrawPolicy.blockDuringHold('/payment/withdraw'), requireVerifiedEmail, requireApprovedKyc, paymentLimiter, async (req, res) => {
   // টাকা যায় শুধু সেভ করা অ্যাকাউন্টে: ফর্ম থেকে শুধু তার id আসে, নম্বর ও মেথড নিচে bank_cards থেকে
-  const { wallet_id: walletId, password, withdraw_pin } = req.body;
+  const { wallet_id: walletId, withdraw_pin } = req.body;
   const amount = parseAmount(req.body.amount);
   const userId = req.session.user.id;
 
@@ -591,37 +595,28 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
     return res.redirect('/payment/withdraw');
   }
 
-  // ---- Login-password re-check + withdraw PIN (fail-closed) ----
+  // ---- Withdraw PIN (fail-closed) ----
   const failWithdraw = function (key) {
     req.flash('error', req.t(key));
     return res.redirect('/payment/withdraw');
   };
   try {
-    const u = await pool.query('SELECT password, withdraw_pin_hash, password_unusable FROM users WHERE id=$1', [userId]);
+    const u = await pool.query('SELECT withdraw_pin_hash FROM users WHERE id=$1', [userId]);
     const row = u.rows[0];
     if (!row) return failWithdraw('payment_generic_error');
-    // নিয়ম: Withdraw PIN সেট না করলে কেউই উইথড্র করতে পারবে না।
+    // মালিকের সিদ্ধান্ত: উইথড্রতে শুধু Withdraw PIN লাগে, লগইন পাসওয়ার্ড আর চাওয়া হয় না।
+    // PIN সেট না করলে কেউই উইথড্র করতে পারে না; ভুল PIN-এ লক services/withdrawPin.js-এ।
     if (!row.withdraw_pin_hash) return failWithdraw('payment_pin_setup_required');
-    // শুধু-Google অ্যাকাউন্ট: পাসওয়ার্ড ইউজার জানে না, তাই পাসওয়ার্ড-ধাপ বাদ।
-    const passwordUnusable = row.password_unusable === true;
-    if (row.password && !passwordUnusable) {
-      if (!password || typeof password !== 'string' || !(await passwordHash.verify(password, row.password))) {
-        return failWithdraw('payment_password_incorrect');
+    if (!withdraw_pin) return failWithdraw('payment_pin_required');
+    const pinCheck = await verifyPin(userId, withdraw_pin, req.ip);
+    if (!pinCheck.success) {
+      if (pinCheck.locked) {
+        const mins = Math.ceil((pinCheck.remainingMs || 0) / 60000);
+        req.flash('error', req.t('payment_pin_locked').replace('{value}', mins));
+        return res.redirect('/payment/withdraw');
       }
+      return failWithdraw('payment_pin_incorrect');
     }
-    if (row.withdraw_pin_hash) {
-      if (!withdraw_pin) return failWithdraw('payment_pin_required');
-      const pinCheck = await verifyPin(userId, withdraw_pin, req.ip);
-      if (!pinCheck.success) {
-        if (pinCheck.locked) {
-          const mins = Math.ceil((pinCheck.remainingMs || 0) / 60000);
-          req.flash('error', req.t('payment_pin_locked').replace('{value}', mins));
-          return res.redirect('/payment/withdraw');
-        }
-        return failWithdraw('payment_pin_incorrect');
-      }
-    }
-    if (!row.password && !row.withdraw_pin_hash) return failWithdraw('payment_pin_setup_required');
   } catch (e) {
     console.error('withdraw auth check error:', e.message);
     return failWithdraw('payment_generic_error');
@@ -946,6 +941,20 @@ router.get('/admin/summary', isAdminForbidden, rbac.requirePermission('reports_v
   }
 });
 
+/** pending ডিপোজিটের পাশে SMS মিলের ফল: id → { ok, text, checks: [{ label, ok }] }। ব্যর্থ হলে পাতা ভাঙে না। */
+async function smsResults(req, rows) {
+  try {
+    return Object.fromEntries([...await smsMatch.explain(rows)].map(([id, v]) => [id, {
+      ok: v.ok,
+      text: req.t(v.ok ? (v.mode === 'on' ? 'smsd_all_ok' : 'smsd_would') : (v.checks.length > 1 ? 'smsd_not_auto' : 'smsd_no_sms')),
+      checks: v.checks.length > 1 ? v.checks.map((c) => ({ label: req.t(`smsd_chk_${c.key}`), ok: c.ok })) : []
+    }]));
+  } catch (e) {
+    console.error('sms match results error:', e.message);
+    return {};
+  }
+}
+
 // অ্যাডমিন রিডিজাইন: পেজের ট্যাব (ডিপোজিট · উত্তোলন) URL-এর ?tab= দিয়ে, তাই প্রতিটা
 // ট্যাব শুধু নিজের ধরনের অনুরোধ আনে। অপেক্ষমাণগুলো আগে, তারপর সাম্প্রতিক নিষ্পন্ন।
 // ?format=json — নতুন অনুরোধ এলে পেজ রিফ্রেশ ছাড়াই কার্ড যোগ করার জন্য (একই permission)।
@@ -962,14 +971,16 @@ router.get('/admin/payments', isAdminForbidden, rbac.requirePermission('payments
       [tab]
     );
     if (req.query.format === 'json') {
-      return res.json({ success: true, tab, requests: result.rows.filter((r) => r.status === 'pending').slice(0, 200).map(paymentRow) });
+      const pend = result.rows.filter((r) => r.status === 'pending').slice(0, 200);
+      const sms = await smsResults(req, pend);
+      return res.json({ success: true, tab, requests: pend.map((r) => ({ ...paymentRow(r), sms: sms[r.id] })) });
     }
     const counts = await pool.query(
       `SELECT type, COUNT(*)::int AS c FROM payment_requests WHERE status = 'pending' GROUP BY type`
     );
     const pending = { deposit: 0, withdraw: 0 };
     counts.rows.forEach((r) => { pending[r.type] = r.c; });
-    res.render('payment/admin', { user: req.session.user, requests: result.rows, tab, pending });
+    res.render('payment/admin', { user: req.session.user, requests: result.rows, tab, pending, sms: await smsResults(req, result.rows) });
   } catch (err) {
     console.error('admin payments load error:', err.message);
     if (req.query.format === 'json') return res.status(500).json({ success: false, requests: [] });
@@ -1030,6 +1041,8 @@ async function creditApprovedDeposit(client, request) {
     // Turnover V2: প্রতিটি approved Deposit-এর আলাদা এন্ট্রি — required = Deposit × turnover_no_bonus_multiplier (ডিফল্ট ২)
     // + Bonus × turnover_multiplier (ডিফল্ট ৫); services/turnover.js createDepositTurnover।
     await createDepositTurnover(client, { userId: request.user_id, depositId: request.id, depositAmount: request.amount, bonusAmount: bonusGiven });
+    // মেলা SMS থাকলে সেটাও এই transaction-এ used, যাতে আর কোনো ডিপোজিটে না লাগে
+    await smsMatch.markUsedOnApprove(client, request);
     // রেফারেল বোনাস এখানে নয় — ডিপোজিট COMMIT-এর পরে আলাদা ট্রানজ্যাকশনে (services/referralRewards.js)।
   }
 
@@ -1504,6 +1517,9 @@ router.post('/sslcommerz/ipn', as('callback'), async (req, res) => {
 // স্বাক্ষর-যাচাইসহ বৈধ রুট: POST /wallet-callback/:provider (routes/walletCallback.js)।
 
 router.creditApprovedDeposit = creditApprovedDeposit;
+// SMS মিলিয়ে ডিপোজিট: ফোন, নাম্বার, সীমা, চালু/বন্ধ
+router.use(require('./smsAdmin'));
+
 module.exports = router;
 module.exports.creditApprovedDeposit = creditApprovedDeposit;
 module.exports.approvePaymentRequestById = approvePaymentRequestById;

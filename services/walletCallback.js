@@ -278,7 +278,9 @@ function bootWarnings(env = process.env) {
 }
 
 function logBootWarnings(logger = console, env = process.env) {
-  const w = bootWarnings(env);
+  // যে ওয়ালেটের কোনো সেটিং বসানো হয়নি সেটা ইচ্ছা করেই বন্ধ (callback বন্ধই থাকে), তাই লগে সতর্কতা নয়
+  const used = WALLETS.filter((x) => Object.keys(env).some((k) => k.startsWith(envKey(x, '')) && String(env[k]).trim()));
+  const w = bootWarnings(env).filter((x) => used.includes(x.split(':')[0]));
   if (w.length === 0) return w;
   logger.warn('⚠️ ওয়ালেট callback কনফিগ সতর্কতা:');
   w.forEach((x) => logger.warn('   - ' + x));

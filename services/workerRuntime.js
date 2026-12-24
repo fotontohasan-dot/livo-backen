@@ -131,7 +131,7 @@ function defaultServices({ bootDelayMs = 0 } = {}) {
     {
       name: 'scheduler',
       start: () => require('./scheduler').start(),
-      stop: () => require('./scheduler').stop(),
+      stop: () => { const s = require('./scheduler'); s.stop(); return s.drain && s.drain(); },
     },
     {
       name: 'matchSync',

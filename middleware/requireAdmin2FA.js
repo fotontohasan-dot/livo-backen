@@ -14,7 +14,7 @@
 // যাতে ৬-সংখ্যার কোড ব্রুট-ফোর্স করা না যায়।
 // ---------------------------------------------------------------------------
 
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const RateLimitStore = require('../services/rateLimitStore');
 const { userOrIpKey } = require('./rateLimitPolicy');
 const { verifyAdminSecondFactor } = require('../services/adminSecondFactor');

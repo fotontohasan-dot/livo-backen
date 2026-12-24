@@ -7,7 +7,7 @@ const crypto = require('crypto');
 const { normalizeEmail, normalizeUsername, normalizePhone, isAllowedUsername } = require('../utils/identity');
 const { findAccount } = require('../services/accountLookup');
 const { validatePassword, validateForAccount, ACCOUNT_COLUMNS } = require('../utils/passwordPolicy');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const { logEvent: logAuditEvent } = require('../services/auditLog');
 const { pool } = require('../db');
 const { createReferral } = require('../services/referral');
@@ -160,13 +160,17 @@ async function recordLogin(req, userId, vpnInfo = null) {
       `UPDATE users SET last_login = NOW(), last_ip = $1, last_device = $2, login_count = COALESCE(login_count,0) + 1 WHERE id = $3`,
       [ip, ua, userId]
     );
-    const inserted = await pool.query(
+    // login_logs টেবিলে RLS চালু থাকতে পারে (services/rowSecurity.js); লগইনের এই মুহূর্তে
+    // সেশন এখনো পুরোপুরি বসেনি, কিন্তু userId জানা — তাই স্পষ্টভাবে সেই ইউজারের context-এ লেখা হয়।
+    // RLS বন্ধ থাকলে (ডিফল্ট) runForUser সম্পূর্ণ নিষ্ক্রিয়।
+    const { runForUser } = require('../services/dbContext');
+    const inserted = await runForUser(userId, () => pool.query(
       `INSERT INTO login_logs (user_id, ip, user_agent, device_fingerprint, is_vpn, is_proxy, is_tor, is_hosting, ip_risk_score)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
       [userId, ip, ua, deviceFingerprint,
         !!(vpnInfo && vpnInfo.isVpn), !!(vpnInfo && vpnInfo.isProxy), !!(vpnInfo && vpnInfo.isTor), !!(vpnInfo && vpnInfo.isHosting),
         (vpnInfo && vpnInfo.riskScore) || 0]
-    );
+    ));
     loginLogId = inserted.rows[0]?.id || null;
   } catch (e) {
     console.error('recordLogin error:', e.message);
@@ -235,12 +239,37 @@ async function insertWithUniqueReferralCode(username, insertFn) {
   throw lastErr;
 }
 
+// রেফারেল লিংকে চাপলে কোডটা ৩০ দিন কুকিতে থাকে। এর মধ্যে ফর্ম বা Google, যেভাবেই নতুন অ্যাকাউন্ট খোলা হোক, রেফারেল বসে।
+const REF_COOKIE = 'ref_code';
+const refCookieOptions = () => ({ httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/' });
+const cleanRef = (v) => (typeof v === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(v) ? v : '');
+const savedRef = (req) => cleanRef(req.cookies && req.cookies[REF_COOKIE]);
+
+async function referrerIdOf(code) {
+  if (!code) return null;
+  const r = await pool.query('SELECT id FROM users WHERE referral_code = $1', [code]);
+  return r.rows[0] ? r.rows[0].id : null;
+}
+
+/** ফ্রড ও ডুপ্লিকেট-অ্যাকাউন্ট যাচাই; কখনো রেজিস্ট্রেশন আটকায় না */
+function checkNewAccount(req, userId, { email = null, phone = null, device = null } = {}) {
+  const deviceFingerprint = req.headers['x-device-fingerprint'] || req.body?.device_fingerprint || null;
+  scanRegistration(userId, { ip: (req.ip || ''), deviceFingerprint, email: email || null, phone: phone || null })
+    .catch(e => console.error('fraud scanRegistration error:', e.message));
+  const ua = parseUserAgent(req.get('user-agent') || '');
+  evaluateDuplicateAccount(userId, {
+    ip: (req.ip || ''), deviceFingerprint, deviceSignature: device?.signature || null, browser: ua.browser, os: ua.os
+  }).catch(e => console.error('duplicate account evaluate error:', e.message));
+}
+
 router.get('/register', async (req, res) => {
-  const ref = req.query.ref || '';
+  const linkRef = cleanRef(req.query.ref);
+  if (linkRef) res.cookie(REF_COOKIE, linkRef, { ...refCookieOptions(), maxAge: 30 * 24 * 60 * 60 * 1000 });
+  const ref = linkRef || savedRef(req);
   // ক্লিক রেকর্ড — ব্যর্থ হলে পেজ লোড আটকায় না (recordReferralClick কখনো throw করে না)
-  if (ref) {
+  if (linkRef) {
     try {
-      await recordReferralClick({ code: String(ref), ip: getReqIp(req), userAgent: req.get('user-agent') || '', viewerUserId: req.session && req.session.user && req.session.user.id });
+      await recordReferralClick({ code: linkRef, ip: getReqIp(req), userAgent: req.get('user-agent') || '', viewerUserId: req.session && req.session.user && req.session.user.id });
     } catch (e) { console.error('referral click error:', e.message); }
   }
   const botCheck = evaluateRequest({ ip: getReqIp(req), userAgent: req.get('user-agent') || '', endpoint: '/register', req });
@@ -262,7 +291,7 @@ router.post('/register', async (req, res) => {
   const username = normalizeUsername(rawUsername);
   const email = normalizeEmail(rawEmail);
   const phone = normalizePhone(rawPhone);
-  const ref = referralCode || req.query.ref || '';
+  const ref = cleanRef(referralCode) || cleanRef(req.query.ref) || savedRef(req);
   const reqIp = getReqIp(req);
   const userAgent = req.get('user-agent') || '';
 
@@ -347,11 +376,7 @@ router.post('/register', async (req, res) => {
 
     const hashed = await passwordHash.hash(password);
 
-    let referredById = null;
-    if (ref) {
-      const referrer = await pool.query('SELECT id FROM users WHERE referral_code = $1', [ref]);
-      if (referrer.rows[0]) referredById = referrer.rows[0].id;
-    }
+    const referredById = await referrerIdOf(ref);
 
     // রেফারেল কোড ইনসার্ট — কলিশন-সেফ।
     // আগে কোড ছিল username-এর প্রথম ৪ অক্ষর + ৪ ডিজিট র‍্যান্ডম, অর্থাৎ একই ৪-অক্ষরের প্রিফিক্স
@@ -369,6 +394,7 @@ router.post('/register', async (req, res) => {
     if (referredById) {
       await createReferral(null, referredById, newUserId);
     }
+    res.clearCookie(REF_COOKIE, refCookieOptions());
 
     const regLogin = await recordLogin(req, newUserId);
     // লগইনের মতোই রেজিস্ট্রেশনেও সেশন আইডি নতুন হয়। CSRF সিক্রেট রাখা হয়, যাতে খোলা অন্য ট্যাব/ফর্ম না ভাঙে।
@@ -400,23 +426,7 @@ router.post('/register', async (req, res) => {
       }
     }
 
-    // ফ্রড চেক — কখনো রেজিস্ট্রেশন ব্লক করে না, ব্যর্থ হলেও silently এগিয়ে যায়
-    scanRegistration(newUserId, {
-      ip: (req.ip || ''),
-      deviceFingerprint: req.headers['x-device-fingerprint'] || req.body?.device_fingerprint || null,
-      email: email || null,
-      phone: phone || null
-    }).catch(e => console.error('fraud scanRegistration error:', e.message));
-
-    // ডুপ্লিকেট অ্যাকাউন্ট চেক — কখনো রেজিস্ট্রেশন ব্লক করে না, ব্যর্থ হলেও silently এগিয়ে যায়
-    const regParsedUA = parseUserAgent(req.get('user-agent') || '');
-    evaluateDuplicateAccount(newUserId, {
-      ip: (req.ip || ''),
-      deviceFingerprint: req.headers['x-device-fingerprint'] || req.body?.device_fingerprint || null,
-      deviceSignature: regDevice?.signature || null,
-      browser: regParsedUA.browser,
-      os: regParsedUA.os
-    }).catch(e => console.error('duplicate account evaluate error:', e.message));
+    checkNewAccount(req, newUserId, { email, phone, device: regDevice });
 
     req.flash('success', email
       ? req.t('register_success_verify')
@@ -462,6 +472,7 @@ async function completeLogin(req, user, vpnInfo) {
   const loginResult = await recordLogin(req, user.id, vpnInfo);
   req.session.user = sanitizeUser(user);
   const deviceResult = await recordDeviceLogin(req, user.id, loginResult.loginLogId);
+  req.loginDevice = deviceResult;
 
   // ফ্রড চেক (অস্বাভাবিক লগইন, ঘনঘন IP/ডিভাইস পরিবর্তন, VPN/Proxy/Tor) — কখনো লগইন ব্লক করে না
   scanLogin(user.id, {
@@ -509,7 +520,7 @@ function googleRedirectUri(req) {
  *    (এমনকি Google আমাদের কখনো সেটা দেয়ও না) — বরং একটা র‍্যান্ডম, কখনো কাউকে না-জানানো ৩২-বাইট
  *    সিক্রেটের hash বসানো হয় শুধু NOT NULL কলাম পূরণের জন্য, যা দিয়ে কখনো লগইন করা সম্ভব না।
  */
-async function findOrCreateGoogleUser(profile) {
+async function findOrCreateGoogleUser(profile, refCode = '') {
   let existing = await pool.query('SELECT * FROM users WHERE google_id = $1', [profile.googleId]);
   if (existing.rows[0]) return existing.rows[0];
 
@@ -540,15 +551,17 @@ async function findOrCreateGoogleUser(profile) {
   }
   // সাধারণ রেজিস্ট্রেশনের মতোই কলিশন-সেফ কোড — এখানেও আগে ৪ ডিজিট র‍্যান্ডম ব্যবহার হতো,
   // ফলে একই ইউনিক-কনস্ট্রেইন্ট ব্যর্থতায় Google Sign-In-ও ভেঙে পড়তে পারত।
+  const referredById = await referrerIdOf(refCode);
   const created = await insertWithUniqueReferralCode(username, (code) => pool.query(`
-    INSERT INTO users (username, email, password, role, coins, referral_code, email_verified, google_id, auth_provider, full_name, avatar, created_at, password_unusable)
-    VALUES ($1, $2, $3, 'user', 0, $4, $5, $6, 'google', $7, $8, NOW(), true) RETURNING *
-  `, [username, normalizeEmail(profile.email), unusablePassword, code, profile.emailVerified, profile.googleId, profile.name, profile.picture]));
+    INSERT INTO users (username, email, password, role, coins, referral_code, email_verified, google_id, auth_provider, full_name, avatar, created_at, password_unusable, referred_by_id)
+    VALUES ($1, $2, $3, 'user', 0, $4, $5, $6, 'google', $7, $8, NOW(), true, $9) RETURNING *
+  `, [username, normalizeEmail(profile.email), unusablePassword, code, profile.emailVerified, profile.googleId, profile.name, profile.picture, referredById]));
+  if (referredById) await createReferral(null, referredById, created.rows[0].id);
 
   logSystemEvent(created.rows[0].id, username, 'GOOGLE_ACCOUNT_CREATED', `Google Sign-In দিয়ে নতুন অ্যাকাউন্ট তৈরি: ${profile.email || ''}`, null)
     .catch(e => console.error('logSystemEvent error:', e.message));
 
-  return created.rows[0];
+  return { ...created.rows[0], isNewAccount: true };
 }
 
 router.get('/auth/google', googleAuthLimiter, (req, res) => {
@@ -590,7 +603,7 @@ router.get('/auth/google/callback', googleAuthLimiter, async (req, res) => {
       return res.redirect('/login');
     }
 
-    const user = await findOrCreateGoogleUser(profile);
+    const user = await findOrCreateGoogleUser(profile, savedRef(req));
     if (!user) {
       req.flash('error', req.t('auth_google_not_linked'));
       return res.redirect('/login');
@@ -607,6 +620,10 @@ router.get('/auth/google/callback', googleAuthLimiter, async (req, res) => {
 
     const vpnInfo = await checkIp(getReqIp(req)).catch(() => null);
     const redirectPath = await completeLogin(req, user, vpnInfo);
+    if (user.isNewAccount) {
+      res.clearCookie(REF_COOKIE, refCookieOptions());
+      checkNewAccount(req, user.id, { email: user.email, device: req.loginDevice });
+    }
     res.redirect(redirectPath);
   } catch (err) {
     console.error('google oauth callback error:', err.message);

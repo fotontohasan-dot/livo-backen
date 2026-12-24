@@ -9,9 +9,18 @@
   var el = document.getElementById('extra-invitationConfig');
   if (el) { try { cfg = JSON.parse(el.textContent) || {}; } catch (e) { cfg = {}; } }
 
+  // কোড একা কোথাও বসাতে হয় না, লিংকেই কাজ হয়; তাই কপিতে বার্তা, কোড ও লিংক একসাথে যায়
+  function shareText() {
+    return 'BET420-তে যোগ দিন! আমার রেফারেল কোড: ' + (cfg.referralCode || '') + ' ' + (cfg.referralLink || '');
+  }
+
+  // ক্লিপবোর্ড না পেলে (পুরনো ব্রাউজার) লিংকটা সিলেক্ট হয়, যাতে হাতে কপি করা যায়
   function copyRef() {
-      navigator.clipboard.writeText(cfg.referralCode);
-      alert(cfg.copied);
+    var write = navigator.clipboard ? navigator.clipboard.writeText(shareText()) : Promise.reject(new Error('no clipboard'));
+    return write.then(function () { alert(cfg.copied); }, function () {
+      var link = document.querySelector('[data-ref-link]');
+      if (link) window.getSelection().selectAllChildren(link);
+    });
   }
 
   // প্রতিটা প্ল্যাটফর্মের শেয়ার URL বানানো। লিংক ও টেক্সট এখানেই এনকোড করা
@@ -20,8 +29,7 @@
   function wireShareButtons() {
     var link = cfg.referralLink || '';
     if (!link) return;
-    var message = 'BET420-তে যোগ দিন! আমার রেফারেল কোড: ' + (cfg.referralCode || '');
-    var combined = encodeURIComponent(message + ' ' + link);
+    var combined = encodeURIComponent(shareText());
     var encLink = encodeURIComponent(link);
 
     var map = {
@@ -37,9 +45,7 @@
       if (key === 'instagram') {
         el.addEventListener('click', function (e) {
           e.preventDefault();
-          navigator.clipboard.writeText(message + ' ' + link).catch(function () {});
-          alert(cfg.copied || 'কপি হয়েছে');
-          window.location.href = 'instagram://app';
+          copyRef().then(function () { window.location.href = 'instagram://app'; });
         });
         return;
       }

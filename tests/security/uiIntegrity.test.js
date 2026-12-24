@@ -15,6 +15,8 @@
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
 const { pool } = require('../../db');
 
+require('../helpers/kycSetting').useKycRequired();
+
 describe('KYC ফর্ম action/method', () => {
   test('views/kyc.ejs ফর্ম POST /extra/kyc-তে সাবমিট হয়', async () => {
     const { agent, token } = await getCsrfAgent('/register');

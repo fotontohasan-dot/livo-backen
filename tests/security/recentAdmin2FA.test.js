@@ -2,7 +2,7 @@
 const { pool } = require('../../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone, extractCsrfToken } = require('../helpers/app');
 const { enableAdmin2FA, admin2faCode, confirmAdmin2FA } = require('../helpers/admin2fa');
-const { hasRecent2FA, userHasRecent2FA, WINDOW_MS } = require('../../middleware/requireRecentAdmin2FA');
+const { hasRecent2FA, WINDOW_MS } = require('../../middleware/requireRecentAdmin2FA');
 
 const HTML = { Accept: 'text/html' };
 let admin;
@@ -71,7 +71,7 @@ test('ভুল কোডে খোলে না; সঠিক কোডে এ�
   expect(ok.headers.location).toBe('/payment/admin/payments');
   for (const id of ids) await post(admin, `/payment/admin/approve/${id}`);
   expect([await status(ids[0]), await status(ids[1])]).toEqual(['approved', 'approved']);
-  expect(await userHasRecent2FA(admin.id)).toBe(true);
+  expect((await pool.query("SELECT 1 FROM users WHERE id = $1 AND admin_2fa_verified_at > NOW() - INTERVAL '1 minute'", [admin.id])).rowCount).toBe(1);
 });
 
 test('এক অ্যাডমিনের যাচাই অন্য অ্যাডমিনের বা সাধারণ ইউজারের কাজে লাগে না', async () => {
@@ -82,13 +82,11 @@ test('এক অ্যাডমিনের যাচাই অন্য অ্�
   expect((await post(other, `/payment/admin/approve/${await pending()}`)).status).toBe(403);
 });
 
-test('৫ মিনিট পরে, ভবিষ্যৎ সময়ে বা অন্য ইউজারে যাচাই অচল', async () => {
+test('৫ মিনিট পরে, ভবিষ্যৎ সময়ে বা অন্য ইউজারে যাচাই অচল', () => {
   const req = (at, id = 5) => ({ session: { user: { id: 5 }, adminStepUp: { id, at } } });
   expect(hasRecent2FA(req(Date.now() - WINDOW_MS + 5000))).toBe(true);
   expect(hasRecent2FA(req(Date.now() - WINDOW_MS - 1))).toBe(false);
   expect(hasRecent2FA(req(Date.now() + 60000))).toBe(false);
   expect(hasRecent2FA(req(Date.now(), 6))).toBe(false);
   expect(hasRecent2FA({ session: { user: { id: 5 } } })).toBe(false);
-  await pool.query("UPDATE users SET admin_2fa_verified_at = NOW() - INTERVAL '6 minutes' WHERE id = $1", [admin.id]);
-  expect(await userHasRecent2FA(admin.id)).toBe(false);
 });

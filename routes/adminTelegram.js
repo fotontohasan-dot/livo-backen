@@ -15,7 +15,7 @@
 
 const express = require('express');
 const router = express.Router();
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 
 const { pool } = require('../db');
 const rbac = require('../services/rbac');

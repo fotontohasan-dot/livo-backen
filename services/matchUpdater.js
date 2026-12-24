@@ -59,7 +59,6 @@ async function upsertMatch(m) {
 async function syncOnce() {
   const providers = getEnabledProviders();
   if (providers.length === 0) {
-    console.warn('⚠️ কোনো স্পোর্টস প্রোভাইডার কনফিগার করা নেই — ম্যাচ সিঙ্ক স্কিপ করা হলো');
     return { inserted: 0, updated: 0, failed: 0, providers: [] };
   }
 

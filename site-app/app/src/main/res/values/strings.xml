@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bet420</string>
+    <string name="offline_title">ইন্টারনেট পাওয়া যাচ্ছে না</string>
+    <string name="offline_text">নেট চালু আছে কি না দেখে আবার চেষ্টা করুন।</string>
+    <string name="retry">আবার চেষ্টা করুন</string>
+    <string name="exit_again">বের হতে আবার পেছনে চাপুন</string>
+    <string name="no_app">এই লিংক খোলার অ্যাপ ফোনে নেই</string>
+</resources>

@@ -24,7 +24,7 @@ const session = require('express-session');
 const pgSession = require('connect-pg-simple')(session);
 const flash = require('connect-flash');
 const path = require('path');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const { createLimiter } = require('./middleware/rateLimitFactory');
 const helmet = require('helmet');
 const cors = require('cors');
@@ -117,6 +117,8 @@ app.use('/wallet-callback/db-esports', as('callback'), require('./routes/dbEspor
 app.use('/wallet-callback/db-slots', as('callback'), require('./routes/dbSlotsCallback'));
 // Scorpio Play (Plexaris) Seamless Wallet (balance / bet / win / cancel, HMAC-SHA512) — separate from DB
 app.use('/wallet-callback/plexaris', as('callback'), require('./routes/scorpioCallback'));
+// পেমেন্ট ফোনের SMS (জোড়া, SMS, heartbeat): HMAC সই করা, সাধারণ রুটের আগে
+app.use('/wallet-callback/sms', as('callback'), require('./routes/smsCallback'));
 app.use('/wallet-callback', as('callback'), require('./routes/walletCallback'));
 // Telegram webhook (secret-token দিয়ে সুরক্ষিত; সেশন/CSRF প্রযোজ্য নয়) — বডি পার্সের আগেই secret যাচাই
 app.use(require('./routes/telegramWebhook')); // scope: routes/telegramWebhook.js
@@ -837,6 +839,8 @@ app.use((req, res, next) => {
   req.lang = lang;
   res.locals.lang = lang;
   res.locals.siteName = 'Bet420';
+  // নিজেদের Android অ্যাপের ভেতর থেকে খোলা (site-app/): অ্যাপ নামানোর বোতাম আর Google লগইন (Google অ্যাপের ভেতরে চলতে দেয় না) দেখানো হয় না
+  res.locals.inApp = / Bet420App\/\d+/.test(req.get('user-agent') || '');
   // টেলিগ্রাম চ্যানেল ও ফেসবুক গ্রুপের লিংক (utils/communityLinks.js)
   res.locals.communityLinks = getCommunityLinks();
   // views/partials/head.ejs এটা দেখে সিদ্ধান্ত নেয় পেজটা noindex হবে কি না।
@@ -1150,7 +1154,7 @@ app.use('/chat', require('./routes/chat'));
 app.use('/extra', require('./routes/extra'));
 // ===============================================
 
-app.get('/app/update', (req, res) => res.render('app/update'));
+app.use('/app', require('./routes/siteApp'));
 
 // Error Handling
 sentryService.attachExpressErrorHandler(app); // HTTP এরর অটোমেটিক Sentry-তে রিপোর্ট হবে (নিজের error handler-এর আগে বসাতে হয়)

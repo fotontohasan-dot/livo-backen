@@ -9,7 +9,8 @@
 const context = require('./dbContext');
 const { limitedUser } = require('../utils/dbUsers');
 
-// own: ইউজারের নিজের সারি চেনার কলাম; all: যে scope সব সারি পড়ে ও লেখে; read: যে scope শুধু পড়ে
+// own: ইউজারের নিজের সারি চেনার কলাম (app.user_id-এর সাথে মেলে); ownAgent: এজেন্টের নিজের সারি চেনার
+// কলাম (app.agent_id-এর সাথে মেলে, এজেন্ট-মালিকানার খাতা); all: যে scope সব সারি পড়ে ও লেখে; read: যে scope শুধু পড়ে
 const TABLES = {
   bank_cards: { own: ['user_id'], all: ['staff', 'job', 'backup'], read: [] },
   kyc_requests: { own: ['user_id'], all: ['staff', 'job', 'backup'], read: [] },
@@ -17,14 +18,33 @@ const TABLES = {
   coin_transactions: { own: ['user_id'], agent: true, all: ['staff', 'callback', 'job', 'backup'], read: ['public'] },
   chat_messages: { own: ['sender_id', 'receiver_id'], all: ['staff', 'job', 'backup'], read: [] },
   bets: { own: ['user_id'], all: ['staff', 'callback', 'job', 'backup'], read: ['public'] },
-  device_sessions: { own: ['user_id'], all: ['staff', 'job', 'backup'], read: [] }
+  device_sessions: { own: ['user_id'], all: ['staff', 'job', 'backup'], read: [] },
+  // টাকা ও বোনাস: ইউজার নিজেরটা দেখে; অ্যাডমিন/গেটওয়ে-callback/ব্যাকগ্রাউন্ড কাজ সব সারি লেখে
+  deposit_turnovers: { own: ['user_id'], all: ['staff', 'callback', 'job', 'backup'], read: [] },
+  free_bets: { own: ['user_id'], all: ['staff', 'callback', 'job', 'backup'], read: [] },
+  // বিজ্ঞপ্তি: ইউজার নিজেরটা পড়ে; ব্রডকাস্ট প্রতিটা ইউজারের জন্য আলাদা সারি (staff), কখনো user_id NULL নয়
+  notifications: { own: ['user_id'], all: ['staff', 'callback', 'job', 'backup'], read: [] },
+  // PIN লগ ও লগইন লগ: ইউজার-নিজের context বা staff/job-এ লেখা হয়, user_id সবসময় বসানো থাকে
+  withdraw_pin_logs: { own: ['user_id'], all: ['staff', 'job', 'backup'], read: [] },
+  login_logs: { own: ['user_id'], all: ['staff', 'job', 'backup'], read: [] },
+  // auth টোকেন ও রিসেট কোড: hash দিয়ে খোঁজা হয় (সেশনের আগে), তাই সার্ভিস 'job' scope-এ চলে — services/refreshTokens.js, services/passwordResetCodes.js
+  refresh_tokens: { own: ['user_id'], all: ['staff', 'job', 'backup'], read: [] },
+  password_reset_requests: { own: ['user_id'], all: ['staff', 'job', 'backup'], read: [] },
+  // এজেন্টের খাতা: মালিক এজেন্ট (agent_id = app.agent_id); অ্যাডমিন/ব্যাকগ্রাউন্ড কাজ সব সারি
+  agent_ledger: { ownAgent: ['agent_id'], all: ['staff', 'job', 'backup'], read: [] }
 };
+// SMS মিলিয়ে ডিপোজিট (services/smsDeposit): কোনো ইউজারের নিজের সারি নেই, তাই ইউজারের পথে সব বন্ধ।
+// always: সীমিত ডাটাবেস ইউজার থাকলে RLS_TABLES-এ না লিখলেও চালু
+for (const t of ['sms_devices', 'sms_pair_codes', 'sms_nonces', 'sms_accounts', 'sms_records', 'sms_formats', 'sms_settings', 'sms_alerts', 'sms_app_release']) {
+  TABLES[t] = { always: true, all: ['staff', 'callback', 'job', 'backup'], read: [] };
+}
+const ALWAYS = Object.keys(TABLES).filter((t) => TABLES[t].always);
 
 function enabledTables(env = process.env) {
   const list = String(env.RLS_TABLES || '').split(',').map((t) => t.trim()).filter(Boolean);
   const unknown = list.filter((t) => !Object.hasOwn(TABLES, t));
   if (unknown.length) throw new Error(`RLS_TABLES-এ অচেনা টেবিল: ${unknown.join(', ')}`);
-  return limitedUser(env) ? [...new Set(list)] : [];
+  return limitedUser(env) ? [...new Set([...list, ...ALWAYS])] : [];
 }
 
 // (SELECT …) করে লেখা, যাতে মানটা প্রতি সারিতে নয়, একবারই পড়া হয়
@@ -35,7 +55,7 @@ DECLARE
   uid CONSTANT TEXT := $q$(SELECT NULLIF(current_setting('app.user_id', true), '')::int)$q$;
   scope CONSTANT TEXT := $q$(SELECT NULLIF(current_setting('app.scope', true), ''))$q$;
   agent CONSTANT TEXT := $q$(SELECT NULLIF(current_setting('app.agent_id', true), '')::int)$q$;
-  t TEXT; p TEXT; own TEXT; j JSONB;
+  t TEXT; p TEXT; own TEXT; ownagent TEXT; j JSONB;
 BEGIN
   FOR t, j IN SELECT * FROM jsonb_each(cfg) LOOP
     FOR p IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = t AND policyname LIKE 'livo\\_%' LOOP
@@ -45,8 +65,14 @@ BEGIN
       EXECUTE format('ALTER TABLE public.%I DISABLE ROW LEVEL SECURITY', t);
       CONTINUE;
     END IF;
-    SELECT string_agg(format('%I = %s', c, uid), ' OR ') INTO own FROM jsonb_array_elements_text(j->'own') c;
-    EXECUTE format('CREATE POLICY livo_own ON public.%I TO %I USING (%s) WITH CHECK (%s)', t, app, own, own);
+    IF jsonb_array_length(coalesce(j->'own', '[]'::jsonb)) > 0 THEN
+      SELECT string_agg(format('%I = %s', c, uid), ' OR ') INTO own FROM jsonb_array_elements_text(j->'own') c;
+      EXECUTE format('CREATE POLICY livo_own ON public.%I TO %I USING (%s) WITH CHECK (%s)', t, app, own, own);
+    END IF;
+    IF jsonb_array_length(coalesce(j->'ownAgent', '[]'::jsonb)) > 0 THEN
+      SELECT string_agg(format('%I = %s', c, agent), ' OR ') INTO ownagent FROM jsonb_array_elements_text(j->'ownAgent') c;
+      EXECUTE format('CREATE POLICY livo_ownagent ON public.%I TO %I USING (%s) WITH CHECK (%s)', t, app, ownagent, ownagent);
+    END IF;
     EXECUTE format('CREATE POLICY livo_all ON public.%I TO %I USING (%s = ANY (%L::text[])) WITH CHECK (%s = ANY (%L::text[]))',
       t, app, scope, ARRAY(SELECT jsonb_array_elements_text(j->'all')), scope, ARRAY(SELECT jsonb_array_elements_text(j->'all')));
     IF jsonb_array_length(j->'read') > 0 THEN
@@ -147,4 +173,4 @@ function guardPool(pool, tables = enabledTables()) {
   return pool;
 }
 
-module.exports = { TABLES, enabledTables, applyRowSecurity, guardPool };
+module.exports = { TABLES, ALWAYS, enabledTables, applyRowSecurity, guardPool };

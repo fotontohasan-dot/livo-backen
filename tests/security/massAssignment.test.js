@@ -20,6 +20,8 @@ async function register(extra = {}) {
   return { agent, id, username, post: (path, body) => agent.post(path).set('X-CSRF-Token', token).set('User-Agent', REALISTIC_UA).type('form').send({ _csrf: token, ...body }) };
 }
 
+require('../helpers/kycSetting').useKycRequired();
+
 test('রেজিস্ট্রেশন', async () => {
   const plain = await register(); const evil = await register(EXTRA(plain.id));
   expect(await guarded(evil.id)).toEqual(await guarded(plain.id));

@@ -6,8 +6,8 @@
 //    (utils/tokens.js-এর বিদ্যমান হেল্পার) — DB পড়তে পারলেও টোকেন ফেরত পাওয়া যায় না।
 //  * প্রতিবার ব্যবহারে টোকেন রোটেট হয় (পুরনোটা rotated_at পায়, নতুনটা একই family_id-তে ইস্যু হয়)।
 //  * Reuse detection: ইতিমধ্যে রোটেট হওয়া টোকেন grace window-এর পরে আবার এলে সেটা চুরির সংকেত —
-//    পুরো family বাতিল হয়। grace window (ডিফল্ট ১০ সেকেন্ড) আছে কারণ একই ব্রাউজার থেকে একাধিক
-//    প্যারালাল রিকোয়েস্ট একই পুরনো কুকি নিয়ে আসতে পারে — সেটা চুরি নয়।
+//    পুরো family বাতিল হয়। grace window (ডিফল্ট ৫ মিনিট) আছে কারণ একই ব্রাউজার থেকে একাধিক
+//    প্যারালাল রিকোয়েস্ট একই পুরনো কুকি নিয়ে আসতে পারে, আর মোবাইল নেটে নতুন কুকিসহ উত্তরটা হারাতে পারে — সেটা চুরি নয়।
 //  * মেয়াদ: প্রতিটা টোকেনের নিজস্ব মেয়াদ (sliding, ডিফল্ট ৬০ দিন) + family-র একটা absolute সীমা
 //    (ডিফল্ট ১৮০ দিন) — মানে কুকি চুরি হলেও অনির্দিষ্টকাল টেকে না।
 
@@ -29,7 +29,7 @@ function getConfig() {
     ttlMs: intEnv('REFRESH_TOKEN_TTL_DAYS', 60, 1) * DAY_MS,
     familyMaxMs: intEnv('REFRESH_TOKEN_FAMILY_MAX_DAYS', 180, 1) * DAY_MS,
     rotateAfterMs: intEnv('REFRESH_ROTATE_AFTER_HOURS', 24, 1) * 60 * 60 * 1000,
-    reuseGraceMs: intEnv('REFRESH_REUSE_GRACE_SECONDS', 10, 0) * 1000
+    reuseGraceMs: intEnv('REFRESH_REUSE_GRACE_SECONDS', 300, 0) * 1000
   };
 }
 
@@ -189,7 +189,11 @@ async function purgeExpired() {
   return r.rowCount || 0;
 }
 
-module.exports = {
+// টোকেন খোঁজা হয় hash দিয়ে (কোন ইউজার তা আগে জানা থাকে না, সেশন বসার আগেই রোটেট হয়),
+// তাই সব কাজ 'job' scope-এ চলে — refresh_tokens টেবিলে RLS চালু থাকলেও (services/rowSecurity.js)
+// এই সার্ভিস সব সারিতে পৌঁছায়, কিন্তু অন্য কোনো (ইউজার) context থেকে টেবিলটা দেখা যায় না।
+// RLS বন্ধ থাকলে (ডিফল্ট) scoped সম্পূর্ণ নিষ্ক্রিয়।
+module.exports = require('./dbContext').scoped('job', {
   getConfig,
   issueToken,
   rotateToken,
@@ -201,4 +205,4 @@ module.exports = {
   revokeBySid,
   purgeExpired,
   TOKEN_RE
-};
+});

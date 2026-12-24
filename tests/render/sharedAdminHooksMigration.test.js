@@ -166,12 +166,11 @@ describe('payment/withdraw.ejs — ইনলাইন কোড সরানো 
     expect(withdrawView).toMatch(/<script src="\/js\/payment-withdraw\.js"><\/script>/);
   });
 
-  test('দুটো reveal টগলই লক্ষ্য এলিমেন্ট data-* থেকে নেয়', () => {
-    expect(withdrawView).toContain('data-reveal-field="secPassword"');
-    expect(withdrawView).toContain('data-reveal-icon="eyeIcon"');
+  test('শুধু PIN-এর একটা ঘর; reveal টগল লক্ষ্য এলিমেন্ট data-* থেকে নেয়', () => {
+    expect(count(withdrawView, /type="password"/g)).toBe(1);
     expect(withdrawView).toContain('data-reveal-field="withdrawPinField"');
     expect(withdrawView).toContain('data-reveal-icon="withdrawPinEye"');
-    expect(count(withdrawView, /data-reveal-field=/g)).toBe(2);
+    expect(count(withdrawView, /data-reveal-field=/g)).toBe(1);
     expect(withdrawJs).toContain('[data-reveal-field]');
   });
 

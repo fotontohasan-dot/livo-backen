@@ -112,13 +112,13 @@ async function rotateIfDue(req, res, raw, { force = false } = {}) {
     return 'rotated';
   }
   if (result.status === 'grace') return 'fresh'; // প্যারালাল রিকোয়েস্ট নতুন কুকি বসিয়ে দিয়েছে
-  clearRefreshCookie(res);
-  if (result.status === 'reuse') {
-    // চুরির সংকেত — এই সেশনও বিশ্বাসযোগ্য নয়
-    console.warn('[persistent-session] refresh token reuse detected', { userId: result.userId });
-    await new Promise((resolve) => req.session.destroy(() => resolve()));
-    return 'reuse';
+  // পুরনো টোকেন, কিন্তু সেশনটা এই ইউজারেরই ও বৈধ: মোবাইল নেটে আগের রোটেশনের উত্তর (নতুন কুকি) পৌঁছায়নি। লগআউট নয়;
+  // পুরনো family বাতিল হয়ে গেছে (চুরি হয়ে থাকলে সেই কপিও আর চলে না), এই ব্রাউজার নতুন family পায়।
+  if (result.status === 'reuse' && String(result.userId) === String(req.session.user.id)) {
+    console.warn('[persistent-session] stale refresh token replaced', { userId: result.userId });
+    if (await issueForLogin(req, res, req.session.user)) return 'renewed';
   }
+  clearRefreshCookie(res);
   return result.status;
 }
 
@@ -205,8 +205,7 @@ router.post('/auth/refresh', async (req, res) => {
     } else {
       state = (await issueForLogin(req, res, user)) ? 'issued' : 'skipped';
     }
-    if (state === 'reuse') return res.status(401).json({ ok: false, code: 'TOKEN_REUSE' });
-    return res.json({ ok: true, persistent: state === 'fresh' || state === 'rotated' || state === 'issued', state });
+    return res.json({ ok: true, persistent: state === 'fresh' || state === 'rotated' || state === 'renewed' || state === 'issued', state });
   } catch (err) {
     console.error('[persistent-session] /auth/refresh error:', err.message);
     return res.status(500).json({ ok: false, code: 'REFRESH_FAILED' });

@@ -1,0 +1,92 @@
+[
+ {
+  "provider": "nagad",
+  "key": "nagad.cash_in",
+  "kind": "in",
+  "text": "Cash In Received.\nAmount: Tk 810.00\nUddokta: 01700000066\nTxnID: TST0Y6LR\nBalance: 828.44\n07/12/2026 14:47",
+  "delta": 81000,
+  "balance": 82844,
+  "number": "01700000066"
+ },
+ {
+  "provider": "bkash",
+  "key": "bkash.receive",
+  "kind": "in",
+  "text": "You have received Tk 2,000.00 from 01700000096. Fee Tk 0.00. Balance Tk 2,094.43. TrxID TST6WJP2BC at 14/10/2026 12:52",
+  "delta": 200000,
+  "balance": 209443,
+  "number": "01700000096"
+ },
+ {
+  "provider": "bkash",
+  "key": "bkash.receive_business",
+  "kind": "in",
+  "text": "You have received Tk 4,366.00 from TEST COURIER LI. Fee Tk 0.00. Balance Tk 4,484.61. TrxID TST23BPZGW at 19/12/2026 11:41. Ecommerce COD Payment of SFC-34000000",
+  "delta": 436600,
+  "balance": 448461,
+  "number": null
+ },
+ {
+  "provider": "bkash",
+  "key": "bkash.cash_out",
+  "kind": "out",
+  "text": "Cash Out Tk 3,800.00 to 01700000094 successful. Fee Tk 53.01. Balance Tk 111.60. TrxID TST96R0PQP at 21/12/2026 17:49.Priyo Cash Out at 13.95/thousand",
+  "delta": -385301,
+  "balance": 11160,
+  "number": "01700000094"
+ },
+ {
+  "provider": "bkash",
+  "key": "bkash.cash_in",
+  "kind": "in",
+  "text": "Cash In Tk 18,000.00 from 01700000077 successful. Fee Tk 0.00. Balance Tk 18,012.98. TrxID TST1988MEF at 23/12/2026 13:09. Download App: https://bKa.sh/8app",
+  "delta": 1800000,
+  "balance": 1801298,
+  "number": "01700000077"
+ },
+ {
+  "provider": "bkash",
+  "key": "bkash.cashback",
+  "kind": "in",
+  "text": "Congratulations! You have received Cashback Tk 10.00. Balance Tk 665.60. TrxID TST2A9WXY4 at 24/12/2026 05:12. Explore bKash My Offers! Thank You",
+  "delta": 1000,
+  "balance": 66560,
+  "number": null
+ },
+ {
+  "provider": "bkash",
+  "key": "bkash.payment_reserved",
+  "kind": "out",
+  "text": "Payment of Tk 499.00 is being reserved for TEST PLC-RM60000. Balance Tk 12,650.19. TrxID TST0A21MKA at 23/12/2026 21:52",
+  "delta": -49900,
+  "balance": 1265019,
+  "number": null
+ },
+ {
+  "provider": "bkash",
+  "key": "bkash.payment_of",
+  "kind": "out",
+  "text": "Payment of Tk 499.00 to TEST PLC-RM60000 is successful. Balance Tk 12,650.19. TrxID TST0A21MKA at 23/12/2026 21:52",
+  "delta": -49900,
+  "balance": 1265019,
+  "number": null
+ },
+ {
+  "provider": "bkash",
+  "key": "bkash.to_bank",
+  "kind": "out",
+  "text": "bKash to Bank of Tk 25,000.00 for VISA Debit Card is successful. Fee Tk 312.50. Balance Tk 2,202.37. TrxID TST80HIEMW at 14/10/2026 22:12",
+  "delta": -2531250,
+  "balance": 220237,
+  "number": null
+ },
+ {
+  "provider": "nagad",
+  "key": "nagad.recharge_request",
+  "kind": "out",
+  "text": "Mobile Recharge Request Received.\nAmount: Tk 19.00\nMobile:01700000019\nTxnID: TSTYJNZR\nBalance: Tk 78.36\n27/11/2026 14:10",
+  "delta": -1900,
+  "balance": 7836,
+  "number": "01700000019"
+ }
+]

@@ -365,37 +365,37 @@ body.light-mode .promo-banner {
 <!-- ===== মূল ন্যাভিগেশন: ক্যাসিনো, লাইভ ক্যাসিনো, ক্রিকেট, স্পোর্টস, তারপর বাকি ট্যাব ===== -->
 <style nonce="<%= cspNonce %>">
   .home-top { padding: 0 12px; }
-  .main-cat-nav {
-    display: flex; gap: 8px; padding: 4px 12px 14px;
-    overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  /* ক্যাটাগরি সারি: ফোনে একসাথে ৫টা, সমান মাপে; খোপ শুধু চালুটার। বাকিগুলো ডানের তীরে বা টেনে আসে */
+  .main-cat-wrap { position: relative; }
+  .main-cat-nav.main-cat-nav {
+    display: flex; gap: 4px; padding: 10px 34px 12px 12px; scroll-padding-left: 12px;
+    overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; -webkit-overflow-scrolling: touch;
   }
   .main-cat-nav::-webkit-scrollbar { display: none; }
-  .main-cat-item {
-    flex: 0 0 auto; min-width: 62px; min-height: 62px;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
-    padding: 9px 10px; border-radius: 14px; text-decoration: none;
-    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
-    color: var(--text-muted); font-size: 10.5px; font-weight: 700; line-height: 1.1;
-    text-align: center; transition: background .2s, color .2s, border-color .2s;
+  .main-cat-nav.main-cat-nav .main-cat-item {
+    flex: 0 0 calc((100vw - 62px) / 5); min-width: 0; min-height: 84px; scroll-snap-align: start;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
+    padding: 8px 2px; border-radius: 14px; text-decoration: none;
+    font-size: 13px; font-weight: 700; line-height: 1.2; text-align: center; white-space: nowrap;
   }
-  .main-cat-item i { font-size: 17px; }
-  .main-cat-item .main-cat-img { display: block; width: 28px; height: 28px; object-fit: contain; flex: 0 0 auto; }
-  .main-cat-item:active { background: rgba(255,255,255,0.09); }
-  .main-cat-item.is-primary {
-    background: var(--grad-gold); color: #1a1a1a; border-color: transparent;
+  .main-cat-item i { font-size: 30px; }
+  .main-cat-item .main-cat-img { display: block; width: 42px; height: 42px; object-fit: contain; flex: 0 0 auto; }
+  button.main-cat-next#mainCatNext {
+    position: absolute; right: 6px; top: 50%; width: 26px; height: 26px; min-width: 0; min-height: 0; margin: -13px 0 0; padding: 0;
+    border: 0; border-radius: 50%; background: rgba(120,125,145,.85) !important; box-shadow: none !important; color: #fff; font-size: 11px; line-height: 26px; cursor: pointer;
   }
+  button.main-cat-next#mainCatNext[hidden] { display: none; }
   @media (min-width: 768px) {
-    .main-cat-nav { flex-wrap: wrap; justify-content: center; overflow-x: visible; }
-    .main-cat-item { min-width: 88px; font-size: 12px; }
-    .main-cat-item i { font-size: 20px; }
-    .main-cat-item .main-cat-img { width: 32px; height: 32px; }
+    .main-cat-nav.main-cat-nav { flex-wrap: wrap; justify-content: center; overflow-x: visible; padding-right: 12px; }
+    .main-cat-nav.main-cat-nav .main-cat-item { flex: 0 0 104px; }
+    button.main-cat-next#mainCatNext { display: none; }
   }
 </style>
 <%- include('partials/flash') %>
 
 <!-- ===== হোম ক্রম: ওয়েলকাম ব্যানার → ডিপোজিট/উইথড্র/পুরস্কার/রিবেট → গেম সার্চ → মূল ক্যাটাগরি (শুধু জায়গা বদল; মার্কআপ/লজিক অপরিবর্তিত) ===== -->
 <div class="home-top">
-    <!-- (১) প্রোমো ব্যানার স্লাইডার: ১০টা ব্যানার, প্রতি ৩ সেকেন্ডে অটো-স্লাইড; ক্লিক করলে /promotions পেজে যায়।
+    <!-- (১) প্রোমো ব্যানার স্লাইডার: ১০টা ব্যানার, প্রতি ৩ সেকেন্ডে অটো-স্লাইড; ক্লিক করলে /promotions পেজে যায়, সেখানে সব শর্তসহ বড় ছবি (promo-N.jpg)।
          আগের DB-ব্যানার ও স্ট্যাটিক ওয়েলকাম ব্যানার এখান থেকে সরিয়ে হাইড করা হয়েছে (git history-তে আছে)। -->
     <%# এজেন্ট-ইউজারের জন্য প্রোমোশন নেই — ব্যানারও নয় %>
     <% if (!locals.isAgentUser) { %>
@@ -403,7 +403,7 @@ body.light-mode .promo-banner {
       <div class="ps-track">
         <% for (var pi = 1; pi <= 10; pi++) { %>
         <a class="ps-slide" href="/promotions#promo-<%= pi %>" aria-label="<%= t('ps_slide_label').replace('{n}', pi) %>">
-          <img src="/images/promo-banners/promo-<%= pi %>.jpg" alt="<%= t('ps_img_alt').replace('{n}', pi) %>" <%- pi === 1 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"' %> decoding="async" width="1365" height="768" draggable="false">
+          <img src="/images/promo-banners/slim-<%= pi %>.webp" alt="<%= t('ps_img_alt').replace('{n}', pi) %>" <%- pi === 1 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"' %> decoding="async" width="1200" height="446" draggable="false">
         </a>
         <% } %>
       </div>
@@ -416,7 +416,7 @@ body.light-mode .promo-banner {
       .ps-slider { position: relative; overflow: hidden; margin: 0 -12px; background: #111; border-radius: 0; touch-action: pan-y; }
       .ps-track { display: flex; transition: transform .55s ease; will-change: transform; }
       .ps-slide { flex: 0 0 100%; display: block; width: 100%; }
-      .ps-slide img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; user-select: none; -webkit-user-drag: none; }
+      .ps-slide img { display: block; width: 100%; height: auto; aspect-ratio: 1200 / 446; object-fit: cover; user-select: none; -webkit-user-drag: none; }
             .ps-dots { position: absolute; left: 0; right: 0; bottom: 6px; display: flex; justify-content: center; align-items: center; gap: 5px; pointer-events: none; }
             .ps-dot { display: block; pointer-events: auto; width: 6px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.55); cursor: pointer; transition: width .3s, background .3s; }
             .ps-dot.active { width: 16px; background: #fff; }
@@ -478,17 +478,21 @@ body.light-mode .promo-banner {
   // স্পোর্টসে চাপ দিলে মাঝের পেজ ছাড়াই সরাসরি Panda Sports লবি; ই-স্পোর্টস ট্যাবে শুধু DB eSports (services/homeCasino.js TAB_SQL)।
   const TAB_ICON = { hot: 'fa-fire', slots: 'fa-dice', live: 'fa-video', poker: 'fa-chess-pawn', esports: 'fa-gamepad', sports: 'fa-baseball-bat-ball', fishing: 'fa-fish', lottery: 'fa-ticket' };
   const TAB_IMG = { hot: 1, slots: 1, live: 1, poker: 1, esports: 1, sports: 1, fishing: 1, lottery: 1 };
-  const tabLabel = function (k) { return k === 'hot' ? t.cat_hot : k === 'sports' ? t.cat_sports : (t['hc_cat_' + k] || k); };
+  const tabLabel = function (k) { return k === 'hot' ? t.cat_hot : k === 'sports' ? t.cat_sports : k === 'live' ? t.cat_live : (t['hc_cat_' + k] || k); };
   const tabHref = function (k) { return k === 'sports' ? '/games/launch/panda-sports/lobby' : '/?tab=' + k + '#allGames'; };
   const mainCats = c.tabs.map(function (k) {
     return { href: tabHref(k), icon: TAB_ICON[k] || 'fa-dice', img: TAB_IMG[k] ? '/images/tabs/' + k + '.png' : '', label: tabLabel(k), active: f.tab === k || (k === 'hot' && !c.filtered) };
   });
 %>
-<nav class="main-cat-nav" aria-label="<%= t.main_categories %>">
+<div class="main-cat-wrap">
+<nav class="main-cat-nav" id="mainCatNav" aria-label="<%= t.main_categories %>">
   <% mainCats.forEach(function (m) { %>
-  <a href="<%= m.href %>" class="main-cat-item<%= m.active ? ' is-primary' : '' %>"<%- m.active ? ' aria-current="true"' : '' %>><% if (m.img) { %><img class="main-cat-img" src="<%= m.img %>" alt="" aria-hidden="true" width="28" height="28" loading="lazy" decoding="async"><% } else { %><i class="fas <%= m.icon %>"></i><% } %><span><%= m.label %></span></a>
+  <a href="<%= m.href %>" class="main-cat-item<%= m.active ? ' is-primary' : '' %>"<%- m.active ? ' aria-current="true"' : '' %>><% if (m.img) { %><img class="main-cat-img" src="<%= m.img %>" alt="" aria-hidden="true" width="42" height="42" loading="lazy" decoding="async"><% } else { %><i class="fas <%= m.icon %>"></i><% } %><span><%= m.label %></span></a>
   <% }); %>
 </nav>
+<button type="button" class="main-cat-next" id="mainCatNext" aria-label="<%= t('hc_more_categories') %>" hidden><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
+</div>
+<script nonce="<%= cspNonce %>" src="/js/views/home-tabs.js?v=<%= locals.assetVersion || 'dev' %>" defer></script>
 
 <style nonce="<%= cspNonce %>">
   /* ===== ক্যাসিনো-প্রথম লেআউট: মোবাইল = এক কলাম, ডেস্কটপ = বাম ক্যাটাগরি | মূল | ডান ম্যাচ ===== */

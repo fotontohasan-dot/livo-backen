@@ -16,6 +16,7 @@
     "test:coverage": "cross-env TZ=UTC NODE_ENV=test jest --coverage",
     "test:security-25": "bash scripts/securityTests.sh",
     "test:shards": "bash scripts/testShards.sh",
+    "test:rls": "cross-env TZ=UTC NODE_ENV=test jest -c jest.rls.config.js",
     "build:js": "node scripts/buildClientJs.js",
     "build": "npm run build:css && npm run build:js",
     "telegram:webhook": "node scripts/setTelegramWebhook.js",

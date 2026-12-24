@@ -29,6 +29,7 @@
             <select class="ui-select pm-input" id="pmAccountType" name="account_type">
               <option value="personal"><%= t.account_type_personal %></option>
               <option value="agent"><%= t.account_type_agent %></option>
+              <option value="merchant"><%= t.account_type_merchant %></option>
             </select>
           </div>
           <div class="pm-field">
@@ -96,7 +97,7 @@
                     <td class="pm-account"><%= m.account_number %></td>
                     <td>
                       <span class="ui-badge <%= m.account_type === 'agent' ? 'badge-blue' : 'badge-gray' %>">
-                        <%= m.account_type === 'agent' ? t.account_type_agent : t.account_type_personal %>
+                        <%= t('account_type_' + m.account_type) %>
                       </span>
                     </td>
                     <td>
@@ -147,8 +148,9 @@
                         <div class="pm-field">
                           <label for="editAccountType<%= m.id %>"><%= t.account_type_label %></label>
                           <select class="ui-select pm-input" id="editAccountType<%= m.id %>" name="account_type">
-                            <option value="personal" <%= m.account_type !== 'agent' ? 'selected' : '' %>><%= t.account_type_personal %></option>
+                            <option value="personal" <%= m.account_type === 'personal' ? 'selected' : '' %>><%= t.account_type_personal %></option>
                             <option value="agent" <%= m.account_type === 'agent' ? 'selected' : '' %>><%= t.account_type_agent %></option>
+                            <option value="merchant" <%= m.account_type === 'merchant' ? 'selected' : '' %>><%= t.account_type_merchant %></option>
                           </select>
                         </div>
                         <div class="pm-field">

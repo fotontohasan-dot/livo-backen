@@ -1571,7 +1571,7 @@ async function applyMigrations(pool) {
     {
       const cnt = await pool.query('SELECT COUNT(*)::int AS c FROM promo_popup_slides');
       if (cnt.rows[0].c === 0) {
-        const seed = [{"img": "/images/popups/popup_01_500cr_mystery_modal.png", "t": "রহস্যময় পুরস্কার — ৫০০ কোটি টাকা!", "x": "প্রতি মাসের ২০ তারিখ — ৫০০ কোটি টাকার ফ্রি এক্সক্লুসিভ পুরস্কার, পরবর্তী সৌভাগ্যবান ব্যক্তি হতে পারেন আপনি।"}, {"img": "/images/popups/popup_02_800cr_member_day_modal.png", "t": "সদস্য উদযাপন দিবস", "x": "প্রতি মাসের ১০ তারিখ — ৮০০ কোটি টাকার নগদ পুরস্কার, যত বেশি বাজি তত বেশি ভাগ্যবান।"}, {"img": "/images/popups/popup_03_first_deposit_50pct_modal.png", "t": "প্রথম জমায় ৫০% পর্যন্ত বোনাস", "x": "আপনার প্রথম জমায় সর্বোচ্চ ৫০% পর্যন্ত বোনাস — একটি অনন্য সুযোগ মিস করবেন না।"}, {"img": "/images/popups/popup_04_invite_500taka_modal.png", "t": "বন্ধুকে আমন্ত্রণ জানান, পান ৫০০ টাকা", "x": "প্রতিটি বন্ধুর প্রথম ডিপোজিটে আপনি পাবেন ৫০০ টাকা বোনাস, এজেন্ট কমিশন সর্বোচ্চ ১.০% পর্যন্ত।"}];
+        const seed = [{"img": "/images/popups/popup_01_500cr_mystery.png", "t": "রহস্যময় পুরস্কার — ৫০০ কোটি টাকা!", "x": "প্রতি মাসের ২০ তারিখ — ৫০০ কোটি টাকার ফ্রি এক্সক্লুসিভ পুরস্কার, পরবর্তী সৌভাগ্যবান ব্যক্তি হতে পারেন আপনি।"}, {"img": "/images/popups/popup_02_800cr_member_day.png", "t": "সদস্য উদযাপন দিবস", "x": "প্রতি মাসের ১০ তারিখ — ৮০০ কোটি টাকার নগদ পুরস্কার, যত বেশি বাজি তত বেশি ভাগ্যবান।"}, {"img": "/images/popups/popup_03_first_deposit_100pct.png", "t": "প্রথম ডিপোজিটে ১০০% বোনাস", "x": ""}, {"img": "/images/popups/popup_04_invite_500taka.png", "t": "বন্ধুকে আমন্ত্রণ জানান, পান ৫০০ টাকা", "x": "প্রতিটি বন্ধুর প্রথম ডিপোজিটে আপনি পাবেন ৫০০ টাকা বোনাস, এজেন্ট কমিশন সর্বোচ্চ ১.০% পর্যন্ত।"}];
         for (let i = 0; i < seed.length; i++) {
           await pool.query(
             'INSERT INTO promo_popup_slides (image_url, title_bn, text_bn, sort_order) VALUES ($1, $2, $3, $4)',
@@ -1580,6 +1580,13 @@ async function applyMigrations(pool) {
         }
       }
     }
+
+    // পপআপের ছবি নতুন করে কাটা হয়েছে; নতুন নাম, কারণ ব্রাউজার পুরনো নামের ছবি ৩০ দিন মনে রাখে
+    await pool.query(`UPDATE promo_popup_slides SET image_url = REPLACE(image_url, '_modal.', '.')
+      WHERE image_url ~ '^/images/popups/popup_0[1-4]_[a-z0-9_]+_modal[.](png|webp)$'`);
+    // প্রথম ডিপোজিটের পপআপ: ৫০% নয়, ১০০%
+    await pool.query(`UPDATE promo_popup_slides SET image_url = '/images/popups/popup_03_first_deposit_100pct.png', title_bn = 'প্রথম ডিপোজিটে ১০০% বোনাস', text_bn = ''
+      WHERE image_url ~ '^/images/popups/popup_03_first_deposit_50pct[.](png|webp)$'`);
 
     console.log("✅ All tables migration completed successfully");
 
@@ -2843,7 +2850,7 @@ async function applyMigrations(pool) {
     `);
     await pool.query(`
       ALTER TABLE payment_methods
-      ADD CONSTRAINT payment_methods_account_type_check CHECK (account_type IN ('agent','personal'))
+      ADD CONSTRAINT payment_methods_account_type_check CHECK (account_type IN ('agent','personal','merchant'))
     `);
 
     // একই মেথডে একই নম্বর দুইবার থাকা যাবে না। soft-deleted সারি বাদ, নাহলে
@@ -3291,6 +3298,12 @@ async function applyMigrations(pool) {
     const holdOff = await pool.query(
       `INSERT INTO site_settings (key, value) VALUES ('post_reset_hold_off_applied', '1') ON CONFLICT (key) DO NOTHING RETURNING key`);
     if (holdOff.rowCount) await pool.query(`UPDATE site_settings SET value = '0' WHERE key = 'post_reset_hold_hours'`);
+    // একবারই: উইথড্রর আগে KYC বন্ধ (মালিকের সিদ্ধান্ত)। পরে অ্যাডমিন চালু করলে সেটাই থাকে।
+    const kycOff = await pool.query(
+      `INSERT INTO site_settings (key, value) VALUES ('kyc_withdraw_off_applied', '1') ON CONFLICT (key) DO NOTHING RETURNING key`);
+    if (kycOff.rowCount) {
+      await pool.query(`INSERT INTO site_settings (key, value) VALUES ('kyc_required_for_withdrawal', '0') ON CONFLICT (key) DO UPDATE SET value = '0', updated_at = NOW()`);
+    }
     console.log('✅ password reset policy columns ready');
 
     // ট্রান্সফার-ওয়ালেট গেম: প্রতি ইউজারে এক লক, আর গেম থেকে টাকা ফেরানোর অবস্থা (শুধু নতুন টেবিল)
@@ -3357,6 +3370,10 @@ async function applyMigrations(pool) {
     await pool.query('CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, hits INTEGER NOT NULL, reset_at TIMESTAMPTZ NOT NULL)');
     await pool.query('CREATE INDEX IF NOT EXISTS idx_rate_limits_reset_at ON rate_limits (reset_at)');
 
+    // সেশন (app.js, connect-pg-simple): সীমিত ইউজার নিজে টেবিল বানাতে পারে না, তাই এখানে। গঠন ওই প্যাকেজের table.sql-এর মতোই
+    await pool.query('CREATE TABLE IF NOT EXISTS user_sessions (sid VARCHAR PRIMARY KEY, sess JSON NOT NULL, expire TIMESTAMP(6) NOT NULL)');
+    await pool.query('CREATE INDEX IF NOT EXISTS "IDX_session_expire" ON user_sessions (expire)');
+
     // অ্যাপের সীমিত ডাটাবেস ইউজার নিজে টেবিল বানাতে পারে না (services/securityShield.js)
     await pool.query(`CREATE TABLE IF NOT EXISTS firewall_bans (
       ip TEXT PRIMARY KEY,
@@ -3365,6 +3382,9 @@ async function applyMigrations(pool) {
       offenses INT NOT NULL DEFAULT 1,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
+
+    // SMS মিলিয়ে ডিপোজিট অটো-অ্যাপ্রুভ (docs/SMS_DEPOSIT.md)
+    await require('./services/smsDeposit/schema').applySmsSchema(pool);
 
     // অ্যাপের সীমিত ইউজার লগ ও টাকার খাতা শুধু লিখতে ও পড়তে পারে
     await require('./services/logPrivileges').protectLogTables(pool);

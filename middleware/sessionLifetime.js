@@ -1,6 +1,7 @@
 // middleware/sessionLifetime.js
 // সেশনের মেয়াদ: লগইন করা ইউজার ও এজেন্ট ৩০ দিন (শেষ ব্যবহারের পর), লগইন ছাড়া ২ ঘণ্টা।
-// অ্যাডমিন: ৩০ মিনিট কাজ না করলে, আর লগইনের ৮ ঘণ্টা পর যেভাবেই হোক, শেষ।
+// অ্যাডমিন: ৩০ দিন কাজ না করলে, আর লগইনের ৯০ দিন পর যেভাবেই হোক, শেষ (মালিকের সিদ্ধান্ত: বারবার লগআউট নয়)।
+// টাকা ও সংবেদনশীল কাজে আলাদা করে নতুন 2FA কোড লাগে (requireRecentAdmin2FA, requireAdmin2FA), সেটা আগের মতোই।
 // নতুন সেশন ২ ঘণ্টা দিয়ে শুরু হয়; লগইনের পর saveSession() (utils/sessionRegenerate.js) আসল মেয়াদ বসায়।
 const { dropExpiredPending } = require('../utils/adminPending');
 
@@ -8,8 +9,8 @@ const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 const GUEST_MS = 2 * HOUR_MS;
 const USER_MS = 30 * 24 * HOUR_MS;
-const ADMIN_IDLE_MS = 30 * MINUTE_MS;
-const ADMIN_MAX_MS = 8 * HOUR_MS;
+const ADMIN_IDLE_MS = 30 * 24 * HOUR_MS;
+const ADMIN_MAX_MS = 90 * 24 * HOUR_MS;
 
 const isAdminSession = (session) => !!(session.user && String(session.user.role).toLowerCase() === 'admin');
 
