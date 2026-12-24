@@ -5592,7 +5592,7 @@ const backup2FA = (action) => requireAdmin2FA({ action, redirectTo: '/admin/back
 router.get('/backups', rbac.requirePermission('backups_manage'), async (req, res) => {
   try {
     const { type = '' } = req.query;
-    const backups = await backupManager.listBackups({ type, limit: 100 });
+    const backups = await backupManager.listUsableBackups({ type });
     res.render('admin/backups', {
       backups, filterType: type,
       encryptionEnabled: backupManager.isEncryptionEnabled(),

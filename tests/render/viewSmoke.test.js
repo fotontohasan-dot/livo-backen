@@ -76,6 +76,8 @@ describe('EJS রেন্ডার স্মোক টেস্ট', () => {
   describe('ডেটা থাকা অবস্থায় পেজ রেন্ডার (রিগ্রেশন গার্ড)', () => {
     let adminAgent;
     let seededUserId;
+    let smokeFile;
+    afterAll(() => { if (smokeFile) fs.rmSync(smokeFile, { force: true }); });
 
     beforeAll(async () => {
       const admin = await makeAdminAgent();
@@ -89,6 +91,10 @@ describe('EJS রেন্ডার স্মোক টেস্ট', () => {
 
       // ব্যাকআপ পেজে অন্তত একটা সারি — size_bytes ১০২৪-এর কম রাখা হচ্ছে ইচ্ছাকৃতভাবে,
       // কারণ ওই কেসেই BIGINT→string বাগটা ট্রিগার হতো
+      // পাতায় শুধু সেগুলোই আসে যেগুলোর ফাইল সার্ভারে আছে
+      const { BACKUP_DIR } = require('../../services/backupManager');
+      fs.mkdirSync(BACKUP_DIR, { recursive: true });
+      fs.writeFileSync(smokeFile = path.join(BACKUP_DIR, 'smoke-test-backup.tar.gz'), 'x');
       await pool.query(
         `INSERT INTO backup_history (type, filename, size_bytes, encrypted, compressed, checksum, status, source)
          VALUES ('config', 'smoke-test-backup.tar.gz', 512, false, true, 'deadbeef', 'completed', 'manual')`
