@@ -128,13 +128,26 @@ describe('একটা শর্তও না মিললে pending', () => {
     const make = async (sql, arg) => { const d = await h.newDeposit(); if (sql) await pool.query(sql, [arg(d)]); await h.sms(f, { amount: 500, trx: d.trx, from: d.from }); return d; };
     await stays(await make('UPDATE users SET is_banned = true WHERE id = $1', (d) => d.userId), 'user');
     await stays(await make("UPDATE payment_requests SET gateway = 'sslcommerz' WHERE id = $1", (d) => d.id), 'gateway');
-    for (const [off, on] of [["UPDATE sms_accounts SET sim_ok = false", 'UPDATE sms_accounts SET sim_ok = true'], ["UPDATE payment_methods SET status = 'inactive' WHERE id = " + f.methodId, "UPDATE payment_methods SET status = 'active' WHERE id = " + f.methodId]]) {
+    for (const [off, on] of [["UPDATE sms_accounts SET sim_ok = false", 'UPDATE sms_accounts SET sim_ok = true'], ["UPDATE payment_methods SET account_type = 'agent' WHERE id = " + f.methodId, "UPDATE payment_methods SET account_type = 'personal' WHERE id = " + f.methodId], ["UPDATE payment_methods SET deleted_at = NOW() WHERE id = " + f.methodId, "UPDATE payment_methods SET deleted_at = NULL WHERE id = " + f.methodId]]) {
       await pool.query(off); await stays(await make(), 'device'); await pool.query(on);
     }
     // SMS আসার পরে, জমা দেওয়ার আগে ফোন বাতিল
     const trx = h.rnd(); await h.sms(f, { amount: 500, trx, from: '01700000033' });
     await pool.query("UPDATE sms_devices SET status = 'revoked'");
     await stays(await h.newDeposit({ trx, from: '01700000033' }), 'device');
+  });
+  test('সাইটে নাম্বার পাল্টানো: এজেন্ট ও পার্সোনাল দুটোই জোড়া, গ্রাহক টাকা পাঠানোর পরে নাম্বার বন্ধ হলেও অটো', async () => {
+    const [agent, personal] = [await h.newPhone({ type: 'agent' }), await h.newPhone()];
+    const show = (on, off) => pool.query("UPDATE payment_methods SET status = CASE WHEN id = $1 THEN 'active' ELSE 'inactive' END WHERE id = ANY($2)", [on.methodId, [on.methodId, off.methodId]]);
+    const cashOut = async (d) => { agent.balance += d.amount; await h.call(agent, 'event', h.event(agent, `Cash Out Tk ${d.amount}.00 from ${d.from} successful. Fee Tk 0.00. Balance Tk ${agent.balance.toFixed(2)}. TrxID ${d.trx} at ${h.dhaka(Date.now())}`)); };
+    await show(agent, personal);
+    const early = { trx: h.rnd(), from: uniquePhone(), amount: 500 };
+    await cashOut(early); // টাকা এজেন্টে গেছে
+    await show(personal, agent); // তারপর নাম্বার পাল্টানো
+    const a = await h.newDeposit(early); await submit(a); expect(await money(a)).toEqual([500, 'approved']);
+    const b = await h.newDeposit(); await h.sms(personal, { amount: 500, trx: b.trx, from: b.from }); expect(await money(b)).toEqual([500, 'approved']);
+    await show(agent, personal);
+    const c = await h.newDeposit(); await cashOut(c); expect(await money(c)).toEqual([500, 'approved']);
   });
   test('নাম্বারটা আগে অন্য ইউজারের অনুমোদিত ডিপোজিটে (88 সহ লেখা) আছে', async () => {
     const f = await h.newPhone(); const old = await h.newDeposit();

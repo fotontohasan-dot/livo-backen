@@ -39,9 +39,11 @@ const baseNumber = (n) => String(n || '').replace(/^\+?88(?=01)/, '').slice(0, 1
 async function loadFacts(db, requests) {
   const keys = [...new Set(requests.map(trxKeyOf).filter(Boolean))];
   const userIds = [...new Set(requests.map((r) => r.user_id))];
+  // সাইটে নাম্বারটা এখন দেখানো হচ্ছে কি না (pm.status) দেখা হয় না: গ্রাহক টাকা পাঠানোর পরে মালিক নাম্বার পাল্টাতে পারেন।
+  // অটো চলবে কি না তা ঠিক করে sms_accounts.mode।
   const records = (await db.query(
     `SELECT r.*, a.mode, a.hold, a.sim_ok, a.removed_at, d.status AS device_status,
-            (pm.id IS NOT NULL AND pm.deleted_at IS NULL AND pm.status = 'active' AND pm.method = a.provider
+            (pm.id IS NOT NULL AND pm.deleted_at IS NULL AND pm.method = a.provider
               AND pm.account_number = a.account_number AND pm.account_type = a.account_type) AS method_ok
        FROM sms_records r
        JOIN sms_devices d ON d.id = r.device_id

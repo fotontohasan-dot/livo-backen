@@ -15,7 +15,7 @@ async function pageData() {
       (status = 'active' AND COALESCE(last_seen_at, created_at) < NOW() - INTERVAL '15 minutes') AS silent
     FROM sms_devices WHERE status = 'active' OR revoked_at > NOW() - INTERVAL '30 days' ORDER BY status, id DESC LIMIT 50`);
   const accounts = await q(`SELECT a.*, d.name AS device_name, d.status AS device_status, d.sims,
-      (pm.deleted_at IS NULL AND pm.status = 'active' AND pm.account_number = a.account_number AND pm.account_type = a.account_type AND pm.method = a.provider) AS method_ok,
+      (pm.deleted_at IS NULL AND pm.account_number = a.account_number AND pm.account_type = a.account_type AND pm.method = a.provider) AS method_ok,
       (SELECT COUNT(*)::int FROM sms_records r WHERE r.account_id = a.id AND r.chain_state = 'waiting') AS waiting
     FROM sms_accounts a JOIN sms_devices d ON d.id = a.device_id JOIN payment_methods pm ON pm.id = a.payment_method_id
     WHERE a.removed_at IS NULL ORDER BY a.id`);
