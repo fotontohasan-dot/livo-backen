@@ -25,7 +25,6 @@ let lastBackupError = DEPRECATION;
  * ডাটাবেসও পড়ে না — ডাম্প তৈরি না করাই সবচেয়ে নিরাপদ।
  */
 async function runBackupNow() {
-  console.warn('backup skipped:', DEPRECATION);
   lastBackupError = DEPRECATION;
   return { ok: false, error: DEPRECATION, deprecated: true };
 }
@@ -37,7 +36,6 @@ let dailyBackupHandle = null;
 let firstRunHandle = null;
 function scheduleDailyBackup() {
   if (dailyBackupHandle) return; // দুবার শিডিউল হওয়া ঠেকানো
-  console.warn(DEPRECATION);
   const DAY_MS = 24 * 60 * 60 * 1000;
   firstRunHandle = setTimeout(runBackupNow, 5 * 60 * 1000);
   if (firstRunHandle.unref) firstRunHandle.unref();

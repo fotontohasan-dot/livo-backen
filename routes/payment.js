@@ -25,7 +25,7 @@ const { requireAdmin2FA } = require('../middleware/requireAdmin2FA');
 
 const { isAuth, isAdminForbidden, requireVerifiedEmail, requireApprovedKyc } = require('../middleware/auth');
 const crypto = require('crypto');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const { getBaseUrl } = require('../utils/publicUrl');
 const sslcommerz = require('../services/sslcommerz');
 const paymentVerification = require('../services/paymentVerification');

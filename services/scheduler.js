@@ -413,6 +413,8 @@ const staggerHandles = [];
 // এতে আটকাবে না — সেটার জন্য ডিস্ট্রিবিউটেড লক লাগবে।
 const inFlight = new Set();
 let started = false;
+let stopping = false; // drain(): সার্ভার বন্ধ হচ্ছে
+const running = new Set(); // চলমান রানের promise (drain-এ অপেক্ষার জন্য)
 
 async function ensureJobsSeeded() {
   for (const [key, def] of Object.entries(JOB_DEFINITIONS)) {
@@ -454,9 +456,17 @@ async function isJobEnabled(key) {
 
 /** একটা Job রান করে — ব্যর্থ হলে maxRetries অনুযায়ী exponential backoff দিয়ে রিট্রাই করে।
  *  প্রতিটা ফাইনাল ফলাফল (সব রিট্রাই শেষে) cron_job_logs-এ attempts সহ লগ হয়। */
-async function runJob(key, { triggeredBy = 'schedule' } = {}) {
+function runJob(key, opts) {
+  const p = runJobNow(key, opts);
+  const done = p.catch(() => {}).finally(() => running.delete(done));
+  running.add(done);
+  return p;
+}
+
+async function runJobNow(key, { triggeredBy = 'schedule' } = {}) {
   const def = JOB_DEFINITIONS[key];
   if (!def) throw new Error(`অজানা cron job: ${key}`);
+  if (stopping) return { skipped: true, status: 'skipped', message: 'সার্ভার বন্ধ হচ্ছে' };
 
   // একই জব ইতিমধ্যে চলছে — দ্বিতীয় ইনস্ট্যান্স চালানো হয় না। আগে কোনো গার্ড ছিল না,
   // তাই হ্যান্ডলার ইন্টারভালের চেয়ে বেশি সময় নিলে বা অ্যাডমিন ম্যানুয়ালি ট্রিগার করলে
@@ -534,6 +544,12 @@ function advisoryLockId(key) {
   return hash;
 }
 
+/** সার্ভার বন্ধ হওয়ার সময় মাঝপথে থামা রান: ব্যর্থতা নয়, নতুন সার্ভারে পরের সময়ে আবার চলে; তাই রিট্রাই বা অ্যালার্ট নেই */
+function interrupted(key, startedAt, attempts, message) {
+  console.log(`ℹ️ cron job "${key}" সার্ভার বন্ধ হওয়ায় থামল, পরের সময়ে আবার চলবে (${message})`);
+  return { status: 'interrupted', message, durationMs: Date.now() - startedAt, attempts };
+}
+
 async function executeJob(key, def, triggeredBy) {
   const maxAttempts = Math.max(1, (def.maxRetries || 0) + 1);
   const startedAt = new Date();
@@ -549,11 +565,13 @@ async function executeJob(key, def, triggeredBy) {
     } catch (err) {
       status = 'error';
       message = err.message;
+      if (stopping) return interrupted(key, startedAt, attempts, message);
       console.error(`cron job "${key}" ব্যর্থ (attempt ${attempts}/${maxAttempts}):`, err.message);
       if (attempts < maxAttempts) {
         // Exponential backoff: 2s, 4s, 8s ... (সর্বোচ্চ ৩০ সেকেন্ড)
         const backoffMs = Math.min(30 * SEC, 2 * SEC * Math.pow(2, attempts - 1));
         await sleep(backoffMs);
+        if (stopping) return interrupted(key, startedAt, attempts, message);
       }
     }
   }
@@ -606,6 +624,7 @@ async function start() {
   }
 
   started = true;
+  stopping = false;
 
   Object.entries(JOB_DEFINITIONS).forEach(([key, def], index) => {
     // সব জব একসাথে না চালিয়ে সামান্য stagger করা হচ্ছে
@@ -637,6 +656,15 @@ function stop() {
   console.log('🛑 Scheduler বন্ধ করা হয়েছে।');
 }
 
+/** গ্রেসফুল শাটডাউন: নতুন রান বন্ধ, চলমান রান শেষ হওয়ার অপেক্ষা (সর্বোচ্চ timeoutMs), যাতে তার আগে ডাটাবেস বন্ধ না হয় */
+async function drain(timeoutMs = 5000) {
+  stopping = true;
+  if (!running.size) return true;
+  let timer;
+  const late = new Promise((resolve) => { timer = setTimeout(() => resolve(false), timeoutMs); });
+  try { return await Promise.race([Promise.all([...running]).then(() => true), late]); } finally { clearTimeout(timer); }
+}
+
 async function setEnabled(key, enabled) {
   if (!JOB_DEFINITIONS[key]) throw new Error(`অজানা cron job: ${key}`);
   await pool.query('UPDATE cron_jobs SET enabled=$2, updated_at=NOW() WHERE key=$1', [key, enabled]);
@@ -662,5 +690,5 @@ async function getRecentLogs(limit = 100) {
 }
 
 module.exports = {
-  JOB_DEFINITIONS, start, stop, runJob, setEnabled, listJobs, getJobLogs, getRecentLogs, ensureJobsSeeded, isJobEnabled
+  JOB_DEFINITIONS, start, stop, drain, runJob, setEnabled, listJobs, getJobLogs, getRecentLogs, ensureJobsSeeded, isJobEnabled
 };

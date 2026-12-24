@@ -98,7 +98,7 @@ router.get('/api/analytics', isAdmin, rbac.requirePermission('dashboard_view'), 
   }
 });
 
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const { pool } = require('../db');
 const { settleSelectionsForMarket } = require('../services/accumulator');
 const { settleBet, settleMarketBets, voidMarketBets, isValidWinningRunner } = require('../services/settlement');

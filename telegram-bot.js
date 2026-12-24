@@ -43,7 +43,7 @@ const ADMIN_USER_IDS = new Set(
     .filter(Boolean)
 );
 if (ADMIN_USER_IDS.size === 0) {
-  console.warn('⚠️ TELEGRAM_ADMIN_USER_IDS সেট করা নেই — বট fail-closed, কোনো কমান্ড চলবে না। .env-এ আপনার Telegram numeric user id দিন (কমা দিয়ে একাধিক)।');
+  console.log('ℹ️ Telegram AI assistant বন্ধ (TELEGRAM_ADMIN_USER_IDS নেই)। Approve/Reject, নোটিফিকেশন ও সাপোর্ট রিপ্লাই এতে আটকায় না।');
 }
 
 /**

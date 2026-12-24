@@ -10,8 +10,8 @@
 // প্রতিটা কলের behavior (max, windowMs, message, custom handler) আগের মতোই থাকে —
 // শুধু নিচের দুটো ক্রস-কাটিং কনসার্ন এক জায়গা থেকে যোগ হয়।
 
-const rateLimit = require('express-rate-limit');
-const { ipKeyGenerator } = rateLimit;   // express-rate-limit v8: IPv6-safe IP key (একই /56 সাবনেটকে এক ধরা হয়)
+const { rateLimit } = require('express-rate-limit');
+const { ipKeyGenerator } = require('express-rate-limit');   // express-rate-limit v8: IPv6-safe IP key (একই /56 সাবনেটকে এক ধরা হয়)
 const RateLimitStore = require('../services/rateLimitStore');
 const { tr } = require('../utils/i18n');
 
