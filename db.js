@@ -107,6 +107,9 @@ const connectDB = async () => {
   if (!process.env.DATABASE_URL) {
     throw new Error('DATABASE_URL is not set — refusing to start without a database');
   }
+  // APP_DB_PASSWORD সেট থাকলে (Render ফ্রি প্ল্যানে Shell ছাড়াই) সীমিত অ্যাপ-রোল এখানেই একবার তৈরি/হালনাগাদ
+  // হয়, মালিক-সংযোগ দিয়ে — পুলের প্রথম কোয়েরির আগে। কখনো throw করে না, পাসওয়ার্ড লগে যায় না (services/appRole.js)।
+  try { await require('./services/appRole').ensureAppRole(); } catch (e) { console.warn('⚠️ ensureAppRole:', e && e.code || 'skip'); }
   let retries = 5;
   while (retries > 0) {
     try {

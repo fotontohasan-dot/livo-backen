@@ -14,6 +14,10 @@ const DB = `rls_${tag}`;
 const ROLE = `livo_app_r${tag}`;
 const PASS = 'row-security-test-only';
 const ALL = Object.keys(TABLES);
+// ইউজার-মালিকানার টেবিল (own = user_id/sender_id): জেনেরিক আইসোলেশন টেস্ট এগুলোর জন্য।
+// এজেন্ট-মালিকানার টেবিল (ownAgent = agent_id) আলাদা টেস্টে যাচাই হয়।
+const USER_TABLES = ALL.filter((t) => TABLES[t].own);
+const AGENT_TABLES = ALL.filter((t) => TABLES[t].ownAgent);
 const urlFor = (user, password) => {
   const u = new URL(process.env.DATABASE_URL);
   if (user) { u.username = user; u.password = password; }
@@ -33,7 +37,16 @@ const INSERT = {
   coin_transactions: "INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, 1, 't', 'd')",
   chat_messages: "INSERT INTO chat_messages (sender_id, message) VALUES ($1, 'm')",
   bets: 'INSERT INTO bets (user_id, stake) VALUES ($1, 1)',
-  device_sessions: "INSERT INTO device_sessions (user_id, sid) VALUES ($1, md5(random()::text))"
+  device_sessions: "INSERT INTO device_sessions (user_id, sid) VALUES ($1, md5(random()::text))",
+  deposit_turnovers: 'INSERT INTO deposit_turnovers (user_id, multiplier, required) VALUES ($1, 1, 1)',
+  free_bets: 'INSERT INTO free_bets (user_id, amount) VALUES ($1, 1)',
+  notifications: "INSERT INTO notifications (user_id, title, message, type) VALUES ($1, 't', 'm', 'info')",
+  withdraw_pin_logs: "INSERT INTO withdraw_pin_logs (user_id, action_type) VALUES ($1, 'verify')",
+  login_logs: 'INSERT INTO login_logs (user_id) VALUES ($1)',
+  refresh_tokens: "INSERT INTO refresh_tokens (user_id, token_hash, family_id, expires_at) VALUES ($1, md5(random()::text) || md5(random()::text), gen_random_uuid(), NOW() + INTERVAL '1 day')",
+  password_reset_requests: "INSERT INTO password_reset_requests (user_id, code_hash, code_encrypted, expires_at) VALUES ($1, 'h', 'e', NOW() + INTERVAL '1 hour')",
+  // agent_ledger এজেন্ট-মালিকানার: $1 = agent_id (ইউজার নয়), আলাদা টেস্টে ব্যবহৃত
+  agent_ledger: "INSERT INTO agent_ledger (agent_id, kind, amount, balance_after) VALUES ($1, 'admin_credit', 1, 1)"
 };
 const ownCol = (t) => TABLES[t].own[0];
 const seen = async (db, t) => (await db.query(`SELECT DISTINCT ${ownCol(t)} AS id FROM ${t}`)).rows.map((r) => r.id).sort((a, b) => a - b);
@@ -47,7 +60,7 @@ beforeAll(async () => {
   app = guardPool(new Pool({ connectionString: urlFor(ROLE, PASS), max: 2 }), ALL);
   const mk = async (n) => (await owner.query('INSERT INTO users (username, password, referral_code) VALUES ($1, $2, $3) RETURNING id', [n, n, n])).rows[0].id;
   A = await mk('rls_a'); B = await mk('rls_b');
-  for (const t of ALL) for (const u of [A, B]) await owner.query(INSERT[t], [u]);
+  for (const t of USER_TABLES) for (const u of [A, B]) await owner.query(INSERT[t], [u]);
 });
 afterAll(async () => {
   if (app) await app.end();
@@ -57,7 +70,7 @@ afterAll(async () => {
   await pool.query(`DROP ROLE IF EXISTS ${ROLE}_logs`);
 });
 
-test.each(ALL)('%s: context না থাকলে ০ সারি; ইউজার শুধু নিজেরটা; অন্যের সারি লেখা, বদলানো বা মোছা যায় না', async (t) => {
+test.each(USER_TABLES)('%s: context না থাকলে ০ সারি; ইউজার শুধু নিজেরটা; অন্যের সারি লেখা, বদলানো বা মোছা যায় না', async (t) => {
   expect(await seen(app, t)).toEqual([]);
   expect(await runForUser(A, () => seen(app, t))).toEqual([A]);
   expect(await runForUser(B, () => seen(app, t))).toEqual([B]);
@@ -65,15 +78,17 @@ test.each(ALL)('%s: context না থাকলে ০ সারি; ইউজ�
   expect(await runAs('backup', () => seen(app, t))).toEqual([A, B]);
   await expect(runForUser(A, () => app.query(INSERT[t], [B]))).rejects.toMatchObject({ code: '42501' });
   await expect(app.query(INSERT[t], [A])).rejects.toMatchObject({ code: '42501' });
-  if (t !== 'coin_transactions') { // খাতা কেউই বদলাতে বা মুছতে পারে না (logPrivileges)
+  // append-only খাতা/লগ (services/logPrivileges.js) কেউই বদলাতে বা মুছতে পারে না — তাই UPDATE/DELETE যাচাই বাদ
+  const APPEND_ONLY = ['coin_transactions', 'withdraw_pin_logs'];
+  if (!APPEND_ONLY.includes(t)) {
     expect((await runForUser(A, () => app.query(`DELETE FROM ${t} WHERE ${ownCol(t)} = $1`, [B]))).rowCount).toBe(0);
     await expect(runForUser(A, () => app.query(`UPDATE ${t} SET ${ownCol(t)} = $1`, [B]))).rejects.toMatchObject({ code: '42501' });
   }
 });
 
 test('scope সীমিত: callback কার্ড, KYC, চ্যাট বা ডিভাইস দেখে না; public শুধু মোট হিসাবের টেবিল পড়ে, লেখে না', async () => {
-  const can = async (scope) => { const out = []; for (const t of ALL) if ((await runAs(scope, () => seen(app, t))).length) out.push(t); return out; };
-  expect(await can('callback')).toEqual(['payment_requests', 'coin_transactions', 'bets']);
+  const can = async (scope) => { const out = []; for (const t of USER_TABLES) if ((await runAs(scope, () => seen(app, t))).length) out.push(t); return out; };
+  expect(await can('callback')).toEqual(['payment_requests', 'coin_transactions', 'bets', 'deposit_turnovers', 'free_bets', 'notifications']);
   expect(await can('public')).toEqual(['coin_transactions', 'bets']);
   await expect(runAs('public', () => app.query(INSERT.coin_transactions, [A]))).rejects.toMatchObject({ code: '42501' });
   expect(() => runAs('everything', () => {})).toThrow();
@@ -142,6 +157,29 @@ test('এজেন্ট শুধু নিজের ইউজারদের �
   const { runForSession } = require('../../services/dbContext');
   expect(await runForSession(() => ({ agent: { id: g1 } }), () => seen(app, 'coin_transactions'))).toEqual([A]);
   expect(await runForSession(() => ({ agent: { id: g2 } }), () => seen(app, 'coin_transactions'))).toEqual([]);
+});
+
+test('এজেন্টের খাতা (agent_ledger): এজেন্ট শুধু নিজের সারি দেখে, অন্যেরটা লেখা/দেখা যায় না; staff সব দেখে', async () => {
+  expect(AGENT_TABLES).toEqual(['agent_ledger']);
+  const mk = async (n) => (await owner.query('INSERT INTO agents (username, password_hash, link_code, user_link_code) VALUES ($1, $2, $3, $4) RETURNING id', [n, n, n, n])).rows[0].id;
+  const [g1, g2] = [await mk('al1'), await mk('al2')];
+  for (const g of [g1, g2]) await owner.query(INSERT.agent_ledger, [g]);
+  const { runForSession } = require('../../services/dbContext');
+  const ledger = async (ctx) => (await ctx(() => app.query('SELECT DISTINCT agent_id FROM agent_ledger')))
+    .rows.map((r) => r.agent_id).sort((a, b) => a - b);
+  // context ছাড়া কিছু নয়
+  expect((await app.query('SELECT agent_id FROM agent_ledger')).rows).toEqual([]);
+  // এজেন্ট নিজেরটাই দেখে
+  expect(await ledger((fn) => runForSession(() => ({ agent: { id: g1 } }), fn))).toEqual([g1]);
+  expect(await ledger((fn) => runForSession(() => ({ agent: { id: g2 } }), fn))).toEqual([g2]);
+  // staff সব দেখে; ইউজার-context (agent নয়) কিছু দেখে না
+  expect(await ledger((fn) => runAs('staff', fn))).toEqual([g1, g2].sort((a, b) => a - b));
+  expect(await ledger((fn) => runForUser(A, fn))).toEqual([]);
+  // এজেন্ট অন্য এজেন্টের নামে সারি লিখতে পারে না
+  await expect(runForSession(() => ({ agent: { id: g1 } }), () => app.query(INSERT.agent_ledger, [g2])))
+    .rejects.toMatchObject({ code: '42501' });
+  // context ছাড়া লেখা যায় না
+  await expect(app.query(INSERT.agent_ledger, [g1])).rejects.toMatchObject({ code: '42501' });
 });
 
 test('ইউজার মুছলে তার সারি আগের মতোই যায় (foreign key)', async () => {
