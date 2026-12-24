@@ -101,6 +101,8 @@
   .btn-submit { background: #e61e26; color: #fff; flex: 2 !important; }
   .method-sub { font-size: 10px; font-weight: 800; letter-spacing: .4px; margin-top: 2px; padding: 1px 8px; border-radius: 999px; display: inline-block; }
   .method-sub.agent { background: rgba(59,130,246,.15); color: #3b82f6; }
+  .method-sub.merchant { background: rgba(16,185,129,.15); color: #059669; }
+  .method-tile[hidden] { display: none; }
   .method-sub.personal { background: rgba(230,30,38,.12); color: #e61e26; }
   .next-btn[disabled] { opacity: .5; cursor: not-allowed; }
 </style>
@@ -159,6 +161,14 @@
             <div class="method-name">Send Money<br>Bkash</div>
             <div class="method-sub personal">Personal</div>
           </div>
+          <%# মার্চেন্ট নাম্বার থাকলে তবেই টাইলটা দেখায় (renderAccounts) %>
+          <% [['nagad', 'Nagad', 'rt1-1'], ['bkash', 'Bkash', 'rt1-2'], ['rocket', 'Rocket', 'rt1-3'], ['upay', 'Upay', 'rt1-4']].forEach(function (m) { %>
+          <div class="method-tile" data-method="<%= m[0] %>" data-type="merchant" hidden>
+            <div class="method-icon <%= m[2] %>"><span class="method-txt">PM</span><img src="/images/<%= m[0] %>.png" alt="<%= m[1] %>"></div>
+            <div class="method-name">Payment<br><%= m[1] %></div>
+            <div class="method-sub merchant">Merchant</div>
+          </div>
+          <% }) %>
           <div class="method-tile" data-method="crypto">
             <div class="method-icon rt1-5"><span class="method-txt">₮</span><img src="/images/usdt.png" alt="USDT"></div>
             <div class="method-name">USDT<br>+5%</div>
@@ -213,7 +223,7 @@
         <div class="trx-number" id="displayNumber">—</div>
         <button type="button" id="depCopyBtn" class="copy-btn"><i class="far fa-copy"></i> <%= t.dp_copy_btn %></button>
         <p class="rt1-8">📲 <b id="selectedMethodName">Nagad</b> <span id="selectedTypeName">Agent</span></p>
-        <p class="rt1-9" id="depSendHint" data-agent="<%= t.dp_cashout_then_fill %>" data-personal="<%= t.dp_send_then_fill %>"><%= t.dp_cashout_then_fill %></p>
+        <p class="rt1-9" id="depSendHint" data-agent="<%= t.dp_cashout_then_fill %>" data-personal="<%= t.dp_send_then_fill %>" data-merchant="<%= t.dp_payment_then_fill %>"><%= t.dp_cashout_then_fill %></p>
       </div>
 
       <div class="field-group">
@@ -239,7 +249,7 @@
   // পেজ রিলোড ছাড়াই কয়েক সেকেন্ডে ইউজারের স্ক্রিনে আপডেট হয়)।
   var ACCOUNTS = <%- JSON.stringify(accounts || []).replace(/</g, '\\u003c') %>;
   var METHOD_LABELS = { nagad: 'Nagad', bkash: 'Bkash', rocket: 'Rocket', upay: 'Upay', crypto: 'USDT' };
-  var TYPE_LABELS = { agent: 'Agent', personal: 'Personal' };
+  var TYPE_LABELS = { agent: 'Agent', personal: 'Personal', merchant: 'Merchant' };
   var current = { method: 'nagad', type: 'agent' };
   var selectedAccountId = null;
   var REFRESH_MS = 15000;
@@ -261,6 +271,9 @@
     var grid = document.getElementById('channelGrid');
     var nextBtn = document.getElementById('depNextBtn');
     var list = accountsFor(current.method, current.type);
+    document.querySelectorAll('.method-tile[data-type="merchant"]').forEach(function (tile) {
+      tile.hidden = accountsFor(tile.getAttribute('data-method'), 'merchant').length === 0;
+    });
 
     if (grid) grid.innerHTML = '';
 
@@ -311,7 +324,7 @@
     if (typeEl) typeEl.textContent = typeLabel;
     // এজেন্ট নাম্বারে Cash Out, পার্সোনাল (আর ক্রিপ্টো)-তে Send Money/পাঠান
     var hintEl = document.getElementById('depSendHint');
-    if (hintEl) hintEl.textContent = hintEl.getAttribute(method !== 'crypto' && current.type === 'agent' ? 'data-agent' : 'data-personal') || hintEl.textContent;
+    if (hintEl) hintEl.textContent = hintEl.getAttribute(method === 'crypto' ? 'data-personal' : 'data-' + current.type) || hintEl.textContent;
     document.getElementById('methodInput').value = method; // method was previously never sent in the POST body
     selectedAccountId = null;
     try { renderAccounts(); } catch (e) { /* UI silently skipped */ }

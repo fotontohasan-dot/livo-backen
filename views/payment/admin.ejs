@@ -33,7 +33,7 @@
     bulk_approve_title: t('apay_bulk_approve_title'), bulk_reject_title: t('apay_bulk_reject_title'),
     bulk_msg: t('apay_bulk_msg'), count: t('apay_bulk_count'), total: t('apay_bulk_total'),
     bulk_done: t('apay_bulk_done'), network: t('apay_network_error'), new_one: t('apay_new_request'),
-    copy: t('aui_copy_trx'), pending: t('aui_status_pending'), account: t('apay_account'), view_user: t('apay_view_user')
+    copy: t('aui_copy_trx'), pending: t('aui_status_pending'), account: t('apay_account'), sms: t('smsd_match'), view_user: t('apay_view_user')
   }
 }) %></script>
 
@@ -78,7 +78,9 @@
       <div><dt><%= t('apay_method') %></dt><dd class="u-row"><% if (LOGO[m]) { %><img class="apay-logo" src="<%= LOGO[m] %>" alt="" width="20" height="20"><% } else { %><i class="fas fa-building-columns u-text-2" aria-hidden="true"></i><% } %><span><%= NAME[m] || r.method || '—' %></span></dd></div>
       <div><dt>TrxID</dt><dd><%- include('../admin/partials/ui/trx', { trxValue: r.transaction_id || null }) %></dd></div>
       <% if (r.account_number) { %><div><dt><%= t('apay_account') %></dt><dd class="u-mono"><%= r.account_number %></dd></div><% } %>
+      <% if (isPending && sms[r.id]) { %><div><dt><%= t('smsd_match') %></dt><dd><b class="<%= sms[r.id].ok ? 'u-success' : 'u-warning' %>"><%= sms[r.id].text %></b></dd></div><% } %>
     </dl>
+    <% if (isPending && sms[r.id] && sms[r.id].checks.length) { %><ul class="smsd-checks u-small"><% sms[r.id].checks.forEach(function (c) { %><li class="<%= c.ok ? 'is-ok' : 'is-no' %>"><%= c.ok ? '✓' : '✗' %> <%= c.label %></li><% }) %></ul><% } %>
     <% if (isPending) { -%>
     <footer class="apay-card__actions">
       <form method="POST" action="/payment/admin/approve/<%= r.id %>" data-apay-approve>

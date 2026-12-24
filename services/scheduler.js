@@ -64,6 +64,15 @@ function buildJobDefinitions() {
       }
     },
 
+    sms_deposit: {
+      label: 'SMS Deposit',
+      description: 'পেমেন্ট ফোনের SMS: ব্যালেন্সের ফাঁকে hold, চুপ ফোনের অ্যালার্ট, বাদ পড়া মিল আবার, পুরনো লেখা মোছা',
+      defaultIntervalMs: MIN,
+      defaultEnabled: true,
+      maxRetries: 0,
+      handler: () => require('./smsDeposit/jobs').tick()
+    },
+
     expired_token_cleanup: {
       label: 'Expired Token Cleanup',
       description: 'মেয়াদ শেষ হওয়া পাসওয়ার্ড-রিসেট ও ইমেইল-ভেরিফিকেশন টোকেন সাফ করে',

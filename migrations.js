@@ -2843,7 +2843,7 @@ async function applyMigrations(pool) {
     `);
     await pool.query(`
       ALTER TABLE payment_methods
-      ADD CONSTRAINT payment_methods_account_type_check CHECK (account_type IN ('agent','personal'))
+      ADD CONSTRAINT payment_methods_account_type_check CHECK (account_type IN ('agent','personal','merchant'))
     `);
 
     // একই মেথডে একই নম্বর দুইবার থাকা যাবে না। soft-deleted সারি বাদ, নাহলে
@@ -3375,6 +3375,9 @@ async function applyMigrations(pool) {
       offenses INT NOT NULL DEFAULT 1,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
+
+    // SMS মিলিয়ে ডিপোজিট অটো-অ্যাপ্রুভ (docs/SMS_DEPOSIT.md)
+    await require('./services/smsDeposit/schema').applySmsSchema(pool);
 
     // অ্যাপের সীমিত ইউজার লগ ও টাকার খাতা শুধু লিখতে ও পড়তে পারে
     await require('./services/logPrivileges').protectLogTables(pool);

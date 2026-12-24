@@ -32,6 +32,7 @@ const PERMISSIONS = {
   deposit_reverse: { label: 'অনুমোদিত ডিপোজিট হাতে রিভার্স (কারণ বাধ্যতামূলক)', group: 'Payments' },
   payments_reject: { label: 'ডিপোজিট/উইথড্র বাতিল', group: 'Payments' },
   payment_methods_manage: { label: 'ডিপোজিট অ্যাকাউন্ট/পেমেন্ট মেথড ম্যানেজমেন্ট', group: 'Payments' },
+  sms_deposit_manage: { label: 'SMS মিলিয়ে ডিপোজিট অটো-অ্যাপ্রুভ (ফোন, নাম্বার, সীমা, চালু/বন্ধ)', group: 'Payments' },
   withdrawal_window_manage: { label: 'উইথড্র সময়সূচি ম্যানেজমেন্ট', group: 'Payments' },
   kyc_view: { label: 'KYC রিকোয়েস্ট দেখা', group: 'KYC' },
   kyc_approve: { label: 'KYC অনুমোদন', group: 'KYC' },

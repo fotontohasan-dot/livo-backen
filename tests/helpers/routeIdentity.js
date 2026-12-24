@@ -17,8 +17,18 @@ async function capture(agent, extra = {}) {
   return { ...extra, cookie, sid, data: await sess('get', sid), token: res.body.token };
 }
 
+// অ্যাপ সেশন মোছা শেষ হওয়ার আগেই উত্তর দেয়; সেই মোছা যেন পরের অনুরোধের সেশন না মোছে, তাই আগে শেষ হতে দেওয়া হয়
+const deleting = new Map(); // sid → চলমান মোছা
+const store = getActiveSessionStore();
+const destroy = store.destroy;
+store.destroy = function (sid, fn) {
+  const done = new Promise((ok) => destroy.call(this, sid, (...a) => { ok(); if (fn) fn(...a); }));
+  deleting.set(sid, Promise.all([deleting.get(sid), done]));
+};
+
 /** r = routeInventory-র রুট; vars = পাথের :নাম → মান। */
 async function hit(who, r, { vars = {}, body, query, headers = {} } = {}) {
+  await deleting.get(who.sid);
   await sess('set', who.sid, who.data);
   const url = r.path.replace(/\{[^}]*\}/g, '').replace(/:(\w+)/g, (_, n) => encodeURIComponent(vars[n] === undefined ? (vars['*'] || '1') : vars[n]));
   let req = request(app)[r.method.toLowerCase()](url).query(query || {}).set('Cookie', who.cookie)

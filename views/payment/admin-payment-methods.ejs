@@ -25,7 +25,7 @@ function methodOptions(selected) {
 
 function accountTypeOptions(selected) {
   return allAccountTypes.map((a) =>
-    '<option value="' + esc(a) + '"' + (a === selected ? ' selected' : '') + '>' + esc(a) + '</option>'
+    '<option value="' + esc(a) + '"' + (a === selected ? ' selected' : '') + '>' + esc(t('account_type_' + a)) + '</option>'
   ).join('');
 }
 
