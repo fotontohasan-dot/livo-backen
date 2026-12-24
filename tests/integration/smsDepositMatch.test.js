@@ -458,3 +458,14 @@ test('heartbeat-এ SIM না থাকলে অটো বন্ধ ও এক
   await beat([{ id: '1', slot: 0 }]); expect((await h.account(f)).sim_ok).toBe(true);
   expect(mockSent.filter((t) => t.includes('SIM আবার পাওয়া গেছে'))).toHaveLength(1);
 });
+test('অনুমতি উঠে গেলে ও চার্জ কমলে একবার করে জানায়; ঠিক হলে আবার জানানো যায়', async () => {
+  const f = await h.newPhone(); const count = (x) => mockSent.filter((t) => t.includes(x)).length;
+  const beat = (o) => h.call(f, 'heartbeat', { sims: [{ id: '1', slot: 0 }], permissions_ok: true, battery: 80, charging: true, ...o });
+  await beat({}); expect(count('অনুমতি')).toBe(0);
+  await beat({ permissions_ok: false }); await beat({ permissions_ok: false }); expect(count('অ্যাপের অনুমতি বন্ধ')).toBe(1);
+  await beat({}); expect(count('অনুমতি আবার ঠিক আছে')).toBe(1);
+  await beat({ battery: 12 }); expect(count('চার্জে নেই')).toBe(0); // চার্জে আছে
+  await beat({ battery: 12, charging: false }); await beat({ battery: 11, charging: false }); expect(count('চার্জে নেই')).toBe(1);
+  await beat({ battery: 20, charging: false }); await beat({ battery: 14, charging: false }); expect(count('চার্জে নেই')).toBe(1);
+  await beat({ battery: 14 }); await beat({ battery: 13, charging: false }); expect(count('চার্জে নেই')).toBe(2);
+});

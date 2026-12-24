@@ -31,6 +31,10 @@
     <string name="battery_ok">✅ ব্যাটারি বাঁচানো বন্ধ আছে</string>
     <string name="battery_bad">❌ ফোন অ্যাপটা থামিয়ে দিতে পারে</string>
     <string name="battery_btn">ঠিক করুন</string>
+    <string name="autostart">এই ফোনে আরেকটা কাজ লাগে: সেটিং → Apps → SMS ব্রিজ → Autostart চালু করুন।</string>
+    <string name="unused">অনেকদিন না খুললে</string>
+    <string name="unused_bad">❌ Android নিজে অনুমতি তুলে নিতে পারে</string>
+    <string name="unused_btn">বন্ধ করুন (Pause app activity if unused)</string>
     <string name="sims">SIM</string>
     <string name="sim_line">SIM %1$d · %2$s</string>
     <string name="sim_none">❌ SIM চেনা যাচ্ছে না</string>

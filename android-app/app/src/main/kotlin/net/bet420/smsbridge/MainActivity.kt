@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
@@ -60,6 +61,14 @@ class MainActivity : Activity() {
         val free = Phone.batteryFree(this)
         section(R.string.battery, getString(if (free) R.string.battery_ok else R.string.battery_bad))
         if (!free) button(R.string.battery_btn) { askBattery() }
+        // এই ফোনগুলো নিজের Autostart তালিকায় না থাকলে রিস্টার্টের পরে অ্যাপ চালু হতে দেয় না; সেটিংটা কোড থেকে পড়া যায় না
+        if (Build.MANUFACTURER.lowercase() in AUTOSTART) text(getString(R.string.autostart), 15f)
+
+        // অনেকদিন কেউ অ্যাপ না খুললে Android নিজে SMS-এর অনুমতি তুলে নেয়
+        if (Build.VERSION.SDK_INT >= 30 && !packageManager.isAutoRevokeWhitelisted) {
+            section(R.string.unused, getString(R.string.unused_bad))
+            button(R.string.unused_btn) { startActivity(Intent(Intent.ACTION_AUTO_REVOKE_PERMISSIONS, Uri.parse("package:$packageName"))) }
+        }
 
         section(R.string.sims, Phone.sims(this).orEmpty().joinToString("\n") { getString(R.string.sim_line, it.slot + 1, it.label) }.ifEmpty { getString(R.string.sim_none) })
         section(R.string.last_sms, time(prefs.lastSms))
@@ -114,4 +123,6 @@ class MainActivity : Activity() {
         text(value, 18f)
     }
     private fun button(label: Int, action: () -> Unit) = page.addView(Button(this).apply { setText(label); minHeight = dp(52); setOnClickListener { action() } }, MATCH_PARENT, WRAP_CONTENT)
+
+    private companion object { val AUTOSTART = setOf("xiaomi", "redmi", "poco", "vivo", "oppo", "realme", "infinix", "tecno", "itel", "huawei", "honor") }
 }

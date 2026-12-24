@@ -151,6 +151,18 @@ async function heartbeat(device, body) {
       int(body.queue, 1000000), typeof body.permissions_ok === 'boolean' ? body.permissions_ok : null, JSON.stringify(sims || [])]);
   await touch(device);
   await applySims(device, sims);
+  await checkPhone(device, body);
+}
+
+const LOW_BATTERY = 15;
+/** অনুমতি উঠে গেলে SMS আসা থেমে যায়, অথচ heartbeat চলতে থাকে; তাই আলাদা করে জানানো। চার্জ কমলেও একবার। */
+async function checkPhone(device, { permissions_ok: allowed, battery, charging }) {
+  const phone = `ফোন "${device.name}"`;
+  if (allowed === false) await alerts.raise(`perm:${device.id}`, `${phone}: অ্যাপের অনুমতি বন্ধ, SMS আসবে না`, ['ফোনে SMS ব্রিজ অ্যাপ খুলে "অনুমতি দিন" চাপুন।']);
+  else if (allowed === true) await alerts.clear(`perm:${device.id}`, `${phone}: অনুমতি আবার ঠিক আছে`);
+  if (!Number.isInteger(battery)) return;
+  if (battery <= LOW_BATTERY && charging === false) await alerts.raise(`battery:${device.id}`, `${phone}: চার্জ ${battery}%, চার্জে নেই`, ['বন্ধ হয়ে গেলে ওই ফোনের নাম্বারে অটো হবে না। চার্জে দিন।']);
+  else if (charging === true || battery >= LOW_BATTERY * 2) await alerts.clear(`battery:${device.id}`);
 }
 
 function cleanEvent(b, now = Date.now()) {
