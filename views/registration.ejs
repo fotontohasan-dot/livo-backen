@@ -90,6 +90,7 @@
         </div>
 
         <input type="hidden" name="referralCode" value="<%= ref || '' %>">
+        <% if (ref) { %><p class="auth-note" data-ref-code>🎁 <%= t.referral_code %>: <b><%= ref %></b></p><% } %>
 
         <%- include('partials/captcha-field', { captcha }) %>
 

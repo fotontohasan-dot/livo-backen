@@ -890,6 +890,20 @@ body.menu-open {
 
 .auth-input:disabled { opacity: .6; cursor: not-allowed; }
 
+/* ব্রাউজার সেভ করা নাম/পাসওয়ার্ড বসালে নিজের হালকা হলুদ রং দেয়, তাতে সাদা লেখা পড়া যায় না। সব পাতার ঘরে লেখা কালো ও
+   পেছনটা হালকা থাকে। দুটো নিয়ম আলাদা, কারণ অচেনা selector পুরো নিয়ম বাতিল করে। */
+input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:focus,
+textarea:-webkit-autofill, select:-webkit-autofill {
+    -webkit-text-fill-color: #111 !important;
+    caret-color: #111;
+    box-shadow: 0 0 0 1000px #FAFFC4 inset !important;
+}
+input:autofill, textarea:autofill, select:autofill {
+    -webkit-text-fill-color: #111 !important;
+    caret-color: #111;
+    box-shadow: 0 0 0 1000px #FAFFC4 inset !important;
+}
+
 /* পাসওয়ার্ড ফিল্ডে টেক্সট যেন eye বাটনের নিচে ঢুকে না যায় */
 .auth-input--password { padding-right: 52px; }
 

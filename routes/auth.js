@@ -236,11 +236,14 @@ async function insertWithUniqueReferralCode(username, insertFn) {
 }
 
 router.get('/register', async (req, res) => {
-  const ref = req.query.ref || '';
+  // লিংকের কোড সেশনেও থাকে, যাতে ফর্মে ভুল হয়ে পাতা আবার খুললে রেফারেল হারায় না
+  const linkRef = typeof req.query.ref === 'string' ? req.query.ref.slice(0, 40) : '';
+  if (linkRef) req.session.referralRef = linkRef;
+  const ref = linkRef || req.session.referralRef || '';
   // ক্লিক রেকর্ড — ব্যর্থ হলে পেজ লোড আটকায় না (recordReferralClick কখনো throw করে না)
-  if (ref) {
+  if (linkRef) {
     try {
-      await recordReferralClick({ code: String(ref), ip: getReqIp(req), userAgent: req.get('user-agent') || '', viewerUserId: req.session && req.session.user && req.session.user.id });
+      await recordReferralClick({ code: linkRef, ip: getReqIp(req), userAgent: req.get('user-agent') || '', viewerUserId: req.session && req.session.user && req.session.user.id });
     } catch (e) { console.error('referral click error:', e.message); }
   }
   const botCheck = evaluateRequest({ ip: getReqIp(req), userAgent: req.get('user-agent') || '', endpoint: '/register', req });
@@ -262,7 +265,7 @@ router.post('/register', async (req, res) => {
   const username = normalizeUsername(rawUsername);
   const email = normalizeEmail(rawEmail);
   const phone = normalizePhone(rawPhone);
-  const ref = referralCode || req.query.ref || '';
+  const ref = referralCode || req.query.ref || req.session.referralRef || '';
   const reqIp = getReqIp(req);
   const userAgent = req.get('user-agent') || '';
 
