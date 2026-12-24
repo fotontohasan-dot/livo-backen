@@ -34,16 +34,19 @@ const PERMISSION = { approve: 'payments_approve', reject: 'payments_reject' };
 
 /** Telegram ID → যুক্ত অ্যাডমিন ও অনুমতি। DB পড়া না গেলে ত্রুটি ছোড়ে (কলার কিছুই করে না)। */
 async function paymentActor(telegramId, action) {
-  const u = (await pool.query('SELECT id, username FROM users WHERE telegram_user_id = $1', [String(telegramId)])).rows[0];
+  const u = (await pool.query('SELECT id, username, totp_enabled FROM users WHERE telegram_user_id = $1', [String(telegramId)])).rows[0];
   if (!u) return { admin: null, reason: 'not_linked' };
   // rbac.hasPermission: role='admin', ব্যান/মুছে-ফেলা নয়, তারপর role-এর অনুমতি
   if (!(await rbac.hasPermission(u.id, PERMISSION[action]))) return { admin: u, reason: 'no_permission' };
+  // কোড লাগে শুধু ID যুক্ত করা বা সরানোর সময় (মালিকের সিদ্ধান্ত), প্রতি ক্লিকে নয়। 2FA বন্ধ অ্যাকাউন্টে বোতাম চলে না।
+  if (!u.totp_enabled) return { admin: u, reason: 'no_2fa' };
   return { admin: u, reason: null };
 }
 
 const DENIED_TEXT = {
   not_linked: 'এই Telegram অ্যাকাউন্ট কোনো অ্যাডমিনের সাথে যুক্ত নয়। অ্যাডমিন প্যানেল → Telegram → "আমার Telegram যুক্ত করুন"।',
-  no_permission: 'যুক্ত অ্যাডমিন অ্যাকাউন্টের এই কাজের অনুমতি নেই।'
+  no_permission: 'যুক্ত অ্যাডমিন অ্যাকাউন্টের এই কাজের অনুমতি নেই।',
+  no_2fa: 'যুক্ত অ্যাডমিন অ্যাকাউন্টে 2FA চালু নেই। আগে অ্যাডমিন প্যানেলে 2FA চালু করুন।'
 };
 
 async function finishCallbackMessage(message, resultLine) {
@@ -93,10 +96,6 @@ async function handleCallbackQuery(query) {
       return;
     }
     actorAdmin = checked.admin;
-    if (!(await require('../middleware/requireRecentAdmin2FA').userHasRecent2FA(actorAdmin.id))) {
-      await answer('🔐 আগে অ্যাডমিন প্যানেলে /admin/2fa/confirm খুলে 2FA কোড দিন, তারপর ৫ মিনিটের মধ্যে এই বোতাম আবার চাপুন। কিছুই বদলায়নি।', true);
-      return;
-    }
   } catch (err) {
     console.error('telegram payment permission error:', err.message);
     await answer('অনুমতি যাচাই করা যায়নি, কিছুই বদলায়নি।', true);
