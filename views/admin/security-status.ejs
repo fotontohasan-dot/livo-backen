@@ -20,6 +20,7 @@ const when = (d) => new Date(d).toLocaleString(locals.lang === 'en' ? 'en-GB' : 
     <table class="ui-table"><tbody>
       <% row('production', 'NODE_ENV = production', s.production ? t('asec_yes') : t('asec_no'), s.production ? 'success' : 'danger') %>
       <% row('session-secret', t('asec_session_secret'), s.sessionSecretOk ? 'OK' : t('asec_weak'), s.sessionSecretOk ? 'success' : 'danger') %>
+      <% if (s.dbRoleWarning) row('db-role', 'APP_DB_PASSWORD', s.dbRoleWarning, 'danger') %>
       <% row('client-ip', t('asec_client_ip'), s.proxy.ip, 'neutral') %>
       <% row('proxy-hops', 'TRUST_PROXY_HOPS', s.proxy.hops, 'neutral') %>
       <% row('proxy-chain', t('asec_chain'), s.proxy.chain, 'neutral') %>

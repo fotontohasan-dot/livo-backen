@@ -11,6 +11,7 @@ beforeEach(async () => { await reset(); notifySecurityEvent.mockClear(); });
 afterAll(async () => {
   await reset();
   await pool.query('DROP TABLE IF EXISTS watch_t');
+  await pool.query(`DROP OWNED BY ${ROLE}`).catch(() => {});
   await pool.query(`DROP ROLE IF EXISTS ${ROLE}`);
 });
 
@@ -22,6 +23,8 @@ test('প্রথমবার শুধু ভিত্তি; কিছু ন
 
   await pool.query(`CREATE ROLE ${ROLE} LOGIN PASSWORD 'watch-test-only'`);
   await pool.query(`GRANT SELECT ON watch_t TO ${ROLE}`);
+  // সীমিত ইউজার বসানো ডাটাবেসে (scripts/sql/app_role.sql) সবার CONNECT তোলা থাকে
+  await pool.query(`DO $$ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE %I TO ${ROLE}', current_database()); END $$`);
   await pool.query('ALTER TABLE watch_t ENABLE ROW LEVEL SECURITY');
   const r = await watch.check();
   expect(r.changes.join('\n')).toMatch(new RegExp(`ইউজার: .*${ROLE}`));

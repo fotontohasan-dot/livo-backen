@@ -37,8 +37,13 @@
 3. ডিপ্লয়ের পর অ্যাডমিন প্যানেল → **Settings** → KYC এনক্রিপশনের বোতাম চাপুন, যতক্ষণ না বাকি সংখ্যা **০** হয়। তারপর নতুন ব্যাকআপ নিন।
 
 ## সীমিত ডাটাবেস ইউজার
-`scripts/sql/app_role.sql` মালিক ইউজার দিয়ে একবার চালান (psql ছাড়া: `APP_DB_PASSWORD` বসিয়ে Shell-এ `npm run db:app-role -- --yes`)। তারপর `DATABASE_URL`-এ `livo_app`-এর ঠিকানা, `MIGRATION_DATABASE_URL`-এ মালিক ইউজারের ঠিকানা দিন।
-ফেরাতে `DATABASE_URL`-এ মালিক ইউজারের ঠিকানা দিয়ে `MIGRATION_DATABASE_URL` মুছুন।
+শুধু `APP_DB_PASSWORD` বসিয়ে ডিপ্লয় দিন: নতুন, ৩২ বা বেশি অক্ষর, শুধু ইংরেজি অক্ষর ও সংখ্যা। `DATABASE_URL`-এ হাত দেবেন না, Shell-ও লাগে না। বুটে অ্যাপ নিজেই `livo_app` ইউজার বানিয়ে তাতে চলে (`services/appRole.js`), migration চলে মালিক ইউজারে। ভেরিয়েবলটা রেখে দিন, মুছলে পরের ডিপ্লয়ে অ্যাপ আবার মালিক ইউজারে চলে।
+
+- সফল হলে লগে `✅ সীমিত ডাটাবেস ইউজার "livo_app" প্রস্তুত` আসে।
+- ব্যর্থ হলে সাইট মালিক ইউজারেই চলে ও RLS বন্ধ থাকে। লগে লাল 🔴 সতর্কতা আসে, অ্যাডমিন → সিকিউরিটি পাতাতেও লাল দেখায়।
+- ফেরাতে `APP_DB_PASSWORD` মুছে ডিপ্লয় দিন।
+
+হাতে বসানোর পুরনো উপায়ও চলে: `scripts/sql/app_role.sql` মালিক ইউজার দিয়ে চালিয়ে `DATABASE_URL`-এ `livo_app`-এর ঠিকানা, `MIGRATION_DATABASE_URL`-এ মালিক ইউজারের ঠিকানা দিন।
 
 চালু হলে অ্যাপ লগ ও টাকার খাতা (`services/logPrivileges.js`-এর তালিকা) শুধু পড়তে ও লিখতে পারে, বদলাতে বা মুছতে পারে না।
 
@@ -67,7 +72,8 @@
 | `ORIGIN_VERIFY_SECRET` | ঐচ্ছিক; শুধু CDN বসানোর পর (`docs/CLOUDFLARE.md`)। |
 | `KYC_ENCRYPTION_KEY` | আবশ্যক; KYC নম্বর ও জন্মতারিখের আলাদা কী (৩২+ অক্ষর)। |
 | `BACKUP_ENCRYPTION_KEY` | আবশ্যক; ব্যাকআপ ফাইলের আলাদা কী (৩২+ অক্ষর)। |
-| `MIGRATION_DATABASE_URL` | ঐচ্ছিক; মালিক ডাটাবেস ইউজার, শুধু migration-এর জন্য (নিচে)। |
+| `APP_DB_PASSWORD` | ঐচ্ছিক; সীমিত ডাটাবেস ইউজারের পাসওয়ার্ড, ৩২+ অক্ষর (ওপরে)। |
+| `MIGRATION_DATABASE_URL` | ঐচ্ছিক; মালিক ডাটাবেস ইউজার, শুধু হাতে বসানোর পুরনো উপায়ে লাগে (ওপরে)। |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile (রেজিস্ট্রেশন ও সন্দেহজনক লগইন)। `TURNSTILE_HOSTNAMES` ঐচ্ছিক। |
 | `RLS_TABLES` | ঐচ্ছিক; সারি-ভিত্তিক সুরক্ষার টেবিলের তালিকা। ধাপ ও ফেরানো: `docs/ROW_SECURITY.md`। |
 | `PUBLIC_APP_URL` | সাইটের পাবলিক URL, production-এ অবশ্যই `https://…` (ইমেইল লিংক/টিকেট verify URL)। |

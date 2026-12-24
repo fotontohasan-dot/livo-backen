@@ -55,10 +55,11 @@ function emitMyBetsChanged(userId, reason) {
 async function notifyUser(userId, { title, message, type = 'info', category = 'general' } = {}) {
   if (!userId) return null;
   try {
-    const result = await pool.query(
+    // যার নোটিফিকেশন, সারিটা তার হয়েই লেখা হয় (ডাক আসে লগইনের আগে বা অন্যের অনুরোধ থেকেও)
+    const result = await runForUser(userId, () => pool.query(
       `INSERT INTO notifications (user_id, title, message, type, category) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
       [userId, title || '', message || '', type, category]
-    );
+    ));
     const row = result.rows[0];
     emitToUser(userId, row);
     emitBadgeUpdate(userId);

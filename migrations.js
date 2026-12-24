@@ -3363,6 +3363,10 @@ async function applyMigrations(pool) {
     await pool.query('CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, hits INTEGER NOT NULL, reset_at TIMESTAMPTZ NOT NULL)');
     await pool.query('CREATE INDEX IF NOT EXISTS idx_rate_limits_reset_at ON rate_limits (reset_at)');
 
+    // সেশন (app.js, connect-pg-simple): সীমিত ইউজার নিজে টেবিল বানাতে পারে না, তাই এখানে। গঠন ওই প্যাকেজের table.sql-এর মতোই
+    await pool.query('CREATE TABLE IF NOT EXISTS user_sessions (sid VARCHAR PRIMARY KEY, sess JSON NOT NULL, expire TIMESTAMP(6) NOT NULL)');
+    await pool.query('CREATE INDEX IF NOT EXISTS "IDX_session_expire" ON user_sessions (expire)');
+
     // অ্যাপের সীমিত ডাটাবেস ইউজার নিজে টেবিল বানাতে পারে না (services/securityShield.js)
     await pool.query(`CREATE TABLE IF NOT EXISTS firewall_bans (
       ip TEXT PRIMARY KEY,

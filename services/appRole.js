@@ -1,81 +1,115 @@
 // services/appRole.js
-// Render ফ্রি প্ল্যানে Shell নেই, তাই scripts/sql/app_role.sql হাতে চালানো যায় না। এই মডিউল
-// বুটের সময় (db.js → connectDB-এর শুরুতে) মালিক ইউজারের সংযোগ (MIGRATION_DATABASE_URL) দিয়ে
-// সীমিত অ্যাপ-ইউজার (DATABASE_URL-এর ইউজার) একবার তৈরি/হালনাগাদ করে — পাসওয়ার্ড APP_DB_PASSWORD থেকে।
+// মালিক শুধু APP_DB_PASSWORD বসান; DATABASE_URL-এ (মালিক ইউজারের ঠিকানা) হাত দিতে হয় না।
+// বুটের শুরুতে (db.js → connectDB) মালিক-সংযোগ দিয়ে সীমিত ইউজার livo_app তৈরি বা হালনাগাদ হয়
+// (scripts/sql/app_role.sql), তাতে ঢুকে দেখা হয়, তারপর অ্যাপের পুল সেই ইউজারে যায়। migration চলে মালিকে।
 //
-// নিরাপত্তা ও fail-safe নীতি:
-//   • APP_DB_PASSWORD সেট না থাকলে কিছুই করে না (ডিফল্ট — আচরণ আগের মতোই)।
-//   • মালিক-সংযোগ (MIGRATION_DATABASE_URL) না থাকলে বা DATABASE_URL-এর ইউজার মালিকের সমান হলে কিছুই করে না।
-//   • পাসওয়ার্ড কখনো লগ, এরর বা স্ট্যাক-ট্রেসে যায় না — শুধু সফল/ব্যর্থ অবস্থা লগ হয়।
-//   • কোনো ব্যর্থতায় throw করে না; নিরাপদ সতর্কবার্তা দিয়ে ফিরে আসে, যাতে বুট না ভাঙে।
-//     (role তৈরি না হলে DATABASE_URL=সীমিত-ইউজার হলে পরের ধাপে সংযোগ ব্যর্থ হবে — তখন অপারেটর
-//      Render ড্যাশবোর্ডে DATABASE_URL আবার মালিকের ঠিকানায় ফিরিয়ে দিলেই সাইট আগের মতো চলে।)
+//   • APP_DB_PASSWORD না থাকলে কিছুই বদলায় না।
+//   • কোনো ধাপ ব্যর্থ হলে সাইট মালিক-সংযোগেই চলে, সারি-ভিত্তিক সুরক্ষা (RLS) বন্ধ থাকে, আর লাল সতর্কতা আসে
+//     (সার্ভার লগে ও অ্যাডমিনের সিকিউরিটি পাতায়)। কখনো throw করে না।
+//   • পাসওয়ার্ড বা ঠিকানা কখনো লগে বা ফেরত মানে যায় না।
 const fs = require('node:fs');
 const path = require('node:path');
-const crypto = require('node:crypto');
+
+const DEFAULT_ROLE = 'livo_app';
+// অক্ষর ও সংখ্যা ছাড়া কিছু নয়: ঠিকানায় (URL) বসালে ভাঙে না, SQL-এও নিরাপদ
+const PASSWORD_OK = /^[A-Za-z0-9]{32,128}$/;
+const ROLE_OK = /^[a-z_][a-z0-9_]{0,57}$/; // `<নাম>_logs`-ও ৬৩ অক্ষরে আঁটে
 
 const userOf = (url) => { try { return decodeURIComponent(new URL(url).username); } catch { return ''; } };
 
-// পাসওয়ার্ড শুধু ছাপাযোগ্য ASCII, ফাঁকা/উদ্ধৃতি ছাড়া, যথেষ্ট লম্বা — নইলে SQL-এ বসানো নিরাপদ নয়
-const PASSWORD_OK = /^[\x21-\x7e]{12,200}$/;
+/** app_role.sql, psql-এর নিজস্ব অংশ (\set, :app_password) বদলে */
+function buildSql(role, password) {
+  if (!ROLE_OK.test(role) || !PASSWORD_OK.test(password)) throw new Error('role বা পাসওয়ার্ডের ধরন ঠিক নয়');
+  return fs.readFileSync(path.join(__dirname, '..', 'scripts', 'sql', 'app_role.sql'), 'utf8')
+    .split('\n').filter((l) => !l.startsWith('\\')).join('\n')
+    .replaceAll('livo_app', role).replace(':app_password', () => `'${password}'`);
+}
 
-/** app_role.sql-এর SQL অংশ (\ লাইন বাদ), role-নাম ও পাসওয়ার্ড বসানো */
-function buildSql(roleName, password) {
-  const raw = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'sql', 'app_role.sql'), 'utf8');
-  const body = raw.split('\n').filter((l) => !l.startsWith('\\')).join('\n');
-  // dollar-quote ট্যাগ পাসওয়ার্ডে না থাকা নিশ্চিত (crypto দিয়ে, যাতে কখনো সংঘর্ষ না হয়)
-  let tag;
-  do { tag = `pw${crypto.randomBytes(8).toString('hex')}`; } while (password.includes(tag));
-  return body
-    .replaceAll('livo_app_logs', `${roleName}_logs`)
-    .replaceAll('livo_app', roleName)
-    .replace(':app_password', `$${tag}$${password}$${tag}$`);
+let warning = null;
+/** সীমিত ইউজার বসানো যায়নি এমন হলে কারণ, নইলে null (services/securityStatus.js) */
+const currentWarning = () => warning;
+function redAlert(reason) {
+  warning = reason;
+  console.error(`\x1b[31m🔴 সতর্কতা: সীমিত ডাটাবেস ইউজার চালু হয়নি (${reason})। সাইট মালিক-সংযোগে চলছে, সারি-ভিত্তিক সুরক্ষা (RLS) বন্ধ।\x1b[0m`);
+}
+
+const TRANSIENT = /^(08|57P|53)|^(ECONN|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|ENOTFOUND|EAI_AGAIN|EPIPE)/;
+const isTransient = (e) => TRANSIENT.test(String((e && e.code) || '')) || /timeout|terminated/i.test(String((e && e.message) || ''));
+const codeOf = (e) => (e && /^[A-Z0-9_]{3,40}$/.test(String(e.code)) ? String(e.code) : 'অজানা');
+
+async function withPool(connectionString, fn) {
+  const { Pool } = require('pg');
+  const p = new Pool({ connectionString, ssl: require('../db').resolveSslConfig(), max: 1, connectionTimeoutMillis: 10000 });
+  p.on('error', () => {});
+  try { return await fn(p); } finally { await p.end().catch(() => {}); }
+}
+
+/** একটাই transaction-এ: role ও অনুমতি, সাথে লগ ও টাকার খাতার সুরক্ষা (GRANT ALL-এর ফাঁকে যেন খুলে না যায়) */
+async function createRole(ownerUrl, role, password) {
+  await withPool(ownerUrl, async (owner) => {
+    const c = await owner.connect();
+    try {
+      await c.query('BEGIN');
+      // web ও worker একসাথে উঠলে, বা অন্য প্রসেসে migration চললে, পালা করে
+      await c.query("SELECT set_config('lock_timeout', '120s', true)");
+      await c.query('SELECT pg_advisory_xact_lock($1::bigint)', [require('../migrations').MIGRATION_LOCK_KEY]);
+      await c.query(buildSql(role, password));
+      await require('./logPrivileges').lockAppendOnly(c, role);
+      await c.query('COMMIT');
+    } catch (e) {
+      await c.query('ROLLBACK').catch(() => {});
+      throw e;
+    } finally { c.release(); }
+  });
+}
+
+/** সীমিত ইউজারে সত্যিই ঢোকা যায়, আর তার বাড়তি কোনো ক্ষমতা নেই (RLS এড়ানো, role বা ডাটাবেস বানানো) */
+async function verifyLogin(appUrl, role) {
+  await withPool(appUrl, async (p) => {
+    const r = (await p.query('SELECT current_user AS u, rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole AS strong FROM pg_roles WHERE rolname = current_user')).rows[0];
+    if (!r || r.u !== role || r.strong) throw Object.assign(new Error('role'), { code: 'ROLE_NOT_LIMITED' });
+  });
 }
 
 /**
+ * সীমিত ইউজার তৈরি করে env-এর ঠিকানা দুটো বসায়: DATABASE_URL = সীমিত, MIGRATION_DATABASE_URL = মালিক।
+ * ব্যর্থ হলে DATABASE_URL = মালিক, MIGRATION_DATABASE_URL নেই। env শুধু এই প্রসেসের; হোস্টিং-এর সেটিং বদলায় না।
  * @returns {Promise<{ok:boolean, role?:string, skipped?:string, error?:string}>}
- * কখনো throw করে না। error-এ পাসওয়ার্ড থাকে না।
  */
-async function ensureAppRole(env = process.env) {
-  const password = env.APP_DB_PASSWORD;
+async function ensureAppRole(env = process.env, { retries = 5, delayMs = 5000 } = {}) {
+  warning = null;
+  const password = String(env.APP_DB_PASSWORD || '').trim();
   if (!password) return { ok: false, skipped: 'APP_DB_PASSWORD সেট নেই' };
 
-  const ownerUrl = (env.MIGRATION_DATABASE_URL || '').trim();
-  if (!ownerUrl) {
-    console.warn('⚠️ APP_DB_PASSWORD আছে কিন্তু MIGRATION_DATABASE_URL (মালিক-সংযোগ) নেই — অ্যাপ-রোল তৈরি করা হলো না।');
-    return { ok: false, skipped: 'MIGRATION_DATABASE_URL নেই' };
-  }
-  const appUrl = (env.DATABASE_URL || '').trim();
-  const roleName = env.APP_DB_USER || userOf(appUrl);
-  if (!roleName || roleName === userOf(ownerUrl)) {
-    console.warn('⚠️ DATABASE_URL-এর ইউজার মালিকের সমান (বা অনুপস্থিত) — সীমিত অ্যাপ-রোল তৈরি করা হলো না।');
-    return { ok: false, skipped: 'সীমিত ইউজার আলাদা নয়' };
-  }
-  if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(roleName)) {
-    console.warn('⚠️ অ্যাপ-রোলের নাম অবৈধ অক্ষর ধারণ করে — তৈরি করা হলো না।');
-    return { ok: false, skipped: 'role নাম অবৈধ' };
-  }
-  if (!PASSWORD_OK.test(password)) {
-    console.warn('⚠️ APP_DB_PASSWORD যথেষ্ট শক্ত নয় (≥১২ ছাপাযোগ্য অক্ষর, ফাঁকা/উদ্ধৃতি ছাড়া) — অ্যাপ-রোল তৈরি করা হলো না।');
-    return { ok: false, skipped: 'পাসওয়ার্ড দুর্বল' };
-  }
+  const ownerUrl = String(env.MIGRATION_DATABASE_URL || '').trim() || String(env.DATABASE_URL || '').trim();
+  const fail = (reason) => {
+    env.DATABASE_URL = ownerUrl;
+    delete env.MIGRATION_DATABASE_URL;
+    redAlert(reason);
+    return { ok: false, error: reason };
+  };
+  if (!PASSWORD_OK.test(password)) return fail('APP_DB_PASSWORD: ৩২ বা বেশি অক্ষর দিন, শুধু ইংরেজি অক্ষর ও সংখ্যা');
+  const role = String(env.APP_DB_USER || '').trim() || DEFAULT_ROLE;
+  if (!ROLE_OK.test(role)) return fail('APP_DB_USER-এর নাম ঠিক নয়');
+  if (!userOf(ownerUrl) || role === userOf(ownerUrl)) return fail('মালিক ইউজার ও সীমিত ইউজার আলাদা নয়');
 
-  const { Pool } = require('pg');
-  let ssl = false;
-  try { ssl = require('../db').resolveSslConfig(); } catch { /* db এখনো লোড না হলে প্লেইন */ }
-  const owner = new Pool({ connectionString: ownerUrl, ssl, max: 1, connectionTimeoutMillis: 10000 });
-  try {
-    await owner.query(buildSql(roleName, password));
-    console.log(`✅ সীমিত ডাটাবেস-রোল "${roleName}" প্রস্তুত (boot, Shell ছাড়াই)।`);
-    return { ok: true, role: roleName };
-  } catch (e) {
-    // পাসওয়ার্ড বা SQL-এর টেক্সট লগ করা হয় না — শুধু PostgreSQL error code/নাম
-    const code = e && (e.code || e.name) ? ` (${e.code || e.name})` : '';
-    console.warn(`⚠️ সীমিত অ্যাপ-রোল তৈরি করা গেল না${code} — সাইট বর্তমান DATABASE_URL দিয়েই চলবে।`);
-    return { ok: false, error: code.trim() || 'unknown' };
-  } finally {
-    await owner.end().catch(() => {});
+  for (let left = retries; ; left--) {
+    try {
+      const u = new URL(ownerUrl);
+      u.username = role;
+      u.password = password;
+      await createRole(ownerUrl, role, password);
+      await verifyLogin(u.toString(), role);
+      env.DATABASE_URL = u.toString();
+      env.MIGRATION_DATABASE_URL = ownerUrl;
+      console.log(`✅ সীমিত ডাটাবেস ইউজার "${role}" প্রস্তুত, অ্যাপ এতেই চলবে`);
+      return { ok: true, role };
+    } catch (e) {
+      // ডাটাবেস তখনো না উঠলে অপেক্ষা; অনুমতির মতো স্থায়ী ভুলে নয়। ভুলের লেখা লগে যায় না, শুধু কোড
+      if (left <= 1 || !isTransient(e)) return fail(`কোড ${codeOf(e)}`);
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
   }
 }
 
-module.exports = { ensureAppRole, buildSql, userOf, PASSWORD_OK };
+module.exports = { ensureAppRole, buildSql, currentWarning, PASSWORD_OK, DEFAULT_ROLE };

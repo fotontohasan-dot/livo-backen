@@ -6,7 +6,7 @@
 
 ## চালু করার ধাপ (আগে staging, পরে production)
 1. Render → `livo-web` → **Manual Backup** নিন (অ্যাডমিন → Backup) ও ডাউনলোড করুন।
-2. `scripts/sql/app_role.sql` চালানো আছে এবং `DATABASE_URL` ও `MIGRATION_DATABASE_URL` আলাদা ইউজারে, দেখে নিন।
+2. `APP_DB_PASSWORD` বসানো আছে ও লগে `✅ সীমিত ডাটাবেস ইউজার … প্রস্তুত` এসেছে, দেখে নিন। লাল 🔴 সতর্কতা থাকলে RLS চালু হবে না।
 3. একবারে একটা টেবিল যোগ করে ডিপ্লয় দিন, এই ক্রমে:
    `RLS_TABLES=bank_cards` → `,kyc_requests` → `,chat_messages` → `,payment_requests` → `,coin_transactions` → `,device_sessions` → `,bets`
 4. প্রতিবার দেখুন: লগইন, কার্ড যোগ, ডিপোজিট, Telegram-এ Approve, উইথড্র, গেমে ঢোকা, একটা settlement, অ্যাডমিনের তালিকা। এক দিন চললে পরেরটা।
@@ -30,7 +30,14 @@
 ## কোডে নিয়ম
 - কার হয়ে কাজ হচ্ছে তা `services/dbContext.js` থেকে আসে; প্রতিটা transaction-এর ভেতরে `set_config(…, true)` দিয়ে বসে, তাই pool-এর সংযোগে থেকে যায় না। কোথাও সাধারণ `SET` লিখবেন না।
 - অন্য ইউজারের সারি লাগে এমন নতুন ফাংশন `runAs('job', …)` বা `scoped('job', …)` দিয়ে চালাবেন, পুরো রুট নয়।
+- একজনের অনুরোধ থেকে আরেকজনের `notifications` সারি লিখতে শুধু সেই লেখাটা `runForUser(প্রাপক, …)`-এ চলে।
 - নতুন টেবিল যোগ: `services/rowSecurity.js`-এর `TABLES`।
+
+## RLS চালু রেখে পুরো টেস্ট
+`RLS=1 npm run test:shards` (CI-তে `test with row security`)। অ্যাপ চলে সীমিত ইউজারে, সব টেবিলের আসল policy ও আসল context নিয়ে। টেস্ট ফাইলের নিজের SQL যায় মালিক-সংযোগে (`tests/rls/db.js`)।
+- ডাটাবেস অ্যাপের কোনো কোয়েরি আটকালে সেই টেস্ট ব্যর্থ হয়, কোড ভুলটা গিলে ফেললেও।
+- যেসব টেস্ট নিজে ডাটাবেস বা role বানায় সেগুলো মালিক-সংযোগে চলে; `jest.rls.config.js` নিজেই খুঁজে নেয়।
+- সীমা: টেস্ট সরাসরি কোনো সার্ভিস ডাকলে (HTTP বা scope ছাড়া) সেটা মালিক-সংযোগে চলে।
 
 ## নজরদারি
 `security_watch` কাজটা ডাটাবেসের ইউজার, টেবিলের অনুমতি, policy বা নতুন সরাসরি সংযোগে বদল দেখলে অডিট লগে লেখে ও Telegram-এ জানায়।

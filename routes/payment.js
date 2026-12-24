@@ -3,7 +3,7 @@ const { requireRecentAdmin2FA } = require('../middleware/requireRecentAdmin2FA')
 const router = express.Router();
 const { alertLargeWithdraw } = require('../services/moneyWatch');
 const { pool } = require('../db');
-const { as } = require('../services/dbContext');
+const { as, runForUser } = require('../services/dbContext');
 const { createBonus, createDepositTurnover, canWithdraw } = require('../services/turnover');
 const { grantFirstDepositFreeBet } = require('../services/freebet');
 const { afterDepositCommit: referralAfterDepositCommit } = require('../services/referralRewards');
@@ -63,10 +63,11 @@ async function notifyAdmins(title, message) {
   try {
     const admins = await pool.query("SELECT id FROM users WHERE role = 'admin'");
     for (const a of admins.rows) {
-      await pool.query(
+      // সারিটা অ্যাডমিনের, অনুরোধটা ইউজারের; শুধু এই লেখাটা অ্যাডমিনের হয়ে চলে
+      await runForUser(a.id, () => pool.query(
         `INSERT INTO notifications (user_id, title, message, type) VALUES ($1, $2, $3, 'info')`,
         [a.id, title, message]
-      );
+      ));
     }
   } catch (e) {
     console.error('notifyAdmins error:', e.message);
