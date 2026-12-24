@@ -5,7 +5,7 @@ const { execFileSync } = require('child_process');
 const { Pool } = require('pg');
 const { pool } = require('../../db');
 const { runAs, runForUser, current } = require('../../services/dbContext');
-const { TABLES, guardPool, enabledTables } = require('../../services/rowSecurity');
+const { TABLES, ALWAYS, guardPool, enabledTables } = require('../../services/rowSecurity');
 
 jest.setTimeout(120000);
 const ROOT = path.join(__dirname, '..', '..');
@@ -218,10 +218,27 @@ test('ডিপোজিটের TrxID খোঁজা: সুরক্ষা �
   await owner.query("DELETE FROM payment_requests WHERE UPPER(BTRIM(transaction_id)) LIKE 'RLSX%'");
 });
 
+test('SMS ডিপোজিটের টেবিল: ইউজার, এজেন্ট, public বা context ছাড়া পড়া-লেখা বন্ধ; staff, callback, job ও backup পারে', async () => {
+  expect(ALWAYS).toHaveLength(8);
+  const read = async (t) => (await app.query(`SELECT 1 FROM ${t}`)).rowCount;
+  await owner.query("INSERT INTO sms_devices (device_uid, name) VALUES (gen_random_uuid(), 'rls')");
+  await owner.query("INSERT INTO sms_alerts (key) VALUES ('rls') ON CONFLICT DO NOTHING");
+  for (const t of ['sms_devices', 'sms_alerts', 'sms_settings']) {
+    expect(await read(t)).toBe(0);
+    expect(await runForUser(A, () => read(t))).toBe(0);
+    expect(await runAs('public', () => read(t))).toBe(0);
+    for (const s of ['staff', 'callback', 'job', 'backup']) expect(await runAs(s, () => read(t))).toBeGreaterThan(0);
+  }
+  await expect(runForUser(A, () => app.query("INSERT INTO sms_alerts (key) VALUES ('x')"))).rejects.toMatchObject({ code: '42501' });
+  expect((await runForUser(A, () => app.query('UPDATE sms_settings SET max_total_day = 9'))).rowCount).toBe(0);
+  await owner.query("DELETE FROM sms_devices WHERE name = 'rls'");
+  await owner.query("DELETE FROM sms_alerts WHERE key = 'rls'");
+});
+
 test('RLS_TABLES: অচেনা নামে থামে; সীমিত ইউজার ছাড়া চালু হয় না', () => {
   expect(() => enabledTables({ RLS_TABLES: 'users' })).toThrow();
   expect(enabledTables({ RLS_TABLES: 'bets', DATABASE_URL: 'postgres://o:p@h/d', MIGRATION_DATABASE_URL: 'postgres://o:p@h/d' })).toEqual([]);
-  expect(enabledTables({ RLS_TABLES: 'bets, bets', DATABASE_URL: 'postgres://a:p@h/d', MIGRATION_DATABASE_URL: 'postgres://o:p@h/d' })).toEqual(['bets']);
+  expect(enabledTables({ RLS_TABLES: 'bets, bets', DATABASE_URL: 'postgres://a:p@h/d', MIGRATION_DATABASE_URL: 'postgres://o:p@h/d' })).toEqual(['bets', ...ALWAYS]);
 });
 
 test('ফেরানো: তালিকা থেকে সরিয়ে আবার migration চালালে শুধু সেই টেবিলের সুরক্ষা বন্ধ হয়, তথ্য থাকে', async () => {
@@ -233,5 +250,6 @@ test('ফেরানো: তালিকা থেকে সরিয়ে আ
   expect(await count()).toBe(before);
   expect((await owner.query("SELECT COUNT(*)::int AS n FROM pg_policies WHERE tablename = 'bank_cards'")).rows[0].n).toBe(0);
   migrate([]);
-  expect((await owner.query("SELECT COUNT(*)::int AS n FROM pg_class WHERE relrowsecurity AND relnamespace = 'public'::regnamespace")).rows[0].n).toBe(0);
+  // SMS ডিপোজিটের টেবিল তালিকায় না থাকলেও সুরক্ষিত থাকে
+  expect((await owner.query("SELECT relname FROM pg_class WHERE relrowsecurity AND relnamespace = 'public'::regnamespace")).rows.map((r) => r.relname).sort()).toEqual([...ALWAYS].sort());
 });

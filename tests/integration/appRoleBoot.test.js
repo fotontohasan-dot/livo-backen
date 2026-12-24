@@ -5,6 +5,7 @@ const { spawnSync } = require('child_process');
 const { Pool } = require('pg');
 const { pool } = require('../../db');
 const { ensureAppRole, buildSql, currentWarning } = require('../../services/appRole');
+const { ALWAYS } = require('../../services/rowSecurity');
 const { APPEND_ONLY } = require('../../services/logPrivileges');
 
 jest.setTimeout(120000);
@@ -96,7 +97,7 @@ test('পাসওয়ার্ড ৩২ অক্ষরের কম বা 
 
 test('নতুন ডাটাবেসে শুধু APP_DB_PASSWORD দিয়ে বুট: অ্যাপ সীমিত ইউজারে, RLS চালু, লগইনের সেশন জমা হয়', async () => {
   const r = boot({ RLS_TABLES: 'bets,notifications' });
-  expect(r).toMatchObject({ user: ROLE, status: 200, cookie: true, sessions: 1, guarded: ['bets', 'notifications'], warning: null });
+  expect(r).toMatchObject({ user: ROLE, status: 200, cookie: true, sessions: 1, guarded: ['bets', 'notifications', ...ALWAYS], warning: null });
   expect(r.owners).toEqual([ROLE]); // মালিকের কোনো সংযোগ পুলে থাকে না
   expect(r.log).not.toContain(PASS);
   expect(r.log).not.toContain('🔴');
@@ -104,10 +105,10 @@ test('নতুন ডাটাবেসে শুধু APP_DB_PASSWORD দি�
   expect(t.tableowner).toBe(OWNER);
 });
 
-test('RLS_TABLES খালি: সীমিত ইউজারে চলে, RLS বন্ধ', async () => {
+test('RLS_TABLES খালি: সীমিত ইউজারে চলে, RLS শুধু সবসময়-বন্ধ SMS টেবিলে', async () => {
   const r = boot({ RLS_TABLES: '' });
-  expect(r).toMatchObject({ user: ROLE, status: 200, guarded: [], warning: null });
-  expect((await root.query("SELECT 1 FROM pg_class WHERE relrowsecurity AND relnamespace = 'public'::regnamespace")).rowCount).toBe(0);
+  expect(r).toMatchObject({ user: ROLE, status: 200, guarded: ALWAYS, warning: null });
+  expect((await root.query("SELECT relname FROM pg_class WHERE relrowsecurity AND relnamespace = 'public'::regnamespace")).rows.map((x) => x.relname).sort()).toEqual([...ALWAYS].sort());
 });
 
 test('web ও worker একসাথে উঠলে দুটোই সফল; লগ ও টাকার খাতা তখনও বদলানো যায় না', async () => {

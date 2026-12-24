@@ -117,6 +117,8 @@ app.use('/wallet-callback/db-esports', as('callback'), require('./routes/dbEspor
 app.use('/wallet-callback/db-slots', as('callback'), require('./routes/dbSlotsCallback'));
 // Scorpio Play (Plexaris) Seamless Wallet (balance / bet / win / cancel, HMAC-SHA512) — separate from DB
 app.use('/wallet-callback/plexaris', as('callback'), require('./routes/scorpioCallback'));
+// পেমেন্ট ফোনের SMS (জোড়া, SMS, heartbeat): HMAC সই করা, সাধারণ রুটের আগে
+app.use('/wallet-callback/sms', as('callback'), require('./routes/smsCallback'));
 app.use('/wallet-callback', as('callback'), require('./routes/walletCallback'));
 // Telegram webhook (secret-token দিয়ে সুরক্ষিত; সেশন/CSRF প্রযোজ্য নয়) — বডি পার্সের আগেই secret যাচাই
 app.use(require('./routes/telegramWebhook')); // scope: routes/telegramWebhook.js

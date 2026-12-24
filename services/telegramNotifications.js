@@ -28,7 +28,7 @@ function paymentKeyboard(type, id) {
 const PAYMENT_SELECT = `SELECT pr.*, u.username FROM payment_requests pr JOIN users u ON u.id = pr.user_id`;
 
 /** একটা pending রিকোয়েস্টের মেসেজ ও বাটন (নোটিফিকেশন ও /pending দুটোই ব্যবহার করে)। */
-function buildPaymentMessage(p) {
+function buildPaymentMessage(p, note) {
   const lines = [
     `${p.type === 'deposit' ? '💰' : '🏧'} <b>নতুন ${LABEL[p.type]} রিকোয়েস্ট</b>`,
     `রেফারেন্স: <code>#${p.id}</code>`,
@@ -43,6 +43,7 @@ function buildPaymentMessage(p) {
     lines.push(`ট্রানজ্যাকশন আইডি: ${p.transaction_id ? `<code>${escapeHtml(clip(p.transaction_id, 100))}</code>` : 'নেই'}`);
   }
   if (p.want_bonus) lines.push('বোনাস: নিতে চায়');
+  if (note) lines.push(`📩 SMS: ${escapeHtml(clip(note, 600))}`);
 
   // বাটন কাজ না করার কারণ থাকলে নীরবে লুকানো হয় না, মেসেজেই লেখা থাকে
   const blocked = configProblem();
@@ -52,13 +53,14 @@ function buildPaymentMessage(p) {
   return { text: lines.join('\n'), replyMarkup: blocked ? undefined : paymentKeyboard(p.type, p.id) };
 }
 
-async function notifyPaymentRequest(requestId) {
+/** note: SMS মিলানোর ফল (শুধু অ্যাডমিনের জন্য; services/smsDeposit/match.js) */
+async function notifyPaymentRequest(requestId, { note } = {}) {
   try {
     const r = await pool.query(`${PAYMENT_SELECT} WHERE pr.id = $1`, [requestId]);
     const p = r.rows[0];
     if (!p || !LABEL[p.type] || p.status !== 'pending') return { sent: false, reason: 'not_pending' };
 
-    const { text, replyMarkup } = buildPaymentMessage(p);
+    const { text, replyMarkup } = buildPaymentMessage(p, note);
     return await notifyTelegram(text, { category: p.type, replyMarkup });
   } catch (err) {
     console.error('telegram payment notification error:', err.message);

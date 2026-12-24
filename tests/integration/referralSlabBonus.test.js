@@ -381,7 +381,7 @@ describe('দ্বিগুণ-বোনাস পথ নেই (কোড-প�
     const codeOnly = (f) => fs.readFileSync(path.join(root, f), 'utf8').split('\n').filter(l => !l.trim().startsWith('//')).join('\n');
     const callers = files.filter(f => /afterDepositCommit/.test(codeOnly(f))).sort();
     expect(callers).toEqual(['routes/admin.js', 'routes/payment.js', 'services/gatewayReconcile.js',
-      'services/referralRewards.js', 'services/walletCallback.js'].sort());
+      'services/referralRewards.js', 'services/smsDeposit/match.js', 'services/walletCallback.js'].sort());
   });
 });
 

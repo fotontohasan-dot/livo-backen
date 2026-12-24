@@ -9,6 +9,7 @@ const { grantFirstDepositFreeBet } = require('../services/freebet');
 const { afterDepositCommit: referralAfterDepositCommit } = require('../services/referralRewards');
 const paymentMethods = require('../services/paymentMethods');
 const trxIds = require('../services/transactionId');
+const smsMatch = require('../services/smsDeposit/match');
 const rbac = require('../services/rbac');
 const { logEvent: logAuditEvent } = require('../services/auditLog');
 const { publicMessage } = require('../utils/safeError');
@@ -225,6 +226,7 @@ router.post('/deposit', isAuth, requireFeature('deposit'), paymentLimiter, async
   // দৈনিক সীমা, অপেক্ষমাণ সংখ্যা ও INSERT একই ট্রানজেকশনে, users রো-র লকের ভেতরে (services/depositRules.js)।
   // fail-closed: ডেটাবেজে সমস্যা হলে ডিপোজিট জমা হয় না।
   const client = await pool.connect();
+  let createdId = null; // COMMIT হলে; জানানো ও SMS মিলানো client.release()-এর পরে
   try {
     await client.query('BEGIN');
     const issue = await depositRules.lockAndCheckUser(client, userId, amount);
@@ -255,10 +257,7 @@ router.post('/deposit', isAuth, requireFeature('deposit'), paymentLimiter, async
       [userId, method, amount, transaction_id, account_number, wantBonus, channelId]
     );
     await client.query('COMMIT');
-    await notifyAdmins('নতুন ডিপোজিট রিকোয়েস্ট', `${req.session.user.username} ${amount} টাকা ডিপোজিট চেয়েছে (${method})।`);
-    notifyPaymentRequest(created.rows[0].id); // fire-and-forget; কখনো throw করে না
-    req.flash('success', req.t('payment_deposit_request_sent'));
-    res.redirect('/payment/history');
+    createdId = created.rows[0].id;
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     if (trxIds.isUniqueViolation(err)) {
@@ -268,10 +267,19 @@ router.post('/deposit', isAuth, requireFeature('deposit'), paymentLimiter, async
     }
     console.error('deposit error:', err.message);
     req.flash('error', req.t('payment_generic_error'));
-    res.redirect('/payment/deposit');
+    return res.redirect('/payment/deposit');
   } finally {
     client.release();
   }
+  // SMS আগেই এসে থাকলে ও সব শর্ত মিললে অটো-অ্যাপ্রুভ (services/smsDeposit/match.js; কখনো throw করে না)।
+  // না মিললে আগের মতোই pending; কারণ শুধু অ্যাডমিনের Telegram-এ যায়, ইউজারকে বলা হয় না।
+  const sms = await smsMatch.onDepositCreated(createdId, method);
+  if (!sms.approved) {
+    await notifyAdmins('নতুন ডিপোজিট রিকোয়েস্ট', `${req.session.user.username} ${amount} টাকা ডিপোজিট চেয়েছে (${method})।`);
+    notifyPaymentRequest(createdId, { note: sms.note }); // fire-and-forget; কখনো throw করে না
+  }
+  req.flash('success', req.t(sms.approved ? 'payment_approved' : 'payment_deposit_request_sent'));
+  res.redirect('/payment/history');
 });
 
 // ==================== অ্যাডমিন: পেমেন্ট মেথড (ডিপোজিট অ্যাকাউন্ট) ম্যানেজমেন্ট ====================
@@ -933,6 +941,20 @@ router.get('/admin/summary', isAdminForbidden, rbac.requirePermission('reports_v
   }
 });
 
+/** pending ডিপোজিটের পাশে SMS মিলের ফল: id → { ok, text, checks: [{ label, ok }] }। ব্যর্থ হলে পাতা ভাঙে না। */
+async function smsResults(req, rows) {
+  try {
+    return Object.fromEntries([...await smsMatch.explain(rows)].map(([id, v]) => [id, {
+      ok: v.ok,
+      text: req.t(v.ok ? (v.mode === 'on' ? 'smsd_all_ok' : 'smsd_would') : (v.checks.length > 1 ? 'smsd_not_auto' : 'smsd_no_sms')),
+      checks: v.checks.length > 1 ? v.checks.map((c) => ({ label: req.t(`smsd_chk_${c.key}`), ok: c.ok })) : []
+    }]));
+  } catch (e) {
+    console.error('sms match results error:', e.message);
+    return {};
+  }
+}
+
 // অ্যাডমিন রিডিজাইন: পেজের ট্যাব (ডিপোজিট · উত্তোলন) URL-এর ?tab= দিয়ে, তাই প্রতিটা
 // ট্যাব শুধু নিজের ধরনের অনুরোধ আনে। অপেক্ষমাণগুলো আগে, তারপর সাম্প্রতিক নিষ্পন্ন।
 // ?format=json — নতুন অনুরোধ এলে পেজ রিফ্রেশ ছাড়াই কার্ড যোগ করার জন্য (একই permission)।
@@ -949,14 +971,16 @@ router.get('/admin/payments', isAdminForbidden, rbac.requirePermission('payments
       [tab]
     );
     if (req.query.format === 'json') {
-      return res.json({ success: true, tab, requests: result.rows.filter((r) => r.status === 'pending').slice(0, 200).map(paymentRow) });
+      const pend = result.rows.filter((r) => r.status === 'pending').slice(0, 200);
+      const sms = await smsResults(req, pend);
+      return res.json({ success: true, tab, requests: pend.map((r) => ({ ...paymentRow(r), sms: sms[r.id] })) });
     }
     const counts = await pool.query(
       `SELECT type, COUNT(*)::int AS c FROM payment_requests WHERE status = 'pending' GROUP BY type`
     );
     const pending = { deposit: 0, withdraw: 0 };
     counts.rows.forEach((r) => { pending[r.type] = r.c; });
-    res.render('payment/admin', { user: req.session.user, requests: result.rows, tab, pending });
+    res.render('payment/admin', { user: req.session.user, requests: result.rows, tab, pending, sms: await smsResults(req, result.rows) });
   } catch (err) {
     console.error('admin payments load error:', err.message);
     if (req.query.format === 'json') return res.status(500).json({ success: false, requests: [] });
@@ -1017,6 +1041,8 @@ async function creditApprovedDeposit(client, request) {
     // Turnover V2: প্রতিটি approved Deposit-এর আলাদা এন্ট্রি — required = Deposit × turnover_no_bonus_multiplier (ডিফল্ট ২)
     // + Bonus × turnover_multiplier (ডিফল্ট ৫); services/turnover.js createDepositTurnover।
     await createDepositTurnover(client, { userId: request.user_id, depositId: request.id, depositAmount: request.amount, bonusAmount: bonusGiven });
+    // মেলা SMS থাকলে সেটাও এই transaction-এ used, যাতে আর কোনো ডিপোজিটে না লাগে
+    await smsMatch.markUsedOnApprove(client, request);
     // রেফারেল বোনাস এখানে নয় — ডিপোজিট COMMIT-এর পরে আলাদা ট্রানজ্যাকশনে (services/referralRewards.js)।
   }
 
@@ -1491,6 +1517,9 @@ router.post('/sslcommerz/ipn', as('callback'), async (req, res) => {
 // স্বাক্ষর-যাচাইসহ বৈধ রুট: POST /wallet-callback/:provider (routes/walletCallback.js)।
 
 router.creditApprovedDeposit = creditApprovedDeposit;
+// SMS মিলিয়ে ডিপোজিট: ফোন, নাম্বার, সীমা, চালু/বন্ধ
+router.use(require('./smsAdmin'));
+
 module.exports = router;
 module.exports.creditApprovedDeposit = creditApprovedDeposit;
 module.exports.approvePaymentRequestById = approvePaymentRequestById;

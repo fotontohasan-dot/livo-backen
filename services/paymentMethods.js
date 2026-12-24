@@ -24,7 +24,7 @@ const METHOD_KEYS = ['bkash', 'nagad', 'rocket', 'upay', 'bank', 'crypto'];
 const MOBILE_METHODS = new Set(['bkash', 'nagad', 'rocket', 'upay']);
 
 const STATUSES = ['active', 'inactive'];
-const ACCOUNT_TYPES = ['agent', 'personal'];
+const ACCOUNT_TYPES = ['agent', 'personal', 'merchant'];
 
 const ACTIVE_CACHE_KEY = 'payment_methods:active';
 const ACTIVE_CACHE_TTL = 30; // সেকেন্ড — mutation-এ সঙ্গে সঙ্গে invalidate হয়

@@ -1,6 +1,6 @@
 # API ও Socket তালিকা
 
-এই ফাইল কোড থেকে নিজে তৈরি হয় (`npm run audit:routes`), হাতে বদলাবেন না। মোট রুট: 555, Socket event: 21।
+এই ফাইল কোড থেকে নিজে তৈরি হয় (`npm run audit:routes`), হাতে বদলাবেন না। মোট রুট: 571, Socket event: 21।
 
 - **Authentication / Authorization**: `tests/fixtures/routeAccess.json` থেকে। `tests/security/routeAccessMatrix.test.js` আসল অনুরোধ পাঠিয়ে প্রতিটা ঘর মেলায়।
 - **Request, Database, Response, Logging**: হ্যান্ডলারের কোডে সরাসরি যা আছে। সার্ভিসের ভেতরের টেবিল আলাদা করে লেখা নেই, সার্ভিসের নাম আছে।
@@ -10,7 +10,7 @@
 
 নতুন রুট বা Socket event এখানে না থাকলে `tests/security/apiAudit.test.js` ব্যর্থ হয়।
 
-## Admin (311)
+## Admin (324)
 
 | রুট | Request | Authentication | Authorization | Database | Response | Privacy | Logging |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -18,7 +18,7 @@
 | `POST /admin/2fa/backup-codes/acknowledge` | CSRF | অ্যাডমিন সেশন + 2FA | admin | users | redirect | কর্মীর অনুমতি অনুযায়ী | ত্রুটির লগ |
 | `GET /admin/2fa/confirm` | query: next | অ্যাডমিন সেশন + 2FA | admin | সরাসরি নয় | পাতা admin/2fa-confirm | কর্মীর অনুমতি অনুযায়ী | HTTP লগ |
 | `POST /admin/2fa/confirm` | body: next, twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | admin | সরাসরি নয় | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | ত্রুটির লগ |
-| `POST /admin/2fa/disable` | body: password, token; CSRF | অ্যাডমিন সেশন + 2FA | admin | users, refresh_tokens | পাতা admin/2fa-setup, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
+| `POST /admin/2fa/disable` | body: password, token; CSRF | অ্যাডমিন সেশন + 2FA | admin | users, refresh_tokens; সার্ভিস: passwordHash.verify | পাতা admin/2fa-setup, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /admin/2fa/mandatory-setup` | কিছু না | খোলা | লাগে না | users | পাতা admin/2fa-setup, redirect | প্রকাশ্য তথ্য | ত্রুটির লগ |
 | `POST /admin/2fa/mandatory-setup/verify` | body: token; CSRF | খোলা | লাগে না | users | পাতা admin/2fa-setup, admin/2fa-backup-codes, redirect | শুধু নিজের (id সেশন থেকে) | admin_logs, ত্রুটির লগ |
 | `GET /admin/2fa/setup` | কিছু না | অ্যাডমিন সেশন + 2FA | admin | users | পাতা admin/2fa-setup | কর্মীর অনুমতি অনুযায়ী | ত্রুটির লগ |
@@ -145,7 +145,7 @@
 | `POST /admin/localization/refresh-cache` | CSRF | অ্যাডমিন সেশন + 2FA | settings_edit | admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/localization/update` | body: key, bn, en; CSRF | অ্যাডমিন সেশন + 2FA | settings_edit | admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /admin/login` | কিছু না | খোলা | লাগে না | সরাসরি নয় | পাতা admin/login, redirect | শুধু নিজের (id সেশন থেকে) | HTTP লগ |
-| `POST /admin/login` | body: username, password; CSRF | খোলা | লাগে না | সরাসরি নয় | পাতা admin/login, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
+| `POST /admin/login` | body: username, password; CSRF | খোলা | লাগে না | সার্ভিস: passwordHash.verifyLogin, passwordHash.verify, passwordHash.upgrade | পাতা admin/login, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /admin/login-history` | query: page | অ্যাডমিন সেশন + 2FA | activity_log_view | admin_logs, login_logs, users | পাতা admin/login-history, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /admin/login/2fa` | কিছু না | খোলা | লাগে না | সরাসরি নয় | পাতা admin/2fa-verify, redirect | প্রকাশ্য তথ্য | HTTP লগ |
 | `POST /admin/login/2fa` | body: token, backupCode; CSRF | খোলা | লাগে না | users | পাতা admin/login, admin/2fa-verify, redirect | শুধু নিজের (id সেশন থেকে) | admin_logs, ত্রুটির লগ |
@@ -322,6 +322,19 @@
 | `POST /payment/admin/payments/bulk-approve` | CSRF | অ্যাডমিন সেশন + 2FA | payments_approve +recent2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /payment/admin/payments/bulk-reject` | CSRF | অ্যাডমিন সেশন + 2FA | payments_reject +recent2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /payment/admin/reject/:id` | path: id; CSRF | অ্যাডমিন সেশন + 2FA | payments_reject +recent2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
+| `GET /payment/admin/sms-deposit` | কিছু না | অ্যাডমিন সেশন + 2FA | sms_deposit_manage | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
+| `POST /payment/admin/sms-deposit/accounts` | body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage +2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
+| `POST /payment/admin/sms-deposit/accounts/:id/balance` | path: id; body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage +2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
+| `POST /payment/admin/sms-deposit/accounts/:id/mode` | path: id; body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage +2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
+| `POST /payment/admin/sms-deposit/accounts/:id/off` | path: id; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
+| `POST /payment/admin/sms-deposit/accounts/:id/remove` | path: id; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
+| `POST /payment/admin/sms-deposit/devices/:id/revoke` | path: id; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
+| `POST /payment/admin/sms-deposit/formats/confirm` | body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage +2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
+| `POST /payment/admin/sms-deposit/formats/unconfirm` | CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
+| `POST /payment/admin/sms-deposit/limits` | body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage +2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
+| `POST /payment/admin/sms-deposit/pair-code` | body: twofa_code, device_name; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage +2fa | users, admin_logs; সার্ভিস: devices.createPairCode | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
+| `POST /payment/admin/sms-deposit/senders` | body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage +2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
+| `POST /payment/admin/sms-deposit/stop-all` | CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
 | `GET /payment/admin/summary` | query: quick, from, to | অ্যাডমিন সেশন + 2FA | reports_view | users, admin_logs, payment_requests | পাতা payment/summary, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /payment/admin/withdrawal-window` | কিছু না | অ্যাডমিন সেশন + 2FA | withdrawal_window_manage | users, admin_logs; সার্ভিস: withdrawalWindowSvc.readConfig, withdrawalWindowSvc.getState | পাতা admin/withdrawal-window, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /payment/admin/withdrawal-window` | body: mode, start, end, timezone; CSRF | অ্যাডমিন সেশন + 2FA | withdrawal_window_manage | users, admin_logs; সার্ভিস: withdrawalWindowSvc.saveConfig | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
@@ -344,7 +357,7 @@
 | `POST /ag/:code/users/:uid/delete` | path: code, uid; CSRF | এজেন্ট সেশন | agent | সার্ভিস: agents.getAgentByCode, agents.deleteAgentUser | redirect | শুধু নিজের ইউজার | ত্রুটির লগ |
 | `POST /ag/:code/users/:uid/password` | path: code, uid; body: password, confirmPassword; CSRF | এজেন্ট সেশন | agent | সার্ভিস: agents.getAgentByCode, agents.setUserPassword | redirect | শুধু নিজের ইউজার | ত্রুটির লগ |
 
-## Payment callback (15)
+## Payment callback (18)
 
 | রুট | Request | Authentication | Authorization | Database | Response | Privacy | Logging |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -363,6 +376,9 @@
 | `POST /wallet-callback/panda-sports/status` | CSRF | খোলা | লাগে না | সরাসরি নয় | সার্ভিস থেকে | প্রকাশ্য তথ্য | HTTP লগ |
 | `POST /wallet-callback/panda-sports/transfer` | CSRF | খোলা | লাগে না | সরাসরি নয় | সার্ভিস থেকে | প্রকাশ্য তথ্য | HTTP লগ |
 | `POST /wallet-callback/plexaris` | body: toString; CSRF | খোলা | লাগে না | সার্ভিস: wallet.handle | JSON | প্রকাশ্য তথ্য | HTTP লগ |
+| `POST /wallet-callback/sms/event` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate, ledger.ingest, ledger.touch, match.afterSms | JSON | প্রকাশ্য তথ্য | ত্রুটির লগ |
+| `POST /wallet-callback/sms/heartbeat` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate, ledger.heartbeat, config.getConfig | JSON | প্রকাশ্য তথ্য | HTTP লগ |
+| `POST /wallet-callback/sms/pair` | CSRF | খোলা | লাগে না | সার্ভিস: devices.pair, config.getConfig | JSON | প্রকাশ্য তথ্য | audit_logs |
 
 ## KYC (4)
 
@@ -379,11 +395,11 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `POST /api/live-casino/withdraw` | CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | JSON | সার্ভিসের মাধ্যমে নিজের বা সাধারণ তথ্য | HTTP লগ |
 | `GET /payment/withdraw` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | users, bank_cards; সার্ভিস: featureFlags.isEnabled, withdrawalWindow.getState, withdrawPolicy.resetHold, depositRules.getMinWithdraw | পাতা payment/withdraw, JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
-| `POST /payment/withdraw` | body: amount, wallet_id, password, withdraw_pin; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | users, kyc_requests, bank_cards, site_settings, payment_requests, coin_transactions; সার্ভিস: featureFlags.isEnabled, withdrawalWindow.getState, depositRules.getMinWithdraw, withdrawPolicy.resetHold | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
+| `POST /payment/withdraw` | body: amount, wallet_id, withdraw_pin; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | users, kyc_requests, bank_cards, site_settings, payment_requests, coin_transactions; সার্ভিস: featureFlags.isEnabled, withdrawalWindow.getState, depositRules.getMinWithdraw, withdrawPolicy.resetHold | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /payment/withdraw/turnover-status` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | সার্ভিস: featureFlags.isEnabled | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `POST /profile/withdraw-pin/change` | body: currentPin, newPin, confirmNewPin; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | JSON, redirect | শুধু নিজের (id সেশন থেকে) | admin_logs, ত্রুটির লগ |
 | `POST /profile/withdraw-pin/create` | body: pin, confirmPin; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | JSON, redirect | শুধু নিজের (id সেশন থেকে) | admin_logs, ত্রুটির লগ |
-| `POST /profile/withdraw-pin/reset` | body: accountPassword, newPin, confirmNewPin; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | users | JSON, redirect | শুধু নিজের (id সেশন থেকে) | admin_logs, ত্রুটির লগ |
+| `POST /profile/withdraw-pin/reset` | body: accountPassword, newPin, confirmNewPin; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | users; সার্ভিস: passwordHash.verify | JSON, redirect | শুধু নিজের (id সেশন থেকে) | admin_logs, ত্রুটির লগ |
 
 ## Deposit ও Payment (13)
 
@@ -391,7 +407,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `POST /api/live-casino/deposit` | CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সার্ভিস: wallet.getMaintenanceStatus | JSON | সার্ভিসের মাধ্যমে নিজের বা সাধারণ তথ্য | HTTP লগ |
 | `GET /payment/deposit` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | সার্ভিস: featureFlags.isEnabled, paymentMethods.listActivePublic, depositRules.getMinDeposit | পাতা payment/deposit, JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
-| `POST /payment/deposit` | body: want_bonus, amount, channel_id, transaction_id, account_number, method; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | payment_channels, payment_requests; সার্ভিস: featureFlags.isEnabled, depositRules.amountProblem, trxIds.findDuplicate, depositRules.lockAndCheckUser +2 | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
+| `POST /payment/deposit` | body: want_bonus, amount, channel_id, transaction_id, account_number, method; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | payment_channels, payment_requests; সার্ভিস: featureFlags.isEnabled, depositRules.amountProblem, trxIds.findDuplicate, depositRules.lockAndCheckUser +3 | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `POST /payment/deposit/:id/cancel` | path: id; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | payment_requests | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /payment/deposit/methods` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | সার্ভিস: paymentMethods.listActivePublic | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /payment/history` | query: type, quick, from, to, before | লগইন সেশন | চালু অ্যাকাউন্ট | payment_requests, deposit_turnovers | পাতা payment/history, JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
@@ -483,12 +499,12 @@
 | `GET /profile/app-download` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | পাতা profile/app-download, JSON, redirect | শুধু নিজের (id সেশন থেকে) | HTTP লগ |
 | `GET /profile/badges` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | পাতা profile/badges, JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `POST /profile/badges/:code/claim` | path: code; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | JSON, redirect | শুধু নিজের (id সেশন থেকে) | HTTP লগ |
-| `GET /profile/cards` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | bank_cards | পাতা profile/cards, JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
-| `POST /profile/cards/add` | body: wallet_kind, bank_name; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
+| `GET /profile/cards` | query: from | লগইন সেশন | চালু অ্যাকাউন্ট | bank_cards | পাতা profile/cards, JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
+| `POST /profile/cards/add` | body: from, wallet_kind, bank_name; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `POST /profile/cards/delete/:id` | path: id; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | bank_cards | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /profile/cashback` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | সার্ভিস: featureFlags.isEnabled | পাতা profile/cashback, JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `POST /profile/cashback/claim` | body: category; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সার্ভিস: featureFlags.isEnabled | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
-| `POST /profile/change-password` | body: current_password, new_password, currentPassword, newPassword, confirmPassword; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | users | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
+| `POST /profile/change-password` | body: current_password, new_password, currentPassword, newPassword, confirmPassword; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | users; সার্ভিস: passwordHash.verify, passwordHash.hash | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /profile/chat` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | পাতা profile/chat, JSON, redirect | শুধু নিজের (id সেশন থেকে) | HTTP লগ |
 | `GET /profile/claim-center` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | পাতা profile/claim-center, JSON, redirect | শুধু নিজের (id সেশন থেকে) | HTTP লগ |
 | `GET /profile/contest` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | পাতা profile/contest, JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
@@ -518,7 +534,7 @@
 | `GET /profile/rewards` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | সার্ভিস: featureFlags.isEnabled | পাতা profile/rewards, JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `POST /profile/rewards/claim` | CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /profile/security{/:tab}` | path: tab | লগইন সেশন | চালু অ্যাকাউন্ট | bank_cards, users, login_logs, payment_requests, coin_transactions; সার্ভিস: withdrawPolicy.resetHold | পাতা profile/security, JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
-| `POST /profile/set-transaction-password` | body: loginPassword, current_password, currentPassword, newPassword, confirmPassword; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | users | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
+| `POST /profile/set-transaction-password` | body: loginPassword, current_password, currentPassword, newPassword, confirmPassword; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | users; সার্ভিস: passwordHash.verify, passwordHash.hash | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /profile/share` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | পাতা profile/share, JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `POST /profile/share/claim` | CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /profile/stats` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | পাতা profile/history, JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
@@ -528,7 +544,7 @@
 | `GET /profile/transactions` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | coin_transactions | পাতা profile/transactions, JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `POST /profile/update` | body: username; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | users | JSON, redirect | শুধু নিজের (id সেশন থেকে) | HTTP লগ |
 | `POST /profile/update-avatar` | body: avatar; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | users | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
-| `POST /profile/update-personal` | body: full_name, phone, current_password, currentPassword; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | users; সার্ভিস: withdrawPolicy.resetHold | JSON, redirect | শুধু নিজের (id সেশন থেকে) | HTTP লগ |
+| `POST /profile/update-personal` | body: full_name, phone, current_password, currentPassword; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | users; সার্ভিস: withdrawPolicy.resetHold, passwordHash.verify | JSON, redirect | শুধু নিজের (id সেশন থেকে) | HTTP লগ |
 | `GET /profile/vip` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | সার্ভিস: featureFlags.isEnabled | পাতা profile/vip, JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `POST /profile/vip/scratch/:id` | path: id; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | users; সার্ভিস: featureFlags.isEnabled | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /profile/wheel` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | সার্ভিস: featureFlags.isEnabled | পাতা profile/wheel, JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
@@ -570,14 +586,14 @@
 | `GET /extra/invitation` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | users; সার্ভিস: featureFlags.isEnabled | পাতা extra/invitation, JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /extra/promotion` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | সার্ভিস: featureFlags.isEnabled | পাতা extra/promotion, JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /forgot-password` | কিছু না | খোলা | লাগে না | সার্ভিস: resetCodes.getSupportContact | পাতা forgot-password | প্রকাশ্য তথ্য | ত্রুটির লগ |
-| `POST /forgot-password` | body: identifier, email, website, form_rendered_at, captcha_answer, password, confirmPassword; CSRF | খোলা | লাগে না | সরাসরি নয় | redirect | প্রকাশ্য তথ্য | ত্রুটির লগ |
+| `POST /forgot-password` | body: identifier, email, website, form_rendered_at, captcha_answer, password, confirmPassword; CSRF | খোলা | লাগে না | সার্ভিস: passwordHash.hash | redirect | প্রকাশ্য তথ্য | ত্রুটির লগ |
 | `POST /forgot-password/message` | body: identifier, message, website; CSRF | খোলা | লাগে না | সার্ভিস: resetCodes.findUserByIdentifier, resetCodes.createRequest, resetCodes.addUserNote | redirect | প্রকাশ্য তথ্য | ত্রুটির লগ |
 | `GET /health` | কিছু না | খোলা | লাগে না | সরাসরি নয় | JSON | প্রকাশ্য তথ্য | HTTP লগ |
 | `GET /help-center` | কিছু না | খোলা | লাগে না | সরাসরি নয় | পাতা help-center | শুধু নিজের (id সেশন থেকে) | HTTP লগ |
 | `GET /lang/:code` | path: code | খোলা | লাগে না | users | redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /leaderboard` | কিছু না | খোলা | লাগে না | users, bets | পাতা leaderboard | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /login` | কিছু না | খোলা | লাগে না | সরাসরি নয় | পাতা login | প্রকাশ্য তথ্য | ত্রুটির লগ |
-| `POST /login` | body: identifier, password, website, form_rendered_at; CSRF | খোলা | লাগে না | step_up_verifications | redirect | প্রকাশ্য তথ্য | ত্রুটির লগ |
+| `POST /login` | body: identifier, password, website, form_rendered_at; CSRF | খোলা | লাগে না | step_up_verifications; সার্ভিস: passwordHash.verifyLogin, passwordHash.upgrade | redirect | প্রকাশ্য তথ্য | ত্রুটির লগ |
 | `GET /logout` | কিছু না | খোলা | লাগে না | সরাসরি নয় | পাতা logout-confirm, redirect | শুধু নিজের (id সেশন থেকে) | HTTP লগ |
 | `POST /logout` | CSRF | খোলা | লাগে না | device_sessions; সার্ভিস: persistentSession.revokeForLogout | redirect | প্রকাশ্য তথ্য | ত্রুটির লগ |
 | `GET /metrics` | কিছু না | metrics টোকেন | metrics | users; সার্ভিস: appMetrics.refreshAsyncMetrics | সার্ভিস থেকে | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
@@ -597,10 +613,10 @@
 | `POST /provider/:provider/win` | path: provider; body: timestamp, signature | স্বাক্ষর/গোপন কী | provider | সার্ভিস: wallet.credit | সার্ভিস থেকে | প্রোভাইডারের দরকারি ঘর | ত্রুটির লগ |
 | `GET /ready` | কিছু না | খোলা | লাগে না | সরাসরি নয় | JSON | প্রকাশ্য তথ্য | ত্রুটির লগ |
 | `GET /register` | query: ref | খোলা | লাগে না | সরাসরি নয় | পাতা registration | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
-| `POST /register` | query: ref; body: username, email, phone, password, confirmPassword, referralCode, website, form_rendered_at; CSRF | খোলা | লাগে না | users; সার্ভিস: persistentSession.issueForLogin | redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
+| `POST /register` | query: ref; body: username, email, phone, password, confirmPassword, referralCode, website, form_rendered_at; CSRF | খোলা | লাগে না | users; সার্ভিস: passwordHash.hash, persistentSession.issueForLogin | redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `POST /resend-verification` | CSRF | খোলা | লাগে না | users | redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /reset-password/:token` | path: token | খোলা | লাগে না | users | পাতা reset-password, redirect | প্রকাশ্য তথ্য | ত্রুটির লগ |
-| `POST /reset-password/:token` | path: token; body: password, confirmPassword; CSRF | খোলা | লাগে না | users | redirect | প্রকাশ্য তথ্য | ত্রুটির লগ |
+| `POST /reset-password/:token` | path: token; body: password, confirmPassword; CSRF | খোলা | লাগে না | users; সার্ভিস: passwordHash.hash | redirect | প্রকাশ্য তথ্য | ত্রুটির লগ |
 | `GET /reset-password/code` | query: u | খোলা | লাগে না | সার্ভিস: resetCodes.getSupportContact | পাতা reset-password-code | প্রকাশ্য তথ্য | HTTP লগ |
 | `POST /reset-password/code` | body: identifier, code, password, confirmPassword; CSRF | খোলা | লাগে না | সার্ভিস: resetCodes.findUserByIdentifier, resetCodes.redeem | redirect | প্রকাশ্য তথ্য | ত্রুটির লগ |
 | `GET /robots.txt` | কিছু না | খোলা | লাগে না | সরাসরি নয় | সার্ভিস থেকে | প্রকাশ্য তথ্য | HTTP লগ |
