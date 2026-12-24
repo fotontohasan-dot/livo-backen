@@ -260,14 +260,6 @@
       <p class="pin-note"><%= t('payment_min_withdraw').replace('{value}', minWithdraw) %><% if (feePct > 0) { %> · <%= t('payment_fee_note_withdraw').replace('{value}', feePct) %><% } %></p>
     </div>
 
-    <% if (typeof passwordUnusable === 'undefined' || !passwordUnusable) { %>
-    <div class="field-group field-with-icon">
-      <label><%= t.wd2_tx_password %></label>
-      <input type="password" id="secPassword" name="password" placeholder="<%= t.wd2_tx_password %>" required>
-      <button type="button" class="toggle-eye" data-reveal-field="secPassword" data-reveal-icon="eyeIcon"><i class="fas fa-eye-slash" id="eyeIcon"></i></button>
-    </div>
-    <% } %>
-
     <% if (hasWithdrawPin) { %>
       <div class="field-group field-with-icon">
         <label><%= t('ui_withdraw_pin') %></label>
