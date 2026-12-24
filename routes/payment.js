@@ -3,7 +3,8 @@ const { requireRecentAdmin2FA } = require('../middleware/requireRecentAdmin2FA')
 const router = express.Router();
 const { alertLargeWithdraw } = require('../services/moneyWatch');
 const { pool } = require('../db');
-const bcrypt = require('bcryptjs');
+const passwordHash = require('../services/passwordHash');
+const { as } = require('../services/dbContext');
 const { createBonus, createDepositTurnover, canWithdraw } = require('../services/turnover');
 const { grantFirstDepositFreeBet } = require('../services/freebet');
 const { afterDepositCommit: referralAfterDepositCommit } = require('../services/referralRewards');
@@ -31,6 +32,8 @@ const sslcommerz = require('../services/sslcommerz');
 const paymentVerification = require('../services/paymentVerification');
 const RateLimitStore = require('../services/rateLimitStore');
 const { PAYMENT_ROW_COLS, PAYMENT_LIST_COLS } = require('../utils/listColumns');
+const { pickFields } = require('../utils/pickFields');
+const paymentRow = pickFields(['id', 'user_id', 'type', 'method', 'amount', 'transaction_id', 'account_number', 'status', 'created_at', 'fee_amount', 'username', 'avatar']);
 const depositRules = require('../services/depositRules');
 const { feePercent, feeOf } = require('../services/paymentFees');
 
@@ -529,7 +532,7 @@ router.get('/withdraw', isAuth, requireFeature('withdrawal'), attachWithdrawalWi
     let ewalletCards = [];
     let cryptoCards = [];
     try {
-      const cardRes = await pool.query('SELECT * FROM bank_cards WHERE user_id=$1 ORDER BY created_at DESC', [req.session.user.id]);
+      const cardRes = await pool.query('SELECT id, bank_name, account_number, wallet_kind FROM bank_cards WHERE user_id=$1 ORDER BY created_at DESC', [req.session.user.id]);
       ewalletCards = cardRes.rows.filter(c => c.wallet_kind !== 'crypto');
       cryptoCards = cardRes.rows.filter(c => c.wallet_kind === 'crypto');
     } catch (e) { /* wallet_kind column may not exist yet if migration hasn't run */ }
@@ -602,7 +605,7 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
     // শুধু-Google অ্যাকাউন্ট: পাসওয়ার্ড ইউজার জানে না, তাই পাসওয়ার্ড-ধাপ বাদ।
     const passwordUnusable = row.password_unusable === true;
     if (row.password && !passwordUnusable) {
-      if (!password || typeof password !== 'string' || !(await bcrypt.compare(password, row.password))) {
+      if (!password || typeof password !== 'string' || !(await passwordHash.verify(password, row.password))) {
         return failWithdraw('payment_password_incorrect');
       }
     }
@@ -959,7 +962,7 @@ router.get('/admin/payments', isAdminForbidden, rbac.requirePermission('payments
       [tab]
     );
     if (req.query.format === 'json') {
-      return res.json({ success: true, tab, requests: result.rows.filter((r) => r.status === 'pending').slice(0, 200) });
+      return res.json({ success: true, tab, requests: result.rows.filter((r) => r.status === 'pending').slice(0, 200).map(paymentRow) });
     }
     const counts = await pool.query(
       `SELECT type, COUNT(*)::int AS c FROM payment_requests WHERE status = 'pending' GROUP BY type`
@@ -1315,7 +1318,7 @@ router.post('/sslcommerz/init', isAuth, requireFeature('deposit'), paymentLimite
 });
 
 // SSLCommerz পেমেন্ট সফল হলে ইউজারের ব্রাউজার এখানে রিডাইরেক্ট হয়ে আসে
-router.post('/sslcommerz/success', async (req, res) => {
+router.post('/sslcommerz/success', as('callback'), async (req, res) => {
   const { tran_id, val_id } = req.body;
   let referralPending = null; // ইঞ্জিন client.release()-এর পরে চলে
   const client = await pool.connect();
@@ -1426,7 +1429,7 @@ async function rejectPendingGatewayRequest(req, tranId) {
   return updated.rowCount > 0;
 }
 
-router.post('/sslcommerz/fail', async (req, res) => {
+router.post('/sslcommerz/fail', as('callback'), async (req, res) => {
   try {
     await rejectPendingGatewayRequest(req, req.body.tran_id);
   } catch (e) { console.error('sslcommerz fail error:', e.message); }
@@ -1434,7 +1437,7 @@ router.post('/sslcommerz/fail', async (req, res) => {
   res.redirect('/payment/deposit');
 });
 
-router.post('/sslcommerz/cancel', async (req, res) => {
+router.post('/sslcommerz/cancel', as('callback'), async (req, res) => {
   try {
     await rejectPendingGatewayRequest(req, req.body.tran_id);
   } catch (e) { console.error('sslcommerz cancel error:', e.message); }
@@ -1443,7 +1446,7 @@ router.post('/sslcommerz/cancel', async (req, res) => {
 });
 
 // সার্ভার-টু-সার্ভার IPN — ব্যাকআপ হিসেবে, যদি ইউজারের ব্রাউজার success_url এ ফিরে না আসে
-router.post('/sslcommerz/ipn', async (req, res) => {
+router.post('/sslcommerz/ipn', as('callback'), async (req, res) => {
   const { tran_id, val_id } = req.body;
   let credited = false;
   let referralPending = null; // ইঞ্জিন client.release()-এর পরে চলে

@@ -2,17 +2,11 @@ const express = require('express');
 const { buildUrl, getBaseUrl } = require('../utils/publicUrl');
 const { issueToken, hashToken } = require('../utils/tokens');
 const router = express.Router();
-const bcrypt = require('bcryptjs');
+const passwordHash = require('../services/passwordHash');
 const crypto = require('crypto');
 const { normalizeEmail, normalizeUsername, normalizePhone, isAllowedUsername } = require('../utils/identity');
 const { findAccount } = require('../services/accountLookup');
-// অস্তিত্বহীন ইউজারের ক্ষেত্রে bcrypt.compare() একদমই না চালালে (শুধু `!user ||` শর্ট-সার্কিটে থেমে গেলে)
-// রেসপন্স প্রায় তাৎক্ষণিক আসে, কিন্তু ভুল পাসওয়ার্ড দিলে পুরো bcrypt cost (~৫০-১০০ms) লাগে — যদিও
-// এরর মেসেজ দুই ক্ষেত্রেই এক, এই টাইমিং পার্থক্য দিয়েই ইমেইল/ফোন অস্তিত্ব যাচাই (এনিউমারেশন) করা যায়।
-// তাই ইউজার না থাকলেও একটা ডামি হ্যাশের বিপরীতে bcrypt.compare() চালানো হয়, যাতে দুই পথের সময়
-// প্রায় সমান থাকে।
-const { validatePassword, validateForAccount, ACCOUNT_COLUMNS, BCRYPT_COST } = require('../utils/passwordPolicy');
-const DUMMY_BCRYPT_HASH = bcrypt.hashSync('dummy-password-for-constant-time-compare', BCRYPT_COST);
+const { validatePassword, validateForAccount, ACCOUNT_COLUMNS } = require('../utils/passwordPolicy');
 const rateLimit = require('express-rate-limit');
 const { logEvent: logAuditEvent } = require('../services/auditLog');
 const { pool } = require('../db');
@@ -290,11 +284,12 @@ router.post('/register', async (req, res) => {
   });
   // Turnstile চালু থাকলে প্রতিটা রেজিস্ট্রেশনে লাগে, সন্দেহ না হলেও
   if (botCheck.requiresCaptcha || turnstile.configured()) {
-    const captchaOk = await checkCaptcha(req.session, req.body, 'register');
+    const captchaInfo = {};
+    const captchaOk = await checkCaptcha(req.session, req.body, 'register', captchaInfo);
     if (!captchaOk) {
       if (botCheck.requiresCaptcha) logBotEvent({ ip: reqIp, endpoint: '/register', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent, blocked: true , fingerprint: botCheck.fingerprint })
         .catch(e => console.error('logBotEvent error:', e.message));
-      req.flash('error', req.t(turnstile.configured() ? 'error_captcha_required' : 'error_suspicious_activity_captcha'));
+      req.flash('error', req.t(captchaInfo.unavailable ? 'error_captcha_unavailable' : turnstile.configured() ? 'error_captcha_required' : 'error_suspicious_activity_captcha'));
       return res.redirect('/register');
     }
     if (botCheck.requiresCaptcha) logBotEvent({ ip: reqIp, endpoint: '/register', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent, blocked: false , fingerprint: botCheck.fingerprint })
@@ -350,7 +345,7 @@ router.post('/register', async (req, res) => {
       return res.redirect('/register');
     }
 
-    const hashed = await bcrypt.hash(password, BCRYPT_COST);
+    const hashed = await passwordHash.hash(password);
 
     let referredById = null;
     if (ref) {
@@ -512,7 +507,7 @@ function googleRedirectUri(req) {
  *    মালিক নোটিশ পান। যাচাই না করা, admin/role/এজেন্টের বা অন্য Google-এ যুক্ত অ্যাকাউন্ট যুক্ত হয় না: null।
  * 3. দুটোর কোনোটাই না থাকলে — নতুন অ্যাকাউন্ট, কখনো Google-এর আসল পাসওয়ার্ড স্টোর করা হয় না
  *    (এমনকি Google আমাদের কখনো সেটা দেয়ও না) — বরং একটা র‍্যান্ডম, কখনো কাউকে না-জানানো ৩২-বাইট
- *    সিক্রেটের bcrypt hash বসানো হয় শুধু NOT NULL কলাম পূরণের জন্য, যা দিয়ে কখনো লগইন করা সম্ভব না।
+ *    সিক্রেটের hash বসানো হয় শুধু NOT NULL কলাম পূরণের জন্য, যা দিয়ে কখনো লগইন করা সম্ভব না।
  */
 async function findOrCreateGoogleUser(profile) {
   let existing = await pool.query('SELECT * FROM users WHERE google_id = $1', [profile.googleId]);
@@ -532,7 +527,7 @@ async function findOrCreateGoogleUser(profile) {
     if ((await pool.query('SELECT 1 FROM users WHERE LOWER(email) = $1', [email])).rowCount) return null;
   }
 
-  const unusablePassword = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), BCRYPT_COST);
+  const unusablePassword = await passwordHash.hash(crypto.randomBytes(32).toString('hex'));
   const local = (profile.email || '').split('@')[0].replace(/[^A-Za-z0-9_.]/g, '').slice(0, 15);
   const baseUsername = isAllowedUsername(local) ? local : 'user';
   let username = baseUsername;
@@ -663,12 +658,13 @@ router.post('/login', async (req, res) => {
     if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
   }
   if (botCheck.requiresCaptcha || softThrottled) {
-    const captchaOk = await checkCaptcha(req.session, req.body, 'login');
+    const captchaInfo = {};
+    const captchaOk = await checkCaptcha(req.session, req.body, 'login', captchaInfo);
     if (!captchaOk) {
       if (softThrottled || turnstile.configured()) req.session.loginCaptchaRequired = true;
       if (botCheck.requiresCaptcha) logBotEvent({ ip: reqIp, endpoint: '/login', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent, blocked: true , fingerprint: botCheck.fingerprint })
         .catch(e => console.error('logBotEvent error:', e.message));
-      req.flash('error', req.t('error_suspicious_activity_captcha'));
+      req.flash('error', req.t(captchaInfo.unavailable ? 'error_captcha_unavailable' : 'error_suspicious_activity_captcha'));
       return res.redirect('/login');
     }
     if (botCheck.requiresCaptcha) logBotEvent({ ip: reqIp, endpoint: '/login', signals: botCheck.signals, riskLevel: botCheck.riskLevel, userAgent, blocked: false , fingerprint: botCheck.fingerprint })
@@ -681,8 +677,8 @@ router.post('/login', async (req, res) => {
     });
     const loginIp = reqIp;
 
-    // এখন নরম থ্রটল ওপরে (CAPTCHA+দেরি) এবং bcrypt.compare সবসময় চলে।
-    const passwordMatches = await bcrypt.compare(typeof password === 'string' ? password : '', user ? user.password : DUMMY_BCRYPT_HASH);
+    // এখন নরম থ্রটল ওপরে (CAPTCHA+দেরি) এবং পাসওয়ার্ড মেলানো সবসময় চলে (ইউজার না থাকলেও)।
+    const passwordMatches = await passwordHash.verifyLogin(password, user && user.password);
     // এজেন্ট-ইউজারের লগইন শুধু তার এজেন্টের লিংকে (/p/<code>) — মূল সাইটে "ভুল তথ্য"-ই দেখায়
     if (!user || !passwordMatches || user.agent_id) {
       scanFailedLogin(identifier, user ? user.id : null, loginIp, req.get('user-agent') || '')
@@ -694,6 +690,7 @@ router.post('/login', async (req, res) => {
     delete user.agent_id;
     markLoginSuccess(res);
     if (req.session) req.session.loginCaptchaRequired = false;
+    user.password = await passwordHash.upgrade('user', user.id, password, user.password);
     if (user.is_banned) {
       req.flash('error', req.t('auth_account_banned'));
       return res.redirect('/login');
@@ -956,10 +953,10 @@ router.post('/forgot-password', directResetIpLimiter, directResetAccountLimiter,
       return res.redirect('/forgot-password');
     }
 
-    // অ্যাকাউন্ট থাকুক, না থাকুক বা যোগ্য না হোক — একই উত্তর, একই bcrypt খরচ ও একই ন্যূনতম সময়।
-    const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
+    // অ্যাকাউন্ট থাকুক, না থাকুক বা যোগ্য না হোক — একই উত্তর, একই hash খরচ ও একই ন্যূনতম সময়।
+    const newHash = await passwordHash.hash(password);
     await Promise.all([
-      performDirectReset(req, identifier, passwordHash),
+      performDirectReset(req, identifier, newHash),
       new Promise((resolve) => setTimeout(resolve, DIRECT_RESET_FLOOR_MS))
     ]);
     req.flash('success', req.t('password_reset_direct_done'));
@@ -1050,7 +1047,7 @@ router.post('/reset-password/code', resetIpCeilingLimiter, resetAccountCeilingLi
       return res.redirect(back);
     }
     const result = await resetCodes.redeem({
-      identifier, code, password, hashPassword: () => bcrypt.hash(password, BCRYPT_COST)
+      identifier, code, password, hashPassword: () => passwordHash.hash(password)
     });
     if (!result.ok && result.reason === 'weak_password') {
       req.flash('error', req.t(result.message));
@@ -1166,7 +1163,7 @@ router.post('/reset-password/:token', resetIpCeilingLimiter, resetLimiter, async
       return res.redirect(`/reset-password/${encodeURIComponent(token)}`);
     }
 
-    const hashed = await bcrypt.hash(password, BCRYPT_COST);
+    const hashed = await passwordHash.hash(password);
 
     // টোকেন যাচাই + পাসওয়ার্ড আপডেট + টোকেন invalidate — সব একটাই atomic UPDATE-এ।
     // আগে আলাদা SELECT ... তারপর UPDATE ছিল; দুটোর মাঝে কোনো লক ছিল না, তাই একই টোকেন নিয়ে

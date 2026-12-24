@@ -30,6 +30,8 @@ describe('ডুপ্লিকেট ডিটেকশন — ব্যাচ�
   test('scanAllUsers ইউজারপ্রতি কোয়েরি সংখ্যা আর লিনিয়ারভাবে বাড়ায় না', async () => {
     const { scanAllUsers } = require('../../services/duplicateDetection');
 
+    // ইউজার কম হলে নির্দিষ্ট কয়েকটা কোয়েরিই গড়টা বাড়িয়ে দেয়; তাই যথেষ্ট ইউজার নিশ্চিত করা হয়
+    await pool.query(`INSERT INTO users (username, phone, password) SELECT 'scan_' || i || '_${Date.now()}', NULL, 'x' FROM generate_series(1, 60) i`);
     await pool.query('DELETE FROM duplicate_account_flags');
     const users = await pool.query('SELECT COUNT(*)::int AS c FROM users');
     const userCount = users.rows[0].c;

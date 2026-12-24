@@ -10,6 +10,11 @@ const when = (d) => new Date(d).toLocaleString(locals.lang === 'en' ? 'en-GB' : 
   <p class="ui-alert ui-alert--danger"><%= t('admin_diagnostic_failed_log') %></p>
 <% } else { %>
 <div class="space-y-6">
+  <% if (s.missing.length) { %>
+  <p class="ui-alert ui-alert--danger" data-launch="no"><strong><%= t('asec_launch_no') %></strong> <%= s.missing.join(', ') %></p>
+  <% } else { %>
+  <p class="ui-alert ui-alert--success" data-launch="yes"><strong><%= t('asec_launch_yes') %></strong></p>
+  <% } %>
   <div class="ui-card p-6">
     <h3 class="font-semibold u-text-1 mb-3"><%= t('asec_server') %></h3>
     <table class="ui-table"><tbody>

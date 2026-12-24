@@ -202,6 +202,11 @@ async function applyMigrations(pool) {
                          WHERE type = 'deposit' AND status NOT IN ('rejected', 'cancelled')${extra}`);
     }
 
+    // TrxID খোঁজার কলাম: transaction_id থেকে ডাটাবেস নিজে বানায়, হাতে লেখা যায় না। সারি-ভিত্তিক সুরক্ষা চালু থাকলে
+    // UPPER(…)-এর index চলে না, সাধারণ কলামের = চলে। ফেরাতে: ALTER TABLE payment_requests DROP COLUMN trx_key;
+    await pool.query('ALTER TABLE payment_requests ADD COLUMN IF NOT EXISTS trx_key TEXT GENERATED ALWAYS AS (UPPER(BTRIM(transaction_id))) STORED');
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_pr_trx_key ON payment_requests (trx_key) WHERE trx_key IS NOT NULL');
+
     // ওয়ালেট কলব্যাকের একই paymentId দিয়ে দুইটা ডিপোজিট অনুমোদিত হয় না
     await pool.query('ALTER TABLE payment_requests ADD COLUMN IF NOT EXISTS gateway_val_id TEXT');
     {
@@ -2701,6 +2706,8 @@ async function applyMigrations(pool) {
     // কোনো ইনডেক্সই ছিল না (এমনকি সাধারণ btree-ও না)।
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_users_created_date ON users((created_at::date));`);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_bets_created_date ON bets((created_at::date));`);
+    // অ্যাডমিন রিপোর্টের "এই তারিখ থেকে এই তারিখ" নতুন ইউজার (bets-এ একই কাজের index আগে থেকেই আছে)
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_users_created_at ON users(created_at)');
 
     // payment_requests.account_number: bank_cards.account_number ইনডেক্স করা হলেও (Phase 06),
     // services/duplicateDetection.js ও services/fraudDetection.js-এর "একই পেমেন্ট অ্যাকাউন্ট
@@ -3358,6 +3365,11 @@ async function applyMigrations(pool) {
       offenses INT NOT NULL DEFAULT 1,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
+
+    // অ্যাপের সীমিত ইউজার লগ ও টাকার খাতা শুধু লিখতে ও পড়তে পারে
+    await require('./services/logPrivileges').protectLogTables(pool);
+    // RLS_TABLES-এর টেবিলে সারি-ভিত্তিক সুরক্ষা চালু, বাকিগুলোয় বন্ধ
+    await require('./services/rowSecurity').applyRowSecurity(pool);
 
   } catch (err) {
     // PHASE 2 fix: আগে error গিলে ফেলা হত, ফলে caller (server.js) migration

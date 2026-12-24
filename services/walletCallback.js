@@ -123,6 +123,8 @@ function getWalletConfig(wallet, env = process.env) {
   enumOpt('SIGNED_FORMAT', 'signedFormat', SIGNED_FORMATS);
   headerOpt('SIG_HEADER', 'sigHeader');
   headerOpt('TS_HEADER', 'tsHeader'); // সেট থাকলেই timestamp যাচাই চালু; খালি = বন্ধ (ডিফল্ট)
+  // স্বাক্ষরের বাইরের timestamp যে কেউ বদলাতে পারে, তাই এমন কনফিগে callback বন্ধ
+  if (cfg.tsHeader && cfg.signedFormat !== 'ts+body') cfg.invalid.push(envKey(wallet, 'SIGNED_FORMAT'));
 
   // উইন্ডো: <W>_WINDOW_SECONDS > WALLET_CALLBACK_WINDOW_SECONDS > ৩০০
   const rawWin = envVal(env, wallet, 'WINDOW_SECONDS') ?? (String(env.WALLET_CALLBACK_WINDOW_SECONDS || '').trim() || undefined);
@@ -270,7 +272,7 @@ function bootWarnings(env = process.env) {
     const credName = envKey(w, cfg.algo === 'rsa-sha256' ? 'PUBLIC_KEY' : 'SECRET');
     if (!env[credName] || !String(env[credName]).trim()) out.push(`${w}: ${credName} সেট নেই — এই ওয়ালেটের সব callback প্রত্যাখ্যাত হবে (fail-closed)`);
     if (env[credName] && String(env[credName]).trim() && !isConfirmed(w, env)) out.push(`${w}: ${envKey(w, 'DOC_CONFIRMED')}=true সেট নেই — মার্চেন্ট ডক মিলিয়ে নিশ্চিত না করা পর্যন্ত callback বন্ধ`);
-    if (cfg.tsHeader && cfg.signedFormat !== 'ts+body') out.push(`${w}: TS_HEADER সেট কিন্তু SIGNED_FORMAT=ts+body নয় — timestamp স্বাক্ষরিত না হলে replay সুরক্ষা দুর্বল (docs/WALLET_CALLBACKS.md)`);
+    if (cfg.tsHeader && cfg.signedFormat !== 'ts+body') out.push(`${w}: TS_HEADER সেট কিন্তু SIGNED_FORMAT=ts+body নয় — timestamp স্বাক্ষরিত না হলে callback বন্ধ থাকে (docs/WALLET_CALLBACKS.md)`);
   }
   return out;
 }
@@ -285,6 +287,10 @@ function logBootWarnings(logger = console, env = process.env) {
 
 function amountsEqual(a, b) { return Math.abs(Number(a) - Number(b)) < 0.005; }
 
+// trx_key শুধু index দিয়ে দ্রুত খোঁজার জন্য; মিলটা আগের মতোই হুবহু transaction_id ধরে
+const FIND_DEPOSIT_SQL = `SELECT * FROM payment_requests
+  WHERE type='deposit' AND method=$1 AND transaction_id=$2 AND trx_key=UPPER(BTRIM($2)) FOR UPDATE`;
+
 /**
  * pending ডিপোজিটের সাথে মিলিয়ে নিশ্চিত করা। creditApprovedDeposit ব্যবহার করে,
  * তাই অ্যাডমিন অনুমোদনের সাথে ব্যালেন্স/বোনাস/রেফারেল/নোটিফিকেশন লজিক অভিন্ন।
@@ -296,7 +302,7 @@ async function reconcile(data, creditApprovedDeposit) {
   try {
     await client.query('BEGIN');
     const found = await client.query(
-      `SELECT * FROM payment_requests WHERE type='deposit' AND method=$1 AND transaction_id=$2 FOR UPDATE`,
+      FIND_DEPOSIT_SQL,
       [data.wallet, data.trxId]
     );
     const request = found.rows[0];
@@ -357,4 +363,4 @@ async function reconcile(data, creditApprovedDeposit) {
   }
 }
 
-module.exports = { WALLETS, WALLET_CONFIG, FIELD_MAP, getWalletConfig, getFieldMap, isFreshTimestamp, bootWarnings, logBootWarnings, secretFor, publicKeyFor, allowedIps, isIpAllowed, isConfirmed, closedReason, verifyRequest, normalizePayload, parseAmount, reconcile };
+module.exports = { WALLETS, WALLET_CONFIG, FIELD_MAP, getWalletConfig, getFieldMap, isFreshTimestamp, bootWarnings, logBootWarnings, secretFor, publicKeyFor, allowedIps, isIpAllowed, isConfirmed, closedReason, verifyRequest, normalizePayload, parseAmount, reconcile, FIND_DEPOSIT_SQL };

@@ -97,6 +97,9 @@ pool.on('error', (err) => {
   console.error('[pg-pool] idle client error (প্রসেস চালু আছে):', err.message);
 });
 
+// সারি-ভিত্তিক সুরক্ষা চালু থাকলে (RLS_TABLES) প্রতিটা কোয়েরির আগে কার সারি তা বসে
+require('./services/rowSecurity').guardPool(pool);
+
 const connectDB = async () => {
   // PHASE 2 fix: DATABASE_URL না থাকলে বা DB unreachable হলে আগে function টি
   // স্বাভাবিকভাবে return করত, ফলে server.js "PostgreSQL connected successfully"

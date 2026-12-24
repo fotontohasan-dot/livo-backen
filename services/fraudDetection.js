@@ -495,7 +495,8 @@ async function isAccountThrottled(userId) {
   }
 }
 
-module.exports = {
+// অন্য ইউজারের সারির সাথে মেলাতে হয়, তাই ইউজারের নিজের context-এ নয়
+module.exports = require('./dbContext').scoped('job', {
   evaluateRegistration,
   evaluateTransaction,
   evaluateFailedLogin,
@@ -508,4 +509,4 @@ module.exports = {
   scanFailedLogin,
   scanTransaction,
   isAccountThrottled
-};
+});

@@ -146,7 +146,7 @@ async function getReferralStats(userId) {
   );
   // সাম্প্রতিক আয়ের হিস্ট্রি
   const historyRes = await pool.query(
-    `SELECT rc.*, u.username AS from_username
+    `SELECT rc.id, rc.level, rc.amount, rc.reason, rc.created_at, u.username AS from_username
        FROM referral_commissions rc
        LEFT JOIN users u ON rc.from_user_id = u.id
       WHERE rc.earner_id = $1
@@ -243,7 +243,8 @@ function buildShareLinks(baseUrl, referralCode, shareText) {
   };
 }
 
-module.exports = {
+// অন্য ইউজারের সারির সাথে মেলাতে হয়, তাই ইউজারের নিজের context-এ নয়
+module.exports = require('./dbContext').scoped('job', {
   computeNextStep,
   buildShareLinks,
   createReferral,
@@ -252,4 +253,4 @@ module.exports = {
   getReferralProgramInfo,
   getCommissionRates,
   DEFAULT_COMMISSION_RATES
-};
+});

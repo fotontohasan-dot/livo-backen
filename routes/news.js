@@ -15,7 +15,7 @@ const withAuthor = (n) => ({ ...n, author: n.author ? publicName(n.author) : '' 
 router.get('/', async (req, res) => {
   try {
     const { sport } = req.query;
-    let query = `SELECT n.*, u.username as author FROM news n LEFT JOIN users u ON n.author_id=u.id`;
+    let query = `SELECT n.id, n.title, n.content, n.image_url, n.sport, n.views, n.created_at, u.username as author FROM news n LEFT JOIN users u ON n.author_id=u.id`;
     const params = [];
     if (sport) { params.push(sport); query += ` WHERE n.sport=$1`; }
     query += ` ORDER BY n.created_at DESC`;
@@ -33,9 +33,9 @@ router.get('/', async (req, res) => {
 router.get('/:id', requireIntParam('id', '/news'), async (req, res) => {
   try {
     await pool.query(`UPDATE news SET views=views+1 WHERE id=$1`, [req.params.id]);
-    const article = await pool.query(`SELECT n.*, u.username as author FROM news n LEFT JOIN users u ON n.author_id=u.id WHERE n.id=$1`, [req.params.id]);
+    const article = await pool.query(`SELECT n.id, n.title, n.content, n.image_url, n.sport, n.views, n.created_at, u.username as author FROM news n LEFT JOIN users u ON n.author_id=u.id WHERE n.id=$1`, [req.params.id]);
     if (!article.rows[0]) return res.redirect('/news');
-    const related = await pool.query(`SELECT * FROM news WHERE sport=$1 AND id!=$2 ORDER BY created_at DESC LIMIT 3`, [article.rows[0].sport, req.params.id]);
+    const related = await pool.query(`SELECT id, title, created_at FROM news WHERE sport=$1 AND id!=$2 ORDER BY created_at DESC LIMIT 3`, [article.rows[0].sport, req.params.id]);
     res.render('news-detail', { article: withAuthor(article.rows[0]), related: related.rows });
   } catch (err) {
     res.redirect('/news');

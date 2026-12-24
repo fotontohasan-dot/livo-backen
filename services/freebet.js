@@ -113,7 +113,7 @@ async function hasFreeBetReason(userId, reason) {
 // সব ফ্রি বেট
 async function getAllFreeBets(userId) {
   const r = await pool.query(
-    `SELECT * FROM free_bets WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30`,
+    `SELECT id, amount, reason, status, created_at, used_at FROM free_bets WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30`,
     [userId]
   );
   return r.rows;

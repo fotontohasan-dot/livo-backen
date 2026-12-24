@@ -37,8 +37,21 @@
 3. ডিপ্লয়ের পর অ্যাডমিন প্যানেল → **Settings** → KYC এনক্রিপশনের বোতাম চাপুন, যতক্ষণ না বাকি সংখ্যা **০** হয়। তারপর নতুন ব্যাকআপ নিন।
 
 ## সীমিত ডাটাবেস ইউজার
-`scripts/sql/app_role.sql` মালিক ইউজার দিয়ে একবার চালান। তারপর `DATABASE_URL`-এ `livo_app`-এর ঠিকানা, `MIGRATION_DATABASE_URL`-এ মালিক ইউজারের ঠিকানা দিন।
+`scripts/sql/app_role.sql` মালিক ইউজার দিয়ে একবার চালান (psql ছাড়া: `APP_DB_PASSWORD` বসিয়ে Shell-এ `npm run db:app-role -- --yes`)। তারপর `DATABASE_URL`-এ `livo_app`-এর ঠিকানা, `MIGRATION_DATABASE_URL`-এ মালিক ইউজারের ঠিকানা দিন।
 ফেরাতে `DATABASE_URL`-এ মালিক ইউজারের ঠিকানা দিয়ে `MIGRATION_DATABASE_URL` মুছুন।
+
+চালু হলে অ্যাপ লগ ও টাকার খাতা (`services/logPrivileges.js`-এর তালিকা) শুধু পড়তে ও লিখতে পারে, বদলাতে বা মুছতে পারে না।
+
+## লগ কে দেখে, কতদিন থাকে
+| লগ | কে দেখে | কতদিন |
+|---|---|---|
+| Render-এর সার্ভার লগ | Render অ্যাকাউন্টে যাদের ঢোকার অনুমতি আছে | Render প্ল্যান অনুযায়ী |
+| `error_logs`, `bot_activity_logs`, `cron_job_logs` | অনুমতিওয়ালা অ্যাডমিন | ৯০ দিন |
+| `admin_logs` | অনুমতিওয়ালা অ্যাডমিন | ৯০ দিন, মোছে আলাদা ডাটাবেস role |
+| `audit_logs`, `coin_transactions`, `agent_ledger`, `withdraw_pin_logs` | অনুমতিওয়ালা অ্যাডমিন | মোছা হয় না |
+| Sentry (চালু থাকলে) | Sentry অ্যাকাউন্টের সদস্য | Sentry প্ল্যান অনুযায়ী |
+
+ইউজার সমস্যার পাতায় একটা নম্বর দেখে। সার্ভার লগে সেই নম্বর খুঁজলে আসল ত্রুটি পাওয়া যায়।
 
 ## অ্যাডমিন ঢুকতে না পারলে
 `NEW_ADMIN_EMAIL` ও `NEW_ADMIN_PASSWORD` (১৪+ অক্ষর) বসিয়ে Render → `livo-web` → **Shell**-এ `npm run admin:reset -- --yes` চালান, তারপর দুটো ভেরিয়েবলই মুছুন।
@@ -50,11 +63,13 @@
 | `SESSION_SECRET` | সেশন সাইনিং, ৬৪+ অক্ষর। বদলানোর ধাপ ওপরে। |
 | `SETTINGS_ENCRYPTION_KEY` | সংরক্ষিত গোপন মানের আলাদা কী (৬৪ অক্ষর)। বসানোর পর বদলাবেন না। |
 | `LARGE_WITHDRAW_ALERT` | ঐচ্ছিক; এই অঙ্ক বা বেশি উইথড্রতে Telegram অ্যালার্ট (ডিফল্ট ২০০০০)। |
+| `ARGON2_WRITE` | ঐচ্ছিক; `true` দিলে নতুন পাসওয়ার্ড ও PIN Argon2id-তে জমা হয়, পুরনোগুলো সফল লগইনে বদলায় (`services/passwordHash.js`)। **দ্বিতীয় ধাপ:** আগে এই কোড ডিপ্লয় করে লগইন ও উইথড্র ঠিক দেখে তারপর বসান। তখন আগের ডিপ্লয়ে ফিরতে হলেও শুধু যে সংস্করণ দুটোই পড়তে পারে সেখানে ফিরবেন। |
 | `ORIGIN_VERIFY_SECRET` | ঐচ্ছিক; শুধু CDN বসানোর পর (`docs/CLOUDFLARE.md`)। |
 | `KYC_ENCRYPTION_KEY` | আবশ্যক; KYC নম্বর ও জন্মতারিখের আলাদা কী (৩২+ অক্ষর)। |
 | `BACKUP_ENCRYPTION_KEY` | আবশ্যক; ব্যাকআপ ফাইলের আলাদা কী (৩২+ অক্ষর)। |
 | `MIGRATION_DATABASE_URL` | ঐচ্ছিক; মালিক ডাটাবেস ইউজার, শুধু migration-এর জন্য (নিচে)। |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile (রেজিস্ট্রেশন ও সন্দেহজনক লগইন)। `TURNSTILE_HOSTNAMES` ঐচ্ছিক। |
+| `RLS_TABLES` | ঐচ্ছিক; সারি-ভিত্তিক সুরক্ষার টেবিলের তালিকা। ধাপ ও ফেরানো: `docs/ROW_SECURITY.md`। |
 | `PUBLIC_APP_URL` | সাইটের পাবলিক URL, production-এ অবশ্যই `https://…` (ইমেইল লিংক/টিকেট verify URL)। |
 | `CANONICAL_HOST` | মূল হোস্টনেম (রিডাইরেক্ট/হোস্ট যাচাই)। |
 | `CASINO_PROVIDERS` | সক্রিয় ক্যাসিনো প্রোভাইডারের তালিকা (worker-এর casinoBootSync)। |

@@ -37,7 +37,7 @@ describe('DB কোয়েরি পারফরম্যান্স — ব�
     seedUserId = u.rows[0].id;
 
     // users: ~SEED_ROWS সারি, created_at বিগত ২ বছরে ছড়ানো (আজকের তারিখে কোনোটাই নয়,
-    // যাতে created_at::date = CURRENT_DATE কোয়েরিটা তুলনামূলকভাবে সিলেক্টিভ থাকে)।
+    // যাতে এক দিনের রিপোর্টের কোয়েরি তুলনামূলকভাবে সিলেক্টিভ থাকে)।
     // ফোন ১২ অক্ষরের ('0170' + ৮ অঙ্ক): tests/helpers/app.js-এর uniquePhone() সবসময় ১১ অক্ষর
     // ('01' + epoch%10000 + seq) দেয়, আর আগের '017'+৮ অঙ্ক সেটার সাথে মিলে যেত — যে সেকেন্ডে
     // epoch%10000 = 7000, সেই সময়ে বানানো যেকোনো টেস্ট-ইউজার এই সিডকে users_phone_key-এ ভাঙত।
@@ -103,49 +103,51 @@ describe('DB কোয়েরি পারফরম্যান্স — ব�
     await pool.query(`DELETE FROM users WHERE username LIKE 'perfu_%' OR username LIKE 'perfseed_%'`);
   }, 120000);
 
-  describe('users.created_at::date — অ্যাডমিন ড্যাশবোর্ডের "আজকের নতুন ইউজার" কাউন্ট', () => {
-    const QUERY = `SELECT COUNT(*) FROM users WHERE created_at::date = CURRENT_DATE`;
+  // অ্যাডমিন রিপোর্টের আসল কোয়েরি: /admin/reports চালিয়ে যা সত্যিই ডাটাবেসে যায় সেটাই ধরা হয়, হাতে লেখা কপি নয়
+  describe('অ্যাডমিন রিপোর্ট — তারিখ ধরে নতুন ইউজার ও মোট স্টেক', () => {
+    const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
+    const sent = {};
 
-    test('idx_users_created_date থাকা অবস্থায় Seq Scan হয় না', async () => {
-      const plan = await planFor(QUERY);
-      expect(plan).toMatch(/idx_users_created_date/);
-      expect(plan).not.toMatch(/Seq Scan on users/);
-    });
-
-    test('ইনডেক্স সরালে Seq Scan-এ ফিরে যায় (প্রমাণ করে ইনডেক্সটাই কারণ) — পুনরায় তৈরি করলে ঠিক হয়', async () => {
-      await pool.query('DROP INDEX IF EXISTS idx_users_created_date');
+    beforeAll(async () => {
+      const { agent, token } = await getCsrfAgent('/register');
+      const username = uniqueUsername();
+      await agent.post('/register').set('User-Agent', REALISTIC_UA).type('form')
+        .send({ username, phone: uniquePhone(), password: 'SecurePass123', confirmPassword: 'SecurePass123', _csrf: token });
+      await pool.query("UPDATE users SET role = 'admin', role_key = 'super_admin' WHERE username = $1", [username]);
+      const day = require('../../utils/businessTime').today();
+      const real = pool.query;
+      const spy = jest.spyOn(pool, 'query').mockImplementation(function query(sql, params, ...rest) {
+        const text = typeof sql === 'string' ? sql : '';
+        if (/COUNT\(\*\) AS cnt FROM users WHERE created_at >=/.test(text)) sent.users = [text, params];
+        if (/AS total_stake[\s\S]*FROM bets/.test(text)) sent.bets = [text, params];
+        return real.call(this, sql, params, ...rest);
+      });
+      try {
+        const res = await agent.get(`/admin/reports?from=${day}&to=${day}`).set('User-Agent', REALISTIC_UA);
+        expect(res.status).toBe(200);
+      } finally { spy.mockRestore(); }
       await pool.query('ANALYZE users');
-      const withoutIndex = await planFor(QUERY);
-      expect(withoutIndex).toMatch(/Seq Scan on users/);
-
-      await pool.query('CREATE INDEX IF NOT EXISTS idx_users_created_date ON users((created_at::date))');
-      await pool.query('ANALYZE users');
-      const withIndex = await planFor(QUERY);
-      expect(withIndex).toMatch(/idx_users_created_date/);
-      expect(withIndex).not.toMatch(/Seq Scan on users/);
-    });
-  });
-
-  describe('bets.created_at::date — অ্যাডমিন ড্যাশবোর্ডের "আজকের স্টেক" যোগফল', () => {
-    const QUERY = `SELECT COALESCE(SUM(stake),0) FROM bets WHERE created_at::date = CURRENT_DATE`;
-
-    test('idx_bets_created_date থাকা অবস্থায় Seq Scan হয় না', async () => {
-      const plan = await planFor(QUERY);
-      expect(plan).toMatch(/idx_bets_created_date/);
-      expect(plan).not.toMatch(/Seq Scan on bets/);
-    });
-
-    test('ইনডেক্স সরালে Seq Scan-এ ফিরে যায় — পুনরায় তৈরি করলে ঠিক হয়', async () => {
-      await pool.query('DROP INDEX IF EXISTS idx_bets_created_date');
       await pool.query('ANALYZE bets');
-      const withoutIndex = await planFor(QUERY);
-      expect(withoutIndex).toMatch(/Seq Scan on bets/);
+    }, 60000);
 
-      await pool.query('CREATE INDEX IF NOT EXISTS idx_bets_created_date ON bets((created_at::date))');
-      await pool.query('ANALYZE bets');
-      const withIndex = await planFor(QUERY);
-      expect(withIndex).toMatch(/idx_bets_created_date/);
-      expect(withIndex).not.toMatch(/Seq Scan on bets/);
+    test.each([
+      ['users', 'idx_users_created_at', { idx_users_created_at: 'users(created_at)' }],
+      // দ্বিতীয়টাতেও created_at আছে, তাই একা প্রথমটা সরালে planner সেটা পুরো পড়ে; প্রমাণের জন্য দুটোই সরাতে হয়
+      ['bets', 'idx_bets_created_at', { idx_bets_created_at: 'bets(created_at DESC)', idx_bets_user_created: 'bets(user_id, created_at DESC)' }]
+    ])('%s: %s থাকলে Seq Scan হয় না; সরালে Seq Scan-এ ফেরে; আবার বানালে ঠিক হয়', async (table, index, defs) => {
+      expect(sent[table]).toBeDefined();
+      const seq = new RegExp(`Seq Scan on ${table}`);
+      const before = await planFor(...sent[table]);
+      expect(before).toContain(index);
+      expect(before).not.toMatch(seq);
+
+      for (const name of Object.keys(defs)) await pool.query(`DROP INDEX IF EXISTS ${name}`);
+      expect(await planFor(...sent[table])).toMatch(seq);
+
+      for (const [name, def] of Object.entries(defs)) await pool.query(`CREATE INDEX IF NOT EXISTS ${name} ON ${def}`);
+      const after = await planFor(...sent[table]);
+      expect(after).toContain(index);
+      expect(after).not.toMatch(seq);
     });
   });
 
@@ -245,7 +247,7 @@ describe('DB কোয়েরি পারফরম্যান্স — ব�
       await runMigrations();
 
       const names = [
-        'idx_users_created_date', 'idx_bets_created_date', 'idx_pr_account_number',
+        'idx_users_created_date', 'idx_bets_created_date', 'idx_users_created_at', 'idx_bets_created_at', 'idx_pr_account_number',
         'idx_pr_created_at', 'idx_device_sessions_signature', 'idx_device_sessions_browser_os'
       ];
       const r = await pool.query(

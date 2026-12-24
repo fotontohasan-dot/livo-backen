@@ -4,8 +4,8 @@
 //   ২. অ্যাডমিন revealCode() দিয়ে কোড দেখেন
 //   ৩. /reset-password/code → কোড যাচাই করে পাসওয়ার্ড বদল, কোড single-use, ভুল চেষ্টায় লক
 
-const bcrypt = require('bcryptjs');
 const { pool } = require('../../db');
+const passwordHash = require('../../services/passwordHash');
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA } = require('../helpers/app');
 const { confirmAdmin2FA } = require('../helpers/admin2fa');
 const resetCodes = require('../../services/passwordResetCodes');
@@ -48,7 +48,7 @@ async function submitCode(identifier, code, password = NEW_PASSWORD) {
 
 async function passwordIs(userId, plain) {
   const r = await pool.query('SELECT password FROM users WHERE id = $1', [userId]);
-  return bcrypt.compare(plain, r.rows[0].password);
+  return passwordHash.verify(plain, r.rows[0].password);
 }
 
 describe('অ্যাডমিন-মাধ্যমে পাসওয়ার্ড রিসেট কোড', () => {

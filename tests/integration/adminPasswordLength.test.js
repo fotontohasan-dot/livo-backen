@@ -1,8 +1,8 @@
 // tests/integration/adminPasswordLength.test.js
 // অ্যাডমিন/স্টাফ/এজেন্ট অ্যাকাউন্টের পাসওয়ার্ড প্রতিটা পথে কমপক্ষে ১৪ অক্ষর; সাধারণ ইউজার ৮।
-const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { pool } = require('../../db');
+const passwordHash = require('../../services/passwordHash');
 const { getCsrfAgent, uniqueUsername, uniquePhone, extractCsrfToken } = require('../helpers/app');
 const { enableAdmin2FA, admin2faCode } = require('../helpers/admin2fa');
 const resetCodes = require('../../services/passwordResetCodes');
@@ -19,7 +19,7 @@ async function registerUser(fields = {}) {
   await pool.query('UPDATE users SET role = $2, role_key = $3 WHERE id = $1', [id, fields.role || 'user', fields.role_key || null]);
   return { agent, id, username };
 }
-const is = async (id, plain) => bcrypt.compare(plain, (await pool.query('SELECT password FROM users WHERE id = $1', [id])).rows[0].password);
+const is = async (id, plain) => passwordHash.verify(plain, (await pool.query('SELECT password FROM users WHERE id = $1', [id])).rows[0].password);
 const csrf = async (agent, path) => extractCsrfToken((await agent.get(path)).text);
 const post = async (agent, url, body, page) => agent.post(url).type('form').send({ ...body, _csrf: await csrf(agent, page) });
 const KINDS = [['admin', { role: 'admin' }], ['role_key', { role: 'user', role_key: 'support' }]];

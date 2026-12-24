@@ -1,4 +1,5 @@
 const { pool } = require('../db');
+const { runAs } = require('../services/dbContext');
 const cache = require('../services/cache');
 const cacheKeys = require('../services/cacheKeys');
 const { tr } = require('../utils/i18n');
@@ -182,7 +183,7 @@ const makeIsAdmin = (denyResponseFor) => async (req, res, next) => {
 
     // সেশনে role স্টেল হয়ে থাকলে সিঙ্ক করে রাখা (অন্য জায়গায় ইউজ হলে যেন সঠিক থাকে)
     req.session.user.role = currentRole;
-    return next();
+    return runAs('staff', () => next());
   } catch (err) {
     // DB সাময়িক অস্থির হওয়া = অজানা অবস্থা, ডিমোশন নয়। এখানে সেশন ধ্বংস করলে
     // প্রতিটা DB hiccup-এ অ্যাডমিন লগআউট হয়ে যেত। fail-closed থাকা হয় (ভেতরে

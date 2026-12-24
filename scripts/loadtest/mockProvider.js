@@ -8,8 +8,7 @@
 //   ALLOW_PROVIDER_BASE_URL_OVERRIDE=true
 //   SMS_API_URL=https://<mock-host>/sms/send  SMS_API_KEY=mock
 //   PROVIDER_<NAME>_API_URL=https://<mock-host>/casino     (ক্যাসিনো অ্যাডাপ্টারের জন্য)
-// মক হোস্টটা staging-এর নিজের একটা ছোট Render Web Service হিসেবে চালানো যায় (docs/STAGING_SETUP.md), অথবা
-// লোড-জেনারেটর মেশিনে — যেখানে staging থেকে পৌঁছানো যায়।
+// এমন মেশিনে চালান যেখানে staging থেকে https-এ পৌঁছানো যায় (scripts/loadtest/README.md)।
 //
 // নিয়ন্ত্রণ (ব্যর্থতা-ড্রিল, Scenario 3):
 //   POST /__control  {"mode":"ok"|"slow"|"fail"|"flaky", "delayMs":8000, "failRate":0.5, "status":503}

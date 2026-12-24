@@ -63,7 +63,7 @@ let userTables;
 async function seedEverywhere(userId) {
   const cols = (await pool.query(`SELECT c.table_name t, c.column_name n, c.data_type d, c.is_nullable = 'NO' req, c.column_default def, c.character_maximum_length len
     FROM information_schema.columns c JOIN information_schema.tables x USING (table_schema, table_name)
-    WHERE c.table_schema = 'public' AND x.table_type = 'BASE TABLE' ORDER BY c.ordinal_position`)).rows;
+    WHERE c.table_schema = 'public' AND x.table_type = 'BASE TABLE' AND c.is_generated = 'NEVER' ORDER BY c.ordinal_position`)).rows;
   const checked = new Set((await pool.query(`SELECT r.relname || '.' || a.attname k FROM pg_constraint c JOIN pg_class r ON r.oid = c.conrelid
     JOIN pg_attribute a ON a.attrelid = r.oid AND a.attnum = ANY(c.conkey) WHERE c.contype = 'c'`)).rows.map((r) => r.k));
   const tables = {};

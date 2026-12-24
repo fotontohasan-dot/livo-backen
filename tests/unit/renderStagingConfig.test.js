@@ -14,17 +14,25 @@ describe('render.staging.yaml', () => {
     }
     expect(prod).not.toMatch(/staging/);
   });
-  test('সব সার্ভিস staging ব্র্যাঞ্চ থেকে', () => {
-    const svc = (code.match(/^\s+- type:\s*(web|worker)/gm) || []).length;
-    expect((code.match(/^\s+branch:\s*staging\s*$/gm) || []).length).toBe(svc);
+  test('কোড আসে #547-এর ব্রাঞ্চ থেকে, নিজে নিজে ডিপ্লয় হয় না', () => {
+    expect(code.match(/^\s+branch:.*$/gm).map((l) => l.trim())).toEqual(['branch: critical-journey-tests']);
+    expect(code.match(/autoDeploy:.*?(?=\s*(#|$))/gm)).toEqual(['autoDeploy: false']);
   });
-  test('দুটো Redis: সেশন/কিউ noeviction, ক্যাশ allkeys-lru', () => {
-    expect(code).toMatch(/name:\s*livo-redis-staging\n[\s\S]*?maxmemoryPolicy:\s*noeviction/);
-    expect(code).toMatch(/name:\s*livo-redis-cache-staging\n[\s\S]*?maxmemoryPolicy:\s*allkeys-lru/);
+  test('একটাই সার্ভিস, এক ইনস্ট্যান্স; Redis, worker বা অন্য সার্ভিস নেই', () => {
+    expect(code.match(/^\s+- type:.*$/gm).map((l) => l.trim())).toEqual(['- type: web']);
+    expect(code).toMatch(/numInstances:\s*1\b/);
+    expect(code).not.toMatch(/keyvalue|worker\.js|REDIS_URL|maxmemoryPolicy/);
+    expect((code.match(/fromGroup:\s*livo-shared-staging/g) || []).length).toBe(1);
   });
-  test('web ×২, worker ও env গ্রুপ livo-shared-staging', () => {
-    expect(code).toMatch(/name:\s*livo-web-staging[\s\S]*?numInstances:\s*2/);
-    expect((code.match(/fromGroup:\s*livo-shared-staging/g) || []).length).toBe(2);
+  test('আলাদা ডাটাবেস, বাইরে থেকে বন্ধ', () => {
+    expect(code).toMatch(/fromDatabase:\n\s+name:\s*livo-postgres-staging/);
+    expect(code.slice(code.indexOf('\ndatabases:'))).toMatch(/name:\s*livo-postgres-staging\n\s+ipAllowList:\s*\[\]/);
+  });
+  test('production-এর সাথে মেলে: পার্থক্য শুধু নাম, ব্রাঞ্চ, APP_ENV, SSLCZ_IS_LIVE ও TRUST_PROXY_HOPS', () => {
+    const flat = (src) => src.split('\n').map((l) => l.replace(/\s+#.*$/, '').trimEnd()).filter((l) => l.trim() && !/^\s*#/.test(l)).join('\n').replace(/-staging\b/g, '');
+    const rest = flat(yml).replace(/\n\s+branch:.*/, '').replace(/\n\s+- key: (APP_ENV|SSLCZ_IS_LIVE)\n\s+value:.*/g, '')
+      .replace(/(TRUST_PROXY_HOPS\n\s+)value: "1"/, '$1sync: false');
+    expect(rest.split('\n')).toEqual(flat(prod).split('\n'));
   });
   test('secret নেই: SESSION_SECRET/generateValue/আসল key কমিট করা নেই, SSLCommerz স্যান্ডবক্স', () => {
     expect(code).not.toMatch(/SESSION_SECRET/);

@@ -82,8 +82,7 @@ describe('Admin Panel', () => {
   });
 
   test('অস্তিত্বহীন admin username দিয়ে লগইনেও bcrypt.compare() চালানো হয় (টাইমিং এনিউমারেশন গার্ড)', async () => {
-    const bcrypt = require('bcryptjs');
-    const spy = jest.spyOn(bcrypt, 'compare');
+    const spy = require('./helpers/hashFormat').spyOnCompare();
     try {
       const { agent, token } = await getCsrfAgent('/admin/login');
       await agent.post('/admin/login').type('form')

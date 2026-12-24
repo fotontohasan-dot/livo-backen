@@ -18,6 +18,9 @@ function envRows() {
     { name: 'PUBLIC_APP_URL', required: true, ok: isSet('PUBLIC_APP_URL') || isSet('BASE_URL') },
     { name: 'TRUST_PROXY_HOPS', required: true, ok: isSet('TRUST_PROXY_HOPS') },
     { name: 'BACKUP_ENCRYPTION_KEY', required: true, ok: isSet('BACKUP_ENCRYPTION_KEY', 32) },
+    { name: 'ORIGIN_VERIFY_SECRET', required: true, ok: isSet('ORIGIN_VERIFY_SECRET', 32) },
+    { name: 'TURNSTILE_SITE_KEY', required: true, ok: isSet('TURNSTILE_SITE_KEY') },
+    { name: 'TURNSTILE_SECRET_KEY', required: true, ok: isSet('TURNSTILE_SECRET_KEY') },
     { name: 'REDIS_URL', required: false, ok: isSet('REDIS_URL') || isSet('REDIS_HOST') },
     { name: 'TELEGRAM_WEBHOOK_SECRET', required: false, ok: isSet('TELEGRAM_WEBHOOK_SECRET') }
   ];
@@ -25,6 +28,14 @@ function envRows() {
 
 const keyRows = () => ['SETTINGS_ENCRYPTION_KEY', 'KYC_ENCRYPTION_KEY', 'BACKUP_ENCRYPTION_KEY', 'TELEGRAM_SETTINGS_KEY']
   .map((name) => ({ name, set: isSet(name, 32) }));
+
+/** লঞ্চের আগে যা বাকি তার নাম (scripts/launchCheck.js ও সিকিউরিটি পাতা)। খালি হলে তবেই "সম্পূর্ণ"। */
+function missingForLaunch() {
+  const out = [...envRows().filter((e) => e.required && !e.ok), ...keyRows().filter((k) => !k.set && k.name !== 'TELEGRAM_SETTINGS_KEY')].map((x) => x.name);
+  if (!isProductionEnv()) out.push('NODE_ENV');
+  if (!require('./logPrivileges').limitedUser()) out.push('MIGRATION_DATABASE_URL');
+  return [...new Set(out)];
+}
 
 /** রুটগুলোর নিজের দরজা যে ফাংশন দেখে, এখানেও সেগুলোই; তাই পেজ আর রুট আলাদা কথা বলে না। reason: null = চালু */
 function callbackRows() {
@@ -64,7 +75,11 @@ async function build(req) {
   ]);
   const chain = String(req.headers['x-forwarded-for'] || '').split(',').filter((s) => s.trim()).length;
   const last = backup.rows[0];
+  const missing = missingForLaunch();
+  if (admins.rows[0].without_2fa > 0) missing.push('admin 2FA');
+  if (!last || last.encrypted !== true) missing.push('backup');
   return {
+    missing,
     production: isProductionEnv(),
     proxy: { ip: req.ip, hops: resolveTrustProxyHops(process.env.TRUST_PROXY_HOPS, () => {}), chain },
     sessionSecretOk: validateSessionSecret(process.env.SESSION_SECRET).valid,
@@ -81,4 +96,4 @@ async function build(req) {
   };
 }
 
-module.exports = { build, envRows, keyRows, callbackRows };
+module.exports = { build, envRows, keyRows, callbackRows, missingForLaunch };

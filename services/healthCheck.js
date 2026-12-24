@@ -3,7 +3,7 @@
 // প্রতিটি চেক স্বাধীনভাবে timeout-safe — একটা ব্যর্থ হলেও বাকিগুলো চলে।
 
 const os = require('os');
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 
 const APP_START_TIME = Date.now();
 
@@ -119,7 +119,7 @@ function checkMemory() {
 // ==================== Disk ====================
 function checkDisk() {
   try {
-    const out = execSync('df -k / 2>/dev/null', { timeout: 2000 }).toString().trim().split('\n');
+    const out = execFileSync('df', ['-k', '/'], { timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim().split('\n');
     const parts = out[1].trim().split(/\s+/);
     const total   = Math.round(parseInt(parts[1]) / 1024);
     const used    = Math.round(parseInt(parts[2]) / 1024);

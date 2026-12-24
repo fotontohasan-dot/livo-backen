@@ -17,7 +17,7 @@ const { createLimiter } = require('../middleware/rateLimitFactory');
 const { isAuth } = require('../middleware/auth');
 const { walletKindMatchesName } = require('../utils/walletKind');
 const { notifySecurity } = require('../services/notify');
-const bcrypt = require('bcryptjs');
+const passwordHash = require('../services/passwordHash');
 const { getTodayReward, claimDailyReward } = require('../services/dailyReward');
 const { hasApprovedDeposit } = require('../services/depositGate');
 const { getReferralStats, buildShareLinks } = require('../services/referral');
@@ -114,7 +114,7 @@ router.post('/update-personal', isAuth, async (req, res) => {
       }
       // Phone is a login/reset identifier: changing it needs the account password.
       const cp = req.body.current_password || req.body.currentPassword;
-      if (!cp || !(await bcrypt.compare(cp, cur.password))) throw new Error('password required');
+      if (!cp || !(await passwordHash.verify(cp, cur.password))) throw new Error('password required');
       if (phone) {
         const dup = await pool.query('SELECT id FROM users WHERE phone = $1 AND id <> $2', [phone, req.session.user.id]);
         if (dup.rows.length) throw new Error('phone taken');
@@ -230,11 +230,11 @@ router.post('/change-password', isAuth, async (req, res) => {
     }
 
     const user = await pool.query('SELECT password FROM users WHERE id=$1', [req.session.user.id]);
-    if (!cp || !(await bcrypt.compare(cp, user.rows[0].password))) {
+    if (!cp || !(await passwordHash.verify(cp, user.rows[0].password))) {
       req.flash('error', req.t('profile_msg_13'));
       return res.redirect('/profile/security/login-password');
     }
-    const hashed = await bcrypt.hash(np, 12);
+    const hashed = await passwordHash.hash(np);
     await pool.query(`UPDATE users SET password=$1, password_changed_at=NOW(), must_reset_password=false, password_unusable=false WHERE id=$2`, [hashed, req.session.user.id]);
     cache.del(`auth:active:${req.session.user.id}`).catch(() => {});
     // পাসওয়ার্ড বদলের পর অন্য সব ডিভাইসের পুরনো সেশন বাতিল (সেশন হাইজ্যাক ঝুঁকি কমায়);
@@ -274,7 +274,7 @@ router.post('/set-transaction-password', isAuth, withdrawPolicy.blockDuringHold(
       return res.redirect('/profile/security/transaction-password');
     }
     if (existing.transaction_password) {
-      if (!currentPassword || !(await bcrypt.compare(currentPassword, existing.transaction_password))) {
+      if (!currentPassword || !(await passwordHash.verify(currentPassword, existing.transaction_password))) {
         req.flash('error', req.t('profile_msg_17'));
         return res.redirect('/profile/security/transaction-password');
       }
@@ -286,13 +286,13 @@ router.post('/set-transaction-password', isAuth, withdrawPolicy.blockDuringHold(
       }
       // First set: prove ownership with the login password.
       const loginPassword = req.body.loginPassword || req.body.current_password;
-      if (!loginPassword || !(await bcrypt.compare(loginPassword, existing.password))) {
+      if (!loginPassword || !(await passwordHash.verify(loginPassword, existing.password))) {
         req.flash('error', req.t('profile_msg_17'));
         return res.redirect('/profile/security/transaction-password');
       }
     }
 
-    const hashed = await bcrypt.hash(newPassword, 10);
+    const hashed = await passwordHash.hash(newPassword, 10);
     await pool.query(`UPDATE users SET transaction_password=$1 WHERE id=$2`, [hashed, req.session.user.id]);
     req.flash('success', existing.transaction_password ? req.t('profile_msg_18') : req.t('profile_msg_19'));
     res.redirect('/profile/security/transaction-password');
@@ -876,7 +876,7 @@ router.get('/referral', isAuth, requireFeature('referral'), async (req, res) => 
 router.get('/transactions', isAuth, async (req, res) => {
   try {
     const result = await pool.query(
-      'SELECT * FROM coin_transactions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50',
+      'SELECT id, amount, type, description, created_at FROM coin_transactions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50',
       [req.session.user.id]
     );
     res.render('profile/transactions', { user: req.session.user, transactions: result.rows });
@@ -889,7 +889,7 @@ router.get('/transactions', isAuth, async (req, res) => {
 router.get('/account-record', isAuth, async (req, res) => {
   try {
     const result = await pool.query(
-      'SELECT * FROM coin_transactions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100',
+      'SELECT id, amount, type, description, created_at FROM coin_transactions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100',
       [req.session.user.id]
     );
     res.render('profile/transactions', { user: req.session.user, transactions: result.rows });
@@ -913,7 +913,7 @@ router.get('/cards', isAuth, async (req, res) => {
   // crash না করতে ক্যাচ করা হয়েছে, payment.js-এর /withdraw-এর মতো।
   try {
     const result = await pool.query(
-      'SELECT * FROM bank_cards WHERE user_id = $1 ORDER BY created_at DESC',
+      'SELECT id, bank_name, account_number, wallet_kind FROM bank_cards WHERE user_id = $1 ORDER BY created_at DESC',
       [req.session.user.id]
     );
     let ewalletCards = result.rows;
@@ -1350,7 +1350,7 @@ router.post('/withdraw-pin/reset', isAuth, accountSecurityLimiter, withdrawPolic
     }
 
     const u = await pool.query('SELECT password FROM users WHERE id=$1', [userId]);
-    if (!u.rows[0] || !(await bcrypt.compare(accountPassword || '', u.rows[0].password))) {
+    if (!u.rows[0] || !(await passwordHash.verify(accountPassword || '', u.rows[0].password))) {
       req.flash('error', req.t('profile_account_password_wrong'));
       return res.redirect('/profile/security/security');
     }
@@ -1433,7 +1433,7 @@ const PM_FRAGMENTS = {
     load: async (req) => {
       // /profile/cards পেজের হুবহু একই কোয়েরি; wallet_kind কলাম না থাকলেও crash নয়
       try {
-        const result = await pool.query('SELECT * FROM bank_cards WHERE user_id = $1 ORDER BY created_at DESC', [req.session.user.id]);
+        const result = await pool.query('SELECT id, bank_name, account_number, wallet_kind FROM bank_cards WHERE user_id = $1 ORDER BY created_at DESC', [req.session.user.id]);
         return { cards: result.rows.filter((c) => c.wallet_kind !== 'crypto'), cryptoCards: result.rows.filter((c) => c.wallet_kind === 'crypto') };
       } catch (err) { console.error('cards modal error:', err.message); return { cards: [], cryptoCards: [], loadError: true }; }
     }
@@ -1455,7 +1455,7 @@ const PM_FRAGMENTS = {
     load: async (req) => {
       try {
         const r = await pool.query(
-          'SELECT * FROM coin_transactions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 15',
+          'SELECT id, amount, type, description, created_at FROM coin_transactions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 15',
           [req.session.user.id]
         );
         return { transactions: r.rows };
@@ -1466,7 +1466,7 @@ const PM_FRAGMENTS = {
     load: async (req) => {
       try {
         const r = await pool.query(
-          `SELECT b.*, m.title, m.team_a, m.team_b
+          `SELECT b.id, b.match_id, b.market_type, b.runner, b.odd, b.stake, b.status, b.created_at, b.side, b.liability, b.bet_type, b.potential_payout, m.title, m.team_a, m.team_b
              FROM bets b LEFT JOIN matches m ON b.match_id = m.id
             WHERE b.user_id = $1
             ORDER BY b.created_at DESC LIMIT 15`,

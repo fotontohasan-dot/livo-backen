@@ -144,7 +144,15 @@ function validateEnv() {
 
   // ---- প্রোডাকশনে Turnstile না থাকলে warning: রেজিস্ট্রেশন ও লগইনে আগের দুর্বল যাচাই চলে ----
   if (isProd && !require('./turnstile').configured()) {
-    warnings.push('Turnstile: TURNSTILE_SITE_KEY ও TURNSTILE_SECRET_KEY দুটোই দিন। না থাকলে লগইন ও রেজিস্ট্রেশনে শুধু অঙ্কের প্রশ্ন থাকে');
+    warnings.push('🔴 Turnstile: TURNSTILE_SITE_KEY ও TURNSTILE_SECRET_KEY দুটোই দিন। না থাকলে লগইন ও রেজিস্ট্রেশনে শুধু অঙ্কের প্রশ্ন থাকে');
+  }
+
+  // ---- CDN-এর গোপন চিহ্ন: ছোট হলে যাচাই চুপচাপ বন্ধ থাকত, তাই production ওঠে না; না থাকলে লাল সতর্কতা ----
+  const originSecret = keyOf('ORIGIN_VERIFY_SECRET');
+  if (originSecret && originSecret.length < 32) {
+    (isProd ? errors : warnings).push('ORIGIN_VERIFY_SECRET ছোট — অন্তত ৩২ ক্যারেক্টার লাগবে, নইলে এটা কাজ করে না (docs/CLOUDFLARE.md)');
+  } else if (isProd && !originSecret) {
+    warnings.push('🔴 ORIGIN_VERIFY_SECRET সেট নেই — Cloudflare এড়িয়ে সরাসরি সার্ভারে ঢোকা যায়। আগে Cloudflare-এর হেডার বসিয়ে তারপর এটা দিন (docs/CLOUDFLARE.md)');
   }
 
   // ---- প্রোডাকশনে METRICS_TOKEN না থাকলে warning ----
