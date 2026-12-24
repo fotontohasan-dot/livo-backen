@@ -25,7 +25,6 @@ jest.setTimeout(240000);
 jest.spyOn(liveCasino, 'isConfigured').mockReturnValue(true);
 jest.spyOn(liveWallet, 'getMaintenanceStatus').mockResolvedValue({ maintenance: false });
 jest.spyOn(featureFlags, 'isEnabled').mockResolvedValue(true);
-jest.spyOn(require('../../services/withdrawPolicy'), 'isKycRequired').mockResolvedValue(false);
 jest.spyOn(console, 'warn').mockImplementation(() => {});
 
 const ruleOf = (key) => {
@@ -66,12 +65,16 @@ const mismatch = (who, expected) => async (r) => {
 
 const CUSTOM = 'route_matrix_test';
 let guest, user, agentX, agentY;
+require('../helpers/kycSetting').useKycRequired();
+
 beforeAll(async () => {
   await openWithdrawWindow(); // উইথড্রর সময়সূচি নয়, অনুমতি যাচাই হয়; নইলে ফল দিনের সময়ে নির্ভর করে
   await pool.query("INSERT INTO roles (key, name, permissions) VALUES ($1, $1, '{}') ON CONFLICT (key) DO UPDATE SET permissions = '{}'", [CUSTOM]);
   guest = await capture((await getCsrfAgent('/login')).agent);
   const u = await register('rmu');
   user = await capture(u.agent, { id: u.id });
+  // KYC সেটিং চালু, তাই উইথড্র রুটে পৌঁছাতে অনুমোদিত KYC লাগে
+  await pool.query("INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, status) VALUES ($1, 'T', 'nid', '1', 'approved')", [u.id]);
   [agentX, agentY] = [await makeAgent(), await makeAgent()];
 });
 afterAll(async () => {

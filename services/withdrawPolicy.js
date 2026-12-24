@@ -84,10 +84,10 @@ async function clearHold(userId, adminId) {
   });
 }
 
-/** উইথড্রর আগে অনুমোদিত KYC লাগবে কি না। ডিফল্ট হ্যাঁ; শুধু হুবহু '0' বসানো থাকলে না। */
+/** উইথড্রর আগে অনুমোদিত KYC লাগবে কি না। ডিফল্ট না (মালিকের সিদ্ধান্ত); অ্যাডমিন সেটিংয়ে '1' থাকলে তবেই। */
 async function isKycRequired(db = pool) {
   const r = await db.query('SELECT value FROM site_settings WHERE key = $1', [KYC_KEY]);
-  return !(r.rows[0] && r.rows[0].value === '0');
+  return !!(r.rows[0] && r.rows[0].value === '1');
 }
 
 module.exports = {

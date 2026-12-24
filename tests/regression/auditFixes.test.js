@@ -45,6 +45,8 @@ const countRequests = async (id) =>
 const WINDOW_KEY = 'withdrawal_window_mode';
 let previousWindowMode;
 
+require('../helpers/kycSetting').useKycRequired();
+
 beforeAll(async () => {
   const r = await pool.query('SELECT value FROM site_settings WHERE key = $1', [WINDOW_KEY]);
   previousWindowMode = r.rows.length ? r.rows[0].value : null;

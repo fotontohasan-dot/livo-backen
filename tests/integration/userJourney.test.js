@@ -3,6 +3,7 @@ const { confirmAdmin2FA } = require('../helpers/admin2fa');
 const { pool } = require('../../db');
 const { walletIdOf } = require('../helpers/withdrawUser');
 const { getCsrfAgent, uniqueUsername, uniquePhone, extractCsrfToken, REALISTIC_UA } = require('../helpers/app');
+const { setKycRequired } = require('../helpers/kycSetting');
 
 async function csrfFor(agent, getPath) {
   const res = await agent.get(getPath);
@@ -149,7 +150,8 @@ describe('A-Z User Journey', () => {
     expect(ru.rows[0].referred_by_id).toBe(userId);
   });
 
-  test('10. KYC', async () => {
+  test('10. KYC (সেটিং চালু থাকলে)', async () => {
+    await setKycRequired(true);
     const csrf = await csrfFor(agent, '/extra/kyc');
     const res = await agent.post('/extra/kyc').type('form').send({
       full_name: 'Journey Test User', document_type: 'nid', document_number: `NID-${Date.now()}`,
@@ -159,6 +161,7 @@ describe('A-Z User Journey', () => {
     const k = await pool.query('SELECT status FROM kyc_requests WHERE user_id=$1', [userId]);
     expect(k.rows.length).toBe(1);
     expect(k.rows[0].status).toBe('pending');
+    await setKycRequired(false);
   });
 
   test('11. Security (password change + withdraw PIN)', async () => {

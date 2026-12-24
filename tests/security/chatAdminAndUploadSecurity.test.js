@@ -19,6 +19,8 @@ async function makeUser(role = 'user', roleKey = null) {
   return { agent, token, username, userId: r.rows[0].id };
 }
 
+require('../helpers/kycSetting').useKycRequired();
+
 describe('Chat admin authorization & upload security (PHASE 6/7)', () => {
   describe('banned admin chat access', () => {
     test('ban করা admin অন্য user-এর chat history পড়তে পারে না', async () => {

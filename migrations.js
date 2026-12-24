@@ -3291,6 +3291,12 @@ async function applyMigrations(pool) {
     const holdOff = await pool.query(
       `INSERT INTO site_settings (key, value) VALUES ('post_reset_hold_off_applied', '1') ON CONFLICT (key) DO NOTHING RETURNING key`);
     if (holdOff.rowCount) await pool.query(`UPDATE site_settings SET value = '0' WHERE key = 'post_reset_hold_hours'`);
+    // একবারই: উইথড্রর আগে KYC বন্ধ (মালিকের সিদ্ধান্ত)। পরে অ্যাডমিন চালু করলে সেটাই থাকে।
+    const kycOff = await pool.query(
+      `INSERT INTO site_settings (key, value) VALUES ('kyc_withdraw_off_applied', '1') ON CONFLICT (key) DO NOTHING RETURNING key`);
+    if (kycOff.rowCount) {
+      await pool.query(`INSERT INTO site_settings (key, value) VALUES ('kyc_required_for_withdrawal', '0') ON CONFLICT (key) DO UPDATE SET value = '0', updated_at = NOW()`);
+    }
     console.log('✅ password reset policy columns ready');
 
     // ট্রান্সফার-ওয়ালেট গেম: প্রতি ইউজারে এক লক, আর গেম থেকে টাকা ফেরানোর অবস্থা (শুধু নতুন টেবিল)

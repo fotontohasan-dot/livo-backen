@@ -20,6 +20,9 @@ const CATEGORIES = {
   other: { labelKey: 'chat_other_issue', adminLabel: 'অন্যান্য সমস্যা', icon: '🎧' }
 };
 
+// ইউজারের মেনুতে KYC নেই; ওপরে শুধু পুরনো চ্যাটের নামের জন্য রাখা
+const MENU_CATEGORIES = Object.fromEntries(Object.entries(CATEGORIES).filter(([key]) => key !== 'kyc'));
+
 const FIELD_LABEL_KEYS = {
   senderNumber: 'chat_report_sender',
   receiverNumber: 'chat_report_receiver',
@@ -204,6 +207,6 @@ async function getReportFiles(reportId) {
 }
 
 module.exports = {
-  CATEGORIES, getCategory, validateReport, parseOccurredAt,
+  MENU_CATEGORIES, CATEGORIES, getCategory, validateReport, parseOccurredAt,
   formatReportMessage, createReport, startCategoryChat, getReportFiles, clearPreviousConversation
 };
