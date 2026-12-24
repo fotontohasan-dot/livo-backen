@@ -21,13 +21,11 @@ async function pageData() {
     WHERE a.removed_at IS NULL ORDER BY a.id`);
   const methods = await q(`SELECT id, method, account_number, account_type FROM payment_methods
     WHERE deleted_at IS NULL AND method = ANY($1::text[]) ORDER BY method, id`, [PROVIDERS]);
-  const FIELDS = `r.id, r.provider, r.sender, r.format_key, r.kind, r.trx_key, r.customer_number, r.amount, r.fee, r.commission, r.balance, r.sms_time, r.phone_time,
-    r.received_at, r.source, r.status, r.balance_ok, r.matched_request_id, r.auto_approved_at, r.would_request_id`;
-  const unknown = (await q(`SELECT ${FIELDS}, r.raw_text FROM sms_records r WHERE r.status IN ('unknown','conflict') ORDER BY r.id DESC LIMIT 30`)).map(withRaw);
-  const samples = (await q(`SELECT DISTINCT ON (r.format_key) ${FIELDS}, r.raw_text FROM sms_records r
+  const unknown = (await q(`SELECT r.* FROM sms_records r WHERE r.status IN ('unknown','conflict') ORDER BY r.id DESC LIMIT 30`)).map(withRaw);
+  const samples = (await q(`SELECT DISTINCT ON (r.format_key) r.* FROM sms_records r
     WHERE r.format_key IS NOT NULL AND r.raw_text IS NOT NULL ORDER BY r.format_key, r.id DESC`)).map(withRaw);
   const confirmed = await config.confirmedFormats();
-  const recent = await q(`SELECT ${FIELDS}, a.account_number FROM sms_records r LEFT JOIN sms_accounts a ON a.id = r.account_id ORDER BY r.id DESC LIMIT 30`);
+  const recent = (await q('SELECT r.* FROM sms_records r ORDER BY r.id DESC LIMIT 30')).map((r) => ({ ...r, raw_text: undefined }));
   const cfg = await config.getConfig();
   return {
     devices, accounts, methods, unknown, recent, cfg, providers: PROVIDERS,

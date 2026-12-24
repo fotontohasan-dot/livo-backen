@@ -118,7 +118,8 @@ test('ইউজারের ফর্ম দিয়ে জমা: SMS আগ�
 test('মার্চেন্ট নাম্বার: সেবা ও ডাটাবেস নেয়, ডিপোজিট পাতায় টাইল আছে', async () => {
   const pm = require('../../services/paymentMethods');
   expect(pm.ACCOUNT_TYPES).toContain('merchant');
-  await pool.query("UPDATE payment_methods SET account_type = 'merchant' WHERE id = $1", [f.methodId]);
+  const m = (await pool.query('SELECT * FROM payment_methods WHERE id = $1', [f.methodId])).rows[0];
+  await pm.update(m.id, { method: m.method, accountNumber: m.account_number, accountType: 'merchant', status: 'active' }, a.id);
   const u = await login(false);
   const html = (await u.agent.get('/payment/deposit').set('User-Agent', REALISTIC_UA)).text;
   expect(html).toMatch(/data-method="bkash" data-type="merchant"/);
