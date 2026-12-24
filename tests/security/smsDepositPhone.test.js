@@ -84,6 +84,56 @@ describe('সই', () => {
   });
 });
 
+describe('অ্যাপের নতুন ভার্সন', () => {
+  const crypto = require('crypto');
+  const rel = require('../../services/smsDeposit/appRelease');
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const REAL = rel.PUBLIC_KEY;
+  const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+  const publish = (version, apk, { key = privateKey, sha256 = sha(apk), sign = rel.signedText(version, sha256) } = {}) => freshRequest().post('/wallet-callback/sms/app-release')
+    .set({ 'Content-Type': 'application/octet-stream', 'X-App-Version': String(version), 'X-App-Sha256': sha256, 'X-App-Signature': crypto.sign('sha256', Buffer.from(sign), key).toString('base64') }).send(apk);
+  const download = (f) => h.call(f, 'app', {}, { binary: true });
+  const saved = async () => (await pool.query('SELECT version FROM sms_app_release')).rows.map((r) => r.version);
+  const apk = crypto.randomBytes(300 * 1024); // সাধারণ ৮ KB সীমার চেয়ে বড়
+  const wipe = () => pool.query('DELETE FROM sms_app_release');
+  beforeEach(async () => { await wipe(); rel.PUBLIC_KEY = publicKey.export({ type: 'spki', format: 'pem' }); });
+  afterAll(async () => { rel.PUBLIC_KEY = REAL; await wipe(); });
+
+  test('সই ঠিক হলে জমা হয়; ফোন heartbeat-এ খবর পায় ও হুবহু একই ফাইল নামায়', async () => {
+    const f = await h.newPhone();
+    const beat = async () => (await h.call(f, 'heartbeat', { sims: [{ id: '1', slot: 0 }] })).body.app;
+    expect(await beat()).toBeNull();
+    expect((await download(f)).status).toBe(404);
+    expect((await publish(12, apk)).body.result).toBe('saved');
+    expect(await beat()).toEqual({ version: 12, sha256: sha(apk), size: apk.length });
+    const got = await download(f);
+    expect([got.status, sha(got.body)]).toEqual([200, sha(apk)]);
+  });
+  test('অন্য চাবি, অন্য ভার্সন বা ফাইলের সই, বদলানো ফাইল: কিছুই জমা হয় না', async () => {
+    const other = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey;
+    expect((await publish(12, apk, { key: other })).status).toBe(401);
+    expect((await publish(13, apk, { sign: rel.signedText(12, sha(apk)) })).status).toBe(401);
+    expect((await publish(12, apk, { sha256: sha('x') })).status).toBe(400);
+    expect((await freshRequest().post('/wallet-callback/sms/app-release').send({ a: 1 })).status).toBe(401);
+    rel.PUBLIC_KEY = REAL;
+    expect((await publish(12, apk)).status).toBe(401);
+    expect(await saved()).toEqual([]);
+  });
+  test('পুরনো বা একই ভার্সন নতুনটাকে সরাতে পারে না', async () => {
+    await publish(12, apk);
+    for (const v of [11, 12]) expect((await publish(v, Buffer.from('old'))).body.result).toBe('old');
+    expect(await saved()).toEqual([12]);
+    expect((await publish(13, Buffer.from('new'))).body.result).toBe('saved');
+    expect(await saved()).toEqual([13]);
+  });
+  test('জোড়া না লাগানো বা বাতিল ফোন ফাইল পায় না', async () => {
+    const f = await h.newPhone(); await publish(12, apk);
+    expect((await freshRequest().post('/wallet-callback/sms/app').send({})).status).toBe(401);
+    await runAs('job', () => devices.revoke(f.deviceId, null));
+    expect((await download(f)).status).toBe(401);
+  });
+});
+
 test('CSRF ছাড় শুধু তিনটা ঠিক পথে', () => {
   const src = require('fs').readFileSync(require.resolve('../../middleware/csrf'), 'utf8');
   expect([...src.matchAll(/^\s*'([^']*sms[^']*)'/gm)].map((m) => m[1]).sort()).toEqual(['/wallet-callback/sms/event', '/wallet-callback/sms/heartbeat', '/wallet-callback/sms/pair']);

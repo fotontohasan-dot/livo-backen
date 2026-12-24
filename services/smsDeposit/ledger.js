@@ -152,6 +152,10 @@ async function heartbeat(device, body) {
   await touch(device);
   await applySims(device, sims);
   await checkPhone(device, body);
+  const version = str(body.app_version, /^[\w.+-]{1,20}$/);
+  if (version && device.app_version && version !== device.app_version) {
+    await alerts.post(`updated:${device.id}:${version}`, { security: { icon: '📲', title: 'পেমেন্ট ফোনের অ্যাপ আপডেট হয়েছে', fields: [['ফোন', device.name], ['ভার্সন', version]] } });
+  }
 }
 
 const LOW_BATTERY = 15;

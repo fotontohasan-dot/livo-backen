@@ -35,6 +35,16 @@
     <string name="unused">অনেকদিন না খুললে</string>
     <string name="unused_bad">❌ Android নিজে অনুমতি তুলে নিতে পারে</string>
     <string name="unused_btn">বন্ধ করুন (Pause app activity if unused)</string>
+    <string name="update">অ্যাপ আপডেট</string>
+    <string name="update_none">✅ ভার্সন %1$s, নতুন কিছু নেই</string>
+    <string name="update_ready">🔔 নতুন ভার্সন এসেছে (%1$d)</string>
+    <string name="update_failed">❌ নতুন ভার্সন (%1$d) বসেনি, কোড %2$d। আবার চাপুন।</string>
+    <string name="update_btn">আপডেট করুন</string>
+    <string name="update_started">আপডেট বসছে… অ্যাপ নিজে বন্ধ হয়ে আবার চালু হবে। Android জিজ্ঞেস করলে Update চাপুন।</string>
+    <string name="update_bad">আপডেটের ফাইলে সমস্যা। একটু পরে আবার চাপুন।</string>
+    <string name="update_tap">নতুন ভার্সন এসেছে। আপডেট করতে চাপুন।</string>
+    <string name="update_off">❌ নিজে আপডেট হওয়ার অনুমতি বন্ধ</string>
+    <string name="update_allow">অনুমতি দিন (Allow from this source)</string>
     <string name="sims">SIM</string>
     <string name="sim_line">SIM %1$d · %2$s</string>
     <string name="sim_none">❌ SIM চেনা যাচ্ছে না</string>

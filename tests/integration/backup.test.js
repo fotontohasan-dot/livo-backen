@@ -69,7 +69,7 @@ describe('Backup & Restore System', () => {
 
     test('SMS ডিপোজিটের ৮টা টেবিল ব্যাকআপ থেকে হুবহু ফেরে', async () => {
       const h = require('../helpers/smsPhone');
-      const { ALWAYS } = require('../../services/rowSecurity');
+      const ALWAYS = require('../../services/rowSecurity').ALWAYS.filter((t) => t !== 'sms_app_release'); // APK ব্যাকআপে যায় না
       const { runAs } = require('../../services/dbContext');
       await h.cleanupSms();
       const f = await h.newPhone(); const d = await h.newDeposit();

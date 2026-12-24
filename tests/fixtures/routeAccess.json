@@ -567,6 +567,8 @@
  "POST /wallet-callback/panda-sports/status": "public",
  "POST /wallet-callback/panda-sports/transfer": "public",
  "POST /wallet-callback/plexaris": "public",
+ "POST /wallet-callback/sms/app": "public",
+ "POST /wallet-callback/sms/app-release": "public",
  "POST /wallet-callback/sms/event": "public",
  "POST /wallet-callback/sms/heartbeat": "public",
  "POST /wallet-callback/sms/pair": "public"

@@ -35,7 +35,7 @@ const TABLES = {
 };
 // SMS মিলিয়ে ডিপোজিট (services/smsDeposit): কোনো ইউজারের নিজের সারি নেই, তাই ইউজারের পথে সব বন্ধ।
 // always: সীমিত ডাটাবেস ইউজার থাকলে RLS_TABLES-এ না লিখলেও চালু
-for (const t of ['sms_devices', 'sms_pair_codes', 'sms_nonces', 'sms_accounts', 'sms_records', 'sms_formats', 'sms_settings', 'sms_alerts']) {
+for (const t of ['sms_devices', 'sms_pair_codes', 'sms_nonces', 'sms_accounts', 'sms_records', 'sms_formats', 'sms_settings', 'sms_alerts', 'sms_app_release']) {
   TABLES[t] = { always: true, all: ['staff', 'callback', 'job', 'backup'], read: [] };
 }
 const ALWAYS = Object.keys(TABLES).filter((t) => TABLES[t].always);

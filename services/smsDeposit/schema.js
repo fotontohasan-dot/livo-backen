@@ -118,6 +118,15 @@ const TABLES = [
     key TEXT PRIMARY KEY,
     active BOOLEAN NOT NULL DEFAULT true,
     at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
+  // ফোনের অ্যাপের সবশেষ ভার্সন, একটাই সারি (appRelease.js)। ব্যাকআপে যায় না: GitHub Actions আবার দিতে পারে
+  `CREATE TABLE IF NOT EXISTS sms_app_release (
+    id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    version INTEGER NOT NULL,
+    sha256 CHAR(64) NOT NULL,
+    size INTEGER NOT NULL,
+    apk BYTEA NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`
 ];
 

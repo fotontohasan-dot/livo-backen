@@ -54,6 +54,24 @@ class LinkTest {
     }
 }
 
+class UpdatesTest {
+    private val sha = "a".repeat(64)
+    @Test fun `শুধু নতুন ও ঠিক তথ্যের ভার্সন`() {
+        assertEquals(Release(13, sha, 9), Updates.newer(12, 13, sha, 9))
+        for (v in listOf(12, 11, 0, null)) assertNull(Updates.newer(12, v, sha, 9))
+        for (s in listOf(null, "", "A".repeat(64), sha + "a")) assertNull(Updates.newer(12, 13, s, 9))
+        for (n in listOf(null, 0, -1, 13 * 1024 * 1024)) assertNull(Updates.newer(12, 13, sha, n))
+    }
+    @Test fun `SMS আসার মাঝখানে বা জমা থাকলে নয়; না বসলে ৬ ঘণ্টা পরে আবার`() {
+        val minute = 60_000L; val now = 1_000 * 60 * minute
+        assertTrue(Updates.mayStart(now, 0, 0, 0))
+        assertFalse(Updates.mayStart(now, now - 9 * minute, 0, 0)); assertTrue(Updates.mayStart(now, now - 11 * minute, 0, 0))
+        assertFalse(Updates.mayStart(now, 0, 0, 1))
+        assertFalse(Updates.mayStart(now, 0, now - 359 * minute, 0)); assertTrue(Updates.mayStart(now, 0, now - 361 * minute, 0))
+        assertTrue(Updates.mayStart(now, 0, now + minute, 0)) // ফোনের ঘড়ি পেছালে আটকে থাকে না
+    }
+}
+
 class SimTest {
     private val both = listOf(SIM1, SIM2)
     @Test fun `দুই SIM আলাদা`() { assertEquals(SIM1, Sims.resolve(1, both)); assertEquals(SIM2, Sims.resolve(2, both)) }

@@ -1,6 +1,6 @@
 # API ও Socket তালিকা
 
-এই ফাইল কোড থেকে নিজে তৈরি হয় (`npm run audit:routes`), হাতে বদলাবেন না। মোট রুট: 571, Socket event: 21।
+এই ফাইল কোড থেকে নিজে তৈরি হয় (`npm run audit:routes`), হাতে বদলাবেন না। মোট রুট: 573, Socket event: 21।
 
 - **Authentication / Authorization**: `tests/fixtures/routeAccess.json` থেকে। `tests/security/routeAccessMatrix.test.js` আসল অনুরোধ পাঠিয়ে প্রতিটা ঘর মেলায়।
 - **Request, Database, Response, Logging**: হ্যান্ডলারের কোডে সরাসরি যা আছে। সার্ভিসের ভেতরের টেবিল আলাদা করে লেখা নেই, সার্ভিসের নাম আছে।
@@ -68,7 +68,7 @@
 | `GET /admin/audit-logs/:id.json` | path: id | অ্যাডমিন সেশন + 2FA | activity_log_view | admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /admin/audit-logs/export.csv` | কিছু না | অ্যাডমিন সেশন + 2FA | activity_log_view | admin_logs | JSON, redirect, ফাইল | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /admin/audit-logs/export.xlsx` | কিছু না | অ্যাডমিন সেশন + 2FA | activity_log_view | admin_logs | JSON, redirect, ফাইল | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
-| `GET /admin/backups` | query: created, restored, skipped, error | অ্যাডমিন সেশন + 2FA | backups_manage | admin_logs; সার্ভিস: backupManager.listBackups | পাতা admin/backups, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
+| `GET /admin/backups` | query: created, restored, skipped, error | অ্যাডমিন সেশন + 2FA | backups_manage | admin_logs; সার্ভিস: backupManager.listUsableBackups | পাতা admin/backups, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/backups/:id/delete` | path: id; body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | backups_manage +2fa | admin_logs; সার্ভিস: backupManager.getBackupById, backupManager.deleteBackup | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/backups/:id/download` | path: id; body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | backups_manage +2fa | admin_logs; সার্ভিস: backupManager.getBackupById | JSON, redirect, ফাইল | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/backups/:id/restore` | path: id; body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | backups_manage +2fa | admin_logs; সার্ভিস: backupManager.getBackupById, backupManager.restoreBackup | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
@@ -357,7 +357,7 @@
 | `POST /ag/:code/users/:uid/delete` | path: code, uid; CSRF | এজেন্ট সেশন | agent | সার্ভিস: agents.getAgentByCode, agents.deleteAgentUser | redirect | শুধু নিজের ইউজার | ত্রুটির লগ |
 | `POST /ag/:code/users/:uid/password` | path: code, uid; body: password, confirmPassword; CSRF | এজেন্ট সেশন | agent | সার্ভিস: agents.getAgentByCode, agents.setUserPassword | redirect | শুধু নিজের ইউজার | ত্রুটির লগ |
 
-## Payment callback (18)
+## Payment callback (20)
 
 | রুট | Request | Authentication | Authorization | Database | Response | Privacy | Logging |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -376,8 +376,10 @@
 | `POST /wallet-callback/panda-sports/status` | CSRF | খোলা | লাগে না | সরাসরি নয় | সার্ভিস থেকে | প্রকাশ্য তথ্য | HTTP লগ |
 | `POST /wallet-callback/panda-sports/transfer` | CSRF | খোলা | লাগে না | সরাসরি নয় | সার্ভিস থেকে | প্রকাশ্য তথ্য | HTTP লগ |
 | `POST /wallet-callback/plexaris` | body: toString; CSRF | খোলা | লাগে না | সার্ভিস: wallet.handle | JSON | প্রকাশ্য তথ্য | HTTP লগ |
+| `POST /wallet-callback/sms/app` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate, appRelease.file | সার্ভিস থেকে | প্রকাশ্য তথ্য | HTTP লগ |
+| `POST /wallet-callback/sms/app-release` | CSRF | খোলা | লাগে না | সার্ভিস: appRelease.save, alerts.post | JSON | প্রকাশ্য তথ্য | audit_logs |
 | `POST /wallet-callback/sms/event` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate, ledger.ingest, ledger.touch, match.afterSms | JSON | প্রকাশ্য তথ্য | ত্রুটির লগ |
-| `POST /wallet-callback/sms/heartbeat` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate, ledger.heartbeat, config.getConfig | JSON | প্রকাশ্য তথ্য | HTTP লগ |
+| `POST /wallet-callback/sms/heartbeat` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate, ledger.heartbeat, config.getConfig, appRelease.latest | JSON | প্রকাশ্য তথ্য | HTTP লগ |
 | `POST /wallet-callback/sms/pair` | CSRF | খোলা | লাগে না | সার্ভিস: devices.pair, alerts.post, config.getConfig | JSON | প্রকাশ্য তথ্য | audit_logs |
 
 ## KYC (4)
