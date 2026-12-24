@@ -15,13 +15,15 @@ const BUILD_DIR = path.join(ROOT, 'build');
 
 // বিল্ডের সময় env-এ বসানো চেনা-যায় এমন গোপন মান; ব্রাউজারের JS process.env পড়ে না,
 // তাই এগুলোর একটিও বিল্ড-আউটপুটে থাকা উচিত নয়।
+// মানগুলো ইচ্ছাকৃতভাবে চেনা-যায় কিন্তু কোনো আসল-credential আকার নয় (নইলে scanSecrets নিজেই
+// এই টেস্ট-ফাইলটাকেই credential হিসেবে ধরবে)। উদ্দেশ্য: env-এর এই মান একটিও যেন বিল্ড-আউটপুটে না যায়।
 const SENTINELS = {
-  SESSION_SECRET: 'SENTINEL_session_secret_do_not_ship_0123456789',
-  DATABASE_URL: 'postgres://livo:SENTINEL_db_password_0123456789@db.internal:5432/livo',
-  REDIS_URL: 'redis://:SENTINEL_redis_password_0123456789@redis.internal:6379',
-  TELEGRAM_BOT_TOKEN: '1234567890:AA_SENTINEL_tg_token_0123456789abcdefghij',
-  JWT_SECRET: 'SENTINEL_jwt_secret_0123456789abcdef',
-  SSLCZ_STORE_PASSWD: 'SENTINEL_sslcz_passwd_0123456789'
+  SESSION_SECRET: 'LEAKCANARY-session-do-not-ship-0123456789',
+  DATABASE_URL: 'LEAKCANARY-dburl-do-not-ship-0123456789',
+  REDIS_URL: 'LEAKCANARY-redisurl-do-not-ship-0123456789',
+  TELEGRAM_BOT_TOKEN: 'LEAKCANARY-telegram-do-not-ship-0123456789',
+  JWT_SECRET: 'LEAKCANARY-jwt-do-not-ship-0123456789',
+  SSLCZ_STORE_PASSWD: 'LEAKCANARY-sslcz-do-not-ship-0123456789'
 };
 const SENTINEL_VALUES = Object.values(SENTINELS);
 
