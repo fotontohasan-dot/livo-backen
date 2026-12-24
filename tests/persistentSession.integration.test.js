@@ -20,6 +20,15 @@ async function registerUser() {
   return { res, ip, username };
 }
 
+// সক্রিয় স্টোর দিয়েই বদলানো — Redis চালু থাকলে সেশন user_sessions টেবিলে থাকে না
+async function editStoredSession(sid, change) {
+  const store = require('../services/sessionStore').getActiveSessionStore();
+  const sess = await new Promise((ok, no) => store.get(sid, (e, v) => (e ? no(e) : ok(v))));
+  expect(sess).toBeTruthy();
+  change(sess);
+  await new Promise((ok, no) => store.set(sid, sess, (e) => (e ? no(e) : ok())));
+}
+
 // শুধু রিফ্রেশ কুকি পাঠায় — সেশন কুকি "হারিয়ে গেছে" সিমুলেট করতে
 function withOnlyRefresh(ip, rt, path = '/profile') {
   return freshRequest(ip).get(path).set('Cookie', `livo_rt=${rt}`);
@@ -78,7 +87,7 @@ describe('Persistent session (refresh token)', () => {
     const other = cookieValue(await withOnlyRefresh(ip, rt1), 'livo_rt'); // rt1 রোটেট হলো, এই ব্রাউজার নতুন কুকি পায়নি
     await new Promise((r) => setTimeout(r, 30));
     const raw = decodeURIComponent(sid).slice(2).split('.')[0];
-    await pool.query("UPDATE user_sessions SET sess = jsonb_set(sess::jsonb, '{rtRotatedAt}', '1') WHERE sid = $1", [raw]);
+    await editStoredSession(raw, (sess) => { sess.rtRotatedAt = 1; });
 
     const page = await freshRequest(ip).get('/profile').set('Cookie', `connect.sid=${sid}; livo_rt=${rt1}`);
     expect(page.status).toBe(200);
