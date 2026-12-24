@@ -38,9 +38,11 @@ test('যুক্ত, ভুল মান, 2FA ছাড়া, ডুপ্ল
   const log = await pool.query(`SELECT 1 FROM audit_logs WHERE action = 'TELEGRAM_ACCOUNT_LINKED' AND actor_id = ANY($1)`, [[a.id, b.id]]);
   expect(log.rowCount).toBe(1);
 });
-test('ফাঁকা দিলে সংযোগ সরে', async () => {
+test('ফাঁকা দিলে সংযোগ সরে, তবে 2FA কোড ছাড়া নয়', async () => {
   const a = await makeUser();
   await pool.query('UPDATE users SET telegram_user_id = $1 WHERE id = $2', [`8${Date.now()}`, a.id]);
+  await save(a, '');
+  expect(await linked(a.id)).not.toBeNull();
   await save(a, '', await admin2faCode(a.id));
   expect(await linked(a.id)).toBeNull();
 });
