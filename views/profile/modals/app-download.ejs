@@ -4,6 +4,11 @@
     <div class="pm-hero-lbl"><%= t('app_name') %></div>
     <div class="pm-hero-sub"><%= t('app_desc') %></div>
   </div>
+  <% if (locals.release) { %>
+  <a class="pm-btn" href="/app/bet420.apk?v=<%= release.version %>" download>📥 <%= t('app_download_android') %></a>
+  <p class="pm-foot"><a href="/app/update"><%= t('app_help') %></a></p>
+  <% } else { %>
   <div class="pm-btn pm-btn-off" aria-disabled="true">📥 <%= t('app_download_android') %></div>
   <p class="pm-foot"><%= t('app_coming_soon') %></p>
+  <% } %>
 </div>

@@ -98,7 +98,7 @@ describe('হোম — 200 ও নেভিগেশন ক্রম', () => {
 
   test('ন্যাভ: একটাই সারি, মালিকের ক্রমে — গরম, স্লট, লাইভ, পোকার, স্পোর্টস, ফিশিং, লটারি, ই-স্পোর্টস (শেষে)', async () => {
     const res = await request(app).get('/');
-    expect(navLabels(res.text)).toEqual(['গরম', 'স্লট', 'লাইভ ক্যাসিনো', 'পোকার', 'স্পোর্টস', 'ফিশিং', 'লটারি', 'ই-স্পোর্টস']);
+    expect(navLabels(res.text)).toEqual(['গরম', 'স্লট', 'লাইভ', 'পোকার', 'স্পোর্টস', 'ফিশিং', 'লটারি', 'ই-স্পোর্টস']);
     expect(navLinks(res.text)).toEqual(['/?tab=hot#allGames', '/?tab=slots#allGames', '/?tab=live#allGames', '/?tab=poker#allGames', '/games/launch/panda-sports/lobby', '/?tab=fishing#allGames', '/?tab=lottery#allGames', '/?tab=esports#allGames']);
     // ক্রিকেট/ফুটবল আলাদা টাইল নেই — স্পোর্টসের ভিতরে
     expect(res.text).not.toContain('/games/launch/panda-sports/lobby?sport=');

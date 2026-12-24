@@ -14,14 +14,15 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import pkcs12
 
+APP = os.environ.get("APP_NAME", "sms-bridge")  # অথবা bet420 (site-app/)
 URL = os.environ.get("PUBLISH_URL", "https://bet420.net/wallet-callback/sms/app-release")
 
 
 def headers(key, version: int, apk: bytes) -> dict:
     sha = hashlib.sha256(apk).hexdigest()
-    sig = key.sign(f"sms-bridge-release\n{version}\n{sha}".encode(), ec.ECDSA(hashes.SHA256()))
+    sig = key.sign(f"{APP}-release\n{version}\n{sha}".encode(), ec.ECDSA(hashes.SHA256()))
     return {
-        "Content-Type": "application/octet-stream", "User-Agent": "sms-bridge-release/1", "X-App-Version": str(version),
+        "Content-Type": "application/octet-stream", "User-Agent": "sms-bridge-release/1", "X-App-Name": APP, "X-App-Version": str(version),
         "X-App-Sha256": sha, "X-App-Signature": base64.b64encode(sig).decode(),
     }
 

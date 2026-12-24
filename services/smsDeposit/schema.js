@@ -127,6 +127,15 @@ const TABLES = [
     size INTEGER NOT NULL,
     apk BYTEA NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
+  // খেলোয়াড়দের অ্যাপ (site-app/); সবার জন্য খোলা
+  `CREATE TABLE IF NOT EXISTS site_app_release (
+    id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    version INTEGER NOT NULL,
+    sha256 CHAR(64) NOT NULL,
+    size INTEGER NOT NULL,
+    apk BYTEA NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`
 ];
 

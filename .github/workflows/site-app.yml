@@ -1,0 +1,71 @@
+# খেলোয়াড়দের Bet420 অ্যাপ (site-app/): lint, release APK, সাইটে দেওয়া।
+# চলে শুধু site-app/ বদলালে, বা Actions পাতা থেকে হাতে চালালে। signing key SMS ব্রিজেরটাই (android-app/README.md)।
+name: site-app
+
+on:
+  push:
+    branches: [main]
+    paths: ['site-app/**', '.github/workflows/site-app.yml']
+  pull_request:
+    paths: ['site-app/**', '.github/workflows/site-app.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-app-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: site-app
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: JDK 21
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+      - name: signing key
+        if: github.event_name != 'pull_request'
+        env:
+          PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q --only-binary :all: cryptography==50.0.1
+          "$RUNNER_TEMP/venv/bin/python" ../android-app/tools/signing_key.py "$RUNNER_TEMP/key.p12"
+          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/key.p12" >> "$GITHUB_ENV"
+      - name: lint ও release APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          APP_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          ./gradlew --no-daemon :app:lintRelease :app:assembleRelease
+          mkdir -p out
+          if [ -n "${ANDROID_KEYSTORE_FILE:-}" ]; then
+            "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify app/build/outputs/apk/release/app-release.apk
+            cp app/build/outputs/apk/release/app-release.apk out/bet420.apk
+          fi
+      - name: সাইটে দেওয়া
+        if: env.ANDROID_KEYSTORE_FILE != ''
+        env:
+          PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          APP_NAME: bet420
+        run: '"$RUNNER_TEMP/venv/bin/python" ../android-app/tools/publish.py "$ANDROID_KEYSTORE_FILE" out/bet420.apk "$GITHUB_RUN_NUMBER"'
+      - name: key মোছা
+        if: always()
+        run: rm -f "$RUNNER_TEMP/key.p12"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.ANDROID_KEYSTORE_FILE != ''
+        with:
+          name: bet420-apk
+          path: site-app/out/*.apk
+          retention-days: 30
+          if-no-files-found: error

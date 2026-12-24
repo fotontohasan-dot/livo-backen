@@ -149,6 +149,8 @@
  "GET /api/v1/matches": "public",
  "GET /api/v1/status": "public",
  "GET /api/v1/tournaments": "public",
+ "GET /app/bet420.apk": "public",
+ "GET /app/download": "public",
  "GET /app/update": "public",
  "GET /auth/google": "public",
  "GET /auth/google/callback": "public",

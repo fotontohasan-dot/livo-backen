@@ -80,7 +80,7 @@ describe('অ্যাডমিন পপআপ রুট', () => {
   test('GET /admin/popups: পেজ খোলে এবং আগের ৪টা ডিফল্ট স্লাইড দেখায়', async () => {
     const res = await adminAgent.get('/admin/popups');
     expect(res.status).toBe(200);
-    expect(res.text).toContain('popup_01_500cr_mystery_modal.png');
+    expect(res.text).toContain('popup_01_500cr_mystery.png');
     expect(res.text).toContain('/js/views/admin-popups.js');
   });
 
@@ -127,7 +127,7 @@ describe('অ্যাডমিন পপআপ রুট', () => {
     expect(bad.headers.location).toContain('error=');
 
     const ok = await post('/admin/popups/slides/create', {
-      image_url: '/images/popups/popup_02_800cr_member_day_modal.png', title_bn: 'টেস্ট স্লাইড', link_url: '/deposit', duration_seconds: '4'
+      image_url: '/images/popups/popup_02_800cr_member_day.png', title_bn: 'টেস্ট স্লাইড', link_url: '/deposit', duration_seconds: '4'
     });
     expect(ok.status).toBe(302);
     expect(ok.headers.location).not.toContain('error=');

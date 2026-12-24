@@ -170,13 +170,11 @@ body.light-mode .hh-select {
 
 /* ---------- ক্যাটাগরি টাইল: গ্লাস + গ্রেডিয়েন্ট আইকন, অ্যাক্টিভে গ্রেডিয়েন্ট রিং ---------- */
 body.light-mode .main-cat-item {
-  background: var(--lm-glass-strong) !important;
-  border: 1px solid rgba(255, 255, 255, 0.95) !important;
-  box-shadow: var(--lm-shadow-sm) !important;
+  background: transparent !important;
+  border: 1.5px solid transparent !important;
+  box-shadow: none !important;
   border-radius: 16px !important;
-  transition: transform .2s ease, box-shadow .2s ease;
 }
-body.light-mode .main-cat-item:hover { transform: translateY(-2px); box-shadow: var(--lm-shadow) !important; }
 body.light-mode .main-cat-item i {
   background: var(--lm-grad);
   -webkit-background-clip: text; background-clip: text;
@@ -186,7 +184,7 @@ body.light-mode .main-cat-item span { color: var(--lm-ink-2) !important; -webkit
 body.light-mode .main-cat-item.is-primary {
   border: 1.5px solid transparent !important;
   background:
-    linear-gradient(#FFFFFF, #F1FBF7) padding-box,
+    linear-gradient(#BFEFDD, #FFFFFF 85%) padding-box,
     var(--lm-grad) border-box !important;
   box-shadow: 0 10px 22px -12px rgba(0, 176, 124, 0.7) !important;
 }

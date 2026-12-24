@@ -3784,7 +3784,7 @@
   "pp_banner_10": "ডেইলি লাকি রিওয়ার্ড",
   "pp_pop_1": "রহস্য বোনাস ৫০০ কোটি টাকার",
   "pp_pop_2": "মেম্বার ডে বোনাস ৮০০ কোটি",
-  "pp_pop_3": "প্রথম ডিপোজিট ৫০% বোনাস",
+  "pp_pop_3": "প্রথম ডিপোজিটে ১০০% বোনাস",
   "pp_pop_4": "বন্ধুকে ইনভাইট করুন — ৫০০ টাকা",
   "pp_sec_main": "মূল বোনাস",
   "pp_sec_all": "সব প্রমোশন",
@@ -5220,5 +5220,15 @@
   "smsd_chk_rejected": "TrxID আগে রিজেক্ট হয়নি",
   "smsd_chk_limit_day": "মোট দৈনিক সীমা",
   "smsd_sim": "SIM",
-  "smsd_trx": "TrxID"
+  "smsd_trx": "TrxID",
+  "app_help": "কীভাবে বসাবেন? Android ও iPhone",
+  "app_android_title": "Android ফোনে",
+  "app_android_1": "উপরের বোতামে চাপুন, ফাইলটা নামতে দিন।",
+  "app_android_2": "নামা শেষ হলে Bet420.apk ফাইলে চাপুন।",
+  "app_android_3": "ফোন অনুমতি চাইলে Settings থেকে Allow from this source চালু করে Install চাপুন।",
+  "app_ios_title": "iPhone-এ",
+  "app_ios_1": "Safari-তে bet420.net খুলুন।",
+  "app_ios_2": "নিচের Share চিহ্নে চাপুন।",
+  "app_ios_3": "Add to Home Screen বেছে Add চাপুন।",
+  "hc_more_categories": "আরও ক্যাটাগরি"
 }
