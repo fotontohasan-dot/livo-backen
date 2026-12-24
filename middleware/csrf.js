@@ -57,7 +57,11 @@ const EXEMPT_EXACT = [
   '/payment/sslcommerz/success',
   '/payment/sslcommerz/fail',
   '/payment/sslcommerz/cancel',
-  '/payment/sslcommerz/ipn'
+  '/payment/sslcommerz/ipn',
+  // পেমেন্ট ফোনের অ্যাপ (routes/smsCallback.js): সেশন নেই, HMAC সই; শুধু এই তিন পথ
+  '/wallet-callback/sms/pair',
+  '/wallet-callback/sms/event',
+  '/wallet-callback/sms/heartbeat'
 ];
 // ই-ওয়ালেট কলব্যাক: ব্রাউজার নয়, ওয়ালেট সার্ভার পাঠায়; স্বাক্ষর দিয়ে সুরক্ষিত
 const EXEMPT_WALLET_CALLBACK = /^\/wallet-callback\/(bkash|nagad|rocket|upay)$/;

@@ -33,12 +33,18 @@ const TABLES = {
   // এজেন্টের খাতা: মালিক এজেন্ট (agent_id = app.agent_id); অ্যাডমিন/ব্যাকগ্রাউন্ড কাজ সব সারি
   agent_ledger: { ownAgent: ['agent_id'], all: ['staff', 'job', 'backup'], read: [] }
 };
+// SMS মিলিয়ে ডিপোজিট (services/smsDeposit): কোনো ইউজারের নিজের সারি নেই, তাই ইউজারের পথে সব বন্ধ।
+// always: সীমিত ডাটাবেস ইউজার থাকলে RLS_TABLES-এ না লিখলেও চালু
+for (const t of ['sms_devices', 'sms_pair_codes', 'sms_nonces', 'sms_accounts', 'sms_records', 'sms_formats', 'sms_settings', 'sms_alerts']) {
+  TABLES[t] = { always: true, all: ['staff', 'callback', 'job', 'backup'], read: [] };
+}
+const ALWAYS = Object.keys(TABLES).filter((t) => TABLES[t].always);
 
 function enabledTables(env = process.env) {
   const list = String(env.RLS_TABLES || '').split(',').map((t) => t.trim()).filter(Boolean);
   const unknown = list.filter((t) => !Object.hasOwn(TABLES, t));
   if (unknown.length) throw new Error(`RLS_TABLES-এ অচেনা টেবিল: ${unknown.join(', ')}`);
-  return limitedUser(env) ? [...new Set(list)] : [];
+  return limitedUser(env) ? [...new Set([...list, ...ALWAYS])] : [];
 }
 
 // (SELECT …) করে লেখা, যাতে মানটা প্রতি সারিতে নয়, একবারই পড়া হয়
@@ -167,4 +173,4 @@ function guardPool(pool, tables = enabledTables()) {
   return pool;
 }
 
-module.exports = { TABLES, enabledTables, applyRowSecurity, guardPool };
+module.exports = { TABLES, ALWAYS, enabledTables, applyRowSecurity, guardPool };

@@ -15,7 +15,9 @@ const STORES = [
   { table: 'provider_settings', pk: 'env_key', column: 'value', where: 'is_secret = true' },
   { table: 'telegram_settings', pk: 'id', column: 'bot_token_enc' },
   { table: 'live_casino_accounts', pk: 'id', column: 'login_password_enc' },
-  { table: 'dbg_accounts', pk: 'id', column: 'login_password_enc' }
+  { table: 'dbg_accounts', pk: 'id', column: 'login_password_enc' },
+  { table: 'sms_devices', pk: 'id', column: 'key_enc' },
+  { table: 'sms_records', pk: 'id', column: 'raw_text' }
 ];
 
 const targetReady = () => String(process.env[TARGET_KEY] || '').length >= MIN_LENGTH;

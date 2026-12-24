@@ -190,7 +190,13 @@
       row(L.trx, trx);
     }
     if (r.account_number) row(L.account, el('span', 'u-mono', r.account_number));
+    if (r.sms) row(L.sms, el('b', r.sms.ok ? 'u-success' : 'u-warning', r.sms.text));
     card.appendChild(dl);
+    if (r.sms && r.sms.checks.length) {
+      var ul = el('ul', 'smsd-checks u-small');
+      r.sms.checks.forEach(function (c) { ul.appendChild(el('li', c.ok ? 'is-ok' : 'is-no', (c.ok ? '✓ ' : '✗ ') + c.label)); });
+      card.appendChild(ul);
+    }
     var foot = el('footer', 'apay-card__actions');
     [['approve', 'ui-btn ui-btn--success ui-btn--lg ui-btn--block', 'fa-check', L.approve], ['reject', 'ui-btn ui-btn--soft-danger ui-btn--lg ui-btn--block', 'fa-xmark', L.reject]].forEach(function (x) {
       var f = doc.createElement('form'); f.method = 'POST'; f.action = '/payment/admin/' + x[0] + '/' + r.id;

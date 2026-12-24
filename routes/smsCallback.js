@@ -1,0 +1,93 @@
+// routes/smsCallback.js
+// পেমেন্ট ফোনের অ্যাপ থেকে আসা অনুরোধ (android-app/, docs/SMS_DEPOSIT.md)। app.js-এ সাধারণ /wallet-callback রুটের আগে,
+// গ্লোবাল body parser, সেশন ও CSRF-এর আগে মাউন্ট।
+//
+//   POST /wallet-callback/sms/pair        একবারের কোড দিয়ে ফোনের নিজের কী নেওয়া (এটাতে সই নেই)
+//   POST /wallet-callback/sms/event       একটা অফিসিয়াল SMS
+//   POST /wallet-callback/sms/heartbeat   ফোনের অবস্থা
+//
+// সই: HMAC-SHA256(কী, "METHOD\nপথ\ntimestamp\nnonce\nsha256(body)")। সময় ±৫ মিনিট, nonce একবার। যেকোনো সন্দেহে 401;
+// কারণ শুধু ভেতরের লগে। 200 = পৌঁছেছে, অ্যাপ আর পাঠাবে না।
+const express = require('express');
+const { createLimiter, ipKeyGenerator } = require('../middleware/rateLimitFactory');
+const { logEvent } = require('../services/auditLog');
+const devices = require('../services/smsDeposit/devices');
+const ledger = require('../services/smsDeposit/ledger');
+const match = require('../services/smsDeposit/match');
+const config = require('../services/smsDeposit/config');
+const alerts = require('../services/smsDeposit/alerts');
+
+const router = express.Router();
+const deny = (res, status, code) => res.status(status).json({ success: false, error: code, serverTime: Date.now() });
+const byIp = (req) => ipKeyGenerator(req.ip);
+const limited = (req, res) => deny(res, 429, 'RATE_LIMITED');
+const pairLimiter = createLimiter('sms-pair', { windowMs: 15 * 60 * 1000, max: 10, keyGenerator: byIp, handler: limited });
+const deviceLimiter = createLimiter('sms-device', { windowMs: 60 * 1000, max: 240, keyGenerator: byIp, handler: limited });
+const rawBody = express.raw({ type: '*/*', limit: '8kb' });
+
+router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+
+function jsonBody(req) {
+  if (!Buffer.isBuffer(req.body)) return null;
+  try {
+    const v = JSON.parse(req.body.toString('utf8'));
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : null;
+  } catch (_) { return null; }
+}
+
+const fail = (res, where, e) => {
+  console.error(`[sms] ${where} error:`, e.message);
+  return deny(res, 500, 'INTERNAL_ERROR'); // অ্যাপ পরে আবার পাঠাবে
+};
+
+async function signed(req, res, next) {
+  try {
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return deny(res, 401, 'UNAUTHORIZED');
+    const auth = await devices.authenticate(req, req.body);
+    if (!auth.device) {
+      console.warn(`[sms] প্রত্যাখ্যাত (${auth.reason}) ip=${req.ip}`);
+      return deny(res, 401, 'UNAUTHORIZED');
+    }
+    req.smsDevice = auth.device;
+    req.smsBody = jsonBody(req);
+    return req.smsBody ? next() : deny(res, 400, 'INVALID_JSON');
+  } catch (e) { return fail(res, 'auth', e); }
+}
+
+router.post('/pair', pairLimiter, rawBody, async (req, res) => {
+  try {
+    const body = jsonBody(req);
+    if (!body) return deny(res, 400, 'INVALID_JSON');
+    const version = /^[\w.+-]{1,20}$/.test(String(body.app_version || '')) ? String(body.app_version) : null;
+    const out = await devices.pair(body.code, version);
+    if (!out) return deny(res, 401, 'INVALID_CODE');
+    await logEvent({ req, actorType: 'system', actorUsername: 'sms-deposit', action: 'SMS_DEVICE_PAIRED', category: 'security', riskLevel: 'high', details: { deviceId: out.id, name: out.name } });
+    await alerts.post(`paired:${out.id}`, { security: { icon: '📱', title: 'পেমেন্ট ফোন জোড়া লেগেছে', fields: [['ফোন', out.name]], ip: req.ip } });
+    return res.json({ success: true, device_id: out.deviceId, key: out.key, senders: (await config.getConfig()).senders, serverTime: Date.now() });
+  } catch (e) { return fail(res, 'pair', e); }
+});
+
+router.post('/event', deviceLimiter, rawBody, signed, async (req, res) => {
+  try {
+    const out = await ledger.ingest(req.smsDevice, req.smsBody);
+    if (out.result === 'invalid') return deny(res, 400, 'INVALID_EVENT');
+    await ledger.touch(req.smsDevice);
+    // SMS জমা হয়ে গেছে; মিলানোয় ভুল হলেও 200, প্রতি মিনিটের কাজ আবার চেষ্টা করে (services/smsDeposit/jobs.js)
+    if (out.result !== 'duplicate' && out.result !== 'ignored') {
+      await match.afterSms(out.linked, out.recordId).catch((e) => console.error('[sms] match error:', e.message));
+    }
+    return res.json({ success: true, outcome: out.result === 'duplicate' ? 'duplicate' : 'accepted', serverTime: Date.now() });
+  } catch (e) { return fail(res, 'event', e); }
+});
+
+router.post('/heartbeat', deviceLimiter, rawBody, signed, async (req, res) => {
+  try {
+    await ledger.heartbeat(req.smsDevice, req.smsBody);
+    return res.json({ success: true, senders: (await config.getConfig()).senders, serverTime: Date.now() });
+  } catch (e) { return fail(res, 'heartbeat', e); }
+});
+
+// ভুল JSON-এর আকার বা বেশি বড় body: Express-এর নিজের পাতা নয়
+router.use((err, req, res, next) => (res.headersSent ? next(err) : deny(res, err.type === 'entity.too.large' ? 413 : 400, 'INVALID_BODY')));
+
+module.exports = router;

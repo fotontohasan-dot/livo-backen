@@ -48,6 +48,8 @@ const NAV = [
         tabs: [
           { href: '/payment/admin/payment-methods', label: 'Methods', labelKey: 'anav_tab_methods', icon: 'fa-money-check-dollar',
             active: 'payment-methods', permission: 'payment_methods_manage' },
+          { href: '/payment/admin/sms-deposit', label: 'SMS deposit', labelKey: 'anav_tab_sms_deposit', icon: 'fa-comment-sms',
+            active: 'sms-deposit', permission: 'sms_deposit_manage' },
           { href: '/payment/admin/withdrawal-window', label: 'Withdrawal schedule', labelKey: 'anav_tab_withdrawal_window', icon: 'fa-clock',
             active: 'withdrawal-window', permission: 'withdrawal_window_manage' }
         ] },

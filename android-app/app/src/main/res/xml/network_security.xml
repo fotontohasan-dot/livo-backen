@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- শুধু https, আর শুধু Android-এর নিজের সার্টিফিকেট তালিকা (ফোনে হাতে বসানো সার্টিফিকেট চলে না) -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors><certificates src="system" /></trust-anchors>
+    </base-config>
+</network-security-config>

@@ -1,0 +1,23 @@
+# কোন SMS ফোন থেকে বেরোয়: send বা stop, তারপর ট্যাব, তারপর লেখা (\n = নতুন লাইন)। সব বানানো।
+# একই ফাইল দুই জায়গায়: tests/fixtures/ (সার্ভার) ও android-app/core/src/test/resources/ (অ্যাপ)
+send	You have received Tk 500.00 from 01700000001. Ref pin 1234. Fee Tk 0.00. Balance Tk 1,500.00. TrxID TST1234567 at 24/12/2026 14:05
+send	You have received Tk 500.00 from 01700000001. Ref otp 123456. Balance Tk 1,500.00. TrxID TST1234567 at 24/12/2026 14:05
+send	You have received Tk 500.00 from 01700000001. Ref my code is 4321. Fee Tk 0.00. Balance Tk 1,500.00. TrxID TST1234567 at 24/12/2026 14:05
+send	You have received Tk 500.00 from 01700000001. Ref x. Balance Tk 5 pin 1234. Fee Tk 0.00. Balance Tk 1,500.00. TrxID TST1234567 at 24/12/2026 14:05
+send	Money Received.\nAmount: Tk 500.00\nSender: 01700000001\nRef: ওটিপি ১২৩৪\nTxnID: TST12345\nBalance: Tk 900.00\n24/12/2026 14:05
+send	Tk500.00 received from A/C:017000000015 Ref:code 1234 Fee:Tk0.00, Your A/C Balance: Tk900.00 TxnId:1234567890 Date:24-DEC-26 02:05:09 pm.
+send	Tk. 500.00 has been received from 01700000001. Ref-PIN:1234. Balance Tk. 900.00. TrxID TST1234567 at 24/12/2026 14:05
+send	Money Received.\nAmount: Tk 500.00\nSender: 01700000001\nRef: pin 1234\nTxnID: TST12345\nBalance: 900.00\n24/12/2026 14:05
+send	Cash In Received.\nAmount: Tk 810.00\nUddokta: 01700000001\nTxnID: TST12345\nBalance: 828.44\n24/12/2026 14:05
+send	Cash Out Tk 3,800.00 to 01700000001 successful. Fee Tk 53.01. Balance Tk 111.60. TrxID TST1234567 at 24/12/2026 14:05.Priyo Cash Out at 13.95/thousand
+send	Congratulations! You have received Cashback Tk 10.00. Balance Tk 665.60. TrxID TST1234567 at 24/12/2026 05:12. Explore bKash My Offers! Thank You
+stop	<#> NEVER share your Verification Code and PIN with anyone. bKash never asks for these. Verification Code: 123456. Expiry: 30 seconds. AAAA0000BBBB11
+stop	Your OTP is 123456
+stop	123456 is your verification code
+stop	PIN: 1234 Tk 5 TrxID TST1234567
+stop	Your OTP is 123456. TrxID TST1234567 Tk 500
+stop	Your OTP for payment of Tk 500.00 (TrxID TST1234567) is 987654
+stop	Use one-time password 987654 to pay Tk 500.00. TrxID TST1234567
+stop	Your OTP is 123456. Pay Tk 500.00 Ref shop. Balance Tk 900.00. TrxID TST1234567 at 24/12/2026 14:05
+stop	Tk 500.00 payment Ref your OTP is 123456. TrxID TST1234567
+stop	আপনার ওটিপি ১২৩৪৫৬। Tk 500 TrxID TST1234567
