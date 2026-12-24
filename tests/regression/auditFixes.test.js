@@ -177,7 +177,10 @@ describe('ইনভাইট পেজ JS (extra-invitation.js) — ফ্র্
     const { shareEls, copyBtn, written } = run({ referralCode: 'ABC123', referralLink: 'https://x.test/r?c=ABC123', copied: 'ok' });
     expect(copyBtn.clicks.length).toBe(1);
     copyBtn.clicks[0][1]();
-    expect(written).toEqual(['ABC123']);
+    // কোড একা নয়, লিংকও সাথে যায়
+    expect(written).toHaveLength(1);
+    expect(written[0]).toContain('ABC123');
+    expect(written[0]).toContain('https://x.test/r?c=ABC123');
     const byKey = Object.fromEntries(shareEls.map((e) => [e.key, e]));
     expect(byKey.whatsapp.href).toMatch(/^https:\/\/wa\.me\/\?text=/);
     expect(byKey.facebook.href).toContain(encodeURIComponent('https://x.test/r?c=ABC123'));

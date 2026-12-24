@@ -43,7 +43,8 @@ router.get('/invitation', isAuth, requireFeature('referral'), async (req, res) =
         const referralCode = referral_code || 'N/A';
         const referrals = await pool.query('SELECT COUNT(*) FROM users WHERE referred_by_id = $1', [id]);
         const referralLink = buildUrl(req, `/register?ref=${encodeURIComponent(referralCode)}`);
-        res.render('extra/invitation', { referralCode, referralLink, referralCount: parseInt(referrals.rows[0].count) });
+        const { totalEarnings } = await require('../services/referral').getReferralStats(id);
+        res.render('extra/invitation', { referralCode, referralLink, referralCount: parseInt(referrals.rows[0].count), bonusEarned: totalEarnings });
     } catch (err) {
         // PHASE 5 cleanup: আগে এখানে extra/placeholder রেন্ডার হতো — অর্থাৎ
         // DB সমস্যা হলে ইউজার একটা খালি "শীঘ্রই আসছে" পেজ দেখত এবং ভাবত
