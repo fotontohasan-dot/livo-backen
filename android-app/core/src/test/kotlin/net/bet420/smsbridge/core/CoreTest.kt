@@ -29,6 +29,31 @@ class FilterTest {
     }
 }
 
+class SharedSamplesTest {
+    @Test fun `Ref বাদে OTP ও PIN যাচাই, সার্ভারের সাথে একই নমুনা`() {
+        val rows = javaClass.getResource("/smsOutgoing.txt")!!.readText().lines().filter { it.startsWith("send\t") || it.startsWith("stop\t") }
+        assertTrue(rows.size > 12)
+        for (row in rows) {
+            val (kind, text) = row.replace("\\n", "\n").split("\t")
+            assertEquals(kind == "send", SmsFilter.mayLeavePhone("bKash", text, SENDERS), text)
+            assertEquals(kind == "stop", SmsFilter.looksSecret(text), text)
+        }
+    }
+}
+
+class LinkTest {
+    private class Store : Link.Store { override var refused = 0 }
+    @Test fun `একটা 401-এ বাতিল নয়, পরপর কয়েকবারে বাতিল, পরে 200 এলে নিজে ঠিক`() {
+        val store = Store(); val link = Link(store)
+        link.heartbeat(401); link.heartbeat(401); assertFalse(link.revoked)
+        link.heartbeat(200); link.heartbeat(401); link.heartbeat(401); assertFalse(link.revoked)
+        link.heartbeat(401); assertTrue(link.revoked)
+        for (code in listOf(0, 429, 503)) link.heartbeat(code)
+        assertTrue(Link(store).revoked) // অ্যাপ আবার চালু হলেও মনে থাকে
+        link.heartbeat(200); assertFalse(link.revoked)
+    }
+}
+
 class SimTest {
     private val both = listOf(SIM1, SIM2)
     @Test fun `দুই SIM আলাদা`() { assertEquals(SIM1, Sims.resolve(1, both)); assertEquals(SIM2, Sims.resolve(2, both)) }
@@ -102,6 +127,14 @@ class QueueTest {
         val q = queue(); q.add(event(1)); var n = 0
         assertEquals(Outcome.UNAUTHORIZED, Uploader(q, FakeClock(1000)) { _, _ -> n++; Reply(401, 1000) }.flush())
         assertEquals(1, n); assertEquals(1, q.size())
+    }
+    @Test fun `401-এর পরে 200 এলে জমা SMS যায়, এর মাঝে আসাটাও`() {
+        val q = queue(); q.add(event(1)); var code = 401; val sent = mutableListOf<String>()
+        val up = Uploader(q, FakeClock()) { _, body -> if (code == 200) sent += body; Reply(code) }
+        repeat(4) { assertEquals(Outcome.UNAUTHORIZED, up.flush()) }
+        q.add(event(2)); assertEquals(2, q.size())
+        code = 200
+        assertEquals(Outcome.DONE, up.flush()); assertEquals(listOf(1, 2).map { event(it).json() }, sent); assertEquals(0, q.size())
     }
     @Test fun `ফোনের ঘড়ি ভুল হলে সার্ভারের সময় শিখে একবার আবার চেষ্টা`() {
         val q = queue(); q.add(event(1)); val clock = FakeClock(1_000); var n = 0

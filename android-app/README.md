@@ -3,18 +3,18 @@
 অফিসিয়াল sender-এর লেনদেনের SMS `https://bet420.net`-এ পাঠায়। আর কিছুই ফোন থেকে বেরোয় না। সাইটে কীভাবে চালু করবেন: `docs/SMS_DEPOSIT.md`।
 
 ## একবারের কাজ: signing key (ফোন থেকেই হয়)
-Android একই key-তে সই করা অ্যাপেই আপডেট বসতে দেয়। তাই key একবার বানিয়ে GitHub-এ রেখে দিতে হয়।
+Android একই key-তে সই করা অ্যাপেই আপডেট বসতে দেয়। তাই key একবার বানিয়ে GitHub-এ রেখে দিতে হয়। **ক্রম বদলাবেন না।**
 
-1. ফোনের ব্রাউজারে GitHub-এ রিপো খুলুন। মেনুতে কিছু না পেলে ব্রাউজারের **Desktop site** চালু করুন।
-2. **Settings → Secrets and variables → Actions → New repository secret**
-   - Name: `ANDROID_KEYSTORE_PASSWORD`
-   - Secret: ৩০ অক্ষরের একটা এলোমেলো পাসওয়ার্ড (ফোনের পাসওয়ার্ড ম্যানেজার দিয়ে বানান ও সেখানেই রেখে দিন)।
-3. **Actions → android-app → Run workflow** → **signing key বানাও (একবারই)** বেছে চালান।
-4. শেষ হলে ওই রানের পাতার নিচে **signing-key** নামান। জিপ খুলে `signing-key.txt`-এর পুরো লেখা কপি করুন।
-5. আবার **New repository secret**
-   - Name: `ANDROID_KEYSTORE_BASE64`
-   - Secret: কপি করা লেখা।
-6. `signing-key.txt` পাসওয়ার্ড ম্যানেজারে রেখে ফোন থেকে মুছে দিন। GitHub-এর কপি ১ দিন পরে নিজে মুছে যায়।
+1. **দুই PR merge করুন:** আগে সার্ভারেরটা, তারপর অ্যাপেরটা।
+2. **রিপো private করুন:** ফোনের ব্রাউজারে রিপো খুলুন (মেনুতে কিছু না পেলে **Desktop site** চালু করুন) → **Settings → General** → একদম নিচে **Danger Zone → Change visibility → Change to private**। private না হলে পরের ধাপ নিজে থেমে যায়।
+3. **key বানান:**
+   - **Settings → Secrets and variables → Actions → New repository secret**। Name: `ANDROID_KEYSTORE_PASSWORD`, Secret: ৩০ অক্ষরের এলোমেলো পাসওয়ার্ড (পাসওয়ার্ড ম্যানেজারে বানান ও রেখে দিন)।
+   - **Actions → android-app → Run workflow** → **signing key বানাও (একবারই)** বেছে চালান।
+4. **secret বসান:**
+   - রান শেষ হলে সেই পাতার নিচে **signing-key** নামান। জিপ খুলে `signing-key.txt`-এর পুরো লেখা কপি করুন।
+   - আবার **New repository secret**। Name: `ANDROID_KEYSTORE_BASE64`, Secret: কপি করা লেখা।
+   - `signing-key.txt` পাসওয়ার্ড ম্যানেজারে রেখে ফোন থেকে মুছে দিন।
+5. **artifact মুছে ফেলুন:** ওই রানের পাতায় **signing-key**-র পাশের মোছার চিহ্ন (🗑) চাপুন। এটা না মোছা পর্যন্ত রিপো আবার public করবেন না।
 
 key বা পাসওয়ার্ড হারালে নতুন অ্যাপ বসাতে পুরনোটা মুছতে হবে ও ফোন আবার জোড়া লাগাতে হবে। এগুলো কাউকে দেবেন না, চ্যাটেও না।
 

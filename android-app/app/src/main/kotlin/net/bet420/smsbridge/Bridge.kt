@@ -46,7 +46,7 @@ private object Keys {
 }
 
 /** ফোনের সেটিং: কোনো গোপন কিছু এখানে থাকে না */
-class Prefs(context: Context) : Uploader.Clock {
+class Prefs(context: Context) : Uploader.Clock, Link.Store {
     private val p = context.getSharedPreferences("bridge", Context.MODE_PRIVATE)
     var deviceId: String?
         get() = p.getString("device", null)
@@ -54,9 +54,9 @@ class Prefs(context: Context) : Uploader.Clock {
     var senders: Set<String>
         get() = p.getStringSet("senders", emptySet()).orEmpty().toSet()
         set(v) = p.edit().putStringSet("senders", v).apply()
-    var revoked: Boolean
-        get() = p.getBoolean("revoked", false)
-        set(v) = p.edit().putBoolean("revoked", v).apply()
+    override var refused: Int
+        get() = p.getInt("refused", 0)
+        set(v) = p.edit().putInt("refused", v).apply()
     var lastOk: Long
         get() = p.getLong("lastOk", 0)
         set(v) = p.edit().putLong("lastOk", v).apply()
@@ -80,9 +80,12 @@ class Bridge private constructor(private val app: Context) {
     val prefs = Prefs(app)
     val queue = EventQueue(File(app.noBackupFilesDir, "queue"), Keys::seal, Keys::open)
     private val uploader = Uploader(queue, prefs) { path, body -> post(path, body).reply }
+    private val link = Link(prefs)
     private val worker = Executors.newSingleThreadExecutor()
 
-    val paired: Boolean get() = prefs.deviceId != null && !prefs.revoked
+    val paired: Boolean get() = prefs.deviceId != null
+    /** সার্ভার পরপর কয়েকবার চেনেনি। তখনও SMS জমা হয় ও heartbeat চলে, তাই ভুল হলে নিজে ঠিক হয়। */
+    val revoked: Boolean get() = link.revoked
     private class Response(val reply: Reply, val json: JSONObject?)
 
     fun background(block: () -> Unit) = worker.execute {
@@ -97,13 +100,8 @@ class Bridge private constructor(private val app: Context) {
         return added
     }
 
-    /** জমা SMS পাঠানো। বাকি থাকলে WorkManager আবার চেষ্টা করে। */
-    fun flush(): Outcome {
-        if (!paired) return Outcome.UNAUTHORIZED
-        val out = uploader.flush()
-        if (out == Outcome.UNAUTHORIZED) prefs.revoked = true
-        return out
-    }
+    /** জমা SMS পাঠানো। বাকি থাকলে WorkManager আবার চেষ্টা করে; সার্ভার না চিনলে পরের heartbeat-এর সাথে। */
+    fun flush(): Outcome = if (paired) uploader.flush() else Outcome.UNAUTHORIZED
 
     fun heartbeat(): Boolean {
         if (!paired) return false
@@ -114,7 +112,7 @@ class Bridge private constructor(private val app: Context) {
         ).json()
         var r = post(Protocol.HEARTBEAT, status)
         if (r.reply.code == 401 && uploader.learnClock(r.reply)) r = post(Protocol.HEARTBEAT, status)
-        if (r.reply.code == 401) prefs.revoked = true
+        link.heartbeat(r.reply.code)
         val ok = r.reply.code == 200
         prefs.lastFailed = !ok
         if (ok) {
@@ -134,7 +132,7 @@ class Bridge private constructor(private val app: Context) {
         Keys.saveSigningKey(ByteArray(key.length / 2) { key.substring(it * 2, it * 2 + 2).toInt(16).toByte() })
         queue.clear()
         prefs.deviceId = j.getString("device_id")
-        prefs.revoked = false
+        link.reset()
         prefs.pairedAt = System.currentTimeMillis()
         uploader.learnClock(r.reply)
         saveSenders(j)

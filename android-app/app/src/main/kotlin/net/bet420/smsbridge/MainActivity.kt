@@ -39,9 +39,9 @@ class MainActivity : Activity() {
     private fun draw() {
         page.removeAllViews()
         val prefs = bridge.prefs
-        if (!bridge.paired) pairing()
+        if (!bridge.paired || bridge.revoked) pairing()
         section(R.string.connection, when {
-            prefs.revoked -> getString(R.string.conn_revoked)
+            bridge.revoked -> getString(R.string.conn_revoked)
             !bridge.paired -> getString(R.string.conn_none)
             prefs.lastFailed || prefs.lastOk == 0L -> getString(R.string.conn_bad, time(prefs.lastOk))
             else -> getString(R.string.conn_ok, time(prefs.lastOk))
@@ -89,7 +89,7 @@ class MainActivity : Activity() {
         val ok = bridge.heartbeat()
         CatchUp.run(this)
         bridge.flush()
-        getString(if (ok) R.string.test_ok else if (bridge.prefs.revoked) R.string.conn_revoked else R.string.no_net)
+        getString(if (ok) R.string.test_ok else if (bridge.revoked) R.string.conn_revoked else R.string.no_net)
     }
 
     /** পেছনে কাজ, শেষে ফল দেখানো */

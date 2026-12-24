@@ -4,7 +4,7 @@
     <string name="channel">সংযোগ</string>
     <string name="note_ok">চালু আছে। জমা: %1$d</string>
     <string name="note_unpaired">ফোন জোড়া হয়নি</string>
-    <string name="note_revoked">এই ফোন বাতিল করা হয়েছে। নতুন কোড দিন।</string>
+    <string name="note_revoked">সার্ভার এই ফোন চিনছে না। প্যানেলে বাতিল করে থাকলে নতুন কোড দিন।</string>
     <string name="pair_title">ফোন জোড়া লাগান</string>
     <string name="pair_help">অ্যাডমিন → পেমেন্ট মেথড → SMS ডিপোজিট পাতা থেকে কোড নিন। কোড ১০ মিনিট চলে।</string>
     <string name="pair_hint">ABCD-EFGH-JKLM</string>
@@ -18,7 +18,7 @@
     <string name="conn_ok">✅ ঠিক আছে। শেষ: %1$s</string>
     <string name="conn_bad">❌ সার্ভারে যাচ্ছে না। শেষ সফল: %1$s</string>
     <string name="conn_none">❌ ফোন জোড়া হয়নি</string>
-    <string name="conn_revoked">❌ ফোন বাতিল করা হয়েছে</string>
+    <string name="conn_revoked">❌ সার্ভার এই ফোন চিনছে না। প্যানেলে বাতিল করে থাকলে নতুন কোড দিন, নইলে নিজে ঠিক হবে।</string>
     <string name="perms">অনুমতি</string>
     <string name="perms_ok">✅ সব দেওয়া আছে</string>
     <string name="perms_bad">❌ বাকি আছে: %1$s</string>

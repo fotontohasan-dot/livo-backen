@@ -42,7 +42,7 @@ class SendWorker(context: Context, params: WorkerParameters) : Worker(context, p
         val bridge = Bridge.get(applicationContext)
         CatchUp.run(applicationContext)
         if (tags.contains(PERIODIC)) { bridge.heartbeat(); BridgeService.start(applicationContext) }
-        return if (bridge.flush() == Outcome.RETRY) Result.retry() else Result.success()
+        return if (bridge.flush() == Outcome.DONE || !bridge.paired || bridge.revoked) Result.success() else Result.retry()
     }
 
     companion object {
@@ -101,7 +101,7 @@ class BridgeService : Service() {
     private fun notification(): Notification {
         val bridge = Bridge.get(this)
         val text = when {
-            bridge.prefs.revoked -> getString(R.string.note_revoked)
+            bridge.revoked -> getString(R.string.note_revoked)
             !bridge.paired -> getString(R.string.note_unpaired)
             else -> getString(R.string.note_ok, bridge.queue.size())
         }
