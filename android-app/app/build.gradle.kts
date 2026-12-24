@@ -1,0 +1,44 @@
+plugins {
+    id("com.android.application")
+    kotlin("android")
+}
+
+// স্থায়ী signing key শুধু পরিবেশ থেকে (GitHub Secrets)। না থাকলে release APK সই ছাড়া হয়, ফোনে বসে না।
+val keystore: String? = System.getenv("ANDROID_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
+
+android {
+    namespace = "net.bet420.smsbridge"
+    compileSdk = 36
+    defaultConfig {
+        applicationId = "net.bet420.smsbridge"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = (System.getenv("APP_VERSION_CODE") ?: "1").toInt()
+        versionName = "1.0.$versionCode"
+    }
+    buildFeatures { buildConfig = true }
+    if (keystore != null) {
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = "smsbridge"
+            keyPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            storeType = "PKCS12"
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    // SMS-এর অনুমতি Play Store-এ সীমিত; এই অ্যাপ শুধু মালিকের ফোনে সরাসরি বসে
+    lint { abortOnError = true; checkReleaseBuilds = true; warningsAsErrors = false }
+}
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+
+dependencies {
+    implementation(project(":core"))
+    implementation("androidx.work:work-runtime:2.10.5")
+}
