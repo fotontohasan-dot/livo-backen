@@ -1,0 +1,53 @@
+<%# ফোনের অবস্থা (services/smsDeposit/health.js)। পাতার সাথে, আর একা (/admin/sms-deposit/status) দুভাবেই আঁকা হয় %>
+<%
+  const hWhen = (v) => (v ? new Date(v).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
+  const hFill = (key, vars) => Object.keys(vars || {}).reduce((s, k) => s.replace('{' + k + '}', vars[k]), t(key));
+  const H_NAMES = { bkash: 'bKash', nagad: 'Nagad', rocket: 'Rocket', upay: 'Upay' };
+  const H_MARK = { ok: '✓', bad: '✗', warn: '!', look: '?' };
+  const hOrder = (steps) => ['bad', 'warn', 'look'].flatMap((x) => steps.filter((s) => s.state === x));
+-%>
+<section class="ui-card smsd-card smsh">
+  <h2><%= t('smsh_title') %></h2>
+  <p class="u-small u-text-2"><%= t('smsh_live') %></p>
+
+  <% health.codes.forEach(function (c) { %>
+  <article class="smsd-item smsh-code" data-code-state="<%= c.state %>">
+    <header class="u-row smsd-head"><strong><%= c.name %></strong><span class="ui-badge ui-badge--sm ui-badge--<%= c.state === 'waiting' ? 'info' : 'danger' %>"><%= t('smsh_code_' + c.state) %></span></header>
+    <p class="u-small"><%= hFill('smsh_code_' + c.state + '_fix', { time: hWhen(c.expiresAt), n: c.attempts, at: hWhen(c.tryAt) }) %></p>
+  </article>
+  <% }) %>
+  <% if (health.unknownCodeAt) { %><p class="u-danger u-small"><%= hFill('smsh_code_unknown', { at: hWhen(health.unknownCodeAt) }) %></p><% } %>
+
+  <% if (!health.phones.length && !health.codes.length) { %><p class="u-text-2"><%= t('smsh_none') %></p><% } %>
+  <% health.phones.forEach(function (p) { %>
+  <article class="smsd-item smsh-phone" data-phone="<%= p.id %>">
+    <header class="u-row smsd-head"><strong><%= p.name %></strong>
+      <span class="ui-badge ui-badge--sm ui-badge--<%= p.ready ? 'success' : 'danger' %>"><%= p.ready ? t('smsh_ready') : hFill('smsh_left', { n: p.left }) %></span></header>
+    <p class="u-small u-text-2"><%= [p.model, p.android ? 'Android ' + p.android : '', p.version ? 'App ' + p.version : '', p.seen ? t('smsd_last_seen') + ': ' + hWhen(p.seen) : ''].filter(Boolean).join(' · ') %></p>
+    <% [{ title: '', steps: p.steps }].concat(p.numbers.map((n) => ({ title: H_NAMES[n.provider] + ' · ' + n.number + ' · ' + t('account_type_' + n.type), steps: n.steps }))).forEach(function (g) { const todo = hOrder(g.steps); const done = g.steps.filter((s) => s.state === 'ok'); %>
+    <% if (g.title) { %><h3 class="smsh-num"><%= g.title %></h3><% } %>
+    <% if (todo.length) { %>
+    <ul class="smsh-list"><% todo.forEach(function (s) { %>
+      <li class="is-<%= s.state %>" data-step="<%= s.key %>"><i aria-hidden="true"><%= H_MARK[s.state] %></i><div><b><%= hFill('smsh_' + s.key + '_no', s.vars) %></b><span><%= hFill('smsh_' + s.key + '_fix', s.vars) %></span></div></li>
+    <% }) %></ul>
+    <% } %>
+    <% if (done.length) { %><p class="smsh-done"><% done.forEach(function (s) { %><span data-step="<%= s.key %>">✓ <%= t('smsh_' + s.key) %></span><% }) %></p><% } %>
+    <% }) %>
+  </article>
+  <% }) %>
+</section>
+
+<section class="ui-card smsd-card smsh">
+  <h2><%= t('smsh_missed') %></h2>
+  <% if (!health.missed.length) { %><p class="u-text-2"><%= t('smsh_missed_none') %></p><% } %>
+  <% health.missed.forEach(function (m, i) { %>
+  <% if (i === 5) { %><details class="smsd-more smsh-more"><summary><%= hFill('smsh_more', { n: health.missed.length - 5 }) %></summary><div class="smsd-list"><% } %>
+  <article class="smsd-item" data-missed="<%= m.id %>">
+    <header class="u-row smsd-head"><strong>#<%= m.id %> · <%= H_NAMES[m.method] %> · ৳<%= Number(m.amount).toLocaleString('en-US') %></strong>
+      <span class="ui-badge ui-badge--sm ui-badge--<%= m.status === 'pending' ? 'warning' : 'neutral' %>"><%= t(m.status === 'pending' ? 'smsh_st_pending' : 'smsh_st_hand') %></span></header>
+    <p class="u-small u-text-2"><%= m.username %> · <%= hWhen(m.at) %></p>
+    <ul class="smsh-why"><% m.reasons.forEach(function (k) { %><li><%= t('smsr_' + k) %></li><% }) %></ul>
+  </article>
+  <% }) %>
+  <% if (health.missed.length > 5) { %></div></details><% } %>
+</section>

@@ -170,6 +170,16 @@ function cleanSims(list) {
   })).filter((s) => s.id);
 }
 
+const CHECKS = ['sms', 'phone', 'notes', 'battery', 'updates', 'unused', 'autostart'];
+/** অ্যাপের পাঠানো অনুমতি ও সেটিংয়ের তালিকা; শুধু চেনা ঘর। আগের ভার্সনে নেই, তখন null */
+function cleanChecks(c) {
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
+  const out = {};
+  for (const k of CHECKS) if (typeof c[k] === 'boolean') out[k] = c[k];
+  for (const k of ['model', 'android']) if (typeof c[k] === 'string') out[k] = c[k].replace(/[^\w .()+-]/g, '').slice(0, 40);
+  return out;
+}
+
 /** ফোনের সাথে যোগাযোগ হয়েছে; চুপ থাকার অ্যালার্ট গিয়ে থাকলে ফিরেছে বলে জানায় */
 async function touch(device) {
   await pool.query('UPDATE sms_devices SET last_seen_at = NOW() WHERE id = $1', [device.id]);
@@ -180,9 +190,9 @@ async function heartbeat(device, body) {
   const sims = cleanSims(body.sims);
   const int = (v, max) => (Number.isInteger(v) && v >= 0 && v <= max ? v : null);
   await pool.query(
-    `UPDATE sms_devices SET battery = $2, charging = $3, app_version = COALESCE($4, app_version), queue_count = $5, permissions_ok = $6, sims = $7 WHERE id = $1`,
+    `UPDATE sms_devices SET battery = $2, charging = $3, app_version = COALESCE($4, app_version), queue_count = $5, permissions_ok = $6, sims = $7, checks = $8 WHERE id = $1`,
     [device.id, int(body.battery, 100), typeof body.charging === 'boolean' ? body.charging : null, str(body.app_version, /^[\w.+-]{1,20}$/),
-      int(body.queue, 1000000), typeof body.permissions_ok === 'boolean' ? body.permissions_ok : null, JSON.stringify(sims || [])]);
+      int(body.queue, 1000000), typeof body.permissions_ok === 'boolean' ? body.permissions_ok : null, JSON.stringify(sims || []), JSON.stringify(cleanChecks(body.checks))]);
   await touch(device);
   await applySims(device, sims);
   await checkPhone(device, body);

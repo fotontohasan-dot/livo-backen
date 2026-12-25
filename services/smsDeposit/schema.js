@@ -167,6 +167,13 @@ const COLUMNS = [
   'ALTER TABLE sms_records ADD COLUMN IF NOT EXISTS sim_id VARCHAR(64)',
   // ব্যালেন্স ফোনের আগের SMS থেকে নেওয়া, এখনো সরাসরি আসা কোনো SMS-এ মেলেনি
   'ALTER TABLE sms_accounts ADD COLUMN IF NOT EXISTS baseline_auto BOOLEAN NOT NULL DEFAULT false',
+  // ফোনে কোন অনুমতি ও সেটিং চালু (health.js); আগের ভার্সনের অ্যাপ পাঠায় না, তখন NULL
+  'ALTER TABLE sms_devices ADD COLUMN IF NOT EXISTS checks JSONB',
+  // জোড়ার কোডে শেষ চেষ্টার ফল: wrong | expired | locked
+  'ALTER TABLE sms_pair_codes ADD COLUMN IF NOT EXISTS last_try VARCHAR(10)',
+  'ALTER TABLE sms_pair_codes ADD COLUMN IF NOT EXISTS last_try_at TIMESTAMPTZ',
+  // কোনো কোডের সাথেই মেলে না এমন কোড শেষ কখন দেওয়া হয়েছে
+  'ALTER TABLE sms_settings ADD COLUMN IF NOT EXISTS unknown_code_at TIMESTAMPTZ',
   // এই লেনদেনের ঠিক আগের ব্যালেন্স; শিকলে জোড়া লাগলে বসে
   'ALTER TABLE sms_records ADD COLUMN IF NOT EXISTS prev_balance NUMERIC(14,2)',
   // payload: Telegram-এ এখনো না যাওয়া লেখা; গেলে NULL (alerts.js)

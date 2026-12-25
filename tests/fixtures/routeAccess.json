@@ -204,6 +204,7 @@
  "GET /payment/admin/payment-methods": "payment_methods_manage",
  "GET /payment/admin/payments": "payments_view",
  "GET /payment/admin/sms-deposit": "sms_deposit_manage",
+ "GET /payment/admin/sms-deposit/status": "sms_deposit_manage",
  "GET /payment/admin/summary": "reports_view",
  "GET /payment/admin/withdrawal-window": "withdrawal_window_manage",
  "GET /payment/deposit": "login",
