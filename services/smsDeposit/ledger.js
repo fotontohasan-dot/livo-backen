@@ -2,6 +2,7 @@
 // ফোন থেকে আসা SMS জমা রাখা ও প্রতিটা নাম্বারের ব্যালেন্সের শিকল।
 //
 // শিকল: পরের SMS সেটাই, যার (নতুন ব্যালেন্স − এই লেনদেনের বদল) = এখনকার ব্যালেন্স। যেটা মেলে না সেটা 'waiting' থাকে;
+// (bKash এজেন্টের SMS-এ কমিশন লেখা থাকে না, তাই ওখানে সামান্য বেশি ব্যালেন্স চলে: parser.hiddenCommission।)
 // না-মেলা SMS দিয়ে শিকল কখনো এগোয় না বা নতুন করে শুরু হয় না। তাই জাল SMS-এর পরে তার সাথে মেলানো আরেকটা
 // জাল SMS-ও আটকায়। ২ মিনিটেও ফাঁক না ভরলে hold (অটো বন্ধ); হারানো পুরনো SMS এসে ফাঁক ভরলে নিজে ওঠে, নইলে মালিক
 // ব্যালেন্স বসালে ওঠে।
@@ -47,7 +48,8 @@ const ms = (t) => (t ? new Date(t).getTime() : null);
  * lastAt: আগে জোড়া লাগা সবচেয়ে নতুন SMS-এর সময়; held: hold-এ আছে; freshId: এইমাত্র আসা SMS।
  */
 function longestPath(balance, waiting, { lastAt = null, held = false, freshId = null } = {}) {
-  const items = waiting.map((r) => ({ id: r.id, from: toPaisa(r.balance) - toPaisa(r.delta), to: toPaisa(r.balance), at: ms(r.phone_time) }));
+  const items = waiting.map((r) => ({ id: r.id, from: toPaisa(r.balance) - toPaisa(r.delta), to: toPaisa(r.balance), at: ms(r.phone_time),
+    slack: r.format_key ? parser.hiddenCommission(r.format_key, toPaisa(r.amount), r.commission === null ? null : toPaisa(r.commission)) : 0 }));
   const freshAt = held ? (items.find((x) => x.id === freshId) || { at: null }).at : null;
   const inOrder = (it, newest) => it.at === null || ((newest === null || it.at >= newest - ORDER_MS)
     && (freshAt === null || !used.has(freshId) || it.at >= freshAt));
@@ -57,7 +59,7 @@ function longestPath(balance, waiting, { lastAt = null, held = false, freshId = 
     if (path.length > best.length) best = path.slice();
     if (best.length === items.length || ++steps > 5000) return;
     for (const it of items) {
-      if (used.has(it.id) || it.from !== bal || !inOrder(it, newest)) continue;
+      if (used.has(it.id) || it.from < bal || it.from > bal + it.slack || !inOrder(it, newest)) continue;
       used.add(it.id); path.push(it);
       walk(it.to, Math.max(newest === null ? it.at : newest, it.at));
       used.delete(it.id); path.pop();
@@ -70,7 +72,7 @@ function longestPath(balance, waiting, { lastAt = null, held = false, freshId = 
 async function advance(client, account, freshId) {
   if (account.balance === null) return [];
   const waiting = (await client.query(
-    "SELECT id, balance, delta, phone_time FROM sms_records WHERE account_id = $1 AND chain_state = 'waiting' ORDER BY phone_time, id LIMIT 60", [account.id])).rows;
+    "SELECT id, balance, delta, phone_time, format_key, amount, commission FROM sms_records WHERE account_id = $1 AND chain_state = 'waiting' ORDER BY phone_time, id LIMIT 60", [account.id])).rows;
   const path = longestPath(toPaisa(account.balance), waiting, { lastAt: account.last_linked_at, held: account.hold, freshId });
   if (!path.length) return [];
   const ids = path.map((x) => x.id);

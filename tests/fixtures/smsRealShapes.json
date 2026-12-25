@@ -106,7 +106,7 @@
   "text": "Cash Out Tk 1,250.00 from 0170XXXX052 successful. Fee Tk 0.00. Balance Tk 21,604.35. TrxID TST3BF7AGQ at 24/12/2026 20:30",
   "delta": 125000,
   "balance": 2160435,
-  "number": null
+  "number": "0170****052"
  },
  {
   "provider": "bkash",
@@ -126,6 +126,6 @@
   "text": "Cash Out Received.\nAmount: Tk 1500.00\nCustomer: 017****0054\nTxnID: TST0MM97\nComm: Tk 6.15\nBalance: Tk 4210.08\n01/11/2026 11:08",
   "delta": 150615,
   "balance": 421008,
-  "number": null
+  "number": "017****0054"
  }
 ]

@@ -78,6 +78,39 @@ describe('সব ঠিক', () => {
     expect(await money(d)).toEqual([500, 'approved']);
     expect(Number((await h.account(f)).balance)).toBe(1503.05);
   });
+  // এজেন্টের আসল গঠন: নাম্বারের মাঝে ঢাকা, bKash-এ কমিশন লেখা নেই কিন্তু ব্যালেন্সে যোগ হয়
+  const cashOut = (d, balance, from = `${d.from.slice(0, 4)}XXXX${d.from.slice(8)}`) =>
+    `Cash Out Tk ${d.amount.toFixed(2)} from ${from} successful. Fee Tk 0.00. Balance Tk ${balance}. TrxID ${d.trx} at ${h.dhaka(Date.now())}`;
+  test('bKash এজেন্ট: ঢাকা নাম্বার ও না-লেখা কমিশন, পরপর দুটো', async () => {
+    const f = await h.newPhone({ type: 'agent' });
+    const [a, b] = [await h.newDeposit(), await h.newDeposit({ amount: 1000 })];
+    await h.call(f, 'event', h.event(f, cashOut(a, '1503.00')));
+    await h.call(f, 'event', h.event(f, cashOut(b, '2507.00')));
+    expect(await money(a)).toEqual([500, 'approved']);
+    expect(await money(b)).toEqual([1000, 'approved']);
+    expect(Number((await h.account(f)).balance)).toBe(2507);
+  });
+  test('bKash এজেন্ট: দেখা যাওয়া অঙ্ক না মিললে, বা ব্যালেন্স কম বা বেশি হলে pending', async () => {
+    for (const [balance, change, failed] of [['1503.00', true, 'number'], ['1500.99', false, 'balance'], ['1503.51', false, 'balance']]) {
+      await h.cleanupSms();
+      const f = await h.newPhone({ type: 'agent' });
+      const d = await h.newDeposit();
+      const last = change ? String((Number(d.from.slice(-1)) + 1) % 10) : d.from.slice(-1);
+      await h.call(f, 'event', h.event(f, cashOut(d, balance, `${d.from.slice(0, 4)}XXXX${d.from.slice(8, 10)}${last}`)));
+      expect(await money(d)).toEqual([0, 'pending']);
+      expect((await job(() => match.matchDeposit(d.id))).failed).toEqual(expect.arrayContaining([failed]));
+    }
+  });
+  test('Nagad এজেন্ট: ঢাকা নাম্বার, লেখা কমিশন', async () => {
+    const f = await h.newPhone({ provider: 'nagad', type: 'agent', primed: false });
+    const { BY_KEY } = require('../../services/smsDeposit/parser');
+    await pool.query("INSERT INTO sms_formats (format_key, template_hash) VALUES ('nagad.agent_cash_out', $1) ON CONFLICT (format_key) DO UPDATE SET template_hash = EXCLUDED.template_hash", [BY_KEY.get('nagad.agent_cash_out').hash]);
+    const text = (amt, from, trx, comm, bal) => `Cash Out Received.\nAmount: Tk ${amt}\nCustomer: ${from.slice(0, 3)}****${from.slice(7)}\nTxnID: ${trx}\nComm: Tk ${comm}\nBalance: Tk ${bal}\n${h.dhaka(Date.now())}`;
+    await h.call(f, 'event', h.event(f, text('100.00', '01700000001', h.rnd(8), '0.41', '1100.41'), { sender: 'NAGAD' }));
+    const d = await h.newDeposit({ method: 'nagad', trx: h.rnd(8) });
+    await h.call(f, 'event', h.event(f, text('500.00', d.from, d.trx, '2.05', '1602.46'), { sender: 'NAGAD' }));
+    expect(await money(d)).toEqual([500, 'approved']);
+  });
 });
 
 describe('একটা শর্তও না মিললে pending', () => {

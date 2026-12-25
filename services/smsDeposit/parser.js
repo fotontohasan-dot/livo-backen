@@ -160,19 +160,31 @@ function normalizePhone(raw) {
   return /^01[3-9]\d{8,9}$/.test(d) ? d : null;
 }
 
+/** এজেন্টের Cash Out SMS-এ নাম্বারের মাঝের অঙ্ক ঢাকা: "0170XXXX052" → "0170****052"। ৭ অঙ্কের কম দেখা গেলে null */
+function maskedPhone(raw) {
+  const d = String(raw || '').replace(/^\+?88(?=01)/, '').replace(/[Xx]/g, '*');
+  return /^01[\d*]{6}\d{3}$/.test(d) && d.includes('*') && d.replace(/\*/g, '').length >= 7 ? d : null;
+}
+
+// bKash এজেন্টের SMS-এ কমিশন লেখা থাকে না, অথচ ব্যালেন্সে যোগ হয় (আসল SMS-এ হাজারে ৩.৭৫ ও ৪ টাকা)।
+// তাই ব্যালেন্স হিসাবের চেয়ে সর্বোচ্চ হাজারে ৫ টাকা বেশি হতে পারে, কম কখনো নয়।
+const HIDDEN_COMMISSION = new Set(['bkash.agent_cash_out', 'bkash.agent_cash_in']);
+const hiddenCommission = (formatKey, amount, commission) => (HIDDEN_COMMISSION.has(formatKey) && commission === null ? Math.ceil(amount * 0.005) : 0);
+
 /**
- * গ্রাহকের দুই নাম্বার একই কি না। Rocket-এর ১২তম অঙ্কটা চেক অঙ্ক: একপাশে না থাকলে প্রথম ১১ অঙ্ক মেলে,
+ * গ্রাহকের দুই নাম্বার একই কি না। a = SMS-এর নাম্বার; ঢাকা থাকলে দেখা যাওয়া প্রতিটা অঙ্ক একই জায়গায় মিলতে হয়। Rocket-এর ১২তম অঙ্কটা চেক অঙ্ক: একপাশে না থাকলে প্রথম ১১ অঙ্ক মেলে,
  * দুপাশেই থাকলে পুরোটা মিলতে হয়।
  */
 function sameNumber(provider, a, b) {
   if (!a || !b) return false;
   if (a === b) return true;
+  if (a.includes('*')) return /^01\d{9}$/.test(b) && a.length === b.length && [...a].every((c, i) => c === '*' || c === b[i]);
   return provider === 'rocket' && a.length !== b.length && a.slice(0, 11) === b.slice(0, 11);
 }
 
 /**
  * @returns {{ ok: true, formatKey, kind, trxKey, customerNumber, amount, fee, commission, balance, delta, smsTime } | { ok: false }}
- * টাকার ঘর পয়সায়। customerNumber null হলে নাম্বার নেই বা ঢাকা।
+ * টাকার ঘর পয়সায়। customerNumber null হলে নাম্বার নেই বা ঢাকা; শুধু এজেন্টের Cash Out-এ ঢাকা নাম্বার "0170****052" রূপে থাকে।
  */
 function parseSms(provider, accountType, body) {
   const text = normalizeText(body);
@@ -187,7 +199,8 @@ function parseSms(provider, accountType, body) {
   const smsTime = f.time ? parseTime(f.time) : null;
   if (!money.amount || money.balance === null || (f.time && !smsTime)) return { ok: false };
   const delta = Object.entries(t.sign).reduce((sum, [k, s]) => sum + s * (money[k] || 0), 0);
-  return { ok: true, formatKey: t.key, kind: t.kind, trxKey: f.trx.toUpperCase(), customerNumber: normalizePhone(f.phone), ...money, delta, smsTime };
+  const customerNumber = normalizePhone(f.phone) || (t.key.endsWith('.agent_cash_out') ? maskedPhone(f.phone) : null);
+  return { ok: true, formatKey: t.key, kind: t.kind, trxKey: f.trx.toUpperCase(), customerNumber, ...money, delta, smsTime };
 }
 
 /** যেসব লেনদেনের SMS-এ ব্যালেন্স লেখা থাকে না: পড়া যায় না, আর পরের SMS-এ ব্যালেন্স মেলে না */
@@ -196,4 +209,4 @@ const lacksBalance = (text) => /^Bill successfully paid\. Biller:/.test(normaliz
 /** অচেনা SMS-এর গঠন: অঙ্ক ও আইডি ঢাকা, তাই কোনো নাম্বার বা টাকা থাকে না */
 const maskText = (body) => normalizeText(body).replace(/\b(?=\w*\d)[A-Za-z0-9]{6,}\b/g, '#').replace(/\d/g, '#');
 
-module.exports = { PROVIDERS, TEMPLATES, BY_KEY, normalizeText, looksSecret, toPaisa, fromPaisa, parseTime, normalizePhone, sameNumber, parseSms, lacksBalance, maskText };
+module.exports = { PROVIDERS, TEMPLATES, BY_KEY, normalizeText, looksSecret, toPaisa, fromPaisa, parseTime, normalizePhone, sameNumber, hiddenCommission, parseSms, lacksBalance, maskText };

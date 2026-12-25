@@ -74,6 +74,19 @@ test('নাম্বারের মিল: Rocket-এর ১১ ও ১২ অ
   expect(p.sameNumber('bkash', '017000000015', '01700000001')).toBe(false);
   expect(p.sameNumber('bkash', null, null)).toBe(false);
 });
+test('ঢাকা নাম্বারের মিল: দেখা যাওয়া প্রতিটা অঙ্ক', () => {
+  expect(p.sameNumber('bkash', '0170****052', '01700000052')).toBe(true);
+  expect(p.sameNumber('bkash', '0170****052', '01700000053')).toBe(false);
+  expect(p.sameNumber('bkash', '0170****052', '01800000052')).toBe(false);
+  expect(p.sameNumber('bkash', '0170****052', '0170****052'.replace('0170', '0171'))).toBe(false);
+  expect(p.sameNumber('bkash', '0170****052', '017000000052')).toBe(false);
+});
+test('না-লেখা কমিশনের ছাড় শুধু bKash এজেন্টে, আর লেখা থাকলে নয়', () => {
+  expect(p.hiddenCommission('bkash.agent_cash_out', 100000, null)).toBe(500);
+  expect(p.hiddenCommission('bkash.agent_cash_out', 100000, 410)).toBe(0);
+  expect(p.hiddenCommission('bkash.receive', 100000, null)).toBe(0);
+  expect(p.hiddenCommission('nagad.agent_cash_out', 100000, null)).toBe(0);
+});
 test('OTP ও PIN-এর SMS ধরা পড়ে, লেনদেনের SMS নয়', () => {
   for (const s of ['Your OTP is 123456', '123456 is your verification code', 'PIN: 1234', 'আপনার ওটিপি ১২৩৪৫৬']) expect(p.looksSecret(s)).toBe(true);
   for (const t of p.TEMPLATES) expect(p.looksSecret(sample(t.text, true))).toBe(false);
