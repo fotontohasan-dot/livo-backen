@@ -78,6 +78,7 @@ const tabButtons = tabs.map((t, i) =>
             field('min_withdraw', t('ap5_min_withdraw'), 'number', s.min_withdraw) +
             field('min_bet', t('ap5_min_bet'), 'number', s.min_bet) +
             field('max_bet', t('ap5_max_bet'), 'number', s.max_bet) +
+            field('max_win', t('adms_max_win'), 'number', s.max_win || 1000000) +
             field('max_daily_bets', t('ap5_max_daily_bets'), 'number', s.max_daily_bets)
         )}
 

@@ -5235,5 +5235,15 @@
   "app_ios_1": "Safari-তে bet420.net খুলুন।",
   "app_ios_2": "নিচের Share চিহ্নে চাপুন।",
   "app_ios_3": "Add to Home Screen বেছে Add চাপুন।",
-  "hc_more_categories": "আরও ক্যাটাগরি"
+  "hc_more_categories": "আরও ক্যাটাগরি",
+  "adms_max_win": "এক বাজিতে সর্বোচ্চ জেতা (৳)",
+  "bet_max_win": "এক বাজিতে সর্বোচ্চ ৳{value} জেতা যায়। বাজির টাকা কমান।",
+  "status_void": "বাতিল",
+  "admin_market_odds_needed": "আগে প্রতিটা ঘরে অডস (১-এর বেশি) দিন, তারপর মার্কেট খুলুন।",
+  "admin_market_match_over": "ম্যাচ শুরু বা শেষ হয়ে গেছে, মার্কেট খোলা যাবে না।",
+  "admin_market_feed_odds": "এই ম্যাচের অডস কোম্পানি থেকে নিজে আসে, হাতে বদলানো যায় না।",
+  "admin_btn_save_odds": "অডস সেভ",
+  "admin_status_closed": "বন্ধ",
+  "admin_status_void": "বাতিল",
+  "admin_start_time_hint": "বাংলাদেশ সময়। এই সময় হলেই বাজি নিজে বন্ধ হবে।"
 }

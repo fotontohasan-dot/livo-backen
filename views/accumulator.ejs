@@ -94,8 +94,8 @@
     <div class="im47-4">
       <div class="dz47-15">📜 <%= t.my_accumulators %></div>
       <% myAccas.forEach(a => {
-        const color = a.status === 'won' ? '#10b981' : a.status === 'lost' ? '#ef4444' : '#f59e0b';
-        const label = a.status === 'won' ? t.won : a.status === 'lost' ? t.lost : t.running;
+        const color = a.status === 'won' ? '#10b981' : a.status === 'lost' ? '#ef4444' : a.status === 'void' ? '#94a3b8' : '#f59e0b';
+        const label = a.status === 'won' ? t.won : a.status === 'lost' ? t.lost : a.status === 'void' ? t.status_void : t.running;
       %>
         <div class="dz47-16">
           <div class="im47-5">
@@ -109,7 +109,7 @@
             <% a.selections.forEach(s => {
               const sc = s.status === 'won' ? '#10b981' : s.status === 'lost' ? '#ef4444' : '#94a3b8';
             %>
-              <div style="font-size:11px;color:<%= sc %>;padding:2px 0;">• <%= s.market_name %> — <%= s.runner %> (<%= s.odd %>)</div>
+              <div style="font-size:11px;color:<%= sc %>;padding:2px 0;">• <%= s.market_name %> — <%= s.runner %> (<%= s.odd %>)<%= s.status === 'void' ? ' — ' + t.status_void : '' %></div>
             <% }) %>
           </div>
         </div>

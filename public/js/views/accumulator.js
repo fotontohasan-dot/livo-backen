@@ -7,12 +7,22 @@
   if (el) { try { cfg = JSON.parse(el.textContent) || {}; } catch (e) { cfg = {}; } }
 
   let slip = [];
+  let sending = false;
+  let ref = null; // একই স্লিপ আবার পাঠালে একই key — সার্ভার দুবার টাকা কাটে না
+
+  function newRef() {
+    try {
+      const a = new Uint8Array(12); window.crypto.getRandomValues(a);
+      return Array.from(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    } catch (e) { return String(Date.now()) + Math.random().toString(16).slice(2, 12); }
+  }
   const i18n = cfg;
 
   function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
   function boostFor(n){ if(n>=5) return 30; if(n===4) return 20; if(n===3) return 10; return 0; }
 
   function renderSlip() {
+    ref = null; // স্লিপ বদলালে নতুন বাজি
     const box = document.getElementById('betSlip');
     const items = document.getElementById('slipItems');
     document.getElementById('slipCount').innerText = slip.length;
@@ -55,16 +65,19 @@
   document.getElementById('slipStake').addEventListener('input', renderSlip);
 
   async function placeAcca() {
+    if (sending) return;
     const stake = parseInt(document.getElementById('slipStake').value);
     if (!stake || stake < 10) { alert(i18n.minStake); return; }
     if (slip.length < 2) { alert(i18n.minSelections); return; }
 
     const selections = slip.map(s => ({ match_id:s.match, market_id:s.market, market_name:s.mname, runner:s.runner, odd:s.odd }));
 
+    ref = ref || newRef();
+    sending = true;
     try {
       const res = await fetch('/accumulator/place', {
         method:'POST',
-        headers:{'Content-Type':'application/json'},
+        headers:{'Content-Type':'application/json','Idempotency-Key':ref},
         body: JSON.stringify({ stake, selections })
       });
       const data = await res.json();
@@ -72,6 +85,8 @@
       if (data.success) location.reload();
     } catch(e) {
       alert(i18n.error);
+    } finally {
+      sending = false;
     }
   }
 

@@ -173,33 +173,50 @@
                 <span class="px-3 py-1 text-xs rounded-full u-bg-brand-grad u-on-brand"><%= m.type %></span>
               </td>
               <td class="text-center is-center">
-                <span class="font-mono text-lg font-semibold u-warning"><%= m.odds %></span>
+                <% const editable = match && !match.provider && !['settled', 'void'].includes(m.status) && m.runners.length; %>
+                <% if (editable) { %>
+                <form action="/admin/markets/<%= m.id %>/odds" method="POST" class="flex flex-wrap justify-center items-end gap-2">
+                  <% m.runners.forEach(r => { %>
+                  <label class="text-xs u-text-2"><%= r.label %>
+                    <input type="number" step="0.01" min="1.01" required name="odd_<%= r.key %>" value="<%= r.odd == null ? '' : r.odd %>" class="ui-input w-24 block">
+                  </label>
+                  <% }) %>
+                  <button type="submit" class="ui-btn ui-btn--soft-warning ui-btn--sm"><%= t('admin_btn_save_odds') %></button>
+                </form>
+                <% } else { %>
+                <span class="font-mono font-semibold u-warning"><%= m.runners.map(r => (r.key === '' ? '' : r.label + ' ') + (r.odd == null ? '—' : r.odd)).join(' · ') %></span>
+                <% } %>
               </td>
               <td class="text-center is-center">
                 <% if(m.status === 'open') { %>
                   <span class="ui-badge ui-badge--success"><%= t('admin_status_open') %></span>
                 <% } else if(m.status === 'settled') { %>
                   <span class="ui-badge ui-badge--neutral"><%= t('admin_status_settled') %></span>
+                <% } else if(m.status === 'closed' || m.status === 'void') { %>
+                  <span class="ui-badge ui-badge--neutral"><%= t(m.status === 'void' ? 'admin_status_void' : 'admin_status_closed') %></span>
                 <% } else { %>
                   <span class="ui-badge ui-badge--warning"><%= t('admin_status_suspended') %></span>
                 <% } %>
               </td>
               <td class="">
                 <div class="flex justify-center gap-2">
+                  <% const live = !['settled', 'void'].includes(m.status); %>
+                  <% if (live) { %>
                   <form action="/admin/markets/<%= m.id %>/toggle" method="POST">
                     <button type="submit" class="ui-btn ui-btn--primary ui-btn--sm">
                       <%= m.status === 'open' ? 'Suspend' : 'Open' %>
                     </button>
                   </form>
+                  <% } %>
                   
-                  <% if(m.status === 'open') { %>
+                  <% if (live) { %>
                   <button data-settle-id="<%= m.id %>" data-settle-name="<%= m.name %>" data-settle-runners="<%= (m.odds && typeof m.odds === 'object' ? Object.keys(m.odds) : (m.type === 'bookmaker' ? ['0','1'] : [])).join(',') %>" 
                           class="ui-btn ui-btn--soft-success ui-btn--sm gap-1">
                     <i class="fas fa-check"></i>
                     <span><%= t('admin_btn_settle') %></span>
                   </button>
                   <% } %>
-                  <% if(m.status === 'open' || m.status === 'suspended') { %>
+                  <% if (live) { %>
                   <form action="/admin/markets/<%= m.id %>/void" method="POST" data-confirm="<%= t('admin_confirm_void_market') %>">
                     <button type="submit" class="ui-btn ui-btn--soft-warning ui-btn--sm gap-1">
                       <i class="fas fa-undo"></i><span><%= t('admin_btn_void_market') %></span>

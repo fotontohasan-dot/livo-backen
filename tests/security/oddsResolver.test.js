@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { resolveOdd, MAX_ODD, FALLBACK_ODD } = require('../../services/oddsResolver');
+const { resolveOdd, MAX_ODD, hasUsableOdds } = require('../../services/oddsResolver');
 
 const ROOT = path.join(__dirname, '..', '..');
 
@@ -11,10 +11,14 @@ describe('oddsResolver: odds come from the server only (P2-04)', () => {
     expect(resolveOdd(market, 1)).toBe(2.4);
   });
 
-  test('falls back to the same defaults the match page renders', () => {
-    expect(resolveOdd({ type: 'bookmaker', odds: {} }, '0')).toBe(1.85);
-    expect(resolveOdd({ type: 'bookmaker', odds: null }, '1')).toBe(2.1);
-    expect(resolveOdd({ type: 'fancy', odds: {} }, 'yes')).toBe(1.75);
+  test('কোনো ডিফল্ট অডস নেই: অডস না বসালে বাজি হয় না', () => {
+    expect(resolveOdd({ type: 'bookmaker', odds: {} }, '0')).toBeNull();
+    expect(resolveOdd({ type: 'bookmaker', odds: null }, '1')).toBeNull();
+    expect(resolveOdd({ type: 'fancy', odds: {} }, 'yes')).toBeNull();
+    expect(hasUsableOdds({ type: 'bookmaker', odds: {} })).toBe(false);
+    expect(hasUsableOdds({ type: 'bookmaker', odds: { 0: 1.9, 1: 1 } })).toBe(false);
+    expect(hasUsableOdds({ type: 'bookmaker', odds: { 0: 1.9, 1: 1.9 } })).toBe(true);
+    expect(hasUsableOdds({ type: 'match_winner', odds: 1.9 })).toBe(true);
   });
 
   test('a market whose odds are a single number uses that number', () => {
@@ -39,15 +43,6 @@ describe('oddsResolver: odds come from the server only (P2-04)', () => {
     // এখন অচেনা রানার মানে null, আর কলার বাজিটাই বাতিল করে।
     expect(resolveOdd({ type: 'match_winner', odds: {} }, 'X')).toBeNull();
     expect(resolveOdd({ type: 'fancy', odds: {} }, 'no')).toBeNull();
-
-    // মার্কেট-টাইপের ডিফল্ট তালিকায় থাকা রানার আগের মতোই সার্ভার-নির্ধারিত
-    // অডস পায় — এই পরিবর্তনে বৈধ বাজি আটকায়নি।
-    expect(resolveOdd({ type: 'bookmaker', odds: {} }, '0')).toBe(1.85);
-    expect(resolveOdd({ type: 'bookmaker', odds: {} }, '1')).toBe(2.10);
-    expect(resolveOdd({ type: 'fancy', odds: {} }, 'yes')).toBe(1.75);
-
-    expect(FALLBACK_ODD).toBeGreaterThan(1);
-    expect(FALLBACK_ODD).toBeLessThanOrEqual(MAX_ODD);
   });
 
   test('a missing market or runner is still rejected', () => {
@@ -62,7 +57,7 @@ describe('oddsResolver: odds come from the server only (P2-04)', () => {
     expect(resolveOdd({ type: 'bookmaker', odds: { '0': -5 } }, '0')).toBeNull();
     expect(resolveOdd({ type: 'bookmaker', odds: { '0': MAX_ODD + 1 } }, '0')).toBeNull();
     expect(resolveOdd({ type: 'bookmaker', odds: { '0': 'abc' } }, '0')).toBeNull();
-    expect(resolveOdd({ type: 'bookmaker', odds: { '0': null } }, '0')).toBe(1.85);
+    expect(resolveOdd({ type: 'bookmaker', odds: { '0': null } }, '0')).toBeNull();
   });
 
   test('runner কী দিয়ে অডস পাচার করা যায় না', () => {

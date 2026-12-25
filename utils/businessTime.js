@@ -54,6 +54,16 @@ function endOfDay(dayStr = today()) {
   return startOfDay(addDays(dayStr, 1));
 }
 
+/** datetime-local ফর্মের মান ('YYYY-MM-DDTHH:MM', ব্যবসায়িক সময়) → UTC Date; ভুল হলে null। */
+function parseLocalDateTime(input) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::\d{2})?$/.exec(String(input || '').trim());
+  if (!m) return null;
+  const [y, mo, d, h, mi] = m.slice(1).map(Number);
+  const wall = new Date(Date.UTC(y, mo - 1, d, h, mi));
+  if (wall.getUTCMonth() !== mo - 1 || wall.getUTCDate() !== d || h > 23 || mi > 59) return null;
+  return new Date(wall.getTime() - tzOffsetMinutes(wall) * 60000);
+}
+
 /** নির্দিষ্ট মুহূর্তে ব্যবসায়িক টাইমজোনের UTC অফসেট (মিনিটে)। */
 function tzOffsetMinutes(at = new Date()) {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -151,4 +161,4 @@ function sqlBusinessDate(col, tzParam) {
   return `((${col} AT TIME ZONE current_setting('TimeZone')) AT TIME ZONE ${tzParam}::text)::date`;
 }
 
-module.exports = { normalizeDay, today, businessDay, businessWeekday, businessMonthKey, monthLabelBn, quickRange, sqlBusinessDate, addDays, startOfDay, endOfDay, sqlTimezone, tzOffsetMinutes, BUSINESS_TZ };
+module.exports = { parseLocalDateTime, normalizeDay, today, businessDay, businessWeekday, businessMonthKey, monthLabelBn, quickRange, sqlBusinessDate, addDays, startOfDay, endOfDay, sqlTimezone, tzOffsetMinutes, BUSINESS_TZ };

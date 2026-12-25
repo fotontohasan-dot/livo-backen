@@ -7,26 +7,11 @@
 // services/accumulator.js-এও market.odds না থাকলে ক্লায়েন্টের odd fallback হিসেবে
 // ব্যবহৃত হতো, একই সমস্যা।
 //
-// এখানকার resolveOdd() শুধু সার্ভারে জমা market.odds, নাহলে সার্ভার-নির্ধারিত
-// ডিফল্ট ব্যবহার করে। ক্লায়েন্টের পাঠানো মান কখনো অডস হিসেবে গণ্য হয় না।
-
-// ডিফল্ট অডস — views/match-detail.ejs যা দেখায় ঠিক তাই, যাতে market.odds ফাঁকা
-// থাকলে প্লেয়ার যে সংখ্যাটা দেখে বাজি ধরেছে সেটাই সার্ভারে গণ্য হয়।
-const DEFAULT_ODDS = {
-  bookmaker: { '0': 1.85, '1': 2.10 },
-  default: { yes: 1.75 }
-};
-
-// যে মার্কেটে কোনো অডস সংরক্ষিত নেই তার জন্য শেষ ফলব্যাক। match-detail পেজে
-// bookmaker-এর প্রথম রানারের ডিফল্টও এটাই, তাই প্লেয়ার যা দেখে তার সাথে মেলে।
-const FALLBACK_ODD = 1.85;
+// resolveOdd() শুধু সার্ভারে জমা market.odds ব্যবহার করে। কোনো ডিফল্ট অডস নেই: অডস না বসালে সেই মার্কেটে বাজি হয় না
+// (ডিফল্টে সব ম্যাচে একই দাম চলত, আসল দাম যা-ই হোক)। ক্লায়েন্টের পাঠানো মান কখনো অডস হিসেবে গণ্য হয় না।
 
 // পেআউট বিস্ফোরণ ঠেকাতে সর্বোচ্চ সীমা — কোনো বৈধ মার্কেটে এর বেশি অডস থাকা উচিত না।
 const MAX_ODD = 1000;
-
-function defaultsFor(marketType) {
-  return DEFAULT_ODDS[marketType] || DEFAULT_ODDS.default;
-}
 
 function toValidOdd(raw) {
   const odd = typeof raw === 'number' ? raw : parseFloat(raw);
@@ -70,27 +55,8 @@ function resolveOdd(market, runner) {
   const key = runner === null || runner === undefined ? null : String(runner);
   if (!key) return null;
 
-  const stored = readStoredOdd(market, key);
-  if (stored !== undefined && stored !== null) {
-    return toValidOdd(stored);
-  }
-
-  const fallback = defaultsFor(market.type)[key];
-  if (fallback !== undefined) return toValidOdd(fallback);
-
-  // এখানে পৌঁছানো মানে: রানারটি মার্কেটের জমা অডসেও নেই, ওই মার্কেট-টাইপের
-  // ডিফল্ট তালিকাতেও নেই — অর্থাৎ ক্লায়েন্ট এমন একটা রানার পাঠিয়েছে যা এই
-  // মার্কেটে আদৌ নেই।
-  //
-  // আগে এই অবস্থায় FALLBACK_ODD (1.85) ফেরত যেত, ফলে বানানো রানার নামেও
-  // বাজি বসে যেত। সেটেলমেন্টের সময় ওই রানার কোনো ফলাফলের সাথে মেলে না, তাই
-  // বাজিটা অনির্দিষ্টকাল pending থেকে যেত বা ভুলভাবে সেটেল হতো — দুটোই
-  // রিপোর্টিং ও পেআউটের হিসাব নষ্ট করে।
-  //
-  // সঠিক আচরণ: অচেনা রানার প্রত্যাখ্যান করা। null পেলে কলার বাজি বাতিল করে।
-  // এতে অডস-বিহীন বৈধ মার্কেটও আটকাবে — সেটাই কাম্য, কারণ সার্ভার যে অডসে
-  // বাজি নিচ্ছে সেটা জানা না থাকলে বাজি নেওয়াই উচিত নয়।
-  return null;
+  // রানার জমা অডসে না থাকলে null → কলার বাজি বাতিল করে (অচেনা রানারের বাজি কোনো ফলের সাথে মিলত না)
+  return toValidOdd(readStoredOdd(market, key));
 }
 
 // Lay price comes ONLY from the feed's depth (markets.depth[runner].lay). There is
@@ -113,4 +79,20 @@ function isRunnerSuspended(market, runner) {
   return !!(d && typeof d === 'object' && d[String(runner)] && d[String(runner)].suspended === true);
 }
 
-module.exports = { resolveOdd, resolveLayOdd, isRunnerSuspended, MAX_ODD, DEFAULT_ODDS, FALLBACK_ODD };
+// মার্কেটের রানার-তালিকা। একক-সংখ্যার মার্কেট (পুরো সারিটাই এক রানার) → []
+function runnerKeys(market) {
+  const odds = market && market.odds;
+  const keys = odds && typeof odds === 'object' && !Array.isArray(odds) ? Object.keys(odds) : [];
+  if (!keys.length && market && market.type === 'bookmaker') return ['0', '1'];
+  return keys;
+}
+
+/** খোলার আগে: প্রতিটা রানারের বৈধ অডস আছে কি না */
+function hasUsableOdds(market) {
+  if (!market) return false;
+  if (typeof market.odds === 'number' || typeof market.odds === 'string') return toValidOdd(market.odds) !== null;
+  const keys = runnerKeys(market);
+  return keys.length > 0 && keys.every((k) => resolveOdd(market, k) !== null);
+}
+
+module.exports = { resolveOdd, resolveLayOdd, isRunnerSuspended, runnerKeys, hasUsableOdds, MAX_ODD };
