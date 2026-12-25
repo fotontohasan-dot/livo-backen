@@ -10,6 +10,7 @@ const businessTime = require('../../utils/businessTime');
 const { toPaisa, sameNumber, PROVIDERS } = require('./parser');
 const config = require('./config');
 const alerts = require('./alerts');
+const { gapNote } = require('./ledger');
 
 const FRESH_MS = 60 * 60 * 1000;
 const FUTURE_MS = 5 * 60 * 1000;
@@ -153,7 +154,7 @@ async function tryMatch(requestId) {
       await client.query('ROLLBACK');
       return null;
     }
-    out = { outcome: 'pending', failed: v.failed, mode: v.mode };
+    out = { outcome: 'pending', failed: v.failed, mode: v.mode, recordId: v.record ? v.record.id : null };
     if (v.ok && v.mode === 'on') {
       const used = await client.query(
         `UPDATE sms_records SET status = 'used', matched_request_id = $2, matched_user_id = $3, auto_approved_at = NOW()
@@ -253,7 +254,7 @@ async function auditCheck(requestId, out) {
 async function notifyPending(requestId, out, recordId) {
   if (out.outcome !== 'pending' && out.outcome !== 'would') return;
   if (out.mode !== 'on' && out.mode !== 'watch') return;
-  const note = out.outcome === 'would' ? 'সব মিলেছে: "চালু" থাকলে অ্যাপ্রুভ হতো' : `অটো হয়নি: ${reasonText(out.failed)}${await receivedOn(recordId)}`;
+  const note = out.outcome === 'would' ? 'সব মিলেছে: "চালু" থাকলে অ্যাপ্রুভ হতো' : `অটো হয়নি: ${reasonText(out.failed)}${await gapNote(recordId)}${await receivedOn(recordId)}`;
   await alerts.post(`pending:${requestId}:${recordId}`, { requestId, note });
 }
 
@@ -275,7 +276,7 @@ async function onDepositCreated(requestId, method) {
       await auditCheck(requestId, out);
       if (out.outcome === 'approved') return { approved: true, note: null };
       if (out.outcome === 'would') return { approved: false, note: 'সব মিলেছে: "চালু" থাকলে অ্যাপ্রুভ হতো' };
-      return { approved: false, note: out.failed ? `অটো হয়নি: ${reasonText(out.failed)}` : null };
+      return { approved: false, note: out.failed ? `অটো হয়নি: ${reasonText(out.failed)}${await gapNote(out.recordId)}${await receivedOn(out.recordId)}` : null };
     });
   } catch (e) {
     console.error('sms deposit match error:', e.message);

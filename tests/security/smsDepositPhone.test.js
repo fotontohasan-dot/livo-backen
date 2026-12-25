@@ -84,6 +84,26 @@ describe('সই', () => {
   });
 });
 
+test('ফোনের অ্যাপ থেকে ব্যালেন্স: নিজের নাম্বারে বসে, heartbeat-এ দেখা যায়, অডিট ও Telegram; অন্য ফোনের নাম্বার, ভুল সই বা ভুল লেখায় নয়', async () => {
+  const [f, other] = [await h.newPhone(), await h.newPhone()];
+  const beat = async (x) => (await h.call(x, 'heartbeat', { sims: [{ id: '1', slot: 0 }] })).body.accounts;
+  expect(await beat(f)).toEqual([{ id: f.accountId, name: `বিকাশ পার্সোনাল …${f.number.slice(-4)}`, balance: '1001.00', mismatch: false }]);
+  const set = (x, account_id, balance, over) => h.call(x, 'balance', { account_id, balance }, over);
+  expect((await set(f, f.accountId, '2500.75')).status).toBe(200);
+  expect((await beat(f))[0].balance).toBe('2500.75');
+  const log = (await pool.query("SELECT details FROM audit_logs WHERE action = 'SMS_ACCOUNT_BALANCE_PHONE' ORDER BY id DESC LIMIT 1")).rows[0].details;
+  expect(log).toMatchObject({ before: '1001.00', after: '2500.75', deviceId: f.deviceId });
+  expect((await pool.query("SELECT 1 FROM sms_alerts WHERE key LIKE $1", [`balance:${f.accountId}:%`])).rowCount).toBe(1);
+  for (const [who, id, value] of [[other, f.accountId, '1'], [f, other.accountId, '1'], [f, f.accountId, '-1'], [f, f.accountId, '1e5'], [f, f.accountId, 5], [f, 'x', '5']]) expect((await set(who, id, value)).status).toBe(400);
+  expect((await set(f, f.accountId, '9', { key: 'ab'.repeat(32) })).status).toBe(401);
+  expect((await beat(f))[0].balance).toBe('2500.75'); expect((await beat(other))[0].balance).toBe('1001.00');
+  // বসানোর পরের প্রথম SMS-এ অটো নয়, তারপর চলে
+  f.balance = 2500.75;
+  const [a, b] = [await h.newDeposit(), await h.newDeposit()];
+  await h.sms(f, { amount: 500, trx: a.trx, from: a.from }); expect(await h.status(a.id)).toBe('pending');
+  await h.sms(f, { amount: 500, trx: b.trx, from: b.from }); expect(await h.status(b.id)).toBe('approved');
+});
+
 describe('অ্যাপের নতুন ভার্সন', () => {
   const crypto = require('crypto');
   const rel = require('../../services/smsDeposit/appRelease');

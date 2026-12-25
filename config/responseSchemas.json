@@ -484,8 +484,9 @@
   "POST /wallet-callback/plexaris": ["account_balance", "balance", "data.balance", "msg", "outcome", "retry", "serverTime", "signature", "status", "statusCode"],
   "POST /wallet-callback/sms/app": ["serverTime"],
   "POST /wallet-callback/sms/app-release": ["result", "serverTime"],
+  "POST /wallet-callback/sms/balance": ["serverTime"],
   "POST /wallet-callback/sms/event": ["outcome", "serverTime"],
-  "POST /wallet-callback/sms/heartbeat": ["app.sha256", "app.size", "app.version", "senders.bkash[]", "senders.nagad[]", "senders.rocket[]", "senders.upay[]", "serverTime"],
+  "POST /wallet-callback/sms/heartbeat": ["accounts[].balance", "accounts[].id", "accounts[].mismatch", "accounts[].name", "app.sha256", "app.size", "app.version", "senders.bkash[]", "senders.nagad[]", "senders.rocket[]", "senders.upay[]", "serverTime"],
   "POST /wallet-callback/sms/pair": ["device_id", "key", "senders.bkash[]", "senders.nagad[]", "senders.rocket[]", "senders.upay[]", "serverTime"],
   "middleware": ["account_balance", "authenticated", "balance", "data.balance", "errorEn", "field", "maintenance", "msg", "persistent", "retry", "serverTime", "signature", "state", "status", "statusCode", "token"]
  },

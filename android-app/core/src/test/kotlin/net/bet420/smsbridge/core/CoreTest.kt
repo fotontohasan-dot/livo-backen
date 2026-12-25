@@ -41,6 +41,15 @@ class SharedSamplesTest {
     }
 }
 
+class MoneyTest {
+    @Test fun `হাতে লেখা ব্যালেন্স`() {
+        assertEquals("1234.50", Money.clean(" ১,২৩৪.৫০ "))
+        assertEquals("0", Money.clean("0"))
+        assertEquals("5000", Money.clean("৳ 5,000"))
+        for (bad in listOf("", "abc", "-5", "1.234", "1.2.3", "12345678901", ".5")) assertEquals(null, Money.clean(bad), bad)
+    }
+}
+
 class LinkTest {
     private class Store : Link.Store { override var refused = 0 }
     @Test fun `একটা 401-এ বাতিল নয়, পরপর কয়েকবারে বাতিল, পরে 200 এলে নিজে ঠিক`() {

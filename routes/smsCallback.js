@@ -5,6 +5,7 @@
 //   POST /wallet-callback/sms/pair        একবারের কোড দিয়ে ফোনের নিজের কী নেওয়া (এটাতে সই নেই)
 //   POST /wallet-callback/sms/event       একটা অফিসিয়াল SMS
 //   POST /wallet-callback/sms/heartbeat   ফোনের অবস্থা; উত্তরে অ্যাপের সবশেষ ভার্সন
+//   POST /wallet-callback/sms/balance     এই ফোনের একটা নাম্বারের এখনকার আসল ব্যালেন্স (সই করা ফোন)
 //   POST /wallet-callback/sms/app         অ্যাপের নতুন APK নামানো (সই করা ফোন)
 //   POST /wallet-callback/sms/app-release নতুন APK দেওয়া (GitHub Actions; অ্যাপের signing key-র সই, appRelease.js)
 //
@@ -13,6 +14,7 @@
 const express = require('express');
 const { createLimiter, ipKeyGenerator } = require('../middleware/rateLimitFactory');
 const { logEvent } = require('../services/auditLog');
+const { PublicError } = require('../utils/safeError');
 const devices = require('../services/smsDeposit/devices');
 const ledger = require('../services/smsDeposit/ledger');
 const match = require('../services/smsDeposit/match');
@@ -26,6 +28,7 @@ const byIp = (req) => ipKeyGenerator(req.ip);
 const limited = (req, res) => deny(res, 429, 'RATE_LIMITED');
 const pairLimiter = createLimiter('sms-pair', { windowMs: 15 * 60 * 1000, max: 10, keyGenerator: byIp, handler: limited });
 const deviceLimiter = createLimiter('sms-device', { windowMs: 60 * 1000, max: 240, keyGenerator: byIp, handler: limited });
+const balanceLimiter = createLimiter('sms-balance', { windowMs: 15 * 60 * 1000, max: 30, keyGenerator: byIp, handler: limited });
 const releaseLimiter = createLimiter('sms-release', { windowMs: 15 * 60 * 1000, max: 10, keyGenerator: byIp, handler: limited });
 const rawBody = express.raw({ type: '*/*', limit: '8kb' });
 
@@ -87,8 +90,15 @@ router.post('/event', deviceLimiter, rawBody, signed, async (req, res) => {
 router.post('/heartbeat', deviceLimiter, rawBody, signed, async (req, res) => {
   try {
     await ledger.heartbeat(req.smsDevice, req.smsBody);
-    return res.json({ success: true, senders: (await config.getConfig()).senders, app: await appRelease.latest(), serverTime: Date.now() });
+    return res.json({ success: true, senders: (await config.getConfig()).senders, app: await appRelease.latest(), accounts: await ledger.accountsOf(req.smsDevice), serverTime: Date.now() });
   } catch (e) { return fail(res, 'heartbeat', e); }
+});
+
+router.post('/balance', balanceLimiter, rawBody, signed, async (req, res) => {
+  try {
+    await ledger.setBalanceFromPhone(req.smsDevice, req.smsBody);
+    return res.json({ success: true, serverTime: Date.now() });
+  } catch (e) { return e instanceof PublicError ? deny(res, 400, 'INVALID_BALANCE') : fail(res, 'balance', e); }
 });
 
 router.post('/app', deviceLimiter, rawBody, signed, async (req, res) => {

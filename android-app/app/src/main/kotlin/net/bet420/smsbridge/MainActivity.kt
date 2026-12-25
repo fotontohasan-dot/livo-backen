@@ -14,6 +14,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager.LayoutParams.FLAG_SECURE
 import android.widget.*
+import net.bet420.smsbridge.core.Money
 
 /** একটাই পাতা: সংযোগ, অনুমতি, ব্যাটারি, SIM, শেষ SMS, জমা কত, পরীক্ষা। */
 class MainActivity : Activity() {
@@ -32,6 +33,8 @@ class MainActivity : Activity() {
         super.onResume()
         BridgeService.start(this)
         draw()
+        val shown = bridge.accounts
+        bridge.background { if (bridge.heartbeat() && bridge.accounts != shown) runOnUiThread { draw() } }
     }
 
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) = draw()
@@ -50,6 +53,7 @@ class MainActivity : Activity() {
         })
         if (bridge.paired) button(R.string.test_btn) { test() }
         message?.let { text(it, 16f) }
+        if (bridge.paired) balances()
         updates()
 
         val missing = Phone.missing(this)
@@ -75,6 +79,27 @@ class MainActivity : Activity() {
         section(R.string.sims, Phone.sims(this).orEmpty().joinToString("\n") { getString(R.string.sim_line, it.slot + 1, it.label) }.ifEmpty { getString(R.string.sim_none) })
         section(R.string.last_sms, time(prefs.lastSms))
         section(R.string.queued, bridge.queue.size().toString())
+    }
+
+    /** বটের হিসাবে প্রতিটা নাম্বারে কত আছে; না মিললে এখান থেকেই আসলটা বসানো যায় */
+    private fun balances() {
+        val all = bridge.accounts
+        section(R.string.balances, getString(if (all.isEmpty()) R.string.balances_none else R.string.balances_help))
+        for (a in all) {
+            text(if (a.balance == null) getString(R.string.balance_unset, a.name) else getString(if (a.mismatch) R.string.balance_bad else R.string.balance_ok, a.name, a.balance), 18f)
+            val input = EditText(this).apply {
+                hint = getString(R.string.balance_hint)
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
+            }
+            page.addView(input, MATCH_PARENT, WRAP_CONTENT)
+            button(R.string.balance_btn) {
+                val value = Money.clean(input.text.toString())
+                if (value == null) { message = getString(R.string.balance_wrong); draw() } else run {
+                    getString(when (bridge.setBalance(a.id, value)) { 200 -> R.string.balance_saved; 400 -> R.string.balance_wrong; 429 -> R.string.pair_wait; else -> R.string.no_net })
+                }
+            }
+        }
     }
 
     private fun updates() {

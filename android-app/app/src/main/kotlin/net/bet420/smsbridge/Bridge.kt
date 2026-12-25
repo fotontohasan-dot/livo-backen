@@ -86,6 +86,9 @@ class Prefs(context: Context) : Uploader.Clock, Link.Store {
     override fun now(): Long = System.currentTimeMillis()
 }
 
+/** এই ফোনে জোড়া একটা নাম্বার; balance = বটের হিসাবে এখন কত, null = এখনো বসানো হয়নি */
+data class Account(val id: Int, val name: String, val balance: String?, val mismatch: Boolean)
+
 /** অ্যাপের সব অংশ (SMS, সার্ভিস, WorkManager, পাতা) এর মাধ্যমেই কাজ করে */
 class Bridge private constructor(private val app: Context) {
     val prefs = Prefs(app)
@@ -97,6 +100,9 @@ class Bridge private constructor(private val app: Context) {
     val paired: Boolean get() = prefs.deviceId != null
     /** সার্ভার পরপর কয়েকবার চেনেনি। তখনও SMS জমা হয় ও heartbeat চলে, তাই ভুল হলে নিজে ঠিক হয়। */
     val revoked: Boolean get() = link.revoked
+    /** শুধু মেমরিতে; প্রতি heartbeat-এ সার্ভার থেকে আসে */
+    @Volatile var accounts: List<Account> = emptyList()
+        private set
     private class Response(val reply: Reply, val json: JSONObject?)
 
     fun background(block: () -> Unit) = worker.execute {
@@ -130,11 +136,24 @@ class Bridge private constructor(private val app: Context) {
             prefs.lastOk = System.currentTimeMillis()
             uploader.learnClock(r.reply)
             saveSenders(r.json)
+            r.json?.optJSONArray("accounts")?.let { all ->
+                accounts = (0 until all.length()).map(all::getJSONObject).map { a ->
+                    Account(a.getInt("id"), a.getString("name"), if (a.isNull("balance")) null else a.getString("balance"), a.optBoolean("mismatch"))
+                }
+            }
             val offer = r.json?.optJSONObject("app")
             val found = Updates.newer(BuildConfig.VERSION_CODE, offer?.optInt("version"), offer?.optString("sha256"), offer?.optInt("size"))
             if (found != prefs.release) { prefs.release = found; prefs.updateError = 0; prefs.lastUpdateTry = 0 }
         }
         return ok
+    }
+
+    /** জমা SMS আগে যায়, তারপর ব্যালেন্স: এর আগের SMS আর হিসাবে লাগে না। @return HTTP কোড; 200 = বসেছে, 0 = যাওয়া গেল না */
+    fun setBalance(account: Int, balance: String): Int {
+        if (flush() != Outcome.DONE) return 0
+        val code = post(Protocol.BALANCE, Json.obj("account_id" to account, "balance" to balance)).reply.code
+        if (code == 200) heartbeat()
+        return code
     }
 
     /** নতুন ভার্সনের ফাইল; পুরোটা এসেছে ও ছাপ মিলেছে তবেই true */

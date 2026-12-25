@@ -241,3 +241,14 @@ describe('দোকানদারের বিল', () => {
     const d = await h.newDeposit(); await h.sms(f, { amount: 500, trx: d.trx, from: d.from }); await stays(d, 'first');
   });
 });
+
+test('ব্যালেন্স না মিললে সাথে সাথে Telegram-এর লেখায় কত থাকার কথা আর কত আছে; SMS আগে বা ডিপোজিট আগে, দুভাবেই', async () => {
+  const f = await h.newPhone(); // 1001
+  const posts = jest.spyOn(alerts, 'post');
+  const a = await h.newDeposit(); await h.sms(f, { amount: 500, trx: a.trx, from: a.from, balance: 1200 });
+  const note = posts.mock.calls.find(([k]) => k.startsWith(`pending:${a.id}:`))[1].note; posts.mockRestore();
+  expect(note).toContain('থাকার কথা 1501.00, SMS-এ 1200.00');
+  const [trx, from] = [h.rnd(), uniquePhone()]; await h.sms(f, { amount: 500, trx, from, balance: 1300 });
+  const b = await h.newDeposit({ trx, from });
+  expect((await job(() => match.onDepositCreated(b.id, 'bkash'))).note).toContain('থাকার কথা 1501.00, SMS-এ 1300.00');
+});

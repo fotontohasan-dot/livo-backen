@@ -4,7 +4,7 @@
 // শিকল: পরের SMS সেটাই, যার (নতুন ব্যালেন্স − এই লেনদেনের বদল) = এখনকার ব্যালেন্স। যেটা মেলে না সেটা 'waiting' থাকে;
 // (bKash এজেন্টের SMS-এ কমিশন লেখা থাকে না, তাই ওখানে সামান্য বেশি ব্যালেন্স চলে: parser.hiddenCommission।)
 // না-মেলা SMS দিয়ে শিকল কখনো এগোয় না বা নতুন করে শুরু হয় না। তাই জাল SMS-এর পরে তার সাথে মেলানো আরেকটা
-// জাল SMS-ও আটকায়। ২ মিনিটেও ফাঁক না ভরলে hold: মালিককে জানানো হয়, না-মেলা SMS আটকে থাকে, মেলা SMS চলে; হারানো পুরনো SMS এসে ফাঁক ভরলে নিজে ওঠে, নইলে মালিক
+// জাল SMS-ও আটকায়। ১ মিনিটেও ফাঁক না ভরলে hold: মালিককে জানানো হয়, না-মেলা SMS আটকে থাকে, মেলা SMS চলে; হারানো পুরনো SMS এসে ফাঁক ভরলে নিজে ওঠে, নইলে মালিক
 // ব্যালেন্স বসালে ওঠে।
 //
 // সময়ের নিয়ম: শিকলের কোনো SMS তার আগেরগুলোর চেয়ে ২ মিনিটের বেশি পুরনো হতে পারে না (ORDER_MS)। hold-এ থাকলে আরও কড়া:
@@ -19,7 +19,7 @@ const config = require('./config');
 const parser = require('./parser');
 const alerts = require('./alerts');
 
-const GAP_SECONDS = 120;
+const GAP_SECONDS = 60;
 const ORDER_MS = 2 * 60 * 1000;
 const MAX_FUTURE_MS = 5 * 60 * 1000;
 const { toPaisa, fromPaisa } = parser;
@@ -96,7 +96,7 @@ async function advance(client, account, freshId) {
   return ids;
 }
 
-/** ফাঁক ২ মিনিটের বেশি থাকলে hold (সতর্কতা ও কড়া ক্রম; মেলা SMS-এর অটো চলে); ফাঁকের কারণে হওয়া hold ফাঁক ভরলে নিজে ওঠে। 'held' | 'lifted' | null */
+/** ফাঁক ১ মিনিটের বেশি থাকলে hold (সতর্কতা ও কড়া ক্রম; মেলা SMS-এর অটো চলে); ফাঁকের কারণে হওয়া hold ফাঁক ভরলে নিজে ওঠে। 'held' | 'lifted' | null */
 async function refreshHold(client, account) {
   const w = (await client.query(
     `SELECT COUNT(*)::int AS n, COALESCE(MIN(received_at) < NOW() - make_interval(secs => $2), false) AS late
@@ -116,15 +116,22 @@ async function setHold(client, account, reason) {
   return 'held';
 }
 
-/** প্রথম না-মেলা SMS: হিসাবে কত থাকার কথা, SMS-এ কত, ফারাক কত */
-async function gapOf(db, account) {
+/** প্রথম (বা recordId-র) না-মেলা SMS: হিসাবে কত থাকার কথা, SMS-এ কত, ফারাক কত */
+async function gapOf(db, account, recordId = null) {
   if (account.balance === null) return null;
   const w = (await db.query(
-    "SELECT trx_key, balance, delta FROM sms_records WHERE account_id = $1 AND chain_state = 'waiting' AND balance IS NOT NULL ORDER BY phone_time, id LIMIT 1", [account.id])).rows[0];
+    "SELECT trx_key, balance, delta FROM sms_records WHERE account_id = $1 AND chain_state = 'waiting' AND balance IS NOT NULL AND ($2::int IS NULL OR id = $2) ORDER BY phone_time, id LIMIT 1", [account.id, recordId])).rows[0];
   if (!w) return null;
   const bills = (await db.query("SELECT COALESCE(SUM(delta), 0)::numeric(14,2) AS s FROM sms_records WHERE account_id = $1 AND chain_state = 'waiting' AND balance IS NULL", [account.id])).rows[0].s;
   const expected = toPaisa(account.balance) + toPaisa(w.delta) + toPaisa(bills);
   return { trx: w.trx_key, expected: fromPaisa(expected), actual: w.balance, diff: fromPaisa(toPaisa(w.balance) - expected) };
+}
+
+/** Telegram-এর জন্য এক লাইন; ব্যালেন্স না মেলার কারণ না হলে খালি */
+async function gapNote(recordId) {
+  const a = recordId && (await pool.query('SELECT a.* FROM sms_accounts a JOIN sms_records r ON r.account_id = a.id WHERE r.id = $1', [recordId])).rows[0];
+  const gap = a ? await gapOf(pool, a, recordId) : null;
+  return gap ? `; ব্যালেন্স থাকার কথা ${gap.expected}, SMS-এ ${gap.actual}। আসল ব্যালেন্স ফোনের SMS ব্রিজ অ্যাপে বা অ্যাডমিন পাতায় বসান` : '';
 }
 
 const HOLD_TEXT = { gap: 'ব্যালেন্স মিলছে না: মাঝের কোনো SMS আসেনি, বা কোনো SMS জাল।', conflict: 'একই TrxID-তে আলাদা তথ্যের SMS এসেছে।' };
@@ -134,7 +141,7 @@ async function announceHold(account, change) {
     await alerts.raise(`hold:${account.id}`, `${label(account)}: ব্যালেন্স মিলছে না`,
       [HOLD_TEXT[account.hold_reason],
         ...(gap ? [`${gap.trx ? `TrxID ${gap.trx}: ` : ''}হিসাবের চেয়ে ${gap.diff.replace('-', '')} টাকা ${gap.diff.startsWith('-') ? 'কম। মাঝে টাকা বেরিয়েছে কি না দেখুন।' : 'বেশি। মাঝে টাকা ঢুকেছে কি না দেখুন।'}`] : []),
-        'শুধু না-মেলা লেনদেন আটকে আছে। পরেরগুলোও না মিললে অ্যাডমিন → SMS ডিপোজিট পাতায় আসল ব্যালেন্স বসান।']);
+        'শুধু না-মেলা লেনদেন আটকে আছে। পরেরগুলোও না মিললে আসল ব্যালেন্স বসান: ফোনের SMS ব্রিজ অ্যাপে, বা অ্যাডমিন → SMS ডিপোজিট পাতায়।']);
   } else if (change === 'lifted') {
     await alerts.clear(`hold:${account.id}`, `${label(account)}: ব্যালেন্স আবার মিলছে`);
   }
@@ -375,7 +382,27 @@ async function setBalance(accountId, raw) {
   return res;
 }
 
-/** প্রতি মিনিটে: ২ মিনিটের বেশি ফাঁক থাকলে hold */
+const PROVIDER_NAME = { bkash: 'বিকাশ', nagad: 'নগদ', rocket: 'রকেট', upay: 'উপায়' };
+const TYPE_NAME = { agent: 'এজেন্ট', personal: 'পার্সোনাল', merchant: 'মার্চেন্ট' };
+/** ফোনের অ্যাপে দেখানোর জন্য: এই ফোনে জোড়া নাম্বার ও বটের হিসাবের ব্যালেন্স */
+async function accountsOf(device) {
+  const rows = (await pool.query('SELECT id, provider, account_type, account_number, balance, hold FROM sms_accounts WHERE device_id = $1 AND removed_at IS NULL ORDER BY id', [device.id])).rows;
+  return rows.map((a) => ({ id: a.id, name: `${PROVIDER_NAME[a.provider]} ${TYPE_NAME[a.account_type]} …${String(a.account_number).slice(-4)}`, balance: a.balance, mismatch: a.hold }));
+}
+/** ফোনের অ্যাপ থেকে ব্যালেন্স বসানো: শুধু এই ফোনে জোড়া নাম্বারে। প্রতিবার অডিট লগ ও Telegram; পরের প্রথম SMS-এ অটো হয় না। */
+async function setBalanceFromPhone(device, { account_id: id, balance }) {
+  if (!Number.isSafeInteger(id) || typeof balance !== 'string') throw new PublicError('পাওয়া যায়নি।');
+  if (!(await pool.query('SELECT 1 FROM sms_accounts WHERE id = $1 AND device_id = $2 AND removed_at IS NULL', [id, device.id])).rowCount) throw new PublicError('পাওয়া যায়নি।');
+  const r = await setBalance(id, balance);
+  await require('../auditLog').logEvent({
+    actorType: 'system', actorId: null, actorUsername: 'sms-deposit', action: 'SMS_ACCOUNT_BALANCE_PHONE', category: 'financial', riskLevel: 'high',
+    details: { account: label(r.account), deviceId: device.id, device: device.name, before: r.before, after: r.after }
+  });
+  await alerts.post(`balance:${id}:${crypto.randomUUID()}`, { security: { icon: '💰', title: 'ফোনের অ্যাপ থেকে ব্যালেন্স বসানো হয়েছে', fields: [['নাম্বার', label(r.account)], ['ফোন', device.name], ['আগে', r.before === null ? '—' : r.before], ['এখন', r.after]] } });
+  return r;
+}
+
+/** প্রতি মিনিটে: ১ মিনিটের বেশি ফাঁক থাকলে hold */
 async function checkHolds() {
   const due = (await pool.query(
     `SELECT DISTINCT a.id FROM sms_accounts a JOIN sms_records r ON r.account_id = a.id AND r.chain_state = 'waiting' AND r.balance IS NOT NULL
@@ -389,4 +416,4 @@ async function checkHolds() {
   return due.length;
 }
 
-module.exports = { ingest, heartbeat, touch, setBalance, checkHolds, inTx, label, longestPath, gapOf, cleanEvent, GAP_SECONDS };
+module.exports = { ingest, heartbeat, touch, setBalance, checkHolds, inTx, label, longestPath, gapOf, gapNote, accountsOf, setBalanceFromPhone, cleanEvent, GAP_SECONDS };
