@@ -12,7 +12,6 @@ import android.text.InputType
 import android.text.format.DateFormat
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.view.WindowManager.LayoutParams.FLAG_SECURE
 import android.widget.*
 
 /** একটাই পাতা: সংযোগ, অনুমতি, ব্যাটারি, SIM, শেষ SMS, জমা কত, পরীক্ষা। */
@@ -39,9 +38,7 @@ class MainActivity : Activity() {
     private fun draw() {
         page.removeAllViews()
         val prefs = bridge.prefs
-        val pairing = !bridge.paired || bridge.revoked
-        window.setFlags(if (pairing) FLAG_SECURE else 0, FLAG_SECURE) // জোড়ার কোড স্ক্রিনশটে আসে না; বাকি পাতার স্ক্রিনশট নেওয়া যায়
-        if (pairing) pairing()
+        if (!bridge.paired || bridge.revoked) pairing()
         section(R.string.connection, when {
             bridge.revoked -> getString(R.string.conn_revoked)
             !bridge.paired -> getString(R.string.conn_none)
