@@ -1,4 +1,4 @@
-var LANG_EN = document.documentElement.lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
+var LANG_EN = (document.documentElement || {}).lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
 // public/pwa.js
 (function () {
   // ==== সার্ভিস ওয়ার্কার রেজিস্ট্রেশন ====

@@ -1,4 +1,4 @@
-var LANG_EN = document.documentElement.lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
+var LANG_EN = (document.documentElement || {}).lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
 // VIP উপহার কার্ড — ঘষলে (বা বোতামে চাপলে) সার্ভারে claim, তখনই পরিমাণ দেখায় ও টাকা জমা হয়।
 // পেজে (/profile/vip) নিজে চালু হয়; প্রোফাইল পপআপে ProfileModal.onContent দিয়ে।
 (function (w, d) {

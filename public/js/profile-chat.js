@@ -1,4 +1,4 @@
-var LANG_EN = document.documentElement.lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
+var LANG_EN = (document.documentElement || {}).lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
 // views/profile/chat.ejs-এর আচরণ: ক্যাটাগরি মেনু, তথ্য-ফর্ম ও লাইভ এজেন্ট চ্যাট।
 // কোনো ইনলাইন হ্যান্ডলার নেই (CSP script-src-attr 'none')।
 //

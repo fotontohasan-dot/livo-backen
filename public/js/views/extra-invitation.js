@@ -1,4 +1,4 @@
-var LANG_EN = document.documentElement.lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
+var LANG_EN = (document.documentElement || {}).lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
 // views/extra/invitation.ejs-এর ক্লায়েন্ট কোড।
 // docs/CSP.md ধাপ ৩: আগে ইনলাইন ব্লক ছিল আর সার্ভার-সাইড মান সরাসরি
 // JS স্ট্রিং-এর ভেতরে ইনজেক্ট হত। EJS-এর আউটপুট ট্যাগ HTML-এস্কেপ করে, যা

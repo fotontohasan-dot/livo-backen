@@ -1,4 +1,4 @@
-var LANG_EN = document.documentElement.lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
+var LANG_EN = (document.documentElement || {}).lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
 // views/profile/wheel.ejs-এর ক্লায়েন্ট কোড।
 // docs/CSP.md ধাপ ৩: সার্ভার-সাইড মান JSON ডেটা ব্লক থেকে আসে।
 // ঘরের অঙ্ক (cfg.segments) সার্ভার থেকে আসে; কোন ঘরে থামবে তা সার্ভার ঠিক করে।

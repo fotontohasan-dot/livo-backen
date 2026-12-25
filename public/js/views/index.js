@@ -1,4 +1,4 @@
-var LANG_EN = document.documentElement.lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
+var LANG_EN = (document.documentElement || {}).lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
 // views/index.ejs-এর ক্লায়েন্ট কোড: শুধু Recent Big Wins। গেম গ্রিড/ফিল্টার এখন সম্পূর্ণ সার্ভার-সাইডে।
 // docs/CSP.md ধাপ ৩। সার্ভার-সাইড মান JSON ডেটা ব্লক থেকে আসে।
 

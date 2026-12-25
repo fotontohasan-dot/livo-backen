@@ -392,7 +392,7 @@
       empty: t.no_badges_yet,
       earnedCount: badgesPreview.earnedCount,
       totalCount: badgesPreview.totalCount,
-      earned: badgesPreview.earned.map(function (b) { return { icon: b.icon, name: t('bdg_n_' + b.code), desc: t('bdg_d_' + b.code) }; })
+      earned: badgesPreview.earned.map(function (b) { return { icon: b.icon, name: locals.lang === 'en' && b.code ? t('bdg_n_' + b.code) : b.name, desc: locals.lang === 'en' && b.code ? t('bdg_d_' + b.code) : b.desc }; })
     }) %></script>
     <% } %>
 
@@ -467,7 +467,7 @@
     empty: t.no_badges_yet,
     earnedCount: badgesPreview.earnedCount,
     totalCount: badgesPreview.totalCount,
-    earned: badgesPreview.earned.map(function (b) { return { icon: b.icon, name: t('bdg_n_' + b.code), desc: t('bdg_d_' + b.code) }; })
+    earned: badgesPreview.earned.map(function (b) { return { icon: b.icon, name: locals.lang === 'en' && b.code ? t('bdg_n_' + b.code) : b.name, desc: locals.lang === 'en' && b.code ? t('bdg_d_' + b.code) : b.desc }; })
   }) %></script>
   <% } %>
 

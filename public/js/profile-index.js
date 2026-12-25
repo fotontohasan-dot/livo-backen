@@ -1,4 +1,4 @@
-var LANG_EN = document.documentElement.lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
+var LANG_EN = (document.documentElement || {}).lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
 // views/profile/index.ejs-এর আচরণ। আগে একটা ইনলাইন <script> ব্লক আর ৮টা
 // ইনলাইন onclick হ্যান্ডলার ছিল।
 //
