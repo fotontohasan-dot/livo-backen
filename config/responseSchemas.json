@@ -489,10 +489,10 @@
   "POST /wallet-callback/sms/app-release": ["result", "serverTime"],
   "POST /wallet-callback/sms/balance": ["serverTime"],
   "POST /wallet-callback/sms/event": ["outcome", "serverTime"],
-  "POST /wallet-callback/sms/heartbeat": ["accounts[].actual", "accounts[].balance", "accounts[].diff", "accounts[].expected", "accounts[].id", "accounts[].inToday", "accounts[].mode", "accounts[].number", "accounts[].outToday", "accounts[].provider", "accounts[].slot", "accounts[].type", "app.sha256", "app.size", "app.version", "senders.bkash[]", "senders.nagad[]", "senders.rocket[]", "senders.upay[]", "serverTime"],
+  "POST /wallet-callback/sms/heartbeat": ["gate_pin", "accounts[].actual", "accounts[].balance", "accounts[].diff", "accounts[].expected", "accounts[].id", "accounts[].inToday", "accounts[].mode", "accounts[].number", "accounts[].outToday", "accounts[].provider", "accounts[].slot", "accounts[].type", "app.sha256", "app.size", "app.version", "senders.bkash[]", "senders.nagad[]", "senders.rocket[]", "senders.upay[]", "serverTime"],
   "POST /wallet-callback/sms/history": ["items[].account_id", "items[].after", "items[].amount", "items[].at", "items[].before", "items[].deposit", "items[].fee", "items[].id", "items[].incoming", "items[].other", "items[].state", "items[].title", "items[].trx", "more", "serverTime"],
   "POST /wallet-callback/sms/number": ["serverTime"],
-  "POST /wallet-callback/sms/pair": ["device_id", "key", "senders.bkash[]", "senders.nagad[]", "senders.rocket[]", "senders.upay[]", "serverTime"],
+  "POST /wallet-callback/sms/pair": ["gate_pin", "device_id", "key", "senders.bkash[]", "senders.nagad[]", "senders.rocket[]", "senders.upay[]", "serverTime"],
   "middleware": ["account_balance", "authenticated", "balance", "data.balance", "errorEn", "field", "maintenance", "msg", "persistent", "retry", "serverTime", "signature", "state", "status", "statusCode", "token"]
  },
  "events": {

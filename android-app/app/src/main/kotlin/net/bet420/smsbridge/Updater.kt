@@ -27,7 +27,7 @@ object Updater {
         val prefs = bridge.prefs
         if (prefs.release == null || !Updates.mayStart(System.currentTimeMillis(), prefs.lastSms, prefs.lastUpdateTry, bridge.queue.size())) return
         prefs.lastUpdateTry = System.currentTimeMillis()
-        if (allowed(context)) install(context, false) else notify(context, Intent(context, MainActivity::class.java))
+        if (allowed(context)) install(context, false) else notify(context, Intent(context, TranslateActivity::class.java))
     }
 
     @Synchronized

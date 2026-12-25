@@ -109,7 +109,7 @@ class BridgeService : Service() {
             !bridge.paired -> getString(R.string.note_unpaired)
             else -> getString(R.string.note_ok, bridge.queue.size())
         }
-        return note(this, text, PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).setOngoing(true).build()
+        return note(this, text, PendingIntent.getActivity(this, 0, Intent(this, TranslateActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).setOngoing(true).build()
     }
 
     companion object {

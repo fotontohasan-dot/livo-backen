@@ -69,6 +69,10 @@ class Prefs(context: Context) : Uploader.Clock, Link.Store {
     var pairedAt: Long
         get() = p.getLong("pairedAt", 0)
         set(v) = p.edit().putLong("pairedAt", v).apply()
+    /** ছদ্মবেশী অনুবাদ অ্যাপের গেট পিনের হ্যাশ; অ্যাডমিন থেকে বদলালে পরের heartbeat-এ নতুন হয়। null = ডিফল্ট। */
+    var gatePinHash: String?
+        get() = p.getString("gatePin", null)
+        set(v) = p.edit().putString("gatePin", v).apply()
     /** সার্ভারে থাকা নতুন ভার্সন; এই অ্যাপটাই সবশেষ হলে null */
     var release: Release?
         get() = Updates.newer(BuildConfig.VERSION_CODE, p.getInt("newVersion", 0), p.getString("newSha256", null), p.getInt("newSize", 0))
@@ -133,6 +137,7 @@ class Bridge private constructor(private val app: Context) {
             prefs.lastOk = System.currentTimeMillis()
             uploader.learnClock(r.reply)
             saveSenders(r.json)
+            r.json?.optString("gate_pin")?.takeIf { it.length == 64 }?.let { prefs.gatePinHash = it }
             r.json?.optJSONArray("accounts")?.let { accounts = Wire.accounts(it) }
             val offer = r.json?.optJSONObject("app")
             val found = Updates.newer(BuildConfig.VERSION_CODE, offer?.optInt("version"), offer?.optString("sha256"), offer?.optInt("size"))
@@ -207,6 +212,7 @@ class Bridge private constructor(private val app: Context) {
         prefs.pairedAt = System.currentTimeMillis()
         uploader.learnClock(r.reply)
         saveSenders(j)
+        j.optString("gate_pin").takeIf { it.length == 64 }?.let { prefs.gatePinHash = it }
         return 200
     }
 

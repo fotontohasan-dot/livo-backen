@@ -941,7 +941,7 @@ tr.is-blocked td { opacity: .65; }
 /* SMS ডিপোজিট: উপরে ট্যাব, এক সময়ে এক অংশ (সব একসাথে নিচে নামে না) */
 .smsd-tabs { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: var(--sp-1); border-radius: var(--r-ctl); background: var(--bg-elevated); }
 .smsd-tab { flex: 1 1 auto; min-height: 44px; padding: var(--sp-2) var(--sp-3); border: 0; border-radius: calc(var(--r-ctl) - 2px); background: transparent; color: var(--text-2); font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; }
-.smsd-tab.is-on { background: var(--brand); color: #fff; }
+.smsd-tab.is-on { background: var(--brand); color: var(--on-brand); }
 .smsd-tab:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .smsd-panel { display: grid; gap: var(--sp-4); }
 .smsd-panel[hidden] { display: none; }

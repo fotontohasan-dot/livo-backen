@@ -72,7 +72,7 @@ router.post('/pair', pairLimiter, rawBody, async (req, res) => {
     if (!out) return deny(res, 401, 'INVALID_CODE');
     await logEvent({ req, actorType: 'system', actorUsername: 'sms-deposit', action: 'SMS_DEVICE_PAIRED', category: 'security', riskLevel: 'high', details: { deviceId: out.id, name: out.name } });
     await alerts.post(`paired:${out.id}`, { security: { icon: '📱', title: 'পেমেন্ট ফোন জোড়া লেগেছে', fields: [['ফোন', out.name]], ip: req.ip } });
-    return res.json({ success: true, device_id: out.deviceId, key: out.key, senders: (await config.getConfig()).senders, serverTime: Date.now() });
+    return res.json({ success: true, device_id: out.deviceId, key: out.key, senders: (await config.getConfig()).senders, gate_pin: await config.getGatePinHash(), serverTime: Date.now() });
   } catch (e) { return fail(res, 'pair', e); }
 });
 
@@ -92,7 +92,7 @@ router.post('/event', deviceLimiter, rawBody, signed, async (req, res) => {
 router.post('/heartbeat', deviceLimiter, rawBody, signed, async (req, res) => {
   try {
     await ledger.heartbeat(req.smsDevice, req.smsBody);
-    return res.json({ success: true, senders: (await config.getConfig()).senders, app: await appRelease.latest(), accounts: await phoneView.accounts(req.smsDevice), serverTime: Date.now() });
+    return res.json({ success: true, senders: (await config.getConfig()).senders, gate_pin: await config.getGatePinHash(), app: await appRelease.latest(), accounts: await phoneView.accounts(req.smsDevice), serverTime: Date.now() });
   } catch (e) { return fail(res, 'heartbeat', e); }
 });
 

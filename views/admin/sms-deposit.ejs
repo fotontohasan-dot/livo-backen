@@ -144,6 +144,17 @@
   <div id="sms-health" data-url="<%= base %>/status"><%- include('./partials/sms-health') %></div>
   </div>
   <div class="smsd-panel" data-tab-panel="settings" hidden>
+  <section class="ui-card smsd-card">
+    <h2><%= t('smsd_gate_title') %></h2>
+    <p class="u-small u-text-2"><%= t('smsd_gate_note') %></p>
+    <p class="u-small"><span class="ui-badge ui-badge--sm ui-badge--<%= d.gatePinSet ? 'success' : 'neutral' %>"><%= t(d.gatePinSet ? 'smsd_gate_custom' : 'smsd_gate_default') %></span></p>
+    <form method="POST" action="<%= base %>/gate-pin" class="smsd-form" data-pm-2fa-form>
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label class="ui-field"><span class="ui-label"><%= t('smsd_gate_new') %></span><input class="ui-input" type="password" name="pin" inputmode="numeric" autocomplete="off" minlength="4" maxlength="8" pattern="[0-9]*" placeholder="● ● ● ● ● ●" required></label>
+      <%- include('./partials/sms-2fa') %>
+      <button type="submit" class="ui-btn ui-btn--primary"><%= t('smsd_gate_save') %></button>
+    </form>
+  </section>
   
   <section class="ui-card smsd-card">
     <h2><%= t('smsd_formats') %></h2>

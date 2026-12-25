@@ -174,6 +174,8 @@ const COLUMNS = [
   'ALTER TABLE sms_pair_codes ADD COLUMN IF NOT EXISTS last_try_at TIMESTAMPTZ',
   // কোনো কোডের সাথেই মেলে না এমন কোড শেষ কখন দেওয়া হয়েছে
   'ALTER TABLE sms_settings ADD COLUMN IF NOT EXISTS unknown_code_at TIMESTAMPTZ',
+  // ছদ্মবেশী অনুবাদ অ্যাপের গেট পিনের হ্যাশ (অ্যাডমিন সেট করেন; প্লেইন পিন কখনো যায় না)। null = অ্যাপের ডিফল্ট।
+  'ALTER TABLE sms_settings ADD COLUMN IF NOT EXISTS gate_pin_hash CHAR(64)',
   // এই লেনদেনের ঠিক আগের ব্যালেন্স; শিকলে জোড়া লাগলে বসে
   'ALTER TABLE sms_records ADD COLUMN IF NOT EXISTS prev_balance NUMERIC(14,2)',
   // payload: Telegram-এ এখনো না যাওয়া লেখা; গেলে NULL (alerts.js)
