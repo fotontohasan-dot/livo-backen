@@ -59,8 +59,8 @@
     <% (badges || []).forEach(b => { %>
       <div style="background:<%= b.earned ? 'rgba(16,185,129,0.1)' : 'rgba(255,255,255,0.04)' %>;border:1px solid <%= b.earned ? '#10b981' : 'rgba(255,255,255,0.08)' %>;border-radius:14px;padding:16px;text-align:center;<%= b.earned ? '' : 'opacity:0.55;' %>">
         <div style="font-size:38px;margin-bottom:6px;<%= b.earned ? '' : 'filter:grayscale(1);' %>"><%= b.icon %></div>
-        <div class="dz73-7"><%= b.name %></div>
-        <div class="dz73-8"><%= b.desc %></div>
+        <div class="dz73-7"><%= t('bdg_n_' + b.code) %></div>
+        <div class="dz73-8"><%= t('bdg_d_' + b.code) %></div>
         <div class="im74-4">
           <% if (b.earned && b.claimable) { %>
             <form method="POST" action="/profile/badges/<%= encodeURIComponent(b.code) %>/claim" class="rwd-claim-form">

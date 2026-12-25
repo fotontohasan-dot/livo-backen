@@ -1580,7 +1580,7 @@ async function applyMigrations(pool) {
     {
       const cnt = await pool.query('SELECT COUNT(*)::int AS c FROM promo_popup_slides');
       if (cnt.rows[0].c === 0) {
-        const seed = [{"img": "/images/popups/popup_01_500cr_mystery.png", "t": "রহস্যময় পুরস্কার — ৫০০ কোটি টাকা!", "x": "প্রতি মাসের ২০ তারিখ — ৫০০ কোটি টাকার ফ্রি এক্সক্লুসিভ পুরস্কার, পরবর্তী সৌভাগ্যবান ব্যক্তি হতে পারেন আপনি।"}, {"img": "/images/popups/popup_02_800cr_member_day.png", "t": "সদস্য উদযাপন দিবস", "x": "প্রতি মাসের ১০ তারিখ — ৮০০ কোটি টাকার নগদ পুরস্কার, যত বেশি বাজি তত বেশি ভাগ্যবান।"}, {"img": "/images/popups/popup_03_first_deposit_100pct.png", "t": "প্রথম ডিপোজিটে ১০০% বোনাস", "x": ""}, {"img": "/images/popups/popup_04_invite_500taka.png", "t": "বন্ধুকে আমন্ত্রণ জানান, পান ৫০০ টাকা", "x": "প্রতিটি বন্ধুর প্রথম ডিপোজিটে আপনি পাবেন ৫০০ টাকা বোনাস, এজেন্ট কমিশন সর্বোচ্চ ১.০% পর্যন্ত।"}];
+        const seed = [1, 2, 3, 4].map((n) => ({ img: `/images/popups/offer-${n}-bn.webp`, t: ['রহস্যময় পুরস্কার', 'সদস্য উদযাপন দিবস', 'প্রথম ডিপোজিটে ১০০% বোনাস', 'বন্ধুকে আমন্ত্রণ জানান'][n - 1], x: '' }));
         for (let i = 0; i < seed.length; i++) {
           await pool.query(
             'INSERT INTO promo_popup_slides (image_url, title_bn, text_bn, sort_order) VALUES ($1, $2, $3, $4)',
@@ -1590,12 +1590,9 @@ async function applyMigrations(pool) {
       }
     }
 
-    // পপআপের ছবি নতুন করে কাটা হয়েছে; নতুন নাম, কারণ ব্রাউজার পুরনো নামের ছবি ৩০ দিন মনে রাখে
-    await pool.query(`UPDATE promo_popup_slides SET image_url = REPLACE(image_url, '_modal.', '.')
-      WHERE image_url ~ '^/images/popups/popup_0[1-4]_[a-z0-9_]+_modal[.](png|webp)$'`);
-    // প্রথম ডিপোজিটের পপআপ: ৫০% নয়, ১০০%
-    await pool.query(`UPDATE promo_popup_slides SET image_url = '/images/popups/popup_03_first_deposit_100pct.png', title_bn = 'প্রথম ডিপোজিটে ১০০% বোনাস', text_bn = ''
-      WHERE image_url ~ '^/images/popups/popup_03_first_deposit_50pct[.](png|webp)$'`);
+    // সাইটের নিজের ৪টা পপ-আপের নতুন ছবি (বাংলা ও ইংরেজি, ভাষা বাছে services/promoPopup.js); লেখা ছবিতেই আছে
+    await pool.query(`UPDATE promo_popup_slides SET image_url = '/images/popups/offer-' || substring(image_url from 'popup_0([1-4])') || '-bn.webp', text_bn = '', text_en = ''
+      WHERE image_url ~ '^/images/popups/popup_0[1-4]_[a-z0-9_]+[.](png|webp)$'`);
 
     console.log("✅ All tables migration completed successfully");
 

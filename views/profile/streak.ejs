@@ -119,7 +119,7 @@
           <div class="dz66-15">
             <div>
               <div class="dz66-16"><%= h.description %></div>
-              <div class="dz66-17"><%= new Date(h.created_at).toLocaleDateString('bn-BD') %></div>
+              <div class="dz66-17"><%= new Date(h.created_at).toLocaleDateString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %></div>
             </div>
             <div class="dz66-18">+<%= h.amount %></div>
           </div>

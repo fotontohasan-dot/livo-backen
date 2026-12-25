@@ -1,3 +1,4 @@
+var LANG_EN = document.documentElement.lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
 // views/payment/wallet.ejs-এর ক্লায়েন্ট কোড।
 // আগে টেমপ্লেটের ভেতরে ইনলাইন ব্লক ছিল; docs/CSP.md ধাপ ৩ অনুযায়ী বাইরে
 // আনা হয়েছে যাতে CSP-র script-src থেকে unsafe-inline সরানো যায়।
@@ -10,11 +11,11 @@ function refreshWalletBalance() {
     .then(function (r) { return r.json(); })
     .then(function (data) {
       if (data.success) {
-        var formatted = '৳ ' + Number(data.coins).toLocaleString('bn-BD');
+        var formatted = '৳ ' + Number(data.coins).toLocaleString(LANG_EN ? 'en-US' : 'bn-BD');
         document.getElementById('whBalanceText').textContent = formatted;
         document.querySelectorAll('.wh-summary-card .wh-mini-value')[0].textContent = formatted;
         document.querySelectorAll('.wh-summary-card .wh-mini-value')[3].textContent = formatted;
-        document.getElementById('whUpdatedText').textContent = 'এখনই';
+        document.getElementById('whUpdatedText').textContent = (LANG_EN ? 'Just now' : 'এখনই');
       }
     })
     .catch(function () {})

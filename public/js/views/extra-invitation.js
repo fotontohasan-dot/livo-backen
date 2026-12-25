@@ -1,3 +1,4 @@
+var LANG_EN = document.documentElement.lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
 // views/extra/invitation.ejs-এর ক্লায়েন্ট কোড।
 // docs/CSP.md ধাপ ৩: আগে ইনলাইন ব্লক ছিল আর সার্ভার-সাইড মান সরাসরি
 // JS স্ট্রিং-এর ভেতরে ইনজেক্ট হত। EJS-এর আউটপুট ট্যাগ HTML-এস্কেপ করে, যা
@@ -11,7 +12,7 @@
 
   // কোড একা কোথাও বসাতে হয় না, লিংকেই কাজ হয়; তাই কপিতে বার্তা, কোড ও লিংক একসাথে যায়
   function shareText() {
-    return 'BET420-তে যোগ দিন! আমার রেফারেল কোড: ' + (cfg.referralCode || '') + ' ' + (cfg.referralLink || '');
+    return (LANG_EN ? 'Join BET420! My referral code: ' : 'BET420-তে যোগ দিন! আমার রেফারেল কোড: ') + (cfg.referralCode || '') + ' ' + (cfg.referralLink || '');
   }
 
   // ক্লিপবোর্ড না পেলে (পুরনো ব্রাউজার) লিংকটা সিলেক্ট হয়, যাতে হাতে কপি করা যায়

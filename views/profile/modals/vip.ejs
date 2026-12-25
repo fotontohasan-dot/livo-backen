@@ -16,7 +16,7 @@
     <% _cards.forEach(function (c) { %>
     <div class="vsc-card<%= c.claimed ? ' vsc-done' : '' %>" data-vsc-id="<%= c.id %>">
       <div class="vsc-prize">
-        <span class="vsc-amt"><%= c.claimed ? ('৳' + Number(c.amount).toLocaleString('bn-BD')) : '' %></span>
+        <span class="vsc-amt"><%= c.claimed ? ('৳' + Number(c.amount).toLocaleString(_loc)) : '' %></span>
         <small class="vsc-lbl">VIP <%= c.level_name || c.to_level %> — <%= c.claimed ? t('vip_card_won') : t('upgrade_bonus') %></small>
       </div>
       <% if (!c.claimed) { %>

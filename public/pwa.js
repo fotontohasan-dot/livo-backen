@@ -1,3 +1,4 @@
+var LANG_EN = document.documentElement.lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
 // public/pwa.js
 (function () {
   // ==== সার্ভিস ওয়ার্কার রেজিস্ট্রেশন ====
@@ -16,7 +17,7 @@
     if (document.getElementById('pwaInstallBtn')) return;
     const btn = document.createElement('button');
     btn.id = 'pwaInstallBtn';
-    btn.innerHTML = '📲 অ্যাপ ইনস্টল করুন';
+    btn.innerHTML = (LANG_EN ? '📲 Install the app' : '📲 অ্যাপ ইনস্টল করুন');
     btn.style.cssText = [
       'position:fixed', 'right:16px', 'bottom:calc(86px + env(safe-area-inset-bottom, 0px))', 'z-index:9999',
       'background:#f59e0b', 'color:#111', 'border:none', 'padding:12px 18px',
@@ -79,11 +80,11 @@
     ].join(';');
 
     var text = document.createElement('span');
-    text.textContent = '\uD83D\uDCF2 অ্যাপ হিসেবে ইনস্টল করতে নিচের শেয়ার বাটনে ট্যাপ করে "Add to Home Screen" বেছে নিন।';
+    text.textContent = (LANG_EN ? '\uD83D\uDCF2 To install as an app, tap the Share button below and choose "Add to Home Screen".' : '\uD83D\uDCF2 অ্যাপ হিসেবে ইনস্টল করতে নিচের শেয়ার বাটনে ট্যাপ করে "Add to Home Screen" বেছে নিন।');
 
     var closeBtn = document.createElement('button');
     closeBtn.type = 'button';
-    closeBtn.setAttribute('aria-label', 'বন্ধ করুন');
+    closeBtn.setAttribute('aria-label', (LANG_EN ? 'Close' : 'বন্ধ করুন'));
     closeBtn.textContent = '\u2715';
     closeBtn.style.cssText = 'margin-left:auto;background:none;border:none;color:#f59e0b;font-weight:700;font-size:16px;cursor:pointer;';
 

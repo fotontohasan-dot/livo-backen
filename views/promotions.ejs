@@ -106,17 +106,10 @@
 
   <%
     var ppBannerTitles = [t('pp_banner_1'), t('pp_banner_2'), t('pp_banner_3'), t('pp_banner_4'), t('pp_banner_5'), t('pp_banner_6'), t('pp_banner_7'), t('pp_banner_8'), t('pp_banner_9'), t('pp_banner_10')];
-    var ppStaticPopups = [
-      ['popup_01_500cr_mystery', t('pp_pop_1')],
-      ['popup_02_800cr_member_day', t('pp_pop_2')],
-      ['popup_03_first_deposit_100pct', t('pp_pop_3')],
-      ['popup_04_invite_500taka', t('pp_pop_4')]
-    ];
-    var ppSeen = {};
-    ppStaticPopups.forEach(function (x) { ppSeen['/images/popups/' + x[0] + '.png'] = true; ppSeen['/images/popups/' + x[0] + '.webp'] = true; });
-    var ppDyn = (typeof promoPopup !== 'undefined' && promoPopup && promoPopup.slides) ? promoPopup.slides.filter(function (sl) { return sl.image && !ppSeen[sl.image]; }) : [];
+    var ppDyn = (typeof promoPopup !== 'undefined' && promoPopup && promoPopup.slides) ? promoPopup.slides.filter(function (sl) { return sl.image && !sl.stock; }) : [];
     var ppAnn = (typeof activeAnnouncements !== 'undefined' && activeAnnouncements) ? activeAnnouncements.filter(function (a) { return a.type === 'popup' || a.type === 'inapp'; }) : [];
-    var ppLang = (typeof lang !== 'undefined') ? lang : 'bn';
+    var ppLang = (typeof lang !== 'undefined' && lang === 'en') ? 'en' : 'bn';
+    var ppNotes = { 1: t('pp_note_1'), 4: t('pp_note_4'), 10: t('pp_note_10') };
   %>
   <!-- মূল বোনাস — কমপ্যাক্ট কার্ড; "বিস্তারিত" চাপলে পপআপে পুরো বর্ণনা -->
   <section class="pp-sec" aria-label="<%= t('pp_sec_main') %>">
@@ -134,7 +127,7 @@
       </div>
       <dialog class="pc-dlg" id="pcd-<%= k + 1 %>" aria-label="<%= x.ti %>">
         <div class="pc-dlg-box <%= x.c %>">
-          <button type="button" class="pc-x" data-pc-close aria-label="close">&times;</button>
+          <button type="button" class="pc-x" data-pc-close aria-label="<%= t('ann_close') %>">&times;</button>
           <div class="pc-dlg-ico"><%= x.i %></div>
           <h3><%= x.ti %></h3>
           <p class="pc-dlg-sub"><%= x.sh %></p>
@@ -153,7 +146,8 @@
     <div class="pp-list">
       <% for (var pi = 1; pi <= 10; pi++) { %>
       <div class="pp-card" id="promo-<%= pi %>">
-        <img src="/images/promo-banners/promo-<%= pi %>.jpg" alt="<%= ppBannerTitles[pi - 1] %>" loading="<%= pi <= 2 ? 'eager' : 'lazy' %>" decoding="async" width="1365" height="768">
+        <img src="/images/promo-banners/banner-<%= pi %>-<%= ppLang %>.webp" alt="<%= ppBannerTitles[pi - 1] %>" loading="<%= pi <= 2 ? 'eager' : 'lazy' %>" decoding="async" width="1200" height="446">
+        <% if (ppNotes[pi]) { %><div class="pp-cap"><span><%= ppNotes[pi] %></span></div><% } %>
       </div>
       <% } %>
     </div>
@@ -163,14 +157,11 @@
   <section class="pp-sec" aria-label="<%= t('pp_sec_popup') %>">
     <h2 class="pp-sec-title"><i class="fas fa-bell"></i> <%= t('pp_sec_popup') %></h2>
     <div class="pp-popgrid">
-      <% ppStaticPopups.forEach(function (x, i) { %>
-      <div class="pp-card" id="popup-<%= i + 1 %>">
-        <picture>
-          <source srcset="/images/popups/<%= x[0] %>.webp" type="image/webp">
-          <img src="/images/popups/<%= x[0] %>.png" alt="<%= x[1] %>" loading="lazy" decoding="async">
-        </picture>
+      <% for (var pj = 1; pj <= 4; pj++) { %>
+      <div class="pp-card" id="popup-<%= pj %>">
+        <img src="/images/popups/offer-<%= pj %>-<%= ppLang %>.webp" alt="<%= t('pp_pop_' + pj) %>" loading="lazy" decoding="async" width="900" height="1206">
       </div>
-      <% }) %>
+      <% } %>
       <% ppDyn.forEach(function (sl, i) { %>
       <% var tag = sl.link ? 'a' : 'div'; %>
       <<%= tag %> class="pp-card" id="popup-x<%= i + 1 %>"<% if (sl.link) { %> href="<%= sl.link %>"<% } %>>

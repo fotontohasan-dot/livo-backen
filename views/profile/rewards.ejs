@@ -221,7 +221,7 @@
         <div class="rw-tier-ico">🏆</div>
         <div class="rw-tier-head">
           <div class="rw-tier-lbl"><%= t.todays_sports_turnover %></div>
-          <div class="rw-tier-num"><%= Number(reward.turnover).toLocaleString('bn-BD') %></div>
+          <div class="rw-tier-num"><%= Number(reward.turnover).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %></div>
         </div>
         <div class="rw-tier-go">→</div>
       </div>
@@ -392,7 +392,7 @@
       empty: t.no_badges_yet,
       earnedCount: badgesPreview.earnedCount,
       totalCount: badgesPreview.totalCount,
-      earned: badgesPreview.earned.map(function (b) { return { icon: b.icon, name: b.name, desc: b.desc }; })
+      earned: badgesPreview.earned.map(function (b) { return { icon: b.icon, name: t('bdg_n_' + b.code), desc: t('bdg_d_' + b.code) }; })
     }) %></script>
     <% } %>
 
@@ -402,7 +402,7 @@
       <div class="im76-5">👥</div>
       <div class="im76-6">
         <div class="dz75-11"><%= t.referral_program %></div>
-        <div class="dz75-12"><%= referralSummary.totalInvites %> <%= t.invited_total_commission %> <%= Number(referralSummary.totalCommission).toLocaleString('bn-BD') %><%= t.taka %></div>
+        <div class="dz75-12"><%= referralSummary.totalInvites %> <%= t.invited_total_commission %> <%= Number(referralSummary.totalCommission).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %><%= t.taka %></div>
       </div>
       <div class="rw-go rw-gray">→</div>
     </a>
@@ -425,7 +425,7 @@
             %>
               <tr class="dz75-37">
                 <td class="rw-tier-td<%= reached ? ' rw-tier-td-hit' : '' %>">
-                  <%= reached ? '✅ ' : '' %><%= Number(tier.min_turnover).toLocaleString('bn-BD') %>+
+                  <%= reached ? '✅ ' : '' %><%= Number(tier.min_turnover).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %>+
                 </td>
                 <td class="dz75-40">
                   <%= tier.bonus_amount %><%= t.taka %></td>
@@ -467,7 +467,7 @@
     empty: t.no_badges_yet,
     earnedCount: badgesPreview.earnedCount,
     totalCount: badgesPreview.totalCount,
-    earned: badgesPreview.earned.map(function (b) { return { icon: b.icon, name: b.name, desc: b.desc }; })
+    earned: badgesPreview.earned.map(function (b) { return { icon: b.icon, name: t('bdg_n_' + b.code), desc: t('bdg_d_' + b.code) }; })
   }) %></script>
   <% } %>
 
@@ -477,7 +477,7 @@
     <div class="im76-5">👥</div>
     <div class="im76-6">
       <div class="dz75-11"><%= t.referral_program %></div>
-      <div class="dz75-12"><%= referralSummary.totalInvites %> <%= t.invited_total_commission %> <%= Number(referralSummary.totalCommission).toLocaleString('bn-BD') %><%= t.taka %></div>
+      <div class="dz75-12"><%= referralSummary.totalInvites %> <%= t.invited_total_commission %> <%= Number(referralSummary.totalCommission).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %><%= t.taka %></div>
     </div>
     <div class="rw-go rw-gray">→</div>
   </a>

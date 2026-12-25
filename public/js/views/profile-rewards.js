@@ -1,3 +1,4 @@
+var LANG_EN = document.documentElement.lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
 // views/profile/rewards.ejs-এর ক্লায়েন্ট কোড।
 // আগে টেমপ্লেটের ভেতরে ইনলাইন ব্লক ছিল; docs/CSP.md ধাপ ৩ অনুযায়ী বাইরে
 // আনা হয়েছে যাতে CSP-র script-src থেকে unsafe-inline সরানো যায়।
@@ -47,25 +48,25 @@
     highlight(eggBtn, 'goldenEggDot', !status.goldenEgg.claimed && !status.goldenEgg.locked);
     highlight(redBtn, 'redCardDot', !status.redPacket.claimed && !status.redPacket.locked);
     if (status.goldenEgg.claimed) {
-      eggStatusEl.textContent = 'আজকেরটা নেওয়া হয়ে গেছে ✅';
-      eggBtn.disabled = true; eggBtn.textContent = 'নেওয়া হয়েছে';
+      eggStatusEl.textContent = (LANG_EN ? 'Already claimed today ✅' : 'আজকেরটা নেওয়া হয়ে গেছে ✅');
+      eggBtn.disabled = true; eggBtn.textContent = (LANG_EN ? 'Claimed' : 'নেওয়া হয়েছে');
     } else if (status.goldenEgg.locked) {
-      eggStatusEl.textContent = '🔒 আনলক করতে আজ একটি ডিপোজিট করুন';
-      eggBtn.disabled = true; eggBtn.textContent = 'আনলক করতে আজ একটি ডিপোজিট করুন'; eggBtn.classList.add('rw-locked-txt');
+      eggStatusEl.textContent = (LANG_EN ? '🔒 Make a deposit today to unlock' : '🔒 আনলক করতে আজ একটি ডিপোজিট করুন');
+      eggBtn.disabled = true; eggBtn.textContent = (LANG_EN ? 'Make a deposit today to unlock' : 'আনলক করতে আজ একটি ডিপোজিট করুন'); eggBtn.classList.add('rw-locked-txt');
     } else {
-      eggStatusEl.textContent = 'ডিমে টোকা দিয়ে টাকা জিতুন';
-      eggBtn.disabled = false; eggBtn.textContent = 'ডিম ভাঙুন'; eggBtn.classList.remove('rw-locked-txt');
+      eggStatusEl.textContent = (LANG_EN ? 'Tap the egg to win taka' : 'ডিমে টোকা দিয়ে টাকা জিতুন');
+      eggBtn.disabled = false; eggBtn.textContent = (LANG_EN ? 'Break the egg' : 'ডিম ভাঙুন'); eggBtn.classList.remove('rw-locked-txt');
     }
 
     if (status.redPacket.claimed) {
-      redStatusEl.textContent = 'আজকেরটা নেওয়া হয়ে গেছে ✅';
-      redBtn.disabled = true; redBtn.textContent = 'নেওয়া হয়েছে';
+      redStatusEl.textContent = (LANG_EN ? 'Already claimed today ✅' : 'আজকেরটা নেওয়া হয়ে গেছে ✅');
+      redBtn.disabled = true; redBtn.textContent = (LANG_EN ? 'Claimed' : 'নেওয়া হয়েছে');
     } else if (status.redPacket.locked) {
-      redStatusEl.textContent = '🔒 আজ ডিপোজিট করুন, তারপর খুলতে পারবেন';
-      redBtn.disabled = true; redBtn.textContent = 'আনলক করতে আজ একটি ডিপোজিট করুন'; redBtn.classList.add('rw-locked-txt');
+      redStatusEl.textContent = (LANG_EN ? '🔒 Deposit today, then you can open it' : '🔒 আজ ডিপোজিট করুন, তারপর খুলতে পারবেন');
+      redBtn.disabled = true; redBtn.textContent = (LANG_EN ? 'Make a deposit today to unlock' : 'আনলক করতে আজ একটি ডিপোজিট করুন'); redBtn.classList.add('rw-locked-txt');
     } else {
-      redStatusEl.textContent = 'দৈনিক লাল প্যাকেট খুলুন';
-      redBtn.disabled = false; redBtn.textContent = 'খুলুন'; redBtn.classList.remove('rw-locked-txt');
+      redStatusEl.textContent = (LANG_EN ? 'Open the daily red packet' : 'দৈনিক লাল প্যাকেট খুলুন');
+      redBtn.disabled = false; redBtn.textContent = (LANG_EN ? 'Open' : 'খুলুন'); redBtn.classList.remove('rw-locked-txt');
     }
   }
 
@@ -73,8 +74,8 @@
     .then(function (r) { return r.json(); })
     .then(function (d) { if (d.ok) applyStatus(d.status); })
     .catch(function () {
-      eggStatusEl.textContent = 'লোড করা যায়নি';
-      redStatusEl.textContent = 'লোড করা যায়নি';
+      eggStatusEl.textContent = (LANG_EN ? 'Could not load' : 'লোড করা যায়নি');
+      redStatusEl.textContent = (LANG_EN ? 'Could not load' : 'লোড করা যায়নি');
     });
 
   // ডিম ভাঙা — ৯টি UI সেল; সার্ভারের বিদ্যমান ০–৭ index mapping অপরিবর্তিত
@@ -105,17 +106,17 @@
           .then(function (res) {
             eggResult.style.display = 'block';
             if (res.ok) {
-              eggResult.textContent = '🎉 আপনি ' + res.amount + ' টাকা জিতেছেন!';
-              eggBtn.disabled = true; eggBtn.textContent = 'নেওয়া হয়েছে'; highlight(eggBtn, 'goldenEggDot', false);
-              eggStatusEl.textContent = 'আজকেরটা নেওয়া হয়ে গেছে ✅';
+              eggResult.textContent = (LANG_EN ? '🎉 You won ' : '🎉 আপনি ') + res.amount + (LANG_EN ? ' taka!' : ' টাকা জিতেছেন!');
+              eggBtn.disabled = true; eggBtn.textContent = (LANG_EN ? 'Claimed' : 'নেওয়া হয়েছে'); highlight(eggBtn, 'goldenEggDot', false);
+              eggStatusEl.textContent = (LANG_EN ? 'Already claimed today ✅' : 'আজকেরটা নেওয়া হয়ে গেছে ✅');
             } else {
-              eggResult.textContent = res.message || 'সমস্যা হয়েছে।';
+              eggResult.textContent = res.message || (LANG_EN ? 'Something went wrong.' : 'সমস্যা হয়েছে।');
             }
             eggGrid.style.display = 'none';
           })
           .catch(function () {
             eggResult.style.display = 'block';
-            eggResult.textContent = 'সার্ভার ত্রুটি।';
+            eggResult.textContent = (LANG_EN ? 'Server error.' : 'সার্ভার ত্রুটি।');
             eggGrid.style.display = 'none';
           });
       });
@@ -130,15 +131,15 @@
       .then(function (r) { return r.json(); })
       .then(function (res) {
         if (res.ok) {
-          redStatusEl.textContent = '🎉 আপনি ' + res.amount + ' টাকা জিতেছেন!';
-          redBtn.textContent = 'নেওয়া হয়েছে'; highlight(redBtn, 'redCardDot', false);
+          redStatusEl.textContent = (LANG_EN ? '🎉 You won ' : '🎉 আপনি ') + res.amount + (LANG_EN ? ' taka!' : ' টাকা জিতেছেন!');
+          redBtn.textContent = (LANG_EN ? 'Claimed' : 'নেওয়া হয়েছে'); highlight(redBtn, 'redCardDot', false);
         } else {
-          redStatusEl.textContent = res.message || 'সমস্যা হয়েছে।';
+          redStatusEl.textContent = res.message || (LANG_EN ? 'Something went wrong.' : 'সমস্যা হয়েছে।');
           redBtn.disabled = false;
         }
       })
       .catch(function () {
-        redStatusEl.textContent = 'সার্ভার ত্রুটি।';
+        redStatusEl.textContent = (LANG_EN ? 'Server error.' : 'সার্ভার ত্রুটি।');
         redBtn.disabled = false;
       });
   });

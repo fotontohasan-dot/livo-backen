@@ -71,7 +71,7 @@
     <div class="dz65-7" id="vipProgressBox" data-progress="<%= vip.progress %>" data-total-turnover="<%= vip.totalTurnover %>" data-to-next="<%= vip.toNext %>" data-next-name="<%= vip.next ? vip.next.name : '' %>" data-is-max="<%= vip.next ? '0' : '1' %>">
       <div class="im66-3">
         <span class="dz65-8"><%= t.total_turnover %></span>
-        <span class="dz65-9" id="vipTurnoverText"><%= Number(vip.totalTurnover).toLocaleString('bn-BD') %></span>
+        <span class="dz65-9" id="vipTurnoverText"><%= Number(vip.totalTurnover).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %></span>
       </div>
 
       <!-- বার + ভাসমান সংখ্যা -->
@@ -94,7 +94,7 @@
       <% if (vip.next) { %>
         <div class="dz65-16">
           <%= t.next_level %> <strong class="dz65-17"><%= vip.next.name %></strong> <%= t.need_more %>
-          <strong class="dz65-18" id="vipToNextText"><%= Number(vip.toNext).toLocaleString('bn-BD') %></strong> <%= t.turnover_required %>
+          <strong class="dz65-18" id="vipToNextText"><%= Number(vip.toNext).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %></strong> <%= t.turnover_required %>
         </div>
       <% } else { %>
         <div class="dz65-19" id="vipMaxMsg"><%= t.max_vip_reached %></div>
@@ -114,7 +114,7 @@
               <%= reached ? '✅' : '🔒' %> <%= l.name %> (<%= t.level_paren %> <%= l.level %>)
             </div>
             <div class="dz65-22">
-              <%= t.turnover_label %> <%= Number(l.min_turnover).toLocaleString('bn-BD') %>
+              <%= t.turnover_label %> <%= Number(l.min_turnover).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %>
             </div>
           </div>
           <div class="im66-5">

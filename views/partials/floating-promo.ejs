@@ -2,18 +2,11 @@
 <% if (!locals.isAgentUser) { -%>
 <!-- ভাসমান প্রোমো + প্যানেল + দৈনিক রিওয়ার্ড (গ্লাস মডাল) -->
 <%
-  // এই ৪টা পপআপ ইমেজ /public/images/popups/-এ রাখা আছে (PNG + সমনামের .webp জোড়া,
-  // client-এর resolveImgSrc() স্বয়ংক্রিয়ভাবে WebP সমর্থন থাকলে .webp বেছে নেয়,
-  // না থাকলে .png-এ fallback করে)। যে পেজ এই partial include করে সে চাইলে
-  // popupImg1..4 locals পাস করে ওভাররাইড করতে পারবে; না করলে এই ডিফল্টগুলো ব্যবহৃত হয়।
-  const popupImg1 = typeof locals.popupImg1 !== 'undefined' && locals.popupImg1
-    ? locals.popupImg1 : '/images/popups/popup_01_500cr_mystery.png';
-  const popupImg2 = typeof locals.popupImg2 !== 'undefined' && locals.popupImg2
-    ? locals.popupImg2 : '/images/popups/popup_02_800cr_member_day.png';
-  const popupImg3 = typeof locals.popupImg3 !== 'undefined' && locals.popupImg3
-    ? locals.popupImg3 : '/images/popups/popup_03_first_deposit_100pct.png';
-  const popupImg4 = typeof locals.popupImg4 !== 'undefined' && locals.popupImg4
-    ? locals.popupImg4 : '/images/popups/popup_04_invite_500taka.png';
+  // DB কনফিগ না এলে এই ৪টা দেখায় (services/promoPopup.js-এর একই ছবি)
+  const popupLang = locals.lang === 'en' ? 'en' : 'bn';
+  const popupImages = [1, 2, 3, 4].map(function (n) { return '/images/popups/offer-' + n + '-' + popupLang + '.webp'; });
+  const popupWords = {};
+  ['taken', 'locked', 'claim', 'wait', 'won', 'done', 'problem', 'pick', 'egg_taken', 'egg_locked', 'egg_more'].forEach(function (k) { popupWords[k] = t('drp_' + k); });
 %>
 
 <style nonce="<%= cspNonce %>">
@@ -45,7 +38,11 @@
   /* ===== Popup modal: responsive 320px -> 3200px, WebP-ready image ===== */
   /* ফ্রেম/ওভারলে/অ্যানিমেশন — মানগুলো অ্যাডমিন সেটিংস থেকে JS দিয়ে CSS ভেরিয়েবলে বসে (/admin/popups) */
   #lpPopup { position: fixed; inset: 0; background: rgba(0,0,0,var(--pp-overlay, 0.55)); backdrop-filter: blur(var(--pp-blur, 8px)); -webkit-backdrop-filter: blur(var(--pp-blur, 8px)); z-index: 10010; display: none; align-items: var(--pp-align, center); justify-content: center; padding: 22px; }
-  #lpPopup .pp-box { background: var(--pp-bg, #fff); border-radius: var(--pp-radius, 18px); border: var(--pp-bw, 0px) solid var(--pp-bc, #fff); max-width: min(var(--pp-maxw, 480px), 95vw, var(--pp-vhw, 95vw)); width: 100%; max-height: 85vh; position: relative; overflow: hidden; display: flex; flex-direction: column; margin: 0 auto; }
+  #lpPopup .pp-box { background: var(--pp-bg, linear-gradient(180deg, rgba(10,30,30,.72), rgba(5,10,14,.84))); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); border-radius: var(--pp-radius, 26px); border: var(--pp-bw, 1.5px) solid var(--pp-bc, rgba(125,245,220,.55)); box-shadow: 0 24px 70px rgba(0,0,0,.6), 0 0 46px rgba(0,212,154,.28), inset 0 1px 0 rgba(255,255,255,.25); max-width: min(var(--pp-maxw, 480px), 95vw, var(--pp-vhw, 95vw)); width: 100%; max-height: 88vh; position: relative; overflow: hidden; display: flex; flex-direction: column; margin: 0 auto; }
+  @media (prefers-reduced-motion: no-preference) {
+    #lpPopup .pp-box { animation: ppIn .5s cubic-bezier(.2,1.2,.35,1) both; }
+    @keyframes ppIn { from { opacity: 0; transform: translateY(34px) scale(.92); } }
+  }
   #lpPopup .pp-scroll { overflow-y: auto; flex: 1; }
   #lpPopup .pp-media { width: 100%; overflow: hidden; }
   #lpPopup .pp-media.fixed { aspect-ratio: var(--pp-ratio); }
@@ -65,46 +62,30 @@
   #lpPopup .pp-anim-zoom .pp-media { animation: ppZoom 0.35s ease both; }
   #lpPopup .pp-anim-slide .pp-media { animation: ppSlide 0.35s ease both; }
   #lpPopup .pp-caption { padding: 14px 18px 4px; text-align: center; }
-  #lpPopup .pp-caption h2 { font-size: 16px; font-weight: 800; margin: 0 0 5px; color: #111 !important; -webkit-text-fill-color: #111 !important; background: none !important; }
-  #lpPopup .pp-caption p { font-size: 12px; margin: 0; color: #444 !important; -webkit-text-fill-color: #444 !important; line-height: 1.5; }
+  #lpPopup .pp-caption h2 { font-size: 17px; font-weight: 800; margin: 0 0 5px; color: var(--pp-fg, #fff) !important; -webkit-text-fill-color: var(--pp-fg, #fff) !important; background: none !important; }
+  #lpPopup .pp-caption p { font-size: 13px; margin: 0; color: var(--pp-fg, #c9f2e8) !important; -webkit-text-fill-color: var(--pp-fg, #c9f2e8) !important; line-height: 1.5; }
 
   /* ===== Cross / close button ===== */
-  #lpPopup .pp-close {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    width: 42px;
-    height: 42px;
-    background: linear-gradient(135deg, #ff6b6b, #c81d1d);
-    color: #fff;
-    border: 2px solid #fff;
-    border-radius: 50%;
-    font-size: 22px;
-    font-weight: bold;
-    cursor: pointer;
-    z-index: 5;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
-    transition: transform 0.25s ease;
-  }
+  #lpPopup button.pp-close, .dr-overlay button.dr-close, .lpFrame-box button.lpFrame-close { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; min-width: 0 !important; min-height: 0 !important; padding: 0 !important; display: grid; place-items: center; color: #fff !important; background: rgba(6,16,18,.55) !important; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.4) !important; border-radius: 50%; font-size: 20px; line-height: 1; cursor: pointer; z-index: 6; box-shadow: 0 4px 14px rgba(0,0,0,.35); transition: transform .25s ease; }
   #lpPopup .pp-close:hover { transform: rotate(90deg); }
 
-  #lpPopup .pp-actions { display: flex; gap: 8px; padding: 12px 16px; background: #fff; border-top: 1px solid #eee; }
-  #lpPopup .pp-actions button { flex: 1; padding: 12px; border: none; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer; }
-  #lpPopup .pp-prev { background: #eee; color: #444; }
-  #lpPopup .pp-next { background: #e11d48; color: #fff; }
-  #lpPopup .pp-dots { display: flex; justify-content: center; gap: 6px; padding-bottom: 14px; }
-  #lpPopup .pp-dots span { width: 8px; height: 8px; border-radius: 50%; background: #ddd; }
-  #lpPopup .pp-dots span.on { background: #e11d48; }
+  #lpPopup .pp-actions { display: flex; gap: 10px; padding: 12px 14px 14px; }
+  #lpPopup .pp-actions button { flex: 1; padding: 12px; min-height: 48px; border-radius: 14px; font-size: 15px; font-weight: 800; cursor: pointer; }
+  #lpPopup .pp-actions .pp-prev { color: #fff !important; background: rgba(13,26,30,.6) !important; border: 1.5px solid #2fb2f0 !important; }
+  #lpPopup .pp-actions .pp-next, #lpPopup .pp-actions .pp-next * { color: #03181a !important; -webkit-text-fill-color: #03181a !important; }
+  #lpPopup .pp-actions .pp-next { background: linear-gradient(100deg, #00d49a, #2fb2f0) !important; border: 0 !important; box-shadow: 0 6px 18px rgba(0,212,154,.32); }
+  #lpPopup .pp-dots { display: flex; justify-content: center; gap: 6px; padding: 12px 0 2px; }
+  #lpPopup .pp-dots span { width: 7px; height: 7px; border-radius: 7px; background: rgba(255,255,255,.35); transition: width .3s; }
+  #lpPopup .pp-dots span.on { width: 22px; background: linear-gradient(90deg, #00d49a, #2fb2f0); }
 
   .dr-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); z-index: 10020; display: none; align-items: center; justify-content: center; padding: 18px; }
-  .dr-box { position: relative; max-width: 360px; width: 100%; border-radius: 20px; overflow: hidden; }
-  .dr-red { background: radial-gradient(circle at 50% 0%, #b91c1c, #7f1d1d 70%); padding: 18px 16px 20px; }
-  .dr-egg { background: radial-gradient(circle at 50% 0%, #3b2f0b, #1a1505 75%); padding: 18px 16px 20px; }
+  .dr-box { position: relative; max-width: 360px; width: 100%; border-radius: 26px; overflow: hidden; border: 1.5px solid rgba(255,216,107,.55); box-shadow: 0 24px 70px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.3); -webkit-backdrop-filter: blur(24px) saturate(1.5); backdrop-filter: blur(24px) saturate(1.5); }
+  .dr-red { background: radial-gradient(circle at 50% 0%, rgba(214,31,49,.86), rgba(74,8,18,.88) 75%); padding: 18px 16px 20px; }
+  .dr-egg { background: radial-gradient(circle at 50% 0%, rgba(120,92,18,.84), rgba(20,16,6,.9) 75%); padding: 18px 16px 20px; }
   .dr-banner-wrap{position:relative;text-align:center;margin-bottom:4px;}
   .dr-crown{font-size:34px;filter:drop-shadow(0 3px 4px rgba(0,0,0,.4));margin-bottom:-8px;}
   .dr-banner { background: linear-gradient(180deg,#ff4d4d,#d61f1f); color: #fff; font-weight: 800; font-size: 17px; text-align: center; padding: 9px 0; border-radius: 30px; margin: 0 auto 6px; max-width: 70%; border: 2px solid #ffd06b; }
   .dr-subtitle { color: #ffe08a; font-size: 13px; text-align: center; font-weight: 700; margin: 8px 6px 12px; line-height: 1.5; }
-  .dr-close { position: absolute; top: 10px; right: 10px; width: 38px; height: 38px; background: rgba(0,0,0,0.45); color: #fff; border: 2px solid #fff; border-radius: 50%; font-size: 22px; font-weight: bold; cursor: pointer; z-index: 6; }
   .dr-timer { display: flex; justify-content: center; align-items: center; gap: 6px; margin-bottom: 14px; }
   .dr-timer .t-label { color: #ffe08a; font-size: 11px; margin-right: 4px; }
   .dr-timer .t-cell { background: #fff; color: #c81d1d; font-weight: 800; font-size: 18px; border-radius: 7px; padding: 4px 9px; min-width: 36px; text-align: center; }
@@ -139,7 +120,6 @@
   .lpFrame-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); z-index: 10030; display: none; align-items: center; justify-content: center; padding: 14px; }
   .lpFrame-box { position: relative; width: 100%; max-width: 420px; height: 80vh; background: #14151a; border-radius: 18px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.6); }
   .lpFrame-box iframe { width: 100%; height: 100%; border: none; }
-  .lpFrame-close { position: absolute; top: 10px; right: 10px; width: 40px; height: 40px; background: rgba(0,0,0,0.6); color: #fff; border: 2px solid #fff; border-radius: 50%; font-size: 24px; font-weight: bold; cursor: pointer; z-index: 6; }
 </style>
 
 <div id="lpPopup"><div class="pp-box"><button class="pp-close" id="lpPopClose">×</button><div class="pp-scroll"><div id="lpPopupBody"></div><div class="pp-dots" id="lpPopupDots"></div></div><div class="pp-actions"><button class="pp-prev" id="lpPopPrev"><%= t.previous %></button><button class="pp-next" id="lpPopNext"><%= t.next %></button></div></div></div>
@@ -159,7 +139,7 @@
 <div id="lpPromo"><div class="lp-dot"></div><div class="lp-pack">🧧</div></div>
 
 <script src="/js/vendor/confetti.browser.js"></script>
-<script type="application/json" id="partials-floating-promoConfig"><%- jsonScriptSafe({ images: [popupImg1, popupImg2, popupImg3, popupImg4], popup: (typeof locals.promoPopup !== 'undefined' && locals.promoPopup) ? locals.promoPopup : null }) %></script>
-<script src="/js/views/partials-floating-promo.js"></script>
+<script type="application/json" id="partials-floating-promoConfig"><%- jsonScriptSafe({ images: popupImages, titles: [1, 2, 3, 4].map(function (n) { return t('pp_pop_' + n); }), words: popupWords, popup: (typeof locals.promoPopup !== 'undefined' && locals.promoPopup) ? locals.promoPopup : null }) %></script>
+<script src="/js/views/partials-floating-promo.js?v=<%= locals.assetVersion || 'dev' %>"></script>
 
 <% } -%>

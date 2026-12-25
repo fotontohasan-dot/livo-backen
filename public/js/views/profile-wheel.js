@@ -1,3 +1,4 @@
+var LANG_EN = document.documentElement.lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
 // views/profile/wheel.ejs-এর ক্লায়েন্ট কোড।
 // docs/CSP.md ধাপ ৩: সার্ভার-সাইড মান JSON ডেটা ব্লক থেকে আসে।
 // ঘরের অঙ্ক (cfg.segments) সার্ভার থেকে আসে; কোন ঘরে থামবে তা সার্ভার ঠিক করে।
@@ -11,7 +12,7 @@
   const segments = new Array(prizes.length || cfg.segmentCount || 12).fill(null);
   // বাংলা সংখ্যা (৳৫০) — ক্যানভাসে বাংলা ফন্ট ফলব্যাকসহ
   const BN_FONT = '"Noto Sans Bengali", "Hind Siliguri", "Kalpurush", "Siyam Rupali", sans-serif';
-  function bn(n) { try { return Number(n).toLocaleString('bn-BD'); } catch (e) { return String(n); } }
+  function bn(n) { try { return Number(n).toLocaleString(LANG_EN ? 'en-US' : 'bn-BD'); } catch (e) { return String(n); } }
   const colors = ['#fff6e0', '#ffe9b8'];
   const canvas = document.getElementById('wheelCanvas');
   const ctx = canvas.getContext('2d');
@@ -77,7 +78,7 @@
     const modal = document.getElementById('winModal');
     const txt = document.getElementById('winText');
     if (!modal || !txt) return;
-    txt.textContent = prize > 0 ? ('আপনি \u09F3' + bn(prize) + ' জিতেছেন') : 'আবার চেষ্টা করুন';
+    txt.textContent = prize > 0 ? (LANG_EN ? 'You won \u09F3' + bn(prize) : 'আপনি \u09F3' + bn(prize) + ' জিতেছেন') : (LANG_EN ? 'Try again' : 'আবার চেষ্টা করুন');
     modal.classList.add('show');
     const ok = document.getElementById('winOk');
     if (ok) ok.onclick = function () { modal.classList.remove('show'); location.reload(); };
@@ -90,7 +91,7 @@
       const data = await res.json();
       if (!data.success) {
         el.style.color = '#94a3b8';
-        el.innerText = data.message || 'ফলাফল আনা যায়নি।';
+        el.innerText = data.message || (LANG_EN ? 'Could not get the result.' : 'ফলাফল আনা যায়নি।');
         return;
       }
       el.style.color = '#10b981';
@@ -101,7 +102,7 @@
       }
     } catch (err) {
       el.style.color = '#94a3b8';
-      el.innerText = 'ফলাফল আনা যায়নি। পেজ রিফ্রেশ করুন।';
+      el.innerText = (LANG_EN ? 'Could not get the result. Refresh the page.' : 'ফলাফল আনা যায়নি। পেজ রিফ্রেশ করুন।');
     }
   }
 
@@ -157,7 +158,7 @@
 
       } catch (err) {
         document.getElementById('result').style.color = '#ef4444';
-        document.getElementById('result').innerText = 'সমস্যা হয়েছে, আবার চেষ্টা করুন।';
+        document.getElementById('result').innerText = (LANG_EN ? 'Something went wrong. Please try again.' : 'সমস্যা হয়েছে, আবার চেষ্টা করুন।');
         spinBtn.disabled = false;
       }
     });

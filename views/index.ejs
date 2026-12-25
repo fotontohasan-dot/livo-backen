@@ -403,7 +403,7 @@ body.light-mode .promo-banner {
       <div class="ps-track">
         <% for (var pi = 1; pi <= 10; pi++) { %>
         <a class="ps-slide" href="/promotions#promo-<%= pi %>" aria-label="<%= t('ps_slide_label').replace('{n}', pi) %>">
-          <img src="/images/promo-banners/slim-<%= pi %>.webp" alt="<%= t('ps_img_alt').replace('{n}', pi) %>" <%- pi === 1 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"' %> decoding="async" width="1200" height="446" draggable="false">
+          <img src="/images/promo-banners/banner-<%= pi %>-<%= locals.lang === 'en' ? 'en' : 'bn' %>.webp" alt="<%= t('pp_banner_' + pi) %>" <%- pi === 1 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"' %> decoding="async" width="1200" height="446" draggable="false">
         </a>
         <% } %>
       </div>

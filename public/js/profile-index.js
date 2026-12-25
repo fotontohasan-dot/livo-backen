@@ -1,3 +1,4 @@
+var LANG_EN = document.documentElement.lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
 // views/profile/index.ejs-এর আচরণ। আগে একটা ইনলাইন <script> ব্লক আর ৮টা
 // ইনলাইন onclick হ্যান্ডলার ছিল।
 //
@@ -59,7 +60,7 @@
 
   function copyText(val) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(val).then(function () { showToast('✅ কপি হয়েছে!'); });
+      navigator.clipboard.writeText(val).then(function () { showToast((LANG_EN ? '✅ Copied!' : '✅ কপি হয়েছে!')); });
     } else {
       var ta = document.createElement('textarea');
       ta.value = val;
@@ -67,7 +68,7 @@
       ta.select();
       document.execCommand('copy');
       document.body.removeChild(ta);
-      showToast('✅ কপি হয়েছে!');
+      showToast((LANG_EN ? '✅ Copied!' : '✅ কপি হয়েছে!'));
     }
   }
 
@@ -121,12 +122,12 @@
           circle.style.backgroundImage = "url('" + url + "')";
           circle.textContent = '';
           closeAvatarPicker();
-          showToast('✅ প্রোফাইল ছবি পরিবর্তন হয়েছে!');
+          showToast((LANG_EN ? '✅ Profile picture changed!' : '✅ প্রোফাইল ছবি পরিবর্তন হয়েছে!'));
         } else {
-          showToast('❌ আপডেট ব্যর্থ হয়েছে');
+          showToast((LANG_EN ? '❌ Update failed' : '❌ আপডেট ব্যর্থ হয়েছে'));
         }
       })
-      .catch(function () { showToast('❌ সমস্যা হয়েছে'); });
+      .catch(function () { showToast((LANG_EN ? '❌ Something went wrong' : '❌ সমস্যা হয়েছে')); });
   }
 
   function refreshBalance() {
@@ -138,13 +139,13 @@
         if (data.success) {
           document.getElementById('balanceText').textContent = '৳ ' + Number(data.coins).toLocaleString(config.locale);
           var lu = document.getElementById('lastUpdatedText');
-          if (lu) lu.textContent = 'এখনই';
-          showToast('✅ ব্যালেন্স আপডেট হয়েছে');
+          if (lu) lu.textContent = (LANG_EN ? 'Just now' : 'এখনই');
+          showToast((LANG_EN ? '✅ Balance updated' : '✅ ব্যালেন্স আপডেট হয়েছে'));
         } else {
-          showToast('❌ আপডেট ব্যর্থ হয়েছে');
+          showToast((LANG_EN ? '❌ Update failed' : '❌ আপডেট ব্যর্থ হয়েছে'));
         }
       })
-      .catch(function () { showToast('❌ সমস্যা হয়েছে'); })
+      .catch(function () { showToast((LANG_EN ? '❌ Something went wrong' : '❌ সমস্যা হয়েছে')); })
       .finally(function () {
         setTimeout(function () { icon.classList.remove('spinning'); }, 400);
       });

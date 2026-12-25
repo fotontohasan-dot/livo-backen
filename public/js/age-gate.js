@@ -1,3 +1,4 @@
+var LANG_EN = document.documentElement.lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
 /**
  * public/js/age-gate.js
  * ---------------------------------------------------------------------------
@@ -69,13 +70,13 @@
     card.appendChild(el('div', { 'font-size': '40px', 'margin-bottom': '10px' }, '🔞'));
     card.appendChild(el('div', {
       color: '#EAB308', 'font-size': '19px', 'font-weight': '800', 'margin-bottom': '10px'
-    }, 'বয়স নিশ্চিতকরণ'));
+    }, (LANG_EN ? 'Age confirmation' : 'বয়স নিশ্চিতকরণ')));
 
     var msg = el('div', {
       color: '#cbd5e1', 'font-size': '13.5px', 'line-height': '1.6', 'margin-bottom': '20px'
-    }, 'এই ওয়েবসাইটে রিয়েল-মানি গেমিং কনটেন্ট রয়েছে। প্রবেশ করতে হলে আপনার বয়স অবশ্যই ');
-    msg.appendChild(el('b', { color: '#fff' }, '১৮ বছর বা তার বেশি'));
-    msg.appendChild(document.createTextNode(' হতে হবে।'));
+    }, (LANG_EN ? 'This website has real-money gaming content. To enter you must be ' : 'এই ওয়েবসাইটে রিয়েল-মানি গেমিং কনটেন্ট রয়েছে। প্রবেশ করতে হলে আপনার বয়স অবশ্যই '));
+    msg.appendChild(el('b', { color: '#fff' }, (LANG_EN ? '18 years or older' : '১৮ বছর বা তার বেশি')));
+    msg.appendChild(document.createTextNode((LANG_EN ? '.' : ' হতে হবে।')));
     card.appendChild(msg);
 
     var row = el('div', { display: 'flex', gap: '10px' });
@@ -83,12 +84,12 @@
       flex: '1', padding: '12px 0', 'border-radius': '10px',
       border: '1px solid rgba(255,255,255,0.15)', background: 'transparent',
       color: '#94a3b8', 'font-weight': '700', 'font-size': '14px', cursor: 'pointer'
-    }, 'না, বের হচ্ছি', 'age-gate-no');
+    }, (LANG_EN ? 'No, leave' : 'না, বের হচ্ছি'), 'age-gate-no');
     var yes = el('button', {
       flex: '1', padding: '12px 0', 'border-radius': '10px', border: 'none',
       background: 'linear-gradient(135deg,#EAB308,#FCD34D)', color: '#000',
       'font-weight': '800', 'font-size': '14px', cursor: 'pointer'
-    }, 'হ্যাঁ, আমি ১৮+', 'age-gate-yes');
+    }, (LANG_EN ? 'Yes, I am 18+' : 'হ্যাঁ, আমি ১৮+'), 'age-gate-yes');
     row.appendChild(no);
     row.appendChild(yes);
     card.appendChild(row);

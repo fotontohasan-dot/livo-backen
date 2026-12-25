@@ -1,3 +1,4 @@
+var LANG_EN = document.documentElement.lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
 // views/profile/chat.ejs-এর আচরণ: ক্যাটাগরি মেনু, তথ্য-ফর্ম ও লাইভ এজেন্ট চ্যাট।
 // কোনো ইনলাইন হ্যান্ডলার নেই (CSP script-src-attr 'none')।
 //
@@ -219,7 +220,7 @@
 
     var time = document.createElement('span');
     time.className = 'sc-bubble-time';
-    time.textContent = new Date(timestamp).toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit' });
+    time.textContent = new Date(timestamp).toLocaleTimeString(LANG_EN ? 'en-US' : 'bn-BD', { hour: '2-digit', minute: '2-digit' });
     inner.appendChild(time);
 
     div.appendChild(inner);
