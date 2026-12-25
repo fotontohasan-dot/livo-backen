@@ -77,9 +77,9 @@ test('অ্যাডমিন সেটিংস থেকে দুটো অ�
   await pool.query("UPDATE users SET role = 'admin', role_key = 'super_admin' WHERE id = $1", [a.id]);
   await confirmAdmin2FA(a.agent, a.id);
   const save = (body) => a.agent.post('/admin/settings/update').set('X-CSRF-Token', a.token).type('form').send(body);
-  expect((await save({ app_bonus_amount: '1500', app_bonus_screen: '1200' })).headers.location).toContain('saved=1');
+  expect((await save({ app_bonus_amount: '100000', app_bonus_screen: '1200' })).headers.location).toContain('saved=1');
   const page = (await a.agent.get('/admin/settings')).text;
-  expect(page).toMatch(/id="app-bonus"[\s\S]*name="app_bonus_amount" value="1500"[\s\S]*name="app_bonus_screen" value="1200"/);
+  expect(page).toMatch(/id="app-bonus"[\s\S]*name="app_bonus_amount" value="100000"[\s\S]*name="app_bonus_screen" value="1200"/);
   expect((await freshRequest().get('/').set('User-Agent', REALISTIC_UA)).text).toMatch(/id="appPop"[\s\S]*৳1200 টাকা পুরস্কার/);
   if (process.env.DUMP) require('fs').writeFileSync(process.env.DUMP, page);
 });

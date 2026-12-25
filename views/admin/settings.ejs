@@ -52,8 +52,8 @@ function adminRow(a, currentAdminId) {
     <form method="POST" action="/admin/settings/update" class="ui-card p-6 space-y-5" data-loading-target="settingsSaveBtn" data-loading-label="Saving...">
         <h3 id="app-bonus" class="font-semibold u-text-1 border-b pb-3">${t('adms_app_bonus_title')}</h3>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-            ${field('app_bonus_amount', t('adms_app_bonus'), 'number', moneyValue('app_bonus_amount', defs_.app_bonus_amount), '1', 'min="0" max="10000" inputmode="numeric"')}
-            ${field('app_bonus_screen', t('adms_app_bonus_screen'), 'number', moneyValue('app_bonus_screen', defs_.app_bonus_screen), '1', 'min="0" max="10000" inputmode="numeric"')}
+            ${field('app_bonus_amount', t('adms_app_bonus'), 'number', moneyValue('app_bonus_amount', defs_.app_bonus_amount), '1', 'min="0" max="1000000" inputmode="numeric"')}
+            ${field('app_bonus_screen', t('adms_app_bonus_screen'), 'number', moneyValue('app_bonus_screen', defs_.app_bonus_screen), '1', 'min="0" max="1000000" inputmode="numeric"')}
         </div>
         <p class="text-xs u-text-2 -mt-3">${t('adms_app_bonus_hint')}</p>
 

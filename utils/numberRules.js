@@ -18,8 +18,8 @@ const SETTING_RULES = Object.freeze({
   min_bet: { min: 1, max: MONEY_MAX, decimals: 2 },
   max_bet: { min: 1, max: MONEY_MAX, decimals: 2 },
   max_win: { min: 1, max: 1000000000, decimals: 0 }, // এক বাজিতে সর্বোচ্চ ফেরত
-  app_bonus_amount: { min: 0, max: 10000, decimals: 0 }, // অ্যাপ নামানোর বোনাস; 0 = বন্ধ
-  app_bonus_screen: { min: 0, max: 10000, decimals: 0 }, // পপ-আপে লেখা অঙ্ক (services/appInstall.js screenAmount)
+  app_bonus_amount: { min: 0, max: 1000000, decimals: 0 }, // অ্যাপ নামানোর বোনাস; 0 = বন্ধ
+  app_bonus_screen: { min: 0, max: 1000000, decimals: 0 }, // পপ-আপে লেখা অঙ্ক (services/appInstall.js screenAmount)
   min_deposit: { min: 1, max: MONEY_MAX, decimals: 2 },
   max_deposit: { min: 100, max: MONEY_MAX, decimals: 0 },
   min_withdraw: { min: 1, max: MONEY_MAX, decimals: 2 },
