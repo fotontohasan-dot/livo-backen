@@ -2,92 +2,96 @@
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
-  .sp1-1.sp1-1.sp1-1 { color: var(--text-accent) !important; }
-  .sp1-2.sp1-2.sp1-2 { color: var(--red-text) !important; }
-  .sp1-3.sp1-3.sp1-3 { color: var(--green) !important; }
   .sp1-4.sp1-4.sp1-4 { color: var(--text-accent); font-family: 'Teko', sans-serif; font-size: 1.8rem; letter-spacing: 1px; }
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
-  .qq1-1 { padding: 20px; border-bottom: 1px solid var(--border-glass); display: flex; align-items: center; justify-content: space-between; }
   .qq1-2 { display: flex; align-items: center; gap: 12px; }
-  .qq1-3 { color: var(--text-accent); font-family: 'Teko', sans-serif; font-size: 1.8rem; }
-  .qq1-4 { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--text-accent); border: 1px solid var(--border-glass); cursor: pointer; background: none; }
-  .qq1-5 { background: none; border: none; color: var(--text-main); font-size: 22px; cursor: pointer; }
-  .qq1-6 { padding: 10px 20px; border-bottom: 1px solid var(--border-glass); display: flex; justify-content: center; }
-  .qq1-7 { background: var(--bg-glass); border-radius: 20px; padding: 2px; border: 1px solid var(--border-glass); width: 100%; display: flex; }
-  .qq1-8 { border: none; padding: 8px 0; border-radius: 18px; flex: 1; text-align: center; }
-  .qq1-9 { padding: 15px 20px; border-bottom: 1px solid var(--border-glass); display: flex; align-items: center; gap: 12px; }
-  .qq1-10 { width: 45px; height: 45px; border-radius: 50%; background: var(--grad-primary); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.1rem; color: var(--text-inverse); box-shadow: 0 0 10px var(--primary-glow); }
-  .qq1-11 { font-weight: 700; color: var(--text-main); }
-  .qq1-12 { color: var(--text-accent); font-size: .85rem; font-family: 'Teko',sans-serif; }
   .qq1-13 { position: relative; z-index: 1000; }
   .qq1-14 { background: none; border: none; color: var(--text-main); font-size: 24px; cursor: pointer; padding: 0 12px; }
-  .qq1-15 { display: flex; gap: 4px; }
   .qq1-16 { display: flex; gap: 8px; }
+  .side-menu .sm { min-height: 100%; display: flex; flex-direction: column; padding: calc(14px + env(safe-area-inset-top, 0px)) 0 calc(14px + env(safe-area-inset-bottom, 0px)); color: var(--text-main); }
+  .side-menu button.sm-x { align-self: flex-end; width: 40px; height: 40px; min-height: 0 !important; margin: 0 12px; padding: 0 !important; display: grid; place-items: center; border: 0 !important; background: none !important; box-shadow: none !important; color: var(--text-main) !important; font-size: 26px; cursor: pointer; }
+  .sm-user { display: flex; align-items: center; gap: 14px; padding: 2px 16px 0; }
+  .sm-av { flex: 0 0 68px; height: 68px; border-radius: 20px; display: grid; place-items: center; background: linear-gradient(135deg, #00d49a, #2fb2f0) center / cover no-repeat; color: #03181a !important; -webkit-text-fill-color: #03181a !important; font-size: 28px; font-weight: 800; text-decoration: none; }
+  .sm-id { min-width: 0; }
+  .sm-name { font-weight: 700; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sm-bal { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 6px 6px 14px; border-radius: 20px; background: rgba(127, 140, 150, .16); font-size: 17px; font-weight: 800; }
+  .side-menu .sm-bal button { width: 30px; height: 30px; min-width: 0; min-height: 0 !important; padding: 0 !important; display: grid; place-items: center; border: 0 !important; border-radius: 50%; background: none !important; box-shadow: none !important; color: var(--text-main) !important; font-size: 14px; cursor: pointer; }
+  .sm-money { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 18px 14px; border-bottom: 1px solid var(--border-glass); }
+  .side-menu a.sm-btn { display: grid; place-items: center; min-height: 46px; border-radius: 23px; font-size: 16px; font-weight: 800; text-decoration: none; background: rgba(127, 140, 150, .22); color: var(--text-main) !important; -webkit-text-fill-color: currentColor !important; }
+  .side-menu a.sm-btn.is-main { background: linear-gradient(100deg, #00d49a, #2fb2f0); color: #03181a !important; }
+  .sm-list { padding: 8px 0; }
+  .side-menu .sm-row { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 54px; padding: 6px 18px !important; border: 0 !important; border-radius: 0; background: none !important; box-shadow: none !important; font: inherit; font-size: 17px; font-weight: 600; text-align: left; text-decoration: none; color: var(--text-main) !important; cursor: pointer; list-style: none; }
+  .side-menu .sm-row:active { background: rgba(127, 140, 150, .16) !important; }
+  .side-menu .sm-row > i:first-child { flex: 0 0 30px; text-align: center; font-size: 23px; color: var(--text-main) !important; -webkit-text-fill-color: currentColor !important; }
+  .side-menu .sm-row > span:nth-child(2) { flex: 1; min-width: 0; }
+  .side-menu .sm-row .sm-go { font-size: 14px; opacity: .75; transition: transform .2s; }
+  .side-menu .sm-row::-webkit-details-marker { display: none; }
+  .side-menu details[open] .sm-go { transform: rotate(90deg); }
+  .side-menu .sm-row .sm-flag { flex: 0 0 30px; width: 30px; height: 30px; }
+  .sm-sub { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 2px 18px 12px 64px; }
+  .side-menu .sm-sub a { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; border-radius: 12px; font-size: 15px; font-weight: 700; text-decoration: none; color: var(--text-main) !important; background: rgba(127, 140, 150, .16); border: 1.5px solid transparent; }
+  .side-menu .sm-sub a.active { border-color: #14c9b0; }
+  .sm-sw { flex: 0 0 46px; height: 26px; border-radius: 13px; padding: 3px; background: rgba(127, 140, 150, .4); }
+  .sm-sw::before { content: ''; display: block; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .2s; }
+  body:not(.light-mode) .sm-sw { background: linear-gradient(100deg, #00d49a, #2fb2f0); }
+  body:not(.light-mode) .sm-sw::before { transform: translateX(20px); }
+  .side-menu a.sm-out { margin-top: auto; display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 60px; border-top: 1px solid var(--border-glass); font-size: 20px; font-weight: 800; text-decoration: none; color: var(--text-main) !important; }
+  .nav-icon-link .nav-count { position: absolute; top: -5px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: #e5262f; color: #fff !important; -webkit-text-fill-color: #fff !important; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; }
 </style>
+<%
+  // সাইড মেনু: মালিকের দেওয়া নমুনা অনুযায়ী ছোট তালিকা। অন্য ফিচার হোম ও প্রোফাইল পাতায় আছে।
+  const smOn = function (k) { return typeof features === 'undefined' || features[k]; };
+  const smMoney = !locals.isAgentUser;
+  const smLinks = locals.communityLinks || {};
+  const smSocial = [{ name: 'Telegram', icon: 'fa-telegram', url: smLinks.telegram }, { name: 'Facebook', icon: 'fa-facebook', url: smLinks.facebook }].filter(function (x) { return x.url; });
+%>
 <div class="side-menu" id="sideMenu">
-  <div class="qq1-1">
-    <div class="qq1-2">
-      <a href="/" class="nav-brand brand-link qq1-3" aria-label="<%= siteName %>"><picture><source srcset="/images/brand/bet420-wordmark.webp" type="image/webp"><img class="brand-logo brand-logo--side" src="/images/brand/bet420-wordmark.png" width="720" height="239" alt="<%= siteName %>" decoding="async"></picture></a>
-      <button id="theme-toggle-side" class="glass qq1-4">
-        <i class="fas fa-moon nav-theme-icon"></i>
-      </button>
+  <div class="sm">
+    <button type="button" class="sm-x" id="lvClose" aria-label="<%= t.ann_close %>"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+    <% if (locals.user) { %>
+    <div class="sm-user">
+      <a class="sm-av" href="/profile" aria-label="<%= t.menu_profile %>" <% if (user.avatar) { %>data-sm-avatar="<%= user.avatar %>"<% } %>><%= user.avatar ? '' : user.username[0].toUpperCase() %></a>
+      <div class="sm-id">
+        <div class="sm-name"><%= user.username %></div>
+        <div class="sm-bal"><span>৳ <span class="js-balance"><%= Number(user.coins).toLocaleString(lang === 'en' ? 'en-US' : 'bn-BD') %></span></span><button type="button" data-navbar-action="refresh-balance" aria-label="<%= t.refresh %>"><i class="fas fa-sync-alt" aria-hidden="true"></i></button></div>
+      </div>
     </div>
-        <button class="qq1-5" id="lvClose">✕</button>
-
+    <% if (smMoney) { %>
+    <div class="sm-money">
+      <% if (smOn('deposit')) { %><a class="sm-btn" href="/payment/deposit"><%= t.menu_deposit %></a><% } %>
+      <% if (smOn('withdrawal')) { %><a class="sm-btn is-main" href="/payment/withdraw"><%= t.menu_withdraw %></a><% } %>
+    </div>
+    <% } %>
+    <% } else { %>
+    <div class="sm-money">
+      <a class="sm-btn" href="/login"><%= t.login %></a>
+      <a class="sm-btn is-main" href="/register"><%= t.register %></a>
+    </div>
+    <% } %>
+    <div class="sm-list">
+      <% if (smMoney && smOn('deposit')) { %><a class="sm-row" href="/payment/deposit"><i class="fas fa-building-columns" aria-hidden="true"></i><span><%= t.menu_deposit %></span></a><% } %>
+      <% if (smMoney && smOn('withdrawal')) { %><a class="sm-row" href="/payment/withdraw"><i class="fas fa-money-bill-transfer" aria-hidden="true"></i><span><%= t.menu_withdraw %></span></a><% } %>
+      <% if (smMoney && smOn('referral')) { %><a class="sm-row" href="/extra/invitation"><i class="fas fa-share" aria-hidden="true"></i><span><%= t.sm_share %></span><i class="fas fa-chevron-right sm-go" aria-hidden="true"></i></a><% } %>
+      <a class="sm-row" href="/profile/history"><i class="fas fa-file-invoice" aria-hidden="true"></i><span><%= t.sm_history %></span><i class="fas fa-chevron-right sm-go" aria-hidden="true"></i></a>
+      <% if (smMoney && smOn('live_chat')) { %><a class="sm-row" href="/chat"><i class="fas fa-headset" aria-hidden="true"></i><span><%= t.sm_service %></span><i class="fas fa-chevron-right sm-go" aria-hidden="true"></i></a><% } %>
+      <% if (smSocial.length) { %>
+      <details>
+        <summary class="sm-row"><i class="fas fa-circle-nodes" aria-hidden="true"></i><span><%= t.sm_social %></span><i class="fas fa-chevron-right sm-go" aria-hidden="true"></i></summary>
+        <div class="sm-sub"><% smSocial.forEach(function (x) { %><a href="<%= x.url %>" target="_blank" rel="noopener noreferrer"><i class="fab <%= x.icon %>" aria-hidden="true"></i><%= x.name %></a><% }) %></div>
+      </details>
+      <% } %>
+      <% if (!locals.inApp) { %><a class="sm-row" href="/app/update"><i class="fas fa-download" aria-hidden="true"></i><span><%= t.hp_app_btn %></span><i class="fas fa-chevron-right sm-go" aria-hidden="true"></i></a><% } %>
+      <details>
+        <summary class="sm-row"><% if (lang === 'en') { %><svg class="sm-flag" viewBox="0 0 30 30" aria-hidden="true"><clipPath id="smf"><circle cx="15" cy="15" r="15"/></clipPath><g clip-path="url(#smf)"><path fill="#012169" d="M0 0h30v30H0z"/><path stroke="#fff" stroke-width="6" d="M0 0l30 30M30 0L0 30"/><path stroke="#c8102e" stroke-width="2.4" d="M0 0l30 30M30 0L0 30"/><path stroke="#fff" stroke-width="9" d="M15 0v30M0 15h30"/><path stroke="#c8102e" stroke-width="5" d="M15 0v30M0 15h30"/></g></svg><% } else { %><svg class="sm-flag" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="#006a4e"/><circle cx="13.5" cy="15" r="6.4" fill="#f42a41"/></svg><% } %><span><%= lang === 'en' ? t.sm_lang_en : t.sm_lang_bn %></span><i class="fas fa-chevron-right sm-go" aria-hidden="true"></i></summary>
+        <div class="sm-sub"><a href="/lang/bn" class="<%= lang === 'en' ? '' : 'active' %>"><%= t.sm_lang_bn %></a><a href="/lang/en" class="<%= lang === 'en' ? 'active' : '' %>"><%= t.sm_lang_en %></a></div>
+      </details>
+      <button type="button" class="sm-row" id="theme-toggle-side"><i class="fas fa-moon nav-theme-icon" aria-hidden="true"></i><span><%= t.sm_dark %></span><span class="sm-sw" aria-hidden="true"></span></button>
+      <% if (locals.user && user.role === 'admin') { %><a class="sm-row" href="/admin"><i class="fas fa-gear" aria-hidden="true"></i><span><%= t.menu_admin %></span><i class="fas fa-chevron-right sm-go" aria-hidden="true"></i></a><% } %>
+    </div>
+    <% if (locals.user) { %><a href="/logout" class="sm-out" data-confirm="<%= t.auth_logout_confirm_body %>" data-confirm-danger data-confirm-ok="<%= t.auth_logout_confirm_button %>"><i class="fas fa-right-from-bracket" aria-hidden="true"></i><%= t.logout %></a><% } %>
   </div>
-  <div class="qq1-6">
-    <div class="lang-switch qq1-7">
-      <a href="/lang/bn" class="lang-btn <%= lang === 'bn' ? 'active' : '' %> qq1-8">BN</a>
-      <a href="/lang/en" class="lang-btn <%= lang === 'en' ? 'active' : '' %> qq1-8">EN</a>
-    </div>
-  </div>
-  <% if(locals.user) { %>
-  <div class="qq1-9">
-    <div class="qq1-10">
-      <%= user.username[0].toUpperCase() %>
-    </div>
-    <div>
-      <div class="qq1-11"><%= user.username %></div>
-      <div class="qq1-12">💰 <%= t.balance %>: <span class="js-balance"><%= user.coins %></span></div>
-    </div>
-  </div>
-  <% } %>
-  <a href="/" class="menu-item"><i class="fas fa-home"></i> <%= t.menu_home %></a>
-  <%# PHASE 1: নির্দিষ্ট ইন-হাউস গেমের হার্ডকোড লিংক সরানো হয়েছে — মেনু এখন
-      লবিতে পাঠায়, লবি DB থেকে গেম পড়ে। %>
-  <a href="/games" class="menu-item"><i class="fas fa-dice"></i> <%= t.menu_casino || 'Casino' %></a>
-  <% if (typeof features === 'undefined' || features.tickets) { %>
-  <a href="/tickets" class="menu-item"><i class="fas fa-ticket"></i> <%= t.menu_tickets %></a>
-  <% } %>
-  <a href="/matches" class="menu-item"><i class="fas fa-futbol"></i> <%= t.menu_sports %></a>
-  <% if (locals.user) { %>
-  <a href="/my-bets" class="menu-item"><i class="fas fa-receipt"></i> <%= t.my_bets %></a>
-  <% } %>
-  <% if (typeof features === 'undefined' || features.tournaments) { %>
-  <a href="/tournaments" class="menu-item"><i class="fas fa-trophy"></i> <%= t.menu_tournament %></a>
-  <% } %>
-  <% if (!locals.isAgentUser && (typeof features === 'undefined' || features.deposit)) { %>
-  <a href="/payment/deposit" class="menu-item"><i class="fas fa-wallet"></i> <%= t.menu_deposit %></a>
-  <% } %>
-  <% if (!locals.isAgentUser && (typeof features === 'undefined' || features.withdrawal)) { %>
-  <a href="/payment/withdraw" class="menu-item"><i class="fas fa-money-bill-wave"></i> <%= t.menu_withdraw %></a>
-  <% } %>
-  <% if (typeof features === 'undefined' || features.leaderboard) { %>
-  <a href="/leaderboard" class="menu-item"><i class="fas fa-medal"></i> <%= t.menu_leaderboard %></a>
-  <% } %>
-  <a href="/news" class="menu-item"><i class="fas fa-newspaper"></i> <%= t.menu_news %></a>
-  <a href="/profile" class="menu-item"><i class="fas fa-user"></i> <%= t.menu_profile %></a>
-  <% if(locals.user && user.role === 'admin') { %>
-  <a href="/admin" class="menu-item sp1-1"><i class="fas fa-cog"></i> <%= t.menu_admin %></a>
-  <% } %>
-  <% if(locals.user) { %>
-  <a href="/logout" class="menu-item sp1-2" data-confirm="<%= t.auth_logout_confirm_body %>" data-confirm-danger data-confirm-ok="<%= t.auth_logout_confirm_button %>"><i class="fas fa-sign-out-alt"></i> <%= t.logout %></a>
-  <% } else { %>
-  <a href="/login" class="menu-item sp1-3"><i class="fas fa-sign-in-alt"></i> <%= t.login %></a>
-  <a href="/register" class="menu-item sp1-1"><i class="fas fa-user-plus"></i> <%= t.register %></a>
-  <% } %>
 </div>
 
 <div class="menu-overlay" id="menuOverlay"></div>
@@ -116,18 +120,13 @@
         <i class="fas fa-sync-alt"></i>
       </button>
 
-      <div class="qq1-15">
-        <a href="/notifications" class="nav-icon-link">
-          <i class="fas fa-bell"></i>
-          <span class="badge-dot"></span>
-        </a>
-        <% if (!locals.isAgentUser) { %>
-        <a href="/profile/chat" class="nav-icon-link">
-          <i class="fas fa-envelope"></i>
-          <span class="badge-dot" data-badge="message-dot" style="display:none;"></span>
-        </a>
-        <% } %>
-      </div>
+      <%# মেসেজ: অ্যাডমিনের পাঠানো বার্তা ও অ্যাকাউন্টের খবর; লাইভ চ্যাট নিচের "সেবা"-তে %>
+      <% if (smOn('notifications')) { %>
+      <a href="/notifications" class="nav-icon-link" aria-label="<%= t.sm_messages %>">
+        <i class="fas fa-envelope" aria-hidden="true"></i>
+        <span class="nav-count" data-badge="inbox" style="display:none;"></span>
+      </a>
+      <% } %>
     <% } else { %>
       <!-- Auth Buttons -->
       <div class="qq1-16">

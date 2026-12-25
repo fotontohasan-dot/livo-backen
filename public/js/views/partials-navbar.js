@@ -9,6 +9,8 @@ window.addEventListener('error', function(ev){
   bar.textContent = 'ERROR: ' + ev.message + ' @ line ' + ev.lineno + ' (' + (ev.filename||'').split('/').pop() + ')';
 });
 
+document.querySelectorAll('[data-sm-avatar]').forEach(function (el) { el.style.backgroundImage = 'url("' + el.getAttribute('data-sm-avatar').replace(/["\\\n]/g, '') + '")'; });
+
 var lvScrollY = 0;
 function toggleMenu() {
   var menu = document.getElementById('sideMenu');

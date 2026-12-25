@@ -81,14 +81,14 @@ async function notifySecurity(userId, key, params) {
 // প্রোফাইল আইকনের মাস্টার ব্যাজ (সবগুলোর যোগফল)। notifications টেবিলের category কলাম দিয়ে
 // reward/mission গণনা হয়; ইনটারনাল মেসেজ chat_messages টেবিলের admin→user আনরিড রো থেকে।
 async function getBadgeCounts(userId) {
-  if (!userId) return { reward: 0, mission: 0, message: 0, total: 0 };
+  if (!userId) return { reward: 0, mission: 0, message: 0, inbox: 0, total: 0 };
   try {
     // যে ইউজারের ব্যাজ, তার হয়েই গোনা হয় (ডাক আসে অন্যের অনুরোধ বা ব্যাকগ্রাউন্ড কাজ থেকেও)
     const [notifRes, msgRes] = await runForUser(userId, () => Promise.all([
       pool.query(
         `SELECT category, COUNT(*)::int AS count
          FROM notifications
-         WHERE user_id = $1 AND is_read = false AND category IN ('reward','mission')
+         WHERE user_id = $1 AND is_read = false
          GROUP BY category`,
         [userId]
       ),
@@ -99,8 +99,9 @@ async function getBadgeCounts(userId) {
       ),
     ]));
 
-    const counts = { reward: 0, mission: 0 };
+    const counts = { reward: 0, mission: 0, inbox: 0 }; // inbox: উপরের মেসেজ আইকনের সংখ্যা
     for (const row of notifRes.rows) {
+      counts.inbox += row.count;
       if (row.category === 'reward') counts.reward = row.count;
       if (row.category === 'mission') counts.mission = row.count;
     }
@@ -110,11 +111,12 @@ async function getBadgeCounts(userId) {
       reward: counts.reward,
       mission: counts.mission,
       message: messageCount,
+      inbox: counts.inbox,
       total: counts.reward + counts.mission + messageCount,
     };
   } catch (err) {
     console.error('getBadgeCounts error:', err.message);
-    return { reward: 0, mission: 0, message: 0, total: 0 };
+    return { reward: 0, mission: 0, message: 0, inbox: 0, total: 0 };
   }
 }
 

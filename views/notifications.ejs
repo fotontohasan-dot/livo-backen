@@ -3,7 +3,7 @@
   /* Inline style attributes migrated to classes (CSP style-src-attr
      hardening). Every migrated declaration was proved cascade-equivalent:
      see tools/cascade-check.js. */
-  .dz85-1 { padding: 1rem; padding-bottom: 100px; max-width: 800px; margin: 0 auto; }
+  body .container.dz85-1 { padding: calc(18px + env(safe-area-inset-top, 0px)) 16px 110px !important; max-width: 800px; margin: 0 auto; }
   .dz85-2 { font-size: 0.75rem; color: var(--text-muted); }
   .dz85-3 { width: 8px; height: 8px; background: var(--gold); border-radius: 50%; }
   .dz85-4 { color: var(--text-main); font-weight: 600; margin-bottom: 2px; }
@@ -26,7 +26,7 @@
 <div class="container dz85-1">
   <%- include('partials/flash') %>
 
-  <h1 class="im86-1">🔔 <%= t.notifications_title %></h1>
+  <h1 class="im86-1">✉️ <%= t.sm_messages %></h1>
 
   <div class="layout-grid im86-2">
     <% if (notifications && notifications.length > 0) { %>
@@ -54,8 +54,8 @@
       <% }) %>
     <% } else { %>
       <div class="glass-card dz85-6">
-        <div class="im86-6">🔔</div>
-        <p><%= t.no_notifications %></p>
+        <div class="im86-6">✉️</div>
+        <p><%= t.sm_no_messages %></p>
       </div>
     <% } %>
   </div>

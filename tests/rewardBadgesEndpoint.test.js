@@ -34,7 +34,7 @@ describe('GET /profile/reward-badges', () => {
     expect(res.status).toBe(200);
     expect(res.body.ok).toBe(true);
     expect(res.body.total).toBe(0);
-    for (const k of ['luckyWheel', 'goldenEgg', 'redPacket', 'freeBet', 'missions', 'cashback', 'periodic', 'loyalty']) {
+    for (const k of ['luckyWheel', 'goldenEgg', 'redPacket', 'freeBet', 'missions', 'cashback', 'periodic', 'loyalty', 'sportsTurnover', 'badges', 'streak', 'vipCard']) {
       expect(res.body.items).toHaveProperty(k);
     }
   });
@@ -58,6 +58,22 @@ describe('GET /profile/reward-badges', () => {
     expect(res.body.total).toBe(3);
   });
 
+  test('স্পোর্টস টার্নওভার, ব্যাজ, স্ট্রিক ও ভিআইপি কার্ডও গোনা হয়; ক্লেমের পরে সংখ্যা কমে', async () => {
+    const { agent, id } = await makeUserAgent();
+    await deposit(id);
+    const today = require('../utils/businessTime').today();
+    await pool.query('INSERT INTO user_daily_rewards (user_id, reward_date, sports_turnover) VALUES ($1, $2, 6000)', [id, today]);
+    await pool.query("INSERT INTO user_badges (user_id, badge_code, reward) VALUES ($1, 'first_bet', 20)", [id]);
+    await pool.query('INSERT INTO streak_bonuses (user_id, streak, amount) VALUES ($1, 3, 5)', [id]);
+    await pool.query("INSERT INTO vip_scratch_cards (user_id, to_level, level_name, amount) VALUES ($1, 1, 'Silver', 200)", [id]);
+    const before = (await agent.get('/profile/reward-badges')).body;
+    expect(before.items).toMatchObject({ sportsTurnover: 1, badges: 1, streak: 1, vipCard: 1 });
+    expect(before.total).toBe(7);
+    const token = (await agent.get('/csrf-token')).body.token;
+    await agent.post('/profile/badges/first_bet/claim').set('X-CSRF-Token', token).send({});
+    expect((await agent.get('/profile/reward-badges')).body.total).toBe(6); // ১০ সেকেন্ড অপেক্ষা নয়
+  });
+
   test('rate-limit: মিনিটে ৩০-এর পর ৪২৯', async () => {
     const { agent } = await makeUserAgent();
     let last;
@@ -67,7 +83,7 @@ describe('GET /profile/reward-badges', () => {
 });
 
 describe('ব্যাজ UI', () => {
-  test('প্রোফাইলে "আমার পুরস্কার" টাইলে ও প্রমোশন আইকনে data-reward-total (লুকানো শুরুতে)', async () => {
+  test('প্রোফাইলে "আমার পুরস্কার" টাইলে ও নিচের প্রোফাইল আইকনে data-reward-total (লুকানো শুরুতে)', async () => {
     const { agent } = await makeUserAgent();
     const res = await agent.get('/profile');
     expect(res.text).toContain('mc-tile-badge-claim');
@@ -81,5 +97,22 @@ describe('ব্যাজ UI', () => {
     expect(js).toContain("n <= 0");
     expect(js).toContain("visibilityState");
     expect(js).toContain("socket.on('badges:refresh'");
+  });
+});
+
+describe('উপরের মেসেজ আইকন ও সাইড মেনু', () => {
+  test('পাঠানো মেসেজের সংখ্যা আসে, পাতা খুললে মুছে যায়; ঘণ্টা নেই, চ্যাট নিচের সেবায়', async () => {
+    const { agent, id } = await makeUserAgent();
+    const inbox = async () => (await agent.get('/notifications/badges')).body.inbox;
+    const start = await inbox();
+    await pool.query("INSERT INTO notifications (user_id, title, message, type, category) VALUES ($1, 'ক', 'খ', 'announcement', 'message'), ($1, 'গ', 'ঘ', 'info', 'general')", [id]);
+    expect(await inbox()).toBe(start + 2);
+    const home = (await agent.get('/')).text;
+    expect(home).toMatch(/href="\/notifications"[\s\S]{0,160}fa-envelope[\s\S]{0,80}data-badge="inbox"/);
+    expect(home).not.toContain('fa-bell"></i>\n          <span class="badge-dot"');
+    expect(home).not.toContain('href="/profile/chat" class="nav-icon-link"');
+    for (const h of ['/payment/deposit', '/payment/withdraw', '/extra/invitation', '/profile/history', '/chat', '/app/update', '/lang/en', '/logout']) expect(home.slice(home.indexOf('id="sideMenu"'), home.indexOf('id="menuOverlay"'))).toContain(`href="${h}"`);
+    await agent.get('/notifications');
+    expect(await inbox()).toBe(0);
   });
 });
