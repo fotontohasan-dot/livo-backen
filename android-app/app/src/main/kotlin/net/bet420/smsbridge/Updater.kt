@@ -27,7 +27,7 @@ object Updater {
         val prefs = bridge.prefs
         if (prefs.release == null || !Updates.mayStart(System.currentTimeMillis(), prefs.lastSms, prefs.lastUpdateTry, bridge.queue.size())) return
         prefs.lastUpdateTry = System.currentTimeMillis()
-        if (allowed(context)) install(context, false) else notify(context, Intent(context, TranslateActivity::class.java))
+        if (allowed(context)) install(context, false) // অনুমতি থাকলে চুপচাপ বসে; নাহলে অপেক্ষা, মালিক হাতে পাঠাবে
     }
 
     @Synchronized
@@ -60,10 +60,6 @@ object Updater {
         }
     }
 
-    fun notify(context: Context, open: Intent) {
-        val tap = PendingIntent.getActivity(context, 3, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        context.getSystemService(NotificationManager::class.java).notify(BridgeService.UPDATE_NOTE, BridgeService.note(context, context.getString(R.string.update_tap), tap).setAutoCancel(true).build())
-    }
 }
 
 /** বসানোর ফল। সফল হলে অ্যাপ নতুন ভার্সনে আবার চালু হয় (BootReceiver)। */
@@ -74,8 +70,8 @@ class InstallReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
                 val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return
-                // পেছন থেকে পাতা খোলা যায় না, তাই নোটিফিকেশন; হাতে চাপলে সাথে সাথে
-                if (intent.getBooleanExtra(Updater.BY_HAND, false)) context.startActivity(confirm) else Updater.notify(context, confirm)
+                // হাতে Update চাপলে সাথে সাথে খোলে; অটো পথে চুপচাপ বসে থাকে
+                if (intent.getBooleanExtra(Updater.BY_HAND, false)) context.startActivity(confirm)
             }
             else -> Bridge.get(context).prefs.updateError = status
         }
