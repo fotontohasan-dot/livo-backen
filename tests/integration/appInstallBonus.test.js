@@ -1,5 +1,6 @@
 // হোমের উপরের বার্তা ও নিচের অ্যাপ পপ-আপ; অ্যাপ থেকে প্রথমবার ঢুকলে একবারের বোনাস।
 const { pool } = require('../../db');
+const { confirmAdmin2FA } = require('../helpers/admin2fa');
 const { getCsrfAgent, uniqueUsername, uniquePhone, REALISTIC_UA, freshRequest } = require('../helpers/app');
 
 const APP_UA = `${REALISTIC_UA} Bet420App/7`;
@@ -18,7 +19,7 @@ const installed = (u, ua = APP_UA, body = {}, cookie = null) => {
 };
 const coins = async (id) => Number((await pool.query('SELECT coins FROM users WHERE id = $1', [id])).rows[0].coins);
 const setBonus = (v) => pool.query("INSERT INTO site_settings (key, value) VALUES ('app_bonus_amount', $1) ON CONFLICT (key) DO UPDATE SET value = $1", [v]);
-afterEach(() => pool.query("DELETE FROM site_settings WHERE key = 'app_bonus_amount'"));
+afterEach(() => pool.query("DELETE FROM site_settings WHERE key LIKE 'app\\_bonus\\_%'"));
 
 test('অ্যাপ থেকে প্রথমবার: ৩০ টাকা একবারই, লেজার ও ৫x টার্নওভারসহ; ব্রাউজার থেকে কিছু হয় না', async () => {
   const u = await makeUser();
@@ -60,6 +61,27 @@ test('পপ-আপে লেখা অঙ্ক আর দেওয়া অ�
   expect(guest).toContain('id="appPop"');
   expect(guest).not.toMatch(/id="appPop"[\s\S]*৳\d+ টাকা পুরস্কার/);
   expect((await freshRequest().get('/?tab=slots').set('User-Agent', REALISTIC_UA)).text).not.toContain('id="appPop"');
+});
+
+test('স্ক্রিনের অঙ্ক: ইউজার ততটা বা বেশি পেলে ৯৯৯ লেখা থাকে, কম পেলে যা পাবে সেটা', async () => {
+  const shown = async () => /id="appPop"[\s\S]*?৳(\d+) টাকা পুরস্কার/.exec((await freshRequest().get('/').set('User-Agent', REALISTIC_UA)).text)[1];
+  const seen = [];
+  for (const v of ['500', '999', '1000', '1500']) { await setBonus(v); seen.push(await shown()); }
+  expect(seen).toEqual(['500', '999', '999', '999']);
+  const u = await makeUser();
+  expect((await installed(u)).body.bonus).toBe(1500);
+});
+
+test('অ্যাডমিন সেটিংস থেকে দুটো অঙ্কই বদলায়', async () => {
+  const a = await makeUser();
+  await pool.query("UPDATE users SET role = 'admin', role_key = 'super_admin' WHERE id = $1", [a.id]);
+  await confirmAdmin2FA(a.agent, a.id);
+  const save = (body) => a.agent.post('/admin/settings/update').set('X-CSRF-Token', a.token).type('form').send(body);
+  expect((await save({ app_bonus_amount: '1500', app_bonus_screen: '1200' })).headers.location).toContain('saved=1');
+  const page = (await a.agent.get('/admin/settings')).text;
+  expect(page).toMatch(/id="app-bonus"[\s\S]*name="app_bonus_amount" value="1500"[\s\S]*name="app_bonus_screen" value="1200"/);
+  expect((await freshRequest().get('/').set('User-Agent', REALISTIC_UA)).text).toMatch(/id="appPop"[\s\S]*৳1200 টাকা পুরস্কার/);
+  if (process.env.DUMP) require('fs').writeFileSync(process.env.DUMP, page);
 });
 
 test('উপরের বার্তা: অ্যাডমিনের সময়ের ভেতরের বার্তা দেখায়', async () => {

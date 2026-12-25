@@ -18,7 +18,8 @@ const SETTING_RULES = Object.freeze({
   min_bet: { min: 1, max: MONEY_MAX, decimals: 2 },
   max_bet: { min: 1, max: MONEY_MAX, decimals: 2 },
   max_win: { min: 1, max: 1000000000, decimals: 0 }, // এক বাজিতে সর্বোচ্চ ফেরত
-  app_bonus_amount: { min: 0, max: 1000, decimals: 0 }, // অ্যাপ নামানোর বোনাস; 0 = বন্ধ
+  app_bonus_amount: { min: 0, max: 10000, decimals: 0 }, // অ্যাপ নামানোর বোনাস; 0 = বন্ধ
+  app_bonus_screen: { min: 0, max: 10000, decimals: 0 }, // পপ-আপে লেখা অঙ্ক (services/appInstall.js screenAmount)
   min_deposit: { min: 1, max: MONEY_MAX, decimals: 2 },
   max_deposit: { min: 100, max: MONEY_MAX, decimals: 0 },
   min_withdraw: { min: 1, max: MONEY_MAX, decimals: 2 },
@@ -27,7 +28,7 @@ const SETTING_RULES = Object.freeze({
   withdraw_commission_percent: { min: 0, max: 100, decimals: 2 },
   max_login_attempts: { min: 1, max: 100, decimals: 0 }
 });
-const SETTING_DEFAULTS = Object.freeze({ min_bet: '10', max_bet: '50000', max_win: '1000000', app_bonus_amount: '30', min_deposit: '100', max_deposit: '500000', min_withdraw: '200' });
+const SETTING_DEFAULTS = Object.freeze({ min_bet: '10', max_bet: '50000', max_win: '1000000', app_bonus_amount: '30', app_bonus_screen: '999', min_deposit: '100', max_deposit: '500000', min_withdraw: '200' });
 const ORDERED_PAIRS = Object.freeze([['min_bet', 'max_bet'], ['max_bet', 'max_win'], ['min_deposit', 'max_deposit']]);
 
 /**

@@ -6,10 +6,18 @@ const { pool } = require('../db');
 const { createBonus } = require('./turnover');
 const { parseNumber, SETTING_RULES, SETTING_DEFAULTS } = require('../utils/numberRules');
 
-async function bonusAmount(db = pool) {
-  const r = await db.query("SELECT value FROM site_settings WHERE key = 'app_bonus_amount'");
-  const n = parseNumber(r.rows[0] && r.rows[0].value, SETTING_RULES.app_bonus_amount);
-  return n === null ? Number(SETTING_DEFAULTS.app_bonus_amount) : n; // 0 = বোনাস বন্ধ
+async function setting(key, db) {
+  const r = await db.query('SELECT value FROM site_settings WHERE key = $1', [key]);
+  const n = parseNumber(r.rows[0] && r.rows[0].value, SETTING_RULES[key]);
+  return n === null ? Number(SETTING_DEFAULTS[key]) : n;
+}
+/** ইউজার যা পায়; 0 = বোনাস বন্ধ */
+const bonusAmount = (db = pool) => setting('app_bonus_amount', db);
+
+/** পপ-আপে লেখা অঙ্ক: ইউজার অন্তত ততটা পেলে অ্যাডমিনের লেখা অঙ্ক, নইলে যা পাবে সেটাই */
+async function screenAmount() {
+  const [give, text] = [await bonusAmount(), await setting('app_bonus_screen', pool)];
+  return text > 0 && give >= text ? text : give;
 }
 
 async function isInstalled(userId) {
@@ -46,4 +54,4 @@ async function record(userId, { platform, deviceUsed }) {
   }
 }
 
-module.exports = { bonusAmount, isInstalled, record };
+module.exports = { bonusAmount, screenAmount, isInstalled, record };

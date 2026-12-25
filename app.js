@@ -885,7 +885,7 @@ app.use(async (req, res, next) => {
     const app_ = require('./services/appInstall');
     const u = req.session && req.session.user;
     const installed = u ? await app_.isInstalled(u.id) : false;
-    res.locals.appPopup = { show: !res.locals.inApp && !installed, claim: !!u && !installed, bonus: await app_.bonusAmount() };
+    res.locals.appPopup = { show: !res.locals.inApp && !installed, claim: !!u && !installed, bonus: await app_.screenAmount() };
   } catch (err) {
     console.error('app popup error:', err.message);
     res.locals.appPopup = null;
