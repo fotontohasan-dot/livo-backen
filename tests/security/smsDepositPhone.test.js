@@ -87,13 +87,13 @@ describe('সই', () => {
 test('ফোনের অ্যাপ থেকে ব্যালেন্স: নিজের নাম্বারে বসে, heartbeat-এ দেখা যায়, অডিট ও Telegram; অন্য ফোনের নাম্বার, ভুল সই বা ভুল লেখায় নয়', async () => {
   const [f, other] = [await h.newPhone(), await h.newPhone()];
   const beat = async (x) => (await h.call(x, 'heartbeat', { sims: [{ id: '1', slot: 0 }] })).body.accounts;
-  expect(await beat(f)).toEqual([{ id: f.accountId, name: `বিকাশ পার্সোনাল …${f.number.slice(-4)}`, balance: '1001.00', mismatch: false }]);
+  expect(await beat(f)).toEqual([{ id: f.accountId, provider: 'bkash', type: 'personal', number: f.number, slot: 0, mode: 'on', balance: '1001.00', expected: null, actual: null, diff: null, inToday: '1.00', outToday: '0.00' }]);
   const set = (x, account_id, balance, over) => h.call(x, 'balance', { account_id, balance }, over);
   expect((await set(f, f.accountId, '2500.75')).status).toBe(200);
   expect((await beat(f))[0].balance).toBe('2500.75');
   const log = (await pool.query("SELECT details FROM audit_logs WHERE action = 'SMS_ACCOUNT_BALANCE_PHONE' ORDER BY id DESC LIMIT 1")).rows[0].details;
   expect(log).toMatchObject({ before: '1001.00', after: '2500.75', deviceId: f.deviceId });
-  expect((await pool.query("SELECT 1 FROM sms_alerts WHERE key LIKE $1", [`balance:${f.accountId}:%`])).rowCount).toBe(1);
+  expect((await pool.query("SELECT 1 FROM sms_alerts WHERE key LIKE $1", ['phone:SMS_ACCOUNT_BALANCE_PHONE:%'])).rowCount).toBe(1);
   for (const [who, id, value] of [[other, f.accountId, '1'], [f, other.accountId, '1'], [f, f.accountId, '-1'], [f, f.accountId, '1e5'], [f, f.accountId, 5], [f, 'x', '5']]) expect((await set(who, id, value)).status).toBe(400);
   expect((await set(f, f.accountId, '9', { key: 'ab'.repeat(32) })).status).toBe(401);
   expect((await beat(f))[0].balance).toBe('2500.75'); expect((await beat(other))[0].balance).toBe('1001.00');
@@ -102,6 +102,52 @@ test('ফোনের অ্যাপ থেকে ব্যালেন্স: 
   const [a, b] = [await h.newDeposit(), await h.newDeposit()];
   await h.sms(f, { amount: 500, trx: a.trx, from: a.from }); expect(await h.status(a.id)).toBe('approved');
   await h.sms(f, { amount: 500, trx: b.trx, from: b.from }); expect(await h.status(b.id)).toBe('approved');
+});
+
+describe('ফোনের অ্যাপের পাতা', () => {
+  const at = () => h.dhaka(Date.now());
+  const page = async (f, q = {}) => (await h.call(f, 'history', q)).body;
+  test('হিস্ট্রি: নাম, আগের ও পরের ব্যালেন্স, অবস্থা; ছাঁকনি, TrxID, পাতা ভাগ; অন্য ফোনেরটা দেখা যায় না', async () => {
+    const [f, other] = [await h.newPhone(), await h.newPhone()];
+    const a = await h.newDeposit(); await h.sms(f, { amount: 500, trx: a.trx, from: a.from });
+    f.balance -= 200; await h.call(f, 'event', h.event(f, `Bill successfully paid.\nBiller: TEST\nAmount: Tk 200.00\nFee: Tk 0.00\nTrxID: ${h.rnd()} at ${at()}`));
+    f.balance += 30; await h.call(f, 'event', h.event(f, `Agent commission Tk 30.00 credited. Balance Tk ${f.balance.toFixed(2)}. at ${at()}`));
+    const b = await h.newDeposit(); await h.sms(f, { amount: 500, trx: b.trx, from: b.from, balance: 9000 });
+    await h.sms(other, { amount: 77 });
+    const all = await page(f);
+    expect(all.more).toBe(false);
+    expect(all.items.map((x) => [x.title, x.incoming, x.before, x.after, x.state])).toEqual([
+      ['Received', true, null, '9000.00', 'waiting'], ['Commission', true, '1301.00', '1331.00', 'saved'], ['Bill paid', false, '1501.00', '1301.00', 'saved'],
+      ['Received', true, '1001.00', '1501.00', 'approved_bot'], ['Received', true, '1000.00', '1001.00', 'no_deposit']]);
+    expect(all.items[3]).toMatchObject({ trx: a.trx, other: a.from, deposit: a.id, amount: '500.00', account_id: f.accountId });
+    expect((await page(f, { show: 'out' })).items.map((x) => x.title)).toEqual(['Bill paid']);
+    expect((await page(f, { show: 'pending' })).items.map((x) => x.trx)).toEqual([b.trx]);
+    expect((await page(f, { trx: a.trx.toLowerCase() })).items.map((x) => x.deposit)).toEqual([a.id]);
+    const first = await page(f, { limit: 2 }); expect(first.more).toBe(true);
+    expect((await page(f, { limit: 3, before: first.items[1].id })).items.map((x) => x.id)).toEqual(all.items.slice(2).map((x) => x.id));
+    expect((await page(f, { account_id: other.accountId })).items).toEqual([]);
+    expect((await page(other)).items).toHaveLength(2);
+    expect((await h.call(f, 'heartbeat', { sims: [{ id: '1', slot: 0 }] })).body.accounts[0]).toMatchObject({ expected: '1831.00', actual: '9000.00', diff: '7169.00', inToday: '531.00', outToday: '200.00' });
+  });
+  test('নাম্বার যোগ: সাইটে থাকা নাম্বারই জোড়ে, অটো বন্ধ থাকে, ব্যালেন্স দিলে বসে; অডিট ও Telegram', async () => {
+    const f = await h.newPhone({ primed: false }); await pool.query('DELETE FROM sms_accounts WHERE id = $1', [f.accountId]);
+    await h.call(f, 'heartbeat', { sims: [{ id: '1', slot: 0 }, { id: '2', slot: 1 }] });
+    const add = async (x, over = {}) => { const r = await h.call(x, 'number', { sim_id: '1', provider: 'bkash', type: 'personal', number: f.number, ...over }); return r.status === 200 ? 'ok' : r.body.error; };
+    expect(await add(f, { number: '01700000099' })).toBe('NUMBER_NOT_ON_SITE'); expect(await add(f, { type: 'agent' })).toBe('NUMBER_NOT_ON_SITE');
+    expect(await add(f, { number: '123' })).toBe('INVALID_NUMBER'); expect(await add(f, { sim_id: '9' })).toBe('SIM_NOT_FOUND'); expect(await add(f, { balance: 'x' })).toBe('INVALID_BALANCE');
+    expect((await pool.query('SELECT 1 FROM sms_accounts')).rowCount).toBe(0);
+    expect(await add(f, { number: `+88 ${f.number}`, balance: '530.42' })).toBe('ok');
+    const a = (await pool.query('SELECT * FROM sms_accounts')).rows; expect(a).toHaveLength(1);
+    expect(a[0]).toMatchObject({ sim_id: '1', mode: 'off', balance: '530.42', account_number: f.number });
+    await pool.query("UPDATE sms_accounts SET mode = 'on'"); expect(await add(f)).toBe('ok'); // আবার চাপলে কিছু বদলায় না
+    expect((await pool.query('SELECT mode, balance FROM sms_accounts')).rows).toEqual([{ mode: 'on', balance: '530.42' }]);
+    const g = await h.newPhone(); await h.call(g, 'heartbeat', { sims: [{ id: '1', slot: 0 }] });
+    expect(await add(g)).toBe('NUMBER_ON_OTHER_PHONE'); expect(await add(f, { number: g.number })).toBe('NUMBER_ON_OTHER_PHONE');
+    const spare = await h.newPhone(); await pool.query('DELETE FROM sms_records WHERE device_id = $1', [spare.deviceId]); await pool.query('DELETE FROM sms_accounts WHERE id = $1', [spare.accountId]);
+    expect(await add(f, { number: spare.number })).toBe('SIM_BUSY');
+    expect((await pool.query("SELECT 1 FROM sms_alerts WHERE key LIKE 'phone:SMS_ACCOUNT_SAVED_PHONE:%'")).rowCount).toBe(1);
+    expect((await h.call(f, 'number', {}, { key: 'ab'.repeat(32) })).status).toBe(401); expect((await h.call(f, 'history', {}, { key: 'ab'.repeat(32) })).status).toBe(401);
+  });
 });
 
 describe('অ্যাপের নতুন ভার্সন', () => {

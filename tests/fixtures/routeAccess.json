@@ -574,5 +574,7 @@
  "POST /wallet-callback/sms/balance": "public",
  "POST /wallet-callback/sms/event": "public",
  "POST /wallet-callback/sms/heartbeat": "public",
+ "POST /wallet-callback/sms/history": "public",
+ "POST /wallet-callback/sms/number": "public",
  "POST /wallet-callback/sms/pair": "public"
 }

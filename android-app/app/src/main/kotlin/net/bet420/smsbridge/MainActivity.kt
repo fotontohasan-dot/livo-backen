@@ -1,6 +1,7 @@
 package net.bet420.smsbridge
 
-import android.Manifest.permission.*
+import android.Manifest.permission.POST_NOTIFICATIONS
+import android.Manifest.permission.READ_PHONE_STATE
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
@@ -8,173 +9,194 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.text.InputType
-import android.text.format.DateFormat
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.*
 import net.bet420.smsbridge.core.Money
+import net.bet420.smsbridge.core.Outcome
 
-/** একটাই পাতা: সংযোগ, অনুমতি, ব্যাটারি, SIM, শেষ SMS, জমা কত, পরীক্ষা। */
-class MainActivity : Activity() {
-    private lateinit var page: LinearLayout
+/** পাতা বদলানো ও কাজগুলো। চেহারা Screens.kt-তে, সার্ভারের সাথে কথা Bridge.kt-তে। */
+class MainActivity : Activity(), Actions {
     private val bridge by lazy { Bridge.get(this) }
-    private var message: String? = null
+    private val draft = Draft()
+    private var s = UiState()
+    private var shown: Screens? = null
+    /** কোন পাতা থেকে এসেছে; Back চাপলে সেখানে */
+    private var from = Screen.HOME
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        val pad = dp(20)
-        page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad) }
-        setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(page) })
+        s = s.copy(screen = if (!bridge.paired) Screen.CONNECT else if (Phone.missing(this).isNotEmpty()) Screen.SETUP else Screen.HOME)
     }
 
     override fun onResume() {
         super.onResume()
         BridgeService.start(this)
-        draw()
-        val shown = bridge.accounts
-        bridge.background { if (bridge.heartbeat() && bridge.accounts != shown) runOnUiThread { draw() } }
+        render()
+        refresh()
     }
 
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) {
-        draw()
+        // দুবার না বললে Android আর জিজ্ঞেস করে না; তখন সেটিং পাতা থেকেই দিতে হয়
+        if (Phone.missing(this).any { !shouldShowRequestPermissionRationale(it) }) phoneSettings()
         readInbox()
+        render()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (s.screen in setOf(Screen.HOME, Screen.CONNECT, Screen.SETUP)) finish() else back()
+    }
+
+    // ---- আঁকা ----
+    private fun render() {
+        val prefs = bridge.prefs
+        val missing = Phone.missing(this)
+        val release = prefs.release
+        s = s.copy(
+            online = !prefs.lastFailed && prefs.lastOk > 0, revoked = bridge.revoked, lastOk = prefs.lastOk, lastSms = prefs.lastSms, queued = bridge.queue.size(),
+            accounts = bridge.accounts, sims = Phone.sims(this).orEmpty(), version = BuildConfig.VERSION_NAME, newVersion = release?.version, updateError = prefs.updateError,
+            now = System.currentTimeMillis(),
+            checks = Checks(
+                sms = missing.none { it != READ_PHONE_STATE && it != POST_NOTIFICATIONS }, phone = READ_PHONE_STATE !in missing, notes = POST_NOTIFICATIONS !in missing,
+                battery = Phone.batteryFree(this), updates = Updater.allowed(this),
+                // অনেকদিন কেউ অ্যাপ না খুললে Android নিজে SMS-এর অনুমতি তুলে নেয়
+                unused = if (Build.VERSION.SDK_INT >= 30) packageManager.isAutoRevokeWhitelisted else null,
+                autostart = Build.MANUFACTURER.lowercase() in AUTOSTART
+            )
+        )
+        val y = shown?.scroll?.scrollY ?: 0
+        val next = Screens(this, s, draft, this)
+        setContentView(next.view())
+        next.scroll.post { next.scroll.scrollTo(0, y) }
+        shown = next
+    }
+
+    private fun show(screen: Screen) {
+        if (screen != s.screen) shown = null
+        s = s.copy(screen = screen, message = null, bad = false)
+        render()
+    }
+
+    /** পেছনে কাজ, শেষে ফল। work ভুলের লেখা দেয়, ঠিক হলে null; done মূল thread-এ চলে। */
+    private fun run(okText: Int?, done: () -> Unit = {}, work: () -> Int?) {
+        s = s.copy(busy = true, bad = false, message = getString(R.string.working))
+        render()
+        bridge.background {
+            val error = try { work() } catch (_: Exception) { R.string.no_net }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                s = s.copy(busy = false, bad = error != null, message = (error ?: okText)?.let(::getString))
+                if (error == null) done()
+                render()
+            }
+        }
+    }
+
+    /** খোলার সময় চুপচাপ নতুন তথ্য; লেখার পাতায় থাকলে পাতা আবার আঁকা হয় না, যাতে লেখা না আটকায় */
+    private fun refresh() {
+        if (!bridge.paired) return
+        bridge.background {
+            bridge.heartbeat()
+            val latest = bridge.history(Filter(), null, 3)
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                if (latest != null) s = s.copy(latest = latest.items)
+                if (s.screen !in setOf(Screen.CONNECT, Screen.ADD, Screen.ACCOUNT, Screen.HISTORY) && !s.busy) render()
+            }
+        }
     }
 
     /** অনুমতি পেলে বা জোড়া লাগলেই আগের SMS পাঠানো শুরু */
-    private fun readInbox() = bridge.background { CatchUp.run(this); if (bridge.flush() == net.bet420.smsbridge.core.Outcome.RETRY) SendWorker.now(this) }
+    private fun readInbox() {
+        bridge.background { CatchUp.run(this); if (bridge.flush() == Outcome.RETRY) SendWorker.now(this) }
+        refresh()
+    }
 
-    private fun draw() {
-        page.removeAllViews()
-        val prefs = bridge.prefs
-        if (!bridge.paired || bridge.revoked) pairing()
-        section(R.string.connection, when {
-            bridge.revoked -> getString(R.string.conn_revoked)
-            !bridge.paired -> getString(R.string.conn_none)
-            prefs.lastFailed || prefs.lastOk == 0L -> getString(R.string.conn_bad, time(prefs.lastOk))
-            else -> getString(R.string.conn_ok, time(prefs.lastOk))
-        })
-        if (bridge.paired) button(R.string.test_btn) { test() }
-        message?.let { text(it, 16f) }
-        if (bridge.paired) balances()
-        updates()
+    // ---- কাজ ----
+    override fun go(screen: Screen) {
+        if (screen == Screen.ADD && s.screen != Screen.ADD) from = s.screen
+        show(screen)
+        if (screen == Screen.HISTORY) load(s.filter) else if (screen == Screen.HOME) refresh()
+    }
 
+    override fun back() {
+        val target = if (s.screen in setOf(Screen.TX, Screen.ACCOUNT, Screen.ADD)) from else Screen.HOME
+        show(target)
+    }
+
+    override fun connect() {
+        val code = draft.code
+        run(null, { draft.code = ""; shown = null; s = s.copy(screen = Screen.SETUP); BridgeService.start(this); readInbox() }) {
+            when (bridge.pair(code)) { 200 -> { bridge.heartbeat(); null }; 0, in 500..599 -> R.string.no_net; 429 -> R.string.wait; else -> R.string.code_bad }
+        }
+    }
+
+    override fun allow() {
         val missing = Phone.missing(this)
-        val names = missing.map { getString(when (it) { READ_PHONE_STATE -> R.string.perm_phone; POST_NOTIFICATIONS -> R.string.perm_note; else -> R.string.perm_sms }) }.distinct()
-        section(R.string.perms, if (missing.isEmpty()) getString(R.string.perms_ok) else getString(R.string.perms_bad, names.joinToString(", ")))
-        if (missing.isNotEmpty()) {
-            button(R.string.perms_btn) { requestPermissions(missing.toTypedArray(), 1) }
-            button(R.string.settings_btn) { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
-        }
-
-        val free = Phone.batteryFree(this)
-        section(R.string.battery, getString(if (free) R.string.battery_ok else R.string.battery_bad))
-        if (!free) button(R.string.battery_btn) { askBattery() }
-        // এই ফোনগুলো নিজের Autostart তালিকায় না থাকলে রিস্টার্টের পরে অ্যাপ চালু হতে দেয় না; সেটিংটা কোড থেকে পড়া যায় না
-        if (Build.MANUFACTURER.lowercase() in AUTOSTART) text(getString(R.string.autostart), 15f)
-
-        // অনেকদিন কেউ অ্যাপ না খুললে Android নিজে SMS-এর অনুমতি তুলে নেয়
-        if (Build.VERSION.SDK_INT >= 30 && !packageManager.isAutoRevokeWhitelisted) {
-            section(R.string.unused, getString(R.string.unused_bad))
-            button(R.string.unused_btn) { startActivity(Intent(Intent.ACTION_AUTO_REVOKE_PERMISSIONS, Uri.parse("package:$packageName"))) }
-        }
-
-        section(R.string.sims, Phone.sims(this).orEmpty().joinToString("\n") { getString(R.string.sim_line, it.slot + 1, it.label) }.ifEmpty { getString(R.string.sim_none) })
-        section(R.string.last_sms, time(prefs.lastSms))
-        section(R.string.queued, bridge.queue.size().toString())
-    }
-
-    /** বটের হিসাবে প্রতিটা নাম্বারে কত আছে; না মিললে এখান থেকেই আসলটা বসানো যায় */
-    private fun balances() {
-        val all = bridge.accounts
-        section(R.string.balances, getString(if (all.isEmpty()) R.string.balances_none else R.string.balances_help))
-        for (a in all) {
-            text(if (a.balance == null) getString(R.string.balance_unset, a.name) else getString(if (a.mismatch) R.string.balance_bad else R.string.balance_ok, a.name, a.balance), 18f)
-            val input = EditText(this).apply {
-                hint = getString(R.string.balance_hint)
-                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-                importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
-            }
-            page.addView(input, MATCH_PARENT, WRAP_CONTENT)
-            button(R.string.balance_btn) {
-                val value = Money.clean(input.text.toString())
-                if (value == null) { message = getString(R.string.balance_wrong); draw() } else run {
-                    getString(when (bridge.setBalance(a.id, value)) { 200 -> R.string.balance_saved; 400 -> R.string.balance_wrong; 429 -> R.string.pair_wait; else -> R.string.no_net })
-                }
-            }
-        }
-    }
-
-    private fun updates() {
-        val new = bridge.prefs.release
-        val error = bridge.prefs.updateError
-        section(R.string.update, when {
-            new == null -> getString(R.string.update_none, BuildConfig.VERSION_NAME)
-            error != 0 -> getString(R.string.update_failed, new.version, error)
-            else -> getString(R.string.update_ready, new.version)
-        })
-        if (!Updater.allowed(this)) {
-            text(getString(R.string.update_off), 15f)
-            button(R.string.update_allow) { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
-        } else if (new != null) button(R.string.update_btn) {
-            run {
-                getString(when (Updater.install(this, true)) {
-                    Updater.Result.STARTED -> R.string.update_started
-                    Updater.Result.NO_NET -> R.string.no_net
-                    Updater.Result.BAD_FILE -> R.string.update_bad
-                })
-            }
-        }
-    }
-
-    private fun pairing() {
-        text(getString(R.string.pair_title), 20f)
-        text(getString(R.string.pair_help), 15f)
-        val input = EditText(this).apply {
-            hint = getString(R.string.pair_hint)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
-        }
-        page.addView(input, MATCH_PARENT, WRAP_CONTENT)
-        button(R.string.pair_btn) {
-            val code = input.text.toString()
-            run {
-                val result = bridge.pair(code)
-                if (result == 200) { bridge.heartbeat(); readInbox() }
-                getString(when (result) { 200 -> R.string.pair_ok; 0, in 500..599 -> R.string.no_net; 429 -> R.string.pair_wait; else -> R.string.pair_bad })
-            }
-        }
-    }
-
-    private fun test() = run {
-        val ok = bridge.heartbeat()
-        CatchUp.run(this)
-        bridge.flush()
-        getString(if (ok) R.string.test_ok else if (bridge.revoked) R.string.conn_revoked else R.string.no_net)
-    }
-
-    /** পেছনে কাজ, শেষে ফল দেখানো */
-    private fun run(work: () -> String) {
-        message = getString(R.string.working)
-        draw()
-        bridge.background {
-            val result = try { work() } catch (_: Exception) { getString(R.string.no_net) }
-            runOnUiThread { message = result; BridgeService.start(this); draw() }
-        }
+        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 1)
     }
 
     // Play Store-এর জন্য নয়; মালিকের পেমেন্ট ফোনে সবসময় চালু থাকাই অ্যাপের কাজ
     @SuppressLint("BatteryLife")
-    private fun askBattery() = startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+    override fun battery() = open(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+    override fun allowUpdates() = open(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+    override fun unused() { if (Build.VERSION.SDK_INT >= 30) open(Intent.ACTION_AUTO_REVOKE_PERMISSIONS) }
+    override fun phoneSettings() = open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+    private fun open(action: String) = startActivity(Intent(action, Uri.parse("package:$packageName")))
 
-    private fun time(at: Long): String = if (at == 0L) getString(R.string.never) else DateFormat.format("dd/MM hh:mm a", at).toString()
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    private fun text(value: String, size: Float) = page.addView(TextView(this).apply { text = value; textSize = size; setPadding(0, dp(4), 0, dp(4)) })
-    private fun section(title: Int, value: String) {
-        page.addView(TextView(this).apply { setText(title); textSize = 14f; alpha = 0.7f; setPadding(0, dp(18), 0, 0) })
-        text(value, 18f)
+    override fun openTx(tx: Tx) { from = s.screen; s = s.copy(tx = tx); show(Screen.TX) }
+    override fun openAccount(id: Int) { from = s.screen; draft.realBalance = ""; s = s.copy(accountId = id); show(Screen.ACCOUNT) }
+
+    override fun filter(filter: Filter) = load(filter)
+    override fun older() = load(s.filter, s.history.items.lastOrNull()?.id)
+    private fun load(filter: Filter, before: Int? = null) {
+        s = s.copy(filter = filter)
+        var page: Page? = null
+        run(null, {
+            // এর মধ্যে ছাঁকনি বদলে গেলে পুরনো উত্তর বাদ
+            page?.takeIf { s.filter == filter }?.let { p -> s = s.copy(history = if (before == null) p else Page(s.history.items + p.items, p.more)) }
+        }) { page = bridge.history(filter, before, 30); if (page == null) R.string.no_net else null }
     }
-    private fun button(label: Int, action: () -> Unit) = page.addView(Button(this).apply { setText(label); minHeight = dp(52); setOnClickListener { action() } }, MATCH_PARENT, WRAP_CONTENT)
+
+    override fun saveNumber() {
+        val sim = draft.simId ?: return
+        val (provider, type) = Screens.KINDS[draft.kind]
+        val balance = draft.balance.takeIf { it.isNotBlank() }?.let { Money.clean(it) ?: return wrong(R.string.e_balance) }
+        val number = draft.number
+        if (number.count(Char::isDigit) < 11) return wrong(R.string.e_number)
+        run(R.string.number_saved, { draft.number = ""; draft.balance = ""; shown = null; s = s.copy(screen = Screen.NUMBERS) }) { error(bridge.addNumber(sim, provider, type, number, balance)) }
+    }
+
+    override fun saveBalance(accountId: Int) {
+        val value = Money.clean(draft.realBalance) ?: return wrong(R.string.e_balance)
+        run(R.string.balance_saved, { draft.realBalance = "" }) { error(bridge.setBalance(accountId, value)) }
+    }
+
+    private fun wrong(text: Int) { s = s.copy(bad = true, message = getString(text)); render() }
+    /** সার্ভারের ছোট কোড → লেখা; null = ঠিক আছে */
+    private fun error(code: String?): Int? = when (code) {
+        null -> null
+        "INVALID_NUMBER" -> R.string.e_number
+        "NUMBER_NOT_ON_SITE" -> R.string.e_site
+        "NUMBER_ON_OTHER_PHONE" -> R.string.e_other
+        "SIM_BUSY" -> R.string.e_busy
+        "SIM_NOT_FOUND" -> R.string.e_sim
+        "INVALID_BALANCE" -> R.string.e_balance
+        "RATE_LIMITED" -> R.string.wait
+        else -> R.string.no_net
+    }
+
+    override fun test() = run(R.string.test_ok, { BridgeService.start(this) }) {
+        val ok = bridge.heartbeat()
+        CatchUp.run(this)
+        bridge.flush()
+        if (ok) null else if (bridge.revoked) R.string.note_revoked else R.string.no_net
+    }
+
+    override fun update() {
+        if (!Updater.allowed(this)) return allowUpdates()
+        run(R.string.update_started) {
+            when (Updater.install(this, true)) { Updater.Result.STARTED -> null; Updater.Result.NO_NET -> R.string.no_net; Updater.Result.BAD_FILE -> R.string.update_bad }
+        }
+    }
 
     private companion object { val AUTOSTART = setOf("xiaomi", "redmi", "poco", "vivo", "oppo", "realme", "infinix", "tecno", "itel", "huawei", "honor") }
 }

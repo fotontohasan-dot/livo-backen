@@ -17,6 +17,7 @@ android {
         versionName = "1.0.$versionCode"
     }
     buildFeatures { buildConfig = true }
+    testOptions { unitTests.isIncludeAndroidResources = true } // পাতার ছবি (ScreensTest)
     if (keystore != null) {
         signingConfigs.create("release") {
             storeFile = file(keystore)
@@ -41,4 +42,6 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 dependencies {
     implementation(project(":core"))
     implementation("androidx.work:work-runtime:2.10.5")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.15.1")
 }

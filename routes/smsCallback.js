@@ -6,6 +6,8 @@
 //   POST /wallet-callback/sms/event       একটা অফিসিয়াল SMS
 //   POST /wallet-callback/sms/heartbeat   ফোনের অবস্থা; উত্তরে অ্যাপের সবশেষ ভার্সন
 //   POST /wallet-callback/sms/balance     এই ফোনের একটা নাম্বারের এখনকার আসল ব্যালেন্স (সই করা ফোন)
+//   POST /wallet-callback/sms/number      এই ফোনের SIM-এ সাইটে থাকা একটা নাম্বার জোড়া (সই করা ফোন)
+//   POST /wallet-callback/sms/history     এই ফোনের নাম্বারগুলোর লেনদেন (সই করা ফোন)
 //   POST /wallet-callback/sms/app         অ্যাপের নতুন APK নামানো (সই করা ফোন)
 //   POST /wallet-callback/sms/app-release নতুন APK দেওয়া (GitHub Actions; অ্যাপের signing key-র সই, appRelease.js)
 //
@@ -14,12 +16,12 @@
 const express = require('express');
 const { createLimiter, ipKeyGenerator } = require('../middleware/rateLimitFactory');
 const { logEvent } = require('../services/auditLog');
-const { PublicError } = require('../utils/safeError');
 const devices = require('../services/smsDeposit/devices');
 const ledger = require('../services/smsDeposit/ledger');
 const match = require('../services/smsDeposit/match');
 const config = require('../services/smsDeposit/config');
 const alerts = require('../services/smsDeposit/alerts');
+const phoneView = require('../services/smsDeposit/phoneView');
 const appRelease = require('../services/smsDeposit/appRelease');
 
 const router = express.Router();
@@ -28,7 +30,7 @@ const byIp = (req) => ipKeyGenerator(req.ip);
 const limited = (req, res) => deny(res, 429, 'RATE_LIMITED');
 const pairLimiter = createLimiter('sms-pair', { windowMs: 15 * 60 * 1000, max: 10, keyGenerator: byIp, handler: limited });
 const deviceLimiter = createLimiter('sms-device', { windowMs: 60 * 1000, max: 240, keyGenerator: byIp, handler: limited });
-const balanceLimiter = createLimiter('sms-balance', { windowMs: 15 * 60 * 1000, max: 30, keyGenerator: byIp, handler: limited });
+const changeLimiter = createLimiter('sms-change', { windowMs: 15 * 60 * 1000, max: 30, keyGenerator: byIp, handler: limited });
 const releaseLimiter = createLimiter('sms-release', { windowMs: 15 * 60 * 1000, max: 10, keyGenerator: byIp, handler: limited });
 const rawBody = express.raw({ type: '*/*', limit: '8kb' });
 
@@ -90,16 +92,19 @@ router.post('/event', deviceLimiter, rawBody, signed, async (req, res) => {
 router.post('/heartbeat', deviceLimiter, rawBody, signed, async (req, res) => {
   try {
     await ledger.heartbeat(req.smsDevice, req.smsBody);
-    return res.json({ success: true, senders: (await config.getConfig()).senders, app: await appRelease.latest(), accounts: await ledger.accountsOf(req.smsDevice), serverTime: Date.now() });
+    return res.json({ success: true, senders: (await config.getConfig()).senders, app: await appRelease.latest(), accounts: await phoneView.accounts(req.smsDevice), serverTime: Date.now() });
   } catch (e) { return fail(res, 'heartbeat', e); }
 });
 
-router.post('/balance', balanceLimiter, rawBody, signed, async (req, res) => {
+/** ভুল তথ্যে 400 ও ছোট কোড (অ্যাপ সেটার লেখা দেখায়), নইলে 500 */
+const phonePage = (where, fn) => async (req, res) => {
   try {
-    await ledger.setBalanceFromPhone(req.smsDevice, req.smsBody);
-    return res.json({ success: true, serverTime: Date.now() });
-  } catch (e) { return e instanceof PublicError ? deny(res, 400, 'INVALID_BALANCE') : fail(res, 'balance', e); }
-});
+    return res.json({ success: true, ...(await fn(req.smsDevice, req.smsBody)), serverTime: Date.now() });
+  } catch (e) { return e instanceof phoneView.PhoneError ? deny(res, 400, e.code) : fail(res, where, e); }
+};
+router.post('/balance', changeLimiter, rawBody, signed, phonePage('balance', phoneView.setBalance));
+router.post('/number', changeLimiter, rawBody, signed, phonePage('number', phoneView.addNumber));
+router.post('/history', deviceLimiter, rawBody, signed, phonePage('history', phoneView.history));
 
 router.post('/app', deviceLimiter, rawBody, signed, async (req, res) => {
   try {

@@ -133,7 +133,7 @@ async function gapOf(db, account, recordId = null) {
 async function gapNote(recordId) {
   const a = recordId && (await pool.query('SELECT a.* FROM sms_accounts a JOIN sms_records r ON r.account_id = a.id WHERE r.id = $1', [recordId])).rows[0];
   const gap = a ? await gapOf(pool, a, recordId) : null;
-  return gap ? `; ব্যালেন্স থাকার কথা ${gap.expected}, SMS-এ ${gap.actual}। আসল ব্যালেন্স ফোনের SMS ব্রিজ অ্যাপে বা অ্যাডমিন পাতায় বসান` : '';
+  return gap ? `; ব্যালেন্স থাকার কথা ${gap.expected}, SMS-এ ${gap.actual}। আসল ব্যালেন্স ফোনের SMS Bridge অ্যাপে (Numbers) বা অ্যাডমিন পাতায় বসান` : '';
 }
 
 const HOLD_TEXT = { gap: 'ব্যালেন্স মিলছে না: মাঝের কোনো SMS আসেনি, বা কোনো SMS জাল।', conflict: 'একই TrxID-তে আলাদা তথ্যের SMS এসেছে।' };
@@ -143,7 +143,7 @@ async function announceHold(account, change) {
     await alerts.raise(`hold:${account.id}`, `${label(account)}: ব্যালেন্স মিলছে না`,
       [HOLD_TEXT[account.hold_reason],
         ...(gap ? [`${gap.trx ? `TrxID ${gap.trx}: ` : ''}হিসাবের চেয়ে ${gap.diff.replace('-', '')} টাকা ${gap.diff.startsWith('-') ? 'কম। মাঝে টাকা বেরিয়েছে কি না দেখুন।' : 'বেশি। মাঝে টাকা ঢুকেছে কি না দেখুন।'}`] : []),
-        'শুধু না-মেলা লেনদেন আটকে আছে। পরেরগুলোও না মিললে আসল ব্যালেন্স বসান: ফোনের SMS ব্রিজ অ্যাপে, বা অ্যাডমিন → SMS ডিপোজিট পাতায়।']);
+        'শুধু না-মেলা লেনদেন আটকে আছে। পরেরগুলোও না মিললে আসল ব্যালেন্স বসান: ফোনের SMS Bridge অ্যাপে (Numbers), বা অ্যাডমিন → SMS ডিপোজিট পাতায়।']);
   } else if (change === 'lifted') {
     await alerts.clear(`hold:${account.id}`, `${label(account)}: ব্যালেন্স আবার মিলছে`);
   }
@@ -196,7 +196,7 @@ const LOW_BATTERY = 15;
 /** অনুমতি উঠে গেলে SMS আসা থেমে যায়, অথচ heartbeat চলতে থাকে; তাই আলাদা করে জানানো। চার্জ কমলেও একবার। */
 async function checkPhone(device, { permissions_ok: allowed, battery, charging }) {
   const phone = `ফোন "${device.name}"`;
-  if (allowed === false) await alerts.raise(`perm:${device.id}`, `${phone}: অ্যাপের অনুমতি বন্ধ, SMS আসবে না`, ['ফোনে SMS ব্রিজ অ্যাপ খুলে "অনুমতি দিন" চাপুন।']);
+  if (allowed === false) await alerts.raise(`perm:${device.id}`, `${phone}: অ্যাপের অনুমতি বন্ধ, SMS আসবে না`, ['ফোনে SMS Bridge অ্যাপ খুলে Settings থেকে Allow চাপুন।']);
   else if (allowed === true) await alerts.clear(`perm:${device.id}`, `${phone}: অনুমতি আবার ঠিক আছে`);
   if (!Number.isInteger(battery)) return;
   if (battery <= LOW_BATTERY && charging === false) await alerts.raise(`battery:${device.id}`, `${phone}: চার্জ ${battery}%, চার্জে নেই`, ['বন্ধ হয়ে গেলে ওই ফোনের নাম্বারে অটো হবে না। চার্জে দিন।']);
@@ -470,26 +470,6 @@ async function setBalance(accountId, raw) {
   return res;
 }
 
-const PROVIDER_NAME = { bkash: 'বিকাশ', nagad: 'নগদ', rocket: 'রকেট', upay: 'উপায়' };
-const TYPE_NAME = { agent: 'এজেন্ট', personal: 'পার্সোনাল', merchant: 'মার্চেন্ট' };
-/** ফোনের অ্যাপে দেখানোর জন্য: এই ফোনে জোড়া নাম্বার ও বটের হিসাবের ব্যালেন্স */
-async function accountsOf(device) {
-  const rows = (await pool.query('SELECT id, provider, account_type, account_number, balance, hold FROM sms_accounts WHERE device_id = $1 AND removed_at IS NULL ORDER BY id', [device.id])).rows;
-  return rows.map((a) => ({ id: a.id, name: `${PROVIDER_NAME[a.provider]} ${TYPE_NAME[a.account_type]} …${String(a.account_number).slice(-4)}`, balance: a.balance, mismatch: a.hold }));
-}
-/** ফোনের অ্যাপ থেকে ব্যালেন্স বসানো: শুধু এই ফোনে জোড়া নাম্বারে। প্রতিবার অডিট লগ ও Telegram; পরের প্রথম SMS-এ অটো হয় না। */
-async function setBalanceFromPhone(device, { account_id: id, balance }) {
-  if (!Number.isSafeInteger(id) || typeof balance !== 'string') throw new PublicError('পাওয়া যায়নি।');
-  if (!(await pool.query('SELECT 1 FROM sms_accounts WHERE id = $1 AND device_id = $2 AND removed_at IS NULL', [id, device.id])).rowCount) throw new PublicError('পাওয়া যায়নি।');
-  const r = await setBalance(id, balance);
-  await require('../auditLog').logEvent({
-    actorType: 'system', actorId: null, actorUsername: 'sms-deposit', action: 'SMS_ACCOUNT_BALANCE_PHONE', category: 'financial', riskLevel: 'high',
-    details: { account: label(r.account), deviceId: device.id, device: device.name, before: r.before, after: r.after }
-  });
-  await alerts.post(`balance:${id}:${crypto.randomUUID()}`, { security: { icon: '💰', title: 'ফোনের অ্যাপ থেকে ব্যালেন্স বসানো হয়েছে', fields: [['নাম্বার', label(r.account)], ['ফোন', device.name], ['আগে', r.before === null ? '—' : r.before], ['এখন', r.after]] } });
-  return r;
-}
-
 /** প্রতি মিনিটে: ১ মিনিটের বেশি ফাঁক থাকলে hold */
 async function checkHolds() {
   const due = (await pool.query(
@@ -504,4 +484,4 @@ async function checkHolds() {
   return due.length;
 }
 
-module.exports = { ingest, heartbeat, touch, setBalance, checkHolds, inTx, label, longestPath, gapOf, gapNote, accountsOf, setBalanceFromPhone, importHistory, cleanEvent, GAP_SECONDS };
+module.exports = { ingest, heartbeat, touch, setBalance, checkHolds, inTx, label, longestPath, gapOf, gapNote, importHistory, cleanEvent, GAP_SECONDS };

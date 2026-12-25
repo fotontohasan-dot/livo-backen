@@ -29,6 +29,8 @@ object Protocol {
     const val EVENT = "/wallet-callback/sms/event"
     const val HEARTBEAT = "/wallet-callback/sms/heartbeat"
     const val BALANCE = "/wallet-callback/sms/balance"
+    const val NUMBER = "/wallet-callback/sms/number"
+    const val HISTORY = "/wallet-callback/sms/history"
     const val APP = "/wallet-callback/sms/app"
 
     fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
