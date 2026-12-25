@@ -1558,6 +1558,9 @@ async function applyMigrations(pool) {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
     `);
+    // অ্যাপ নামানোর বোনাস একই ফোনে জীবনে একবার: Android ডিভাইস-আইডির হ্যাশ (ডিলিট-ইনস্টলেও এক থাকে)
+    await pool.query('ALTER TABLE app_installs ADD COLUMN IF NOT EXISTS device_hash TEXT');
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_app_installs_device ON app_installs (device_hash) WHERE device_hash IS NOT NULL AND bonus > 0');
     await pool.query(`INSERT INTO promo_popup_settings (id, settings) VALUES (1, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;`);
     await pool.query(`
       CREATE TABLE IF NOT EXISTS promo_popup_slides (

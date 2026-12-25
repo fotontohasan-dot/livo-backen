@@ -13,16 +13,22 @@ async function isInstalled(userId) {
 
 /**
  * প্রথমবার হলে লেখা হয় আর বোনাস যোগ হয়; পরের বার কিছু হয় না।
- * @param {{ platform: 'android'|'ios', deviceUsed: boolean }} o deviceUsed: এই ফোনে আগে অন্য অ্যাকাউন্ট বোনাস নিয়েছে
+ * @param {{ platform: 'android'|'ios', deviceUsed: boolean, deviceHash?: string|null }} o deviceUsed: এই ফোনে (কুকিতে) আগে বোনাস; deviceHash: Android ডিভাইস-আইডির হ্যাশ (ডিলিট-ইনস্টলেও এক)
  * @returns {Promise<{ first: boolean, bonus: number, balance?: number }>}
  */
-async function record(userId, { platform, deviceUsed }) {
+async function record(userId, { platform, deviceUsed, deviceHash = null }) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const bonus = deviceUsed ? 0 : APP_BONUS;
+    // একই ফোন একবারই: কুকি মুছলেও Android ডিভাইস-আইডি একই থাকে, তাই নতুন অ্যাকাউন্টেও আর বোনাস নয়
+    let deviceClaimed = false;
+    if (deviceHash) {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('app_install_dev:' || $1))", [deviceHash]);
+      deviceClaimed = (await client.query('SELECT 1 FROM app_installs WHERE device_hash = $1 AND bonus > 0 LIMIT 1', [deviceHash])).rowCount > 0;
+    }
+    const bonus = (deviceUsed || deviceClaimed) ? 0 : APP_BONUS;
     const ins = await client.query(
-      'INSERT INTO app_installs (user_id, platform, bonus) VALUES ($1, $2, $3) ON CONFLICT (user_id) DO NOTHING', [userId, platform, bonus]);
+      'INSERT INTO app_installs (user_id, platform, bonus, device_hash) VALUES ($1, $2, $3, $4) ON CONFLICT (user_id) DO NOTHING', [userId, platform, bonus, deviceHash]);
     if (!ins.rowCount) { await client.query('ROLLBACK'); return { first: false, bonus: 0 }; }
     let balance;
     if (bonus > 0) {

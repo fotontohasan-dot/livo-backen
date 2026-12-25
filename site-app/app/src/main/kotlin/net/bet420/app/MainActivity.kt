@@ -1,6 +1,7 @@
 package net.bet420.app
 
 import android.annotation.SuppressLint
+import java.security.MessageDigest
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -10,6 +11,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -55,7 +57,9 @@ class MainActivity : Activity() {
 
     // সাইটটা নিজের; JavaScript ছাড়া চলে না। অ্যাপের কোনো অংশ পাতার কোডের কাছে খোলা হয় না, ফোনের ফাইলও পড়া যায় না।
     @SuppressLint("SetJavaScriptEnabled")
-    private fun makeWeb() = WebView(this).apply {
+    private fun makeWeb(): WebView {
+        val dev = deviceTag()
+        return WebView(this).apply {
         setBackgroundColor(getColor(R.color.base))
         settings.apply {
             javaScriptEnabled = true
@@ -64,13 +68,23 @@ class MainActivity : Activity() {
             allowContentAccess = false
             mediaPlaybackRequiresUserGesture = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            userAgentString = "$userAgentString Bet420App/${BuildConfig.VERSION_CODE}"
+            userAgentString = "$userAgentString Bet420App/${BuildConfig.VERSION_CODE}" + if (dev != null) " Dev/$dev" else ""
         }
         // লাইভ ক্যাসিনো ও স্লট অন্য ঠিকানার ফ্রেমে চলে, সেখানে নিজের কুকি লাগে
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
         webViewClient = Pages()
         webChromeClient = Chrome()
         setDownloadListener { url, _, _, _, _ -> openOutside(Uri.parse(url)) }
+        }
+    }
+
+    /** ফোনের স্থায়ী আইডির হ্যাশ (অ্যাপ ডিলিট-ইনস্টলেও এক; শুধু ফ্যাক্টরি-রিসেটে বদলায়)। অ্যাপ নামানোর বোনাস একই ফোনে একবারই দিতে। */
+    @SuppressLint("HardwareIds")
+    private fun deviceTag(): String? {
+        val id = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
+        if (id.isNullOrBlank()) return null
+        val d = MessageDigest.getInstance("SHA-256").digest(("bet420.dev\n" + id).toByteArray())
+        return d.joinToString("") { "%02x".format(it) }.substring(0, 32)
     }
 
     private inner class Pages : WebViewClient() {
