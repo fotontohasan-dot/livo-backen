@@ -396,6 +396,7 @@
   "POST /api/live-casino/sweep": ["maintenance", "provider", "swept", "transfer.amount", "transfer.createdAt", "transfer.direction", "transfer.note", "transfer.provider", "transfer.providerCode", "transfer.resolvedAt", "transfer.status", "transfer.transferNo", "walletMode"],
   "POST /api/live-casino/try-play": ["maintenance", "token", "transfer.amount", "transfer.createdAt", "transfer.direction", "transfer.note", "transfer.provider", "transfer.providerCode", "transfer.resolvedAt", "transfer.status", "transfer.transferNo", "url"],
   "POST /api/live-casino/withdraw": ["duplicate", "liveBalance", "maintenance", "nothingToWithdraw", "transfer.amount", "transfer.createdAt", "transfer.direction", "transfer.note", "transfer.provider", "transfer.providerCode", "transfer.resolvedAt", "transfer.status", "transfer.transferNo"],
+  "POST /app/installed": ["bonus", "newBalance"],
   "POST /auth/refresh": ["persistent", "state"],
   "POST /chat/admin/accept/:userId": ["alreadyHandled", "status"],
   "POST /chat/admin/resolve/:userId": ["status"],

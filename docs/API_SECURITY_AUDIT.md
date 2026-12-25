@@ -432,6 +432,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `GET /accumulator` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | পাতা accumulator, JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `POST /accumulator/place` | body: stake, selections; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
+| `POST /app/installed` | body: standalone; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয়; সার্ভিস: appInstall.record | JSON | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /matches` | কিছু না | খোলা | লাগে না | সরাসরি নয় | পাতা matches | শুধু নিজের (id সেশন থেকে) | HTTP লগ |
 | `GET /matches/:id` | path: id | খোলা | লাগে না | matches, markets | পাতা match-detail, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `POST /matches/:id/bet` | path: id; body: bet_type, side, stake, client_ref, odd, market_id, runner, demo; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | bets, matches, markets, users, coin_transactions; সার্ভিস: featureFlags.isEnabled, autoSuspend.getMatchProviderSuspension, queue.hasLiveQueueWorker, queue.enqueue | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |

@@ -16,6 +16,7 @@ const DEFAULTS = {
   min_bet: '10',
   max_bet: '50000',
   max_win: '1000000',
+  app_bonus_amount: '30',
   min_deposit: '100',
   max_deposit: '500000',
   min_withdraw: '200',

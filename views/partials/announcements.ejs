@@ -4,7 +4,6 @@
   const banners = annAll.filter(a => a.type === 'banner');
   const scrolling = annAll.filter(a => a.type === 'scrolling');
   const popups = annAll.filter(a => a.type === 'popup');
-  const inapp = annAll.filter(a => a.type === 'inapp');
 %>
   <% banners.forEach(function(a) { %>
     <div class="bet420-announce-banner dz4-1" data-ann-id="<%= a.id %>">
@@ -129,13 +128,6 @@
   }
 </style>
   <% } %>
-
-  <% inapp.forEach(function(a) { %>
-    <div class="bet420-toast info dz4-5" data-ann-id="<%= a.id %>">
-      <i class="fas fa-bullhorn"></i>
-      <span><%= annLang === 'en' && a.title_en ? a.title_en : a.title_bn %>: <%= annLang === 'en' && a.message_en ? a.message_en : a.message_bn %></span>
-    </div>
-  <% }) %>
 
   <% if (popups.length) { %>
     <% const p = popups[0]; %>

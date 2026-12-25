@@ -1549,6 +1549,15 @@ async function applyMigrations(pool) {
         updated_at TIMESTAMP DEFAULT NOW()
       );
     `);
+    // অ্যাপ বসানো ইউজার ও অ্যাপ নামানোর একবারের বোনাস (services/appInstall.js)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS app_installs (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        platform VARCHAR(10) NOT NULL,
+        bonus NUMERIC(14,2) NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
     await pool.query(`INSERT INTO promo_popup_settings (id, settings) VALUES (1, '{}'::jsonb) ON CONFLICT (id) DO NOTHING;`);
     await pool.query(`
       CREATE TABLE IF NOT EXISTS promo_popup_slides (

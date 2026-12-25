@@ -4,8 +4,13 @@
 //   GET /app/download    উপরের APP বোতাম: Android-এ সরাসরি ফাইল, iPhone-এ বা অ্যাপ না থাকলে নিয়মের পাতা
 //   GET /app/bet420.apk  ফাইল
 //   GET /app/update      নিয়মের পাতা
+//   POST /app/installed  অ্যাপ থেকে প্রথমবার ঢোকা: লেখা হয়, বোনাস যোগ হয় (services/appInstall.js)
 const express = require('express');
 const appRelease = require('../services/smsDeposit/appRelease');
+const appInstall = require('../services/appInstall');
+const { isAuth } = require('../middleware/auth');
+const { createLimiter } = require('../middleware/rateLimitFactory');
+const { userOrIpKey } = require('../middleware/rateLimitPolicy');
 
 const router = express.Router();
 const CHECK_MS = 60 * 1000;
@@ -39,6 +44,26 @@ router.get('/bet420.apk', async (req, res) => {
   if (!app) return res.redirect('/app/update');
   res.set({ 'Content-Type': 'application/vnd.android.package-archive', 'Content-Disposition': 'attachment; filename="Bet420.apk"', 'Cache-Control': 'public, max-age=300' });
   return res.send(app.apk);
+});
+
+const DEVICE_COOKIE = 'bet420_app';
+const installLimiter = createLimiter('app-installed', { windowMs: 60 * 1000, max: 10, keyGenerator: userOrIpKey, message: (req) => req.t('common_rate_limited') });
+router.post('/installed', isAuth, installLimiter, async (req, res) => {
+  const platform = res.locals.inApp ? 'android' : isApple(req) && req.body.standalone === true ? 'ios' : null;
+  // এজেন্টের ইউজার কোনো বোনাস পায় না
+  if (!platform || res.locals.isAgentUser) return res.json({ success: false });
+  try {
+    const deviceUsed = new RegExp(`(^|;\\s*)${DEVICE_COOKIE}=1`).test(req.get('cookie') || '');
+    const r = await appInstall.record(req.session.user.id, { platform, deviceUsed });
+    if (r.bonus > 0) {
+      req.session.user.coins = r.balance;
+      res.cookie(DEVICE_COOKIE, '1', { maxAge: 5 * 365 * 24 * 3600 * 1000, httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' });
+    }
+    return res.json({ success: true, bonus: r.bonus, newBalance: r.balance });
+  } catch (e) {
+    console.error('app installed error:', e.message);
+    return res.status(500).json({ success: false });
+  }
 });
 
 module.exports = router;

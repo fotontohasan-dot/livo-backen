@@ -467,6 +467,7 @@
  "POST /api/live-casino/try-play": "login",
  "POST /api/live-casino/withdraw": "login",
  "POST /api/telegram/webhook": "public",
+ "POST /app/installed": "login",
  "POST /auth/refresh": "public",
  "POST /chat/admin/accept/:userId": "support_view",
  "POST /chat/admin/resolve/:userId": "support_view",
