@@ -240,6 +240,16 @@ function looseMove(body, current) {
   return isIn === isOut ? null : { amount, balance, delta: isIn ? plus : minus };
 }
 
+/** বিল দেওয়ার SMS: ব্যালেন্স লেখা নেই, কিন্তু টাকা ও ফি আছে। কত কমল তা জানা যায়, পরের SMS-এর ব্যালেন্স তা নিশ্চিত করে (ledger.js) */
+function billMove(body) {
+  const s = normalizeText(body);
+  if (!lacksBalance(s) || s.length > 700 || /\bBalance\b/i.test(s)) return null;
+  const one = (label) => [...s.matchAll(new RegExp(`\\b${label}: ?Tk ?${AMOUNT}(?![\\d,])`, 'g'))].map((m) => toPaisa(m[1]));
+  const [amounts, fees, ids] = [one('Amount'), one('Fee'), trxIdsIn(s)];
+  if (amounts.length !== 1 || !amounts[0] || fees.length > 1 || ids.length !== 1) return null;
+  return { amount: amounts[0], fee: fees[0] || 0, balance: null, delta: -amounts[0] - (fees[0] || 0), trxKey: ids[0] };
+}
+
 /** এগুলোর TrxID দিয়ে আর অটো নয় */
 const VOID_TEXT = { reversed: 'লেনদেন ফেরত গেছে', failed: 'লেনদেন ব্যর্থ', cancelled: 'লেনদেন বাতিল' };
 const trxIdsIn = (body) => [...new Set([...normalizeText(body).matchAll(/\bT(?:rx|xn) ?ID:? ?([A-Z0-9]{8,14})\b/gi)].map((m) => m[1].toUpperCase()))].slice(0, 5);
@@ -247,4 +257,4 @@ const trxIdsIn = (body) => [...new Set([...normalizeText(body).matchAll(/\bT(?:r
 /** অচেনা SMS-এর গঠন: অঙ্ক ও আইডি ঢাকা, তাই কোনো নাম্বার বা টাকা থাকে না */
 const maskText = (body) => normalizeText(body).replace(/\b(?=\w*\d)[A-Za-z0-9]{6,}\b/g, '#').replace(/\d/g, '#');
 
-module.exports = { PROVIDERS, TEMPLATES, BY_KEY, normalizeText, looksSecret, toPaisa, fromPaisa, parseTime, normalizePhone, sameNumber, hiddenCommission, parseSms, lacksBalance, maskText, outcomeWord, looseMove, VOID_TEXT, trxIdsIn };
+module.exports = { PROVIDERS, TEMPLATES, BY_KEY, normalizeText, looksSecret, toPaisa, fromPaisa, parseTime, normalizePhone, sameNumber, hiddenCommission, parseSms, lacksBalance, maskText, outcomeWord, looseMove, billMove, VOID_TEXT, trxIdsIn };

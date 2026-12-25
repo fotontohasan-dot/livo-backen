@@ -47,24 +47,27 @@ const ms = (t) => (t ? new Date(t).getTime() : null);
  * এখনকার ব্যালেন্স থেকে শুরু করে waiting SMS-গুলোর সবচেয়ে লম্বা সাজানো ক্রম।
  * lastAt: আগে জোড়া লাগা সবচেয়ে নতুন SMS-এর সময়; held: hold-এ আছে; freshId: এইমাত্র আসা SMS।
  */
-function longestPath(balance, waiting, { lastAt = null, held = false, freshId = null } = {}) {
-  const items = waiting.map((r) => ({ id: r.id, from: toPaisa(r.balance) - toPaisa(r.delta), to: toPaisa(r.balance), at: ms(r.phone_time),
+function longestPath(balance, waiting, { lastAt = null, held = false, freshId = null, agent = false } = {}) {
+  // বিলের SMS-এ ব্যালেন্স নেই (known: false): পরের কোনো SMS-এর ব্যালেন্সে মিললে তবেই ধরা হয়, একা কখনো শিকল এগোয় না
+  const items = waiting.map((r) => ({ id: r.id, known: r.balance !== null, delta: toPaisa(r.delta), from: toPaisa(r.balance === null ? '0' : r.balance) - toPaisa(r.delta), to: toPaisa(r.balance === null ? '0' : r.balance), at: ms(r.phone_time),
     slack: r.format_key ? parser.hiddenCommission(r.format_key, toPaisa(r.amount), r.commission === null ? null : toPaisa(r.commission)) : 0 }));
   const freshAt = held ? (items.find((x) => x.id === freshId) || { at: null }).at : null;
   const inOrder = (it, newest) => it.at === null || ((newest === null || it.at >= newest - ORDER_MS)
     && (freshAt === null || !used.has(freshId) || it.at >= freshAt));
   let best = []; let steps = 0;
   const used = new Set(); const path = [];
-  (function walk(bal, newest) {
-    if (path.length > best.length) best = path.slice();
+  // extra: এজেন্ট বিলের কমিশন পেলে তা SMS-এ লেখা থাকে না, তাই পরের ব্যালেন্স হাজারে ৫ টাকা পর্যন্ত বেশি হতে পারে
+  (function walk(bal, newest, extra) {
+    if (path.length > best.length && path[path.length - 1].known) best = path.slice();
     if (best.length === items.length || ++steps > 5000) return;
     for (const it of items) {
-      if (used.has(it.id) || it.from < bal || it.from > bal + it.slack || !inOrder(it, newest)) continue;
-      used.add(it.id); path.push(it);
-      walk(it.to, Math.max(newest === null ? it.at : newest, it.at));
+      if (used.has(it.id) || (it.known && (it.from < bal || it.from > bal + it.slack + extra)) || (!it.known && bal + it.delta < 0) || !inOrder(it, newest)) continue;
+      const to = it.known ? it.to : bal + it.delta;
+      used.add(it.id); path.push({ ...it, to });
+      walk(to, Math.max(newest === null ? it.at : newest, it.at), it.known ? 0 : extra + (agent ? Math.ceil((-it.delta * 5) / 1000) : 0));
       used.delete(it.id); path.pop();
     }
-  }(balance, ms(lastAt)));
+  }(balance, ms(lastAt), 0));
   return best;
 }
 
@@ -73,19 +76,21 @@ async function advance(client, account, freshId) {
   if (account.balance === null) return [];
   const waiting = (await client.query(
     "SELECT id, balance, delta, phone_time, format_key, amount, commission FROM sms_records WHERE account_id = $1 AND chain_state = 'waiting' ORDER BY phone_time, id LIMIT 60", [account.id])).rows;
-  const path = longestPath(toPaisa(account.balance), waiting, { lastAt: account.last_linked_at, held: account.hold, freshId });
+  const path = longestPath(toPaisa(account.balance), waiting, { lastAt: account.last_linked_at, held: account.hold, freshId, agent: account.account_type === 'agent' });
   if (!path.length) return [];
   const ids = path.map((x) => x.id);
   const before = path.map((_, i) => (i ? fromPaisa(path[i - 1].to) : account.balance));
   await client.query(
-    `UPDATE sms_records r SET chain_state = 'linked', balance_ok = true, chain_first = (r.id IS NOT DISTINCT FROM $2::int), prev_balance = b.prev
-       FROM unnest($1::int[], $3::numeric[]) AS b(id, prev) WHERE r.id = b.id`,
-    [ids, account.links === 0 ? ids[0] : null, before]);
+    `UPDATE sms_records r SET chain_state = 'linked', balance_ok = true, chain_first = (r.id IS NOT DISTINCT FROM $2::int), prev_balance = b.prev, balance = b.after
+       FROM unnest($1::int[], $3::numeric[], $4::numeric[]) AS b(id, prev, after) WHERE r.id = b.id`,
+    [ids, account.links === 0 ? path.find((x) => x.known).id : null, before, path.map((x) => fromPaisa(x.to))]);
   account.balance = fromPaisa(path[path.length - 1].to);
   account.links += ids.length;
   account.last_linked_at = new Date(Math.max(ms(account.last_linked_at) || 0, ...path.map((x) => x.at)));
   await client.query('UPDATE sms_accounts SET balance = $2, links = $3, last_linked_at = $4, updated_at = NOW() WHERE id = $1',
     [account.id, account.balance, account.links, account.last_linked_at]);
+  // শিকল এগিয়ে গেছে, তাই এর আগের বিল আর কখনো মিলবে না
+  await client.query("UPDATE sms_records SET chain_state = 'orphan' WHERE account_id = $1 AND chain_state = 'waiting' AND balance IS NULL AND phone_time < $2::timestamptz - make_interval(secs => $3)", [account.id, account.last_linked_at, ORDER_MS / 1000]);
   // হিসাব না মেলার সময়ে শিকল এগোলে তার আগের না-মেলা SMS আর কখনো জোড়া লাগে না (জাল বা ভুল); নাম্বারটা নিজে ঠিক হয়
   if (account.hold) await client.query("UPDATE sms_records SET chain_state = 'orphan' WHERE account_id = $1 AND chain_state = 'waiting' AND phone_time <= $2", [account.id, account.last_linked_at]);
   return ids;
@@ -95,7 +100,7 @@ async function advance(client, account, freshId) {
 async function refreshHold(client, account) {
   const w = (await client.query(
     `SELECT COUNT(*)::int AS n, COALESCE(MIN(received_at) < NOW() - make_interval(secs => $2), false) AS late
-       FROM sms_records WHERE account_id = $1 AND chain_state = 'waiting'`, [account.id, GAP_SECONDS])).rows[0];
+       FROM sms_records WHERE account_id = $1 AND chain_state = 'waiting' AND balance IS NOT NULL`, [account.id, GAP_SECONDS])).rows[0];
   if (!account.hold && w.late) return setHold(client, account, 'gap');
   if (account.hold && account.hold_reason === 'gap' && w.n === 0) {
     await client.query('UPDATE sms_accounts SET hold = false, hold_reason = NULL, hold_at = NULL, updated_at = NOW() WHERE id = $1', [account.id]);
@@ -115,9 +120,10 @@ async function setHold(client, account, reason) {
 async function gapOf(db, account) {
   if (account.balance === null) return null;
   const w = (await db.query(
-    "SELECT trx_key, balance, delta FROM sms_records WHERE account_id = $1 AND chain_state = 'waiting' ORDER BY phone_time, id LIMIT 1", [account.id])).rows[0];
+    "SELECT trx_key, balance, delta FROM sms_records WHERE account_id = $1 AND chain_state = 'waiting' AND balance IS NOT NULL ORDER BY phone_time, id LIMIT 1", [account.id])).rows[0];
   if (!w) return null;
-  const expected = toPaisa(account.balance) + toPaisa(w.delta);
+  const bills = (await db.query("SELECT COALESCE(SUM(delta), 0)::numeric(14,2) AS s FROM sms_records WHERE account_id = $1 AND chain_state = 'waiting' AND balance IS NULL", [account.id])).rows[0].s;
+  const expected = toPaisa(account.balance) + toPaisa(w.delta) + toPaisa(bills);
   return { trx: w.trx_key, expected: fromPaisa(expected), actual: w.balance, diff: fromPaisa(toPaisa(w.balance) - expected) };
 }
 
@@ -295,8 +301,15 @@ async function ingest(device, body) {
     }
     // ব্যালেন্স বসানোর আগে আসা SMS শিকলের বাইরে; conflict ও অচেনা কখনো শিকলে ঢোকে না
     let chain = !account || !p.ok || status === 'conflict' ? 'excluded' : chainState(account, ev.at);
-    const move = account && !p.ok && account.balance !== null ? parser.looseMove(ev.text, toPaisa(account.balance)) : null;
-    if (move && !(await client.query(
+    const bill = account && !p.ok ? parser.billMove(ev.text) : null;
+    const move = bill || (account && !p.ok && account.balance !== null ? parser.looseMove(ev.text, toPaisa(account.balance)) : null);
+    if (bill) {
+      // একই টাকার দুটো আলাদা বিল হতে পারে, তাই চেনা হয় TrxID দিয়ে
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`sms_trx:${provider}:${bill.trxKey}`]);
+      const old = (await client.query('SELECT id FROM sms_records WHERE provider = $1 AND trx_key = $2', [provider, bill.trxKey])).rows[0];
+      if (old) return { result: 'duplicate', linked: [], recordId: old.id };
+      trxKey = bill.trxKey; status = 'used'; chain = chainState(account, ev.at);
+    } else if (move && !(await client.query(
       `SELECT 1 FROM sms_records WHERE account_id = $1 AND status = 'unknown' AND amount = $2 AND balance = $3 AND delta = $4 AND phone_time > $5::timestamptz - INTERVAL '1 day' LIMIT 1`,
       [account.id, cents(move.amount), cents(move.balance), cents(move.delta), ev.at])).rowCount) chain = chainState(account, ev.at);
     const sums = move || p;
@@ -304,8 +317,8 @@ async function ingest(device, body) {
       `INSERT INTO sms_records (device_id, account_id, event_id, provider, sender, format_key, kind, trx_key, customer_number, amount, fee, commission,
          balance, delta, sms_time, phone_time, raw_text, source, chain_state, status)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) ON CONFLICT (device_id, event_id) DO NOTHING RETURNING id`,
-      [device.id, account && account.id, ev.eventId, provider, ev.sender, p.formatKey || null, p.kind || null, trxKey, p.customerNumber || null,
-        cents(sums.amount), cents(p.fee), cents(p.commission), cents(sums.balance), cents(sums.delta), p.smsTime || null, ev.at, raw, ev.source, chain, voided ? 'conflict' : status]);
+      [device.id, account && account.id, ev.eventId, provider, ev.sender, p.formatKey || null, p.kind || (bill ? 'out' : null), trxKey, p.customerNumber || null,
+        cents(sums.amount), cents(bill ? bill.fee : p.fee), cents(p.commission), cents(sums.balance), cents(sums.delta), p.smsTime || null, ev.at, raw, ev.source, chain, voided ? 'conflict' : status]);
     if (!ins.rows[0]) return { result: 'duplicate', linked: [] };
     const recordId = ins.rows[0].id;
     const cancelled = [];
@@ -338,8 +351,8 @@ async function ingest(device, body) {
     await alerts.raise(`unknown:${provider}:${shape}`, `অচেনা ফরম্যাটের SMS (${provider.toUpperCase()})`,
       [`গঠন: ${parser.maskText(ev.text).slice(0, 400)}`, 'পুরো লেখা অ্যাডমিন → SMS ডিপোজিট পাতায়। এই SMS দিয়ে অটো হবে না।',
         ...((out.linked || []).includes(out.recordId) ? ['ব্যালেন্সের হিসাবে ধরা হয়েছে।'] : []),
-        ...(parser.lacksBalance(ev.text) ? ['বিল দেওয়ার SMS-এ ব্যালেন্স থাকে না। অ্যাডমিন পাতায় এখনকার আসল ব্যালেন্স আবার বসান, নইলে পরের SMS-গুলোর হিসাব মিলবে না।'] : [])]);
-  } else if (out.result === 'stored' && !(await config.confirmedFormats()).has(p.formatKey)) {
+        ...(parser.lacksBalance(ev.text) ? ['বিলের SMS, কিন্তু টাকা বা TrxID পড়া যায়নি। পরের SMS-গুলোর হিসাব না মিললে আসল ব্যালেন্স আবার বসান।'] : [])]);
+  } else if (out.result === 'stored' && p.ok && !(await config.confirmedFormats()).has(p.formatKey)) {
     await alerts.raise(`format:${p.formatKey}:${parser.BY_KEY.get(p.formatKey).hash}`, `নতুন ফরম্যাটের আসল SMS এসেছে: ${p.formatKey}`,
       ['অ্যাডমিন → SMS ডিপোজিট পাতায় মূল লেখা ও পড়া তথ্য মিলিয়ে "ঠিক আছে" দিন। না দেওয়া পর্যন্ত অটো হবে না।']);
   }
@@ -365,7 +378,7 @@ async function setBalance(accountId, raw) {
 /** প্রতি মিনিটে: ২ মিনিটের বেশি ফাঁক থাকলে hold */
 async function checkHolds() {
   const due = (await pool.query(
-    `SELECT DISTINCT a.id FROM sms_accounts a JOIN sms_records r ON r.account_id = a.id AND r.chain_state = 'waiting'
+    `SELECT DISTINCT a.id FROM sms_accounts a JOIN sms_records r ON r.account_id = a.id AND r.chain_state = 'waiting' AND r.balance IS NOT NULL
       WHERE NOT a.hold AND r.received_at < NOW() - make_interval(secs => $1)`, [GAP_SECONDS])).rows;
   for (const { id } of due) {
     const res = await inTx(async (client) => { const a = await lockAccount(client, id); return { a, change: await refreshHold(client, a) }; });

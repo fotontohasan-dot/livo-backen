@@ -210,3 +210,34 @@ test('রিফান্ডের SMS ব্যালেন্সে মিল�
   expect((await h.account(f)).balance).toBe('1051.00');
   const d = await h.newDeposit(); await h.sms(f, { amount: 500, trx: d.trx, from: d.from }); expect(await money(d)).toEqual([500, 'approved']);
 });
+
+describe('দোকানদারের বিল', () => {
+  const pay = async (f, amount, { fee = 0, trx = h.rnd() } = {}) => expect((await h.call(f, 'event', h.event(f, `Bill successfully paid.\nBiller: TEST\nMMYYYY/Contact: 102026\nA/C: 90000000\nAmount: Tk ${amount}.00\nFee: Tk ${fee}.00\nTrxID: ${trx} at ${h.dhaka(Date.now())}`))).status).toBe(200);
+  test('একই টাকার দুটো বিল, ফিসহ একটা: পরের ডিপোজিটে ব্যালেন্স মিলে অটো; একই বিলের SMS দুবার এলেও একবার', async () => {
+    const f = await h.newPhone({ balance: 4999 }); const trx = h.rnd(); // ৫০০০
+    await pay(f, 900, { trx }); await pay(f, 900, { trx }); await pay(f, 900); await pay(f, 200, { fee: 5 });
+    await pool.query("UPDATE sms_records SET received_at = NOW() - INTERVAL '3 minutes' WHERE chain_state = 'waiting'"); await job(() => jobs.tick());
+    expect((await h.account(f)).hold).toBe(false); expect(mockSent.filter((t) => t.includes('অচেনা') || t.includes('মিলছে না'))).toHaveLength(0);
+    f.balance = 2995; const d = await h.newDeposit(); await h.sms(f, { amount: 500, trx: d.trx, from: d.from });
+    expect(await money(d)).toEqual([500, 'approved']); expect((await h.account(f)).balance).toBe('3495.00');
+    expect(await h.record(trx)).toMatchObject({ prev_balance: '5000.00', balance: '4100.00', kind: 'out', status: 'used' });
+  });
+  test('বিলের পরে ফেক: ব্যালেন্স না মিললে pending, তারপর আসলটা চলে', async () => {
+    const f = await h.newPhone({ balance: 1999 }); await pay(f, 500); // ২০০০ → ১৫০০
+    const fake = await h.newDeposit(); await h.sms(f, { amount: 500, trx: fake.trx, from: fake.from, balance: 2600 }); await stays(fake, 'balance');
+    f.balance = 1500; const d = await h.newDeposit(); await h.sms(f, { amount: 500, trx: d.trx, from: d.from }); expect(await money(d)).toEqual([500, 'approved']);
+    expect((await h.account(f)).balance).toBe('2000.00');
+  });
+  test('এজেন্ট নাম্বারে বিলের কমিশন ব্যালেন্সে যোগ হলেও মেলে, এর বেশি হলে নয়', async () => {
+    for (const [balance, result] of [['2003.00', 'approved'], ['2005.01', 'pending']]) {
+      await h.cleanupSms();
+      const f = await h.newPhone({ type: 'agent', balance: 1999 }); await pay(f, 500); // বিল ও ডিপোজিট, দুটোতেই কমিশন সর্বোচ্চ ২.৫০
+      const d = await h.newDeposit(); const text = `Cash Out Tk 500.00 from ${d.from} successful. Fee Tk 0.00. Balance Tk ${balance}. TrxID ${d.trx} at ${h.dhaka(Date.now())}`;
+      await h.call(f, 'event', h.event(f, text)); expect(await h.status(d.id)).toBe(result);
+    }
+  });
+  test('ব্যালেন্স বসানোর পরে প্রথমে বিল এলেও প্রথম ডিপোজিট হাতে', async () => {
+    const f = await h.newPhone({ primed: false }); await pay(f, 100); f.balance = 900;
+    const d = await h.newDeposit(); await h.sms(f, { amount: 500, trx: d.trx, from: d.from }); await stays(d, 'first');
+  });
+});
