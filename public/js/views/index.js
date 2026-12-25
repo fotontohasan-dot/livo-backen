@@ -1,3 +1,4 @@
+var LANG_EN = (document.documentElement || {}).lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
 // views/index.ejs-এর ক্লায়েন্ট কোড: শুধু Recent Big Wins। গেম গ্রিড/ফিল্টার এখন সম্পূর্ণ সার্ভার-সাইডে।
 // docs/CSP.md ধাপ ৩। সার্ভার-সাইড মান JSON ডেটা ব্লক থেকে আসে।
 
@@ -25,7 +26,7 @@
         var wins = (data && data.wins) || [];
         if (!wins.length) {
           // কোনো বানানো ডেটা নয় — সত্যিকারের খালি অবস্থা
-          state.textContent = 'এখনো কোনো বড় জয় নেই। প্রথম হোন!';
+          state.textContent = (LANG_EN ? 'No big wins yet. Be the first!' : 'এখনো কোনো বড় জয় নেই। প্রথম হোন!');
           return;
         }
         box.innerHTML = wins.map(function (w) {
@@ -37,7 +38,7 @@
         }).join('');
       })
       .catch(function () {
-        state.textContent = 'সাম্প্রতিক জয় লোড করা যায়নি।';
+        state.textContent = (LANG_EN ? 'Could not load recent wins.' : 'সাম্প্রতিক জয় লোড করা যায়নি।');
       });
   })();
 })();

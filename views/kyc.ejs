@@ -77,7 +77,7 @@
       <div class="dz90-15">
         <div class="im91-1"><b class="dz90-16"><%= t.name_label %></b> <%= kyc.full_name %></div>
         <div class="im91-1"><b class="dz90-16"><%= t.document_number_label %></b> <%= kyc.document_number %></div>
-        <div><b class="dz90-16"><%= t.submitted_on %></b> <%= new Date(kyc.created_at).toLocaleDateString('bn-BD') %></div>
+        <div><b class="dz90-16"><%= t.submitted_on %></b> <%= new Date(kyc.created_at).toLocaleDateString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %></div>
       </div>
     </div>
 

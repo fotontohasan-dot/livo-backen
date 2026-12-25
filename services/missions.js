@@ -60,6 +60,7 @@ function buildMission(d, progress, claimed) {
   return {
     id: d.id,
     title: d.title,
+    targetType: d.target_type,
     reward: d.reward,
     period: d.period,
     target,

@@ -1,3 +1,4 @@
+var LANG_EN = (document.documentElement || {}).lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
 /**
  * public/js/content-filter.js
  * ---------------------------------------------------------------------------
@@ -90,7 +91,7 @@
       warningEl = document.createElement('div');
       warningEl.className = 'cf-warning';
       warningEl.style.cssText = 'display:none;color:#ff4d4f;font-size:12px;font-weight:600;margin-top:4px;';
-      warningEl.textContent = '⚠️ অনুপযুক্ত/অশ্লীল কনটেন্ট শনাক্ত হয়েছে — অনুগ্রহ করে লেখাটি ঠিক করুন।';
+      warningEl.textContent = (LANG_EN ? '⚠️ Inappropriate content found. Please correct the text.' : '⚠️ অনুপযুক্ত/অশ্লীল কনটেন্ট শনাক্ত হয়েছে — অনুগ্রহ করে লেখাটি ঠিক করুন।');
       el.insertAdjacentElement('afterend', warningEl);
     }
 

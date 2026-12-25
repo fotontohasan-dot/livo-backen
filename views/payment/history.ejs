@@ -81,18 +81,18 @@
         <% var statusColor = tx.status === 'approved' ? '#10b981' : tx.status === 'rejected' ? '#ef4444' : '#f59e0b'; %>
         <% var statusText = tx.status === 'approved' ? t('hist_status_success') : tx.status === 'rejected' ? t('hist_status_rejected') : t('hist_status_pending'); %>
         <% if (tx.status === 'cancelled') { statusColor = '#ef4444'; statusText = t('hist_status_cancelled'); } %>
-        <div class="dz95-10 pm-rowlink" role="button" tabindex="0" data-pm-row="<%= JSON.stringify({ title: tx.type === 'deposit' ? '⬇️ ' + t('hist_deposit') : '⬆️ ' + t('hist_withdraw'), tone: tx.status === 'approved' ? 'won' : (tx.status === 'rejected' || tx.status === 'cancelled') ? 'lost' : 'pending', rows: [[t('amount'), '৳' + Number(tx.amount).toLocaleString('bn-BD')], [t('payment_method_label'), String(tx.method || '-')]].concat(Number(tx.fee_amount) > 0 ? [[t('hist_fee'), '৳' + Number(tx.fee_amount).toLocaleString('bn-BD')]] : []).concat([[t('status_label'), statusText]]).concat(tx.transaction_id ? [[t('dp_trx_label'), String(tx.transaction_id)]] : []).concat(tx.bonus > 0 ? [[t('hist_bonus'), '৳' + Number(tx.bonus).toLocaleString('bn-BD')]] : []).concat(tx.turnoverLeft > 0 ? [[t('hist_turnover_left'), '৳' + Number(tx.turnoverLeft).toLocaleString('bn-BD')]] : []).concat([[t('date'), new Date(tx.created_at).toLocaleString('bn-BD')]]) }) %>">
+        <div class="dz95-10 pm-rowlink" role="button" tabindex="0" data-pm-row="<%= JSON.stringify({ title: tx.type === 'deposit' ? '⬇️ ' + t('hist_deposit') : '⬆️ ' + t('hist_withdraw'), tone: tx.status === 'approved' ? 'won' : (tx.status === 'rejected' || tx.status === 'cancelled') ? 'lost' : 'pending', rows: [[t('amount'), '৳' + Number(tx.amount).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD')], [t('payment_method_label'), String(tx.method || '-')]].concat(Number(tx.fee_amount) > 0 ? [[t('hist_fee'), '৳' + Number(tx.fee_amount).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD')]] : []).concat([[t('status_label'), statusText]]).concat(tx.transaction_id ? [[t('dp_trx_label'), String(tx.transaction_id)]] : []).concat(tx.bonus > 0 ? [[t('hist_bonus'), '৳' + Number(tx.bonus).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD')]] : []).concat(tx.turnoverLeft > 0 ? [[t('hist_turnover_left'), '৳' + Number(tx.turnoverLeft).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD')]] : []).concat([[t('date'), new Date(tx.created_at).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD')]]) }) %>">
           <div class="im96-5">
             <div>
               <div class="dz95-11">
                 <%= tx.type === 'deposit' ? '⬇️ ' + t('hist_deposit') : '⬆️ ' + t('hist_withdraw') %>
                 <% if (tx.gateway === 'sslcommerz') { %><span class="dz95-12"> (<%= t('hist_auto') %>)</span><% } %>
               </div>
-              <div class="dz95-13"><%= tx.method || '-' %> · <%= new Date(tx.created_at).toLocaleString('bn-BD') %></div>
+              <div class="dz95-13"><%= tx.method || '-' %> · <%= new Date(tx.created_at).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %></div>
               <% if (tx.transaction_id) { %><div class="dz95-14">TrxID: <%= tx.transaction_id %></div><% } %>
             </div>
             <div class="im96-6">
-              <div class="dz95-15">৳<%= Number(tx.amount).toLocaleString('bn-BD') %></div>
+              <div class="dz95-15">৳<%= Number(tx.amount).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %></div>
               <div style="color: <%= statusColor %>; font-size: 11px; font-weight: 700; margin-top: 3px;"><%= statusText %></div>
             </div>
           </div>

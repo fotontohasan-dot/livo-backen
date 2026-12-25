@@ -4,6 +4,7 @@
 // সব ইনপুট এখানে যাচাই/ক্ল্যাম্প করা হয়; ক্লায়েন্টে শুধু যাচাই-করা মান যায়।
 
 const { pool } = require('../db');
+const { t } = require('../utils/i18n');
 
 const SHAPES = {
   // ratio = প্রস্থ ÷ উচ্চতা (null = ছবির নিজস্ব অনুপাত)
@@ -169,6 +170,11 @@ let cacheAt = 0;
 const CACHE_MS = 10 * 1000;
 function invalidate() { cache = null; cacheAt = 0; }
 
+// সাইটের নিজের ৪টা পপ-আপ: পুরনো বা নতুন যে নামই থাকুক, ভাষা অনুযায়ী ছবি। লেখা ছবিতেই আছে, তাই নিচে আলাদা লেখা লাগে না।
+const STOCK_RE = /^\/images\/popups\/(?:popup_0([1-4])_[a-z0-9_]+\.(?:png|webp)|offer-([1-4])-(?:bn|en)\.webp)$/;
+const stockNo = (url) => { const m = STOCK_RE.exec(String(url || '')); return m ? Number(m[1] || m[2]) : 0; };
+const stockImage = (n, lang) => `/images/popups/offer-${n}-${lang === 'en' ? 'en' : 'bn'}.webp`;
+
 async function getSettings() {
   const r = await pool.query('SELECT settings FROM promo_popup_settings WHERE id = 1');
   return normalizeSettings(r.rows[0] && r.rows[0].settings);
@@ -217,9 +223,10 @@ async function getPublicConfig(lang) {
     .filter((s) => isSafeImageUrl(s.image_url))
     .map((s) => ({
       id: s.id,
-      image: s.image_url,
-      title: (en && s.title_en) || s.title_bn || s.title_en || '',
-      text: (en && s.text_en) || s.text_bn || s.text_en || '',
+      stock: stockNo(s.image_url) || undefined,
+      image: stockNo(s.image_url) ? stockImage(stockNo(s.image_url), lang) : s.image_url,
+      title: stockNo(s.image_url) ? t(en ? 'en' : 'bn', `pp_pop_${stockNo(s.image_url)}`) : (en && s.title_en) || s.title_bn || s.title_en || '',
+      text: stockNo(s.image_url) ? '' : (en && s.text_en) || s.text_bn || s.text_en || '',
       link: s.link_url && isSafeLink(s.link_url) ? s.link_url : '',
       duration: s.duration_seconds || 0
     }));
@@ -229,6 +236,6 @@ async function getPublicConfig(lang) {
 module.exports = {
   DEFAULTS, SHAPES, FITS, POSITIONS, ANIMATIONS,
   normalizeSettings, settingsFromForm, slideFromForm,
-  isSafeImageUrl, isSafeLink,
+  isSafeImageUrl, isSafeLink, stockNo, stockImage,
   getSettings, saveSettings, bumpResetVersion, listSlides, getPublicConfig, invalidate
 };

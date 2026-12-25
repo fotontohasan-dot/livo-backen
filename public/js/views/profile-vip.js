@@ -1,3 +1,4 @@
+var LANG_EN = (document.documentElement || {}).lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
 // views/profile/vip.ejs-এর ক্লায়েন্ট কোড।
 // আগে টেমপ্লেটের ভেতরে ইনলাইন ব্লক ছিল; docs/CSP.md ধাপ ৩ অনুযায়ী বাইরে
 // আনা হয়েছে যাতে CSP-র script-src থেকে unsafe-inline সরানো যায়।
@@ -59,12 +60,12 @@
         current = data.progress;
 
         if (turnText) {
-          turnText.textContent = Number(data.totalTurnover).toLocaleString('bn-BD');
+          turnText.textContent = Number(data.totalTurnover).toLocaleString(LANG_EN ? 'en-US' : 'bn-BD');
         }
         if (data.isMax) {
           if (toNextEl && toNextEl.parentElement) toNextEl.parentElement.style.display = 'none';
         } else if (toNextEl) {
-          toNextEl.textContent = Number(data.toNext).toLocaleString('bn-BD');
+          toNextEl.textContent = Number(data.toNext).toLocaleString(LANG_EN ? 'en-US' : 'bn-BD');
         }
       })
       .catch(function () { /* নীরবে ব্যর্থ — পরের পোলে আবার চেষ্টা হবে */ });

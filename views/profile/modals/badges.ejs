@@ -9,8 +9,8 @@
     <% _b.forEach(function (b) { %>
     <div class="pm-badge<%= b.earned ? ' pm-on' : '' %>">
       <div class="pm-badge-ico<%= b.earned ? '' : ' pm-gray' %>"><%= b.icon %></div>
-      <div class="pm-badge-nm"><%= b.name %></div>
-      <div class="pm-badge-ds"><%= b.desc %></div>
+      <div class="pm-badge-nm"><%= locals.lang === 'en' && b.code ? t('bdg_n_' + b.code) : b.name %></div>
+      <div class="pm-badge-ds"><%= locals.lang === 'en' && b.code ? t('bdg_d_' + b.code) : b.desc %></div>
       <% if (b.earned) { %><span class="pm-chip pm-chip-green">✅ <%= t('badge_earned') %> (+<%= b.reward %>)</span>
       <% } else { %><span class="pm-chip">🔒 +<%= b.reward %> <%= t('taka') %></span><% } %>
     </div>

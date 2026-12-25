@@ -1,3 +1,4 @@
+var LANG_EN = (document.documentElement || {}).lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
 // VIP উপহার কার্ড — ঘষলে (বা বোতামে চাপলে) সার্ভারে claim, তখনই পরিমাণ দেখায় ও টাকা জমা হয়।
 // পেজে (/profile/vip) নিজে চালু হয়; প্রোফাইল পপআপে ProfileModal.onContent দিয়ে।
 (function (w, d) {
@@ -5,7 +6,7 @@
   var REVEAL_AT = 0.45; // এতটুকু ঘষলে কার্ড খোলে
 
   function csrf() { var m = d.querySelector('meta[name="csrf-token"]'); return m ? m.getAttribute('content') : ''; }
-  function fmt(n) { try { return '৳' + Number(n).toLocaleString('bn-BD'); } catch (e) { return '৳' + n; } }
+  function fmt(n) { try { return '৳' + Number(n).toLocaleString(LANG_EN ? 'en-US' : 'bn-BD'); } catch (e) { return '৳' + n; } }
 
   function paint(canvas, hint) {
     var r = canvas.getBoundingClientRect();

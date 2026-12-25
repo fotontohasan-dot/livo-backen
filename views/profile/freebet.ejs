@@ -73,7 +73,7 @@
       <div class="dz64-10">
         <div>
           <div class="dz64-3">🎁 <%= t('fb_amount_coins').replace('{value}', f.amount) %></div>
-          <div class="dz64-11"><%= new Date(f.created_at).toLocaleDateString('bn-BD') %></div>
+          <div class="dz64-11"><%= new Date(f.created_at).toLocaleDateString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %></div>
         </div>
         <form class="dz64-12" action="/profile/freebet/claim/<%= f.id %>" method="POST">
           <button class="dz64-13" type="submit">

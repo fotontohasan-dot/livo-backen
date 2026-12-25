@@ -18,7 +18,7 @@ describe('সোনার ডিম: ডিপোজিট ছাড়া ল�
   });
   test('পুরোনো পাতার JS: লক হলে বাটনে ও স্ট্যাটাসে নতুন বার্তা, শুধু "লক" নয়', () => {
     const js = read('public/js/views/profile-rewards.js');
-    expect(js).toContain("eggBtn.textContent = 'আনলক করতে আজ একটি ডিপোজিট করুন'");
+    expect(js).toContain("eggBtn.textContent = (LANG_EN ? 'Make a deposit today to unlock' : 'আনলক করতে আজ একটি ডিপোজিট করুন')");
     expect(js).not.toMatch(/eggBtn\.textContent = 'লক'/);
     expect(read('views/profile/rewards.ejs')).toContain('.rw-locked-txt');
   });

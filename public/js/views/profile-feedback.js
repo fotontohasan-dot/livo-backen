@@ -1,3 +1,4 @@
+var LANG_EN = (document.documentElement || {}).lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
 // views/profile/feedback.ejs-এর ক্লায়েন্ট কোড।
 // আগে টেমপ্লেটের ভেতরে ইনলাইন ব্লক ছিল; docs/CSP.md ধাপ ৩ অনুযায়ী বাইরে
 // আনা হয়েছে যাতে CSP-র script-src থেকে unsafe-inline সরানো যায়।
@@ -11,6 +12,6 @@
     const text = document.getElementById('feedback-message').value;
     if (window.contentFilterIsBad(text)) {
       e.preventDefault();
-      if (window.Bet420UI) window.Bet420UI.notify('⚠️ আপনার লেখায় অনুপযুক্ত/অশ্লীল কনটেন্ট আছে। অনুগ্রহ করে ঠিক করে আবার চেষ্টা করুন।', 'error', 6000);
+      if (window.Bet420UI) window.Bet420UI.notify((LANG_EN ? '⚠️ Your text has inappropriate content. Please correct it and try again.' : '⚠️ আপনার লেখায় অনুপযুক্ত/অশ্লীল কনটেন্ট আছে। অনুগ্রহ করে ঠিক করে আবার চেষ্টা করুন।'), 'error', 6000);
     }
   });

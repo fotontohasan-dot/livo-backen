@@ -1,3 +1,4 @@
+var LANG_EN = (document.documentElement || {}).lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
 // views/matches.ejs-এর ক্লায়েন্ট কোড।
 // docs/CSP.md ধাপ ৩: সার্ভার-সাইড মান JSON ডেটা ব্লক থেকে আসে।
 
@@ -225,7 +226,7 @@
       updateStatus(cfg.lastUpdate + ': ' + new Date().toLocaleTimeString(cfg.locale));
     } catch (err) {
       console.error('Fetch error:', err);
-      updateStatus('ডেটা লোড করতে সমস্যা', '#ef4444');
+      updateStatus((LANG_EN ? 'Problem loading data' : 'ডেটা লোড করতে সমস্যা'), '#ef4444');
     }
   }
 

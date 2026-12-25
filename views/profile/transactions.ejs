@@ -15,7 +15,7 @@
             </div>
             <div>
               <div class="dz60-1"><%= tx.description || tx.type %></div>
-              <div class="dz60-2"><%= new Date(tx.created_at).toLocaleDateString('bn-BD') %></div>
+              <div class="dz60-2"><%= new Date(tx.created_at).toLocaleDateString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %></div>
             </div>
           </div>
           <div style="color:<%= tx.amount > 0 ? '#10b981' : '#ef4444' %>; font-weight:bold; font-size:16px; font-family: 'Teko', sans-serif;">

@@ -1,3 +1,4 @@
+var LANG_EN = (document.documentElement || {}).lang === 'en'; // সাইটের ভাষা (views/partials/head.ejs)
   const msgEl = document.getElementById('msg');
   const linkEl = document.getElementById('link');
 
@@ -25,9 +26,9 @@
       e.preventDefault();
       try {
         await navigator.clipboard.writeText(text + ' ' + link);
-        statusEl.textContent = 'টেক্সট কপি হয়েছে — এখন Instagram-এ পেস্ট করুন';
+        statusEl.textContent = (LANG_EN ? 'Text copied. Now paste it on Instagram' : 'টেক্সট কপি হয়েছে — এখন Instagram-এ পেস্ট করুন');
       } catch {
-        statusEl.textContent = 'কপি করা যায়নি, ম্যানুয়ালি কপি করুন';
+        statusEl.textContent = (LANG_EN ? 'Could not copy. Please copy it by hand' : 'কপি করা যায়নি, ম্যানুয়ালি কপি করুন');
       }
       window.location.href = 'instagram://app';
     };

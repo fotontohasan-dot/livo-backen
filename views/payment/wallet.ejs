@@ -107,7 +107,7 @@
         <span class="wh-tx-icon"><i class="fas <%= typeIcon %>"></i></span>
         <span class="wh-tx-mid">
           <span class="wh-tx-type"><%= tx.type === 'deposit' ? t('wal_tx_deposit') : t('wal_tx_withdraw') %> <span class="wh-tx-method"><%= tx.method || '' %></span></span>
-          <span class="wh-tx-date"><%= new Date(tx.created_at).toLocaleDateString('bn-BD', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) %></span>
+          <span class="wh-tx-date"><%= new Date(tx.created_at).toLocaleDateString(locals.lang === 'en' ? 'en-US' : 'bn-BD', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) %></span>
         </span>
         <span class="wh-tx-right">
           <span class="wh-tx-amount">৳ <%= Number(tx.amount).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %></span>

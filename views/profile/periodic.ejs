@@ -59,7 +59,7 @@
       <div class="dz55-7">
         <div class="dz55-8">
           <span class="dz55-9"><%= t('per_net_loss_7d') %></span>
-          <span class="dz55-10"><%= Number(weekly.netLoss).toLocaleString('bn-BD') %></span>
+          <span class="dz55-10"><%= Number(weekly.netLoss).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %></span>
         </div>
         <div class="dz55-8">
           <span class="dz55-9"><%= t('per_cashback_10') %></span>
@@ -91,7 +91,7 @@
       <div class="dz55-7">
         <div class="dz55-8">
           <span class="dz55-9"><%= t('per_monthly_total_bet') %></span>
-          <span class="dz55-10"><%= Number(monthly.turnover).toLocaleString('bn-BD') %></span>
+          <span class="dz55-10"><%= Number(monthly.turnover).toLocaleString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %></span>
         </div>
         <div class="dz55-8">
           <span class="dz55-9"><%= t('per_bonus_due') %></span>
