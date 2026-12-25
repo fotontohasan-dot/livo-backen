@@ -169,7 +169,7 @@ function maskedPhone(raw) {
 // bKash এজেন্টের SMS-এ কমিশন লেখা থাকে না, অথচ ব্যালেন্সে যোগ হয় (আসল SMS-এ হাজারে ৩.৭৫ ও ৪ টাকা)।
 // তাই ব্যালেন্স হিসাবের চেয়ে সর্বোচ্চ হাজারে ৫ টাকা বেশি হতে পারে, কম কখনো নয়।
 const HIDDEN_COMMISSION = new Set(['bkash.agent_cash_out', 'bkash.agent_cash_in']);
-const hiddenCommission = (formatKey, amount, commission) => (HIDDEN_COMMISSION.has(formatKey) && commission === null ? Math.ceil(amount * 0.005) : 0);
+const hiddenCommission = (formatKey, amount, commission) => (HIDDEN_COMMISSION.has(formatKey) && commission === null ? Math.ceil((amount * 5) / 1000) : 0);
 
 /**
  * গ্রাহকের দুই নাম্বার একই কি না। a = SMS-এর নাম্বার; ঢাকা থাকলে দেখা যাওয়া প্রতিটা অঙ্ক একই জায়গায় মিলতে হয়। Rocket-এর ১২তম অঙ্কটা চেক অঙ্ক: একপাশে না থাকলে প্রথম ১১ অঙ্ক মেলে,
@@ -206,16 +206,19 @@ function parseSms(provider, accountType, body) {
 /** যেসব লেনদেনের SMS-এ ব্যালেন্স লেখা থাকে না: পড়া যায় না, আর পরের SMS-এ ব্যালেন্স মেলে না */
 const lacksBalance = (text) => /^Bill successfully paid\. Biller:/.test(normalizeText(text));
 
-/** চেনা ফরম্যাটে না পড়া SMS-এ লেনদেন ফেরত, ব্যর্থ বা অপেক্ষমাণ লেখা আছে কি না */
+/** চেনা ফরম্যাটে না পড়া SMS-এ লেনদেন ফেরত, ব্যর্থ, বাতিল বা অপেক্ষমাণ লেখা আছে কি না */
 function outcomeWord(body) {
   const s = normalizeText(body);
   if (/\b(?:revers(?:ed|al)|refunded)\b/i.test(s)) return 'reversed';
-  if (/\b(?:failed|unsuccessful|declined|cancell?ed)\b/i.test(s)) return 'failed';
+  if (/\bcancell?ed\b/i.test(s)) return 'cancelled';
+  if (/\b(?:failed|unsuccessful|declined)\b/i.test(s)) return 'failed';
   return /\b(?:pending|processing)\b/i.test(s) ? 'pending' : null;
 }
+/** এগুলোর TrxID দিয়ে আর অটো নয় */
+const VOID_TEXT = { reversed: 'লেনদেন ফেরত গেছে', failed: 'লেনদেন ব্যর্থ', cancelled: 'লেনদেন বাতিল' };
 const trxIdsIn = (body) => [...new Set([...normalizeText(body).matchAll(/\bT(?:rx|xn) ?ID:? ?([A-Z0-9]{8,14})\b/gi)].map((m) => m[1].toUpperCase()))].slice(0, 5);
 
 /** অচেনা SMS-এর গঠন: অঙ্ক ও আইডি ঢাকা, তাই কোনো নাম্বার বা টাকা থাকে না */
 const maskText = (body) => normalizeText(body).replace(/\b(?=\w*\d)[A-Za-z0-9]{6,}\b/g, '#').replace(/\d/g, '#');
 
-module.exports = { PROVIDERS, TEMPLATES, BY_KEY, normalizeText, looksSecret, toPaisa, fromPaisa, parseTime, normalizePhone, sameNumber, hiddenCommission, parseSms, lacksBalance, maskText, outcomeWord, trxIdsIn };
+module.exports = { PROVIDERS, TEMPLATES, BY_KEY, normalizeText, looksSecret, toPaisa, fromPaisa, parseTime, normalizePhone, sameNumber, hiddenCommission, parseSms, lacksBalance, maskText, outcomeWord, VOID_TEXT, trxIdsIn };

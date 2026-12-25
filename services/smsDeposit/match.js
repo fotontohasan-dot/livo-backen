@@ -13,7 +13,6 @@ const alerts = require('./alerts');
 
 const FRESH_MS = 60 * 60 * 1000;
 const FUTURE_MS = 5 * 60 * 1000;
-const MAX_REJECTED = 3; // ২৪ ঘণ্টায় এতগুলো রিজেক্ট হলে ওই ইউজারের ডিপোজিট হাতে দেখা হয়
 const trxKeyOf = (r) => String(r.transaction_id || '').trim().toUpperCase();
 
 // অ্যাডমিন ও Telegram-এর জন্য; ইউজারকে কখনো দেখানো হয় না
@@ -22,7 +21,8 @@ const REASON_TEXT = {
   sms: 'SMS এখনো আসেনি', provider: 'অন্য কোম্পানির SMS', number: 'গ্রাহকের নাম্বার মেলেনি', amount: 'টাকার পরিমাণ মেলেনি',
   incoming: 'টাকা আসার SMS নয়', unused: 'SMS আগেই ব্যবহার হয়েছে, মেয়াদ শেষ বা দ্বন্দ্বে আছে', live: 'SMS পরে তোলা (সরাসরি আসেনি)',
   fresh: 'SMS ৬০ মিনিটের বেশি পুরনো', clock: 'SMS-এ লেখা সময় ফোনে আসার সময়ের পরের',
-  pattern: 'ইউজারের ২৪ ঘণ্টায় ৩টা বা বেশি ডিপোজিট রিজেক্ট হয়েছে', balance: 'ব্যালেন্সের শিকল মেলেনি', first: 'ব্যালেন্স বসানোর পরের প্রথম SMS',
+  submitted: 'জমা দেওয়ার পরে লেনদেন হয়েছে', returned: 'ইউজারের আগের একটা ডিপোজিটের টাকা ফেরত যাওয়ার SMS এসেছে',
+  balance: 'ব্যালেন্সের শিকল মেলেনি', first: 'ব্যালেন্স বসানোর পরের প্রথম SMS',
   format: 'SMS-এর ফরম্যাট এখনো নিশ্চিত করা হয়নি', hold: 'নাম্বারটা hold-এ', device: 'ফোন, SIM বা নাম্বার চেনা নয় বা বন্ধ',
   user: 'ইউজার ব্যান বা মুছে ফেলা', gateway: 'গেটওয়ের ডিপোজিট', rejected: 'এই TrxID আগে রিজেক্ট করা হয়েছে', reuse: 'এই নাম্বার আগে অন্য ইউজারের ডিপোজিটে আছে',
   limit_deposit: 'এক ডিপোজিটের সীমার বেশি', limit_user: 'ইউজারের দৈনিক অটো-সীমা শেষ', limit_day: 'সব মিলিয়ে দৈনিক অটো-সীমা শেষ'
@@ -44,7 +44,7 @@ async function loadFacts(db, requests) {
   // সাইটে নাম্বারটা এখন দেখানো হচ্ছে কি না (pm.status) দেখা হয় না: গ্রাহক টাকা পাঠানোর পরে মালিক নাম্বার পাল্টাতে পারেন।
   // অটো চলবে কি না তা ঠিক করে sms_accounts.mode।
   const records = (await db.query(
-    `SELECT r.*, a.mode, a.hold, a.sim_ok, a.removed_at, d.status AS device_status,
+    `SELECT r.*, a.mode, a.hold, a.hold_reason, a.sim_ok, a.removed_at, d.status AS device_status,
             (pm.id IS NOT NULL AND pm.deleted_at IS NULL AND pm.method = a.provider
               AND pm.account_number = a.account_number AND pm.account_type = a.account_type) AS method_ok
        FROM sms_records r
@@ -62,11 +62,15 @@ async function loadFacts(db, requests) {
       WHERE type = 'deposit' AND status IN ('approved','reversed') AND account_number = ANY($1::text[])`, [numbers])).rows;
   const rejected = new Set((await db.query(
     "SELECT DISTINCT trx_key FROM payment_requests WHERE type = 'deposit' AND status = 'rejected' AND gateway IS NULL AND trx_key = ANY($1::text[])", [keys])).rows.map((x) => x.trx_key));
-  const rejects = new Map((await db.query(
-    `SELECT user_id, COUNT(*)::int AS n FROM payment_requests WHERE type = 'deposit' AND status = 'rejected' AND gateway IS NULL
-      AND user_id = ANY($1::int[]) AND created_at > NOW() - INTERVAL '24 hours' GROUP BY 1`, [userIds])).rows.map((x) => [x.user_id, x.n]));
+  // জমা দেওয়ার সময়। created_at-এ টাইমজোন নেই, তাই ডাটাবেস নিজেই বদলায়
+  const submitted = new Map((await db.query('SELECT id, created_at::timestamptz AS at FROM payment_requests WHERE id = ANY($1::int[])', [requests.map((r) => r.id)])).rows
+    .map((x) => [x.id, x.at === null ? NaN : new Date(x.at).getTime()]));
+  // ৭ দিনে যাদের জমা হওয়া ডিপোজিটের টাকা ফেরত, ব্যর্থ বা বাতিল হওয়ার SMS এসেছে
+  const returned = new Set((await db.query(
+    `SELECT DISTINCT r.matched_user_id AS uid FROM sms_records v JOIN sms_records r ON r.provider = v.provider AND r.trx_key = ANY(v.void_trx)
+      WHERE v.void_trx IS NOT NULL AND v.received_at > NOW() - INTERVAL '7 days' AND r.matched_user_id = ANY($1::int[])`, [userIds])).rows.map((x) => x.uid));
   return {
-    rejects, rejected, cfg: await config.getConfig(db), formats: await config.confirmedFormats(db), records, users, owners,
+    submitted, returned, rejected, cfg: await config.getConfig(db), formats: await config.confirmedFormats(db), records, users, owners,
     userSpent: new Map(spent.map((x) => [x.uid, toPaisa(x.s)])), daySpent: spent.reduce((a, x) => a + toPaisa(x.s), 0)
   };
 }
@@ -94,16 +98,20 @@ function evaluate(request, facts, now = Date.now()) {
     check('live', r.source === 'live');
     check('fresh', now - Math.min(...times) <= FRESH_MS && Math.max(...times) - now <= FUTURE_MS);
     check('clock', times[1] <= times[0] + FUTURE_MS); // SMS লেখা হওয়ার আগে ফোনে আসতে পারে না
+    // TrxID লেনদেনের পরেই জানা যায়, তাই জমা দেওয়ার পরের লেনদেন মেলে না
+    check('submitted', !!r.sms_time && times[1] <= facts.submitted.get(request.id) + FUTURE_MS);
     check('balance', r.balance_ok === true && r.chain_state === 'linked');
     check('first', r.chain_first === false);
     check('format', facts.formats.has(r.format_key));
-    check('hold', r.account_id !== null && r.hold === false);
+    // হিসাব না মিললে (gap) শুধু না-মেলা SMS আটকায় ('balance'); পুরো নাম্বার থামে না
+    check('hold', r.account_id !== null && (r.hold === false || r.hold_reason === 'gap'));
     check('device', r.account_id !== null && r.removed_at === null && r.device_status === 'active' && r.sim_ok === true && r.method_ok === true);
     check('user', !!u && !u.is_banned && !u.deleted_at);
     check('gateway', !request.gateway && !request.gateway_tran_id);
     check('rejected', !facts.rejected.has(key));
-    check('pattern', (facts.rejects.get(request.user_id) || 0) < MAX_REJECTED);
-    check('reuse', !facts.owners.some((o) => o.user_id !== request.user_id && baseNumber(o.account_number) === baseNumber(request.account_number)));
+    check('returned', !facts.returned.has(request.user_id));
+    // Cash In-এ নাম্বারটা দোকান বা এজেন্টের: একই এজেন্ট থেকে অনেকের, অনেকবার টাকা আসা স্বাভাবিক
+    check('reuse', /\.cash_in$/.test(r.format_key) || !facts.owners.some((o) => o.user_id !== request.user_id && baseNumber(o.account_number) === baseNumber(request.account_number)));
     check('limit_deposit', amount <= facts.cfg.max_per_deposit * 100);
     check('limit_user', (facts.userSpent.get(request.user_id) || 0) + amount <= facts.cfg.max_user_day * 100);
     check('limit_day', facts.daySpent + amount <= facts.cfg.max_total_day * 100);

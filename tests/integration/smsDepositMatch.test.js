@@ -206,13 +206,14 @@ describe('একটা শর্তও না মিললে pending', () => {
     await job(() => Promise.all(ds.map((d) => match.matchDeposit(d.id))));
     expect((await Promise.all(ds.map((d) => h.status(d.id)))).filter((s) => s === 'approved')).toHaveLength(3);
   });
-  test('একই TrxID-তে ভিন্ন তথ্য: conflict, hold, একবার অ্যালার্ট', async () => {
+  test('একই TrxID-তে ভিন্ন তথ্য: শুধু ওই TrxID আটকায়, একবার অ্যালার্ট, পরেরটা চলে', async () => {
     const f = await h.newPhone(); const trx = h.rnd();
     await h.sms(f, { amount: 500, trx, from: '01700000041' });
     await h.call(f, 'event', h.event(f, h.receiveText(f, { amount: 900, trx, from: '01700000041', balance: 5000 })));
     const d = await h.newDeposit({ trx, from: '01700000041' });
     await stays(d, 'unused');
-    expect(await h.account(f)).toMatchObject({ hold: true, hold_reason: 'conflict' });
+    expect((await h.account(f)).hold).toBe(false);
+    const e = await h.newDeposit(); await h.sms(f, { amount: 500, trx: e.trx, from: e.from }); expect(await h.status(e.id)).toBe('approved');
     expect(mockSent.filter((t) => t.includes('একই TrxID, আলাদা তথ্য'))).toHaveLength(1);
   });
   test('একই TrxID আবার জমা (আগেরটা অটো-অ্যাপ্রুভ): SMS দ্বিতীয়বার লাগে না', async () => {
@@ -254,9 +255,11 @@ describe('শিকল ও জাল SMS', () => {
     await pool.query("UPDATE sms_records SET received_at = NOW() - INTERVAL '3 minutes' WHERE chain_state = 'waiting'");
     await job(() => jobs.tick()); await job(() => jobs.tick());
     expect(await h.account(f)).toMatchObject({ hold: true, hold_reason: 'gap', balance: '1001.00' });
-    expect(mockSent.filter((t) => t.includes('অটো থেমে গেছে'))).toHaveLength(1);
-    // hold থাকলে আসল SMS-ও অটো নয়
-    const c = await h.newDeposit(); await h.sms(f, { amount: 500, trx: c.trx, from: c.from }); expect(await h.status(c.id)).toBe('pending');
+    expect(mockSent.filter((t) => t.includes('ব্যালেন্স মিলছে না'))).toHaveLength(1);
+    // একটা সন্দেহজনক SMS-এ নাম্বার থামে না: আসল SMS চলে, জালগুলো চিরতরে বাদ, নাম্বার নিজে ঠিক হয়
+    const c = await h.newDeposit(); await h.sms(f, { amount: 500, trx: c.trx, from: c.from }); expect(await h.status(c.id)).toBe('approved');
+    for (const d of [a, b]) { expect(await money(d)).toEqual([0, 'pending']); expect((await h.record(d.trx)).chain_state).toBe('orphan'); }
+    expect((await h.account(f)).hold).toBe(false);
   });
   test('মাঝের SMS হারানো: hold; পরে catchup হয়ে এলে নিজে ওঠে ও পরেরটা জমা হয়', async () => {
     const f = await h.newPhone();
@@ -267,9 +270,9 @@ describe('শিকল ও জাল SMS', () => {
     expect((await h.account(f)).hold).toBe(true); expect(await money(d)).toEqual([0, 'pending']);
     await h.call(f, 'event', missing);
     expect((await h.account(f)).hold).toBe(false); expect(await money(d)).toEqual([500, 'approved']);
-    expect(mockSent.filter((t) => t.includes('hold উঠেছে'))).toHaveLength(1);
+    expect(mockSent.filter((t) => t.includes('ব্যালেন্স আবার মিলছে'))).toHaveLength(1);
   });
-  test('hold-এ পরের আসল SMS এলে শিকল এগোয়, কিন্তু পুরনো অপেক্ষমাণ SMS জোড়া লাগে না; hold থাকে', async () => {
+  test('hold-এ পরের আসল SMS এলে শিকল এগোয়, কিন্তু পুরনো অপেক্ষমাণ SMS চিরতরে বাদ; hold ওঠে', async () => {
     for (const ago of [10 * 60 * 1000, 30 * 1000]) {
       await h.cleanupSms();
       const f = await h.newPhone(); const d = await h.newDeposit(); const at = Date.now() - ago;
@@ -278,10 +281,12 @@ describe('শিকল ও জাল SMS', () => {
       expect(await h.account(f)).toMatchObject({ hold: true, hold_reason: 'gap' });
       await h.sms(f, { amount: 100 });
       await job(() => jobs.tick());
-      expect(await h.account(f)).toMatchObject({ hold: true, hold_reason: 'gap', balance: '1101.00' });
-      expect((await h.record(d.trx))).toMatchObject({ balance_ok: false, chain_state: 'waiting' });
+      expect(await h.account(f)).toMatchObject({ hold: false, balance: '1101.00' });
+      expect((await h.record(d.trx))).toMatchObject({ balance_ok: false, chain_state: 'orphan' });
       expect(await money(d)).toEqual([0, 'pending']);
-      // মালিক ব্যালেন্স বসালে hold ওঠে, ওই SMS তখনও কাজে লাগে না
+      // পরে আরও SMS এলে বা মালিক ব্যালেন্স বসালেও ওই SMS কাজে লাগে না
+      await h.sms(f, { amount: 1, balance: 9999 }); await job(() => jobs.tick());
+      expect(await money(d)).toEqual([0, 'pending']);
       await job(() => ledger.setBalance(f.accountId, '1101')); await job(() => jobs.tick());
       expect((await h.account(f)).hold).toBe(false); expect(await money(d)).toEqual([0, 'pending']);
     }
@@ -316,7 +321,7 @@ describe('শিকল ও জাল SMS', () => {
   test('SIM ছাড়া আসা SMS-এর পরে SIM সহ ভিন্ন তথ্য: দ্বন্দ্ব', async () => {
     const f = await h.newPhone(); const trx = h.rnd();
     await h.sms(f, { amount: 500, trx }, { sim: null }); await h.sms(f, { amount: 900, trx }, { source: 'catchup' });
-    expect(await h.account(f)).toMatchObject({ hold: true, hold_reason: 'conflict' }); expect((await h.record(trx)).status).toBe('conflict');
+    expect((await h.account(f)).hold).toBe(false); expect((await h.record(trx)).status).toBe('conflict');
   });
   test('পেমেন্ট "reserved" ও "successful" একই TrxID ও ব্যালেন্সে: একবারই গোনা, দ্বন্দ্ব বা hold নয়; পরের টাকা অটো', async () => {
     const f = await h.newPhone();

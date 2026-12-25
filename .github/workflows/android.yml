@@ -69,7 +69,7 @@ jobs:
           fi
       # ফোনগুলো সাইট থেকে নিজে আপডেট হয়; সাইটে না গেলেও APK নিচে থাকে
       - name: সাইটে দেওয়া
-        if: env.ANDROID_KEYSTORE_FILE != ''
+        if: env.ANDROID_KEYSTORE_FILE != '' && github.ref == 'refs/heads/main' # শুধু merge হওয়া কোড ফোনে যায়
         env:
           PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: '"$RUNNER_TEMP/venv/bin/python" tools/publish.py "$ANDROID_KEYSTORE_FILE" "out/sms-bridge-$GITHUB_RUN_NUMBER.apk" "$GITHUB_RUN_NUMBER"'

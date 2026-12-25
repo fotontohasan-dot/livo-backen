@@ -72,6 +72,8 @@ test('৮, ৯. মাঝে SMS ছাড়া টাকা বেরোলে
   await job(() => jobs.tick()); await alerts.idle();
   expect((await h.account(f)).hold).toBe(true);
   expect(mockSent.filter((t) => t.includes('300.00 টাকা কম'))).toHaveLength(1);
+  // SMS-এর ইতিহাস অসম্পূর্ণ থাকলে পরেরটাও আন্দাজে অনুমোদন নয়
+  const c = await h.newDeposit(); await h.sms(f, { amount: 500, trx: c.trx, from: c.from }); await stays(c, 'balance');
 });
 test('১৪. আগের হিসাব নেই (ব্যালেন্স বসানো হয়নি)', async () => {
   const f = await h.newPhone({ balance: null, primed: false }); f.balance = 1000;
@@ -91,10 +93,65 @@ test('ফেরত যাওয়া লেনদেন: আগে এলে �
   expect(mockSent.filter((t) => t.includes('লেনদেন ফেরত গেছে'))).toHaveLength(2);
   expect(mockSent.filter((t) => t.includes(`ডিপোজিট #${d.id}-এ`))).toHaveLength(1);
 });
-test('বারবার রিজেক্ট হওয়া ইউজার: ৩টার পরে হাতে দেখা; ফল অডিট লগে', async () => {
-  const f = await h.newPhone(); const userId = await h.newUser();
-  for (let i = 0; i < 3; i++) { const x = await h.newDeposit({ userId }); await pool.query("UPDATE payment_requests SET status = 'rejected' WHERE id = $1", [x.id]); }
-  const d = await h.newDeposit({ userId }); await h.sms(f, { amount: 500, trx: d.trx, from: d.from }); await stays(d, 'pattern');
+test('না মেলার কারণ অডিট লগে', async () => {
+  const f = await h.newPhone(); const d = await h.newDeposit();
+  await h.sms(f, { amount: 499, trx: d.trx, from: d.from }); await stays(d, 'amount');
   const log = (await pool.query("SELECT details FROM audit_logs WHERE action = 'PAYMENT_AUTO_CHECKED' AND details->>'requestId' = $1", [String(d.id)])).rows;
-  expect(log).toHaveLength(1); expect(log[0].details).toMatchObject({ outcome: 'pending', failed: ['pattern'] });
+  expect(log).toHaveLength(1); expect(log[0].details).toMatchObject({ outcome: 'pending', failed: ['amount'] });
+});
+
+test('জমা হওয়ার পরে টাকা ফেরত: একবার জানায়, অডিট লগ, অপেক্ষমাণ উইথড্রয়ালের কথা; টাকা ও উইথড্রয়াল নড়ে না; পরের ডিপোজিট হাতে', async () => {
+  const f = await h.newPhone(); const d = await h.newDeposit();
+  await h.sms(f, { amount: 500, trx: d.trx, from: d.from }); expect(await money(d)).toEqual([500, 'approved']);
+  const w = await h.newDeposit({ userId: d.userId, type: 'withdraw', amount: 100 });
+  for (let i = 0; i < 2; i++) await h.call(f, 'event', h.event(f, `Transaction reversed. Tk 500.00 TrxID ${d.trx} at ${h.dhaka(Date.now())}`));
+  expect(await money(d)).toEqual([500, 'approved']); expect(await h.status(w.id)).toBe('pending');
+  const sent = mockSent.filter((t) => t.includes(`ডিপোজিট #${d.id}-এ`));
+  expect(sent).toHaveLength(1); expect(sent[0]).toContain('১টা উইথড্রয়াল'.replace('১', '1'));
+  expect((await pool.query("SELECT 1 FROM audit_logs WHERE action = 'PAYMENT_VOID_SMS' AND details->>'requestId' = $1", [String(d.id)])).rowCount).toBeGreaterThan(0);
+  const next = await h.newDeposit({ userId: d.userId }); await h.sms(f, { amount: 500, trx: next.trx, from: next.from });
+  expect((await check(next)).failed).toContain('returned'); expect(await h.status(next.id)).toBe('pending');
+  // মালিক রিভার্স করলে একবারই কাটে, SMS আবার কাজে লাগে না
+  const { reverseDeposit } = require('../../services/depositReversal');
+  const admin = await h.newUser();
+  expect((await reverseDeposit({ depositId: d.id, adminId: admin, reason: 'test' })).ok).toBe(true);
+  expect((await reverseDeposit({ depositId: d.id, adminId: admin, reason: 'test' })).result).toBe('already_reversed');
+  expect(await money(d)).toEqual([0, 'reversed']); expect((await h.record(d.trx)).status).toBe('used');
+});
+test.each(['reversed', 'failed', 'cancelled'])('%s SMS আসল SMS-এর আগে এলেও অটো নয়', async (word) => {
+  const f = await h.newPhone(); const d = await h.newDeposit();
+  await h.call(f, 'event', h.event(f, `Transaction ${word}. Tk 500.00 TrxID ${d.trx} at ${h.dhaka(Date.now())}`));
+  await h.sms(f, { amount: 500, trx: d.trx, from: d.from }); await stays(d, 'unused');
+});
+test('জমা দেওয়ার অনেক পরে হওয়া লেনদেন', async () => {
+  const f = await h.newPhone(); const d = await h.newDeposit();
+  await pool.query("UPDATE payment_requests SET created_at = NOW() - INTERVAL '30 minutes' WHERE id = $1", [d.id]);
+  await h.sms(f, { amount: 500, trx: d.trx, from: d.from }); await stays(d, 'submitted');
+});
+test('এজেন্ট: ছোট একটা SMS দেরিতে এলে বড়টা আগে মিলতে পারে; টাকা ভুল জমা হয় না, শেষ ব্যালেন্স আসলটার সমান, নাম্বার hold হয়', async () => {
+  const f = await h.newPhone({ type: 'agent' }); // 1001
+  const text = (d, bal) => `Cash Out Tk ${d.amount.toFixed(2)} from ${d.from} successful. Fee Tk 0.00. Balance Tk ${bal}. TrxID ${d.trx} at ${h.dhaka(Date.now())}`;
+  const [small, big] = [await h.newDeposit({ amount: 1 }), await h.newDeposit({ amount: 5000 })];
+  await h.call(f, 'event', h.event(f, text(big, '6022.00'))); await h.call(f, 'event', h.event(f, text(small, '1002.00')));
+  expect(await money(big)).toEqual([5000, 'approved']); expect(await money(small)).toEqual([0, 'pending']);
+  await pool.query("UPDATE sms_records SET received_at = NOW() - INTERVAL '3 minutes' WHERE chain_state = 'waiting'"); await job(() => jobs.tick());
+  expect(await h.account(f)).toMatchObject({ balance: '6022.00', hold: true });
+});
+
+test('একই এজেন্ট থেকে দিনে ১৫ বার, আলাদা ইউজারের জন্যও, মাঝে ব্যালেন্স প্রায় শেষ হয়ে আবার: সব আলাদা যাচাই হয়ে জমা; মাঝের একটা ভুল শুধু নিজে আটকায়', async () => {
+  const f = await h.newPhone(); const agent = uniquePhone(); const same = await h.newUser(); const ds = [];
+  await pool.query("INSERT INTO sms_formats (format_key, template_hash) VALUES ('bkash.cash_in', $1) ON CONFLICT (format_key) DO UPDATE SET template_hash = EXCLUDED.template_hash", [require('../../services/smsDeposit/parser').BY_KEY.get('bkash.cash_in').hash]);
+  const cashIn = (d, balance) => h.call(f, 'event', h.event(f, `Cash In Tk ${d.amount}.00 from ${agent} successful. Fee Tk 0.00. Balance Tk ${balance.toFixed(2)}. TrxID ${d.trx} at ${h.dhaka(Date.now())}. Download App: https://bKa.sh/8app`));
+  for (let i = 0; i < 15; i++) {
+    if (i === 7) {
+      const wrong = await h.newDeposit({ from: agent }); await cashIn(wrong, 99999); await stays(wrong, 'balance');
+      await pool.query("UPDATE sms_records SET received_at = NOW() - INTERVAL '3 minutes' WHERE chain_state = 'waiting'"); await job(() => jobs.tick());
+      const out = f.balance - 1; f.balance = 1; // সব টাকা বেরিয়ে গেছে
+      await h.call(f, 'event', h.event(f, `Send Money Tk ${out.toFixed(2)} to 01700000009 successful. Fee Tk 0.00. Balance Tk 1.00. TrxID ${h.rnd()} at ${h.dhaka(Date.now())}`));
+    }
+    const d = await h.newDeposit({ from: agent, ...(i % 2 ? { userId: same } : {}) }); ds.push(d);
+    f.balance += 500; await cashIn(d, f.balance);
+  }
+  expect(await Promise.all(ds.map((d) => h.status(d.id)))).toEqual(Array(15).fill('approved'));
+  expect((await h.account(f)).hold).toBe(false);
 });

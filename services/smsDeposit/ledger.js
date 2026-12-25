@@ -4,7 +4,7 @@
 // শিকল: পরের SMS সেটাই, যার (নতুন ব্যালেন্স − এই লেনদেনের বদল) = এখনকার ব্যালেন্স। যেটা মেলে না সেটা 'waiting' থাকে;
 // (bKash এজেন্টের SMS-এ কমিশন লেখা থাকে না, তাই ওখানে সামান্য বেশি ব্যালেন্স চলে: parser.hiddenCommission।)
 // না-মেলা SMS দিয়ে শিকল কখনো এগোয় না বা নতুন করে শুরু হয় না। তাই জাল SMS-এর পরে তার সাথে মেলানো আরেকটা
-// জাল SMS-ও আটকায়। ২ মিনিটেও ফাঁক না ভরলে hold (অটো বন্ধ); হারানো পুরনো SMS এসে ফাঁক ভরলে নিজে ওঠে, নইলে মালিক
+// জাল SMS-ও আটকায়। ২ মিনিটেও ফাঁক না ভরলে hold: মালিককে জানানো হয়, না-মেলা SMS আটকে থাকে, মেলা SMS চলে; হারানো পুরনো SMS এসে ফাঁক ভরলে নিজে ওঠে, নইলে মালিক
 // ব্যালেন্স বসালে ওঠে।
 //
 // সময়ের নিয়ম: শিকলের কোনো SMS তার আগেরগুলোর চেয়ে ২ মিনিটের বেশি পুরনো হতে পারে না (ORDER_MS)। hold-এ থাকলে আরও কড়া:
@@ -84,10 +84,12 @@ async function advance(client, account, freshId) {
   account.last_linked_at = new Date(Math.max(ms(account.last_linked_at) || 0, ...path.map((x) => x.at)));
   await client.query('UPDATE sms_accounts SET balance = $2, links = $3, last_linked_at = $4, updated_at = NOW() WHERE id = $1',
     [account.id, account.balance, account.links, account.last_linked_at]);
+  // হিসাব না মেলার সময়ে শিকল এগোলে তার আগের না-মেলা SMS আর কখনো জোড়া লাগে না (জাল বা ভুল); নাম্বারটা নিজে ঠিক হয়
+  if (account.hold) await client.query("UPDATE sms_records SET chain_state = 'orphan' WHERE account_id = $1 AND chain_state = 'waiting' AND phone_time <= $2", [account.id, account.last_linked_at]);
   return ids;
 }
 
-/** ফাঁক ২ মিনিটের বেশি থাকলে hold; ফাঁকের কারণে হওয়া hold ফাঁক ভরলে নিজে ওঠে। 'held' | 'lifted' | null */
+/** ফাঁক ২ মিনিটের বেশি থাকলে hold (সতর্কতা ও কড়া ক্রম; মেলা SMS-এর অটো চলে); ফাঁকের কারণে হওয়া hold ফাঁক ভরলে নিজে ওঠে। 'held' | 'lifted' | null */
 async function refreshHold(client, account) {
   const w = (await client.query(
     `SELECT COUNT(*)::int AS n, COALESCE(MIN(received_at) < NOW() - make_interval(secs => $2), false) AS late
@@ -121,12 +123,12 @@ const HOLD_TEXT = { gap: 'ব্যালেন্স মিলছে না: �
 async function announceHold(account, change) {
   if (change === 'held') {
     const gap = account.hold_reason === 'gap' ? await gapOf(pool, account) : null;
-    await alerts.raise(`hold:${account.id}`, `${label(account)}: অটো থেমে গেছে (hold)`,
+    await alerts.raise(`hold:${account.id}`, `${label(account)}: ব্যালেন্স মিলছে না`,
       [HOLD_TEXT[account.hold_reason],
         ...(gap ? [`TrxID ${gap.trx}: হিসাবের চেয়ে ${gap.diff.replace('-', '')} টাকা ${gap.diff.startsWith('-') ? 'কম। মাঝে টাকা বেরিয়েছে কি না দেখুন।' : 'বেশি। মাঝে টাকা ঢুকেছে কি না দেখুন।'}`] : []),
-        'অ্যাডমিন → SMS ডিপোজিট পাতায় আসল ব্যালেন্স বসালে আবার চলবে।']);
+        'শুধু না-মেলা লেনদেন আটকে আছে। পরেরগুলোও না মিললে অ্যাডমিন → SMS ডিপোজিট পাতায় আসল ব্যালেন্স বসান।']);
   } else if (change === 'lifted') {
-    await alerts.clear(`hold:${account.id}`, `${label(account)}: ফাঁক পূরণ হয়েছে, hold উঠেছে`);
+    await alerts.clear(`hold:${account.id}`, `${label(account)}: ব্যালেন্স আবার মিলছে`);
   }
 }
 
@@ -211,6 +213,18 @@ async function adopt(client, account, old, p) {
   return { result: 'stored', linked, recordId: old.id, account, hold: await refreshHold(client, account), other: null };
 }
 
+/** আগেই জমা হওয়া ডিপোজিটের টাকা ফেরত গেছে: অডিট লগ ও মালিককে জানানোর লেখা। টাকা কাটে না, উইথড্রয়ালে হাত দেয় না। */
+async function afterVoid({ matched_request_id: id, matched_user_id: userId, trx_key: trx }, outcome) {
+  const dep = (await pool.query('SELECT status FROM payment_requests WHERE id = $1', [id])).rows[0];
+  if (!dep || dep.status !== 'approved') return [];
+  await require('../auditLog').logEvent({
+    actorType: 'system', actorId: null, actorUsername: 'sms-deposit', action: 'PAYMENT_VOID_SMS', category: 'financial', riskLevel: 'high', details: { requestId: id, userId, trx, outcome }
+  });
+  const w = (await pool.query("SELECT COUNT(*)::int AS n FROM payment_requests WHERE user_id = $1 AND type = 'withdraw' AND status = 'pending'", [userId])).rows[0].n;
+  return [`ডিপোজিট #${id}-এ এই টাকা আগেই জমা হয়েছে (user_id: ${userId})। কোম্পানির অ্যাপে মিলিয়ে দেখুন; ফেরত গেলে ডিপোজিটটা রিভার্স করুন।`,
+    ...(w ? [`এই ইউজারের ${w}টা উইথড্রয়াল অপেক্ষায় আছে, আগে এটা দেখুন।`] : [])];
+}
+
 /**
  * একটা SMS জমা। ফেরত: { result: 'invalid'|'ignored'|'duplicate'|'conflict'|'unknown'|'stored', linked: [id], recordId }।
  * একই event আবার এলে কিছুই হয় না।
@@ -238,7 +252,8 @@ async function ingest(device, body) {
   const p = parser.parseSms(provider, found ? found.account_type : null, ev.text);
   const raw = secretBox.encrypt(ev.text);
   const outcome = p.ok ? null : parser.outcomeWord(ev.text);
-  const trxIds = outcome ? parser.trxIdsIn(ev.text) : [];
+  const voidText = parser.VOID_TEXT[outcome];
+  const trxIds = voidText ? parser.trxIdsIn(ev.text).sort() : [];
 
   const out = await inTx(async (client) => {
     const account = found ? await lockAccount(client, found.id) : null;
@@ -271,6 +286,11 @@ async function ingest(device, body) {
         }
       }
     }
+    // ফেরত বা ব্যর্থ হওয়ার SMS আগে এসে গেছে, আসলটা পরে
+    let voided = false;
+    if (p.ok && status === 'unused' && p.kind === 'in') {
+      voided = (await client.query('SELECT 1 FROM sms_records WHERE provider = $1 AND void_trx @> ARRAY[$2]::text[] LIMIT 1', [provider, p.trxKey])).rowCount > 0;
+    }
     // ব্যালেন্স বসানোর আগে আসা SMS শিকলের বাইরে; conflict ও অচেনা কখনো শিকলে ঢোকে না
     const chain = !account || !p.ok || status === 'conflict' ? 'excluded' : chainState(account, ev.at);
     const ins = await client.query(
@@ -278,41 +298,39 @@ async function ingest(device, body) {
          balance, delta, sms_time, phone_time, raw_text, source, chain_state, status)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) ON CONFLICT (device_id, event_id) DO NOTHING RETURNING id`,
       [device.id, account && account.id, ev.eventId, provider, ev.sender, p.formatKey || null, p.kind || null, trxKey, p.customerNumber || null,
-        cents(p.amount), cents(p.fee), cents(p.commission), cents(p.balance), cents(p.delta), p.smsTime || null, ev.at, raw, ev.source, chain, status]);
+        cents(p.amount), cents(p.fee), cents(p.commission), cents(p.balance), cents(p.delta), p.smsTime || null, ev.at, raw, ev.source, chain, voided ? 'conflict' : status]);
     if (!ins.rows[0]) return { result: 'duplicate', linked: [] };
     const recordId = ins.rows[0].id;
     const cancelled = [];
-    if (!p.ok && ['reversed', 'failed'].includes(outcome)) {
+    if (trxIds.length) {
       // টাকা ফেরত গেছে বা লেনদেন ব্যর্থ: ওই TrxID দিয়ে আর অটো নয়। আগে জমা হওয়া টাকায় হাত পড়ে না, শুধু জানানো হয়।
+      for (const k of trxIds) await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`sms_trx:${provider}:${k}`]);
+      await client.query('UPDATE sms_records SET void_trx = $2 WHERE id = $1', [recordId, trxIds]);
       cancelled.push(...(await client.query(
-        "SELECT trx_key, matched_request_id FROM sms_records WHERE provider = $1 AND trx_key = ANY($2::text[]) AND kind = 'in' ORDER BY id FOR UPDATE", [provider, trxIds])).rows);
+        "SELECT trx_key, matched_request_id, matched_user_id FROM sms_records WHERE provider = $1 AND trx_key = ANY($2::text[]) AND kind = 'in' ORDER BY id FOR UPDATE", [provider, trxIds])).rows);
       await client.query("UPDATE sms_records SET status = 'conflict' WHERE provider = $1 AND trx_key = ANY($2::text[]) AND kind = 'in' AND status IN ('unused','expired')", [provider, trxIds]);
     }
     let linked = []; let hold = null;
     if (account) {
       linked = await joinChain(client, account, recordId, ev.at);
-      hold = status === 'conflict' ? await setHold(client, account, 'conflict') : await refreshHold(client, account);
+      hold = await refreshHold(client, account); // দ্বন্দ্বে শুধু ওই TrxID আটকায়, নাম্বার নয়
     }
     return { result: status === 'conflict' || status === 'unknown' ? status : 'stored', linked, recordId, account, hold, other, cancelled };
   });
 
   if (out.account) await announceHold(out.account, out.hold);
   if (out.result === 'conflict') {
-    await alerts.raise(`conflict:${provider}:${p.trxKey}`, `একই TrxID, আলাদা তথ্য (${provider.toUpperCase()})`, [`TrxID: ${p.trxKey}`, `ফোন: ${device.name}`, 'অটো বন্ধ। হাতে মিলিয়ে দেখুন।']);
-    if (out.other && (!out.account || out.other !== out.account.id)) {
-      const a = await inTx(async (client) => { const x = await lockAccount(client, out.other); await setHold(client, x, 'conflict'); return x; });
-      await announceHold(a, 'held');
-    }
+    await alerts.raise(`conflict:${provider}:${p.trxKey}`, `একই TrxID, আলাদা তথ্য (${provider.toUpperCase()})`, [`TrxID: ${p.trxKey}`, `ফোন: ${device.name}`, 'এই TrxID-তে অটো হবে না, হাতে মিলিয়ে দেখুন। বাকি লেনদেন চলবে।']);
   }
-  if (out.result === 'unknown' && ['reversed', 'failed'].includes(outcome) && trxIds.length) {
-    const paid = (out.cancelled || []).filter((x) => x.matched_request_id);
-    await alerts.raise(`outcome:${provider}:${trxIds[0]}`, `${provider.toUpperCase()}: ${outcome === 'reversed' ? 'লেনদেন ফেরত গেছে' : 'লেনদেন ব্যর্থ'}`,
-      [`TrxID: ${trxIds.join(', ')}`, ...paid.map((x) => `ডিপোজিট #${x.matched_request_id}-এ এই টাকা আগেই জমা হয়েছে। কোম্পানির অ্যাপে মিলিয়ে দেখুন।`), 'এই TrxID দিয়ে আর অটো হবে না।']);
+  if (out.result === 'unknown' && trxIds.length) {
+    const lines = [];
+    for (const x of (out.cancelled || []).filter((c) => c.matched_request_id)) lines.push(...await afterVoid(x, outcome));
+    await alerts.raise(`outcome:${provider}:${trxIds.join(',')}`, `${provider.toUpperCase()}: ${voidText}`, [`TrxID: ${trxIds.join(', ')}`, ...lines, 'এই TrxID দিয়ে আর অটো হবে না।']);
   } else if (out.result === 'unknown') {
     const shape = crypto.createHash('sha256').update(parser.maskText(ev.text)).digest('hex').slice(0, 16);
     await alerts.raise(`unknown:${provider}:${shape}`, `অচেনা ফরম্যাটের SMS (${provider.toUpperCase()})`,
       [`গঠন: ${parser.maskText(ev.text).slice(0, 400)}`, 'পুরো লেখা অ্যাডমিন → SMS ডিপোজিট পাতায়। এই SMS দিয়ে অটো হবে না।',
-        ...(parser.lacksBalance(ev.text) ? ['বিল দেওয়ার SMS-এ ব্যালেন্স থাকে না। অ্যাডমিন পাতায় এখনকার আসল ব্যালেন্স আবার বসান, নইলে পরের SMS-এ নাম্বারটা hold হবে।'] : [])]);
+        ...(parser.lacksBalance(ev.text) ? ['বিল দেওয়ার SMS-এ ব্যালেন্স থাকে না। অ্যাডমিন পাতায় এখনকার আসল ব্যালেন্স আবার বসান, নইলে পরের SMS-গুলোর হিসাব মিলবে না।'] : [])]);
   } else if (out.result === 'stored' && !(await config.confirmedFormats()).has(p.formatKey)) {
     await alerts.raise(`format:${p.formatKey}:${parser.BY_KEY.get(p.formatKey).hash}`, `নতুন ফরম্যাটের আসল SMS এসেছে: ${p.formatKey}`,
       ['অ্যাডমিন → SMS ডিপোজিট পাতায় মূল লেখা ও পড়া তথ্য মিলিয়ে "ঠিক আছে" দিন। না দেওয়া পর্যন্ত অটো হবে না।']);
