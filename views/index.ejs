@@ -475,11 +475,12 @@ body.light-mode .promo-banner {
 <%
   // মূল ক্যাটাগরি: একটা সারি, মালিকের ক্রমে — গরম, স্লট, লাইভ, পোকার, স্পোর্টস (শুধু Panda), ফিশিং, লটারি, ই-স্পোর্টস (একদম শেষে)।
   // প্রতিটা ট্যাব /?tab=<key> খোলে; নিচে সেই ট্যাবের প্রোভাইডার-লোগো সারি ও গেম।
-  // স্পোর্টসে চাপ দিলে মাঝের পেজ ছাড়াই সরাসরি Panda Sports লবি; ই-স্পোর্টস ট্যাবে শুধু DB eSports (services/homeCasino.js TAB_SQL)।
+  // স্পোর্টস ও ই-স্পোর্টস ট্যাবে একটাই লবি, তাই গ্রিডের বদলে পুরো-চওড়া ব্যানার (partials/lobby-banner.ejs)।
   const TAB_ICON = { hot: 'fa-fire', slots: 'fa-dice', live: 'fa-video', poker: 'fa-chess-pawn', esports: 'fa-gamepad', sports: 'fa-baseball-bat-ball', fishing: 'fa-fish', lottery: 'fa-ticket' };
   const TAB_IMG = { hot: 1, slots: 1, live: 1, poker: 1, esports: 1, sports: 1, fishing: 1, lottery: 1 };
   const tabLabel = function (k) { return k === 'hot' ? t.cat_hot : k === 'sports' ? t.cat_sports : k === 'live' ? t.cat_live : (t['hc_cat_' + k] || k); };
-  const tabHref = function (k) { return k === 'sports' ? '/games/launch/panda-sports/lobby' : '/?tab=' + k + '#allGames'; };
+  const tabHref = function (k) { return '/?tab=' + k + '#allGames'; };
+  const lobbyOnly = (f.tab === 'sports' || f.tab === 'esports') && !f.q && c.grid.games.length === 1;
   const mainCats = c.tabs.map(function (k) {
     return { href: tabHref(k), icon: TAB_ICON[k] || 'fa-dice', img: TAB_IMG[k] ? '/images/tabs/' + k + '.png' : '', label: tabLabel(k), active: f.tab === k || (k === 'hot' && !c.filtered) };
   });
@@ -605,10 +606,14 @@ body.light-mode .promo-banner {
       <% }); %>
     </nav>
     <% } %>
+    <% if (lobbyOnly) { %>
+    <%- include('partials/lobby-banner', { g: c.grid.games[0], kind: f.tab }) %>
+    <% } else { %>
     <div class="cs-grid">
       <% if (!c.grid.games.length) { %><div class="cs-empty"><%= t.no_games_found %></div><% } %>
       <% c.grid.games.forEach(function (g) { %><%- include('partials/home-game-card', { g: g }) %><% }); %>
     </div>
+    <% } %>
     <% if (c.grid.page > 1 || c.grid.hasMore) { %>
     <div class="cs-pager">
       <% if (c.grid.page > 1) { %><a class="cs-btn ghost" rel="prev" href="<%= url({ page: c.grid.page > 2 ? c.grid.page - 1 : '' }) %>#allGames"><%= t.hc_prev %></a><% } %>
@@ -772,11 +777,11 @@ body.light-mode .promo-banner {
 <script src="/js/game-img-fallback.js"></script>
 <script src="/js/views/index.js"></script>
 
-<!-- ===== Footer ===== -->
-<%- include('partials/footer', { showHomeFeatures: !c.filtered }) %>
+<!-- ===== Footer: শুধু মূল হোমে; ক্যাটাগরি/সার্চের ভেতরে শুধু গেম ===== -->
+<% if (!c.filtered) { %><%- include('partials/footer', { showHomeFeatures: true }) %><% } %>
 
 <%- include('partials/bottom-nav') %>
 <%- include('partials/reward-modal-assets') %>
-<%- include('partials/floating-promo') %>
+<% if (!c.filtered) { %><%- include('partials/floating-promo') %><% } %>
 
 </body></html>
