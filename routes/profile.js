@@ -557,7 +557,10 @@ router.get('/rewards', isAuth, requireFeature('daily_rewards'), async (req, res)
     // ক্লেইম বাকি আইটেমের হাইলাইট — ঐচ্ছিক, ব্যর্থ হলে পেজ ভাঙে না
     let rewardBadges;
     try { rewardBadges = await getRewardBadges(req.session.user.id); } catch (e) { console.error('rewards badges error:', e.message); }
-    res.render('profile/rewards', { user: req.session.user, reward, badgesPreview, rewardBadges });
+    // উপরের কার্ডের VIP অগ্রগতি — ঐচ্ছিক
+    let vip = null;
+    try { vip = await getVipStatus(req.session.user.id); } catch (e) { console.error('rewards vip error:', e.message); }
+    res.render('profile/rewards', { user: req.session.user, reward, badgesPreview, rewardBadges, vip });
   } catch (err) {
     console.error('rewards page error:', err.message);
     res.render('profile/rewards', { user: req.session.user, reward: null });

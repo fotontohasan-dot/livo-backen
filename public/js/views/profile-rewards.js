@@ -4,6 +4,43 @@ var LANG_EN = (document.documentElement || {}).lang === 'en'; // সাইটে
 // আনা হয়েছে যাতে CSP-র script-src থেকে unsafe-inline সরানো যায়।
 // এই ব্লকে কোনো সার্ভার-সাইড মান ছিল না, তাই ফাইলটা স্ট্যাটিক।
 
+// ==================== চারটা ঘর: ঘরে চাপলে ভেতরের পুরস্কার, পিছনে গেলে আবার ঘর ====================
+(function () {
+  const home = document.querySelector('[data-rw-home]');
+  if (!home) return;
+  const title = document.querySelector('[data-rw-title]');
+  const cats = document.querySelectorAll('[data-rw-cat]');
+  let opened = false;
+  function show() {
+    const id = location.hash.slice(1);
+    let hit = false;
+    cats.forEach(function (c) { c.hidden = c.id !== id; if (!c.hidden) hit = true; });
+    home.hidden = hit;
+    if (title) title.hidden = hit;
+    window.scrollTo(0, 0);
+  }
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('[data-rw-open]')) { opened = true; return; }
+    if (e.target.closest('[data-rw-back]')) {
+      e.preventDefault();
+      if (opened) { opened = false; history.back(); } else { history.replaceState(null, '', location.pathname); show(); }
+      return;
+    }
+    const copy = e.target.closest('[data-rw-copy]');
+    if (copy && navigator.clipboard) {
+      navigator.clipboard.writeText(copy.getAttribute('data-rw-copy')).then(function () {
+        const icon = copy.querySelector('i');
+        icon.className = 'fas fa-check';
+        setTimeout(function () { icon.className = 'fas fa-copy'; }, 1500);
+      }).catch(function () {});
+    }
+  });
+  const bar = home.querySelector('[data-pct]');
+  if (bar) bar.style.width = bar.getAttribute('data-pct') + '%';
+  window.addEventListener('hashchange', show);
+  show();
+})();
+
 (function () {
   // Broken reward artwork falls back to its accessible text symbol (CSP-safe).
   document.addEventListener('error', function (event) {

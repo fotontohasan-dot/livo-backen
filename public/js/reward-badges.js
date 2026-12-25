@@ -20,10 +20,20 @@
     for (var i = 0; i < nodes.length; i++) setBadge(nodes[i], Number(total) || 0);
   }
 
+  // আমার পুরস্কারের চারটা ঘর: data-reward-sum="luckyWheel,goldenEgg" → ওই কয়টার যোগফল
+  function applySums(items) {
+    var nodes = document.querySelectorAll('[data-reward-sum]');
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i].getAttribute('data-reward-sum').split(',').reduce(function (a, k) { return a + (Number(items[k]) || 0); }, 0);
+      nodes[i].hidden = n <= 0;
+      nodes[i].textContent = n > 0 ? (n > 99 ? '99+' : String(n)) : '';
+    }
+  }
+
   function fetchBadges() {
     fetch('/profile/reward-badges', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
       .then(function (res) { return res.ok ? res.json() : null; })
-      .then(function (d) { if (d && d.ok) apply(d.total); })
+      .then(function (d) { if (d && d.ok) { apply(d.total); applySums(d.items || {}); } })
       .catch(function () { /* নীরবে ব্যর্থ — পরের হালনাগাদে ঠিক হবে */ });
   }
 

@@ -226,7 +226,20 @@
     }).catch(function () { fail(RM, '/tournaments/' + encodeURIComponent(id)); });
   }
 
-  var MAP = { freebet: openFreebet, cashback: openCashback, weekly: function () { openPeriodic('weekly'); }, monthly: function () { openPeriodic('monthly'); }, missions: openMissions, contest: openContest, tournaments: openTournaments };
+  // ---------- Deposit bonuses (rates and cap as in routes/payment.js bonusPercentFor / MAX_BONUS) ----------
+  var DEP = { welcome: 100, daily: 50, friday: 80 };
+  var DEP_TX = { welcome: ['rm_dep_welcome_title', 'rm_dep_welcome_when'], daily: ['rm_dep_daily_title', 'rm_dep_daily_when'], friday: ['rm_dep_friday_title', 'rm_dep_friday_when'] };
+  function openDeposit(kind) {
+    RM.open({ title: tx(DEP_TX[kind][0]), theme: 'gold', onClaim: function () { w.location.href = '/payment/deposit'; } });
+    var card = d.querySelector('.rm-overlay .rm-card'); if (card) card.classList.add('rm-noimg', 'rm-dep');
+    RM.setArt('<div class="rm-dep-hero"><img src="/img/rewards/dep-' + kind + '.webp" alt="" draggable="false">' +
+      '<div class="rm-dep-pct">' + esc(num(DEP[kind])) + '%<small>' + esc(tx('rm_dep_bonus')) + '</small></div></div>' +
+      rows([row(tx('rm_dep_when'), pill(tx(DEP_TX[kind][1]))), row(tx('rm_dep_max'), pill('\u09F3' + num(15000))), row(tx('rm_dep_turn'), pill(tx('rm_dep_turn_v')))]));
+    RM.setBody(tx('rm_dep_how'));
+    RM.setClaimVisible(true); RM.setClaim(true, '', tx('rm_dep_go'));
+  }
+
+  var MAP = { 'dep-welcome': function () { openDeposit('welcome'); }, 'dep-daily': function () { openDeposit('daily'); }, 'dep-friday': function () { openDeposit('friday'); }, freebet: openFreebet, cashback: openCashback, weekly: function () { openPeriodic('weekly'); }, monthly: function () { openPeriodic('monthly'); }, missions: openMissions, contest: openContest, tournaments: openTournaments };
   d.addEventListener('click', function (e) {
     var tr = e.target.closest && e.target.closest('[data-tn-id]');
     if (tr && RM.isOpen()) { e.preventDefault(); openTournament(tr.getAttribute('data-tn-id')); return; }

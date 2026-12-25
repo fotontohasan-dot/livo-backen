@@ -123,7 +123,9 @@
         ctx.save(); ctx.translate(cx, cy); ctx.rotate(a + arc / 2); ctx.textAlign = 'right'; ctx.fillStyle = '#b3470a';
         var p = Number(prizes[i]);
         ctx.font = 'bold ' + (p > 0 ? 15 : 10) + 'px "Noto Sans Bengali","Hind Siliguri",sans-serif';
-        ctx.fillText(p > 0 ? '\u09F3' + num(p) : tx('rm_try_again'), r - 12, 5);
+        var words = p > 0 ? [] : tx('rm_try_again').split(' '), last = words.length > 1 ? words.pop() : ''; // দুই লাইনে, যাতে মাঝের GO বোতামে না ঢাকে
+        if (last) { ctx.fillText(words.join(' '), r - 8, -1); ctx.fillText(last, r - 8, 10); }
+        else ctx.fillText(p > 0 ? '\u09F3' + num(p) : tx('rm_try_again'), r - 12, 5);
         ctx.restore();
       }
       ctx.lineWidth = 1;

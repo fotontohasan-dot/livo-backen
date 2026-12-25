@@ -54,7 +54,7 @@ describe('RewardModal look', () => {
     const names = new Set((srcs.match(/\/img\/rewards\/[a-z-]+\.webp/g) || []));
     // ইউজারের PNG: egg-skin (মোডাল স্কিন), egg-card (কার্ড আইকন), packet-hero (লাল খাম)
     ['egg-skin', 'egg-card', 'packet-hero', 'wheel', 'star'].forEach((n) => {
-      expect(srcs).toMatch(new RegExp("img\\('" + n + "'|/img/rewards/" + n + "\\.webp|-skin\\.webp"));
+      expect(srcs).toMatch(new RegExp("img\\('" + n + "'|/img/rewards/" + n + "\\.webp|-skin' \\+ art"));
       names.add('/img/rewards/' + n + '.webp');
     });
     names.add('/img/rewards/header.webp');
