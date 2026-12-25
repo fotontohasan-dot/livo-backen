@@ -97,10 +97,10 @@ test('ফোনের অ্যাপ থেকে ব্যালেন্স: 
   for (const [who, id, value] of [[other, f.accountId, '1'], [f, other.accountId, '1'], [f, f.accountId, '-1'], [f, f.accountId, '1e5'], [f, f.accountId, 5], [f, 'x', '5']]) expect((await set(who, id, value)).status).toBe(400);
   expect((await set(f, f.accountId, '9', { key: 'ab'.repeat(32) })).status).toBe(401);
   expect((await beat(f))[0].balance).toBe('2500.75'); expect((await beat(other))[0].balance).toBe('1001.00');
-  // বসানোর পরের প্রথম SMS-এ অটো নয়, তারপর চলে
+  // বসানোর পরের প্রথম SMS থেকেই চলে
   f.balance = 2500.75;
   const [a, b] = [await h.newDeposit(), await h.newDeposit()];
-  await h.sms(f, { amount: 500, trx: a.trx, from: a.from }); expect(await h.status(a.id)).toBe('pending');
+  await h.sms(f, { amount: 500, trx: a.trx, from: a.from }); expect(await h.status(a.id)).toBe('approved');
   await h.sms(f, { amount: 500, trx: b.trx, from: b.from }); expect(await h.status(b.id)).toBe('approved');
 });
 

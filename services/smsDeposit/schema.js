@@ -163,6 +163,10 @@ const COLUMNS = [
   'ALTER TABLE sms_accounts ADD COLUMN IF NOT EXISTS last_linked_at TIMESTAMPTZ',
   // ফেরত, ব্যর্থ বা বাতিল লেখা SMS-এ যে TrxID-গুলো ছিল (ledger.js)
   'ALTER TABLE sms_records ADD COLUMN IF NOT EXISTS void_trx TEXT[]',
+  // কোন SIM-এ এসেছে; নাম্বার পরে জুড়লে আগের SMS দিয়ে হিসাব শুরু হয় (ledger.js importHistory)
+  'ALTER TABLE sms_records ADD COLUMN IF NOT EXISTS sim_id VARCHAR(64)',
+  // ব্যালেন্স ফোনের আগের SMS থেকে নেওয়া, এখনো সরাসরি আসা কোনো SMS-এ মেলেনি
+  'ALTER TABLE sms_accounts ADD COLUMN IF NOT EXISTS baseline_auto BOOLEAN NOT NULL DEFAULT false',
   // এই লেনদেনের ঠিক আগের ব্যালেন্স; শিকলে জোড়া লাগলে বসে
   'ALTER TABLE sms_records ADD COLUMN IF NOT EXISTS prev_balance NUMERIC(14,2)',
   // payload: Telegram-এ এখনো না যাওয়া লেখা; গেলে NULL (alerts.js)

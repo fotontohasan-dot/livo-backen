@@ -23,7 +23,7 @@ const REASON_TEXT = {
   incoming: 'টাকা আসার SMS নয়', unused: 'SMS আগেই ব্যবহার হয়েছে, মেয়াদ শেষ বা দ্বন্দ্বে আছে', live: 'SMS পরে তোলা (সরাসরি আসেনি)',
   fresh: 'SMS ৬০ মিনিটের বেশি পুরনো', clock: 'SMS-এ লেখা সময় ফোনে আসার সময়ের পরের',
   submitted: 'জমা দেওয়ার পরে লেনদেন হয়েছে', returned: 'ইউজারের আগের একটা ডিপোজিটের টাকা ফেরত যাওয়ার SMS এসেছে',
-  balance: 'ব্যালেন্সের শিকল মেলেনি', first: 'ব্যালেন্স বসানোর পরের প্রথম SMS',
+  balance: 'ব্যালেন্সের শিকল মেলেনি',
   format: 'SMS-এর ফরম্যাট এখনো নিশ্চিত করা হয়নি', hold: 'নাম্বারটা hold-এ', device: 'ফোন, SIM বা নাম্বার চেনা নয় বা বন্ধ',
   user: 'ইউজার ব্যান বা মুছে ফেলা', gateway: 'গেটওয়ের ডিপোজিট', rejected: 'এই TrxID আগে রিজেক্ট করা হয়েছে', reuse: 'এই নাম্বার আগে অন্য ইউজারের ডিপোজিটে আছে',
   limit_deposit: 'এক ডিপোজিটের সীমার বেশি', limit_user: 'ইউজারের দৈনিক অটো-সীমা শেষ', limit_day: 'সব মিলিয়ে দৈনিক অটো-সীমা শেষ'
@@ -102,7 +102,6 @@ function evaluate(request, facts, now = Date.now()) {
     // TrxID লেনদেনের পরেই জানা যায়, তাই জমা দেওয়ার পরের লেনদেন মেলে না
     check('submitted', !!r.sms_time && times[1] <= facts.submitted.get(request.id) + FUTURE_MS);
     check('balance', r.balance_ok === true && r.chain_state === 'linked');
-    check('first', r.chain_first === false);
     check('format', facts.formats.has(r.format_key));
     // হিসাব না মিললে (gap) শুধু না-মেলা SMS আটকায় ('balance'); পুরো নাম্বার থামে না
     check('hold', r.account_id !== null && (r.hold === false || r.hold_reason === 'gap'));

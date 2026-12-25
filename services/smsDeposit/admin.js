@@ -5,7 +5,7 @@ const secretBox = require('../../utils/secretBox');
 const { PublicError } = require('../../utils/safeError');
 const { PROVIDERS, BY_KEY } = require('./parser');
 const config = require('./config');
-const { gapOf } = require('./ledger');
+const { gapOf, importHistory } = require('./ledger');
 
 const num = (v) => { const n = Number(v); if (!Number.isSafeInteger(n) || n <= 0) throw new PublicError('পাওয়া যায়নি।'); return n; };
 const withRaw = (r) => ({ ...r, raw: r.raw_text ? secretBox.decrypt(r.raw_text) : null, raw_text: undefined });
@@ -53,9 +53,10 @@ async function saveAccount(body, adminId) {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
        ON CONFLICT (payment_method_id) WHERE removed_at IS NULL DO UPDATE SET device_id = EXCLUDED.device_id, sim_id = EXCLUDED.sim_id, sim_slot = EXCLUDED.sim_slot,
          provider = EXCLUDED.provider, account_number = EXCLUDED.account_number, account_type = EXCLUDED.account_type, mode = 'off', balance = NULL,
-         baseline_at = NULL, links = 0, last_linked_at = NULL, hold = false, hold_reason = NULL, hold_at = NULL, sim_ok = true, updated_at = NOW()
+         baseline_at = NULL, links = 0, last_linked_at = NULL, baseline_auto = false, hold = false, hold_reason = NULL, hold_at = NULL, sim_ok = true, updated_at = NOW()
        RETURNING *`, args);
-    return { account: r.rows[0], device: dev.name };
+    const { balance, linked } = await importHistory(r.rows[0].id);
+    return { account: { ...r.rows[0], balance }, device: dev.name, linked };
   } catch (e) {
     if (e.code === '23505') throw new PublicError('এই SIM-এ এই কোম্পানির আরেকটা নাম্বার জোড়া আছে। আগে সেটা সরান।');
     throw e;

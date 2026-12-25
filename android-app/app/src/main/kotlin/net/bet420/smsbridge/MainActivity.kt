@@ -37,7 +37,13 @@ class MainActivity : Activity() {
         bridge.background { if (bridge.heartbeat() && bridge.accounts != shown) runOnUiThread { draw() } }
     }
 
-    override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) = draw()
+    override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) {
+        draw()
+        readInbox()
+    }
+
+    /** অনুমতি পেলে বা জোড়া লাগলেই আগের SMS পাঠানো শুরু */
+    private fun readInbox() = bridge.background { CatchUp.run(this); if (bridge.flush() == net.bet420.smsbridge.core.Outcome.RETRY) SendWorker.now(this) }
 
     private fun draw() {
         page.removeAllViews()
@@ -137,7 +143,7 @@ class MainActivity : Activity() {
             val code = input.text.toString()
             run {
                 val result = bridge.pair(code)
-                if (result == 200) bridge.heartbeat()
+                if (result == 200) { bridge.heartbeat(); readInbox() }
                 getString(when (result) { 200 -> R.string.pair_ok; 0, in 500..599 -> R.string.no_net; 429 -> R.string.pair_wait; else -> R.string.pair_bad })
             }
         }

@@ -236,9 +236,9 @@ describe('দোকানদারের বিল', () => {
       await h.call(f, 'event', h.event(f, text)); expect(await h.status(d.id)).toBe(result);
     }
   });
-  test('ব্যালেন্স বসানোর পরে প্রথমে বিল এলেও প্রথম ডিপোজিট হাতে', async () => {
+  test('ব্যালেন্স বসানোর পরে প্রথমে বিল এলেও প্রথম ডিপোজিট থেকেই অটো', async () => {
     const f = await h.newPhone({ primed: false }); await pay(f, 100); f.balance = 900;
-    const d = await h.newDeposit(); await h.sms(f, { amount: 500, trx: d.trx, from: d.from }); await stays(d, 'first');
+    const d = await h.newDeposit(); await h.sms(f, { amount: 500, trx: d.trx, from: d.from }); expect(await money(d)).toEqual([500, 'approved']);
   });
 });
 
@@ -251,4 +251,63 @@ test('ব্যালেন্স না মিললে সাথে সাথ�
   const [trx, from] = [h.rnd(), uniquePhone()]; await h.sms(f, { amount: 500, trx, from, balance: 1300 });
   const b = await h.newDeposit({ trx, from });
   expect((await job(() => match.onDepositCreated(b.id, 'bkash'))).note).toContain('থাকার কথা 1501.00, SMS-এ 1300.00');
+});
+
+describe('আগের SMS থেকে নিজে হিসাব শুরু', () => {
+  const admin = require('../../services/smsDeposit/admin');
+  const MIN = 60 * 1000;
+  /** জোড়া লাগানো ফোন, এখনো কোনো নাম্বার জোড়া নয় */
+  async function bare() {
+    const f = await h.newPhone({ primed: false });
+    await pool.query('DELETE FROM sms_accounts WHERE id = $1', [f.accountId]);
+    await h.call(f, 'heartbeat', { sims: [{ id: '1', slot: 0 }] });
+    return f;
+  }
+  const text = (kind, amount, balance, { trx = h.rnd(), from = '01700000001', at = Date.now() } = {}) => (kind === 'in'
+    ? `You have received Tk ${amount}.00 from ${from}. Fee Tk 0.00. Balance Tk ${balance}. TrxID ${trx} at ${h.dhaka(at)}`
+    : `Send Money Tk ${amount}.00 to 01700000009 successful. Fee Tk 0.00. Balance Tk ${balance}. TrxID ${trx} at ${h.dhaka(at)}`);
+  const old = (f, body, ago) => h.call(f, 'event', h.event(f, body, { source: 'catchup', received_at: Date.now() - ago }));
+  const link = async (f) => { f.accountId = (await job(() => admin.saveAccount({ sim: `${f.deviceId}|1`, payment_method_id: f.methodId }, null))).account.id; await pool.query("UPDATE sms_accounts SET mode = 'on' WHERE id = $1", [f.accountId]); return h.account(f); };
+
+  test('মালিকের উদাহরণ: শেষ SMS-এ ৫৩০.৪২, তারপর ১০০ এলে ৬৩০.৪২: প্রথম ডিপোজিটই অটো, হাতে কিছু বসাতে হয় না', async () => {
+    const f = await bare();
+    await old(f, text('in', 700, '700.42'), 3 * 24 * 60 * MIN); await old(f, text('out', 170, '530.42'), 60 * MIN);
+    expect(await link(f)).toMatchObject({ balance: '530.42', hold: false });
+    const [trx, from] = [h.rnd(), uniquePhone()];
+    await h.call(f, 'event', h.event(f, text('in', 100, '630.42', { trx, from })));
+    const d = await h.newDeposit({ amount: 100, trx, from }); expect((await job(() => match.onDepositCreated(d.id, 'bkash'))).approved).toBe(true);
+    expect(await money(d)).toEqual([100, 'approved']);
+    // আগের SMS-ও জমা আছে, আগের ও পরের ব্যালেন্সসহ
+    expect((await pool.query('SELECT prev_balance, balance FROM sms_records WHERE account_id = $1 ORDER BY phone_time', [f.accountId])).rows).toEqual([
+      { prev_balance: null, balance: '700.42' }, { prev_balance: '700.42', balance: '530.42' }, { prev_balance: '530.42', balance: '630.42' }]);
+  });
+  test('মাঝের SMS মুছে গেছে, শেষে বিল: শেষ ব্যালেন্স থেকে শুরু; গরমিল হলে থেমে মালিকের জন্য', async () => {
+    const f = await bare();
+    await old(f, text('in', 100, '9000.00'), 90 * MIN); await old(f, text('in', 50, '1200.00'), 60 * MIN);
+    await old(f, `Bill successfully paid.\nBiller: TEST\nMMYYYY/Contact: 102026\nA/C: 90000000\nAmount: Tk 200.00\nFee: Tk 0.00\nTrxID: ${h.rnd()} at ${h.dhaka(Date.now())}`, 30 * MIN);
+    expect((await link(f)).balance).toBe('1200.00');
+    const d = await h.newDeposit(); await h.call(f, 'event', h.event(f, text('in', 500, '1500.00', d))); expect(await money(d)).toEqual([500, 'approved']);
+    const bad = await h.newDeposit(); await h.call(f, 'event', h.event(f, text('in', 500, '7000.00', bad))); await stays(bad, 'balance');
+    expect((await h.account(f)).balance).toBe('1500.00');
+  });
+  test('নাম্বার আগে জোড়া, আগের SMS পরে আসছে, মাঝখানে সরাসরি একটা: শেষে সব মিলে যায়', async () => {
+    const f = await bare(); expect((await link(f)).balance).toBeNull();
+    await old(f, text('in', 100, '4000.00'), 90 * MIN); expect((await h.account(f)).balance).toBe('4000.00');
+    const d = await h.newDeposit(); await h.call(f, 'event', h.event(f, text('in', 500, '1500.00', d))); expect(await h.status(d.id)).toBe('pending');
+    await old(f, text('out', 100, '1000.00'), 60 * MIN);
+    expect(await money(d)).toEqual([500, 'approved']); expect(await h.account(f)).toMatchObject({ balance: '1500.00', baseline_auto: false });
+    // একবার সরাসরি মেলার পরে পরে-তোলা গরমিল SMS দিয়ে হিসাব আর বদলায় না
+    await old(f, text('in', 10, '8000.00'), -1000); expect((await h.account(f)).balance).toBe('1500.00');
+  });
+  test('পুরনো SMS দিয়ে নতুন ডিপোজিট হয় না', async () => {
+    const f = await bare(); const [trx, from] = [h.rnd(), uniquePhone()];
+    await old(f, text('in', 500, '500.00', { trx, from }), 5 * 60 * MIN); await link(f);
+    const d = await h.newDeposit({ trx, from }); await stays(d, 'live');
+  });
+  test('নাম্বার সরিয়ে আবার জুড়লে ও ফোন সব আবার পাঠালে: দ্বন্দ্ব নয়, ব্যালেন্স নিজে ফেরে', async () => {
+    const f = await bare(); const body = text('in', 500, '500.00'); await old(f, body, 60 * MIN); await link(f);
+    await job(() => admin.removeAccount(f.accountId)); expect((await link(f)).balance).toBe('500.00');
+    expect((await old(f, body, 60 * MIN)).body.outcome).toBe('duplicate');
+    expect((await h.account(f)).hold).toBe(false);
+  });
 });

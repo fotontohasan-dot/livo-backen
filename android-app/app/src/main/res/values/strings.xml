@@ -40,7 +40,7 @@
     <string name="balances_none">এই ফোনে এখনো কোনো নাম্বার জোড়া নেই</string>
     <string name="balance_ok">✅ %1$s: ৳ %2$s</string>
     <string name="balance_bad">❌ %1$s: ৳ %2$s (মিলছে না)</string>
-    <string name="balance_unset">❌ %1$s: ব্যালেন্স বসানো হয়নি</string>
+    <string name="balance_unset">⏳ %1$s: SMS এলে ব্যালেন্স নিজে বসবে</string>
     <string name="balance_hint">যেমন 1234.50</string>
     <string name="balance_btn">ব্যালেন্স বসান</string>
     <string name="balance_saved">✅ ব্যালেন্স বসেছে। এখন থেকে এটা ধরেই হিসাব হবে।</string>

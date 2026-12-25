@@ -146,7 +146,7 @@ describe('একটা শর্তও না মিললে pending', () => {
   });
   test('ব্যালেন্স বসানোর পরের প্রথম SMS, আর ব্যালেন্স না বসালে', async () => {
     const f = await h.newPhone({ primed: false });
-    const a = await h.newDeposit(); await h.sms(f, { amount: 500, trx: a.trx, from: a.from }); await stays(a, 'first');
+    const a = await h.newDeposit(); await h.sms(f, { amount: 500, trx: a.trx, from: a.from }); expect(await money(a)).toEqual([500, 'approved']);
     await h.cleanupSms();
     const g = await h.newPhone({ balance: null, primed: false }); g.balance = 1000;
     const b = await h.newDeposit(); await h.sms(g, { amount: 500, trx: b.trx, from: b.from }); await stays(b, 'balance');

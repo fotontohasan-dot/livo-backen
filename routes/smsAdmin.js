@@ -67,7 +67,8 @@ router.post('/admin/sms-deposit/devices/:id/revoke', isAdminForbidden, rbac.requ
 }));
 
 router.post('/admin/sms-deposit/accounts', isAdminForbidden, rbac.requirePermission('sms_deposit_manage'), ...fa('SMS_ACCOUNT_SAVE'), act('SMS_ACCOUNT_SAVED', 'SMS ডিপোজিট: SIM-এর সাথে নাম্বার জোড়া', async (req, by) => {
-  const { account, device } = await admin.saveAccount(req.body, by);
+  const { account, device, linked } = await admin.saveAccount(req.body, by);
+  await require('../services/smsDeposit/match').afterSms(linked, null); // জোড়ার আগেই আসা SMS-এর ডিপোজিট
   return { account: ledger.label(account), device };
 }));
 

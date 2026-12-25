@@ -50,7 +50,6 @@ test.each([
   ['returned', 'আগের ডিপোজিটের টাকা ফেরত গেছে', (x) => { x.returned = [7]; }],
   ['balance', 'balance_ok নয়', (x) => { x.record.balance_ok = false; }],
   ['balance', 'শিকলের বাইরে', (x) => { x.record.chain_state = 'orphan'; }],
-  ['first', 'প্রথম SMS', (x) => { x.record.chain_first = true; }],
   ['format', 'অনিশ্চিত ফরম্যাট', (x) => { x.formats = []; }],
   ['hold', 'hold', (x) => { x.record.hold = true; }],
   ['device', 'সরানো নাম্বার', (x) => { x.record.removed_at = at(-1); }],
