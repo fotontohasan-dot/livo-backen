@@ -52,7 +52,7 @@ describe('গঠন পুরোটা মিলতে হয়', () => {
 });
 
 test.each(require('../fixtures/smsRealShapes.json').map((r) => [r.key, r]))('আসল SMS-এর গঠন (নাম্বার ও TrxID বানানো): %s', (key, r) => {
-  expect(p.parseSms(r.provider, 'personal', r.text)).toMatchObject({ ok: true, formatKey: key, kind: r.kind, delta: r.delta, balance: r.balance, customerNumber: r.number });
+  expect(p.parseSms(r.provider, r.accountType || 'personal', r.text)).toMatchObject({ ok: true, formatKey: key, kind: r.kind, delta: r.delta, balance: r.balance, customerNumber: r.number });
   expect(p.looksSecret(r.text)).toBe(false);
 });
 test('ব্যালেন্স ছাড়া বিলের SMS পড়া হয় না, আলাদা করে চেনা যায়', () => {

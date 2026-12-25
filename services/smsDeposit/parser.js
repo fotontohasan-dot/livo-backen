@@ -5,8 +5,9 @@
 // নির্দিষ্ট ঘরের মাঝে থাকতে পারে; তার আগের ও পরের ঘরগুলো শুরু ও শেষ থেকে বাঁধা, তাই ref-এ "Balance Tk …" লিখলেও
 // আসল ঘরের জায়গা নেয় না। দুটো ফরম্যাট একসাথে মিললে কোনোটাই ধরা হয় না।
 //
-// bKash ও Nagad personal-এর কয়েকটা আসল SMS-এর সাথে মেলানো (tests/fixtures/smsRealShapes.json); agent, merchant, Rocket ও
-// Upay-এর আসল নমুনা এখনো নেই। তবু সব ফরম্যাট শুরুতে "অনিশ্চিত"। মালিক আসল SMS দেখে 2FA দিয়ে নিশ্চিত করলে তবেই অটোতে লাগে
+// bKash ও Nagad personal, bKash agent (Cash Out, Cash In) ও Nagad agent (Cash Out)-এর আসল SMS-এর সাথে মেলানো
+// (tests/fixtures/smsRealShapes.json); Nagad agent Cash In, merchant, Rocket ও Upay-এর আসল নমুনা এখনো নেই।
+// তবু সব ফরম্যাট শুরুতে "অনিশ্চিত"। মালিক আসল SMS দেখে 2FA দিয়ে নিশ্চিত করলে তবেই অটোতে লাগে
 // (sms_formats)। কোনো ফরম্যাটের লেখা বা সূত্র বদলালে templateHash বদলায়, আর আগের নিশ্চিতকরণ নিজে বাতিল হয়।
 const crypto = require('crypto');
 

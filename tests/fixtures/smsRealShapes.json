@@ -88,5 +88,44 @@
   "delta": -1900,
   "balance": 7836,
   "number": "01700000019"
+ },
+ {
+  "provider": "bkash",
+  "key": "bkash.receive",
+  "kind": "in",
+  "text": "You have received Tk 7,300.00 from 01700000051. Ref 1. Fee Tk 0.00. Balance Tk 8,415.27. TrxID TST5K8NDQA at 20/12/2026 17:16",
+  "delta": 730000,
+  "balance": 841527,
+  "number": "01700000051"
+ },
+ {
+  "provider": "bkash",
+  "accountType": "agent",
+  "key": "bkash.agent_cash_out",
+  "kind": "in",
+  "text": "Cash Out Tk 1,250.00 from 0170XXXX052 successful. Fee Tk 0.00. Balance Tk 21,604.35. TrxID TST3BF7AGQ at 24/12/2026 20:30",
+  "delta": 125000,
+  "balance": 2160435,
+  "number": null
+ },
+ {
+  "provider": "bkash",
+  "accountType": "agent",
+  "key": "bkash.agent_cash_in",
+  "kind": "out",
+  "text": "Cash In Tk 420.00 to 0170XXXX053 successful. Fee Tk 0.00. Balance Tk 21,185.92. TrxID TST1BE69DW at 24/12/2026 21:08",
+  "delta": -42000,
+  "balance": 2118592,
+  "number": null
+ },
+ {
+  "provider": "nagad",
+  "accountType": "agent",
+  "key": "nagad.agent_cash_out",
+  "kind": "in",
+  "text": "Cash Out Received.\nAmount: Tk 1500.00\nCustomer: 017****0054\nTxnID: TST0MM97\nComm: Tk 6.15\nBalance: Tk 4210.08\n01/11/2026 11:08",
+  "delta": 150615,
+  "balance": 421008,
+  "number": null
  }
 ]
