@@ -43,6 +43,9 @@ jobs:
           name: screens
           path: android-app/app/build/screens/*.png
           retention-days: 14
+      - name: পাতার ছবি লগে (artifact নামানো না গেলে; base64)
+        if: github.event_name == 'pull_request'
+        run: for f in app/build/screens/*.png; do echo "SCREEN $(basename "$f")"; base64 -w 3000 "$f"; echo SCREEN-END; done
       # key ফাইল কোথাও জমা থাকে না: একটাই secret থেকে প্রতিবার হুবহু একই key তৈরি হয় (tools/signing_key.py)
       - name: signing key-র টুল
         run: |
