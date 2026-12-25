@@ -23,3 +23,6 @@ stop	Tk 500.00 payment Ref your OTP is 123456. TrxID TST1234567
 stop	আপনার ওটিপি ১২৩৪৫৬। Tk 500 TrxID TST1234567
 send	Mobile Recharge Request Received. Amount: Tk 19.00 Mobile:01700000019 TxnID: TSTYJNZR Balance: Tk 78.36 27/11/2026 14:10
 stop	Never Share Any Code. Device registration request. Username:01700000019 OTP/Code: 123456 Expiry time:14:06:29 UID: a83d58bf464f496daf3f3a24f9a60000
+send	Agent commission Tk 30.00 credited. Balance Tk 130.00 at 24/12/2026 10:00
+send	Refund received Tk 50.00. Balance: Tk 180.00. TrxID TST1234567 at 24/12/2026 10:00
+stop	Your OTP is 123456. Pay Tk 30.00. Balance Tk 130.00

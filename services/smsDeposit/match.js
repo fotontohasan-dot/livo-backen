@@ -253,7 +253,7 @@ async function auditCheck(requestId, out) {
 async function notifyPending(requestId, out, recordId) {
   if (out.outcome !== 'pending' && out.outcome !== 'would') return;
   if (out.mode !== 'on' && out.mode !== 'watch') return;
-  const note = out.outcome === 'would' ? 'সব মিলেছে: "চালু" থাকলে অ্যাপ্রুভ হতো' : `অটো হয়নি: ${reasonText(out.failed)}`;
+  const note = out.outcome === 'would' ? 'সব মিলেছে: "চালু" থাকলে অ্যাপ্রুভ হতো' : `অটো হয়নি: ${reasonText(out.failed)}${await receivedOn(recordId)}`;
   await alerts.post(`pending:${requestId}:${recordId}`, { requestId, note });
 }
 
@@ -302,6 +302,12 @@ async function retryMissed() {
   return rows.length;
 }
 
+/** Telegram-এর জন্য: SMS কোন নাম্বারে এসেছে */
+async function receivedOn(recordId) {
+  const a = recordId && (await pool.query('SELECT a.provider, a.account_number, a.account_type FROM sms_records r JOIN sms_accounts a ON a.id = r.account_id WHERE r.id = $1', [recordId])).rows[0];
+  return a ? `; যে নাম্বারে এসেছে: ${a.account_number} (${a.provider} ${{ agent: 'এজেন্ট', personal: 'পার্সোনাল', merchant: 'মার্চেন্ট' }[a.account_type]})` : '';
+}
+
 /**
  * প্রতি মিনিটে: সম্ভবত ফেক ডিপোজিট মালিককে একবার জানানো (Approve/Reject বোতামসহ)। ডিপোজিট pending-ই থাকে।
  *   ১) SMS এসেছে, কিন্তু টাকাটা ব্যালেন্সে যোগ হয়নি   ২) ১০ মিনিটেও TrxID-র কোনো SMS আসেনি, অথচ ওই কোম্পানির সব ফোন চালু
@@ -322,9 +328,9 @@ async function reportFakes() {
                   AND (d.status <> 'active' OR d.last_seen_at IS NULL OR d.last_seen_at < NOW() - INTERVAL '10 minutes' OR d.permissions_ok IS FALSE OR NOT w.sim_ok))))
       ORDER BY p.id LIMIT 20`)).rows;
   for (const x of rows) {
-    await alerts.post(`fake:${x.id}`, { requestId: x.id, note: x.sms
+    await alerts.post(`fake:${x.id}`, { requestId: x.id, note: (x.sms
       ? '🚨 ফেক হতে পারে: SMS এসেছে, কিন্তু টাকাটা ব্যালেন্সে যোগ হয়নি (বা মাঝের কোনো SMS আসেনি)। অ্যাপে মিলিয়ে দেখুন।'
-      : '🚨 ফেক হতে পারে: ১০ মিনিটেও এই TrxID-র কোনো SMS আসেনি। অ্যাপে মিলিয়ে দেখুন।' });
+      : '🚨 ফেক হতে পারে: ১০ মিনিটেও এই TrxID-র কোনো SMS আপনার কোনো জোড়া নাম্বারে আসেনি। অ্যাপে মিলিয়ে দেখুন।') + await receivedOn(x.sms) });
   }
   return rows.length;
 }

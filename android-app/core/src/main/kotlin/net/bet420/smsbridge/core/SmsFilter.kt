@@ -2,7 +2,7 @@ package net.bet420.smsbridge.core
 
 /**
  * কোন SMS ফোন থেকে বেরোতে পারবে। তিনটাই সত্য হতে হবে: sender অফিসিয়াল তালিকায় হুবহু, লেখাটা লেনদেনের
- * (TrxID ও টাকার পরিমাণ আছে), আর OTP/PIN নয়। সার্ভারের services/smsDeposit/parser.js-এর looksSecret-এর একই নিয়ম।
+ * (টাকার পরিমাণ, আর TrxID বা ব্যালেন্স আছে), আর OTP/PIN নয়। সার্ভারের services/smsDeposit/parser.js-এর looksSecret-এর একই নিয়ম।
  */
 object SmsFilter {
     private val SECRET_VALUE = Regex(
@@ -14,6 +14,7 @@ object SmsFilter {
     private val REF_START = Regex("""\bTk\.? ?\d[^\n]*?[ .]Ref(?: |: ?|-)""")
     private val REF_TAIL = Regex("""^.{1,120}(?=(?:[.,]? (?:Fee:? ?Tk\.? ?[\d,.]+|(?:Your A/C )?Balance:? ?(?:Tk\.? ?)?[\d,.]+|T(?:rx|xn)I[Dd]:? ?[A-Z0-9]{8,14})){2,4}(?: at| Date:)? ?\d{1,2}[/-])""")
     private val TRX = Regex("""\b(TrxID|TxnID|Transaction ID)\b:?\s*[A-Z0-9]{8,14}\b""", RegexOption.IGNORE_CASE)
+    private val BALANCE = Regex("""\bBalance:?\s*(?:Tk\.?\s?)?\d""", RegexOption.IGNORE_CASE) // কমিশনের মতো SMS-এ TrxID না-ও থাকতে পারে
     private val MONEY = Regex("""\bTk\.?\s?\d""", RegexOption.IGNORE_CASE)
     private val PHONE_LIKE = Regex("""^\+?\d{9,}$""")
 
@@ -28,7 +29,7 @@ object SmsFilter {
     fun mayLeavePhone(sender: String?, body: String?, senders: Set<String>): Boolean {
         if (body == null || body.length > 2000 || !isOfficial(sender, senders)) return false
         val text = normalize(body)
-        return TRX.containsMatchIn(text) && MONEY.containsMatchIn(text) && !looksSecret(text)
+        return (TRX.containsMatchIn(text) || BALANCE.containsMatchIn(text)) && MONEY.containsMatchIn(text) && !looksSecret(text)
     }
 
     private fun dropRef(s: String): String {

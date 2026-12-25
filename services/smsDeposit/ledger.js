@@ -76,9 +76,11 @@ async function advance(client, account, freshId) {
   const path = longestPath(toPaisa(account.balance), waiting, { lastAt: account.last_linked_at, held: account.hold, freshId });
   if (!path.length) return [];
   const ids = path.map((x) => x.id);
+  const before = path.map((_, i) => (i ? fromPaisa(path[i - 1].to) : account.balance));
   await client.query(
-    "UPDATE sms_records SET chain_state = 'linked', balance_ok = true, chain_first = (id IS NOT DISTINCT FROM $2::int) WHERE id = ANY($1::int[])",
-    [ids, account.links === 0 ? ids[0] : null]);
+    `UPDATE sms_records r SET chain_state = 'linked', balance_ok = true, chain_first = (r.id IS NOT DISTINCT FROM $2::int), prev_balance = b.prev
+       FROM unnest($1::int[], $3::numeric[]) AS b(id, prev) WHERE r.id = b.id`,
+    [ids, account.links === 0 ? ids[0] : null, before]);
   account.balance = fromPaisa(path[path.length - 1].to);
   account.links += ids.length;
   account.last_linked_at = new Date(Math.max(ms(account.last_linked_at) || 0, ...path.map((x) => x.at)));

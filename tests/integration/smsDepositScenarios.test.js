@@ -167,6 +167,8 @@ test('মালিকের উদাহরণ: ৫০০ → ৩০০ → ২�
   f.balance = 30; const bonus = h.event(f, `Agent commission Tk 30.00 credited. Balance Tk 30.00. TrxID ${h.rnd()} at ${at()}`);
   await h.call(f, 'event', bonus); await h.call(f, 'event', { ...bonus, event_id: h.rnd(20) });
   expect((await h.account(f)).balance).toBe('30.00');
+  // আগের ও পরের ব্যালেন্স প্রতিটা লেনদেনে
+  expect((await pool.query('SELECT prev_balance, balance FROM sms_records WHERE balance_ok ORDER BY id')).rows.map((x) => [+x.prev_balance, +x.balance])).toEqual([[499, 500], [500, 300], [300, 200], [200, 700], [700, 0], [0, 30]]);
   const b = await h.newDeposit({ amount: 100 }); await h.sms(f, { amount: 100, trx: b.trx, from: b.from });
   expect(await money(b)).toEqual([100, 'approved']); expect((await h.account(f)).balance).toBe('130.00');
 
@@ -179,7 +181,8 @@ test('মালিকের উদাহরণ: ৫০০ → ৩০০ → ২�
   const posts = jest.spyOn(alerts, 'post');
   await job(() => jobs.tick()); await job(() => jobs.tick());
   const about = (d) => posts.mock.calls.filter(([k]) => k === `fake:${d.id}`).map(([, x]) => x.note);
-  expect(about(fake)).toEqual([expect.stringContaining('ব্যালেন্সে যোগ হয়নি')]); expect(about(none)).toEqual([expect.stringContaining('কোনো SMS আসেনি')]);
+  expect(about(fake)).toEqual([expect.stringContaining('ব্যালেন্সে যোগ হয়নি')]); expect(about(none)).toEqual([expect.stringContaining('কোনো জোড়া নাম্বারে আসেনি')]);
+  expect(about(fake)[0]).toContain(`${f.number} (bkash পার্সোনাল)`);
   posts.mockRestore();
   for (const d of [fake, none]) expect(await money(d)).toEqual([0, 'pending']);
   // এর পরেও আসল ডিপোজিট চলে
@@ -199,4 +202,11 @@ test('ইউজার ভুল নাম্বার দিয়ে পরে 
   const right = await h.newDeposit({ userId: wrong.userId, trx: wrong.trx, from });
   expect((await job(() => match.onDepositCreated(right.id, 'bkash'))).approved).toBe(true);
   expect(await money(right)).toEqual([500, 'approved']);
+});
+
+test('রিফান্ডের SMS ব্যালেন্সে মিললে হিসাবে ধরা হয়, পরের ডিপোজিট চলে', async () => {
+  const f = await h.newPhone(); // 1001
+  f.balance = 1051; await h.call(f, 'event', h.event(f, `Transaction refunded Tk 50.00. Balance Tk 1051.00. TrxID ${h.rnd()} at ${h.dhaka(Date.now())}`));
+  expect((await h.account(f)).balance).toBe('1051.00');
+  const d = await h.newDeposit(); await h.sms(f, { amount: 500, trx: d.trx, from: d.from }); expect(await money(d)).toEqual([500, 'approved']);
 });

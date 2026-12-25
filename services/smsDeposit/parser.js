@@ -222,7 +222,8 @@ const LOOSE_IN = /\b(?:received|commission|cash ?back|bonus|reward|credited|adde
 const LOOSE_OUT = /\b(?:sent|send money|paid|payment|cash ?out|transferred|debited|purchased?|recharge|withdrawn?)\b/i;
 function looseMove(body, current) {
   const s = normalizeText(body);
-  if (s.length > 700 || outcomeWord(s) || trxIdsIn(s).length !== 1) return null;
+  const outcome = outcomeWord(s);
+  if (s.length > 700 || outcome === 'pending' || trxIdsIn(s).length > 1) return null;
   const balances = [...s.matchAll(new RegExp(`\\bBalance:? ?(?:Tk\\.? ?)?${AMOUNT}(?![\\d,])`, 'gi'))];
   if (balances.length !== 1) return null;
   const rest = s.replace(balances[0][0], ' ');
@@ -234,6 +235,7 @@ function looseMove(body, current) {
   const [plus, minus] = [amount - cost, -amount - cost];
   if (current !== null && current + plus === balance) return { amount, balance, delta: plus };
   if (current !== null && current + minus === balance) return { amount, balance, delta: minus };
+  if (outcome) return null; // ফেরত বা বাতিল লেখা থাকলে শব্দ দেখে আন্দাজ নয়, শুধু হুবহু মিললে
   const [isIn, isOut] = [LOOSE_IN.test(s), LOOSE_OUT.test(s)];
   return isIn === isOut ? null : { amount, balance, delta: isIn ? plus : minus };
 }

@@ -107,7 +107,11 @@ test('অচেনা SMS থেকে শুধু ব্যালেন্স�
   expect(p.looseMove(s, null)).toMatchObject({ delta: 3000 });
   expect(p.looseMove('Service Tk 30.00. Fee Tk 1.00. Balance Tk 69.00. TrxID TST1234567', 10000)).toMatchObject({ delta: -3100 });
   expect(p.looseMove('Service Tk 30.00. Balance Tk 69.00. TrxID TST1234567', 5000)).toBe(null);
-  for (const bad of [s.replace('credited', 'reversed'), `${s} Balance Tk 5.00`, s.replace('credited', 'credited Tk 5.00'), s.replace(/TrxID \w+/, '')]) expect(p.looseMove(bad, 10000)).toBe(null);
+  expect(p.looseMove(s.replace(/TrxID \w+/, ''), 10000)).toMatchObject({ delta: 3000 });
+  // ফেরত: হুবহু মিললে তবেই, শব্দ দেখে নয়
+  expect(p.looseMove(s.replace('credited', 'reversed'), 10000)).toMatchObject({ delta: 3000 });
+  expect(p.looseMove(s.replace('credited', 'reversed'), 5000)).toBe(null);
+  for (const bad of [s.replace('credited', 'pending'), `${s} Balance Tk 5.00`, s.replace('credited', 'credited Tk 5.00'), `${s} TrxID TST7654321`]) expect(p.looseMove(bad, 10000)).toBe(null);
 });
 test('না-লেখা কমিশনের ছাড় শুধু bKash এজেন্টে, আর লেখা থাকলে নয়', () => {
   expect(p.hiddenCommission('bkash.agent_cash_out', 100000, null)).toBe(500);
