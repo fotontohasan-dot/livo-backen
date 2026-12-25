@@ -45,6 +45,20 @@ test('একই ফোনে অন্য অ্যাকাউন্ট বো�
   expect((await guest.agent.post('/app/installed').set('User-Agent', APP_UA).set('X-CSRF-Token', guest.token).send({})).body.bonus).toBeUndefined();
 });
 
+test('একই Android ডিভাইসে (কুকি মুছলেও, নতুন অ্যাকাউন্টেও) আর বোনাস নয়; অন্য ডিভাইসে পায়', async () => {
+  const rnd = () => require('crypto').randomBytes(16).toString('hex'); // প্রতি রানে আলাদা ডিভাইস, শেয়ার করা টেস্ট DB-তে দূষণ এড়াতে
+  const ua = `${APP_UA} Dev/${rnd()}`;
+  const first = await makeUser();
+  expect((await installed(first, ua)).body.bonus).toBe(30); // এই ফোনে প্রথমবার
+  const second = await makeUser(); // ডিলিট-ইনস্টল: কুকি নেই, কিন্তু ডিভাইস-আইডি এক
+  expect((await installed(second, ua)).body).toMatchObject({ success: true, bonus: 0 });
+  expect(await coins(second.id)).toBe(0);
+  const other = await makeUser(); // অন্য ফোন → আবার পায়
+  expect((await installed(other, `${APP_UA} Dev/${rnd()}`)).body.bonus).toBe(30);
+  // একই ফোনে প্রথম অ্যাকাউন্ট আবার নামালেও (অ্যাকাউন্ট-স্তরে আগেই আছে) কিছু হয় না
+  expect((await installed(first, ua)).body.bonus).toBe(0);
+});
+
 test('পপ-আপে লেখা অঙ্ক আর দেওয়া অঙ্ক এক; দুটো বোতাম আছে; অ্যাপ থাকলে আর দেখায় না', async () => {
   const home = async (agent, ua = REALISTIC_UA) => (await agent.get('/').set('User-Agent', ua)).text;
   const u = await makeUser();

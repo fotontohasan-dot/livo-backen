@@ -54,7 +54,9 @@ router.post('/installed', isAuth, installLimiter, async (req, res) => {
   if (!platform || res.locals.isAgentUser) return res.json({ success: false });
   try {
     const deviceUsed = new RegExp(`(^|;\\s*)${DEVICE_COOKIE}=1`).test(req.get('cookie') || '');
-    const r = await appInstall.record(req.session.user.id, { platform, deviceUsed });
+    // অ্যাপের UA-তে Dev/<hash> থাকে (site-app); একই ফোনে একবারই বোনাস
+    const devMatch = / Dev\/([0-9a-f]{16,64})\b/.exec(req.get('user-agent') || '');
+    const r = await appInstall.record(req.session.user.id, { platform, deviceUsed, deviceHash: devMatch ? devMatch[1] : null });
     if (r.bonus > 0) {
       req.session.user.coins = r.balance;
       res.cookie(DEVICE_COOKIE, '1', { maxAge: 5 * 365 * 24 * 3600 * 1000, httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' });
