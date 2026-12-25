@@ -428,6 +428,7 @@
   "POST /payment/admin/sms-deposit/limits": [],
   "POST /payment/admin/sms-deposit/pair-code": [],
   "POST /payment/admin/sms-deposit/senders": [],
+  "POST /payment/admin/sms-deposit/gate-pin": [],
   "POST /payment/admin/sms-deposit/stop-all": [],
   "POST /payment/admin/withdrawal-window": [],
   "POST /payment/deposit": [],
