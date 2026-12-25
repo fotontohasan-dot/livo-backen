@@ -73,6 +73,15 @@ function buildJobDefinitions() {
       handler: () => require('./smsDeposit/jobs').tick()
     },
 
+    pending_deposit_reminder: {
+      label: 'Pending Deposit Reminder',
+      description: '১০ মিনিটের বেশি আটকে থাকা pending ডিপোজিট থাকলে প্রতি ঘণ্টায় Telegram-এ তালিকা পাঠায় (services/pendingDepositReminder.js)। শুধু জানায়, কিছু বদলায় না',
+      defaultIntervalMs: 5 * MIN,
+      defaultEnabled: true,
+      maxRetries: 0,
+      handler: () => require('./pendingDepositReminder').remind()
+    },
+
     expired_token_cleanup: {
       label: 'Expired Token Cleanup',
       description: 'মেয়াদ শেষ হওয়া পাসওয়ার্ড-রিসেট ও ইমেইল-ভেরিফিকেশন টোকেন সাফ করে',
