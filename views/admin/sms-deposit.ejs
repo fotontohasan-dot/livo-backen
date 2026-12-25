@@ -20,7 +20,14 @@
   </form>
   <p class="u-small u-text-2"><%= t('smsd_2fa_note') %></p>
   <p class="pm-2fa-missing u-danger" id="pm-2fa-missing" role="alert" hidden><%= t('admin_2fa_stepup_required') %></p>
+  <nav class="smsd-tabs" role="tablist">
+    <button type="button" class="smsd-tab is-on" data-tab-btn="phones" role="tab" aria-selected="true"><%= t('smsd_tab_phones') %></button>
+    <button type="button" class="smsd-tab" data-tab-btn="numbers" role="tab" aria-selected="false"><%= t('smsd_tab_numbers') %></button>
+    <button type="button" class="smsd-tab" data-tab-btn="problems" role="tab" aria-selected="false"><%= t('smsd_tab_problems') %></button>
+    <button type="button" class="smsd-tab" data-tab-btn="settings" role="tab" aria-selected="false"><%= t('smsd_tab_settings') %></button>
+  </nav>
 
+  <div class="smsd-panel" data-tab-panel="phones">
   <% if (pairCode) { %>
   <section class="ui-card smsd-card smsd-code" role="status">
     <h2><%= t('smsd_code_title').replace('{name}', pairCode.name) %></h2>
@@ -29,6 +36,38 @@
   </section>
   <% } %>
 
+<section class="ui-card smsd-card">
+    <h2><%= t('smsd_phones') %></h2>
+    <% if (!d.devices.length) { %><p class="u-text-2"><%= t('smsd_phones_empty') %></p><% } %>
+    <div class="smsd-list">
+    <% d.devices.forEach(function (x) { %>
+      <article class="smsd-item">
+        <header class="u-row smsd-head"><strong><%= x.name %></strong>
+          <span class="ui-badge ui-badge--sm ui-badge--<%= x.status !== 'active' ? 'neutral' : (x.silent ? 'danger' : 'success') %>"><%= t(x.status !== 'active' ? 'smsd_revoked' : (x.silent ? 'smsd_silent' : 'smsd_connected')) %></span></header>
+        <% if (x.status === 'active') { %>
+        <dl class="apay-card__meta">
+          <div><dt><%= t('smsd_last_seen') %></dt><dd><%= when(x.last_seen_at) %></dd></div>
+          <div><dt><%= t('smsd_battery') %></dt><dd><%= x.battery === null ? '—' : x.battery + '%' %><%= x.charging ? ' ⚡' : '' %></dd></div>
+          <div><dt><%= t('smsd_sim') %></dt><dd><%= (x.sims || []).map((s) => (s.slot === null ? '?' : s.slot + 1) + (s.label ? ' · ' + s.label : '')).join(', ') || '—' %></dd></div>
+          <div><dt><%= t('smsd_queue') %></dt><dd><%= x.queue_count === null ? '—' : x.queue_count %></dd></div>
+          <div><dt><%= t('smsd_version') %></dt><dd><%= x.app_version || '—' %></dd></div>
+        </dl>
+        <% if (x.permissions_ok === false) { %><p class="u-danger"><%= t('smsd_perm_missing') %></p><% } %>
+        <form method="POST" action="<%= base %>/devices/<%= x.id %>/revoke" data-confirm="<%= t('smsd_revoke_confirm') %>"><input type="hidden" name="_csrf" value="<%= csrf %>">
+          <button type="submit" class="ui-btn ui-btn--soft-danger"><%= t('smsd_revoke') %></button></form>
+        <% } %>
+      </article>
+    <% }) %>
+    </div>
+    <form method="POST" action="<%= base %>/pair-code" class="smsd-form" data-pm-2fa-form>
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label class="ui-field"><span class="ui-label"><%= t('smsd_phone_name') %></span><input class="ui-input" type="text" name="device_name" maxlength="60" autocomplete="off" required></label>
+      <%- include('./partials/sms-2fa') %>
+      <button type="submit" class="ui-btn ui-btn--primary"><%= t('smsd_pair_btn') %></button>
+    </form>
+  </section>
+  </div>
+  <div class="smsd-panel" data-tab-panel="numbers" hidden>
   <section class="ui-card smsd-card">
     <h2><%= t('smsd_accounts') %></h2>
     <% if (!d.accounts.length) { %><p class="u-text-2"><%= t('smsd_accounts_empty') %></p><% } %>
@@ -100,38 +139,12 @@
       <% } %>
     </details>
   </section>
-
-  <section class="ui-card smsd-card">
-    <h2><%= t('smsd_phones') %></h2>
-    <% if (!d.devices.length) { %><p class="u-text-2"><%= t('smsd_phones_empty') %></p><% } %>
-    <div class="smsd-list">
-    <% d.devices.forEach(function (x) { %>
-      <article class="smsd-item">
-        <header class="u-row smsd-head"><strong><%= x.name %></strong>
-          <span class="ui-badge ui-badge--sm ui-badge--<%= x.status !== 'active' ? 'neutral' : (x.silent ? 'danger' : 'success') %>"><%= t(x.status !== 'active' ? 'smsd_revoked' : (x.silent ? 'smsd_silent' : 'smsd_connected')) %></span></header>
-        <% if (x.status === 'active') { %>
-        <dl class="apay-card__meta">
-          <div><dt><%= t('smsd_last_seen') %></dt><dd><%= when(x.last_seen_at) %></dd></div>
-          <div><dt><%= t('smsd_battery') %></dt><dd><%= x.battery === null ? '—' : x.battery + '%' %><%= x.charging ? ' ⚡' : '' %></dd></div>
-          <div><dt><%= t('smsd_sim') %></dt><dd><%= (x.sims || []).map((s) => (s.slot === null ? '?' : s.slot + 1) + (s.label ? ' · ' + s.label : '')).join(', ') || '—' %></dd></div>
-          <div><dt><%= t('smsd_queue') %></dt><dd><%= x.queue_count === null ? '—' : x.queue_count %></dd></div>
-          <div><dt><%= t('smsd_version') %></dt><dd><%= x.app_version || '—' %></dd></div>
-        </dl>
-        <% if (x.permissions_ok === false) { %><p class="u-danger"><%= t('smsd_perm_missing') %></p><% } %>
-        <form method="POST" action="<%= base %>/devices/<%= x.id %>/revoke" data-confirm="<%= t('smsd_revoke_confirm') %>"><input type="hidden" name="_csrf" value="<%= csrf %>">
-          <button type="submit" class="ui-btn ui-btn--soft-danger"><%= t('smsd_revoke') %></button></form>
-        <% } %>
-      </article>
-    <% }) %>
-    </div>
-    <form method="POST" action="<%= base %>/pair-code" class="smsd-form" data-pm-2fa-form>
-      <input type="hidden" name="_csrf" value="<%= csrf %>">
-      <label class="ui-field"><span class="ui-label"><%= t('smsd_phone_name') %></span><input class="ui-input" type="text" name="device_name" maxlength="60" autocomplete="off" required></label>
-      <%- include('./partials/sms-2fa') %>
-      <button type="submit" class="ui-btn ui-btn--primary"><%= t('smsd_pair_btn') %></button>
-    </form>
-  </section>
-
+  </div>
+  <div class="smsd-panel" data-tab-panel="problems" hidden>
+  <div id="sms-health" data-url="<%= base %>/status"><%- include('./partials/sms-health') %></div>
+  </div>
+  <div class="smsd-panel" data-tab-panel="settings" hidden>
+  
   <section class="ui-card smsd-card">
     <h2><%= t('smsd_formats') %></h2>
     <p class="u-small u-text-2"><%= t('smsd_formats_note') %></p>
@@ -169,7 +182,7 @@
     </div>
   </section>
 
-  <section class="ui-card smsd-card">
+<section class="ui-card smsd-card">
     <h2><%= t('smsd_unknown') %></h2>
     <% if (!d.unknown.length) { %><p class="u-text-2"><%= t('smsd_unknown_empty') %></p><% } %>
     <div class="smsd-list">
@@ -182,7 +195,7 @@
     </div>
   </section>
 
-  <section class="ui-card smsd-card">
+<section class="ui-card smsd-card">
     <h2><%= t('smsd_limits') %></h2>
     <form method="POST" action="<%= base %>/limits" class="smsd-form" data-pm-2fa-form>
       <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -194,7 +207,7 @@
     </form>
   </section>
 
-  <section class="ui-card smsd-card">
+<section class="ui-card smsd-card">
     <h2><%= t('smsd_senders') %></h2>
     <p class="u-small u-text-2"><%= t('smsd_senders_note') %></p>
     <form method="POST" action="<%= base %>/senders" class="smsd-form" data-pm-2fa-form>
@@ -207,7 +220,7 @@
     </form>
   </section>
 
-  <section class="ui-card smsd-card">
+<section class="ui-card smsd-card">
     <h2><%= t('smsd_recent') %></h2>
     <% if (!d.recent.length) { %><p class="u-text-2"><%= t('smsd_recent_empty') %></p><% } %>
     <div class="smsd-list">
@@ -221,6 +234,9 @@
     <% }) %>
     </div>
   </section>
+  </div>
 </div>
 <script src="/js/views/payment-admin-2fa.js"></script>
+<script src="/js/views/sms-health.js"></script>
+<script src="/js/views/sms-deposit-tabs.js"></script>
 <%- include('./partials/admin-layout', { part: 'close' }) %>

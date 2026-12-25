@@ -10,6 +10,7 @@ const { notifySecurityEvent } = require('../services/telegramNotifications');
 const { publicMessage } = require('../utils/safeError');
 const admin = require('../services/smsDeposit/admin');
 const devices = require('../services/smsDeposit/devices');
+const health = require('../services/smsDeposit/health');
 const ledger = require('../services/smsDeposit/ledger');
 const config = require('../services/smsDeposit/config');
 
@@ -20,7 +21,7 @@ const fa = (action) => requireAdmin2FA({ action, redirectTo: PAGE });
 async function showPage(req, res, extra = {}) {
   res.set('Cache-Control', 'no-store');
   try {
-    res.render('admin/sms-deposit', { user: req.session.user, data: await admin.pageData(), pairCode: null, ...extra });
+    res.render('admin/sms-deposit', { user: req.session.user, data: await admin.pageData(), health: await health.overview(), pairCode: null, ...extra });
   } catch (e) {
     console.error('sms deposit page error:', e.message);
     res.status(500).render('error', { user: req.session.user, message: req.t('payment_generic_error') });
@@ -46,6 +47,17 @@ const act = (action, title, fn) => async (req, res) => {
 };
 
 router.get('/admin/sms-deposit', isAdminForbidden, rbac.requirePermission('sms_deposit_manage'), (req, res) => showPage(req, res));
+
+/** পাতা খোলা থাকলে শুধু "ফোনের অবস্থা" অংশটা বারবার আনা হয় (public/js/views/sms-health.js); একবার দেখানো কোড তাই পাতায় থেকে যায় */
+router.get('/admin/sms-deposit/status', isAdminForbidden, rbac.requirePermission('sms_deposit_manage'), async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    res.render('admin/partials/sms-health', { health: await health.overview() });
+  } catch (e) {
+    console.error('sms health error:', e.message);
+    res.status(500).end();
+  }
+});
 
 router.post('/admin/sms-deposit/pair-code', isAdminForbidden, rbac.requirePermission('sms_deposit_manage'), ...fa('SMS_PAIR_CODE'), async (req, res) => {
   try {

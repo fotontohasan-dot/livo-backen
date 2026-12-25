@@ -325,6 +325,7 @@
 | `POST /payment/admin/payments/bulk-reject` | CSRF | অ্যাডমিন সেশন + 2FA | payments_reject +recent2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /payment/admin/reject/:id` | path: id; CSRF | অ্যাডমিন সেশন + 2FA | payments_reject +recent2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /payment/admin/sms-deposit` | কিছু না | অ্যাডমিন সেশন + 2FA | sms_deposit_manage | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
+| `GET /payment/admin/sms-deposit/status` | কিছু না | অ্যাডমিন সেশন + 2FA | sms_deposit_manage | users, admin_logs; সার্ভিস: health.overview | পাতা admin/partials/sms-health | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /payment/admin/sms-deposit/accounts` | body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage +2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
 | `POST /payment/admin/sms-deposit/accounts/:id/balance` | path: id; body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage +2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
 | `POST /payment/admin/sms-deposit/accounts/:id/mode` | path: id; body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage +2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |

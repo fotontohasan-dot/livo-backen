@@ -920,6 +920,28 @@ tr.is-blocked td { opacity: .65; }
 @media (min-width: 700px) { .smsd-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .smsd-raw { padding: var(--sp-2); border-radius: var(--r-ctl); background: var(--bg-elevated); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-small); }
 .smsd-more summary { cursor: pointer; font-weight: 600; padding: var(--sp-2) 0; }
+.smsh-num { margin: 0; padding-top: var(--sp-2); border-top: 1px solid var(--border); font-size: 1rem; }
+.smsh-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.smsh-list li { display: flex; gap: var(--sp-3); padding: var(--sp-3); border-radius: var(--r-ctl); background: var(--danger-soft); }
+.smsh-list li.is-warn { background: var(--warning-soft); }
+.smsh-list li.is-look { background: var(--info-soft); }
+.smsh-list i { flex: 0 0 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; border: 2px solid currentColor; font-style: normal; font-weight: 800; font-size: 0.85rem; color: var(--danger-text); }
+.smsh-list .is-warn i { color: var(--warning-text); }
+.smsh-list .is-look i { color: var(--info-text); }
+.smsh-list b { display: block; }
+.smsh-list span { display: block; margin-top: 2px; font-size: var(--fs-small); color: var(--text-2); }
+.smsh-list div { min-width: 0; overflow-wrap: anywhere; }
+.smsd .smsh-done { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); font-size: var(--fs-small); color: var(--success-text); }
+#sms-health { display: grid; gap: var(--sp-4); }
+.smsh-why { margin: 0; padding-left: 1.2em; color: var(--danger-text); font-size: var(--fs-small); }
 .smsd-checks { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
 .smsd-checks .is-ok { color: var(--success-text); }
 .smsd-checks .is-no { color: var(--danger-text); }
+
+/* SMS ডিপোজিট: উপরে ট্যাব, এক সময়ে এক অংশ (সব একসাথে নিচে নামে না) */
+.smsd-tabs { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: var(--sp-1); border-radius: var(--r-ctl); background: var(--bg-elevated); }
+.smsd-tab { flex: 1 1 auto; min-height: 44px; padding: var(--sp-2) var(--sp-3); border: 0; border-radius: calc(var(--r-ctl) - 2px); background: transparent; color: var(--text-2); font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.smsd-tab.is-on { background: var(--brand); color: var(--on-brand); }
+.smsd-tab:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.smsd-panel { display: grid; gap: var(--sp-4); }
+.smsd-panel[hidden] { display: none; }

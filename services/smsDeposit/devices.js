@@ -44,9 +44,16 @@ async function pair(rawCode, appVersion) {
   try {
     await client.query('BEGIN');
     const row = (await client.query('SELECT * FROM sms_pair_codes WHERE selector = $1 FOR UPDATE', [code.slice(0, 4)])).rows[0];
-    if (!row || row.used_at || row.attempts >= CODE_ATTEMPTS || new Date(row.expires_at) <= new Date()) { await client.query('ROLLBACK'); return null; }
-    if (!safeEqual(sha256(code), row.code_hash)) {
-      await client.query('UPDATE sms_pair_codes SET attempts = attempts + 1 WHERE id = $1', [row.id]);
+    // কেন ঢুকতে পারল না তা অ্যাডমিন পাতায় দেখা যায় (health.js); ফোন সব ক্ষেত্রে একই উত্তর পায়
+    const matches = !!row && safeEqual(sha256(code), row.code_hash);
+    const locked = !!row && row.attempts >= CODE_ATTEMPTS;
+    const expired = !!row && new Date(row.expires_at) <= new Date();
+    if (!row || row.used_at || locked || expired || !matches) {
+      if (!row || row.used_at) await client.query('UPDATE sms_settings SET unknown_code_at = NOW() WHERE id = 1');
+      else {
+        const result = locked || (!matches && !expired && row.attempts + 1 >= CODE_ATTEMPTS) ? 'locked' : (matches ? 'expired' : 'wrong');
+        await client.query('UPDATE sms_pair_codes SET attempts = attempts + $2, last_try = $3, last_try_at = NOW() WHERE id = $1', [row.id, !matches && !locked && !expired ? 1 : 0, result]);
+      }
       await client.query('COMMIT');
       return null;
     }
