@@ -42,8 +42,10 @@ describe('হোমপেজ — প্রধান ক্যাটাগরি 
     }
   });
 
-  test('টুর্নামেন্ট, লিডারবোর্ড, ম্যাচ এখনো মেনু থেকে পাওয়া যায়', () => {
-    for (const href of ['/tournaments', '/leaderboard', '/matches']) expect(html).toContain(`href="${href}"`);
+  test('সাইড মেনুতে শুধু মালিকের বাছাই করা লিংক', () => {
+    const menu = html.slice(html.indexOf('id="sideMenu"'), html.indexOf('id="menuOverlay"'));
+    for (const href of ['/profile/history', '/app/update', '/lang/bn', '/lang/en']) expect(menu).toContain(`href="${href}"`);
+    for (const href of ['/tournaments', '/leaderboard', '/matches', '/games', '/news', '/tickets', '/my-bets']) expect(menu).not.toContain(`href="${href}"`);
   });
 
   test('আইকনের পাশাপাশি টেক্সট লেবেল আছে (শুধু আইকন নয়)', () => {

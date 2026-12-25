@@ -41,6 +41,10 @@
     nodes = document.querySelectorAll('[data-badge="message"]');
     for (i = 0; i < nodes.length; i++) setBadge(nodes[i], message);
 
+    // উপরের মেসেজ আইকন (views/partials/navbar.ejs)
+    nodes = document.querySelectorAll('[data-badge="inbox"]');
+    for (i = 0; i < nodes.length; i++) setBadge(nodes[i], counts.inbox);
+
     // ছোট ডট-স্টাইল ব্যাজ (সংখ্যাবিহীন) — নেভবারের মতো টাইট জায়গায় ব্যবহৃত
     nodes = document.querySelectorAll('[data-badge="message-dot"]');
     for (i = 0; i < nodes.length; i++) nodes[i].style.display = message > 0 ? '' : 'none';

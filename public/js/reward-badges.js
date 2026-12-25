@@ -1,5 +1,5 @@
 // public/js/reward-badges.js
-// ক্লেইম-যোগ্য পুরস্কারের মোট সংখ্যার ছোট লাল ব্যাজ (সদস্য সেন্টারের "আমার পুরস্কার" টাইল ও নিচের "প্রমোশন" আইকন)।
+// ক্লেইম-যোগ্য পুরস্কারের মোট সংখ্যার ছোট লাল ব্যাজ (সদস্য সেন্টারের "আমার পুরস্কার" টাইল ও নিচের "প্রোফাইল" আইকন)।
 // DOM কনট্র্যাক্ট: যেকোনো এলিমেন্টে data-reward-total থাকলে সংখ্যা দেখাবে; ০ হলে লুকাবে।
 // হালনাগাদ: বিদ্যমান socket ইভেন্ট (badges:refresh / notification) থাকলে তাতে, নইলে ৩০ সেকেন্ডে পোলিং
 // (ট্যাব লুকানো থাকলে পোলিং বন্ধ)। শুধু লগইন ইউজারের পেজে লোড হয় (views/partials/head.ejs)।
@@ -36,6 +36,15 @@
   function init() {
     if (!document.querySelector('[data-reward-total]')) return;
     fetchBadges();
+
+    // কিছু ক্লেম করলে সংখ্যাটা সঙ্গে সঙ্গে কমে
+    var send = window.fetch;
+    window.fetch = function (input, init) {
+      var p = send.apply(this, arguments);
+      var url = String((input && input.url) || input || '');
+      if (init && String(init.method).toUpperCase() === 'POST' && /\/(claim|spin|scratch|redeem)\b/.test(url)) p.then(function () { setTimeout(fetchBadges, 400); }, function () {});
+      return p;
+    };
 
     if (typeof window.io === 'function' && typeof window.livoSocket === 'function') {
       var socket = window.livoSocket();

@@ -9,6 +9,9 @@ const { getMissions } = require('./missions');
 const { getCashbackStatus } = require('./cashback');
 const { getWeeklyStatus, getMonthlyStatus } = require('./periodicReward');
 const { getLoyalty } = require('./loyalty');
+const { getTodayReward } = require('./dailyReward');
+const { getBadges } = require('./badges');
+const { pool } = require('../db');
 const { hasApprovedDeposit } = require('./depositGate');
 
 async function safe(fn, fallback) {
@@ -18,7 +21,7 @@ async function safe(fn, fallback) {
 async function getRewardBadges(userId) {
   const hasDep = await safe(() => hasApprovedDeposit(userId), false);
 
-  const [spin, daily, freeBets, missions, cashback, weekly, monthly, loyalty] = await Promise.all([
+  const [spin, daily, freeBets, missions, cashback, weekly, monthly, loyalty, sports, badges, ready] = await Promise.all([
     safe(() => canSpin(userId), null),
     safe(() => getRewardStatus(userId), null),
     safe(() => getAllFreeBets(userId), []),
@@ -26,7 +29,12 @@ async function getRewardBadges(userId) {
     safe(() => getCashbackStatus(userId), null),
     safe(() => getWeeklyStatus(userId), null),
     safe(() => getMonthlyStatus(userId), null),
-    safe(() => getLoyalty(userId), null)
+    safe(() => getLoyalty(userId), null),
+    safe(() => getTodayReward(userId), null),
+    safe(() => getBadges(userId), []),
+    safe(async () => (await pool.query(
+      `SELECT (SELECT COUNT(*) FROM streak_bonuses WHERE user_id = $1 AND claimed_at IS NULL)::int AS streak,
+              (SELECT COUNT(*) FROM vip_scratch_cards WHERE user_id = $1 AND claimed_at IS NULL)::int AS vip`, [userId])).rows[0], { streak: 0, vip: 0 })
   ]);
 
   const items = {
@@ -40,7 +48,11 @@ async function getRewardBadges(userId) {
       : 0,
     cashback: cashback ? Object.values(cashback.byCategory || {}).filter((c) => c.available).length : 0,
     periodic: hasDep ? ((weekly && weekly.available ? 1 : 0) + (monthly && monthly.available ? 1 : 0)) : 0,
-    loyalty: loyalty && loyalty.points >= loyalty.minRedeem ? 1 : 0
+    loyalty: loyalty && loyalty.points >= loyalty.minRedeem ? 1 : 0,
+    sportsTurnover: hasDep && sports && sports.currentTier && !sports.claimed ? 1 : 0,
+    badges: hasDep ? (badges || []).filter((b) => b.claimable).length : 0,
+    streak: hasDep ? ready.streak : 0,
+    vipCard: hasDep ? ready.vip : 0
   };
   const total = Object.values(items).reduce((a, b) => a + b, 0);
   return { items, total };
@@ -64,4 +76,7 @@ async function getRewardBadgesCached(userId) {
   return data;
 }
 
-module.exports = { getRewardBadges, getRewardBadgesCached };
+/** কিছু ক্লেম হলে পুরনো সংখ্যা আর দেখানো হয় না */
+const forgetRewardBadges = (userId) => { memo.delete(userId); };
+
+module.exports = { getRewardBadges, getRewardBadgesCached, forgetRewardBadges };

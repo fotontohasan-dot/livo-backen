@@ -14,6 +14,7 @@ const cache = require('../services/cache');
 router.get('/', isAuth, async (req, res) => {
   try {
     await pool.query(`UPDATE notifications SET is_read=true WHERE user_id=$1`, [req.session.user.id]);
+    require('../services/notify').emitBadgeUpdate(req.session.user.id).catch(() => {}); // খোলা অন্য পাতার সংখ্যাও মুছে যায়
     // invalidate count cache on read
     cache.del(`notif:count:${req.session.user.id}`).catch(() => {});
     const notifs = await pool.query(
@@ -36,7 +37,7 @@ router.get('/badges', isAuth, async (req, res) => {
     const counts = await getBadgeCounts(req.session.user.id);
     res.json(counts);
   } catch (err) {
-    res.json({ reward: 0, mission: 0, message: 0, total: 0 });
+    res.json({ reward: 0, mission: 0, message: 0, inbox: 0, total: 0 });
   }
 });
 

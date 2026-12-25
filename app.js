@@ -1050,6 +1050,12 @@ app.get('/bonus', (req, res) => res.redirect('/profile/rewards'));
 
 app.use('/coins', require('./routes/coins'));
 app.use('/news', require('./routes/news'));
+// ক্লেমের পরে নিচের বারের সংখ্যা যেন ক্যাশে পুরনো না থাকে
+app.use('/profile', (req, res, next) => {
+  const uid = req.method === 'POST' && req.session && req.session.user && req.session.user.id;
+  if (uid) res.on('finish', () => require('./services/rewardBadges').forgetRewardBadges(uid));
+  next();
+});
 app.use('/profile', require('./routes/profile'));
 app.use('/leaderboard', require('./routes/leaderboard'));
 // Server Health — admin.js-এর আগে মাউন্ট (পুরনো broken handler এড়ানো)

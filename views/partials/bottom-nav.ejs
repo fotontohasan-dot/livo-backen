@@ -71,23 +71,22 @@
   .pub-promo-circle i { color: var(--text-inverse); font-size: 18px; }
   .pub-nav-promo span { margin-top: 1px; }
 
-  /* ছোট রেড নোটিফিকেশন ডট (শুধু প্রমোশনে — কোনো সংখ্যা নেই) */
+  /* ছোট রেড নোটিফিকেশন ডট (প্রমোশনে — কোনো সংখ্যা নেই); pub-reward-count: প্রোফাইলে ক্লেমযোগ্য বোনাসের সংখ্যা */
   .pub-nav-item .pub-reward-count {
-    position: absolute; top: -6px; right: -8px; min-width: 16px; height: 16px; padding: 0 4px;
-    border-radius: 8px; background: #e53935; color: #fff; font-size: 10px; font-weight: 800;
-    line-height: 16px; text-align: center; border: 2px solid var(--bg-nav); box-sizing: content-box;
+    position: absolute; top: 0; left: calc(50% + 4px); min-width: 20px; height: 20px; padding: 0 5px; max-width: none; box-sizing: border-box;
+    border-radius: 10px; background: #e5262f; color: #fff !important; -webkit-text-fill-color: #fff !important; font-size: 12px; font-weight: 800;
+    line-height: 20px; text-align: center; box-shadow: 0 0 0 2px var(--bg-nav), 0 2px 6px rgba(229,38,47,.5);
   }
   .pub-nav-dot {
     position: absolute; top: -2px; right: -2px; width: 12px; height: 12px;
     background: var(--red); border-radius: 50%; border: 2px solid var(--bg-nav);
     box-shadow: 0 0 6px rgba(200,59,59,0.6);
   }
-  /* মাস্টার ব্যাজ ডট — প্রোফাইল আইকনে যেকোনো নোটিফিকেশন (রিওয়ার্ড/মিশন/ইনটারনাল মেসেজ)
-     আসলে জ্বলে ওঠে; public/js/badges-realtime.js নিয়ন্ত্রণ করে। */
+  /* সেবা আইকনে ডট — লাইভ চ্যাটে নতুন উত্তর এলে জ্বলে ওঠে; public/js/badges-realtime.js নিয়ন্ত্রণ করে। */
   .pub-nav-item .pub-master-dot {
     position: absolute; top: 2px; right: 18%; width: 9px; height: 9px;
     background: var(--red); border-radius: 50%; border: 2px solid var(--bg-nav);
-    box-shadow: 0 0 6px rgba(200,59,59,0.6); display: none;
+    box-shadow: 0 0 6px rgba(200,59,59,0.6);
   }
 </style>
 
@@ -124,19 +123,20 @@
     <span class="pub-promo-circle">
       <i class="fas fa-gift"></i>
       <span class="pub-nav-dot"></span>
-      <% if (locals.user) { %><span class="pub-reward-count" data-reward-total style="display:none;"></span><% } %>
     </span>
     <span><%= t.nav_promotions %></span>
   </a>
   <a href="/chat" class="pub-nav-item <%= locals.currentPage === 'chat' ? 'active' : '' %>">
     <i class="fas fa-headset"></i>
+    <span class="pub-master-dot" data-badge="message-dot" style="display:none;"></span>
     <span><%= t.nav_support %></span>
     <span class="pub-active-bar"></span>
   </a>
   <% } %>
   <a href="/profile" class="pub-nav-item <%= locals.currentPage === 'profile' ? 'active' : '' %>">
     <i class="fas fa-circle-user"></i>
-    <span class="pub-master-dot" data-badge="master-dot"></span>
+    <%# এখন কয়টা বোনাস ক্লেম করা যায় (public/js/reward-badges.js) %>
+    <% if (locals.user && !locals.isAgentUser) { %><span class="pub-reward-count" data-reward-total style="display:none;"></span><% } %>
     <span><%= t.nav_profile %></span>
     <span class="pub-active-bar"></span>
   </a>
