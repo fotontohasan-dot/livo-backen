@@ -486,8 +486,12 @@ async function debitUser(agentId, userId, amount) {
 }
 
 async function setUserBlocked(agentId, userId, blocked) {
-  const r = await pool.query('UPDATE users SET is_banned = $3 WHERE id = $1 AND agent_id = $2 RETURNING id', [userId, agentId, !!blocked]);
-  if (!r.rowCount) throw new AgentError('agent_err_user_not_found');
+  // এজেন্ট শুধু নিজের দেওয়া ব্লক তুলতে পারে; অ্যাডমিনের ব্যান (banned_by_agent = false) নয়
+  const r = await pool.query(blocked
+    ? `UPDATE users SET banned_by_agent = (is_banned IS NOT TRUE OR banned_by_agent), is_banned = true WHERE id = $1 AND agent_id = $2 AND deleted_at IS NULL RETURNING id`
+    : `UPDATE users SET is_banned = false, banned_by_agent = false WHERE id = $1 AND agent_id = $2 AND deleted_at IS NULL AND (is_banned IS NOT TRUE OR banned_by_agent) RETURNING id`,
+  [userId, agentId]);
+  if (!r.rowCount) throw new AgentError(await getAgentUser(agentId, userId) ? 'agent_err_banned_by_admin' : 'agent_err_user_not_found');
   await forgetUserStatus(userId);
   if (blocked) await revokeUserSessions(userId);
 }

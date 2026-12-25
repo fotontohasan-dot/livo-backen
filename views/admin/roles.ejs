@@ -18,7 +18,7 @@ function escapeHtml(str) {
       <a href="/admin/roles/matrix" class="ui-btn ui-btn--secondary"><i class="fas fa-table-cells"></i> ${t('ap5_permission_matrix')}</a>
       <a href="/admin/user-roles" class="ui-btn ui-btn--primary"><i class="fas fa-users-gear"></i> ${t('ap5_user_role_assignment')}</a>
       <a href="/admin/roles/export" class="ui-btn ui-btn--soft-success"><i class="fas fa-download"></i> ${t('ap5_export')}</a>
-      <form method="POST" action="/admin/roles/import" enctype="multipart/form-data" class="flex items-center gap-1">
+      <form method="POST" action="/admin/roles/import" enctype="multipart/form-data" data-file-form class="flex items-center gap-1">
         <input type="file" name="file" accept=".json" required class="text-xs w-40">
         <button type="submit" class="ui-btn ui-btn--secondary ui-btn--sm"><i class="fas fa-upload"></i> ${t('ap5_import')}</button>
       </form>
@@ -65,5 +65,6 @@ function escapeHtml(str) {
     `).join('') || '<p class="u-text-2 text-center py-10 col-span-2">' + t("aro_no_roles") + '</p>'}
   </div>
 </div>
+<script src="/js/views/admin-file-form.js"></script>
 `
 }) %>

@@ -50,24 +50,18 @@ describe('Phase 21 — permissionsBeyondCaller যুক্তি', () => {
 });
 
 describe('Phase 21 — role রুটে গার্ড বসানো', () => {
-  test('role সম্পাদনা ও তৈরি দুটোতেই গার্ড আছে', () => {
-    // একটা বন্ধ করে অন্যটা খোলা রাখলে ফাঁকটা রয়েই যেত।
-    const guards = ADMIN_SRC.match(/rbac\.permissionsBeyondCaller\(/g) || [];
-    expect(guards.length).toBeGreaterThanOrEqual(2);
+  test('তৈরি, সম্পাদনা, ক্লোন, বাল্ক ও import — প্রতিটায় কাজটার আগেই গার্ড চলে', () => {
+    // একটা বন্ধ করে অন্যটা খোলা রাখলে ফাঁকটা রয়েই যেত; চেকটা পরে হলে পরিবর্তন ইতিমধ্যেই সেভ হয়ে যেত।
+    for (const act of ['createRole', 'updateRole', 'cloneRole', 'bulkUpdatePermission', 'importRoles']) {
+      const at = ADMIN_SRC.indexOf(`rbac.${act}(`);
+      const guard = ADMIN_SRC.lastIndexOf('await refuseBeyondCaller(', at);
+      const route = ADMIN_SRC.lastIndexOf('router.post(', at);
+      expect({ act, ok: at > 0 && guard > route }).toEqual({ act, ok: true });
+    }
   });
 
   test('super_admin ছাড় পায়', () => {
-    expect(ADMIN_SRC).toMatch(/if \(!caller\.isSuperAdmin\)/);
-    expect(ADMIN_SRC).toMatch(/if \(!creator\.isSuperAdmin\)/);
-  });
-
-  test('গার্ড updateRole/createRole ডাকার আগেই চলে', () => {
-    // চেকটা পরে হলে পরিবর্তন ইতিমধ্যেই সেভ হয়ে যেত।
-    const guardIdx = ADMIN_SRC.indexOf('rbac.permissionsBeyondCaller(');
-    const updateIdx = ADMIN_SRC.indexOf('rbac.updateRole(');
-    expect(guardIdx).toBeGreaterThan(-1);
-    expect(updateIdx).toBeGreaterThan(-1);
-    expect(guardIdx).toBeLessThan(updateIdx);
+    expect(ADMIN_SRC).toMatch(/if \(caller\.isSuperAdmin\) return false;/);
   });
 
   test('চেষ্টাটা audit log-এ যায়', () => {

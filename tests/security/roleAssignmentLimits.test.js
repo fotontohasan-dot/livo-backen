@@ -29,6 +29,8 @@ test('সীমিত role দিতে পারে; নিজেকে বে�
   const own = await roleOf(manager.id);
   await assign(manager, manager, big);
   expect(await roleOf(manager.id)).toBe(own);
+  await assign(manager, other, big); // নিজের যা নেই তা অন্যকেও নয়
+  expect(await roleOf(other.id)).toBe(small);
   await assign(manager, other, 'super_admin');
   expect(await roleOf(other.id)).toBe(small);
   await assign(manager, boss, small);
@@ -40,4 +42,46 @@ test('সীমিত role দিতে পারে; নিজেকে বে�
   expect(await roleOf(other.id)).toBe(big);
   await assign(boss, other, '');
   expect(await roleOf(other.id)).toBe(big);
+});
+
+describe('ক্লোন, বাল্ক আপডেট ও import', () => {
+  const perms = async (key) => (await pool.query('SELECT permissions FROM roles WHERE key = $1', [key])).rows[0]?.permissions;
+  const post = (by, path, body) => by.agent.post(path).type('form').send({ _csrf: by.token, ...body });
+  const upload = (by, data) => by.agent.post('/admin/roles/import').set('X-CSRF-Token', by.token).set('X-Requested-With', 'XMLHttpRequest')
+    .attach('file', Buffer.from(JSON.stringify(data)), 'roles.json');
+  let manager; let boss;
+  beforeAll(async () => {
+    manager = await makeAdmin(await role({ roles_manage: true, support_view: true }));
+    boss = await makeAdmin('super_admin');
+  });
+
+  test('সীমিত অ্যাডমিন নিজের ক্ষমতার বাইরে কোনো পথেই role বানাতে পারে না', async () => {
+    const big = await role({ support_view: true, payments_approve: true });
+    const small = await role({ support_view: true });
+    const id = async (key) => (await rbac.getRole(key)).id;
+    const name = `RC-${uniqueUsername()}`;
+    await post(manager, `/admin/roles/${await id(big)}/clone`, { name });
+    expect((await pool.query('SELECT 1 FROM roles WHERE name = $1', [name])).rowCount).toBe(0);
+    await post(manager, `/admin/roles/${await id(small)}/clone`, { name });
+    expect((await pool.query('SELECT 1 FROM roles WHERE name = $1', [name])).rowCount).toBe(1);
+
+    await post(manager, '/admin/roles/bulk-permission-update', { role_ids: String(await id(small)), perm_key: 'payments_approve', perm_value: 'true' });
+    expect((await perms(small)).payments_approve).not.toBe(true);
+    const key = `ri_${Date.now()}`;
+    await upload(manager, [{ key, name: key, permissions: { payments_approve: true } }]);
+    expect(await perms(key)).toBeUndefined();
+    await upload(manager, [{ key, name: key, permissions: { support_view: true } }]);
+    expect(await perms(key)).toEqual({ support_view: true });
+  });
+
+  test('বাল্ক আপডেট ও import বাটন কাজ করে; import-এর উত্তর পাতার ঠিকানা', async () => {
+    const small = await role({ support_view: true });
+    const r = await post(boss, '/admin/roles/bulk-permission-update', { role_ids: String((await rbac.getRole(small)).id), perm_key: 'payments_approve', perm_value: 'true' });
+    expect(r.headers.location).toBe('/admin/roles/matrix');
+    expect((await perms(small)).payments_approve).toBe(true);
+    const key = `rb_${Date.now()}`;
+    const up = await upload(boss, [{ key, name: key, permissions: { payments_view: true } }]);
+    expect(up.body).toEqual({ redirect: '/admin/roles' });
+    expect(await perms(key)).toEqual({ payments_view: true });
+  });
 });

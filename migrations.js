@@ -3262,6 +3262,13 @@ async function applyMigrations(pool) {
     // /p/<user_link_code> — এজেন্টের নিজের লিংক (/ag/...) থেকে আলাদা, যাতে ইউজার এজেন্টের লগইন পেজ না পায়।
     await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS agent_id INTEGER REFERENCES agents(id) ON DELETE RESTRICT');
     await pool.query('CREATE INDEX IF NOT EXISTS idx_users_agent_id ON users (agent_id) WHERE agent_id IS NOT NULL');
+    // কে ব্যান করেছে: এজেন্ট নিজের ব্লক তুলতে পারে, অ্যাডমিনের ব্যান নয়। কলাম প্রথমবার যোগ হলে পুরনো ব্যানের মালিক অ্যাডমিন লগ থেকে।
+    if (!(await pool.query("SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'banned_by_agent'")).rowCount) {
+      await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS banned_by_agent BOOLEAN NOT NULL DEFAULT false');
+      await pool.query(`UPDATE users u SET banned_by_agent = true
+        WHERE u.agent_id IS NOT NULL AND u.is_banned AND u.deleted_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM admin_logs l WHERE l.action_type = 'USER_BAN' AND l.details LIKE '%(#' || u.id || ')%')`);
+    }
     await pool.query('ALTER TABLE agents ADD COLUMN IF NOT EXISTS user_link_code TEXT');
     for (const a of (await pool.query('SELECT id FROM agents WHERE user_link_code IS NULL')).rows) {
       await pool.query('UPDATE agents SET user_link_code = $1 WHERE id = $2 AND user_link_code IS NULL', [require('./services/agents').newLinkCode(), a.id]);

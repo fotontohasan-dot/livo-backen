@@ -5235,5 +5235,11 @@
   "app_ios_1": "Open bet420.net in Safari.",
   "app_ios_2": "Tap the Share icon at the bottom.",
   "app_ios_3": "Choose Add to Home Screen, then tap Add.",
-  "hc_more_categories": "More categories"
+  "hc_more_categories": "More categories",
+  "agent_err_banned_by_admin": "This user was blocked by an admin. Only an admin can unblock them.",
+  "abk_upload_title": "Upload a saved backup",
+  "abk_upload_hint": "Choose a .bak file you downloaded earlier, then press Restore in the list below.",
+  "abk_upload_btn": "Upload file",
+  "abk_upload_done": "The file is in the list. You can press Restore now.",
+  "abk_upload_failed": "Upload failed. Use a .bak file downloaded from this site (up to 200 MB)."
 }

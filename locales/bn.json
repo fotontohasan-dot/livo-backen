@@ -5235,5 +5235,11 @@
   "app_ios_1": "Safari-তে bet420.net খুলুন।",
   "app_ios_2": "নিচের Share চিহ্নে চাপুন।",
   "app_ios_3": "Add to Home Screen বেছে Add চাপুন।",
-  "hc_more_categories": "আরও ক্যাটাগরি"
+  "hc_more_categories": "আরও ক্যাটাগরি",
+  "agent_err_banned_by_admin": "এই ইউজারকে অ্যাডমিন বন্ধ করেছেন, শুধু অ্যাডমিন খুলতে পারবেন",
+  "abk_upload_title": "রাখা ব্যাকআপ ফাইল তুলুন",
+  "abk_upload_hint": "আগে ডাউনলোড করা .bak ফাইল দিন। তারপর নিচের তালিকা থেকে Restore চাপুন।",
+  "abk_upload_btn": "ফাইল তুলুন",
+  "abk_upload_done": "ফাইল তালিকায় উঠেছে। এখন Restore চাপতে পারেন।",
+  "abk_upload_failed": "ফাইল তোলা গেল না। এই সাইট থেকে ডাউনলোড করা .bak ফাইল দিন (সর্বোচ্চ ২০০ MB)।"
 }

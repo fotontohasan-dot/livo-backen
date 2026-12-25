@@ -312,6 +312,7 @@
  "POST /admin/backups/:id/download": "backups_manage +2fa",
  "POST /admin/backups/:id/restore": "backups_manage +2fa",
  "POST /admin/backups/create": "backups_manage +2fa",
+ "POST /admin/backups/upload": "backups_manage +2fa",
  "POST /admin/bets/:id/settle": "games_manage +recent2fa",
  "POST /admin/bonuses/:id/cancel": "bonus_manage +recent2fa",
  "POST /admin/bonuses/add": "bonus_manage +recent2fa",

@@ -111,6 +111,15 @@ const rows = (backups || []).map(row).join('') || '<tr><td colspan="8" class="te
             </button>
     </div>
     </form>
+    <form method="POST" action="/admin/backups/upload" enctype="multipart/form-data" data-file-form class="ui-card p-4 mb-4">
+        <p class="font-semibold u-text-1">${t('abk_upload_title')}</p>
+        <p class="text-xs u-text-2 mt-1 mb-3">${t('abk_upload_hint')}</p>
+        <div class="flex gap-2 flex-wrap items-center">
+            <input type="text" name="twofa_code" class="ui-input pm-2fa-input" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="🔐 ${t('admin_2fa_stepup_placeholder')}" aria-label="${t('admin_2fa_stepup_label')}">
+            <input type="file" name="file" accept=".bak" required class="text-xs">
+            <button type="submit" class="ui-btn ui-btn--secondary ui-btn--sm">${t('abk_upload_btn')}</button>
+        </div>
+    </form>
     <p class="ui-alert ui-alert--warning mb-4" id="pm-2fa-missing" hidden>${t('abk_2fa_hint')}</p>
 
     <div class="flex gap-2 mb-4">
@@ -149,5 +158,6 @@ const rows = (backups || []).map(row).join('') || '<tr><td colspan="8" class="te
     </div>
 </div>
 <script src="/js/views/payment-admin-2fa.js"></script>
+<script src="/js/views/admin-file-form.js"></script>
 `
 }) %>

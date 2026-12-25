@@ -397,3 +397,19 @@ describe('Backup & Restore System', () => {
     });
   });
 });
+
+test('ডাউনলোড করা ব্যাকআপ ফাইল আবার তোলা যায় (2FA লাগে), তালিকায় ওঠে', async () => {
+  const { agent, userId } = await makeAdminAgent();
+  const code = await admin2faCode(userId);
+  const token = (await agent.get('/csrf-token')).body.token;
+  const record = await backupManager.createConfigBackup({ source: 'manual' });
+  const file = fs.readFileSync(backupManager.getBackupFilePath(record));
+  const count = async () => (await pool.query('SELECT COUNT(*)::int AS n FROM backup_history WHERE checksum = $1', [record.checksum])).rows[0].n;
+  const send = (twofa) => agent.post('/admin/backups/upload').set('X-CSRF-Token', token).set('X-Requested-With', 'XMLHttpRequest')
+    .field('twofa_code', twofa).attach('file', file, 'saved.bak');
+  expect((await send('000000')).body).toEqual({ redirect: '/admin/backups' });
+  expect(await count()).toBe(1);
+  expect((await send(code)).body).toEqual({ redirect: '/admin/backups' });
+  expect(await count()).toBe(2);
+  expect((await agent.get('/admin/backups')).text).toContain('data-file-form');
+});

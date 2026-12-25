@@ -4,6 +4,7 @@
 
 const { pool } = require('../db');
 const { createBonus } = require('./turnover');
+const { hasApprovedDeposit } = require('./depositGate');
 
 // সব ব্যাজের সংজ্ঞা
 // check(stats) → true হলে ব্যাজ প্রাপ্য
@@ -169,6 +170,11 @@ async function claimBadgeReward(userId, code) {
     if (!row || row.reward_claimed_at || !(amount > 0)) {
       await client.query('ROLLBACK');
       return { success: false, reason: row ? 'already_claimed' : 'not_earned' };
+    }
+    // অন্য পুরস্কারের মতোই: নিজের অন্তত একটা অনুমোদিত ডিপোজিট লাগে। ব্যাজ থেকে যায়, ডিপোজিটের পরে ক্লেম করা যায়।
+    if (!(await hasApprovedDeposit(userId, client))) {
+      await client.query('ROLLBACK');
+      return { success: false, reason: 'deposit_required' };
     }
     await client.query('UPDATE user_badges SET reward_claimed_at = NOW() WHERE id = $1', [row.id]);
     await client.query('UPDATE users SET coins = coins + $1 WHERE id = $2', [amount, userId]);

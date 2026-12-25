@@ -12,6 +12,8 @@ const zlib = require('zlib');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { pool } = require('../db');
+const { loadPlan } = require('./restorePlan');
+const { PublicError } = require('../utils/safeError');
 
 const BACKUP_DIR = process.env.BACKUP_DIR || path.join(__dirname, '..', 'backups');
 const ENC_KEY_RAW = process.env.BACKUP_ENCRYPTION_KEY || '';
@@ -22,40 +24,11 @@ const SKIP_TABLES = ['session', 'sms_app_release', 'site_app_release'];
 // SQL identifiers cannot be bound parameters; quote by doubling embedded
 // quotes, and (on restore) only accept columns that exist on the table.
 const quoteIdent = (name) => [].concat(name).map((n) => '"' + String(n).replace(/"/g, '""') + '"').join(', '); // অ্যারে = যৌথ কী
-// ক্রম গুরুত্বপূর্ণ — প্রতিটা টেবিল তার নির্ভরশীল (FK) টেবিলের পরে আসতে হবে, নাহলে INSERT
-// foreign-key violation-এ নিচের catch-এ সাইলেন্টলি স্কিপ হয়ে যায় এবং রিস্টোর "সফল" দেখায়।
-//   • 'roles' users-এর আগে যোগ করা হয়েছে: users.role_key → roles(key) FK। roles রিস্টোর না
-//     হওয়ায় role_key সেট করা প্রতিটা স্টাফ/অ্যাডমিন অ্যাকাউন্ট রিস্টোরে হারিয়ে যেত।
-//   • 'coin_transactions' একেবারেই তালিকায় ছিল না — ব্যাকআপে ডেটা থাকা সত্ত্বেও রিস্টোরের পর
-//     পুরো ওয়ালেট লেজার খালি থাকত, অথচ users.coins রিস্টোর হতো (ব্যালেন্স ও লেজার অসামঞ্জস্য)।
-const RESTORE_ORDER = [
-  'roles',
-  'users', 'coin_transactions', 'matches', 'markets', 'bets', 'payment_requests', 'notifications',
-  'chat_messages', 'support_reports', 'news', 'kyc_requests', 'error_logs', 'login_logs', 'bonuses',
-  'daily_reward_tiers', 'user_daily_rewards', 'referrals', 'referral_commissions',
-  'daily_losses', 'vip_levels', 'mission_defs', 'user_missions', 'mission_claims',
-  'wheel_spins', 'loyalty_ledger', 'user_badges', 'free_bets', 'periodic_claims',
-  'daily_rewards', 'social_shares', 'bank_cards', 'site_settings', 'bot_activity_logs',
-  'ip_rules',
-  // SMS ডিপোজিট (services/smsDeposit/schema.js); sms_accounts → payment_methods, sms_records → payment_requests
-  'payment_methods', 'sms_devices', 'sms_pair_codes', 'sms_nonces', 'sms_accounts', 'sms_records', 'sms_formats', 'sms_settings', 'sms_alerts',
-  'backup_history'
-];
+// রিস্টোরে বাদ: মুহূর্তের অবস্থা (লক, হার্টবিট) আর লগইন টোকেন — পুরনো ব্যাকআপ থেকে বাতিল হওয়া লগইন যেন আবার চালু না হয়
+const RESTORE_SKIP = new Set([...SKIP_TABLES, 'process_heartbeat', 'rate_limits', 'wallet_move_locks', 'step_up_verifications', 'refresh_tokens']);
 
-// RESTORE_ORDER-এর প্রায় সব টেবিলের প্রাইমারি কী 'id', কিন্তু site_settings-এর কী 'key'
-// (migrations.js দেখুন: CREATE TABLE site_settings (key TEXT PRIMARY KEY, ...)) — আগে সব
-// টেবিলের জন্য হার্ডকোড করা `ON CONFLICT (id)` ব্যবহার হতো, ফলে site_settings রিস্টোরের
-// প্রতিটা row-ই "column id does not exist" এরর দিয়ে সবসময় সাইলেন্টলি স্কিপ হয়ে যেত
-// (নিচের catch-এ) — site_settings ব্যাকআপ থেকে কখনো রিস্টোর হতোই না।
-// roles-এর PK 'id' হলেও migrations সিস্টেম রোলগুলো নিজেই সিড করে, তাই ফ্রেশ DB-তে id নয়,
-// 'key' দিয়েই ডুপ্লিকেট চেনা দরকার (নাহলে একই key দুইবার ঢোকানোর চেষ্টা UNIQUE-এ ভেঙে যেত)।
-const TABLE_CONFLICT_KEY = { site_settings: 'key', roles: 'key', sms_nonces: ['device_id', 'nonce'], sms_formats: 'format_key', sms_alerts: 'key' };
-
-// users.referred_by_id → users(id) — নিজের টেবিলকেই রেফার করে। ডাম্পের সারিগুলো id-ক্রমে
-// ইনসার্ট হয়, তাই কেউ যদি তার চেয়ে পরে ইনসার্ট হওয়া ইউজারকে রেফার করে থাকে, সেই সারিটা
-// FK violation-এ স্কিপ হয়ে যেত (নীরব ডেটা লস)। তাই এই কলামগুলো প্রথম পাসে NULL রেখে
-// ইনসার্ট করা হয়, সব সারি ঢোকার পর দ্বিতীয় পাসে আসল মান বসানো হয়।
-const SELF_REFERENCING_COLUMNS = { users: ['referred_by_id'] };
+// ডুপ্লিকেট চেনার কী সাধারণত PRIMARY KEY। এগুলোর সারি migration নিজেই বসায় (id আলাদা হতে পারে), তাই নামের কী দিয়ে।
+const TABLE_CONFLICT_KEY = { roles: ['key'] };
 
 function ensureBackupDir() {
   if (!fs.existsSync(BACKUP_DIR)) fs.mkdirSync(BACKUP_DIR, { recursive: true });
@@ -163,28 +136,29 @@ async function saveBackupRecord({ type, filename, sizeBytes, checksum, status, e
 }
 
 // ==================== Database Backup ====================
+// এক মুহূর্তের ছবি: সব টেবিল একই ট্রানজেকশন থেকে পড়া, তাই ব্যাকআপ চলার সময় বাজি/ডিপোজিট হলেও ব্যালেন্স ও লেজার মেলে।
+// কোনো টেবিল পড়া না গেলে ব্যাকআপ ব্যর্থ — অসম্পূর্ণ ব্যাকআপ "সফল" দেখানোর চেয়ে ভালো।
 async function dumpAllTables() {
-  const tablesRes = await pool.query(`
-    SELECT table_name FROM information_schema.tables
-    WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
-  `);
-  // ডাটাবেস যে কলাম নিজে বানায় (GENERATED) তা ব্যাকআপে লাগে না, আর ফেরানোর সময় হাতে বসানোও যায় না
-  const generated = (await pool.query(`
-    SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND is_generated = 'ALWAYS'`)).rows;
-  const dump = {};
-  for (const row of tablesRes.rows) {
-    const t = row.table_name;
-    if (SKIP_TABLES.includes(t)) continue;
-    try {
-      const data = await pool.query(`SELECT * FROM ${quoteIdent(t)}`);
-      const drop = generated.filter((g) => g.table_name === t).map((g) => g.column_name);
-      for (const r of data.rows) for (const c of drop) delete r[c];
-      dump[t] = data.rows;
-    } catch (e) {
-      console.error(`backup: table ${t} skip করা হলো —`, e.message);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const { order, tables } = await loadPlan(client);
+    const dump = {};
+    for (const t of order) {
+      if (SKIP_TABLES.includes(t)) continue;
+      // সময় লেখা (text) হিসেবে: JS Date মাইক্রোসেকেন্ড ফেলে দেয়, আর টাইমজোনে দিন সরে যেতে পারত
+      const list = tables.get(t).columns.map((c) => (tables.get(t).time.has(c) ? `${quoteIdent(c)}::text AS ${quoteIdent(c)}` : quoteIdent(c))).join(', ');
+      // ডাটাবেস যে কলাম নিজে বানায় (GENERATED) তা ব্যাকআপে লাগে না, ফেরানোর সময় হাতে বসানোও যায় না
+      dump[t] = (await client.query(`SELECT ${list} FROM ${quoteIdent(t)}`)).rows;
     }
+    await client.query('COMMIT');
+    return dump;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
   }
-  return dump;
 }
 
 async function createDatabaseBackup({ source = 'manual', createdById, createdByUsername } = {}) {
@@ -340,114 +314,165 @@ async function restoreDatabaseBackup(record) {
     throw new Error('ব্যাকআপ ফাইলের গঠন প্রত্যাশিত ফরম্যাটের সাথে মেলেনি।');
   }
 
+  const plan = await loadPlan();
+  const wanted = plan.order.filter((t) => Array.isArray(parsed.tables[t]) && !RESTORE_SKIP.has(t));
+  // নতুন (খালি) ডাটাবেস: সব সারি ব্যাকআপেরটাই বসে, এক ট্রানজেকশনে — হয় পুরোটা, নয় কিছুই না।
+  // চালু ডাটাবেস: যা আছে তাতে হাত পড়ে না, শুধু হারানো সারি ফেরে।
+  if (await isEmptySite()) return finishRestore(record, await restoreIntoEmpty(plan, wanted, parsed.tables, record));
+  await assertSamePeople(parsed.tables.users);
+  // চালু সাইটে শেষ হয়ে মুছে যাওয়া পুরনো জব আবার চালানো নয়
+  return finishRestore(record, await insertTables(pool, plan, wanted.filter((t) => t !== 'job_queue'), parsed.tables));
+}
+
+/** অ্যাডমিন ছাড়া কোনো ইউজার, লেনদেন বা পেমেন্ট নেই */
+async function isEmptySite() {
+  const r = await pool.query(`SELECT EXISTS (SELECT 1 FROM users WHERE role <> 'admin') OR EXISTS (SELECT 1 FROM coin_transactions)
+    OR EXISTS (SELECT 1 FROM payment_requests) AS used`);
+  return !r.rows[0].used;
+}
+
+/** একই id-তে অন্য মানুষ থাকলে (নতুন সাইটে নতুন রেজিস্ট্রেশনের পরে পুরনো ব্যাকআপ) লেনদেন ভুল লোকের নামে বসত */
+async function assertSamePeople(users) {
+  const old = new Map((users || []).filter((u) => u.created_at).map((u) => [Number(u.id), new Date(u.created_at).getTime()]));
+  if (!old.size) return;
+  const now = await pool.query('SELECT id, created_at FROM users WHERE id = ANY($1::int[])', [[...old.keys()]]);
+  const clash = now.rows.filter((u) => u.created_at && Math.abs(new Date(u.created_at).getTime() - old.get(u.id)) > 1000);
+  if (clash.length) throw new Error(`রিস্টোর বাতিল: ${clash.length}টা ইউজার-নম্বরে এখন অন্য অ্যাকাউন্ট আছে। খালি ডাটাবেসে রিস্টোর করুন।`);
+}
+
+async function restoreIntoEmpty(plan, wanted, data, record) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // migration-এর বসানো ডিফল্ট সারি (সেটিংস, রোল, লেভেল, প্রথম অ্যাডমিন) সরিয়ে ব্যাকআপেরগুলো।
+    // যে টেবিল ব্যাকআপে নেই কিন্তু মোছা টেবিলের ওপর নির্ভরশীল, সেটাও খালি করতে হয়।
+    const clear = new Set(wanted.filter((t) => t !== 'backup_history'));
+    for (const t of plan.order) if (t !== 'backup_history' && [...plan.tables.get(t).parents].some((p) => clear.has(p))) clear.add(t);
+    for (const t of [...plan.order].reverse()) if (clear.has(t)) await client.query(`DELETE FROM ${quoteIdent(t)}`);
+    const results = await insertTables(client, plan, wanted, data);
+    const lost = lostMoneyRows(results._skipped);
+    if (lost.length && !partialAllowed()) { results._cancelled = true; await client.query('ROLLBACK'); return results; }
+    // পরের নতুন সারি যেন ফেরানো সারির id-তে ধাক্কা না খায়
+    for (const t of wanted) {
+      for (const { column, seq } of plan.tables.get(t).serials) {
+        await client.query(`SELECT setval($1::regclass, GREATEST((SELECT COALESCE(MAX(${quoteIdent(column)}), 0) FROM ${quoteIdent(t)}), 1))`, [seq]);
+      }
+    }
+    await client.query('COMMIT');
+    return results;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    await pool.query(`UPDATE backup_history SET status = 'restore_failed', error_message = $2 WHERE id = $1`, [record.id, err.message]).catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/** db = pool (চালু সাইট) বা ট্রানজেকশনের client; client হলে প্রতিটা ব্যাচ/সারি SAVEPOINT-এ, যাতে একটা খারাপ সারি বাকিটা না আটকায় */
+async function insertTables(db, plan, wanted, data) {
   const results = {};
   const skipped = {};
-  // ব্যাচপ্রতি এতগুলো সারি একটাই multi-row INSERT-এ পাঠানো হয়। আগে প্রতিটা সারির জন্য
-  // আলাদা round-trip লাগত (measured: ৩০,০০০ সারিতে ৩০,৭৭৫ কোয়েরি, ১৭.১ সেকেন্ড — দেখুন
-  // tests/integration/restorePerformance.test.js)। ব্যাচ ব্যর্থ হলে (যেমন কোনো একটা সারিতে
-  // অপ্রত্যাশিত টাইপ/কনস্ট্রেইন্ট সমস্যা) সেই ব্যাচটাই শুধু row-by-row fallback-এ চলে যায়,
-  // যাতে আগের মতো একটা খারাপ সারি বাকি সারিগুলোকে না আটকায় (per-row skip আচরণ অক্ষত থাকে)।
+  const attempt = async (sql, params) => {
+    if (db === pool) return pool.query(sql, params);
+    await db.query('SAVEPOINT r');
+    try {
+      const r = await db.query(sql, params);
+      await db.query('RELEASE SAVEPOINT r');
+      return r;
+    } catch (e) { await db.query('ROLLBACK TO SAVEPOINT r'); throw e; }
+  };
+  // ব্যাচপ্রতি এতগুলো সারি একটাই multi-row INSERT-এ (tests/integration/restorePerformance.test.js)। ব্যাচ ব্যর্থ হলে শুধু
+  // সেই ব্যাচ সারি ধরে ধরে আবার, যাতে একটা খারাপ সারি বাকি সারিগুলোকে না আটকায়।
   const BATCH_SIZE = 500;
-  for (const table of RESTORE_ORDER) {
-    let rows = parsed.tables[table];
+  for (const table of wanted) {
+    const meta = plan.tables.get(table);
+    let rows = data[table];
     // K2: ইমপোর্ট/রিস্টোরও holder_name-এর সার্ভার-ভ্যালিডেটর মানে — পুরনো ব্যাকআপে সাধারণ টেক্সটে থাকা পাসওয়ার্ড-সদৃশ মান ফিরে আসে না
     // (অবৈধ হলে শুধু ওই ঘর NULL; কার্ড সারি বাদ যায় না)।
-    if (table === 'bank_cards' && Array.isArray(rows) && rows.length) {
-      rows = require('../utils/holderName').sanitizeImportedRows(rows).rows;
-    }
-    if (!rows || rows.length === 0) { results[table] = 0; continue; }
-    const jsonCols = new Set(); // pg অ্যারেকে JSON নয়, PostgreSQL অ্যারে হিসেবে পাঠায়; তাই নিজে লেখা
-    const knownCols = new Set((await pool.query(
-      "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = $1 AND table_name = $2 AND is_generated = 'NEVER'",
-      ['public', table])).rows.map((r) => { if (/^jsonb?$/.test(r.data_type)) jsonCols.add(r.column_name); return r.column_name; }));
-    const columns = Object.keys(rows[0]).filter((c) => knownCols.has(c));
+    if (table === 'bank_cards' && rows.length) rows = require('../utils/holderName').sanitizeImportedRows(rows).rows;
+    if (rows.length === 0) { results[table] = 0; continue; }
+    const columns = Object.keys(rows[0]).filter((c) => meta.columns.includes(c));
     if (!columns.length) { results[table] = 0; skipped[table] = rows.length; continue; }
     const colList = columns.map(quoteIdent).join(', ');
     // migration এক সারি ডিফল্ট মান বসিয়ে রাখে; অ্যাডমিন কখনো না বদলালে সেটার জায়গায় ব্যাকআপের মান বসে
-    if (table === 'sms_settings') await pool.query('DELETE FROM sms_settings WHERE updated_by IS NULL');
-    const conflictKey = TABLE_CONFLICT_KEY[table] || 'id';
-    const deferred = (SELF_REFERENCING_COLUMNS[table] || []).filter(c => columns.includes(c));
-    const valueOf = (row, c) => (deferred.includes(c) ? null : jsonCols.has(c) && row[c] !== null && row[c] !== undefined ? JSON.stringify(row[c]) : row[c]);
+    if (table === 'sms_settings') await attempt('DELETE FROM sms_settings WHERE updated_by IS NULL');
+    const conflictKey = TABLE_CONFLICT_KEY[table] || meta.pk;
+    const onConflict = conflictKey.length ? `ON CONFLICT (${quoteIdent(conflictKey)}) DO NOTHING` : 'ON CONFLICT DO NOTHING';
+    // নিজের টেবিলকেই দেখানো কলাম (users.referred_by_id): সব সারি ঢোকার পরে বসে
+    const deferred = meta.selfRefs.filter((c) => columns.includes(c));
+    const valueOf = (row, c) => {
+      const v = row[c];
+      if (v === null || v === undefined || deferred.includes(c)) return null;
+      if (meta.json.has(c)) return JSON.stringify(v); // pg অ্যারেকে JSON নয়, PostgreSQL অ্যারে হিসেবে পাঠায়; তাই নিজে লেখা
+      if (meta.bytea.has(c)) return Buffer.from(v.data || v);
+      return v;
+    };
+    const insert = (chunk) => {
+      const params = [];
+      const tuples = chunk.map((row) => `(${columns.map((c) => { params.push(valueOf(row, c)); return `$${params.length}`; }).join(', ')})`);
+      return attempt(`INSERT INTO ${quoteIdent(table)} (${colList}) VALUES ${tuples.join(', ')} ${onConflict}`, params);
+    };
+    // PostgreSQL এক কোয়েরিতে ৬৫,৫৩৫টার বেশি মান নেয় না
+    const size = Math.min(BATCH_SIZE, Math.floor(65000 / columns.length));
     let inserted = 0;
     let failed = 0;
-
-    const insertOneRow = async (row) => {
-      const values = columns.map((c) => valueOf(row, c));
-      const placeholders = values.map((_, i) => `$${i + 1}`).join(', ');
+    for (let i = 0; i < rows.length; i += size) {
+      const chunk = rows.slice(i, i + size);
       try {
-        // বিদ্যমান ডেটা কখনো মোছা/ওভাররাইট হয় না — শুধু প্রাইমারি-কী conflict এ skip (নন-ডেস্ট্রাক্টিভ রিস্টোর)
-        const r = await pool.query(
-          `INSERT INTO ${quoteIdent(table)} (${colList}) VALUES (${placeholders}) ON CONFLICT (${quoteIdent(conflictKey)}) DO NOTHING`,
-          values
-        );
-        inserted += r.rowCount;
+        inserted += (await insert(chunk)).rowCount;
       } catch (e) {
-        failed++;
-        console.error(`restore: ${table} row skip —`, e.message);
-      }
-    };
-
-    for (let i = 0; i < rows.length; i += BATCH_SIZE) {
-      const chunk = rows.slice(i, i + BATCH_SIZE);
-      const params = [];
-      const tuples = chunk.map((row) => {
-        const rowVals = columns.map((c) => valueOf(row, c));
-        const placeholders = rowVals.map((v) => { params.push(v); return `$${params.length}`; });
-        return `(${placeholders.join(', ')})`;
-      });
-      try {
-        const r = await pool.query(
-          `INSERT INTO ${quoteIdent(table)} (${colList}) VALUES ${tuples.join(', ')} ON CONFLICT (${quoteIdent(conflictKey)}) DO NOTHING`,
-          params
-        );
-        inserted += r.rowCount;
-      } catch (e) {
-        // পুরো ব্যাচ বাতিল না করে row-by-row fallback — কোনো একটা সারির সমস্যা যেন বাকি
-        // সুস্থ সারিগুলোকে (আগের row-by-row আচরণের মতোই) স্কিপ না করিয়ে দেয়
-        for (const row of chunk) await insertOneRow(row);
+        for (const row of chunk) {
+          try { inserted += (await insert([row])).rowCount; } catch (err) { failed++; console.error(`restore: ${table} row skip —`, err.message); }
+        }
       }
     }
 
     // দ্বিতীয় পাস — সব সারি ঢোকার পর self-referencing কলামগুলোর আসল মান বসানো হয়।
     for (const col of deferred) {
-      for (const row of rows) {
-        if (row[col] === null || row[col] === undefined) continue;
-        try {
-          await pool.query(
-            `UPDATE ${quoteIdent(table)} SET ${quoteIdent(col)} = $1 WHERE ${quoteIdent(conflictKey)} = $2 AND ${quoteIdent(col)} IS NULL`,
-            [row[col], row[conflictKey]]
-          );
-        } catch (e) {
-          console.error(`restore: ${table}.${col} backfill skip —`, e.message);
+      const links = rows.filter((row) => row[col] !== null && row[col] !== undefined);
+      const key = conflictKey[0];
+      const link = (chunk) => attempt(
+        `UPDATE ${quoteIdent(table)} AS t SET ${quoteIdent(col)} = v.val
+           FROM unnest($1::bigint[], $2::bigint[]) AS v(k, val) WHERE t.${quoteIdent(key)} = v.k AND t.${quoteIdent(col)} IS NULL`,
+        [chunk.map((r) => r[key]), chunk.map((r) => r[col])]);
+      for (let i = 0; i < links.length; i += BATCH_SIZE) {
+        const chunk = links.slice(i, i + BATCH_SIZE);
+        try { await link(chunk); } catch (e) {
+          for (const row of chunk) await link([row]).catch((err) => console.error(`restore: ${table}.${col} backfill skip —`, err.message));
         }
       }
     }
 
     results[table] = inserted;
-    // আগে ব্যর্থ সারিগুলো শুধু console-এ যেত, রিটার্ন ভ্যালুতে কিছু বোঝা যেত না — অ্যাডমিন
-    // প্যানেলে রিস্টোর সবসময় "সফল" দেখাত যদিও সারি হারিয়ে যেত। এখন গুনতিটা রিপোর্ট হয়।
+    // ব্যর্থ সারি গুনে রিপোর্ট হয়, যাতে আংশিক রিস্টোর "সফল" না দেখায়
     if (failed > 0) skipped[table] = failed;
   }
   if (Object.keys(skipped).length) results._skipped = skipped;
+  return results;
+}
 
-  // আর্থিক টেবিলে একটা সারিও হারানো চলে না।
-  //
-  // আগে যেকোনো টেবিলের ব্যর্থ সারি শুধু গোনা হতো, রিস্টোর তবু "সম্পন্ন" ধরা
-  // হতো। ব্যালেন্স, লেজার বা পেমেন্ট রেকর্ডের ক্ষেত্রে এটা বিপজ্জনক: users
-  // রিস্টোর হলো কিন্তু coin_transactions-এর কিছু সারি বাদ পড়ল — তখন ব্যালেন্স
-  // ও লেজার আর মেলে না, অথচ অ্যাডমিন জানেন রিস্টোর সফল হয়েছে।
-  //
-  // এখন এসব টেবিলে সারি বাদ পড়লে রিস্টোর স্পষ্টভাবে ব্যর্থ হয়। জরুরি
-  // পুনরুদ্ধারে আংশিক ডেটা নিয়েও এগোতে হলে BACKUP_ALLOW_PARTIAL_RESTORE=true
-  // দিয়ে সচেতনভাবে অনুমতি দিতে হবে — নিঃশব্দে নয়।
-  const FINANCIAL_TABLES = [
-    'users', 'coin_transactions', 'payment_requests', 'bets',
-    'kyc_requests', 'loyalty_ledger', 'bank_cards'
-  ];
-  const financialLoss = Object.entries(skipped).filter(([table]) => FINANCIAL_TABLES.includes(table));
-  const allowPartial = String(process.env.BACKUP_ALLOW_PARTIAL_RESTORE || '').toLowerCase() === 'true';
+const partialAllowed = () => String(process.env.BACKUP_ALLOW_PARTIAL_RESTORE || '').toLowerCase() === 'true';
+// আর্থিক টেবিলে একটা সারিও হারানো চলে না।
+//
+// আগে যেকোনো টেবিলের ব্যর্থ সারি শুধু গোনা হতো, রিস্টোর তবু "সম্পন্ন" ধরা
+// হতো। ব্যালেন্স, লেজার বা পেমেন্ট রেকর্ডের ক্ষেত্রে এটা বিপজ্জনক: users
+// রিস্টোর হলো কিন্তু coin_transactions-এর কিছু সারি বাদ পড়ল — তখন ব্যালেন্স
+// ও লেজার আর মেলে না, অথচ অ্যাডমিন জানেন রিস্টোর সফল হয়েছে।
+//
+// এখন এসব টেবিলে সারি বাদ পড়লে রিস্টোর স্পষ্টভাবে ব্যর্থ হয়। জরুরি
+// পুনরুদ্ধারে আংশিক ডেটা নিয়েও এগোতে হলে BACKUP_ALLOW_PARTIAL_RESTORE=true
+// দিয়ে সচেতনভাবে অনুমতি দিতে হবে — নিঃশব্দে নয়।
+const MONEY_TABLES = new Set([
+  'users', 'coin_transactions', 'payment_requests', 'bets', 'accumulators', 'accumulator_selections', 'kyc_requests', 'loyalty_ledger', 'bank_cards',
+  'agents', 'agent_ledger', 'deposit_turnovers', 'provider_transactions', 'live_wallet_transfers', 'dbg_transfers', 'live_bad_debts',
+  'deposit_reversals', 'referral_rewards', 'referral_reward_adjustments', 'referral_deposit_cycles'
+]);
+const lostMoneyRows = (skipped) => Object.entries(skipped || {}).filter(([table]) => MONEY_TABLES.has(table));
 
-  if (financialLoss.length && !allowPartial) {
+async function finishRestore(record, results) {
+  const financialLoss = lostMoneyRows(results._skipped);
+  if (financialLoss.length && !partialAllowed()) {
     const detail = financialLoss.map(([t, n]) => `${t}: ${n}টি সারি`).join(', ');
     await pool.query(
       `UPDATE backup_history SET status = 'restore_failed', error_message = $2 WHERE id = $1`,
@@ -539,6 +564,28 @@ async function listUsableBackups({ type = '', perType = 3 } = {}) {
     count[b.type] = (count[b.type] || 0) + 1;
     return true;
   });
+}
+
+/**
+ * আগে ডাউনলোড করে রাখা ব্যাকআপ ফাইল আবার তালিকায় তোলা (নতুন সার্ভারে ডিস্ক খালি থাকে)। রিস্টোর আলাদা বাটনে।
+ * শুধু এই সাইটের কী দিয়ে বানানো (AES-GCM) ফাইল নেওয়া হয়: নইলে বানানো ফাইল দিয়ে যে কেউ অ্যাডমিন ঢোকাতে পারত।
+ */
+async function importBackupFile(buffer, { createdById, createdByUsername } = {}) {
+  const flag = buffer && buffer.length ? buffer[0] : -1;
+  const encrypted = flag === 0x01 || flag === 0x03;
+  if (!encrypted && (isEncryptionEnabled() || isProduction())) throw new PublicError('এটা এই সাইটের ব্যাকআপ ফাইল নয়।');
+  let type = 'uploads';
+  try {
+    if (flag === 0x02 || flag === 0x03) unpackUploadsBuffer(buffer);
+    else type = JSON.parse(unpackBuffer(buffer).toString('utf8')).type;
+  } catch (e) {
+    throw new PublicError('ফাইলটা খোলা গেল না: অসম্পূর্ণ, অথবা অন্য কী দিয়ে বানানো।');
+  }
+  if (!['database', 'config', 'uploads'].includes(type)) throw new PublicError('এটা এই সাইটের ব্যাকআপ ফাইল নয়।');
+  ensureBackupDir();
+  const filename = backupFilename(type === 'database' ? 'db' : type);
+  await fsp.writeFile(path.join(BACKUP_DIR, filename), buffer);
+  return saveBackupRecord({ type, filename, sizeBytes: buffer.length, checksum: sha256(buffer), status: 'completed', source: 'manual', createdById, createdByUsername });
 }
 
 async function getBackupById(id) {
@@ -766,6 +813,6 @@ async function pruneOldScheduledBackups() {
 const inBackup = (fn) => (...args) => require('./dbContext').runAs('backup', () => fn(...args));
 module.exports = { quoteIdent,
   createDatabaseBackup: inBackup(createDatabaseBackup), createUploadsBackup, createConfigBackup,
-  restoreBackup: inBackup(restoreBackup), listBackups, listUsableBackups, getBackupById, deleteBackup, getBackupFilePath,
+  restoreBackup: inBackup(restoreBackup), importBackupFile: inBackup(importBackupFile), listBackups, listUsableBackups, getBackupById, deleteBackup, getBackupFilePath,
   scheduleAutoBackup, stopAutoBackup, runScheduledBackups: inBackup(runScheduledBackups), runScheduledBackupsOnce, isEncryptionEnabled, BACKUP_DIR, packBuffer, unpackBuffer
 };

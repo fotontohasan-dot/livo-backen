@@ -3031,7 +3031,7 @@ router.post('/users/:id/ban', rbac.requirePermission('users_ban'), requireIntPar
       req.flash('error', req.t('admin_staff_edit_denied'));
       return redirectBack(req, res, '/admin');
     }
-    const r = await pool.query('UPDATE users SET is_banned = NOT is_banned WHERE id = $1 RETURNING is_banned, username', [req.params.id]);
+    const r = await pool.query('UPDATE users SET is_banned = NOT COALESCE(is_banned, false), banned_by_agent = false WHERE id = $1 RETURNING is_banned, username', [req.params.id]);
     invalidateSocketAuth(req.params.id);
     if (r.rows[0]) {
       // isAuth মিডলওয়্যার active/banned স্ট্যাটাস ৩০ সেকেন্ডের জন্য ক্যাশ করে (middleware/auth.js)।
@@ -3071,7 +3071,7 @@ router.post('/users/bulk-ban', rbac.requirePermission('users_ban'), async (req, 
         results.push({ id, success: false, error: req.t('admin_staff_edit_denied') });
         continue;
       }
-      const r = await pool.query('UPDATE users SET is_banned = true WHERE id = $1 AND is_banned = false RETURNING username', [id]);
+      const r = await pool.query('UPDATE users SET is_banned = true, banned_by_agent = false WHERE id = $1 AND (is_banned IS NOT TRUE OR banned_by_agent) RETURNING username', [id]);
       if (r.rows[0]) {
         await cache.del(cacheKeys.userActiveStatus(id)).catch(() => {});
         results.push({ id, success: true, username: r.rows[0].username });
@@ -4337,6 +4337,27 @@ router.get('/bot-monitoring', rbac.requirePermission('bot_monitoring_manage'), a
 // ==================== Role & Permission Management (RBAC) ====================
 // এই সব রুট শুধু roles_manage permission থাকা admin ব্যবহার করতে পারবে;
 // role_key সেট না থাকা (backward-compatible সুপার-অ্যাডমিন-সমতুল্য) admin-রাও অ্যাক্সেস পাবে।
+// নিজের যে ক্ষমতা নেই তা role বানানো, বদলানো, ক্লোন, import বা বাল্ক — কোনো পথেই দেওয়া যায় না।
+// @returns {Promise<boolean>} true = আটকানো হয়েছে, উত্তরও পাঠানো হয়েছে
+async function refuseBeyondCaller(req, res, permissions, what, back = '/admin/roles') {
+  const caller = await rbac.getUserPermissions(req.session.user.id);
+  if (caller.isSuperAdmin) return false;
+  const beyond = rbac.permissionsBeyondCaller(caller.permissions, permissions || {});
+  if (!beyond.length) return false;
+  await logAdminAction(req.session.user.id, req.session.user.username, 'PERMISSION_ESCALATION_BLOCKED',
+    `${what}: নিজের ক্ষমতার বাইরের permission দেওয়ার চেষ্টা: ${beyond.join(', ')}`.slice(0, 900), req.ip);
+  req.flash('error', req.t('admin_permission_escalation_blocked'));
+  res.redirect(back);
+  return true;
+}
+
+// ফাইলসহ ফর্ম public/js/views/admin-file-form.js দিয়ে আসে (CSRF টোকেন হেডারে, কারণ multipart বডি তখনো পড়া হয়নি)।
+// তাকে redirect-এর বদলে ঠিকানাটা JSON-এ দেওয়া হয়, নইলে flash বার্তা fetch-এই খরচ হয়ে যেত।
+function fileForm(req, res, next) {
+  if (req.xhr) res.redirect = (url) => res.json({ redirect: url });
+  next();
+}
+
 router.get('/roles', rbac.requirePermission('roles_manage'), async (req, res) => {
   try {
     const roles = await rbac.listRoles();
@@ -4364,19 +4385,7 @@ router.post('/roles', rbac.requirePermission('roles_manage'), requireRecentAdmin
     Object.keys(rbac.PERMISSIONS).forEach(key => { permissions[key] = req.body[`perm_${key}`] === 'on'; });
 
     // নতুন role তৈরিতেও একই গার্ড।
-    const creator = await rbac.getUserPermissions(req.session.user.id);
-    if (!creator.isSuperAdmin) {
-      const beyond = rbac.permissionsBeyondCaller(creator.permissions, permissions);
-      if (beyond.length > 0) {
-        await logAdminAction(
-          req.session.user.id, req.session.user.username, 'PERMISSION_ESCALATION_BLOCKED',
-          `নতুন role-এ নিজের ক্ষমতার বাইরের permission দেওয়ার চেষ্টা: ${beyond.join(', ')}`,
-          req.ip
-        );
-        req.flash('error', req.t('admin_permission_escalation_blocked'));
-        return res.redirect('/admin/roles');
-      }
-    }
+    if (await refuseBeyondCaller(req, res, permissions, 'নতুন role')) return;
     const role = await rbac.createRole({ name: req.body.name, description: sanitizeText(req.body.description || ''), permissions });
     await logAdminAction(req.session.user.id, req.session.user.username, 'ROLE_CREATED', `নতুন Role: ${role.name} (${role.key})`, req.ip);
     req.flash('success', req.t('admin_role_created').replace('{value}', role.name));
@@ -4400,6 +4409,45 @@ router.get('/roles/:id/edit', rbac.requirePermission('roles_manage'), async (req
   }
 });
 
+// '/roles/:id'-এর আগে থাকতে হবে, নইলে bulk-permission-update ও import-কে role id ধরে নেয়
+router.post('/roles/bulk-permission-update', rbac.requirePermission('roles_manage'), requireRecentAdmin2FA, async (req, res) => {
+  try {
+    const roleIds = [].concat(req.body.role_ids || []);
+    const permKey = req.body.perm_key;
+    const value = req.body.perm_value === 'true';
+    if (!roleIds.length || !rbac.PERMISSIONS[permKey]) { req.flash('error', req.t('admin_select_role_and_permission')); return res.redirect('/admin/roles/matrix'); }
+    if (await refuseBeyondCaller(req, res, { [permKey]: value }, 'বাল্ক আপডেট', '/admin/roles/matrix')) return;
+    const updated = await rbac.bulkUpdatePermission(roleIds, permKey, value);
+    await logAdminAction(req.session.user.id, req.session.user.username, 'PERMISSION_CHANGED', `বাল্ক আপডেট — "${permKey}" = ${value} এই Role-গুলোতে: ${updated.join(', ')}`, req.ip);
+    req.flash('success', req.t('admin_roles_updated_count').replace('{value}', updated.length));
+    res.redirect('/admin/roles/matrix');
+  } catch (err) {
+    console.error('role bulk permission update error:', err && err.stack ? err.stack : err);
+    req.flash('error', publicMessage(err, req.t('admin_bulk_update_failed')));
+    res.redirect('/admin/roles/matrix');
+  }
+});
+
+router.post('/roles/import', rbac.requirePermission('roles_manage'), fileForm, requireRecentAdmin2FA, upload.single('file'), async (req, res) => {
+  try {
+    if (!req.file) throw new Error(req.t('admin_select_json_file'));
+    const data = JSON.parse(req.file.buffer.toString('utf8'));
+    const asked = {};
+    for (const item of Array.isArray(data) ? data : []) for (const [k, v] of Object.entries((item && item.permissions) || {})) if (v === true) asked[k] = true;
+    if (await refuseBeyondCaller(req, res, asked, 'Role import')) return;
+    const result = await rbac.importRoles(data);
+    await logAdminAction(req.session.user.id, req.session.user.username, 'ROLES_IMPORTED', `Import: ${result.created} তৈরি, ${result.updated} আপডেট, ${result.skipped} স্কিপ`, req.ip);
+    req.flash('success', req.t('admin_import_done').replace('{value1}', result.created).replace('{value2}', result.updated).replace('{value3}', result.skipped));
+    res.redirect('/admin/roles');
+  } catch (err) {
+    // JSON.parse / pg এরর মেসেজে ফাইল পাথ ও ইন্টারনাল বিবরণ আসতে পারে — শুধু ইচ্ছাকৃত
+    // ভ্যালিডেশন বার্তাগুলোই (PublicError) অ্যাডমিনকে দেখানো হয়।
+    console.error('roles import error:', err && err.stack ? err.stack : err);
+    req.flash('error', req.t('admin_import_failed_prefix') + publicMessage(err, req.t('admin_file_unreadable')));
+    res.redirect('/admin/roles');
+  }
+});
+
 router.post('/roles/:id', rbac.requirePermission('roles_manage'), requireRecentAdmin2FA, async (req, res) => {
   try {
     const existing = await rbac.getRole(req.params.id);
@@ -4415,19 +4463,7 @@ router.post('/roles/:id', rbac.requirePermission('roles_manage'), requireRecentA
     //
     // এখন super_admin ছাড়া কেউ এমন permission দিতে পারবে না যা তার নিজের
     // নেই — একজন কেবল নিজের ক্ষমতার উপসেট বিতরণ করতে পারে।
-    const caller = await rbac.getUserPermissions(req.session.user.id);
-    if (!caller.isSuperAdmin) {
-      const beyond = rbac.permissionsBeyondCaller(caller.permissions, permissions);
-      if (beyond.length > 0) {
-        await logAdminAction(
-          req.session.user.id, req.session.user.username, 'PERMISSION_ESCALATION_BLOCKED',
-          `Role #${req.params.id}-এ নিজের ক্ষমতার বাইরের permission দেওয়ার চেষ্টা: ${beyond.join(', ')}`,
-          req.ip
-        );
-        req.flash('error', req.t('admin_permission_escalation_blocked'));
-        return res.redirect('/admin/roles');
-      }
-    }
+    if (await refuseBeyondCaller(req, res, permissions, `Role #${req.params.id}`)) return;
     const role = await rbac.updateRole(req.params.id, { name: existing.is_system ? existing.name : req.body.name, description: sanitizeText(req.body.description || ''), permissions });
     await logAdminAction(req.session.user.id, req.session.user.username, 'PERMISSION_CHANGED', `Role "${role.name}"-এর permission আপডেট করা হয়েছে`, req.ip);
     req.flash('success', req.t('admin_role_updated').replace('{value}', role.name));
@@ -4441,6 +4477,8 @@ router.post('/roles/:id', rbac.requirePermission('roles_manage'), requireRecentA
 
 router.post('/roles/:id/clone', rbac.requirePermission('roles_manage'), requireRecentAdmin2FA, async (req, res) => {
   try {
+    const source = await rbac.getRole(req.params.id);
+    if (source && await refuseBeyondCaller(req, res, source.permissions, `Role "${source.name}" ক্লোন`)) return;
     const role = await rbac.cloneRole(req.params.id, req.body.name);
     await logAdminAction(req.session.user.id, req.session.user.username, 'ROLE_CLONED', `"${req.params.id}" থেকে ক্লোন করে নতুন Role: ${role.name}`, req.ip);
     req.flash('success', req.t('admin_role_cloned').replace('{value}', role.name));
@@ -4466,23 +4504,6 @@ router.post('/roles/:id/delete', rbac.requirePermission('roles_manage'), require
   }
 });
 
-router.post('/roles/bulk-permission-update', rbac.requirePermission('roles_manage'), requireRecentAdmin2FA, async (req, res) => {
-  try {
-    const roleIds = [].concat(req.body.role_ids || []);
-    const permKey = req.body.perm_key;
-    const value = req.body.perm_value === 'true';
-    if (!roleIds.length || !rbac.PERMISSIONS[permKey]) { req.flash('error', req.t('admin_select_role_and_permission')); return res.redirect('/admin/roles/matrix'); }
-    const updated = await rbac.bulkUpdatePermission(roleIds, permKey, value);
-    await logAdminAction(req.session.user.id, req.session.user.username, 'PERMISSION_CHANGED', `বাল্ক আপডেট — "${permKey}" = ${value} এই Role-গুলোতে: ${updated.join(', ')}`, req.ip);
-    req.flash('success', req.t('admin_roles_updated_count').replace('{value}', updated.length));
-    res.redirect('/admin/roles/matrix');
-  } catch (err) {
-    console.error('role bulk permission update error:', err && err.stack ? err.stack : err);
-    req.flash('error', publicMessage(err, req.t('admin_bulk_update_failed')));
-    res.redirect('/admin/roles/matrix');
-  }
-});
-
 router.get('/roles/export', rbac.requirePermission('roles_manage'), async (req, res) => {
   try {
     const roles = await rbac.listRoles();
@@ -4498,22 +4519,6 @@ router.get('/roles/export', rbac.requirePermission('roles_manage'), async (req, 
   }
 });
 
-router.post('/roles/import', rbac.requirePermission('roles_manage'), requireRecentAdmin2FA, upload.single('file'), async (req, res) => {
-  try {
-    if (!req.file) throw new Error(req.t('admin_select_json_file'));
-    const data = JSON.parse(req.file.buffer.toString('utf8'));
-    const result = await rbac.importRoles(data);
-    await logAdminAction(req.session.user.id, req.session.user.username, 'ROLES_IMPORTED', `Import: ${result.created} তৈরি, ${result.updated} আপডেট, ${result.skipped} স্কিপ`, req.ip);
-    req.flash('success', req.t('admin_import_done').replace('{value1}', result.created).replace('{value2}', result.updated).replace('{value3}', result.skipped));
-    res.redirect('/admin/roles');
-  } catch (err) {
-    // JSON.parse / pg এরর মেসেজে ফাইল পাথ ও ইন্টারনাল বিবরণ আসতে পারে — শুধু ইচ্ছাকৃত
-    // ভ্যালিডেশন বার্তাগুলোই (PublicError) অ্যাডমিনকে দেখানো হয়।
-    console.error('roles import error:', err && err.stack ? err.stack : err);
-    req.flash('error', req.t('admin_import_failed_prefix') + publicMessage(err, req.t('admin_file_unreadable')));
-    res.redirect('/admin/roles');
-  }
-});
 
 // ইউজারদের Role এসাইনমেন্ট
 router.get('/user-roles', rbac.requirePermission('roles_manage'), async (req, res) => {
@@ -4564,8 +4569,7 @@ router.post('/user-roles/:userId/assign', rbac.requirePermission('roles_manage')
     if (!caller.isSuperAdmin) {
       const target = await rbac.getUserPermissions(req.params.userId);
       const role = await rbac.getRole(requestedRoleKey);
-      const self = String(req.params.userId) === String(req.session.user.id);
-      if (target.isSuperAdmin || !role || (self && rbac.permissionsBeyondCaller(caller.permissions, role.permissions || {}).length)) return refuse();
+      if (target.isSuperAdmin || !role || rbac.permissionsBeyondCaller(caller.permissions, role.permissions || {}).length) return refuse();
     }
     await rbac.assignUserRole(req.params.userId, requestedRoleKey);
     await logAdminAction(req.session.user.id, req.session.user.username, 'ROLE_CHANGED',
@@ -5635,6 +5639,27 @@ router.post('/backups/create', rbac.requirePermission('backups_manage'), ...back
     console.error('Backup create error:', err && err.stack ? err.stack : err);
     res.redirect('/admin/backups?error=1');
   }
+});
+
+// আগে ডাউনলোড করে রাখা ব্যাকআপ ফাইল আবার তালিকায় তোলা
+const backupUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 200 * 1024 * 1024, files: 1 } });
+router.post('/backups/upload', rbac.requirePermission('backups_manage'), fileForm, (req, res, next) => {
+  backupUpload.single('file')(req, res, (err) => {
+    if (!err) return next();
+    req.flash('error', req.t('abk_upload_failed'));
+    return res.redirect('/admin/backups');
+  });
+}, ...backup2FA('BACKUP_UPLOAD'), async (req, res) => {
+  try {
+    if (!req.file) { req.flash('error', req.t('abk_upload_failed')); return res.redirect('/admin/backups'); }
+    const record = await backupManager.importBackupFile(req.file.buffer, { createdById: req.session.user.id, createdByUsername: req.session.user.username });
+    await logAdminAction(req.session.user.id, req.session.user.username, 'BACKUP_UPLOADED', `${record.type} ব্যাকআপ ফাইল আপলোড হয়েছে (${record.filename})`, req.ip);
+    req.flash('success', req.t('abk_upload_done'));
+  } catch (err) {
+    console.error('Backup upload error:', err && err.stack ? err.stack : err);
+    req.flash('error', publicMessage(err, req.t('abk_upload_failed')));
+  }
+  res.redirect('/admin/backups');
 });
 
 router.post('/backups/:id/download', rbac.requirePermission('backups_manage'), requireIntParam('id'), ...backup2FA('BACKUP_DOWNLOAD'), async (req, res) => {
