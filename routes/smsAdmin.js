@@ -71,6 +71,11 @@ router.post('/admin/sms-deposit/pair-code', isAdminForbidden, rbac.requirePermis
   }
 });
 
+router.post('/admin/sms-deposit/gate-pin', isAdminForbidden, rbac.requirePermission('sms_deposit_manage'), ...fa('SMS_GATE_PIN'), act('SMS_GATE_PIN_SET', 'অনুবাদ অ্যাপের গেট পিন বদলানো হয়েছে', async (req) => {
+  await config.setGatePin(req.body.pin, req.session.user.id);
+  return { note: 'পিন বদলানো হয়েছে (পিন লগে নেই)' };
+}));
+
 router.post('/admin/sms-deposit/stop-all', isAdminForbidden, rbac.requirePermission('sms_deposit_manage'), act('SMS_AUTO_STOP_ALL', 'SMS ডিপোজিট: সব অটো বন্ধ', async () => ({ stopped: await admin.stopAll() })));
 
 router.post('/admin/sms-deposit/devices/:id/revoke', isAdminForbidden, rbac.requirePermission('sms_deposit_manage'), act('SMS_DEVICE_REVOKED', 'পেমেন্ট ফোন বাতিল', async (req, by) => {

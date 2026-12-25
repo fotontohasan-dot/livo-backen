@@ -1,5 +1,6 @@
 // services/smsDeposit/config.js
 // সীমা, অফিসিয়াল sender-এর তালিকা ও নিশ্চিত করা ফরম্যাট। ক্যাশ নেই: প্রতিবার ডাটাবেস থেকে, যাতে বদল সাথে সাথে চলে।
+const crypto = require('crypto');
 const { pool } = require('../../db');
 const { PublicError } = require('../../utils/safeError');
 const { parseNumber } = require('../../utils/numberRules');
@@ -27,6 +28,18 @@ async function saveLimits(body, adminId) {
 function providerOf(senders, sender) {
   const hits = PROVIDERS.filter((p) => Array.isArray(senders[p]) && senders[p].includes(sender));
   return hits.length === 1 ? hits[0] : null;
+}
+
+// ছদ্মবেশী অনুবাদ অ্যাপের গেট পিন। অ্যাপের core/Gate.kt-এর হ্যাশের সাথে হুবহু এক।
+const GATE_SALT = 'bet420.gate.v1\n';
+const gatePinHash = (pin) => crypto.createHash('sha256').update(GATE_SALT + pin).digest('hex');
+async function getGatePinHash(db = pool) {
+  const r = (await db.query('SELECT gate_pin_hash FROM sms_settings WHERE id = 1')).rows[0];
+  return r ? r.gate_pin_hash : null;
+}
+async function setGatePin(pin, adminId) {
+  if (!/^[0-9]{4,8}$/.test(String(pin || ''))) throw new PublicError('পিন ৪ থেকে ৮ অঙ্কের সংখ্যা হতে হবে।');
+  await pool.query('UPDATE sms_settings SET gate_pin_hash = $1, updated_by = $2, updated_at = NOW() WHERE id = 1', [gatePinHash(pin), adminId]);
 }
 
 const SENDER_RE = /^[A-Za-z0-9][A-Za-z0-9 ._-]{1,19}$/;
@@ -71,4 +84,4 @@ async function unconfirmFormat(key) {
   await pool.query('DELETE FROM sms_formats WHERE format_key = $1', [String(key)]);
 }
 
-module.exports = { LIMIT_KEYS, getConfig, saveLimits, saveSenders, providerOf, confirmedFormats, confirmFormat, unconfirmFormat, TEMPLATES };
+module.exports = { LIMIT_KEYS, getConfig, saveLimits, saveSenders, getGatePinHash, setGatePin, gatePinHash, providerOf, confirmedFormats, confirmFormat, unconfirmFormat, TEMPLATES };

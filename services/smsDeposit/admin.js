@@ -29,8 +29,10 @@ async function pageData() {
   const confirmed = await config.confirmedFormats();
   const recent = (await q('SELECT r.* FROM sms_records r ORDER BY r.id DESC LIMIT 30')).map((r) => ({ ...r, raw_text: undefined }));
   const cfg = await config.getConfig();
+  const gatePinSet = !!(await config.getGatePinHash());
   return {
     devices, accounts, methods, unknown, recent, cfg, providers: PROVIDERS,
+    gatePinSet,
     formats: samples.filter((s) => BY_KEY.has(s.format_key)).map((s) => ({ ...s, confirmed: confirmed.has(s.format_key) })).sort((a, b) => a.confirmed - b.confirmed),
     totalFormats: BY_KEY.size, confirmedCount: confirmed.size
   };

@@ -23,11 +23,18 @@ class MainActivity : Activity(), Actions {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        if (!Unlock.granted) { startActivity(Intent(this, TranslateActivity::class.java)); finish(); return } // পিন ছাড়া ঢোকা যায় না
         s = s.copy(screen = if (!bridge.paired) Screen.CONNECT else if (Phone.missing(this).isNotEmpty()) Screen.SETUP else Screen.HOME)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) { Unlock.granted = false; finish() } // ব্যাকগ্রাউন্ডে গেলে আবার পিন লাগবে
     }
 
     override fun onResume() {
         super.onResume()
+        if (isFinishing || !Unlock.granted) return
         BridgeService.start(this)
         render()
         refresh()

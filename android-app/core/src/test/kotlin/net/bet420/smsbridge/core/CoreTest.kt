@@ -173,3 +173,31 @@ class QueueTest {
         assertEquals(listOf(event(1).id), q.pending().map { it.id }); assertEquals(1, q.size())
     }
 }
+
+class GateTest {
+    @Test fun `বাংলা ও ইংরেজি অঙ্ক দুভাবেই পিন খোলে, শব্দ নয়`() {
+        val stored = Gate.hash("445566")
+        assertTrue(Gate.opens("445566", stored))
+        assertTrue(Gate.opens("৪৪৫৫৬৬", stored))   // বাংলা অঙ্ক
+        assertTrue(Gate.opens("৪৪ ৫৫ ৬৬", stored)) // ফাঁকা থাকলেও
+        assertFalse(Gate.opens("445567", stored))
+        assertFalse(Gate.opens("hello", stored))
+        assertFalse(Gate.opens("৪৪৫", stored))      // ছোট
+    }
+    @Test fun `সার্ভারের পিন না থাকলে ডিফল্ট, থাকলে সেটাই`() {
+        assertFalse(Gate.opens("445566", null))
+        assertTrue(Gate.opens("445566", Gate.hash("445566")))
+        assertFalse(Gate.opens("445566", Gate.hash("999999")))
+    }
+    @Test fun `সংখ্যা-অনুবাদ লিপি বদলায়`() {
+        assertEquals("১২৩", Gate.flipDigits("123", toBangla = true))
+        assertEquals("123", Gate.flipDigits("১২৩", toBangla = false))
+        assertEquals("দাম ৫০ টাকা", Gate.flipDigits("দাম 50 টাকা", toBangla = true))
+        assertEquals("1234", Gate.digitsOnly("১২৩৪"))
+        assertNull(Gate.digitsOnly("12a"))
+    }
+    @Test fun `৪ থেকে ৮ অঙ্কই পিন`() {
+        assertTrue(Gate.looksLikePin("1234")); assertTrue(Gate.looksLikePin("12345678"))
+        assertFalse(Gate.looksLikePin("123")); assertFalse(Gate.looksLikePin("123456789"))
+    }
+}
