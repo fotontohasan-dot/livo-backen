@@ -13,6 +13,7 @@ const alerts = require('./alerts');
 
 const FRESH_MS = 60 * 60 * 1000;
 const FUTURE_MS = 5 * 60 * 1000;
+const MAX_REJECTED = 3; // ২৪ ঘণ্টায় এতগুলো রিজেক্ট হলে ওই ইউজারের ডিপোজিট হাতে দেখা হয়
 const trxKeyOf = (r) => String(r.transaction_id || '').trim().toUpperCase();
 
 // অ্যাডমিন ও Telegram-এর জন্য; ইউজারকে কখনো দেখানো হয় না
@@ -20,7 +21,8 @@ const REASON_TEXT = {
   busy: 'একই সময়ে SMS এসেছে, আবার চেষ্টা হবে',
   sms: 'SMS এখনো আসেনি', provider: 'অন্য কোম্পানির SMS', number: 'গ্রাহকের নাম্বার মেলেনি', amount: 'টাকার পরিমাণ মেলেনি',
   incoming: 'টাকা আসার SMS নয়', unused: 'SMS আগেই ব্যবহার হয়েছে, মেয়াদ শেষ বা দ্বন্দ্বে আছে', live: 'SMS পরে তোলা (সরাসরি আসেনি)',
-  fresh: 'SMS ৬০ মিনিটের বেশি পুরনো', balance: 'ব্যালেন্সের শিকল মেলেনি', first: 'ব্যালেন্স বসানোর পরের প্রথম SMS',
+  fresh: 'SMS ৬০ মিনিটের বেশি পুরনো', clock: 'SMS-এ লেখা সময় ফোনে আসার সময়ের পরের',
+  pattern: 'ইউজারের ২৪ ঘণ্টায় ৩টা বা বেশি ডিপোজিট রিজেক্ট হয়েছে', balance: 'ব্যালেন্সের শিকল মেলেনি', first: 'ব্যালেন্স বসানোর পরের প্রথম SMS',
   format: 'SMS-এর ফরম্যাট এখনো নিশ্চিত করা হয়নি', hold: 'নাম্বারটা hold-এ', device: 'ফোন, SIM বা নাম্বার চেনা নয় বা বন্ধ',
   user: 'ইউজার ব্যান বা মুছে ফেলা', gateway: 'গেটওয়ের ডিপোজিট', rejected: 'এই TrxID আগে রিজেক্ট করা হয়েছে', reuse: 'এই নাম্বার আগে অন্য ইউজারের ডিপোজিটে আছে',
   limit_deposit: 'এক ডিপোজিটের সীমার বেশি', limit_user: 'ইউজারের দৈনিক অটো-সীমা শেষ', limit_day: 'সব মিলিয়ে দৈনিক অটো-সীমা শেষ'
@@ -60,8 +62,11 @@ async function loadFacts(db, requests) {
       WHERE type = 'deposit' AND status IN ('approved','reversed') AND account_number = ANY($1::text[])`, [numbers])).rows;
   const rejected = new Set((await db.query(
     "SELECT DISTINCT trx_key FROM payment_requests WHERE type = 'deposit' AND status = 'rejected' AND gateway IS NULL AND trx_key = ANY($1::text[])", [keys])).rows.map((x) => x.trx_key));
+  const rejects = new Map((await db.query(
+    `SELECT user_id, COUNT(*)::int AS n FROM payment_requests WHERE type = 'deposit' AND status = 'rejected' AND gateway IS NULL
+      AND user_id = ANY($1::int[]) AND created_at > NOW() - INTERVAL '24 hours' GROUP BY 1`, [userIds])).rows.map((x) => [x.user_id, x.n]));
   return {
-    rejected, cfg: await config.getConfig(db), formats: await config.confirmedFormats(db), records, users, owners,
+    rejects, rejected, cfg: await config.getConfig(db), formats: await config.confirmedFormats(db), records, users, owners,
     userSpent: new Map(spent.map((x) => [x.uid, toPaisa(x.s)])), daySpent: spent.reduce((a, x) => a + toPaisa(x.s), 0)
   };
 }
@@ -88,6 +93,7 @@ function evaluate(request, facts, now = Date.now()) {
     check('unused', r.status === 'unused' && r.matched_request_id === null);
     check('live', r.source === 'live');
     check('fresh', now - Math.min(...times) <= FRESH_MS && Math.max(...times) - now <= FUTURE_MS);
+    check('clock', times[1] <= times[0] + FUTURE_MS); // SMS লেখা হওয়ার আগে ফোনে আসতে পারে না
     check('balance', r.balance_ok === true && r.chain_state === 'linked');
     check('first', r.chain_first === false);
     check('format', facts.formats.has(r.format_key));
@@ -96,6 +102,7 @@ function evaluate(request, facts, now = Date.now()) {
     check('user', !!u && !u.is_banned && !u.deleted_at);
     check('gateway', !request.gateway && !request.gateway_tran_id);
     check('rejected', !facts.rejected.has(key));
+    check('pattern', (facts.rejects.get(request.user_id) || 0) < MAX_REJECTED);
     check('reuse', !facts.owners.some((o) => o.user_id !== request.user_id && baseNumber(o.account_number) === baseNumber(request.account_number)));
     check('limit_deposit', amount <= facts.cfg.max_per_deposit * 100);
     check('limit_user', (facts.userSpent.get(request.user_id) || 0) + amount <= facts.cfg.max_user_day * 100);
@@ -224,8 +231,16 @@ async function afterSms(ids, newId) {
     if (!dep) continue;
     if (dep.status !== 'pending') { await settleApproved(dep.id); continue; }
     const out = await matchDeposit(dep.id);
-    if (id === newId) await notifyPending(dep.id, out, newId);
+    if (id === newId) { await auditCheck(dep.id, out); await notifyPending(dep.id, out, newId); }
   }
+}
+/** অটো না হলে কোন শর্ত মেলেনি তা অডিট লগে (অনুমোদন হলে PAYMENT_AUTO_APPROVED); নাম্বার বা SMS-এর লেখা যায় না */
+async function auditCheck(requestId, out) {
+  if (out.outcome !== 'pending' && out.outcome !== 'would') return;
+  await require('../auditLog').logEvent({
+    actorType: 'system', actorId: null, actorUsername: 'sms-deposit', action: 'PAYMENT_AUTO_CHECKED', category: 'financial', riskLevel: 'low',
+    details: { requestId, outcome: out.outcome, mode: out.mode, failed: out.failed || [] }
+  });
 }
 async function notifyPending(requestId, out, recordId) {
   if (out.outcome !== 'pending' && out.outcome !== 'would') return;
@@ -249,6 +264,7 @@ async function onDepositCreated(requestId, method) {
     return await runAs('job', async () => {
       if (!PROVIDERS.includes(method) || !(await isWatched(method))) return { approved: false, note: null };
       const out = await matchDeposit(requestId);
+      await auditCheck(requestId, out);
       if (out.outcome === 'approved') return { approved: true, note: null };
       if (out.outcome === 'would') return { approved: false, note: 'সব মিলেছে: "চালু" থাকলে অ্যাপ্রুভ হতো' };
       return { approved: false, note: out.failed ? `অটো হয়নি: ${reasonText(out.failed)}` : null };

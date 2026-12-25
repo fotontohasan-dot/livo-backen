@@ -13,13 +13,13 @@ const good = () => ({
   },
   user: { id: 7, is_banned: false, deleted_at: null },
   cfg: { max_per_deposit: 5000, max_user_day: 20000, max_total_day: 100000 },
-  formats: ['bkash.receive'], owners: [], rejected: [], userSpent: 0, daySpent: 0
+  formats: ['bkash.receive'], owners: [], rejected: [], rejects: 0, userSpent: 0, daySpent: 0
 });
 function run(change) {
   const x = good(); if (change) change(x);
   return evaluate(x.request, {
     records: x.record ? [x.record] : [], users: new Map(x.user ? [[7, x.user]] : []), cfg: x.cfg, formats: new Set(x.formats), owners: x.owners, rejected: new Set(x.rejected),
-    userSpent: new Map([[7, x.userSpent]]), daySpent: x.daySpent
+    rejects: new Map([[7, x.rejects]]), userSpent: new Map([[7, x.userSpent]]), daySpent: x.daySpent
   }, NOW);
 }
 
@@ -41,9 +41,11 @@ test.each([
   ['unused', 'conflict', (x) => { x.record.status = 'conflict'; }],
   ['unused', 'আরেক অনুরোধে মেলা', (x) => { x.record.matched_request_id = 9; }],
   ['live', 'পরে তোলা', (x) => { x.record.source = 'catchup'; }],
-  ['fresh', 'ফোনে এসেছে ৬১ মিনিট আগে', (x) => { x.record.phone_time = at(-61); }],
+  ['fresh', 'ফোনে এসেছে ৬১ মিনিট আগে', (x) => { x.record.phone_time = x.record.sms_time = at(-61); }],
   ['fresh', 'লেখা সময় ৬১ মিনিট আগের', (x) => { x.record.sms_time = at(-61); }],
-  ['fresh', 'ভবিষ্যতের', (x) => { x.record.sms_time = at(6); }],
+  ['fresh', 'ভবিষ্যতের', (x) => { x.record.phone_time = x.record.sms_time = at(6); }],
+  ['clock', 'লেখা সময় ফোনে আসার ১০ মিনিট পরের', (x) => { x.record.phone_time = at(-30); x.record.sms_time = at(-20); }],
+  ['pattern', '২৪ ঘণ্টায় ৩টা রিজেক্ট', (x) => { x.rejects = 3; }],
   ['balance', 'balance_ok নয়', (x) => { x.record.balance_ok = false; }],
   ['balance', 'শিকলের বাইরে', (x) => { x.record.chain_state = 'orphan'; }],
   ['first', 'প্রথম SMS', (x) => { x.record.chain_first = true; }],

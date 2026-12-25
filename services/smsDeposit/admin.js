@@ -5,6 +5,7 @@ const secretBox = require('../../utils/secretBox');
 const { PublicError } = require('../../utils/safeError');
 const { PROVIDERS, BY_KEY } = require('./parser');
 const config = require('./config');
+const { gapOf } = require('./ledger');
 
 const num = (v) => { const n = Number(v); if (!Number.isSafeInteger(n) || n <= 0) throw new PublicError('পাওয়া যায়নি।'); return n; };
 const withRaw = (r) => ({ ...r, raw: r.raw_text ? secretBox.decrypt(r.raw_text) : null, raw_text: undefined });
@@ -19,6 +20,7 @@ async function pageData() {
       (SELECT COUNT(*)::int FROM sms_records r WHERE r.account_id = a.id AND r.chain_state = 'waiting') AS waiting
     FROM sms_accounts a JOIN sms_devices d ON d.id = a.device_id JOIN payment_methods pm ON pm.id = a.payment_method_id
     WHERE a.removed_at IS NULL ORDER BY a.id`);
+  for (const a of accounts) a.gap = a.waiting ? await gapOf(pool, a) : null;
   const methods = await q(`SELECT id, method, account_number, account_type FROM payment_methods
     WHERE deleted_at IS NULL AND method = ANY($1::text[]) ORDER BY method, id`, [PROVIDERS]);
   const unknown = (await q(`SELECT r.* FROM sms_records r WHERE r.status IN ('unknown','conflict') ORDER BY r.id DESC LIMIT 30`)).map(withRaw);

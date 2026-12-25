@@ -206,7 +206,16 @@ function parseSms(provider, accountType, body) {
 /** যেসব লেনদেনের SMS-এ ব্যালেন্স লেখা থাকে না: পড়া যায় না, আর পরের SMS-এ ব্যালেন্স মেলে না */
 const lacksBalance = (text) => /^Bill successfully paid\. Biller:/.test(normalizeText(text));
 
+/** চেনা ফরম্যাটে না পড়া SMS-এ লেনদেন ফেরত, ব্যর্থ বা অপেক্ষমাণ লেখা আছে কি না */
+function outcomeWord(body) {
+  const s = normalizeText(body);
+  if (/\b(?:revers(?:ed|al)|refunded)\b/i.test(s)) return 'reversed';
+  if (/\b(?:failed|unsuccessful|declined|cancell?ed)\b/i.test(s)) return 'failed';
+  return /\b(?:pending|processing)\b/i.test(s) ? 'pending' : null;
+}
+const trxIdsIn = (body) => [...new Set([...normalizeText(body).matchAll(/\bT(?:rx|xn) ?ID:? ?([A-Z0-9]{8,14})\b/gi)].map((m) => m[1].toUpperCase()))].slice(0, 5);
+
 /** অচেনা SMS-এর গঠন: অঙ্ক ও আইডি ঢাকা, তাই কোনো নাম্বার বা টাকা থাকে না */
 const maskText = (body) => normalizeText(body).replace(/\b(?=\w*\d)[A-Za-z0-9]{6,}\b/g, '#').replace(/\d/g, '#');
 
-module.exports = { PROVIDERS, TEMPLATES, BY_KEY, normalizeText, looksSecret, toPaisa, fromPaisa, parseTime, normalizePhone, sameNumber, hiddenCommission, parseSms, lacksBalance, maskText };
+module.exports = { PROVIDERS, TEMPLATES, BY_KEY, normalizeText, looksSecret, toPaisa, fromPaisa, parseTime, normalizePhone, sameNumber, hiddenCommission, parseSms, lacksBalance, maskText, outcomeWord, trxIdsIn };

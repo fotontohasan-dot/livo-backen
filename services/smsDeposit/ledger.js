@@ -107,11 +107,24 @@ async function setHold(client, account, reason) {
   return 'held';
 }
 
+/** প্রথম না-মেলা SMS: হিসাবে কত থাকার কথা, SMS-এ কত, ফারাক কত */
+async function gapOf(db, account) {
+  if (account.balance === null) return null;
+  const w = (await db.query(
+    "SELECT trx_key, balance, delta FROM sms_records WHERE account_id = $1 AND chain_state = 'waiting' ORDER BY phone_time, id LIMIT 1", [account.id])).rows[0];
+  if (!w) return null;
+  const expected = toPaisa(account.balance) + toPaisa(w.delta);
+  return { trx: w.trx_key, expected: fromPaisa(expected), actual: w.balance, diff: fromPaisa(toPaisa(w.balance) - expected) };
+}
+
 const HOLD_TEXT = { gap: 'ব্যালেন্স মিলছে না: মাঝের কোনো SMS আসেনি, বা কোনো SMS জাল।', conflict: 'একই TrxID-তে আলাদা তথ্যের SMS এসেছে।' };
 async function announceHold(account, change) {
   if (change === 'held') {
+    const gap = account.hold_reason === 'gap' ? await gapOf(pool, account) : null;
     await alerts.raise(`hold:${account.id}`, `${label(account)}: অটো থেমে গেছে (hold)`,
-      [HOLD_TEXT[account.hold_reason], 'অ্যাডমিন → SMS ডিপোজিট পাতায় আসল ব্যালেন্স বসালে আবার চলবে।']);
+      [HOLD_TEXT[account.hold_reason],
+        ...(gap ? [`TrxID ${gap.trx}: হিসাবের চেয়ে ${gap.diff.replace('-', '')} টাকা ${gap.diff.startsWith('-') ? 'কম। মাঝে টাকা বেরিয়েছে কি না দেখুন।' : 'বেশি। মাঝে টাকা ঢুকেছে কি না দেখুন।'}`] : []),
+        'অ্যাডমিন → SMS ডিপোজিট পাতায় আসল ব্যালেন্স বসালে আবার চলবে।']);
   } else if (change === 'lifted') {
     await alerts.clear(`hold:${account.id}`, `${label(account)}: ফাঁক পূরণ হয়েছে, hold উঠেছে`);
   }
@@ -224,6 +237,8 @@ async function ingest(device, body) {
   }
   const p = parser.parseSms(provider, found ? found.account_type : null, ev.text);
   const raw = secretBox.encrypt(ev.text);
+  const outcome = p.ok ? null : parser.outcomeWord(ev.text);
+  const trxIds = outcome ? parser.trxIdsIn(ev.text) : [];
 
   const out = await inTx(async (client) => {
     const account = found ? await lockAccount(client, found.id) : null;
@@ -266,12 +281,19 @@ async function ingest(device, body) {
         cents(p.amount), cents(p.fee), cents(p.commission), cents(p.balance), cents(p.delta), p.smsTime || null, ev.at, raw, ev.source, chain, status]);
     if (!ins.rows[0]) return { result: 'duplicate', linked: [] };
     const recordId = ins.rows[0].id;
+    const cancelled = [];
+    if (!p.ok && ['reversed', 'failed'].includes(outcome)) {
+      // টাকা ফেরত গেছে বা লেনদেন ব্যর্থ: ওই TrxID দিয়ে আর অটো নয়। আগে জমা হওয়া টাকায় হাত পড়ে না, শুধু জানানো হয়।
+      cancelled.push(...(await client.query(
+        "SELECT trx_key, matched_request_id FROM sms_records WHERE provider = $1 AND trx_key = ANY($2::text[]) AND kind = 'in' ORDER BY id FOR UPDATE", [provider, trxIds])).rows);
+      await client.query("UPDATE sms_records SET status = 'conflict' WHERE provider = $1 AND trx_key = ANY($2::text[]) AND kind = 'in' AND status IN ('unused','expired')", [provider, trxIds]);
+    }
     let linked = []; let hold = null;
     if (account) {
       linked = await joinChain(client, account, recordId, ev.at);
       hold = status === 'conflict' ? await setHold(client, account, 'conflict') : await refreshHold(client, account);
     }
-    return { result: status === 'conflict' || status === 'unknown' ? status : 'stored', linked, recordId, account, hold, other };
+    return { result: status === 'conflict' || status === 'unknown' ? status : 'stored', linked, recordId, account, hold, other, cancelled };
   });
 
   if (out.account) await announceHold(out.account, out.hold);
@@ -282,7 +304,11 @@ async function ingest(device, body) {
       await announceHold(a, 'held');
     }
   }
-  if (out.result === 'unknown') {
+  if (out.result === 'unknown' && ['reversed', 'failed'].includes(outcome) && trxIds.length) {
+    const paid = (out.cancelled || []).filter((x) => x.matched_request_id);
+    await alerts.raise(`outcome:${provider}:${trxIds[0]}`, `${provider.toUpperCase()}: ${outcome === 'reversed' ? 'লেনদেন ফেরত গেছে' : 'লেনদেন ব্যর্থ'}`,
+      [`TrxID: ${trxIds.join(', ')}`, ...paid.map((x) => `ডিপোজিট #${x.matched_request_id}-এ এই টাকা আগেই জমা হয়েছে। কোম্পানির অ্যাপে মিলিয়ে দেখুন।`), 'এই TrxID দিয়ে আর অটো হবে না।']);
+  } else if (out.result === 'unknown') {
     const shape = crypto.createHash('sha256').update(parser.maskText(ev.text)).digest('hex').slice(0, 16);
     await alerts.raise(`unknown:${provider}:${shape}`, `অচেনা ফরম্যাটের SMS (${provider.toUpperCase()})`,
       [`গঠন: ${parser.maskText(ev.text).slice(0, 400)}`, 'পুরো লেখা অ্যাডমিন → SMS ডিপোজিট পাতায়। এই SMS দিয়ে অটো হবে না।',
@@ -324,4 +350,4 @@ async function checkHolds() {
   return due.length;
 }
 
-module.exports = { ingest, heartbeat, touch, setBalance, checkHolds, inTx, label, longestPath, cleanEvent, GAP_SECONDS };
+module.exports = { ingest, heartbeat, touch, setBalance, checkHolds, inTx, label, longestPath, gapOf, cleanEvent, GAP_SECONDS };

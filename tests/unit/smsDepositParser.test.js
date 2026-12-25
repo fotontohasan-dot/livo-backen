@@ -81,6 +81,13 @@ test('ঢাকা নাম্বারের মিল: দেখা যাও
   expect(p.sameNumber('bkash', '0170****052', '0170****052'.replace('0170', '0171'))).toBe(false);
   expect(p.sameNumber('bkash', '0170****052', '017000000052')).toBe(false);
 });
+test('ফেরত, ব্যর্থ ও অপেক্ষমাণ লেনদেনের লেখা, আর তার TrxID', () => {
+  expect(p.outcomeWord('Your transaction TrxID TST1234567 of Tk 500.00 has been reversed.')).toBe('reversed');
+  expect(p.outcomeWord('Cash Out Tk 500.00 failed. TrxID TST1234567')).toBe('failed');
+  expect(p.outcomeWord('Payment of Tk 500.00 is pending. TrxID TST1234567')).toBe('pending');
+  expect(p.outcomeWord('You have received Tk 500.00')).toBe(null);
+  expect(p.trxIdsIn('TrxID TST1234567, TxnID: TST12345')).toEqual(['TST1234567', 'TST12345']);
+});
 test('না-লেখা কমিশনের ছাড় শুধু bKash এজেন্টে, আর লেখা থাকলে নয়', () => {
   expect(p.hiddenCommission('bkash.agent_cash_out', 100000, null)).toBe(500);
   expect(p.hiddenCommission('bkash.agent_cash_out', 100000, 410)).toBe(0);

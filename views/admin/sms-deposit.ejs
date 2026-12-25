@@ -50,6 +50,11 @@
           <div><dt><%= t('smsd_balance') %></dt><dd class="u-num"><%= money(a.balance) %></dd></div>
           <div><dt><%= t('smsd_last_sms') %></dt><dd><%= when(a.last_sms_at) %></dd></div>
           <% if (a.waiting) { %><div><dt><%= t('smsd_waiting') %></dt><dd><%= a.waiting %></dd></div><% } %>
+          <% if (a.gap) { %>
+          <div><dt><%= t('smsd_gap_expected') %></dt><dd class="u-num"><%= money(a.gap.expected) %></dd></div>
+          <div><dt><%= t('smsd_gap_actual') %></dt><dd class="u-num"><%= money(a.gap.actual) %></dd></div>
+          <div><dt><%= t('smsd_gap_diff') %></dt><dd class="u-num"><%= money(a.gap.diff) %></dd></div>
+          <% } %>
         </dl>
         <form method="POST" action="<%= base %>/accounts/<%= a.id %>/mode" class="smsd-form" data-pm-2fa-form>
           <input type="hidden" name="_csrf" value="<%= csrf %>">
