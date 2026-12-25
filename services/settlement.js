@@ -131,6 +131,8 @@ async function voidBet(client, bet, reason) {
       `INSERT INTO coin_transactions (user_id, amount, type, description, ref_bet_id) VALUES ($1,$2,$3,$4,$5)`,
       [bet.user_id, refund, type, description, bet.id]);
   }
+  // VIP, পয়েন্ট, মিশন ইত্যাদিতে গোনা হয়ে থাকলে ফেরত; COMMIT-এর পরে চলে, আর হ্যান্ডলার বাজি সত্যিই বাতিল কি না দেখে নেয়
+  if (!bet.is_demo) await require('./queue').enqueue('sports_bet_reversal', { betId: bet.id }, { delaySeconds: 30 });
   const notif = await client.query(
     `INSERT INTO notifications (user_id, title, message, type) VALUES ($1,$2,$3,'info') RETURNING *`,
     [bet.user_id, 'বেট বাতিল', `আপনার বেটটি বাতিল হয়েছে — ${refund} টাকা ফেরত দেওয়া হয়েছে।`]);

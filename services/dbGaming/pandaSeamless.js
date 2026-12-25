@@ -181,6 +181,15 @@ async function idempotent(userId, txId, fn) {
   }
 }
 
+/** ticketId না এলে orderStr-এর একমাত্র বাজির নম্বর, যাতে বাজি আর জয় ইতিহাসে এক সারিতে থাকে। বাজি একাধিক হলে null। */
+function soleOrderNo(orderStr) {
+  try {
+    const list = JSON.parse(orderStr);
+    const ids = new Set((Array.isArray(list) ? list : [list]).map((o) => o && o.orderNo).filter(Boolean).map(String));
+    return ids.size === 1 ? [...ids][0].slice(0, 100) : null;
+  } catch (_) { return null; }
+}
+
 const serverTime = () => String(Date.now());
 
 /** Transaction-scoped lock per transferId (shared by /transfer and /status). */
@@ -253,7 +262,7 @@ async function transfer(p, c) {
       type: dir === 'debit' ? 'debit' : 'credit',
       amount: bdt,
       before,
-      roundId: p.ticketId || null,
+      roundId: p.ticketId || soleOrderNo(p.orderStr),
       raw: {
         transferId, bizType: p.bizType, transferType: p.transferType, amount: p.amount, dir, bdt,
         secondSettleFlag: p.secondSettleFlag || null, ticketId: p.ticketId || null,
@@ -406,4 +415,4 @@ async function handle(action, body, meta = {}) {
   }
 }
 
-module.exports = { handle, signFields, parseForm, CODES, PROVIDER, PROVIDER_ID };
+module.exports = { handle, signFields, parseForm, soleOrderNo, CODES, PROVIDER, PROVIDER_ID };
