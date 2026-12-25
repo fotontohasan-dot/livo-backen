@@ -441,3 +441,20 @@ describe('এজেন্ট প্যানেলের লেআউট: ডে
     expect(res.headers.location).toBe(`/ag/${a.link_code}/panel?view=create`);
   });
 });
+
+test('অ্যাডমিনের ব্যান এজেন্ট তুলতে পারে না; নিজের ব্লক তুলতে পারে', async () => {
+  const a = await makeAgent();
+  const id = (await pool.query("INSERT INTO users (username, phone, password, role, agent_id) VALUES ($1,$2,'x','user',$3) RETURNING id", [name('pb'), uniquePhone(), a.id])).rows[0].id;
+  userIds.push(id);
+  const banned = async () => (await pool.query('SELECT is_banned FROM users WHERE id = $1', [id])).rows[0].is_banned;
+  await agentsSvc.setUserBlocked(a.id, id, true);
+  await agentsSvc.setUserBlocked(a.id, id, false);
+  expect(await banned()).toBe(false);
+
+  await pool.query('UPDATE users SET is_banned = true, banned_by_agent = false WHERE id = $1', [id]); // অ্যাডমিনের ব্যান
+  await agentsSvc.setUserBlocked(a.id, id, true); // এজেন্ট আবার ব্লক চাপলেও ব্যানটা অ্যাডমিনেরই থাকে
+  await expect(agentsSvc.setUserBlocked(a.id, id, false)).rejects.toMatchObject({ message: 'agent_err_banned_by_admin' });
+  expect(await banned()).toBe(true);
+  const other = await makeAgent();
+  await expect(agentsSvc.setUserBlocked(other.id, id, false)).rejects.toMatchObject({ message: 'agent_err_user_not_found' });
+});

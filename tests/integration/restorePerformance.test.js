@@ -44,7 +44,7 @@ describe('রিস্টোর পারফরম্যান্স — ব্�
 
     const original = pool.query.bind(pool);
     let queries = 0;
-    pool.query = (...args) => { queries += 1; return original(...args); };
+    pool.query = (...args) => { if (String(args[0]).includes('INSERT INTO "users"')) queries += 1; return original(...args); }; // অন্য টেবিলে কত সারি জমেছে তা এই মাপে আসে না
     let results;
     try {
       results = await backupManager.restoreBackup(record);

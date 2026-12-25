@@ -1047,7 +1047,7 @@ router.get('/badges', isAuth, async (req, res) => {
 router.post('/badges/:code/claim', isAuth, claimLimiter, async (req, res) => {
   const r = await claimBadgeReward(req.session.user.id, String(req.params.code || '').slice(0, 40));
   req.flash(r.success ? 'success' : 'error',
-    r.success ? req.t('rwd_claim_ok').replace('{amount}', r.amount) : req.t('rwd_claim_fail'));
+    r.success ? req.t('rwd_claim_ok').replace('{amount}', r.amount) : req.t(r.reason === 'deposit_required' ? 'reward_deposit_required' : 'rwd_claim_fail'));
   res.redirect('/profile/badges');
 });
 

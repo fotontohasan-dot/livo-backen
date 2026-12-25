@@ -142,7 +142,7 @@ describe('২০টা সমান্তরাল ক্লেম', () => {
       fn: (id, ref) => require('../../services/streak').claimStreakBonus(id, ref)
     },
     'ব্যাজ': {
-      seed: async (id) => { await pool.query(`INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1,-10,'bet','t')`, [id]); await require('../../services/badges').checkBadges(id); },
+      seed: async (id) => { await pool.query(`INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1,-10,'bet','t')`, [id]); await pool.query(`INSERT INTO payment_requests (user_id, type, method, amount, status) VALUES ($1,'deposit','bkash',500,'approved')`, [id]); await require('../../services/badges').checkBadges(id); },
       fn: (id) => require('../../services/badges').claimBadgeReward(id, 'first_bet')
     },
     'সাপ্তাহিক': {

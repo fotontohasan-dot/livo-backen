@@ -30,6 +30,7 @@ test('প্রথম বাজির ব্যাজ: টাকা ও টা�
   expect(page.status).toBe(200);
   expect(page.text).toContain('action="/profile/badges/first_bet/claim"');
 
+  await pool.query(`INSERT INTO payment_requests (user_id, type, method, amount, status) VALUES ($1,'deposit','bkash',500,'approved')`, [u.userId]); // ক্লেমে নিজের একটা ডিপোজিট লাগে
   const res = await u.agent.post('/profile/badges/first_bet/claim').set('User-Agent', REALISTIC_UA)
     .type('form').send({ _csrf: extractCsrfToken(page.text) });
   expect(res.status).toBe(302);

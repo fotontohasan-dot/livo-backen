@@ -34,6 +34,8 @@ async function withFailingLedgerInsert(userId, fn) {
   }
 }
 
+const deposit = (id) => pool.query(`INSERT INTO payment_requests (user_id, type, method, amount, status) VALUES ($1,'deposit','bkash',500,'approved')`, [id]);
+
 async function createUser() {
   const name = uniqueUsername('ri');
   const r = await pool.query(
@@ -82,6 +84,9 @@ describe('Reward integrity — badges', () => {
 
     // concurrent ক্লেমেও টাকা ঠিক একবার
     await warmPool();
+    // ডিপোজিট ছাড়া টাকা নয়, ব্যাজ ক্লেমযোগ্য থাকে
+    expect(await claimBadgeReward(userId, 'first_bet')).toEqual({ success: false, reason: 'deposit_required' });
+    await deposit(userId);
     const claims = await Promise.all(Array.from({ length: 5 }, () => claimBadgeReward(userId, 'first_bet')));
     expect(claims.filter((c) => c.success)).toHaveLength(1);
     const credits = await pool.query(
@@ -186,6 +191,7 @@ describe('Reward integrity — ব্যালেন্স ↔ লেজার a
     expect(earned.map(x => x.code)).toContain('first_bet');
     expect(await coinsOf(userId)).toBe(0);
 
+    await deposit(userId);
     const failed = await withFailingLedgerInsert(userId, () => claimBadgeReward(userId, 'first_bet'));
     expect(failed.success).toBe(false);
     expect(await coinsOf(userId)).toBe(0); // রোলব্যাক — টাকা বাড়েনি
