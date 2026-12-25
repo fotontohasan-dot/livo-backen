@@ -226,7 +226,7 @@
   "GET /tournaments/:id": [],
   "GET /tournaments/api/:id/summary": ["item.entryFee", "item.id", "item.joined", "item.max", "item.name", "item.participants", "item.prizePool", "item.secondsLeft", "item.sport", "item.status"],
   "GET /tournaments/api/list": ["items[].entryFee", "items[].id", "items[].max", "items[].name", "items[].participants", "items[].prizePool", "items[].secondsLeft", "items[].sport", "items[].status"],
-  "POST /accumulator/place": ["accaId", "boost", "errorEn", "field", "potentialWin", "totalOdd"],
+  "POST /accumulator/place": ["accaId", "boost", "duplicate", "errorEn", "field", "potentialWin", "suspended", "totalOdd"],
   "POST /admin/2fa/confirm": [],
   "POST /admin/agents/:id/2fa/reset": [],
   "POST /admin/agents/:id/block": [],

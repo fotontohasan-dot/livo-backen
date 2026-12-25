@@ -24,13 +24,13 @@ async function upsertMarket(db, { matchId, type, name, odds, status = null, inse
         SET odds = $4::jsonb,
             status = COALESCE($5, status),
             updated_at = NOW()
-      WHERE match_id = $1 AND type = $2 AND name = $3 AND status IS DISTINCT FROM 'settled'`,
+      WHERE match_id = $1 AND type = $2 AND name = $3 AND COALESCE(status, '') NOT IN ('settled', 'void')`,
     [matchId, type, name, oddsJson, status]
   );
   if (upd.rowCount > 0) return 'updated';
 
   const settled = await db.query(
-    `SELECT 1 FROM markets WHERE match_id = $1 AND type = $2 AND name = $3 AND status = 'settled' LIMIT 1`,
+    `SELECT 1 FROM markets WHERE match_id = $1 AND type = $2 AND name = $3 AND status IN ('settled', 'void') LIMIT 1`,
     [matchId, type, name]
   );
   if (settled.rowCount > 0) return 'skipped_settled';

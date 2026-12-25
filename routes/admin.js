@@ -22,6 +22,7 @@ const { redactText, redactDetails } = require('../utils/redactSecrets');
 const settings2FA = (action) => requireAdmin2FA({ action, redirectTo: '/admin/settings' });
 const { buildRows: buildCricketTemplateRows, parseOdd: parseCricketOdd, oddsShape } = require('../services/cricketMarketTemplate');
 const { upsertMarket } = require('../services/marketUpsert');
+const { labelFor } = require('../services/marketLayout');
 const { getHouseSportsPL, getHouseTotalPL } = require('../services/betStats');
 const rbac = require('../services/rbac');
 const scheduler = require('../services/scheduler');
@@ -100,7 +101,10 @@ router.get('/api/analytics', isAdmin, rbac.requirePermission('dashboard_view'), 
 
 const { rateLimit } = require('express-rate-limit');
 const { pool } = require('../db');
-const { settleSelectionsForMarket } = require('../services/accumulator');
+const { settleSelectionsForMarket, voidSelectionsForMarket } = require('../services/accumulator');
+const { ensureDefaultMarkets } = require('../services/autoMarkets');
+const { isMatchClosed, startedSql } = require('../services/bettingGuard');
+const { hasUsableOdds, runnerKeys } = require('../services/oddsResolver');
 const { settleBet, settleMarketBets, voidMarketBets, isValidWinningRunner } = require('../services/settlement');
 const { grantFreeBet } = require('../services/freebet');
 const { settleTournament, cancelTournament } = require('../services/tournamentSettlement');
@@ -1136,7 +1140,7 @@ router.post('/kyc/bulk-reject', rbac.requirePermission('kyc_reject'), async (req
 // ==================== সেটিংস ====================
 const SETTING_KEYS = [
   'site_name', 'support_email', 'maintenance_mode', 'max_login_attempts',
-  'min_bet', 'max_bet', 'turnover_multiplier', 'turnover_no_bonus_multiplier', 'turnover_min_odds', 'turnover_expiry_hours', 'turnover_cashout_counts', 'turnover_reset_balance', 'turnover_reset_quiet_minutes', 'free_bet_turnover_multiplier', 'max_daily_bets',
+  'min_bet', 'max_bet', 'max_win', 'turnover_multiplier', 'turnover_no_bonus_multiplier', 'turnover_min_odds', 'turnover_expiry_hours', 'turnover_cashout_counts', 'turnover_reset_balance', 'turnover_reset_quiet_minutes', 'free_bet_turnover_multiplier', 'max_daily_bets',
   'deposit_commission_percent', 'withdraw_commission_percent', 'min_deposit', 'max_deposit', 'min_withdraw',
   'referral_commission_tier1_percent', 'referral_commission_tier2_percent', 'referral_commission_tier3_percent',
   'referral_bet_commission_enabled',
@@ -3439,17 +3443,21 @@ router.post('/users/:id/freebet', rbac.requirePermission('users_edit'), adminFin
 router.get('/matches', rbac.requirePermission('matches_manage'), async (req, res) => {
   try {
     const matches = await pool.query('SELECT * FROM matches ORDER BY start_time DESC');
-    res.render('admin/matches', { matches: matches.rows });
-  } catch (err) { res.render('admin/matches', { loadError: true, matches: [] }); }
+    res.render('admin/matches', { matches: matches.rows, businessTz: bt.BUSINESS_TZ });
+  } catch (err) { res.render('admin/matches', { loadError: true, matches: [], businessTz: bt.BUSINESS_TZ }); }
 });
 
 router.post('/matches/add', rbac.requirePermission('matches_manage'), async (req, res) => {
   try {
     const { title, sport, team_a, team_b, start_time } = req.body;
     if (!team_a || !team_b) { req.flash('error', req.t('admin_both_team_names_required')); return res.redirect('/admin/matches'); }
-    await pool.query(
-      `INSERT INTO matches (title, sport, team_a, team_b, status, start_time) VALUES ($1,$2,$3,$4,'upcoming',$5)`,
-      [title || `${team_a} vs ${team_b}`, sport || 'cricket', team_a, team_b, start_time || null]);
+    // ফর্মের সময় ব্যবসায়িক (বাংলাদেশ) সময়; জমা হয় UTC-তে। এই সময় হলে হাতে তৈরি ম্যাচে বাজি বন্ধ।
+    const startsAt = start_time ? bt.parseLocalDateTime(start_time) : null;
+    if (start_time && !startsAt) { req.flash('error', req.t('admin_something_went_wrong_x')); return res.redirect('/admin/matches'); }
+    const ins = await pool.query(
+      `INSERT INTO matches (title, sport, team_a, team_b, status, start_time) VALUES ($1,$2,$3,$4,'upcoming',$5) RETURNING id`,
+      [title || `${team_a} vs ${team_b}`, sport || 'cricket', team_a, team_b, startsAt ? startsAt.toISOString().slice(0, 19).replace('T', ' ') : null]);
+    await ensureDefaultMarkets(ins.rows[0].id); // বন্ধ অবস্থায় খসড়া; অডস দেখে অ্যাডমিন খোলেন
     req.flash('success', req.t('admin_match_added'));
   } catch (err) { req.flash('error', req.t('admin_something_went_wrong_x')); }
   res.redirect('/admin/matches');
@@ -3462,13 +3470,19 @@ router.post('/matches/:id/delete', rbac.requirePermission('matches_manage'), asy
 });
 
 // ==================== MARKETS ====================
+// অ্যাডমিন টেবিলের জন্য রানার ও অডস; একক-সংখ্যার মার্কেটে key ফাঁকা
+function adminRunners(m, match) {
+  if (typeof m.odds === 'number' || typeof m.odds === 'string') return [{ key: '', label: m.name, odd: m.odds }];
+  return runnerKeys(m).map((key) => ({ key, label: labelFor(key, m.type, match.team_a || 'Team A', match.team_b || 'Team B'), odd: (m.odds || {})[key] }));
+}
+
 router.get('/markets/:matchId', rbac.requirePermission('matches_manage'), requireIntParam('matchId', '/admin/matches'), async (req, res) => {
   try {
     const matchResult = await pool.query('SELECT * FROM matches WHERE id = $1', [req.params.matchId]);
     const match = matchResult.rows[0];
     if (!match) return res.status(404).send('Match not found');
-    const markets = await pool.query('SELECT * FROM markets WHERE match_id = $1', [req.params.matchId]);
-    res.render('admin/markets', { match: match, markets: markets.rows });
+    const markets = await pool.query('SELECT * FROM markets WHERE match_id = $1 ORDER BY id', [req.params.matchId]);
+    res.render('admin/markets', { match, markets: markets.rows.map((m) => ({ ...m, runners: adminRunners(m, match) })) });
   } catch (err) { res.status(500).send('Server Error'); }
 });
 
@@ -3560,13 +3574,22 @@ router.post('/markets/:marketId/toggle', rbac.requirePermission('matches_manage'
   }
 
   try {
+    // খোলার আগে: অডস বসানো আছে কি না, আর ম্যাচে এখনো বাজি নেওয়া যায় কি না
+    const cur = (await pool.query(
+      `SELECT mk.type, mk.odds, mk.status AS market_status, m.status, ${startedSql('m.')} AS started
+         FROM markets mk JOIN matches m ON m.id = mk.match_id WHERE mk.id = $1`, [marketId])).rows[0];
+    const opening = cur && (requested || (cur.market_status === 'open' ? 'suspended' : 'open')) === 'open';
+    if (opening && !['settled', 'void'].includes(cur.market_status) && (isMatchClosed(cur) || !hasUsableOdds(cur))) {
+      req.flash('error', req.t(isMatchClosed(cur) ? 'admin_market_match_over' : 'admin_market_odds_needed'));
+      return redirectBack(req, res, '/admin');
+    }
     const upd = await pool.query(
       `UPDATE markets
        SET status = COALESCE($2, CASE WHEN status = 'open' THEN 'suspended' ELSE 'open' END),
            updated_at = NOW()
-       WHERE id = $1 AND status IS DISTINCT FROM 'settled'
+       WHERE id = $1 AND COALESCE(status, '') NOT IN ('settled', 'void')
        RETURNING match_id, status`,
-      [marketId, requested || null]
+      [marketId, requested || (cur ? (opening ? 'open' : 'suspended') : null)]
     );
     if (upd.rowCount === 0) {
       req.flash('error', req.t('admin_market_settled_or_missing'));
@@ -3582,6 +3605,39 @@ router.post('/markets/:marketId/toggle', rbac.requirePermission('matches_manage'
     req.flash('error', req.t('admin_something_went_wrong_x'));
   }
   redirectBack(req, res, '/admin');
+});
+
+// একটা মার্কেটের প্রতিটা রানারের অডস আলাদা বসানো: odd_<key> ঘর (একক-সংখ্যার মার্কেটে odd_)
+router.post('/markets/:marketId/odds', rbac.requirePermission('matches_manage'), async (req, res) => {
+  const marketId = parseInt(req.params.marketId, 10);
+  const fail = (key) => { req.flash('error', req.t(key)); return redirectBack(req, res, '/admin/matches'); };
+  if (!Number.isInteger(marketId) || marketId <= 0) return fail('admin_market_not_found');
+  try {
+    const mk = (await pool.query(
+      'SELECT mk.type, mk.odds, mk.match_id, m.provider FROM markets mk JOIN matches m ON m.id = mk.match_id WHERE mk.id = $1', [marketId])).rows[0];
+    if (!mk) return fail('admin_market_not_found');
+    if (mk.provider) return fail('admin_market_feed_odds');
+    const keys = typeof mk.odds === 'number' || typeof mk.odds === 'string' ? [''] : runnerKeys(mk);
+    const odds = {};
+    for (const k of keys) {
+      const odd = parseCricketOdd(req.body[`odd_${k}`]);
+      if (odd === null || Number.isNaN(odd)) return fail('admin_market_odds_needed');
+      odds[k] = odd;
+    }
+    if (!keys.length) return fail('admin_market_odds_needed');
+    const upd = await pool.query(
+      `UPDATE markets SET odds = $2::jsonb, updated_at = NOW() WHERE id = $1 AND COALESCE(status, '') NOT IN ('settled', 'void')`,
+      [marketId, JSON.stringify(keys[0] === '' ? odds[''] : odds)]);
+    if (!upd.rowCount) return fail('admin_market_already_settled');
+    await cache.del(cacheKeys.matchDetail(mk.match_id)).catch(() => {});
+    await cache.del(`match:marketview:${mk.match_id}`).catch(() => {});
+    await logAdminAction(req.session.user.id, req.session.user.username, 'MARKET_ODDS', `Market #${marketId} odds=${JSON.stringify(odds)}`.slice(0, 900), req.ip);
+    req.flash('success', req.t('admin_market_updated'));
+  } catch (err) {
+    console.error('market odds error:', err.message);
+    req.flash('error', req.t('admin_something_went_wrong_x'));
+  }
+  redirectBack(req, res, '/admin/matches');
 });
 
 router.post('/markets/:marketId/settle', rbac.requirePermission('matches_manage'), requireRecentAdmin2FA, async (req, res) => {
@@ -3761,12 +3817,11 @@ async function voidMarketTx(client, marketId, reason) {
   const mk = await client.query('SELECT id, status, match_id FROM markets WHERE id = $1 FOR UPDATE', [marketId]);
   if (!mk.rows[0]) return { error: 'not_found' };
   if (mk.rows[0].status === 'settled') return { error: 'already_settled' };
-  const acca = await client.query(
-    `SELECT 1 FROM accumulator_selections WHERE market_id = $1 AND status = 'pending' LIMIT 1`, [marketId]);
-  if (acca.rows[0]) return { error: 'accumulator_pending' };
   const out = await voidMarketBets(client, marketId, reason);
+  // অ্যাকুমুলেটরে শুধু এই লেগটা বাদ পড়ে; সব লেগ বাতিল হলে স্টেক ফেরত
+  const acca = await voidSelectionsForMarket(client, marketId);
   await client.query(`UPDATE markets SET status = 'void', updated_at = NOW() WHERE id = $1`, [marketId]);
-  return { ...out, matchId: mk.rows[0].match_id };
+  return { total: out.total + acca.voided, refunded: out.refunded + acca.refunded, notifs: [...out.notifs, ...acca.notifs], matchId: mk.rows[0].match_id };
 }
 const VOID_ERRORS = { not_found: 'admin_market_not_found', already_settled: 'admin_market_already_settled' };
 
@@ -3779,7 +3834,7 @@ router.post('/markets/:marketId/void', rbac.requirePermission('matches_manage'),
     const out = await voidMarketTx(client, marketId, 'market voided');
     if (out.error) {
       await client.query('ROLLBACK');
-      const msg = out.error === 'accumulator_pending' ? 'Market has pending accumulator selections — resolve them first' : req.t(VOID_ERRORS[out.error]);
+      const msg = req.t(VOID_ERRORS[out.error]);
       return respondVoid(req, res, out.error === 'not_found' ? 404 : 409, { success: false, message: msg }, '/admin/markets');
     }
     await client.query('COMMIT');
@@ -3808,7 +3863,6 @@ router.post('/matches/:id/cancel', rbac.requirePermission('matches_manage'), req
     let total = 0, refunded = 0; const notifs = [];
     for (const mk of mks.rows) {
       const out = await voidMarketTx(client, mk.id, 'match cancelled');
-      if (out.error === 'accumulator_pending') { await client.query('ROLLBACK'); return respondVoid(req, res, 409, { success: false, message: 'Pending accumulator selections exist — resolve them first' }, '/admin/matches'); }
       if (out.error) continue;
       total += out.total; refunded += out.refunded; notifs.push(...out.notifs);
     }

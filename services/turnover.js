@@ -122,6 +122,12 @@ async function releaseDepositTurnover(client, id) {
 
 // ==================== ২. মেয়াদ শেষ হওয়া এন্ট্রি ====================
 // মেয়াদ পার হলে: বোনাস অংশ (ব্যালেন্সে যতটুকু আছে) কাটা, লক খোলা। একই transaction-এ।
+// কাটার অঙ্ক পয়সা পর্যন্ত, ব্যালেন্সের বেশি কখনো নয় (পূর্ণ টাকায় গোল করলে ১০.৬০ থেকে ১১ কাটতে গিয়ে পুরো সেটেলমেন্ট আটকাত)
+function deductible(bonus, coins) {
+  const paisa = (v) => Math.floor((Number(v) || 0) * 100 + 1e-6);
+  return Math.max(0, Math.min(paisa(bonus), paisa(coins))) / 100;
+}
+
 async function expireDue(client, userId) {
   const due = await client.query(
     `SELECT id, bonus_amount FROM deposit_turnovers
@@ -136,7 +142,7 @@ async function expireDue(client, userId) {
   if (totalBonus > 0) {
     await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
     const bal = await client.query('SELECT coins FROM users WHERE id = $1', [userId]);
-    deducted = Math.max(0, Math.min(totalBonus, Math.round(Number(bal.rows[0]?.coins) || 0)));
+    deducted = deductible(totalBonus, bal.rows[0]?.coins);
     if (deducted > 0) {
       await client.query('UPDATE users SET coins = coins - $1 WHERE id = $2', [deducted, userId]);
       await client.query(
@@ -417,9 +423,9 @@ async function forfeitBonuses(userId) {
       [userId]
     );
     if (res.rows.length === 0) { await client.query('ROLLBACK'); return { forfeited: 0, deducted: 0 }; }
-    const totalBonus = res.rows.reduce((s, b) => s + Math.round(Number(b.bonus_amount) || 0), 0);
+    const totalBonus = res.rows.reduce((s, b) => s + (Number(b.bonus_amount) || 0), 0);
     const bal = await client.query('SELECT coins FROM users WHERE id = $1', [userId]);
-    const deducted = Math.max(0, Math.min(totalBonus, Math.round(Number(bal.rows[0]?.coins) || 0)));
+    const deducted = deductible(totalBonus, bal.rows[0]?.coins);
     if (deducted > 0) {
       await client.query('UPDATE users SET coins = coins - $1 WHERE id = $2', [deducted, userId]);
       await client.query(

@@ -354,6 +354,7 @@
  "POST /admin/login": "public",
  "POST /admin/login/2fa": "public",
  "POST /admin/logout": "public",
+ "POST /admin/markets/:marketId/odds": "matches_manage",
  "POST /admin/markets/:marketId/runner-status": "matches_manage",
  "POST /admin/markets/:marketId/settle": "matches_manage +recent2fa",
  "POST /admin/markets/:marketId/toggle": "matches_manage",

@@ -21,18 +21,19 @@ describe('টাকা/সেটেলমেন্ট পথে autoSuspend ক�
 });
 
 describe('গেট যেখানে থাকার কথা', () => {
-  test('একক বাজি: freshness-এর পরে, INSERT INTO bets-এর আগে, 503 STALE_ODDS', () => {
-    const src = read('routes/matches.js');
-    const a = src.indexOf("code: 'STALE_ODDS', message: req.t('matches_data_stale')");
-    const b = src.indexOf('autoSuspend.getMatchProviderSuspension');
-    const c = src.indexOf('INSERT INTO bets');
+  test('একক বাজি ও অ্যাকুমুলেটর একই গেট ব্যবহার করে: freshness-এর পরে প্রোভাইডার সাসপেন্ড, 503 STALE_ODDS', () => {
+    const guard = read('services/bettingGuard.js');
+    const a = guard.indexOf("key: 'matches_data_stale'");
+    const b = guard.indexOf('autoSuspend.getMatchProviderSuspension');
     expect(a).toBeGreaterThan(0);
     expect(b).toBeGreaterThan(a);
-    expect(c).toBeGreaterThan(b);
-    expect(src.slice(b, b + 500)).toMatch(/status\(503\)[\s\S]*STALE_ODDS/);
-  });
-  test('অ্যাকুমুলেটর প্রতিটা লেগে গেট আছে', () => {
-    expect(read('services/accumulator.js')).toMatch(/getMatchProviderSuspension[\s\S]{0,300}STALE_ODDS/);
+    expect(guard.slice(b, b + 300)).toMatch(/status: 503[\s\S]*STALE_ODDS/);
+    for (const [file, insert] of [['routes/matches.js', 'INSERT INTO bets'], ['services/accumulator.js', 'INSERT INTO accumulators']]) {
+      const src = read(file);
+      const g = src.indexOf('await matchBlock(');
+      expect(g).toBeGreaterThan(0);
+      expect(src.indexOf(insert)).toBeGreaterThan(g);
+    }
   });
   test('ক্যাসিনো লঞ্চ সেশন তৈরির আগে আটকায়; লবি suspended চিহ্ন দেয়', () => {
     const src = read('routes/games.js');

@@ -31,6 +31,7 @@ describe('ডিফল্ট মার্কেট তৈরি', () => {
 
     expect(await ensureDefaultMarkets(id, 'live')).toBe(false);
     expect(await marketsOf(id)).toHaveLength(first.length);
+    expect(new Set(first.map((m) => m.status))).toEqual(new Set(['closed'])); // অ্যাডমিন না খোলা পর্যন্ত বন্ধ
   });
 
   test('অ্যাডমিনের বদলানো অডস রিসেট হয় না', async () => {
@@ -64,7 +65,7 @@ describe('দেখানো অডস = সার্ভারের অডস',
     for (const sport of ['cricket', 'football']) {
       const id = await makeMatch({ sport });
       await ensureDefaultMarkets(id, 'live');
-      const rows = await marketsOf(id);
+      const rows = (await marketsOf(id)).filter((m) => m.name !== 'Match Winner'); // এতে অডস বসানো নেই, দেখানোও হয় না
       const view = buildMarketView(rows, { sport, teams: ['Alpha', 'Beta'] });
       expect(view.markets.length).toBe(rows.length);
       for (const vm of view.markets) {
@@ -82,6 +83,8 @@ describe('ম্যাচ পেজ', () => {
   test('ট্যাব, ভাঁজযোগ্য কার্ড ও বেট স্লিপ রেন্ডার হয়; ব্রাউজারের prompt/confirm নেই', async () => {
     const id = await makeMatch();
     await ensureDefaultMarkets(id, 'live');
+    expect((await freshRequest().get(`/matches/${id}`)).text).not.toContain('Alpha Total Runs Over/Under'); // খোলার আগে দেখায় না
+    await pool.query("UPDATE markets SET status = 'open' WHERE match_id = $1", [id]);
     const res = await freshRequest().get(`/matches/${id}`);
     expect(res.status).toBe(200);
     expect(res.text).toContain('md-tabs');

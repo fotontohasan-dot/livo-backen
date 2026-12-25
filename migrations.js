@@ -1717,6 +1717,8 @@ async function applyMigrations(pool) {
         created_at TIMESTAMP NOT NULL DEFAULT NOW()
       );
     `);
+    await pool.query(`ALTER TABLE accumulators ADD COLUMN IF NOT EXISTS client_ref VARCHAR(64)`);
+    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_accumulators_user_client_ref ON accumulators(user_id, client_ref) WHERE client_ref IS NOT NULL`);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_accumulators_user ON accumulators(user_id, created_at DESC);`);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_acca_sel_acca ON accumulator_selections(acca_id);`);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_acca_sel_market ON accumulator_selections(market_id, status);`);

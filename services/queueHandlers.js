@@ -272,6 +272,28 @@ async function runSportsBetEffects(payload) {
 }
 queue.registerHandler('sports_bet_effects', (payload) => runSportsBetEffects(payload));
 
+/** অ্যাকুমুলেটর বাজির গৌণ হিসাব — একক বাজির মতোই, প্রতিটা ধাপ একবার */
+async function runAccaBetEffects({ accaId, userId, stake }) {
+  if (!accaId || !userId || !(Number(stake) > 0)) throw new Error('acca_bet_effects: accaId/userId/stake নেই');
+  if (await require('./agents').isAgentUser(userId)) return;
+  if ((await pool.query("SELECT 1 FROM accumulators WHERE id = $1 AND status = 'void'", [accaId])).rows[0]) return;
+  const amt = Number(stake);
+  const ref = `acca:${accaId}`;
+  const { once } = require('./effectOnce');
+  await once(ref, 'daily_turnover', () => require('./dailyReward').updateDailyTurnover(userId, amt));
+  await once(ref, 'commission', () => require('./referral').distributeCommission(userId, amt));
+  await once(ref, 'cashback', () => require('./cashback').addBet(userId, amt, 'sports'));
+  await once(ref, 'vip', () => require('./vip').addVipTurnover(userId, amt));
+  await once(ref, 'mission', () => require('./missions').updateMissionProgress(userId, amt));
+  await once(ref, 'points', () => require('./loyalty').addPoints(userId, amt));
+}
+queue.registerHandler('acca_bet_effects', (payload) => runAccaBetEffects(payload));
+
+queue.registerHandler('acca_bet_reversal', async ({ accaId }) => {
+  const a = (await pool.query("SELECT user_id, stake FROM accumulators WHERE id = $1 AND status = 'void'", [accaId])).rows[0];
+  if (a) await reverseBetEffects({ betRef: `acca:${accaId}`, ref: `accar:${accaId}`, lastStep: 'points', userId: a.user_id, amt: Number(a.stake), category: 'sports' });
+});
+
 // ==================== TICKET ISSUE (PHASE 4) ====================
 // পেমেন্ট সফল হওয়ার পর টিকেট তৈরি, QR জেনারেশন ও media store আপলোড।
 // চেকআউট রেসপন্স এর জন্য অপেক্ষা করে না — QR তৈরি ও আপলোড ধীর কাজ।
@@ -306,4 +328,4 @@ queue.registerHandler('ticket_issue', async (payload) => {
 });
 
 // require করলেই উপরের registerHandler কলগুলো চলে। runSportsBetEffects: কিউ worker না থাকলে ইনলাইনে চালাতে।
-module.exports = { runSportsBetEffects, runProviderWalletEffects };
+module.exports = { runSportsBetEffects, runAccaBetEffects, runProviderWalletEffects };

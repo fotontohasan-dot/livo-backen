@@ -2,12 +2,9 @@ const express = require('express');
 const { requireIntParam } = require('../middleware/validate');
 const router = express.Router();
 
-// Matches that must not accept new bets (feed statuses are lower-cased; admin-created rows may be capitalised).
-const BETTING_CLOSED_MATCH_STATUSES = new Set(['finished', 'completed', 'cancelled', 'canceled', 'abandoned']);
-
 const { pool } = require('../db');
-const { assessMatchFreshness, annotateStale } = require('../services/dataFreshness');
-const autoSuspend = require('../services/autoSuspend');
+const { matchBlock, isMatchClosed, maxWinExceeded, startedSql, MATCH_COLUMNS } = require('../services/bettingGuard');
+const { annotateStale } = require('../services/dataFreshness');
 const { isAuth } = require('../middleware/auth');
 const { requireFeature } = require('../middleware/featureGate');
 const { createLimiter } = require('../middleware/rateLimitFactory');
@@ -23,9 +20,11 @@ const { normalizeBetType, calcRisk, calcLiability, calcPotentialPayout, settleme
 const { broadcastDemoStats } = require('../services/socket');
 const { emitMyBetsChanged } = require('../services/notify');
 const cache = require('../services/cache');
-const { ensureDefaultMarkets } = require('../services/autoMarkets');
-const { buildMarketView, filterMarketView, runnersFor } = require('../services/marketLayout');
+const { buildMarketView, filterMarketView, runnersFor, labelFor } = require('../services/marketLayout');
 const { liveForClient } = require('../services/liveData');
+
+// ম্যাচে বাজি বন্ধ হলে পেজেও মার্কেট বন্ধ দেখায়
+const lockIfClosed = (match, markets) => (isMatchClosed(match) ? markets.map((m) => ({ ...m, status: 'suspended' })) : markets);
 
 function formatMatch(row) {
   return {
@@ -280,7 +279,7 @@ router.get('/api/my-bets', isAuth, async (req, res) => {
           { type: b.market_type, odds: b.market_odds, depth: b.market_depth, runner_status: b.market_runner_status },
           b.team_a, b.team_b
         ).find(x => String(x.key) === String(b.runner));
-        if (hit && hit.label) selection = hit.label;
+        if (b.runner) selection = (hit && hit.label) || labelFor(String(b.runner), b.market_type, b.team_a || 'Team A', b.team_b || 'Team B');
       } catch (_) { /* মার্কেট মুছে গেলে কাঁচা key-ই দেখাও */ }
       const betType = normalizeBetType(b.bet_type) || 'back';
       const stake = Number(b.stake);
@@ -356,7 +355,7 @@ router.get('/api/my-bets', isAuth, async (req, res) => {
 // গন্তব্য আগের catch ব্লকের মতোই।
 router.get('/:id', requireIntParam('id', '/matches'), async (req, res) => {
   try {
-    const matchRes = await pool.query(`SELECT id, title, team_a, team_b, sport, status, score_a, score_b, overs, league, live_data, logo_a, logo_b, provider, synced_at, start_time FROM matches WHERE id = $1`, [req.params.id]);
+    const matchRes = await pool.query(`SELECT id, title, team_a, team_b, sport, status, score_a, score_b, overs, league, live_data, logo_a, logo_b, provider, synced_at, start_time, ${startedSql()} AS started FROM matches WHERE id = $1`, [req.params.id]);
     const row = matchRes.rows[0];
     if (!row) return res.redirect('/matches');
 
@@ -377,13 +376,11 @@ router.get('/:id', requireIntParam('id', '/matches'), async (req, res) => {
 
     let markets = [];
     try {
-      // হাতে/পুরনো সিঙ্কে তৈরি ম্যাচে মার্কেট না থাকলে এখানেই তৈরি হয়ে যাবে
-      await ensureDefaultMarkets(row.id, row.status);
       const marketRes = await pool.query(
         `SELECT id, match_id, type, name, odds, status, depth, market_key, runner_status, updated_at FROM markets WHERE match_id = $1 AND status IN ('open','suspended') ORDER BY id ASC`,
         [req.params.id]
       );
-      markets = marketRes.rows;
+      markets = lockIfClosed(row, marketRes.rows);
     } catch (mErr) {
       console.error('markets fetch error:', mErr.message);
     }
@@ -419,11 +416,11 @@ router.get('/:id/markets', async (req, res) => {
   const tab = String(req.query.tab || 'all').slice(0, 20);
   try {
     const view = await cache.getOrSet(`match:marketview:${id}`, 2, async () => {
-      const mr = await pool.query('SELECT id, sport, team_a, team_b, status, provider, synced_at FROM matches WHERE id = $1', [id]);
+      const mr = await pool.query('SELECT id, sport, team_a, team_b, status, provider, synced_at, ' + startedSql() + ' AS started FROM matches WHERE id = $1', [id]);
       if (!mr.rows[0]) return null;
       const mk = await pool.query(
         `SELECT id, match_id, type, name, odds, status, depth, market_key, runner_status, updated_at FROM markets WHERE match_id = $1 AND status IN ('open','suspended') ORDER BY id ASC`, [id]);
-      const v = buildMarketView(mk.rows, { sport: mr.rows[0].sport, teams: [mr.rows[0].team_a || 'Team A', mr.rows[0].team_b || 'Team B'] });
+      const v = buildMarketView(lockIfClosed(mr.rows[0], mk.rows), { sport: mr.rows[0].sport, teams: [mr.rows[0].team_a || 'Team A', mr.rows[0].team_b || 'Team B'] });
       v.data_stale = annotateStale(mr.rows[0]).data_stale; // A1
       return v;
     });
@@ -512,28 +509,15 @@ router.post('/:id/bet', isAuth, betLimiter, requireFeature('sports_betting'), as
 
     // Lock order is always matches -> markets (same as the feed ingest), FOR SHARE so concurrent
     // bets don't block each other but a feed/admin suspend (FOR UPDATE) waits for in-flight bets.
-    const mt = await client.query('SELECT status, provider, synced_at FROM matches WHERE id = $1 FOR SHARE', [matchId]);
+    const mt = await client.query(`SELECT ${MATCH_COLUMNS} FROM matches WHERE id = $1 FOR SHARE`, [matchId]);
     if (!mt.rows[0]) {
       await client.query('ROLLBACK');
       return res.status(404).json({ success: false, message: req.t('matches_market_not_found') });
     }
-    if (BETTING_CLOSED_MATCH_STATUSES.has(String(mt.rows[0].status || '').toLowerCase())) {
+    const block = await matchBlock(mt.rows[0]);
+    if (block) {
       await client.query('ROLLBACK');
-      return res.status(409).json({ success: false, code: 'MATCH_CLOSED', message: req.t('matches_market_closed') });
-    }
-    // A1: fail-closed — প্রোভাইডার/ফিড-সিঙ্ক করা ম্যাচের ডেটা বাসি হলে বাজি নেওয়া হয় না (বাসি অডসে বাজি নয়)।
-    const fresh = assessMatchFreshness(mt.rows[0]);
-    if (fresh.stale) {
-      await client.query('ROLLBACK');
-      console.error(`[STALE_DATA] বাজি প্রত্যাখ্যাত: match=${matchId} reason=${fresh.reason} ageMs=${fresh.ageMs}`);
-      return res.status(503).json({ success: false, code: 'STALE_ODDS', message: req.t('matches_data_stale') });
-    }
-    // K10: স্পোর্টস ডেটা-প্রোভাইডার অটো/ম্যানুয়াল সাসপেন্ড থাকলে শুধু *নতুন* বাজি 503 (STALE_ODDS পথের মতোই)।
-    // চলমান বাজি, সেটলমেন্ট ও পেআউট এই পথ ব্যবহার করে না — সেগুলো কখনো আটকায় না। ফেইল-ওপেন।
-    if (await autoSuspend.getMatchProviderSuspension(mt.rows[0].provider)) {
-      await client.query('ROLLBACK');
-      console.warn(`[AUTO_SUSPEND] বাজি প্রত্যাখ্যাত (প্রোভাইডার সাসপেন্ড): match=${matchId}`);
-      return res.status(503).json({ success: false, code: 'STALE_ODDS', suspended: true, message: req.t('auto_suspend_sports_msg') });
+      return res.status(block.status).json({ success: false, code: block.code, ...(block.suspended ? { suspended: true } : {}), message: req.t(block.key) });
     }
     const m = await client.query(
       `SELECT * FROM markets WHERE id = $1 AND match_id = $2 FOR SHARE`,
@@ -569,6 +553,12 @@ router.post('/:id/bet', isAuth, betLimiter, requireFeature('sports_betting'), as
     if (risk > maxBet) {
       await client.query('ROLLBACK');
       return res.status(400).json({ success: false, message: req.t('bet_max_amount').replace('{value}', maxBet) });
+    }
+
+    const winLimit = await maxWinExceeded(client, potentialPayout);
+    if (winLimit !== null) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ success: false, code: 'MAX_WIN', message: req.t('bet_max_win').replace('{value}', winLimit) });
     }
 
     const dayLimit = await dailyBetLimitHit(client, userId);

@@ -131,7 +131,7 @@
                 <span class="px-3 py-1 text-xs rounded-full u-bg-brand-grad u-on-brand"><%= m.sport || 'N/A' %></span>
               </td>
               <td class="text-center is-center">
-                <%= m.start_time ? new Date(m.start_time).toLocaleString() : 'Not set' %>
+                <%= m.start_time ? new Date(m.start_time).toLocaleString('en-GB', { timeZone: businessTz, dateStyle: 'medium', timeStyle: 'short' }) : 'Not set' %>
               </td>
               <td class="text-center is-center">
                 <% if(m.status === 'live') { %>
@@ -214,6 +214,7 @@
                 <label class="text-sm u-text-2 block mb-1.5"><%= t('admin_col_start_time') %></label>
                 <input type="datetime-local" name="start_time" 
                        class="ui-input w-full">
+                <p class="text-xs u-text-2 mt-1.5"><%= t('admin_start_time_hint') %></p>
               </div>
             </div>
           </div>

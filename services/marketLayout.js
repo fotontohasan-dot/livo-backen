@@ -3,7 +3,6 @@
 // ম্যাচ পেজে মার্কেট কীভাবে দেখাবে (ট্যাব, লাইন, লেবেল) তা ঠিক করে।
 // দেখানো আর সার্ভারের অডস এক জিনিস থেকেই আসে: market.odds (না থাকলে oddsResolver-এর ডিফল্ট)।
 // ---------------------------------------------------------------------------
-const { DEFAULT_ODDS } = require('./oddsResolver');
 
 // Player Performance markets (feed/admin supplied; never invented): over/under a player's runs,
 // and player-vs-player head to head. Same Back/Lay + settle/void machinery as every other market.
@@ -88,13 +87,11 @@ function runnersFor(market, teamA, teamB) {
 
   if (raw && typeof raw === 'object' && !Array.isArray(raw) && Object.keys(raw).length) {
     map = raw;
-  } else if (type === 'bookmaker') {
-    map = DEFAULT_ODDS.bookmaker;
   } else if (typeof raw === 'number' || (typeof raw === 'string' && raw !== '')) {
     // অ্যাডমিনের তৈরি একক-অডস মার্কেট: পুরো সারিটাই এক রানার ('yes')
     map = { yes: raw };
   } else {
-    map = DEFAULT_ODDS.default;
+    return []; // অডস বসানো হয়নি — দেখানো বা বাজি নেওয়ার কিছু নেই
   }
 
   const depth = (market.depth && typeof market.depth === 'object') ? market.depth : {};

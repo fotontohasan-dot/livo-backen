@@ -204,7 +204,7 @@ describe('service মেসেজ দুই ভাষাতেই আসে', ()
       ['routes/profile.js', 'claimDailyReward(req.session.user.id, req.lang)'],
       ['routes/profile.js', 'claimRedPacket(req.session.user.id, req.lang)'],
       ['routes/profile.js', 'claimShare(req.session.user.id, req.lang)'],
-      ['routes/accumulator.js', 'req.lang)']
+      ['routes/accumulator.js', 'stake, sel, req.lang, clientRef)']
     ];
     const missing = calls.filter(([rel, snippet]) =>
       !fs.readFileSync(path.join(ROOT, rel), 'utf8').includes(snippet));

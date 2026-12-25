@@ -164,7 +164,7 @@ describe('#39/#40 বাজির মার্কেট ও রানার য�
 
   test('বৈধ রানার আগের মতোই অডস পায়', () => {
     expect(resolveOdd({ type: 'bookmaker', odds: { '0': 1.9 } }, '0')).toBe(1.9);
-    expect(resolveOdd({ type: 'bookmaker', odds: {} }, '1')).toBe(2.10);
+    expect(resolveOdd({ type: 'bookmaker', odds: {} }, '1')).toBeNull(); // অডস বসানো নেই → বাজি নেই
   });
 });
 
