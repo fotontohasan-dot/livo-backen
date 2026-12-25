@@ -75,7 +75,7 @@ async function flushDue() {
   const due = (await pool.query('SELECT key FROM sms_alerts WHERE payload IS NOT NULL AND next_try_at <= NOW() ORDER BY at LIMIT 20')).rows;
   for (const { key } of due) { inBackground(key); if (!(await idle())) break; }
   // একবারের খবর (কোনো চলমান সমস্যা নয়) রেখে দেওয়ার দরকার নেই
-  await pool.query("DELETE FROM sms_alerts WHERE payload IS NULL AND at < NOW() - INTERVAL '7 days' AND key ~ '^(approved|pending|paired|app|updated):'");
+  await pool.query("DELETE FROM sms_alerts WHERE payload IS NULL AND at < NOW() - INTERVAL '7 days' AND key ~ '^(approved|pending|paired|app|updated|fake|phone):'");
 }
 
 module.exports = { post, raise, clear, flushDue, idle };

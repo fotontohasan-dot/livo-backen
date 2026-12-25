@@ -52,8 +52,20 @@ describe('গঠন পুরোটা মিলতে হয়', () => {
 });
 
 test.each(require('../fixtures/smsRealShapes.json').map((r) => [r.key, r]))('আসল SMS-এর গঠন (নাম্বার ও TrxID বানানো): %s', (key, r) => {
-  expect(p.parseSms(r.provider, 'personal', r.text)).toMatchObject({ ok: true, formatKey: key, kind: r.kind, delta: r.delta, balance: r.balance, customerNumber: r.number });
+  expect(p.parseSms(r.provider, r.accountType || 'personal', r.text)).toMatchObject({ ok: true, formatKey: key, kind: r.kind, delta: r.delta, balance: r.balance, customerNumber: r.number });
   expect(p.looksSecret(r.text)).toBe(false);
+});
+test('নমুনার সব নাম্বার ও TrxID বানানো, আর সাইটের কোড কোনো নমুনা পড়ে না', () => {
+  for (const { text } of require('../fixtures/smsRealShapes.json')) {
+    for (const n of text.match(/\b01[\dX*]{9}\b/g) || []) expect(n).toMatch(/^017[0*]/);
+    for (const [, trx] of text.matchAll(/T(?:rx|xn)ID:? ([A-Z0-9]+)/g)) expect(trx).toMatch(/^TST/);
+  }
+  const { execFileSync } = require('child_process');
+  const files = execFileSync('git', ['ls-files', '*.js'], { cwd: require('path').join(__dirname, '../..'), encoding: 'utf8' }).split('\n')
+    .filter((f) => /^(services|routes|middleware|utils|config|[^/]+\.js$)/.test(f) && !/\.test\.js$|^jest/.test(f));
+  expect(files.length).toBeGreaterThan(50);
+  const fs = require('fs'); const path = require('path');
+  expect(files.filter((f) => /require\([^)]*tests\/|readFile\w*\([^)]*fixtures/.test(fs.readFileSync(path.join(__dirname, '../..', f), 'utf8')))).toEqual([]);
 });
 test('ব্যালেন্স ছাড়া বিলের SMS পড়া হয় না, আলাদা করে চেনা যায়', () => {
   const bill = 'Bill successfully paid.\nBiller: TEST\nMMYYYY/Contact: 102026\nA/C: 90000000\nAmount: Tk 904.00\nFee: Tk 0.00\nTrxID: TST5BA9IEX at 10/11/2026 18:44';
@@ -73,6 +85,40 @@ test('নাম্বারের মিল: Rocket-এর ১১ ও ১২ অ
   expect(p.sameNumber('rocket', '017000000025', '01700000001')).toBe(false);
   expect(p.sameNumber('bkash', '017000000015', '01700000001')).toBe(false);
   expect(p.sameNumber('bkash', null, null)).toBe(false);
+});
+test('ঢাকা নাম্বারের মিল: দেখা যাওয়া প্রতিটা অঙ্ক', () => {
+  expect(p.sameNumber('bkash', '0170****052', '01700000052')).toBe(true);
+  expect(p.sameNumber('bkash', '0170****052', '01700000053')).toBe(false);
+  expect(p.sameNumber('bkash', '0170****052', '01800000052')).toBe(false);
+  expect(p.sameNumber('bkash', '0170****052', '0170****052'.replace('0170', '0171'))).toBe(false);
+  expect(p.sameNumber('bkash', '0170****052', '017000000052')).toBe(false);
+});
+test('ফেরত, ব্যর্থ ও অপেক্ষমাণ লেনদেনের লেখা, আর তার TrxID', () => {
+  expect(p.outcomeWord('Your transaction TrxID TST1234567 of Tk 500.00 has been reversed.')).toBe('reversed');
+  expect(p.outcomeWord('Cash Out Tk 500.00 failed. TrxID TST1234567')).toBe('failed');
+  expect(p.outcomeWord('Send Money Tk 500.00 cancelled. TrxID TST1234567')).toBe('cancelled');
+  expect(p.outcomeWord('Payment of Tk 500.00 is pending. TrxID TST1234567')).toBe('pending');
+  expect(p.outcomeWord('You have received Tk 500.00')).toBe(null);
+  expect(p.trxIdsIn('TrxID TST1234567, TxnID: TST12345')).toEqual(['TST1234567', 'TST12345']);
+});
+test('অচেনা SMS থেকে শুধু ব্যালেন্সের হিসাব', () => {
+  const s = 'Agent commission Tk 30.00 credited. Balance Tk 130.00. TrxID TST1234567 at 24/12/2026 10:00';
+  expect(p.looseMove(s, 10000)).toEqual({ amount: 3000, balance: 13000, delta: 3000 });
+  expect(p.looseMove(s, null)).toMatchObject({ delta: 3000 });
+  expect(p.looseMove('Service Tk 30.00. Fee Tk 1.00. Balance Tk 69.00. TrxID TST1234567', 10000)).toMatchObject({ delta: -3100 });
+  expect(p.looseMove('Service Tk 30.00. Balance Tk 69.00. TrxID TST1234567', 5000)).toBe(null);
+  expect(p.looseMove(s.replace(/TrxID \w+/, ''), 10000)).toMatchObject({ delta: 3000 });
+  // ফেরত: হুবহু মিললে তবেই, শব্দ দেখে নয়
+  expect(p.looseMove(s.replace('credited', 'reversed'), 10000)).toMatchObject({ delta: 3000 });
+  expect(p.looseMove(s.replace('credited', 'reversed'), 5000)).toBe(null);
+  for (const bad of [s.replace('credited', 'pending'), `${s} Balance Tk 5.00`, s.replace('credited', 'credited Tk 5.00'), `${s} TrxID TST7654321`]) expect(p.looseMove(bad, 10000)).toBe(null);
+});
+test('না-লেখা কমিশনের ছাড় শুধু bKash এজেন্টে, আর লেখা থাকলে নয়', () => {
+  expect(p.hiddenCommission('bkash.agent_cash_out', 100000, null)).toBe(500);
+  for (let a = 200; a <= 2000000; a += 200) if (p.hiddenCommission('bkash.agent_cash_out', a, null) !== a / 200) throw new Error(`${a}`); // এক পয়সাও বেশি নয়
+  expect(p.hiddenCommission('bkash.agent_cash_out', 100000, 410)).toBe(0);
+  expect(p.hiddenCommission('bkash.receive', 100000, null)).toBe(0);
+  expect(p.hiddenCommission('nagad.agent_cash_out', 100000, null)).toBe(0);
 });
 test('OTP ও PIN-এর SMS ধরা পড়ে, লেনদেনের SMS নয়', () => {
   for (const s of ['Your OTP is 123456', '123456 is your verification code', 'PIN: 1234', 'আপনার ওটিপি ১২৩৪৫৬']) expect(p.looksSecret(s)).toBe(true);

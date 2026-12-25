@@ -6,7 +6,7 @@ enum class Source(val wire: String) { LIVE("live"), CATCHUP("catchup") }
 
 /** একটা SMS। receivedAt = ফোনে আসার সময়। */
 data class SmsEvent(val sender: String, val body: String, val receivedAt: Long, val sim: Sim?, val source: Source) {
-    /** সরাসরি এলে বা পরে ইনবক্স থেকে তুললে একই id। সময় ধরা হয় না: ইনবক্সের সময় সব ফোনে এক রকম নয়, আর লেখায় TrxID থাকেই। */
+    /** সরাসরি এলে বা পরে ইনবক্স থেকে তুললে একই id। সময় ধরা হয় না: ইনবক্সের সময় সব ফোনে এক রকম নয়, আর লেখায় TrxID বা ব্যালেন্স ও সময় থাকেই। */
     val id: String = Protocol.sha256Hex(listOf(sim?.id ?: "-", sender, body).joinToString("\u0000").toByteArray())
 
     /** clockOffset = সার্ভারের ঘড়ি − ফোনের ঘড়ি */
@@ -28,6 +28,9 @@ object Protocol {
     const val PAIR = "/wallet-callback/sms/pair"
     const val EVENT = "/wallet-callback/sms/event"
     const val HEARTBEAT = "/wallet-callback/sms/heartbeat"
+    const val BALANCE = "/wallet-callback/sms/balance"
+    const val NUMBER = "/wallet-callback/sms/number"
+    const val HISTORY = "/wallet-callback/sms/history"
     const val APP = "/wallet-callback/sms/app"
 
     fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
@@ -37,6 +40,14 @@ object Protocol {
     fun signedHeaders(deviceId: String, path: String, body: ByteArray, now: Long, nonce: String, mac: (ByteArray) -> ByteArray): Map<String, String> {
         val text = listOf("POST", path, now.toString(), nonce, sha256Hex(body)).joinToString("\n")
         return mapOf("X-Sms-Device" to deviceId, "X-Sms-Timestamp" to now.toString(), "X-Sms-Nonce" to nonce, "X-Sms-Signature" to hex(mac(text.toByteArray())))
+    }
+}
+
+object Money {
+    /** হাতে লেখা টাকা (বাংলা অঙ্ক, কমা, ৳ চলে) → "1234.50"; ঠিক না হলে null */
+    fun clean(text: String): String? {
+        val s = SmsFilter.normalize(text).replace(Regex("[,৳ ]"), "")
+        return s.takeIf { Regex("[0-9]{1,10}(\\.[0-9]{1,2})?").matches(it) }
     }
 }
 

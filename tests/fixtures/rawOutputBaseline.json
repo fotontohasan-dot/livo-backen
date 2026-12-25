@@ -183,6 +183,7 @@
  "SQL services/queue.js :: where": 4,
  "SQL services/redpacket.js :: sqlBusinessDate('updated_at', '$3')": 1,
  "SQL services/smsDeposit/appRelease.js :: TABLES[app]": 4,
+ "SQL services/smsDeposit/phoneView.js :: where": 1,
  "SQL services/socket.js :: guard": 1,
  "SQL services/stuckCasinoRounds.js :: BASE_CTE": 3,
  "SQL services/stuckCasinoRounds.js :: lim": 1,

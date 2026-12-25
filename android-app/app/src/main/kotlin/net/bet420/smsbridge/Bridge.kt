@@ -97,6 +97,9 @@ class Bridge private constructor(private val app: Context) {
     val paired: Boolean get() = prefs.deviceId != null
     /** সার্ভার পরপর কয়েকবার চেনেনি। তখনও SMS জমা হয় ও heartbeat চলে, তাই ভুল হলে নিজে ঠিক হয়। */
     val revoked: Boolean get() = link.revoked
+    /** শুধু মেমরিতে; প্রতি heartbeat-এ সার্ভার থেকে আসে */
+    @Volatile var accounts: List<Account> = emptyList()
+        private set
     private class Response(val reply: Reply, val json: JSONObject?)
 
     fun background(block: () -> Unit) = worker.execute {
@@ -130,11 +133,35 @@ class Bridge private constructor(private val app: Context) {
             prefs.lastOk = System.currentTimeMillis()
             uploader.learnClock(r.reply)
             saveSenders(r.json)
+            r.json?.optJSONArray("accounts")?.let { accounts = Wire.accounts(it) }
             val offer = r.json?.optJSONObject("app")
             val found = Updates.newer(BuildConfig.VERSION_CODE, offer?.optInt("version"), offer?.optString("sha256"), offer?.optInt("size"))
             if (found != prefs.release) { prefs.release = found; prefs.updateError = 0; prefs.lastUpdateTry = 0 }
         }
         return ok
+    }
+
+    /** জমা SMS আগে যায়, তারপর ব্যালেন্স: এর আগের SMS আর হিসাবে লাগে না। @return null = বসেছে, নইলে সার্ভারের ছোট কোড */
+    fun setBalance(account: Int, balance: String): String? =
+        if (flush() != Outcome.DONE) NO_NET else change(Protocol.BALANCE, Json.obj("account_id" to account, "balance" to balance))
+
+    /** SIM-এ নাম্বার জোড়া; সার্ভার যেন এখনকার SIM চেনে, তাই আগে heartbeat। @return null = জোড়া লেগেছে, নইলে সার্ভারের ছোট কোড */
+    fun addNumber(sim: String, provider: String, type: String, number: String, balance: String?): String? {
+        if (!heartbeat()) return NO_NET
+        flush()
+        return change(Protocol.NUMBER, Json.obj("sim_id" to sim, "provider" to provider, "type" to type, "number" to number, "balance" to balance))
+    }
+
+    private fun change(path: String, body: String): String? {
+        val r = post(path, body)
+        if (r.reply.code == 200) { heartbeat(); return null }
+        return r.json?.optString("error")?.takeIf { it.isNotEmpty() } ?: NO_NET
+    }
+
+    /** সার্ভারে জমা লেনদেন, নতুন আগে; before = শেষ দেখা সারির id। না আনা গেলে null */
+    fun history(filter: Filter, before: Int?, limit: Int): Page? {
+        val r = post(Protocol.HISTORY, Json.obj("show" to filter.show, "account_id" to filter.accountId, "trx" to filter.trx, "before" to before, "limit" to limit))
+        return if (r.reply.code == 200 && r.json != null) Wire.page(r.json) else null
     }
 
     /** নতুন ভার্সনের ফাইল; পুরোটা এসেছে ও ছাপ মিলেছে তবেই true */
@@ -219,7 +246,7 @@ class Bridge private constructor(private val app: Context) {
         return try {
             c = open(path, body, headers)
             val code = c.responseCode
-            val text = (if (code < 400) c.inputStream else c.errorStream)?.use { it.readBytes().take(20_000).toByteArray().toString(Charsets.UTF_8) }
+            val text = (if (code < 400) c.inputStream else c.errorStream)?.use { it.readBytes().take(200_000).toByteArray().toString(Charsets.UTF_8) }
             val json = try { JSONObject(text.orEmpty()) } catch (_: Exception) { null }
             // আমাদের সার্ভারের উত্তর JSON; মাঝখানের কোনো পাতা (ওয়াইফাই লগইন ইত্যাদি) সফল ধরা হয় না
             Response(Reply(if (json == null || code in 300..399) 0 else code, json?.optLong("serverTime")?.takeIf { it > 0 }), json)
@@ -231,6 +258,7 @@ class Bridge private constructor(private val app: Context) {
     }
 
     companion object {
+        private const val NO_NET = "NO_NET"
         @Volatile private var instance: Bridge? = null
         fun get(context: Context): Bridge = instance ?: synchronized(this) { instance ?: Bridge(context.applicationContext).also { instance = it } }
     }

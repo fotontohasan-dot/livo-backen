@@ -28,7 +28,7 @@ object Phone {
         context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
 }
 
-/** অ্যাপ বন্ধ থাকার সময় আসা SMS ইনবক্স থেকে তোলে: শুধু অফিসিয়াল sender-এর, source = catchup (অটো-অ্যাপ্রুভে লাগে না)। */
+/** জোড়ার আগের ৭ দিনের ও অ্যাপ বন্ধ থাকার সময় আসা SMS ইনবক্স থেকে তোলে: শুধু অফিসিয়াল sender-এর, source = catchup (অটো-অ্যাপ্রুভে লাগে না)। */
 object CatchUp {
     private const val DAY = 24 * 3600 * 1000L
     // সরাসরি আসা SMS আগে নিজের পথে যাক; তাই এইমাত্র আসাগুলো এখানে ধরা হয় না
@@ -39,7 +39,7 @@ object CatchUp {
         val senders = bridge.prefs.senders.toList()
         if (!bridge.paired || senders.isEmpty() || context.checkSelfPermission(READ_SMS) != PERMISSION_GRANTED) return
         val now = System.currentTimeMillis()
-        val from = maxOf(bridge.prefs.pairedAt, now - 3 * DAY)
+        val from = now - 7 * DAY // জোড়ার আগেরগুলোও: শেষ ব্যালেন্স থেকে হিসাব নিজে শুরু হয়
         val sims = Phone.sims(context).orEmpty()
         context.contentResolver.query(
             Sms.Inbox.CONTENT_URI, arrayOf(Sms.ADDRESS, Sms.BODY, Sms.DATE, Sms.SUBSCRIPTION_ID),

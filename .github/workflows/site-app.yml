@@ -54,7 +54,7 @@ jobs:
             cp app/build/outputs/apk/release/app-release.apk out/bet420.apk
           fi
       - name: সাইটে দেওয়া
-        if: env.ANDROID_KEYSTORE_FILE != ''
+        if: env.ANDROID_KEYSTORE_FILE != '' && github.ref == 'refs/heads/main' # শুধু merge হওয়া কোড ফোনে যায়
         env:
           PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           APP_NAME: bet420

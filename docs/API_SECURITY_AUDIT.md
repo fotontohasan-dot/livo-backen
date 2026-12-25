@@ -1,6 +1,6 @@
 # API ও Socket তালিকা
 
-এই ফাইল কোড থেকে নিজে তৈরি হয় (`npm run audit:routes`), হাতে বদলাবেন না। মোট রুট: 575, Socket event: 21।
+এই ফাইল কোড থেকে নিজে তৈরি হয় (`npm run audit:routes`), হাতে বদলাবেন না। মোট রুট: 578, Socket event: 21।
 
 - **Authentication / Authorization**: `tests/fixtures/routeAccess.json` থেকে। `tests/security/routeAccessMatrix.test.js` আসল অনুরোধ পাঠিয়ে প্রতিটা ঘর মেলায়।
 - **Request, Database, Response, Logging**: হ্যান্ডলারের কোডে সরাসরি যা আছে। সার্ভিসের ভেতরের টেবিল আলাদা করে লেখা নেই, সার্ভিসের নাম আছে।
@@ -357,7 +357,7 @@
 | `POST /ag/:code/users/:uid/delete` | path: code, uid; CSRF | এজেন্ট সেশন | agent | সার্ভিস: agents.getAgentByCode, agents.deleteAgentUser | redirect | শুধু নিজের ইউজার | ত্রুটির লগ |
 | `POST /ag/:code/users/:uid/password` | path: code, uid; body: password, confirmPassword; CSRF | এজেন্ট সেশন | agent | সার্ভিস: agents.getAgentByCode, agents.setUserPassword | redirect | শুধু নিজের ইউজার | ত্রুটির লগ |
 
-## Payment callback (20)
+## Payment callback (23)
 
 | রুট | Request | Authentication | Authorization | Database | Response | Privacy | Logging |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -378,8 +378,11 @@
 | `POST /wallet-callback/plexaris` | body: toString; CSRF | খোলা | লাগে না | সার্ভিস: wallet.handle | JSON | প্রকাশ্য তথ্য | HTTP লগ |
 | `POST /wallet-callback/sms/app` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate, appRelease.file | সার্ভিস থেকে | প্রকাশ্য তথ্য | HTTP লগ |
 | `POST /wallet-callback/sms/app-release` | CSRF | খোলা | লাগে না | সার্ভিস: appRelease.save, alerts.post | JSON | প্রকাশ্য তথ্য | audit_logs |
+| `POST /wallet-callback/sms/balance` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate | JSON | প্রকাশ্য তথ্য | HTTP লগ |
 | `POST /wallet-callback/sms/event` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate, ledger.ingest, ledger.touch, match.afterSms | JSON | প্রকাশ্য তথ্য | ত্রুটির লগ |
-| `POST /wallet-callback/sms/heartbeat` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate, ledger.heartbeat, config.getConfig, appRelease.latest | JSON | প্রকাশ্য তথ্য | HTTP লগ |
+| `POST /wallet-callback/sms/heartbeat` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate, ledger.heartbeat, config.getConfig, appRelease.latest +1 | JSON | প্রকাশ্য তথ্য | HTTP লগ |
+| `POST /wallet-callback/sms/history` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate | JSON | প্রকাশ্য তথ্য | HTTP লগ |
+| `POST /wallet-callback/sms/number` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate | JSON | প্রকাশ্য তথ্য | HTTP লগ |
 | `POST /wallet-callback/sms/pair` | CSRF | খোলা | লাগে না | সার্ভিস: devices.pair, alerts.post, config.getConfig | JSON | প্রকাশ্য তথ্য | audit_logs |
 
 ## KYC (4)

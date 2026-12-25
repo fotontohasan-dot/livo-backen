@@ -50,6 +50,11 @@
           <div><dt><%= t('smsd_balance') %></dt><dd class="u-num"><%= money(a.balance) %></dd></div>
           <div><dt><%= t('smsd_last_sms') %></dt><dd><%= when(a.last_sms_at) %></dd></div>
           <% if (a.waiting) { %><div><dt><%= t('smsd_waiting') %></dt><dd><%= a.waiting %></dd></div><% } %>
+          <% if (a.gap) { %>
+          <div><dt><%= t('smsd_gap_expected') %></dt><dd class="u-num"><%= money(a.gap.expected) %></dd></div>
+          <div><dt><%= t('smsd_gap_actual') %></dt><dd class="u-num"><%= money(a.gap.actual) %></dd></div>
+          <div><dt><%= t('smsd_gap_diff') %></dt><dd class="u-num"><%= money(a.gap.diff) %></dd></div>
+          <% } %>
         </dl>
         <form method="POST" action="<%= base %>/accounts/<%= a.id %>/mode" class="smsd-form" data-pm-2fa-form>
           <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -211,7 +216,7 @@
         <header class="u-row smsd-head"><strong><%= NAMES[r.provider] %><% if (r.kind) { %> · <%= r.kind === 'in' ? '+' : '−' %><%= money(r.amount) %><% } %></strong>
           <span class="ui-badge ui-badge--sm ui-badge--<%= ST_TONE[r.status] %>"><%= t('smsd_st_' + r.status) %></span></header>
         <p class="u-small u-text-2"><%= when(r.phone_time) %><% if (r.trx_key) { %> · <span class="u-mono"><%= r.trx_key %></span><% } %><% if (r.customer_number) { %> · <span class="u-mono"><%= r.customer_number %></span><% } %></p>
-        <p class="u-small"><% if (r.status !== 'unknown') { %><%= t(r.balance_ok ? 'smsd_bal_ok' : 'smsd_bal_no') %><% } %><% if (r.source === 'catchup') { %> · <%= t('smsd_catchup') %><% } %><% if (r.auto_approved_at) { %> · <b class="u-success"><%= t('smsd_auto_done').replace('{id}', r.matched_request_id) %></b><% } else if (r.matched_request_id) { %> · <%= t('smsd_hand_done').replace('{id}', r.matched_request_id) %><% } else if (r.would_request_id) { %> · <b class="u-info"><%= t('smsd_would_id').replace('{id}', r.would_request_id) %></b><% } %></p>
+        <p class="u-small"><% if (r.status !== 'unknown') { %><%= t(r.balance_ok ? 'smsd_bal_ok' : 'smsd_bal_no') %><% } %><% if (r.prev_balance !== null) { %> · <%= money(r.prev_balance) %> → <%= money(r.balance) %><% } %><% if (r.source === 'catchup') { %> · <%= t('smsd_catchup') %><% } %><% if (r.auto_approved_at) { %> · <b class="u-success"><%= t('smsd_auto_done').replace('{id}', r.matched_request_id) %></b><% } else if (r.matched_request_id) { %> · <%= t('smsd_hand_done').replace('{id}', r.matched_request_id) %><% } else if (r.would_request_id) { %> · <b class="u-info"><%= t('smsd_would_id').replace('{id}', r.would_request_id) %></b><% } %></p>
       </article>
     <% }) %>
     </div>

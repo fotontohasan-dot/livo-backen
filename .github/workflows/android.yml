@@ -36,6 +36,19 @@ jobs:
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
       - name: টেস্ট ও lint
         run: ./gradlew --no-daemon :core:test :app:lintRelease :app:assembleDebug
+      # টেস্ট চলার সময় Android-এর ফাইল নামায়; নেট কাটলে আবার চেষ্টা
+      - name: পাতার টেস্ট
+        run: for i in 1 2 3; do ./gradlew --no-daemon :app:testDebugUnitTest && exit 0; sleep 20; done; exit 1
+      # প্রতিটা পাতার ছবি, বানানো তথ্য দিয়ে (ScreensTest)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screens
+          path: android-app/app/build/screens/*.png
+          retention-days: 14
+      - name: পাতার ছবি লগে (artifact নামানো না গেলে; base64)
+        if: github.event_name == 'pull_request'
+        run: for f in app/build/screens/*.png; do echo "SCREEN $(basename "$f")"; base64 -w 3000 "$f"; echo SCREEN-END; done
       # key ফাইল কোথাও জমা থাকে না: একটাই secret থেকে প্রতিবার হুবহু একই key তৈরি হয় (tools/signing_key.py)
       - name: signing key-র টুল
         run: |
@@ -69,7 +82,7 @@ jobs:
           fi
       # ফোনগুলো সাইট থেকে নিজে আপডেট হয়; সাইটে না গেলেও APK নিচে থাকে
       - name: সাইটে দেওয়া
-        if: env.ANDROID_KEYSTORE_FILE != ''
+        if: env.ANDROID_KEYSTORE_FILE != '' && github.ref == 'refs/heads/main' # শুধু merge হওয়া কোড ফোনে যায়
         env:
           PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: '"$RUNNER_TEMP/venv/bin/python" tools/publish.py "$ANDROID_KEYSTORE_FILE" "out/sms-bridge-$GITHUB_RUN_NUMBER.apk" "$GITHUB_RUN_NUMBER"'

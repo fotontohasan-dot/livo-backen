@@ -140,6 +140,7 @@ const TABLES = [
 ];
 
 const INDEXES = [
+  'CREATE INDEX IF NOT EXISTS idx_sms_records_void ON sms_records USING GIN (void_trx) WHERE void_trx IS NOT NULL',
   'CREATE UNIQUE INDEX IF NOT EXISTS uniq_sms_accounts_sim ON sms_accounts (device_id, sim_id, provider) WHERE removed_at IS NULL',
   'CREATE UNIQUE INDEX IF NOT EXISTS uniq_sms_accounts_method ON sms_accounts (payment_method_id) WHERE removed_at IS NULL',
   'CREATE UNIQUE INDEX IF NOT EXISTS uniq_sms_records_trx ON sms_records (provider, trx_key)',
@@ -160,6 +161,14 @@ const INDEXES = [
 const COLUMNS = [
   // শিকলে জোড়া লাগা SMS-গুলোর মধ্যে সবচেয়ে নতুনটা ফোনে কখন এসেছে
   'ALTER TABLE sms_accounts ADD COLUMN IF NOT EXISTS last_linked_at TIMESTAMPTZ',
+  // ফেরত, ব্যর্থ বা বাতিল লেখা SMS-এ যে TrxID-গুলো ছিল (ledger.js)
+  'ALTER TABLE sms_records ADD COLUMN IF NOT EXISTS void_trx TEXT[]',
+  // কোন SIM-এ এসেছে; নাম্বার পরে জুড়লে আগের SMS দিয়ে হিসাব শুরু হয় (ledger.js importHistory)
+  'ALTER TABLE sms_records ADD COLUMN IF NOT EXISTS sim_id VARCHAR(64)',
+  // ব্যালেন্স ফোনের আগের SMS থেকে নেওয়া, এখনো সরাসরি আসা কোনো SMS-এ মেলেনি
+  'ALTER TABLE sms_accounts ADD COLUMN IF NOT EXISTS baseline_auto BOOLEAN NOT NULL DEFAULT false',
+  // এই লেনদেনের ঠিক আগের ব্যালেন্স; শিকলে জোড়া লাগলে বসে
+  'ALTER TABLE sms_records ADD COLUMN IF NOT EXISTS prev_balance NUMERIC(14,2)',
   // payload: Telegram-এ এখনো না যাওয়া লেখা; গেলে NULL (alerts.js)
   'ALTER TABLE sms_alerts ADD COLUMN IF NOT EXISTS payload JSONB',
   'ALTER TABLE sms_alerts ADD COLUMN IF NOT EXISTS next_try_at TIMESTAMPTZ NOT NULL DEFAULT NOW()'

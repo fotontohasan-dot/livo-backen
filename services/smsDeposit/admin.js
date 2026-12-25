@@ -5,6 +5,7 @@ const secretBox = require('../../utils/secretBox');
 const { PublicError } = require('../../utils/safeError');
 const { PROVIDERS, BY_KEY } = require('./parser');
 const config = require('./config');
+const { gapOf, importHistory } = require('./ledger');
 
 const num = (v) => { const n = Number(v); if (!Number.isSafeInteger(n) || n <= 0) throw new PublicError('পাওয়া যায়নি।'); return n; };
 const withRaw = (r) => ({ ...r, raw: r.raw_text ? secretBox.decrypt(r.raw_text) : null, raw_text: undefined });
@@ -16,9 +17,10 @@ async function pageData() {
     FROM sms_devices WHERE status = 'active' OR revoked_at > NOW() - INTERVAL '30 days' ORDER BY status, id DESC LIMIT 50`);
   const accounts = await q(`SELECT a.*, d.name AS device_name, d.status AS device_status, d.sims,
       (pm.deleted_at IS NULL AND pm.account_number = a.account_number AND pm.account_type = a.account_type AND pm.method = a.provider) AS method_ok,
-      (SELECT COUNT(*)::int FROM sms_records r WHERE r.account_id = a.id AND r.chain_state = 'waiting') AS waiting
+      (SELECT COUNT(*)::int FROM sms_records r WHERE r.account_id = a.id AND r.chain_state = 'waiting' AND r.balance IS NOT NULL) AS waiting
     FROM sms_accounts a JOIN sms_devices d ON d.id = a.device_id JOIN payment_methods pm ON pm.id = a.payment_method_id
     WHERE a.removed_at IS NULL ORDER BY a.id`);
+  for (const a of accounts) a.gap = a.waiting ? await gapOf(pool, a) : null;
   const methods = await q(`SELECT id, method, account_number, account_type FROM payment_methods
     WHERE deleted_at IS NULL AND method = ANY($1::text[]) ORDER BY method, id`, [PROVIDERS]);
   const unknown = (await q(`SELECT r.* FROM sms_records r WHERE r.status IN ('unknown','conflict') ORDER BY r.id DESC LIMIT 30`)).map(withRaw);
@@ -51,9 +53,10 @@ async function saveAccount(body, adminId) {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
        ON CONFLICT (payment_method_id) WHERE removed_at IS NULL DO UPDATE SET device_id = EXCLUDED.device_id, sim_id = EXCLUDED.sim_id, sim_slot = EXCLUDED.sim_slot,
          provider = EXCLUDED.provider, account_number = EXCLUDED.account_number, account_type = EXCLUDED.account_type, mode = 'off', balance = NULL,
-         baseline_at = NULL, links = 0, last_linked_at = NULL, hold = false, hold_reason = NULL, hold_at = NULL, sim_ok = true, updated_at = NOW()
+         baseline_at = NULL, links = 0, last_linked_at = NULL, baseline_auto = false, hold = false, hold_reason = NULL, hold_at = NULL, sim_ok = true, updated_at = NOW()
        RETURNING *`, args);
-    return { account: r.rows[0], device: dev.name };
+    const { balance, linked } = await importHistory(r.rows[0].id);
+    return { account: { ...r.rows[0], balance }, device: dev.name, linked };
   } catch (e) {
     if (e.code === '23505') throw new PublicError('এই SIM-এ এই কোম্পানির আরেকটা নাম্বার জোড়া আছে। আগে সেটা সরান।');
     throw e;
