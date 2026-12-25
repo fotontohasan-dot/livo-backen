@@ -3,6 +3,7 @@
 // শুধু জানায়: ডিপোজিট অনুমোদন, বাতিল বা বদল কিছুই করে না। উইথড্র এখানে আসে না।
 // শেষ কখন গেছে তা ডাটাবেসে (sms_alerts), তাই রিস্টার্ট বা Deploy-এ ঘণ্টার হিসাব হারায় না, দুবারও যায় না।
 const { pool } = require('../db');
+const { takaNote } = require('../utils/takaWords');
 const { escapeHtml } = require('./telegramApi');
 
 const KEY = 'reminder:pending-deposits';
@@ -36,7 +37,7 @@ async function reasons(rows) {
 function buildMessage(rows, total, why = new Map()) {
   const lines = [`⏰ <b>${total}টা ডিপোজিট pending-এ আটকে আছে</b>`, 'টাকা এসেছে কি না ঠিকমতো যাচাই করে Approve বা Reject করুন।'];
   rows.forEach((p, i) => {
-    lines.push('', `${i + 1}) <code>#${p.id}</code> ${escapeHtml(clip(p.username, 30))}: <b>${escapeHtml(p.amount)} টাকা</b>, ${escapeHtml(clip(p.method, 20))}`,
+    lines.push('', `${i + 1}) <code>#${p.id}</code> ${escapeHtml(clip(p.username, 30))}: <b>${escapeHtml(p.amount)} টাকা</b>${takaNote(p.amount)}, ${escapeHtml(clip(p.method, 20))}`,
       `TrxID: ${p.transaction_id ? `<code>${escapeHtml(clip(p.transaction_id, 40))}</code>` : 'নেই'}, অপেক্ষা: ${waited(p.minutes)}`);
     if (why.get(p.id)) lines.push(`কারণ: ${escapeHtml(clip(why.get(p.id), 150))}`);
   });

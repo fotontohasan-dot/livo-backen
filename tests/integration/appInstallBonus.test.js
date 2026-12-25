@@ -51,14 +51,14 @@ test('পপ-আপে লেখা অঙ্ক আর দেওয়া অ�
   const home = async (agent, ua = REALISTIC_UA) => (await agent.get('/').set('User-Agent', ua)).text;
   await setBonus('45');
   const u = await makeUser();
-  expect(await home(u.agent)).toMatch(/id="appPop"[\s\S]*৳45 বোনাস/);
+  expect(await home(u.agent)).toMatch(/id="appPop"[\s\S]*৳45 টাকা পুরস্কার[\s\S]*href="\/app\/bet420\.apk"[\s\S]*href="\/app\/update#iphone"/);
   expect(await home(u.agent, APP_UA)).not.toContain('id="appPop"');
   expect((await installed(u)).body.bonus).toBe(45);
   expect(await home(u.agent)).not.toContain('id="appPop"'); // সাধারণ ব্রাউজারেও আর নয়
   await setBonus('0');
   const guest = await home(freshRequest());
   expect(guest).toContain('id="appPop"');
-  expect(guest).not.toMatch(/id="appPop"[\s\S]*৳\d+ বোনাস পান/);
+  expect(guest).not.toMatch(/id="appPop"[\s\S]*৳\d+ টাকা পুরস্কার/);
   expect((await freshRequest().get('/?tab=slots').set('User-Agent', REALISTIC_UA)).text).not.toContain('id="appPop"');
 });
 

@@ -197,7 +197,7 @@ async function afterApproved({ request, record, notification }) {
     const u = (await pool.query('SELECT username FROM users WHERE id = $1', [request.user_id])).rows[0];
     await alerts.post(`approved:${request.id}`, { text: [
       '🤖✅ <b>অটো অ্যাপ্রুভ হয়েছে (SMS মিলেছে)</b>', `রেফারেন্স: <code>#${request.id}</code>`,
-      `ইউজার: ${escapeHtml(u ? u.username : '')} (user_id: ${request.user_id})`, `পরিমাণ: ${escapeHtml(request.amount)} টাকা`,
+      `ইউজার: ${escapeHtml(u ? u.username : '')} (user_id: ${request.user_id})`, `পরিমাণ: ${escapeHtml(request.amount)} টাকা${require('../../utils/takaWords').takaNote(request.amount)}`,
       `মেথড: ${escapeHtml(request.method)}`, `ট্রানজ্যাকশন আইডি: <code>${escapeHtml(request.transaction_id)}</code>`
     ].join('\n') });
   });

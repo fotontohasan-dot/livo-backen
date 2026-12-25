@@ -1,8 +1,9 @@
-// views/partials/home-popups.ejs-এর আচরণ: বড় পপ-আপগুলো বন্ধ হলে উপরের বার্তা ও নিচের অ্যাপ পপ-আপ একসাথে আসে,
-// ২ সেকেন্ড পরে নিজে চলে যায়। অ্যাপ থেকে প্রথমবার ঢুকলে সার্ভারকে জানায় (বোনাস সার্ভার ঠিক করে)।
+// views/partials/home-popups.ejs-এর আচরণ: বড় পপ-আপগুলো বন্ধ হলে আগে উপরের বার্তা, ১ সেকেন্ড পরে নিচের অ্যাপ
+// পপ-আপ আসে; প্রতিটা ২ সেকেন্ড পরে নিজে চলে যায়। অ্যাপ থেকে প্রথমবার ঢুকলে সার্ভারকে জানায় (বোনাস সার্ভার ঠিক করে)।
 (function () {
   'use strict';
   var SHOW_MS = 2000;
+  var APP_AFTER_MS = 1000;
   var doc = document;
   var cfg = {};
   try { cfg = JSON.parse(doc.getElementById('homePopupsConfig').textContent) || {}; } catch (e) { cfg = {}; }
@@ -48,7 +49,7 @@
   if (entering()) setTimeout(function () {
     whenFree(function () {
       if (msg && msg.hasAttribute('data-ready')) show(msg);
-      if (app) show(app);
+      if (app) setTimeout(function () { show(app); }, APP_AFTER_MS);
     });
   }, 600);
 
