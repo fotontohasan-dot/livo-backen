@@ -82,7 +82,7 @@ class Screens(private val context: Context, private val s: UiState, private val 
         setBackgroundColor(ui.color(R.color.bar))
         for ((screen, icon, name) in TABS) {
             val color = if (screen == s.screen) R.color.green else R.color.dim
-            addView(ui.grow(ui.column(ui.icon(icon, color), ui.text(str(name), 12.5f, color, true))).apply {
+            addView(ui.grow(ui.column(ui.icon(icon, color), ui.text(str(name), 12.5f, color, true).apply { gravity = Gravity.CENTER })).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, ui.dp(10), 0, ui.dp(12))
                 isSelected = screen == s.screen
@@ -201,7 +201,6 @@ class Screens(private val context: Context, private val s: UiState, private val 
         val t = s.tx ?: return@apply
         val (state, color) = state(t)
         addView(ui.wide(ui.column(ui.text(t.title, 15f, R.color.dim), ui.text(signed(t, "৳ "), 34f, if (t.incoming) R.color.green else R.color.ink, true), ui.text(state, 14f, color, true))).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, ui.dp(8), 0, ui.dp(20))
         })
         val a = s.accounts.firstOrNull { it.id == t.accountId }
