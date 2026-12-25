@@ -175,7 +175,7 @@ class QueueTest {
 }
 
 class GateTest {
-    @Test fun `বাংলা ও ইংরেজি অঙ্ক দুভাবেই পিন খোলে; শব্দ নয়`() {
+    @Test fun `বাংলা ও ইংরেজি অঙ্ক দুভাবেই পিন খোলে, শব্দ নয়`() {
         val stored = Gate.hash("445566")
         assertTrue(Gate.opens("445566", stored))
         assertTrue(Gate.opens("৪৪৫৫৬৬", stored))   // বাংলা অঙ্ক
@@ -189,7 +189,7 @@ class GateTest {
         assertTrue(Gate.opens("445566", Gate.hash("445566")))
         assertFalse(Gate.opens("445566", Gate.hash("999999")))
     }
-    @Test fun `সংখ্যা-অনুবাদ: লিপি বদলায়`() {
+    @Test fun `সংখ্যা-অনুবাদ লিপি বদলায়`() {
         assertEquals("১২৩", Gate.flipDigits("123", toBangla = true))
         assertEquals("123", Gate.flipDigits("১২৩", toBangla = false))
         assertEquals("দাম ৫০ টাকা", Gate.flipDigits("দাম 50 টাকা", toBangla = true))
