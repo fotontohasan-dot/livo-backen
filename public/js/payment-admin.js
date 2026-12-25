@@ -11,9 +11,11 @@
 // কোনো ইনলাইন কোড নেই। নতুন কার্ড DOM API দিয়ে বানানো হয় — ইউজারের নাম/TrxID
 // কখনো innerHTML-এ যায় না।
 
-(function () {
+(function start() {
   'use strict';
   var doc = document;
+  // admin-ui.js এই ফাইলের পরে লোড হয় (views/admin/partials/admin-layout.ejs), তাই পাতা পুরো পড়া হলে তবেই শুরু
+  if (doc.readyState === 'loading') { doc.addEventListener('DOMContentLoaded', start); return; }
   var cfg = {};
   try { cfg = JSON.parse((doc.getElementById('apay-config') || {}).textContent || '{}'); } catch (e) { cfg = {}; }
   var L = cfg.i18n || {};
@@ -70,15 +72,28 @@
     var approve = form.matches('[data-apay-approve]');
     var reject = form.matches('[data-apay-reject]');
     if (!approve && !reject) return;
-    if (form.__ok) return; // নিশ্চিত হয়ে গেছে — যেতে দাও
+    if (!UI) return; // মডাল না থাকলে সাধারণ ফর্ম হিসেবেই যায়
     e.preventDefault();
-    if (!UI) return;
+    if (form.__busy) return;
     var card = form.closest('.apay-card');
     var btn = form.querySelector('button[type="submit"]');
-    function go() {
-      form.__ok = true;
-      if (btn) { btn.classList.add('is-loading'); btn.disabled = true; }
-      form.submit();
+    function busy(on) {
+      form.__busy = on;
+      if (btn) { btn.classList.toggle('is-loading', on); btn.disabled = on; }
+    }
+    // fetch: ৫ মিনিটের বেশি আগে 2FA হয়ে থাকলে admin-stepup.js এখানেই কোড চেয়ে একই কাজ আবার পাঠায়
+    function go(reason) {
+      busy(true);
+      fetch(form.getAttribute('action'), {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ reason: reason || undefined })
+      }).then(function (r) { return r.json(); }).then(function (d) {
+        if (d && d.success) {
+          UI.toast(d.message, 'success');
+          setTimeout(function () { window.location.reload(); }, 900);
+        } else { busy(false); UI.toast((d && d.error) || L.network, 'error'); }
+      }).catch(function () { busy(false); UI.toast(L.network, 'error'); });
     }
     if (approve) {
       UI.confirm({ title: L.approve_title, message: L.approve_msg, details: detailsOf(card), tone: 'success', confirmLabel: L.approve })
@@ -88,8 +103,7 @@
                input: { label: L.reason, placeholder: L.reason_ph, required: false } })
         .then(function (reason) {
           if (reason === null) return;
-          form.querySelector('input[name="reason"]').value = reason;
-          go();
+          go(reason);
         });
     }
   }, true);

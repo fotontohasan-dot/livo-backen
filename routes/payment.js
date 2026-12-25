@@ -1124,6 +1124,9 @@ async function rejectPaymentRequestById(id) {
   }
 }
 
+// public/js/payment-admin.js fetch দিয়ে পাঠায়; সাধারণ ফর্ম জমা আগের মতো redirect পায়
+const wantsJson = (req) => { const a = req.get('accept') || ''; return a.includes('application/json') && !a.includes('text/html'); };
+
 router.post('/admin/approve/:id', isAdminForbidden, rbac.requirePermission('payments_approve'), requireRecentAdmin2FA, async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (!Number.isInteger(id) || id <= 0) {
@@ -1132,6 +1135,7 @@ router.post('/admin/approve/:id', isAdminForbidden, rbac.requirePermission('paym
   }
   const result = await approvePaymentRequestById(id);
   if (!result.success) {
+    if (wantsJson(req)) return res.json({ success: false, error: req.t(result.reason === 'error' ? 'payment_generic_error' : 'payment_request_not_found_or_processed') });
     req.flash('error', req.t('payment_request_not_found_or_processed'));
     return res.redirect('/payment/admin/payments');
   }
@@ -1145,6 +1149,7 @@ router.post('/admin/approve/:id', isAdminForbidden, rbac.requirePermission('paym
     riskLevel: 'high',
     details: { requestId: id, userId: result.request.user_id, type: result.request.type, amount: result.request.amount }
   }).catch((e) => console.error('audit log error:', e.message));
+  if (wantsJson(req)) return res.json({ success: true, message: req.t('payment_approved') });
   req.flash('success', req.t('payment_approved'));
   res.redirect('/payment/admin/payments?tab=' + (result.request.type === 'withdraw' ? 'withdraw' : 'deposit'));
 });
@@ -1157,6 +1162,7 @@ router.post('/admin/reject/:id', isAdminForbidden, rbac.requirePermission('payme
   }
   const result = await rejectPaymentRequestById(id);
   if (!result.success) {
+    if (wantsJson(req)) return res.json({ success: false, error: req.t(result.reason === 'error' ? 'payment_generic_error' : 'payment_request_not_found_or_processed') });
     req.flash('error', req.t('payment_request_not_found_or_processed'));
     return res.redirect('/payment/admin/payments');
   }
@@ -1171,6 +1177,7 @@ router.post('/admin/reject/:id', isAdminForbidden, rbac.requirePermission('payme
     // বাতিলের কারণ (অ্যাডমিন রিডিজাইন: বাতিল করলে কারণ লেখার ছোট ঘর) — শুধু অডিট লগে
     details: { requestId: id, userId: result.request.user_id, type: result.request.type, amount: result.request.amount, reason: rejectReason(req.body) }
   }).catch((e) => console.error('audit log error:', e.message));
+  if (wantsJson(req)) return res.json({ success: true, message: req.t('payment_rejected') });
   req.flash('error', req.t('payment_rejected'));
   res.redirect('/payment/admin/payments?tab=' + (result.request.type === 'withdraw' ? 'withdraw' : 'deposit'));
 });

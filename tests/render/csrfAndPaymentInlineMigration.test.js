@@ -80,7 +80,7 @@ describe('payment/admin.ejs — ইনলাইন কোড সরানো হ
 
   test('কনফিগ JSON ব্লকে, স্ক্রিপ্ট বাইরের ফাইলে', () => {
     expect(view).toMatch(/<script type="application\/json" id="apay-config">/);
-    expect(view).toMatch(/<script src="\/js\/payment-admin\.js"><\/script>/);
+    expect(view).toMatch(/<script src="\/js\/payment-admin\.js(\?v=[^"]*)?"><\/script>/);
     expect(js).toContain("getElementById('apay-config')");
     expect(js).not.toMatch(/<%[=-]/);
   });
