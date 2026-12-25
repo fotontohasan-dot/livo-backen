@@ -293,6 +293,7 @@
   "POST /admin/localization/import/:lang": [],
   "POST /admin/localization/refresh-cache": [],
   "POST /admin/localization/update": [],
+  "POST /admin/markets/:marketId/odds": [],
   "POST /admin/markets/:marketId/runner-status": ["marketId", "runner", "status"],
   "POST /admin/markets/:marketId/settle": [],
   "POST /admin/markets/:marketId/toggle": [],

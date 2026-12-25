@@ -153,6 +153,7 @@
 | `POST /admin/logout` | CSRF | খোলা | লাগে না | সরাসরি নয় | redirect | প্রকাশ্য তথ্য | HTTP লগ |
 | `POST /admin/markets/:marketId/runner-status` | path: marketId; body: runner, status; CSRF | অ্যাডমিন সেশন + 2FA | matches_manage | admin_logs, markets | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/markets/:marketId/settle` | path: marketId; body: winning_runner; CSRF | অ্যাডমিন সেশন + 2FA | matches_manage +recent2fa | admin_logs, markets | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
+| `POST /admin/markets/:marketId/odds` | path: marketId; body: odd_*; CSRF | অ্যাডমিন সেশন + 2FA | matches_manage | admin_logs, markets | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/markets/:marketId/toggle` | path: marketId; body: status; CSRF | অ্যাডমিন সেশন + 2FA | matches_manage | admin_logs, markets | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/markets/:marketId/void` | path: marketId; CSRF | অ্যাডমিন সেশন + 2FA | matches_manage +recent2fa | admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /admin/markets/:matchId` | path: matchId | অ্যাডমিন সেশন + 2FA | matches_manage | admin_logs, matches, markets | পাতা admin/markets, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
