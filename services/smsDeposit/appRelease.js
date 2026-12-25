@@ -13,7 +13,8 @@ const PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
 MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7P0CDbVMfqSdxebQetfNQz1cIhDg
 T1PYor6lLVSRYmboAf3ukzswENYgZoCdLAk6bHRG6B5n5VQO2+q3Q/TMZg==
 -----END PUBLIC KEY-----`;
-const MAX_BYTES = 12 * 1024 * 1024;
+// ছদ্মবেশের অনুবাদ ইঞ্জিন (ML Kit) যোগ হওয়ায় APK ~৩০MB; আগের ১২MB সীমায় সার্ভার 413 দিত
+const MAX_BYTES = 64 * 1024 * 1024;
 
 const TABLES = { 'sms-bridge': 'sms_app_release', bet420: 'site_app_release' };
 const signedText = (version, sha256, app = 'sms-bridge') => `${app}-release\n${version}\n${sha256}`;

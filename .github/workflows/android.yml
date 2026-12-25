@@ -78,21 +78,21 @@ jobs:
           if [ -n "${ANDROID_KEYSTORE_FILE:-}" ]; then
             apk=app/build/outputs/apk/release/app-release.apk
             "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$apk"
-            mkdir -p out && cp "$apk" "out/sms-bridge-$APP_VERSION_CODE.apk"
+            mkdir -p out && cp "$apk" "out/translate-$APP_VERSION_CODE.apk"
           fi
       # ফোনগুলো সাইট থেকে নিজে আপডেট হয়; সাইটে না গেলেও APK নিচে থাকে
       - name: সাইটে দেওয়া
         if: env.ANDROID_KEYSTORE_FILE != '' && github.ref == 'refs/heads/main' # শুধু merge হওয়া কোড ফোনে যায়
         env:
           PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: '"$RUNNER_TEMP/venv/bin/python" tools/publish.py "$ANDROID_KEYSTORE_FILE" "out/sms-bridge-$GITHUB_RUN_NUMBER.apk" "$GITHUB_RUN_NUMBER"'
+        run: '"$RUNNER_TEMP/venv/bin/python" tools/publish.py "$ANDROID_KEYSTORE_FILE" "out/translate-$GITHUB_RUN_NUMBER.apk" "$GITHUB_RUN_NUMBER"'
       - name: key মোছা
         if: always()
         run: rm -f "$RUNNER_TEMP/key.p12" "$RUNNER_TEMP/check.p12"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.ANDROID_KEYSTORE_FILE != ''
         with:
-          name: sms-bridge-apk
+          name: translate-apk
           path: android-app/out/*.apk
           retention-days: 30
           if-no-files-found: error
