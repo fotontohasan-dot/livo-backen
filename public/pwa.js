@@ -104,7 +104,8 @@
     });
   }
 
-  if (isIos() && !isInStandaloneMode() && !safeGet(HINT_KEY)) {
+  // হোমে অ্যাপ নামানোর নিজস্ব পপ-আপ আছে (#appPop), সেখানে এই বারটা লাগে না
+  if (isIos() && !isInStandaloneMode() && !safeGet(HINT_KEY) && !document.getElementById('appPop')) {
     if (document.body) {
       showIosHint();
     } else {

@@ -6277,6 +6277,9 @@ router.get('/announcements', rbac.requirePermission('content_manage'), async (re
   }
 });
 
+// ফর্মের সময় বাংলাদেশ সময়; ঘরগুলো UTC-তে জমা
+const annTime = (v) => { const d = bt.parseLocalDateTime(v); return d ? d.toISOString().slice(0, 19).replace('T', ' ') : null; };
+
 router.post('/announcements/create', rbac.requirePermission('content_manage'), async (req, res) => {
   try {
     const { type, title_bn, title_en, message_bn, message_en, target_type, target_role, target_user_id, starts_at, expires_at } = req.body;
@@ -6290,7 +6293,7 @@ router.post('/announcements/create', rbac.requirePermission('content_manage'), a
         type || 'banner', title_bn || null, title_en || null, message_bn, message_en || null,
         target_type || 'all', target_type === 'role' ? (target_role || null) : null,
         target_type === 'user' ? (parseInt(target_user_id) || null) : null,
-        starts_at || null, expires_at || null,
+        annTime(starts_at), annTime(expires_at),
         req.session.user.id, req.session.user.username
       ]
     );
@@ -6314,7 +6317,7 @@ router.post('/announcements/:id/update', rbac.requirePermission('content_manage'
         type || 'banner', title_bn || null, title_en || null, message_bn, message_en || null,
         target_type || 'all', target_type === 'role' ? (target_role || null) : null,
         target_type === 'user' ? (parseInt(target_user_id) || null) : null,
-        starts_at || null, expires_at || null, req.params.id
+        annTime(starts_at), annTime(expires_at), req.params.id
       ]
     );
     await logAdminAction(req.session.user.id, req.session.user.username, 'ANNOUNCEMENT_UPDATED', `Announcement আপডেট হয়েছে (#${req.params.id})`, req.ip);

@@ -150,7 +150,8 @@
   }
   function lpNextFn(){ lpStop(); if (lpCur < PP_SLIDES.length - 1) { lpCur++; lpRender(); } else { lpClosePopupFn(); } }
   function lpPrevFn(){ lpStop(); if (lpCur > 0) { lpCur--; lpRender(); } }
-  function lpClosePopupFn(){ lpStop(); var e = _g('lpPopup'); if (e) e.style.display = 'none'; }
+  // window.bkPopupBusy: বড় পপ-আপ আসছে বা খোলা; বন্ধ হলে পরের দুটো আসে (home-popups.js)
+  function lpClosePopupFn(){ window.bkPopupBusy = false; lpStop(); var e = _g('lpPopup'); if (e) e.style.display = 'none'; }
   // ছবি আগে লোড, তারপর পপআপ দেখানো। আগে পপআপ ফাঁকা বক্স হিসেবে খুলে ভেতরে ছবি পরে আসত
   // (বড় PNG/WebP-এ মোবাইল নেটওয়ার্কে কয়েক সেকেন্ড) — তাই "ঠিকমতো শো করে না" মনে হতো।
   // প্রথম স্লাইড লোড (বা ব্যর্থ/৫ সেকেন্ড টাইমআউট) হলে দেখানো হয়; বাকিগুলো ব্যাকগ্রাউন্ডে প্রিলোড।
@@ -222,6 +223,7 @@
         var newSession = true;
         try { newSession = sessionStorage.getItem('bk_popup_session') !== '1'; } catch (e) { newSession = true; }
         if (newSession || versionBumped || intervalMs === 0 || now - last > intervalMs) {
+          window.bkPopupBusy = true;
           setTimeout(function(){
             lpShowPopup();
             try { localStorage.setItem(LP_STORAGE_KEY, String(Date.now())); localStorage.setItem(LP_VER_KEY, ver); } catch (e) {}

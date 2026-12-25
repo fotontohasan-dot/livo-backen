@@ -5,6 +5,7 @@ const { pool } = require('../db');
 const { notifyTelegram } = require('./telegramNotify');
 const { escapeHtml } = require('./telegramApi');
 const { configProblem, webhookRegistrationFailure } = require('./telegramWebhookSetup');
+const { takaNote } = require('../utils/takaWords');
 const { CATEGORIES } = require('./supportReports');
 
 const SUPPORT_PREVIEW_LEN = 3000;
@@ -33,7 +34,7 @@ function buildPaymentMessage(p, note) {
     `${p.type === 'deposit' ? '💰' : '🏧'} <b>নতুন ${LABEL[p.type]} রিকোয়েস্ট</b>`,
     `রেফারেন্স: <code>#${p.id}</code>`,
     `ইউজার: ${escapeHtml(p.username)} (user_id: ${p.user_id})`,
-    `পরিমাণ: ${escapeHtml(p.amount)} টাকা`,
+    `পরিমাণ: ${escapeHtml(p.amount)} টাকা${p.type === 'deposit' ? takaNote(p.amount) : ''}`,
     `মেথড: ${escapeHtml(p.method)}`
   ];
   if (Number(p.fee_amount) > 0) lines.splice(4, 0, `কমিশন: ${escapeHtml(p.fee_amount)} টাকা — পাঠাতে হবে ${(Number(p.amount) - Number(p.fee_amount)).toFixed(2)} টাকা`);

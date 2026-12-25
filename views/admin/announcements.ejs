@@ -68,8 +68,8 @@
               <td class="dz26-5"><%= (a.message_bn||'').slice(0,80) %></td>
               <td><%= a.target_type === 'all' ? t("aan_all") : (a.target_type === 'role' ? 'Role: ' + a.target_role : 'User #' + a.target_user_id) %></td>
               <td class="dz26-6">
-                <%= t('aan_starts') %> <%= a.starts_at ? new Date(a.starts_at).toLocaleString((locals.lang === 'en' ? 'en-GB' : 'bn-BD')) : '-' %><br>
-                <%= t('aan_ends') %> <%= a.expires_at ? new Date(a.expires_at).toLocaleString((locals.lang === 'en' ? 'en-GB' : 'bn-BD')) : t("aan_never") %>
+                <%= t('aan_starts') %> <%= a.starts_at ? new Date(a.starts_at).toLocaleString((locals.lang === 'en' ? 'en-GB' : 'bn-BD'), { timeZone: 'Asia/Dhaka' }) : '-' %><br>
+                <%= t('aan_ends') %> <%= a.expires_at ? new Date(a.expires_at).toLocaleString((locals.lang === 'en' ? 'en-GB' : 'bn-BD'), { timeZone: 'Asia/Dhaka' }) : t("aan_never") %>
               </td>
               <td>
                 <% const expired = a.expires_at && new Date(a.expires_at) < new Date(); %>

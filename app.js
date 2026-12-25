@@ -880,6 +880,16 @@ app.use(async (req, res, next) => {
     console.error('promoPopup config error:', err.message);
     res.locals.promoPopup = null;
   }
+  // অ্যাপ নামানোর পপ-আপ (partials/home-popups.ejs): যার অ্যাকাউন্টে অ্যাপ আছে বা যে অ্যাপ থেকেই ঢুকেছে সে দেখে না
+  try {
+    const app_ = require('./services/appInstall');
+    const u = req.session && req.session.user;
+    const installed = u ? await app_.isInstalled(u.id) : false;
+    res.locals.appPopup = { show: !res.locals.inApp && !installed, claim: !!u && !installed, bonus: app_.APP_BONUS };
+  } catch (err) {
+    console.error('app popup error:', err.message);
+    res.locals.appPopup = null;
+  }
   next();
 });
 

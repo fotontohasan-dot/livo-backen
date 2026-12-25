@@ -140,7 +140,7 @@ async function handleCallbackQuery(query) {
 
     notifySecurityEvent({
       icon: action === 'approve' ? '✅' : '❌', title: `Telegram থেকে ${type} ${action === 'approve' ? 'অনুমোদন' : 'বাতিল'} করা হয়েছে`, actor: actorAdmin,
-      fields: [['রিকোয়েস্ট', `#${id}`], ['পরিমাণ', String(result.request.amount)], ['Telegram ID', String(from.id)]]
+      fields: [['রিকোয়েস্ট', `#${id}`], ['পরিমাণ', `${result.request.amount}${type === 'deposit' ? ` টাকা${require('../utils/takaWords').takaNote(result.request.amount)}` : ''}`], ['Telegram ID', String(from.id)]]
     }).catch(() => {});
 
     const who = from.username ? `@${from.username}` : `user ${from.id}`;

@@ -27,7 +27,7 @@ test('আটকে থাকাগুলোর এক মেসেজ: পরি
   const { text, opts } = mockSent[0];
   expect(opts.category).toBe('deposit');
   expect(text).toContain('2টা ডিপোজিট');
-  expect(text).toContain('700.00 টাকা');
+  expect(text).toContain('700.00 টাকা</b> (সাতশত টাকা)');
   expect(text).toContain('2 ঘণ্টা 5 মিনিট');
   expect(text).toContain('/pending');
   for (const d of [a, b]) {

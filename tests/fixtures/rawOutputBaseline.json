@@ -29,6 +29,7 @@
  "HTML views/index.ejs :: pi === 1 ? 'loading=\"eager\" fetchpriority=\"high\"' : 'loading=\"lazy\"'": 1,
  "HTML views/match-detail.ejs :: (r.status === 'suspended' || market.status === 'suspended') ? ' aria-disabled=\"true\"' : ''": 2,
  "HTML views/news-detail.ejs :: escapeHtml(article.content).replace(/\\n/g,'<br>')": 1,
+ "HTML views/partials/home-popups.ejs :: hpMsg ? ' data-ready' : ''": 1,
  "HTML views/partials/reward-fab.ejs :: rfLogin": 1,
  "HTML views/payment/admin.ejs :: ui.moneyHtml(r.amount, dir, 'ui-money--lg')": 1,
  "HTML views/payment/deposit.ejs :: JSON.stringify(String(t.dp_min_amount_alert).replace('{value}', minDeposit)).replace(/</g, '\\\\u003c')": 1,
