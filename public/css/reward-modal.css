@@ -418,3 +418,84 @@ body.light-mode .rw-tier-num{color:#b7791f!important}
 /* মডাল/পপআপ: দুই থিমেই গাঢ় নেভি-সবুজ (ভেতরের লেখা সাদা/সোনালি — কনট্রাস্ট ঠিক থাকে), টিল বর্ডার */
 .rm-card,.rf-card,body:has(.rw-page) .pm-card{background:linear-gradient(160deg,#152329,#0b1418)!important;border-color:rgba(45,212,191,.45)!important}
 .rm-fab{background:radial-gradient(circle at 35% 30%,#1b3a40,#0b1418)!important;border-color:#2dd4bf!important}
+
+/* ---- ডিপোজিট বোনাস (স্বাগতম, দৈনিক, সাপ্তাহিক): সারির আইকন ও পপ-আপ ---- */
+.rw-dep-ico{width:34px;height:34px;object-fit:contain}
+.rm-dep .rm-art{display:block;margin:0 0 10px}
+.rm-dep .rm-count,.rm-dep .rm-reason:empty{display:none!important}
+.rm-dep .rm-ribbon{background:linear-gradient(100deg,#0fae7f,#2f9fd8)!important;border-radius:999px}
+.rm-dep-hero{text-align:center;margin-bottom:12px}
+.rm-dep-hero img{display:block;width:88%;max-width:330px;height:auto;margin:0 auto;animation:rm-bob 2.4s ease-in-out infinite}
+.rm-dep-pct,body .rm-dep .rm-dep-pct,body .rm-dep .rm-dep-pct small{color:#ffd54a!important;-webkit-text-fill-color:#ffd54a!important}
+.rm-dep-pct{margin-top:2px;font-size:54px;font-weight:900;line-height:1.05;text-shadow:0 2px 0 #7a4a00,0 6px 14px rgba(0,0,0,.6)}
+.rm-dep-pct small{margin-left:8px;font-size:22px;font-weight:800}
+.rm-dep .rm-row{border-color:rgba(45,212,191,.45);background:linear-gradient(150deg,rgba(20,60,62,.95),rgba(10,28,36,.95))}
+.rm-dep .rm-row-name{font-weight:600}
+body .rm-dep .rm-pill{padding:0;background:none!important;color:#5eead4!important;-webkit-text-fill-color:#5eead4!important;font-size:14px;text-align:right;flex:0 1 auto}
+.rm-dep .rm-body{font-size:14px;margin:0}
+body .rm-dep .rm-claim{background:linear-gradient(180deg,#ffe28a,#f5c542)!important;color:#3a1b00!important;-webkit-text-fill-color:#3a1b00!important}
+@media (prefers-reduced-motion:reduce){.rm-dep-hero img{animation:none}}
+
+/* ---- পপ-আপের লেখা পড়া যায়: সোনালি ঘরে গাঢ় লেখা, খালি টাইমার লুকানো, GO বোতাম ---- */
+.rm-count[hidden]{display:none!important}
+body .rm-card .rm-pill{color:#3a1b00!important;-webkit-text-fill-color:#3a1b00!important}
+body .rm-card:not(.rm-skin) .rm-claim{background:linear-gradient(180deg,#ffe28a,#f5c542)!important;color:#3a1b00!important;-webkit-text-fill-color:#3a1b00!important}
+body .rm-card:not(.rm-skin) .rm-claim[disabled]{background:#33434a!important;color:#c3d0d4!important;-webkit-text-fill-color:#c3d0d4!important;opacity:1!important}
+body .rm-wheel .rm-go{background:radial-gradient(circle at 35% 30%,#ffb347,#e85d00)!important;color:#fff!important;-webkit-text-fill-color:#fff!important;opacity:1!important;text-shadow:0 1px 2px rgba(90,30,0,.7)}
+body .rm-wheel .rm-go[disabled]{background:radial-gradient(circle at 35% 30%,#c79a63,#8a5a2b)!important}
+
+/* ---- আমার পুরস্কার: উপরে পরিচয় কার্ড, নিচে চারটা ঘর ---- */
+.rw-home[hidden],.rw-cat[hidden],[data-rw-title][hidden],.rw-n[hidden]{display:none!important}
+.rw-id{position:relative;overflow:hidden;margin:0 0 16px;padding:18px 16px 16px;border-radius:22px;border:1px solid rgba(45,212,191,.35);background:radial-gradient(120% 140% at 100% 0,rgba(47,178,240,.38),transparent 55%),linear-gradient(140deg,#0b4a44,#0a2430 70%);box-shadow:0 10px 26px rgba(0,0,0,.28)}
+.rw-id-top{display:flex;align-items:center;gap:14px}
+.rw-id-av{flex:0 0 64px;height:64px;border-radius:50%;display:grid;place-items:center;border:3px solid #f5c542;background:linear-gradient(135deg,#00d49a,#2fb2f0) center/cover no-repeat;font-size:28px;font-weight:800}
+.rw-id-main{min-width:0;flex:1}
+.rw-id-name{display:flex;align-items:center;gap:4px;font-size:17px;font-weight:800}
+.rw-id-name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rw-id-bal{display:flex;align-items:center;gap:6px;font-size:22px;font-weight:800}
+body .rw-id,body .rw-id *{color:#fff!important;-webkit-text-fill-color:#fff!important}
+body .rw-id .rw-id-av{color:#03181a!important;-webkit-text-fill-color:#03181a!important}
+body .rw-id .rw-id-bal,body .rw-id .rw-id-bal .js-balance,body .rw-id .fa-crown{color:#ffd54a!important;-webkit-text-fill-color:#ffd54a!important}
+body .rw-id .rw-id-btn{width:36px;height:36px;min-height:36px;padding:0;border:0!important;background:none!important;box-shadow:none!important;font-size:15px;cursor:pointer}
+.rw-id-vip{display:block;margin-top:14px;text-decoration:none}
+.rw-id-row{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px}
+.rw-id-row+.rw-id-row{margin-top:8px}
+.rw-id-row small{font-size:12px;white-space:nowrap}
+.rw-id-bar{flex:1;height:8px;border-radius:99px;overflow:hidden;background:rgba(255,255,255,.2)}
+.rw-id-bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#ffd45a,#ff8a3d);transition:width .8s ease}
+.rw-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.rw-tile{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:172px;padding:16px 10px;border-radius:20px;text-align:center;text-decoration:none;box-shadow:0 8px 20px rgba(0,0,0,.25);transition:transform .15s ease}
+.rw-tile::before,.rw-tile::after{content:"";position:absolute;border-radius:50%;background:rgba(255,255,255,.13);pointer-events:none}
+.rw-tile::before{width:120px;height:120px;right:-44px;top:-44px}
+.rw-tile::after{width:84px;height:84px;left:-30px;bottom:-34px}
+.rw-tile:active{transform:scale(.97)}
+.rw-tile:focus-visible{outline:3px solid #f5c542;outline-offset:2px}
+.rw-tile-claim{background:linear-gradient(145deg,#19c98b,#067a57)}
+.rw-tile-cash{background:linear-gradient(145deg,#f2a51e,#b35c00)}
+.rw-tile-turn{background:linear-gradient(145deg,#2fa9e6,#1257a0)}
+.rw-tile-more{background:linear-gradient(145deg,#f4536a,#a3163a)}
+.rw-tile-ico{position:relative;z-index:1;display:grid;place-items:center;width:78px;height:78px;margin-bottom:6px;border-radius:50%;background:#fff;box-shadow:0 5px 12px rgba(0,0,0,.2)}
+.rw-tile-ico img{width:52px;height:52px;object-fit:contain}
+.rw-tile b{position:relative;z-index:1;font-size:16px;font-weight:800;line-height:1.3}
+.rw-tile small{position:relative;z-index:1;font-size:11.5px;line-height:1.4}
+body .rw-tile b,body .rw-tile small,body .rw-tile .rw-n,body .rw-id .rw-n{color:#fff!important;-webkit-text-fill-color:#fff!important;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.rw-n{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border-radius:99px;background:#e5202e;border:2px solid #fff;font-size:13px;font-weight:800;line-height:1}
+.rw-tile-ico .rw-n{position:absolute;top:-5px;right:-9px}
+.rw-id .rw-n{margin-left:4px}
+.rw-cat-head{display:flex;align-items:center;gap:10px;margin:0 0 14px;padding:6px 10px;border-radius:16px}
+.rw-cat-head h2{flex:1;margin:0 44px 0 0;text-align:center;font-size:18px;font-weight:800}
+.rw-cat-back{flex:0 0 44px;height:44px;display:grid;place-items:center;font-size:18px;text-decoration:none}
+body .rw-cat-head,body .rw-cat-head *{color:#fff!important;-webkit-text-fill-color:#fff!important}
+.rw-cat-claim .rw-cat-head{background:linear-gradient(100deg,#0fae7f,#067a57)}
+.rw-cat-cash .rw-cat-head{background:linear-gradient(100deg,#d98a10,#a85600)}
+.rw-cat-turn .rw-cat-head{background:linear-gradient(100deg,#2391cc,#1257a0)}
+.rw-cat-more .rw-cat-head{background:linear-gradient(100deg,#db3f57,#a3163a)}
+.rw-cat>.im76-8{margin-bottom:14px}
+@media (prefers-reduced-motion:reduce){.rw-tile,.rw-id-bar i{transition:none}}
+.rw-home,.rw-cat{padding:0 12px}
+.rw-page .rw-cat .rw-ref{margin-bottom:0}
+body .rw-page .rw-claim,body .rw-page .rw-claim *,body .rw-page .rw-tier-chip-gold,body .rw-page .rw-ach-count{color:#3a1b00!important;-webkit-text-fill-color:#3a1b00!important}
+/* সোনার ডিমের পপ-আপ: সাইটের লাল বোতামের রং যেন ডিম ও ছবির বোতাম না ঢাকে */
+body .rm-skin .rm-eggs .rm-egg,body .rm-skin .rm-claim{background:transparent!important;box-shadow:none!important;border:0!important}
+body .rm-skin .rm-claim{color:#7a2a00!important;-webkit-text-fill-color:#7a2a00!important}
+body .rm-skin .rm-claim{min-height:0!important;height:6.5%!important;display:flex!important;align-items:center;justify-content:center;padding:0 6%!important}

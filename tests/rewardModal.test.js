@@ -241,7 +241,7 @@ describe('পুরস্কার প্রবাহ — ফল সার্ভ
     card.click(); await flush();
     const eggs = env.doc.querySelectorAll('.rm-egg');
     expect(eggs).toHaveLength(9);
-    expect(env.doc.querySelector('.rm-skin .rm-skin-img').getAttribute('src')).toBe('/img/rewards/egg-skin.webp'); // ইউজারের PNG স্কিন
+    expect(env.doc.querySelector('.rm-skin .rm-skin-img').getAttribute('src')).toBe('/img/rewards/egg-skin-en.webp'); // ইউজারের PNG স্কিন
     expect(env.doc.querySelector('.rm-skin [data-rm=progress] .rm-bar-pct').textContent).toBe('0.00%');
     eggs[3].click(); await flush();
     expect(sent).toEqual({ pickedIndex: 3 });

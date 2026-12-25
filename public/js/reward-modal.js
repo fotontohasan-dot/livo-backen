@@ -9,6 +9,7 @@
 
   function lang() { return (d.documentElement.getAttribute('lang') || 'bn').toLowerCase(); }
   function loc() { return lang().indexOf('en') === 0 ? 'en-US' : 'bn-BD'; }
+  function art() { return lang().indexOf('en') === 0 ? '-en' : ''; } // ছবির ভেতরের লেখা সাইটের ভাষায়
   function num(n) { return Number(n).toLocaleString(loc()); }
   function pad(n) { return Number(n).toLocaleString(loc(), { minimumIntegerDigits: 2 }); }
   function esc(s) { var e = d.createElement('div'); e.textContent = s == null ? '' : String(s); return e.innerHTML; }
@@ -72,7 +73,7 @@
         // ইউজারের নিজের ডিজাইন করা স্কিন (PNG) — লাইভ অংশগুলো (টাইমার, ডিম, বাটন, %) ওপরে বসে
         st.skin = true;
         ov.innerHTML = '<div class="rm-card rm-skin rm-skin-' + esc(o.skin) + '" role="dialog" aria-modal="true" aria-labelledby="rmTitle">' +
-          '<div class="rm-skin-stage"><img class="rm-skin-img" src="/img/rewards/' + esc(o.skin) + '-skin.webp" alt="" draggable="false">' +
+          '<div class="rm-skin-stage"><img class="rm-skin-img" src="/img/rewards/' + esc(o.skin) + '-skin' + art() + '.webp" alt="" draggable="false">' +
           '<h2 class="rm-sr" id="rmTitle">' + esc(o.title) + '</h2>' +
           '<button type="button" class="rm-close" aria-label="' + esc(LABELS.close) + '">&times;</button>' +
           '<div class="rm-count" data-rm="count" hidden></div>' +
@@ -83,7 +84,7 @@
       } else {
       ov.innerHTML = '<div class="rm-card' + theme + '" role="dialog" aria-modal="true" aria-labelledby="rmTitle">' +
         '<button type="button" class="rm-close" aria-label="' + esc(LABELS.close) + '">&times;</button>' +
-        '<img class="rm-head" src="/img/rewards/header.webp" alt="" draggable="false"><div class="rm-ribbon" id="rmTitle">' + esc(o.title) + '</div>' +
+        '<img class="rm-head" src="/img/rewards/header' + art() + '.webp" alt="" draggable="false"><div class="rm-ribbon" id="rmTitle">' + esc(o.title) + '</div>' +
         '<div class="rm-art" data-rm="art"></div><div class="rm-body" data-rm="body"></div>' +
         '<div class="rm-count" data-rm="count" hidden></div><div class="rm-reason" data-rm="note"></div>' +
         '<div data-rm="progress" hidden><div class="rm-bar"><i></i><b class="rm-bar-pct"></b></div><div class="rm-bar-txt"></div></div>' +
