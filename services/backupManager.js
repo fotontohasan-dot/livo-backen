@@ -463,12 +463,12 @@ const partialAllowed = () => String(process.env.BACKUP_ALLOW_PARTIAL_RESTORE || 
 // এখন এসব টেবিলে সারি বাদ পড়লে রিস্টোর স্পষ্টভাবে ব্যর্থ হয়। জরুরি
 // পুনরুদ্ধারে আংশিক ডেটা নিয়েও এগোতে হলে BACKUP_ALLOW_PARTIAL_RESTORE=true
 // দিয়ে সচেতনভাবে অনুমতি দিতে হবে — নিঃশব্দে নয়।
-const MONEY_TABLES = new Set([
+const FINANCIAL_TABLES = new Set([
   'users', 'coin_transactions', 'payment_requests', 'bets', 'accumulators', 'accumulator_selections', 'kyc_requests', 'loyalty_ledger', 'bank_cards',
   'agents', 'agent_ledger', 'deposit_turnovers', 'provider_transactions', 'live_wallet_transfers', 'dbg_transfers', 'live_bad_debts',
   'deposit_reversals', 'referral_rewards', 'referral_reward_adjustments', 'referral_deposit_cycles'
 ]);
-const lostMoneyRows = (skipped) => Object.entries(skipped || {}).filter(([table]) => MONEY_TABLES.has(table));
+const lostMoneyRows = (skipped) => Object.entries(skipped || {}).filter(([table]) => FINANCIAL_TABLES.has(table));
 
 async function finishRestore(record, results) {
   const financialLoss = lostMoneyRows(results._skipped);

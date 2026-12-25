@@ -373,9 +373,9 @@ describe('RBAC (services/rbac.js)', () => {
       expect(check.rows[0].role_key).toBe(role.key); // অপরিবর্তিত
     });
 
-    test('শুধু roles_manage থাকা admin এখনও সীমিত/কাস্টম role এসাইন করতে পারেন (আসল উদ্দেশ্য অক্ষত)', async () => {
+    test('roles_manage থাকা admin নিজের ক্ষমতার ভেতরের সীমিত role এসাইন করতে পারেন (আসল উদ্দেশ্য অক্ষত)', async () => {
       const { agent, token, userId } = await makeAdminAgentWithToken();
-      const managerRole = await rbac.createRole({ name: `RolesManageOnly3-${uniqueUsername()}`, permissions: { roles_manage: true } });
+      const managerRole = await rbac.createRole({ name: `RolesManageOnly3-${uniqueUsername()}`, permissions: { roles_manage: true, users_view: true } });
       await rbac.assignUserRole(userId, managerRole.key);
 
       const target = await makeAdminAgentWithToken();
