@@ -17,6 +17,7 @@
 const { pool } = require('../db');
 const dbGaming = require('../services/dbGaming');
 const client = require('../services/dbGaming/client');
+const effects = require('../services/recordEffects');
 const { readConfig } = require('../services/dbGaming/config');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -93,7 +94,7 @@ async function upsertRecords(provider, records) {
          valid_bet_amount = EXCLUDED.valid_bet_amount, payout_amount = EXCLUDED.payout_amount, net_amount = EXCLUDED.net_amount,
          status = EXCLUDED.status, is_settled = EXCLUDED.is_settled OR dbg_bet_records.is_settled,
          is_void = EXCLUDED.is_void, settle_time = EXCLUDED.settle_time, raw = EXCLUDED.raw, updated_at = NOW()
-       WHERE dbg_bet_records.effects_applied_at IS NULL
+       WHERE dbg_bet_records.raw IS DISTINCT FROM EXCLUDED.raw OR dbg_bet_records.user_id IS NULL -- গোনার পরে ফল বদলালে বা বাতিল হলেও ইতিহাস ঠিক থাকে
        RETURNING (xmax = 0) AS inserted`,
       [provider, r.betId, r.loginName, r.gameId, r.betAmount, r.validBetAmount, r.payoutAmount, r.netAmount,
         r.status, r.isSettled, r.isVoid, r.betTime, r.settleTime, JSON.stringify(r.raw)]
@@ -137,18 +138,21 @@ async function syncEsports(cfg, { fetchImpl, pageDelayMs = 1000 } = {}) {
     const end = new Date(Math.min(start.getTime() + maxWindow, now - lag));
     if (end <= start) continue;
     try {
-      let last = '0';
-      for (let page = 1; page <= cfg.syncMaxPages; page++) {
-        const r = await pull.fetchPage(cfg, feed, { start, end, lastOrderId: last, pageSize }, { fetchImpl });
-        const rows = r.list.map((x) => pull.normalize(x, feed)).filter(Boolean);
-        out.fetched += r.list.length; out.pages += 1;
-        const u = await upsertRecords(cfg.id, rows);
-        out.inserted += u.inserted; out.updated += u.updated;
-        if (r.list.length < pageSize || r.lastOrderId === '0' || r.lastOrderId === last) break;
-        last = r.lastOrderId;
-        if (pageDelayMs) await sleep(pageDelayMs);
-      }
-      await setState(key, { cursor: end, status: 'ok', message: `${feed}: ok` });
+      const pulledTo = await effects.pullWindow(start, end, cfg.syncOverlapMs, async (until) => {
+        let last = '0';
+        for (let page = 1; page <= cfg.syncMaxPages; page++) {
+          const r = await pull.fetchPage(cfg, feed, { start, end: until, lastOrderId: last, pageSize }, { fetchImpl });
+          const rows = r.list.map((x) => pull.normalize(x, feed)).filter(Boolean);
+          out.fetched += r.list.length; out.pages += 1;
+          const u = await upsertRecords(cfg.id, rows);
+          out.inserted += u.inserted; out.updated += u.updated;
+          if (r.list.length < pageSize || r.lastOrderId === '0' || r.lastOrderId === last) return true;
+          last = r.lastOrderId;
+          if (pageDelayMs) await sleep(pageDelayMs);
+        }
+        return false;
+      });
+      await setState(key, { cursor: pulledTo, status: 'ok', message: `${feed}: ok` });
     } catch (err) {
       await setState(key, { status: 'error', message: `${err.code || ''} ${err.message || ''}`.trim() });
       out.error = err.code || err.message;
@@ -209,18 +213,21 @@ async function syncSlots(cfg, { fetchImpl, pageDelayMs = 2000 } = {}) {
   const pageSize = Math.min(Math.max(cfg.syncPageSize, 1000), 10000);
   let fetched = 0; let inserted = 0; let updated = 0; let page = 1;
   try {
-    for (; page <= cfg.syncMaxPages; page++) {
-      const r = await slotsApi.queryGameOrders(cfg, {
-        beginTime: Math.floor(start.getTime() / 1000), endTime: Math.floor(end.getTime() / 1000), pageNum: page, pageSize
-      }, { fetchImpl });
-      const rows = r.list.map(normalizeSlots).filter(Boolean);
-      fetched += r.list.length;
-      const u = await upsertRecords(cfg.id, rows);
-      inserted += u.inserted; updated += u.updated;
-      if (r.list.length < pageSize) break;
-      if (pageDelayMs) await sleep(pageDelayMs);
-    }
-    await setState(cfg.id, { cursor: end, status: 'ok', message: `${fetched} records` });
+    const pulledTo = await effects.pullWindow(start, end, cfg.syncOverlapMs, async (until) => {
+      for (page = 1; page <= cfg.syncMaxPages; page++) {
+        const r = await slotsApi.queryGameOrders(cfg, {
+          beginTime: Math.floor(start.getTime() / 1000), endTime: Math.floor(until.getTime() / 1000), pageNum: page, pageSize
+        }, { fetchImpl });
+        const rows = r.list.map(normalizeSlots).filter(Boolean);
+        fetched += r.list.length;
+        const u = await upsertRecords(cfg.id, rows);
+        inserted += u.inserted; updated += u.updated;
+        if (r.list.length < pageSize) return true;
+        if (pageDelayMs) await sleep(pageDelayMs);
+      }
+      return false;
+    });
+    await setState(cfg.id, { cursor: pulledTo, status: 'ok', message: `${fetched} records` });
     return { provider: cfg.id, fetched, inserted, updated, pages: page };
   } catch (err) {
     await setState(cfg.id, { status: 'error', message: `${err.code || ''} ${err.providerMessage || err.message || ''}`.trim() });
@@ -246,20 +253,23 @@ async function syncProvider(provider, { callImpl = client.call, pageDelayMs = 10
 
   let page = 1; let fetched = 0; let inserted = 0; let updated = 0;
   try {
-    for (; page <= cfg.syncMaxPages; page++) {
-      const r = await callImpl(cfg, 'betRecords', {
-        startTime: formatTime(start, cfg), endTime: formatTime(end, cfg), page, pageSize: cfg.syncPageSize
-      });
-      const list = client.extractList(r.data);
-      const rows = list.map((x) => normalizeRecord(x, cfg)).filter(Boolean);
-      fetched += list.length;
-      const u = await upsertRecords(provider, rows);
-      inserted += u.inserted; updated += u.updated;
-      if (list.length < cfg.syncPageSize) break;
-      if (pageDelayMs) await sleep(pageDelayMs);
-    }
-    await setState(provider, { cursor: end, status: 'ok', message: `${fetched} records` });
-    return { provider, fetched, inserted, updated, pages: page, window: [start.toISOString(), end.toISOString()] };
+    const pulledTo = await effects.pullWindow(start, end, cfg.syncOverlapMs, async (until) => {
+      for (page = 1; page <= cfg.syncMaxPages; page++) {
+        const r = await callImpl(cfg, 'betRecords', {
+          startTime: formatTime(start, cfg), endTime: formatTime(until, cfg), page, pageSize: cfg.syncPageSize
+        });
+        const list = client.extractList(r.data);
+        const rows = list.map((x) => normalizeRecord(x, cfg)).filter(Boolean);
+        fetched += list.length;
+        const u = await upsertRecords(provider, rows);
+        inserted += u.inserted; updated += u.updated;
+        if (list.length < cfg.syncPageSize) return true;
+        if (pageDelayMs) await sleep(pageDelayMs);
+      }
+      return false;
+    });
+    await setState(provider, { cursor: pulledTo, status: 'ok', message: `${fetched} records` });
+    return { provider, fetched, inserted, updated, pages: page, window: [start.toISOString(), pulledTo.toISOString()] };
   } catch (err) {
     await setState(provider, { status: 'error', message: err.code ? `${err.code} ${err.providerMessage || ''}` : err.message });
     return { provider, error: err.code || err.message };
@@ -274,26 +284,16 @@ async function syncBetRecords(o = {}) {
   return { results };
 }
 
+const effectBase = (b) => ({ userId: b.user_id, provider: b.provider, providerTxId: `${b.provider}:${b.bet_id}`, gameId: b.game_id, category: 'casino' });
 async function applyBetEffects({ limit = 200 } = {}) {
-  const queue = require('../services/queue');
   const rows = (await pool.query(
-    `SELECT id, provider, bet_id, user_id, game_id, valid_bet_amount, payout_amount, net_amount, is_void
+    `SELECT id, provider, bet_id, user_id, game_id, valid_bet_amount, net_amount, is_void
        FROM dbg_bet_records
       WHERE is_settled = true AND effects_applied_at IS NULL AND user_id IS NOT NULL
       ORDER BY id ASC LIMIT $1`, [limit]
   )).rows;
-  let applied = 0;
-  for (const b of rows) {
-    const claim = await pool.query('UPDATE dbg_bet_records SET effects_applied_at = NOW() WHERE id = $1 AND effects_applied_at IS NULL RETURNING id', [b.id]);
-    if (!claim.rowCount || b.is_void || !(Number(b.valid_bet_amount) > 0)) continue;
-    const base = { userId: b.user_id, provider: b.provider, providerTxId: `${b.provider}:${b.bet_id}`, gameId: b.game_id, category: 'casino' };
-    const job = await queue.enqueue('provider_wallet_effects', { ...base, kind: 'bet', amount: Number(b.valid_bet_amount) });
-    if (!job) { await pool.query('UPDATE dbg_bet_records SET effects_applied_at = NULL WHERE id = $1', [b.id]); continue; }
-    const win = Number(b.net_amount) > 0 ? Number(b.payout_amount) : 0;
-    await queue.enqueue('provider_wallet_effects', { ...base, kind: 'win', amount: win });
-    applied++;
-  }
-  return { applied };
+  const applied = await effects.applySettled('dbg_bet_records', rows, effectBase);
+  return { applied, reversed: await effects.reverseVoided('dbg_bet_records', effectBase, limit) };
 }
 
 async function resolvePendingTransfers(o) { return dbGaming.resolvePendingTransfers(o); }

@@ -104,6 +104,17 @@ async function reverseBet(userId, amount, category, day) {
   );
 }
 
+// সেই দিনের জয় থেকেও বাদ (বাতিল বাজির ফেরত আগে জয় হিসেবে গোনা হয়ে থাকলে)
+async function reverseWin(userId, amount, category, day) {
+  if (!amount || amount <= 0 || !day) return;
+  if (!CATEGORIES.includes(category)) category = 'sports';
+  await pool.query(
+    `UPDATE daily_losses SET total_win = GREATEST(total_win - $4, 0)
+      WHERE user_id = $1 AND loss_date = $2 AND category = $3 AND COALESCE(cashback_claimed, false) = false`,
+    [userId, day, category, amount]
+  );
+}
+
 // গতকালের প্রতিটা ক্যাটাগরির ক্যাশব্যাক অবস্থা
 async function getCashbackStatus(userId) {
   const yesterday = yesterdayBd();
@@ -245,4 +256,4 @@ async function claimCashback(userId, category = 'sports', lang = 'bn') {
   }
 }
 
-module.exports = { addBet, addWin, reverseBet, getCashbackStatus, claimCashback, getPeriodSummary, sportsTotals, CASHBACK_RATE, MIN_CASHBACK, CATEGORIES };
+module.exports = { addBet, addWin, reverseBet, reverseWin, getCashbackStatus, claimCashback, getPeriodSummary, sportsTotals, CASHBACK_RATE, MIN_CASHBACK, CATEGORIES };

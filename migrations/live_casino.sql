@@ -158,3 +158,9 @@ CREATE TABLE IF NOT EXISTS live_activity_rebates (
   raw            JSONB NOT NULL,
   received_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- টার্নওভার/VIP/ক্যাশব্যাকে কত গোনা হয়েছিল, আর বাজি পরে বাতিল হলে তা ফেরত হয়েছে কি না
+ALTER TABLE live_bet_records ADD COLUMN IF NOT EXISTS effects_amount NUMERIC(14,2);
+ALTER TABLE live_bet_records ADD COLUMN IF NOT EXISTS effects_returned NUMERIC(14,2);
+ALTER TABLE live_bet_records ADD COLUMN IF NOT EXISTS effects_reversed_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_live_bets_reversal ON live_bet_records (id) WHERE is_void AND effects_amount IS NOT NULL AND effects_reversed_at IS NULL;

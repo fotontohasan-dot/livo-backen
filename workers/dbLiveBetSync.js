@@ -22,7 +22,7 @@
 const { pool } = require('../db');
 const api = require('../services/liveCasinoService');
 const wallet = require('../services/liveCasinoWallet');
-const queue = require('../services/queue');
+const effects = require('../services/recordEffects');
 const { resolveGameKind, parseResult } = require('../utils/liveCardParser');
 
 // docs §5.2 betHistoryRecord rules (all enforced below):
@@ -171,21 +171,23 @@ async function syncBetRecords({ now = new Date() } = {}) {
 
   const stats = { window: [start.toISOString(), end.toISOString()], pages: 0, fetched: 0, inserted: 0, updated: 0, unchanged: 0, skipped: 0 };
   try {
-    for (let page = 1; page <= cfg.maxPages; page++) {
-      if (page > 1 && cfg.pageDelayMs > 0) await sleep(cfg.pageDelayMs); // 4 req / 10 s
-      const res = await fetchPage({ startTime: start, endTime: end, pageIndex: page });
-      const { records, totalPages } = api.extractPage(res.data);
-      stats.pages = page;
-      for (const rec of records) {
-        const n = normalizeBetRecord(rec);
-        if (!n) { stats.skipped++; continue; }
-        stats[await upsertBetRecord(n)]++;
-        stats.fetched++;
+    const pulledTo = await effects.pullWindow(start, end, cfg.overlapMs, async (until) => {
+      for (let page = 1; page <= cfg.maxPages; page++) {
+        if (page > 1 && cfg.pageDelayMs > 0) await sleep(cfg.pageDelayMs); // 4 req / 10 s
+        const res = await fetchPage({ startTime: start, endTime: until, pageIndex: page });
+        const { records, totalPages } = api.extractPage(res.data);
+        stats.pages = page;
+        for (const rec of records) {
+          const n = normalizeBetRecord(rec);
+          if (!n) { stats.skipped++; continue; }
+          stats[await upsertBetRecord(n)]++;
+          stats.fetched++;
+        }
+        if (!records.length || (totalPages && page >= totalPages)) return true;
       }
-      if (!records.length || (totalPages && page >= totalPages)) break;
-      if (page === cfg.maxPages) throw new Error(`more than ${cfg.maxPages} pages in one window — lower LIVE_SYNC_MAX_WINDOW_MS`);
-    }
-    await writeCursor(key, end, 'success', `${stats.fetched} records (${stats.inserted} new, ${stats.updated} updated)`);
+      return false;
+    });
+    await writeCursor(key, pulledTo, 'success', `${stats.fetched} records (${stats.inserted} new, ${stats.updated} updated)`);
   } catch (err) {
     // cursor NOT advanced → the same window is retried next run
     await writeCursor(key, null, 'error', `${err.code || ''} ${err.message}`).catch(() => {});
@@ -198,35 +200,17 @@ async function syncBetRecords({ now = new Date() } = {}) {
 
 async function applyBetEffects({ limit = 200, betIds = null } = {}) {
   const rows = (await pool.query(
-    `SELECT id, bet_id, user_id, valid_bet_amount, net_amount, payout_amount, is_void
+    `SELECT id, bet_id, user_id, valid_bet_amount, net_amount, is_void
        FROM live_bet_records
       WHERE is_settled = true AND effects_applied_at IS NULL AND user_id IS NOT NULL
         AND ($2::text[] IS NULL OR bet_id = ANY($2::text[]))
       ORDER BY id ASC LIMIT $1`,
     [limit, betIds]
   )).rows;
-
-  let applied = 0;
-  for (const b of rows) {
-    // claim first (guard against a parallel worker), then enqueue
-    const claim = await pool.query(
-      'UPDATE live_bet_records SET effects_applied_at = NOW() WHERE id = $1 AND effects_applied_at IS NULL RETURNING id',
-      [b.id]
-    );
-    if (!claim.rowCount || b.is_void || !(Number(b.valid_bet_amount) > 0)) continue;
-
-    const base = { userId: b.user_id, provider: 'live', providerTxId: `live:${b.bet_id}`, category: 'live' };
-    const betJob = await queue.enqueue('provider_wallet_effects', { ...base, kind: 'bet', amount: Number(b.valid_bet_amount) });
-    if (!betJob) {
-      await pool.query('UPDATE live_bet_records SET effects_applied_at = NULL WHERE id = $1', [b.id]); // retry next run
-      continue;
-    }
-    const win = Number(b.net_amount) > 0 ? Number(b.payout_amount) : 0;
-    await queue.enqueue('provider_wallet_effects', { ...base, kind: 'win', amount: win });
-    applied++;
-  }
-  return { candidates: rows.length, applied };
+  const applied = await effects.applySettled('live_bet_records', rows, effectBase);
+  return { candidates: rows.length, applied, reversed: await effects.reverseVoided('live_bet_records', effectBase, limit) };
 }
+const effectBase = (b) => ({ userId: b.user_id, provider: 'live', providerTxId: `live:${b.bet_id}`, category: 'live' });
 
 /**
  * Single-wallet settle callback → bet history row + turnover/VIP/rebate, exactly once.

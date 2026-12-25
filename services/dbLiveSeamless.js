@@ -495,7 +495,7 @@ async function betCancel(params, outer) {
   if (result.betIds.length) {
     await pool.query(
       `UPDATE live_bet_records SET is_void = true, is_settled = false, updated_at = NOW()
-        WHERE bet_id = ANY($1::text[]) AND effects_applied_at IS NULL`, [result.betIds]
+        WHERE bet_id = ANY($1::text[])`, [result.betIds]
     ).catch(() => {});
   }
   const balance = result.balance !== undefined ? result.balance : Number((await pool.query('SELECT coins FROM users WHERE id = $1', [player.user_id])).rows[0].coins);

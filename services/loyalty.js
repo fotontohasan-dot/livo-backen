@@ -36,6 +36,16 @@ async function addPoints(userId, stake) {
   }
 }
 
+// বাতিল হওয়া বাজির পয়েন্ট ফেরত (ভাঙিয়ে ফেললে শূন্যের নিচে নামে না)
+async function reversePoints(userId, stake) {
+  const points = Math.floor(Number(stake) / 100) * POINTS_PER_100_STAKE;
+  if (!(points > 0)) return;
+  await pool.query(
+    `WITH u AS (SELECT id, LEAST(COALESCE(loyalty_points, 0), $1::int) AS cut FROM users WHERE id = $2 FOR UPDATE),
+          done AS (UPDATE users SET loyalty_points = COALESCE(loyalty_points, 0) - u.cut FROM u WHERE users.id = u.id AND u.cut > 0 RETURNING u.cut)
+     INSERT INTO loyalty_ledger (user_id, points, reason) SELECT $2, -cut, 'void' FROM done`, [points, userId]);
+}
+
 // ==================== পয়েন্ট অবস্থা ====================
 async function getLoyalty(userId) {
   const u = await pool.query(`SELECT loyalty_points FROM users WHERE id = $1`, [userId]);
@@ -106,4 +116,4 @@ async function redeemPoints(userId, redeemPoints, lang = 'bn') {
   }
 }
 
-module.exports = { addPoints, getLoyalty, redeemPoints };
+module.exports = { addPoints, reversePoints, getLoyalty, redeemPoints };

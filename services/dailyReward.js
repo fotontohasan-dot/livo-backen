@@ -151,4 +151,12 @@ async function claimDailyReward(userId, lang = 'bn') {
   }
 }
 
-module.exports = { updateDailyTurnover, getTodayReward, claimDailyReward };
+// বাতিল হওয়া বাজি সেই দিনের টার্নওভার থেকে বাদ
+async function reverseDailyTurnover(userId, betAmount, day) {
+  if (!(Number(betAmount) > 0) || !day) return;
+  await pool.query(
+    'UPDATE user_daily_rewards SET sports_turnover = GREATEST(sports_turnover - $3, 0) WHERE user_id = $1 AND reward_date = $2',
+    [userId, day, betAmount]);
+}
+
+module.exports = { updateDailyTurnover, reverseDailyTurnover, getTodayReward, claimDailyReward };

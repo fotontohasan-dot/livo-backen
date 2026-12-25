@@ -43,6 +43,16 @@ async function updateMissionProgress(userId, stake) {
   }
 }
 
+// বাতিল হওয়া বাজি সেই দিনের অগ্রগতি থেকে বাদ
+async function reverseMissionProgress(userId, stake, day) {
+  if (!(Number(stake) > 0) || !day) return;
+  const min = Number(await getSetting('mission_min_bet_stake'));
+  const counts = Number(stake) >= (Number.isFinite(min) && min >= 0 ? min : 100) ? 1 : 0;
+  await pool.query(
+    `UPDATE user_missions SET bet_count = GREATEST(bet_count - $3, 0), turnover = GREATEST(turnover - $4, 0)
+      WHERE user_id = $1 AND mission_date = $2`, [userId, day, counts, stake]);
+}
+
 function buildMission(d, progress, claimed) {
   const target = Number(d.target_value);
   const done = progress >= target;
@@ -239,4 +249,4 @@ async function claimMission(userId, missionId, lang = 'bn') {
   }
 }
 
-module.exports = { updateMissionProgress, getMissions, claimMission };
+module.exports = { updateMissionProgress, reverseMissionProgress, getMissions, claimMission };

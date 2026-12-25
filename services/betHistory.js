@@ -7,7 +7,7 @@
 // উৎস:
 //   • স্পোর্টস: bets (ডেমো বাদ; ঝুঁকি = Lay হলে liability, নইলে stake) + accumulators
 //   • ক্যাসিনো: provider_transactions — এক রাউন্ড (round_id, না থাকলে লেনদেন নিজে) = এক সারি;
-//     বাজি = বাতিল-না-হওয়া debit/bet-এর যোগফল, জয় = credit/win-এর যোগফল।
+//     বাজি ও জয়ের নিয়ম services/casinoLedger.js-এ (বাতিল বাদ, প্রোভাইডার জয় ফেরত নিলে জয় থেকে বাদ)।
 //     ধরন: Scorpio-তে games টেবিলের ক্যাটাগরি/নাম থেকে; DB Slots = স্লট, DB Live = লাইভ,
 //     DB eSports / Panda = খেলাধুলা।
 //   • DB eSports: provider_transactions নয়, dbg_bet_records (প্রোভাইডার থেকে টানা রেকর্ড) — কলব্যাকে
@@ -26,6 +26,7 @@
 
 const { pool } = require('../db');
 const businessTime = require('../utils/businessTime');
+const ledger = require('./casinoLedger');
 
 const TABS = ['all', 'slots', 'live', 'poker', 'sports', 'fishing', 'lottery'];
 const STATUSES = ['won', 'lost', 'pending', 'void'];
@@ -47,13 +48,14 @@ function unifiedSql({ all = false } = {}) {
   WITH casino AS (
     SELECT pt.user_id, pt.provider, COALESCE(pt.round_id, pt.provider_tx_id) AS rk, MIN(pt.id) AS first_id, MIN(pt.created_at) AS at,
            MAX(pt.game_id) AS game_id,
-           SUM(CASE WHEN pt.type IN ('debit','bet') AND pt.status NOT IN ('cancelled','rolled_back','reversed') THEN pt.amount ELSE 0 END) AS stake,
-           SUM(CASE WHEN pt.type IN ('credit','win') AND pt.status <> 'reversed' THEN pt.amount ELSE 0 END) AS win,
-           BOOL_OR(pt.type IN ('debit','bet')) AS has_bet,
-           BOOL_OR(pt.type IN ('credit','win') AND pt.status <> 'reversed') AS has_credit,
+           SUM(${ledger.STAKE}) AS stake,
+           SUM(${ledger.WIN}) AS win,
+           BOOL_OR(${ledger.IS_BET}) AS has_bet,
+           BOOL_OR(${ledger.IS_WIN} AND ${ledger.LIVE_ROW}) AS has_credit,
+           MAX(pt.provider_tx_id) FILTER (WHERE pt.provider = 'db_live' AND pt.type = 'bet') AS live_bet,
            MAX(pt.raw_payload->>'orderStr') FILTER (WHERE pt.provider = 'panda_sports' AND pt.type = 'debit') AS order_str
       FROM provider_transactions pt
-     WHERE ${own('pt.user_id', 'pt.created_at >= $1::timestamptz')} AND pt.type IN ('debit','bet','credit','win') AND pt.provider <> 'db_esports'
+     WHERE ${own('pt.user_id', 'pt.created_at >= $1::timestamptz')} AND ${ledger.TYPES} AND pt.provider <> 'db_esports'
      GROUP BY pt.user_id, pt.provider, COALESCE(pt.round_id, pt.provider_tx_id)
   ), rows AS (
     SELECT 'b' || b.id AS id, b.user_id, NULL::text AS provider,
@@ -82,11 +84,14 @@ function unifiedSql({ all = false } = {}) {
                            ELSE ${GAME_TAB} END,
            g.name, NULL,
            c.stake::numeric, c.win::numeric,
-           CASE WHEN c.has_bet AND c.stake = 0 THEN 'void'
+           CASE WHEN c.has_bet AND c.stake <= 0 AND c.win <= 0 THEN 'void'
                 WHEN c.provider = 'panda_sports' AND c.has_bet AND NOT c.has_credit AND c.at > NOW() - INTERVAL '7 days'
                      AND NOT EXISTS (SELECT 1 FROM dbg_bet_records r
                                       WHERE r.provider = 'panda-sports' AND r.user_id = c.user_id AND r.is_settled
                                         AND POSITION(r.bet_id IN COALESCE(c.order_str, '')) > 0) THEN 'pending'
+                WHEN c.provider = 'db_live' AND c.has_bet AND NOT c.has_credit AND c.at > NOW() - INTERVAL '1 hour'
+                     AND NOT EXISTS (SELECT 1 FROM live_bet_records r
+                                      WHERE r.user_id = c.user_id AND r.is_settled AND (r.round_no = c.rk OR 'bet:' || r.bet_id = c.live_bet)) THEN 'pending'
                 WHEN c.win >= c.stake AND c.win > 0 THEN 'won' ELSE 'lost' END,
            c.at
       FROM casino c

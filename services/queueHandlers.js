@@ -138,31 +138,58 @@ async function cashbackCategory({ category: given, gameId }) {
   return category;
 }
 
-// ক্যাসিনো বাজির হিসাব গোনার পরে বাজি বাতিল হলে (Scorpio: হিসাব ২ মিনিট পরে, বাতিল তারও পরে) — ফেরত:
-//   টার্নওভার (পূরণ হওয়া লক আবার চালু), VIP মোট টার্নওভার (লেভেল নামে না), সেদিনের ক্যাশব্যাক-বাজি।
-// কমিশন, মিশন আর পয়েন্ট ফেরত হয় না (টাকা/পুরস্কার হয়তো দেওয়া হয়ে গেছে; পরিমাণও ছোট)।
-// হিসাব আদৌ না হয়ে থাকলে (বাতিল ২ মিনিটের মধ্যে) কিছুই করা হয় না। প্রতিটা ধাপ ঠিক একবার।
+// বাজির হিসাব গোনার পরে বাজি বাতিল হলে ফেরত: টার্নওভার (পূরণ হওয়া লক আবার চালু), VIP মোট টার্নওভার (লেভেল নামে না),
+// সেদিনের ক্যাশব্যাকের হিসাব, মিশনের অগ্রগতি ও পয়েন্ট। আগেই নেওয়া পুরস্কার আর কমিশন ফেরত হয় না।
+// হিসাব আদৌ না হয়ে থাকলে কিছুই করা হয় না। প্রতিটা ধাপ ঠিক একবার।
 queue.registerHandler('casino_bet_reversal', (payload) => runCasinoBetReversal(payload));
 async function runCasinoBetReversal(payload) {
-  const prov = PT_PROVIDER[payload.provider];
-  const { userId, providerTxId } = payload;
-  if (!prov || !userId || !providerTxId) return;
-  const betRef = `pwe:bet:${prov}:${providerTxId}`;
-  const steps = new Map((await pool.query('SELECT step, created_at FROM effect_log WHERE ref = $1', [betRef])).rows.map((r) => [r.step, r.created_at]));
-  if (!steps.size) return; // গোনা হয়নি
-  if (!steps.has('points')) throw new Error('casino_bet_reversal: bet effects still running — retry'); // শেষ ধাপ এখনো হয়নি
-  const bet = (await pool.query('SELECT amount FROM provider_transactions WHERE provider = $1 AND provider_tx_id = $2', [prov, providerTxId])).rows[0];
-  const amt = Number(bet && bet.amount);
-  if (!(amt > 0)) return;
-  const { once } = require('./effectOnce');
-  const ref = `pwr:${prov}:${providerTxId}`;
-  if (steps.has('turnover')) await once(ref, 'turnover', () => require('./turnover').reverseTurnover(userId, `casino:${prov}:${providerTxId}`));
-  if (steps.has('vip')) await once(ref, 'vip', () => require('./vip').reverseVipTurnover(userId, amt));
-  if (steps.has('cashback')) {
-    const category = await cashbackCategory(payload);
-    const day = require('../utils/businessTime').businessDay(new Date(steps.get('cashback')));
-    await once(ref, 'cashback', () => require('./cashback').reverseBet(userId, amt, category, day));
+  const { userId, provider, providerTxId } = payload;
+  if (!provider || !userId || !providerTxId) return;
+  let amt = Number(payload.amount);
+  if (PT_PROVIDER[provider]) {
+    const bet = (await pool.query('SELECT amount FROM provider_transactions WHERE provider = $1 AND provider_tx_id = $2', [PT_PROVIDER[provider], providerTxId])).rows[0];
+    amt = Number(bet && bet.amount);
   }
+  const category = await cashbackCategory(payload);
+  await reverseBetEffects({ betRef: `pwe:bet:${provider}:${providerTxId}`, ref: `pwr:${provider}:${providerTxId}`, lastStep: 'points',
+    userId, amt, category, turnoverRef: `casino:${provider}:${providerTxId}`, winRef: `pwe:win:${provider}:${providerTxId}`, returned: Number(payload.returned) });
+}
+
+/** বাতিল হওয়া স্পোর্টস বাজি (টার্নওভার ফল হলে গোনা হয়, তাই এখানে লাগে না) */
+queue.registerHandler('sports_bet_reversal', async ({ betId }) => {
+  const b = (await pool.query("SELECT user_id, CASE WHEN bet_type = 'lay' THEN liability ELSE stake END AS risk FROM bets WHERE id = $1 AND status = 'void'", [betId])).rows[0];
+  if (b) await reverseBetEffects({ betRef: `bet:${betId}`, ref: `betr:${betId}`, lastStep: 'badges', userId: b.user_id, amt: Number(b.risk), category: 'sports' });
+});
+
+async function reverseBetEffects({ betRef, ref, lastStep, userId, amt, category, turnoverRef, winRef, returned }) {
+  const stepsOf = async (r) => new Map((await pool.query('SELECT step, created_at FROM effect_log WHERE ref = $1', [r])).rows.map((x) => [x.step, x.created_at]));
+  const steps = await stepsOf(betRef);
+  if (!steps.size || !(amt > 0)) return; // গোনা হয়নি
+  if (!steps.has(lastStep)) throw new Error('bet reversal: bet effects still running — retry'); // শেষ ধাপ এখনো হয়নি
+  const { once } = require('./effectOnce');
+  const day = (at) => require('../utils/businessTime').businessDay(new Date(at));
+  const undo = async (step, fn) => { if (steps.has(step)) await once(ref, step, () => fn(day(steps.get(step)))); };
+  if (turnoverRef) await undo('turnover', () => require('./turnover').reverseTurnover(userId, turnoverRef));
+  await undo('daily_turnover', (d) => require('./dailyReward').reverseDailyTurnover(userId, amt, d));
+  await undo('vip', () => require('./vip').reverseVipTurnover(userId, amt));
+  await undo('cashback', (d) => require('./cashback').reverseBet(userId, amt, category, d));
+  await undo('mission', (d) => require('./missions').reverseMissionProgress(userId, amt, d));
+  await undo('points', () => require('./loyalty').reversePoints(userId, amt));
+  if (winRef && returned > 0) {
+    const at = (await stepsOf(winRef)).get('cashback_win');
+    if (at) await once(ref, 'cashback_win', () => require('./cashback').reverseWin(userId, returned, category, day(at)));
+  }
+}
+
+/** Scorpio-তে বাজি আর জয় আলাদা খবর: একটা রাউন্ডে মোট কত বাজি, কত ফেরত। রাউন্ড না থাকলে null */
+async function roundResult(provider, providerTxId) {
+  if (!PT_PROVIDER[provider] || !providerTxId) return null;
+  const r = (await pool.query(
+    `SELECT t.round_id, SUM(x.amount) FILTER (WHERE x.type = 'debit') AS staked, SUM(x.amount) FILTER (WHERE x.type = 'credit') AS won
+       FROM provider_transactions t JOIN provider_transactions x
+         ON x.provider = t.provider AND x.user_id = t.user_id AND x.round_id = t.round_id AND x.status = 'completed'
+      WHERE t.provider = $1 AND t.provider_tx_id = $2 AND t.round_id IS NOT NULL GROUP BY t.round_id`, [PT_PROVIDER[provider], providerTxId])).rows[0];
+  return r ? { id: r.round_id, won: Number(r.won) > Number(r.staked) } : null;
 }
 
 async function runProviderWalletEffects(payload, job) {
@@ -200,10 +227,16 @@ async function runProviderWalletEffects(payload, job) {
     // (services/referralRewards.js), never per bet.
     if (provider !== 'live') await once(ref, 'commission', () => distributeCommission(userId, amt));
     await once(ref, 'mission', () => updateMissionProgress(userId, amt));
+    // হারলে Scorpio আলাদা কোনো খবর দেয় না: হিসাবের সময় রাউন্ডে লাভ না থাকলে টানা জয় ভাঙে (রাউন্ডে একবার)
+    const round = await roundResult(provider, providerTxId);
+    if (round && !round.won) await once(`round:${provider}:${userId}:${round.id}`, 'loss', () => recordGameResult(userId, false, 0));
     await once(ref, 'points', () => addPoints(userId, amt));
   } else if (kind === 'win') {
     if (amt > 0) await once(ref, 'cashback_win', () => addWin(userId, amt, category));
-    await once(ref, 'streak', () => recordGameResult(userId, amt > 0, amt));
+    // জয় = লাভ হয়েছে। বাজির চেয়ে কম ফেরত (১০০ বাজিতে ৬০) জয় নয়
+    const round = await roundResult(provider, providerTxId);
+    if (!round) await once(ref, 'streak', () => recordGameResult(userId, payload.won === undefined ? amt > 0 : payload.won === true, amt));
+    else if (round.won) await once(`round:${provider}:${userId}:${round.id}`, 'win', () => recordGameResult(userId, true, amt));
     await once(ref, 'badges', () => checkBadges(userId));
   } else {
     throw new Error(`অজানা provider_wallet_effects kind: "${kind}"`);
@@ -218,6 +251,7 @@ async function runSportsBetEffects(payload) {
   if (!betId || !userId || !Number.isFinite(Number(risk))) throw new Error('sports_bet_effects: betId/userId/risk নেই');
   // এজেন্ট-ইউজারের বাজি দৈনিক টার্নওভার, কমিশন, ক্যাশব্যাক, VIP, মিশন, পয়েন্ট, ব্যাজে গোনা হয় না
   if (await require('./agents').isAgentUser(userId)) return;
+  if ((await pool.query("SELECT 1 FROM bets WHERE id = $1 AND status = 'void'", [betId])).rows[0]) return; // গোনার আগেই বাতিল
   const amt = Number(risk);
   const ref = `bet:${betId}`;
   const { once } = require('./effectOnce');

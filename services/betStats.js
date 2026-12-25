@@ -130,18 +130,17 @@ async function getHouseSportsPL(from, to, scope) {
 
 /**
  * হাউসের ক্যাসিনো লাভ-লস (সব প্রোভাইডার, provider_transactions), ব্যবসায়িক তারিখ from..to।
- * staked = বাতিল-না-হওয়া debit/bet, paidout = credit/win; profit = staked − paidout।
+ * staked ও paidout-এর নিয়ম services/casinoLedger.js-এ; profit = staked − paidout।
  */
 async function getHouseCasinoPL(from, to, scope) {
-  const businessTime = require('../utils/businessTime');
+  const ledger = require('./casinoLedger');
   const params = [businessTime.startOfDay(from), businessTime.endOfDay(to || from)];
   const sc = scopeWhere(scope, params);
   const r = (await pool.query(
-    `SELECT COALESCE(SUM(amount) FILTER (WHERE type IN ('debit','bet') AND status NOT IN ('cancelled','rolled_back')), 0) AS staked,
-            COALESCE(SUM(amount) FILTER (WHERE type IN ('credit','win')), 0) AS paid,
-            COUNT(*) FILTER (WHERE type IN ('debit','bet') AND status NOT IN ('cancelled','rolled_back'))::int AS n
-       FROM provider_transactions
-      WHERE created_at >= $1::timestamptz AND created_at < $2::timestamptz${sc}`,
+    `SELECT COALESCE(SUM(${ledger.STAKE}), 0) AS staked, COALESCE(SUM(${ledger.WIN}), 0) AS paid,
+            COUNT(*) FILTER (WHERE ${ledger.IS_BET} AND ${ledger.LIVE_ROW})::int AS n
+       FROM provider_transactions pt
+      WHERE ${ledger.TYPES} AND created_at >= $1::timestamptz AND created_at < $2::timestamptz${sc}`,
     params
   )).rows[0];
   const staked = Number(r.staked); const paidout = Number(r.paid);
