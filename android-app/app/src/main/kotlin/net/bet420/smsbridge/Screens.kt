@@ -107,7 +107,7 @@ class Screens(private val context: Context, private val s: UiState, private val 
         ui.list(checks())
     ).apply {
         if (s.queued > 0) addView(ui.wide(ui.pair(str(R.string.sending_past), str(R.string.left, s.queued)), 18))
-        if (s.checks.allowed) addView(ui.button(str(R.string.continue_btn)) { on.go(Screen.HOME) })
+        if (s.checks.allowed && s.checks.battery) addView(ui.button(str(R.string.continue_btn)) { on.go(Screen.HOME) })
     }
 
     private fun check(title: Int, why: Int, ok: Boolean, button: Int, act: () -> Unit) =

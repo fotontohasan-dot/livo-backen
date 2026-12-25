@@ -23,7 +23,7 @@
     <string name="code_bad">The code is wrong or too old. Get a new one.</string>
     <string name="setup">Set up</string>
     <string name="setup_title">Turn these on</string>
-    <string name="setup_help">The app reads only bKash, Nagad, Rocket and Upay payment SMS.</string>
+    <string name="setup_help">The app asks for the permissions it needs one by one — allow them all so it keeps working in the background. It reads only bKash, Nagad, Rocket and Upay payment SMS.</string>
     <string name="allow">Allow</string>
     <string name="fix">Fix</string>
     <string name="open">Open</string>

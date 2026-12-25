@@ -20,12 +20,20 @@ class MainActivity : Activity(), Actions {
     private var shown: Screens? = null
     /** কোন পাতা থেকে এসেছে; Back চাপলে সেখানে */
     private var from = Screen.HOME
+    // পিন খোলার পর SETUP-এ অ্যাপ নিজে একে একে অনুমতি চায়; প্রতিটি একবারই, যাতে লুপ না হয়
+    private var askedRuntime = false
+    private var askedSettings = false
+    private var askedBattery = false
+    private var askedUpdates = false
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         if (!Unlock.granted) { startActivity(Intent(this, TranslateActivity::class.java)); finish(); return } // পিন ছাড়া ঢোকা যায় না
-        s = s.copy(screen = if (!bridge.paired) Screen.CONNECT else if (Phone.missing(this).isNotEmpty()) Screen.SETUP else Screen.HOME)
+        s = s.copy(screen = if (!bridge.paired) Screen.CONNECT else if (needsSetup()) Screen.SETUP else Screen.HOME)
     }
+
+    /** জরুরি অনুমতি (SMS/ফোন/নোটিফিকেশন) বা ব্যাটারি-ছাড় বাকি থাকলে SETUP লাগবে */
+    private fun needsSetup(): Boolean = Phone.missing(this).isNotEmpty() || !Phone.batteryFree(this)
 
     override fun onStop() {
         super.onStop()
@@ -38,13 +46,31 @@ class MainActivity : Activity(), Actions {
         BridgeService.start(this)
         render()
         refresh()
+        autoSetup()
     }
 
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) {
-        // দুবার না বললে Android আর জিজ্ঞেস করে না; তখন সেটিং পাতা থেকেই দিতে হয়
-        if (Phone.missing(this).any { !shouldShowRequestPermissionRationale(it) }) phoneSettings()
         readInbox()
         render()
+        autoSetup() // পরের ধাপে (ব্যাটারি/আপডেট) নিজে এগোয়; দুবার না বললে সেটিং পাতা খোলে
+    }
+
+    /**
+     * পিন খোলার পর অ্যাপ নিজে একটার পর একটা অনুমতি চায়। ক্রম: SMS/ফোন/নোটিফিকেশন → ব্যাটারি-ছাড় → আপডেট।
+     * জরুরিগুলো (SMS/ফোন/নোটিফিকেশন ও ব্যাটারি) না পাওয়া পর্যন্ত HOME খোলে না। প্রতিটি ধাপ একবারই চায়,
+     * তাই রাজি না হলেও বারবার পপ-আপ আসে না — বাকিটা SETUP পাতার বোতামে চাপলে।
+     */
+    private fun autoSetup() {
+        if (s.screen != Screen.SETUP || s.busy || !Unlock.granted) return
+        val missing = Phone.missing(this)
+        if (missing.isNotEmpty()) {
+            if (!askedRuntime) { askedRuntime = true; requestPermissions(missing.toTypedArray(), 1) }
+            else if (!askedSettings && missing.any { !shouldShowRequestPermissionRationale(it) }) { askedSettings = true; phoneSettings() }
+            return
+        }
+        if (!Phone.batteryFree(this)) { if (!askedBattery) { askedBattery = true; battery() }; return }
+        if (!Updater.allowed(this) && !askedUpdates) { askedUpdates = true; allowUpdates(); return } // ঐচ্ছিক: একবার চেয়ে এগিয়ে যাই
+        go(Screen.HOME)
     }
 
     @Deprecated("Deprecated in Java")
@@ -131,7 +157,7 @@ class MainActivity : Activity(), Actions {
 
     override fun connect() {
         val code = draft.code
-        run(null, { draft.code = ""; shown = null; s = s.copy(screen = Screen.SETUP); BridgeService.start(this); readInbox() }) {
+        run(null, { draft.code = ""; shown = null; s = s.copy(screen = Screen.SETUP); BridgeService.start(this); readInbox(); autoSetup() }) {
             when (bridge.pair(code)) { 200 -> { bridge.heartbeat(); null }; 0, in 500..599 -> R.string.no_net; 429 -> R.string.wait; else -> R.string.code_bad }
         }
     }
