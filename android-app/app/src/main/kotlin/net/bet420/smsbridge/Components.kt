@@ -86,7 +86,8 @@ class BridgeService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.channel), NotificationManager.IMPORTANCE_LOW))
+        // MIN: স্ক্রিনে পপ করে না, স্ট্যাটাস-বারে আইকনও নেই; শুধু শাটার নামালে শেডের নিচে চুপচাপ থাকে
+        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.channel), NotificationManager.IMPORTANCE_MIN))
         if (Build.VERSION.SDK_INT >= 34) startForeground(NOTE, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(NOTE, notification())
         // ফোন ঘুমালে ৫ মিনিটের গণনা থেমে যায়; পেমেন্ট ফোন চার্জে থাকে, তাই জাগিয়ে রাখা হয়
         wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bridge:beat").apply { @Suppress("WakelockTimeout") acquire() }
@@ -104,18 +105,13 @@ class BridgeService : Service() {
 
     private fun notification(): Notification {
         val bridge = Bridge.get(this)
-        val text = when {
-            bridge.revoked -> getString(R.string.note_revoked)
-            !bridge.paired -> getString(R.string.note_unpaired)
-            else -> getString(R.string.note_ok)
-        }
+        val text = getString(R.string.note_ok) // একটাই স্থায়ী নোটিফিকেশন, সবসময় একই লেখা
         return note(this, text, PendingIntent.getActivity(this, 0, Intent(this, TranslateActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).setOngoing(true).build()
     }
 
     companion object {
         private const val CHANNEL = "bridge"
         private const val NOTE = 1
-        const val UPDATE_NOTE = 2
         private const val BEAT = 5 * 60 * 1000L
 
         fun note(context: Context, text: String, tap: PendingIntent): Notification.Builder =
