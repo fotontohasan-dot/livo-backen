@@ -62,7 +62,7 @@ describe('ডুপ্লিকেট শিডিউলার রেজিস�
     }
 
     expect(created).toBe(jobCount); // ২ × jobCount হলে ডুপ্লিকেট রেজিস্ট্রেশন
-  }, 120000);
+  }, Object.keys(scheduler.JOB_DEFINITIONS).length * 5000 + 30000); // অপেক্ষাটা জবের সংখ্যার সাথে বাড়ে, সীমাও তাই
 
   test('stop() পরে আবার start() করা যায় (হ্যান্ডল আটকে থাকে না)', async () => {
     await scheduler.start();
