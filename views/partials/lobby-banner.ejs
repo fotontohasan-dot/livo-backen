@@ -1,0 +1,52 @@
+<%# স্পোর্টস / ই-স্পোর্টস ট্যাবের পুরো-চওড়া ব্যানার: উপরে শিরোনাম ও বড় 3D, নিচে ক্যাটাগরি। চাপলে প্রোভাইডারের লবি।
+    ছবিগুলো নিজেদের বানানো (public/images/lobby), কোনো গেমের লোগো বা চরিত্র নয়। %>
+<%
+  const LB = {
+    sports: { hero: ['football', 'trophy', 'cricket'], tiles: ['cricket', 'football', 'basketball', 'tennis', 'volleyball', 'badminton'] },
+    esports: { hero: ['headset', 'pad', 'moba'], tiles: ['moba', 'shooter', 'strategy', 'royale', 'efootball', 'ebasket'] }
+  }[kind];
+  const lbTag = g.suspended ? 'div' : 'a';
+%>
+<style nonce="<%= cspNonce %>">
+  .lb { --a: #12d6a3; --b: #0b5cff; --c: #ffc53d; position: relative; display: block; overflow: hidden; border-radius: 22px; text-decoration: none; color: #fff; isolation: isolate;
+    background: radial-gradient(90% 46% at 50% 24%, color-mix(in srgb, var(--a) 58%, transparent), transparent 70%), radial-gradient(70% 45% at 100% 0, color-mix(in srgb, var(--b) 75%, transparent), transparent 72%), linear-gradient(180deg, #06251f, #04100f 62%, #030a0c);
+    border: 1px solid color-mix(in srgb, var(--a) 55%, transparent); box-shadow: 0 14px 40px rgba(0,0,0,.5), 0 0 34px color-mix(in srgb, var(--a) 24%, transparent); }
+  .lb--esports { --a: #a94bff; --b: #00c8ff; --c: #ff4fb4;
+    background: radial-gradient(90% 46% at 50% 24%, rgba(169,75,255,.62), transparent 70%), radial-gradient(70% 45% at 100% 0, rgba(0,200,255,.5), transparent 72%), linear-gradient(180deg, #170a35, #0b0720 62%, #070414); }
+  .lb::before { content: ''; position: absolute; left: 50%; top: 24%; width: 170%; aspect-ratio: 1; transform: translate(-50%, -50%); z-index: -1; opacity: .16;
+    background: repeating-conic-gradient(#fff 0 5deg, transparent 5deg 15deg); -webkit-mask: radial-gradient(closest-side, #000, transparent 72%); mask: radial-gradient(closest-side, #000, transparent 72%); }
+  .lb-head { display: block; text-align: center; padding: 20px 14px 0; }
+  #casinoHome .lb .lb-title { display: block; padding-top: .22em; margin-top: -.12em; font-size: clamp(34px, 11.5vw, 68px); font-weight: 900; line-height: 1.2; letter-spacing: .01em; background: linear-gradient(180deg, #fff 30%, var(--c)); -webkit-background-clip: text; background-clip: text; color: transparent !important; -webkit-text-fill-color: transparent !important; filter: drop-shadow(0 3px 0 rgba(0,0,0,.45)); }
+  .lb-sub { display: block; margin-top: 2px; font-size: clamp(12.5px, 3.6vw, 17px); font-weight: 600; color: #e9f3ff; }
+  .lb-hero { display: block; position: relative; height: clamp(168px, 48vw, 330px); margin-top: 4px; }
+  .lb-hero img { position: absolute; bottom: 0; width: auto; height: 62%; object-fit: contain; filter: drop-shadow(0 14px 14px rgba(0,0,0,.5)); }
+  .lb-hero img:nth-child(1) { right: 56%; margin-right: 6%; }
+  .lb-hero img:nth-child(3) { left: 56%; margin-left: 6%; }
+  .lb-hero img:nth-child(2) { left: 0; right: 0; margin: 0 auto; height: 96%; z-index: 1; }
+  .lb--esports .lb-hero img:nth-child(2) { height: 84%; bottom: 3%; }
+  .lb-cta { position: relative; z-index: 2; display: flex; width: fit-content; align-items: center; gap: 9px; margin: 12px auto 0; padding: 12px 28px; border-radius: 999px; font-size: 16px; font-weight: 800; color: #10131a !important; background: linear-gradient(180deg, #fff3c4, #ffc53d); box-shadow: 0 6px 0 #a86a00, 0 14px 24px rgba(0,0,0,.4); }
+  #casinoHome .lb .lb-cta, #casinoHome .lb .lb-cta > * { color: #10131a !important; -webkit-text-fill-color: #10131a !important; }
+  #casinoHome .lb--esports .lb-cta, #casinoHome .lb--esports .lb-cta > * { color: #fff !important; -webkit-text-fill-color: #fff !important; }
+  .lb--esports .lb-cta { background: linear-gradient(180deg, #ff6cc6, #c81f8f); box-shadow: 0 6px 0 #6f0d4e, 0 14px 24px rgba(0,0,0,.4); }
+  .lb-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 38px 9px; padding: 56px 11px 14px; }
+  .lb-tile { position: relative; display: flex; align-items: flex-end; justify-content: center; height: clamp(82px, 23vw, 140px); padding: 0 4px 9px; border-radius: 16px; background: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,.05)); border: 1px solid rgba(255,255,255,.24); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 8px 18px rgba(0,0,0,.35); }
+  .lb-tile img { position: absolute; left: 50%; bottom: 32px; width: 86%; height: clamp(80px, 23vw, 142px); object-fit: contain; transform: translateX(-50%); filter: drop-shadow(0 9px 8px rgba(0,0,0,.5)); }
+  .lb-tile span { position: relative; font-size: clamp(11.5px, 3.3vw, 16px); font-weight: 800; line-height: 1.25; text-align: center; white-space: nowrap; text-shadow: 0 1px 3px #000; }
+  .lb.is-off { filter: grayscale(.7); opacity: .6; cursor: not-allowed; }
+  .lb:focus-visible { outline: 3px solid var(--c); outline-offset: 3px; }
+  @media (min-width: 768px) { .lb { max-width: 760px; margin: 0 auto; } }
+  @media (prefers-reduced-motion: no-preference) {
+    .lb-hero img, .lb-tile img { animation: lb-pop .6s cubic-bezier(.2, 1.5, .4, 1) backwards; }
+    .lb-hero img:nth-child(1) { animation-delay: .12s; } .lb-hero img:nth-child(3) { animation-delay: .2s; }
+    .lb-tile:nth-child(1) img { animation-delay: .24s; } .lb-tile:nth-child(2) img { animation-delay: .31s; } .lb-tile:nth-child(3) img { animation-delay: .38s; }
+    .lb-tile:nth-child(4) img { animation-delay: .45s; } .lb-tile:nth-child(5) img { animation-delay: .52s; } .lb-tile:nth-child(6) img { animation-delay: .59s; }
+    .lb:active .lb-cta { transform: translateY(4px); }
+    @keyframes lb-pop { from { opacity: 0; scale: .3; translate: 0 40px; } }
+  }
+</style>
+<<%= lbTag %> class="lb lb--<%= kind %><%= g.suspended ? ' is-off' : '' %>"<% if (g.suspended) { %> aria-disabled="true"<% } else { %> href="/games/launch/<%= encodeURIComponent(g.provider) %>/<%= encodeURIComponent(g.provider_game_id) %>" aria-label="<%= g.name %>"<% } %>>
+  <span class="lb-head"><span class="lb-title"><%= t['lb_' + kind + '_title'] %></span><span class="lb-sub"><%= t['lb_' + kind + '_sub'] %></span></span>
+  <span class="lb-hero" aria-hidden="true"><% LB.hero.forEach(function (n) { %><img src="/images/lobby/<%= n %>.webp" alt="" decoding="async"><% }); %></span>
+  <span class="lb-cta"><% if (g.suspended) { %><%= t.auto_suspend_badge %><% } else { %><i class="fas fa-play" aria-hidden="true"></i><b><%= t.lb_enter %></b><% } %></span>
+  <span class="lb-tiles"><% LB.tiles.forEach(function (n) { %><span class="lb-tile"><img src="/images/lobby/<%= n %>.webp" alt="" decoding="async"><span><%= t['lb_' + n] %></span></span><% }); %></span>
+</<%= lbTag %>>

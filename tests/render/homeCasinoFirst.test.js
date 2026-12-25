@@ -99,7 +99,7 @@ describe('হোম — 200 ও নেভিগেশন ক্রম', () => {
   test('ন্যাভ: একটাই সারি, মালিকের ক্রমে — গরম, স্লট, লাইভ, পোকার, স্পোর্টস, ফিশিং, লটারি, ই-স্পোর্টস (শেষে)', async () => {
     const res = await request(app).get('/');
     expect(navLabels(res.text)).toEqual(['গরম', 'স্লট', 'লাইভ', 'পোকার', 'স্পোর্টস', 'ফিশিং', 'লটারি', 'ই-স্পোর্টস']);
-    expect(navLinks(res.text)).toEqual(['/?tab=hot#allGames', '/?tab=slots#allGames', '/?tab=live#allGames', '/?tab=poker#allGames', '/games/launch/panda-sports/lobby', '/?tab=fishing#allGames', '/?tab=lottery#allGames', '/?tab=esports#allGames']);
+    expect(navLinks(res.text)).toEqual(['/?tab=hot#allGames', '/?tab=slots#allGames', '/?tab=live#allGames', '/?tab=poker#allGames', '/?tab=sports#allGames', '/?tab=fishing#allGames', '/?tab=lottery#allGames', '/?tab=esports#allGames']);
     // ক্রিকেট/ফুটবল আলাদা টাইল নেই — স্পোর্টসের ভিতরে
     expect(res.text).not.toContain('/games/launch/panda-sports/lobby?sport=');
   });
@@ -349,16 +349,24 @@ describe('ট্যাব ও প্রোভাইডার সারি', () =
   });
 
   test('ই-স্পোর্টস ট্যাবে শুধু DB eSports, স্পোর্টস ট্যাবে শুধু Panda Sports', async () => {
-    const es = names(gridPart((await request(app).get('/?tab=esports')).text));
+    const lobby = (html) => [...gridPart(html).matchAll(/class="lb lb--(\w+)" href="([^"]+)" aria-label="([^"]+)"/g)].map((m) => m[3]); // একটাই লবি: পুরো-চওড়া ব্যানার
+    const es = lobby((await request(app).get('/?tab=esports')).text);
     expect(es).toContain('Tab eSports');
     expect(es).not.toContain('Tab Panda Sports');
     expect(es).not.toContain('Tab Lucky Slot');
     const res = await request(app).get('/?tab=sports');
-    const got = names(gridPart(res.text));
+    const got = lobby(res.text);
     expect(got).toContain('Tab Panda Sports');
     expect(got).not.toContain('Tab eSports');
     expect(got).not.toContain('Tab Lucky Slot');
     expect(gridPart(res.text)).not.toContain('class="cs-brands"');
+  });
+
+  test('ক্যাটাগরি, প্রোভাইডার ও সার্চের ভেতরে ফুটার নেই, মূল হোমে আছে', async () => {
+    for (const u of ['/?tab=hot', '/?tab=slots', '/?tab=live', '/?tab=poker', '/?tab=sports', '/?tab=fishing', '/?tab=lottery', '/?tab=esports', '/?q=Tab']) {
+      expect((await request(app).get(u)).text).not.toMatch(/<footer/);
+    }
+    expect((await request(app).get('/')).text).toMatch(/<footer/);
   });
 
   test('Panda/eSports অন্য কোথাও দেখায় না (হোম, গরম, স্লট, সার্চ)', async () => {
