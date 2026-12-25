@@ -78,7 +78,12 @@ class ScreensTest {
     @Test fun setup() {
         val v = draw("2-permissions", state.copy(screen = Screen.SETUP, queued = 86, checks = Checks(battery = false, updates = false)))
         assertTrue("86 left" in texts(v))
-        tap(v, "Fix"); tap(v, "Allow"); tap(v, "Continue")
+        assertTrue("Continue" !in texts(v)) // ব্যাটারি-ছাড় বাকি থাকলে এগোনো বন্ধ
+        tap(v, "Fix"); tap(v, "Allow")
+        assertEquals(listOf("battery", "allowUpdates"), called)
+        // জরুরি সব (SMS/ফোন/নোটিফিকেশন + ব্যাটারি) ঠিক হলেই Continue আসে
+        val ok = draw("2-permissions-ok", state.copy(screen = Screen.SETUP, checks = Checks(updates = false)))
+        tap(ok, "Continue")
         assertEquals(listOf("battery", "allowUpdates", "go(HOME)"), called)
         assertTrue("Continue" !in texts(draw("2-permissions-none", state.copy(screen = Screen.SETUP, checks = Checks(sms = false, phone = false)))))
     }
