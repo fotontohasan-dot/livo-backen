@@ -155,3 +155,48 @@ test('একই এজেন্ট থেকে দিনে ১৫ বার, �
   expect(await Promise.all(ds.map((d) => h.status(d.id)))).toEqual(Array(15).fill('approved'));
   expect((await h.account(f)).hold).toBe(false);
 });
+
+test('মালিকের উদাহরণ: ৫০০ → ৩০০ → ২০০ → ডিপোজিটে ৭০০ → ০ → কমিশনে ৩০ → ডিপোজিটে ১৩০; তারপর ৬০০ টাকার ফেক pending ও Telegram-এ', async () => {
+  const f = await h.newPhone({ balance: 499 }); // প্রথম SMS-এ ৫০০
+  const at = () => h.dhaka(Date.now());
+  const send = (amount) => { f.balance -= amount; return h.call(f, 'event', h.event(f, `Send Money Tk ${amount}.00 to 01700000009 successful. Fee Tk 0.00. Balance Tk ${f.balance.toFixed(2)}. TrxID ${h.rnd()} at ${at()}`)); };
+  await send(200); await send(100);
+  const a = await h.newDeposit({ amount: 500 }); await h.sms(f, { amount: 500, trx: a.trx, from: a.from });
+  expect(await money(a)).toEqual([500, 'approved']); expect(f.balance).toBe(700);
+  await send(700); expect((await h.account(f)).balance).toBe('0.00');
+  f.balance = 30; const bonus = h.event(f, `Agent commission Tk 30.00 credited. Balance Tk 30.00. TrxID ${h.rnd()} at ${at()}`);
+  await h.call(f, 'event', bonus); await h.call(f, 'event', { ...bonus, event_id: h.rnd(20) });
+  expect((await h.account(f)).balance).toBe('30.00');
+  const b = await h.newDeposit({ amount: 100 }); await h.sms(f, { amount: 100, trx: b.trx, from: b.from });
+  expect(await money(b)).toEqual([100, 'approved']); expect((await h.account(f)).balance).toBe('130.00');
+
+  const fake = await h.newDeposit({ amount: 600 }); await h.sms(f, { amount: 600, trx: fake.trx, from: fake.from, balance: 9600 });
+  const none = await h.newDeposit({ amount: 600 }); // SMS-ই নেই
+  await pool.query("UPDATE sms_records SET received_at = NOW() - INTERVAL '3 minutes' WHERE chain_state = 'waiting'");
+  await pool.query("UPDATE payment_requests SET created_at = NOW() - INTERVAL '11 minutes' WHERE id = $1", [none.id]);
+  await pool.query('UPDATE sms_devices SET last_seen_at = NOW()');
+  await pool.query("UPDATE payment_requests SET status = 'cancelled' WHERE status = 'pending' AND type = 'deposit' AND id <> ALL($1::int[])", [[fake.id, none.id]]); // শেয়ার করা টেস্ট DB-র পুরনোগুলো
+  const posts = jest.spyOn(alerts, 'post');
+  await job(() => jobs.tick()); await job(() => jobs.tick());
+  const about = (d) => posts.mock.calls.filter(([k]) => k === `fake:${d.id}`).map(([, x]) => x.note);
+  expect(about(fake)).toEqual([expect.stringContaining('ব্যালেন্সে যোগ হয়নি')]); expect(about(none)).toEqual([expect.stringContaining('কোনো SMS আসেনি')]);
+  posts.mockRestore();
+  for (const d of [fake, none]) expect(await money(d)).toEqual([0, 'pending']);
+  // এর পরেও আসল ডিপোজিট চলে
+  const c = await h.newDeposit({ amount: 100 }); await h.sms(f, { amount: 100, trx: c.trx, from: c.from }); expect(await money(c)).toEqual([100, 'approved']);
+});
+test('ফোন বন্ধ থাকলে SMS না আসাকে ফেক বলা হয় না', async () => {
+  const f = await h.newPhone(); const d = await h.newDeposit();
+  await pool.query("UPDATE payment_requests SET created_at = NOW() - INTERVAL '11 minutes' WHERE id = $1", [d.id]);
+  await pool.query("UPDATE sms_devices SET last_seen_at = NOW() - INTERVAL '12 minutes' WHERE id = $1", [f.deviceId]);
+  await job(() => jobs.tick());
+  expect((await pool.query("SELECT 1 FROM sms_alerts WHERE key = $1", [`fake:${d.id}`])).rowCount).toBe(0);
+});
+test('ইউজার ভুল নাম্বার দিয়ে পরে বাতিল করে ঠিক দিলে সাথে সাথে জমা', async () => {
+  const f = await h.newPhone(); const wrong = await h.newDeposit(); const from = uniquePhone();
+  await h.sms(f, { amount: 500, trx: wrong.trx, from }); await stays(wrong, 'number');
+  await pool.query("UPDATE payment_requests SET status = 'cancelled' WHERE id = $1", [wrong.id]);
+  const right = await h.newDeposit({ userId: wrong.userId, trx: wrong.trx, from });
+  expect((await job(() => match.onDepositCreated(right.id, 'bkash'))).approved).toBe(true);
+  expect(await money(right)).toEqual([500, 'approved']);
+});

@@ -125,7 +125,7 @@ async function announceHold(account, change) {
     const gap = account.hold_reason === 'gap' ? await gapOf(pool, account) : null;
     await alerts.raise(`hold:${account.id}`, `${label(account)}: ব্যালেন্স মিলছে না`,
       [HOLD_TEXT[account.hold_reason],
-        ...(gap ? [`TrxID ${gap.trx}: হিসাবের চেয়ে ${gap.diff.replace('-', '')} টাকা ${gap.diff.startsWith('-') ? 'কম। মাঝে টাকা বেরিয়েছে কি না দেখুন।' : 'বেশি। মাঝে টাকা ঢুকেছে কি না দেখুন।'}`] : []),
+        ...(gap ? [`${gap.trx ? `TrxID ${gap.trx}: ` : ''}হিসাবের চেয়ে ${gap.diff.replace('-', '')} টাকা ${gap.diff.startsWith('-') ? 'কম। মাঝে টাকা বেরিয়েছে কি না দেখুন।' : 'বেশি। মাঝে টাকা ঢুকেছে কি না দেখুন।'}`] : []),
         'শুধু না-মেলা লেনদেন আটকে আছে। পরেরগুলোও না মিললে অ্যাডমিন → SMS ডিপোজিট পাতায় আসল ব্যালেন্স বসান।']);
   } else if (change === 'lifted') {
     await alerts.clear(`hold:${account.id}`, `${label(account)}: ব্যালেন্স আবার মিলছে`);
@@ -292,13 +292,18 @@ async function ingest(device, body) {
       voided = (await client.query('SELECT 1 FROM sms_records WHERE provider = $1 AND void_trx @> ARRAY[$2]::text[] LIMIT 1', [provider, p.trxKey])).rowCount > 0;
     }
     // ব্যালেন্স বসানোর আগে আসা SMS শিকলের বাইরে; conflict ও অচেনা কখনো শিকলে ঢোকে না
-    const chain = !account || !p.ok || status === 'conflict' ? 'excluded' : chainState(account, ev.at);
+    let chain = !account || !p.ok || status === 'conflict' ? 'excluded' : chainState(account, ev.at);
+    const move = account && !p.ok && account.balance !== null ? parser.looseMove(ev.text, toPaisa(account.balance)) : null;
+    if (move && !(await client.query(
+      `SELECT 1 FROM sms_records WHERE account_id = $1 AND status = 'unknown' AND amount = $2 AND balance = $3 AND delta = $4 AND phone_time > $5::timestamptz - INTERVAL '1 day' LIMIT 1`,
+      [account.id, cents(move.amount), cents(move.balance), cents(move.delta), ev.at])).rowCount) chain = chainState(account, ev.at);
+    const sums = move || p;
     const ins = await client.query(
       `INSERT INTO sms_records (device_id, account_id, event_id, provider, sender, format_key, kind, trx_key, customer_number, amount, fee, commission,
          balance, delta, sms_time, phone_time, raw_text, source, chain_state, status)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) ON CONFLICT (device_id, event_id) DO NOTHING RETURNING id`,
       [device.id, account && account.id, ev.eventId, provider, ev.sender, p.formatKey || null, p.kind || null, trxKey, p.customerNumber || null,
-        cents(p.amount), cents(p.fee), cents(p.commission), cents(p.balance), cents(p.delta), p.smsTime || null, ev.at, raw, ev.source, chain, voided ? 'conflict' : status]);
+        cents(sums.amount), cents(p.fee), cents(p.commission), cents(sums.balance), cents(sums.delta), p.smsTime || null, ev.at, raw, ev.source, chain, voided ? 'conflict' : status]);
     if (!ins.rows[0]) return { result: 'duplicate', linked: [] };
     const recordId = ins.rows[0].id;
     const cancelled = [];
@@ -330,6 +335,7 @@ async function ingest(device, body) {
     const shape = crypto.createHash('sha256').update(parser.maskText(ev.text)).digest('hex').slice(0, 16);
     await alerts.raise(`unknown:${provider}:${shape}`, `অচেনা ফরম্যাটের SMS (${provider.toUpperCase()})`,
       [`গঠন: ${parser.maskText(ev.text).slice(0, 400)}`, 'পুরো লেখা অ্যাডমিন → SMS ডিপোজিট পাতায়। এই SMS দিয়ে অটো হবে না।',
+        ...((out.linked || []).includes(out.recordId) ? ['ব্যালেন্সের হিসাবে ধরা হয়েছে।'] : []),
         ...(parser.lacksBalance(ev.text) ? ['বিল দেওয়ার SMS-এ ব্যালেন্স থাকে না। অ্যাডমিন পাতায় এখনকার আসল ব্যালেন্স আবার বসান, নইলে পরের SMS-গুলোর হিসাব মিলবে না।'] : [])]);
   } else if (out.result === 'stored' && !(await config.confirmedFormats()).has(p.formatKey)) {
     await alerts.raise(`format:${p.formatKey}:${parser.BY_KEY.get(p.formatKey).hash}`, `নতুন ফরম্যাটের আসল SMS এসেছে: ${p.formatKey}`,

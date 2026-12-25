@@ -101,6 +101,14 @@ test('ফেরত, ব্যর্থ ও অপেক্ষমাণ লেন
   expect(p.outcomeWord('You have received Tk 500.00')).toBe(null);
   expect(p.trxIdsIn('TrxID TST1234567, TxnID: TST12345')).toEqual(['TST1234567', 'TST12345']);
 });
+test('অচেনা SMS থেকে শুধু ব্যালেন্সের হিসাব', () => {
+  const s = 'Agent commission Tk 30.00 credited. Balance Tk 130.00. TrxID TST1234567 at 24/12/2026 10:00';
+  expect(p.looseMove(s, 10000)).toEqual({ amount: 3000, balance: 13000, delta: 3000 });
+  expect(p.looseMove(s, null)).toMatchObject({ delta: 3000 });
+  expect(p.looseMove('Service Tk 30.00. Fee Tk 1.00. Balance Tk 69.00. TrxID TST1234567', 10000)).toMatchObject({ delta: -3100 });
+  expect(p.looseMove('Service Tk 30.00. Balance Tk 69.00. TrxID TST1234567', 5000)).toBe(null);
+  for (const bad of [s.replace('credited', 'reversed'), `${s} Balance Tk 5.00`, s.replace('credited', 'credited Tk 5.00'), s.replace(/TrxID \w+/, '')]) expect(p.looseMove(bad, 10000)).toBe(null);
+});
 test('না-লেখা কমিশনের ছাড় শুধু bKash এজেন্টে, আর লেখা থাকলে নয়', () => {
   expect(p.hiddenCommission('bkash.agent_cash_out', 100000, null)).toBe(500);
   for (let a = 200; a <= 2000000; a += 200) if (p.hiddenCommission('bkash.agent_cash_out', a, null) !== a / 200) throw new Error(`${a}`); // এক পয়সাও বেশি নয়

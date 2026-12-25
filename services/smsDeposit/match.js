@@ -65,10 +65,10 @@ async function loadFacts(db, requests) {
   // জমা দেওয়ার সময়। created_at-এ টাইমজোন নেই, তাই ডাটাবেস নিজেই বদলায়
   const submitted = new Map((await db.query('SELECT id, created_at::timestamptz AS at FROM payment_requests WHERE id = ANY($1::int[])', [requests.map((r) => r.id)])).rows
     .map((x) => [x.id, x.at === null ? NaN : new Date(x.at).getTime()]));
-  // ৭ দিনে যাদের জমা হওয়া ডিপোজিটের টাকা ফেরত, ব্যর্থ বা বাতিল হওয়ার SMS এসেছে
+  // ১ দিনে যাদের জমা হওয়া ডিপোজিটের টাকা ফেরত, ব্যর্থ বা বাতিল হওয়ার SMS এসেছে
   const returned = new Set((await db.query(
     `SELECT DISTINCT r.matched_user_id AS uid FROM sms_records v JOIN sms_records r ON r.provider = v.provider AND r.trx_key = ANY(v.void_trx)
-      WHERE v.void_trx IS NOT NULL AND v.received_at > NOW() - INTERVAL '7 days' AND r.matched_user_id = ANY($1::int[])`, [userIds])).rows.map((x) => x.uid));
+      WHERE v.void_trx IS NOT NULL AND v.received_at > NOW() - INTERVAL '1 day' AND r.matched_user_id = ANY($1::int[])`, [userIds])).rows.map((x) => x.uid));
   return {
     submitted, returned, rejected, cfg: await config.getConfig(db), formats: await config.confirmedFormats(db), records, users, owners,
     userSpent: new Map(spent.map((x) => [x.uid, toPaisa(x.s)])), daySpent: spent.reduce((a, x) => a + toPaisa(x.s), 0)
@@ -302,6 +302,33 @@ async function retryMissed() {
   return rows.length;
 }
 
+/**
+ * প্রতি মিনিটে: সম্ভবত ফেক ডিপোজিট মালিককে একবার জানানো (Approve/Reject বোতামসহ)। ডিপোজিট pending-ই থাকে।
+ *   ১) SMS এসেছে, কিন্তু টাকাটা ব্যালেন্সে যোগ হয়নি   ২) ১০ মিনিটেও TrxID-র কোনো SMS আসেনি, অথচ ওই কোম্পানির সব ফোন চালু
+ */
+async function reportFakes() {
+  const rows = (await pool.query(
+    `SELECT p.id, r.id AS sms FROM payment_requests p
+       LEFT JOIN sms_records r ON r.provider = p.method AND r.trx_key = p.trx_key
+       LEFT JOIN sms_accounts a ON a.id = r.account_id
+      WHERE p.type = 'deposit' AND p.status = 'pending' AND p.gateway IS NULL AND p.created_at > NOW() - INTERVAL '1 day'
+        AND NOT EXISTS (SELECT 1 FROM sms_alerts x WHERE x.key = 'fake:' || p.id)
+        AND EXISTS (SELECT 1 FROM sms_accounts w WHERE w.provider = p.method AND w.mode <> 'off' AND w.removed_at IS NULL AND w.baseline_at < p.created_at)
+        AND ((r.kind = 'in' AND NOT r.balance_ok AND r.chain_state IN ('waiting','orphan') AND a.balance IS NOT NULL
+              AND r.phone_time > a.baseline_at AND r.received_at < NOW() - INTERVAL '2 minutes')
+          OR (r.id IS NULL AND p.created_at < NOW() - INTERVAL '10 minutes'
+              AND NOT EXISTS (SELECT 1 FROM sms_accounts w JOIN sms_devices d ON d.id = w.device_id
+                WHERE w.provider = p.method AND w.mode <> 'off' AND w.removed_at IS NULL
+                  AND (d.status <> 'active' OR d.last_seen_at IS NULL OR d.last_seen_at < NOW() - INTERVAL '10 minutes' OR d.permissions_ok IS FALSE OR NOT w.sim_ok))))
+      ORDER BY p.id LIMIT 20`)).rows;
+  for (const x of rows) {
+    await alerts.post(`fake:${x.id}`, { requestId: x.id, note: x.sms
+      ? '🚨 ফেক হতে পারে: SMS এসেছে, কিন্তু টাকাটা ব্যালেন্সে যোগ হয়নি (বা মাঝের কোনো SMS আসেনি)। অ্যাপে মিলিয়ে দেখুন।'
+      : '🚨 ফেক হতে পারে: ১০ মিনিটেও এই TrxID-র কোনো SMS আসেনি। অ্যাপে মিলিয়ে দেখুন।' });
+  }
+  return rows.length;
+}
+
 /** অ্যাডমিন পাতা: pending ডিপোজিটের id → { mode, ok, checks }। SMS ডিপোজিট বসানো না থাকলে খালি। */
 async function explain(requests) {
   const list = requests.filter((r) => r.status === 'pending' && r.type === 'deposit' && PROVIDERS.includes(r.method)).slice(0, 500);
@@ -311,4 +338,4 @@ async function explain(requests) {
   return new Map(full.map((r) => { const v = evaluate(r, facts); return [r.id, { mode: v.mode, ok: v.ok, checks: v.checks }]; }));
 }
 
-module.exports = { evaluate, loadFacts, matchDeposit, markUsedOnApprove, afterSms, onDepositCreated, retryMissed, explain, reasonText, numberVariants, REASON_TEXT, FRESH_MS };
+module.exports = { evaluate, loadFacts, matchDeposit, markUsedOnApprove, afterSms, onDepositCreated, retryMissed, reportFakes, explain, reasonText, numberVariants, REASON_TEXT, FRESH_MS };

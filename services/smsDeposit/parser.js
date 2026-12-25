@@ -214,6 +214,30 @@ function outcomeWord(body) {
   if (/\b(?:failed|unsuccessful|declined)\b/i.test(s)) return 'failed';
   return /\b(?:pending|processing)\b/i.test(s) ? 'pending' : null;
 }
+/**
+ * অচেনা ফরম্যাটের SMS (কমিশন, বোনাস ইত্যাদি) থেকে শুধু ব্যালেন্সের হিসাবের জন্য টাকা ও ব্যালেন্স। ডিপোজিটে কখনো লাগে না।
+ * টাকা এলো না গেল: current (পয়সা) থেকে হুবহু মিললে সেটাই, নইলে লেখার শব্দ দেখে; বোঝা না গেলে null।
+ */
+const LOOSE_IN = /\b(?:received|commission|cash ?back|bonus|reward|credited|added)\b/i;
+const LOOSE_OUT = /\b(?:sent|send money|paid|payment|cash ?out|transferred|debited|purchased?|recharge|withdrawn?)\b/i;
+function looseMove(body, current) {
+  const s = normalizeText(body);
+  if (s.length > 700 || outcomeWord(s) || trxIdsIn(s).length !== 1) return null;
+  const balances = [...s.matchAll(new RegExp(`\\bBalance:? ?(?:Tk\\.? ?)?${AMOUNT}(?![\\d,])`, 'gi'))];
+  if (balances.length !== 1) return null;
+  const rest = s.replace(balances[0][0], ' ');
+  const fee = new RegExp(`\\bFee:? ?Tk\\.? ?${AMOUNT}`, 'i').exec(rest);
+  const amounts = [...(fee ? rest.replace(fee[0], ' ') : rest).matchAll(new RegExp(`\\bTk\\.? ?${AMOUNT}(?![\\d,])`, 'gi'))];
+  if (amounts.length !== 1) return null;
+  const [amount, balance, cost] = [toPaisa(amounts[0][1]), toPaisa(balances[0][1]), fee ? toPaisa(fee[1]) : 0];
+  if (!amount || balance === null) return null;
+  const [plus, minus] = [amount - cost, -amount - cost];
+  if (current !== null && current + plus === balance) return { amount, balance, delta: plus };
+  if (current !== null && current + minus === balance) return { amount, balance, delta: minus };
+  const [isIn, isOut] = [LOOSE_IN.test(s), LOOSE_OUT.test(s)];
+  return isIn === isOut ? null : { amount, balance, delta: isIn ? plus : minus };
+}
+
 /** এগুলোর TrxID দিয়ে আর অটো নয় */
 const VOID_TEXT = { reversed: 'লেনদেন ফেরত গেছে', failed: 'লেনদেন ব্যর্থ', cancelled: 'লেনদেন বাতিল' };
 const trxIdsIn = (body) => [...new Set([...normalizeText(body).matchAll(/\bT(?:rx|xn) ?ID:? ?([A-Z0-9]{8,14})\b/gi)].map((m) => m[1].toUpperCase()))].slice(0, 5);
@@ -221,4 +245,4 @@ const trxIdsIn = (body) => [...new Set([...normalizeText(body).matchAll(/\bT(?:r
 /** অচেনা SMS-এর গঠন: অঙ্ক ও আইডি ঢাকা, তাই কোনো নাম্বার বা টাকা থাকে না */
 const maskText = (body) => normalizeText(body).replace(/\b(?=\w*\d)[A-Za-z0-9]{6,}\b/g, '#').replace(/\d/g, '#');
 
-module.exports = { PROVIDERS, TEMPLATES, BY_KEY, normalizeText, looksSecret, toPaisa, fromPaisa, parseTime, normalizePhone, sameNumber, hiddenCommission, parseSms, lacksBalance, maskText, outcomeWord, VOID_TEXT, trxIdsIn };
+module.exports = { PROVIDERS, TEMPLATES, BY_KEY, normalizeText, looksSecret, toPaisa, fromPaisa, parseTime, normalizePhone, sameNumber, hiddenCommission, parseSms, lacksBalance, maskText, outcomeWord, looseMove, VOID_TEXT, trxIdsIn };
