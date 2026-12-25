@@ -61,7 +61,7 @@
         doc.querySelectorAll('.js-balance').forEach(function (n) { n.textContent = Number(d.newBalance).toLocaleString(); });
         setTimeout(function () {
           whenFree(function () {
-            doc.getElementById('msgPopText').textContent = String(cfg.bonusDone).replace('{amount}', d.bonus);
+            doc.getElementById('msgPopText').textContent = String(cfg.bonusDone);
             show(msg);
           });
         }, 3200); // উপরের বার্তাটা আগে চলে যাক

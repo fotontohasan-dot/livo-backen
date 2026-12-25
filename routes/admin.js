@@ -1140,7 +1140,7 @@ router.post('/kyc/bulk-reject', rbac.requirePermission('kyc_reject'), async (req
 // ==================== সেটিংস ====================
 const SETTING_KEYS = [
   'site_name', 'support_email', 'maintenance_mode', 'max_login_attempts',
-  'min_bet', 'max_bet', 'max_win', 'app_bonus_amount', 'app_bonus_screen', 'turnover_multiplier', 'turnover_no_bonus_multiplier', 'turnover_min_odds', 'turnover_expiry_hours', 'turnover_cashout_counts', 'turnover_reset_balance', 'turnover_reset_quiet_minutes', 'free_bet_turnover_multiplier', 'max_daily_bets',
+  'min_bet', 'max_bet', 'max_win', 'turnover_multiplier', 'turnover_no_bonus_multiplier', 'turnover_min_odds', 'turnover_expiry_hours', 'turnover_cashout_counts', 'turnover_reset_balance', 'turnover_reset_quiet_minutes', 'free_bet_turnover_multiplier', 'max_daily_bets',
   'deposit_commission_percent', 'withdraw_commission_percent', 'min_deposit', 'max_deposit', 'min_withdraw',
   'referral_commission_tier1_percent', 'referral_commission_tier2_percent', 'referral_commission_tier3_percent',
   'referral_bet_commission_enabled',

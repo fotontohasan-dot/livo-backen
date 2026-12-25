@@ -51,6 +51,6 @@ UPDATE site_settings SET value = '0.8' WHERE key = 'referral_commission_tier3_pe
 | `ref_commission` (`bn.json:2406`) | "কমিশন (লেভেল {level})" | ইউজারের কমিশন ইতিহাস |
 | `adms_referral_commission` (`bn.json:2508`) | "রেফারেল কমিশন (ডিপোজিট সম্পূর্ণ হারলে)" | অ্যাডমিন সেটিংস শিরোনাম |
 | `adms_tier1` (`bn.json:2509`) | "Tier 1 — সরাসরি রেফার (%)" | অ্যাডমিন সেটিংস ফিল্ড |
-| `adms_ref_tier2_percent` / `adms_ref_tier3_percent` (`bn.json:3512-3513`; ফর্ম `views/admin/settings.ejs:84-86`) | "ধাপ ২/৩ কমিশন % (০–১০)" | অ্যাডমিন সেটিংস ফিল্ড (এখন আর হার্ডকোড নয়) |
+| `adms_ref_tier2_percent` / `adms_ref_tier3_percent` (`bn.json:3511-3512`; ফর্ম `views/admin/settings.ejs:84-86`) | "ধাপ ২/৩ কমিশন % (০–১০)" | অ্যাডমিন সেটিংস ফিল্ড (এখন আর হার্ডকোড নয়) |
 
 > ইউজারকে দেখানো `referral_terms`/`ref_tagline` এখনো ০.৮% আজীবন কমিশন দাবি করে, অথচ ডিফল্টে কমিশন বন্ধ (০)। প্রোডাকশনে চালুর আগে টেক্সট বদলানো দরকার (এই কাজে বদলানো হয়নি)।

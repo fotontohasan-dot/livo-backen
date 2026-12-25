@@ -4,6 +4,8 @@
   const hpEn = locals.lang === 'en';
   const hpMsg = (locals.activeAnnouncements || []).find(function (a) { return a.type === 'inapp'; });
   const hpApp = !locals.isAgentUser && locals.appPopup ? locals.appPopup : null;
+  const hpLine = t('hp_app_line').split('{site}');
+  const hpAmt = hpApp ? Number(hpApp.bonus).toLocaleString(hpEn ? 'en-US' : 'bn-BD') : '';
 %>
 <style nonce="<%= cspNonce %>">
   .hp { position: fixed; z-index: 10020; color: #14201c; background: rgba(255,255,255,.84); -webkit-backdrop-filter: blur(14px) saturate(1.5); backdrop-filter: blur(14px) saturate(1.5); border: 1px solid rgba(255,255,255,.65); box-shadow: 0 12px 34px rgba(0,0,0,.4); transition: transform .4s cubic-bezier(.2,.9,.3,1.1), opacity .3s; opacity: 0; visibility: hidden; }
@@ -13,21 +15,27 @@
   .hp-ic { flex: 0 0 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #1286f3; font-size: 14px; }
   .hp-tx { flex: 1; min-width: 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
   .hp-tx b { display: block; font-size: 15px; }
-  .hp-app { left: 0; right: 0; bottom: 0; max-width: 560px; margin: 0 auto; border-radius: 20px 20px 0 0; padding: 18px 18px calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateY(110%); }
-  .hp-row { display: flex; align-items: center; gap: 13px; padding-bottom: 14px; border-bottom: 1px solid rgba(0,0,0,.13); }
-  .hp-row img { width: 62px; height: 62px; border-radius: 15px; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
-  .hp-row p { flex: 1; margin: 0; font-size: 16px; font-weight: 700; line-height: 1.45; }
-  .hp .hp-tx, .hp .hp-tx *, .hp .hp-row p { color: #14201c !important; -webkit-text-fill-color: #14201c !important; }
+  @font-face { font-family: 'Baloo Da 2'; font-weight: 700; font-display: swap; src: url(/fonts/site/baloo-da-2-bengali-700-normal.woff2) format('woff2'); unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+200C-200D, U+20B9; }
+  @font-face { font-family: 'Baloo Da 2'; font-weight: 700; font-display: swap; src: url(/fonts/site/baloo-da-2-latin-700-normal.woff2) format('woff2'); unicode-range: U+0000-00FF; }
+  .hp-app { left: 0; right: 0; bottom: 0; max-width: 560px; margin: 0 auto; border: 0; border-top: 2px solid #00d49a; border-radius: 28px 28px 0 0; padding: 22px 18px calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateY(110%); text-align: center; font-family: 'Baloo Da 2', 'Hind Siliguri', sans-serif; font-weight: 700;
+    background: radial-gradient(90% 60% at 50% 0, rgba(0,212,154,.34), transparent 75%), linear-gradient(180deg, rgba(10,27,28,.74), rgba(5,9,12,.86)); -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6); box-shadow: 0 -10px 44px rgba(0,212,154,.28), inset 0 1px 0 rgba(255,255,255,.22); }
+  .hp-app > img { display: block; width: min(250px, 66%); height: auto; margin: 0 auto; filter: drop-shadow(0 3px 8px rgba(0,0,0,.45)); }
+  .hp-app p { margin: 12px auto 0; max-width: 300px; font-size: 22px; line-height: 1.4; }
+  .hp-app .hp-amt { display: inline-block; margin-top: 10px; padding: 8px 26px 3px; border: 2px solid #9df7e2; border-radius: 16px; font-size: 38px; line-height: 1.2; background: linear-gradient(100deg, rgba(0,168,124,.92), rgba(31,143,208,.92)); box-shadow: 0 0 26px rgba(0,212,154,.55); }
+  .hp-app .hp-win { margin-top: 8px; }
+  .hp.hp-app p, .hp.hp-app .hp-amt { color: #fff !important; -webkit-text-fill-color: #fff !important; }
+  .hp.hp-app p em { font-style: normal; color: #ffd235 !important; -webkit-text-fill-color: #ffd235 !important; }
+  .hp.hp-app .hp-x { position: absolute; top: 14px; right: 14px; background: rgba(255,255,255,.18) !important; }
+  .hp .hp-tx, .hp .hp-tx * { color: #14201c !important; -webkit-text-fill-color: #14201c !important; }
   .hp .hp-ic, .hp .hp-ic i { color: #fff !important; }
   .hp button.hp-x { flex: 0 0 34px; width: 34px; height: 34px; min-width: 0 !important; min-height: 0 !important; padding: 0 !important; border: 0; border-radius: 50%; display: grid; place-items: center; font-size: 16px; cursor: pointer; color: #fff !important; background: rgba(20,32,28,.55) !important; box-shadow: none; }
-  .hp-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 12px; padding-top: 8px; }
-  .hp a.hp-go { position: relative; display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 50px; border: 1.5px solid #1677ff; border-radius: 10px; font-size: 16px; font-weight: 700; text-decoration: none; color: #fff !important; -webkit-text-fill-color: #fff !important; background: #1677ff; }
-  .hp a.hp-go.is-line { color: #1677ff !important; -webkit-text-fill-color: #1677ff !important; background: transparent; }
+  .hp-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+  .hp a.hp-go { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; border: 1.5px solid transparent; border-radius: 15px; font-size: 19px; text-decoration: none; color: #03181a !important; -webkit-text-fill-color: #03181a !important; background: linear-gradient(100deg, #00d49a, #2fb2f0) border-box; box-shadow: 0 6px 18px rgba(0,212,154,.3); }
+  .hp a.hp-go.is-line { border-color: #2fb2f0; color: #fff !important; -webkit-text-fill-color: #fff !important; background: rgba(13,26,30,.66); box-shadow: none; }
   .hp a.hp-go b, .hp a.hp-go i { color: inherit !important; -webkit-text-fill-color: inherit !important; }
-  .hp a.hp-go i { font-size: 24px; }
-  .hp-tag { position: absolute; top: -14px; right: -8px; padding: 2px 13px; border-radius: 9px 9px 9px 0; font-size: 12px; font-weight: 700; color: #fff !important; -webkit-text-fill-color: #fff !important; background: #e4473a; }
-  .hp button.hp-skip { grid-column: 1 / -1; justify-self: center; min-height: 40px; padding: 4px 12px; border: 0; font: inherit; font-size: 17px; font-weight: 700; text-decoration: underline; cursor: pointer; color: #0b84d8 !important; -webkit-text-fill-color: #0b84d8 !important; background: none !important; box-shadow: none; }
-  .hp-dim { position: fixed; inset: 0; z-index: 10019; background: rgba(0,0,0,.28); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
+  .hp a.hp-go i { font-size: 27px; }
+  .hp button.hp-skip { grid-column: 1 / -1; justify-self: center; min-height: 40px !important; padding: 4px 12px; border: 0; font: inherit; font-size: 16px; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; color: #7fe9d2 !important; -webkit-text-fill-color: #7fe9d2 !important; background: none !important; box-shadow: none; }
+  .hp-dim { position: fixed; inset: 0; z-index: 10019; background: rgba(0,0,0,.34); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
   .hp-dim.is-on { opacity: 1; visibility: visible; }
   @media (prefers-reduced-motion: reduce) { .hp, .hp-dim { transition: none; } }
 </style>
@@ -39,17 +47,17 @@
 <% if (hpApp && hpApp.show) { %>
 <div class="hp-dim" id="appPopDim"></div>
 <div class="hp hp-app" id="appPop" role="dialog" aria-label="<%= t('hp_app_btn') %>">
-  <div class="hp-row">
-    <img src="/icon-192.png" alt="" width="62" height="62">
-    <p><%= hpApp.bonus > 0 ? t('hp_app_bonus').replace('{amount}', hpApp.bonus) : t('hp_app_plain') %></p>
-    <button type="button" class="hp-x" data-hp-close aria-label="<%= t('ann_close') %>"><i class="fas fa-xmark" aria-hidden="true"></i></button>
-  </div>
+  <button type="button" class="hp-x" data-hp-close aria-label="<%= t('ann_close') %>"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+  <img src="/images/brand/bet420-logo-clear.webp" alt="bet420.net" width="640" height="206">
+  <p><%= hpLine[0] %><em>bet420.net</em><%= hpLine[1] || '' %></p>
+  <span class="hp-amt">🎁 <%= t('hp_app_amount').replace('{amount}', hpAmt) %></span>
+  <p class="hp-win"><%= t('hp_app_win') %></p>
   <div class="hp-acts">
-    <button type="button" class="hp-skip" data-hp-close><%= t('hp_app_skip') %></button>
-    <a class="hp-go" href="/app/bet420.apk"><i class="fab fa-android" aria-hidden="true"></i><b>Android</b><span class="hp-tag"><%= t('hp_app_tag') %></span></a>
+    <a class="hp-go" href="/app/bet420.apk"><i class="fab fa-android" aria-hidden="true"></i><b>Android</b></a>
     <a class="hp-go is-line" href="/app/update#iphone"><i class="fab fa-apple" aria-hidden="true"></i><b>iPhone</b></a>
+    <button type="button" class="hp-skip" data-hp-close><%= t('hp_app_skip') %></button>
   </div>
 </div>
 <% } %>
-<script type="application/json" id="homePopupsConfig"><%- jsonScriptSafe({ claim: !!(hpApp && hpApp.claim), inApp: !!locals.inApp, bonusDone: t('hp_bonus_done') }) %></script>
+<script type="application/json" id="homePopupsConfig"><%- jsonScriptSafe({ claim: !!(hpApp && hpApp.claim), inApp: !!locals.inApp, bonusDone: t('hp_bonus_done').replace('{amount}', hpAmt) }) %></script>
 <script src="/js/views/home-popups.js?v=<%= locals.assetVersion || 'dev' %>" defer></script>
