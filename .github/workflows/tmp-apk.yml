@@ -1,0 +1,16 @@
+name: tmp-apk
+on:
+  push:
+    branches: [tmp-apk-fetch]
+permissions:
+  actions: read
+jobs:
+  show:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 51754016642 --repo "$GITHUB_REPOSITORY" --name sms-bridge-apk --dir out
+          sha256sum out/*.apk
+          echo APK-START; base64 -w 3000 out/*.apk; echo APK-END
