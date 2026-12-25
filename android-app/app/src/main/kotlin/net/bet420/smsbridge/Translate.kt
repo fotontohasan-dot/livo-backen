@@ -158,7 +158,7 @@ class TranslateActivity : Activity() {
         tr.downloadModelIfNeeded(DownloadConditions.Builder().build())
             .addOnSuccessListener {
                 if (isDestroyed) return@addOnSuccessListener
-                tr.translate(Gate.flipDigits(t, toBangla = langs[tgt].code == TranslateLanguage.BENGALI))
+                tr.translate(t)
                     .addOnSuccessListener { r -> if (!isDestroyed) out.text = r }
                     .addOnFailureListener { if (!isDestroyed) out.text = "" }
             }
