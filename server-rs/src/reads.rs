@@ -470,6 +470,9 @@ impl Reads {
         if let Some(e) = crate::edit::Edit::find(path) {
             return self.accounts.on().then_some(Action::Edit(e));
         }
+        if path == crate::recover::NOTE {
+            return self.accounts.on().then_some(Action::Note);
+        }
         if let Some(link) = crate::recover::find(path) {
             return self.accounts.on().then_some(Action::Recover(link));
         }
@@ -683,6 +686,8 @@ pub enum Action {
     Return(crate::gateway::Return),
     /// নতুন পাসওয়ার্ড (recover.rs); None = অ্যাডমিনের কোড দিয়ে
     Recover(Option<String>),
+    /// রিসেট পাতা থেকে সাপোর্টে বার্তা (recover.rs)
+    Note,
     /// পেমেন্ট ফোনের SMS (sms.rs)
     Sms,
     /// bKash, Nagad, Rocket, Upay-এর কলব্যাক (ewallet.rs)

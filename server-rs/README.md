@@ -17,9 +17,9 @@
 | Rust | ক্যাসিনোর ওয়ালেট কলব্যাক: Scorpio-র ব্যালেন্স, বাজি, জয়, বাতিল (`src/casino.rs`); DB Slots, DB eSports, Panda Sports (`src/seamless.rs`); DB Live (`src/live.rs`; বাজির রেকর্ড আর রিবেট Node-এ)। চাবি অ্যাডমিন প্যানেলের `provider_settings` থেকে, না থাকলে env (`src/settings.rs`)। সই না মিললে বা মালিককে জানাতে হলে Node মেটায়। ফেরাতে `RUST_CASINO=false`, মেলাতে `node tests/parity/casino.js`, `seamless.js` ও `live.js` |
 | Rust | বাজির ফল মেটানো: অ্যাডমিন বিজয়ী বাছলে মার্কেটের সব বাজি ও অ্যাকুমুলেটর (`src/settle.rs`)। অ্যাডমিনের সেশন, অনুমতি ও দ্বিতীয় ধাপ Rust দেখে; ফেরাতে `RUST_BETS=false` |
 | Rust | ডিপোজিটের অনুরোধ, উইথড্র, ডিপোজিট বাতিল, টুর্নামেন্টে ঢোকা (`src/payments.rs`)। অনুমোদন, SMS মিলানো ও গেটওয়ে Node-এ |
-| Rust | রিসেট লিংক বা অ্যাডমিনের কোড দিয়ে নতুন পাসওয়ার্ড (`src/recover.rs`), শুধু সফলটা; সরাসরি রিসেট (`POST /forgot-password`) Node-এ। ফেরাতে `RUST_LOGIN=false`, মেলাতে `node tests/parity/recover.js` |
+| Rust | রিসেট লিংক বা অ্যাডমিনের কোড দিয়ে নতুন পাসওয়ার্ড (`src/recover.rs`), শুধু সফলটা; নম্বর, ইমেইল বা ইউজার আইডি দিয়ে সরাসরি রিসেট (`src/accounts.rs` `forgot`) ও রিসেট পাতার সাপোর্ট-বার্তা। ফেরাতে `RUST_LOGIN=false`, মেলাতে `node tests/parity/recover.js` |
 | Rust | নিজের তথ্য বদল (`src/edit.rs`): নাম, ফোন, কার্ড, পাসওয়ার্ড, ট্রানজেকশন পাসওয়ার্ড, উত্তোলন PIN, ডিপোজিটের সীমা, মতামত, ছবি; শুধু সফলটা। ডিভাইস থেকে লগআউট ও নিজেকে বন্ধ রাখা Node-এ। ফেরাতে `RUST_LOGIN=false`, মেলাতে `node tests/parity/edit.js` |
-| Rust | লগইন, রেজিস্ট্রেশন, লগআউট (`src/accounts.rs`)। CAPTCHA, ব্যান, অ্যাডমিন, 2FA, Google ও রিসেট Node-এ |
+| Rust | লগইন, রেজিস্ট্রেশন, লগআউট (`src/accounts.rs`)। CAPTCHA, ব্যান, অ্যাডমিন, 2FA, Google Node-এ |
 | Rust | CSS, JS, ছবি, ফন্ট, ভিডিও (`src/assets.rs`); WebSocket ও বাকি সব Node-এ পাঠানো (`src/proxy.rs`) |
 | Node | সব পাতা, API, লগইন, ডাটাবেস; আক্রমণ চেনা, স্ট্রাইক গোনা ও ব্লক বসানো (`services/securityShield.js`) |
 

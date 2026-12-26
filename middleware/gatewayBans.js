@@ -106,6 +106,10 @@ async function account(req, res) {
   } else if (b.kind === 'reset') { // নতুন পাসওয়ার্ড বসেছে (server-rs/src/recover.rs): পুরনো সেশন বাতিল, অডিট, মালিককে জানানো
     if (b.token) require('../services/cache').del(`reset_token:${b.token}`).catch(() => {});
     await require('../routes/auth').afterPasswordReset({ ...visitor, t: (key) => require('../utils/i18n').t(b.english ? 'en' : 'bn', key) }, { id: b.user, username: b.username }, b.via);
+  } else if (b.kind === 'resetrefused') { // সরাসরি রিসেট হয়নি (accounts.rs forgot): শুধু খাতা, ইউজারকে জানানো হয় না
+    require('../routes/auth').directResetRefused(visitor, { reason: b.reason, userId: b.user });
+  } else if (b.kind === 'resetnote') { // রিসেট পাতা থেকে সাপোর্টে বার্তা (server-rs/src/recover.rs)
+    await require('../routes/auth').supportNote({ ...visitor, t: (key) => require('../utils/i18n').t(b.english ? 'en' : 'bn', key) }, b.identifier, require('../services/passwordResetCodes').cleanNote(b.note), b.ip, b.ua || '');
   } else if (b.kind === 'walletpaid') { // bKash/Nagad/Rocket/Upay-এর কলব্যাকে ডিপোজিট জমা হয়েছে (server-rs/src/ewallet.rs)
     await require('../services/walletCallback').paidByRust(visitor, b);
   } else if (b.kind === 'smspaid' || b.kind === 'sms') { // পেমেন্ট ফোনের SMS (server-rs/src/sms.rs): জমা হওয়ার পরের কাজ, বা না-মেলা ডিপোজিটের সিদ্ধান্ত

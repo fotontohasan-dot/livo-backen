@@ -1,4 +1,4 @@
-//! লগইন, রেজিস্ট্রেশন ও লগআউট (routes/auth.js)।
+//! লগইন, রেজিস্ট্রেশন, লগআউট ও সরাসরি নতুন পাসওয়ার্ড (routes/auth.js)।
 //!
 //! সফল পথ, আর লগইনে ভুল পাসওয়ার্ড, এখানে মেটে। CAPTCHA, ব্যান, অ্যাডমিন, ধাপে-ধাপে যাচাই, ভুল ফর্ম: সব Node-এ,
 //! তার আগে এখানে বাড়ানো গোনা ফেরত দেওয়া হয়, যাতে একটা চেষ্টা দুবার না গোনা হয়।
@@ -31,6 +31,11 @@ const COST: u32 = 12;
 const QUARTER: Duration = Duration::from_secs(900);
 /// app.js loginLimiter ও registerLimiter
 const TRIES: Limit = Limit { max: 10, window: QUARTER };
+/// routes/auth.js directResetAccountLimiter ও directResetIpLimiter
+const RESETS: Limit = Limit { max: 5, window: Duration::from_secs(3600) };
+const RESETS_PER_IP: i32 = 20;
+/// routes/auth.js DIRECT_RESET_FLOOR_MS: অ্যাকাউন্ট আছে কি না সময় দেখেও বোঝা যায় না
+const RESET_FLOOR: Duration = Duration::from_millis(400);
 /// (খাতার নাম, সর্বোচ্চ): IP, অ্যাকাউন্ট+IP; নরম সীমা (CAPTCHA) অ্যাকাউন্ট-জোড়া (middleware/loginLimiters.js)
 const PER_IP: i32 = 100;
 const SOFT: i32 = 8;
@@ -48,6 +53,8 @@ pub enum Door {
     Login,
     Register,
     Logout,
+    /// নম্বর, ইমেইল বা ইউজার আইডি দিয়ে নতুন পাসওয়ার্ড
+    Forgot,
 }
 
 pub struct Accounts {
@@ -294,7 +301,7 @@ impl Tally {
 /// একটা অনুরোধের সব তথ্য, যা বারবার লাগে
 struct Visit<'a> {
     reads: &'a Reads,
-    node: &'a Node,
+    node: &'a Arc<Node>,
     token: &'a str,
     req: &'a Parts,
     ip: IpAddr,
@@ -316,6 +323,7 @@ impl Reads {
         let door = match path {
             "/login" if post => Door::Login,
             "/register" if post => Door::Register,
+            "/forgot-password" if post => Door::Forgot,
             "/logout" if post || *method == hyper::Method::GET => Door::Logout,
             _ => return None,
         };
@@ -323,7 +331,7 @@ impl Reads {
     }
 
     /// None = Node মেটাবে; তখন এখানকার কোনো চিহ্ন থাকে না
-    pub async fn enter(&self, door: Door, req: &Parts, body: &[u8], ip: IpAddr, seen: usize, node: &Node, token: &str) -> Option<Response<Body>> {
+    pub async fn enter(&self, door: Door, req: &Parts, body: &[u8], ip: IpAddr, seen: usize, node: &Arc<Node>, token: &str) -> Option<Response<Body>> {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
         let origin = self.same_origin(h)?;
@@ -364,6 +372,7 @@ impl Reads {
         drop(db); // পাসওয়ার্ড মেলানো ধীর; ততক্ষণ ডাটাবেস সংযোগ ধরে রাখা হয় না
         match door {
             Door::Login => v.login(&f.remove("identifier")?, &f.remove("password")?).await,
+            Door::Forgot => v.forgot(&f).await,
             _ => {
                 (!f.contains_key("identifier") && !crate::accounts::turnstile()).then_some(())?;
                 v.register(&f).await
@@ -571,6 +580,82 @@ impl Visit<'_> {
                 None
             }
         }
+    }
+
+    /// সফল হোক, অ্যাকাউন্ট না থাকুক বা যোগ্য না হোক: একই উত্তর, একই hash, একই ন্যূনতম সময়
+    async fn forgot(self, f: &HashMap<String, String>) -> Option<Response<Body>> {
+        let raw = f.get("identifier").or(f.get("email"))?;
+        let id = Id::of(raw)?;
+        let plain = f.get("password").filter(|p| !p.is_empty() && f.get("confirmPassword") == Some(p))?;
+        let policy = password::validate(&json!({ "password": plain, "own": [js::trim(raw)], "minLength": 8, "minLengthReason": "x" }));
+        (policy["valid"] == true).then_some(())?;
+        let db = self.reads.db.get().await?;
+        let found = db.query_opt(&format!("SELECT id FROM users WHERE {} LIMIT 1", id.parts().2), &[&id.parts().1]).await.noted()?;
+        // নাম, নম্বর বা ইমেইল বদলে বদলে দিলেও একই অ্যাকাউন্টের একই সীমা
+        let who = match found {
+            Some(r) => format!("uid:{}", r.try_get::<_, i32>(0).noted()?),
+            None => id.key(),
+        };
+        let tally = Tally::within(&db, vec![format!("rl:directreset:ip:{}", ip_key(self.ip)?), format!("rl:directreset:acct:{who}")], 3600).await?;
+        let (hits, left) = tally.hits[1];
+        if tally.hits[0].0 > RESETS_PER_IP || hits > RESETS.max as i32 {
+            tally.undo(&db).await;
+            return None;
+        }
+        drop(db);
+        let work = async {
+            let hash = self.reads.accounts.hash(plain).await?;
+            tokio::join!(self.replace(&id, &hash), tokio::time::sleep(RESET_FLOOR)).0
+        };
+        let done = work.await;
+        let db = self.reads.db.get().await?;
+        if done.is_none() {
+            tally.undo(&db).await;
+            return None;
+        }
+        self.reads.sessions.remember(&self.session, Some(("success", &self.texts.get("password_reset_direct_done"))), None, &db).await;
+        let reply = Reply { origin: self.origin, ..Reply::found("/login".into(), accept(&self.req.headers)) };
+        self.reads.reply(&self.req.headers, reply, None, Some(&self.session), (&RESETS, (RESETS.max - hits as u32, left)))
+    }
+
+    /// services/passwordResetCodes.js directReset; None = কিছুই বদলায়নি
+    async fn replace(&self, id: &Id, hash: &str) -> Option<()> {
+        let mut db = self.reads.db.get().await?;
+        let tx = db.transaction().await.noted()?;
+        let row = tx
+            .query_opt(
+                &format!(
+                    "SELECT id, username, CASE WHEN LOWER(COALESCE(NULLIF(role, ''), 'user')) <> 'user' THEN 'privileged_role' WHEN COALESCE(role_key, '') <> '' THEN 'privileged_role_key'
+                            WHEN agent_id IS NOT NULL THEN 'agent_user' WHEN deleted_at IS NOT NULL THEN 'deleted' WHEN is_banned THEN 'banned' END
+                       FROM users WHERE {} LIMIT 1 FOR UPDATE",
+                    id.parts().2
+                ),
+                &[&id.parts().1],
+            )
+            .await
+            .noted()?;
+        let (user, name, refusal): (Option<i32>, Option<String>, Option<String>) = match row {
+            Some(r) => (Some(r.try_get(0).noted()?), r.try_get(1).noted()?, r.try_get(2).noted()?),
+            None => (None, None, Some("not_found".into())),
+        };
+        let agent = self.agent.to_string();
+        if let Some(reason) = refusal {
+            self.node.told(self.token, json!({ "kind": "resetrefused", "reason": reason, "user": user, "ip": self.ip.to_string(), "ua": agent, "sid": self.session.sid() }));
+            return Some(());
+        }
+        let user = user?;
+        tx.execute(
+            "UPDATE users SET password = $1, password_changed_at = NOW(), password_reset_at = clock_timestamp(), password_direct_reset_at = clock_timestamp(),
+                    reset_token = NULL, reset_token_expiry = NULL, must_reset_password = false, password_unusable = false WHERE id = $2",
+            &[&hash, &user],
+        )
+        .await
+        .noted()?;
+        tx.execute("UPDATE password_reset_requests SET status = 'cancelled' WHERE user_id = $1 AND status = 'pending'", &[&user]).await.noted()?;
+        tx.commit().await.noted()?;
+        let what = json!({ "kind": "reset", "user": user, "username": name, "via": "direct", "ip": self.ip.to_string(), "ua": agent, "english": is_english(Some(&self.session), &self.req.headers) });
+        crate::recover::sign_out(&db, user, what, self.node, self.token).await;
+        Some(())
     }
 
     async fn sign_up(&self, db: &mut deadpool_postgres::Object, username: &str, email: &str, phone: Option<&str>, hash: Option<String>, code: Option<&str>) -> Option<(Fresh, i32)> {

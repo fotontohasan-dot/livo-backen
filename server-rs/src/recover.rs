@@ -4,12 +4,14 @@
 use hmac::{Hmac, Mac};
 use hyper::http::request::Parts;
 use hyper::Response;
-use livo_core::password;
-use serde_json::json;
+use livo_core::{js, password};
+use serde_json::{json, Value};
 use sha2::Sha256;
 use std::net::IpAddr;
+use std::sync::Arc;
 use std::time::Duration;
 use subtle::ConstantTimeEq;
+use tokio_postgres::Client;
 
 use crate::accounts::{form, hex, ip_key, Id, Tally};
 use crate::db::Noted;
@@ -24,6 +26,8 @@ use crate::Body;
 const TRIES: Limit = Limit { max: 5, window: Duration::from_secs(900) };
 const PER_IP: i32 = 50;
 const PER_ACCOUNT: i32 = 20;
+
+pub const NOTE: &str = "/forgot-password/message";
 
 /// লিংকের টোকেন; অন্য রকম হলে Node
 pub fn token(s: &str) -> Option<&str> {
@@ -47,8 +51,17 @@ fn code_hash(user: i32, code: &str) -> Option<String> {
     Some(sign(&sign(secret.as_bytes(), "password-reset-code/v1")?, &format!("{user}:{code}"))?.iter().map(|b| format!("{b:02x}")).collect())
 }
 
+/// পুরনো সব সেশন বাতিল, সকেট বন্ধ, অডিট, মালিককে জানানো Node করে; সে না পারলে সেশন এখানেই বাতিল, বাকিটা পরে আবার
+pub async fn sign_out(db: &Client, user: i32, what: Value, node: &Arc<Node>, gateway: &str) {
+    if node.account(gateway, what.clone()).await.is_none() {
+        db.execute("DELETE FROM user_sessions WHERE sess->'user'->>'id' = $1::text", &[&user.to_string()]).await.noted();
+        db.execute("UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL", &[&user]).await.noted();
+        node.told(gateway, what);
+    }
+}
+
 impl Reads {
-    pub async fn recover(&self, link: Option<String>, req: &Parts, body: &[u8], ip: IpAddr, node: &std::sync::Arc<Node>, gateway: &str) -> Option<Response<Body>> {
+    pub async fn recover(&self, link: Option<String>, req: &Parts, body: &[u8], ip: IpAddr, node: &Arc<Node>, gateway: &str) -> Option<Response<Body>> {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
         // এই পাতাগুলো no-referrer, তাই নিজের ফর্মেও ব্রাউজার "Origin: null" পাঠায় (app.js CODE_URL_PATHS)
@@ -138,13 +151,8 @@ impl Reads {
             return None;
         }
 
-        // পুরনো সব সেশন বাতিল, সকেট বন্ধ, অডিট, মালিককে জানানো Node করে; সে না পারলে সেশন এখানেই বাতিল, বাকিটা পরে আবার
         let what = json!({ "kind": "reset", "user": id, "username": name, "via": if link.is_some() { "reset_link" } else { "admin_code" }, "token": link.as_deref().map(hex), "ip": ip.to_string(), "ua": agent_of(h), "english": is_english(Some(&session), h) });
-        if node.account(gateway, what.clone()).await.is_none() {
-            db.execute("DELETE FROM user_sessions WHERE sess->'user'->>'id' = $1::text", &[&id.to_string()]).await.noted();
-            db.execute("UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL", &[&id]).await.noted();
-            node.told(gateway, what);
-        }
+        sign_out(&db, id, what, node, gateway).await;
         self.sessions.remember(&session, Some(("success", &texts.get("auth_password_reset_success"))), None, &db).await;
         let quota = (&TRIES, (TRIES.max.saturating_sub(hits as u32), reset));
         let mut r = self.reply(h, Reply { origin, cache: Some("no-store, private"), ..Reply::found("/login".into(), accept) }, None, Some(&session), quota).unwrap_or_else(broken);
@@ -152,6 +160,47 @@ impl Reads {
             foreign(&mut r);
         }
         r.headers_mut().insert("referrer-policy", hyper::header::HeaderValue::from_static("no-referrer"));
+        Some(r)
+    }
+}
+
+impl Reads {
+    /// লগইন ছাড়া সাপোর্টে বার্তা। অ্যাকাউন্ট থাকুক বা না থাকুক একই উত্তর; অনুরোধে জমা রাখা ও অ্যাডমিনকে জানানো Node করে, পরে।
+    pub async fn note(&self, req: &Parts, body: &[u8], ip: IpAddr, node: &Arc<Node>, gateway: &str) -> Option<Response<Body>> {
+        let h = &req.headers;
+        let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
+        // ফর্মটা /reset-password/code পাতায়, সেটা no-referrer (app.js NULL_ORIGIN_FORMS)
+        let hidden = text("origin")? == "null" && text("sec-fetch-site")? == "same-origin";
+        let origin = if hidden { None } else { self.same_origin(h)? };
+        (text("content-type")?.split(';').next()?.trim() == "application/x-www-form-urlencoded").then_some(())?;
+        let f = form(body, &["_csrf", "identifier", "message", "website"])?;
+        let who = js::trim(f.get("identifier")?);
+        let id = Id::of(who)?;
+        let said = f.get("message")?;
+        said.chars().any(|c| !c.is_control() && !c.is_whitespace() && c != '\u{feff}').then_some(())?;
+        let db = self.db.get().await?;
+        let session = self.sessions.load(h, &db).await??;
+        (self.sessions.csrf_ok(&session, f.get("_csrf")?) && session.user.is_none() && !self.switches(&db).await?.maintenance).then_some(())?;
+        let texts = self.texts.get(is_english(Some(&session), h))?;
+        let accept = text("accept")?;
+        self.general.hit(Who::ip(ip), &GUEST)?;
+        let place = ip_key(ip)?;
+        let tally = Tally::add(&db, vec![format!("rl:reset:ip:{place}"), format!("rl:reset:acctip:{}|{place}", id.key()), format!("rl:reset:acct:{}", id.key())]).await?;
+        let (hits, left) = tally.hits[1];
+        if tally.hits[0].0 > PER_IP || hits > TRIES.max as i32 || tally.hits[2].0 > PER_ACCOUNT {
+            tally.undo(&db).await;
+            return None;
+        }
+        // লুকানো ঘর ভরা মানে বট: চুপচাপ একই উত্তর
+        if f.get("website").is_none_or(|w| js::trim(w).is_empty()) {
+            node.told(gateway, json!({ "kind": "resetnote", "identifier": who, "note": said, "ip": ip.to_string(), "ua": agent_of(h), "english": is_english(Some(&session), h) }));
+        }
+        self.sessions.remember(&session, Some(("success", &texts.get("reset_msg_sent"))), None, &db).await;
+        let back = format!("/reset-password/code?u={}", crate::member::encode(who));
+        let mut r = self.reply(h, Reply { origin, ..Reply::found(back, accept) }, None, Some(&session), (&TRIES, (TRIES.max.saturating_sub(hits as u32), left))).unwrap_or_else(broken);
+        if hidden {
+            foreign(&mut r);
+        }
         Some(r)
     }
 }

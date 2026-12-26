@@ -251,6 +251,17 @@ describe('অ্যাডমিন-মাধ্যমে পাসওয়া�
     expect(none.rows.length).toBe(0);
   });
 
+  test('no-referrer পাতার ফর্ম অন্য ঠিকানায় গেলেও চলে (ব্রাউজার Origin: null পাঠায়); বাইরের সাইট আটকায়', async () => {
+    const pub = await getCsrfAgent('/reset-password/code');
+    const send = (path, site, token = pub.token) => pub.agent.post(path).set('User-Agent', REALISTIC_UA).set('Origin', 'null').set('Sec-Fetch-Site', site)
+      .type('form').send({ identifier: 'nobody_here', message: 'x', _csrf: token });
+    expect((await send('/forgot-password/message', 'same-origin')).status).toBe(302);
+    expect((await send('/forgot-password/message', 'cross-site')).status).toBe(403);
+    expect((await send('/forgot-password/message', 'same-origin', 'bad')).status).toBe(403);
+    expect((await send('/logout', 'same-origin')).status).toBe(302); // এজেন্ট-অ্যাকাউন্টের পাতা থেকে লগআউট
+    expect((await send('/forgot-password', 'same-origin')).status).toBe(403);
+  });
+
   test('অ্যাডমিন পাতা লগইন ছাড়া খোলে না', async () => {
     const a = await getCsrfAgent('/login');
     const res = await a.agent.get('/admin/password-resets');

@@ -414,6 +414,7 @@ app.use(helmet({
 
 // URL-এ টোকেন/কোড থাকা পেজ: ঠিকানা Referer-এ অন্য সাইটে যায় না, ব্রাউজার বা প্রক্সির ক্যাশেও থাকে না
 const CODE_URL_PATHS = ['/reset-password', '/verify-email', '/ag', '/p', '/tickets/verify'];
+const NULL_ORIGIN_FORMS = ['/forgot-password/message', '/logout'];
 app.use(CODE_URL_PATHS, (req, res, next) => {
   res.set({ 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store, private' });
   next();
@@ -965,8 +966,9 @@ app.use((req, res, next) => {
   // না গেলে (Origin হেডার পাঠানো হয়েছে কিন্তু বৈধ URL না) আটকে দেওয়া হয় — fail-closed।
   // no-referrer পেজের (CODE_URL_PATHS) নিজের ফর্মে ব্রাউজার "Origin: null" পাঠায়। ওই পাথে, আর ব্রাউজার নিজে
   // same-origin বললে (Sec-Fetch-Site জাল করা যায় না), সিদ্ধান্ত নিচের CSRF টোকেন যাচাইয়ের ওপর ছাড়া হয়।
+  // ওই পেজগুলোর যে ফর্ম অন্য ঠিকানায় যায় (NULL_ORIGIN_FORMS), তার জন্যও।
   if (origin === 'null' && req.get('sec-fetch-site') === 'same-origin' &&
-      CODE_URL_PATHS.some((p) => req.path.startsWith(`${p}/`))) return next();
+      (CODE_URL_PATHS.some((p) => req.path.startsWith(`${p}/`)) || NULL_ORIGIN_FORMS.includes(req.path))) return next();
   if (origin) {
     let parsedHost;
     try {

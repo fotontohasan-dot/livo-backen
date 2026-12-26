@@ -995,6 +995,10 @@ async function performDirectReset(req, identifier, passwordHash) {
     await afterPasswordReset(req, result.user, 'direct');
     return;
   }
+  directResetRefused(req, result);
+}
+
+function directResetRefused(req, result) {
   const refused = result.reason !== 'not_found';
   logAuditEvent({
     req, actorType: 'system', actorUsername: 'forgot-password',
@@ -1023,17 +1027,19 @@ router.post('/forgot-password/message', resetIpCeilingLimiter, resetAccountCeili
   }
   const reqIp = getReqIp(req);
   const userAgent = req.get('user-agent') || '';
-  Promise.resolve().then(async () => {
-    const user = await resetCodes.findUserByIdentifier(identifier);
-    if (!user) return;
-    const r = await resetCodes.createRequest(user.id, { ip: reqIp, userAgent });
-    if (!r) return;
-    const stored = await resetCodes.addUserNote(r.id, note);
-    if (stored.stored) resetCodes.notifyAdminsOfMessage(req, user, r.id, note);
-  }).catch((e) => console.error('forgot-password message error:', e.message));
+  supportNote(req, identifier, note, reqIp, userAgent).catch((e) => console.error('forgot-password message error:', e.message));
   req.flash('success', req.t('reset_msg_sent'));
   res.redirect(back);
 });
+
+async function supportNote(req, identifier, note, ip, userAgent) {
+  const user = await resetCodes.findUserByIdentifier(identifier);
+  if (!user) return;
+  const r = await resetCodes.createRequest(user.id, { ip, userAgent });
+  if (!r) return;
+  const stored = await resetCodes.addUserNote(r.id, note);
+  if (stored.stored) resetCodes.notifyAdminsOfMessage(req, user, r.id, note);
+}
 
 // ==================== অ্যাডমিনের দেওয়া কোড দিয়ে পাসওয়ার্ড রিসেট ====================
 // '/reset-password/:token'-এর আগে থাকতে হবে, নইলে 'code' শব্দটাই টোকেন হিসেবে ধরা পড়ত।
@@ -1274,3 +1280,5 @@ module.exports = router;
 router.completeLogin = completeLogin;
 router.finishRegistration = finishRegistration;
 router.afterPasswordReset = afterPasswordReset;
+router.directResetRefused = directResetRefused;
+router.supportNote = supportNote;
