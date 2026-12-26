@@ -46,9 +46,7 @@ class CallbackError extends Error {
 }
 
 const md5 = (s) => crypto.createHash('md5').update(String(s), 'utf8').digest('hex');
-const r2 = (n) => Math.round(Number(n) * 100) / 100;
-const ceil2 = (n) => Math.ceil(Number(n) * 100 - 1e-9) / 100;
-const floor2 = (n) => Math.floor(Number(n) * 100 + 1e-9) / 100;
+const { ceil2, floor2, round2: r2 } = require('../../utils/money'); // পয়সা পর্যন্ত গোল
 const str = (v) => (v === undefined || v === null ? '' : String(v));
 
 function cfg() { return readConfig(PROVIDER_ID); }

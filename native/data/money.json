@@ -1,0 +1,215 @@
+{
+ "turnover": {
+  "multiplier": 5,
+  "noBonusMultiplier": 2,
+  "minOdds": 1.5,
+  "expiryHours": 0,
+  "cashoutCounts": false
+ },
+ "depositBonus": {
+  "first": 100,
+  "friday": 80,
+  "other": 50,
+  "max": 15000
+ },
+ "maxMoneyAmount": 10000000,
+ "cashback": {
+  "rate": 0.05,
+  "min": 10
+ },
+ "weekly": {
+  "rate": 0.1,
+  "max": 500,
+  "min": 50
+ },
+ "monthly": {
+  "max": 1000,
+  "tiers": [
+   {
+    "min": 50000,
+    "bonus": 500
+   },
+   {
+    "min": 200000,
+    "bonus": 2500
+   },
+   {
+    "min": 500000,
+    "bonus": 7000
+   },
+   {
+    "min": 1000000,
+    "bonus": 15000
+   }
+  ]
+ },
+ "turnoverCapRate": 0.005,
+ "dailyReward": {
+  "amounts": [
+   5,
+   7,
+   10,
+   13,
+   15,
+   20
+  ],
+  "weights": [
+   30,
+   25,
+   20,
+   13,
+   8,
+   4
+  ],
+  "bigAmounts": [
+   50,
+   90
+  ],
+  "bigCooldownDays": 30,
+  "capRate": 0.05,
+  "min": 3
+ },
+ "wheel": [
+  {
+   "prize": 0,
+   "weight": 100
+  },
+  {
+   "prize": 5,
+   "weight": 200
+  },
+  {
+   "prize": 0,
+   "weight": 100
+  },
+  {
+   "prize": 7,
+   "weight": 150
+  },
+  {
+   "prize": 10,
+   "weight": 120
+  },
+  {
+   "prize": 0,
+   "weight": 80
+  },
+  {
+   "prize": 13,
+   "weight": 80
+  },
+  {
+   "prize": 50,
+   "weight": 10
+  },
+  {
+   "prize": 15,
+   "weight": 50
+  },
+  {
+   "prize": 0,
+   "weight": 80
+  },
+  {
+   "prize": 20,
+   "weight": 27
+  },
+  {
+   "prize": 90,
+   "weight": 3
+  }
+ ],
+ "firstDepositFreeBet": {
+  "minDeposit": 500,
+  "tierLimit": 10000,
+  "small": 30,
+  "large": 50
+ },
+ "streak": {
+  "interval": 3,
+  "min": 0.05,
+  "max": 5,
+  "rate": 0.0005
+ },
+ "loyalty": {
+  "pointsPer100": 1,
+  "pointToCoin": 0.1,
+  "minRedeem": 100
+ },
+ "accumulator": {
+  "minStake": 10,
+  "maxSelections": 12
+ },
+ "referral": {
+  "minDeposit": 500,
+  "tiers": [
+   {
+    "max": 1,
+    "amount": 100
+   },
+   {
+    "max": 5,
+    "amount": 200
+   },
+   {
+    "max": 15,
+    "amount": 400
+   },
+   {
+    "max": 50,
+    "amount": 800
+   },
+   {
+    "max": null,
+    "amount": 1500
+   }
+  ],
+  "slabs": [
+   {
+    "min": 500,
+    "amount": 75
+   },
+   {
+    "min": 1000,
+    "amount": 100
+   },
+   {
+    "min": 2000,
+    "amount": 200
+   },
+   {
+    "min": 5000,
+    "amount": 300
+   },
+   {
+    "min": 10000,
+    "amount": 500
+   },
+   {
+    "min": 30000,
+    "amount": 1000
+   }
+  ],
+  "cap": 1000,
+  "turnover": {
+   "sports": 5,
+   "casino": 5
+  },
+  "lossPercent": 0.8,
+  "lossBalance": 1,
+  "lossQuietMinutes": 10,
+  "levelRates": [
+   0,
+   0,
+   0
+  ]
+ },
+ "shareBonus": 20,
+ "appBonus": 30,
+ "dailyMissionCap": 100,
+ "tournamentSplit": [
+  0.5,
+  0.3,
+  0.2
+ ]
+}

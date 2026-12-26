@@ -16,7 +16,8 @@
 const { pool } = require('../db');
 
 // স্লট-ভিত্তিক পুরস্কার ভাগ — ১ম ৫০%, ২য় ৩০%, ৩য় ২০%।
-const DEFAULT_DISTRIBUTION = [0.5, 0.3, 0.2];
+const money = require('../utils/money');
+const DEFAULT_DISTRIBUTION = money.RULES.tournamentSplit;
 
 /**
  * পয়েন্ট থেকে র‍্যাঙ্ক ও পুরস্কার হিসাব — বিশুদ্ধ ফাংশন, কোনো DB ছোঁয় না
@@ -34,54 +35,7 @@ const DEFAULT_DISTRIBUTION = [0.5, 0.3, 0.2];
  *   • পূর্ণসংখ্যায় ভাগ; ভগ্নাংশজনিত অবশিষ্ট largest-remainder পদ্ধতিতে বিলি,
  *     তাই বিতরিত মোট ঠিক prize_pool-এর সমান হয়।
  */
-function computePrizeSplit(participants, prizePool, distribution = DEFAULT_DISTRIBUTION) {
-  const total = Math.max(0, Math.floor(Number(prizePool) || 0));
-
-  const eligible = (participants || [])
-    .map(p => ({ userId: Number(p.user_id), points: Number(p.points) || 0 }))
-    .filter(p => Number.isInteger(p.userId) && p.points > 0)
-    .sort((a, b) => (b.points - a.points) || (a.userId - b.userId));
-
-  if (eligible.length === 0 || total === 0) {
-    return { awards: [], distributed: 0, undistributed: total, eligibleCount: eligible.length };
-  }
-
-  const slots = Math.min(eligible.length, distribution.length);
-  const normSum = distribution.slice(0, slots).reduce((a, b) => a + b, 0);
-  const shares = distribution.slice(0, slots).map(x => x / normSum);
-
-  // competition ranking + টাই গ্রুপে শেয়ার সমান ভাগ
-  const raw = new Array(eligible.length).fill(0);
-  const ranks = new Array(eligible.length).fill(0);
-  let i = 0;
-  while (i < eligible.length) {
-    let j = i;
-    while (j + 1 < eligible.length && eligible[j + 1].points === eligible[i].points) j++;
-    let groupShare = 0;
-    for (let k = i; k <= j; k++) if (k < slots) groupShare += shares[k];
-    const per = groupShare / (j - i + 1);
-    for (let k = i; k <= j; k++) { raw[k] = per * total; ranks[k] = i + 1; }
-    i = j + 1;
-  }
-
-  const amounts = raw.map(x => Math.floor(x));
-  let remainder = total - amounts.reduce((a, b) => a + b, 0);
-  const byFraction = raw
-    .map((x, idx) => ({ idx, frac: x - Math.floor(x), raw: x }))
-    .filter(e => e.raw > 0)
-    .sort((a, b) => (b.frac - a.frac) || (a.idx - b.idx));
-  let n = 0;
-  while (remainder > 0 && byFraction.length > 0) {
-    amounts[byFraction[n % byFraction.length].idx] += 1;
-    remainder--; n++;
-  }
-
-  const awards = eligible.map((p, idx) => ({
-    userId: p.userId, points: p.points, rank: ranks[idx], amount: amounts[idx]
-  }));
-  const distributed = amounts.reduce((a, b) => a + b, 0);
-  return { awards, distributed, undistributed: total - distributed, eligibleCount: eligible.length };
-}
+const computePrizeSplit = (participants, prizePool, distribution = DEFAULT_DISTRIBUTION) => money.prizeSplit(participants, prizePool, distribution);
 
 /**
  * টুর্নামেন্ট settle — বিজয়ী নির্ধারণ ও পুরস্কার বিতরণ, তারপর status='completed'.

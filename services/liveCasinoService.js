@@ -115,13 +115,13 @@ function isConfigured(cfg = CONFIG) {
 
 // ==================== currency (BDT ↔ provider units) ====================
 
-const r2 = (n) => Math.round(Number(n) * 100) / 100;
+const { round2: r2, floor2 } = require('../utils/money'); // পয়সা পর্যন্ত গোল
 /** our BDT amount → provider amount */
 function toProvider(bdt, cfg = CONFIG) { return cfg.rate === 1 ? r2(bdt) : r2(Number(bdt) * cfg.rate); }
 /** provider amount → BDT (floored so we never credit more than the provider moved) */
 function fromProvider(amount, cfg = CONFIG) {
   if (cfg.rate === 1) return r2(amount);
-  return Math.floor((Number(amount) / cfg.rate) * 100 + 1e-9) / 100;
+  return floor2(Number(amount) / cfg.rate);
 }
 
 // ==================== crypto ====================
@@ -439,7 +439,7 @@ function assertTransferNo(no) {
 function assertAmount(amount) {
   const n = Number(amount);
   if (!Number.isFinite(n) || n <= 0) throw new LiveApiError('30000', { method: 'local-validate' });
-  return Math.round(n * 100) / 100;
+  return r2(n);
 }
 
 // ==================== A. basic interfaces ====================

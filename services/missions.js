@@ -173,7 +173,7 @@ async function claimMission(userId, missionId, lang = 'bn') {
       if (progress < Number(d.target_value)) { await client.query('ROLLBACK'); return { success: false, message: t(lang, 'missions_not_complete') }; }
 
       // দৈনিক মিশন রিওয়ার্ড ক্যাপ — একই দিনে সর্বোচ্চ ১০০ টাকা
-      const DAILY_MISSION_CAP = 100;
+      const DAILY_MISSION_CAP = require('../utils/money').RULES.dailyMissionCap;
       const claimedToday = await client.query(
         `SELECT COALESCE(SUM(md.reward),0) AS total
          FROM mission_defs md WHERE md.period = 'daily' AND md.id = ANY($1::int[])`,

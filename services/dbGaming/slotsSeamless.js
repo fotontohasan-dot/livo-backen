@@ -38,7 +38,7 @@ const ERR = {
 };
 
 const cents = (bdt) => Math.floor(Math.round(Number(bdt) * 1000) / 10); // BDT → whole cents (down)
-const r2 = (n) => Math.round(Number(n) * 100) / 100;
+const { round2: r2 } = require('../../utils/money'); // পয়সা পর্যন্ত গোল
 const str = (v) => (v === undefined || v === null ? '' : String(v));
 
 function cfg() { return readConfig(PROVIDER_ID); }

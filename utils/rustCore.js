@@ -34,4 +34,10 @@ function callBytes(name, bytes) {
 /** Rust ফাংশন ডাকে; ইনপুট ও ফল JSON হয়ে যায়। */
 const call = (name, input = null) => callBytes(name, encoder.encode(JSON.stringify(input, wellFormed)));
 
-module.exports = { call, callBytes };
+/** শুধু সংখ্যা নেয় ও দেয় এমন Rust ফাংশন; আর্গুমেন্ট JS-এর নিয়মেই সংখ্যা হয় (Number(x)), JSON লাগে না। */
+function numeric(name) {
+  if (typeof core[name] !== 'function') throw new Error(`rust core: ${name} নেই, npm run build:rust চালান`);
+  return (...args) => core[name](...args);
+}
+
+module.exports = { call, callBytes, numeric };

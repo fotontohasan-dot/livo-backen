@@ -10,20 +10,8 @@ const depositGate = require('./depositGate');
 const businessTime = require('../utils/businessTime');
 
 // হুইলের ঘর (পুরস্কার) — weight যত বেশি, আসার সম্ভাবনা তত বেশি (মোট ১০০০: ৫০ = ১%, ৯০ = ০.৩%)
-const SEGMENTS = [
-  { prize: 0,    weight: 100 }, // আবার চেষ্টা করুন
-  { prize: 5,    weight: 200 },
-  { prize: 0,    weight: 100 }, // আবার চেষ্টা করুন
-  { prize: 7,    weight: 150 },
-  { prize: 10,   weight: 120 },
-  { prize: 0,    weight: 80 },  // আবার চেষ্টা করুন
-  { prize: 13,   weight: 80 },
-  { prize: 50,   weight: 10 },  // বিরল: ১%
-  { prize: 15,   weight: 50 },
-  { prize: 0,    weight: 80 },  // আবার চেষ্টা করুন
-  { prize: 20,   weight: 27 },
-  { prize: 90,   weight: 3 }    // বিরল: ০.৩%
-];
+// prize ০ = আবার চেষ্টা করুন। মান: native/data/money.json
+const SEGMENTS = require('../utils/money').RULES.wheel;
 
 // র‍্যান্ডম উৎস ইনজেক্টযোগ্য (টেস্টে নির্ধারিত মান দিতে); ডিফল্ট CSPRNG
 let rng = secureRandom;

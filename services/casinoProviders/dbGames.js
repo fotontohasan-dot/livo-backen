@@ -21,6 +21,7 @@
 const crypto = require('crypto');
 const { integrationFetch } = require('../../utils/integrationHttp');
 const { normalizeAll } = require('./normalizedGame');
+const money = require('../../utils/money');
 
 const NAME = 'db-games';
 
@@ -40,12 +41,12 @@ function bdtRate() {
 
 /** আমাদের BDT → প্রোভাইডারের কারেন্সি (২ দশমিক)। */
 function toProviderAmount(bdt) {
-  return Math.round(Number(bdt) * bdtRate() * 100) / 100;
+  return money.round2(Number(bdt) * bdtRate());
 }
 
 /** প্রোভাইডারের কারেন্সি → BDT (২ দশমিক)। */
 function fromProviderAmount(amount) {
-  return Math.round((Number(amount) / bdtRate()) * 100) / 100;
+  return money.round2(Number(amount) / bdtRate());
 }
 
 /**

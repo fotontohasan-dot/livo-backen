@@ -13,13 +13,14 @@
 
 const { pool } = require('../db');
 const { getSetting } = require('./settings');
+const money = require('../utils/money');
 const rewards = require('./referralRewards');
 const { loadConfig: loadTurnoverConfig, createBonus } = require('./turnover');
 
 // ডিফল্ট রেট (Tier 1,2,3) — অ্যাডমিন প্যানেল থেকে (/admin/settings) পরিবর্তন করা না থাকলে এই মানই ব্যবহার হয়।
 // আসল মান services/settings.js-এর DEFAULTS-এও (referral_commission_tierN_percent) সিঙ্কে রাখা আছে।
 // বাজির ওপর ৩-ধাপ কমিশন ডিফল্টে বন্ধ (০)। আগের ডিফল্ট ছিল ২.৫/১.৫/০.৮% — docs/COMMISSION_OFF_NOTES.md দেখুন।
-const DEFAULT_COMMISSION_RATES = [0, 0, 0]; // Tier 1,2,3
+const DEFAULT_COMMISSION_RATES = money.RULES.referral.levelRates; // Tier 1,2,3
 
 // অ্যাডমিন-কনফিগারড কমিশন রেট (fraction, যেমন 0.025 = 2.5%) — site_settings থেকে,
 // ৩০ সেকেন্ড ক্যাশড getSetting() দিয়ে, তাই প্রতি বাজিতে আলাদা DB কল লাগে না।
@@ -90,7 +91,7 @@ async function distributeCommission(bettorId, stake) {
       if (!referrerId) break; // আর উপরে কেউ নেই
 
       const rate = rates[level - 1];
-      const commission = Math.floor(stake * rate);
+      const commission = money.levelCommission(stake, rate);
 
       if (commission > 0) {
         // কমিশন টাকা যোগ

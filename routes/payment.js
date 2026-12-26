@@ -36,6 +36,7 @@ const { pickFields } = require('../utils/pickFields');
 const paymentRow = pickFields(['id', 'user_id', 'type', 'method', 'amount', 'transaction_id', 'account_number', 'status', 'created_at', 'fee_amount', 'username', 'avatar']);
 const depositRules = require('../services/depositRules');
 const { feePercent, feeOf } = require('../services/paymentFees');
+const money = require('../utils/money');
 
 // ডিপোজিট/উইথড্র/গেটওয়ে endpoint-গুলোর জন্য rate limit। bd8b1b2-এর rewrite-এ এটা
 // হারিয়ে গিয়েছিল, ফলে পেমেন্ট রুটগুলো সম্পূর্ণ unthrottled ছিল।
@@ -51,7 +52,7 @@ const paymentLimiter = rateLimit({
 });
 
 
-const MAX_MONEY_AMOUNT = 10000000;
+const MAX_MONEY_AMOUNT = money.RULES.maxMoneyAmount;
 function parseAmount(raw) {
   if (typeof raw !== 'number' && typeof raw !== 'string') return null;
   if (typeof raw === 'string' && !/^\d+(\.\d{1,2})?$/.test(raw.trim())) return null;
@@ -81,12 +82,7 @@ async function notifyAdmins(title, message) {
 //  ২য় ডিপোজিট এবং তার পর সব সাধারণ দিনের ডিপোজিট: ৫০%
 //  শুক্রবার (১ম ডিপোজিটের পর যেকোনো ডিপোজিট): ৮০% (রিলোড)
 //  সর্বোচ্চ বোনাস ১৫০০০ টাকা
-function bonusPercentFor(depositCountBefore, isFriday) {
-  if (depositCountBefore === 0) return 100;   // প্রথম ডিপোজিট
-  if (isFriday) return 80;                      // শুক্রবার রিলোড
-  return 50;                                    // ২য় ও পরের সব ডিপোজিট
-}
-const MAX_BONUS = 15000;
+const bonusPercentFor = money.depositBonusPercent;
 
 // এই ইউজারের approved ডিপোজিটের সংখ্যা — ডিপোজিট পেজের লেবেল ও আসল ক্রেডিট
 // (creditApprovedDeposit) একই হিসাব ব্যবহার করে, যাতে দুটো কখনো আলাদা না হয়।
@@ -1027,7 +1023,7 @@ async function creditApprovedDeposit(client, request) {
       const before = await approvedDepositCount(client, request.user_id, request.id);
       const isFriday = businessTime.businessWeekday() === 5; // Asia/Dhaka বার (UTC নয়)
       const pct = bonusPercentFor(before, isFriday);
-      bonusGiven = Math.min(MAX_BONUS, Math.floor(request.amount * pct / 100));
+      bonusGiven = money.depositBonus(request.amount, pct);
       if (bonusGiven > 0) {
         await client.query('UPDATE users SET coins = coins + $1 WHERE id=$2', [bonusGiven, request.user_id]);
         await client.query(

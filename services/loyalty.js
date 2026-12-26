@@ -5,15 +5,14 @@
 const { pool } = require('../db');
 const { createBonus } = require('./turnover');
 const { t } = require('../utils/i18n');
+const money = require('../utils/money');
 
-const POINTS_PER_100_STAKE = 1;   // প্রতি ১০০ বাজিতে ১ পয়েন্ট
-const POINT_TO_COIN = 0.1;        // ১ পয়েন্ট = ০.১ টাকা (১০০ পয়েন্ট = ১০ টাকা)
-const MIN_REDEEM = 100;           // সর্বনিম্ন ১০০ পয়েন্ট রূপান্তর
+const { pointToCoin: POINT_TO_COIN, minRedeem: MIN_REDEEM } = money.RULES.loyalty;
 
 // ==================== বাজিতে পয়েন্ট যোগ ====================
 async function addPoints(userId, stake) {
   if (!stake || stake <= 0) return;
-  const points = Math.floor(stake / 100) * POINTS_PER_100_STAKE;
+  const points = money.loyaltyPoints(stake);
   if (points <= 0) return;
   // পয়েন্ট আপডেট ও লেজার-ইনসার্ট আগে দুটো আলাদা কোয়েরি ছিল। প্রথমটা সফল হয়ে
   // দ্বিতীয়টা ব্যর্থ হলে (কানেকশন ড্রপ, ডেডলক) ইউজারের পয়েন্ট বেড়ে যেত কিন্তু
@@ -38,7 +37,7 @@ async function addPoints(userId, stake) {
 
 // বাতিল হওয়া বাজির পয়েন্ট ফেরত (ভাঙিয়ে ফেললে শূন্যের নিচে নামে না)
 async function reversePoints(userId, stake) {
-  const points = Math.floor(Number(stake) / 100) * POINTS_PER_100_STAKE;
+  const points = money.loyaltyPoints(stake);
   if (!(points > 0)) return;
   await pool.query(
     `WITH u AS (SELECT id, LEAST(COALESCE(loyalty_points, 0), $1::int) AS cut FROM users WHERE id = $2 FOR UPDATE),
@@ -58,7 +57,7 @@ async function getLoyalty(userId) {
 
   return {
     points,
-    coinValue: Math.floor(points * POINT_TO_COIN),
+    coinValue: money.loyaltyCoins(points),
     minRedeem: MIN_REDEEM,
     pointToCoin: POINT_TO_COIN,
     history
@@ -84,7 +83,7 @@ async function redeemPoints(userId, redeemPoints, lang = 'bn') {
       return { success: false, message: t(lang, 'loyalty_insufficient_points') };
     }
 
-    const coins = Math.floor(pts * POINT_TO_COIN);
+    const coins = money.loyaltyCoins(pts);
     if (coins <= 0) {
       await client.query('ROLLBACK');
       return { success: false, message: t(lang, 'loyalty_amount_too_small') };

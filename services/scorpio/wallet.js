@@ -43,7 +43,7 @@ class CbError extends Error {
   constructor(statusCode, msg, balance) { super(msg); this.statusCode = statusCode; this.balance = balance; }
 }
 
-const r2 = (n) => Math.round(Number(n) * 100) / 100;
+const { round2: r2 } = require('../../utils/money'); // পয়সা পর্যন্ত গোল
 const str = (v) => (v === undefined || v === null ? '' : String(v));
 
 async function findPlayer(playerId, c, errCode) {

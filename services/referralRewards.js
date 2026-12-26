@@ -17,33 +17,14 @@
 const { pool } = require('../db');
 const { getSetting } = require('./settings');
 const { createBonus } = require('./turnover');
+const money = require('../utils/money');
 
-const DEFAULT_MIN_DEPOSIT = 500;
-const DEFAULT_TIERS = [
-  { max: 1, amount: 100 },
-  { max: 5, amount: 200 },
-  { max: 15, amount: 400 },
-  { max: 50, amount: 800 },
-  { max: null, amount: 1500 }
-];
-
-// slab: [{ min, amount }] — একটি ধাপ min থেকে পরের ধাপের min-এর আগ পর্যন্ত (শেষটি অসীম)।
-// ৫০০–৯৯৯ = ৭৫; ১,০০০–১,৯৯৯ = ১০০; ২,০০০–৪,৯৯৯ = ২০০; ৫,০০০–৯,৯৯৯ = ৩০০; ১০,০০০–২৯,৯৯৯ = ৫০০; ৩০,০০০+ = ১,০০০
-const DEFAULT_SLABS = [
-  { min: 500, amount: 75 },
-  { min: 1000, amount: 100 },
-  { min: 2000, amount: 200 },
-  { min: 5000, amount: 300 },
-  { min: 10000, amount: 500 },
-  { min: 30000, amount: 1000 }
-];
-const DEFAULT_BONUS_CAP = 1000;
-const DEFAULT_TURNOVER = { sports: 5, casino: 5 };
-// ডিপোজিট-হার কমিশন (শতাংশ): রেফার-করা ইউজারের ডিপোজিট করা টাকা সম্পূর্ণ হারলে ডিপোজিটের এই % রেফারার পায় (আজীবন)
-const DEFAULT_LOSS_COMMISSION_PERCENT = 0.8;
-// ব্যালেন্স এর নিচে নামলে "সম্পূর্ণ হারা" ধরা হয়; আর শেষ কার্যকলাপের এতক্ষণ পর পর্যন্ত অপেক্ষা (মিনিট)
-const LOSS_BALANCE_THRESHOLD = 1;
-const LOSS_QUIET_MINUTES = 10;
+// ডিফল্ট মান: native/data/money.json। অ্যাডমিন সেটিং (referral_*) থাকলে সেটাই চলে।
+//   slabs: একটি ধাপ min থেকে পরের ধাপের min-এর আগ পর্যন্ত (শেষটি অসীম)
+//   lossPercent: রেফার-করা ইউজারের ডিপোজিট করা টাকা সম্পূর্ণ হারলে ডিপোজিটের এই % রেফারার পায় (আজীবন)
+//   lossBalance / lossQuietMinutes: ব্যালেন্স এর নিচে নামলে "সম্পূর্ণ হারা", আর শেষ কার্যকলাপের পর এতক্ষণ অপেক্ষা
+const { minDeposit: DEFAULT_MIN_DEPOSIT, tiers: DEFAULT_TIERS, slabs: DEFAULT_SLABS, cap: DEFAULT_BONUS_CAP, turnover: DEFAULT_TURNOVER,
+  lossPercent: DEFAULT_LOSS_COMMISSION_PERCENT, lossBalance: LOSS_BALANCE_THRESHOLD, lossQuietMinutes: LOSS_QUIET_MINUTES } = money.RULES.referral;
 
 function advisoryKey(referrerId) {
   return `referral_rewards:${referrerId}`;
@@ -110,14 +91,7 @@ async function getBonusCap() {
 }
 
 // ডিপোজিটের পরিমাণ → { slab (১-ভিত্তিক), amount (ক্যাপসহ) }; প্রথম ধাপের নিচে হলে null।
-function slabFor(depositAmount, slabs = DEFAULT_SLABS, cap = DEFAULT_BONUS_CAP) {
-  const a = Number(depositAmount);
-  if (!Number.isFinite(a)) return null;
-  let idx = -1;
-  for (let i = 0; i < slabs.length; i++) { if (a >= slabs[i].min) idx = i; else break; }
-  if (idx < 0) return null;
-  return { slab: idx + 1, amount: Math.min(slabs[idx].amount, cap) };
-}
+const slabFor = (depositAmount, slabs = DEFAULT_SLABS, cap = DEFAULT_BONUS_CAP) => money.referralSlab(depositAmount, slabs, cap);
 
 async function getTiers() {
   return parseTiers(await getSetting('referral_tiers')) || DEFAULT_TIERS;
@@ -132,15 +106,7 @@ async function getMinDeposit() {
 }
 
 // ordinal = এই রেফারেলটি ধরে কততম (১, ২, ...)
-function tierFor(ordinal, tiers = DEFAULT_TIERS) {
-  const n = Math.max(1, Math.floor(Number(ordinal) || 1));
-  for (let i = 0; i < tiers.length; i++) {
-    if (tiers[i].max === null || n <= tiers[i].max) return { tier: i + 1, amount: tiers[i].amount };
-  }
-  const last = tiers[tiers.length - 1];
-  return { tier: tiers.length, amount: last.amount };
-}
-
+const tierFor = (ordinal, tiers = DEFAULT_TIERS) => money.referralTier(ordinal, tiers);
 
 async function getLossCommissionPercent() {
   const n = parseFloat(await getSetting('referral_loss_commission_percent'));
@@ -492,7 +458,7 @@ async function settleOneCycle(cycleId, percent) {
     const rw = await client.query(`SELECT status FROM referral_rewards WHERE referred_user_id = $1`, [c.referred_user_id]);
     const rwStatus = rw.rows[0] && rw.rows[0].status;
 
-    let status = 'lost_paid', commission = Math.round(Number(c.deposited) * percent) / 100;
+    let status = 'lost_paid', commission = money.lossCommission(c.deposited, percent);
     if (wd.rows.length) { status = 'closed_withdrawn'; commission = 0; }
     else if (['pending_review', 'rejected', 'reversed'].includes(rwStatus)) { status = 'closed_held'; commission = 0; }
     else if (!(commission > 0)) { status = 'closed_zero'; commission = 0; }

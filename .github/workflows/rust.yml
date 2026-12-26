@@ -53,7 +53,7 @@ jobs:
       run: npm ci --legacy-peer-deps
 
     - name: Compare the committed wasm with the old JavaScript
-      run: npx jest --coverage=false tests/parity tests/unit/liveCasinoParser.test.js tests/unit/passwordPolicy.test.js tests/unit/gameThumbMatch.test.js
+      run: npx jest --coverage=false tests/parity tests/unit/liveCasinoParser.test.js tests/unit/passwordPolicy.test.js tests/unit/gameThumbMatch.test.js tests/unit/moneyRules.test.js
 
     - name: Rust unit tests
       working-directory: native
@@ -122,6 +122,21 @@ jobs:
         ./server-rs/target/release/livo_server & PID=$!
         for i in $(seq 60); do curl -sf localhost:4200/health >/dev/null && break; sleep 2; done
         node tests/parity/gateway.js
+        kill -TERM $PID && wait $PID
+
+    - name: Guard blocks banned addresses
+      env:
+        PORT: 4200
+        NODE_INTERNAL_PORT: 4201
+        PUBLIC_APP_URL: http://localhost:4200
+        FRONTEND_URL: http://localhost:4200
+        NODE_ENV: development
+        FIREWALL_BAN_ENABLED: true
+        DISABLE_BACKGROUND_WORKER: true
+      run: |
+        ./server-rs/target/release/livo_server & PID=$!
+        for i in $(seq 60); do curl -sf localhost:4200/health >/dev/null && break; sleep 2; done
+        tests/parity/guard.sh
         kill -TERM $PID && wait $PID
 
     - name: Install Playwright browser

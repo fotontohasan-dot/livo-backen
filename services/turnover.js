@@ -14,14 +14,10 @@
 
 const { pool } = require('../db');
 const { getSetting } = require('./settings');
+const money = require('../utils/money');
 
-const DEFAULTS = {
-  multiplier: 5,        // বোনাস সহ — admin: turnover_multiplier
-  noBonusMultiplier: 2, // ডিপোজিট অংশ (বোনাস থাকুক বা না থাকুক) — admin: turnover_no_bonus_multiplier
-  minOdds: 1.5,         // Sports ন্যূনতম odds — admin: turnover_min_odds (0 = বন্ধ)
-  expiryHours: 0,       // 0 = মেয়াদ নেই — admin: turnover_expiry_hours
-  cashoutCounts: false  // admin: turnover_cashout_counts ('1' হলে Cash-out গোনা হবে)
-};
+// ডিফল্ট; অ্যাডমিন সেটিং (turnover_*) থাকলে সেটাই চলে। মান: native/data/money.json
+const DEFAULTS = money.RULES.turnover;
 
 function num(v, fallback) {
   const n = Number(v);
@@ -66,17 +62,17 @@ async function loadConfig(db) {
 // required = Deposit × ২ + Bonus × ৫ (দুটো অংশ আলাদা গুণকে)।
 async function createDepositTurnover(client, { userId, depositId = null, depositAmount, bonusAmount = 0, source = 'deposit', multiplierOverride = null, status: reqStatus = 'active' }) {
   const pendingReview = reqStatus === 'pending_review';
-  const deposit = Math.max(0, Math.round(Number(depositAmount) || 0));
-  const bonus = Math.max(0, Math.round(Number(bonusAmount) || 0));
+  const deposit = money.turnoverPart(depositAmount);
+  const bonus = money.turnoverPart(bonusAmount);
   if (deposit + bonus <= 0) return null;
 
   const cfg = await loadConfig(client);
   const ov = Number(multiplierOverride);
   // multiplierOverride: নির্দিষ্ট উৎসের (যেমন প্রথম-ডিপোজিট ফ্রি বেট) বোনাস-অংশের আলাদা গুণক; না দিলে cfg.multiplier (৫x)
   const bonusMult = Number.isFinite(ov) && ov > 0 ? ov : cfg.multiplier;
-  const required = deposit * cfg.noBonusMultiplier + bonus * bonusMult;
+  const required = money.turnoverRequired(deposit, bonus, cfg.noBonusMultiplier, bonusMult);
   // multiplier কলামে কার্যকর গড় গুণক (required ÷ (deposit+bonus)), ২ দশমিক
-  const multiplier = Math.round((required / (deposit + bonus)) * 100) / 100;
+  const multiplier = money.turnoverMultiplier(required, deposit + bonus);
   const expiresAt = !pendingReview && cfg.expiryHours > 0 ? new Date(Date.now() + cfg.expiryHours * 3600 * 1000) : null;
 
   const db = client || pool;
@@ -123,11 +119,6 @@ async function releaseDepositTurnover(client, id) {
 // ==================== ২. মেয়াদ শেষ হওয়া এন্ট্রি ====================
 // মেয়াদ পার হলে: বোনাস অংশ (ব্যালেন্সে যতটুকু আছে) কাটা, লক খোলা। একই transaction-এ।
 // কাটার অঙ্ক পয়সা পর্যন্ত, ব্যালেন্সের বেশি কখনো নয় (পূর্ণ টাকায় গোল করলে ১০.৬০ থেকে ১১ কাটতে গিয়ে পুরো সেটেলমেন্ট আটকাত)
-function deductible(bonus, coins) {
-  const paisa = (v) => Math.floor((Number(v) || 0) * 100 + 1e-6);
-  return Math.max(0, Math.min(paisa(bonus), paisa(coins))) / 100;
-}
-
 async function expireDue(client, userId) {
   const due = await client.query(
     `SELECT id, bonus_amount FROM deposit_turnovers
@@ -142,7 +133,7 @@ async function expireDue(client, userId) {
   if (totalBonus > 0) {
     await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
     const bal = await client.query('SELECT coins FROM users WHERE id = $1', [userId]);
-    deducted = deductible(totalBonus, bal.rows[0]?.coins);
+    deducted = money.deductible(totalBonus, bal.rows[0]?.coins);
     if (deducted > 0) {
       await client.query('UPDATE users SET coins = coins - $1 WHERE id = $2', [deducted, userId]);
       await client.query(
@@ -154,29 +145,11 @@ async function expireDue(client, userId) {
   }
   // প্রতি সারির ভাগ (সেন্ট-পূর্ণসংখ্যায়, যোগফল ঠিক `deducted`): যথেষ্ট ব্যালেন্সে পুরো bonus_amount;
   // কম হলে bonus_amount-এর অনুপাতে (নিচের দিকে), শেষ সারি বাকিটা নেয়; শেষ সারির বোনাস ছাড়িয়ে গেলে বাড়তিটা আগের সারিতে।
-  const toC = (v) => Math.round((Number(v) || 0) * 100);
-  const bonusC = due.rows.map((r) => toC(r.bonus_amount));
-  const totalC = bonusC.reduce((s, c) => s + c, 0);
-  const dedC = Math.min(toC(deducted), totalC);
-  let shareC;
-  if (dedC >= totalC) {
-    shareC = bonusC.slice();
-  } else {
-    shareC = bonusC.map((c) => Math.floor((dedC * c) / totalC));
-    const last = shareC.length - 1;
-    shareC[last] = dedC - shareC.slice(0, last).reduce((s, c) => s + c, 0);
-    let excess = Math.max(0, shareC[last] - bonusC[last]);
-    shareC[last] -= excess;
-    for (let i = 0; i < last && excess > 0; i++) {
-      const add = Math.min(excess, bonusC[i] - shareC[i]);
-      shareC[i] += add; excess -= add;
-    }
-  }
   await client.query(
     `UPDATE deposit_turnovers d SET status = 'expired', updated_at = NOW(), expired_deducted = x.share
        FROM (SELECT UNNEST($1::int[]) AS id, UNNEST($2::numeric[]) AS share) x
       WHERE d.id = x.id AND d.status = 'active'`,
-    [due.rows.map((r) => r.id), shareC.map((c) => c / 100)]
+    [due.rows.map((r) => r.id), money.expiryShares(due.rows.map((r) => r.bonus_amount), deducted)]
   );
   return due.rows.length;
 }
@@ -357,7 +330,7 @@ function shape(b) {
   const casinoDone = Number(b.casino_done) || 0;
   const completed = sportsDone + casinoDone;
   const remaining = Math.max(0, required - completed);
-  const percent = required > 0 ? Math.min(100, Math.floor((completed / required) * 100)) : 100;
+  const percent = money.turnoverPercent(completed, required);
   return {
     id: b.id, depositId: b.deposit_id, type: b.source,
     depositAmount: Number(b.deposit_amount) || 0, bonusAmount: Number(b.bonus_amount) || 0,
@@ -390,7 +363,7 @@ async function getTurnoverStatus(userId, extClient, opts = {}) {
     return {
       items, required, completed,
       remaining: Math.max(0, required - completed),
-      percent: required > 0 ? Math.min(100, Math.floor((completed / required) * 100)) : 100,
+      percent: money.turnoverPercent(completed, required),
       sportsDone: items.reduce((s, i) => s + i.sportsDone, 0),
       casinoDone: items.reduce((s, i) => s + i.casinoDone, 0)
     };
@@ -425,7 +398,7 @@ async function forfeitBonuses(userId) {
     if (res.rows.length === 0) { await client.query('ROLLBACK'); return { forfeited: 0, deducted: 0 }; }
     const totalBonus = res.rows.reduce((s, b) => s + (Number(b.bonus_amount) || 0), 0);
     const bal = await client.query('SELECT coins FROM users WHERE id = $1', [userId]);
-    const deducted = deductible(totalBonus, bal.rows[0]?.coins);
+    const deducted = money.deductible(totalBonus, bal.rows[0]?.coins);
     if (deducted > 0) {
       await client.query('UPDATE users SET coins = coins - $1 WHERE id = $2', [deducted, userId]);
       await client.query(

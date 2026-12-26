@@ -28,8 +28,7 @@ const { withMoveLock } = require('../walletMoveLock');
 const { DbgApiError, DbgUserError } = client;
 const UNRESOLVED = ['pending', 'unknown', 'manual_review'];
 
-const round2 = (n) => Math.round(Number(n) * 100) / 100;
-const floor2 = (n) => Math.floor(Number(n) * 100 + 1e-9) / 100;
+const { floor2, round2 } = require('../../utils/money'); // পয়সা পর্যন্ত গোল
 
 function toProvider(bdt, cfg) { return cfg.rate === 1 ? round2(bdt) : round2(Number(bdt) * cfg.rate); }
 function fromProvider(amount, cfg) { return cfg.rate === 1 ? floor2(amount) : floor2(Number(amount) / cfg.rate); }

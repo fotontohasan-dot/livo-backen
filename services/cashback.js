@@ -6,9 +6,9 @@ const { pool } = require('../db');
 const { createBonus } = require('./turnover');
 const { t } = require('../utils/i18n');
 const businessTime = require('../utils/businessTime');
+const money = require('../utils/money');
 
-const CASHBACK_RATE = 0.05;   // নিট লোকসানের ৫%
-const MIN_CASHBACK = 10;      // সর্বনিম্ন ক্লেইম ১০ টাকা
+const { rate: CASHBACK_RATE, min: MIN_CASHBACK } = money.RULES.cashback; // নিট লোকসানের ৫%, সর্বনিম্ন ১০ টাকা
 const CATEGORIES = ['sports', 'casino', 'live'];
 const CATEGORY_LABEL = { sports: 'স্পোর্টস', casino: 'ক্যাসিনো', live: 'লাইভ ডিলার' };
 
@@ -136,7 +136,7 @@ async function getCashbackStatus(userId) {
       continue;
     }
     const netLoss = Number(row.total_bet) - Number(row.total_win);
-    const amount = netLoss > 0 ? Math.floor(netLoss * CASHBACK_RATE) : 0;
+    const amount = money.dailyCashback(netLoss);
     byCategory[cat] = {
       label: CATEGORY_LABEL[cat],
       available: amount >= MIN_CASHBACK && !row.cashback_claimed,
@@ -225,7 +225,7 @@ async function claimCashback(userId, category = 'sports', lang = 'bn') {
       return { success: false, message: t(lang, 'cashback_no_loss') };
     }
 
-    const amount = Math.floor(netLoss * CASHBACK_RATE);
+    const amount = money.dailyCashback(netLoss);
     if (amount < MIN_CASHBACK) {
       await client.query('ROLLBACK');
       return { success: false, message: t(lang, 'cashback_min_amount').replace('{value}', MIN_CASHBACK) };

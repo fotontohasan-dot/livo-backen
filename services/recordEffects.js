@@ -3,11 +3,12 @@
 // গোনার পরে প্রোভাইডার বাজিটা বাতিল করলে গোনাটাও ফেরত যায়।
 const { pool } = require('../db');
 const queue = require('./queue');
+const money = require('../utils/money');
 
 /** ক্যাশব্যাকের জন্য ইউজার কত ফেরত পেয়েছে: বৈধ বাজি + লাভ/ক্ষতি। আংশিক ফেরত (১০০ বাজিতে ৬০) বাদ দিলে ক্ষতি বেশি ধরা হতো। */
 function returnedOf(b) {
   if (b.net_amount === null || b.net_amount === undefined) return 0;
-  return Math.max(0, Math.round((Number(b.valid_bet_amount) + Number(b.net_amount)) * 100) / 100);
+  return Math.max(0, money.round2(Number(b.valid_bet_amount) + Number(b.net_amount)));
 }
 
 async function applySettled(table, rows, baseOf) {

@@ -19,6 +19,7 @@ const passwordHash = require('./passwordHash');
 const { pool } = require('../db');
 const { isAllowedUsername } = require('../utils/identity');
 const secretBox = require('../utils/secretBox');
+const money = require('../utils/money');
 const { verifyTotpTokenWithStep } = require('./twofactor');
 const { validatePassword, ADMIN_MIN_LENGTH } = require('../utils/passwordPolicy');
 
@@ -228,7 +229,7 @@ async function setPassword(id, password) {
 function toAmount(amount) {
   const n = Number(amount);
   if (!Number.isFinite(n) || n <= 0) throw new AgentError('validate_invalid_amount');
-  return Math.round(n * 100) / 100;
+  return money.round2(n);
 }
 
 /** অ্যাডমিন → এজেন্ট। ফেরত: নতুন ব্যালেন্স। */

@@ -107,6 +107,14 @@ function isBlocked(ip) {
   return !!(b && b.until > Date.now());
 }
 
+/** এখন ব্লক থাকা সব IP — সামনের Rust সার্ভার নিজে আটকানোর জন্য (middleware/gatewayBans.js) */
+async function blockedIps() {
+  if (!enabled() || !banEnabled()) return [];
+  await refresh();
+  const now = Date.now();
+  return [...new Set([...permanent, ...[...bans].filter(([, b]) => b.until > now).map(([ip]) => ip)])].filter((ip) => !isTrusted(ip));
+}
+
 function durationFor(offenses, severity) {
   const start = severity === 'critical' ? 2 : 0;
   return STEPS_SEC[Math.min(start + offenses - 1, STEPS_SEC.length - 1)];
@@ -275,7 +283,7 @@ async function rejectMaliciousUpload(req, buf, opts = {}) {
 function _reset() { strikes.clear(); bans.clear(); lastAlert.clear(); permanent = new Set(); whitelist = new Set(); loadedAt = Date.now(); }
 
 module.exports = {
-  report, ban, isBlocked, isTrusted, refresh, ipOf,
+  report, ban, isBlocked, blockedIps, isTrusted, refresh, ipOf,
   classifyText, classifyUrl, classifyBody, scanUpload, rejectMaliciousUpload,
   _reset, _state: { strikes, bans }
 };

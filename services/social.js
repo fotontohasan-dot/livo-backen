@@ -18,7 +18,7 @@ const { t } = require('../utils/i18n');
 const { today: businessToday } = require('../utils/businessTime');
 const { hasApprovedDeposit } = require('./depositGate');
 
-const SHARE_BONUS = 20; // প্রতিদিন ২০ টাকা
+const SHARE_BONUS = require('../utils/money').RULES.shareBonus; // প্রতিদিন ২০ টাকা
 
 // দিনের সংজ্ঞা কেন্দ্রীয় ব্যবসায়িক টাইমজোন থেকে — আগে UTC ধরা হতো, ফলে
 // বাংলাদেশ সময় সন্ধ্যা ৬টায় "আজ" বদলে যেত এবং একই সন্ধ্যায় দুবার ক্লেইম

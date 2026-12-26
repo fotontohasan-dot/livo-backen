@@ -4,6 +4,7 @@
 
 const { pool } = require('../db');
 const { createBonus } = require('./turnover');
+const money = require('../utils/money');
 
 // পুরনো নিয়ম (ফিক্সড): 3win=50, 5win=150, 7win=400, 10win=1000 — বাতিল
 // এরপর ২০% (১০০ বাজিতে ২০ বোনাস) → ৫% (১০০ বাজিতে ৫ বোনাস) → এখন ০.০৫%
@@ -11,16 +12,8 @@ const { createBonus } = require('./turnover');
 // মান নিরাপদে সাপোর্ট করে — তাই আর Math.round দিয়ে পূর্ণসংখ্যায় বৃত্তাকার করা
 // হয় না, শুধু ২ দশমিক ঘরে রাউন্ড করা হয়।
 // Bonus = Min(Max(বাজি × 0.05%, ০.০৫), ৫)
-const STREAK_INTERVAL = 3;
-const STREAK_MIN_BONUS = 0.05;
-const STREAK_MAX_BONUS = 5;
-const STREAK_PERCENT = 0.0005;
-
-function calcStreakBonus(betAmount) {
-  const raw = Number(betAmount || 0) * STREAK_PERCENT;
-  const bounded = Math.min(STREAK_MAX_BONUS, Math.max(STREAK_MIN_BONUS, raw));
-  return Math.round(bounded * 100) / 100; // ২ দশমিক ঘর পর্যন্ত (coins NUMERIC(14,2))
-}
+const { interval: STREAK_INTERVAL, min: STREAK_MIN_BONUS, max: STREAK_MAX_BONUS, rate: STREAK_PERCENT } = money.RULES.streak;
+const calcStreakBonus = money.streakBonus;
 
 // গেমের ফলাফল রেকর্ড করা।
 // won = true (জিতেছে) হলে স্ট্রিক +১, false হলে ০।

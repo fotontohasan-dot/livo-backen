@@ -52,7 +52,7 @@ const toDate = (v) => {
   return new Date(n < 1e12 ? n * 1000 : n);
 };
 const num = (v) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
-const r2 = (n) => (n === null ? null : Math.round(n * 100) / 100);
+const r2 = (n) => (n === null ? null : require('../../utils/money').round2(n));
 
 /** provider record → dbg_bet_records row (amounts in BDT, rate 1). */
 function normalize(rec, feed) {

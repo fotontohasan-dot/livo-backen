@@ -6,26 +6,17 @@ const { pool } = require('../db');
 const { matchBlock, maxWinExceeded, startedSql, MATCH_COLUMNS, BETTING_CLOSED_MATCH_STATUSES } = require('./bettingGuard');
 const { addTurnover } = require('./turnover');
 const { t } = require('../utils/i18n');
+const money = require('../utils/money');
 const { getSetting } = require('./settings');
 const { resolveOdd, isRunnerSuspended } = require('./oddsResolver');
 
-const MIN_STAKE = 10;
-const MAX_SELECTIONS = 12;
+const { minStake: MIN_STAKE, maxSelections: MAX_SELECTIONS } = money.RULES.accumulator;
 
-// সিলেকশন সংখ্যা অনুযায়ী Boost শতাংশ
-function boostFor(count) {
-  if (count >= 5) return 30;
-  if (count === 4) return 20;
-  if (count === 3) return 10;
-  return 0; // ১-২ সিলেকশনে বুস্ট নেই
-}
+// সিলেকশন সংখ্যা অনুযায়ী Boost শতাংশ (৩ → ১০, ৪ → ২০, ৫+ → ৩০)
+const boostFor = money.accaBoost;
 
 // মোট অডস, বুস্ট ও সম্ভাব্য জয় — বসানোর সময় আর লেগ বাতিলের পরে একই সূত্র
-function price(stake, odds) {
-  const boost = boostFor(odds.length);
-  const totalOdd = parseFloat(odds.reduce((a, o) => a * Number(o), 1).toFixed(2));
-  return { totalOdd, boost, potentialWin: Math.floor(Number(stake) * totalOdd * (1 + boost / 100) + 1e-6) };
-}
+const price = money.accaPrice;
 
 // অ্যাকুমুলেটর বাজি স্থাপন
 // selections = [{ match_id, market_id, market_name, runner, odd }, ...]

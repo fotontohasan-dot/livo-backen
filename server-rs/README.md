@@ -4,8 +4,9 @@
 
 | কে | কী |
 |---|---|
-| Rust | CSS, JS, ছবি, ফন্ট, ভিডিও (`src/assets.rs`), WebSocket ও বাকি সব Node-এ পাঠানো (`src/proxy.rs`) |
-| Node | সব পাতা, API, লগইন, ওয়ালেট, পেমেন্ট, ফায়ারওয়াল, ডাটাবেস |
+| Rust | পাহারা (`src/guard.rs`): ব্লক করা IP, HTTPS ও ডোমেইন রিডাইরেক্ট, `ORIGIN_VERIFY_SECRET`, `ADMIN_ALLOWED_IPS` |
+| Rust | CSS, JS, ছবি, ফন্ট, ভিডিও (`src/assets.rs`); WebSocket ও বাকি সব Node-এ পাঠানো (`src/proxy.rs`) |
+| Node | সব পাতা, API, লগইন, ডাটাবেস; আক্রমণ চেনা, স্ট্রাইক গোনা ও ব্লক বসানো (`services/securityShield.js`) |
 
 চালানো: `cd server-rs && cargo build --release && cd .. && ./server-rs/target/release/livo_server`
 (`.env` পড়ে শুধু Node; PORT ও TRUST_PROXY_HOPS আসল পরিবেশে বসান।)
@@ -14,9 +15,8 @@ Docker: `docker build --target production-rust .`। `render.yaml` এখনো 
 ## জানা দরকার
 
 - Node-এর জন্য `TRUST_PROXY_HOPS` নিজে এক বাড়ে। আপনি আগের মানই রাখবেন (সর্বোচ্চ ৪)।
-- Node কোনো IP-কে ৪০৩ দিলে ৬০ সেকেন্ড তার ফাইলের অনুরোধও Node ঠিক করে, তাই ব্লক ফাইলেও চলে। ব্লক হওয়া IP শুধু ফাইল চাইলে (কোনো পাতা না খুলে) ফাইলটা পায়।
+- Rust ব্লক তালিকা Node থেকে নেয় ১৫ সেকেন্ড পরপর, আর কেউ ৪০৩ পেলে সাথে সাথে। টাকার কলব্যাক ও হেলথচেক কখনো আটকায় না।
 - ঠিকানায় না-এনকোড করা `"`, `<` বা `>` থাকলে ৪০০ যায়; Node এগুলো মেনে নিত।
-- `ORIGIN_VERIFY_SECRET` বসানো থাকলে সব অনুরোধ Node-এ যায়।
 - প্রোভাইডারের IP তালিকায় `127.0.0.1` রাখবেন না: Node এখন সব সংযোগ 127.0.0.1 থেকে পায় (`middleware/providerAuth.js`)।
 - Node থেমে গেলে Rust-ও থামে, যাতে প্ল্যাটফর্ম দুটোই আবার চালু করে।
 

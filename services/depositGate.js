@@ -4,16 +4,12 @@
 
 const { pool } = require('../db');
 const businessTime = require('../utils/businessTime');
+const money = require('../utils/money');
 
-// সাধারণ দৈনিক পুরস্কারের অঙ্ক (হুইল, সোনার ডিম, লাল খাম) — ছোট অঙ্কের সম্ভাবনা বেশি
-const NORMAL_AMOUNTS = [5, 7, 10, 13, 15, 20];
-const NORMAL_WEIGHTS = [30, 25, 20, 13, 8, 4];
-// বড় অঙ্ক — শুধু হুইলে, প্রতি ইউজার ৩০ দিনে একবার
-const BIG_AMOUNTS = [50, 90];
-const BIG_COOLDOWN_DAYS = 30;
-// একই দিনে তিন পুরস্কারের সাধারণ অঙ্কের মোট ≤ আজকের approved ডিপোজিট মোটের ৫%
-const DAILY_CAP_RATE = 0.05;
-const MIN_REWARD = 3;
+// সাধারণ অঙ্ক (হুইল, সোনার ডিম, লাল খাম), তাদের ওজন, আর শুধু হুইলের বড় অঙ্ক (প্রতি ইউজার ৩০ দিনে একবার)।
+// একই দিনে তিন পুরস্কারের সাধারণ অঙ্কের মোট ≤ আজকের approved ডিপোজিটের ৫%, তবে অন্তত ৩ টাকা। মান: native/data/money.json
+const { amounts: NORMAL_AMOUNTS, weights: NORMAL_WEIGHTS, bigAmounts: BIG_AMOUNTS, bigCooldownDays: BIG_COOLDOWN_DAYS,
+  capRate: DAILY_CAP_RATE, min: MIN_REWARD } = money.RULES.dailyReward;
 
 // ইউজারের অন্তত একটি approved ডিপোজিট আছে কিনা
 async function hasApprovedDeposit(userId, db = pool) {
@@ -63,10 +59,7 @@ async function hasRecentBigPrize(userId, db = pool) {
 }
 
 // সীমা ছুঁলে পুরস্কার অবশিষ্ট সীমা পর্যন্ত কমে, তবে অন্তত MIN_REWARD (৩ টাকা)
-function capReward(prize, depositTotal, usedToday) {
-  const remaining = Math.floor(Number(depositTotal) * DAILY_CAP_RATE) - Number(usedToday);
-  return Math.max(MIN_REWARD, Math.min(prize, remaining));
-}
+const { capReward } = money;
 
 module.exports = {
   hasApprovedDeposit, todayApprovedDepositTotal, todayNormalRewardTotal, hasRecentBigPrize, capReward,

@@ -51,6 +51,7 @@ global.__bet420Server = server; // গ্রেসফুল শাটডাউ�
 // তখন `secure` কুকি কখনো সেট হয় না এবং ব্যবহারকারী প্রতিবার লগআউট দেখে।
 app.set('trust proxy', require('./utils/trustProxy').resolveTrustProxyHops(process.env.TRUST_PROXY_HOPS));
 
+app.use(require('./middleware/gatewayBans').gatewayBans());
 // ==================== অ্যাপ-স্তরের ফায়ারওয়াল (middleware/edgeFirewall.js) ====================
 // .env/.git/সোর্স ফাইল/wp-admin/*.php/পাথ-ট্র্যাভার্সাল ইত্যাদি প্রোব সাথে সাথে 404;
 // বারবার প্রোব করা IP সাময়িক ব্লক। trust proxy-র পরে, যাতে req.ip আসল ক্লায়েন্ট IP হয়;

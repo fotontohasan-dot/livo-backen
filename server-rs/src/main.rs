@@ -1,27 +1,27 @@
 //! Livo-র Rust সার্ভার। PORT-এ শোনে, নিজের নেওয়া অনুরোধ মেটায়, বাকি সব ভেতরের Node-এ পাঠায় (server.js)।
 mod assets;
 mod config;
+mod guard;
 mod proxy;
 
 use bytes::Bytes;
 use futures_util::TryStreamExt;
 use http_body_util::{combinators::BoxBody, BodyExt, Full, StreamBody};
 use hyper::body::{Frame, Incoming};
-use hyper::header::{self, HeaderMap};
+use hyper::header::HeaderMap;
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
-use std::collections::HashMap;
 use std::convert::Infallible;
 use std::net::IpAddr;
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::time::Duration;
 use tokio::io::AsyncReadExt;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{signal, SignalKind};
-use tokio::sync::watch;
+use tokio::sync::{watch, Notify};
 use tokio_util::task::TaskTracker;
 
 pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
@@ -34,76 +34,68 @@ pub fn file_body(f: tokio::fs::File, len: u64) -> Body {
     StreamBody::new(tokio_util::io::ReaderStream::with_capacity(f.take(len), 64 * 1024).map_ok(Frame::data).map_err(BoxError::from)).boxed()
 }
 
-/// Node যে IP-কে ৪০৩ দিয়েছে তার ফাইলের অনুরোধও কিছুক্ষণ Node ঠিক করে, যাতে ফায়ারওয়ালের ব্লক ফাইলেও চলে।
-const WATCH: Duration = Duration::from_secs(60);
-const WATCH_MAX: usize = 20_000;
+/// ব্লক তালিকা এতক্ষণ পরপর আসে; Node কাউকে ৪০৩ দিলে সাথে সাথে
+const BANS_EVERY: Duration = Duration::from_secs(15);
 
 struct App {
     cfg: config::Config,
     assets: Arc<assets::Assets>,
     node: proxy::Node,
-    refused: Mutex<HashMap<IpAddr, Instant>>,
+    guard: guard::Guard,
+    /// Node-কে দেখানোর টোকেন (middleware/gatewayBans.js)
+    token: String,
+    recheck: Notify,
 }
 
 impl App {
     /// ক্লায়েন্টের আসল IP, Express-এর 'trust proxy' = hops নিয়মে
     fn client_ip(&self, h: &HeaderMap, peer: IpAddr) -> IpAddr {
         if self.cfg.hops == 0 {
-            return peer;
+            return peer.to_canonical();
         }
         let chain: Vec<&str> = h.get_all("x-forwarded-for").iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(',')).map(str::trim).filter(|s| !s.is_empty()).collect();
         let at = chain.len().saturating_sub(self.cfg.hops as usize);
-        chain.get(at).and_then(|s| s.parse().ok()).unwrap_or(peer)
+        chain.get(at).and_then(|s| s.parse::<IpAddr>().ok()).unwrap_or(peer).to_canonical()
     }
 
-    fn is_refused(&self, ip: IpAddr) -> bool {
-        self.refused.lock().map_or(true, |m| m.get(&ip).is_some_and(|t| t.elapsed() < WATCH))
-    }
-
-    fn note_refused(&self, ip: IpAddr) {
-        if let Ok(mut m) = self.refused.lock() {
-            if m.len() >= WATCH_MAX {
-                m.retain(|_, t| t.elapsed() < WATCH);
+    /// Node-এর ব্লক তালিকা অনুসরণ। Node সাড়া না দিলে শেষ তালিকাটাই চলে।
+    async fn follow_bans(&self) {
+        loop {
+            match self.node.bans(&self.token).await {
+                Some(list) => {
+                    self.guard.set_banned(&list);
+                    // আক্রমণের সময় প্রতিটা ৪০৩-এ Node-কে জিজ্ঞেস করা হয় না
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    let _ = tokio::time::timeout(BANS_EVERY, self.recheck.notified()).await;
+                }
+                None => tokio::time::sleep(Duration::from_secs(2)).await,
             }
-            if m.len() < WATCH_MAX {
-                m.insert(ip, Instant::now());
-            }
         }
-    }
-
-    /// রিডাইরেক্ট বা CDN যাচাই লাগতে পারে এমন অনুরোধ Node-এর (middleware/edgeGuard.js, app.js CANONICAL_HOST)
-    fn node_decides(&self, h: &HeaderMap) -> bool {
-        if self.cfg.origin_secret || h.contains_key("x-forwarded-host") {
-            return true;
-        }
-        if self.cfg.production && h.get("x-forwarded-proto").is_some_and(|v| v != "https") {
-            return true;
-        }
-        let host = h.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
-        !self.cfg.canonical_host.is_empty() && host != self.cfg.canonical_host
     }
 
     async fn handle(&self, req: Request<Incoming>, peer: IpAddr) -> Response<Body> {
         let ip = self.client_ip(req.headers(), peer);
-        if !self.node_decides(req.headers()) && !self.is_refused(ip) {
-            if let Some(r) = self.assets.serve(&req).await {
-                return r;
-            }
+        if let Some(r) = self.guard.check(&req, ip) {
+            return r;
+        }
+        if let Some(r) = self.assets.serve(&req).await {
+            return r;
         }
         let res = self.node.forward(req, peer).await;
         if res.status() == StatusCode::FORBIDDEN {
-            self.note_refused(ip);
+            self.recheck.notify_one();
         }
         res
     }
 }
 
-fn spawn_node(cfg: &config::Config) -> std::io::Result<tokio::process::Child> {
+fn spawn_node(cfg: &config::Config, token: &str) -> std::io::Result<tokio::process::Child> {
     let mut c = tokio::process::Command::new(&cfg.node_command[0]);
     c.args(&cfg.node_command[1..])
         .current_dir(&cfg.root)
         .env("PORT", cfg.node_port.to_string())
         .env("BIND_HOST", "127.0.0.1")
+        .env("LIVO_GATEWAY_TOKEN", token)
         .env("TRUST_PROXY_HOPS", (cfg.hops + 1).to_string());
     // Rust হঠাৎ মারা গেলে Node যেন একা পড়ে না থাকে
     unsafe {
@@ -123,10 +115,15 @@ async fn run() -> Result<u8, BoxError> {
     let assets = Arc::new(assets::Assets::load(&cfg.root, cfg.built_js)?);
     let listener = TcpListener::bind(("0.0.0.0", cfg.port)).await?;
     let (mut term, mut int) = (signal(SignalKind::terminate())?, signal(SignalKind::interrupt())?);
-    let mut node = spawn_node(&cfg)?;
+    let mut secret = [0u8; 32];
+    getrandom::fill(&mut secret).map_err(|e| e.to_string())?;
+    let token: String = secret.iter().map(|b| format!("{b:02x}")).collect();
+    let mut node = spawn_node(&cfg, &token)?;
     println!("✅ Rust সার্ভার পোর্ট {} ({}টা ফাইল), ভেতরে Node পোর্ট {}", cfg.port, assets.len(), cfg.node_port);
 
-    let app = Arc::new(App { node: proxy::Node::new(cfg.node_port, cfg.hops), cfg, assets, refused: Mutex::default() });
+    let app = Arc::new(App { node: proxy::Node::new(cfg.node_port, cfg.hops), guard: guard::Guard::from_env(cfg.hops), cfg, assets, token, recheck: Notify::new() });
+    let watcher = app.clone();
+    tokio::spawn(async move { watcher.follow_bans().await });
     let (stop, stopping) = watch::channel(false);
     let open = TaskTracker::new();
     let mut http = http1::Builder::new();

@@ -1,9 +1,10 @@
 //! Livo-র Rust কোর। Node এটা WebAssembly হিসেবে চালায় (utils/rustCore.js)।
-//! প্রতিটা কল: UTF-8 JSON ঢোকে, UTF-8 JSON বেরোয়। কোনো I/O নেই।
+//! কল দুই ধরনের: JSON ঢোকে-বেরোয়, নয়তো সরাসরি সংখ্যা (money.rs)। কোনো I/O নেই।
 mod content;
 mod game_match;
 mod js;
 mod live_cards;
+pub mod money;
 mod password;
 
 use serde_json::Value;
@@ -59,6 +60,12 @@ exports! {
     game_strip_copy_number => game_match::strip_copy_number_json,
     game_keys_for => game_match::keys_for_json,
     game_match => game_match::match_game,
+    money_constants => money::constants,
+    money_acca_price => money::acca_price,
+    money_referral_slab => money::referral_slab,
+    money_referral_tier => money::referral_tier,
+    money_expiry_shares => money::expiry_shares,
+    money_prize_split => money::prize_split,
 }
 
 /// # Safety

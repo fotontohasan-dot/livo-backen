@@ -137,9 +137,7 @@ const failResponse = (code, message) => ({ code, message: message || 'error' });
 // ==================== money ====================
 
 const r4 = (n) => Math.round(Number(n) * 10000) / 10000;
-const r2 = (n) => Math.round(Number(n) * 100) / 100;
-const ceil2 = (n) => Math.ceil(Number(n) * 100 - 1e-9) / 100;
-const floor2 = (n) => Math.floor(Number(n) * 100 + 1e-9) / 100;
+const { ceil2, floor2, round2: r2 } = require('../utils/money'); // পয়সা পর্যন্ত গোল
 const rate = () => api.getConfig().rate || 1;
 /** provider amount → BDT for a debit (never under-charge) */
 const debitBdt = (x) => ceil2(Number(x) / rate());

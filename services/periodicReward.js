@@ -1,27 +1,17 @@
 // services/periodicReward.js
 // সাপ্তাহিক ক্যাশব্যাক + মাসিক রিওয়ার্ড।
-// সাপ্তাহিক: গত ৭ দিনের নিট লস (bet - win) এর ১০%, সর্বোচ্চ ৫০০০০, সপ্তাহে একবার।
+// সাপ্তাহিক: গত ৭ দিনের নিট লস (bet - win) এর ১০%, সর্বোচ্চ ৫০০, সপ্তাহে একবার।
 // মাসিক: গত ক্যালেন্ডার মাসের sports turnover টয়ার বোনাস, মাসে একবার।
 
 const { pool } = require('../db');
 const { createBonus } = require('./turnover');
 const { t } = require('../utils/i18n');
 const businessTime = require('../utils/businessTime');
+const money = require('../utils/money');
 const { hasApprovedDeposit } = require('./depositGate');
 
-const WEEKLY_RATE = 0.10;
-const WEEKLY_MAX = 500; // সাপ্তাহিক সর্বোচ্চ ৫০০ (এবং যোগ্য টার্নওভারের ০.৫%)
-const MONTHLY_MAX = 1000; // মাসিক সর্বোচ্চ ১০০০ (এবং যোগ্য টার্নওভারের ০.৫%)
-const TURNOVER_CAP_RATE = 0.005;
-const WEEKLY_MIN = 50; // সর্বনিম ক্লেইম
-
-// মাসিক টিয়ার (গত মাসের মোট বাজি → বোনাস)
-const MONTHLY_TIERS = [
-  { min: 50000, bonus: 500 },
-  { min: 200000, bonus: 2500 },
-  { min: 500000, bonus: 7000 },
-  { min: 1000000, bonus: 15000 }
-];
+// হার, সীমা ও ধাপ: native/data/money.json
+const { weekly: { min: WEEKLY_MIN }, monthly: { tiers: MONTHLY_TIERS } } = money.RULES;
 
 // সপ্তাহের শনাক্তকার (যেমন 2026-W08) — ক্লেইম ডুপ্লিকেট আটকাতে
 function weekKey(d = new Date()) {
@@ -58,11 +48,8 @@ async function getWeeklyStatus(userId) {
   );
   const totalBet = Number(r.rows[0].bet) + sports.bet;
   const netLoss = totalBet - (Number(r.rows[0].win) + sports.win);
-  let amount = netLoss > 0 ? Math.floor(netLoss * WEEKLY_RATE) : 0;
-  // যোগ্য টার্নওভার = একই ৭ দিনের মোট বাজি; রিওয়ার্ড তার ০.৫%-এর বেশি হবে না
-  const turnoverCap = Math.floor(totalBet * TURNOVER_CAP_RATE);
-  if (amount > turnoverCap) amount = turnoverCap;
-  if (amount > WEEKLY_MAX) amount = WEEKLY_MAX;
+  // নিট লসের ১০%, তবে একই ৭ দিনের মোট বাজির ০.৫% ও ৫০০ টাকার বেশি নয়
+  const amount = money.weeklyCashback(netLoss, totalBet);
 
   const wk = weekKey();
   const claimed = await pool.query(
@@ -137,15 +124,8 @@ async function getMonthlyStatus(userId) {
   );
   const turnover = Number(r.rows[0].turnover);
 
-  // সর্বোচ্ প্রাপ্য টিয়ার
-  let bonus = 0;
-  for (const t of MONTHLY_TIERS) {
-    if (turnover >= t.min) bonus = t.bonus;
-  }
-  // গত মাসের যোগ্য টার্নওভারের ০.৫%-এর বেশি নয়, সর্বোচ্চ ১০০০
-  const monthlyTurnoverCap = Math.floor(turnover * TURNOVER_CAP_RATE);
-  if (bonus > monthlyTurnoverCap) bonus = monthlyTurnoverCap;
-  if (bonus > MONTHLY_MAX) bonus = MONTHLY_MAX;
+  // প্রাপ্য টিয়ার, তবে টার্নওভারের ০.৫% ও ১০০০ টাকার বেশি নয়
+  const bonus = money.monthlyReward(turnover);
 
   const claimed = await pool.query(
     `SELECT id FROM periodic_claims WHERE user_id = $1 AND claim_type = 'monthly' AND period_key = $2`,

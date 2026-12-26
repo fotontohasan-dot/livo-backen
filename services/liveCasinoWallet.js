@@ -64,8 +64,7 @@ function envNum(name, def) {
 }
 function csv(s) { return String(s).split(',').map((x) => x.trim()).filter(Boolean); }
 
-const round2 = (n) => Math.round(Number(n) * 100) / 100;
-const floor2 = (n) => Math.floor(Number(n) * 100 + 1e-9) / 100;
+const { floor2, round2 } = require('../utils/money'); // পয়সা পর্যন্ত গোল
 
 // ==================== alerts ====================
 

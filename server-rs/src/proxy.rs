@@ -11,7 +11,7 @@ use std::time::Duration;
 use crate::{full, Body};
 
 pub struct Node {
-    client: Client<HttpConnector, Incoming>,
+    client: Client<HttpConnector, Body>,
     authority: String,
     trusts_client: bool,
 }
@@ -81,6 +81,20 @@ impl Node {
         Node { client, authority: format!("127.0.0.1:{port}"), trusts_client: hops > 0 }
     }
 
+    /// ব্লক করা IP-র তালিকা (middleware/gatewayBans.js); Node এখনো চালু না হলে None
+    pub async fn bans(&self, token: &str) -> Option<String> {
+        let uri = format!("http://{}{}bans", self.authority, crate::guard::INTERNAL);
+        let req = Request::builder().uri(uri).header("x-livo-gateway", token).body(full("")).ok()?;
+        let ask = async {
+            let res = self.client.request(req).await.ok()?;
+            if res.status() != StatusCode::OK {
+                return None;
+            }
+            String::from_utf8(res.into_body().collect().await.ok()?.to_bytes().to_vec()).ok()
+        };
+        tokio::time::timeout(Duration::from_secs(5), ask).await.ok()?
+    }
+
     pub async fn forward(&self, mut req: Request<Incoming>, peer: IpAddr) -> Response<Body> {
         let target = req.uri().path_and_query().map_or("/", |p| p.as_str());
         let Ok(uri) = Uri::builder().scheme("http").authority(self.authority.as_str()).path_and_query(target).build() else {
@@ -97,6 +111,7 @@ impl Node {
             req.headers_mut().insert(header::UPGRADE, proto.clone());
         }
 
+        let req = req.map(|b| b.map_err(|e| -> crate::BoxError { e.into() }).boxed());
         let mut res = match self.client.request(req).await {
             Ok(r) => r,
             Err(e) => {

@@ -1,6 +1,7 @@
 // services/paymentFees.js
 // ডিপোজিট/উইথড্র কমিশন: অ্যাডমিন সেটিংয়ের শতাংশ মোট টাকা থেকে কাটা যায়। ডিফল্ট ০ = কিছুই কাটে না।
 // শতাংশ সেভ করা থাকলেও কাটা হয় শুধু ENFORCE_KEY হুবহু 'true' হলে (POST /admin/settings/commission: settings_edit + 2FA + অডিট)।
+const money = require('../utils/money');
 const { parseNumber, SETTING_RULES } = require('../utils/numberRules');
 
 const ENFORCE_KEY = 'commission_enforcement_enabled';
@@ -22,8 +23,6 @@ async function feePercent(type, db) {
 }
 
 /** amount-এর ওপর কমিশন, পয়সা পর্যন্ত (পূর্ণসংখ্যায় হিসাব, নিচের দিকে) */
-function feeOf(amount, percent) {
-  return Math.floor(Math.round(Number(amount) * 100) * Math.round(percent * 100) / 10000) / 100;
-}
+const feeOf = money.fee;
 
 module.exports = { ENFORCE_KEY, feePercent, feeOf };

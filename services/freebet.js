@@ -6,21 +6,13 @@ const { pool } = require('../db');
 const { createBonus } = require('./turnover');
 const { getSetting } = require('./settings');
 const { t } = require('../utils/i18n');
+const money = require('../utils/money');
 const { recordFreeBetGrantFailure } = require('./freebetAlert');
 
 // প্রথম-ডিপোজিট ফ্রি বেট (reason = 'first_deposit')
 const FIRST_DEPOSIT_REASON = 'first_deposit';
-const FIRST_DEPOSIT_MIN_AMOUNT = 500;     // এর নিচে যোগ্য নয়
-const FIRST_DEPOSIT_TIER_LIMIT = 10000;   // ≤ এটা হলে ছোট অঙ্ক, > হলে বড় অঙ্ক
-const FIRST_DEPOSIT_SMALL = 30;
-const FIRST_DEPOSIT_LARGE = 50;
-
-// ডিপোজিট অঙ্ক থেকে প্রথম-ডিপোজিট ফ্রি বেটের পরিমাণ (০ = যোগ্য নয়)
-function firstDepositFreeBetAmount(depositAmount) {
-  const a = Number(depositAmount);
-  if (!Number.isFinite(a) || a < FIRST_DEPOSIT_MIN_AMOUNT) return 0;
-  return a <= FIRST_DEPOSIT_TIER_LIMIT ? FIRST_DEPOSIT_SMALL : FIRST_DEPOSIT_LARGE;
-}
+// ডিপোজিট অঙ্ক থেকে প্রথম-ডিপোজিট ফ্রি বেটের পরিমাণ (০ = যোগ্য নয়): ≥৫০০ → ৩০, >১০০০০ → ৫০
+const firstDepositFreeBetAmount = money.firstDepositFreeBet;
 
 // ইউজারকে ফ্রি বেট দেওয়া
 async function grantFreeBet(userId, amount, reason) {

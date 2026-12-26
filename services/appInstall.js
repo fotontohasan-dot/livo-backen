@@ -5,7 +5,7 @@
 const { pool } = require('../db');
 const { createBonus } = require('./turnover');
 
-const APP_BONUS = 30; // টাকা; পপ-আপেও এই অঙ্কই লেখা থাকে
+const APP_BONUS = require('../utils/money').RULES.appBonus; // টাকা; পপ-আপেও এই অঙ্কই লেখা থাকে
 
 async function isInstalled(userId) {
   return (await pool.query('SELECT 1 FROM app_installs WHERE user_id = $1', [userId])).rowCount > 0;

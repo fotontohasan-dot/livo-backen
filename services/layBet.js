@@ -10,16 +10,15 @@
 // UP so the house is never short-changed by rounding.
 // ---------------------------------------------------------------------------
 
+const money = require('../utils/money');
+
 function normalizeBetType(raw) {
   const t = String(raw == null ? 'back' : raw).trim().toLowerCase();
   return t === 'lay' ? 'lay' : t === 'back' ? 'back' : null; // null = invalid
 }
 
-// round to cents first so 100 * (1.85 - 1) = 85.00000000000001 does not become 86
-function calcLiability(stake, layOdd) {
-  const raw = Math.round(Number(stake) * (Number(layOdd) - 1) * 100) / 100;
-  return Math.ceil(raw);
-}
+// rounded to cents first, then UP to whole coins (native/src/money.rs)
+const calcLiability = money.layLiability;
 
 // What the user risks at placement (and what is deducted from the wallet).
 function calcRisk(betType, stake, odd) {
@@ -30,7 +29,7 @@ function calcRisk(betType, stake, odd) {
 // bets is already inside stake*odd).
 function calcPotentialPayout(betType, stake, odd) {
   if (betType === 'lay') return Number(stake) + calcLiability(stake, odd);
-  return Math.floor(Number(stake) * Number(odd));
+  return money.backPayout(stake, odd);
 }
 
 // Did the BET win, given the market's winning runner?
@@ -48,7 +47,7 @@ function settlementCredit(bet, won) {
     const liability = bet.liability != null ? Number(bet.liability) : calcLiability(bet.stake, bet.odd);
     return Number(bet.stake) + liability;
   }
-  return Math.floor(Number(bet.stake) * Number(bet.odd));
+  return money.backPayout(bet.stake, bet.odd);
 }
 
 module.exports = { normalizeBetType, calcLiability, calcRisk, calcPotentialPayout, betWins, settlementCredit };
