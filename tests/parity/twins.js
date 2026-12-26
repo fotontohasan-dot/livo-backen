@@ -41,7 +41,7 @@ async function newUser(over = {}, sess = {}) {
 }
 
 // ইউজারের সাথে জড়ানো সব টেবিল; id আলাদা হবেই, সময় শুধু আছে কি নেই
-const TABLES = ['turnover_events', 'coin_transactions', 'notifications', 'deposit_turnovers', 'wheel_spins', 'daily_rewards', 'user_missions', 'mission_claims', 'user_daily_rewards', 'daily_losses', 'periodic_claims', 'loyalty_ledger', 'user_badges', 'streak_bonuses', 'free_bets', 'social_shares', 'vip_scratch_cards', 'vip_reward_history', 'bets', 'accumulators'];
+const TABLES = ['coin_transactions', 'notifications', 'deposit_turnovers', 'wheel_spins', 'daily_rewards', 'user_missions', 'mission_claims', 'user_daily_rewards', 'daily_losses', 'periodic_claims', 'loyalty_ledger', 'user_badges', 'streak_bonuses', 'free_bets', 'social_shares', 'vip_scratch_cards', 'vip_reward_history', 'bets', 'accumulators'];
 async function snapshot(u) {
   const out = {};
   for (const t of TABLES) {
@@ -85,7 +85,7 @@ const count = () => checks;
 const finish = (title, clean = async () => {}) => async (err) => {
   if (err) failures.push(err.stack);
   const ids = (await q('SELECT id FROM users WHERE username LIKE $1', [`${TAG}%`])).rows.map((r) => r.id);
-  for (const t of [...TABLES, 'payment_requests', 'bank_cards', 'withdraw_pin_logs', 'tournament_participants']) await q(`DELETE FROM ${t} WHERE user_id = ANY($1)`, [ids]).catch((e) => failures.push(`মোছা ${t}: ${e.message}`));
+  for (const t of [...TABLES, 'turnover_events', 'payment_requests', 'bank_cards', 'withdraw_pin_logs', 'tournament_participants']) await q(`DELETE FROM ${t} WHERE user_id = ANY($1)`, [ids]).catch((e) => failures.push(`মোছা ${t}: ${e.message}`));
   await q('DELETE FROM referrals WHERE referrer_id = ANY($1) OR referred_id = ANY($1)', [ids]); await q('UPDATE users SET referred_by_id = NULL WHERE referred_by_id = ANY($1)', [ids]); await q('DELETE FROM admin_logs WHERE admin_id = ANY($1)', [ids]);
   const links = await q("SELECT c.conrelid::regclass::text AS t, a.attname AS c FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1] WHERE c.contype = 'f' AND c.confrelid = 'users'::regclass AND c.confdeltype = 'a' AND c.conrelid <> c.confrelid");
   for (const { t, c } of links.rows) await q(`DELETE FROM ${t} WHERE ${c} = ANY($1)`, [ids]).catch(() => {});
