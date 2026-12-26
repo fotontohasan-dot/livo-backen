@@ -158,6 +158,7 @@ jobs:
         node tests/parity/approve.js
         node tests/parity/ipn.js
         node tests/parity/recover.js
+        node tests/parity/edit.js
         node tests/parity/sms.js
         node tests/parity/ewallet.js
         node tests/parity/casino.js
@@ -219,6 +220,7 @@ jobs:
         node tests/parity/approve.js
         node tests/parity/ipn.js
         node tests/parity/recover.js
+        node tests/parity/edit.js
         node tests/parity/sms.js
         node tests/parity/ewallet.js
         node tests/parity/casino.js

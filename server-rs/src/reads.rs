@@ -467,6 +467,9 @@ impl Reads {
         if let Some(what) = crate::gateway::Return::find(path) {
             return (self.pays_on && self.store.is_some()).then_some(Action::Return(what));
         }
+        if let Some(e) = crate::edit::Edit::find(path) {
+            return self.accounts.on().then_some(Action::Edit(e));
+        }
         if let Some(link) = crate::recover::find(path) {
             return self.accounts.on().then_some(Action::Recover(link));
         }
@@ -522,7 +525,7 @@ impl Reads {
                 reference.as_deref().is_none_or(valid_reference).then_some(())?;
                 (Work::Bet(slip, reference), token)
             }
-            Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino(_) | Action::Ipn | Action::Sms | Action::Return(_) | Action::Recover(_) | Action::Ewallet(_) => return None,
+            _ => return None,
         };
         let mut conn = self.db.get().await?;
         let session = self.sessions.load(h, &conn).await??;
@@ -541,11 +544,12 @@ impl Reads {
         let who = Who::User(user.id);
         let mut quota = (&USER, self.general.hit(who.clone(), &USER)?);
         let limited = match action {
-            Action::Claim(Claim::Weekly | Claim::Monthly) | Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino(_) | Action::Ipn | Action::Sms | Action::Return(_) | Action::Recover(_) | Action::Ewallet(_) => None,
+            Action::Claim(Claim::Weekly | Claim::Monthly) => None,
             Action::Claim(Claim::DailyLogin) => Some((&self.daily_login, &CLAIMS)),
             Action::Claim(_) => Some((&self.claims, &CLAIMS)),
             Action::Bet(Some(_)) => Some((&self.bets, &BETS)),
             Action::Bet(None) => Some((&self.accas, &BETS)),
+            _ => None,
         };
         if let Some((counter, limit)) = limited {
             match counter.count(who, limit)? {
@@ -554,9 +558,9 @@ impl Reads {
                     // Node-এর গোনা আলাদা, তাই সীমা শেষের উত্তরও এখান থেকেই
                     self.sessions.touch(&session, &conn).await;
                     let (body, after) = match action {
-                        Action::Claim(_) | Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino(_) | Action::Ipn | Action::Sms | Action::Return(_) | Action::Recover(_) | Action::Ewallet(_) => (json!({ "ok": false, "success": false, "message": texts.get("profile_msg_30") }), None),
                         // বাজির সীমা পেরোলে নিরাপত্তা-লগে ওঠে
                         Action::Bet(on) => (json!({ "success": false, "error": texts.get("common_rate_limited") }), Some(After { kind: "limited", user: user.id, id: on.unwrap_or(0), ip: None })),
+                        _ => (json!({ "ok": false, "success": false, "message": texts.get("profile_msg_30") }), None),
                     };
                     let reply = Reply { status: StatusCode::TOO_MANY_REQUESTS, origin, ..Reply::json(body.to_string().into()) };
                     return Some((self.reply(h, reply, encoding, Some(&session), (limit, (0, reset)))?, after));
@@ -571,7 +575,7 @@ impl Reads {
         };
         let back = match action {
             Action::Claim(c) => c.back(),
-            Action::Bet(_) | Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino(_) | Action::Ipn | Action::Sms | Action::Return(_) | Action::Recover(_) | Action::Ewallet(_) => None,
+            _ => None,
         };
         let done = match verdict {
             Err(said) => {
@@ -673,6 +677,8 @@ pub enum Action {
     Casino(Door),
     /// SSLCommerz-এর IPN (gateway.rs)
     Ipn,
+    /// নিজের তথ্য বদল (edit.rs)
+    Edit(crate::edit::Edit),
     /// গেটওয়ে থেকে ব্রাউজারের ফেরা (gateway.rs)
     Return(crate::gateway::Return),
     /// নতুন পাসওয়ার্ড (recover.rs); None = অ্যাডমিনের কোড দিয়ে
@@ -688,7 +694,7 @@ impl Action {
             Action::Claim(c) => c.feature().into_iter().collect(),
             Action::Bet(Some(_)) => vec!["sports", "sports_betting"],
             Action::Bet(None) => vec!["accumulator"],
-            Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino(_) | Action::Ipn | Action::Sms | Action::Return(_) | Action::Recover(_) | Action::Ewallet(_) => Vec::new(),
+            _ => Vec::new(),
         }
     }
 }

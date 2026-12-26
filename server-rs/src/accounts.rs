@@ -161,7 +161,7 @@ pub fn form(body: &[u8], known: &[&str]) -> Option<HashMap<String, String>> {
 }
 
 /// utils/identity.js normalizePhone; ফোনের মতো না হলে None
-fn phone(raw: &str) -> Option<String> {
+pub fn phone(raw: &str) -> Option<String> {
     let body = raw.strip_prefix('+').unwrap_or(raw);
     if body.is_empty() || !body.bytes().all(|b| b.is_ascii_digit() || b" \t().-".contains(&b)) {
         return None;
@@ -229,7 +229,7 @@ pub fn ip_key(ip: IpAddr) -> Option<String> {
     }
 }
 /// utils/identity.js isAllowedUsername
-fn good_username(u: &str) -> bool {
+pub fn good_username(u: &str) -> bool {
     if !(3..=20).contains(&u.len()) || !u.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.') || !u.bytes().any(|b| b.is_ascii_alphabetic()) {
         return false;
     }

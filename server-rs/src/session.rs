@@ -303,6 +303,19 @@ impl Sessions {
         .map(|_| ())
     }
 
+    /// নিজের তথ্য বদলালে সেশনের user-এও; সঙ্গে পরের পাতার বার্তা
+    pub async fn amend(&self, s: &Session, user: &Value, flash: Option<(&str, &str)>, db: &Client) -> Option<()> {
+        let flash = flash.map(|(kind, message)| serde_json::json!({ kind: [message] }));
+        db.execute(
+            "UPDATE user_sessions SET expire = to_timestamp($2), sess = (jsonb_set(sess::jsonb, '{user}', sess::jsonb->'user' || $3::jsonb)
+                 || CASE WHEN $4::jsonb IS NULL THEN '{}' ELSE jsonb_build_object('flash', COALESCE(NULLIF(sess::jsonb->'flash', 'null'), '{}') || $4::jsonb) END)::json WHERE sid = $1",
+            &[&s.sid, &((now_ms() + s.ttl_ms as f64) / 1000.0).ceil(), user, &flash],
+        )
+        .await
+        .noted()
+        .map(|_| ())
+    }
+
     pub async fn touch(&self, s: &Session, db: &Client) -> Option<()> {
         let target = ((now_ms() + s.ttl_ms as f64) / 1000.0).ceil();
         if target - s.expire >= TOUCH_EVERY {

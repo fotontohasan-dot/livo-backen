@@ -89,6 +89,20 @@ async function account(req, res) {
   } else if (b.kind === 'gateway') { // SSLCommerz-এর IPN-এ ডিপোজিট জমা হয়েছে (server-rs/src/gateway.rs): রেফারেল
     await require('../routes/payment').gatewayPaid(b.id);
     require('../services/integrationStatus').recordIntegrationResult('payment:sslcommerz', true, null);
+  } else if (b.kind === 'edited') { // সদস্য নিজের তথ্য বদলেছে (server-rs/src/edit.rs): জানানো, খাতা, অন্য ডিভাইস থেকে লগআউট
+    const { notifySecurity } = require('../services/notify');
+    if (b.what === 'card_added') await notifySecurity(b.user, 'card_added', { name: b.name, last: b.last });
+    else if (b.what === 'password') {
+      require('../services/cache').del(`auth:active:${b.user}`).catch(() => {});
+      await require('../services/deviceTracking').revokeAllOtherSessions(b.user, b.sid, 'PASSWORD_CHANGE');
+    } else {
+      const { logPinEvent } = require('../services/withdrawPin');
+      const [event, action, verb] = { pin_created: ['created', 'WITHDRAW_PIN_CREATED', 'created'], pin_changed: ['changed', 'WITHDRAW_PIN_CHANGED', 'changed'], pin_reset: ['reset', 'WITHDRAW_PIN_RESET', 'reset'] }[b.what];
+      if (b.what === 'pin_changed') await logPinEvent(b.user, 'verify_success', { ip: b.ip });
+      await logPinEvent(b.user, event, { ip: b.ip });
+      await require('../services/auditLog').logAdminAction(b.user, b.username, action, `User #${b.user} ${verb} their Withdraw PIN`, b.ip);
+      if (b.what === 'pin_reset') await notifySecurity(b.user, 'pin_reset');
+    }
   } else if (b.kind === 'reset') { // নতুন পাসওয়ার্ড বসেছে (server-rs/src/recover.rs): পুরনো সেশন বাতিল, অডিট, মালিককে জানানো
     if (b.token) require('../services/cache').del(`reset_token:${b.token}`).catch(() => {});
     await require('../routes/auth').afterPasswordReset({ ...visitor, t: (key) => require('../utils/i18n').t(b.english ? 'en' : 'bn', key) }, { id: b.user, username: b.username }, b.via);

@@ -13,6 +13,7 @@ const cacheKeys = require('../services/cacheKeys');
 const { listActiveSessions, revokeAllOtherSessions, revokeDeviceSession, listLoginHistory } = require('../services/deviceTracking');
 const { isWeakPin, createPin, updatePin, resetPinWithPassword, pinNeedsAdminReset, verifyPin, getPinStatus, passwordMatchesPin, pinMatchesPassword } = require('../services/withdrawPin');
 const { logAdminAction } = require('../services/fraudDetection');
+const { redirectBack } = require('../utils/redirectBack');
 const { createLimiter } = require('../middleware/rateLimitFactory');
 const { isAuth } = require('../middleware/auth');
 const { walletKindMatchesName } = require('../utils/walletKind');
@@ -968,7 +969,7 @@ router.post('/cards/delete/:id', isAuth, withdrawPolicy.blockDuringHold('/profil
   } catch (err) {
     req.flash('error', req.t('profile_msg_11'));
   }
-  res.redirect('back');
+  redirectBack(req, res, '/profile/cards');
 });
 
 router.get('/app-download', isAuth, async (req, res) => {
