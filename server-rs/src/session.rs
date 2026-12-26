@@ -13,6 +13,8 @@ use tokio_postgres::Client;
 use crate::db::Noted;
 
 pub const USER_MS: u64 = 30 * 24 * 3600 * 1000;
+/// অ্যাডমিন এতক্ষণ কাজ না করলে লগআউট
+pub const ADMIN_MS: u64 = 30 * 24 * 3600 * 1000;
 pub const GUEST_MS: u64 = 2 * 3600 * 1000;
 /// কুকি প্রতি উত্তরে নতুন হয়; ডাটাবেসে মেয়াদ লেখা হয় এতটা পিছিয়ে গেলে
 const TOUCH_EVERY: f64 = 60.0;
@@ -53,6 +55,8 @@ pub struct Admin {
     seen: f64,
     /// একটু আগে দ্বিতীয় ধাপের কোড দিয়েছে
     pub confirmed: bool,
+    /// 2FA চালু করার মাঝপথের সিক্রেট
+    pub setup: Option<String>,
 }
 
 /// লগইন ছাড়া সেশন, পুরোটা
@@ -151,7 +155,7 @@ impl Sessions {
         let mut mac = Hmac::<Sha256>::new_from_slice(&self.secret).ok()?;
         mac.update(sid.as_bytes());
         let sig = BASE64_STANDARD_NO_PAD.encode(mac.finalize().into_bytes()).replace('+', "%2B").replace('/', "%2F");
-        Some(Session { user: None, lang: None, csrf: None, captcha: false, raw: format!("s%3A{sid}.{sig}"), sid, ttl_ms, expire: expire / 1000.0 })
+        Some(Session { user: None, lang: None, csrf: sess["csrfSecret"].as_str().map(String::from), captcha: false, raw: format!("s%3A{sid}.{sig}"), sid, ttl_ms, expire: expire / 1000.0 })
     }
 
     /// নতুন অতিথির সেশন: ফর্মের টোকেন রাখতে। extra-র ঘরগুলোও বসে
@@ -264,7 +268,7 @@ impl Sessions {
             ttl_ms: left as u64,
             expire: 0.0,
         };
-        Some(Admin { session, seen, confirmed, flash })
+        Some(Admin { session, seen, confirmed, flash, setup: s["pending2FASetup"]["base32"].as_str().map(String::from) })
     }
     /// পরের পাতার বার্তা (আগের জমা বার্তা দেখানো হয়ে গেছে, তাই মোছে), শেষ কাজের সময় ও মেয়াদ
     pub async fn remember_admin(&self, a: &Admin, flash: Option<(&str, &str)>, db: &Client) -> Option<()> {

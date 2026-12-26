@@ -28,7 +28,7 @@ use crate::Body;
 
 /// adminFinancialLimiter ও admin2FAStepUpLimiter
 const MONEY: Limit = Limit { max: 40, window: std::time::Duration::from_secs(900) };
-const STEP: Limit = Limit { max: 8, window: std::time::Duration::from_secs(900) };
+pub const STEP: Limit = Limit { max: 8, window: std::time::Duration::from_secs(900) };
 /// services/featureRegistry.js-এর ফিচারগুলো; এদের ফ্ল্যাগ মোছা যায় না
 const OWN_FEATURES: &[&str] = &["games", "provider_wallet", "tickets", "sports", "sports_betting", "accumulator", "tournaments", "deposit", "withdrawal", "vip", "cashback", "referral", "missions", "lucky_wheel", "daily_rewards", "free_bet", "leaderboard", "promotions", "live_chat", "news", "notifications"];
 

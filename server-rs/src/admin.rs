@@ -276,6 +276,8 @@ pub fn js_date(ms: i64) -> String {
 
 pub enum Out {
     Page(&'static str, Value),
+    /// পাতা, আর সেশনে যা বসবে
+    Marked(&'static str, Value, Value),
     Json(Value),
     /// তৈরি JSON, আর Node-এর ভাগের কাজ
     Raw(String, Option<Value>),
@@ -1026,6 +1028,7 @@ impl Reads {
         let accept = h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("");
         let mut told = None;
         let mut noted = None;
+        let mut mark = Value::Null;
         let work = async {
             used.is_none_or(|u| u.0 <= ADMIN.max as i32).then_some(())?;
             let say = self.texts.get(english)?;
@@ -1047,19 +1050,13 @@ impl Reads {
                     Reply { origin, content_type: kind, cache: private, download: Some(format!("attachment; filename=\"{name}\"")), ..Reply::json(body.into()) }
                 }
                 Out::Moved(to) => Reply { origin, cache: private, ..Reply::moved(to, accept) },
+                Out::Marked(view, own, more) => {
+                    mark = more;
+                    let (html, csp) = self.admin_html(view, &own, &admin, &who, path, &asked, english, &say, (proto, host), &db).await?;
+                    Reply { origin, content_type: "text/html; charset=utf-8", cache: private, csp: Some(csp), ..Reply::json(html.into()) }
+                }
                 Page(view, own) => {
-                    let mut raw = [0u8; 16];
-                    getrandom::fill(&mut raw).ok()?;
-                    let nonce = BASE64_STANDARD.encode(raw);
-                    let current = path.split('/').find(|p| !p.is_empty())?;
-                    let mut data = json!({
-                        "assetVersion": self.asset_version, "cspNonce": nonce, "baseUrl": format!("{proto}://{host}"), "user": user.raw, "success": admin.flash["success"], "error": admin.flash["error"], "siteName": "Bet420", "inApp": false, "communityLinks": self.community,
-                        "currentPath": path, "canonicalPath": path, "currentPage": current, "activeAnnouncements": [], "csrfToken": admin.session.csrf(),
-                        "$admin": { "boss": who.boss, "permissions": who.permissions, "path": path, "query": asked }
-                    });
-                    data.as_object_mut()?.extend(own.as_object()?.clone());
-                    let html = self.renderer.page(view, &data, english, say.stamp()).await?;
-                    let csp = policies(&nonce, &self.images.get(&db).await?, host, self.production);
+                    let (html, csp) = self.admin_html(view, &own, &admin, &who, path, &asked, english, &say, (proto, host), &db).await?;
                     Reply { origin, content_type: "text/html; charset=utf-8", cache: private, csp: Some(csp), ..Reply::json(html.into()) }
                 }
             })
@@ -1073,9 +1070,26 @@ impl Reads {
         if let Some((action, details)) = noted {
             crate::panel::log(&db, Some(user.id), user.raw["username"].as_str().unwrap_or(""), action, &details, Some(&ip.to_string()), false).await;
         }
-        self.sessions.remember_admin(&admin, None, &db).await;
+        self.sessions.remember_admin_and(&admin, None, &mark, &db).await;
         db.execute("UPDATE device_sessions SET last_activity = NOW() WHERE sid = $1 AND revoked_at IS NULL AND last_activity < NOW() - INTERVAL '5 minutes'", &[&admin.session.sid()]).await.noted();
         self.reply(h, Reply { conditional: true, ..reply }, encoding, Some(&admin.session), quota).map(|r| (r, told))
+    }
+
+    /// লগইন করা অ্যাডমিনের পাতা ও তার CSP
+    #[allow(clippy::too_many_arguments)]
+    pub async fn admin_html(&self, view: &'static str, own: &Value, a: &crate::session::Admin, who: &Viewer, path: &str, asked: &Query, english: bool, say: &crate::texts::Texts, (proto, host): (&str, &str), db: &Client) -> Option<(String, [String; 2])> {
+        let mut raw = [0u8; 16];
+        getrandom::fill(&mut raw).ok()?;
+        let nonce = BASE64_STANDARD.encode(raw);
+        let current = path.split('/').find(|p| !p.is_empty())?;
+        let mut data = json!({
+            "assetVersion": self.asset_version, "cspNonce": nonce, "baseUrl": format!("{proto}://{host}"), "user": a.session.user.as_ref()?.raw, "success": a.flash["success"], "error": a.flash["error"], "siteName": "Bet420", "inApp": false, "communityLinks": self.community,
+            "currentPath": path, "canonicalPath": path, "currentPage": current, "activeAnnouncements": [], "csrfToken": a.session.csrf(),
+            "$admin": { "boss": who.boss, "permissions": who.permissions, "path": path, "query": asked }
+        });
+        data.as_object_mut()?.extend(own.as_object()?.clone());
+        let html = self.renderer.page(view, &data, english, say.stamp()).await?;
+        Some((html, policies(&nonce, &self.images.get(db).await?, host, self.production)))
     }
 
     /// এই অ্যাডমিনের এখনকার অনুমতি (services/rbac.js getUserPermissions ও middleware/auth.js isAdmin)

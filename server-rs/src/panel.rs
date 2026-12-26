@@ -38,6 +38,8 @@ pub fn find(path: &str) -> Option<Spot> {
         "/admin/leaderboard/contest/history" => spot("contest-history", "reports_view"),
         "/admin/telegram/my-link" => spot("telegram-link", ""),
         "/admin/2fa/confirm" => spot("confirm", ""),
+        "/admin/2fa/setup" => spot("2fa-setup", ""),
+        "/admin/logout" => Some(Spot { side: true, ..spot("logout", "")? }),
         "/payment/admin/payment-methods" => side("methods", "payment_methods_manage"),
         "/payment/admin/withdrawal-window" => side("window", "withdrawal_window_manage"),
         "/payment/admin/deposits" => side("deposit-report", "payments_view"),
@@ -53,6 +55,11 @@ pub fn find(path: &str) -> Option<Spot> {
             Some(Spot { id: id(n)?, ..side("history", "support_view")? })
         }
     }
+}
+
+/// নিজের সাইটের ভেতরের ঠিকানা, নইলে প্যানেলের শুরু (routes/admin.js localNext)
+pub fn local(next: &str) -> &str {
+    if next.starts_with('/') && !next.starts_with("//") && !next.contains('\\') { next } else { "/admin" }
 }
 
 const MONTHLY: &str = "((created_at AT TIME ZONE current_setting('TimeZone')) AT TIME ZONE";
@@ -269,10 +276,17 @@ impl Spot {
                 let all = rename(&list);
                 Moved(if all.is_empty() { base.into() } else { format!("{base}?{all}") })
             }
-            "confirm" => {
-                let next = q("next");
-                let own = next.starts_with('/') && !next.starts_with("//") && !next.contains('\\');
-                Page("admin/2fa-confirm", json!({ "error": null, "next": if own { next } else { "/admin" } }))
+            "confirm" => Page("admin/2fa-confirm", json!({ "error": null, "next": local(q("next")) })),
+            "logout" => Page("admin/logout-confirm", json!({})),
+            "2fa-setup" => {
+                let u = a.user?;
+                if first(db, "SELECT totp_enabled FROM users WHERE id = $1", &[&u.id]).await?["totp_enabled"] == true {
+                    Page("admin/2fa-setup", json!({ "alreadyEnabled": true, "qrDataUrl": null, "base32": null, "error": null }))
+                } else {
+                    let secret = crate::qr::secret()?;
+                    let qr = crate::qr::image(&secret, u.raw["username"].as_str()?)?;
+                    crate::admin::Out::Marked("admin/2fa-setup", json!({ "alreadyEnabled": false, "qrDataUrl": qr, "base32": secret, "error": null }), json!({ "pending2FASetup": { "base32": secret } }))
+                }
             }
             "telegram-link" => {
                 let r = first(db, "SELECT telegram_user_id::text AS t FROM users WHERE id = $1", &[&a.user?.id]).await?;

@@ -470,6 +470,9 @@ impl Reads {
         if let Some(d) = crate::desk::find(path).or_else(|| crate::cash::find(path)) {
             return (self.pages_on && self.accounts.shared_tally()).then_some(Action::Desk(d));
         }
+        if let Some(e) = crate::entry::find(path) {
+            return self.pages_on.then_some(Action::Entry(e));
+        }
         if let Some(p) = crate::portal::find(false, path) {
             return self.pages_on.then_some(Action::Portal(p));
         }
@@ -699,6 +702,8 @@ pub enum Action {
     Desk(crate::desk::Deed),
     /// এজেন্টের নিজের পাতা (portal.rs)
     Portal(crate::portal::Place),
+    /// অ্যাডমিনের লগইন ও 2FA (entry.rs)
+    Entry(crate::entry::Step),
     /// ডিভাইস, সাপোর্ট, টিকেট (chores.rs)
     Chore(crate::chores::Chore),
     /// রিসেট পাতা থেকে সাপোর্টে বার্তা (recover.rs)

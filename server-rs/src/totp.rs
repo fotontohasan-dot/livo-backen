@@ -48,6 +48,39 @@ pub async fn spend(tx: &Transaction<'_>, table: &str, id: i32, code: &str) -> Op
     (n == 1).then_some(())
 }
 
+/// "A1B2C-3D4E5" আকারের আটটা ব্যাকআপ কোড, আর ডাটাবেসে রাখার hash-এর তালিকা
+pub async fn backups() -> Option<(Vec<String>, String)> {
+    let codes: Vec<String> = (0..8)
+        .map(|_| {
+            let c = crate::accounts::random_hex(5)?.to_uppercase();
+            Some(format!("{}-{}", &c[..5], &c[5..]))
+        })
+        .collect::<Option<_>>()?;
+    let list = codes.clone();
+    let hashes = tokio::task::spawn_blocking(move || list.iter().map(|c| bcrypt::hash(c, 10).ok()).collect::<Option<Vec<_>>>()).await.ok()??;
+    Some((codes, serde_json::to_string(&hashes).ok()?))
+}
+/// ব্যাকআপ কোড একবারই চলে: মিললে তালিকা থেকে মোছে। ভেতরের false = মেলেনি; বাইরের None = Node দেখবে
+pub async fn backup(tx: &Transaction<'_>, id: i32, code: &str) -> Option<bool> {
+    let row = tx.query_opt("SELECT totp_backup_codes::text FROM users WHERE id = $1 FOR UPDATE", &[&id]).await.noted()?;
+    let stored: Option<String> = row.and_then(|r| r.try_get(0).noted()).flatten();
+    let Some(list) = stored.and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok()) else { return Some(false) };
+    (!list.iter().any(|h| h.starts_with("$argon2"))).then_some(())?;
+    let (code, hashes) = (livo_core::js::trim(code).to_uppercase(), list.clone());
+    let at = tokio::task::spawn_blocking(move || hashes.iter().position(|h| bcrypt::verify(&code, h).unwrap_or(false))).await.ok()?;
+    let Some(at) = at else { return Some(false) };
+    let left: Vec<&String> = list.iter().enumerate().filter(|(i, _)| *i != at).map(|(_, h)| h).collect();
+    tx.execute("UPDATE users SET totp_backup_codes = $1 WHERE id = $2", &[&serde_json::to_string(&left).ok()?, &id]).await.noted()?;
+    Some(true)
+}
+/// সিক্রেট মিলিয়ে কোড খরচ; Err = "invalid_code" বা "totp_replay"
+pub async fn tried(tx: &Transaction<'_>, id: i32, sealed: &str, code: &str) -> Option<Result<(), &'static str>> {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64;
+    let Some(step) = step_of(&crate::settings::unseal(sealed)?, code, now) else { return Some(Err("invalid_code")) };
+    let n = tx.execute("UPDATE users SET totp_last_used_step = $1 WHERE id = $2 AND (totp_last_used_step IS NULL OR totp_last_used_step < $1)", &[&step, &id]).await.noted()?;
+    Some(if n == 1 { Ok(()) } else { Err("totp_replay") })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

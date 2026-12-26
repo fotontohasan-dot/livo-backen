@@ -81,6 +81,8 @@ const DESK = {
   method(what) { svc('telegramNotifications').notifyPaymentMethodChange({ ...what, actor: this.admin, ip: this.ip }).catch(() => {}); },
   quiet(event) { return svc('auditLog').logEvent({ ...event, actorType: 'admin', actorId: this.admin.id, actorUsername: this.admin.username }); },
   audit(event) { return svc('auditLog').logEvent({ ...event, req: this.req, actorType: 'admin', actorId: this.admin.id, actorUsername: this.admin.username }); },
+  /** সন্দেহজনক চেষ্টা গোনা; কয়েকবার হলে ঠিকানা ব্লক */
+  strike: function (what) { return svc('securityShield').report({ ...this.req, originalUrl: what.path, path: what.path, method: 'POST' }, what); },
   alert(event) { svc('telegramNotifications').notifySecurityEvent({ actor: this.admin, ip: this.ip, ...event }).catch(() => {}); }
 };
 

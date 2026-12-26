@@ -61,41 +61,44 @@ pub fn find(get: bool, path: &str) -> Option<Place> {
 }
 
 /// একটা অনুরোধ; সেশন না থাকলে None
-struct Caller<'a> {
-    reads: &'a Reads,
-    h: &'a HeaderMap,
-    path: &'a str,
-    place: &'a Place,
-    origin: Option<&'a str>,
+pub struct Caller<'a> {
+    pub reads: &'a Reads,
+    pub h: &'a HeaderMap,
+    pub path: &'a str,
+    /// ঠিকানায় গোপন লিংক আছে: পাতা no-referrer, তাই নিজের ফর্মেও Origin লুকানো থাকে
+    pub secret: bool,
+    pub origin: Option<&'a str>,
     /// ব্রাউজার Origin লুকিয়েছে (no-referrer পাতার নিজের ফর্ম)
-    hidden: bool,
-    open: Option<Open>,
-    say: Arc<Texts>,
-    english: bool,
-    host: &'a str,
-    proto: &'a str,
-    quota: (&'static Limit, (u32, u64)),
-    features: Value,
+    pub hidden: bool,
+    pub open: Option<Open>,
+    pub say: Arc<Texts>,
+    pub english: bool,
+    pub host: &'a str,
+    pub proto: &'a str,
+    pub quota: (&'static Limit, (u32, u64)),
+    pub features: Value,
 }
 impl<'a> Caller<'a> {
-    fn accept(&self) -> &'a str {
+    pub fn accept(&self) -> &'a str {
         self.h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("")
     }
-    fn send(&self, reply: Reply<'a>, session: Option<&Session>) -> Option<Response<Body>> {
+    pub fn send(&self, reply: Reply<'a>, session: Option<&Session>) -> Option<Response<Body>> {
         let encoding = if reply.location.is_none() { accepted(self.h)? } else { None };
         let mut r = self.reads.reply(self.h, Reply { origin: self.origin, cache: Some("no-store, private"), ..reply }, encoding, session, self.quota)?;
         if self.hidden {
             foreign(&mut r);
         }
-        r.headers_mut().insert(header::REFERRER_POLICY, header::HeaderValue::from_static("no-referrer"));
+        if self.secret {
+            r.headers_mut().insert(header::REFERRER_POLICY, header::HeaderValue::from_static("no-referrer"));
+        }
         Some(r)
     }
     /// অন্য পাতায় পাঠানো; সেশনে যা বদলায় patch-এ, জমা বার্তা থাকলে মোছে
-    async fn go(&mut self, to: String, mut patch: Value, db: &Client) -> Option<Response<Body>> {
+    pub async fn go(&mut self, to: String, mut patch: Value, db: &Client) -> Option<Response<Body>> {
         self.settle(&mut patch, db).await?;
         self.send(Reply::found(to, self.accept()), self.open.as_ref().map(|o| &o.session))
     }
-    async fn settle(&mut self, patch: &mut Value, db: &Client) -> Option<()> {
+    pub async fn settle(&mut self, patch: &mut Value, db: &Client) -> Option<()> {
         let Some(o) = &mut self.open else { return Some(()) };
         if !o.quiet() && patch["flash"].is_null() {
             patch["flash"] = json!({});
@@ -106,7 +109,7 @@ impl<'a> Caller<'a> {
             self.reads.sessions.change(o, patch.clone(), db).await
         }
     }
-    async fn page(&mut self, view: &'static str, own: Value, status: StatusCode, mut patch: Value, db: &Client) -> Option<Response<Body>> {
+    pub async fn page(&mut self, view: &'static str, own: Value, status: StatusCode, mut patch: Value, db: &Client) -> Option<Response<Body>> {
         let mut raw = [0u8; 40];
         getrandom::fill(&mut raw).ok()?;
         let nonce = BASE64_STANDARD.encode(&raw[..16]);
@@ -133,21 +136,25 @@ impl<'a> Caller<'a> {
         self.send(Reply { status, content_type: "text/html; charset=utf-8", conditional: status == StatusCode::OK, csp: Some(csp), ..Reply::json(html.into()) }, self.open.as_ref().map(|o| &o.session))
     }
 
-    fn seal(&self, key: &str) -> Value {
+    pub fn seal(&self, key: &str) -> Value {
         self.open.as_ref().map(|o| o.sess[key].clone()).unwrap_or_default()
     }
     /// এই লিংকের লগইন করা এজেন্ট। দ্বিতীয়টা true হলে পুরনো চিহ্নটা মুছতে হবে
-    async fn agent(&self, db: &Client) -> Option<(Value, bool)> {
+    async fn agent(&self, code: &str, db: &Client) -> Option<(Value, bool)> {
         let s = self.seal("agent");
-        if s["code"] != self.place.code.as_str() {
+        if s["code"] != code {
             return Some((Value::Null, false));
         }
         let a = first(db, &format!("SELECT {COLS}, session_version FROM agents WHERE id = $1 AND deleted_at IS NULL"), &[&i32::try_from(s["id"].as_i64()?).ok()?]).await?;
         let good = a.is_object() && a["is_blocked"] == false && a["session_version"] == s["sv"] && a["link_code"] == s["code"];
         Some(if good { (a, false) } else { (Value::Null, true) })
     }
-    fn pending(&self) -> Option<Value> {
-        Some(self.seal("agentPending")).filter(|p| p["code"] == self.place.code.as_str() && now_ms() - p["at"].as_f64().unwrap_or(0.0) < PENDING_MS)
+    /// অ্যাডমিন লগইনের আধা-শেষ ধাপ থাকলে মেয়াদ দেখা Node-এর হাতে
+    fn steady(&self) -> Option<()> {
+        self.open.as_ref().is_none_or(|o| o.sess["pending2FA"].is_null() && o.sess["pendingEnrollment"].is_null()).then_some(())
+    }
+    fn pending(&self, code: &str) -> Option<Value> {
+        Some(self.seal("agentPending")).filter(|p| p["code"] == code && now_ms() - p["at"].as_f64().unwrap_or(0.0) < PENDING_MS)
     }
     /// আগে চালু না থাকলে QR; এই লগইনের সিক্রেট একবারই তৈরি হয়। ভেতরের None = এজেন্ট নেই বা ব্লক
     async fn setup(&self, p: &Value, patch: &mut Value, db: &Client) -> Option<Option<Value>> {
@@ -178,23 +185,20 @@ const GONE: fn() -> Value = || json!({ "agent": null, "agentPending": null });
 
 impl Reads {
     /// GET আর POST-এ একই শুরু
-    async fn caller<'a>(&'a self, h: &'a HeaderMap, path: &'a str, place: &'a Place, ip: IpAddr, posted: bool, db: &Client) -> Option<Caller<'a>> {
+    pub async fn caller<'a>(&'a self, h: &'a HeaderMap, path: &'a str, secret: bool, ip: IpAddr, posted: bool, db: &Client) -> Option<Caller<'a>> {
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
         (self.pages_on && self.accounts.on() && self.accounts.shared_tally() && ip_key(ip).is_some()).then_some(())?;
         (!["x-request-id", "x-api-key", "expect", "range"].iter().any(|n| h.contains_key(*n))).then_some(())?;
         // এই পাতাগুলো no-referrer, তাই নিজের ফর্মেও ব্রাউজার "Origin: null" পাঠায় (app.js CODE_URL_PATHS)
-        let hidden = posted && text("origin")? == "null" && text("sec-fetch-site")? == "same-origin";
+        let hidden = secret && posted && text("origin")? == "null" && text("sec-fetch-site")? == "same-origin";
         let origin = if hidden { None } else { self.same_origin(h)? };
         let open = self.sessions.load_open(h, db).await?;
-        if let Some(o) = &open {
-            (o.sess["pending2FA"].is_null() && o.sess["pendingEnrollment"].is_null()).then_some(())?;
-        }
         let switches = self.switches(db).await?;
-        (!switches.maintenance).then_some(())?;
+        (!switches.maintenance || !secret).then_some(())?;
         let english = is_english(open.as_ref().map(|o| &o.session), h);
         let proto = text("x-forwarded-proto")?.split(',').next().map(str::trim).filter(|p| !p.is_empty()).unwrap_or("http");
         let quota = (&GUEST, self.general.hit(Who::ip(ip), &GUEST)?);
-        Some(Caller { reads: self, h, path, place, origin, hidden, open, say: self.texts.get(english)?, english, host: text("host")?, proto, quota, features: json!(switches.features) })
+        Some(Caller { reads: self, h, path, secret, origin, hidden, open, say: self.texts.get(english)?, english, host: text("host")?, proto, quota, features: json!(switches.features) })
     }
 
     pub async fn portal<B>(&self, req: &Request<B>, ip: IpAddr) -> Option<Response<Body>> {
@@ -208,7 +212,8 @@ impl Reads {
         };
         let query = plain(req.uri().query(), known)?;
         let db = self.db.get().await?;
-        let mut c = self.caller(req.headers(), path, &place, ip, false, &db).await?;
+        let mut c = self.caller(req.headers(), path, true, ip, false, &db).await?;
+        c.steady()?;
         let home = format!("/ag/{}", place.code);
         if place.what == "member" {
             db.query_opt("SELECT 1 FROM agents WHERE user_link_code = $1 AND deleted_at IS NULL", &[&place.code]).await.noted()??;
@@ -216,14 +221,14 @@ impl Reads {
         }
         db.query_opt("SELECT 1 FROM agents WHERE link_code = $1 AND deleted_at IS NULL", &[&place.code]).await.noted()??;
         if place.what == "code" {
-            let Some(p) = c.pending() else { return c.go(home, json!({}), &db).await };
+            let Some(p) = c.pending(&place.code) else { return c.go(home, json!({}), &db).await };
             let mut patch = json!({});
             return match c.setup(&p, &mut patch, &db).await? {
                 None => c.go(home, patch, &db).await,
                 Some(setup) => c.page("agent/2fa", json!({ "code": place.code, "setup": setup, "error": null }), StatusCode::OK, patch, &db).await,
             };
         }
-        let (agent, stale) = c.agent(&db).await?;
+        let (agent, stale) = c.agent(&place.code, &db).await?;
         let patch = if stale { GONE() } else { json!({}) };
         if place.what == "login" {
             return if agent.is_null() { c.page("agent/login", json!({ "code": place.code, "error": null, "username": "" }), StatusCode::OK, patch, &db).await } else { c.go(format!("{home}/panel"), patch, &db).await };
@@ -268,7 +273,8 @@ impl Reads {
         let f = Fields::read(text("content-type")?, body)?;
         (text("x-requested-with")?.is_empty() && req.uri.query().is_none()).then_some(())?;
         let mut db = self.db.get().await?;
-        let mut c = self.caller(h, req.uri.path(), &place, ip, true, &db).await?;
+        let mut c = self.caller(h, req.uri.path(), true, ip, true, &db).await?;
+        c.steady()?;
         let given = Some(f.text("_csrf")?).filter(|t| !t.is_empty()).unwrap_or(text("x-csrf-token")?);
         self.sessions.csrf_ok(&c.open.as_ref()?.session, given).then_some(())?;
         let home = format!("/ag/{}", place.code);
@@ -313,7 +319,7 @@ impl Reads {
             }
             "code" => {
                 db.query_opt("SELECT 1 FROM agents WHERE link_code = $1 AND deleted_at IS NULL", &[&place.code]).await.noted()??;
-                let Some(p) = c.pending() else { return c.go(home, json!({}), &db).await };
+                let Some(p) = c.pending(&place.code) else { return c.go(home, json!({}), &db).await };
                 let id = i32::try_from(p["id"].as_i64()?).ok()?;
                 let tally = Tally::add(&db, vec![format!("rl:agent2fa:agent:{id}")]).await?;
                 let (hits, reset) = tally.hits[0];
@@ -402,7 +408,7 @@ impl Reads {
 
         // প্যানেলের কাজ
         db.query_opt("SELECT 1 FROM agents WHERE link_code = $1 AND deleted_at IS NULL", &[&place.code]).await.noted()??;
-        let (agent, stale) = c.agent(&db).await?;
+        let (agent, stale) = c.agent(&place.code, &db).await?;
         if agent.is_null() {
             return c.go(home, if stale { GONE() } else { json!({}) }, &db).await;
         }
@@ -437,7 +443,7 @@ impl Reads {
     }
 }
 /// (উত্তর, ব্যর্থ): ব্যর্থ হলেই শুধু গোনা থাকে
-async fn counted(done: Option<(Response<Body>, bool)>, tally: &Tally, db: &Client) -> Option<Response<Body>> {
+pub async fn counted(done: Option<(Response<Body>, bool)>, tally: &Tally, db: &Client) -> Option<Response<Body>> {
     if done.as_ref().is_none_or(|(_, failed)| !failed) {
         tally.undo(db).await;
     }

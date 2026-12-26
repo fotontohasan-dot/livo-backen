@@ -11,6 +11,7 @@ mod config;
 mod db;
 mod desk;
 mod edit;
+mod entry;
 mod ewallet;
 mod gateway;
 mod guard;
@@ -130,6 +131,9 @@ impl App {
                 }
                 return r;
             }
+            if let Some(r) = reads.entry(&req, ip).await {
+                return r;
+            }
             if let Some(r) = reads.portal(&req, ip).await {
                 return r;
             }
@@ -242,6 +246,12 @@ impl App {
             }
             reads::Action::Portal(p) => {
                 if let Some(r) = reads.gate(p, &parts, &body, ip, &self.node, &self.token).await {
+                    return r;
+                }
+                None
+            }
+            reads::Action::Entry(e) => {
+                if let Some(r) = reads.step(e, &parts, &body, ip, &self.node, &self.token).await {
                     return r;
                 }
                 None
