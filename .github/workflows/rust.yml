@@ -119,6 +119,8 @@ jobs:
         NODE_ENV: development
         FIREWALL_BAN_ENABLED: false
         DISABLE_BACKGROUND_WORKER: true
+        SCORPIO_API_URL: https://scorpio.test
+        SCORPIO_API_TOKEN: scorpio_test_token
       run: |
         ./server-rs/target/release/livo_server & PID=$!
         for i in $(seq 60); do curl -sf localhost:4200/health >/dev/null && break; sleep 2; done
