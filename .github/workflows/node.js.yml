@@ -1,10 +1,10 @@
 name: Node.js CI
 
-# একটা commit-এ একবারই চলে: কাজের ব্রাঞ্চ যাচাই হয় PR-এ, আর push-এ শুধু main/staging।
+# একটা commit-এ একবারই চলে: কাজের ব্রাঞ্চ যাচাই হয় PR-এ, আর push-এ শুধু main/staging ও rust-migration (এর PR নেই)।
 # (private রিপোতে মিনিট গোনা হয়; পুরো রান ~৩৮ মিনিট।) PR ছাড়া চালাতে: Actions → Run workflow।
 on:
   push:
-    branches: [ "main", "staging" ]
+    branches: [ "main", "staging", "rust-migration" ]
   pull_request:
     branches: [ "main", "staging" ]
   workflow_dispatch:
