@@ -123,3 +123,16 @@ impl Db {
         self.0.get().await.map_err(|e| eprintln!("[reads] ডাটাবেস: {e}")).ok()
     }
 }
+
+/// ব্যর্থ হলে লগে লিখে None: অনুরোধ Node মেটায়, কিন্তু কারণটা চাপা পড়ে না
+pub trait Noted<T> {
+    fn noted(self) -> Option<T>;
+}
+impl<T> Noted<T> for Result<T, tokio_postgres::Error> {
+    #[track_caller]
+    fn noted(self) -> Option<T> {
+        let at = std::panic::Location::caller();
+        // as_db_error: শুধু বার্তা, ক্যোয়ারির মান নয়
+        self.map_err(|e| eprintln!("[reads] {}:{} {}", at.file(), at.line(), e.as_db_error().map_or_else(|| e.to_string(), |d| d.message().to_string()))).ok()
+    }
+}

@@ -195,7 +195,20 @@ describe('missions — BD ব্যবসায়িক দিন ও সপ্
       const ids = async (iso) => (await at(iso, () => missions.getMissions(u))).special.map(x => x.id);
       expect(await ids('2026-03-10T17:59:30Z')).not.toContain(def); // BD ১০ মার্চ — শুরুর আগে
       expect(await ids('2026-03-10T18:00:30Z')).toContain(def);     // BD ১১ মার্চ — চালু
+
+      // শেষ করলে একবারই টাকা পাওয়া যায়। আগে period_key-তে লম্বা তারিখ-লেখা যেত (VARCHAR(20)-এ ধরে না), তাই প্রতিটা দাবি ব্যর্থ হতো।
+      const now = '2026-03-12T06:00:00Z';
+      await pool.query("INSERT INTO user_missions (user_id, mission_date, bet_count) VALUES ($1, '2026-03-12', 1)", [u]);
+      const state = async () => (await at(now, () => missions.getMissions(u))).special.find((x) => x.id === def);
+      const before = await coinsOf(u);
+      expect(await state()).toMatchObject({ done: true, claimed: false });
+      expect((await at(now, () => missions.claimMission(u, def))).success).toBe(true);
+      expect(await coinsOf(u)).toBe(before + 5);
+      expect(await state()).toMatchObject({ done: true, claimed: true });
+      expect((await at(now, () => missions.claimMission(u, def))).success).toBe(false);
+      expect(await coinsOf(u)).toBe(before + 5);
     } finally {
+      await pool.query('DELETE FROM mission_claims WHERE mission_id=$1', [def]);
       await pool.query(`DELETE FROM mission_defs WHERE id=$1`, [def]);
     }
   });

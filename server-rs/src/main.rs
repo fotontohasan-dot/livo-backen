@@ -6,6 +6,7 @@ mod guard;
 mod limits;
 mod proxy;
 mod reads;
+mod rewards;
 mod session;
 
 use bytes::Bytes;

@@ -42,7 +42,8 @@ CMD ["node", "server.js"]
 # docker build --target production-rust .
 FROM rust:1-alpine AS rust-build
 RUN apk add --no-cache musl-dev
-WORKDIR /src
+WORKDIR /src/server-rs
+COPY native/ /src/native/
 COPY server-rs/ ./
 RUN cargo build --release --locked && cp target/release/livo_server /livo_server
 

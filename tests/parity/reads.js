@@ -117,6 +117,46 @@ const PUBLIC = ['/matches/api/live', '/api/ticker/active'];
   for (const id of ['0', '01', '+1', '1e1', 'abc', '-1', '2147483647', '99999999999', '%31']) await toNode('অন্য রূপের নম্বর', `/tournaments/api/${id}/summary`, { cookie: spare });
   for (const p of [...VIEWS.slice(1), `/tournaments/api/${tid[0]}/summary`]) await toNode('লগইন ছাড়া', p, {});
 
+  // ---- পুরস্কারের অবস্থা ও লাল সংখ্যা: প্রতিটা ইউজারে এলোমেলো কিন্তু পুনরাবৃত্তিযোগ্য তথ্য ----
+  const REWARDS = ['/profile/reward-badges', ...['cashback', 'periodic', 'missions', 'freebet', 'contest'].map((m) => `/profile/api/modal/${m}`)];
+  let seed = 20261226; const rnd = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return Math.floor((seed / 2 ** 32) * n); };
+  const money = (max) => (rnd(max * 100) / 100).toFixed(2); const pick = (a) => a[rnd(a.length)];
+  const DHAKA = "(NOW() AT TIME ZONE 'Asia/Dhaka')::date"; const START = (d) => `((${DHAKA} - ${d})::timestamp AT TIME ZONE 'Asia/Dhaka')`;
+  const q = (sql, params) => pool.query(sql, params);
+  const defs = (await q("SELECT id, period, start_date::text AS start FROM mission_defs WHERE active")).rows; const seen = {};
+  for (let i = 0; i < 24; i++) {
+    const u = await newUser(i % 5 === 0 ? { total_turnover: '100000', best_streak: 5 } : {}); const c = { cookie: cookieOf(await newSession(u)) };
+    if (i > 0) { // ০ নম্বরের কিছুই নেই
+      await q('UPDATE users SET loyalty_points = $2 WHERE id = $1', [u.id, pick([null, 0, 99, 100, 5000])]);
+      if (i % 3) await q(`INSERT INTO payment_requests (user_id, type, method, amount, status, updated_at) VALUES ($1,'deposit','bkash',500,$2,${pick(['NOW()', START(0), `${START(0)} - INTERVAL '1 second'`, "NOW() - INTERVAL '40 days'"])})`, [u.id, pick(['approved', 'approved', 'approved', 'pending'])]);
+      for (let k = 0; k < 14; k++) {
+        const at = pick([START(0), START(1), `${START(0)} - INTERVAL '1 microsecond'`, `${START(1)} - INTERVAL '1 microsecond'`, START(7), `${START(7)} - INTERVAL '1 microsecond'`, 'NOW()', `${START(1)} + INTERVAL '5 hours'`]);
+        await q(`INSERT INTO bets (user_id, stake, odd, status, bet_type, side, liability, potential_payout, is_demo, settled_at) VALUES ($1,$2,$3,$4,$5::varchar,$5::varchar,$6,$7,$8,${at})`, [u.id, 1 + rnd(4000), (1 + rnd(400) / 100).toFixed(2), pick(['won', 'lost', 'lost', 'void', 'pending']), pick(['back', 'lay']), rnd(2000), pick([0, 0, rnd(5000)]), pick([false, false, false, true, null])]);
+        if (k < 4) await q(`INSERT INTO accumulators (user_id, stake, total_odd, potential_win, selection_count, status, settled_at) VALUES ($1,$2,3.5,$3,3,$4,${at})`, [u.id, money(900), money(3000), pick(['won', 'lost', 'pending'])]);
+      }
+      for (const day of [0, 1, 2, 7, 8]) for (const cat of ['sports', 'casino', 'live']) if (rnd(3)) await q(`INSERT INTO daily_losses (user_id, loss_date, category, total_bet, total_win, cashback_claimed) VALUES ($1,${DHAKA} - ${day},$2,$3,$4,$5) ON CONFLICT DO NOTHING`, [u.id, cat, pick([null, money(30000), money(300)]), pick([null, money(9000), '0']), pick([true, false, null])]);
+      await q(`INSERT INTO daily_losses (user_id, loss_date, category, total_bet) VALUES ($1,(date_trunc('month', NOW() AT TIME ZONE 'Asia/Dhaka') - INTERVAL '${pick([1, 2, 31])} days')::date,'casino',$2) ON CONFLICT DO NOTHING`, [u.id, pick(['49999.99', '50000', '250000.5', '1200000', '10'])]);
+      if (i % 4 === 1) await q(`INSERT INTO periodic_claims (user_id, claim_type, period_key, amount) VALUES ($1,'weekly',to_char(${DHAKA}, 'IYYY"-W"IW'),50),($1,'monthly',to_char(date_trunc('month', NOW() AT TIME ZONE 'Asia/Dhaka') - INTERVAL '1 month','YYYY-MM'),500)`, [u.id]);
+      for (const day of [0, 1, 3, 6, 9]) await q(`INSERT INTO user_missions (user_id, mission_date, bet_count, turnover, claimed_ids) VALUES ($1,${DHAKA} - ${day},$2,$3,$4)`, [u.id, pick([null, 0, 3, 10, 60]), pick([null, money(20000), '500', '5000']), pick([null, [], [defs[0].id], defs.map((d) => d.id)])]);
+      for (const d of defs.filter((x) => x.period !== 'daily')) if (rnd(3) === 0) await q(`INSERT INTO mission_claims (user_id, mission_id, period_key) VALUES ($1,$2,${d.period === 'weekly' ? `date_trunc('week', ${DHAKA})::date::text` : `'${d.start}'`})`, [u.id, d.id]);
+      for (let k = rnd(40); k > 0; k--) await q("INSERT INTO free_bets (user_id, amount, reason, status, created_at) VALUES ($1,$2,$5,$3,NOW() - $4 * INTERVAL '1 hour')", [u.id, 1 + rnd(90), pick(['active', 'used', null]), k, `x${k}`]);
+      for (const code of ['first_bet', 'bet_50', 'অচেনা']) if (rnd(2)) await q('INSERT INTO user_badges (user_id, badge_code, reward, reward_claimed_at) VALUES ($1,$2,$3,$4)', [u.id, code, pick([null, '0', '20']), pick([null, null, new Date()])]);
+      if (rnd(3)) await q(`INSERT INTO user_daily_rewards (user_id, reward_date, sports_turnover, claimed) VALUES ($1,${DHAKA},$2,$3)`, [u.id, pick([null, '0', '100', '5000', '900000']), pick([true, false, null])]);
+      if (rnd(3) === 0) await q(`INSERT INTO wheel_spins (user_id, spin_date, prize) VALUES ($1,${DHAKA},5)`, [u.id]);
+      if (rnd(3) === 0) await q(`INSERT INTO daily_rewards (user_id, reward_type, amount, claim_date) VALUES ($1,$2,5,${DHAKA})`, [u.id, pick(['red_packet', 'golden_egg'])]);
+      await q('INSERT INTO streak_bonuses (user_id, amount, streak) SELECT $1, 1, 3 FROM generate_series(1, $2::int)', [u.id, rnd(3)]).catch(() => {});
+      if (rnd(2)) await q(`INSERT INTO referrals (referrer_id, referred_id, created_at) VALUES ($1,$2,${pick(['NOW()', "NOW() - INTERVAL '40 days'"])})`, [u.id, other.id]).catch(() => {});
+    }
+    for (const p of REWARDS) {
+      const body = (await compare(`পুরস্কার ${i}`, p, c)).body; const j = JSON.parse(body); const name = p.split('/').pop();
+      for (const [k, v] of Object.entries(name === 'reward-badges' ? j.items : { [name]: JSON.stringify(j).includes('"available":true') || JSON.stringify(j).includes('"done":true') || JSON.stringify(j).includes('"isMe":true') || (j.active || []).length > 0 })) if (v) seen[k] = true;
+    }
+    if (i === 3) await compare('fresh', '/profile/api/modal/missions?fresh=1', c);
+  }
+  // যাচাইগুলো যেন ফাঁকা না হয়: প্রতিটা পুরস্কার অন্তত একবার "পাওয়া যায়" অবস্থায় এসেছে
+  for (const k of ['luckyWheel', 'goldenEgg', 'redPacket', 'freeBet', 'missions', 'cashback', 'periodic', 'loyalty', 'sportsTurnover', 'badges', 'freebet', 'contest']) ok(seen[k], `${k} কখনো পাওয়া যায়নি, পরীক্ষা অসম্পূর্ণ`);
+  await toNode('অচেনা query', '/profile/api/modal/missions?fresh=2', { cookie }); await toNode('লগইন ছাড়া', '/profile/reward-badges', {});
+
   // ---- মেয়াদ বাড়ে ----
   const expiry = async (id) => Number((await pool.query("SELECT EXTRACT(EPOCH FROM expire AT TIME ZONE current_setting('TimeZone') - NOW()) AS s FROM user_sessions WHERE sid = $1", [id])).rows[0].s);
   ok(Math.abs(await expiry(sid) - 30 * 86400) < 120, 'সেশনের মেয়াদ ৩০ দিন হয়নি');
@@ -166,6 +206,7 @@ const PUBLIC = ['/matches/api/live', '/api/ticker/active'];
   await pool.query("UPDATE feature_flags SET enabled = true WHERE key = 'sports'").catch(() => {});
   await pool.query("DELETE FROM site_settings WHERE key = 'maintenance_mode'").catch(() => {});
   await pool.query('DELETE FROM tournaments WHERE name = $1', [TAG]).catch(() => {});
+  await pool.query('DELETE FROM payment_requests WHERE user_id IN (SELECT id FROM users WHERE username LIKE $1)', [`${TAG}%`]).catch(() => {});
   await pool.query('DELETE FROM users WHERE id = ANY($1)', [extra]).catch(() => {});
   await pool.query('DELETE FROM chat_messages WHERE message = $1', [TAG]).catch(() => {});
   await pool.query('DELETE FROM user_sessions').catch(() => {}); await pool.query('DELETE FROM users WHERE username LIKE $1', [`${TAG}%`]).catch(() => {});

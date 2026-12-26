@@ -106,7 +106,7 @@ async function getWeeklyMissions(userId) {
 // স্পেশাল মিশনের প্রোগ্রেস (মিশনের নিজের start_date - end_date সময়কালের যোগফল)
 async function getSpecialMissions(userId) {
   const defs = (await pool.query(
-    `SELECT id, title, target_type, target_value, reward, period, start_date, end_date FROM mission_defs WHERE active = true AND period = 'special'
+    `SELECT id, title, target_type, target_value, reward, period, start_date, end_date, start_date::text AS start_key FROM mission_defs WHERE active = true AND period = 'special'
      AND $1::date BETWEEN start_date AND end_date ORDER BY reward ASC`,
     [today()]
   )).rows;
@@ -121,7 +121,7 @@ async function getSpecialMissions(userId) {
     const row = agg.rows[0];
     const claimed = (await pool.query(
       `SELECT 1 FROM mission_claims WHERE user_id = $1 AND mission_id = $2 AND period_key = $3`,
-      [userId, d.id, String(d.start_date)]
+      [userId, d.id, d.start_key]
     )).rows.length > 0;
     const progress = d.target_type === 'bet_count' ? Number(row.bet_count) : Number(row.turnover);
     missions.push(buildMission(d, progress, claimed));
@@ -144,7 +144,7 @@ async function claimMission(userId, missionId, lang = 'bn') {
   try {
     await client.query('BEGIN');
 
-    const d = (await client.query(`SELECT id, title, target_type, target_value, reward, active, period, start_date, end_date FROM mission_defs WHERE id = $1 AND active = true`, [missionId])).rows[0];
+    const d = (await client.query(`SELECT id, title, target_type, target_value, reward, active, period, start_date, end_date, start_date::text AS start_key FROM mission_defs WHERE id = $1 AND active = true`, [missionId])).rows[0];
     if (!d) {
       await client.query('ROLLBACK');
       return { success: false, message: t(lang, 'missions_not_found') };
@@ -192,7 +192,7 @@ async function claimMission(userId, missionId, lang = 'bn') {
          WHERE id = $2 AND NOT ($1 = ANY(COALESCE(claimed_ids, ARRAY[]::int[])))`, [missionId, row.id]);
     } else {
       // উইকলি / স্পেশাল — mission_claims দিয়ে ট্র্যাক
-      const periodKey = d.period === 'weekly' ? weekStart() : String(d.start_date);
+      const periodKey = d.period === 'weekly' ? weekStart() : d.start_key;
       const dateFrom = d.period === 'weekly' ? weekStart() : d.start_date;
       const dateTo = d.period === 'weekly' ? weekEnd() : d.end_date;
 

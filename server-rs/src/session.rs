@@ -9,6 +9,8 @@ use sha2::Sha256;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio_postgres::Client;
 
+use crate::db::Noted;
+
 const USER_MS: u64 = 30 * 24 * 3600 * 1000;
 const GUEST_MS: u64 = 2 * 3600 * 1000;
 /// কুকি প্রতি উত্তরে নতুন হয়; ডাটাবেসে মেয়াদ লেখা হয় এতটা পিছিয়ে গেলে
@@ -102,9 +104,9 @@ impl Sessions {
                 &[&sid],
             )
             .await
-            .ok()??;
-        let sess: Value = serde_json::from_str(&row.try_get::<_, String>(0).ok()?).ok()?;
-        self.steady(&sess, sid, raw, row.try_get(1).ok()?, refresh).map(Some)
+            .noted()??;
+        let sess: Value = serde_json::from_str(&row.try_get::<_, String>(0).noted()?).ok()?;
+        self.steady(&sess, sid, raw, row.try_get(1).noted()?, refresh).map(Some)
     }
 
     /// Node এই সেশনে কিছু লিখত বা মুছত হলে None
@@ -149,7 +151,7 @@ impl Sessions {
     pub async fn touch(&self, s: &Session, db: &Client) -> Option<()> {
         let target = ((now_ms() + s.ttl_ms as f64) / 1000.0).ceil();
         if target - s.expire >= TOUCH_EVERY {
-            db.execute("UPDATE user_sessions SET expire = to_timestamp($1) WHERE sid = $2", &[&target, &s.sid]).await.ok()?;
+            db.execute("UPDATE user_sessions SET expire = to_timestamp($1) WHERE sid = $2", &[&target, &s.sid]).await.noted()?;
         }
         Some(())
     }
