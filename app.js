@@ -124,6 +124,8 @@ app.use('/wallet-callback', as('callback'), require('./routes/walletCallback'));
 // Telegram webhook (secret-token দিয়ে সুরক্ষিত; সেশন/CSRF প্রযোজ্য নয়) — বডি পার্সের আগেই secret যাচাই
 app.use(require('./routes/telegramWebhook')); // scope: routes/telegramWebhook.js
 app.use(require('./middleware/queryNormalize').queryNormalize);
+// পুরো ভাষার ফাইল (~১.২ MB) ১০০ KB-র সাধারণ সীমায় ধরে না, তাই এই পাতায় বেশি
+app.use('/admin/localization/import', express.urlencoded({ extended: true, limit: '3mb' }));
 app.use(express.urlencoded({ extended: true }));
 // প্রোভাইডার কলব্যাকের HMAC স্বাক্ষর *কাঁচা* বডির উপর হিসাব হয় — JSON.parse
 // করে আবার stringify করলে key-order বা whitespace বদলে যায় এবং স্বাক্ষর কখনো

@@ -125,10 +125,11 @@ pub fn find(path: &str) -> Option<Deed> {
 }
 
 /// ফর্ম বা JSON-এর ঘরগুলো; একই নাম বারবার এলে তালিকা (qs-এর মতো)
-pub struct Fields(Map<String, Value>);
+pub struct Fields(Map<String, Value>, Option<(String, Vec<u8>)>);
 impl Fields {
     pub fn read(kind: &str, body: &[u8]) -> Option<Fields> {
         let mut out: Map<String, Value> = Map::new();
+        let mut file = None;
         match kind.split(';').next()?.trim() {
             "application/x-www-form-urlencoded" => {
                 for pair in std::str::from_utf8(body).ok()?.split('&').filter(|p| !p.is_empty()) {
@@ -152,9 +153,17 @@ impl Fields {
                 out.iter().all(|(k, v)| plain_name(k) && ok(v) && v.as_array().is_none_or(|a| a.iter().all(|x| ok(x) && !x.is_array()))).then_some(())?;
             }
             "" if body.is_empty() => {}
+            "multipart/form-data" => {
+                let (fields, one) = crate::words::parts(kind, body)?;
+                for (k, v) in fields {
+                    // টোকেন এখানে শুধু হেডারে চলে: Node বডি পড়ার আগেই সেটা দেখে
+                    (plain_name(&k) && !v.contains('\0') && k != "_csrf" && out.insert(k, v.into()).is_none()).then_some(())?;
+                }
+                file = one;
+            }
             _ => return None,
         }
-        Some(Fields(out))
+        Some(Fields(out, file))
     }
     /// লেখা; না থাকলে ফাঁকা। লেখা ছাড়া অন্য কিছু হলে None
     pub fn text(&self, k: &str) -> Option<&str> {
@@ -162,6 +171,9 @@ impl Fields {
             None => Some(""),
             Some(v) => v.as_str(),
         }
+    }
+    pub fn file(&self, k: &str) -> Option<&[u8]> {
+        self.1.as_ref().filter(|(n, _)| n == k).map(|(_, b)| b.as_slice())
     }
     pub fn raw(&self, k: &str) -> &Value {
         self.0.get(k).unwrap_or(&Value::Null)
@@ -1015,7 +1027,9 @@ impl Reads {
         let origin = self.same_origin(h)?;
         let f = Fields::read(text("content-type")?, body)?;
         // ফাইল-ফর্মের জায়গায় Node ঠিকানাটা JSON-এ দেয়
-        text("x-requested-with")?.is_empty().then_some(())?;
+        let xhr = d.name == "roles-import" && text("x-requested-with")?.eq_ignore_ascii_case("xmlhttprequest");
+        (xhr || text("x-requested-with")?.is_empty()).then_some(())?;
+        (f.1.is_none() || d.name == "roles-import").then_some(())?;
         let mut db = self.db.get().await?;
         let admin = self.sessions.load_admin(h, &db).await?;
         let user: &User = admin.session.user.as_ref()?;
@@ -1126,6 +1140,10 @@ impl Reads {
                 self.reply(h, reply, encoding, Some(&admin.session), quota)
             };
             return Some(page.await.unwrap_or_else(broken));
+        }
+        let mut done = done;
+        if xhr {
+            done.json = json!({ "redirect": std::mem::take(&mut done.to) });
         }
         let reply = if done.to.is_empty() { Reply { origin, id: Some(id), status: StatusCode::OK, ..Reply::json(done.json.to_string().into()) } } else { Reply { origin, id: Some(id), ..Reply::found(done.to, h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("")) } };
         Some(self.reply(h, reply, encoding, Some(&admin.session), quota).unwrap_or_else(broken))

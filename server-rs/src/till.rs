@@ -46,6 +46,9 @@ fn label(a: &Value) -> Option<String> {
 
 impl Desk<'_> {
     pub async fn till(&self, d: &Deed) -> Option<Done> {
+        if !d.name.starts_with("sms-") {
+            return self.words(d).await;
+        }
         let (f, id, me) = (self.f, d.id, self.me);
         // সীমিত ডাটাবেস ইউজারে sms_* টেবিল শুধু নির্দিষ্ট কাজের জন্য খোলে (services/rowSecurity.js)
         self.run("SELECT set_config('app.scope', 'staff', true)", &[]).await?;

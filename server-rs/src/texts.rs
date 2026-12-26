@@ -33,6 +33,21 @@ impl Languages {
     pub fn new(root: &std::path::Path) -> Languages {
         Languages { dir: root.join("locales"), loaded: Mutex::default() }
     }
+    /// দুই ভাষার ফাইল বদলানো; change বলে কোনগুলো লিখতে হবে
+    pub fn write(&self, change: impl FnOnce(&mut Map<String, Value>, &mut Map<String, Value>) -> [bool; 2]) -> Option<()> {
+        let files = ["bn.json", "en.json"].map(|n| self.dir.join(n));
+        let mut slots = self.loaded.lock().ok()?;
+        let read = |f: &PathBuf| serde_json::from_slice::<Map<String, Value>>(&std::fs::read(f).ok()?).ok();
+        let (mut bn, mut en) = (read(&files[0])?, read(&files[1])?);
+        let which = change(&mut bn, &mut en);
+        *slots = Default::default();
+        for ((file, new), wanted) in files.iter().zip([bn, en]).zip(which) {
+            if wanted {
+                crate::words::save(file, &new)?;
+            }
+        }
+        Some(())
+    }
     pub fn get(&self, english: bool) -> Option<Arc<Texts>> {
         let file = self.dir.join(if english { "en.json" } else { "bn.json" });
         let changed = std::fs::metadata(&file).and_then(|m| m.modified()).ok()?;

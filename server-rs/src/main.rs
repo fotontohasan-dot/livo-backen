@@ -45,6 +45,7 @@ mod till;
 mod totp;
 mod wallet;
 mod watch;
+mod words;
 
 use bytes::Bytes;
 use futures_util::TryStreamExt;

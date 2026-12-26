@@ -60,6 +60,7 @@ const DESK = {
   cache: (key) => svc('cache').del(key),
   active: (user) => svc('cache').del(svc('cacheKeys').userActiveStatus(user)),
   async settings() { await svc('settings').invalidateSettingsCache(); await svc('settings').loadSettings(); },
+  words() { const fresh = this.app.get('refreshTranslationsCache'); if (fresh) fresh(); },
   flags: () => svc('featureFlags').invalidateCache(),
   popup: () => svc('promoPopup').invalidate(),
   hosts: () => require('../utils/imageHosts').refresh(),
@@ -89,8 +90,8 @@ const DESK = {
 };
 
 const CHORES = {
-  async admin(b) {
-    const self = { admin: b.admin, ip: b.ip, req: { ip: b.ip, requestId: b.request, headers: {}, get: (n) => (String(n).toLowerCase() === 'user-agent' ? b.agent : undefined) } };
+  async admin(b, app) {
+    const self = { app, admin: b.admin, ip: b.ip, req: { ip: b.ip, requestId: b.request, headers: {}, get: (n) => (String(n).toLowerCase() === 'user-agent' ? b.agent : undefined) } };
     // একটা না হলেও বাকিগুলো চলে; আবার পাঠালে খাতায় দুবার উঠত
     for (const [name, ...args] of b.jobs) { try { await DESK[name].apply(self, args); } catch (e) { console.error(`অ্যাডমিনের পরের কাজ ${name}:`, e.message); } }
   },
@@ -161,7 +162,7 @@ async function account(req, res) {
     await require('../routes/payment').gatewayPaid(b.id);
     require('../services/integrationStatus').recordIntegrationResult('payment:sslcommerz', true, null);
   } else if (b.kind === 'edited' && CHORES[b.what]) { // সদস্যের ছোট কাজ (server-rs/src/chores.rs)
-    await CHORES[b.what](b);
+    await CHORES[b.what](b, req.app);
   } else if (b.kind === 'edited') { // সদস্য নিজের তথ্য বদলেছে (server-rs/src/edit.rs): জানানো, খাতা, অন্য ডিভাইস থেকে লগআউট
     const { notifySecurity } = require('../services/notify');
     if (b.what === 'card_added') await notifySecurity(b.user, 'card_added', { name: b.name, last: b.last });

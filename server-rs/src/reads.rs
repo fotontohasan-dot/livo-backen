@@ -159,8 +159,11 @@ pub fn agent_of(h: &HeaderMap) -> String {
 
 /// বডি ছোট, আর অনুরোধে এমন কিছু নেই যা শুধু Node বোঝে
 pub fn small_and_plain<B>(req: &Request<B>) -> bool {
+    plain_within(req, 8192)
+}
+fn plain_within<B>(req: &Request<B>, most: u32) -> bool {
     let h = req.headers();
-    let small = h.get(header::CONTENT_LENGTH).map_or(!h.contains_key(header::TRANSFER_ENCODING), |v| v.to_str().ok().and_then(|v| v.parse::<u32>().ok()).is_some_and(|n| n <= 8192));
+    let small = h.get(header::CONTENT_LENGTH).map_or(!h.contains_key(header::TRANSFER_ENCODING), |v| v.to_str().ok().and_then(|v| v.parse::<u32>().ok()).is_some_and(|n| n <= most));
     small && matches!(req.uri().query(), None | Some("")) && !["x-request-id", "x-api-key", "expect", "content-encoding"].iter().any(|n| h.contains_key(*n))
 }
 
@@ -463,11 +466,15 @@ impl Reads {
         if let Some(w) = crate::ewallet::find(path) {
             return (self.pays_on && fits(req)).then_some(Action::Ewallet(w));
         }
+        if crate::words::roomy(path) {
+            let d = crate::words::find(path)?;
+            return (self.pages_on && self.accounts.shared_tally() && plain_within(req, crate::words::LARGEST)).then_some(Action::Desk(d));
+        }
         small_and_plain(req).then_some(())?;
         if let Some(what) = crate::gateway::Return::find(path) {
             return (self.pays_on && self.store.is_some()).then_some(Action::Return(what));
         }
-        if let Some(d) = crate::desk::find(path).or_else(|| crate::cash::find(path)).or_else(|| crate::judge::find(path)).or_else(|| crate::shelf::find(path)).or_else(|| crate::till::find(path)) {
+        if let Some(d) = crate::desk::find(path).or_else(|| crate::cash::find(path)).or_else(|| crate::judge::find(path)).or_else(|| crate::shelf::find(path)).or_else(|| crate::till::find(path)).or_else(|| crate::words::find(path)) {
             return (self.pages_on && self.accounts.shared_tally()).then_some(Action::Desk(d));
         }
         if let Some(e) = crate::entry::find(path) {
@@ -666,7 +673,10 @@ impl Reads {
         if r.conditional && crate::assets::not_modified(h, &etag)? {
             return b.header(header::VARY, "Origin").status(StatusCode::NOT_MODIFIED).body(full("")).ok();
         }
-        b = b.status(r.status).header(header::VARY, if r.location.is_some() { "Origin, Accept, Accept-Encoding" } else { "Origin, Accept-Encoding" }).header(header::CONTENT_TYPE, r.content_type);
+        b = b.status(r.status).header(header::VARY, if r.content_type.is_empty() { "Origin, Accept" } else if r.location.is_some() { "Origin, Accept, Accept-Encoding" } else { "Origin, Accept-Encoding" });
+        if !r.content_type.is_empty() {
+            b = b.header(header::CONTENT_TYPE, r.content_type);
+        }
         let body = match encoding.filter(|_| body.len() >= COMPRESS_MIN) {
             Some(e) => {
                 b = b.header(header::CONTENT_ENCODING, e.name());
@@ -769,8 +779,11 @@ impl Reply<'_> {
         let (content_type, body) = if accept.contains("text/html") {
             let shown = to.replace('&', "&amp;").replace('"', "&quot;").replace('\'', "&#39;").replace('<', "&lt;").replace('>', "&gt;");
             ("text/html; charset=utf-8", format!("<!DOCTYPE html><head><title>{name}</title></head><body><p>{name}. Redirecting to {shown}</p></body>"))
-        } else {
+        } else if accept.is_empty() || accept.contains("text/") || accept.contains("*/*") {
             ("text/plain; charset=utf-8", format!("{name}. Redirecting to {to}"))
+        } else {
+            // লেখা বা HTML কোনোটাই না চাইলে Express খালি বডি দেয়
+            ("", String::new())
         };
         Reply { status, content_type, location: Some(to), ..Reply::json(body.into()) }
     }
