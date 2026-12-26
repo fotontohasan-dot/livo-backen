@@ -14,9 +14,11 @@ use std::time::Instant;
 use tokio_postgres::{Client, Transaction};
 
 use crate::db::Noted;
+use crate::guard::Rule;
 use crate::matches::to_number;
 use crate::pg::first;
 use crate::reads::{weak_etag, Reads};
+use crate::settings::Settings;
 use crate::{full, Body};
 
 const OK: &str = "OK";
@@ -31,28 +33,28 @@ pub struct Scorpio {
     currency: String,
     prefix: String,
     /// খালি = সব ঠিকানা
-    ips: Vec<IpAddr>,
+    ips: Vec<Rule>,
     delay: i64,
     attempts: i32,
 }
+/// http(s) ঠিকানা, ভেতরে ফাঁকা নেই
+pub fn is_url(url: &str) -> bool {
+    url.split_once("://").is_some_and(|(s, rest)| matches!(s, "http" | "https") && !rest.is_empty() && !rest.contains(js::is_ws))
+}
 impl Scorpio {
     /// None = বসানো নেই বা কনফিগে এমন কিছু আছে যা শুধু Node বোঝে
-    pub fn from_env() -> Option<Scorpio> {
-        let raw = |k: &str| std::env::var(k).unwrap_or_default().trim().to_string();
-        let or = |k: &str, usual: &str| Some(raw(k)).filter(|v| !v.is_empty()).unwrap_or_else(|| usual.into());
-        (!raw("RUST_CASINO").eq_ignore_ascii_case("false")).then_some(())?;
-        let (url, token) = (raw("SCORPIO_API_URL"), raw("SCORPIO_API_TOKEN"));
-        let (currency, prefix) = (or("SCORPIO_CURRENCY", "BDT").to_uppercase(), or("SCORPIO_PLAYER_PREFIX", "b420u"));
-        let plain = |s: &str| !s.is_empty() && !s.contains(js::is_ws);
-        let good = url.split_once("://").is_some_and(|(s, rest)| matches!(s, "http" | "https") && plain(rest))
+    fn read(s: &Settings) -> Option<Scorpio> {
+        let token = s.get("SCORPIO_API_TOKEN");
+        let (currency, prefix) = (s.or("SCORPIO_CURRENCY", "BDT").to_uppercase(), s.or("SCORPIO_PLAYER_PREFIX", "b420u"));
+        let good = is_url(&s.get("SCORPIO_API_URL"))
             && !token.is_empty()
             && (3..=5).contains(&currency.len())
             && currency.bytes().all(|b| b.is_ascii_uppercase())
             && (1..=12).contains(&prefix.len())
             && prefix.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
         good.then_some(())?;
-        let ips = raw("SCORPIO_CALLBACK_IPS").split([',', ' ']).filter(|s| !s.is_empty()).map(|s| s.parse().ok()).collect::<Option<Vec<_>>>()?;
-        let number = |k: &str| raw(k).parse::<i64>().ok().filter(|n| *n > 0);
+        let ips = Rule::list(&s.get("SCORPIO_CALLBACK_IPS"))?;
+        let number = |k: &str| std::env::var(k).ok()?.trim().parse::<i64>().ok().filter(|n| *n > 0);
         Some(Scorpio { token, currency, prefix, ips, delay: number("SCORPIO_BET_EFFECT_DELAY_SECONDS").unwrap_or(120), attempts: number("QUEUE_MAX_ATTEMPTS").unwrap_or(3) as i32 })
     }
     fn user<'a>(&self, player: &'a str) -> Option<&'a str> {
@@ -333,17 +335,27 @@ async fn answer(c: &Scorpio, b: &Map<String, Value>, db: &mut Client) -> Option<
     Some(((out.0, out.1.map(|v| money::money_round2(v))), keep))
 }
 
+pub fn reply(kind: &str, body: String) -> Option<Response<Body>> {
+    Response::builder()
+        .header("content-type", kind)
+        .header("content-length", body.len())
+        .header("etag", weak_etag(body.as_bytes()))
+        .header("vary", "Accept-Encoding")
+        .body(full(body))
+        .ok()
+}
+
 impl Reads {
-    pub async fn casino(&self, req: &Parts, body: &[u8], ip: IpAddr) -> Option<Response<Body>> {
-        let c = self.scorpio.as_ref()?;
-        // তালিকার বাইরের ঠিকানাকে Node ফেরায়
-        (c.ips.is_empty() || c.ips.contains(&ip)).then_some(())?;
+    pub async fn scorpio(&self, req: &Parts, body: &[u8], ip: IpAddr) -> Option<Response<Body>> {
         let started = Instant::now();
+        let mut db = self.db.get().await?;
+        let c = &Scorpio::read(&Settings::load(&db, "SCORPIO_").await?)?;
+        // তালিকার বাইরের ঠিকানাকে Node ফেরায়
+        (c.ips.is_empty() || c.ips.iter().any(|r| r.matches(ip))).then_some(())?;
         let text = std::str::from_utf8(body).ok()?;
         let Value::Object(b) = serde_json::from_str(text).ok()? else { return None };
         let given = req.headers.get("x-request-signature")?.to_str().ok()?;
         let ((code, balance), kept) = if signed(text, &b, given, &c.token)? {
-            let mut db = self.db.get().await?;
             answer(c, &b, &mut db).await?
         } else {
             (("ERR_INTEGRITY_CHECK_FAILED", None), false)
@@ -358,13 +370,7 @@ impl Reads {
         let short = |k: &str| b.get(k).filter(|v| !v.is_object() && !v.is_array()).cloned();
         let line = json!({ "svc": "scorpio-wallet", "command": short("command"), "code": code, "ms": started.elapsed().as_millis() as u64, "ip": ip.to_string(), "tx": short("transactionId"), "ref": short("referenceId"), "amount": short("amount"), "game": short("gameCode") });
         if code == OK { println!("{line}") } else { eprintln!("{line}") }
-        Response::builder()
-            .header("content-type", "application/json; charset=utf-8")
-            .header("content-length", shown.len())
-            .header("etag", weak_etag(shown.as_bytes()))
-            .header("vary", "Accept-Encoding")
-            .body(full(shown))
-            .ok()
+        reply("application/json; charset=utf-8", shown)
     }
 }
 

@@ -19,7 +19,9 @@ mod payments;
 mod proxy;
 mod reads;
 mod rewards;
+mod seamless;
 mod session;
+mod settings;
 mod settle;
 mod texts;
 mod wallet;
@@ -164,8 +166,8 @@ impl App {
                 }
                 None
             }
-            reads::Action::Casino => {
-                if let Some(r) = reads.casino(&parts, &body, ip).await {
+            reads::Action::Casino(door) => {
+                if let Some(r) = reads.casino(door, &parts, &body, ip).await {
                     return r;
                 }
                 None

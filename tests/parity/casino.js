@@ -2,6 +2,7 @@
 // Scorpio-র ওয়ালেট কলব্যাক: একই অনুরোধ দুই ইউজারের নামে, একজনেরটা Rust-এ (server-rs/src/casino.rs) আর একজনেরটা Node-এ।
 //   SCORPIO_API_URL ও SCORPIO_API_TOKEN সার্ভারের সাথে এক
 const { RUST, NODE, TAG, q, ok, send, newUser, shape, finish } = require('./twins');
+const { withoutNode } = require('./stopNode');
 const { sign, signBody } = require('../../services/scorpio/signature');
 
 const TOKEN = process.env.SCORPIO_API_TOKEN; const J = JSON.stringify;
@@ -46,6 +47,10 @@ async function state(u) {
 
   // ---- সই ও ভাঙা বডি ----
   const u = await newUser(); const p = `b420u${u.id}`; const bal = { command: 'balance', playerId: p, currency: 'BDT' };
+  const alone = await withoutNode(() => call(RUST, bal)); ok(alone.body === '{"balance":100.1,"statusCode":"OK"}', `Node ছাড়া: ${alone.body}`);
+  // প্যানেলে টোকেন বদলালে Rust-এ পুরনোটা সাথে সাথে অচল
+  await q("INSERT INTO provider_settings (env_key, value, is_secret) VALUES ('SCORPIO_API_TOKEN', $1, true) ON CONFLICT (env_key) DO UPDATE SET value = $1, is_secret = true", [require('../../utils/secretBox').encrypt('panel-token')]);
+  try { const [good, stale] = await withoutNode(async () => [await call(RUST, bal, { sig: signBody(bal, 'panel-token') }), await call(RUST, bal)]); ok(good.body.includes('"OK"') && stale.body === '{"statusCode":"ERR_INTEGRITY_CHECK_FAILED"}', `প্যানেলের টোকেন: ${good.body} ${stale.body}`); } finally { await q("DELETE FROM provider_settings WHERE env_key = 'SCORPIO_API_TOKEN'"); }
   const odd = {
     'সই নেই': [bal, { sig: null }], 'সই ভুল': [bal, { sig: 'AAAA' }], 'সই base64 নয়': [bal, { sig: '***' }], 'অন্য টোকেন': [bal, { sig: signBody(bal, 'other') }], 'বডি বদলানো': [{ ...bal, currency: 'USD' }, { sig: signBody(bal, TOKEN) }],
     'দশমিক যেমন লেখা': [bal, { raw: `{ "command" : "balance", "playerId":"${p}", "amount": 10.50 }`, sig: sign(`10.50,balance,${p}`, TOKEN) }], 'দশমিক ছোট করে': [bal, { raw: `{"command":"balance","playerId":"${p}","amount":10.50}`, sig: sign(`10.5,balance,${p}`, TOKEN) }],

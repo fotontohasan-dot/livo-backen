@@ -16,17 +16,21 @@ use crate::{full, Body};
 /// শুধু Rust ↔ Node; বাইরে থেকে এই পথ নেই
 pub const INTERNAL: &str = "/__livo/";
 
-enum Rule {
+pub enum Rule {
     Exact(IpAddr),
     Net { base: u32, mask: u32 },
 }
 impl Rule {
-    fn matches(&self, ip: IpAddr) -> bool {
+    pub fn matches(&self, ip: IpAddr) -> bool {
         match (self, ip) {
             (Rule::Exact(a), _) => *a == ip,
             (Rule::Net { base, mask }, IpAddr::V4(v)) => u32::from(v) & mask == *base,
             _ => false,
         }
+    }
+    /// কমা বা ফাঁকা দিয়ে আলাদা করা তালিকা (utils/ipList.js)। None = অচেনা লেখা আছে
+    pub fn list(s: &str) -> Option<Vec<Rule>> {
+        s.split(|c: char| c == ',' || livo_core::js::is_ws(c)).filter(|p| !p.is_empty()).map(|p| if p.ends_with("/0") { None } else { Rule::parse(p) }).collect()
     }
     fn parse(s: &str) -> Option<Rule> {
         match s.split_once('/') {

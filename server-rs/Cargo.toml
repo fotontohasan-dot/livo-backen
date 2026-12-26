@@ -5,10 +5,12 @@ edition = "2021"
 publish = false
 
 [dependencies]
+aes = "0.8"
 base64 = "0.22"
 bcrypt = "0.17"
 brotli = "8"
 bytes = "1"
+cbc = { version = "0.1", features = ["alloc"] }
 deadpool-postgres = "0.14"
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false }
@@ -20,6 +22,8 @@ hyper-util = { version = "0.1", features = ["tokio", "http1", "client-legacy"] }
 libc = "0.2"
 livo_core = { path = "../native" }
 getrandom = "0.3"
+md-5 = "0.10"
+ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha1 = "0.10"

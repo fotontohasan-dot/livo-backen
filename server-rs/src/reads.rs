@@ -20,7 +20,7 @@ use crate::accounts::Accounts;
 use crate::approve::Review;
 use crate::assets::{accepted, compress, Encoding};
 use crate::db::{Db, Noted};
-use crate::casino::Scorpio;
+use crate::seamless::Door;
 use crate::bets::{valid_reference, Bettor, Slip};
 use crate::claims::{Claim, Claimer, Done, Input, Said};
 use crate::limits::{Counter, Limit, Who, API, BETS, CLAIMS, GUEST, REWARDS, USER};
@@ -164,6 +164,14 @@ pub fn small_and_plain<B>(req: &Request<B>) -> bool {
     small && matches!(req.uri().query(), None | Some("")) && !["x-request-id", "x-api-key", "expect", "content-encoding"].iter().any(|n| h.contains_key(*n))
 }
 
+/// সার্ভার-থেকে-সার্ভার কলব্যাক: খোলা UTF-8 বডি, ৬৪ KB পর্যন্ত
+fn fits<B>(req: &Request<B>) -> bool {
+    let h = req.headers();
+    let small = h.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse::<u32>().ok()).is_some_and(|n| n <= 64 * 1024);
+    let charset = h.get(header::CONTENT_TYPE).map_or(Some(true), |v| v.to_str().ok().map(|v| v.to_ascii_lowercase()).map(|v| !v.contains("charset") || v.contains("utf-8"))).unwrap_or(false);
+    small && charset && !["x-request-id", "expect", "content-encoding"].iter().any(|n| h.contains_key(*n))
+}
+
 struct Live {
     at: Instant,
     /// [বাংলা, ইংরেজি]
@@ -179,7 +187,7 @@ pub struct Reads {
     pub renderer: Renderer,
     pub images: ImageHosts,
     pub lobby: Lobby,
-    pub scorpio: Option<Scorpio>,
+    pub casino_on: bool,
     /// app.js ASSET_VERSION
     pub asset_version: String,
     /// নিজের ঠিকানা (utils/publicUrl.js); None = অনুরোধের Host, শুধু production-এর বাইরে
@@ -229,7 +237,7 @@ impl Reads {
             renderer: Renderer::new(root, production),
             images: ImageHosts::new(),
             lobby: Lobby::new(root),
-            scorpio: Scorpio::from_env(),
+            casino_on: !var("RUST_CASINO").trim().eq_ignore_ascii_case("false"),
             asset_version: ["RENDER_GIT_COMMIT", "ASSET_VERSION"].iter().map(|k| var(k)).find(|v| !v.is_empty()).unwrap_or_else(|| "dev".into()),
             public_url: ["PUBLIC_APP_URL", "BASE_URL"].iter().map(|k| var(k).trim().trim_end_matches('/').to_string()).find(|v| !v.is_empty()),
             community: {
@@ -442,8 +450,12 @@ impl Reads {
 
     /// এই অনুরোধে Rust টাকার কাজ করবে কি না। বডি পড়ার আগে যা যা দেখা যায় সব এখানে, বাকি সব Node।
     pub fn action<B>(&self, req: &Request<B>) -> Option<Action> {
-        (req.method() == Method::POST && small_and_plain(req)).then_some(())?;
+        (req.method() == Method::POST).then_some(())?;
         let path = req.uri().path();
+        if let Some(door) = Door::find(path) {
+            return (self.casino_on && fits(req)).then_some(Action::Casino(door));
+        }
+        small_and_plain(req).then_some(())?;
         if let Some(id) = path.strip_prefix("/matches/").and_then(|p| p.strip_suffix("/bet")) {
             let id = id.parse::<i32>().ok().filter(|n| *n > 0 && n.to_string() == id)?;
             return self.bets_on.then_some(Action::Bet(Some(id)));
@@ -453,9 +465,6 @@ impl Reads {
         }
         if let Some(id) = crate::settle::find(path) {
             return self.bets_on.then_some(Action::Settle(id));
-        }
-        if path == "/wallet-callback/plexaris" {
-            return self.scorpio.is_some().then_some(Action::Casino);
         }
         if let Some(what) = Review::find(path) {
             return self.pays_on.then_some(Action::Review(what));
@@ -493,7 +502,7 @@ impl Reads {
                 reference.as_deref().is_none_or(valid_reference).then_some(())?;
                 (Work::Bet(slip, reference), token)
             }
-            Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino => return None,
+            Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino(_) => return None,
         };
         let mut conn = self.db.get().await?;
         let session = self.sessions.load(h, &conn).await??;
@@ -512,7 +521,7 @@ impl Reads {
         let who = Who::User(user.id);
         let mut quota = (&USER, self.general.hit(who.clone(), &USER)?);
         let limited = match action {
-            Action::Claim(Claim::Weekly | Claim::Monthly) | Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino => None,
+            Action::Claim(Claim::Weekly | Claim::Monthly) | Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino(_) => None,
             Action::Claim(Claim::DailyLogin) => Some((&self.daily_login, &CLAIMS)),
             Action::Claim(_) => Some((&self.claims, &CLAIMS)),
             Action::Bet(Some(_)) => Some((&self.bets, &BETS)),
@@ -525,7 +534,7 @@ impl Reads {
                     // Node-এর গোনা আলাদা, তাই সীমা শেষের উত্তরও এখান থেকেই
                     self.sessions.touch(&session, &conn).await;
                     let (body, after) = match action {
-                        Action::Claim(_) | Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino => (json!({ "ok": false, "success": false, "message": texts.get("profile_msg_30") }), None),
+                        Action::Claim(_) | Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino(_) => (json!({ "ok": false, "success": false, "message": texts.get("profile_msg_30") }), None),
                         // বাজির সীমা পেরোলে নিরাপত্তা-লগে ওঠে
                         Action::Bet(on) => (json!({ "success": false, "error": texts.get("common_rate_limited") }), Some(After { kind: "limited", user: user.id, id: on.unwrap_or(0), ip: None })),
                     };
@@ -542,7 +551,7 @@ impl Reads {
         };
         let back = match action {
             Action::Claim(c) => c.back(),
-            Action::Bet(_) | Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino => None,
+            Action::Bet(_) | Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino(_) => None,
         };
         let done = match verdict {
             Err(said) => {
@@ -640,8 +649,8 @@ pub enum Action {
     Settle(i32),
     /// ডিপোজিট ও উইথড্র অনুমোদন বা বাতিল (approve.rs)
     Review(Review),
-    /// Scorpio-র ওয়ালেট কলব্যাক (casino.rs)
-    Casino,
+    /// ক্যাসিনোর ওয়ালেট কলব্যাক (casino.rs, seamless.rs)
+    Casino(Door),
 }
 impl Action {
     fn features(&self) -> Vec<&'static str> {
@@ -649,7 +658,7 @@ impl Action {
             Action::Claim(c) => c.feature().into_iter().collect(),
             Action::Bet(Some(_)) => vec!["sports", "sports_betting"],
             Action::Bet(None) => vec!["accumulator"],
-            Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino => Vec::new(),
+            Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino(_) => Vec::new(),
         }
     }
 }

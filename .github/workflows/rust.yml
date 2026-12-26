@@ -121,6 +121,19 @@ jobs:
         DISABLE_BACKGROUND_WORKER: true
         SCORPIO_API_URL: https://scorpio.test
         SCORPIO_API_TOKEN: scorpio_test_token
+        DB_SLOTS_API_URL: 'https://slots.test'
+        DB_SLOTS_MERCHANT_CODE: 'parity_slots'
+        DB_SLOTS_SECRET_KEY: 'A678Cb51413gyi66'
+        DB_SLOTS_AES_IV: '0102030405060708'
+        DB_SLOTS_ALLOWED_IPS: '198.51.100.0/24'
+        DB_ESPORTS_API_URL: 'https://esports.test'
+        DB_ESPORTS_MERCHANT_CODE: '1790018173194'
+        DB_ESPORTS_SECRET_KEY: 'parity_esports_key'
+        DB_ESPORTS_ALLOWED_IPS: '198.51.100.9'
+        PANDA_SPORTS_API_URL: 'https://panda.test'
+        PANDA_SPORTS_MERCHANT_CODE: 'parity_panda'
+        PANDA_SPORTS_MD5_KEY: 'parity_panda_key'
+        WALLET_ALLOWED_IPS_PANDA_SPORTS: '198.51.100.9'
       run: |
         ./server-rs/target/release/livo_server & PID=$!
         for i in $(seq 60); do curl -sf localhost:4200/health >/dev/null && break; sleep 2; done
@@ -131,6 +144,7 @@ jobs:
         node tests/parity/settle.js
         node tests/parity/approve.js
         node tests/parity/casino.js
+        node tests/parity/seamless.js
         node tests/parity/intl.js
         node tests/parity/pages.js
         node tests/parity/reads.js
