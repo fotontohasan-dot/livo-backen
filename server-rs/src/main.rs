@@ -7,6 +7,7 @@ mod casino;
 mod claims;
 mod config;
 mod db;
+mod gateway;
 mod guard;
 mod limits;
 mod live;
@@ -169,6 +170,15 @@ impl App {
             }
             reads::Action::Casino(door) => {
                 if let Some(r) = reads.casino(door, &parts, &body, ip).await {
+                    return r;
+                }
+                None
+            }
+            reads::Action::Ipn => {
+                if let Some((r, what)) = reads.ipn(&parts, &body, ip).await {
+                    if let Some(what) = what {
+                        self.node.told(&self.token, what);
+                    }
                     return r;
                 }
                 None

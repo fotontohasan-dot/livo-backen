@@ -132,7 +132,7 @@ fn fresh(at: &str) -> bool {
 }
 
 /// `k=v&...`; একই ঘর দুবার, বন্ধনী বা ভাঙা লেখা থাকলে None
-fn pairs(text: &str) -> Option<Map<String, Value>> {
+pub fn pairs(text: &str) -> Option<Map<String, Value>> {
     let word = |s: &str| {
         let b = s.as_bytes();
         let (mut out, mut i) = (Vec::with_capacity(b.len()), 0);

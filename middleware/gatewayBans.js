@@ -86,6 +86,10 @@ async function account(req, res) {
     });
   } else if (b.kind === 'reviewed') { // অ্যাডমিন অনুমোদন বা বাতিল করেছে (server-rs/src/approve.rs): রেফারেল ও অডিট খাতা
     await require('../routes/payment').reviewed(visitor, b);
+  } else if (b.kind === 'gateway') { // SSLCommerz-এর IPN-এ ডিপোজিট জমা হয়েছে (server-rs/src/gateway.rs): রেফারেল
+    const d = (await require('../db').pool.query("SELECT user_id FROM payment_requests WHERE id = $1 AND type = 'deposit' AND status = 'approved'", [b.id])).rows[0];
+    if (d) await require('../services/referralRewards').afterDepositCommit(d.user_id, b.id);
+    require('../services/integrationStatus').recordIntegrationResult('payment:sslcommerz', true, null);
   } else if (b.kind === 'logout') {
     require('../services/socket').disconnectSession(b.sid);
   } else return res.status(400).end();

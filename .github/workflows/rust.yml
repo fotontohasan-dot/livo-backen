@@ -111,13 +111,16 @@ jobs:
 
     - name: Compare with Node
       env:
-        NODE_OPTIONS: -r ${{ github.workspace }}/tests/parity/stubVpn.js
+        NODE_OPTIONS: -r ${{ github.workspace }}/tests/parity/stubVpn.js -r ${{ github.workspace }}/tests/parity/stubGateway.js
         PORT: 4200
         NODE_INTERNAL_PORT: 4201
         PUBLIC_APP_URL: http://localhost:4200
         FRONTEND_URL: http://localhost:4200
         NODE_ENV: development
         FIREWALL_BAN_ENABLED: false
+        SSLCZ_STORE_ID: parity_store
+        SSLCZ_STORE_PASSWD: 'parity&pass word'
+        SSLCZ_FAKE_PORT: '4290'
         DISABLE_BACKGROUND_WORKER: true
         SCORPIO_API_URL: https://scorpio.test
         SCORPIO_API_TOKEN: scorpio_test_token
@@ -148,6 +151,7 @@ jobs:
         node tests/parity/payments.js
         node tests/parity/settle.js
         node tests/parity/approve.js
+        node tests/parity/ipn.js
         node tests/parity/casino.js
         node tests/parity/seamless.js
         node tests/parity/live.js
@@ -159,13 +163,16 @@ jobs:
 
     - name: Compare with Node as the limited database user
       env:
-        NODE_OPTIONS: -r ${{ github.workspace }}/tests/parity/stubVpn.js
+        NODE_OPTIONS: -r ${{ github.workspace }}/tests/parity/stubVpn.js -r ${{ github.workspace }}/tests/parity/stubGateway.js
         PORT: 4200
         NODE_INTERNAL_PORT: 4201
         PUBLIC_APP_URL: http://localhost:4200
         FRONTEND_URL: http://localhost:4200
         NODE_ENV: development
         FIREWALL_BAN_ENABLED: false
+        SSLCZ_STORE_ID: parity_store
+        SSLCZ_STORE_PASSWD: 'parity&pass word'
+        SSLCZ_FAKE_PORT: '4290'
         DISABLE_BACKGROUND_WORKER: true
         APP_DB_PASSWORD: ParityOnlyPasswordParityOnlyPassword1234
         SCORPIO_API_URL: https://scorpio.test
@@ -197,6 +204,7 @@ jobs:
         node tests/parity/payments.js
         node tests/parity/settle.js
         node tests/parity/approve.js
+        node tests/parity/ipn.js
         node tests/parity/casino.js
         node tests/parity/seamless.js
         node tests/parity/live.js
