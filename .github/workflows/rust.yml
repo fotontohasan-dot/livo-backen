@@ -126,6 +126,8 @@ jobs:
         node tests/parity/claims.js
         node tests/parity/bets.js
         node tests/parity/payments.js
+        node tests/parity/intl.js
+        node tests/parity/pages.js
         node tests/parity/reads.js
         node tests/parity/gateway.js
         kill -TERM $PID && wait $PID

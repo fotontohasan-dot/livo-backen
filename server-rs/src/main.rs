@@ -8,6 +8,9 @@ mod db;
 mod guard;
 mod limits;
 mod matches;
+mod pages;
+mod pg;
+mod render;
 mod payments;
 mod proxy;
 mod reads;
@@ -96,6 +99,9 @@ impl App {
         }
         if let Some(reads) = &self.reads {
             if let Some(r) = reads.serve(&req, ip).await {
+                return r;
+            }
+            if let Some(r) = reads.page(&req, ip).await {
                 return r;
             }
             let door = matches!(req.uri().path(), "/login" | "/register" | "/logout").then(|| reads.door(req.method(), req.uri().path())).flatten();

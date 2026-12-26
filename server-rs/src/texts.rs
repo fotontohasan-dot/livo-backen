@@ -5,8 +5,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
-pub struct Texts(Map<String, Value>);
+pub struct Texts(Map<String, Value>, String);
 impl Texts {
+    /// ফাইল বদলালে বদলায়
+    pub fn stamp(&self) -> String {
+        self.1.clone()
+    }
     /// না থাকলে নামটাই
     pub fn get(&self, key: &str) -> String {
         self.0.get(key).and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or(key).to_string()
@@ -35,7 +39,7 @@ impl Languages {
             return Some(t.clone());
         }
         let Value::Object(map) = serde_json::from_slice(&std::fs::read(&file).ok()?).ok()? else { return None };
-        let t = Arc::new(Texts(map));
+        let t = Arc::new(Texts(map, format!("{changed:?}")));
         *slot = Some((changed, t.clone()));
         Some(t)
     }

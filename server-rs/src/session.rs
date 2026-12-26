@@ -40,6 +40,8 @@ pub struct User {
     pub id: i32,
     pub role: String,
     pub coins: Value,
+    /// সেশনে রাখা পুরোটা; পাতার টেমপ্লেট এটাই পড়ে
+    pub raw: Value,
 }
 
 /// প্রথম মেলা কুকি, যেমন আছে তেমন (cookie প্যাকেজের মতো প্রথমটাই চলে)
@@ -178,7 +180,7 @@ impl Sessions {
                 if refresh && now_ms() - s["rtRotatedAt"].as_f64().filter(|t| *t > 0.0)? >= self.rotate_after_ms {
                     return None;
                 }
-                Some(User { id: i32::try_from(u["id"].as_i64()?).ok()?, role: role.to_string(), coins: u["coins"].clone() })
+                Some(User { id: i32::try_from(u["id"].as_i64()?).ok()?, role: role.to_string(), coins: u["coins"].clone(), raw: u.clone() })
             }
         };
         let ttl_ms = if user.is_some() { USER_MS } else { GUEST_MS };

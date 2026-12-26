@@ -50,7 +50,7 @@ async function snapshot(u) {
   out.session = { flash: s.sess.flash && Object.keys(s.sess.flash).length ? s.sess.flash : null, coins: s.sess.user.coins, csrf: s.sess.csrfSecret, lang: s.sess.lang, long: s.long };
   return out;
 }
-const VOLATILE = new Set(['date', 'connection', 'keep-alive', 'content-length', 'x-request-id', 'ratelimit-remaining', 'ratelimit-reset', 'etag', 'retry-after', 'content-security-policy', 'content-security-policy-report-only']);
+const VOLATILE = new Set(['date', 'connection', 'keep-alive', 'content-length', 'transfer-encoding', 'x-request-id', 'ratelimit-remaining', 'ratelimit-reset', 'etag', 'retry-after', 'content-security-policy', 'content-security-policy-report-only']);
 const shape = (r) => JSON.stringify(Object.entries(r.headers).filter(([k]) => !VOLATILE.has(k)).map(([k, v]) => [k, k === 'set-cookie' ? v.map((c) => c.replace(/connect\.sid=[^;]+/, 'sid').replace(/Expires=[^;]+/, 'Expires')) : v]).sort());
 
 /** setup(u) দিয়ে দুজনকে একই অবস্থায় এনে একই দাবি; times বার পরপর */
@@ -87,7 +87,7 @@ const finish = (title, clean = async () => {}) => async (err) => {
   await q('DELETE FROM referrals WHERE referrer_id = ANY($1) OR referred_id = ANY($1)', [ids]); await q('UPDATE users SET referred_by_id = NULL WHERE referred_by_id = ANY($1)', [ids]); await q('DELETE FROM admin_logs WHERE admin_id = ANY($1)', [ids]);
   await q("DELETE FROM user_sessions WHERE (sess->'user'->>'id')::int = ANY($1)", [ids]); await q('DELETE FROM users WHERE id = ANY($1)', [ids]).catch((e) => failures.push(`মোছা: ${e.message}`));
   await clean(); await pool.end();
-  console.log(`${title}: ${count()}টা যাচাই, অমিল ${failures.length}`); failures.slice(0, 20).forEach((f) => console.error(`✗ ${f}`));
+  console.log(`${title}: ${count()}টা যাচাই, অমিল ${failures.length}`); failures.slice(0, Number(process.env.SHOW) || 20).forEach((f) => console.error(`✗ ${f}`));
   process.exit(failures.length ? 1 : 0);
 };
 

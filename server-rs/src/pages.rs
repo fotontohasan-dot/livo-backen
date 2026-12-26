@@ -1,0 +1,446 @@
+//! পাতা (GET, HTML)। তথ্য এখানে পড়া হয়, HTML বানায় render.rs; Node-এর পাতার সাথে হুবহু এক (tests/parity/pages.js)।
+//! কিছু লিখতে হলে, ঠিকানা অচেনা হলে বা ভুল হলে None, অর্থাৎ Node।
+use base64::prelude::{Engine, BASE64_STANDARD};
+use hyper::header::{self, HeaderMap};
+use hyper::{Method, Request, Response};
+use serde_json::{json, Map, Value};
+use std::net::IpAddr;
+use std::time::{Duration, Instant};
+use tokio_postgres::Client;
+
+use crate::db::Noted;
+use crate::limits::{Who, GUEST, USER};
+use crate::pg::{first, rows};
+use crate::reads::{account, Reads, Reply};
+use crate::session::{is_english, User};
+use crate::texts::Texts;
+use crate::Body;
+
+/// কোন পাতা, কোন ফিচার চালু থাকতে হবে, লগইন লাগে কি না
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Page {
+    /// (টেমপ্লেট, currentPage)
+    Plain(&'static str, Option<&'static str>),
+    Matches(&'static str, &'static str, &'static str),
+    Sports(&'static str, &'static str),
+    HelpCenter,
+    MyBets,
+    /// শুধু সেশনের user লাগে
+    Mine(&'static str),
+    Chat(&'static str),
+    News,
+    Leaderboard,
+    Notifications,
+    Coins(i64),
+    Transactions(i64),
+    Cards,
+    Tournaments,
+    Tournament(i32),
+    Profile,
+    Responsible,
+    AppUpdate,
+}
+
+fn number_in(path: &str, before: &str) -> Option<i32> {
+    let id = path.strip_prefix(before)?;
+    (id.bytes().all(|b| b.is_ascii_digit()) && !id.starts_with('0')).then(|| id.parse().ok())?
+}
+
+impl Page {
+    fn find(path: &str) -> Option<Page> {
+        Some(match path {
+            "/privacy" => Page::Plain("privacy", None),
+            "/terms" => Page::Plain("terms", None),
+            "/rules" => Page::Plain("rules", None),
+            "/promotions" => Page::Plain("promotions", Some("promotion")),
+            "/extra/promotion" => Page::Plain("extra/promotion", None),
+            "/extra/faq" => Page::Plain("extra/faq", None),
+            "/help-center" => Page::HelpCenter,
+            "/my-bets" => Page::MyBets,
+            "/sports" => Page::Sports("sports", "Sports Hub"),
+            "/sports/football" => Page::Sports("football", "Football"),
+            "/sports/tennis" => Page::Sports("tennis", "Tennis"),
+            "/sports/cricket" => Page::Matches("cricket", "cricket", "Cricket Live"),
+            "/matches" => Page::Matches("matches", "all", ""),
+            "/matches/worldcup" => Page::Matches("worldcup", "cricket", "World Cup"),
+            "/matches/cricket" => Page::Matches("cricket", "cricket", "Cricket"),
+            "/matches/tennis" => Page::Matches("tennis", "tennis", "Tennis"),
+            "/matches/football" => Page::Matches("football", "football", "Football"),
+            "/chat" | "/profile/chat" => Page::Chat("profile/chat"),
+            "/profile/feedback" => Page::Mine("profile/feedback"),
+            "/profile/support" => Page::Mine("profile/support"),
+            "/profile/claim-center" => Page::Mine("profile/claim-center"),
+            "/news" => Page::News,
+            "/leaderboard" => Page::Leaderboard,
+            "/notifications" => Page::Notifications,
+            "/coins" => Page::Coins(20),
+            "/coins/history" => Page::Coins(500),
+            "/profile/transactions" => Page::Transactions(50),
+            "/profile/account-record" => Page::Transactions(100),
+            "/profile/cards" => Page::Cards,
+            "/tournaments" => Page::Tournaments,
+            "/profile" => Page::Profile,
+            "/profile/responsible" => Page::Responsible,
+            "/app/update" => Page::AppUpdate,
+            p => Page::Tournament(number_in(p, "/tournaments/")?),
+        })
+    }
+    fn needs_login(self) -> bool {
+        match self {
+            Page::Plain(v, _) => v == "extra/promotion",
+            Page::Matches(..) | Page::Sports(..) | Page::HelpCenter | Page::News | Page::Leaderboard | Page::Tournaments | Page::AppUpdate => false,
+            _ => true,
+        }
+    }
+    fn feature(self, path: &str) -> Option<&'static str> {
+        match self {
+            Page::Plain("extra/promotion", _) => Some("promotions"),
+            Page::Matches(..) | Page::Sports(..) => Some("sports"),
+            Page::Chat(_) if path == "/chat" => Some("live_chat"),
+            Page::News => Some("news"),
+            Page::Leaderboard => Some("leaderboard"),
+            Page::Notifications => Some("notifications"),
+            Page::Tournaments | Page::Tournament(_) => Some("tournaments"),
+            _ => None,
+        }
+    }
+}
+
+/// utils/publicName.js
+fn public_name(name: &str) -> Option<String> {
+    name.chars().all(|c| c.len_utf16() == 1).then_some(())?;
+    let c: Vec<char> = name.chars().collect();
+    Some(if c.len() < 4 { format!("{}***", c.iter().take(1).collect::<String>()) } else { format!("{}{}***{}", c[0], c[1], c[c.len() - 1]) })
+}
+/// withPublicNames: নিজেরটা ছাড়া সবার নাম ঢাকা
+fn cover(list: &mut [Value], id: &str, own: Option<i32>) -> Option<()> {
+    for r in list {
+        if own.is_none() || r[id].as_i64() != own.map(i64::from) {
+            r["username"] = public_name(r["username"].as_str().unwrap_or(""))?.into();
+        }
+    }
+    Some(())
+}
+
+struct Asked<'a> {
+    db: &'a Client,
+    user: Option<&'a User>,
+    say: &'a Texts,
+}
+
+impl Page {
+    /// টেমপ্লেট ও তার নিজের তথ্য
+    async fn data(self, a: &Asked<'_>) -> Option<(&'static str, Value)> {
+        let (db, me) = (a.db, a.user);
+        let id = me.map(|u| u.id);
+        let user = me.map_or(Value::Null, |u| u.raw.clone());
+        Some(match self {
+            Page::Plain(view, None) => (view, json!({})),
+            Page::Plain(view, Some(page)) => (view, json!({ "currentPage": page })),
+            Page::HelpCenter => ("help-center", json!({ "title": a.say.get("help_center_title"), "user": user })),
+            Page::MyBets => ("my-bets", json!({ "title": a.say.get("my_bets"), "currentPage": "my-bets" })),
+            Page::Sports(page, title) => ("sports/index", json!({ "currentPage": page, "title": title })),
+            Page::Matches(page, sport, title) => {
+                let title = if title.is_empty() { a.say.get("matches_upcoming_title") } else { title.into() };
+                ("matches", json!({ "currentPage": page, "sport": sport, "title": title, "user": user }))
+            }
+            Page::Mine(view) => (view, json!({ "user": user })),
+            Page::Chat(view) => (view, json!({ "user": user, "supportCategories": support_categories() })),
+            Page::News => {
+                let mut news = rows(db, "SELECT n.id, n.title, n.content, n.image_url, n.sport, n.views, n.created_at, u.username as author FROM news n LEFT JOIN users u ON n.author_id=u.id ORDER BY n.created_at DESC", &[]).await?;
+                for n in &mut news {
+                    n["author"] = match n["author"].as_str().filter(|a| !a.is_empty()) {
+                        Some(a) => public_name(a)?.into(),
+                        None => "".into(),
+                    };
+                }
+                ("news", json!({ "news": news }))
+            }
+            Page::Leaderboard => {
+                let mut users = rows(
+                    db,
+                    "SELECT u.id, u.username, u.avatar, u.total_points, COUNT(b.id) FILTER (WHERE b.status='won') AS wins, COUNT(b.id) FILTER (WHERE b.status <> 'void') AS total_bets
+                       FROM users u LEFT JOIN bets b ON b.user_id = u.id
+                      WHERE u.role='user' AND (u.is_banned IS NULL OR u.is_banned=false) AND u.agent_id IS NULL
+                      GROUP BY u.id, u.username, u.avatar, u.total_points ORDER BY u.total_points DESC LIMIT 50",
+                    &[],
+                )
+                .await?;
+                cover(&mut users, "id", id)?;
+                ("leaderboard", json!({ "users": users }))
+            }
+            Page::Notifications => {
+                // অপঠিত থাকলে Node সেগুলো পড়া দাগায় ও খোলা অন্য পাতায় জানায়
+                let unread: bool = db.query_one("SELECT EXISTS (SELECT 1 FROM notifications WHERE user_id = $1 AND is_read IS NOT TRUE)", &[&id]).await.noted()?.try_get(0).noted()?;
+                (!unread).then_some(())?;
+                ("notifications", json!({ "notifications": rows(db, "SELECT id, user_id, title, message, type, is_read, created_at FROM notifications WHERE user_id=$1 ORDER BY created_at DESC LIMIT 30", &[&id]).await? }))
+            }
+            Page::Coins(limit) => {
+                let list = rows(db, "SELECT id, amount, type, description, created_at FROM coin_transactions WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2", &[&id, &limit]).await?;
+                let coins = if limit == 20 { first(db, "SELECT coins FROM users WHERE id=$1", &[&id]).await?["coins"].clone() } else { me?.coins.clone() };
+                ("coins", json!({ "transactions": list, "coins": coins }))
+            }
+            Page::Transactions(limit) => {
+                let list = rows(db, "SELECT id, amount, type, description, created_at FROM coin_transactions WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2", &[&id, &limit]).await?;
+                ("profile/transactions", json!({ "user": user, "transactions": list }))
+            }
+            Page::Cards => {
+                let list = rows(db, "SELECT id, bank_name, account_number, wallet_kind FROM bank_cards WHERE user_id = $1 ORDER BY created_at DESC", &[&id]).await?;
+                let (crypto, cards): (Vec<_>, Vec<_>) = list.into_iter().partition(|c| c["wallet_kind"] == "crypto");
+                ("profile/cards", json!({ "user": user, "cards": cards, "cryptoCards": crypto, "returnToWithdraw": false }))
+            }
+            Page::Tournaments => {
+                let list = rows(
+                    db,
+                    "SELECT t.id, t.name, t.sport, t.description, t.entry_fee, t.prize_pool, t.max_participants, t.start_date, t.end_date, t.status, COALESCE(t.name, 'টুর্নামেন্ট') as display_name, COUNT(tp.user_id) as participant_count
+                       FROM tournaments t LEFT JOIN tournament_participants tp ON t.id = tp.tournament_id GROUP BY t.id ORDER BY t.created_at DESC",
+                    &[],
+                )
+                .await?;
+                ("tournaments", json!({ "tournaments": list }))
+            }
+            Page::Tournament(t) => {
+                let mut tournament = first(db, "SELECT id, name, sport, description, entry_fee, prize_pool, max_participants, start_date, end_date, status, created_at, settled_at, refunded_at FROM tournaments WHERE id=$1", &[&t]).await?;
+                tournament.is_object().then_some(())?;
+                if tournament["name"].as_str().is_none_or(str::is_empty) {
+                    tournament["name"] = "টুর্নামেন্ট".into();
+                }
+                let mut people = rows(
+                    db,
+                    "SELECT tp.id, tp.user_id, tp.joined_at, tp.final_rank, tp.prize_awarded, u.username, u.avatar, u.total_points, COALESCE(tp.points, 0) as points
+                       FROM tournament_participants tp JOIN users u ON tp.user_id = u.id WHERE tp.tournament_id = $1 ORDER BY tp.points DESC",
+                    &[&t],
+                )
+                .await?;
+                let joined = people.iter().any(|p| p["user_id"].as_i64() == id.map(i64::from));
+                cover(&mut people, "user_id", id)?;
+                ("tournament-detail", json!({ "tournament": tournament, "participants": people, "joined": joined }))
+            }
+            Page::Profile => {
+                let u = first(
+                    db,
+                    "SELECT id, username, email, phone, full_name, avatar, role, coins, demo_balance, total_points, loyalty_points, vip_level, referral_code, email_verified, kyc_status, created_at, preferred_language, agent_id FROM users WHERE id=$1",
+                    &[&id],
+                )
+                .await?;
+                ("profile/index", json!({ "user": u, "profileUser": u }))
+            }
+            Page::Responsible => ("profile/responsible", json!({ "user": user, "rg": first(db, "SELECT daily_deposit_limit, self_exclude_until FROM users WHERE id = $1", &[&id]).await? })),
+            Page::AppUpdate => return None,
+        })
+    }
+}
+
+/// services/supportReports.js MENU_CATEGORIES
+fn support_categories() -> Value {
+    json!({"deposit":{"labelKey":"chat_deposit_issue","adminLabel":"জমার সমস্যা","icon":"💳","form":true,"required":["senderNumber","receiverNumber","transactionId","occurredAt"]},"withdraw":{"labelKey":"chat_withdraw_issue","adminLabel":"উত্তোলনের সমস্যা","icon":"💵","form":true,"required":["receiverNumber","occurredAt"]},"bonus":{"labelKey":"chat_bonus_issue","adminLabel":"বোনাস সমস্যা","icon":"🎁"},"login":{"labelKey":"chat_login_issue","adminLabel":"লগইন সমস্যা","icon":"🔑"},"ticket":{"labelKey":"chat_ticket_issue","adminLabel":"টিকেট ইস্যু","icon":"🎫"},"football":{"labelKey":"chat_football_issue","adminLabel":"ফুটবল ইস্যু","icon":"⚽"},"other":{"labelKey":"chat_other_issue","adminLabel":"অন্যান্য সমস্যা","icon":"🎧"}})
+}
+
+/// utils/imageHosts.js: ছবি আসতে পারে এমন ঠিকানা, এক মিনিট পরপর নতুন করে
+pub struct ImageHosts(tokio::sync::Mutex<Option<(Instant, String)>>);
+impl ImageHosts {
+    pub fn new() -> ImageHosts {
+        ImageHosts(tokio::sync::Mutex::new(None))
+    }
+    async fn get(&self, db: &Client) -> Option<String> {
+        let mut kept = self.0.lock().await;
+        if let Some((_, s)) = kept.as_ref().filter(|(at, _)| at.elapsed() < Duration::from_secs(60)) {
+            return Some(s.clone());
+        }
+        let origin = |c: &str| format!("substring(btrim({c}) from '^(?:[hH][tT][tT][pP][sS]?:)?//[^/?#]+')");
+        let sql = format!(
+            "SELECT origin FROM (SELECT origin, MIN(pri) AS pri, SUM(n) AS n FROM (
+               SELECT 0 AS pri, {} AS origin, COUNT(*) AS n FROM news GROUP BY 2 UNION ALL SELECT 0, {}, COUNT(*) FROM promotions GROUP BY 2
+               UNION ALL SELECT 0, {}, COUNT(*) FROM ticket_events GROUP BY 2 UNION ALL SELECT 1, {}, COUNT(*) FROM games GROUP BY 2
+             ) x WHERE origin IS NOT NULL GROUP BY origin) y ORDER BY pri, n DESC, origin",
+            origin("image_url"), origin("image_url"), origin("banner_url"), origin("thumbnail_url")
+        );
+        let mut hosts = vec!["i.pravatar.cc".to_string(), "lh3.googleusercontent.com".to_string()];
+        for r in db.query(&sql, &[]).await.noted()? {
+            let raw: String = r.try_get(0).noted()?;
+            if let Some(h) = host_of(&raw).filter(|h| !hosts.contains(h)) {
+                hosts.push(h);
+            }
+        }
+        hosts.truncate(60);
+        let s = hosts.iter().map(|h| format!("https://{h}")).collect::<Vec<_>>().join(" ");
+        *kept = Some((Instant::now(), s.clone()));
+        Some(s)
+    }
+}
+fn host_of(raw: &str) -> Option<String> {
+    let host = raw.split_once("//")?.1.split(['/', '?', '#', '\\']).next()?.to_ascii_lowercase();
+    let (name, port) = host.split_once(':').map_or((host.as_str(), None), |(n, p)| (n, Some(p)));
+    let good_port = port.is_none_or(|p| (1..=5).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit()));
+    let labels: Vec<&str> = name.split('.').collect();
+    let part = |l: &str| (1..=63).contains(&l.len()) && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') && !l.starts_with('-') && !l.ends_with('-');
+    let ip = labels.len() == 4 && labels.iter().all(|l| (1..=3).contains(&l.len()) && l.bytes().all(|b| b.is_ascii_digit()));
+    let named = labels.len() > 1 && (4..=253).contains(&host.len()) && labels.iter().all(|l| part(l)) && labels.last().is_some_and(|l| l.len() > 1 && l.as_bytes()[0].is_ascii_alphabetic());
+    (good_port && (ip || named)).then_some(host)
+}
+
+/// app.js-এর দুটো CSP: [চালু, শুধু জানানোর]
+fn policies(nonce: &str, images: &str, host: &str, production: bool) -> [String; 2] {
+    let plain = !host.is_empty() && host.split_once(':').map_or((host, "1"), |x| x).0.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-') && host.split_once(':').is_none_or(|(_, p)| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+    let socket = if plain { format!("{}://{host}", if production { "wss" } else { "ws" }) } else { "'self'".into() };
+    let upgrade = if production { ";upgrade-insecure-requests" } else { "" };
+    let policy = |script_nonce: &str, style_attr: &str, tail: &str| {
+        format!(
+            "default-src 'self';base-uri 'self';font-src 'self' data:;form-action 'self';frame-ancestors 'self';img-src 'self' data: blob: {images};object-src 'none';script-src 'self' 'self' {script_nonce};script-src-attr 'none';style-src 'self' 'unsafe-inline'{upgrade};style-src-elem 'self' 'nonce-{nonce}';style-src-attr {style_attr};media-src 'self';connect-src 'self' {socket};frame-src 'self' 'self'{tail}"
+        )
+    };
+    let n = format!("'nonce-{nonce}'");
+    [policy(&n, "'unsafe-inline'", ""), policy(&format!("{n} {n}"), "'none'", ";report-uri /csp-report")]
+}
+
+/// মন্তব্যের বাইরে POST ফর্ম আছে কি না (middleware/csrf.js deferGuestToken)
+fn has_post_form(html: &str) -> bool {
+    let lower = html.to_ascii_lowercase();
+    let mut rest = lower.as_str();
+    let mut clean = String::with_capacity(lower.len());
+    while let Some(i) = rest.find("<!--") {
+        clean += &rest[..i];
+        rest = match rest[i..].find("-->") {
+            Some(j) => &rest[i + j + 3..],
+            None => {
+                clean += &rest[i..];
+                ""
+            }
+        };
+    }
+    clean += rest;
+    clean.split("<form").skip(1).any(|f| {
+        let tag: String = f.split('>').next().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ").replace(" =", "=").replace("= ", "=");
+        ["method=post", "method=\"post", "method='post"].iter().any(|m| tag.contains(m))
+    })
+}
+
+impl Reads {
+    pub async fn page<B>(&self, req: &Request<B>, ip: IpAddr) -> Option<Response<Body>> {
+        if !self.pages_on || req.method() != Method::GET || !matches!(req.uri().query(), None | Some("")) {
+            return None;
+        }
+        let path = req.uri().path();
+        let page = Page::find(path)?;
+        let h: &HeaderMap = req.headers();
+        if [header::ORIGIN.as_str(), "x-request-id", "x-api-key"].iter().any(|n| h.contains_key(*n)) {
+            return None;
+        }
+        let encoding = crate::assets::accepted(h)?;
+        let host = h.get(header::HOST)?.to_str().ok()?;
+        let db = self.db.get().await?;
+        let db: &Client = &db;
+        let session = self.sessions.load(h, db).await?;
+        let user = session.as_ref().and_then(|s| s.user.as_ref());
+        if page.needs_login() && user.is_none() {
+            return None;
+        }
+        let switches = self.switches(db).await?;
+        if switches.maintenance || page.feature(path).is_some_and(|f| switches.features.get(f) != Some(&true)) {
+            return None;
+        }
+        if let Some(u) = user {
+            account(u, db).await?;
+        }
+        let limit = if user.is_some() { &USER } else { &GUEST };
+        let quota = (limit, self.general.hit(user.map_or_else(|| Who::ip(ip), |u| Who::User(u.id)), limit)?);
+
+        let english = is_english(session.as_ref(), h);
+        let say = self.texts.get(english)?;
+        let (view, own) = page.data(&Asked { db, user, say: &say }).await?;
+
+        let mut raw = [0u8; 40];
+        getrandom::fill(&mut raw).ok()?;
+        let nonce = BASE64_STANDARD.encode(&raw[..16]);
+        // লগইন ছাড়া ও টোকেন ছাড়া: ফর্ম থাকলে সেশন লাগে, সেটা Node বানায়
+        let kept = session.as_ref().and_then(|s| s.csrf());
+        let token = kept.map_or_else(|| raw[16..].iter().map(|b| format!("{b:02x}")).collect::<String>(), String::from);
+        let proto = h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map_or("http", str::trim);
+        let notices = match user {
+            Some(u) => {
+                rows(
+                    db,
+                    "SELECT a.id, a.type, a.title_bn, a.title_en, a.message_bn, a.message_en, a.starts_at, a.expires_at, a.created_at FROM announcements a
+                      WHERE a.active = true AND a.starts_at <= NOW() AND (a.expires_at IS NULL OR a.expires_at > NOW())
+                        AND (a.target_type = 'all' OR (a.target_type = 'role' AND a.target_role = $1) OR (a.target_type = 'user' AND a.target_user_id = $2))
+                        AND NOT EXISTS (SELECT 1 FROM announcement_dismissals d WHERE d.announcement_id = a.id AND d.user_id = $2 AND a.type IN ('popup','inapp')) ORDER BY a.created_at DESC",
+                    &[&if u.role.is_empty() { "user" } else { u.role.as_str() }, &u.id],
+                )
+                .await?
+            }
+            None => rows(db, "SELECT a.id, a.type, a.title_bn, a.title_en, a.message_bn, a.message_en, a.starts_at, a.expires_at, a.created_at FROM announcements a WHERE a.active = true AND a.starts_at <= NOW() AND (a.expires_at IS NULL OR a.expires_at > NOW()) AND (a.target_type = 'all') ORDER BY a.created_at DESC", &[]).await?,
+        };
+        let mut parts = path.split('/').filter(|p| !p.is_empty());
+        let current = match parts.next() {
+            Some("extra") => parts.next().unwrap_or("home"),
+            Some(p) => p,
+            None => "home",
+        };
+        let agent = h.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or("");
+        let in_app = agent.split(" Bet420App/").skip(1).any(|r| r.starts_with(|c: char| c.is_ascii_digit()));
+        let mut data: Map<String, Value> = Map::new();
+        for (k, v) in [
+            ("assetVersion", self.asset_version.as_str().into()),
+            ("cspNonce", nonce.as_str().into()),
+            ("baseUrl", format!("{proto}://{host}").into()),
+            ("user", user.map_or(Value::Null, |u| u.raw.clone())),
+            ("success", json!([])),
+            ("error", json!([])),
+            ("siteName", "Bet420".into()),
+            ("inApp", in_app.into()),
+            ("communityLinks", self.community.clone()),
+            ("currentPath", path.into()),
+            ("canonicalPath", path.into()),
+            ("currentPage", current.into()),
+            ("activeAnnouncements", notices.into()),
+            ("$features", json!(switches.features)),
+            ("csrfToken", token.as_str().into()),
+        ] {
+            data.insert(k.into(), v);
+        }
+        // app.js এই তিনটা CSRF ও ক্যাশের নিয়মের আগেই দেয়
+        let bare = matches!(view, "privacy" | "terms" | "rules");
+        if bare {
+            data.remove("csrfToken");
+        }
+        if let Value::Object(own) = own {
+            data.extend(own);
+        }
+        let mut html = self.renderer.page(view, &Value::Object(data), english, say.stamp()).await?;
+        if kept.is_none() && !bare {
+            if has_post_form(&html) {
+                return None;
+            }
+            html = html.replace(&token, "");
+        }
+        if let Some(s) = &session {
+            self.sessions.touch(s, db).await?;
+            if s.user.is_some() {
+                // services/deviceTracking.js touchDeviceActivity
+                db.execute("UPDATE device_sessions SET last_activity = NOW() WHERE sid = $1 AND revoked_at IS NULL AND last_activity < NOW() - INTERVAL '5 minutes'", &[&s.sid()]).await.noted();
+            }
+        }
+        let csp = policies(&nonce, &self.images.get(db).await?, host, self.production);
+        self.reply(h, Reply { content_type: "text/html; charset=utf-8", cache: (!bare).then_some("no-store, private"), conditional: true, csp: Some(csp), ..Reply::json(html.into()) }, encoding, session.as_ref(), quota)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_and_hosts() {
+        assert_eq!((public_name("sakib2026").as_deref(), public_name("ab").as_deref(), public_name("").as_deref()), (Some("sa***6"), Some("a***"), Some("***")));
+        assert_eq!(host_of("https://IMG.example.com:8080").as_deref(), Some("img.example.com:8080"));
+        for bad in ["https://localhost", "//a..b", "https://x_y.com", "https://-a.com", "https://a.c", "x"] {
+            assert_eq!(host_of(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn forms() {
+        assert!(has_post_form("<form class=\"a\" method = 'POST' action='/x'>") && has_post_form("<FORM method=post>"));
+        assert!(!has_post_form("<!-- <form method=\"post\"> --><form method=\"get\">method=\"post\""));
+    }
+}

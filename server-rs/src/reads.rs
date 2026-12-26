@@ -23,7 +23,9 @@ use crate::bets::{valid_reference, Bettor, Slip};
 use crate::claims::{Claim, Claimer, Done, Input, Said};
 use crate::limits::{Counter, Limit, Who, API, BETS, CLAIMS, GUEST, REWARDS, USER};
 use crate::matches;
+use crate::pages::ImageHosts;
 use crate::payments::Pay;
+use crate::render::Renderer;
 use crate::rewards::{self, number};
 use crate::session::{is_english, Session, Sessions, User};
 use crate::texts::Languages;
@@ -163,7 +165,14 @@ pub struct Reads {
     pub db: Db,
     pub sessions: Sessions,
     pub accounts: Accounts,
-    production: bool,
+    pub production: bool,
+    pub pages_on: bool,
+    pub renderer: Renderer,
+    pub images: ImageHosts,
+    /// app.js ASSET_VERSION
+    pub asset_version: String,
+    /// utils/communityLinks.js
+    pub community: Value,
     stale_label: [String; 2],
     max_age_ms: f64,
     pub general: Counter,
@@ -201,6 +210,19 @@ impl Reads {
             accounts: Accounts::from_env(),
             sessions: Sessions::new(&var("SESSION_SECRET"), production).ok_or("SESSION_SECRET নেই")?,
             production,
+            // পাতার তারিখ সার্ভারের ঘড়ির অঞ্চলে লেখা হয়; UTC ছাড়া অন্য কিছু হলে Node
+            pages_on: !var("RUST_PAGES").trim().eq_ignore_ascii_case("false") && matches!(var("TZ").as_str(), "" | "UTC" | "Etc/UTC"),
+            renderer: Renderer::new(root, production),
+            images: ImageHosts::new(),
+            asset_version: ["RENDER_GIT_COMMIT", "ASSET_VERSION"].iter().map(|k| var(k)).find(|v| !v.is_empty()).unwrap_or_else(|| "dev".into()),
+            community: {
+                let link = |k: &str, usual: &str| {
+                    let v = std::env::var(k).unwrap_or_else(|_| usual.into());
+                    let v = v.trim();
+                    if v.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("https://")) { v.to_string() } else { String::new() }
+                };
+                json!({ "telegram": link("COMMUNITY_TELEGRAM_URL", "https://t.me/bet420net"), "facebook": link("COMMUNITY_FACEBOOK_URL", "https://www.facebook.com/share/g/1FQEZSAFnS/") })
+            },
             stale_label: [label("bn")?, label("en")?],
             max_age_ms: var("SPORTS_DATA_MAX_AGE_MS").trim().parse::<f64>().ok().filter(|v| *v > 0.0 && v.is_finite()).unwrap_or(minutes * 60_000.0 * 2.0),
             general: Counter::default(),
@@ -531,7 +553,10 @@ impl Reads {
         let etag = format!("W/\"{:x}-{}\"", body.len(), &BASE64_STANDARD_NO_PAD.encode(Sha1::digest(&body))[..27]);
         let mut b = Response::builder();
         for (k, v) in SECURITY {
-            b = b.header(k, v);
+            match &r.csp {
+                Some([on, report]) if k == "Content-Security-Policy" => b = b.header(k, on).header("Content-Security-Policy-Report-Only", report),
+                _ => b = b.header(k, v),
+            }
         }
         if self.production {
             b = b.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
@@ -615,10 +640,12 @@ pub struct Reply<'a> {
     pub conditional: bool,
     /// সেশনের কুকির আগে
     pub cookies: Vec<String>,
+    /// পাতার নিজের [চালু, শুধু জানানোর] নীতি; JSON-এ সবচেয়ে কড়াটা
+    pub csp: Option<[String; 2]>,
 }
 impl Reply<'_> {
     pub fn json(body: Bytes) -> Self {
-        Reply { status: StatusCode::OK, body, content_type: "application/json; charset=utf-8", cache: None, location: None, origin: None, conditional: false, cookies: Vec::new() }
+        Reply { status: StatusCode::OK, body, content_type: "application/json; charset=utf-8", cache: None, location: None, origin: None, conditional: false, cookies: Vec::new(), csp: None }
     }
     /// Express-এর res.redirect
     pub fn found(to: String, accept: &str) -> Self {
