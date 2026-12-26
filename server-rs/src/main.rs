@@ -1,5 +1,6 @@
 //! Livo-র Rust সার্ভার। PORT-এ শোনে, নিজের নেওয়া অনুরোধ মেটায়, বাকি সব ভেতরের Node-এ পাঠায় (server.js)।
 mod assets;
+mod bets;
 mod claims;
 mod config;
 mod db;
@@ -94,15 +95,15 @@ impl App {
             if let Some(r) = reads.serve(&req, ip).await {
                 return r;
             }
-            if let Some(claim) = reads.claimed(&req) {
-                return self.claim(reads, claim, req, peer).await;
+            if let Some(action) = reads.action(&req) {
+                return self.act(reads, action, req, peer).await;
             }
         }
         self.pass(req, peer).await
     }
 
-    /// পুরস্কার নেওয়া। Rust না মেটালে পড়া বডিসহ একই অনুরোধ Node-এ যায়; তখন কোনো টাকা নড়েনি।
-    async fn claim(&self, reads: &reads::Reads, claim: claims::Claim, req: Request<Incoming>, peer: IpAddr) -> Response<Body> {
+    /// পুরস্কার নেওয়া বা বাজি। Rust না মেটালে পড়া বডিসহ একই অনুরোধ Node-এ যায়; তখন কোনো টাকা নড়েনি।
+    async fn act(&self, reads: &reads::Reads, action: reads::Action, req: Request<Incoming>, peer: IpAddr) -> Response<Body> {
         let (parts, body) = req.into_parts();
         let body = match tokio::time::timeout(Duration::from_secs(15), body.collect()).await {
             Ok(Ok(b)) => b.to_bytes(),
@@ -112,9 +113,9 @@ impl App {
                 return r;
             }
         };
-        if let Some((r, notice)) = reads.claim(&claim, &parts, &body).await {
-            if let Some((user, id)) = notice {
-                self.node.notify(&self.token, user, id);
+        if let Some((r, after)) = reads.act(&action, &parts, &body).await {
+            if let Some(after) = after {
+                self.node.after(&self.token, after);
             }
             return r;
         }

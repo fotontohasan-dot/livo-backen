@@ -186,8 +186,22 @@ async function getRiskCounts() {
   return counts;
 }
 
+// একই জনের একই সীমায় মিনিটে একবারই লেখা হয়: আক্রমণের প্রতিটা অনুরোধে একটা করে সারি জমে ডাটাবেস ভরে না যায়
+const LIMIT_LOG_EVERY_MS = 60 * 1000;
+const limitLogged = new Map();
+/** কেউ অনুরোধের সীমা পেরোলে (middleware/rateLimitFactory.js) নিরাপত্তা-লগে ওঠে */
+function logRateLimitExceeded({ ip = null, userId = null, path = null, method = null, limiterName = null, userAgent = null } = {}) {
+  const key = `${limiterName}:${userId || ip}`; const now = Date.now();
+  if (now - (limitLogged.get(key) || 0) < LIMIT_LOG_EVERY_MS) return Promise.resolve(null);
+  if (limitLogged.size >= 5000) limitLogged.clear();
+  limitLogged.set(key, now);
+  return logEvent({ actorType: userId ? 'user' : 'system', actorId: userId, actorUsername: userId ? `user:${userId}` : 'SYSTEM', action: 'RATE_LIMIT_EXCEEDED', category: 'security', status: 'failure', riskLevel: 'medium',
+    details: { ip, path, method, limiter: limiterName, userAgent: userAgent ? String(userAgent).slice(0, 200) : null } });
+}
+
 module.exports = {
   logEvent,
+  logRateLimitExceeded,
   redactDetails,
   logAdminAction,
   listAuditLogs,

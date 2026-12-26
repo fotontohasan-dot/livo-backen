@@ -17,8 +17,7 @@ const { getSetting } = require('../services/settings');
 const { dailyBetLimitHit } = require('../services/betLimits');
 const { resolveOdd, resolveLayOdd, isRunnerSuspended } = require('../services/oddsResolver');
 const { normalizeBetType, calcRisk, calcLiability, calcPotentialPayout, settlementCredit } = require('../services/layBet');
-const { broadcastDemoStats } = require('../services/socket');
-const { emitMyBetsChanged } = require('../services/notify');
+const { sportsBetPlaced } = require('../services/betEffects');
 const cache = require('../services/cache');
 const { buildMarketView, filterMarketView, runnersFor, labelFor } = require('../services/marketLayout');
 const { liveForClient } = require('../services/liveData');
@@ -598,26 +597,7 @@ router.post('/:id/bet', isAuth, betLimiter, requireFeature('sports_betting'), as
     await client.query('COMMIT');
 
     if (req.session.user) req.session.user.coins = upd.rows[0].coins;
-    emitMyBetsChanged(userId, 'placed');
-    broadcastDemoStats().catch(e => console.error('demo stats:', e.message));
-
-    // গৌণ হিসাব (দৈনিক টার্নওভার, কমিশন, ক্যাশব্যাক, VIP, মিশন, পয়েন্ট, ব্যাজ) কিউতে — প্রতিটি ধাপ
-    // ঠিক একবার (services/queueHandlers.js sports_bet_effects, ref = bet:<id>)। কিউ worker চালু না থাকলে
-    // (যেমন PROCESS_ROLE=web) এখনই ইনলাইনে চলে; ব্যর্থ হলে কিউতে যায়। ref একই, তাই দুবার নয়।
-    {
-      const queue = require('../services/queue');
-      const effects = { betId: ins.rows[0].id, userId, risk };
-      (async () => {
-        if (await queue.hasLiveQueueWorker() && await queue.enqueue('sports_bet_effects', effects)) return;
-        try {
-          await require('../services/queueHandlers').runSportsBetEffects(effects);
-        } catch (e) {
-          // বাকি ধাপ কিউতে — once() আগে সফল ধাপ আর চালাবে না
-          console.error('sports bet effects (inline):', e.message);
-          await queue.enqueue('sports_bet_effects', effects);
-        }
-      })().catch(e => console.error('sports bet effects:', e.message));
-    }
+    sportsBetPlaced({ betId, userId, risk });
 
     res.json({ success: true, message: req.t('matches_bet_placed'), betType, liability, potentialPayout, newBalance: upd.rows[0].coins });
   } catch (err) {

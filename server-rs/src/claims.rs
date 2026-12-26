@@ -150,8 +150,8 @@ pub struct Done {
     pub said: Said,
     /// সেশনে রাখা ব্যালেন্সের কপি নতুন করতে হবে (Node যেখানে করে)
     pub coins: bool,
-    /// খোলা পাতায় সাথে সাথে দেখানোর নোটিফিকেশনের id
-    pub notify: Option<i32>,
+    /// COMMIT-এর পরে Node-এর কাজ: (কী, কোন সারি), middleware/gatewayBans.js
+    pub after: Option<(&'static str, i32)>,
 }
 /// Ok = টাকা দেওয়া হবে, COMMIT; Err = শুধু বার্তা, কিছুই বদলাবে না
 type Verdict = Option<Result<Done, Said>>;
@@ -163,7 +163,7 @@ fn refuse(message: String) -> Verdict {
     Some(Err(flash(false, message)))
 }
 fn paid(message: String) -> Verdict {
-    Some(Ok(Done { said: flash(true, message), coins: false, notify: None }))
+    Some(Ok(Done { said: flash(true, message), coins: false, after: None }))
 }
 
 // ==================== দৈবচয়ন ====================
@@ -391,7 +391,7 @@ impl Claimer<'_> {
             self.notice("লাকি হুইল", "এবার কিছু পাননি। আগামীকাল আবার চেষ্টা করুন!", "info", "reward").await?
         };
         // অঙ্কটা এখানে বলা হয় না: চাকা থামার আগে ফাঁস হতো (GET /profile/wheel/result দেয়)
-        Some(Ok(Done { said: Said::Json(200, json!({ "success": true, "index": index })), coins: false, notify: Some(notice) }))
+        Some(Ok(Done { said: Said::Json(200, json!({ "success": true, "index": index })), coins: false, after: Some(("notice", notice)) }))
     }
 
     /// লাল খাম; `picked` থাকলে সোনার ডিম (redpacket.js)
@@ -426,7 +426,7 @@ impl Claimer<'_> {
             out["reveal"] = others.into();
             out["pickedIndex"] = picked.into();
         }
-        Some(Ok(Done { said: Said::Json(200, out), coins: true, notify: None }))
+        Some(Ok(Done { said: Said::Json(200, out), coins: true, after: None }))
     }
 
     // ---- VIP কার্ড, মিশন, দৈনিক ধাপ ----
@@ -452,7 +452,7 @@ impl Claimer<'_> {
             .execute("INSERT INTO vip_reward_history (user_id, vip_level, reward_type, amount, description) VALUES ($1, $2, 'upgrade_bonus', $3::text::numeric, $4)", &[&self.user, &level, &js::num_str(amount), &label])
             .await
             .noted()?;
-        Some(Ok(Done { said: answer(false)?, coins: true, notify: None }))
+        Some(Ok(Done { said: answer(false)?, coins: true, after: None }))
     }
 
     async fn mission(&self, id: i32) -> Verdict {
@@ -514,7 +514,7 @@ impl Claimer<'_> {
         self.turnover("daily", reward.into(), None).await?;
         self.ledger(reward.into(), "mission", &format!("মিশন: {title}")).await?;
         let notice = self.notice("মিশন সম্পন্ন!", &format!("আপনি \"{title}\" মিশন শেষ করে {reward} টাকা পেয়েছেন!"), "success", "mission").await?;
-        Some(Ok(Done { said: flash(true, self.say.with("reward_coins_received", reward)), coins: false, notify: Some(notice) }))
+        Some(Ok(Done { said: flash(true, self.say.with("reward_coins_received", reward)), coins: false, after: Some(("notice", notice)) }))
     }
 
     async fn daily_tier(&self) -> Verdict {
@@ -757,7 +757,7 @@ impl Claimer<'_> {
         self.ledger(AMOUNT, "daily_bonus", "Daily login bonus").await?;
         self.turnover("daily", AMOUNT, None).await?;
         self.notice("Daily Bonus!", "You claimed 100 daily BDT", "success", "general").await?;
-        Some(Ok(Done { said: flash(true, "Daily bonus claimed! +100 BDT".into()), coins: true, notify: None }))
+        Some(Ok(Done { said: flash(true, "Daily bonus claimed! +100 BDT".into()), coins: true, after: None }))
     }
 }
 

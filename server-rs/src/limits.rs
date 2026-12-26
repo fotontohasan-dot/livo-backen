@@ -16,6 +16,8 @@ pub const API: Limit = Limit { max: 60, window: Duration::from_secs(60) };
 pub const REWARDS: Limit = Limit { max: 30, window: Duration::from_secs(60) };
 /// routes/profile.js ও routes/coins.js claimLimiter
 pub const CLAIMS: Limit = Limit { max: 10, window: Duration::from_secs(60) };
+/// routes/matches.js betLimiter ও routes/accumulator.js accaLimiter
+pub const BETS: Limit = Limit { max: 60, window: Duration::from_secs(60) };
 const MAX_KEYS: usize = 20_000;
 
 #[derive(Clone, PartialEq, Eq, Hash)]

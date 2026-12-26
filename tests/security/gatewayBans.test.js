@@ -23,11 +23,12 @@ test('টোকেন ভুল, নেই, বা Rust সামনে না �
   expect((await request(appWith('secret')).get('/__livo/bans')).status).toBe(404);
   expect((await request(appWith('')).get('/__livo/bans').set('x-livo-gateway', '')).status).toBe(404);
 });
-test('নোটিফিকেশন দেখানোর পথ: টোকেন ছাড়া নেই, ভুল নম্বরে 400', async () => {
-  const get = (token, qs) => request(appWith('secret')).get(`/__livo/notify${qs}`).set('x-livo-gateway', token);
-  expect((await get('wrong', '?user=1&id=1')).status).toBe(404);
-  expect((await get('secret', '?user=1')).status).toBe(400);
-  expect((await get('secret', '?user=1;drop&id=2')).status).toBe(400);
+test('COMMIT-এর পরের কাজের পথ: টোকেন ছাড়া নেই, ভুল নম্বর বা অচেনা কাজে 400', async () => {
+  const get = (token, qs) => request(appWith('secret')).get(`/__livo/after${qs}`).set('x-livo-gateway', token);
+  expect((await get('wrong', '?kind=notice&user=1&id=1')).status).toBe(404);
+  expect((await get('secret', '?kind=notice&user=1')).status).toBe(400);
+  expect((await get('secret', '?kind=notice&user=1;drop&id=2')).status).toBe(400);
+  expect((await get('secret', '?kind=x&user=1&id=2')).status).toBe(400);
 });
 test('ব্লক বন্ধ থাকলে তালিকা খালি', async () => {
   process.env.FIREWALL_BAN_ENABLED = 'false';

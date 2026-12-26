@@ -17,8 +17,9 @@ use tokio_postgres::Client;
 
 use crate::assets::{accepted, compress, Encoding};
 use crate::db::{Db, Noted};
+use crate::bets::{valid_reference, Bettor, Slip};
 use crate::claims::{Claim, Claimer, Done, Input, Said};
-use crate::limits::{Counter, Limit, Who, API, CLAIMS, GUEST, REWARDS, USER};
+use crate::limits::{Counter, Limit, Who, API, BETS, CLAIMS, GUEST, REWARDS, USER};
 use crate::rewards::{self, number};
 use crate::session::{is_english, Session, Sessions, User};
 use crate::texts::Languages;
@@ -140,6 +141,9 @@ pub struct Reads {
     rewards: Counter,
     claims: Counter,
     daily_login: Counter,
+    bets: Counter,
+    accas: Counter,
+    bets_on: bool,
     texts: Languages,
     /// নিজের সাইট ও অনুমোদিত অন্য ঠিকানা (utils/allowedOrigins.js)
     origins: Vec<String>,
@@ -171,6 +175,9 @@ impl Reads {
             rewards: Counter::default(),
             claims: Counter::default(),
             daily_login: Counter::default(),
+            bets: Counter::default(),
+            accas: Counter::default(),
+            bets_on: !var("RUST_BETS").trim().eq_ignore_ascii_case("false"),
             texts: Languages::new(root),
             origins: std::iter::once(var("PUBLIC_APP_URL")).chain(var("ALLOWED_ORIGINS").split(',').map(String::from)).filter_map(|u| origin_of(&u)).collect(),
             claims_on: !var("RUST_CLAIMS").trim().eq_ignore_ascii_case("false"),
@@ -332,16 +339,25 @@ impl Reads {
         Some(json!({ "ok": true, "item": tournament(&r, Some(r.try_get(9).noted()?))? }).to_string().into())
     }
 
-    /// এই অনুরোধ কোনো পুরস্কারের দাবি কি না। বডি পড়ার আগে যা যা দেখা যায় সব এখানে, বাকি সব Node।
-    pub fn claimed<B>(&self, req: &Request<B>) -> Option<Claim> {
+    /// এই অনুরোধে Rust টাকার কাজ করবে কি না। বডি পড়ার আগে যা যা দেখা যায় সব এখানে, বাকি সব Node।
+    pub fn action<B>(&self, req: &Request<B>) -> Option<Action> {
         let h = req.headers();
-        let small = h.get(header::CONTENT_LENGTH).map_or(!h.contains_key(header::TRANSFER_ENCODING), |v| v.to_str().ok().and_then(|v| v.parse::<u32>().ok()).is_some_and(|n| n <= 1024));
+        let small = h.get(header::CONTENT_LENGTH).map_or(!h.contains_key(header::TRANSFER_ENCODING), |v| v.to_str().ok().and_then(|v| v.parse::<u32>().ok()).is_some_and(|n| n <= 8192));
         let plain = req.method() == Method::POST && matches!(req.uri().query(), None | Some("")) && !["x-request-id", "x-api-key", "expect", "content-encoding"].iter().any(|n| h.contains_key(*n));
-        (self.claims_on && small && plain).then(|| Claim::find(req.uri().path()))?
+        (small && plain).then_some(())?;
+        let path = req.uri().path();
+        if let Some(id) = path.strip_prefix("/matches/").and_then(|p| p.strip_suffix("/bet")) {
+            let id = id.parse::<i32>().ok().filter(|n| *n > 0 && n.to_string() == id)?;
+            return self.bets_on.then_some(Action::Bet(Some(id)));
+        }
+        if path == "/accumulator/place" {
+            return self.bets_on.then_some(Action::Bet(None));
+        }
+        self.claims_on.then(|| Claim::find(path).map(Action::Claim))?
     }
 
-    /// None = কিছুই হয়নি, Node মেটাবে। Some-এর দ্বিতীয় অংশ: (ইউজার, নোটিফিকেশনের id), সাথে সাথে দেখানোর জন্য।
-    pub async fn claim(&self, claim: &Claim, req: &hyper::http::request::Parts, body: &[u8]) -> Option<(Response<Body>, Option<(i32, i32)>)> {
+    /// None = কিছুই হয়নি, Node মেটাবে
+    pub async fn act(&self, action: &Action, req: &hyper::http::request::Parts, body: &[u8]) -> Option<(Response<Body>, Option<After>)> {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
         let origin = match h.get(header::ORIGIN) {
@@ -354,14 +370,28 @@ impl Reads {
                 Some(o)
             }
         };
-        let input = Input::parse(text("content-type")?, body)?;
+        let kind = text("content-type")?;
+        let (work, body_token) = match action {
+            Action::Claim(c) => {
+                let input = Input::parse(kind, body)?;
+                let token = input.csrf.clone();
+                (Work::Claim(c, input), token)
+            }
+            Action::Bet(on) => {
+                (kind.split(';').next().map(str::trim) == Some("application/json")).then_some(())?;
+                let (slip, token, body_reference) = Slip::parse(*on, body)?;
+                let reference = Some(text("idempotency-key")?.to_string()).filter(|r| !r.is_empty()).or(body_reference.filter(|r| !r.is_empty()));
+                reference.as_deref().is_none_or(valid_reference).then_some(())?;
+                (Work::Bet(slip, reference), token)
+            }
+        };
         let mut conn = self.db.get().await?;
         let session = self.sessions.load(h, &conn).await??;
         let user = session.user.as_ref()?;
-        let token = input.csrf.as_deref().filter(|t| !t.is_empty()).or(Some(text("x-csrf-token")?).filter(|t| !t.is_empty())).or(Some(text("x-xsrf-token")?))?;
+        let token = body_token.as_deref().filter(|t| !t.is_empty()).or(Some(text("x-csrf-token")?).filter(|t| !t.is_empty())).or(Some(text("x-xsrf-token")?))?;
         self.sessions.csrf_ok(&session, token).then_some(())?;
         let switches = self.switches(&conn).await?;
-        if switches.maintenance || claim.feature().is_some_and(|f| switches.features.get(f) != Some(&true)) {
+        if switches.maintenance || action.features().iter().any(|f| switches.features.get(*f) != Some(&true)) {
             return None;
         }
         account(user, &conn).await?;
@@ -371,32 +401,49 @@ impl Reads {
 
         let who = Who::User(user.id);
         let mut quota = (&USER, self.general.hit(who.clone(), &USER)?);
-        if !matches!(claim, Claim::Weekly | Claim::Monthly) {
-            let counter = if *claim == Claim::DailyLogin { &self.daily_login } else { &self.claims };
-            match counter.count(who, &CLAIMS)? {
-                Ok(q) => quota = (&CLAIMS, q),
+        let limited = match action {
+            Action::Claim(Claim::Weekly | Claim::Monthly) => None,
+            Action::Claim(Claim::DailyLogin) => Some((&self.daily_login, &CLAIMS)),
+            Action::Claim(_) => Some((&self.claims, &CLAIMS)),
+            Action::Bet(Some(_)) => Some((&self.bets, &BETS)),
+            Action::Bet(None) => Some((&self.accas, &BETS)),
+        };
+        if let Some((counter, limit)) = limited {
+            match counter.count(who, limit)? {
+                Ok(q) => quota = (limit, q),
                 Err(reset) => {
                     // Node-এর গোনা আলাদা, তাই সীমা শেষের উত্তরও এখান থেকেই
                     self.sessions.touch(&session, &conn).await;
-                    let body = json!({ "ok": false, "success": false, "message": texts.get("profile_msg_30") }).to_string().into();
-                    let reply = Reply { status: StatusCode::TOO_MANY_REQUESTS, origin, ..Reply::json(body) };
-                    return Some((self.reply(h, reply, encoding, Some(&session), (&CLAIMS, (0, reset)))?, None));
+                    let (body, after) = match action {
+                        Action::Claim(_) => (json!({ "ok": false, "success": false, "message": texts.get("profile_msg_30") }), None),
+                        // বাজির সীমা পেরোলে নিরাপত্তা-লগে ওঠে
+                        Action::Bet(on) => (json!({ "success": false, "error": texts.get("common_rate_limited") }), Some(After { kind: "limited", user: user.id, id: on.unwrap_or(0) })),
+                    };
+                    let reply = Reply { status: StatusCode::TOO_MANY_REQUESTS, origin, ..Reply::json(body.to_string().into()) };
+                    return Some((self.reply(h, reply, encoding, Some(&session), (limit, (0, reset)))?, after));
                 }
             }
         }
 
         let tx = conn.transaction().await.noted()?;
-        let verdict = Claimer { tx: &tx, user: user.id, tz: &self.business_tz, say: &texts, bangla: &bangla }.run(claim, &input).await?;
+        let verdict = match &work {
+            Work::Claim(claim, input) => Claimer { tx: &tx, user: user.id, tz: &self.business_tz, say: &texts, bangla: &bangla }.run(claim, input).await?,
+            Work::Bet(slip, reference) => Ok(Bettor { tx: &tx, user: user.id, tz: &self.business_tz, say: &texts, max_age_ms: self.max_age_ms, reference: reference.as_deref() }.place(slip).await?),
+        };
+        let back = match action {
+            Action::Claim(c) => c.back(),
+            Action::Bet(_) => None,
+        };
         let done = match verdict {
             Err(said) => {
                 tx.rollback().await.noted();
-                Done { said, coins: false, notify: None }
+                Done { said, coins: false, after: None }
             }
             Ok(done) => match tx.commit().await.noted() {
                 Some(()) => done,
                 // টাকা যোগ হয়েছে কি না জানা নেই: আবার চেষ্টা নয়, শুধু জানানো
-                None if claim.back().is_some() => Done { said: Said::Flash { ok: false, message: texts.get("common_server_error") }, coins: false, notify: None },
-                None => Done { said: Said::Json(500, json!({ "ok": false, "success": false, "message": texts.get("common_server_error") })), coins: false, notify: None },
+                None if back.is_some() => Done { said: Said::Flash { ok: false, message: texts.get("common_server_error") }, coins: false, after: None },
+                None => Done { said: Said::Json(500, json!({ "ok": false, "success": false, "message": texts.get("common_server_error") })), coins: false, after: None },
             },
         };
 
@@ -416,14 +463,14 @@ impl Reads {
         }
         let reply = match done.said {
             Said::Json(status, body) => Reply { status: StatusCode::from_u16(status).unwrap_or(StatusCode::OK), origin, ..Reply::json(body.to_string().into()) },
-            Said::Flash { .. } => Reply { origin, ..Reply::found(claim.back().unwrap_or("/"), h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("")) },
+            Said::Flash { .. } => Reply { origin, ..Reply::found(back.unwrap_or("/"), h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("")) },
         };
         let response = self.reply(h, reply, encoding, Some(&session), quota).unwrap_or_else(|| {
             let mut r = Response::new(full(""));
             *r.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
             r
         });
-        Some((response, done.notify.map(|id| (user.id, id))))
+        Some((response, done.after.map(|(kind, id)| After { kind, user: user.id, id })))
     }
 
     fn reply(&self, h: &HeaderMap, r: Reply, encoding: Option<Encoding>, session: Option<&Session>, (limit, (left, reset)): (&Limit, (u32, u64))) -> Option<Response<Body>> {
@@ -470,6 +517,32 @@ impl Reads {
         };
         b.header(header::CONTENT_LENGTH, body.len()).body(full(body)).ok()
     }
+}
+
+pub enum Action {
+    Claim(Claim),
+    /// একক বাজির ম্যাচ; None = অ্যাকুমুলেটর
+    Bet(Option<i32>),
+}
+impl Action {
+    fn features(&self) -> Vec<&'static str> {
+        match self {
+            Action::Claim(c) => c.feature().into_iter().collect(),
+            Action::Bet(Some(_)) => vec!["sports", "sports_betting"],
+            Action::Bet(None) => vec!["accumulator"],
+        }
+    }
+}
+enum Work<'a> {
+    Claim(&'a Claim, Input),
+    /// স্লিপ ও তার চিহ্ন (Idempotency-Key)
+    Bet(Slip, Option<String>),
+}
+/// COMMIT-এর পরে Node যা করে: সকেটে জানানো, গৌণ হিসাব (কমিশন, VIP, মিশন ...), নিরাপত্তা-লগ
+pub struct After {
+    pub kind: &'static str,
+    pub user: i32,
+    pub id: i32,
 }
 
 struct Reply<'a> {

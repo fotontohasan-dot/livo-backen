@@ -94,16 +94,21 @@ impl Node {
         tokio::time::timeout(Duration::from_secs(5), ask).await.ok()?
     }
 
-    /// খোলা পাতায় নোটিফিকেশন সাথে সাথে দেখানো (Socket.IO Node-এ); ব্যর্থ হলে পাতা খুললে দেখা যায়
-    pub fn notify(&self, token: &str, user: i32, id: i32) {
-        let uri = format!("http://{}{}notify?user={user}&id={id}", self.authority, crate::guard::INTERNAL);
-        let Ok(req) = Request::builder().uri(uri).header("x-livo-gateway", token).body(full("")) else { return };
-        let ask = self.client.request(req);
+    /// COMMIT-এর পরের কাজ Node-কে দেওয়া (middleware/gatewayBans.js)। না পৌঁছালে আবার চেষ্টা; প্রতিটা ধাপ Node একবারই চালায়।
+    pub fn after(&self, token: &str, a: crate::reads::After) {
+        let uri = format!("http://{}{}after?kind={}&user={}&id={}", self.authority, crate::guard::INTERNAL, a.kind, a.user, a.id);
+        let (client, token) = (self.client.clone(), token.to_string());
         tokio::spawn(async move {
-            match tokio::time::timeout(Duration::from_secs(5), ask).await {
-                Ok(Ok(r)) if r.status().is_success() => {}
-                _ => eprintln!("[gateway] নোটিফিকেশন {id} সাথে সাথে পৌঁছায়নি"),
+            for wait in [0, 1, 3, 10, 30] {
+                tokio::time::sleep(Duration::from_secs(wait)).await;
+                let Ok(req) = Request::builder().uri(&uri).header("x-livo-gateway", &token).body(full("")) else { return };
+                if let Ok(Ok(r)) = tokio::time::timeout(Duration::from_secs(10), client.request(req)).await {
+                    if r.status().is_success() {
+                        return;
+                    }
+                }
             }
+            eprintln!("❌ [gateway] পরের কাজ হয়নি: {} user={} id={}", a.kind, a.user, a.id);
         });
     }
 

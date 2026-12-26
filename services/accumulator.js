@@ -318,4 +318,4 @@ async function settleSelectionsForMarket(client, marketId, winningRunner) {
 /** মার্কেট/ম্যাচ বাতিল: ওই লেগ বাদ পড়ে। @returns {{notifs, refunded, voided}} */
 const voidSelectionsForMarket = (client, marketId) => resolveLegs(client, marketId, () => 'void');
 
-module.exports = { placeAccumulator, getUserAccumulators, getOpenMarkets, boostFor, MIN_STAKE, settleSelectionsForMarket, voidSelectionsForMarket };
+module.exports = { runEffects, placeAccumulator, getUserAccumulators, getOpenMarkets, boostFor, MIN_STAKE, settleSelectionsForMarket, voidSelectionsForMarket };

@@ -122,6 +122,7 @@ jobs:
         ./server-rs/target/release/livo_server & PID=$!
         for i in $(seq 60); do curl -sf localhost:4200/health >/dev/null && break; sleep 2; done
         node tests/parity/claims.js
+        node tests/parity/bets.js
         node tests/parity/reads.js
         node tests/parity/gateway.js
         kill -TERM $PID && wait $PID
