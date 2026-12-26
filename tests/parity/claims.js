@@ -97,10 +97,10 @@ const { RUST, NODE, SITE, TAG, CSRF, TODAY, FORM, q, ok, send, claim, newUser, s
   const theirs = await row('INSERT INTO streak_bonuses (user_id, streak, amount) VALUES ($1, 3, 5)')(await newUser());
   unpaid('অন্যের বোনাস', await twins('অন্যের বোনাস', `/profile/streak/claim/${theirs}`, { times: 1 })); await twins('কার্ড নেই', '/profile/vip/scratch/2147483647', { times: 1 });
 
-  // ---- অ্যাডমিনের বসানো টার্নওভার ----
+  // ---- অ্যাডমিনের বসানো টার্নওভার (মোছা সেটিং Node ৩০ সেকেন্ড পর্যন্ত ক্যাশ থেকে পড়ে, তাই স্পষ্ট মান) ----
   const KEYS = ['turnover_multiplier', 'turnover_expiry_hours', 'free_bet_turnover_multiplier']; const before = (await q('SELECT key, value FROM site_settings WHERE key = ANY($1)', [KEYS])).rows;
   const set = async (values) => { await q('DELETE FROM site_settings WHERE key = ANY($1)', [KEYS]); for (const [k, v] of Object.entries(values)) await q('INSERT INTO site_settings (key, value) VALUES ($1,$2)', [k, v]); };
-  for (const values of [{ turnover_multiplier: '7.5', turnover_expiry_hours: '24' }, { turnover_multiplier: '0', turnover_expiry_hours: 'x' }, { turnover_multiplier: '-3' }, { turnover_multiplier: '' }]) { await set(values); await twins(`সেটিং ${JSON.stringify(values)}`, '/profile/share/claim', { times: 1, setup: deposit }); }
+  for (const values of [{ turnover_multiplier: '7.5', turnover_expiry_hours: '24' }, { turnover_multiplier: '0', turnover_expiry_hours: 'x' }, { turnover_multiplier: '-3', turnover_expiry_hours: '0' }, { turnover_multiplier: '', turnover_expiry_hours: '0' }]) { await set(values); await twins(`সেটিং ${JSON.stringify(values)}`, '/profile/share/claim', { times: 1, setup: deposit }); }
   await set(Object.fromEntries(before.map((b) => [b.key, b.value])));
 
   // ---- একসাথে অনেক অনুরোধ, দুই সার্ভার মিলিয়ে: একবারই টাকা ----
