@@ -9,6 +9,7 @@ mod config;
 mod db;
 mod guard;
 mod limits;
+mod live;
 mod lobby;
 mod matches;
 mod member;

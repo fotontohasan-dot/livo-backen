@@ -134,6 +134,11 @@ jobs:
         PANDA_SPORTS_MERCHANT_CODE: 'parity_panda'
         PANDA_SPORTS_MD5_KEY: 'parity_panda_key'
         WALLET_ALLOWED_IPS_PANDA_SPORTS: '198.51.100.9'
+        DB_LIVE_MERCHANT_CODE: 'PARITY'
+        DB_LIVE_SECRET_KEY: '0123456789abcdef'
+        DB_LIVE_MD5_KEY: 'parity_live_key'
+        DB_LIVE_ALLOWED_IPS: '198.51.100.9'
+        DB_LIVE_WALLET_MODE: 'single'
       run: |
         ./server-rs/target/release/livo_server & PID=$!
         for i in $(seq 60); do curl -sf localhost:4200/health >/dev/null && break; sleep 2; done
@@ -145,6 +150,7 @@ jobs:
         node tests/parity/approve.js
         node tests/parity/casino.js
         node tests/parity/seamless.js
+        node tests/parity/live.js
         node tests/parity/intl.js
         node tests/parity/pages.js
         node tests/parity/reads.js

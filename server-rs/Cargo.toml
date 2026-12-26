@@ -12,6 +12,7 @@ brotli = "8"
 bytes = "1"
 cbc = { version = "0.1", features = ["alloc"] }
 deadpool-postgres = "0.14"
+ecb = { version = "0.1", features = ["alloc"] }
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false }
 http-body-util = "0.1"
@@ -25,7 +26,7 @@ getrandom = "0.3"
 md-5 = "0.10"
 ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-serde_json = { version = "1", features = ["preserve_order"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 sha1 = "0.10"
 sha2 = "0.10"
 subtle = "2"

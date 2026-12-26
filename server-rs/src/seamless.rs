@@ -17,6 +17,7 @@ use tokio_postgres::{Client, Transaction};
 use crate::casino::{is_url, reply};
 use crate::db::Noted;
 use crate::guard::Rule;
+use crate::live::{self, Live};
 use crate::matches::to_number;
 use crate::pg::first;
 use crate::reads::Reads;
@@ -29,6 +30,8 @@ pub enum Door {
     Slots(&'static str),
     Esports(&'static str),
     Panda(&'static str),
+    /// None = ঘর দেখে বোঝা
+    Live(Option<&'static str>),
 }
 impl Door {
     pub fn find(path: &str) -> Option<Door> {
@@ -42,9 +45,20 @@ impl Door {
             "panda-sports/transfer" => Door::Panda("transfer"),
             "panda-sports/status" => Door::Panda("status"),
             "panda-sports/balance" => Door::Panda("balance"),
-            _ => return None,
+            "db-live" => Door::Live(None),
+            path => Door::Live(live::action(path.strip_prefix("db-live/").filter(|a| !a.is_empty() && a.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')))?)),
         })
     }
+}
+
+/// প্রোভাইডারের ঠিকানার তালিকা (middleware/walletIpWhitelist.js); বাইরের কেউ হলে None, Node আটকায় ও জানায়
+fn allowed(id: &str, names: &[&str], usual: &[&str], ip: IpAddr) -> Option<()> {
+    let list = names.iter().filter_map(|k| std::env::var(k).ok()).find(|v| !v.trim().is_empty()).unwrap_or_else(|| usual.join(","));
+    let ok = Rule::list(&list).is_some_and(|l| l.iter().any(|r| r.matches(ip)));
+    if !ok {
+        eprintln!("{}", json!({ "svc": id, "warn": "ip_to_node", "ip": ip.to_string() }));
+    }
+    ok.then_some(())
 }
 
 /// একটা প্রোভাইডারের চাবি; শুধু ডিফল্ট নিয়মের (1:1 টাকা, এক ওয়ালেট, নিজের সই) কনফিগ
@@ -66,10 +80,10 @@ impl House {
             // ডিফল্ট ঠিকানা টেস্ট পরিবেশের, তাই env-এ তালিকা না থাকলে Node
             _ => ("panda_sports", "PANDA_SPORTS", "md5-double", "V266", &[]),
         };
-        let env = |k: String| std::env::var(k).unwrap_or_default().trim().to_string();
-        let named = if id == "panda-sports" { ["WALLET_ALLOWED_IPS_PANDA_SPORTS".to_string(), "WALLET_ALLOWED_IPS".into()] } else { [format!("{p}_ALLOWED_IPS"), format!("WALLET_ALLOWED_IPS_{p}")] };
-        let list = named.into_iter().map(env).find(|v| !v.is_empty()).unwrap_or_else(|| ips.join(","));
-        Rule::list(&list)?.iter().any(|r| r.matches(ip)).then_some(())?;
+        match id {
+            "panda-sports" => allowed(id, &["WALLET_ALLOWED_IPS_PANDA_SPORTS", "WALLET_ALLOWED_IPS"], ips, ip)?,
+            _ => allowed(id, &[&format!("{p}_ALLOWED_IPS"), &format!("WALLET_ALLOWED_IPS_{p}")], ips, ip)?,
+        }
         // অচেনা কিছু বদলানো থাকলে Node
         let odd = |k: &str| k.strip_prefix(p).is_some_and(|k| ["_PATH_", "_SIGN_FIELD", "_SW_"].iter().any(|o| k.starts_with(o)));
         (!std::env::vars_os().any(|(k, _)| k.to_str().is_some_and(odd))).then_some(())?;
@@ -101,10 +115,11 @@ impl House {
     }
 }
 
-fn hex(data: &str) -> String {
+/// MD5, ছোট হাতের hex
+pub fn digest(data: &str) -> String {
     Md5::digest(data.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
 }
-fn same(a: &str, b: &str) -> bool {
+pub fn same(a: &str, b: &str) -> bool {
     bool::from(a.as_bytes().ct_eq(b.to_ascii_lowercase().as_bytes()))
 }
 fn now_ms() -> f64 {
@@ -218,38 +233,38 @@ async fn player(db: &Client, h: &House, name: &str) -> Option<Option<Player>> {
     Some(Some(Player { id: r.try_get(0).noted()?, coins: r.try_get::<_, String>(1).noted()?.parse().ok()?, blocked: r.try_get(2).noted()? }))
 }
 
-struct Row<'r> {
-    id: &'r str,
-    round: Option<&'r str>,
-    game: &'r str,
-    kind: &'r str,
-    amount: f64,
-    raw: Value,
+pub struct Row<'r> {
+    pub id: &'r str,
+    pub round: Option<&'r str>,
+    pub game: Option<&'r str>,
+    pub kind: &'r str,
+    pub amount: f64,
+    pub raw: Value,
 }
 /// একটা ট্রানজেকশন, ইউজারের সারি লক করে
-struct Book<'a> {
-    tx: Transaction<'a>,
+pub struct Book<'a> {
+    pub tx: Transaction<'a>,
     name: &'static str,
     user: i32,
-    before: f64,
-    balance: f64,
+    pub before: f64,
+    pub balance: f64,
 }
 impl<'a> Book<'a> {
-    async fn open(db: &'a mut Client, h: &House, user: i32) -> Option<Book<'a>> {
+    pub async fn open(db: &'a mut Client, name: &'static str, user: i32) -> Option<Book<'a>> {
         let tx = db.transaction().await.noted()?;
         let balance = tx.query_one("SELECT coins::text FROM users WHERE id = $1 FOR UPDATE", &[&user]).await.noted()?.try_get::<_, String>(0).noted()?.parse().ok()?;
-        Some(Book { tx, name: h.name, user, before: balance, balance })
+        Some(Book { tx, name, user, before: balance, balance })
     }
-    async fn find(&self, id: &str) -> Option<Value> {
+    pub async fn find(&self, id: &str) -> Option<Value> {
         first(&self.tx, "SELECT type, amount, status, raw_payload FROM provider_transactions WHERE provider = $1 AND provider_tx_id = $2", &[&self.name, &id]).await
     }
-    async fn ledger(&mut self, delta: f64, kind: &str, note: &str) -> Option<()> {
+    pub async fn ledger(&mut self, delta: f64, kind: &str, note: &str) -> Option<()> {
         let d = money::money_round2(delta);
         self.balance = money::money_round2(self.balance + d);
         self.tx.execute("UPDATE users SET coins = $1::text::numeric WHERE id = $2", &[&js::num_str(self.balance), &self.user]).await.noted()?;
         self.tx.execute("INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, $2::text::numeric, $3, $4)", &[&self.user, &js::num_str(d), &kind, &note]).await.noted().map(|_| ())
     }
-    async fn write(&self, r: Row<'_>) -> Option<()> {
+    pub async fn write(&self, r: Row<'_>) -> Option<()> {
         self.tx
             .execute(
                 "INSERT INTO provider_transactions (provider, provider_tx_id, round_id, user_id, game_id, type, amount, currency, balance_before, balance_after, status, raw_payload)
@@ -260,10 +275,10 @@ impl<'a> Book<'a> {
             .noted()
             .map(|_| ())
     }
-    async fn mark(&self, id: &str, status: &str) -> Option<()> {
+    pub async fn mark(&self, id: &str, status: &str) -> Option<()> {
         self.tx.execute("UPDATE provider_transactions SET status = $3 WHERE provider = $1 AND provider_tx_id = $2", &[&self.name, &id, &status]).await.noted().map(|_| ())
     }
-    async fn done(self) -> Option<()> {
+    pub async fn done(self) -> Option<()> {
         self.tx.commit().await.noted()
     }
 }
@@ -279,7 +294,7 @@ async fn slots(db: &mut Client, h: &House, action: &str, query: &str, body: &str
     let (agent, at, sign) = (text(&q, "agent")?, text(&q, "timestamp")?, text(&q, "sign")?);
     (agent == h.merchant && sign.len() == 40 && sign.is_ascii()).then_some(())?;
     let core = format!("{}{}{}", &sign[2..11], &sign[13..21], &sign[23..38]);
-    (same(&hex(&format!("{agent}{at}{}", h.secret)), &core) && fresh(&at)).then_some(())?;
+    (same(&digest(&format!("{agent}{at}{}", h.secret)), &core) && fresh(&at)).then_some(())?;
     let c = cbc::Decryptor::<aes::Aes128>::new_from_slices(h.secret.as_bytes(), h.iv.as_bytes()).ok()?;
     let plain = c.decrypt_padded_vec_mut::<Pkcs7>(&BASE64_STANDARD.decode(js::trim(body)).ok()?).ok()?;
     let p = &big_json(std::str::from_utf8(&plain).ok()?)?;
@@ -323,7 +338,7 @@ async fn change(db: &mut Client, h: &House, p: &Map<String, Value>) -> Option<Va
     let Some(u) = player(db, h, &name).await? else { return Some(json!({ "code": 10001, "msg": "player does not exist" })) };
     let reply = |code: Value, balance: f64| json!({ "code": code, "msg": "操作成功", "data": { "tradeType": js::num(kind), "tradeAmount": js::num(amount), "balance": js::num(cents(balance)) } });
     let key = format!("sl:{id}");
-    let mut b = Book::open(db, h, u.id).await?;
+    let mut b = Book::open(db, h.name, u.id).await?;
     let seen = b.find(&key).await?;
     if seen.is_object() {
         let code = seen["raw_payload"].get("code").filter(|c| js::truthy(c)).cloned().unwrap_or(json!(1000));
@@ -357,10 +372,10 @@ async fn change(db: &mut Client, h: &House, p: &Map<String, Value>) -> Option<Va
                 b.mark(&format!("sl:{of}"), "cancelled").await?;
             }
         } else if !of.is_empty() {
-            b.write(Row { id: &format!("sl-void:{of}"), round: round.as_deref(), game: &game, kind: "void_marker", amount: 0.0, raw: json!({ "refTradeId": of, "cancelTradeId": id }) }).await?;
+            b.write(Row { id: &format!("sl-void:{of}"), round: round.as_deref(), game: Some(&game), kind: "void_marker", amount: 0.0, raw: json!({ "refTradeId": of, "cancelTradeId": id }) }).await?;
         }
         let of = if of.is_empty() { Value::Null } else { of.into() };
-        b.write(Row { id: &key, round: round.as_deref(), game: &game, kind: "cancel", amount: back, raw: json!({ "tradeId": id, "tradeType": 3, "refTradeId": of, "dir": "cancel", "code": 1000 }) }).await?;
+        b.write(Row { id: &key, round: round.as_deref(), game: Some(&game), kind: "cancel", amount: back, raw: json!({ "tradeId": id, "tradeType": 3, "refTradeId": of, "dir": "cancel", "code": 1000 }) }).await?;
         let left = b.balance;
         b.done().await?;
         return Some(reply(json!(1000), left));
@@ -381,7 +396,7 @@ async fn change(db: &mut Client, h: &House, p: &Map<String, Value>) -> Option<Va
     if taka > 0.0 {
         b.ledger(if dir == "debit" { -taka } else { taka }, kept, &format!("DB Slots {label}")).await?;
     }
-    b.write(Row { id: &key, round: round.as_deref(), game: &game, kind: dir, amount: taka, raw: json!({ "tradeId": id, "tradeType": js::num(kind), "betId": bet, "dir": dir, "amountCents": js::num(amount), "code": 1000 }) }).await?;
+    b.write(Row { id: &key, round: round.as_deref(), game: Some(&game), kind: dir, amount: taka, raw: json!({ "tradeId": id, "tradeType": js::num(kind), "betId": bet, "dir": dir, "amountCents": js::num(amount), "code": 1000 }) }).await?;
     let left = b.balance;
     b.done().await?;
     Some(reply(json!(1000), left))
@@ -404,7 +419,7 @@ async fn esports(db: &mut Client, h: &House, action: &str, query: &str, body: &s
     all.sort_unstable();
     let base = all.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&");
     let (sign, user, merchant) = (get("sign"), get("username"), get("merchant"));
-    (!sign.is_empty() && same(&hex(&base), &sign) && (!p.contains_key("time") || fresh(&get("time"))) && (merchant.is_empty() || merchant == h.merchant) && !user.is_empty()).then_some(())?;
+    (!sign.is_empty() && same(&digest(&base), &sign) && (!p.contains_key("time") || fresh(&get("time"))) && (merchant.is_empty() || merchant == h.merchant) && !user.is_empty()).then_some(())?;
     let order = js::trim(&get("merOrderId")).to_string();
     let (kind, given) = (get("type"), js::trim(&get("amount")).to_string());
     let action = if action == "transfer" && get("merOrderId").is_empty() && kind.is_empty() && get("amount").is_empty() { "balance" } else { action };
@@ -438,7 +453,7 @@ async fn esports(db: &mut Client, h: &House, action: &str, query: &str, body: &s
     let taka = if dir == "debit" { money::money_ceil2(amount) } else { money::money_floor2(amount) };
     let Some(u) = player(db, h, &user).await? else { return Some((no(601, "username not exist"), log)) };
     let key = format!("es:{order}");
-    let mut b = Book::open(db, h, u.id).await?;
+    let mut b = Book::open(db, h.name, u.id).await?;
     let seen = b.find(&key).await?;
     if seen.is_object() {
         return Some((seen["raw_payload"].get("response").filter(|r| r.is_object())?.clone(), log));
@@ -452,7 +467,7 @@ async fn esports(db: &mut Client, h: &House, action: &str, query: &str, body: &s
     }
     b.ledger(if dir == "debit" { -taka } else { taka }, kept, &format!("DB eSports {label}")).await?;
     let v = json!({ "status": "true", "code": 0, "message": "", "retry": 0, "account_balance": js::num(b.balance) });
-    b.write(Row { id: &key, round: None, game: "esports", kind: dir, amount: taka, raw: json!({ "merOrderId": order, "type": kind, "amount": given, "dir": dir, "bdt": js::num(taka), "response": v }) }).await?;
+    b.write(Row { id: &key, round: None, game: Some("esports"), kind: dir, amount: taka, raw: json!({ "merOrderId": order, "type": kind, "amount": given, "dir": dir, "bdt": js::num(taka), "response": v }) }).await?;
     b.done().await?;
     Some((v, log))
 }
@@ -483,7 +498,7 @@ fn sole_order(text: &str) -> Option<Option<String>> {
 async fn panda(db: &mut Client, h: &House, action: &str, body: &str, ip: IpAddr) -> Option<(Value, Value)> {
     let p = &pairs(body)?;
     let get = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-    let signed = |fields: &[&str]| hex(&format!("{}&{}", hex(&fields.join("&")), h.md5_key));
+    let signed = |fields: &[&str]| digest(&format!("{}&{}", digest(&fields.join("&")), h.md5_key));
     let time = || format!("{}", now_ms());
     let (merchant, user, at) = (get("merchantCode"), get("userName"), get("timestamp"));
     (merchant == h.merchant).then_some(())?;
@@ -519,10 +534,10 @@ async fn panda(db: &mut Client, h: &House, action: &str, body: &str, ip: IpAddr)
             // টাকা ফেরানো হলে মালিককে জানাতে হয়: Node
             return (seen["status"] == "reversed").then_some((ok, log));
         }
-        let b = Book::open(db, h, seen["user_id"].as_i64()? as i32).await?;
+        let b = Book::open(db, h.name, seen["user_id"].as_i64()? as i32).await?;
         let mark = format!("pt-status:{id}");
         if b.find(&mark).await?.is_null() {
-            b.write(Row { id: &mark, round: None, game: "sports", kind: "status_ok", amount: 0.0, raw: json!({ "transferId": id, "status": status, "msg": or_null(p, "msg"), "reversed": 0, "shortfall": 0, "ip": ip.to_string() }) }).await?;
+            b.write(Row { id: &mark, round: None, game: Some("sports"), kind: "status_ok", amount: 0.0, raw: json!({ "transferId": id, "status": status, "msg": or_null(p, "msg"), "reversed": 0, "shortfall": 0, "ip": ip.to_string() }) }).await?;
             b.done().await?;
         }
         return Some((ok, log));
@@ -557,7 +572,7 @@ async fn panda(db: &mut Client, h: &House, action: &str, body: &str, ip: IpAddr)
         t if !t.is_empty() => Some(t),
         _ => sole_order(&order)?,
     };
-    let mut b = Book::open(db, h, u.id).await?;
+    let mut b = Book::open(db, h.name, u.id).await?;
     b.tx.execute(LOCK, &[&id]).await.noted()?;
     let seen = b.find(&key).await?;
     if seen.is_object() {
@@ -580,9 +595,17 @@ async fn panda(db: &mut Client, h: &House, action: &str, body: &str, ip: IpAddr)
     let v = json!({ "code": "0000", "msg": if dir == "debit" { "deduct success" } else { "add success" }, "data": { "balance": js::num(money::money_round2(b.balance)) } });
     let shown = if order.is_empty() { Value::Null } else { cut(&order, 4000)?.into() };
     let raw = json!({ "transferId": id, "bizType": biz, "transferType": side, "amount": given, "dir": dir, "bdt": js::num(taka), "secondSettleFlag": or_null(p, "secondSettleFlag"), "ticketId": or_null(p, "ticketId"), "orderStr": shown, "response": v });
-    b.write(Row { id: &key, round: round.as_deref(), game: "sports", kind: dir, amount: taka, raw }).await?;
+    b.write(Row { id: &key, round: round.as_deref(), game: Some("sports"), kind: dir, amount: taka, raw }).await?;
     b.done().await?;
     Some((v, log))
+}
+
+fn note(id: &str, v: &Value, mut log: Value, started: Instant, ip: IpAddr) {
+    log["svc"] = id.into();
+    log["code"] = v.get("code").cloned().unwrap_or_default();
+    log["ms"] = (started.elapsed().as_millis() as u64).into();
+    log["ip"] = ip.to_string().into();
+    println!("{log}");
 }
 
 impl Reads {
@@ -592,23 +615,30 @@ impl Reads {
             Door::Slots(_) => "db-slots",
             Door::Esports(_) => "db-esports",
             Door::Panda(_) => "panda-sports",
+            Door::Live(_) => "db-live",
         };
         let started = Instant::now();
         let body = std::str::from_utf8(body).ok()?;
         let query = req.uri.query().unwrap_or("");
         let mut db = self.db.get().await?;
+        if let Door::Live(named) = door {
+            allowed("db-live", &["DB_LIVE_ALLOWED_IPS", "WALLET_ALLOWED_IPS_DB_LIVE"], &["18.166.41.182", "43.198.147.84", "34.92.128.142", "34.150.113.151"], ip)?;
+            let s = Settings::load(&db, "DB_LIVE_").await?;
+            // বাড়তি তালিকা; লেখা হুবহু মিলতে হয়
+            let more = s.get("DB_LIVE_CALLBACK_IPS");
+            (more.is_empty() || more.split(',').any(|i| js::trim(i) == ip.to_string())).then_some(())?;
+            let (v, log) = live::answer(&mut db, &Live::read(&s)?, named, body).await?;
+            note(id, &v, log, started, ip);
+            return reply("application/json; charset=utf-8", v.to_string());
+        }
         let h = House::open(&db, id, ip).await?;
-        let (v, mut log) = match door {
+        let (v, log) = match door {
             Door::Slots(a) => slots(&mut db, &h, a, query, body).await?,
             Door::Esports(a) => esports(&mut db, &h, a, query, body).await?,
             Door::Panda(a) => panda(&mut db, &h, a, body, ip).await?,
-            Door::Scorpio => return None,
+            Door::Scorpio | Door::Live(_) => return None,
         };
-        log["svc"] = id.into();
-        log["code"] = v.get("code").cloned().unwrap_or_default();
-        log["ms"] = (started.elapsed().as_millis() as u64).into();
-        log["ip"] = ip.to_string().into();
-        println!("{log}");
+        note(id, &v, log, started, ip);
         h.seal(&v)
     }
 }
@@ -626,7 +656,7 @@ mod tests {
         let v = big_json(r#"{"id": 12345678901234567890 ,"n":-1234567890123456,"s":"x","short":123456789012345,"d":1234567890123456.5}"#).unwrap();
         assert_eq!((v["id"].as_str(), v["n"].as_str(), v["short"].as_i64(), v["d"].is_number()), (Some("12345678901234567890"), Some("-1234567890123456"), Some(123456789012345), true));
         assert_eq!(cents(100.1), 10010.0);
-        assert_eq!(hex("a"), "0cc175b9c0f1b6a831c399e269772661");
+        assert_eq!(digest("a"), "0cc175b9c0f1b6a831c399e269772661");
         assert_eq!((sole_order(r#"[{"orderNo":"7"},{"orderNo":7}]"#), sole_order("x"), sole_order(r#"{"orderNo":"7"}"#)), (Some(Some("7".into())), Some(None), Some(Some("7".into()))));
         assert_eq!(Door::find("/wallet-callback/db-slots/other"), None);
     }

@@ -369,6 +369,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ecb"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1a8bfa975b1aec2145850fcaa1c6fe269a16578c44705a532ae3edc92b8881c7"
+dependencies = [
+ "cipher",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -719,6 +728,7 @@ dependencies = [
  "bytes",
  "cbc",
  "deadpool-postgres",
+ "ecb",
  "flate2",
  "futures-util",
  "getrandom 0.3.4",
