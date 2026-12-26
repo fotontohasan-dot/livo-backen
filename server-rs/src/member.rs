@@ -315,7 +315,7 @@ async fn referral(a: &Asked<'_>, id: i32) -> Option<Value> {
 }
 
 /// services/deviceTracking.js parseUserAgent
-fn device(agent: &str) -> (&'static str, &'static str, &'static str) {
+pub fn device(agent: &str) -> (&'static str, &'static str, &'static str) {
     let ua = agent.to_ascii_lowercase();
     let has = |s: &str| ua.contains(s);
     let apple_phone = has("iphone") || has("ipad");

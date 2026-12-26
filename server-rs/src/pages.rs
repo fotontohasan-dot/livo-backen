@@ -196,7 +196,7 @@ pub fn plain(query: Option<&str>, known: &[&str]) -> Option<Query> {
 }
 
 /// services/passwordResetCodes.js ttlMinutes
-fn code_minutes() -> i64 {
+pub fn code_minutes() -> i64 {
     let n = std::env::var("ADMIN_RESET_CODE_TTL_MINUTES").ok().and_then(|v| v.trim().parse::<f64>().ok()).map_or(0.0, f64::floor);
     if n.is_finite() && n > 0.0 { n.clamp(10.0, 120.0) as i64 } else { 30 }
 }
@@ -449,7 +449,7 @@ impl ImageHosts {
     pub fn new() -> ImageHosts {
         ImageHosts(tokio::sync::Mutex::new(None))
     }
-    async fn get(&self, db: &Client) -> Option<String> {
+    pub async fn get(&self, db: &Client) -> Option<String> {
         let mut kept = self.0.lock().await;
         if let Some((_, s)) = kept.as_ref().filter(|(at, _)| at.elapsed() < Duration::from_secs(60)) {
             return Some(s.clone());
@@ -487,7 +487,7 @@ fn host_of(raw: &str) -> Option<String> {
 }
 
 /// app.js-এর দুটো CSP: [চালু, শুধু জানানোর]
-fn policies(nonce: &str, images: &str, host: &str, production: bool) -> [String; 2] {
+pub fn policies(nonce: &str, images: &str, host: &str, production: bool) -> [String; 2] {
     let plain = !host.is_empty() && host.split_once(':').map_or((host, "1"), |x| x).0.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-') && host.split_once(':').is_none_or(|(_, p)| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
     let socket = if plain { format!("{}://{host}", if production { "wss" } else { "ws" }) } else { "'self'".into() };
     let upgrade = if production { ";upgrade-insecure-requests" } else { "" };

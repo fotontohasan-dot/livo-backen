@@ -22,6 +22,7 @@
 | Rust | ছোট কাজ (`src/chores.rs`): ডিভাইস লগআউট, নিজেকে বিরত রাখা, ইমেইল যাচাই ও আবার পাঠানো, সাপোর্ট চ্যাট শুরু, টিকেট রিজার্ভ ও টাকা দেওয়া; টিকেটের পাতা (`src/pages.rs`)। শুধু সফলটা; সকেট, Telegram, ইমেইল ও টিকেট বানানো Node-এ। ফেরাতে `RUST_LOGIN=false`, মেলাতে `node tests/parity/chores.js` |
 | Rust | লগইন, রেজিস্ট্রেশন, লগআউট (`src/accounts.rs`)। CAPTCHA, ব্যান, অ্যাডমিন, 2FA, Google Node-এ |
 | Rust | CSS, JS, ছবি, ফন্ট, ভিডিও (`src/assets.rs`); WebSocket ও বাকি সব Node-এ পাঠানো (`src/proxy.rs`) |
+| Rust | অ্যাডমিন প্যানেলের পড়ার পাতা (`src/admin.rs`): সদস্য, বাজি, লেনদেন, সাপোর্ট, রিপোর্ট, জালিয়াতি, রোল, লগ, সেটিংস ইত্যাদি ৫৫টা পাতা ও JSON। সেশনে বার্তা জমা থাকলে, অনুমতি না থাকলে বা অস্বাভাবিক ঠিকানা হলে Node। মেলানো: `node tests/parity/admin.js` |
 | Node | সব পাতা, API, লগইন, ডাটাবেস; আক্রমণ চেনা, স্ট্রাইক গোনা ও ব্লক বসানো (`services/securityShield.js`) |
 
 চালানো: `cd server-rs && cargo build --release && cd .. && ./server-rs/target/release/livo_server`

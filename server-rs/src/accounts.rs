@@ -139,7 +139,7 @@ impl Accounts {
 
 // ==================== ফর্ম ও পরিচয় ====================
 
-fn unescape(s: &str) -> Option<String> {
+pub fn unescape(s: &str) -> Option<String> {
     let mut out = Vec::with_capacity(s.len());
     let mut it = s.bytes();
     while let Some(b) = it.next() {
