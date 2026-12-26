@@ -186,20 +186,17 @@ async fn share_status(a: &Asked<'_>, id: i32) -> Option<Value> {
 }
 
 const MONTH: &str = "to_char(((rf.created_at AT TIME ZONE current_setting('TimeZone')) AT TIME ZONE $1::text), 'YYYY-MM') = to_char((NOW() AT TIME ZONE $1::text) - make_interval(months => $2::int), 'YYYY-MM')";
+/// এত মাস আগের সেরা রেফারকারীরা: (মাসের নাম, তালিকা)
+pub async fn winners(a: &Asked<'_>, back: i32, limit: i64, me: i32) -> Option<(String, Vec<Value>)> {
+    let sql = format!("SELECT u.id, u.username, COUNT(rf.id)::int AS referrals FROM referrals rf JOIN users u ON rf.referrer_id = u.id WHERE {MONTH} GROUP BY u.id, u.username ORDER BY COUNT(rf.id) DESC, u.id ASC LIMIT $3");
+    let list = rows(a.db, &sql, &[&a.tz, &back, &limit]).await?;
+    let key: String = a.db.query_one("SELECT to_char((NOW() AT TIME ZONE $1::text) - make_interval(months => $2::int), 'YYYY-MM')", &[&a.tz, &back]).await.noted()?.try_get(0).noted()?;
+    let leaders = list.iter().enumerate().map(|(i, r)| json!({ "rank": i + 1, "userId": r["id"], "username": r["username"], "referrals": r["referrals"], "isMe": r["id"] == me, "prize": rewards::PRIZES.get(i) })).collect();
+    Some((rewards::month_label(&key)?, leaders))
+}
+
 async fn contest(a: &Asked<'_>, id: i32) -> Option<Value> {
-    let month = |back: i32| async move {
-        let limit: i64 = if back == 0 { 20 } else { 5 };
-        let sql = format!("SELECT u.id, u.username, COUNT(rf.id)::int AS referrals FROM referrals rf JOIN users u ON rf.referrer_id = u.id WHERE {MONTH} GROUP BY u.id, u.username ORDER BY COUNT(rf.id) DESC, u.id ASC LIMIT $3");
-        let list = rows(a.db, &sql, &[&a.tz, &back, &limit]).await?;
-        let key: String = a.db.query_one("SELECT to_char((NOW() AT TIME ZONE $1::text) - make_interval(months => $2::int), 'YYYY-MM')", &[&a.tz, &back]).await.noted()?.try_get(0).noted()?;
-        let leaders: Vec<Value> = list
-            .iter()
-            .enumerate()
-            .map(|(i, r)| json!({ "rank": i + 1, "userId": r["id"], "username": r["username"], "referrals": r["referrals"], "isMe": r["id"] == id, "prize": rewards::PRIZES.get(i) }))
-            .collect();
-        Some((rewards::month_label(&key)?, leaders))
-    };
-    let (name, leaders) = month(0).await?;
+    let (name, leaders) = winners(a, 0, 20, id).await?;
     let mine = if leaders.iter().any(|l| l["isMe"] == true) {
         Value::Null
     } else {
@@ -208,7 +205,7 @@ async fn contest(a: &Asked<'_>, id: i32) -> Option<Value> {
     };
     let mut past = Vec::new();
     for back in 1..=3 {
-        let (name, leaders) = month(back).await?;
+        let (name, leaders) = winners(a, back, 5, id).await?;
         if !leaders.is_empty() {
             past.push(json!({ "monthName": name, "leaders": leaders }));
         }

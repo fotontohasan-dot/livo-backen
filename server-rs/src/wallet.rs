@@ -81,6 +81,11 @@ async fn window(a: &Asked<'_>, s: &Settings) -> Option<Value> {
     Some(json!({ "mode": mode, "start": start.0, "end": end.0, "timezone": tz, "nowText": now, "open": !shut, "reason": reason, "reopensAtText": again }))
 }
 
+pub async fn window_now(a: &Asked<'_>) -> Option<Value> {
+    let s = settings(a, &["withdrawal_window_mode", "withdrawal_window_start", "withdrawal_window_end", "withdrawal_window_timezone"]).await?;
+    window(a, &s).await
+}
+
 pub async fn withdraw(a: &Asked<'_>) -> Option<Value> {
     let me = a.user?;
     let u = first(a.db, "SELECT coins, COALESCE(withdraw_pin_hash, '') <> '' AS pin, GREATEST(password_reset_at, password_direct_reset_at) IS NOT NULL AS was_reset FROM users WHERE id=$1", &[&me.id]).await?;

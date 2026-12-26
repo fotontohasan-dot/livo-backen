@@ -45,6 +45,8 @@ pub struct User {
 }
 
 pub struct Admin {
+    /// জমা বার্তা: { success: [], error: [] }
+    pub flash: Value,
     pub session: Session,
     seen: f64,
     /// একটু আগে দ্বিতীয় ধাপের কোড দিয়েছে
@@ -82,6 +84,12 @@ impl Session {
     }
     pub fn csrf(&self) -> Option<&str> {
         self.csrf.as_deref()
+    }
+}
+
+impl Admin {
+    pub fn quiet(&self) -> bool {
+        ["success", "error"].iter().all(|k| self.flash[*k].as_array().is_none_or(Vec::is_empty))
     }
 }
 
@@ -203,7 +211,15 @@ impl Sessions {
         let row = db.query_opt("SELECT sess::text FROM user_sessions WHERE sid = $1 AND expire > NOW()", &[&sid]).await.noted()??;
         let s: Value = serde_json::from_str(&row.try_get::<_, String>(0).noted()?).ok()?;
         let filled = |k: &str| !matches!(&s[k], Value::Null | Value::Bool(false)) && s[k].as_object().is_none_or(|o| !o.is_empty());
-        let odd = ["flash", "agent", "liveLaunchAt", "pending2FA", "pendingEnrollment", "pendingEnrollmentSecret"].into_iter().any(filled);
+        let odd = ["agent", "liveLaunchAt", "pending2FA", "pendingEnrollment", "pendingEnrollmentSecret"].into_iter().any(filled);
+        // পরের পাতায় দেখানোর বার্তা; শুধু এই দুই ধরনের
+        let list = |k: &str| match &s["flash"][k] {
+            Value::Null => Some(Value::Array(Vec::new())),
+            Value::Array(a) if a.iter().all(Value::is_string) => Some(a.clone().into()),
+            _ => None,
+        };
+        s["flash"].as_object().is_none_or(|f| f.keys().all(|k| k == "success" || k == "error")).then_some(())?;
+        let flash = serde_json::json!({ "success": list("success")?, "error": list("error")? });
         let u = &s["user"];
         (!odd && u["role"] == "admin" && s["langRestored"] == true && s["cookie"]["secure"].as_bool() == Some(self.secure)).then_some(())?;
         let (now, idle, longest) = (now_ms(), 30.0 * 86_400_000.0, 90.0 * 86_400_000.0);
@@ -228,14 +244,14 @@ impl Sessions {
             ttl_ms: left as u64,
             expire: 0.0,
         };
-        Some(Admin { session, seen, confirmed })
+        Some(Admin { session, seen, confirmed, flash })
     }
-    /// পরের পাতার বার্তা, শেষ কাজের সময় ও মেয়াদ
+    /// পরের পাতার বার্তা (আগের জমা বার্তা দেখানো হয়ে গেছে, তাই মোছে), শেষ কাজের সময় ও মেয়াদ
     pub async fn remember_admin(&self, a: &Admin, flash: Option<(&str, &str)>, db: &Client) -> Option<()> {
         db.execute(
             "UPDATE user_sessions SET expire = to_timestamp($2), sess = (sess::jsonb || jsonb_strip_nulls(jsonb_build_object('flash', $3::text::jsonb)) || jsonb_build_object('adminSeenAt', $4::float8::bigint)
                 || jsonb_build_object('cookie', (sess::jsonb->'cookie') || jsonb_build_object('originalMaxAge', $5::float8::bigint, 'expires', to_char(to_timestamp($6) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'))))::json WHERE sid = $1",
-            &[&a.session.sid, &((now_ms() + a.session.ttl_ms as f64) / 1000.0).ceil(), &flash.map(|(kind, message)| serde_json::json!({ kind: [message] }).to_string()), &a.seen, &(a.session.ttl_ms as f64), &((now_ms() + a.session.ttl_ms as f64) / 1000.0)],
+            &[&a.session.sid, &((now_ms() + a.session.ttl_ms as f64) / 1000.0).ceil(), &flash.map(|(kind, message)| serde_json::json!({ kind: [message] }).to_string()).or((!a.quiet()).then(|| "{}".into())), &a.seen, &(a.session.ttl_ms as f64), &((now_ms() + a.session.ttl_ms as f64) / 1000.0)],
         )
         .await
         .noted()

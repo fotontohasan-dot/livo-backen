@@ -115,8 +115,6 @@ router.get('/', rbac.requirePermission('games_manage'), async (req, res) => {
       page:       Math.max(1, parseInt(page) || 1),
       totalPages: Math.max(1, Math.ceil(total / LIMIT)),
       total,
-      success: req.flash('success'),
-      error:   req.flash('error'),
       active: 'games'
     });
   } catch (err) {
@@ -130,7 +128,6 @@ router.get('/', rbac.requirePermission('games_manage'), async (req, res) => {
       selectedCategory: 'all', selectedProvider: 'all', selectedBadge: 'all', selectedStatus: 'all',
       searchQ: '', providersInCategory: [],
       page: 1, totalPages: 1, total: 0,
-      success: [], error: [],
       active: 'games'
     });
   }
@@ -383,15 +380,13 @@ router.get('/providers', rbac.requirePermission('games_manage'), async (req, res
     res.render('admin/gameProviders', {
       providers,
       logs: await recentLogs(20),
-      success: req.flash('success'),
-      error: req.flash('error'),
       active: 'games'
     });
   } catch (err) {
     console.error('admin game providers error:', err && err.stack ? err.stack : err);
     res.render('admin/gameProviders', {
       loadError: true, providers: [], logs: [],
-      success: [], error: [], active: 'games'
+      active: 'games'
     });
   }
 });
@@ -404,8 +399,6 @@ router.get('/providers/setup', rbac.requirePermission('settings_edit'), (req, re
   const providerSettings = require('../services/providerSettings');
   res.render('admin/gameProviderSetup', {
     providers: providerSettings.view(),
-    success: req.flash('success'),
-    error: req.flash('error'),
     active: 'games'
   });
 });

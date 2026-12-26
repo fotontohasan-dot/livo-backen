@@ -637,7 +637,7 @@ impl Reads {
             .header("RateLimit-Limit", limit.max)
             .header("RateLimit-Remaining", left)
             .header("RateLimit-Reset", reset);
-        for (k, v) in [(header::CACHE_CONTROL, r.cache), (header::LOCATION, r.location.as_deref()), (header::ACCESS_CONTROL_ALLOW_ORIGIN, r.origin)] {
+        for (k, v) in [(header::CACHE_CONTROL, r.cache), (header::LOCATION, r.location.as_deref()), (header::CONTENT_DISPOSITION, r.download.as_deref()), (header::ACCESS_CONTROL_ALLOW_ORIGIN, r.origin)] {
             if let Some(v) = v {
                 b = b.header(k, v);
             }
@@ -734,19 +734,28 @@ pub struct Reply<'a> {
     pub cookies: Vec<String>,
     /// পাতার নিজের [চালু, শুধু জানানোর] নীতি; JSON-এ সবচেয়ে কড়াটা
     pub csp: Option<[String; 2]>,
+    /// Content-Disposition
+    pub download: Option<String>,
 }
 impl Reply<'_> {
     pub fn json(body: Bytes) -> Self {
-        Reply { status: StatusCode::OK, body, content_type: "application/json; charset=utf-8", cache: None, location: None, origin: None, conditional: false, cookies: Vec::new(), csp: None }
+        Reply { status: StatusCode::OK, body, content_type: "application/json; charset=utf-8", cache: None, location: None, origin: None, conditional: false, cookies: Vec::new(), csp: None, download: None }
     }
     /// Express-এর res.redirect
     pub fn found(to: String, accept: &str) -> Self {
+        Reply::sent(StatusCode::FOUND, "Found", to, accept)
+    }
+    pub fn moved(to: String, accept: &str) -> Self {
+        Reply::sent(StatusCode::MOVED_PERMANENTLY, "Moved Permanently", to, accept)
+    }
+    fn sent(status: StatusCode, name: &str, to: String, accept: &str) -> Self {
         let (content_type, body) = if accept.contains("text/html") {
-            ("text/html; charset=utf-8", format!("<!DOCTYPE html><head><title>Found</title></head><body><p>Found. Redirecting to {to}</p></body>"))
+            let shown = to.replace('&', "&amp;").replace('"', "&quot;").replace('\'', "&#39;").replace('<', "&lt;").replace('>', "&gt;");
+            ("text/html; charset=utf-8", format!("<!DOCTYPE html><head><title>{name}</title></head><body><p>{name}. Redirecting to {shown}</p></body>"))
         } else {
-            ("text/plain; charset=utf-8", format!("Found. Redirecting to {to}"))
+            ("text/plain; charset=utf-8", format!("{name}. Redirecting to {to}"))
         };
-        Reply { status: StatusCode::FOUND, content_type, location: Some(to), ..Reply::json(body.into()) }
+        Reply { status, content_type, location: Some(to), ..Reply::json(body.into()) }
     }
 }
 

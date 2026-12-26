@@ -740,6 +740,7 @@ dependencies = [
  "libc",
  "livo_core",
  "md-5 0.10.6",
+ "regex-lite",
  "ring",
  "rquickjs",
  "rustls",

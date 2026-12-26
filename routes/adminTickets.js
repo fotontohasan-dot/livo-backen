@@ -44,13 +44,13 @@ router.get('/', rbac.requirePermission(PERM), async (req, res) => {
     );
     res.render('admin/tickets', {
       events: events.rows, orders: orders.rows,
-      success: req.flash('success'), error: req.flash('error'), active: 'tickets'
+      active: 'tickets'
     });
   } catch (err) {
     console.error('admin tickets error:', err && err.stack ? err.stack : err);
     res.render('admin/tickets', {
       loadError: true, events: [], orders: [],
-      success: [], error: [], active: 'tickets'
+      active: 'tickets'
     });
   }
 });

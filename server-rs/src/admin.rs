@@ -2,7 +2,7 @@
 //!
 //! অনুমতি প্রতিবার ডাটাবেস থেকে (settle.rs staff)। অনুমতি না থাকলে, অচেনা ফিল্টার বা ডাটাবেসে সমস্যা হলে None: বার্তা ও খাতা Node-এর।
 use base64::prelude::*;
-use hyper::{header, Method, Request, Response, StatusCode};
+use hyper::{header, Method, Request, Response};
 use livo_core::js;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -22,7 +22,7 @@ use crate::reads::{small_and_plain, Reads, Reply};
 use crate::session::{is_english, User};
 use crate::Body;
 
-const PAYMENT: &str = "pr.id, pr.user_id, pr.type, pr.method, pr.amount, pr.transaction_id, pr.account_number, pr.status, pr.created_at, pr.fee_amount";
+pub const PAYMENT: &str = "pr.id, pr.user_id, pr.type, pr.method, pr.amount, pr.transaction_id, pr.account_number, pr.status, pr.created_at, pr.fee_amount";
 /// services/casinoLedger.js
 const TAKE_BACK: &str = "(pt.type = 'adjust' OR (pt.type = 'debit' AND pt.provider = 'panda_sports' AND COALESCE(pt.raw_payload->>'bizType', '1') <> '1') OR (pt.type = 'debit' AND pt.provider = 'db_esports' AND COALESCE(pt.raw_payload->>'type', '1') <> '1'))";
 const REFUND: &str = "(pt.type = 'credit' AND pt.provider = 'panda_sports' AND COALESCE(pt.raw_payload->>'bizType', '2') = '3')";
@@ -69,17 +69,19 @@ const PERMISSIONS: [(&str, &str, &str); 32] = [
 
 /// কোন পাতা; ঠিকানার সংখ্যাটা আলাদা
 #[derive(Clone, Copy, PartialEq, Debug)]
-struct Spot {
-    name: &'static str,
+pub struct Spot {
+    /// /admin-এর বাইরের ঠিকানা: আলাদা সীমা নেই
+    pub side: bool,
+    pub name: &'static str,
     /// ফাঁকা = যেকোনো অ্যাডমিন
-    permission: &'static str,
-    id: i32,
+    pub permission: &'static str,
+    pub id: i32,
 }
 fn find(path: &str) -> Option<Spot> {
     let p = path.strip_prefix("/admin")?;
-    let spot = |name, permission| Some(Spot { name, permission, id: 0 });
+    let spot = |name, permission| Some(Spot { name, permission, id: 0, side: false });
     let id = |s: &str| s.parse::<i32>().ok().filter(|n| *n > 0 && n.to_string() == s);
-    let with = |name, permission, n: Option<i32>| n.map(|id| Spot { name, permission, id });
+    let with = |name, permission, n: Option<i32>| n.map(|id| Spot { name, permission, id, side: false });
     match p {
         "/api/notification-counts" => spot("counts", ""),
         "/pending-counts" => spot("pending", ""),
@@ -124,7 +126,6 @@ fn find(path: &str) -> Option<Spot> {
         "/api-keys" => spot("api-keys", "settings_view"),
         "/api-logs" => spot("api-logs", "reports_view"),
         "/audit-logs" => spot("audit-logs", "activity_log_view"),
-        "/announcements" => spot("announcements", "content_manage"),
         _ => {
             let between = |a: &str, z: &str| p.strip_prefix(a).and_then(|r| r.strip_suffix(z)).and_then(id);
             with("user", "users_view", between("/users/", ""))
@@ -201,6 +202,11 @@ impl Sift {
             }
         }
     }
+    /// ব্যবসায়িক দিন from থেকে to
+    pub fn between(&mut self, a: &Asked<'_>, col: &str, from: &str, to: &str) {
+        let (tz, from, to) = (self.arg(a.tz.to_string()), self.arg(from.to_string()), self.arg(to.to_string()));
+        self.parts.push(format!("((({col} AT TIME ZONE current_setting('TimeZone')) AT TIME ZONE ${tz}::text)::date BETWEEN (${from}::text)::date AND (${to}::text)::date)"));
+    }
     pub fn clause(&self) -> String {
         if self.parts.is_empty() { String::new() } else { format!("WHERE {}", self.parts.join(" AND ")) }
     }
@@ -215,13 +221,13 @@ impl Sift {
     }
 }
 
-fn int(v: &Value) -> Option<i64> {
+pub fn int(v: &Value) -> Option<i64> {
     v.as_i64().or_else(|| v.as_str()?.parse().ok())
 }
-fn dec(v: &Value) -> Option<f64> {
+pub fn dec(v: &Value) -> Option<f64> {
     v.as_f64().or_else(|| Some(js::number(v.as_str()?)))
 }
-fn num(v: f64) -> Value {
+pub fn num(v: f64) -> Value {
     js::num(v)
 }
 /// যেসব ঘর Number(...) হয়ে যায়
@@ -233,11 +239,11 @@ fn numbers(list: &mut [Value], keys: &[&str]) -> Option<()> {
     }
     Some(())
 }
-fn pages(total: i64, limit: i64) -> i64 {
+pub fn pages(total: i64, limit: i64) -> i64 {
     ((total + limit - 1) / limit).max(1)
 }
 /// middleware/validate.js clampPage
-fn page_of(q: &Query) -> i64 {
+pub fn page_of(q: &Query) -> i64 {
     let v = q.get("page").map_or("", |v| js::trim(v));
     let d: String = v.strip_prefix('+').unwrap_or(v).chars().take_while(char::is_ascii_digit).collect();
     if d.is_empty() { 1 } else { d.parse::<i64>().unwrap_or(i64::MAX).clamp(1, 10_000) }
@@ -271,6 +277,12 @@ pub fn js_date(ms: i64) -> String {
 pub enum Out {
     Page(&'static str, Value),
     Json(Value),
+    /// তৈরি JSON, আর Node-এর ভাগের কাজ
+    Raw(String, Option<Value>),
+    /// নামানোর ফাইল; log = (কাজ, বিবরণ) খাতায় ওঠে
+    File { kind: &'static str, name: String, body: String, log: Option<(&'static str, String)> },
+    /// স্থায়ীভাবে অন্য ঠিকানায়
+    Moved(String),
 }
 use Out::{Json, Page};
 
@@ -299,13 +311,16 @@ async fn roles(db: &Client) -> Option<Vec<Value>> {
 }
 /// services/betStats.js getHouseSportsPL; দিন = আজ থেকে এত দিন আগে, বা 'YYYY-MM-DD'
 async fn sports(a: &Asked<'_>, from: &str, to: &str) -> Option<(f64, f64)> {
+    sports_of(a, from, to, "").await
+}
+async fn sports_of(a: &Asked<'_>, from: &str, to: &str, scope: &str) -> Option<(f64, f64)> {
     let r = first(
         a.db,
         &format!(
-            "SELECT (SELECT COALESCE(SUM({RISK}), 0) FROM bets WHERE COALESCE(is_demo, false) = false AND status IN ('won','lost') AND {d1}) AS r1,
-                    (SELECT COALESCE(SUM({PAYOUT}) FILTER (WHERE status = 'won'), 0) FROM bets WHERE COALESCE(is_demo, false) = false AND status IN ('won','lost') AND {d1}) AS p1,
-                    (SELECT COALESCE(SUM(stake), 0) FROM accumulators WHERE status IN ('won','lost') AND {d2}) AS r2,
-                    (SELECT COALESCE(SUM(potential_win) FILTER (WHERE status = 'won'), 0) FROM accumulators WHERE status IN ('won','lost') AND {d2}) AS p2",
+            "SELECT (SELECT COALESCE(SUM({RISK}), 0) FROM bets WHERE COALESCE(is_demo, false) = false AND status IN ('won','lost') AND {d1}{scope}) AS r1,
+                    (SELECT COALESCE(SUM({PAYOUT}) FILTER (WHERE status = 'won'), 0) FROM bets WHERE COALESCE(is_demo, false) = false AND status IN ('won','lost') AND {d1}{scope}) AS p1,
+                    (SELECT COALESCE(SUM(stake), 0) FROM accumulators WHERE status IN ('won','lost') AND {d2}{scope}) AS r2,
+                    (SELECT COALESCE(SUM(potential_win) FILTER (WHERE status = 'won'), 0) FROM accumulators WHERE status IN ('won','lost') AND {d2}{scope}) AS p2",
             d1 = "((COALESCE(settled_at, created_at::timestamptz)) AT TIME ZONE $1::text)::date BETWEEN ($2::text)::date AND ($3::text)::date",
             d2 = "((COALESCE(settled_at, created_at) AT TIME ZONE current_setting('TimeZone')) AT TIME ZONE $1::text)::date BETWEEN ($2::text)::date AND ($3::text)::date"
         ),
@@ -316,7 +331,11 @@ async fn sports(a: &Asked<'_>, from: &str, to: &str) -> Option<(f64, f64)> {
 }
 /// getHouseTotalPL: স্পোর্টস ও ক্যাসিনো
 async fn house(a: &Asked<'_>, from: &str, to: &str) -> Option<(f64, f64)> {
-    let (s, p) = sports(a, from, to).await?;
+    house_of(a, from, to, "").await.map(|p| (p[0], p[1]))
+}
+/// [বাজি, ফেরত, লাভ]; scope: শুধু কাদের (user_id-এর শর্ত)
+pub async fn house_of(a: &Asked<'_>, from: &str, to: &str, scope: &str) -> Option<[f64; 3]> {
+    let (s, p) = sports_of(a, from, to, scope).await?;
     let live = "pt.status NOT IN ('cancelled','rolled_back','reversed')";
     let r = first(
         a.db,
@@ -324,15 +343,16 @@ async fn house(a: &Asked<'_>, from: &str, to: &str) -> Option<(f64, f64)> {
             "SELECT COALESCE(SUM(CASE WHEN NOT ({live}) THEN 0 WHEN (pt.type IN ('debit','bet') AND NOT {TAKE_BACK}) THEN pt.amount WHEN {REFUND} THEN -pt.amount ELSE 0 END), 0) AS staked,
                     COALESCE(SUM(CASE WHEN NOT ({live}) THEN 0 WHEN (pt.type IN ('credit','win') AND NOT {REFUND}) THEN pt.amount WHEN {TAKE_BACK} THEN -pt.amount ELSE 0 END), 0) AS paid
                FROM provider_transactions pt WHERE pt.type IN ('debit','bet','credit','win','adjust')
-                AND created_at >= ($2::text)::date::timestamp AT TIME ZONE $1::text AND created_at < (($3::text)::date + 1)::timestamp AT TIME ZONE $1::text"
+                AND created_at >= ($2::text)::date::timestamp AT TIME ZONE $1::text AND created_at < (($3::text)::date + 1)::timestamp AT TIME ZONE $1::text{scope}"
         ),
         &[&a.tz, &from, &to],
     )
     .await?;
-    Some((s + dec(&r["staked"])?, p + dec(&r["paid"])?))
+    let (cs, cp) = (dec(&r["staked"])?, dec(&r["paid"])?);
+    Some([s + cs, p + cp, (s - p) + (cs - cp)])
 }
 /// আজ থেকে n দিন আগের ব্যবসায়িক দিন
-async fn day(a: &Asked<'_>, back: i32) -> Option<String> {
+pub async fn day(a: &Asked<'_>, back: i32) -> Option<String> {
     a.db.query_one("SELECT ((NOW() AT TIME ZONE $1::text)::date - $2::int)::text", &[&a.tz, &back]).await.noted()?.try_get(0).noted()
 }
 async fn counted(a: &Asked<'_>, sql: &str) -> Option<i64> {
@@ -340,7 +360,7 @@ async fn counted(a: &Asked<'_>, sql: &str) -> Option<i64> {
 }
 
 impl Spot {
-    async fn load(self, a: &Asked<'_>, who: &Viewer) -> Option<Out> {
+    async fn load(self, a: &Asked<'_>, who: &Viewer, raw: Option<&str>) -> Option<Out> {
         let db = a.db;
         let q = |k: &str| a.query.get(k).map_or("", String::as_str);
         let page = page_of(a.query);
@@ -677,7 +697,6 @@ impl Spot {
                 }),
             ),
             "news" => Page("admin/news", json!({ "newsList": rows(db, "SELECT * FROM news ORDER BY created_at DESC LIMIT 200", &[]).await? })),
-            "announcements" => return None,
             "activity" => {
                 let mut s = Sift::default();
                 s.when(q("action_type"), "action_type = {}");
@@ -812,13 +831,7 @@ impl Spot {
                 Page("admin/api-logs", json!({ "logs": list, "page": page, "totalPages": pages(total, 40), "total": total, "filters": filters(a, &["endpoint", "method", "status", "ip", "api_key_id", "from", "to"]), "analytics": sum, "topKeys": top, "apiKeys": keys }))
             }
             "audit-logs" => {
-                let mut s = Sift::default();
-                s.like(q("q"), "(actor_username ILIKE {} OR action ILIKE {} OR details::text ILIKE {})");
-                for (k, col) in [("actorType", "actor_type"), ("category", "category"), ("status", "status"), ("riskLevel", "risk_level")] {
-                    s.when(q(k), &format!("{col} = {{}}"));
-                }
-                s.like(q("action"), "action ILIKE {}");
-                s.range(a, "created_at");
+                let s = crate::panel::audit(a);
                 let total = s.count(db, "SELECT COUNT(*) FROM audit_logs {where}").await?;
                 let list = s.rows(db, &format!("SELECT * FROM audit_logs {{where}} ORDER BY created_at DESC LIMIT 30 OFFSET {}", (page - 1) * 30)).await?;
                 let by = rows(db, "SELECT category, COUNT(*)::int AS count FROM audit_logs GROUP BY category ORDER BY COUNT(*) DESC", &[]).await?;
@@ -831,15 +844,15 @@ impl Spot {
                     json!({ "logs": list, "$clean": { "logs": "details" }, "total": total, "page": page, "totalPages": pages(total, 30), "filters": filters(a, &["q", "actorType", "category", "status", "riskLevel", "action", "from", "to"]), "categoryCounts": by, "riskCounts": risk, "categories": CATEGORIES, "riskLevels": RISKS }),
                 )
             }
-            _ => return None,
+            _ => return self.more(a, who, raw).await,
         })
     }
 }
 
-fn digits(v: &str) -> Option<&str> {
+pub fn digits(v: &str) -> Option<&str> {
     (v.is_empty() || (v.len() <= 9 && v.bytes().all(|b| b.is_ascii_digit()))).then_some(v)
 }
-fn filters(a: &Asked<'_>, keys: &[&str]) -> Value {
+pub fn filters(a: &Asked<'_>, keys: &[&str]) -> Value {
     keys.iter().map(|k| (k.to_string(), Value::from(a.query.get(*k).map_or("", String::as_str)))).collect::<Map<_, _>>().into()
 }
 fn agents(list: &mut [Value]) {
@@ -984,9 +997,10 @@ async fn user(a: &Asked<'_>, id: i32) -> Option<Out> {
 }
 
 impl Reads {
-    pub async fn admin<B>(&self, req: &Request<B>, ip: IpAddr) -> Option<Response<Body>> {
+    /// দ্বিতীয় মান: Node-এর ভাগের কাজ (সকেটে জানানো)
+    pub async fn admin<B>(&self, req: &Request<B>, ip: IpAddr) -> Option<(Response<Body>, Option<Value>)> {
         let path = req.uri().path();
-        let spot = find(path)?;
+        let spot = find(path).or_else(|| crate::panel::find(path))?;
         let plain = *req.method() == Method::GET && !["x-request-id", "x-api-key", "expect", "range"].iter().any(|n| req.headers().contains_key(*n));
         (self.pages_on && self.accounts.shared_tally() && plain && (req.uri().query().is_some() || small_and_plain(req))).then_some(())?;
         let h = req.headers();
@@ -1000,45 +1014,68 @@ impl Reads {
         (spot.permission.is_empty() || who.can(spot.permission)).then_some(())?;
         let encoding = accepted(h)?;
         let host = h.get(header::HOST)?.to_str().ok()?;
-        self.general.hit(Who::User(user.id), &USER)?;
-        let tally = Tally::add(&db, vec![format!("rl:adminaction:{}", ip_key(ip)?.strip_prefix("ip:")?)]).await?;
-        let used = *tally.hits.first()?;
+        let general = self.general.hit(Who::User(user.id), &USER)?;
+        let tally = if spot.side { None } else { Some(Tally::add(&db, vec![format!("rl:adminaction:{}", ip_key(ip)?.strip_prefix("ip:")?)]).await?) };
+        let used = tally.as_ref().and_then(|t| t.hits.first().copied());
+        let quota = match (used, &tally) {
+            (Some(u), _) => (&ADMIN, ((ADMIN.max as i32 - u.0).max(0) as u32, u.1)),
+            (None, None) => (&USER, general),
+            _ => return None,
+        };
         let english = is_english(Some(&admin.session), h);
+        let accept = h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("");
+        let mut told = None;
+        let mut noted = None;
         let work = async {
-            (used.0 <= ADMIN.max as i32).then_some(())?;
+            used.is_none_or(|u| u.0 <= ADMIN.max as i32).then_some(())?;
             let say = self.texts.get(english)?;
-            let ask = Asked { db: &db, user: Some(user), say: &say, tz: &self.business_tz, query: &asked, sid: Some(admin.session.sid()), base_url: None, max_age_ms: self.max_age_ms, english, in_app: false, referrer: "", lobby: &self.lobby };
-            Some(match spot.load(&ask, &who).await? {
+            let proto = h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map_or("http", str::trim);
+            let base_url = self.base_url(proto, host);
+            let ask = Asked { db: &db, user: Some(user), say: &say, tz: &self.business_tz, query: &asked, sid: Some(admin.session.sid()), base_url, max_age_ms: self.max_age_ms, english, in_app: false, referrer: "", lobby: &self.lobby, languages: &self.texts };
+            let private = Some("no-store, private");
+            Some(match spot.load(&ask, &who, req.uri().query()).await? {
                 Json(mut v) => {
                     stamps(&mut v);
-                    Reply { origin, cache: Some("no-store, private"), ..Reply::json(v.to_string().into()) }
+                    Reply { origin, cache: private, ..Reply::json(v.to_string().into()) }
                 }
+                Out::Raw(body, what) => {
+                    told = what;
+                    Reply { origin, cache: private, ..Reply::json(body.into()) }
+                }
+                Out::File { kind, name, body, log } => {
+                    noted = log;
+                    Reply { origin, content_type: kind, cache: private, download: Some(format!("attachment; filename=\"{name}\"")), ..Reply::json(body.into()) }
+                }
+                Out::Moved(to) => Reply { origin, cache: private, ..Reply::moved(to, accept) },
                 Page(view, own) => {
                     let mut raw = [0u8; 16];
                     getrandom::fill(&mut raw).ok()?;
                     let nonce = BASE64_STANDARD.encode(raw);
-                    let proto = h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map_or("http", str::trim);
                     let current = path.split('/').find(|p| !p.is_empty())?;
                     let mut data = json!({
-                        "assetVersion": self.asset_version, "cspNonce": nonce, "baseUrl": format!("{proto}://{host}"), "user": user.raw, "success": [], "error": [], "siteName": "Bet420", "inApp": false, "communityLinks": self.community,
+                        "assetVersion": self.asset_version, "cspNonce": nonce, "baseUrl": format!("{proto}://{host}"), "user": user.raw, "success": admin.flash["success"], "error": admin.flash["error"], "siteName": "Bet420", "inApp": false, "communityLinks": self.community,
                         "currentPath": path, "canonicalPath": path, "currentPage": current, "activeAnnouncements": [], "csrfToken": admin.session.csrf(),
                         "$admin": { "boss": who.boss, "permissions": who.permissions, "path": path, "query": asked }
                     });
                     data.as_object_mut()?.extend(own.as_object()?.clone());
                     let html = self.renderer.page(view, &data, english, say.stamp()).await?;
                     let csp = policies(&nonce, &self.images.get(&db).await?, host, self.production);
-                    Reply { origin, content_type: "text/html; charset=utf-8", cache: Some("no-store, private"), csp: Some(csp), ..Reply::json(html.into()) }
+                    Reply { origin, content_type: "text/html; charset=utf-8", cache: private, csp: Some(csp), ..Reply::json(html.into()) }
                 }
             })
         };
         let Some(reply) = work.await else {
-            tally.undo(&db).await;
+            if let Some(t) = tally {
+                t.undo(&db).await;
+            }
             return None;
         };
+        if let Some((action, details)) = noted {
+            crate::panel::log(&db, user.id, user.raw["username"].as_str().unwrap_or(""), action, &details, &ip.to_string()).await;
+        }
         self.sessions.remember_admin(&admin, None, &db).await;
         db.execute("UPDATE device_sessions SET last_activity = NOW() WHERE sid = $1 AND revoked_at IS NULL AND last_activity < NOW() - INTERVAL '5 minutes'", &[&admin.session.sid()]).await.noted();
-        debug_assert!(reply.status == StatusCode::OK);
-        self.reply(h, Reply { conditional: true, ..reply }, encoding, Some(&admin.session), (&ADMIN, (ADMIN.max - used.0 as u32, used.1)))
+        self.reply(h, Reply { conditional: true, ..reply }, encoding, Some(&admin.session), quota).map(|r| (r, told))
     }
 
     /// এই অ্যাডমিনের এখনকার অনুমতি (services/rbac.js getUserPermissions ও middleware/auth.js isAdmin)
@@ -1061,7 +1098,7 @@ mod tests {
 
     #[test]
     fn addresses() {
-        assert_eq!(find("/admin/users/12"), Some(Spot { name: "user", permission: "users_view", id: 12 }));
+        assert_eq!(find("/admin/users/12"), Some(Spot { name: "user", permission: "users_view", id: 12, side: false }));
         assert_eq!(find("/admin/roles/3/edit").map(|s| s.name), Some("role"));
         for p in ["/admin/users/012", "/admin/users/0", "/admin/users/x", "/adminx/users", "/admin/users/1/ban", "/admin/roles/export"] {
             assert_eq!(find(p), None, "{p}");

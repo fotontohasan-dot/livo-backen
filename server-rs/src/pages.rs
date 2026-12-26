@@ -268,6 +268,7 @@ pub struct Asked<'a> {
     /// ref_code কুকি
     pub referrer: &'a str,
     pub lobby: &'a Lobby,
+    pub languages: &'a crate::texts::Languages,
 }
 
 impl Page<'_> {
@@ -523,6 +524,14 @@ fn has_post_form(html: &str) -> bool {
 }
 
 impl Reads {
+    /// utils/publicUrl.js getBaseUrl; ঠিকানা অস্বাভাবিক হলে None
+    pub fn base_url(&self, proto: &str, host: &str) -> Option<String> {
+        match &self.public_url {
+            Some(u) => Some(u.clone()).filter(|u| u.split_once("://").is_some_and(|(s, rest)| (s == "https" || (s == "http" && !self.production)) && rest.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b".:-/".contains(&b)))),
+            None => (!self.production).then(|| format!("{proto}://{host}")),
+        }
+    }
+
     pub async fn page<B>(&self, req: &Request<B>, ip: IpAddr) -> Option<Response<Body>> {
         if !self.pages_on || req.method() != Method::GET {
             return None;
@@ -564,10 +573,7 @@ impl Reads {
         let english = is_english(session.as_ref(), h);
         let say = self.texts.get(english)?;
         let proto = h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map_or("http", str::trim);
-        let base = match &self.public_url {
-            Some(u) => Some(u.clone()).filter(|u| u.split_once("://").is_some_and(|(s, rest)| (s == "https" || (s == "http" && !self.production)) && rest.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b".:-/".contains(&b)))),
-            None => (!self.production).then(|| format!("{proto}://{host}")),
-        };
+        let base = self.base_url(proto, host);
         let agent = h.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or("");
         let in_app = agent.split(" Bet420App/").skip(1).any(|r| r.starts_with(|c: char| c.is_ascii_digit()));
         let door = matches!(page, Page::Door(_));
@@ -576,7 +582,7 @@ impl Reads {
             return None;
         }
         let referrer = crate::session::cookie(h, "ref_code").filter(|v| (1..=40).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))).unwrap_or("");
-        let (view, own) = page.data(&Asked { db, user, say: &say, tz: &self.business_tz, query: &query, sid: session.as_ref().map(|s| s.sid()), base_url: base, max_age_ms: self.max_age_ms, english, in_app, referrer, lobby: &self.lobby }).await?;
+        let (view, own) = page.data(&Asked { db, user, say: &say, tz: &self.business_tz, query: &query, sid: session.as_ref().map(|s| s.sid()), base_url: base, max_age_ms: self.max_age_ms, english, in_app, referrer, lobby: &self.lobby, languages: &self.texts }).await?;
 
         let mut raw = [0u8; 40];
         getrandom::fill(&mut raw).ok()?;

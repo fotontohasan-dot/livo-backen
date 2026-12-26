@@ -55,6 +55,7 @@ const rawBody = (req) => new Promise((resolve, reject) => {
 
 // ডাটাবেসের কাজ Rust-এ শেষ; এখানে শুধু সকেট, খাতা, ইমেইল, Telegram আর টিকেট বানানো
 const CHORES = {
+  async seen(b) { require('../services/socket').notifyUserSeen(b.user); }, // অ্যাডমিন চ্যাট খুলেছে (server-rs/src/panel.rs)
   async device(b) {
     for (const sid of b.gone) await require('../services/sessionStore').destroySessionById(sid);
     await require('../services/fraudDetection').logAdminAction(null, b.username || 'SYSTEM', 'DEVICE_SESSION_REVOKED', `ইউজার #${b.user} — ডিভাইস লগআউট করা হয়েছে: ${b.name}`, null);

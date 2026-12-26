@@ -21,9 +21,32 @@
   const loaded = load(__EJS, 'ejs'); const ejs = loaded.default || loaded;
   const adminUi = load(__read(`${__ROOT}/utils/adminUi.js`), 'adminUi');
 
-  const registry = load(__read(`${__ROOT}/services/featureRegistry.js`), 'featureRegistry').FEATURES;
+  const flagsOf = load(__read(`${__ROOT}/services/featureRegistry.js`), 'featureRegistry'); const registry = flagsOf.FEATURES;
   // services/featureFlags.js getEnabledMap
   const features = (flags) => Object.fromEntries(registry.map((f) => [f.key, f.key in flags ? flags[f.key] : f.defaultEnabled !== false]));
+
+  // services/featureFlags.js getManagementView
+  function flagGroups(rows) {
+    const flags = rows.map((row) => {
+      const meta = flagsOf.get(row.key);
+      return {
+        ...row, icon: meta ? meta.icon : 'fa-flag', sortOrder: meta ? meta.order : 900, managed: !!meta, labelKey: meta ? meta.labelKey : null, descriptionKey: meta ? meta.descriptionKey : null,
+        categoryLabel: flagsOf.categoryLabel(row.category), categoryLabelKey: flagsOf.categoryLabelKey(row.category)
+      };
+    });
+    flags.sort((a, b) => {
+      const c = flagsOf.categoryOrder(a.category) - flagsOf.categoryOrder(b.category) || a.sortOrder - b.sortOrder;
+      if (c === 0 && a !== b) throw new Error('একই জায়গার দুই ফ্ল্যাগ: নামের ভাষাভিত্তিক ক্রম Node ঠিক করে');
+      return c;
+    });
+    const groups = [];
+    for (const flag of flags) {
+      let g = groups.find((x) => x.category === flag.category);
+      if (!g) groups.push(g = { category: flag.category, label: flagsOf.categoryLabel(flag.category), labelKey: flagsOf.categoryLabelKey(flag.category), flags: [] });
+      g.flags.push(flag);
+    }
+    return { flags, groups };
+  }
 
   // app.js: নিজেদের JS ও CSS-এর ঠিকানায় ডিপ্লয়ের চিহ্ন
   const LOCAL_ASSET = /(<(?:script|link)\b[^>]*?\b(?:src|href)=")(\/(?:js|css)\/[^"?]+\.(?:js|css))(")/g;
@@ -37,6 +60,21 @@
     for (const k of Object.keys(v)) v[k] = revive(v[k]);
     return v;
   }
+  // QuickJS-এ নেই; টেমপ্লেটে যতটুকু লাগে
+  const formEncode = (v) => encodeURIComponent(String(v)).replace(/%20/g, '+').replace(/[!'()~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  globalThis.URLSearchParams = class {
+    constructor(init) {
+      if (typeof init === 'string') throw new Error('URLSearchParams: লেখা থেকে বানানো এখানে নেই');
+      this.list = Array.isArray(init) ? init.map(([k, v]) => [String(k), String(v)]) : Object.entries(init || {}).map(([k, v]) => [k, String(v)]);
+    }
+    append(k, v) { this.list.push([String(k), String(v)]); }
+    set(k, v) { const i = this.list.findIndex((p) => p[0] === String(k)); if (i < 0) { this.append(k, v); return; } this.list[i][1] = String(v); this.list = this.list.filter((p, j) => j <= i || p[0] !== String(k)); }
+    delete(k) { this.list = this.list.filter((p) => p[0] !== String(k)); }
+    has(k) { return this.list.some((p) => p[0] === String(k)); }
+    get(k) { const p = this.list.find((x) => x[0] === String(k)); return p ? p[1] : null; }
+    forEach(f) { this.list.forEach(([k, v]) => f(v, k, this)); }
+    toString() { return this.list.map(([k, v]) => `${formEncode(k)}=${formEncode(v)}`).join('&'); }
+  };
   const languages = {};
   function language(lang, stamp) {
     const had = languages[lang];
@@ -116,6 +154,7 @@
     const data = { adminUi, t, rmLabels: { ...rm }, jsonScriptSafe, escapeHtml, lang, ...revive(JSON.parse(json)) };
     if (data.$features) { data.features = features(data.$features); delete data.$features; }
     if (data.$admin) { Object.assign(data, adminLocals(data.$admin, lang, stamp)); delete data.$admin; }
+    if (data.$flags) { Object.assign(data, flagGroups(data.$flags)); delete data.$flags; }
     if (data.$rules) { data.numberRules = numberRules; delete data.$rules; }
     if (data.$runners) { data.markets = data.markets.map((m) => ({ ...m, runners: runners(m, data.match) })); delete data.$runners; }
     // { তালিকা: ঘর }: গোপন মান ঢাকা

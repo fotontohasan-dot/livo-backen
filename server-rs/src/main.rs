@@ -18,8 +18,10 @@ mod lobby;
 mod matches;
 mod member;
 mod pages;
+mod panel;
 mod pg;
 mod recover;
+mod redact;
 mod chores;
 mod render;
 mod payments;
@@ -117,7 +119,10 @@ impl App {
             if let Some(r) = reads.serve(&req, ip).await {
                 return r;
             }
-            if let Some(r) = reads.admin(&req, ip).await {
+            if let Some((r, told)) = reads.admin(&req, ip).await {
+                if let Some(what) = told {
+                    self.node.told(&self.token, what);
+                }
                 return r;
             }
             if let Some(r) = reads.page(&req, ip).await {

@@ -11,6 +11,9 @@ impl Texts {
     pub fn stamp(&self) -> String {
         self.1.clone()
     }
+    pub fn all(&self) -> &Map<String, Value> {
+        &self.0
+    }
     /// না থাকলে নামটাই
     pub fn get(&self, key: &str) -> String {
         self.0.get(key).and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or(key).to_string()
