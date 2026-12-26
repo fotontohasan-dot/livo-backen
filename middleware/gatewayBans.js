@@ -84,6 +84,8 @@ async function account(req, res) {
       req: visitor, actorType: 'admin', actorId: b.admin, actorUsername: b.username, action: 'MARKET_SETTLED', category: 'financial', status: b.sure ? 'success' : 'failure', riskLevel: 'high',
       details: { marketId: String(b.market), winningRunner: b.winner, betsSettled: b.bets, winnersCount: b.winners }
     });
+  } else if (b.kind === 'reviewed') { // অ্যাডমিন অনুমোদন বা বাতিল করেছে (server-rs/src/approve.rs): রেফারেল ও অডিট খাতা
+    await require('../routes/payment').reviewed(visitor, b);
   } else if (b.kind === 'logout') {
     require('../services/socket').disconnectSession(b.sid);
   } else return res.status(400).end();

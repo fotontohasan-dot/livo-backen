@@ -1132,6 +1132,24 @@ async function rejectPaymentRequestById(id) {
 // public/js/payment-admin.js fetch দিয়ে পাঠায়; সাধারণ ফর্ম জমা আগের মতো redirect পায়
 const wantsJson = (req) => { const a = req.get('accept') || ''; return a.includes('application/json') && !a.includes('text/html'); };
 
+/** Rust অনুমোদন বা বাতিল COMMIT করার পরে Node-এর ভাগ। অঙ্ক ডাটাবেসের সারি থেকে। */
+async function reviewed(req, b) {
+  const rows = (await pool.query('SELECT id, user_id, type, amount FROM payment_requests WHERE id = ANY($1::int[]) ORDER BY id', [b.done])).rows;
+  if (b.approve && b.sure) for (const r of rows) if (r.type === 'deposit') await referralAfterDepositCommit(r.user_id, r.id);
+  const reason = rejectReason({ reason: b.reason });
+  const who = { ...req, session: { user: { id: b.admin, username: b.username } } };
+  if (b.bulk) {
+    await logBulkPaymentAction(who, b.approve ? 'BULK_PAYMENT_APPROVE' : 'BULK_PAYMENT_REJECT',
+      b.approve ? 'বাল্ক পেমেন্ট অনুমোদন' : 'বাল্ক পেমেন্ট বাতিল' + (reason ? ` (কারণ: ${reason})` : ''), b.bulk.succeeded, b.bulk.failed, b.bulk.ids);
+    return;
+  }
+  for (const r of rows) await logAuditEvent({
+    req, actorType: 'admin', actorId: b.admin, actorUsername: b.username, action: b.approve ? 'PAYMENT_APPROVED' : 'PAYMENT_REJECTED', category: 'financial',
+    status: b.sure ? 'success' : 'failure', riskLevel: b.approve ? 'high' : 'medium',
+    details: { requestId: r.id, userId: r.user_id, type: r.type, amount: r.amount, ...(b.approve ? {} : { reason }) }
+  });
+}
+
 router.post('/admin/approve/:id', isAdminForbidden, rbac.requirePermission('payments_approve'), requireRecentAdmin2FA, async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (!Number.isInteger(id) || id <= 0) {
@@ -1536,5 +1554,6 @@ module.exports = router;
 router.depositRequested = depositRequested;
 router.withdrawRequested = withdrawRequested;
 module.exports.creditApprovedDeposit = creditApprovedDeposit;
+module.exports.reviewed = reviewed;
 module.exports.approvePaymentRequestById = approvePaymentRequestById;
 module.exports.rejectPaymentRequestById = rejectPaymentRequestById;

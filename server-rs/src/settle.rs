@@ -16,7 +16,7 @@ use crate::limits::{Who, ADMIN, USER};
 use crate::pg::rows;
 use crate::reads::{agent_of, broken, Reads, Reply};
 use crate::rewards::rule;
-use crate::session::is_english;
+use crate::session::{is_english, Admin};
 use crate::Body;
 
 /// "/admin/markets/12/settle" → 12
@@ -211,6 +211,20 @@ fn back(referer: &str, host: &str) -> Option<String> {
 }
 
 impl Reads {
+    /// লগইন করা অ্যাডমিন, এখনো অ্যাডমিন, ব্যান নয়, আর এই অনুমতি আছে (middleware/auth.js isAdmin, services/rbac.js); সব প্রতিবার ডাটাবেস থেকে
+    pub async fn staff(&self, h: &header::HeaderMap, db: &tokio_postgres::Client, permission: &str) -> Option<Admin> {
+        let admin = self.sessions.load_admin(h, db).await?;
+        let row = db
+            .query_opt(
+                "SELECT r.key = 'super_admin' OR COALESCE((r.permissions::jsonb->$2) = 'true'::jsonb, false) FROM users u JOIN roles r ON r.key = u.role_key
+                  WHERE u.id = $1 AND u.role = 'admin' AND NOT COALESCE(u.is_banned, false) AND u.deleted_at IS NULL AND NOT COALESCE(u.must_reset_password, false)",
+                &[&admin.session.user.as_ref()?.id, &permission],
+            )
+            .await
+            .noted()??;
+        row.try_get::<_, bool>(0).noted()?.then_some(admin)
+    }
+
     /// দ্বিতীয় মান: Node-এর ভাগের কাজ (সকেটে জানানো, খাতায় লেখা)
     pub async fn settle(&self, market: i32, req: &Parts, body: &[u8], ip: IpAddr) -> Option<(Response<Body>, Value)> {
         let h = &req.headers;
@@ -220,19 +234,10 @@ impl Reads {
         let f = form(body, &["_csrf", "winning_runner"])?;
         let winner = f.get("winning_runner").filter(|w| !w.is_empty())?;
         let mut db = self.db.get().await?;
-        let admin = self.sessions.load_admin(h, &db).await?;
+        let admin = self.staff(h, &db, "matches_manage").await?;
         let user = admin.session.user.as_ref()?;
         let given = f.get("_csrf").map(String::as_str).filter(|t| !t.is_empty()).unwrap_or(text("x-csrf-token")?);
         (self.sessions.csrf_ok(&admin.session, given) && admin.confirmed).then_some(())?;
-        let row = db
-            .query_opt(
-                "SELECT r.key = 'super_admin' OR COALESCE((r.permissions::jsonb->'matches_manage') = 'true'::jsonb, false) FROM users u JOIN roles r ON r.key = u.role_key
-                  WHERE u.id = $1 AND u.role = 'admin' AND NOT COALESCE(u.is_banned, false) AND u.deleted_at IS NULL AND NOT COALESCE(u.must_reset_password, false)",
-                &[&user.id],
-            )
-            .await
-            .noted()??;
-        row.try_get::<_, bool>(0).noted()?.then_some(())?;
         let texts = self.texts.get(is_english(Some(&admin.session), h))?;
         let to = back(text("referer")?, text("host")?)?;
         self.general.hit(Who::User(user.id), &USER)?;
@@ -265,7 +270,7 @@ impl Reads {
 
         // এখান থেকে None ফেরানো যাবে না। COMMIT-এর ফল জানা না গেলে শুধু সমস্যা জানানো হয়, আবার চেষ্টা নয়।
         let message = if sure { texts.get("admin_settle_done").replacen("{value1}", &bets.to_string(), 1).replacen("{value2}", &winners.to_string(), 1) } else { texts.get("admin_settle_failed") };
-        self.sessions.remember_admin(&admin, (if sure { "success" } else { "error" }, &message), &db).await;
+        self.sessions.remember_admin(&admin, Some((if sure { "success" } else { "error" }, &message)), &db).await;
         let reply = Reply { origin, ..Reply::found(to, h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("")) };
         let what = json!({
             "kind": "settled", "sure": sure, "market": market, "winner": winner, "bets": bets, "winners": winners, "notices": notices, "admin": user.id, "username": user.raw["username"],

@@ -1,5 +1,6 @@
 //! Livo-র Rust সার্ভার। PORT-এ শোনে, নিজের নেওয়া অনুরোধ মেটায়, বাকি সব ভেতরের Node-এ পাঠায় (server.js)।
 mod accounts;
+mod approve;
 mod assets;
 mod bets;
 mod claims;
@@ -157,6 +158,13 @@ impl App {
         let done = match action {
             reads::Action::Settle(id) => {
                 if let Some((r, what)) = reads.settle(id, &parts, &body, ip).await {
+                    self.node.told(&self.token, what);
+                    return r;
+                }
+                None
+            }
+            reads::Action::Review(what) => {
+                if let Some((r, what)) = reads.review(what, &parts, &body, ip).await {
                     self.node.told(&self.token, what);
                     return r;
                 }

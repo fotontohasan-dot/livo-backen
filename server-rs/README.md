@@ -10,6 +10,7 @@
 | Rust | বাজি বসানো (`src/bets.rs`): `POST /matches/:id/bet`, `POST /accumulator/place`। শুধু সফল বাজি; প্রত্যাখ্যানের বার্তা, কমিশন, VIP, মিশন ও সেটেলমেন্ট Node-এ |
 | Rust | লগইন-সেশন যাচাই ও মেয়াদ বাড়ানো (`src/session.rs`) |
 | Rust | পাতা (`src/pages.rs`, সদস্যের পাতা ও পপ-আপ `src/member.rs`, টাকা ও ম্যাচের পাতা `src/wallet.rs`, হোম ও গেমের তালিকা `src/lobby.rs`): তথ্য Rust পড়ে, HTML বানায় `src/render.rs`। `views/*.ejs` একই থাকে, ভেতরের ছোট JavaScript QuickJS-এ চলে, Node লাগে না। ফেরাতে `RUST_PAGES=false`; মেলাতে `node tests/parity/pages.js` |
+| Rust | ডিপোজিট ও উইথড্র অনুমোদন বা বাতিল, একটা বা একসাথে অনেক (`src/approve.rs`); ফেরাতে `RUST_PAYMENTS=false` |
 | Rust | বাজির ফল মেটানো: অ্যাডমিন বিজয়ী বাছলে মার্কেটের সব বাজি ও অ্যাকুমুলেটর (`src/settle.rs`)। অ্যাডমিনের সেশন, অনুমতি ও দ্বিতীয় ধাপ Rust দেখে; ফেরাতে `RUST_BETS=false` |
 | Rust | ডিপোজিটের অনুরোধ, উইথড্র, ডিপোজিট বাতিল, টুর্নামেন্টে ঢোকা (`src/payments.rs`)। অনুমোদন, SMS মিলানো ও গেটওয়ে Node-এ |
 | Rust | লগইন, রেজিস্ট্রেশন, লগআউট (`src/accounts.rs`)। পাতা, CAPTCHA, ব্যান, অ্যাডমিন, 2FA, Google ও রিসেট Node-এ |
