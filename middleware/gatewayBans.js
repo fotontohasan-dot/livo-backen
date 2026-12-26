@@ -86,6 +86,12 @@ const DESK = {
   audit(event) { return svc('auditLog').logEvent({ ...event, req: this.req, actorType: 'admin', actorId: this.admin.id, actorUsername: this.admin.username }); },
   /** সন্দেহজনক চেষ্টা গোনা; কয়েকবার হলে ঠিকানা ব্লক */
   strike: function (what) { return svc('securityShield').report({ ...this.req, originalUrl: what.path, path: what.path, method: 'POST' }, what); },
+  /** কাজের আগেই পুরনো চ্যাটে জানানো, ৩ সেকেন্ডের বেশি অপেক্ষা নয় */
+  warn(event) { return Promise.race([svc('telegramNotifications').notifySecurityEvent({ actor: this.admin, ip: this.ip, ...event }), new Promise((r) => { setTimeout(r, 3000); })]); },
+  telegram(moved) {
+    svc('telegramConfig').invalidateCache();
+    if (moved && process.env.NODE_ENV !== 'test') svc('telegramWebhookSetup').registerWebhook().then((r) => { if (!r.ok) console.warn('Telegram webhook রেজিস্টার হয়নি:', r.description); });
+  },
   alert(event) { svc('telegramNotifications').notifySecurityEvent({ actor: this.admin, ip: this.ip, ...event }).catch(() => {}); }
 };
 

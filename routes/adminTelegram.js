@@ -64,6 +64,8 @@ const telegramSaveLimiter = rateLimit({
   store: new RateLimitStore('rl:tgsave:')
 });
 
+// ফর্মে লুকানো ঘর আর টিক-ঘর/বোতামের নাম এক, তাই দুটোই আসে: শেষেরটাই ব্যবহারকারীর
+const last = (v) => (Array.isArray(v) ? v[v.length - 1] : v);
 function actorOf(req) {
   return {
     id: req.session && req.session.user ? req.session.user.id : null,
@@ -169,7 +171,7 @@ router.post('/settings', telegramSaveLimiter, rbac.requirePermission('settings_e
       return res.redirect('/admin/telegram?error=' + encodeURIComponent(req.t('admin_chat_id_invalid')));
     }
 
-    const enabled = ['true', 'on', '1'].includes(String(req.body.enabled).toLowerCase());
+    const enabled = ['true', 'on', '1'].includes(String(last(req.body.enabled)).toLowerCase());
     const categories = telegramConfig.normalizeCategories(req.body.categories || {});
 
     await alertBeforeChange(req, 'Telegram নোটিফিকেশন সেটিংস (chat id / চালু-বন্ধ / ক্যাটাগরি) বদলানো হচ্ছে');
@@ -196,7 +198,7 @@ router.post('/settings', telegramSaveLimiter, rbac.requirePermission('settings_e
 // ==================== Bot token সেট/রোটেট/ক্লিয়ার ====================
 router.post('/token', telegramSaveLimiter, rbac.requirePermission('settings_edit'), ...telegram2FA('TELEGRAM_TOKEN_UPDATE'), async (req, res) => {
   try {
-    const action = String(req.body.action || 'set');
+    const action = String(last(req.body.action) || 'set');
 
     if (action === 'clear') {
       await alertBeforeChange(req, 'Telegram বট টোকেন মুছে ফেলা হচ্ছে');

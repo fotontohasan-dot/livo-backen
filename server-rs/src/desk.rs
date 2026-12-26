@@ -195,6 +195,8 @@ impl Fields {
     }
 }
 fn plain_name(k: &str) -> bool {
+    // Telegram সেটিংয়ের টিক-ঘর; qs এটাকে ভেতরের ঘর বানায়
+    let k = k.strip_prefix("categories[").and_then(|k| k.strip_suffix(']')).unwrap_or(k);
     !k.is_empty() && !matches!(k, "__proto__" | "constructor" | "prototype" | "hasOwnProperty" | "toString" | "valueOf") && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
@@ -359,11 +361,20 @@ pub struct Desk<'a> {
     pub ip: String,
     pub accounts: &'a crate::accounts::Accounts,
     pub languages: &'a crate::texts::Languages,
+    /// Node, তার টোকেন আর অনুরোধের পরিচয় (কাজের আগেই কিছু জানাতে হলে)
+    pub node: Option<(&'a Arc<Node>, &'a str, Value)>,
 }
 type Args<'a> = &'a [&'a (dyn ToSql + Sync)];
 impl Desk<'_> {
     pub async fn run(&self, sql: &str, args: Args<'_>) -> Option<u64> {
         self.tx.execute(sql, args).await.noted()
+    }
+    /// COMMIT-এর আগেই Node-এর কাজ
+    pub async fn ahead(&self, jobs: Value) -> Option<()> {
+        let (node, token, who) = self.node.as_ref()?;
+        let mut what = who.clone();
+        what["jobs"] = jobs;
+        node.account(token, what).await.map(|_| ())
     }
     /// প্রথম সারি; না থাকলে Null
     pub async fn row(&self, sql: &str, args: Args<'_>) -> Option<Value> {
@@ -1078,6 +1089,7 @@ impl Reads {
         let id = request_id()?;
         let proto = text("x-forwarded-proto")?.split(',').next().map(str::trim).filter(|p| !p.is_empty()).unwrap_or("http");
         let host = text("host")?;
+        let caller = json!({ "kind": "edited", "what": "admin", "request": id.to_str().ok(), "admin": { "id": user.id, "username": name }, "ip": ip.to_string(), "agent": text("user-agent").unwrap_or("") });
         let done = async {
             (!over).then_some(())?;
             let tx = db.transaction().await.noted()?;
@@ -1086,7 +1098,7 @@ impl Reads {
                 crate::totp::spend(&tx, "users", user.id, f.text("twofa_code")?).await?;
                 tx.execute("UPDATE users SET admin_2fa_verified_at = NOW() WHERE id = $1", &[&user.id]).await.noted()?;
             }
-            let desk = Desk { tx: &tx, me: user.id, name, who: &who, f: &f, say: &say, back: back(text("referer")?, text("host")?), html: prefers_html(text("accept")?), site: self.base_url(proto, host), tz: &self.business_tz, ip: ip.to_string(), accounts: &self.accounts, languages: &self.texts };
+            let desk = Desk { tx: &tx, me: user.id, name, who: &who, f: &f, say: &say, back: back(text("referer")?, text("host")?), html: prefers_html(text("accept")?), site: self.base_url(proto, host), tz: &self.business_tz, ip: ip.to_string(), accounts: &self.accounts, languages: &self.texts, node: Some((node, gateway, caller.clone())) };
             let done = desk.go(&d).await?;
             Some((done, tx.commit().await.noted().is_some()))
         }
@@ -1115,7 +1127,8 @@ impl Reads {
             crate::panel::log(&db, own.then_some(user.id), l.system.as_deref().unwrap_or(name), l.action, &l.details, own.then(|| ip.to_string()).as_deref(), l.only).await;
         }
         if !done.jobs.is_empty() {
-            let what = json!({ "kind": "edited", "what": "admin", "request": id.to_str().ok(), "admin": { "id": user.id, "username": name }, "ip": ip.to_string(), "agent": text("user-agent").unwrap_or(""), "jobs": done.jobs });
+            let mut what = caller;
+            what["jobs"] = done.jobs.clone().into();
             // Node-এর ক্যাশ মোছার আগে উত্তর গেলে পরের পাতায় পুরনোটা দেখাতে পারে
             if node.account(gateway, what.clone()).await.is_none() {
                 node.told(gateway, what);
