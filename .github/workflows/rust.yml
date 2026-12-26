@@ -128,6 +128,7 @@ jobs:
         node tests/parity/payments.js
         node tests/parity/settle.js
         node tests/parity/approve.js
+        node tests/parity/casino.js
         node tests/parity/intl.js
         node tests/parity/pages.js
         node tests/parity/reads.js

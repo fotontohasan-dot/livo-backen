@@ -20,6 +20,7 @@ use crate::accounts::Accounts;
 use crate::approve::Review;
 use crate::assets::{accepted, compress, Encoding};
 use crate::db::{Db, Noted};
+use crate::casino::Scorpio;
 use crate::bets::{valid_reference, Bettor, Slip};
 use crate::claims::{Claim, Claimer, Done, Input, Said};
 use crate::limits::{Counter, Limit, Who, API, BETS, CLAIMS, GUEST, REWARDS, USER};
@@ -178,6 +179,7 @@ pub struct Reads {
     pub renderer: Renderer,
     pub images: ImageHosts,
     pub lobby: Lobby,
+    pub scorpio: Option<Scorpio>,
     /// app.js ASSET_VERSION
     pub asset_version: String,
     /// নিজের ঠিকানা (utils/publicUrl.js); None = অনুরোধের Host, শুধু production-এর বাইরে
@@ -227,6 +229,7 @@ impl Reads {
             renderer: Renderer::new(root, production),
             images: ImageHosts::new(),
             lobby: Lobby::new(root),
+            scorpio: Scorpio::from_env(),
             asset_version: ["RENDER_GIT_COMMIT", "ASSET_VERSION"].iter().map(|k| var(k)).find(|v| !v.is_empty()).unwrap_or_else(|| "dev".into()),
             public_url: ["PUBLIC_APP_URL", "BASE_URL"].iter().map(|k| var(k).trim().trim_end_matches('/').to_string()).find(|v| !v.is_empty()),
             community: {
@@ -451,6 +454,9 @@ impl Reads {
         if let Some(id) = crate::settle::find(path) {
             return self.bets_on.then_some(Action::Settle(id));
         }
+        if path == "/wallet-callback/plexaris" {
+            return self.scorpio.is_some().then_some(Action::Casino);
+        }
         if let Some(what) = Review::find(path) {
             return self.pays_on.then_some(Action::Review(what));
         }
@@ -487,7 +493,7 @@ impl Reads {
                 reference.as_deref().is_none_or(valid_reference).then_some(())?;
                 (Work::Bet(slip, reference), token)
             }
-            Action::Pay(_) | Action::Settle(_) | Action::Review(_) => return None,
+            Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino => return None,
         };
         let mut conn = self.db.get().await?;
         let session = self.sessions.load(h, &conn).await??;
@@ -506,7 +512,7 @@ impl Reads {
         let who = Who::User(user.id);
         let mut quota = (&USER, self.general.hit(who.clone(), &USER)?);
         let limited = match action {
-            Action::Claim(Claim::Weekly | Claim::Monthly) | Action::Pay(_) | Action::Settle(_) | Action::Review(_) => None,
+            Action::Claim(Claim::Weekly | Claim::Monthly) | Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino => None,
             Action::Claim(Claim::DailyLogin) => Some((&self.daily_login, &CLAIMS)),
             Action::Claim(_) => Some((&self.claims, &CLAIMS)),
             Action::Bet(Some(_)) => Some((&self.bets, &BETS)),
@@ -519,7 +525,7 @@ impl Reads {
                     // Node-এর গোনা আলাদা, তাই সীমা শেষের উত্তরও এখান থেকেই
                     self.sessions.touch(&session, &conn).await;
                     let (body, after) = match action {
-                        Action::Claim(_) | Action::Pay(_) | Action::Settle(_) | Action::Review(_) => (json!({ "ok": false, "success": false, "message": texts.get("profile_msg_30") }), None),
+                        Action::Claim(_) | Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino => (json!({ "ok": false, "success": false, "message": texts.get("profile_msg_30") }), None),
                         // বাজির সীমা পেরোলে নিরাপত্তা-লগে ওঠে
                         Action::Bet(on) => (json!({ "success": false, "error": texts.get("common_rate_limited") }), Some(After { kind: "limited", user: user.id, id: on.unwrap_or(0), ip: None })),
                     };
@@ -536,7 +542,7 @@ impl Reads {
         };
         let back = match action {
             Action::Claim(c) => c.back(),
-            Action::Bet(_) | Action::Pay(_) | Action::Settle(_) | Action::Review(_) => None,
+            Action::Bet(_) | Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino => None,
         };
         let done = match verdict {
             Err(said) => {
@@ -574,9 +580,8 @@ impl Reads {
     }
 
     pub fn reply(&self, h: &HeaderMap, r: Reply, encoding: Option<Encoding>, session: Option<&Session>, (limit, (left, reset)): (&Limit, (u32, u64))) -> Option<Response<Body>> {
-        // Express-এর দুর্বল ETag: দৈর্ঘ্য (hex) ও sha1
         let body = r.body;
-        let etag = format!("W/\"{:x}-{}\"", body.len(), &BASE64_STANDARD_NO_PAD.encode(Sha1::digest(&body))[..27]);
+        let etag = weak_etag(&body);
         let mut b = Response::builder();
         for (k, v) in SECURITY {
             match &r.csp {
@@ -635,6 +640,8 @@ pub enum Action {
     Settle(i32),
     /// ডিপোজিট ও উইথড্র অনুমোদন বা বাতিল (approve.rs)
     Review(Review),
+    /// Scorpio-র ওয়ালেট কলব্যাক (casino.rs)
+    Casino,
 }
 impl Action {
     fn features(&self) -> Vec<&'static str> {
@@ -642,7 +649,7 @@ impl Action {
             Action::Claim(c) => c.feature().into_iter().collect(),
             Action::Bet(Some(_)) => vec!["sports", "sports_betting"],
             Action::Bet(None) => vec!["accumulator"],
-            Action::Pay(_) | Action::Settle(_) | Action::Review(_) => Vec::new(),
+            Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino => Vec::new(),
         }
     }
 }
@@ -686,6 +693,11 @@ impl Reply<'_> {
         };
         Reply { status: StatusCode::FOUND, content_type, location: Some(to), ..Reply::json(body.into()) }
     }
+}
+
+/// Express-এর দুর্বল ETag: দৈর্ঘ্য (hex) ও sha1
+pub fn weak_etag(body: &[u8]) -> String {
+    format!("W/\"{:x}-{}\"", body.len(), &BASE64_STANDARD_NO_PAD.encode(Sha1::digest(body))[..27])
 }
 
 /// টাকার কাজ হয়ে গেছে কিন্তু উত্তর বানানো যায়নি

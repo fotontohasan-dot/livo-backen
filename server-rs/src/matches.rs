@@ -32,7 +32,7 @@ fn label(key: &str, kind: &str, a: Option<&str>, b: Option<&str>) -> String {
 }
 
 /// Number(v); None = বস্তু বা তালিকা, যার রূপান্তর শুধু JS জানে
-fn to_number(v: Option<&Value>) -> Option<f64> {
+pub fn to_number(v: Option<&Value>) -> Option<f64> {
     Some(match v {
         None => f64::NAN,
         Some(Value::Null | Value::Bool(false)) => 0.0,
