@@ -17,7 +17,7 @@ const { pool } = require('../../db');
 // rowCount 0 পেলে অপর্যাপ্ত ব্যালেন্স ধরে বাতিল হয়। কোনো টেস্ট এটা
 // সমান্তরালে যাচাই করত না।
 //
-// HTTP স্তর ব্যবহার করা হয়নি: রুটটা withdraw PIN, KYC, withdrawal window ও
+// HTTP স্তর ব্যবহার করা হয়নি: রুটটা withdraw PIN, withdrawal window ও
 // verified email দাবি করে; সেগুলো সাজানো এই টেস্টের বিষয় নয়। তাই hold-এর
 // ট্রানজেকশন প্যাটার্নটাই সরাসরি pool client দিয়ে চালানো হয়।
 

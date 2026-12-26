@@ -65,7 +65,7 @@ function validateFeedKey(key) {
   return { valid: true };
 }
 
-const ENCRYPTION_KEYS = ['KYC_ENCRYPTION_KEY', 'SETTINGS_ENCRYPTION_KEY', 'BACKUP_ENCRYPTION_KEY'];
+const ENCRYPTION_KEYS = ['SETTINGS_ENCRYPTION_KEY', 'BACKUP_ENCRYPTION_KEY'];
 
 /** @returns {{ok: boolean, errors: string[], warnings: string[]}} */
 function validateEnv() {
@@ -103,7 +103,7 @@ function validateEnv() {
   }
 
   // ---- Encryption keys ----
-  // production-এ তিনটি আলাদা কী ছাড়া সার্ভার ওঠে না। বদলানোর বা প্রথমবার বসানোর ধাপ: docs/ENV_RENDER.md
+  // production-এ দুটি আলাদা কী ছাড়া সার্ভার ওঠে না। বদলানোর বা প্রথমবার বসানোর ধাপ: docs/ENV_RENDER.md
   const keyOf = (name) => String(process.env[name] || '').trim();
   for (const key of ENCRYPTION_KEYS) {
     if (isProd && !keyOf(key)) errors.push(`${key} প্রোডাকশনে সেট করা আবশ্যক (openssl rand -hex 32)`);

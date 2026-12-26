@@ -518,7 +518,7 @@ async function authenticateAgentUser(userCode, rawUsername, password) {
   let row = null;
   if (isLinkCode(userCode) && username) {
     const r = await pool.query(
-      `SELECT u.id, u.username, u.email, u.phone, u.password, u.role, u.coins, u.demo_balance, u.avatar, u.kyc_status,
+      `SELECT u.id, u.username, u.email, u.phone, u.password, u.role, u.coins, u.demo_balance, u.avatar,
               COALESCE(u.is_banned, false) AS is_banned,
               u.self_exclude_until, u.email_verified, u.deleted_at, a.is_blocked AS agent_blocked
          FROM users u JOIN agents a ON a.id = u.agent_id

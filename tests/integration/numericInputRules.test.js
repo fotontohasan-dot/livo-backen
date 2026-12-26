@@ -99,24 +99,6 @@ describe('বাল্ক কাজ', () => {
     for (const p of ['/payment/admin/payments/bulk-approve', '/payment/admin/payments/bulk-reject']) expect((await admin.post(p, { ids: ids(101) })).status).toBe(400);
     expect((await admin.json('/admin/games/sort', { order: ids(5001) })).status).toBe(400);
   });
-  async function kyc() {
-    const u = (await pool.query(`INSERT INTO users (username, phone, password) VALUES ($1,$2,'x') RETURNING id`, [uniqueUsername('nk'), uniquePhone()])).rows[0].id;
-    return { u, id: (await pool.query(`INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, status) VALUES ($1,'N','nid','1','pending') RETURNING id`, [u])).rows[0].id };
-  }
-  const state = async (k) => (await pool.query('SELECT k.status, u.kyc_status FROM kyc_requests k JOIN users u ON u.id = k.user_id WHERE k.id = $1', [k.id])).rows[0];
-  test.each([['approve', 'approved'], ['reject', 'rejected']])('KYC bulk-%s: এক ট্রানজেকশন — মাঝপথে ত্রুটি হলে কিছুই বদলায় না', async (op, done) => {
-    const [a, b] = [await kyc(), await kyc()]; const before = [await state(a), await state(b)];
-    const fn = `nr_fail_${op}_${b.u}`;
-    await pool.query(`CREATE FUNCTION ${fn}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.id = ${b.u} THEN RAISE EXCEPTION 'test'; END IF; RETURN NEW; END $$`);
-    await pool.query(`CREATE TRIGGER ${fn} BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION ${fn}()`);
-    try {
-      expect((await admin.post(`/admin/kyc/bulk-${op}`, { ids: [a.id, b.id], reason: 'x' })).status).toBe(500);
-      expect([await state(a), await state(b)]).toEqual(before);
-    } finally { await pool.query(`DROP FUNCTION ${fn}() CASCADE`); }
-    const r = await admin.post(`/admin/kyc/bulk-${op}`, { ids: [a.id, b.id, 999999999], reason: 'x' });
-    expect([r.body.succeeded, r.body.failed]).toEqual([2, 1]);
-    expect([await state(a), await state(b)]).toEqual(Array(2).fill({ status: done, kyc_status: done }));
-  });
   test('গেম সর্ট: অবৈধ আইডি থাকলে কোনো ক্রমই বদলায় না; ঠিক হলে সব বদলায়', async () => {
     const g = [];
     for (let i = 0; i < 3; i++) g.push((await pool.query(`INSERT INTO games (name, slug, provider, provider_game_id, category, sort_order) VALUES ('NR',$1,'nr',$1,'slots',77) RETURNING id`, [`nr${Date.now()}${i}`])).rows[0].id);

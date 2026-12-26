@@ -24,7 +24,7 @@ const { payoutMethod } = require('../utils/walletKind');
 const { requireWithdrawalWindow, attachWithdrawalWindow } = require('../middleware/withdrawalWindow');
 const { requireAdmin2FA } = require('../middleware/requireAdmin2FA');
 
-const { isAuth, isAdminForbidden, requireVerifiedEmail, requireApprovedKyc } = require('../middleware/auth');
+const { isAuth, isAdminForbidden, requireVerifiedEmail } = require('../middleware/auth');
 const crypto = require('crypto');
 const { rateLimit } = require('express-rate-limit');
 const { getBaseUrl } = require('../utils/publicUrl');
@@ -586,7 +586,7 @@ router.get('/withdraw/turnover-status', isAuth, requireFeature('withdrawal'), as
   }
 });
 
-router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawalWindow(), withdrawPolicy.blockDuringHold('/payment/withdraw'), requireVerifiedEmail, requireApprovedKyc, paymentLimiter, async (req, res) => {
+router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawalWindow(), withdrawPolicy.blockDuringHold('/payment/withdraw'), requireVerifiedEmail, paymentLimiter, async (req, res) => {
   // টাকা যায় শুধু সেভ করা অ্যাকাউন্টে: ফর্ম থেকে শুধু তার id আসে, নম্বর ও মেথড নিচে bank_cards থেকে
   const { wallet_id: walletId, withdraw_pin } = req.body;
   const amount = parseAmount(req.body.amount);

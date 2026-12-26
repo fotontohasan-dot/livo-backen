@@ -27,7 +27,7 @@ function envRows() {
   ];
 }
 
-const keyRows = () => ['SETTINGS_ENCRYPTION_KEY', 'KYC_ENCRYPTION_KEY', 'BACKUP_ENCRYPTION_KEY', 'TELEGRAM_SETTINGS_KEY']
+const keyRows = () => ['SETTINGS_ENCRYPTION_KEY', 'BACKUP_ENCRYPTION_KEY', 'TELEGRAM_SETTINGS_KEY']
   .map((name) => ({ name, set: isSet(name, 32) }));
 
 /** লঞ্চের আগে যা বাকি তার নাম (scripts/launchCheck.js ও সিকিউরিটি পাতা)। খালি হলে তবেই "সম্পূর্ণ"। */
@@ -63,8 +63,7 @@ function callbackRows() {
 async function build(req) {
   const withdrawPolicy = require('./withdrawPolicy');
   const settings = require('./settings');
-  const [kycRequired, holdHours, commission, blocksProxy, admins, backup, stored, identity] = await Promise.all([
-    withdrawPolicy.isKycRequired(),
+  const [holdHours, commission, blocksProxy, admins, backup, stored, identity] = await Promise.all([
     withdrawPolicy.getHoldHours(),
     settings.getSetting(require('./paymentFees').ENFORCE_KEY),
     require('./launchPolicy').blocksProxy(),
@@ -94,7 +93,7 @@ async function build(req) {
     callbacks: callbackRows(),
     freshnessOn: maxAgeSeconds() > 0,
     mediaStore: false, // ফাইল আপলোড/মিডিয়া স্টোর অ্যাপে নেই
-    policy: { kycRequired, holdHours, commissionOn: String(commission) === 'true', blocksProxy },
+    policy: { holdHours, commissionOn: String(commission) === 'true', blocksProxy },
     admins: admins.rows[0],
     backup: { at: last ? last.created_at : null, encrypted: last ? last.encrypted === true : null, keySet: isSet('BACKUP_ENCRYPTION_KEY', 16) }
   };

@@ -154,7 +154,7 @@ describe('EJS রেন্ডার স্মোক টেস্ট', () => {
     });
 
     test('গুরুত্বপূর্ণ অ্যাডমিন পেজগুলো কোনোটাই 500 দেয় না', async () => {
-      const paths = ['/admin/dashboard', '/admin/backups', '/admin/leaderboard', '/admin/kyc', '/admin/deposits'];
+      const paths = ['/admin/dashboard', '/admin/backups', '/admin/leaderboard', '/admin/deposits'];
       const failures = [];
       for (const p of paths) {
         const res = await adminAgent.get(p);

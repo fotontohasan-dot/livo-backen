@@ -1,6 +1,6 @@
 # API ও Socket তালিকা
 
-এই ফাইল কোড থেকে নিজে তৈরি হয় (`npm run audit:routes`), হাতে বদলাবেন না। মোট রুট: 578, Socket event: 21।
+এই ফাইল কোড থেকে নিজে তৈরি হয় (`npm run audit:routes`), হাতে বদলাবেন না। মোট রুট: 571, Socket event: 21।
 
 - **Authentication / Authorization**: `tests/fixtures/routeAccess.json` থেকে। `tests/security/routeAccessMatrix.test.js` আসল অনুরোধ পাঠিয়ে প্রতিটা ঘর মেলায়।
 - **Request, Database, Response, Logging**: হ্যান্ডলারের কোডে সরাসরি যা আছে। সার্ভিসের ভেতরের টেবিল আলাদা করে লেখা নেই, সার্ভিসের নাম আছে।
@@ -10,11 +10,11 @@
 
 নতুন রুট বা Socket event এখানে না থাকলে `tests/security/apiAudit.test.js` ব্যর্থ হয়।
 
-## Admin (324)
+## Admin (320)
 
 | রুট | Request | Authentication | Authorization | Database | Response | Privacy | Logging |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `GET /admin` | query: from, to | অ্যাডমিন সেশন + 2FA | dashboard_view | admin_logs, users, matches, bets, payment_requests, chat_messages, kyc_requests, generate_series +4; সার্ভিস: adminStatus.systemStatus, adminStatus.providerStates | পাতা admin/dashboard, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
+| `GET /admin` | query: from, to | অ্যাডমিন সেশন + 2FA | dashboard_view | admin_logs, users, matches, bets, payment_requests, chat_messages, generate_series +4; সার্ভিস: adminStatus.systemStatus, adminStatus.providerStates | পাতা admin/dashboard, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/2fa/backup-codes/acknowledge` | CSRF | অ্যাডমিন সেশন + 2FA | admin | users | redirect | কর্মীর অনুমতি অনুযায়ী | ত্রুটির লগ |
 | `GET /admin/2fa/confirm` | query: next | অ্যাডমিন সেশন + 2FA | admin | সরাসরি নয় | পাতা admin/2fa-confirm | কর্মীর অনুমতি অনুযায়ী | HTTP লগ |
 | `POST /admin/2fa/confirm` | body: next, twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | admin | সরাসরি নয় | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | ত্রুটির লগ |
@@ -125,13 +125,6 @@
 | `GET /admin/integrations` | কিছু না | অ্যাডমিন সেশন + 2FA | system_diagnostics_view | users, admin_logs; সার্ভিস: rbac.getUserPermissions, rbac.hasPermission | পাতা admin/integrations, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/integrations/:name/resume` | path: name; body: reason; CSRF | অ্যাডমিন সেশন + 2FA | system_diagnostics_manage | users, admin_logs; সার্ভিস: svc.manualSuspend, svc.manualResume | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/integrations/:name/suspend` | path: name; body: reason; CSRF | অ্যাডমিন সেশন + 2FA | system_diagnostics_manage | users, admin_logs; সার্ভিস: svc.manualSuspend, svc.manualResume | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
-| `GET /admin/kyc` | query: status, q | অ্যাডমিন সেশন + 2FA | kyc_view | admin_logs, kyc_requests, users | পাতা admin/kyc, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
-| `GET /admin/kyc/:id` | path: id | অ্যাডমিন সেশন + 2FA | kyc_view | admin_logs, kyc_requests, users | পাতা admin/kyc-detail, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
-| `POST /admin/kyc/:id/approve` | path: id; CSRF | অ্যাডমিন সেশন + 2FA | kyc_approve +recent2fa | admin_logs, kyc_requests, users | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
-| `GET /admin/kyc/:id/document` | path: id | অ্যাডমিন সেশন + 2FA | kyc_view | admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
-| `POST /admin/kyc/:id/reject` | path: id; body: reason; CSRF | অ্যাডমিন সেশন + 2FA | kyc_reject | admin_logs, kyc_requests, users | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
-| `POST /admin/kyc/bulk-approve` | body: ids; CSRF | অ্যাডমিন সেশন + 2FA | kyc_approve +recent2fa | admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
-| `POST /admin/kyc/bulk-reject` | body: ids, reason; CSRF | অ্যাডমিন সেশন + 2FA | kyc_reject | admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /admin/leaderboard` | query: page, search, status, saved, error | অ্যাডমিন সেশন + 2FA | reports_view | admin_logs, users, bets, base, ranked | পাতা admin/leaderboard, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/leaderboard/:id/toggle-ban` | path: id; body: page, search, status; CSRF | অ্যাডমিন সেশন + 2FA | users_ban | admin_logs, users | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /admin/leaderboard/contest/history` | query: months | অ্যাডমিন সেশন + 2FA | reports_view | admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
@@ -220,12 +213,11 @@
 | `POST /admin/security-status/re-encrypt` | CSRF | অ্যাডমিন সেশন + 2FA | system_diagnostics_manage +recent2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /admin/sentry-status` | query: test | অ্যাডমিন সেশন + 2FA | system_diagnostics_view | admin_logs | পাতা admin/sentry-status, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/sentry-status/test-error` | CSRF | অ্যাডমিন সেশন + 2FA | system_diagnostics_view | admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
-| `GET /admin/settings` | query: saved, error | অ্যাডমিন সেশন + 2FA | settings_view | admin_logs, users; সার্ভিস: launchPolicy.blocksProxy, kycEncryption.counts | পাতা admin/settings, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
+| `GET /admin/settings` | query: saved, error | অ্যাডমিন সেশন + 2FA | settings_view | admin_logs, users; সার্ভিস: launchPolicy.blocksProxy | পাতা admin/settings, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/settings/admins/:id/demote` | path: id; body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | super_admin +2fa | admin_logs, users; সার্ভিস: rbac.invalidateRoleCache | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/settings/admins/promote` | body: twofa_code, username; CSRF | অ্যাডমিন সেশন + 2FA | super_admin +2fa | admin_logs, users; সার্ভিস: rbac.invalidateRoleCache | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/settings/commission` | body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | settings_edit +2fa | admin_logs, site_settings | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/settings/game-launch` | body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | settings_edit +2fa | admin_logs, site_settings; সার্ভিস: launchPolicy.blocksProxy | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
-| `POST /admin/settings/kyc-encrypt` | body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | settings_edit +2fa | admin_logs; সার্ভিস: kycEncryption.encryptBatch | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/settings/update` | body: redirect_to, maintenance_mode, maintenance_message, maintenance_eta; CSRF | অ্যাডমিন সেশন + 2FA | settings_edit বা bonus_manage +recent2fa | site_settings | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/settings/withdraw-policy` | body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | settings_edit +2fa | admin_logs, site_settings | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /admin/stuck-rounds` | কিছু না | অ্যাডমিন সেশন + 2FA | system_diagnostics_manage | users, admin_logs; সার্ভিস: rbac.getUserPermissions, svc.findStuckRounds | পাতা admin/stuck-rounds, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
@@ -389,22 +381,13 @@
 | `POST /wallet-callback/sms/number` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate | JSON | প্রকাশ্য তথ্য | HTTP লগ |
 | `POST /wallet-callback/sms/pair` | CSRF | খোলা | লাগে না | সার্ভিস: devices.pair, alerts.post, config.getConfig | JSON | প্রকাশ্য তথ্য | audit_logs |
 
-## KYC (4)
-
-| রুট | Request | Authentication | Authorization | Database | Response | Privacy | Logging |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `GET /extra/kyc` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | kyc_requests | পাতা kyc, JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
-| `POST /extra/kyc` | body: date_of_birth; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | kyc_requests, users | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
-| `POST /extra/kyc/upload` | CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | JSON, redirect | শুধু নিজের (id সেশন থেকে) | HTTP লগ |
-| `GET /kyc` | কিছু না | খোলা | লাগে না | সরাসরি নয় | redirect | প্রকাশ্য তথ্য | HTTP লগ |
-
 ## Withdrawal (7)
 
 | রুট | Request | Authentication | Authorization | Database | Response | Privacy | Logging |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `POST /api/live-casino/withdraw` | CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | JSON | সার্ভিসের মাধ্যমে নিজের বা সাধারণ তথ্য | HTTP লগ |
 | `GET /payment/withdraw` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | users, bank_cards; সার্ভিস: featureFlags.isEnabled, withdrawalWindow.getState, withdrawPolicy.resetHold, depositRules.getMinWithdraw | পাতা payment/withdraw, JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
-| `POST /payment/withdraw` | body: amount, wallet_id, withdraw_pin; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | users, kyc_requests, bank_cards, site_settings, payment_requests, coin_transactions; সার্ভিস: featureFlags.isEnabled, withdrawalWindow.getState, depositRules.getMinWithdraw, withdrawPolicy.resetHold | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
+| `POST /payment/withdraw` | body: amount, wallet_id, withdraw_pin; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | users, bank_cards, site_settings, payment_requests, coin_transactions; সার্ভিস: featureFlags.isEnabled, withdrawalWindow.getState, depositRules.getMinWithdraw, withdrawPolicy.resetHold | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /payment/withdraw/turnover-status` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | সার্ভিস: featureFlags.isEnabled | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `POST /profile/withdraw-pin/change` | body: currentPin, newPin, confirmNewPin; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | JSON, redirect | শুধু নিজের (id সেশন থেকে) | admin_logs, ত্রুটির লগ |
 | `POST /profile/withdraw-pin/create` | body: pin, confirmPin; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | JSON, redirect | শুধু নিজের (id সেশন থেকে) | admin_logs, ত্রুটির লগ |

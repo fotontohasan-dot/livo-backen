@@ -812,7 +812,7 @@ router.post('/verify-access', async (req, res) => {
       return res.redirect('/verify-access');
     }
 
-    const userRes = await pool.query('SELECT id, username, email, phone, coins, demo_balance, role, avatar, kyc_status FROM users WHERE id = $1', [pendingUserId]);
+    const userRes = await pool.query('SELECT id, username, email, phone, coins, demo_balance, role, avatar FROM users WHERE id = $1', [pendingUserId]);
     const user = userRes.rows[0];
     if (!user) return res.redirect('/login');
 

@@ -30,8 +30,7 @@ const AUTHENTICATED_ROUTES = {
   '/vip': '/profile/vip',
   '/deposit': '/payment/deposit',
   '/withdraw': '/payment/withdraw',
-  '/notifications': '/notifications',
-  '/kyc': '/extra/kyc'
+  '/notifications': '/notifications'
 };
 
 // লগইন ছাড়াই দেখা যায় — ইচ্ছাকৃত

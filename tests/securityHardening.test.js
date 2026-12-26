@@ -174,7 +174,7 @@ describe('#43 service worker ব্যক্তিগত পেইজ ক্য�
   const sw = read('assets', 'service-worker.js');
 
   test('ব্যক্তিগত রুটগুলো বাদ যায়', () => {
-    for (const route of ['/profile', '/wallet', '/payment', '/kyc', '/history']) {
+    for (const route of ['/profile', '/wallet', '/payment', '/history']) {
       expect(sw).toContain(`'${route}'`);
     }
   });

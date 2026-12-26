@@ -1,6 +1,6 @@
 // services/keyRotation.js
 // এনক্রিপ্ট করে রাখা মানগুলো SETTINGS_ENCRYPTION_KEY দিয়ে আবার লেখা, যাতে SESSION_SECRET শুধু সেশনের কাজে থাকে
-// ও স্বাধীনভাবে বদলানো যায় (docs/ENV_RENDER.md)। KYC ও ব্যাকআপের নিজের কী আছে, তাই তালিকায় নেই।
+// ও স্বাধীনভাবে বদলানো যায় (docs/ENV_RENDER.md)। ব্যাকআপের নিজের কী আছে, তাই তালিকায় নেই।
 // পাসওয়ার্ড-রিসেট কোড অল্প সময়ের; কী বদলালে শুধু অপেক্ষমাণ কোড আবার নিতে হয়।
 const { pool } = require('../db');
 const secretBox = require('../utils/secretBox');

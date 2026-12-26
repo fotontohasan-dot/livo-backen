@@ -56,7 +56,6 @@ function failQueriesMatching(marker) {
 
 // [path, ওই পেজের নিজস্ব ক্যোয়ারির একটা ইউনিক অংশ]
 const PAGES = [
-  ['/admin/kyc', 'FROM kyc_requests'],
   ['/admin/bets', 'FROM bets b LEFT JOIN matches'],
   ['/admin/referrals', 'FROM referrals r'],
   ['/admin/activity', 'FROM admin_logs'],

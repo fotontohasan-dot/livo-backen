@@ -25,20 +25,17 @@ async function makeAdminAgent() {
 }
 
 describe('অপেক্ষমাণ কাজের সংখ্যা (ব্যাজ) permission মেনে', () => {
-  test.each([[{}, false, false], [{ payments_view: true }, true, false], [{ kyc_view: true }, false, true]])('%j', async (permissions, pay, kyc) => {
+  test.each([[{}, false], [{ payments_view: true }, true]])('%j', async (permissions, pay) => {
     const { agent, userId } = await makeAdminAgent();
     const role = await rbac.createRole({ name: `Counts ${uniqueUsername()}`, permissions });
     await rbac.assignUserRole(userId, role.key);
     const dep = await pool.query("INSERT INTO payment_requests (user_id, type, method, amount, status) VALUES ($1,'deposit','bkash',500,'pending') RETURNING id", [userId]);
-    const k = await pool.query("INSERT INTO kyc_requests (user_id, full_name, status) VALUES ($1,'x','pending') RETURNING id", [userId]);
     for (const path of ['/admin/pending-counts', '/admin/api/notification-counts']) {
       const { body } = await agent.get(path).set('User-Agent', REALISTIC_UA);
       expect(body.success).toBe(true);
       expect(body.deposits > 0).toBe(pay);
-      expect(body.kyc > 0).toBe(kyc);
     }
     await pool.query('DELETE FROM payment_requests WHERE id = $1', [dep.rows[0].id]);
-    await pool.query('DELETE FROM kyc_requests WHERE id = $1', [k.rows[0].id]);
   });
 });
 
@@ -210,7 +207,6 @@ describe('RBAC (services/rbac.js)', () => {
 
   describe('সম্প্রতি সুরক্ষিত admin.js রুট — অনুমতি প্রয়োগ (প্রতিনিধিত্বমূলক নমুনা, বিভিন্ন permission key জুড়ে)', () => {
     const cases = [
-      { method: 'get', path: '/admin/kyc', permission: 'kyc_view' },
       { method: 'get', path: '/admin/users', permission: 'users_view' },
       { method: 'get', path: '/admin/backups', permission: 'backups_manage' },
       { method: 'get', path: '/admin/cron-jobs', permission: 'cron_jobs_manage' },

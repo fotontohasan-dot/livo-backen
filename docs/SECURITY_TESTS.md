@@ -7,7 +7,7 @@
 | 1 | পাসওয়ার্ড ও গোপন মান | `security/userJsonLeakSweep`, `security/staffJsonLeakSweep` (অ্যাডমিন ও এজেন্ট), `security/responseShape` (Socket-সহ) |
 | 2 | এক ইউজার থেকে আরেকজন | `security/twoUserOwnership`, `security/ownerScopedQueries` |
 | 3 | ডিপোজিট ও উইথড্রর গোপনীয়তা | `security/moneyPrivacy` |
-| 4 | KYC-এর গোপনীয়তা | `security/kyc`, `integration/kycEncryption`, `security/moneyPrivacy` |
+| 4 | ব্যক্তিগত তথ্যের গোপনীয়তা | `security/moneyPrivacy` |
 | 5 | API-র অনুমতি | `security/endpointAuthSweep`, `security/routeAccessMatrix` |
 | 6 | IDOR/BOLA | `security/routeOwnershipSweep`, `security/deviceSessionIdor` |
 | 7 | SQL injection | `security/rawOutputBaseline`, `security/inputBoundary`, `security/inputAttacks` |

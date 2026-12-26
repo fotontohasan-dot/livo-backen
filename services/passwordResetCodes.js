@@ -317,7 +317,7 @@ async function redeem({ identifier, code, password, hashPassword }) {
 // ==================== সরাসরি রিসেট (কোড ছাড়া) ====================
 // /forgot-password: ইউজারনেম / ফোন / ইমেইল + নতুন পাসওয়ার্ড — মালিকের নির্ধারিত নীতি।
 // শুধু সাধারণ ইউজার; admin / role_key / এজেন্টের ইউজার / ব্যান / ডিলিট করা অ্যাকাউন্ট কখনো নয়।
-// PIN, transaction password, ব্যাংক কার্ড, KYC ও email_verified এখানে ছোঁয়া হয় না।
+// PIN, transaction password, ব্যাংক কার্ড ও email_verified এখানে ছোঁয়া হয় না।
 
 /** @returns {null|string} না-যোগ্য হওয়ার কারণ (শুধু অডিট লগের জন্য; ব্যবহারকারীকে জানানো হয় না) */
 function directResetRefusal(u) {

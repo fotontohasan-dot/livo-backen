@@ -81,7 +81,7 @@ describe('Phase 3 — admin state-changing রুটে authorization', () => {
 
   test('আর্থিক ও ব্যবহারকারী-ব্যবস্থাপনার রুটগুলো গার্ডেড', () => {
     const sensitive = ROUTES.filter((r) =>
-      /(withdraw|deposit|payment|user|role|permission|kyc|balance|coin)/i.test(r.name));
+      /(withdraw|deposit|payment|user|role|permission|balance|coin)/i.test(r.name));
     expect(sensitive.length).toBeGreaterThan(5);
     expect(sensitive.filter((r) => !r.guarded).map((r) => r.name)).toEqual([]);
   });

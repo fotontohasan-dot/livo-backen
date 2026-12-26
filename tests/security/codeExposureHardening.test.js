@@ -39,7 +39,7 @@ describe('ফায়ারওয়াল — প্রোব শনাক্�
     '/admin/queues', '/admin/integrations', '/admin/logs', '/api/docs', '/api/ticker', '/js/views/index.js',
     '/js/ui-hooks.js', '/css/style.css', '/images/bkash.png', '/manifest.json', '/admin-manifest.json',
     '/robots.txt', '/sitemap.xml', '/service-worker.js', '/pwa.js', '/.well-known/assetlinks.json',
-    '/uploads/kyc/abc.png', '/profile?tab=security', '/games?q=a.b', '/matches/123', '/health',
+    '/uploads/docs/abc.png', '/profile?tab=security', '/games?q=a.b', '/matches/123', '/health',
     '/lang/en', '/help-center', '/wallet-callback/db-live'
   ])('%s স্বাভাবিক পাথ — ব্লক হয় না', (url) => {
     expect(probe(url)).toBeNull();

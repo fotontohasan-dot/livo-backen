@@ -3,7 +3,7 @@
 // অ্যাডমিন ইউজার ডিলিশনের নিরাপদ বাস্তবায়ন।
 //
 // সমস্যা: users টেবিলের দিকে ২৯টা ফরেন কী RESTRICT (NO ACTION) — payment_requests,
-// bets, referral_commissions, kyc_requests, loyalty_ledger ইত্যাদি। ফলে যেকোনো
+// bets, referral_commissions, loyalty_ledger ইত্যাদি। ফলে যেকোনো
 // আর্থিক/অডিট রেকর্ডওয়ালা ইউজারের `DELETE FROM users` ব্যর্থ হয়, আর অ্যাডমিন শুধু
 // "ডিলিট করতে সমস্যা!" দেখতেন — কী ঘটল বা কী করণীয়, কিছুই জানতেন না।
 //

@@ -32,7 +32,6 @@ const migrate = (tables) => execFileSync(process.execPath, ['-e', `require('./mi
 
 const INSERT = {
   bank_cards: "INSERT INTO bank_cards (user_id, bank_name, account_number) VALUES ($1, 'b', 'n')",
-  kyc_requests: "INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, status) VALUES ($1, 'n', 'nid', 'x', 'rejected')",
   payment_requests: "INSERT INTO payment_requests (user_id, type, method, amount, status) VALUES ($1, 'deposit', 'm', 1, 'rejected')",
   coin_transactions: "INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, 1, 't', 'd')",
   chat_messages: "INSERT INTO chat_messages (sender_id, message) VALUES ($1, 'm')",
@@ -86,7 +85,7 @@ test.each(USER_TABLES)('%s: context না থাকলে ০ সারি; ই
   }
 });
 
-test('scope সীমিত: callback কার্ড, KYC, চ্যাট বা ডিভাইস দেখে না; public শুধু মোট হিসাবের টেবিল পড়ে, লেখে না', async () => {
+test('scope সীমিত: callback কার্ড, চ্যাট বা ডিভাইস দেখে না; public শুধু মোট হিসাবের টেবিল পড়ে, লেখে না', async () => {
   const can = async (scope) => { const out = []; for (const t of USER_TABLES) if ((await runAs(scope, () => seen(app, t))).length) out.push(t); return out; };
   expect(await can('callback')).toEqual(['payment_requests', 'coin_transactions', 'bets', 'deposit_turnovers', 'free_bets', 'notifications']);
   expect(await can('public')).toEqual(['coin_transactions', 'bets']);

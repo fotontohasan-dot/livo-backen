@@ -23,7 +23,7 @@ const TONES = {
 };
 
 // স্ট্যাটাস → সেমান্টিক টোন। কোডবেসে সত্যিই ব্যবহৃত স্ট্যাটাস স্ট্রিংগুলো
-// (payment_requests, kyc_requests, matches, cron, backup, health) থেকে নেওয়া।
+// (payment_requests, matches, cron, backup, health) থেকে নেওয়া।
 const STATUS_TONE = {
   // সফল / সক্রিয়
   approved: 'success', completed: 'success', active: 'success', success: 'success',

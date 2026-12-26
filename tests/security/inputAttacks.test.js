@@ -40,7 +40,7 @@ test('Content-Type: অচেনা ধরনের বডি পড়া হ�
 
 test('ফাইলের পথ: ফোল্ডারের বাইরের ফাইল পড়া যায় না', async () => {
   const up = ['../', '..%2f', '%2e%2e/', '%2e%2e%2f', '..%5c', '%252e%252e%252f', '....//'];
-  for (const base of ['/js/', '/css/', '/images/', '/uploads/', '/media/', '/media/kyc/', '/locales/']) {
+  for (const base of ['/js/', '/css/', '/images/', '/uploads/', '/media/', '/media/docs/', '/locales/']) {
     for (const u of up) {
       for (const file of ['package.json', 'server.js', '.env.example']) {
         for (const depth of [1, 2, 4]) {

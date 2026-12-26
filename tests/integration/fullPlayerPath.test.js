@@ -33,7 +33,6 @@ test('রেজিস্ট্রেশন, PIN ও অ্যাকাউন্�
   const g = await getCsrfAgent('/register'); me = g.agent;
   expect((await me.post('/register').type('form').send({ username, phone, password: P1, confirmPassword: P1, _csrf: g.token })).status).toBe(302);
   id = (await pool.query('SELECT id FROM users WHERE username = $1', [username])).rows[0].id;
-  await pool.query(`INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, status) VALUES ($1, 'Test User', 'nid', '1234567890', 'approved')`, [id]);
   await post(me, '/profile/security/security', '/profile/withdraw-pin/create', { pin: PIN, confirmPin: PIN });
   await post(me, '/profile/cards', '/profile/cards/add', { wallet_kind: 'ewallet', bank_name: 'bKash', account_number: '01711112222' });
   expect((await pool.query('SELECT account_number FROM bank_cards WHERE user_id = $1', [id])).rows).toEqual([{ account_number: '01711112222' }]);

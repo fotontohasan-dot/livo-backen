@@ -3,7 +3,6 @@ const { confirmAdmin2FA } = require('../helpers/admin2fa');
 const { pool } = require('../../db');
 const { walletIdOf } = require('../helpers/withdrawUser');
 const { getCsrfAgent, uniqueUsername, uniquePhone, extractCsrfToken, REALISTIC_UA } = require('../helpers/app');
-const { setKycRequired } = require('../helpers/kycSetting');
 
 async function csrfFor(agent, getPath) {
   const res = await agent.get(getPath);
@@ -150,20 +149,6 @@ describe('A-Z User Journey', () => {
     expect(ru.rows[0].referred_by_id).toBe(userId);
   });
 
-  test('10. KYC (সেটিং চালু থাকলে)', async () => {
-    await setKycRequired(true);
-    const csrf = await csrfFor(agent, '/extra/kyc');
-    const res = await agent.post('/extra/kyc').type('form').send({
-      full_name: 'Journey Test User', document_type: 'nid', document_number: `NID-${Date.now()}`,
-      date_of_birth: '1990-05-17', _csrf: csrf
-    });
-    expect(res.status).toBe(302);
-    const k = await pool.query('SELECT status FROM kyc_requests WHERE user_id=$1', [userId]);
-    expect(k.rows.length).toBe(1);
-    expect(k.rows[0].status).toBe('pending');
-    await setKycRequired(false);
-  });
-
   test('11. Security (password change + withdraw PIN)', async () => {
     const secPage = await agent.get('/profile/security');
     expect(secPage.status).toBe(200);
@@ -250,16 +235,6 @@ describe('A-Z User Journey', () => {
     await pool.query(
       `INSERT INTO site_settings (key, value) VALUES ('withdrawal_window_mode', 'open')
        ON CONFLICT (key) DO UPDATE SET value = 'open'`
-    );
-
-    // উইথড্রয়ে এখন KYC গেট আছে (middleware/auth.js → requireApprovedKyc)।
-    // আগে টাকা তোলার পথে পরিচয় যাচাই বলে কিছুই ছিল না — ইমেইল ভেরিফাই আর
-    // PIN-ই ছিল একমাত্র গেট। এই জার্নিতে KYC ধাপটা নেই, তাই এখানে সরাসরি
-    // একটা অ্যাপ্রুভড রেকর্ড বসানো হচ্ছে; গেটের নিজস্ব আচরণ আলাদা টেস্টে যাচাই হয়।
-    await pool.query(
-      `INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, status)
-       VALUES ($1, 'Journey Test User', 'nid', '1234567890', 'approved')`,
-      [userId]
     );
 
     // Turnover V2: প্রতিটি approved ডিপোজিটের (বোনাস ছাড়া ডিপোজিট × ১) টার্নওভার পূরণ না হওয়া পর্যন্ত

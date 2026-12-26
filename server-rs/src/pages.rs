@@ -354,7 +354,7 @@ impl Page<'_> {
             Page::Profile => {
                 let u = first(
                     db,
-                    "SELECT id, username, email, phone, full_name, avatar, role, coins, demo_balance, total_points, loyalty_points, vip_level, referral_code, email_verified, kyc_status, created_at, preferred_language, agent_id FROM users WHERE id=$1",
+                    "SELECT id, username, email, phone, full_name, avatar, role, coins, demo_balance, total_points, loyalty_points, vip_level, referral_code, email_verified, created_at, preferred_language, agent_id FROM users WHERE id=$1",
                     &[&id],
                 )
                 .await?;
@@ -394,7 +394,7 @@ impl Page<'_> {
     }
 }
 
-/// services/supportReports.js MENU_CATEGORIES
+/// services/supportReports.js CATEGORIES
 fn support_categories() -> Value {
     json!({"deposit":{"labelKey":"chat_deposit_issue","adminLabel":"জমার সমস্যা","icon":"💳","form":true,"required":["senderNumber","receiverNumber","transactionId","occurredAt"]},"withdraw":{"labelKey":"chat_withdraw_issue","adminLabel":"উত্তোলনের সমস্যা","icon":"💵","form":true,"required":["receiverNumber","occurredAt"]},"bonus":{"labelKey":"chat_bonus_issue","adminLabel":"বোনাস সমস্যা","icon":"🎁"},"login":{"labelKey":"chat_login_issue","adminLabel":"লগইন সমস্যা","icon":"🔑"},"ticket":{"labelKey":"chat_ticket_issue","adminLabel":"টিকেট ইস্যু","icon":"🎫"},"football":{"labelKey":"chat_football_issue","adminLabel":"ফুটবল ইস্যু","icon":"⚽"},"other":{"labelKey":"chat_other_issue","adminLabel":"অন্যান্য সমস্যা","icon":"🎧"}})
 }

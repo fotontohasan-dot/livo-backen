@@ -26,8 +26,6 @@ async function registerUser({ withPin = true, coins = 5000, card = true } = {}) 
   const id = (await pool.query('SELECT id FROM users WHERE username = $1', [username])).rows[0].id;
   await pool.query('UPDATE users SET email_verified = true, coins = $2, withdraw_pin_hash = $3 WHERE id = $1',
     [id, coins, withPin ? await bcrypt.hash(WITHDRAW_PIN, 4) : null]);
-  await pool.query(`INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, status)
-     VALUES ($1, 'Test User', 'nid', '1234567890', 'approved')`, [id]);
   if (card) await pool.query(`INSERT INTO bank_cards (user_id, bank_name, account_number, wallet_kind) VALUES ($1, 'bKash', '01711111111', 'ewallet')`, [id]);
   return { agent, id, username, phone };
 }
@@ -273,7 +271,7 @@ describe('অ্যাডমিন', () => {
   test('সেটিং বদলাতে 2FA লাগে, অবৈধ মান সেভ হয় না, অডিট লগ হয়; /settings/update দিয়ে বদলায় না', async () => {
     const adm = await makeAdmin();
     const save = async (v, extra = {}) => post(adm.agent, '/admin/settings/withdraw-policy',
-      { [policy.HOLD_KEY]: v, kyc_required_for_withdrawal: '1', ...extra }, '/admin/settings');
+      { [policy.HOLD_KEY]: v, ...extra }, '/admin/settings');
     await save('0');
     expect(await value()).toBe('24');
     for (const bad of ['-1', '721', 'abc', '1.5', '', '1e2']) await save(bad, { twofa_code: await admin2faCode(adm.id) });

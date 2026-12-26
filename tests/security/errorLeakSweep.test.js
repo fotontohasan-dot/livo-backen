@@ -186,21 +186,4 @@ describe('error-leak সুইপ — ইন্টারনাল এরর ব�
     expect(body).not.toContain('bet420_prod');
     expect(body).not.toContain('10.0.0.7');
   });
-
-  // ------------------------------------------------------------------
-  // বাল্ক অপারেশন — প্রতি-সারির ব্যর্থতা JSON-এ ফেরত যায়।
-  // ------------------------------------------------------------------
-  test('বাল্ক KYC অনুমোদনে প্রতি-সারির pg এরর ক্লায়েন্টে ফেরত যায় না', async () => {
-    failQueriesMatching(/kyc_requests/i);
-    const res = await admin.agent.post('/admin/kyc/bulk-approve')
-      .send({ ids: [987654], _csrf: csrf });
-
-    if (res.status === 200) {
-      const body = JSON.stringify(res.body);
-      expectNoLeak(body);
-      expect(res.body.results[0].success).toBe(false);
-      // ব্যর্থতা লুকানো হয়নি — শুধু কারণটা জেনেরিক
-      expect(res.body.failed).toBe(1);
-    }
-  });
 });

@@ -9,13 +9,11 @@
 // রেন্ডার হত, ফলে "ডেটাবেস ডাউন" আর "সত্যিই কোনো রেকর্ড নেই" দেখতে
 // একরকম লাগত।
 //
-// এই sweep লেখার সময় তিনটে আসল ত্রুটি পাওয়া গেছে (সবগুলোই এই কমিটে ঠিক):
-//   1. GET /kyc — catch ব্লকে `{ kyc: null }` রেন্ডার হত, যা হুবহু "আপনি
-//      এখনো জমা দেননি" অবস্থা। approved ইউজারও আবার জমা দিতে যেত।
-//   2. GET /payment/history — রুট `loadError: true` পাঠাত, কিন্তু
+// এই sweep লেখার সময় দুটো আসল ত্রুটি পাওয়া গেছে (সবগুলোই এই কমিটে ঠিক):
+//   1. GET /payment/history — রুট `loadError: true` পাঠাত, কিন্তু
 //      views/payment/history.ejs সেটা ব্যবহারই করত না। ব্যানারটা কখনো
 //      দেখা যেত না; শুধু "এই সময়ে কোনো রেকর্ড নেই" দেখাত।
-//   3. GET /payment/withdraw — catch ব্লকে `res.redirect('/')`, কোনো
+//   2. GET /payment/withdraw — catch ব্লকে `res.redirect('/')`, কোনো
 //      বার্তা ছাড়া। ইউজার নীরবে হোমপেজে পৌঁছাত।
 //
 // পদ্ধতি: শুধু ওই পেজের নিজস্ব ক্যোয়ারিটাই ব্যর্থ করা হয় (marker দিয়ে),
@@ -65,7 +63,6 @@ function assertNoDbLeak(body) {
 }
 
 let user;
-require('../helpers/kycSetting').useKycRequired();
 beforeAll(async () => { user = await makeUser(); });
 afterEach(() => { jest.restoreAllMocks(); });
 
@@ -89,12 +86,6 @@ describe('Phase 13 — গুরুত্বপূর্ণ পেজে empty s
     expect(res.text.length).toBeGreaterThan(500);
     expect(res.text).toMatch(re);
   });
-
-  test('/extra/kyc — জমা না দেওয়া অবস্থায় ফর্ম দেখায়, কোনো এরর ব্যানার নয়', async () => {
-    const res = await user.agent.get('/extra/kyc');
-    expect(res.status).toBe(200);
-    expect(res.text).not.toContain('id="kycLoadError"');
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -102,14 +93,6 @@ describe('Phase 13 — গুরুত্বপূর্ণ পেজে empty s
 // চলবে না, আর DB internals ফাঁস হওয়া চলবে না।
 // ---------------------------------------------------------------------------
 describe('Phase 13 — গুরুত্বপূর্ণ পেজে error state', () => {
-  test('/extra/kyc — লোড ব্যর্থ হলে "জমা দেননি"-র মতো দেখায় না', async () => {
-    failQueriesMatching('FROM kyc_requests');
-    const res = await user.agent.get('/extra/kyc');
-    expect(res.status).toBe(200);
-    expect(res.text).toContain('id="kycLoadError"');
-    assertNoDbLeak(res.text);
-  });
-
   test('/payment/history — লোড ব্যর্থ হলে "কোনো রেকর্ড নেই" বলে না', async () => {
     failQueriesMatching('FROM payment_requests');
     const res = await user.agent.get('/payment/history');

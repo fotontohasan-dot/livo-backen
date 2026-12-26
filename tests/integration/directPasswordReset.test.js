@@ -23,8 +23,6 @@ async function registerUser({ pin = true, coins = 0 } = {}) {
   const id = (await pool.query('SELECT id FROM users WHERE username = $1', [username])).rows[0].id;
   await pool.query('UPDATE users SET email_verified = true, coins = $2, withdraw_pin_hash = $3 WHERE id = $1',
     [id, coins, pin ? await bcrypt.hash(WITHDRAW_PIN, 4) : null]);
-  await pool.query(`INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, status)
-     VALUES ($1, 'Test User', 'nid', '1234567890', 'approved')`, [id]);
   await walletIdOf(id); // উইথড্র আটকানোর কারণ যেন অ্যাকাউন্ট না থাকা না হয়
   return { agent, id, username, phone, email };
 }
@@ -84,14 +82,13 @@ describe('সরাসরি রিসেট — সাধারণ ইউজা
     expect(await passwordIs(u.id, PASSWORD)).toBe(true);
   });
 
-  test('PIN, transaction password, ব্যাংক কার্ড, KYC ও email_verified অপরিবর্তিত', async () => {
+  test('PIN, transaction password, ব্যাংক কার্ড ও email_verified অপরিবর্তিত', async () => {
     const u = await registerUser();
     await pool.query(`UPDATE users SET transaction_password = 'tp-hash' WHERE id = $1`, [u.id]);
     await pool.query(`INSERT INTO bank_cards (user_id, bank_name, account_number, wallet_kind) VALUES ($1,'bKash','01711111111','ewallet')`, [u.id]);
     const snap = async () => JSON.stringify([
       await row(u.id, 'withdraw_pin_hash, transaction_password, email_verified, email, phone, coins'),
-      (await pool.query('SELECT * FROM bank_cards WHERE user_id = $1', [u.id])).rows,
-      (await pool.query('SELECT id, status FROM kyc_requests WHERE user_id = $1', [u.id])).rows]);
+      (await pool.query('SELECT * FROM bank_cards WHERE user_id = $1', [u.id])).rows]);
     const before = await snap();
     const res = await submit(u.username);
     expect(await passwordIs(u.id, NEW_PASSWORD)).toBe(true);

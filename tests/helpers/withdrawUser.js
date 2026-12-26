@@ -1,4 +1,4 @@
-// উইথড্র-যোগ্য টেস্ট ইউজার: রেজিস্টার → ইমেইল ভেরিফাইড → KYC approved → ব্যালেন্স।
+// উইথড্র-যোগ্য টেস্ট ইউজার: রেজিস্টার → ইমেইল ভেরিফাইড → ব্যালেন্স।
 const { pool } = require('../../db');
 const { getCsrfAgent, uniqueUsername, uniquePhone, extractCsrfToken, REALISTIC_UA } = require('./app');
 
@@ -32,11 +32,6 @@ async function makeWithdrawUser(coins) {
   const id = (await pool.query('SELECT id FROM users WHERE username=$1', [username])).rows[0].id;
   await pool.query('UPDATE users SET email_verified = true, coins = $2, withdraw_pin_hash = $3 WHERE id = $1',
     [id, coins, await bcrypt.hash(WITHDRAW_PIN, 4)]);
-  await pool.query(
-    `INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, status)
-     VALUES ($1, 'Test User', 'nid', '1234567890', 'approved')`,
-    [id]
-  );
   return { agent, id };
 }
 

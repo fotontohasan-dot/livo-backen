@@ -1,7 +1,7 @@
 // services/rowSecurity.js
 // ডাটাবেসের সারি-ভিত্তিক সুরক্ষা: কোডে ভুল হলেও এক ইউজারের সারি আরেকজনের কাছে যায় না।
 //
-// চালু: সীমিত ডাটাবেস ইউজার (scripts/sql/app_role.sql) + RLS_TABLES=bank_cards,kyc_requests,…
+// চালু: সীমিত ডাটাবেস ইউজার (scripts/sql/app_role.sql) + RLS_TABLES=bank_cards,…
 // প্রতিটা বুটের migration তালিকার টেবিলে সুরক্ষা চালু করে, তালিকার বাইরের গুলোয় বন্ধ করে।
 // তাই ফেরাতে শুধু নামটা RLS_TABLES থেকে মুছে আবার ডিপ্লয় করতে হয়; কোনো তথ্য বদলায় না।
 //
@@ -13,7 +13,6 @@ const { limitedUser } = require('../utils/dbUsers');
 // কলাম (app.agent_id-এর সাথে মেলে, এজেন্ট-মালিকানার খাতা); all: যে scope সব সারি পড়ে ও লেখে; read: যে scope শুধু পড়ে
 const TABLES = {
   bank_cards: { own: ['user_id'], all: ['staff', 'job', 'backup'], read: [] },
-  kyc_requests: { own: ['user_id'], all: ['staff', 'job', 'backup'], read: [] },
   payment_requests: { own: ['user_id'], all: ['staff', 'callback', 'job', 'backup'], read: [] },
   coin_transactions: { own: ['user_id'], agent: true, all: ['staff', 'callback', 'job', 'backup'], read: ['public'] },
   chat_messages: { own: ['sender_id', 'receiver_id'], all: ['staff', 'job', 'backup'], read: [] },
@@ -38,10 +37,12 @@ const TABLES = {
 for (const t of ['sms_devices', 'sms_pair_codes', 'sms_nonces', 'sms_accounts', 'sms_records', 'sms_formats', 'sms_settings', 'sms_alerts', 'sms_app_release']) {
   TABLES[t] = { always: true, all: ['staff', 'callback', 'job', 'backup'], read: [] };
 }
+// সরানো টেবিল: RLS_TABLES-এ নামটা থেকে গেলেও বুট আটকায় না; পুরনো ডাটাবেসে তার সুরক্ষা যেমন ছিল তেমনই থাকে
+const RETIRED = ['kyc_requests'];
 const ALWAYS = Object.keys(TABLES).filter((t) => TABLES[t].always);
 
 function enabledTables(env = process.env) {
-  const list = String(env.RLS_TABLES || '').split(',').map((t) => t.trim()).filter(Boolean);
+  const list = String(env.RLS_TABLES || '').split(',').map((t) => t.trim()).filter((t) => t && !RETIRED.includes(t));
   const unknown = list.filter((t) => !Object.hasOwn(TABLES, t));
   if (unknown.length) throw new Error(`RLS_TABLES-এ অচেনা টেবিল: ${unknown.join(', ')}`);
   return limitedUser(env) ? [...new Set([...list, ...ALWAYS])] : [];
@@ -113,7 +114,7 @@ function warnNoContext(text) {
 /** pool-এর প্রতিটা সংযোগে সুরক্ষিত টেবিলের কোয়েরির আগে, transaction-এর ভেতরে, কার সারি তা বসায় */
 function guardPool(pool, tables = enabledTables()) {
   if (!tables.length) return pool;
-  const re = new RegExp(`\\b(${tables.join('|')})\\b`, 'i');
+  const re = new RegExp(`\\b(${[...tables, ...RETIRED].join('|')})\\b`, 'i');
   const textOf = (q) => (typeof q === 'string' ? q : (q && typeof q.submit !== 'function' && q.text) || '');
 
   function guardClient(client) {

@@ -1,6 +1,6 @@
 <%#
   views/admin/user-detail.ejs — ইউজার বিস্তারিত (/admin/users/:id)।
-  উপরে প্রোফাইল কার্ড: নাম, ফোন, VIP লেভেল, KYC অবস্থা, ব্যালেন্স, ঝুঁকির স্কোর।
+  উপরে প্রোফাইল কার্ড: নাম, ফোন, VIP লেভেল, ব্যালেন্স, ঝুঁকির স্কোর।
   নিচে ট্যাব (প্রতিটার নিজের URL, ?tab=): সারাংশ · লেনদেন · বেট · বোনাস · লগইন ও ডিভাইস · নোট।
   ডানে দ্রুত কাজ: ব্যালেন্স সমন্বয়, ব্লক/আনব্লক, পাসওয়ার্ড রিসেট, নোটিফিকেশন পাঠানো।
   টাকা যোগ/কাটায় 2FA কোড লাগে (রুটের userPage2FA) — আগের মতোই।
@@ -21,7 +21,6 @@
   const risk = (locals.fraudStatus && fraudStatus.currentRiskLevel) || 'none';
   const RISK_TONE = { high: 'danger', critical: 'danger', medium: 'warning', low: 'info', none: 'success' };
   const RISK_KEY = { high: 'adash_risk_high', critical: 'adash_risk_high', medium: 'adash_risk_medium', low: 'adash_risk_low', none: 'aud_risk_none' };
-  const KYC_TONE = { approved: 'success', verified: 'success', pending: 'warning', rejected: 'danger', none: 'neutral' };
   const S = locals.stats || {};
   const name = u.full_name || u.username;
   const banned = !!u.is_banned;
@@ -41,7 +40,6 @@
       <div class="u-row u-row--wrap u-mt-2">
         <% if (banned) { %><span class="ui-badge ui-badge--danger"><i class="fas fa-ban" aria-hidden="true"></i><span><%= t('aui_status_banned') %></span></span><% } else { %><span class="ui-badge ui-badge--success"><span class="ui-badge__dot" aria-hidden="true"></span><span><%= t('aui_status_active') %></span></span><% } %>
         <span class="ui-badge ui-badge--gold"><i class="fas fa-crown" aria-hidden="true"></i><span>VIP <%= u.vip_level || 0 %></span></span>
-        <span class="ui-badge ui-badge--<%= KYC_TONE[u.kyc_status] || 'neutral' %>"><i class="fas fa-id-card" aria-hidden="true"></i><span>KYC · <%= ui.statusLabel(u.kyc_status || 'none', t) === 'none' ? t('aud_kyc_none') : ui.statusLabel(u.kyc_status, t) %></span></span>
         <span class="ui-badge ui-badge--<%= RISK_TONE[risk] || 'neutral' %>"><i class="fas fa-shield-halved" aria-hidden="true"></i><span><%= t('aud_risk') %> · <%= t(RISK_KEY[risk] || 'aud_risk_none') %></span></span>
       </div>
     </div>

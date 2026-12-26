@@ -130,7 +130,7 @@ describe('বটম নেভ — আসল রেন্ডার', () => {
   });
 
   test('অ্যাডমিন পেজে ঠিক একবারই রেন্ডার হয় (ডুপ্লিকেট নেই)', async () => {
-    for (const p of ['/admin', '/admin/kyc', '/admin/features']) {
+    for (const p of ['/admin', '/admin/referrals', '/admin/features']) {
       const res = await bnAgent.get(p);
       expect(res.status).toBe(200);
       expect((res.text.match(/class="admin-bottom-nav"/g) || []).length).toBe(1);
@@ -154,13 +154,4 @@ describe('বটম নেভ — আসল রেন্ডার', () => {
     }
   });
 
-  test('/api/notification-counts এখন kyc সংখ্যাও দেয় ("More" ব্যাজের জন্য)', async () => {
-    const res = await bnAgent.get('/admin/api/notification-counts');
-    expect(res.status).toBe(200);
-    expect(res.body.success).toBe(true);
-    expect(typeof res.body.kyc).toBe('number');
-    const actual = (await pool.query(
-      "SELECT COUNT(*)::int c FROM kyc_requests WHERE status='pending'")).rows[0].c;
-    expect(res.body.kyc).toBe(actual);
-  });
 });

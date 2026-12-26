@@ -73,7 +73,6 @@ async function applyMigrations(pool) {
         referred_by_id INTEGER REFERENCES users(id),
         is_banned BOOLEAN DEFAULT false,
         admin_note TEXT,
-        kyc_status VARCHAR(20) DEFAULT 'none',
         daily_deposit_limit NUMERIC(14,2),
         self_exclude_until TIMESTAMP,
         last_login TIMESTAMP,
@@ -381,20 +380,6 @@ async function applyMigrations(pool) {
         author_id INTEGER,
         views INTEGER DEFAULT 0,
         created_at TIMESTAMP DEFAULT NOW()
-      );
-    `);
-
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS kyc_requests (
-        id SERIAL PRIMARY KEY,
-        user_id INTEGER REFERENCES users(id),
-        full_name TEXT NOT NULL,
-        document_type VARCHAR(50),
-        document_number TEXT,
-        document_url TEXT,
-        status VARCHAR(20) DEFAULT 'pending',
-        created_at TIMESTAMP DEFAULT NOW(),
-        updated_at TIMESTAMP DEFAULT NOW()
       );
     `);
 
@@ -815,7 +800,6 @@ async function applyMigrations(pool) {
 
     await pool.query(`
       ALTER TABLE users
-      ADD COLUMN IF NOT EXISTS kyc_status VARCHAR(20) DEFAULT 'none',
       ADD COLUMN IF NOT EXISTS last_login TIMESTAMP,
       ADD COLUMN IF NOT EXISTS last_ip TEXT,
       ADD COLUMN IF NOT EXISTS last_device TEXT,
@@ -1364,32 +1348,6 @@ async function applyMigrations(pool) {
     `);
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_game_sessions_user ON game_sessions(user_id, created_at DESC);`);
     console.log('✅ provider_transactions ও game_sessions ready');
-
-    await pool.query(`ALTER TABLE kyc_requests ADD COLUMN IF NOT EXISTS reject_reason TEXT`);
-    // জন্মতারিখ ছাড়া ১৮+ যাচাই করার কোনো উপায় ছিল না — age-gate কেবল একটা কুকি,
-    // আইনি অর্থে বয়স যাচাই নয়। KYC অ্যাপ্রুভালে এই মাঠ থেকেই users.age_verified সেট হবে।
-    await pool.query(`ALTER TABLE kyc_requests ADD COLUMN IF NOT EXISTS date_of_birth DATE`);
-    // এনক্রিপ্ট করা রূপ (utils/kycCrypto.js); পুরনো কলাম থাকে, কোনো সারি এখানে বদলায় না
-    await pool.query(`ALTER TABLE kyc_requests ADD COLUMN IF NOT EXISTS document_number_enc TEXT,
-                                               ADD COLUMN IF NOT EXISTS date_of_birth_enc TEXT,
-                                               ADD COLUMN IF NOT EXISTS document_number_last4 VARCHAR(4),
-                                               ADD COLUMN IF NOT EXISTS enc_key_version VARCHAR(20)`);
-    await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS age_verified BOOLEAN DEFAULT false`);
-
-    // একজন ইউজারের একসাথে একটাই pending KYC রিকোয়েস্ট থাকতে পারে।
-    //
-    // routes/extra.js-এ আগে শুধু SELECT করে দেখা হতো pending আছে কি না, তারপর
-    // INSERT — দুটোর মাঝে কোনো লক ছিল না। দুটো রিকোয়েস্ট একসাথে এলে দুটোই
-    // SELECT-এ খালি পেত এবং দুটোই ঢুকে যেত। ফলে একজনের দুটো pending KYC
-    // থাকত; অ্যাডমিন পুরনোটা approve করলে ইউজার approved হয়ে যেত অথচ নতুন
-    // (হয়তো ভিন্ন ডকুমেন্টের) রিকোয়েস্ট তখনো pending — স্ট্যাটাস মিথ্যা বলত।
-    //
-    // partial index — শুধু pending সারিতে প্রযোজ্য, তাই একই ইউজারের অনেক
-    // approved/rejected ইতিহাস আগের মতোই থাকতে পারে।
-    await pool.query(`
-      CREATE UNIQUE INDEX IF NOT EXISTS uniq_kyc_pending_per_user
-      ON kyc_requests (user_id) WHERE status = 'pending'
-    `).catch(e => console.error('kyc pending unique index:', e.message));
 
     await pool.query(`
       ALTER TABLE users
@@ -2135,7 +2093,6 @@ async function applyMigrations(pool) {
     const ALL_PERMISSIONS_TRUE = {
       dashboard_view: true, users_view: true, users_edit: true, users_ban: true, users_delete: true,
       payments_view: true, payments_approve: true, payments_reject: true,
-      kyc_view: true, kyc_approve: true, kyc_reject: true,
       support_view: true, support_reply: true,
       games_manage: true, matches_manage: true, content_manage: true,
       settings_view: true, settings_edit: true,
@@ -2146,9 +2103,9 @@ async function applyMigrations(pool) {
     const DEFAULT_ROLES = [
       { key: 'super_admin', name: 'Super Admin', description: 'সব পারমিশন — কোনো রেস্ট্রিকশন ওভাররাইড করতে পারে', is_system: true, permissions: ALL_PERMISSIONS_TRUE },
       { key: 'admin', name: 'Admin', description: 'roles_manage বাদে প্রায় সব পারমিশন', is_system: true, permissions: { ...ALL_PERMISSIONS_TRUE, roles_manage: false } },
-      { key: 'moderator', name: 'Moderator', description: 'ইউজার/সাপোর্ট/KYC মডারেশন', is_system: true, permissions: {
+      { key: 'moderator', name: 'Moderator', description: 'ইউজার/সাপোর্ট মডারেশন', is_system: true, permissions: {
         dashboard_view: true, users_view: true, users_ban: true, support_view: true, support_reply: true,
-        kyc_view: true, kyc_approve: true, kyc_reject: true, activity_log_view: true
+        activity_log_view: true
       } },
       { key: 'support', name: 'Support', description: 'শুধু সাপোর্ট টিকিট ও ইউজার তথ্য দেখা', is_system: true, permissions: {
         dashboard_view: true, users_view: true, support_view: true, support_reply: true
@@ -3316,12 +3273,6 @@ async function applyMigrations(pool) {
     const holdOff = await pool.query(
       `INSERT INTO site_settings (key, value) VALUES ('post_reset_hold_off_applied', '1') ON CONFLICT (key) DO NOTHING RETURNING key`);
     if (holdOff.rowCount) await pool.query(`UPDATE site_settings SET value = '0' WHERE key = 'post_reset_hold_hours'`);
-    // একবারই: উইথড্রর আগে KYC বন্ধ (মালিকের সিদ্ধান্ত)। পরে অ্যাডমিন চালু করলে সেটাই থাকে।
-    const kycOff = await pool.query(
-      `INSERT INTO site_settings (key, value) VALUES ('kyc_withdraw_off_applied', '1') ON CONFLICT (key) DO NOTHING RETURNING key`);
-    if (kycOff.rowCount) {
-      await pool.query(`INSERT INTO site_settings (key, value) VALUES ('kyc_required_for_withdrawal', '0') ON CONFLICT (key) DO UPDATE SET value = '0', updated_at = NOW()`);
-    }
     console.log('✅ password reset policy columns ready');
 
     // ট্রান্সফার-ওয়ালেট গেম: প্রতি ইউজারে এক লক, আর গেম থেকে টাকা ফেরানোর অবস্থা (শুধু নতুন টেবিল)

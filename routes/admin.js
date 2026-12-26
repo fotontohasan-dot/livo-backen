@@ -47,7 +47,7 @@ router.get('/api/analytics', isAdmin, rbac.requirePermission('dashboard_view'), 
     const days  = Math.min(90, Math.max(1, parseInt(req.query.days) || 14));
     const interval = `${days} days`;
 
-    const [revenue, userGrowth, betStats, topUsers, kycSummary, queueH] = await Promise.all([
+    const [revenue, userGrowth, betStats, topUsers, queueH] = await Promise.all([
       pool.query(`
         SELECT d::date AS day,
           COALESCE((SELECT SUM(amount) FROM payment_requests WHERE type='deposit'  AND status='approved' AND ${sqlBizDate('created_at', '$2')}=d::date),0) AS deposit,
@@ -71,13 +71,6 @@ router.get('/api/analytics', isAdmin, rbac.requirePermission('dashboard_view'), 
         WHERE pr.type='deposit' AND pr.status='approved' AND pr.created_at > NOW()-INTERVAL '${interval}'
         GROUP BY u.username ORDER BY total DESC LIMIT 10
       `),
-      pool.query(`
-        SELECT
-          COUNT(*) FILTER (WHERE kyc_status='pending')  AS pending,
-          COUNT(*) FILTER (WHERE kyc_status='approved') AS approved,
-          COUNT(*) FILTER (WHERE kyc_status='rejected') AS rejected
-        FROM users WHERE kyc_status IS NOT NULL
-      `).catch(() => ({ rows: [{ pending:0, approved:0, rejected:0 }] })),
       (async () => {
         try { const { getHealthStatus } = require('../services/queue'); return await getHealthStatus(); } catch(e) { return {}; }
       })()
@@ -89,7 +82,6 @@ router.get('/api/analytics', isAdmin, rbac.requirePermission('dashboard_view'), 
       userGrowth: userGrowth.rows.map(r => ({ day: r.day, count: parseInt(r.new_users) })),
       betStats:   betStats.rows.map(r => ({ day: r.day, cnt: parseInt(r.cnt), staked: Number(r.staked) })),
       topDepositors: topUsers.rows.map((r) => ({ username: r.username, total: r.total })),
-      kycSummary: { pending: kycSummary.rows[0].pending, approved: kycSummary.rows[0].approved, rejected: kycSummary.rows[0].rejected },
       queueHealth: queueH
     });
   } catch (err) {
@@ -129,9 +121,6 @@ const numberRules = require('../utils/numberRules');
 const withdrawPolicy = require('../services/withdrawPolicy');
 const { ENFORCE_KEY: COMMISSION_KEY } = require('../services/paymentFees');
 const launchPolicy = require('../services/launchPolicy');
-const { maskBirthDate, maskStored } = require('../utils/maskId');
-const kycCrypto = require('../utils/kycCrypto');
-const kycEncryption = require('../services/kycEncryption');
 // PHASE 4: /admin/diagnostics ও /admin/diagnostics/json এই function টি ব্যবহার
 // করত কিন্তু কোথাও import করা ছিল না — ফলে দুটি route-ই সবসময় ReferenceError
 // দিয়ে ব্যর্থ হত (পেজে loadError, API-তে 500)। Import যোগ করে ঠিক করা হল।
@@ -650,18 +639,18 @@ router.use(require('../middleware/adminNavLocals').adminNavLocals);
 async function countPerms(req) {
   const { isSuperAdmin, permissions } = await rbac.getUserPermissions(req.session.user.id);
   const can = (k) => isSuperAdmin || (permissions && permissions[k] === true);
-  return { payments: can('payments_view'), kyc: can('kyc_view'), support: can('support_view') };
+  return { payments: can('payments_view'), support: can('support_view') };
 }
 
 router.get('/api/notification-counts', async (req, res) => {
-  // লাইভ ব্যাজ (সাইডবার, মোবাইলের নিচের বার): পেমেন্ট, KYC, টিকেট, লাইভ চ্যাট।
+  // লাইভ ব্যাজ (সাইডবার, মোবাইলের নিচের বার): পেমেন্ট, টিকেট, লাইভ চ্যাট।
   // support = না-পড়া মেসেজসহ খোলা সাপোর্ট কথোপকথনের সংখ্যা। হিসাব services/adminStatus.js-এ।
   try {
     const c = await adminStatus.pendingCounts(await countPerms(req));
     res.json(Object.assign({ success: true }, c));
   } catch (err) {
     console.error('notification-counts error:', err.message);
-    res.json({ success: false, deposits: 0, withdrawals: 0, payments: 0, chats: 0, kyc: 0, support: 0 });
+    res.json({ success: false, deposits: 0, withdrawals: 0, payments: 0, chats: 0, support: 0 });
   }
 });
 
@@ -721,15 +710,15 @@ router.get('/api/system-status', rbac.requirePermission('system_diagnostics_view
   }
 });
 
-// ==================== সাইডবার ব্যাজ কাউন্ট (Payments/KYC) — views/admin/partials/sidebar.ejs প্রতি ২০ সেকেন্ডে পোল করে ====================
-// উপরের /api/notification-counts-এর মতোই প্যাটার্ন (deposits/withdrawals), শুধু chats-এর বদলে kyc যোগ করা।
+// ==================== সাইডবার ব্যাজ কাউন্ট (Payments) — views/admin/partials/sidebar.ejs প্রতি ২০ সেকেন্ডে পোল করে ====================
+// উপরের /api/notification-counts-এর মতোই প্যাটার্ন (deposits/withdrawals)।
 router.get('/pending-counts', async (req, res) => {
   try {
-    const { deposits, withdrawals, kyc } = await adminStatus.pendingCounts(await countPerms(req));
-    res.json({ success: true, deposits, withdrawals, kyc });
+    const { deposits, withdrawals } = await adminStatus.pendingCounts(await countPerms(req));
+    res.json({ success: true, deposits, withdrawals });
   } catch (err) {
     console.error('pending-counts error:', err.message);
-    res.json({ success: false, deposits: 0, withdrawals: 0, kyc: 0 });
+    res.json({ success: false, deposits: 0, withdrawals: 0 });
   }
 });
 
@@ -882,261 +871,6 @@ router.post('/2fa/disable', strict2FALimiter, async (req, res) => {
 });
 
 
-// ==================== KYC ভেরিফিকেশন ====================
-router.get('/kyc', rbac.requirePermission('kyc_view'), async (req, res) => {
-  try {
-    const status = req.query.status || '';
-    const q = req.query.q || '';
-    const params = [];
-    let query = `
-      SELECT k.id, k.full_name, k.document_type, ${kycCrypto.columns('k')},
-             k.status, k.reject_reason, k.created_at, u.username, u.phone
-      FROM kyc_requests k
-      LEFT JOIN users u ON u.id = k.user_id
-      WHERE 1=1
-    `;
-    if (status) {
-      params.push(status);
-      query += ` AND k.status = $${params.length}`;
-    }
-    if (q) {
-      params.push(`%${q}%`);
-      query += ` AND (u.username ILIKE $${params.length} OR u.phone ILIKE $${params.length} OR k.full_name ILIKE $${params.length})`;
-    }
-    query += ' ORDER BY k.created_at DESC LIMIT 200';
-
-    const result = await pool.query(query, params);
-    const statsRes = await pool.query(`
-      SELECT
-        COUNT(*) AS total,
-        COUNT(*) FILTER (WHERE status = 'pending') AS pending,
-        COUNT(*) FILTER (WHERE status = 'approved') AS approved,
-        COUNT(*) FILTER (WHERE status = 'rejected') AS rejected
-      FROM kyc_requests
-    `);
-
-    res.render('admin/kyc', {
-      kycList: result.rows.map(kycCrypto.readRow).map((k) => ({ ...k, document_number: maskStored(k), date_of_birth: maskBirthDate(k.date_of_birth) })),
-      stats: statsRes.rows[0],
-      filters: { status, q }
-    });
-  } catch (err) {
-    console.error('KYC list error:', err.message);
-    res.render('admin/kyc', { loadError: true,
-      kycList: [],
-      stats: { total: 0, pending: 0, approved: 0, rejected: 0 },
-      filters: { status: '', q: '' }
-    });
-  }
-});
-
-// একটা আবেদনের পূর্ণ তথ্য। প্রতিবার দেখার অডিট এন্ট্রি আগে লেখা হয়; লেখা না গেলে তথ্য দেখানো হয় না।
-router.get('/kyc/:id', rbac.requirePermission('kyc_view'), requireIntParam('id'), async (req, res) => {
-  res.set('Cache-Control', 'no-store, private');
-  try {
-    const k = (await pool.query(
-      `SELECT k.id, k.full_name, k.document_type, ${kycCrypto.columns('k')},
-              k.status, k.reject_reason, k.created_at, u.username, u.phone
-         FROM kyc_requests k LEFT JOIN users u ON u.id = k.user_id WHERE k.id = $1`, [req.params.id])).rows[0];
-    if (!k) { req.flash('error', req.t('admin_kyc_document_not_found')); return res.redirect('/admin/kyc'); }
-    const logged = await logAuditEvent({
-      req, actorType: 'admin', actorId: req.session.user.id, actorUsername: req.session.user.username,
-      action: 'KYC_DETAIL_VIEWED', category: 'security', status: 'success', riskLevel: 'medium',
-      details: { kycId: k.id, targetUserId: k.user_id }
-    });
-    if (!logged) throw new Error('audit entry not written');
-    return res.render('admin/kyc-detail', { k: kycCrypto.readRow(k), masked: maskStored(k) });
-  } catch (err) {
-    console.error('KYC detail error:', err.message);
-    req.flash('error', req.t('common_server_error_short'));
-    return res.redirect('/admin/kyc');
-  }
-});
-
-// পুরনো KYC ডকুমেন্টের লিংক: ফাইল আর রাখা হয় না, তাই অনুমতি যাচাইয়ের পর পরিষ্কার 404
-router.get('/kyc/:id/document', rbac.requirePermission('kyc_view'), requireIntParam('id'), (req, res) => {
-  res.set('Cache-Control', 'no-store, private');
-  return res.status(404).send(req.t('admin_kyc_document_not_found'));
-});
-
-router.post('/kyc/:id/approve', rbac.requirePermission('kyc_approve'), requireRecentAdmin2FA, async (req, res) => {
-  try {
-    const { id } = req.params;
-    // দুটো পরিবর্তন, দুটোই আগে অনুপস্থিত ছিল:
-    //
-    // এখন দুটোতেই একই: শুধু pending → approved।
-    //
-    // ২. **atomicity** — kyc_requests ও users দুটো আলাদা কোয়েরিতে আপডেট হতো।
-    //    প্রথমটা সফল হয়ে দ্বিতীয়টা ব্যর্থ হলে রিকোয়েস্ট approved দেখাত অথচ
-    //    ইউজারের kyc_status আগের অবস্থাতেই থেকে যেত।
-    const client = await pool.connect();
-    let userId = null;
-    try {
-      await client.query('BEGIN');
-      const r = await client.query(
-        "UPDATE kyc_requests SET status = 'approved', updated_at = NOW() WHERE id = $1 AND status = 'pending' RETURNING user_id",
-        [id]
-      );
-      if (r.rowCount === 0) {
-        await client.query('ROLLBACK');
-        return res.status(409).json({ success: false, message: req.t('admin_kyc_not_pending') });
-      }
-      userId = r.rows[0].user_id;
-      await client.query("UPDATE users SET kyc_status = 'approved' WHERE id = $1", [userId]);
-      await client.query('COMMIT');
-    } catch (e) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw e;
-    } finally {
-      client.release();
-    }
-    await logAdminAction(req.session.user.id, req.session.user.username, 'KYC_APPROVE', `KYC #${id} অনুমোদন করা হয়েছে`, req.ip);
-    res.json({ success: true });
-  } catch (err) {
-    console.error('KYC approve error:', err.message);
-    res.status(500).json({ success: false, message: req.t('admin_server_error_short') });
-  }
-});
-
-router.post('/kyc/:id/reject', rbac.requirePermission('kyc_reject'), async (req, res) => {
-  try {
-    const { id } = req.params;
-    const reason = (req.body && req.body.reason) || '';
-    // approve-এর মতোই: শুধু pending → rejected, এবং দুই টেবিল একই ট্রানজেকশনে।
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      const r = await client.query(
-        "UPDATE kyc_requests SET status = 'rejected', reject_reason = $2, updated_at = NOW() WHERE id = $1 AND status = 'pending' RETURNING user_id",
-        [id, reason || null]
-      );
-      if (r.rowCount === 0) {
-        await client.query('ROLLBACK');
-        return res.status(409).json({ success: false, message: req.t('admin_kyc_not_pending') });
-      }
-      await client.query("UPDATE users SET kyc_status = 'rejected' WHERE id = $1", [r.rows[0].user_id]);
-      await client.query('COMMIT');
-    } catch (e) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw e;
-    } finally {
-      client.release();
-    }
-    await logAdminAction(req.session.user.id, req.session.user.username, 'KYC_REJECT', `KYC #${id} বাতিল করা হয়েছে। কারণ: ${reason}`, req.ip);
-    res.json({ success: true });
-  } catch (err) {
-    console.error('KYC reject error:', err.message);
-    res.status(500).json({ success: false, message: req.t('admin_server_error_short') });
-  }
-});
-
-// ==================== KYC বাল্ক অনুমোদন/বাতিল ====================
-// পুরো ব্যাচ একটাই ট্রানজেকশনে: ডেটাবেজ-ত্রুটি হলে একটাও বদলায় না, তাই kyc_requests ও users কখনো অমিল হয় না। শুধু 'pending'
-// অবস্থায় থাকা রিকোয়েস্টই প্রসেস করা হয় — আগে থেকে approved/rejected কে আবার
-// প্রসেস করার চেষ্টা "কিছুই বদলায়নি" হিসেবে গণ্য হয়, এরর হিসেবে না।
-async function decideKycBatch(req, ids, status, reason = null) {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const rows = new Map((await client.query(
-      'SELECT id, user_id, status FROM kyc_requests WHERE id = ANY($1) ORDER BY id FOR UPDATE', [ids]
-    )).rows.map((r) => [Number(r.id), r]));
-    const open = ids.filter((id) => rows.has(id) && rows.get(id).status === 'pending');
-    if (open.length) {
-      await client.query(
-        `UPDATE kyc_requests SET status = $2::text, updated_at = NOW(),
-                reject_reason = CASE WHEN $2::text = 'rejected' THEN $3::text ELSE reject_reason END
-          WHERE id = ANY($1)`, [open, status, reason || null]);
-      await client.query('UPDATE users SET kyc_status = $2 WHERE id = ANY($1)', [open.map((id) => rows.get(id).user_id), status]);
-    }
-    await client.query('COMMIT');
-    return ids.map((id) => {
-      const row = rows.get(id);
-      if (!row) return { id, success: false, error: req.t('admin_application_not_found') };
-      if (row.status !== 'pending') return { id, success: false, error: req.t('admin_already_in_status').replace('{value}', row.status), alreadyProcessed: true };
-      return { id, success: true, userId: row.user_id };
-    });
-  } catch (e) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw e;
-  } finally {
-    client.release();
-  }
-}
-
-router.post('/kyc/bulk-approve', rbac.requirePermission('kyc_approve'), requireRecentAdmin2FA, async (req, res) => {
-  const ids = Array.isArray(req.body.ids) ? req.body.ids : (req.body.ids ? [req.body.ids] : []);
-  const cleanIds = [...new Set(ids.map((x) => parseInt(x, 10)).filter((x) => Number.isInteger(x) && x > 0))];
-  if (cleanIds.length === 0) {
-    return res.status(400).json({ success: false, error: req.t('admin_kyc_none_selected') });
-  }
-  if (cleanIds.length > 100) {
-    return res.status(400).json({ success: false, error: req.t('admin_kyc_bulk_limit') });
-  }
-
-  let results;
-  try {
-    results = await decideKycBatch(req, cleanIds, 'approved');
-  } catch (err) {
-    console.error('KYC bulk error:', err && err.stack ? err.stack : err);
-    return res.status(500).json({ success: false, error: req.t('admin_process_failed_db') });
-  }
-
-  const succeeded = results.filter((r) => r.success);
-  const failed = results.filter((r) => !r.success);
-
-  await logAdminAction(
-    req.session.user.id, req.session.user.username, 'KYC_BULK_APPROVE',
-    `বাল্ক KYC অনুমোদন: ${succeeded.length}টা সফল, ${failed.length}টা ব্যর্থ (আইডি: ${cleanIds.join(',')})`, req.ip
-  );
-  succeeded.forEach((r) => {
-    logAuditEvent({
-      req, actorType: 'admin', actorId: req.session.user.id, actorUsername: req.session.user.username,
-      action: 'KYC_APPROVED', category: 'other', status: 'success', riskLevel: 'medium',
-      details: { kycId: r.id, targetUserId: r.userId, via: 'bulk' }
-    }).catch((e) => console.error('logAuditEvent (KYC_BULK_APPROVE) error:', e.message));
-  });
-
-  res.json({ success: true, total: cleanIds.length, succeeded: succeeded.length, failed: failed.length, results });
-});
-
-router.post('/kyc/bulk-reject', rbac.requirePermission('kyc_reject'), async (req, res) => {
-  const ids = Array.isArray(req.body.ids) ? req.body.ids : (req.body.ids ? [req.body.ids] : []);
-  const cleanIds = [...new Set(ids.map((x) => parseInt(x, 10)).filter((x) => Number.isInteger(x) && x > 0))];
-  const reason = sanitizeText(req.body.reason || '', { maxLen: 500 });
-  if (cleanIds.length === 0) {
-    return res.status(400).json({ success: false, error: req.t('admin_kyc_none_selected') });
-  }
-  if (cleanIds.length > 100) {
-    return res.status(400).json({ success: false, error: req.t('admin_kyc_bulk_limit') });
-  }
-
-  let results;
-  try {
-    results = await decideKycBatch(req, cleanIds, 'rejected', reason);
-  } catch (err) {
-    console.error('KYC bulk error:', err && err.stack ? err.stack : err);
-    return res.status(500).json({ success: false, error: req.t('admin_process_failed_db') });
-  }
-
-  const succeeded = results.filter((r) => r.success);
-  const failed = results.filter((r) => !r.success);
-
-  await logAdminAction(
-    req.session.user.id, req.session.user.username, 'KYC_BULK_REJECT',
-    `বাল্ক KYC বাতিল: ${succeeded.length}টা সফল, ${failed.length}টা ব্যর্থ (আইডি: ${cleanIds.join(',')})। কারণ: ${reason || '—'}`, req.ip
-  );
-  succeeded.forEach((r) => {
-    logAuditEvent({
-      req, actorType: 'admin', actorId: req.session.user.id, actorUsername: req.session.user.username,
-      action: 'KYC_REJECTED', category: 'other', status: 'success', riskLevel: 'medium',
-      details: { kycId: r.id, targetUserId: r.userId, reason: reason || null, via: 'bulk' }
-    }).catch((e) => console.error('logAuditEvent (KYC_BULK_REJECT) error:', e.message));
-  });
-
-  res.json({ success: true, total: cleanIds.length, succeeded: succeeded.length, failed: failed.length, results });
-});
-
 // ==================== সেটিংস ====================
 const SETTING_KEYS = [
   'site_name', 'support_email', 'maintenance_mode', 'max_login_attempts',
@@ -1205,7 +939,6 @@ router.get('/settings', rbac.requirePermission('settings_view'), async (req, res
       numberRules: require('../utils/numberRules'),
       referralSlabs,
       launchBlocksProxy: await launchPolicy.blocksProxy(),
-      kycEncryption: await kycEncryption.counts(),
       admins: adminsRes.rows,
       saved: req.query.saved === '1',
       saveError: req.query.error === '1'
@@ -1318,14 +1051,7 @@ router.post('/settings/withdraw-policy', rbac.requirePermission('settings_edit')
       return res.redirect('/admin/settings');
     }
     next[withdrawPolicy.HOLD_KEY] = String(hours);
-    const kyc = req.body[withdrawPolicy.KYC_KEY];
-    if (kyc !== '0' && kyc !== '1') {
-      req.flash('error', req.t('adms_wpolicy_invalid'));
-      return res.redirect('/admin/settings');
-    }
-    next[withdrawPolicy.KYC_KEY] = kyc;
-
-    const old = { [withdrawPolicy.HOLD_KEY]: String(withdrawPolicy.DEFAULT_HOLD_HOURS), [withdrawPolicy.KYC_KEY]: '0' }; // সেটিং না থাকলে যে মান কার্যকর
+    const old = { [withdrawPolicy.HOLD_KEY]: String(withdrawPolicy.DEFAULT_HOLD_HOURS) }; // সেটিং না থাকলে যে মান কার্যকর
     (await pool.query('SELECT key, value FROM site_settings WHERE key = ANY($1)', [Object.keys(next)]))
       .rows.forEach((r) => { old[r.key] = r.value; });
     for (const [key, value] of Object.entries(next)) {
@@ -1369,24 +1095,6 @@ router.post('/settings/commission', rbac.requirePermission('settings_edit'), ...
     req.flash('success', req.t('adms_comm_saved'));
   } catch (err) {
     console.error('commission setting save error:', err.message);
-    req.flash('error', req.t('adms_save_error'));
-  }
-  res.redirect('/admin/settings');
-});
-
-// পুরনো KYC সারি এনক্রিপ্ট: এক চাপে এক ব্যাচ (services/kycEncryption.js)। বার্তা ও অডিটে শুধু সংখ্যা।
-router.post('/settings/kyc-encrypt', rbac.requirePermission('settings_edit'), ...settings2FA('KYC_ENCRYPT_BATCH'), async (req, res) => {
-  try {
-    const out = await kycEncryption.encryptBatch();
-    await logAuditEvent({
-      req, actorType: 'admin', actorId: req.session.user.id, actorUsername: req.session.user.username,
-      action: 'KYC_ENCRYPT_BATCH', category: 'security', status: out.ok ? 'success' : 'failure', riskLevel: 'high',
-      details: { done: out.done, remaining: out.remaining, reason: out.reason, secondFactor: req.adminSecondFactor.method }
-    });
-    if (out.ok) req.flash('success', req.t('adms_kycenc_done').replace('{done}', out.done).replace('{remaining}', out.remaining));
-    else req.flash('error', req.t(`adms_kycenc_${out.reason}`));
-  } catch (err) {
-    console.error('KYC encrypt batch error:', err.message);
     req.flash('error', req.t('adms_save_error'));
   }
   res.redirect('/admin/settings');
@@ -1832,14 +1540,6 @@ router.get('/', rbac.requirePermission('dashboard_view'), async (req, res) => {
     const pendingSupport = await pool.query(
       `SELECT COUNT(DISTINCT sender_id) AS cnt FROM chat_messages WHERE is_admin=false AND is_read=false`
     );
-    // pending KYC — ভিউ (views/admin/dashboard.ejs) `stats.pending_kyc` ও
-    // `stats.pending_total` পড়ত, কিন্তু রুট সেগুলো কখনো পাঠাত না। ফলে
-    // "Review Pending KYC (0)" সবসময় 0 দেখাত এমনকি সারি pending থাকলেও —
-    // অর্থাৎ অ্যাডমিন কিউটা আছে বলেই বুঝতে পারতেন না।
-    const pendingKyc = await pool.query(
-      `SELECT COUNT(*) AS cnt FROM kyc_requests WHERE status='pending'`
-    );
-
     // ড্যাশবোর্ডের বড় চার্ট: বাছাই করা তারিখের সীমা (ডিফল্ট ৩০ দিন, সর্বোচ্চ ৯২ দিন)।
     // আগে সবসময় শেষ ১৪ দিন ছিল; ক্যোয়ারি একই, শুধু সীমা তারিখ-বাছাই থেকে আসে।
     const trendTo = dateRange.to;
@@ -2069,10 +1769,8 @@ router.get('/', rbac.requirePermission('dashboard_view'), async (req, res) => {
         pending_deposits: parseInt(pendingDeposits.rows[0].cnt),
         pending_withdrawals: parseInt(pendingWithdrawals.rows[0].cnt),
         pending_support: parseInt(pendingSupport.rows[0].cnt),
-        pending_kyc: parseInt(pendingKyc.rows[0].cnt),
         pending_total: parseInt(pendingDeposits.rows[0].cnt)
-                     + parseInt(pendingWithdrawals.rows[0].cnt)
-                     + parseInt(pendingKyc.rows[0].cnt),
+                     + parseInt(pendingWithdrawals.rows[0].cnt),
         // ভিউ এই দুটো নামেই পড়ে; রুট এতদিন total_deposit_all / total_withdraw_all
         // নামে পাঠাত, তাই লাইফটাইম কার্ড দুটো সবসময় ৳0 দেখাত। দুটো নামই রাখা
         // হলো — পুরনো নাম অন্য কোথাও ব্যবহৃত হলে ভাঙবে না।
@@ -3112,7 +2810,7 @@ router.post('/users/bulk-ban', rbac.requirePermission('users_ban'), async (req, 
 });
 
 // আগে এখানে সরাসরি `DELETE FROM users` চালানো হতো। কিন্তু users-এর দিকে ২৯টা ফরেন কী
-// RESTRICT (payment_requests, bets, referral_commissions, kyc_requests ...), তাই আর্থিক
+// RESTRICT (payment_requests, bets, referral_commissions ...), তাই আর্থিক
 // রেকর্ডওয়ালা যেকোনো ইউজারের ডিলিট ব্যর্থ হতো এবং অ্যাডমিন শুধু "ডিলিট করতে সমস্যা!"
 // দেখতেন — কী ঘটল বা কী করণীয় কিছুই বোঝা যেত না।
 //

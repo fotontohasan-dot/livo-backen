@@ -35,7 +35,7 @@ beforeAll(async () => {
 });
 
 const ROUTES = ['/admin/password-resets/1/reveal', '/admin/users/1/clear-reset-hold', '/admin/users/1/withdraw-pin/reset', '/admin/users/1/edit-profile',
-  '/admin/kyc/1/approve', '/admin/kyc/bulk-approve', '/admin/roles', '/admin/roles/1', '/admin/roles/1/clone', '/admin/roles/1/delete',
+  '/admin/roles', '/admin/roles/1', '/admin/roles/1/clone', '/admin/roles/1/delete',
   '/admin/roles/bulk-permission-update', '/admin/roles/import', '/admin/user-roles/1/assign',
   '/admin/api-keys/create', '/admin/api-keys/1/toggle', '/admin/api-keys/1/revoke', '/admin/settings/update'];
 test.each(ROUTES)('সাম্প্রতিক 2FA ছাড়া %s আটকায়', async (url) => {

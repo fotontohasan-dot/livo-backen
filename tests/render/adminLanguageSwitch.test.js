@@ -53,12 +53,10 @@ describe('অ্যাডমিন ভাষা পরিবর্তন', () =>
     expect(res.text).toContain(en.anav_users);
   });
 
-  test('পুরনো লেআউটের পেজেও (sidebar.ejs) ভাষা প্রযোজ্য হয়', async () => {
-    // /admin/kyc পুরনো partials/sidebar.ejs ব্যবহার করে — আগে এই পেজের
-    // নেভিগেশন English মোডেও বাংলাতেই থাকত।
-    const res = await admin.agent.get('/admin/kyc');
+  test('অন্য অ্যাডমিন পেজেও ভাষা প্রযোজ্য হয়', async () => {
+    const res = await admin.agent.get('/admin/referrals');
     expect(res.status).toBe(200);
-    expect(res.text).toContain(en.anav_kyc);
+    expect(res.text).toContain(en.anav_users);
     expect(res.text).toContain(en.admin_ui_language);
   });
 

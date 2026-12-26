@@ -67,8 +67,6 @@ const NAV = [
     items: [
       { id: 'users', href: '/admin/users', label: 'All users', labelKey: 'anav_users', icon: 'fa-users',
         active: 'users', permission: 'users_view', match: ['/admin/users/'] },
-      { id: 'kyc', href: '/admin/kyc', label: 'KYC', labelKey: 'anav_kyc', icon: 'fa-id-card',
-        active: 'kyc', permission: 'kyc_view', badge: 'kyc' },
       { id: 'password-resets', href: '/admin/password-resets', label: 'Password resets', labelKey: 'anav_password_resets', icon: 'fa-key',
         active: 'password-resets', permission: 'users_view' },
       { id: 'agents', href: '/admin/agents', label: 'Agents', labelKey: 'anav_agents', icon: 'fa-user-tie',
@@ -278,8 +276,7 @@ const QUICK_ACTIONS = [
   { id: 'sync-games', type: 'post', href: '/admin/games/sync', labelKey: 'anav_qa_sync_games', icon: 'fa-rotate', permission: 'games_manage', confirmKey: 'anav_qa_sync_games_confirm' },
   { id: 'clear-cache', type: 'post', href: '/admin/cache/clear', labelKey: 'anav_qa_clear_cache', icon: 'fa-broom', permission: 'cron_jobs_manage', confirmKey: 'anav_qa_clear_cache_confirm', danger: true },
   { id: 'pending-deposits', type: 'link', href: '/payment/admin/payments?tab=deposit', labelKey: 'anav_qa_pending_deposits', icon: 'fa-arrow-down', permission: 'payments_view' },
-  { id: 'pending-withdrawals', type: 'link', href: '/payment/admin/payments?tab=withdraw', labelKey: 'anav_qa_pending_withdrawals', icon: 'fa-arrow-up', permission: 'payments_view' },
-  { id: 'pending-kyc', type: 'link', href: '/admin/kyc', labelKey: 'anav_qa_pending_kyc', icon: 'fa-id-card', permission: 'kyc_view' }
+  { id: 'pending-withdrawals', type: 'link', href: '/payment/admin/payments?tab=withdraw', labelKey: 'anav_qa_pending_withdrawals', icon: 'fa-arrow-up', permission: 'payments_view' }
 ];
 
 // ---------------------------------------------------------------------------

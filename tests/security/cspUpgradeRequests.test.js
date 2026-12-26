@@ -18,7 +18,7 @@ function cspIn(NODE_ENV) {
     cwd: ROOT, encoding: 'utf8', timeout: 50000,
     env: {
       ...process.env, NODE_ENV, REDIS_ENABLED: 'false', REDIS_URL: '', PUBLIC_APP_URL: 'https://site.example',
-      SESSION_SECRET: secret(), KYC_ENCRYPTION_KEY: secret(), SETTINGS_ENCRYPTION_KEY: secret(), BACKUP_ENCRYPTION_KEY: secret()
+      SESSION_SECRET: secret(), SETTINGS_ENCRYPTION_KEY: secret(), BACKUP_ENCRYPTION_KEY: secret()
     }
   });
   const m = /CSP=(.*)/.exec(r.stdout);

@@ -248,37 +248,4 @@ const requireVerifiedEmail = async (req, res, next) => {
   }
 };
 
-// ==================== KYC গেট ====================
-// উইথড্র পাথে আগে কোনো KYC যাচাই ছিলই না — ইমেইল ভেরিফাই আর PIN-ই ছিল
-// একমাত্র পরিচয় গেট, অর্থাৎ কে টাকা তুলছে তা কখনো যাচাই হতো না।
-// requireVerifiedEmail-এর মতোই fail-closed: যাচাই করা না গেলে পাস দেওয়া হয় না।
-const requireApprovedKyc = async (req, res, next) => {
-  if (!(req.session && req.session.user)) return res.redirect('/login');
-
-  try {
-    const r = await pool.query(
-      `SELECT status FROM kyc_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
-      [req.session.user.id]
-    );
-    const status = r.rows[0] && r.rows[0].status;
-
-    if (status === 'approved') return next();
-    if (!(await require('../services/withdrawPolicy').isKycRequired())) return next();
-
-    const key = status === 'pending' ? 'auth_kyc_pending' : 'auth_kyc_required';
-    if (req.path.includes('/api/')) {
-      return res.status(403).json({ success: false, error: tr(req, key) });
-    }
-    req.flash && req.flash('error', tr(req, key));
-    return res.redirect('/extra/kyc');
-  } catch (err) {
-    console.error('requireApprovedKyc error:', err.message);
-    if (req.path.includes('/api/')) {
-      return res.status(503).json({ success: false, error: tr(req, 'auth_status_unavailable') });
-    }
-    req.flash && req.flash('error', tr(req, 'auth_status_unavailable'));
-    return res.redirect('/profile');
-  }
-};
-
-module.exports = { isAuth, isAdmin, isAdminForbidden, isAdminOrNotFound, requireAuth, requireAdmin, requireVerifiedEmail, requireApprovedKyc };
+module.exports = { isAuth, isAdmin, isAdminForbidden, isAdminOrNotFound, requireAuth, requireAdmin, requireVerifiedEmail };

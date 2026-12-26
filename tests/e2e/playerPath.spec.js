@@ -37,7 +37,6 @@ test('রেজিস্ট্রেশন থেকে রিসেটের �
   await human();
   await Promise.all([page.waitForURL((u) => !u.pathname.includes('/register')), page.click('#registerSubmitBtn')]);
   const { id } = await one('SELECT id FROM users WHERE username = $1', [username]);
-  await pool.query(`INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, status) VALUES ($1, 'Test User', 'nid', '1234567890', 'approved')`, [id]);
   await pool.query("INSERT INTO site_settings (key, value) VALUES ('withdrawal_window_mode', 'open') ON CONFLICT (key) DO UPDATE SET value = 'open'");
   method = (await one("INSERT INTO payment_methods (method, account_number, account_name, account_type, status) VALUES ('nagad', '01712345678', 'E2E', 'agent', 'active') RETURNING id")).id;
 

@@ -6,7 +6,7 @@
 // অডিটে ধরা পড়া বাগগুলোর ধরনটা ছিল *ডেটা-নির্ভর*: তালিকা খালি থাকলে লুপ চলত না, তাই পেজ
 // 200 দিত; একটাও সারি থাকলেই টেমপ্লেটের undefined ভ্যারিয়েবল/টাইপ এরর 500 করত।
 //
-// তাই এখানে প্রতিটা পেজের জন্য আসল সারি সিড করা হয় (ইউজার, ডিপোজিট, উইথড্র, KYC,
+// তাই এখানে প্রতিটা পেজের জন্য আসল সারি সিড করা হয় (ইউজার, ডিপোজিট, উইথড্র,
 // রেফারেল, টাকা ট্রানজেকশন) এবং তারপর পেজ রেন্ডার করা হয়। EJS-এ undefined ভ্যারিয়েবল
 // রেফারেন্স করলে res.render() next(err)-এ যায় → 500, তাই এই চেকেই সেটা ধরা পড়ে।
 // ---------------------------------------------------------------------------
@@ -54,12 +54,6 @@ describe('অ্যাডমিন পেজ রেন্ডার স্মো�
       [subjectId]
     );
     await pool.query(
-      `INSERT INTO kyc_requests (user_id, status) VALUES ($1,'pending')`,
-      [subjectId]
-    ).catch(async () => {
-      // স্কিমা ভিন্ন হলে (অতিরিক্ত NOT NULL কলাম) KYC সিড ছাড়াই চলবে — পেজ তবু রেন্ডার হতে হবে
-    });
-    await pool.query(
       `INSERT INTO referrals (referrer_id, referred_id) VALUES ($1,$2)
        ON CONFLICT DO NOTHING`,
       [referrerId, subjectId]
@@ -71,7 +65,6 @@ describe('অ্যাডমিন পেজ রেন্ডার স্মো�
     ['/admin/users', 'ইউজার তালিকা'],
     ['/admin/transactions', 'ট্রানজেকশন'],
     ['/admin/referrals', 'রেফারেল'],
-    ['/admin/kyc', 'KYC'],
     ['/admin/backups', 'ব্যাকআপ'],
     ['/admin/leaderboard', 'লিডারবোর্ড'],
     ['/payment/admin/payments', 'পেমেন্ট তালিকা'],

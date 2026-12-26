@@ -52,11 +52,11 @@ describe('envValidator — SESSION_SECRET fail-fast (64+)', () => {
     expect(validateEnv().errors.some(e => e.includes('SESSION_SECRET'))).toBe(false);
   });
 
-  const KEYS = ['KYC_ENCRYPTION_KEY', 'SETTINGS_ENCRYPTION_KEY', 'BACKUP_ENCRYPTION_KEY'];
+  const KEYS = ['SETTINGS_ENCRYPTION_KEY', 'BACKUP_ENCRYPTION_KEY'];
   const setKeys = (over = {}) => Object.assign(process.env, { SESSION_SECRET: 'a'.repeat(64), ...Object.fromEntries(KEYS.map((k) => [k, k.repeat(2)])), ...over });
   const keyErrors = () => validateEnv().errors.filter((e) => KEYS.some((k) => e.includes(k)));
 
-  test('production: তিনটি আলাদা কী থাকলে চলে; যেকোনোটা না থাকলে, ফাঁকা বা ছোট হলে error', () => {
+  test('production: দুটি আলাদা কী থাকলে চলে; যেকোনোটা না থাকলে, ফাঁকা বা ছোট হলে error', () => {
     process.env.NODE_ENV = 'production';
     setKeys();
     expect(keyErrors()).toEqual([]);
@@ -67,9 +67,9 @@ describe('envValidator — SESSION_SECRET fail-fast (64+)', () => {
     }
   });
 
-  test('production: যেকোনো দুটো কী একই হলে error, আর মান বার্তায় থাকে না', () => {
+  test('production: দুটো কী একই হলে error, আর মান বার্তায় থাকে না', () => {
     process.env.NODE_ENV = 'production';
-    for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) {
+    for (const [a, b] of [[0, 1]]) {
       setKeys({ [KEYS[a]]: 'same-value-'.repeat(4), [KEYS[b]]: ` ${'same-value-'.repeat(4)} ` });
       const errors = keyErrors();
       expect(errors).toHaveLength(1);

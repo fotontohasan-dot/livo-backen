@@ -13,7 +13,6 @@ const path = require('path');
     { name: 'matches', path: '/matches' },
     { name: 'leaderboard', path: '/leaderboard' },
     { name: 'profile', path: '/profile' },
-    { name: 'kyc', path: '/extra/kyc' },
     { name: 'coins', path: '/coins' },
     { name: 'news', path: '/news' },
     { name: 'tournaments', path: '/tournaments' },

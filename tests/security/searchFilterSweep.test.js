@@ -7,7 +7,7 @@ const { confirmAdmin2FA } = require('../helpers/admin2fa');
 const ADMIN_PAGES = `/admin/activity /admin/activity/export.csv /admin/agents /admin/api-logs /admin/api-logs/export.csv /admin/api/analytics
  /admin/api/bets-live /admin/api/palette/transactions /admin/api/notification-feed /admin/audit-logs /admin/audit-logs/export.csv /admin/audit-logs/export.xlsx
  /admin/bets /admin/bonuses /admin/bot-logs /admin/bot-monitoring /admin/bot-monitoring/ip-rules /admin/cron-jobs /admin/dashboard /admin/deposits
- /admin/duplicate-accounts /admin/fraud-logs /admin/fraud-monitoring /admin/games /admin/kyc /admin/leaderboard /admin/leaderboard/contest/history
+ /admin/duplicate-accounts /admin/fraud-logs /admin/fraud-monitoring /admin/games /admin/leaderboard /admin/leaderboard/contest/history
  /admin/leaderboard/contest/payouts /admin/localization /admin/login-history /admin/matches /admin/news /admin/notifications /admin/password-resets /admin/queues
  /admin/referrals /admin/reports /admin/stuck-rounds /admin/support /admin/tickets /admin/transactions /admin/user-roles /admin/users /admin/vip
  /admin/vip/history /admin/withdrawals /api/admin/db-gaming/casino-effects-check /api/admin/db-gaming/transfers /api/live-casino/admin/bad-debts

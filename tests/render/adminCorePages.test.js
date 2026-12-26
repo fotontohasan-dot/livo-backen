@@ -91,7 +91,7 @@ describe('ইউজার বিস্তারিত', () => {
     expect(res.text).toMatch(new RegExp(`class="ui-tab is-active" href="/admin/users/${player.id}\\?tab=${tab}"`));
   });
 
-  test('প্রোফাইল কার্ড: নাম, VIP, KYC, ব্যালেন্স, ঝুঁকি; দ্রুত কাজ', async () => {
+  test('প্রোফাইল কার্ড: নাম, VIP, ব্যালেন্স, ঝুঁকি; দ্রুত কাজ', async () => {
     const res = await admin.agent.get(`/admin/users/${player.id}`);
     expect(res.text).toContain(player.username);
     expect(res.text).toContain('VIP ');

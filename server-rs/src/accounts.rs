@@ -584,7 +584,7 @@ impl Visit<'_> {
             .query_one(
                 r#"INSERT INTO users AS u (username, email, phone, password, role, coins, referral_code, referred_by_id, created_at) VALUES ($1, $2, $3, $4, 'user', 0, $5, $6, NOW())
                    RETURNING id, json_build_object('id', id, 'username', username, 'email', email, 'phone', phone, 'full_name', full_name, 'avatar', avatar, 'role', role, 'role_key', role_key, 'coins', coins::text,
-                       'demo_balance', demo_balance::text, 'vip_level', vip_level, 'total_points', total_points::text, 'referral_code', referral_code, 'email_verified', email_verified, 'kyc_status', kyc_status,
+                       'demo_balance', demo_balance::text, 'vip_level', vip_level, 'total_points', total_points::text, 'referral_code', referral_code, 'email_verified', email_verified,
                        'created_at', to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'preferred_language', preferred_language, 'agent_id', agent_id, 'is_banned', is_banned)"#,
                 &[&username, &mail, &phone, &hash?, &referral_code(username)?, &referrer],
             )

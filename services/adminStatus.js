@@ -2,7 +2,7 @@
 // ---------------------------------------------------------------------------
 // অ্যাডমিন শেলের তিনটে লাইভ জিনিসের ডেটা — সব শুধু পড়া (SELECT), কোনো লেখা নয়:
 //
-//   pendingCounts()      সাইডবার/বটম-বারের লাইভ ব্যাজ: পেমেন্ট, KYC, টিকেট, চ্যাট
+//   pendingCounts()      সাইডবার/বটম-বারের লাইভ ব্যাজ: পেমেন্ট, টিকেট, চ্যাট
 //   notificationFeed()   টপবারের ঘণ্টা: শেষ ২০টা ঘটনা (ডিপোজিট, উত্তোলন, প্রোভাইডারের সমস্যা)
 //   systemStatus()       টপবারের বিন্দু: সার্ভার, ডাটাবেস, Redis, কিউ, ব্যাকআপ, প্রোভাইডার
 //
@@ -42,16 +42,15 @@ async function count(sql, params) {
 }
 
 /** লাইভ ব্যাজের সংখ্যা। support = এমন ইউজার যাদের না-পড়া মেসেজ আছে (খোলা কথোপকথন)। */
-async function pendingCounts(can = { payments: true, kyc: true, support: true }) {
+async function pendingCounts(can = { payments: true, support: true }) {
   const zero = Promise.resolve(0);
-  const [deposits, withdrawals, chats, kyc, support] = await Promise.all([
+  const [deposits, withdrawals, chats, support] = await Promise.all([
     can.payments ? count(`SELECT COUNT(*)::int AS c FROM payment_requests WHERE type='deposit' AND status='pending'`) : zero,
     can.payments ? count(`SELECT COUNT(*)::int AS c FROM payment_requests WHERE type='withdraw' AND status='pending'`) : zero,
     can.support ? count(`SELECT COUNT(*)::int AS c FROM chat_messages WHERE is_admin=false AND is_read=false`) : zero,
-    can.kyc ? count(`SELECT COUNT(*)::int AS c FROM kyc_requests WHERE status='pending'`) : zero,
     can.support ? count(`SELECT COUNT(DISTINCT sender_id)::int AS c FROM chat_messages WHERE is_admin=false AND is_read=false`) : zero
   ]);
-  return { deposits, withdrawals, payments: deposits + withdrawals, chats, kyc, support };
+  return { deposits, withdrawals, payments: deposits + withdrawals, chats, support };
 }
 
 /** প্রোভাইডারের সমস্যা — স্থগিত ইন্টিগ্রেশন আর ব্যর্থ sync। */

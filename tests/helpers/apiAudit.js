@@ -10,7 +10,7 @@ const ACCESS = require('../fixtures/routeAccess.json');
 const GROUPS = [
   ['Admin', /^\/admin|^\/payment\/(approve|reject|admin|bulk)/], ['Agent', /^\/(ag|agent)(\/|$)/],
   ['Payment callback', /callback|webhook|\/payment\/(success|fail|cancel|ipn)|^\/wallet/],
-  ['KYC', /kyc/i], ['Withdrawal', /withdraw/i], ['Deposit ও Payment', /^\/payment|deposit/i],
+  ['Withdrawal', /withdraw/i], ['Deposit ও Payment', /^\/payment|deposit/i],
   ['Prediction', /prediction|^\/(matches|accumulator|my-bets|sports)/i], ['Referral', /refer/i],
   ['Game', /^\/(games?|live-casino|casino|db-gaming|api\/(live|casino|games|dbg))/i],
   ['Balance', /coins|balance|wallet/i], ['Profile', /^\/profile/], ['অন্যান্য', /./]

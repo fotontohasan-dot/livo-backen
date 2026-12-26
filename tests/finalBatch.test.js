@@ -72,31 +72,6 @@ describe('#33 অ্যাডমিনের মিশন কনফিগ স্
   });
 });
 
-describe('#3 KYC শুধু লেখা তথ্য', () => {
-  const admin = codeOnly(read('routes', 'admin.js'));
-
-  test('পুরনো ডকুমেন্ট রুট পারমিশন চায়, ক্যাশ হয় না, কোনো ঠিকানা থেকে ফাইল আনে না', () => {
-    const at = admin.indexOf("router.get('/kyc/:id/document'");
-    const block = admin.slice(at, admin.indexOf('});', at));
-    expect(block).toMatch(/rbac\.requirePermission\('kyc_view'\)/);
-    expect(block).toMatch(/no-store, private/);
-    expect(block).toMatch(/404/);
-    expect(block).not.toMatch(/fetch|document_url/);
-  });
-
-  test('document_url অ্যাডমিন ভিউ বা ব্রাউজারে যায় না', () => {
-    expect(read('views', 'admin', 'kyc.ejs')).not.toMatch(/document_url/);
-    expect(read('views', 'admin', 'kyc.ejs')).not.toMatch(/jsonScriptSafe\(kycList/);
-    expect(read('public', 'js', 'admin-kyc.js')).not.toMatch(/document_url/);
-  });
-
-  test('নিয়ম ডকুমেন্টেড: ফাইল/বাইরের URL নয়, kyc_view', () => {
-    const doc = read('docs', 'KYC_STORAGE.md');
-    expect(doc).toMatch(/বাইরের URL[\s\S]*গ্রহণ করা হয় না/);
-    expect(doc).toMatch(/kyc_view/);
-  });
-});
-
 describe('#45 CSP কড়াকড়ির পথ', () => {
   const app = codeOnly(read('app.js'));
 

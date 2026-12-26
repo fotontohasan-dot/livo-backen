@@ -23,7 +23,7 @@ const LEGACY_DESTINATIONS = [
   '/admin/audit-logs', '/admin/backups', '/admin/bets', '/admin/bonuses', '/admin/bot-logs',
   '/admin/bot-monitoring', '/admin/bot-monitoring/ip-rules', '/admin/cache', '/admin/cron-jobs',
   '/admin/diagnostics', '/admin/duplicate-accounts', '/admin/fraud-logs', '/admin/fraud-monitoring',
-  '/admin/games', '/admin/kyc', '/admin/leaderboard', '/admin/localization', '/admin/login-history',
+  '/admin/games', '/admin/leaderboard', '/admin/localization', '/admin/login-history',
   '/admin/matches', '/admin/news', '/admin/notification-templates', '/admin/notifications',
   '/admin/promotions', '/admin/queues', '/admin/referrals', '/admin/reports', '/admin/roles',
   '/admin/roles/matrix', '/admin/security-overview', '/admin/sentry-status', '/admin/settings',

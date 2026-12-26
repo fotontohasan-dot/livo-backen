@@ -36,7 +36,7 @@
       locals.noindex স্পষ্টভাবে দেওয়া থাকলে সেটাই মানা হয়; নইলে পাথ দেখে
       সিদ্ধান্ত। ডিফল্ট ইনডেক্সযোগ্য, কারণ পাবলিক পেজই বেশি। %>
   <% const __path = (locals.currentPath || (typeof originalUrl !== 'undefined' ? originalUrl : '') || '');
-     const __private = /^\/(admin|profile|payment|kyc|extra|settings|wallet|transactions)/.test(__path);
+     const __private = /^\/(admin|profile|payment|extra|settings|wallet|transactions)/.test(__path);
      const __noindex = (typeof locals.noindex !== 'undefined') ? locals.noindex : __private; %>
   <% if (__noindex) { %>
   <meta name="robots" content="noindex, nofollow">

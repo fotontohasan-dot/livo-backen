@@ -376,7 +376,7 @@ impl Teller<'_> {
         let s = settings(
             self.tx,
             &[
-                "withdrawal_window_mode", "withdrawal_window_start", "withdrawal_window_end", "withdrawal_window_timezone", "post_reset_hold_hours", "kyc_required_for_withdrawal", "min_withdraw",
+                "withdrawal_window_mode", "withdrawal_window_start", "withdrawal_window_end", "withdrawal_window_timezone", "post_reset_hold_hours", "min_withdraw",
                 "max_withdraw_per_request", "max_withdraw_per_day", "commission_enforcement_enabled", "withdraw_commission_percent",
             ],
         )
@@ -407,10 +407,6 @@ impl Teller<'_> {
             .await
             .noted()?;
         me?;
-        if set(&s, "kyc_required_for_withdrawal") == Some("1") {
-            let last = self.tx.query_opt("SELECT status = 'approved' FROM kyc_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1", &[&self.user]).await.noted()??;
-            (last.try_get::<_, Option<bool>>(0).noted()? == Some(true)).then_some(())?;
-        }
         // টাকা যায় শুধু সেভ করা অ্যাকাউন্টে; ফর্ম থেকে শুধু তার id
         let card = self.tx.query_opt("SELECT COALESCE(bank_name, ''), account_number, wallet_kind FROM bank_cards WHERE id = $1 AND user_id = $2 FOR SHARE", &[&wallet, &self.user]).await.noted()??;
         let method = payout(card.try_get::<_, &str>(2).noted()?, card.try_get::<_, &str>(0).noted()?);

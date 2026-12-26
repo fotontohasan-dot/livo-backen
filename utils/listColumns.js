@@ -5,11 +5,11 @@ const PAYMENT_ROW_COLS = `pr.id, pr.user_id, pr.type, pr.method, pr.amount, pr.t
 const PAYMENT_LIST_COLS = `${PAYMENT_ROW_COLS}, u.username, u.avatar`;
 
 const USER_DETAIL_COLS = `id, username, email, phone, full_name, avatar, role, role_key, coins, total_deposited, total_turnover, total_points,
-  vip_level, referral_code, is_banned, admin_note, kyc_status, last_login, last_ip, login_count, created_at, email_verified, totp_enabled,
+  vip_level, referral_code, is_banned, admin_note, last_login, last_ip, login_count, created_at, email_verified, totp_enabled,
   self_exclude_until, deleted_at, agent_id`;
 
 const PROFILE_COLS = `id, username, email, phone, full_name, avatar, role, coins, demo_balance, total_points, loyalty_points, vip_level,
-  referral_code, email_verified, kyc_status, created_at, preferred_language, agent_id`;
+  referral_code, email_verified, created_at, preferred_language, agent_id`;
 
 const API_KEY_COLS = 'k.id, k.name, k.description, k.scopes, k.enabled, k.expires_at, k.last_used, k.created_by, k.created_at';
 

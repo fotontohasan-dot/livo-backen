@@ -7,7 +7,7 @@
 // JavaScript থাকতে পারে; তখন পেজ "রেন্ডার হয়েছে" মনে হয় অথচ ব্রাউজারে সব
 // ইন্টারঅ্যাকশন মরে থাকে।
 //
-// ঠিক সেটাই হয়েছিল: kyc.ejs-এ একটা `${...}` ইন্টারপোলেশন হুবহু ব্রাউজারে
+// ঠিক সেটাই হয়েছিল: একটা ভিউয়ে একটা `${...}` ইন্টারপোলেশন হুবহু ব্রাউজারে
 // চলে যাচ্ছিল (ফাইলটা admin-layout-এর body ব্যাকটিক প্যাটার্ন ব্যবহার করে না),
 // ফলে গোটা স্ক্রিপ্ট ব্লক সিনট্যাক্স এররে ভেঙে পড়ত — মডাল, বাল্ক অ্যাকশন,
 // ডকুমেন্ট প্রিভিউ কিছুই কাজ করত না। Jest সেটা ধরেনি, ধরেছিল E2E।
@@ -19,7 +19,7 @@ const { pool } = require('../../db');
 const { cleanupUsers } = require('../helpers/cleanup');
 
 const PAGES = [
-  '/admin', '/admin/users', '/admin/kyc', '/admin/features', '/admin/settings',
+  '/admin', '/admin/users', '/admin/features', '/admin/settings',
   '/admin/reports', '/admin/security-overview', '/admin/audit-logs',
   '/admin/matches', '/admin/games', '/admin/news', '/admin/announcements',
   '/payment/admin/payments', '/payment/admin/deposits',

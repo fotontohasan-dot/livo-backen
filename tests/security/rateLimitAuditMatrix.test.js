@@ -63,7 +63,6 @@ const CEILINGS = {
   resetLimiter:             { maxAtMost: 10,  windowAtLeast: 15 * 60 * 1000 },
   verifyResendLimiter:      { maxAtMost: 10,  windowAtLeast: 15 * 60 * 1000 },
   accountSecurityLimiter:   { maxAtMost: 10,  windowAtLeast: 15 * 60 * 1000 },
-  kycLimiter:               { maxAtMost: 10,  windowAtLeast: 60 * 60 * 1000 },
   paymentLimiter:           { maxAtMost: 30,  windowAtLeast: 15 * 60 * 1000 },
   financialLimiter:         { maxAtMost: 30,  windowAtLeast: 15 * 60 * 1000 },
   adminFinancialLimiter:    { maxAtMost: 60,  windowAtLeast: 15 * 60 * 1000 },

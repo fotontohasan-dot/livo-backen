@@ -50,7 +50,7 @@ if (missing.length && !process.env.E2E_SKIP_WEBSERVER) {
   );
 }
 
-// টেস্ট প্রসেসেও একই মান দরকার (DB assertion ও KYC URL তৈরির জন্য)।
+// টেস্ট প্রসেসেও একই মান দরকার (DB assertion-এর জন্য)।
 for (const [key, value] of Object.entries(webServerEnv)) {
   if (process.env[key] === undefined) process.env[key] = value;
 }

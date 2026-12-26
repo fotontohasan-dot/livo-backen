@@ -329,36 +329,6 @@ test.describe('গুরুত্বপূর্ণ ইউজার ফ্লো
     }
   });
 
-  test('KYC জমাদান — ইনপুট ভ্যালিডেশনসহ সফল সাবমিশন (শুধু লেখা তথ্য)', async ({ page }) => {
-    await restoreSession(page, sessionCookies);
-    const issues = attachErrorTracking(page);
-    const setKyc = (v) => pool.query("INSERT INTO site_settings (key, value) VALUES ('kyc_required_for_withdrawal', $1) ON CONFLICT (key) DO UPDATE SET value = $1", [v]);
-    await setKyc('1'); // পাতা শুধু সেটিং চালু থাকলে খোলে
-    await page.goto('/extra/kyc', { waitUntil: 'domcontentloaded' });
-
-    await page.fill('input[name="full_name"]', 'Test KYC Name');
-    await page.selectOption('select[name="document_type"]', { index: 1 });
-    await page.fill('input[name="document_number"]', 'NID-E2E-' + Date.now());
-
-    await page.fill('input[name="date_of_birth"]', '1990-05-17');
-
-    const [kycResponse] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/extra/kyc') && r.request().method() === 'POST'),
-      page.click('#submitBtn')
-    ]);
-    // DB assertion-এর আগে HTTP ফল যাচাই — ভ্যালিডেশন/রেট-লিমিট/সার্ভার এরর হলে
-    // ব্যর্থতাটা এখানেই সঠিক কারণসহ ধরা পড়বে, "সারি পাওয়া যায়নি" হয়ে নয়।
-    expect(kycResponse.status(), 'POST /extra/kyc গ্রহণ করা উচিত').toBeLessThan(400);
-    assertClean(issues);
-
-    const kyc = await pool.query(
-      `SELECT k.status FROM kyc_requests k JOIN users u ON k.user_id = u.id WHERE u.username = $1 ORDER BY k.created_at DESC LIMIT 1`,
-      [username]
-    );
-    expect(kyc.rows[0]?.status).toBe('pending');
-    await setKyc('0');
-  });
-
   test('ডিপোজিট — bKash ম্যানুয়াল ফ্লো (init → পেমেন্ট বিবরণী সাবমিট)', async ({ page }) => {
     // ডিপোজিট পেজের পেমেন্ট নম্বরের একমাত্র উৎস অ্যাডমিন-নিয়ন্ত্রিত payment_methods টেবিল
     // (routes/payment.js → services/paymentMethods.listActivePublic)। CI-র ফ্রেশ DB-তে সেখানে
@@ -515,10 +485,10 @@ test.describe('অ্যাডমিন ফ্লো', () => {
     assertClean(issues);
   });
 
-  test('অ্যাডমিন ইউজার তালিকা ও KYC রিকোয়েস্ট তালিকা — গুরুত্বপূর্ণ অ্যাডমিন অ্যাকশন পেজ', async ({ page }) => {
+  test('অ্যাডমিন ইউজার ও লেনদেন তালিকা — গুরুত্বপূর্ণ অ্যাডমিন অ্যাকশন পেজ', async ({ page }) => {
     await restoreSession(page, adminSessionCookies);
     const issues = attachErrorTracking(page);
-    for (const path of ['/admin/users', '/admin/kyc', '/admin/transactions']) {
+    for (const path of ['/admin/users', '/admin/transactions']) {
       const res = await page.goto(path, { waitUntil: 'domcontentloaded' });
       expect(res.status(), `${path} status`).toBeLessThan(500);
     }

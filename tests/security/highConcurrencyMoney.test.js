@@ -41,7 +41,7 @@ async function makeUser({ coins = 0 } = {}) {
 describe('টাকা-বের-হওয়ার পথে ১০০ সমান্তরাল রিকোয়েস্ট — ডাবল-স্পেন্ড হয় না', () => {
   test('একই ব্যালেন্সে ১০০টি একসাথে উইথড্র: ঠিক একটি সফল, ব্যালেন্স ঋণাত্মক হয় না', async () => {
     const amount = 1000;
-    const u = await makeWithdrawUser(amount); // verified + KYC approved + PIN, ব্যালেন্স = amount
+    const u = await makeWithdrawUser(amount); // verified + PIN, ব্যালেন্স = amount
     await openWithdrawWindow();
     const walletId = await walletIdOf(u.id);
     const page = await u.agent.get('/payment/withdraw').set('User-Agent', REALISTIC_UA);

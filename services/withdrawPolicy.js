@@ -8,7 +8,6 @@ const securityResetGuard = require('./securityResetGuard');
 const HOLD_KEY = 'post_reset_hold_hours';
 const DEFAULT_HOLD_HOURS = 0; // বন্ধ (মালিকের সিদ্ধান্ত); দরকার হলে অ্যাডমিন সেটিংয়ে চালু করা যায়
 const MAX_HOLD_HOURS = 720;
-const KYC_KEY = 'kyc_required_for_withdrawal';
 
 /** পূর্ণসংখ্যা ঘণ্টা ০–৭২০, নইলে null */
 function parseHoldHours(raw) {
@@ -84,13 +83,7 @@ async function clearHold(userId, adminId) {
   });
 }
 
-/** উইথড্রর আগে অনুমোদিত KYC লাগবে কি না। ডিফল্ট না (মালিকের সিদ্ধান্ত); অ্যাডমিন সেটিংয়ে '1' থাকলে তবেই। */
-async function isKycRequired(db = pool) {
-  const r = await db.query('SELECT value FROM site_settings WHERE key = $1', [KYC_KEY]);
-  return !!(r.rows[0] && r.rows[0].value === '1');
-}
-
 module.exports = {
-  KYC_KEY, isKycRequired, HOLD_KEY, DEFAULT_HOLD_HOURS, MAX_HOLD_HOURS, parseHoldHours,
+  HOLD_KEY, DEFAULT_HOLD_HOURS, MAX_HOLD_HOURS, parseHoldHours,
   getHoldHours, holdActiveSql, resetHold, holdMessage, blockDuringHold, clearHold
 };

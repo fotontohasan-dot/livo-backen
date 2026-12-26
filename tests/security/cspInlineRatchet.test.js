@@ -19,7 +19,7 @@ const EXTS = ['.ejs', '.html'];
 
 // বর্তমান বেসলাইন। এটা লক্ষ্য নয়, ছাদ — প্রতিটা মাইগ্রেশনের পরে নামে।
 // 250/273 (8666dbe) → 233/272: views/profile/security.ejs
-//                    → 219/271: views/admin/kyc.ejs
+//                    → 219/271: একটা অ্যাডমিন পাতা (পরে মুছে ফেলা)
 //                    → 192/269: views/profile/chat.ejs, views/admin/games.ejs
 //                    → 183/258: CSRF ইনজেক্টর (১০ কপি) + views/payment/admin.ejs
 //                    → 176/257: views/admin/chat.ejs

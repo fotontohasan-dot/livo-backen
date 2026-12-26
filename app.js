@@ -782,7 +782,7 @@ app.use((req, res, next) => {
   res.locals.error = req.session.flash ? req.flash('error') : [];
   // views/partials/head.ejs ফ্ল্যাশ মেসেজ ইনলাইন <script>-এ নিরাপদে বসানোর জন্য এটা ব্যবহার করে।
   // আগে JSON.stringify(String(value)) করত — array/object পাঠালে String() সেটাকে "[object Object],..."
-  // এ ভেঙে ফেলত (analytics.ejs, kyc.ejs, payment/admin.ejs, profile/wheel.ejs ভাঙত)। এখন value-টা
+  // এ ভেঙে ফেলত (analytics.ejs, payment/admin.ejs, profile/wheel.ejs ভাঙত)। এখন value-টা
   // সরাসরি JSON.stringify হয় (array/object/string/number সব ঠিকভাবে সিরিয়ালাইজ হয়), আর
   // </script>, <!--, লাইন-সেপারেটর ক্যারেক্টার escape করা হয় যাতে JSON স্ট্রিং-এর ভেতরের কোনো
   // ইউজার/অ্যাডমিন কনটেন্ট দিয়ে <script> ব্লক ভাঙা বা HTML ইনজেক্ট করা না যায়।
@@ -950,7 +950,6 @@ app.get('/metrics', requireMetricsAccess, async (req, res) => {
 });
 app.get('/privacy', (req, res) => res.render('privacy'));
 app.get('/terms', (req, res) => res.render('terms'));
-app.get('/kyc', (req, res) => res.redirect('/extra/kyc'));
 app.get('/rules', (req, res) => res.render('rules'));
 
 // ==================== CSRF সুরক্ষা (Origin যাচাই) ====================

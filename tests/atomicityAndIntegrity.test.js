@@ -122,33 +122,6 @@ describe('#16/#17/#18 রিওয়ার্ড atomicity', () => {
   });
 });
 
-describe('#19/#20/#21 KYC স্টেট মেশিন', () => {
-  const admin = codeOnly(read('routes', 'admin.js'));
-
-  test('approve ও reject শুধু pending থেকে', () => {
-    expect(admin).toMatch(/status = 'approved'[\s\S]{0,120}AND status = 'pending'/);
-    expect(admin).toMatch(/status = 'rejected'[\s\S]{0,160}AND status = 'pending'/);
-  });
-
-  test('pending না হলে 409', () => {
-    expect(admin).toMatch(/409/);
-    expect(admin).toMatch(/admin_kyc_not_pending/);
-    expect(JSON.parse(read('locales', 'bn.json')).admin_kyc_not_pending).toBeTruthy();
-    expect(JSON.parse(read('locales', 'en.json')).admin_kyc_not_pending).toBeTruthy();
-  });
-
-  test('kyc_requests ও users একই ট্রানজেকশনে', () => {
-    expect(admin).toMatch(/client\.query\("UPDATE users SET kyc_status = 'approved'/);
-    expect(admin).toMatch(/client\.query\("UPDATE users SET kyc_status = 'rejected'/);
-  });
-
-  test('একজনের একাধিক pending রিকোয়েস্ট DB-তেই আটকানো', () => {
-    expect(read('migrations.js')).toMatch(/uniq_kyc_pending_per_user/);
-    expect(read('migrations.js')).toMatch(/WHERE status = 'pending'/);
-    expect(read('routes', 'extra.js')).toMatch(/23505/);
-  });
-});
-
 describe('#39/#40 বাজির মার্কেট ও রানার যাচাই', () => {
   const { resolveOdd } = require('../services/oddsResolver');
 

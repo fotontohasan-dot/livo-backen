@@ -111,20 +111,6 @@ describe('Admin Panel', () => {
       expect(res.body.success).toBe(true);
       expect(typeof res.body.deposits).toBe('number');
       expect(typeof res.body.withdrawals).toBe('number');
-      expect(typeof res.body.kyc).toBe('number');
-    });
-
-    test('pending KYC থাকলে সংখ্যায় প্রতিফলিত হয়', async () => {
-      const agent = await makeAdminAgent();
-      const before = await agent.get('/admin/pending-counts');
-      const uname = uniqueUsername();
-      const u = await pool.query(`INSERT INTO users (username, phone, password) VALUES ($1,$2,'x') RETURNING id`, [uname, uniquePhone()]);
-      await pool.query(
-        `INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, document_url, status) VALUES ($1,'T','nid','N1','/media/chat/2026/x-test.jpg','pending')`,
-        [u.rows[0].id]
-      );
-      const after = await agent.get('/admin/pending-counts');
-      expect(after.body.kyc).toBe(before.body.kyc + 1);
     });
   });
 

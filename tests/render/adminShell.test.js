@@ -44,7 +44,7 @@ let su;
 beforeAll(async () => { su = await makeAdmin(); });
 
 describe('একটাই লেআউট', () => {
-  const PAGES = ['/admin', '/admin/kyc', '/admin/promotions', '/admin/users', '/chat/admin',
+  const PAGES = ['/admin', '/admin/promotions', '/admin/users', '/chat/admin',
     '/payment/admin/payments', '/payment/admin/deposits', '/admin/leaderboard', '/admin/system-settings',
     '/admin/vip', '/admin/queues', '/payment/admin/summary'];
 
@@ -62,7 +62,7 @@ describe('একটাই লেআউট', () => {
   });
 
   test('বাইরের CDN থেকে কিছু লোড হয় না — ফন্ট ও আইকন নিজেদের সার্ভারে', async () => {
-    for (const p of ['/admin', '/admin/kyc', '/chat/admin']) {
+    for (const p of ['/admin', '/chat/admin']) {
       const res = await su.agent.get(p);
       expect(res.text).not.toMatch(/(src|href)="https?:\/\/(cdnjs|fonts\.googleapis|fonts\.gstatic|cdn\.jsdelivr)/);
       expect(res.text).toContain('/fonts/fontawesome/css/all.min.css');
@@ -83,14 +83,14 @@ describe('সাইডবার ও টপবার', () => {
   });
 
   test('সক্রিয় লিংক চিহ্নিত, তার গ্রুপ খোলা', async () => {
-    const res = await su.agent.get('/admin/kyc');
-    expect(res.text).toMatch(/<a href="\/admin\/kyc" class="adm-nav__link is-active" aria-current="page"/);
+    const res = await su.agent.get('/admin/users');
+    expect(res.text).toMatch(/<a href="\/admin\/users" class="adm-nav__link is-active" aria-current="page"/);
     expect(res.text).toMatch(/aria-expanded="true" aria-controls="navgrp-users" data-nav-current/);
   });
 
-  test('লাইভ ব্যাজের জায়গা: পেমেন্ট, KYC, টিকেট, লাইভ চ্যাট', async () => {
+  test('লাইভ ব্যাজের জায়গা: পেমেন্ট, টিকেট, লাইভ চ্যাট', async () => {
     const res = await su.agent.get('/admin');
-    for (const b of ['payments', 'kyc', 'support', 'chats']) expect(res.text).toContain(`data-live-badge="${b}"`);
+    for (const b of ['payments', 'support', 'chats']) expect(res.text).toContain(`data-live-badge="${b}"`);
   });
 
   test('টপবারের চারটা জিনিস: সার্চ, ঘণ্টা, স্ট্যাটাস বিন্দু, ছবি', async () => {
@@ -210,10 +210,10 @@ describe('পুরোনো URL কাজ করে বা ঠিক জায�
 });
 
 describe('লাইভ API', () => {
-  test('notification-counts — পেমেন্ট, KYC, টিকেট, চ্যাট', async () => {
+  test('notification-counts — পেমেন্ট, টিকেট, চ্যাট', async () => {
     const res = await su.agent.get('/admin/api/notification-counts');
     expect(res.status).toBe(200);
-    for (const k of ['deposits', 'withdrawals', 'payments', 'kyc', 'chats', 'support']) expect(typeof res.body[k]).toBe('number');
+    for (const k of ['deposits', 'withdrawals', 'payments', 'chats', 'support']) expect(typeof res.body[k]).toBe('number');
     expect(res.body.payments).toBe(res.body.deposits + res.body.withdrawals);
   });
 

@@ -89,7 +89,7 @@ function packBuffer(buffer) {
   const key = getEncryptionKey();
   if (!key) {
     // প্রোডাকশনে কী না থাকলে প্লেইনটেক্সট ব্যাকআপ লেখা হবে না — fail closed।
-    // ব্যাকআপে users, payment_requests, kyc_requests, coin_transactions সব
+    // ব্যাকআপে users, payment_requests, coin_transactions সব
     // থাকে; কী ছাড়া সেটা ডিস্কে প্লেইনটেক্সটে পড়ে থাকা মানে একটা ফাইল ফাঁস
     // হলেই পূর্ণ ডেটা ব্রিচ। নিঃশব্দে অরক্ষিত ব্যাকআপ তৈরি করার চেয়ে ব্যাকআপ
     // ব্যর্থ হওয়া ভালো — ব্যর্থতা অন্তত চোখে পড়ে।
@@ -464,7 +464,7 @@ const partialAllowed = () => String(process.env.BACKUP_ALLOW_PARTIAL_RESTORE || 
 // পুনরুদ্ধারে আংশিক ডেটা নিয়েও এগোতে হলে BACKUP_ALLOW_PARTIAL_RESTORE=true
 // দিয়ে সচেতনভাবে অনুমতি দিতে হবে — নিঃশব্দে নয়।
 const FINANCIAL_TABLES = new Set([
-  'users', 'coin_transactions', 'payment_requests', 'bets', 'accumulators', 'accumulator_selections', 'kyc_requests', 'loyalty_ledger', 'bank_cards',
+  'users', 'coin_transactions', 'payment_requests', 'bets', 'accumulators', 'accumulator_selections', 'loyalty_ledger', 'bank_cards',
   'agents', 'agent_ledger', 'deposit_turnovers', 'provider_transactions', 'live_wallet_transfers', 'dbg_transfers', 'live_bad_debts',
   'deposit_reversals', 'referral_rewards', 'referral_reward_adjustments', 'referral_deposit_cycles'
 ]);

@@ -1,4 +1,4 @@
-// A-র ডিপোজিট, উইথড্র, অ্যাকাউন্ট ও KYC-তে চিহ্ন বসিয়ে দেখা হয়: B, অতিথি বা B-র খোলা socket কোথাও তা পায় না; A নিজে পায়।
+// A-র ডিপোজিট, উইথড্র, ও অ্যাকাউন্টে চিহ্ন বসিয়ে দেখা হয়: B, অতিথি বা B-র খোলা socket কোথাও তা পায় না; A নিজে পায়।
 jest.mock('express-rate-limit', () => { // এক পরিচয় থেকে শত শত অনুরোধ; সীমাগুলোর নিজের টেস্ট আলাদা
   const pass = () => (req, res, next) => next();
   return Object.assign(pass, jest.requireActual('express-rate-limit'), { rateLimit: pass, default: pass });
@@ -18,8 +18,8 @@ jest.spyOn(console, 'warn').mockImplementation(() => {});
 jest.spyOn(console, 'error').mockImplementation(() => {});
 
 const tag = `${process.pid}${Date.now().toString(36)}`.toUpperCase();
-const TRX = `PRIVTRX${tag}`; const DOC = `PRIVDOC${tag}`; const ACCOUNT = `0179${String(Date.now()).slice(-7)}`; const NAME = `PRIVNAME${tag}`;
-const MARKS = { TRX, DOC, ACCOUNT, NAME };
+const TRX = `PRIVTRX${tag}`; const ACCOUNT = `0179${String(Date.now()).slice(-7)}`; const NAME = `PRIVNAME${tag}`;
+const MARKS = { TRX, ACCOUNT, NAME };
 const found = (text) => Object.entries(MARKS).filter(([, v]) => String(text).includes(v)).map(([k]) => k);
 const reads = routes.filter((r) => r.method === 'GET' && !/^\/(logout|auth|login|register|reset-password|admin|ag)(\/|$)/.test(r.path) && /^(login|public)/.test(ACCESS[r.key] || ''));
 
@@ -31,7 +31,6 @@ beforeAll(async () => {
   const pr = (type, amount) => pool.query('INSERT INTO payment_requests (user_id, type, method, amount, transaction_id, account_number, status) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
     [ra.id, type, 'bkash', amount, type === 'deposit' ? TRX : null, ACCOUNT, 'pending']).then((r) => r.rows[0].id);
   ids = [ra.id, Number(card), await pr('deposit', 777), await pr('withdraw', 333)];
-  ids.push((await pool.query(`INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, status) VALUES ($1, $2, 'nid', $3, 'pending') RETURNING id`, [ra.id, NAME, DOC])).rows[0].id);
   a = await capture(ra.agent, ra); b = await capture(rb.agent, rb); guest = await capture((await getCsrfAgent('/login')).agent);
 });
 afterAll(() => sockets.forEach((s) => s.close()));

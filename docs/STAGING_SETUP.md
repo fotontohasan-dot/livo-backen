@@ -26,7 +26,6 @@ Render-এর পাতায় বোতামের নাম একটু �
 | নাম | মান |
 |---|---|
 | `SESSION_SECRET` | নতুন, ৬৪ অক্ষর |
-| `KYC_ENCRYPTION_KEY` | নতুন, ৬৪ অক্ষর |
 | `SETTINGS_ENCRYPTION_KEY` | নতুন, ৬৪ অক্ষর |
 | `BACKUP_ENCRYPTION_KEY` | নতুন, ৬৪ অক্ষর |
 | `PUBLIC_APP_URL` | `livo-web-staging`-এর পাতার ওপরে লেখা `https://…onrender.com` ঠিকানা |

@@ -98,7 +98,6 @@ describe('অ্যাক্সেসিবিলিটি — আইকন-অ�
     'views/admin/partials/sidebar.ejs',
     'views/admin/partials/topbar.ejs',
     'views/admin/partials/account-menu.ejs',
-    'views/admin/kyc.ejs',
     'views/admin/news.ejs',
     'views/admin/games.ejs',
     'views/admin/chat.ejs',
@@ -141,8 +140,7 @@ describe('অ্যাক্সেসিবিলিটি — ছবিতে a
   test.each([
     'views/admin/2fa-setup.ejs',
     'views/admin/news.ejs',
-    'views/admin/promotions.ejs',
-    'views/admin/kyc.ejs'
+    'views/admin/promotions.ejs'
   ])('%s — প্রতিটা <img> এ alt আছে', (rel) => {
     const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
     const missing = (src.match(/<img\b[^>]*>/g) || []).filter(t => !/\balt=/.test(t));

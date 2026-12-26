@@ -2,13 +2,10 @@
 // ---------------------------------------------------------------------------
 // ড্যাশবোর্ডের অপারেশনাল উপযোগিতা (Phase 6) ও পরিসংখ্যান নির্ভুলতা।
 //
-// যে বাগগুলো এই টেস্ট লক করছে — দুটোই নীরব ছিল, কারণ `|| 0` fallback
+// যে বাগ এই টেস্ট লক করছে — নীরব ছিল, কারণ `|| 0` fallback
 // অনুপস্থিত ভেরিয়েবলকে বৈধ শূন্য বানিয়ে দিচ্ছিল:
 //
-//   ১. views/admin/dashboard.ejs `stats.pending_kyc` ও `stats.pending_total`
-//      পড়ত, কিন্তু রুট সেগুলো কখনো পাঠাত না → "Review Pending KYC (0)"
-//      সবসময় ০ দেখাত, এমনকি ডজন ডজন KYC অপেক্ষমাণ থাকলেও।
-//   ২. ভিউ `stats.total_deposits_all_time` / `total_withdrawals_all_time`
+//   ভিউ `stats.total_deposits_all_time` / `total_withdrawals_all_time`
 //      পড়ত, রুট পাঠাত `total_deposit_all` / `total_withdraw_all` →
 //      লাইফটাইম কার্ড দুটো সবসময় ৳0 দেখাত।
 // ---------------------------------------------------------------------------
@@ -19,7 +16,7 @@ const { cleanupUsers } = require('../helpers/cleanup');
 
 const createdUserIds = [];
 
-// এই suite ইচ্ছাকৃতভাবে pending KYC ও পেমেন্ট সারি তৈরি করে (ড্যাশবোর্ডের
+// এই suite ইচ্ছাকৃতভাবে পেমেন্ট সারি তৈরি করে (ড্যাশবোর্ডের
 // সংখ্যা যাচাই করতে)। সেগুলো রেখে গেলে পরে চলা গণনা-নির্ভর suite ভুল সংখ্যা
 // দেখত, তাই শেষে পরিষ্কার করা হয়।
 afterAll(async () => { await cleanupUsers(createdUserIds); });
@@ -42,20 +39,6 @@ describe('অ্যাডমিন ড্যাশবোর্ড — পরি�
 
   const bn = require('../../locales/bn.json');
   const fmt = (n) => Number(n).toLocaleString('en-US');
-
-  test('পেন্ডিং KYC সংখ্যা আসল DB সংখ্যার সাথে মেলে (Action Center)', async () => {
-    await pool.query(
-      "INSERT INTO kyc_requests (user_id, full_name, status) VALUES ($1,'Dash Test','pending')",
-      [admin.userId]);
-    const actual = (await pool.query(
-      "SELECT COUNT(*)::int c FROM kyc_requests WHERE status='pending'")).rows[0].c;
-    expect(actual).toBeGreaterThan(0);
-
-    const res = await admin.agent.get('/admin');
-    expect(res.status).toBe(200);
-    expect(res.text).toContain(bn.adash_ac_kyc.replace('{n}', fmt(actual)));
-    expect(res.text).toContain('href="/admin/kyc"');
-  });
 
   test('লাইফটাইম ডিপোজিট শূন্য নয় যখন অনুমোদিত ডিপোজিট আছে', async () => {
     await pool.query(
@@ -130,7 +113,7 @@ describe('অ্যাডমিন ড্যাশবোর্ড — তিন 
   });
 
   test('Action Center-এর প্রতিটা লিংক আসল রুটে যায় — কোনো ডেড লিংক নেই', async () => {
-    for (const href of ['/payment/admin/payments?tab=deposit', '/payment/admin/payments?tab=withdraw', '/admin/kyc',
+    for (const href of ['/payment/admin/payments?tab=deposit', '/payment/admin/payments?tab=withdraw',
                         '/admin/support', '/admin/games/providers', '/admin/fraud-monitoring']) {
       const r = await admin.agent.get(href);
       expect(r.status).toBe(200);

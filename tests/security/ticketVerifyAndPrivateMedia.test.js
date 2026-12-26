@@ -62,7 +62,7 @@ describe('ticket verify + private media ownership', () => {
     await pool.query(`INSERT INTO chat_messages (sender_id, message, is_admin, file_url, file_type, created_at) VALUES ($1,'old',false,$2,'image',NOW())`, [owner.userId, url]);
     const staff = await makeStaff({ support_view: true });
     for (const who of [owner.agent, staff.agent, freshRequest()]) {
-      for (const u of [url, '/media/popups/2026/a.png', '/media/kyc/2026/a.png', '/media/%2e%2e/%2e%2e/etc/passwd', '/media/']) {
+      for (const u of [url, '/media/popups/2026/a.png', '/media/docs/2026/a.png', '/media/%2e%2e/%2e%2e/etc/passwd', '/media/']) {
         const r = await who.get(u);
         expect(r.status).toBe(404);
         expect(r.text || '').not.toMatch(/root:/);

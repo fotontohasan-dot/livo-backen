@@ -152,14 +152,11 @@ describe('Admin Referral Management (/admin/referrals)', () => {
 
   test('sidebar-এ "রেফারেল ম্যানেজমেন্ট" লিংক আছে এবং /admin/referrals-এ যায়', async () => {
     const { agent } = await makeAdminAgent();
-    // referrals.ejs নিজেও sidebar.ejs ব্যবহার করে (বোনাস/KYC/VIP-এর মতো), তাই নিজের পেজেই যাচাই
+    // referrals.ejs নিজেও sidebar.ejs ব্যবহার করে (বোনাস/VIP-এর মতো), তাই নিজের পেজেই যাচাই
     const referralsPage = await agent.get('/admin/referrals');
     expect(referralsPage.status).toBe(200);
     expect(referralsPage.text).toContain('href="/admin/referrals"');
     expect(referralsPage.text).toContain('রেফারেল ম্যানেজমেন্ট');
-    // আরেকটা sidebar.ejs-ব্যবহারকারী পেজ (KYC) থেকেও লিংকটা দেখা যায় কিনা যাচাই
-    const kycPage = await agent.get('/admin/kyc');
-    expect(kycPage.text).toContain('href="/admin/referrals"');
   });
 
   test('একই রেফার্ড ইউজারের দুইটা সমসাময়িক (concurrent) qualifying ডিপোজিট রেফারারকে মাত্র একবারই signup বোনাস দেয়', async () => {

@@ -19,7 +19,6 @@ async function makeUser(role = 'user', roleKey = null) {
   return { agent, token, username, userId: r.rows[0].id };
 }
 
-require('../helpers/kycSetting').useKycRequired();
 
 describe('Chat admin authorization & upload security (PHASE 6/7)', () => {
   describe('banned admin chat access', () => {
@@ -171,26 +170,6 @@ describe('Chat admin authorization & upload security (PHASE 6/7)', () => {
         .post('/chat/upload')
         .attach('file', png, { filename: 'a.png', contentType: 'image/png' });
       expect(res.status).not.toBe(200);
-    });
-  });
-
-  describe('KYC document handling (PHASE 7)', () => {
-    test('KYC ফর্মে পাঠানো document_url কখনো জমা হয় না', async () => {
-      const user = await makeUser('user');
-      const bad = [
-        'http://example.com/media/chat/a.png',
-        'https://evil.com/media/chat/a.png',
-        'https://example.com/media/chat/2026/a.png',
-        '/media/popups/2026/a.png',
-      ];
-      for (const url of bad) {
-        const res = await user.agent.post('/extra/kyc').set('X-CSRF-Token', user.token).type('form')
-          .send({ full_name: 'Test User', document_number: '1234567890', date_of_birth: '1990-01-01', document_url: url, _csrf: user.token });
-        expect(res.headers.location).toBe('/extra/kyc');
-      }
-
-      const rows = await pool.query('SELECT document_url FROM kyc_requests WHERE user_id = $1', [user.userId]);
-      expect(rows.rows).toEqual([{ document_url: null }]);
     });
   });
 });

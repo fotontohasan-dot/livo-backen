@@ -14,14 +14,11 @@ const CATEGORIES = {
     required: ['receiverNumber', 'occurredAt'] },
   bonus: { labelKey: 'chat_bonus_issue', adminLabel: 'বোনাস সমস্যা', icon: '🎁' },
   login: { labelKey: 'chat_login_issue', adminLabel: 'লগইন সমস্যা', icon: '🔑' },
-  kyc: { labelKey: 'chat_kyc_issue', adminLabel: 'KYC ভেরিফিকেশন', icon: '🪪' },
   ticket: { labelKey: 'chat_ticket_issue', adminLabel: 'টিকেট ইস্যু', icon: '🎫' },
   football: { labelKey: 'chat_football_issue', adminLabel: 'ফুটবল ইস্যু', icon: '⚽' },
   other: { labelKey: 'chat_other_issue', adminLabel: 'অন্যান্য সমস্যা', icon: '🎧' }
 };
 
-// ইউজারের মেনুতে KYC নেই; ওপরে শুধু পুরনো চ্যাটের নামের জন্য রাখা
-const MENU_CATEGORIES = Object.fromEntries(Object.entries(CATEGORIES).filter(([key]) => key !== 'kyc'));
 
 const FIELD_LABEL_KEYS = {
   senderNumber: 'chat_report_sender',
@@ -207,6 +204,6 @@ async function getReportFiles(reportId) {
 }
 
 module.exports = {
-  MENU_CATEGORIES, CATEGORIES, getCategory, validateReport, parseOccurredAt,
+  CATEGORIES, getCategory, validateReport, parseOccurredAt,
   formatReportMessage, createReport, startCategoryChat, getReportFiles, clearPreviousConversation
 };

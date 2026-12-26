@@ -5,7 +5,7 @@ const { routes } = require('../helpers/routeInventory'); // app লোডের 
 const ACCESS = require('../fixtures/routeAccess.json');
 
 const mine = routes.filter((r) => ['login', 'public'].includes((ACCESS[r.key] || '').split(' ')[0]));
-const TABLES = 'bank_cards|kyc_requests|payment_requests|coin_transactions|chat_messages|bets|accumulator_bets|device_sessions|live_wallet_transfers|dbg_transfers|ticket_orders|free_?bets|predictions|notifications|refresh_tokens|vip_scratch_cards|streak_bonuses';
+const TABLES = 'bank_cards|payment_requests|coin_transactions|chat_messages|bets|accumulator_bets|device_sessions|live_wallet_transfers|dbg_transfers|ticket_orders|free_?bets|predictions|notifications|refresh_tokens|vip_scratch_cards|streak_bonuses';
 const PRIVATE = new RegExp(`\\b(?:FROM|UPDATE|INTO|JOIN)\\s+(?:${TABLES})\\b`, 'i');
 const OWNER = /\b(user_id|sender_id|receiver_id)\b/;
 const FROM_REQUEST = /req\.(?:body|query|params|headers)(?:\.|\[\s*['"])(?:user_?id|uid|sender_?id|owner_?id|account_?id|x-user[\w-]*)\b|req\.(?:get|header)\(\s*['"]x-(?:user|account|auth)/i;

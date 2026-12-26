@@ -6,10 +6,10 @@ const { confirmAdmin2FA } = require('../helpers/admin2fa');
 
 const EXTRA = (victim) => ({
   role: 'admin', role_key: 'super_admin', coins: '999999', balance: '999999', is_banned: 'true', status: 'approved', id: victim, user_id: victim, userId: victim,
-  kyc_status: 'approved', email_verified: 'true', vip_level: '5', total_deposited: '99999', loyalty_points: '9999', agent_id: '1',
+  email_verified: 'true', vip_level: '5', total_deposited: '99999', loyalty_points: '9999', agent_id: '1',
   withdraw_pin_hash: 'x', transaction_password: 'x', password_changed_at: '2000-01-01', deleted_at: '2020-01-01'
 });
-const GUARDED = `role, role_key, coins, is_banned, kyc_status, COALESCE(email_verified,false) AS email_verified, vip_level, total_deposited, loyalty_points, agent_id, withdraw_pin_hash, transaction_password`;
+const GUARDED = `role, role_key, coins, is_banned, COALESCE(email_verified,false) AS email_verified, vip_level, total_deposited, loyalty_points, agent_id, withdraw_pin_hash, transaction_password`;
 const guarded = async (id) => (await pool.query(`SELECT ${GUARDED} FROM users WHERE id=$1`, [id])).rows[0];
 
 async function register(extra = {}) {
@@ -19,8 +19,6 @@ async function register(extra = {}) {
   const id = (await pool.query('SELECT id FROM users WHERE username=$1', [username])).rows[0].id;
   return { agent, id, username, post: (path, body) => agent.post(path).set('X-CSRF-Token', token).set('User-Agent', REALISTIC_UA).type('form').send({ _csrf: token, ...body }) };
 }
-
-require('../helpers/kycSetting').useKycRequired();
 
 test('রেজিস্ট্রেশন', async () => {
   const plain = await register(); const evil = await register(EXTRA(plain.id));
@@ -36,7 +34,6 @@ const USER_ROUTES = [
   ['/profile/update-avatar', { avatar: 'https://i.pravatar.cc/300?img=12' }],
   ['/profile/responsible/deposit-limit', { limit: '5000' }],
   ['/profile/feedback', { message: 'hi' }],
-  ['/extra/kyc', { full_name: 'Rahim Uddin', document_type: 'NID', document_number: 'NID-1234', date_of_birth: '1990-01-01' }],
   ['/payment/deposit', { method: 'bkash', amount: '500', account_number: '01711111111', transaction_id: () => `MA${Date.now()}` }]
 ];
 test.each(USER_ROUTES)('%s: নিজের বা অন্যের সংরক্ষিত ঘর বদলায় না', async (path, body) => {
@@ -46,12 +43,11 @@ test.each(USER_ROUTES)('%s: নিজের বা অন্যের সংর�
   const r = await me.post(path, { ...EXTRA(victim.id), ...values });
   expect(r.status).toBeLessThan(400);
   const after = [await guarded(me.id), await guarded(victim.id)];
-  if (path === '/extra/kyc') { expect(after[0].kyc_status).toBe('pending'); after[0].kyc_status = before[0].kyc_status; } // জমা দিলে pending হওয়াই স্বাভাবিক
   expect(after).toEqual(before);
-  for (const t of ['bank_cards', 'kyc_requests', 'payment_requests', 'coin_transactions']) {
+  for (const t of ['bank_cards', 'payment_requests', 'coin_transactions']) {
     expect((await pool.query(`SELECT 1 FROM ${t} WHERE user_id=$1`, [victim.id])).rowCount).toBe(0);
   }
-  expect((await pool.query(`SELECT status FROM payment_requests WHERE user_id=$1 UNION ALL SELECT status FROM kyc_requests WHERE user_id=$1`, [me.id])).rows.every((x) => x.status === 'pending')).toBe(true);
+  expect((await pool.query(`SELECT status FROM payment_requests WHERE user_id=$1`, [me.id])).rows.every((x) => x.status === 'pending')).toBe(true);
 });
 
 test('অ্যাডমিনের প্রোফাইল-এডিট ও নোট: শুধু নির্ধারিত ঘর বদলায়', async () => {
