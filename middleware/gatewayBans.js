@@ -88,6 +88,7 @@ const DESK = {
   strike: function (what) { return svc('securityShield').report({ ...this.req, originalUrl: what.path, path: what.path, method: 'POST' }, what); },
   /** কাজের আগেই পুরনো চ্যাটে জানানো, ৩ সেকেন্ডের বেশি অপেক্ষা নয় */
   warn(event) { return Promise.race([svc('telegramNotifications').notifySecurityEvent({ actor: this.admin, ip: this.ip, ...event }), new Promise((r) => { setTimeout(r, 3000); })]); },
+  suspend: (name) => svc('autoSuspend').invalidate(name),
   telegram(moved) {
     svc('telegramConfig').invalidateCache();
     if (moved && process.env.NODE_ENV !== 'test') svc('telegramWebhookSetup').registerWebhook().then((r) => { if (!r.ok) console.warn('Telegram webhook রেজিস্টার হয়নি:', r.description); });

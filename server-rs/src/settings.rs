@@ -13,22 +13,26 @@ const KEYS: [&str; 6] = ["SETTINGS_ENCRYPTION_KEY", "TELEGRAM_SETTINGS_KEY", "BA
 
 /// utils/secretBox.js-এর decrypt: "v1:<iv>:<tag>:<লেখা>"; অন্য কিছু হলে সেটাই মান। None = কোনো চাবিতে খোলে না
 pub fn unseal(packed: &str) -> Option<String> {
+    opened(packed).map(|o| o.0)
+}
+/// মান আর কোন চাবিতে খুলল (খোলা মান হলে None)
+pub fn opened(packed: &str) -> Option<(String, Option<&'static str>)> {
     let parts: Vec<&str> = packed.split(':').collect();
     if packed.is_empty() {
         return None;
     }
     if parts[0] != "v1" || parts.len() != 4 {
-        return Some(packed.into());
+        return Some((packed.into(), None));
     }
     let bytes = |s: &str| BASE64_STANDARD.decode(s).ok();
     let (iv, tag, body) = (bytes(parts[1])?, bytes(parts[2])?, bytes(parts[3])?);
     let iv: [u8; 12] = iv.try_into().ok()?;
     (tag.len() == 16).then_some(())?;
-    KEYS.iter().filter_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty())).find_map(|secret| {
+    KEYS.iter().filter_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()).map(|v| (*k, v))).find_map(|(name, secret)| {
         let key = LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &Sha256::digest(secret.as_bytes())).ok()?);
         let mut data = [body.as_slice(), &tag].concat();
         let plain = key.open_in_place(Nonce::assume_unique_for_key(iv), Aad::empty(), &mut data).ok()?;
-        String::from_utf8(plain.to_vec()).ok()
+        String::from_utf8(plain.to_vec()).ok().map(|v| (v, Some(name)))
     })
 }
 

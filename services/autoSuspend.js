@@ -366,5 +366,6 @@ module.exports = {
   manualSuspend: lazy('manualSuspend'),
   manualResume: lazy('manualResume'),
   registerProbe: lazy('registerProbe'),
-  runProbes: lazy('runProbes')
+  runProbes: lazy('runProbes'),
+  invalidate: lazy('_invalidate')
 };

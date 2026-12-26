@@ -293,6 +293,7 @@ pub struct Line {
     pub system: Option<String>,
     /// শুধু admin_logs-এ
     pub only: bool,
+    pub far: bool,
 }
 fn prefers_html(accept: &str) -> Option<bool> {
     match (accept.contains("text/html"), accept.contains("json")) {
@@ -324,15 +325,20 @@ impl Done {
         Done { flash: Some(("error", message)), ..self }
     }
     pub fn log(mut self, action: &'static str, details: String) -> Done {
-        self.log.push(Line { action, details, system: None, only: false });
+        self.log.push(Line { action, details, system: None, only: false, far: false });
         self
     }
     pub fn only(mut self, action: &'static str, details: String) -> Done {
-        self.log.push(Line { action, details, system: None, only: true });
+        self.log.push(Line { action, details, system: None, only: true, far: false });
         self
     }
     pub fn system(mut self, name: &str, action: &'static str, details: String) -> Done {
-        self.log.push(Line { action, details, system: Some(name.into()), only: false });
+        self.log.push(Line { action, details, system: Some(name.into()), only: false, far: false });
+        self
+    }
+    /// নিজের নামে, কিন্তু ঠিকানা (IP) ছাড়া
+    pub fn far(mut self, action: &'static str, details: String) -> Done {
+        self.log.push(Line { action, details, system: None, only: false, far: true });
         self
     }
     pub fn job(mut self, job: Value) -> Done {
@@ -1124,7 +1130,7 @@ impl Reads {
         };
         for l in &done.log {
             let own = l.system.is_none();
-            crate::panel::log(&db, own.then_some(user.id), l.system.as_deref().unwrap_or(name), l.action, &l.details, own.then(|| ip.to_string()).as_deref(), l.only).await;
+            crate::panel::log(&db, own.then_some(user.id), l.system.as_deref().unwrap_or(name), l.action, &l.details, (own && !l.far).then(|| ip.to_string()).as_deref(), l.only).await;
         }
         if !done.jobs.is_empty() {
             let mut what = caller;
