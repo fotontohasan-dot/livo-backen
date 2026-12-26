@@ -1546,6 +1546,12 @@ router.post('/sslcommerz/ipn', as('callback'), async (req, res) => {
 
 // স্বাক্ষর-যাচাইসহ বৈধ রুট: POST /wallet-callback/:provider (routes/walletCallback.js)।
 
+/** সামনের Rust সার্ভার IPN-এ ডিপোজিট জমা করেছে (server-rs/src/gateway.rs) */
+async function gatewayPaid(id) {
+  const d = (await pool.query("SELECT user_id FROM payment_requests WHERE id = $1 AND type = 'deposit' AND status = 'approved'", [id])).rows[0];
+  if (d) await referralAfterDepositCommit(d.user_id, id);
+}
+
 router.creditApprovedDeposit = creditApprovedDeposit;
 // SMS মিলিয়ে ডিপোজিট: ফোন, নাম্বার, সীমা, চালু/বন্ধ
 router.use(require('./smsAdmin'));
@@ -1555,5 +1561,6 @@ router.depositRequested = depositRequested;
 router.withdrawRequested = withdrawRequested;
 module.exports.creditApprovedDeposit = creditApprovedDeposit;
 module.exports.reviewed = reviewed;
+module.exports.gatewayPaid = gatewayPaid;
 module.exports.approvePaymentRequestById = approvePaymentRequestById;
 module.exports.rejectPaymentRequestById = rejectPaymentRequestById;

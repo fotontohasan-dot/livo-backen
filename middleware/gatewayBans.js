@@ -87,9 +87,10 @@ async function account(req, res) {
   } else if (b.kind === 'reviewed') { // অ্যাডমিন অনুমোদন বা বাতিল করেছে (server-rs/src/approve.rs): রেফারেল ও অডিট খাতা
     await require('../routes/payment').reviewed(visitor, b);
   } else if (b.kind === 'gateway') { // SSLCommerz-এর IPN-এ ডিপোজিট জমা হয়েছে (server-rs/src/gateway.rs): রেফারেল
-    const d = (await require('../db').pool.query("SELECT user_id FROM payment_requests WHERE id = $1 AND type = 'deposit' AND status = 'approved'", [b.id])).rows[0];
-    if (d) await require('../services/referralRewards').afterDepositCommit(d.user_id, b.id);
+    await require('../routes/payment').gatewayPaid(b.id);
     require('../services/integrationStatus').recordIntegrationResult('payment:sslcommerz', true, null);
+  } else if (b.kind === 'walletpaid') { // bKash/Nagad/Rocket/Upay-এর কলব্যাকে ডিপোজিট জমা হয়েছে (server-rs/src/ewallet.rs)
+    await require('../services/walletCallback').paidByRust(visitor, b);
   } else if (b.kind === 'smspaid' || b.kind === 'sms') { // পেমেন্ট ফোনের SMS (server-rs/src/sms.rs): জমা হওয়ার পরের কাজ, বা না-মেলা ডিপোজিটের সিদ্ধান্ত
     const match = require('../services/smsDeposit/match');
     await require('../services/dbContext').runAs('callback', () => (b.kind === 'sms' ? match.afterSms(b.linked, b.record) : match.paidByRust(b)));

@@ -13,6 +13,7 @@
 | Rust | ডিপোজিট ও উইথড্র অনুমোদন বা বাতিল, একটা বা একসাথে অনেক (`src/approve.rs`); ফেরাতে `RUST_PAYMENTS=false` |
 | Rust | SSLCommerz-এর IPN: গেটওয়ের কাছে যাচাই করে ডিপোজিট জমা (`src/gateway.rs`)। ব্রাউজারের success/fail/cancel ও init Node-এ। ফেরাতে `RUST_PAYMENTS=false`, মেলাতে `node tests/parity/ipn.js` (নকল গেটওয়ে, শুধু ডেভেলপমেন্ট মোডে) |
 | Rust | পেমেন্ট ফোনের SMS (`src/sms.rs`): সই, ব্যালেন্সের শিকল, আর ২১টা শর্ত মিললে ডিপোজিট জমা। না মিললে, দ্বন্দ্ব, ফেরত, hold বা অচেনা SMS হলে Node; জোড়া লাগানো ও heartbeat-ও Node-এ। ফেরাতে `RUST_PAYMENTS=false`, মেলাতে `node tests/parity/sms.js` |
+| Rust | bKash, Nagad, Rocket, Upay-এর কলব্যাক (`src/ewallet.rs`), শুধু ডিফল্ট নিয়মে; ভুল সই বা env-এ বদলানো নিয়মে Node। ফেরাতে `RUST_PAYMENTS=false`, মেলাতে `node tests/parity/ewallet.js` |
 | Rust | ক্যাসিনোর ওয়ালেট কলব্যাক: Scorpio-র ব্যালেন্স, বাজি, জয়, বাতিল (`src/casino.rs`); DB Slots, DB eSports, Panda Sports (`src/seamless.rs`); DB Live (`src/live.rs`; বাজির রেকর্ড আর রিবেট Node-এ)। চাবি অ্যাডমিন প্যানেলের `provider_settings` থেকে, না থাকলে env (`src/settings.rs`)। সই না মিললে বা মালিককে জানাতে হলে Node মেটায়। ফেরাতে `RUST_CASINO=false`, মেলাতে `node tests/parity/casino.js`, `seamless.js` ও `live.js` |
 | Rust | বাজির ফল মেটানো: অ্যাডমিন বিজয়ী বাছলে মার্কেটের সব বাজি ও অ্যাকুমুলেটর (`src/settle.rs`)। অ্যাডমিনের সেশন, অনুমতি ও দ্বিতীয় ধাপ Rust দেখে; ফেরাতে `RUST_BETS=false` |
 | Rust | ডিপোজিটের অনুরোধ, উইথড্র, ডিপোজিট বাতিল, টুর্নামেন্টে ঢোকা (`src/payments.rs`)। অনুমোদন, SMS মিলানো ও গেটওয়ে Node-এ |

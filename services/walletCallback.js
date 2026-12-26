@@ -365,4 +365,15 @@ async function reconcile(data, creditApprovedDeposit) {
   }
 }
 
-module.exports = { WALLETS, WALLET_CONFIG, FIELD_MAP, getWalletConfig, getFieldMap, isFreshTimestamp, bootWarnings, logBootWarnings, secretFor, publicKeyFor, allowedIps, isIpAllowed, isConfirmed, closedReason, verifyRequest, normalizePayload, parseAmount, reconcile, FIND_DEPOSIT_SQL };
+/** সামনের Rust সার্ভার ডিপোজিট জমা করেছে (server-rs/src/ewallet.rs): রেফারেল ও অডিট */
+async function paidByRust(req, { request, wallet, trx }) {
+  const d = (await pool.query("SELECT id, user_id, amount FROM payment_requests WHERE id = $1 AND type = 'deposit' AND status = 'approved'", [request])).rows[0];
+  if (!d) return;
+  await require('./referralRewards').afterDepositCommit(d.user_id, d.id);
+  await require('./auditLog').logEvent({
+    req, actorType: 'system', actorId: null, actorUsername: `wallet:${wallet}`, action: 'PAYMENT_AUTO_APPROVED', category: 'financial', riskLevel: 'high',
+    details: { requestId: d.id, userId: d.user_id, amount: d.amount, wallet, trxId: trx }
+  });
+}
+
+module.exports = { paidByRust, WALLETS, WALLET_CONFIG, FIELD_MAP, getWalletConfig, getFieldMap, isFreshTimestamp, bootWarnings, logBootWarnings, secretFor, publicKeyFor, allowedIps, isIpAllowed, isConfirmed, closedReason, verifyRequest, normalizePayload, parseAmount, reconcile, FIND_DEPOSIT_SQL };

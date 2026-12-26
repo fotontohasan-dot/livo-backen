@@ -121,6 +121,10 @@ jobs:
         SSLCZ_STORE_ID: parity_store
         SSLCZ_STORE_PASSWD: 'parity&pass word'
         SSLCZ_FAKE_PORT: '4290'
+        PARITY_NAGAD_KEY: /tmp/nagad.pem
+        WALLET_CALLBACK_BKASH_SECRET: parity_wallet_BKASH
+        WALLET_CALLBACK_ROCKET_SECRET: parity_wallet_ROCKET
+        WALLET_CALLBACK_UPAY_SECRET: parity_wallet_UPAY
         DISABLE_BACKGROUND_WORKER: true
         SCORPIO_API_URL: https://scorpio.test
         SCORPIO_API_TOKEN: scorpio_test_token
@@ -143,6 +147,7 @@ jobs:
         DB_LIVE_ALLOWED_IPS: '198.51.100.9'
         DB_LIVE_WALLET_MODE: 'single'
       run: |
+        openssl genrsa -out $PARITY_NAGAD_KEY 2048 && export WALLET_CALLBACK_NAGAD_PUBLIC_KEY="$(openssl rsa -in $PARITY_NAGAD_KEY -pubout)"
         ./server-rs/target/release/livo_server & PID=$!
         for i in $(seq 60); do curl -sf localhost:4200/health >/dev/null && break; sleep 2; done
         node tests/parity/accounts.js
@@ -153,6 +158,7 @@ jobs:
         node tests/parity/approve.js
         node tests/parity/ipn.js
         node tests/parity/sms.js
+        node tests/parity/ewallet.js
         node tests/parity/casino.js
         node tests/parity/seamless.js
         node tests/parity/live.js
@@ -174,6 +180,10 @@ jobs:
         SSLCZ_STORE_ID: parity_store
         SSLCZ_STORE_PASSWD: 'parity&pass word'
         SSLCZ_FAKE_PORT: '4290'
+        PARITY_NAGAD_KEY: /tmp/nagad.pem
+        WALLET_CALLBACK_BKASH_SECRET: parity_wallet_BKASH
+        WALLET_CALLBACK_ROCKET_SECRET: parity_wallet_ROCKET
+        WALLET_CALLBACK_UPAY_SECRET: parity_wallet_UPAY
         DISABLE_BACKGROUND_WORKER: true
         APP_DB_PASSWORD: ParityOnlyPasswordParityOnlyPassword1234
         SCORPIO_API_URL: https://scorpio.test
@@ -197,6 +207,7 @@ jobs:
         DB_LIVE_ALLOWED_IPS: '198.51.100.9'
         DB_LIVE_WALLET_MODE: 'single'
       run: |
+        openssl genrsa -out $PARITY_NAGAD_KEY 2048 && export WALLET_CALLBACK_NAGAD_PUBLIC_KEY="$(openssl rsa -in $PARITY_NAGAD_KEY -pubout)"
         ./server-rs/target/release/livo_server & PID=$!
         for i in $(seq 60); do curl -sf localhost:4200/health >/dev/null && break; sleep 2; done
         node tests/parity/accounts.js
@@ -207,6 +218,7 @@ jobs:
         node tests/parity/approve.js
         node tests/parity/ipn.js
         node tests/parity/sms.js
+        node tests/parity/ewallet.js
         node tests/parity/casino.js
         node tests/parity/seamless.js
         node tests/parity/live.js
