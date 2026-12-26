@@ -32,7 +32,7 @@ const MAX_MARKETS = 50;
 const MAX_RUNNERS = 30;
 const MATCH_STATUSES = new Set(['upcoming', 'live', 'finished', 'cancelled']);
 const MARKET_STATUSES = new Set(['open', 'suspended']);
-const MAX_ODD = 1000;
+const MAX_ODD = require('../utils/money').RULES.maxOdd;
 // A feed must not revive a match an admin finished/cancelled (that would reopen betting on it).
 const TERMINAL_MATCH_STATUSES = new Set(['finished', 'cancelled']);
 

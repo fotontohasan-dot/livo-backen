@@ -2,14 +2,12 @@
 // ফর্ম থেকে আসা সংখ্যার কড়া যাচাই: শুধু সাধারণ দশমিক রূপ ("12", "12.50")। খালি, ঋণাত্মক, NaN, Infinity,
 // "1e9", "0x10", অ্যারে/অবজেক্ট — সবই null। সীমার বাইরে হলেও null; মান কখনো নিজে থেকে কাটছাঁট হয় না।
 
+// যাচাই Rust-এ: native/src/money.rs parse_number
+const { call } = require('./rustCore');
+
 function parseNumber(raw, { min = 0, max, decimals = 0 }) {
   if (typeof raw !== 'string' && typeof raw !== 'number') return null;
-  const s = String(raw).trim();
-  if (!/^\d{1,15}(\.\d+)?$/.test(s)) return null;
-  const frac = (s.split('.')[1] || '').replace(/0+$/, '');
-  if (frac.length > decimals) return null;
-  const n = Number(s);
-  return Number.isFinite(n) && n >= min && n <= max ? n : null;
+  return call('money_parse_number', { raw: String(raw), min, max, decimals });
 }
 
 // অ্যাডমিন সেটিংসের সংখ্যা-key: সীমা ও দশমিক ঘর

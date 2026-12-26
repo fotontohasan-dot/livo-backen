@@ -60,5 +60,5 @@ test('টুর্নামেন্ট: ৫০/৩০/২০', () => {
 
 test('সেটিংসের ডিফল্ট সীমা', () => {
   expect(require('../../utils/numberRules').SETTING_DEFAULTS).toEqual({ min_bet: '10', max_bet: '50000', max_win: '1000000', min_deposit: '100', max_deposit: '500000', min_withdraw: '200' });
-  expect(M.RULES.maxMoneyAmount).toBe(10000000);
+  expect([M.RULES.maxMoneyAmount, M.RULES.maxOdd, M.RULES.hiddenCommissionPer1000]).toEqual([10000000, 1000, 5]);
 });

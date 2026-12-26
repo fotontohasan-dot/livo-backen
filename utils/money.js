@@ -36,12 +36,15 @@ module.exports = {
   loyaltyPoints: numeric('money_loyalty_points'),
   loyaltyCoins: numeric('money_loyalty_coins'),
 
+  hiddenCommission: numeric('money_hidden_commission'),
+
   lossCommission: numeric('money_loss_commission'),
   levelCommission: numeric('money_level_commission'),
   referralSlab: (amount, slabs, cap) => call('money_referral_slab', { amount: fin(amount), slabs, cap }),
   referralTier: (ordinal, tiers) => call('money_referral_tier', { ordinal: fin(ordinal), tiers }),
 
   backPayout: numeric('money_back_payout'),
+  validOdd: numeric('money_valid_odd'), // বৈধ না হলে NaN
   layLiability: numeric('money_lay_liability'),
   accaBoost: numeric('money_acca_boost'),
   accaPrice: (stake, odds) => call('money_acca_price', { stake: fin(stake), odds: odds.map(fin) }),

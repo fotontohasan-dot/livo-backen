@@ -9,13 +9,10 @@ describe('ডিপোজিট বোনাসের সারি', () => {
     expect(read('views/promotions.ejs')).not.toMatch(/promo_[123]_|data-pc-open|promo-page/);
   });
 
-  test('পপ-আপের হার ও সর্বোচ্চ সীমা routes/payment.js-এর সাথে এক', () => {
-    const pay = read('routes/payment.js');
+  test('পপ-আপের হার ও সর্বোচ্চ সীমা আসল হিসাবের (native/data/money.json) সাথে এক', () => {
+    const { first, friday, other, max } = require('../utils/money').RULES.depositBonus;
     const js = read('public/js/reward-flows2.js');
-    const first = /depositCountBefore === 0\) return (\d+)/.exec(pay)[1];
-    const friday = /if \(isFriday\) return (\d+)/.exec(pay)[1];
-    const other = /if \(isFriday\)[^\n]*\n\s*return (\d+)/.exec(pay)[1];
-    const max = /MAX_BONUS = (\d+)/.exec(pay)[1];
+    expect(read('routes/payment.js')).toMatch(/money\.depositBonus\(request\.amount, pct\)/);
     expect(js).toContain(`var DEP = { welcome: ${first}, daily: ${other}, friday: ${friday} };`);
     expect(js).toContain(`num(${max})`);
     const en = JSON.parse(read('locales/en.json'));

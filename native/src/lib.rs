@@ -6,6 +6,7 @@ mod js;
 mod live_cards;
 pub mod money;
 mod password;
+mod sms;
 
 use serde_json::Value;
 
@@ -60,6 +61,14 @@ exports! {
     game_strip_copy_number => game_match::strip_copy_number_json,
     game_keys_for => game_match::keys_for_json,
     game_match => game_match::match_game,
+    sms_constants => sms::constants,
+    sms_parse => sms::parse,
+    sms_normalize => sms::normalize_json,
+    sms_to_paisa => sms::to_paisa_json,
+    sms_parse_time => sms::parse_time_json,
+    sms_normalize_phone => sms::normalize_phone_json,
+    sms_same_number => sms::same_number,
+    money_parse_number => money::parse_number,
     money_constants => money::constants,
     money_acca_price => money::acca_price,
     money_referral_slab => money::referral_slab,

@@ -73,12 +73,7 @@ test('ব্যালেন্স ছাড়া বিলের SMS পড়�
   expect(p.lacksBalance(bill)).toBe(true);
   for (const t of p.TEMPLATES) expect(p.lacksBalance(sample(t.text, true))).toBe(false);
 });
-test('দুটো ফরম্যাট একসাথে মিললে কোনোটাই নয়', () => {
-  const t = p.BY_KEY.get('bkash.receive');
-  p.TEMPLATES.push({ ...t, key: 'bkash.twin' });
-  try { expect(p.parseSms('bkash', 'personal', sample(t.text, true)).ok).toBe(false); } finally { p.TEMPLATES.pop(); }
-});
-
+// দুটো ফরম্যাট একসাথে মিললে কোনোটাই নয়: native/src/sms.rs-এর টেস্ট (two_matching_formats_mean_neither)
 test('নাম্বারের মিল: Rocket-এর ১১ ও ১২ অঙ্ক', () => {
   expect(p.sameNumber('rocket', '017000000015', '01700000001')).toBe(true);
   expect(p.sameNumber('rocket', '017000000015', '017000000016')).toBe(false);

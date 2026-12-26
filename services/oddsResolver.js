@@ -11,13 +11,12 @@
 // (ডিফল্টে সব ম্যাচে একই দাম চলত, আসল দাম যা-ই হোক)। ক্লায়েন্টের পাঠানো মান কখনো অডস হিসেবে গণ্য হয় না।
 
 // পেআউট বিস্ফোরণ ঠেকাতে সর্বোচ্চ সীমা — কোনো বৈধ মার্কেটে এর বেশি অডস থাকা উচিত না।
-const MAX_ODD = 1000;
+const money = require('../utils/money');
+const MAX_ODD = money.RULES.maxOdd;
 
 function toValidOdd(raw) {
-  const odd = typeof raw === 'number' ? raw : parseFloat(raw);
-  if (!Number.isFinite(odd)) return null;
-  if (odd <= 1 || odd > MAX_ODD) return null;
-  return odd;
+  const odd = money.validOdd(typeof raw === 'number' ? raw : parseFloat(raw));
+  return Number.isNaN(odd) ? null : odd;
 }
 
 // markets.odds কলামটা JSONB, কিন্তু এতে দুই রকম আকার জমা হয়:

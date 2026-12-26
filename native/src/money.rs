@@ -37,6 +37,8 @@ struct Rules {
     streak_rate: f64,
     points_per_100: f64,
     point_to_coin: f64,
+    max_odd: f64,
+    hidden_commission: f64,
 }
 fn rules() -> &'static Rules {
     static R: OnceLock<Rules> = OnceLock::new();
@@ -64,6 +66,8 @@ fn rules() -> &'static Rules {
             streak_rate: n("/streak/rate"),
             points_per_100: n("/loyalty/pointsPer100"),
             point_to_coin: n("/loyalty/pointToCoin"),
+            max_odd: n("/maxOdd"),
+            hidden_commission: n("/hiddenCommissionPer1000"),
         }
     })
 }
@@ -185,6 +189,10 @@ numeric! {
 
     // ---- বাজি ----
     fn money_back_payout(stake, odd) { (stake * odd).floor() }
+    /// বৈধ অডস (১-এর বেশি, সর্বোচ্চ সীমা পর্যন্ত), নইলে NaN
+    fn money_valid_odd(odd) { if odd > 1.0 && odd <= rules().max_odd { odd } else { f64::NAN } }
+    /// bKash এজেন্টের SMS-এ না লেখা কমিশনের সর্বোচ্চ (পয়সা)
+    fn money_hidden_commission(amount) { ((amount * rules().hidden_commission) / 1000.0).ceil() }
     /// আগে পয়সায় গোল, তারপর ওপরের দিকে পূর্ণ টাকা
     fn money_lay_liability(stake, odd) { (round(stake * (odd - 1.0) * 100.0) / 100.0).ceil() }
     fn money_acca_boost(count) {
@@ -199,6 +207,21 @@ fn floats(v: &Value) -> Vec<f64> {
 }
 fn float(v: &Value) -> f64 {
     v.as_f64().unwrap_or(f64::NAN)
+}
+
+/// { raw, min, max|null, decimals } → সংখ্যা | null। শুধু সাধারণ দশমিক রূপ ("12", "12.50"); মান কখনো কাটছাঁট হয় না।
+pub fn parse_number(i: &Value) -> Value {
+    let s = crate::js::trim(i["raw"].as_str().unwrap_or(""));
+    let (whole, frac) = s.split_once('.').map_or((s, None), |(a, b)| (a, Some(b)));
+    let digits = |x: &str| !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit());
+    if !digits(whole) || whole.len() > 15 || frac.is_some_and(|f| !digits(f)) {
+        return Value::Null;
+    }
+    if frac.unwrap_or("").trim_end_matches('0').len() as f64 > float(&i["decimals"]) {
+        return Value::Null;
+    }
+    let n: f64 = s.parse().unwrap_or(f64::NAN);
+    if n >= float(&i["min"]) && n <= float(&i["max"]) { crate::js::num(n) } else { Value::Null }
 }
 
 /// { stake, odds } → { totalOdd, boost, potentialWin }
