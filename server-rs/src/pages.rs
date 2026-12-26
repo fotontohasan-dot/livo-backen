@@ -10,6 +10,7 @@ use tokio_postgres::Client;
 
 use crate::db::Noted;
 use crate::limits::{Who, GUEST, MODALS, USER};
+use crate::lobby::{self, Lobby};
 use crate::member::{self, Query};
 use crate::pg::{first, rows};
 use crate::reads::{account, Reads, Reply};
@@ -50,6 +51,9 @@ enum Page<'a> {
     Game(i32),
     Accumulator,
     Article(i32),
+    /// lobby.rs
+    Home,
+    Games,
 }
 
 fn number_in(path: &str, before: &str) -> Option<i32> {
@@ -60,6 +64,8 @@ fn number_in(path: &str, before: &str) -> Option<i32> {
 impl<'a> Page<'a> {
     fn find(path: &'a str) -> Option<Page<'a>> {
         Some(match path {
+            "/" => Page::Home,
+            "/games" => Page::Games,
             "/privacy" => Page::Plain("privacy", None),
             "/terms" => Page::Plain("terms", None),
             "/rules" => Page::Plain("rules", None),
@@ -109,7 +115,7 @@ impl<'a> Page<'a> {
     fn needs_login(self) -> bool {
         match self {
             Page::Plain(v, _) => v == "extra/promotion",
-            Page::Matches(..) | Page::Sports(..) | Page::HelpCenter | Page::News | Page::Leaderboard | Page::Tournaments | Page::AppUpdate | Page::Game(_) | Page::Article(_) => false,
+            Page::Matches(..) | Page::Sports(..) | Page::HelpCenter | Page::News | Page::Leaderboard | Page::Tournaments | Page::AppUpdate | Page::Game(_) | Page::Article(_) | Page::Home | Page::Games => false,
             _ => true,
         }
     }
@@ -117,6 +123,8 @@ impl<'a> Page<'a> {
     fn query(self) -> &'static [&'static str] {
         match self {
             Page::Cards => &["from"],
+            Page::Home => &["q", "category", "provider", "letter", "page", "tab", "brand"],
+            Page::Games => &["category", "provider", "q", "page"],
             Page::News => &["sport"],
             Page::Money("payment/history") => &["type", "quick", "from", "to", "before"],
             Page::Member("login-history") | Page::Modal("profile/modals/login-history") => &["page"],
@@ -133,6 +141,7 @@ impl<'a> Page<'a> {
             Page::Accumulator => Some("accumulator"),
             Page::Chat(_) if path == "/chat" => Some("live_chat"),
             Page::News | Page::Article(_) => Some("news"),
+            Page::Games => Some("games"),
             Page::Leaderboard => Some("leaderboard"),
             Page::Notifications => Some("notifications"),
             Page::Member(name) => member::feature(name),
@@ -145,7 +154,7 @@ impl<'a> Page<'a> {
 }
 
 /// ?a=b&c=d; শুধু চেনা নাম ও সাদা অক্ষর, প্রতিটা একবার
-fn plain(query: Option<&str>, known: &[&str]) -> Option<Query> {
+pub fn plain(query: Option<&str>, known: &[&str]) -> Option<Query> {
     let mut out = Query::new();
     for part in query.unwrap_or_default().split('&').filter(|p| !p.is_empty()) {
         let (k, v) = part.split_once('=')?;
@@ -179,6 +188,10 @@ pub struct Asked<'a> {
     pub sid: Option<&'a str>,
     pub base_url: Option<String>,
     pub max_age_ms: f64,
+    pub english: bool,
+    /// নিজেদের Android অ্যাপ থেকে
+    pub in_app: bool,
+    pub lobby: &'a Lobby,
 }
 
 impl Page<'_> {
@@ -292,6 +305,19 @@ impl Page<'_> {
                 };
                 (view, data)
             }
+            Page::Home => {
+                let installed = match id {
+                    Some(id) => db.query_one("SELECT EXISTS (SELECT 1 FROM app_installs WHERE user_id = $1)", &[&id]).await.noted()?.try_get(0).noted()?,
+                    None => false,
+                };
+                let offer = json!({ "show": !a.in_app && !installed, "claim": me.is_some() && !installed, "bonus": lobby::app_bonus() });
+                ("index", json!({ "user": user, "casino": a.lobby.home(db, a.query, a.english).await?, "promoPopup": lobby::popup(db, a.english, a.say).await?, "appPopup": offer }))
+            }
+            Page::Games => {
+                let mut data = a.lobby.games(db, a.query).await?;
+                data["user"] = user;
+                ("games/lobby", data)
+            }
             Page::Game(id) => ("match-detail", wallet::game(a, id, a.max_age_ms).await?),
             Page::Accumulator => ("accumulator", wallet::accumulator(a).await?),
             Page::Article(id) => ("news-detail", wallet::article(a, id).await?),
@@ -396,6 +422,9 @@ impl Reads {
         if [header::ORIGIN.as_str(), "x-request-id", "x-api-key"].iter().any(|n| h.contains_key(*n)) {
             return None;
         }
+        if matches!(page, Page::Home | Page::Games) && self.lobby.node_turn() {
+            return None;
+        }
         let encoding = crate::assets::accepted(h)?;
         let host = h.get(header::HOST)?.to_str().ok()?;
         let db = self.db.get().await?;
@@ -427,7 +456,9 @@ impl Reads {
             Some(u) => Some(u.clone()).filter(|u| u.split_once("://").is_some_and(|(s, rest)| (s == "https" || (s == "http" && !self.production)) && rest.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b".:-/".contains(&b)))),
             None => (!self.production).then(|| format!("{proto}://{host}")),
         };
-        let (view, own) = page.data(&Asked { db, user, say: &say, tz: &self.business_tz, query: &query, sid: session.as_ref().map(|s| s.sid()), base_url: base, max_age_ms: self.max_age_ms }).await?;
+        let agent = h.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or("");
+        let in_app = agent.split(" Bet420App/").skip(1).any(|r| r.starts_with(|c: char| c.is_ascii_digit()));
+        let (view, own) = page.data(&Asked { db, user, say: &say, tz: &self.business_tz, query: &query, sid: session.as_ref().map(|s| s.sid()), base_url: base, max_age_ms: self.max_age_ms, english, in_app, lobby: &self.lobby }).await?;
 
         let mut raw = [0u8; 40];
         getrandom::fill(&mut raw).ok()?;
@@ -455,8 +486,6 @@ impl Reads {
             Some(p) => p,
             None => "home",
         };
-        let agent = h.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or("");
-        let in_app = agent.split(" Bet420App/").skip(1).any(|r| r.starts_with(|c: char| c.is_ascii_digit()));
         let mut data: Map<String, Value> = Map::new();
         for (k, v) in [
             ("assetVersion", self.asset_version.as_str().into()),

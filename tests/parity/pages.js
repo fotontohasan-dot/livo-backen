@@ -140,6 +140,30 @@ async function fill(u, i) {
     if (old) await set(old.value); else await q('DELETE FROM site_settings WHERE key = $1', [k]);
   }
 
+  // ---- হোম ও গেমের তালিকা ----
+  const popular = require('../../services/gameLaunchStatus').DEFAULT_POPULAR; const zh = Object.keys(require('../../locales/gameNames.json').names || {});
+  const manifest = require('../../public/images/games/manifest.json'); const files = (p) => Object.values(manifest[p] || {}).filter((x) => x !== '__default__');
+  let made = 0;
+  for (const [provider, count] of [['scorpio', 90], ['db-live', 14], ['db-slots', 70], ['panda-sports', 3], ['db-esports', 4], ['other', 9]]) for (let i = 0; i < count; i++) {
+    const name = provider === 'scorpio' && i < 40 ? popular[i * 2 % popular.length] : provider.startsWith('db-') && i % 2 ? pick(files(provider)) || `Game ${i}` : pick([`Fish Hunter ${i}`, `Baccarat ${i}`, `Teen Patti ${i}`, `Slot 7s ${i}`, `  lucky  Keno ${i}`, `A "q" <b> ${i}`, zh.length ? pick(zh) : `Z${i}`, `Aviator ${i}`]);
+    const g = (await q("INSERT INTO games (name, slug, category, sub_category, provider, provider_game_id, thumbnail_url, rtp, has_demo, is_active, admin_disabled, sort_order, raw_meta) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING provider_game_id AS g",
+      [name, `${TAG}-${made++}`, pick(['slots', 'Live Casino', 'Table Games', 'fishing', 'Lottery', 'crash', 'E-Sports', 'Poker', 'misc']), provider === 'scorpio' ? pick(['JILI', 'PG Soft', 'pragmatic-play', 'Spribe', 'Zeta-1', null]) : null, provider, `${TAG}g${made}`, pick([null, '', 'http://img.example.com/a.png', '//cdn.example.com/b.png', '/x.png', 'https://img2.example.com/c.webp']), pick([null, 96.5]), rnd(2) === 1, rnd(12) > 0, rnd(12) === 0, pick([0, 0, 0, 1, 5]), J(pick([{}, { providerLogo: '/images/logo.png' }, { providerLogo: 'https://x' }]))])).rows[0].g;
+    if (rnd(3) === 0) for (let k = 0; k < rnd(6); k++) await q("INSERT INTO game_sessions (user_id, provider, game_id, session_token, expires_at) VALUES ($1,$2,$3,$4,NOW())", [members[0].id, provider, g, `${TAG}${made}_${k}`]).catch((e) => ok(false, `game_sessions: ${e.message}`));
+    if (provider === 'scorpio' && rnd(4)) await q('INSERT INTO game_launch_status (provider, provider_game_id, ok, source) VALUES ($1,$2,$3,$4)', [provider, g, rnd(5) > 0, 'check']);
+  }
+  await q("INSERT INTO promotions (title, image_url, link_url, active, position) VALUES ($1,'/images/a.png','/promotions',true,1), ($1,'javascript:x',NULL,true,2), ($1,'https://img.example.com/b.png','x',true,3)", [TAG]);
+  await q("INSERT INTO integration_suspend (name, suspended, source) VALUES ('casino:db-slots', true, 'manual') ON CONFLICT (name) DO UPDATE SET suspended = true").catch((e) => ok(false, `integration_suspend: ${e.message}`));
+  await q("INSERT INTO promo_popup_slides (image_url, title_bn, title_en, text_bn, link_url, duration_seconds, active, sort_order) VALUES ('/images/z.png',$1,NULL,'লেখা <b>','/games',9,true,99), ('https://x/y.png',$1,NULL,NULL,NULL,NULL,true,98)", [TAG]);
+  await q('INSERT INTO app_installs (user_id, platform, bonus) VALUES ($1, \'android\', 0)', [members[1].id]);
+  await new Promise((r) => setTimeout(r, 65000)); // দুই পাশের এক মিনিটের ক্যাশ
+  const filters = ['', ...['hot', 'slots', 'live', 'poker', 'sports', 'fishing', 'lottery', 'esports'].map((t) => `?tab=${t}`), '?provider=scorpio', '?provider=scorpio&brand=JILI', '?provider=db-live', '?provider=panda-sports', '?category=slots', '?letter=b', '?tab=slots&page=2', '?provider=scorpio&page=2', '?q=fish', '?q=lucky&page=1', '?q=7', '?tab=x', '?page=0'];
+  for (const [i, f] of filters.entries()) await compare('হোম', `/${f}`, { headers: { ...(i % 2 ? { cookie: 'lang=en' } : {}), 'x-forwarded-for': `198.51.104.${i}` } });
+  for (const u of members.slice(0, 3)) await compare('হোম লগইন', '/', { cookie: u.cookie }); await compare('হোম অ্যাপ', '/', { cookie: members[4].cookie, headers: { 'user-agent': 'X Bet420App/3' } });
+  for (const [i, f] of ['', '?category=slots', '?category=all&provider=db-slots', '?provider=scorpio&page=2', '?q=fish', '?q=super', '?page=99', '?category=fishing&q=hunter'].entries()) {
+    const h = { headers: { 'x-forwarded-for': `198.51.105.${i}` } }; await compare('লবি', `/games${f}`, h);
+    const [x, y] = [await get(RUST, `/games/api/list${f}`, h), await get(NODE, `/games/api/list${f}`, h)]; ok(x.headers['content-security-policy'].startsWith("default-src 'none'"), `তালিকা ${f}: Node দিয়েছে`); ok(x.body === y.body, `তালিকা ${f}: ${differ(x.body, y.body)}`);
+  }
+
   // ---- Rust সরে দাঁড়ায় ----
   const u = people[0];
   for (const p of MINE) await compare('লগইন ছাড়া', p, {}, false);
@@ -147,5 +171,5 @@ async function fill(u, i) {
   const first = await get(RUST, '/notifications', { cookie: u.cookie }); ok(!first.rust, 'অপঠিত বার্তা থাকলে Node'); await compare('পড়ার পর', '/notifications', { cookie: u.cookie });
   for (const p of ['/tournaments/0', '/tournaments/abc', '/tournaments/2147483647', '/rules/', '/news?sport=cricket%20x', '/profile/modal/none']) await compare('অন্য রূপ', p, { headers: { 'x-forwarded-for': '198.51.100.32' } }, false);
 })().then(() => undefined, (e) => e).then(finish('পাতা', async () => {
-  await q("DELETE FROM users WHERE username = 'ab1'"); await q('DELETE FROM news WHERE title = $1', [TAG]); await q('DELETE FROM tournaments WHERE name = $1', [TAG]); await q('DELETE FROM payment_methods WHERE account_number LIKE $1', [`${TAG}%`]); await q('DELETE FROM markets WHERE match_id IN (SELECT id FROM matches WHERE title = $1)', [TAG]); await q('DELETE FROM matches WHERE title = $1', [TAG]); await q('DELETE FROM announcements WHERE title_bn = $1', [TAG]);
+  await q("DELETE FROM users WHERE username = 'ab1'"); await q('DELETE FROM news WHERE title = $1', [TAG]); await q('DELETE FROM tournaments WHERE name = $1', [TAG]); await q('DELETE FROM payment_methods WHERE account_number LIKE $1', [`${TAG}%`]); await q('DELETE FROM game_launch_status WHERE provider_game_id LIKE $1', [`${TAG}%`]); await q('DELETE FROM game_sessions WHERE session_token LIKE $1', [`${TAG}%`]); await q('DELETE FROM games WHERE slug LIKE $1', [`${TAG}%`]); await q('DELETE FROM promotions WHERE title = $1', [TAG]); await q('DELETE FROM promo_popup_slides WHERE title_bn = $1', [TAG]); await q("DELETE FROM integration_suspend WHERE name = 'casino:db-slots'"); await q('DELETE FROM markets WHERE match_id IN (SELECT id FROM matches WHERE title = $1)', [TAG]); await q('DELETE FROM matches WHERE title = $1', [TAG]); await q('DELETE FROM announcements WHERE title_bn = $1', [TAG]);
 }));

@@ -707,6 +707,8 @@ dependencies = [
  "tokio-postgres",
  "tokio-postgres-rustls",
  "tokio-util",
+ "unicode-normalization",
+ "unicode-script",
  "webpki-roots",
 ]
 

@@ -7,6 +7,7 @@ mod config;
 mod db;
 mod guard;
 mod limits;
+mod lobby;
 mod matches;
 mod member;
 mod pages;

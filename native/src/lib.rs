@@ -1,7 +1,7 @@
 //! Livo-র Rust কোর। Node এটা WebAssembly হিসেবে চালায় (utils/rustCore.js)।
 //! কল দুই ধরনের: JSON ঢোকে-বেরোয়, নয়তো সরাসরি সংখ্যা (money.rs)। কোনো I/O নেই।
 mod content;
-mod game_match;
+pub mod game_match;
 pub mod js;
 mod live_cards;
 pub mod money;

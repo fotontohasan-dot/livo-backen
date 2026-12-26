@@ -22,6 +22,7 @@ use crate::db::{Db, Noted};
 use crate::bets::{valid_reference, Bettor, Slip};
 use crate::claims::{Claim, Claimer, Done, Input, Said};
 use crate::limits::{Counter, Limit, Who, API, BETS, CLAIMS, GUEST, REWARDS, USER};
+use crate::lobby::Lobby;
 use crate::matches;
 use crate::pages::ImageHosts;
 use crate::payments::Pay;
@@ -64,6 +65,7 @@ enum Route {
     DepositMethods,
     TurnoverStatus,
     MyBets,
+    Games,
     Markets(i32),
 }
 impl Route {
@@ -94,6 +96,7 @@ impl Route {
             "/payment/deposit/methods" => Route::DepositMethods,
             "/payment/withdraw/turnover-status" => Route::TurnoverStatus,
             "/matches/api/my-bets" => Route::MyBets,
+            "/games/api/list" => Route::Games,
             _ => {
                 let (id, route): (_, fn(i32) -> Route) = match path.strip_prefix("/tournaments/api/") {
                     Some(rest) => (rest.strip_suffix("/summary")?, Route::Tournament),
@@ -106,7 +109,7 @@ impl Route {
         })
     }
     fn needs_login(self) -> bool {
-        !matches!(self, Route::LiveMatches | Route::Ticker | Route::RecentWins | Route::CsrfToken | Route::Markets(_))
+        !matches!(self, Route::LiveMatches | Route::Ticker | Route::RecentWins | Route::CsrfToken | Route::Markets(_) | Route::Games)
     }
     fn feature(self) -> Option<&'static str> {
         match self {
@@ -114,7 +117,7 @@ impl Route {
             Route::ChatStatus | Route::ChatHistory => Some("live_chat"),
             Route::TurnoverStatus => Some("withdrawal"),
             Route::Badges | Route::UnreadCount => Some("notifications"),
-            Route::RecentWins => Some("games"),
+            Route::RecentWins | Route::Games => Some("games"),
             Route::Tournaments | Route::Tournament(_) => Some("tournaments"),
             Route::Vip => Some("vip"),
             Route::DailyRewards | Route::DailyTurnover => Some("daily_rewards"),
@@ -169,6 +172,7 @@ pub struct Reads {
     pub pages_on: bool,
     pub renderer: Renderer,
     pub images: ImageHosts,
+    pub lobby: Lobby,
     /// app.js ASSET_VERSION
     pub asset_version: String,
     /// নিজের ঠিকানা (utils/publicUrl.js); None = অনুরোধের Host, শুধু production-এর বাইরে
@@ -217,6 +221,7 @@ impl Reads {
             pages_on: !var("RUST_PAGES").trim().eq_ignore_ascii_case("false") && matches!(var("TZ").as_str(), "" | "UTC" | "Etc/UTC"),
             renderer: Renderer::new(root, production),
             images: ImageHosts::new(),
+            lobby: Lobby::new(root),
             asset_version: ["RENDER_GIT_COMMIT", "ASSET_VERSION"].iter().map(|k| var(k)).find(|v| !v.is_empty()).unwrap_or_else(|| "dev".into()),
             public_url: ["PUBLIC_APP_URL", "BASE_URL"].iter().map(|k| var(k).trim().trim_end_matches('/').to_string()).find(|v| !v.is_empty()),
             community: {
@@ -254,7 +259,7 @@ impl Reads {
     pub async fn serve<B>(&self, req: &Request<B>, ip: IpAddr) -> Option<Response<Body>> {
         let route = Route::find(req.uri().path())?;
         let h = req.headers();
-        if req.method() != Method::GET || !(matches!(req.uri().query(), None | Some("")) || ((route.is_modal() || route == Route::DailyTurnover) && req.uri().query() == Some("fresh=1")) || matches!(route, Route::MyBets | Route::Markets(_))) || h.contains_key(header::ORIGIN) || h.contains_key("x-request-id") || h.contains_key("x-api-key") {
+        if req.method() != Method::GET || !(matches!(req.uri().query(), None | Some("")) || ((route.is_modal() || route == Route::DailyTurnover) && req.uri().query() == Some("fresh=1")) || matches!(route, Route::MyBets | Route::Markets(_) | Route::Games)) || h.contains_key(header::ORIGIN) || h.contains_key("x-request-id") || h.contains_key("x-api-key") {
             return None;
         }
         let encoding = accepted(h)?;
@@ -330,6 +335,11 @@ impl Reads {
             Route::DepositMethods => deposit_methods(db).await?,
             Route::TurnoverStatus => turnover_status(user?.id, db).await?,
             Route::MyBets => matches::my_bets(db, user?.id, &matches::Page::parse(req.uri().query())?).await?,
+            Route::Games => {
+                let q = crate::pages::plain(req.uri().query(), &["category", "provider", "q", "page"])?;
+                let list = self.lobby.list(db, &q).await?;
+                json!({ "success": true, "page": list["page"], "hasMore": list["hasMore"], "games": list["games"] }).to_string().into()
+            }
             Route::Markets(id) => self.markets(id, &matches::tab(req.uri().query())?, db).await?,
         };
         if let Some(s) = &session {
