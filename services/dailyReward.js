@@ -122,7 +122,7 @@ async function claimDailyReward(userId, lang = 'bn') {
     await client.query(
       `UPDATE user_daily_rewards
          SET claimed = true, claimed_amount = $1, claimed_at = NOW()
-       WHERE id = $2 AND claimed = false`,
+       WHERE id = $2 AND COALESCE(claimed, false) = false`,
       [bonusAmount, row.id]
     );
 

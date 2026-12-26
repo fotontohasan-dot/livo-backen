@@ -118,7 +118,7 @@ const PUBLIC = ['/matches/api/live', '/api/ticker/active'];
   for (const p of [...VIEWS.slice(1), `/tournaments/api/${tid[0]}/summary`]) await toNode('লগইন ছাড়া', p, {});
 
   // ---- পুরস্কারের অবস্থা ও লাল সংখ্যা: প্রতিটা ইউজারে এলোমেলো কিন্তু পুনরাবৃত্তিযোগ্য তথ্য ----
-  const REWARDS = ['/profile/reward-badges', ...['cashback', 'periodic', 'missions', 'freebet', 'contest'].map((m) => `/profile/api/modal/${m}`)];
+  const REWARDS = ['/profile/wheel/result', '/profile/api/wheel-status', '/profile/api/daily-turnover', '/profile/api/reward-reset', '/profile/reward-badges', ...['cashback', 'periodic', 'missions', 'freebet', 'contest'].map((m) => `/profile/api/modal/${m}`)];
   let seed = 20261226; const rnd = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return Math.floor((seed / 2 ** 32) * n); };
   const money = (max) => (rnd(max * 100) / 100).toFixed(2); const pick = (a) => a[rnd(a.length)];
   const DHAKA = "(NOW() AT TIME ZONE 'Asia/Dhaka')::date"; const START = (d) => `((${DHAKA} - ${d})::timestamp AT TIME ZONE 'Asia/Dhaka')`;
@@ -145,13 +145,14 @@ const PUBLIC = ['/matches/api/live', '/api/ticker/active'];
       if (rnd(3) === 0) await q(`INSERT INTO wheel_spins (user_id, spin_date, prize) VALUES ($1,${DHAKA},5)`, [u.id]);
       if (rnd(3) === 0) await q(`INSERT INTO daily_rewards (user_id, reward_type, amount, claim_date) VALUES ($1,$2,5,${DHAKA})`, [u.id, pick(['red_packet', 'golden_egg'])]);
       await q('INSERT INTO streak_bonuses (user_id, amount, streak) SELECT $1, 1, 3 FROM generate_series(1, $2::int)', [u.id, rnd(3)]).catch(() => {});
+      if (i === 1) await q('INSERT INTO referrals (referrer_id, referred_id) VALUES ($1,$2)', [u.id, user.id]); // অন্তত একজন চলতি মাসের তালিকায়
       if (rnd(2)) await q(`INSERT INTO referrals (referrer_id, referred_id, created_at) VALUES ($1,$2,${pick(['NOW()', "NOW() - INTERVAL '40 days'"])})`, [u.id, other.id]).catch(() => {});
     }
     for (const p of REWARDS) {
       const body = (await compare(`পুরস্কার ${i}`, p, c)).body; const j = JSON.parse(body); const name = p.split('/').pop();
       for (const [k, v] of Object.entries(name === 'reward-badges' ? j.items : { [name]: JSON.stringify(j).includes('"available":true') || JSON.stringify(j).includes('"done":true') || JSON.stringify(j).includes('"isMe":true') || (j.active || []).length > 0 })) if (v) seen[k] = true;
     }
-    if (i === 3) await compare('fresh', '/profile/api/modal/missions?fresh=1', c);
+    if (i === 3) { await compare('fresh', '/profile/api/modal/missions?fresh=1', c); await compare('fresh', '/profile/api/daily-turnover?fresh=1', c); }
   }
   // যাচাইগুলো যেন ফাঁকা না হয়: প্রতিটা পুরস্কার অন্তত একবার "পাওয়া যায়" অবস্থায় এসেছে
   for (const k of ['luckyWheel', 'goldenEgg', 'redPacket', 'freeBet', 'missions', 'cashback', 'periodic', 'loyalty', 'sportsTurnover', 'badges', 'freebet', 'contest']) ok(seen[k], `${k} কখনো পাওয়া যায়নি, পরীক্ষা অসম্পূর্ণ`);

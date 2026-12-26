@@ -17,9 +17,11 @@ use tokio_postgres::Client;
 
 use crate::assets::{accepted, compress, Encoding};
 use crate::db::{Db, Noted};
-use crate::limits::{Counter, Who, API, GUEST, REWARDS, USER};
+use crate::claims::{Claim, Claimer, Done, Input, Said};
+use crate::limits::{Counter, Limit, Who, API, CLAIMS, GUEST, REWARDS, USER};
 use crate::rewards::{self, number};
 use crate::session::{is_english, Session, Sessions, User};
+use crate::texts::Languages;
 use crate::{full, Body};
 
 const SETTINGS_FOR: Duration = Duration::from_secs(5);
@@ -45,6 +47,10 @@ enum Route {
     MissionsModal,
     FreeBetModal,
     ContestModal,
+    RewardReset,
+    WheelStatus,
+    WheelResult,
+    DailyTurnover,
 }
 impl Route {
     fn find(path: &str) -> Option<Route> {
@@ -64,6 +70,10 @@ impl Route {
             "/profile/api/modal/missions" => Route::MissionsModal,
             "/profile/api/modal/freebet" => Route::FreeBetModal,
             "/profile/api/modal/contest" => Route::ContestModal,
+            "/profile/api/reward-reset" => Route::RewardReset,
+            "/profile/api/wheel-status" => Route::WheelStatus,
+            "/profile/wheel/result" => Route::WheelResult,
+            "/profile/api/daily-turnover" => Route::DailyTurnover,
             _ => {
                 let id = path.strip_prefix("/tournaments/api/")?.strip_suffix("/summary")?;
                 // শুধু সাধারণ লেখা সংখ্যা; বাকি রূপ (01, +1, 1e3) Node বোঝে
@@ -82,19 +92,24 @@ impl Route {
             Route::RecentWins => Some("games"),
             Route::Tournaments | Route::Tournament(_) => Some("tournaments"),
             Route::Vip => Some("vip"),
-            Route::DailyRewards => Some("daily_rewards"),
+            Route::DailyRewards | Route::DailyTurnover => Some("daily_rewards"),
+            Route::WheelStatus => Some("lucky_wheel"),
             Route::CashbackModal => Some("cashback"),
             Route::MissionsModal => Some("missions"),
             Route::FreeBetModal => Some("free_bet"),
-            Route::Balance | Route::Ticker | Route::RewardBadges | Route::PeriodicModal | Route::ContestModal => None,
+            Route::Balance | Route::Ticker | Route::RewardBadges | Route::PeriodicModal | Route::ContestModal | Route::RewardReset | Route::WheelResult => None,
         }
     }
     fn cache_control(self) -> &'static str {
         match self {
             Route::Tournaments | Route::Tournament(_) => "no-store",
-            _ if self == Route::RewardBadges || self.is_modal() => "no-store",
+            _ if self == Route::RewardBadges || self.is_modal() || self.counts_as_claim() => "no-store",
             _ => "no-store, private",
         }
+    }
+    /// claimLimiter-এর একই গোনায় পড়ে
+    fn counts_as_claim(self) -> bool {
+        matches!(self, Route::RewardReset | Route::WheelStatus | Route::DailyTurnover)
     }
     fn is_modal(self) -> bool {
         matches!(self, Route::CashbackModal | Route::PeriodicModal | Route::MissionsModal | Route::FreeBetModal | Route::ContestModal)
@@ -123,6 +138,12 @@ pub struct Reads {
     general: Counter,
     api: Counter,
     rewards: Counter,
+    claims: Counter,
+    daily_login: Counter,
+    texts: Languages,
+    /// নিজের সাইট ও অনুমোদিত অন্য ঠিকানা (utils/allowedOrigins.js)
+    origins: Vec<String>,
+    claims_on: bool,
     switches: Mutex<Option<(Instant, Switches)>>,
     live: tokio::sync::Mutex<Option<Live>>,
     tournaments: tokio::sync::Mutex<Option<(Instant, Bytes)>>,
@@ -148,6 +169,11 @@ impl Reads {
             general: Counter::default(),
             api: Counter::default(),
             rewards: Counter::default(),
+            claims: Counter::default(),
+            daily_login: Counter::default(),
+            texts: Languages::new(root),
+            origins: std::iter::once(var("PUBLIC_APP_URL")).chain(var("ALLOWED_ORIGINS").split(',').map(String::from)).filter_map(|u| origin_of(&u)).collect(),
+            claims_on: !var("RUST_CLAIMS").trim().eq_ignore_ascii_case("false"),
             switches: Mutex::default(),
             live: tokio::sync::Mutex::default(),
             tournaments: tokio::sync::Mutex::default(),
@@ -159,7 +185,7 @@ impl Reads {
     pub async fn serve<B>(&self, req: &Request<B>, ip: IpAddr) -> Option<Response<Body>> {
         let route = Route::find(req.uri().path())?;
         let h = req.headers();
-        if req.method() != Method::GET || !(matches!(req.uri().query(), None | Some("")) || (route.is_modal() && req.uri().query() == Some("fresh=1"))) || h.contains_key(header::ORIGIN) || h.contains_key("x-request-id") || h.contains_key("x-api-key") {
+        if req.method() != Method::GET || !(matches!(req.uri().query(), None | Some("")) || ((route.is_modal() || route == Route::DailyTurnover) && req.uri().query() == Some("fresh=1"))) || h.contains_key(header::ORIGIN) || h.contains_key("x-request-id") || h.contains_key("x-api-key") {
             return None;
         }
         let encoding = accepted(h)?;
@@ -187,6 +213,8 @@ impl Reads {
         }
         if route == Route::RewardBadges || route.is_modal() {
             quota = (&REWARDS, self.rewards.hit(who, &REWARDS)?);
+        } else if route.counts_as_claim() {
+            quota = (&CLAIMS, self.claims.hit(who, &CLAIMS)?);
         }
 
         let english = is_english(session.as_ref(), h);
@@ -216,6 +244,10 @@ impl Reads {
                 let state = |claimed: bool| json!({ "claimed": claimed, "locked": !claimed && !t.deposit_today });
                 json!({ "ok": true, "status": { "redPacket": state(t.red_packet), "goldenEgg": state(t.golden_egg) } }).to_string().into()
             }
+            Route::RewardReset => json!({ "ok": true, "secondsLeft": rewards::resets(db, "Asia/Dhaka").await?.day }).to_string().into(),
+            Route::WheelStatus => rewards::wheel_status(db, user?.id, tz).await?.to_string().into(),
+            Route::WheelResult => rewards::wheel_result(db, user?.id, tz, &*self.texts.get(english)?).await?.to_string().into(),
+            Route::DailyTurnover => rewards::daily_turnover(db, user?.id, tz).await?.to_string().into(),
             Route::RewardBadges => rewards::reward_badges(db, user?.id, tz).await?.to_string().into(),
             Route::CashbackModal => rewards::cashback_modal(db, user?.id, tz).await?.to_string().into(),
             Route::PeriodicModal => rewards::periodic_modal(db, user?.id, tz).await?.to_string().into(),
@@ -226,7 +258,7 @@ impl Reads {
         if let Some(s) = &session {
             self.sessions.touch(s, db).await?;
         }
-        self.reply(h, route, body, encoding, session.as_ref(), quota)
+        self.reply(h, Reply { cache: Some(route.cache_control()), conditional: true, ..Reply::json(body) }, encoding, session.as_ref(), quota)
     }
 
     async fn switches(&self, db: &Client) -> Option<Switches> {
@@ -300,8 +332,103 @@ impl Reads {
         Some(json!({ "ok": true, "item": tournament(&r, Some(r.try_get(9).noted()?))? }).to_string().into())
     }
 
-    fn reply(&self, h: &HeaderMap, route: Route, body: Bytes, encoding: Option<Encoding>, session: Option<&Session>, (limit, (left, reset)): (&crate::limits::Limit, (u32, u64))) -> Option<Response<Body>> {
+    /// এই অনুরোধ কোনো পুরস্কারের দাবি কি না। বডি পড়ার আগে যা যা দেখা যায় সব এখানে, বাকি সব Node।
+    pub fn claimed<B>(&self, req: &Request<B>) -> Option<Claim> {
+        let h = req.headers();
+        let small = h.get(header::CONTENT_LENGTH).map_or(!h.contains_key(header::TRANSFER_ENCODING), |v| v.to_str().ok().and_then(|v| v.parse::<u32>().ok()).is_some_and(|n| n <= 1024));
+        let plain = req.method() == Method::POST && matches!(req.uri().query(), None | Some("")) && !["x-request-id", "x-api-key", "expect", "content-encoding"].iter().any(|n| h.contains_key(*n));
+        (self.claims_on && small && plain).then(|| Claim::find(req.uri().path()))?
+    }
+
+    /// None = কিছুই হয়নি, Node মেটাবে। Some-এর দ্বিতীয় অংশ: (ইউজার, নোটিফিকেশনের id), সাথে সাথে দেখানোর জন্য।
+    pub async fn claim(&self, claim: &Claim, req: &hyper::http::request::Parts, body: &[u8]) -> Option<(Response<Body>, Option<(i32, i32)>)> {
+        let h = &req.headers;
+        let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
+        let origin = match h.get(header::ORIGIN) {
+            None => None,
+            Some(o) => {
+                let o = o.to_str().ok()?;
+                // ফর্ম নিজের সাইট থেকেই আসতে হবে; অন্য কিছু হলে Node আটকায় ও গোনে
+                let same = o.split_once("://").is_some_and(|(_, host)| Some(host) == h.get(header::HOST).and_then(|v| v.to_str().ok()));
+                (same && self.origins.iter().any(|a| a == o)).then_some(())?;
+                Some(o)
+            }
+        };
+        let input = Input::parse(text("content-type")?, body)?;
+        let mut conn = self.db.get().await?;
+        let session = self.sessions.load(h, &conn).await??;
+        let user = session.user.as_ref()?;
+        let token = input.csrf.as_deref().filter(|t| !t.is_empty()).or(Some(text("x-csrf-token")?).filter(|t| !t.is_empty())).or(Some(text("x-xsrf-token")?))?;
+        self.sessions.csrf_ok(&session, token).then_some(())?;
+        let switches = self.switches(&conn).await?;
+        if switches.maintenance || claim.feature().is_some_and(|f| switches.features.get(f) != Some(&true)) {
+            return None;
+        }
+        account(user, &conn).await?;
+        let encoding = accepted(h)?;
+        let texts = self.texts.get(is_english(Some(&session), h))?;
+        let bangla = self.texts.get(false)?;
+
+        let who = Who::User(user.id);
+        let mut quota = (&USER, self.general.hit(who.clone(), &USER)?);
+        if !matches!(claim, Claim::Weekly | Claim::Monthly) {
+            let counter = if *claim == Claim::DailyLogin { &self.daily_login } else { &self.claims };
+            match counter.count(who, &CLAIMS)? {
+                Ok(q) => quota = (&CLAIMS, q),
+                Err(reset) => {
+                    // Node-এর গোনা আলাদা, তাই সীমা শেষের উত্তরও এখান থেকেই
+                    self.sessions.touch(&session, &conn).await;
+                    let body = json!({ "ok": false, "success": false, "message": texts.get("profile_msg_30") }).to_string().into();
+                    let reply = Reply { status: StatusCode::TOO_MANY_REQUESTS, origin, ..Reply::json(body) };
+                    return Some((self.reply(h, reply, encoding, Some(&session), (&CLAIMS, (0, reset)))?, None));
+                }
+            }
+        }
+
+        let tx = conn.transaction().await.noted()?;
+        let verdict = Claimer { tx: &tx, user: user.id, tz: &self.business_tz, say: &texts, bangla: &bangla }.run(claim, &input).await?;
+        let done = match verdict {
+            Err(said) => {
+                tx.rollback().await.noted();
+                Done { said, coins: false, notify: None }
+            }
+            Ok(done) => match tx.commit().await.noted() {
+                Some(()) => done,
+                // টাকা যোগ হয়েছে কি না জানা নেই: আবার চেষ্টা নয়, শুধু জানানো
+                None if claim.back().is_some() => Done { said: Said::Flash { ok: false, message: texts.get("common_server_error") }, coins: false, notify: None },
+                None => Done { said: Said::Json(500, json!({ "ok": false, "success": false, "message": texts.get("common_server_error") })), coins: false, notify: None },
+            },
+        };
+
+        // এখান থেকে None ফেরানো যাবে না: টাকার কাজ শেষ
+        let coins: Option<String> = match done.coins {
+            true => conn.query_one("SELECT coins::text FROM users WHERE id = $1", &[&user.id]).await.noted().and_then(|r| r.try_get(0).noted()),
+            false => None,
+        };
+        let flash = match &done.said {
+            Said::Flash { ok, message } => Some((if *ok { "success" } else { "error" }, message.as_str())),
+            Said::Json(..) => None,
+        };
+        if flash.is_some() || coins.is_some() {
+            self.sessions.remember(&session, flash, coins.as_deref(), &conn).await;
+        } else {
+            self.sessions.touch(&session, &conn).await;
+        }
+        let reply = match done.said {
+            Said::Json(status, body) => Reply { status: StatusCode::from_u16(status).unwrap_or(StatusCode::OK), origin, ..Reply::json(body.to_string().into()) },
+            Said::Flash { .. } => Reply { origin, ..Reply::found(claim.back().unwrap_or("/"), h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("")) },
+        };
+        let response = self.reply(h, reply, encoding, Some(&session), quota).unwrap_or_else(|| {
+            let mut r = Response::new(full(""));
+            *r.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
+            r
+        });
+        Some((response, done.notify.map(|id| (user.id, id))))
+    }
+
+    fn reply(&self, h: &HeaderMap, r: Reply, encoding: Option<Encoding>, session: Option<&Session>, (limit, (left, reset)): (&Limit, (u32, u64))) -> Option<Response<Body>> {
         // Express-এর দুর্বল ETag: দৈর্ঘ্য (hex) ও sha1
+        let body = r.body;
         let etag = format!("W/\"{:x}-{}\"", body.len(), &BASE64_STANDARD_NO_PAD.encode(Sha1::digest(&body))[..27]);
         let mut b = Response::builder();
         for (k, v) in SECURITY {
@@ -315,16 +442,25 @@ impl Reads {
             .header("RateLimit-Policy", format!("{};w={}", limit.max, limit.window.as_secs()))
             .header("RateLimit-Limit", limit.max)
             .header("RateLimit-Remaining", left)
-            .header("RateLimit-Reset", reset)
-            .header(header::CACHE_CONTROL, route.cache_control())
-            .header(header::ETAG, &etag);
+            .header("RateLimit-Reset", reset);
+        for (k, v) in [(header::CACHE_CONTROL, r.cache), (header::LOCATION, r.location), (header::ACCESS_CONTROL_ALLOW_ORIGIN, r.origin)] {
+            if let Some(v) = v {
+                b = b.header(k, v);
+            }
+        }
+        if r.location.is_none() {
+            b = b.header(header::ETAG, &etag);
+        }
+        if r.status == StatusCode::TOO_MANY_REQUESTS {
+            b = b.header(header::RETRY_AFTER, reset);
+        }
         if let Some(s) = session {
             b = b.header(header::SET_COOKIE, self.sessions.cookie_header(s)?);
         }
-        if crate::assets::not_modified(h, &etag)? {
+        if r.conditional && crate::assets::not_modified(h, &etag)? {
             return b.header(header::VARY, "Origin").status(StatusCode::NOT_MODIFIED).body(full("")).ok();
         }
-        b = b.header(header::VARY, "Origin, Accept-Encoding").header(header::CONTENT_TYPE, "application/json; charset=utf-8");
+        b = b.status(r.status).header(header::VARY, if r.location.is_some() { "Origin, Accept, Accept-Encoding" } else { "Origin, Accept-Encoding" }).header(header::CONTENT_TYPE, r.content_type);
         let body = match encoding.filter(|_| body.len() >= COMPRESS_MIN) {
             Some(e) => {
                 b = b.header(header::CONTENT_ENCODING, e.name());
@@ -334,6 +470,38 @@ impl Reads {
         };
         b.header(header::CONTENT_LENGTH, body.len()).body(full(body)).ok()
     }
+}
+
+struct Reply<'a> {
+    status: StatusCode,
+    body: Bytes,
+    content_type: &'static str,
+    cache: Option<&'static str>,
+    location: Option<&'static str>,
+    origin: Option<&'a str>,
+    /// If-None-Match মিললে 304 (শুধু GET)
+    conditional: bool,
+}
+impl Reply<'_> {
+    fn json(body: Bytes) -> Self {
+        Reply { status: StatusCode::OK, body, content_type: "application/json; charset=utf-8", cache: None, location: None, origin: None, conditional: false }
+    }
+    /// Express-এর res.redirect
+    fn found(to: &'static str, accept: &str) -> Self {
+        let (content_type, body) = if accept.contains("text/html") {
+            ("text/html; charset=utf-8", format!("<!DOCTYPE html><head><title>Found</title></head><body><p>Found. Redirecting to {to}</p></body>"))
+        } else {
+            ("text/plain; charset=utf-8", format!("Found. Redirecting to {to}"))
+        };
+        Reply { status: StatusCode::FOUND, content_type, location: Some(to), ..Reply::json(body.into()) }
+    }
+}
+
+/// "https://site.com/x" → "https://site.com"
+fn origin_of(url: &str) -> Option<String> {
+    let (scheme, rest) = url.trim().split_once("://").filter(|(s, _)| matches!(*s, "http" | "https"))?;
+    let host = rest.split(['/', '?', '#']).next().filter(|h| !h.is_empty() && !h.contains('@'))?;
+    Some(format!("{scheme}://{}", host.to_lowercase()))
 }
 
 /// app.js-এর helmet ও নিজস্ব হেডার। JSON-এ কোনো স্ক্রিপ্ট বা ছবি নেই, তাই CSP সবচেয়ে কড়া রূপ (Node পাতার পুরো নীতিটাই পাঠায়)।

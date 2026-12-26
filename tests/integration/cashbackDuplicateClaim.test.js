@@ -78,7 +78,7 @@ describe('Phase 8 — cashback claim duplicate protection', () => {
   const CATEGORY = 'casino';
 
   test('claim শর্তসাপেক্ষ — লকের উপর একমাত্র নির্ভরতা নেই', () => {
-    expect(SRC).toMatch(/cashback_claimed = true WHERE id = \$1 AND cashback_claimed = false/);
+    expect(SRC).toMatch(/cashback_claimed = true WHERE id = \$1 AND COALESCE\(cashback_claimed, false\) = false/);
     expect(SRC).toMatch(/FOR UPDATE/);
   });
 

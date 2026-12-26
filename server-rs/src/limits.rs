@@ -14,6 +14,8 @@ pub const GUEST: Limit = Limit { max: 3000, window: Duration::from_secs(900) };
 pub const API: Limit = Limit { max: 60, window: Duration::from_secs(60) };
 /// routes/profile.js rewardBadgesLimiter: লাল সংখ্যা ও মোডালের অবস্থা মিলে
 pub const REWARDS: Limit = Limit { max: 30, window: Duration::from_secs(60) };
+/// routes/profile.js ও routes/coins.js claimLimiter
+pub const CLAIMS: Limit = Limit { max: 10, window: Duration::from_secs(60) };
 const MAX_KEYS: usize = 20_000;
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -37,6 +39,10 @@ pub struct Counter(Mutex<HashMap<Who, (u32, Instant)>>);
 impl Counter {
     /// (বাকি, রিসেট হতে সেকেন্ড); None = সীমা শেষ
     pub fn hit(&self, who: Who, limit: &Limit) -> Option<(u32, u64)> {
+        self.count(who, limit)?.ok()
+    }
+    /// Err = সীমা শেষ, এত সেকেন্ড পরে আবার; None = গোনা গেল না
+    pub fn count(&self, who: Who, limit: &Limit) -> Option<Result<(u32, u64), u64>> {
         let now = Instant::now();
         let mut m = self.0.lock().ok()?;
         if m.len() >= MAX_KEYS {
@@ -50,7 +56,8 @@ impl Counter {
             *e = (0, now + limit.window);
         }
         e.0 = e.0.saturating_add(1);
-        (e.0 <= limit.max).then(|| (limit.max - e.0, (e.1 - now).as_secs_f64().ceil() as u64))
+        let reset = (e.1 - now).as_secs_f64().ceil() as u64;
+        Some(if e.0 <= limit.max { Ok((limit.max - e.0, reset)) } else { Err(reset) })
     }
 }
 

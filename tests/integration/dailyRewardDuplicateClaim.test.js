@@ -111,7 +111,7 @@ describe('Phase 8 — daily reward একবারের বেশি claim হ�
     const src = require('fs').readFileSync(
       require('path').join(__dirname, '..', '..', 'services', 'dailyReward.js'), 'utf8'
     );
-    expect(src).toMatch(/WHERE id = \$2 AND claimed = false/);
+    expect(src).toMatch(/WHERE id = \$2 AND COALESCE\(claimed, false\) = false/);
     expect(src).toMatch(/FOR UPDATE/);
   });
 

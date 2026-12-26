@@ -1,5 +1,6 @@
 //! Livo-র Rust সার্ভার। PORT-এ শোনে, নিজের নেওয়া অনুরোধ মেটায়, বাকি সব ভেতরের Node-এ পাঠায় (server.js)।
 mod assets;
+mod claims;
 mod config;
 mod db;
 mod guard;
@@ -8,6 +9,7 @@ mod proxy;
 mod reads;
 mod rewards;
 mod session;
+mod texts;
 
 use bytes::Bytes;
 use futures_util::TryStreamExt;
@@ -92,7 +94,38 @@ impl App {
             if let Some(r) = reads.serve(&req, ip).await {
                 return r;
             }
+            if let Some(claim) = reads.claimed(&req) {
+                return self.claim(reads, claim, req, peer).await;
+            }
         }
+        self.pass(req, peer).await
+    }
+
+    /// পুরস্কার নেওয়া। Rust না মেটালে পড়া বডিসহ একই অনুরোধ Node-এ যায়; তখন কোনো টাকা নড়েনি।
+    async fn claim(&self, reads: &reads::Reads, claim: claims::Claim, req: Request<Incoming>, peer: IpAddr) -> Response<Body> {
+        let (parts, body) = req.into_parts();
+        let body = match tokio::time::timeout(Duration::from_secs(15), body.collect()).await {
+            Ok(Ok(b)) => b.to_bytes(),
+            _ => {
+                let mut r = Response::new(full(""));
+                *r.status_mut() = StatusCode::BAD_REQUEST;
+                return r;
+            }
+        };
+        if let Some((r, notice)) = reads.claim(&claim, &parts, &body).await {
+            if let Some((user, id)) = notice {
+                self.node.notify(&self.token, user, id);
+            }
+            return r;
+        }
+        self.pass(Request::from_parts(parts, full(body)), peer).await
+    }
+
+    async fn pass<B>(&self, req: Request<B>, peer: IpAddr) -> Response<Body>
+    where
+        B: hyper::body::Body<Data = Bytes> + Send + Sync + 'static,
+        B::Error: Into<BoxError>,
+    {
         let res = self.node.forward(req, peer).await;
         if res.status() == StatusCode::FORBIDDEN {
             self.recheck.notify_one();

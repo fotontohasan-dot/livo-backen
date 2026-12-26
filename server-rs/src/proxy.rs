@@ -1,6 +1,5 @@
 //! অনুরোধ Node-এ পাঠানো। বডি স্ট্রিম হয়; WebSocket (Socket.IO) দুই দিকে জোড়া লাগে।
 use http_body_util::BodyExt;
-use hyper::body::Incoming;
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Request, Response, StatusCode, Uri};
 use hyper_util::client::legacy::{connect::HttpConnector, Client};
@@ -95,7 +94,24 @@ impl Node {
         tokio::time::timeout(Duration::from_secs(5), ask).await.ok()?
     }
 
-    pub async fn forward(&self, mut req: Request<Incoming>, peer: IpAddr) -> Response<Body> {
+    /// খোলা পাতায় নোটিফিকেশন সাথে সাথে দেখানো (Socket.IO Node-এ); ব্যর্থ হলে পাতা খুললে দেখা যায়
+    pub fn notify(&self, token: &str, user: i32, id: i32) {
+        let uri = format!("http://{}{}notify?user={user}&id={id}", self.authority, crate::guard::INTERNAL);
+        let Ok(req) = Request::builder().uri(uri).header("x-livo-gateway", token).body(full("")) else { return };
+        let ask = self.client.request(req);
+        tokio::spawn(async move {
+            match tokio::time::timeout(Duration::from_secs(5), ask).await {
+                Ok(Ok(r)) if r.status().is_success() => {}
+                _ => eprintln!("[gateway] নোটিফিকেশন {id} সাথে সাথে পৌঁছায়নি"),
+            }
+        });
+    }
+
+    pub async fn forward<B>(&self, mut req: Request<B>, peer: IpAddr) -> Response<Body>
+    where
+        B: hyper::body::Body<Data = bytes::Bytes> + Send + Sync + 'static,
+        B::Error: Into<crate::BoxError>,
+    {
         let target = req.uri().path_and_query().map_or("/", |p| p.as_str());
         let Ok(uri) = Uri::builder().scheme("http").authority(self.authority.as_str()).path_and_query(target).build() else {
             let mut r = Response::new(full(""));
@@ -111,7 +127,7 @@ impl Node {
             req.headers_mut().insert(header::UPGRADE, proto.clone());
         }
 
-        let req = req.map(|b| b.map_err(|e| -> crate::BoxError { e.into() }).boxed());
+        let req = req.map(|b| b.map_err(Into::into).boxed());
         let mut res = match self.client.request(req).await {
             Ok(r) => r,
             Err(e) => {

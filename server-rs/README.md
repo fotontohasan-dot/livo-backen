@@ -6,6 +6,7 @@
 |---|---|
 | Rust | পাহারা (`src/guard.rs`): ব্লক করা IP, HTTPS ও ডোমেইন রিডাইরেক্ট, `ORIGIN_VERIFY_SECRET`, `ADMIN_ALLOWED_IPS` |
 | Rust | শুধু-পড়া রুট (`src/reads.rs`): `/matches/api/live`, `/api/ticker/active`, `/profile/api/balance`, `/coins/balance`, `/notifications/badges`, `/notifications/count`, `/games/api/recent-wins`, `/tournaments/api/list`, `/tournaments/api/:id/summary`, `/profile/api/vip-progress`, `/profile/daily-rewards/status`, `/profile/reward-badges`, `/profile/api/modal/{cashback,periodic,missions,freebet,contest}` (হিসাব `src/rewards.rs`-এ) |
+| Rust | পুরস্কার নেওয়া (`src/claims.rs`): চাকা, লাল খাম, সোনার ডিম, মিশন, দৈনিক ধাপ, ক্যাশব্যাক, সাপ্তাহিক, মাসিক, পয়েন্ট, ব্যাজ, টানা জয়, ফ্রি বেট, শেয়ার, VIP কার্ড, লগইন বোনাস |
 | Rust | লগইন-সেশন যাচাই ও মেয়াদ বাড়ানো (`src/session.rs`); সেশন তৈরি, লগইন ও লগআউট Node-এ |
 | Rust | CSS, JS, ছবি, ফন্ট, ভিডিও (`src/assets.rs`); WebSocket ও বাকি সব Node-এ পাঠানো (`src/proxy.rs`) |
 | Node | সব পাতা, API, লগইন, ডাটাবেস; আক্রমণ চেনা, স্ট্রাইক গোনা ও ব্লক বসানো (`services/securityShield.js`) |
@@ -34,6 +35,16 @@ Rust শুধু স্বাভাবিক সেশনের অনুরো
 - ডাটাবেসে সর্বোচ্চ ৪টা বাড়তি সংযোগ লাগে।
 
 মেলানো: `node tests/parity/reads.js` (শুধু পরীক্ষার ডাটাবেসে)।
+
+## পুরস্কার নেওয়া
+
+- প্রতিটা দাবি এক ট্রানজেকশনে। COMMIT-এর আগে কোনো সমস্যা হলে সব ফিরে যায়, আর একই অনুরোধ Node প্রথম থেকে মেটায়।
+- COMMIT-এর ফল জানা না গেলে Node-এ পাঠানো হয় না, "সার্ভার ত্রুটি" দেখানো হয়, যাতে একই দাবি দুবার না চলে।
+- CSRF টোকেন, Origin, সেশন, ব্যান, ফিচার-সুইচ ও মিনিটে ১০ বারের সীমা এখানেই যাচাই হয়। সন্দেহজনক বডি, ভুল টোকেন ইত্যাদি Node পায়, সে আগের মতো গোনে ও ব্লক করে।
+- খোলা পাতায় সাথে সাথে নোটিফিকেশন দেখায় Node (`/__livo/notify`, শুধু ভেতর থেকে)।
+- শুধু এগুলো Node-এ ফেরাতে: `RUST_CLAIMS=false`। সংখ্যা সব `native/data/money.json`-এ, দুই পক্ষের একই।
+
+মেলানো: `node tests/parity/claims.js` (শুধু পরীক্ষার ডাটাবেসে)।
 
 ## জানা দরকার
 

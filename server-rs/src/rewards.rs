@@ -8,11 +8,11 @@ use serde_json::{json, Value};
 use std::sync::OnceLock;
 use tokio_postgres::{GenericClient, Row};
 
-fn rules() -> &'static Value {
+pub fn rules() -> &'static Value {
     static R: OnceLock<Value> = OnceLock::new();
     R.get_or_init(|| money::constants(&Value::Null))
 }
-fn rule(path: &str) -> Option<f64> {
+pub fn rule(path: &str) -> Option<f64> {
     rules().pointer(path)?.as_f64()
 }
 
@@ -21,7 +21,7 @@ pub fn number(n: f64) -> Option<Value> {
     (n.is_finite() && n.abs() < 9e15).then(|| if n.fract() == 0.0 { (n as i64).into() } else { n.into() })
 }
 /// NUMERIC ::text হিসেবে আসে; NULL = 0
-fn numeric(r: &Row, i: usize) -> Option<f64> {
+pub fn numeric(r: &Row, i: usize) -> Option<f64> {
     r.try_get::<_, Option<String>>(i).noted()?.map_or(Some(0.0), |s| s.parse().ok())
 }
 fn flag(r: &Row, i: usize) -> Option<bool> {
@@ -82,7 +82,7 @@ pub async fn resets(db: &impl GenericClient, tz: &str) -> Option<Resets> {
 }
 
 /// স্পোর্টসের বাজি ও জয় সেটেলের দিন ধরে (cashback.js sportsTotals): আজ থেকে `from` দিন আগের শুরু থেকে `to` দিন আগের শেষ পর্যন্ত
-async fn sports_totals(db: &impl GenericClient, user: i32, tz: &str, from: i32, to: i32) -> Option<(f64, f64)> {
+pub async fn sports_totals(db: &impl GenericClient, user: i32, tz: &str, from: i32, to: i32) -> Option<(f64, f64)> {
     let r = db
         .query_one(
             "WITH n AS (SELECT (NOW() AT TIME ZONE $2::text)::date AS today),
@@ -109,7 +109,7 @@ pub struct Cashback {
     pub claimed: bool,
     pub net_loss: f64,
 }
-const CATEGORIES: [(&str, &str); 3] = [("sports", "স্পোর্টস"), ("casino", "ক্যাসিনো"), ("live", "লাইভ ডিলার")];
+pub const CATEGORIES: [(&str, &str); 3] = [("sports", "স্পোর্টস"), ("casino", "ক্যাসিনো"), ("live", "লাইভ ডিলার")];
 /// গতকালের ক্যাশব্যাক (cashback.js getCashbackStatus)
 pub async fn cashback(db: &impl GenericClient, user: i32, tz: &str) -> Option<Vec<Cashback>> {
     let rows = db
@@ -258,6 +258,40 @@ pub async fn missions(db: &impl GenericClient, user: i32, tz: &str) -> Option<[V
 async fn free_bets(db: &impl GenericClient, user: i32) -> Option<Vec<(i32, i32, bool)>> {
     let rows = db.query("SELECT id, amount, COALESCE(status = 'active', false) FROM free_bets WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30", &[&user]).await.noted()?;
     rows.iter().map(|r| Some((r.try_get(0).noted()?, r.try_get(1).noted()?, r.try_get(2).noted()?))).collect()
+}
+
+pub async fn wheel_status(db: &impl GenericClient, user: i32, tz: &str) -> Option<Value> {
+    let t = today(db, user, tz).await?;
+    let segments = rules().pointer("/wheel")?.as_array()?.iter().map(|s| s["prize"].clone()).collect::<Vec<_>>();
+    Some(json!({ "ok": true, "segments": segments, "canSpin": t.can_spin(), "locked": !t.spun && !t.deposit_today, "spunToday": t.spun }))
+}
+/// চাকা থামার পরে পুরস্কারের অঙ্ক (wheel.js getTodayResult)
+pub async fn wheel_result(db: &impl GenericClient, user: i32, tz: &str, say: &crate::texts::Texts) -> Option<Value> {
+    let row = db.query_opt("SELECT prize FROM wheel_spins WHERE user_id = $1 AND spin_date = (NOW() AT TIME ZONE $2::text)::date", &[&user, &tz]).await.noted()?;
+    let Some(row) = row else {
+        return Some(json!({ "success": false, "message": say.get("profile_no_spin_today") }));
+    };
+    let prize: i32 = row.try_get(0).noted()?;
+    let message = if prize > 0 { say.with("reward_coins_won", prize) } else { say.get("wheel_no_prize") };
+    Some(json!({ "success": true, "prize": prize, "message": message }))
+}
+/// আজকের বাজির ধাপ (dailyReward.js getTodayReward)
+pub async fn daily_turnover(db: &impl GenericClient, user: i32, tz: &str) -> Option<Value> {
+    let row = db
+        .query_opt("SELECT sports_turnover::text, claimed, COALESCE(claimed_amount, 0) FROM user_daily_rewards WHERE user_id = $1 AND reward_date = (NOW() AT TIME ZONE $2::text)::date", &[&user, &tz])
+        .await
+        .noted()?;
+    let (turnover, claimed, amount) = match &row {
+        Some(r) => (numeric(r, 0)?, flag(r, 1)?, r.try_get::<_, i32>(2).noted()?),
+        None => (0.0, false, 0),
+    };
+    let tiers = db.query("SELECT t.min_turnover::text, t.bonus_amount FROM daily_reward_tiers t ORDER BY t.min_turnover ASC", &[]).await.noted()?;
+    let tiers = tiers.iter().map(|r| Some((numeric(r, 0)?, r.try_get::<_, i32>(1).noted()?))).collect::<Option<Vec<_>>>()?;
+    let show = |t: Option<&(f64, i32)>| t.map_or(Some(Value::Null), |t| Some(json!({ "min": number(t.0)?, "bonus": t.1 })));
+    Some(json!({
+        "ok": true, "depositOk": today(db, user, tz).await?.has_deposit, "turnover": number(turnover)?, "claimed": claimed, "claimedAmount": amount,
+        "currentTier": show(tiers.iter().rev().find(|t| t.0 <= turnover))?, "nextTier": show(tiers.iter().find(|t| t.0 > turnover))?
+    }))
 }
 
 // ==================== মোডালের উত্তর (routes/profile.js modalRoute) ====================

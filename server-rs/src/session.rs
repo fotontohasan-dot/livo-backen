@@ -7,6 +7,7 @@ use hyper::header::{self, HeaderMap, HeaderValue};
 use serde_json::Value;
 use sha2::Sha256;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use subtle::ConstantTimeEq;
 use tokio_postgres::Client;
 
 use crate::db::Noted;
@@ -26,6 +27,7 @@ pub struct Sessions {
 pub struct Session {
     pub user: Option<User>,
     lang: Option<String>,
+    csrf: Option<String>,
     sid: String,
     /// ব্রাউজারের পাঠানো কুকির মান, হুবহু
     raw: String,
@@ -111,7 +113,8 @@ impl Sessions {
 
     /// Node এই সেশনে কিছু লিখত বা মুছত হলে None
     fn steady(&self, s: &Value, sid: String, raw: &str, expire: f64, refresh: bool) -> Option<Session> {
-        let filled = |k: &str| !matches!(s[k], Value::Null | Value::Bool(false));
+        // বার্তা দেখানোর পর connect-flash খালি {} রেখে যায়; সেটা "কিছু নেই"
+        let filled = |k: &str| !matches!(&s[k], Value::Null | Value::Bool(false)) && s[k].as_object().is_none_or(|o| !o.is_empty());
         if ["flash", "agent", "liveLaunchAt", "pending2FA", "pendingEnrollment"].into_iter().any(filled) {
             return None;
         }
@@ -139,13 +142,34 @@ impl Sessions {
             return None;
         }
         let lang = s["lang"].as_str().map(String::from);
-        Some(Session { user, lang, sid, raw: raw.to_string(), ttl_ms, expire })
+        let csrf = s["csrfSecret"].as_str().filter(|c| !c.is_empty()).map(String::from);
+        Some(Session { user, lang, csrf, sid, raw: raw.to_string(), ttl_ms, expire })
     }
 
     /// প্রতি অনুরোধে মেয়াদ বাড়ে (rolling); কুকির মান একই থাকে
     pub fn cookie_header(&self, s: &Session) -> Option<HeaderValue> {
         let expires = httpdate::fmt_http_date(SystemTime::now() + Duration::from_millis(s.ttl_ms));
         HeaderValue::from_str(&format!("connect.sid={}; Path=/; Expires={expires}; HttpOnly{}; SameSite=Lax", s.raw, if self.secure { "; Secure" } else { "" })).ok()
+    }
+
+    /// ফর্মের টোকেন সেশনেরটার সাথে মেলে কি না (middleware/csrf.js); সময় দেখে আন্দাজ করা যায় না
+    pub fn csrf_ok(&self, s: &Session, given: &str) -> bool {
+        s.csrf.as_deref().is_some_and(|c| c.len() == given.len() && bool::from(c.as_bytes().ct_eq(given.as_bytes())))
+    }
+
+    /// পরের পাতায় দেখানোর বার্তা আর/বা নতুন ব্যালেন্স সেশনে বসায়; সেশনের বাকি সব যেমন আছে তেমন
+    pub async fn remember(&self, s: &Session, flash: Option<(&str, &str)>, coins: Option<&str>, db: &Client) -> Option<()> {
+        let flash = flash.map(|(kind, message)| serde_json::json!({ kind: [message] }).to_string());
+        db.execute(
+            "UPDATE user_sessions SET expire = to_timestamp($2), sess = (
+                 CASE WHEN $4::text IS NULL THEN f.sess ELSE jsonb_set(f.sess, '{user,coins}', to_jsonb($4::text)) END)::json
+               FROM (SELECT sid, CASE WHEN $3::text IS NULL THEN sess::jsonb ELSE jsonb_set(sess::jsonb, '{flash}', COALESCE(NULLIF(sess::jsonb->'flash', 'null'), '{}') || $3::text::jsonb) END AS sess FROM user_sessions WHERE sid = $1) f
+              WHERE user_sessions.sid = f.sid",
+            &[&s.sid, &((now_ms() + s.ttl_ms as f64) / 1000.0).ceil(), &flash, &coins],
+        )
+        .await
+        .noted()
+        .map(|_| ())
     }
 
     pub async fn touch(&self, s: &Session, db: &Client) -> Option<()> {

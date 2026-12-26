@@ -242,8 +242,8 @@ describe('রিলিজ গেট ৭ — reward claim-এ শর্তসা�
   // লক শুধু একই প্রসেসে ক্রম ঠিক রাখে; শর্তসাপেক্ষ UPDATE ডাটাবেস স্তরে
   // দ্বিতীয় claim-কে ০ সারিতে নামিয়ে দেয়।
   const CASES = [
-    ['cashback.js', /cashback_claimed = true WHERE id = \$1 AND cashback_claimed = false/],
-    ['dailyReward.js', /WHERE id = \$2 AND claimed = false/],
+    ['cashback.js', /cashback_claimed = true WHERE id = \$1 AND COALESCE\(cashback_claimed, false\) = false/],
+    ['dailyReward.js', /WHERE id = \$2 AND COALESCE\(claimed, false\) = false/],
     ['freebet.js', /status = 'used', used_at = NOW\(\) WHERE id = \$1 AND status = 'active'/],
     ['missions.js', /NOT \(\$1 = ANY\(COALESCE\(claimed_ids/]
   ];
