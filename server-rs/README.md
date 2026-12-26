@@ -10,7 +10,13 @@
 
 চালানো: `cd server-rs && cargo build --release && cd .. && ./server-rs/target/release/livo_server`
 (`.env` পড়ে শুধু Node; PORT ও TRUST_PROXY_HOPS আসল পরিবেশে বসান।)
-Docker: `docker build --target production-rust .`। `render.yaml` এখনো শুধু Node চালায়।
+Docker: `docker build --target production-rust .`।
+
+## Render-এ চালু করা
+
+`render.yaml` এখনো শুধু Node চালায়। চালু করতে সার্ভিসে `runtime: docker` ও `dockerCommand: livo_server` বসাতে হবে,
+`buildCommand` ও `startCommand` বাদ যাবে, বাকি সব একই। আগে staging-এ দেখুন।
+ফেরার পথ: `dockerCommand: node server.js`।
 
 ## জানা দরকার
 

@@ -172,7 +172,7 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     - name: Build the image
-      run: docker build --target production-rust -t livo-rust .
+      run: docker build -t livo-rust . # Render-এর মতো: target ছাড়া, কমান্ড আলাদা
 
     - name: Boot in production mode with a 512 MB limit
       run: |
@@ -181,7 +181,7 @@ jobs:
           -e REDIS_ENABLED=false -e SESSION_STORE_TYPE=postgres -e PROCESS_ROLE=all -e PUBLIC_APP_URL=https://localhost:3000 \
           -e SESSION_SECRET=ci-boot-smoke-secret-ci-boot-smoke-secret-ci-boot-smoke-0123456789 \
           -e KYC_ENCRYPTION_KEY=ci-boot-smoke-kyc-ci-boot-smoke-kyc-01 -e SETTINGS_ENCRYPTION_KEY=ci-boot-smoke-settings-ci-boot-smoke-02 \
-          -e BACKUP_ENCRYPTION_KEY=ci-boot-smoke-backup-ci-boot-smoke-03 livo-rust
+          -e BACKUP_ENCRYPTION_KEY=ci-boot-smoke-backup-ci-boot-smoke-03 livo-rust livo_server
         for i in $(seq 45); do curl -sf localhost:3000/health >/dev/null && ok=1 && break; sleep 2; done
         [ "$ok" = 1 ] || { docker logs livo; exit 1; }
         curl -sf -H 'X-Forwarded-Proto: https' localhost:3000/login | grep -q csrf

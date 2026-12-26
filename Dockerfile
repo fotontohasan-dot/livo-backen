@@ -50,5 +50,7 @@ FROM production AS production-rust
 COPY --from=rust-build /livo_server /usr/local/bin/livo_server
 CMD ["livo_server"]
 
-# target ছাড়া বিল্ড করলে আগের মতো Node-এর ইমেজই হয়
-FROM production
+# target ছাড়া বিল্ড করলে আগের মতো Node চলে। Rust সার্ভারও ভেতরে থাকে, তাই Render-এ শুধু
+# dockerCommand: livo_server দিলেই সেটা সামনে আসে (Render target বাছতে দেয় না)।
+FROM production-rust
+CMD ["node", "server.js"]
