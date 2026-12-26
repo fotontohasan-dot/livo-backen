@@ -176,7 +176,7 @@ pub struct Reads {
     /// utils/communityLinks.js
     pub community: Value,
     stale_label: [String; 2],
-    max_age_ms: f64,
+    pub max_age_ms: f64,
     pub general: Counter,
     api: Counter,
     rewards: Counter,
@@ -799,6 +799,10 @@ async fn deposit_methods(db: &Client) -> Option<Bytes> {
 
 /// services/turnover.js canWithdraw (শুধু দেখা, মেয়াদ শেষের বোনাস কাটা হয় না)
 async fn turnover_status(user: i32, db: &Client) -> Option<Bytes> {
+    let l = turnover_lock(user, db).await?;
+    Some(json!({ "success": true, "allowed": l["allowed"], "pending": l["pending"], "summary": l["summary"] }).to_string().into())
+}
+pub async fn turnover_lock(user: i32, db: &Client) -> Option<Value> {
     let sql = format!(
         "SELECT id, deposit_id, source::text, deposit_amount::text, bonus_amount::text, multiplier::text, to_char(expires_at AT TIME ZONE 'UTC', {ISO}), required::text, sports_done::text, casino_done::text
            FROM deposit_turnovers WHERE user_id = $1 AND status = 'active' AND (expires_at IS NULL OR expires_at > NOW()) ORDER BY created_at ASC, deposit_turnovers.id ASC"
@@ -825,7 +829,7 @@ async fn turnover_status(user: i32, db: &Client) -> Option<Bytes> {
         "items": items, "required": number(required)?, "completed": number(completed)?, "remaining": number((required - completed).max(0.0))?, "percent": number(money::money_turnover_percent(completed, required))?,
         "sportsDone": number(sports)?, "casinoDone": number(casino)?
     });
-    Some(json!({ "success": true, "allowed": rows.is_empty(), "pending": items, "summary": summary }).to_string().into())
+    Some(json!({ "allowed": rows.is_empty(), "pending": items, "summary": summary }))
 }
 
 /// routes/games.js GET /api/recent-wins: নামের শুধু শেষ ৩ অক্ষর বের হয়

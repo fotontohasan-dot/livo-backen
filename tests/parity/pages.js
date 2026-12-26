@@ -108,6 +108,38 @@ async function fill(u, i) {
     await compare(`সদস্য ${i}`, '/profile/cards?from=withdraw', { cookie: u.cookie });
   }
 
+  // ---- টাকার পাতা, ম্যাচ, অ্যাকুমুলেটর, খবর ----
+  const mids = []; const J = JSON.stringify;
+  for (let i = 0; i < 14; i++) {
+    const m = (await q(`INSERT INTO matches (title, sport, team_a, team_b, status, league, score_a, overs, live_data, logo_a, start_time, provider, synced_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,${pick(['NULL', "NOW() + INTERVAL '1 day'", "NOW() - INTERVAL '1 hour'"])},$11,${pick(['NULL', 'NOW()', "NOW() - INTERVAL '9 hours'"])}) RETURNING id`,
+      [TAG, pick(['cricket', 'football', 'tennis', 'kabaddi', 'Soccer']), pick(['ঢাকা', null, '']), pick(['B <b>', null]), pick(['live', 'upcoming', 'finished', null]), pick(['L', null]), pick(['120/3', null]), pick(['14.2', null]), J(pick([null, {}, { kind: 'cricket', runs: 5, balls: ['4', 'W'] }, { kind: 'football', clock: "45'" }])), pick([null, '/x.png']), pick([null, 'feed'])])).rows[0].id;
+    mids.push(m);
+    for (let k = 0; k < 1 + i % 5; k++) await q('INSERT INTO markets (match_id, type, name, odds, depth, status, runner_status) VALUES ($1,$2,$3,$4,$5,$6,$7)', [m, pick(['bookmaker', 'over_under', 'double_chance', 'player_h2h', 'yes_no']), pick(['Match Winner', 'Total 150.5', 'Head to head', 'রান']), J(pick([{ 0: 1.85, 1: '2.10' }, { over: 1.9, under: 1 }, { '1x': 1.2, 12: 1.3 }, 2.5, {}, { 10: 5, 2: 3 }])), J(pick([null, { 0: { lay: 1.9, name: 'Kohli <i>' }, over: { suspended: true } }])), pick(['open', 'open', 'suspended', 'closed']), J(pick([null, { 0: 'suspended' }]))]);
+  }
+  for (let i = 0; i < 3; i++) await q("INSERT INTO payment_methods (method, account_number, account_name, account_type, status) VALUES ($1,$2,$3,$4,'active')", [['bkash', 'nagad', 'rocket'][i], `${TAG}${i}`, pick([null, 'A "q"', '']), pick(['personal', 'agent', 'merchant'])]);
+  for (let i = 0; i < 90 && !(await get(NODE, '/payment/deposit', { cookie: members[0].cookie })).body.includes(`${TAG}2`); i++) await new Promise((r) => setTimeout(r, 1000));
+  for (const [i, u] of members.entries()) {
+    for (let k = 0; k < i * 8; k++) {
+      const p = (await q("INSERT INTO payment_requests (user_id, type, method, amount, transaction_id, account_number, status, fee_amount, gateway, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW() - $10 * INTERVAL '17 hours') RETURNING id, type", [u.id, pick(['deposit', 'withdraw']), pick(['bkash', 'nagad', 'bank', 'crypto']), money(9000), pick([null, `${TAG}T${i}_${k}<b>`]), pick([null, '01712345678']), pick(['approved', 'pending', 'rejected', 'cancelled', 'reversed']), pick([0, 5.5]), pick([null, null, 'sslcommerz']), k])).rows[0];
+      if (p.type === 'deposit' && rnd(2)) await q('INSERT INTO deposit_turnovers (user_id, deposit_id, deposit_amount, bonus_amount, multiplier, required, sports_done, casino_done, status) VALUES ($1,$2,$3,$4,5,$5,$6,$7,$8)', [u.id, p.id, money(900), money(900), money(9000), money(3000), money(3000), i % 3 ? 'completed' : pick(['active', 'completed'])]);
+    }
+    if (i % 2) for (let k = 0; k < 3; k++) { const c = (await q('INSERT INTO accumulators (user_id, stake, total_odd, potential_win, selection_count, status) VALUES ($1,10,5,50,3,$2) RETURNING id', [u.id, pick(['won', 'pending'])])).rows[0].id; await q("INSERT INTO accumulator_selections (acca_id, match_id, market_name, runner, odd, status) VALUES ($1,$2,'M <b>',$3,1.85,'pending')", [c, pick(mids), pick(['0', 'over'])]); }
+    const c = { cookie: u.cookie, headers: { 'x-forwarded-for': `198.51.103.${i}` } };
+    for (const p of ['/payment/deposit', '/payment/withdraw', '/payment/wallet', '/payment/history', '/accumulator', `/matches/${mids[i]}`, ...['type=deposit', 'type=withdraw&quick=today', 'quick=7days', 'quick=yesterday', 'from=2026-12-01&to=2026-12-20', 'before=99999999', 'type=x'].map((x) => `/payment/history?${x}`)]) await compare(`টাকা ${i}`, p, c);
+  }
+  for (const m of mids) await compare('ম্যাচ অতিথি', `/matches/${m}`, { headers: pick([{}, { cookie: 'lang=en' }]) });
+  const news = (await q('SELECT id FROM news WHERE title = $1', [TAG])).rows.map((r) => r.id);
+  for (const id of news) {
+    const views = async () => (await q('SELECT views FROM news WHERE id = $1', [id])).rows[0].views; const start = await views();
+    const a1 = await get(RUST, `/news/${id}`); ok(a1.rust && await views() === start + 1, `খবর ${id}: দেখার সংখ্যা`);
+    await q('UPDATE news SET views = $2 WHERE id = $1', [id, start]); const b1 = await get(NODE, `/news/${id}`); ok(plain(a1) === plain(b1) && shape(a1) === shape(b1), `খবর ${id}: ${differ(plain(a1), plain(b1))}`);
+  }
+  for (const [k, v, w] of [['withdrawal_window_mode', 'closed', 'auto'], ['withdrawal_window_mode', 'open', 'auto'], ['min_deposit', '250.5', '100'], ['commission_enforcement_enabled', 'true', 'false']]) {
+    const old = (await q('SELECT value FROM site_settings WHERE key = $1', [k])).rows[0]; const set = (x) => q('INSERT INTO site_settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value = $2', [k, x]);
+    await set(v); await new Promise((r) => setTimeout(r, 31000)); for (const p of ['/payment/deposit', '/payment/withdraw']) await compare(`${k}=${v}`, p, { cookie: members[2].cookie });
+    if (old) await set(old.value); else await q('DELETE FROM site_settings WHERE key = $1', [k]);
+  }
+
   // ---- Rust সরে দাঁড়ায় ----
   const u = people[0];
   for (const p of MINE) await compare('লগইন ছাড়া', p, {}, false);
@@ -115,5 +147,5 @@ async function fill(u, i) {
   const first = await get(RUST, '/notifications', { cookie: u.cookie }); ok(!first.rust, 'অপঠিত বার্তা থাকলে Node'); await compare('পড়ার পর', '/notifications', { cookie: u.cookie });
   for (const p of ['/tournaments/0', '/tournaments/abc', '/tournaments/2147483647', '/rules/', '/news?sport=cricket%20x', '/profile/modal/none']) await compare('অন্য রূপ', p, { headers: { 'x-forwarded-for': '198.51.100.32' } }, false);
 })().then(() => undefined, (e) => e).then(finish('পাতা', async () => {
-  await q("DELETE FROM users WHERE username = 'ab1'"); await q('DELETE FROM news WHERE title = $1', [TAG]); await q('DELETE FROM tournaments WHERE name = $1', [TAG]); await q('DELETE FROM announcements WHERE title_bn = $1', [TAG]);
+  await q("DELETE FROM users WHERE username = 'ab1'"); await q('DELETE FROM news WHERE title = $1', [TAG]); await q('DELETE FROM tournaments WHERE name = $1', [TAG]); await q('DELETE FROM payment_methods WHERE account_number LIKE $1', [`${TAG}%`]); await q('DELETE FROM markets WHERE match_id IN (SELECT id FROM matches WHERE title = $1)', [TAG]); await q('DELETE FROM matches WHERE title = $1', [TAG]); await q('DELETE FROM announcements WHERE title_bn = $1', [TAG]);
 }));

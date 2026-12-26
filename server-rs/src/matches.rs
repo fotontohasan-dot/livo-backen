@@ -148,7 +148,9 @@ const TABS: [(&str, &[(&str, &str)]); 3] = [
 pub struct View {
     markets: Vec<Value>,
     tabs: Vec<Value>,
-    stale: bool,
+    pub stale: bool,
+    /// শেষ বা শুরু হয়ে গেছে
+    pub closed: bool,
 }
 
 /// শেষ হওয়া বা শুরু হয়ে যাওয়া ম্যাচের মার্কেট বন্ধ দেখায় (bettingGuard.js isMatchClosed)
@@ -201,10 +203,13 @@ pub async fn view(db: &Client, id: i32, max_age_ms: f64) -> Option<View> {
     if sport != "cricket" && markets.iter().any(|m| m["category"] == "player") {
         tabs.push(tab("player", "Player Performance"));
     }
-    Some(View { markets, tabs, stale: m.try_get(4).noted()? })
+    Some(View { markets, tabs, stale: m.try_get(4).noted()?, closed })
 }
 
 impl View {
+    pub fn json(&self) -> Value {
+        json!({ "markets": self.markets, "tabs": self.tabs })
+    }
     pub fn show(&self, tab: &str) -> Bytes {
         let keep = |m: &&Value| match tab {
             "all" => true,

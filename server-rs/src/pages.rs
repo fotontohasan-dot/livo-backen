@@ -15,6 +15,7 @@ use crate::pg::{first, rows};
 use crate::reads::{account, Reads, Reply};
 use crate::session::{is_english, User};
 use crate::texts::Texts;
+use crate::wallet;
 use crate::Body;
 
 /// কোন পাতা, কোন ফিচার চালু থাকতে হবে, লগইন লাগে কি না
@@ -44,6 +45,11 @@ enum Page<'a> {
     Member(&'a str),
     Modal(&'static str),
     Invitation,
+    /// wallet.rs
+    Money(&'static str),
+    Game(i32),
+    Accumulator,
+    Article(i32),
 }
 
 fn number_in(path: &str, before: &str) -> Option<i32> {
@@ -88,17 +94,22 @@ impl<'a> Page<'a> {
             "/profile/responsible" => Page::Responsible,
             "/app/update" => Page::AppUpdate,
             "/extra/invitation" => Page::Invitation,
+            "/payment/deposit" => Page::Money("payment/deposit"),
+            "/payment/withdraw" => Page::Money("payment/withdraw"),
+            "/payment/wallet" => Page::Money("payment/wallet"),
+            "/payment/history" => Page::Money("payment/history"),
+            "/accumulator" => Page::Accumulator,
             p => match p.strip_prefix("/profile/") {
                 Some(name) if member::is_page(name) => Page::Member(name),
                 Some(name) => Page::Modal(member::modal(name.strip_prefix("modal/")?)?),
-                None => Page::Tournament(number_in(p, "/tournaments/")?),
+                None => number_in(p, "/tournaments/").map(Page::Tournament).or_else(|| number_in(p, "/matches/").map(Page::Game)).or_else(|| number_in(p, "/news/").map(Page::Article))?,
             },
         })
     }
     fn needs_login(self) -> bool {
         match self {
             Page::Plain(v, _) => v == "extra/promotion",
-            Page::Matches(..) | Page::Sports(..) | Page::HelpCenter | Page::News | Page::Leaderboard | Page::Tournaments | Page::AppUpdate => false,
+            Page::Matches(..) | Page::Sports(..) | Page::HelpCenter | Page::News | Page::Leaderboard | Page::Tournaments | Page::AppUpdate | Page::Game(_) | Page::Article(_) => false,
             _ => true,
         }
     }
@@ -107,6 +118,7 @@ impl<'a> Page<'a> {
         match self {
             Page::Cards => &["from"],
             Page::News => &["sport"],
+            Page::Money("payment/history") => &["type", "quick", "from", "to", "before"],
             Page::Member("login-history") | Page::Modal("profile/modals/login-history") => &["page"],
             Page::Member("history" | "stats") => &["tab", "status", "quick", "from", "to", "all"],
             _ => &[],
@@ -115,9 +127,12 @@ impl<'a> Page<'a> {
     fn feature(self, path: &str) -> Option<&'static str> {
         match self {
             Page::Plain("extra/promotion", _) => Some("promotions"),
-            Page::Matches(..) | Page::Sports(..) => Some("sports"),
+            Page::Matches(..) | Page::Sports(..) | Page::Game(_) => Some("sports"),
+            Page::Money("payment/deposit") => Some("deposit"),
+            Page::Money("payment/withdraw") => Some("withdrawal"),
+            Page::Accumulator => Some("accumulator"),
             Page::Chat(_) if path == "/chat" => Some("live_chat"),
-            Page::News => Some("news"),
+            Page::News | Page::Article(_) => Some("news"),
             Page::Leaderboard => Some("leaderboard"),
             Page::Notifications => Some("notifications"),
             Page::Member(name) => member::feature(name),
@@ -140,7 +155,7 @@ fn plain(query: Option<&str>, known: &[&str]) -> Option<Query> {
 }
 
 /// utils/publicName.js
-fn public_name(name: &str) -> Option<String> {
+pub fn public_name(name: &str) -> Option<String> {
     name.chars().all(|c| c.len_utf16() == 1).then_some(())?;
     let c: Vec<char> = name.chars().collect();
     Some(if c.len() < 4 { format!("{}***", c.iter().take(1).collect::<String>()) } else { format!("{}{}***{}", c[0], c[1], c[c.len() - 1]) })
@@ -163,6 +178,7 @@ pub struct Asked<'a> {
     pub query: &'a Query,
     pub sid: Option<&'a str>,
     pub base_url: Option<String>,
+    pub max_age_ms: f64,
 }
 
 impl Page<'_> {
@@ -267,6 +283,18 @@ impl Page<'_> {
             Page::AppUpdate => ("app/update", json!({ "release": member::app_release(db).await? })),
             Page::Member(name) => member::page(a, name).await?,
             Page::Modal(view) => (view, member::modal_data(a, view).await?),
+            Page::Money(view) => {
+                let data = match view {
+                    "payment/deposit" => wallet::deposit(a).await?,
+                    "payment/withdraw" => wallet::withdraw(a).await?,
+                    "payment/wallet" => wallet::wallet(a).await?,
+                    _ => wallet::history(a).await?,
+                };
+                (view, data)
+            }
+            Page::Game(id) => ("match-detail", wallet::game(a, id, a.max_age_ms).await?),
+            Page::Accumulator => ("accumulator", wallet::accumulator(a).await?),
+            Page::Article(id) => ("news-detail", wallet::article(a, id).await?),
             Page::Invitation => ("extra/invitation", member::invitation(a).await?),
         })
     }
@@ -399,7 +427,7 @@ impl Reads {
             Some(u) => Some(u.clone()).filter(|u| u.split_once("://").is_some_and(|(s, rest)| (s == "https" || (s == "http" && !self.production)) && rest.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b".:-/".contains(&b)))),
             None => (!self.production).then(|| format!("{proto}://{host}")),
         };
-        let (view, own) = page.data(&Asked { db, user, say: &say, tz: &self.business_tz, query: &query, sid: session.as_ref().map(|s| s.sid()), base_url: base }).await?;
+        let (view, own) = page.data(&Asked { db, user, say: &say, tz: &self.business_tz, query: &query, sid: session.as_ref().map(|s| s.sid()), base_url: base, max_age_ms: self.max_age_ms }).await?;
 
         let mut raw = [0u8; 40];
         getrandom::fill(&mut raw).ok()?;
@@ -471,8 +499,11 @@ impl Reads {
                 db.execute("UPDATE device_sessions SET last_activity = NOW() WHERE sid = $1 AND revoked_at IS NULL AND last_activity < NOW() - INTERVAL '5 minutes'", &[&s.sid()]).await.noted();
             }
         }
+        if let Page::Article(id) = page {
+            db.execute("UPDATE news SET views = views + 1 WHERE id = $1", &[&id]).await.noted();
+        }
         let csp = policies(&nonce, &self.images.get(db).await?, host, self.production);
-        self.reply(h, Reply { content_type: "text/html; charset=utf-8", cache: (!bare).then_some(if modal { "no-store" } else { "no-store, private" }), conditional: true, csp: Some(csp), ..Reply::json(html.into()) }, encoding, session.as_ref(), quota)
+        self.reply(h, Reply { content_type: "text/html; charset=utf-8", cache: (!bare).then_some(if modal || matches!(page, Page::Money("payment/deposit")) { "no-store" } else { "no-store, private" }), conditional: true, csp: Some(csp), ..Reply::json(html.into()) }, encoding, session.as_ref(), quota)
     }
 }
 

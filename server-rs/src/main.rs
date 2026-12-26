@@ -18,6 +18,7 @@ mod reads;
 mod rewards;
 mod session;
 mod texts;
+mod wallet;
 
 use bytes::Bytes;
 use futures_util::TryStreamExt;

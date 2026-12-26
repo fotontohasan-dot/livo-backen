@@ -14,7 +14,7 @@ pub type Query = HashMap<String, String>;
 const LOGINS: &str = "SELECT l.id, l.user_id, l.ip, l.user_agent, l.created_at, l.is_new_device, l.location, l.is_vpn, l.is_proxy, l.is_tor, l.is_hosting, l.ip_risk_score FROM login_logs l WHERE l.user_id = $1 ORDER BY l.created_at DESC LIMIT $2 OFFSET $3";
 
 /// NUMERIC লেখা → সংখ্যা; NULL = 0
-fn n(v: &Value) -> Option<f64> {
+pub fn n(v: &Value) -> Option<f64> {
     match v {
         Value::Null => Some(0.0),
         Value::Number(x) => x.as_f64(),
@@ -22,7 +22,7 @@ fn n(v: &Value) -> Option<f64> {
         _ => None,
     }
 }
-fn num(v: f64) -> Option<Value> {
+pub fn num(v: f64) -> Option<Value> {
     number(v)
 }
 pub fn encode(s: &str) -> String {
