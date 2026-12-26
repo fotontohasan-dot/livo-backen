@@ -416,7 +416,11 @@ async fn security(a: &Asked<'_>, id: i32, tab: Option<&str>) -> Option<Value> {
 
 const TABS: [&str; 7] = ["all", "slots", "live", "poker", "sports", "fishing", "lottery"];
 async fn history(a: &Asked<'_>, id: i32) -> Option<Value> {
-    let q = |k: &str| a.query.get(k).map(String::as_str).unwrap_or("");
+    bets(a.db, a.query, a.tz, id, 200).await
+}
+/// services/betHistory.js getBetHistory
+pub async fn bets(db: &Client, query: &HashMap<String, String>, tz: &str, id: i32, limit: i64) -> Option<Value> {
+    let q = |k: &str| query.get(k).map(String::as_str).unwrap_or("");
     let one_of = |v: &str, list: &[&str]| list.contains(&v).then(|| v.to_string());
     let day = |v: &str| {
         let good = v.len() == 10 && v.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() });
@@ -428,7 +432,7 @@ async fn history(a: &Asked<'_>, id: i32) -> Option<Value> {
     let (mut from, mut to) = (day(q("from")), day(q("to")));
     let everything = !q("all").is_empty();
     let back = |a_: i32, b: i32| async move {
-        let r = a.db.query_one("SELECT ((NOW() AT TIME ZONE $1::text)::date - $2::int)::text, ((NOW() AT TIME ZONE $1::text)::date - $3::int)::text", &[&a.tz, &a_, &b]).await.noted()?;
+        let r = db.query_one("SELECT ((NOW() AT TIME ZONE $1::text)::date - $2::int)::text, ((NOW() AT TIME ZONE $1::text)::date - $3::int)::text", &[&tz, &a_, &b]).await.noted()?;
         Some((r.try_get::<_, String>(0).noted()?, r.try_get::<_, String>(1).noted()?))
     };
     match quick.as_str() {
@@ -443,9 +447,9 @@ async fn history(a: &Asked<'_>, id: i32) -> Option<Value> {
     let sql = include_str!("../sql/bet_history.sql");
     let when = "($2 = '' OR at >= NULLIF($2, '')::date::timestamp AT TIME ZONE $4::text) AND ($3 = '' OR at < (NULLIF($3, '')::date + 1)::timestamp AT TIME ZONE $4::text)";
     let mut items = rows(
-        a.db,
-        &format!("{sql} SELECT id, tab, title, detail, stake, win, status, at FROM rows WHERE {when} AND ($5 = 'all' OR tab = $5) AND ($6 = '' OR status = $6) ORDER BY at DESC, id DESC LIMIT 200"),
-        &[&id, &from, &to, &a.tz, &tab, &status],
+        db,
+        &format!("{sql} SELECT id, tab, title, detail, stake, win, status, at FROM rows WHERE {when} AND ($5 = 'all' OR tab = $5) AND ($6 = '' OR status = $6) ORDER BY at DESC, id DESC LIMIT $7"),
+        &[&id, &from, &to, &tz, &tab, &status, &limit],
     )
     .await?;
     for i in &mut items {
@@ -453,9 +457,9 @@ async fn history(a: &Asked<'_>, id: i32) -> Option<Value> {
         i["win"] = num(n(&i["win"])?)?;
     }
     let sums = rows(
-        a.db,
+        db,
         &format!("{sql} SELECT tab, COUNT(*)::int AS n, COALESCE(SUM(stake), 0) AS stake, COALESCE(SUM(stake) FILTER (WHERE status IN ('won','lost')), 0) AS valid, COALESCE(SUM(win) FILTER (WHERE status IN ('won','lost')), 0) AS win FROM rows WHERE {when} GROUP BY tab"),
-        &[&id, &from, &to, &a.tz],
+        &[&id, &from, &to, &tz],
     )
     .await?;
     let line = |c: i64, s: f64, v: f64, w: f64| Some(json!({ "n": c, "stake": num(s)?, "valid": num(v)?, "win": num(w)?, "pnl": num(w - v)? }));

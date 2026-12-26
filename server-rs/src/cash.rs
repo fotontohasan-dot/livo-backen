@@ -106,7 +106,7 @@ fn fill(text: String, list: &[(&str, &str)]) -> String {
 
 impl Desk<'_> {
     /// ফর্মের টাকার ঘর: ১ থেকে max, পূর্ণ সংখ্যা (middleware/validate.js requireAmount)
-    fn amount(&self, max: i32) -> Option<i32> {
+    pub fn amount(&self, max: i32) -> Option<i32> {
         let raw = js::trim(self.f.text("amount")?);
         (raw.len() <= 9 && !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit())).then_some(())?;
         raw.parse::<i32>().ok().filter(|n| (1..=max).contains(n))
@@ -124,7 +124,7 @@ impl Desk<'_> {
         self.run("INSERT INTO security_reset_actions (user_id, admin_id, action) VALUES ($1, $2, $3)", &[&user, &self.me, &action]).await.map(|_| ())
     }
     /// ইউজারের সব সেশন বাতিল (services/deviceTracking.js revokeAllOtherSessions); ফেরত: বন্ধ হওয়া সেশনগুলো
-    async fn sign_off(&self, user: i32) -> Option<Vec<Value>> {
+    pub async fn sign_off(&self, user: i32) -> Option<Vec<Value>> {
         self.run("UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL", &[&user]).await?;
         let list = rows(self.tx, "UPDATE device_sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL AND sid <> '' RETURNING sid::text", &[&user]).await?;
         let sids: Vec<Value> = list.into_iter().map(|r| r["sid"].clone()).collect();

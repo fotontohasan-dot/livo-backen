@@ -267,12 +267,12 @@ fn variables(subject: &str, body: &str) -> Vec<String> {
 
 /// খাতার এক লাইন
 pub struct Line {
-    action: &'static str,
-    details: String,
+    pub action: &'static str,
+    pub details: String,
     /// অ্যাডমিনের বদলে এই নামে
-    system: Option<String>,
+    pub system: Option<String>,
     /// শুধু admin_logs-এ
-    only: bool,
+    pub only: bool,
 }
 /// কাজের ফল
 #[derive(Default)]

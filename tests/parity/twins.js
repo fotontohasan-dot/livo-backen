@@ -16,11 +16,13 @@ const TODAY = "(NOW() AT TIME ZONE 'Asia/Dhaka')::date";
 let checks = 0; const failures = [];
 const ok = (cond, label) => { checks++; if (!cond) failures.push(label); };
 
+/** Rust-এর পাতায় চালু নীতিটা জানানোরটার আগে */
+const first = (raw) => { const at = (n) => raw.findIndex((x, i) => i % 2 === 0 && x.toLowerCase() === n); const [on, report] = [at('content-security-policy'), at('content-security-policy-report-only')]; return report !== -1 && on !== -1 && on < report; };
 function send(base, method, path, { cookie, body, type, headers = {} } = {}) {
   return new Promise((resolve, reject) => {
     const h = { host: SITE.host, 'x-forwarded-proto': SITE.protocol.slice(0, -1) === 'https' ? 'https' : 'http', 'x-forwarded-for': '198.51.100.9', ...(cookie ? { cookie } : {}), ...(method === 'POST' ? { 'content-length': Buffer.byteLength(body || '') } : {}), ...(type ? { 'content-type': type } : {}), ...headers };
     const req = http.request({ host: base.hostname, port: base.port, method, path, agent: false, headers: h }, (res) => {
-      const c = []; res.on('data', (d) => c.push(d)); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(c).toString(), rust: res.headers['content-security-policy'] === "default-src 'none'; frame-ancestors 'self'" }));
+      const c = []; res.on('data', (d) => c.push(d)); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(c).toString(), rust: first(res.rawHeaders) || res.headers['content-security-policy'] === "default-src 'none'; frame-ancestors 'self'" }));
     });
     req.on('error', reject); req.end(body || undefined);
   });

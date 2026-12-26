@@ -22,6 +22,8 @@ mod member;
 mod pages;
 mod panel;
 mod pg;
+mod portal;
+mod qr;
 mod recover;
 mod redact;
 mod chores;
@@ -128,6 +130,9 @@ impl App {
                 }
                 return r;
             }
+            if let Some(r) = reads.portal(&req, ip).await {
+                return r;
+            }
             if let Some(r) = reads.page(&req, ip).await {
                 return r;
             }
@@ -231,6 +236,12 @@ impl App {
             }
             reads::Action::Desk(d) => {
                 if let Some(r) = reads.desk(d, &parts, &body, ip, &self.node, &self.token).await {
+                    return r;
+                }
+                None
+            }
+            reads::Action::Portal(p) => {
+                if let Some(r) = reads.gate(p, &parts, &body, ip, &self.node, &self.token).await {
                     return r;
                 }
                 None

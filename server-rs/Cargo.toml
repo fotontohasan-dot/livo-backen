@@ -24,6 +24,7 @@ libc = "0.2"
 livo_core = { path = "../native" }
 getrandom = "0.3"
 md-5 = "0.10"
+qrcodegen = "1.8"
 ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

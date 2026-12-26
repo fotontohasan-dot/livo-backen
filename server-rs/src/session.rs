@@ -12,8 +12,8 @@ use tokio_postgres::Client;
 
 use crate::db::Noted;
 
-const USER_MS: u64 = 30 * 24 * 3600 * 1000;
-const GUEST_MS: u64 = 2 * 3600 * 1000;
+pub const USER_MS: u64 = 30 * 24 * 3600 * 1000;
+pub const GUEST_MS: u64 = 2 * 3600 * 1000;
 /// কুকি প্রতি উত্তরে নতুন হয়; ডাটাবেসে মেয়াদ লেখা হয় এতটা পিছিয়ে গেলে
 const TOUCH_EVERY: f64 = 60.0;
 
@@ -24,6 +24,7 @@ pub struct Sessions {
     persistent: bool,
 }
 
+#[derive(Clone)]
 pub struct Session {
     pub user: Option<User>,
     lang: Option<String>,
@@ -36,6 +37,7 @@ pub struct Session {
     ttl_ms: u64,
     expire: f64,
 }
+#[derive(Clone)]
 pub struct User {
     pub id: i32,
     pub role: String,
@@ -51,6 +53,28 @@ pub struct Admin {
     seen: f64,
     /// একটু আগে দ্বিতীয় ধাপের কোড দিয়েছে
     pub confirmed: bool,
+}
+
+/// লগইন ছাড়া সেশন, পুরোটা
+pub struct Open {
+    pub session: Session,
+    pub flash: Value,
+    pub sess: Value,
+}
+impl Open {
+    pub fn quiet(&self) -> bool {
+        ["success", "error"].iter().all(|k| self.flash[*k].as_array().is_none_or(Vec::is_empty))
+    }
+}
+/// জমা বার্তা, শুধু এই দুই ধরনের; অন্য কিছু থাকলে None
+fn flash_of(s: &Value) -> Option<Value> {
+    let list = |k: &str| match &s["flash"][k] {
+        Value::Null => Some(Value::Array(Vec::new())),
+        Value::Array(a) if a.iter().all(Value::is_string) => Some(a.clone().into()),
+        _ => None,
+    };
+    s["flash"].as_object().is_none_or(|f| f.keys().all(|k| k == "success" || k == "error")).then_some(())?;
+    Some(serde_json::json!({ "success": list("success")?, "error": list("error")? }))
 }
 
 /// প্রথম মেলা কুকি, যেমন আছে তেমন (cookie প্যাকেজের মতো প্রথমটাই চলে)
@@ -112,19 +136,22 @@ impl Sessions {
     }
 
     /// লগইনের সময় নতুন পরিচয়: পুরনো sid মোছে, তাই আগে থেকে জানা বা বসানো sid দিয়ে কেউ ঢুকতে পারে না
-    pub async fn create(&self, tx: &tokio_postgres::Transaction<'_>, old: &str, mut sess: Value) -> Option<Session> {
+    pub async fn create(&self, tx: &tokio_postgres::Transaction<'_>, old: &str, sess: Value) -> Option<Session> {
+        self.fresh(tx, old, sess, USER_MS).await
+    }
+    pub async fn fresh(&self, tx: &tokio_postgres::Transaction<'_>, old: &str, mut sess: Value, ttl_ms: u64) -> Option<Session> {
         let mut b = [0u8; 24];
         getrandom::fill(&mut b).ok()?;
         let sid = base64::prelude::BASE64_URL_SAFE_NO_PAD.encode(b);
-        let expire = now_ms() + USER_MS as f64;
+        let expire = now_ms() + ttl_ms as f64;
         let iso: String = tx.query_one("SELECT to_char(to_timestamp($1) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')", &[&(expire / 1000.0)]).await.noted()?.try_get(0).noted()?;
-        sess["cookie"] = serde_json::json!({ "originalMaxAge": USER_MS, "expires": iso, "secure": self.secure, "httpOnly": true, "path": "/", "sameSite": "lax" });
+        sess["cookie"] = serde_json::json!({ "originalMaxAge": ttl_ms, "expires": iso, "secure": self.secure, "httpOnly": true, "path": "/", "sameSite": "lax" });
         tx.execute("DELETE FROM user_sessions WHERE sid = $1", &[&old]).await.noted()?;
         tx.execute("INSERT INTO user_sessions (sid, sess, expire) VALUES ($1, $2::text::json, to_timestamp($3))", &[&sid, &sess.to_string(), &(expire / 1000.0).ceil()]).await.noted()?;
         let mut mac = Hmac::<Sha256>::new_from_slice(&self.secret).ok()?;
         mac.update(sid.as_bytes());
         let sig = BASE64_STANDARD_NO_PAD.encode(mac.finalize().into_bytes()).replace('+', "%2B").replace('/', "%2F");
-        Some(Session { user: None, lang: None, csrf: None, captcha: false, raw: format!("s%3A{sid}.{sig}"), sid, ttl_ms: USER_MS, expire: expire / 1000.0 })
+        Some(Session { user: None, lang: None, csrf: None, captcha: false, raw: format!("s%3A{sid}.{sig}"), sid, ttl_ms, expire: expire / 1000.0 })
     }
 
     /// নতুন অতিথির সেশন: ফর্মের টোকেন রাখতে। extra-র ঘরগুলোও বসে
@@ -212,14 +239,7 @@ impl Sessions {
         let s: Value = serde_json::from_str(&row.try_get::<_, String>(0).noted()?).ok()?;
         let filled = |k: &str| !matches!(&s[k], Value::Null | Value::Bool(false)) && s[k].as_object().is_none_or(|o| !o.is_empty());
         let odd = ["agent", "liveLaunchAt", "pending2FA", "pendingEnrollment", "pendingEnrollmentSecret"].into_iter().any(filled);
-        // পরের পাতায় দেখানোর বার্তা; শুধু এই দুই ধরনের
-        let list = |k: &str| match &s["flash"][k] {
-            Value::Null => Some(Value::Array(Vec::new())),
-            Value::Array(a) if a.iter().all(Value::is_string) => Some(a.clone().into()),
-            _ => None,
-        };
-        s["flash"].as_object().is_none_or(|f| f.keys().all(|k| k == "success" || k == "error")).then_some(())?;
-        let flash = serde_json::json!({ "success": list("success")?, "error": list("error")? });
+        let flash = flash_of(&s)?;
         let u = &s["user"];
         (!odd && u["role"] == "admin" && s["langRestored"] == true && s["cookie"]["secure"].as_bool() == Some(self.secure)).then_some(())?;
         let (now, idle, longest) = (now_ms(), 30.0 * 86_400_000.0, 90.0 * 86_400_000.0);
@@ -256,6 +276,53 @@ impl Sessions {
             "UPDATE user_sessions SET expire = to_timestamp($2), sess = (sess::jsonb || COALESCE(NULLIF($7::jsonb, 'null'::jsonb), '{}'::jsonb) || jsonb_strip_nulls(jsonb_build_object('flash', $3::text::jsonb)) || jsonb_build_object('adminSeenAt', $4::float8::bigint)
                 || jsonb_build_object('cookie', (sess::jsonb->'cookie') || jsonb_build_object('originalMaxAge', $5::float8::bigint, 'expires', to_char(to_timestamp($6) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'))))::json WHERE sid = $1",
             &[&a.session.sid, &((now_ms() + a.session.ttl_ms as f64) / 1000.0).ceil(), &flash.map(|(kind, message)| serde_json::json!({ kind: [message] }).to_string()).or((!a.quiet()).then(|| "{}".into())), &a.seen, &(a.session.ttl_ms as f64), &((now_ms() + a.session.ttl_ms as f64) / 1000.0), more],
+        )
+        .await
+        .noted()
+        .map(|_| ())
+    }
+
+    /// লগইন ছাড়া সেশন, যেখানে এজেন্ট বা লগইনের আধা-শেষ ধাপ থাকতে পারে। বাইরের None = Node; ভেতরের None = কোনো সেশন নেই
+    pub async fn load_open(&self, h: &HeaderMap, db: &Client) -> Option<Option<Open>> {
+        if h.get_all(header::COOKIE).iter().count() > 1 || cookie(h, "livo_art").is_some() || (cookie(h, "livo_rt").is_some() && self.persistent) {
+            return None;
+        }
+        if self.secure && h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map(str::trim) != Some("https") {
+            return None;
+        }
+        let Some(raw) = cookie(h, "connect.sid") else { return Some(None) };
+        let sid = self.verify(raw)?;
+        let row = db.query_opt("SELECT sess::text, EXTRACT(EPOCH FROM expire AT TIME ZONE current_setting('TimeZone'))::float8 FROM user_sessions WHERE sid = $1 AND expire > NOW()", &[&sid]).await.noted()??;
+        let s: Value = serde_json::from_str(&row.try_get::<_, String>(0).noted()?).ok()?;
+        (s["user"].is_null() && s["liveLaunchAt"].is_null() && s["cookie"]["secure"].as_bool() == Some(self.secure)).then_some(())?;
+        let ttl_ms = if s["agent"].is_object() { USER_MS } else { GUEST_MS };
+        (s["cookie"]["originalMaxAge"].as_u64() == Some(ttl_ms)).then_some(())?;
+        let session = Session {
+            user: None,
+            lang: s["lang"].as_str().map(String::from),
+            csrf: s["csrfSecret"].as_str().filter(|c| !c.is_empty()).map(String::from),
+            captcha: false,
+            sid,
+            raw: raw.to_string(),
+            ttl_ms,
+            expire: row.try_get(1).noted()?,
+        };
+        Some(Some(Open { flash: flash_of(&s)?, session, sess: s }))
+    }
+    /// সেশনের কিছু ঘর বদলায় (null = মোছে), মেয়াদসহ; জমা বার্তা দেখানো হয়ে গেলে সেটাও মোছে
+    pub async fn change(&self, o: &mut Open, patch: Value, db: &Client) -> Option<()> {
+        for (k, v) in patch.as_object()? {
+            o.sess[k] = v.clone();
+        }
+        o.session.ttl_ms = if o.sess["agent"].is_object() { USER_MS } else { GUEST_MS };
+        if let Some(c) = patch["csrfSecret"].as_str() {
+            o.session.csrf = Some(c.into());
+        }
+        let till = (now_ms() + o.session.ttl_ms as f64) / 1000.0;
+        db.execute(
+            "UPDATE user_sessions SET expire = to_timestamp(CEIL($2::float8)), sess = (jsonb_strip_nulls(sess::jsonb || $3::jsonb) || jsonb_build_object('cookie', (sess::jsonb->'cookie')
+                || jsonb_build_object('originalMaxAge', $4::float8::bigint, 'expires', to_char(to_timestamp($2::float8) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'))))::json WHERE sid = $1",
+            &[&o.session.sid, &till, &patch, &(o.session.ttl_ms as f64)],
         )
         .await
         .noted()

@@ -299,22 +299,22 @@ impl Tally {
 }
 
 /// একটা অনুরোধের সব তথ্য, যা বারবার লাগে
-struct Visit<'a> {
-    reads: &'a Reads,
-    node: &'a Arc<Node>,
-    token: &'a str,
-    req: &'a Parts,
-    ip: IpAddr,
-    agent: &'a str,
-    fingerprint: Option<&'a str>,
-    origin: Option<&'a str>,
-    session: Session,
-    texts: Arc<Texts>,
+pub struct Visit<'a> {
+    pub reads: &'a Reads,
+    pub node: &'a Arc<Node>,
+    pub token: &'a str,
+    pub req: &'a Parts,
+    pub ip: IpAddr,
+    pub agent: &'a str,
+    pub fingerprint: Option<&'a str>,
+    pub origin: Option<&'a str>,
+    pub session: Session,
+    pub texts: Arc<Texts>,
 }
-struct Fresh {
-    session: Session,
-    refresh: Option<String>,
-    log: i32,
+pub struct Fresh {
+    pub session: Session,
+    pub refresh: Option<String>,
+    pub log: i32,
 }
 
 impl Reads {
@@ -478,13 +478,21 @@ impl Visit<'_> {
         let fresh = self.start(&tx, user?, sess).await?;
         tx.commit().await.noted()?;
         drop(db);
+        self.greet(user?, &fresh).await;
+        self.welcome(fresh, Vec::new(), quota)
+    }
+    /// ডিভাইসের খাতা ও জালিয়াতি-পরীক্ষা Node করে
+    pub async fn greet(&self, user: i32, fresh: &Fresh) {
         let told = json!({ "kind": "login", "user": user, "log": fresh.log, "sid": fresh.session.sid(), "ip": self.ip.to_string(), "ua": self.agent, "fingerprint": self.fingerprint });
         self.node.account(self.token, told).await;
-        self.welcome(fresh, Vec::new(), quota)
+    }
+    /// REFRESH_TOKEN_TTL_DAYS পুরো সময়টা; ডাটাবেসের মেয়াদ তার আগেও হতে পারে
+    pub fn keepsakes(&self, fresh: &Fresh) -> Vec<String> {
+        fresh.refresh.iter().map(|raw| self.reads.sessions.keep("livo_rt", raw, refresh_cookie_ms())).collect()
     }
 
     /// নতুন sid (পুরনোটা মোছে), লগইনের খাতা ও রিফ্রেশ টোকেন, এক ট্রানজেকশনে
-    async fn start(&self, tx: &tokio_postgres::Transaction<'_>, user: i32, mut sess: Value) -> Option<Fresh> {
+    pub async fn start(&self, tx: &tokio_postgres::Transaction<'_>, user: i32, mut sess: Value) -> Option<Fresh> {
         let ip = self.ip.to_string();
         tx.execute("UPDATE users SET last_login = NOW(), last_ip = $1, last_device = $2, login_count = COALESCE(login_count, 0) + 1 WHERE id = $3", &[&ip, &self.agent, &user]).await.noted()?;
         let log: i32 = tx
@@ -515,10 +523,7 @@ impl Visit<'_> {
     }
 
     fn welcome(&self, fresh: Fresh, mut cookies: Vec<String>, quota: (&Limit, (u32, u64))) -> Option<Response<Body>> {
-        if let Some(raw) = &fresh.refresh {
-            // REFRESH_TOKEN_TTL_DAYS পুরো সময়টা; ডাটাবেসের মেয়াদ তার আগেও হতে পারে
-            cookies.push(self.reads.sessions.keep("livo_rt", raw, refresh_cookie_ms()));
-        }
+        cookies.extend(self.keepsakes(&fresh));
         let reply = Reply { origin: self.origin, cookies, ..Reply::found("/".into(), accept(&self.req.headers)) };
         self.reads.reply(&self.req.headers, reply, None, Some(&fresh.session), quota)
     }
