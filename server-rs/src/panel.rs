@@ -120,21 +120,43 @@ fn encode(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"*-._".contains(&b) { char::from(b).to_string() } else if b == b' ' { "+".into() } else { format!("%{b:02X}") }).collect()
 }
 
-/// services/promoPopup.js normalizeSettings; অস্বাভাবিক মান থাকলে Node
-fn popup(raw: &Value) -> Option<Value> {
-    let usual = json!({ "enabled": true, "delaySeconds": 1.2, "slideSeconds": 6, "autoAdvance": true, "autoClose": false, "showIntervalHours": 24, "resetVersion": 0, "shape": "auto", "maxWidthPx": 480, "radiusPx": 18, "borderWidthPx": 0, "borderColor": "#ffffff", "frameBg": "#ffffff", "overlayOpacity": 55, "blurPx": 8, "imageFit": "cover", "position": "center", "animation": "fade", "showCaption": true, "showDots": true, "showNav": true });
+/// services/rbac.js SUPER_ADMIN_ONLY_PERMISSIONS
+pub const SUPER_ONLY: [&str; 2] = ["system_diagnostics_manage", "agents_manage"];
+
+/// services/promoPopup.js normalizeSettings
+pub fn normal_popup(raw: &Value) -> Option<Value> {
+    let number = |v: &Value| match v {
+        Value::Number(n) => n.as_f64().unwrap_or(f64::NAN),
+        Value::String(s) => js::number(s),
+        Value::Bool(b) => f64::from(u8::from(*b)),
+        _ => f64::NAN,
+    };
     let mut out = Map::new();
-    for (k, d) in usual.as_object()? {
-        let v = &raw[k];
-        if v.is_null() {
-            out.insert(k.clone(), d.clone());
-            continue;
-        }
-        let same = (d.is_boolean() && v.is_boolean()) || (d.is_number() && v.is_number()) || (d.is_string() && v.is_string());
-        same.then_some(())?;
-        out.insert(k.clone(), v.clone());
+    let yes = |k: &str, d: bool| match &raw[k] {
+        Value::Bool(b) => *b,
+        Value::String(s) if matches!(s.as_str(), "true" | "on" | "1") => true,
+        Value::String(s) if matches!(s.as_str(), "false" | "off" | "0") => false,
+        Value::Number(n) if n.as_f64() == Some(1.0) => true,
+        Value::Number(n) if n.as_f64() == Some(0.0) => false,
+        _ => d,
+    };
+    let amount = |k: &str, low: f64, high: f64, d: f64, whole: bool| {
+        let n = number(&raw[k]);
+        let n = if n.is_finite() { n.clamp(low, high) } else { d };
+        num(if whole { (n + 0.5).floor() } else { n })
+    };
+    let one = |k: &str, all: &[&str]| all.iter().find(|a| raw[k] == **a).unwrap_or(&all[0]).to_string();
+    let color = |k: &str| raw[k].as_str().map(js::trim).filter(|c| c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())).map_or("#ffffff".into(), str::to_ascii_lowercase);
+    for (k, v) in [
+        ("enabled", yes("enabled", true).into()), ("delaySeconds", amount("delaySeconds", 0.0, 60.0, 1.2, false)), ("slideSeconds", amount("slideSeconds", 1.0, 120.0, 6.0, false)), ("autoAdvance", yes("autoAdvance", true).into()), ("autoClose", yes("autoClose", false).into()),
+        ("showIntervalHours", amount("showIntervalHours", 0.0, 720.0, 24.0, true)), ("resetVersion", amount("resetVersion", 0.0, 1e9, 0.0, true)), ("shape", one("shape", &["auto", "portrait", "tall", "square", "landscape", "wide"]).into()),
+        ("maxWidthPx", amount("maxWidthPx", 200.0, 900.0, 480.0, true)), ("radiusPx", amount("radiusPx", 0.0, 48.0, 18.0, true)), ("borderWidthPx", amount("borderWidthPx", 0.0, 16.0, 0.0, true)), ("borderColor", color("borderColor").into()), ("frameBg", color("frameBg").into()),
+        ("overlayOpacity", amount("overlayOpacity", 0.0, 95.0, 55.0, true)), ("blurPx", amount("blurPx", 0.0, 20.0, 8.0, true)), ("imageFit", one("imageFit", &["cover", "contain"]).into()), ("position", one("position", &["center", "top", "bottom"]).into()), ("animation", one("animation", &["fade", "zoom", "slide", "none"]).into()),
+        ("showCaption", yes("showCaption", true).into()), ("showDots", yes("showDots", true).into()), ("showNav", yes("showNav", true).into()),
+    ] {
+        out.insert(k.into(), v);
     }
-    Some(out.into())
+    (raw.is_object() || raw.is_null()).then(|| out.into())
 }
 
 impl Spot {
@@ -152,7 +174,7 @@ impl Spot {
                 let s = first(db, "SELECT settings FROM promo_popup_settings WHERE id = 1", &[]).await?;
                 Page(
                     "admin/popups",
-                    json!({ "settings": popup(&s["settings"])?, "slides": rows(db, "SELECT * FROM promo_popup_slides ORDER BY sort_order ASC, id ASC", &[]).await?, "ratios": { "auto": null, "portrait": 3.0 / 4.0, "tall": 9.0 / 16.0, "square": 1, "landscape": 4.0 / 3.0, "wide": 16.0 / 9.0 },
+                    json!({ "settings": normal_popup(&s["settings"])?, "slides": rows(db, "SELECT * FROM promo_popup_slides ORDER BY sort_order ASC, id ASC", &[]).await?, "ratios": { "auto": null, "portrait": 3.0 / 4.0, "tall": 9.0 / 16.0, "square": 1, "landscape": 4.0 / 3.0, "wide": 16.0 / 9.0 },
                         "error": if error.is_empty() { String::new() } else { a.say.get(error) }, "saved": q("saved") == "1" }),
                 )
             }

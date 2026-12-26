@@ -8,6 +8,7 @@ mod casino;
 mod claims;
 mod config;
 mod db;
+mod desk;
 mod edit;
 mod ewallet;
 mod gateway;
@@ -222,6 +223,12 @@ impl App {
             }
             reads::Action::Recover(link) => {
                 if let Some(r) = reads.recover(link, &parts, &body, ip, &self.node, &self.token).await {
+                    return r;
+                }
+                None
+            }
+            reads::Action::Desk(d) => {
+                if let Some(r) = reads.desk(d, &parts, &body, ip, &self.node, &self.token).await {
                     return r;
                 }
                 None

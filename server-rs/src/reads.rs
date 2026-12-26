@@ -467,6 +467,9 @@ impl Reads {
         if let Some(what) = crate::gateway::Return::find(path) {
             return (self.pays_on && self.store.is_some()).then_some(Action::Return(what));
         }
+        if let Some(d) = crate::desk::find(path) {
+            return (self.pages_on && self.accounts.shared_tally()).then_some(Action::Desk(d));
+        }
         if let Some(e) = crate::edit::Edit::find(path) {
             return self.accounts.on().then_some(Action::Edit(e));
         }
@@ -632,7 +635,7 @@ impl Reads {
             b = b.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
         }
         b = b
-            .header("X-Request-Id", request_id()?)
+            .header("X-Request-Id", match &r.id { Some(id) => id.clone(), None => request_id()? })
             .header("RateLimit-Policy", format!("{};w={}", limit.max, limit.window.as_secs()))
             .header("RateLimit-Limit", limit.max)
             .header("RateLimit-Remaining", left)
@@ -689,6 +692,8 @@ pub enum Action {
     Return(crate::gateway::Return),
     /// নতুন পাসওয়ার্ড (recover.rs); None = অ্যাডমিনের কোড দিয়ে
     Recover(Option<String>),
+    /// অ্যাডমিন প্যানেলের কাজ (desk.rs)
+    Desk(crate::desk::Deed),
     /// ডিভাইস, সাপোর্ট, টিকেট (chores.rs)
     Chore(crate::chores::Chore),
     /// রিসেট পাতা থেকে সাপোর্টে বার্তা (recover.rs)
@@ -734,12 +739,14 @@ pub struct Reply<'a> {
     pub cookies: Vec<String>,
     /// পাতার নিজের [চালু, শুধু জানানোর] নীতি; JSON-এ সবচেয়ে কড়াটা
     pub csp: Option<[String; 2]>,
+    /// X-Request-Id; না দিলে নতুন
+    pub id: Option<HeaderValue>,
     /// Content-Disposition
     pub download: Option<String>,
 }
 impl Reply<'_> {
     pub fn json(body: Bytes) -> Self {
-        Reply { status: StatusCode::OK, body, content_type: "application/json; charset=utf-8", cache: None, location: None, origin: None, conditional: false, cookies: Vec::new(), csp: None, download: None }
+        Reply { status: StatusCode::OK, body, content_type: "application/json; charset=utf-8", cache: None, location: None, origin: None, conditional: false, cookies: Vec::new(), csp: None, id: None, download: None }
     }
     /// Express-এর res.redirect
     pub fn found(to: String, accept: &str) -> Self {
@@ -795,7 +802,7 @@ const SECURITY: [(&str, &str); 13] = [
     ("Access-Control-Allow-Credentials", "true"),
 ];
 
-fn request_id() -> Option<HeaderValue> {
+pub fn request_id() -> Option<HeaderValue> {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).ok()?;
     b[6] = b[6] & 0x0f | 0x40;

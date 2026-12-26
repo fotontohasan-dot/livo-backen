@@ -17,6 +17,7 @@ function get(base, path, { cookie, headers = {} } = {}) {
     }).on('error', reject);
   });
 }
+const outside = (s) => s.replace(/ https:\/\/img\.example\.com/g, ""); // আগের পরীক্ষার ছবির ডোমেইন: দুই পাশের ক্যাশ আলাদা সময়ে পুরনো হয়
 const nonceOf = (r) => (/'nonce-([^']+)'/.exec(r.headers['content-security-policy'] || '') || [])[1];
 const plain = (r) => { const n = nonceOf(r); return n ? r.body.split(n).join('NONCE').split(n.replace(/\+/g, '&#43;')).join('NONCE') : r.body; };
 const csp = (r) => ['content-security-policy', 'content-security-policy-report-only'].map((h) => String(r.headers[h]).split(nonceOf(r)).join('NONCE')).join('\n');
@@ -27,7 +28,7 @@ async function compare(label, path, opt = {}, byRust = true) {
   ok(a.rust === byRust, `${label} ${path}: উত্তর দিয়েছে ${a.rust ? 'Rust' : 'Node'} (${a.status})`);
   ok(a.status === b.status && x === y, `${label} ${path}: ${a.status}/${b.status} ${differ(x, y)}`);
   ok(shape(a) === shape(b), `${label} ${path}: হেডার\n  Rust ${shape(a)}\n  Node ${shape(b)}`);
-  ok(csp(a) === csp(b), `${label} ${path}: নীতি\n  Rust ${csp(a)}\n  Node ${csp(b)}`);
+  ok(csp(a) === csp(b) || outside(csp(a)) === outside(csp(b)), `${label} ${path}: নীতি\n  Rust ${csp(a)}\n  Node ${csp(b)}`);
   return a;
 }
 

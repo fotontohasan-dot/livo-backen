@@ -54,7 +54,35 @@ const rawBody = (req) => new Promise((resolve, reject) => {
 });
 
 // ডাটাবেসের কাজ Rust-এ শেষ; এখানে শুধু সকেট, খাতা, ইমেইল, Telegram আর টিকেট বানানো
+// অ্যাডমিন প্যানেলের কাজের পরে (server-rs/src/desk.rs): এই সার্ভারের ক্যাশ, সকেট, অডিট ও Telegram
+const svc = (name) => require(`../services/${name}`);
+const DESK = {
+  cache: (key) => svc('cache').del(key),
+  active: (user) => svc('cache').del(svc('cacheKeys').userActiveStatus(user)),
+  settings: () => svc('settings').invalidateSettingsCache(),
+  flags: () => svc('featureFlags').invalidateCache(),
+  popup: () => svc('promoPopup').invalidate(),
+  hosts: () => require('../utils/imageHosts').refresh(),
+  role: (key) => svc('rbac').invalidateRoleCache(key),
+  socket: (user) => svc('socket').invalidateSocketAuth(user),
+  ticker: (what) => svc('socket').emitTickerUpdate(what),
+  market: (match, id, status) => svc('socket').emitMarketStatusChange(match, id, status),
+  runner: (match, id, runner, status) => svc('socket').emitRunnerStatusChange(match, id, runner, status),
+  async match(id) { const cache = svc('cache'); await cache.del(svc('cacheKeys').matchDetail(id)); await cache.del(`match:marketview:${id}`); },
+  async notice(id) {
+    const { pool } = require('../db'); const row = (await pool.query('SELECT * FROM notifications WHERE id = $1', [id])).rows[0]; if (!row) return;
+    svc('notify').emitToUser(row.user_id, row); svc('notify').emitBadgeUpdate(row.user_id);
+  },
+  audit(event) { return svc('auditLog').logEvent({ ...event, req: this.req, actorType: 'admin', actorId: this.admin.id, actorUsername: this.admin.username }); },
+  alert(event) { svc('telegramNotifications').notifySecurityEvent({ actor: this.admin, ip: this.ip, ...event }).catch(() => {}); }
+};
+
 const CHORES = {
+  async admin(b) {
+    const self = { admin: b.admin, ip: b.ip, req: { ip: b.ip, requestId: b.request, headers: {}, get: (n) => (String(n).toLowerCase() === 'user-agent' ? b.agent : undefined) } };
+    // একটা না হলেও বাকিগুলো চলে; আবার পাঠালে খাতায় দুবার উঠত
+    for (const [name, ...args] of b.jobs) { try { await DESK[name].apply(self, args); } catch (e) { console.error(`অ্যাডমিনের পরের কাজ ${name}:`, e.message); } }
+  },
   async seen(b) { require('../services/socket').notifyUserSeen(b.user); }, // অ্যাডমিন চ্যাট খুলেছে (server-rs/src/panel.rs)
   async device(b) {
     for (const sid of b.gone) await require('../services/sessionStore').destroySessionById(sid);

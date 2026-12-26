@@ -200,7 +200,7 @@ impl Book<'_> {
 }
 
 /// নিজের সাইটের আগের পাতা, নইলে /admin (utils/redirectBack.js); অচেনা রূপ হলে Node
-fn back(referer: &str, host: &str) -> Option<String> {
+pub fn back(referer: &str, host: &str) -> Option<String> {
     if referer.is_empty() {
         return Some("/admin".into());
     }
@@ -213,8 +213,7 @@ fn back(referer: &str, host: &str) -> Option<String> {
 impl Reads {
     /// লগইন করা অ্যাডমিন, এখনো অ্যাডমিন, ব্যান নয়, আর এই অনুমতি আছে (middleware/auth.js isAdmin, services/rbac.js); সব প্রতিবার ডাটাবেস থেকে
     pub async fn staff(&self, h: &header::HeaderMap, db: &tokio_postgres::Client, permission: &str) -> Option<Admin> {
-        // জমা বার্তা থাকলে Node: সেটা দেখানোর আগে নতুনটা যোগ হয়
-        let admin = self.sessions.load_admin(h, db).await.filter(crate::session::Admin::quiet)?;
+        let admin = self.sessions.load_admin(h, db).await?;
         let row = db
             .query_opt(
                 "SELECT r.key = 'super_admin' OR COALESCE((r.permissions::jsonb->$2) = 'true'::jsonb, false) FROM users u JOIN roles r ON r.key = u.role_key

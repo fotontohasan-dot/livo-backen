@@ -32,7 +32,7 @@ const PAYOUT: &str = "CASE WHEN potential_payout > 0 THEN potential_payout WHEN 
 const CATEGORIES: [&str; 13] = ["auth", "financial", "settings", "role", "security", "maintenance", "backup", "restore", "cron", "queue", "cache", "api", "other"];
 const RISKS: [&str; 4] = ["low", "medium", "high", "critical"];
 /// services/rbac.js PERMISSIONS: (নাম, লেখা, দল)
-const PERMISSIONS: [(&str, &str, &str); 32] = [
+pub const PERMISSIONS: [(&str, &str, &str); 32] = [
     ("dashboard_view", "ড্যাশবোর্ড দেখা", "General"),
     ("users_view", "ইউজার তালিকা দেখা", "Users"),
     ("users_edit", "ইউজার তথ্য এডিট", "Users"),

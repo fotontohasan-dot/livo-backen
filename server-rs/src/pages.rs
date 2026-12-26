@@ -476,7 +476,7 @@ impl ImageHosts {
         Some(s)
     }
 }
-fn host_of(raw: &str) -> Option<String> {
+pub fn host_of(raw: &str) -> Option<String> {
     let host = raw.split_once("//")?.1.split(['/', '?', '#', '\\']).next()?.to_ascii_lowercase();
     let (name, port) = host.split_once(':').map_or((host.as_str(), None), |(n, p)| (n, Some(p)));
     let good_port = port.is_none_or(|p| (1..=5).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit()));
