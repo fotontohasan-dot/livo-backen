@@ -85,7 +85,7 @@ async function settleBet(client, bet, won) {
 // Returns { total, winners, notifs: [{ userId, row }] }.
 async function settleMarketBets(client, marketId, winningRunner) {
   const bets = await client.query(
-    `SELECT * FROM bets WHERE market_id = $1 AND status = 'pending' FOR UPDATE`, [marketId]
+    `SELECT * FROM bets WHERE market_id = $1 AND status = 'pending' ORDER BY id FOR UPDATE`, [marketId]
   );
   let winners = 0;
   const notifs = [];

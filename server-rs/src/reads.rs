@@ -151,6 +151,10 @@ pub struct Switches {
     pub features: HashMap<String, bool>,
 }
 
+pub fn agent_of(h: &HeaderMap) -> String {
+    h.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
+}
+
 /// বডি ছোট, আর অনুরোধে এমন কিছু নেই যা শুধু Node বোঝে
 pub fn small_and_plain<B>(req: &Request<B>) -> bool {
     let h = req.headers();
@@ -443,6 +447,9 @@ impl Reads {
         if path == "/accumulator/place" {
             return self.bets_on.then_some(Action::Bet(None));
         }
+        if let Some(id) = crate::settle::find(path) {
+            return self.bets_on.then_some(Action::Settle(id));
+        }
         if let Some(pay) = Pay::find(path) {
             return self.pays_on.then_some(Action::Pay(pay));
         }
@@ -476,7 +483,7 @@ impl Reads {
                 reference.as_deref().is_none_or(valid_reference).then_some(())?;
                 (Work::Bet(slip, reference), token)
             }
-            Action::Pay(_) => return None,
+            Action::Pay(_) | Action::Settle(_) => return None,
         };
         let mut conn = self.db.get().await?;
         let session = self.sessions.load(h, &conn).await??;
@@ -495,7 +502,7 @@ impl Reads {
         let who = Who::User(user.id);
         let mut quota = (&USER, self.general.hit(who.clone(), &USER)?);
         let limited = match action {
-            Action::Claim(Claim::Weekly | Claim::Monthly) | Action::Pay(_) => None,
+            Action::Claim(Claim::Weekly | Claim::Monthly) | Action::Pay(_) | Action::Settle(_) => None,
             Action::Claim(Claim::DailyLogin) => Some((&self.daily_login, &CLAIMS)),
             Action::Claim(_) => Some((&self.claims, &CLAIMS)),
             Action::Bet(Some(_)) => Some((&self.bets, &BETS)),
@@ -508,7 +515,7 @@ impl Reads {
                     // Node-এর গোনা আলাদা, তাই সীমা শেষের উত্তরও এখান থেকেই
                     self.sessions.touch(&session, &conn).await;
                     let (body, after) = match action {
-                        Action::Claim(_) | Action::Pay(_) => (json!({ "ok": false, "success": false, "message": texts.get("profile_msg_30") }), None),
+                        Action::Claim(_) | Action::Pay(_) | Action::Settle(_) => (json!({ "ok": false, "success": false, "message": texts.get("profile_msg_30") }), None),
                         // বাজির সীমা পেরোলে নিরাপত্তা-লগে ওঠে
                         Action::Bet(on) => (json!({ "success": false, "error": texts.get("common_rate_limited") }), Some(After { kind: "limited", user: user.id, id: on.unwrap_or(0), ip: None })),
                     };
@@ -525,7 +532,7 @@ impl Reads {
         };
         let back = match action {
             Action::Claim(c) => c.back(),
-            Action::Bet(_) | Action::Pay(_) => None,
+            Action::Bet(_) | Action::Pay(_) | Action::Settle(_) => None,
         };
         let done = match verdict {
             Err(said) => {
@@ -620,6 +627,8 @@ pub enum Action {
     Bet(Option<i32>),
     /// ডিপোজিট, উইথড্র, টুর্নামেন্ট (payments.rs)
     Pay(Pay),
+    /// মার্কেটের ফল (settle.rs)
+    Settle(i32),
 }
 impl Action {
     fn features(&self) -> Vec<&'static str> {
@@ -627,7 +636,7 @@ impl Action {
             Action::Claim(c) => c.feature().into_iter().collect(),
             Action::Bet(Some(_)) => vec!["sports", "sports_betting"],
             Action::Bet(None) => vec!["accumulator"],
-            Action::Pay(_) => Vec::new(),
+            Action::Pay(_) | Action::Settle(_) => Vec::new(),
         }
     }
 }

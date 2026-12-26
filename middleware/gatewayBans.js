@@ -70,6 +70,20 @@ async function account(req, res) {
   } else if (b.kind === 'registered') {
     const device = await require('../services/deviceTracking').recordDeviceLogin(visitor, b.user, b.log);
     await require('../routes/auth').finishRegistration(visitor, { id: b.user, username: b.username, email: b.email, phone: b.phone, device });
+  } else if (b.kind === 'settled') { // বাজির ফল মেটানো হয়েছে (server-rs/src/settle.rs): খোলা পাতায় জানানো ও খাতায় লেখা
+    const { pool } = require('../db');
+    const { emitToUser, emitMyBetsChanged } = require('../services/notify');
+    const { logAdminAction, logEvent } = require('../services/auditLog');
+    if (b.sure) {
+      for (const n of (await pool.query('SELECT * FROM notifications WHERE id = ANY($1::int[]) ORDER BY id', [b.notices])).rows) { emitToUser(n.user_id, n); emitMyBetsChanged(n.user_id, 'settled'); }
+      const m = (await pool.query('SELECT match_id FROM markets WHERE id = $1', [b.market])).rows[0];
+      if (m) await require('../services/cache').del(require('../services/cacheKeys').matchDetail(m.match_id)).catch(() => {});
+    }
+    await logAdminAction(b.admin, b.username, 'MARKET_SETTLED', `Market #${b.market} settled — winning_runner=${b.winner}, ${b.bets} bets, ${b.winners} winners${b.sure ? '' : ' (COMMIT-এর ফল জানা যায়নি, যাচাই করুন)'}`, b.ip);
+    await logEvent({
+      req: visitor, actorType: 'admin', actorId: b.admin, actorUsername: b.username, action: 'MARKET_SETTLED', category: 'financial', status: b.sure ? 'success' : 'failure', riskLevel: 'high',
+      details: { marketId: String(b.market), winningRunner: b.winner, betsSettled: b.bets, winnersCount: b.winners }
+    });
   } else if (b.kind === 'logout') {
     require('../services/socket').disconnectSession(b.sid);
   } else return res.status(400).end();

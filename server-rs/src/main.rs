@@ -18,6 +18,7 @@ mod proxy;
 mod reads;
 mod rewards;
 mod session;
+mod settle;
 mod texts;
 mod wallet;
 
@@ -57,7 +58,7 @@ const BANS_EVERY: Duration = Duration::from_secs(15);
 struct App {
     cfg: config::Config,
     assets: Arc<assets::Assets>,
-    node: proxy::Node,
+    node: Arc<proxy::Node>,
     guard: guard::Guard,
     /// None = এই পরিবেশে সব পড়ার রুট Node-এর হাতে
     reads: Option<reads::Reads>,
@@ -154,6 +155,13 @@ impl App {
             Err(r) => return r,
         };
         let done = match action {
+            reads::Action::Settle(id) => {
+                if let Some((r, what)) = reads.settle(id, &parts, &body, ip).await {
+                    self.node.told(&self.token, what);
+                    return r;
+                }
+                None
+            }
             reads::Action::Pay(p) => reads.pay(p, &parts, &body, ip, &self.node, &self.token).await,
             _ => reads.act(&action, &parts, &body).await,
         };
@@ -234,7 +242,7 @@ async fn run() -> Result<u8, BoxError> {
     println!("✅ Rust সার্ভার পোর্ট {} ({}টা ফাইল), ভেতরে Node পোর্ট {}", cfg.port, assets.len(), cfg.node_port);
 
     let reads = reads::Reads::from_env(&cfg.root).map_err(|e| println!("ℹ️ পড়ার রুটও Node চালাবে: {e}")).ok();
-    let app = Arc::new(App { reads, node: proxy::Node::new(cfg.node_port, cfg.hops), guard: guard::Guard::from_env(cfg.hops), cfg, assets, token, recheck: Notify::new() });
+    let app = Arc::new(App { reads, node: Arc::new(proxy::Node::new(cfg.node_port, cfg.hops)), guard: guard::Guard::from_env(cfg.hops), cfg, assets, token, recheck: Notify::new() });
     let watcher = app.clone();
     tokio::spawn(async move { watcher.follow_bans().await });
     let (stop, stopping) = watch::channel(false);

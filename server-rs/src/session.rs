@@ -44,6 +44,13 @@ pub struct User {
     pub raw: Value,
 }
 
+pub struct Admin {
+    pub session: Session,
+    seen: f64,
+    /// একটু আগে দ্বিতীয় ধাপের কোড দিয়েছে
+    pub confirmed: bool,
+}
+
 /// প্রথম মেলা কুকি, যেমন আছে তেমন (cookie প্যাকেজের মতো প্রথমটাই চলে)
 pub fn cookie<'a>(h: &'a HeaderMap, name: &str) -> Option<&'a str> {
     h.get(header::COOKIE)?.to_str().ok()?.split(';').filter_map(|p| p.split_once('=')).find(|(k, _)| k.trim() == name).map(|(_, v)| v.trim())
@@ -156,6 +163,58 @@ impl Sessions {
             .noted()??;
         let sess: Value = serde_json::from_str(&row.try_get::<_, String>(0).noted()?).ok()?;
         self.steady(&sess, sid, raw, row.try_get(1).noted()?, refresh).map(Some)
+    }
+
+    /// অ্যাডমিনের সেশন (middleware/sessionLifetime.js): ৩০ দিন কাজ না করলে বা লগইনের ৯০ দিন পরে শেষ। অস্বাভাবিক কিছু থাকলে None
+    pub async fn load_admin(&self, h: &HeaderMap, db: &Client) -> Option<Admin> {
+        if h.get_all(header::COOKIE).iter().count() > 1 || cookie(h, "livo_art").is_some() || cookie(h, "livo_rt").is_some() {
+            return None;
+        }
+        if self.secure && h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map(str::trim) != Some("https") {
+            return None;
+        }
+        let raw = cookie(h, "connect.sid")?;
+        let sid = self.verify(raw)?;
+        let row = db.query_opt("SELECT sess::text FROM user_sessions WHERE sid = $1 AND expire > NOW()", &[&sid]).await.noted()??;
+        let s: Value = serde_json::from_str(&row.try_get::<_, String>(0).noted()?).ok()?;
+        let filled = |k: &str| !matches!(&s[k], Value::Null | Value::Bool(false)) && s[k].as_object().is_none_or(|o| !o.is_empty());
+        let odd = ["flash", "agent", "liveLaunchAt", "pending2FA", "pendingEnrollment", "pendingEnrollmentSecret"].into_iter().any(filled);
+        let u = &s["user"];
+        (!odd && u["role"] == "admin" && s["langRestored"] == true && s["cookie"]["secure"].as_bool() == Some(self.secure)).then_some(())?;
+        let (now, idle, longest) = (now_ms(), 30.0 * 86_400_000.0, 90.0 * 86_400_000.0);
+        let (login, mut seen) = (s["adminLoginAt"].as_f64().filter(|t| *t > 0.0)?, s["adminSeenAt"].as_f64().filter(|t| *t > 0.0)?);
+        ((seen + idle).min(login + longest) > now).then_some(())?;
+        if now - seen > 60_000.0 {
+            seen = now;
+        }
+        let left = (seen + idle).min(login + longest) - now;
+        let id = i32::try_from(u["id"].as_i64()?).ok()?;
+        // দ্বিতীয় ধাপের কোড ৫ মিনিটের মধ্যে দেওয়া (requireRecentAdmin2FA.js)
+        let step = &s["adminStepUp"];
+        let age = now - step["at"].as_f64().unwrap_or(f64::NEG_INFINITY);
+        let confirmed = step["id"].as_i64() == Some(i64::from(id)) && (0.0..300_000.0).contains(&age);
+        let session = Session {
+            user: Some(User { id, role: "admin".into(), coins: u["coins"].clone(), raw: u.clone() }),
+            lang: s["lang"].as_str().map(String::from),
+            csrf: s["csrfSecret"].as_str().filter(|c| !c.is_empty()).map(String::from),
+            captcha: false,
+            sid,
+            raw: raw.to_string(),
+            ttl_ms: left as u64,
+            expire: 0.0,
+        };
+        Some(Admin { session, seen, confirmed })
+    }
+    /// পরের পাতার বার্তা, শেষ কাজের সময় ও মেয়াদ
+    pub async fn remember_admin(&self, a: &Admin, (kind, message): (&str, &str), db: &Client) -> Option<()> {
+        db.execute(
+            "UPDATE user_sessions SET expire = to_timestamp($2), sess = (sess::jsonb || jsonb_build_object('flash', $3::text::jsonb, 'adminSeenAt', $4::float8::bigint)
+                || jsonb_build_object('cookie', (sess::jsonb->'cookie') || jsonb_build_object('originalMaxAge', $5::float8::bigint, 'expires', to_char(to_timestamp($6) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'))))::json WHERE sid = $1",
+            &[&a.session.sid, &((now_ms() + a.session.ttl_ms as f64) / 1000.0).ceil(), &serde_json::json!({ kind: [message] }).to_string(), &a.seen, &(a.session.ttl_ms as f64), &((now_ms() + a.session.ttl_ms as f64) / 1000.0)],
+        )
+        .await
+        .noted()
+        .map(|_| ())
     }
 
     /// Node এই সেশনে কিছু লিখত বা মুছত হলে None

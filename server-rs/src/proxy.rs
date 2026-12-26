@@ -120,6 +120,20 @@ impl Node {
         });
     }
 
+    /// account(), তবে উত্তরের অপেক্ষা ছাড়া; Node না পেলে আবার
+    pub fn told(self: &std::sync::Arc<Self>, token: &str, what: serde_json::Value) {
+        let (me, token) = (self.clone(), token.to_string());
+        tokio::spawn(async move {
+            for wait in [0, 1, 3, 10, 30] {
+                tokio::time::sleep(Duration::from_secs(wait)).await;
+                if me.account(&token, what.clone()).await.is_some() {
+                    return;
+                }
+            }
+            eprintln!("❌ [gateway] পরের কাজ হয়নি: {what}");
+        });
+    }
+
     /// লগইন ও রেজিস্ট্রেশনে Node-এর ভাগ: VPN যাচাই, ডিভাইসের খাতা, জালিয়াতি খোঁজা, ইমেইল, সকেট বন্ধ। না পেলে None, কাজ আটকায় না।
     pub async fn account(&self, token: &str, what: serde_json::Value) -> Option<serde_json::Value> {
         let uri = format!("http://{}{}account", self.authority, crate::guard::INTERNAL);

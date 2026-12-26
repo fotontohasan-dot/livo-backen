@@ -11,6 +11,8 @@ pub struct Limit {
 }
 pub const USER: Limit = Limit { max: 600, window: Duration::from_secs(900) };
 pub const GUEST: Limit = Limit { max: 3000, window: Duration::from_secs(900) };
+/// routes/admin.js adminActionLimiter; গোনা ডাটাবেসে, ঠিকানা ধরে
+pub const ADMIN: Limit = Limit { max: 150, window: Duration::from_secs(900) };
 pub const API: Limit = Limit { max: 60, window: Duration::from_secs(60) };
 /// routes/profile.js rewardBadgesLimiter: লাল সংখ্যা ও মোডালের অবস্থা মিলে
 pub const REWARDS: Limit = Limit { max: 30, window: Duration::from_secs(60) };

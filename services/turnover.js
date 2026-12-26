@@ -239,7 +239,8 @@ async function addTurnover(a, b, c, d, e) {
     for (const row of rows) {
       if (remaining <= 0) break;
       if (placedAt && !Number.isNaN(placedAt.getTime()) && new Date(row.created_at) > placedAt) continue;
-      const left = Number(row.required) - Number(row.sports_done) - Number(row.casino_done);
+      // পয়সায় গোল না করলে ভাসমান-বিন্দুর ভগ্নাংশে (যেমন 12.299999) পুরো পূরণ হয়েও 'active' থেকে যেত, আর উইথড্র আটকে থাকত
+      const left = money.round2(Number(row.required) - Number(row.sports_done) - Number(row.casino_done));
       if (left <= 0) {
         await db.query(`UPDATE deposit_turnovers SET status='completed', completed_at=NOW(), updated_at=NOW() WHERE id=$1 AND status='active'`, [row.id]);
         continue;
@@ -255,7 +256,7 @@ async function addTurnover(a, b, c, d, e) {
           WHERE id = $2 AND status = 'active'`,
         [apply, row.id]
       );
-      remaining -= apply;
+      remaining = money.round2(remaining - apply);
       counted += apply;
     }
 
