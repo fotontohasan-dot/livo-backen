@@ -1282,3 +1282,4 @@ router.finishRegistration = finishRegistration;
 router.afterPasswordReset = afterPasswordReset;
 router.directResetRefused = directResetRefused;
 router.supportNote = supportNote;
+router.logSystemEvent = logSystemEvent;

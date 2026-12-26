@@ -53,6 +53,37 @@ const rawBody = (req) => new Promise((resolve, reject) => {
   req.on('end', () => resolve(Buffer.concat(c).toString())); req.on('error', reject);
 });
 
+// ডাটাবেসের কাজ Rust-এ শেষ; এখানে শুধু সকেট, খাতা, ইমেইল, Telegram আর টিকেট বানানো
+const CHORES = {
+  async device(b) {
+    for (const sid of b.gone) await require('../services/sessionStore').destroySessionById(sid);
+    await require('../services/fraudDetection').logAdminAction(null, b.username || 'SYSTEM', 'DEVICE_SESSION_REVOKED', `ইউজার #${b.user} — ডিভাইস লগআউট করা হয়েছে: ${b.name}`, null);
+  },
+  async devices(b) {
+    for (const sid of b.gone) await require('../services/sessionStore').destroySessionById(sid);
+    await require('../services/fraudDetection').logAdminAction(null, b.username || 'SYSTEM', 'ALL_OTHER_SESSIONS_REVOKED', `ইউজার #${b.user} — ${b.gone.length}টি অন্য ডিভাইস থেকে লগআউট করা হয়েছে`, null);
+  },
+  async excluded(b) {
+    const cache = require('../services/cache');
+    await cache.del(require('../services/cacheKeys').userActiveStatus(b.user)).catch(() => {});
+  },
+  async verify(b) {
+    const url = require('../utils/publicUrl').buildUrl({ protocol: 'http', get: () => b.host }, b.link);
+    require('../services/email').sendQueuedEmail('verification', b.email, { verifyUrl: url }).catch((e) => console.error('resend-verification email error:', e.message));
+    await require('../routes/auth').logSystemEvent(b.user, b.username, 'EMAIL_VERIFICATION_RESEND', b.line, b.ip);
+  },
+  async support(b) {
+    const socket = require('../services/socket'); const telegram = require('../services/telegramNotifications');
+    const chat = b.chat && { ...b.chat, createdAt: new Date(b.chat.createdAt) };
+    if (chat) socket.emitUserSupportMessage(b.user, chat);
+    if (b.status) socket.notifySupportStatus(b.user, b.status);
+    if (b.alert) socket.emitAdminAlert('chat', { title: require('../utils/i18n').t(b.english ? 'en' : 'bn', 'admin_chat_live_request_title'), message: b.username || '' });
+    if (b.report) telegram.notifySupportReport({ userId: b.user, username: b.username, messageId: chat.id, reportId: b.report, category: b.category, data: b.data });
+    else if (b.live) telegram.notifySupportMessage({ userId: b.user, username: b.username, liveAgent: true, messageId: chat ? chat.id : null, topic: b.topic || null });
+  },
+  ticket: async (b) => require('../services/queue').enqueue('ticket_issue', { orderId: String(b.order) })
+};
+
 /** লগইন, রেজিস্ট্রেশন ও লগআউটে Node-এর ভাগ (server-rs/src/accounts.rs)। পাসওয়ার্ড কখনো এখানে আসে না। */
 async function account(req, res) {
   const b = JSON.parse(await rawBody(req));
@@ -89,6 +120,8 @@ async function account(req, res) {
   } else if (b.kind === 'gateway') { // SSLCommerz-এর IPN-এ ডিপোজিট জমা হয়েছে (server-rs/src/gateway.rs): রেফারেল
     await require('../routes/payment').gatewayPaid(b.id);
     require('../services/integrationStatus').recordIntegrationResult('payment:sslcommerz', true, null);
+  } else if (b.kind === 'edited' && CHORES[b.what]) { // সদস্যের ছোট কাজ (server-rs/src/chores.rs)
+    await CHORES[b.what](b);
   } else if (b.kind === 'edited') { // সদস্য নিজের তথ্য বদলেছে (server-rs/src/edit.rs): জানানো, খাতা, অন্য ডিভাইস থেকে লগআউট
     const { notifySecurity } = require('../services/notify');
     if (b.what === 'card_added') await notifySecurity(b.user, 'card_added', { name: b.name, last: b.last });

@@ -19,6 +19,7 @@ mod member;
 mod pages;
 mod pg;
 mod recover;
+mod chores;
 mod render;
 mod payments;
 mod proxy;
@@ -118,6 +119,11 @@ impl App {
             if let Some(r) = reads.page(&req, ip).await {
                 return r;
             }
+            if let Some(t) = req.uri().path().strip_prefix("/verify-email/").and_then(recover::token).filter(|_| *req.method() == hyper::Method::GET && reads.accounts.on() && reads::small_and_plain(&req)) {
+                if let Some(r) = reads.verify_email(t, &req, ip).await {
+                    return r;
+                }
+            }
             let door = matches!(req.uri().path(), "/login" | "/register" | "/logout" | "/forgot-password").then(|| reads.door(req.method(), req.uri().path())).flatten();
             let seen = if matches!(req.uri().path(), "/login" | "/register" | "/forgot-password") { reads.accounts.see(ip) } else { 0 };
             if let Some(door) = door.filter(|_| reads::small_and_plain(&req)) {
@@ -207,6 +213,12 @@ impl App {
             }
             reads::Action::Recover(link) => {
                 if let Some(r) = reads.recover(link, &parts, &body, ip, &self.node, &self.token).await {
+                    return r;
+                }
+                None
+            }
+            reads::Action::Chore(c) => {
+                if let Some(r) = reads.chore(c, &parts, &body, ip, &self.node, &self.token).await {
                     return r;
                 }
                 None

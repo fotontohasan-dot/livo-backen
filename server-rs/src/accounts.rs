@@ -152,7 +152,7 @@ fn unescape(s: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 /// আক্রমণের কোনো চিহ্ন থাকলে Node-এর পাহারা (services/securityShield.js classifyBody) দেখবে; এখানে একটু বেশিই ধরা হয়
-fn fishy(s: &str) -> bool {
+pub fn fishy(s: &str) -> bool {
     let low = s.to_lowercase();
     s.contains('\0') || ["${", "<?", "etc/", "proc/", ".ini", "xp_", "schema", "pg_sleep", "union", "child_process", "mainmodule", "constructor"].iter().any(|w| low.contains(w))
 }
@@ -697,7 +697,7 @@ impl Visit<'_> {
 fn refresh_cookie_ms() -> u64 {
     std::env::var("REFRESH_TOKEN_TTL_DAYS").ok().and_then(|v| v.trim().parse::<u64>().ok()).filter(|n| *n >= 1).unwrap_or(60) * 86_400_000
 }
-fn random_hex(n: usize) -> Option<String> {
+pub fn random_hex(n: usize) -> Option<String> {
     let mut b = vec![0u8; n];
     getrandom::fill(&mut b).ok()?;
     Some(b.iter().map(|v| format!("{v:02x}")).collect())
