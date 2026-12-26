@@ -26,9 +26,9 @@ fn why_not() -> Option<&'static str> {
     if !set("DATABASE_URL") {
         return Some("DATABASE_URL নেই");
     }
-    // সীমিত ডাটাবেস ইউজার ও সারি-ভিত্তিক সুরক্ষা Node বসায় (services/appRole.js, rowSecurity.js); পাশ কাটানো যাবে না
-    if set("APP_DB_PASSWORD") || set("MIGRATION_DATABASE_URL") || set("RLS_TABLES") {
-        return Some("সীমিত ডাটাবেস ইউজার বা RLS চালু");
+    // সারি-ভিত্তিক সুরক্ষায় কার সারি তা প্রতি কোয়েরির আগে Node বসায় (services/rowSecurity.js); পাশ কাটানো যাবে না
+    if set("RLS_TABLES") {
+        return Some("RLS_TABLES চালু");
     }
     let redis = !var("REDIS_ENABLED").eq_ignore_ascii_case("false") && set("REDIS_URL") && var("SESSION_STORE_TYPE") != "postgres";
     if redis || var("SESSION_STORE_TYPE") == "redis" {
@@ -88,6 +88,25 @@ fn tls() -> Result<Option<ClientConfig>, String> {
     Ok(Some(builder.with_root_certificates(roots).with_no_client_auth()))
 }
 
+/// সীমিত ডাটাবেস ইউজার (services/appRole.js): role Node বুটে বানায়, Rust-ও তাতেই ঢোকে, মালিক ইউজারে কখনো নয়।
+/// তৈরির আগে সংযোগ হয় না, তখন Node মেটায়।
+fn config() -> Result<tokio_postgres::Config, String> {
+    let read = |url: String| url.parse::<tokio_postgres::Config>().map_err(|_| "DATABASE_URL পড়া যায়নি".to_string());
+    let password = var("APP_DB_PASSWORD");
+    if password.is_empty() {
+        return read(var("DATABASE_URL"));
+    }
+    let owner = Some(var("MIGRATION_DATABASE_URL")).filter(|v| !v.is_empty()).unwrap_or_else(|| var("DATABASE_URL"));
+    let role = Some(var("APP_DB_USER")).filter(|v| !v.is_empty()).unwrap_or_else(|| "livo_app".into());
+    let mut pg = read(owner)?;
+    let named = role.len() <= 58 && role.starts_with(|c: char| c.is_ascii_lowercase() || c == '_') && role.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+    if !(32..=128).contains(&password.len()) || !password.bytes().all(|b| b.is_ascii_alphanumeric()) || !named || pg.get_user().is_none_or(|u| u == role) {
+        return Err("APP_DB_PASSWORD বা APP_DB_USER-এর ধরন ঠিক নয়".into());
+    }
+    pg.user(&role).password(&password);
+    Ok(pg)
+}
+
 pub struct Db(Pool);
 
 impl Db {
@@ -95,7 +114,7 @@ impl Db {
         if let Some(reason) = why_not() {
             return Err(reason.into());
         }
-        let mut pg: tokio_postgres::Config = var("DATABASE_URL").parse().map_err(|_| "DATABASE_URL পড়া যায়নি".to_string())?;
+        let mut pg = config()?;
         pg.connect_timeout(Duration::from_secs(3)).application_name("livo_server").options("-c statement_timeout=3000 -c default_transaction_read_only=off");
         let recycle = ManagerConfig { recycling_method: RecyclingMethod::Fast };
         let manager = match tls()? {

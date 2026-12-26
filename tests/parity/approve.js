@@ -61,6 +61,15 @@ const same = (label, a, b) => { for (const x of Object.keys(a)) ok(J(a[x]) === J
   const u = await newUser(); const { id } = await request(u, { type: 'deposit', method: 'bkash', amount: '500', bonus: false }); await Promise.all(Array.from({ length: 10 }, () => post(RUST, ra, `/payment/admin/approve/${id}`)));
   const s = await state(u); ok(s.coin_transactions.length === 1 && s.users.coins === '600.10' && s.deposit_turnovers.length === 1, `একসাথে দশবার: ${J(s.coin_transactions)} ${s.users.coins}`);
 
+  // ---- মেলা SMS ব্যবহৃত হয়ে যায় (সীমিত ডাটাবেস ইউজারে এই টেবিল আলাদা করে খুলতে হয়) ----
+  const phone = (await q("INSERT INTO sms_devices (device_uid, name) VALUES (gen_random_uuid(), $1) RETURNING id", [TAG])).rows[0].id;
+  for (const [base, admin] of [[RUST, ra], [NODE, na]]) {
+    const w = await newUser(); const { id: dep, trx } = await request(w, { type: 'deposit', method: 'bkash', amount: '500', bonus: false, trx: true });
+    await q("INSERT INTO sms_records (device_id, event_id, provider, sender, kind, trx_key, amount, phone_time, source) VALUES ($1,$2,'bkash','bKash','in',$3,500,NOW(),'live')", [phone, trx, trx]); await post(base, admin, `/payment/admin/approve/${dep}`);
+    const r = (await q('SELECT status, matched_request_id AS req, matched_user_id AS who FROM sms_records WHERE device_id = $1 AND trx_key = $2', [phone, trx])).rows[0]; ok(J(r) === J({ status: 'used', req: dep, who: w.id }), `SMS ${base.port}: ${J(r)}`);
+  }
+  await q('DELETE FROM sms_records WHERE device_id = $1', [phone]); await q('DELETE FROM sms_devices WHERE id = $1', [phone]);
+
   // ---- Rust সরে দাঁড়ায়, টাকা নড়ে না ----
   const v = await newUser(); const p = (await request(v, { type: 'deposit', method: 'bkash', amount: '500', bonus: false })).id;
   const none = async (label, admin, path = `/payment/admin/approve/${p}`, body = {}, opt = api) => { const r = await post(RUST, admin, path, body, opt); ok(!r.rust, `${label}: Rust করেছে (${r.status} ${r.body.slice(0, 80)})`); ok((await q('SELECT coins::text FROM users WHERE id = $1', [v.id])).rows[0].coins === '100.10', `${label}: টাকা নড়েছে`); };

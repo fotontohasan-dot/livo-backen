@@ -152,6 +152,8 @@ impl Desk<'_> {
             self.turnover(a, amount, bonus).await?;
             // মেলা SMS আর কোনো ডিপোজিটে লাগে না (smsDeposit/match.js markUsedOnApprove)
             if ["bkash", "nagad", "rocket", "upay"].contains(&a.method.as_str()) && !a.key.is_empty() {
+                // সীমিত ডাটাবেস ইউজারে sms_* টেবিল শুধু নির্দিষ্ট কাজের জন্য খোলে (services/rowSecurity.js)
+                self.run("SELECT set_config('app.scope', 'staff', true)", &[]).await?;
                 self.run("UPDATE sms_records SET status = 'used', matched_request_id = $1, matched_user_id = $2 WHERE provider = $3 AND trx_key = $4 AND kind = 'in' AND matched_request_id IS NULL", &[&a.id, &a.user, &a.method, &a.key]).await?;
             }
         }
