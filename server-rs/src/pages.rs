@@ -54,6 +54,8 @@ enum Page<'a> {
     /// lobby.rs
     Home,
     Games,
+    /// লগইন, রেজিস্ট্রেশন, পাসওয়ার্ড ভোলা (auth.js)
+    Door(&'static str),
 }
 
 fn number_in(path: &str, before: &str) -> Option<i32> {
@@ -66,6 +68,10 @@ impl<'a> Page<'a> {
         Some(match path {
             "/" => Page::Home,
             "/games" => Page::Games,
+            "/login" => Page::Door("login"),
+            "/register" => Page::Door("registration"),
+            "/forgot-password" => Page::Door("forgot-password"),
+            "/reset-password/code" => Page::Door("reset-password-code"),
             "/privacy" => Page::Plain("privacy", None),
             "/terms" => Page::Plain("terms", None),
             "/rules" => Page::Plain("rules", None),
@@ -115,7 +121,7 @@ impl<'a> Page<'a> {
     fn needs_login(self) -> bool {
         match self {
             Page::Plain(v, _) => v == "extra/promotion",
-            Page::Matches(..) | Page::Sports(..) | Page::HelpCenter | Page::News | Page::Leaderboard | Page::Tournaments | Page::AppUpdate | Page::Game(_) | Page::Article(_) | Page::Home | Page::Games => false,
+            Page::Matches(..) | Page::Sports(..) | Page::HelpCenter | Page::News | Page::Leaderboard | Page::Tournaments | Page::AppUpdate | Page::Game(_) | Page::Article(_) | Page::Home | Page::Games | Page::Door(_) => false,
             _ => true,
         }
     }
@@ -123,6 +129,7 @@ impl<'a> Page<'a> {
     fn query(self) -> &'static [&'static str] {
         match self {
             Page::Cards => &["from"],
+            Page::Door("reset-password-code") => &["u"],
             Page::Home => &["q", "category", "provider", "letter", "page", "tab", "brand"],
             Page::Games => &["category", "provider", "q", "page"],
             Page::News => &["sport"],
@@ -163,6 +170,48 @@ pub fn plain(query: Option<&str>, known: &[&str]) -> Option<Query> {
     Some(out)
 }
 
+/// services/passwordResetCodes.js ttlMinutes
+fn code_minutes() -> i64 {
+    let n = std::env::var("ADMIN_RESET_CODE_TTL_MINUTES").ok().and_then(|v| v.trim().parse::<f64>().ok()).map_or(0.0, f64::floor);
+    if n.is_finite() && n > 0.0 { n.clamp(10.0, 120.0) as i64 } else { 30 }
+}
+/// services/passwordResetCodes.js getSupportContact
+async fn support(db: &Client) -> Option<Value> {
+    let list = rows(db, "SELECT key, value::text AS value FROM site_settings WHERE key IN ('support_telegram_url','support_whatsapp','support_messenger','support_phone')", &[]).await?;
+    let get = |k: &str| list.iter().find(|r| r["key"] == k).and_then(|r| r["value"].as_str()).map(livo_core::js::trim).unwrap_or("");
+    Some(json!({ "telegramUrl": telegram(get("support_telegram_url")), "whatsapp": phone(get("support_whatsapp")), "messengerUrl": messenger(get("support_messenger")), "phone": phone(get("support_phone")) }))
+}
+/// ঠিকানার শেষের নাম: চেনা সাইটের একটা দিয়ে শুরু, বড়-ছোট হাতের অক্ষর এক
+fn after<'a>(v: &'a str, sites: &[&str]) -> Option<&'a str> {
+    let cut = |v: &'a str, p: &str| v.get(..p.len()).filter(|s| s.eq_ignore_ascii_case(p)).map(|_| &v[p.len()..]);
+    let v = cut(v, "https://").or_else(|| cut(v, "http://")).unwrap_or(v);
+    let name = sites.iter().find_map(|s| cut(v, s))?;
+    Some(name.strip_suffix('/').unwrap_or(name))
+}
+fn named(v: &str, len: std::ops::RangeInclusive<usize>, more: &[u8]) -> bool {
+    len.contains(&v.len()) && v.bytes().all(|b| b.is_ascii_alphanumeric() || more.contains(&b))
+}
+fn telegram(v: &str) -> Option<String> {
+    let name = after(v, &["t.me/", "telegram.me/"]).filter(|n| named(n, 3..=64, b"_+")).or_else(|| v.strip_prefix('@').filter(|n| named(n, 3..=64, b"_")))?;
+    Some(format!("https://t.me/{name}"))
+}
+fn messenger(v: &str) -> Option<String> {
+    let sites = ["m.me/", "messenger.com/t/", "facebook.com/", "m.facebook.com/", "web.facebook.com/", "www.m.me/", "www.messenger.com/t/", "www.facebook.com/", "www.m.facebook.com/", "www.web.facebook.com/"];
+    let name = after(v, &sites).filter(|n| named(n, 3..=80, b".-_")).or_else(|| Some(v).filter(|n| named(n, 3..=80, b".-_")))?;
+    Some(format!("https://m.me/{name}"))
+}
+/// আন্তর্জাতিক রূপ, শুধু অঙ্ক
+fn phone(v: &str) -> Option<String> {
+    let d: String = v.chars().filter(char::is_ascii_digit).collect();
+    let local = |d: &str| d.len() == 10 && d.starts_with('1') && matches!(d.as_bytes()[1], b'3'..=b'9');
+    let d = match d.strip_prefix('0') {
+        Some(r) if local(r) => format!("88{d}"),
+        _ if local(&d) => format!("880{d}"),
+        _ => d.strip_prefix("00").map(String::from).unwrap_or(d),
+    };
+    (8..=15).contains(&d.len()).then_some(d)
+}
+
 /// utils/publicName.js
 pub fn public_name(name: &str) -> Option<String> {
     name.chars().all(|c| c.len_utf16() == 1).then_some(())?;
@@ -191,6 +240,8 @@ pub struct Asked<'a> {
     pub english: bool,
     /// নিজেদের Android অ্যাপ থেকে
     pub in_app: bool,
+    /// ref_code কুকি
+    pub referrer: &'a str,
     pub lobby: &'a Lobby,
 }
 
@@ -201,6 +252,15 @@ impl Page<'_> {
         let id = me.map(|u| u.id);
         let user = me.map_or(Value::Null, |u| u.raw.clone());
         Some(match self {
+            Page::Door(view) => {
+                let now = crate::session::now_ms() as i64;
+                (view, match view {
+                    "login" => json!({ "captcha": null, "formRenderedAt": now }),
+                    "registration" => json!({ "ref": a.referrer, "captcha": null, "formRenderedAt": now }),
+                    "forgot-password" => json!({ "sent": false, "captcha": null, "formRenderedAt": now, "support": support(db).await? }),
+                    _ => json!({ "identifier": a.query.get("u").map_or("", String::as_str), "ttlMinutes": code_minutes(), "support": support(db).await? }),
+                })
+            }
             Page::Plain(view, None) => (view, json!({})),
             Page::Plain(view, Some(page)) => (view, json!({ "currentPage": page })),
             Page::HelpCenter => ("help-center", json!({ "title": a.say.get("help_center_title"), "user": user })),
@@ -458,7 +518,13 @@ impl Reads {
         };
         let agent = h.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or("");
         let in_app = agent.split(" Bet420App/").skip(1).any(|r| r.starts_with(|c: char| c.is_ascii_digit()));
-        let (view, own) = page.data(&Asked { db, user, say: &say, tz: &self.business_tz, query: &query, sid: session.as_ref().map(|s| s.sid()), base_url: base, max_age_ms: self.max_age_ms, english, in_app, lobby: &self.lobby }).await?;
+        let door = matches!(page, Page::Door(_));
+        // বটের সন্দেহ, ঘনঘন অনুরোধ বা CAPTCHA লাগলে Node
+        if door && (session.as_ref().is_some_and(|s| s.captcha) || !crate::accounts::Accounts::human(agent) || crate::accounts::turnstile() || !(matches!(page, Page::Door("reset-password-code")) || self.accounts.calm(ip))) {
+            return None;
+        }
+        let referrer = crate::session::cookie(h, "ref_code").filter(|v| (1..=40).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))).unwrap_or("");
+        let (view, own) = page.data(&Asked { db, user, say: &say, tz: &self.business_tz, query: &query, sid: session.as_ref().map(|s| s.sid()), base_url: base, max_age_ms: self.max_age_ms, english, in_app, referrer, lobby: &self.lobby }).await?;
 
         let mut raw = [0u8; 40];
         getrandom::fill(&mut raw).ok()?;
@@ -515,11 +581,21 @@ impl Reads {
             data.extend(own);
         }
         let mut html = self.renderer.page(view, &Value::Object(data), english, say.stamp()).await?;
+        // এই তিন পাতা আগের অঙ্কের প্রশ্ন মুছে দেয়
+        let clears = matches!(page, Page::Door("login" | "registration" | "forgot-password"));
+        let mut fresh = None;
         if kept.is_none() && !bare {
-            if has_post_form(&html) {
-                return None;
+            if clears || has_post_form(&html) {
+                // প্রথমবার আসা অতিথি: ফর্মের টোকেন রাখার সেশন। টোকেন ছাড়া পুরনো সেশন Node দেখে
+                session.is_none().then_some(())?;
+                fresh = Some(self.sessions.guest(db, &token, &if clears { json!({ "botCaptcha": null }) } else { json!({}) }).await?);
+            } else {
+                html = html.replace(&token, "");
             }
-            html = html.replace(&token, "");
+        } else if clears {
+            if let Some(s) = &session {
+                db.execute("UPDATE user_sessions SET sess = jsonb_set(sess::jsonb, '{botCaptcha}', 'null')::json WHERE sid = $1 AND COALESCE(sess::jsonb->'botCaptcha', '0') <> 'null'", &[&s.sid()]).await.noted()?;
+            }
         }
         if let Some(s) = &session {
             self.sessions.touch(s, db).await?;
@@ -532,7 +608,12 @@ impl Reads {
             db.execute("UPDATE news SET views = views + 1 WHERE id = $1", &[&id]).await.noted();
         }
         let csp = policies(&nonce, &self.images.get(db).await?, host, self.production);
-        self.reply(h, Reply { content_type: "text/html; charset=utf-8", cache: (!bare).then_some(if modal || matches!(page, Page::Money("payment/deposit")) { "no-store" } else { "no-store, private" }), conditional: true, csp: Some(csp), ..Reply::json(html.into()) }, encoding, session.as_ref(), quota)
+        let mut r = self.reply(h, Reply { content_type: "text/html; charset=utf-8", cache: (!bare).then_some(if modal || matches!(page, Page::Money("payment/deposit")) { "no-store" } else { "no-store, private" }), conditional: true, csp: Some(csp), ..Reply::json(html.into()) }, encoding, fresh.as_ref().or(session.as_ref()), quota)?;
+        if path.starts_with("/reset-password") {
+            // ঠিকানায় কোড বা পরিচয় থাকতে পারে, তাই অন্য সাইটে যায় না (app.js CODE_URL_PATHS)
+            r.headers_mut().insert(header::REFERRER_POLICY, header::HeaderValue::from_static("no-referrer"));
+        }
+        Some(r)
     }
 }
 

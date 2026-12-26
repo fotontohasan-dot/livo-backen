@@ -9,7 +9,7 @@
 | Rust | পুরস্কার নেওয়া (`src/claims.rs`): চাকা, লাল খাম, সোনার ডিম, মিশন, দৈনিক ধাপ, ক্যাশব্যাক, সাপ্তাহিক, মাসিক, পয়েন্ট, ব্যাজ, টানা জয়, ফ্রি বেট, শেয়ার, VIP কার্ড, লগইন বোনাস |
 | Rust | বাজি বসানো (`src/bets.rs`): `POST /matches/:id/bet`, `POST /accumulator/place`। শুধু সফল বাজি; প্রত্যাখ্যানের বার্তা, কমিশন, VIP, মিশন ও সেটেলমেন্ট Node-এ |
 | Rust | লগইন-সেশন যাচাই ও মেয়াদ বাড়ানো (`src/session.rs`) |
-| Rust | পাতা (`src/pages.rs`, সদস্যের পাতা ও পপ-আপ `src/member.rs`, টাকা ও ম্যাচের পাতা `src/wallet.rs`, হোম ও গেমের তালিকা `src/lobby.rs`): তথ্য Rust পড়ে, HTML বানায় `src/render.rs`। `views/*.ejs` একই থাকে, ভেতরের ছোট JavaScript QuickJS-এ চলে, Node লাগে না। ফেরাতে `RUST_PAGES=false`; মেলাতে `node tests/parity/pages.js` |
+| Rust | পাতা (`src/pages.rs`, সদস্যের পাতা ও পপ-আপ `src/member.rs`, টাকা ও ম্যাচের পাতা `src/wallet.rs`, হোম ও গেমের তালিকা `src/lobby.rs`; লগইন, রেজিস্ট্রেশন ও পাসওয়ার্ড ভোলার পাতাও, নতুন অতিথির সেশনসহ): তথ্য Rust পড়ে, HTML বানায় `src/render.rs`। `views/*.ejs` একই থাকে, ভেতরের ছোট JavaScript QuickJS-এ চলে, Node লাগে না। ফেরাতে `RUST_PAGES=false`; মেলাতে `node tests/parity/pages.js` |
 | Rust | ডিপোজিট ও উইথড্র অনুমোদন বা বাতিল, একটা বা একসাথে অনেক (`src/approve.rs`); ফেরাতে `RUST_PAYMENTS=false` |
 | Rust | SSLCommerz-এর IPN: গেটওয়ের কাছে যাচাই করে ডিপোজিট জমা (`src/gateway.rs`)। ব্রাউজারের success/fail/cancel ও init Node-এ। ফেরাতে `RUST_PAYMENTS=false`, মেলাতে `node tests/parity/ipn.js` (নকল গেটওয়ে, শুধু ডেভেলপমেন্ট মোডে) |
 | Rust | পেমেন্ট ফোনের SMS (`src/sms.rs`): সই, ব্যালেন্সের শিকল, আর ২১টা শর্ত মিললে ডিপোজিট জমা। না মিললে, দ্বন্দ্ব, ফেরত, hold বা অচেনা SMS হলে Node; জোড়া লাগানো ও heartbeat-ও Node-এ। ফেরাতে `RUST_PAYMENTS=false`, মেলাতে `node tests/parity/sms.js` |
@@ -17,7 +17,7 @@
 | Rust | ক্যাসিনোর ওয়ালেট কলব্যাক: Scorpio-র ব্যালেন্স, বাজি, জয়, বাতিল (`src/casino.rs`); DB Slots, DB eSports, Panda Sports (`src/seamless.rs`); DB Live (`src/live.rs`; বাজির রেকর্ড আর রিবেট Node-এ)। চাবি অ্যাডমিন প্যানেলের `provider_settings` থেকে, না থাকলে env (`src/settings.rs`)। সই না মিললে বা মালিককে জানাতে হলে Node মেটায়। ফেরাতে `RUST_CASINO=false`, মেলাতে `node tests/parity/casino.js`, `seamless.js` ও `live.js` |
 | Rust | বাজির ফল মেটানো: অ্যাডমিন বিজয়ী বাছলে মার্কেটের সব বাজি ও অ্যাকুমুলেটর (`src/settle.rs`)। অ্যাডমিনের সেশন, অনুমতি ও দ্বিতীয় ধাপ Rust দেখে; ফেরাতে `RUST_BETS=false` |
 | Rust | ডিপোজিটের অনুরোধ, উইথড্র, ডিপোজিট বাতিল, টুর্নামেন্টে ঢোকা (`src/payments.rs`)। অনুমোদন, SMS মিলানো ও গেটওয়ে Node-এ |
-| Rust | লগইন, রেজিস্ট্রেশন, লগআউট (`src/accounts.rs`)। পাতা, CAPTCHA, ব্যান, অ্যাডমিন, 2FA, Google ও রিসেট Node-এ |
+| Rust | লগইন, রেজিস্ট্রেশন, লগআউট (`src/accounts.rs`)। CAPTCHA, ব্যান, অ্যাডমিন, 2FA, Google ও রিসেট Node-এ |
 | Rust | CSS, JS, ছবি, ফন্ট, ভিডিও (`src/assets.rs`); WebSocket ও বাকি সব Node-এ পাঠানো (`src/proxy.rs`) |
 | Node | সব পাতা, API, লগইন, ডাটাবেস; আক্রমণ চেনা, স্ট্রাইক গোনা ও ব্লক বসানো (`services/securityShield.js`) |
 

@@ -83,6 +83,15 @@ impl Accounts {
         self.shared
     }
 
+    /// services/botDetection.js isSuspiciousUserAgent
+    pub fn human(agent: &str) -> bool {
+        let low = agent.to_lowercase();
+        !low.trim().is_empty() && !BOTS.iter().any(|b| low.contains(b))
+    }
+    pub fn calm(&self, ip: IpAddr) -> bool {
+        self.on && self.see(ip) < BURST
+    }
+
     /// লগইন ও রেজিস্ট্রেশন পাতার অনুরোধ গোনে; Node-কেও সংখ্যাটা জানানো হয়, কারণ সে সবগুলো দেখে না
     pub fn see(&self, ip: IpAddr) -> usize {
         let now = Instant::now();

@@ -119,6 +119,29 @@ impl Sessions {
         Some(Session { user: None, lang: None, csrf: None, captcha: false, raw: format!("s%3A{sid}.{sig}"), sid, ttl_ms: USER_MS, expire: expire / 1000.0 })
     }
 
+    /// নতুন অতিথির সেশন: ফর্মের টোকেন রাখতে। extra-র ঘরগুলোও বসে
+    pub async fn guest(&self, db: &Client, csrf: &str, extra: &Value) -> Option<Session> {
+        let mut b = [0u8; 24];
+        getrandom::fill(&mut b).ok()?;
+        let sid = base64::prelude::BASE64_URL_SAFE_NO_PAD.encode(b);
+        let expire = now_ms() + GUEST_MS as f64;
+        let mut sess = serde_json::json!({ "cookie": { "originalMaxAge": GUEST_MS, "secure": self.secure, "httpOnly": true, "path": "/", "sameSite": "lax" } });
+        for (k, v) in extra.as_object().into_iter().flatten() {
+            sess[k] = v.clone();
+        }
+        sess["csrfSecret"] = csrf.into();
+        db.execute(
+            "INSERT INTO user_sessions (sid, sess, expire) VALUES ($1, jsonb_set($2::text::jsonb, '{cookie,expires}', to_jsonb(to_char(to_timestamp($3::float8) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')))::json, to_timestamp(CEIL($3::float8)))",
+            &[&sid, &sess.to_string(), &(expire / 1000.0)],
+        )
+        .await
+        .noted()?;
+        let mut mac = Hmac::<Sha256>::new_from_slice(&self.secret).ok()?;
+        mac.update(sid.as_bytes());
+        let sig = BASE64_STANDARD_NO_PAD.encode(mac.finalize().into_bytes()).replace('+', "%2B").replace('/', "%2F");
+        Some(Session { user: None, lang: None, csrf: Some(csrf.into()), captcha: false, raw: format!("s%3A{sid}.{sig}"), sid, ttl_ms: GUEST_MS, expire: expire / 1000.0 })
+    }
+
     fn flags(&self) -> &'static str {
         if self.secure { "HttpOnly; Secure; SameSite=Lax" } else { "HttpOnly; SameSite=Lax" }
     }
