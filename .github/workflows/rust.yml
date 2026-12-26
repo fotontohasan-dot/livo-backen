@@ -176,6 +176,7 @@ jobs:
         node tests/parity/watch.js
         node tests/parity/judge.js
         node tests/parity/shelf.js
+        node tests/parity/till.js
         node tests/parity/gateway.js
         kill -TERM $PID && wait $PID
 
@@ -235,6 +236,7 @@ jobs:
         node tests/parity/watch.js
         node tests/parity/judge.js
         node tests/parity/shelf.js
+        node tests/parity/till.js
         node tests/parity/ipn.js
         node tests/parity/recover.js
         node tests/parity/edit.js

@@ -79,7 +79,7 @@ fn may_be_secret(text: &str) -> bool {
     ["otp", "pin", "password", "code", "one-time", "one time", "ওটিপি", "যাচাই কোড", " is your", " is the"].iter().any(|w| t.contains(w))
 }
 /// নিশ্চিত করা ফরম্যাটের ছাপ (parser.js TEMPLATES[].hash)
-fn template_hash(key: &str) -> Option<String> {
+pub fn template_hash(key: &str) -> Option<String> {
     let c = parser::constants(&Value::Null);
     let t = c["TEMPLATES"].as_array()?.iter().find(|t| t["key"] == key)?;
     Some(hexed(&Sha256::digest(json!([t["text"], t["sign"], t["kind"], t["types"], c["TOKENS"]]).to_string().as_bytes()))[..16].to_string())

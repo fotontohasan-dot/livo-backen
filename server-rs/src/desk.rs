@@ -1115,7 +1115,11 @@ impl Reads {
             let none = Default::default();
             let ask = crate::pages::Asked { db: &db, user: Some(user), say: &say, tz: &self.business_tz, query: &none, sid: Some(admin.session.sid()), base_url: None, max_age_ms: self.max_age_ms, english: is_english(Some(&admin.session), h), in_app: false, referrer: "", lobby: &self.lobby, languages: &self.texts, node: Some((node, gateway)), path, from: (&address, "") };
             let page = async {
-                let crate::admin::Out::Page(view, mut own) = crate::admin::find(path)?.load(&ask, &who, None).await? else { return None };
+                let spot = crate::admin::find(path).or_else(|| crate::watch::find(path))?;
+                let (view, mut own) = match spot.load(&ask, &who, None).await? {
+                    crate::admin::Out::Page(view, own) | crate::admin::Out::Part(view, own) => (view, own),
+                    _ => return None,
+                };
                 own.as_object_mut()?.extend(more.as_object()?.clone());
                 let (html, csp) = self.admin_html(view, &own, &admin, &who, req.uri.path(), &none, ask.english, &say, (proto, host), &db).await?;
                 let reply = Reply { origin, id: Some(id), content_type: "text/html; charset=utf-8", cache: Some("no-store, private"), csp: Some(csp), ..Reply::json(html.into()) };

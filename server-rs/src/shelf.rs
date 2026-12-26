@@ -251,7 +251,7 @@ impl Desk<'_> {
                     .job(self.audit(if linked { "TELEGRAM_ACCOUNT_LINKED" } else { "TELEGRAM_ACCOUNT_UNLINKED" }, "settings", "high", json!({ "telegramUserId": some(raw) })))
                     .job(json!(["alert", { "icon": "📵", "title": if linked { format!("অ্যাডমিন নিজের Telegram ID যুক্ত করেছে: {raw}") } else { "অ্যাডমিন নিজের Telegram ID সরিয়েছে".into() } }]))
             }
-            _ => return None,
+            _ => return self.till(d).await,
         })
     }
 

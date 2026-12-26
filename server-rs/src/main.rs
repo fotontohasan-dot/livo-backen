@@ -41,6 +41,7 @@ mod settle;
 mod shelf;
 mod sms;
 mod texts;
+mod till;
 mod totp;
 mod wallet;
 mod watch;
