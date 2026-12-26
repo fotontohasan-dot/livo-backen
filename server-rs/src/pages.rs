@@ -58,6 +58,11 @@ enum Page<'a> {
     Door(&'static str),
     /// রিসেট লিংকের টোকেন (recover.rs)
     Reset(&'a str),
+    /// ইভেন্টের টিকেট (services/tickets.js)
+    Tickets,
+    TicketEvent(i32),
+    MyTickets,
+    Checkout(&'a str),
 }
 
 fn number_in(path: &str, before: &str) -> Option<i32> {
@@ -104,6 +109,8 @@ impl<'a> Page<'a> {
             "/profile/account-record" => Page::Transactions(100),
             "/profile/cards" => Page::Cards,
             "/tournaments" => Page::Tournaments,
+            "/tickets" => Page::Tickets,
+            "/tickets/my-tickets" => Page::MyTickets,
             "/profile" => Page::Profile,
             "/profile/responsible" => Page::Responsible,
             "/app/update" => Page::AppUpdate,
@@ -114,17 +121,18 @@ impl<'a> Page<'a> {
             "/payment/history" => Page::Money("payment/history"),
             "/accumulator" => Page::Accumulator,
             p if p.starts_with("/reset-password/") => Page::Reset(crate::recover::token(&p["/reset-password/".len()..])?),
+            p if p.starts_with("/tickets/checkout/") => Page::Checkout(crate::chores::reference(&p["/tickets/checkout/".len()..])?),
             p => match p.strip_prefix("/profile/") {
                 Some(name) if member::is_page(name) => Page::Member(name),
                 Some(name) => Page::Modal(member::modal(name.strip_prefix("modal/")?)?),
-                None => number_in(p, "/tournaments/").map(Page::Tournament).or_else(|| number_in(p, "/matches/").map(Page::Game)).or_else(|| number_in(p, "/news/").map(Page::Article))?,
+                None => number_in(p, "/tournaments/").map(Page::Tournament).or_else(|| number_in(p, "/tickets/event/").map(Page::TicketEvent)).or_else(|| number_in(p, "/matches/").map(Page::Game)).or_else(|| number_in(p, "/news/").map(Page::Article))?,
             },
         })
     }
     fn needs_login(self) -> bool {
         match self {
             Page::Plain(v, _) => v == "extra/promotion",
-            Page::Matches(..) | Page::Sports(..) | Page::HelpCenter | Page::News | Page::Leaderboard | Page::Tournaments | Page::AppUpdate | Page::Game(_) | Page::Article(_) | Page::Home | Page::Games | Page::Door(_) | Page::Reset(_) => false,
+            Page::Matches(..) | Page::Sports(..) | Page::HelpCenter | Page::News | Page::Leaderboard | Page::Tournaments | Page::Tickets | Page::TicketEvent(_) | Page::AppUpdate | Page::Game(_) | Page::Article(_) | Page::Home | Page::Games | Page::Door(_) | Page::Reset(_) => false,
             _ => true,
         }
     }
@@ -158,9 +166,23 @@ impl<'a> Page<'a> {
             Page::Modal("profile/modals/vip") => Some("vip"),
             Page::Modal("profile/modals/referral") | Page::Invitation => Some("referral"),
             Page::Tournaments | Page::Tournament(_) => Some("tournaments"),
+            Page::Tickets | Page::TicketEvent(_) | Page::MyTickets | Page::Checkout(_) => Some("tickets"),
             _ => None,
         }
     }
+}
+
+/// services/tickets.js myOrders
+async fn orders(db: &Client, user: i32, only: Option<&str>) -> Option<Vec<Value>> {
+    rows(
+        db,
+        "SELECT o.id, o.order_ref, o.event_id, o.category_id, o.qty, o.unit_price, o.total, o.status, o.reserved_until, o.created_at, e.title, e.event_date, e.venue, c.name AS category_name,
+                COALESCE(json_agg(json_build_object('code', it.ticket_code, 'qr', it.qr_url, 'seat', it.seat_label, 'status', it.status)) FILTER (WHERE it.id IS NOT NULL), '[]') AS tickets
+           FROM ticket_orders o JOIN ticket_events e ON e.id = o.event_id JOIN ticket_categories c ON c.id = o.category_id LEFT JOIN issued_tickets it ON it.order_id = o.id
+          WHERE o.user_id = $1 AND ($2::text IS NULL OR o.order_ref = $2) GROUP BY o.id, e.title, e.event_date, e.venue, c.name ORDER BY o.created_at DESC",
+        &[&user, &only],
+    )
+    .await
 }
 
 /// ?a=b&c=d; শুধু চেনা নাম ও সাদা অক্ষর, প্রতিটা একবার
@@ -350,6 +372,28 @@ impl Page<'_> {
                 let joined = people.iter().any(|p| p["user_id"].as_i64() == id.map(i64::from));
                 cover(&mut people, "user_id", id)?;
                 ("tournament-detail", json!({ "tournament": tournament, "participants": people, "joined": joined }))
+            }
+            Page::Tickets => {
+                let list = rows(
+                    db,
+                    "SELECT e.id, e.title, e.competition, e.home_team, e.away_team, e.venue, e.city, e.country, e.event_date, e.banner_url, e.status, COALESCE(MIN(c.price), 0) AS min_price, COALESCE(SUM(c.total_qty - c.sold_qty), 0) AS available
+                       FROM ticket_events e LEFT JOIN ticket_categories c ON c.event_id = e.id WHERE e.status = 'on_sale' AND e.event_date > NOW() GROUP BY e.id ORDER BY e.event_date ASC LIMIT 50",
+                    &[],
+                )
+                .await?;
+                ("tickets/index", json!({ "user": user, "events": list }))
+            }
+            Page::TicketEvent(event) => {
+                let event = i64::from(event);
+                let e = first(db, "SELECT id, title, competition, home_team, away_team, venue, city, country, event_date, banner_url, status FROM ticket_events WHERE id = $1", &[&event]).await?;
+                e.is_object().then_some(())?;
+                let list = rows(db, "SELECT id, name, price, currency, total_qty, sold_qty, max_per_user, (total_qty - sold_qty) AS available FROM ticket_categories WHERE event_id = $1 ORDER BY price ASC", &[&event]).await?;
+                ("tickets/event", json!({ "user": user, "event": e, "categories": list, "reservationMinutes": crate::chores::hold_minutes() }))
+            }
+            Page::MyTickets => ("tickets/my-tickets", json!({ "user": user, "orders": orders(db, id?, None).await? })),
+            Page::Checkout(r) => {
+                let order = orders(db, id?, Some(r)).await?.into_iter().next()?;
+                ("tickets/checkout", json!({ "user": user, "order": order, "balance": me?.coins }))
             }
             Page::Profile => {
                 let u = first(

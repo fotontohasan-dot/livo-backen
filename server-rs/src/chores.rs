@@ -64,7 +64,7 @@ impl Chore {
                 Some(id) => Chore::Device(id.parse().ok().filter(|n: &i32| *n > 0 && n.to_string() == id)?),
                 None => {
                     let r = path.strip_prefix("/tickets/checkout/")?.strip_suffix("/pay")?;
-                    ((4..=40).contains(&r.len()) && r.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')).then(|| Chore::Pay(r.to_string()))?
+                    Chore::Pay(reference(r)?.to_string())
                 }
             },
         })
@@ -146,13 +146,17 @@ fn report(f: &HashMap<String, String>, needs: &[&str]) -> Option<[Option<String>
 fn topic(f: &HashMap<String, String>) -> Option<&'static (&'static str, &'static str, &'static str, Option<&'static [&'static str]>)> {
     TOPICS.iter().find(|t| f.get("category").is_some_and(|c| c == t.0))
 }
+/// অর্ডারের নম্বর; অন্য রকম হলে Node
+pub fn reference(r: &str) -> Option<&str> {
+    ((4..=40).contains(&r.len()) && r.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')).then_some(r)
+}
 /// services/tickets.js randomCode
 fn order_ref() -> Option<String> {
     const LETTERS: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     let tail: String = (0..10).map(|_| Some(LETTERS[below(32)? as usize] as char)).collect::<Option<_>>()?;
     Some(format!("ORD-{tail}"))
 }
-fn hold_minutes() -> i32 {
+pub fn hold_minutes() -> i32 {
     let v = std::env::var("TICKET_RESERVATION_MINUTES").unwrap_or_default();
     let digits: String = v.trim().chars().take_while(char::is_ascii_digit).collect();
     digits.parse().ok().filter(|n| *n > 0).unwrap_or(15)
