@@ -14,7 +14,7 @@ use tokio_postgres::Transaction;
 use crate::accounts::{unescape, Tally};
 use crate::admin::{int, Viewer, PERMISSIONS};
 use crate::db::Noted;
-use crate::limits::{Who, ADMIN, USER};
+use crate::limits::{Limit, Who, ADMIN, USER};
 use crate::pages::host_of;
 use crate::panel::{normal_popup, SUPER_ONLY};
 use crate::pg::{first, rows};
@@ -26,25 +26,35 @@ use crate::settle::back;
 use crate::texts::Texts;
 use crate::Body;
 
+/// adminFinancialLimiter ও admin2FAStepUpLimiter
+const MONEY: Limit = Limit { max: 40, window: std::time::Duration::from_secs(900) };
+const STEP: Limit = Limit { max: 8, window: std::time::Duration::from_secs(900) };
 /// services/featureRegistry.js-এর ফিচারগুলো; এদের ফ্ল্যাগ মোছা যায় না
 const OWN_FEATURES: &[&str] = &["games", "provider_wallet", "tickets", "sports", "sports_betting", "accumulator", "tournaments", "deposit", "withdrawal", "vip", "cashback", "referral", "missions", "lucky_wheel", "daily_rewards", "free_bet", "leaderboard", "promotions", "live_chat", "news", "notifications"];
 
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug, Default)]
 pub struct Deed {
-    name: &'static str,
-    permission: &'static str,
-    id: i32,
+    pub name: &'static str,
+    /// "super_admin" = শুধু সুপার অ্যাডমিন
+    pub permission: &'static str,
+    pub id: i32,
     /// ঠিকানার লেখা অংশ (IP, ভাষা)
-    key: String,
+    pub key: String,
     /// ৫ মিনিটের মধ্যে 2FA কোড দেওয়া থাকতে হবে
-    recent: bool,
+    pub recent: bool,
     /// adminActionLimiter রুটে আরেকবার বসানো
-    twice: bool,
+    pub twice: bool,
+    /// প্রতিবার নতুন 2FA কোড লাগে; কাজের নাম
+    pub code: &'static str,
+    /// টাকার কাজের আলাদা সীমা (adminFinancialLimiter)
+    pub money: bool,
+    /// /admin-এর বাইরে: adminActionLimiter নেই
+    pub side: bool,
 }
 
 pub fn find(path: &str) -> Option<Deed> {
     let p = path.strip_prefix("/admin/")?;
-    let deed = |name, permission| Some(Deed { name, permission, id: 0, key: String::new(), recent: false, twice: false });
+    let deed = |name, permission| Some(Deed { name, permission, ..Deed::default() });
     let step = |d: Option<Deed>| d.map(|d| Deed { recent: true, ..d });
     let twice = |d: Option<Deed>| d.map(|d| Deed { twice: true, ..d });
     let parts: Vec<&str> = p.split('/').collect();
@@ -220,7 +230,7 @@ fn trim_start(s: &str) -> &str {
 fn round(n: f64) -> f64 {
     (n + 0.5).floor()
 }
-fn some(s: &str) -> Option<&str> {
+pub fn some(s: &str) -> Option<&str> {
     Some(s).filter(|s| !s.is_empty())
 }
 fn on(s: &str) -> bool {
@@ -255,6 +265,15 @@ fn variables(subject: &str, body: &str) -> Vec<String> {
     out
 }
 
+/// খাতার এক লাইন
+pub struct Line {
+    action: &'static str,
+    details: String,
+    /// অ্যাডমিনের বদলে এই নামে
+    system: Option<String>,
+    /// শুধু admin_logs-এ
+    only: bool,
+}
 /// কাজের ফল
 #[derive(Default)]
 pub struct Done {
@@ -262,26 +281,34 @@ pub struct Done {
     pub to: String,
     pub flash: Option<(&'static str, String)>,
     pub json: Value,
-    /// খাতায় (admin_logs, activity_logs): কাজ, বিবরণ
-    pub log: Vec<(&'static str, String)>,
+    /// খাতায় (admin_logs, activity_logs)
+    pub log: Vec<Line>,
     pub jobs: Vec<Value>,
 }
 impl Done {
-    fn to(path: impl Into<String>) -> Done {
+    pub fn to(path: impl Into<String>) -> Done {
         Done { to: path.into(), ..Done::default() }
     }
-    fn say(self, message: String) -> Done {
+    pub fn say(self, message: String) -> Done {
         Done { flash: Some(("success", message)), ..self }
     }
-    fn log(mut self, action: &'static str, details: String) -> Done {
-        self.log.push((action, details));
+    pub fn log(mut self, action: &'static str, details: String) -> Done {
+        self.log.push(Line { action, details, system: None, only: false });
         self
     }
-    fn job(mut self, job: Value) -> Done {
+    pub fn only(mut self, action: &'static str, details: String) -> Done {
+        self.log.push(Line { action, details, system: None, only: true });
+        self
+    }
+    pub fn system(mut self, name: &str, action: &'static str, details: String) -> Done {
+        self.log.push(Line { action, details, system: Some(name.into()), only: false });
+        self
+    }
+    pub fn job(mut self, job: Value) -> Done {
         self.jobs.push(job);
         self
     }
-    fn json(v: Value) -> Done {
+    pub fn json(v: Value) -> Done {
         Done { json: v, ..Done::default() }
     }
 }
@@ -296,6 +323,9 @@ pub struct Desk<'a> {
     /// আগের পাতা, শুধু নিজের সাইটের (utils/redirectBack.js)
     pub back: Option<String>,
     pub tz: &'a str,
+    pub ip: String,
+    pub accounts: &'a crate::accounts::Accounts,
+    pub languages: &'a crate::texts::Languages,
 }
 type Args<'a> = &'a [&'a (dyn ToSql + Sync)];
 impl Desk<'_> {
@@ -783,7 +813,7 @@ impl Desk<'_> {
                 self.run("DELETE FROM announcements WHERE id = $1", &[&id]).await?;
                 Done::to("/admin/announcements").log("ANNOUNCEMENT_DELETED", format!("Announcement #{id} ডিলিট করা হয়েছে")).job(json!(["ticker", { "id": id.to_string() }]))
             }
-            _ => return None,
+            _ => return self.cash(d).await,
         })
     }
 
@@ -970,23 +1000,50 @@ impl Reads {
         let user: &User = admin.session.user.as_ref()?;
         let who = self.viewer(user.id, &db).await?;
         let given = some(f.text("_csrf")?).unwrap_or(text("x-csrf-token")?);
-        (who.can(d.permission) && self.sessions.csrf_ok(&admin.session, given) && (admin.confirmed || !d.recent)).then_some(())?;
+        let allowed = if d.permission == "super_admin" { who.boss } else { who.can(d.permission) };
+        (allowed && self.sessions.csrf_ok(&admin.session, given) && (admin.confirmed || !d.recent)).then_some(())?;
         let encoding = accepted(h)?;
         let say = self.texts.get(is_english(Some(&admin.session), h))?;
-        self.general.hit(Who::User(user.id), &USER)?;
-        (ip.is_ipv4() && self.accounts.shared_tally()).then_some(())?;
-        let key = vec![format!("rl:adminaction:{ip}")];
-        let mut tallies = vec![Tally::add(&db, key.clone()).await?];
-        if d.twice {
-            tallies.push(Tally::add(&db, key).await?);
+        let general = self.general.hit(Who::User(user.id), &USER)?;
+        (ip.is_ipv4() && self.accounts.shared_tally() && self.accounts.on()).then_some(())?;
+        // সীমাগুলো Node-এর ক্রমে; হেডারে শেষেরটা
+        let mut limits: Vec<(String, &'static Limit)> = Vec::new();
+        if !d.side {
+            limits.push((format!("rl:adminaction:{ip}"), &ADMIN));
         }
-        let used = *tallies.last()?.hits.first()?;
+        if d.twice {
+            limits.push((format!("rl:adminaction:{ip}"), &ADMIN));
+        }
+        if d.money || matches!(d.name, "coins-add" | "coins-remove" | "freebet") {
+            limits.push((format!("rl:adminfinancial:{ip}"), &MONEY));
+        }
+        if !d.code.is_empty() {
+            limits.push((format!("rl:admin2fastepup:u:{}", user.id), &STEP));
+        }
+        let mut tallies = Vec::new();
+        let mut quota = (&USER, general);
+        let mut over = false;
+        for (key, limit) in limits {
+            let t = Tally::add(&db, vec![key]).await;
+            let Some(used) = t.as_ref().and_then(|t| t.hits.first().copied()) else {
+                over = true;
+                break;
+            };
+            over |= used.0 > limit.max as i32;
+            quota = (limit, ((limit.max as i32 - used.0).max(0) as u32, used.1));
+            tallies.extend(t);
+        }
         let name = user.raw["username"].as_str().unwrap_or("");
         let id = request_id()?;
         let done = async {
-            (used.0 <= ADMIN.max as i32).then_some(())?;
+            (!over).then_some(())?;
             let tx = db.transaction().await.noted()?;
-            let desk = Desk { tx: &tx, me: user.id, name, who: &who, f: &f, say: &say, back: back(text("referer")?, text("host")?), tz: &self.business_tz };
+            if !d.code.is_empty() {
+                // কোডের ঘর কাজে যায় না; ভুল হলে গোনা ও অডিট Node করে
+                crate::totp::spend(&tx, "users", user.id, f.text("twofa_code")?).await?;
+                tx.execute("UPDATE users SET admin_2fa_verified_at = NOW() WHERE id = $1", &[&user.id]).await.noted()?;
+            }
+            let desk = Desk { tx: &tx, me: user.id, name, who: &who, f: &f, say: &say, back: back(text("referer")?, text("host")?), tz: &self.business_tz, ip: ip.to_string(), accounts: &self.accounts, languages: &self.texts };
             let done = desk.go(&d).await?;
             Some((done, tx.commit().await.noted().is_some()))
         }
@@ -1001,8 +1058,18 @@ impl Reads {
             // COMMIT-এর ফল জানা নেই: আবার করলে দুবার হতে পারে
             return Some(broken());
         }
-        for (action, details) in &done.log {
-            crate::panel::log(&db, user.id, name, action, details, &ip.to_string()).await;
+        let step = if d.code.is_empty() {
+            Value::Null
+        } else {
+            // ঠিক কোড সীমায় গোনা হয় না
+            if let Some(t) = tallies.last() {
+                t.undo(&db).await;
+            }
+            json!({ "adminStepUp": { "id": user.id, "at": crate::session::now_ms() as i64 } })
+        };
+        for l in &done.log {
+            let own = l.system.is_none();
+            crate::panel::log(&db, own.then_some(user.id), l.system.as_deref().unwrap_or(name), l.action, &l.details, own.then(|| ip.to_string()).as_deref(), l.only).await;
         }
         if !done.jobs.is_empty() {
             let what = json!({ "kind": "edited", "what": "admin", "request": id.to_str().ok(), "admin": { "id": user.id, "username": name }, "ip": ip.to_string(), "agent": text("user-agent").unwrap_or(""), "jobs": done.jobs });
@@ -1012,10 +1079,9 @@ impl Reads {
             }
         }
         let flash = done.flash.as_ref().map(|(k, m)| (*k, m.as_str()));
-        self.sessions.remember_admin(&admin, flash, &db).await;
-        let quota = (&ADMIN, ((ADMIN.max as i32 - used.0).max(0) as u32, used.1));
+        self.sessions.remember_admin_and(&admin, flash, &step, &db).await;
         let reply = if done.to.is_empty() { Reply { origin, id: Some(id), status: StatusCode::OK, ..Reply::json(done.json.to_string().into()) } } else { Reply { origin, id: Some(id), ..Reply::found(done.to, h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("")) } };
-        Some(self.reply(h, reply, encoding, Some(&admin.session), quota).unwrap_or_else(|| broken()))
+        Some(self.reply(h, reply, encoding, Some(&admin.session), quota).unwrap_or_else(broken))
     }
 }
 

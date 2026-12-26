@@ -60,10 +60,12 @@ const METHODS: [(&str, &str, &str); 6] = [("bkash", "fa-mobile-screen", "bKash")
 const AGENT: &str = "id, username, link_code, user_link_code, balance, is_blocked, created_at, last_login_at";
 const CHAT: &str = "id, sender_id, receiver_id, message, is_admin, is_read, is_bot, file_url, file_type, created_at";
 
-/// admin_logs ও activity_logs-এ একটা কাজ (routes/admin.js logAdminAction)
-pub async fn log(db: &Client, id: i32, name: &str, action: &str, details: &str, ip: &str) {
+/// admin_logs ও activity_logs-এ একটা কাজ (routes/admin.js logAdminAction); only = শুধু প্রথমটায়
+pub async fn log(db: &Client, id: Option<i32>, name: &str, action: &str, details: &str, ip: Option<&str>, only: bool) {
     db.execute("INSERT INTO admin_logs (admin_id, admin_username, action_type, details, ip_address) VALUES ($1, $2, $3, $4, $5)", &[&id, &name, &action, &details, &ip]).await.noted();
-    db.execute("INSERT INTO activity_logs (user_id, username, action_type, details, ip_address, user_agent) VALUES ($1, $2, $3, $4, $5, NULL)", &[&id, &name, &action, &details, &ip]).await.noted();
+    if !only {
+        db.execute("INSERT INTO activity_logs (user_id, username, action_type, details, ip_address, user_agent) VALUES ($1, $2, $3, $4, $5, NULL)", &[&id, &name, &action, &details, &ip]).await.noted();
+    }
 }
 
 /// String(মান), CSV-এর এক ঘরে
@@ -116,7 +118,7 @@ fn clean(mut r: Value) -> Value {
 }
 
 /// application/x-www-form-urlencoded (URLSearchParams)
-fn encode(s: &str) -> String {
+pub fn encode(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"*-._".contains(&b) { char::from(b).to_string() } else if b == b' ' { "+".into() } else { format!("%{b:02X}") }).collect()
 }
 

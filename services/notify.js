@@ -135,6 +135,19 @@ async function emitBadgeUpdate(userId) {
 
 // অ্যাডমিন ব্রডকাস্ট — সব ইউজারের জন্য একসাথে (DB-তে প্রতিটা ইউজারের জন্য একটা করে রো,
 // অফলাইন ইউজাররাও পরে লগইন করলে দেখতে পাবে; অনলাইন সবাইকে সাথে সাথে push)
+/** সব অনলাইন ইউজারকে সকেটে জানানো; সারিগুলো আগেই লেখা (server-rs/src/cash.rs বা নিচের broadcastToAllUsers) */
+function emitBroadcast({ title, message, type, category }) {
+  const b = bus(); if (!b) return;
+  try {
+    // id null: নির্দিষ্ট একটা নয়, ক্লায়েন্ট নতুন করে count/history রিফ্রেশ করে
+    b.emit('notification', { id: null, title, message, type, category, is_read: false, created_at: new Date(), broadcast: true });
+    // প্রতিটা ইউজারের ব্যাজ আলাদা করে গোনা ব্যয়বহুল; ক্লায়েন্ট এই ইঙ্গিতে /notifications/badges থেকে সংখ্যা আনে
+    b.emit('badges:refresh', { category });
+  } catch (err) {
+    console.error('broadcast emit error:', err.message);
+  }
+}
+
 async function broadcastToAllUsers({ title, message, type = 'announcement', category = 'message' } = {}) {
   try {
     const result = await pool.query(
@@ -143,27 +156,7 @@ async function broadcastToAllUsers({ title, message, type = 'announcement', cate
        RETURNING user_id, id, title, message, type, is_read, created_at`,
       [title || '', message || '', type, category]
     );
-    const b = bus();
-    if (b) {
-      try {
-        b.emit('notification', {
-          id: null, // ব্রডকাস্ট — নির্দিষ্ট একটা id নয়, ক্লায়েন্ট নতুন করে count/history রিফ্রেশ করবে
-          title,
-          message,
-          type,
-          category,
-          is_read: false,
-          created_at: new Date(),
-          broadcast: true,
-        });
-        // ব্রডকাস্ট সব অনলাইন ইউজারের কাছে যায় — প্রতিটার জন্য আলাদা করে DB থেকে গুনে
-        // পাঠানো ব্যয়বহুল, তাই ক্লায়েন্টকে শুধু ইঙ্গিত দেওয়া হচ্ছে যে ব্যাজ রিফ্রেশ করতে হবে
-        // (client badges:refresh ইভেন্ট শুনে /notifications/badges থেকে প্রকৃত সংখ্যা আনবে)।
-        b.emit('badges:refresh', { category });
-      } catch (err) {
-        console.error('broadcast emit error:', err.message);
-      }
-    }
+    emitBroadcast({ title, message, type, category });
     return result.rowCount;
   } catch (err) {
     console.error('broadcastToAllUsers error:', err.message);
@@ -183,4 +176,4 @@ function notifyAdmins(type, { title, message } = {}) {
 }
 
 module.exports = {
-  emitMyBetsChanged, initNotifyIo, notifyUser, notifySecurity, emitToUser, broadcastToAllUsers, notifyAdmins, getBadgeCounts, emitBadgeUpdate };
+  emitMyBetsChanged, initNotifyIo, notifyUser, notifySecurity, emitToUser, emitBroadcast, broadcastToAllUsers, notifyAdmins, getBadgeCounts, emitBadgeUpdate };

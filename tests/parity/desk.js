@@ -1,45 +1,13 @@
 // tests/parity/desk.js
 // অ্যাডমিন প্যানেলের লেখার কাজ (server-rs/src/desk.rs): একই কাজ একবার Rust-এ, একবার Node-এ, একই রকম দুটো সারির উপর।
 // মেলানো হয়: উত্তর, ঠিকানা, পরের পাতার বার্তা, ডাটাবেসের সারি, কাজের খাতা (admin_logs, activity_logs) ও অডিট।
-const { RUST, NODE, SITE, TAG, CSRF, q, ok, send, newUser, shape, finish } = require('./twins'); const { newAdmin, session } = require('./admins');
-const J = JSON.stringify; const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const rows = async (s, p) => (await q(s, p)).rows; const one = async (s, p) => (await rows(s, p))[0]; const run = Date.now() % 200; let ip = 0;
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0'; const back = `${SITE.origin}/admin/users?page=2`;
-const post = (base, a, path, body, opt = {}) => send(base, 'POST', path, { cookie: a.cookie, type: opt.json ? 'application/json' : 'application/x-www-form-urlencoded', body: opt.json ? J(body) : new URLSearchParams([['_csrf', CSRF], ...(Array.isArray(body) ? body : Object.entries(body || {}))]).toString(), headers: { origin: SITE.origin, accept: opt.json ? 'application/json' : 'text/html,application/xhtml+xml', 'user-agent': UA, referer: opt.referer === undefined ? back : opt.referer, 'x-forwarded-for': `10.81.${run}.${1 + (ip % 250)}`, ...(opt.json ? { 'x-csrf-token': CSRF } : {}), ...(opt.headers || {}) } });
-const clock = (v) => (typeof v === 'string' && /^\d{4}-\d\d-\d\d[T ]\d\d:/.test(v) && Math.abs(Date.now() - new Date(/[zZ+]/.test(v.slice(10)) ? v : `${v}Z`)) < 120000 ? 'এখন' : v);
-/** দুই পাশের নিজস্ব নাম ও সংখ্যা একই চিহ্নে */
-const hide = (s, tokens) => tokens.filter(([a]) => a !== null && a !== undefined).sort((a, b) => String(b[0]).length - String(a[0]).length).reduce((t, [a, b]) => t.replace(new RegExp(`(?<![0-9A-Za-z.])${String(a).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\.?[0-9A-Za-z])`, 'g'), b), s);
-let admins; const sides = [['a', RUST], ['b', NODE]]; const tidy = []; const seen = new Set();
-/**
- * make(side) → { id, tokens }: কাজের আগের সারি; look(ctx) → কাজের পরের অবস্থা
- */
-async function pair(label, path, { make = async () => ({}), body = {}, look = async () => null, opt = {}, rust = true, who = admins, quiet = false } = {}) {
-  const got = []; ip++;
-  for (const [i, [side, base]] of sides.entries()) {
-    const a = who[i]; const c = { side, ...(await make(side)) }; const mark = (await one('SELECT COALESCE(MAX(id),0)::int AS n FROM admin_logs')).n; const am = (await one('SELECT COALESCE(MAX(id),0)::int AS n FROM audit_logs')).n; const cm = (await one('SELECT COALESCE(MAX(id),0)::int AS n FROM activity_logs')).n;
-    const r = await post(base, a, typeof path === 'function' ? path(c) : path, typeof body === 'function' ? body(c) : body, opt); const tokens = [[c.id, 'ID'], [a.id, 'ADM'], [a.name, 'NAME'], ...(c.tokens || [])];
-    const state = await look(c); tokens.push([c.made, 'NEW']); const flash = (await one("SELECT sess->'flash' AS f FROM user_sessions WHERE sid = $1", [a.sid])); await q("UPDATE user_sessions SET sess = jsonb_set(sess::jsonb, '{flash}', '{}')::json WHERE sid = $1", [a.sid]);
-    got.push({ r, c, a, tokens, mark, am, cm, state, flash: flash && flash.f && Object.keys(flash.f).length ? flash.f : null });
-  }
-  await wait(quiet ? 0 : 350);
-  for (const g of got) {
-    g.logs = await rows('SELECT admin_username, action_type, details, ip_address FROM admin_logs WHERE id > $1 AND admin_id = $2 ORDER BY id', [g.mark, g.a.id]); g.audit = await rows("SELECT actor_type, actor_username, action, category, status, risk_level, details, ip_address, device_name, browser, os, location, request_id IS NOT NULL AS rid FROM audit_logs WHERE id > $1 AND actor_id = $2 ORDER BY id", [g.am, g.a.id]);
-  }
-  const text = (g, v) => hide(J(v, (k, x) => clock(x)) ?? 'null', g.tokens); const [x, y] = got;
-  ok(x.r.rust === rust, `${label}: উত্তর দিয়েছে ${x.r.rust ? 'Rust' : 'Node'} ${x.r.status} ${x.r.headers.location || x.r.body.slice(0, 120)}`); ok(x.r.status === y.r.status && hide(x.r.body, x.tokens) === hide(y.r.body, y.tokens), `${label}: ${x.r.status} ${x.r.body.slice(0, 200)} ≠ ${y.r.status} ${y.r.body.slice(0, 200)}`);
-  ok(hide(shape(x.r), x.tokens) === hide(shape(y.r), y.tokens), `${label}: হেডার\n  ${shape(x.r)}\n  ${shape(y.r)}`);
-  for (const k of ['state', 'flash', 'logs', 'audit']) ok(text(x, x[k]) === text(y, y[k]), `${label} ${k}:\n  Rust ${text(x, x[k])}\n  Node ${text(y, y[k])}`);
-  for (const g of got) for (const l of g.logs) seen.add(l.action_type); tidy.push(got); return got;
-}
-const row = (table, cols = '*') => async (c) => one(`SELECT to_jsonb(t) - 'id' AS r FROM (SELECT ${cols} FROM ${table} WHERE id = $1) t`, [c.id]).then((x) => (x ? x.r : null));
-const last = (table) => async (c) => one(`SELECT id, to_jsonb(t) - 'id' AS r FROM (SELECT * FROM ${table} ORDER BY id DESC LIMIT 1) t`).then((x) => { if (x) c.made = x.id; return x ? x.r : null; });
-const total = (table) => async () => one(`SELECT COUNT(*)::int AS n FROM ${table}`);
-const insert = (sql, args = () => []) => async (side) => ({ id: (await one(`${sql} RETURNING id`, args(side))).id });
+const { RUST, SITE, TAG, CSRF, q, ok, send, newUser, finish } = require('./twins'); const { newAdmin, session } = require('./admins');
+const { J, rows, one, run, pair, row, last, total, insert, kit, adminPair, raise, member, ledger, seen } = require('./deskTools');
 
 (async () => {
-  // ছোট id (১০, ৮১ ...) অন্য লেখার সাথে গুলিয়ে যায়, তাই ক্রম বড় সংখ্যা থেকে
-  for (const [i, t] of ['api_keys', 'promotions', 'news', 'tournaments', 'announcements', 'promo_popup_slides', 'roles', 'notification_templates', 'feature_flags', 'matches', 'markets', 'bonuses', 'fraud_flags', 'duplicate_account_flags', 'password_reset_requests', 'users'].entries()) await q(`SELECT setval(pg_get_serial_sequence('${t}', 'id'), GREATEST((SELECT COALESCE(MAX(id), 0) FROM ${t}), ${700000 + i * 20000}))`);
-  admins = [await newAdmin(), await newAdmin()]; for (const a of admins) a.name = (await one('SELECT username FROM users WHERE id = $1', [a.id])).username;
-  const member = async () => { const u = await newUser(); return { id: u.id, tokens: [[(await one('SELECT username FROM users WHERE id = $1', [u.id])).username, 'USER']] }; }; const userRow = row('users', 'id, is_banned, banned_by_agent, admin_note, role_key');
+  await raise(['api_keys', 'promotions', 'news', 'tournaments', 'announcements', 'promo_popup_slides', 'roles', 'notification_templates', 'feature_flags', 'matches', 'markets', 'bonuses', 'fraud_flags', 'duplicate_account_flags', 'password_reset_requests', 'users']);
+  kit.admins = await adminPair(); const { admins } = kit;
+  const userRow = row('users', 'id, is_banned, banned_by_agent, admin_note, role_key');
   // ---- সদস্য ----
   await pair('ব্যান', (c) => `/admin/users/${c.id}/ban`, { make: member, look: userRow }); await pair('আনব্যান', (c) => `/admin/users/${c.id}/ban`, { make: async () => { const m = await member(); await q('UPDATE users SET is_banned = true, banned_by_agent = true WHERE id = $1', [m.id]); return m; }, look: userRow });
   await pair('ব্যান, রেফারার নেই', (c) => `/admin/users/${c.id}/ban`, { make: member, look: userRow, opt: { referer: '' } }); await pair('ব্যান, অন্য সাইট', (c) => `/admin/users/${c.id}/ban`, { make: member, look: userRow, opt: { referer: 'https://evil.test/x' } }); await pair('নেই এমন ইউজার', '/admin/users/2000000000/ban', { rust: false });
@@ -108,14 +76,14 @@ const insert = (sql, args = () => []) => async (side) => ({ id: (await one(`${sq
   const flagRow = async (side) => { const f = await flagKey(side); return { ...f, id: (await one('SELECT id FROM feature_flags WHERE key = $1', [f.key])).id }; }; await pair('ফ্ল্যাগ বদল', (c) => `/admin/feature-flags/${c.id}/toggle`, { make: flagRow, look: row('feature_flags') }); await pair('ফ্ল্যাগ মোছা', (c) => `/admin/feature-flags/${c.id}/delete`, { make: flagRow, look: row('feature_flags') });
   { const f = await one("SELECT id FROM feature_flags WHERE key = 'news'"); if (f) { await pair('নিজের ফিচার মোছা', `/admin/feature-flags/${f.id}/delete`, { rust: false }); ok(await one("SELECT 1 FROM feature_flags WHERE key = 'news'"), 'নিজের ফিচারের ফ্ল্যাগ মুছে গেছে'); } }
   // ---- অনুমতি ও পাহারা: কিছুই বদলাবে না ----
-  await q("INSERT INTO roles (key, name, permissions) VALUES ($1, $1, $2)", [`${TAG}lim`, J({ users_ban: true, roles_manage: true, content_manage: true })]); const clerk = [await newAdmin({ role_key: `${TAG}lim` }), await newAdmin({ role_key: `${TAG}lim` })]; for (const a of clerk) a.name = (await one('SELECT username FROM users WHERE id = $1', [a.id])).username;
+  await q("INSERT INTO roles (key, name, permissions) VALUES ($1, $1, $2)", [`${TAG}lim`, J({ users_ban: true, roles_manage: true, content_manage: true })]); const clerk = await adminPair({ role_key: `${TAG}lim` });
   await pair('সীমিত: নিজেরটুকু', (c) => `/admin/users/${c.id}/ban`, { make: member, look: userRow, who: clerk }); await pair('সীমিত: নোট নয়', (c) => `/admin/users/${c.id}/note`, { make: member, body: { note: 'x' }, look: userRow, who: clerk, rust: false }); await pair('সীমিত: বেশি ক্ষমতার রোল', '/admin/roles', { make: fresh, body: (c) => ({ name: `${c.name} z`, perm_payments_approve: 'on' }), look: total('roles'), who: clerk, rust: false }); await pair('সীমিত: super_admin দেওয়া', (c) => `/admin/user-roles/${c.id}/assign`, { make: staff, body: { role_key: 'super_admin' }, look: userRow, who: clerk, rust: false });
   await q('UPDATE roles SET permissions = $2 WHERE key = $1', [`${TAG}lim`, J({ users_ban: true })]); await pair('সীমিত: কর্মীকে ব্যান', (c) => `/admin/users/${c.id}/ban`, { make: staff, look: userRow, who: clerk, rust: false });
-  const late = [await newAdmin({}, { adminStepUp: null }), await newAdmin({}, { adminStepUp: null })]; for (const a of late) a.name = (await one('SELECT username FROM users WHERE id = $1', [a.id])).username; await pair('2FA ছাড়া রোল', (c) => `/admin/roles/${c.id}/delete`, { make: role(), look: roleRow, who: late, rust: false }); await pair('2FA ছাড়া কনটেন্ট', (c) => `/admin/promotions/${c.id}/toggle`, { make: promo, look: row('promotions'), who: late });
+  const late = await adminPair({}, { adminStepUp: null }); await pair('2FA ছাড়া রোল', (c) => `/admin/roles/${c.id}/delete`, { make: role(), look: roleRow, who: late, rust: false }); await pair('2FA ছাড়া কনটেন্ট', (c) => `/admin/promotions/${c.id}/toggle`, { make: promo, look: row('promotions'), who: late });
   for (const [label, opt, body] of [['টোকেন ভুল', { headers: {} }, [['_csrf', 'x']]], ['অন্য সাইট থেকে', { headers: { origin: 'https://evil.test' } }, []]]) { const m = await member(); const r = await send(RUST, 'POST', `/admin/users/${m.id}/ban`, { cookie: admins[0].cookie, type: 'application/x-www-form-urlencoded', body: new URLSearchParams(body.length ? body : [['_csrf', CSRF]]).toString(), headers: { origin: SITE.origin, 'x-forwarded-for': `10.82.${run}.1`, ...opt.headers } }); ok(!r.rust && r.status === 403 && !(await userRow(m)).is_banned, `${label}: ${r.status}`); }
   { const m = await member(); const u = await newUser(); const r = await send(RUST, 'POST', `/admin/users/${m.id}/ban`, { cookie: u.cookie, type: 'application/x-www-form-urlencoded', body: `_csrf=${CSRF}`, headers: { origin: SITE.origin, 'x-forwarded-for': `10.82.${run}.2` } }); ok(!r.rust && !(await userRow(m)).is_banned, `সদস্য অ্যাডমিনের কাজ করেছে: ${r.status}`); }
   { const [s1, s2] = [await session(admins[0]), await session(admins[1])]; ok(s1 === s2, `সেশন:\n  ${s1}\n  ${s2}`); }
-  { await wait(3500); for (const g of tidy) { const [x, y] = await Promise.all(g.map(async (s) => hide(J(await rows('SELECT username, action_type, details, ip_address FROM activity_logs WHERE id > $1 AND user_id = $2 AND details = ANY($3::text[]) ORDER BY action_type, details, ip_address', [s.cm, s.a.id, s.logs.map((l) => l.details)])), s.tokens))); ok(x === y || J(x).length > 0 && g[0].logs.length === 0, `কাজের খাতা ${g[0].logs[0] && g[0].logs[0].action_type}:\n  ${x}\n  ${y}`); } }
+  await ledger();
   console.log(`  দেখা কাজ: ${[...seen].sort().join(', ')}`);
 })().then(() => undefined, (e) => e).then(finish('অ্যাডমিনের কাজ', async () => {
   await q('UPDATE users SET role_key = NULL WHERE role_key LIKE $1', [`${TAG}%`]); await q('DELETE FROM roles WHERE key LIKE $1 OR name LIKE $1', [`${TAG}%`]); await q('DELETE FROM notification_templates WHERE template_key LIKE $1', [`${TAG}%`]); await q('DELETE FROM feature_flags WHERE key LIKE $1', [`${TAG.toLowerCase()}%`]); await q('DELETE FROM api_keys WHERE key_hash LIKE $1', [`${TAG}%`]); await q("DELETE FROM ip_rules WHERE ip LIKE '203.0.113.1_'"); await q('DELETE FROM vip_levels WHERE level >= 9000');

@@ -248,10 +248,14 @@ impl Sessions {
     }
     /// পরের পাতার বার্তা (আগের জমা বার্তা দেখানো হয়ে গেছে, তাই মোছে), শেষ কাজের সময় ও মেয়াদ
     pub async fn remember_admin(&self, a: &Admin, flash: Option<(&str, &str)>, db: &Client) -> Option<()> {
+        self.remember_admin_and(a, flash, &Value::Null, db).await
+    }
+    /// more: সেশনে আরও যা বসবে (2FA দেওয়ার সময়)
+    pub async fn remember_admin_and(&self, a: &Admin, flash: Option<(&str, &str)>, more: &Value, db: &Client) -> Option<()> {
         db.execute(
-            "UPDATE user_sessions SET expire = to_timestamp($2), sess = (sess::jsonb || jsonb_strip_nulls(jsonb_build_object('flash', $3::text::jsonb)) || jsonb_build_object('adminSeenAt', $4::float8::bigint)
+            "UPDATE user_sessions SET expire = to_timestamp($2), sess = (sess::jsonb || COALESCE(NULLIF($7::jsonb, 'null'::jsonb), '{}'::jsonb) || jsonb_strip_nulls(jsonb_build_object('flash', $3::text::jsonb)) || jsonb_build_object('adminSeenAt', $4::float8::bigint)
                 || jsonb_build_object('cookie', (sess::jsonb->'cookie') || jsonb_build_object('originalMaxAge', $5::float8::bigint, 'expires', to_char(to_timestamp($6) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'))))::json WHERE sid = $1",
-            &[&a.session.sid, &((now_ms() + a.session.ttl_ms as f64) / 1000.0).ceil(), &flash.map(|(kind, message)| serde_json::json!({ kind: [message] }).to_string()).or((!a.quiet()).then(|| "{}".into())), &a.seen, &(a.session.ttl_ms as f64), &((now_ms() + a.session.ttl_ms as f64) / 1000.0)],
+            &[&a.session.sid, &((now_ms() + a.session.ttl_ms as f64) / 1000.0).ceil(), &flash.map(|(kind, message)| serde_json::json!({ kind: [message] }).to_string()).or((!a.quiet()).then(|| "{}".into())), &a.seen, &(a.session.ttl_ms as f64), &((now_ms() + a.session.ttl_ms as f64) / 1000.0), more],
         )
         .await
         .noted()

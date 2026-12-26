@@ -537,6 +537,7 @@ async function authenticateAgentUser(userCode, rawUsername, password) {
 }
 
 module.exports = {
+  forgetUserStatus,
   get2FAState, enable2FA, verify2FA, reset2FA, markLogin,
   AgentError,
   getAdminLedger,

@@ -4,6 +4,7 @@ mod admin;
 mod approve;
 mod assets;
 mod bets;
+mod cash;
 mod casino;
 mod claims;
 mod config;
@@ -35,6 +36,7 @@ mod settings;
 mod settle;
 mod sms;
 mod texts;
+mod totp;
 mod wallet;
 
 use bytes::Bytes;

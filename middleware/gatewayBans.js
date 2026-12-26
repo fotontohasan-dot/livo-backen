@@ -73,6 +73,13 @@ const DESK = {
     const { pool } = require('../db'); const row = (await pool.query('SELECT * FROM notifications WHERE id = $1', [id])).rows[0]; if (!row) return;
     svc('notify').emitToUser(row.user_id, row); svc('notify').emitBadgeUpdate(row.user_id);
   },
+  async push(id) { const { pool } = require('../db'); const row = (await pool.query('SELECT * FROM notifications WHERE id = $1', [id])).rows[0]; if (row) svc('notify').emitToUser(row.user_id, row); },
+  broadcast: (what) => svc('notify').emitBroadcast(what),
+  referral: (user, deposit) => svc('referralRewards').afterDepositCommit(user, deposit),
+  async gone(sids) { for (const sid of sids) await svc('sessionStore').destroySessionById(sid); },
+  async forget(users) { for (const id of users) await svc('agents').forgetUserStatus(id); },
+  method(what) { svc('telegramNotifications').notifyPaymentMethodChange({ ...what, actor: this.admin, ip: this.ip }).catch(() => {}); },
+  quiet(event) { return svc('auditLog').logEvent({ ...event, actorType: 'admin', actorId: this.admin.id, actorUsername: this.admin.username }); },
   audit(event) { return svc('auditLog').logEvent({ ...event, req: this.req, actorType: 'admin', actorId: this.admin.id, actorUsername: this.admin.username }); },
   alert(event) { svc('telegramNotifications').notifySecurityEvent({ actor: this.admin, ip: this.ip, ...event }).catch(() => {}); }
 };

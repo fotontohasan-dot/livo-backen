@@ -1071,7 +1071,7 @@ impl Reads {
             return None;
         };
         if let Some((action, details)) = noted {
-            crate::panel::log(&db, user.id, user.raw["username"].as_str().unwrap_or(""), action, &details, &ip.to_string()).await;
+            crate::panel::log(&db, Some(user.id), user.raw["username"].as_str().unwrap_or(""), action, &details, Some(&ip.to_string()), false).await;
         }
         self.sessions.remember_admin(&admin, None, &db).await;
         db.execute("UPDATE device_sessions SET last_activity = NOW() WHERE sid = $1 AND revoked_at IS NULL AND last_activity < NOW() - INTERVAL '5 minutes'", &[&admin.session.sid()]).await.noted();
