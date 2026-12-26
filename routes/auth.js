@@ -262,6 +262,30 @@ function checkNewAccount(req, userId, { email = null, phone = null, device = nul
   }).catch(e => console.error('duplicate account evaluate error:', e.message));
 }
 
+/**
+ * অ্যাকাউন্ট খোলার পরের কাজ: ইমেইল থাকলে যাচাইয়ের লিংক, তারপর জালিয়াতি-যাচাই। কখনো রেজিস্ট্রেশন আটকায় না।
+ * সামনের Rust সার্ভার নিজে অ্যাকাউন্ট খুললেও এটাই ডাকে (middleware/gatewayBans.js)।
+ * @returns {Promise<boolean>} যাচাইয়ের লিংক তৈরি হয়েছে কি না
+ */
+async function finishRegistration(req, { id, username, email, phone, device }) {
+  let sent = false;
+  if (email) {
+    try {
+      const token = await issueVerificationToken(id);
+      const verifyUrl = buildUrl(req, `/verify-email/${token}`);
+      // SMTP ধীর বা বন্ধ হতে পারে, তাই অপেক্ষা করা হয় না। সেশনে আসল টোকেন রাখা হয় না, শুধু "পাঠানো হয়েছে" চিহ্ন।
+      sendQueuedEmail('verification', email, { verifyUrl })
+        .catch(e => console.error('registration verification email error:', e.message));
+      sent = true;
+      await logSystemEvent(id, username, 'EMAIL_VERIFICATION_SENT', `রেজিস্ট্রেশনের সময় ভেরিফিকেশন ইমেইল পাঠানো হয়েছে: ${email}`, req.ip);
+    } catch (mailErr) {
+      console.error('registration verification email error:', mailErr.message);
+    }
+  }
+  checkNewAccount(req, id, { email, phone, device });
+  return sent;
+}
+
 router.get('/register', async (req, res) => {
   const linkRef = cleanRef(req.query.ref);
   if (linkRef) res.cookie(REF_COOKIE, linkRef, { ...refCookieOptions(), maxAge: 30 * 24 * 60 * 60 * 1000 });
@@ -405,28 +429,7 @@ router.post('/register', async (req, res) => {
     const regDevice = await recordDeviceLogin(req, newUserId, regLogin.loginLogId);
     await persistentSession.issueForLogin(req, res, result.rows[0]);
 
-    // ==== ইমেইল ভেরিফিকেশন লিঙ্ক পাঠানো (থাকলে) — কখনো রেজিস্ট্রেশন ব্লক করে না ====
-    // আগে এখানে sendQueuedEmail()-কে await করা হতো, যা এই ফাংশনের নিজের কমেন্টের সাথেই সাংঘর্ষিক —
-    // SMTP সংযোগ ধীর/ব্লকড হলে (অনেক হোস্টিং প্রোভাইডার আউটবাউন্ড SMTP পোর্ট ব্লক করে) পুরো
-    // রেজিস্ট্রেশন রিকোয়েস্ট আটকে থাকত। নিচের লাইনে (OTP resend) একই ফাইলে ইতিমধ্যে সঠিক
-    // fire-and-forget প্যাটার্ন আছে (.catch() সহ, await ছাড়া) — এখানেও সেটাই ব্যবহার করা হচ্ছে।
-    if (email) {
-      try {
-        const token = await issueVerificationToken(newUserId);
-        const verifyUrl = buildUrl(req, `/verify-email/${token}`);
-        sendQueuedEmail('verification', email, { verifyUrl })
-          .catch(e => console.error('registration verification email error:', e.message));
-        // সেশনে আসল টোকেন রাখা হয় না — সেশন স্টোরও একটা ডেটাস্টোর, আর টোকেনটা
-        // ইমেইলেই পাঠানো হয়ে গেছে। শুধু "পাঠানো হয়েছে" ফ্ল্যাগ রাখা হয়, যাতে
-        // UI ভেরিফিকেশন-বার্তা দেখাতে পারে।
-        req.session.user.verification_pending = true;
-        await logSystemEvent(newUserId, username, 'EMAIL_VERIFICATION_SENT', `রেজিস্ট্রেশনের সময় ভেরিফিকেশন ইমেইল পাঠানো হয়েছে: ${email}`, req.ip);
-      } catch (mailErr) {
-        console.error('registration verification email error:', mailErr.message);
-      }
-    }
-
-    checkNewAccount(req, newUserId, { email, phone, device: regDevice });
+    if (await finishRegistration(req, { id: newUserId, username, email, phone, device: regDevice })) req.session.user.verification_pending = true;
 
     req.flash('success', email
       ? req.t('register_success_verify')
@@ -1269,3 +1272,4 @@ router.get('/logout', async (req, res) => {
 module.exports = router;
 // এজেন্ট-ইউজারের লগইন (routes/agentUserLogin.js) একই লগইন-সমাপ্তি ব্যবহার করে (সেশন রোটেশন, ডিভাইস, persistent session)
 router.completeLogin = completeLogin;
+router.finishRegistration = finishRegistration;

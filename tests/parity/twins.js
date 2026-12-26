@@ -84,6 +84,7 @@ const finish = (title, clean = async () => {}) => async (err) => {
   if (err) failures.push(err.stack);
   const ids = (await q('SELECT id FROM users WHERE username LIKE $1', [`${TAG}%`])).rows.map((r) => r.id);
   for (const t of [...TABLES, 'payment_requests']) await q(`DELETE FROM ${t} WHERE user_id = ANY($1)`, [ids]).catch((e) => failures.push(`মোছা ${t}: ${e.message}`));
+  await q('DELETE FROM referrals WHERE referrer_id = ANY($1) OR referred_id = ANY($1)', [ids]); await q('UPDATE users SET referred_by_id = NULL WHERE referred_by_id = ANY($1)', [ids]); await q('DELETE FROM admin_logs WHERE admin_id = ANY($1)', [ids]);
   await q("DELETE FROM user_sessions WHERE (sess->'user'->>'id')::int = ANY($1)", [ids]); await q('DELETE FROM users WHERE id = ANY($1)', [ids]).catch((e) => failures.push(`মোছা: ${e.message}`));
   await clean(); await pool.end();
   console.log(`${title}: ${count()}টা যাচাই, অমিল ${failures.length}`); failures.slice(0, 20).forEach((f) => console.error(`✗ ${f}`));

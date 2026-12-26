@@ -169,7 +169,7 @@ fn paid(message: String) -> Verdict {
 // ==================== দৈবচয়ন ====================
 
 /// ০ থেকে n-1, সবগুলোর সমান সম্ভাবনা (CSPRNG)
-fn below(n: u64) -> Option<u64> {
+pub fn below(n: u64) -> Option<u64> {
     let limit = u64::MAX - u64::MAX % n.max(1);
     loop {
         let mut b = [0u8; 8];

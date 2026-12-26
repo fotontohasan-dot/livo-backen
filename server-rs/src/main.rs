@@ -1,4 +1,5 @@
 //! Livo-র Rust সার্ভার। PORT-এ শোনে, নিজের নেওয়া অনুরোধ মেটায়, বাকি সব ভেতরের Node-এ পাঠায় (server.js)।
+mod accounts;
 mod assets;
 mod bets;
 mod claims;
@@ -95,6 +96,14 @@ impl App {
             if let Some(r) = reads.serve(&req, ip).await {
                 return r;
             }
+            let door = matches!(req.uri().path(), "/login" | "/register" | "/logout").then(|| reads.door(req.method(), req.uri().path())).flatten();
+            let seen = if matches!(req.uri().path(), "/login" | "/register") { reads.accounts.see(ip) } else { 0 };
+            if let Some(door) = door.filter(|_| reads::small_and_plain(&req)) {
+                return self.enter(reads, door, req, ip, seen, peer).await;
+            }
+            if seen > 0 {
+                return self.pass_seen(req, seen, peer).await;
+            }
             if let Some(action) = reads.action(&req) {
                 return self.act(reads, action, req, peer).await;
             }
@@ -102,16 +111,36 @@ impl App {
         self.pass(req, peer).await
     }
 
+    /// লগইন, রেজিস্ট্রেশন, লগআউট
+    async fn enter(&self, reads: &reads::Reads, door: accounts::Door, req: Request<Incoming>, ip: IpAddr, seen: usize, peer: IpAddr) -> Response<Body> {
+        let (parts, body) = match whole(req).await {
+            Ok(p) => p,
+            Err(r) => return r,
+        };
+        match reads.enter(door, &parts, &body, ip, seen, &self.node, &self.token).await {
+            Some(r) => r,
+            None => self.pass_seen(Request::from_parts(parts, full(body)), seen, peer).await,
+        }
+    }
+    /// Node সব অনুরোধ দেখে না, তাই এই ঠিকানা থেকে কতগুলো এসেছে সেটা বলে দেওয়া হয় (services/botDetection.js)
+    async fn pass_seen<B>(&self, mut req: Request<B>, seen: usize, peer: IpAddr) -> Response<Body>
+    where
+        B: hyper::body::Body<Data = Bytes> + Send + Sync + 'static,
+        B::Error: Into<BoxError>,
+    {
+        proxy::drop_internal(req.headers_mut());
+        if let Ok(token) = self.token.parse() {
+            req.headers_mut().insert(proxy::GATEWAY, token);
+            req.headers_mut().insert(proxy::SEEN, seen.into());
+        }
+        self.send(req, peer).await
+    }
+
     /// পুরস্কার নেওয়া বা বাজি। Rust না মেটালে পড়া বডিসহ একই অনুরোধ Node-এ যায়; তখন কোনো টাকা নড়েনি।
     async fn act(&self, reads: &reads::Reads, action: reads::Action, req: Request<Incoming>, peer: IpAddr) -> Response<Body> {
-        let (parts, body) = req.into_parts();
-        let body = match tokio::time::timeout(Duration::from_secs(15), body.collect()).await {
-            Ok(Ok(b)) => b.to_bytes(),
-            _ => {
-                let mut r = Response::new(full(""));
-                *r.status_mut() = StatusCode::BAD_REQUEST;
-                return r;
-            }
+        let (parts, body) = match whole(req).await {
+            Ok(p) => p,
+            Err(r) => return r,
         };
         if let Some((r, after)) = reads.act(&action, &parts, &body).await {
             if let Some(after) = after {
@@ -122,7 +151,16 @@ impl App {
         self.pass(Request::from_parts(parts, full(body)), peer).await
     }
 
-    async fn pass<B>(&self, req: Request<B>, peer: IpAddr) -> Response<Body>
+    async fn pass<B>(&self, mut req: Request<B>, peer: IpAddr) -> Response<Body>
+    where
+        B: hyper::body::Body<Data = Bytes> + Send + Sync + 'static,
+        B::Error: Into<BoxError>,
+    {
+        // বাইরের কেউ যেন ভেতরের হেডার সেজে পাঠাতে না পারে
+        proxy::drop_internal(req.headers_mut());
+        self.send(req, peer).await
+    }
+    async fn send<B>(&self, req: Request<B>, peer: IpAddr) -> Response<Body>
     where
         B: hyper::body::Body<Data = Bytes> + Send + Sync + 'static,
         B::Error: Into<BoxError>,
@@ -132,6 +170,19 @@ impl App {
             self.recheck.notify_one();
         }
         res
+    }
+}
+
+/// ছোট বডি পুরোটা পড়া
+async fn whole(req: Request<Incoming>) -> Result<(hyper::http::request::Parts, Bytes), Response<Body>> {
+    let (parts, body) = req.into_parts();
+    match tokio::time::timeout(Duration::from_secs(15), body.collect()).await {
+        Ok(Ok(b)) => Ok((parts, b.to_bytes())),
+        _ => {
+            let mut r = Response::new(full(""));
+            *r.status_mut() = StatusCode::BAD_REQUEST;
+            Err(r)
+        }
     }
 }
 

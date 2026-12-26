@@ -8,7 +8,8 @@
 | Rust | শুধু-পড়া রুট (`src/reads.rs`): `/matches/api/live`, `/api/ticker/active`, `/profile/api/balance`, `/coins/balance`, `/notifications/badges`, `/notifications/count`, `/games/api/recent-wins`, `/tournaments/api/list`, `/tournaments/api/:id/summary`, `/profile/api/vip-progress`, `/profile/daily-rewards/status`, `/profile/reward-badges`, `/profile/api/modal/{cashback,periodic,missions,freebet,contest}` (হিসাব `src/rewards.rs`-এ) |
 | Rust | পুরস্কার নেওয়া (`src/claims.rs`): চাকা, লাল খাম, সোনার ডিম, মিশন, দৈনিক ধাপ, ক্যাশব্যাক, সাপ্তাহিক, মাসিক, পয়েন্ট, ব্যাজ, টানা জয়, ফ্রি বেট, শেয়ার, VIP কার্ড, লগইন বোনাস |
 | Rust | বাজি বসানো (`src/bets.rs`): `POST /matches/:id/bet`, `POST /accumulator/place`। শুধু সফল বাজি; প্রত্যাখ্যানের বার্তা, কমিশন, VIP, মিশন ও সেটেলমেন্ট Node-এ |
-| Rust | লগইন-সেশন যাচাই ও মেয়াদ বাড়ানো (`src/session.rs`); সেশন তৈরি, লগইন ও লগআউট Node-এ |
+| Rust | লগইন-সেশন যাচাই ও মেয়াদ বাড়ানো (`src/session.rs`) |
+| Rust | লগইন, রেজিস্ট্রেশন, লগআউট (`src/accounts.rs`)। পাতা, CAPTCHA, ব্যান, অ্যাডমিন, 2FA, Google ও রিসেট Node-এ |
 | Rust | CSS, JS, ছবি, ফন্ট, ভিডিও (`src/assets.rs`); WebSocket ও বাকি সব Node-এ পাঠানো (`src/proxy.rs`) |
 | Node | সব পাতা, API, লগইন, ডাটাবেস; আক্রমণ চেনা, স্ট্রাইক গোনা ও ব্লক বসানো (`services/securityShield.js`) |
 
@@ -36,6 +37,14 @@ Rust শুধু স্বাভাবিক সেশনের অনুরো
 - ডাটাবেসে সর্বোচ্চ ৪টা বাড়তি সংযোগ লাগে।
 
 মেলানো: `node tests/parity/reads.js` (শুধু পরীক্ষার ডাটাবেসে)।
+
+## লগইন ও রেজিস্ট্রেশন
+
+- ব্যর্থ চেষ্টার গোনা Node-এর একই খাতায় (`rate_limits`), আর গোনা বাড়ে পাসওয়ার্ড মেলানোর আগে। সীমা পেরোলে বা সন্দেহ হলে Node।
+- ফেরাতে `RUST_LOGIN=false`। Redis চালু থাকলে বা `ARGON2_WRITE=true` হলে নিজে থেকেই Node চালায়।
+- VPN যাচাই, ডিভাইসের খাতা, জালিয়াতি-খোঁজা ও ইমেইল Node করে (`/__livo/account`); সেখানে পাসওয়ার্ড যায় না।
+
+মেলানো: `node tests/parity/accounts.js`। সার্ভার চালাতে হবে `NODE_OPTIONS="-r $PWD/tests/parity/stubVpn.js"` দিয়ে, নইলে VPN যাচাই বাইরের সার্ভিসে যাবে।
 
 ## পুরস্কার নেওয়া
 

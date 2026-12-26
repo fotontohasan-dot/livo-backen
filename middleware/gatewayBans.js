@@ -5,6 +5,7 @@ const crypto = require('crypto');
 
 const PATH = '/__livo/bans';
 const AFTER = '/__livo/after';
+const ACCOUNT = '/__livo/account';
 const digest = (v) => crypto.createHash('sha256').update(String(v || '')).digest();
 
 /** Rust টাকার কাজ COMMIT করার পর Node-এর ভাগ। অঙ্ক সবসময় ডাটাবেসের সারি থেকে, অনুরোধ থেকে নয়। */
@@ -33,13 +34,46 @@ async function after(req, res) {
   return res.status(204).end();
 }
 
+const rawBody = (req) => new Promise((resolve, reject) => {
+  const c = []; let n = 0;
+  req.on('data', (d) => { n += d.length; if (n > 65536) { reject(new Error('body too large')); req.destroy(); } else c.push(d); });
+  req.on('end', () => resolve(Buffer.concat(c).toString())); req.on('error', reject);
+});
+
+/** লগইন, রেজিস্ট্রেশন ও লগআউটে Node-এর ভাগ (server-rs/src/accounts.rs)। পাসওয়ার্ড কখনো এখানে আসে না। */
+async function account(req, res) {
+  const b = JSON.parse(await rawBody(req));
+  const headers = { 'user-agent': b.ua || '', ...(b.fingerprint ? { 'x-device-fingerprint': b.fingerprint } : {}) };
+  const visitor = { ip: b.ip || '', sessionID: b.sid, headers, get: (n) => headers[String(n).toLowerCase()], body: {} };
+  // res.json নয়: ব্রাউজারে যাওয়া JSON-এর ঘর-ছাঁটাই (services/responseGuard.js) ভেতরের এই উত্তরে চলে না
+  const answer = (v) => res.type('application/json').end(JSON.stringify(v));
+  if (b.kind === 'ip') return answer(await require('../services/vpnDetection').checkIp(b.ip));
+  if (b.kind === 'failed') {
+    require('../services/fraudDetection').scanFailedLogin(b.identifier, b.user, b.ip, b.ua || '').catch((e) => console.error('scanFailedLogin error:', e.message));
+  } else if (b.kind === 'login') {
+    const d = await require('../services/deviceTracking').recordDeviceLogin(visitor, b.user, b.log);
+    require('../services/fraudDetection').scanLogin(b.user, { ip: b.ip, isNewDevice: d && d.isNewDevice, location: d && d.location, vpnInfo: b.vpn }).catch((e) => console.error('scanLogin error:', e.message));
+  } else if (b.kind === 'registered') {
+    const device = await require('../services/deviceTracking').recordDeviceLogin(visitor, b.user, b.log);
+    await require('../routes/auth').finishRegistration(visitor, { id: b.user, username: b.username, email: b.email, phone: b.phone, device });
+  } else if (b.kind === 'logout') {
+    require('../services/socket').disconnectSession(b.sid);
+  } else return res.status(400).end();
+  return answer({});
+}
+
+const fromGateway = (req, token = process.env.LIVO_GATEWAY_TOKEN) => !!token && crypto.timingSafeEqual(digest(req.headers['x-livo-gateway']), digest(token));
+/** সামনের Rust সার্ভার এই ঠিকানা থেকে কতগুলো লগইন/রেজিস্ট্রেশন অনুরোধ দেখেছে; Rust না থাকলে ০ */
+const seenByGateway = (req) => (req && req.headers && req.headers['x-livo-seen'] && fromGateway(req) ? Number(req.headers['x-livo-seen']) || 0 : 0);
+
 function gatewayBans(token = process.env.LIVO_GATEWAY_TOKEN) {
   if (!token) return (req, res, next) => next();
   const expected = digest(token);
   return async (req, res, next) => {
-    if ((req.path !== PATH && req.path !== AFTER) || !crypto.timingSafeEqual(digest(req.headers['x-livo-gateway']), expected)) return next();
+    if (![PATH, AFTER, ACCOUNT].includes(req.path) || !crypto.timingSafeEqual(digest(req.headers['x-livo-gateway']), expected)) return next();
     try {
       if (req.path === AFTER) return await after(req, res);
+      if (req.path === ACCOUNT) return req.method === 'POST' ? await account(req, res) : res.status(405).end();
       const ips = await require('../services/securityShield').blockedIps();
       return res.type('text/plain').send(ips.join('\n'));
     } catch (e) {
@@ -49,4 +83,4 @@ function gatewayBans(token = process.env.LIVO_GATEWAY_TOKEN) {
   };
 }
 
-module.exports = { gatewayBans };
+module.exports = { gatewayBans, seenByGateway };

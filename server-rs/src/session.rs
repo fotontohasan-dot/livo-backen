@@ -28,6 +28,8 @@ pub struct Session {
     pub user: Option<User>,
     lang: Option<String>,
     csrf: Option<String>,
+    /// লগইনে CAPTCHA চাওয়া হয়েছে
+    pub captcha: bool,
     sid: String,
     /// ব্রাউজারের পাঠানো কুকির মান, হুবহু
     raw: String,
@@ -44,7 +46,7 @@ pub struct User {
 pub fn cookie<'a>(h: &'a HeaderMap, name: &str) -> Option<&'a str> {
     h.get(header::COOKIE)?.to_str().ok()?.split(';').filter_map(|p| p.split_once('=')).find(|(k, _)| k.trim() == name).map(|(_, v)| v.trim())
 }
-fn now_ms() -> f64 {
+pub fn now_ms() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64)
 }
 /// সাধারণ শতাংশ-এনকোডিং; ভাঙা হলে None
@@ -62,6 +64,18 @@ fn decode(s: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
+impl Session {
+    pub fn sid(&self) -> &str {
+        &self.sid
+    }
+    pub fn lang(&self) -> Option<&str> {
+        self.lang.as_deref()
+    }
+    pub fn csrf(&self) -> Option<&str> {
+        self.csrf.as_deref()
+    }
+}
+
 impl Sessions {
     pub fn new(secret: &str, secure: bool) -> Option<Sessions> {
         let env = |k: &str| std::env::var(k).unwrap_or_default();
@@ -73,6 +87,37 @@ impl Sessions {
             rotate_after_ms: hours * 3600.0 * 1000.0,
             persistent: !env("PERSISTENT_SESSION_ENABLED").eq_ignore_ascii_case("false"),
         })
+    }
+
+    /// রিফ্রেশ কুকি চালু কি না (PERSISTENT_SESSION_ENABLED)
+    pub fn persistent(&self) -> bool {
+        self.persistent
+    }
+
+    /// লগইনের সময় নতুন পরিচয়: পুরনো sid মোছে, তাই আগে থেকে জানা বা বসানো sid দিয়ে কেউ ঢুকতে পারে না
+    pub async fn create(&self, tx: &tokio_postgres::Transaction<'_>, old: &str, mut sess: Value) -> Option<Session> {
+        let mut b = [0u8; 24];
+        getrandom::fill(&mut b).ok()?;
+        let sid = base64::prelude::BASE64_URL_SAFE_NO_PAD.encode(b);
+        let expire = now_ms() + USER_MS as f64;
+        let iso: String = tx.query_one("SELECT to_char(to_timestamp($1) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')", &[&(expire / 1000.0)]).await.noted()?.try_get(0).noted()?;
+        sess["cookie"] = serde_json::json!({ "originalMaxAge": USER_MS, "expires": iso, "secure": self.secure, "httpOnly": true, "path": "/", "sameSite": "lax" });
+        tx.execute("DELETE FROM user_sessions WHERE sid = $1", &[&old]).await.noted()?;
+        tx.execute("INSERT INTO user_sessions (sid, sess, expire) VALUES ($1, $2::text::json, to_timestamp($3))", &[&sid, &sess.to_string(), &(expire / 1000.0).ceil()]).await.noted()?;
+        let mut mac = Hmac::<Sha256>::new_from_slice(&self.secret).ok()?;
+        mac.update(sid.as_bytes());
+        let sig = BASE64_STANDARD_NO_PAD.encode(mac.finalize().into_bytes()).replace('+', "%2B").replace('/', "%2F");
+        Some(Session { user: None, lang: None, csrf: None, captcha: false, raw: format!("s%3A{sid}.{sig}"), sid, ttl_ms: USER_MS, expire: expire / 1000.0 })
+    }
+
+    fn flags(&self) -> &'static str {
+        if self.secure { "HttpOnly; Secure; SameSite=Lax" } else { "HttpOnly; SameSite=Lax" }
+    }
+    pub fn keep(&self, name: &str, value: &str, ms: u64) -> String {
+        format!("{name}={value}; Max-Age={}; Path=/; Expires={}; {}", ms / 1000, httpdate::fmt_http_date(SystemTime::now() + Duration::from_millis(ms)), self.flags())
+    }
+    pub fn forget(&self, name: &str) -> String {
+        format!("{name}=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; {}", self.flags())
     }
 
     /// "s:<sid>.<সই>" → sid
@@ -143,7 +188,7 @@ impl Sessions {
         }
         let lang = s["lang"].as_str().map(String::from);
         let csrf = s["csrfSecret"].as_str().filter(|c| !c.is_empty()).map(String::from);
-        Some(Session { user, lang, csrf, sid, raw: raw.to_string(), ttl_ms, expire })
+        Some(Session { user, lang, csrf, captcha: s["loginCaptchaRequired"] == true, sid, raw: raw.to_string(), ttl_ms, expire })
     }
 
     /// প্রতি অনুরোধে মেয়াদ বাড়ে (rolling); কুকির মান একই থাকে

@@ -15,6 +15,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tokio_postgres::Client;
 
+use crate::accounts::Accounts;
 use crate::assets::{accepted, compress, Encoding};
 use crate::db::{Db, Noted};
 use crate::bets::{valid_reference, Bettor, Slip};
@@ -119,9 +120,16 @@ impl Route {
 
 /// অ্যাডমিন প্যানেলের সুইচ
 #[derive(Clone)]
-struct Switches {
-    maintenance: bool,
+pub struct Switches {
+    pub maintenance: bool,
     features: HashMap<String, bool>,
+}
+
+/// বডি ছোট, আর অনুরোধে এমন কিছু নেই যা শুধু Node বোঝে
+pub fn small_and_plain<B>(req: &Request<B>) -> bool {
+    let h = req.headers();
+    let small = h.get(header::CONTENT_LENGTH).map_or(!h.contains_key(header::TRANSFER_ENCODING), |v| v.to_str().ok().and_then(|v| v.parse::<u32>().ok()).is_some_and(|n| n <= 8192));
+    small && matches!(req.uri().query(), None | Some("")) && !["x-request-id", "x-api-key", "expect", "content-encoding"].iter().any(|n| h.contains_key(*n))
 }
 
 struct Live {
@@ -131,12 +139,13 @@ struct Live {
 }
 
 pub struct Reads {
-    db: Db,
-    sessions: Sessions,
+    pub db: Db,
+    pub sessions: Sessions,
+    pub accounts: Accounts,
     production: bool,
     stale_label: [String; 2],
     max_age_ms: f64,
-    general: Counter,
+    pub general: Counter,
     api: Counter,
     rewards: Counter,
     claims: Counter,
@@ -144,7 +153,7 @@ pub struct Reads {
     bets: Counter,
     accas: Counter,
     bets_on: bool,
-    texts: Languages,
+    pub texts: Languages,
     /// নিজের সাইট ও অনুমোদিত অন্য ঠিকানা (utils/allowedOrigins.js)
     origins: Vec<String>,
     claims_on: bool,
@@ -166,6 +175,7 @@ impl Reads {
         let minutes = var("MATCH_SYNC_INTERVAL_MINUTES").trim().parse::<f64>().ok().filter(|m| *m >= 5.0).unwrap_or(15.0).floor();
         Ok(Reads {
             db: Db::from_env()?,
+            accounts: Accounts::from_env(),
             sessions: Sessions::new(&var("SESSION_SECRET"), production).ok_or("SESSION_SECRET নেই")?,
             production,
             stale_label: [label("bn")?, label("en")?],
@@ -268,7 +278,7 @@ impl Reads {
         self.reply(h, Reply { cache: Some(route.cache_control()), conditional: true, ..Reply::json(body) }, encoding, session.as_ref(), quota)
     }
 
-    async fn switches(&self, db: &Client) -> Option<Switches> {
+    pub async fn switches(&self, db: &Client) -> Option<Switches> {
         if let Some((at, s)) = &*self.switches.lock().ok()? {
             if at.elapsed() < SETTINGS_FOR {
                 return Some(s.clone());
@@ -341,10 +351,7 @@ impl Reads {
 
     /// এই অনুরোধে Rust টাকার কাজ করবে কি না। বডি পড়ার আগে যা যা দেখা যায় সব এখানে, বাকি সব Node।
     pub fn action<B>(&self, req: &Request<B>) -> Option<Action> {
-        let h = req.headers();
-        let small = h.get(header::CONTENT_LENGTH).map_or(!h.contains_key(header::TRANSFER_ENCODING), |v| v.to_str().ok().and_then(|v| v.parse::<u32>().ok()).is_some_and(|n| n <= 8192));
-        let plain = req.method() == Method::POST && matches!(req.uri().query(), None | Some("")) && !["x-request-id", "x-api-key", "expect", "content-encoding"].iter().any(|n| h.contains_key(*n));
-        (small && plain).then_some(())?;
+        (req.method() == Method::POST && small_and_plain(req)).then_some(())?;
         let path = req.uri().path();
         if let Some(id) = path.strip_prefix("/matches/").and_then(|p| p.strip_suffix("/bet")) {
             let id = id.parse::<i32>().ok().filter(|n| *n > 0 && n.to_string() == id)?;
@@ -356,20 +363,19 @@ impl Reads {
         self.claims_on.then(|| Claim::find(path).map(Action::Claim))?
     }
 
+    /// ফর্ম নিজের সাইট থেকেই আসতে হবে; অন্য কিছু হলে None, আর Node আটকায় ও গোনে
+    pub fn same_origin<'a>(&self, h: &'a HeaderMap) -> Option<Option<&'a str>> {
+        let Some(o) = h.get(header::ORIGIN) else { return Some(None) };
+        let o = o.to_str().ok()?;
+        let same = o.split_once("://").is_some_and(|(_, host)| Some(host) == h.get(header::HOST).and_then(|v| v.to_str().ok()));
+        (same && self.origins.iter().any(|a| a == o)).then_some(Some(o))
+    }
+
     /// None = কিছুই হয়নি, Node মেটাবে
     pub async fn act(&self, action: &Action, req: &hyper::http::request::Parts, body: &[u8]) -> Option<(Response<Body>, Option<After>)> {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
-        let origin = match h.get(header::ORIGIN) {
-            None => None,
-            Some(o) => {
-                let o = o.to_str().ok()?;
-                // ফর্ম নিজের সাইট থেকেই আসতে হবে; অন্য কিছু হলে Node আটকায় ও গোনে
-                let same = o.split_once("://").is_some_and(|(_, host)| Some(host) == h.get(header::HOST).and_then(|v| v.to_str().ok()));
-                (same && self.origins.iter().any(|a| a == o)).then_some(())?;
-                Some(o)
-            }
-        };
+        let origin = self.same_origin(h)?;
         let kind = text("content-type")?;
         let (work, body_token) = match action {
             Action::Claim(c) => {
@@ -473,7 +479,7 @@ impl Reads {
         Some((response, done.after.map(|(kind, id)| After { kind, user: user.id, id })))
     }
 
-    fn reply(&self, h: &HeaderMap, r: Reply, encoding: Option<Encoding>, session: Option<&Session>, (limit, (left, reset)): (&Limit, (u32, u64))) -> Option<Response<Body>> {
+    pub fn reply(&self, h: &HeaderMap, r: Reply, encoding: Option<Encoding>, session: Option<&Session>, (limit, (left, reset)): (&Limit, (u32, u64))) -> Option<Response<Body>> {
         // Express-এর দুর্বল ETag: দৈর্ঘ্য (hex) ও sha1
         let body = r.body;
         let etag = format!("W/\"{:x}-{}\"", body.len(), &BASE64_STANDARD_NO_PAD.encode(Sha1::digest(&body))[..27]);
@@ -500,6 +506,9 @@ impl Reads {
         }
         if r.status == StatusCode::TOO_MANY_REQUESTS {
             b = b.header(header::RETRY_AFTER, reset);
+        }
+        for c in &r.cookies {
+            b = b.header(header::SET_COOKIE, c);
         }
         if let Some(s) = session {
             b = b.header(header::SET_COOKIE, self.sessions.cookie_header(s)?);
@@ -545,22 +554,24 @@ pub struct After {
     pub id: i32,
 }
 
-struct Reply<'a> {
-    status: StatusCode,
-    body: Bytes,
-    content_type: &'static str,
-    cache: Option<&'static str>,
-    location: Option<&'static str>,
-    origin: Option<&'a str>,
+pub struct Reply<'a> {
+    pub status: StatusCode,
+    pub body: Bytes,
+    pub content_type: &'static str,
+    pub cache: Option<&'static str>,
+    pub location: Option<&'static str>,
+    pub origin: Option<&'a str>,
     /// If-None-Match মিললে 304 (শুধু GET)
-    conditional: bool,
+    pub conditional: bool,
+    /// সেশনের কুকির আগে
+    pub cookies: Vec<String>,
 }
 impl Reply<'_> {
-    fn json(body: Bytes) -> Self {
-        Reply { status: StatusCode::OK, body, content_type: "application/json; charset=utf-8", cache: None, location: None, origin: None, conditional: false }
+    pub fn json(body: Bytes) -> Self {
+        Reply { status: StatusCode::OK, body, content_type: "application/json; charset=utf-8", cache: None, location: None, origin: None, conditional: false, cookies: Vec::new() }
     }
     /// Express-এর res.redirect
-    fn found(to: &'static str, accept: &str) -> Self {
+    pub fn found(to: &'static str, accept: &str) -> Self {
         let (content_type, body) = if accept.contains("text/html") {
             ("text/html; charset=utf-8", format!("<!DOCTYPE html><head><title>Found</title></head><body><p>Found. Redirecting to {to}</p></body>"))
         } else {

@@ -19,6 +19,14 @@ pub struct Node {
 const HOP: [&str; 6] = ["connection", "keep-alive", "proxy-connection", "te", "trailer", "upgrade"];
 const XFF: HeaderName = HeaderName::from_static("x-forwarded-for");
 
+/// Rust → Node, টোকেনসহ; বাইরে থেকে এলে বাদ
+pub const GATEWAY: HeaderName = HeaderName::from_static("x-livo-gateway");
+pub const SEEN: HeaderName = HeaderName::from_static("x-livo-seen");
+pub fn drop_internal(h: &mut HeaderMap) {
+    h.remove(GATEWAY);
+    h.remove(SEEN);
+}
+
 fn strip_hop(h: &mut HeaderMap) {
     let named: Vec<HeaderName> = h
         .get_all(header::CONNECTION)
@@ -110,6 +118,23 @@ impl Node {
             }
             eprintln!("❌ [gateway] পরের কাজ হয়নি: {} user={} id={}", a.kind, a.user, a.id);
         });
+    }
+
+    /// লগইন ও রেজিস্ট্রেশনে Node-এর ভাগ: VPN যাচাই, ডিভাইসের খাতা, জালিয়াতি খোঁজা, ইমেইল, সকেট বন্ধ। না পেলে None, কাজ আটকায় না।
+    pub async fn account(&self, token: &str, what: serde_json::Value) -> Option<serde_json::Value> {
+        let uri = format!("http://{}{}account", self.authority, crate::guard::INTERNAL);
+        let req = Request::builder().method("POST").uri(uri).header(GATEWAY, token).header(header::CONTENT_TYPE, "application/json").body(full(what.to_string())).ok()?;
+        let ask = async {
+            let res = self.client.request(req).await.ok()?;
+            let good = res.status() == StatusCode::OK;
+            let body = res.into_body().collect().await.ok()?.to_bytes();
+            good.then(|| serde_json::from_slice(&body).ok())?
+        };
+        let out = tokio::time::timeout(Duration::from_secs(8), ask).await.ok().flatten();
+        if out.is_none() {
+            eprintln!("[gateway] Node এই কাজটা করেনি: {}", what["kind"]);
+        }
+        out
     }
 
     pub async fn forward<B>(&self, mut req: Request<B>, peer: IpAddr) -> Response<Body>

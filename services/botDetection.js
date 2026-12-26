@@ -113,9 +113,10 @@ async function logBotEvent({ ip, userId = null, endpoint, signals, riskLevel, us
  * options.honeypotTriggered — হানিপট ফিল্ড পূরণ হয়েছে কিনা (ফর্ম-ভিত্তিক রুটে)
  * options.formRenderedAt — ফর্ম কতক্ষণ আগে রেন্ডার হয়েছিল (ms epoch), খুব দ্রুত সাবমিট হলে সন্দেহজনক
  */
-function evaluateRequest({ ip, userAgent, endpoint, honeypotTriggered = false, formRenderedAt = null }) {
+function evaluateRequest({ ip, userAgent, endpoint, honeypotTriggered = false, formRenderedAt = null, req = null }) {
   const signals = [];
-  const rate = recordRequest(ip);
+  // সামনে Rust সার্ভার থাকলে সব অনুরোধ এখানে আসে না, তাই তার গোনাও দেখা হয়
+  const rate = Math.max(recordRequest(ip), require('../middleware/gatewayBans').seenByGateway(req));
 
   if (honeypotTriggered) {
     signals.push({ type: 'honeypot_triggered', description: `হানিপট ফিল্ড পূরণ করা হয়েছে (${endpoint}) — নিশ্চিতভাবে স্বয়ংক্রিয় স্ক্রিপ্ট` });

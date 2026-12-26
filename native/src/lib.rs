@@ -5,7 +5,7 @@ mod game_match;
 pub mod js;
 mod live_cards;
 pub mod money;
-mod password;
+pub mod password;
 mod sms;
 
 use serde_json::Value;

@@ -6,6 +6,7 @@ publish = false
 
 [dependencies]
 base64 = "0.22"
+bcrypt = "0.17"
 brotli = "8"
 bytes = "1"
 deadpool-postgres = "0.14"
