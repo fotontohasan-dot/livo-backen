@@ -152,6 +152,7 @@ jobs:
         node tests/parity/settle.js
         node tests/parity/approve.js
         node tests/parity/ipn.js
+        node tests/parity/sms.js
         node tests/parity/casino.js
         node tests/parity/seamless.js
         node tests/parity/live.js
@@ -205,6 +206,7 @@ jobs:
         node tests/parity/settle.js
         node tests/parity/approve.js
         node tests/parity/ipn.js
+        node tests/parity/sms.js
         node tests/parity/casino.js
         node tests/parity/seamless.js
         node tests/parity/live.js

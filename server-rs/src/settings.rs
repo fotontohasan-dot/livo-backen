@@ -55,3 +55,15 @@ impl Settings {
         Some(self.get(key)).filter(|v| !v.is_empty()).unwrap_or_else(|| usual.into())
     }
 }
+
+/// secretBox.encrypt: প্রথম বসানো চাবি দিয়ে (আগের চাবি দিয়ে কখনো নয়)। None = কোনো চাবি নেই
+pub fn seal(plain: &str) -> Option<String> {
+    let secret = KEYS[..4].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))?;
+    let mut iv = [0u8; 12];
+    getrandom::fill(&mut iv).ok()?;
+    let key = LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &Sha256::digest(secret.as_bytes())).ok()?);
+    let mut body = plain.as_bytes().to_vec();
+    let tag = key.seal_in_place_separate_tag(Nonce::assume_unique_for_key(iv), Aad::empty(), &mut body).ok()?;
+    let text = |b: &[u8]| BASE64_STANDARD.encode(b);
+    Some(format!("v1:{}:{}:{}", text(&iv), text(tag.as_ref()), text(&body)))
+}

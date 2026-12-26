@@ -203,6 +203,13 @@ async function afterApproved({ request, record, notification }) {
   });
 }
 
+/** সামনের Rust সার্ভার ডিপোজিট জমা করেছে (server-rs/src/sms.rs): COMMIT-এর পরের কাজ */
+async function paidByRust({ request, record, notice }) {
+  const one = async (sql, id) => (await pool.query(sql, [id])).rows[0];
+  const [req, rec, note] = [await one("SELECT * FROM payment_requests WHERE id = $1 AND status = 'approved'", request), await one('SELECT * FROM sms_records WHERE id = $1', record), await one('SELECT id, title, message, type, is_read, created_at FROM notifications WHERE id = $1', notice)];
+  if (req && rec && rec.matched_request_id === req.id) await afterApproved({ request: req, record: rec, notification: note });
+}
+
 /** হাতে (প্যানেল, bulk, Telegram) বা অন্য পথে অনুমোদনের transaction-এর ভেতরে: মেলা SMS-ও used। reversal হলেও used থাকে। */
 async function markUsedOnApprove(client, request) {
   if (request.type !== 'deposit' || !PROVIDERS.includes(request.method) || !trxKeyOf(request)) return;
@@ -344,4 +351,4 @@ async function explain(requests) {
   return new Map(full.map((r) => { const v = evaluate(r, facts); return [r.id, { mode: v.mode, ok: v.ok, checks: v.checks }]; }));
 }
 
-module.exports = { evaluate, loadFacts, matchDeposit, markUsedOnApprove, afterSms, onDepositCreated, retryMissed, reportFakes, explain, reasonText, numberVariants, REASON_TEXT, FRESH_MS };
+module.exports = { evaluate, loadFacts, matchDeposit, markUsedOnApprove, afterSms, paidByRust, onDepositCreated, retryMissed, reportFakes, explain, reasonText, numberVariants, REASON_TEXT, FRESH_MS };

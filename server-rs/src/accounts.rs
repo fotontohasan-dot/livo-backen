@@ -244,17 +244,20 @@ pub struct Tally {
 }
 impl Tally {
     pub async fn add(db: &Client, keys: Vec<String>) -> Option<Tally> {
+        Tally::within(db, keys, 900).await
+    }
+    pub async fn within(db: &Client, keys: Vec<String>, seconds: i32) -> Option<Tally> {
         if keys.is_empty() {
             return Some(Tally { keys, hits: Vec::new() });
         }
         let rows = db
             .query(
-                "INSERT INTO rate_limits AS l (key, hits, reset_at) SELECT k, 1, NOW() + INTERVAL '15 minutes' FROM unnest($1::text[]) k ORDER BY k
+                "INSERT INTO rate_limits AS l (key, hits, reset_at) SELECT k, 1, NOW() + $2::int * INTERVAL '1 second' FROM unnest($1::text[]) k ORDER BY k
                  ON CONFLICT (key) DO UPDATE SET
                    hits = CASE WHEN l.reset_at <= NOW() THEN 1 ELSE l.hits + 1 END,
                    reset_at = CASE WHEN l.reset_at <= NOW() THEN EXCLUDED.reset_at ELSE l.reset_at END
                  RETURNING key, hits, EXTRACT(EPOCH FROM reset_at - NOW())::float8",
-                &[&keys],
+                &[&keys, &seconds],
             )
             .await
             .noted()?;

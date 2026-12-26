@@ -458,6 +458,9 @@ impl Reads {
             return (self.casino_on && fits(req)).then_some(Action::Casino(door));
         }
         small_and_plain(req).then_some(())?;
+        if path == crate::sms::PATH {
+            return self.pays_on.then_some(Action::Sms);
+        }
         if let Some(id) = path.strip_prefix("/matches/").and_then(|p| p.strip_suffix("/bet")) {
             let id = id.parse::<i32>().ok().filter(|n| *n > 0 && n.to_string() == id)?;
             return self.bets_on.then_some(Action::Bet(Some(id)));
@@ -507,7 +510,7 @@ impl Reads {
                 reference.as_deref().is_none_or(valid_reference).then_some(())?;
                 (Work::Bet(slip, reference), token)
             }
-            Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino(_) | Action::Ipn => return None,
+            Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino(_) | Action::Ipn | Action::Sms => return None,
         };
         let mut conn = self.db.get().await?;
         let session = self.sessions.load(h, &conn).await??;
@@ -526,7 +529,7 @@ impl Reads {
         let who = Who::User(user.id);
         let mut quota = (&USER, self.general.hit(who.clone(), &USER)?);
         let limited = match action {
-            Action::Claim(Claim::Weekly | Claim::Monthly) | Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino(_) | Action::Ipn => None,
+            Action::Claim(Claim::Weekly | Claim::Monthly) | Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino(_) | Action::Ipn | Action::Sms => None,
             Action::Claim(Claim::DailyLogin) => Some((&self.daily_login, &CLAIMS)),
             Action::Claim(_) => Some((&self.claims, &CLAIMS)),
             Action::Bet(Some(_)) => Some((&self.bets, &BETS)),
@@ -539,7 +542,7 @@ impl Reads {
                     // Node-এর গোনা আলাদা, তাই সীমা শেষের উত্তরও এখান থেকেই
                     self.sessions.touch(&session, &conn).await;
                     let (body, after) = match action {
-                        Action::Claim(_) | Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino(_) | Action::Ipn => (json!({ "ok": false, "success": false, "message": texts.get("profile_msg_30") }), None),
+                        Action::Claim(_) | Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino(_) | Action::Ipn | Action::Sms => (json!({ "ok": false, "success": false, "message": texts.get("profile_msg_30") }), None),
                         // বাজির সীমা পেরোলে নিরাপত্তা-লগে ওঠে
                         Action::Bet(on) => (json!({ "success": false, "error": texts.get("common_rate_limited") }), Some(After { kind: "limited", user: user.id, id: on.unwrap_or(0), ip: None })),
                     };
@@ -556,7 +559,7 @@ impl Reads {
         };
         let back = match action {
             Action::Claim(c) => c.back(),
-            Action::Bet(_) | Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino(_) | Action::Ipn => None,
+            Action::Bet(_) | Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino(_) | Action::Ipn | Action::Sms => None,
         };
         let done = match verdict {
             Err(said) => {
@@ -658,6 +661,8 @@ pub enum Action {
     Casino(Door),
     /// SSLCommerz-এর IPN (gateway.rs)
     Ipn,
+    /// পেমেন্ট ফোনের SMS (sms.rs)
+    Sms,
 }
 impl Action {
     fn features(&self) -> Vec<&'static str> {
@@ -665,7 +670,7 @@ impl Action {
             Action::Claim(c) => c.feature().into_iter().collect(),
             Action::Bet(Some(_)) => vec!["sports", "sports_betting"],
             Action::Bet(None) => vec!["accumulator"],
-            Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino(_) | Action::Ipn => Vec::new(),
+            Action::Pay(_) | Action::Settle(_) | Action::Review(_) | Action::Casino(_) | Action::Ipn | Action::Sms => Vec::new(),
         }
     }
 }

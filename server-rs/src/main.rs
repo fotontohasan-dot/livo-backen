@@ -25,6 +25,7 @@ mod seamless;
 mod session;
 mod settings;
 mod settle;
+mod sms;
 mod texts;
 mod wallet;
 
@@ -177,6 +178,15 @@ impl App {
             reads::Action::Ipn => {
                 if let Some((r, what)) = reads.ipn(&parts, &body, ip).await {
                     if let Some(what) = what {
+                        self.node.told(&self.token, what);
+                    }
+                    return r;
+                }
+                None
+            }
+            reads::Action::Sms => {
+                if let Some((r, told)) = reads.sms(&parts, &body, ip).await {
+                    for what in told {
                         self.node.told(&self.token, what);
                     }
                     return r;

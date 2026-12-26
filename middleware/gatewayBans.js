@@ -90,6 +90,9 @@ async function account(req, res) {
     const d = (await require('../db').pool.query("SELECT user_id FROM payment_requests WHERE id = $1 AND type = 'deposit' AND status = 'approved'", [b.id])).rows[0];
     if (d) await require('../services/referralRewards').afterDepositCommit(d.user_id, b.id);
     require('../services/integrationStatus').recordIntegrationResult('payment:sslcommerz', true, null);
+  } else if (b.kind === 'smspaid' || b.kind === 'sms') { // পেমেন্ট ফোনের SMS (server-rs/src/sms.rs): জমা হওয়ার পরের কাজ, বা না-মেলা ডিপোজিটের সিদ্ধান্ত
+    const match = require('../services/smsDeposit/match');
+    await require('../services/dbContext').runAs('callback', () => (b.kind === 'sms' ? match.afterSms(b.linked, b.record) : match.paidByRust(b)));
   } else if (b.kind === 'logout') {
     require('../services/socket').disconnectSession(b.sid);
   } else return res.status(400).end();
