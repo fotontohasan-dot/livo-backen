@@ -199,6 +199,7 @@ pub struct Mission {
     title: String,
     reward: i32,
     period: String,
+    counts: String,
     target: f64,
     progress: f64,
     pub claimed: bool,
@@ -226,6 +227,7 @@ pub async fn missions(db: &impl GenericClient, user: i32, tz: &str) -> Option<[V
                          THEN EXISTS (SELECT 1 FROM user_missions u WHERE u.user_id = $1 AND u.mission_date = today AND m.id = ANY(u.claimed_ids))
                          ELSE EXISTS (SELECT 1 FROM mission_claims c WHERE c.user_id = $1 AND c.mission_id = m.id
                                        AND c.period_key = CASE WHEN m.period = 'weekly' THEN monday ELSE m.start_date END::text) END
+                    , m.target_type::text
                FROM mission_defs m, d
               WHERE m.active = true AND (m.period IN ('daily', 'weekly') OR (m.period = 'special' AND today BETWEEN m.start_date AND m.end_date))
               ORDER BY m.reward ASC",
@@ -246,12 +248,29 @@ pub async fn missions(db: &impl GenericClient, user: i32, tz: &str) -> Option<[V
             title: r.try_get(1).noted()?,
             reward: r.try_get(2).noted()?,
             period,
+            counts: r.try_get(7).noted()?,
             target: numeric(r, 4)?,
             progress: numeric(r, 5)?,
             claimed: flag(r, 6)?,
         });
     }
     Some(out)
+}
+
+/// পাতার জন্য পুরো তালিকা (missions.js buildMission)
+pub async fn missions_page(db: &impl GenericClient, user: i32, tz: &str) -> Option<Value> {
+    let [daily, weekly, special] = missions(db, user, tz).await?;
+    let list = |all: Vec<Mission>| {
+        all.iter()
+            .map(|m| {
+                let mut v = m.json()?;
+                v["targetType"] = m.counts.as_str().into();
+                v["pct"] = number((m.progress / m.target * 100.0).floor().min(100.0))?;
+                Some(v)
+            })
+            .collect::<Option<Vec<_>>>()
+    };
+    Some(json!({ "daily": list(daily)?, "weekly": list(weekly)?, "special": list(special)? }))
 }
 
 /// শেষ ৩০টা ফ্রি বেট: (id, টাকা, চালু) (freebet.js getAllFreeBets)
@@ -329,10 +348,10 @@ pub async fn free_bet_modal(db: &impl GenericClient, user: i32) -> Option<Value>
 }
 
 /// services/contest.js PRIZES
-const PRIZES: [&str; 5] = ["৫,০০০ টাকা / স্মার্টফোন", "৩,০০০ টাকা", "২,০০০ টাকা", "১,০০০ টাকা", "৫০০ টাকা"];
+pub const PRIZES: [&str; 5] = ["৫,০০০ টাকা / স্মার্টফোন", "৩,০০০ টাকা", "২,০০০ টাকা", "১,০০০ টাকা", "৫০০ টাকা"];
 const MONTHS: [&str; 12] = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
 /// "2026-12" → "ডিসেম্বর ২০২৬" (businessTime.js monthLabelBn)
-fn month_label(key: &str) -> Option<String> {
+pub fn month_label(key: &str) -> Option<String> {
     let (y, m) = key.split_once('-')?;
     let year: String = y.chars().map(|c| c.to_digit(10).and_then(|d| char::from_u32(0x09E6 + d))).collect::<Option<_>>()?;
     Some(format!("{} {year}", MONTHS.get(m.parse::<usize>().ok()?.checked_sub(1)?)?))

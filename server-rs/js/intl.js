@@ -94,6 +94,8 @@
     } else if (opt.minute || opt.second) throw new Error('intl: time');
     return bangla([out, time].filter(Boolean).join(', '), l);
   }
+  const dateText = Date.prototype.toString;
+  Date.prototype.toString = function () { return dateText.call(this).replace(/\+0000$/, '+0000 (Coordinated Universal Time)'); };
   Date.prototype.toLocaleString = function (l, o) { return format(this, l, o, true, true); };
   Date.prototype.toLocaleDateString = function (l, o) { return format(this, l, o, true, false); };
   Date.prototype.toLocaleTimeString = function (l, o) { return format(this, l, o, false, true); };

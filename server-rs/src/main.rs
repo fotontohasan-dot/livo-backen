@@ -8,6 +8,7 @@ mod db;
 mod guard;
 mod limits;
 mod matches;
+mod member;
 mod pages;
 mod pg;
 mod render;

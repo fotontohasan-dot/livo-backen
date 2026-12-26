@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 use tokio_postgres::Client;
 
 use crate::db::Noted;
-use crate::limits::{Who, GUEST, USER};
+use crate::limits::{Who, GUEST, MODALS, USER};
+use crate::member::{self, Query};
 use crate::pg::{first, rows};
 use crate::reads::{account, Reads, Reply};
 use crate::session::{is_english, User};
@@ -18,7 +19,7 @@ use crate::Body;
 
 /// কোন পাতা, কোন ফিচার চালু থাকতে হবে, লগইন লাগে কি না
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Page {
+enum Page<'a> {
     /// (টেমপ্লেট, currentPage)
     Plain(&'static str, Option<&'static str>),
     Matches(&'static str, &'static str, &'static str),
@@ -39,6 +40,10 @@ enum Page {
     Profile,
     Responsible,
     AppUpdate,
+    /// member.rs
+    Member(&'a str),
+    Modal(&'static str),
+    Invitation,
 }
 
 fn number_in(path: &str, before: &str) -> Option<i32> {
@@ -46,8 +51,8 @@ fn number_in(path: &str, before: &str) -> Option<i32> {
     (id.bytes().all(|b| b.is_ascii_digit()) && !id.starts_with('0')).then(|| id.parse().ok())?
 }
 
-impl Page {
-    fn find(path: &str) -> Option<Page> {
+impl<'a> Page<'a> {
+    fn find(path: &'a str) -> Option<Page<'a>> {
         Some(match path {
             "/privacy" => Page::Plain("privacy", None),
             "/terms" => Page::Plain("terms", None),
@@ -82,7 +87,12 @@ impl Page {
             "/profile" => Page::Profile,
             "/profile/responsible" => Page::Responsible,
             "/app/update" => Page::AppUpdate,
-            p => Page::Tournament(number_in(p, "/tournaments/")?),
+            "/extra/invitation" => Page::Invitation,
+            p => match p.strip_prefix("/profile/") {
+                Some(name) if member::is_page(name) => Page::Member(name),
+                Some(name) => Page::Modal(member::modal(name.strip_prefix("modal/")?)?),
+                None => Page::Tournament(number_in(p, "/tournaments/")?),
+            },
         })
     }
     fn needs_login(self) -> bool {
@@ -90,6 +100,16 @@ impl Page {
             Page::Plain(v, _) => v == "extra/promotion",
             Page::Matches(..) | Page::Sports(..) | Page::HelpCenter | Page::News | Page::Leaderboard | Page::Tournaments | Page::AppUpdate => false,
             _ => true,
+        }
+    }
+    /// ঠিকানার শেষে যা থাকলেও Rust মেটায়
+    fn query(self) -> &'static [&'static str] {
+        match self {
+            Page::Cards => &["from"],
+            Page::News => &["sport"],
+            Page::Member("login-history") | Page::Modal("profile/modals/login-history") => &["page"],
+            Page::Member("history" | "stats") => &["tab", "status", "quick", "from", "to", "all"],
+            _ => &[],
         }
     }
     fn feature(self, path: &str) -> Option<&'static str> {
@@ -100,10 +120,23 @@ impl Page {
             Page::News => Some("news"),
             Page::Leaderboard => Some("leaderboard"),
             Page::Notifications => Some("notifications"),
+            Page::Member(name) => member::feature(name),
+            Page::Modal("profile/modals/vip") => Some("vip"),
+            Page::Modal("profile/modals/referral") | Page::Invitation => Some("referral"),
             Page::Tournaments | Page::Tournament(_) => Some("tournaments"),
             _ => None,
         }
     }
+}
+
+/// ?a=b&c=d; শুধু চেনা নাম ও সাদা অক্ষর, প্রতিটা একবার
+fn plain(query: Option<&str>, known: &[&str]) -> Option<Query> {
+    let mut out = Query::new();
+    for part in query.unwrap_or_default().split('&').filter(|p| !p.is_empty()) {
+        let (k, v) = part.split_once('=')?;
+        (known.contains(&k) && v.len() <= 40 && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') && out.insert(k.into(), v.into()).is_none()).then_some(())?;
+    }
+    Some(out)
 }
 
 /// utils/publicName.js
@@ -122,13 +155,17 @@ fn cover(list: &mut [Value], id: &str, own: Option<i32>) -> Option<()> {
     Some(())
 }
 
-struct Asked<'a> {
-    db: &'a Client,
-    user: Option<&'a User>,
-    say: &'a Texts,
+pub struct Asked<'a> {
+    pub db: &'a Client,
+    pub user: Option<&'a User>,
+    pub say: &'a Texts,
+    pub tz: &'a str,
+    pub query: &'a Query,
+    pub sid: Option<&'a str>,
+    pub base_url: Option<String>,
 }
 
-impl Page {
+impl Page<'_> {
     /// টেমপ্লেট ও তার নিজের তথ্য
     async fn data(self, a: &Asked<'_>) -> Option<(&'static str, Value)> {
         let (db, me) = (a.db, a.user);
@@ -147,14 +184,15 @@ impl Page {
             Page::Mine(view) => (view, json!({ "user": user })),
             Page::Chat(view) => (view, json!({ "user": user, "supportCategories": support_categories() })),
             Page::News => {
-                let mut news = rows(db, "SELECT n.id, n.title, n.content, n.image_url, n.sport, n.views, n.created_at, u.username as author FROM news n LEFT JOIN users u ON n.author_id=u.id ORDER BY n.created_at DESC", &[]).await?;
+                let sport = a.query.get("sport");
+                let mut news = rows(db, "SELECT n.id, n.title, n.content, n.image_url, n.sport, n.views, n.created_at, u.username as author FROM news n LEFT JOIN users u ON n.author_id=u.id WHERE $1::text IS NULL OR n.sport=$1 ORDER BY n.created_at DESC", &[&sport]).await?;
                 for n in &mut news {
                     n["author"] = match n["author"].as_str().filter(|a| !a.is_empty()) {
                         Some(a) => public_name(a)?.into(),
                         None => "".into(),
                     };
                 }
-                ("news", json!({ "news": news }))
+                ("news", json!({ "news": news, "sport": sport }))
             }
             Page::Leaderboard => {
                 let mut users = rows(
@@ -187,7 +225,7 @@ impl Page {
             Page::Cards => {
                 let list = rows(db, "SELECT id, bank_name, account_number, wallet_kind FROM bank_cards WHERE user_id = $1 ORDER BY created_at DESC", &[&id]).await?;
                 let (crypto, cards): (Vec<_>, Vec<_>) = list.into_iter().partition(|c| c["wallet_kind"] == "crypto");
-                ("profile/cards", json!({ "user": user, "cards": cards, "cryptoCards": crypto, "returnToWithdraw": false }))
+                ("profile/cards", json!({ "user": user, "cards": cards, "cryptoCards": crypto, "returnToWithdraw": a.query.get("from").is_some_and(|f| f == "withdraw") }))
             }
             Page::Tournaments => {
                 let list = rows(
@@ -226,7 +264,10 @@ impl Page {
                 ("profile/index", json!({ "user": u, "profileUser": u }))
             }
             Page::Responsible => ("profile/responsible", json!({ "user": user, "rg": first(db, "SELECT daily_deposit_limit, self_exclude_until FROM users WHERE id = $1", &[&id]).await? })),
-            Page::AppUpdate => return None,
+            Page::AppUpdate => ("app/update", json!({ "release": member::app_release(db).await? })),
+            Page::Member(name) => member::page(a, name).await?,
+            Page::Modal(view) => (view, member::modal_data(a, view).await?),
+            Page::Invitation => ("extra/invitation", member::invitation(a).await?),
         })
     }
 }
@@ -317,11 +358,12 @@ fn has_post_form(html: &str) -> bool {
 
 impl Reads {
     pub async fn page<B>(&self, req: &Request<B>, ip: IpAddr) -> Option<Response<Body>> {
-        if !self.pages_on || req.method() != Method::GET || !matches!(req.uri().query(), None | Some("")) {
+        if !self.pages_on || req.method() != Method::GET {
             return None;
         }
         let path = req.uri().path();
         let page = Page::find(path)?;
+        let query = plain(req.uri().query(), page.query())?;
         let h: &HeaderMap = req.headers();
         if [header::ORIGIN.as_str(), "x-request-id", "x-api-key"].iter().any(|n| h.contains_key(*n)) {
             return None;
@@ -343,11 +385,21 @@ impl Reads {
             account(u, db).await?;
         }
         let limit = if user.is_some() { &USER } else { &GUEST };
-        let quota = (limit, self.general.hit(user.map_or_else(|| Who::ip(ip), |u| Who::User(u.id)), limit)?);
+        let who = user.map_or_else(|| Who::ip(ip), |u| Who::User(u.id));
+        let mut quota = (limit, self.general.hit(who.clone(), limit)?);
+        let modal = matches!(page, Page::Modal(_));
+        if modal {
+            quota = (&MODALS, self.modals.hit(who, &MODALS)?);
+        }
 
         let english = is_english(session.as_ref(), h);
         let say = self.texts.get(english)?;
-        let (view, own) = page.data(&Asked { db, user, say: &say }).await?;
+        let proto = h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map_or("http", str::trim);
+        let base = match &self.public_url {
+            Some(u) => Some(u.clone()).filter(|u| u.split_once("://").is_some_and(|(s, rest)| (s == "https" || (s == "http" && !self.production)) && rest.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b".:-/".contains(&b)))),
+            None => (!self.production).then(|| format!("{proto}://{host}")),
+        };
+        let (view, own) = page.data(&Asked { db, user, say: &say, tz: &self.business_tz, query: &query, sid: session.as_ref().map(|s| s.sid()), base_url: base }).await?;
 
         let mut raw = [0u8; 40];
         getrandom::fill(&mut raw).ok()?;
@@ -355,7 +407,6 @@ impl Reads {
         // লগইন ছাড়া ও টোকেন ছাড়া: ফর্ম থাকলে সেশন লাগে, সেটা Node বানায়
         let kept = session.as_ref().and_then(|s| s.csrf());
         let token = kept.map_or_else(|| raw[16..].iter().map(|b| format!("{b:02x}")).collect::<String>(), String::from);
-        let proto = h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map_or("http", str::trim);
         let notices = match user {
             Some(u) => {
                 rows(
@@ -421,7 +472,7 @@ impl Reads {
             }
         }
         let csp = policies(&nonce, &self.images.get(db).await?, host, self.production);
-        self.reply(h, Reply { content_type: "text/html; charset=utf-8", cache: (!bare).then_some("no-store, private"), conditional: true, csp: Some(csp), ..Reply::json(html.into()) }, encoding, session.as_ref(), quota)
+        self.reply(h, Reply { content_type: "text/html; charset=utf-8", cache: (!bare).then_some(if modal { "no-store" } else { "no-store, private" }), conditional: true, csp: Some(csp), ..Reply::json(html.into()) }, encoding, session.as_ref(), quota)
     }
 }
 

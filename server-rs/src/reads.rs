@@ -171,6 +171,8 @@ pub struct Reads {
     pub images: ImageHosts,
     /// app.js ASSET_VERSION
     pub asset_version: String,
+    /// নিজের ঠিকানা (utils/publicUrl.js); None = অনুরোধের Host, শুধু production-এর বাইরে
+    pub public_url: Option<String>,
     /// utils/communityLinks.js
     pub community: Value,
     stale_label: [String; 2],
@@ -178,6 +180,7 @@ pub struct Reads {
     pub general: Counter,
     api: Counter,
     rewards: Counter,
+    pub modals: Counter,
     claims: Counter,
     daily_login: Counter,
     bets: Counter,
@@ -215,6 +218,7 @@ impl Reads {
             renderer: Renderer::new(root, production),
             images: ImageHosts::new(),
             asset_version: ["RENDER_GIT_COMMIT", "ASSET_VERSION"].iter().map(|k| var(k)).find(|v| !v.is_empty()).unwrap_or_else(|| "dev".into()),
+            public_url: ["PUBLIC_APP_URL", "BASE_URL"].iter().map(|k| var(k).trim().trim_end_matches('/').to_string()).find(|v| !v.is_empty()),
             community: {
                 let link = |k: &str, usual: &str| {
                     let v = std::env::var(k).unwrap_or_else(|_| usual.into());
@@ -228,6 +232,7 @@ impl Reads {
             general: Counter::default(),
             api: Counter::default(),
             rewards: Counter::default(),
+            modals: Counter::default(),
             claims: Counter::default(),
             daily_login: Counter::default(),
             bets: Counter::default(),

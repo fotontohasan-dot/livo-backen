@@ -90,7 +90,7 @@
     <% if (history && history.length) { %>
       <% history.forEach(function(h) { %>
         <div class="dz69-11">
-          <span class="dz69-12"><%= h.spin_date %></span>
+          <span class="dz69-12"><%= new Date(h.spin_date).toLocaleDateString(locals.lang === 'en' ? 'en-US' : 'bn-BD') %></span>
           <span class="dz69-13">+<%= h.prize %> <%= t('taka') %></span>
         </div>
       <% }); %>

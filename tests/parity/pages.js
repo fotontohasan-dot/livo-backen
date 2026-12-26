@@ -61,9 +61,51 @@ async function fill(u, i) {
   }
   await q("INSERT INTO announcements (type, title_bn, title_en, message_bn, message_en, active, starts_at, expires_at, target_type, target_role, target_user_id) VALUES ('popup',$1,'T','বার্তা <b>','msg',true,NOW() - INTERVAL '1 hour',NULL,'all',NULL,NULL), ('inapp',$1,NULL,'ভেতরে',NULL,true,NOW() - INTERVAL '2 hours',NOW() + INTERVAL '1 day','role','user',NULL), ('scrolling',$1,NULL,'নিজের','mine',true,NOW() - INTERVAL '3 hours',NULL,'user',NULL,$2)", [TAG, people[1].id]);
   await new Promise((r) => setTimeout(r, 61000)); // Node-এর তালিকার ক্যাশ (লিডারবোর্ড, ছবির ঠিকানা) শেষ হওয়া
-  for (const p of ['/news', '/tournaments', '/leaderboard', '/rules']) await compare('তথ্যসহ অতিথি', p);
+  for (const p of ['/news', '/news?sport=cricket', '/tournaments', '/leaderboard', '/rules', '/app/update']) await compare('তথ্যসহ অতিথি', p);
   for (const [i, u] of people.entries()) {
     for (const p of [...(i < 2 ? all : MINE), '/leaderboard', '/tournaments', ...tid.map((t) => `/tournaments/${t}`)]) await compare(`ইউজার ${i}`, p, { cookie: u.cookie });
+  }
+
+  // ---- সদস্যের পাতা ও পপ-আপ ----
+  const PAGES = ['wheel', 'missions', 'rewards', 'cashback', 'vip', 'referral', 'loyalty', 'streak', 'badges', 'freebet', 'periodic', 'share', 'contest', 'login-history', 'app-download', 'history', 'stats', 'security', ...['personal', 'bank', 'security', 'devices', 'login-password', 'other'].map((t) => `security/${t}`)].map((p) => `/profile/${p}`).concat('/extra/invitation');
+  const MODALS = ['streak', 'badges', 'vip', 'login-history', 'referral', 'feedback', 'share', 'responsible', 'loyalty', 'cards', 'app-download', 'support', 'claim-center', 'security-personal', 'security-card-add', 'security-password', 'security-devices', 'security-pin-create', 'security-pin-change', 'security-pin-reset', 'transactions', 'history', 'stats'].map((p) => `/profile/modal/${p}`);
+  const DAY = "(NOW() AT TIME ZONE 'Asia/Dhaka')::date"; const codes = require('../../services/badges').BADGES.map((x) => x.code);
+  const defs = (await q('SELECT id FROM mission_defs WHERE active')).rows.map((r) => r.id); const levels = (await q('SELECT level, min_turnover::float8 AS min FROM vip_levels ORDER BY level')).rows;
+  const agents = ['Mozilla/5.0 (Windows NT 10.0) Chrome/126 Safari/537', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17 like Mac OS X) CriOS/120 Mobile', 'Mozilla/5.0 (iPad) Version/17 Safari/604', 'Opera/9 (Linux)', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10) Firefox/127', '', null, 'SamsungBrowser/20 Android Chrome/110'];
+  const members = [];
+  for (let i = 0; i < 10; i++) {
+    const lv = pick(levels); const u = await newUser({ vip_level: pick([lv.level, lv.level, null]), total_turnover: (lv.min + rnd(9000) / 7).toFixed(2), loyalty_points: pick([null, 0, 99, 1234]), win_streak: pick([null, 0, 4, 9]), best_streak: pick([null, 2, 12]), referral_code: pick([null, `${TAG}m${i}`.toUpperCase()]), email: pick([null, `${TAG}m${i}@x.test`]), email_verified: rnd(2) === 1, withdraw_pin_hash: pick([null, 'x']), withdraw_pin_created_at: pick([null, new Date()]), password_changed_at: pick([null, new Date(Date.now() - 1e9)]) }, i % 2 ? { lang: 'en' } : {});
+    members.push(u);
+    if (!i) continue; // ০ নম্বরের কিছুই নেই
+    await fill(u, 3);
+    if (rnd(3)) await q("INSERT INTO payment_requests (user_id, type, method, amount, status, updated_at) VALUES ($1,'deposit','bkash',$2,$3,NOW())", [u.id, 100 + rnd(9000), pick(['approved', 'approved', 'pending'])]);
+    for (let d = 0; d < 6; d++) if (rnd(2)) await q(`INSERT INTO wheel_spins (user_id, spin_date, prize) VALUES ($1,${DAY} - ${d},$2)`, [u.id, pick([0, 5, 100])]);
+    for (const d of [0, 1, 3, 8]) await q(`INSERT INTO user_missions (user_id, mission_date, bet_count, turnover, claimed_ids) VALUES ($1,${DAY} - ${d},$2,$3,$4)`, [u.id, pick([null, 3, 60]), pick([null, money(20000), '5000.5']), pick([null, [], [pick(defs)]])]);
+    await q(`INSERT INTO user_daily_rewards (user_id, reward_date, sports_turnover, claimed, claimed_amount) VALUES ($1,${DAY},$2,$3,$4)`, [u.id, pick(['0', '5000', money(90000)]), pick([true, false, null]), pick([null, 50])]);
+    for (const d of [0, 1, 2, 9, 29, 45]) for (const cat of ['sports', 'casino', 'live']) if (rnd(3)) await q(`INSERT INTO daily_losses (user_id, loss_date, category, total_bet, total_win, cashback_claimed) VALUES ($1,${DAY} - ${d},$2,$3,$4,$5)`, [u.id, cat, money(90000), money(50000), pick([true, false, null])]);
+    for (const c of codes) if (rnd(2)) await q('INSERT INTO user_badges (user_id, badge_code, earned_at, reward, reward_claimed_at) VALUES ($1,$2,NOW(),$3,$4)', [u.id, c, pick([null, 0, 50, 99.5]), pick([null, null, new Date()])]);
+    for (let k = 0; k < rnd(5); k++) {
+      await q('INSERT INTO streak_bonuses (user_id, streak, amount, claimed_at) VALUES ($1,$2,$3,$4)', [u.id, 3 * (k + 1), money(5), pick([null, new Date()])]);
+      await q('INSERT INTO vip_scratch_cards (user_id, from_level, to_level, level_name, amount, claimed_at) VALUES ($1,$2,$3,$4,$5,$6)', [u.id, k, k + 1, pick(['Gold', null]), money(500), pick([null, new Date()])]).catch(() => {});
+      await q("INSERT INTO loyalty_ledger (user_id, points, reason, created_at) VALUES ($1,$2,$3,NOW() - $4 * INTERVAL '1 hour')", [u.id, rnd(500) - 200, pick(['earn', 'redeem', 'void']), k]);
+      await q("INSERT INTO free_bets (user_id, amount, reason, status, created_at) VALUES ($1,$2,$3,$4,NOW() - $5 * INTERVAL '1 hour')", [u.id, 10 + rnd(90), `r${k}`, pick(['active', 'used']), k]);
+    }
+    for (let k = 0; k < i * 5; k++) await q("INSERT INTO login_logs (user_id, ip, user_agent, location, is_new_device, is_vpn, created_at) VALUES ($1,'1.2.3.4',$2,$3,$4,$5,NOW() - $6 * INTERVAL '5000 seconds')", [u.id, pick(agents), pick([null, 'Dhaka <b>']), rnd(2) === 1, pick([null, true, false]), k]);
+    for (let k = 0; k < 3; k++) await q("INSERT INTO device_sessions (user_id, sid, device_name, browser, os, device_type, ip, is_new_device, is_trusted, last_activity, revoked_at) VALUES ($1,$2,'Chrome','Chrome','Android','Mobile','1.2.3.4',$3,$4,NOW() - $5 * INTERVAL '1 hour',$6)", [u.id, k ? `${u.sid}${k}` : u.sid, rnd(2) === 1, rnd(2) === 1, k, pick([null, null, new Date()])]);
+    for (let k = 0; k < 3; k++) if (members[i - 1 - k]) await q('INSERT INTO referrals (referrer_id, referred_id, first_deposit_done, created_at) VALUES ($1,$2,$3,NOW() - $4 * INTERVAL \'20 days\')', [u.id, members[i - 1 - k].id, rnd(2) === 1, rnd(4)]).catch(() => {});
+    await q("INSERT INTO referral_commissions (earner_id, from_user_id, level, amount, reason) VALUES ($1,$2,1,$3,'loss')", [u.id, members[0].id, money(90)]);
+    for (let k = 0; k < i * 4; k++) {
+      await q("INSERT INTO bets (user_id, match_id, runner, odd, stake, status, bet_type, liability, potential_payout, is_demo, settled_at, created_at) VALUES ($1,NULL,$2,$3,$4,$5::varchar,$6,$7,$8,$9,$10,NOW() - $11 * INTERVAL '9 hours')", [u.id, pick(['0', 'over', 'x2']), pick(['1.85', '3.00']), 1 + rnd(900), pick(['won', 'lost', 'pending', 'void', 'refunded']), pick(['back', 'lay']), rnd(900), pick([0, 500]), pick([false, false, true, null]), pick([null, new Date(Date.now() - k * 3e7)]), k]);
+      await q("INSERT INTO provider_transactions (user_id, provider, provider_tx_id, round_id, type, amount, status, game_id, balance_before, balance_after, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,'g1',0,0,NOW() - $8 * INTERVAL '11 hours')", [u.id, pick(['db_slots', 'db_live', 'plexaris', 'panda_sports']), `${TAG}${i}_${k}`, pick([null, `${TAG}${i}r${k % 5}`]), pick(['bet', 'win', 'debit', 'credit', 'adjust']), money(500), pick(['success', 'completed', 'reversed']), k]).catch((e) => ok(false, `provider_transactions: ${e.message}`));
+    }
+    if (i % 2) await q("INSERT INTO accumulators (user_id, stake, total_odd, potential_win, selection_count, status, created_at) VALUES ($1,100,5.25,525,3,$2,NOW())", [u.id, pick(['won', 'lost', 'pending', 'void'])]);
+    if (i % 3 === 0) await q(`INSERT INTO social_shares (user_id, share_date, bonus) VALUES ($1,${DAY},20)`, [u.id]);
+  }
+  for (const [i, u] of members.entries()) {
+    for (const p of [...PAGES, ...MODALS]) await compare(`সদস্য ${i}`, p, { cookie: u.cookie, headers: { 'x-forwarded-for': `198.51.102.${i}` } });
+    for (const qs of ['?tab=sports', '?tab=slots&status=won', '?quick=today', '?quick=yesterday&status=pending', '?quick=30days', '?all=1', '?from=2026-01-01&to=2026-12-31', '?tab=x&status=y']) await compare(`সদস্য ${i}`, `/profile/${i % 2 ? 'history' : 'stats'}${qs}`, { cookie: u.cookie });
+    for (const qs of ['?page=1', '?page=2', '?page=9']) await compare(`সদস্য ${i}`, `/profile/login-history${qs}`, { cookie: u.cookie });
+    await compare(`সদস্য ${i}`, '/profile/cards?from=withdraw', { cookie: u.cookie });
   }
 
   // ---- Rust সরে দাঁড়ায় ----
@@ -71,7 +113,7 @@ async function fill(u, i) {
   for (const p of MINE) await compare('লগইন ছাড়া', p, {}, false);
   await q("INSERT INTO notifications (user_id, title, message, is_read) VALUES ($1,'t','m',false)", [u.id]);
   const first = await get(RUST, '/notifications', { cookie: u.cookie }); ok(!first.rust, 'অপঠিত বার্তা থাকলে Node'); await compare('পড়ার পর', '/notifications', { cookie: u.cookie });
-  for (const p of ['/tournaments/0', '/tournaments/abc', '/tournaments/2147483647', '/rules/', '/news?sport=cricket']) await compare('অন্য রূপ', p, { headers: { 'x-forwarded-for': '198.51.100.32' } }, false);
+  for (const p of ['/tournaments/0', '/tournaments/abc', '/tournaments/2147483647', '/rules/', '/news?sport=cricket%20x', '/profile/modal/none']) await compare('অন্য রূপ', p, { headers: { 'x-forwarded-for': '198.51.100.32' } }, false);
 })().then(() => undefined, (e) => e).then(finish('পাতা', async () => {
   await q("DELETE FROM users WHERE username = 'ab1'"); await q('DELETE FROM news WHERE title = $1', [TAG]); await q('DELETE FROM tournaments WHERE name = $1', [TAG]); await q('DELETE FROM announcements WHERE title_bn = $1', [TAG]);
 }));
