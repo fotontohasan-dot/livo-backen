@@ -134,7 +134,7 @@ impl Node {
         });
     }
 
-    /// লগইন ও রেজিস্ট্রেশনে Node-এর ভাগ: VPN যাচাই, ডিভাইসের খাতা, জালিয়াতি খোঁজা, ইমেইল, সকেট বন্ধ। না পেলে None, কাজ আটকায় না।
+    /// লগইন ও রেজিস্ট্রেশনে Node-এর ভাগ: ডিভাইসের খাতা, জালিয়াতি খোঁজা, ইমেইল, সকেট বন্ধ। না পেলে None, কাজ আটকায় না।
     pub async fn account(&self, token: &str, what: serde_json::Value) -> Option<serde_json::Value> {
         let uri = format!("http://{}{}account", self.authority, crate::guard::INTERNAL);
         let req = Request::builder().method("POST").uri(uri).header(GATEWAY, token).header(header::CONTENT_TYPE, "application/json").body(full(what.to_string())).ok()?;

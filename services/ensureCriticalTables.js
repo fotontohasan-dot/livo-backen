@@ -60,20 +60,6 @@ async function ensureCriticalTables() {
   `, 'announcement_dismissals', failures);
 
   await ensure(`
-    CREATE TABLE IF NOT EXISTS step_up_verifications (
-      id SERIAL PRIMARY KEY,
-      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-      code VARCHAR(10) NOT NULL,
-      purpose VARCHAR(30) NOT NULL DEFAULT 'vpn_login',
-      ip VARCHAR(45),
-      attempts INTEGER NOT NULL DEFAULT 0,
-      verified_at TIMESTAMP,
-      expires_at TIMESTAMP NOT NULL,
-      created_at TIMESTAMP DEFAULT NOW()
-    )
-  `, 'step_up_verifications', failures);
-
-  await ensure(`
     CREATE TABLE IF NOT EXISTS notification_templates (
       id SERIAL PRIMARY KEY,
       template_key VARCHAR(100) NOT NULL,
@@ -98,7 +84,7 @@ async function ensureCriticalTables() {
     throw new Error('Critical table verification failed: ' + failures.join('; '));
   }
 
-  console.log('✅ Critical tables ensured (ip_rules, announcements, step_up_verifications, notification_templates)');
+  console.log('✅ Critical tables ensured (ip_rules, announcements, notification_templates)');
 }
 
 module.exports = { ensureCriticalTables };

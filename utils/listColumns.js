@@ -13,8 +13,7 @@ const PROFILE_COLS = `id, username, email, phone, full_name, avatar, role, coins
 
 const API_KEY_COLS = 'k.id, k.name, k.description, k.scopes, k.enabled, k.expires_at, k.last_used, k.created_by, k.created_at';
 
-const LOGIN_LOG_COLS = `l.id, l.user_id, l.ip, l.user_agent, l.created_at, l.is_new_device, l.location,
-  l.is_vpn, l.is_proxy, l.is_tor, l.is_hosting, l.ip_risk_score`;
+const LOGIN_LOG_COLS = `l.id, l.user_id, l.ip, l.user_agent, l.created_at, l.is_new_device, l.location`;
 
 const DEVICE_SESSION_COLS = `id, device_name, browser, os, device_type, ip, location, is_new_device, is_trusted, trusted_at, device_label,
   created_at, last_activity`;

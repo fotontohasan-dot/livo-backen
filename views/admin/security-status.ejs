@@ -78,7 +78,6 @@ const when = (d) => new Date(d).toLocaleString(locals.lang === 'en' ? 'en-GB' : 
     <table class="ui-table"><tbody>
       <% row('hold', 'post_reset_hold_hours', s.policy.holdHours, s.policy.holdHours > 0 ? 'success' : 'neutral') %>
       <% row('commission', 'commission_enforcement_enabled', s.policy.commissionOn ? t('asec_on') : t('asec_off'), 'neutral') %>
-      <% row('launch-proxy', 'block_proxy_on_game_launch', s.policy.blocksProxy ? t('asec_on') : t('asec_off'), 'neutral') %>
     </tbody></table>
   </div>
 

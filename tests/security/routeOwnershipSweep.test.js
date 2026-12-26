@@ -28,7 +28,7 @@ const money = (n) => [String(n), n.toLocaleString('en-US'), n.toLocaleString('en
 const SPOOF = Object.fromEntries(['X-User-Id', 'X-User', 'X-Account-Id', 'X-Forwarded-User', 'X-Auth-User', 'X-Agent-Id'].map((h) => [h, String(ID)]));
 const RULES = routes.map((r) => ({ ...r, who: (ACCESS[r.key] || '').split(' ')[0] }));
 // পরিচয় ছাড়া চলা রুটের মধ্যে যেগুলো সেশন বানায়/ভাঙে (লগইন, রিসেট…) বা যন্ত্রের জন্য, সেগুলোর নিজের টেস্ট আছে
-const NOT_HERE = /^\/(login|register|logout|auth|forgot-password|reset-password|verify-email|verify-access|resend-verification|admin|ag|p|wallet-callback|telegram-webhook|api\/telegram|api\/admin|csp-report)(\/|$)/;
+const NOT_HERE = /^\/(login|register|logout|auth|forgot-password|reset-password|verify-email|resend-verification|admin|ag|p|wallet-callback|telegram-webhook|api\/telegram|api\/admin|csp-report)(\/|$)/;
 const mine = RULES.filter((r) => r.who === 'login' || (r.who === 'public' && !NOT_HERE.test(r.path)));
 
 // রুট ও সার্ভিস যেসব ঘর পড়ে তার সবগুলোতে A-র id/ref

@@ -1,6 +1,6 @@
 # API ও Socket তালিকা
 
-এই ফাইল কোড থেকে নিজে তৈরি হয় (`npm run audit:routes`), হাতে বদলাবেন না। মোট রুট: 571, Socket event: 21।
+এই ফাইল কোড থেকে নিজে তৈরি হয় (`npm run audit:routes`), হাতে বদলাবেন না। মোট রুট: 568, Socket event: 21।
 
 - **Authentication / Authorization**: `tests/fixtures/routeAccess.json` থেকে। `tests/security/routeAccessMatrix.test.js` আসল অনুরোধ পাঠিয়ে প্রতিটা ঘর মেলায়।
 - **Request, Database, Response, Logging**: হ্যান্ডলারের কোডে সরাসরি যা আছে। সার্ভিসের ভেতরের টেবিল আলাদা করে লেখা নেই, সার্ভিসের নাম আছে।
@@ -10,7 +10,7 @@
 
 নতুন রুট বা Socket event এখানে না থাকলে `tests/security/apiAudit.test.js` ব্যর্থ হয়।
 
-## Admin (320)
+## Admin (319)
 
 | রুট | Request | Authentication | Authorization | Database | Response | Privacy | Logging |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -213,11 +213,10 @@
 | `POST /admin/security-status/re-encrypt` | CSRF | অ্যাডমিন সেশন + 2FA | system_diagnostics_manage +recent2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /admin/sentry-status` | query: test | অ্যাডমিন সেশন + 2FA | system_diagnostics_view | admin_logs | পাতা admin/sentry-status, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/sentry-status/test-error` | CSRF | অ্যাডমিন সেশন + 2FA | system_diagnostics_view | admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
-| `GET /admin/settings` | query: saved, error | অ্যাডমিন সেশন + 2FA | settings_view | admin_logs, users; সার্ভিস: launchPolicy.blocksProxy | পাতা admin/settings, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
+| `GET /admin/settings` | query: saved, error | অ্যাডমিন সেশন + 2FA | settings_view | admin_logs, users; | পাতা admin/settings, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/settings/admins/:id/demote` | path: id; body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | super_admin +2fa | admin_logs, users; সার্ভিস: rbac.invalidateRoleCache | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/settings/admins/promote` | body: twofa_code, username; CSRF | অ্যাডমিন সেশন + 2FA | super_admin +2fa | admin_logs, users; সার্ভিস: rbac.invalidateRoleCache | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/settings/commission` | body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | settings_edit +2fa | admin_logs, site_settings | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
-| `POST /admin/settings/game-launch` | body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | settings_edit +2fa | admin_logs, site_settings; সার্ভিস: launchPolicy.blocksProxy | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/settings/update` | body: redirect_to, maintenance_mode, maintenance_message, maintenance_eta; CSRF | অ্যাডমিন সেশন + 2FA | settings_edit বা bonus_manage +recent2fa | site_settings | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/settings/withdraw-policy` | body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | settings_edit +2fa | admin_logs, site_settings | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /admin/stuck-rounds` | কিছু না | অ্যাডমিন সেশন + 2FA | system_diagnostics_manage | users, admin_logs; সার্ভিস: rbac.getUserPermissions, svc.findStuckRounds | পাতা admin/stuck-rounds, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
@@ -544,7 +543,7 @@
 | `GET /profile/wheel/result` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `POST /profile/wheel/spin` | CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সার্ভিস: featureFlags.isEnabled | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 
-## অন্যান্য (87)
+## অন্যান্য (85)
 
 | রুট | Request | Authentication | Authorization | Database | Response | Privacy | Logging |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -588,7 +587,7 @@
 | `GET /lang/:code` | path: code | খোলা | লাগে না | users | redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /leaderboard` | কিছু না | খোলা | লাগে না | users, bets | পাতা leaderboard | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /login` | কিছু না | খোলা | লাগে না | সরাসরি নয় | পাতা login | প্রকাশ্য তথ্য | ত্রুটির লগ |
-| `POST /login` | body: identifier, password, website, form_rendered_at; CSRF | খোলা | লাগে না | step_up_verifications; সার্ভিস: passwordHash.verifyLogin, passwordHash.upgrade | redirect | প্রকাশ্য তথ্য | ত্রুটির লগ |
+| `POST /login` | body: identifier, password, website, form_rendered_at; CSRF | খোলা | লাগে না | সরাসরি নয়; সার্ভিস: passwordHash.verifyLogin, passwordHash.upgrade | redirect | প্রকাশ্য তথ্য | ত্রুটির লগ |
 | `GET /logout` | কিছু না | খোলা | লাগে না | সরাসরি নয় | পাতা logout-confirm, redirect | শুধু নিজের (id সেশন থেকে) | HTTP লগ |
 | `POST /logout` | CSRF | খোলা | লাগে না | device_sessions; সার্ভিস: persistentSession.revokeForLogout | redirect | প্রকাশ্য তথ্য | ত্রুটির লগ |
 | `GET /metrics` | কিছু না | metrics টোকেন | metrics | users; সার্ভিস: appMetrics.refreshAsyncMetrics | সার্ভিস থেকে | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
@@ -632,8 +631,6 @@
 | `POST /tournaments/:id/join` | path: id; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | tournaments, tournament_participants, users, coin_transactions | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /tournaments/api/:id/summary` | path: id | লগইন সেশন | চালু অ্যাকাউন্ট | tournament_participants, tournaments | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /tournaments/api/list` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | tournaments, tournament_participants | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
-| `GET /verify-access` | কিছু না | খোলা | লাগে না | সরাসরি নয় | পাতা verify-access, redirect | প্রকাশ্য তথ্য | HTTP লগ |
-| `POST /verify-access` | body: code; CSRF | খোলা | লাগে না | step_up_verifications, users | redirect | প্রকাশ্য তথ্য | ত্রুটির লগ |
 | `GET /verify-email/:token` | path: token | খোলা | লাগে না | users | redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 
 ## Socket

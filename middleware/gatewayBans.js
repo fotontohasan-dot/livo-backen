@@ -91,13 +91,12 @@ async function account(req, res) {
   const visitor = { ip: b.ip || '', sessionID: b.sid, headers, get: (n) => headers[String(n).toLowerCase()], body: {} };
   // res.json নয়: ব্রাউজারে যাওয়া JSON-এর ঘর-ছাঁটাই (services/responseGuard.js) ভেতরের এই উত্তরে চলে না
   const answer = (v) => res.type('application/json').end(JSON.stringify(v));
-  if (b.kind === 'ip') return answer(await require('../services/vpnDetection').checkIp(b.ip));
   if (b.kind === 'deposit') return answer({ approved: await depositMade(b.user, b.id) });
   if (b.kind === 'failed') {
     require('../services/fraudDetection').scanFailedLogin(b.identifier, b.user, b.ip, b.ua || '').catch((e) => console.error('scanFailedLogin error:', e.message));
   } else if (b.kind === 'login') {
     const d = await require('../services/deviceTracking').recordDeviceLogin(visitor, b.user, b.log);
-    require('../services/fraudDetection').scanLogin(b.user, { ip: b.ip, isNewDevice: d && d.isNewDevice, location: d && d.location, vpnInfo: b.vpn }).catch((e) => console.error('scanLogin error:', e.message));
+    require('../services/fraudDetection').scanLogin(b.user, { ip: b.ip, isNewDevice: d && d.isNewDevice, location: d && d.location }).catch((e) => console.error('scanLogin error:', e.message));
   } else if (b.kind === 'registered') {
     const device = await require('../services/deviceTracking').recordDeviceLogin(visitor, b.user, b.log);
     await require('../routes/auth').finishRegistration(visitor, { id: b.user, username: b.username, email: b.email, phone: b.phone, device });

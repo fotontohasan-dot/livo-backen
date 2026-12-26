@@ -1,6 +1,6 @@
 // tests/parity/accounts.js
 // লগইন, রেজিস্ট্রেশন ও লগআউট (server-rs/src/accounts.rs): একই অবস্থায় Rust ও Node একই উত্তর, একই সেশন ও একই খাতা রাখে কি না,
-// আর কোনোভাবে Rust দিয়ে সীমা, CAPTCHA, ব্যান বা অ্যাডমিনের 2FA পাশ কাটানো যায় কি না। Node চলতে হবে tests/parity/stubVpn.js সহ।
+// আর কোনোভাবে Rust দিয়ে সীমা, CAPTCHA, ব্যান বা অ্যাডমিনের 2FA পাশ কাটানো যায় কি না।
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { RUST, NODE, SITE, TAG, CSRF, FORM, q, ok, send, newUser, finish } = require('./twins');
@@ -24,7 +24,7 @@ async function session(sid) {
   const s = r.sess; if (s.user) { delete s.user.id; for (const k of ['username', 'email', 'phone', 'referral_code', 'created_at']) if (s.user[k]) s.user[k] = 'আছে'; }
   // express-session মেয়াদ বসানোর মাঝে ১ মিলিসেকেন্ড পেরোলে originalMaxAge ১ কম লেখে
   s.cookie = { ...s.cookie, expires: !!s.cookie.expires, originalMaxAge: Math.round(s.cookie.originalMaxAge / 1000) }; if (s.rtRotatedAt) s.rtRotatedAt = Math.abs(Date.now() - s.rtRotatedAt) < 60000;
-  if (s.pendingLoginUserId) s.pendingLoginUserId = 'আছে'; if (s.pendingLoginVpnInfo) s.pendingLoginVpnInfo.ip = 'আছে'; for (const k of ['pending2FA', 'pendingEnrollment']) if (s[k]) s[k] = { role: s[k].role };
+  for (const k of ['pending2FA', 'pendingEnrollment']) if (s[k]) s[k] = { role: s[k].role };
   const sorted = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort().map(([k, x]) => [k, sorted(x)])) : v);
   return JSON.stringify(sorted({ ...s, days: Math.round(r.left / 86400 * 10) / 10 })).replace(new RegExp(`${TAG}\\.\\d+@`, 'g'), 'X@');
 }
@@ -37,7 +37,7 @@ async function traces(uid, ip) {
     devices: (await rows('SELECT to_jsonb(t) AS r FROM device_sessions t WHERE user_id = $1 ORDER BY id')).map((r) => ({ ...clean(r, drop), ip: r.ip === ip })),
     tokens: (await q('SELECT (sid IS NOT NULL) AS sid, ip, user_agent, kind, rotated_at, revoked_at IS NOT NULL AS revoked, ROUND(EXTRACT(EPOCH FROM expires_at - NOW()) / 86400) AS days FROM refresh_tokens WHERE user_id = $1 ORDER BY id', [uid])).rows.map((r) => ({ ...r, ip: r.ip === ip })),
     // জালিয়াতি-খোঁজা ও ইমেইল কিউতে যায়; মোট কতটা কী ধরনের কাজ জমেছে
-    jobs: (await q("SELECT type, payload->>'kind' AS kind, (COALESCE(payload->'args', '{}')::jsonb - '{ip,email,phone}'::text[] #- '{vpnInfo,ip}')::text AS args FROM job_queue WHERE payload->>'userId' = $1::text ORDER BY type, kind", [String(uid)])).rows
+    jobs: (await q("SELECT type, payload->>'kind' AS kind, (COALESCE(payload->'args', '{}')::jsonb - '{ip,email,phone}'::text[])::text AS args FROM job_queue WHERE payload->>'userId' = $1::text ORDER BY type, kind", [String(uid)])).rows
   };
 }
 const settle = () => new Promise((r) => setTimeout(r, 400));
@@ -70,7 +70,7 @@ let mail = 0; const email = () => ({ email: `${TAG}.${mail++}@Example.com`.toLow
   await login('বড় হাতের নাম', { id: (u) => u.name.toUpperCase() }); await login('ফাঁকা জায়গাসহ', { id: (u) => `  ${u.name} ` });
   await login('ফোন', { id: (u) => u.phone }); await login('+88 ফোন', { id: (u) => `+88 ${u.phone.slice(0, 5)}-${u.phone.slice(5)}` }); await login('ইমেইল', { user: email, id: (u) => u.email.toUpperCase() });
   await login('ইংরেজি', { sess: { lang: 'en' } }); await login('খালি flash', { sess: { flash: {}, botCaptcha: null, loginCaptchaRequired: false } }); await login('স্টাফ', { user: { role: 'staff' } });
-  await login('আঙুলের ছাপ', { opt: { headers: { 'x-device-fingerprint': 'fp-123' } } }); await login('VPN, কোড লাগে না', { opt: { net: '10.98' } }); await login('Tor, ইমেইল নেই', { opt: { net: '10.99' } });
+  await login('আঙুলের ছাপ', { opt: { headers: { 'x-device-fingerprint': 'fp-123' } } }); await login('অন্য নেটওয়ার্ক', { opt: { net: '185.220' } });
   await login('৭২ বাইটের বেশি', { user: { password: bcrypt.hashSync('ক'.repeat(30), 12) }, pass: 'ক'.repeat(30) });
 
   // ---- ভুল পাসওয়ার্ড ----
@@ -81,7 +81,7 @@ let mail = 0; const email = () => ({ email: `${TAG}.${mail++}@Example.com`.toLow
 
   // ---- যা Node-এর কাজ ----
   await login('ব্যান', { user: { is_banned: true }, byRust: false }); await login('সেলফ-এক্সক্লুশন', { user: { self_exclude_until: new Date(Date.now() + 864e5) }, byRust: false }); await login('পাসওয়ার্ড বদল বাকি', { user: { must_reset_password: true }, byRust: false });
-  await login('Tor, ইমেইল আছে', { user: email, id: (u) => u.email, opt: { net: '10.99' }, byRust: false });
+  await login('Tor-এর ঠিকানা, ইমেইল আছে', { user: email, id: (u) => u.email, opt: { net: '185.221' } });
   const adm = await login('অ্যাডমিন', { user: { role: 'admin' }, byRust: false }); ok(/^\/admin\//.test(adm.r.headers.location), `অ্যাডমিন সরাসরি ঢুকেছে: ${adm.r.headers.location}`);
   for (const [label, fields, headers] of [['ফাঁদের ঘর', { website: 'x' }], ['খুব দ্রুত', { form_rendered_at: String(Date.now() + 3000) }], ['বট', {}, { 'user-agent': 'curl/8' }], ['UA নেই', {}, { 'user-agent': '' }]]) {
     const ff = label === 'খুব দ্রুত' ? {} : fields; const g = await guest(); const u = await newUser({ username: `${TAG}b${ipN}` }); await q('UPDATE users SET password = $2 WHERE id = $1', [u.id, HASH]);

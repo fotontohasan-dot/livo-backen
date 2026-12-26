@@ -72,11 +72,10 @@ async function checkRapidTransactions(userId, type) {
 
 function computeRiskLevel(signals) {
   const maxRelated = signals.reduce((m, s) => Math.max(m, s.relatedCount || 0), 0);
-  const HIGH_SEVERITY_TYPES = ['repeated_failed_login_severe', 'tor_detected', 'large_withdraw_new_device'];
+  const HIGH_SEVERITY_TYPES = ['repeated_failed_login_severe', 'large_withdraw_new_device'];
   const MEDIUM_SEVERITY_TYPES = [
     'rapid_registration', 'rapid_transaction', 'repeated_failed_login',
-    'multiple_ip_change', 'multiple_device_change', 'unusual_login',
-    'vpn_detected', 'proxy_detected', 'hosting_ip_detected'
+    'multiple_ip_change', 'multiple_device_change', 'unusual_login'
   ];
   const hasHigh = signals.some(s => HIGH_SEVERITY_TYPES.includes(s.type));
   const hasMedium = signals.some(s => MEDIUM_SEVERITY_TYPES.includes(s.type));
@@ -99,10 +98,6 @@ const SIGNAL_WEIGHTS = {
   multiple_ip_change: 15,
   multiple_device_change: 15,
   unusual_login: 10,
-  vpn_detected: 10,
-  proxy_detected: 15,
-  tor_detected: 40,
-  hosting_ip_detected: 10,
   large_withdraw_new_device: 30
 };
 
@@ -186,7 +181,7 @@ async function evaluateRegistration(userId, { ip, deviceFingerprint, email, phon
  * ডিপোজিট/উইথড্র রিকোয়েস্ট তৈরির পর কল হয়। কখনো ব্লক করে না।
  * type: 'deposit' | 'withdraw'
  */
-async function evaluateTransaction(userId, type, { accountNumber, vpnInfo, amount, isNewDevice } = {}) {
+async function evaluateTransaction(userId, type, { accountNumber, amount, isNewDevice } = {}) {
   try {
     const signals = [];
 
@@ -214,9 +209,6 @@ async function evaluateTransaction(userId, type, { accountNumber, vpnInfo, amoun
         description: `নতুন ডিভাইস থেকে ${amount} টাকার উইথড্র রিকোয়েস্ট (থ্রেশহোল্ড: ${LARGE_WITHDRAW_NEW_DEVICE_THRESHOLD})`
       });
     }
-
-    const txLabel = type === 'deposit' ? 'ডিপোজিট' : 'উইথড্র';
-    signals.push(...buildVpnSignals(vpnInfo, txLabel));
 
     if (signals.length) return await createFraudFlag(userId, signals);
     return null;
@@ -300,7 +292,7 @@ async function evaluateFailedLogin(identifier, userId, ip, userAgent) {
  * সফল লগইনের পর কল হয়। অস্বাভাবিক লগইন প্যাটার্ন (নতুন ডিভাইস + নতুন লোকেশন, ঘনঘন IP/ডিভাইস
  * পরিবর্তন) শনাক্ত করে। কখনো লগইন ফ্লো ব্লক করে না।
  */
-async function evaluateLogin(userId, { ip, isNewDevice, location, vpnInfo } = {}) {
+async function evaluateLogin(userId, { ip, isNewDevice, location } = {}) {
   try {
     const signals = [];
 
@@ -327,46 +319,12 @@ async function evaluateLogin(userId, { ip, isNewDevice, location, vpnInfo } = {}
       });
     }
 
-    signals.push(...buildVpnSignals(vpnInfo, 'লগইন'));
-
     if (signals.length) return await createFraudFlag(userId, signals);
     return null;
   } catch (err) {
     console.error('evaluateLogin error (non-blocking):', err.message);
     return null;
   }
-}
-
-// ==================== VPN & Proxy Detection — সিগন্যাল বিল্ডার ====================
-// প্রতিটি শনাক্তকরণ (fraud_flags থ্রেশহোল্ড পার হোক বা না হোক) সবসময় Activity Log-এ সংরক্ষিত হয়।
-function buildVpnSignals(vpnInfo, context) {
-  if (!vpnInfo) return [];
-  const signals = [];
-  if (vpnInfo.isTor) {
-    signals.push({
-      type: 'tor_detected', relatedUsers: [], relatedCount: 0,
-      description: `Tor নেটওয়ার্ক থেকে ${context} — IP: ${vpnInfo.ip}`
-    });
-  } else if (vpnInfo.isVpn || vpnInfo.isProxy) {
-    signals.push({
-      type: 'vpn_detected', relatedUsers: [], relatedCount: 0,
-      description: `VPN/Proxy থেকে ${context} — IP: ${vpnInfo.ip}${vpnInfo.isp ? ' (' + vpnInfo.isp + ')' : ''}`
-    });
-  } else if (vpnInfo.isHosting) {
-    signals.push({
-      type: 'hosting_ip_detected', relatedUsers: [], relatedCount: 0,
-      description: `ডেটাসেন্টার/হোস্টিং IP থেকে ${context} — IP: ${vpnInfo.ip}`
-    });
-  }
-
-  if (signals.length) {
-    logAdminAction(
-      null, 'SYSTEM', 'VPN_PROXY_DETECTED',
-      `${signals[0].description} — Risk Score: ${vpnInfo.riskScore}`,
-      vpnInfo.ip
-    ).catch(() => {});
-  }
-  return signals;
 }
 
 async function getUserFraudStatus(userId) {

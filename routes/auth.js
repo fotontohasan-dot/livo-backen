@@ -15,7 +15,6 @@ const { recordReferralClick } = require('../services/referralClicks');
 const { sendQueuedEmail } = require('../services/email');
 const { scanRegistration, scanFailedLogin, scanLogin } = require('../services/fraudDetection');
 const { evaluateDuplicateAccount } = require('../services/duplicateDetection');
-const { checkIp } = require('../services/vpnDetection');
 const { evaluateRequest, generateCaptcha, verifyCaptcha, captchaFor, checkCaptcha, logBotEvent } = require('../services/botDetection');
 const turnstile = require('../services/turnstile');
 const { getIpRule } = require('../services/ipRules');
@@ -149,7 +148,7 @@ function getReqIp(req) {
 
 const { sessionUser: sanitizeUser } = require('../utils/sessionUser');
 
-async function recordLogin(req, userId, vpnInfo = null) {
+async function recordLogin(req, userId) {
   let loginLogId = null;
   try {
     const ip = (req.ip || '');
@@ -165,11 +164,8 @@ async function recordLogin(req, userId, vpnInfo = null) {
     // RLS বন্ধ থাকলে (ডিফল্ট) runForUser সম্পূর্ণ নিষ্ক্রিয়।
     const { runForUser } = require('../services/dbContext');
     const inserted = await runForUser(userId, () => pool.query(
-      `INSERT INTO login_logs (user_id, ip, user_agent, device_fingerprint, is_vpn, is_proxy, is_tor, is_hosting, ip_risk_score)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-      [userId, ip, ua, deviceFingerprint,
-        !!(vpnInfo && vpnInfo.isVpn), !!(vpnInfo && vpnInfo.isProxy), !!(vpnInfo && vpnInfo.isTor), !!(vpnInfo && vpnInfo.isHosting),
-        (vpnInfo && vpnInfo.riskScore) || 0]
+      `INSERT INTO login_logs (user_id, ip, user_agent, device_fingerprint) VALUES ($1, $2, $3, $4) RETURNING id`,
+      [userId, ip, ua, deviceFingerprint]
     ));
     loginLogId = inserted.rows[0]?.id || null;
   } catch (e) {
@@ -448,13 +444,10 @@ router.post('/register', async (req, res) => {
   }
 });
 
-const STEP_UP_RISK_THRESHOLD = 70; // এর উপরে রিস্ক স্কোর হলে অতিরিক্ত ইমেইল ভেরিফিকেশন চাওয়া হয়
-const STEP_UP_CODE_TTL_MINUTES = 10;
-
-// ভেরিফিকেশন সফল/অপ্রয়োজনীয় হলে লগইন সম্পন্ন করে — session সেট, device/fraud লগ, রিডাইরেক্ট পাথ রিটার্ন করে
-async function completeLogin(req, user, vpnInfo) {
+// লগইন সম্পন্ন করে — session সেট, device/fraud লগ, রিডাইরেক্ট পাথ রিটার্ন করে
+async function completeLogin(req, user) {
   // admin অ্যাকাউন্টের জন্য 2FA বাধ্যতামূলক — completeLogin() যেখান থেকেই কল হোক না কেন (মূল
-  // /login, VPN step-up ভেরিফিকেশনের পর, Google Sign-In callback) একইভাবে প্রয়োগ হয়, যাতে কোনো
+  // /login, Google Sign-In callback) একইভাবে প্রয়োগ হয়, যাতে কোনো
   // admin অ্যাকাউন্ট /admin/login-এর বদলে সাইটের সাধারণ /login (বা Google দিয়ে) ঢুকে
   // routes/admin.js-এর বাধ্যতামূলক 2FA এড়িয়ে যেতে না পারে — দুই জায়গাতেই একই
   // pending2FA/pendingEnrollment সেশন-স্টেট ও রুট ব্যবহার হয় (routes/admin.js-এই ডিফাইন করা)।
@@ -472,17 +465,16 @@ async function completeLogin(req, user, vpnInfo) {
   // session fixation প্রতিরোধ: লগইন সফল হওয়ার মুহূর্তে সেশন আইডি রোটেট করা হয়, যাতে
   // অথেন্টিকেশনের আগে থেকে পরিচিত/সেট করা কোনো পুরনো সেশন আইডি লগইনের পরও কার্যকর না থাকে
   await regenerateSession(req);
-  const loginResult = await recordLogin(req, user.id, vpnInfo);
+  const loginResult = await recordLogin(req, user.id);
   req.session.user = sanitizeUser(user);
   const deviceResult = await recordDeviceLogin(req, user.id, loginResult.loginLogId);
   req.loginDevice = deviceResult;
 
-  // ফ্রড চেক (অস্বাভাবিক লগইন, ঘনঘন IP/ডিভাইস পরিবর্তন, VPN/Proxy/Tor) — কখনো লগইন ব্লক করে না
+  // ফ্রড চেক (অস্বাভাবিক লগইন, ঘনঘন IP/ডিভাইস পরিবর্তন) — কখনো লগইন ব্লক করে না
   scanLogin(user.id, {
     ip: loginResult.ip,
     isNewDevice: deviceResult && deviceResult.isNewDevice,
-    location: deviceResult && deviceResult.location,
-    vpnInfo
+    location: deviceResult && deviceResult.location
   }).catch(e => console.error('scanLogin error:', e.message));
 
   // স্থায়ী সেশন: HttpOnly রিফ্রেশ কুকি ইস্যু (অ্যাডমিনের জন্য নয়; ব্যর্থ হলেও লগইন আটকায় না)।
@@ -621,8 +613,7 @@ router.get('/auth/google/callback', googleAuthLimiter, async (req, res) => {
       return res.redirect('/login');
     }
 
-    const vpnInfo = await checkIp(getReqIp(req)).catch(() => null);
-    const redirectPath = await completeLogin(req, user, vpnInfo);
+    const redirectPath = await completeLogin(req, user);
     if (user.isNewAccount) {
       res.clearCookie(REF_COOKIE, refCookieOptions());
       checkNewAccount(req, user.id, { email: user.email, device: req.loginDevice });
@@ -723,109 +714,11 @@ router.post('/login', async (req, res) => {
       return res.redirect('/login');
     }
 
-    // ==================== VPN & Proxy Detection — কখনো লগইন ব্লক করে না, শুধু রিস্ক স্কোর অনুযায়ী step-up ভেরিফিকেশন চায় ====================
-    const vpnInfo = await checkIp(loginIp).catch(() => null);
-    const needsStepUp = vpnInfo && (vpnInfo.isTor || vpnInfo.riskScore >= STEP_UP_RISK_THRESHOLD);
-
-    if (needsStepUp && user.email && user.email_verified) {
-      // CSPRNG থেকে uniform ৬-অঙ্কের কোড।
-      const code = String(crypto.randomInt(100000, 1000000));
-      await pool.query(
-        `INSERT INTO step_up_verifications (user_id, code, purpose, ip, expires_at)
-         VALUES ($1, $2, 'vpn_login', $3, NOW() + INTERVAL '${STEP_UP_CODE_TTL_MINUTES} minutes')`,
-        [user.id, code, loginIp]
-      );
-      sendQueuedEmail('otp', user.email, { otp: code }).catch(e => console.error('sendOTP queue error:', e.message));
-
-      req.session.pendingLoginUserId = user.id;
-      req.session.pendingLoginVpnInfo = vpnInfo;
-      req.flash('success', req.t('auth_stepup_code_sent').replace('{value}', user.email));
-      return res.redirect('/verify-access');
-    }
-
-    const redirectPath = await completeLogin(req, user, vpnInfo);
+    const redirectPath = await completeLogin(req, user);
     res.redirect(redirectPath);
   } catch (err) {
     console.error(err);
     req.flash('error', req.t('auth_login_failed'));
-    res.redirect('/login');
-  }
-});
-
-// ==================== VPN & Proxy Detection — Step-up Verification (ইমেইল OTP) ====================
-router.get('/verify-access', (req, res) => {
-  if (!req.session.pendingLoginUserId) return res.redirect('/login');
-  res.render('verify-access');
-});
-
-router.post('/verify-access', async (req, res) => {
-  try {
-    const pendingUserId = req.session.pendingLoginUserId;
-    if (!pendingUserId) return res.redirect('/login');
-
-    const { code } = req.body;
-
-    // চেষ্টার সীমা সমান্তরাল রিকোয়েস্টেও মানা হয়।
-    //
-    // একটাই atomic UPDATE — attempts বাড়ানো ও কোড মেলানো একসাথে, একই সারি-লকের
-    // নিচে। PostgreSQL-এর READ COMMITTED-এ সমান্তরাল UPDATE দ্বিতীয়টি ব্লক হয়ে
-    // হালনাগাদ সারির বিপরীতে WHERE আবার যাচাই করে, তাই `attempts < 5` সত্যিই
-    // ক্রমিকভাবে প্রয়োগ হয়।
-    const claim = await pool.query(
-      `UPDATE step_up_verifications
-          SET attempts = attempts + 1,
-              verified_at = CASE WHEN code = $2 THEN NOW() ELSE NULL END
-        WHERE id = (
-                SELECT id FROM step_up_verifications
-                 WHERE user_id = $1 AND purpose = 'vpn_login' AND verified_at IS NULL
-                 ORDER BY created_at DESC LIMIT 1
-              )
-          AND attempts < 5
-          AND verified_at IS NULL
-          AND expires_at > NOW()
-        RETURNING id, verified_at`,
-      [pendingUserId, String(code || '')]
-    );
-
-    if (claim.rowCount === 0) {
-      // কোনো সারি নেই, মেয়াদ শেষ, অথবা ৫ চেষ্টা ফুরিয়েছে — তিনটেই লগইন থেকে
-      // আবার শুরু করতে বলে। বার্তা আলাদা করার জন্য শুধু messaging-এর কারণে
-      // একটা হালকা SELECT (নিরাপত্তা-সিদ্ধান্ত এর ওপর নির্ভর করে না)।
-      const why = await pool.query(
-        `SELECT attempts FROM step_up_verifications
-          WHERE user_id = $1 AND purpose = 'vpn_login' AND verified_at IS NULL
-          ORDER BY created_at DESC LIMIT 1`,
-        [pendingUserId]
-      );
-      const exhausted = why.rows[0] && why.rows[0].attempts >= 5;
-      req.flash('error', exhausted
-        ? req.t('auth_too_many_attempts_relogin')
-        : req.t('auth_code_expired_relogin'));
-      req.session.pendingLoginUserId = null;
-      req.session.pendingLoginVpnInfo = null;
-      return res.redirect('/login');
-    }
-
-    if (!claim.rows[0].verified_at) {
-      // চেষ্টা গোনা হয়ে গেছে (উপরের UPDATE-এই), কোড মেলেনি
-      req.flash('error', req.t('auth_code_incorrect'));
-      return res.redirect('/verify-access');
-    }
-
-    const userRes = await pool.query('SELECT id, username, email, phone, coins, demo_balance, role, avatar FROM users WHERE id = $1', [pendingUserId]);
-    const user = userRes.rows[0];
-    if (!user) return res.redirect('/login');
-
-    const vpnInfo = req.session.pendingLoginVpnInfo || null;
-    req.session.pendingLoginUserId = null;
-    req.session.pendingLoginVpnInfo = null;
-
-    const redirectPath = await completeLogin(req, user, vpnInfo);
-    req.flash('success', req.t('email_verified_welcome'));
-    res.redirect(redirectPath);
-  } catch (err) {
-    console.error('verify-access error:', err.message);
-    req.flash('error', req.t('auth_verification_failed'));
     res.redirect('/login');
   }
 });

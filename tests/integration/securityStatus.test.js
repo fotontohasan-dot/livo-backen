@@ -36,7 +36,7 @@ test('শুধু system_diagnostics_view থাকা অ্যাডমিন
   const c = cells(res.text);
   expect(c).toMatchObject({ production: expect.any(String), 'proxy-hops': expect.stringMatching(/^\d$/), 'media-store': expect.any(String), hold: expect.stringMatching(/^\d+$/) });
   for (const id of ['client-ip', 'proxy-chain', 'session-secret', 'env-DATABASE_URL', 'key-SETTINGS_ENCRYPTION_KEY', 'cb-bkash', 'cb-nagad', 'cb-rocket', 'cb-upay',
-    'cb-db-live', 'cb-panda-sports', 'cb-db-esports', 'cb-db-slots', 'cb-plexaris', 'freshness', 'commission', 'launch-proxy', 'admins-legacy', 'admins-no-2fa', 'backup-at', 'backup-encrypted']) {
+    'cb-db-live', 'cb-panda-sports', 'cb-db-esports', 'cb-db-slots', 'cb-plexaris', 'freshness', 'commission', 'admins-legacy', 'admins-no-2fa', 'backup-at', 'backup-encrypted']) {
     expect(c).toHaveProperty(id);
   }
 });

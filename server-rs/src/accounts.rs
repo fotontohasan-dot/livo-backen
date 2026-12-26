@@ -428,8 +428,7 @@ impl Visit<'_> {
         let quota = (&TRIES, (TRIES.max - mine.0 as u32, mine.1));
         let sql = format!(
             "SELECT id, password, agent_id IS NOT NULL,
-                    LOWER(COALESCE(role, '')) = 'admin' OR COALESCE(is_banned, false) OR COALESCE(must_reset_password, false) OR COALESCE(self_exclude_until > NOW(), false),
-                    email IS NOT NULL AND email <> '' AND COALESCE(email_verified, false)
+                    LOWER(COALESCE(role, '')) = 'admin' OR COALESCE(is_banned, false) OR COALESCE(must_reset_password, false) OR COALESCE(self_exclude_until > NOW(), false)
                FROM users WHERE {} LIMIT 1",
             id.parts().2
         );
@@ -464,12 +463,6 @@ impl Visit<'_> {
             return None;
         }
         drop(db);
-        // VPN/Tor: কখনো আটকায় না, ঝুঁকি বেশি হলে ইমেইলে কোড যায় (Node)
-        let vpn = self.node.account(self.token, json!({ "kind": "ip", "ip": self.ip.to_string() })).await.unwrap_or(Value::Null);
-        if flag(4) && (vpn["isTor"] == true || vpn["riskScore"].as_f64().unwrap_or(0.0) >= 70.0) {
-            return None;
-        }
-
         let mut db = self.reads.db.get().await?;
         let tx = db.transaction().await.noted()?;
         let shown: Value = tx
@@ -482,23 +475,22 @@ impl Visit<'_> {
         if let Some(lang) = self.session.lang() {
             sess["lang"] = lang.into();
         }
-        let fresh = self.start(&tx, user?, sess, &vpn).await?;
+        let fresh = self.start(&tx, user?, sess).await?;
         tx.commit().await.noted()?;
         drop(db);
-        let told = json!({ "kind": "login", "user": user, "log": fresh.log, "sid": fresh.session.sid(), "ip": self.ip.to_string(), "ua": self.agent, "fingerprint": self.fingerprint, "vpn": vpn });
+        let told = json!({ "kind": "login", "user": user, "log": fresh.log, "sid": fresh.session.sid(), "ip": self.ip.to_string(), "ua": self.agent, "fingerprint": self.fingerprint });
         self.node.account(self.token, told).await;
         self.welcome(fresh, Vec::new(), quota)
     }
 
     /// নতুন sid (পুরনোটা মোছে), লগইনের খাতা ও রিফ্রেশ টোকেন, এক ট্রানজেকশনে
-    async fn start(&self, tx: &tokio_postgres::Transaction<'_>, user: i32, mut sess: Value, vpn: &Value) -> Option<Fresh> {
+    async fn start(&self, tx: &tokio_postgres::Transaction<'_>, user: i32, mut sess: Value) -> Option<Fresh> {
         let ip = self.ip.to_string();
         tx.execute("UPDATE users SET last_login = NOW(), last_ip = $1, last_device = $2, login_count = COALESCE(login_count, 0) + 1 WHERE id = $3", &[&ip, &self.agent, &user]).await.noted()?;
-        let on = |k: &str| vpn[k] == true;
         let log: i32 = tx
             .query_one(
-                "INSERT INTO login_logs (user_id, ip, user_agent, device_fingerprint, is_vpn, is_proxy, is_tor, is_hosting, ip_risk_score) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id",
-                &[&user, &ip, &self.agent, &self.fingerprint, &on("isVpn"), &on("isProxy"), &on("isTor"), &on("isHosting"), &(vpn["riskScore"].as_i64().unwrap_or(0) as i32)],
+                "INSERT INTO login_logs (user_id, ip, user_agent, device_fingerprint) VALUES ($1, $2, $3, $4) RETURNING id",
+                &[&user, &ip, &self.agent, &self.fingerprint],
             )
             .await
             .noted()?
@@ -688,7 +680,7 @@ impl Visit<'_> {
         if let Some(lang) = self.session.lang() {
             sess["lang"] = lang.into();
         }
-        let fresh = self.start(&tx, id, sess, &Value::Null).await?;
+        let fresh = self.start(&tx, id, sess).await?;
         tx.commit().await.noted()?;
         Some((fresh, id))
     }

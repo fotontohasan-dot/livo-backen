@@ -21,9 +21,9 @@ describe('docs/COMMISSION_OFF_NOTES.md', () => {
     expect(md.split('\n').slice(0, 5).join('\n')).toContain('SQL কখনো চালানো নয়');
   });
   test('লেখা locale লাইন-নম্বর আসলেই ওই কী-র লাইন (bn ও en)', () => {
-    const refs = [['referral_terms', 611], ['ref_tagline', 2336], ['ref_commission', 2339],
-      ['adms_referral_commission', 2439], ['adms_tier1', 2440],
-      ['adms_ref_tier2_percent', 3437], ['adms_ref_tier3_percent', 3438]];
+    const refs = [['referral_terms', 610], ['ref_tagline', 2323], ['ref_commission', 2326],
+      ['adms_referral_commission', 2426], ['adms_tier1', 2427],
+      ['adms_ref_tier2_percent', 3420], ['adms_ref_tier3_percent', 3421]];
     for (const lang of ['bn', 'en']) {
       const L = read('locales', `${lang}.json`).split('\n');
       for (const [key, n] of refs) expect(L[n - 1]).toContain(`"${key}"`);

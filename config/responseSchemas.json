@@ -335,7 +335,6 @@
   "POST /admin/settings/admins/:id/demote": [],
   "POST /admin/settings/admins/promote": [],
   "POST /admin/settings/commission": [],
-  "POST /admin/settings/game-launch": [],
   "POST /admin/settings/update": [],
   "POST /admin/settings/withdraw-policy": [],
   "POST /admin/telegram/my-link": [],

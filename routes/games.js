@@ -36,9 +36,7 @@ const { runAs } = require('../services/dbContext');
 const { isAuth } = require('../middleware/auth');
 const casinoProviders = require('../services/casinoProviders');
 const autoSuspend = require('../services/autoSuspend');
-const { checkIp } = require('../services/vpnDetection');
 const { getIpRule, getClientIp } = require('../services/ipRules');
-const launchPolicy = require('../services/launchPolicy');
 
 // ==================== সাম্প্রতিক বড় জয় (পাবলিক, রিড-অনলি) ====================
 // ডেটা সোর্স: coin_transactions — গেম খেলার নিট ফল এখানেই লেখা হয়
@@ -187,7 +185,7 @@ router.get('/api/list', async (req, res) => {
 // GET /games/launch/:provider/:gameId
 //
 // ধাপগুলো ইচ্ছাকৃতভাবে এই ক্রমে: সস্তা ও নিশ্চিত চেক আগে (auth → গেম আছে
-// কি না), খরচঅলা বাহ্যিক চেক পরে (VPN lookup), আর সবার শেষে সেশন তৈরি —
+// কি না), আর সবার শেষে সেশন তৈরি —
 // যাতে ব্যর্থ লঞ্চে কোনো অনাথ game_sessions সারি না জমে।
 const SESSION_TTL_MINUTES = 120;
 
@@ -233,20 +231,12 @@ async function launchHandler(req, res, isPost) {
       return res.redirect('/games');
     }
 
-    // দেশ/VPN নিয়ন্ত্রণ — বিদ্যমান সার্ভিসগুলোই ব্যবহার করা হচ্ছে, নতুন
-    // কোনো সমান্তরাল ব্যবস্থা তৈরি করা হয়নি।
+    // অ্যাডমিনের ব্লক করা IP
     const ip = getClientIp(req);
     if ((await getIpRule(ip)) === 'block') {
       req.flash('error', req.t('error_action_not_completed'));
       return res.redirect('/games');
     }
-    // অ্যাডমিন সেটিং block_proxy_on_game_launch (services/launchPolicy.js); ডিফল্টে আটকায় না
-    const vpn = (await launchPolicy.blocksProxy()) ? await checkIp(ip).catch(() => null) : null;
-    if (vpn && (vpn.isTor || vpn.isProxy)) {
-      req.flash('error', req.t('error_action_not_completed'));
-      return res.redirect('/games');
-    }
-
     if (!isPost && adapter.movesMoneyOnLaunch && adapter.movesMoneyOnLaunch()) {
       return res.render('games/launch-confirm', {
         action: `/games/launch/${encodeURIComponent(provider)}/${encodeURIComponent(gameId)}`,

@@ -120,7 +120,6 @@ const { getPinStatus, adminResetPin } = require('../services/withdrawPin');
 const numberRules = require('../utils/numberRules');
 const withdrawPolicy = require('../services/withdrawPolicy');
 const { ENFORCE_KEY: COMMISSION_KEY } = require('../services/paymentFees');
-const launchPolicy = require('../services/launchPolicy');
 // PHASE 4: /admin/diagnostics ও /admin/diagnostics/json এই function টি ব্যবহার
 // করত কিন্তু কোথাও import করা ছিল না — ফলে দুটি route-ই সবসময় ReferenceError
 // দিয়ে ব্যর্থ হত (পেজে loadError, API-তে 500)। Import যোগ করে ঠিক করা হল।
@@ -938,7 +937,6 @@ router.get('/settings', rbac.requirePermission('settings_view'), async (req, res
       settings,
       numberRules: require('../utils/numberRules'),
       referralSlabs,
-      launchBlocksProxy: await launchPolicy.blocksProxy(),
       admins: adminsRes.rows,
       saved: req.query.saved === '1',
       saveError: req.query.error === '1'
@@ -1095,32 +1093,6 @@ router.post('/settings/commission', rbac.requirePermission('settings_edit'), ...
     req.flash('success', req.t('adms_comm_saved'));
   } catch (err) {
     console.error('commission setting save error:', err.message);
-    req.flash('error', req.t('adms_save_error'));
-  }
-  res.redirect('/admin/settings');
-});
-
-// গেম খোলার সময় প্রক্সি/Tor আটকানো: আলাদা রুট, step-up 2FA বাধ্যতামূলক। /settings/update এই key নেয় না।
-router.post('/settings/game-launch', rbac.requirePermission('settings_edit'), ...settings2FA('GAME_LAUNCH_POLICY_CHANGE'), async (req, res) => {
-  try {
-    const value = req.body[launchPolicy.KEY];
-    if (value !== '0' && value !== '1') {
-      req.flash('error', req.t('adms_save_error'));
-      return res.redirect('/admin/settings');
-    }
-    const old = (await launchPolicy.blocksProxy()) ? '1' : '0';
-    await pool.query(
-      `INSERT INTO site_settings (key, value, updated_at) VALUES ($1, $2, NOW())
-       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, [launchPolicy.KEY, value]);
-    await invalidateSettingsCache();
-    await logAuditEvent({
-      req, actorType: 'admin', actorId: req.session.user.id, actorUsername: req.session.user.username,
-      action: 'GAME_LAUNCH_POLICY_CHANGED', category: 'settings', status: 'success', riskLevel: 'medium',
-      details: { key: launchPolicy.KEY, old, new: value, secondFactor: req.adminSecondFactor.method }
-    });
-    req.flash('success', req.t('adms_launch_saved'));
-  } catch (err) {
-    console.error('game-launch setting save error:', err.message);
     req.flash('error', req.t('adms_save_error'));
   }
   res.redirect('/admin/settings');

@@ -11,7 +11,7 @@ use crate::rewards::{self, number, rules};
 
 pub type Query = HashMap<String, String>;
 
-const LOGINS: &str = "SELECT l.id, l.user_id, l.ip, l.user_agent, l.created_at, l.is_new_device, l.location, l.is_vpn, l.is_proxy, l.is_tor, l.is_hosting, l.ip_risk_score FROM login_logs l WHERE l.user_id = $1 ORDER BY l.created_at DESC LIMIT $2 OFFSET $3";
+const LOGINS: &str = "SELECT l.id, l.user_id, l.ip, l.user_agent, l.created_at, l.is_new_device, l.location FROM login_logs l WHERE l.user_id = $1 ORDER BY l.created_at DESC LIMIT $2 OFFSET $3";
 
 /// NUMERIC লেখা → সংখ্যা; NULL = 0
 pub fn n(v: &Value) -> Option<f64> {

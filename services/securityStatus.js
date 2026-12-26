@@ -63,10 +63,9 @@ function callbackRows() {
 async function build(req) {
   const withdrawPolicy = require('./withdrawPolicy');
   const settings = require('./settings');
-  const [holdHours, commission, blocksProxy, admins, backup, stored, identity] = await Promise.all([
+  const [holdHours, commission, admins, backup, stored, identity] = await Promise.all([
     withdrawPolicy.getHoldHours(),
     settings.getSetting(require('./paymentFees').ENFORCE_KEY),
-    require('./launchPolicy').blocksProxy(),
     pool.query(`SELECT COUNT(*)::int AS total,
                        COUNT(*) FILTER (WHERE role_key IS NULL)::int AS legacy,
                        COUNT(*) FILTER (WHERE totp_enabled IS NOT TRUE OR totp_secret IS NULL)::int AS without_2fa
@@ -93,7 +92,7 @@ async function build(req) {
     callbacks: callbackRows(),
     freshnessOn: maxAgeSeconds() > 0,
     mediaStore: false, // ফাইল আপলোড/মিডিয়া স্টোর অ্যাপে নেই
-    policy: { holdHours, commissionOn: String(commission) === 'true', blocksProxy },
+    policy: { holdHours, commissionOn: String(commission) === 'true' },
     admins: admins.rows[0],
     backup: { at: last ? last.created_at : null, encrypted: last ? last.encrypted === true : null, keySet: isSet('BACKUP_ENCRYPTION_KEY', 16) }
   };
