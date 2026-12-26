@@ -15,6 +15,9 @@ android {
         targetSdk = 35
         versionCode = (System.getenv("APP_VERSION_CODE") ?: "1").toInt()
         versionName = "1.0.$versionCode"
+        // অনুবাদ ইঞ্জিনের (ML Kit) native lib সব ABI-তে ধরলে APK ~৩০MB হয়ে যায়; মালিকের পেমেন্ট ফোন
+        // সবই আধুনিক ৬৪-bit, তাই শুধু arm64-v8a রাখি — APK অনেক ছোট হয়, সার্ভারও সহজে রাখতে পারে।
+        ndk { abiFilters.add("arm64-v8a") }
     }
     buildFeatures { buildConfig = true }
     testOptions { unitTests.isIncludeAndroidResources = true } // পাতার ছবি (ScreensTest)
