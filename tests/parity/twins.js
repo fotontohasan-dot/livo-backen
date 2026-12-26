@@ -41,7 +41,7 @@ async function newUser(over = {}, sess = {}) {
 }
 
 // ইউজারের সাথে জড়ানো সব টেবিল; id আলাদা হবেই, সময় শুধু আছে কি নেই
-const TABLES = ['coin_transactions', 'notifications', 'deposit_turnovers', 'wheel_spins', 'daily_rewards', 'user_missions', 'mission_claims', 'user_daily_rewards', 'daily_losses', 'periodic_claims', 'loyalty_ledger', 'user_badges', 'streak_bonuses', 'free_bets', 'social_shares', 'vip_scratch_cards', 'vip_reward_history', 'bets', 'accumulators'];
+const TABLES = ['turnover_events', 'coin_transactions', 'notifications', 'deposit_turnovers', 'wheel_spins', 'daily_rewards', 'user_missions', 'mission_claims', 'user_daily_rewards', 'daily_losses', 'periodic_claims', 'loyalty_ledger', 'user_badges', 'streak_bonuses', 'free_bets', 'social_shares', 'vip_scratch_cards', 'vip_reward_history', 'bets', 'accumulators'];
 async function snapshot(u) {
   const out = {};
   for (const t of TABLES) {

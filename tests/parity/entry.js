@@ -48,7 +48,7 @@ async function pair(label, make, go, { rust = true, raw = false } = {}) {
 const done = finish('অ্যাডমিন লগইন', async () => { await q("DELETE FROM user_sessions WHERE sess->>'csrfSecret' = $1", [CSRF]); await q("DELETE FROM rate_limits WHERE key LIKE 'rl:%login%' OR key LIKE 'rl:2fa%' OR key LIKE 'rl:admin%'"); });
 const LOGIN = '/admin/login'; const CODE = '/admin/login/2fa'; const SETUP = '/admin/2fa/mandatory-setup'; const OFF = { totp_secret: null, totp_enabled: false, totp_backup_codes: null, backup_codes_viewed: false };
 (async () => {
-  await q("SELECT setval(pg_get_serial_sequence('users', 'id'), GREATEST((SELECT MAX(id) FROM users), 880000))");
+  await q("SELECT setval(pg_get_serial_sequence('users', 'id'), GREATEST(nextval(pg_get_serial_sequence('users', 'id')), (SELECT MAX(id) FROM users), 880000))");
   for (const lang of ['bn', 'en']) { await pair(`লগইন পাতা ${lang}`, async () => ({ a: await boss() }), (b) => send(b, 'GET', LOGIN, { cookie: `lang=${lang}`, headers: { 'user-agent': UA, accept: 'text/html', 'x-forwarded-for': newIp() } })); await pair(`লগইন পাতা, সেশনসহ ${lang}`, async () => ({ a: await boss(), s: await visit({ lang, flash: { error: ['<i>'] } }) }), (b, c) => get(b, c.s, LOGIN)); }
   await pair('লগইন পাতা, মেয়াদ-শেষ ধাপসহ', async () => { const a = await boss(); return { a, s: await at(a, 'pending2FA', { at: Date.now() - 700000 }) }; }, (b, c) => get(b, c.s, LOGIN));
   const fresh = (o, sx = {}) => async () => ({ a: await boss(o), s: await visit({ lang: 'en', ...sx }) }); const enter = (f, opt) => (b, c) => post(b, c.s, LOGIN, f(c), opt); const name = (c) => ({ username: c.a.username, password: PASS });

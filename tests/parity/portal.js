@@ -73,7 +73,7 @@ const done = finish('এজেন্ট পোর্টাল', async () => {
   await q('DELETE FROM user_sessions WHERE sess->>\'csrfSecret\' = $1', [CSRF]); await q("DELETE FROM rate_limits WHERE key LIKE 'rl:agent%'"); await q("DELETE FROM admin_logs WHERE admin_username = 'AGENT'"); await q('DELETE FROM agents WHERE username LIKE $1', [`${TAG}%`]);
 });
 (async () => {
-  for (const [i, t] of ['agents', 'users'].entries()) await q(`SELECT setval(pg_get_serial_sequence('${t}', 'id'), GREATEST((SELECT MAX(id) FROM ${t}), ${810000 + i * 20000}))`);
+  for (const [i, t] of ['agents', 'users'].entries()) await q(`SELECT setval(pg_get_serial_sequence('${t}', 'id'), GREATEST(nextval(pg_get_serial_sequence('${t}', 'id')), (SELECT MAX(id) FROM ${t}), ${810000 + i * 20000}))`);
   // লগইন পাতা
   for (const lang of ['bn', 'en']) for (const [what, path] of [['এজেন্ট', ag], ['ইউজার', pp]]) {
     await pair(`${what} পাতা, নতুন অতিথি ${lang}`, async () => ({ a: await agent() }), (b, c) => send(b, 'GET', path(c), { cookie: `lang=${lang}`, headers: { 'user-agent': UA, accept: 'text/html', 'x-forwarded-for': newIp() } }));
