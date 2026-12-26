@@ -77,7 +77,7 @@ pub struct Spot {
     pub permission: &'static str,
     pub id: i32,
 }
-fn find(path: &str) -> Option<Spot> {
+pub fn find(path: &str) -> Option<Spot> {
     let p = path.strip_prefix("/admin")?;
     let spot = |name, permission| Some(Spot { name, permission, id: 0, side: false });
     let id = |s: &str| s.parse::<i32>().ok().filter(|n| *n > 0 && n.to_string() == s);
@@ -364,7 +364,7 @@ pub async fn counted(a: &Asked<'_>, sql: &str) -> Option<i64> {
 }
 
 impl Spot {
-    async fn load(self, a: &Asked<'_>, who: &Viewer, raw: Option<&str>) -> Option<Out> {
+    pub async fn load(self, a: &Asked<'_>, who: &Viewer, raw: Option<&str>) -> Option<Out> {
         let db = a.db;
         let q = |k: &str| a.query.get(k).map_or("", String::as_str);
         let page = page_of(a.query);

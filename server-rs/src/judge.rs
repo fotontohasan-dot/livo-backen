@@ -341,7 +341,7 @@ impl Desk<'_> {
                     .job(self.audit("BET_SETTLED", "financial", "high", json!({ "betId": id.to_string(), "result": result, "userId": user, "stake": bet["stake"], "odd": bet["odd"] })))
             }
             "tournament-status" => self.tournament(id).await?,
-            _ => return None,
+            _ => return self.shelf(d).await,
         })
     }
 

@@ -38,6 +38,7 @@ mod seamless;
 mod session;
 mod settings;
 mod settle;
+mod shelf;
 mod sms;
 mod texts;
 mod totp;

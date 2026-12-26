@@ -50,6 +50,8 @@ pub struct Deed {
     pub money: bool,
     /// /admin-এর বাইরে: adminActionLimiter নেই
     pub side: bool,
+    /// telegramSaveLimiter
+    pub saves: bool,
 }
 
 pub fn find(path: &str) -> Option<Deed> {
@@ -241,7 +243,7 @@ fn on(s: &str) -> bool {
     s == "on" || s == "true"
 }
 /// encodeURIComponent
-fn encode(s: &str) -> String {
+pub fn encode(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) { char::from(b).to_string() } else { format!("%{b:02X}") }).collect()
 }
 /// {{ নাম }} ঘরগুলো, একবার করে (services/templates.js extractVariableNames)
@@ -291,6 +293,8 @@ pub struct Done {
     pub to: String,
     pub flash: Option<(&'static str, String)>,
     pub json: Value,
+    /// উত্তরে এই ঠিকানার পাতা, সাথে এই ঘরগুলো (একবারই দেখানোর গোপন মান)
+    pub page: Option<(&'static str, Value)>,
     /// খাতায় (admin_logs, activity_logs)
     pub log: Vec<Line>,
     pub jobs: Vec<Value>,
@@ -337,6 +341,8 @@ pub struct Desk<'a> {
     pub back: Option<String>,
     /// উত্তর পাতা চায়, না JSON (req.accepts); স্পষ্ট না হলে None
     pub html: Option<bool>,
+    /// সাইটের মূল ঠিকানা (utils/publicUrl.js)
+    pub site: Option<String>,
     pub tz: &'a str,
     pub ip: String,
     pub accounts: &'a crate::accounts::Accounts,
@@ -1015,7 +1021,7 @@ impl Reads {
         let user: &User = admin.session.user.as_ref()?;
         let who = self.viewer(user.id, &db).await?;
         let given = some(f.text("_csrf")?).unwrap_or(text("x-csrf-token")?);
-        let allowed = if d.permission == "super_admin" { who.boss } else { who.can(d.permission) || (d.name == "settings" && who.can("bonus_manage")) };
+        let allowed = if d.permission == "super_admin" { who.boss } else { d.permission.is_empty() || who.can(d.permission) || (d.name == "settings" && who.can("bonus_manage")) };
         (allowed && self.sessions.csrf_ok(&admin.session, given) && (admin.confirmed || !d.recent)).then_some(())?;
         let encoding = accepted(h)?;
         let say = self.texts.get(is_english(Some(&admin.session), h))?;
@@ -1035,6 +1041,9 @@ impl Reads {
         if d.money || matches!(d.name, "coins-add" | "coins-remove" | "freebet") {
             limits.push((format!("rl:adminfinancial:{ip}"), &MONEY));
         }
+        if d.saves {
+            limits.push((format!("rl:tgsave:{ip}"), &MONEY));
+        }
         if !d.code.is_empty() {
             limits.push((format!("rl:admin2fastepup:u:{}", user.id), &STEP));
         }
@@ -1053,6 +1062,8 @@ impl Reads {
         }
         let name = user.raw["username"].as_str().unwrap_or("");
         let id = request_id()?;
+        let proto = text("x-forwarded-proto")?.split(',').next().map(str::trim).filter(|p| !p.is_empty()).unwrap_or("http");
+        let host = text("host")?;
         let done = async {
             (!over).then_some(())?;
             let tx = db.transaction().await.noted()?;
@@ -1061,7 +1072,7 @@ impl Reads {
                 crate::totp::spend(&tx, "users", user.id, f.text("twofa_code")?).await?;
                 tx.execute("UPDATE users SET admin_2fa_verified_at = NOW() WHERE id = $1", &[&user.id]).await.noted()?;
             }
-            let desk = Desk { tx: &tx, me: user.id, name, who: &who, f: &f, say: &say, back: back(text("referer")?, text("host")?), html: prefers_html(text("accept")?), tz: &self.business_tz, ip: ip.to_string(), accounts: &self.accounts, languages: &self.texts };
+            let desk = Desk { tx: &tx, me: user.id, name, who: &who, f: &f, say: &say, back: back(text("referer")?, text("host")?), html: prefers_html(text("accept")?), site: self.base_url(proto, host), tz: &self.business_tz, ip: ip.to_string(), accounts: &self.accounts, languages: &self.texts };
             let done = desk.go(&d).await?;
             Some((done, tx.commit().await.noted().is_some()))
         }
@@ -1098,6 +1109,20 @@ impl Reads {
         }
         let flash = done.flash.as_ref().map(|(k, m)| (*k, m.as_str()));
         self.sessions.remember_admin_and(&admin, flash, &step, &db).await;
+        if let Some((path, more)) = done.page {
+            // COMMIT হয়ে গেছে: পাতা না বানানো গেলে আবার চেষ্টা নয়
+            let address = ip.to_string();
+            let none = Default::default();
+            let ask = crate::pages::Asked { db: &db, user: Some(user), say: &say, tz: &self.business_tz, query: &none, sid: Some(admin.session.sid()), base_url: None, max_age_ms: self.max_age_ms, english: is_english(Some(&admin.session), h), in_app: false, referrer: "", lobby: &self.lobby, languages: &self.texts, node: Some((node, gateway)), path, from: (&address, "") };
+            let page = async {
+                let crate::admin::Out::Page(view, mut own) = crate::admin::find(path)?.load(&ask, &who, None).await? else { return None };
+                own.as_object_mut()?.extend(more.as_object()?.clone());
+                let (html, csp) = self.admin_html(view, &own, &admin, &who, req.uri.path(), &none, ask.english, &say, (proto, host), &db).await?;
+                let reply = Reply { origin, id: Some(id), content_type: "text/html; charset=utf-8", cache: Some("no-store, private"), csp: Some(csp), ..Reply::json(html.into()) };
+                self.reply(h, reply, encoding, Some(&admin.session), quota)
+            };
+            return Some(page.await.unwrap_or_else(broken));
+        }
         let reply = if done.to.is_empty() { Reply { origin, id: Some(id), status: StatusCode::OK, ..Reply::json(done.json.to_string().into()) } } else { Reply { origin, id: Some(id), ..Reply::found(done.to, h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("")) } };
         Some(self.reply(h, reply, encoding, Some(&admin.session), quota).unwrap_or_else(broken))
     }

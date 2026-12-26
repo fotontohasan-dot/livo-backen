@@ -467,7 +467,7 @@ impl Reads {
         if let Some(what) = crate::gateway::Return::find(path) {
             return (self.pays_on && self.store.is_some()).then_some(Action::Return(what));
         }
-        if let Some(d) = crate::desk::find(path).or_else(|| crate::cash::find(path)).or_else(|| crate::judge::find(path)) {
+        if let Some(d) = crate::desk::find(path).or_else(|| crate::cash::find(path)).or_else(|| crate::judge::find(path)).or_else(|| crate::shelf::find(path)) {
             return (self.pages_on && self.accounts.shared_tally()).then_some(Action::Desk(d));
         }
         if let Some(e) = crate::entry::find(path) {

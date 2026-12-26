@@ -74,6 +74,7 @@ const DESK = {
     svc('notify').emitToUser(row.user_id, row); svc('notify').emitBadgeUpdate(row.user_id);
   },
   async push(id) { const { pool } = require('../db'); const row = (await pool.query('SELECT * FROM notifications WHERE id = $1', [id])).rows[0]; if (row) svc('notify').emitToUser(row.user_id, row); },
+  support: (user, status) => svc('socket').notifySupportStatus(user, status),
   bets: (user, why) => svc('notify').emitMyBetsChanged(user, why),
   broadcast: (what) => svc('notify').emitBroadcast(what),
   referral: (user, deposit) => svc('referralRewards').afterDepositCommit(user, deposit),

@@ -416,7 +416,7 @@ impl Reads {
         let nobody = Viewer { boss: false, permissions: json!({}) };
         let say = c.say.clone();
         let tx = db.transaction().await.noted()?;
-        let desk = Desk { tx: &tx, me, name: "AGENT", who: &nobody, f: &f, say: &say, back: None, html: Some(true), tz: &self.business_tz, ip: ip.to_string(), accounts: &self.accounts, languages: &self.texts };
+        let desk = Desk { tx: &tx, me, name: "AGENT", who: &nobody, f: &f, say: &say, back: None, html: Some(true), site: None, tz: &self.business_tz, ip: ip.to_string(), accounts: &self.accounts, languages: &self.texts };
         let done = match desk.serve(&place, &home).await? {
             Ok(done) => {
                 if tx.commit().await.noted().is_none() {
