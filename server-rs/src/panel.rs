@@ -69,6 +69,7 @@ const CHAT: &str = "id, sender_id, receiver_id, message, is_admin, is_read, is_b
 
 /// admin_logs ও activity_logs-এ একটা কাজ (routes/admin.js logAdminAction); only = শুধু প্রথমটায়
 pub async fn log(db: &Client, id: Option<i32>, name: &str, action: &str, details: &str, ip: Option<&str>, only: bool) {
+    let details = redact::text(details);
     db.execute("INSERT INTO admin_logs (admin_id, admin_username, action_type, details, ip_address) VALUES ($1, $2, $3, $4, $5)", &[&id, &name, &action, &details, &ip]).await.noted();
     if !only {
         db.execute("INSERT INTO activity_logs (user_id, username, action_type, details, ip_address, user_agent) VALUES ($1, $2, $3, $4, $5, NULL)", &[&id, &name, &action, &details, &ip]).await.noted();

@@ -299,33 +299,11 @@ impl Claimer<'_> {
 
     /// অ্যাডমিনের বসানো সংখ্যা; না থাকলে None (services/turnover.js num)
     async fn setting(&self, key: &str) -> Option<Option<f64>> {
-        let row = self.tx.query_opt("SELECT value::text FROM site_settings WHERE key = $1", &[&key]).await.noted()?;
-        Some(match row {
-            Some(r) => Some(r.try_get::<_, Option<String>>(0).noted()?.map_or(0.0, |v| js::number(&v))).filter(|n| n.is_finite() && *n >= 0.0),
-            None => None,
-        })
+        setting(self.tx, key).await
     }
     /// বোনাসের টার্নওভার শর্ত (services/turnover.js createBonus)
     async fn turnover(&self, source: &str, amount: f64, multiplier: Option<f64>) -> Option<()> {
-        let bonus = money::money_turnover_part(amount);
-        if bonus <= 0.0 {
-            return Some(());
-        }
-        let positive = |v: Option<f64>, path: &str| v.filter(|n| *n > 0.0).or_else(|| rule(path));
-        let usual = positive(self.setting("turnover_multiplier").await?, "/turnover/multiplier")?;
-        let for_deposit = positive(self.setting("turnover_no_bonus_multiplier").await?, "/turnover/noBonusMultiplier")?;
-        let hours = self.setting("turnover_expiry_hours").await?.or_else(|| rule("/turnover/expiryHours"))?;
-        let required = money::money_turnover_required(0.0, bonus, for_deposit, multiplier.unwrap_or(usual));
-        let average = money::money_turnover_multiplier(required, bonus);
-        self.tx
-            .execute(
-                "INSERT INTO deposit_turnovers (user_id, source, deposit_amount, bonus_amount, multiplier, required, status, expires_at)
-                 VALUES ($1, $2, 0, $3::text::numeric, $4::text::numeric, $5::text::numeric, 'active', CASE WHEN $6::float8 > 0 THEN NOW() + $6::float8 * INTERVAL '1 hour' END)",
-                &[&self.user, &source, &js::num_str(bonus), &js::num_str(average), &js::num_str(required), &hours],
-            )
-            .await
-            .noted()
-            .map(|_| ())
+        bonus_turnover(self.tx, self.user, source, amount, multiplier).await
     }
 
     // ---- চাকা, খাম, ডিম ----
@@ -759,6 +737,37 @@ impl Claimer<'_> {
         self.notice("Daily Bonus!", "You claimed 100 daily BDT", "success", "general").await?;
         Some(Ok(Done { said: flash(true, "Daily bonus claimed! +100 BDT".into()), coins: true, after: None }))
     }
+}
+
+/// অ্যাডমিনের বসানো সংখ্যা; না থাকলে None (services/turnover.js num)
+async fn setting(tx: &Transaction<'_>, key: &str) -> Option<Option<f64>> {
+    let row = tx.query_opt("SELECT value::text FROM site_settings WHERE key = $1", &[&key]).await.noted()?;
+    Some(match row {
+        Some(r) => Some(r.try_get::<_, Option<String>>(0).noted()?.map_or(0.0, |v| js::number(&v))).filter(|n| n.is_finite() && *n >= 0.0),
+        None => None,
+    })
+}
+/// বোনাসের টার্নওভার শর্ত (services/turnover.js createBonus)
+pub async fn bonus_turnover(tx: &Transaction<'_>, user: i32, source: &str, amount: f64, multiplier: Option<f64>) -> Option<()> {
+    let bonus = money::money_turnover_part(amount);
+    if bonus <= 0.0 {
+        return Some(());
+    }
+    let positive = |v: Option<f64>, path: &str| v.filter(|n| *n > 0.0).or_else(|| rule(path));
+    let usual = positive(setting(tx, "turnover_multiplier").await?, "/turnover/multiplier")?;
+    let for_deposit = positive(setting(tx, "turnover_no_bonus_multiplier").await?, "/turnover/noBonusMultiplier")?;
+    let hours = setting(tx, "turnover_expiry_hours").await?.or_else(|| rule("/turnover/expiryHours"))?;
+    let required = money::money_turnover_required(0.0, bonus, for_deposit, multiplier.unwrap_or(usual));
+    let average = money::money_turnover_multiplier(required, bonus);
+    tx
+        .execute(
+            "INSERT INTO deposit_turnovers (user_id, source, deposit_amount, bonus_amount, multiplier, required, status, expires_at)
+             VALUES ($1, $2, 0, $3::text::numeric, $4::text::numeric, $5::text::numeric, 'active', CASE WHEN $6::float8 > 0 THEN NOW() + $6::float8 * INTERVAL '1 hour' END)",
+            &[&user, &source, &js::num_str(bonus), &js::num_str(average), &js::num_str(required), &hours],
+        )
+        .await
+        .noted()
+        .map(|_| ())
 }
 
 #[cfg(test)]

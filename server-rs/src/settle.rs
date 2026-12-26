@@ -34,19 +34,28 @@ fn n(v: &Value) -> Option<f64> {
     }
 }
 
-struct Book<'a> {
+pub struct Book<'a> {
     tx: &'a Transaction<'a>,
     /// এর নিচের অডসে টার্নওভার গোনা হয় না
     min_odds: f64,
-    notices: Vec<i32>,
+    /// (বিজ্ঞপ্তির id, ইউজার)
+    pub notices: Vec<(i32, i32)>,
 }
-impl Book<'_> {
+impl<'a> Book<'a> {
+    pub async fn open(tx: &'a Transaction<'a>) -> Option<Book<'a>> {
+        let min = tx.query_opt("SELECT value::text FROM site_settings WHERE key = 'turnover_min_odds' AND value IS NOT NULL", &[]).await.noted()?;
+        let min = match min {
+            Some(r) => Some(js::number(&r.try_get::<_, String>(0).noted()?)).filter(|v| v.is_finite() && *v >= 0.0),
+            None => None,
+        };
+        Some(Book { tx, min_odds: min.or_else(|| rule("/turnover/minOdds"))?, notices: Vec::new() })
+    }
     async fn run(&self, sql: &str, args: &[&(dyn tokio_postgres::types::ToSql + Sync)]) -> Option<u64> {
         self.tx.execute(sql, args).await.noted()
     }
     async fn tell(&mut self, user: i32, title: &str, message: &str, kind: &str) -> Option<()> {
         let id = self.tx.query_one("INSERT INTO notifications (user_id, title, message, type) VALUES ($1,$2,$3,$4) RETURNING id", &[&user, &title, &message, &kind]).await.noted()?.try_get(0).noted()?;
-        self.notices.push(id);
+        self.notices.push((id, user));
         Some(())
     }
 
@@ -102,11 +111,14 @@ impl Book<'_> {
 
     /// Back জিতলে stake × odd, Lay জিতলে stake + liability; হারলে শুধু খাতায় ০ টাকার সারি। ফেরত: জিতেছে কি না
     async fn single(&mut self, b: &Value, winner: &str) -> Option<bool> {
+        let won = (b["runner"].as_str().unwrap_or("null") == winner) != (b["bet_type"] == "lay");
+        self.close(b, won).await
+    }
+    pub async fn close(&mut self, b: &Value, won: bool) -> Option<bool> {
         let (id, user) = (i32::try_from(b["id"].as_i64()?).ok()?, i32::try_from(b["user_id"].as_i64()?).ok()?);
         let lay = b["bet_type"] == "lay";
         // ডেমো বাজির আলাদা খাতা Node-এ
         (b["is_demo"] != true).then_some(())?;
-        let won = (b["runner"].as_str().unwrap_or("null") == winner) != lay;
         (self.run("UPDATE bets SET status = $1, settled_at = NOW() WHERE id = $2 AND status = 'pending'", &[&if won { "won" } else { "lost" }, &id]).await? == 1).then_some(())?;
         let (stake, odd, liability) = (n(&b["stake"])?, n(&b["odd"])?, n(&b["liability"])?);
         let credit = match (won, lay) {
@@ -135,16 +147,24 @@ impl Book<'_> {
     }
 
     /// সব লেগের ফল এলে একটা অ্যাকুমুলেটর মেটে; বাতিল লেগ থাকলে দাম নতুন করে (accumulator.js resolveAcca)
-    async fn acca(&mut self, id: i32) -> Option<()> {
+    async fn acca(&mut self, id: i32) -> Option<f64> {
         let Some(a) = rows(self.tx, "SELECT user_id, stake, total_odd, potential_win, FLOOR(EXTRACT(EPOCH FROM created_at AT TIME ZONE current_setting('TimeZone')) * 1000)::float8 AS placed FROM accumulators WHERE id = $1 AND status = 'pending' FOR UPDATE", &[&id]).await?.pop() else {
-            return Some(());
+            return Some(0.0);
         };
         let legs = rows(self.tx, "SELECT status, odd FROM accumulator_selections WHERE acca_id = $1", &[&id]).await?;
         let live: Vec<&Value> = legs.iter().filter(|l| l["status"] != "void").collect();
-        // এইমাত্র মেটা লেগটা আছেই, তাই খালি হওয়ার কথা নয়
-        (!live.is_empty()).then_some(())?;
         let user = i32::try_from(a["user_id"].as_i64()?).ok()?;
         let stake = n(&a["stake"])?;
+        if live.is_empty() {
+            // সব লেগ বাতিল: স্টেক ফেরত
+            let text = js::num_str(stake);
+            self.run("UPDATE accumulators SET status = 'void', settled_at = NOW() WHERE id = $1", &[&id]).await?;
+            self.run("UPDATE users SET coins = coins + $1::text::numeric WHERE id = $2", &[&text, &user]).await?;
+            self.run("INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1,$2::text::numeric,'accumulator_void','অ্যাকুমুলেটর বাতিল — স্টেক ফেরত')", &[&user, &text]).await?;
+            self.later("acca_bet_reversal", json!({ "accaId": id })).await?;
+            self.tell(user, "অ্যাকুমুলেটর বাতিল", &format!("আপনার অ্যাকুমুলেটর বাতিল হয়েছে — {text} টাকা ফেরত দেওয়া হয়েছে।"), "info").await?;
+            return Some(stake);
+        }
         let (mut odd, mut win) = (n(&a["total_odd"])?, a["potential_win"].as_str()?.to_string());
         if live.len() < legs.len() {
             let price = money::acca_price(&json!({ "stake": stake, "odds": live.iter().map(|l| n(&l["odd"])).collect::<Option<Vec<_>>>()? }));
@@ -154,16 +174,77 @@ impl Book<'_> {
         }
         let lost = live.iter().any(|l| l["status"] == "lost");
         if !lost && live.iter().any(|l| l["status"] == "pending") {
-            return Some(());
+            return Some(0.0);
         }
         self.run("UPDATE accumulators SET status = $2, settled_at = NOW() WHERE id = $1", &[&id, &if lost { "lost" } else { "won" }]).await?;
         self.turnover(user, &format!("acca:{id}"), stake, odd, a["placed"].as_f64()? as i64).await?;
         if lost {
-            return self.tell(user, "অ্যাকুমুলেটর", "দুঃখিত, আপনার অ্যাকুমুলেটর বাজিটি হেরে গেছে।", "error").await;
+            return self.tell(user, "অ্যাকুমুলেটর", "দুঃখিত, আপনার অ্যাকুমুলেটর বাজিটি হেরে গেছে।", "error").await.map(|()| 0.0);
         }
         self.run("UPDATE users SET coins = coins + $1::text::numeric WHERE id = $2", &[&win, &user]).await?;
         self.run("INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1,$2::text::numeric,'accumulator_win','অ্যাকুমুলেটর জয়')", &[&user, &win]).await?;
-        self.tell(user, "অ্যাকুমুলেটর জয়!", &format!("অভিনন্দন! আপনি অ্যাকুমুলেটরে {win} টাকা জিতেছেন!"), "success").await
+        self.tell(user, "অ্যাকুমুলেটর জয়!", &format!("অভিনন্দন! আপনি অ্যাকুমুলেটরে {win} টাকা জিতেছেন!"), "success").await.map(|()| 0.0)
+    }
+
+    /// এক বাজির সারি, মেটানোর জন্য লক করা; id দিলে শুধু সেটা, নইলে মার্কেটের সব অপেক্ষমাণ
+    pub async fn bets(&self, market: Option<i32>, id: Option<i32>) -> Option<Vec<Value>> {
+        let mut list = rows(self.tx, "SELECT id, user_id, runner, odd, stake, liability, bet_type, is_demo, status, FLOOR(EXTRACT(EPOCH FROM created_at AT TIME ZONE current_setting('TimeZone')) * 1000)::float8 AS placed FROM bets WHERE (market_id = $1 OR id = $2) AND status = 'pending' ORDER BY id FOR UPDATE", &[&market, &id]).await?;
+        for b in &mut list {
+            b["placed"] = (b["placed"].as_f64()? as i64).into();
+        }
+        Some(list)
+    }
+    async fn later(&self, kind: &str, what: Value) -> Option<()> {
+        let tries = std::env::var("QUEUE_MAX_ATTEMPTS").ok().and_then(|v| v.trim().parse::<i32>().ok()).unwrap_or(3);
+        self.run("INSERT INTO job_queue (type, payload, max_attempts, available_at) VALUES ($1, $2, $3, NOW() + INTERVAL '30 seconds')", &[&kind, &what, &tries]).await.map(|_| ())
+    }
+
+    /// মার্কেট বাতিল: সব অপেক্ষমাণ বাজির ঝুঁকির টাকা ফেরত, অ্যাকুমুলেটরে শুধু এই লেগটা বাদ (routes/admin.js voidMarketTx)।
+    /// ফেরত: (কতগুলো, কত টাকা); মেটা মার্কেটে Some(None)
+    pub async fn void(&mut self, market: i32, why: &str) -> Option<Option<(usize, f64)>> {
+        let m = rows(self.tx, "SELECT status FROM markets WHERE id = $1 FOR UPDATE", &[&market]).await?.pop()?;
+        if m["status"] == "settled" {
+            return Some(None);
+        }
+        let bets = self.bets(Some(market), None).await?;
+        let (mut count, mut total) = (bets.len(), 0.0);
+        for b in &bets {
+            let (id, user) = (i32::try_from(b["id"].as_i64()?).ok()?, i32::try_from(b["user_id"].as_i64()?).ok()?);
+            let lay = b["bet_type"] == "lay";
+            // ডেমো বাজি ও দায় লেখা নেই এমন Lay বাজি Node মেটায়
+            (b["is_demo"] != true && !(lay && b["liability"].is_null())).then_some(())?;
+            let refund = n(&b[if lay { "liability" } else { "stake" }])?;
+            let text = js::num_str(refund);
+            (self.run("UPDATE bets SET status = 'void', settled_at = NOW() WHERE id = $1 AND status = 'pending'", &[&id]).await? == 1).then_some(())?;
+            self.run("UPDATE users SET coins = coins + $1::text::numeric WHERE id = $2", &[&text, &user]).await?;
+            self.run("INSERT INTO coin_transactions (user_id, amount, type, description, ref_bet_id) VALUES ($1,$2::text::numeric,$3,$4,$5)", &[&user, &text, &if lay { "lay_void" } else { "bet_void" }, &format!("Bet void — {why} — {text} refunded"), &id]).await?;
+            self.later("sports_bet_reversal", json!({ "betId": id })).await?;
+            self.tell(user, "বেট বাতিল", &format!("আপনার বেটটি বাতিল হয়েছে — {text} টাকা ফেরত দেওয়া হয়েছে।"), "info").await?;
+            total += refund;
+        }
+        let back: Vec<f64> = self.legs(market, None).await?.into_iter().filter(|r| *r > 0.0).collect();
+        count += back.len();
+        total += back.iter().sum::<f64>();
+        self.run("UPDATE markets SET status = 'void', updated_at = NOW() WHERE id = $1", &[&market]).await?;
+        Some(Some((count, total)))
+    }
+    /// অ্যাকুমুলেটরের এই মার্কেটের লেগগুলো; winner না থাকলে বাতিল। ফেরত: প্রতি স্লিপে ফেরত যাওয়া টাকা
+    async fn legs(&mut self, market: i32, winner: Option<&str>) -> Option<Vec<f64>> {
+        let legs = rows(self.tx, "SELECT id, acca_id, runner FROM accumulator_selections WHERE market_id = $1 AND status = 'pending' ORDER BY acca_id, id FOR UPDATE", &[&market]).await?;
+        let mut slips: Vec<i32> = Vec::new();
+        for l in &legs {
+            let (leg, slip) = (i32::try_from(l["id"].as_i64()?).ok()?, i32::try_from(l["acca_id"].as_i64()?).ok()?);
+            let status = winner.map_or("void", |w| if l["runner"].as_str().unwrap_or("null") == w { "won" } else { "lost" });
+            self.run("UPDATE accumulator_selections SET status = $1 WHERE id = $2", &[&status, &leg]).await?;
+            if slips.last() != Some(&slip) {
+                slips.push(slip);
+            }
+        }
+        let mut out = Vec::new();
+        for s in slips {
+            out.push(self.acca(s).await?);
+        }
+        Some(out)
     }
 
     /// ফেরত: (কতগুলো বাজি, কতজন জিতেছে)
@@ -174,27 +255,13 @@ impl Book<'_> {
         (!m["odds"].is_array() && !m["depth"].is_array()).then_some(())?;
         let known: Vec<&String> = [&m["odds"], &m["depth"]].into_iter().filter_map(Value::as_object).flat_map(|o| o.keys()).collect();
         (known.is_empty() || known.iter().any(|k| *k == winner)).then_some(())?;
-        let bets = rows(self.tx, "SELECT id, user_id, runner, odd, stake, liability, bet_type, is_demo, FLOOR(EXTRACT(EPOCH FROM created_at AT TIME ZONE current_setting('TimeZone')) * 1000)::float8 AS placed FROM bets WHERE market_id = $1 AND status = 'pending' ORDER BY id FOR UPDATE", &[&id]).await?;
+        let bets = self.bets(Some(id), None).await?;
         let mut winners = 0;
         for b in &bets {
-            let mut b = b.clone();
-            b["placed"] = (b["placed"].as_f64()? as i64).into();
-            winners += usize::from(self.single(&b, winner).await?);
+            winners += usize::from(self.single(b, winner).await?);
         }
         self.run("UPDATE markets SET status = 'settled', updated_at = NOW() WHERE id = $1", &[&id]).await?;
-        let legs = rows(self.tx, "SELECT id, acca_id, runner FROM accumulator_selections WHERE market_id = $1 AND status = 'pending' ORDER BY acca_id, id FOR UPDATE", &[&id]).await?;
-        let mut slips: Vec<i32> = Vec::new();
-        for l in &legs {
-            let (leg, slip) = (i32::try_from(l["id"].as_i64()?).ok()?, i32::try_from(l["acca_id"].as_i64()?).ok()?);
-            let status = if l["runner"].as_str().unwrap_or("null") == winner { "won" } else { "lost" };
-            self.run("UPDATE accumulator_selections SET status = $1 WHERE id = $2", &[&status, &leg]).await?;
-            if slips.last() != Some(&slip) {
-                slips.push(slip);
-            }
-        }
-        for s in slips {
-            self.acca(s).await?;
-        }
+        self.legs(id, Some(winner)).await?;
         Some((bets.len(), winners))
     }
 }
@@ -253,14 +320,9 @@ impl Reads {
 
         let work = async {
             let tx = db.transaction().await.noted()?;
-            let min = tx.query_opt("SELECT value::text FROM site_settings WHERE key = 'turnover_min_odds' AND value IS NOT NULL", &[]).await.noted()?;
-            let min = match min {
-                Some(r) => Some(js::number(&r.try_get::<_, String>(0).noted()?)).filter(|v| v.is_finite() && *v >= 0.0),
-                None => None,
-            };
-            let mut book = Book { tx: &tx, min_odds: min.or_else(|| rule("/turnover/minOdds"))?, notices: Vec::new() };
+            let mut book = Book::open(&tx).await?;
             let (bets, winners) = book.market(market, winner).await?;
-            let notices = std::mem::take(&mut book.notices);
+            let notices: Vec<i32> = std::mem::take(&mut book.notices).into_iter().map(|n| n.0).collect();
             Some((bets, winners, notices, tx.commit().await.noted().is_some()))
         };
         let Some((bets, winners, notices, sure)) = work.await else {

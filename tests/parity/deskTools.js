@@ -11,6 +11,8 @@ const kit = { admins: null }; const sides = [['a', RUST], ['b', NODE]]; const ti
 /**
  * make(side) → { id, tokens }: কাজের আগের সারি; look(ctx) → কাজের পরের অবস্থা
  */
+/** Node অডিটগুলো একসাথে পাঠায়, তাই ক্রম বদলাতে পারে */
+const same = (k, s) => (k === 'audit' ? s.split('},{"actor_type"').map((p) => p.replace(/^\[\{"actor_type"|\}\]$/g, '')).sort().join('|') : s);
 async function pair(label, path, { make = async () => ({}), body = {}, look = async () => null, opt = {}, rust = true, who = kit.admins, quiet = false, before = null } = {}) {
   const got = []; ip++;
   for (const [i, [side, base]] of sides.entries()) {
@@ -26,7 +28,7 @@ async function pair(label, path, { make = async () => ({}), body = {}, look = as
   const text = (g, v) => hide(J(v, (k, x) => clock(x)) ?? 'null', g.tokens); const [x, y] = got;
   ok(x.r.rust === rust, `${label}: উত্তর দিয়েছে ${x.r.rust ? 'Rust' : 'Node'} ${x.r.status} ${x.r.headers.location || x.r.body.slice(0, 120)}`); ok(x.r.status === y.r.status && hide(x.r.body, x.tokens) === hide(y.r.body, y.tokens), `${label}: ${x.r.status} ${x.r.body.slice(0, 200)} ≠ ${y.r.status} ${y.r.body.slice(0, 200)}`);
   ok(hide(shape(x.r), x.tokens) === hide(shape(y.r), y.tokens), `${label}: হেডার\n  ${shape(x.r)}\n  ${shape(y.r)}`);
-  for (const k of ['state', 'flash', 'logs', 'audit']) ok(text(x, x[k]) === text(y, y[k]), `${label} ${k}:\n  Rust ${text(x, x[k])}\n  Node ${text(y, y[k])}`);
+  for (const k of ['state', 'flash', 'logs', 'audit']) ok(same(k, text(x, x[k])) === same(k, text(y, y[k])), `${label} ${k}:\n  Rust ${text(x, x[k])}\n  Node ${text(y, y[k])}`);
   for (const g of got) for (const l of g.logs) seen.add(l.action_type); tidy.push(got); return got;
 }
 const row = (table, cols = '*') => async (c) => one(`SELECT to_jsonb(t) - 'id' AS r FROM (SELECT ${cols} FROM ${table} WHERE id = $1) t`, [c.id]).then((x) => (x ? x.r : null));

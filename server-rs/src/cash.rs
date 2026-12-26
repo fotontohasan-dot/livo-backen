@@ -456,7 +456,7 @@ impl Desk<'_> {
                 self.run("INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1,$2::text::numeric,'ticket_refund',$3)", &[&user, &total, &format!("টিকেট রিফান্ড {name}")]).await?;
                 Done::to("/admin/tickets").say(say("admin_ticket_refunded").replacen("{value}", name, 1)).log("TICKET_ORDER_REFUNDED", redact::text(&format!("{name} — ৳{total}")))
             }
-            _ => return None,
+            _ => return self.judge(d).await,
         })
     }
 

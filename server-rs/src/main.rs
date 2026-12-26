@@ -15,6 +15,7 @@ mod entry;
 mod ewallet;
 mod gateway;
 mod guard;
+mod judge;
 mod limits;
 mod live;
 mod lobby;

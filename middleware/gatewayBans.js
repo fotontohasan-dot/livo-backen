@@ -59,7 +59,7 @@ const svc = (name) => require(`../services/${name}`);
 const DESK = {
   cache: (key) => svc('cache').del(key),
   active: (user) => svc('cache').del(svc('cacheKeys').userActiveStatus(user)),
-  settings: () => svc('settings').invalidateSettingsCache(),
+  async settings() { await svc('settings').invalidateSettingsCache(); await svc('settings').loadSettings(); },
   flags: () => svc('featureFlags').invalidateCache(),
   popup: () => svc('promoPopup').invalidate(),
   hosts: () => require('../utils/imageHosts').refresh(),
@@ -74,6 +74,7 @@ const DESK = {
     svc('notify').emitToUser(row.user_id, row); svc('notify').emitBadgeUpdate(row.user_id);
   },
   async push(id) { const { pool } = require('../db'); const row = (await pool.query('SELECT * FROM notifications WHERE id = $1', [id])).rows[0]; if (row) svc('notify').emitToUser(row.user_id, row); },
+  bets: (user, why) => svc('notify').emitMyBetsChanged(user, why),
   broadcast: (what) => svc('notify').emitBroadcast(what),
   referral: (user, deposit) => svc('referralRewards').afterDepositCommit(user, deposit),
   async gone(sids) { for (const sid of sids) await svc('sessionStore').destroySessionById(sid); },

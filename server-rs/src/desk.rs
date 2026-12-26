@@ -161,6 +161,9 @@ impl Fields {
             Some(v) => v.as_str(),
         }
     }
+    pub fn raw(&self, k: &str) -> &Value {
+        self.0.get(k).unwrap_or(&Value::Null)
+    }
     pub fn has(&self, k: &str) -> bool {
         self.0.contains_key(k)
     }
@@ -227,8 +230,9 @@ fn trim_start(s: &str) -> &str {
     s.trim_start_matches(js::is_ws)
 }
 /// Math.round
-fn round(n: f64) -> f64 {
-    (n + 0.5).floor()
+pub fn round(n: f64) -> f64 {
+    let low = n.floor();
+    if n - low >= 0.5 { low + 1.0 } else { low }
 }
 pub fn some(s: &str) -> Option<&str> {
     Some(s).filter(|s| !s.is_empty())
@@ -274,6 +278,12 @@ pub struct Line {
     /// শুধু admin_logs-এ
     pub only: bool,
 }
+fn prefers_html(accept: &str) -> Option<bool> {
+    match (accept.contains("text/html"), accept.contains("json")) {
+        (true, true) => None,
+        (html, _) => Some(html),
+    }
+}
 /// কাজের ফল
 #[derive(Default)]
 pub struct Done {
@@ -291,6 +301,9 @@ impl Done {
     }
     pub fn say(self, message: String) -> Done {
         Done { flash: Some(("success", message)), ..self }
+    }
+    pub fn fail(self, message: String) -> Done {
+        Done { flash: Some(("error", message)), ..self }
     }
     pub fn log(mut self, action: &'static str, details: String) -> Done {
         self.log.push(Line { action, details, system: None, only: false });
@@ -322,6 +335,8 @@ pub struct Desk<'a> {
     pub say: &'a Texts,
     /// আগের পাতা, শুধু নিজের সাইটের (utils/redirectBack.js)
     pub back: Option<String>,
+    /// উত্তর পাতা চায়, না JSON (req.accepts); স্পষ্ট না হলে None
+    pub html: Option<bool>,
     pub tz: &'a str,
     pub ip: String,
     pub accounts: &'a crate::accounts::Accounts,
@@ -373,7 +388,7 @@ impl Desk<'_> {
         }
     }
     /// datetime-local ঘর, ব্যবসায়িক সময়ে → UTC-র সময় (annTime); ফাঁকা হলে None-ই মান
-    async fn moment(&self, k: &str) -> Option<Option<String>> {
+    pub async fn moment(&self, k: &str) -> Option<Option<String>> {
         let raw = js::trim(self.f.text(k)?);
         if raw.is_empty() {
             return Some(None);
@@ -1000,11 +1015,14 @@ impl Reads {
         let user: &User = admin.session.user.as_ref()?;
         let who = self.viewer(user.id, &db).await?;
         let given = some(f.text("_csrf")?).unwrap_or(text("x-csrf-token")?);
-        let allowed = if d.permission == "super_admin" { who.boss } else { who.can(d.permission) };
+        let allowed = if d.permission == "super_admin" { who.boss } else { who.can(d.permission) || (d.name == "settings" && who.can("bonus_manage")) };
         (allowed && self.sessions.csrf_ok(&admin.session, given) && (admin.confirmed || !d.recent)).then_some(())?;
         let encoding = accepted(h)?;
         let say = self.texts.get(is_english(Some(&admin.session), h))?;
         let general = self.general.hit(Who::User(user.id), &USER)?;
+        if req.uri.path().contains("/api/") {
+            self.api.hit(Who::User(user.id), &crate::limits::API)?;
+        }
         (ip.is_ipv4() && self.accounts.shared_tally() && self.accounts.on()).then_some(())?;
         // সীমাগুলো Node-এর ক্রমে; হেডারে শেষেরটা
         let mut limits: Vec<(String, &'static Limit)> = Vec::new();
@@ -1043,7 +1061,7 @@ impl Reads {
                 crate::totp::spend(&tx, "users", user.id, f.text("twofa_code")?).await?;
                 tx.execute("UPDATE users SET admin_2fa_verified_at = NOW() WHERE id = $1", &[&user.id]).await.noted()?;
             }
-            let desk = Desk { tx: &tx, me: user.id, name, who: &who, f: &f, say: &say, back: back(text("referer")?, text("host")?), tz: &self.business_tz, ip: ip.to_string(), accounts: &self.accounts, languages: &self.texts };
+            let desk = Desk { tx: &tx, me: user.id, name, who: &who, f: &f, say: &say, back: back(text("referer")?, text("host")?), html: prefers_html(text("accept")?), tz: &self.business_tz, ip: ip.to_string(), accounts: &self.accounts, languages: &self.texts };
             let done = desk.go(&d).await?;
             Some((done, tx.commit().await.noted().is_some()))
         }
