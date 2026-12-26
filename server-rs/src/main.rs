@@ -1,0 +1,210 @@
+//! Livo-র Rust সার্ভার। PORT-এ শোনে, নিজের নেওয়া অনুরোধ মেটায়, বাকি সব ভেতরের Node-এ পাঠায় (server.js)।
+mod assets;
+mod config;
+mod proxy;
+
+use bytes::Bytes;
+use futures_util::TryStreamExt;
+use http_body_util::{combinators::BoxBody, BodyExt, Full, StreamBody};
+use hyper::body::{Frame, Incoming};
+use hyper::header::{self, HeaderMap};
+use hyper::server::conn::http1;
+use hyper::service::service_fn;
+use hyper::{Request, Response, StatusCode};
+use hyper_util::rt::{TokioIo, TokioTimer};
+use std::collections::HashMap;
+use std::convert::Infallible;
+use std::net::IpAddr;
+use std::process::ExitCode;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tokio::io::AsyncReadExt;
+use tokio::net::TcpListener;
+use tokio::signal::unix::{signal, SignalKind};
+use tokio::sync::watch;
+use tokio_util::task::TaskTracker;
+
+pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
+pub type Body = BoxBody<Bytes, BoxError>;
+
+pub fn full(b: impl Into<Bytes>) -> Body {
+    Full::new(b.into()).map_err(|e: Infallible| match e {}).boxed()
+}
+pub fn file_body(f: tokio::fs::File, len: u64) -> Body {
+    StreamBody::new(tokio_util::io::ReaderStream::with_capacity(f.take(len), 64 * 1024).map_ok(Frame::data).map_err(BoxError::from)).boxed()
+}
+
+/// Node যে IP-কে ৪০৩ দিয়েছে তার ফাইলের অনুরোধও কিছুক্ষণ Node ঠিক করে, যাতে ফায়ারওয়ালের ব্লক ফাইলেও চলে।
+const WATCH: Duration = Duration::from_secs(60);
+const WATCH_MAX: usize = 20_000;
+
+struct App {
+    cfg: config::Config,
+    assets: Arc<assets::Assets>,
+    node: proxy::Node,
+    refused: Mutex<HashMap<IpAddr, Instant>>,
+}
+
+impl App {
+    /// ক্লায়েন্টের আসল IP, Express-এর 'trust proxy' = hops নিয়মে
+    fn client_ip(&self, h: &HeaderMap, peer: IpAddr) -> IpAddr {
+        if self.cfg.hops == 0 {
+            return peer;
+        }
+        let chain: Vec<&str> = h.get_all("x-forwarded-for").iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(',')).map(str::trim).filter(|s| !s.is_empty()).collect();
+        let at = chain.len().saturating_sub(self.cfg.hops as usize);
+        chain.get(at).and_then(|s| s.parse().ok()).unwrap_or(peer)
+    }
+
+    fn is_refused(&self, ip: IpAddr) -> bool {
+        self.refused.lock().map_or(true, |m| m.get(&ip).is_some_and(|t| t.elapsed() < WATCH))
+    }
+
+    fn note_refused(&self, ip: IpAddr) {
+        if let Ok(mut m) = self.refused.lock() {
+            if m.len() >= WATCH_MAX {
+                m.retain(|_, t| t.elapsed() < WATCH);
+            }
+            if m.len() < WATCH_MAX {
+                m.insert(ip, Instant::now());
+            }
+        }
+    }
+
+    /// রিডাইরেক্ট বা CDN যাচাই লাগতে পারে এমন অনুরোধ Node-এর (middleware/edgeGuard.js, app.js CANONICAL_HOST)
+    fn node_decides(&self, h: &HeaderMap) -> bool {
+        if self.cfg.origin_secret || h.contains_key("x-forwarded-host") {
+            return true;
+        }
+        if self.cfg.production && h.get("x-forwarded-proto").is_some_and(|v| v != "https") {
+            return true;
+        }
+        let host = h.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
+        !self.cfg.canonical_host.is_empty() && host != self.cfg.canonical_host
+    }
+
+    async fn handle(&self, req: Request<Incoming>, peer: IpAddr) -> Response<Body> {
+        let ip = self.client_ip(req.headers(), peer);
+        if !self.node_decides(req.headers()) && !self.is_refused(ip) {
+            if let Some(r) = self.assets.serve(&req).await {
+                return r;
+            }
+        }
+        let res = self.node.forward(req, peer).await;
+        if res.status() == StatusCode::FORBIDDEN {
+            self.note_refused(ip);
+        }
+        res
+    }
+}
+
+fn spawn_node(cfg: &config::Config) -> std::io::Result<tokio::process::Child> {
+    let mut c = tokio::process::Command::new(&cfg.node_command[0]);
+    c.args(&cfg.node_command[1..])
+        .current_dir(&cfg.root)
+        .env("PORT", cfg.node_port.to_string())
+        .env("BIND_HOST", "127.0.0.1")
+        .env("TRUST_PROXY_HOPS", (cfg.hops + 1).to_string());
+    // Rust হঠাৎ মারা গেলে Node যেন একা পড়ে না থাকে
+    unsafe {
+        c.pre_exec(|| {
+            #[cfg(target_os = "linux")]
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    c.spawn()
+}
+
+async fn run() -> Result<u8, BoxError> {
+    let cfg = config::Config::from_env()?;
+    let assets = Arc::new(assets::Assets::load(&cfg.root, cfg.built_js)?);
+    let listener = TcpListener::bind(("0.0.0.0", cfg.port)).await?;
+    let (mut term, mut int) = (signal(SignalKind::terminate())?, signal(SignalKind::interrupt())?);
+    let mut node = spawn_node(&cfg)?;
+    println!("✅ Rust সার্ভার পোর্ট {} ({}টা ফাইল), ভেতরে Node পোর্ট {}", cfg.port, assets.len(), cfg.node_port);
+
+    let app = Arc::new(App { node: proxy::Node::new(cfg.node_port, cfg.hops), cfg, assets, refused: Mutex::default() });
+    let (stop, stopping) = watch::channel(false);
+    let open = TaskTracker::new();
+    let mut http = http1::Builder::new();
+    // ধীরে পাঠানো হেডারে সংযোগ আটকে না থাকে (utils/serverTimeouts.js)
+    http.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(30)).preserve_header_case(true);
+
+    let code = loop {
+        tokio::select! {
+            conn = listener.accept() => {
+                let (stream, peer) = match conn {
+                    Ok(c) => c,
+                    Err(e) => {
+                        eprintln!("[gateway] accept: {e}");
+                        tokio::time::sleep(Duration::from_millis(50)).await;
+                        continue;
+                    }
+                };
+                let _ = stream.set_nodelay(true);
+                let app = app.clone();
+                let service = service_fn(move |req| {
+                    let app = app.clone();
+                    async move { Ok::<_, Infallible>(app.handle(req, peer.ip()).await) }
+                });
+                let conn = http.serve_connection(TokioIo::new(stream), service).with_upgrades();
+                let mut stopping = stopping.clone();
+                open.spawn(async move {
+                    let mut conn = std::pin::pin!(conn);
+                    tokio::select! {
+                        _ = conn.as_mut() => return,
+                        _ = stopping.wait_for(|s| *s) => conn.as_mut().graceful_shutdown(),
+                    }
+                    let _ = conn.await;
+                });
+            }
+            // Node থামলে এটাও থামে: প্ল্যাটফর্ম দুটোকেই আবার চালু করে
+            status = node.wait() => {
+                let status = status?;
+                eprintln!("❌ Node থেমে গেছে: {status}");
+                return Ok(status.code().and_then(|c| u8::try_from(c).ok()).filter(|c| *c != 0).unwrap_or(1));
+            }
+            _ = term.recv() => break libc::SIGTERM,
+            _ = int.recv() => break libc::SIGINT,
+        }
+    };
+
+    // আগে চলমান অনুরোধ শেষ, তারপর Node-কে থামতে বলা (server.js gracefulShutdown)
+    drop(listener);
+    let _ = stop.send(true);
+    open.close();
+    let _ = tokio::time::timeout(Duration::from_secs(8), open.wait()).await;
+    if let Some(pid) = node.id().and_then(|p| i32::try_from(p).ok()) {
+        unsafe { libc::kill(pid, code) };
+    }
+    let status = tokio::time::timeout(Duration::from_secs(15), node.wait()).await;
+    Ok(match status {
+        Ok(Ok(s)) if s.success() => 0,
+        _ => {
+            let _ = node.kill().await;
+            1
+        }
+    })
+}
+
+fn main() -> ExitCode {
+    let rt = match tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build() {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("❌ {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let code = match rt.block_on(run()) {
+        Ok(c) => ExitCode::from(c),
+        Err(e) => {
+            eprintln!("❌ Rust সার্ভার চালু হয়নি: {e}");
+            ExitCode::FAILURE
+        }
+    };
+    rt.shutdown_background();
+    code
+}

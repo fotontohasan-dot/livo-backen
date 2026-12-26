@@ -72,7 +72,8 @@ module.exports = {
   webServer: process.env.E2E_SKIP_WEBSERVER ? undefined : {
     // প্রোডাকশনের আসল এন্ট্রিপয়েন্ট — app.js এখন শুধু Express অ্যাপ এক্সপোর্ট করে,
     // নিজে থেকে listen/migration চালায় না।
-    command: 'node server.js',
+    // E2E_SERVER_COMMAND: Rust সার্ভারের ভেতর দিয়ে চালাতে (.github/workflows/rust.yml)
+    command: process.env.E2E_SERVER_COMMAND || 'node server.js',
     url: `${BASE_URL}/health`,
     reuseExistingServer: !process.env.CI,
     timeout: 120000,

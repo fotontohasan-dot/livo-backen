@@ -37,3 +37,18 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD curl -fs http://localhost:${PORT:-3000}/health || exit 1
 CMD ["node", "server.js"]
+
+# ==================== ঐচ্ছিক: সামনে Rust সার্ভার (server-rs/README.md) ====================
+# docker build --target production-rust .
+FROM rust:1-alpine AS rust-build
+RUN apk add --no-cache musl-dev
+WORKDIR /src
+COPY server-rs/ ./
+RUN cargo build --release --locked && cp target/release/livo_server /livo_server
+
+FROM production AS production-rust
+COPY --from=rust-build /livo_server /usr/local/bin/livo_server
+CMD ["livo_server"]
+
+# target ছাড়া বিল্ড করলে আগের মতো Node-এর ইমেজই হয়
+FROM production

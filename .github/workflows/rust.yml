@@ -6,7 +6,7 @@ on:
     branches: [ "rust-migration" ]
   pull_request:
     branches: [ "main", "staging" ]
-    paths: [ "native/**", "utils/**", "services/gameThumbMatch.js", "tests/parity/**", "scripts/buildRust.js", ".github/workflows/rust.yml" ]
+    paths: [ "native/**", "utils/**", "services/gameThumbMatch.js", "tests/parity/**", "scripts/buildRust.js", "server-rs/**", "Dockerfile", "server.js", ".github/workflows/rust.yml" ]
   workflow_dispatch:
 
 permissions:
@@ -63,3 +63,115 @@ jobs:
       run: |
         npm run build:rust
         npx jest --coverage=false tests/parity
+
+  # Rust সার্ভার সামনে, Node ভেতরে: উত্তর মেলানো, তারপর আসল ব্রাউজারের টেস্ট একই সার্ভারের ভেতর দিয়ে
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bet420_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/bet420_test
+      DATABASE_SSL: false
+      SESSION_SECRET: test_secret_key_for_ci_only
+      REDIS_ENABLED: false
+      SESSION_STORE_TYPE: postgres
+      SSLCZ_IS_LIVE: false
+      VAPID_SUBJECT: mailto:test@example.com
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Use Node.js 22.x
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22.x
+        cache: 'npm'
+
+    - name: Install dependencies
+      run: npm ci --legacy-peer-deps
+
+    - name: Build browser files
+      run: npm run build
+
+    - name: Build and test the Rust server
+      working-directory: server-rs
+      run: cargo test --locked && cargo build --release --locked
+
+    - name: Compare with Node
+      env:
+        PORT: 4200
+        NODE_INTERNAL_PORT: 4201
+        PUBLIC_APP_URL: http://localhost:4200
+        FRONTEND_URL: http://localhost:4200
+        NODE_ENV: development
+        FIREWALL_BAN_ENABLED: false
+        DISABLE_BACKGROUND_WORKER: true
+      run: |
+        ./server-rs/target/release/livo_server & PID=$!
+        for i in $(seq 60); do curl -sf localhost:4200/health >/dev/null && break; sleep 2; done
+        node tests/parity/gateway.js
+        kill -TERM $PID && wait $PID
+
+    - name: Install Playwright browser
+      run: npx playwright install --with-deps chromium
+
+    - name: Browser tests through the Rust server
+      env:
+        NODE_ENV: test
+        PUBLIC_APP_URL: http://localhost:3000
+        FRONTEND_URL: http://localhost:3000
+        E2E_BASE_URL: http://localhost:3000
+        E2E_SERVER_COMMAND: ./server-rs/target/release/livo_server
+      run: npx playwright test
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bet420_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Build the image
+      run: docker build --target production-rust -t livo-rust .
+
+    - name: Boot in production mode with a 512 MB limit
+      run: |
+        docker run -d --name livo --network host --memory 512m \
+          -e PORT=3000 -e DATABASE_URL=postgres://postgres:postgres@localhost:5432/bet420_test -e DATABASE_SSL=false \
+          -e REDIS_ENABLED=false -e SESSION_STORE_TYPE=postgres -e PROCESS_ROLE=all -e PUBLIC_APP_URL=https://localhost:3000 \
+          -e SESSION_SECRET=ci-boot-smoke-secret-ci-boot-smoke-secret-ci-boot-smoke-0123456789 \
+          -e KYC_ENCRYPTION_KEY=ci-boot-smoke-kyc-ci-boot-smoke-kyc-01 -e SETTINGS_ENCRYPTION_KEY=ci-boot-smoke-settings-ci-boot-smoke-02 \
+          -e BACKUP_ENCRYPTION_KEY=ci-boot-smoke-backup-ci-boot-smoke-03 livo-rust
+        for i in $(seq 45); do curl -sf localhost:3000/health >/dev/null && ok=1 && break; sleep 2; done
+        [ "$ok" = 1 ] || { docker logs livo; exit 1; }
+        curl -sf -H 'X-Forwarded-Proto: https' localhost:3000/login | grep -q csrf
+        # প্রোডাকশনে public/-এর JS সোর্স নয়, বিল্ড করা কপি যায়
+        curl -sf -H 'X-Forwarded-Proto: https' localhost:3000/js/csrf-inject.js | cmp - <(docker exec livo cat build/public/js/csrf-inject.js)
+        docker stats --no-stream livo
+        docker stop -t 30 livo
+        [ "$(docker inspect -f '{{.State.ExitCode}}' livo)" = 0 ] || { docker logs --tail 40 livo; exit 1; }

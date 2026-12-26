@@ -1,0 +1,157 @@
+//! অনুরোধ Node-এ পাঠানো। বডি স্ট্রিম হয়; WebSocket (Socket.IO) দুই দিকে জোড়া লাগে।
+use http_body_util::BodyExt;
+use hyper::body::Incoming;
+use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
+use hyper::{Request, Response, StatusCode, Uri};
+use hyper_util::client::legacy::{connect::HttpConnector, Client};
+use hyper_util::rt::{TokioExecutor, TokioIo};
+use std::net::IpAddr;
+use std::time::Duration;
+
+use crate::{full, Body};
+
+pub struct Node {
+    client: Client<HttpConnector, Incoming>,
+    authority: String,
+    trusts_client: bool,
+}
+
+/// শুধু এক সংযোগের জন্য প্রযোজ্য হেডার
+const HOP: [&str; 6] = ["connection", "keep-alive", "proxy-connection", "te", "trailer", "upgrade"];
+const XFF: HeaderName = HeaderName::from_static("x-forwarded-for");
+
+fn strip_hop(h: &mut HeaderMap) {
+    let named: Vec<HeaderName> = h
+        .get_all(header::CONNECTION)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .filter_map(|n| n.trim().parse().ok())
+        .filter(|n: &HeaderName| *n != header::CONTENT_LENGTH && *n != header::TRANSFER_ENCODING && *n != header::HOST)
+        .collect();
+    for n in named {
+        h.remove(n);
+    }
+    for n in HOP {
+        h.remove(n);
+    }
+}
+
+/// Node যেন আগের মতোই আসল ক্লায়েন্ট IP পায়: এই সংযোগের ঠিকানা তালিকার শেষে বসে, Node এক hop বেশি বিশ্বাস করে।
+fn forward_ip(h: &mut HeaderMap, peer: IpAddr, trusts_client: bool) {
+    if !trusts_client {
+        // সামনে কোনো প্রক্সি নেই: ক্লায়েন্টের নিজের লেখা X-Forwarded-* জাল হতে পারে
+        for n in ["x-forwarded-for", "x-forwarded-proto", "x-forwarded-host"] {
+            h.remove(n);
+        }
+    }
+    let mut chain: Vec<String> = h.get_all(&XFF).iter().filter_map(|v| v.to_str().ok()).map(String::from).collect();
+    chain.push(peer.to_string());
+    if let Ok(v) = HeaderValue::from_str(&chain.join(", ")) {
+        h.insert(XFF, v);
+    }
+}
+
+fn wants_upgrade(h: &HeaderMap) -> bool {
+    h.contains_key(header::UPGRADE) && h.get(header::CONNECTION).and_then(|v| v.to_str().ok()).is_some_and(|v| v.to_ascii_lowercase().contains("upgrade"))
+}
+
+fn unavailable() -> Response<Body> {
+    let mut r = Response::new(full("Service Unavailable"));
+    *r.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
+    r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    r.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
+    r
+}
+
+impl Node {
+    pub fn new(port: u16, hops: u8) -> Node {
+        let mut c = HttpConnector::new();
+        c.set_nodelay(true);
+        c.set_connect_timeout(Some(Duration::from_secs(5)));
+        let client = Client::builder(TokioExecutor::new())
+            // Node ৫ সেকেন্ডে অলস সংযোগ কাটে; তার আগেই এ পাশে বাদ, যাতে কাটা সংযোগে POST না যায়
+            .pool_idle_timeout(Duration::from_secs(3))
+            .pool_timer(hyper_util::rt::TokioTimer::new())
+            // টাকার অনুরোধ যেন কখনো দুবার না যায়
+            .retry_canceled_requests(false)
+            .http1_preserve_header_case(true)
+            .build(c);
+        Node { client, authority: format!("127.0.0.1:{port}"), trusts_client: hops > 0 }
+    }
+
+    pub async fn forward(&self, mut req: Request<Incoming>, peer: IpAddr) -> Response<Body> {
+        let target = req.uri().path_and_query().map_or("/", |p| p.as_str());
+        let Ok(uri) = Uri::builder().scheme("http").authority(self.authority.as_str()).path_and_query(target).build() else {
+            let mut r = Response::new(full(""));
+            *r.status_mut() = StatusCode::BAD_REQUEST;
+            return r;
+        };
+        let upgrade = wants_upgrade(req.headers()).then(|| (hyper::upgrade::on(&mut req), req.headers().get(header::UPGRADE).cloned()));
+        *req.uri_mut() = uri;
+        strip_hop(req.headers_mut());
+        forward_ip(req.headers_mut(), peer, self.trusts_client);
+        if let Some((_, Some(proto))) = &upgrade {
+            req.headers_mut().insert(header::CONNECTION, HeaderValue::from_static("Upgrade"));
+            req.headers_mut().insert(header::UPGRADE, proto.clone());
+        }
+
+        let mut res = match self.client.request(req).await {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("[gateway] Node সাড়া দেয়নি: {e}");
+                return unavailable();
+            }
+        };
+        if res.status() == StatusCode::SWITCHING_PROTOCOLS {
+            if let Some((client_side, _)) = upgrade {
+                let node_side = hyper::upgrade::on(&mut res);
+                tokio::spawn(async move {
+                    if let (Ok(a), Ok(b)) = tokio::join!(client_side, node_side) {
+                        let _ = tokio::io::copy_bidirectional(&mut TokioIo::new(a), &mut TokioIo::new(b)).await;
+                    }
+                });
+            }
+            return res.map(|_| full(""));
+        }
+        // Node "Connection: close" বললে (ফায়ারওয়াল) ক্লায়েন্টের সংযোগও বন্ধ হয়
+        let close = res.headers().get(header::CONNECTION).is_some_and(|v| v.as_bytes().eq_ignore_ascii_case(b"close"));
+        strip_hop(res.headers_mut());
+        if close {
+            res.headers_mut().insert(header::CONNECTION, HeaderValue::from_static("close"));
+        }
+        res.map(|b| b.map_err(|e| -> crate::BoxError { e.into() }).boxed())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn xff(existing: Option<&'static str>, trusts: bool) -> String {
+        let mut h = HeaderMap::new();
+        if let Some(v) = existing {
+            h.insert(XFF, HeaderValue::from_static(v));
+        }
+        forward_ip(&mut h, "10.0.0.9".parse().unwrap(), trusts);
+        h[XFF].to_str().unwrap().to_string()
+    }
+
+    #[test]
+    fn client_ip_chain() {
+        assert_eq!(xff(None, true), "10.0.0.9");
+        assert_eq!(xff(Some("1.2.3.4, 5.6.7.8"), true), "1.2.3.4, 5.6.7.8, 10.0.0.9");
+        assert_eq!(xff(Some("1.2.3.4"), false), "10.0.0.9", "জাল হেডার বাদ");
+    }
+
+    #[test]
+    fn connection_header_cannot_remove_framing() {
+        let mut h = HeaderMap::new();
+        h.insert(header::CONNECTION, HeaderValue::from_static("close, content-length, x-secret"));
+        h.insert(header::CONTENT_LENGTH, HeaderValue::from_static("5"));
+        h.insert("x-secret", HeaderValue::from_static("1"));
+        strip_hop(&mut h);
+        assert!(h.contains_key(header::CONTENT_LENGTH) && !h.contains_key("x-secret") && !h.contains_key(header::CONNECTION));
+    }
+}

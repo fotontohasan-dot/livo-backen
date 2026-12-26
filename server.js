@@ -235,7 +235,7 @@ async function startServer(opts = {}) {
       await require('./utils/imageHosts').start(); // CSP img-src-এর ডোমেইন তালিকা
       await new Promise((resolve, reject) => {
         server.once('error', reject);
-        server.listen(PORT, '0.0.0.0', resolve);
+        server.listen(PORT, process.env.BIND_HOST || '0.0.0.0', resolve); // Rust সার্ভারের পেছনে থাকলে 127.0.0.1 (server-rs)
       });
       console.log(`✅ Server running on port ${PORT}`);
       // গেম কার্ডের ছবি (public/images/games) — PROCESS_ROLE=web-এ ব্যাকগ্রাউন্ড sync চলে না, তাই এখানেই বসানো
