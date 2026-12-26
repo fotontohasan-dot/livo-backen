@@ -157,6 +157,8 @@ async function fill(u, i) {
   await q('INSERT INTO app_installs (user_id, platform, bonus) VALUES ($1, \'android\', 0)', [members[1].id]);
   await new Promise((r) => setTimeout(r, 65000)); // দুই পাশের এক মিনিটের ক্যাশ
   const filters = ['', ...['hot', 'slots', 'live', 'poker', 'sports', 'fishing', 'lottery', 'esports'].map((t) => `?tab=${t}`), '?provider=scorpio', '?provider=scorpio&brand=JILI', '?provider=db-live', '?provider=panda-sports', '?category=slots', '?letter=b', '?tab=slots&page=2', '?provider=scorpio&page=2', '?q=fish', '?q=lucky&page=1', '?q=7', '?tab=x', '?page=0'];
+  // ৫ মিনিটে একবার হোম Node-কে দেওয়া হয় (lobby.rs node_turn); সেই পালা আগে শেষ করা
+  await get(RUST, '/', { headers: { 'x-forwarded-for': '198.51.104.99' } });
   for (const [i, f] of filters.entries()) await compare('হোম', `/${f}`, { headers: { ...(i % 2 ? { cookie: 'lang=en' } : {}), 'x-forwarded-for': `198.51.104.${i}` } });
   for (const u of members.slice(0, 3)) await compare('হোম লগইন', '/', { cookie: u.cookie }); await compare('হোম অ্যাপ', '/', { cookie: members[4].cookie, headers: { 'user-agent': 'X Bet420App/3' } });
   for (const [i, f] of ['', '?category=slots', '?category=all&provider=db-slots', '?provider=scorpio&page=2', '?q=fish', '?q=super', '?page=99', '?category=fishing&q=hunter'].entries()) {
