@@ -6,6 +6,7 @@ use base64::prelude::{Engine, BASE64_STANDARD_NO_PAD};
 use bytes::Bytes;
 use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::{Method, Request, Response, StatusCode};
+use livo_core::money;
 use serde_json::{json, Map, Value};
 use sha1::{Digest, Sha1};
 use std::collections::HashMap;
@@ -21,6 +22,7 @@ use crate::db::{Db, Noted};
 use crate::bets::{valid_reference, Bettor, Slip};
 use crate::claims::{Claim, Claimer, Done, Input, Said};
 use crate::limits::{Counter, Limit, Who, API, BETS, CLAIMS, GUEST, REWARDS, USER};
+use crate::matches;
 use crate::payments::Pay;
 use crate::rewards::{self, number};
 use crate::session::{is_english, Session, Sessions, User};
@@ -54,6 +56,13 @@ enum Route {
     WheelStatus,
     WheelResult,
     DailyTurnover,
+    ChatStatus,
+    ChatHistory,
+    CsrfToken,
+    DepositMethods,
+    TurnoverStatus,
+    MyBets,
+    Markets(i32),
 }
 impl Route {
     fn find(path: &str) -> Option<Route> {
@@ -77,20 +86,31 @@ impl Route {
             "/profile/api/wheel-status" => Route::WheelStatus,
             "/profile/wheel/result" => Route::WheelResult,
             "/profile/api/daily-turnover" => Route::DailyTurnover,
+            "/chat/status" => Route::ChatStatus,
+            "/chat/history" => Route::ChatHistory,
+            "/csrf-token" => Route::CsrfToken,
+            "/payment/deposit/methods" => Route::DepositMethods,
+            "/payment/withdraw/turnover-status" => Route::TurnoverStatus,
+            "/matches/api/my-bets" => Route::MyBets,
             _ => {
-                let id = path.strip_prefix("/tournaments/api/")?.strip_suffix("/summary")?;
+                let (id, route): (_, fn(i32) -> Route) = match path.strip_prefix("/tournaments/api/") {
+                    Some(rest) => (rest.strip_suffix("/summary")?, Route::Tournament),
+                    None => (path.strip_prefix("/matches/")?.strip_suffix("/markets")?, Route::Markets),
+                };
                 // শুধু সাধারণ লেখা সংখ্যা; বাকি রূপ (01, +1, 1e3) Node বোঝে
                 (id.bytes().all(|b| b.is_ascii_digit()) && !id.starts_with('0')).then_some(())?;
-                Route::Tournament(id.parse().ok()?)
+                route(id.parse().ok()?)
             }
         })
     }
     fn needs_login(self) -> bool {
-        !matches!(self, Route::LiveMatches | Route::Ticker | Route::RecentWins)
+        !matches!(self, Route::LiveMatches | Route::Ticker | Route::RecentWins | Route::CsrfToken | Route::Markets(_))
     }
     fn feature(self) -> Option<&'static str> {
         match self {
-            Route::LiveMatches => Some("sports"),
+            Route::LiveMatches | Route::MyBets | Route::Markets(_) => Some("sports"),
+            Route::ChatStatus | Route::ChatHistory => Some("live_chat"),
+            Route::TurnoverStatus => Some("withdrawal"),
             Route::Badges | Route::UnreadCount => Some("notifications"),
             Route::RecentWins => Some("games"),
             Route::Tournaments | Route::Tournament(_) => Some("tournaments"),
@@ -100,12 +120,12 @@ impl Route {
             Route::CashbackModal => Some("cashback"),
             Route::MissionsModal => Some("missions"),
             Route::FreeBetModal => Some("free_bet"),
-            Route::Balance | Route::Ticker | Route::RewardBadges | Route::PeriodicModal | Route::ContestModal | Route::RewardReset | Route::WheelResult => None,
+            Route::Balance | Route::Ticker | Route::RewardBadges | Route::PeriodicModal | Route::ContestModal | Route::RewardReset | Route::WheelResult | Route::CsrfToken | Route::DepositMethods => None,
         }
     }
     fn cache_control(self) -> &'static str {
         match self {
-            Route::Tournaments | Route::Tournament(_) => "no-store",
+            Route::Tournaments | Route::Tournament(_) | Route::DepositMethods | Route::TurnoverStatus => "no-store",
             _ if self == Route::RewardBadges || self.is_modal() || self.counts_as_claim() => "no-store",
             _ => "no-store, private",
         }
@@ -162,6 +182,7 @@ pub struct Reads {
     switches: Mutex<Option<(Instant, Switches)>>,
     live: tokio::sync::Mutex<Option<Live>>,
     tournaments: tokio::sync::Mutex<Option<(Instant, Bytes)>>,
+    views: tokio::sync::Mutex<HashMap<i32, (Instant, matches::View)>>,
     pub business_tz: String,
 }
 
@@ -197,6 +218,7 @@ impl Reads {
             switches: Mutex::default(),
             live: tokio::sync::Mutex::default(),
             tournaments: tokio::sync::Mutex::default(),
+            views: tokio::sync::Mutex::default(),
             business_tz: Some(var("BUSINESS_TIMEZONE")).filter(|v| !v.is_empty()).unwrap_or_else(|| "Asia/Dhaka".into()),
         })
     }
@@ -205,7 +227,7 @@ impl Reads {
     pub async fn serve<B>(&self, req: &Request<B>, ip: IpAddr) -> Option<Response<Body>> {
         let route = Route::find(req.uri().path())?;
         let h = req.headers();
-        if req.method() != Method::GET || !(matches!(req.uri().query(), None | Some("")) || ((route.is_modal() || route == Route::DailyTurnover) && req.uri().query() == Some("fresh=1"))) || h.contains_key(header::ORIGIN) || h.contains_key("x-request-id") || h.contains_key("x-api-key") {
+        if req.method() != Method::GET || !(matches!(req.uri().query(), None | Some("")) || ((route.is_modal() || route == Route::DailyTurnover) && req.uri().query() == Some("fresh=1")) || matches!(route, Route::MyBets | Route::Markets(_))) || h.contains_key(header::ORIGIN) || h.contains_key("x-request-id") || h.contains_key("x-api-key") {
             return None;
         }
         let encoding = accepted(h)?;
@@ -274,6 +296,14 @@ impl Reads {
             Route::MissionsModal => rewards::missions_modal(db, user?.id, tz).await?.to_string().into(),
             Route::FreeBetModal => rewards::free_bet_modal(db, user?.id).await?.to_string().into(),
             Route::ContestModal => rewards::contest_modal(db, user?.id, tz).await?.to_string().into(),
+            Route::ChatStatus => chat_status(user?.id, db).await?,
+            Route::ChatHistory => chat_history(user?.id, db).await?,
+            // সেশনে টোকেন না থাকলে Node বানায়
+            Route::CsrfToken => json!({ "token": session.as_ref()?.csrf()?, "authenticated": user.is_some() }).to_string().into(),
+            Route::DepositMethods => deposit_methods(db).await?,
+            Route::TurnoverStatus => turnover_status(user?.id, db).await?,
+            Route::MyBets => matches::my_bets(db, user?.id, &matches::Page::parse(req.uri().query())?).await?,
+            Route::Markets(id) => self.markets(id, &matches::tab(req.uri().query())?, db).await?,
         };
         if let Some(s) = &session {
             self.sessions.touch(s, db).await?;
@@ -326,6 +356,19 @@ impl Reads {
         let out = body[usize::from(english)].clone();
         *cached = Some(Live { at: Instant::now(), body });
         Some(out)
+    }
+
+    /// একই ম্যাচ অনেকে একসাথে দেখলে ২ সেকেন্ডে একবারই ডাটাবেস পড়া (Node-এর একই সময়)
+    async fn markets(&self, id: i32, tab: &str, db: &Client) -> Option<Bytes> {
+        let mut views = self.views.lock().await;
+        if let Some((_, v)) = views.get(&id).filter(|(at, _)| at.elapsed() < Duration::from_secs(2)) {
+            return Some(v.show(tab));
+        }
+        views.retain(|_, (at, _)| at.elapsed() < Duration::from_secs(2));
+        let v = matches::view(db, id, self.max_age_ms).await?;
+        let body = v.show(tab);
+        views.insert(id, (Instant::now(), v));
+        Some(body)
     }
 
     /// routes/tournaments.js GET /api/list; Node-এর মতো ১০ সেকেন্ড ক্যাশ
@@ -679,6 +722,78 @@ fn game(r: &tokio_postgres::Row) -> Option<Value> {
     put("data_stale", r.try_get::<_, bool>(14).noted()?.into());
     put("synced_at", text(13)?.into());
     Some(Value::Object(m))
+}
+
+const ISO: &str = r#"'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'"#;
+
+async fn chat_status(user: i32, db: &Client) -> Option<Bytes> {
+    let r = db.query_one("SELECT COALESCE(NULLIF(support_status, ''), 'ai')::text FROM users WHERE id = $1", &[&user]).await.noted()?;
+    Some(json!({ "status": r.try_get::<_, String>(0).noted()? }).to_string().into())
+}
+
+/// routes/chat.js GET /history। অপঠিত বার্তা থাকলে Node: সেটা পড়া দাগায় ও অ্যাডমিনকে জানায়
+async fn chat_history(user: i32, db: &Client) -> Option<Bytes> {
+    let sql = format!(
+        "SELECT id, sender_id, receiver_id, message, is_admin, is_read, is_bot, file_url, file_type::text, to_char(created_at, {ISO}), is_admin AND NOT is_read AND receiver_id = $1
+           FROM (SELECT * FROM chat_messages WHERE sender_id = $1 OR receiver_id = $1 ORDER BY created_at DESC LIMIT 500) t ORDER BY created_at ASC"
+    );
+    (!db.query_one("SELECT EXISTS (SELECT 1 FROM chat_messages WHERE receiver_id = $1 AND is_admin = true AND is_read = false)", &[&user]).await.noted()?.try_get::<_, bool>(0).noted()?).then_some(())?;
+    let rows = db.query(&sql, &[&user]).await.noted()?;
+    let list = rows
+        .iter()
+        .map(|r| {
+            // দুই ক্যোয়ারির মাঝে নতুন বার্তা এলে
+            (r.try_get::<_, Option<bool>>(10).noted()? != Some(true)).then_some(())?;
+            let (n, text, flag) = (|i: usize| r.try_get::<_, Option<i32>>(i).noted(), |i: usize| r.try_get::<_, Option<String>>(i).noted(), |i: usize| r.try_get::<_, Option<bool>>(i).noted());
+            Some(json!({ "id": n(0)?, "sender_id": n(1)?, "receiver_id": n(2)?, "message": text(3)?, "is_admin": flag(4)?, "is_read": flag(5)?, "is_bot": flag(6)?, "file_url": text(7)?, "file_type": text(8)?, "created_at": text(9)? }))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(Value::Array(list).to_string().into())
+}
+
+/// services/paymentMethods.js listActivePublic
+async fn deposit_methods(db: &Client) -> Option<Bytes> {
+    let rows = db
+        .query("SELECT id, method::text, account_number::text, NULLIF(account_name, '')::text, COALESCE(NULLIF(account_type, ''), 'personal')::text FROM payment_methods WHERE status = 'active' AND deleted_at IS NULL ORDER BY account_type ASC, payment_methods.method ASC, id ASC", &[])
+        .await
+        .noted()?;
+    let text = |r: &tokio_postgres::Row, i: usize| r.try_get::<_, Option<String>>(i).noted();
+    let list = rows
+        .iter()
+        .map(|r| Some(json!({ "id": r.try_get::<_, i32>(0).noted()?, "method": text(r, 1)?, "accountNumber": text(r, 2)?, "accountName": text(r, 3)?, "accountType": text(r, 4)? })))
+        .collect::<Option<Vec<_>>>()?;
+    Some(json!({ "success": true, "methods": list }).to_string().into())
+}
+
+/// services/turnover.js canWithdraw (শুধু দেখা, মেয়াদ শেষের বোনাস কাটা হয় না)
+async fn turnover_status(user: i32, db: &Client) -> Option<Bytes> {
+    let sql = format!(
+        "SELECT id, deposit_id, source::text, deposit_amount::text, bonus_amount::text, multiplier::text, to_char(expires_at AT TIME ZONE 'UTC', {ISO}), required::text, sports_done::text, casino_done::text
+           FROM deposit_turnovers WHERE user_id = $1 AND status = 'active' AND (expires_at IS NULL OR expires_at > NOW()) ORDER BY created_at ASC, deposit_turnovers.id ASC"
+    );
+    let rows = db.query(&sql, &[&user]).await.noted()?;
+    let (mut required, mut completed, mut sports, mut casino) = (0.0, 0.0, 0.0, 0.0);
+    let mut items = Vec::new();
+    for r in &rows {
+        let n = |i: usize| rewards::numeric(r, i);
+        let (need, s, c) = (n(7)?, n(8)?, n(9)?);
+        let done = s + c;
+        let left = number((need - done).max(0.0))?;
+        items.push(json!({
+            "id": r.try_get::<_, i32>(0).noted()?, "depositId": r.try_get::<_, Option<i32>>(1).noted()?, "type": r.try_get::<_, String>(2).noted()?, "depositAmount": number(n(3)?)?, "bonusAmount": number(n(4)?)?,
+            "multiplier": number(n(5)?)?, "expiresAt": r.try_get::<_, Option<String>>(6).noted()?, "required": number(need)?, "completed": number(done)?, "remaining": left,
+            "percent": number(money::money_turnover_percent(done, need))?, "sportsDone": number(s)?, "casinoDone": number(c)?, "sportsLeft": left, "casinoLeft": 0
+        }));
+        required += need;
+        completed += done;
+        sports += s;
+        casino += c;
+    }
+    let summary = json!({
+        "items": items, "required": number(required)?, "completed": number(completed)?, "remaining": number((required - completed).max(0.0))?, "percent": number(money::money_turnover_percent(completed, required))?,
+        "sportsDone": number(sports)?, "casinoDone": number(casino)?
+    });
+    Some(json!({ "success": true, "allowed": rows.is_empty(), "pending": items, "summary": summary }).to_string().into())
 }
 
 /// routes/games.js GET /api/recent-wins: নামের শুধু শেষ ৩ অক্ষর বের হয়

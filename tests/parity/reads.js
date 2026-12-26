@@ -158,6 +158,65 @@ const PUBLIC = ['/matches/api/live', '/api/ticker/active'];
   for (const k of ['luckyWheel', 'goldenEgg', 'redPacket', 'freeBet', 'missions', 'cashback', 'periodic', 'loyalty', 'sportsTurnover', 'badges', 'freebet', 'contest']) ok(seen[k], `${k} কখনো পাওয়া যায়নি, পরীক্ষা অসম্পূর্ণ`);
   await toNode('অচেনা query', '/profile/api/modal/missions?fresh=2', { cookie }); await toNode('লগইন ছাড়া', '/profile/reward-badges', {});
 
+  // ---- চ্যাট, ডিপোজিটের নম্বর, টার্নওভার, CSRF, মার্কেট, নিজের বাজি ----
+  const plain = await newUser(); const pc = { cookie: cookieOf(await newSession(plain)) };
+  const MORE = ['/chat/status', '/chat/history', '/csrf-token', '/payment/deposit/methods', '/payment/withdraw/turnover-status', '/matches/api/my-bets'];
+  for (const p of MORE) for (const enc of [undefined, 'br']) await compare('নতুন ইউজার', p, { ...pc, ...(enc ? { 'accept-encoding': enc } : {}) });
+  await compare('CSRF অতিথি', '/csrf-token', { cookie: guest }); await toNode('CSRF সেশন ছাড়া', '/csrf-token', {});
+  const other2 = await newSession(plain, { csrfSecret: undefined }); await toNode('CSRF টোকেন নেই', '/csrf-token', { cookie: cookieOf(other2) });
+  for (const p of MORE.filter((x) => x !== '/csrf-token')) await toNode('লগইন ছাড়া', p, {});
+  await q('DELETE FROM payment_methods WHERE account_number LIKE $1', [`${TAG}%`]);
+  for (const [i, [method, name, type, status, gone]] of [['bkash', 'A "q"', 'personal', 'active', 'NULL'], ['nagad', '', 'agent', 'active', 'NULL'], ['bkash', null, 'agent', 'active', 'NULL'], ['rocket', 'x', 'merchant', 'inactive', 'NULL'], ['upay', 'y', 'agent', 'active', 'NOW()']].entries()) {
+    await q(`INSERT INTO payment_methods (method, account_number, account_name, account_type, status, deleted_at) VALUES ($1,$2,$3,$4,$5,${gone})`, [method, `${TAG}${i}`, name, type, status]);
+  }
+  // Node তালিকাটা কিছুক্ষণ ধরে রাখে; তাই মেলার জন্য অপেক্ষা
+  for (let i = 0; i < 70 && !(await get(NODE, '/payment/deposit/methods', pc)).body.includes(TAG); i++) await new Promise((res) => setTimeout(res, 1000));
+  const shown = JSON.parse((await compare('ডিপোজিট নম্বর', '/payment/deposit/methods', pc)).body).methods.filter((m) => m.accountNumber.startsWith(TAG));
+  ok(shown.length === 3, `ডিপোজিট নম্বর: ${JSON.stringify(shown)}`);
+  const mids = []; const mkts = [];
+  const sports = ['cricket', 'football', 'tennis', 'soccer', 'kabaddi', 'Football'];
+  const kinds = ['bookmaker', 'match_odds', 'double_chance', 'over_under', 'odd_even', 'yes_no', 'fancy', 'player_runs', 'player_h2h', 'custom'];
+  const names = ['Match Winner', 'Both Teams To Score', 'BTTS', 'Set 1 Winner', 'Reset Offset', 'Total Games 22.5', '6 Over Session', 'Bookmaker 2', 'Batsman to score 50', 'Total 150.5', 'Head-to head', 'H2H', 'Ball Run', 'রান', 'A "q" <b>', 'x_50_y'];
+  const oddsOf = () => pick([{ 0: 1.85, 1: 2.1 }, { 0: '1.50', 1: 'abc', draw: 3.4 }, { '1x': 1.2, 12: 1.3, x2: 1.4 }, { over: 1.9, under: 1.9 }, { odd: 1.95, even: 1 }, { yes: 2, no: null }, { '10': 5, '2': 3, '5+': 9, '5': 8, '1': 2 }, 2.75, '3.10', '', {}, [], null, 0.5, { zz: 2 }, { yes: true, no: 1.01 }, { '3': '1e3' }]);
+  const depthOf = () => pick([null, {}, { 0: { lay: 1.9, back_size: 100, lay_size: '250.5' }, 1: { lay: 1, name: '  Kohli  ', suspended: true } }, { over: { lay: '2.02', back_size: null, name: '' }, yes: { suspended: 'true', lay: null } }, { 0: null, 1: 0, 2: { name: 5, back_size: 'x' } }]);
+  for (let i = 0; i < 26; i++) {
+    const [ta, tb] = pick([['ঢাকা', 'B'], [null, null], ['', 'C'], ['A <b>', null]]);
+    const m = (await q(`INSERT INTO matches (title, sport, team_a, team_b, status, league, start_time, provider, synced_at) VALUES ($1,$2,$3,$4,$5,$6,${pick(['NULL', "NOW() + INTERVAL '1 day'", "NOW() - INTERVAL '1 hour'"])},$7,${pick(['NULL', 'NOW()', "NOW() - INTERVAL '9 hours'"])}) RETURNING id`,
+      [TAG, sports[i % sports.length], ta, tb, pick(['live', 'upcoming', 'finished', 'Cancelled', null]), pick(['L', '', null]), pick([null, 'feed'])])).rows[0].id;
+    mids.push(m);
+    for (let k = 0; k < i % 7; k++) mkts.push([m, (await q('INSERT INTO markets (match_id, type, name, odds, depth, status, runner_status) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', [m, pick(kinds), pick(names), JSON.stringify(oddsOf()), JSON.stringify(depthOf()), pick(['open', 'open', 'suspended', 'closed', null]), JSON.stringify(pick([null, {}, { 0: 'Suspended', yes: 'open' }]))])).rows[0].id]);
+  }
+  for (const [i, m] of mids.entries()) for (const tab of ['', '?tab=all', '?tab=popular', `?tab=${pick(['match', 'goals', 'player', 'ou', 'nothing'])}`]) await compare(`মার্কেট ${i}`, `/matches/${m}/markets${tab}`, { cookie: i % 2 ? cookie : guest, ip: `198.51.101.${i}`, 'x-forwarded-for': `198.51.101.${i}` });
+  const bad = await newSession(null); const bc = { cookie: cookieOf(bad), ip: '198.51.101.99', 'x-forwarded-for': '198.51.101.99' };
+  await q('INSERT INTO markets (match_id, type, name, odds) VALUES ($1,$2,$3,$4)', [mids[0], 'custom', 'custom', JSON.stringify({ b: 2, a: 3 })]); await new Promise((res) => setTimeout(res, 2100)); await toNode('অচেনা একাধিক চিহ্ন', `/matches/${mids[0]}/markets`, bc);
+  for (const p of ['/matches/0/markets', '/matches/2147483647/markets', `/matches/${mids[1]}/markets?tab=A`, `/matches/${mids[1]}/markets?tab=all&x=1`]) await toNode('মার্কেট', p, bc);
+  for (let i = 0; i < 10; i++) {
+    const u = await newUser({ support_status: pick(['ai', 'waiting', 'live']) }); const c = { cookie: cookieOf(await newSession(u)) };
+    for (let k = 0; k < i * 7; k++) {
+      const [m, mk] = rnd(5) ? pick(mkts) : [null, null];
+      await q(`INSERT INTO bets (user_id, match_id, market_id, runner, odd, stake, status, bet_type, liability, potential_payout, is_demo, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW() - $12 * INTERVAL '1.000317 seconds')`,
+        [u.id, m, mk, pick(['0', '1', '1x', 'x2', 'over', 'yes', '5+', '2', 'zz', '', null]), pick([null, '1.85', '2.00', '3.33']), 1 + rnd(5000), pick(['pending', 'won', 'lost', 'void', 'cancelled', 'refunded', 'weird', null, 'Won']), pick(['back', 'lay']), rnd(3000), pick([0, 0, 777]), pick([false, false, true, null]), rnd(40)]);
+      if (k % 4 === 0) {
+        const a = (await q(`INSERT INTO accumulators (user_id, stake, total_odd, potential_win, selection_count, status, created_at) VALUES ($1,$2,$3,$4,3,$5,NOW() - $6 * INTERVAL '1.000317 seconds') RETURNING id`, [u.id, money(900), '3.5125', money(3000), pick(['pending', 'won', 'lost', 'void', 'odd']), rnd(40)])).rows[0].id;
+        for (let n = 0; n < k % 3; n++) await q('INSERT INTO accumulator_selections (acca_id, match_id, market_name, runner, odd, status) VALUES ($1,$2,$3,$4,$5,$6)', [a, pick([null, mids[rnd(mids.length)]]), pick(['M', null]), pick(['0', '', null]), '1.8500', pick(['pending', 'won'])]);
+      }
+      if (k % 5 === 0) await q(`INSERT INTO deposit_turnovers (user_id, source, deposit_amount, bonus_amount, multiplier, required, sports_done, casino_done, status, expires_at, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,${pick(['NULL', "NOW() + INTERVAL '3 days'", "NOW() - INTERVAL '1 day'"])},NOW() - $10 * INTERVAL '1 minute')`,
+        [u.id, pick(['deposit', 'bonus']), money(5000), money(900), pick(['1.5', '20', '1']), money(9000), money(3000), money(3000), pick(['active', 'active', 'completed']), k]);
+      if (k % 3 === 0) await q(`INSERT INTO chat_messages (sender_id, receiver_id, message, is_admin, is_read, is_bot, file_url, file_type, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW() - $9 * INTERVAL '1.000713 seconds')`, [pick([u.id, null]), u.id, TAG, pick([true, null]), true, pick([true, false, null]), pick([null, '/x.png']), pick([null, 'image']), k]);
+    }
+    for (const p of MORE) await compare(`এলোমেলো ${i}`, p, c);
+    for (const qs of ['?limit=5', '?limit=1&status=open', '?status=won', '?status=lost&demo=0', '?status=void', '?status=other', '?status=xyz', '?demo=1', '?demo=0&limit=7', '?limit=0', '?limit=999']) await compare(`বাজি ${i}`, `/matches/api/my-bets${qs}`, c);
+    // পাতার পর পাতা: সব সারি একবার করে
+    const all = JSON.parse((await get(NODE, '/matches/api/my-bets?limit=100', c)).body).bets.map((b) => b.type + b.id); const walked = [];
+    for (let before = ''; before !== null && walked.length <= all.length;) { const b = JSON.parse((await compare('পরের পাতা', `/matches/api/my-bets?limit=9${before && `&before=${before}`}`, c)).body); walked.push(...b.bets.map((x) => x.type + x.id)); before = b.nextBefore; }
+    ok(JSON.stringify(walked) === JSON.stringify(all), `পাতা ধরে বাজি: ${walked.length} ≠ ${all.length}`);
+    if (i === 3) for (const qs of ['?before=5', '?limit=a', '?status=WON', '?demo=2']) await toNode('অন্য রূপ', `/matches/api/my-bets${qs}`, c);
+    if (i === 4) {
+      await q('INSERT INTO chat_messages (sender_id, receiver_id, message, is_admin, is_read) VALUES ($1,$1,$2,true,false)', [u.id, TAG]);
+      await toNode('অপঠিত বার্তা', '/chat/history', c); ok((await compare('পড়ার পর', '/chat/history', c)).body.includes('"is_read":true'), 'বার্তা পড়া দাগায়নি');
+    }
+  }
+
   // ---- মেয়াদ বাড়ে ----
   const expiry = async (id) => Number((await pool.query("SELECT EXTRACT(EPOCH FROM expire AT TIME ZONE current_setting('TimeZone') - NOW()) AS s FROM user_sessions WHERE sid = $1", [id])).rows[0].s);
   ok(Math.abs(await expiry(sid) - 30 * 86400) < 120, 'সেশনের মেয়াদ ৩০ দিন হয়নি');
@@ -202,6 +261,10 @@ const PUBLIC = ['/matches/api/live', '/api/ticker/active'];
   const ip = '198.51.100.200'; let served = 0; for (let i = 0; i < 65; i++) served += (await get(RUST, '/matches/api/live', { ip, 'x-forwarded-for': ip })).rust ? 1 : 0;
   ok(served === 60, `সীমার আগে Rust ${served} বার দিয়েছে, ৬০ হওয়ার কথা`);
 })().catch((e) => failures.push(e.stack)).finally(async () => {
+  await pool.query('DELETE FROM payment_methods WHERE account_number LIKE $1', [`${TAG}%`]).catch(() => {});
+  await pool.query('DELETE FROM deposit_turnovers WHERE user_id IN (SELECT id FROM users WHERE username LIKE $1)', [`${TAG}%`]).catch(() => {});
+  for (const t of ['bets', 'accumulators']) await pool.query(`DELETE FROM ${t} WHERE user_id IN (SELECT id FROM users WHERE username LIKE $1)`, [`${TAG}%`]).catch(() => {});
+  await pool.query('DELETE FROM markets WHERE match_id IN (SELECT id FROM matches WHERE title = $1)', [TAG]).catch(() => {});
   await pool.query('DELETE FROM matches WHERE title = $1 OR team_a = $2', [TAG, 'A "q" <b>']).catch(() => {});
   await pool.query("DELETE FROM announcements WHERE title_bn = 't'").catch(() => {});
   await pool.query("UPDATE feature_flags SET enabled = true WHERE key = 'sports'").catch(() => {});
@@ -210,7 +273,11 @@ const PUBLIC = ['/matches/api/live', '/api/ticker/active'];
   await pool.query('DELETE FROM payment_requests WHERE user_id IN (SELECT id FROM users WHERE username LIKE $1)', [`${TAG}%`]).catch(() => {});
   await pool.query('DELETE FROM users WHERE id = ANY($1)', [extra]).catch(() => {});
   await pool.query('DELETE FROM chat_messages WHERE message = $1', [TAG]).catch(() => {});
-  await pool.query('DELETE FROM user_sessions').catch(() => {}); await pool.query('DELETE FROM users WHERE username LIKE $1', [`${TAG}%`]).catch(() => {});
+  const links = await pool.query("SELECT c.conrelid::regclass::text AS t, a.attname AS c FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1] WHERE c.contype = 'f' AND c.confrelid = 'users'::regclass AND c.confdeltype = 'a' AND c.conrelid <> c.confrelid");
+  for (const { t, c } of links.rows) await pool.query(`DELETE FROM ${t} WHERE ${c} IN (SELECT id FROM users WHERE username LIKE $1)`, [`${TAG}%`]).catch(() => {});
+  await pool.query('DELETE FROM user_sessions').catch(() => {});
+  // থেকে যাওয়া সারি পরের বারের ফল বদলায়, তাই মোছা না গেলে জানানো
+  await pool.query('DELETE FROM users WHERE username LIKE $1', [`${TAG}%`]).catch((e) => failures.push(`পরীক্ষার ইউজার মোছেনি: ${e.message}`));
   await pool.end();
   console.log(`শুধু-পড়া রুট: ${checks}টা যাচাই, অমিল ${failures.length}`); failures.slice(0, 20).forEach((f) => console.error(`✗ ${f}`));
   process.exit(failures.length ? 1 : 0);

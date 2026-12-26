@@ -5,7 +5,7 @@
 | কে | কী |
 |---|---|
 | Rust | পাহারা (`src/guard.rs`): ব্লক করা IP, HTTPS ও ডোমেইন রিডাইরেক্ট, `ORIGIN_VERIFY_SECRET`, `ADMIN_ALLOWED_IPS` |
-| Rust | শুধু-পড়া রুট (`src/reads.rs`): `/matches/api/live`, `/api/ticker/active`, `/profile/api/balance`, `/coins/balance`, `/notifications/badges`, `/notifications/count`, `/games/api/recent-wins`, `/tournaments/api/list`, `/tournaments/api/:id/summary`, `/profile/api/vip-progress`, `/profile/daily-rewards/status`, `/profile/reward-badges`, `/profile/api/modal/{cashback,periodic,missions,freebet,contest}` (হিসাব `src/rewards.rs`-এ) |
+| Rust | শুধু-পড়া রুট (`src/reads.rs`): `/matches/api/live`, `/api/ticker/active`, `/profile/api/balance`, `/coins/balance`, `/notifications/badges`, `/notifications/count`, `/games/api/recent-wins`, `/tournaments/api/list`, `/tournaments/api/:id/summary`, `/profile/api/vip-progress`, `/profile/daily-rewards/status`, `/profile/reward-badges`, `/profile/api/modal/{cashback,periodic,missions,freebet,contest}` (হিসাব `src/rewards.rs`-এ), `/matches/:id/markets`, `/matches/api/my-bets` (`src/matches.rs`), `/chat/status`, `/chat/history`, `/csrf-token`, `/payment/deposit/methods`, `/payment/withdraw/turnover-status` |
 | Rust | পুরস্কার নেওয়া (`src/claims.rs`): চাকা, লাল খাম, সোনার ডিম, মিশন, দৈনিক ধাপ, ক্যাশব্যাক, সাপ্তাহিক, মাসিক, পয়েন্ট, ব্যাজ, টানা জয়, ফ্রি বেট, শেয়ার, VIP কার্ড, লগইন বোনাস |
 | Rust | বাজি বসানো (`src/bets.rs`): `POST /matches/:id/bet`, `POST /accumulator/place`। শুধু সফল বাজি; প্রত্যাখ্যানের বার্তা, কমিশন, VIP, মিশন ও সেটেলমেন্ট Node-এ |
 | Rust | লগইন-সেশন যাচাই ও মেয়াদ বাড়ানো (`src/session.rs`) |

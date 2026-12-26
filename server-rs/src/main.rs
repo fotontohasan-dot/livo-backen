@@ -7,6 +7,7 @@ mod config;
 mod db;
 mod guard;
 mod limits;
+mod matches;
 mod payments;
 mod proxy;
 mod reads;
