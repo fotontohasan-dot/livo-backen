@@ -18,6 +18,7 @@
     "test:shards": "bash scripts/testShards.sh",
     "test:rls": "cross-env TZ=UTC NODE_ENV=test jest -c jest.rls.config.js",
     "build:js": "node scripts/buildClientJs.js",
+    "build:rust": "node scripts/buildRust.js",
     "build": "npm run build:css && npm run build:js",
     "telegram:webhook": "node scripts/setTelegramWebhook.js",
     "test:e2e": "playwright test",

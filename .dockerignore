@@ -22,3 +22,6 @@ test-results
 playwright-report
 assets/popups
 src
+
+# Rust বিল্ডের মাঝপথের ফাইল (চূড়ান্ত native/livo_core.wasm কমিট হয়)
+native/target/

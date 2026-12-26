@@ -1,0 +1,22 @@
+[package]
+name = "livo_core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+regex-lite = "0.1"
+unicode-normalization = "0.1"
+unicode-general-category = "1"
+unicode-script = "0.5"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

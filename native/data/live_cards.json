@@ -1,0 +1,792 @@
+{
+ "SUITS": [
+  {
+   "key": "diamonds",
+   "symbol": "♦",
+   "zh": "方块",
+   "color": "red"
+  },
+  {
+   "key": "clubs",
+   "symbol": "♣",
+   "zh": "梅花",
+   "color": "black"
+  },
+  {
+   "key": "hearts",
+   "symbol": "♥",
+   "zh": "红桃",
+   "color": "red"
+  },
+  {
+   "key": "spades",
+   "symbol": "♠",
+   "zh": "黑桃",
+   "color": "black"
+  }
+ ],
+ "RANK_LABELS": [
+  null,
+  "A",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+  "7",
+  "8",
+  "9",
+  "10",
+  "J",
+  "Q",
+  "K"
+ ],
+ "PAI_GOW_PATTERNS": {
+  "0": {
+   "name": "0点",
+   "code": 0,
+   "rank": 0,
+   "id": "PAI_GOW_PT0"
+  },
+  "1": {
+   "name": "1点",
+   "code": 1,
+   "rank": 1,
+   "id": "PAI_GOW_PT1"
+  },
+  "2": {
+   "name": "2点",
+   "code": 2,
+   "rank": 2,
+   "id": "PAI_GOW_PT2"
+  },
+  "3": {
+   "name": "3点",
+   "code": 3,
+   "rank": 3,
+   "id": "PAI_GOW_PT3"
+  },
+  "4": {
+   "name": "4点",
+   "code": 4,
+   "rank": 4,
+   "id": "PAI_GOW_PT4"
+  },
+  "5": {
+   "name": "5点",
+   "code": 5,
+   "rank": 5,
+   "id": "PAI_GOW_PT5"
+  },
+  "6": {
+   "name": "6点",
+   "code": 6,
+   "rank": 6,
+   "id": "PAI_GOW_PT6"
+  },
+  "7": {
+   "name": "7点",
+   "code": 7,
+   "rank": 7,
+   "id": "PAI_GOW_PT7"
+  },
+  "8": {
+   "name": "8点",
+   "code": 8,
+   "rank": 8,
+   "id": "PAI_GOW_PT8"
+  },
+  "9": {
+   "name": "9点",
+   "code": 9,
+   "rank": 9,
+   "id": "PAI_GOW_PT9"
+  },
+  "10": {
+   "name": "地高九",
+   "code": 10,
+   "rank": 10,
+   "id": "PAI_GOW_DG9"
+  },
+  "11": {
+   "name": "天高九",
+   "code": 11,
+   "rank": 11,
+   "id": "PAI_GOW_TG9"
+  },
+  "12": {
+   "name": "地杠",
+   "code": 12,
+   "rank": 11,
+   "id": "PAI_GOW_DG"
+  },
+  "13": {
+   "name": "天杠",
+   "code": 13,
+   "rank": 12,
+   "id": "PAI_GOW_TG"
+  },
+  "14": {
+   "name": "地九王",
+   "code": 14,
+   "rank": 13,
+   "id": "PAI_GOW_DW"
+  },
+  "15": {
+   "name": "天九王",
+   "code": 15,
+   "rank": 14,
+   "id": "PAI_GOW_TW"
+  },
+  "16": {
+   "name": "双杂五",
+   "code": 16,
+   "rank": 15,
+   "id": "PAI_GOW_Z5"
+  },
+  "17": {
+   "name": "双杂七",
+   "code": 17,
+   "rank": 15,
+   "id": "PAI_GOW_Z7"
+  },
+  "18": {
+   "name": "双杂八",
+   "code": 18,
+   "rank": 15,
+   "id": "PAI_GOW_Z8"
+  },
+  "19": {
+   "name": "双杂九",
+   "code": 19,
+   "rank": 15,
+   "id": "PAI_GOW_Z9"
+  },
+  "20": {
+   "name": "双铜锤",
+   "code": 20,
+   "rank": 16,
+   "id": "PAI_GOW_TC6"
+  },
+  "21": {
+   "name": "双高脚",
+   "code": 21,
+   "rank": 16,
+   "id": "PAI_GOW_GJ7"
+  },
+  "22": {
+   "name": "双红头",
+   "code": 22,
+   "rank": 16,
+   "id": "PAI_GOW_HT10"
+  },
+  "23": {
+   "name": "双斧头",
+   "code": 23,
+   "rank": 16,
+   "id": "PAI_GOW_FT"
+  },
+  "24": {
+   "name": "双板凳",
+   "code": 24,
+   "rank": 17,
+   "id": "PAI_GOW_BD"
+  },
+  "25": {
+   "name": "双长",
+   "code": 25,
+   "rank": 17,
+   "id": "PAI_GOW_CH3"
+  },
+  "26": {
+   "name": "双梅",
+   "code": 26,
+   "rank": 17,
+   "id": "PAI_GOW_MEI"
+  },
+  "27": {
+   "name": "双和",
+   "code": 27,
+   "rank": 18,
+   "id": "PAI_GOW_HE"
+  },
+  "28": {
+   "name": "双人",
+   "code": 28,
+   "rank": 19,
+   "id": "PAI_GOW_REN"
+  },
+  "29": {
+   "name": "至尊",
+   "code": 29,
+   "rank": 20,
+   "id": "PAI_GOW_ZZ"
+  },
+  "30": {
+   "name": "双地",
+   "code": 30,
+   "rank": 21,
+   "id": "PAI_GOW_DI"
+  },
+  "31": {
+   "name": "双天",
+   "code": 31,
+   "rank": 22,
+   "id": "PAI_GOW_TIAN"
+  },
+  "PAI_GOW_PT0": {
+   "name": "0点",
+   "code": 0,
+   "rank": 0
+  },
+  "PAI_GOW_PT1": {
+   "name": "1点",
+   "code": 1,
+   "rank": 1
+  },
+  "PAI_GOW_PT2": {
+   "name": "2点",
+   "code": 2,
+   "rank": 2
+  },
+  "PAI_GOW_PT3": {
+   "name": "3点",
+   "code": 3,
+   "rank": 3
+  },
+  "PAI_GOW_PT4": {
+   "name": "4点",
+   "code": 4,
+   "rank": 4
+  },
+  "PAI_GOW_PT5": {
+   "name": "5点",
+   "code": 5,
+   "rank": 5
+  },
+  "PAI_GOW_PT6": {
+   "name": "6点",
+   "code": 6,
+   "rank": 6
+  },
+  "PAI_GOW_PT7": {
+   "name": "7点",
+   "code": 7,
+   "rank": 7
+  },
+  "PAI_GOW_PT8": {
+   "name": "8点",
+   "code": 8,
+   "rank": 8
+  },
+  "PAI_GOW_PT9": {
+   "name": "9点",
+   "code": 9,
+   "rank": 9
+  },
+  "PAI_GOW_DG9": {
+   "name": "地高九",
+   "code": 10,
+   "rank": 10
+  },
+  "PAI_GOW_TG9": {
+   "name": "天高九",
+   "code": 11,
+   "rank": 11
+  },
+  "PAI_GOW_DG": {
+   "name": "地杠",
+   "code": 12,
+   "rank": 11
+  },
+  "PAI_GOW_TG": {
+   "name": "天杠",
+   "code": 13,
+   "rank": 12
+  },
+  "PAI_GOW_DW": {
+   "name": "地九王",
+   "code": 14,
+   "rank": 13
+  },
+  "PAI_GOW_TW": {
+   "name": "天九王",
+   "code": 15,
+   "rank": 14
+  },
+  "PAI_GOW_Z5": {
+   "name": "双杂五",
+   "code": 16,
+   "rank": 15
+  },
+  "PAI_GOW_Z7": {
+   "name": "双杂七",
+   "code": 17,
+   "rank": 15
+  },
+  "PAI_GOW_Z8": {
+   "name": "双杂八",
+   "code": 18,
+   "rank": 15
+  },
+  "PAI_GOW_Z9": {
+   "name": "双杂九",
+   "code": 19,
+   "rank": 15
+  },
+  "PAI_GOW_TC6": {
+   "name": "双铜锤",
+   "code": 20,
+   "rank": 16
+  },
+  "PAI_GOW_GJ7": {
+   "name": "双高脚",
+   "code": 21,
+   "rank": 16
+  },
+  "PAI_GOW_HT10": {
+   "name": "双红头",
+   "code": 22,
+   "rank": 16
+  },
+  "PAI_GOW_FT": {
+   "name": "双斧头",
+   "code": 23,
+   "rank": 16
+  },
+  "PAI_GOW_BD": {
+   "name": "双板凳",
+   "code": 24,
+   "rank": 17
+  },
+  "PAI_GOW_CH3": {
+   "name": "双长",
+   "code": 25,
+   "rank": 17
+  },
+  "PAI_GOW_MEI": {
+   "name": "双梅",
+   "code": 26,
+   "rank": 17
+  },
+  "PAI_GOW_HE": {
+   "name": "双和",
+   "code": 27,
+   "rank": 18
+  },
+  "PAI_GOW_REN": {
+   "name": "双人",
+   "code": 28,
+   "rank": 19
+  },
+  "PAI_GOW_ZZ": {
+   "name": "至尊",
+   "code": 29,
+   "rank": 20
+  },
+  "PAI_GOW_DI": {
+   "name": "双地",
+   "code": 30,
+   "rank": 21
+  },
+  "PAI_GOW_TIAN": {
+   "name": "双天",
+   "code": 31,
+   "rank": 22
+  }
+ },
+ "PAI_GOW_TILES": [
+  null,
+  "天牌",
+  "地牌",
+  "人牌",
+  "和牌",
+  "梅牌",
+  "长三",
+  "板凳",
+  "斧头",
+  "红头十",
+  "高脚七",
+  "零霖六",
+  "杂九",
+  "杂九",
+  "杂八",
+  "杂八",
+  "杂七",
+  "杂七",
+  "杂五",
+  "杂五",
+  "二四",
+  "丁三"
+ ],
+ "GAME_TYPE_IDS": {
+  "2001": "baccarat",
+  "2002": "baccarat",
+  "2003": "baccarat",
+  "2004": "baccarat",
+  "2005": "baccarat",
+  "2006": "dragon_tiger",
+  "2007": "roulette",
+  "2008": "sicbo",
+  "2009": "niuniu",
+  "2010": "golden_flower",
+  "2011": "three_cards",
+  "2012": "blackjack",
+  "2014": "baccarat",
+  "2015": "bull_fight",
+  "2016": "baccarat_insurance",
+  "2017": "baccarat",
+  "2019": "texas_holdem",
+  "2020": "fantan",
+  "2021": "new_blackjack",
+  "2022": "sedie",
+  "2023": "paigow",
+  "2025": "andar_bahar",
+  "2026": "teen_patti",
+  "2027": "baccarat",
+  "2028": "rolling_ball",
+  "2029": "mark_six",
+  "2030": "baccarat",
+  "2031": "lottery_3d",
+  "2032": "lottery_5d",
+  "2034": "lightning",
+  "2037": "texas_holdem",
+  "2038": "baccarat",
+  "2039": "roulette"
+ },
+ "GAME_TYPE_NAMES": {
+  "2001": "Classic Baccarat",
+  "2002": "Speed Baccarat",
+  "2003": "Squeeze Baccarat",
+  "2004": "VIP Baccarat",
+  "2005": "Co-Squeeze Baccarat",
+  "2006": "Dragon Tiger",
+  "2007": "Roulette",
+  "2008": "Sic Bo",
+  "2009": "Niu Niu",
+  "2010": "Win Three Cards",
+  "2011": "Three Face",
+  "2013": "Multi-Table",
+  "2014": "High Roller Baccarat",
+  "2016": "Insurance Baccarat",
+  "2019": "Texas Hold'em",
+  "2020": "Fan Tan",
+  "2021": "Blackjack",
+  "2022": "Xoc Dia",
+  "2023": "Wenzhou Pai Gow",
+  "2025": "Andar Bahar",
+  "2026": "Teen Patti",
+  "2030": "Anchor Baccarat",
+  "2034": "Lightning Baccarat",
+  "2037": "Casino Hold'em",
+  "2038": "Phone-Bet Baccarat",
+  "2039": "Lucky Roulette"
+ },
+ "BLACKJACK_BET_POINTS": {
+  "4247": {
+   "type": "base_right",
+   "name": "闲1_右_底注",
+   "seat": 1
+  },
+  "4248": {
+   "type": "base_right",
+   "name": "闲2_右_底注",
+   "seat": 2
+  },
+  "4249": {
+   "type": "base_right",
+   "name": "闲3_右_底注",
+   "seat": 3
+  },
+  "4250": {
+   "type": "base_right",
+   "name": "闲5_右_底注",
+   "seat": 5
+  },
+  "4251": {
+   "type": "base_right",
+   "name": "闲6_右_底注",
+   "seat": 6
+  },
+  "4252": {
+   "type": "base_right",
+   "name": "闲7_右_底注",
+   "seat": 7
+  },
+  "4253": {
+   "type": "base_right",
+   "name": "闲8_右_底注",
+   "seat": 8
+  },
+  "4254": {
+   "type": "base_left",
+   "name": "闲1_左_底注",
+   "seat": 1
+  },
+  "4255": {
+   "type": "base_left",
+   "name": "闲2_左_底注",
+   "seat": 2
+  },
+  "4256": {
+   "type": "base_left",
+   "name": "闲3_左_底注",
+   "seat": 3
+  },
+  "4257": {
+   "type": "base_left",
+   "name": "闲5_左_底注",
+   "seat": 5
+  },
+  "4258": {
+   "type": "base_left",
+   "name": "闲6_左_底注",
+   "seat": 6
+  },
+  "4259": {
+   "type": "base_left",
+   "name": "闲7_左_底注",
+   "seat": 7
+  },
+  "4260": {
+   "type": "base_left",
+   "name": "闲8_左_底注",
+   "seat": 8
+  },
+  "4301": {
+   "type": "double_right",
+   "name": "闲1_右_加倍",
+   "seat": 1
+  },
+  "4302": {
+   "type": "double_right",
+   "name": "闲2_右_加倍",
+   "seat": 2
+  },
+  "4303": {
+   "type": "double_right",
+   "name": "闲3_右_加倍",
+   "seat": 3
+  },
+  "4304": {
+   "type": "double_right",
+   "name": "闲5_右_加倍",
+   "seat": 5
+  },
+  "4305": {
+   "type": "double_right",
+   "name": "闲6_右_加倍",
+   "seat": 6
+  },
+  "4306": {
+   "type": "double_right",
+   "name": "闲7_右_加倍",
+   "seat": 7
+  },
+  "4307": {
+   "type": "double_right",
+   "name": "闲8_右_加倍",
+   "seat": 8
+  },
+  "4308": {
+   "type": "double_left",
+   "name": "闲1_左_加倍",
+   "seat": 1
+  },
+  "4309": {
+   "type": "double_left",
+   "name": "闲2_左_加倍",
+   "seat": 2
+  },
+  "4310": {
+   "type": "double_left",
+   "name": "闲3_左_加倍",
+   "seat": 3
+  },
+  "4311": {
+   "type": "double_left",
+   "name": "闲5_左_加倍",
+   "seat": 5
+  },
+  "4312": {
+   "type": "double_left",
+   "name": "闲6_左_加倍",
+   "seat": 6
+  },
+  "4313": {
+   "type": "double_left",
+   "name": "闲7_左_加倍",
+   "seat": 7
+  },
+  "4314": {
+   "type": "double_left",
+   "name": "闲8_左_加倍",
+   "seat": 8
+  },
+  "4401": {
+   "type": "21+3",
+   "name": "闲1_21+3",
+   "seat": 1
+  },
+  "4402": {
+   "type": "21+3",
+   "name": "闲2_21+3",
+   "seat": 2
+  },
+  "4403": {
+   "type": "21+3",
+   "name": "闲3_21+3",
+   "seat": 3
+  },
+  "4404": {
+   "type": "21+3",
+   "name": "闲5_21+3",
+   "seat": 5
+  },
+  "4405": {
+   "type": "21+3",
+   "name": "闲6_21+3",
+   "seat": 6
+  },
+  "4406": {
+   "type": "21+3",
+   "name": "闲7_21+3",
+   "seat": 7
+  },
+  "4407": {
+   "type": "21+3",
+   "name": "闲8_21+3",
+   "seat": 8
+  },
+  "4501": {
+   "type": "perfect_pair",
+   "name": "闲1_完美对子",
+   "seat": 1
+  },
+  "4502": {
+   "type": "perfect_pair",
+   "name": "闲2_完美对子",
+   "seat": 2
+  },
+  "4503": {
+   "type": "perfect_pair",
+   "name": "闲3_完美对子",
+   "seat": 3
+  },
+  "4504": {
+   "type": "perfect_pair",
+   "name": "闲5_完美对子",
+   "seat": 5
+  },
+  "4505": {
+   "type": "perfect_pair",
+   "name": "闲6_完美对子",
+   "seat": 6
+  },
+  "4506": {
+   "type": "perfect_pair",
+   "name": "闲7_完美对子",
+   "seat": 7
+  },
+  "4507": {
+   "type": "perfect_pair",
+   "name": "闲8_完美对子",
+   "seat": 8
+  },
+  "4601": {
+   "type": "insurance",
+   "name": "闲1_保险",
+   "seat": 1
+  },
+  "4602": {
+   "type": "insurance",
+   "name": "闲2_保险",
+   "seat": 2
+  },
+  "4603": {
+   "type": "insurance",
+   "name": "闲3_保险",
+   "seat": 3
+  },
+  "4604": {
+   "type": "insurance",
+   "name": "闲5_保险",
+   "seat": 5
+  },
+  "4605": {
+   "type": "insurance",
+   "name": "闲6_保险",
+   "seat": 6
+  },
+  "4606": {
+   "type": "insurance",
+   "name": "闲7_保险",
+   "seat": 7
+  },
+  "4607": {
+   "type": "insurance",
+   "name": "闲8_保险",
+   "seat": 8
+  },
+  "4701": {
+   "type": "side_bet",
+   "name": "闲1_旁注",
+   "seat": 1
+  },
+  "4702": {
+   "type": "side_bet",
+   "name": "闲2_旁注",
+   "seat": 2
+  },
+  "4703": {
+   "type": "side_bet",
+   "name": "闲3_旁注",
+   "seat": 3
+  },
+  "4704": {
+   "type": "side_bet",
+   "name": "闲5_旁注",
+   "seat": 5
+  },
+  "4705": {
+   "type": "side_bet",
+   "name": "闲6_旁注",
+   "seat": 6
+  },
+  "4706": {
+   "type": "side_bet",
+   "name": "闲7_旁注",
+   "seat": 7
+  },
+  "4707": {
+   "type": "side_bet",
+   "name": "闲8_旁注",
+   "seat": 8
+  }
+ },
+ "PARSER_KINDS": [
+  "baccarat",
+  "baccarat_insurance",
+  "dragon_tiger",
+  "niuniu",
+  "three_cards",
+  "roulette",
+  "sicbo",
+  "blackjack",
+  "new_blackjack",
+  "golden_flower",
+  "bull_fight",
+  "texas_holdem",
+  "fantan",
+  "paigow",
+  "sedie",
+  "andar_bahar",
+  "teen_patti",
+  "rolling_ball",
+  "mark_six",
+  "lottery_5d",
+  "lottery_3d",
+  "lightning",
+  "lightning_dragon_tiger"
+ ]
+}

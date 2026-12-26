@@ -186,8 +186,8 @@ describe('resolveGameKind', () => {
   });
   test('LIVE_GAME_TYPE_MAP overrides', () => {
     process.env.LIVE_GAME_TYPE_MAP = '{"2002":"dragon_tiger"}';
-    P._resetTypeIdMap();
+
     expect(P.resolveGameKind({ gameTypeId: 2002, gameTypeName: 'whatever' })).toBe('dragon_tiger');
-    delete process.env.LIVE_GAME_TYPE_MAP; P._resetTypeIdMap();
+    delete process.env.LIVE_GAME_TYPE_MAP;
   });
 });

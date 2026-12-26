@@ -60,3 +60,6 @@ secrets.json
 service-account.json
 *.pfx
 .npmrc
+
+# Rust বিল্ডের মাঝপথের ফাইল (চূড়ান্ত native/livo_core.wasm কমিট হয়)
+native/target/
