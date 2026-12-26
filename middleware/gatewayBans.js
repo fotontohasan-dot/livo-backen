@@ -8,6 +8,12 @@ const AFTER = '/__livo/after';
 const ACCOUNT = '/__livo/account';
 const digest = (v) => crypto.createHash('sha256').update(String(v || '')).digest();
 
+/** নতুন ডিপোজিটের অনুরোধ: SMS এসে থাকলে অনুমোদন, নইলে অ্যাডমিনকে জানানো। @returns {Promise<boolean>} অনুমোদিত কি না */
+async function depositMade(user, id) {
+  const d = (await require('../db').pool.query("SELECT p.method, p.amount, u.username FROM payment_requests p JOIN users u ON u.id = p.user_id WHERE p.id = $1 AND p.user_id = $2 AND p.type = 'deposit'", [id, user])).rows[0];
+  return !!d && (await require('../routes/payment').depositRequested({ id, method: d.method, amount: Number(d.amount), username: d.username })).approved;
+}
+
 /** Rust টাকার কাজ COMMIT করার পর Node-এর ভাগ। অঙ্ক সবসময় ডাটাবেসের সারি থেকে, অনুরোধ থেকে নয়। */
 async function after(req, res) {
   const { kind } = req.query; const user = Number(req.query.user), id = Number(req.query.id);
@@ -28,6 +34,13 @@ async function after(req, res) {
     const a = await one('SELECT stake FROM accumulators WHERE id = $1 AND user_id = $2');
     if (!a) return res.status(404).end();
     require('../services/accumulator').runEffects({ accaId: id, userId: user, stake: Number(a.stake) });
+  } else if (kind === 'deposit') {
+    await depositMade(user, id);
+  } else if (kind === 'withdraw') {
+    const w = await one("SELECT p.method, p.amount, u.username FROM payment_requests p JOIN users u ON u.id = p.user_id WHERE p.id = $1 AND p.user_id = $2 AND p.type = 'withdraw'");
+    if (!w) return res.status(404).end();
+    await require('../services/withdrawPin').logPinEvent(user, 'verify_success', { ip: req.query.ip || null });
+    await require('../routes/payment').withdrawRequested({ id, method: w.method, amount: Number(w.amount), userId: user, username: w.username });
   } else if (kind === 'limited') {
     require('../services/auditLog').logRateLimitExceeded({ ip: null, userId: user, path: id ? `/matches/${id}/bet` : '/accumulator/place', method: 'POST', limiterName: id ? 'match-bet' : 'acca-bet', userAgent: null });
   } else return res.status(400).end();
@@ -48,6 +61,7 @@ async function account(req, res) {
   // res.json নয়: ব্রাউজারে যাওয়া JSON-এর ঘর-ছাঁটাই (services/responseGuard.js) ভেতরের এই উত্তরে চলে না
   const answer = (v) => res.type('application/json').end(JSON.stringify(v));
   if (b.kind === 'ip') return answer(await require('../services/vpnDetection').checkIp(b.ip));
+  if (b.kind === 'deposit') return answer({ approved: await depositMade(b.user, b.id) });
   if (b.kind === 'failed') {
     require('../services/fraudDetection').scanFailedLogin(b.identifier, b.user, b.ip, b.ua || '').catch((e) => console.error('scanFailedLogin error:', e.message));
   } else if (b.kind === 'login') {

@@ -269,14 +269,25 @@ router.post('/deposit', isAuth, requireFeature('deposit'), paymentLimiter, async
   }
   // SMS আগেই এসে থাকলে ও সব শর্ত মিললে অটো-অ্যাপ্রুভ (services/smsDeposit/match.js; কখনো throw করে না)।
   // না মিললে আগের মতোই pending; কারণ শুধু অ্যাডমিনের Telegram-এ যায়, ইউজারকে বলা হয় না।
-  const sms = await smsMatch.onDepositCreated(createdId, method);
-  if (!sms.approved) {
-    await notifyAdmins('নতুন ডিপোজিট রিকোয়েস্ট', `${req.session.user.username} ${amount} টাকা ডিপোজিট চেয়েছে (${method})।`);
-    notifyPaymentRequest(createdId, { note: sms.note }); // fire-and-forget; কখনো throw করে না
-  }
+  const sms = await depositRequested({ id: createdId, method, amount, username: req.session.user.username });
   req.flash('success', req.t(sms.approved ? 'payment_approved' : 'payment_deposit_request_sent'));
   res.redirect('/payment/history');
 });
+
+// COMMIT-এর পরের কাজ। সামনের Rust সার্ভার নিজে সারিটা লিখলেও এ দুটোই ডাকে (middleware/gatewayBans.js)।
+async function depositRequested({ id, method, amount, username }) {
+  const sms = await smsMatch.onDepositCreated(id, method);
+  if (!sms.approved) {
+    await notifyAdmins('নতুন ডিপোজিট রিকোয়েস্ট', `${username} ${amount} টাকা ডিপোজিট চেয়েছে (${method})।`);
+    notifyPaymentRequest(id, { note: sms.note }); // fire-and-forget; কখনো throw করে না
+  }
+  return sms;
+}
+async function withdrawRequested({ id, method, amount, userId, username }) {
+  await notifyAdmins('নতুন উইথড্র রিকোয়েস্ট', `${username} ${amount} টাকা উইথড্র চেয়েছে (${method})।`);
+  notifyPaymentRequest(id);
+  alertLargeWithdraw({ requestId: id, userId, amount });
+}
 
 // ==================== অ্যাডমিন: পেমেন্ট মেথড (ডিপোজিট অ্যাকাউন্ট) ম্যানেজমেন্ট ====================
 // services/paymentMethods.js-এর উপর পাতলা রুট লেয়ার — সব ভ্যালিডেশন/normalization
@@ -708,9 +719,7 @@ router.post('/withdraw', isAuth, requireFeature('withdrawal'), requireWithdrawal
 
     if (req.session.user) req.session.user.coins = upd.rows[0].coins;
 
-    await notifyAdmins('নতুন উইথড্র রিকোয়েস্ট', `${req.session.user.username} ${amount} টাকা উইথড্র চেয়েছে (${method})।`);
-    notifyPaymentRequest(created.rows[0].id);
-    alertLargeWithdraw({ requestId: created.rows[0].id, userId, amount });
+    await withdrawRequested({ id: created.rows[0].id, method, amount, userId, username: req.session.user.username });
 
     req.flash('success', req.t('payment_withdraw_request_sent'));
     res.redirect('/payment/history');
@@ -1524,6 +1533,8 @@ router.creditApprovedDeposit = creditApprovedDeposit;
 router.use(require('./smsAdmin'));
 
 module.exports = router;
+router.depositRequested = depositRequested;
+router.withdrawRequested = withdrawRequested;
 module.exports.creditApprovedDeposit = creditApprovedDeposit;
 module.exports.approvePaymentRequestById = approvePaymentRequestById;
 module.exports.rejectPaymentRequestById = rejectPaymentRequestById;

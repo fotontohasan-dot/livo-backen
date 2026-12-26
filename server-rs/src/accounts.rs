@@ -52,6 +52,8 @@ pub enum Door {
 
 pub struct Accounts {
     on: bool,
+    /// গোনার খাতা ডাটাবেসে (Redis-এ নয়)
+    shared: bool,
     seen: Mutex<HashMap<IpAddr, Vec<Instant>>>,
     /// একসাথে দুটোর বেশি পাসওয়ার্ড মেলানো নয়: বাকি অনুরোধ যেন আটকে না যায়
     hashing: Arc<Semaphore>,
@@ -69,11 +71,16 @@ impl Accounts {
         let off = var("RUST_LOGIN").eq_ignore_ascii_case("false") || redis || var("ARGON2_WRITE").eq_ignore_ascii_case("true");
         Accounts {
             on: !off,
+            shared: !redis,
             seen: Mutex::default(),
             hashing: Arc::new(Semaphore::new(2)),
             dummy: OnceCell::new(),
             ttl_ms: days("REFRESH_TOKEN_TTL_DAYS", 60.0).min(days("REFRESH_TOKEN_FAMILY_MAX_DAYS", 180.0)) * 86_400_000.0,
         }
+    }
+
+    pub fn shared_tally(&self) -> bool {
+        self.shared
     }
 
     /// লগইন ও রেজিস্ট্রেশন পাতার অনুরোধ গোনে; Node-কেও সংখ্যাটা জানানো হয়, কারণ সে সবগুলো দেখে না
@@ -93,7 +100,7 @@ impl Accounts {
         v.len()
     }
 
-    async fn matches(&self, plain: &str, stored: Option<String>) -> Option<bool> {
+    pub async fn matches(&self, plain: &str, stored: Option<String>) -> Option<bool> {
         let known = stored.is_some();
         let hash = match stored {
             Some(h) => h,
@@ -131,7 +138,7 @@ fn fishy(s: &str) -> bool {
     s.contains('\0') || ["${", "<?", "etc/", "proc/", ".ini", "xp_", "schema", "pg_sleep", "union", "child_process", "mainmodule", "constructor"].iter().any(|w| low.contains(w))
 }
 /// শুধু জানা ঘর, প্রতিটা একবার
-fn form(body: &[u8], known: &[&str]) -> Option<HashMap<String, String>> {
+pub fn form(body: &[u8], known: &[&str]) -> Option<HashMap<String, String>> {
     let mut out = HashMap::new();
     for pair in std::str::from_utf8(body).ok()?.split('&').filter(|p| !p.is_empty()) {
         let (k, v) = pair.split_once('=')?;
@@ -230,13 +237,16 @@ fn good_email(e: &str) -> bool {
 
 // ==================== গোনার খাতা (services/rateLimitStore.js) ====================
 
-struct Tally {
+pub struct Tally {
     keys: Vec<String>,
     /// keys-এর ক্রমে: (কতবার, কত সেকেন্ড পরে শেষ)
-    hits: Vec<(i32, u64)>,
+    pub hits: Vec<(i32, u64)>,
 }
 impl Tally {
-    async fn add(db: &Client, keys: Vec<String>) -> Option<Tally> {
+    pub async fn add(db: &Client, keys: Vec<String>) -> Option<Tally> {
+        if keys.is_empty() {
+            return Some(Tally { keys, hits: Vec::new() });
+        }
         let rows = db
             .query(
                 "INSERT INTO rate_limits AS l (key, hits, reset_at) SELECT k, 1, NOW() + INTERVAL '15 minutes' FROM unnest($1::text[]) k ORDER BY k
@@ -258,7 +268,10 @@ impl Tally {
         Some(Tally { keys, hits })
     }
     /// ব্যর্থ নয়, বা Node নিজে গুনবে
-    async fn undo(&self, db: &Client) {
+    pub async fn undo(&self, db: &Client) {
+        if self.keys.is_empty() {
+            return;
+        }
         db.execute("WITH k AS (SELECT key FROM rate_limits WHERE key = ANY($1) ORDER BY key FOR UPDATE) UPDATE rate_limits r SET hits = GREATEST(r.hits - 1, 0) FROM k WHERE r.key = k.key", &[&self.keys]).await.noted();
     }
 }
@@ -363,7 +376,7 @@ impl Reads {
         .noted()?;
         node.account(token, json!({ "kind": "logout", "sid": session.sid() })).await;
         let get = req.method == hyper::Method::GET;
-        let mut reply = Reply { origin, cache: get.then_some("no-store, private"), ..Reply::found("/login", accept(h)) };
+        let mut reply = Reply { origin, cache: get.then_some("no-store, private"), ..Reply::found("/login".into(), accept(h)) };
         reply.cookies.push(self.sessions.forget("livo_rt"));
         self.reply(h, reply, None, None, quota)
     }
@@ -419,7 +432,7 @@ impl Visit<'_> {
             // ভুল: গোনা থেকে যায়
             self.node.account(self.token, json!({ "kind": "failed", "identifier": identifier, "user": user, "ip": self.ip.to_string(), "ua": self.agent })).await;
             self.reads.sessions.remember(&self.session, Some(("error", &self.texts.get("auth_invalid_credentials"))), None, &db).await;
-            let reply = Reply { origin: self.origin, ..Reply::found("/login", accept(&self.req.headers)) };
+            let reply = Reply { origin: self.origin, ..Reply::found("/login".into(), accept(&self.req.headers)) };
             return self.reads.reply(&self.req.headers, reply, None, Some(&self.session), quota);
         }
         tally.undo(&db).await;
@@ -490,7 +503,7 @@ impl Visit<'_> {
             // REFRESH_TOKEN_TTL_DAYS পুরো সময়টা; ডাটাবেসের মেয়াদ তার আগেও হতে পারে
             cookies.push(self.reads.sessions.keep("livo_rt", raw, refresh_cookie_ms()));
         }
-        let reply = Reply { origin: self.origin, cookies, ..Reply::found("/", accept(&self.req.headers)) };
+        let reply = Reply { origin: self.origin, cookies, ..Reply::found("/".into(), accept(&self.req.headers)) };
         self.reads.reply(&self.req.headers, reply, None, Some(&fresh.session), quota)
     }
 

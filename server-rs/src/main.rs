@@ -7,6 +7,7 @@ mod config;
 mod db;
 mod guard;
 mod limits;
+mod payments;
 mod proxy;
 mod reads;
 mod rewards;
@@ -105,7 +106,7 @@ impl App {
                 return self.pass_seen(req, seen, peer).await;
             }
             if let Some(action) = reads.action(&req) {
-                return self.act(reads, action, req, peer).await;
+                return self.act(reads, action, req, ip, peer).await;
             }
         }
         self.pass(req, peer).await
@@ -136,13 +137,17 @@ impl App {
         self.send(req, peer).await
     }
 
-    /// পুরস্কার নেওয়া বা বাজি। Rust না মেটালে পড়া বডিসহ একই অনুরোধ Node-এ যায়; তখন কোনো টাকা নড়েনি।
-    async fn act(&self, reads: &reads::Reads, action: reads::Action, req: Request<Incoming>, peer: IpAddr) -> Response<Body> {
+    /// পুরস্কার, বাজি, ডিপোজিট ও উইথড্র। Rust না মেটালে পড়া বডিসহ একই অনুরোধ Node-এ যায়; তখন কোনো টাকা নড়েনি।
+    async fn act(&self, reads: &reads::Reads, action: reads::Action, req: Request<Incoming>, ip: IpAddr, peer: IpAddr) -> Response<Body> {
         let (parts, body) = match whole(req).await {
             Ok(p) => p,
             Err(r) => return r,
         };
-        if let Some((r, after)) = reads.act(&action, &parts, &body).await {
+        let done = match action {
+            reads::Action::Pay(p) => reads.pay(p, &parts, &body, ip, &self.node, &self.token).await,
+            _ => reads.act(&action, &parts, &body).await,
+        };
+        if let Some((r, after)) = done {
             if let Some(after) = after {
                 self.node.after(&self.token, after);
             }

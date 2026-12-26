@@ -21,6 +21,7 @@ use crate::db::{Db, Noted};
 use crate::bets::{valid_reference, Bettor, Slip};
 use crate::claims::{Claim, Claimer, Done, Input, Said};
 use crate::limits::{Counter, Limit, Who, API, BETS, CLAIMS, GUEST, REWARDS, USER};
+use crate::payments::Pay;
 use crate::rewards::{self, number};
 use crate::session::{is_english, Session, Sessions, User};
 use crate::texts::Languages;
@@ -122,7 +123,7 @@ impl Route {
 #[derive(Clone)]
 pub struct Switches {
     pub maintenance: bool,
-    features: HashMap<String, bool>,
+    pub features: HashMap<String, bool>,
 }
 
 /// বডি ছোট, আর অনুরোধে এমন কিছু নেই যা শুধু Node বোঝে
@@ -153,6 +154,7 @@ pub struct Reads {
     bets: Counter,
     accas: Counter,
     bets_on: bool,
+    pays_on: bool,
     pub texts: Languages,
     /// নিজের সাইট ও অনুমোদিত অন্য ঠিকানা (utils/allowedOrigins.js)
     origins: Vec<String>,
@@ -160,7 +162,7 @@ pub struct Reads {
     switches: Mutex<Option<(Instant, Switches)>>,
     live: tokio::sync::Mutex<Option<Live>>,
     tournaments: tokio::sync::Mutex<Option<(Instant, Bytes)>>,
-    business_tz: String,
+    pub business_tz: String,
 }
 
 impl Reads {
@@ -187,6 +189,7 @@ impl Reads {
             daily_login: Counter::default(),
             bets: Counter::default(),
             accas: Counter::default(),
+            pays_on: !var("RUST_PAYMENTS").trim().eq_ignore_ascii_case("false"),
             bets_on: !var("RUST_BETS").trim().eq_ignore_ascii_case("false"),
             texts: Languages::new(root),
             origins: std::iter::once(var("PUBLIC_APP_URL")).chain(var("ALLOWED_ORIGINS").split(',').map(String::from)).filter_map(|u| origin_of(&u)).collect(),
@@ -360,6 +363,9 @@ impl Reads {
         if path == "/accumulator/place" {
             return self.bets_on.then_some(Action::Bet(None));
         }
+        if let Some(pay) = Pay::find(path) {
+            return self.pays_on.then_some(Action::Pay(pay));
+        }
         self.claims_on.then(|| Claim::find(path).map(Action::Claim))?
     }
 
@@ -390,6 +396,7 @@ impl Reads {
                 reference.as_deref().is_none_or(valid_reference).then_some(())?;
                 (Work::Bet(slip, reference), token)
             }
+            Action::Pay(_) => return None,
         };
         let mut conn = self.db.get().await?;
         let session = self.sessions.load(h, &conn).await??;
@@ -408,7 +415,7 @@ impl Reads {
         let who = Who::User(user.id);
         let mut quota = (&USER, self.general.hit(who.clone(), &USER)?);
         let limited = match action {
-            Action::Claim(Claim::Weekly | Claim::Monthly) => None,
+            Action::Claim(Claim::Weekly | Claim::Monthly) | Action::Pay(_) => None,
             Action::Claim(Claim::DailyLogin) => Some((&self.daily_login, &CLAIMS)),
             Action::Claim(_) => Some((&self.claims, &CLAIMS)),
             Action::Bet(Some(_)) => Some((&self.bets, &BETS)),
@@ -421,9 +428,9 @@ impl Reads {
                     // Node-এর গোনা আলাদা, তাই সীমা শেষের উত্তরও এখান থেকেই
                     self.sessions.touch(&session, &conn).await;
                     let (body, after) = match action {
-                        Action::Claim(_) => (json!({ "ok": false, "success": false, "message": texts.get("profile_msg_30") }), None),
+                        Action::Claim(_) | Action::Pay(_) => (json!({ "ok": false, "success": false, "message": texts.get("profile_msg_30") }), None),
                         // বাজির সীমা পেরোলে নিরাপত্তা-লগে ওঠে
-                        Action::Bet(on) => (json!({ "success": false, "error": texts.get("common_rate_limited") }), Some(After { kind: "limited", user: user.id, id: on.unwrap_or(0) })),
+                        Action::Bet(on) => (json!({ "success": false, "error": texts.get("common_rate_limited") }), Some(After { kind: "limited", user: user.id, id: on.unwrap_or(0), ip: None })),
                     };
                     let reply = Reply { status: StatusCode::TOO_MANY_REQUESTS, origin, ..Reply::json(body.to_string().into()) };
                     return Some((self.reply(h, reply, encoding, Some(&session), (limit, (0, reset)))?, after));
@@ -438,7 +445,7 @@ impl Reads {
         };
         let back = match action {
             Action::Claim(c) => c.back(),
-            Action::Bet(_) => None,
+            Action::Bet(_) | Action::Pay(_) => None,
         };
         let done = match verdict {
             Err(said) => {
@@ -469,14 +476,10 @@ impl Reads {
         }
         let reply = match done.said {
             Said::Json(status, body) => Reply { status: StatusCode::from_u16(status).unwrap_or(StatusCode::OK), origin, ..Reply::json(body.to_string().into()) },
-            Said::Flash { .. } => Reply { origin, ..Reply::found(back.unwrap_or("/"), h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("")) },
+            Said::Flash { .. } => Reply { origin, ..Reply::found(back.unwrap_or("/").into(), h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("")) },
         };
-        let response = self.reply(h, reply, encoding, Some(&session), quota).unwrap_or_else(|| {
-            let mut r = Response::new(full(""));
-            *r.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
-            r
-        });
-        Some((response, done.after.map(|(kind, id)| After { kind, user: user.id, id })))
+        let response = self.reply(h, reply, encoding, Some(&session), quota).unwrap_or_else(broken);
+        Some((response, done.after.map(|(kind, id)| After { kind, user: user.id, id, ip: None })))
     }
 
     pub fn reply(&self, h: &HeaderMap, r: Reply, encoding: Option<Encoding>, session: Option<&Session>, (limit, (left, reset)): (&Limit, (u32, u64))) -> Option<Response<Body>> {
@@ -496,7 +499,7 @@ impl Reads {
             .header("RateLimit-Limit", limit.max)
             .header("RateLimit-Remaining", left)
             .header("RateLimit-Reset", reset);
-        for (k, v) in [(header::CACHE_CONTROL, r.cache), (header::LOCATION, r.location), (header::ACCESS_CONTROL_ALLOW_ORIGIN, r.origin)] {
+        for (k, v) in [(header::CACHE_CONTROL, r.cache), (header::LOCATION, r.location.as_deref()), (header::ACCESS_CONTROL_ALLOW_ORIGIN, r.origin)] {
             if let Some(v) = v {
                 b = b.header(k, v);
             }
@@ -532,6 +535,8 @@ pub enum Action {
     Claim(Claim),
     /// একক বাজির ম্যাচ; None = অ্যাকুমুলেটর
     Bet(Option<i32>),
+    /// ডিপোজিট, উইথড্র, টুর্নামেন্ট (payments.rs)
+    Pay(Pay),
 }
 impl Action {
     fn features(&self) -> Vec<&'static str> {
@@ -539,6 +544,7 @@ impl Action {
             Action::Claim(c) => c.feature().into_iter().collect(),
             Action::Bet(Some(_)) => vec!["sports", "sports_betting"],
             Action::Bet(None) => vec!["accumulator"],
+            Action::Pay(_) => Vec::new(),
         }
     }
 }
@@ -552,6 +558,7 @@ pub struct After {
     pub kind: &'static str,
     pub user: i32,
     pub id: i32,
+    pub ip: Option<IpAddr>,
 }
 
 pub struct Reply<'a> {
@@ -559,7 +566,7 @@ pub struct Reply<'a> {
     pub body: Bytes,
     pub content_type: &'static str,
     pub cache: Option<&'static str>,
-    pub location: Option<&'static str>,
+    pub location: Option<String>,
     pub origin: Option<&'a str>,
     /// If-None-Match মিললে 304 (শুধু GET)
     pub conditional: bool,
@@ -571,7 +578,7 @@ impl Reply<'_> {
         Reply { status: StatusCode::OK, body, content_type: "application/json; charset=utf-8", cache: None, location: None, origin: None, conditional: false, cookies: Vec::new() }
     }
     /// Express-এর res.redirect
-    pub fn found(to: &'static str, accept: &str) -> Self {
+    pub fn found(to: String, accept: &str) -> Self {
         let (content_type, body) = if accept.contains("text/html") {
             ("text/html; charset=utf-8", format!("<!DOCTYPE html><head><title>Found</title></head><body><p>Found. Redirecting to {to}</p></body>"))
         } else {
@@ -579,6 +586,13 @@ impl Reply<'_> {
         };
         Reply { status: StatusCode::FOUND, content_type, location: Some(to), ..Reply::json(body.into()) }
     }
+}
+
+/// টাকার কাজ হয়ে গেছে কিন্তু উত্তর বানানো যায়নি
+pub fn broken() -> Response<Body> {
+    let mut r = Response::new(full(""));
+    *r.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
+    r
 }
 
 /// "https://site.com/x" → "https://site.com"
@@ -616,7 +630,7 @@ fn request_id() -> Option<HeaderValue> {
 
 /// অ্যাকাউন্ট স্বাভাবিক হলে ব্যালেন্স; ব্যান, সেলফ-এক্সক্লুশন, পাসওয়ার্ড বদল বাকি, এজেন্টের ইউজার বা ভূমিকা বদলালে None
 /// (middleware/auth.js isAuth, agentUserGuard.js)
-async fn account(u: &User, db: &Client) -> Option<String> {
+pub async fn account(u: &User, db: &Client) -> Option<String> {
     let row = db
         .query_opt(
             "SELECT coins::text, COALESCE(role, '')::text FROM users

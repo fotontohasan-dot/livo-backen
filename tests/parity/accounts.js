@@ -22,7 +22,8 @@ const clean = (o, drop) => Object.fromEntries(Object.entries(o).filter(([k]) => 
 async function session(sid) {
   const r = (await q("SELECT sess, EXTRACT(EPOCH FROM expire - NOW())::int AS left FROM user_sessions WHERE sid = $1", [sid])).rows[0]; if (!r) return null;
   const s = r.sess; if (s.user) { delete s.user.id; for (const k of ['username', 'email', 'phone', 'referral_code', 'created_at']) if (s.user[k]) s.user[k] = 'আছে'; }
-  s.cookie = { ...s.cookie, expires: !!s.cookie.expires }; if (s.rtRotatedAt) s.rtRotatedAt = Math.abs(Date.now() - s.rtRotatedAt) < 60000;
+  // express-session মেয়াদ বসানোর মাঝে ১ মিলিসেকেন্ড পেরোলে originalMaxAge ১ কম লেখে
+  s.cookie = { ...s.cookie, expires: !!s.cookie.expires, originalMaxAge: Math.round(s.cookie.originalMaxAge / 1000) }; if (s.rtRotatedAt) s.rtRotatedAt = Math.abs(Date.now() - s.rtRotatedAt) < 60000;
   if (s.pendingLoginUserId) s.pendingLoginUserId = 'আছে'; if (s.pendingLoginVpnInfo) s.pendingLoginVpnInfo.ip = 'আছে'; for (const k of ['pending2FA', 'pendingEnrollment']) if (s[k]) s[k] = { role: s[k].role };
   const sorted = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort().map(([k, x]) => [k, sorted(x)])) : v);
   return JSON.stringify(sorted({ ...s, days: Math.round(r.left / 86400 * 10) / 10 })).replace(new RegExp(`${TAG}\\.\\d+@`, 'g'), 'X@');

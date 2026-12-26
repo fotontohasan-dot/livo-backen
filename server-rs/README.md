@@ -9,6 +9,7 @@
 | Rust | পুরস্কার নেওয়া (`src/claims.rs`): চাকা, লাল খাম, সোনার ডিম, মিশন, দৈনিক ধাপ, ক্যাশব্যাক, সাপ্তাহিক, মাসিক, পয়েন্ট, ব্যাজ, টানা জয়, ফ্রি বেট, শেয়ার, VIP কার্ড, লগইন বোনাস |
 | Rust | বাজি বসানো (`src/bets.rs`): `POST /matches/:id/bet`, `POST /accumulator/place`। শুধু সফল বাজি; প্রত্যাখ্যানের বার্তা, কমিশন, VIP, মিশন ও সেটেলমেন্ট Node-এ |
 | Rust | লগইন-সেশন যাচাই ও মেয়াদ বাড়ানো (`src/session.rs`) |
+| Rust | ডিপোজিটের অনুরোধ, উইথড্র, ডিপোজিট বাতিল, টুর্নামেন্টে ঢোকা (`src/payments.rs`)। অনুমোদন, SMS মিলানো ও গেটওয়ে Node-এ |
 | Rust | লগইন, রেজিস্ট্রেশন, লগআউট (`src/accounts.rs`)। পাতা, CAPTCHA, ব্যান, অ্যাডমিন, 2FA, Google ও রিসেট Node-এ |
 | Rust | CSS, JS, ছবি, ফন্ট, ভিডিও (`src/assets.rs`); WebSocket ও বাকি সব Node-এ পাঠানো (`src/proxy.rs`) |
 | Node | সব পাতা, API, লগইন, ডাটাবেস; আক্রমণ চেনা, স্ট্রাইক গোনা ও ব্লক বসানো (`services/securityShield.js`) |
@@ -56,7 +57,7 @@ Rust শুধু স্বাভাবিক সেশনের অনুরো
 
 মেলানো: `node tests/parity/claims.js` ও `node tests/parity/bets.js` (শুধু পরীক্ষার ডাটাবেসে)।
 
-বাজি একই নিয়মে চলে; ফেরাতে `RUST_BETS=false`।
+বাজি একই নিয়মে চলে; ফেরাতে `RUST_BETS=false`। ডিপোজিট ও উইথড্র: `RUST_PAYMENTS=false`, মেলানো `node tests/parity/payments.js`।
 
 ## জানা দরকার
 

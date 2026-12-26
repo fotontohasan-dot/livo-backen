@@ -104,7 +104,7 @@ impl Node {
 
     /// COMMIT-এর পরের কাজ Node-কে দেওয়া (middleware/gatewayBans.js)। না পৌঁছালে আবার চেষ্টা; প্রতিটা ধাপ Node একবারই চালায়।
     pub fn after(&self, token: &str, a: crate::reads::After) {
-        let uri = format!("http://{}{}after?kind={}&user={}&id={}", self.authority, crate::guard::INTERNAL, a.kind, a.user, a.id);
+        let uri = format!("http://{}{}after?kind={}&user={}&id={}&ip={}", self.authority, crate::guard::INTERNAL, a.kind, a.user, a.id, a.ip.map(|i| i.to_string()).unwrap_or_default());
         let (client, token) = (self.client.clone(), token.to_string());
         tokio::spawn(async move {
             for wait in [0, 1, 3, 10, 30] {
