@@ -14,8 +14,8 @@ describe('render.staging.yaml', () => {
     }
     expect(prod).not.toMatch(/staging/);
   });
-  test('কোড আসে #547-এর ব্রাঞ্চ থেকে, নিজে নিজে ডিপ্লয় হয় না', () => {
-    expect(code.match(/^\s+branch:.*$/gm).map((l) => l.trim())).toEqual(['branch: critical-journey-tests']);
+  test('কোড আসে rust-migration ব্রাঞ্চ থেকে, নিজে নিজে ডিপ্লয় হয় না', () => {
+    expect(code.match(/^\s+branch:.*$/gm).map((l) => l.trim())).toEqual(['branch: rust-migration']);
     expect(code.match(/autoDeploy:.*?(?=\s*(#|$))/gm)).toEqual(['autoDeploy: false']);
   });
   test('একটাই সার্ভিস, এক ইনস্ট্যান্স; Redis, worker বা অন্য সার্ভিস নেই', () => {
@@ -28,11 +28,18 @@ describe('render.staging.yaml', () => {
     expect(code).toMatch(/fromDatabase:\n\s+name:\s*livo-postgres-staging/);
     expect(code.slice(code.indexOf('\ndatabases:'))).toMatch(/name:\s*livo-postgres-staging\n\s+ipAllowList:\s*\[\]/);
   });
-  test('production-এর সাথে মেলে: পার্থক্য শুধু নাম, ব্রাঞ্চ, APP_ENV, SSLCZ_IS_LIVE ও TRUST_PROXY_HOPS', () => {
+  test('সামনে Rust সার্ভার, Docker ইমেজে; production এখনো শুধু Node', () => {
+    expect(code).toMatch(/runtime: docker[^\n]*\n\s+dockerfilePath: \.\/Dockerfile\n\s+dockerContext: \.\n\s+dockerCommand: livo_server/);
+    const dockerfile = fs.readFileSync(path.join(ROOT, 'Dockerfile'), 'utf8');
+    expect(dockerfile.slice(dockerfile.lastIndexOf('\nFROM '))).toMatch(/^\nFROM production-rust\n/); // Render শেষ stage-টাই নেয়
+    expect(prod).toMatch(/runtime: node\b/);
+  });
+  test('production-এর সাথে মেলে: পার্থক্য শুধু নাম, ব্রাঞ্চ, চালানোর ধরন, APP_ENV, SSLCZ_IS_LIVE ও TRUST_PROXY_HOPS', () => {
     const flat = (src) => src.split('\n').map((l) => l.replace(/\s+#.*$/, '').trimEnd()).filter((l) => l.trim() && !/^\s*#/.test(l)).join('\n').replace(/-staging\b/g, '');
-    const rest = flat(yml).replace(/\n\s+branch:.*/, '').replace(/\n\s+- key: (APP_ENV|SSLCZ_IS_LIVE)\n\s+value:.*/g, '')
+    const noRuntime = (src) => src.replace(/\n\s+(runtime|dockerfilePath|dockerContext|dockerCommand|buildCommand|startCommand):.*/g, '').replace(/\n\s+- key: NODE_VERSION\n\s+value:.*/, '');
+    const rest = noRuntime(flat(yml)).replace(/\n\s+branch:.*/, '').replace(/\n\s+- key: (APP_ENV|SSLCZ_IS_LIVE)\n\s+value:.*/g, '')
       .replace(/(TRUST_PROXY_HOPS\n\s+)value: "1"/, '$1sync: false');
-    expect(rest.split('\n')).toEqual(flat(prod).split('\n'));
+    expect(rest.split('\n')).toEqual(noRuntime(flat(prod)).split('\n'));
   });
   test('secret নেই: SESSION_SECRET/generateValue/আসল key কমিট করা নেই, SSLCommerz স্যান্ডবক্স', () => {
     expect(code).not.toMatch(/SESSION_SECRET/);

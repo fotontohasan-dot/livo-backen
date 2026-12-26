@@ -5,6 +5,8 @@
 | কে | কী |
 |---|---|
 | Rust | পাহারা (`src/guard.rs`): ব্লক করা IP, HTTPS ও ডোমেইন রিডাইরেক্ট, `ORIGIN_VERIFY_SECRET`, `ADMIN_ALLOWED_IPS` |
+| Rust | শুধু-পড়া রুট (`src/reads.rs`): `/matches/api/live`, `/api/ticker/active`, `/profile/api/balance`, `/coins/balance`, `/notifications/badges`, `/notifications/count` |
+| Rust | লগইন-সেশন যাচাই ও মেয়াদ বাড়ানো (`src/session.rs`); সেশন তৈরি, লগইন ও লগআউট Node-এ |
 | Rust | CSS, JS, ছবি, ফন্ট, ভিডিও (`src/assets.rs`); WebSocket ও বাকি সব Node-এ পাঠানো (`src/proxy.rs`) |
 | Node | সব পাতা, API, লগইন, ডাটাবেস; আক্রমণ চেনা, স্ট্রাইক গোনা ও ব্লক বসানো (`services/securityShield.js`) |
 
@@ -17,6 +19,21 @@ Docker: `docker build --target production-rust .`।
 `render.yaml` এখনো শুধু Node চালায়। চালু করতে সার্ভিসে `runtime: docker` ও `dockerCommand: livo_server` বসাতে হবে,
 `buildCommand` ও `startCommand` বাদ যাবে, বাকি সব একই। আগে staging-এ দেখুন।
 ফেরার পথ: `dockerCommand: node server.js`।
+
+## শুধু-পড়া রুট
+
+Rust শুধু স্বাভাবিক সেশনের অনুরোধ মেটায়। ব্যান, অ্যাডমিন, এজেন্ট, মেয়াদ শেষ, ভুল কুকি, ব্যালেন্স বদলানো, রক্ষণাবেক্ষণ মোড বা
+ডাটাবেসে সমস্যা হলে অনুরোধ Node-এ যায়। পুরোটা বন্ধ করতে: `RUST_READS=false`।
+
+এগুলো থাকলে নিজে থেকেই বন্ধ থাকে (চালুর লগে কারণ লেখা থাকে): Redis-এ সেশন, `APP_DB_PASSWORD`, `MIGRATION_DATABASE_URL`,
+`RLS_TABLES`, `TZ` UTC ছাড়া অন্য কিছু, `SESSION_SECRET` নেই।
+
+- অ্যাডমিন প্যানেলে ফিচার বা রক্ষণাবেক্ষণ বদলালে এই রুটগুলোতে সর্বোচ্চ ৫ সেকেন্ড লাগে।
+- এই অনুরোধগুলো Node-এর মেট্রিক ও `[API]` লগে আসে না।
+- সীমা Node-এর সমান, কিন্তু গোনা আলাদা; সীমা পেরোলে Node-এর গণনা শুরু হয়।
+- ডাটাবেসে সর্বোচ্চ ৪টা বাড়তি সংযোগ লাগে।
+
+মেলানো: `node tests/parity/reads.js` (শুধু পরীক্ষার ডাটাবেসে)।
 
 ## জানা দরকার
 

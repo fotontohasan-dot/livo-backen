@@ -1,0 +1,212 @@
+//! লগইন-সেশন: connect.sid-এর সই যাচাই ও user_sessions থেকে সেশন পড়া (express-session + connect-pg-simple)।
+//!
+//! শুধু "স্থির" সেশন এখানে গণ্য হয়: Node যেটায় কিছু লিখত, বদলাত বা বাতিল করত না। বাকি সবকিছুতে None → Node।
+use base64::prelude::{Engine, BASE64_STANDARD_NO_PAD};
+use hmac::{Hmac, Mac};
+use hyper::header::{self, HeaderMap, HeaderValue};
+use serde_json::Value;
+use sha2::Sha256;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tokio_postgres::Client;
+
+const USER_MS: u64 = 30 * 24 * 3600 * 1000;
+const GUEST_MS: u64 = 2 * 3600 * 1000;
+/// কুকি প্রতি উত্তরে নতুন হয়; ডাটাবেসে মেয়াদ লেখা হয় এতটা পিছিয়ে গেলে
+const TOUCH_EVERY: f64 = 60.0;
+
+pub struct Sessions {
+    secret: Vec<u8>,
+    secure: bool,
+    rotate_after_ms: f64,
+    persistent: bool,
+}
+
+pub struct Session {
+    pub user: Option<User>,
+    lang: Option<String>,
+    sid: String,
+    /// ব্রাউজারের পাঠানো কুকির মান, হুবহু
+    raw: String,
+    ttl_ms: u64,
+    expire: f64,
+}
+pub struct User {
+    pub id: i32,
+    pub role: String,
+    pub coins: Value,
+}
+
+/// প্রথম মেলা কুকি, যেমন আছে তেমন (cookie প্যাকেজের মতো প্রথমটাই চলে)
+pub fn cookie<'a>(h: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    h.get(header::COOKIE)?.to_str().ok()?.split(';').filter_map(|p| p.split_once('=')).find(|(k, _)| k.trim() == name).map(|(_, v)| v.trim())
+}
+fn now_ms() -> f64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64)
+}
+/// সাধারণ শতাংশ-এনকোডিং; ভাঙা হলে None
+fn decode(s: &str) -> Option<String> {
+    let mut out = Vec::with_capacity(s.len());
+    let mut it = s.bytes();
+    while let Some(b) = it.next() {
+        if b == b'%' {
+            let hex = [it.next()?, it.next()?];
+            out.push(u8::from_str_radix(std::str::from_utf8(&hex).ok()?, 16).ok()?);
+        } else {
+            out.push(b);
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+impl Sessions {
+    pub fn new(secret: &str, secure: bool) -> Option<Sessions> {
+        let env = |k: &str| std::env::var(k).unwrap_or_default();
+        let hours = env("REFRESH_ROTATE_AFTER_HOURS").trim().parse::<f64>().ok().filter(|h| *h >= 1.0).unwrap_or(24.0);
+        // SESSION_SECRET না থাকলে Node এলোমেলো একটা বানায়, যা এখানে জানা নেই
+        (!secret.is_empty()).then(|| Sessions {
+            secret: secret.as_bytes().to_vec(),
+            secure,
+            rotate_after_ms: hours * 3600.0 * 1000.0,
+            persistent: !env("PERSISTENT_SESSION_ENABLED").eq_ignore_ascii_case("false"),
+        })
+    }
+
+    /// "s:<sid>.<সই>" → sid
+    fn verify(&self, raw: &str) -> Option<String> {
+        let value = decode(raw)?;
+        let (sid, sig) = value.strip_prefix("s:")?.rsplit_once('.')?;
+        let mut mac = Hmac::<Sha256>::new_from_slice(&self.secret).ok()?;
+        mac.update(sid.as_bytes());
+        mac.verify_slice(&BASE64_STANDARD_NO_PAD.decode(sig).ok()?).ok()?;
+        Some(sid.to_string())
+    }
+
+    /// বাইরের None = Node ঠিক করবে। ভেতরের None = কোনো সেশন নেই (নতুন অতিথি)।
+    pub async fn load(&self, h: &HeaderMap, db: &Client) -> Option<Option<Session>> {
+        if h.get_all(header::COOKIE).iter().count() > 1 || cookie(h, "livo_art").is_some() {
+            return None;
+        }
+        // https না হলে express-session Secure কুকি বসায় না
+        if self.secure && h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map(str::trim) != Some("https") {
+            return None;
+        }
+        let refresh = cookie(h, "livo_rt").is_some() && self.persistent;
+        let Some(raw) = cookie(h, "connect.sid") else {
+            // রিফ্রেশ কুকি থাকলে Node লগইন ফিরিয়ে আনে
+            return if refresh { None } else { Some(None) };
+        };
+        let sid = self.verify(raw)?;
+        let row = db
+            .query_opt(
+                "SELECT sess::text, EXTRACT(EPOCH FROM expire AT TIME ZONE current_setting('TimeZone'))::float8 FROM user_sessions WHERE sid = $1 AND expire > NOW()",
+                &[&sid],
+            )
+            .await
+            .ok()??;
+        let sess: Value = serde_json::from_str(&row.try_get::<_, String>(0).ok()?).ok()?;
+        self.steady(&sess, sid, raw, row.try_get(1).ok()?, refresh).map(Some)
+    }
+
+    /// Node এই সেশনে কিছু লিখত বা মুছত হলে None
+    fn steady(&self, s: &Value, sid: String, raw: &str, expire: f64, refresh: bool) -> Option<Session> {
+        let filled = |k: &str| !matches!(s[k], Value::Null | Value::Bool(false));
+        if ["flash", "agent", "liveLaunchAt", "pending2FA", "pendingEnrollment"].into_iter().any(filled) {
+            return None;
+        }
+        let user = match &s["user"] {
+            Value::Null => {
+                if refresh {
+                    return None;
+                }
+                None
+            }
+            u => {
+                let role = u["role"].as_str()?;
+                if role.eq_ignore_ascii_case("admin") || s["langRestored"] != true || !s["csrfSecret"].is_string() {
+                    return None;
+                }
+                if refresh && now_ms() - s["rtRotatedAt"].as_f64().filter(|t| *t > 0.0)? >= self.rotate_after_ms {
+                    return None;
+                }
+                Some(User { id: i32::try_from(u["id"].as_i64()?).ok()?, role: role.to_string(), coins: u["coins"].clone() })
+            }
+        };
+        let ttl_ms = if user.is_some() { USER_MS } else { GUEST_MS };
+        // কুকির ফ্ল্যাগ Node সেশনে রাখা মান থেকে নেয়; কনফিগের সাথে না মিললে Node
+        if s["cookie"]["originalMaxAge"].as_u64() != Some(ttl_ms) || s["cookie"]["secure"].as_bool() != Some(self.secure) {
+            return None;
+        }
+        let lang = s["lang"].as_str().map(String::from);
+        Some(Session { user, lang, sid, raw: raw.to_string(), ttl_ms, expire })
+    }
+
+    /// প্রতি অনুরোধে মেয়াদ বাড়ে (rolling); কুকির মান একই থাকে
+    pub fn cookie_header(&self, s: &Session) -> Option<HeaderValue> {
+        let expires = httpdate::fmt_http_date(SystemTime::now() + Duration::from_millis(s.ttl_ms));
+        HeaderValue::from_str(&format!("connect.sid={}; Path=/; Expires={expires}; HttpOnly{}; SameSite=Lax", s.raw, if self.secure { "; Secure" } else { "" })).ok()
+    }
+
+    pub async fn touch(&self, s: &Session, db: &Client) -> Option<()> {
+        let target = ((now_ms() + s.ttl_ms as f64) / 1000.0).ceil();
+        if target - s.expire >= TOUCH_EVERY {
+            db.execute("UPDATE user_sessions SET expire = to_timestamp($1) WHERE sid = $2", &[&target, &s.sid]).await.ok()?;
+        }
+        Some(())
+    }
+}
+
+/// app.js: সেশনের ভাষা, নইলে কুকি, নইলে বাংলা
+pub fn is_english(s: Option<&Session>, h: &HeaderMap) -> bool {
+    s.and_then(|s| s.lang.as_deref()).filter(|l| !l.is_empty()).or_else(|| cookie(h, "lang")) == Some("en")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn sessions() -> Sessions {
+        Sessions { secret: b"keyboard cat".to_vec(), secure: true, rotate_after_ms: 86_400_000.0, persistent: true }
+    }
+    fn signed(sid: &str) -> String {
+        let mut m = Hmac::<Sha256>::new_from_slice(b"keyboard cat").unwrap();
+        m.update(sid.as_bytes());
+        format!("s%3A{sid}.{}", BASE64_STANDARD_NO_PAD.encode(m.finalize().into_bytes()).replace('+', "%2B").replace('/', "%2F"))
+    }
+
+    #[test]
+    fn signature() {
+        let s = sessions();
+        let good = signed("abc-_1");
+        assert_eq!(s.verify(&good).as_deref(), Some("abc-_1"));
+        for bad in [good.replace("abc", "abd"), good[..good.len() - 2].to_string(), "abc".into(), "s%3Aabc".into(), "s%3Aabc.".into(), "%".into(), String::new()] {
+            assert_eq!(s.verify(&bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn only_steady_sessions() {
+        let s = sessions();
+        let ok = json!({ "cookie": { "originalMaxAge": USER_MS, "secure": true }, "user": { "id": 7, "role": "user", "coins": "5.00" }, "langRestored": true, "csrfSecret": "x", "lang": "en", "rtRotatedAt": now_ms() });
+        let check = |v: &Value, refresh| s.steady(v, "sid".into(), "raw", 0.0, refresh).is_some();
+        assert!(check(&ok, true));
+        for (key, value) in [("flash", json!({ "error": ["x"] })), ("agent", json!({ "id": 1 })), ("liveLaunchAt", json!(1)), ("pending2FA", json!({ "id": 1 })), ("langRestored", json!(null)), ("csrfSecret", json!(null)),
+            ("user", json!({ "id": 7, "role": "Admin" })), ("cookie", json!({ "originalMaxAge": GUEST_MS, "secure": true })), ("cookie", json!({ "originalMaxAge": USER_MS, "secure": false }))] {
+            let mut v = ok.clone();
+            v[key] = value;
+            assert!(!check(&v, false), "{key}");
+        }
+        let mut old = ok.clone();
+        old["rtRotatedAt"] = json!(now_ms() - 90_000_000.0);
+        assert!(check(&old, false) && !check(&old, true), "টোকেন বদলানোর সময় হলে Node");
+        let guest = json!({ "cookie": { "originalMaxAge": GUEST_MS, "secure": true }, "csrfSecret": "x" });
+        assert!(check(&guest, false) && !check(&guest, true), "রিফ্রেশ কুকিসহ অতিথি: Node লগইন ফেরায়");
+    }
+
+    #[test]
+    fn first_cookie_wins() {
+        let mut h = HeaderMap::new();
+        h.insert(header::COOKIE, HeaderValue::from_static("a=1; connect.sid=x; connect.sid=y;b=2"));
+        assert_eq!((cookie(&h, "connect.sid"), cookie(&h, "b"), cookie(&h, "sid")), (Some("x"), Some("2"), None));
+    }
+}

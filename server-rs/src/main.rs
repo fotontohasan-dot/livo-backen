@@ -1,8 +1,12 @@
 //! Livo-র Rust সার্ভার। PORT-এ শোনে, নিজের নেওয়া অনুরোধ মেটায়, বাকি সব ভেতরের Node-এ পাঠায় (server.js)।
 mod assets;
 mod config;
+mod db;
 mod guard;
+mod limits;
 mod proxy;
+mod reads;
+mod session;
 
 use bytes::Bytes;
 use futures_util::TryStreamExt;
@@ -42,6 +46,8 @@ struct App {
     assets: Arc<assets::Assets>,
     node: proxy::Node,
     guard: guard::Guard,
+    /// None = এই পরিবেশে সব পড়ার রুট Node-এর হাতে
+    reads: Option<reads::Reads>,
     /// Node-কে দেখানোর টোকেন (middleware/gatewayBans.js)
     token: String,
     recheck: Notify,
@@ -80,6 +86,11 @@ impl App {
         }
         if let Some(r) = self.assets.serve(&req).await {
             return r;
+        }
+        if let Some(reads) = &self.reads {
+            if let Some(r) = reads.serve(&req, ip).await {
+                return r;
+            }
         }
         let res = self.node.forward(req, peer).await;
         if res.status() == StatusCode::FORBIDDEN {
@@ -121,7 +132,8 @@ async fn run() -> Result<u8, BoxError> {
     let mut node = spawn_node(&cfg, &token)?;
     println!("✅ Rust সার্ভার পোর্ট {} ({}টা ফাইল), ভেতরে Node পোর্ট {}", cfg.port, assets.len(), cfg.node_port);
 
-    let app = Arc::new(App { node: proxy::Node::new(cfg.node_port, cfg.hops), guard: guard::Guard::from_env(cfg.hops), cfg, assets, token, recheck: Notify::new() });
+    let reads = reads::Reads::from_env(&cfg.root).map_err(|e| println!("ℹ️ পড়ার রুটও Node চালাবে: {e}")).ok();
+    let app = Arc::new(App { reads, node: proxy::Node::new(cfg.node_port, cfg.hops), guard: guard::Guard::from_env(cfg.hops), cfg, assets, token, recheck: Notify::new() });
     let watcher = app.clone();
     tokio::spawn(async move { watcher.follow_bans().await });
     let (stop, stopping) = watch::channel(false);

@@ -5,20 +5,29 @@ edition = "2021"
 publish = false
 
 [dependencies]
+base64 = "0.22"
 brotli = "8"
 bytes = "1"
+deadpool-postgres = "0.14"
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false }
 http-body-util = "0.1"
+hmac = "0.12"
 httpdate = "1"
 hyper = { version = "1", features = ["http1", "server", "client"] }
 hyper-util = { version = "0.1", features = ["tokio", "http1", "client-legacy"] }
 libc = "0.2"
 getrandom = "0.3"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha1 = "0.10"
 sha2 = "0.10"
 subtle = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "fs", "io-util", "process", "signal", "time", "macros", "sync"] }
+tokio-postgres = "0.7"
+tokio-postgres-rustls = "0.13"
 tokio-util = { version = "0.7", features = ["io", "rt"] }
+webpki-roots = "1"
 
 [profile.release]
 opt-level = 3

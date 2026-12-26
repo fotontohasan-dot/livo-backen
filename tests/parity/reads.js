@@ -1,0 +1,134 @@
+// tests/parity/reads.js
+// Rust-এর শুধু-পড়া রুট (server-rs/src/reads.rs) আর Node-এর উত্তর মেলায়, এবং অস্বাভাবিক সেশনে Rust সরে দাঁড়ায় কি না দেখে।
+//   DATABASE_URL, SESSION_SECRET সার্ভারের সাথে এক; GATEWAY_URL ও NODE_URL চলমান সার্ভার। শুধু পরীক্ষার ডাটাবেসে চালান।
+const http = require('http');
+const zlib = require('zlib');
+const crypto = require('crypto');
+const { Pool } = require('pg');
+
+const RUST = new URL(process.env.GATEWAY_URL || 'http://127.0.0.1:4200');
+const NODE = new URL(process.env.NODE_URL || 'http://127.0.0.1:4201');
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: false, max: 2 });
+const DAY = 86400000;
+const TAG = `rs${Date.now().toString(36)}`;
+let checks = 0; const failures = [];
+const ok = (cond, label) => { checks++; if (!cond) failures.push(label); };
+
+function get(base, path, headers = {}) {
+  return new Promise((resolve, reject) => {
+    http.get({ host: base.hostname, port: base.port, path, agent: false, headers: { host: 'site.test', accept: '*/*', 'x-forwarded-proto': 'https', 'x-forwarded-for': headers.ip || '198.51.100.7', ...headers } }, (res) => {
+      const c = []; res.on('data', (d) => c.push(d));
+      res.on('end', () => {
+        const raw = Buffer.concat(c); const e = res.headers['content-encoding'];
+        resolve({ status: res.statusCode, headers: res.headers, body: (e === 'br' ? zlib.brotliDecompressSync(raw) : e === 'gzip' ? zlib.gunzipSync(raw) : raw).toString(), rust: res.headers['content-security-policy'] === "default-src 'none'; frame-ancestors 'self'" });
+      });
+    }).on('error', reject);
+  });
+}
+const sign = (sid, secret = process.env.SESSION_SECRET) => `s:${sid}.${crypto.createHmac('sha256', secret).update(sid).digest('base64').replace(/=+$/, '')}`;
+const cookieOf = (sid, secret) => `connect.sid=${encodeURIComponent(sign(sid, secret))}`;
+
+async function newUser(over = {}) {
+  const u = { username: `${TAG}${crypto.randomBytes(3).toString('hex')}`, coins: '1234.50', role: 'user', ...over };
+  const keys = Object.keys(u);
+  return (await pool.query(`INSERT INTO users (password, phone, ${keys.join(', ')}) VALUES ('x', $1, ${keys.map((_, i) => `$${i + 2}`).join(', ')}) RETURNING id, role, coins::text`, [`019${String(crypto.randomInt(1e8)).padStart(8, '0')}`, ...Object.values(u)])).rows[0];
+}
+async function newSession(user, over = {}) {
+  const sid = crypto.randomBytes(18).toString('base64url'); const ms = user ? 30 * DAY : 2 * 3600000;
+  const sess = { cookie: { originalMaxAge: ms, expires: new Date(Date.now() + ms).toISOString(), httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/' }, csrfSecret: 'a'.repeat(48),
+    ...(user ? { user: { id: user.id, role: user.role, coins: user.coins, username: 'x' }, langRestored: true, lang: 'bn' } : {}), ...over };
+  await pool.query("INSERT INTO user_sessions (sid, sess, expire) VALUES ($1, $2, NOW() + INTERVAL '1 hour')", [sid, JSON.stringify(sess)]);
+  return sid;
+}
+
+// CSP Rust-এ কড়া; বাকি সব হেডার হুবহু মিলতে হবে
+const VOLATILE = new Set(['date', 'connection', 'keep-alive', 'transfer-encoding', 'content-length', 'x-request-id', 'ratelimit-remaining', 'ratelimit-reset', 'content-security-policy', 'content-security-policy-report-only']);
+const shape = (r) => JSON.stringify(Object.entries(r.headers).filter(([k]) => !VOLATILE.has(k)).map(([k, v]) => [k, k === 'set-cookie' ? v.map((c) => c.replace(/Expires=[^;]+/, 'Expires')) : v]).sort());
+
+/** দুই সার্ভারের উত্তর এক, আর Rust-ই দিয়েছে (byRust) কি না */
+async function compare(label, path, headers, byRust = true) {
+  const [a, b] = [await get(RUST, path, headers), await get(NODE, path, headers)];
+  ok(a.rust === byRust, `${label} ${path}: উত্তর দিয়েছে ${a.rust ? 'Rust' : 'Node'}`);
+  ok(a.status === b.status && a.body === b.body, `${label} ${path}: ${a.status} ${a.body.slice(0, 200)} ≠ ${b.status} ${b.body.slice(0, 200)}`);
+  ok(shape(a) === shape(b), `${label} ${path}: হেডার\n  Rust ${shape(a)}\n  Node ${shape(b)}`);
+  return a;
+}
+/** Rust সরে দাঁড়ায় */
+const toNode = async (label, path, headers) => { const r = await get(RUST, path, headers); ok(!r.rust, `${label} ${path}: Node-এর কাজ Rust করেছে (${r.status} ${r.body.slice(0, 80)})`); return r; };
+
+const PRIVATE = ['/profile/api/balance', '/coins/balance', '/notifications/badges', '/notifications/count'];
+const PUBLIC = ['/matches/api/live', '/api/ticker/active'];
+
+(async () => {
+  const user = await newUser(); const other = await newUser({ coins: '0' });
+  await pool.query(`INSERT INTO notifications (user_id, title, message, category, is_read) VALUES ($1,'t','m','reward',false),($1,'t','m','mission',false),($1,'t','m','mission',false),($1,'t','m','general',false),($1,'t','m','reward',true),($2,'t','m','reward',false)`, [user.id, other.id]);
+  await pool.query('INSERT INTO chat_messages (sender_id, receiver_id, message, is_admin, is_read) VALUES ($1,$1,$2,true,false),($1,$1,$2,false,false)', [user.id, TAG]);
+  await pool.query(`INSERT INTO matches (title, sport, team_a, team_b, status, league, score_a, score_b, overs, start_time, provider, synced_at, logo_a) VALUES
+    ($1,'cricket','ঢাকা','','live','BPL','120/3',NULL,'14.2',NOW() - INTERVAL '1 hour',NULL,NULL,'/x.png'), ('','football','A "q" <b>','B','upcoming',NULL,'0','','',NOW() + INTERVAL '3 days 0.123 seconds','feed',NOW() - INTERVAL '5 minutes',''),
+    ($1,'tennis',NULL,NULL,NULL,'','1','2',NULL,NULL,'feed',NOW() - INTERVAL '9 hours',NULL), ($1,'kabaddi','K','L','live',NULL,NULL,NULL,NULL,NOW(),'feed',NULL,NULL), ($1,'cricket','x','y','finished',NULL,NULL,NULL,NULL,'2026-01-02 03:04:05','',NOW(),NULL)`, [TAG]);
+  await pool.query(`INSERT INTO announcements (type, title_bn, message_bn, message_en, active, starts_at, expires_at, target_type, target_role, target_user_id) VALUES
+    ('scrolling','t','সবার','all',true,NOW() - INTERVAL '1 hour',NULL,'all',NULL,NULL), ('scrolling','t','শুধু বাংলা','',true,NOW() - INTERVAL '2 hours',NOW() + INTERVAL '1 hour','role','user',NULL), ('scrolling','t','নিজের','mine',true,NOW() - INTERVAL '1 minute',NULL,'user',NULL,$1),
+    ('scrolling','t','অন্যের','other',true,NOW() - INTERVAL '1 minute',NULL,'user',NULL,$2), ('scrolling','t','শেষ','old',true,NOW() - INTERVAL '2 days',NOW() - INTERVAL '1 day','all',NULL,NULL), ('scrolling','t','বন্ধ','off',false,NOW(),NULL,'all',NULL,NULL), ('popup','t','পপআপ','popup',true,NOW(),NULL,'all',NULL,NULL)`, [user.id, other.id]);
+
+  const sid = await newSession(user); const cookie = cookieOf(sid);
+  const english = cookieOf(await newSession(user, { lang: 'en' })); const guest = cookieOf(await newSession(null));
+
+  // ---- স্বাভাবিক: Rust উত্তর দেয়, হুবহু এক ----
+  for (const p of [...PRIVATE, ...PUBLIC]) for (const c of [cookie, english]) for (const enc of [undefined, 'gzip, deflate, br, zstd', 'gzip']) await compare('লগইন', p, { cookie: c, ...(enc ? { 'accept-encoding': enc } : {}) });
+  for (const p of PUBLIC) { await compare('অতিথি', p, {}); await compare('অতিথি en', p, { cookie: 'lang=en' }); await compare('অতিথি সেশন', p, { cookie: guest }); }
+  const r = await compare('লগইন', '/notifications/badges', { cookie });
+  ok(r.body === '{"reward":1,"mission":2,"message":1,"inbox":4,"total":4}', `ব্যাজ: ${r.body}`);
+  ok((await compare('304', '/coins/balance', { cookie, 'if-none-match': (await get(RUST, '/coins/balance', { cookie })).headers.etag })).status === 304, '304 আসেনি');
+  const mine = await newUser({ coins: '77.10' }); ok((await get(RUST, '/coins/balance', { cookie: cookieOf(await newSession(mine)) })).body.includes('77.10'), 'প্রত্যেকে নিজের ব্যালেন্স');
+
+  // ---- মেয়াদ বাড়ে ----
+  const expiry = async (id) => Number((await pool.query("SELECT EXTRACT(EPOCH FROM expire AT TIME ZONE current_setting('TimeZone') - NOW()) AS s FROM user_sessions WHERE sid = $1", [id])).rows[0].s);
+  ok(Math.abs(await expiry(sid) - 30 * 86400) < 120, 'সেশনের মেয়াদ ৩০ দিন হয়নি');
+
+  // ---- অস্বাভাবিক: Rust সরে দাঁড়ায় ----
+  for (const p of PRIVATE) {
+    const anon = await toNode('লগইন ছাড়া', p, {}); ok(anon.status === 302 && anon.headers.location === '/login', `লগইন ছাড়া ${p}: ${anon.status}`);
+    ok(!(await toNode('জাল সই', p, { cookie: cookieOf(sid, 'wrong-secret') })).body.includes('1234.50'), `জাল সইয়ে তথ্য ${p}`);
+    await toNode('অচেনা সেশন', p, { cookie: cookieOf('does-not-exist') });
+  }
+  const gone = await newSession(user); await pool.query("UPDATE user_sessions SET expire = NOW() - INTERVAL '1 second' WHERE sid = $1", [gone]);
+  await toNode('মেয়াদ শেষ', '/coins/balance', { cookie: cookieOf(gone) });
+  const revoked = await newSession(user); await get(RUST, '/coins/balance', { cookie: cookieOf(revoked) }); await pool.query('DELETE FROM user_sessions WHERE sid = $1', [revoked]);
+  await toNode('বাতিল করা সেশন সাথে সাথে অচল', '/coins/balance', { cookie: cookieOf(revoked) });
+  for (const [label, over] of [['ব্যান', { is_banned: true }], ['সেলফ-এক্সক্লুশন', { self_exclude_until: new Date(Date.now() + DAY) }], ['পাসওয়ার্ড বদল বাকি', { must_reset_password: true }], ['মোছা অ্যাকাউন্ট', { deleted_at: new Date() }], ['অ্যাডমিন', { role: 'admin' }]]) {
+    const u = await newUser(over); await toNode(label, '/coins/balance', { cookie: cookieOf(await newSession(u)) });
+  }
+  const demoted = await newUser(); const fake = await newSession({ ...demoted, role: 'staff' }); await toNode('সেশনের ভূমিকা পুরনো', '/coins/balance', { cookie: cookieOf(fake) });
+  for (const [label, over] of [['flash বার্তা', { flash: { error: ['x'] } }], ['গেম থেকে ফেরা', { liveLaunchAt: Date.now() }], ['ভাষা এখনো পড়া হয়নি', { langRestored: undefined }], ['এজেন্ট', { agent: { id: 1 } }]]) await toNode(label, '/matches/api/live', { cookie: cookieOf(await newSession(user, over)) });
+  await toNode('রিফ্রেশ কুকি, সেশন নেই', '/matches/api/live', { cookie: `livo_rt=${'a'.repeat(64)}` });
+  for (const [label, h] of [['Origin', { origin: 'https://evil.example' }], ['q-মান', { 'accept-encoding': 'br;q=0' }]]) await toNode(label, '/matches/api/live', h);
+  await toNode('query', '/matches/api/live?x=1', {}); await toNode('শেষে স্ল্যাশ', '/coins/balance/', { cookie });
+
+  // ---- ব্যালেন্স বদলালে Node সেশন হালনাগাদ করে, তারপর আবার Rust ----
+  await pool.query('UPDATE users SET coins = 999.25 WHERE id = $1', [user.id]);
+  ok((await toNode('ব্যালেন্স বদলেছে', '/profile/api/balance', { cookie })).body.includes('999.25'), 'নতুন ব্যালেন্স আসেনি');
+  ok((await compare('হালনাগাদের পর', '/profile/api/balance', { cookie })).body.includes('999.25'), 'পুরনো ব্যালেন্স');
+
+  // ---- অ্যাডমিনের সুইচ ----
+  const wait = () => new Promise((res) => setTimeout(res, 5500));
+  await pool.query("UPDATE feature_flags SET enabled = false WHERE key = 'sports'"); await wait();
+  await toNode('স্পোর্টস বন্ধ', '/matches/api/live', {}); await compare('অন্য রুট চলে', '/api/ticker/active', {});
+  await pool.query("UPDATE feature_flags SET enabled = true WHERE key = 'sports'");
+  await pool.query("INSERT INTO site_settings (key, value) VALUES ('maintenance_mode', 'true') ON CONFLICT (key) DO UPDATE SET value = 'true'"); await wait();
+  await toNode('রক্ষণাবেক্ষণ', '/api/ticker/active', {});
+  await pool.query("UPDATE site_settings SET value = 'false' WHERE key = 'maintenance_mode'"); await wait();
+
+  // ---- সীমা: মিনিটে ৬০-এর পর Node ----
+  const ip = '198.51.100.200'; let served = 0; for (let i = 0; i < 65; i++) served += (await get(RUST, '/matches/api/live', { ip, 'x-forwarded-for': ip })).rust ? 1 : 0;
+  ok(served === 60, `সীমার আগে Rust ${served} বার দিয়েছে, ৬০ হওয়ার কথা`);
+})().catch((e) => failures.push(e.stack)).finally(async () => {
+  await pool.query('DELETE FROM matches WHERE title = $1 OR team_a = $2', [TAG, 'A "q" <b>']).catch(() => {});
+  await pool.query("DELETE FROM announcements WHERE title_bn = 't'").catch(() => {});
+  await pool.query("UPDATE feature_flags SET enabled = true WHERE key = 'sports'").catch(() => {});
+  await pool.query("DELETE FROM site_settings WHERE key = 'maintenance_mode'").catch(() => {});
+  await pool.query('DELETE FROM chat_messages WHERE message = $1', [TAG]).catch(() => {});
+  await pool.query('DELETE FROM user_sessions').catch(() => {}); await pool.query('DELETE FROM users WHERE username LIKE $1', [`${TAG}%`]).catch(() => {});
+  await pool.end();
+  console.log(`শুধু-পড়া রুট: ${checks}টা যাচাই, অমিল ${failures.length}`); failures.slice(0, 20).forEach((f) => console.error(`✗ ${f}`));
+  process.exit(failures.length ? 1 : 0);
+});

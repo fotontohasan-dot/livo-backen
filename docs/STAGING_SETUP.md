@@ -1,6 +1,6 @@
 # পরীক্ষার সার্ভার (staging) চালানোর ধাপ
 
-এটা আসল সাইটের আলাদা কপি। এখানে #547-এর কোড (`critical-journey-tests` ব্রাঞ্চ) চলবে। আসল সাইটের গায়ে হাত পড়ে না।
+এটা আসল সাইটের আলাদা কপি। এখানে `rust-migration` ব্রাঞ্চের কোড চলবে, সামনে Rust সার্ভার। আসল সাইটের গায়ে হাত পড়ে না।
 
 **যা তৈরি হবে:** একটা সার্ভিস `livo-web-staging`, একটা আলাদা ডাটাবেস `livo-postgres-staging`, আর একটা খালি গ্রুপ `livo-shared-staging`। Redis বা worker লাগে না। গঠনটা আছে `render.staging.yaml` ফাইলে।
 
@@ -13,12 +13,12 @@ Render-এর পাতায় বোতামের নাম একটু �
 
 ## ধাপ ১: সার্ভিস ও ডাটাবেস তৈরি
 1. Render → **New** → **Blueprint** → এই রিপো বাছুন।
-2. **Branch:** `critical-journey-tests`। **Blueprint Path:** `render.staging.yaml`। ভুলে `render.yaml` দেবেন না, ওটা আসল সাইটের।
+2. **Branch:** `rust-migration`। **Blueprint Path:** `render.staging.yaml`। ভুলে `render.yaml` দেবেন না, ওটা আসল সাইটের।
 3. তালিকায় শুধু `-staging` লেখা নাম আছে দেখে **Apply** চাপুন। মাসিক খরচ ওই পাতায় বা Render-এর Pricing পাতায় দেখে নিন।
 4. প্রথমবার সার্ভিস **ব্যর্থ** দেখাবে। এটা স্বাভাবিক, কারণ গ্রুপ এখনো খালি।
 5. Blueprint-এর **Settings** → **Auto Sync** বন্ধ করুন। নইলে ধাপ ৫-এর বদল মুছে যেতে পারে।
 
-> #547 merge হয়ে ব্রাঞ্চটা মুছে গেলে `livo-web-staging` → Settings → Branch-এ `main` দিন।
+> merge হয়ে ব্রাঞ্চটা মুছে গেলে `livo-web-staging` → Settings → Branch-এ `main` দিন।
 
 ## ধাপ ২: মান বসানো
 **Environment Groups** → `livo-shared-staging` খুলে এগুলো দিন। এলোমেলো মান পাসওয়ার্ড ম্যানেজার দিয়ে বানান, শুধু ইংরেজি অক্ষর ও সংখ্যা।
@@ -37,9 +37,13 @@ Render-এর পাতায় বোতামের নাম একটু �
 
 ## ধাপ ৩: চালু করা
 1. `livo-web-staging` → **Manual Deploy** → **Deploy latest commit**। নতুন কোড এলে নিজে ডিপ্লয় হয় না, প্রতিবার এটা চাপতে হয়।
-2. **Events** পাতার কমিট নম্বর #547-এর শেষ কমিটের সাথে মেলান।
+2. **Events** পাতার কমিট নম্বর `rust-migration`-এর শেষ কমিটের সাথে মেলান।
 3. ব্রাউজারে ঠিকানার শেষে `/health` ও `/ready` দিয়ে দেখুন। দুটোই ঠিক থাকতে হবে।
 4. না উঠলে **Logs** দেখুন। কোন মান বাকি তার নাম সেখানে লেখা থাকে।
+5. **Logs**-এ `✅ Rust সার্ভার পোর্ট …` লেখা থাকলে Rust সামনে আছে। `ℹ️ পড়ার রুটও Node চালাবে: …` থাকলে পাশে কারণ লেখা থাকে।
+6. সমস্যা হলে `render.staging.yaml`-এ `dockerCommand: node server.js` দিন; তাহলে শুধু Node চলে।
+
+> আগে এই staging Node দিয়ে (`runtime: node`) বানানো থাকলে সার্ভিসের runtime বদলাতে হবে, অথবা পুরনো সার্ভিস মুছে Blueprint থেকে আবার বানান।
 
 লগে Turnstile ও `ORIGIN_VERIFY_SECRET` নিয়ে লাল সতর্কতা আসবে। staging-এ এটা স্বাভাবিক।
 

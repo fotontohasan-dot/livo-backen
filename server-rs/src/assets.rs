@@ -38,9 +38,17 @@ struct Asset {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Encoding {
+pub enum Encoding {
     Brotli,
     Gzip,
+}
+impl Encoding {
+    pub fn name(self) -> &'static str {
+        match self {
+            Encoding::Brotli => "br",
+            Encoding::Gzip => "gzip",
+        }
+    }
 }
 
 /// (ফাইল, সংকোচন) → (ফাইলের ETag, সংকুচিত বাইট)
@@ -101,7 +109,7 @@ impl Assets {
         let (packer, jobs) = std::sync::mpsc::channel::<Job>();
         std::thread::Builder::new().name("packer".into()).spawn(move || {
             for (path, enc, reply) in jobs {
-                let _ = reply.send(std::fs::read(path).and_then(|raw| compress(&raw, enc)));
+                let _ = reply.send(std::fs::read(path).and_then(|raw| compress(&raw, enc, 9))); // একবার বানিয়ে মেমরিতে থাকে, তাই Node-এর মান ৪-এর বদলে বেশি
             }
         })?;
         Ok(Assets { files, packed: Mutex::default(), packer: tokio::sync::Mutex::new(packer) })
@@ -146,8 +154,7 @@ impl Assets {
             if meta.len() >= COMPRESS_MIN {
                 if let Some(enc) = accepted(h)? {
                     let bytes = self.packed(url, asset, enc, &etag).await?;
-                    let name = if enc == Encoding::Brotli { "br" } else { "gzip" };
-                    return builder.header(header::CONTENT_ENCODING, name).header(header::CONTENT_LENGTH, bytes.len()).body(full(bytes)).ok();
+                    return builder.header(header::CONTENT_ENCODING, enc.name()).header(header::CONTENT_LENGTH, bytes.len()).body(full(bytes)).ok();
                 }
             }
         }
@@ -181,12 +188,11 @@ impl Assets {
     }
 }
 
-fn compress(raw: &[u8], enc: Encoding) -> std::io::Result<Bytes> {
+pub fn compress(raw: &[u8], enc: Encoding, brotli_quality: u32) -> std::io::Result<Bytes> {
     let mut out = Vec::new();
     match enc {
-        // একবার বানিয়ে মেমরিতে থাকে, তাই Node-এর মান ৪-এর বদলে বেশি সংকোচন
         Encoding::Brotli => {
-            let mut w = brotli::CompressorWriter::new(&mut out, 4096, 9, 18);
+            let mut w = brotli::CompressorWriter::new(&mut out, 4096, brotli_quality, 18);
             w.write_all(raw)?;
             w.flush()?;
         }
@@ -209,7 +215,7 @@ fn plain_query(q: Option<&str>) -> bool {
 }
 
 /// None = এখানে ঠিক করা হবে না
-fn not_modified(h: &HeaderMap, etag: &str) -> Option<bool> {
+pub fn not_modified(h: &HeaderMap, etag: &str) -> Option<bool> {
     let tag = h.get(header::IF_NONE_MATCH);
     if tag.is_none() && !h.contains_key(header::IF_MODIFIED_SINCE) {
         return Some(false);
@@ -222,7 +228,7 @@ fn not_modified(h: &HeaderMap, etag: &str) -> Option<bool> {
 }
 
 /// বাইরের None = q-মান বা অচেনা কিছু আছে, Node দেখবে। ভেতরের None = সংকোচন ছাড়া।
-fn accepted(h: &HeaderMap) -> Option<Option<Encoding>> {
+pub fn accepted(h: &HeaderMap) -> Option<Option<Encoding>> {
     let mut values = h.get_all(header::ACCEPT_ENCODING).iter();
     let Some(v) = values.next().map(HeaderValue::to_str) else { return Some(None) };
     let v = v.ok()?;

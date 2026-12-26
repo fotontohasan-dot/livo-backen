@@ -1,0 +1,69 @@
+//! অনুরোধের সীমা, Node-এর একই সংখ্যায় (middleware/rateLimitPolicy.js, gateway.js)। গোনা এই প্রসেসে।
+//! সীমা পেরোলে অনুরোধ Node-এ যায়; তার নিজের গণনা ও ৪২৯ উত্তর চলে।
+use std::collections::HashMap;
+use std::net::IpAddr;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+pub struct Limit {
+    pub max: u32,
+    pub window: Duration,
+}
+pub const USER: Limit = Limit { max: 600, window: Duration::from_secs(900) };
+pub const GUEST: Limit = Limit { max: 3000, window: Duration::from_secs(900) };
+pub const API: Limit = Limit { max: 60, window: Duration::from_secs(60) };
+const MAX_KEYS: usize = 20_000;
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub enum Who {
+    User(i32),
+    Ip(IpAddr),
+}
+impl Who {
+    /// IPv6-তে একই /56 এক ধরা হয় (express-rate-limit ipKeyGenerator)
+    pub fn ip(ip: IpAddr) -> Who {
+        Who::Ip(match ip {
+            IpAddr::V6(v) => IpAddr::V6((u128::from(v) & !(u128::MAX >> 56)).into()),
+            v4 => v4,
+        })
+    }
+}
+
+#[derive(Default)]
+pub struct Counter(Mutex<HashMap<Who, (u32, Instant)>>);
+
+impl Counter {
+    /// (বাকি, রিসেট হতে সেকেন্ড); None = সীমা শেষ
+    pub fn hit(&self, who: Who, limit: &Limit) -> Option<(u32, u64)> {
+        let now = Instant::now();
+        let mut m = self.0.lock().ok()?;
+        if m.len() >= MAX_KEYS {
+            m.retain(|_, v| v.1 > now);
+            if m.len() >= MAX_KEYS {
+                return None;
+            }
+        }
+        let e = m.entry(who).or_insert((0, now + limit.window));
+        if e.1 <= now {
+            *e = (0, now + limit.window);
+        }
+        e.0 = e.0.saturating_add(1);
+        (e.0 <= limit.max).then(|| (limit.max - e.0, (e.1 - now).as_secs_f64().ceil() as u64))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn counts_and_resets() {
+        let c = Counter::default();
+        let two = Limit { max: 2, window: Duration::from_millis(40) };
+        assert_eq!([c.hit(Who::User(1), &two).map(|x| x.0), c.hit(Who::User(1), &two).map(|x| x.0), c.hit(Who::User(1), &two).map(|x| x.0)], [Some(1), Some(0), None]);
+        assert!(c.hit(Who::User(2), &two).is_some());
+        std::thread::sleep(Duration::from_millis(60));
+        assert!(c.hit(Who::User(1), &two).is_some());
+        assert!(Who::ip("2001:db8:0:1::1".parse().unwrap()) == Who::ip("2001:db8:0:ff::9".parse().unwrap()));
+        assert!(Who::ip("2001:db8:0:1::1".parse().unwrap()) != Who::ip("2001:db8:1::1".parse().unwrap()));
+    }
+}
