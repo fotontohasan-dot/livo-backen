@@ -11,7 +11,7 @@ const NODE = new URL(process.env.NODE_URL || 'http://127.0.0.1:4201');
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: false, max: 2 });
 const DAY = 86400000;
 const TAG = `rs${Date.now().toString(36)}`;
-let checks = 0; const failures = [];
+const extra = []; let checks = 0; const failures = [];
 const ok = (cond, label) => { checks++; if (!cond) failures.push(label); };
 
 function get(base, path, headers = {}) {
@@ -42,14 +42,17 @@ async function newSession(user, over = {}) {
 }
 
 // CSP Rust-এ কড়া; বাকি সব হেডার হুবহু মিলতে হবে
-const VOLATILE = new Set(['date', 'connection', 'keep-alive', 'transfer-encoding', 'content-length', 'x-request-id', 'ratelimit-remaining', 'ratelimit-reset', 'content-security-policy', 'content-security-policy-report-only']);
+const VOLATILE = new Set(['date', 'connection', 'keep-alive', 'transfer-encoding', 'content-length', 'x-request-id', 'ratelimit-remaining', 'ratelimit-reset', 'etag', 'content-security-policy', 'content-security-policy-report-only']);
 const shape = (r) => JSON.stringify(Object.entries(r.headers).filter(([k]) => !VOLATILE.has(k)).map(([k, v]) => [k, k === 'set-cookie' ? v.map((c) => c.replace(/Expires=[^;]+/, 'Expires')) : v]).sort());
 
 /** দুই সার্ভারের উত্তর এক, আর Rust-ই দিয়েছে (byRust) কি না */
 async function compare(label, path, headers, byRust = true) {
   const [a, b] = [await get(RUST, path, headers), await get(NODE, path, headers)];
   ok(a.rust === byRust, `${label} ${path}: উত্তর দিয়েছে ${a.rust ? 'Rust' : 'Node'}`);
-  ok(a.status === b.status && a.body === b.body, `${label} ${path}: ${a.status} ${a.body.slice(0, 200)} ≠ ${b.status} ${b.body.slice(0, 200)}`);
+  // টুর্নামেন্টের বাকি সেকেন্ড দুই সার্ভারে আলাদা মুহূর্তে গোনা (ক্যাশ ১০ সেকেন্ড)
+  const same = (t) => t.replace(/"secondsLeft":[1-9]\d*/g, '"secondsLeft":N');
+  ok(a.status === b.status && same(a.body) === same(b.body), `${label} ${path}: ${a.status} ${a.body.slice(0, 200)} ≠ ${b.status} ${b.body.slice(0, 200)}`);
+  if (same(a.body) === a.body) ok(a.headers.etag === b.headers.etag, `${label} ${path}: ETag`);
   ok(shape(a) === shape(b), `${label} ${path}: হেডার\n  Rust ${shape(a)}\n  Node ${shape(b)}`);
   return a;
 }
@@ -80,6 +83,39 @@ const PUBLIC = ['/matches/api/live', '/api/ticker/active'];
   ok(r.body === '{"reward":1,"mission":2,"message":1,"inbox":4,"total":4}', `ব্যাজ: ${r.body}`);
   ok((await compare('304', '/coins/balance', { cookie, 'if-none-match': (await get(RUST, '/coins/balance', { cookie })).headers.etag })).status === 304, '304 আসেনি');
   const mine = await newUser({ coins: '77.10' }); ok((await get(RUST, '/coins/balance', { cookie: cookieOf(await newSession(mine)) })).body.includes('77.10'), 'প্রত্যেকে নিজের ব্যালেন্স');
+
+  // ---- জয়, টুর্নামেন্ট, VIP, দৈনিক পুরস্কার ----
+  const VIEWS = ['/games/api/recent-wins', '/tournaments/api/list', '/profile/api/vip-progress', '/profile/daily-rewards/status'];
+  await compare('খালি', '/games/api/recent-wins', {});
+  for (const [i, [name, amount, description]] of [['ab', '10', null], ['নাম', '5.50', ''], ['x', '1234567.89', 'A "q" <b>'], ['long', '100.10', 'গেম'], ['z', '-5', 'হার']].entries()) {
+    const u = await newUser({ username: name === 'long' || name === 'x' || name === 'z' ? `${TAG}w${name}` : `${name}${TAG.slice(-1)}`.slice(0, name === 'ab' ? 2 : 9) + (name === 'ab' ? '' : crypto.randomBytes(2).toString('hex')) });
+    extra.push(u.id);
+    await pool.query("INSERT INTO coin_transactions (user_id, amount, type, description, created_at) VALUES ($1,$2,'game_play',$3,NOW() - $4 * INTERVAL '1 minute')", [u.id, amount, description, i]);
+  }
+  const wins = JSON.parse((await compare('জয়', '/games/api/recent-wins', {})).body).wins;
+  ok(wins.length >= 4 && wins.every((w) => w.amount > 0 && /^\*{6}.{0,3}$/.test(w.user)), `জয়ের নাম ঢাকা নেই: ${JSON.stringify(wins)}`);
+  const tid = (await pool.query(`INSERT INTO tournaments (name, sport, entry_fee, prize_pool, max_participants, end_date, status, created_at) VALUES
+    ($1,'cricket',50,1000,10,NOW() + INTERVAL '3 days','live',NOW() + INTERVAL '3 seconds'), ($1,NULL,NULL,NULL,NULL,NULL,NULL,NOW() + INTERVAL '2 seconds'), ($1,'football',0,5,0,NOW() - INTERVAL '3 days','finished',NOW() + INTERVAL '1 second') RETURNING id`, [TAG])).rows.map((x) => x.id);
+  await pool.query('INSERT INTO tournament_participants (tournament_id, user_id) VALUES ($1,$2),($1,$3),($4,$3)', [tid[0], user.id, other.id, tid[2]]);
+  const levels = (await pool.query('SELECT level, min_turnover::float8 AS min FROM vip_levels ORDER BY level')).rows;
+  const top = levels[levels.length - 1];
+  const states = [{}, { total_turnover: '0.01', vip_level: 0 }, { total_turnover: null, vip_level: null }, { total_turnover: '999999999.99', vip_level: 0 }, { total_turnover: String(top.min + 0.1), vip_level: top.level }, { total_turnover: '5', vip_level: 99 },
+    ...levels.slice(0, -1).map((l, i) => ({ total_turnover: (l.min + (levels[i + 1].min - l.min) / 3).toFixed(2), vip_level: l.level })), { total_turnover: '10', vip_level: levels[1].level }];
+  for (const [i, over] of states.entries()) {
+    const u = await newUser(over); const c = { cookie: cookieOf(await newSession(u)) };
+    if (i === 1) await pool.query("INSERT INTO daily_rewards (user_id, reward_type, amount, claim_date) VALUES ($1,'red_packet',5,(NOW() AT TIME ZONE 'Asia/Dhaka')::date),($1,'golden_egg',5,(NOW() AT TIME ZONE 'Asia/Dhaka')::date - 1)", [u.id]);
+    // ডিপোজিট: আজকের অনুমোদিত, আজকের অপেক্ষমাণ, ঢাকার দিন শুরুর এক সেকেন্ড আগে ও ঠিক শুরুতে
+    const dep = { 2: ['approved', 'NOW()'], 3: ['pending', 'NOW()'], 4: ['approved', "(date_trunc('day', NOW() AT TIME ZONE 'Asia/Dhaka') AT TIME ZONE 'Asia/Dhaka') - INTERVAL '1 second'"], 5: ['approved', "date_trunc('day', NOW() AT TIME ZONE 'Asia/Dhaka') AT TIME ZONE 'Asia/Dhaka'"] }[i];
+    if (dep) await pool.query(`INSERT INTO payment_requests (user_id, type, method, amount, status, updated_at) VALUES ($1,'deposit','bkash',500,$2,${dep[1]})`, [u.id, dep[0]]);
+    const s = JSON.parse((await compare(`পুরস্কার ${i}`, '/profile/daily-rewards/status', c)).body).status;
+    if (dep) ok(s.goldenEgg.locked === (i === 3 || i === 4), `ডিপোজিট ${i}: ${JSON.stringify(s)}`);
+    for (const p of VIEWS.slice(0, 3)) await compare(`অবস্থা ${i}`, p, c);
+  }
+  for (const id of tid) { await compare('টুর্নামেন্ট', `/tournaments/api/${id}/summary`, { cookie }); await compare('টুর্নামেন্ট en', `/tournaments/api/${id}/summary`, { cookie: english }); }
+  // ভুল নম্বরে Node সেশনে flash রাখে, তাই আলাদা সেশন
+  const spare = cookieOf(await newSession(user));
+  for (const id of ['0', '01', '+1', '1e1', 'abc', '-1', '2147483647', '99999999999', '%31']) await toNode('অন্য রূপের নম্বর', `/tournaments/api/${id}/summary`, { cookie: spare });
+  for (const p of [...VIEWS.slice(1), `/tournaments/api/${tid[0]}/summary`]) await toNode('লগইন ছাড়া', p, {});
 
   // ---- মেয়াদ বাড়ে ----
   const expiry = async (id) => Number((await pool.query("SELECT EXTRACT(EPOCH FROM expire AT TIME ZONE current_setting('TimeZone') - NOW()) AS s FROM user_sessions WHERE sid = $1", [id])).rows[0].s);
@@ -117,6 +153,9 @@ const PUBLIC = ['/matches/api/live', '/api/ticker/active'];
   await pool.query("INSERT INTO site_settings (key, value) VALUES ('maintenance_mode', 'true') ON CONFLICT (key) DO UPDATE SET value = 'true'"); await wait();
   await toNode('রক্ষণাবেক্ষণ', '/api/ticker/active', {});
   await pool.query("UPDATE site_settings SET value = 'false' WHERE key = 'maintenance_mode'"); await wait();
+  // Node সেটিং ৩০ সেকেন্ড পর্যন্ত ধরে রাখে (services/settings.js); পরের পরীক্ষা যেন স্বাভাবিক সার্ভার পায়
+  let open = false; for (let i = 0; i < 45 && !open; i++) { open = (await get(NODE, '/login', { ip: '198.51.100.201', 'x-forwarded-for': '198.51.100.201' })).status === 200; if (!open) await new Promise((res) => setTimeout(res, 1000)); }
+  ok(open, 'রক্ষণাবেক্ষণ বন্ধের পরও Node খোলেনি');
 
   // ---- সীমা: মিনিটে ৬০-এর পর Node ----
   const ip = '198.51.100.200'; let served = 0; for (let i = 0; i < 65; i++) served += (await get(RUST, '/matches/api/live', { ip, 'x-forwarded-for': ip })).rust ? 1 : 0;
@@ -126,6 +165,8 @@ const PUBLIC = ['/matches/api/live', '/api/ticker/active'];
   await pool.query("DELETE FROM announcements WHERE title_bn = 't'").catch(() => {});
   await pool.query("UPDATE feature_flags SET enabled = true WHERE key = 'sports'").catch(() => {});
   await pool.query("DELETE FROM site_settings WHERE key = 'maintenance_mode'").catch(() => {});
+  await pool.query('DELETE FROM tournaments WHERE name = $1', [TAG]).catch(() => {});
+  await pool.query('DELETE FROM users WHERE id = ANY($1)', [extra]).catch(() => {});
   await pool.query('DELETE FROM chat_messages WHERE message = $1', [TAG]).catch(() => {});
   await pool.query('DELETE FROM user_sessions').catch(() => {}); await pool.query('DELETE FROM users WHERE username LIKE $1', [`${TAG}%`]).catch(() => {});
   await pool.end();

@@ -33,6 +33,11 @@ enum Route {
     Ticker,
     Badges,
     UnreadCount,
+    RecentWins,
+    Tournaments,
+    Tournament(i32),
+    Vip,
+    DailyRewards,
 }
 impl Route {
     fn find(path: &str) -> Option<Route> {
@@ -42,17 +47,36 @@ impl Route {
             "/api/ticker/active" => Route::Ticker,
             "/notifications/badges" => Route::Badges,
             "/notifications/count" => Route::UnreadCount,
-            _ => return None,
+            "/games/api/recent-wins" => Route::RecentWins,
+            "/tournaments/api/list" => Route::Tournaments,
+            "/profile/api/vip-progress" => Route::Vip,
+            "/profile/daily-rewards/status" => Route::DailyRewards,
+            _ => {
+                let id = path.strip_prefix("/tournaments/api/")?.strip_suffix("/summary")?;
+                // শুধু সাধারণ লেখা সংখ্যা; বাকি রূপ (01, +1, 1e3) Node বোঝে
+                (id.bytes().all(|b| b.is_ascii_digit()) && !id.starts_with('0')).then_some(())?;
+                Route::Tournament(id.parse().ok()?)
+            }
         })
     }
     fn needs_login(self) -> bool {
-        !matches!(self, Route::LiveMatches | Route::Ticker)
+        !matches!(self, Route::LiveMatches | Route::Ticker | Route::RecentWins)
     }
     fn feature(self) -> Option<&'static str> {
         match self {
             Route::LiveMatches => Some("sports"),
             Route::Badges | Route::UnreadCount => Some("notifications"),
+            Route::RecentWins => Some("games"),
+            Route::Tournaments | Route::Tournament(_) => Some("tournaments"),
+            Route::Vip => Some("vip"),
+            Route::DailyRewards => Some("daily_rewards"),
             Route::Balance | Route::Ticker => None,
+        }
+    }
+    fn cache_control(self) -> &'static str {
+        match self {
+            Route::Tournaments | Route::Tournament(_) => "no-store",
+            _ => "no-store, private",
         }
     }
 }
@@ -80,6 +104,8 @@ pub struct Reads {
     api: Counter,
     switches: Mutex<Option<(Instant, Switches)>>,
     live: tokio::sync::Mutex<Option<Live>>,
+    tournaments: tokio::sync::Mutex<Option<(Instant, Bytes)>>,
+    business_tz: String,
 }
 
 impl Reads {
@@ -102,6 +128,8 @@ impl Reads {
             api: Counter::default(),
             switches: Mutex::default(),
             live: tokio::sync::Mutex::default(),
+            tournaments: tokio::sync::Mutex::default(),
+            business_tz: Some(var("BUSINESS_TIMEZONE")).filter(|v| !v.is_empty()).unwrap_or_else(|| "Asia/Dhaka".into()),
         })
     }
 
@@ -153,11 +181,16 @@ impl Reads {
                 let n: i64 = db.query_one("SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND is_read = false", &[&user?.id]).await.ok()?.try_get(0).ok()?;
                 json!({ "count": n }).to_string().into()
             }
+            Route::RecentWins => recent_wins(db).await?,
+            Route::Tournaments => self.tournaments(db).await?,
+            Route::Tournament(id) => self.tournament(id, user?.id, db).await?,
+            Route::Vip => vip(user?.id, db).await?,
+            Route::DailyRewards => self.daily_rewards(user?.id, db).await?,
         };
         if let Some(s) = &session {
             self.sessions.touch(s, db).await?;
         }
-        self.reply(h, body, encoding, session.as_ref(), quota)
+        self.reply(h, route, body, encoding, session.as_ref(), quota)
     }
 
     async fn switches(&self, db: &Client) -> Option<Switches> {
@@ -207,7 +240,48 @@ impl Reads {
         Some(out)
     }
 
-    fn reply(&self, h: &HeaderMap, body: Bytes, encoding: Option<Encoding>, session: Option<&Session>, (limit, (left, reset)): (&crate::limits::Limit, (u32, u64))) -> Option<Response<Body>> {
+    /// routes/tournaments.js GET /api/list; Node-এর মতো ১০ সেকেন্ড ক্যাশ
+    async fn tournaments(&self, db: &Client) -> Option<Bytes> {
+        let mut cached = self.tournaments.lock().await;
+        if let Some((_, body)) = cached.as_ref().filter(|(at, _)| at.elapsed() < Duration::from_secs(10)) {
+            return Some(body.clone());
+        }
+        let sql = format!("SELECT {TOURNAMENT}, COUNT(tp.user_id)::int FROM tournaments t LEFT JOIN tournament_participants tp ON tp.tournament_id = t.id GROUP BY t.id ORDER BY t.created_at DESC LIMIT 20");
+        let rows = db.query(&sql, &[&self.business_tz]).await.ok()?;
+        let items = rows.iter().map(|r| tournament(r, None)).collect::<Option<Vec<_>>>()?;
+        let body = Bytes::from(json!({ "ok": true, "items": items }).to_string());
+        *cached = Some((Instant::now(), body.clone()));
+        Some(body)
+    }
+
+    async fn tournament(&self, id: i32, user: i32, db: &Client) -> Option<Bytes> {
+        let sql = format!(
+            "SELECT {TOURNAMENT}, (SELECT COUNT(*)::int FROM tournament_participants WHERE tournament_id = t.id),
+                    EXISTS (SELECT 1 FROM tournament_participants WHERE tournament_id = t.id AND user_id = $3)
+               FROM tournaments t WHERE t.id = $2"
+        );
+        let r = db.query_opt(&sql, &[&self.business_tz, &id, &user]).await.ok()??;
+        Some(json!({ "ok": true, "item": tournament(&r, Some(r.try_get(9).ok()?))? }).to_string().into())
+    }
+
+    /// services/redpacket.js getRewardStatus; শুধু অবস্থা, দাবি করা Node-এ
+    async fn daily_rewards(&self, user: i32, db: &Client) -> Option<Bytes> {
+        let r = db
+            .query_one(
+                "WITH d AS (SELECT (NOW() AT TIME ZONE $2::text)::date AS today)
+                 SELECT EXISTS (SELECT 1 FROM daily_rewards, d WHERE user_id = $1 AND reward_type = 'red_packet' AND claim_date = today),
+                        EXISTS (SELECT 1 FROM daily_rewards, d WHERE user_id = $1 AND reward_type = 'golden_egg' AND claim_date = today),
+                        EXISTS (SELECT 1 FROM payment_requests, d WHERE user_id = $1 AND type = 'deposit' AND status = 'approved' AND ((updated_at AT TIME ZONE current_setting('TimeZone')) AT TIME ZONE $2::text)::date = today)",
+                &[&user, &self.business_tz],
+            )
+            .await
+            .ok()?;
+        let (red, egg, deposit): (bool, bool, bool) = (r.try_get(0).ok()?, r.try_get(1).ok()?, r.try_get(2).ok()?);
+        let state = |claimed: bool| json!({ "claimed": claimed, "locked": !claimed && !deposit });
+        Some(json!({ "ok": true, "status": { "redPacket": state(red), "goldenEgg": state(egg) } }).to_string().into())
+    }
+
+    fn reply(&self, h: &HeaderMap, route: Route, body: Bytes, encoding: Option<Encoding>, session: Option<&Session>, (limit, (left, reset)): (&crate::limits::Limit, (u32, u64))) -> Option<Response<Body>> {
         // Express-এর দুর্বল ETag: দৈর্ঘ্য (hex) ও sha1
         let etag = format!("W/\"{:x}-{}\"", body.len(), &BASE64_STANDARD_NO_PAD.encode(Sha1::digest(&body))[..27]);
         let mut b = Response::builder();
@@ -223,7 +297,7 @@ impl Reads {
             .header("RateLimit-Limit", limit.max)
             .header("RateLimit-Remaining", left)
             .header("RateLimit-Reset", reset)
-            .header(header::CACHE_CONTROL, "no-store, private")
+            .header(header::CACHE_CONTROL, route.cache_control())
             .header(header::ETAG, &etag);
         if let Some(s) = session {
             b = b.header(header::SET_COOKIE, self.sessions.cookie_header(s)?);
@@ -320,6 +394,77 @@ fn game(r: &tokio_postgres::Row) -> Option<Value> {
     put("data_stale", r.try_get::<_, bool>(14).ok()?.into());
     put("synced_at", text(13)?.into());
     Some(Value::Object(m))
+}
+
+/// JS-এর মতো সংখ্যা: পূর্ণ হলে দশমিক ছাড়া
+fn number(n: f64) -> Option<Value> {
+    (n.is_finite() && n.abs() < 9e15).then(|| if n.fract() == 0.0 { (n as i64).into() } else { n.into() })
+}
+
+/// routes/games.js GET /api/recent-wins: নামের শুধু শেষ ৩ অক্ষর বের হয়
+async fn recent_wins(db: &Client) -> Option<Bytes> {
+    let rows = db
+        .query(
+            "SELECT u.username::text, ct.amount::text, ct.description FROM coin_transactions ct JOIN users u ON u.id = ct.user_id
+              WHERE ct.type = 'game_play' AND ct.amount > 0 ORDER BY ct.created_at DESC LIMIT 10",
+            &[],
+        )
+        .await
+        .ok()?;
+    let wins = rows
+        .iter()
+        .map(|r| {
+            let name = r.try_get::<_, Option<String>>(0).ok()?.unwrap_or_default();
+            // slice(-3) UTF-16 একক গোনে; BMP-র বাইরের অক্ষর থাকলে Node
+            if name.chars().any(|c| c.len_utf16() > 1) {
+                return None;
+            }
+            let tail: String = name.chars().skip(name.chars().count().saturating_sub(3)).collect();
+            let game = r.try_get::<_, Option<String>>(2).ok()?.filter(|d| !d.is_empty()).unwrap_or_else(|| "Game".into());
+            Some(json!({ "user": format!("******{tail}"), "game": game, "amount": number(r.try_get::<_, String>(1).ok()?.parse().ok()?)? }))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(json!({ "success": true, "wins": wins }).to_string().into())
+}
+
+/// $1 = ব্যবসায়িক টাইমজোন
+const TOURNAMENT: &str = "t.id, COALESCE(t.name, 'টুর্নামেন্ট'), t.sport::text, COALESCE(t.entry_fee, 0), COALESCE(t.prize_pool, 0), COALESCE(t.max_participants, 0), t.status::text,
+    CASE WHEN t.end_date IS NULL THEN NULL ELSE GREATEST(0, EXTRACT(EPOCH FROM (t.end_date - (now() AT TIME ZONE $1::text))))::int END";
+fn tournament(r: &tokio_postgres::Row, joined: Option<bool>) -> Option<Value> {
+    let int = |i: usize| r.try_get::<_, i32>(i).ok();
+    let mut t = json!({
+        "id": int(0)?, "name": r.try_get::<_, String>(1).ok()?, "sport": r.try_get::<_, Option<String>>(2).ok()?, "entryFee": int(3)?, "prizePool": int(4)?,
+        "max": int(5)?, "status": r.try_get::<_, Option<String>>(6).ok()?, "participants": int(8)?
+    });
+    if let Some(j) = joined {
+        t["joined"] = j.into();
+    }
+    t["secondsLeft"] = r.try_get::<_, Option<i32>>(7).ok()?.into();
+    Some(t)
+}
+
+/// services/vip.js getVipStatus; লেভেলের সীমা ডাটাবেস থেকে
+async fn vip(user: i32, db: &Client) -> Option<Bytes> {
+    let u = db.query_one("SELECT COALESCE(total_turnover, 0)::text, COALESCE(vip_level, 0) FROM users WHERE id = $1", &[&user]).await.ok()?;
+    let (turnover, level): (f64, i32) = (u.try_get::<_, String>(0).ok()?.parse().ok()?, u.try_get(1).ok()?);
+    let rows = db.query("SELECT level, name::text, min_turnover::text FROM vip_levels ORDER BY level ASC", &[]).await.ok()?;
+    let levels = rows.iter().map(|r| Some((r.try_get::<_, i32>(0).ok()?, r.try_get::<_, String>(1).ok()?, r.try_get::<_, String>(2).ok()?.parse::<f64>().ok()?))).collect::<Option<Vec<_>>>()?;
+    let current = levels.iter().find(|l| l.0 == level).or(levels.first())?;
+    let next = levels.iter().find(|l| Some(l.0) == level.checked_add(1));
+    let (mut progress, mut to_next) = (1000.0, 0.0);
+    if let Some(next) = next {
+        let (span, done) = (next.2 - current.2, turnover - current.2);
+        progress = if span > 0.0 { (done / span * 1000.0).floor().min(1000.0) } else { 0.0 };
+        to_next = (next.2 - turnover).max(0.0);
+    }
+    Some(
+        json!({
+            "success": true, "progress": number(progress)?, "totalTurnover": number(turnover)?, "toNext": number(to_next)?, "level": level,
+            "currentName": current.1, "nextName": next.map(|l| &l.1), "isMax": next.is_none()
+        })
+        .to_string()
+        .into(),
+    )
 }
 
 /// services/announcements.js getActiveForUser(user, 'scrolling')
