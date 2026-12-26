@@ -118,7 +118,7 @@ fn tidy(v: &mut Value) {
         _ => {}
     }
 }
-fn clean(mut r: Value) -> Value {
+pub fn clean(mut r: Value) -> Value {
     r["details"] = redact::details(&r["details"]);
     tidy(&mut r["details"]);
     r
@@ -169,7 +169,7 @@ pub fn normal_popup(raw: &Value) -> Option<Value> {
 }
 
 impl Spot {
-    pub async fn more(self, a: &Asked<'_>, _who: &Viewer, raw_query: Option<&str>) -> Option<Out> {
+    pub async fn more(self, a: &Asked<'_>, who: &Viewer, raw_query: Option<&str>) -> Option<Out> {
         let db = a.db;
         let q = |k: &str| a.query.get(k).map_or("", String::as_str);
         let page = page_of(a.query);
@@ -194,7 +194,7 @@ impl Spot {
             "locale-bn" | "locale-en" => {
                 let lang = &self.name[7..];
                 let texts = a.languages.get(lang == "en")?;
-                File { kind: "application/json; charset=utf-8", name: format!("{lang}.json"), body: serde_json::to_string_pretty(texts.all()).ok()?, log: None }
+                File { kind: "application/json; charset=utf-8", name: format!("{lang}.json"), body: serde_json::to_vec_pretty(texts.all()).ok()?, log: None }
             }
             "localization" => {
                 let (bn, en) = (a.languages.get(false)?, a.languages.get(true)?);
@@ -229,7 +229,7 @@ impl Spot {
                 s.like(q("q"), "(admin_username ILIKE {} OR details ILIKE {})");
                 let list = s.rows(db, "SELECT * FROM admin_logs {where} ORDER BY created_at DESC LIMIT 5000").await?;
                 let body = csv(&["id", "admin_username", "action_type", "details", "ip_address", "created_at"], &list, |h, v| if h == "details" { cell(&v.as_str().map_or(Value::Null, |s| redact::text(s).into())) } else { cell(v) });
-                File { kind: "text/csv; charset=utf-8", name: format!("admin-activity-{}.csv", stamp()), body, log: None }
+                File { kind: "text/csv; charset=utf-8", name: format!("admin-activity-{}.csv", stamp()), body: body.into(), log: None }
             }
             "api-csv" => {
                 let mut s = Sift::default();
@@ -242,20 +242,20 @@ impl Spot {
                 s.range(a, "l.created_at");
                 let list = s.rows(db, "SELECT l.*, u.username, k.name AS api_key_name FROM api_usage_logs l LEFT JOIN users u ON u.id = l.user_id LEFT JOIN api_keys k ON k.id = l.api_key_id {where} ORDER BY l.created_at DESC LIMIT 5000").await?;
                 let body = csv(&["id", "created_at", "method", "endpoint", "status_code", "response_time_ms", "ip", "username", "api_key_name"], &list, |_, v| cell(v));
-                File { kind: "text/csv; charset=utf-8", name: format!("api-usage-logs-{}.csv", stamp()), body, log: Some(("API_LOGS_EXPORTED", "API usage logs CSV এক্সপোর্ট করা হয়েছে".into())) }
+                File { kind: "text/csv; charset=utf-8", name: format!("api-usage-logs-{}.csv", stamp()), body: body.into(), log: Some(("API_LOGS_EXPORTED", "API usage logs CSV এক্সপোর্ট করা হয়েছে".into())) }
             }
             "audit-csv" => {
                 let s = audit(a);
                 let list: Vec<Value> = s.rows(db, "SELECT * FROM audit_logs {where} ORDER BY created_at DESC LIMIT 5000").await?.into_iter().map(clean).collect();
                 let head = ["id", "created_at", "actor_type", "actor_username", "action", "category", "status", "risk_level", "ip_address", "device_name", "browser", "os", "location", "request_id", "details"];
                 let body = csv(&head, &list, |h, v| if h == "details" { cell(&v.to_string().into()) } else { cell(v) });
-                File { kind: "text/csv; charset=utf-8", name: format!("audit-logs-{}.csv", stamp()), body, log: Some(("AUDIT_LOG_EXPORTED", format!("Audit log CSV এক্সপোর্ট ({} রো)", list.len()))) }
+                File { kind: "text/csv; charset=utf-8", name: format!("audit-logs-{}.csv", stamp()), body: body.into(), log: Some(("AUDIT_LOG_EXPORTED", format!("Audit log CSV এক্সপোর্ট ({} রো)", list.len()))) }
             }
             "roles-json" => {
                 let mut list = rows(db, "SELECT r.key, r.name, r.description, r.is_system, r.permissions FROM roles r ORDER BY r.is_system DESC, r.name ASC", &[]).await?;
                 list.iter_mut().for_each(tidy);
                 let n = list.len();
-                File { kind: "application/json; charset=utf-8", name: format!("bet420-roles-{}.json", &js_date(stamp())[..10]), body: serde_json::to_string_pretty(&list).ok()?, log: Some(("ROLES_EXPORTED", format!("{n}টা Role এক্সপোর্ট করা হয়েছে"))) }
+                File { kind: "application/json; charset=utf-8", name: format!("bet420-roles-{}.json", &js_date(stamp())[..10]), body: serde_json::to_vec_pretty(&list).ok()?, log: Some(("ROLES_EXPORTED", format!("{n}টা Role এক্সপোর্ট করা হয়েছে"))) }
             }
             "moved-home" | "moved-deposits" | "moved-withdrawals" | "moved-flags" => {
                 let (base, own) = match self.name {
@@ -430,7 +430,7 @@ impl Spot {
                 stamps(&mut out);
                 Raw(out.to_string(), (seen > 0).then(|| json!({ "kind": "edited", "what": "seen", "user": id })))
             }
-            _ => return None,
+            _ => return self.watch(a, who, raw_query).await,
         })
     }
 }

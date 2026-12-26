@@ -198,7 +198,7 @@ pub struct Reads {
     stale_label: [String; 2],
     pub max_age_ms: f64,
     pub general: Counter,
-    api: Counter,
+    pub api: Counter,
     rewards: Counter,
     pub modals: Counter,
     /// ewallet.rs-এর WALLETS-এর ক্রমে

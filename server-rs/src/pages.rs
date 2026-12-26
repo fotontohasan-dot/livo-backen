@@ -269,6 +269,18 @@ pub struct Asked<'a> {
     pub referrer: &'a str,
     pub lobby: &'a Lobby,
     pub languages: &'a crate::texts::Languages,
+    /// শুধু অ্যাডমিন পাতায়: Node-এর নিজের অবস্থা জানার পথ ও টোকেন
+    pub node: Option<(&'a crate::proxy::Node, &'a str)>,
+    pub path: &'a str,
+    /// IP, আর প্রক্সিগুলোর তালিকা যেমন এসেছে
+    pub from: (&'a str, &'a str),
+}
+impl Asked<'_> {
+    /// middleware/gatewayReports.js থেকে; একটাও না পেলে None
+    pub async fn report(&self, wanted: Value) -> Option<Value> {
+        let (node, token) = self.node?;
+        node.account(token, json!({ "kind": "report", "wanted": wanted })).await
+    }
 }
 
 impl Page<'_> {
@@ -582,7 +594,7 @@ impl Reads {
             return None;
         }
         let referrer = crate::session::cookie(h, "ref_code").filter(|v| (1..=40).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))).unwrap_or("");
-        let (view, own) = page.data(&Asked { db, user, say: &say, tz: &self.business_tz, query: &query, sid: session.as_ref().map(|s| s.sid()), base_url: base, max_age_ms: self.max_age_ms, english, in_app, referrer, lobby: &self.lobby, languages: &self.texts }).await?;
+        let (view, own) = page.data(&Asked { db, user, say: &say, tz: &self.business_tz, query: &query, sid: session.as_ref().map(|s| s.sid()), base_url: base, max_age_ms: self.max_age_ms, english, in_app, referrer, lobby: &self.lobby, languages: &self.texts, node: None, path, from: ("", "") }).await?;
 
         let mut raw = [0u8; 40];
         getrandom::fill(&mut raw).ok()?;

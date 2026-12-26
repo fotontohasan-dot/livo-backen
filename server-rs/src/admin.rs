@@ -13,7 +13,7 @@ use tokio_postgres::Client;
 use crate::accounts::{fishy, ip_key, Tally};
 use crate::assets::accepted;
 use crate::db::Noted;
-use crate::limits::{Who, ADMIN, USER};
+use crate::limits::{Who, ADMIN, USER, API};
 use crate::member::device;
 use crate::member::Query;
 use crate::pages::{policies, Asked};
@@ -27,7 +27,7 @@ pub const PAYMENT: &str = "pr.id, pr.user_id, pr.type, pr.method, pr.amount, pr.
 const TAKE_BACK: &str = "(pt.type = 'adjust' OR (pt.type = 'debit' AND pt.provider = 'panda_sports' AND COALESCE(pt.raw_payload->>'bizType', '1') <> '1') OR (pt.type = 'debit' AND pt.provider = 'db_esports' AND COALESCE(pt.raw_payload->>'type', '1') <> '1'))";
 const REFUND: &str = "(pt.type = 'credit' AND pt.provider = 'panda_sports' AND COALESCE(pt.raw_payload->>'bizType', '2') = '3')";
 const RISK: &str = "CASE WHEN bet_type = 'lay' THEN liability ELSE stake END";
-const PAYOUT: &str = "CASE WHEN potential_payout > 0 THEN potential_payout WHEN bet_type = 'lay' THEN stake + liability ELSE stake * odd END";
+pub const PAYOUT: &str = "CASE WHEN potential_payout > 0 THEN potential_payout WHEN bet_type = 'lay' THEN stake + liability ELSE stake * odd END";
 /// services/auditLog.js
 const CATEGORIES: [&str; 13] = ["auth", "financial", "settings", "role", "security", "maintenance", "backup", "restore", "cron", "queue", "cache", "api", "other"];
 const RISKS: [&str; 4] = ["low", "medium", "high", "critical"];
@@ -276,13 +276,15 @@ pub fn js_date(ms: i64) -> String {
 
 pub enum Out {
     Page(&'static str, Value),
+    /// পাতার টুকরো বা টাকার পাতা, যার ক্যাশ-হেডার শুধু no-store
+    Part(&'static str, Value),
     /// পাতা, আর সেশনে যা বসবে
     Marked(&'static str, Value, Value),
     Json(Value),
     /// তৈরি JSON, আর Node-এর ভাগের কাজ
     Raw(String, Option<Value>),
     /// নামানোর ফাইল; log = (কাজ, বিবরণ) খাতায় ওঠে
-    File { kind: &'static str, name: String, body: String, log: Option<(&'static str, String)> },
+    File { kind: &'static str, name: String, body: Vec<u8>, log: Option<(&'static str, String)> },
     /// স্থায়ীভাবে অন্য ঠিকানায়
     Moved(String),
 }
@@ -357,7 +359,7 @@ pub async fn house_of(a: &Asked<'_>, from: &str, to: &str, scope: &str) -> Optio
 pub async fn day(a: &Asked<'_>, back: i32) -> Option<String> {
     a.db.query_one("SELECT ((NOW() AT TIME ZONE $1::text)::date - $2::int)::text", &[&a.tz, &back]).await.noted()?.try_get(0).noted()
 }
-async fn counted(a: &Asked<'_>, sql: &str) -> Option<i64> {
+pub async fn counted(a: &Asked<'_>, sql: &str) -> Option<i64> {
     int(rows(a.db, sql, &[]).await?.first()?.as_object()?.values().next()?)
 }
 
@@ -1000,9 +1002,9 @@ async fn user(a: &Asked<'_>, id: i32) -> Option<Out> {
 
 impl Reads {
     /// দ্বিতীয় মান: Node-এর ভাগের কাজ (সকেটে জানানো)
-    pub async fn admin<B>(&self, req: &Request<B>, ip: IpAddr) -> Option<(Response<Body>, Option<Value>)> {
+    pub async fn admin<B>(&self, req: &Request<B>, ip: IpAddr, node: &crate::proxy::Node, gateway: &str) -> Option<(Response<Body>, Option<Value>)> {
         let path = req.uri().path();
-        let spot = find(path).or_else(|| crate::panel::find(path))?;
+        let spot = find(path).or_else(|| crate::panel::find(path)).or_else(|| crate::watch::find(path))?;
         let plain = *req.method() == Method::GET && !["x-request-id", "x-api-key", "expect", "range"].iter().any(|n| req.headers().contains_key(*n));
         (self.pages_on && self.accounts.shared_tally() && plain && (req.uri().query().is_some() || small_and_plain(req))).then_some(())?;
         let h = req.headers();
@@ -1016,16 +1018,20 @@ impl Reads {
         (spot.permission.is_empty() || who.can(spot.permission)).then_some(())?;
         let encoding = accepted(h)?;
         let host = h.get(header::HOST)?.to_str().ok()?;
-        let general = self.general.hit(Who::User(user.id), &USER)?;
+        let mut general = (&USER, self.general.hit(Who::User(user.id), &USER)?);
+        if path.contains("/api/") {
+            general = (&API, self.api.hit(Who::User(user.id), &API)?);
+        }
         let tally = if spot.side { None } else { Some(Tally::add(&db, vec![format!("rl:adminaction:{}", ip_key(ip)?.strip_prefix("ip:")?)]).await?) };
         let used = tally.as_ref().and_then(|t| t.hits.first().copied());
         let quota = match (used, &tally) {
             (Some(u), _) => (&ADMIN, ((ADMIN.max as i32 - u.0).max(0) as u32, u.1)),
-            (None, None) => (&USER, general),
+            (None, None) => general,
             _ => return None,
         };
         let english = is_english(Some(&admin.session), h);
         let accept = h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("");
+        let address = ip.to_string();
         let mut told = None;
         let mut noted = None;
         let mut mark = Value::Null;
@@ -1034,9 +1040,13 @@ impl Reads {
             let say = self.texts.get(english)?;
             let proto = h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map_or("http", str::trim);
             let base_url = self.base_url(proto, host);
-            let ask = Asked { db: &db, user: Some(user), say: &say, tz: &self.business_tz, query: &asked, sid: Some(admin.session.sid()), base_url, max_age_ms: self.max_age_ms, english, in_app: false, referrer: "", lobby: &self.lobby, languages: &self.texts };
+            let ask = Asked { db: &db, user: Some(user), say: &say, tz: &self.business_tz, query: &asked, sid: Some(admin.session.sid()), base_url, max_age_ms: self.max_age_ms, english, in_app: false, referrer: "", lobby: &self.lobby, languages: &self.texts, node: Some((node, gateway)), path, from: (&address, h.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("")) };
             let private = Some("no-store, private");
             Some(match spot.load(&ask, &who, req.uri().query()).await? {
+                Out::Part(view, own) => {
+                    let (html, csp) = self.admin_html(view, &own, &admin, &who, path, &asked, english, &say, (proto, host), &db).await?;
+                    Reply { origin, content_type: "text/html; charset=utf-8", cache: Some("no-store"), csp: Some(csp), ..Reply::json(html.into()) }
+                }
                 Json(mut v) => {
                     stamps(&mut v);
                     Reply { origin, cache: private, ..Reply::json(v.to_string().into()) }

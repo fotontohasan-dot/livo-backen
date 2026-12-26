@@ -539,3 +539,4 @@ router.post('/thumbnails/bulk', rbac.requirePermission('games_manage'), uploadsD
 router.post('/:id/thumbnail', rbac.requirePermission('games_manage'), uploadsDisabled);
 
 module.exports = router;
+module.exports.providerOffReasons = providerOffReasons; // middleware/gatewayReports.js

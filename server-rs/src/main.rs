@@ -41,6 +41,7 @@ mod sms;
 mod texts;
 mod totp;
 mod wallet;
+mod watch;
 
 use bytes::Bytes;
 use futures_util::TryStreamExt;
@@ -59,7 +60,7 @@ use std::time::Duration;
 use tokio::io::AsyncReadExt;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{signal, SignalKind};
-use tokio::sync::{watch, Notify};
+use tokio::sync::{watch as signals, Notify};
 use tokio_util::task::TaskTracker;
 
 pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
@@ -125,7 +126,7 @@ impl App {
             if let Some(r) = reads.serve(&req, ip).await {
                 return r;
             }
-            if let Some((r, told)) = reads.admin(&req, ip).await {
+            if let Some((r, told)) = reads.admin(&req, ip, &self.node, &self.token).await {
                 if let Some(what) = told {
                     self.node.told(&self.token, what);
                 }
@@ -359,6 +360,7 @@ fn spawn_node(cfg: &config::Config, token: &str) -> std::io::Result<tokio::proce
 }
 
 async fn run() -> Result<u8, BoxError> {
+    std::sync::LazyLock::force(&watch::STARTED);
     let cfg = config::Config::from_env()?;
     let assets = Arc::new(assets::Assets::load(&cfg.root, cfg.built_js)?);
     let listener = TcpListener::bind(("0.0.0.0", cfg.port)).await?;
@@ -373,7 +375,7 @@ async fn run() -> Result<u8, BoxError> {
     let app = Arc::new(App { reads, node: Arc::new(proxy::Node::new(cfg.node_port, cfg.hops)), guard: guard::Guard::from_env(cfg.hops), cfg, assets, token, recheck: Notify::new() });
     let watcher = app.clone();
     tokio::spawn(async move { watcher.follow_bans().await });
-    let (stop, stopping) = watch::channel(false);
+    let (stop, stopping) = signals::channel(false);
     let open = TaskTracker::new();
     let mut http = http1::Builder::new();
     // ধীরে পাঠানো হেডারে সংযোগ আটকে না থাকে (utils/serverTimeouts.js)
