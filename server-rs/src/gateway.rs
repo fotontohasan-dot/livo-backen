@@ -1,7 +1,7 @@
 //! SSLCommerz-এর IPN (routes/payment.js /sslcommerz/ipn): গেটওয়ের কাছে যাচাই করে ডিপোজিট জমা।
 //!
 //! যাচাই আগে, তারপর সারি লক করে আবার দেখা হয় pending আছে কি না; তাই ধীর গেটওয়ে ডাটাবেস আটকে রাখে না আর একই টাকা দুবার জমা হয় না।
-//! ব্রাউজারের success/fail/cancel ও init Node-এ। None = কিছুই হয়নি, Node মেটাবে।
+//! টাকা দেওয়া শুরু (payments.rs Pay::Gateway) ও ব্রাউজারের ফেরাও এখানে। None = কিছুই হয়নি, Node মেটাবে।
 use http_body_util::{BodyExt, Limited};
 use hyper::http::request::Parts;
 use hyper::{Request, Response};
@@ -61,17 +61,51 @@ impl Store {
     }
     /// লগে শুধু কারণ, ঠিকানা নয়: ঠিকানায় স্টোরের পাসওয়ার্ড থাকে
     async fn validate(&self, val_id: &str) -> Option<Value> {
-        let path = format!("/validator/api/validationserverAPI.php?val_id={}&store_id={}&store_passwd={}&format=json", encode(val_id), encode(&self.id), encode(&self.password));
+        self.ask(&format!("/validator/api/validationserverAPI.php?val_id={}&store_id={}&store_passwd={}&format=json", encode(val_id), encode(&self.id), encode(&self.password)), None).await
+    }
+    /// sslcommerz.js validateByTransactionId
+    async fn by_transaction(&self, tran: &str) -> Option<Value> {
+        let raw = self.ask(&format!("/validator/api/merchantTransIDvalidationAPI.php?tran_id={}&store_id={}&store_passwd={}&format=json", encode(tran), encode(&self.id), encode(&self.password)), None).await?;
+        let Some(e) = raw["element"].as_array().and_then(|l| l.first()).filter(|e| e.is_object()) else { return Some(json!({ "status": "NOT_FOUND", "amount": null, "raw": raw })) };
+        let word = |k: &str| e.get(k).filter(|v| livo_core::js::truthy(v)).cloned();
+        let mut out = json!({ "amount": paid_amount(e).map(livo_core::js::num), "currency": word("currency_type").or_else(|| word("currency")), "raw": raw });
+        if let Some(s) = e.get("status") {
+            out["status"] = s.clone();
+        }
+        Some(out)
+    }
+    /// sslcommerz.js initPayment; ফেরত: যে পাতায় ইউজার টাকা দেবে
+    pub async fn begin(&self, base: &str, tran: &str, amount: i64, user: &Value) -> Option<String> {
+        let who = |k: &str, usual: &str| user[k].as_str().filter(|v| !v.is_empty()).unwrap_or(usual).to_string();
+        let back = |p: &str| format!("{base}/payment/sslcommerz/{p}");
+        let list = [
+            ("store_id", self.id.clone()), ("store_passwd", self.password.clone()), ("total_amount", amount.to_string()), ("currency", "BDT".into()), ("tran_id", tran.into()),
+            ("success_url", back("success")), ("fail_url", back("fail")), ("cancel_url", back("cancel")), ("ipn_url", back("ipn")), ("shipping_method", "NO".into()),
+            ("product_name", "Bet420 BDT".into()), ("product_category", "Gaming".into()), ("product_profile", "general".into()), ("cus_name", who("username", "Bet420 User")),
+            ("cus_email", who("email", "user@bet420.app")), ("cus_add1", "Dhaka".into()), ("cus_city", "Dhaka".into()), ("cus_postcode", "1000".into()), ("cus_country", "Bangladesh".into()),
+            ("cus_phone", who("phone", "01700000000")), ("num_of_item", "1".into()),
+        ];
+        let body = list.iter().map(|(k, v)| format!("{k}={}", encode(v))).collect::<Vec<_>>().join("&");
+        let v = self.ask("/gwprocess/v4/api.php", Some(body)).await?;
+        if v["status"] != "SUCCESS" {
+            eprintln!("[gateway] sslcommerz init: {}", v["failedreason"].as_str().unwrap_or("সেশন শুরু করা যায়নি"));
+            return None;
+        }
+        let url = v["GatewayPageURL"].as_str()?;
+        let safe = (url.starts_with("https://") || (self.fake.is_some() && url.starts_with("http://"))) && url.bytes().all(|b| (0x21..0x7f).contains(&b) && !b"<>\"'`\\".contains(&b));
+        safe.then(|| url.to_string())
+    }
+    async fn ask(&self, path: &str, form: Option<String>) -> Option<Value> {
         let ask = async {
             let bad = |e: &dyn std::fmt::Display| e.to_string();
             if let Some(port) = self.fake {
                 let tcp = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.map_err(|e| bad(&e))?;
-                return self.fetch(tcp, &path).await;
+                return self.fetch(tcp, path, form).await;
             }
             let tcp = tokio::net::TcpStream::connect((self.host, 443)).await.map_err(|e| bad(&e))?;
             let name = ServerName::try_from(self.host).map_err(|e| bad(&e))?;
             let tls = tokio_rustls::TlsConnector::from(self.tls.clone()).connect(name, tcp).await.map_err(|e| bad(&e))?;
-            self.fetch(tls, &path).await
+            self.fetch(tls, path, form).await
         };
         match tokio::time::timeout(self.wait, ask).await {
             Ok(Ok(v)) => Some(v),
@@ -85,10 +119,14 @@ impl Store {
             }
         }
     }
-    async fn fetch(&self, io: impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static, path: &str) -> Result<Value, String> {
+    async fn fetch(&self, io: impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static, path: &str, form: Option<String>) -> Result<Value, String> {
         let (mut send, line) = hyper::client::conn::http1::handshake(TokioIo::new(io)).await.map_err(|e| e.to_string())?;
         tokio::spawn(line);
-        let req = Request::get(path).header("host", self.host).header("accept", "*/*").header("user-agent", "node").body(full("")).map_err(|_| "ঠিকানা".to_string())?;
+        let mut req = Request::builder().method(if form.is_some() { "POST" } else { "GET" }).uri(path).header("host", self.host).header("accept", "*/*").header("user-agent", "node");
+        if form.is_some() {
+            req = req.header("content-type", "application/x-www-form-urlencoded");
+        }
+        let req = req.body(full(form.unwrap_or_default())).map_err(|_| "ঠিকানা".to_string())?;
         let res = send.send_request(req).await.map_err(|e| e.to_string())?;
         if !res.status().is_success() {
             return Err(format!("HTTP {}", res.status().as_u16()));
@@ -105,12 +143,16 @@ enum Verdict {
     /// অমিল বা অস্পষ্ট: pending থাকে
     Unsure,
 }
+/// services/paymentVerification.js storeAmountOf
+fn paid_amount(v: &Value) -> Option<f64> {
+    let raw = v.get("amount").filter(|a| !a.is_null()).or_else(|| v.get("currency_amount"));
+    raw.filter(|a| !a.is_null() && *a != "").and_then(|a| to_number(Some(a))).filter(|n| n.is_finite())
+}
 /// services/paymentVerification.js; amount = অনুরোধের টাকা
 fn judge(v: &Value, tran: &str, amount: f64, production: bool) -> Verdict {
     let word = |k: &str| v.get(k).filter(|x| livo_core::js::truthy(x)).map(livo_core::js::string);
     let ours = word("tran_id").or_else(|| word("tranId")).is_some_and(|t| t == tran);
-    let raw = v.get("amount").filter(|a| !a.is_null()).or_else(|| v.get("currency_amount"));
-    let given = raw.filter(|a| !a.is_null() && *a != "").and_then(|a| to_number(Some(a))).filter(|n| n.is_finite());
+    let given = paid_amount(v);
     let round = |n: f64| (n + 0.5).floor();
     let same = given.is_some_and(|g| amount.is_finite() && round(g) == round(amount));
     let currency = word("currency_type").or_else(|| word("currency")).map_or(!production, |c| c.to_uppercase() == "BDT");
@@ -167,6 +209,121 @@ impl Reads {
         }
         let r = Reply { content_type: "text/plain; charset=utf-8", ..Reply::json("OK".into()) };
         Some((self.reply(h, r, None, None, quota).unwrap_or_else(broken), told))
+    }
+}
+
+/// অচেনা সাইট থেকে আসা অনুরোধের উত্তরে Node-এর cors কিছু বসায় না
+pub fn foreign(r: &mut Response<Body>) {
+    r.headers_mut().remove("access-control-allow-credentials");
+    let vary = if r.headers().contains_key("location") { "Accept, Accept-Encoding" } else { "Accept-Encoding" };
+    r.headers_mut().insert("vary", hyper::header::HeaderValue::from_static(vary));
+}
+
+/// গেটওয়ে থেকে ইউজারের ব্রাউজার যে তিন ঠিকানায় ফেরে
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Return {
+    Success,
+    Fail,
+    Cancel,
+}
+impl Return {
+    pub fn find(path: &str) -> Option<Return> {
+        Some(match path.strip_prefix("/payment/sslcommerz/")? {
+            "success" => Return::Success,
+            "fail" => Return::Fail,
+            "cancel" => Return::Cancel,
+            _ => return None,
+        })
+    }
+}
+
+impl Reads {
+    /// অন্য সাইট থেকে POST, তাই ব্রাউজার লগইনের কুকি পাঠায় না (SameSite=Lax); পাঠালে Node।
+    /// "ব্যর্থ" বললেও গেটওয়েকে জিজ্ঞেস করে নিশ্চিত হওয়ার পরেই বাতিল।
+    pub async fn returned(&self, what: Return, req: &Parts, body: &[u8], ip: IpAddr) -> Option<(Response<Body>, Option<Value>)> {
+        let store = self.store.as_ref()?;
+        let h = &req.headers;
+        (h.get("content-type")?.to_str().ok()?.split(';').next()?.trim() == "application/x-www-form-urlencoded").then_some(())?;
+        let away = match h.get("origin") {
+            None => false,
+            Some(o) => {
+                let o = o.to_str().ok()?;
+                (!self.origins.iter().any(|x| x == o)).then_some(())?;
+                true
+            }
+        };
+        let p = pairs(std::str::from_utf8(body).ok()?)?;
+        let text = |k: &str| p.get(k).and_then(Value::as_str).filter(|v| !v.is_empty());
+        let tran = text("tran_id")?;
+        let mut db = self.db.get().await?;
+        self.sessions.load(h, &db).await?.is_none().then_some(())?;
+        let says = self.texts.get(crate::session::is_english(None, h))?;
+        let accept = h.get("accept").map_or(Some(""), |v| v.to_str().ok())?;
+        let quota = (&GUEST, self.general.hit(Who::ip(ip), &GUEST)?);
+        let row = db.query_opt("SELECT id, amount::text, status = 'pending' AND type = 'deposit' FROM payment_requests WHERE gateway_tran_id = $1", &[&tran]).await.noted()?;
+        let row = match row {
+            Some(r) => Some((r.try_get::<_, i32>(0).noted()?, r.try_get::<_, String>(1).noted()?, r.try_get::<_, Option<bool>>(2).noted()? == Some(true))),
+            None => None,
+        };
+        let mut told = None;
+        let (deposit, history) = ("/payment/deposit", "/payment/history");
+        let (to, flash): (&str, Option<(&str, String)>) = if what == Return::Success {
+            match row {
+                None => (deposit, Some(("error", says.get("payment_transaction_not_found")))),
+                Some((_, _, false)) => (history, None),
+                Some((id, amount, true)) => {
+                    let val = text("val_id")?;
+                    drop(db); // গেটওয়ে ধীর হলে ডাটাবেস সংযোগ আটকে থাকে না
+                    let v = store.validate(val).await?;
+                    let verdict = judge(&v, tran, amount.parse().ok()?, self.production);
+                    db = self.db.get().await?;
+                    let tx = db.transaction().await.noted()?;
+                    let desk = Desk { tx: &tx, tz: &self.business_tz };
+                    match desk.locked(id).await? {
+                        // এর মধ্যে IPN মিটিয়ে দিয়েছে
+                        None => (history, None),
+                        Some(a) => {
+                            let paid = verdict == Verdict::Paid;
+                            let sql = "UPDATE payment_requests SET gateway_val_id = $1, gateway_response = $2, status = CASE WHEN $4 THEN 'rejected' ELSE status END, updated_at = CASE WHEN $5 THEN updated_at ELSE NOW() END WHERE id = $3";
+                            tx.execute(sql, &[&val, &v, &id, &(verdict == Verdict::Failed), &paid]).await.noted()?;
+                            if paid {
+                                desk.credit(&a).await?;
+                            }
+                            // ফল জানা না গেলে Node সারি দেখে ঠিক পাতায় পাঠায়; মেটানো থাকলে আর জমা করে না
+                            tx.commit().await.noted()?;
+                            match verdict {
+                                Verdict::Paid => {
+                                    told = Some(json!({ "kind": "gateway", "id": id }));
+                                    (history, Some(("success", says.with("payment_deposit_success_amount", &a.amount))))
+                                }
+                                Verdict::Failed => (deposit, Some(("error", says.get("payment_failed")))),
+                                Verdict::Unsure => (history, Some(("success", says.get("payment_verification_pending")))),
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            if let Some((id, _, true)) = row {
+                drop(db);
+                let v = store.by_transaction(tran).await;
+                db = self.db.get().await?;
+                if let Some(v) = v.filter(|v| v["status"] != "VALID" && v["status"] != "VALIDATED") {
+                    db.execute("UPDATE payment_requests SET status = 'rejected', gateway_response = $2, updated_at = NOW() WHERE id = $1 AND status = 'pending'", &[&id, &v]).await.noted()?;
+                }
+            }
+            (deposit, Some(("error", says.get(if what == Return::Fail { "payment_failed" } else { "payment_cancelled" }))))
+        };
+        // টাকা মিটে গেছে; সেশন না বানানো গেলে শুধু বার্তাটা দেখা যায় না
+        let session = match &flash {
+            Some((kind, say)) => self.sessions.guest(&db, None, &json!({ "flash": { *kind: [say] } })).await,
+            None => None,
+        };
+        let mut r = self.reply(h, Reply::found(to.into(), accept), None, session.as_ref(), quota).unwrap_or_else(broken);
+        if away {
+            foreign(&mut r);
+        }
+        Some((r, told))
     }
 }
 

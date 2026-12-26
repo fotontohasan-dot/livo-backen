@@ -56,6 +56,8 @@ enum Page<'a> {
     Games,
     /// লগইন, রেজিস্ট্রেশন, পাসওয়ার্ড ভোলা (auth.js)
     Door(&'static str),
+    /// রিসেট লিংকের টোকেন (recover.rs)
+    Reset(&'a str),
 }
 
 fn number_in(path: &str, before: &str) -> Option<i32> {
@@ -111,6 +113,7 @@ impl<'a> Page<'a> {
             "/payment/wallet" => Page::Money("payment/wallet"),
             "/payment/history" => Page::Money("payment/history"),
             "/accumulator" => Page::Accumulator,
+            p if p.starts_with("/reset-password/") => Page::Reset(crate::recover::token(&p["/reset-password/".len()..])?),
             p => match p.strip_prefix("/profile/") {
                 Some(name) if member::is_page(name) => Page::Member(name),
                 Some(name) => Page::Modal(member::modal(name.strip_prefix("modal/")?)?),
@@ -121,7 +124,7 @@ impl<'a> Page<'a> {
     fn needs_login(self) -> bool {
         match self {
             Page::Plain(v, _) => v == "extra/promotion",
-            Page::Matches(..) | Page::Sports(..) | Page::HelpCenter | Page::News | Page::Leaderboard | Page::Tournaments | Page::AppUpdate | Page::Game(_) | Page::Article(_) | Page::Home | Page::Games | Page::Door(_) => false,
+            Page::Matches(..) | Page::Sports(..) | Page::HelpCenter | Page::News | Page::Leaderboard | Page::Tournaments | Page::AppUpdate | Page::Game(_) | Page::Article(_) | Page::Home | Page::Games | Page::Door(_) | Page::Reset(_) => false,
             _ => true,
         }
     }
@@ -260,6 +263,11 @@ impl Page<'_> {
                     "forgot-password" => json!({ "sent": false, "captcha": null, "formRenderedAt": now, "support": support(db).await? }),
                     _ => json!({ "identifier": a.query.get("u").map_or("", String::as_str), "ttlMinutes": code_minutes(), "support": support(db).await? }),
                 })
+            }
+            Page::Reset(token) => {
+                // লিংক না চললে বার্তাটা Node দেখায়
+                db.query_opt("SELECT 1 FROM users WHERE reset_token = $1 AND reset_token_expiry > NOW()", &[&crate::accounts::hex(token)]).await.noted()??;
+                ("reset-password", json!({ "token": token }))
             }
             Page::Plain(view, None) => (view, json!({})),
             Page::Plain(view, Some(page)) => (view, json!({ "currentPage": page })),
@@ -588,7 +596,7 @@ impl Reads {
             if clears || has_post_form(&html) {
                 // প্রথমবার আসা অতিথি: ফর্মের টোকেন রাখার সেশন। টোকেন ছাড়া পুরনো সেশন Node দেখে
                 session.is_none().then_some(())?;
-                fresh = Some(self.sessions.guest(db, &token, &if clears { json!({ "botCaptcha": null }) } else { json!({}) }).await?);
+                fresh = Some(self.sessions.guest(db, Some(&token), &if clears { json!({ "botCaptcha": null }) } else { json!({}) }).await?);
             } else {
                 html = html.replace(&token, "");
             }

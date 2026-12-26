@@ -17,6 +17,7 @@ mod matches;
 mod member;
 mod pages;
 mod pg;
+mod recover;
 mod render;
 mod payments;
 mod proxy;
@@ -190,6 +191,21 @@ impl App {
                     if let Some(what) = what {
                         self.node.told(&self.token, what);
                     }
+                    return r;
+                }
+                None
+            }
+            reads::Action::Return(what) => {
+                if let Some((r, told)) = reads.returned(what, &parts, &body, ip).await {
+                    if let Some(told) = told {
+                        self.node.told(&self.token, told);
+                    }
+                    return r;
+                }
+                None
+            }
+            reads::Action::Recover(link) => {
+                if let Some(r) = reads.recover(link, &parts, &body, ip, &self.node, &self.token).await {
                     return r;
                 }
                 None

@@ -1273,3 +1273,4 @@ module.exports = router;
 // এজেন্ট-ইউজারের লগইন (routes/agentUserLogin.js) একই লগইন-সমাপ্তি ব্যবহার করে (সেশন রোটেশন, ডিভাইস, persistent session)
 router.completeLogin = completeLogin;
 router.finishRegistration = finishRegistration;
+router.afterPasswordReset = afterPasswordReset;

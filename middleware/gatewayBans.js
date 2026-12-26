@@ -89,6 +89,9 @@ async function account(req, res) {
   } else if (b.kind === 'gateway') { // SSLCommerz-এর IPN-এ ডিপোজিট জমা হয়েছে (server-rs/src/gateway.rs): রেফারেল
     await require('../routes/payment').gatewayPaid(b.id);
     require('../services/integrationStatus').recordIntegrationResult('payment:sslcommerz', true, null);
+  } else if (b.kind === 'reset') { // নতুন পাসওয়ার্ড বসেছে (server-rs/src/recover.rs): পুরনো সেশন বাতিল, অডিট, মালিককে জানানো
+    if (b.token) require('../services/cache').del(`reset_token:${b.token}`).catch(() => {});
+    await require('../routes/auth').afterPasswordReset({ ...visitor, t: (key) => require('../utils/i18n').t(b.english ? 'en' : 'bn', key) }, { id: b.user, username: b.username }, b.via);
   } else if (b.kind === 'walletpaid') { // bKash/Nagad/Rocket/Upay-এর কলব্যাকে ডিপোজিট জমা হয়েছে (server-rs/src/ewallet.rs)
     await require('../services/walletCallback').paidByRust(visitor, b);
   } else if (b.kind === 'smspaid' || b.kind === 'sms') { // পেমেন্ট ফোনের SMS (server-rs/src/sms.rs): জমা হওয়ার পরের কাজ, বা না-মেলা ডিপোজিটের সিদ্ধান্ত

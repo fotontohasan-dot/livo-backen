@@ -32,6 +32,8 @@ pub enum Pay {
     Withdraw,
     Cancel(i32),
     Join(i32),
+    /// SSLCommerz-এ টাকা দেওয়া শুরু
+    Gateway,
 }
 impl Pay {
     pub fn find(path: &str) -> Option<Pay> {
@@ -39,6 +41,7 @@ impl Pay {
         Some(match path {
             "/payment/deposit" => Pay::Deposit,
             "/payment/withdraw" => Pay::Withdraw,
+            "/payment/sslcommerz/init" => Pay::Gateway,
             _ => match path.strip_prefix("/payment/deposit/") {
                 Some(p) => Pay::Cancel(id(p.strip_suffix("/cancel")?)?),
                 None => Pay::Join(id(path.strip_prefix("/tournaments/")?.strip_suffix("/join")?)?),
@@ -138,6 +141,7 @@ impl Reads {
         let known: &[&str] = match pay {
             Pay::Deposit => &["_csrf", "method", "amount", "transaction_id", "account_number", "want_bonus", "want_bonus_choice", "channel_id"],
             Pay::Withdraw => &["_csrf", "wallet_id", "amount", "withdraw_pin"],
+            Pay::Gateway => &["_csrf", "amount", "want_bonus"],
             Pay::Cancel(_) | Pay::Join(_) => &["_csrf"],
         };
         let f = form(body, known)?;
@@ -147,7 +151,7 @@ impl Reads {
         let given = f.get("_csrf").map(String::as_str).filter(|t| !t.is_empty()).unwrap_or(text("x-csrf-token")?);
         self.sessions.csrf_ok(&session, given).then_some(())?;
         let feature = match pay {
-            Pay::Deposit => Some("deposit"),
+            Pay::Deposit | Pay::Gateway => Some("deposit"),
             Pay::Withdraw => Some("withdrawal"),
             Pay::Join(_) => Some("tournaments"),
             Pay::Cancel(_) => None,
@@ -157,6 +161,14 @@ impl Reads {
             return None;
         }
         account(user, &db).await?;
+        // গেটওয়ে যে ঠিকানায় ফেরাবে (utils/publicUrl.js); প্রোডাকশনে শুধু কনফিগ থেকে
+        let base = if pay == Pay::Gateway {
+            self.store.as_ref()?;
+            let clean = |u: &str| u.split_once("://").is_some_and(|(s, r)| (s == "https" || (s == "http" && !self.production)) && !r.is_empty() && r.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b".:-/".contains(&b)));
+            Some(self.public_url.clone().filter(|u| clean(u))?)
+        } else {
+            None
+        };
         let texts = self.texts.get(is_english(Some(&session), h))?;
         let general = self.general.hit(Who::User(user.id), &USER)?;
 
@@ -164,12 +176,20 @@ impl Reads {
         let keys = match pay {
             Pay::Deposit | Pay::Withdraw => vec![format!("rl:financial:u:{}", user.id), format!("rl:payment:u:{}", user.id)],
             Pay::Cancel(_) => vec![format!("rl:financial:u:{}", user.id)],
+            Pay::Gateway => vec![format!("rl:payment:u:{}", user.id)],
             Pay::Join(_) => Vec::new(),
         };
         (keys.is_empty() || self.accounts.shared_tally()).then_some(())?;
         let tally = Tally::add(&db, keys).await?;
         let quota = match tally.hits.as_slice() {
             [] => (&USER, general),
+            [p] if pay == Pay::Gateway => {
+                if p.0 > PAYMENT.max as i32 {
+                    tally.undo(&db).await;
+                    return None;
+                }
+                (&PAYMENT, (PAYMENT.max - p.0 as u32, p.1))
+            }
             [m] if m.0 <= MONEY.max as i32 => (&MONEY, (MONEY.max - m.0 as u32, m.1)),
             [m, p] if m.0 <= MONEY.max as i32 && p.0 <= PAYMENT.max as i32 => (&PAYMENT, (PAYMENT.max - p.0 as u32, p.1)),
             _ => {
@@ -203,6 +223,7 @@ impl Reads {
             let t = Teller { tx: &tx, user: user.id, tz: &self.business_tz };
             let done = match pay {
                 Pay::Deposit => t.deposit(&f).await?,
+                Pay::Gateway => t.gateway(&f).await?,
                 Pay::Withdraw => t.withdraw(&f, &pin?).await?,
                 Pay::Cancel(id) => t.cancel(id).await?,
                 Pay::Join(id) => t.join(id).await?,
@@ -226,6 +247,32 @@ impl Reads {
                 }
             }
         }
+        let (mut to, mut good) = (done.to, sure);
+        if let (Some(store), Some(base), true) = (&self.store, &base, sure) {
+            // to-তে এখন লেনদেনের নাম; গেটওয়ে ধীর হলে সংযোগ আটকে থাকে না
+            let tran = std::mem::replace(&mut to, "/payment/deposit".into());
+            drop(db);
+            let url = store.begin(base, &tran, amount(f.get("amount").map_or("", String::as_str)).unwrap_or(0), &user.raw).await;
+            db = match self.db.get().await {
+                Some(d) => d,
+                None => return Some((crate::reads::broken(), None)),
+            };
+            match url {
+                Some(url) => {
+                    self.sessions.touch(&session, &db).await;
+                    let mut reply = Reply::found(url.clone(), h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or(""));
+                    if reply.content_type.starts_with("text/html") {
+                        reply.body = format!("<!DOCTYPE html><head><title>Found</title></head><body><p>Found. Redirecting to {}</p></body>", url.replace('&', "&amp;")).into();
+                    }
+                    return Some((self.reply(h, Reply { origin, ..reply }, None, Some(&session), quota).unwrap_or_else(crate::reads::broken), None));
+                }
+                None => {
+                    // শুরুই হয়নি এমন অনুরোধ অপেক্ষমাণ থেকে যায় না
+                    db.execute("UPDATE payment_requests SET status = 'rejected', updated_at = NOW() WHERE gateway_tran_id = $1 AND status = 'pending'", &[&tran]).await.noted();
+                    (say, good) = ("payment_gateway_init_failed", false);
+                }
+            }
+        }
         let message = match (&done.say.1, sure) {
             (_, false) => texts.get("payment_generic_error"),
             (Some(v), true) => texts.with(say, v),
@@ -235,9 +282,9 @@ impl Reads {
             true => db.query_one("SELECT coins::text FROM users WHERE id = $1", &[&user.id]).await.noted().and_then(|r| r.try_get(0).noted()),
             false => None,
         };
-        self.sessions.remember(&session, Some((if sure { "success" } else { "error" }, &message)), coins.as_deref(), &db).await;
+        self.sessions.remember(&session, Some((if good { "success" } else { "error" }, &message)), coins.as_deref(), &db).await;
         let accept = h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("");
-        let reply = Reply { origin, ..Reply::found(done.to, accept) };
+        let reply = Reply { origin, ..Reply::found(to, accept) };
         Some((self.reply(h, reply, None, Some(&session), quota).unwrap_or_else(crate::reads::broken), after))
     }
 }
@@ -250,21 +297,10 @@ impl Teller<'_> {
         (self.tx.execute("UPDATE users SET coins = coins - $1::text::numeric WHERE id = $2 AND coins >= $1::text::numeric", &[&js::num_str(n), &self.user]).await.noted()? == 1).then_some(())
     }
 
-    async fn deposit(&self, f: &HashMap<String, String>) -> Option<Settled> {
-        let method = f.get("method").map(String::as_str).filter(|m| WALLETS.contains(m) || matches!(*m, "bank" | "crypto"))?;
-        let amount = amount(f.get("amount")?)?;
-        let id = trx(f.get("transaction_id")?)?;
-        let from = sender(method, f.get("account_number")?)?;
-        let bonus = f.get("want_bonus").is_some_and(|v| v == "yes");
-        let channel: Option<i32> = match f.get("channel_id").map(String::as_str).unwrap_or("") {
-            "" => None,
-            c => Some(c.bytes().all(|b| b.is_ascii_digit()).then(|| c.parse().ok()).flatten()?),
-        };
+    /// টাকার সীমা ও users সারির লকের ভেতরে দৈনিক সীমা, অপেক্ষমাণ সংখ্যা (services/depositRules.js)
+    async fn within(&self, n: f64) -> Option<()> {
         let s = settings(self.tx, &["min_deposit", "max_deposit"]).await?;
-        let n = amount as f64;
         (n >= limit(&s, "min_deposit", (1, 10_000_000, 2), 100.0) && n <= limit(&s, "max_deposit", (100, 10_000_000, 0), 500_000.0)).then_some(())?;
-
-        // users সারির লকের ভেতরে: দৈনিক সীমা ও অপেক্ষমাণ সংখ্যা (services/depositRules.js lockAndCheckUser)
         let daily = numeric(&self.tx.query_one("SELECT daily_deposit_limit::text FROM users WHERE id = $1 FOR UPDATE", &[&self.user]).await.noted()?, 0)?;
         let r = self
             .tx
@@ -277,7 +313,34 @@ impl Teller<'_> {
             .await
             .noted()?;
         let pending_max = std::env::var("DEPOSIT_MAX_PENDING").ok().and_then(|v| v.trim().parse::<i64>().ok()).filter(|n| *n != 0).unwrap_or(3).max(1);
-        ((daily == 0.0 || numeric(&r, 0)? + n <= daily) && r.try_get::<_, i64>(1).noted()? < pending_max).then_some(())?;
+        ((daily == 0.0 || numeric(&r, 0)? + n <= daily) && r.try_get::<_, i64>(1).noted()? < pending_max).then_some(())
+    }
+    /// ফেরত: to-তে লেনদেনের নাম
+    async fn gateway(&self, f: &HashMap<String, String>) -> Option<Settled> {
+        let amount = amount(f.get("amount")?)?;
+        self.within(amount as f64).await?;
+        let mut b = [0u8; 12];
+        getrandom::fill(&mut b).ok()?;
+        let tran = format!("BET420{}", b.iter().map(|b| format!("{b:02x}")).collect::<String>());
+        let bonus = f.get("want_bonus").is_some_and(|v| v == "yes");
+        self.tx
+            .execute("INSERT INTO payment_requests (user_id, type, method, amount, status, want_bonus, gateway, gateway_tran_id) VALUES ($1, 'deposit', 'sslcommerz', $2::text::numeric, 'pending', $3, 'sslcommerz', $4)", &[&self.user, &amount.to_string(), &bonus, &tran])
+            .await
+            .noted()?;
+        Some(Settled { to: tran, say: ("payment_generic_error", None), coins: false, after: None })
+    }
+
+    async fn deposit(&self, f: &HashMap<String, String>) -> Option<Settled> {
+        let method = f.get("method").map(String::as_str).filter(|m| WALLETS.contains(m) || matches!(*m, "bank" | "crypto"))?;
+        let amount = amount(f.get("amount")?)?;
+        let id = trx(f.get("transaction_id")?)?;
+        let from = sender(method, f.get("account_number")?)?;
+        let bonus = f.get("want_bonus").is_some_and(|v| v == "yes");
+        let channel: Option<i32> = match f.get("channel_id").map(String::as_str).unwrap_or("") {
+            "" => None,
+            c => Some(c.bytes().all(|b| b.is_ascii_digit()).then(|| c.parse().ok()).flatten()?),
+        };
+        self.within(amount as f64).await?;
 
         // একই TrxID একসাথে এলে একটার পর একটা; এক TrxID একবারই গোনা, মোট ৩ বার জমা (বাতিলের পর)
         let key = id.to_uppercase();

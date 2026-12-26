@@ -79,6 +79,9 @@ impl Accounts {
         }
     }
 
+    pub fn on(&self) -> bool {
+        self.on
+    }
     pub fn shared_tally(&self) -> bool {
         self.shared
     }
@@ -120,7 +123,7 @@ impl Accounts {
         let same = tokio::task::spawn_blocking(move || bcrypt::verify(plain, &hash).unwrap_or(false)).await.ok()?;
         Some(known && same)
     }
-    async fn hash(&self, plain: &str) -> Option<String> {
+    pub async fn hash(&self, plain: &str) -> Option<String> {
         let _one = self.hashing.acquire().await.ok()?;
         let plain = plain.to_string();
         tokio::task::spawn_blocking(move || bcrypt::hash(plain, COST)).await.ok()?.ok()
@@ -178,14 +181,14 @@ fn phone(raw: &str) -> Option<String> {
 }
 
 #[derive(Debug, PartialEq)]
-enum Id {
+pub enum Id {
     Email(String),
     Phone(String),
     Name(String),
 }
 impl Id {
     /// services/accountLookup.js classify
-    fn of(raw: &str) -> Option<Id> {
+    pub fn of(raw: &str) -> Option<Id> {
         let raw = js::trim(raw);
         if raw.is_empty() || raw.len() > 254 || !raw.bytes().all(|b| (0x20..0x7f).contains(&b)) {
             return None;
@@ -198,7 +201,7 @@ impl Id {
             None => Id::Name(raw.to_string()),
         })
     }
-    fn parts(&self) -> (&'static str, &str, &'static str) {
+    pub fn parts(&self) -> (&'static str, &str, &'static str) {
         match self {
             Id::Email(v) => ("email", v, "LOWER(email) = $1 ORDER BY (email = $1) DESC, id ASC"),
             Id::Phone(v) => ("phone", v, "phone = $1 ORDER BY id ASC"),
@@ -206,16 +209,16 @@ impl Id {
         }
     }
     /// middleware/rateLimitPolicy.js loginAccountKey; ফোন বা ইমেইল খাতায় খোলা থাকে না
-    fn key(&self) -> String {
+    pub fn key(&self) -> String {
         let (by, v, _) = self.parts();
         format!("acct:{}", &hex(&format!("{by}:{}", v.to_lowercase()))[..32])
     }
 }
-fn hex(s: &str) -> String {
+pub fn hex(s: &str) -> String {
     Sha256::digest(s.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
 }
 /// express-rate-limit ipKeyGenerator
-fn ip_key(ip: IpAddr) -> Option<String> {
+pub fn ip_key(ip: IpAddr) -> Option<String> {
     match ip {
         IpAddr::V4(v) => Some(format!("ip:{v}")),
         IpAddr::V6(v) if v.segments()[..4].iter().any(|s| *s != 0) => match Who::ip(ip) {
