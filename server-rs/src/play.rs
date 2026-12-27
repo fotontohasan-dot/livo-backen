@@ -75,12 +75,16 @@ impl Scorpio {
         }
     }
     pub fn ready(&self) -> bool {
-        crate::casino::is_url(&self.api)
-            && !self.token.is_empty()
-            && (3..=5).contains(&self.currency.len())
-            && self.currency.bytes().all(|b| b.is_ascii_uppercase())
-            && (1..=12).contains(&self.prefix.len())
-            && self.prefix.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        self.problems().is_empty()
+    }
+    pub fn problems(&self) -> Vec<String> {
+        let checks = [
+            (crate::casino::is_url(&self.api), "SCORPIO_API_URL missing or not a URL"),
+            (!self.token.is_empty(), "SCORPIO_API_TOKEN missing"),
+            ((3..=5).contains(&self.currency.len()) && self.currency.bytes().all(|b| b.is_ascii_uppercase()), "SCORPIO_CURRENCY must be a currency code like BDT"),
+            ((1..=12).contains(&self.prefix.len()) && self.prefix.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'), "SCORPIO_PLAYER_PREFIX must be 1–12 letters/digits"),
+        ];
+        checks.into_iter().filter(|c| !c.0).map(|c| c.1.into()).collect()
     }
     pub async fn call(&self, db: &Arc<Db>, method: &'static str, path: &str, body: Option<Value>) -> Done<Value> {
         let c = Call {
@@ -98,7 +102,7 @@ impl Scorpio {
         }
         Ok(v["data"].clone())
     }
-    async fn launch(&self, db: &Arc<Db>, user: i32, game: &str, lang: &str) -> Done<String> {
+    pub async fn launch(&self, db: &Arc<Db>, user: i32, game: &str, lang: &str) -> Done<String> {
         let plain = |full: String| Oops::Api(Refusal { code: String::new(), op: "scorpio", uncertain: false, said: None, full, response: Value::Null, moved: Value::Null });
         let (house, code) = game.split_once(':').filter(|(h, c)| !h.is_empty() && h.bytes().all(|b| b.is_ascii_digit()) && !c.is_empty()).ok_or_else(|| plain(format!("scorpio: bad game id {game}")))?;
         let player = format!("{}{user}", self.prefix);

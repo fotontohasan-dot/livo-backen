@@ -40,6 +40,7 @@
 | Rust | নিয়মিত কাজ সব ২৪টা (`src/cron.rs`; টাকার `src/referral.rs`, `src/dues.rs`, `src/phones.rs`, নজরদারি `src/vigil.rs`)। `RUST_CRON=false` দিলে এগুলো, কিউ ও নিয়মিত ব্যাকআপ Node চালায়। মেলাতে `node tests/parity/moneyJobs.js` |
 | Rust | কিউ (`src/queue.rs`): বাজির গৌণ হিসাব (`src/effects.rs`), জালিয়াতি খোঁজা (`src/fraud.rs`), ইমেইল (`src/mail.rs`, Brevo বা SMTP), টিকেট। মেলাতে `node tests/parity/queueWork.js` |
 | Rust | সকেট: চ্যাট, নোটিফিকেশন, লাইভ খবর (`src/hub.rs`), COMMIT-এর পরের কাজ (`src/after.rs`), Telegram-এ পাঠানো (`src/wire.rs`) ও বট (`src/bot.rs`)। Node-এর খবর `/__livo/events` দিয়ে আসে। ফেরাতে `RUST_SOCKET=false`; মেলাতে `node tests/parity/live-room.js` |
+| Rust | অ্যাডমিনের যে বোতামে বাইরে কল লাগে (`src/houses.rs`): গেমের তালিকা আনা, জনপ্রিয় গেম খুলে দেখা, প্রোভাইডারের চাবি বসানো, Telegram পরীক্ষা। মেলাতে `node tests/parity/houses.js` |
 | Rust | ব্যাকআপ নেওয়া, নামানো, তোলা, ফেরানো, মোছা ও প্রতিদিনের ব্যাকআপ (`src/vault.rs`)। Node-এর পুরনো ফাইলও খোলে। মেলাতে `node tests/parity/vault.js` |
 | Rust | ডাটাবেসের গঠন (`sql/schema.sql`, `src/schema.rs`) ও সীমিত ইউজার তৈরি; Node চালু হওয়ার আগে চলে, ব্যর্থ হলে সার্ভার চালু হয় না। শুধু এটুকু চালাতে `livo_server migrate`। মেলাতে `node tests/parity/schema.js` |
 | Rust | ড্যাশবোর্ড, বিশ্লেষণ, পেমেন্ট তালিকা, কনটেস্টের প্রাইজ, অডিটের Excel, আর সার্ভার, কিউ, ক্যাশ, ক্রন, ব্যাকআপ, প্রোভাইডার, SMS ও Telegram-এর অবস্থা পাতা (`src/watch.rs`)। ডাটাবেসের হিসাব Rust-এ; Node প্রসেসের নিজের অবস্থাটুকু `middleware/gatewayReports.js` থেকে আসে |

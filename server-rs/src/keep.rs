@@ -143,7 +143,7 @@ impl Desk<'_> {
                     "vault-restore" => Act::Restore(d.id),
                     _ => Act::Delete(d.id),
                 };
-                Done { later: Some(act), ..Done::default() }
+                Done { later: Some(crate::desk::Later::Vault(act)), ..Done::default() }
             }
             "keep-scan" => self.scan().await?,
             _ => return None,

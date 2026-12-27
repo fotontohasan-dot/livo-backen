@@ -403,6 +403,7 @@ jobs:
         node tests/parity/moneyJobs.js
         node tests/parity/live-room.js
         node tests/parity/queueWork.js
+        node tests/parity/houses.js
         node tests/parity/vault.js
         node tests/parity/schema.js
         kill -TERM $PID && wait $PID

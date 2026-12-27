@@ -209,6 +209,13 @@ fn live(s: &crate::settings::Settings) -> Vec<Game> {
     }
     out
 }
+/// তালিকা আনার ভুল, খাতায় যেভাবে থাকে
+fn said(e: dbg::Oops) -> String {
+    match e {
+        dbg::Oops::Api(r) => r.full,
+        e => e.line(),
+    }
+}
 async fn gaming(pool: &Arc<Db>, c: &dbg::Config) -> Result<Vec<Game>, String> {
     let category = c.def.category.to_string();
     let lobby = Game { id: "lobby".into(), name: c.lobby_name.clone(), category: category.clone(), sub: Some("lobby".into()), picture: Some(c.lobby_picture.clone()).filter(|p| !p.is_empty()), active: true, ..Game::default() };
@@ -225,7 +232,7 @@ async fn gaming(pool: &Arc<Db>, c: &dbg::Config) -> Result<Vec<Game>, String> {
             })
             .collect()
     } else if c.slots() {
-        let d = c.slots_call(pool, "games", "/gameConfig", None, false).await.map_err(|e| e.line())?;
+        let d = c.slots_call(pool, "games", "/gameConfig", None, false).await.map_err(|e| format!("DB Slots {}: {}", e.code(), e.short()))?;
         d["games"]
             .as_array()
             .into_iter()
@@ -237,7 +244,7 @@ async fn gaming(pool: &Arc<Db>, c: &dbg::Config) -> Result<Vec<Game>, String> {
     } else if c.path("games").is_empty() {
         Vec::new()
     } else {
-        let (d, _) = c.call(pool, "games", &[("lang", c.lang.as_str().into())]).await.map_err(|e| e.line())?;
+        let (d, _) = c.call(pool, "games", &[("lang", c.lang.as_str().into())]).await.map_err(said)?;
         list_of(&d)
             .iter()
             .filter_map(|g| {
@@ -354,7 +361,7 @@ pub async fn thumbs(pool: &Db, only: Option<&str>) {
     }
 }
 
-async fn enabled(pool: &Arc<Db>) -> Result<Vec<(&'static str, Vendor)>, String> {
+pub async fn enabled(pool: &Arc<Db>) -> Result<Vec<(&'static str, Vendor)>, String> {
     let mut out = Vec::new();
     for id in ALL {
         let v = vendor(pool, id).await?;
@@ -364,13 +371,18 @@ async fn enabled(pool: &Arc<Db>) -> Result<Vec<(&'static str, Vendor)>, String> 
     }
     Ok(out)
 }
-/// সব চালু প্রোভাইডার; বন্ধ করা প্রোভাইডারের গেম লুকায়
-pub async fn all(pool: &Arc<Db>) -> Result<String, String> {
-    let list = enabled(pool).await?;
+/// বন্ধ প্রোভাইডারের গেম লবি থেকে সরায়
+pub async fn hide(pool: &Arc<Db>) {
+    let Ok(list) = enabled(pool).await else { return };
     let off: Vec<&str> = ALL.into_iter().filter(|id| !list.iter().any(|(e, _)| e == id)).collect();
     if let Some(db) = pool.get().await {
         db.execute("UPDATE games SET is_active = false WHERE provider = ANY($1::text[]) AND is_active = true", &[&off]).await.noted();
     }
+}
+/// সব চালু প্রোভাইডার; বন্ধ করা প্রোভাইডারের গেম লুকায়
+pub async fn all(pool: &Arc<Db>) -> Result<String, String> {
+    hide(pool).await;
+    let list = enabled(pool).await?;
     if list.is_empty() {
         return Ok("কোনো ক্যাসিনো প্রোভাইডার কনফিগার করা নেই — কিছু করা হয়নি".into());
     }

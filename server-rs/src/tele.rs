@@ -22,6 +22,19 @@ fn chat(v: &str) -> bool {
     ((1..=20).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit()))
         || v.strip_prefix('@').is_some_and(|n| (5..=32).contains(&n.len()) && n.as_bytes()[0].is_ascii_alphabetic() && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
 }
+pub fn shaped(token: &str) -> bool {
+    mask(js::trim(token)).is_some()
+}
+/// পাতায় দেখানোর রূপ, ধরন ভুল হলেও (telegramConfig.js maskToken)
+pub fn hint(token: Option<&str>) -> String {
+    let Some(t) = token.map(js::trim).filter(|t| !t.is_empty()) else { return String::new() };
+    let tail: String = t.chars().skip(t.chars().count().saturating_sub(4)).collect();
+    match t.find(':') {
+        Some(at) if at > 0 => format!("{}:••••••••{tail}", &t[..at]),
+        _ if t.chars().count() <= 8 => "••••••••".into(),
+        _ => format!("••••••••{tail}"),
+    }
+}
 /// টোকেনের যতটুকু দেখানো যায়: বটের id ও শেষ ৪ অক্ষর। ধরন ভুল হলে None
 fn mask(token: &str) -> Option<String> {
     let (bot, secret) = token.split_once(':')?;

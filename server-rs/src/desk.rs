@@ -28,6 +28,7 @@ use crate::Body;
 
 /// adminFinancialLimiter ও admin2FAStepUpLimiter
 const MONEY: Limit = Limit { max: 40, window: std::time::Duration::from_secs(900) };
+const TESTS: Limit = Limit { max: 20, window: std::time::Duration::from_secs(900) };
 pub const STEP: Limit = Limit { max: 8, window: std::time::Duration::from_secs(900) };
 /// services/featureRegistry.js-এর ফিচারগুলো; এদের ফ্ল্যাগ মোছা যায় না
 const OWN_FEATURES: &[&str] = &["games", "provider_wallet", "tickets", "sports", "sports_betting", "accumulator", "tournaments", "deposit", "withdrawal", "vip", "cashback", "referral", "missions", "lucky_wheel", "daily_rewards", "free_bet", "leaderboard", "promotions", "live_chat", "news", "notifications"];
@@ -301,6 +302,11 @@ fn prefers_html(accept: &str) -> Option<bool> {
         (html, _) => Some(html),
     }
 }
+/// COMMIT-এর পরের কাজ
+pub enum Later {
+    Vault(crate::vault::Act),
+    House(crate::houses::Act),
+}
 /// কাজের ফল
 #[derive(Default)]
 pub struct Done {
@@ -314,7 +320,9 @@ pub struct Done {
     pub log: Vec<Line>,
     pub jobs: Vec<Value>,
     /// COMMIT-এর পরে যা চলে (ব্যাকআপ); তার ফলটাই তখন উত্তর
-    pub later: Option<crate::vault::Act>,
+    pub later: Option<Later>,
+    /// JSON উত্তরের অবস্থা; ০ = ২০০
+    pub code: u16,
     /// উত্তরে ফাইল: (নাম, ভেতরটা)
     pub file: Option<(String, Vec<u8>)>,
 }
@@ -1078,6 +1086,9 @@ impl Reads {
         if d.money || matches!(d.name, "coins-add" | "coins-remove" | "freebet") {
             limits.push((format!("rl:adminfinancial:{ip}"), &MONEY));
         }
+        if matches!(d.name, "house-test" | "house-notice") {
+            limits.push((format!("rl:tgtest:{ip}"), &TESTS));
+        }
         if d.saves {
             limits.push((format!("rl:tgsave:{ip}"), &MONEY));
         }
@@ -1128,8 +1139,14 @@ impl Reads {
         let done = match done.later {
             Some(act) => {
                 // যে চাইল সে চলে গেলেও শেষ হয়
-                let (jobs, me, who, say, here) = (self.jobs.clone(), user.id, name.to_string(), say.clone(), tokio::runtime::Handle::current());
-                match tokio::task::spawn_blocking(move || here.block_on(crate::vault::act(&jobs, act, me, &who, &say))).await {
+                let (jobs, me, who, say, here, from) = (self.jobs.clone(), user.id, name.to_string(), say.clone(), tokio::runtime::Handle::current(), ip.to_string());
+                let work = async move {
+                    match act {
+                        Later::Vault(a) => crate::vault::act(&jobs, a, me, &who, &say).await,
+                        Later::House(a) => crate::houses::act(&jobs, a, me, &who, &from, &say).await,
+                    }
+                };
+                match tokio::task::spawn_blocking(move || here.block_on(work)).await {
                     Ok(d) => d,
                     Err(_) => return Some(broken()),
                 }
@@ -1185,7 +1202,7 @@ impl Reads {
         if xhr {
             done.json = json!({ "redirect": std::mem::take(&mut done.to) });
         }
-        let reply = if done.to.is_empty() { Reply { origin, id: Some(id), status: StatusCode::OK, ..Reply::json(done.json.to_string().into()) } } else { Reply { origin, id: Some(id), ..Reply::found(done.to, h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("")) } };
+        let reply = if done.to.is_empty() { Reply { origin, id: Some(id), status: StatusCode::from_u16(done.code).unwrap_or(StatusCode::OK), ..Reply::json(done.json.to_string().into()) } } else { Reply { origin, id: Some(id), ..Reply::found(done.to, h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("")) } };
         Some(self.reply(h, reply, encoding, Some(&admin.session), quota).unwrap_or_else(broken))
     }
 }

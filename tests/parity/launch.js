@@ -54,7 +54,7 @@ async function balanced(label, us, start, house) {
 const game = (provider, id, over = {}) => q(`INSERT INTO games (name, slug, category, provider, provider_game_id, is_active, admin_disabled, sort_order) VALUES ($1,$2,'slots',$3,$4,$5,$6,1) ON CONFLICT (provider, provider_game_id) DO UPDATE SET is_active = EXCLUDED.is_active, admin_disabled = EXCLUDED.admin_disabled, name = EXCLUDED.name`, [over.name || 'Test <Game>', `${provider}-${id}-${TAG}`.replace(/[^a-z0-9]+/gi, '-').toLowerCase(), provider, id, over.active !== false, !!over.off]);
 
 (async () => {
-  const server = await fake.start(); const S = (x) => `/games/launch/scorpio/${x}`;
+  await require('./deskTools').raise(['users']); /* ছোট id অন্য সংখ্যার সাথে গুলিয়ে যায় */ const server = await fake.start(); const S = (x) => `/games/launch/scorpio/${x}`;
   for (const [p, id, o] of [['scorpio', '7:tw-ok'], ['scorpio', '7:tw-han', { name: '麻将胡了' }], ['scorpio', '7:tw-off', { off: true }], ['scorpio', '7:tw-idle', { active: false }], ['scorpio', 'tw-bad'], ['db-slots', 'lobby'], ['db-slots', '1234'], ['db-esports', 'lobby'], ['panda-sports', 'lobby'], ['db-live', 'lobby'], ['db-live', 'type-2001'], ['db-live', 'table-B01'], ['mock-casino', 'tw-mock']]) await game(p, id, o);
   const status = async (p, id) => (await q('SELECT ok, error, source FROM game_launch_status WHERE provider = $1 AND provider_game_id = $2', [p, id])).rows[0];
   const lobby = { referer: `${SITE.origin}/games?category=slots` };

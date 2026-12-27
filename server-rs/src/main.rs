@@ -72,6 +72,7 @@ mod effects;
 mod fraud;
 mod mail;
 mod queue;
+mod houses;
 mod hub;
 mod after;
 mod bot;

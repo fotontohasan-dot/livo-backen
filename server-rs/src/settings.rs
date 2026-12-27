@@ -64,6 +64,10 @@ impl Settings {
     }
 }
 
+/// নতুন মান যে চাবিতে লেখা হয় তার নাম
+pub fn current() -> Option<&'static str> {
+    KEYS[..4].iter().copied().find(|k| std::env::var(k).is_ok_and(|v| !v.is_empty()))
+}
 /// secretBox.encrypt: প্রথম বসানো চাবি দিয়ে (আগের চাবি দিয়ে কখনো নয়)। None = কোনো চাবি নেই
 pub fn seal(plain: &str) -> Option<String> {
     let secret = KEYS[..4].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))?;

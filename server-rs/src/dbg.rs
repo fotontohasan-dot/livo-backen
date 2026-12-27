@@ -46,6 +46,13 @@ impl Oops {
             Oops::Api(r) => js::trim(&format!("{} {}", r.code, r.said.as_deref().unwrap_or(&r.full))).to_string(),
         }
     }
+    /// প্রোভাইডার যা বলেছে, না বললে নিজেদের লেখা
+    pub fn short(&self) -> String {
+        match self {
+            Oops::Api(r) => r.said.clone().unwrap_or_else(|| r.full.clone()),
+            other => other.line(),
+        }
+    }
     pub fn code(&self) -> &str {
         match self {
             Oops::Db => "",
@@ -180,7 +187,7 @@ pub fn def(id: &str) -> Option<&'static Def> {
     DEFS.iter().find(|d| d.id == id)
 }
 
-const MODES: [&str; 9] = ["slots-aes", "md5-sorted-inline", "md5-double", "md5-sorted-key", "md5-sorted-concat", "md5-values", "md5-json", "hmac-sha256-sorted", "aes-md5-envelope"];
+pub const MODES: [&str; 9] = ["slots-aes", "md5-sorted-inline", "md5-double", "md5-sorted-key", "md5-sorted-concat", "md5-values", "md5-json", "hmac-sha256-sorted", "aes-md5-envelope"];
 
 pub struct Config {
     pub def: &'static Def,

@@ -63,6 +63,7 @@ const DESK = {
   async settings() { await svc('settings').invalidateSettingsCache(); await svc('settings').loadSettings(); },
   words() { const fresh = this.app.get('refreshTranslationsCache'); if (fresh) fresh(); },
   flags: () => svc('featureFlags').invalidateCache(),
+  providers: () => svc('providerSettings').load(),
   popup: () => svc('promoPopup').invalidate(),
   hosts: () => require('../utils/imageHosts').refresh(),
   role: (key) => svc('rbac').invalidateRoleCache(key),
