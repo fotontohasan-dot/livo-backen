@@ -134,7 +134,12 @@ impl Reads {
                 let built = self.production || std::env::var("SERVE_BUILT_JS").as_deref() == Ok("true");
                 let file = self.texts.root().join(if built { "build/assets/service-worker.js" } else { "assets/service-worker.js" });
                 let source = tokio::fs::read_to_string(file).await.ok()?;
-                text("application/javascript; charset=utf-8", source.replace("__ASSET_VERSION__", &self.asset_version), Some("no-cache, no-store, must-revalidate"))
+                // worker নিজের স্ক্রিপ্টের নীতি মানে: পাতার নীতি না দিলে তার সব অনুরোধ আটকায়, আর সাইটের পাতা খোলে না
+                use base64::{prelude::BASE64_STANDARD, Engine};
+                let mut raw = [0u8; 16];
+                getrandom::fill(&mut raw).ok()?;
+                let csp = crate::pages::policies(&BASE64_STANDARD.encode(raw), &self.images.get(&db).await?, host, self.production);
+                Reply { csp: Some(csp), ..text("application/javascript; charset=utf-8", source.replace("__ASSET_VERSION__", &self.asset_version), Some("no-cache, no-store, must-revalidate")) }
             }
             "/bonus" => Reply { cache: private, ..Reply::found("/profile/rewards".into(), accept) },
             "/app/download" => {
