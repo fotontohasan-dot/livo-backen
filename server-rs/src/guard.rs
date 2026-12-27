@@ -1,7 +1,6 @@
 //! মূল পাহারাদার: Node-এ পৌঁছানোর আগেই যা থামানো যায়। নিয়ম Node-এর সাথে এক; Node দ্বিতীয় স্তর হিসেবে একই যাচাই রাখে।
 //!
-//! আক্রমণ চেনা, স্ট্রাইক গোনা, ব্লক বসানো ও Telegram সতর্কতা Node করে (services/securityShield.js);
-//! ব্লক হওয়া IP এখানে আটকায়।
+//! আক্রমণ চেনা, স্ট্রাইক গোনা ও ব্লক বসানো shield.rs-এ; ব্লক হওয়া IP এখানে আটকায়।
 use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::{Method, Request, Response, StatusCode};
 use sha2::{Digest, Sha256};
@@ -65,7 +64,7 @@ fn is_probe(path: &str) -> bool {
     matches!(path, "/health" | "/ready" | "/metrics")
 }
 /// টাকার কলব্যাক ও হেলথচেক কখনো ব্লক হয় না (middleware/edgeFirewall.js NEVER_BAN_RE)
-fn never_banned(path: &str) -> bool {
+pub fn never_banned(path: &str) -> bool {
     under(path, &["/health", "/provider", "/wallet-callback", "/webhook", "/webhooks", "/telegram", "/payment/callback", "/payment/ipn", "/payment/success", "/payment/fail", "/payment/cancel"])
 }
 fn text(h: &HeaderMap, name: impl header::AsHeaderName) -> &str {
@@ -137,7 +136,7 @@ impl Guard {
                 return Some(answer(StatusCode::FORBIDDEN, "Forbidden"));
             }
         }
-        if !never_banned(path) && self.banned.read().is_ok_and(|b| b.contains(&ip)) {
+        if !never_banned(path) && (crate::shield::blocked(ip) || self.banned.read().is_ok_and(|b| b.contains(&ip))) {
             let mut r = answer(StatusCode::FORBIDDEN, "");
             r.headers_mut().insert(header::CONNECTION, HeaderValue::from_static("close"));
             return Some(r);

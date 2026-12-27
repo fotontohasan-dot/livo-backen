@@ -31,6 +31,14 @@ fn walk(v: &Value, depth: u32) -> Value {
         _ => v.clone(),
     }
 }
+/// খাতায় বা লগে লেখার ঠিকানা: প্রশ্ন, টোকেন ও লিংকের কোড ছাড়া (utils/redactUrl.js)
+pub fn url(raw: &str) -> String {
+    static CODES: LazyLock<Regex> = LazyLock::new(|| rule(r"/(reset-password|verify-email|tickets/verify|ag|p)/[^/]+"));
+    static LONG: LazyLock<Regex> = LazyLock::new(|| rule(r"/[A-Fa-f0-9]{32,}(/|$)"));
+    let s = raw.split(['?', '#']).next().unwrap_or("");
+    let s = CODES.replace_all(s, "/$1/[redacted]");
+    LONG.replace_all(&s, "/[redacted]$1").chars().take(300).collect()
+}
 pub fn text(s: &str) -> String {
     PAIR.replace_all(&VALUE.replace_all(s, HIDDEN), |c: &regex_lite::Captures<'_>| format!("{}{HIDDEN}", &c[1])).into_owned()
 }

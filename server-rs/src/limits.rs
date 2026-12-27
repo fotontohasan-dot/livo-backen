@@ -41,6 +41,15 @@ impl Who {
     }
 }
 
+type Once = ((usize, Who), Result<(u32, u64), u64>);
+tokio::task_local! {
+    static ONCE: std::cell::RefCell<Vec<Once>>;
+}
+/// একটা অনুরোধের পুরোটা এর ভেতরে চলে
+pub async fn request<T>(work: impl std::future::Future<Output = T>) -> T {
+    ONCE.scope(std::cell::RefCell::default(), work).await
+}
+
 #[derive(Default)]
 pub struct Counter(Mutex<HashMap<Who, (u32, Instant)>>);
 
@@ -51,6 +60,16 @@ impl Counter {
     }
     /// Err = সীমা শেষ, এত সেকেন্ড পরে আবার; None = গোনা গেল না
     pub fn count(&self, who: Who, limit: &Limit) -> Option<Result<(u32, u64), u64>> {
+        // একই অনুরোধ দুই ধাপে দেখা হলেও একবারই গোনা
+        let me = (std::ptr::from_ref(self) as usize, who.clone());
+        if let Ok(Some(was)) = ONCE.try_with(|o| o.borrow().iter().find(|x| x.0 == me).map(|x| x.1)) {
+            return Some(was);
+        }
+        let out = self.add(who, limit)?;
+        ONCE.try_with(|o| o.borrow_mut().push((me, out))).ok();
+        Some(out)
+    }
+    fn add(&self, who: Who, limit: &Limit) -> Option<Result<(u32, u64), u64>> {
         let now = Instant::now();
         let mut m = self.0.lock().ok()?;
         if m.len() >= MAX_KEYS {

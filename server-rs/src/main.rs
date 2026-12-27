@@ -77,6 +77,8 @@ mod hub;
 mod after;
 mod bot;
 mod vault;
+mod turned;
+mod shield;
 mod words;
 
 use bytes::Bytes;
@@ -155,6 +157,9 @@ impl App {
         if let Some(r) = self.guard.check(&req, ip) {
             return r;
         }
+        if let Some(r) = shield::look(&req, ip) {
+            return r;
+        }
         if let Some(r) = self.assets.serve(&req).await {
             return r;
         }
@@ -219,13 +224,50 @@ impl App {
                 return self.enter(reads, door, req, ip, seen, peer).await;
             }
             if seen > 0 {
-                return self.pass_seen(req, seen, peer).await;
+                return match self.refuse(reads, req, ip).await {
+                    Ok(r) => r,
+                    Err(req) => self.pass_seen(req, seen, peer).await,
+                };
             }
             if let Some(action) = reads.action(&req) {
                 return self.act(reads, action, req, ip, peer).await;
             }
+            return match self.refuse(reads, req, ip).await {
+                Ok(r) => r,
+                Err(req) => self.pass(req, peer).await,
+            };
         }
         self.pass(req, peer).await
+    }
+
+    /// যেটা কেউ নেয়নি: পাহারাদারেরা ফেরালে এখানেই উত্তর; নইলে অনুরোধটা অক্ষত ফেরত
+    async fn refuse(&self, reads: &reads::Reads, req: Request<Incoming>, ip: IpAddr) -> Result<Response<Body>, Request<Body>> {
+        let text = |n: &str| req.headers().get(n).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+        // ফাইল-ফর্মে টোকেন হেডারে থাকে, বডি পড়তে হয় না
+        let file = text("content-type").starts_with("multipart/form-data");
+        let small = text("content-length").parse::<u64>().map_or(!req.headers().contains_key("transfer-encoding"), |n| n <= 3 * 1024 * 1024);
+        if *req.method() != hyper::Method::GET && !file && small {
+            let (parts, body) = match whole(req).await {
+                Ok(p) => p,
+                Err(r) => return Ok(r),
+            };
+            return match self.last(reads, &parts, Some(&body), ip).await {
+                Some(r) => Ok(r),
+                None => Err(Request::from_parts(parts, full(body))),
+            };
+        }
+        let (parts, body) = req.into_parts();
+        match self.last(reads, &parts, file.then_some(&[]), ip).await {
+            Some(r) => Ok(r),
+            None => Err(Request::from_parts(parts, body.map_err(BoxError::from).boxed())),
+        }
+    }
+    async fn last(&self, reads: &reads::Reads, parts: &hyper::http::request::Parts, body: Option<&[u8]>, ip: IpAddr) -> Option<Response<Body>> {
+        let (r, told) = reads.turned(parts, body, ip).await?;
+        for what in told {
+            self.node.told(&self.token, what);
+        }
+        Some(r)
     }
 
     async fn telegram(&self, reads: &reads::Reads, req: Request<Incoming>, ip: IpAddr, peer: IpAddr) -> Response<Body> {
@@ -254,7 +296,10 @@ impl App {
         };
         match reads.enter(door, &parts, &body, ip, seen, &self.node, &self.token).await {
             Some(r) => r,
-            None => self.pass_seen(Request::from_parts(parts, full(body)), seen, peer).await,
+            None => match self.last(reads, &parts, Some(&body), ip).await {
+                Some(r) => r,
+                None => self.pass_seen(Request::from_parts(parts, full(body)), seen, peer).await,
+            },
         }
     }
     /// Node সব অনুরোধ দেখে না, তাই এই ঠিকানা থেকে কতগুলো এসেছে সেটা বলে দেওয়া হয় (services/botDetection.js)
@@ -405,6 +450,9 @@ impl App {
             }
             return r;
         }
+        if let Some(r) = self.last(reads, &parts, Some(&body), ip).await {
+            return r;
+        }
         self.pass(Request::from_parts(parts, full(body)), peer).await
     }
 
@@ -422,7 +470,13 @@ impl App {
         B: hyper::body::Body<Data = Bytes> + Send + Sync + 'static,
         B::Error: Into<BoxError>,
     {
+        // RUST_TRACE_PASS=true: কোন অনুরোধ এখনো Node মেটাচ্ছে, লগে (প্রশ্নের অংশ ছাড়া)
+        static TRACE: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var("RUST_TRACE_PASS").as_deref() == Ok("true"));
+        let what = TRACE.then(|| format!("{} {}", req.method(), req.uri().path()));
         let res = self.node.forward(req, peer).await;
+        if let Some(what) = what {
+            println!("[pass] {} {what}", res.status().as_u16());
+        }
         if res.status() == StatusCode::FORBIDDEN {
             self.recheck.notify_one();
         }
@@ -495,6 +549,7 @@ async fn run() -> Result<u8, BoxError> {
     let app = Arc::new(App { reads, node: Arc::new(proxy::Node::new(cfg.node_port, cfg.hops)), guard: guard::Guard::from_env(cfg.hops), cfg, assets, token, recheck: Notify::new() });
     news::start(app.node.clone(), &app.token, app.reads.as_ref().map(|r| r.jobs.clone()));
     if let Some(r) = &app.reads {
+        shield::start(r.jobs.clone());
         after::start(after::Side { pool: r.jobs.clone(), tz: r.business_tz.clone(), words: Arc::new(texts::Languages::new(&app.cfg.root)), root: app.cfg.root.clone() });
         if hub::on() {
             let db = r.jobs.clone();
@@ -540,7 +595,7 @@ async fn run() -> Result<u8, BoxError> {
                     let app = app.clone();
                     async move {
                         let path = req.uri().path().to_string();
-                        Ok::<_, Infallible>(db::request(&path, app.handle(req, peer.ip())).await)
+                        Ok::<_, Infallible>(db::request(&path, limits::request(app.handle(req, peer.ip()))).await)
                     }
                 });
                 let conn = http.serve_connection(TokioIo::new(stream), service).with_upgrades();

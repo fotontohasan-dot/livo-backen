@@ -451,6 +451,131 @@ impl Sessions {
     }
 }
 
+/// সেশনের পুরোটা, যেকোনো অবস্থায়: ফেরানোর উত্তরে (turned.rs)। express-session-এর নিয়মে পড়া ও লেখা।
+pub struct Whole {
+    /// নেই = নতুন অতিথি, কিছু রাখতে হলে তবেই তৈরি হয়
+    sid: Option<String>,
+    raw: String,
+    expire: f64,
+    pub sess: Value,
+    before: Value,
+    ttl_ms: u64,
+    pub cookies: Vec<String>,
+}
+impl Sessions {
+    pub async fn whole(&self, h: &HeaderMap, db: &Client, read: bool) -> Option<Whole> {
+        if h.get_all(header::COOKIE).iter().count() > 1 || cookie(h, "livo_art").is_some() {
+            return None;
+        }
+        if self.secure && h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map(str::trim) != Some("https") {
+            return None;
+        }
+        let mut w = Whole { sid: None, raw: String::new(), expire: 0.0, sess: serde_json::json!({}), before: serde_json::json!({}), ttl_ms: GUEST_MS, cookies: Vec::new() };
+        if let Some((raw, sid)) = cookie(h, "connect.sid").and_then(|raw| Some((raw, self.verify(raw)?))) {
+            let row = db.query_opt("SELECT sess::text, EXTRACT(EPOCH FROM expire AT TIME ZONE current_setting('TimeZone'))::float8 FROM user_sessions WHERE sid = $1 AND expire > NOW()", &[&sid]).await.noted()?;
+            if let Some(r) = row {
+                w.sess = serde_json::from_str(&r.try_get::<_, String>(0).noted()?).ok()?;
+                w.expire = r.try_get(1).noted()?;
+                w.before = w.sess.clone();
+                (w.sess.is_object() && w.sess["cookie"]["secure"].as_bool() == Some(self.secure)).then_some(())?;
+                (w.sid, w.raw) = (Some(sid), raw.into());
+            }
+        }
+        let s = &mut w.sess;
+        for k in ["pending2FA", "pendingEnrollment"] {
+            // মেয়াদ শেষ হওয়া আধা-লগইন
+            if s[k].is_object() && !s[k]["at"].as_f64().is_some_and(|at| now_ms() - at < 600_000.0) {
+                for k in ["pending2FA", "pendingEnrollment", "pendingEnrollmentSecret"] {
+                    if !s[k].is_null() {
+                        s[k] = Value::Null;
+                    }
+                }
+            }
+        }
+        flash_of(s)?;
+        let admin = s["user"]["role"].as_str().is_some_and(|r| r.eq_ignore_ascii_case("admin"));
+        let refresh = cookie(h, "livo_rt").is_some() && self.persistent;
+        if s["user"].is_object() {
+            i32::try_from(s["user"]["id"].as_i64()?).ok()?;
+            if refresh && !admin && read {
+                (now_ms() - s["rtRotatedAt"].as_f64().filter(|t| *t > 0.0)? < self.rotate_after_ms).then_some(())?;
+            }
+            (!read || s["liveLaunchAt"].is_null()).then_some(())?;
+            if admin {
+                (Whole::left(s)? > 0.0).then_some(())?;
+                if now_ms() - s["adminSeenAt"].as_f64()? > 60_000.0 {
+                    s["adminSeenAt"] = (now_ms() as i64).into();
+                }
+            }
+            if s["langRestored"] != true {
+                s["langRestored"] = true.into();
+                let own = |s: &Value| s["lang"].as_str().is_some_and(|l| !l.is_empty());
+                if let Some(l) = cookie(h, "lang").filter(|l| !own(s) && matches!(*l, "en" | "bn")) {
+                    s["lang"] = l.into();
+                    w.cookies.push("lang=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT".into());
+                }
+                if !own(s) {
+                    let r = db.query_opt("SELECT preferred_language::text FROM users WHERE id = $1", &[&(s["user"]["id"].as_i64()? as i32)]).await.noted()?;
+                    if let Some(l) = r.and_then(|r| r.try_get::<_, Option<String>>(0).ok()?).filter(|l| l == "en" || l == "bn") {
+                        s["lang"] = l.into();
+                    }
+                }
+            }
+            crate::db::of_user(db, s["user"]["id"].as_i64()? as i32).await?;
+            w.ttl_ms = if admin { Whole::left(s)?.max(1.0) as u64 } else { USER_MS };
+        } else if refresh && read {
+            // রিফ্রেশ কুকি লগইন ফিরিয়ে আনে
+            return None;
+        } else if let Some(id) = s["agent"]["id"].as_i64() {
+            crate::db::of_agent(db, id).await?;
+            w.ttl_ms = USER_MS;
+        }
+        Some(w)
+    }
+    /// সেশন শেষ: সারি মোছে, খোলা সংযোগও
+    pub async fn end(&self, w: &Whole, db: &Client) -> Option<()> {
+        let Some(sid) = &w.sid else { return Some(()) };
+        db.execute("DELETE FROM user_sessions WHERE sid = $1", &[sid]).await.noted().map(|_| ())
+    }
+    /// বদল হয়ে থাকলে লেখে, নইলে মেয়াদ বাড়ায়। ফেরত: কুকি দিতে হলে সেশন
+    pub async fn finish(&self, w: &mut Whole, db: &Client) -> Option<Option<Session>> {
+        let same = |a: &Value, b: &Value| {
+            let bare = |v: &Value| v.as_object().map(|o| o.iter().filter(|(k, _)| *k != "cookie").map(|(k, v)| (k.clone(), v.clone())).collect::<std::collections::BTreeMap<_, _>>());
+            bare(a) == bare(b)
+        };
+        let changed = !same(&w.sess, &w.before);
+        if w.sid.is_none() {
+            if !changed {
+                return Some(None);
+            }
+            return self.guest(db, None, &w.sess).await.map(Some);
+        }
+        let ttl_ms = w.ttl_ms;
+        let mut s = Session { user: None, lang: None, csrf: None, captcha: false, launched: None, lobby: None, sid: w.sid.clone()?, raw: w.raw.clone(), ttl_ms, expire: w.expire };
+        if changed || w.sess["cookie"]["originalMaxAge"].as_u64() != Some(ttl_ms) {
+            let till = (now_ms() + ttl_ms as f64) / 1000.0;
+            w.sess["cookie"]["originalMaxAge"] = ttl_ms.into();
+            db.execute(
+                "UPDATE user_sessions SET expire = to_timestamp(CEIL($2::float8)), sess = jsonb_set($3::text::jsonb, '{cookie,expires}', to_jsonb(to_char(to_timestamp($2::float8) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')))::json WHERE sid = $1",
+                &[&s.sid, &till, &w.sess.to_string()],
+            )
+            .await
+            .noted()?;
+            s.expire = till;
+        } else {
+            self.touch(&s, db).await?;
+        }
+        Some(Some(s))
+    }
+}
+impl Whole {
+    /// অ্যাডমিনের সেশনের আর কত বাকি
+    fn left(s: &Value) -> Option<f64> {
+        let day = 86_400_000.0;
+        Some((s["adminSeenAt"].as_f64()? + 30.0 * day).min(s["adminLoginAt"].as_f64()? + 90.0 * day) - now_ms())
+    }
+}
+
 /// app.js: সেশনের ভাষা, নইলে কুকি, নইলে বাংলা
 pub fn is_english(s: Option<&Session>, h: &HeaderMap) -> bool {
     s.and_then(|s| s.lang.as_deref()).filter(|l| !l.is_empty()).or_else(|| cookie(h, "lang")) == Some("en")

@@ -166,6 +166,9 @@ impl Fields {
         }
         Some(Fields(out, file))
     }
+    pub fn whole(self) -> Value {
+        self.0.into()
+    }
     /// লেখা; না থাকলে ফাঁকা। লেখা ছাড়া অন্য কিছু হলে None
     pub fn text(&self, k: &str) -> Option<&str> {
         match self.0.get(k) {
@@ -1165,6 +1168,9 @@ impl Reads {
         for l in &done.log {
             let own = l.system.is_none();
             crate::panel::log(&db, own.then_some(user.id), l.system.as_deref().unwrap_or(name), l.action, &l.details, (own && !l.far).then(|| ip.to_string()).as_deref(), l.only).await;
+        }
+        if d.name.starts_with("ip-") {
+            crate::shield::reload();
         }
         if done.jobs.iter().any(|j| j[0] == "hosts") {
             crate::pages::NEW_HOST.store(true, std::sync::atomic::Ordering::Relaxed);

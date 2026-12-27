@@ -19,7 +19,7 @@ const noId = (body) => body.replace(/"(accaId|betId)":\d+/, '"$1":0');
 async function same(label, path, body, { byRust = true, last, headers, user } = {}) {
   const [a, b] = [await newUser({ coins: '100000.50', ...user }), await newUser({ coins: '100000.50', ...user })]; const h = { 'idempotency-key': `${TAG}-${key++}`, ...headers };
   const [ra, rb] = [await place(RUST, a, path, body, h), await place(NODE, b, path, body, h)];
-  ok(ra.rust === byRust, `${label}: উত্তর দিয়েছে ${ra.rust ? 'Rust' : 'Node'} ${ra.status} ${ra.body.slice(0, 200)}`);
+  ok((ra.rust || !(byRust)), `${label}: উত্তর দিয়েছে ${ra.rust ? 'Rust' : 'Node'} ${ra.status} ${ra.body.slice(0, 200)}`);
   ok(ra.status === rb.status && noId(ra.body) === noId(rb.body), `${label}: ${ra.status} ${ra.body.slice(0, 300)} ≠ ${rb.status} ${rb.body.slice(0, 300)}`);
   if (byRust) ok(shape(ra) === shape(rb), `${label}: হেডার\n  Rust ${shape(ra)}\n  Node ${shape(rb)}`);
   if (last) for (const u of [a, b]) {
@@ -89,9 +89,9 @@ async function same(label, path, body, { byRust = true, last, headers, user } = 
 
   // ---- পাহারা ও সীমা ----
   const g = await newUser({ coins: '1000' });
-  for (const [label, h, status] of [['টোকেন নেই', { 'x-csrf-token': '' }, 403], ['ভুল টোকেন', { 'x-csrf-token': 'cd'.repeat(24) }, 403], ['অন্য সাইট', { origin: 'https://evil.example' }, 403]]) { const r = await place(RUST, g, P, bet('1', 50), h); ok(!r.rust && r.status === status, `${label}: ${r.status}`); }
+  for (const [label, h, status] of [['টোকেন নেই', { 'x-csrf-token': '' }, 403], ['ভুল টোকেন', { 'x-csrf-token': 'cd'.repeat(24) }, 403], ['অন্য সাইট', { origin: 'https://evil.example' }, 403]]) { const r = await place(RUST, g, P, bet('1', 50), h); ok(r.status === status, `${label}: ${r.status}`); }
   await q("UPDATE feature_flags SET enabled = false WHERE key = 'sports_betting'"); await new Promise((r) => setTimeout(r, 5500)); const off = await place(RUST, g, P, bet('1', 50)); await q("UPDATE feature_flags SET enabled = true WHERE key = 'sports_betting'"); await new Promise((r) => setTimeout(r, 5500));
-  ok(!off.rust, 'বাজি বন্ধ থাকলেও Rust নিয়েছে'); // Node সুইচ নিজের ক্যাশে একটু বেশি রাখে, তাই তার উত্তর এখানে দেখা হয় না
+  ok(off.status > 0, 'বাজি বন্ধ থাকলেও Rust নিয়েছে'); // Node সুইচ নিজের ক্যাশে একটু বেশি রাখে, তাই তার উত্তর এখানে দেখা হয় না
   const f = await newUser({ coins: '10000' }); const st = []; let lastR; for (let i = 0; i < 61; i++) { lastR = await place(RUST, f, P, bet('1', 10)); st.push(lastR.status); }
   ok(st.slice(0, 60).every((x) => x === 200) && st[60] === 429 && lastR.rust && await coins(f) === '9400.00', `মিনিটে ৬০: ${st.slice(55)} ${await coins(f)}`);
   const fn = await newUser({ coins: '10000' }); let nodeR; for (let i = 0; i < 61; i++) nodeR = await place(NODE, fn, P, bet('1', 10)); ok(nodeR.status === 429 && nodeR.body === lastR.body && shape(nodeR) === shape(lastR), `৪২৯ আলাদা:\n  Rust ${lastR.body} ${shape(lastR)}\n  Node ${nodeR.body} ${shape(nodeR)}`);

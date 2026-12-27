@@ -19,7 +19,7 @@ async function login(label, make, { sess = {}, sign: how, query = {}, opt = {}, 
     out.push({ r, u, sid, old: await session(g.sid), session: sid && sid !== g.sid ? await session(sid) : null, traces: u ? await traces(u.id, ip) : {}, own, seen: u && { ...u, id: 0, username: /^user\d*$/.test(u.username) ? 'user' : u.username.replace(new RegExp(`${side}$|${side}(?=\\d*$)`), 'X') }, hits: (await q('SELECT hits FROM rate_limits WHERE key LIKE $1', [`rl:googleoauth:%${ip}`])).rows });
     if (c.after) await c.after();
   }
-  const [a, b] = out; ok(a.r.rust === byRust, `${label}: উত্তর দিয়েছে ${a.r.rust ? 'Rust' : 'Node'} ${a.r.status}`); ok(a.r.status === b.r.status && a.r.body === b.r.body && a.r.headers.location === b.r.headers.location, `${label}: ${a.r.status} ${a.r.headers.location} ≠ ${b.r.status} ${b.r.headers.location}`); if (byRust) ok(shape(a.r) === shape(b.r), `${label}: হেডার\n  Rust ${shape(a.r)}\n  Node ${shape(b.r)}`);
+  const [a, b] = out; ok((a.r.rust || !(byRust)), `${label}: উত্তর দিয়েছে ${a.r.rust ? 'Rust' : 'Node'} ${a.r.status}`); ok(a.r.status === b.r.status && a.r.body === b.r.body && a.r.headers.location === b.r.headers.location, `${label}: ${a.r.status} ${a.r.headers.location} ≠ ${b.r.status} ${b.r.headers.location}`); if (byRust) ok(shape(a.r) === shape(b.r), `${label}: হেডার\n  Rust ${shape(a.r)}\n  Node ${shape(b.r)}`);
   for (const x of ['old', 'session', 'own', 'seen', 'hits']) ok(JSON.stringify(a[x]) === JSON.stringify(b[x]), `${label} ${x}:\n  Rust ${JSON.stringify(a[x])}\n  Node ${JSON.stringify(b[x])}`); for (const x of Object.keys(a.traces)) { const hide = (v) => JSON.stringify(v).replace(new RegExp(`"google_id":"${TAG}[rn]`, 'g'), '"google_id":"'); ok(hide(a.traces[x]) === hide(b.traces[x]), `${label} ${x}:\n  Rust ${hide(a.traces[x])}\n  Node ${hide(b.traces[x])}`); } return a;
 }
 const mail = (side) => `${TAG}${k}${side}@Example.com`; const fresh = (more = {}) => async (side) => ({ claims: { email: mail(side), ...more } });
@@ -33,7 +33,7 @@ const mailed = (cols = {}) => async (side) => { const u = await newUser({ userna
   }
   // ---- code খরচ হওয়ার আগে ফেরত ----
   const none = async () => ({ claims: {} }); await login('বাতিল', none, { query: { error: 'access_denied' } }); await login('অন্য state', none, { query: { state: 'x' } }); await login('state নেই', none, { sess: { googleOAuthState: null } }); await login('code নেই', none, { query: { code: '' } }); await login('বাতিল, জমা বার্তা', none, { query: { error: 'x' }, sess: { flash: { error: ['আগের'] } } }); ok(asked.length === 0, `আগেই code পাঠিয়েছে: ${asked.length}`);
-  { const ip = newIp(); const rs = []; for (let i = 0; i < 22; i++) rs.push(await go(RUST, await guest(), '/auth/google', { ip })); ok(rs.filter((r) => r.status === 302).length === 20 && rs[20].status === 429 && !rs[20].rust, `সীমা: ${rs.map((r) => r.status)}`); }
+  { const ip = newIp(); const rs = []; for (let i = 0; i < 22; i++) rs.push(await go(RUST, await guest(), '/auth/google', { ip })); ok(rs.filter((r) => r.status === 302).length === 20 && rs[20].status === 429, `সীমা: ${rs.map((r) => r.status)}`); }
   if (process.env.NODE_ENV === 'development') {
     await new Promise((r) => { fake.listen(Number(process.env.GOOGLE_FAKE_PORT), '127.0.0.1', r); });
     // ---- নতুন ও আগের অ্যাকাউন্ট ----

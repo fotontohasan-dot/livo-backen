@@ -458,6 +458,13 @@ impl Side {
                     }
                 }
                 "alert" => wire::post(&self.pool, "security", event(v), false),
+                // সন্দেহজনক চেষ্টা গোনা; কয়েকবার হলে ঠিকানা ব্লক
+                "strike" => {
+                    if let Ok(ip) = f.ip.parse() {
+                        let who = crate::shield::Who { path: text(v, "path").into(), agent: f.agent.clone(), request: f.request.clone() };
+                        crate::shield::report(ip, &who, text(v, "reason"), crate::shield::Weight::of(text(v, "severity")), text(v, "detail"));
+                    }
+                }
                 // কাজের আগেই পুরনো চ্যাটে; ৩ সেকেন্ডের বেশি অপেক্ষা নয়
                 "warn" => {
                     let l = Letter { text: event(v), kind: "security", ..Letter::default() };
@@ -535,6 +542,12 @@ fn account_changed(v: &Value, name: &str, who: Option<i32>, ip: &str) -> String 
 }
 
 /// Ok(উত্তর) = এখানেই শেষ; Err(বাকি) = Node-এর
+/// ঠিকানা ব্লকের খাতা (services/securityShield.js ban)
+pub async fn firewall(ip: &str, agent: &str, request: Option<&str>, critical: bool, details: Value) {
+    let Some(s) = SIDE.get() else { return };
+    let f = From { ip: ip.into(), agent: agent.into(), request: request.map(String::from) };
+    s.audit(&f, Entry { side: "system", id: None, name: "firewall", action: "FIREWALL_IP_BANNED", category: "security", failed: false, risk: if critical { "critical" } else { "high" }, details }).await;
+}
 pub async fn take(b: &Value) -> Result<Value, Value> {
     let Some(s) = SIDE.get().filter(|_| hub::on()) else { return Err(b.clone()) };
     let f = From { ip: text(b, "ip").into(), agent: Some(text(b, "ua")).filter(|a| !a.is_empty()).unwrap_or_else(|| text(b, "agent")).into(), request: b["request"].as_str().map(String::from) };

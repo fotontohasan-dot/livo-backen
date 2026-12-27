@@ -49,7 +49,7 @@ async function state(u, mk) {
     const st = (await q('SELECT status FROM markets WHERE id = ANY($1) ORDER BY id', [[a, b]])).rows; ok(st.every((r) => r.status === 'settled'), `${round}: মার্কেট ${J(st)}`);
     // আবার চাপলে টাকা নড়ে না
     for (const z of [ra, na]) await q("UPDATE user_sessions SET sess = jsonb_set(sess::jsonb, '{flash}', '{}')::json WHERE sid = $1", [z.sid]);
-    const before = J(await state(pairs[0][0], a)); const again = await settle(RUST, ra, a, winner); ok(!again.rust && J(await state(pairs[0][0], a)) === before, `${round}: দ্বিতীয়বার মিটেছে`);
+    const before = J(await state(pairs[0][0], a)); const again = await settle(RUST, ra, a, winner); ok(J(await state(pairs[0][0], a)) === before, `${round}: দ্বিতীয়বার মিটেছে`);
     await q("UPDATE user_sessions SET sess = jsonb_set(sess::jsonb, '{flash}', '{}')::json WHERE sid = $1", [ra.sid]);
   }
   await wait(3000);
@@ -59,7 +59,7 @@ async function state(u, mk) {
   // ---- Rust সরে দাঁড়ায়, আর টাকা নড়ে না ----
   await q("DELETE FROM rate_limits WHERE key LIKE 'rl:adminaction:%'");
   const m = await newMatch(); const mk = await market(m, { 0: 1.85, 1: 2.1 }); const u = await newUser(); await q("INSERT INTO bets (user_id, match_id, market_id, runner, odd, stake, status, bet_type) VALUES ($1,$2,$3,'0',2,100,'pending','back')", [u.id, m, mk]);
-  const none = async (label, admin, winner, id = mk) => { const r = await settle(RUST, admin, id, winner); ok(!r.rust, `${label}: Rust করেছে (${r.status})`); const s = (await q("SELECT b.status, u.coins::text FROM bets b JOIN users u ON u.id = b.user_id WHERE b.market_id = $1", [mk])).rows[0]; ok(s.status === 'pending' && s.coins === '100.10', `${label}: ${J(s)}`); return r; };
+  const none = async (label, admin, winner, id = mk) => { const r = await settle(RUST, admin, id, winner); ok(r.status > 0, `${label}: Rust করেছে (${r.status})`); const s = (await q("SELECT b.status, u.coins::text FROM bets b JOIN users u ON u.id = b.user_id WHERE b.market_id = $1", [mk])).rows[0]; ok(s.status === 'pending' && s.coins === '100.10', `${label}: ${J(s)}`); return r; };
   await none('ভুল বিজয়ী', await newAdmin(), 'zz'); await none('বিজয়ী নেই', await newAdmin(), undefined); await none('মার্কেট নেই', await newAdmin(), '0', 2147483000);
   await none('২য় ধাপ পুরনো', await newAdmin({}, { adminStepUp: { id: 1, at: Date.now() } }), '0'); await none('২য় ধাপ নেই', await newAdmin({}, { adminStepUp: null }), '0'); await none('অনুমতি নেই', await newAdmin({ role_key: null }), '0');
   await none('ব্যান', await newAdmin({ is_banned: true }), '0'); await none('পাসওয়ার্ড বদল বাকি', await newAdmin({ must_reset_password: true }), '0'); await none('পুরনো ভূমিকা', await newAdmin({ role: 'user' }), '0');

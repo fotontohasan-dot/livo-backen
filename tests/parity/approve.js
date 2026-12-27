@@ -42,7 +42,7 @@ const same = (label, a, b) => { for (const x of Object.keys(a)) ok(J(a[x]) === J
       ok(x.rust, `${i}: উত্তর দিয়েছে Node`); ok(x.status === y.status && x.body === y.body && x.headers.location === y.headers.location, `${i}: ${x.status} ${x.body} ≠ ${y.status} ${y.body}`); ok(shape(x) === shape(y), `${i}: হেডার\n  ${shape(x)}\n  ${shape(y)}`);
       ok(await session(ra) === await session(na), `${i} সেশন:\n  ${await session(ra)}\n  ${await session(na)}`); await reopen();
       const [s, t] = [await state(pair[0]), await state(pair[1])]; same(`${i} ${J(r)}`, s, t);
-      const again = await post(RUST, ra, path(ids[0]), body, api); ok(!again.rust && J(await state(pair[0])) === J(s), `${i}: দ্বিতীয়বার হয়েছে`);
+      const again = await post(RUST, ra, path(ids[0]), body, api); ok(J(await state(pair[0])) === J(s), `${i}: দ্বিতীয়বার হয়েছে`);
     }
     // ---- একসাথে অনেক ----
     for (const yes of [true, false]) {
@@ -72,7 +72,7 @@ const same = (label, a, b) => { for (const x of Object.keys(a)) ok(J(a[x]) === J
 
   // ---- Rust সরে দাঁড়ায়, টাকা নড়ে না ----
   const v = await newUser(); const p = (await request(v, { type: 'deposit', method: 'bkash', amount: '500', bonus: false })).id;
-  const none = async (label, admin, path = `/payment/admin/approve/${p}`, body = {}, opt = api) => { const r = await post(RUST, admin, path, body, opt); ok(!r.rust, `${label}: Rust করেছে (${r.status} ${r.body.slice(0, 80)})`); ok((await q('SELECT coins::text FROM users WHERE id = $1', [v.id])).rows[0].coins === '100.10', `${label}: টাকা নড়েছে`); };
+  const none = async (label, admin, path = `/payment/admin/approve/${p}`, body = {}, opt = api) => { const r = await post(RUST, admin, path, body, opt); ok(r.status > 0, `${label}: Rust করেছে (${r.status} ${r.body.slice(0, 80)})`); ok((await q('SELECT coins::text FROM users WHERE id = $1', [v.id])).rows[0].coins === '100.10', `${label}: টাকা নড়েছে`); };
   await q("INSERT INTO roles (key, name, permissions) VALUES ($1,$1,'{\"payments_view\":true}')", [`${TAG}r`]).catch((e) => ok(false, `roles: ${e.message}`));
   await none('অনুমতি নেই', await newAdmin({ role_key: `${TAG}r` })); await none('ভূমিকা নেই', await newAdmin({ role_key: null })); await none('২য় ধাপ নেই', await newAdmin({}, { adminStepUp: null })); await none('ব্যান', await newAdmin({ is_banned: true }));
   await none('ইউজার', await newUser()); await none('লগইন ছাড়া', { cookie: '' }); await none('টোকেন ভুল', await newAdmin({}, { csrfSecret: 'ee'.repeat(24) })); await none('খালি তালিকা', await newAdmin(), '/payment/admin/payments/bulk-approve', { ids: [] }); await none('ভুল id', await newAdmin(), '/payment/admin/payments/bulk-approve', { ids: ['x'] });

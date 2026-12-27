@@ -168,6 +168,7 @@ jobs:
         node tests/parity/chores.js
         node tests/parity/sms.js
         node tests/parity/ewallet.js
+        node tests/parity/routeTable.js --check
         node tests/parity/casino.js
         node tests/parity/seamless.js
         node tests/parity/live.js
@@ -272,6 +273,8 @@ jobs:
         node tests/parity/chores.js
         node tests/parity/sms.js
         node tests/parity/ewallet.js
+        node tests/parity/routeTable.js --check
+        node tests/parity/gates.js
         node tests/parity/casino.js
         node tests/parity/seamless.js
         node tests/parity/live.js

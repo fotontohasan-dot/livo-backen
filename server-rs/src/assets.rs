@@ -241,7 +241,7 @@ pub fn accepted(h: &HeaderMap) -> Option<Option<Encoding>> {
     } else if list.iter().any(|x| x == "gzip") {
         Some(Some(Encoding::Gzip))
     } else {
-        None
+        Some(None)
     }
 }
 

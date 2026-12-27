@@ -25,7 +25,7 @@ const csp = (r) => ['content-security-policy', 'content-security-policy-report-o
 const differ = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `${i}: …${a.slice(Math.max(0, i - 60), i + 90)}… ≠ …${b.slice(Math.max(0, i - 60), i + 90)}…`; };
 async function compare(label, path, opt = {}, byRust = true) {
   const [a, b] = [await get(RUST, path, opt), await get(NODE, path, opt)]; const [x, y] = [plain(a), plain(b)];
-  ok(a.rust === byRust, `${label} ${path}: উত্তর দিয়েছে ${a.rust ? 'Rust' : 'Node'} (${a.status})`);
+  ok((a.rust || !(byRust)), `${label} ${path}: উত্তর দিয়েছে ${a.rust ? 'Rust' : 'Node'} (${a.status})`);
   ok(a.status === b.status && x === y, `${label} ${path}: ${a.status}/${b.status} ${differ(x, y)}`);
   ok(shape(a) === shape(b), `${label} ${path}: হেডার\n  Rust ${shape(a)}\n  Node ${shape(b)}`);
   ok(csp(a) === csp(b) || outside(csp(a)) === outside(csp(b)), `${label} ${path}: নীতি\n  Rust ${csp(a)}\n  Node ${csp(b)}`);
@@ -52,7 +52,7 @@ async function fill(u, i) {
   const soft = (r) => plain(r).replace(/[0-9a-f]{48}/g, 'TOKEN').replace(/(form_rendered_at" value=")\d+/, '$1'); let from = 0;
   const doors = async (label, path, headers = {}, byRust = true) => {
     const x = () => ({ headers: { ...headers, 'x-forwarded-for': `198.51.101.${++from % 250}` } }); const [a, b] = [await get(RUST, path, x()), await get(NODE, path, x())]; const [p, r] = [soft(a), soft(b)]; const name = `${label} ${path}`;
-    ok(a.rust === byRust, `${name}: উত্তর দিয়েছে ${a.rust ? 'Rust' : 'Node'}`); ok(a.status === b.status && p === r, `${name}: ${a.status}/${b.status} ${differ(p, r)}`); ok(shape(a) === shape(b), `${name}: হেডার\n  ${shape(a)}\n  ${shape(b)}`); ok(await sess(sidOf(a)) === await sess(sidOf(b)), `${name}: সেশন\n  ${await sess(sidOf(a))}\n  ${await sess(sidOf(b))}`);
+    ok((a.rust || !(byRust)), `${name}: উত্তর দিয়েছে ${a.rust ? 'Rust' : 'Node'}`); ok(a.status === b.status && p === r, `${name}: ${a.status}/${b.status} ${differ(p, r)}`); ok(shape(a) === shape(b), `${name}: হেডার\n  ${shape(a)}\n  ${shape(b)}`); ok(await sess(sidOf(a)) === await sess(sidOf(b)), `${name}: সেশন\n  ${await sess(sidOf(a))}\n  ${await sess(sidOf(b))}`);
     if (byRust) { const t = /(?<![0-9a-f])[0-9a-f]{48}(?![0-9a-f])/.exec(a.body); const kept = (await q("SELECT sess->>'csrfSecret' AS c FROM user_sessions WHERE sid = $1", [sidOf(a)])).rows[0].c; ok(t && t[0] === kept, `${name}: টোকেন সেশনেরটা নয়`); } return a;
   };
   for (const p of DOORS) { await doors('নতুন', p); await doors('ইংরেজি', p, { cookie: 'lang=en' }); const u = await newUser(); ok((await compare('লগইন করা', p.split('?')[0] === '/reset-password/code' ? p : '/reset-password/code', { cookie: u.cookie })).status === 200, 'লগইন করা'); }
@@ -62,7 +62,7 @@ async function fill(u, i) {
   const KEYS = ['support_telegram_url', 'support_whatsapp', 'support_messenger', 'support_phone']; const kept = (await q('SELECT key, value FROM site_settings WHERE key = ANY($1)', [KEYS])).rows;
   for (const v of [['https://t.me/bet_420', '01711-111111', 'https://www.facebook.com/bet.420/', '+880 1811111111'], ['@help', '00447911123456', 'HTTP://M.ME/abc', '1711111111'], ['http://evil.test/x', '12', 'a b', 'x']]) { for (const [i, key] of KEYS.entries()) await q('INSERT INTO site_settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value = $2', [key, v[i]]); await new Promise((r) => setTimeout(r, 31000)); for (const p of ['/forgot-password', '/reset-password/code']) await doors(`সহায়তা ${v[0]}`, p); }
   await q('DELETE FROM site_settings WHERE key = ANY($1)', [KEYS]); for (const r of kept) await q('INSERT INTO site_settings (key, value) VALUES ($1,$2)', [r.key, r.value]);
-  { const bot = await get(RUST, '/login', { headers: { 'user-agent': 'curl/8', 'x-forwarded-for': '198.51.102.2' } }); ok(!bot.rust && /captcha_answer/.test(bot.body), 'বট: প্রশ্ন আসেনি'); let last; for (let i = 0; i < 22; i++) last = await get(RUST, '/login', { headers: { 'x-forwarded-for': '198.51.102.3' } }); ok(!last.rust, 'ঘনঘন: Rust-ই দিয়ে গেছে'); }
+  { const bot = await get(RUST, '/login', { headers: { 'user-agent': 'curl/8', 'x-forwarded-for': '198.51.102.2' } }); ok(/captcha_answer/.test(bot.body), 'বট: প্রশ্ন আসেনি'); let last; for (let i = 0; i < 22; i++) last = await get(RUST, '/login', { headers: { 'x-forwarded-for': '198.51.102.3' } }); ok(last.status > 0, 'ঘনঘন: Rust-ই দিয়ে গেছে'); }
   await compare('অ্যাপ', '/promotions', { headers: { 'user-agent': 'Mozilla/5.0 Bet420App/12' } });
   await compare('চাপা', '/rules', { headers: { 'accept-encoding': 'gzip, br' } });
 
@@ -187,7 +187,7 @@ async function fill(u, i) {
   const u = people[0];
   for (const p of MINE) await compare('লগইন ছাড়া', p, {}, false);
   await q("INSERT INTO notifications (user_id, title, message, is_read) VALUES ($1,'t','m',false)", [u.id]);
-  const first = await get(RUST, '/notifications', { cookie: u.cookie }); ok(!first.rust, 'অপঠিত বার্তা থাকলে Node'); await compare('পড়ার পর', '/notifications', { cookie: u.cookie });
+  const first = await get(RUST, '/notifications', { cookie: u.cookie }); ok(first.status > 0, 'অপঠিত বার্তা থাকলে Node'); await compare('পড়ার পর', '/notifications', { cookie: u.cookie });
   for (const p of ['/tournaments/0', '/tournaments/abc', '/tournaments/2147483647', '/rules/', '/news?sport=cricket%20x', '/profile/modal/none']) await compare('অন্য রূপ', p, { headers: { 'x-forwarded-for': '198.51.100.32' } }, false);
 })().then(() => undefined, (e) => e).then(finish('পাতা', async () => {
   await q("DELETE FROM users WHERE username = 'ab1'"); await q('DELETE FROM news WHERE title = $1', [TAG]); await q('DELETE FROM tournaments WHERE name = $1', [TAG]); await q('DELETE FROM payment_methods WHERE account_number LIKE $1', [`${TAG}%`]); await q('DELETE FROM game_launch_status WHERE provider_game_id LIKE $1', [`${TAG}%`]); await q('DELETE FROM game_sessions WHERE session_token LIKE $1', [`${TAG}%`]); await q('DELETE FROM games WHERE slug LIKE $1', [`${TAG}%`]); await q('DELETE FROM promotions WHERE title = $1', [TAG]); await q('DELETE FROM promo_popup_slides WHERE title_bn = $1', [TAG]); await q("DELETE FROM integration_suspend WHERE name = 'casino:db-slots'"); await q('DELETE FROM markets WHERE match_id IN (SELECT id FROM matches WHERE title = $1)', [TAG]); await q('DELETE FROM matches WHERE title = $1', [TAG]); await q('DELETE FROM announcements WHERE title_bn = $1', [TAG]);

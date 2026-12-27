@@ -915,7 +915,7 @@ impl Switches {
     }
 }
 /// middleware/featureGate.js wantsJson
-fn wants_json(path: &str, h: &HeaderMap) -> bool {
+pub fn wants_json(path: &str, h: &HeaderMap) -> bool {
     let text = |n: &str| h.get(n).and_then(|v| v.to_str().ok()).unwrap_or("");
     path.contains("/api/") || text("x-requested-with").eq_ignore_ascii_case("xmlhttprequest") || (text("accept").contains("application/json") && !text("accept").contains("text/html")) || text("content-type").contains("application/json")
 }

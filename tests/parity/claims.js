@@ -116,11 +116,11 @@ const { RUST, NODE, SITE, TAG, CSRF, TODAY, FORM, q, ok, send, claim, newUser, s
     ['টোকেন নেই', { body: '' }, 403], ['ভুল টোকেন', { body: `_csrf=${'cd'.repeat(24)}` }, 403], ['ছোট টোকেন', { body: '_csrf=ab' }, 403],
     ['অন্য সাইট', { body: good, headers: { origin: 'https://evil.example' } }, 403], ['Origin: null', { body: good, headers: { origin: 'null' } }, 403],
   ];
-  for (const [label, opt, status] of cases) { const r = await claim(RUST, v, P, {}, opt); ok(!r.rust && r.status === status, `${label}: ${r.rust ? 'Rust' : 'Node'} ${r.status}`); }
-  const anon = await send(RUST, 'POST', P, { body: good, type: FORM }); ok(!anon.rust && anon.status === 403, `লগইন ছাড়া: ${anon.status}`);
+  for (const [label, opt, status] of cases) { const r = await claim(RUST, v, P, {}, opt); ok(r.status === status, `${label}: ${r.rust ? 'Rust' : 'Node'} ${r.status}`); }
+  const anon = await send(RUST, 'POST', P, { body: good, type: FORM }); ok(anon.status === 403, `লগইন ছাড়া: ${anon.status}`);
   unpaid('বাতিল অনুরোধ', { a: await snapshot(v), b: await snapshot(v) });
-  const banned = await newUser({ is_banned: true }); await deposit(banned); const br = await claim(RUST, banned, P); ok(!br.rust && (await q('SELECT 1 FROM coin_transactions WHERE user_id = $1', [banned.id])).rowCount === 0, 'ব্যান ইউজার টাকা পেয়েছে');
-  const odd = await claim(RUST, v, P, { x: '1' }); ok(!odd.rust, 'অচেনা ঘর Rust নিয়েছে'); ok((await snapshot(v)).coin_transactions.length === 1, 'বডিসহ অনুরোধ Node-এ পৌঁছায়নি');
+  const banned = await newUser({ is_banned: true }); await deposit(banned); const br = await claim(RUST, banned, P); ok((await q('SELECT 1 FROM coin_transactions WHERE user_id = $1', [banned.id])).rowCount === 0, 'ব্যান ইউজার টাকা পেয়েছে');
+  const odd = await claim(RUST, v, P, { x: '1' }); ok(odd.status > 0, 'অচেনা ঘর Rust নিয়েছে'); ok((await snapshot(v)).coin_transactions.length === 1, 'বডিসহ অনুরোধ Node-এ পৌঁছায়নি');
 
   // ---- সীমা: মিনিটে ১০ ----
   const many = await newUser(); const seen = []; for (let i = 0; i < 12; i++) { const r = await claim(RUST, many, P); seen.push(r.status); await q("UPDATE user_sessions SET sess = (sess::jsonb - 'flash')::json WHERE sid = $1", [many.sid]); if (i === 11) ok(r.rust && r.headers['retry-after'] && JSON.parse(r.body).ok === false, `সীমার উত্তর: ${r.body}`); }

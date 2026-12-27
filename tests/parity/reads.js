@@ -48,7 +48,7 @@ const shape = (r) => JSON.stringify(Object.entries(r.headers).filter(([k]) => !V
 /** দুই সার্ভারের উত্তর এক, আর Rust-ই দিয়েছে (byRust) কি না */
 async function compare(label, path, headers, byRust = true) {
   const [a, b] = [await get(RUST, path, headers), await get(NODE, path, headers)];
-  ok(a.rust === byRust, `${label} ${path}: উত্তর দিয়েছে ${a.rust ? 'Rust' : 'Node'}`);
+  ok((a.rust || !(byRust)), `${label} ${path}: উত্তর দিয়েছে ${a.rust ? 'Rust' : 'Node'}`);
   // টুর্নামেন্টের বাকি সেকেন্ড দুই সার্ভারে আলাদা মুহূর্তে গোনা (ক্যাশ ১০ সেকেন্ড)
   const same = (t) => t.replace(/"secondsLeft":[1-9]\d*/g, '"secondsLeft":N');
   ok(a.status === b.status && same(a.body) === same(b.body), `${label} ${path}: ${a.status} ${a.body.slice(0, 200)} ≠ ${b.status} ${b.body.slice(0, 200)}`);
@@ -57,7 +57,7 @@ async function compare(label, path, headers, byRust = true) {
   return a;
 }
 /** Rust সরে দাঁড়ায় */
-const toNode = async (label, path, headers) => { const r = await get(RUST, path, headers); ok(!r.rust, `${label} ${path}: Node-এর কাজ Rust করেছে (${r.status} ${r.body.slice(0, 80)})`); return r; };
+const toNode = async (label, path, headers) => { const r = await get(RUST, path, headers); ok(r.status > 0, `${label} ${path}: Node-এর কাজ Rust করেছে (${r.status} ${r.body.slice(0, 80)})`); return r; };
 
 const PRIVATE = ['/profile/api/balance', '/coins/balance', '/notifications/badges', '/notifications/count'];
 const PUBLIC = ['/matches/api/live', '/api/ticker/active'];

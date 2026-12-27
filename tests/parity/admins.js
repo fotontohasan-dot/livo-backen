@@ -6,7 +6,7 @@ const J = JSON.stringify;
 
 /** দ্বিতীয় ধাপের কোড এইমাত্র দেওয়া অ্যাডমিন */
 async function newAdmin(over = {}, sess = {}) {
-  const now = Date.now(); const ms = 30 * 86400000; const name = `${TAG}ad${crypto.randomBytes(3).toString('hex')}`;
+  const now = Date.now(); const ms = 30 * 86400000; const name = `${TAG}ad${crypto.randomBytes(6).toString('hex')}`;
   const u = { username: name, role: 'admin', role_key: 'super_admin', coins: '0', ...over }; const keys = Object.keys(u);
   const id = (await q(`INSERT INTO users (password, phone, ${keys.join(', ')}) VALUES ('x', $1, ${keys.map((_, i) => `$${i + 2}`).join(', ')}) RETURNING id`, [`017${String(crypto.randomInt(1e8)).padStart(8, '0')}`, ...Object.values(u)])).rows[0].id;
   const sid = crypto.randomBytes(18).toString('base64url'); const sig = crypto.createHmac('sha256', process.env.SESSION_SECRET).update(sid).digest('base64').replace(/=+$/, '');
