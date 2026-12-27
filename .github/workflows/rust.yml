@@ -67,7 +67,7 @@ jobs:
   # Rust সার্ভার সামনে, Node ভেতরে: উত্তর মেলানো, তারপর আসল ব্রাউজারের টেস্ট একই সার্ভারের ভেতর দিয়ে
   server:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 90
     services:
       postgres:
         image: postgres:16
@@ -194,7 +194,7 @@ jobs:
         node tests/parity/gateway.js
         kill -TERM $PID && wait $PID
 
-    - name: Compare with Node as the limited database user
+    - name: Compare with Node as the limited database user with row security
       env:
         NODE_OPTIONS: -r ${{ github.workspace }}/tests/parity/stubGateway.js
         PORT: 4200
@@ -215,6 +215,7 @@ jobs:
         WALLET_CALLBACK_UPAY_SECRET: parity_wallet_UPAY
         DISABLE_BACKGROUND_WORKER: true
         APP_DB_PASSWORD: ParityOnlyPasswordParityOnlyPassword1234
+        RLS_TABLES: bank_cards,payment_requests,coin_transactions,chat_messages,bets,device_sessions,deposit_turnovers,free_bets,notifications,withdraw_pin_logs,login_logs,refresh_tokens,password_reset_requests,agent_ledger
         SCORPIO_API_URL: http://127.0.0.1:4292/scorpio
         SCORPIO_API_TOKEN: scorpio_test_token
         DB_SLOTS_API_URL: 'http://127.0.0.1:4292/slots'
@@ -241,6 +242,7 @@ jobs:
         openssl genrsa -out $PARITY_NAGAD_KEY 2048 && export WALLET_CALLBACK_NAGAD_PUBLIC_KEY="$(openssl rsa -in $PARITY_NAGAD_KEY -pubout)"
         ./server-rs/target/release/livo_server & PID=$!
         for i in $(seq 60); do curl -sf localhost:4200/health >/dev/null && break; sleep 2; done
+        node tests/parity/reads.js
         node tests/parity/accounts.js
         node tests/parity/claims.js
         node tests/parity/bets.js
@@ -377,6 +379,8 @@ jobs:
         DB_LIVE_SECRET_KEY: '0123456789abcdef'
         DB_LIVE_MD5_KEY: 'parity_live_key'
         DB_LIVE_ALLOWED_IPS: '198.51.100.9'
+        APP_DB_PASSWORD: ParityOnlyPasswordParityOnlyPassword1234
+        RLS_TABLES: bank_cards,payment_requests,coin_transactions,chat_messages,bets,device_sessions,deposit_turnovers,free_bets,notifications,withdraw_pin_logs,login_logs,refresh_tokens,password_reset_requests,agent_ledger
         TELEGRAM_FAKE_PORT: '4293'
         BREVO_FAKE_PORT: '4293'
         TELEGRAM_BOT_TOKEN: '1:parity'

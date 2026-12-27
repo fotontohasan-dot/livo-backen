@@ -237,7 +237,11 @@ impl Sessions {
             .await
             .noted()??;
         let sess: Value = serde_json::from_str(&row.try_get::<_, String>(0).noted()?).ok()?;
-        self.steady(&sess, sid, raw, row.try_get(1).noted()?, refresh).map(Some)
+        let session = self.steady(&sess, sid, raw, row.try_get(1).noted()?, refresh)?;
+        if let Some(u) = &session.user {
+            crate::db::of_user(db, u.id).await?;
+        }
+        Some(Some(session))
     }
 
     /// অ্যাডমিনের সেশন (middleware/sessionLifetime.js): ৩০ দিন কাজ না করলে বা লগইনের ৯০ দিন পরে শেষ। অস্বাভাবিক কিছু থাকলে None
@@ -265,6 +269,7 @@ impl Sessions {
         }
         let left = (seen + idle).min(login + longest) - now;
         let id = i32::try_from(u["id"].as_i64()?).ok()?;
+        crate::db::of_user(db, id).await?;
         // দ্বিতীয় ধাপের কোড ৫ মিনিটের মধ্যে দেওয়া (requireRecentAdmin2FA.js)
         let step = &s["adminStepUp"];
         let age = now - step["at"].as_f64().unwrap_or(f64::NEG_INFINITY);
@@ -312,6 +317,9 @@ impl Sessions {
         (s["user"].is_null() && s["liveLaunchAt"].is_null() && s["cookie"]["secure"].as_bool() == Some(self.secure)).then_some(())?;
         let ttl_ms = if s["agent"].is_object() { USER_MS } else { GUEST_MS };
         (s["cookie"]["originalMaxAge"].as_u64() == Some(ttl_ms)).then_some(())?;
+        if let Some(id) = s["agent"]["id"].as_i64() {
+            crate::db::of_agent(db, id).await?;
+        }
         let session = Session {
             user: None,
             lang: s["lang"].as_str().map(String::from),

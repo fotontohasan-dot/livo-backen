@@ -125,10 +125,13 @@ impl Desk<'_> {
     }
     /// ইউজারের সব সেশন বাতিল (services/deviceTracking.js revokeAllOtherSessions); ফেরত: বন্ধ হওয়া সেশনগুলো
     pub async fn sign_off(&self, user: i32) -> Option<Vec<Value>> {
+        // এজেন্টের নিজের নামে এই সারিগুলো খোলে না; মালিকানা আগেই যাচাই করা
+        crate::db::wide(self.tx, Some("job")).await?;
         self.run("UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL", &[&user]).await?;
         let list = rows(self.tx, "UPDATE device_sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL AND sid <> '' RETURNING sid::text", &[&user]).await?;
         let sids: Vec<Value> = list.into_iter().map(|r| r["sid"].clone()).collect();
         self.run("DELETE FROM user_sessions WHERE sid = ANY($1::text[])", &[&sids.iter().filter_map(|s| s.as_str().map(String::from)).collect::<Vec<_>>()]).await?;
+        crate::db::wide(self.tx, None).await?;
         Some(sids)
     }
     async fn language(&self, user: i32) -> Option<std::sync::Arc<crate::texts::Texts>> {

@@ -283,12 +283,12 @@ impl Reads {
                         .collect::<Option<Vec<_>>>()?
                 }
                 "read:leaderboard" => {
-                    let mut list = rows(
+                    let mut list = crate::db::within(&**db, "public", rows(
                         &**db,
                         "SELECT id, username, avatar, total_points, (SELECT COUNT(*) FROM bets WHERE user_id=users.id AND status='won') as wins, (SELECT COUNT(*) FROM bets WHERE user_id=users.id) as total_bets
                            FROM users WHERE role='user' AND is_banned=false ORDER BY total_points DESC LIMIT $1 OFFSET $2",
                         &[&limit, &offset],
-                    )
+                    ))
                     .await?;
                     for r in &mut list {
                         r["username"] = crate::pages::public_name(r["username"].as_str().unwrap_or(""))?.into();

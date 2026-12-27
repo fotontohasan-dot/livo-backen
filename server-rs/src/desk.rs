@@ -1166,6 +1166,9 @@ impl Reads {
             let own = l.system.is_none();
             crate::panel::log(&db, own.then_some(user.id), l.system.as_deref().unwrap_or(name), l.action, &l.details, (own && !l.far).then(|| ip.to_string()).as_deref(), l.only).await;
         }
+        if done.jobs.iter().any(|j| j[0] == "hosts") {
+            crate::pages::NEW_HOST.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
         if !done.jobs.is_empty() {
             let mut what = caller;
             what["jobs"] = done.jobs.clone().into();

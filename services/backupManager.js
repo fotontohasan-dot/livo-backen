@@ -362,7 +362,7 @@ async function restoreIntoEmpty(plan, wanted, data, record) {
     return results;
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
-    await pool.query(`UPDATE backup_history SET status = 'restore_failed', error_message = $2 WHERE id = $1`, [record.id, err.message]).catch(() => {});
+    await pool.query(`UPDATE backup_history SET error_message = $2 WHERE id = $1`, [record.id, err.message]).catch(() => {});
     throw err;
   } finally {
     client.release();
@@ -475,7 +475,7 @@ async function finishRestore(record, results) {
   if (financialLoss.length && !partialAllowed()) {
     const detail = financialLoss.map(([t, n]) => `${t}: ${n}টি সারি`).join(', ');
     await pool.query(
-      `UPDATE backup_history SET status = 'restore_failed', error_message = $2 WHERE id = $1`,
+      `UPDATE backup_history SET error_message = $2 WHERE id = $1`,
       [record.id, `আর্থিক টেবিলে সারি হারিয়েছে — ${detail}`]
     ).catch(() => {});
     const err = new Error(

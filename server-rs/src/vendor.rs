@@ -235,8 +235,8 @@ async fn refused(db: &Db, name: &str, status: u16) {
     }
     let Some(db) = db.get().await else { return };
     db.execute(
-        "INSERT INTO integration_status (name, last_auth_error_at, last_auth_error_status, auth_error_count, updated_at) VALUES ($1, NOW(), $2, 1, NOW())
-         ON CONFLICT (name) DO UPDATE SET last_auth_error_at = NOW(), last_auth_error_status = $2, auth_error_count = integration_status.auth_error_count + 1, updated_at = NOW()",
+        "INSERT INTO integration_status (name, last_auth_error_at, last_auth_error_status, auth_error_count, updated_at) VALUES ($1, NOW(), $2::int, 1, NOW())
+         ON CONFLICT (name) DO UPDATE SET last_auth_error_at = NOW(), last_auth_error_status = $2::int, auth_error_count = integration_status.auth_error_count + 1, updated_at = NOW()",
         &[&name, &i32::from(status)],
     )
     .await

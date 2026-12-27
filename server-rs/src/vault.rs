@@ -374,7 +374,7 @@ async fn restore(pool: &Arc<Db>, r: &Value) -> Res<Back> {
     let db = pool.get().await.ok_or_else(lost)?;
     if !lost_rows.is_empty() && !partial() {
         let detail = lost_rows.join(", ");
-        db.execute("UPDATE backup_history SET status = 'restore_failed', error_message = $2 WHERE id = $1", &[&id, &format!("আর্থিক টেবিলে সারি হারিয়েছে — {detail}")]).await.noted();
+        db.execute("UPDATE backup_history SET error_message = $2 WHERE id = $1", &[&id, &format!("আর্থিক টেবিলে সারি হারিয়েছে — {detail}")]).await.noted();
         return Err(format!("রিস্টোর বাতিল: আর্থিক টেবিলে সারি রিস্টোর হয়নি ({detail})। ব্যালেন্স ও লেজার অসামঞ্জস্যপূর্ণ থেকে যেত। ব্যাকআপ ফাইল যাচাই করুন, অথবা জেনেশুনে এগোতে চাইলে BACKUP_ALLOW_PARTIAL_RESTORE=true দিন।"));
     }
     db.execute("UPDATE backup_history SET restored_at = NOW() WHERE id = $1", &[&id]).await.noted();
@@ -394,6 +394,15 @@ async fn database(pool: &Arc<Db>, mut v: Value, id: i32) -> Res<Back> {
         let wanted: Vec<&String> = wanted.into_iter().filter(|t| *t != "job_queue").collect();
         return insert(&db, &p, &wanted, &mut data, false).await;
     }
+    // খালি সাইটে লগ ও খাতার ডিফল্ট সারিও মুছতে হয়, সীমিত ইউজার তা পারে না; শুধু এই কাজটুকু মালিক ইউজারে
+    let db = match Db::for_owner() {
+        Some(o) => {
+            let o = deadpool_postgres::Object::take(o?.get().await.ok_or_else(lost)?);
+            o.batch_execute("SET statement_timeout = 0").await.noted().ok_or_else(lost)?;
+            o
+        }
+        None => db,
+    };
     db.batch_execute("BEGIN").await.noted().ok_or_else(lost)?;
     let work = async {
         let mut clear: HashSet<&str> = wanted.iter().map(|t| t.as_str()).filter(|t| *t != "backup_history").collect();
@@ -424,7 +433,7 @@ async fn database(pool: &Arc<Db>, mut v: Value, id: i32) -> Res<Back> {
         Err(e) => {
             db.batch_execute("ROLLBACK").await.noted();
             if let Some(c) = pool.get().await {
-                c.execute("UPDATE backup_history SET status = 'restore_failed', error_message = $2 WHERE id = $1", &[&id, &e]).await.noted();
+                c.execute("UPDATE backup_history SET error_message = $2 WHERE id = $1", &[&id, &e]).await.noted();
             }
             Err(e)
         }

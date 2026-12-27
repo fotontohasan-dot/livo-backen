@@ -1112,6 +1112,7 @@ impl Reads {
             )
             .await
             .noted()??;
+        crate::db::of_staff(db).await?;
         Some(Viewer { boss: r.try_get(0).noted()?, permissions: r.try_get(1).noted()? })
     }
 }

@@ -327,14 +327,14 @@ impl Page<'_> {
                 ("news", json!({ "news": news, "sport": sport }))
             }
             Page::Leaderboard => {
-                let mut users = rows(
+                let mut users = crate::db::within(db, "public", rows(
                     db,
                     "SELECT u.id, u.username, u.avatar, u.total_points, COUNT(b.id) FILTER (WHERE b.status='won') AS wins, COUNT(b.id) FILTER (WHERE b.status <> 'void') AS total_bets
                        FROM users u LEFT JOIN bets b ON b.user_id = u.id
                       WHERE u.role='user' AND (u.is_banned IS NULL OR u.is_banned=false) AND u.agent_id IS NULL
                       GROUP BY u.id, u.username, u.avatar, u.total_points ORDER BY u.total_points DESC LIMIT 50",
                     &[],
-                )
+                ))
                 .await?;
                 cover(&mut users, "id", id)?;
                 ("leaderboard", json!({ "users": users }))
@@ -457,6 +457,7 @@ fn support_categories() -> Value {
 }
 
 /// utils/imageHosts.js: ছবি আসতে পারে এমন ঠিকানা, এক মিনিট পরপর নতুন করে
+pub static NEW_HOST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub struct ImageHosts(tokio::sync::Mutex<Option<(Instant, String)>>);
 impl ImageHosts {
     pub fn new() -> ImageHosts {
@@ -464,7 +465,9 @@ impl ImageHosts {
     }
     pub async fn get(&self, db: &Client) -> Option<String> {
         let mut kept = self.0.lock().await;
-        if let Some((_, s)) = kept.as_ref().filter(|(at, _)| at.elapsed() < Duration::from_secs(60)) {
+        // অ্যাডমিন নতুন ছবি দিলে এক মিনিটের অপেক্ষা নয়
+        let fresh = !NEW_HOST.swap(false, std::sync::atomic::Ordering::Relaxed);
+        if let Some((_, s)) = kept.as_ref().filter(|(at, _)| fresh && at.elapsed() < Duration::from_secs(60)) {
             return Some(s.clone());
         }
         let origin = |c: &str| format!("substring(btrim({c}) from '^(?:[hH][tT][tT][pP][sS]?:)?//[^/?#]+')");

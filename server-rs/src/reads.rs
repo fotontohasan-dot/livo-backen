@@ -1049,14 +1049,15 @@ pub async fn turnover_lock(user: i32, db: &Client) -> Option<Value> {
 
 /// routes/games.js GET /api/recent-wins: নামের শুধু শেষ ৩ অক্ষর বের হয়
 async fn recent_wins(db: &Client) -> Option<Bytes> {
-    let rows = db
+    let rows = crate::db::within(db, "public", async { db
         .query(
             "SELECT u.username::text, ct.amount::text, ct.description FROM coin_transactions ct JOIN users u ON u.id = ct.user_id
               WHERE ct.type = 'game_play' AND ct.amount > 0 ORDER BY ct.created_at DESC LIMIT 10",
             &[],
         )
         .await
-        .noted()?;
+        .noted() })
+        .await?;
     let wins = rows
         .iter()
         .map(|r| {

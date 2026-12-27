@@ -538,7 +538,10 @@ async fn run() -> Result<u8, BoxError> {
                 let app = app.clone();
                 let service = service_fn(move |req| {
                     let app = app.clone();
-                    async move { Ok::<_, Infallible>(app.handle(req, peer.ip()).await) }
+                    async move {
+                        let path = req.uri().path().to_string();
+                        Ok::<_, Infallible>(db::request(&path, app.handle(req, peer.ip())).await)
+                    }
                 });
                 let conn = http.serve_connection(TokioIo::new(stream), service).with_upgrades();
                 let mut stopping = stopping.clone();

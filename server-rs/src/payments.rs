@@ -345,6 +345,8 @@ impl Teller<'_> {
         // একই TrxID একসাথে এলে একটার পর একটা; এক TrxID একবারই গোনা, মোট ৩ বার জমা (বাতিলের পর)
         let key = id.to_uppercase();
         self.tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&format!("deposit_trx:{key}")]).await.noted()?;
+        // অন্য কেউ আগে দিয়েছে কি না দেখতে সবার সারি লাগে
+        crate::db::wide(self.tx, Some("job")).await?;
         let r = self
             .tx
             .query_one(
@@ -354,6 +356,7 @@ impl Teller<'_> {
             )
             .await
             .noted()?;
+        crate::db::wide(self.tx, None).await?;
         (!r.try_get::<_, bool>(0).noted()? && r.try_get::<_, i64>(1).noted()? < 3).then_some(())?;
         let new: i32 = self
             .tx

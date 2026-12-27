@@ -289,7 +289,9 @@ impl Reads {
             )
             .await
             .noted()??;
-        row.try_get::<_, bool>(0).noted()?.then_some(admin)
+        row.try_get::<_, bool>(0).noted()?.then_some(())?;
+        crate::db::of_staff(db).await?;
+        Some(admin)
     }
 
     /// দ্বিতীয় মান: Node-এর ভাগের কাজ (সকেটে জানানো, খাতায় লেখা)

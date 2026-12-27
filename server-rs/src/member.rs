@@ -248,7 +248,7 @@ fn tiers_of(raw: &str) -> Option<Value> {
 
 /// services/referral.js getReferralStats ও referralRewards.js
 async fn referral(a: &Asked<'_>, id: i32) -> Option<Value> {
-    let c = first(
+    let c = crate::db::within(a.db, "job", first(
         a.db,
         "SELECT (SELECT COUNT(*) FROM referrals WHERE referrer_id = $1)::int AS total,
                 (SELECT COUNT(*) FROM referral_rewards WHERE referrer_id = $1 AND status IN ('paid','legacy_paid'))::int AS success,
@@ -258,7 +258,7 @@ async fn referral(a: &Asked<'_>, id: i32) -> Option<Value> {
                 (SELECT COUNT(DISTINCT rf.referred_id) FROM referrals rf JOIN payment_requests pr ON pr.user_id = rf.referred_id WHERE rf.referrer_id = $1 AND pr.type = 'deposit' AND pr.status = 'approved')::int AS deposits,
                 (SELECT referral_code FROM users WHERE id = $1) AS code",
         &[&id],
-    )
+    ))
     .await?;
     let base = rules().pointer("/referral")?;
     let slab_rules = match setting(a.db, "referral_slabs").await? {

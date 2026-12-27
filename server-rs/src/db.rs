@@ -26,10 +26,6 @@ fn why_not() -> Option<&'static str> {
     if !set("DATABASE_URL") {
         return Some("DATABASE_URL নেই");
     }
-    // সারি-ভিত্তিক সুরক্ষায় কার সারি তা প্রতি কোয়েরির আগে Node বসায় (services/rowSecurity.js); পাশ কাটানো যাবে না
-    if set("RLS_TABLES") {
-        return Some("RLS_TABLES চালু");
-    }
     let redis = !var("REDIS_ENABLED").eq_ignore_ascii_case("false") && set("REDIS_URL") && var("SESSION_STORE_TYPE") != "postgres";
     if redis || var("SESSION_STORE_TYPE") == "redis" {
         return Some("সেশন Redis-এ");
@@ -93,21 +89,89 @@ fn config() -> Result<tokio_postgres::Config, String> {
     var("DATABASE_URL").parse().map_err(|_| "DATABASE_URL পড়া যায়নি".to_string())
 }
 
-pub struct Db(Pool);
+/// সারি-ভিত্তিক সুরক্ষা (RLS_TABLES, services/dbContext.js): এই অনুরোধ কার হয়ে চলছে। ডাটাবেস এটা দেখে ঠিক করে কোন সারি আসবে।
+#[derive(Clone, Default)]
+pub struct Whose {
+    user: String,
+    agent: String,
+    scope: &'static str,
+}
+tokio::task_local! {
+    static WHOSE: std::cell::RefCell<Whose>;
+}
+/// সীমিত ইউজার আর RLS_TABLES দুটোই থাকলে তবেই; নইলে বাড়তি কোয়েরি চলে না
+static GUARDED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+    let user = |u: String| u.parse::<tokio_postgres::Config>().ok().and_then(|c| c.get_user().map(String::from));
+    let owner = var("MIGRATION_DATABASE_URL");
+    !var("RLS_TABLES").is_empty() && !owner.is_empty() && user(owner) != user(var("DATABASE_URL"))
+});
+const SAY: &str = "SELECT set_config('app.user_id', $1, false), set_config('app.agent_id', $2, false), set_config('app.scope', $3, false)";
+
+/// একটা অনুরোধের পুরোটা এর ভেতরে চলে। শুরুতে কেউ নয়: সেশন পড়লে ইউজার, অনুমতি দেখলে staff, আর ঠিকানা দেখে কিছু scope আগেই।
+pub async fn request<T>(path: &str, work: impl std::future::Future<Output = T>) -> T {
+    let scope = if path.starts_with("/wallet-callback") || path.starts_with("/provider/") || path.starts_with("/payment/sslcommerz/") {
+        "callback"
+    } else if ["/login", "/register", "/logout", "/forgot-password", "/reset-password", "/auth/", "/admin/login", "/p/"].iter().any(|p| path.starts_with(p)) {
+        // এখানে নাম, টোকেন বা কোড দিয়ে মানুষটাকে খোঁজা হয়
+        "job"
+    } else {
+        ""
+    };
+    WHOSE.scope(std::cell::RefCell::new(Whose { scope, ..Whose::default() }), work).await
+}
+async fn say(db: &tokio_postgres::Client, w: &Whose) -> Option<()> {
+    db.execute(SAY, &[&w.user, &w.agent, &w.scope]).await.noted().map(|_| ())
+}
+async fn change(db: &tokio_postgres::Client, f: impl FnOnce(&mut Whose)) -> Option<()> {
+    let Some(w) = WHOSE.try_with(|w| { f(&mut w.borrow_mut()); w.borrow().clone() }).ok().filter(|_| *GUARDED) else { return Some(()) };
+    say(db, &w).await
+}
+pub async fn of_user(db: &tokio_postgres::Client, id: i32) -> Option<()> {
+    change(db, |w| w.user = id.to_string()).await
+}
+pub async fn of_agent(db: &tokio_postgres::Client, id: i64) -> Option<()> {
+    change(db, |w| w.agent = id.to_string()).await
+}
+/// অ্যাডমিনের অনুমতি দেখার পরে
+pub async fn of_staff(db: &tokio_postgres::Client) -> Option<()> {
+    change(db, |w| w.scope = "staff").await
+}
+/// শুধু এই কাজটুকু অন্য scope-এ: সবার জন্য দেখানো হিসাব "public", একাধিক ইউজারের সারি মেলানো "job"
+pub async fn within<T>(db: &tokio_postgres::Client, scope: &'static str, work: impl std::future::Future<Output = Option<T>>) -> Option<T> {
+    let Some(was) = WHOSE.try_with(|w| w.borrow().clone()).ok().filter(|_| *GUARDED) else { return work.await };
+    say(db, &Whose { scope, ..was.clone() }).await?;
+    let out = work.await;
+    say(db, &was).await?;
+    out
+}
+/// ট্রানজ্যাকশনের এইটুকুতে অন্যের সারিও লাগে (একই TrxID আর কেউ দিয়েছে কি না); None দিলে আবার আগের মতো
+pub async fn wide(tx: &impl tokio_postgres::GenericClient, scope: Option<&'static str>) -> Option<()> {
+    if !*GUARDED {
+        return Some(());
+    }
+    let scope = scope.unwrap_or_else(|| WHOSE.try_with(|w| w.borrow().scope).unwrap_or("job"));
+    tx.execute("SELECT set_config('app.scope', $1, true)", &[&scope]).await.noted().map(|_| ())
+}
+
+pub struct Db(Pool, /** সবসময় job */ bool);
 
 impl Db {
     pub fn from_env() -> Result<Db, String> {
-        Db::with(4, 3000, "")
+        Db::with(config()?, 4, 3000, "")
     }
     /// নিয়মিত কাজের আলাদা দুই সংযোগ, যাতে বড় টেবিল পরিষ্কারে অনুরোধ আটকে না থাকে
     pub fn for_jobs() -> Result<Db, String> {
-        Db::with(3, 300_000, " -c app.scope=job")
+        Db::with(config()?, 3, 300_000, " -c app.scope=job")
     }
-    fn with(size: usize, longest_ms: u32, more: &str) -> Result<Db, String> {
+    /// সীমিত ইউজার চালু থাকলে মালিকের এক সংযোগ: শুধু খালি সাইটে ব্যাকআপ ফেরাতে (vault.rs)
+    pub fn for_owner() -> Option<Result<Db, String>> {
+        let url = var("MIGRATION_DATABASE_URL");
+        (!url.is_empty() && url != var("DATABASE_URL")).then(|| Db::with(url.parse().map_err(|_| "MIGRATION_DATABASE_URL পড়া যায়নি".to_string())?, 1, 300_000, " -c app.scope=backup"))
+    }
+    fn with(mut pg: tokio_postgres::Config, size: usize, longest_ms: u32, more: &str) -> Result<Db, String> {
         if let Some(reason) = why_not() {
             return Err(reason.into());
         }
-        let mut pg = config()?;
         pg.connect_timeout(Duration::from_secs(3)).application_name("livo_server").options(format!("-c statement_timeout={longest_ms} -c default_transaction_read_only=off{more}"));
         let recycle = ManagerConfig { recycling_method: RecyclingMethod::Fast };
         let manager = match tls()? {
@@ -127,12 +191,21 @@ impl Db {
             .runtime(Runtime::Tokio1)
             .build()
             .map_err(|e| e.to_string())?;
-        Ok(Db(pool))
+        Ok(Db(pool, !more.is_empty()))
     }
 
     /// None = এখন সংযোগ নেই (Node মেটাবে)
     pub async fn get(&self) -> Option<Object> {
-        self.0.get().await.map_err(|e| eprintln!("[reads] ডাটাবেস: {e}")).ok()
+        let db = self.0.get().await.map_err(|e| eprintln!("[reads] ডাটাবেস: {e}")).ok()?;
+        if *GUARDED && !self.1 {
+            // আগের অনুরোধের পরিচয় মুছে এবারেরটা; অনুরোধের বাইরে হলে পেছনের কাজ
+            let w = WHOSE.try_with(|w| w.borrow().clone()).unwrap_or(Whose { scope: "job", ..Whose::default() });
+            if say(&db, &w).await.is_none() {
+                drop(Object::take(db));
+                return None;
+            }
+        }
+        Some(db)
     }
 }
 
