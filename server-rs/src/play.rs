@@ -191,11 +191,7 @@ impl Reads {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
         let (path, host) = (req.uri.path(), text("host")?);
-        let demo = match req.uri.query() {
-            None | Some("") => false,
-            Some("mode=demo") => true,
-            _ => return None,
-        };
+        let demo = crate::admin::query(req.uri.query()).get("mode").is_some_and(|m| m == "demo");
         let origin = if body.is_some() { self.same_origin(h)? } else { None };
         let encoding = accepted(h)?;
         let db = self.db.get().await?;
@@ -244,7 +240,8 @@ impl Reads {
         if g.is_null() {
             return leave(patch, "games_not_available", &db).await;
         }
-        let vendor = Vendor::read(&db, &game.provider, &site).await?;
+        // এই নামে কোনো প্রোভাইডার নেই
+        let Some(vendor) = Vendor::read(&db, &game.provider, &site).await else { return leave(patch, "games_not_available", &db).await };
         if !vendor.enabled(&game.provider) {
             return leave(patch, "games_not_available", &db).await;
         }

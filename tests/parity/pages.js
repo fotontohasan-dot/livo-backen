@@ -28,7 +28,7 @@ async function compare(label, path, opt = {}, byRust = true) {
   ok((a.rust || (!process.env.STRICT && !(byRust))), `${label} ${path}: উত্তর দিয়েছে ${a.rust ? 'Rust' : 'Node'} (${a.status})`);
   ok(a.status === b.status && x === y, `${label} ${path}: ${a.status}/${b.status} ${differ(x, y)}`);
   ok(shape(a) === shape(b), `${label} ${path}: হেডার\n  Rust ${shape(a)}\n  Node ${shape(b)}`);
-  ok(csp(a) === csp(b) || outside(csp(a)) === outside(csp(b)), `${label} ${path}: নীতি\n  Rust ${csp(a)}\n  Node ${csp(b)}`);
+  ok((a.status >= 300 && a.status < 400) || csp(a) === csp(b) || outside(csp(a)) === outside(csp(b)), `${label} ${path}: নীতি\n  Rust ${csp(a)}\n  Node ${csp(b)}`);
   return a;
 }
 

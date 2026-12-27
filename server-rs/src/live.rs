@@ -588,6 +588,8 @@ fn open(c: &Live, body: &str) -> Reply<Letter> {
     Ok(Letter { outer, params, key })
 }
 /// ফেরত: উত্তর, লগের লাইন, আর মালিককে জানানোর ধরন
+/// একক ওয়ালেটে প্রোভাইডারের যত কলব্যাক (services/dbLiveSeamless.js INTERFACES)
+pub const NAMES: [&str; 8] = ["getBalance", "getBatchBalance", "betConfirm", "betCancel", "gamePayout", "activityPayout", "playerbetting", "activityRebate"];
 pub async fn answer(db: &mut Client, jobs: &Arc<Db>, c: &Live, named: Option<&'static str>, body: &str) -> (Value, Value, Option<&'static str>) {
     let fail = |why: Why<i32>, log: Value| {
         let (code, text) = match why {

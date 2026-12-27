@@ -9,7 +9,6 @@ use std::time::Duration;
 use tokio_postgres::Client;
 
 use crate::db::{Db, Noted};
-use crate::proxy::Node;
 
 const MIN: u64 = 60;
 const HOUR: u64 = 60 * MIN;
@@ -64,19 +63,8 @@ impl Job {
 }
 /// গেমের কাজ ব্যর্থ হলে মালিককে জানানো হয় (services/gameAlerts.js)
 const GAMES: [&str; 7] = ["casino_game_sync", "casino_game_sync_missing", "live_transfer_resolver", "game_balance_return", "live_bet_sync", "dbg_transfer_resolver", "dbg_bet_sync"];
-fn here(j: &Job) -> bool {
-    !(crate::catalog::node_only() && matches!(j.key, "casino_game_sync" | "casino_game_sync_missing" | "integration_suspend_probe")) && !(redis() && matches!(j.key, "cache_health_check" | "system_health_check"))
-}
-/// Redis বসানো থাকলে তার অবস্থা Node জানে
-fn redis() -> bool {
-    !std::env::var("REDIS_ENABLED").is_ok_and(|v| v.eq_ignore_ascii_case("false")) && ["REDIS_URL", "CACHE_REDIS_URL", "REDIS_HOST"].iter().any(|k| std::env::var(k).is_ok_and(|v| !v.is_empty()))
-}
 pub fn job(key: &str) -> Option<&'static Job> {
-    JOBS.iter().find(|j| j.key == key && here(j))
-}
-/// Node-কে বলা হয় কোনগুলো এখানে চলে
-pub fn mine() -> String {
-    JOBS.iter().filter(|j| here(j)).map(|j| j.key).collect::<Vec<_>>().join(",")
+    JOBS.iter().find(|j| j.key == key)
 }
 
 static RUNNING: LazyLock<Mutex<HashSet<&'static str>>> = LazyLock::new(Mutex::default);
@@ -319,25 +307,11 @@ pub fn tz() -> &'static str {
     &ZONE
 }
 /// Node-এর শিডিউলার চালু হলে তবেই এগুলোও চলে (শুধু web ভূমিকার সার্ভারে শিডিউলার নেই)
-pub async fn start(pool: Arc<Db>, node: Arc<Node>, token: String) {
-    let mut on = false;
-    for _ in 0..120 {
-        tokio::time::sleep(Duration::from_secs(5)).await;
-        if !node.up().await {
-            continue;
-        }
-        on = node.account(&token, json!({ "kind": "report", "wanted": [["cronStarted"]] })).await.is_some_and(|v| v["cronStarted"] == true);
-        if on {
-            break;
-        }
-    }
-    if !on {
-        // এই সার্ভারে শিডিউলার চলে না
-        return;
-    }
+pub async fn start(pool: Arc<Db>) {
+    tokio::time::sleep(Duration::from_secs(5)).await;
     tokio::spawn(crate::vault::every_day(pool.clone()));
-    println!("✅ Rust শিডিউলার: {}টা কাজ", JOBS.iter().filter(|j| here(j)).count());
-    for (i, job) in JOBS.iter().filter(|j| here(j)).enumerate() {
+    println!("✅ Rust শিডিউলার: {}টা কাজ", JOBS.len());
+    for (i, job) in JOBS.iter().enumerate() {
         let pool = pool.clone();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_secs(5 * i as u64)).await;

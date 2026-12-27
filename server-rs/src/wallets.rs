@@ -71,7 +71,7 @@ fn idem(given: &str, body: &Value) -> Done<Option<String>> {
     if good { Ok(Some(k)) } else { Err(Oops::User(400, "BAD_IDEMPOTENCY_KEY", "Invalid Idempotency-Key.".into())) }
 }
 /// ভুলের উত্তর; প্রোভাইডার বা নেটওয়ার্কের সমস্যা মালিককেও
-fn sorry(e: Oops, live: bool, path: &str) -> Said {
+pub fn sorry(e: Oops, live: bool, path: &str) -> Said {
     let opening = path.contains("launch");
     match e {
         Oops::User(status, code, text) => (status, json!({ "success": false, "code": code, "error": text })),
@@ -375,7 +375,7 @@ impl Reads {
         let open = matches!(ask.what.as_str(), "status" | "providers");
         (user.is_some() || open).then_some(())?;
         if let Some(u) = &user {
-            standing(u, &conn).await?;
+            if open { crate::reads::anyone(u, &conn).await? } else { standing(u, &conn).await? };
         }
         (!self.switches(&conn).await?.maintenance).then_some(())?;
         let given = match body {

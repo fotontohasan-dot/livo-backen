@@ -90,7 +90,7 @@ impl Reads {
     }
 
     pub async fn bit<B>(&self, req: &Request<B>, ip: IpAddr) -> Option<Response<Body>> {
-        (*req.method() == Method::GET && self.pages_on).then_some(())?;
+        (*req.method() == Method::GET).then_some(())?;
         let path = req.uri().path();
         if path.starts_with("/api/v1/") {
             return self.open_api(req, ip).await;
@@ -198,7 +198,6 @@ impl Reads {
             _ => return None,
         };
         let h = req.headers();
-        self.accounts.shared_tally().then_some(())?;
         // পার্টনারের সার্ভার কুকি পাঠায় না; ব্রাউজার থেকে এলে Node
         (!h.contains_key(header::COOKIE)).then_some(())?;
         let query = crate::admin::query(req.uri().query());
@@ -341,10 +340,11 @@ impl Reads {
         let given: Value = match text("content-type")?.split(';').next()?.trim() {
             "application/json" => serde_json::from_slice(body).ok()?,
             "" if body.is_empty() => json!({}),
+            "application/x-www-form-urlencoded" => crate::desk::Fields::read("application/x-www-form-urlencoded", body)?.whole(),
             _ => return None,
         };
         let token = given["_csrf"].as_str().filter(|t| !t.is_empty()).unwrap_or(text("x-csrf-token")?);
-        (given.is_object() && self.sessions.csrf_ok(session, token) && !self.switches(&db).await?.maintenance && user.role != "admin").then_some(())?;
+        (given.is_object() && self.sessions.csrf_ok(session, token) && !self.switches(&db).await?.maintenance).then_some(())?;
         let agent = standing(user, &db).await?.agent;
         self.general.hit(Who::User(user.id), &USER)?;
         let tally = Tally::within(&db, vec![format!("rl:app-installed:u:{}", user.id)], 60).await?;

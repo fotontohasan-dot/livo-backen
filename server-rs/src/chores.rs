@@ -8,7 +8,6 @@ use livo_core::{js, money};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::net::IpAddr;
-use std::sync::Arc;
 use std::time::Duration;
 use tokio_postgres::Transaction;
 
@@ -16,7 +15,6 @@ use crate::accounts::{form, hex, random_hex, Tally};
 use crate::claims::below;
 use crate::db::Noted;
 use crate::limits::{Limit, Who, GUEST, USER};
-use crate::proxy::Node;
 use crate::reads::{account, broken, Reads, Reply};
 use crate::session::is_english;
 use crate::texts::Texts;
@@ -471,7 +469,7 @@ impl Doer<'_> {
 }
 
 impl Reads {
-    pub async fn chore(&self, c: Chore, req: &Parts, body: &[u8], ip: IpAddr, node: &Arc<Node>, gateway: &str) -> Option<Response<Body>> {
+    pub async fn chore(&self, c: Chore, req: &Parts, body: &[u8], ip: IpAddr) -> Option<Response<Body>> {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
         let origin = self.same_origin(h)?;
@@ -496,7 +494,11 @@ impl Reads {
         }
         let user = session.user.as_ref()?;
         (self.sessions.csrf_ok(&session, given) && !switches.maintenance && c.feature().is_none_or(|f| switches.features.get(f) == Some(&true))).then_some(())?;
-        account(user, &db).await?;
+        if matches!(c, Chore::Report | Chore::Agent) {
+            crate::reads::anyone(user, &db).await.filter(|s| !s.agent)?;
+        } else {
+            account(user, &db).await?;
+        }
         let texts = self.texts.get(is_english(Some(&session), h))?;
         let general = self.general.hit(Who::User(user.id), &USER)?;
         let counted = match c {
@@ -549,9 +551,9 @@ impl Reads {
             tell["english"] = is_english(Some(&session), h).into();
             if made.leave {
                 // Node-এর ৩০ সেকেন্ডের স্ট্যাটাস-ক্যাশ উত্তরের আগেই মোছা
-                node.account(gateway, tell).await;
+                crate::back::account(tell).await;
             } else {
-                node.told(gateway, tell);
+                crate::back::told(tell);
             }
         }
         let paged = !made.to.is_empty();

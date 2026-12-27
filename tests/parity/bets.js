@@ -66,7 +66,7 @@ async function same(label, path, body, { byRust = true, last, headers, user } = 
   const set = async (v) => { await q('DELETE FROM site_settings WHERE key = ANY($1)', [KEYS]); for (const [k, x] of Object.entries(v)) await q('INSERT INTO site_settings (key, value) VALUES ($1,$2)', [k, x]); };
   try {
     await set({ max_win: '184' }); await same('সর্বোচ্চ জেতা পেরোয়', P, bet('1', 100), { byRust: false }); await set({ max_win: '185' }); await same('সর্বোচ্চ জেতার সমান', P, bet('1', 100), { last: 'badges' });
-    await set({ max_win: 'ভুল', max_daily_bets: '2' }); const u = await newUser({ coins: '1000' }); const r = []; for (let i = 0; i < 3; i++) { const x = await place(RUST, u, P, bet('1', 10)); r.push(`${x.rust ? 'R' : 'N'}${x.status}`); } ok(r.join() === 'R200,R200,N400' && await coins(u) === '980.00', `দিনের সীমা: ${r} ${await coins(u)}`);
+    await set({ max_win: 'ভুল', max_daily_bets: '2' }); const u = await newUser({ coins: '1000' }); const r = []; for (let i = 0; i < 3; i++) { const x = await place(RUST, u, P, bet('1', 10)); r.push(`${x.rust ? 'R' : 'N'}${x.status}`); } ok(r.join() === 'R200,R200,R400' && await coins(u) === '980.00', `দিনের সীমা: ${r} ${await coins(u)}`);
   } finally { await set(Object.fromEntries(old.map((o) => [o.key, o.value]))); }
 
   // ---- একই স্লিপ আবার, আর একসাথে অনেক ----

@@ -14,7 +14,6 @@ use tokio_postgres::Transaction;
 use crate::accounts::{given, Tally};
 use crate::db::Noted;
 use crate::limits::{Limit, Who, USER};
-use crate::proxy::Node;
 use crate::reads::{account, After, Reads, Reply};
 use crate::rewards::numeric;
 use crate::session::is_english;
@@ -207,7 +206,7 @@ pub enum Pin {
 }
 
 impl Reads {
-    pub async fn pay(&self, pay: Pay, req: &Parts, body: &[u8], ip: IpAddr, node: &Node, token: &str) -> Option<(Response<Body>, Option<After>)> {
+    pub async fn pay(&self, pay: Pay, req: &Parts, body: &[u8], ip: IpAddr) -> Option<(Response<Body>, Option<After>)> {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
         let origin = self.same_origin(h)?;
@@ -248,7 +247,6 @@ impl Reads {
             Pay::Gateway => vec![format!("rl:payment:u:{}", user.id)],
             Pay::Join(_) => Vec::new(),
         };
-        (keys.is_empty() || self.accounts.shared_tally()).then_some(())?;
         let tally = Tally::add(&db, keys).await?;
         let quota = match tally.hits.as_slice() {
             [] => (&USER, general),
@@ -335,7 +333,7 @@ impl Reads {
         let mut say = done.say.0;
         if let (Pay::Deposit, Some(a)) = (pay, &after) {
             // SMS আগেই এসে থাকলে এখনই অনুমোদন (services/smsDeposit/match.js)। Node না পেলে পরে আবার।
-            if let Some(v) = node.account(token, json!({ "kind": "deposit", "user": a.user, "id": a.id })).await {
+            if let Some(v) = crate::back::account(json!({ "kind": "deposit", "user": a.user, "id": a.id })).await {
                 after = None;
                 if v["approved"] == true {
                     say = "payment_approved";

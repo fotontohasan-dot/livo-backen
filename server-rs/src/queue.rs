@@ -8,7 +8,6 @@ use std::time::{Duration, Instant};
 
 use crate::db::{Db, Noted};
 use crate::pg::{first, rows};
-use crate::proxy::Node;
 use crate::wire::{self, Letter};
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
@@ -220,22 +219,12 @@ async fn one(db: &Arc<Db>, tz: &str, job: &Value) {
     c.execute("INSERT INTO dead_letter_jobs (original_job_id, type, payload, attempts, max_attempts, last_error, job_created_at) SELECT id, type, payload, $2, max_attempts, $3, created_at FROM job_queue WHERE id = $1", &[&id, &tried, &why]).await.noted();
 }
 /// Node-এর কিউ চালু হওয়ার কথা যে সার্ভারে, শুধু সেখানেই
-pub async fn start(db: Arc<Db>, tz: String, node: Arc<Node>, token: String) {
+pub async fn start(db: Arc<Db>, tz: String) {
     if !enabled() {
         println!("[queue] QUEUE_ENABLED=false: কাজ শুধু জমা হবে");
         return;
     }
-    let mut on = false;
-    for _ in 0..240 {
-        tokio::time::sleep(Duration::from_millis(1500)).await;
-        if node.up().await && node.account(&token, json!({ "kind": "report", "wanted": [["queueStarted"]] })).await.is_some_and(|v| v["queueStarted"] == true) {
-            on = true;
-            break;
-        }
-    }
-    if !on {
-        return;
-    }
+    tokio::time::sleep(Duration::from_secs(3)).await;
     RUNNING.store(true, Ordering::Relaxed);
     println!("✅ Rust কিউ চালু");
     let here = tokio::runtime::Handle::current();

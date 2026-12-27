@@ -169,7 +169,7 @@ pub fn parse_int(s: &str) -> Option<i64> {
 
 /// বডি ছোট, আর অনুরোধে এমন কিছু নেই যা শুধু Node বোঝে
 pub fn small_and_plain<B>(req: &Request<B>) -> bool {
-    plain_within(req, 8192)
+    plain_within(req, 100 * 1024)
 }
 fn plain_within<B>(req: &Request<B>, most: u32) -> bool {
     let h = req.headers();
@@ -197,11 +197,9 @@ pub struct Reads {
     pub sessions: std::sync::Arc<Sessions>,
     pub accounts: Accounts,
     pub production: bool,
-    pub pages_on: bool,
     pub renderer: Renderer,
     pub images: ImageHosts,
     pub lobby: Lobby,
-    pub casino_on: bool,
     pub store: Option<crate::gateway::Store>,
     /// app.js ASSET_VERSION
     pub asset_version: String,
@@ -221,12 +219,9 @@ pub struct Reads {
     daily_login: Counter,
     bets: Counter,
     accas: Counter,
-    bets_on: bool,
-    pub pays_on: bool,
     pub texts: Languages,
     /// নিজের সাইট ও অনুমোদিত অন্য ঠিকানা (utils/allowedOrigins.js)
     pub origins: Vec<String>,
-    claims_on: bool,
     switches: Mutex<Option<(Instant, Switches)>>,
     live: tokio::sync::Mutex<Option<Live>>,
     tournaments: tokio::sync::Mutex<Option<(Instant, Bytes)>>,
@@ -250,13 +245,10 @@ impl Reads {
             accounts: Accounts::from_env(),
             sessions: std::sync::Arc::new(Sessions::new(&var("SESSION_SECRET"), production).ok_or("SESSION_SECRET নেই")?),
             production,
-            // পাতার তারিখ সার্ভারের ঘড়ির অঞ্চলে লেখা হয়; UTC ছাড়া অন্য কিছু হলে Node
-            pages_on: !var("RUST_PAGES").trim().eq_ignore_ascii_case("false") && matches!(var("TZ").as_str(), "" | "UTC" | "Etc/UTC"),
             renderer: Renderer::new(root, production),
             images: ImageHosts::new(),
             lobby: Lobby::new(root),
             store: crate::gateway::Store::from_env(),
-            casino_on: !var("RUST_CASINO").trim().eq_ignore_ascii_case("false"),
             asset_version: ["RENDER_GIT_COMMIT", "ASSET_VERSION"].iter().map(|k| var(k)).find(|v| !v.is_empty()).unwrap_or_else(|| "dev".into()),
             public_url: ["PUBLIC_APP_URL", "BASE_URL"].iter().map(|k| var(k).trim().trim_end_matches('/').to_string()).find(|v| !v.is_empty()),
             community: {
@@ -278,11 +270,8 @@ impl Reads {
             daily_login: Counter::default(),
             bets: Counter::default(),
             accas: Counter::default(),
-            pays_on: !var("RUST_PAYMENTS").trim().eq_ignore_ascii_case("false"),
-            bets_on: !var("RUST_BETS").trim().eq_ignore_ascii_case("false"),
             texts: Languages::new(root),
             origins: std::iter::once(var("PUBLIC_APP_URL")).chain(var("ALLOWED_ORIGINS").split(',').map(String::from)).filter_map(|u| origin_of(&u)).collect(),
-            claims_on: !var("RUST_CLAIMS").trim().eq_ignore_ascii_case("false"),
             switches: Mutex::default(),
             live: tokio::sync::Mutex::default(),
             tournaments: tokio::sync::Mutex::default(),
@@ -295,7 +284,7 @@ impl Reads {
     pub async fn serve<B>(&self, req: &Request<B>, ip: IpAddr) -> Option<Response<Body>> {
         let route = Route::find(req.uri().path())?;
         let h = req.headers();
-        if req.method() != Method::GET || !self.accounts.shared_tally() {
+        if req.method() != Method::GET {
             return None;
         }
         let encoding = accepted(h)?;
@@ -307,6 +296,7 @@ impl Reads {
             return None;
         }
         let me = match user {
+            Some(u) if matches!(route, Route::ChatStatus | Route::ChatHistory) => Some(anyone(u, db).await?),
             Some(u) => Some(standing(u, db).await?),
             None => None,
         };
@@ -420,6 +410,11 @@ impl Reads {
         self.reply(h, Reply { status, cache: Some(route.cache_control()), conditional: status == StatusCode::OK, ..Reply::json(body) }, encoding, fresh.as_ref().or(session.as_ref()), quota)
     }
 
+    pub fn forget_switches(&self) {
+        if let Ok(mut s) = self.switches.lock() {
+            *s = None;
+        }
+    }
     pub async fn switches(&self, db: &Client) -> Option<Switches> {
         if let Some((at, s)) = &*self.switches.lock().ok()? {
             if at.elapsed() < SETTINGS_FOR {
@@ -521,72 +516,72 @@ impl Reads {
         (req.method() == Method::POST).then_some(())?;
         let path = req.uri().path();
         if crate::ewallet::named(path).is_some() {
-            return (self.pays_on && fits(req)).then_some(Action::Ewallet);
+            return fits(req).then_some(Action::Ewallet);
         }
         if crate::words::roomy(path) {
             let d = crate::words::find(path)?;
-            return (self.pages_on && self.accounts.shared_tally() && plain_within(req, crate::words::LARGEST)).then_some(Action::Desk(d));
+            return plain_within(req, crate::words::LARGEST).then_some(Action::Desk(d));
         }
         if path == "/admin/backups/upload" {
-            return (self.pages_on && self.accounts.shared_tally() && plain_within(req, crate::vault::BIGGEST)).then_some(Action::Desk(crate::keep::find(path)?));
+            return plain_within(req, crate::vault::BIGGEST).then_some(Action::Desk(crate::keep::find(path)?));
         }
         small_and_plain(req).then_some(())?;
         if let Some(what) = crate::gateway::Return::find(path) {
-            return (self.pays_on && self.store.is_some()).then_some(Action::Return(what));
+            return Some(Action::Return(what));
         }
         if let Some(d) = crate::desk::find(path).or_else(|| crate::cash::find(path)).or_else(|| crate::judge::find(path)).or_else(|| crate::shelf::find(path)).or_else(|| crate::till::find(path)).or_else(|| crate::words::find(path)).or_else(|| crate::tele::find(path)).or_else(|| crate::keep::find(path)).or_else(|| crate::houses::find(path)).or_else(|| crate::moves::find(path)) {
-            return (self.pages_on && self.accounts.shared_tally()).then_some(Action::Desk(d));
+            return Some(Action::Desk(d));
         }
         if let Some(b) = crate::bits::find(path) {
-            return (self.pages_on && self.accounts.shared_tally()).then_some(Action::Bit(b));
+            return Some(Action::Bit(b));
         }
         if let Some(p) = crate::play::find(path) {
-            return (self.pages_on && self.casino_on).then_some(Action::Play(p));
+            return Some(Action::Play(p));
         }
         if let Some(a) = crate::wallets::find(false, path) {
-            return (self.pages_on && self.casino_on).then_some(Action::Wallets(a));
+            return Some(Action::Wallets(a));
         }
         if let Some(e) = crate::entry::find(path) {
-            return self.pages_on.then_some(Action::Entry(e));
+            return Some(Action::Entry(e));
         }
         if let Some(p) = crate::portal::find(false, path) {
-            return self.pages_on.then_some(Action::Portal(p));
+            return Some(Action::Portal(p));
         }
         if let Some(e) = crate::edit::Edit::find(path) {
-            return self.accounts.on().then_some(Action::Edit(e));
+            return Some(Action::Edit(e));
         }
         if let Some(c) = crate::chores::Chore::find(path) {
-            return self.accounts.on().then_some(Action::Chore(c));
+            return Some(Action::Chore(c));
         }
         if path == crate::recover::NOTE {
-            return self.accounts.on().then_some(Action::Note);
+            return Some(Action::Note);
         }
         if let Some(link) = crate::recover::find(path) {
-            return self.accounts.on().then_some(Action::Recover(link));
+            return Some(Action::Recover(link));
         }
         if let Some(id) = path.strip_prefix("/matches/").and_then(|p| p.strip_suffix("/bet")) {
             (!id.contains('/')).then_some(())?;
             // ০ = ভুল, -১ = এত বড় id হয় না
             let n = livo_core::js::number(&crate::accounts::lenient(&id.replace('+', "%2B")));
             let id = if n > 0.0 && n.fract() == 0.0 && n <= 9_007_199_254_740_991.0 { if n <= f64::from(i32::MAX) { n as i32 } else { -1 } } else { 0 };
-            return self.bets_on.then_some(Action::Bet(Some(id)));
+            return Some(Action::Bet(Some(id)));
         }
         if path == "/accumulator/place" {
-            return self.bets_on.then_some(Action::Bet(None));
+            return Some(Action::Bet(None));
         }
         if let Some(id) = crate::settle::find(path) {
-            return self.bets_on.then_some(Action::Settle(id));
+            return Some(Action::Settle(id));
         }
         if path == crate::gateway::PATH {
-            return (self.pays_on && self.store.is_some()).then_some(Action::Ipn);
+            return Some(Action::Ipn);
         }
         if let Some(what) = Review::find(path) {
-            return self.pays_on.then_some(Action::Review(what));
+            return Some(Action::Review(what));
         }
         if let Some(pay) = Pay::find(path) {
-            return self.pays_on.then_some(Action::Pay(pay));
+            return Some(Action::Pay(pay));
         }
-        self.claims_on.then(|| Claim::find(path).map(Action::Claim))?
+        Claim::find(path).map(Action::Claim)
     }
 
     /// ফর্ম নিজের সাইট থেকেই আসতে হবে; অন্য কিছু হলে None, আর Node আটকায় ও গোনে
@@ -950,6 +945,11 @@ pub async fn allowed(u: &User, db: &Client, resetting: bool) -> Option<Standing>
         .noted()??;
     Some(Standing { coins: row.try_get(0).noted()?, agent: row.try_get(1).noted()? })
 }
+/// সাপোর্টের চ্যাটে: অ্যাকাউন্ট ব্যান, বন্ধ বা পাসওয়ার্ড বদল বাকি থাকলেও সাহায্য চাওয়া যায় (routes/chat.js isAuth)
+pub async fn anyone(u: &User, db: &Client) -> Option<Standing> {
+    let row = db.query_opt("SELECT coins::text, agent_id IS NOT NULL FROM users WHERE id = $1 AND deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.id = agent_id AND a.is_blocked)", &[&u.id]).await.noted()??;
+    Some(Standing { coins: row.try_get(0).noted()?, agent: row.try_get(1).noted()? })
+}
 /// সাধারণ সদস্যের কাজে; এজেন্টের ইউজার হলে None
 pub async fn account(u: &User, db: &Client) -> Option<String> {
     standing(u, db).await.filter(|s| !s.agent).map(|s| s.coins)
@@ -1214,8 +1214,7 @@ async fn badges(user: i32, db: &Client) -> Option<Bytes> {
     Some(json!({ "reward": reward, "mission": mission, "message": message, "inbox": inbox, "total": reward + mission + message }).to_string().into())
 }
 
-/// Rust-এর কেউ এই ঠিকানা চেনে কি না
-#[cfg(test)]
+/// কেউ এই ঠিকানা চেনে কি না; ঠিকানার নম্বর বা নাম অসম্ভব হলেও চেনে না
 pub fn known(method: &str, p: &str) -> bool {
     use crate::*;
     if method == "get" {

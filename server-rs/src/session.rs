@@ -23,7 +23,7 @@ pub struct Sessions {
     secret: Vec<u8>,
     secure: bool,
     rotate_after_ms: f64,
-    persistent: bool,
+    pub persistent: bool,
 }
 
 #[derive(Clone)]
@@ -380,7 +380,7 @@ impl Sessions {
 /// সেশনের পুরোটা, যেকোনো অবস্থায়: ফেরানোর উত্তরে (turned.rs)। express-session-এর নিয়মে পড়া ও লেখা।
 pub struct Whole {
     /// নেই = নতুন অতিথি, কিছু রাখতে হলে তবেই তৈরি হয়
-    sid: Option<String>,
+    pub sid: Option<String>,
     raw: String,
     expire: f64,
     pub sess: Value,
@@ -518,7 +518,10 @@ impl Sessions {
             _ => Turned::Bad,
         })
     }
-    fn hand_refresh(&self, token: &str) {
+    pub fn drop_refresh(&self) {
+        send_cookie("livo_rt", self.forget("livo_rt"));
+    }
+    pub fn hand_refresh(&self, token: &str) {
         send_cookie("livo_rt", self.keep("livo_rt", token, crate::accounts::refresh_cookie_ms()));
     }
     /// লগইন করা অবস্থায় দিনে একবার টোকেন বদল (middleware/persistentSession.js rotateIfDue)। ফেরত: কী হলো
@@ -693,8 +696,6 @@ pub struct Visit {
     pub id: Option<HeaderValue>,
     /// অন্য ঠিকানা থেকে ডাকা GET-এর Origin; কাজের কোডে যায় না, উত্তরে বসে (main.rs)
     pub origin: std::sync::Arc<std::sync::Mutex<Option<HeaderValue>>>,
-    /// উত্তরটা Node দিয়েছে
-    pub node: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// রিফ্রেশ কুকিতে এইমাত্র ফেরানো সেশন: (কুকির মান, sid)
     restored: Made,
     cookies: std::sync::Arc<std::sync::Mutex<Vec<(&'static str, String)>>>,

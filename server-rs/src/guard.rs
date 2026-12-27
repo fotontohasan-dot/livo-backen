@@ -4,16 +4,12 @@
 use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::{Method, Request, Response, StatusCode};
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
 use std::env;
 use std::net::IpAddr;
-use std::sync::RwLock;
 use subtle::ConstantTimeEq;
 
 use crate::{full, Body};
 
-/// শুধু Rust ↔ Node; বাইরে থেকে এই পথ নেই
-pub const INTERNAL: &str = "/__livo/";
 
 pub enum Rule {
     Exact(IpAddr),
@@ -53,7 +49,6 @@ pub struct Guard {
     origin: Option<[u8; 32]>,
     /// None = তালিকায় অচেনা লেখা আছে, Node ঠিক করবে
     admin: Option<Vec<Rule>>,
-    banned: RwLock<HashSet<IpAddr>>,
 }
 
 /// `/^\/(a|b)(\/|$)/i`
@@ -103,15 +98,6 @@ impl Guard {
             own_host,
             origin: (secret.encode_utf16().count() >= 32).then(|| Sha256::digest(secret.as_bytes()).into()),
             admin: var("ADMIN_ALLOWED_IPS").split(',').map(str::trim).filter(|s| !s.is_empty()).map(Rule::parse).collect(),
-            banned: RwLock::default(),
-        }
-    }
-
-    /// Node থেকে আসা তালিকা (প্রতি লাইনে একটা IP)
-    pub fn set_banned(&self, list: &str) {
-        let new = list.lines().filter_map(|l| l.trim().parse::<IpAddr>().ok()).map(|ip| ip.to_canonical()).collect();
-        if let Ok(mut b) = self.banned.write() {
-            *b = new;
         }
     }
 
@@ -121,9 +107,6 @@ impl Guard {
         let target = req.uri().path_and_query().map_or("/", |p| p.as_str());
         let read = req.method() == Method::GET || req.method() == Method::HEAD;
 
-        if path.starts_with(INTERNAL) {
-            return Some(answer(StatusCode::NOT_FOUND, ""));
-        }
         if self.production && self.trusts_client && read && !is_probe(path) && !self.own_host.is_empty() && target.starts_with('/') {
             let proto = text(h, "x-forwarded-proto").split(',').next().unwrap_or("").trim();
             if !proto.is_empty() && proto != "https" {
@@ -136,7 +119,7 @@ impl Guard {
                 return Some(answer(StatusCode::FORBIDDEN, "Forbidden"));
             }
         }
-        if !never_banned(path) && (crate::shield::blocked(ip) || self.banned.read().is_ok_and(|b| b.contains(&ip))) {
+        if !never_banned(path) && crate::shield::blocked(ip) {
             let mut r = answer(StatusCode::FORBIDDEN, "");
             r.headers_mut().insert(header::CONNECTION, HeaderValue::from_static("close"));
             return Some(r);
@@ -172,7 +155,7 @@ mod tests {
     use super::*;
 
     fn guard() -> Guard {
-        Guard { production: false, trusts_client: true, canonical: String::new(), own_host: String::new(), origin: None, admin: Some(vec![]), banned: RwLock::default() }
+        Guard { production: false, trusts_client: true, canonical: String::new(), own_host: String::new(), origin: None, admin: Some(vec![]) }
     }
     fn go(g: &Guard, method: &str, uri: &str, headers: &[(&str, &str)], ip: &str) -> Option<(u16, String)> {
         let mut b = Request::builder().method(method).uri(uri);
@@ -204,19 +187,13 @@ mod tests {
     }
 
     #[test]
-    fn banned_ip_is_stopped_but_money_callbacks_are_not() {
-        let g = guard();
-        g.set_banned("9.9.9.9\nbad\n::ffff:8.8.8.8\n");
+    fn money_callbacks_are_never_banned() {
         for p in ["/", "/css/style.css", "/admin", "/payment/deposit", "/healthy"] {
-            assert_eq!(go(&g, "GET", p, &[], "9.9.9.9").unwrap().0, 403, "{p}");
+            assert!(!never_banned(p), "{p}");
         }
-        assert_eq!(go(&g, "GET", "/", &[], "8.8.8.8").unwrap().0, 403);
         for p in ["/health", "/wallet-callback/db-live/x", "/provider/x", "/payment/ipn", "/telegram/hook"] {
-            assert_eq!(go(&g, "POST", p, &[], "9.9.9.9"), None, "{p}");
+            assert!(never_banned(p), "{p}");
         }
-        assert_eq!(go(&g, "GET", "/", &[], "9.9.9.8"), None);
-        g.set_banned("");
-        assert_eq!(go(&g, "GET", "/", &[], "9.9.9.9"), None);
     }
 
     #[test]

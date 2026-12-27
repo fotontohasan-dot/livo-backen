@@ -20,7 +20,6 @@ use crate::accounts::{hex, ip_key, random_hex, Tally};
 use crate::db::{Db, Noted};
 use crate::phones::{clear, label, post, raise};
 use crate::pg::{first, rows};
-use crate::proxy::Node;
 use crate::reads::{new_id, weak_etag, Reads};
 use crate::session::now_ms;
 use crate::settings::{seal, unseal};
@@ -1057,17 +1056,17 @@ impl Reads {
         };
         Ok(Ready { call, meter, release })
     }
-    pub async fn phone(&self, r: Ready, req: &Parts, body: &[u8], ip: IpAddr, node: &Arc<Node>, token: &str) -> Response<Body> {
+    pub async fn phone(&self, r: Ready, req: &Parts, body: &[u8], ip: IpAddr) -> Response<Body> {
         let meter = &r.meter;
-        self.spoken(&r, req, body, ip, node, token).await.unwrap_or_else(|| {
+        self.spoken(&r, req, body, ip).await.unwrap_or_else(|| {
             eprintln!("[sms] {:?}: কাজটা হয়নি, ফোন পরে আবার পাঠাবে", r.call);
             deny(500, "INTERNAL_ERROR", meter)
         })
     }
-    async fn spoken(&self, r: &Ready, req: &Parts, body: &[u8], ip: IpAddr, node: &Arc<Node>, token: &str) -> Option<Response<Body>> {
+    async fn spoken(&self, r: &Ready, req: &Parts, body: &[u8], ip: IpAddr) -> Option<Response<Body>> {
         let (pool, tz, m) = (&self.jobs, self.business_tz.as_str(), &r.meter);
         let agent = req.headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("");
-        let noted = |action: &str, details: Value| node.told(token, json!({ "kind": "system", "name": "sms-deposit", "action": action, "category": "security", "risk": "high", "details": details, "ip": ip.to_string(), "agent": agent }));
+        let noted = |action: &str, details: Value| crate::back::told(json!({ "kind": "system", "name": "sms-deposit", "action": action, "category": "security", "risk": "high", "details": details, "ip": ip.to_string(), "agent": agent }));
         let settings = async || first(&**pool.get().await?, "SELECT senders, gate_pin_hash FROM sms_settings WHERE id = 1", &[]).await.filter(Value::is_object);
         if let Some(new) = &r.release {
             let result = save(pool, new, body).await?;

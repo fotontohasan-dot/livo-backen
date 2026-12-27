@@ -108,6 +108,21 @@ async fn secure(io: Box<dyn Pipe>, host: &str) -> Result<Box<dyn Pipe>, String> 
     Ok(Box::new(tokio_rustls::TlsConnector::from(tls).connect(name, io).await.map_err(|e| e.to_string())?))
 }
 
+/// ছোট ছবি, ঠিক এই IP থেকেই। ফেরত: (অবস্থা, নতুন ঠিকানা, বডি)
+pub async fn picture(to: &Url<'_>, at: std::net::SocketAddr) -> Result<(u16, Option<String>, Vec<u8>), String> {
+    let tcp: Box<dyn Pipe> = Box::new(tokio::net::TcpStream::connect(at).await.map_err(|e| e.to_string())?);
+    let (mut send, line) = hyper::client::conn::http1::handshake(TokioIo::new(secure(tcp, to.host).await?)).await.map_err(|e| e.to_string())?;
+    tokio::spawn(line);
+    let req = Request::builder().uri(to.path.as_str()).header("host", to.host).header("accept", "image/*").body(full("")).map_err(|_| "ঠিকানা".to_string())?;
+    let res = send.send_request(req).await.map_err(|e| e.to_string())?;
+    let (status, next) = (res.status().as_u16(), res.headers().get("location").and_then(|v| v.to_str().ok()).map(String::from));
+    if status != 200 {
+        return Ok((status, next, Vec::new()));
+    }
+    let body = Limited::new(res.into_body(), 200 * 1024).collect().await.map_err(|_| "too large".to_string())?.to_bytes();
+    Ok((status, None, body.to_vec()))
+}
+
 /// যেকোনো ঠিকানায় একবার অনুরোধ, দরকারে স্থায়ী-IP প্রক্সি দিয়ে (utils/providerProxy.js)। অন্য ঠিকানায় পাঠালে অনুসরণ করা হয় না।
 #[derive(Clone)]
 pub struct Call {

@@ -58,7 +58,7 @@ const SAFE_MARKERS = [
 ];
 
 const SKIP_DIRS = new Set([
-  'node_modules', '.git', 'coverage', 'test-results', 'dist', 'build',
+  'node_modules', 'target', '.git', 'coverage', 'test-results', 'dist', 'build',
   '.next', 'android', 'playwright-report',
 ]);
 

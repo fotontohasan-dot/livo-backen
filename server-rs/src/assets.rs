@@ -86,6 +86,9 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>) -> std::io::
     Ok(())
 }
 
+const VENDOR: &str = "/js/vendor/";
+const LIBRARIES: [(&str, &str); 4] = [("chart.umd.min.js", "chart.js/dist/chart.umd.min.js"), ("confetti.browser.js", "canvas-confetti/dist/confetti.browser.js"), ("three.module.js", "three/build/three.module.js"), ("three.core.js", "three/build/three.core.js")];
+
 impl Assets {
     pub fn load(root: &Path, built_js: bool) -> std::io::Result<Assets> {
         let mut found = Vec::new();
@@ -95,6 +98,12 @@ impl Assets {
             found.retain(|(url, _)| !url.ends_with(".js"));
             walk(&root.join("build/public"), "", &mut found)?;
         }
+        // ব্রাউজারের বাইরের লাইব্রেরি: বিল্ড করা কপি, না থাকলে (ডেভেলপমেন্ট) প্যাকেজ থেকে
+        for (name, from) in LIBRARIES {
+            if let Some(p) = [root.join("build/vendor").join(name), root.join("node_modules").join(from)].into_iter().find(|p| p.is_file()) {
+                found.push((format!("{VENDOR}{name}"), p));
+            }
+        }
         let files = found
             .into_iter()
             .filter(|(url, _)| safe_name(url))
@@ -102,7 +111,7 @@ impl Assets {
                 let ext = url.rsplit('.').next()?;
                 let (_, mime, compressible) = TYPES.iter().find(|t| t.0 == ext)?;
                 let base = url.rsplit('/').next()?;
-                let revalidate = ext == "js" || ext == "css" || REVALIDATE.contains(&base);
+                let revalidate = !url.starts_with(VENDOR) && (ext == "js" || ext == "css" || REVALIDATE.contains(&base));
                 Some((url.clone(), Asset { path, mime, compressible: *compressible, revalidate }))
             })
             .collect();

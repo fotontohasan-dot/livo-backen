@@ -291,7 +291,6 @@ pub struct Asked<'a> {
     pub lobby: &'a Lobby,
     pub languages: &'a crate::texts::Languages,
     /// শুধু অ্যাডমিন পাতায়: Node-এর নিজের অবস্থা জানার পথ ও টোকেন
-    pub node: Option<(&'a crate::proxy::Node, &'a str)>,
     pub path: &'a str,
     /// IP, আর প্রক্সিগুলোর তালিকা যেমন এসেছে
     pub from: (&'a str, &'a str),
@@ -649,7 +648,7 @@ impl Reads {
     }
 
     pub async fn page<B>(&self, req: &Request<B>, ip: IpAddr) -> Option<Response<Body>> {
-        if !self.pages_on || req.method() != Method::GET {
+        if req.method() != Method::GET {
             return None;
         }
         let path = req.uri().path();
@@ -658,7 +657,7 @@ impl Reads {
         let returned = matches!(page, Page::Games) && req.uri().query().is_some_and(|q| q.strip_prefix("from=").is_some_and(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')));
         let query = plain(if returned { None } else { req.uri().query() }, page.query());
         let h: &HeaderMap = req.headers();
-        if matches!(page, Page::Home | Page::Games) && self.lobby.due() && !crate::catalog::node_only() {
+        if matches!(page, Page::Home | Page::Games) && self.lobby.due() {
             // ফাঁকা প্রোভাইডারের গেম আনা; পাতা অপেক্ষা করে না
             let jobs = self.jobs.clone();
             tokio::spawn(async move { crate::catalog::missing(&jobs).await });
@@ -673,6 +672,7 @@ impl Reads {
             return None;
         }
         let tied = match user {
+            Some(u) if path == "/chat" => crate::reads::anyone(u, db).await?.agent,
             Some(u) => crate::reads::allowed(u, db, path == "/profile/security/login-password").await?.agent,
             None => false,
         };
@@ -733,7 +733,7 @@ impl Reads {
             }
             crate::doorman::log(ip, place, &look, agent, false);
         }
-        let ask = Asked { db, user, say: &say, tz: &self.business_tz, query: &query, sid: session.as_ref().map(|s| s.sid()), base_url: base, max_age_ms: self.max_age_ms, english, in_app, referrer: &referrer, captcha, lobby: &self.lobby, languages: &self.texts, node: None, path, from: ("", ""), away: Default::default() };
+        let ask = Asked { db, user, say: &say, tz: &self.business_tz, query: &query, sid: session.as_ref().map(|s| s.sid()), base_url: base, max_age_ms: self.max_age_ms, english, in_app, referrer: &referrer, captcha, lobby: &self.lobby, languages: &self.texts, path, from: ("", ""), away: Default::default() };
         let (view, own) = if tied && path == "/profile" { ("agent/account", own_account(&ask).await?) } else {
             match page.data(&ask).await {
                 Some(d) => d,
@@ -855,7 +855,6 @@ mod tests {
     }
 }
 
-#[cfg(test)]
 pub fn known(p: &str) -> bool {
     Page::find(p).is_some()
 }

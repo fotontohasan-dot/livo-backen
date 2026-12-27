@@ -19,7 +19,6 @@ use crate::gateway::foreign;
 use crate::limits::{Limit, Who, GUEST};
 use crate::pages::{plain, policies};
 use crate::pg::{first, rows};
-use crate::proxy::Node;
 use crate::reads::{broken, Reads, Reply};
 use crate::session::{is_english, now_ms, Open, Session, GUEST_MS, USER_MS};
 use crate::texts::Texts;
@@ -183,7 +182,7 @@ impl Reads {
     /// GET আর POST-এ একই শুরু
     pub async fn caller<'a>(&'a self, h: &'a HeaderMap, path: &'a str, secret: bool, ip: IpAddr, posted: bool, db: &Client) -> Option<Caller<'a>> {
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
-        (self.pages_on && self.accounts.on() && self.accounts.shared_tally() && ip_key(ip).is_some()).then_some(())?;
+        ip_key(ip)?;
         // এই পাতাগুলো no-referrer, তাই নিজের ফর্মেও ব্রাউজার "Origin: null" পাঠায় (app.js CODE_URL_PATHS)
         let hidden = secret && posted && text("origin")? == "null" && text("sec-fetch-site")? == "same-origin";
         let origin = if hidden { None } else { self.same_origin(h)? };
@@ -266,11 +265,10 @@ impl Reads {
         c.page("agent/panel", json!({ "code": place.code, "agent": agent, "view": view, "ledger": ledger, "totals": { "fromAdmin": t["a"], "toAdmin": t["b"] }, "users": users, "userLink": link }), StatusCode::OK, patch, &db).await
     }
 
-    pub async fn gate(&self, place: Place, req: &Parts, body: &[u8], ip: IpAddr, node: &Arc<Node>, gateway: &str) -> Option<Response<Body>> {
+    pub async fn gate(&self, place: Place, req: &Parts, body: &[u8], ip: IpAddr) -> Option<Response<Body>> {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
         let f = Fields::read(text("content-type")?, body)?;
-        (text("x-requested-with")?.is_empty() && req.uri.query().is_none()).then_some(())?;
         let mut db = self.db.get().await?;
         let mut c = self.caller(h, req.uri.path(), true, ip, true, &db).await?;
         let given = Some(f.text("_csrf")?).filter(|t| !t.is_empty()).unwrap_or(text("x-csrf-token")?);
@@ -397,7 +395,7 @@ impl Reads {
                         shown.shift_remove(k);
                     }
                     let o = c.open.as_ref()?;
-                    let v = Visit { reads: self, node, token: gateway, req, ip, agent: text("user-agent")?, fingerprint: Some(text("x-device-fingerprint")?).filter(|v| !v.is_empty()), origin: c.origin, session: o.session.clone(), texts: c.say.clone() };
+                    let v = Visit { reads: self, req, ip, agent: text("user-agent")?, fingerprint: Some(text("x-device-fingerprint")?).filter(|v| !v.is_empty()), origin: c.origin, session: o.session.clone(), texts: c.say.clone() };
                     let tx = db.transaction().await.noted()?;
                     let renew = u["renew"] == true;
                     let mut sess = json!({ "user": shown });
@@ -426,7 +424,7 @@ impl Reads {
         let say = c.say.clone();
         let tx = db.transaction().await.noted()?;
         let no = std::sync::OnceLock::new();
-        let desk = Desk { no: &no, factor: "", came: ("", ""), tx: &tx, me, name: "AGENT", who: &nobody, f: &f, say: &say, back: None, html: Some(true), site: None, tz: &self.business_tz, ip: ip.to_string(), accounts: &self.accounts, languages: &self.texts, node: None, jobs: None };
+        let desk = Desk { no: &no, factor: "", came: ("", ""), tx: &tx, me, name: "AGENT", who: &nobody, f: &f, say: &say, back: None, html: Some(true), site: None, tz: &self.business_tz, ip: ip.to_string(), accounts: &self.accounts, languages: &self.texts, caller: None, jobs: None };
         let served = desk.serve(&place, &home).await.unwrap_or_else(|| {
             let to = match place.what {
                 "add" => format!("{home}/panel?view=create"),
@@ -452,8 +450,8 @@ impl Reads {
         }
         if !done.jobs.is_empty() {
             let what = json!({ "kind": "edited", "what": "admin", "ip": ip.to_string(), "agent": text("user-agent").unwrap_or(""), "jobs": done.jobs });
-            if node.account(gateway, what.clone()).await.is_none() {
-                node.told(gateway, what);
+            if crate::back::account(what.clone()).await.is_none() {
+                crate::back::told(what);
             }
         }
         let message = done.flash.as_ref().map(|(k, m)| json!({ "flash": { *k: [m] } })).unwrap_or_else(|| json!({}));

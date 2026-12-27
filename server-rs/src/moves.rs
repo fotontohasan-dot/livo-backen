@@ -38,19 +38,19 @@ pub fn find(path: &str) -> Option<Deed> {
     (what == "transfers").then(|| deed("moves-game", &n))?
 }
 
-fn pick(row: &Value, keys: &[&str]) -> Value {
+pub fn pick(row: &Value, keys: &[&str]) -> Value {
     keys.iter().filter_map(|k| Some((k.to_string(), row.get(*k)?.clone()))).collect::<Map<_, _>>().into()
 }
 fn text(v: &Value) -> Option<String> {
     v.as_str().map(String::from).or_else(|| (!v.is_null()).then(|| v.to_string()))
 }
-const MOVE: [&str; 20] = [
+pub const MOVE: [&str; 20] = [
     "id", "transfer_no", "user_id", "username", "login_name", "direction", "amount", "provider_amount", "status", "source", "local_debited", "local_credited", "provider_code", "provider_message", "check_attempts", "last_checked_at",
     "resolved_at", "resolved_by", "created_at", "updated_at",
 ];
 const DEBT: &str = "id, user_id, login_name, transfer_no, transfer_type, round_no, payout_amount, deducted, bad_amount, bad_amount_bdt, status, note, created_at, resolved_at";
 /// services/dbGaming/wallet.js publicTransfer
-fn shown(t: &Value) -> Option<Map<String, Value>> {
+pub fn shown(t: &Value) -> Option<Map<String, Value>> {
     json!({ "provider": t["provider"], "transferNo": t["transfer_no"], "direction": t["direction"], "amount": js::num(dec(&t["amount"])?), "status": t["status"], "createdAt": t["created_at"], "resolvedAt": t["resolved_at"] }).as_object().cloned()
 }
 

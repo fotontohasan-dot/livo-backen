@@ -114,7 +114,7 @@ pub fn never_sent(r: &Refusal) -> bool {
 
 /// (নাম, পথ, v2-তেও আছে, টাকার কল, তথ্যের সার্ভার, পাতার হেডার লাগে না)
 type End = (&'static str, &'static str, bool, bool, bool, bool);
-const ENDS: [End; 19] = [
+const ENDS: [End; 25] = [
     ("create", "/api/merchant/create/v1", true, false, false, false),
     ("fastGame", "/api/merchant/fastGame/v1", true, true, false, false),
     ("balance", "/api/merchant/balance/v1", false, false, false, false),
@@ -134,6 +134,12 @@ const ENDS: [End; 19] = [
     ("reportPlayer", "/data/merchant/reportPlayer/v1", false, false, true, false),
     ("matchAccountChange", "/data/merchant/matchAccountChange/v1", false, false, true, false),
     ("onlineUsers", "/data/merchant/onlineUsers/v1", false, false, true, false),
+    ("activityRecord", "/data/merchant/activityRecord/v1", false, false, true, false),
+    ("rewardRecordList", "/data/merchant/rewardRecordList/v1", false, false, true, false),
+    ("lives", "/data/merchant/lives/v2", false, false, true, false),
+    ("queryAbnormalBettingData", "/data/merchant/queryAbnormalBettingData/v1", false, false, true, false),
+    ("goodRoadTables", "/data/merchant/goodRoadTables/v1", false, false, true, false),
+    ("playerIsOnline", "/data/merchant/playerIsOnline/v1", false, false, true, true),
 ];
 /// মুদ্রা অনুযায়ী সবচেয়ে ছোট জমা (নথির ৪.৪)
 const LEAST: [(&str, f64); 32] = [
@@ -251,6 +257,15 @@ impl Config {
             p.push(format!("DB_LIVE_RATE required when DB_LIVE_CURRENCY={} (provider units per 1 BDT)", self.currency));
         }
         p
+    }
+    /// নিজের চাবিতে সই ও গোপন লেখা খুলে মেলানো, নেট ছাড়া
+    pub fn self_test(&self) -> Value {
+        let source = json!({ "loginName": format!("{}selftest", self.prefix), "timestamp": 1_700_000_000_000_i64 }).to_string();
+        let back = seal(source.as_bytes(), self.aes.as_bytes(), self.iv()).and_then(|s| crate::dbg::open(&s, self.aes.as_bytes(), self.iv()));
+        match back {
+            Some(b) => json!({ "ok": b == source, "aes": format!("aes-{}-{}", self.aes.len() * 8, if self.cbc { "cbc" } else { "ecb" }), "envelopeFields": ["merchantCode", "params", "signature"] }),
+            None => json!({ "ok": false, "error": "DB_LIVE_SECRET_KEY must be 16, 24 or 32 bytes" }),
+        }
     }
     pub fn ready(&self) -> bool {
         self.problems().is_empty()
@@ -376,7 +391,7 @@ impl Config {
         }
     }
 
-    fn name(&self, login: &str) -> Done<Value> {
+    pub fn name(&self, login: &str) -> Done<Value> {
         let bad = |code: &str| Err(refuse(LOCAL, code, None, Value::Null));
         if !self.prefix.is_empty() && !login.starts_with(&self.prefix) {
             return bad("10000");

@@ -106,7 +106,11 @@ fn fill(text: String, list: &[(&str, &str)]) -> String {
 
 impl Desk<'_> {
     /// ফর্মের টাকার ঘর: ১ থেকে max, পূর্ণ সংখ্যা (middleware/validate.js requireAmount)
+    /// টাকার ঘর; ঠিক না হলে আগের পাতায় বার্তাসহ
     pub fn amount(&self, max: i32) -> Option<i32> {
+        self.taka(max).or_else(|| self.deny(self.back.clone().unwrap_or_else(|| "/admin".into()), "validate_invalid_amount"))
+    }
+    pub fn taka(&self, max: i32) -> Option<i32> {
         let n = match self.f.raw("amount") {
             serde_json::Value::Null => return None,
             v => js::number(&js::string(v)),

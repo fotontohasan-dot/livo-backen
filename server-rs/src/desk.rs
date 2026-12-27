@@ -7,7 +7,6 @@ use hyper::{header, Response, StatusCode};
 use livo_core::{js, money};
 use serde_json::{json, Map, Value};
 use std::net::IpAddr;
-use std::sync::Arc;
 use tokio_postgres::types::ToSql;
 use tokio_postgres::Transaction;
 
@@ -18,7 +17,6 @@ use crate::limits::{Limit, Who, ADMIN, USER};
 use crate::pages::host_of;
 use crate::panel::{normal_popup, SUPER_ONLY};
 use crate::pg::{first, rows};
-use crate::proxy::Node;
 use crate::assets::accepted;
 use crate::reads::{broken, request_id, Reads, Reply};
 use crate::session::{is_english, User};
@@ -130,7 +128,8 @@ pub fn find(path: &str) -> Option<Deed> {
 }
 
 /// ফর্ম বা JSON-এর ঘরগুলো; একই নাম বারবার এলে তালিকা (qs-এর মতো)
-pub struct Fields(Map<String, Value>, Option<(String, Vec<u8>)>);
+/// ঘরগুলো, ফাইল, আর JSON-এর সংখ্যা ও হ্যাঁ/না লেখা হিসেবে
+pub struct Fields(Map<String, Value>, Option<(String, Vec<u8>)>, std::collections::HashMap<String, String>);
 impl Fields {
     pub fn read(kind: &str, body: &[u8]) -> Option<Fields> {
         let mut out: Map<String, Value> = Map::new();
@@ -170,17 +169,15 @@ impl Fields {
             // অন্য ধরনের বডি কেউ পড়ে না
             _ => {}
         }
-        Some(Fields(out, file))
+        let texts = out.iter().filter(|(_, v)| v.is_number() || v.is_boolean()).map(|(k, v)| (k.clone(), js::string(v))).collect();
+        Some(Fields(out, file, texts))
     }
     pub fn whole(self) -> Value {
         self.0.into()
     }
-    /// লেখা; না থাকলে ফাঁকা। লেখা ছাড়া অন্য কিছু হলে None
+    /// লেখা; না থাকলে, বা তালিকা কি বস্তু হলে ফাঁকা
     pub fn text(&self, k: &str) -> Option<&str> {
-        match self.0.get(k) {
-            None => Some(""),
-            Some(v) => v.as_str(),
-        }
+        Some(self.0.get(k).and_then(Value::as_str).or_else(|| self.2.get(k).map(String::as_str)).unwrap_or(""))
     }
     pub fn file(&self, k: &str) -> Option<&[u8]> {
         self.1.as_ref().filter(|(n, _)| n == k).map(|(_, b)| b.as_slice())
@@ -195,8 +192,9 @@ impl Fields {
         match self.0.get(k) {
             None => Some(Vec::new()),
             Some(Value::String(s)) => Some(if s.is_empty() { Vec::new() } else { vec![s.clone()] }),
-            Some(Value::Array(a)) => a.iter().map(|v| v.as_str().map(String::from)).collect(),
-            Some(_) => None,
+            Some(Value::Array(a)) => Some(a.iter().filter(|v| !v.is_null() && !v.is_object() && !v.is_array()).map(js::string).collect()),
+            Some(Value::Object(_) | Value::Null) => Some(Vec::new()),
+            Some(v) => Some(vec![js::string(v)]),
         }
     }
     /// middleware/validate.js sanitizeText
@@ -428,7 +426,8 @@ pub struct Desk<'a> {
     pub accounts: &'a crate::accounts::Accounts,
     pub languages: &'a crate::texts::Languages,
     /// Node, তার টোকেন আর অনুরোধের পরিচয় (কাজের আগেই কিছু জানাতে হলে)
-    pub node: Option<(&'a Arc<Node>, &'a str, Value)>,
+    /// কে করছে, পরের কাজে লেখার জন্য
+    pub caller: Option<Value>,
     /// নিয়মিত কাজের সংযোগ
     pub jobs: Option<&'a std::sync::Arc<crate::db::Db>>,
 }
@@ -456,12 +455,11 @@ impl Desk<'_> {
     pub async fn run(&self, sql: &str, args: Args<'_>) -> Option<u64> {
         self.tx.execute(sql, args).await.noted()
     }
-    /// COMMIT-এর আগেই Node-এর কাজ
+    /// COMMIT-এর আগেই করার কাজ
     pub async fn ahead(&self, jobs: Value) -> Option<()> {
-        let (node, token, who) = self.node.as_ref()?;
-        let mut what = who.clone();
+        let mut what = self.caller.clone()?;
         what["jobs"] = jobs;
-        node.account(token, what).await.map(|_| ())
+        crate::back::account(what).await.map(|_| ())
     }
     /// প্রথম সারি; না থাকলে Null
     pub async fn row(&self, sql: &str, args: Args<'_>) -> Option<Value> {
@@ -1345,14 +1343,13 @@ fn abroad(v: &str) -> Option<String> {
 }
 
 impl Reads {
-    pub async fn desk(&self, d: Deed, req: &Parts, body: &[u8], ip: IpAddr, node: &Arc<Node>, gateway: &str) -> Option<Response<Body>> {
+    pub async fn desk(&self, d: Deed, req: &Parts, body: &[u8], ip: IpAddr) -> Option<Response<Body>> {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
         let origin = self.same_origin(h)?;
         let f = Fields::read(text("content-type")?, body)?;
         // ফাইল-ফর্মের জায়গায় Node ঠিকানাটা JSON-এ দেয়
         let xhr = matches!(d.name, "roles-import" | "vault-upload") && text("x-requested-with")?.eq_ignore_ascii_case("xmlhttprequest");
-        (xhr || text("x-requested-with")?.is_empty()).then_some(())?;
         (f.1.is_none() || matches!(d.name, "roles-import" | "vault-upload")).then_some(())?;
         let mut db = self.db.get().await?;
         let admin = self.sessions.load_admin(h, &db).await?;
@@ -1367,23 +1364,23 @@ impl Reads {
         if req.uri.path().contains("/api/") {
             general = (&crate::limits::API, self.api.hit(Who::User(user.id), &crate::limits::API)?);
         }
-        (ip.is_ipv4() && self.accounts.shared_tally() && self.accounts.on()).then_some(())?;
         // সীমাগুলো Node-এর ক্রমে; হেডারে শেষেরটা
+        let place = crate::accounts::ip_key(ip)?.replacen("ip:", "", 1);
         let mut limits: Vec<(String, &'static Limit)> = Vec::new();
         if !d.side {
-            limits.push((format!("rl:adminaction:{ip}"), &ADMIN));
+            limits.push((format!("rl:adminaction:{place}"), &ADMIN));
         }
         if d.twice {
-            limits.push((format!("rl:adminaction:{ip}"), &ADMIN));
+            limits.push((format!("rl:adminaction:{place}"), &ADMIN));
         }
         if d.money || matches!(d.name, "coins-add" | "coins-remove" | "freebet") {
-            limits.push((format!("rl:adminfinancial:{ip}"), &MONEY));
+            limits.push((format!("rl:adminfinancial:{place}"), &MONEY));
         }
         if matches!(d.name, "house-test" | "house-notice") {
-            limits.push((format!("rl:tgtest:{ip}"), &TESTS));
+            limits.push((format!("rl:tgtest:{place}"), &TESTS));
         }
         if d.saves {
-            limits.push((format!("rl:tgsave:{ip}"), &MONEY));
+            limits.push((format!("rl:tgsave:{place}"), &MONEY));
         }
         // অঙ্ক ভুল হলে কোড দেখার আগেই ফেরত (middleware/validate.js requireAmount)
         let amount = match f.raw("amount") {
@@ -1432,7 +1429,7 @@ impl Reads {
                 tx.batch_execute("SAVEPOINT deed").await.noted()?;
             }
             let referer = text("referer")?;
-            let desk = Desk { no: &no, factor, came: (referer, host), tx: &tx, me: user.id, name, who: &who, f: &f, say: &say, back: Some(crate::turned::came_from(referer, host, "/admin")), html: prefers_html(text("accept")?), site: self.base_url(proto, host), tz: &self.business_tz, ip: ip.to_string(), accounts: &self.accounts, languages: &self.texts, node: Some((node, gateway, caller.clone())), jobs: Some(&self.jobs) };
+            let desk = Desk { no: &no, factor, came: (referer, host), tx: &tx, me: user.id, name, who: &who, f: &f, say: &say, back: Some(crate::turned::came_from(referer, host, "/admin")), html: prefers_html(text("accept")?), site: self.base_url(proto, host), tz: &self.business_tz, ip: ip.to_string(), accounts: &self.accounts, languages: &self.texts, caller: Some(caller.clone()), jobs: Some(&self.jobs) };
             if let Some(done) = desk.go(&d).await {
                 return Some((done, tx.commit().await.noted().is_some()));
             }
@@ -1498,8 +1495,8 @@ impl Reads {
             let mut what = caller;
             what["jobs"] = done.jobs.clone().into();
             // Node-এর ক্যাশ মোছার আগে উত্তর গেলে পরের পাতায় পুরনোটা দেখাতে পারে
-            if node.account(gateway, what.clone()).await.is_none() {
-                node.told(gateway, what);
+            if crate::back::account(what.clone()).await.is_none() {
+                crate::back::told(what);
             }
         }
         let flash = done.flash.as_ref().map(|(k, m)| (*k, m.as_str()));
@@ -1508,7 +1505,7 @@ impl Reads {
             // COMMIT হয়ে গেছে: পাতা না বানানো গেলে আবার চেষ্টা নয়
             let address = ip.to_string();
             let none = Default::default();
-            let ask = crate::pages::Asked { db: &db, user: Some(user), say: &say, tz: &self.business_tz, query: &none, sid: Some(admin.session.sid()), base_url: None, max_age_ms: self.max_age_ms, english: is_english(Some(&admin.session), h), in_app: false, referrer: "", captcha: Value::Null, lobby: &self.lobby, languages: &self.texts, node: Some((node, gateway)), path: &path, from: (&address, ""), away: Default::default() };
+            let ask = crate::pages::Asked { db: &db, user: Some(user), say: &say, tz: &self.business_tz, query: &none, sid: Some(admin.session.sid()), base_url: None, max_age_ms: self.max_age_ms, english: is_english(Some(&admin.session), h), in_app: false, referrer: "", captcha: Value::Null, lobby: &self.lobby, languages: &self.texts, path: &path, from: (&address, ""), away: Default::default() };
             let page = async {
                 let spot = crate::admin::find(&path).or_else(|| crate::watch::find(&path)).or_else(|| crate::panel::find(&path))?;
                 let (view, mut own) = match spot.load(&ask, &who, None).await? {

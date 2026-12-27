@@ -17,7 +17,6 @@ use crate::accounts::{form, hex, ip_key, Id, Tally};
 use crate::db::Noted;
 use crate::gateway::foreign;
 use crate::limits::{Limit, Who, GUEST, USER};
-use crate::proxy::Node;
 use crate::reads::{agent_of, broken, Reads, Reply};
 use crate::session::is_english;
 use crate::Body;
@@ -62,28 +61,83 @@ fn code_hash(user: i32, code: &str) -> Option<String> {
 }
 
 /// পুরনো সব সেশন বাতিল, সকেট বন্ধ, অডিট, মালিককে জানানো Node করে; সে না পারলে সেশন এখানেই বাতিল, বাকিটা পরে আবার
-pub async fn sign_out(db: &Client, user: i32, what: Value, node: &Arc<Node>, gateway: &str) {
-    if node.account(gateway, what.clone()).await.is_none() {
+pub async fn sign_out(db: &Client, user: i32, what: Value) {
+    if crate::back::account(what.clone()).await.is_none() {
         db.execute("DELETE FROM user_sessions WHERE sess->'user'->>'id' = $1::text", &[&user.to_string()]).await.noted();
         db.execute("UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL", &[&user]).await.noted();
-        node.told(gateway, what);
+        crate::back::told(what);
     }
 }
 
+/// রিসেট পাতা থেকে সাপোর্টে লেখা বার্তা: চালু কোডের অনুরোধে জমা (না থাকলে নতুন অনুরোধ), মিনিটে একটাই, আর মালিককে Telegram-এ
+pub async fn noted(pool: &Arc<crate::db::Db>, who: &str, note: &str, ip: &str, agent: &str) -> Option<()> {
+    const LETTERS: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    let note = crate::seamless::cut(note, 300);
+    let id = Id::of(who)?;
+    let mut db = pool.get().await?;
+    let u = db.query_opt(&format!("SELECT id, username::text, phone::text FROM users WHERE {} LIMIT 1", id.parts().2), &[&id.parts().1]).await.noted()??;
+    let (user, name, phone): (i32, String, Option<String>) = (u.try_get(0).noted()?, u.try_get(1).noted()?, u.try_get(2).noted()?);
+    let tx = db.transaction().await.noted()?;
+    // একসাথে আসা দুই বার্তা যেন দুটো কোড না বানায়
+    tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&format!("pwreset:{user}")]).await.noted()?;
+    tx.query_opt("SELECT id FROM users WHERE id = $1 AND LOWER(COALESCE(NULLIF(role, ''), 'user')) = 'user' AND COALESCE(role_key, '') = '' AND agent_id IS NULL AND deleted_at IS NULL AND NOT COALESCE(is_banned, false) FOR UPDATE", &[&user]).await.noted()??;
+    tx.execute("UPDATE password_reset_requests SET status = 'expired' WHERE user_id = $1 AND status = 'pending' AND expires_at <= NOW()", &[&user]).await.noted()?;
+    let open = tx.query_opt("SELECT id FROM password_reset_requests WHERE user_id = $1 AND status = 'pending' LIMIT 1", &[&user]).await.noted()?;
+    let request: i32 = match open {
+        Some(r) => r.try_get(0).noted()?,
+        None => {
+            let mut code = String::new();
+            while code.len() < 8 {
+                let mut b = [0u8; 1];
+                getrandom::fill(&mut b).ok()?;
+                // সমান সুযোগ: তালিকার গুণিতকের বাইরে পড়লে আবার
+                if usize::from(b[0]) < 256 / LETTERS.len() * LETTERS.len() {
+                    code.push(char::from(LETTERS[usize::from(b[0]) % LETTERS.len()]));
+                }
+            }
+            let cut = |s: &str, n: usize| (!s.is_empty()).then(|| s.chars().take(n).collect::<String>());
+            tx.query_one(
+                "INSERT INTO password_reset_requests (user_id, code_hash, code_encrypted, requested_ip, requested_ua, expires_at) VALUES ($1, $2, $3, $4, $5, NOW() + $6::float8 * INTERVAL '1 minute') RETURNING id",
+                &[&user, &code_hash(user, &code)?, &crate::settings::seal(&code)?, &cut(ip, 64), &cut(agent, 255), &(crate::pages::code_minutes() as f64)],
+            )
+            .await
+            .noted()?
+            .try_get(0)
+            .noted()?
+        }
+    };
+    let kept = tx
+        .execute(
+            "UPDATE password_reset_requests SET user_note = RIGHT(COALESCE(user_note || E'\\n', '') || to_char(NOW() AT TIME ZONE 'Asia/Dhaka', 'DD Mon HH24:MI') || ' — ' || $2, 1000), note_at = NOW()
+              WHERE id = $1 AND status = 'pending' AND (note_at IS NULL OR note_at < NOW() - INTERVAL '60 seconds')",
+            &[&request, &note],
+        )
+        .await
+        .noted()?;
+    tx.commit().await.noted()?;
+    if kept == 1 {
+        use crate::wire::{clip, html};
+        let phone = phone.filter(|p| !p.is_empty()).map(|p| format!(" · 📱 {}", html(&clip(&p, 20)))).unwrap_or_default();
+        let lines = ["💬 <b>পাসওয়ার্ড রিসেট — ইউজারের বার্তা</b>".to_string(), format!("ইউজার: {} (user_id: {user}){phone}", html(&clip(&name, 100))), format!("অনুরোধ #{request}"), String::new(), html(&note), String::new(), format!("পরিচয় যাচাই করে রেজিস্টার করা নম্বরে কোড পাঠান: {}/admin/password-resets", html(crate::sync::site()))];
+        crate::wire::post(pool, "support", lines.join("\n"), true);
+    }
+    Some(())
+}
+
 impl Reads {
-    pub async fn recover(&self, link: Option<String>, req: &Parts, body: &[u8], ip: IpAddr, node: &Arc<Node>, gateway: &str) -> Option<Response<Body>> {
+    pub async fn recover(&self, link: Option<String>, req: &Parts, body: &[u8], ip: IpAddr) -> Option<Response<Body>> {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
         // এই পাতাগুলো no-referrer, তাই নিজের ফর্মেও ব্রাউজার "Origin: null" পাঠায় (app.js CODE_URL_PATHS)
         let hidden = text("origin")? == "null" && text("sec-fetch-site")? == "same-origin";
         let origin = if hidden { None } else { self.same_origin(h)? };
-        (self.accounts.on() && text("content-type")?.split(';').next()?.trim() == "application/x-www-form-urlencoded").then_some(())?;
+        crate::accounts::formish(text("content-type")?).then_some(())?;
         let f = form(body, &["_csrf", "identifier", "code", "password", "confirmPassword"])?;
         let get = |k: &str| f.get(k).map_or("", String::as_str);
         let plain = get("password");
         let mut db = self.db.get().await?;
         let session = self.sessions.load(h, &db).await??;
-        (self.sessions.csrf_ok(&session, get("_csrf")) && !self.switches(&db).await?.maintenance).then_some(())?;
+        (self.sessions.csrf_ok(&session, if get("_csrf").is_empty() { text("x-csrf-token")? } else { get("_csrf") }) && !self.switches(&db).await?.maintenance).then_some(())?;
         let texts = self.texts.get(is_english(Some(&session), h))?;
         let accept = text("accept")?;
         match &session.user {
@@ -173,7 +227,7 @@ impl Reads {
         };
 
         let what = json!({ "kind": "reset", "user": id, "username": name, "via": if link.is_some() { "reset_link" } else { "admin_code" }, "token": link.as_deref().map(hex), "ip": ip.to_string(), "ua": agent_of(h), "english": is_english(Some(&session), h) });
-        sign_out(&db, id, what, node, gateway).await;
+        sign_out(&db, id, what).await;
         let good = texts.get("auth_password_reset_success");
         // নিজের লগইন করা সেশনও এইমাত্র বাতিল হয়েছে, বার্তা রাখার নতুন একটা
         let own = if session.user.as_ref().is_some_and(|u| u.id == id) { self.sessions.guest(&db, None, &json!({ "flash": { "success": [good] } })).await } else { None };
@@ -241,13 +295,13 @@ impl Reads {
 
 impl Reads {
     /// লগইন ছাড়া সাপোর্টে বার্তা। অ্যাকাউন্ট থাকুক বা না থাকুক একই উত্তর; অনুরোধে জমা রাখা ও অ্যাডমিনকে জানানো Node করে, পরে।
-    pub async fn note(&self, req: &Parts, body: &[u8], ip: IpAddr, node: &Arc<Node>, gateway: &str) -> Option<Response<Body>> {
+    pub async fn note(&self, req: &Parts, body: &[u8], ip: IpAddr) -> Option<Response<Body>> {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
         // ফর্মটা /reset-password/code পাতায়, সেটা no-referrer (app.js NULL_ORIGIN_FORMS)
         let hidden = text("origin")? == "null" && text("sec-fetch-site")? == "same-origin";
         let origin = if hidden { None } else { self.same_origin(h)? };
-        (text("content-type")?.split(';').next()?.trim() == "application/x-www-form-urlencoded").then_some(())?;
+        crate::accounts::formish(text("content-type")?).then_some(())?;
         let f = form(body, &["_csrf", "identifier", "message", "website"])?;
         let get = |k: &str| f.get(k).map_or("", String::as_str);
         let who: String = js::trim(get("identifier")).chars().take(254).collect();
@@ -256,7 +310,7 @@ impl Reads {
         let said = js::trim(&clean);
         let db = self.db.get().await?;
         let session = self.sessions.load(h, &db).await??;
-        (self.sessions.csrf_ok(&session, get("_csrf")) && !self.switches(&db).await?.maintenance).then_some(())?;
+        (self.sessions.csrf_ok(&session, if get("_csrf").is_empty() { text("x-csrf-token")? } else { get("_csrf") }) && !self.switches(&db).await?.maintenance).then_some(())?;
         let texts = self.texts.get(is_english(Some(&session), h))?;
         let accept = text("accept")?;
         match &session.user {
@@ -280,7 +334,7 @@ impl Reads {
         let trap = !js::trim(get("website")).is_empty();
         let missing = !trap && (who.is_empty() || said.is_empty());
         if !trap && !missing && id.is_some() {
-            node.told(gateway, json!({ "kind": "resetnote", "identifier": who, "note": said, "ip": ip.to_string(), "ua": agent_of(h), "english": is_english(Some(&session), h) }));
+            crate::back::told(json!({ "kind": "resetnote", "identifier": who, "note": said, "ip": ip.to_string(), "ua": agent_of(h), "english": is_english(Some(&session), h) }));
         }
         let (kind, key) = if missing { ("error", "reset_msg_required") } else { ("success", "reset_msg_sent") };
         self.sessions.remember(&session, Some((kind, &texts.get(key))), None, &db).await;

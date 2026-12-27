@@ -24,9 +24,8 @@ static ROOT: OnceLock<PathBuf> = OnceLock::new();
 pub fn set_root(root: PathBuf) {
     ROOT.set(root).ok();
 }
-/// নকল বা অসম্পূর্ণ প্রোভাইডার বসানো থাকলে তালিকার কাজ Node-এর
-pub fn node_only() -> bool {
-    ["MOCK_CASINO", "DB_GAMES"].iter().any(|p| ["API_URL", "AGENT_ID", "SECRET"].iter().all(|k| std::env::var(format!("{p}_{k}")).is_ok_and(|v| !v.trim().is_empty())))
+pub fn root() -> PathBuf {
+    ROOT.get().cloned().unwrap_or_default()
 }
 
 #[derive(Clone, Default)]
@@ -76,7 +75,7 @@ pub fn safe_picture(raw: &str) -> Option<String> {
 }
 
 // ---------- Scorpio ----------
-fn picture(g: &Value) -> Option<String> {
+pub fn picture(g: &Value) -> Option<String> {
     const NAMES: [&str; 15] = ["gameImage", "gameIcon", "image", "imageUrl", "image_url", "icon", "iconUrl", "img", "imgUrl", "thumbnail", "thumbnailUrl", "thumb", "logo", "cover", "picture"];
     // EGT: ছবি একটা বস্তু; কার্ড বর্গাকার, তাই squareTile আগে
     const PATHS: [&[&str]; 8] = [&["mobile", "squareTile"], &["squareTile"], &["desktop", "squareTile"], &["mobile", "icon", "medium"], &["desktop", "landscapeTile"], &["mobile", "icon", "small"], &["desktop", "gameCover"], &["mobile", "verticalTile", "small"]];

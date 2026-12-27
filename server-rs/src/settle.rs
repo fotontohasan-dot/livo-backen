@@ -323,9 +323,7 @@ impl Reads {
         let texts = self.texts.get(is_english(Some(&admin.session), h))?;
         let to = crate::turned::came_from(text("referer")?, text("host")?, "/admin");
         self.general.hit(Who::User(user.id), &USER)?;
-        // IPv6-এর ঠিকানা-ভাগ Node ঠিক করে
-        (ip.is_ipv4() && self.accounts.shared_tally()).then_some(())?;
-        let tally = Tally::add(&db, vec![format!("rl:adminaction:{ip}")]).await?;
+        let tally = Tally::add(&db, vec![crate::accounts::ip_key(ip)?.replacen("ip:", "rl:adminaction:", 1)]).await?;
         let used = *tally.hits.first()?;
         if used.0 > ADMIN.max as i32 {
             tally.undo(&db).await;

@@ -424,7 +424,7 @@ pub async fn bets(db: &Client, query: &HashMap<String, String>, tz: &str, id: i3
     let one_of = |v: &str, list: &[&str]| list.contains(&v).then(|| v.to_string());
     let day = |v: &str| {
         let good = v.len() == 10 && v.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() });
-        if good { v.to_string() } else { String::new() }
+        if good && crate::admin::normal_day(v).is_some() { v.to_string() } else { String::new() }
     };
     let tab = one_of(q("tab"), &TABS).unwrap_or_else(|| "all".into());
     let status = one_of(q("status"), &["won", "lost", "pending", "void"]).unwrap_or_default();

@@ -1037,11 +1037,12 @@ async fn user(a: &Asked<'_>, id: i32) -> Option<Out> {
 
 impl Reads {
     /// দ্বিতীয় মান: Node-এর ভাগের কাজ (সকেটে জানানো)
-    pub async fn admin<B>(&self, req: &Request<B>, ip: IpAddr, node: &crate::proxy::Node, gateway: &str) -> Option<(Response<Body>, Option<Value>)> {
+    pub async fn admin<B>(&self, req: &Request<B>, ip: IpAddr) -> Option<(Response<Body>, Option<Value>)> {
         let path = req.uri().path();
         let spot = seek(path)?;
         let plain = *req.method() == Method::GET;
-        (self.pages_on && self.accounts.shared_tally() && plain).then_some(())?;
+        // ভুল নম্বর হলে আগের পাতায় ফেরত, বার্তাসহ
+        (plain && (spot.id != 0 || !crate::turned::counted("get", path))).then_some(())?;
         let h = req.headers();
         let origin = self.same_origin(h)?;
         let mut asked = query(req.uri().query());
@@ -1076,7 +1077,7 @@ impl Reads {
             let say = self.texts.get(english)?;
             let proto = h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map_or("http", str::trim);
             let base_url = self.base_url(proto, host);
-            let ask = Asked { db: &db, user: Some(user), say: &say, tz: &self.business_tz, query: &asked, sid: Some(admin.session.sid()), base_url, max_age_ms: self.max_age_ms, english, in_app: false, referrer: "", captcha: Value::Null, lobby: &self.lobby, languages: &self.texts, node: Some((node, gateway)), path, from: (&address, h.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("")), away: Default::default() };
+            let ask = Asked { db: &db, user: Some(user), say: &say, tz: &self.business_tz, query: &asked, sid: Some(admin.session.sid()), base_url, max_age_ms: self.max_age_ms, english, in_app: false, referrer: "", captcha: Value::Null, lobby: &self.lobby, languages: &self.texts, path, from: (&address, h.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("")), away: Default::default() };
             let private = Some("no-store, private");
             let Some(out) = spot.load(&ask, &who, req.uri().query()).await else {
                 // সারিটা নেই

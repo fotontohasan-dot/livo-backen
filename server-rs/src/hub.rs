@@ -9,7 +9,7 @@ use hyper_util::rt::TokioIo;
 use livo_core::js;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
@@ -37,14 +37,6 @@ const CHATS: u32 = 15;
 const LONGEST: usize = 4000;
 const PING: Duration = Duration::from_secs(25);
 const PONG: Duration = Duration::from_secs(20);
-
-static ON: AtomicBool = AtomicBool::new(false);
-pub fn on() -> bool {
-    ON.load(Ordering::Relaxed)
-}
-pub fn open() {
-    ON.store(true, Ordering::Relaxed);
-}
 
 enum Out {
     Text(String),
@@ -287,7 +279,7 @@ pub fn script<B>(req: &Request<B>) -> Option<Response<Body>> {
         let mut out = Vec::new();
         brotli::BrotliCompress(&mut &FILE[..], &mut out, &brotli::enc::BrotliEncoderParams { quality: 9, ..Default::default() }).map(|_| out).unwrap_or_default()
     });
-    (on() && *req.method() == hyper::Method::GET && req.uri().path() == "/socket.io/socket.io.js").then_some(())?;
+    (*req.method() == hyper::Method::GET && req.uri().path() == "/socket.io/socket.io.js").then_some(())?;
     let head = |k: header::HeaderName| req.headers().get(k).and_then(|v| v.to_str().ok()).unwrap_or("");
     let base = Response::builder().header("cache-control", "public, max-age=0").header("etag", TAG).header("vary", "Accept-Encoding").header("x-content-type-options", "nosniff").header("cross-origin-resource-policy", "same-origin");
     if head(header::IF_NONE_MATCH).contains(TAG) {
@@ -480,18 +472,6 @@ pub async fn advance(db: &Arc<Db>, user: i32, admin: bool) {
 }
 
 /// Node থেকে আসা একটা খবর: {rooms, event, payload} বা {rooms, kick}; ঘর-ছাঁটাই সেখানেই হয়েছে
-pub fn relay(line: &str) {
-    let Ok(v) = serde_json::from_str::<Value>(line) else { return };
-    let rooms: Vec<&str> = v["rooms"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-    if v["kick"] == true {
-        rooms.iter().for_each(|r| kick(r));
-    } else if let Some(e) = v["event"].as_str() {
-        send(&rooms, e, &v["payload"]);
-    } else if let Some(u) = v["forget"].as_i64() {
-        forget(u as i32);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

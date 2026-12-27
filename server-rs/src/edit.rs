@@ -6,7 +6,6 @@ use hyper::Response;
 use livo_core::{js, money, password};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::time::Duration;
 use tokio_postgres::Transaction;
 use unicode_normalization::char::is_combining_mark;
@@ -15,7 +14,6 @@ use crate::accounts::{good_username, phone, Tally};
 use crate::db::Noted;
 use crate::limits::{Limit, Who, USER};
 use crate::payments::{held, No, Pin};
-use crate::proxy::Node;
 use crate::reads::{allowed, broken, Reads, Reply};
 use crate::session::is_english;
 use crate::texts::Texts;
@@ -319,7 +317,7 @@ impl Editor<'_> {
 }
 
 impl Reads {
-    pub async fn edit(&self, e: Edit, req: &Parts, body: &[u8], ip: std::net::IpAddr, node: &Arc<Node>, token: &str) -> Option<Response<Body>> {
+    pub async fn edit(&self, e: Edit, req: &Parts, body: &[u8], ip: std::net::IpAddr) -> Option<Response<Body>> {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
         let origin = self.same_origin(h)?;
@@ -392,13 +390,13 @@ impl Reads {
             tell["ip"] = ip.to_string().into();
             if e == Edit::Password {
                 // অন্য সব ডিভাইস থেকে লগআউট উত্তরের আগেই; Node না পারলে এখানেই
-                if node.account(token, tell.clone()).await.is_none() {
+                if crate::back::account(tell.clone()).await.is_none() {
                     db.execute("DELETE FROM user_sessions WHERE sess->'user'->>'id' = $1::text AND sid <> $2", &[&user.id.to_string(), &session.sid()]).await.noted();
                     db.execute("UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL AND family_id NOT IN (SELECT family_id FROM refresh_tokens WHERE user_id = $1 AND sid = $2 AND revoked_at IS NULL)", &[&user.id, &session.sid()]).await.noted();
-                    node.told(token, tell);
+                    crate::back::told(tell);
                 }
             } else {
-                node.told(token, tell);
+                crate::back::told(tell);
             }
         }
         let json_answer = e == Edit::Avatar;
@@ -421,7 +419,6 @@ impl Reads {
         let row = row?;
         let col = |i: usize| row.try_get::<_, Option<String>>(i).noted().flatten().filter(|v| !v.is_empty());
         let (login, spend, pin) = (col(0), col(1), col(2));
-        self.accounts.on().then_some(())?;
         let unusable: bool = row.try_get(3).noted()?;
         let mut out = Ready::default();
         if e.held() {

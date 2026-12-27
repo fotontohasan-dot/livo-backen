@@ -43,9 +43,6 @@ fn env(k: &str) -> String {
 fn set(k: &str, least: usize) -> bool {
     js::len16(&env(k)) >= least
 }
-fn moment(ms: f64) -> Value {
-    json!({ "$d": ms as i64 })
-}
 
 /// অ্যাডমিন পাতা যা যা চায়; None = ডাটাবেসের সমস্যা
 pub async fn report(a: &Asked<'_>, wanted: &Value) -> Option<Value> {
@@ -295,7 +292,7 @@ async fn setup(a: &Asked<'_>) -> Option<Value> {
     Some(out.into())
 }
 /// বাজি কাটা হয়েছে অথচ জেতা বা ফেরত কিছুই আসেনি এমন রাউন্ড; কিছু বদলায় না
-async fn stuck(db: &Client) -> Option<Value> {
+pub async fn stuck(db: &Client) -> Option<Value> {
     const CTE: &str = "WITH stakes AS (
         SELECT pt.provider, pt.round_id, pt.user_id, SUM(pt.amount) AS stake, MAX(pt.created_at) AS last_bet_at, BOOL_OR(gs.mode = 'demo') AS is_demo
           FROM provider_transactions pt LEFT JOIN game_sessions gs ON gs.session_token = COALESCE(pt.raw_payload->>'session_token', pt.raw_payload->>'token')

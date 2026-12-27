@@ -44,7 +44,11 @@ fn fits(pattern: &str, path: &str, whole: bool) -> Option<Vec<(String, String)>>
     for (i, g) in given.iter().take(most).enumerate() {
         let name = want.get(i).map_or(extra, |w| w.strip_prefix(':'));
         match name {
-            Some(n) => out.push((n.to_string(), crate::accounts::unescape(&g.replace('+', "%2B"))?)),
+            // ":id.json" এর মতো নামের পরে লেজ
+            Some(n) => {
+                let (n, tail) = n.find('.').map_or((n, ""), |at| n.split_at(at));
+                out.push((n.to_string(), crate::accounts::unescape(&g.strip_suffix(tail)?.replace('+', "%2B"))?));
+            }
             None if want[i].eq_ignore_ascii_case(g) => {}
             None => return None,
         }
@@ -64,11 +68,16 @@ fn told(v: &Value, say: &crate::texts::Texts) -> Value {
 }
 
 /// শেষে কী উত্তর
-enum End {
+pub enum End {
     Go(String),
     Json(u16, Value),
     Text(u16, String),
     Page(u16, &'static str, Value),
+}
+const OWN: [&str; 14] = ["fileForm", "multerMiddleware", "fn:e688cc45", "fn:660c0772", "requireAmountField", "requirePending", "validatePagination", "requireConfigured", "requireLobbyEnabled", "requireNotMaintenance", "apiDocsGate", "receiveTextForm", "withdrawalWindowGate", "fn:32891d19"];
+/// এই ঠিকানার নম্বর আগেই যাচাই হয় কি না (middleware/validate.js requireIntParam)
+pub fn counted(method: &str, path: &str) -> bool {
+    TABLE["then"].as_array().into_iter().flatten().any(|e| e["m"] == method && e["g"].as_array().into_iter().flatten().any(|g| !g["int"].is_null()) && e["p"].as_array().into_iter().flatten().filter_map(Value::as_str).any(|p| fits(p, path, true).is_some()))
 }
 struct Out {
     end: End,
@@ -99,29 +108,31 @@ pub fn came_from(r: &str, host: &str, other: &str) -> String {
     }
 }
 
-struct Case<'a> {
-    r: &'a Reads,
-    db: &'a Client,
-    h: &'a HeaderMap,
-    method: &'a str,
-    path: &'a str,
+pub struct Case<'a> {
+    pub r: &'a Reads,
+    pub db: &'a Client,
+    pub h: &'a HeaderMap,
+    pub method: &'a str,
+    pub path: &'a str,
     /// প্রশ্নসহ
-    full: &'a str,
-    ip: IpAddr,
-    say: &'a crate::texts::Texts,
-    form: &'a Value,
-    s: &'a mut Whole,
-    headers: Vec<(HeaderName, HeaderValue)>,
+    pub full: &'a str,
+    pub ip: IpAddr,
+    pub say: &'a crate::texts::Texts,
+    pub form: &'a Value,
+    pub s: &'a mut Whole,
+    pub headers: Vec<(HeaderName, HeaderValue)>,
     quota: (Limit, (u32, u64)),
+    /// সব পাহারাদার পার হয়েছে; তার আগে ছোট কাজ (leaf.rs) কখনো চলে না
+    clear: bool,
     /// ব্যর্থ না হলে ফেরত দেওয়ার গোনা
     tallies: Vec<Tally>,
-    told: Vec<Value>,
+    pub told: Vec<Value>,
     tied: bool,
-    id: &'a HeaderValue,
+    pub id: &'a HeaderValue,
 }
 
 impl Case<'_> {
-    fn user(&self) -> Option<i32> {
+    pub fn user(&self) -> Option<i32> {
         i32::try_from(self.s.sess["user"]["id"].as_i64()?).ok()
     }
     fn html_wanted(&self) -> bool {
@@ -130,7 +141,7 @@ impl Case<'_> {
     fn ajax(&self) -> bool {
         text(self.h, "x-requested-with").eq_ignore_ascii_case("xmlhttprequest") || text(self.h, "accept").contains("application/json") || text(self.h, "content-type").contains("application/json")
     }
-    fn flash(&mut self, kind: &str, message: String) {
+    pub fn flash(&mut self, kind: &str, message: String) {
         if !self.s.sess["flash"].is_object() {
             self.s.sess["flash"] = json!({});
         }
@@ -173,7 +184,7 @@ impl Case<'_> {
                 let code = &params.iter().find(|(k, _)| k == "code")?.1;
                 let known = self.db.query_opt(&format!("SELECT 1 FROM agents WHERE {col} = $1 AND deleted_at IS NULL"), &[code]).await.noted()?.is_some();
                 if known {
-                    return None;
+                    return Some(Ok(()));
                 }
                 Err(self.nowhere().into())
             }
@@ -192,6 +203,21 @@ impl Case<'_> {
             "odd" if v == "isAuth" => {
                 if self.user().is_none() {
                     return go("/login");
+                }
+                Ok(())
+            }
+            // কাজটা নিজেই এগুলো দেখে
+            "odd" if v.as_str().is_some_and(|v| OWN.contains(&v)) => Ok(()),
+            "odd" if v == "requireAgent" || v == "requireUid" => {
+                let home = format!("/ag/{}", params.iter().find(|(k, _)| k == "code")?.1);
+                if self.s.sess["agent"].is_null() {
+                    return go(&home);
+                }
+                if v == "requireUid" {
+                    let n = js::number(&params.iter().find(|(k, _)| k == "uid")?.1);
+                    if n.fract() != 0.0 || !(1.0..=f64::from(i32::MAX)).contains(&n) {
+                        return go(&format!("{home}/panel"));
+                    }
                 }
                 Ok(())
             }
@@ -583,6 +609,7 @@ impl Case<'_> {
                     }
                 }
                 if !own {
+                    self.clear = true;
                     return self.leaving();
                 }
                 break;
@@ -592,9 +619,18 @@ impl Case<'_> {
     }
     /// লগআউট, যেখানে লগইনই নেই বা অন্য সাইট থেকে আসা লিংক (routes/auth.js isCrossSiteNavigation)
     fn leaving(&self) -> Option<Out> {
-        (self.path == "/logout").then_some(())?;
         let read = self.method == "GET";
+        if self.path == "/admin/logout" {
+            return Some(if read && self.user().is_some() { Out { end: End::Page(200, "admin/logout-confirm", json!({})), gone: false } } else { Out { end: End::Go("/admin/login".into()), gone: !read } });
+        }
+        if !read && self.path.starts_with("/ag/") && self.path.ends_with("/logout") {
+            return Some(Out { end: End::Go("/".into()), gone: false });
+        }
+        (self.path == "/logout").then_some(())?;
         if self.user().is_none() {
+            if !read && self.r.sessions.persistent {
+                self.r.sessions.drop_refresh();
+            }
             return Some(Out { end: End::Go("/login".into()), gone: !read });
         }
         let site = text(self.h, "sec-fetch-site");
@@ -613,10 +649,9 @@ impl Reads {
         let h = &req.headers;
         let path = req.uri.path();
         let read = req.method == Method::GET;
-        (read || req.method == Method::POST).then_some(())?;
-        (self.pages_on && self.accounts.on() && self.accounts.shared_tally() && !["content-encoding"].iter().any(|n| h.contains_key(*n))).then_some(())?;
-        let early = TABLE["early"].as_array()?.iter().filter_map(Value::as_str).any(|p| fits(p, path, true).is_some());
-        (!early && !crate::guard::never_banned(path) && !["/payment/sslcommerz", "/auth/refresh", "/telegram-webhook", "/socket.io", "/api/admin/feed-update"].iter().any(|p| path.starts_with(p))).then_some(())?;
+        (req.method != Method::OPTIONS && !h.contains_key("content-encoding")).then_some(())?;
+        // টাকা জমা না হলে গেটওয়ে যেন ব্যর্থতাই দেখে আর আবার পাঠায়, "ভুল টোকেন" নয়
+        (!["success", "fail", "cancel", "ipn"].iter().any(|n| path.strip_prefix("/payment/sslcommerz/") == Some(n))).then_some(())?;
         let encoding = accepted(h)?;
         let form = match body {
             _ if read => Value::Null,
@@ -636,12 +671,24 @@ impl Reads {
         let quota = (general, hit.unwrap_or_else(|reset| (0, reset)));
         let full = req.uri.path_and_query().map_or("/", |p| p.as_str());
         let id = crate::reads::request_id()?;
-        let mut c = Case { r: self, db: &db, h, method: req.method.as_str(), path, full, ip, say: &say, form: &form, s: &mut s, headers: Vec::new(), quota, tallies: Vec::new(), told: Vec::new(), tied: false, id: &id };
+        let mut c = Case { r: self, db: &db, h, method: req.method.as_str(), path, full, ip, say: &say, form: &form, s: &mut s, headers: Vec::new(), quota, clear: false, tallies: Vec::new(), told: Vec::new(), tied: false, id: &id };
         if ["/reset-password", "/verify-email", "/ag", "/p", "/tickets/verify"].iter().any(|p| fits(p, path, false).is_some()) {
             c.headers.push((header::REFERRER_POLICY, HeaderValue::from_static("no-referrer")));
             c.headers.push((header::CACHE_CONTROL, HeaderValue::from_static("no-store, private")));
         }
-        let out = if hit.is_err() { Some(End::Text(429, "Too many requests, please try again later.".into()).into()) } else { c.run().await };
+        let out = if hit.is_err() { Some(End::Text(429, "Too many requests, please try again later.".into()).into()) } else {
+            match c.run().await {
+                Some(o) => Some(o),
+                // সব পাহারাদার পার; ছোট কাজগুলো এখানেই মেটে (leaf.rs)
+                None if c.clear => match c.leaf().await {
+                    Some(e) => Some(e.into()),
+                    // কাজটা আছে, কিন্তু এই নম্বর বা নামে কিছু হয় না
+                    None if !crate::reads::known(if read { "get" } else { "post" }, path) => Some(c.nowhere().into()),
+                    None => None,
+                },
+                None => None,
+            }
+        };
         let Some(Out { end, gone }) = out else {
             for t in &c.tallies {
                 t.undo(&db).await;
@@ -662,7 +709,7 @@ impl Reads {
             End::Json(n, v) => Reply { status: status(n), ..Reply::json(v.to_string().into()) },
             End::Text(n, t) => page(n, t, csp),
             End::Page(n, view, mut data) => {
-                if view == "logout-confirm" && s.sess["csrfSecret"].as_str().is_none_or(str::is_empty) {
+                if view.ends_with("logout-confirm") && s.sess["csrfSecret"].as_str().is_none_or(str::is_empty) {
                     s.sess["csrfSecret"] = crate::accounts::random_hex(24)?.into();
                 }
                 data["csrfToken"] = s.sess["csrfSecret"].as_str().unwrap_or("").into();

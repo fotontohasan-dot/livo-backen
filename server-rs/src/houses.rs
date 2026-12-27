@@ -236,22 +236,35 @@ pub fn problems(v: &Vendor) -> Vec<String> {
 fn plain(s: &str) -> String {
     s.to_lowercase().chars().filter(char::is_ascii_alphanumeric).collect()
 }
+/// হোম পাতার জনপ্রিয় গেম, তালিকার ক্রমে, শেষ পরীক্ষার ফলসহ (services/gameLaunchStatus.js popularGames)
+pub async fn favourites(pool: &Arc<Db>) -> Option<Vec<Value>> {
+    let own: Vec<String> = std::env::var("HOME_POPULAR_GAMES").unwrap_or_default().split(',').map(|s| js::trim(s).to_string()).filter(|s| !s.is_empty()).collect();
+    let names: Vec<String> = if own.is_empty() { serde_json::from_str(include_str!("../sql/popular_games.json")).unwrap_or_default() } else { own };
+    let names: Vec<String> = names.iter().map(|n| plain(n)).collect();
+    let list = rows(
+        &**pool.get().await?,
+        "SELECT g.id, g.name, g.provider_game_id, g.sub_category AS studio, s.ok, s.error, s.checked_at FROM games g LEFT JOIN game_launch_status s ON s.provider = g.provider AND s.provider_game_id = g.provider_game_id
+          WHERE g.is_active = true AND g.admin_disabled = false AND g.provider = 'scorpio' AND g.provider_game_id IS NOT NULL",
+        &[],
+    )
+    .await?;
+    let text = |g: &Value, k: &str| g[k].as_str().unwrap_or("").to_string();
+    let mut list: Vec<(usize, String, i64, Value)> = list.into_iter().filter_map(|g| Some((names.iter().position(|n| !n.is_empty() && *n == plain(&text(&g, "name")))?, text(&g, "studio"), g["id"].as_i64()?, g))).collect();
+    list.sort_by(|a, b| (a.0, &a.1, a.2).cmp(&(b.0, &b.1, b.2)));
+    list.dedup_by(|b, a| a.0 == b.0 && a.1 == b.1);
+    Some(list.into_iter().map(|g| g.3).collect())
+}
 async fn popular(pool: &Arc<Db>, me: i32) -> Result<(usize, usize, Vec<String>), String> {
     let lost = || String::from("ডাটাবেস");
     let Vendor::Scorpio(c) = crate::sync::vendor(pool, "scorpio").await? else { return Err(lost()) };
     if !c.ready() {
         return Err("Scorpio is not configured".into());
     }
-    let own: Vec<String> = std::env::var("HOME_POPULAR_GAMES").unwrap_or_default().split(',').map(|s| js::trim(s).to_string()).filter(|s| !s.is_empty()).collect();
-    let names: Vec<String> = if own.is_empty() { serde_json::from_str(include_str!("../sql/popular_games.json")).unwrap_or_default() } else { own };
-    let names: Vec<String> = names.iter().map(|n| plain(n)).collect();
-    let list = rows(&**pool.get().await.ok_or_else(lost)?, "SELECT id, name, provider_game_id, sub_category AS studio FROM games WHERE is_active = true AND admin_disabled = false AND provider = 'scorpio' AND provider_game_id IS NOT NULL", &[]).await.ok_or_else(lost)?;
     let text = |g: &Value, k: &str| g[k].as_str().unwrap_or("").to_string();
-    let mut list: Vec<(usize, String, i64, Value)> = list.into_iter().filter_map(|g| Some((names.iter().position(|n| !n.is_empty() && *n == plain(&text(&g, "name")))?, text(&g, "studio"), g["id"].as_i64()?, g))).collect();
-    list.sort_by(|a, b| (a.0, &a.1, a.2).cmp(&(b.0, &b.1, b.2)));
-    list.dedup_by(|b, a| a.0 == b.0 && a.1 == b.1);
+    let list = favourites(pool).await.ok_or_else(lost)?;
     let (mut ok, mut failed) = (0, Vec::new());
-    for (_, studio, _, g) in &list {
+    for g in &list {
+        let studio = text(g, "studio");
         let id = text(g, "provider_game_id");
         let shaped = id.split_once(':').is_some_and(|(h, c)| !h.is_empty() && h.bytes().all(|b| b.is_ascii_digit()) && !c.is_empty());
         let error = if shaped { c.launch(pool, me, &id, "en").await.err().map(|e| e.short()) } else { Some("bad game id".into()) };

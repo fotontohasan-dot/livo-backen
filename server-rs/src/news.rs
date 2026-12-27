@@ -1,33 +1,23 @@
-//! পেছনের কাজ থেকে মালিককে জানানো: Telegram এখান থেকেই (wire.rs), নিরাপত্তার খাতা ভেতরের Node-এ।
+//! পেছনের কাজ থেকে মালিককে জানানো: Telegram এখান থেকেই (wire.rs)।
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::db::Db;
-use crate::proxy::Node;
 
-static NODE: OnceLock<(Arc<Node>, String)> = OnceLock::new();
 static POOL: OnceLock<Arc<Db>> = OnceLock::new();
-pub fn start(node: Arc<Node>, token: &str, pool: Option<Arc<Db>>) {
-    NODE.set((node, token.into())).ok();
-    if let Some(p) = pool {
-        POOL.set(p).ok();
-    }
+pub fn start(pool: Arc<Db>) {
+    POOL.set(pool).ok();
 }
 pub fn tell(what: Value) {
-    if let Some((node, token)) = NODE.get() {
-        node.told(token, what);
-    }
+    crate::back::told(what);
 }
 /// নোটিফিকেশনের সারি খোলা পাতায় সাথে সাথে দেখানো
 pub fn notice(id: i32) {
-    if let (true, Some(db)) = (crate::hub::on(), POOL.get()) {
-        let db = db.clone();
+    if let Some(db) = POOL.get().cloned() {
         tokio::spawn(async move { crate::hub::notice(&db, id).await });
-        return;
     }
-    tell(json!({ "kind": "edited", "what": "admin", "jobs": [["notice", id]] }));
 }
 /// গেমের সমস্যা; একই সমস্যা বারবার যায় না
 pub fn game(kind: &str, provider: &str, details: Value) {

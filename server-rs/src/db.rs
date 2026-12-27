@@ -195,6 +195,11 @@ impl Db {
     }
 
     /// None = এখন সংযোগ নেই (Node মেটাবে)
+    /// (মোট সংযোগ, অলস, অপেক্ষায়)
+    pub fn crowd(&self) -> (usize, usize, usize) {
+        let s = self.0.status();
+        (s.size, s.available, s.waiting)
+    }
     pub async fn get(&self) -> Option<Object> {
         let db = self.0.get().await.map_err(|e| eprintln!("[reads] ডাটাবেস: {e}")).ok()?;
         if *GUARDED && !self.1 {

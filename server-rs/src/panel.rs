@@ -268,8 +268,9 @@ impl Spot {
                 for pair in raw_query.unwrap_or("").split('&').filter(|p| !p.is_empty()) {
                     let k = pair.split('=').next()?;
                     if own.is_none_or(|(o, _)| o != k) {
-                        let v = a.query.get(k)?;
-                        list.push((k, v));
+                        if let Some(v) = a.query.get(k) {
+                            list.push((k, v));
+                        }
                     }
                 }
                 let all = rename(&list);

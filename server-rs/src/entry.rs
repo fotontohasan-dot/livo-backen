@@ -7,7 +7,6 @@ use hyper::{Method, Request, Response, StatusCode};
 use livo_core::js;
 use serde_json::{json, Value};
 use std::net::IpAddr;
-use std::sync::Arc;
 use tokio_postgres::Client;
 
 use crate::accounts::{ip_key, random_hex, Id, Tally};
@@ -18,7 +17,6 @@ use crate::limits::{Limit, Who, USER};
 use crate::panel::{local, log};
 use crate::pg::first;
 use crate::portal::Caller;
-use crate::proxy::Node;
 use crate::reads::{broken, small_and_plain, Reads, Reply};
 use crate::session::{is_english, now_ms, Admin, Open, ADMIN_MS};
 use crate::Body;
@@ -86,8 +84,6 @@ async fn same(p: &Value, u: &Value) -> Option<bool> {
 }
 
 struct Told<'a> {
-    node: &'a Arc<Node>,
-    gateway: &'a str,
     ip: IpAddr,
     agent: &'a str,
 }
@@ -95,8 +91,8 @@ impl Told<'_> {
     /// অডিট, Telegram ইত্যাদি Node-এ; সে না ধরলে পরে আবার
     async fn say(&self, id: Option<i32>, name: &str, jobs: Value) {
         let what = json!({ "kind": "edited", "what": "admin", "request": crate::reads::request_id().and_then(|r| r.to_str().ok().map(String::from)), "admin": { "id": id, "username": name }, "ip": self.ip.to_string(), "agent": self.agent, "jobs": jobs });
-        if self.node.account(self.gateway, what.clone()).await.is_none() {
-            self.node.told(self.gateway, what);
+        if crate::back::account(what.clone()).await.is_none() {
+            crate::back::told(what);
         }
     }
     fn device(&self) -> String {
@@ -161,12 +157,11 @@ impl Reads {
         c.page("admin/2fa-setup", setup(&secret, p["username"].as_str()?, Value::Null, true)?, StatusCode::OK, patch, &db).await
     }
 
-    pub async fn step(&self, step: Step, req: &Parts, body: &[u8], ip: IpAddr, node: &Arc<Node>, gateway: &str) -> Option<Response<Body>> {
+    pub async fn step(&self, step: Step, req: &Parts, body: &[u8], ip: IpAddr) -> Option<Response<Body>> {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
         let f = Fields::read(text("content-type")?, body)?;
-        (text("x-requested-with")?.is_empty() && req.uri.query().is_none() && self.accounts.on() && self.accounts.shared_tally()).then_some(())?;
-        let told = Told { node, gateway, ip, agent: text("user-agent")? };
+        let told = Told { ip, agent: text("user-agent")? };
         let given = Some(f.text("_csrf")?).filter(|t| !t.is_empty()).unwrap_or(text("x-csrf-token")?);
         match step {
             Step::Login | Step::Code | Step::Enroll => self.outside(step, req, &f, given, ip, told).await,
@@ -370,7 +365,7 @@ impl Reads {
         let general = self.general.hit(Who::User(user.id), &USER)?;
         if step == Step::Logout {
             db.execute("DELETE FROM user_sessions WHERE sid = $1", &[&admin.session.sid()]).await.noted()?;
-            told.node.account(told.gateway, json!({ "kind": "logout", "sid": admin.session.sid() })).await;
+            crate::back::account(json!({ "kind": "logout", "sid": admin.session.sid() })).await;
             return Some(self.reply(h, Reply { origin, ..Reply::found("/admin/login".into(), accept) }, None, None, (&USER, general)).unwrap_or_else(broken));
         }
         let who = self.viewer(user.id, &db).await?;
@@ -478,11 +473,11 @@ impl Reads {
                 }
                 _ => {
                     let u = first(&**db, "SELECT password, totp_secret::text AS sealed FROM users WHERE id = $1", &[&user.id]).await?;
-                    let (stored, sealed) = (u["password"].as_str()?.to_string(), u["sealed"].as_str()?);
+                    let (stored, sealed) = (u["password"].as_str()?.to_string(), u["sealed"].as_str().unwrap_or(""));
                     let token = f.text("token")?;
                     let mut good = self.accounts.matches(f.text("password")?, Some(stored)).await?;
                     let tx = db.transaction().await.noted()?;
-                    good = good && (crate::totp::tried(&tx, user.id, sealed, token).await?.is_ok() || crate::totp::backup(&tx, user.id, token).await?);
+                    good = good && ((!sealed.is_empty() && crate::totp::tried(&tx, user.id, sealed, token).await.is_some_and(|r| r.is_ok())) || crate::totp::backup(&tx, user.id, token).await?);
                     if !good {
                         tx.rollback().await.noted()?;
                         draw("admin/2fa-setup", json!({ "alreadyEnabled": true, "qrDataUrl": null, "base32": null, "error": say.get("admin_2fa_password_or_code_invalid") }), StatusCode::OK, &db).await?

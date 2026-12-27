@@ -14,7 +14,6 @@ use crate::accounts::{good_username, random_hex, Tally, Visit, SHOWN};
 use crate::desk::encode;
 use crate::limits::Limit;
 use crate::portal::Caller;
-use crate::proxy::Node;
 use crate::reads::{Reads, Reply};
 use crate::web::{fake, Ask};
 use crate::{db::Noted, accounts::ip_key, Body};
@@ -174,7 +173,7 @@ fn bangla(s: &str) -> String {
 }
 
 impl Reads {
-    pub async fn google<B>(&self, req: &Request<B>, ip: IpAddr, node: &Arc<Node>, gateway: &str) -> Option<Response<Body>> {
+    pub async fn google<B>(&self, req: &Request<B>, ip: IpAddr) -> Option<Response<Body>> {
         let path = req.uri().path();
         (*req.method() == Method::GET && matches!(path, "/auth/google" | CALLBACK)).then_some(())?;
         let h = req.headers();
@@ -272,7 +271,7 @@ impl Reads {
             let u = &f.user;
             let id = u["id"].as_i64()? as i32;
             let parts = Request::builder().method("GET").uri(req.uri().clone()).body(()).ok()?.into_parts().0;
-            let v = Visit { reads: self, node, token: gateway, req: &parts, ip, agent, fingerprint: print, origin: c.origin, session: session.clone(), texts: say.clone() };
+            let v = Visit { reads: self, req: &parts, ip, agent, fingerprint: print, origin: c.origin, session: session.clone(), texts: say.clone() };
             let refused = if u["banned"] == true { Some("auth_account_banned".to_string()) } else { u["away"].as_str().map(|d| format!("auth_self_excluded_until {}", bangla(d))) };
             if let Some(why) = refused {
                 tx.commit().await.noted()?;

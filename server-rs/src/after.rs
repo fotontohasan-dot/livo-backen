@@ -88,7 +88,7 @@ impl Device {
 /// আনুমানিক জায়গা, geoip-lite-এর ফাইল থেকে; পুরো ফাইল মেমরিতে না তুলে কয়েক জায়গায় পড়া
 fn place(root: &std::path::Path, ip: &str) -> Option<String> {
     let addr: IpAddr = ip.parse::<IpAddr>().ok()?.to_canonical();
-    let dir = root.join("node_modules/geoip-lite/data");
+    let dir = ["build/geoip", "node_modules/geoip-lite/data"].iter().map(|d| root.join(d)).find(|d| d.exists())?;
     let (file, size, key): (_, u64, Vec<u8>) = match addr {
         IpAddr::V4(a) => {
             if a.is_private() {
@@ -476,13 +476,14 @@ impl Side {
                     let l = Letter { text: event(v), kind: "security", ..Letter::default() };
                     tokio::time::timeout(std::time::Duration::from_secs(3), wire::send(&self.pool, l)).await.ok();
                 }
-                "telegram" => {
-                    if js::truthy(v) {
-                        let pool = self.pool.clone();
-                        tokio::spawn(async move { crate::bot::register(&pool).await });
-                    }
-                    left.push(json!(["telegram", false]));
+                "telegram" if js::truthy(v) => {
+                    let pool = self.pool.clone();
+                    tokio::spawn(async move { crate::bot::register(&pool).await });
                 }
+                "market" => crate::feed::market(v, &j[2], j[3].as_str().unwrap_or("")),
+                "runner" => crate::feed::runner(v, &j[2], j[3].as_str().unwrap_or(""), j[4].as_str().unwrap_or("")),
+                // এই সার্ভার এগুলো হয় ডাটাবেস থেকে, নয়তো কয়েক সেকেন্ডের মেমরি থেকে পড়ে
+                "telegram" | "cache" | "active" | "settings" | "words" | "flags" | "providers" | "popup" | "hosts" | "role" | "match" | "forget" | "suspend" => {}
                 _ => left.push(j.clone()),
             }
         }
@@ -547,7 +548,7 @@ fn account_changed(v: &Value, name: &str, who: Option<i32>, ip: &str) -> String 
     l.join("\n")
 }
 
-/// Ok(উত্তর) = এখানেই শেষ; Err(বাকি) = Node-এর
+/// Ok(উত্তর); Err = যা চেনা যায়নি
 /// সন্দেহজনক লগইন-চেষ্টার খাতা (services/botDetection.js logBotEvent), পেছনে
 pub fn bot_seen(ip: String, place: &'static str, kinds: Vec<String>, why: String, risk: &'static str, agent: String, blocked: bool) {
     let Some(s) = SIDE.get() else { return };
@@ -573,7 +574,7 @@ pub async fn firewall(ip: &str, agent: &str, request: Option<&str>, critical: bo
     s.audit(&f, Entry { side: "system", id: None, name: "firewall", action: "FIREWALL_IP_BANNED", category: "security", failed: false, risk: if critical { "critical" } else { "high" }, details }).await;
 }
 pub async fn take(b: &Value) -> Result<Value, Value> {
-    let Some(s) = SIDE.get().filter(|_| hub::on()) else { return Err(b.clone()) };
+    let Some(s) = SIDE.get() else { return Err(b.clone()) };
     let f = From { ip: text(b, "ip").into(), agent: Some(text(b, "ua")).filter(|a| !a.is_empty()).unwrap_or_else(|| text(b, "agent")).into(), request: b["request"].as_str().map(String::from) };
     let user = num(&b["user"]);
     let done = Ok(json!({}));
@@ -585,13 +586,15 @@ pub async fn take(b: &Value) -> Result<Value, Value> {
         "registered" => s.registered(b, &f).await,
         "reset" => {
             s.password_reset(b, &f).await;
-            return Err(json!({ "kind": "edited", "what": "admin", "jobs": [["cache", format!("auth:active:{user}")]] }));
         }
         "resetrefused" => {
             let missing = b["reason"] == "not_found";
             let details = json!({ "via": "direct", "reason": b["reason"], "targetUserId": b["user"] });
             let action = if missing { "PASSWORD_RESET_FAILED" } else { "PASSWORD_RESET_REFUSED" };
             s.audit(&f, Entry { side: "system", id: None, name: "forgot-password", action, category: "security", failed: true, risk: if missing { "medium" } else { "high" }, details }).await;
+        }
+        "resetnote" => {
+            crate::recover::noted(&s.pool, text(b, "identifier"), text(b, "note"), &f.ip, &f.agent).await;
         }
         "deposit" => return Ok(json!({ "approved": s.deposit(user, num(&b["id"])).await })),
         "gateway" => {
@@ -632,7 +635,7 @@ pub async fn take(b: &Value) -> Result<Value, Value> {
                 let (action, says) = if w == "device" { ("DEVICE_SESSION_REVOKED", format!("ইউজার #{user} — ডিভাইস লগআউট করা হয়েছে: {}", js::string(&b["name"]))) } else { ("ALL_OTHER_SESSIONS_REVOKED", format!("ইউজার #{user} — {}টি অন্য ডিভাইস থেকে লগআউট করা হয়েছে", sids.len())) };
                 s.admin_log(None, name, action, &says, None).await;
             }
-            "excluded" => return Err(json!({ "kind": "edited", "what": "admin", "jobs": [["active", user]] })),
+            "excluded" => {}
             "verify" => {
                 crate::mail::post(&s.pool, &s.tz, "verification", text(b, "email").into(), json!({ "verifyUrl": format!("{}{}", crate::sync::site(), text(b, "link")) }));
                 s.plain_log(user, text(b, "username"), "EMAIL_VERIFICATION_RESEND", text(b, "line"), Some(&f.ip)).await;
@@ -640,9 +643,6 @@ pub async fn take(b: &Value) -> Result<Value, Value> {
             "limited" => limited(s, text(b, "limiter"), user, text(b, "ip"), text(b, "path"), text(b, "method"), text(b, "agent")).await,
             _ => {
                 s.edited(b, &f).await;
-                if b["what"] == "password" {
-                    return Err(json!({ "kind": "edited", "what": "admin", "jobs": [["cache", format!("auth:active:{user}")]] }));
-                }
             }
         },
         _ => return Err(b.clone()),
@@ -675,9 +675,9 @@ async fn limited(s: &Side, name: &str, user: i32, ip: &str, path: &str, method: 
     )
     .await;
 }
-/// টাকার কাজ COMMIT হওয়ার পরে; false = Node-এর
+/// টাকার কাজ COMMIT হওয়ার পরে; false = হয়নি
 pub async fn paid(kind: &str, user: i32, id: i32, ip: Option<IpAddr>) -> bool {
-    let Some(s) = SIDE.get().filter(|_| hub::on()) else { return false };
+    let Some(s) = SIDE.get() else { return false };
     let ip = ip.map(|i| i.to_string()).unwrap_or_default();
     match kind {
         "notice" => hub::notice(&s.pool, id).await,

@@ -36,7 +36,7 @@ async fn house(pool: &Arc<Db>, id: &str) -> Result<House, String> {
         Vendor::Scorpio(_) => Err(id.into()),
     }
 }
-fn purse(pool: &Arc<Db>, h: House) -> Purse {
+pub fn purse(pool: &Arc<Db>, h: House) -> Purse {
     Purse { db: pool.clone(), jobs: pool.clone(), house: Arc::new(h) }
 }
 fn lost(_: ()) -> String {
@@ -181,11 +181,11 @@ fn minutes(zone: &str) -> i64 {
     digits.map_or(480, |n| (n / 100 * 60 + n % 100) * if zone.starts_with('-') { -1 } else { 1 })
 }
 /// মিলিসেকেন্ড → "yyyy-MM-dd HH:mm:ss", প্রোভাইডারের সময়ে
-fn clock(ms: f64, zone: &str) -> String {
+pub fn clock(ms: f64, zone: &str) -> String {
     crate::admin::js_date(ms as i64 + minutes(zone) * 60_000)[..19].replace('T', " ")
 }
 /// প্রোভাইডারের লেখা সময় → মিলিসেকেন্ড। zone: লেখায় না থাকলে
-fn moment(v: &Value, zone: &str) -> Option<f64> {
+pub fn moment(v: &Value, zone: &str) -> Option<f64> {
     let s = js::trim(&js::string(v)).to_string();
     if v.is_null() || s.is_empty() {
         return None;

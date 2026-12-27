@@ -18,7 +18,6 @@ use crate::claims::below;
 use crate::db::Noted;
 use crate::doorman::Look;
 use crate::limits::{Limit, Who, GUEST, USER};
-use crate::proxy::Node;
 use crate::reads::{Reads, Reply};
 use crate::session::{cookie, is_english, Session};
 use crate::texts::Texts;
@@ -51,9 +50,6 @@ pub enum Door {
 }
 
 pub struct Accounts {
-    on: bool,
-    /// গোনার খাতা ডাটাবেসে (Redis-এ নয়)
-    shared: bool,
     seen: Mutex<HashMap<IpAddr, Vec<Instant>>>,
     /// একসাথে দুটোর বেশি পাসওয়ার্ড মেলানো নয়: বাকি অনুরোধ যেন আটকে না যায়
     hashing: Arc<Semaphore>,
@@ -66,11 +62,7 @@ impl Accounts {
     pub fn from_env() -> Accounts {
         let var = |k: &str| std::env::var(k).unwrap_or_default().trim().to_string();
         let days = |k: &str, d: f64| var(k).parse::<f64>().ok().filter(|n| *n >= 1.0 && n.fract() == 0.0).unwrap_or(d);
-        let redis = !var("REDIS_ENABLED").eq_ignore_ascii_case("false") && !var("REDIS_URL").is_empty();
-        let off = var("RUST_LOGIN").eq_ignore_ascii_case("false") || redis;
         Accounts {
-            on: !off,
-            shared: !redis,
             seen: Mutex::default(),
             hashing: Arc::new(Semaphore::new(2)),
             dummy: OnceCell::new(),
@@ -78,14 +70,7 @@ impl Accounts {
         }
     }
 
-    pub fn on(&self) -> bool {
-        self.on
-    }
-    pub fn shared_tally(&self) -> bool {
-        self.shared
-    }
-
-    /// লগইন ও রেজিস্ট্রেশন পাতার অনুরোধ গোনে; Node-কেও সংখ্যাটা জানানো হয়, কারণ সে সবগুলো দেখে না
+    /// লগইন ও রেজিস্ট্রেশন পাতার অনুরোধ গোনে
     pub fn see(&self, ip: IpAddr) -> usize {
         let now = Instant::now();
         let Ok(mut m) = self.seen.lock() else { return 0 };
@@ -168,7 +153,14 @@ pub fn lenient(s: &str) -> String {
     unescape(s).unwrap_or_else(|| s.to_string())
 }
 /// শুধু জানা ঘর; অচেনা ঘর বাদ। একই ঘর বারবার এলে ফাঁকা ধরা হয়, কোনটা আসল তা আন্দাজ নয়
+pub fn formish(kind: &str) -> bool {
+    matches!(kind.split(';').next().unwrap_or("").trim().to_ascii_lowercase().as_str(), "" | "application/x-www-form-urlencoded" | "application/json")
+}
+/// ফর্মের এই ঘরগুলো; JSON এলেও একই
 pub fn form(body: &[u8], known: &[&str]) -> Option<HashMap<String, String>> {
+    if body.trim_ascii_start().starts_with(b"{") {
+        return given("application/json", body, known);
+    }
     let mut out: HashMap<String, String> = HashMap::new();
     for pair in std::str::from_utf8(body).ok()?.split('&').filter(|p| !p.is_empty()) {
         let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
@@ -255,11 +247,10 @@ pub fn hex(s: &str) -> String {
 pub fn ip_key(ip: IpAddr) -> Option<String> {
     match ip {
         IpAddr::V4(v) => Some(format!("ip:{v}")),
-        IpAddr::V6(v) if v.segments()[..4].iter().any(|s| *s != 0) => match Who::ip(ip) {
+        IpAddr::V6(_) => match Who::ip(ip) {
             Who::Ip(net) => Some(format!("ip:{net}/56")),
             Who::User(_) => None,
         },
-        IpAddr::V6(_) => None,
     }
 }
 /// utils/identity.js isAllowedUsername
@@ -329,8 +320,6 @@ impl Tally {
 /// একটা অনুরোধের সব তথ্য, যা বারবার লাগে
 pub struct Visit<'a> {
     pub reads: &'a Reads,
-    pub node: &'a Arc<Node>,
-    pub token: &'a str,
     pub req: &'a Parts,
     pub ip: IpAddr,
     pub agent: &'a str,
@@ -362,11 +351,11 @@ impl Reads {
             "/logout" if post || *method == hyper::Method::GET => Door::Logout,
             _ => return None,
         };
-        self.accounts.on.then_some(door)
+        Some(door)
     }
 
     /// None = Node মেটাবে; তখন এখানকার কোনো চিহ্ন থাকে না
-    pub async fn enter(&self, door: Door, req: &Parts, body: &[u8], ip: IpAddr, seen: usize, node: &Arc<Node>, token: &str) -> Option<Response<Body>> {
+    pub async fn enter(&self, door: Door, req: &Parts, body: &[u8], ip: IpAddr, seen: usize) -> Option<Response<Body>> {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
         let origin = self.same_origin(h)?;
@@ -380,10 +369,10 @@ impl Reads {
             // অন্য সাইট থেকে আসা GET-এ আগে নিশ্চিত হতে বলা হয় (turned.rs)
             let ours = if posted { self.sessions.csrf_ok(&session, &given) } else { origin.is_none() && matches!(text("sec-fetch-site")?, "" | "same-origin" | "none") };
             ours.then_some(())?;
-            return self.logout(req, &db, session, origin, node, token).await;
+            return self.logout(req, &db, session, origin).await;
         }
 
-        (text("content-type")?.split(';').next()?.trim() == "application/x-www-form-urlencoded").then_some(())?;
+        formish(text("content-type")?).then_some(())?;
         let mut f = form(body, &["_csrf", "identifier", "username", "email", "phone", "password", "confirmPassword", "referralCode", "website", "form_rendered_at", "captcha_answer", "cf-turnstile-response", "device_fingerprint"])?;
         let given = f.get("_csrf").filter(|t| !t.is_empty()).map(String::as_str).unwrap_or(text("x-csrf-token")?);
         (self.sessions.csrf_ok(&session, given) && !self.switches(&db).await?.maintenance).then_some(())?;
@@ -398,7 +387,7 @@ impl Reads {
         }
         let rule = crate::doorman::ip_rule(&db, ip).await?;
         let kept = db.query_opt("SELECT (sess::jsonb->'botCaptcha')::text FROM user_sessions WHERE sid = $1", &[&session.sid()]).await.noted()?.and_then(|r| r.try_get::<_, Option<String>>(0).ok()?).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        let v = Visit { reads: self, node, token, req, ip, agent, fingerprint, origin, session, texts };
+        let v = Visit { reads: self, req, ip, agent, fingerprint, origin, session, texts };
         drop(db); // পাসওয়ার্ড মেলানো ধীর; ততক্ষণ ডাটাবেস সংযোগ ধরে রাখা হয় না
         let trap = f.get("website").is_some_and(|w| !js::trim(w).is_empty());
         let filled = f.get("form_rendered_at").cloned().unwrap_or_default();
@@ -420,7 +409,7 @@ impl Reads {
         }
     }
 
-    async fn logout(&self, req: &Parts, db: &Client, session: Session, origin: Option<&str>, node: &Node, token: &str) -> Option<Response<Body>> {
+    async fn logout(&self, req: &Parts, db: &Client, session: Session, origin: Option<&str>) -> Option<Response<Body>> {
         let h = &req.headers;
         let user = session.user.as_ref()?.id;
         // এজেন্টের ইউজার নিজের এজেন্টের লগইন-পাতায় ফেরে
@@ -440,7 +429,7 @@ impl Reads {
         )
         .await
         .noted()?;
-        node.account(token, json!({ "kind": "logout", "sid": session.sid() })).await;
+        crate::back::account(json!({ "kind": "logout", "sid": session.sid() })).await;
         let get = req.method == hyper::Method::GET;
         let mut reply = Reply { origin, cache: get.then_some("no-store, private"), ..Reply::found(home, accept(h)) };
         reply.cookies.push(self.sessions.forget("livo_rt"));
@@ -539,7 +528,7 @@ impl Visit<'_> {
         }
         if !same || !row["agent_id"].is_null() {
             // ভুল: গোনা থেকে যায়
-            self.node.account(self.token, json!({ "kind": "failed", "identifier": identifier, "user": user, "ip": self.ip.to_string(), "ua": self.agent })).await;
+            crate::back::account(json!({ "kind": "failed", "identifier": identifier, "user": user, "ip": self.ip.to_string(), "ua": self.agent })).await;
             return self.back("/login", &self.say("auth_invalid_credentials"), patch, quota).await;
         }
         let (id, stored) = (user?, stored?);
@@ -601,12 +590,12 @@ impl Visit<'_> {
     /// লগইন হয়নি (ব্যান), তবু Google জোড়ার কথা মালিককে জানানো
     pub async fn tell(&self, user: i32, more: &Value) {
         if more["linked"] == true || more["fresh"] == true {
-            self.node.account(self.token, json!({ "kind": "google", "user": user, "ip": self.ip.to_string(), "ua": self.agent, "note": more })).await;
+            crate::back::account(json!({ "kind": "google", "user": user, "ip": self.ip.to_string(), "ua": self.agent, "note": more })).await;
         }
     }
     pub async fn greet_as(&self, user: i32, fresh: &Fresh, more: &Value) {
         let told = json!({ "note": more, "kind": "login", "user": user, "log": fresh.log, "sid": fresh.session.sid(), "ip": self.ip.to_string(), "ua": self.agent, "fingerprint": self.fingerprint });
-        self.node.account(self.token, told).await;
+        crate::back::account(told).await;
     }
     /// REFRESH_TOKEN_TTL_DAYS পুরো সময়টা; ডাটাবেসের মেয়াদ তার আগেও হতে পারে
     pub fn keepsakes(&self, fresh: &Fresh) -> Vec<String> {
@@ -725,7 +714,7 @@ impl Visit<'_> {
                 drop(db);
                 let told = json!({ "kind": "registered", "user": user, "log": fresh.log, "sid": fresh.session.sid(), "ip": self.ip.to_string(), "ua": self.agent, "fingerprint": self.fingerprint,
                     "username": username, "email": email, "phone": phone });
-                self.node.account(self.token, told).await;
+                crate::back::account(told).await;
                 return self.welcome(fresh, vec![self.reads.sessions.forget("ref_code")], quota);
             }
             // ঠিক এই মুহূর্তে অন্য কেউ নিয়েছে কি না; না হলে রেফারেল কোডে সংঘর্ষ, আবার চেষ্টা
@@ -820,7 +809,7 @@ impl Visit<'_> {
         };
         let agent = self.agent.to_string();
         if let Some(reason) = refusal {
-            self.node.told(self.token, json!({ "kind": "resetrefused", "reason": reason, "user": user, "ip": self.ip.to_string(), "ua": agent, "sid": self.session.sid() }));
+            crate::back::told(json!({ "kind": "resetrefused", "reason": reason, "user": user, "ip": self.ip.to_string(), "ua": agent, "sid": self.session.sid() }));
             return Some(());
         }
         let user = user?;
@@ -834,7 +823,7 @@ impl Visit<'_> {
         tx.execute("UPDATE password_reset_requests SET status = 'cancelled' WHERE user_id = $1 AND status = 'pending'", &[&user]).await.noted()?;
         tx.commit().await.noted()?;
         let what = json!({ "kind": "reset", "user": user, "username": name, "via": "direct", "ip": self.ip.to_string(), "ua": agent, "english": is_english(Some(&self.session), &self.req.headers) });
-        crate::recover::sign_out(&db, user, what, self.node, self.token).await;
+        crate::recover::sign_out(&db, user, what).await;
         Some(())
     }
 
