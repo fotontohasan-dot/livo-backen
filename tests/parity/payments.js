@@ -40,7 +40,7 @@ let saved; const set = async (v) => { for (const [k, x] of Object.entries(v)) { 
 const restore = async () => { await q('DELETE FROM site_settings WHERE key = ANY($1)', [KEYS]); for (const r of saved) await q('INSERT INTO site_settings (key, value) VALUES ($1,$2)', [r.key, r.value]); };
 
 (async () => {
-  saved = (await q('SELECT key, value FROM site_settings WHERE key = ANY($1)', [KEYS])).rows; await set({ withdrawal_window_mode: 'open' });
+  saved = (await q('SELECT key, value FROM site_settings WHERE key = ANY($1)', [KEYS])).rows; await set({ withdrawal_window_mode: 'open', post_reset_hold_hours: '0' });
 
   // ---- ডিপোজিট ----
   const one = await same('ডিপোজিট', D, () => dep()); ok(one.a.requests.length === 1 && one.a.requests[0].status === 'pending' && one.a.requests[0].want_bonus === true && one.a.users.coins === '100.10', `ডিপোজিট: ${JSON.stringify(one.a.requests)}`);
