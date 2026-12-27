@@ -15,7 +15,7 @@ use crate::assets::accepted;
 use crate::db::Noted;
 use crate::limits::{Counter, Limit, Who, API, GUEST, USER};
 use crate::pg::{first, rows};
-use crate::reads::{account, broken, small_and_plain, standing, Reads, Reply};
+use crate::reads::{account, broken, standing, Reads, Reply};
 use crate::session::{cookie, is_english};
 use crate::Body;
 
@@ -98,17 +98,19 @@ impl Reads {
         let lang = path.strip_prefix("/lang/").filter(|l| !l.is_empty() && l.bytes().all(|b| b.is_ascii_alphanumeric()));
         (lang.is_some() || matches!(path, "/robots.txt" | "/sitemap.xml" | "/service-worker.js" | "/bonus" | "/app/download" | "/app/bet420.apk")).then_some(())?;
         let h = req.headers();
-        (small_and_plain(req) || path == "/app/bet420.apk" || path == "/service-worker.js").then_some(())?;
-        (!["x-request-id", "x-api-key", "expect", "range", "origin"].iter().any(|n| h.contains_key(*n))).then_some(())?;
         let encoding = accepted(h)?;
         let host = h.get(header::HOST)?.to_str().ok()?;
         let proto = h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map_or("http", str::trim);
         let accept = h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("");
         let db = self.db.get().await?;
-        let session = self.sessions.load(h, &db).await?;
+        let mut session = self.sessions.load(h, &db).await?;
+        let always = lang.is_some() || matches!(path, "/robots.txt" | "/sitemap.xml" | "/service-worker.js");
+        // এগুলো বার্তা দেখানোর ধাপের আগে, তাই জমা বার্তা থেকে যায়
+        if let Some(s) = session.as_mut().filter(|_| always) {
+            s.keep_flash();
+        }
         let user = session.as_ref().and_then(|s| s.user.as_ref());
         // robots, sitemap, service worker ও ভাষা বন্ধ সাইটেও চলে
-        let always = lang.is_some() || matches!(path, "/robots.txt" | "/sitemap.xml" | "/service-worker.js");
         if !always {
             (!self.switches(&db).await?.maintenance).then_some(())?;
             if let Some(u) = user {
@@ -158,7 +160,7 @@ impl Reads {
                 let from = h.get(header::REFERER).map_or(Some(""), |v| v.to_str().ok())?;
                 // অন্য সাইট থেকে এলে নিজের প্রথম পাতায়
                 let ours = from.split_once("://").and_then(|(_, r)| r.strip_prefix(host)).is_some_and(|r| r.starts_with('/'));
-                let back = if ours { crate::settle::back(from, host)? } else { "/".into() };
+                let back = if ours { crate::turned::came_from(from, host, "/admin") } else { "/".into() };
                 let mut reply = Reply::found(back, accept);
                 match &session {
                     Some(s) if s.user.is_some() || s.lang().is_some() => {
@@ -196,10 +198,10 @@ impl Reads {
             _ => return None,
         };
         let h = req.headers();
-        (!["x-request-id", "expect", "range", "origin", "content-length", "transfer-encoding"].iter().any(|n| h.contains_key(*n)) && self.accounts.shared_tally()).then_some(())?;
+        self.accounts.shared_tally().then_some(())?;
         // পার্টনারের সার্ভার কুকি পাঠায় না; ব্রাউজার থেকে এলে Node
         (!h.contains_key(header::COOKIE)).then_some(())?;
-        let query = crate::admin::query(req.uri().query())?;
+        let query = crate::admin::query(req.uri().query());
         let encoding = accepted(h)?;
         let db = self.db.get().await?;
         (!self.switches(&db).await?.maintenance).then_some(())?;

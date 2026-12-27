@@ -14,6 +14,8 @@ use crate::wire::{self, Letter};
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);
 static BUSY: AtomicBool = AtomicBool::new(false);
+/// শেষ কখন কাজ খুঁজেছে
+static TICK: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 static NAME: LazyLock<String> = LazyLock::new(|| format!("{}:{}:rust-{}", std::env::var("HOSTNAME").unwrap_or_else(|_| "local".into()), std::process::id(), crate::session::now_ms() as i64));
 
 fn env(k: &str, usual: i64) -> i64 {
@@ -44,6 +46,52 @@ pub async fn alive(db: &Arc<Db>) -> bool {
 pub async fn broken(db: &Arc<Db>) -> bool {
     let off = std::env::var("PROCESS_ROLE").as_deref() == Ok("web") || std::env::var("DISABLE_BACKGROUND_WORKER").is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
     !enabled() || (!off && !alive(db).await)
+}
+
+/// services/queue.js getHealthStatus: (healthy, warning, error)
+pub async fn state(db: &Arc<Db>) -> Value {
+    let off = std::env::var("PROCESS_ROLE").as_deref() == Ok("web") || std::env::var("DISABLE_BACKGROUND_WORKER").is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+    let (mut level, mut issues) = ("healthy", Vec::new());
+    let (tick, running) = (TICK.load(Ordering::Relaxed), alive(db).await);
+    if !enabled() {
+        level = "error";
+        issues.push("কিউ ওয়ার্কার .env-এ ডিসেবল করা আছে (QUEUE_ENABLED=false)".to_string());
+    } else if !running && !off {
+        level = "error";
+        issues.push("কিউ ওয়ার্কার চালু নেই".into());
+    } else if tick > 0 && !BUSY.load(Ordering::Relaxed) && crate::session::now_ms() as i64 - tick > env("QUEUE_POLL_INTERVAL_MS", 2000) * 5 {
+        level = "warning";
+        issues.push("ওয়ার্কার প্রত্যাশিত সময়ে টিক করেনি — সম্ভবত স্টল হয়ে আছে".into());
+    }
+    let limit = env("QUEUE_STALLED_THRESHOLD_MS", 300_000);
+    let ask = async {
+        first(
+            &**db.get().await?,
+            "SELECT COUNT(*) FILTER (WHERE status = 'processing' AND started_at < NOW() - $1::float8 * INTERVAL '1 millisecond')::int AS stalled, COALESCE(EXTRACT(EPOCH FROM (NOW() - MIN(available_at) FILTER (WHERE status = 'pending')))::int, 0) AS age,
+                    COUNT(*) FILTER (WHERE status = 'pending')::int AS pending, COUNT(*) FILTER (WHERE status = 'processing')::int AS processing, COUNT(*) FILTER (WHERE status = 'failed')::int AS failed, (SELECT COUNT(*)::int FROM dead_letter_jobs) AS dead FROM job_queue",
+            &[&(limit as f64)],
+        )
+        .await
+        .filter(Value::is_object)
+    };
+    let r = ask.await;
+    let int = |k: &str| r.as_ref().and_then(|r| r[k].as_i64()).unwrap_or(0);
+    if r.is_none() {
+        level = "error";
+        issues.push("হেলথ চেক ব্যর্থ: ডাটাবেস".into());
+    }
+    let mut add = |bad: bool, text: String| {
+        if bad {
+            issues.push(text);
+            if level == "healthy" {
+                level = "warning";
+            }
+        }
+    };
+    add(int("stalled") > 0, format!("{}টি জব {} মিনিটের বেশি সময় ধরে \"processing\"-এ আটকে আছে", int("stalled"), (limit + 30_000) / 60_000));
+    add(int("age") > 900, format!("সবচেয়ে পুরনো pending জব {} মিনিট ধরে অপেক্ষায় আছে", (int("age") + 30) / 60));
+    json!({ "level": level, "issues": issues, "enabled": enabled(), "running": running, "lastTickAt": if tick > 0 { json!({ "$d": tick }) } else { Value::Null }, "stalledJobs": int("stalled"), "oldestPendingAgeSec": int("age"),
+        "counts": { "pending": int("pending"), "processing": int("processing"), "failed": int("failed"), "deadLetter": int("dead") } })
 }
 
 // ---------- কাজগুলো ----------
@@ -204,6 +252,7 @@ async fn turn(db: Arc<Db>, tz: String) {
             }
             beat = Some(Instant::now());
         }
+        TICK.store(crate::session::now_ms() as i64, Ordering::Relaxed);
         BUSY.store(true, Ordering::Relaxed);
         let list = take(&db).await.unwrap_or_default();
         let full = list.len() as i64 >= env("QUEUE_BATCH_SIZE", 5);

@@ -84,6 +84,21 @@ fn text<'a>(h: &'a HeaderMap, k: &str) -> &'a str {
     h.get(k).and_then(|v| v.to_str().ok()).unwrap_or("")
 }
 
+/// যে পাতা থেকে এসেছে, শুধু নিজের সাইটের (utils/redirectBack.js)
+pub fn came_from(r: &str, host: &str, other: &str) -> String {
+    if r.is_empty() || r.starts_with("//") || r.contains('\\') {
+        return other.into();
+    }
+    if r.starts_with('/') {
+        return r.into();
+    }
+    match r.split_once("://").filter(|(s, _)| matches!(*s, "http" | "https")).and_then(|(_, rest)| rest.strip_prefix(host)) {
+        Some("") => "/".into(),
+        Some(p) if p.starts_with('/') && !p.starts_with("//") && !host.is_empty() => p.into(),
+        _ => other.into(),
+    }
+}
+
 struct Case<'a> {
     r: &'a Reads,
     db: &'a Client,
@@ -125,20 +140,9 @@ impl Case<'_> {
         }
     }
     fn back(&self, other: &str) -> String {
-        let r = text(self.h, "referer");
-        if r.is_empty() || r.starts_with("//") || r.contains('\\') {
-            return other.into();
-        }
-        if r.starts_with('/') {
-            return r.into();
-        }
-        let own = r.split_once("://").filter(|(s, _)| matches!(*s, "http" | "https")).and_then(|(_, rest)| rest.strip_prefix(text(self.h, "host")));
-        match own {
-            Some("") => "/".into(),
-            Some(p) if p.starts_with('/') && !p.starts_with("//") && !text(self.h, "host").is_empty() => p.into(),
-            _ => other.into(),
-        }
+        came_from(text(self.h, "referer"), text(self.h, "host"), other)
     }
+
     /// কোনো ঠিকানার নিজের অংশ (Express-এর req.path, মাউন্টের পরে)
     fn rest(&self, base: &str) -> String {
         let cut = self.path.get(base.len()..).filter(|_| base != "/").unwrap_or(self.path);
@@ -213,24 +217,14 @@ impl Case<'_> {
             }
             "permission" => {
                 let Some(id) = self.user() else { return go("/admin/login") };
-                let key = v.as_str()?;
-                let who = self.r.viewer(id, self.db).await;
-                if who.as_ref().is_some_and(|w| if key == "super_admin" { w.boss } else { w.can(key) }) {
+                return self.may(id, v.as_str()?, api).await;
+            }
+            "odd" if v == "requirePermissionSettingsOrBonus" => {
+                let Some(id) = self.user() else { return go("/admin/login") };
+                if self.r.viewer(id, self.db).await.is_some_and(|w| w.can("settings_edit") || w.can("bonus_manage")) {
                     return Some(Ok(()));
                 }
-                let (what, short, long) = if key == "super_admin" { ("super_admin", "rbac_super_admin_required", "rbac_super_admin_required_x") } else { (key, "rbac_permission_denied", "rbac_permission_denied_x") };
-                (what != "super_admin").then_some(())?;
-                let name = self.s.sess["user"]["username"].as_str().unwrap_or("").to_string();
-                let details = format!("প্রয়োজনীয় permission ছাড়া অ্যাক্সেসের চেষ্টা: {what} ({} {})", self.method, crate::redact::url(self.full));
-                self.db.execute("INSERT INTO admin_logs (admin_id, admin_username, action_type, details, ip_address) VALUES ($1, $2, 'UNAUTHORIZED_ACCESS', $3, $4)", &[&id, &name, &details, &self.ip.to_string()]).await.noted();
-                Err(if api || self.full.starts_with("/payment/admin/") {
-                    End::Json(403, json!({ "success": false, "error": self.say.get(short) }))
-                } else {
-                    let m = self.say.get(long);
-                    self.flash("error", m);
-                    End::Go("/admin".into())
-                }
-                .into())
+                return self.may(id, "settings_edit", api).await;
             }
             "int" => {
                 let n = js::number(&params.iter().find(|(k, _)| v == k.as_str())?.1);
@@ -275,6 +269,26 @@ impl Case<'_> {
         })
     }
 
+    /// services/rbac.js requirePermission, requireSuperAdmin
+    async fn may(&mut self, id: i32, key: &str, api: bool) -> Option<Result<(), Out>> {
+        let who = self.r.viewer(id, self.db).await;
+        if who.as_ref().is_some_and(|w| if key == "super_admin" { w.boss } else { w.can(key) }) {
+            return Some(Ok(()));
+        }
+        let (short, long) = if key == "super_admin" { ("rbac_super_admin_required", "rbac_super_admin_required_x") } else { ("rbac_permission_denied", "rbac_permission_denied_x") };
+        let name = self.s.sess["user"]["username"].as_str().unwrap_or("").to_string();
+        let missing = if key == "super_admin" { "super_admin ছাড়া অ্যাক্সেসের চেষ্টা:".to_string() } else { format!("প্রয়োজনীয় permission ছাড়া অ্যাক্সেসের চেষ্টা: {key}") };
+        let details = format!("{missing} ({} {})", self.method, crate::redact::url(self.full));
+        self.db.execute("INSERT INTO admin_logs (admin_id, admin_username, action_type, details, ip_address) VALUES ($1, $2, 'UNAUTHORIZED_ACCESS', $3, $4)", &[&id, &name, &details, &self.ip.to_string()]).await.noted();
+        Some(Err(if api || key != "super_admin" && self.full.starts_with("/payment/admin/") {
+            End::Json(403, json!({ "success": false, "error": self.say.get(short) }))
+        } else {
+            let m = self.say.get(long);
+            self.flash("error", m);
+            End::Go("/admin".into())
+        }
+        .into()))
+    }
     async fn auth(&mut self, kind: &str, api: bool) -> Option<Result<(), Out>> {
         let sorry = |s: &Self, k: &str| s.say.get(k);
         if kind == "isAuth" {
@@ -333,14 +347,57 @@ impl Case<'_> {
         End::Go("/profile/security/login-password".into())
     }
 
+    /// লগইন ও নতুন পাসওয়ার্ডের সীমা যে অ্যাকাউন্টের নামে (middleware/rateLimitPolicy.js)। ভেতরের None = সাধারণ নিয়ম
+    async fn account_key(&self, store: &str) -> Option<Option<String>> {
+        use crate::accounts::{hex, Id};
+        let ip = ip_key(self.ip)?;
+        let field = |k: &str| self.form[k].as_str().unwrap_or("");
+        let cut = |s: &str| js::trim(s).chars().take(254).collect::<String>();
+        let short = |s: &str| hex(s)[..32].to_string();
+        let given = if js::trim(field("identifier")).is_empty() { field("email") } else { field("identifier") };
+        let of_reset = || match self.path.strip_prefix("/reset-password/").filter(|t| *t != "code") {
+            Some(t) => format!("tok:{}", short(&crate::accounts::unescape(t).unwrap_or_else(|| t.into()))),
+            None => Id::of(given).map(|i| i.key()).or_else(|| Some(cut(given)).filter(|g| !g.is_empty()).map(|g| format!("acct:{}", short(&g)))).unwrap_or_else(|| ip.clone()),
+        };
+        let with_ip = |k: String| if k.starts_with("acct:") { format!("{k}|{ip}") } else { k };
+        Some(match store {
+            "rl:login:acctip:" | "rl:adminlogin:acctip:" | "rl:login:acctceil:" | "rl:login:acctsoft:" => {
+                let raw = ["identifier", "username", "phone", "email"].iter().map(|k| field(k)).find(|v| !v.is_empty()).unwrap_or("");
+                let key = Id::of(raw).map_or_else(|| ip.clone(), |i| i.key());
+                Some(if store.ends_with("acctip:") { with_ip(key) } else { key })
+            }
+            "rl:reset:acct:" => Some(of_reset()),
+            "rl:reset:acctip:" => Some(with_ip(of_reset())),
+            "rl:directreset:acct:" => {
+                let raw = cut(self.form["identifier"].as_str().unwrap_or_else(|| field("email")));
+                let id = Id::of(&raw);
+                let found = match &id {
+                    Some(i) => self.db.query_opt(&format!("SELECT id FROM users WHERE {} LIMIT 1", i.parts().2), &[&i.parts().1]).await.noted()?,
+                    None => None,
+                };
+                Some(match (found, id) {
+                    (Some(r), _) => format!("uid:{}", r.try_get::<_, i32>(0).noted()?),
+                    (None, Some(i)) => i.key(),
+                    (None, None) if !raw.is_empty() => format!("acct:{}", short(&raw)),
+                    _ => ip,
+                })
+            }
+            _ => None,
+        })
+    }
     async fn limit(&mut self, l: &Value) -> Option<Result<(), Out>> {
         static SMALL: LazyLock<Mutex<HashMap<String, &'static Counter>>> = LazyLock::new(Mutex::default);
         let user = self.user();
-        let plan = if user.is_some() { &l["user"] } else { &l["guest"] }.as_str()?;
-        let ip = ip_key(self.ip)?;
-        let key = plan.replace("{user}", &user.map(|u| u.to_string()).unwrap_or_default()).replace("{ip}", ip.strip_prefix("ip:")?);
-        let (max, win) = (l["max"].as_u64()? as u32, l["win"].as_u64()?);
         let store = l["store"].as_str().unwrap_or("");
+        let key = match self.account_key(store).await? {
+            Some(k) => k,
+            None => {
+                let ip = ip_key(self.ip)?;
+                let plan = if user.is_some() { &l["user"] } else { &l["guest"] }.as_str()?;
+                plan.replace("{user}", &user.map(|u| u.to_string()).unwrap_or_default()).replace("{ip}", ip.strip_prefix("ip:")?)
+            }
+        };
+        let (max, win) = (l["max"].as_u64()? as u32, l["win"].as_u64()?);
         let busy = ["rl:api:ip:", "rl:api:key:", "rl:wallet-callback:", "rl:provider-wallet:", "rl:live_casino_money:", "rl:db_gaming_money:", "rl:match-bet:"].contains(&store);
         let limit = Limit { max, window: Duration::from_secs(win) };
         let (hits, reset) = if store.is_empty() || busy {
@@ -371,6 +428,15 @@ impl Case<'_> {
         }
         if let Some(name) = l["name"].as_str() {
             self.told.push(json!({ "kind": "limited", "limiter": name, "user": user, "ip": self.ip.to_string(), "path": crate::redact::url(self.full), "method": self.method, "agent": text(self.h, "user-agent") }));
+        }
+        let own = match store {
+            "rl:adminlogin:acctip:" => "common_rate_limited_15m",
+            "rl:adminaction:" => "admin_rate_limited_action",
+            "rl:adminfinancial:" => "admin_rate_limited_financial",
+            _ => "",
+        };
+        if !own.is_empty() {
+            return Some(Err(End::Text(429, self.say.get(own)).into()));
         }
         (end["odd"] != true && end["view"].is_null()).then_some(())?;
         let status = end["status"].as_u64()? as u16;
@@ -405,12 +471,11 @@ impl Case<'_> {
                 Some(_) => return Some(Ok(())),
             }
         } else {
-            let hex: String = digits.to_uppercase().chars().filter(|c| *c != '-').collect();
-            // ব্যাকআপ কোড ঠিক কি না কাজটা নিজে দেখে
-            if hex.len() == 10 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-                return None;
+            match crate::totp::spare(raw) {
+                Some(code) if crate::totp::has_spare(self.db, id, code.clone()).await? => return Some(Ok(())),
+                Some(_) => ("invalid_backup_code", "admin_2fa_stepup_invalid"),
+                None => ("invalid_code", "admin_2fa_stepup_invalid"),
             }
-            ("invalid_code", "admin_2fa_stepup_invalid")
         };
         let name = self.s.sess["user"]["username"].as_str().unwrap_or("").to_string();
         // এই সীমা পেরোলে বার্তাটা আলাদা; গোনা ঠিক আগের ধাপে হয়েছে
@@ -433,8 +498,6 @@ impl Case<'_> {
         let read = self.method == "GET";
         for e in t["first"].as_array()? {
             if e["p"].as_array()?.iter().filter_map(Value::as_str).any(|p| fits(p, self.path, false).is_some()) && !read {
-                // লগইনের সীমা অ্যাকাউন্ট ধরে, সেটা লগইনের কোডে
-                (!matches!(self.path, "/login" | "/admin/login")).then_some(())?;
                 if let Err(o) = self.guard(&e["g"][0], "/", &[]).await? {
                     return Some(o);
                 }
@@ -520,12 +583,24 @@ impl Case<'_> {
                     }
                 }
                 if !own {
-                    return None;
+                    return self.leaving();
                 }
                 break;
             }
         }
         Some(self.nowhere().into())
+    }
+    /// লগআউট, যেখানে লগইনই নেই বা অন্য সাইট থেকে আসা লিংক (routes/auth.js isCrossSiteNavigation)
+    fn leaving(&self) -> Option<Out> {
+        (self.path == "/logout").then_some(())?;
+        let read = self.method == "GET";
+        if self.user().is_none() {
+            return Some(Out { end: End::Go("/login".into()), gone: !read });
+        }
+        let site = text(self.h, "sec-fetch-site");
+        let host = text(self.h, "host");
+        let far = !matches!(site, "" | "same-origin" | "none") || Some(text(self.h, "origin")).filter(|o| !o.is_empty()).is_some_and(|o| o.split_once("://").is_none_or(|(_, h)| h != host));
+        (read && far).then(|| End::Page(200, "logout-confirm", json!({})).into())
     }
     fn nowhere(&self) -> End {
         End::Page(404, "error", json!({ "message": self.say.get("page_not_found") }))
@@ -539,7 +614,7 @@ impl Reads {
         let path = req.uri.path();
         let read = req.method == Method::GET;
         (read || req.method == Method::POST).then_some(())?;
-        (self.pages_on && self.accounts.on() && self.accounts.shared_tally() && !["x-api-key", "expect", "content-encoding"].iter().any(|n| h.contains_key(*n))).then_some(())?;
+        (self.pages_on && self.accounts.on() && self.accounts.shared_tally() && !["content-encoding"].iter().any(|n| h.contains_key(*n))).then_some(())?;
         let early = TABLE["early"].as_array()?.iter().filter_map(Value::as_str).any(|p| fits(p, path, true).is_some());
         (!early && !crate::guard::never_banned(path) && !["/payment/sslcommerz", "/auth/refresh", "/telegram-webhook", "/socket.io", "/api/admin/feed-update"].iter().any(|p| path.starts_with(p))).then_some(())?;
         let encoding = accepted(h)?;
@@ -552,7 +627,7 @@ impl Reads {
             }
         };
         let db = self.db.get().await?;
-        let mut s = self.sessions.whole(h, &db, read).await?;
+        let mut s = self.sessions.whole(h, &db).await?;
         let english = s.sess["lang"].as_str().filter(|l| !l.is_empty()).or_else(|| crate::session::cookie(h, "lang")) == Some("en");
         let say = self.texts.get(english)?;
         let user = s.sess["user"]["id"].as_i64().and_then(|i| i32::try_from(i).ok());
@@ -560,8 +635,7 @@ impl Reads {
         let hit = self.general.count(user.map_or_else(|| Who::ip(ip), Who::User), &general)?;
         let quota = (general, hit.unwrap_or_else(|reset| (0, reset)));
         let full = req.uri.path_and_query().map_or("/", |p| p.as_str());
-        let given = h.get("x-request-id").filter(|v| v.to_str().is_ok_and(|v| (8..=64).contains(&v.len()) && v.as_bytes()[0].is_ascii_alphanumeric() && v.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))));
-        let id = given.cloned().or_else(crate::reads::request_id)?;
+        let id = crate::reads::request_id()?;
         let mut c = Case { r: self, db: &db, h, method: req.method.as_str(), path, full, ip, say: &say, form: &form, s: &mut s, headers: Vec::new(), quota, tallies: Vec::new(), told: Vec::new(), tied: false, id: &id };
         if ["/reset-password", "/verify-email", "/ag", "/p", "/tickets/verify"].iter().any(|p| fits(p, path, false).is_some()) {
             c.headers.push((header::REFERRER_POLICY, HeaderValue::from_static("no-referrer")));
@@ -588,6 +662,10 @@ impl Reads {
             End::Json(n, v) => Reply { status: status(n), ..Reply::json(v.to_string().into()) },
             End::Text(n, t) => page(n, t, csp),
             End::Page(n, view, mut data) => {
+                if view == "logout-confirm" && s.sess["csrfSecret"].as_str().is_none_or(str::is_empty) {
+                    s.sess["csrfSecret"] = crate::accounts::random_hex(24)?.into();
+                }
+                data["csrfToken"] = s.sess["csrfSecret"].as_str().unwrap_or("").into();
                 data["siteName"] = "Bet420".into();
                 data["cspNonce"] = nonce.into();
                 data["assetVersion"] = self.asset_version.as_str().into();
@@ -600,8 +678,7 @@ impl Reads {
         } else {
             self.sessions.finish(&mut s, &db).await?
         };
-        let mut reply = Reply { origin, id: Some(id.clone()), ..reply };
-        reply.cookies = s.cookies.clone();
+        let reply = Reply { origin, id: Some(id.clone()), ..reply };
         let bare = reply.body.is_empty() && reply.location.is_none();
         let mut r = self.reply(h, reply, encoding, kept.as_ref(), (&quota.0, quota.1))?;
         // অচেনা সাইটের অনুরোধে ভাগাভাগির (CORS) কোনো হেডার নয়
@@ -641,5 +718,33 @@ mod tests {
     #[test]
     fn the_table_is_readable() {
         assert!(TABLE["then"].as_array().unwrap().len() > 500);
+    }
+}
+
+/// কোন ঠিকানা এখনো Rust-এর কেউ চেনে না, তার তালিকা (cargo test left -- --nocapture --ignored)
+#[cfg(test)]
+mod left {
+    use super::*;
+    #[test]
+    #[ignore]
+    fn left() {
+        for p in TABLE["early"].as_array().unwrap() {
+            let p = p.as_str().unwrap();
+            if !crate::reads::known("post", p) && !crate::reads::known("get", p) {
+                println!("early {p}");
+            }
+        }
+        for e in TABLE["then"].as_array().unwrap() {
+            let m = e["m"].as_str().unwrap();
+            if m == "use" {
+                continue;
+            }
+            for p in e["p"].as_array().unwrap() {
+                let p: String = p.as_str().unwrap().split('/').map(|s| if s.starts_with(':') { if s.contains("token") { "abcdef0123456789abcdef" } else if s.contains("userId") || s.contains("matchId") || s.contains("Id") || s == ":id" { "7" } else { "sports" } } else { s }).collect::<Vec<_>>().join("/");
+                if !crate::reads::known(m, &p) {
+                    println!("{m} {p}");
+                }
+            }
+        }
     }
 }

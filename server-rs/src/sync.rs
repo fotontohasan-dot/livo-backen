@@ -578,7 +578,7 @@ fn or(k: &str, usual: f64) -> f64 {
     std::env::var(k).ok().map(|v| js::number(&v)).filter(|n| n.is_finite() && *n > 0.0).unwrap_or(usual)
 }
 /// একটা রেকর্ড live_bet_records-এর ঘরে; নতুন, বদলানো, না আগের মতোই
-async fn keep_live(pool: &Db, c: &dock::Config, rec: &Value, settled: bool) -> Done<Option<(String, &'static str)>> {
+pub async fn keep_live(pool: &Db, c: &dock::Config, rec: &Value, settled: bool) -> Done<Option<(String, &'static str)>> {
     let (id, login) = (pick(rec, &["id", "betId", "orderId", "betOrderNo", "orderNo"]), pick(rec, &["loginName", "playerName", "userName", "account", "memberName"]));
     if !js::truthy(&id) || !js::truthy(&login) {
         return Ok(None);
@@ -722,7 +722,7 @@ pub async fn live(pool: &Arc<Db>) -> Result<String, String> {
 
 // ---------- মেটা বাজির টার্নওভার, VIP, ক্যাশব্যাক: ঠিক একবার ----------
 /// চিহ্ন আর কিউ একই ট্রানজ্যাকশনে, তাই একটা হয়ে অন্যটা বাদ পড়ে না। only: শুধু এই বাজি
-async fn effects(pool: &Db, live: bool, only: Option<&str>) -> Result<usize, String> {
+pub async fn effects(pool: &Db, live: bool, only: Option<&str>) -> Result<usize, String> {
     let table = if live { "live_bet_records" } else { "dbg_bet_records" };
     let base = |b: &Value| {
         let (user, id) = (b["user_id"].clone(), b["bet_id"].as_str().unwrap_or(""));

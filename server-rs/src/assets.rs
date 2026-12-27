@@ -1,8 +1,7 @@
-//! public/ ও build/public-এর ফাইল। এখানে শুধু সেই অনুরোধ মেটানো হয় যার উত্তর Node-এর সাথে নিশ্চিত এক;
-//! বাকি সবকিছুতে None, অর্থাৎ Node ঠিক করবে (ফায়ারওয়াল, রিডাইরেক্ট, ৪০৪, Range)।
+//! public/ ও build/public-এর ফাইল: পুরনো কপি চলে কি না, টুকরো করে চাওয়া (ভিডিও), আর সংকোচন।
 use bytes::Bytes;
 use flate2::write::GzEncoder;
-use hyper::header::{self, HeaderMap, HeaderValue};
+use hyper::header::{self, HeaderMap};
 use hyper::{Method, Request, Response, StatusCode};
 use std::collections::HashMap;
 use std::io::Write;
@@ -12,8 +11,9 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use crate::{file_body, full, Body};
 
-/// (এক্সটেনশন, Content-Type, সংকোচনযোগ্য)। এর বাইরের ফাইল Node দেয়।
-const TYPES: [(&str, &str, bool); 11] = [
+/// (এক্সটেনশন, Content-Type, সংকোচনযোগ্য)
+const TYPES: [(&str, &str, bool); 12] = [
+    ("html", "text/html; charset=utf-8", true),
     ("css", "text/css; charset=utf-8", true),
     ("js", "text/javascript; charset=utf-8", true),
     ("json", "application/json; charset=utf-8", true),
@@ -119,43 +119,70 @@ impl Assets {
         self.files.len()
     }
 
+    /// None = এই নামে কোনো ফাইল নেই
     pub async fn serve<B>(self: &Arc<Self>, req: &Request<B>) -> Option<Response<Body>> {
-        if req.method() != Method::GET || !plain_query(req.uri().query()) {
+        let head = req.method() == Method::HEAD;
+        if !head && req.method() != Method::GET {
             return None;
         }
         let h = req.headers();
-        if h.contains_key(header::RANGE) || h.contains_key(header::IF_RANGE) || h.contains_key(header::IF_MATCH) || h.contains_key(header::IF_UNMODIFIED_SINCE) {
-            return None;
-        }
         let url = req.uri().path();
         let asset = self.files.get(url)?;
         let meta = std::fs::metadata(&asset.path).ok()?;
-        // Node ফাইলের সময় কাছের মিলিসেকেন্ডে গোল করে; ETag এক রাখতে এখানেও তাই
+        // ETag এক রাখতে ফাইলের সময় কাছের মিলিসেকেন্ডে গোল
         let nanos = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_nanos();
         let ms = u64::try_from((nanos + 500_000) / 1_000_000).ok()?;
         let modified = UNIX_EPOCH + Duration::from_millis(ms);
         let etag = format!("W/\"{:x}-{:x}\"", meta.len(), ms);
 
         let cache_control = if asset.revalidate { "no-cache" } else { "public, max-age=2592000, immutable" };
-        let builder = Response::builder()
-            .header("X-Content-Type-Options", "nosniff")
-            .header(header::CACHE_CONTROL, cache_control)
-            .header(header::ACCEPT_RANGES, "bytes")
-            .header(header::LAST_MODIFIED, httpdate::fmt_http_date(modified))
-            .header(header::ETAG, &etag);
-        match not_modified(h, &etag) {
-            Some(true) => return builder.status(StatusCode::NOT_MODIFIED).body(full("")).ok(),
-            Some(false) => {}
-            None => return None,
+        let builder = || {
+            Response::builder()
+                .header("X-Content-Type-Options", "nosniff")
+                .header(header::CACHE_CONTROL, cache_control)
+                .header(header::ACCEPT_RANGES, "bytes")
+                .header(header::LAST_MODIFIED, httpdate::fmt_http_date(modified))
+                .header(header::ETAG, &etag)
+        };
+        // হেডারের সময় সেকেন্ডে
+        let since = |name: header::HeaderName| h.get(name).and_then(|v| v.to_str().ok()).and_then(|v| httpdate::parse_http_date(v).ok()).map(|t| t.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()));
+        let written = ms / 1000;
+        let stale = h.get(header::IF_MATCH).and_then(|v| v.to_str().ok()).is_some_and(|m| m != "*" && !same_tag(m, &etag)) || (!h.contains_key(header::IF_MATCH) && since(header::IF_UNMODIFIED_SINCE).is_some_and(|t| written > t));
+        if stale {
+            return Response::builder().status(StatusCode::PRECONDITION_FAILED).body(full("")).ok();
         }
-        let mut builder = builder.header(header::CONTENT_TYPE, asset.mime);
+        let fresh = if h.contains_key(header::IF_NONE_MATCH) { not_modified(h, &etag) == Some(true) } else { !no_cache(h) && since(header::IF_MODIFIED_SINCE).is_some_and(|t| written <= t) };
+        if fresh {
+            return builder().status(StatusCode::NOT_MODIFIED).body(full("")).ok();
+        }
+        let mut builder = builder().header(header::CONTENT_TYPE, asset.mime);
         if asset.compressible {
             builder = builder.header(header::VARY, "Accept-Encoding");
-            if meta.len() >= COMPRESS_MIN {
-                if let Some(enc) = accepted(h)? {
-                    let bytes = self.packed(url, asset, enc, &etag).await?;
-                    return builder.header(header::CONTENT_ENCODING, enc.name()).header(header::CONTENT_LENGTH, bytes.len()).body(full(bytes)).ok();
+        }
+        let whole = h.get(header::IF_RANGE).and_then(|v| v.to_str().ok()).is_some_and(|v| if v.contains('"') { !v.contains(etag.as_str()) } else { since(header::IF_RANGE).is_none_or(|t| written > t) });
+        if let Some(asked) = h.get(header::RANGE).and_then(|v| v.to_str().ok()).filter(|_| !whole) {
+            match part(asked, meta.len()) {
+                Part::Whole => {}
+                Part::Never => return Response::builder().status(StatusCode::RANGE_NOT_SATISFIABLE).header(header::CONTENT_RANGE, format!("bytes */{}", meta.len())).body(full("")).ok(),
+                Part::Some(a, z) => {
+                    use tokio::io::{AsyncReadExt, AsyncSeekExt};
+                    let mut file = tokio::fs::File::open(&asset.path).await.ok()?;
+                    file.seek(std::io::SeekFrom::Start(a)).await.ok()?;
+                    // ভিডিওর টুকরো; একসাথে সর্বোচ্চ ৪ MB, বাকিটা প্লেয়ার আবার চায়
+                    let z = z.min(a + 4 * 1024 * 1024 - 1);
+                    let mut bytes = vec![0; (z - a + 1) as usize];
+                    file.read_exact(&mut bytes).await.ok()?;
+                    return builder.status(StatusCode::PARTIAL_CONTENT).header(header::CONTENT_RANGE, format!("bytes {a}-{z}/{}", meta.len())).header(header::CONTENT_LENGTH, bytes.len()).body(full(bytes)).ok();
                 }
+            }
+        }
+        if head {
+            return builder.header(header::CONTENT_LENGTH, meta.len()).body(full("")).ok();
+        }
+        if asset.compressible && meta.len() >= COMPRESS_MIN {
+            if let Some(enc) = accepted(h)? {
+                let bytes = self.packed(url, asset, enc, &etag).await?;
+                return builder.header(header::CONTENT_ENCODING, enc.name()).header(header::CONTENT_LENGTH, bytes.len()).body(full(bytes)).ok();
             }
         }
         if meta.len() <= READ_WHOLE {
@@ -206,59 +233,87 @@ pub fn compress(raw: &[u8], enc: Encoding, brotli_quality: u32) -> std::io::Resu
     Ok(out.into())
 }
 
-/// খালি বা শুধু ?v=<ভার্সন>। অন্য কিছু থাকলে Node-এর URL-স্ক্যান দেখবে।
-fn plain_query(q: Option<&str>) -> bool {
-    match q {
-        None | Some("") => true,
-        Some(q) => q.strip_prefix("v=").is_some_and(|v| v.len() <= 80 && v.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')) && !v.contains("..")),
+enum Part {
+    Whole,
+    /// ফাইলের বাইরে
+    Never,
+    /// প্রথম ও শেষ বাইট
+    Some(u64, u64),
+}
+/// "bytes=a-z"; একাধিক টুকরো চাইলে পুরো ফাইলই যায়
+fn part(asked: &str, len: u64) -> Part {
+    let Some(list) = asked.trim_start().strip_prefix("bytes=") else { return Part::Whole };
+    let one = |r: &str| {
+        let (a, z) = r.trim().split_once('-')?;
+        let n = |s: &str| s.trim().parse::<u64>().ok();
+        let (a, z) = match (n(a), n(z)) {
+            (None, Some(last)) if a.trim().is_empty() => (len.saturating_sub(last), len.checked_sub(1)?),
+            (Some(a), None) if z.trim().is_empty() => (a, len.checked_sub(1)?),
+            (Some(a), Some(z)) => (a, z.min(len.checked_sub(1)?)),
+            _ => return None,
+        };
+        (a <= z && a < len).then_some((a, z))
+    };
+    let good: Vec<(u64, u64)> = list.split(',').filter_map(one).collect();
+    match good[..] {
+        [] => Part::Never,
+        [(a, z)] => Part::Some(a, z),
+        _ => Part::Whole,
     }
 }
-
-/// None = এখানে ঠিক করা হবে না
+fn no_cache(h: &HeaderMap) -> bool {
+    h.get(header::CACHE_CONTROL).is_some_and(|v| v.to_str().map_or(true, |s| s.to_ascii_lowercase().contains("no-cache")))
+}
+fn same_tag(list: &str, etag: &str) -> bool {
+    list.split(',').map(str::trim).any(|t| t == etag || etag.strip_prefix("W/") == Some(t))
+}
+/// পাতার পুরনো কপিটাই চলে কি না; শুধু সময় দেখে নয়
 pub fn not_modified(h: &HeaderMap, etag: &str) -> Option<bool> {
-    let tag = h.get(header::IF_NONE_MATCH);
-    if tag.is_none() && !h.contains_key(header::IF_MODIFIED_SINCE) {
-        return Some(false);
-    }
-    if h.get(header::CACHE_CONTROL).is_some_and(|v| v.to_str().map_or(true, |s| s.to_ascii_lowercase().contains("no-cache"))) {
-        return Some(false);
-    }
-    let tag = tag?.to_str().ok()?; // শুধু If-Modified-Since থাকলে Node
-    Some(tag == "*" || tag.split(',').map(str::trim).any(|t| t == etag || etag.strip_prefix("W/") == Some(t)))
+    let tag = h.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok());
+    Some(!no_cache(h) && tag.is_some_and(|t| t == "*" || same_tag(t, etag)))
 }
 
-/// বাইরের None = q-মান বা অচেনা কিছু আছে, Node দেখবে। ভেতরের None = সংকোচন ছাড়া।
+/// কোন সংকোচনে পাঠানো হবে, q-মান দেখে; সমান হলে br আগে
 pub fn accepted(h: &HeaderMap) -> Option<Option<Encoding>> {
-    let mut values = h.get_all(header::ACCEPT_ENCODING).iter();
-    let Some(v) = values.next().map(HeaderValue::to_str) else { return Some(None) };
-    let v = v.ok()?;
-    if values.next().is_some() || v.contains(';') || v.contains('*') {
-        return None;
+    let mut quality = [None::<f32>; 3];
+    let mut any = None;
+    for v in h.get_all(header::ACCEPT_ENCODING).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(',')) {
+        let mut bits = v.split(';').map(str::trim);
+        let name = bits.next().unwrap_or("").to_ascii_lowercase();
+        let q = bits.find_map(|b| b.strip_prefix("q=")).map_or(1.0, |q| q.trim().parse().unwrap_or(0.0));
+        match name.as_str() {
+            "br" => quality[0] = Some(q),
+            "gzip" => quality[1] = Some(q),
+            "identity" => quality[2] = Some(q),
+            "*" => any = Some(q),
+            _ => {}
+        }
     }
-    let list: Vec<String> = v.split(',').map(|s| s.trim().to_ascii_lowercase()).collect();
-    if list.iter().any(|x| x == "br") {
-        Some(Some(Encoding::Brotli))
-    } else if list.iter().any(|x| x == "gzip") {
-        Some(Some(Encoding::Gzip))
+    let of = |i: usize| quality[i].or(any).unwrap_or(0.0);
+    let plain = quality[2].unwrap_or(0.0);
+    Some(if of(0) > 0.0 && of(0) >= of(1) && of(0) >= plain {
+        Some(Encoding::Brotli)
+    } else if of(1) > 0.0 && of(1) >= plain {
+        Some(Encoding::Gzip)
     } else {
-        Some(None)
-    }
+        None
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hyper::header::HeaderValue;
 
     #[test]
-    fn only_harmless_queries_stay_here() {
-        for q in [None, Some(""), Some("v=dev"), Some("v=458561a.b_c-1")] {
-            assert!(plain_query(q), "{q:?}");
-        }
-        for q in ["v=../x", "v=1&x=2", "v=<script>", "x=1", "v=%27", "v=a b"] {
-            assert!(!plain_query(Some(q)), "{q}");
-        }
+    fn parts() {
+        let p = |s: &str| match part(s, 100) {
+            Part::Whole => "whole".into(),
+            Part::Never => "never".into(),
+            Part::Some(a, z) => format!("{a}-{z}"),
+        };
+        assert_eq!([p("bytes=0-9"), p("bytes=90-"), p("bytes=-5"), p("bytes=50-500"), p("bytes=100-"), p("bytes=9-3"), p("bytes=0-1,5-6"), p("items=1-2")], ["0-9", "90-99", "95-99", "50-99", "never", "never", "whole", "whole"].map(String::from));
     }
-
     #[test]
     fn hidden_or_odd_names_are_never_indexed() {
         assert!(safe_name("/css/style.css"));
@@ -273,7 +328,7 @@ mod tests {
         let mut h = HeaderMap::new();
         assert_eq!(not_modified(&h, tag), Some(false));
         h.insert(header::IF_MODIFIED_SINCE, HeaderValue::from_static("Sat, 26 Dec 2026 08:27:18 GMT"));
-        assert_eq!(not_modified(&h, tag), None);
+        assert_eq!(not_modified(&h, tag), Some(false));
         h.insert(header::IF_NONE_MATCH, HeaderValue::from_static("\"x\", \"a-b\""));
         assert_eq!(not_modified(&h, tag), Some(true));
         h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));

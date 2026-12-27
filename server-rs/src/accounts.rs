@@ -1,9 +1,6 @@
 //! লগইন, রেজিস্ট্রেশন, লগআউট ও সরাসরি নতুন পাসওয়ার্ড (routes/auth.js)।
 //!
-//! সফল পথ, আর লগইনে ভুল পাসওয়ার্ড, এখানে মেটে। CAPTCHA, ব্যান, অ্যাডমিন, ধাপে-ধাপে যাচাই, ভুল ফর্ম: সব Node-এ,
-//! তার আগে এখানে বাড়ানো গোনা ফেরত দেওয়া হয়, যাতে একটা চেষ্টা দুবার না গোনা হয়।
-//!
-//! ব্যর্থ চেষ্টার গোনা Node-এর একই খাতায় (rate_limits)। গোনা বাড়ে পাসওয়ার্ড মেলানোর *আগে*, তাই একসাথে
+//! ব্যর্থ চেষ্টার গোনা ডাটাবেসে (rate_limits)। গোনা বাড়ে পাসওয়ার্ড মেলানোর *আগে*, তাই একসাথে
 //! হাজারটা অনুমান পাঠালেও সীমার বেশি মেলানো হয় না।
 use hyper::http::request::Parts;
 use hyper::{header, Response};
@@ -19,6 +16,7 @@ use tokio_postgres::Client;
 
 use crate::claims::below;
 use crate::db::Noted;
+use crate::doorman::Look;
 use crate::limits::{Limit, Who, GUEST, USER};
 use crate::proxy::Node;
 use crate::reads::{Reads, Reply};
@@ -34,19 +32,14 @@ const TRIES: Limit = Limit { max: 10, window: QUARTER };
 /// routes/auth.js directResetAccountLimiter ও directResetIpLimiter
 const RESETS: Limit = Limit { max: 5, window: Duration::from_secs(3600) };
 const RESETS_PER_IP: i32 = 20;
+/// middleware/loginLimiters.js loginAccountCeilingLimiter
+pub const CEILING: i32 = 50;
 /// routes/auth.js DIRECT_RESET_FLOOR_MS: অ্যাকাউন্ট আছে কি না সময় দেখেও বোঝা যায় না
 const RESET_FLOOR: Duration = Duration::from_millis(400);
 /// (খাতার নাম, সর্বোচ্চ): IP, অ্যাকাউন্ট+IP; নরম সীমা (CAPTCHA) অ্যাকাউন্ট-জোড়া (middleware/loginLimiters.js)
 const PER_IP: i32 = 100;
 const SOFT: i32 = 8;
-/// services/botDetection.js: ১০ সেকেন্ডে এতগুলো হলে সন্দেহ
-const BURST: usize = 20;
 const BURST_WINDOW: Duration = Duration::from_secs(10);
-const MIN_FILL_MS: f64 = 1200.0;
-const BOTS: [&str; 25] = [
-    "curl", "wget", "python-requests", "python-urllib", "scrapy", "headlesschrome", "phantomjs", "selenium", "puppeteer", "playwright", "libwww", "httpclient", "okhttp", "axios/", "node-fetch",
-    "go-http-client", "java/", "ruby", "perl", "bot", "spider", "crawler", "crawl", "http-client", "scan",
-];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Door {
@@ -73,9 +66,8 @@ impl Accounts {
     pub fn from_env() -> Accounts {
         let var = |k: &str| std::env::var(k).unwrap_or_default().trim().to_string();
         let days = |k: &str, d: f64| var(k).parse::<f64>().ok().filter(|n| *n >= 1.0 && n.fract() == 0.0).unwrap_or(d);
-        // গোনার খাতা Redis-এ, বা নতুন hash Argon2-এ হলে Node চালায়
         let redis = !var("REDIS_ENABLED").eq_ignore_ascii_case("false") && !var("REDIS_URL").is_empty();
-        let off = var("RUST_LOGIN").eq_ignore_ascii_case("false") || redis || var("ARGON2_WRITE").eq_ignore_ascii_case("true");
+        let off = var("RUST_LOGIN").eq_ignore_ascii_case("false") || redis;
         Accounts {
             on: !off,
             shared: !redis,
@@ -93,26 +85,17 @@ impl Accounts {
         self.shared
     }
 
-    /// services/botDetection.js isSuspiciousUserAgent
-    pub fn human(agent: &str) -> bool {
-        let low = agent.to_lowercase();
-        !low.trim().is_empty() && !BOTS.iter().any(|b| low.contains(b))
-    }
-    pub fn calm(&self, ip: IpAddr) -> bool {
-        self.on && self.see(ip) < BURST
-    }
-
     /// লগইন ও রেজিস্ট্রেশন পাতার অনুরোধ গোনে; Node-কেও সংখ্যাটা জানানো হয়, কারণ সে সবগুলো দেখে না
     pub fn see(&self, ip: IpAddr) -> usize {
         let now = Instant::now();
-        let Ok(mut m) = self.seen.lock() else { return BURST };
+        let Ok(mut m) = self.seen.lock() else { return 0 };
         if m.len() > 10_000 {
             m.retain(|_, v| v.last().is_some_and(|t| now - *t < BURST_WINDOW));
         }
         let v = m.entry(ip).or_default();
         v.retain(|t| now - *t < BURST_WINDOW);
         // পুরো তালিকা রাখার দরকার নেই, সীমা পেরোলেই যথেষ্ট
-        if v.len() > BURST * 2 {
+        if v.len() > 200 {
             v.remove(0);
         }
         v.push(now);
@@ -127,14 +110,43 @@ impl Accounts {
         };
         let _one = self.hashing.acquire().await.ok()?;
         let plain = plain.to_string();
-        let same = tokio::task::spawn_blocking(move || bcrypt::verify(plain, &hash).unwrap_or(false)).await.ok()?;
+        let same = tokio::task::spawn_blocking(move || fits(&plain, &hash)).await.ok()?;
         Some(known && same)
     }
     pub async fn hash(&self, plain: &str) -> Option<String> {
         let _one = self.hashing.acquire().await.ok()?;
         let plain = plain.to_string();
-        tokio::task::spawn_blocking(move || bcrypt::hash(plain, COST)).await.ok()?.ok()
+        tokio::task::spawn_blocking(move || if writes_argon() { argon(&plain) } else { bcrypt::hash(plain, COST).ok() }).await.ok()?
     }
+    /// ঠিক পাসওয়ার্ড দিলে পুরনো ধরনের hash নতুনটায় বদলায় (services/passwordHash.js upgrade); ফেরত: এখন যেটা জমা
+    pub async fn upgrade(&self, db: &Client, table: &str, column: &str, id: i32, plain: &str, stored: String) -> String {
+        if !writes_argon() || (stored.starts_with("$argon2id$") && stored.contains("$m=19456,t=2,p=1$")) {
+            return stored;
+        }
+        let Some(next) = self.hash(plain).await else { return stored };
+        let n = db.execute(&format!("UPDATE {table} SET {column} = $1 WHERE id = $2 AND {column} = $3"), &[&next, &id, &stored]).await.noted();
+        if n == Some(1) { next } else { stored }
+    }
+}
+
+pub fn writes_argon() -> bool {
+    std::env::var("ARGON2_WRITE").is_ok_and(|v| v.eq_ignore_ascii_case("true"))
+}
+fn argon(plain: &str) -> Option<String> {
+    use argon2::password_hash::{PasswordHasher, SaltString};
+    let mut b = [0u8; 16];
+    getrandom::fill(&mut b).ok()?;
+    let salt = SaltString::encode_b64(&b).ok()?;
+    let a = argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, argon2::Params::new(19456, 2, 1, None).ok()?);
+    Some(a.hash_password(plain.as_bytes(), &salt).ok()?.to_string())
+}
+/// bcrypt বা Argon2id, যেটায় রাখা; ভাঙা বা অচেনা হলে মেলে না
+pub fn fits(plain: &str, stored: &str) -> bool {
+    use argon2::password_hash::{PasswordHash, PasswordVerifier};
+    if stored.starts_with("$argon2id$") {
+        return PasswordHash::new(stored).is_ok_and(|h| argon2::Argon2::default().verify_password(plain.as_bytes(), &h).is_ok());
+    }
+    bcrypt::verify(plain, stored).unwrap_or(false)
 }
 
 // ==================== ফর্ম ও পরিচয় ====================
@@ -151,20 +163,35 @@ pub fn unescape(s: &str) -> Option<String> {
     }
     String::from_utf8(out).ok()
 }
-/// আক্রমণের কোনো চিহ্ন থাকলে Node-এর পাহারা (services/securityShield.js classifyBody) দেখবে; এখানে একটু বেশিই ধরা হয়
-pub fn fishy(s: &str) -> bool {
-    let low = s.to_lowercase();
-    s.contains('\0') || ["${", "<?", "etc/", "proc/", ".ini", "xp_", "schema", "pg_sleep", "union", "child_process", "mainmodule", "constructor"].iter().any(|w| low.contains(w))
+/// ভাঙা % চিহ্ন হলে যেমন আছে তেমন
+pub fn lenient(s: &str) -> String {
+    unescape(s).unwrap_or_else(|| s.to_string())
 }
-/// শুধু জানা ঘর, প্রতিটা একবার
+/// শুধু জানা ঘর; অচেনা ঘর বাদ। একই ঘর বারবার এলে ফাঁকা ধরা হয়, কোনটা আসল তা আন্দাজ নয়
 pub fn form(body: &[u8], known: &[&str]) -> Option<HashMap<String, String>> {
-    let mut out = HashMap::new();
+    let mut out: HashMap<String, String> = HashMap::new();
     for pair in std::str::from_utf8(body).ok()?.split('&').filter(|p| !p.is_empty()) {
-        let (k, v) = pair.split_once('=')?;
-        let v = unescape(v)?;
-        (known.contains(&k) && !fishy(&v) && out.insert(k.to_string(), v).is_none()).then_some(())?;
+        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+        let plain = |s: &str| lenient(s).replace('\0', "");
+        let k = plain(k);
+        if known.contains(&k.as_str()) {
+            let v = plain(v);
+            out.entry(k).and_modify(String::clear).or_insert(v);
+        }
     }
     Some(out)
+}
+
+/// ফর্ম বা JSON থেকে শুধু এই ঘরগুলো, লেখা হিসেবে; তালিকা বা বস্তু এলে ফাঁকা
+pub fn given(kind: &str, body: &[u8], known: &[&str]) -> Option<HashMap<String, String>> {
+    let f = crate::desk::Fields::read(kind, body)?;
+    let text = |v: &Value| match v {
+        Value::String(s) => Some(s.clone()),
+        Value::Number(n) => Some(n.to_string()),
+        Value::Null => None,
+        _ => Some(String::new()),
+    };
+    Some(known.iter().filter_map(|k| Some((k.to_string(), text(f.raw(k))?))).collect())
 }
 
 /// utils/identity.js normalizePhone; ফোনের মতো না হলে None
@@ -249,9 +276,10 @@ pub fn good_username(u: &str) -> bool {
     };
     !(looks(d) || d.strip_prefix("88").is_some_and(looks))
 }
+/// routes/auth.js: নাম@ডোমেইন.শেষ, ফাঁকা বা < > " ' ছাড়া
 fn good_email(e: &str) -> bool {
-    let part = |s: &str, extra: &[u8]| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || extra.contains(&b));
-    e.len() <= 254 && e.split_once('@').is_some_and(|(a, b)| part(a, b"._%+-") && part(b, b".-") && b.rsplit_once('.').is_some_and(|(x, y)| !x.is_empty() && !y.is_empty()))
+    let part = |s: &str| !s.is_empty() && !s.chars().any(|c| js::is_ws(c) || "@<>\"'".contains(c));
+    e.split_once('@').is_some_and(|(a, b)| part(a) && part(b) && b.char_indices().any(|(i, c)| c == '.' && i > 0 && i + 1 < b.len()))
 }
 
 // ==================== গোনার খাতা (services/rateLimitStore.js) ====================
@@ -311,6 +339,13 @@ pub struct Visit<'a> {
     pub session: Session,
     pub texts: Arc<Texts>,
 }
+/// দরজায় প্রথম দেখা: ঠিকানা বন্ধ কি না, সন্দেহ, সেশনে রাখা প্রশ্ন
+struct Gate {
+    place: &'static str,
+    shut: bool,
+    look: Look,
+    kept: Value,
+}
 pub struct Fresh {
     pub session: Session,
     pub refresh: Option<String>,
@@ -340,43 +375,48 @@ impl Reads {
         let session = self.sessions.load(h, &db).await??;
         if door == Door::Logout {
             let posted = req.method == hyper::Method::POST;
-            let kind = text("content-type")?.split(';').next()?.trim();
-            let token_given = match posted {
-                true if kind == "application/x-www-form-urlencoded" => form(body, &["_csrf"])?.remove("_csrf"),
-                true => body.is_empty().then_some(None)?,
-                false => None,
-            };
-            let given = token_given.filter(|t| !t.is_empty()).unwrap_or(text("x-csrf-token")?.to_string());
-            // অন্য সাইট থেকে আসা GET-এ Node আগে নিশ্চিত হতে বলে
+            let f = crate::desk::Fields::read(text("content-type")?, if posted { body } else { b"" })?;
+            let given = f.text("_csrf").filter(|t| !t.is_empty()).unwrap_or(text("x-csrf-token")?).to_string();
+            // অন্য সাইট থেকে আসা GET-এ আগে নিশ্চিত হতে বলা হয় (turned.rs)
             let ours = if posted { self.sessions.csrf_ok(&session, &given) } else { origin.is_none() && matches!(text("sec-fetch-site")?, "" | "same-origin" | "none") };
             ours.then_some(())?;
             return self.logout(req, &db, session, origin, node, token).await;
         }
 
-        (text("content-type")?.split(';').next()?.trim() == "application/x-www-form-urlencoded" && session.user.is_none()).then_some(())?;
-        let mut f = form(body, &["_csrf", "identifier", "username", "email", "phone", "password", "confirmPassword", "referralCode", "website", "form_rendered_at"])?;
-        self.sessions.csrf_ok(&session, f.get("_csrf")?).then_some(())?;
-        (!session.captcha && !self.switches(&db).await?.maintenance).then_some(())?;
-        // সন্দেহ থাকলে CAPTCHA (services/botDetection.js evaluateRequest)
-        let low = agent.to_lowercase();
-        let filled_at: f64 = f.get("form_rendered_at").filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))?.parse().ok()?;
-        let elapsed = crate::session::now_ms() - filled_at;
-        let human = seen < BURST && !low.trim().is_empty() && !BOTS.iter().any(|b| low.contains(b)) && f.get("website").is_none_or(|w| js::trim(w).is_empty()) && !(0.0..MIN_FILL_MS).contains(&elapsed);
-        human.then_some(())?;
-        db.query_opt("SELECT 1 FROM ip_rules WHERE ip = $1", &[&ip.to_string()]).await.noted()?.is_none().then_some(())?;
-        self.general.hit(Who::ip(ip), &GUEST)?;
-
+        (text("content-type")?.split(';').next()?.trim() == "application/x-www-form-urlencoded").then_some(())?;
+        let mut f = form(body, &["_csrf", "identifier", "username", "email", "phone", "password", "confirmPassword", "referralCode", "website", "form_rendered_at", "captcha_answer", "cf-turnstile-response", "device_fingerprint"])?;
+        let given = f.get("_csrf").filter(|t| !t.is_empty()).map(String::as_str).unwrap_or(text("x-csrf-token")?);
+        (self.sessions.csrf_ok(&session, given) && !self.switches(&db).await?.maintenance).then_some(())?;
+        self.general.hit(session.user.as_ref().map_or_else(|| Who::ip(ip), |u| Who::User(u.id)), if session.user.is_some() { &USER } else { &GUEST })?;
         let texts = self.texts.get(is_english(Some(&session), h))?;
-        let fingerprint = Some(text("x-device-fingerprint")?).filter(|v| !v.is_empty());
+        let own = f.remove("device_fingerprint").filter(|v| !v.is_empty());
+        let fingerprint = Some(text("x-device-fingerprint")?).filter(|v| !v.is_empty()).or(own.as_deref());
+        if door == Door::Register && f.get("referralCode").is_none_or(String::is_empty) {
+            if let Some(r) = req.uri.query().and_then(|q| q.split('&').find_map(|p| p.strip_prefix("ref="))).and_then(unescape) {
+                f.insert("referralCode".into(), r);
+            }
+        }
+        let rule = crate::doorman::ip_rule(&db, ip).await?;
+        let kept = db.query_opt("SELECT (sess::jsonb->'botCaptcha')::text FROM user_sessions WHERE sid = $1", &[&session.sid()]).await.noted()?.and_then(|r| r.try_get::<_, Option<String>>(0).ok()?).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         let v = Visit { reads: self, node, token, req, ip, agent, fingerprint, origin, session, texts };
         drop(db); // পাসওয়ার্ড মেলানো ধীর; ততক্ষণ ডাটাবেস সংযোগ ধরে রাখা হয় না
+        let trap = f.get("website").is_some_and(|w| !js::trim(w).is_empty());
+        let filled = f.get("form_rendered_at").cloned().unwrap_or_default();
+        let place = match door {
+            Door::Login => "/login",
+            Door::Forgot => "/forgot-password",
+            _ => "/register",
+        };
+        let look = match rule.as_deref() {
+            Some("block") => Look::listed(),
+            Some("whitelist") => Look::calm(),
+            _ => crate::doorman::look(agent, place, seen, Some((trap, &filled))),
+        };
+        let at = Gate { place, shut: rule.as_deref() == Some("block"), look, kept };
         match door {
-            Door::Login => v.login(&f.remove("identifier")?, &f.remove("password")?).await,
-            Door::Forgot => v.forgot(&f).await,
-            _ => {
-                (!f.contains_key("identifier") && !crate::accounts::turnstile()).then_some(())?;
-                v.register(&f).await
-            }
+            Door::Login => v.login(&f, at).await,
+            Door::Forgot => v.forgot(&f, at).await,
+            _ => v.register(&f, at).await,
         }
     }
 
@@ -414,65 +454,128 @@ pub const SHOWN: &str = r#"json_build_object('id', id, 'username', username, 'em
 fn accept(h: &hyper::HeaderMap) -> &str {
     h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("")
 }
-/// services/turnstile.js configured
-pub fn turnstile() -> bool {
-    ["TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"].iter().all(|k| std::env::var(k).is_ok_and(|v| !v.trim().is_empty()))
-}
-
 impl Visit<'_> {
-    async fn login(self, identifier: &str, plain: &str) -> Option<Response<Body>> {
-        let id = Id::of(identifier)?;
-        let (acct, ip) = (id.key(), ip_key(self.ip)?);
-        let keys = vec![format!("rl:login:ip:{ip}"), format!("rl:login:acctip:{acct}|{ip}"), format!("rl:login:acctsoft:{acct}"), format!("rl:login:acctceil:{acct}")];
+    /// বার্তা দিয়ে ফেরত; patch: সেশনে আর যা বদলায়
+    async fn back(&self, to: &str, message: &str, mut patch: Value, quota: (&Limit, (u32, u64))) -> Option<Response<Body>> {
+        let db = self.reads.db.get().await?;
+        patch["flash"] = json!({ "error": [message] });
+        self.reads.sessions.note(&self.session, &patch, &db).await?;
+        let reply = Reply { origin: self.origin, ..Reply::found(to.into(), accept(&self.req.headers)) };
+        self.reads.reply(&self.req.headers, reply, None, Some(&self.session), quota)
+    }
+    fn say(&self, key: &str) -> String {
+        self.texts.get(key)
+    }
+    /// ঠিকানা বন্ধ বা সন্দেহ হলে প্রশ্নের উত্তর দেখা। Err = এখানেই ফেরত (বার্তা, সেশনের বদল)
+    async fn pass(&self, g: &Gate, f: &HashMap<String, String>, always: bool) -> Result<Value, (String, Value)> {
+        if g.shut {
+            crate::doorman::log(self.ip, g.place, &g.look, self.agent, true);
+            return Err((self.say("error_action_not_completed"), json!({})));
+        }
+        if !g.look.suspect() && !always {
+            return Ok(json!({}));
+        }
+        let plain_only = g.place == "/forgot-password";
+        let used = if crate::doorman::turnstile() && !plain_only { json!({}) } else { json!({ "botCaptcha": null }) };
+        let verdict = crate::doorman::check(&g.kept, f, &g.place[1..], plain_only).await;
+        let good = matches!(verdict, crate::doorman::Verdict::Right);
+        crate::doorman::log(self.ip, g.place, &g.look, self.agent, !good);
+        if good {
+            return Ok(used);
+        }
+        let key = match verdict {
+            crate::doorman::Verdict::Lost => "error_captcha_unavailable",
+            _ if g.place == "/register" && crate::doorman::turnstile() => "error_captcha_required",
+            _ => "error_suspicious_activity_captcha",
+        };
+        Err((self.say(key), used))
+    }
+
+    async fn login(self, f: &HashMap<String, String>, g: Gate) -> Option<Response<Body>> {
+        let raw = ["identifier", "username", "phone", "email"].iter().find_map(|k| f.get(*k).filter(|v| !v.is_empty())).map_or("", String::as_str);
+        let (identifier, plain) = (f.get("identifier").map_or("", String::as_str), f.get("password").map_or("", String::as_str));
+        let ip = ip_key(self.ip)?;
+        let (acct, pair) = Id::of(raw).map_or_else(|| (ip.clone(), ip.clone()), |i| (i.key(), format!("{}|{ip}", i.key())));
+        let keys = vec![format!("rl:login:ip:{ip}"), format!("rl:login:acctip:{pair}"), format!("rl:login:acctsoft:{acct}"), format!("rl:login:acctceil:{acct}")];
         let db = self.reads.db.get().await?;
         let tally = Tally::add(&db, keys).await?;
-        let (all, mine, soft) = (tally.hits[0].0, tally.hits[1], tally.hits[2].0);
-        if all > PER_IP || mine.0 > TRIES.max as i32 || soft > SOFT {
+        let (all, mine, soft, ceiling) = (tally.hits[0].0, tally.hits[1], tally.hits[2].0, tally.hits[3].0);
+        if all > PER_IP || mine.0 > TRIES.max as i32 {
+            // সীমা শেষের উত্তর turned.rs দেয়, গোনাও সেখানে
             tally.undo(&db).await;
             return None;
         }
+        drop(db);
         let quota = (&TRIES, (TRIES.max - mine.0 as u32, mine.1));
-        let sql = format!(
-            "SELECT id, password, agent_id IS NOT NULL,
-                    LOWER(COALESCE(role, '')) = 'admin' OR COALESCE(is_banned, false) OR COALESCE(must_reset_password, false) OR COALESCE(self_exclude_until > NOW(), false)
-               FROM users WHERE {} LIMIT 1",
-            id.parts().2
-        );
-        let row = match db.query_opt(&sql, &[&id.parts().1]).await.noted() {
-            Some(r) => r,
-            None => {
-                tally.undo(&db).await;
-                return None;
+        // অনেক ভুলের পর দেরি আর প্রশ্ন, পুরো বন্ধ নয়
+        let slowed = soft > SOFT || ceiling > CEILING;
+        if slowed && !g.shut {
+            tokio::time::sleep(Duration::from_secs(if ceiling > CEILING { 5 } else { 1 })).await;
+        }
+        let mut patch = match self.pass(&g, f, slowed).await {
+            Ok(p) => p,
+            Err((m, mut p)) => {
+                if !g.shut && (slowed || crate::doorman::turnstile()) {
+                    p["loginCaptchaRequired"] = true.into();
+                }
+                return self.back("/login", &m, p, quota).await;
             }
         };
-        let user: Option<i32> = row.as_ref().and_then(|r| r.try_get(0).noted());
-        let stored: Option<String> = row.as_ref().and_then(|r| r.try_get(1).noted());
-        let flag = |i: usize| row.as_ref().is_some_and(|r| r.try_get::<_, bool>(i).unwrap_or(true));
-        drop(db);
-        // Argon2 দিয়ে রাখা hash Node মেলায়
-        let same = if stored.as_deref().is_some_and(|s| s.starts_with("$argon2")) { None } else { self.reads.accounts.matches(plain, stored).await };
         let db = self.reads.db.get().await?;
-        let Some(same) = same else {
-            tally.undo(&db).await;
-            return None;
+        let row = match Id::of(identifier) {
+            Some(id) => {
+                let sql = format!("SELECT id, username, email, phone, password, role, COALESCE(is_banned, false) AS banned, agent_id, COALESCE(must_reset_password, false) AS reset, totp_enabled, CASE WHEN self_exclude_until > NOW() THEN to_char(self_exclude_until, 'FMDD/FMMM/YYYY') END AS until FROM users WHERE {} LIMIT 1", id.parts().2);
+                crate::pg::first(&**db, &sql, &[&id.parts().1]).await?
+            }
+            None => Value::Null,
         };
-
-        if !same || flag(2) {
+        drop(db);
+        let user = row["id"].as_i64().map(|i| i as i32);
+        let stored = row["password"].as_str().filter(|s| !s.is_empty()).map(String::from);
+        let floor = Instant::now();
+        let same = self.reads.accounts.matches(plain, stored.clone()).await?;
+        if writes_argon() {
+            tokio::time::sleep_until((floor + RESET_FLOOR).into()).await;
+        }
+        if !same || !row["agent_id"].is_null() {
             // ভুল: গোনা থেকে যায়
             self.node.account(self.token, json!({ "kind": "failed", "identifier": identifier, "user": user, "ip": self.ip.to_string(), "ua": self.agent })).await;
-            self.reads.sessions.remember(&self.session, Some(("error", &self.texts.get("auth_invalid_credentials"))), None, &db).await;
-            let reply = Reply { origin: self.origin, ..Reply::found("/login".into(), accept(&self.req.headers)) };
+            return self.back("/login", &self.say("auth_invalid_credentials"), patch, quota).await;
+        }
+        let (id, stored) = (user?, stored?);
+        let db = self.reads.db.get().await?;
+        tally.undo(&db).await;
+        let stored = self.reads.accounts.upgrade(&db, "users", "password", id, plain, stored).await;
+        drop(db);
+        patch["loginCaptchaRequired"] = false.into();
+        if row["banned"] == true {
+            return self.back("/login", &self.say("auth_account_banned"), patch, quota).await;
+        }
+        if let Some(until) = row["until"].as_str() {
+            let bangla: String = until.chars().map(|c| c.to_digit(10).and_then(|d| char::from_u32(0x9e6 + d)).unwrap_or(c)).collect();
+            return self.back("/login", &self.texts.with("auth_self_excluded_until", bangla), patch, quota).await;
+        }
+        if row["role"].as_str().is_some_and(|r| r.eq_ignore_ascii_case("admin")) {
+            // অ্যাডমিনের দ্বিতীয় ধাপ বাকি
+            let salt = random_hex(16)?;
+            let p = json!({ "id": id, "username": row["username"], "role": row["role"], "at": crate::session::now_ms() as i64, "salt": salt, "pw": crate::entry::mark(&stored, &salt).await? });
+            let to = if row["totp_enabled"] == true {
+                patch["pending2FA"] = p;
+                patch["twoFAAttempts"] = 0.into();
+                "/admin/login/2fa"
+            } else {
+                patch["pendingEnrollment"] = p;
+                "/admin/2fa/mandatory-setup"
+            };
+            let db = self.reads.db.get().await?;
+            self.reads.sessions.note(&self.session, &patch, &db).await?;
+            let reply = Reply { origin: self.origin, ..Reply::found(to.into(), accept(&self.req.headers)) };
             return self.reads.reply(&self.req.headers, reply, None, Some(&self.session), quota);
         }
-        tally.undo(&db).await;
-        if flag(3) {
-            return None;
-        }
-        drop(db);
         let mut db = self.reads.db.get().await?;
         let tx = db.transaction().await.noted()?;
         let shown: Value = tx
-            .query_one("SELECT json_build_object('id', id, 'username', username, 'email', email, 'phone', phone, 'role', role, 'email_verified', email_verified, 'is_banned', is_banned) FROM users WHERE id = $1", &[&user?])
+            .query_one("SELECT json_build_object('id', id, 'username', username, 'email', email, 'phone', phone, 'role', role, 'email_verified', email_verified, 'is_banned', is_banned) FROM users WHERE id = $1", &[&id])
             .await
             .noted()?
             .try_get(0)
@@ -481,11 +584,15 @@ impl Visit<'_> {
         if let Some(lang) = self.session.lang() {
             sess["lang"] = lang.into();
         }
-        let fresh = self.start(&tx, user?, sess).await?;
+        let reset = row["reset"] == true;
+        if reset {
+            sess["flash"] = json!({ "error": [self.say("auth_password_reset_required")] });
+        }
+        let fresh = self.start(&tx, id, sess).await?;
         tx.commit().await.noted()?;
         drop(db);
-        self.greet(user?, &fresh).await;
-        self.welcome(fresh, Vec::new(), quota)
+        self.greet(id, &fresh).await;
+        self.welcome_to(if reset { "/profile/security/login-password" } else { "/" }, fresh, Vec::new(), quota)
     }
     /// ডিভাইসের খাতা ও জালিয়াতি-পরীক্ষা Node করে
     pub async fn greet(&self, user: i32, fresh: &Fresh) {
@@ -537,104 +644,164 @@ impl Visit<'_> {
         Some(Fresh { session, refresh, log })
     }
 
-    fn welcome(&self, fresh: Fresh, mut cookies: Vec<String>, quota: (&Limit, (u32, u64))) -> Option<Response<Body>> {
+    fn welcome(&self, fresh: Fresh, cookies: Vec<String>, quota: (&Limit, (u32, u64))) -> Option<Response<Body>> {
+        self.welcome_to("/", fresh, cookies, quota)
+    }
+    fn welcome_to(&self, to: &str, fresh: Fresh, mut cookies: Vec<String>, quota: (&Limit, (u32, u64))) -> Option<Response<Body>> {
         cookies.extend(self.keepsakes(&fresh));
-        let reply = Reply { origin: self.origin, cookies, ..Reply::found("/".into(), accept(&self.req.headers)) };
+        let reply = Reply { origin: self.origin, cookies, ..Reply::found(to.into(), accept(&self.req.headers)) };
         self.reads.reply(&self.req.headers, reply, None, Some(&fresh.session), quota)
     }
 
-    async fn register(self, f: &HashMap<String, String>) -> Option<Response<Body>> {
+    async fn register(self, f: &HashMap<String, String>, g: Gate) -> Option<Response<Body>> {
+        const BACK: &str = "/register";
         let get = |k: &str| f.get(k).map(|v| js::trim(v)).unwrap_or("");
-        let (username, email) = (get("username"), get("email").to_lowercase());
-        let raw_phone = get("phone");
-        let phone = if raw_phone.is_empty() { None } else { Some(phone(raw_phone)?) };
-        let plain = f.get("password").filter(|p| !p.is_empty())?;
-        let mobile = |p: &String| p.len() == 11 && p.starts_with("01");
-        let policy = password::validate(&json!({ "password": plain, "own": [username, phone.as_deref().unwrap_or(""), email], "minLength": 8, "minLengthReason": "x" }));
-        let fine = good_username(username)
-            && (email.is_empty() || good_email(&email))
-            && phone.as_ref().is_none_or(mobile)
-            && policy["valid"] == true
-            && f.get("confirmPassword").is_none_or(|c| c.is_empty() || c == plain);
-        fine.then_some(())?;
-        // রেফারেল: ফর্মের কোড, নইলে লিংকে চাপার সময় রাখা কুকি
-        let clean = |s: &str| (1..=40).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b));
-        let typed = f.get("referralCode").map(String::as_str).unwrap_or("");
-        let saved = cookie(&self.req.headers, "ref_code").unwrap_or("");
-        (!saved.contains('%')).then_some(())?;
-        let code = [typed, saved].into_iter().find(|c| clean(c));
-
-        let mut db = self.reads.db.get().await?;
+        let db = self.reads.db.get().await?;
         let tally = Tally::add(&db, vec![format!("rl:register:{}", ip_key(self.ip)?)]).await?;
         let hit = tally.hits[0];
-        let taken = db
-            .query_opt("SELECT 1 FROM users WHERE LOWER(username) = LOWER($1) OR ($2 <> '' AND LOWER(email) = $2) OR phone = $3 LIMIT 1", &[&username, &email, &phone])
-            .await
-            .noted();
-        if hit.0 > TRIES.max as i32 || !matches!(taken, Some(None)) {
+        if hit.0 > TRIES.max as i32 {
             tally.undo(&db).await;
             return None;
         }
         drop(db);
+        let quota = (&TRIES, (TRIES.max - hit.0 as u32, hit.1));
+        let patch = match self.pass(&g, f, crate::doorman::turnstile()).await {
+            Ok(p) => p,
+            Err((m, p)) => return self.back(BACK, &m, p, quota).await,
+        };
+        let sorry = async |key: &str| self.back(BACK, &self.say(key), patch.clone(), quota).await;
+        let (username, email) = (get("username"), get("email").to_lowercase());
+        let phone = phone(get("phone"));
+        let plain = f.get("password").map_or("", String::as_str);
+        if username.is_empty() || plain.is_empty() {
+            return sorry("auth_username_password_required").await;
+        }
+        if !good_username(username) {
+            return sorry("auth_username_format_invalid").await;
+        }
+        if !email.is_empty() && !good_email(&email) {
+            return sorry("auth_email_format_invalid").await;
+        }
+        if phone.as_ref().is_some_and(|p| !(p.len() == 11 && p.starts_with("01"))) {
+            return sorry("auth_phone_format_invalid").await;
+        }
+        let policy = password::validate(&json!({ "password": plain, "own": [username, phone.as_deref().unwrap_or(""), email], "minLength": 8, "minLengthReason": "auth_password_min_length" }));
+        if policy["valid"] != true {
+            return sorry(policy["reason"].as_str().unwrap_or("auth_password_min_length")).await;
+        }
+        if f.get("confirmPassword").is_some_and(|c| !c.is_empty() && c != plain) {
+            return sorry("auth_password_mismatch").await;
+        }
+        // রেফারেল: ফর্মের কোড, নইলে লিংকে চাপার সময় রাখা কুকি
+        let clean = |s: &str| (1..=40).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b));
+        let saved = cookie(&self.req.headers, "ref_code").and_then(unescape).unwrap_or_default();
+        let code = [f.get("referralCode").map(String::as_str).unwrap_or(""), &saved].into_iter().find(|c| clean(c)).map(String::from);
+
+        let db = self.reads.db.get().await?;
+        let taken = async |db: &Client| -> Option<Option<&'static str>> {
+            let r = db
+                .query_one(
+                    "SELECT $1::text <> '' AND EXISTS (SELECT 1 FROM users WHERE LOWER(email) = $1), EXISTS (SELECT 1 FROM users WHERE phone = $2), EXISTS (SELECT 1 FROM users WHERE LOWER(username) = LOWER($3))",
+                    &[&email, &phone, &username],
+                )
+                .await
+                .noted()?;
+            for (i, key) in ["auth_email_already_registered", "auth_phone_already_registered", "admin_username_taken"].into_iter().enumerate() {
+                if r.try_get::<_, bool>(i).noted()? {
+                    return Some(Some(key));
+                }
+            }
+            Some(None)
+        };
+        if let Some(key) = taken(&db).await? {
+            drop(db);
+            return sorry(key).await;
+        }
+        drop(db);
         let hash = self.reads.accounts.hash(plain).await;
-        db = self.reads.db.get().await?;
-        match self.sign_up(&mut db, username, &email, phone.as_deref(), hash, code).await {
-            Some((fresh, user)) => {
+        let mut db = self.reads.db.get().await?;
+        for _ in 0..5 {
+            if let Some((fresh, user)) = self.sign_up(&mut db, username, &email, phone.as_deref(), hash.clone(), code.as_deref()).await {
                 drop(db);
                 let told = json!({ "kind": "registered", "user": user, "log": fresh.log, "sid": fresh.session.sid(), "ip": self.ip.to_string(), "ua": self.agent, "fingerprint": self.fingerprint,
                     "username": username, "email": email, "phone": phone });
                 self.node.account(self.token, told).await;
-                self.welcome(fresh, vec![self.reads.sessions.forget("ref_code")], (&TRIES, (TRIES.max - hit.0 as u32, hit.1)))
+                return self.welcome(fresh, vec![self.reads.sessions.forget("ref_code")], quota);
             }
-            // একই নাম ঠিক এই মুহূর্তে অন্য কেউ নিয়েছে, বা কোডে সংঘর্ষ: Node আবার দেখে বার্তা দেয়
-            None => {
-                tally.undo(&db).await;
-                None
+            // ঠিক এই মুহূর্তে অন্য কেউ নিয়েছে কি না; না হলে রেফারেল কোডে সংঘর্ষ, আবার চেষ্টা
+            if let Some(Some(key)) = taken(&db).await {
+                drop(db);
+                return sorry(key).await;
             }
         }
+        drop(db);
+        sorry("auth_registration_failed").await
     }
 
     /// সফল হোক, অ্যাকাউন্ট না থাকুক বা যোগ্য না হোক: একই উত্তর, একই hash, একই ন্যূনতম সময়
-    async fn forgot(self, f: &HashMap<String, String>) -> Option<Response<Body>> {
-        let raw = f.get("identifier").or(f.get("email"))?;
-        let id = Id::of(raw)?;
-        let plain = f.get("password").filter(|p| !p.is_empty() && f.get("confirmPassword") == Some(p))?;
-        let policy = password::validate(&json!({ "password": plain, "own": [js::trim(raw)], "minLength": 8, "minLengthReason": "x" }));
-        (policy["valid"] == true).then_some(())?;
+    async fn forgot(self, f: &HashMap<String, String>, g: Gate) -> Option<Response<Body>> {
+        const BACK: &str = "/forgot-password";
+        let raw = f.get("identifier").or(f.get("email")).map_or("", String::as_str);
+        let raw: String = js::trim(raw).chars().take(254).collect();
+        let id = Id::of(&raw);
         let db = self.reads.db.get().await?;
-        let found = db.query_opt(&format!("SELECT id FROM users WHERE {} LIMIT 1", id.parts().2), &[&id.parts().1]).await.noted()?;
+        let found = match &id {
+            Some(id) => db.query_opt(&format!("SELECT id FROM users WHERE {} LIMIT 1", id.parts().2), &[&id.parts().1]).await.noted()?,
+            None => None,
+        };
         // নাম, নম্বর বা ইমেইল বদলে বদলে দিলেও একই অ্যাকাউন্টের একই সীমা
-        let who = match found {
-            Some(r) => format!("uid:{}", r.try_get::<_, i32>(0).noted()?),
-            None => id.key(),
+        let who = match (found, &id) {
+            (Some(r), _) => format!("uid:{}", r.try_get::<_, i32>(0).noted()?),
+            (None, Some(id)) => id.key(),
+            (None, None) if !raw.is_empty() => format!("acct:{}", &hex(&raw)[..32]),
+            (None, None) => ip_key(self.ip)?,
         };
         let tally = Tally::within(&db, vec![format!("rl:directreset:ip:{}", ip_key(self.ip)?), format!("rl:directreset:acct:{who}")], 3600).await?;
         let (hits, left) = tally.hits[1];
         if tally.hits[0].0 > RESETS_PER_IP || hits > RESETS.max as i32 {
+            // সীমা শেষের উত্তর turned.rs দেয়
             tally.undo(&db).await;
             return None;
         }
         drop(db);
+        let quota = (&RESETS, (RESETS.max - hits as u32, left));
+        let patch = match self.pass(&g, f, false).await {
+            Ok(p) => p,
+            Err((m, p)) => return self.back(BACK, &m, p, quota).await,
+        };
+        let sorry = async |key: &str| self.back(BACK, &self.say(key), patch.clone(), quota).await;
+        if raw.is_empty() {
+            return sorry("auth_reset_identifier_required").await;
+        }
+        let plain = f.get("password").map_or("", String::as_str);
+        let policy = password::validate(&json!({ "password": plain, "own": [raw], "minLength": 8, "minLengthReason": "auth_password_min_length" }));
+        if policy["valid"] != true {
+            return sorry(policy["reason"].as_str().unwrap_or("auth_password_min_length")).await;
+        }
+        if f.get("confirmPassword").map(String::as_str) != Some(plain) {
+            return sorry("auth_password_mismatch").await;
+        }
         let work = async {
             let hash = self.reads.accounts.hash(plain).await?;
-            tokio::join!(self.replace(&id, &hash), tokio::time::sleep(RESET_FLOOR)).0
+            tokio::join!(self.replace(id.as_ref(), &hash), tokio::time::sleep(RESET_FLOOR)).0
         };
         let done = work.await;
-        let db = self.reads.db.get().await?;
         if done.is_none() {
-            tally.undo(&db).await;
-            return None;
+            return sorry("auth_generic_error_retry").await;
         }
+        let db = self.reads.db.get().await?;
         self.reads.sessions.remember(&self.session, Some(("success", &self.texts.get("password_reset_direct_done"))), None, &db).await;
         let reply = Reply { origin: self.origin, ..Reply::found("/login".into(), accept(&self.req.headers)) };
-        self.reads.reply(&self.req.headers, reply, None, Some(&self.session), (&RESETS, (RESETS.max - hits as u32, left)))
+        self.reads.reply(&self.req.headers, reply, None, Some(&self.session), quota)
     }
 
     /// services/passwordResetCodes.js directReset; None = কিছুই বদলায়নি
-    async fn replace(&self, id: &Id, hash: &str) -> Option<()> {
+    async fn replace(&self, id: Option<&Id>, hash: &str) -> Option<()> {
         let mut db = self.reads.db.get().await?;
         let tx = db.transaction().await.noted()?;
-        let row = tx
+        let row = match id {
+            None => None,
+            Some(id) => tx
             .query_opt(
                 &format!(
                     "SELECT id, username, CASE WHEN LOWER(COALESCE(NULLIF(role, ''), 'user')) <> 'user' THEN 'privileged_role' WHEN COALESCE(role_key, '') <> '' THEN 'privileged_role_key'
@@ -645,7 +812,8 @@ impl Visit<'_> {
                 &[&id.parts().1],
             )
             .await
-            .noted()?;
+            .noted()?,
+        };
         let (user, name, refusal): (Option<i32>, Option<String>, Option<String>) = match row {
             Some(r) => (Some(r.try_get(0).noted()?), r.try_get(1).noted()?, r.try_get(2).noted()?),
             None => (None, None, Some("not_found".into())),
@@ -761,9 +929,9 @@ mod tests {
     fn forms() {
         let f = form(b"identifier=a%40b.com&password=p%26+%25x", &["identifier", "password"]).unwrap();
         assert_eq!((f["identifier"].as_str(), f["password"].as_str()), ("a@b.com", "p& %x"));
-        for bad in ["identifier=a&identifier=b", "x=1", "password=%zz", "password=%ff", "password=a%00", "identifier=%24%7Bjndi%3A", "password=1+UNION+SELECT", "identifier[]=a", "password"] {
-            assert!(form(bad.as_bytes(), &["identifier", "password"]).is_none(), "{bad}");
-        }
+        // অচেনা ঘর বাদ, বারবার আসা ঘর ফাঁকা, ভাঙা চিহ্ন যেমন আছে
+        let odd = form(b"identifier=a&identifier=b&x=1&password=%zz", &["identifier", "password"]).unwrap();
+        assert_eq!((odd["identifier"].as_str(), odd["password"].as_str(), odd.len()), ("", "%zz", 2));
     }
 
     #[test]

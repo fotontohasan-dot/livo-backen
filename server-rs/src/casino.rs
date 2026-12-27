@@ -1,7 +1,7 @@
 //! ক্যাসিনোর ওয়ালেট কলব্যাক: Scorpio (services/scorpio/wallet.js, signature.js)। বাজি, জয় ও বাতিলের টাকা এখানেই নড়ে।
 //!
 //! প্রতিটা অনুরোধ একটা ট্রানজেকশন, ইউজারের সারি লক করে; provider_transactions-এর অনন্য চিহ্নে একই লেনদেন দুবার চলে না।
-//! None = Node মেটাবে। COMMIT-এর ফল জানা না গেলেও Node-এ পাঠানো নিরাপদ: চিহ্ন থাকলে সে শুধু আগের উত্তরটাই দেয়।
+//! None = ডাটাবেসের সমস্যা, উত্তর ERR_UNKNOWN; আবার পাঠালে চিহ্ন থাকলে শুধু আগের উত্তরটাই যায়।
 use base64::prelude::{Engine, BASE64_STANDARD};
 use hmac::{Hmac, Mac};
 use hyper::http::request::Parts;
@@ -42,7 +42,7 @@ pub fn is_url(url: &str) -> bool {
     url.split_once("://").is_some_and(|(s, rest)| matches!(s, "http" | "https") && !rest.is_empty() && !rest.contains(js::is_ws))
 }
 impl Scorpio {
-    /// None = বসানো নেই বা কনফিগে এমন কিছু আছে যা শুধু Node বোঝে
+    /// None = বসানো নেই
     fn read(s: &Settings) -> Option<Scorpio> {
         let token = s.get("SCORPIO_API_TOKEN");
         let (currency, prefix) = (s.or("SCORPIO_CURRENCY", "BDT").to_uppercase(), s.or("SCORPIO_PLAYER_PREFIX", "b420u"));
@@ -53,7 +53,7 @@ impl Scorpio {
             && (1..=12).contains(&prefix.len())
             && prefix.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
         good.then_some(())?;
-        let ips = Rule::list(&s.get("SCORPIO_CALLBACK_IPS"))?;
+        let ips = crate::seamless::rules(&s.get("SCORPIO_CALLBACK_IPS"));
         let number = |k: &str| std::env::var(k).ok()?.trim().parse::<i64>().ok().filter(|n| *n > 0);
         Some(Scorpio { token, currency, prefix, ips, delay: number("SCORPIO_BET_EFFECT_DELAY_SECONDS").unwrap_or(120), attempts: number("QUEUE_MAX_ATTEMPTS").unwrap_or(3) as i32 })
     }
@@ -114,21 +114,25 @@ fn raw_values(text: &str) -> Option<Vec<(String, String)>> {
     }
 }
 /// Base64(HMAC-SHA512(মানগুলো, ঘরের নামের বর্ণক্রমে, কমা দিয়ে)); সংখ্যা JS যেভাবে লেখে বা বডিতে যেভাবে আছে, যেকোনোটা
-fn signed(text: &str, body: &Map<String, Value>, given: &str, token: &str) -> Option<bool> {
-    let raw = raw_values(text)?;
+fn signed(text: &str, body: &Map<String, Value>, given: &str, token: &str) -> bool {
     let mut keys: Vec<&String> = body.keys().collect();
-    // ASCII-র বাইরের নামে JS-এর ক্রম আলাদা হতে পারে
-    keys.iter().all(|k| k.is_ascii()).then_some(())?;
     keys.sort();
-    let shown = keys.iter().map(|k| if body[*k].is_null() { String::new() } else { js::string(&body[*k]) }).collect::<Vec<_>>().join(",");
-    let written = keys.iter().map(|k| raw.iter().find(|r| r.0 == **k).map(|r| r.1.as_str())).collect::<Option<Vec<_>>>()?.join(",");
-    let Ok(given) = BASE64_STANDARD.decode(given.trim()) else { return Some(false) };
-    Some([shown, written].iter().any(|d| {
+    let shown = |k: &String| match &body[k] {
+        Value::Null => String::new(),
+        v @ (Value::Object(_) | Value::Array(_)) => v.to_string(),
+        v => js::string(v),
+    };
+    let mut ways = vec![keys.iter().map(|k| shown(k)).collect::<Vec<_>>().join(",")];
+    if let Some(raw) = raw_values(text) {
+        ways.push(keys.iter().map(|k| raw.iter().find(|r| r.0 == **k).map_or_else(|| shown(k), |r| r.1.clone())).collect::<Vec<_>>().join(","));
+    }
+    let Ok(given) = BASE64_STANDARD.decode(given.trim()) else { return false };
+    ways.iter().any(|d| {
         Hmac::<Sha512>::new_from_slice(token.as_bytes()).is_ok_and(|mut m| {
             m.update(d.as_bytes());
             m.verify_slice(&given).is_ok()
         })
-    }))
+    })
 }
 
 /// ফল: চিহ্ন, আর জানা থাকলে ব্যালেন্স
@@ -146,9 +150,8 @@ impl Move<'_> {
     fn field(&self, k: &str) -> Option<String> {
         self.b.get(k).filter(|v| js::truthy(v)).map(js::string)
     }
-    /// slice(0, max); জোড়া অক্ষর ভাগ হতে পারলে None
     fn cut(s: &str, max: usize) -> Option<String> {
-        if js::len16(s) <= max { Some(s.into()) } else { s.chars().all(|c| c.len_utf16() == 1).then(|| s.chars().take(max).collect()) }
+        Some(crate::seamless::cut(s, max))
     }
     fn game(&self) -> Option<Option<String>> {
         Some(match self.field("gameCode") {
@@ -285,11 +288,7 @@ impl Move<'_> {
 /// ফেরত: উত্তর, আর লেনদেনটা লেখা হয়েছে কি না
 async fn answer(c: &Scorpio, b: &Map<String, Value>, db: &mut Client) -> Option<(Answer, bool)> {
     let plain = |a: Answer| Some((a, false));
-    let text = |k: &str| match b.get(k) {
-        None | Some(Value::Null) => Some(String::new()),
-        Some(Value::Array(_) | Value::Object(_)) => None,
-        Some(v) => Some(js::string(v)),
-    };
+    let text = |k: &str| Some(b.get(k).filter(|v| !v.is_null()).map(js::string).unwrap_or_default());
     let command = text("command")?.to_lowercase();
     if !matches!(command.as_str(), "balance" | "bet" | "win" | "cancel") {
         return plain((UNKNOWN, None));
@@ -298,7 +297,7 @@ async fn answer(c: &Scorpio, b: &Map<String, Value>, db: &mut Client) -> Option<
     let stranger = if asks { "ERR_INVALID_PLAYER_ID" } else { AUTH };
     let player = text("playerId")?;
     let Some(user) = c.user(&player) else { return plain((stranger, None)) };
-    let user: i32 = user.parse().ok()?;
+    let Ok(user) = user.parse::<i32>() else { return plain((stranger, None)) };
     let row = db
         .query_opt("SELECT coins::text, COALESCE(is_banned, false) OR COALESCE(self_exclude_until > NOW(), false) FROM users WHERE id = $1", &[&user])
         .await
@@ -315,7 +314,7 @@ async fn answer(c: &Scorpio, b: &Map<String, Value>, db: &mut Client) -> Option<
     if id.is_empty() || js::len16(&id) > 180 {
         return plain((UNKNOWN, Some(coins)));
     }
-    let amount = to_number(b.get("amount"))?;
+    let amount = to_number(b.get("amount")).unwrap_or(f64::NAN);
     if !amount.is_finite() || amount < 0.0 || foreign {
         return plain((UNKNOWN, Some(coins)));
     }
@@ -346,20 +345,21 @@ pub fn reply(kind: &str, body: String) -> Option<Response<Body>> {
 }
 
 impl Reads {
-    pub async fn scorpio(&self, req: &Parts, body: &[u8], ip: IpAddr) -> Option<Response<Body>> {
+    /// Err(true) = বসানো নেই, Err(false) = মেটানো গেল না
+    pub async fn scorpio(&self, db: Option<deadpool_postgres::Object>, req: &Parts, body: Option<&[u8]>, ip: IpAddr) -> Result<Response<Body>, bool> {
         let started = Instant::now();
-        let mut db = self.db.get().await?;
-        let c = &Scorpio::read(&Settings::load(&db, "SCORPIO_").await?)?;
-        // তালিকার বাইরের ঠিকানাকে Node ফেরায়
-        (c.ips.is_empty() || c.ips.iter().any(|r| r.matches(ip))).then_some(())?;
-        let text = std::str::from_utf8(body).ok()?;
-        let Value::Object(b) = serde_json::from_str(text).ok()? else { return None };
-        let given = req.headers.get("x-request-signature")?.to_str().ok()?;
-        let ((code, balance), kept) = if signed(text, &b, given, &c.token)? {
-            answer(c, &b, &mut db).await?
-        } else {
-            (("ERR_INTEGRITY_CHECK_FAILED", None), false)
-        };
+        let mut db = db.ok_or(false)?;
+        let c = &Scorpio::read(&Settings::load(&db, "SCORPIO_").await.ok_or(false)?).ok_or(true)?;
+        let text = String::from_utf8_lossy(body.ok_or(false)?);
+        if !c.ips.is_empty() && !c.ips.iter().any(|r| r.matches(ip)) {
+            eprintln!("{}", json!({ "svc": "scorpio-wallet", "warn": "ip_not_allowed", "ip": ip.to_string() }));
+            let mut r = reply("application/json; charset=utf-8", json!({ "statusCode": AUTH }).to_string()).ok_or(false)?;
+            *r.status_mut() = hyper::StatusCode::FORBIDDEN;
+            return Ok(r);
+        }
+        let Ok(Value::Object(b)) = serde_json::from_str(&text) else { return Err(false) };
+        let given = req.headers.get("x-request-signature").and_then(|v| v.to_str().ok()).unwrap_or("");
+        let ((code, balance), kept) = if signed(&text, &b, given, &c.token) { answer(c, &b, &mut db).await.unwrap_or(((UNKNOWN, None), false)) } else { (("ERR_INTEGRITY_CHECK_FAILED", None), false) };
         let shown = match balance {
             // ঘরের ক্রম Node-এর মতোই
             Some(v) if kept || code == OK => json!({ "balance": js::num(v), "statusCode": code }),
@@ -370,7 +370,7 @@ impl Reads {
         let short = |k: &str| b.get(k).filter(|v| !v.is_object() && !v.is_array()).cloned();
         let line = json!({ "svc": "scorpio-wallet", "command": short("command"), "code": code, "ms": started.elapsed().as_millis() as u64, "ip": ip.to_string(), "tx": short("transactionId"), "ref": short("referenceId"), "amount": short("amount"), "game": short("gameCode") });
         if code == OK { println!("{line}") } else { eprintln!("{line}") }
-        reply("application/json; charset=utf-8", shown)
+        reply("application/json; charset=utf-8", shown).ok_or(false)
     }
 }
 
@@ -388,9 +388,9 @@ mod tests {
             BASE64_STANDARD.encode(m.finalize().into_bytes())
         };
         for d in ["x,y,10.5,,bet", "x,y,10.50,,bet"] {
-            assert_eq!(signed(text, &b, &sign(d), "k"), Some(true), "{d}");
+            assert!(signed(text, &b, &sign(d), "k"), "{d}");
         }
-        assert_eq!((signed(text, &b, &sign("x,y,10.5,,win"), "k"), signed(text, &b, "?", "k"), signed(text, &b, "", "k")), (Some(false), Some(false), Some(false)));
+        assert_eq!((signed(text, &b, &sign("x,y,10.5,,win"), "k"), signed(text, &b, "?", "k"), signed(text, &b, "", "k")), (false, false, false));
         assert_eq!(raw_values(r#"{"a":{"b":1}}"#), None);
     }
 }

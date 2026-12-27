@@ -20,7 +20,7 @@ async function login(label, { user = {}, id = (u) => u.name, pass = PASS, byRust
     const sid = sidOf(r); out.push({ r, u, ip, sid, old: await session(g.sid), session: sid && await session(sid), traces: await traces(u.id, ip), hits: await hits(ip) });
   }
   const [a, b] = out;
-  ok((a.r.rust || !(byRust)), `${label}: উত্তর দিয়েছে ${a.r.rust ? 'Rust' : 'Node'} ${a.r.status}`);
+  ok((a.r.rust || (!process.env.STRICT && !(byRust))), `${label}: উত্তর দিয়েছে ${a.r.rust ? 'Rust' : 'Node'} ${a.r.status}`);
   ok(a.r.status === b.r.status && a.r.body === b.r.body && a.r.headers.location === b.r.headers.location, `${label}: ${a.r.status} ${a.r.headers.location} ≠ ${b.r.status} ${b.r.headers.location}`);
   if (byRust) ok(shape(a.r) === shape(b.r), `${label}: হেডার\n  Rust ${shape(a.r)}\n  Node ${shape(b.r)}`);
   for (const k of ['old', 'session', 'hits']) ok(a[k] === b[k], `${label} ${k}:\n  Rust ${a[k]}\n  Node ${b[k]}`);
@@ -64,7 +64,7 @@ let mail = 0; const email = () => ({ email: `${TAG}.${mail++}@Example.com`.toLow
   const two = await target(); const ip2 = newIp(); const salvo = await Promise.all(Array.from({ length: 40 }, async (_, i) => post(RUST, '/login', await guest(), { identifier: two, password: i === 39 ? PASS : `x${i}` }, { ip: ip2 })));
   const inside = salvo.filter((r) => r.headers.location === '/').length; const n2 = (await q('SELECT hits FROM rate_limits WHERE key LIKE $1', [`rl:login:acctip:%ip:${ip2}`])).rows[0].hits; ok(inside <= 1 && n2 >= 10, `একসাথে ৪০ অনুমান: ঢুকেছে ${inside}, গোনা ${n2}`);
   const late = await post(RUST, '/login', await guest(), { identifier: two, password: PASS }, { ip: ip2 }); ok(late.status === 429 || late.headers.location === '/login', `সীমার পর ঠিক পাসওয়ার্ড: ${late.status} ${late.headers.location}`);
-  const ip3 = newIp(); const burst = []; const nm = await target(); for (let i = 0; i < 21; i++) burst.push((await post(RUST, '/login', await guest(), { identifier: nm, password: PASS }, { ip: ip3, headers: { 'x-livo-seen': '0', 'x-livo-gateway': 'x' } }))); const last = burst[20]; ok(burst[0].rust && !last.rust && last.headers.location === '/login', `১০ সেকেন্ডে ২০-এর বেশি: ${last.rust} ${last.headers.location}`);
+  const ip3 = newIp(); const burst = []; const nm = await target(); for (let i = 0; i < 21; i++) burst.push((await post(RUST, '/login', await guest(), { identifier: nm, password: PASS }, { ip: ip3, headers: { 'x-livo-seen': '0', 'x-livo-gateway': 'x' } }))); const last = burst[20]; ok(burst[0].rust && burst[0].headers.location === '/' && last.headers.location === '/login', `১০ সেকেন্ডে ২০-এর বেশি: ${last.rust} ${last.headers.location}`);
 
   // ---- লগআউট ----
   for (const method of ['POST', 'GET']) {
@@ -88,7 +88,7 @@ let mail = 0; const email = () => ({ email: `${TAG}.${mail++}@Example.com`.toLow
       const uid = ((await q('SELECT id FROM users WHERE username = $1', [f.username.trim()])).rows[0] || {}).id; const sid = sidOf(r);
       out.push({ r, uid, made: !!uid, session: sid && await session(sid), old: await session(g.sid), t: uid ? await traces(uid, ip) : null, hash: uid && bcrypt.compareSync(PASS, (await q('SELECT password FROM users WHERE id = $1', [uid])).rows[0].password), ref: uid && (await q('SELECT referrer_id FROM referrals WHERE referred_id = $1', [uid])).rows.map((x) => x.referrer_id).join(), mails: uid && (await q("SELECT COUNT(*)::int AS n FROM admin_logs WHERE admin_id = $1 AND action_type = 'EMAIL_VERIFICATION_SENT'", [uid])).rows[0].n, code: uid && (await q('SELECT referral_code ~ $2 AS k FROM users WHERE id = $1', [uid, '^[A-Z0-9]{4}[A-HJ-NP-Z2-9]{6}$'])).rows[0].k });
     }
-    const [a, b] = out; ok((a.r.rust || !(byRust)), `${label}: উত্তর দিয়েছে ${a.r.rust ? 'Rust' : 'Node'}`); ok(a.r.status === b.r.status && a.r.body === b.r.body, `${label}: ${a.r.status} ${a.r.body.slice(0, 120)} ≠ ${b.r.status} ${b.r.body.slice(0, 120)}`);
+    const [a, b] = out; ok((a.r.rust || (!process.env.STRICT && !(byRust))), `${label}: উত্তর দিয়েছে ${a.r.rust ? 'Rust' : 'Node'}`); ok(a.r.status === b.r.status && a.r.body === b.r.body, `${label}: ${a.r.status} ${a.r.body.slice(0, 120)} ≠ ${b.r.status} ${b.r.body.slice(0, 120)}`);
     if (byRust) ok(shape(a.r) === shape(b.r), `${label}: হেডার\n  Rust ${shape(a.r)}\n  Node ${shape(b.r)}`);
     for (const k of ['made', 'session', 'old', 'hash', 'ref', 'mails', 'code']) ok(a[k] === b[k], `${label} ${k}:\n  Rust ${a[k]}\n  Node ${b[k]}`); ok(JSON.stringify(a.t) === JSON.stringify(b.t), `${label} খাতা:\n  Rust ${JSON.stringify(a.t)}\n  Node ${JSON.stringify(b.t)}`);
     ok(a.made === (a.r.headers.location === '/'), `${label}: অ্যাকাউন্ট ${a.made}, গন্তব্য ${a.r.headers.location}`); return a;

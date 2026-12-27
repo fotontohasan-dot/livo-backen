@@ -1,56 +1,50 @@
-//! DB Live ক্যাসিনোর ওয়ালেট কলব্যাক (services/dbLiveSeamless.js): ব্যালেন্স, বাজি, বাতিল, জয়, টিপ ও পুরস্কার।
-//!
-//! বাজির রেকর্ড (playerbetting) ও রিবেট Node-এ; সই না মিললে বা জয় ফেরত নিতে ব্যালেন্সে না কুলালেও Node (সতর্কবার্তা যায়)।
-use aes::cipher::{block_padding::Pkcs7, BlockDecryptMut, KeyInit};
+//! DB Live ক্যাসিনোর ওয়ালেট কলব্যাক (services/dbLiveSeamless.js): ব্যালেন্স, বাজি, বাতিল, জয়, টিপ, পুরস্কার, বাজির রেকর্ড ও রিবেট।
+use aes::cipher::{block_padding::Pkcs7, BlockDecryptMut, KeyInit, KeyIvInit};
 use base64::prelude::{Engine, BASE64_STANDARD};
 use livo_core::{js, money};
 use serde_json::{json, Map, Value};
+use std::sync::Arc;
 use tokio_postgres::Client;
 
-use crate::db::Noted;
-use crate::seamless::{digest, same, Book, Row};
+use crate::db::{Db, Noted};
+use crate::pg::rows;
+use crate::seamless::{digest, no, same, Book, Done, Got, Row, Why};
+use crate::{dbg, dock, news};
 use crate::settings::Settings;
 
 /// ১৬+ অঙ্কের নম্বর: চিহ্নসহ লেখা হিসেবে রাখা, পাঠানোর সময় আবার খালি অঙ্ক
 const BIG: &str = "~#BIGINT#~";
 
 pub struct Live {
+    c: dock::Config,
     merchants: Vec<String>,
-    aes: String,
     keys: Vec<String>,
     currency: String,
     rate: f64,
 }
 impl Live {
+    /// None = বসানো নেই
     pub fn read(s: &Settings) -> Option<Live> {
-        let one = |a: &str, b: &str| Some(s.get(a)).filter(|v| !v.is_empty()).unwrap_or_else(|| s.get(b));
-        let merchant = one("DB_LIVE_MERCHANT_CODE", "LIVE_MERCHANT_CODE");
-        let md5 = one("DB_LIVE_MD5_KEY", "LIVE_MD5_KEY");
-        let sw = Some(s.get("DB_LIVE_SW_MD5_KEY")).filter(|v| !v.is_empty()).unwrap_or_else(|| md5.clone());
-        let currency = one("DB_LIVE_CURRENCY", "LIVE_CURRENCY").to_uppercase();
-        let rate = match s.get("DB_LIVE_RATE") {
-            r if !r.is_empty() => r.parse().ok()?,
-            _ if currency.is_empty() || currency == "BDT" => 1.0,
-            _ => return None,
-        };
-        let aes = one("DB_LIVE_SECRET_KEY", "LIVE_AES_KEY");
-        let parent = ["9JENAA".to_string(), s.get("DB_LIVE_PARENT_CODE")].iter().any(|p| !p.is_empty() && p.eq_ignore_ascii_case(&merchant));
-        let good = !merchant.is_empty() && !parent && !md5.is_empty() && [16, 24, 32].contains(&aes.len()) && rate > 0.0 && f64::is_finite(rate) && s.or("DB_LIVE_AES_MODE", "ecb").eq_ignore_ascii_case("ecb");
-        good.then_some(())?;
-        let mut merchants = vec![merchant];
-        merchants.extend(s.get("DB_LIVE_CALLBACK_MERCHANT_CODES").split(',').map(|m| js::trim(m).to_string()).filter(|m| !m.is_empty()));
-        let mut keys = vec![sw];
-        if keys[0] != md5 {
-            keys.push(md5);
-        }
-        Some(Live { merchants, aes, keys, currency: if currency.is_empty() { "BDT".into() } else { currency }, rate })
+        let c = dock::Config::read(s, "");
+        c.ready().then_some(())?;
+        let mut merchants = vec![c.merchant.clone()];
+        merchants.extend(dbg::csv(&s.get("DB_LIVE_CALLBACK_MERCHANT_CODES")));
+        // এক-ওয়ালেটের আলাদা চাবি থাকলে আগে সেটা
+        let mut keys: Vec<String> = [s.get("DB_LIVE_SW_MD5_KEY"), c.md5.clone()].into_iter().filter(|k| !k.is_empty()).collect();
+        keys.dedup();
+        Some(Live { merchants, keys, currency: if c.currency.is_empty() { "BDT".into() } else { c.currency.clone() }, rate: c.rate, c })
     }
     fn decrypt(&self, text: &str) -> Option<String> {
-        let (key, data) = (self.aes.as_bytes(), BASE64_STANDARD.decode(text).ok()?);
+        let (key, iv, data) = (self.c.aes.as_bytes(), self.c.iv.as_bytes(), BASE64_STANDARD.decode(text).ok()?);
+        macro_rules! open {
+            ($kind:ty) => {
+                if self.c.cbc { cbc::Decryptor::<$kind>::new_from_slices(key, iv).ok()?.decrypt_padded_vec_mut::<Pkcs7>(&data) } else { ecb::Decryptor::<$kind>::new_from_slice(key).ok()?.decrypt_padded_vec_mut::<Pkcs7>(&data) }
+            };
+        }
         let out = match key.len() {
-            16 => ecb::Decryptor::<aes::Aes128>::new_from_slice(key).ok()?.decrypt_padded_vec_mut::<Pkcs7>(&data),
-            24 => ecb::Decryptor::<aes::Aes192>::new_from_slice(key).ok()?.decrypt_padded_vec_mut::<Pkcs7>(&data),
-            _ => ecb::Decryptor::<aes::Aes256>::new_from_slice(key).ok()?.decrypt_padded_vec_mut::<Pkcs7>(&data),
+            16 => open!(aes::Aes128),
+            24 => open!(aes::Aes192),
+            _ => open!(aes::Aes256),
         };
         String::from_utf8(out.ok()?).ok()
     }
@@ -107,22 +101,14 @@ fn parse(text: &str) -> Option<Value> {
     }
     serde_json::from_slice(&out).ok()
 }
-/// সংখ্যাগুলো JS যেভাবে লেখে; JS-এ ক্রম বা লেখা আলাদা হতে পারে এমন কিছু থাকলে None
-fn tidy(v: &Value) -> Option<Value> {
-    Some(match v {
-        Value::Number(n) => {
-            let f = n.as_f64()?;
-            (f == 0.0 || (1e-6..1e15).contains(&f.abs())).then_some(())?;
-            js::num(f)
-        }
-        Value::Array(a) => Value::Array(a.iter().map(tidy).collect::<Option<_>>()?),
-        Value::Object(o) => {
-            let index = |k: &str| k.len() <= 10 && !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit());
-            (!o.keys().any(|k| index(k) || k == "__proto__")).then_some(())?;
-            Value::Object(o.iter().map(|(k, v)| Some((k.clone(), tidy(v)?))).collect::<Option<Map<_, _>>>()?)
-        }
+/// সংখ্যাগুলো JS যেভাবে লেখে (10.50 → 10.5); ঘরের ক্রম যেমন এসেছে
+fn tidy(v: &Value) -> Value {
+    match v {
+        Value::Number(n) => n.as_f64().map_or(Value::Null, js::num),
+        Value::Array(a) => a.iter().map(tidy).collect(),
+        Value::Object(o) => o.iter().map(|(k, v)| (k.clone(), tidy(v))).collect::<Map<_, _>>().into(),
         v => v.clone(),
-    })
+    }
 }
 /// চিহ্ন দেওয়া নম্বর আবার খালি অঙ্ক
 fn stringify(v: &Value) -> String {
@@ -145,25 +131,22 @@ fn stringify(v: &Value) -> String {
     }
     out + rest
 }
-/// idStr: না থাকলে ভেতরের None; ভেতরে বস্তু থাকলে বাইরের None
-fn id(v: Option<&Value>) -> Option<Option<String>> {
-    match v {
-        None | Some(Value::Null) => Some(None),
-        Some(Value::Array(_) | Value::Object(_)) => None,
-        Some(v) => {
-            let s = js::string(v);
-            Some(Some(s.strip_prefix(BIG).map(String::from).unwrap_or(s)).filter(|s| !s.is_empty()))
-        }
-    }
+/// idStr: না থাকলে বা খালি হলে None
+fn id(v: Option<&Value>) -> Option<String> {
+    let s = js::string(v.filter(|v| !v.is_null())?);
+    Some(s.strip_prefix(BIG).map(String::from).unwrap_or(s)).filter(|s| !s.is_empty())
 }
-/// `/^-?\d+(\.\d+)?$/`; বাকি সব Node-এ
-fn amount(v: Option<&Value>) -> Option<f64> {
-    let s = id(v)??;
+type Reply<T> = Done<T, i32>;
+const PARAM: i32 = 90000;
+/// `/^-?\d+(\.\d+)?$/`
+fn amount(v: Option<&Value>, name: &str, below: bool) -> Reply<f64> {
+    let s = id(v).or_say(PARAM, &format!("{name} is required"))?;
     let s = js::trim(&s);
     let n = s.strip_prefix('-').unwrap_or(s);
     let (whole, part) = n.split_once('.').map_or((n, None), |(a, b)| (a, Some(b)));
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    (digits(whole) && part.is_none_or(digits)).then(|| s.parse().ok())?.filter(|n: &f64| n.is_finite())
+    (digits(whole) && part.is_none_or(digits)).then_some(()).or_say(PARAM, &format!("{name} is not a number"))?;
+    s.parse().ok().filter(|n: &f64| n.is_finite() && (below || *n >= 0.0)).or_say(PARAM, &format!("{name} is invalid"))
 }
 
 /// interface-এর নাম, Node-এর ALIASES
@@ -208,6 +191,8 @@ fn infer(p: &Map<String, Value>) -> Option<&'static str> {
 
 struct Player {
     id: i32,
+    /// আমাদের খাতায় লেখা নাম
+    login: String,
     coins: f64,
     blocked: bool,
 }
@@ -218,10 +203,10 @@ enum Out {
     Data(Value),
     /// আগে পাঠানো উত্তর, হুবহু
     Again(String),
-    No(i32, String),
 }
-fn replay(seen: &Value) -> Option<Out> {
-    seen["raw_payload"]["responseText"].as_str().map(|t| Out::Again(t.into()))
+fn replay(seen: &Value) -> Reply<Out> {
+    let raw = &seen["raw_payload"];
+    raw["responseText"].as_str().map(String::from).or_else(|| Some(&raw["response"]).filter(|r| !r.is_null()).map(stringify)).map(Out::Again).kept()
 }
 
 struct Ask<'a> {
@@ -230,32 +215,36 @@ struct Ask<'a> {
     outer: &'a Map<String, Value>,
 }
 impl Ask<'_> {
-    fn login(&self) -> Option<String> {
-        id(self.p.get("loginName"))?
+    fn text(&self, k: &str) -> Option<String> {
+        id(self.p.get(k))
     }
-    async fn player(&self, db: &Client) -> Option<Option<Player>> {
+    /// ইউজার, আর নামটা যেভাবে এসেছে
+    async fn player(&self, db: &Client) -> Reply<(Player, String)> {
+        let name = self.text("loginName").or_say(PARAM, "loginName is required")?;
         let row = db
-            .query_opt(&format!("SELECT u.id, u.coins::text, {BLOCKED} FROM live_casino_accounts a JOIN users u ON u.id = a.user_id WHERE LOWER(a.login_name) = LOWER($1)"), &[&self.login()?])
+            .query_opt(&format!("SELECT u.id, u.coins::text, {BLOCKED}, a.login_name FROM live_casino_accounts a JOIN users u ON u.id = a.user_id WHERE LOWER(a.login_name) = LOWER($1)"), &[&name])
             .await
-            .noted()?;
-        let Some(r) = row else { return Some(None) };
-        Some(Some(Player { id: r.try_get(0).noted()?, coins: r.try_get::<_, String>(1).noted()?.parse().ok()?, blocked: r.try_get::<_, Option<bool>>(2).noted()?.unwrap_or(false) }))
+            .noted()
+            .kept()?;
+        let r = row.or_say(1000, "会员不存在")?;
+        let u = (|| Some(Player { id: r.try_get(0).noted()?, coins: r.try_get::<_, String>(1).noted()?.parse().ok()?, blocked: r.try_get::<_, Option<bool>>(2).noted()?.unwrap_or(false), login: r.try_get(3).noted()? }))();
+        Ok((u.kept()?, name))
     }
-    fn currency(&self) -> Option<()> {
-        let c = id(self.p.get("currency"))?.unwrap_or_default();
-        (c.is_empty() || c == "--" || c.to_uppercase() == self.c.currency).then_some(())
+    fn currency(&self) -> Reply<()> {
+        let c = self.text("currency").unwrap_or_default();
+        (c.is_empty() || c == "--" || c.to_uppercase() == self.c.currency).then_some(()).or_say(90005, &format!("currency {c} does not match merchant currency"))
     }
     /// first-এ না থাকলে then-এ
-    fn transfer(first: &Map<String, Value>, then: &Map<String, Value>) -> Option<String> {
-        id(first.get("transferNo").or_else(|| then.get("transferNo")))?
+    fn transfer(first: &Map<String, Value>, then: &Map<String, Value>) -> Reply<String> {
+        id(first.get("transferNo").or_else(|| then.get("transferNo"))).or_say(PARAM, "transferNo is required")
     }
-    fn note(&self, game: &Option<String>, what: &str) -> String {
-        js::trim(&format!("db_live {} {what}", game.as_deref().unwrap_or(""))).to_string()
+    fn note(&self, game: Option<&str>, what: &str) -> String {
+        js::trim(&format!("db_live {} {what}", game.unwrap_or(""))).to_string()
     }
 
-    async fn confirm(&self, db: &mut Client) -> Option<Out> {
-        let no = Self::transfer(self.p, self.outer)?;
-        let bets = self.p.get("betInfo")?.as_array().filter(|b| !b.is_empty())?;
+    async fn confirm(&self, db: &mut Client) -> Reply<Out> {
+        let key_no = Self::transfer(self.p, self.outer)?;
+        let bets = self.p.get("betInfo").and_then(Value::as_array).filter(|b| !b.is_empty()).or_say(PARAM, "betInfo is required")?;
         self.currency()?;
         struct Item {
             original: Value,
@@ -265,28 +254,25 @@ impl Ask<'_> {
         }
         let mut items = Vec::new();
         for b in bets {
-            let given = amount(b.get("betAmount")).filter(|a| *a > 0.0)?;
-            items.push(Item { original: tidy(b)?, id: id(b.get("betId"))??, given, taka: self.c.debit(given) });
+            let id = id(b.get("betId")).or_say(PARAM, "betId is required")?;
+            let given = amount(b.get("betAmount"), "betAmount", false)?;
+            (given > 0.0).then_some(()).or_say(PARAM, "betAmount must be positive")?;
+            items.push(Item { original: tidy(b), id, given, taka: self.c.debit(given) });
         }
-        if id(self.p.get("betTotalAmount"))?.is_some() {
-            let total = amount(self.p.get("betTotalAmount")).filter(|t| *t >= 0.0)?;
-            ((r4(items.iter().fold(0.0, |s, i| s + i.given)) - total).abs() <= 0.00005).then_some(())?;
+        if self.text("betTotalAmount").is_some() {
+            let total = amount(self.p.get("betTotalAmount"), "betTotalAmount", false)?;
+            ((r4(items.iter().fold(0.0, |s, i| s + i.given)) - total).abs() <= 0.00005).then_some(()).or_say(PARAM, "betTotalAmount does not match betInfo")?;
         }
-        let name = self.login()?;
-        let Some(u) = self.player(db).await? else { return Some(Out::No(1000, "会员不存在".into())) };
-        let (round, game) = (id(self.p.get("roundNo"))?, id(self.p.get("gameTypeId"))?);
-        let key = format!("confirm:{no}");
-        let mut b = Book::open(db, "db_live", u.id).await?;
-        let seen = b.find(&key).await?;
+        let (u, name) = self.player(db).await?;
+        let (round, game) = (self.text("roundNo"), self.text("gameTypeId"));
+        let key = format!("confirm:{key_no}");
+        let mut b = Book::open(db, "db_live", u.id).await.kept()?;
+        let seen = b.find(&key).await.kept()?;
         if seen.is_object() {
             return replay(&seen);
         }
-        if b.find(&format!("cancel:{no}")).await?.is_object() {
-            return Some(Out::No(90004, "bet already cancelled".into()));
-        }
-        if u.blocked {
-            return Some(Out::No(90003, "account is suspended".into()));
-        }
+        b.find(&format!("cancel:{key_no}")).await.kept()?.is_null().then_some(()).or_say(90004, "bet already cancelled")?;
+        (!u.blocked).then_some(()).or_say(90003, "account is suspended")?;
         let total = money::money_round2(items.iter().fold(0.0, |s, i| s + i.taka));
         if total > b.balance {
             // কয়েকটা বাজির মধ্যে যেগুলোয় টাকা কুলায় শুধু সেগুলো
@@ -299,68 +285,63 @@ impl Ask<'_> {
                 fits
             });
         }
-        if items.is_empty() {
-            return Some(Out::No(1002, "余额不足".into()));
-        }
+        (!items.is_empty()).then_some(()).or_say(1002, "余额不足")?;
         let start = b.balance;
         for i in &items {
-            if b.find(&format!("cancel-bet:{}", i.id)).await?.is_object() {
-                return Some(Out::No(90004, format!("bet {} already cancelled", i.id)));
-            }
+            b.find(&format!("cancel-bet:{}", i.id)).await.kept()?.is_null().then_some(()).or_say(90004, &format!("bet {} already cancelled", i.id))?;
             b.before = b.balance;
             if i.taka > 0.0 {
-                b.ledger(-i.taka, "casino_bet", &self.note(&game, "বাজি")).await?;
+                b.ledger(-i.taka, "casino_bet", &self.note(game.as_deref(), "বাজি")).await.kept()?;
             }
-            let mut raw = json!({ "transferNo": no, "betId": i.id, "betAmount": js::num(i.given) });
+            let mut raw = json!({ "transferNo": key_no, "betId": i.id, "betAmount": js::num(i.given) });
             if let Some(v) = i.original.get("betPointId") {
                 raw["betPointId"] = v.clone();
             }
-            b.write(Row { id: &format!("bet:{}", i.id), round: round.as_deref(), game: game.as_deref(), kind: "bet", amount: i.taka, raw }).await?;
+            b.write(Row { id: &format!("bet:{}", i.id), round: round.as_deref(), game: game.as_deref(), kind: "bet", amount: i.taka, raw }).await.kept()?;
         }
         let out = json!({ "balance": self.c.shown(b.balance), "loginName": name, "realBetAmount": js::num(r4(items.iter().fold(0.0, |s, i| s + i.given))), "realBetInfo": items.iter().map(|i| i.original.clone()).collect::<Vec<_>>() });
         let list: Vec<Value> = items.iter().map(|i| json!({ "betId": i.id, "prov": js::num(i.given), "bdt": js::num(i.taka) })).collect();
         b.before = start;
-        let raw = json!({ "transferNo": no, "bets": list, "response": out, "responseText": stringify(&out) });
-        b.write(Row { id: &key, round: round.as_deref(), game: game.as_deref(), kind: "bet_confirm", amount: items.iter().fold(0.0, |s, i| s + i.taka), raw }).await?;
-        b.done().await?;
-        Some(Out::Data(out))
+        let raw = json!({ "transferNo": key_no, "bets": list, "response": out, "responseText": stringify(&out) });
+        b.write(Row { id: &key, round: round.as_deref(), game: game.as_deref(), kind: "bet_confirm", amount: items.iter().fold(0.0, |s, i| s + i.taka), raw }).await.kept()?;
+        b.done().await.kept()?;
+        Ok(Out::Data(out))
     }
 
-    async fn cancel(&self, db: &mut Client) -> Option<Out> {
-        let no = Self::transfer(self.p, self.outer)?;
+    async fn cancel(&self, db: &mut Client) -> Reply<Out> {
+        let key_no = Self::transfer(self.p, self.outer)?;
         let given = match self.p.get("betPayoutMap") {
             None | Some(Value::Null) => None,
             Some(Value::String(s)) if s.is_empty() => None,
-            Some(Value::String(s)) => Some(parse(s)?),
+            Some(Value::String(s)) => Some(parse(s).or_say(PARAM, "betPayoutMap is not JSON")?),
             Some(v) => Some(v.clone()),
         };
         let mut targets: Vec<(String, Option<f64>)> = Vec::new();
         if let Some(m) = given {
-            // ছোট পূর্ণ সংখ্যার নাম JS আগে সাজায়; সেটা Node-এ
-            for (k, v) in tidy(&m)?.as_object()? {
-                targets.push((k.clone(), Some(amount(Some(v)).filter(|a| *a >= 0.0)?)));
+            for (k, v) in m.as_object().or_say(PARAM, "betPayoutMap must be an object")? {
+                targets.push((k.clone(), Some(amount(Some(v), "betPayoutMap amount", false)?)));
             }
         }
-        let name = self.login()?;
-        let Some(u) = self.player(db).await? else { return Some(Out::No(1000, "会员不存在".into())) };
-        let (round, game) = (id(self.p.get("roundNo"))?, id(self.p.get("gameTypeId"))?);
+        let (u, name) = self.player(db).await?;
+        let (round, game) = (self.text("roundNo"), self.text("gameTypeId"));
         let (round, game) = (round.as_deref(), game.as_deref());
         let map: Vec<Value> = targets.iter().map(|(k, a)| json!({ "betId": k, "prov": js::num(a.unwrap_or(0.0)) })).collect();
-        let mut b = Book::open(db, "db_live", u.id).await?;
-        let head = b.find(&format!("confirm:{no}")).await?;
+        let mut b = Book::open(db, "db_live", u.id).await.kept()?;
+        let head = b.find(&format!("confirm:{key_no}")).await.kept()?;
         let (mut back, mut done) = (0.0, Vec::new());
         if head.is_null() {
-            let mark = format!("cancel:{no}");
-            if b.find(&mark).await?.is_null() {
+            // এই লেনদেনে কিছু কাটা হয়নি: মনে রাখা, দেরিতে বাজি এলে যেন না বসে
+            let mark = format!("cancel:{key_no}");
+            if b.find(&mark).await.kept()?.is_null() {
                 let map = if map.is_empty() { Value::Null } else { map.into() };
-                b.write(Row { id: &mark, round, game, kind: "cancel_marker", amount: 0.0, raw: json!({ "transferNo": no, "tombstone": true, "betPayoutMap": map }) }).await?;
+                b.write(Row { id: &mark, round, game, kind: "cancel_marker", amount: 0.0, raw: json!({ "transferNo": key_no, "tombstone": true, "betPayoutMap": map }) }).await.kept()?;
             }
         } else {
             let bets = head["raw_payload"]["bets"].as_array().cloned().unwrap_or_default();
             let find = |k: &str| bets.iter().rev().find(|b| b["betId"] == *k).and_then(|b| b["prov"].as_f64());
             if targets.is_empty() {
                 for x in &bets {
-                    let k = x["betId"].as_str()?.to_string();
+                    let k = js::string(&x["betId"]);
                     if !targets.iter().any(|t| t.0 == k) {
                         targets.push((k, None));
                     }
@@ -368,87 +349,102 @@ impl Ask<'_> {
             }
             for (k, want) in &targets {
                 let mark = format!("cancel-bet:{k}");
-                let prior = b.find(&mark).await?;
+                let prior = b.find(&mark).await.kept()?;
                 if prior.is_object() {
                     back = r4(back + prior["raw_payload"]["prov"].as_f64().unwrap_or(0.0));
                     continue;
                 }
-                let row = if find(k).is_some() { b.find(&format!("bet:{k}")).await? } else { Value::Null };
+                let row = if find(k).is_some() { b.find(&format!("bet:{k}")).await.kept()? } else { Value::Null };
                 b.before = b.balance;
                 let (Some(full), true) = (find(k), row["status"] == "completed") else {
-                    b.write(Row { id: &mark, round, game, kind: "cancel_marker", amount: 0.0, raw: json!({ "transferNo": no, "betId": k, "prov": 0, "tombstone": true }) }).await?;
+                    b.write(Row { id: &mark, round, game, kind: "cancel_marker", amount: 0.0, raw: json!({ "transferNo": key_no, "betId": k, "prov": 0, "tombstone": true }) }).await.kept()?;
                     continue;
                 };
-                let paid: f64 = row["amount"].as_str()?.parse().ok()?;
+                let paid: f64 = row["amount"].as_str().and_then(|a| a.parse().ok()).kept()?;
                 let prov = want.map_or(full, |w| w.min(full));
                 let taka = if prov >= full { paid } else { self.c.credit(prov).min(paid) };
                 if taka > 0.0 {
-                    b.ledger(taka, "casino_rollback", &self.note(&game.map(String::from), "বাজি ফেরত")).await?;
+                    b.ledger(taka, "casino_rollback", &self.note(game, "বাজি ফেরত")).await.kept()?;
                 }
-                b.write(Row { id: &mark, round, game, kind: "rollback", amount: taka, raw: json!({ "transferNo": no, "betId": k, "prov": js::num(prov) }) }).await?;
-                b.mark(&format!("bet:{k}"), "rolled_back").await?;
+                b.write(Row { id: &mark, round, game, kind: "rollback", amount: taka, raw: json!({ "transferNo": key_no, "betId": k, "prov": js::num(prov) }) }).await.kept()?;
+                b.mark(&format!("bet:{k}"), "rolled_back").await.kept()?;
                 back = r4(back + prov);
                 done.push(k.clone());
             }
         }
         if !done.is_empty() {
-            b.tx.execute("UPDATE live_bet_records SET is_void = true, is_settled = false, updated_at = NOW() WHERE bet_id = ANY($1::text[])", &[&done]).await.noted()?;
+            b.tx.execute("UPDATE live_bet_records SET is_void = true, is_settled = false, updated_at = NOW() WHERE bet_id = ANY($1::text[])", &[&done]).await.noted().kept()?;
         }
         let left = b.balance;
-        b.done().await?;
-        Some(Out::Data(json!({ "balance": self.c.shown(left), "rollbackAmount": js::num(back), "loginName": name })))
+        b.done().await.kept()?;
+        Ok(Out::Data(json!({ "balance": self.c.shown(left), "rollbackAmount": js::num(back), "loginName": name })))
     }
 
-    async fn payout(&self, db: &mut Client) -> Option<Out> {
-        let no = Self::transfer(self.outer, self.p)?;
-        let given = amount(self.p.get("payoutAmount"))?;
-        let kind = id(self.p.get("transferType"))?.unwrap_or_else(|| "PAYOUT".into()).to_uppercase();
+    async fn payout(&self, db: &mut Client) -> Reply<Out> {
+        let key_no = Self::transfer(self.outer, self.p)?;
+        let given = amount(self.p.get("payoutAmount"), "payoutAmount", true)?;
+        let kind = self.text("transferType").unwrap_or_else(|| "PAYOUT".into()).to_uppercase();
         self.currency()?;
-        let name = self.login()?;
-        let Some(u) = self.player(db).await? else { return Some(Out::No(1000, "会员不存在".into())) };
-        let (round, game) = (id(self.p.get("roundNo"))?, id(self.p.get("gameTypeId"))?);
-        let key = format!("payout:{no}");
-        let mut b = Book::open(db, "db_live", u.id).await?;
-        let seen = b.find(&key).await?;
+        let (u, name) = self.player(db).await?;
+        let (round, game) = (self.text("roundNo"), self.text("gameTypeId"));
+        let key = format!("payout:{key_no}");
+        let mut b = Book::open(db, "db_live", u.id).await.kept()?;
+        let seen = b.find(&key).await.kept()?;
         if seen.is_object() {
             return replay(&seen);
         }
-        let taka = if given >= 0.0 { self.c.credit(given) } else { self.c.debit(given.abs()) };
+        let need = given.abs();
+        let (mut taka, mut real, mut bad) = (self.c.credit(given), r4(given), 0.0);
         if given >= 0.0 {
             if taka > 0.0 {
-                b.ledger(taka, "game_play", &self.note(&game, &format!("জয় ({kind})"))).await?;
+                b.ledger(taka, "game_play", &self.note(game.as_deref(), &format!("জয় ({kind})"))).await.kept()?;
             }
         } else {
-            // ব্যালেন্সে কুলায় না: বাকি টাকার খাতা আর সতর্কবার্তা Node-এ
-            (taka <= b.balance).then_some(())?;
+            // জয় ফেরত নেওয়া: যতটুকু আছে ততটুকুই, বাকিটা পাওনার খাতায়
+            let all = self.c.debit(need);
+            taka = all.min(b.balance.max(0.0));
             if taka > 0.0 {
-                b.ledger(-taka, "casino_adjust", &self.note(&game, &format!("{kind} সমন্বয়"))).await?;
+                b.ledger(-taka, "casino_adjust", &self.note(game.as_deref(), &format!("{kind} সমন্বয়"))).await.kept()?;
+            }
+            let taken = if taka >= all { need } else { need.min(r4(taka * self.c.rate)) };
+            real = -r4(taken);
+            bad = r4(need - taken);
+            if bad > 0.0 {
+                b.tx.execute(
+                    "INSERT INTO live_bad_debts (user_id, login_name, transfer_no, transfer_type, round_no, payout_amount, deducted, bad_amount, bad_amount_bdt)
+                     VALUES ($1, $2, $3, $4, $5, $6::text::numeric, $7::text::numeric, $8::text::numeric, $9::text::numeric) ON CONFLICT (transfer_no) DO NOTHING",
+                    &[&u.id, &u.login, &key_no, &kind, &round, &js::num_str(given), &js::num_str(taken), &js::num_str(bad), &js::num_str(money::money_round2(all - taka))],
+                )
+                .await
+                .noted()
+                .kept()?;
             }
         }
-        let real = if given >= 0.0 { r4(given) } else { -r4(given.abs()) };
-        let out = json!({ "realAmount": js::num(real), "balance": self.c.shown(b.balance), "loginName": name, "badAmount": 0 });
+        let out = json!({ "realAmount": js::num(real), "balance": self.c.shown(b.balance), "loginName": name, "badAmount": js::num(bad) });
         let known = ["PAYOUT", "DISCARD", "CANCEL", "REPAYOUT", "CLEAR", "SURRENDER_PAYOUT"].contains(&kind.as_str());
-        let map = self.p.get("betPayoutMap").map_or(Some(Value::Null), |m| if m.is_object() { Some(m.as_object()?.iter().map(|(k, v)| Some((k.clone(), tidy(v)?))).collect::<Option<Map<_, _>>>()?.into()) } else { tidy(m) })?;
-        let raw = json!({ "transferNo": no, "transferType": kind, "payoutAmount": js::num(given), "betPayoutMap": map, "knownType": known, "response": out, "responseText": stringify(&out) });
-        b.write(Row { id: &key, round: round.as_deref(), game: game.as_deref(), kind: if given >= 0.0 { "win" } else { "adjust" }, amount: taka, raw }).await?;
-        b.done().await?;
-        Some(Out::Data(out))
+        let map = self.p.get("betPayoutMap").map_or(Value::Null, tidy);
+        let raw = json!({ "transferNo": key_no, "transferType": kind, "payoutAmount": js::num(given), "betPayoutMap": map, "knownType": known, "response": out, "responseText": stringify(&out) });
+        b.write(Row { id: &key, round: round.as_deref(), game: game.as_deref(), kind: if given >= 0.0 { "win" } else { "adjust" }, amount: taka, raw }).await.kept()?;
+        b.done().await.kept()?;
+        if bad > 0.0 {
+            news::mismatch(&format!("live:{key_no}"), "db-live", json!({ "reason": "bad debt (payout reversal larger than balance)", "user": mask(&u.login), "transferNo": key_no, "badAmount": js::num(bad) }));
+            news::owner("live-debt", &key_no, &format!("⚠️ DB Live bad debt: {} {kind} #{key_no} owes {}", u.login, js::num_str(bad)));
+        }
+        Ok(Out::Data(out))
     }
 
-    async fn activity(&self, db: &mut Client) -> Option<Out> {
-        let no = Self::transfer(self.outer, self.p)?;
-        let given = amount(self.p.get("payoutAmount"))?;
-        let what = id(self.p.get("payoutType"))?.unwrap_or_else(|| if given < 0.0 { "DEDUCTION" } else { "PAYOUT" }.into()).to_uppercase();
-        let kind = id(self.p.get("transferType"))?;
+    async fn activity(&self, db: &mut Client) -> Reply<Out> {
+        let key_no = Self::transfer(self.outer, self.p)?;
+        let given = amount(self.p.get("payoutAmount"), "payoutAmount", true)?;
+        let what = self.text("payoutType").unwrap_or_else(|| if given < 0.0 { "DEDUCTION" } else { "PAYOUT" }.into()).to_uppercase();
+        matches!(what.as_str(), "DEDUCTION" | "PAYOUT" | "ROLLBACK").then_some(()).or_say(PARAM, "unknown payoutType")?;
+        let kind = self.text("transferType");
         self.currency()?;
-        let name = self.login()?;
-        let rollback = what == "ROLLBACK";
-        matches!(what.as_str(), "DEDUCTION" | "PAYOUT" | "ROLLBACK").then_some(())?;
-        let Some(u) = self.player(db).await? else { return Some(Out::No(1000, "会员不存在".into())) };
-        let (own, other) = (format!("act:{no}"), format!("act-rb:{no}"));
-        let key = if rollback { &other } else { &own };
-        let mut b = Book::open(db, "db_live", u.id).await?;
-        let seen = b.find(key).await?;
+        let (u, name) = self.player(db).await?;
+        let (own, other) = (format!("act:{key_no}"), format!("act-rb:{key_no}"));
+        let key = if what == "ROLLBACK" { &other } else { &own };
+        let mut b = Book::open(db, "db_live", u.id).await.kept()?;
+        let seen = b.find(key).await.kept()?;
         if seen.is_object() {
             return replay(&seen);
         }
@@ -456,18 +452,12 @@ impl Ask<'_> {
         let (mut taka, mut real) = (0.0, 0.0);
         let row = match what.as_str() {
             "DEDUCTION" => {
-                if b.find(&other).await?.is_object() {
-                    return Some(Out::No(90004, "deduction already rolled back".into()));
-                }
-                if u.blocked {
-                    return Some(Out::No(90003, "account is suspended".into()));
-                }
+                b.find(&other).await.kept()?.is_null().then_some(()).or_say(90004, "deduction already rolled back")?;
+                (!u.blocked).then_some(()).or_say(90003, "account is suspended")?;
                 taka = self.c.debit(given.abs());
-                if taka > b.balance {
-                    return Some(Out::No(1002, "余额不足".into()));
-                }
+                (taka <= b.balance).then_some(()).or_say(1002, "余额不足")?;
                 if taka > 0.0 {
-                    b.ledger(-taka, "casino_tip", &note).await?;
+                    b.ledger(-taka, "casino_tip", &note).await.kept()?;
                 }
                 real = -r4(given.abs());
                 "tip"
@@ -475,93 +465,169 @@ impl Ask<'_> {
             "PAYOUT" => {
                 taka = self.c.credit(given.abs());
                 if taka > 0.0 {
-                    b.ledger(taka, "casino_reward", &note).await?;
+                    b.ledger(taka, "casino_reward", &note).await.kept()?;
                 }
                 real = r4(given.abs());
                 "activity"
             }
             _ => {
-                let first = b.find(&own).await?;
+                let first = b.find(&own).await.kept()?;
                 if first["type"] == "tip" && first["status"] == "completed" {
-                    taka = first["amount"].as_str()?.parse().ok()?;
+                    taka = first["amount"].as_str().and_then(|a| a.parse().ok()).kept()?;
                     if taka > 0.0 {
-                        b.ledger(taka, "casino_rollback", &note).await?;
+                        b.ledger(taka, "casino_rollback", &note).await.kept()?;
                     }
-                    b.mark(&own, "rolled_back").await?;
+                    b.mark(&own, "rolled_back").await.kept()?;
                     real = r4(first["raw_payload"]["payoutAmount"].as_f64().unwrap_or(0.0).abs());
                 }
                 if first.is_object() { "rollback" } else { "cancel_marker" }
             }
         };
         let out = json!({ "balance": self.c.shown(b.balance), "realAmount": js::num(real), "badAmount": 0, "loginName": name });
-        let raw = json!({ "transferNo": no, "payoutType": what, "transferType": kind, "payoutAmount": js::num(given), "response": out, "responseText": stringify(&out) });
-        b.write(Row { id: key, round: None, game: None, kind: row, amount: taka, raw }).await?;
-        b.done().await?;
-        Some(Out::Data(out))
+        let raw = json!({ "transferNo": key_no, "payoutType": what, "transferType": kind, "payoutAmount": js::num(given), "response": out, "responseText": stringify(&out) });
+        b.write(Row { id: key, round: None, game: None, kind: row, amount: taka, raw }).await.kept()?;
+        b.done().await.kept()?;
+        Ok(Out::Data(out))
+    }
+
+    async fn batch(&self, db: &Client) -> Reply<Out> {
+        let names: Vec<String> = self.p.get("loginNames").and_then(Value::as_array).or_say(PARAM, "loginNames must be an array")?.iter().map(|n| id(Some(n)).unwrap_or_default()).collect();
+        (names.len() <= 7).then_some(()).or_say(PARAM, "at most 7 loginNames")?;
+        let list = rows(db, &format!("SELECT LOWER(a.login_name) AS name, u.coins, {BLOCKED} AS off FROM live_casino_accounts a JOIN users u ON u.id = a.user_id WHERE LOWER(a.login_name) = ANY($1::text[])"), &[&names]).await.kept()?;
+        // অচেনা বা বন্ধ অ্যাকাউন্টে ০
+        let one = |n: &String| {
+            let row = list.iter().find(|r| r["name"] == n.to_lowercase().as_str() && r["off"] != true);
+            json!({ "loginName": n, "balance": row.and_then(|r| r["coins"].as_str()?.parse().ok()).map_or(json!(0), |c| self.c.shown(c)) })
+        };
+        Ok(Out::Data(names.iter().map(one).collect()))
+    }
+
+    /// বাজির রেকর্ড: জমা, তারপর মেটা বাজির টার্নওভার ও VIP একবার করে
+    async fn records(&self, jobs: &Arc<Db>) -> Reply<Out> {
+        let head = ["gamePayout", "payout"].iter().filter_map(|k| self.p.get(*k)).find(|v| js::truthy(v));
+        let list = self.p.get("bettingRecordList").filter(|l| l.is_array()).or_else(|| head?.get("bettingRecordList")).and_then(Value::as_array);
+        let login = head.map_or_else(|| self.p.get("loginName"), |h| h.get("loginName"));
+        let mut ids = Vec::new();
+        for r in list.into_iter().flatten() {
+            let mut rec = Map::new();
+            rec.insert("loginName".into(), login.map(clean).unwrap_or_default());
+            rec.extend(clean(r).as_object().cloned().unwrap_or_default());
+            rec.insert("id".into(), id(r.get("id")).or_else(|| id(r.get("betId"))).into());
+            ids.extend(crate::sync::keep_live(jobs, &self.c.c, &rec.into(), false).await.ok().kept()?.map(|r| r.0));
+        }
+        for id in &ids {
+            // রেকর্ড জমা আছে; না হলে বাজির sync পরে করে
+            if let Err(e) = crate::sync::effects(jobs, true, Some(id)).await {
+                eprintln!("[db-live callback] applyBetEffects failed: {e}");
+            }
+        }
+        Ok(Out::Data(json!({ "merchantCode": self.c.c.merchant })))
     }
 }
-
-/// ফেরত: উত্তর ও লগের লাইন
-pub async fn answer(db: &mut Client, c: &Live, named: Option<&'static str>, body: &str) -> Option<(Value, Value)> {
-    let Value::Object(outer) = parse(body.strip_prefix('\u{feff}').unwrap_or(body))? else { return None };
-    if let Some(m) = outer.get("merchantCode") {
-        let m = id(Some(m))??;
-        c.merchants.contains(&m).then_some(())?;
+/// চিহ্ন দেওয়া নম্বর সাধারণ লেখা হয়ে
+fn clean(v: &Value) -> Value {
+    match v {
+        Value::String(s) => s.strip_prefix(BIG).unwrap_or(s).into(),
+        Value::Array(a) => a.iter().map(clean).collect(),
+        Value::Object(o) => o.iter().map(|(k, v)| (k.clone(), clean(v))).collect::<Map<_, _>>().into(),
+        v => tidy(v),
     }
-    let given = outer.get("signature")?.as_str()?;
-    let sent = outer.get("params")?;
+}
+fn mask(s: &str) -> String {
+    let c: Vec<char> = s.chars().collect();
+    if c.len() > 4 { format!("{}***{}", c[..2].iter().collect::<String>(), c[c.len() - 2..].iter().collect::<String>()) } else { s.into() }
+}
+/// কার্যক্রমের রিবেট: শুধু খাতায়, টাকা নড়ে না
+async fn rebates(db: &Client, c: &Live, p: &Value) -> Reply<Out> {
+    let one = [p.clone()];
+    for r in p.as_array().or_else(|| p["list"].as_array()).map_or(&one[..], |l| l) {
+        let Some(detail) = id(r.get("detailId")) else { continue };
+        let number = |k: &str| r.get(k).map(|v| js::number(&js::string(&clean(v)))).filter(|n| n.is_finite()).map(js::num_str);
+        let name = r.get("activityName").filter(|v| js::truthy(v)).map(|v| js::string(v).chars().take(100).collect::<String>());
+        let raw: Value = serde_json::from_str(&stringify(&tidy(r))).unwrap_or_default();
+        db.execute(
+            "INSERT INTO live_activity_rebates (detail_id, user_id, login_name, activity_type, activity_id, activity_name, reward_amount, created_time, raw)
+             VALUES ($1, (SELECT user_id FROM live_casino_accounts WHERE LOWER(login_name) = LOWER($2)), $2, $3::text::int, $4, $5, $6::text::numeric, $7, $8) ON CONFLICT (detail_id) DO NOTHING",
+            &[&detail, &id(r.get("loginName")), &number("activityType"), &id(r.get("activityId")), &name, &number("rewardAmount"), &id(r.get("createdTime")), &raw],
+        )
+        .await
+        .noted()
+        .kept()?;
+    }
+    Ok(Out::Data(json!({ "merchantCode": c.c.merchant })))
+}
+
+struct Letter {
+    outer: Map<String, Value>,
+    params: Value,
+    key: String,
+}
+/// খাম খোলা: কার কাছ থেকে, সই ঠিক কি না। কোন চাবিতে মিলল সেটাতেই উত্তর সই হয়
+fn open(c: &Live, body: &str) -> Reply<Letter> {
+    let Value::Object(outer) = parse(body).or_say(PARAM, "body is not JSON")? else { return no(PARAM, "body must be a JSON object") };
+    let sent = outer.get("params").filter(|p| !p.is_null());
+    let given = outer.get("signature").filter(|s| js::truthy(s)).map(js::string);
+    let (Some(sent), Some(given)) = (sent, given) else { return no(PARAM, "params and signature are required") };
+    if let Some(m) = outer.get("merchantCode") {
+        c.merchants.contains(&id(Some(m)).unwrap_or_default()).then_some(()).or_say(90002, "merchant mismatch")?;
+    }
     let text = match sent {
         Value::String(s) if js::trim(s).starts_with(['{', '[']) => s.clone(),
-        Value::String(s) => c.decrypt(s)?,
-        v => stringify(&tidy(v)?),
+        Value::String(s) => c.decrypt(s).or_say(PARAM, "params is not JSON")?,
+        v => stringify(&tidy(v)),
     };
-    let key = c.keys.iter().find(|k| same(&digest(&format!("{text}{k}")), given) || sent.as_str().is_some_and(|s| same(&digest(&format!("{s}{k}")), given)))?;
-    let Value::Object(p) = parse(&text)? else { return None };
-    let action = named.or_else(|| infer(&p))?;
-    let a = Ask { c, p: &p, outer: &outer };
+    let good = |s: &str, k: &str| same(&digest(&format!("{s}{k}")), &given);
+    let key = c.keys.iter().find(|k| good(&text, k) || sent.as_str().is_some_and(|s| good(s, k)));
+    let Some(key) = key.cloned() else {
+        // কী পাঠিয়েছিল, যাতে নিয়মটা মেলানো যায়; সইটা একমুখী, এতে গোপন কিছু নেই
+        eprintln!("{}", json!({ "svc": "db-live-callback", "warn": "signature_mismatch", "paramsLength": text.len(), "signature": given.chars().take(64).collect::<String>(), "keysConfigured": c.keys.len(), "timestamp": id(outer.get("timestamp")), "transferNo": id(outer.get("transferNo")), "params": text.chars().take(300).collect::<String>(), "outerKeys": outer.keys().collect::<Vec<_>>() }));
+        return no(90001, "signature verification failed");
+    };
+    let params = parse(&text).or_say(PARAM, "params is not JSON")?;
+    (params.is_object() || params.is_array()).then_some(()).or_say(PARAM, "params must be JSON")?;
+    Ok(Letter { outer, params, key })
+}
+/// ফেরত: উত্তর, লগের লাইন, আর মালিককে জানানোর ধরন
+pub async fn answer(db: &mut Client, jobs: &Arc<Db>, c: &Live, named: Option<&'static str>, body: &str) -> (Value, Value, Option<&'static str>) {
+    let fail = |why: Why<i32>, log: Value| {
+        let (code, text) = match why {
+            Why::Say(c, t) => (c, t),
+            Why::Lost => (99999, "system error".into()),
+        };
+        (json!({ "code": code, "message": text }), log, match code {
+            90001 => Some("callback_sign"),
+            99999 | 90002 | 90006 | 90007 => Some("callback_error"),
+            _ => None,
+        })
+    };
+    let l = match open(c, body) {
+        Ok(l) => l,
+        Err(why) => return fail(why, json!({ "action": named })),
+    };
+    let none = Map::new();
+    let p = l.params.as_object().unwrap_or(&none);
+    let Some(action) = named.or_else(|| if l.params.is_array() { Some("activityRebate") } else { infer(p) }) else {
+        return fail(Why::Say(PARAM, "unknown interface".into()), json!({ "action": null }));
+    };
+    let log = json!({ "action": action, "transferNo": id(p.get("transferNo").or_else(|| l.outer.get("transferNo"))), "loginName": id(p.get("loginName")).map(|n| mask(&n)) });
+    let a = Ask { c, p, outer: &l.outer };
     let out = match action {
-        "getBalance" => {
-            let name = a.login()?;
-            match a.player(db).await? {
-                Some(u) => Out::Data(json!({ "loginName": name, "balance": c.shown(u.coins) })),
-                None => Out::No(1000, "会员不存在".into()),
-            }
-        }
-        "getBatchBalance" => {
-            let names = p.get("loginNames")?.as_array().filter(|n| n.len() <= 7)?.iter().map(|n| id(Some(n))?).collect::<Option<Vec<String>>>()?;
-            let rows = db
-                .query(&format!("SELECT a.login_name, u.coins::text, {BLOCKED} FROM live_casino_accounts a JOIN users u ON u.id = a.user_id WHERE LOWER(a.login_name) = ANY($1::text[])"), &[&names])
-                .await
-                .noted()?;
-            let mut list = Vec::new();
-            for n in &names {
-                let mut balance = json!(0);
-                for r in &rows {
-                    let (login, coins, blocked): (String, String, Option<bool>) = (r.try_get(0).noted()?, r.try_get(1).noted()?, r.try_get(2).noted()?);
-                    if login.to_lowercase() == n.to_lowercase() && blocked != Some(true) {
-                        balance = c.shown(coins.parse().ok()?);
-                    }
-                }
-                list.push(json!({ "loginName": n, "balance": balance }));
-            }
-            Out::Data(list.into())
-        }
-        "betConfirm" => a.confirm(db).await?,
-        "betCancel" => a.cancel(db).await?,
-        "gamePayout" => a.payout(db).await?,
-        "activityPayout" => a.activity(db).await?,
-        _ => return None,
+        "getBalance" => a.player(db).await.map(|(u, name)| Out::Data(json!({ "loginName": name, "balance": c.shown(u.coins) }))),
+        "getBatchBalance" => a.batch(db).await,
+        "betConfirm" => a.confirm(db).await,
+        "betCancel" => a.cancel(db).await,
+        "gamePayout" => a.payout(db).await,
+        "activityPayout" => a.activity(db).await,
+        "playerbetting" => a.records(jobs).await,
+        _ => rebates(db, c, &l.params).await,
     };
-    let v = match out {
-        Out::No(code, message) => json!({ "code": code, "message": message }),
-        out => {
-            let text = if let Out::Again(t) = out { t } else if let Out::Data(d) = out { stringify(&d) } else { return None };
-            let sign = digest(&format!("{text}{key}")).to_uppercase();
-            json!({ "code": 200, "message": "Success", "data": text, "signature": sign })
-        }
+    let text = match out {
+        Ok(Out::Again(t)) => t,
+        Ok(Out::Data(d)) => stringify(&d),
+        Err(why) => return fail(why, log),
     };
-    let no = id(p.get("transferNo").or_else(|| outer.get("transferNo")))?;
-    Some((v, json!({ "action": action, "transferNo": no })))
+    let sign = digest(&format!("{text}{}", l.key)).to_uppercase();
+    (json!({ "code": 200, "message": "Success", "data": text, "signature": sign }), log, None)
 }
 
 #[cfg(test)]
@@ -573,10 +639,11 @@ mod tests {
         let text = r#"{"a":1234567890123456789,"b":[-1234567890123456,"1234567890123456789","x\"12345678901234567"],"c":10.50,"d":123}"#;
         let v = parse(text).unwrap();
         assert_eq!(v["a"], "~#BIGINT#~1234567890123456789");
-        assert_eq!(stringify(&tidy(&v).unwrap()), text.replace("10.50", "10.5"));
-        assert_eq!(id(v.get("a")), Some(Some("1234567890123456789".into())));
-        assert_eq!((amount(Some(&json!("-3.50"))), amount(Some(&json!("1e3"))), amount(None)), (Some(-3.5), None, None));
+        assert_eq!(stringify(&tidy(&v)), text.replace("10.50", "10.5"));
+        assert_eq!(id(v.get("a")), Some("1234567890123456789".into()));
+        let of = |v: Option<&Value>, below| amount(v, "x", below).ok();
+        assert_eq!((of(Some(&json!("-3.50")), true), of(Some(&json!("-3.50")), false), of(Some(&json!("1e3")), true), of(None, true)), (Some(-3.5), None, None, None));
         assert_eq!((action("bet-confirm"), action("x")), (Some("betConfirm"), None));
-        assert_eq!(tidy(&json!({ "12": 1, "a": 2 })), None);
+        assert_eq!((mask("GL6H8A03"), clean(&json!({ "a": "~#BIGINT#~12", "b": [1.50] }))), ("GL***03".into(), json!({ "a": "12", "b": [1.5] })));
     }
 }

@@ -365,9 +365,8 @@ impl Reads {
     pub async fn wallets(&self, ask: Ask, req: &Parts, body: Option<&[u8]>, ip: IpAddr) -> Option<Response<Body>> {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
-        (!["x-request-id", "x-api-key", "expect", "range"].iter().any(|n| h.contains_key(*n))).then_some(())?;
         let path = req.uri.path();
-        let query = crate::admin::query(req.uri.query())?;
+        let query = crate::admin::query(req.uri.query());
         let origin = self.same_origin(h)?;
         let encoding = accepted(h)?;
         let conn = self.db.get().await?;

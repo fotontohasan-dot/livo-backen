@@ -219,8 +219,8 @@ impl Lobby {
         }
     }
 
-    /// ফাঁকা প্রোভাইডারের গেম আনার কাজটা Node-এর (casinoGameSync.js selfHealSoon); ৫ মিনিটে একবার পাতাটা তাকে দেওয়া হয়
-    pub fn node_turn(&self) -> bool {
+    /// ফাঁকা প্রোভাইডারের গেম আনার সময় হয়েছে কি না, ৫ মিনিটে একবার (casinoGameSync.js selfHealSoon)
+    pub fn due(&self) -> bool {
         if std::env::var("NODE_ENV").is_ok_and(|v| v == "test") && std::env::var("LOBBY_SELF_HEAL").map_or(true, |v| v != "true") {
             return false;
         }

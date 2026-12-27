@@ -10,7 +10,7 @@ use std::net::IpAddr;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::accounts::{good_username, random_hex, unescape, Tally, Visit, SHOWN};
+use crate::accounts::{good_username, random_hex, Tally, Visit, SHOWN};
 use crate::desk::encode;
 use crate::limits::Limit;
 use crate::portal::Caller;
@@ -179,19 +179,15 @@ impl Reads {
         (*req.method() == Method::GET && matches!(path, "/auth/google" | CALLBACK)).then_some(())?;
         let h = req.headers();
         let back = path == CALLBACK;
-        let mut query: HashMap<String, String> = HashMap::new();
-        for pair in req.uri().query().unwrap_or("").split('&').filter(|p| !p.is_empty()) {
-            let (k, v) = pair.split_once('=')?;
-            let (k, v) = (unescape(k)?, unescape(v)?);
-            let plain = k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') && !v.contains(['<', '>', '\'', '"', ';', '\0', '`']);
-            (plain && query.insert(k, v).is_none()).then_some(())?;
-        }
-        (back || query.is_empty()).then_some(())?;
+        let query = crate::pages::plain(req.uri().query(), &["code", "state", "error"]);
         let db = self.db.get().await?;
         let mut c: Caller = self.caller(h, path, false, ip, false, &db).await?;
         let host = c.host;
         let site = self.base_url(c.proto, host)?;
-        // সেশন না থাকলে নতুনটা Node বানায়
+        if c.open.is_none() {
+            let session = self.sessions.guest(&db, None, &json!({})).await?;
+            c.open = Some(crate::session::Open { session, flash: json!({}), sess: json!({}) });
+        }
         let o = c.open.as_ref()?;
         (!self.switches(&db).await?.maintenance).then_some(())?;
         let (state, nonce) = (o.sess["googleOAuthState"].as_str().unwrap_or("").to_string(), o.sess["googleOAuthNonce"].as_str().unwrap_or("").to_string());

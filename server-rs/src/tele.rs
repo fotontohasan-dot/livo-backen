@@ -1,5 +1,5 @@
 //! Telegram নোটিফিকেশনের সেটিং ও বট টোকেন (routes/adminTelegram.js, services/telegramConfig.js)।
-//! নিয়ম desk.rs-এর মতোই: শুধু সফলটা, নইলে None। বার্তা পাঠানো ও webhook বসানো Node করে।
+//! নিয়ম desk.rs-এর মতোই। বার্তা পাঠানো ও webhook বসানো Node করে।
 use livo_core::js;
 use serde_json::{json, Map, Value};
 
@@ -50,11 +50,12 @@ impl Desk<'_> {
         let yes = |v: &str| matches!(v.to_lowercase().as_str(), "true" | "on" | "1");
         // কোথায় জানানো হয় সেটা বদলানোর আগেই পুরনো চ্যাটে জানানো
         let warn = async |title: &str| self.ahead(json!([["warn", { "icon": "📵", "title": title }]])).await;
+        let no = |key: &str| self.stop::<()>(Done::to(format!("/admin/telegram?error={}", crate::desk::encode(&self.say.get(key)))));
         let usual: Map<String, Value> = KINDS.iter().map(|k| (k.to_string(), true.into())).collect();
         self.run("INSERT INTO telegram_settings (id, enabled, categories) VALUES (1, true, $1) ON CONFLICT (id) DO NOTHING", &[&Value::from(usual.clone())]).await?;
         if d.name == "telegram-settings" {
             let to = js::trim(f.text("chat_id")?);
-            (to.is_empty() || chat(to)).then_some(())?;
+            (to.is_empty() || chat(to)).then_some(()).or_else(|| no("admin_chat_id_invalid"))?;
             let on = yes(&last("enabled")?);
             let kinds: Map<String, Value> = KINDS.iter().map(|k| Some((k.to_string(), matches!(last(&format!("categories[{k}]"))?.as_str(), "true" | "on" | "1").into()))).collect::<Option<_>>()?;
             let old = self.row("SELECT enabled, chat_id, categories FROM telegram_settings WHERE id = 1 FOR UPDATE", &[]).await?;
@@ -80,8 +81,8 @@ impl Desk<'_> {
             return Some(Done::to(PAGE).log("TELEGRAM_TOKEN_CLEARED", "Telegram bot token ডাটাবেস থেকে মুছে ফেলা হয়েছে (.env ফলব্যাক সক্রিয়)".into()).job(json!(["telegram", true])).job(self.audit("TELEGRAM_TOKEN_CLEARED", "settings", "high", json!({}))));
         }
         let token = js::trim(f.text("bot_token")?);
-        let shown = mask(token)?;
-        let sealed = crate::settings::seal(token)?;
+        let Some(shown) = mask(token) else { return no("admin_bot_token_format_invalid").and(None) };
+        let Some(sealed) = crate::settings::seal(token) else { return no("admin_encryption_key_missing").and(None) };
         warn("Telegram বট টোকেন বদলানো হচ্ছে").await?;
         store(Some(sealed)).await?;
         Some(Done::to(PAGE).log("TELEGRAM_TOKEN_ROTATED", format!("Telegram bot token পরিবর্তন করা হয়েছে ({shown})")).job(json!(["telegram", true])).job(self.audit("TELEGRAM_TOKEN_ROTATED", "settings", "high", json!({ "tokenHint": shown }))))

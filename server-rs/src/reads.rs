@@ -20,8 +20,8 @@ use crate::accounts::Accounts;
 use crate::approve::Review;
 use crate::assets::{accepted, compress, Encoding};
 use crate::db::{Db, Noted};
-use crate::seamless::Door;
-use crate::bets::{valid_reference, Bettor, Slip};
+
+use crate::bets::Bettor;
 use crate::claims::{Claim, Claimer, Done, Input, Said};
 use crate::limits::{Counter, Limit, Who, API, BETS, CLAIMS, GUEST, REWARDS, USER};
 use crate::lobby::Lobby;
@@ -104,9 +104,11 @@ impl Route {
                     Some(rest) => (rest.strip_suffix("/summary")?, Route::Tournament),
                     None => (path.strip_prefix("/matches/")?.strip_suffix("/markets")?, Route::Markets),
                 };
-                // শুধু সাধারণ লেখা সংখ্যা; বাকি রূপ (01, +1, 1e3) Node বোঝে
-                (id.bytes().all(|b| b.is_ascii_digit()) && !id.starts_with('0')).then_some(())?;
-                route(id.parse().ok()?)
+                (!id.contains('/')).then_some(())?;
+                let id = crate::accounts::lenient(&id.replace('+', "%2B"));
+                // ০ = ভুল সংখ্যা, -১ = সংখ্যা কিন্তু এত বড় id হয় না
+                let n = if path.starts_with("/matches/") { parse_int(&id).map_or(0.0, |n| n as f64) } else { livo_core::js::number(&id) };
+                route(if n > 0.0 && n.fract() == 0.0 { if n <= f64::from(i32::MAX) { n as i32 } else { -1 } } else { 0 })
             }
         })
     }
@@ -157,6 +159,14 @@ pub fn agent_of(h: &HeaderMap) -> String {
     h.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
 }
 
+/// JS parseInt(লেখা, 10)
+pub fn parse_int(s: &str) -> Option<i64> {
+    let s = livo_core::js::trim(s);
+    let (minus, digits) = s.strip_prefix('-').map_or((false, s.strip_prefix('+').unwrap_or(s)), |d| (true, d));
+    let n: String = digits.chars().take_while(char::is_ascii_digit).take(18).collect();
+    n.parse::<i64>().ok().map(|n| if minus { -n } else { n })
+}
+
 /// বডি ছোট, আর অনুরোধে এমন কিছু নেই যা শুধু Node বোঝে
 pub fn small_and_plain<B>(req: &Request<B>) -> bool {
     plain_within(req, 8192)
@@ -164,7 +174,7 @@ pub fn small_and_plain<B>(req: &Request<B>) -> bool {
 fn plain_within<B>(req: &Request<B>, most: u32) -> bool {
     let h = req.headers();
     let small = h.get(header::CONTENT_LENGTH).map_or(!h.contains_key(header::TRANSFER_ENCODING), |v| v.to_str().ok().and_then(|v| v.parse::<u32>().ok()).is_some_and(|n| n <= most));
-    small && matches!(req.uri().query(), None | Some("")) && !["x-request-id", "x-api-key", "expect", "content-encoding"].iter().any(|n| h.contains_key(*n))
+    small && !["x-request-id", "x-api-key", "expect", "content-encoding"].iter().any(|n| h.contains_key(*n))
 }
 
 /// সার্ভার-থেকে-সার্ভার কলব্যাক: খোলা UTF-8 বডি, ৬৪ KB পর্যন্ত
@@ -205,14 +215,14 @@ pub struct Reads {
     pub api: Counter,
     rewards: Counter,
     pub modals: Counter,
-    /// ewallet.rs-এর WALLETS-এর ক্রমে
-    pub wallets: [Counter; 4],
+    /// ewallet.rs-এর WALLETS-এর ক্রমে, শেষেরটা অচেনা নামের
+    pub wallets: [Counter; 5],
     claims: Counter,
     daily_login: Counter,
     bets: Counter,
     accas: Counter,
     bets_on: bool,
-    pays_on: bool,
+    pub pays_on: bool,
     pub texts: Languages,
     /// নিজের সাইট ও অনুমোদিত অন্য ঠিকানা (utils/allowedOrigins.js)
     pub origins: Vec<String>,
@@ -285,7 +295,7 @@ impl Reads {
     pub async fn serve<B>(&self, req: &Request<B>, ip: IpAddr) -> Option<Response<Body>> {
         let route = Route::find(req.uri().path())?;
         let h = req.headers();
-        if req.method() != Method::GET || !(matches!(req.uri().query(), None | Some("")) || ((route.is_modal() || route == Route::DailyTurnover) && req.uri().query() == Some("fresh=1")) || matches!(route, Route::MyBets | Route::Markets(_) | Route::Games)) || h.contains_key(header::ORIGIN) || h.contains_key("x-request-id") || h.contains_key("x-api-key") {
+        if req.method() != Method::GET || !self.accounts.shared_tally() {
             return None;
         }
         let encoding = accepted(h)?;
@@ -329,12 +339,14 @@ impl Reads {
 
         let english = is_english(session.as_ref(), h);
         let tz = self.business_tz.as_str();
+        let mut status = StatusCode::OK;
+        let mut fresh = None;
         let body = match route {
             Route::Balance => {
-                // সেশনের কপি পুরনো হলে Node সেটা হালনাগাদ করে (পাতার ওপরের ব্যালেন্স সেখান থেকে আসে)
+                // পাতার ওপরের ব্যালেন্স সেশনের কপি থেকে আসে, তাই সেটাও হালনাগাদ
                 let coins = coins?;
                 if user?.coins.as_str() != Some(&coins) {
-                    return None;
+                    self.sessions.worth(session.as_ref()?, &json!(coins), db).await?;
                 }
                 json!({ "success": true, "coins": coins }).to_string().into()
             }
@@ -365,23 +377,47 @@ impl Reads {
             Route::FreeBetModal => rewards::free_bet_modal(db, user?.id).await?.to_string().into(),
             Route::ContestModal => rewards::contest_modal(db, user?.id, tz).await?.to_string().into(),
             Route::ChatStatus => chat_status(user?.id, db).await?,
-            Route::ChatHistory => chat_history(user?.id, db).await?,
-            // সেশনে টোকেন না থাকলে Node বানায়
-            Route::CsrfToken => json!({ "token": session.as_ref()?.csrf()?, "authenticated": user.is_some() }).to_string().into(),
+            Route::ChatHistory => self.chat_history(user?.id, db).await?,
+            Route::CsrfToken => {
+                let token = match session.as_ref().and_then(|s| s.csrf()) {
+                    Some(t) => t.to_string(),
+                    None => {
+                        let t = crate::accounts::random_hex(24)?;
+                        match &session {
+                            Some(s) => self.sessions.note(s, &json!({ "csrfSecret": t }), db).await?,
+                            None => fresh = Some(self.sessions.guest(db, Some(&t), &json!({})).await?),
+                        }
+                        t
+                    }
+                };
+                json!({ "token": token, "authenticated": user.is_some() }).to_string().into()
+            }
             Route::DepositMethods => deposit_methods(db).await?,
             Route::TurnoverStatus => turnover_status(user?.id, db).await?,
-            Route::MyBets => matches::my_bets(db, user?.id, &matches::Page::parse(req.uri().query())?).await?,
+            Route::MyBets => matches::my_bets(db, user?.id, &matches::Page::parse(req.uri().query())).await?,
             Route::Games => {
-                let q = crate::pages::plain(req.uri().query(), &["category", "provider", "q", "page"])?;
+                let q = crate::pages::plain(req.uri().query(), &["category", "provider", "q", "page"]);
                 let list = self.lobby.list(db, &q).await?;
                 json!({ "success": true, "page": list["page"], "hasMore": list["hasMore"], "games": list["games"] }).to_string().into()
             }
-            Route::Markets(id) => self.markets(id, &matches::tab(req.uri().query())?, db).await?,
+            Route::Markets(0) => {
+                status = StatusCode::BAD_REQUEST;
+                json!({ "success": false, "message": "Invalid match id" }).to_string().into()
+            }
+            Route::Markets(id) => match self.markets(id, &matches::tab(req.uri().query()), db).await {
+                Some(b) => b,
+                None => {
+                    let missing = id > 0 && db.query_opt("SELECT 1 FROM matches WHERE id = $1", &[&id]).await.noted()?.is_none();
+                    let (code, message) = if missing { (StatusCode::NOT_FOUND, "Match not found") } else { (StatusCode::INTERNAL_SERVER_ERROR, "Server error") };
+                    status = code;
+                    json!({ "success": false, "message": message }).to_string().into()
+                }
+            },
         };
         if let Some(s) = &session {
             self.sessions.touch(s, db).await?;
         }
-        self.reply(h, Reply { cache: Some(route.cache_control()), conditional: true, ..Reply::json(body) }, encoding, session.as_ref(), quota)
+        self.reply(h, Reply { status, cache: Some(route.cache_control()), conditional: status == StatusCode::OK, ..Reply::json(body) }, encoding, fresh.as_ref().or(session.as_ref()), quota)
     }
 
     pub async fn switches(&self, db: &Client) -> Option<Switches> {
@@ -398,6 +434,17 @@ impl Reads {
         };
         *self.switches.lock().ok()? = Some((Instant::now(), s.clone()));
         Some(s)
+    }
+
+    /// চ্যাট খুললে বার্তা পড়া হয়ে যায়: অ্যাডমিন জানে, ব্যাজও কমে
+    async fn chat_history(&self, user: i32, db: &Client) -> Option<Bytes> {
+        let list = chat_history(user, db).await?;
+        if db.execute("UPDATE chat_messages SET is_read = true WHERE receiver_id = $1 AND is_admin = true AND is_read = false", &[&user]).await.noted()? > 0 {
+            crate::hub::seen_by_user(user);
+            let jobs = self.jobs.clone();
+            tokio::spawn(async move { crate::hub::badges(&jobs, user).await });
+        }
+        Some(list)
     }
 
     async fn live(&self, db: &Client, english: bool) -> Option<Bytes> {
@@ -464,7 +511,8 @@ impl Reads {
                     EXISTS (SELECT 1 FROM tournament_participants WHERE tournament_id = t.id AND user_id = $3)
                FROM tournaments t WHERE t.id = $2"
         );
-        let r = db.query_opt(&sql, &[&self.business_tz, &id, &user]).await.noted()??;
+        let r = db.query_opt(&sql, &[&self.business_tz, &id, &user]).await.noted()?;
+        let Some(r) = r else { return Some(json!({ "ok": false }).to_string().into()) };
         Some(json!({ "ok": true, "item": tournament(&r, Some(r.try_get(9).noted()?))? }).to_string().into())
     }
 
@@ -472,11 +520,8 @@ impl Reads {
     pub fn action<B>(&self, req: &Request<B>) -> Option<Action> {
         (req.method() == Method::POST).then_some(())?;
         let path = req.uri().path();
-        if let Some(door) = Door::find(path) {
-            return (self.casino_on && fits(req)).then_some(Action::Casino(door));
-        }
-        if let Some(w) = crate::ewallet::find(path) {
-            return (self.pays_on && fits(req)).then_some(Action::Ewallet(w));
+        if crate::ewallet::named(path).is_some() {
+            return (self.pays_on && fits(req)).then_some(Action::Ewallet);
         }
         if crate::words::roomy(path) {
             let d = crate::words::find(path)?;
@@ -519,11 +564,11 @@ impl Reads {
         if let Some(link) = crate::recover::find(path) {
             return self.accounts.on().then_some(Action::Recover(link));
         }
-        if path == crate::sms::PATH {
-            return self.pays_on.then_some(Action::Sms);
-        }
         if let Some(id) = path.strip_prefix("/matches/").and_then(|p| p.strip_suffix("/bet")) {
-            let id = id.parse::<i32>().ok().filter(|n| *n > 0 && n.to_string() == id)?;
+            (!id.contains('/')).then_some(())?;
+            // ০ = ভুল, -১ = এত বড় id হয় না
+            let n = livo_core::js::number(&crate::accounts::lenient(&id.replace('+', "%2B")));
+            let id = if n > 0.0 && n.fract() == 0.0 && n <= 9_007_199_254_740_991.0 { if n <= f64::from(i32::MAX) { n as i32 } else { -1 } } else { 0 };
             return self.bets_on.then_some(Action::Bet(Some(id)));
         }
         if path == "/accumulator/place" {
@@ -565,11 +610,12 @@ impl Reads {
                 (Work::Claim(c, input), token)
             }
             Action::Bet(on) => {
-                (kind.split(';').next().map(str::trim) == Some("application/json")).then_some(())?;
-                let (slip, token, body_reference) = Slip::parse(*on, body)?;
-                let reference = Some(text("idempotency-key")?.to_string()).filter(|r| !r.is_empty()).or(body_reference.filter(|r| !r.is_empty()));
-                reference.as_deref().is_none_or(valid_reference).then_some(())?;
-                (Work::Bet(slip, reference), token)
+                let slip = match kind.split(';').next().map(str::trim) {
+                    Some("application/json") => Value::Object(serde_json::from_slice(body).ok()?),
+                    _ => crate::desk::Fields::read(kind, body)?.whole(),
+                };
+                let token = slip["_csrf"].as_str().map(String::from);
+                (Work::Bet(*on, slip), token)
             }
             _ => return None,
         };
@@ -617,10 +663,18 @@ impl Reads {
             }
         }
 
-        let tx = conn.transaction().await.noted()?;
+        let mut tx = conn.transaction().await.noted()?;
         let verdict = match &work {
-            Work::Claim(claim, input) => Claimer { tx: &tx, user: user.id, tz: &self.business_tz, say: &texts, bangla: &bangla }.run(claim, input).await?,
-            Work::Bet(slip, reference) => Ok(Bettor { tx: &tx, user: user.id, tz: &self.business_tz, say: &texts, max_age_ms: self.max_age_ms, reference: reference.as_deref() }.place(slip).await?),
+            Work::Claim(claim, input) => {
+                let mut v = Claimer { tx: &tx, user: user.id, tz: &self.business_tz, say: &texts, bangla: &bangla }.run(claim, input).await;
+                if v.is_none() {
+                    tx.rollback().await.noted()?;
+                    tx = conn.transaction().await.noted()?;
+                    v = Claimer { tx: &tx, user: user.id, tz: &self.business_tz, say: &texts, bangla: &bangla }.run(claim, input).await;
+                }
+                v.unwrap_or_else(|| Err(claim.trouble(&texts)))
+            }
+            Work::Bet(on, slip) => Bettor { tx: &tx, user: user.id, tz: &self.business_tz, say: &texts, max_age_ms: self.max_age_ms, header: text("idempotency-key")? }.place(*on, slip).await.unwrap_or_else(|| Err(Bettor::trouble(&texts, *on))),
         };
         let back = match action {
             Action::Claim(c) => c.back(),
@@ -691,7 +745,8 @@ impl Reads {
         if r.status == StatusCode::TOO_MANY_REQUESTS {
             b = b.header(header::RETRY_AFTER, reset);
         }
-        for c in &r.cookies {
+        // লগইন ফেরানো বা ভাষার কুকি আগে, তারপর পাতার নিজের
+        for c in crate::session::outgoing(&r.cookies).iter().chain(&r.cookies) {
             b = b.header(header::SET_COOKIE, c);
         }
         if let Some(s) = session {
@@ -732,7 +787,6 @@ pub enum Action {
     /// ডিপোজিট ও উইথড্র অনুমোদন বা বাতিল (approve.rs)
     Review(Review),
     /// ক্যাসিনোর ওয়ালেট কলব্যাক (casino.rs, seamless.rs)
-    Casino(Door),
     /// SSLCommerz-এর IPN (gateway.rs)
     Ipn,
     /// নিজের তথ্য বদল (edit.rs)
@@ -752,9 +806,8 @@ pub enum Action {
     /// রিসেট পাতা থেকে সাপোর্টে বার্তা (recover.rs)
     Note,
     /// পেমেন্ট ফোনের SMS (sms.rs)
-    Sms,
     /// bKash, Nagad, Rocket, Upay-এর কলব্যাক (ewallet.rs)
-    Ewallet(&'static crate::ewallet::Kind),
+    Ewallet,
 }
 impl Action {
     fn features(&self) -> Vec<&'static str> {
@@ -768,8 +821,8 @@ impl Action {
 }
 enum Work<'a> {
     Claim(&'a Claim, Input),
-    /// স্লিপ ও তার চিহ্ন (Idempotency-Key)
-    Bet(Slip, Option<String>),
+    /// একক বাজির ম্যাচ (অ্যাকুমুলেটরে None) ও স্লিপ
+    Bet(Option<i32>, Value),
 }
 /// COMMIT-এর পরে Node যা করে: সকেটে জানানো, গৌণ হিসাব (কমিশন, VIP, মিশন ...), নিরাপত্তা-লগ
 pub struct After {
@@ -858,7 +911,14 @@ const SECURITY: [(&str, &str); 13] = [
     ("Access-Control-Allow-Credentials", "true"),
 ];
 
+/// এই অনুরোধের পরিচয়; বাইরে থেকে ঠিকঠাক এলে সেটাই
 pub fn request_id() -> Option<HeaderValue> {
+    crate::session::visit().id.or_else(new_id)
+}
+pub fn given_id(h: &HeaderMap) -> Option<HeaderValue> {
+    h.get("x-request-id").filter(|v| v.to_str().is_ok_and(|v| (8..=64).contains(&v.len()) && v.as_bytes()[0].is_ascii_alphanumeric() && v.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b)))).cloned()
+}
+pub fn new_id() -> Option<HeaderValue> {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).ok()?;
     b[6] = b[6] & 0x0f | 0x40;
@@ -875,17 +935,20 @@ pub struct Standing {
 /// অ্যাকাউন্ট স্বাভাবিক হলে তার অবস্থা; ব্যান, সেলফ-এক্সক্লুশন, পাসওয়ার্ড বদল বাকি, এজেন্ট ব্লক বা ভূমিকা বদলালে None
 /// (middleware/auth.js isAuth, agentUserGuard.js)
 pub async fn standing(u: &User, db: &Client) -> Option<Standing> {
+    allowed(u, db, false).await
+}
+/// resetting: পাসওয়ার্ড বদলানোর জায়গায়, যেখানে বদল বাকি থাকলেও যাওয়া যায়
+pub async fn allowed(u: &User, db: &Client, resetting: bool) -> Option<Standing> {
     let row = db
         .query_opt(
-            "SELECT coins::text, COALESCE(role, '')::text, agent_id IS NOT NULL FROM users
+            "SELECT coins::text, agent_id IS NOT NULL FROM users
               WHERE id = $1 AND deleted_at IS NULL AND NOT COALESCE(is_banned, false) AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.id = agent_id AND a.is_blocked)
-                AND NOT COALESCE(must_reset_password, false) AND (self_exclude_until IS NULL OR self_exclude_until <= NOW())",
-            &[&u.id],
+                AND ($2 OR NOT COALESCE(must_reset_password, false)) AND (self_exclude_until IS NULL OR self_exclude_until <= NOW())",
+            &[&u.id, &resetting],
         )
         .await
         .noted()??;
-    (row.try_get::<_, String>(1).noted()? == u.role).then_some(())?;
-    Some(Standing { coins: row.try_get(0).noted()?, agent: row.try_get(2).noted()? })
+    Some(Standing { coins: row.try_get(0).noted()?, agent: row.try_get(1).noted()? })
 }
 /// সাধারণ সদস্যের কাজে; এজেন্টের ইউজার হলে None
 pub async fn account(u: &User, db: &Client) -> Option<String> {
@@ -978,19 +1041,16 @@ async fn chat_status(user: i32, db: &Client) -> Option<Bytes> {
     Some(json!({ "status": r.try_get::<_, String>(0).noted()? }).to_string().into())
 }
 
-/// routes/chat.js GET /history। অপঠিত বার্তা থাকলে Node: সেটা পড়া দাগায় ও অ্যাডমিনকে জানায়
+/// routes/chat.js GET /history
 async fn chat_history(user: i32, db: &Client) -> Option<Bytes> {
     let sql = format!(
-        "SELECT id, sender_id, receiver_id, message, is_admin, is_read, is_bot, file_url, file_type::text, to_char(created_at, {ISO}), is_admin AND NOT is_read AND receiver_id = $1
+        "SELECT id, sender_id, receiver_id, message, is_admin, is_read, is_bot, file_url, file_type::text, to_char(created_at, {ISO})
            FROM (SELECT * FROM chat_messages WHERE sender_id = $1 OR receiver_id = $1 ORDER BY created_at DESC LIMIT 500) t ORDER BY created_at ASC"
     );
-    (!db.query_one("SELECT EXISTS (SELECT 1 FROM chat_messages WHERE receiver_id = $1 AND is_admin = true AND is_read = false)", &[&user]).await.noted()?.try_get::<_, bool>(0).noted()?).then_some(())?;
     let rows = db.query(&sql, &[&user]).await.noted()?;
     let list = rows
         .iter()
         .map(|r| {
-            // দুই ক্যোয়ারির মাঝে নতুন বার্তা এলে
-            (r.try_get::<_, Option<bool>>(10).noted()? != Some(true)).then_some(())?;
             let (n, text, flag) = (|i: usize| r.try_get::<_, Option<i32>>(i).noted(), |i: usize| r.try_get::<_, Option<String>>(i).noted(), |i: usize| r.try_get::<_, Option<bool>>(i).noted());
             Some(json!({ "id": n(0)?, "sender_id": n(1)?, "receiver_id": n(2)?, "message": text(3)?, "is_admin": flag(4)?, "is_read": flag(5)?, "is_bot": flag(6)?, "file_url": text(7)?, "file_type": text(8)?, "created_at": text(9)? }))
         })
@@ -1152,4 +1212,18 @@ async fn badges(user: i32, db: &Client) -> Option<Bytes> {
     let n = |i: usize| r.try_get::<_, i64>(i).noted();
     let (reward, mission, inbox, message) = (n(0)?, n(1)?, n(2)?, n(3)?);
     Some(json!({ "reward": reward, "mission": mission, "message": message, "inbox": inbox, "total": reward + mission + message }).to_string().into())
+}
+
+/// Rust-এর কেউ এই ঠিকানা চেনে কি না
+#[cfg(test)]
+pub fn known(method: &str, p: &str) -> bool {
+    use crate::*;
+    if method == "get" {
+        return Route::find(p).is_some() || pages::known(p) || admin::find(p).is_some() || panel::find(p).is_some() || watch::find(p).is_some() || moves::seek(p).is_some() || portal::find(true, p).is_some() || play::find(p).is_some() || wallets::find(true, p).is_some()
+            || p.starts_with("/verify-email/") || p.starts_with("/lang/") || p.starts_with("/api/v1/") || matches!(p, "/robots.txt" | "/sitemap.xml" | "/service-worker.js" | "/bonus" | "/app/download" | "/app/bet420.apk" | "/admin/login" | "/admin/login/2fa" | "/admin/2fa/mandatory-setup" | "/logout" | "/auth/google" | "/auth/google/callback");
+    }
+    seamless::Door::find(p).is_some() || ewallet::named(p).is_some() || desk::find(p).or_else(|| cash::find(p)).or_else(|| judge::find(p)).or_else(|| shelf::find(p)).or_else(|| till::find(p)).or_else(|| words::find(p)).or_else(|| tele::find(p)).or_else(|| keep::find(p)).or_else(|| houses::find(p)).or_else(|| moves::find(p)).is_some()
+        || bits::find(p).is_some() || play::find(p).is_some() || wallets::find(false, p).is_some() || entry::find(p).is_some() || portal::find(false, p).is_some() || edit::Edit::find(p).is_some() || chores::Chore::find(p).is_some() || recover::find(p).is_some() || gateway::Return::find(p).is_some()
+        || settle::find(p).is_some() || Review::find(p).is_some() || Pay::find(p).is_some() || Claim::find(p).is_some() || (p.starts_with("/matches/") && p.ends_with("/bet")) || bot::PATHS.contains(&p)
+        || matches!(p, "/accumulator/place" | "/login" | "/register" | "/forgot-password" | "/logout" | "/forgot-password/message") || p == gateway::PATH || ledger::Call::find(p).is_some()
 }

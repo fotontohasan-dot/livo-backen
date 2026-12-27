@@ -190,14 +190,13 @@ impl Reads {
     pub async fn play(&self, game: Game, req: &Parts, body: Option<&[u8]>, ip: IpAddr) -> Option<Response<Body>> {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
-        (!["x-request-id", "x-api-key", "expect", "range"].iter().any(|n| h.contains_key(*n))).then_some(())?;
         let (path, host) = (req.uri.path(), text("host")?);
         let demo = match req.uri.query() {
             None | Some("") => false,
             Some("mode=demo") => true,
             _ => return None,
         };
-        let origin = if body.is_some() { self.same_origin(h)? } else { (!h.contains_key(header::ORIGIN)).then_some(None)? };
+        let origin = if body.is_some() { self.same_origin(h)? } else { None };
         let encoding = accepted(h)?;
         let db = self.db.get().await?;
         let session = self.sessions.load(h, &db).await??;
@@ -265,7 +264,7 @@ impl Reads {
         let proto = text("x-forwarded-proto")?.split(',').next().map(str::trim).filter(|p| !p.is_empty()).unwrap_or("http");
         let page = async |view: &'static str, own: Value, patch: Value, refresh: Option<String>, db: &tokio_postgres::Client| -> Option<Response<Body>> {
             let in_app = agent.split(" Bet420App/").skip(1).any(|r| r.starts_with(|c: char| c.is_ascii_digit()));
-            let mut data = self.shell(db, &Shell { path, proto, host, nonce: &nonce, token: session.csrf()?, user: Some(&user), in_app, tied, switches: &switches }).await?;
+            let mut data = self.shell(db, &Shell { path, proto, host, nonce: &nonce, token: session.csrf()?, user: Some(&user), in_app, tied, switches: &switches, flash: &session.flash }).await?;
             data.extend(own.as_object()?.clone());
             let html = self.renderer.page(view, &Value::Object(data), english, say.stamp()).await?;
             // গেমের জানালা প্রোভাইডারের ঠিকানায় (app.js frameSrc)

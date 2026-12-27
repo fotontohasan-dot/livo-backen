@@ -42,7 +42,7 @@ async function pair(label, make, go, { rust = true, raw = false } = {}) {
   // পাসওয়ার্ডের উত্তরে Node ক্যাশ-হেডার দেয় না; Rust দেয় (কড়া দিকে)
   if (!got[1].r.headers['cache-control'] && got[0].r.headers['cache-control'] === 'no-store, private') delete got[0].r.headers['cache-control'];
   const [x, y] = got; const text = (g, v) => hide(J(v, clock), g.t).replace(/u:\w+/g, 'u'); const [bx, by] = [hide(x.r.body, x.t), hide(y.r.body, y.t)]; let i = 0; while (i < bx.length && bx[i] === by[i]) i++;
-  ok((x.r.rust || !(rust)), `${label}: উত্তর দিয়েছে ${x.r.rust ? 'Rust' : 'Node'} ${x.r.status} ${x.r.headers.location || ''}`); ok(x.r.status === y.r.status && (raw || bx === by), `${label}: ${x.r.status} ≠ ${y.r.status} @${i}\n  Rust ${bx.slice(Math.max(0, i - 60), i + 120)}\n  Node ${by.slice(Math.max(0, i - 60), i + 120)}`);
+  ok((x.r.rust || (!process.env.STRICT && !(rust))), `${label}: উত্তর দিয়েছে ${x.r.rust ? 'Rust' : 'Node'} ${x.r.status} ${x.r.headers.location || ''}`); ok(x.r.status === y.r.status && (raw || bx === by), `${label}: ${x.r.status} ≠ ${y.r.status} @${i}\n  Rust ${bx.slice(Math.max(0, i - 60), i + 120)}\n  Node ${by.slice(Math.max(0, i - 60), i + 120)}`);
   ok(hide(shape(x.r), x.t) === hide(shape(y.r), y.t), `${label}: হেডার\n  Rust ${hide(shape(x.r), x.t)}\n  Node ${hide(shape(y.r), y.t)}`); for (const k of Object.keys(x.state)) ok(text(x, x.state[k]) === text(y, y.state[k]), `${label} ${k}:\n  Rust ${text(x, x.state[k])}\n  Node ${text(y, y.state[k])}`); return got;
 }
 const done = finish('অ্যাডমিন লগইন', async () => { await q("DELETE FROM user_sessions WHERE sess->>'csrfSecret' = $1", [CSRF]); await q("DELETE FROM rate_limits WHERE key LIKE 'rl:%login%' OR key LIKE 'rl:2fa%' OR key LIKE 'rl:admin%'"); });

@@ -14,7 +14,7 @@ use Out::{File, Json, Moved, Page, Raw};
 pub fn find(path: &str) -> Option<Spot> {
     let spot = |name, permission| Some(Spot { name, permission, id: 0, side: false });
     let side = |name, permission| Some(Spot { name, permission, id: 0, side: true });
-    let id = |s: &str| s.parse::<i32>().ok().filter(|n| *n > 0 && n.to_string() == s);
+    let id = |s: &str| s.parse::<i32>().ok().filter(|n| *n >= 0 && n.to_string() == s);
     match path {
         "/admin/announcements" => spot("announcements", "content_manage"),
         "/admin/popups" => spot("popups", "settings_edit"),
@@ -180,7 +180,6 @@ impl Spot {
             "announcements" => Page("admin/announcements", json!({ "list": rows(db, "SELECT * FROM announcements ORDER BY created_at DESC", &[]).await?, "error": q("error"), "created": q("created") == "1" })),
             "popups" => {
                 let error = q("error");
-                (error.is_empty() || error.starts_with("admin_")).then_some(())?;
                 let s = first(db, "SELECT settings FROM promo_popup_settings WHERE id = 1", &[]).await?;
                 Page(
                     "admin/popups",
@@ -189,8 +188,7 @@ impl Spot {
                 )
             }
             "features" => {
-                q("error").is_empty().then_some(())?;
-                Page("admin/feature-flags", json!({ "$flags": rows(db, "SELECT * FROM feature_flags", &[]).await?, "created": q("created"), "toggled": q("toggled"), "error": "" }))
+                Page("admin/feature-flags", json!({ "$flags": rows(db, "SELECT * FROM feature_flags", &[]).await?, "created": q("created"), "toggled": q("toggled"), "error": crate::watch::error_text(q("error")) }))
             }
             "locale-bn" | "locale-en" => {
                 let lang = &self.name[7..];
@@ -221,7 +219,7 @@ impl Spot {
             }
             "audit-log" => {
                 let r = first(db, "SELECT * FROM audit_logs WHERE id = $1", &[&i64::from(id)]).await?;
-                r.is_object().then_some(())?;
+                r.is_object().then_some(()).or_else(|| a.lost("json", &a.say.get("admin_not_found")))?;
                 Json(clean(r))
             }
             "activity-csv" => {
@@ -458,8 +456,6 @@ async fn games(a: &Asked<'_>, page: i64) -> Option<Out> {
     let db = a.db;
     let q = |k: &str, usual: &'static str| a.query.get(k).map_or(usual, String::as_str);
     let (category, provider, badge, status) = (q("category", "all"), q("provider", "all"), q("badge", "all"), q("status", "all"));
-    let raw = q("page", "1");
-    (raw.is_empty() || raw.len() <= 4 && raw.bytes().all(|b| b.is_ascii_digit())).then_some(())?;
     let mut s = Sift::default();
     if category == "hot" {
         s.plain("badge = 'hot'");
@@ -582,7 +578,7 @@ async fn agents(a: &Asked<'_>) -> Option<Out> {
 async fn agent(a: &Asked<'_>, id: i32) -> Option<Out> {
     let db = a.db;
     let mut r = first(db, &format!("SELECT {AGENT} FROM agents WHERE id = $1"), &[&id]).await?;
-    r.is_object().then_some(())?;
+    r.is_object().then_some(()).or_else(|| a.gone("/admin/agents", "agent_err_not_found"))?;
     let base_url = a.base_url.clone()?;
     r["link"] = format!("{base_url}/ag/{}", r["link_code"].as_str()?).into();
     r["userLink"] = format!("{base_url}/p/{}", r["user_link_code"].as_str()?).into();

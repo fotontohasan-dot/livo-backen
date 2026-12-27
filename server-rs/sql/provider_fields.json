@@ -1,0 +1,507 @@
+[
+ {
+  "id": "db-live",
+  "adapter": "db-live",
+  "label": "DB Live Casino",
+  "note": "Single wallet: register the callback URL below in the DB Live back office. Merchant GL6H8A runs in BDT (rate empty). Callbacks are accepted only from DB Live's 4 outbound IPs (DB_LIVE_ALLOWED_IPS, built-in defaults).",
+  "fields": [
+   {
+    "key": "DB_LIVE_API_URL",
+    "label": "API URL",
+    "hint": "",
+    "type": "url",
+    "options": null,
+    "secret": false,
+    "suggested": "https://api.obothapi.com"
+   },
+   {
+    "key": "DB_LIVE_DATA_URL",
+    "label": "Data API URL",
+    "hint": "",
+    "type": "url",
+    "options": null,
+    "secret": false,
+    "suggested": "https://api-data.obothapi.com"
+   },
+   {
+    "key": "DB_LIVE_MERCHANT_CODE",
+    "label": "Merchant code",
+    "hint": "",
+    "type": "text",
+    "options": null,
+    "secret": false,
+    "suggested": "GL6H8A"
+   },
+   {
+    "key": "DB_LIVE_SECRET_KEY",
+    "label": "AES secret key",
+    "hint": "",
+    "type": "text",
+    "options": null,
+    "secret": true,
+    "suggested": ""
+   },
+   {
+    "key": "DB_LIVE_MD5_KEY",
+    "label": "MD5 key",
+    "hint": "",
+    "type": "text",
+    "options": null,
+    "secret": true,
+    "suggested": ""
+   },
+   {
+    "key": "DB_LIVE_CURRENCY",
+    "label": "Merchant currency",
+    "hint": "BDT, CNY, LGC …",
+    "type": "text",
+    "options": null,
+    "secret": false,
+    "suggested": "BDT"
+   },
+   {
+    "key": "DB_LIVE_RATE",
+    "label": "Rate (provider units per 1 BDT)",
+    "hint": "Empty when the currency is BDT",
+    "type": "number",
+    "options": null,
+    "secret": false,
+    "suggested": ""
+   },
+   {
+    "key": "DB_LIVE_WALLET_MODE",
+    "label": "Wallet mode",
+    "hint": "",
+    "type": "text",
+    "options": [
+     "transfer",
+     "single"
+    ],
+    "secret": false,
+    "suggested": "single"
+   },
+   {
+    "key": "DB_LIVE_CALLBACK_IPS",
+    "label": "Callback IPs allowed (comma separated)",
+    "hint": "Extra check only — empty is fine. The main IP whitelist is DB_LIVE_ALLOWED_IPS (default: DB Live's 4 IPs)",
+    "type": "text",
+    "options": null,
+    "secret": false,
+    "suggested": ""
+   },
+   {
+    "key": "DB_LIVE_RETURN_URL",
+    "label": "Return URL",
+    "hint": "",
+    "type": "url",
+    "options": null,
+    "secret": false,
+    "suggested": "https://bet420.net/games?from=db-live"
+   },
+   {
+    "key": "DB_LIVE_LOBBY_ENABLED",
+    "label": "Show in casino lobby",
+    "hint": "",
+    "type": "text",
+    "options": [
+     "true",
+     "false"
+    ],
+    "secret": false,
+    "suggested": "true"
+   }
+  ]
+ },
+ {
+  "id": "panda-sports",
+  "adapter": "panda-sports",
+  "label": "Panda Sports",
+  "note": "Use the SUB-merchant code. The channel partner code V266 is refused.",
+  "fields": [
+   {
+    "key": "PANDA_SPORTS_API_URL",
+    "label": "API URL",
+    "hint": "",
+    "type": "url",
+    "options": null,
+    "secret": false,
+    "suggested": "https://sandbox-gateway.dbsporxxxw1box.com"
+   },
+   {
+    "key": "PANDA_SPORTS_MERCHANT_CODE",
+    "label": "Sub-merchant code",
+    "hint": "",
+    "type": "text",
+    "options": null,
+    "secret": false,
+    "suggested": ""
+   },
+   {
+    "key": "PANDA_SPORTS_MD5_KEY",
+    "label": "MD5 key (md5Key)",
+    "hint": "",
+    "type": "text",
+    "options": null,
+    "secret": true,
+    "suggested": ""
+   },
+   {
+    "key": "PANDA_SPORTS_SECRET_KEY",
+    "label": "Secret key (only if no MD5 key)",
+    "hint": "",
+    "type": "text",
+    "options": null,
+    "secret": true,
+    "suggested": ""
+   },
+   {
+    "key": "PANDA_SPORTS_CURRENCY",
+    "label": "Currency",
+    "hint": "",
+    "type": "text",
+    "options": null,
+    "secret": false,
+    "suggested": "BDT"
+   },
+   {
+    "key": "PANDA_SPORTS_RATE",
+    "label": "Rate (provider units per 1 BDT)",
+    "hint": "Empty when the currency is BDT",
+    "type": "number",
+    "options": null,
+    "secret": false,
+    "suggested": ""
+   },
+   {
+    "key": "PANDA_SPORTS_SIGN_MODE",
+    "label": "Sign mode",
+    "hint": "",
+    "type": "text",
+    "options": [
+     "slots-aes",
+     "md5-sorted-inline",
+     "md5-double",
+     "md5-sorted-key",
+     "md5-sorted-concat",
+     "md5-values",
+     "md5-json",
+     "hmac-sha256-sorted",
+     "aes-md5-envelope"
+    ],
+    "secret": false,
+    "suggested": ""
+   },
+   {
+    "key": "PANDA_SPORTS_LOBBY_ENABLED",
+    "label": "Show in lobby",
+    "hint": "",
+    "type": "text",
+    "options": [
+     "true",
+     "false"
+    ],
+    "secret": false,
+    "suggested": "true"
+   }
+  ]
+ },
+ {
+  "id": "db-esports",
+  "adapter": "db-esports",
+  "label": "DB eSports",
+  "note": "Account test260908Livo.",
+  "fields": [
+   {
+    "key": "DB_ESPORTS_API_URL",
+    "label": "API URL",
+    "hint": "",
+    "type": "url",
+    "options": null,
+    "secret": false,
+    "suggested": "https://jddemoapi.merchantapi07.com"
+   },
+   {
+    "key": "DB_ESPORTS_DATA_URL",
+    "label": "Pull (data) URL",
+    "hint": "",
+    "type": "url",
+    "options": null,
+    "secret": false,
+    "suggested": "https://jddemopull.merchantapi07.com"
+   },
+   {
+    "key": "DB_ESPORTS_MERCHANT_CODE",
+    "label": "Merchant ID",
+    "hint": "",
+    "type": "text",
+    "options": null,
+    "secret": false,
+    "suggested": "1790018173194"
+   },
+   {
+    "key": "DB_ESPORTS_SECRET_KEY",
+    "label": "Secret key",
+    "hint": "",
+    "type": "text",
+    "options": null,
+    "secret": true,
+    "suggested": ""
+   },
+   {
+    "key": "DB_ESPORTS_CURRENCY",
+    "label": "Currency",
+    "hint": "",
+    "type": "text",
+    "options": null,
+    "secret": false,
+    "suggested": "BDT"
+   },
+   {
+    "key": "DB_ESPORTS_RATE",
+    "label": "Rate (provider units per 1 BDT)",
+    "hint": "Empty when the currency is BDT",
+    "type": "number",
+    "options": null,
+    "secret": false,
+    "suggested": ""
+   },
+   {
+    "key": "DB_ESPORTS_SIGN_MODE",
+    "label": "Sign mode",
+    "hint": "",
+    "type": "text",
+    "options": [
+     "slots-aes",
+     "md5-sorted-inline",
+     "md5-double",
+     "md5-sorted-key",
+     "md5-sorted-concat",
+     "md5-values",
+     "md5-json",
+     "hmac-sha256-sorted",
+     "aes-md5-envelope"
+    ],
+    "secret": false,
+    "suggested": ""
+   },
+   {
+    "key": "DB_ESPORTS_LOBBY_ENABLED",
+    "label": "Show in lobby",
+    "hint": "",
+    "type": "text",
+    "options": [
+     "true",
+     "false"
+    ],
+    "secret": false,
+    "suggested": "true"
+   }
+  ]
+ },
+ {
+  "id": "db-slots",
+  "adapter": "db-slots",
+  "label": "DB Duobao Electronics (Slots)",
+  "note": "Sub-platform Livo_DZ_BDT. The key is visible once DB enables \"key view\" for j1ualxpr-admin.",
+  "fields": [
+   {
+    "key": "DB_SLOTS_API_URL",
+    "label": "OpenAPI URL",
+    "hint": "",
+    "type": "url",
+    "options": null,
+    "secret": false,
+    "suggested": "https://dyuat-eg-openapi.666789.site"
+   },
+   {
+    "key": "DB_SLOTS_DATA_URL",
+    "label": "Bet info URL",
+    "hint": "",
+    "type": "url",
+    "options": null,
+    "secret": false,
+    "suggested": "https://dyuat-eg-betinfo.666789.site"
+   },
+   {
+    "key": "DB_SLOTS_MERCHANT_CODE",
+    "label": "Merchant code",
+    "hint": "",
+    "type": "text",
+    "options": null,
+    "secret": false,
+    "suggested": "j1ualxpr249qby3l1x"
+   },
+   {
+    "key": "DB_SLOTS_SECRET_KEY",
+    "label": "Secret key",
+    "hint": "",
+    "type": "text",
+    "options": null,
+    "secret": true,
+    "suggested": ""
+   },
+   {
+    "key": "DB_SLOTS_AES_IV",
+    "label": "AES IV (16 characters)",
+    "hint": "Given by the platform together with the key",
+    "type": "text",
+    "options": null,
+    "secret": true,
+    "suggested": ""
+   },
+   {
+    "key": "DB_SLOTS_CURRENCY",
+    "label": "Currency",
+    "hint": "",
+    "type": "text",
+    "options": null,
+    "secret": false,
+    "suggested": "BDT"
+   },
+   {
+    "key": "DB_SLOTS_RATE",
+    "label": "Rate (provider units per 1 BDT)",
+    "hint": "Empty when the currency is BDT",
+    "type": "number",
+    "options": null,
+    "secret": false,
+    "suggested": ""
+   },
+   {
+    "key": "DB_SLOTS_SIGN_MODE",
+    "label": "Sign mode",
+    "hint": "",
+    "type": "text",
+    "options": [
+     "slots-aes",
+     "md5-sorted-inline",
+     "md5-double",
+     "md5-sorted-key",
+     "md5-sorted-concat",
+     "md5-values",
+     "md5-json",
+     "hmac-sha256-sorted",
+     "aes-md5-envelope"
+    ],
+    "secret": false,
+    "suggested": ""
+   },
+   {
+    "key": "DB_SLOTS_GAMES",
+    "label": "Game list JSON (optional)",
+    "hint": "Only if the game-list API is not available",
+    "type": "textarea",
+    "options": null,
+    "secret": false,
+    "suggested": ""
+   },
+   {
+    "key": "DB_SLOTS_LOBBY_ENABLED",
+    "label": "Show in lobby",
+    "hint": "",
+    "type": "text",
+    "options": [
+     "true",
+     "false"
+    ],
+    "secret": false,
+    "suggested": "true"
+   }
+  ]
+ },
+ {
+  "id": "scorpio",
+  "adapter": "scorpio",
+  "label": "Scorpio Play (Plexaris)",
+  "note": "Seamless wallet. In the Scorpio back office → Settings: Callback URL = the URL below, Allowed IP = our proxy IP. Then run all tests on the \"API/Callback API Testing\" page.",
+  "fields": [
+   {
+    "key": "SCORPIO_API_URL",
+    "label": "API URL (without /v1)",
+    "hint": "",
+    "type": "url",
+    "options": null,
+    "secret": false,
+    "suggested": ""
+   },
+   {
+    "key": "SCORPIO_API_TOKEN",
+    "label": "API token",
+    "hint": "",
+    "type": "text",
+    "options": null,
+    "secret": true,
+    "suggested": ""
+   },
+   {
+    "key": "SCORPIO_CURRENCY",
+    "label": "Currency",
+    "hint": "",
+    "type": "text",
+    "options": null,
+    "secret": false,
+    "suggested": "BDT"
+   },
+   {
+    "key": "SCORPIO_LANG",
+    "label": "Game language",
+    "hint": "",
+    "type": "text",
+    "options": null,
+    "secret": false,
+    "suggested": "en"
+   },
+   {
+    "key": "SCORPIO_RTP",
+    "label": "RTP (0 = back-office setting)",
+    "hint": "0 or 75–99",
+    "type": "text",
+    "options": null,
+    "secret": false,
+    "suggested": ""
+   },
+   {
+    "key": "SCORPIO_PROVIDER_IDS",
+    "label": "Only these studio IDs (comma separated)",
+    "hint": "Empty = every active studio",
+    "type": "text",
+    "options": null,
+    "secret": false,
+    "suggested": ""
+   },
+   {
+    "key": "SCORPIO_CALLBACK_IPS",
+    "label": "Callback IPs allowed (comma separated)",
+    "hint": "Empty = any (signature is always checked)",
+    "type": "text",
+    "options": null,
+    "secret": false,
+    "suggested": ""
+   },
+   {
+    "key": "SCORPIO_LAUNCH_MODE",
+    "label": "Open games",
+    "hint": "",
+    "type": "text",
+    "options": [
+     "redirect",
+     "iframe"
+    ],
+    "secret": false,
+    "suggested": "redirect"
+   },
+   {
+    "key": "SCORPIO_LOBBY_ENABLED",
+    "label": "Show in lobby",
+    "hint": "",
+    "type": "text",
+    "options": [
+     "true",
+     "false"
+    ],
+    "secret": false,
+    "suggested": "true"
+   }
+  ]
+ }
+]

@@ -26,7 +26,7 @@ async function same(label, path, make, { byRust = true, user = {}, setup = async
   for (let i = 0; i < times; i++) {
     const p = (x) => (typeof path === 'function' ? path(x) : path);
     const [ra, rb] = [await claim(RUST, a, p(ia), make(ia)), await claim(NODE, b, p(ib), make(ib))]; await new Promise((r) => setTimeout(r, 150)); const fast = byRust === true || byRust === i;
-    ok((ra.rust || !(fast)), `${label} #${i}: উত্তর দিয়েছে ${ra.rust ? 'Rust' : 'Node'} ${ra.status} ${ra.headers.location}`);
+    ok((ra.rust || (!process.env.STRICT && !(fast))), `${label} #${i}: উত্তর দিয়েছে ${ra.rust ? 'Rust' : 'Node'} ${ra.status} ${ra.headers.location}`);
     ok(ra.status === rb.status && ra.headers.location === rb.headers.location && ra.body === rb.body, `${label} #${i}: ${ra.status} ${ra.headers.location} ≠ ${rb.status} ${rb.headers.location}`);
     if (fast) ok(shape(ra) === shape(rb), `${label} #${i}: হেডার\n  Rust ${shape(ra)}\n  Node ${shape(rb)}`);
     const [sa, sb] = [await full(a), await full(b)]; for (const k of Object.keys(sa)) ok(JSON.stringify(sa[k]) === JSON.stringify(sb[k]), `${label} #${i} ${k}:\n  Rust ${JSON.stringify(sa[k])}\n  Node ${JSON.stringify(sb[k])}`);

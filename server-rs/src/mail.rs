@@ -97,9 +97,13 @@ pub async fn deliver(db: &Arc<Db>, tz: &str, p: &Value) -> Result<(), String> {
         String::new()
     };
     let (subject, html) = letter(p, &at)?;
+    out(db, &to, subject, &html).await
+}
+/// তৈরি একটা মেইল পাঠানো
+pub async fn out(db: &Arc<Db>, to: &str, subject: &str, html: &str) -> Result<(), String> {
     let (way, least) = if brevo().is_some() { ("brevo-api", wait(10_000)) } else { ("smtp", wait(5000) * 3) };
     let how = How { name: "email", breaker: true, wait_ms: vendor::wait_ms("email").max(least.as_millis() as u64) };
-    let sent = vendor::guarded(db, how, async { if let Some(key) = brevo() { api(&key, &to, subject, &html).await } else { smtp(&to, subject, html.clone()).await } }).await;
+    let sent = vendor::guarded(db, how, async { if let Some(key) = brevo() { api(&key, to, subject, html).await } else { smtp(to, subject, html.to_string()).await } }).await;
     match sent {
         Ok(_) => {
             println!("[email] sent via {way}: \"{subject}\"");
@@ -109,6 +113,27 @@ pub async fn deliver(db: &Arc<Db>, tz: &str, p: &Value) -> Result<(), String> {
             eprintln!("[email] send failed via {way}: {} {}", f.code, f.text);
             Err(f.text)
         }
+    }
+}
+/// SMS (services/sms.js); গেটওয়ে বসানো না থাকলে "পাঠানো হয়েছে" বলা হয় না
+pub async fn text(db: &Arc<Db>, to: &str, message: &str) -> Value {
+    let no = |more: Value, why: String| {
+        let mut v = json!({ "ok": false, "simulated": false, "message": why, "success": false });
+        if let (Some(v), Some(m)) = (v.as_object_mut(), more.as_object()) {
+            v.extend(m.clone());
+        }
+        v
+    };
+    let (Some(url), Some(key)) = (env("SMS_API_URL"), env("SMS_API_KEY")) else {
+        return no(json!({ "simulated": true, "code": "SMS_NOT_CONFIGURED" }), "SMS গেটওয়ে কনফিগার করা নেই — বার্তা পাঠানো হয়নি (SMS_API_URL/SMS_API_KEY সেট করুন)".into());
+    };
+    let how = How { name: "sms", breaker: true, wait_ms: vendor::wait_ms("sms") };
+    let c = Call { method: "POST", url, headers: vec![("content-type", "application/json".into()), ("authorization", format!("Bearer {key}"))], body: Some(json!({ "to": to, "message": message }).to_string()) };
+    match vendor::guarded(db, how, async { c.send(None).await.map_err(|e| e.to_string()) }).await {
+        Ok((status, _)) if (200..300).contains(&status) => json!({ "ok": true, "simulated": false, "message": "SMS পাঠানো হয়েছে", "success": true }),
+        Ok((status, raw)) => no(json!({}), format!("SMS গেটওয়ে এরর ({status}): {}", String::from_utf8_lossy(&raw).chars().take(200).collect::<String>())),
+        Err(f) if f.code == "CIRCUIT_OPEN" => no(json!({ "code": "SMS_CIRCUIT_OPEN" }), "SMS গেটওয়ে সাময়িকভাবে বন্ধ (circuit open) — কিছুক্ষণ পরে আবার চেষ্টা করুন".into()),
+        Err(f) => no(json!({}), f.text),
     }
 }
 async fn api(key: &str, to: &str, subject: &str, html: &str) -> Result<(u16, Vec<u8>), String> {
@@ -129,28 +154,47 @@ async fn api(key: &str, to: &str, subject: &str, html: &str) -> Result<(u16, Vec
     let said = serde_json::from_slice::<Value>(&raw).map_or_else(|_| String::from_utf8_lossy(&raw).into_owned(), |v| format!("{} {}", v["code"].as_str().unwrap_or(""), v["message"].as_str().unwrap_or("")).trim().to_string());
     Err(format!("Brevo API {status}: {}", said.chars().take(300).collect::<String>()))
 }
+/// ইমেইল পাঠানোর পথ খোলা কি না, কিছু না পাঠিয়ে। None = বসানো নেই
+pub async fn reach() -> Option<Result<String, String>> {
+    if let Some(key) = brevo() {
+        let url = crate::web::fake("BREVO_FAKE_PORT").map_or_else(|| "https://api.brevo.com/v3/account".into(), |p| format!("http://127.0.0.1:{p}/v3/account"));
+        let c = Call { method: "GET", url, headers: vec![("api-key", key), ("accept", "application/json".into())], body: None };
+        return Some(match c.send(None).await {
+            Ok((s, _)) if (200..300).contains(&s) => Ok("api.brevo.com".into()),
+            Ok((s, _)) => Err(format!("Brevo API {s}")),
+            Err(e) => Err(format!("Brevo API: {e}")),
+        });
+    }
+    user().and(env("SMTP_PASS").or_else(|| env("EMAIL_PASS")))?;
+    Some(async {
+        let good = line()?.test_connection().await.map_err(|e| e.to_string())?;
+        good.then(|| env("SMTP_HOST").unwrap_or_else(|| "smtp.gmail.com".into())).ok_or_else(|| "সংযোগ হয়নি".to_string())
+    }.await)
+}
 async fn smtp(to: &str, subject: &str, html: String) -> Result<(u16, Vec<u8>), String> {
-    let port: u16 = env("SMTP_PORT").and_then(|v| v.parse().ok()).filter(|p| *p > 0).unwrap_or(587);
-    let secure = env("SMTP_SECURE").map_or(port == 465, |v| v.eq_ignore_ascii_case("true"));
-    let host = env("SMTP_HOST").unwrap_or_else(|| "smtp.gmail.com".into());
-    let (Some(user), Some(pass)) = (user(), env("SMTP_PASS").or_else(|| env("EMAIL_PASS"))) else { return Err("Missing credentials for \"PLAIN\"".into()) };
     let sender: Address = from().ok_or("MAIL_FROM সেট নেই")?.parse().map_err(|e| format!("MAIL_FROM: {e}"))?;
     let mut m = Message::builder().from(Mailbox::new(Some("BET420".into()), sender)).subject(subject);
     for t in to.split(',').map(str::trim).filter(|t| !t.is_empty()) {
         m = m.to(t.parse().map_err(|e| format!("প্রাপক: {e}"))?);
     }
     let m = m.header(ContentType::TEXT_HTML).body(html).map_err(|e| e.to_string())?;
+    line()?.send(m).await.map_err(|e| e.to_string())?;
+    Ok((200, Vec::new()))
+}
+fn line() -> Result<AsyncSmtpTransport<Tokio1Executor>, String> {
+    let port: u16 = env("SMTP_PORT").and_then(|v| v.parse().ok()).filter(|p| *p > 0).unwrap_or(587);
+    let secure = env("SMTP_SECURE").map_or(port == 465, |v| v.eq_ignore_ascii_case("true"));
+    let host = env("SMTP_HOST").unwrap_or_else(|| "smtp.gmail.com".into());
+    let (Some(user), Some(pass)) = (user(), env("SMTP_PASS").or_else(|| env("EMAIL_PASS"))) else { return Err("Missing credentials for \"PLAIN\"".into()) };
     // যাচাই ছাড়া TLS শুধু নিজের কম্পিউটারের পরীক্ষায়
     let loose = std::env::var("NODE_ENV").as_deref() != Ok("production") && env("SMTP_TLS_REJECT_UNAUTHORIZED").is_some_and(|v| v.eq_ignore_ascii_case("false"));
     let tls = TlsParameters::builder(host.clone()).dangerous_accept_invalid_certs(loose).build().map_err(|e| e.to_string())?;
-    let line: AsyncSmtpTransport<Tokio1Executor> = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&host)
+    Ok(AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&host)
         .port(port)
         .tls(if secure { Tls::Wrapper(tls) } else { Tls::Required(tls) })
         .credentials(Credentials::new(user, pass))
         .timeout(Some(wait(5000)))
-        .build();
-    line.send(m).await.map_err(|e| e.to_string())?;
-    Ok((200, Vec::new()))
+        .build())
 }
 /// কিউতে, আর কিউ চালানোর কেউ না থাকলে সরাসরি (EMAIL_DELIVERY: auto, queue, inline)
 pub async fn send(db: &Arc<Db>, tz: &str, kind: &str, to: &str, more: Value) {

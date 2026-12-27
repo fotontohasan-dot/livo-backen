@@ -1,5 +1,5 @@
 //! অ্যাডমিনের যে কাজে টাকা ফেরে, বাজি বাতিল হয় বা সাইটের নিয়ম বদলায় (routes/admin.js): মার্কেট ও ম্যাচ বাতিল, একক বাজি মেটানো, টুর্নামেন্ট, ডিপোজিট রিভার্স,
-//! আটকে থাকা রেফারেল বোনাস, একসাথে ব্যান, ম্যাচ বানানো ও সাইট সেটিংস। নিয়ম desk.rs-এর মতোই: শুধু সফলটা, নইলে None।
+//! আটকে থাকা রেফারেল বোনাস, একসাথে ব্যান, ম্যাচ বানানো ও সাইট সেটিংস। নিয়ম desk.rs-এর মতোই।
 use livo_core::{js, money};
 use serde_json::{json, Map, Value};
 
@@ -13,7 +13,7 @@ use crate::settle::Book;
 pub fn find(path: &str) -> Option<Deed> {
     let plain = |name, permission| Some(Deed { name, permission, ..Deed::default() });
     let step = |name, permission| Some(Deed { name, permission, recent: true, ..Deed::default() });
-    let id = |s: &str| s.parse::<i32>().ok().filter(|n| *n > 0 && n.to_string() == s);
+    let id = crate::desk::number;
     let with = |n: &str, d: Option<Deed>| id(n).and_then(|id| d.map(|d| Deed { id, ..d }));
     let parts: Vec<&str> = path.strip_prefix("/admin/")?.split('/').collect();
     match parts.as_slice() {
@@ -161,9 +161,15 @@ impl Desk<'_> {
             "referral-approve" | "referral-reject" => {
                 let good = d.name == "referral-approve";
                 let reason = note(f.text("reason")?)?;
-                (good || !reason.is_empty()).then_some(())?;
+                if !good && reason.is_empty() {
+                    return self.stop(Done { plain: Some(say("arf_review_reason_required")), bare: true, code: 400, ..Done::default() });
+                }
+                const PAGE: &str = "/admin/referrals?status=held";
                 let r = self.row("SELECT * FROM referral_rewards WHERE id = $1 FOR UPDATE", &[&i64::from(id)]).await?;
-                (r["status"] == "pending_review").then_some(())?;
+                if r.is_null() {
+                    return self.deny(PAGE, "arf_review_not_found");
+                }
+                (r["status"] == "pending_review").then_some(()).or_else(|| self.deny(PAGE, "arf_review_already"))?;
                 let (to, from) = (int(&r["referrer_id"])? as i32, int(&r["referred_user_id"])? as i32);
                 let reward = i64::from(id);
                 let amount = if good {
@@ -193,25 +199,28 @@ impl Desk<'_> {
                 let mut ids: Vec<i32> = Vec::new();
                 let given = match f.raw("ids") {
                     Value::Array(a) => a.clone(),
-                    Value::Null => return None,
+                    Value::Null => Vec::new(),
                     v => vec![v.clone()],
                 };
                 for v in &given {
                     let n = match v {
-                        Value::Number(n) => n.as_i64()?,
-                        v => v.as_str().filter(|s| !s.is_empty() && s.len() <= 9 && s.bytes().all(|b| b.is_ascii_digit()))?.parse().ok()?,
+                        Value::Number(n) => n.as_i64(),
+                        v => v.as_str().and_then(crate::reads::parse_int),
                     };
-                    let n = i32::try_from(n).ok()?;
+                    let Some(n) = n.and_then(|n| i32::try_from(n).ok()) else { continue };
                     if n > 0 && n != me && !ids.contains(&n) {
                         ids.push(n);
                     }
                 }
-                (1..=100).contains(&ids.len()).then_some(())?;
+                if !(1..=100).contains(&ids.len()) {
+                    return self.refuse(400, json!({ "success": false, "error": say(if ids.is_empty() { "admin_no_valid_user_selected" } else { "admin_user_bulk_limit" }) }));
+                }
                 let mut out = Done::default();
                 let mut list = Vec::new();
                 let mut good = 0;
                 for n in &ids {
-                    if self.may_touch(*n).await.is_none() {
+                    let t = self.row("SELECT role, COALESCE(role_key, '') AS k FROM users WHERE id = $1", &[n]).await?;
+                    if (t["role"] == "admin" || (t.is_object() && t["k"] != "")) && !self.who.can("roles_manage") {
                         list.push(json!({ "id": n, "success": false, "error": say("admin_staff_edit_denied") }));
                         continue;
                     }
@@ -236,7 +245,7 @@ impl Desk<'_> {
                 out.log("BULK_USER_BAN", format!("বাল্ক ব্যান: {good}টা সফল, {bad}টা ব্যর্থ (আইডি: {})", ids.iter().map(i32::to_string).collect::<Vec<_>>().join(",")))
             }
             "match-add" => {
-                let (a, b) = (some(f.text("team_a")?)?, some(f.text("team_b")?)?);
+                let (Some(a), Some(b)) = (some(f.text("team_a")?), some(f.text("team_b")?)) else { return self.deny("/admin/matches", "admin_both_team_names_required") };
                 let title = some(f.text("title")?).map_or_else(|| format!("{a} vs {b}"), String::from);
                 let sport = some(f.text("sport")?).unwrap_or("cricket");
                 let at = self.moment("start_time").await?;
@@ -252,8 +261,11 @@ impl Desk<'_> {
             }
             "cricket" => {
                 let m = self.row("SELECT id, team_a, team_b FROM matches WHERE id = $1", &[&id]).await?;
-                m.is_object().then_some(())?;
-                // Some(None) = দেওয়া হয়নি; None = ভুল, বার্তা Node দেয়
+                if m.is_null() {
+                    return self.stop(Done { plain: Some("Match not found".into()), code: 404, ..Done::default() });
+                }
+                let wrong = || self.deny::<()>(format!("/admin/markets/{id}"), "admin_cricket_tpl_invalid");
+                // Some(None) = দেওয়া হয়নি; None = ভুল
                 let read = |k: &str, low: f64, high: f64, places: f64| -> Option<Option<f64>> {
                     let v = js::trim(f.text(k)?);
                     if v.is_empty() {
@@ -265,23 +277,25 @@ impl Desk<'_> {
                 let odd = |k: &str| read(k, 1.0, rule("/maxOdd")?, 100.0);
                 let line = |k: &str| read(k, 0.0, 10_000.0, 10.0);
                 let mut list: Vec<(&str, String, f64)> = Vec::new();
-                match (odd("home_odds")?, odd("away_odds")?) {
+                let Some((home, away, over, under)) = (|| Some((odd("home_odds")?, odd("away_odds")?, odd("over_odds")?, odd("under_odds")?)))() else { return wrong().and(None) };
+                match (home, away) {
                     (None, None) => {}
                     (Some(h), Some(w)) => {
                         let team = |k: &str, other: &str| Some(some(&cut(js::trim(m[k].as_str().unwrap_or("")), 80)?).unwrap_or(other).to_string());
                         list.push(("match_winner", format!("{} Win", team("team_a", "Team A")?), h));
                         list.push(("match_winner", format!("{} Win", team("team_b", "Team B")?), w));
                     }
-                    _ => return None,
+                    _ => return wrong().and(None),
                 }
-                let (over, under) = (odd("over_odds")?, odd("under_odds")?);
                 for (kind, name, k) in [("total_runs", "Total Runs", "runs_line"), ("total_wickets", "Total Wickets", "wickets_line"), ("total_overs", "Total Overs", "overs_line")] {
-                    if let Some(l) = line(k)? {
-                        list.push((kind, format!("{name} Over {}", js::num_str(l)), over?));
-                        list.push((kind, format!("{name} Under {}", js::num_str(l)), under?));
+                    let Some(given) = line(k) else { return wrong().and(None) };
+                    if let Some(l) = given {
+                        let (Some(over), Some(under)) = (over, under) else { return wrong().and(None) };
+                        list.push((kind, format!("{name} Over {}", js::num_str(l)), over));
+                        list.push((kind, format!("{name} Under {}", js::num_str(l)), under));
                     }
                 }
-                (!list.is_empty()).then_some(())?;
+                (!list.is_empty()).then_some(()).or_else(wrong)?;
                 let open = matches!(f.text("open_now")?, "1" | "on");
                 for (kind, name, odd) in &list {
                     let (odds, status) = (json!({ "yes": num(*odd) }), open.then_some("open"));
@@ -295,10 +309,12 @@ impl Desk<'_> {
             }
             "market-void" | "match-cancel" => {
                 let whole = d.name == "match-cancel";
+                // ফর্ম থেকে এলে পাতায় ফেরত, নইলে JSON (respondVoid)
+                let html = self.html.unwrap_or(false);
                 let mut book = Book::open(self.tx).await?;
                 let (mut count, mut total) = (0, 0.0);
                 if whole {
-                    self.row("SELECT id FROM matches WHERE id = $1 FOR UPDATE", &[&id]).await?.is_object().then_some(())?;
+                    self.row("SELECT id FROM matches WHERE id = $1 FOR UPDATE", &[&id]).await?.is_object().then_some(()).or_else(|| self.refuse(404, json!({ "success": false, "message": "Match not found" })))?;
                     self.run("UPDATE matches SET status = 'cancelled' WHERE id = $1", &[&id]).await?;
                     for m in rows(self.tx, "SELECT id FROM markets WHERE match_id = $1 AND status <> 'settled' ORDER BY id", &[&id]).await? {
                         if let Some((n, t)) = book.void(int(&m["id"])? as i32, "match cancelled").await? {
@@ -307,13 +323,17 @@ impl Desk<'_> {
                         }
                     }
                 } else {
-                    (count, total) = book.void(id, "market voided").await??;
+                    let Some(done) = book.void(id, "market voided").await? else {
+                        let there = self.row("SELECT 1 AS x FROM markets WHERE id = $1", &[&id]).await?.is_object();
+                        let message = say(if there { "admin_market_already_settled" } else { "admin_market_not_found" });
+                        return self.stop(if html { Done::to(self.from("/admin/markets")).fail(message) } else { Done::coded(if there { 409 } else { 404 }, json!({ "success": false, "message": message })) });
+                    };
+                    (count, total) = done;
                 }
                 let t = js::num_str(total);
                 let message = format!("{} — {count} bets{}, {t} BDT refunded", if whole { "Match cancelled" } else { "Market voided" }, if whole { " voided" } else { "" });
-                let mut out = if self.html? {
-                    let usual = if whole { "/admin/matches" } else { "/admin/markets" };
-                    Done::to(self.back.clone().filter(|b| b != "/admin").unwrap_or_else(|| usual.into())).say(message)
+                let mut out = if html {
+                    Done::to(self.from(if whole { "/admin/matches" } else { "/admin/markets" })).say(message)
                 } else {
                     Done::json(json!({ "success": true, "voided": count, "refunded": num(total), "message": message }))
                 };
@@ -327,9 +347,9 @@ impl Desk<'_> {
                 }
             }
             "bet-settle" => {
-                let result = ["won", "lost"].into_iter().find(|r| f.text("result") == Some(*r))?;
+                let result = ["won", "lost"].into_iter().find(|r| f.text("result") == Some(*r)).or_else(|| self.deny("/admin/bets", "admin_invalid_result"))?;
                 let mut book = Book::open(self.tx).await?;
-                let bet = book.bets(None, Some(id)).await?.pop()?;
+                let bet = book.bets(None, Some(id)).await?.pop().or_else(|| self.deny("/admin/bets", "admin_bet_not_found_or_settled"))?;
                 book.close(&bet, result == "won").await?;
                 let user = &bet["user_id"];
                 let mut out = Done::to("/admin/bets").say(say("admin_bet_settled"));
@@ -348,33 +368,35 @@ impl Desk<'_> {
     /// রেফারেল বোনাসের ধাপ ও টাকা (services/referralReview.js amountFor)
     async fn earned(&self, r: &Value, to: i32) -> Option<(i64, f64)> {
         let dep = self.row("SELECT amount, status FROM payment_requests WHERE id = $1", &[&(int(&r["qualifying_deposit_id"])? as i32)]).await?;
-        (dep["status"] == "approved").then_some(())?;
+        const PAGE: &str = "/admin/referrals?status=held";
+        (dep["status"] == "approved").then_some(()).or_else(|| self.tell(PAGE, "যোগ্য ডিপোজিট পাওয়া যায়নি"))?;
         let set = async |k: &str| self.row("SELECT value::text AS v FROM site_settings WHERE key = $1", &[&k]).await.map(|r| r["v"].as_str().map(String::from));
         let usual = &rules()["referral"];
         let list = |v: Option<String>| v.and_then(|v| serde_json::from_str::<Value>(&v).ok());
         let got = if std::env::var("REFERRAL_BONUS_MODE").is_ok_and(|v| v.eq_ignore_ascii_case("tier")) {
             let paid = int(&self.row("SELECT COUNT(*)::int AS n FROM referral_rewards WHERE referrer_id = $1 AND status = 'paid'", &[&to]).await?["n"])?;
-            // নিজের ধাপ বসানো থাকলে তার যাচাই Node করে
-            set("referral_tiers").await?.is_none().then_some(())?;
-            money::referral_tier(&json!({ "ordinal": paid + 1, "tiers": usual["tiers"] }))
+            let tiers = list(set("referral_tiers").await?).as_ref().and_then(good_tiers).unwrap_or_else(|| usual["tiers"].clone());
+            money::referral_tier(&json!({ "ordinal": paid + 1, "tiers": tiers }))
         } else {
             let slabs = list(set("referral_slabs").await?).as_ref().and_then(good_slabs).unwrap_or_else(|| usual["slabs"].clone());
             let cap = set("referral_bonus_cap").await?.map(|v| js::number(&v)).filter(|n| n.is_finite() && *n > 0.0).or_else(|| usual["cap"].as_f64())?;
             money::referral_slab(&json!({ "amount": dec(&dep["amount"])?, "slabs": slabs, "cap": cap }))
         };
-        Some((got["tier"].as_i64().or_else(|| got["slab"].as_i64())?, got["amount"].as_f64()?))
+        got["tier"].as_i64().or_else(|| got["slab"].as_i64()).zip(got["amount"].as_f64()).or_else(|| self.tell(PAGE, "বোনাস ধাপ নির্ধারণ করা যায়নি"))
     }
 
     /// services/depositReversal.js: জমা, বোনাস ও ফ্রি বেট ফেরত; ব্যালেন্স কম পড়লে বাকিটা বকেয়া। ব্যালেন্স কখনো শূন্যের নিচে নামে না
     async fn reverse(&self, id: i32) -> Option<Done> {
         let f = self.f;
-        let why = some(&note(f.text("reason")?)?)?.to_string();
+        let bad = |code: u16, why: &str| self.refuse(code, json!({ "success": false, "error": why }));
+        let why = some(&note(f.text("reason").unwrap_or(""))?).map(String::from).or_else(|| bad(400, "reason_required"))?;
         let full = match f.raw("require_full") {
             Value::Bool(b) => *b,
             v => matches!(v.as_str(), Some("true" | "1")),
         };
         let dep = self.row("SELECT * FROM payment_requests WHERE id = $1 FOR UPDATE", &[&id]).await?;
-        (dep["type"] == "deposit" && dep["status"] == "approved").then_some(())?;
+        (dep["type"] == "deposit").then_some(()).or_else(|| self.refuse(404, json!({ "success": false, "error": "not_found" })))?;
+        (dep["status"] == "approved").then_some(()).or_else(|| self.refuse(409, json!({ "success": false, "error": if dep["status"] == "reversed" { "already_reversed" } else { "not_approved" } })))?;
         let user = int(&dep["user_id"])? as i32;
         let before = cents(&self.row("SELECT coins FROM users WHERE id = $1 FOR UPDATE", &[&user]).await?["coins"])?;
         let paid = cents(&dep["amount"])? - cents(&dep["fee_amount"])?;
@@ -447,7 +469,7 @@ impl Desk<'_> {
         let cut_bonus = gifts.min(before);
         let cut_paid = paid.min(before - cut_bonus);
         let due = paid + gifts - cut_bonus - cut_paid;
-        (!full || due <= 0).then_some(())?;
+        (!full || due <= 0).then_some(()).or_else(|| self.refuse(409, json!({ "success": false, "error": "insufficient_balance", "balance": taka(before), "needed": taka(paid + gifts) })))?;
         let gone = cut_bonus + cut_paid;
         if gone > 0 {
             (self.run("UPDATE users SET coins = coins - $1::text::numeric WHERE id = $2 AND coins >= $1::text::numeric", &[&text(gone), &user]).await? == 1).then_some(())?;
@@ -491,15 +513,38 @@ impl Desk<'_> {
 
     /// services/tournamentSettlement.js; একবার মেটা বা ফেরত হলে আর হয় না
     async fn tournament(&self, id: i32) -> Option<Done> {
-        let status = ["upcoming", "live", "completed", "cancelled"].into_iter().find(|s| self.f.text("status") == Some(*s))?;
+        let status = ["upcoming", "live", "completed", "cancelled"].into_iter().find(|s| self.f.text("status") == Some(*s)).or_else(|| self.deny("/admin/tournaments", "tournaments_invalid_status"))?;
         let to = || Done::to("/admin/tournaments");
         if matches!(status, "upcoming" | "live") {
             let n = self.run("UPDATE tournaments SET status = $1 WHERE id = $2 AND settled_at IS NULL AND refunded_at IS NULL", &[&status, &id]).await?;
-            (n == 1).then_some(())?;
+            (n == 1).then_some(()).or_else(|| self.deny("/admin/tournaments", "tournaments_status_locked"))?;
             return Some(to().log("TOURNAMENT_STATUS", format!("টুর্নামেন্ট #{id} স্ট্যাটাস {status} করা হয়েছে")));
         }
         let t = self.row("SELECT name, prize_pool, entry_fee, settled_at, refunded_at FROM tournaments WHERE id = $1 FOR UPDATE", &[&id]).await?;
-        (t.is_object() && t["settled_at"].is_null() && t["refunded_at"].is_null()).then_some(())?;
+        let (settled, refunded) = (!t["settled_at"].is_null(), !t["refunded_at"].is_null());
+        if t.is_null() || settled || refunded {
+            // মেটা বা ফেরত হয়ে গেলে আর কিছু নড়ে না, শুধু জানানো ও খাতায় ওঠা
+            let done = status == "completed";
+            let again = t.is_object() && if done { settled } else { refunded };
+            let reason = if t.is_null() { "not_found" } else if done { "already_cancelled" } else { "already_settled" };
+            let (action, event, word, key) = match (done, again) {
+                (true, true) => ("TOURNAMENT_SETTLE", "TOURNAMENT_SETTLED", format!("টুর্নামেন্ট #{id} settle: আগেই settled"), "tournaments_already_settled"),
+                (true, false) => ("TOURNAMENT_SETTLE", "TOURNAMENT_SETTLED", format!("টুর্নামেন্ট #{id} settle: ব্যর্থ — {reason}"), "tournaments_settle_failed"),
+                (false, true) => ("TOURNAMENT_CANCEL", "TOURNAMENT_CANCELLED", format!("টুর্নামেন্ট #{id} বাতিল: আগেই ফেরত হয়েছে"), "tournaments_already_cancelled"),
+                (false, false) => ("TOURNAMENT_CANCEL", "TOURNAMENT_CANCELLED", format!("টুর্নামেন্ট #{id} বাতিল: ব্যর্থ — {reason}"), if settled { "tournaments_cancel_after_settle" } else { "tournaments_cancel_failed" }),
+            };
+            let mut details = json!({ "tournamentId": id });
+            details[if done { "alreadySettled" } else { "alreadyRefunded" }] = again.into();
+            details[if done { "distributed" } else { "refunded" }] = 0.into();
+            if !again {
+                details["reason"] = reason.into();
+            }
+            let mut note = self.audit(event, "financial", "high", details);
+            if !again {
+                note[1]["status"] = "failure".into();
+            }
+            return self.stop(to().fail(self.say.get(key)).log(action, word).job(note));
+        }
         let name = t["name"].as_str().and_then(some).unwrap_or("টুর্নামেন্ট");
         let pay = async |user: i32, amount: &str, kind: &str, about: &str, title: &str, message: &str, tone: &str| {
             self.run("UPDATE users SET coins = coins + $1::text::numeric WHERE id = $2", &[&amount, &user]).await?;
@@ -551,7 +596,7 @@ impl Desk<'_> {
         )
     }
 
-    /// POST /admin/settings/update; কোনো ঘর ভুল হলে None: কিছুই জমা হয় না, বার্তা Node দেয়
+    /// POST /admin/settings/update; কোনো ঘর ভুল হলে কিছুই জমা হয় না
     async fn settings(&self) -> Option<Done> {
         let f = self.f;
         let (edit, bonus) = (self.who.can("settings_edit"), self.who.can("bonus_manage"));
@@ -559,8 +604,9 @@ impl Desk<'_> {
         let given = |k: &str| -> Option<Option<String>> {
             match f.raw(k) {
                 _ if !f.has(k) => Some(None),
-                Value::Array(a) => Some(Some(a.last()?.as_str()?.into())),
-                v => Some(Some(v.as_str()?.into())),
+                Value::Array(a) => Some(Some(a.last().map(js::string).unwrap_or_default())),
+                Value::Null => Some(Some(String::new())),
+                v => Some(Some(js::string(v))),
             }
         };
         let mut old: Map<String, Value> = Map::new();
@@ -568,6 +614,42 @@ impl Desk<'_> {
             old.insert(r["key"].as_str()?.into(), r["value"].clone());
         }
         let was = |k: &str| old.get(k).and_then(Value::as_str);
+
+        let page = if f.text("redirect_to")? == "system-settings" { "/admin/system-settings" } else { "/admin/settings" };
+        let bad = |key: &str, list: Vec<&str>| if list.is_empty() { Some(()) } else { self.stop(Done::to(format!("{page}?error=1")).fail(self.say.get(key).replacen("{keys}", &list.join(", "), 1))) };
+        let wrong = |keys: &[&'static str], good: &dyn Fn(&str, &str) -> bool| -> Option<Vec<&'static str>> {
+            let mut out = Vec::new();
+            for k in keys {
+                if given(k)?.is_some_and(|v| !good(k, &v)) {
+                    out.push(*k);
+                }
+            }
+            Some(out)
+        };
+        const TIMES: [&str; 3] = ["turnover_multiplier", "turnover_no_bonus_multiplier", "free_bet_turnover_multiplier"];
+        const TIERS: [&str; 3] = ["referral_commission_tier1_percent", "referral_commission_tier2_percent", "referral_commission_tier3_percent"];
+        let usual = |k: &str| if k == "referral_bonus_cap" { "1000" } else { "0.8" };
+        let unchanged = |k: &str, v: &str| alike(v, if old.contains_key(k) { was(k).unwrap_or("") } else { usual(k) });
+        if bonus {
+            bad("admin_turnover_multiplier_invalid", wrong(&TIMES, &|_, v| digits(v, 2, 1, 1.0, 50.0).is_some())?)?;
+        }
+        if edit {
+            bad("admin_referral_tier_invalid", wrong(&TIERS, &|_, v| digits(v, 2, 2, 0.0, 10.0).is_some())?)?;
+            bad("admin_referral_loss_cap_invalid", wrong(&["referral_loss_commission_percent", "referral_bonus_cap"], &|k, v| unchanged(k, v) || if k == "referral_bonus_cap" { digits(v, 6, 0, 100.0, 100_000.0) } else { digits(v, 2, 2, 0.0, 10.0) }.is_some())?)?;
+            let number = |k: &str, v: &str| NUMBERS.iter().find(|n| n.0 == k).and_then(|(_, low, high, places)| money::parse_number(&json!({ "raw": v, "min": low, "max": high, "decimals": places })).as_f64());
+            let mut list = wrong(&NUMBERS.map(|n| n.0), &|k, v| (js::trim(v).is_empty() && was(k).is_none_or(str::is_empty)) || number(k, v).is_some())?;
+            // কমটা বেশিটার চেয়ে বড় হতে পারে না
+            for (low, high, a, b) in [("min_bet", "max_bet", 10.0, 50_000.0), ("max_bet", "max_win", 50_000.0, 1_000_000.0), ("min_deposit", "max_deposit", 100.0, 500_000.0)] {
+                let (new_low, new_high) = (given(low)?.and_then(|v| number(low, &v)), given(high)?.and_then(|v| number(high, &v)));
+                if new_low.is_some() || new_high.is_some() {
+                    let now = |new: Option<f64>, k: &str, usual: f64| new.or_else(|| was(k).and_then(some).map(js::number)).unwrap_or(usual);
+                    if now(new_low, low, a) > now(new_high, high, b) {
+                        list.extend([low, high].into_iter().filter(|k| !list.contains(k)).collect::<Vec<_>>());
+                    }
+                }
+            }
+            bad("admin_numeric_setting_invalid", list)?;
+        }
 
         let mut fresh: Vec<(&str, String)> = Vec::new();
         let mut denied = Vec::new();
@@ -593,8 +675,15 @@ impl Desk<'_> {
                     "turnover_multiplier" | "turnover_no_bonus_multiplier" | "free_bet_turnover_multiplier" => digits(&raw, 2, 1, 1.0, 50.0)?,
                     k if k.starts_with("referral_commission_tier") => digits(&raw, 2, 2, 0.0, 10.0)?,
                     "referral_bet_commission_enabled" => (raw == "true").to_string(),
-                    "referral_loss_commission_percent" => digits(&raw, 2, 2, 0.0, 10.0)?,
-                    "referral_bonus_cap" => digits(&raw, 6, 0, 100.0, 100_000.0)?,
+                    // সীমার বাইরের পুরনো মান না বদলালে যেমন আছে তেমন
+                    "referral_loss_commission_percent" => match digits(&raw, 2, 2, 0.0, 10.0).or_else(|| Some(js::number(&raw)).filter(|n| (0.0..=100.0).contains(n)).map(js::num_str)) {
+                        Some(v) => v,
+                        None => continue,
+                    },
+                    "referral_bonus_cap" => match digits(&raw, 6, 0, 100.0, 100_000.0).or_else(|| Some(js::number(&raw)).filter(|n| n.is_finite() && *n > 0.0).map(js::num_str)) {
+                        Some(v) => v,
+                        None => continue,
+                    },
                     "referral_min_deposit" => {
                         let n = js::number(&raw);
                         if !n.is_finite() || n <= 0.0 {
@@ -621,16 +710,6 @@ impl Desk<'_> {
             };
             fresh.push((key, value));
         }
-        // কমটা বেশিটার চেয়ে বড় হতে পারে না
-        for (low, high, a, b) in [("min_bet", "max_bet", 10.0, 50_000.0), ("max_bet", "max_win", 50_000.0, 1_000_000.0), ("min_deposit", "max_deposit", 100.0, 500_000.0)] {
-            let new = |k: &str| fresh.iter().find(|x| x.0 == k).map(|x| js::number(&x.1));
-            if new(low).is_some() || new(high).is_some() {
-                let now = |k: &str, usual: f64| new(k).or_else(|| was(k).and_then(some).map(js::number)).unwrap_or(usual);
-                (now(low, a) <= now(high, b)).then_some(())?;
-            }
-        }
-
-        let page = if f.text("redirect_to")? == "system-settings" { "/admin/system-settings" } else { "/admin/settings" };
         let mut out = Done::to(format!("{page}?saved=1")).job(json!(["settings"]));
         if !denied.is_empty() {
             out = out.fail(self.say.get("admin_turnover_needs_bonus_manage").replacen("{keys}", &denied.join(", "), 1));
@@ -659,6 +738,21 @@ impl Desk<'_> {
         })
     }
 }
+/// services/referralRewards.js parseTiers
+fn good_tiers(v: &Value) -> Option<Value> {
+    let list = v.as_array().filter(|a| !a.is_empty())?;
+    let mut before = 0.0;
+    for (i, t) in list.iter().enumerate() {
+        dec(&t["amount"]).filter(|a| a.is_finite() && *a >= 0.0)?;
+        if i + 1 == list.len() {
+            t["max"].is_null().then_some(())?;
+        } else {
+            let max = dec(&t["max"]).filter(|m| m.fract() == 0.0 && *m > before)?;
+            before = max;
+        }
+    }
+    Some(list.iter().map(|t| json!({ "max": t["max"].as_f64().or_else(|| dec(&t["max"])).map(num), "amount": dec(&t["amount"]).map(num) })).collect())
+}
 /// services/referralRewards.js parseSlabs
 fn good_slabs(v: &Value) -> Option<Value> {
     let mut before = 0.0;
@@ -679,7 +773,7 @@ mod tests {
     #[test]
     fn addresses() {
         assert_eq!(find("/admin/api/deposits/9/reverse").map(|d| (d.name, d.id, d.recent, d.money)), Some(("reverse", 9, true, true)));
-        assert!(find("/admin/markets/09/void").is_none() && find("/admin/users/bulk-ban").is_some());
+        assert!(find("/admin/markets/9x/void").is_none() && find("/admin/users/bulk-ban").is_some());
     }
     #[test]
     fn formats() {

@@ -157,7 +157,7 @@ pub struct Db(Pool, /** সবসময় job */ bool);
 
 impl Db {
     pub fn from_env() -> Result<Db, String> {
-        Db::with(config()?, 4, 3000, "")
+        Db::with(config()?, 10, 3000, "")
     }
     /// নিয়মিত কাজের আলাদা দুই সংযোগ, যাতে বড় টেবিল পরিষ্কারে অনুরোধ আটকে না থাকে
     pub fn for_jobs() -> Result<Db, String> {
@@ -184,7 +184,7 @@ impl Db {
                 Manager::from_config(pg, NoTls, recycle)
             }
         };
-        let wait = Some(Duration::from_secs(1));
+        let wait = Some(Duration::from_secs(5));
         let pool = Pool::builder(manager)
             .max_size(size)
             .timeouts(Timeouts { wait, create: Some(Duration::from_secs(3)), recycle: wait })

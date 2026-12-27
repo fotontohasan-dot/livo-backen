@@ -25,7 +25,7 @@ pub fn seek(path: &str) -> Option<Spot> {
     Some(Spot { name, permission: "games_manage", id: 0, side: true })
 }
 pub fn find(path: &str) -> Option<Deed> {
-    let deed = |name, n: &str| n.parse::<i32>().ok().filter(|i| *i > 0 && i.to_string() == n).map(|id| Deed { name, permission: "games_manage", id, recent: true, side: true, ..Deed::default() });
+    let deed = |name, n: &str| crate::desk::number(n).map(|id| Deed { name, permission: "games_manage", id, recent: true, side: true, ..Deed::default() });
     let of = |p: &str| -> Option<(String, String)> { p.strip_suffix("/resolve")?.split_once('/').map(|(a, b)| (a.into(), b.into())) };
     if let Some((what, n)) = path.strip_prefix(LIVE).and_then(of) {
         return match what.as_str() {
@@ -160,25 +160,36 @@ impl Desk<'_> {
             stamps(&mut v);
             Done::json(v)
         };
+        let no = |code: u16, name: &str, why: String| self.refuse::<()>(code, json!({ "success": false, "code": name, "error": why }));
         if d.name == "moves-debt" {
-            let status = f.text("status").filter(|s| matches!(*s, "recovered" | "written_off"))?;
+            let Some(status) = f.text("status").filter(|s| matches!(*s, "recovered" | "written_off")) else { return no(400, "BAD_STATUS", "status must be recovered or written_off.".into()).and(None) };
             let note = some(f.text("note")?).map(|n| cut(n, 500)).map_or(Some(None), |n| n.map(Some))?;
             let r = self.row(&format!("UPDATE live_bad_debts SET status = $2, note = $3, resolved_at = NOW() WHERE id = $1 AND status = 'open' RETURNING {DEBT}"), &[&id, &status, &note]).await?;
-            r.is_object().then_some(())?;
+            r.is_object().then_some(()).or_else(|| no(404, "NOT_FOUND", "Open bad debt not found.".into()))?;
             return Some(answer(json!({ "success": true, "badDebt": r })).only("live_casino_bad_debt_resolve", json!({ "badDebtId": id, "status": status, "note": note }).to_string()));
         }
         let live = d.name == "moves-live";
-        let good = match f.text("outcome")? {
-            "success" => true,
-            "failed" => false,
-            _ => return None,
-        };
+        let outcome = f.text("outcome")?;
+        let good = outcome == "success";
+        let known = good || outcome == "failed";
+        if !live && !known {
+            return no(400, "BAD_OUTCOME", "outcome must be 'success' or 'failed'.".into()).and(None);
+        }
         let table = if live { "live_wallet_transfers" } else { "dbg_transfers" };
         // আগে ইউজার, তারপর লেনদেন: Node-এর মতো একই ক্রমে তালা
-        let user = int(&self.row(&format!("SELECT user_id FROM {table} WHERE id = $1"), &[&id]).await?["user_id"])? as i32;
+        let late = || self.refuse::<()>(409, json!({ "success": false, "error": "Transfer is already resolved" }));
+        let found = self.row(&format!("SELECT user_id, status FROM {table} WHERE id = $1"), &[&id]).await?;
+        if live {
+            found.is_object().then_some(()).or_else(|| no(404, "NOT_FOUND", "Transfer not found.".into()))?;
+            let state = found["status"].as_str()?;
+            matches!(state, "pending" | "unknown" | "manual_review").then_some(()).or_else(|| no(409, "ALREADY_RESOLVED", format!("Transfer already {state}.")))?;
+            known.then_some(()).or_else(|| no(400, "BAD_OUTCOME", "outcome must be success or failed".into()))?;
+        }
+        found.is_object().then_some(()).or_else(late)?;
+        let user = int(&found["user_id"])? as i32;
         self.row("SELECT id FROM users WHERE id = $1 FOR UPDATE", &[&user]).await?.is_object().then_some(())?;
         let t = self.row(&format!("SELECT * FROM {table} WHERE id = $1 AND status IN {OPEN} FOR UPDATE"), &[&id]).await?;
-        t.is_object().then_some(())?;
+        t.is_object().then_some(()).or_else(late)?;
         let (no, amount) = (t["transfer_no"].as_str()?, text(&t["amount"])?);
         let owner = if live { "Live casino" } else { t["provider"].as_str()? };
         let (out, credited) = (t["direction"] == "out", t["local_credited"] == true);
@@ -221,7 +232,7 @@ mod tests {
     fn addresses() {
         assert_eq!(find("/api/live-casino/admin/transfers/7/resolve").map(|d| (d.name, d.id, d.recent)), Some(("moves-live", 7, true)));
         assert_eq!(find("/api/admin/db-gaming/transfers/7/resolve").map(|d| d.name), Some("moves-game"));
-        for p in ["/api/admin/db-gaming/transfers/7/check", "/api/admin/db-gaming/bad-debts/7/resolve", "/api/live-casino/admin/transfers/07/resolve", "/api/live-casino/transfers"] {
+        for p in ["/api/admin/db-gaming/transfers/7/check", "/api/admin/db-gaming/bad-debts/7/resolve", "/api/live-casino/admin/transfers/7x/resolve", "/api/live-casino/transfers"] {
             assert!(find(p).is_none() && seek(p).is_none(), "{p}");
         }
     }

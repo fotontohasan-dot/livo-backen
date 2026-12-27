@@ -19,7 +19,7 @@ const noId = (body) => body.replace(/"(accaId|betId)":\d+/, '"$1":0');
 async function same(label, path, body, { byRust = true, last, headers, user } = {}) {
   const [a, b] = [await newUser({ coins: '100000.50', ...user }), await newUser({ coins: '100000.50', ...user })]; const h = { 'idempotency-key': `${TAG}-${key++}`, ...headers };
   const [ra, rb] = [await place(RUST, a, path, body, h), await place(NODE, b, path, body, h)];
-  ok((ra.rust || !(byRust)), `${label}: উত্তর দিয়েছে ${ra.rust ? 'Rust' : 'Node'} ${ra.status} ${ra.body.slice(0, 200)}`);
+  ok((ra.rust || (!process.env.STRICT && !(byRust))), `${label}: উত্তর দিয়েছে ${ra.rust ? 'Rust' : 'Node'} ${ra.status} ${ra.body.slice(0, 200)}`);
   ok(ra.status === rb.status && noId(ra.body) === noId(rb.body), `${label}: ${ra.status} ${ra.body.slice(0, 300)} ≠ ${rb.status} ${rb.body.slice(0, 300)}`);
   if (byRust) ok(shape(ra) === shape(rb), `${label}: হেডার\n  Rust ${shape(ra)}\n  Node ${shape(rb)}`);
   if (last) for (const u of [a, b]) {

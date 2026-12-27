@@ -35,6 +35,13 @@ pub fn game(kind: &str, provider: &str, details: Value) {
         crate::wire::game(db, kind, provider, details);
     }
 }
+/// টাকার হিসাবে গরমিল; প্রতিটা লেনদেন আলাদা বার্তা
+pub fn mismatch(key: &str, provider: &str, details: Value) {
+    eprintln!("{}", serde_json::json!({ "svc": provider, "alert": "money_mismatch", "key": key, "details": details }));
+    if let Some(db) = POOL.get() {
+        crate::wire::game_as(db, "money_mismatch", provider, details, format!("mm:{key}"));
+    }
+}
 /// একই key ১০ মিনিটে একবার
 pub fn owner(front: &str, key: &str, text: &str) {
     static LAST: LazyLock<Mutex<HashMap<String, Instant>>> = LazyLock::new(Mutex::default);

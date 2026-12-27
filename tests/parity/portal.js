@@ -54,7 +54,7 @@ async function pair(label, make, go, { rust = true, limit = false } = {}) {
     got.push({ r, t, c, sid, state: { book: await book(a), sess: sid && await sess(sid), old: c.s && sid !== c.s.sid ? await sess(c.s.sid) : 0, moved: !!c.s && sid !== c.s.sid, logs: await rows('SELECT admin_username, action_type, details FROM admin_logs WHERE id > $1 ORDER BY id', [mark]), rate: await rows("SELECT split_part(key, ':', 2) AS k, hits FROM rate_limits WHERE key LIKE $1 OR key = $2 ORDER BY 1", [`rl:agent%${a.link_code}`, `rl:agent2fa:agent:${a.id}`]) } });
   }
   const [x, y] = got; const text = (g, v) => hide(J(v, clock), g.t);
-  ok((x.r.rust || !(rust)), `${label}: উত্তর দিয়েছে ${x.r.rust ? 'Rust' : 'Node'} ${x.r.status} ${x.r.headers.location || ''}`); const [bx, by] = [hide(x.r.body, x.t), hide(y.r.body, y.t)]; let at = 0; while (at < bx.length && bx[at] === by[at]) at++;
+  ok((x.r.rust || (!process.env.STRICT && !(rust))), `${label}: উত্তর দিয়েছে ${x.r.rust ? 'Rust' : 'Node'} ${x.r.status} ${x.r.headers.location || ''}`); const [bx, by] = [hide(x.r.body, x.t), hide(y.r.body, y.t)]; let at = 0; while (at < bx.length && bx[at] === by[at]) at++;
   ok(x.r.status === y.r.status && bx === by, `${label}: ${x.r.status} ≠ ${y.r.status} @${at}\n  Rust ${bx.slice(Math.max(0, at - 60), at + 120)}\n  Node ${by.slice(Math.max(0, at - 60), at + 120)}`);
   ok(hide(shape(x.r), x.t) === hide(shape(y.r), y.t), `${label}: হেডার\n  Rust ${hide(shape(x.r), x.t)}\n  Node ${hide(shape(y.r), y.t)}`);
   for (const k of Object.keys(x.state)) if (k !== 'rate' || !limit) ok(text(x, x.state[k]) === text(y, y.state[k]), `${label} ${k}:\n  Rust ${text(x, x.state[k])}\n  Node ${text(y, y.state[k])}`);

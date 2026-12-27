@@ -5,6 +5,8 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
+use serde_json::{json, Value};
+
 use crate::db::{Db, Noted};
 use crate::web::Call;
 
@@ -63,10 +65,18 @@ struct Breaker {
     row: u32,
     seen: VecDeque<(Instant, bool)>,
     busy: u32,
+    /// শেষ কখন অবস্থা বদলেছে
+    moved: Option<i64>,
+    /// শেষ ব্যর্থতার লেখা
+    last: Option<String>,
 }
 impl Breaker {
     fn new(rules: Rules) -> Breaker {
-        Breaker { rules, state: State::Closed, row: 0, seen: VecDeque::new(), busy: 0 }
+        Breaker { rules, state: State::Closed, row: 0, seen: VecDeque::new(), busy: 0, moved: None, last: None }
+    }
+    fn go(&mut self, to: State) {
+        self.state = to;
+        self.moved = Some(crate::session::now_ms() as i64);
     }
     /// কল করা যাবে কি না; Some(true) = বন্ধ থাকার পর যাচাইয়ের কল
     fn enter(&mut self, now: Instant) -> Option<bool> {
@@ -74,7 +84,8 @@ impl Breaker {
             if now.duration_since(at) < self.rules.reset {
                 return None;
             }
-            (self.state, self.busy) = (State::Half, 0);
+            self.go(State::Half);
+            self.busy = 0;
         }
         if self.state != State::Half {
             return Some(false);
@@ -96,7 +107,8 @@ impl Breaker {
         self.row = if ok { 0 } else { self.row + 1 };
         let why = match self.state {
             State::Half if ok => {
-                (self.state, self.row) = (State::Closed, 0);
+                self.go(State::Closed);
+                self.row = 0;
                 self.seen.clear();
                 None
             }
@@ -115,12 +127,27 @@ impl Breaker {
             _ => None,
         };
         if why.is_some() {
-            self.state = State::Open(now);
+            self.go(State::Open(now));
         }
         why
     }
 }
 static BREAKERS: LazyLock<Mutex<HashMap<String, Breaker>>> = LazyLock::new(Mutex::default);
+
+/// সব ব্রেকারের এখনকার অবস্থা (services/circuitBreaker.js snapshot)
+pub fn breakers() -> Vec<Value> {
+    let Ok(all) = BREAKERS.lock() else { return Vec::new() };
+    all.iter()
+        .map(|(name, b)| {
+            let state = match b.state {
+                State::Closed => "closed",
+                State::Open(_) => "open",
+                State::Half => "half_open",
+            };
+            json!({ "name": name, "state": state, "consecutiveFailures": b.row, "windowCalls": b.seen.len(), "lastStateChangeAt": b.moved.map(crate::admin::js_date), "lastFailureMessage": b.last })
+        })
+        .collect()
+}
 
 /// প্রক্সি দিয়ে যাবে কি না (utils/providerProxy.js inScope)
 pub fn proxy(name: &str) -> Option<String> {
@@ -171,6 +198,11 @@ pub async fn guarded(db: &Arc<Db>, how: How<'_>, work: impl std::future::Future<
         Ok((s, _)) => Some(format!("HTTP {s}")),
         Err(f) => Some(f.text.clone()),
     };
+    if let (true, Some(e), Ok(mut b)) = (down, &error, BREAKERS.lock()) {
+        if let Some(b) = b.get_mut(&name) {
+            b.last = Some(clean(e));
+        }
+    }
     let db = db.clone();
     // লেখার জন্য কেউ অপেক্ষা করে না
     tokio::spawn(async move {
@@ -274,7 +306,7 @@ pub fn clean(text: &str) -> String {
 }
 
 /// টাকা আর ওয়ালেট কখনো নিজে বন্ধ হয় না
-fn suspendable(name: &str) -> bool {
+pub fn suspendable(name: &str) -> bool {
     name.starts_with("sports:") || name.starts_with("casino:") || name == "sms" || name == "email"
 }
 #[derive(Default)]

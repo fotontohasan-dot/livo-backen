@@ -17,7 +17,7 @@ use crate::wire::{self, Bot, Event, Letter};
 
 const PAGE: &str = "/admin/games/providers";
 const SETUP: &str = "/admin/games/providers/setup";
-const KINDS: [(&str, &str); 6] = [("deposit", "ডিপোজিট রিকোয়েস্ট"), ("withdraw", "উইথড্র রিকোয়েস্ট"), ("support", "সাপোর্ট মেসেজ"), ("security", "সিকিউরিটি অ্যালার্ট"), ("system", "সিস্টেম হেলথ অ্যালার্ট"), ("games", "গেম/প্রোভাইডার সমস্যা (লঞ্চ, কলব্যাক, sync)")];
+pub const KINDS: [(&str, &str); 6] = [("deposit", "ডিপোজিট রিকোয়েস্ট"), ("withdraw", "উইথড্র রিকোয়েস্ট"), ("support", "সাপোর্ট মেসেজ"), ("security", "সিকিউরিটি অ্যালার্ট"), ("system", "সিস্টেম হেলথ অ্যালার্ট"), ("games", "গেম/প্রোভাইডার সমস্যা (লঞ্চ, কলব্যাক, sync)")];
 
 pub enum Act {
     Sync(String),
@@ -26,6 +26,8 @@ pub enum Act {
     /// getMe; true = বার্তাও
     Test(bool),
     Notice(Option<usize>),
+    /// টেমপ্লেটের নমুনা ইমেইল বা SMS-এ
+    Sample { mail: bool, to: String, title: String, body: String, said: String },
 }
 
 pub fn find(path: &str) -> Option<Deed> {
@@ -50,74 +52,80 @@ enum Kind {
     OneOf(&'static [&'static str]),
 }
 /// অ্যাডমিন থেকে বসানো যায় এমন ঘর (services/providerSettings.js PROVIDERS)
-const FIELDS: [(&str, &[(&str, Kind)]); 5] = [
+const FIELDS: [(&str, &[(&str, &str, Kind)]); 5] = [
     ("db-live", &[
-        ("DB_LIVE_API_URL", Kind::Url),
-        ("DB_LIVE_DATA_URL", Kind::Url),
-        ("DB_LIVE_MERCHANT_CODE", Kind::Text),
-        ("DB_LIVE_SECRET_KEY", Kind::Secret),
-        ("DB_LIVE_MD5_KEY", Kind::Secret),
-        ("DB_LIVE_CURRENCY", Kind::Text),
-        ("DB_LIVE_RATE", Kind::Number),
-        ("DB_LIVE_WALLET_MODE", Kind::OneOf(&["transfer", "single"])),
-        ("DB_LIVE_CALLBACK_IPS", Kind::Text),
-        ("DB_LIVE_RETURN_URL", Kind::Url),
-        ("DB_LIVE_LOBBY_ENABLED", Kind::OneOf(&["true", "false"])),
+        ("DB_LIVE_API_URL", "API URL", Kind::Url),
+        ("DB_LIVE_DATA_URL", "Data API URL", Kind::Url),
+        ("DB_LIVE_MERCHANT_CODE", "Merchant code", Kind::Text),
+        ("DB_LIVE_SECRET_KEY", "AES secret key", Kind::Secret),
+        ("DB_LIVE_MD5_KEY", "MD5 key", Kind::Secret),
+        ("DB_LIVE_CURRENCY", "Merchant currency", Kind::Text),
+        ("DB_LIVE_RATE", "Rate (provider units per 1 BDT)", Kind::Number),
+        ("DB_LIVE_WALLET_MODE", "Wallet mode", Kind::OneOf(&["transfer", "single"])),
+        ("DB_LIVE_CALLBACK_IPS", "Callback IPs allowed (comma separated)", Kind::Text),
+        ("DB_LIVE_RETURN_URL", "Return URL", Kind::Url),
+        ("DB_LIVE_LOBBY_ENABLED", "Show in casino lobby", Kind::OneOf(&["true", "false"])),
     ]),
     ("panda-sports", &[
-        ("PANDA_SPORTS_API_URL", Kind::Url),
-        ("PANDA_SPORTS_MERCHANT_CODE", Kind::Text),
-        ("PANDA_SPORTS_MD5_KEY", Kind::Secret),
-        ("PANDA_SPORTS_SECRET_KEY", Kind::Secret),
-        ("PANDA_SPORTS_CURRENCY", Kind::Text),
-        ("PANDA_SPORTS_RATE", Kind::Number),
-        ("PANDA_SPORTS_SIGN_MODE", Kind::OneOf(&MODES)),
-        ("PANDA_SPORTS_LOBBY_ENABLED", Kind::OneOf(&["true", "false"])),
+        ("PANDA_SPORTS_API_URL", "API URL", Kind::Url),
+        ("PANDA_SPORTS_MERCHANT_CODE", "Sub-merchant code", Kind::Text),
+        ("PANDA_SPORTS_MD5_KEY", "MD5 key (md5Key)", Kind::Secret),
+        ("PANDA_SPORTS_SECRET_KEY", "Secret key (only if no MD5 key)", Kind::Secret),
+        ("PANDA_SPORTS_CURRENCY", "Currency", Kind::Text),
+        ("PANDA_SPORTS_RATE", "Rate (provider units per 1 BDT)", Kind::Number),
+        ("PANDA_SPORTS_SIGN_MODE", "Sign mode", Kind::OneOf(&MODES)),
+        ("PANDA_SPORTS_LOBBY_ENABLED", "Show in lobby", Kind::OneOf(&["true", "false"])),
     ]),
     ("db-esports", &[
-        ("DB_ESPORTS_API_URL", Kind::Url),
-        ("DB_ESPORTS_DATA_URL", Kind::Url),
-        ("DB_ESPORTS_MERCHANT_CODE", Kind::Text),
-        ("DB_ESPORTS_SECRET_KEY", Kind::Secret),
-        ("DB_ESPORTS_CURRENCY", Kind::Text),
-        ("DB_ESPORTS_RATE", Kind::Number),
-        ("DB_ESPORTS_SIGN_MODE", Kind::OneOf(&MODES)),
-        ("DB_ESPORTS_LOBBY_ENABLED", Kind::OneOf(&["true", "false"])),
+        ("DB_ESPORTS_API_URL", "API URL", Kind::Url),
+        ("DB_ESPORTS_DATA_URL", "Pull (data) URL", Kind::Url),
+        ("DB_ESPORTS_MERCHANT_CODE", "Merchant ID", Kind::Text),
+        ("DB_ESPORTS_SECRET_KEY", "Secret key", Kind::Secret),
+        ("DB_ESPORTS_CURRENCY", "Currency", Kind::Text),
+        ("DB_ESPORTS_RATE", "Rate (provider units per 1 BDT)", Kind::Number),
+        ("DB_ESPORTS_SIGN_MODE", "Sign mode", Kind::OneOf(&MODES)),
+        ("DB_ESPORTS_LOBBY_ENABLED", "Show in lobby", Kind::OneOf(&["true", "false"])),
     ]),
     ("db-slots", &[
-        ("DB_SLOTS_API_URL", Kind::Url),
-        ("DB_SLOTS_DATA_URL", Kind::Url),
-        ("DB_SLOTS_MERCHANT_CODE", Kind::Text),
-        ("DB_SLOTS_SECRET_KEY", Kind::Secret),
-        ("DB_SLOTS_AES_IV", Kind::Secret),
-        ("DB_SLOTS_CURRENCY", Kind::Text),
-        ("DB_SLOTS_RATE", Kind::Number),
-        ("DB_SLOTS_SIGN_MODE", Kind::OneOf(&MODES)),
-        ("DB_SLOTS_GAMES", Kind::Json),
-        ("DB_SLOTS_LOBBY_ENABLED", Kind::OneOf(&["true", "false"])),
+        ("DB_SLOTS_API_URL", "OpenAPI URL", Kind::Url),
+        ("DB_SLOTS_DATA_URL", "Bet info URL", Kind::Url),
+        ("DB_SLOTS_MERCHANT_CODE", "Merchant code", Kind::Text),
+        ("DB_SLOTS_SECRET_KEY", "Secret key", Kind::Secret),
+        ("DB_SLOTS_AES_IV", "AES IV (16 characters)", Kind::Secret),
+        ("DB_SLOTS_CURRENCY", "Currency", Kind::Text),
+        ("DB_SLOTS_RATE", "Rate (provider units per 1 BDT)", Kind::Number),
+        ("DB_SLOTS_SIGN_MODE", "Sign mode", Kind::OneOf(&MODES)),
+        ("DB_SLOTS_GAMES", "Game list JSON (optional)", Kind::Json),
+        ("DB_SLOTS_LOBBY_ENABLED", "Show in lobby", Kind::OneOf(&["true", "false"])),
     ]),
     ("scorpio", &[
-        ("SCORPIO_API_URL", Kind::Url),
-        ("SCORPIO_API_TOKEN", Kind::Secret),
-        ("SCORPIO_CURRENCY", Kind::Text),
-        ("SCORPIO_LANG", Kind::Text),
-        ("SCORPIO_RTP", Kind::Text),
-        ("SCORPIO_PROVIDER_IDS", Kind::Text),
-        ("SCORPIO_CALLBACK_IPS", Kind::Text),
-        ("SCORPIO_LAUNCH_MODE", Kind::OneOf(&["redirect", "iframe"])),
-        ("SCORPIO_LOBBY_ENABLED", Kind::OneOf(&["true", "false"])),
+        ("SCORPIO_API_URL", "API URL (without /v1)", Kind::Url),
+        ("SCORPIO_API_TOKEN", "API token", Kind::Secret),
+        ("SCORPIO_CURRENCY", "Currency", Kind::Text),
+        ("SCORPIO_LANG", "Game language", Kind::Text),
+        ("SCORPIO_RTP", "RTP (0 = back-office setting)", Kind::Text),
+        ("SCORPIO_PROVIDER_IDS", "Only these studio IDs (comma separated)", Kind::Text),
+        ("SCORPIO_CALLBACK_IPS", "Callback IPs allowed (comma separated)", Kind::Text),
+        ("SCORPIO_LAUNCH_MODE", "Open games", Kind::OneOf(&["redirect", "iframe"])),
+        ("SCORPIO_LOBBY_ENABLED", "Show in lobby", Kind::OneOf(&["true", "false"])),
     ]),
 ];
-fn good(kind: &Kind, v: &str) -> bool {
-    let line = !v.contains(['\r', '\n']);
-    js::len16(v) <= 4000
-        && match kind {
-            Kind::Text | Kind::Secret => line,
-            Kind::Url => line && v.split_once("://").is_some_and(|(s, rest)| (s.eq_ignore_ascii_case("http") || s.eq_ignore_ascii_case("https")) && !rest.is_empty() && !rest.contains(js::is_ws)),
-            Kind::Number => line && js::number(v).is_finite() && js::number(v) > 0.0,
-            Kind::Json => v == "none" || serde_json::from_str::<Value>(v).is_ok(),
-            Kind::OneOf(l) => line && l.contains(&v),
-        }
+/// কেন এই মান চলে না (services/providerSettings.js validate)
+fn wrong(kind: &Kind, v: &str) -> Option<String> {
+    let web = |v: &str| v.split_once("://").is_some_and(|(s, rest)| (s.eq_ignore_ascii_case("http") || s.eq_ignore_ascii_case("https")) && !rest.is_empty() && !rest.contains(js::is_ws));
+    if js::len16(v) > 4000 {
+        return Some("too long".into());
+    }
+    if *kind != Kind::Json && v.contains(['\r', '\n']) {
+        return Some("must be one line".into());
+    }
+    match kind {
+        Kind::Url if !web(v) => Some("must start with http:// or https://".into()),
+        Kind::Number if !(js::number(v).is_finite() && js::number(v) > 0.0) => Some("must be a positive number".into()),
+        Kind::OneOf(l) if !l.contains(&v) => Some(format!("must be one of {}", l.join(", "))),
+        Kind::Json if v != "none" && serde_json::from_str::<Value>(v).is_err() => Some("must be valid JSON".into()),
+        _ => None,
+    }
 }
 
 impl Desk<'_> {
@@ -140,16 +148,16 @@ impl Desk<'_> {
             _ => self.keys().await,
         }
     }
-    /// চাবি ও ঠিকানা বসানো; কোনো ঘরে ভুল থাকলে None, Node বার্তা দেখায়
+    /// চাবি ও ঠিকানা বসানো; কোনো ঘরে ভুল থাকলে কিছুই জমা হয় না, সব ভুল একসাথে জানায়
     async fn keys(&self) -> Option<Done> {
         let f = self.f;
         let stored = crate::pg::rows(self.tx, "SELECT env_key, value, is_secret FROM provider_settings FOR UPDATE", &[]).await?;
         let old = |k: &str| stored.iter().find(|r| r["env_key"] == k);
         // খোলা না গেলে "আছে, কিন্তু অজানা"
         let plain = |r: &Value| if r["is_secret"] == true { crate::settings::unseal(r["value"].as_str()?) } else { r["value"].as_str().map(String::from) };
-        let (mut put, mut drop, mut houses) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut put, mut drop, mut houses, mut errors) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for (id, list) in &FIELDS {
-            for (key, kind) in *list {
+            for (key, label, kind) in *list {
                 let (name, clear) = (format!("f__{key}"), f.text(&format!("clear__{key}"))? == "1");
                 if !f.has(&name) && !clear {
                     continue;
@@ -164,13 +172,22 @@ impl Desk<'_> {
                     }
                     continue;
                 }
-                good(kind, value).then_some(())?;
+                if let Some(why) = wrong(kind, value) {
+                    errors.push(format!("{label}: {why}"));
+                    continue;
+                }
                 if has.as_deref() == Some(value) || (has.is_none() && *kind != Kind::Secret && js::trim(&std::env::var(key).unwrap_or_default()) == value) {
                     continue;
                 }
                 put.push((*key, value.to_string(), *kind == Kind::Secret));
                 houses.push(*id);
             }
+        }
+        if put.iter().any(|p| p.2) && crate::settings::seal("x").is_none() {
+            errors.push("No encryption key on the server (SETTINGS_ENCRYPTION_KEY or SESSION_SECRET) — secrets cannot be saved.".into());
+        }
+        if !errors.is_empty() {
+            return self.tell(SETUP, errors.join("\n"));
         }
         for (key, value, secret) in &put {
             let kept = if *secret { crate::settings::seal(value)? } else { value.clone() };
@@ -208,7 +225,7 @@ impl Desk<'_> {
 }
 
 /// কেন এই প্রোভাইডার বন্ধ
-fn problems(v: &Vendor) -> Vec<String> {
+pub fn problems(v: &Vendor) -> Vec<String> {
     match v {
         Vendor::Scorpio(c) => c.problems(),
         Vendor::House(House::Live(c)) => c.problems(),
@@ -251,7 +268,7 @@ async fn popular(pool: &Arc<Db>, me: i32) -> Result<(usize, usize, Vec<String>),
     Ok((list.len(), ok, failed))
 }
 /// টোকেন কখনো থাকে না, শুধু শেষ চার অক্ষর (telegramConfig.js getStatus)
-async fn status(pool: &Arc<Db>) -> Option<Value> {
+pub async fn status(pool: &Arc<Db>) -> Option<Value> {
     let r = first(&**pool.get().await?, "SELECT * FROM telegram_settings WHERE id = 1", &[]).await?;
     let bot = Bot::read(pool).await?;
     let (env, own) = (|k: &str| std::env::var(k).is_ok_and(|v| !v.is_empty()), r["bot_token_enc"].as_str().and_then(crate::settings::opened).is_some_and(|(v, k)| k.is_some() && !v.is_empty()));
@@ -310,6 +327,17 @@ pub async fn act(pool: &Arc<Db>, a: Act, me: i32, name: &str, ip: &str, say: &Te
             }
             let done = if said.is_empty() { Done::to(PAGE).fail(say.get("admin_casino_no_providers")) } else { Done::to(PAGE).say(say.get("admin_casino_sync_summary").replacen("{value}", &said.join(" | "), 1)) };
             done.log("CASINO_GAME_SYNC", format!("Manual casino game sync{}", if only.is_empty() { String::new() } else { format!(" ({only})") }))
+        }
+        Act::Sample { mail, to, title, body, said } => {
+            let v = if mail {
+                match crate::mail::out(pool, &to, &title, &body).await {
+                    Ok(()) => json!({ "ok": true, "message": say.get("admin_test_email_sent").replacen("{value}", &to, 1), "success": true }),
+                    Err(_) => return Done::coded(500, json!({ "success": false, "error": say.get("admin_test_send_failed") })),
+                }
+            } else {
+                crate::mail::text(pool, &to, &body).await
+            };
+            Done::json(v).log("TEMPLATE_TEST_SEND", said)
         }
         Act::Popular => match popular(pool, me).await {
             Ok((n, ok, failed)) => {
@@ -401,6 +429,7 @@ mod tests {
 
     #[test]
     fn values() {
+        let good = |k: &Kind, v: &str| wrong(k, v).is_none();
         assert!(good(&Kind::Url, "https://a.test/x") && !good(&Kind::Url, "ftp://a") && !good(&Kind::Url, "https://a b"));
         assert!(good(&Kind::Number, "1.5") && !good(&Kind::Number, "0") && !good(&Kind::Number, "x"));
         assert!(good(&Kind::Json, "[1]") && good(&Kind::Json, "none") && !good(&Kind::Json, "{") && good(&Kind::OneOf(&["a"]), "a") && !good(&Kind::OneOf(&["a"]), "b") && !good(&Kind::Text, "a\nb"));

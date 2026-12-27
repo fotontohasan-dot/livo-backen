@@ -89,6 +89,21 @@ fn server() -> Option<Value> {
     }))
 }
 
+/// ঠিকানার ?error= কোডের লেখা (routes/admin.js adminErrorMessage)
+pub fn error_text(code: &str) -> &'static str {
+    match code {
+        "" => "",
+        "load_failed" => "তথ্য লোড করা যায়নি — সার্ভার/ডেটাবেস ত্রুটি।",
+        "not_found" => "রেকর্ডটি পাওয়া যায়নি।",
+        "restore_failed" => "রিস্টোর ব্যর্থ হয়েছে — বিস্তারিত সার্ভার লগ ও অডিট লগে আছে।",
+        "restore_partial" => "রিস্টোর আংশিকভাবে সম্পন্ন হয়েছে — কিছু সারি ঢোকানো যায়নি। এটি সম্পূর্ণ সফল রিস্টোর নয়; বিস্তারিত সার্ভার লগ ও অডিট লগে আছে।",
+        "create_failed" => "তৈরি করা যায়নি — বিস্তারিত সার্ভার লগে আছে।",
+        "delete_failed" => "মুছে ফেলা যায়নি — বিস্তারিত সার্ভার লগে আছে।",
+        "feature_protected" => "সিস্টেম ফিচার ডিলিট করা যায় না — বন্ধ করতে ON/OFF টগল ব্যবহার করুন।",
+        _ => "একটি সমস্যা হয়েছে।",
+    }
+}
+
 impl Spot {
     pub async fn watch(self, a: &Asked<'_>, who: &crate::admin::Viewer, raw_query: Option<&str>) -> Option<Out> {
         if crate::moves::NAMES.contains(&self.name) {
@@ -96,7 +111,7 @@ impl Spot {
         }
         let db = a.db;
         let q = |k: &str| a.query.get(k).map_or("", String::as_str);
-        let one = async |name: &str| a.report(json!([[name]])).await.map(|v| v[name].clone());
+        let one = async |name: &str| crate::state::report(a, &json!([[name]])).await.map(|v| v[name].clone());
         let flag = |k: &str| q(k) == "1";
         Some(match self.name {
             "home" => self.home(a).await?,
@@ -156,7 +171,7 @@ impl Spot {
             "queue-stats" => Json(json!({ "success": true, "health": one("queues").await? })),
             "queue-jobs" => {
                 let state = if q("state").is_empty() { "failed" } else { q("state") };
-                let got = a.report(json!([["jobs", { "queue": a.path.rsplit('/').next()?, "state": state }]])).await?;
+                let got = crate::state::report(a, &json!([["jobs", { "queue": a.path.rsplit('/').next()?, "state": state }]])).await?;
                 let jobs: Vec<Value> = got["jobs"].as_array()?.iter().map(|j| {
                     let mut j = j.clone();
                     j["data"] = redact::details(&j["data"]);
@@ -169,18 +184,7 @@ impl Spot {
             }
             "cache" => Page("admin/cache", json!({ "cacheStats": one("cache").await?, "cleared": q("cleared") })),
             "backups" => {
-                let error = match q("error") {
-                    "" => "",
-                    "load_failed" => "তথ্য লোড করা যায়নি — সার্ভার/ডেটাবেস ত্রুটি।",
-                    "not_found" => "রেকর্ডটি পাওয়া যায়নি।",
-                    "restore_failed" => "রিস্টোর ব্যর্থ হয়েছে — বিস্তারিত সার্ভার লগ ও অডিট লগে আছে।",
-                    "restore_partial" => "রিস্টোর আংশিকভাবে সম্পন্ন হয়েছে — কিছু সারি ঢোকানো যায়নি। এটি সম্পূর্ণ সফল রিস্টোর নয়; বিস্তারিত সার্ভার লগ ও অডিট লগে আছে।",
-                    "create_failed" => "তৈরি করা যায়নি — বিস্তারিত সার্ভার লগে আছে।",
-                    "delete_failed" => "মুছে ফেলা যায়নি — বিস্তারিত সার্ভার লগে আছে।",
-                    "feature_protected" => "সিস্টেম ফিচার ডিলিট করা যায় না — বন্ধ করতে ON/OFF টগল ব্যবহার করুন।",
-                    _ => "একটি সমস্যা হয়েছে।",
-                };
-                let mut v = json!({ "filterType": q("type"), "created": q("created"), "restored": q("restored"), "skipped": q("skipped"), "error": error });
+                let mut v = json!({ "filterType": q("type"), "created": q("created"), "restored": q("restored"), "skipped": q("skipped"), "error": error_text(q("error")) });
                 (v["backups"], v["encryptionEnabled"]) = (crate::vault::list(db, q("type")).await?.into(), crate::vault::sealed().into());
                 Page("admin/backups", v)
             }
@@ -205,7 +209,7 @@ impl Spot {
             }
             "sentry" => Page("admin/sentry-status", json!({ "status": one("sentry").await?, "error": null, "testSent": flag("test") })),
             "telegram" => {
-                let got = a.report(json!([["telegram"], ["telegramNames"]])).await?;
+                let got = crate::state::report(a, &json!([["telegram"], ["telegramNames"]])).await?;
                 Page("admin/telegram", json!({ "status": got["telegram"], "categoryLabels": got["telegramNames"]["categoryLabels"], "categories": got["telegramNames"]["categories"], "saved": flag("saved"), "saveError": q("error") }))
             }
             "telegram-json" => Json(json!({ "success": true, "status": one("telegram").await? })),
@@ -224,12 +228,12 @@ impl Spot {
             "integrations" => Page("admin/integrations", json!({ "report": one("integrations").await?, "canManage": who.can("system_diagnostics_manage") })),
             "integrations-json" => Json(json!({ "success": true, "report": one("integrations").await? })),
             "security" => {
-                let got = a.report(json!([["security", { "ip": a.from.0, "forwarded": a.from.1 }]])).await?;
+                let got = crate::state::report(a, &json!([["security", { "ip": a.from.0, "forwarded": a.from.1 }]])).await?;
                 Page("admin/security-status", json!({ "s": got["security"], "canManage": who.can("system_diagnostics_manage") }))
             }
             "stuck" => Page("admin/stuck-rounds", json!({ "result": one("stuck").await? })),
             "sms" => {
-                let got = a.report(json!([["smsPage"], ["smsHealth"]])).await?;
+                let got = crate::state::report(a, &json!([["smsPage"], ["smsHealth"]])).await?;
                 Out::Part("admin/sms-deposit", json!({ "data": got["smsPage"], "health": got["smsHealth"], "pairCode": null }))
             }
             "sms-health" => Out::Part("admin/partials/sms-health", json!({ "health": one("smsHealth").await? })),
@@ -270,7 +274,7 @@ impl Spot {
     /// GET /admin
     async fn home(self, a: &Asked<'_>) -> Option<Out> {
         let db = a.db;
-        let got = a.report(json!([["system"], ["providerStates"], ["redis"], ["queues"]])).await?;
+        let got = crate::state::report(a, &json!([["system"], ["providerStates"], ["redis"], ["queues"]])).await?;
         let (today, before) = (day(a, 0).await?, day(a, 1).await?);
         let from = a.query.get("from").cloned().unwrap_or(day(a, 29).await?);
         let to = a.query.get("to").cloned().unwrap_or(today.clone());
@@ -395,7 +399,7 @@ async fn matches(a: &Asked<'_>, open: &[&Value]) -> Option<Map<String, Value>> {
     if list.is_empty() {
         return Some(out);
     }
-    for e in a.report(json!([["sms", { "requests": list }]])).await?["sms"].as_array()? {
+    for e in crate::state::report(a, &json!([["sms", { "requests": list }]])).await?["sms"].as_array()? {
         let (id, v) = (&e[0], &e[1]);
         let (good, checks) = (v["ok"] == true, v["checks"].as_array()?);
         let key = if good { if v["mode"] == "on" { "smsd_all_ok" } else { "smsd_would" } } else if checks.len() > 1 { "smsd_not_auto" } else { "smsd_no_sms" };

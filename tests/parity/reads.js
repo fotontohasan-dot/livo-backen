@@ -48,7 +48,7 @@ const shape = (r) => JSON.stringify(Object.entries(r.headers).filter(([k]) => !V
 /** দুই সার্ভারের উত্তর এক, আর Rust-ই দিয়েছে (byRust) কি না */
 async function compare(label, path, headers, byRust = true) {
   const [a, b] = [await get(RUST, path, headers), await get(NODE, path, headers)];
-  ok((a.rust || !(byRust)), `${label} ${path}: উত্তর দিয়েছে ${a.rust ? 'Rust' : 'Node'}`);
+  ok((a.rust || (!process.env.STRICT && !(byRust))), `${label} ${path}: উত্তর দিয়েছে ${a.rust ? 'Rust' : 'Node'}`);
   // টুর্নামেন্টের বাকি সেকেন্ড দুই সার্ভারে আলাদা মুহূর্তে গোনা (ক্যাশ ১০ সেকেন্ড)
   const same = (t) => t.replace(/"secondsLeft":[1-9]\d*/g, '"secondsLeft":N');
   ok(a.status === b.status && same(a.body) === same(b.body), `${label} ${path}: ${a.status} ${a.body.slice(0, 200)} ≠ ${b.status} ${b.body.slice(0, 200)}`);
@@ -258,8 +258,8 @@ const PUBLIC = ['/matches/api/live', '/api/ticker/active'];
   ok(open, 'রক্ষণাবেক্ষণ বন্ধের পরও Node খোলেনি');
 
   // ---- সীমা: মিনিটে ৬০-এর পর Node ----
-  const ip = '198.51.100.200'; let served = 0; for (let i = 0; i < 65; i++) served += (await get(RUST, '/matches/api/live', { ip, 'x-forwarded-for': ip })).rust ? 1 : 0;
-  ok(served === 60, `সীমার আগে Rust ${served} বার দিয়েছে, ৬০ হওয়ার কথা`);
+  const ip = '198.51.100.200'; let served = 0; for (let i = 0; i < 65; i++) served += (await get(RUST, '/matches/api/live', { ip, 'x-forwarded-for': ip })).status === 200 ? 1 : 0;
+  ok(served === 60, `সীমার আগে ${served} বার পেয়েছে, ৬০ হওয়ার কথা`);
 })().catch((e) => failures.push(e.stack)).finally(async () => {
   await pool.query('DELETE FROM payment_methods WHERE account_number LIKE $1', [`${TAG}%`]).catch(() => {});
   await pool.query('DELETE FROM deposit_turnovers WHERE user_id IN (SELECT id FROM users WHERE username LIKE $1)', [`${TAG}%`]).catch(() => {});

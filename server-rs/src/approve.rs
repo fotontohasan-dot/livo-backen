@@ -8,7 +8,6 @@ use serde_json::{json, Value};
 use std::net::IpAddr;
 use tokio_postgres::{Client, Transaction};
 
-use crate::accounts::form;
 use crate::db::Noted;
 use crate::limits::{Who, USER};
 use crate::reads::{agent_of, broken, Reads, Reply};
@@ -25,7 +24,8 @@ pub enum Review {
 impl Review {
     pub fn find(path: &str) -> Option<Review> {
         let rest = path.strip_prefix("/payment/admin/")?;
-        let id = |s: &str| s.parse::<i32>().ok().filter(|n| *n > 0 && n.to_string() == s);
+        // parseInt: "7x"-ও ৭; সংখ্যা না হলে ০, আর তখন "ভুল অনুরোধ"
+        let id = |s: &str| (!s.is_empty() && !s.contains('/')).then(|| crate::reads::parse_int(s).and_then(|n| i32::try_from(n).ok()).unwrap_or(0).max(0));
         Some(match rest {
             "payments/bulk-approve" => Review::Many(true),
             "payments/bulk-reject" => Review::Many(false),
@@ -221,44 +221,22 @@ impl Reads {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
         let origin = self.same_origin(h)?;
-        let (mut token, mut reason, mut ids) = (None, None, Vec::new());
-        match text("content-type")?.split(';').next()?.trim() {
-            "application/json" => {
-                let Value::Object(o) = serde_json::from_slice(body).ok()? else { return None };
-                for (k, v) in o {
-                    match (k.as_str(), v) {
-                        ("_csrf", Value::String(s)) => token = Some(s),
-                        ("reason", Value::String(s)) => reason = Some(s),
-                        ("ids", Value::Array(list)) => {
-                            for v in list {
-                                let id = match v {
-                                    Value::Number(n) => n.as_i64()?,
-                                    Value::String(s) if s.bytes().all(|b| b.is_ascii_digit()) => s.parse().ok()?,
-                                    _ => return None,
-                                };
-                                let id = i32::try_from(id).ok().filter(|n| *n > 0)?;
-                                if !ids.contains(&id) {
-                                    ids.push(id);
-                                }
-                            }
-                        }
-                        _ => return None,
-                    }
-                }
-            }
-            "application/x-www-form-urlencoded" if matches!(what, Review::One(..)) => {
-                let mut f = form(body, &["_csrf", "reason"])?;
-                (token, reason) = (f.remove("_csrf"), f.remove("reason"));
-            }
-            "" if body.is_empty() && matches!(what, Review::One(..)) => {}
-            _ => return None,
+        let f = crate::desk::Fields::read(text("content-type")?, body)?;
+        let reason = f.raw("reason").as_str();
+        let given = match f.raw("ids") {
+            Value::Array(list) => list.clone(),
+            Value::Null => Vec::new(),
+            v => vec![v.clone()],
+        };
+        let mut ids: Vec<i32> = Vec::new();
+        for v in &given {
+            let n = crate::reads::parse_int(&js::string(v)).and_then(|n| i32::try_from(n).ok()).filter(|n| *n > 0);
+            ids.extend(n.filter(|n| !ids.contains(n)));
         }
-        let many = matches!(what, Review::Many(_));
-        (many != ids.is_empty() && ids.len() <= 100).then_some(())?;
         let mut db = self.db.get().await?;
         let admin = self.staff(h, &db, if what.yes() { "payments_approve" } else { "payments_reject" }).await?;
         let user = admin.session.user.as_ref()?;
-        let given = token.as_deref().filter(|t| !t.is_empty()).unwrap_or(text("x-csrf-token")?);
+        let given = f.text("_csrf").filter(|t| !t.is_empty()).unwrap_or(text("x-csrf-token")?);
         (self.sessions.csrf_ok(&admin.session, given) && admin.confirmed).then_some(())?;
         let texts = self.texts.get(is_english(Some(&admin.session), h))?;
         let quota = (&USER, self.general.hit(Who::User(user.id), &USER)?);
@@ -267,11 +245,23 @@ impl Reads {
         let accept = text("accept")?;
         let (reply, flash) = match what {
             Review::One(yes, id) => {
-                let r = review(&mut db, &self.business_tz, yes, id).await?;
                 let asked_json = accept.contains("application/json") && !accept.contains("text/html");
+                let r = if id > 0 { review(&mut db, &self.business_tz, yes, id).await } else { None };
+                let encoding = crate::assets::accepted(h).unwrap_or(None);
+                if matches!(r, None | Some(Ok(Outcome::Stale))) {
+                    const LOST: &str = "payment_request_not_found_or_processed";
+                    let (reply, flash) = if id > 0 && asked_json {
+                        let why = texts.get(if r.is_none() { "payment_generic_error" } else { LOST });
+                        (Reply::json(json!({ "success": false, "error": why }).to_string().into()), None)
+                    } else {
+                        (Reply::found("/payment/admin/payments".into(), accept), Some(texts.get(if id > 0 { LOST } else { "payment_invalid_request_id" })))
+                    };
+                    self.sessions.remember_admin(&admin, flash.as_deref().map(|m| ("error", m)), &db).await;
+                    return Some((self.reply(h, Reply { origin, cache: None, ..reply }, encoding, Some(&admin.session), quota)?, Value::Null));
+                }
+                let r = r?;
                 let (good, tab) = match r {
                     Ok(Outcome::Done(deposit)) => (true, if deposit { "?tab=deposit" } else { "?tab=withdraw" }),
-                    // আগেই মেটানো: বার্তাটা Node দেখায়
                     Ok(Outcome::Stale) => return None,
                     Err(()) => (false, ""),
                 };
@@ -283,6 +273,12 @@ impl Reads {
                 } else {
                     (Reply::found(format!("/payment/admin/payments{tab}"), accept), Some((if good && yes { "success" } else { "error" }, say)))
                 }
+            }
+            Review::Many(_) if ids.is_empty() || ids.len() > 100 => {
+                let why = texts.get(if ids.is_empty() { "payment_no_ids_selected" } else { "payment_bulk_limit" });
+                let reply = Reply { origin, cache: None, status: hyper::StatusCode::BAD_REQUEST, ..Reply::json(json!({ "success": false, "error": why }).to_string().into()) };
+                self.sessions.remember_admin(&admin, None, &db).await;
+                return Some((self.reply(h, reply, crate::assets::accepted(h).unwrap_or(None), Some(&admin.session), quota)?, Value::Null));
             }
             Review::Many(yes) => {
                 let mut results = Vec::new();
@@ -317,7 +313,7 @@ mod tests {
     fn addresses() {
         assert_eq!((Review::find("/payment/admin/approve/7"), Review::find("/payment/admin/reject/7")), (Some(Review::One(true, 7)), Some(Review::One(false, 7))));
         assert_eq!((Review::find("/payment/admin/payments/bulk-approve"), Review::find("/payment/admin/payments/bulk-reject")), (Some(Review::Many(true)), Some(Review::Many(false))));
-        for bad in ["/payment/admin/approve/07", "/payment/admin/approve/x", "/payment/admin/approve/", "/payment/approve/7"] {
+        for bad in ["/payment/admin/approve/", "/payment/approve/7"] {
             assert_eq!(Review::find(bad), None, "{bad}");
         }
     }

@@ -39,6 +39,31 @@ pub fn url(raw: &str) -> String {
     let s = CODES.replace_all(s, "/$1/[redacted]");
     LONG.replace_all(&s, "/[redacted]$1").chars().take(300).collect()
 }
+/// কারণ বা ভুলের লেখা থেকে এই সার্ভারের গোপন মান, ঠিকানা ও টোকেন বাদ (services/integrationStatus.js sanitizeError)
+pub fn plain(s: &str) -> String {
+    static STEPS: LazyLock<[(Regex, &str); 5]> = LazyLock::new(|| {
+        [
+            (rule(r#"(?i)\b[a-z][a-z0-9+.-]*://[^\s"'<>)]+"#), "[url]"),
+            (rule(r"\b\d{6,}:[A-Za-z0-9_-]{20,}\b"), "[redacted]"),
+            (rule(r"(?i)\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+"), "$1 [redacted]"),
+            (rule(r#"(?i)\b(api[_-]?key|apikey|key|token|secret|password|passwd|pass|sign|signature|authorization|store_passwd)\b\s*[=:]\s*["']?[^\s&"',;]+"#), "$1=[redacted]"),
+            (rule(r"\b[A-Za-z0-9_-]{24,}\b"), "[redacted]"),
+        ]
+    });
+    static NAMES: LazyLock<Regex> = LazyLock::new(|| rule(r"(?i)(SECRET|PASS|TOKEN|KEY|PRIVATE|SIGN|DSN|URL)"));
+    let mut s = s.to_string();
+    for (k, v) in std::env::vars_os() {
+        let (Some(k), Some(v)) = (k.to_str(), v.to_str()) else { continue };
+        if v.encode_utf16().count() >= 6 && NAMES.is_match(k) && !matches!(k, "PUBLIC_APP_URL" | "CANONICAL_HOST") {
+            s = s.replace(v, "[redacted]");
+        }
+    }
+    for (find, put) in STEPS.iter() {
+        s = find.replace_all(&s, *put).into_owned();
+    }
+    let s = s.split(livo_core::js::is_ws).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
+    if s.encode_utf16().count() > 200 { s.chars().take(199).chain(['…']).collect() } else { s }
+}
 pub fn text(s: &str) -> String {
     PAIR.replace_all(&VALUE.replace_all(s, HIDDEN), |c: &regex_lite::Captures<'_>| format!("{}{HIDDEN}", &c[1])).into_owned()
 }
@@ -52,6 +77,8 @@ mod tests {
     fn hides_secrets() {
         assert_eq!(details(&json!({ "a": 1, "Password": "x", "in": [{ "api-key": 1, "shipping": 2 }], "t": "eyJabcdefghijk.abcdefghijk.z", "none": null })), json!({ "a": 1, "Password": HIDDEN, "in": [{ "api-key": HIDDEN, "shipping": HIDDEN }], "t": HIDDEN, "none": null }));
         assert_eq!(text("ঠিক token=abc123 পরে \"new_password\": \"x y\", ok"), "ঠিক token=[REDACTED] পরে \"new_password\": [REDACTED], ok");
+        assert_eq!(plain("  রাতের   কাজ "), "রাতের কাজ");
+        assert_eq!(plain("key=abc https://x.test/a?b Bearer abc abcdefghijklmnopqrstuvwxyz"), "key=[redacted] [url] Bearer [redacted] [redacted]");
         assert_eq!(text("tokens = 5; otp:12"), "tokens = 5; otp:[REDACTED]");
         assert_eq!(details(&json!([[[[[[[1]]]]]]])), json!([[[[[[[HIDDEN]]]]]]]));
     }

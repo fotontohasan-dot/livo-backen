@@ -185,7 +185,9 @@ fn live(sport: Option<&str>, stored: &Value) -> Value {
 }
 pub async fn game(a: &Asked<'_>, id: i32, max_age_ms: f64) -> Option<Value> {
     let r = first(a.db, "SELECT id, title, team_a, team_b, sport, status, score_a, score_b, overs, league, live_data, logo_a, logo_b FROM matches WHERE id = $1", &[&id]).await?;
-    r.is_object().then_some(())?;
+    if r.is_null() {
+        return a.gone("/matches", "");
+    }
     let view = matches::view(a.db, id, max_age_ms).await?;
     let filled = |k: &str| r[k].as_str().filter(|s| !s.is_empty());
     let mut markets = rows(a.db, "SELECT id, match_id, type, name, odds, status, depth, market_key, runner_status, updated_at FROM markets WHERE match_id = $1 AND status IN ('open','suspended') ORDER BY id ASC", &[&id]).await?;
@@ -254,7 +256,9 @@ pub async fn accumulator(a: &Asked<'_>) -> Option<Value> {
 /// দেখার সংখ্যা পাতা তৈরি হলে তবেই বাড়ে (pages.rs)
 pub async fn article(a: &Asked<'_>, id: i32) -> Option<Value> {
     let mut n = first(a.db, "SELECT n.id, n.title, n.content, n.image_url, n.sport, n.views + 1 AS views, n.created_at, u.username as author FROM news n LEFT JOIN users u ON n.author_id=u.id WHERE n.id=$1", &[&id]).await?;
-    n.is_object().then_some(())?;
+    if n.is_null() {
+        return a.gone("/news", "");
+    }
     n["author"] = match n["author"].as_str().filter(|s| !s.is_empty()) {
         Some(s) => crate::pages::public_name(s)?.into(),
         None => "".into(),

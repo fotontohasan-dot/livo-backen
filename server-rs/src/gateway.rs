@@ -16,10 +16,9 @@ use std::time::Duration;
 
 use crate::approve::Desk;
 use crate::db::Noted;
-use crate::limits::{Who, GUEST};
+use crate::limits::{Who, GUEST, USER};
 use crate::matches::to_number;
 use crate::reads::{broken, Reads, Reply};
-use crate::seamless::pairs;
 use crate::{full, Body};
 
 pub const PATH: &str = "/payment/sslcommerz/ipn";
@@ -179,49 +178,50 @@ fn judge(v: &Value, tran: &str, amount: f64, production: bool) -> Verdict {
 }
 
 impl Reads {
-    /// দ্বিতীয় মান: Node-এর ভাগ (রেফারেল)
+    /// দ্বিতীয় মান: পরের ভাগ (রেফারেল)। যাচাই না হলে ৫০০, তখন গেটওয়ে আবার পাঠায়
     pub async fn ipn(&self, req: &Parts, body: &[u8], ip: IpAddr) -> Option<(Response<Body>, Option<Value>)> {
-        let store = self.store.as_ref()?;
         let h = &req.headers;
-        // গেটওয়ের সার্ভার কুকি বা Origin পাঠায় না
-        (!h.contains_key("cookie") && !h.contains_key("origin")).then_some(())?;
-        (h.get("content-type")?.to_str().ok()?.split(';').next()?.trim() == "application/x-www-form-urlencoded").then_some(())?;
-        let p = pairs(std::str::from_utf8(body).ok()?)?;
-        let text = |k: &str| p.get(k).and_then(Value::as_str).filter(|v| !v.is_empty());
-        let tran = text("tran_id")?;
-        let find = "SELECT id, amount::text FROM payment_requests WHERE gateway_tran_id = $1 AND type = 'deposit' AND status = 'pending'";
-        let row = self.db.get().await?.query_opt(find, &[&tran]).await.noted()?;
         let quota = (&GUEST, self.general.hit(Who::ip(ip), &GUEST)?);
-        let mut told = None;
-        let mut sure = true;
-        if let Some(r) = row {
+        let p = given(h, body);
+        let text = |k: &str| p[k].as_str().filter(|v| !v.is_empty());
+        let work = async {
+            let Some(tran) = text("tran_id") else { return Some(None) };
+            let find = "SELECT id, amount::text FROM payment_requests WHERE gateway_tran_id = $1 AND type = 'deposit' AND status = 'pending'";
+            let Some(r) = self.db.get().await?.query_opt(find, &[&tran]).await.noted()? else { return Some(None) };
             let (id, amount): (i32, String) = (r.try_get(0).noted()?, r.try_get(1).noted()?);
             let val = text("val_id")?;
-            let v = store.validate(val).await?;
+            let v = self.store.as_ref()?.validate(val).await?;
             let verdict = judge(&v, tran, amount.parse().ok()?, self.production);
-            if verdict != Verdict::Unsure {
-                let mut db = self.db.get().await?;
-                let tx = db.transaction().await.noted()?;
-                let desk = Desk { tx: &tx, tz: &self.business_tz };
-                if let Some(a) = desk.locked(id).await? {
-                    let failed = verdict == Verdict::Failed;
-                    let sql = "UPDATE payment_requests SET gateway_val_id = $1, gateway_response = $2, status = CASE WHEN $4 THEN 'rejected' ELSE status END, updated_at = CASE WHEN $4 THEN NOW() ELSE updated_at END WHERE id = $3";
-                    tx.execute(sql, &[&val, &v, &id, &failed]).await.noted()?;
-                    if !failed {
-                        desk.credit(&a).await?;
-                        told = Some(json!({ "kind": "gateway", "id": id }));
-                    }
-                    // ফল জানা না গেলে ৫০০: গেটওয়ে আবার পাঠায়, তখন সারি দেখে ঠিক হয়
-                    sure = tx.commit().await.noted().is_some();
-                }
+            if verdict == Verdict::Unsure {
+                return Some(None);
             }
+            let mut db = self.db.get().await?;
+            let tx = db.transaction().await.noted()?;
+            let desk = Desk { tx: &tx, tz: &self.business_tz };
+            let Some(a) = desk.locked(id).await? else { return Some(None) };
+            let failed = verdict == Verdict::Failed;
+            let sql = "UPDATE payment_requests SET gateway_val_id = $1, gateway_response = $2, status = CASE WHEN $4 THEN 'rejected' ELSE status END, updated_at = CASE WHEN $4 THEN NOW() ELSE updated_at END WHERE id = $3";
+            tx.execute(sql, &[&val, &v, &id, &failed]).await.noted()?;
+            if !failed {
+                desk.credit(&a).await?;
+            }
+            tx.commit().await.noted()?;
+            Some((!failed).then(|| json!({ "kind": "gateway", "id": id })))
+        };
+        let done = work.await;
+        let (code, line) = if done.is_some() { (200, "OK") } else { (500, "Internal Server Error") };
+        let r = Reply { status: hyper::StatusCode::from_u16(code).ok()?, content_type: "text/plain; charset=utf-8", ..Reply::json(line.into()) };
+        let mut r = self.reply(h, r, None, None, quota).unwrap_or_else(broken);
+        if h.get("origin").is_some_and(|o| !self.origins.iter().any(|x| o == x.as_str())) {
+            foreign(&mut r);
         }
-        if !sure {
-            return Some((broken(), None));
-        }
-        let r = Reply { content_type: "text/plain; charset=utf-8", ..Reply::json("OK".into()) };
-        Some((self.reply(h, r, None, None, quota).unwrap_or_else(broken), told))
+        Some((r, done.flatten()))
     }
+}
+/// গেটওয়ের পাঠানো ঘরগুলো; অন্য রকম কিছু এলে ফাঁকা
+fn given(h: &hyper::HeaderMap, body: &[u8]) -> Value {
+    let kind = h.get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("");
+    crate::desk::Fields::read(kind, body).map_or_else(|| json!({}), crate::desk::Fields::whole)
 }
 
 /// অচেনা সাইট থেকে আসা অনুরোধের উত্তরে Node-এর cors কিছু বসায় না
@@ -250,86 +250,90 @@ impl Return {
 }
 
 impl Reads {
-    /// অন্য সাইট থেকে POST, তাই ব্রাউজার লগইনের কুকি পাঠায় না (SameSite=Lax); পাঠালে Node।
+    /// অন্য সাইট থেকে POST, তাই ব্রাউজার লগইনের কুকি পাঠায় না (SameSite=Lax); পাঠালে সেই সেশনেই বার্তা।
     /// "ব্যর্থ" বললেও গেটওয়েকে জিজ্ঞেস করে নিশ্চিত হওয়ার পরেই বাতিল।
     pub async fn returned(&self, what: Return, req: &Parts, body: &[u8], ip: IpAddr) -> Option<(Response<Body>, Option<Value>)> {
-        let store = self.store.as_ref()?;
         let h = &req.headers;
-        (h.get("content-type")?.to_str().ok()?.split(';').next()?.trim() == "application/x-www-form-urlencoded").then_some(())?;
-        let away = match h.get("origin") {
-            None => false,
-            Some(o) => {
-                let o = o.to_str().ok()?;
-                (!self.origins.iter().any(|x| x == o)).then_some(())?;
-                true
-            }
-        };
-        let p = pairs(std::str::from_utf8(body).ok()?)?;
-        let text = |k: &str| p.get(k).and_then(Value::as_str).filter(|v| !v.is_empty());
-        let tran = text("tran_id")?;
-        let mut db = self.db.get().await?;
-        self.sessions.load(h, &db).await?.is_none().then_some(())?;
-        let says = self.texts.get(crate::session::is_english(None, h))?;
-        let accept = h.get("accept").map_or(Some(""), |v| v.to_str().ok())?;
-        let quota = (&GUEST, self.general.hit(Who::ip(ip), &GUEST)?);
-        let row = db.query_opt("SELECT id, amount::text, status = 'pending' AND type = 'deposit' FROM payment_requests WHERE gateway_tran_id = $1", &[&tran]).await.noted()?;
-        let row = match row {
-            Some(r) => Some((r.try_get::<_, i32>(0).noted()?, r.try_get::<_, String>(1).noted()?, r.try_get::<_, Option<bool>>(2).noted()? == Some(true))),
-            None => None,
+        let away = h.get("origin").is_some_and(|o| !self.origins.iter().any(|x| o == x.as_str()));
+        let p = given(h, body);
+        let text = |k: &str| p[k].as_str().filter(|v| !v.is_empty());
+        // গেটওয়ে ধীর হলে ডাটাবেস সংযোগ আটকে থাকে না, তাই প্রতিবার আলাদা
+        let session = self.sessions.load(h, &*self.db.get().await?).await?;
+        let says = self.texts.get(crate::session::is_english(session.as_ref(), h))?;
+        let accept = h.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("");
+        let user = session.as_ref().and_then(|s| s.user.as_ref()).map(|u| u.id);
+        let quota = match user {
+            Some(id) => (&USER, self.general.hit(Who::User(id), &USER)?),
+            None => (&GUEST, self.general.hit(Who::ip(ip), &GUEST)?),
         };
         let mut told = None;
         let (deposit, history) = ("/payment/deposit", "/payment/history");
-        let (to, flash): (&str, Option<(&str, String)>) = if what == Return::Success {
-            match row {
-                None => (deposit, Some(("error", says.get("payment_transaction_not_found")))),
-                Some((_, _, false)) => (history, None),
-                Some((id, amount, true)) => {
-                    let val = text("val_id")?;
-                    drop(db); // গেটওয়ে ধীর হলে ডাটাবেস সংযোগ আটকে থাকে না
-                    let v = store.validate(val).await?;
-                    let verdict = judge(&v, tran, amount.parse().ok()?, self.production);
-                    db = self.db.get().await?;
-                    let tx = db.transaction().await.noted()?;
-                    let desk = Desk { tx: &tx, tz: &self.business_tz };
-                    match desk.locked(id).await? {
-                        // এর মধ্যে IPN মিটিয়ে দিয়েছে
-                        None => (history, None),
-                        Some(a) => {
-                            let paid = verdict == Verdict::Paid;
-                            let sql = "UPDATE payment_requests SET gateway_val_id = $1, gateway_response = $2, status = CASE WHEN $4 THEN 'rejected' ELSE status END, updated_at = CASE WHEN $5 THEN updated_at ELSE NOW() END WHERE id = $3";
-                            tx.execute(sql, &[&val, &v, &id, &(verdict == Verdict::Failed), &paid]).await.noted()?;
-                            if paid {
-                                desk.credit(&a).await?;
-                            }
-                            // ফল জানা না গেলে Node সারি দেখে ঠিক পাতায় পাঠায়; মেটানো থাকলে আর জমা করে না
-                            tx.commit().await.noted()?;
-                            match verdict {
-                                Verdict::Paid => {
-                                    told = Some(json!({ "kind": "gateway", "id": id }));
-                                    (history, Some(("success", says.with("payment_deposit_success_amount", &a.amount))))
-                                }
-                                Verdict::Failed => (deposit, Some(("error", says.get("payment_failed")))),
-                                Verdict::Unsure => (history, Some(("success", says.get("payment_verification_pending")))),
-                            }
-                        }
+        let work = async {
+            let Some(tran) = text("tran_id") else { return Some(Err((deposit, "payment_transaction_not_found"))) };
+            let row = self.db.get().await?.query_opt("SELECT id, amount::text, status = 'pending' AND type = 'deposit' FROM payment_requests WHERE gateway_tran_id = $1", &[&tran]).await.noted()?;
+            let row = match row {
+                Some(r) => Some((r.try_get::<_, i32>(0).noted()?, r.try_get::<_, String>(1).noted()?, r.try_get::<_, Option<bool>>(2).noted()? == Some(true))),
+                None => None,
+            };
+            if what != Return::Success {
+                if let (Some((id, _, true)), Some(store)) = (row, &self.store) {
+                    if let Some(v) = store.by_transaction(tran).await.filter(|v| v["status"] != "VALID" && v["status"] != "VALIDATED") {
+                        self.db.get().await?.execute("UPDATE payment_requests SET status = 'rejected', gateway_response = $2, updated_at = NOW() WHERE id = $1 AND status = 'pending'", &[&id, &v]).await.noted();
                     }
                 }
+                return Some(Ok((deposit, None)));
             }
-        } else {
-            if let Some((id, _, true)) = row {
-                drop(db);
-                let v = store.by_transaction(tran).await;
-                db = self.db.get().await?;
-                if let Some(v) = v.filter(|v| v["status"] != "VALID" && v["status"] != "VALIDATED") {
-                    db.execute("UPDATE payment_requests SET status = 'rejected', gateway_response = $2, updated_at = NOW() WHERE id = $1 AND status = 'pending'", &[&id, &v]).await.noted()?;
+            let (id, amount) = match row {
+                None => return Some(Err((deposit, "payment_transaction_not_found"))),
+                Some((_, _, false)) => return Some(Ok((history, None))),
+                Some((id, amount, true)) => (id, amount),
+            };
+            let val = text("val_id")?;
+            let v = self.store.as_ref()?.validate(val).await?;
+            let verdict = judge(&v, tran, amount.parse().ok()?, self.production);
+            let mut db = self.db.get().await?;
+            let tx = db.transaction().await.noted()?;
+            let desk = Desk { tx: &tx, tz: &self.business_tz };
+            // এর মধ্যে IPN মিটিয়ে দিয়ে থাকলে শুধু ইতিহাসের পাতা
+            let Some(a) = desk.locked(id).await? else { return Some(Ok((history, None))) };
+            let paid = verdict == Verdict::Paid;
+            let sql = "UPDATE payment_requests SET gateway_val_id = $1, gateway_response = $2, status = CASE WHEN $4 THEN 'rejected' ELSE status END, updated_at = CASE WHEN $5 THEN updated_at ELSE NOW() END WHERE id = $3";
+            tx.execute(sql, &[&val, &v, &id, &(verdict == Verdict::Failed), &paid]).await.noted()?;
+            if paid {
+                desk.credit(&a).await?;
+            }
+            tx.commit().await.noted()?;
+            Some(match verdict {
+                Verdict::Paid => {
+                    told = Some(json!({ "kind": "gateway", "id": id }));
+                    Ok((history, Some(says.with("payment_deposit_success_amount", &a.amount))))
                 }
-            }
-            (deposit, Some(("error", says.get(if what == Return::Fail { "payment_failed" } else { "payment_cancelled" }))))
+                Verdict::Failed => Err((deposit, "payment_failed")),
+                Verdict::Unsure => Ok((history, Some(says.get("payment_verification_pending")))),
+            })
         };
+        // ফল জানা না গেলে সারি pending-ই থাকে; IPN বা নিয়মিত যাচাই পরে মেটায়
+        let (to, flash): (&str, Option<(&str, String)>) = match (work.await, what) {
+            (_, Return::Fail) => (deposit, Some(("error", says.get("payment_failed")))),
+            (_, Return::Cancel) => (deposit, Some(("error", says.get("payment_cancelled")))),
+            (Some(Ok((to, say))), _) => (to, say.map(|s| ("success", s))),
+            (Some(Err((to, key))), _) => (to, Some(("error", says.get(key)))),
+            (None, _) => (deposit, Some(("error", says.get("payment_error_contact_support")))),
+        };
+        let flash = flash.as_ref().map(|(k, m)| (*k, m.as_str()));
+        let Some(db) = self.db.get().await else { return Some((broken(), told)) };
         // টাকা মিটে গেছে; সেশন না বানানো গেলে শুধু বার্তাটা দেখা যায় না
-        let session = match &flash {
-            Some((kind, say)) => self.sessions.guest(&db, None, &json!({ "flash": { *kind: [say] } })).await,
-            None => None,
+        let session = match (session, flash) {
+            (Some(s), _) => {
+                let coins: Option<String> = match (user, &told) {
+                    (Some(id), Some(_)) => db.query_opt("SELECT coins::text FROM users WHERE id = $1", &[&id]).await.noted().flatten().and_then(|r| r.try_get(0).ok()),
+                    _ => None,
+                };
+                self.sessions.remember(&s, flash, coins.as_deref(), &db).await;
+                Some(s)
+            }
+            (None, Some((kind, say))) => self.sessions.guest(&db, None, &json!({ "flash": { kind: [say] } })).await,
+            _ => None,
         };
         let mut r = self.reply(h, Reply::found(to.into(), accept), None, session.as_ref(), quota).unwrap_or_else(broken);
         if away {

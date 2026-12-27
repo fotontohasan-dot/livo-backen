@@ -154,6 +154,9 @@ impl Node {
 
     /// account(), তবে উত্তরের অপেক্ষা ছাড়া; Node না পেলে আবার
     pub fn told(self: &std::sync::Arc<Self>, token: &str, what: serde_json::Value) {
+        if what.is_null() {
+            return;
+        }
         let (me, token) = (self.clone(), token.to_string());
         later(async move {
             let what = match crate::after::take(&what).await {

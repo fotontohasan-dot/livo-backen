@@ -1,5 +1,5 @@
 //! ভাষার লেখা বদলানো (locales/*.json) আর রোলের JSON ফাইল আনা (routes/admin.js, services/rbac.js importRoles)।
-//! নিয়ম desk.rs-এর মতোই: শুধু সফলটা, নইলে None।
+//! নিয়ম desk.rs-এর মতোই।
 use livo_core::js;
 use serde_json::{json, Map, Value};
 
@@ -30,14 +30,16 @@ pub fn roomy(path: &str) -> bool {
     path.starts_with("/admin/localization/import/") || path == "/admin/roles/import"
 }
 
-/// JSON.stringify-এর মতো: JS-এ সংখ্যার মতো নাম আগে আসে আর __proto__ হারিয়ে যায়, তাই সেগুলো Node করে
-fn usual(k: &str) -> bool {
-    !k.is_empty() && k != "__proto__" && !k.bytes().all(|b| b.is_ascii_digit())
-}
+/// JSON.stringify(…, null, 2)-এর মতো: নাম ধরে সাজানো, তবে সংখ্যার মতো নাম আগে, আর __proto__ থাকে না
 fn sorted(map: &Map<String, Value>) -> Option<Vec<u8>> {
-    map.iter().all(|(k, v)| usual(k) && v.is_string()).then_some(())?;
-    let mut keys: Vec<&String> = map.keys().collect();
-    keys.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+    let index = |k: &str| k.parse::<u32>().ok().filter(|n| *n < u32::MAX && n.to_string() == k);
+    let mut keys: Vec<&String> = map.keys().filter(|k| *k != "__proto__").collect();
+    keys.sort_by(|a, b| match (index(a), index(b)) {
+        (Some(x), Some(y)) => x.cmp(&y),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        _ => a.encode_utf16().cmp(b.encode_utf16()),
+    });
     let out: Map<String, Value> = keys.into_iter().map(|k| (k.clone(), map[k].clone())).collect();
     let mut bytes = serde_json::to_vec_pretty(&out).ok()?;
     bytes.push(b'\n');
@@ -106,10 +108,11 @@ impl Desk<'_> {
             return Some(done(self.say.get("admin_cache_refreshed"), "LOCALIZATION_CACHE_REFRESHED", "Translation cache রিফ্রেশ করা হয়েছে".into()));
         }
         if let Some(lang) = d.name.strip_prefix("words-") {
-            let given = f.text("json")?;
-            let Value::Object(new) = serde_json::from_str(some(given).unwrap_or("{}")).ok()? else { return None };
-            // JS একই নাম দুবার এলেও, \u0000 থাকলেও নেয়; সেটা বিরল
-            (!given.contains("\\u0000")).then_some(())?;
+            let new = match serde_json::from_str(some(f.text("json")?).unwrap_or("{}")) {
+                Ok(Value::Object(new)) => new,
+                Ok(_) => return self.deny(PAGE, "admin_json_must_be_object"),
+                Err(_) => return self.deny(PAGE, "admin_invalid_json"),
+            };
             let n = new.len();
             self.languages.write(|bn, en| {
                 if lang == "en" { en } else { bn }.extend(new);
@@ -120,8 +123,12 @@ impl Desk<'_> {
         }
         let key = js::trim(f.text("key")?);
         let (b, e) = (f.text("bn")?, f.text("en")?);
-        let plain = key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
-        (usual(key) && (plain || d.name != "word-add")).then_some(())?;
+        if d.name == "word-add" && (key.is_empty() || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')) {
+            return self.deny(PAGE, "admin_key_format");
+        }
+        if d.name == "word-edit" && key.is_empty() {
+            return self.deny(PAGE, "admin_key_not_found");
+        }
         self.languages.write(|bn, en| {
             for (map, v) in [(bn, b), (en, e)] {
                 if d.name == "word-delete" {
@@ -140,18 +147,19 @@ impl Desk<'_> {
     }
 
     async fn take_roles(&self) -> Option<Done> {
-        let list: Vec<Value> = serde_json::from_slice(self.f.file("file").filter(|b| b.len() <= FILE)?).ok()?;
-        for i in &list {
-            for (k, v) in i.as_object()?.get("permissions").and_then(Value::as_object).into_iter().flatten() {
-                // নিজের যা নেই তা দেওয়ার চেষ্টা খাতায় ওঠে, সেটা Node করে
-                (*v != true || self.who.boss || self.who.permissions[k] == true).then_some(())?;
-            }
+        let data: Value = serde_json::from_slice(self.f.file("file").filter(|b| b.len() <= FILE)?).ok()?;
+        let mut asked = Map::new();
+        for i in data.as_array().into_iter().flatten() {
+            asked.extend(i["permissions"].as_object().into_iter().flatten().filter(|(_, v)| **v == true).map(|(k, v)| (k.clone(), v.clone())));
         }
+        self.within(&asked, "Role import", "/admin/roles")?;
+        let Value::Array(list) = data else { return self.tell("/admin/roles", format!("{}সঠিক ফরম্যাটে JSON array দিন।", self.say.get("admin_import_failed_prefix"))) };
         let (mut made, mut changed, mut skipped, mut keys) = (0, 0, 0, Vec::new());
         for i in &list {
             let word = |k: &str| match &i[k] {
                 Value::Null => Some(""),
                 Value::String(s) if !s.contains('\0') => Some(s.as_str()),
+                Value::Bool(false) => Some(""),
                 _ => None,
             };
             let (key, name, about) = (word("key")?, word("name")?, some(word("description")?));
@@ -164,7 +172,6 @@ impl Desk<'_> {
                 Value::Object(m) => m.clone(),
                 _ => return None,
             };
-            (given.keys().all(|k| usual(k))).then_some(())?;
             let kept: Map<String, Value> = given.into_iter().filter(|(k, _)| key == "super_admin" || !SUPER_ONLY.contains(&k.as_str())).collect();
             let old = self.row("SELECT id, is_system FROM roles WHERE key = $1 FOR UPDATE", &[&key]).await?;
             if old["is_system"] == true {
@@ -201,6 +208,6 @@ mod tests {
     fn order() {
         let m = |v: Value| v.as_object().unwrap().clone();
         assert_eq!(sorted(&m(json!({ "b": "১", "a_": "x\"", "a": "" }))).unwrap(), "{\n  \"a\": \"\",\n  \"a_\": \"x\\\"\",\n  \"b\": \"১\"\n}\n".as_bytes());
-        assert!(sorted(&m(json!({ "12": "x" }))).is_none() && sorted(&m(json!({ "a": 1 }))).is_none());
+        assert_eq!(sorted(&m(json!({ "b": 1, "12": "x", "2": "y", "012": "z", "__proto__": 5 }))).unwrap(), b"{\n  \"2\": \"y\",\n  \"12\": \"x\",\n  \"012\": \"z\",\n  \"b\": 1\n}\n");
     }
 }

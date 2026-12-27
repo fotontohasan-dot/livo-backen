@@ -206,11 +206,17 @@ impl Side {
             sids.iter().for_each(|s| hub::kick(&format!("sid:{s}")));
         }
     }
-    async fn end_others(&self, user: i32, keep: &str) {
+    async fn end_others(&self, user: i32, keep: &str, deep: bool) {
         self.run("UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL AND family_id NOT IN (SELECT family_id FROM refresh_tokens WHERE user_id = $1 AND sid = $2 AND revoked_at IS NULL)", &[&user, &keep]).await;
         let read = async { rows(&**self.pool.get().await?, "UPDATE device_sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL AND sid != $2 RETURNING sid", &[&user, &keep]).await };
         let sids: Vec<String> = read.await.unwrap_or_default().iter().map(|r| text(r, "sid").into()).collect();
         self.end(&sids).await;
+        if deep {
+            // অ্যাডমিন লগইনের device_sessions সারি থাকে না
+            let read = async { rows(&**self.pool.get().await?, "SELECT sid FROM user_sessions WHERE sess->'user'->>'id' = $1::int::text AND sid <> $2", &[&user, &keep]).await };
+            let more: Vec<String> = read.await.unwrap_or_default().iter().map(|r| text(r, "sid").into()).collect();
+            self.end(&more).await;
+        }
         if !sids.is_empty() {
             self.admin_log(None, "PASSWORD_CHANGE", "ALL_OTHER_SESSIONS_REVOKED", &format!("ইউজার #{user} — {}টি অন্য ডিভাইস থেকে লগআউট করা হয়েছে", sids.len()), None).await;
         }
@@ -367,7 +373,7 @@ impl Side {
         let user = num(&b["user"]);
         match text(b, "what") {
             "card_added" => self.security(user, "card_added", &[("name", &b["name"]), ("last", &b["last"])]).await,
-            "password" => self.end_others(user, text(b, "sid")).await,
+            "password" => self.end_others(user, text(b, "sid"), b["deep"] == true).await,
             what => {
                 let (event, action, verb) = match what {
                     "pin_created" => ("created", "WITHDRAW_PIN_CREATED", "created"),
@@ -542,6 +548,24 @@ fn account_changed(v: &Value, name: &str, who: Option<i32>, ip: &str) -> String 
 }
 
 /// Ok(উত্তর) = এখানেই শেষ; Err(বাকি) = Node-এর
+/// সন্দেহজনক লগইন-চেষ্টার খাতা (services/botDetection.js logBotEvent), পেছনে
+pub fn bot_seen(ip: String, place: &'static str, kinds: Vec<String>, why: String, risk: &'static str, agent: String, blocked: bool) {
+    let Some(s) = SIDE.get() else { return };
+    tokio::spawn(async move {
+        let sql = "INSERT INTO bot_activity_logs (ip, user_id, endpoint, signal_types, risk_level, reason, user_agent, blocked) VALUES ($1, NULL, $2, $3, $4, $5, $6, $7) RETURNING id";
+        let Some(r) = s.row(sql, &[&ip, &place, &kinds, &risk, &why, &agent, &blocked]).await else { return };
+        let details = json!({ "ip": ip, "endpoint": place, "reason": why, "userAgent": agent, "blocked": blocked, "signalTypes": kinds, "legacyId": r["id"] });
+        s.audit(&From::default(), Entry { side: "system", id: None, name: "", action: "BOT_ACTIVITY_DETECTED", category: "security", failed: blocked, risk, details }).await;
+        let line = format!("[{place}] IP: {ip} — ঝুঁকি: {} — {why}{}", risk.to_uppercase(), if blocked { " (CAPTCHA আটকানো হয়েছে)" } else { "" });
+        s.admin_log(None, "SYSTEM", "BOT_ACTIVITY_DETECTED", &line, Some(&ip)).await;
+    });
+}
+/// PIN-এর খাতা, পেছনে
+pub fn pin_event(user: i32, event: &'static str, ip: IpAddr) {
+    if let Some(s) = SIDE.get() {
+        tokio::spawn(async move { s.pin(user, event, &ip.to_string()).await });
+    }
+}
 /// ঠিকানা ব্লকের খাতা (services/securityShield.js ban)
 pub async fn firewall(ip: &str, agent: &str, request: Option<&str>, critical: bool, details: Value) {
     let Some(s) = SIDE.get() else { return };
@@ -590,6 +614,8 @@ pub async fn take(b: &Value) -> Result<Value, Value> {
             let linked: Vec<i32> = b["linked"].as_array().into_iter().flatten().map(num).collect();
             crate::phones::after_sms(&s.pool, &s.tz, &linked, num(&b["record"])).await;
         }
+        // ইউজার বা অ্যাডমিন নয়, সাইটের নিজের কাজ
+        "system" => s.audit(&f, Entry { side: "system", id: None, name: text(b, "name"), action: text(b, "action"), category: text(b, "category"), failed: false, risk: text(b, "risk"), details: b["details"].clone() }).await,
         "reviewed" => s.reviewed(b, &f).await,
         "settled" => return s.settled(b, &f).await.map_or(done, Err),
         "edited" => match text(b, "what") {

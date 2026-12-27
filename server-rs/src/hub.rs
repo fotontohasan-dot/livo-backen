@@ -127,6 +127,9 @@ pub fn alert(kind: &str, title: &str, message: &str) {
 pub fn seen_by_admin(user: i32) {
     emit(&[&user_room(user)], "messages_seen", json!({ "by": "admin" }));
 }
+pub fn seen_by_user(user: i32) {
+    emit(&["support"], "messages_seen", json!({ "by": user }));
+}
 pub fn support_status(user: i32, status: &str) {
     emit(&[&user_room(user)], "support_status", json!({ "status": status }));
     emit(&["support"], "support_status", json!({ "userId": user, "status": status }));

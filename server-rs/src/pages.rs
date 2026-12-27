@@ -13,7 +13,7 @@ use crate::limits::{Who, GUEST, MODALS, USER};
 use crate::lobby::{self, Lobby};
 use crate::member::{self, Query};
 use crate::pg::{first, rows};
-use crate::reads::{closed_to_agents, standing, Reads, Reply};
+use crate::reads::{closed_to_agents, Reads, Reply};
 use crate::session::{is_english, User};
 use crate::texts::Texts;
 use crate::wallet;
@@ -67,7 +67,10 @@ enum Page<'a> {
 
 fn number_in(path: &str, before: &str) -> Option<i32> {
     let id = path.strip_prefix(before)?;
-    (id.bytes().all(|b| b.is_ascii_digit()) && !id.starts_with('0')).then(|| id.parse().ok())?
+    (!id.is_empty() && !id.contains('/')).then_some(())?;
+    // এত বড় id হয় না: -১, কিছুই মেলে না
+    let n = livo_core::js::number(&crate::accounts::lenient(&id.replace('+', "%2B")));
+    (n > 0.0 && n.fract() == 0.0 && n.is_finite()).then(|| if n <= f64::from(i32::MAX) { n as i32 } else { -1 })
 }
 
 impl<'a> Page<'a> {
@@ -141,6 +144,7 @@ impl<'a> Page<'a> {
         match self {
             Page::Cards => &["from"],
             Page::Door("reset-password-code") => &["u"],
+            Page::Door("registration") => &["ref"],
             Page::Home => &["q", "category", "provider", "letter", "page", "tab", "brand"],
             Page::Games => &["category", "provider", "q", "page"],
             Page::News => &["sport"],
@@ -185,14 +189,29 @@ async fn orders(db: &Client, user: i32, only: Option<&str>) -> Option<Vec<Value>
     .await
 }
 
-/// ?a=b&c=d; শুধু চেনা নাম ও সাদা অক্ষর, প্রতিটা একবার
-pub fn plain(query: Option<&str>, known: &[&str]) -> Option<Query> {
+/// ?a=b&c=d থেকে শুধু চেনা নামগুলো; একই নাম দুবার এলে প্রথমটা, পাতার সংখ্যা ভুল হলে বাদ (middleware/queryNormalize.js)
+pub fn plain(query: Option<&str>, known: &[&str]) -> Query {
     let mut out = Query::new();
-    for part in query.unwrap_or_default().split('&').filter(|p| !p.is_empty()) {
-        let (k, v) = part.split_once('=')?;
-        (known.contains(&k) && v.len() <= 40 && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') && out.insert(k.into(), v.into()).is_none()).then_some(())?;
+    for (k, v) in form_urlencoded(query.unwrap_or_default()) {
+        let k = k.split('[').next().unwrap_or("").to_string();
+        if known.contains(&k.as_str()) && !out.contains_key(&k) {
+            out.insert(k, v.replace('\0', ""));
+        }
     }
-    Some(out)
+    let whole = |v: &str| { let v = livo_core::js::trim(v); (1..=6).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_digit()) };
+    out.retain(|k, v| !matches!(k.as_str(), "page" | "limit" | "offset" | "size") || whole(v));
+    out
+}
+fn form_urlencoded(q: &str) -> impl Iterator<Item = (String, String)> + '_ {
+    q.split('&').filter(|p| !p.is_empty()).map(|p| {
+        let (k, v) = p.split_once('=').unwrap_or((p, ""));
+        (crate::accounts::lenient(k), crate::accounts::lenient(v))
+    })
+}
+
+/// রেফারেল কোডের চেহারা (routes/auth.js cleanRef)
+pub fn referral(v: &str) -> bool {
+    (1..=40).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
 }
 
 /// services/passwordResetCodes.js ttlMinutes
@@ -267,6 +286,8 @@ pub struct Asked<'a> {
     pub in_app: bool,
     /// ref_code কুকি
     pub referrer: &'a str,
+    /// লগইনের পাতায় দেখানোর প্রশ্ন, লাগলে
+    pub captcha: Value,
     pub lobby: &'a Lobby,
     pub languages: &'a crate::texts::Languages,
     /// শুধু অ্যাডমিন পাতায়: Node-এর নিজের অবস্থা জানার পথ ও টোকেন
@@ -274,12 +295,20 @@ pub struct Asked<'a> {
     pub path: &'a str,
     /// IP, আর প্রক্সিগুলোর তালিকা যেমন এসেছে
     pub from: (&'a str, &'a str),
+    /// জিনিসটা নেই: এখানে ফেরত (ঠিকানা, ভুল-বার্তা; বার্তা ফাঁকা হতে পারে)
+    pub away: std::sync::OnceLock<(&'static str, String)>,
 }
 impl Asked<'_> {
-    /// middleware/gatewayReports.js থেকে; একটাও না পেলে None
-    pub async fn report(&self, wanted: Value) -> Option<Value> {
-        let (node, token) = self.node?;
-        node.account(token, json!({ "kind": "report", "wanted": wanted })).await
+    /// নেই: ফেরত পাঠানো। সবসময় None, যাতে `?` দিয়ে বেরোনো যায়
+    pub fn gone<T>(&self, to: &'static str, message: &str) -> Option<T> {
+        let message = if message.is_empty() { String::new() } else { self.say.get(message) };
+        self.away.set((to, message)).ok();
+        None
+    }
+    /// নেই: অ্যাডমিনের পাতায় ৪০৪-এর এক লাইন; kind: text বা json
+    pub fn lost<T>(&self, kind: &'static str, message: &str) -> Option<T> {
+        self.away.set((kind, message.into())).ok();
+        None
     }
 }
 
@@ -293,15 +322,17 @@ impl Page<'_> {
             Page::Door(view) => {
                 let now = crate::session::now_ms() as i64;
                 (view, match view {
-                    "login" => json!({ "captcha": null, "formRenderedAt": now }),
-                    "registration" => json!({ "ref": a.referrer, "captcha": null, "formRenderedAt": now }),
-                    "forgot-password" => json!({ "sent": false, "captcha": null, "formRenderedAt": now, "support": support(db).await? }),
+                    "login" => json!({ "captcha": a.captcha, "formRenderedAt": now }),
+                    "registration" => json!({ "ref": a.referrer, "captcha": a.captcha, "formRenderedAt": now }),
+                    "forgot-password" => json!({ "sent": false, "captcha": a.captcha, "formRenderedAt": now, "support": support(db).await? }),
                     _ => json!({ "identifier": a.query.get("u").map_or("", String::as_str), "ttlMinutes": code_minutes(), "support": support(db).await? }),
                 })
             }
             Page::Reset(token) => {
-                // লিংক না চললে বার্তাটা Node দেখায়
-                db.query_opt("SELECT 1 FROM users WHERE reset_token = $1 AND reset_token_expiry > NOW()", &[&crate::accounts::hex(token)]).await.noted()??;
+                let token = crate::accounts::lenient(&token.replace('+', "%2B"));
+                if db.query_opt("SELECT 1 FROM users WHERE reset_token = $1 AND reset_token_expiry > NOW()", &[&crate::accounts::hex(&token)]).await.noted()?.is_none() {
+                    return a.gone("/forgot-password", "auth_link_invalid_retry");
+                }
                 ("reset-password", json!({ "token": token }))
             }
             Page::Plain(view, None) => (view, json!({})),
@@ -340,9 +371,7 @@ impl Page<'_> {
                 ("leaderboard", json!({ "users": users }))
             }
             Page::Notifications => {
-                // অপঠিত থাকলে Node সেগুলো পড়া দাগায় ও খোলা অন্য পাতায় জানায়
-                let unread: bool = db.query_one("SELECT EXISTS (SELECT 1 FROM notifications WHERE user_id = $1 AND is_read IS NOT TRUE)", &[&id]).await.noted()?.try_get(0).noted()?;
-                (!unread).then_some(())?;
+                db.execute("UPDATE notifications SET is_read = true WHERE user_id = $1 AND is_read IS NOT TRUE", &[&id]).await.noted()?;
                 ("notifications", json!({ "notifications": rows(db, "SELECT id, user_id, title, message, type, is_read, created_at FROM notifications WHERE user_id=$1 ORDER BY created_at DESC LIMIT 30", &[&id]).await? }))
             }
             Page::Coins(limit) => {
@@ -371,7 +400,9 @@ impl Page<'_> {
             }
             Page::Tournament(t) => {
                 let mut tournament = first(db, "SELECT id, name, sport, description, entry_fee, prize_pool, max_participants, start_date, end_date, status, created_at, settled_at, refunded_at FROM tournaments WHERE id=$1", &[&t]).await?;
-                tournament.is_object().then_some(())?;
+                if tournament.is_null() {
+                    return a.gone("/tournaments", "");
+                }
                 if tournament["name"].as_str().is_none_or(str::is_empty) {
                     tournament["name"] = "টুর্নামেন্ট".into();
                 }
@@ -399,13 +430,18 @@ impl Page<'_> {
             Page::TicketEvent(event) => {
                 let event = i64::from(event);
                 let e = first(db, "SELECT id, title, competition, home_team, away_team, venue, city, country, event_date, banner_url, status FROM ticket_events WHERE id = $1", &[&event]).await?;
-                e.is_object().then_some(())?;
+                if e.is_null() {
+                    return a.gone("/tickets", "common_server_error_short");
+                }
                 let list = rows(db, "SELECT id, name, price, currency, total_qty, sold_qty, max_per_user, (total_qty - sold_qty) AS available FROM ticket_categories WHERE event_id = $1 ORDER BY price ASC", &[&event]).await?;
                 ("tickets/event", json!({ "user": user, "event": e, "categories": list, "reservationMinutes": crate::chores::hold_minutes() }))
             }
             Page::MyTickets => ("tickets/my-tickets", json!({ "user": user, "orders": orders(db, id?, None).await? })),
             Page::Checkout(r) => {
-                let order = orders(db, id?, Some(r)).await?.into_iter().next()?;
+                let order = match orders(db, id?, Some(r)).await?.into_iter().next() {
+                    Some(o) => o,
+                    None => return a.gone("/tickets", "common_server_error_short"),
+                };
                 ("tickets/checkout", json!({ "user": user, "order": order, "balance": me?.coins }))
             }
             Page::Profile => {
@@ -550,6 +586,8 @@ pub struct Shell<'a> {
     /// এজেন্টের ইউজার
     pub tied: bool,
     pub switches: &'a crate::reads::Switches,
+    /// জমা বার্তা: { success: [], error: [] }
+    pub flash: &'a Value,
 }
 
 impl Reads {
@@ -563,7 +601,7 @@ impl Reads {
 
     /// ঘোষণা, ভাষা ছাড়া সব টেমপ্লেটে যা লাগে
     pub async fn shell(&self, db: &Client, s: &Shell<'_>) -> Option<Map<String, Value>> {
-        let Shell { path, proto, host, nonce, token, user, in_app, tied, switches } = s;
+        let Shell { path, proto, host, nonce, token, user, in_app, tied, switches, flash } = s;
         let notices = match user {
             Some(u) => {
                 rows(
@@ -590,8 +628,8 @@ impl Reads {
             ("cspNonce", (*nonce).into()),
             ("baseUrl", format!("{proto}://{host}").into()),
             ("user", user.map_or(Value::Null, |u| u.raw.clone())),
-            ("success", json!([])),
-            ("error", json!([])),
+            ("success", flash["success"].clone()),
+            ("error", flash["error"].clone()),
             ("siteName", "Bet420".into()),
             ("inApp", (*in_app).into()),
             ("communityLinks", self.community.clone()),
@@ -618,13 +656,12 @@ impl Reads {
         let page = Page::find(path)?;
         // প্রোভাইডার থেকে ফেরা (/games?from=db-live): যেখান থেকে গেমে ঢুকেছিল সেখানে
         let returned = matches!(page, Page::Games) && req.uri().query().is_some_and(|q| q.strip_prefix("from=").is_some_and(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')));
-        let query = plain(if returned { None } else { req.uri().query() }, page.query())?;
+        let query = plain(if returned { None } else { req.uri().query() }, page.query());
         let h: &HeaderMap = req.headers();
-        if [header::ORIGIN.as_str(), "x-request-id", "x-api-key"].iter().any(|n| h.contains_key(*n)) {
-            return None;
-        }
-        if matches!(page, Page::Home | Page::Games) && self.lobby.node_turn() {
-            return None;
+        if matches!(page, Page::Home | Page::Games) && self.lobby.due() && !crate::catalog::node_only() {
+            // ফাঁকা প্রোভাইডারের গেম আনা; পাতা অপেক্ষা করে না
+            let jobs = self.jobs.clone();
+            tokio::spawn(async move { crate::catalog::missing(&jobs).await });
         }
         let encoding = crate::assets::accepted(h)?;
         let host = h.get(header::HOST)?.to_str().ok()?;
@@ -636,7 +673,7 @@ impl Reads {
             return None;
         }
         let tied = match user {
-            Some(u) => standing(u, db).await?.agent,
+            Some(u) => crate::reads::allowed(u, db, path == "/profile/security/login-password").await?.agent,
             None => false,
         };
         let mut switches = self.switches(db).await?;
@@ -672,22 +709,66 @@ impl Reads {
         let base = self.base_url(proto, host);
         let agent = h.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or("");
         let in_app = agent.split(" Bet420App/").skip(1).any(|r| r.starts_with(|c: char| c.is_ascii_digit()));
-        let door = matches!(page, Page::Door(_));
-        // বটের সন্দেহ, ঘনঘন অনুরোধ বা CAPTCHA লাগলে Node
-        if door && (session.as_ref().is_some_and(|s| s.captcha) || !crate::accounts::Accounts::human(agent) || crate::accounts::turnstile() || !(matches!(page, Page::Door("reset-password-code")) || self.accounts.calm(ip))) {
-            return None;
+        let mut referrer = crate::session::cookie(h, "ref_code").and_then(crate::accounts::unescape).filter(|v| referral(v)).unwrap_or_default();
+        let mut cookies = Vec::new();
+        // বটের সন্দেহ বা অনেক ভুলের পর CAPTCHA (services/botDetection.js captchaFor)
+        let (mut captcha, mut answer) = (Value::Null, Value::Null);
+        // এই তিন পাতা আগের অঙ্কের প্রশ্ন মুছে দেয়
+        let clears = matches!(page, Page::Door("login" | "registration" | "forgot-password"));
+        if clears {
+            if let Some(code) = query.get("ref").filter(|v| referral(v)) {
+                cookies.push(self.sessions.keep("ref_code", code, 30 * 86_400_000));
+                crate::doorman::clicked(db, code, ip, agent, user.map(|u| u.id)).await;
+                referrer = code.clone();
+            }
+            let place = match page {
+                Page::Door("login") => "/login",
+                Page::Door("registration") => "/register",
+                _ => "/forgot-password",
+            };
+            let look = crate::doorman::look(agent, place, self.accounts.see(ip), None);
+            let cloud = crate::doorman::turnstile();
+            if look.suspect() || (place == "/register" && cloud) || (place == "/login" && session.as_ref().is_some_and(|s| s.captcha)) {
+                (captcha, answer) = if place == "/forgot-password" { crate::doorman::sum() } else { crate::doorman::ask(&place[1..]) };
+            }
+            crate::doorman::log(ip, place, &look, agent, false);
         }
-        let referrer = crate::session::cookie(h, "ref_code").filter(|v| (1..=40).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))).unwrap_or("");
-        let ask = Asked { db, user, say: &say, tz: &self.business_tz, query: &query, sid: session.as_ref().map(|s| s.sid()), base_url: base, max_age_ms: self.max_age_ms, english, in_app, referrer, lobby: &self.lobby, languages: &self.texts, node: None, path, from: ("", "") };
-        let (view, own) = if tied && path == "/profile" { ("agent/account", own_account(&ask).await?) } else { page.data(&ask).await? };
+        let ask = Asked { db, user, say: &say, tz: &self.business_tz, query: &query, sid: session.as_ref().map(|s| s.sid()), base_url: base, max_age_ms: self.max_age_ms, english, in_app, referrer: &referrer, captcha, lobby: &self.lobby, languages: &self.texts, node: None, path, from: ("", ""), away: Default::default() };
+        let (view, own) = if tied && path == "/profile" { ("agent/account", own_account(&ask).await?) } else {
+            match page.data(&ask).await {
+                Some(d) => d,
+                None => {
+                    let (to, message) = ask.away.into_inner()?;
+                    let mut own = None;
+                    match &session {
+                        Some(s) if message.is_empty() => self.sessions.touch(s, db).await?,
+                        Some(s) => self.sessions.remember(s, Some(("error", &message)), None, db).await?,
+                        None if message.is_empty() => {}
+                        None => own = Some(self.sessions.guest(db, None, &json!({ "flash": { "error": [message] } })).await?),
+                    }
+                    let accept = h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("");
+                    let mut r = self.reply(h, Reply { cache: Some("no-store, private"), ..Reply::found(to.into(), accept) }, None, own.as_ref().or(session.as_ref()), quota)?;
+                    if path.starts_with("/reset-password") {
+                        r.headers_mut().insert(header::REFERRER_POLICY, header::HeaderValue::from_static("no-referrer"));
+                    }
+                    return Some(r);
+                }
+            }
+        };
+        if let (Page::Notifications, Some(u)) = (page, user) {
+            // খোলা অন্য পাতার সংখ্যাও মুছে যায়
+            let (jobs, id) = (self.jobs.clone(), u.id);
+            tokio::spawn(async move { crate::hub::badges(&jobs, id).await });
+        }
 
         let mut raw = [0u8; 40];
         getrandom::fill(&mut raw).ok()?;
         let nonce = BASE64_STANDARD.encode(&raw[..16]);
-        // লগইন ছাড়া ও টোকেন ছাড়া: ফর্ম থাকলে সেশন লাগে, সেটা Node বানায়
         let kept = session.as_ref().and_then(|s| s.csrf());
         let token = kept.map_or_else(|| raw[16..].iter().map(|b| format!("{b:02x}")).collect::<String>(), String::from);
-        let mut data = self.shell(db, &Shell { path, proto, host, nonce: &nonce, token: &token, user, in_app, tied, switches: &switches }).await?;
+        let nothing = json!({ "success": [], "error": [] });
+        let flash = session.as_ref().map_or(&nothing, |s| &s.flash);
+        let mut data = self.shell(db, &Shell { path, proto, host, nonce: &nonce, token: &token, user, in_app, tied, switches: &switches, flash }).await?;
         // app.js এই তিনটা CSRF ও ক্যাশের নিয়মের আগেই দেয়
         let bare = matches!(view, "privacy" | "terms" | "rules");
         if bare {
@@ -697,20 +778,27 @@ impl Reads {
             data.extend(own);
         }
         let mut html = self.renderer.page(view, &Value::Object(data), english, say.stamp()).await?;
-        // এই তিন পাতা আগের অঙ্কের প্রশ্ন মুছে দেয়
-        let clears = matches!(page, Page::Door("login" | "registration" | "forgot-password"));
         let mut fresh = None;
+        let mut patch = json!({});
+        // Turnstile হলে অঙ্কের প্রশ্ন যেমন ছিল তেমনই
+        if clears && (ask.captcha.is_null() || !answer.is_null()) {
+            patch["botCaptcha"] = answer;
+        }
         if kept.is_none() && !bare {
             if clears || has_post_form(&html) {
-                // প্রথমবার আসা অতিথি: ফর্মের টোকেন রাখার সেশন। টোকেন ছাড়া পুরনো সেশন Node দেখে
-                session.is_none().then_some(())?;
-                fresh = Some(self.sessions.guest(db, Some(&token), &if clears { json!({ "botCaptcha": null }) } else { json!({}) }).await?);
+                patch["csrfSecret"] = token.as_str().into();
             } else {
                 html = html.replace(&token, "");
             }
-        } else if clears {
-            if let Some(s) = &session {
-                db.execute("UPDATE user_sessions SET sess = jsonb_set(sess::jsonb, '{botCaptcha}', 'null')::json WHERE sid = $1 AND COALESCE(sess::jsonb->'botCaptcha', '0') <> 'null'", &[&s.sid()]).await.noted()?;
+        }
+        if patch != json!({}) {
+            match &session {
+                // আগে থেকে মোছা থাকলে আর লেখা লাগে না
+                Some(s) if patch == json!({ "botCaptcha": null }) => {
+                    db.execute("UPDATE user_sessions SET sess = jsonb_set(sess::jsonb, '{botCaptcha}', 'null')::json WHERE sid = $1 AND COALESCE(sess::jsonb->'botCaptcha', '0') <> 'null'", &[&s.sid()]).await.noted()?;
+                }
+                Some(s) => self.sessions.note(s, &patch, db).await?,
+                None => fresh = Some(self.sessions.guest(db, None, &patch).await?),
             }
         }
         if let Some(s) = &session {
@@ -725,7 +813,7 @@ impl Reads {
             db.execute("UPDATE news SET views = views + 1 WHERE id = $1", &[&id]).await.noted();
         }
         let csp = policies(&nonce, &self.images.get(db).await?, host, self.production);
-        let mut r = self.reply(h, Reply { content_type: "text/html; charset=utf-8", cache: (!bare).then_some(if modal || matches!(page, Page::Money("payment/deposit")) { "no-store" } else { "no-store, private" }), conditional: true, csp: Some(csp), ..Reply::json(html.into()) }, encoding, fresh.as_ref().or(session.as_ref()), quota)?;
+        let mut r = self.reply(h, Reply { content_type: "text/html; charset=utf-8", cache: (!bare).then_some(if modal || matches!(page, Page::Money("payment/deposit")) { "no-store" } else { "no-store, private" }), conditional: true, csp: Some(csp), cookies, ..Reply::json(html.into()) }, encoding, fresh.as_ref().or(session.as_ref()), quota)?;
         if path.starts_with("/reset-password") {
             // ঠিকানায় কোড বা পরিচয় থাকতে পারে, তাই অন্য সাইটে যায় না (app.js CODE_URL_PATHS)
             r.headers_mut().insert(header::REFERRER_POLICY, header::HeaderValue::from_static("no-referrer"));
@@ -765,4 +853,9 @@ mod tests {
         assert!(has_post_form("<form class=\"a\" method = 'POST' action='/x'>") && has_post_form("<FORM method=post>"));
         assert!(!has_post_form("<!-- <form method=\"post\"> --><form method=\"get\">method=\"post\""));
     }
+}
+
+#[cfg(test)]
+pub fn known(p: &str) -> bool {
+    Page::find(p).is_some()
 }

@@ -25,7 +25,7 @@ const csp = (r) => ['content-security-policy', 'content-security-policy-report-o
 const differ = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `${i}: …${a.slice(Math.max(0, i - 60), i + 90)}… ≠ …${b.slice(Math.max(0, i - 60), i + 90)}…`; };
 async function compare(label, path, opt = {}, byRust = true) {
   const [a, b] = [await get(RUST, path, opt), await get(NODE, path, opt)]; const [x, y] = [plain(a), plain(b)];
-  ok((a.rust || !(byRust)), `${label} ${path}: উত্তর দিয়েছে ${a.rust ? 'Rust' : 'Node'} (${a.status})`);
+  ok((a.rust || (!process.env.STRICT && !(byRust))), `${label} ${path}: উত্তর দিয়েছে ${a.rust ? 'Rust' : 'Node'} (${a.status})`);
   ok(a.status === b.status && x === y, `${label} ${path}: ${a.status}/${b.status} ${differ(x, y)}`);
   ok(shape(a) === shape(b), `${label} ${path}: হেডার\n  Rust ${shape(a)}\n  Node ${shape(b)}`);
   ok(csp(a) === csp(b) || outside(csp(a)) === outside(csp(b)), `${label} ${path}: নীতি\n  Rust ${csp(a)}\n  Node ${csp(b)}`);
@@ -52,7 +52,7 @@ async function fill(u, i) {
   const soft = (r) => plain(r).replace(/[0-9a-f]{48}/g, 'TOKEN').replace(/(form_rendered_at" value=")\d+/, '$1'); let from = 0;
   const doors = async (label, path, headers = {}, byRust = true) => {
     const x = () => ({ headers: { ...headers, 'x-forwarded-for': `198.51.101.${++from % 250}` } }); const [a, b] = [await get(RUST, path, x()), await get(NODE, path, x())]; const [p, r] = [soft(a), soft(b)]; const name = `${label} ${path}`;
-    ok((a.rust || !(byRust)), `${name}: উত্তর দিয়েছে ${a.rust ? 'Rust' : 'Node'}`); ok(a.status === b.status && p === r, `${name}: ${a.status}/${b.status} ${differ(p, r)}`); ok(shape(a) === shape(b), `${name}: হেডার\n  ${shape(a)}\n  ${shape(b)}`); ok(await sess(sidOf(a)) === await sess(sidOf(b)), `${name}: সেশন\n  ${await sess(sidOf(a))}\n  ${await sess(sidOf(b))}`);
+    ok((a.rust || (!process.env.STRICT && !(byRust))), `${name}: উত্তর দিয়েছে ${a.rust ? 'Rust' : 'Node'}`); ok(a.status === b.status && p === r, `${name}: ${a.status}/${b.status} ${differ(p, r)}`); ok(shape(a) === shape(b), `${name}: হেডার\n  ${shape(a)}\n  ${shape(b)}`); ok(await sess(sidOf(a)) === await sess(sidOf(b)), `${name}: সেশন\n  ${await sess(sidOf(a))}\n  ${await sess(sidOf(b))}`);
     if (byRust) { const t = /(?<![0-9a-f])[0-9a-f]{48}(?![0-9a-f])/.exec(a.body); const kept = (await q("SELECT sess->>'csrfSecret' AS c FROM user_sessions WHERE sid = $1", [sidOf(a)])).rows[0].c; ok(t && t[0] === kept, `${name}: টোকেন সেশনেরটা নয়`); } return a;
   };
   for (const p of DOORS) { await doors('নতুন', p); await doors('ইংরেজি', p, { cookie: 'lang=en' }); const u = await newUser(); ok((await compare('লগইন করা', p.split('?')[0] === '/reset-password/code' ? p : '/reset-password/code', { cookie: u.cookie })).status === 200, 'লগইন করা'); }
@@ -66,7 +66,7 @@ async function fill(u, i) {
   await compare('অ্যাপ', '/promotions', { headers: { 'user-agent': 'Mozilla/5.0 Bet420App/12' } });
   await compare('চাপা', '/rules', { headers: { 'accept-encoding': 'gzip, br' } });
 
-  const [a, b] = [await newUser({ username: `${TAG}news` }), await newUser()]; await q("UPDATE users SET username = 'ab1' WHERE id = $1", [b.id]);
+  const [a, b] = [await newUser({ username: `${TAG}news` }), await newUser()]; await q("DELETE FROM users WHERE username = 'ab1'"); await q("UPDATE users SET username = 'ab1' WHERE id = $1", [b.id]);
   for (let i = 0; i < 5; i++) await q("INSERT INTO news (title, content, image_url, sport, views, author_id, created_at) VALUES ($1,$2,$3,$4,$5,$6,NOW() - $7 * INTERVAL '30 hours')", [TAG, pick(['<script>x</script>', 'লম্বা লেখা '.repeat(40), 'ছোট']), pick([null, 'https://img.example.com/a.png', '/x.png']), pick(['cricket', 'football', null]), rnd(99999), pick([null, a.id, b.id]), i]);
   const tid = []; for (let i = 0; i < 5; i++) tid.push((await q("INSERT INTO tournaments (name, sport, description, entry_fee, prize_pool, max_participants, start_date, end_date, status, created_at) VALUES ($1,$2,$3,$4,$5,$6,NOW() - INTERVAL '1 day',$7,$8,NOW() - $9 * INTERVAL '1 hour') RETURNING id", [TAG, pick(['cricket', null, 'football']), pick([null, 'A <b>']), pick([0, 50, 1000]), rnd(1e6), pick([null, 10, 100]), pick([null, new Date(Date.now() + 9e8)]), pick(['upcoming', 'live', 'finished', null]), i])).rows[0].id);
   const people = [];

@@ -65,13 +65,35 @@ pub async fn backup(tx: &Transaction<'_>, id: i32, code: &str) -> Option<bool> {
     let row = tx.query_opt("SELECT totp_backup_codes::text FROM users WHERE id = $1 FOR UPDATE", &[&id]).await.noted()?;
     let stored: Option<String> = row.and_then(|r| r.try_get(0).noted()).flatten();
     let Some(list) = stored.and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok()) else { return Some(false) };
-    (!list.iter().any(|h| h.starts_with("$argon2"))).then_some(())?;
     let (code, hashes) = (livo_core::js::trim(code).to_uppercase(), list.clone());
-    let at = tokio::task::spawn_blocking(move || hashes.iter().position(|h| bcrypt::verify(&code, h).unwrap_or(false))).await.ok()?;
+    let at = tokio::task::spawn_blocking(move || hashes.iter().position(|h| crate::accounts::fits(&code, h))).await.ok()?;
     let Some(at) = at else { return Some(false) };
     let left: Vec<&String> = list.iter().enumerate().filter(|(i, _)| *i != at).map(|(_, h)| h).collect();
     tx.execute("UPDATE users SET totp_backup_codes = $1 WHERE id = $2", &[&serde_json::to_string(&left).ok()?, &id]).await.noted()?;
     Some(true)
+}
+/// "a1b2c 3d4e5" → "A1B2C-3D4E5"; ব্যাকআপ কোডের মতো না হলে None (services/adminSecondFactor.js)
+pub fn spare(raw: &str) -> Option<String> {
+    let c: String = raw.chars().filter(|c| !livo_core::js::is_ws(*c)).collect::<String>().to_uppercase();
+    let hex: String = c.chars().enumerate().filter(|(i, c)| !(*i == 5 && *c == '-')).map(|(_, c)| c).collect();
+    (hex.len() == 10 && hex.bytes().all(|b| b.is_ascii_hexdigit())).then(|| format!("{}-{}", &hex[..5], &hex[5..]))
+}
+/// ব্যাকআপ কোডটা চলে কি না, খরচ না করে
+pub async fn has_spare(db: &tokio_postgres::Client, id: i32, code: String) -> Option<bool> {
+    let row = db.query_opt("SELECT totp_backup_codes::text FROM users WHERE id = $1", &[&id]).await.noted()?;
+    let stored: Option<String> = row.and_then(|r| r.try_get(0).noted()).flatten();
+    let list = stored.and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok()).unwrap_or_default();
+    tokio::task::spawn_blocking(move || list.iter().any(|h| crate::accounts::fits(&code, h))).await.ok()
+}
+/// বড় কাজের আগের কোড: অ্যাপের বা ব্যাকআপ; কোনটা চলল
+pub async fn second(tx: &Transaction<'_>, id: i32, raw: &str) -> Option<&'static str> {
+    let digits: String = raw.chars().filter(|c| !livo_core::js::is_ws(*c)).collect();
+    if digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_digit()) {
+        return spend(tx, "users", id, &digits).await.map(|()| "totp");
+    }
+    let code = spare(raw)?;
+    tx.query_opt("SELECT 1 FROM users WHERE id = $1 AND totp_enabled = true AND COALESCE(totp_secret, '') <> '' AND deleted_at IS NULL", &[&id]).await.noted()??;
+    backup(tx, id, &code).await?.then_some("backup_code")
 }
 /// সিক্রেট মিলিয়ে কোড খরচ; Err = "invalid_code" বা "totp_replay"
 pub async fn tried(tx: &Transaction<'_>, id: i32, sealed: &str, code: &str) -> Option<Result<(), &'static str>> {

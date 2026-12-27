@@ -37,7 +37,7 @@ async fn transmit(pool: &Arc<Db>, p: &Value) -> Result<(), &'static str> {
     if p["security"].is_object() {
         let s = &p["security"];
         let fields = s["fields"].as_array().into_iter().flatten().map(|f| (js::string(&f[0]), if f[1].is_null() { String::new() } else { js::string(&f[1]) })).collect();
-        return Event { icon: text(s, "icon"), title: text(s, "title"), fields, ..Event::default() }.send(pool).await;
+        return Event { icon: text(s, "icon"), title: text(s, "title"), fields, ip: text(s, "ip"), ..Event::default() }.send(pool).await;
     }
     wire::send(pool, Letter { text: text(p, "text").into(), kind: "deposit", ..Letter::default() }).await
 }
@@ -124,13 +124,18 @@ const WHY: [(&str, &str); 23] = [
     ("limit_user", "ইউজারের দৈনিক অটো-সীমা শেষ"),
     ("limit_day", "সব মিলিয়ে দৈনিক অটো-সীমা শেষ"),
 ];
+pub fn known(key: &str) -> bool {
+    WHY.iter().any(|w| w.0 == key)
+}
 pub fn why(failed: &[&str]) -> String {
     failed.iter().filter_map(|k| WHY.iter().find(|w| w.0 == *k)).map(|w| w.1).collect::<Vec<_>>().join("; ")
 }
 pub struct Checked {
     pub failed: Vec<&'static str>,
+    /// সব শর্ত, দেখার ক্রমে
+    pub all: Vec<(&'static str, bool)>,
     /// on, watch, off, none
-    mode: String,
+    pub mode: String,
     record: Value,
 }
 impl Checked {
@@ -159,7 +164,7 @@ pub async fn check(db: &impl GenericClient, tz: &str, p: &Value) -> Option<Check
     )
     .await?;
     if !r.is_object() {
-        return Some(Checked { failed: vec!["sms"], mode: "none".into(), record: Value::Null });
+        return Some(Checked { failed: vec!["sms"], all: vec![("sms", false)], mode: "none".into(), record: Value::Null });
     }
     let f = first(
         db,
@@ -208,7 +213,7 @@ pub async fn check(db: &impl GenericClient, tz: &str, p: &Value) -> Option<Check
         ("limit_day", paisa_signed(text(&f, "total")) + amount <= limit("everyone")),
     ];
     let mode = Some(text(&r, "mode")).filter(|m| !m.is_empty()).unwrap_or("none").into();
-    Some(Checked { failed: checks.iter().filter(|c| !c.1).map(|c| c.0).collect(), mode, record: r })
+    Some(Checked { failed: checks.iter().filter(|c| !c.1).map(|c| c.0).collect(), all: [("sms", true)].into_iter().chain(checks).collect(), mode, record: r })
 }
 
 // ---------- মেলানো ও জমা ----------
@@ -364,12 +369,12 @@ pub async fn asked(pool: &Arc<Db>, tz: &str, request: i32, method: &str) -> (boo
 }
 
 // ---------- ব্যালেন্সের হিসাব না মেলা ----------
-fn label(a: &Value) -> String {
+pub fn label(a: &Value) -> String {
     let num: Vec<char> = text(a, "account_number").chars().collect();
     format!("{} …{} ({})", text(a, "provider").to_uppercase(), num[num.len().saturating_sub(3)..].iter().collect::<String>(), text(a, "account_type"))
 }
 /// প্রথম (বা record-এর) না-মেলা SMS: (TrxID, থাকার কথা, SMS-এ, ফারাক)
-async fn gap(pool: &Arc<Db>, a: &Value, record: Option<i32>) -> Option<(String, String, String, String)> {
+pub async fn gap(pool: &Arc<Db>, a: &Value, record: Option<i32>) -> Option<(String, String, String, String)> {
     let balance = paisa_signed(a["balance"].as_str()?);
     let id = n(&a["id"]);
     let db = pool.get().await?;
@@ -395,7 +400,7 @@ async fn received(pool: &Arc<Db>, record: Option<i32>) -> String {
     format!("; যে নাম্বারে এসেছে: {} ({} {kind})", text(&a, "account_number"), text(&a, "provider"))
 }
 /// account: সারি বদলানোর পরের অবস্থা
-async fn announce(pool: &Arc<Db>, a: &Value, held: bool) {
+pub async fn announce(pool: &Arc<Db>, a: &Value, held: bool) {
     let key = format!("hold:{}", a["id"]);
     if !held {
         return clear(pool, &key, &format!("{}: ব্যালেন্স আবার মিলছে", label(a)), &[]).await;
@@ -412,7 +417,7 @@ async fn announce(pool: &Arc<Db>, a: &Value, held: bool) {
     raise(pool, &key, &format!("{}: ব্যালেন্স মিলছে না", label(a)), &lines).await;
 }
 /// ফাঁক ১ মিনিটের বেশি থাকলে hold; ফাঁকের hold ফাঁক ভরলে নিজে ওঠে। Some(true) = বসল, Some(false) = উঠল
-async fn refresh(tx: &Transaction<'_>, a: &mut Value) -> Option<Option<bool>> {
+pub async fn refresh(tx: &Transaction<'_>, a: &mut Value) -> Option<Option<bool>> {
     let id = n(&a["id"]);
     let w = first(tx, "SELECT COUNT(*)::int AS n, COALESCE(MIN(received_at) < NOW() - INTERVAL '60 seconds', false) AS late FROM sms_records WHERE account_id = $1 AND chain_state = 'waiting' AND balance IS NOT NULL", &[&id]).await?;
     if a["hold"] == false && w["late"] == true {

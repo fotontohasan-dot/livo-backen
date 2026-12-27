@@ -220,12 +220,9 @@ impl View {
     }
 }
 
-/// ?tab=; অচেনা রূপ হলে None
-pub fn tab(query: Option<&str>) -> Option<String> {
-    match query {
-        None | Some("") => Some("all".into()),
-        Some(q) => q.strip_prefix("tab=").filter(|t| (1..=20).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')).map(String::from),
-    }
+/// ?tab=
+pub fn tab(query: Option<&str>) -> String {
+    crate::pages::plain(query, &["tab"]).remove("tab").filter(|t| !t.is_empty()).map_or_else(|| "all".into(), |t| t.chars().take(20).collect())
 }
 
 // ---- নিজের বাজি ----
@@ -234,31 +231,24 @@ pub struct Page {
     limit: i64,
     /// (সময় মাইক্রোসেকেন্ডে, ধরন, id): এর পরের সারি
     before: Option<(i64, i32, i32)>,
+    /// পুরনো অ্যাপের কার্সার: শুধু বাজির id
+    older: Option<i64>,
     group: String,
     demo: Option<bool>,
 }
 impl Page {
-    pub fn parse(query: Option<&str>) -> Option<Page> {
-        let mut p = Page { limit: 50, before: None, group: String::new(), demo: None };
-        let mut seen = Vec::new();
-        for (k, v) in query.unwrap_or_default().split('&').filter(|s| !s.is_empty()).map(|s| s.split_once('=')).collect::<Option<Vec<_>>>()? {
-            (!seen.contains(&k)).then_some(())?;
-            seen.push(k);
-            let digits = |s: &str, max: usize| (!s.is_empty() && s.len() <= max && s.bytes().all(|b| b.is_ascii_digit())).then(|| s.parse::<i64>().ok()).flatten();
-            match k {
-                "limit" => p.limit = Some(digits(v, 6)?).filter(|n| *n > 0).unwrap_or(50).min(100),
-                "status" => p.group = Some(v).filter(|v| v.bytes().all(|b| b.is_ascii_lowercase()))?.into(),
-                "demo" => p.demo = Some(match v { "1" => true, "0" => false, _ => return None }),
-                "before" => {
-                    let mut parts = v.split('_');
-                    let (at, kind, id) = (digits(parts.next()?, 18)?, digits(parts.next()?, 1)?, digits(parts.next()?, 9)?);
-                    (parts.next().is_none() && kind < 2).then_some(())?;
-                    p.before = Some((at, kind as i32, id as i32));
-                }
-                _ => return None,
-            }
-        }
-        Some(p)
+    pub fn parse(query: Option<&str>) -> Page {
+        let q = crate::pages::plain(query, &["limit", "before", "status", "demo"]);
+        let get = |k: &str| q.get(k).map_or("", String::as_str);
+        let digits = |s: &str, max: usize| (!s.is_empty() && s.len() <= max && s.bytes().all(|b| b.is_ascii_digit())).then(|| s.parse::<i64>().ok()).flatten();
+        let parts: Vec<&str> = get("before").split('_').collect();
+        let before = match parts[..] {
+            [at, kind @ ("0" | "1"), id] => digits(at, 18).zip(digits(id, 9)).map(|(at, id)| (at, i32::from(kind == "1"), id as i32)),
+            _ => None,
+        };
+        let older = if parts.len() == 1 && !parts[0].starts_with('0') { digits(parts[0], 9) } else { None };
+        let demo = match get("demo") { "1" => Some(true), "0" => Some(false), _ => None };
+        Page { limit: crate::reads::parse_int(get("limit")).filter(|n| *n != 0).unwrap_or(50).clamp(1, 100), before, older, group: get("status").to_lowercase(), demo }
     }
 }
 
@@ -375,7 +365,11 @@ fn acca(r: &Row) -> Option<Bet> {
 
 pub async fn my_bets(db: &Client, user: i32, page: &Page) -> Option<Bytes> {
     let micros = |t: &str| format!("(EXTRACT(EPOCH FROM {t}.created_at) * 1000000)::bigint");
-    let after = |t: &str, kind: i32| format!("AND ($3::bigint IS NULL OR ({}, {kind}, {t}.id) < ($3::bigint, $4::int, $5::int))", micros(t));
+    let after = |t: &str, kind: i32| match page.older {
+        Some(_) if kind == 0 => "AND false AND $3::bigint IS NULL AND $4::int IS NULL AND $5::int IS NULL".to_string(),
+        Some(n) => format!("AND {t}.id < {n} AND $3::bigint IS NULL AND $4::int IS NULL AND $5::int IS NULL"),
+        None => format!("AND ($3::bigint IS NULL OR ({}, {kind}, {t}.id) < ($3::bigint, $4::int, $5::int))", micros(t)),
+    };
     let filter = |col: &str| GROUPS.iter().find(|g| g.0 == page.group).map_or(String::new(), |g| format!("AND {col} {}", g.1));
     let demo = |col: &str| page.demo.map_or(String::new(), |d| format!("AND COALESCE({col}, false) = {d}"));
     let more = page.limit + 1;
@@ -405,7 +399,7 @@ pub async fn my_bets(db: &Client, user: i32, page: &Page) -> Option<Bytes> {
     bets.truncate(page.limit as usize);
     let next = bets.last().filter(|_| has_more).map(|b| format!("{}_{}_{}", b.order.0, b.order.1, b.order.2));
     let mut body = json!({ "success": true, "bets": bets.into_iter().map(|b| b.shown).collect::<Vec<_>>(), "hasMore": has_more, "nextBefore": next });
-    if page.before.is_none() {
+    if page.before.is_none() && page.older.is_none() {
         let counts = |table: &str, extra: String| {
             let each = GROUPS.iter().map(|g| format!(", COUNT(*) FILTER (WHERE status {})::int", g.1)).collect::<String>();
             format!("SELECT COUNT(*)::int{each} FROM {table} WHERE user_id = $1 {extra}")
@@ -429,11 +423,10 @@ mod tests {
 
     #[test]
     fn queries() {
-        assert_eq!(Page::parse(Some("limit=500&status=won&demo=0&before=17_1_9")), Some(Page { limit: 100, before: Some((17, 1, 9)), group: "won".into(), demo: Some(false) }));
-        for bad in ["limit=x", "limit=5&limit=6", "before=5", "before=1_2_3", "demo=yes", "status=%41", "x=1", "limit"] {
-            assert_eq!(Page::parse(Some(bad)), None, "{bad}");
-        }
-        assert_eq!((tab(None).as_deref(), tab(Some("tab=goals")).as_deref(), tab(Some("tab=<b>"))), (Some("all"), Some("goals"), None));
+        assert_eq!(Page::parse(Some("limit=500&status=won&demo=0&before=17_1_9")), Page { limit: 100, before: Some((17, 1, 9)), older: None, group: "won".into(), demo: Some(false) });
+        assert_eq!(Page::parse(Some("limit=x&demo=2&before=17")), Page { limit: 50, before: None, older: Some(17), group: String::new(), demo: None });
+        assert_eq!(Page::parse(Some("before=17_2_9&x=1")), Page::parse(None));
+        assert_eq!((tab(None), tab(Some("tab=goals")), tab(Some("tab="))), ("all".into(), "goals".into(), "all".into()));
     }
 
     #[test]

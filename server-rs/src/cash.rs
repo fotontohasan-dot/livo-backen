@@ -1,5 +1,5 @@
 //! অ্যাডমিনের টাকা ও অ্যাকাউন্টের কাজ (routes/admin.js, adminAgents.js, adminTickets.js, adminLeaderboard.js, payment.js): টাকা যোগ-বিয়োগ, ফ্রি বেট, জমা-উত্তোলন মেটানো,
-//! এজেন্টের ব্যালেন্স, ডিপোজিট নাম্বার, প্রোফাইল বদল, PIN রিসেট, অ্যাডমিন বানানো ও সরানো। নিয়ম desk.rs-এর মতোই: শুধু সফলটা, নইলে None।
+//! এজেন্টের ব্যালেন্স, ডিপোজিট নাম্বার, প্রোফাইল বদল, PIN রিসেট, অ্যাডমিন বানানো ও সরানো। নিয়ম desk.rs-এর মতোই।
 use livo_core::{js, money, password};
 use serde_json::{json, Map, Value};
 
@@ -18,7 +18,7 @@ pub fn find(path: &str) -> Option<Deed> {
     let twice = |name, permission| Some(Deed { name, permission, recent: true, twice: true, ..Deed::default() });
     let till = |name, permission| Some(Deed { name, permission, recent: true, money: true, ..Deed::default() });
     let code = |name, permission, code| Some(Deed { name, permission, code, ..Deed::default() });
-    let id = |s: &str| s.parse::<i32>().ok().filter(|n| *n > 0 && n.to_string() == s);
+    let id = crate::desk::number;
     let with = |n: &str, d: Option<Deed>| id(n).and_then(|id| d.map(|d| Deed { id, ..d }));
     if let Some(p) = path.strip_prefix("/payment/admin/") {
         let side = |d: Option<Deed>| d.map(|d| Deed { side: true, ..d });
@@ -107,9 +107,11 @@ fn fill(text: String, list: &[(&str, &str)]) -> String {
 impl Desk<'_> {
     /// ফর্মের টাকার ঘর: ১ থেকে max, পূর্ণ সংখ্যা (middleware/validate.js requireAmount)
     pub fn amount(&self, max: i32) -> Option<i32> {
-        let raw = js::trim(self.f.text("amount")?);
-        (raw.len() <= 9 && !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit())).then_some(())?;
-        raw.parse::<i32>().ok().filter(|n| (1..=max).contains(n))
+        let n = match self.f.raw("amount") {
+            serde_json::Value::Null => return None,
+            v => js::number(&js::string(v)),
+        };
+        (n.fract() == 0.0 && (1.0..=f64::from(max)).contains(&n)).then_some(n as i32)
     }
     fn alert(&self, icon: &str, title: &str, fields: Value) -> Value {
         json!(["alert", { "icon": icon, "title": title, "fields": fields }])
@@ -120,7 +122,7 @@ impl Desk<'_> {
         let clash = self
             .row("SELECT 1 AS x FROM security_reset_actions WHERE user_id = $1 AND admin_id = $2 AND action = 'code_viewed' UNION ALL SELECT 1 FROM password_reset_requests WHERE user_id = $1 AND revealed_by = $2 LIMIT 1", &[&user, &self.me])
             .await?;
-        clash.is_null().then_some(())?;
+        clash.is_null().then_some(()).or_else(|| self.deny(if action == "pin_reset" { self.from("/admin") } else { format!("/admin/users/{user}") }, "admin_reset_same_staff"))?;
         self.run("INSERT INTO security_reset_actions (user_id, admin_id, action) VALUES ($1, $2, $3)", &[&user, &self.me, &action]).await.map(|_| ())
     }
     /// ইউজারের সব সেশন বাতিল (services/deviceTracking.js revokeAllOtherSessions); ফেরত: বন্ধ হওয়া সেশনগুলো
@@ -149,7 +151,7 @@ impl Desk<'_> {
         Some(match d.name {
             "broadcast" => {
                 let (title, message) = (f.clean("title", 150)?, f.clean("message", 500)?);
-                (!title.is_empty() && !message.is_empty()).then_some(())?;
+                (!title.is_empty() && !message.is_empty()).then_some(()).or_else(|| self.deny("/admin/notifications", "admin_title_and_message_required"))?;
                 let kind = ["announcement", "system", "info", "success", "error"].into_iter().find(|k| f.text("type") == Some(*k)).unwrap_or("announcement");
                 let n = self.run("INSERT INTO notifications (user_id, title, message, type, category) SELECT id, $1, $2, $3, 'message' FROM users", &[&title, &message, &kind]).await?;
                 self.run("INSERT INTO notification_broadcasts (admin_id, admin_username, title, message, type, recipient_count) VALUES ($1,$2,$3,$4,$5,$6)", &[&me, &self.name, &title, &message, &kind, &(n as i32)]).await?;
@@ -159,28 +161,32 @@ impl Desk<'_> {
                     .job(json!(["broadcast", { "title": title, "message": message, "type": kind, "category": "message" }]))
             }
             "user-edit" => {
-                self.may_touch(id).await?;
                 let old = self.row("SELECT username, email, phone FROM users WHERE id = $1 FOR UPDATE", &[&id]).await?;
+                if old.is_null() {
+                    return self.deny("/admin/users", "admin_user_not_found_x");
+                }
+                self.may_touch(id, profile.clone()).await?;
+                let no = |key: &str| self.deny::<()>(profile.clone(), key);
                 let was = |k: &str| old[k].as_str().map(String::from);
                 let name = if f.has("username") { js::trim(f.text("username")?).to_string() } else { was("username")? };
                 let email = if f.has("email") { some(js::trim(f.text("email")?)).map(String::from) } else { was("email") };
-                let number = match js::trim(f.text("phone")?) {
-                    "" if f.has("phone") => None,
-                    _ if !f.has("phone") => was("phone"),
-                    raw => Some(if Some(raw) == old["phone"].as_str() { raw.to_string() } else { phone(raw)? }),
-                };
+                let number = if f.has("phone") { phone(js::trim(f.text("phone")?)) } else { was("phone") };
                 let (new_name, new_mail, new_phone) = (Some(&name) != was("username").as_ref(), email != was("email"), number != was("phone"));
-                (!new_name || good_username(&name)).then_some(())?;
-                email.as_deref().is_none_or(|e| e.split_once('@').is_some_and(|(a, b)| !a.is_empty() && !b.contains('@') && b.len() >= 3 && b[1..b.len() - 1].contains('.')) && !e.chars().any(js::is_ws) && e.is_ascii()).then_some(())?;
-                (!new_phone || number.as_deref().is_none_or(|p| (8..=15).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit()))).then_some(())?;
-                (email.is_some() || number.is_some()).then_some(())?;
+                (!new_name || good_username(&name)).then_some(()).or_else(|| no("auth_username_format_invalid"))?;
+                email.as_deref().is_none_or(|e| e.split_once('@').is_some_and(|(a, b)| !a.is_empty() && !b.contains('@') && b.char_indices().any(|(i, c)| c == '.' && i > 0 && i + 1 < b.len())) && !e.chars().any(js::is_ws)).then_some(()).or_else(|| no("auth_email_format_invalid"))?;
+                (!new_phone || number.as_deref().is_none_or(|p| (8..=15).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit()))).then_some(()).or_else(|| no("admin_phone_format_invalid"))?;
+                (email.is_some() || number.is_some()).then_some(()).or_else(|| no("admin_email_or_phone_required"))?;
                 let taken = self
                     .row(
-                        "SELECT 1 AS x FROM users WHERE id <> $1 AND (($5 AND LOWER(username) = LOWER($2::text)) OR ($6 AND LOWER(email) = LOWER($3::text)) OR ($7 AND phone = $4::text)) LIMIT 1",
+                        "SELECT $5 AND EXISTS (SELECT 1 FROM users WHERE id <> $1 AND LOWER(username) = LOWER($2::text)) AS a, $6 AND EXISTS (SELECT 1 FROM users WHERE id <> $1 AND LOWER(email) = LOWER($3::text)) AS b, $7 AND EXISTS (SELECT 1 FROM users WHERE id <> $1 AND phone = $4::text) AS c",
                         &[&id, &name, &email, &number, &new_name, &new_mail, &new_phone],
                     )
                     .await?;
-                taken.is_null().then_some(())?;
+                for (k, key) in [("a", "admin_username_taken"), ("b", "admin_email_taken"), ("c", "admin_phone_taken")] {
+                    if taken[k] == true {
+                        no(key)?;
+                    }
+                }
                 self.run(
                     "UPDATE users SET username=$1, email=$2, phone=$3, email_verified = CASE WHEN $5 THEN false ELSE email_verified END, verification_token = CASE WHEN $5 THEN NULL ELSE verification_token END, verification_token_expiry = CASE WHEN $5 THEN NULL ELSE verification_token_expiry END WHERE id=$4",
                     &[&name, &email, &number, &id, &new_mail],
@@ -206,9 +212,13 @@ impl Desk<'_> {
                     .job(self.audit("USER_PROFILE_EDITED", "security", if new_mail { "high" } else { "medium" }, json!({ "targetUserId": id, "changed": changed, "emailReVerificationRequired": new_mail })))
             }
             "user-delete" => {
-                (id != me).then_some(())?;
-                self.may_touch(id).await?;
-                let name = self.row("SELECT username FROM users WHERE id = $1 FOR UPDATE", &[&id]).await?["username"].as_str()?.to_string();
+                (id != me).then_some(()).or_else(|| self.deny("/admin/users", "admin_cannot_delete_self"))?;
+                self.may_touch(id, "/admin/users".into()).await?;
+                let u = self.row("SELECT username FROM users WHERE id = $1 FOR UPDATE", &[&id]).await?;
+                if u.is_null() {
+                    return self.deny("/admin/users", "admin_user_not_found_x");
+                }
+                let name = u["username"].as_str()?.to_string();
                 let sids = self.sign_off(id).await?;
                 // টাকার বা খেলার কোনো সারি থাকলে ডাটাবেস মুছতে দেয় না; তখন নাম-পরিচয় মুছে অ্যাকাউন্ট বন্ধ
                 self.tx.batch_execute("SAVEPOINT gone").await.noted()?;
@@ -244,19 +254,22 @@ impl Desk<'_> {
                     .job(json!(["gone", sids]))
             }
             "hold-clear" => {
-                self.may_touch(id).await?;
+                if self.row("SELECT 1 AS x FROM users WHERE id = $1", &[&id]).await?.is_null() {
+                    return self.deny("/admin/users", "admin_user_not_found_x");
+                }
+                self.may_touch(id, profile.clone()).await?;
                 let hours = self.row("SELECT value::text AS v FROM site_settings WHERE key = 'post_reset_hold_hours'", &[]).await?;
-                let hours = js::trim(hours["v"].as_str()?).parse::<i32>().ok().filter(|h| (1..=720).contains(h))?;
+                let hours = crate::payments::hold_hours(hours["v"].as_str());
                 let last = "GREATEST(password_reset_at, password_direct_reset_at)";
                 let r = self.row(&format!("SELECT 1 AS x FROM users WHERE id = $1 AND COALESCE({last} + make_interval(hours => $2::int) > NOW() AND (post_reset_hold_cleared_at IS NULL OR post_reset_hold_cleared_at < {last}), false) FOR UPDATE"), &[&id, &hours]).await?;
-                r.is_object().then_some(())?;
+                r.is_object().then_some(()).or_else(|| self.deny(profile.clone(), "aud_hold_none"))?;
                 self.claim(id, "hold_cleared").await?;
                 self.run("UPDATE users SET post_reset_hold_cleared_at = clock_timestamp() WHERE id = $1", &[&id]).await?;
                 Done::to(profile).say(say("aud_hold_cleared")).job(self.audit("POST_RESET_HOLD_CLEARED", "security", "high", json!({ "targetUserId": id })))
             }
             "pin-reset" => {
                 let to = self.back.clone()?;
-                self.may_touch(id).await?;
+                self.may_touch(id, to.clone()).await?;
                 self.claim(id, "pin_reset").await?;
                 let n = self.run("UPDATE users SET withdraw_pin_hash=NULL, withdraw_pin_updated_at=NOW(), withdraw_pin_admin_reset_at=clock_timestamp(), withdraw_pin_failed_attempts=0, withdraw_pin_locked_until=NULL WHERE id=$1", &[&id]).await?;
                 (n == 1).then_some(())?;
@@ -308,21 +321,21 @@ impl Desk<'_> {
             }
             "hold-policy" => {
                 let raw = js::trim(f.text("post_reset_hold_hours")?);
-                ((1..=3).contains(&raw.len()) && raw.bytes().all(|b| b.is_ascii_digit())).then_some(())?;
-                let next = raw.parse::<i32>().ok().filter(|h| *h <= 720)?.to_string();
+                let hours = Some(raw).filter(|r| (1..=3).contains(&r.len()) && r.bytes().all(|b| b.is_ascii_digit())).and_then(|r| r.parse::<i32>().ok()).filter(|h| *h <= 720);
+                let next = hours.or_else(|| self.deny("/admin/settings", "adms_wpolicy_invalid"))?.to_string();
                 let old = self.set("post_reset_hold_hours", &next).await?.unwrap_or_else(|| "0".into());
                 let out = Done::to("/admin/settings").say(say("adms_wpolicy_saved")).job(json!(["settings"]));
-                if old == next { out } else { out.job(self.audit("WITHDRAW_POLICY_CHANGED", "settings", "high", json!({ "key": "post_reset_hold_hours", "old": old, "new": next, "secondFactor": "totp" }))) }
+                if old == next { out } else { out.job(self.audit("WITHDRAW_POLICY_CHANGED", "settings", "high", json!({ "key": "post_reset_hold_hours", "old": old, "new": next, "secondFactor": self.factor }))) }
             }
             "commission" => {
                 let key = "commission_enforcement_enabled";
-                let next = Some(f.text(key)?).filter(|v| *v == "true" || *v == "false")?;
+                let next = f.text(key).and_then(|v| ["true", "false"].into_iter().find(|x| *x == v)).or_else(|| self.deny("/admin/settings", "adms_save_error"))?;
                 let old = self.set(key, next).await?;
                 Done::to("/admin/settings").say(say("adms_comm_saved")).job(json!(["settings"])).job(self.audit(
                     "COMMISSION_ENFORCEMENT_CHANGED",
                     "settings",
                     "high",
-                    json!({ "key": key, "old": if old.as_deref() == Some("true") { "true" } else { "false" }, "new": next, "secondFactor": "totp" }),
+                    json!({ "key": key, "old": if old.as_deref() == Some("true") { "true" } else { "false" }, "new": next, "secondFactor": self.factor }),
                 ))
             }
             "promote" => {
@@ -330,7 +343,9 @@ impl Desk<'_> {
                 let r = self
                     .row("UPDATE users SET must_reset_password = (role <> 'admin' OR COALESCE(must_reset_password, false)), role = 'admin', role_key = COALESCE(role_key, 'super_admin') WHERE username = $1 RETURNING id, role_key", &[&name])
                     .await?;
-                r.is_object().then_some(())?;
+                if r.is_null() {
+                    return Some(Done::to("/admin/settings"));
+                }
                 let user = int(&r["id"])?;
                 Done::to("/admin/settings")
                     .log("ADMIN_PROMOTE", format!("{name} কে অ্যাডমিন করা হয়েছে"))
@@ -341,9 +356,10 @@ impl Desk<'_> {
                     .job(self.audit("ROLE_CHANGED", "role", "high", json!({ "targetUserId": user, "targetUsername": name, "newRole": "admin" })))
             }
             "demote" => {
-                (id != me).then_some(())?;
+                if id == me {
+                    return Some(Done::to("/admin/settings"));
+                }
                 let old = self.row("SELECT role_key FROM users WHERE id = $1 FOR UPDATE", &[&id]).await?;
-                old.is_object().then_some(())?;
                 self.run("UPDATE users SET role = 'user', role_key = NULL WHERE id = $1", &[&id]).await?;
                 // ডিভাইসের খাতায় নেই এমন সেশনও (অ্যাডমিন লগইন); আগের কোনোটা যেন এক মুহূর্তও না চলে
                 self.run("UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL", &[&id]).await?;
@@ -373,13 +389,16 @@ impl Desk<'_> {
                     ("mode", "withdrawal_window_mode", |m| ["auto", "open", "closed"].contains(&m).then(|| m.to_string())),
                     ("start", "withdrawal_window_start", clock),
                     ("end", "withdrawal_window_end", clock),
-                    ("timezone", "withdrawal_window_timezone", |z| matches!(js::trim(z), "Asia/Dhaka" | "UTC").then(|| js::trim(z).to_string())),
+                    ("timezone", "withdrawal_window_timezone", |z| Some(js::trim(z).to_string())),
                 ];
                 let mut seen = Map::new();
+                if f.has("timezone") && self.row("SELECT 1 AS x FROM pg_timezone_names WHERE name = $1", &[&js::trim(f.text("timezone")?)]).await?.is_null() {
+                    return self.deny("/payment/admin/withdrawal-window", "common_save_failed");
+                }
                 for (field, key, read) in list {
                     if f.has(field) {
                         let raw = f.text(field)?;
-                        self.set(key, &read(raw)?).await?;
+                        self.set(key, &read(raw).or_else(|| self.deny("/payment/admin/withdrawal-window", "common_save_failed"))?).await?;
                         seen.insert(field.into(), raw.into());
                     }
                 }
@@ -388,24 +407,23 @@ impl Desk<'_> {
             n if n.starts_with("agent-") => self.agent(d).await?,
             "rank-ban" => {
                 let r = self.row("UPDATE users SET is_banned = NOT COALESCE(is_banned, false), banned_by_agent = false WHERE id = $1 AND role = 'user' AND role_key IS NULL RETURNING is_banned, username", &[&id]).await?;
-                r.is_object().then_some(())?;
-                let (banned, name) = (r["is_banned"] == true, r["username"].as_str()?);
                 let mut query = String::new();
                 for k in ["page", "search", "status"] {
                     if let Some(v) = some(f.text(k)?) {
                         query.push_str(&format!("{k}={}&", crate::panel::encode(v)));
                     }
                 }
+                if r.is_null() {
+                    return self.stop(Done::to(format!("/admin/leaderboard?{query}error={}", crate::desk::encode(&say("admin_user_not_found_dot")))));
+                }
+                let (banned, name) = (r["is_banned"] == true, r["username"].as_str()?);
                 Done::to(format!("/admin/leaderboard?{query}saved=1"))
                     .log(if banned { "USER_BAN" } else { "USER_UNBAN" }, format!("লিডারবোর্ড পেজ থেকে {name} (#{id}) কে {} করা হয়েছে", if banned { "ব্যান" } else { "আনব্যান" }))
                     .job(json!(["cache", "leaderboard:top50"]))
                     .job(self.audit(if banned { "USER_BANNED" } else { "USER_UNBANNED" }, "security", if banned { "high" } else { "medium" }, json!({ "userId": id, "username": name, "source": "admin_leaderboard" })))
             }
             "prize-paid" => {
-                let months = match f.text("months")? {
-                    "" => 1,
-                    m => Some(m).filter(|m| m.len() <= 3 && m.bytes().all(|b| b.is_ascii_digit()))?.parse::<i32>().ok().filter(|m| *m > 0)?,
-                };
+                let months = crate::reads::parse_int(f.text("months")?).filter(|m| *m != 0).unwrap_or(1);
                 let notes = match f.text("notes")? {
                     "" => None,
                     n => Some(cut(js::trim(n), 300)?),
@@ -413,7 +431,9 @@ impl Desk<'_> {
                 let r = self
                     .row("UPDATE referral_contest_payouts SET status = 'paid', paid_at = NOW(), paid_by = $2, paid_by_username = $3, notes = $4 WHERE id = $1 AND status = 'pending' RETURNING contest_month, rank, username, prize_label", &[&id, &me, &self.name, &notes])
                     .await?;
-                r.is_object().then_some(())?;
+                if r.is_null() {
+                    return self.stop(Done::to(format!("/admin/leaderboard/contest/payouts?months={months}&error={}", crate::desk::encode(&say("admin_record_not_found_or_paid")))));
+                }
                 Done::to(format!("/admin/leaderboard/contest/payouts?months={months}&saved=1"))
                     .log("REFERRAL_CONTEST_PAYOUT_MARKED_PAID", format!("রেফারেল কনটেস্ট প্রাইজ প্রদান নিশ্চিত: {} মাসের #{} স্থান ({}, {})", r["contest_month"].as_str()?, r["rank"], r["username"].as_str()?, r["prize_label"].as_str().and_then(some).unwrap_or("—")))
                     .job(self.audit("REFERRAL_CONTEST_PAYOUT_MARKED_PAID", "financial", "medium", json!({ "payoutId": id, "contestMonth": r["contest_month"], "rank": r["rank"], "username": r["username"], "prize": r["prize_label"] })))
@@ -422,7 +442,7 @@ impl Desk<'_> {
                 let title = cut(js::trim(f.text("title")?), 200).filter(|t| !t.is_empty())?;
                 let date = f.text("event_date")?;
                 let b = date.as_bytes();
-                (matches!(b.len(), 10 | 16) && b.iter().enumerate().all(|(i, c)| match i { 4 | 7 => *c == b'-', 10 => *c == b'T', 13 => *c == b':', _ => c.is_ascii_digit() })).then_some(())?;
+                (matches!(b.len(), 10 | 16 | 19) && b.iter().enumerate().all(|(i, c)| match i { 4 | 7 => *c == b'-', 10 => *c == b'T', 13 | 16 => *c == b':', _ => c.is_ascii_digit() })).then_some(())?;
                 let t = |k: &str| f.text(k).map(some);
                 let r = self
                     .row(
@@ -433,12 +453,14 @@ impl Desk<'_> {
                 Done::to("/admin/tickets").say(say("admin_ticket_event_created")).log("TICKET_EVENT_CREATED", redact::text(&format!("{title} (#{})", int(&r["id"])?))).job(json!(["hosts"]))
             }
             "event-seats" => {
-                let name = cut(js::trim(f.text("name")?), 100).filter(|n| !n.is_empty())?;
+                let name = cut(js::trim(f.text("name")?), 100)?;
                 let read = |k: &str, min: i64, max: i64, decimals: i64| money::parse_number(&json!({ "raw": f.text(k)?, "min": min, "max": max, "decimals": decimals })).as_f64();
-                let each = if f.text("max_per_user")?.is_empty() { 4.0 } else { read("max_per_user", 1, 100, 0)? };
+                let each = if f.text("max_per_user")?.is_empty() { Some(4.0) } else { read("max_per_user", 1, 100, 0) };
+                let (price, seats) = (read("price", 0, 1_000_000, 2), read("total_qty", 1, 1_000_000, 0));
+                let (Some(each), Some(price), Some(seats), false) = (each, price, seats, name.is_empty()) else { return self.deny("/admin/tickets", "admin_number_invalid") };
                 self.run(
                     "INSERT INTO ticket_categories (event_id, name, price, total_qty, max_per_user) VALUES ($1::int,$2,$3::float8::numeric,$4::float8::int,$5::float8::int)",
-                    &[&id, &name, &read("price", 0, 1_000_000, 2)?, &read("total_qty", 1, 1_000_000, 0)?, &each],
+                    &[&id, &name, &price, &seats, &each],
                 )
                 .await?;
                 Done::to("/admin/tickets").say(say("admin_ticket_category_added"))
@@ -474,8 +496,7 @@ impl Desk<'_> {
     async fn payment(&self, d: &Deed) -> Option<Done> {
         let (f, id) = (self.f, d.id);
         let till = approve::Desk { tx: self.tx, tz: self.tz };
-        let a = till.locked(id).await??;
-        (a.deposit == d.name.starts_with("deposit")).then_some(())?;
+        let a = till.locked(id).await?.filter(|a| a.deposit == d.name.starts_with("deposit")).or_else(|| self.refuse(400, json!({ "success": false, "error": self.say.get("payment_request_not_found_or_processed") })))?;
         let yes = d.name.ends_with("yes");
         let (word, thing) = if a.deposit { ("Deposit", "depositId") } else { ("Withdrawal", "withdrawId") };
         let mut details = json!({ thing: id, "userId": a.user, "amount": a.amount });
@@ -514,20 +535,31 @@ impl Desk<'_> {
     /// ডিপোজিট নাম্বার যোগ, বদল, চালু-বন্ধ, মোছা
     async fn method(&self, d: &Deed) -> Option<Done> {
         let (f, me) = (self.f, self.me);
-        let to = Done::to("/payment/admin/payment-methods");
+        const PAGE: &str = "/payment/admin/payment-methods";
+        let to = Done::to(PAGE);
+        if d.name == "method-status" && !["active", "inactive"].contains(&f.text("status")?) {
+            return self.tell(PAGE, "অবৈধ স্ট্যাটাস।");
+        }
         let old = match d.name {
             "method-add" => Value::Null,
-            _ => self.row("SELECT * FROM payment_methods WHERE id = $1 AND deleted_at IS NULL FOR UPDATE", &[&d.id]).await.filter(Value::is_object)?,
+            _ => self.row("SELECT * FROM payment_methods WHERE id = $1 AND deleted_at IS NULL FOR UPDATE", &[&d.id]).await?,
         };
+        if old.is_null() && d.name != "method-add" {
+            return self.tell(PAGE, "পেমেন্ট মেথড পাওয়া যায়নি।");
+        }
         let only = d.name == "method-status";
         let pick = |field: &str, col: &str| if !only && f.has(field) { Some(f.text(field)?.to_string()) } else { Some(old[col].as_str().unwrap_or("").to_string()) };
         let (action, event, new) = if d.name == "method-delete" {
             self.run("UPDATE payment_methods SET deleted_at = NOW(), status = 'inactive', updated_by = $1, updated_at = NOW() WHERE id = $2", &[&me, &d.id]).await?;
             ("deleted", "PAYMENT_METHOD_DELETED", old.clone())
         } else {
-            let method = pick("method", "method").filter(|m| METHODS.contains(&m.as_str()))?;
+            let method = pick("method", "method").filter(|m| METHODS.contains(&m.as_str())).or_else(|| self.tell(PAGE, "অবৈধ পেমেন্ট মেথড।"))?;
             let adding = d.name == "method-add";
-            let number = if adding || (!only && f.has("account_number")) { account(&method, f.text("account_number")?)? } else { old["account_number"].as_str()?.to_string() };
+            let number = if adding || (!only && f.has("account_number")) {
+                let raw = f.text("account_number")?;
+                let phone = ["bkash", "nagad", "rocket", "upay"].contains(&method.as_str());
+                account(&method, raw).or_else(|| self.tell(PAGE, if js::trim(raw).is_empty() { "অ্যাকাউন্ট নম্বর দিন।" } else if phone { "সঠিক ১১ ডিজিটের নম্বর দিন (01XXXXXXXXX)।" } else { "অ্যাকাউন্ট নম্বরে অবৈধ অক্ষর আছে।" }))?
+            } else { old["account_number"].as_str()?.to_string() };
             let name = if adding || (!only && f.has("account_name")) {
                 match f.text("account_name")? {
                     "" => None,
@@ -539,20 +571,25 @@ impl Desk<'_> {
             let status = if only { f.text("status")?.to_string() } else { pick("status", "status")? };
             let kind = pick("account_type", "account_type")?;
             let (good_status, good_kind) = (["active", "inactive"].contains(&status.as_str()), ["agent", "personal", "merchant"].contains(&kind.as_str()));
+            let twin = self.row("SELECT 1 AS x FROM payment_methods WHERE method = $1 AND account_number = $2 AND deleted_at IS NULL AND id <> $3", &[&method, &number, &d.id]).await?.is_object();
+            let twin = || (!twin).then_some(()).or_else(|| self.tell::<()>(PAGE, "এই মেথডে এই নম্বরটি ইতিমধ্যে আছে।"));
             if adding {
+                twin()?;
                 let (status, kind) = (if good_status { status } else { "active".into() }, if good_kind { kind } else { "personal".into() });
                 let new = self.row("INSERT INTO payment_methods (method, account_number, account_name, status, account_type, created_by, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $6) RETURNING *", &[&method, &number, &name, &status, &kind, &me]).await?;
                 ("created", "PAYMENT_METHOD_CREATED", new)
             } else {
-                (good_status && good_kind).then_some(())?;
+                good_status.then_some(()).or_else(|| self.tell(PAGE, "অবৈধ স্ট্যাটাস।"))?;
+                good_kind.then_some(()).or_else(|| self.tell(PAGE, "অবৈধ অ্যাকাউন্ট ক্যাটাগরি।"))?;
+                twin()?;
                 let new = self.row("UPDATE payment_methods SET method = $1, account_number = $2, account_name = $3, status = $4, account_type = $5, updated_by = $6, updated_at = NOW() WHERE id = $7 RETURNING *", &[&method, &number, &name, &status, &kind, &me, &d.id]).await?;
                 if only { ("status", "PAYMENT_METHOD_STATUS_CHANGED", new) } else { ("updated", "PAYMENT_METHOD_UPDATED", new) }
             }
         };
         let number = new["account_number"].as_str().filter(|n| n.is_ascii())?;
-        let details = json!({ "recordId": new["id"], "method": new["method"], "accountNumberMasked": masked(number), "secondFactor": "totp" });
+        let details = json!({ "recordId": new["id"], "method": new["method"], "accountNumberMasked": masked(number), "secondFactor": self.factor });
         let after = if action == "deleted" { Value::Null } else { new.clone() };
-        let out = to.job(json!(["cache", "payment_methods:active"])).job(self.audit(event, "settings", "medium", details)).job(json!(["method", { "action": action, "before": old, "after": after, "secondFactor": "totp" }]));
+        let out = to.job(json!(["cache", "payment_methods:active"])).job(self.audit(event, "settings", "medium", details)).job(json!(["method", { "action": action, "before": old, "after": after, "secondFactor": self.factor }]));
         Some(match action {
             "created" => out.say(self.say.get("payment_method_created")),
             "updated" => out.say(self.say.get("payment_method_updated")),
@@ -567,16 +604,24 @@ impl Desk<'_> {
         let say = |k: &str| self.say.get(k);
         let listed = f.text("back")? == "list";
         let to = |view: &str| if listed { "/admin/agents".to_string() } else { format!("/admin/agents/{id}?view={view}") };
-        let secret = |name: &str| {
+        let secret = |name: &str, to: String| {
             let (p, again) = (f.text("password")?, f.text("confirmPassword")?);
-            let v = password::validate(&json!({ "password": p, "own": [name], "minLength": 14, "minLengthReason": "x" }));
-            (p == again && v["valid"] == true).then(|| p.to_string())
+            if p != again {
+                return self.deny(to, "agent_err_password_mismatch");
+            }
+            let v = password::validate(&json!({ "password": p, "own": [name], "minLength": 14, "minLengthReason": "profile_password_min_length_admin" }));
+            if v["valid"] == true { Some(p.to_string()) } else { self.deny(to, v["reason"].as_str().unwrap_or("agent_err_generic")) }
         };
         Some(match d.name {
             "agent-add" => {
                 let name = js::trim(f.text("username")?);
-                good_username(name).then_some(())?;
-                let hash = self.accounts.hash(&secret(name)?).await?;
+                const PAGE: &str = "/admin/agents";
+                (f.text("password") == f.text("confirmPassword")).then_some(()).or_else(|| self.deny(PAGE, "agent_err_password_mismatch"))?;
+                good_username(name).then_some(()).or_else(|| self.deny(PAGE, "agent_err_username_format"))?;
+                let hash = self.accounts.hash(&secret(name, PAGE.into())?).await?;
+                if self.row("SELECT 1 AS x FROM agents WHERE LOWER(username) = LOWER($1)", &[&name]).await?.is_object() {
+                    return self.deny(PAGE, "agent_err_username_taken");
+                }
                 let link = || (0..10).map(|_| Some(char::from(b"abcdefghjkmnpqrstuvwxyz23456789"[below(31)? as usize]))).collect::<Option<String>>();
                 let r = self.row("INSERT INTO agents (username, password_hash, link_code, user_link_code, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING id", &[&name, &hash, &link()?, &link()?, &me]).await?;
                 let made = int(&r["id"])?;
@@ -588,6 +633,10 @@ impl Desk<'_> {
                 let note = cut(js::trim(f.text("note")?), 200)?;
                 let sql = if give { "UPDATE agents SET balance = balance + $2::int WHERE id = $1 AND deleted_at IS NULL RETURNING balance" } else { "UPDATE agents SET balance = balance - $2::int WHERE id = $1 AND deleted_at IS NULL AND balance >= $2::int RETURNING balance" };
                 let r = self.row(sql, &[&id, &amount]).await?;
+                if r.is_null() {
+                    let there = self.row("SELECT 1 AS x FROM agents WHERE id = $1 AND deleted_at IS NULL", &[&id]).await?.is_object();
+                    return self.deny(to("balance"), if there { "agent_err_insufficient" } else { "agent_err_not_found" });
+                }
                 let after = r["balance"].as_str()?;
                 self.run("INSERT INTO agent_ledger (agent_id, kind, amount, balance_after, admin_id, note) VALUES ($1, $2, $3::int, $4::text::numeric, $5, $6)", &[&id, &if give { "admin_credit" } else { "admin_debit" }, &amount, &after, &me, &some(&note)]).await?;
                 let after = js::num_str(js::number(after));
@@ -600,7 +649,7 @@ impl Desk<'_> {
                 let gone = d.name == "agent-delete";
                 let shut = gone || f.text("blocked")? == "1";
                 let n = if gone { self.run("UPDATE agents SET deleted_at = NOW(), is_blocked = true, session_version = session_version + 1 WHERE id = $1 AND deleted_at IS NULL", &[&id]).await? } else { self.run("UPDATE agents SET is_blocked = $2, session_version = session_version + 1 WHERE id = $1", &[&id, &shut]).await? };
-                (n == 1).then_some(())?;
+                (n == 1).then_some(()).or_else(|| self.deny(if gone { "/admin/agents".to_string() } else { to("settings") }, "agent_err_not_found"))?;
                 let users: Vec<Value> = rows(self.tx, "SELECT id FROM users WHERE agent_id = $1 ORDER BY id", &[&id]).await?.into_iter().map(|r| r["id"].clone()).collect();
                 let mut sids = Vec::new();
                 let mut out = Done::to(if gone { "/admin/agents".into() } else { to("settings") });
@@ -621,14 +670,16 @@ impl Desk<'_> {
                 }
             }
             "agent-password" => {
-                let name = self.row("SELECT username FROM agents WHERE id = $1", &[&id]).await?["username"].as_str()?.to_string();
-                let hash = self.accounts.hash(&secret(&name)?).await?;
+                (f.text("password") == f.text("confirmPassword")).then_some(()).or_else(|| self.deny(to("settings"), "agent_err_password_mismatch"))?;
+                let a = self.row("SELECT username FROM agents WHERE id = $1", &[&id]).await?;
+                let name = a["username"].as_str().map(String::from).or_else(|| self.deny(to("settings"), "agent_err_not_found"))?;
+                let hash = self.accounts.hash(&secret(&name, to("settings"))?).await?;
                 self.run("UPDATE agents SET password_hash = $2, session_version = session_version + 1 WHERE id = $1", &[&id, &hash]).await?;
                 Done::to(to("settings")).say(say("agent_password_done")).only("AGENT_PASSWORD", format!("এজেন্ট #{id}-এর পাসওয়ার্ড বদলানো হয়েছে"))
             }
             "agent-2fa" => {
                 let n = self.run("UPDATE agents SET totp_secret = NULL, totp_enabled = false, totp_last_used_step = NULL, session_version = session_version + 1 WHERE id = $1 AND deleted_at IS NULL", &[&id]).await?;
-                (n == 1).then_some(())?;
+                (n == 1).then_some(()).or_else(|| self.deny(to("settings"), "agent_err_not_found"))?;
                 Done::to(to("settings")).say(say("agent_2fa_reset_done")).only("AGENT_2FA_RESET", format!("এজেন্ট #{id}-এর 2FA রিসেট করা হয়েছে")).job(self.alert("🔐", "এজেন্টের 2FA রিসেট হয়েছে", json!([["এজেন্ট", format!("#{id}")]])))
             }
             _ => return None,
@@ -645,7 +696,7 @@ mod tests {
         assert_eq!(find("/admin/users/5/coins/add").map(|d| (d.name, d.id, d.code)), Some(("coins-add", 5, "COIN_ADD")));
         assert_eq!(find("/admin/agents/3/credit").map(|d| (d.name, d.recent, d.money)), Some(("agent-credit", true, true)));
         assert_eq!(find("/payment/admin/payment-methods/9/delete").map(|d| (d.name, d.side)), Some(("method-delete", true)));
-        for p in ["/admin/users/05/coins/add", "/admin/users/5/coins", "/payment/admin/approve/5", "/admin/agents/x/credit"] {
+        for p in ["/admin/users/0/coins/add", "/admin/users/5/coins", "/payment/admin/approve/5", "/admin/agents/x/credit"] {
             assert_eq!(find(p), None, "{p}");
         }
     }

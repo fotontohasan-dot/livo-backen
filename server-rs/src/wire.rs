@@ -231,12 +231,16 @@ fn trouble(kind: &str, provider: &str, details: &Value, hidden: u32, at: &str) -
 }
 /// একই সমস্যা ১৫ মিনিটে একবার (GAME_ALERT_THROTTLE_MINUTES)
 pub fn game(db: &Arc<Db>, kind: &str, provider: &str, details: Value) {
+    let key = if kind == "job_failed" { format!("job:{}", details["job"].as_str().unwrap_or("")) } else { format!("{kind}:{provider}") };
+    game_as(db, kind, provider, details, key);
+}
+/// key: এটা একই হলে আবার জানানোর আগে বিরতি
+pub fn game_as(db: &Arc<Db>, kind: &str, provider: &str, details: Value, key: String) {
     static STATE: LazyLock<Mutex<HashMap<String, (Instant, u32)>>> = LazyLock::new(Mutex::default);
     if std::env::var("GAME_ALERTS_ENABLED").as_deref() == Ok("false") {
         return;
     }
     let gap = std::env::var("GAME_ALERT_THROTTLE_MINUTES").ok().and_then(|v| v.trim().parse::<f64>().ok()).filter(|n| *n > 0.0).unwrap_or(15.0).max(1.0);
-    let key = if kind == "job_failed" { format!("job:{}", details["job"].as_str().unwrap_or("")) } else { format!("{kind}:{provider}") };
     let hidden = {
         let Ok(mut s) = STATE.lock() else { return };
         if let Some((at, n)) = s.get_mut(&key).filter(|(at, _)| at.elapsed() < Duration::from_secs_f64(gap * 60.0)) {

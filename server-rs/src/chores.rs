@@ -1,7 +1,7 @@
 //! সদস্যের ছোট কাজ: অন্য ডিভাইস থেকে লগআউট, নিজেকে বিরত রাখা, ইমেইল যাচাই (routes/profile.js, routes/auth.js),
 //! সাপোর্ট চ্যাট শুরু (routes/chat.js, services/supportReports.js) ও টিকেট কেনা (routes/tickets.js, services/tickets.js)।
 //!
-//! শুধু সফলটা Rust মেটায়; ভুল হলে None, কিছুই বদলায় না, আর বার্তা Node-এর। সকেট, Telegram, ইমেইল ও টিকেট বানানো পরে Node করে।
+//! ভুল হলে কিছুই বদলায় না, শুধু কারণটা জানানো হয় (Nope)। সকেট, Telegram, ইমেইল ও টিকেট বানানো পরে Node করে।
 use hyper::http::request::Parts;
 use hyper::{Response, StatusCode};
 use livo_core::{js, money};
@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio_postgres::Transaction;
 
-use crate::accounts::{fishy, form, hex, random_hex, Tally};
+use crate::accounts::{form, hex, random_hex, Tally};
 use crate::claims::below;
 use crate::db::Noted;
 use crate::limits::{Limit, Who, GUEST, USER};
@@ -40,6 +40,9 @@ const REPORT_FIELDS: [(&str, &str); 4] = [("senderNumber", "chat_report_sender")
 /// JS Date-এর মতো, মিলিসেকেন্ড পর্যন্ত
 const STAMP: &str = "to_char(created_at, 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')";
 
+/// সংখ্যা নয় এমন ডিভাইস নম্বর
+const BAD: i32 = i32::MIN;
+
 #[derive(Clone, PartialEq, Debug)]
 pub enum Chore {
     Device(i32),
@@ -61,7 +64,8 @@ impl Chore {
             "/chat/live-agent" => Chore::Agent,
             "/tickets/reserve" => Chore::Reserve,
             _ => match path.strip_prefix("/profile/devices/").and_then(|p| p.strip_suffix("/logout")) {
-                Some(id) => Chore::Device(id.parse().ok().filter(|n: &i32| *n > 0 && n.to_string() == id)?),
+                Some(id) if !id.contains('/') => Chore::Device(crate::reads::parse_int(&crate::accounts::lenient(id)).and_then(|n| i32::try_from(n).ok()).unwrap_or(BAD)),
+                Some(_) => return None,
                 None => {
                     let r = path.strip_prefix("/tickets/checkout/")?.strip_suffix("/pay")?;
                     Chore::Pay(reference(r)?.to_string())
@@ -94,13 +98,15 @@ fn read(kind: &str, body: &[u8], known: &[&str]) -> Option<HashMap<String, Strin
         "application/json" => serde_json::from_slice::<Map<String, Value>>(body)
             .ok()?
             .into_iter()
+            .filter(|(k, _)| known.contains(&k.as_str()))
             .map(|(k, v)| {
                 let v = match v {
-                    Value::String(s) => (!fishy(&s)).then_some(s)?,
-                    Value::Number(n) => n.as_i64()?.to_string(),
-                    _ => return None,
+                    Value::String(s) => s.replace('\0', ""),
+                    // সমস্যার ফর্মে সংখ্যা চলে না, লেখাই লাগে (toAscii)
+                    Value::Number(n) if !known.contains(&"senderNumber") => js::num_str(n.as_f64()?),
+                    _ => String::new(),
                 };
-                known.contains(&k.as_str()).then_some((k, v))
+                Some((k, v))
             })
             .collect(),
         "" if body.is_empty() => Some(HashMap::new()),
@@ -122,33 +128,36 @@ fn moment(s: &str) -> Option<String> {
     let days = match mo { 4 | 6 | 9 | 11 => 30, 2 if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) => 29, 2 => 28, 1..=12 => 31, _ => return None };
     (y >= 2020 && (1..=days).contains(&d) && h < 24 && mi < 60).then(|| s.replace('T', " "))
 }
-/// ফর্মের ঘরগুলো, REPORT_FIELDS-এর ক্রমে; কোনোটা ভুল হলে None
-fn report(f: &HashMap<String, String>, needs: &[&str]) -> Option<[Option<String>; 4]> {
+/// ফর্মের ঘরগুলো, REPORT_FIELDS-এর ক্রমে; Err = যে ঘরটা ভুল
+fn report(f: &HashMap<String, String>, needs: &[&str]) -> Result<[Option<String>; 4], &'static str> {
     let mut out: [Option<String>; 4] = Default::default();
     for (i, (field, _)) in REPORT_FIELDS.iter().enumerate() {
         let v = ascii(f.get(*field).map_or("", String::as_str));
         let v = if i < 2 { v.replace(|c: char| c == '-' || c.is_whitespace(), "") } else { v };
         if v.is_empty() {
-            (!needs.contains(field)).then_some(())?;
+            if needs.contains(field) {
+                return Err(field);
+            }
             continue;
         }
-        out[i] = Some(match i {
+        let good = match i {
             0 | 1 => {
                 let d = v.strip_prefix('+').unwrap_or(&v);
-                ((6..=20).contains(&d.len()) && d.bytes().all(|b| b.is_ascii_digit())).then_some(v)?
+                ((6..=20).contains(&d.len()) && d.bytes().all(|b| b.is_ascii_digit())).then_some(v)
             }
-            2 => ((4..=40).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')).then_some(v)?,
-            _ => moment(&v)?,
-        });
+            2 => ((4..=40).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')).then_some(v),
+            _ => moment(&v),
+        };
+        out[i] = Some(good.ok_or(*field)?);
     }
-    Some(out)
+    Ok(out)
 }
 fn topic(f: &HashMap<String, String>) -> Option<&'static (&'static str, &'static str, &'static str, Option<&'static [&'static str]>)> {
     TOPICS.iter().find(|t| f.get("category").is_some_and(|c| c == t.0))
 }
-/// অর্ডারের নম্বর; অন্য রকম হলে Node
+/// ঠিকানায় অর্ডারের নম্বর
 pub fn reference(r: &str) -> Option<&str> {
-    ((4..=40).contains(&r.len()) && r.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')).then_some(r)
+    (!r.is_empty() && !r.contains('/')).then_some(r)
 }
 /// services/tickets.js randomCode
 fn order_ref() -> Option<String> {
@@ -176,7 +185,30 @@ struct Made {
     leave: bool,
 }
 
+/// হয়নি: কারণ
+enum Nope {
+    Json(u16, Value),
+    /// (পাতা, বার্তার ধরন, বার্তা)
+    Page(&'static str, &'static str, String),
+}
+impl Chore {
+    /// কারণ জানা না থাকলে: ডাটাবেসের সমস্যা
+    fn trouble(&self, say: &Texts) -> Nope {
+        let page = |to, key| Nope::Page(to, "error", say.get(key));
+        match self {
+            Chore::Device(_) => page("/profile/security/devices", "profile_device_logout_failed"),
+            Chore::OtherDevices => page("/profile/security/devices", "common_retry_error"),
+            Chore::Exclude => page("/profile/responsible", "profile_msg_28"),
+            Chore::Resend => page("/profile", "auth_generic_error_retry"),
+            Chore::Report => Nope::Json(500, json!({ "error": say.get("chat_report_failed") })),
+            Chore::Agent => Nope::Json(500, json!({ "error": say.get("common_server_error_short") })),
+            Chore::Reserve | Chore::Pay(_) => Nope::Json(500, json!({ "success": false, "error": "SERVER_ERROR", "message": say.get("common_server_error_short") })),
+        }
+    }
+}
+
 struct Doer<'a> {
+    no: &'a std::sync::OnceLock<Nope>,
     tx: &'a Transaction<'a>,
     user: i32,
     sid: &'a str,
@@ -185,24 +217,44 @@ struct Doer<'a> {
     say: &'a Texts,
 }
 impl Doer<'_> {
+    /// সবসময় None, যাতে `?` দিয়ে বেরোনো যায়
+    fn no<T>(&self, why: Nope) -> Option<T> {
+        self.no.set(why).ok();
+        None
+    }
+    /// ফর্মের ভুল ঘর
+    fn wrong<T>(&self, field: &str) -> Option<T> {
+        self.no(Nope::Json(400, json!({ "error": self.say.get("chat_report_invalid"), "field": field })))
+    }
+    /// টিকেটের ভুল (routes/tickets.js fail)
+    fn ticket<T>(&self, status: u16, code: &str) -> Option<T> {
+        let key = match code {
+            "SOLD_OUT" => "tickets_sold_out",
+            "LIMIT_EXCEEDED" => "tickets_limit_exceeded",
+            "RESERVATION_EXPIRED" => "tickets_reservation_expired",
+            "INSUFFICIENT_FUNDS" => "balance_insufficient",
+            _ => "common_server_error_short",
+        };
+        self.no(Nope::Json(status, json!({ "success": false, "error": code, "message": self.say.get(key) })))
+    }
     async fn run(&self, sql: &str, args: &[&(dyn tokio_postgres::types::ToSql + Sync)]) -> Option<u64> {
         self.tx.execute(sql, args).await.noted()
     }
 
     async fn go(&self, c: &Chore) -> Option<Made> {
         match c {
+            Chore::Device(BAD) => None,
             Chore::Device(id) => {
                 let row = self.tx.query_opt("SELECT sid::text, device_name::text FROM device_sessions WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL FOR UPDATE", &[id, &self.user]).await.noted()?;
                 let made = Made { to: "/profile/security/devices", say: self.say.get("profile_device_logged_out"), ..Made::default() };
                 let Some(row) = row else { return Some(made) };
                 let sid: String = row.try_get(0).noted()?;
-                // নিজের এই ডিভাইস: সেশন মুছে আবার লেখা Node-এর মতোই হোক
-                (sid != self.sid).then_some(())?;
+                let mine = sid == self.sid;
                 self.run("UPDATE device_sessions SET revoked_at = NOW() WHERE id = $1", &[id]).await?;
                 self.run("DELETE FROM user_sessions WHERE sid = $1", &[&sid]).await?;
                 self.run("UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL AND family_id IN (SELECT family_id FROM refresh_tokens WHERE user_id = $1 AND sid = $2)", &[&self.user, &sid]).await?;
                 let name = row.try_get::<_, Option<String>>(1).noted()?.filter(|n| !n.is_empty()).unwrap_or_else(|| sid.clone());
-                Some(Made { tell: Some(json!({ "what": "device", "gone": [sid], "name": name })), ..made })
+                Some(Made { tell: Some(json!({ "what": "device", "gone": [sid], "name": name })), leave: mine, to: if mine { "/login" } else { made.to }, ..made })
             }
             Chore::OtherDevices => {
                 self.run("UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL AND family_id NOT IN (SELECT family_id FROM refresh_tokens WHERE user_id = $1 AND sid = $2 AND revoked_at IS NULL)", &[&self.user, &self.sid]).await?;
@@ -213,13 +265,20 @@ impl Doer<'_> {
                 Some(Made { to: "/profile/security/devices", say, tell: (!gone.is_empty()).then(|| json!({ "what": "devices", "gone": gone })), ..Made::default() })
             }
             Chore::Exclude => {
-                let days = money::parse_number(&json!({ "raw": self.f.get("days")?, "min": 1, "max": 3650, "decimals": 0 })).as_f64()? as i32;
+                let days = money::parse_number(&json!({ "raw": self.f.get("days").map_or("", String::as_str), "min": 1, "max": 3650, "decimals": 0 })).as_f64();
+                let Some(days) = days.map(|d| d as i32) else { return self.no(Nope::Page("/profile/responsible", "error", self.say.get("profile_msg_29"))) };
                 self.run("UPDATE users SET self_exclude_until = (NOW() AT TIME ZONE 'UTC') + make_interval(days => $1) WHERE id = $2", &[&days, &self.user]).await?;
                 self.run("DELETE FROM user_sessions WHERE sid = $1", &[&self.sid]).await?;
                 Some(Made { to: "/login", tell: Some(json!({ "what": "excluded" })), leave: true, ..Made::default() })
             }
             Chore::Resend => {
                 let token = random_hex(32)?;
+                let r = self.tx.query_opt("SELECT COALESCE(email, '') <> '', COALESCE(email_verified, false), COALESCE(last_verification_sent_at > (NOW() AT TIME ZONE 'UTC') - INTERVAL '60 seconds', false) FROM users WHERE id = $1 FOR UPDATE", &[&self.user]).await.noted()?;
+                let is = |i: usize| r.as_ref().and_then(|r| r.try_get::<_, bool>(i).noted()).unwrap_or(false);
+                let why = if !is(0) { Some(("error", "auth_no_email_on_account")) } else if is(1) { Some(("success", "auth_email_already_verified")) } else if is(2) { Some(("error", "auth_resend_cooldown")) } else { None };
+                if let Some((kind, key)) = why {
+                    return self.no(Nope::Page("/profile", kind, self.say.get(key)));
+                }
                 let mail: String = self
                     .tx
                     .query_opt(
@@ -268,12 +327,17 @@ impl Doer<'_> {
     }
 
     async fn report(&self) -> Option<Made> {
-        let (name, label, _, needs) = topic(self.f)?;
-        let data = report(self.f, (*needs)?)?;
+        let Some((name, label, _, Some(needs))) = topic(self.f) else { return self.wrong("category") };
+        let data = match report(self.f, needs) {
+            Ok(d) => d,
+            Err(field) => return self.wrong(field),
+        };
         let [from, to, trx, at] = &data;
         if let Some(at) = at {
             let past: bool = self.tx.query_one("SELECT $1::text::timestamp <= (NOW() AT TIME ZONE $2::text) + INTERVAL '1 hour'", &[at, &self.tz]).await.noted()?.try_get(0).noted()?;
-            past.then_some(())?;
+            if !past {
+                return self.wrong("occurredAt");
+            }
         }
         let (now, next) = self.status().await?;
         let same = self
@@ -324,7 +388,7 @@ impl Doer<'_> {
             self.advance(&now, "waiting").await?;
             return Some(Made { json: json!({ "status": "waiting", "message": null }), tell: Some(json!({ "what": "support", "status": "waiting", "alert": true, "live": true })), ..Made::default() });
         }
-        let (_, label, admin, _) = topic(self.f)?;
+        let Some((_, label, admin, _)) = topic(self.f) else { return self.wrong("category") };
         let message = format!("📌 {}: {}", self.say.get("chat_report_topic"), self.say.get(label));
         let (now, next) = self.status().await?;
         let same = self
@@ -344,21 +408,30 @@ impl Doer<'_> {
     }
 
     async fn reserve(&self) -> Option<Made> {
-        let whole = |k: &str| self.f.get(k).filter(|v| !v.is_empty() && v.len() <= 9 && v.bytes().all(|b| b.is_ascii_digit()))?.parse::<i32>().ok();
-        let (category, n) = (i64::from(whole("category_id")?), whole("qty").filter(|n| (1..=50).contains(n))?);
+        let text = |k: &str| self.f.get(k).map_or("", String::as_str);
+        let Some(n) = crate::reads::parse_int(text("qty")).filter(|n| (1..=50).contains(n)).map(|n| n as i32) else { return self.ticket(400, "INVALID_QTY") };
+        let category: i64 = js::trim(text("category_id")).parse().ok()?;
         // এই লকেই একই শেষ টিকেট দুজনে পায় না
         let c = self
             .tx
             .query_opt(
-                "SELECT c.event_id, c.total_qty - COALESCE(c.sold_qty, 0) >= $2, c.max_per_user FROM ticket_categories c JOIN ticket_events e ON e.id = c.event_id
-                  WHERE c.id = $1 AND e.status = 'on_sale' AND e.event_date > NOW() FOR UPDATE OF c",
+                "SELECT c.event_id, COALESCE(c.total_qty, 0) - COALESCE(c.sold_qty, 0) >= $2, c.max_per_user, COALESCE(e.status = 'on_sale' AND e.event_date > NOW(), false) FROM ticket_categories c JOIN ticket_events e ON e.id = c.event_id
+                  WHERE c.id = $1 FOR UPDATE OF c",
                 &[&category, &n],
             )
             .await
-            .noted()??;
-        c.try_get::<_, bool>(1).noted()?.then_some(())?;
+            .noted()?;
+        let Some(c) = c else { return self.ticket(404, "CATEGORY_NOT_FOUND") };
+        if !c.try_get::<_, bool>(3).noted()? {
+            return self.ticket(400, "EVENT_NOT_FOUND");
+        }
+        if !c.try_get::<_, bool>(1).noted()? {
+            return self.ticket(400, "SOLD_OUT");
+        }
         let mine: i64 = self.tx.query_one("SELECT COALESCE(SUM(qty), 0) FROM ticket_orders WHERE user_id = $1 AND category_id = $2 AND status IN ('reserved', 'paid')", &[&self.user, &category]).await.noted()?.try_get(0).noted()?;
-        (mine + i64::from(n) <= i64::from(c.try_get::<_, Option<i32>>(2).noted()??)).then_some(())?;
+        if mine + i64::from(n) > i64::from(c.try_get::<_, Option<i32>>(2).noted()?.unwrap_or(0)) {
+            return self.ticket(400, "LIMIT_EXCEEDED");
+        }
         self.run("UPDATE ticket_categories SET sold_qty = sold_qty + $1 WHERE id = $2", &[&n, &category]).await?;
         let r = order_ref()?;
         self.run(
@@ -372,16 +445,23 @@ impl Doer<'_> {
 
     /// টাকা কাটা, খাতা ও অর্ডার এক ট্রানজেকশনে; আগেই দেওয়া থাকলে আর কাটে না
     async fn pay(&self, r: &str) -> Option<Made> {
-        let o = self.tx.query_opt("SELECT id, status, reserved_until IS NULL OR reserved_until > NOW(), total::text FROM ticket_orders WHERE order_ref = $1 AND user_id = $2 FOR UPDATE", &[&r, &self.user]).await.noted()??;
+        let o = self.tx.query_opt("SELECT id, status, reserved_until IS NULL OR reserved_until > NOW(), total::text FROM ticket_orders WHERE order_ref = $1 AND user_id = $2 FOR UPDATE", &[&r, &self.user]).await.noted()?;
+        let Some(o) = o else { return self.ticket(404, "ORDER_NOT_FOUND") };
         let (id, status): (i64, String) = (o.try_get(0).noted()?, o.try_get(1).noted()?);
         let mut made = Made { json: json!({ "success": true, "orderRef": r, "redirect": "/tickets/my-tickets" }), ..Made::default() };
         if status == "paid" {
             made.coins = self.tx.query_one("SELECT coins::text FROM users WHERE id = $1", &[&self.user]).await.noted()?.try_get(0).noted()?;
             return Some(made);
         }
-        (status == "reserved" && o.try_get::<_, bool>(2).noted()?).then_some(())?;
+        if status != "reserved" {
+            return self.ticket(400, "ORDER_NOT_RESERVED");
+        }
+        if !o.try_get::<_, bool>(2).noted()? {
+            return self.ticket(400, "RESERVATION_EXPIRED");
+        }
         let total: String = o.try_get(3).noted()?;
-        let left = self.tx.query_opt("UPDATE users SET coins = coins - $1::text::numeric WHERE id = $2 AND coins >= $1::text::numeric RETURNING coins::text", &[&total, &self.user]).await.noted()??;
+        let left = self.tx.query_opt("UPDATE users SET coins = coins - $1::text::numeric WHERE id = $2 AND coins >= $1::text::numeric RETURNING coins::text", &[&total, &self.user]).await.noted()?;
+        let Some(left) = left else { return self.ticket(400, "INSUFFICIENT_FUNDS") };
         self.run("INSERT INTO coin_transactions (user_id, amount, type, description) VALUES ($1, -($2::text::numeric), 'ticket_purchase', $3)", &[&self.user, &total, &format!("টিকেট অর্ডার {r}")]).await?;
         self.run("UPDATE ticket_orders SET status = 'paid', reserved_until = NULL WHERE id = $1", &[&id]).await?;
         made.coins = left.try_get(0).noted()?;
@@ -399,10 +479,23 @@ impl Reads {
         let f = read(text("content-type")?, body, c.fields())?;
         let mut db = self.db.get().await?;
         let session = self.sessions.load(h, &db).await??;
-        let user = session.user.as_ref()?;
         let given = f.get("_csrf").map(String::as_str).filter(|t| !t.is_empty()).unwrap_or(text("x-csrf-token")?);
         let switches = self.switches(&db).await?;
-        (self.sessions.csrf_ok(&session, given) && !switches.maintenance && user.role != "admin" && c.feature().is_none_or(|f| switches.features.get(f) == Some(&true))).then_some(())?;
+        if c == Chore::Resend && session.user.is_none() {
+            (self.sessions.csrf_ok(&session, given) && !switches.maintenance).then_some(())?;
+            self.general.hit(Who::ip(ip), &GUEST)?;
+            let tally = Tally::add(&db, vec![format!("rl:verifyresend:{}", crate::accounts::ip_key(ip)?)]).await?;
+            let (n, left) = tally.hits[0];
+            if n > RESENDS.max as i32 {
+                tally.undo(&db).await;
+                return None;
+            }
+            let texts = self.texts.get(is_english(Some(&session), h))?;
+            self.sessions.remember(&session, Some(("error", &texts.get("auth_login_required_first"))), None, &db).await?;
+            return self.reply(h, Reply { origin, ..Reply::found("/login".into(), accept) }, None, Some(&session), (&RESENDS, (RESENDS.max - n as u32, left)));
+        }
+        let user = session.user.as_ref()?;
+        (self.sessions.csrf_ok(&session, given) && !switches.maintenance && c.feature().is_none_or(|f| switches.features.get(f) == Some(&true))).then_some(())?;
         account(user, &db).await?;
         let texts = self.texts.get(is_english(Some(&session), h))?;
         let general = self.general.hit(Who::User(user.id), &USER)?;
@@ -422,15 +515,24 @@ impl Reads {
             None => (&USER, general),
         };
         let mut unsure = false;
+        let no = std::sync::OnceLock::new();
         let work = async {
             let tx = db.transaction().await.noted()?;
-            let made = Doer { tx: &tx, user: user.id, sid: session.sid(), tz: &self.business_tz, f: &f, say: &texts }.go(&c).await?;
+            let made = Doer { no: &no, tx: &tx, user: user.id, sid: session.sid(), tz: &self.business_tz, f: &f, say: &texts }.go(&c).await?;
             unsure = tx.commit().await.noted().is_none();
             Some(made)
         };
         let Some(mut made) = work.await else {
-            tally.undo(&db).await;
-            return None;
+            return match no.into_inner().unwrap_or_else(|| c.trouble(&texts)) {
+                Nope::Json(status, v) => {
+                    self.sessions.touch(&session, &db).await;
+                    self.reply(h, Reply { origin, status: StatusCode::from_u16(status).ok()?, ..Reply::json(v.to_string().into()) }, None, Some(&session), quota)
+                }
+                Nope::Page(to, kind, message) => {
+                    self.sessions.remember(&session, Some((kind, &message)), None, &db).await;
+                    self.reply(h, Reply { origin, ..Reply::found(to.into(), accept) }, None, Some(&session), quota)
+                }
+            };
         };
         if unsure {
             // হয়েছে কি না জানা নেই: আবার করা নয়
@@ -483,13 +585,29 @@ impl Reads {
             None => (&GUEST, self.general.hit(Who::ip(ip), &GUEST)?),
         };
         let tx = db.transaction().await.noted()?;
+        let token = crate::accounts::lenient(&token.replace('+', "%2B"));
         let row = tx
             .query_opt(
                 "UPDATE users SET email_verified = true, verification_token = NULL, verification_token_expiry = NULL WHERE verification_token = $1 AND verification_token_expiry > (NOW() AT TIME ZONE 'UTC') RETURNING id, username::text, email::text",
-                &[&hex(token)],
+                &[&hex(&token)],
             )
             .await
-            .noted()??;
+            .noted()?;
+        let Some(row) = row else {
+            // লিংকের মেয়াদ শেষ বা আগেই ব্যবহার হয়েছে
+            drop(tx);
+            let why = texts.get("auth_link_invalid_request_new");
+            let own = match &session {
+                Some(s) => {
+                    self.sessions.remember(s, Some(("error", &why)), None, &db).await?;
+                    None
+                }
+                None => Some(self.sessions.guest(&db, None, &json!({ "flash": { "error": [why] } })).await?),
+            };
+            let mut r = self.reply(h, Reply { origin, cache: Some("no-store, private"), ..Reply::found("/profile".into(), accept) }, None, own.as_ref().or(session.as_ref()), quota)?;
+            r.headers_mut().insert("referrer-policy", hyper::header::HeaderValue::from_static("no-referrer"));
+            return Some(r);
+        };
         let (id, name, mail): (i32, String, Option<String>) = (row.try_get(0).noted()?, row.try_get(1).noted()?, row.try_get(2).noted()?);
         tx.execute(
             "INSERT INTO admin_logs (admin_id, admin_username, action_type, details, ip_address) VALUES ($1, $2, 'EMAIL_VERIFIED', $3, $4)",
@@ -524,8 +642,9 @@ mod tests {
     #[test]
     fn addresses() {
         assert_eq!(Chore::find("/profile/devices/12/logout"), Some(Chore::Device(12)));
+        assert_eq!(Chore::find("/profile/devices/x/logout"), Some(Chore::Device(BAD)));
         assert_eq!(Chore::find("/tickets/checkout/ORD-ABC234/pay"), Some(Chore::Pay("ORD-ABC234".into())));
-        for p in ["/profile/devices/012/logout", "/profile/devices/x/logout", "/tickets/checkout/a%20b/pay", "/tickets/checkout//pay", "/chat/upload"] {
+        for p in ["/profile/devices/1/2/logout", "/tickets/checkout//pay", "/chat/upload"] {
             assert_eq!(Chore::find(p), None, "{p}");
         }
     }
@@ -542,7 +661,7 @@ mod tests {
         let f = |p: &[(&str, &str)]| p.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<HashMap<_, _>>();
         let good = f(&[("receiverNumber", " ০১৮১২-০০০ ০০০ "), ("occurredAt", "2026-01-15T14:30")]);
         assert_eq!(report(&good, &["receiverNumber", "occurredAt"]).unwrap(), [None, Some("01812000000".into()), None, Some("2026-01-15 14:30".into())]);
-        assert!(report(&good, &["senderNumber"]).is_none());
-        assert!(report(&f(&[("transactionId", "a b c d")]), &[]).is_none() && report(&f(&[("senderNumber", "123")]), &[]).is_none());
+        assert_eq!(report(&good, &["senderNumber"]), Err("senderNumber"));
+        assert!(report(&f(&[("transactionId", "a b c d")]), &[]).is_err() && report(&f(&[("senderNumber", "123")]), &[]).is_err());
     }
 }

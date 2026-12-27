@@ -1,8 +1,8 @@
 //! পুরস্কার নেওয়া: চাকা, লাল খাম, সোনার ডিম, মিশন, ক্যাশব্যাক, পয়েন্ট, ব্যাজ ইত্যাদি (services/*.js-এর claim ফাংশন)।
 //!
 //! প্রতিটা দাবি এক ট্রানজেকশনে: টাকা যোগ, টার্নওভার, লেনদেনের সারি, নোটিফিকেশন, আর "নেওয়া হয়েছে" চিহ্ন।
-//! COMMIT-এর আগে কোনো সমস্যা হলে সব ফিরে যায় ও `None` ফেরে, তখন Node অনুরোধটা প্রথম থেকে মেটায়।
-//! COMMIT নিয়ে সন্দেহ থাকলে কখনো Node-এ পাঠানো হয় না, যাতে একই দাবি দুবার না চলে।
+//! COMMIT-এর আগে কোনো সমস্যা হলে সব ফিরে যায় ও `None` ফেরে; তখন একবার আবার চেষ্টা (একসাথে দুটো এলে দ্বিতীয়টা জানে আগেই নেওয়া)।
+//! COMMIT নিয়ে সন্দেহ থাকলে আবার চেষ্টা নয়, যাতে একই দাবি দুবার না চলে।
 use livo_core::{js, money};
 use serde_json::{json, Value};
 use tokio_postgres::Transaction;
@@ -32,7 +32,8 @@ pub enum Claim {
 
 impl Claim {
     pub fn find(path: &str) -> Option<Claim> {
-        let id = |s: &str| s.bytes().all(|b| b.is_ascii_digit()).then(|| s.parse::<i32>().ok()).flatten().filter(|n| *n > 0 && !s.starts_with('0'));
+        // সংখ্যা না হলে -১: কিছুর সাথেই মেলে না
+        let id = |s: &str| (!s.is_empty() && !s.contains('/')).then(|| crate::reads::parse_int(&crate::accounts::lenient(s)).and_then(|n| i32::try_from(n).ok()).unwrap_or(-1));
         Some(match path {
             "/coins/daily-bonus" => Claim::DailyLogin,
             "/profile/wheel/spin" => Claim::Wheel,
@@ -56,7 +57,7 @@ impl Claim {
                     Claim::FreeBet(id(s)?)
                 } else {
                     let code = p.strip_prefix("badges/")?.strip_suffix("/claim")?;
-                    (!code.is_empty() && code.len() <= 40 && code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')).then(|| Claim::Badge(code.into()))?
+                    (!code.is_empty() && !code.contains('/')).then(|| Claim::Badge(code.into()))?
                 }
             }
         })
@@ -71,6 +72,20 @@ impl Claim {
             Claim::FreeBet(_) => "free_bet",
             _ => return None,
         })
+    }
+    /// ডাটাবেসের সমস্যায় উত্তর
+    pub fn trouble(&self, say: &Texts) -> Said {
+        let key = match self {
+            Claim::Badge(_) | Claim::Streak(_) => "rwd_claim_fail",
+            Claim::DailyLogin | Claim::Scratch(_) => "common_server_error_short",
+            _ => "profile_msg_31",
+        };
+        match self {
+            Claim::Wheel => Said::Json(200, json!({ "success": false, "message": say.get(key) })),
+            Claim::Scratch(_) => Said::Json(500, json!({ "success": false, "message": say.get(key) })),
+            Claim::RedPacket | Claim::GoldenEgg => Said::Json(200, json!({ "ok": false, "message": say.get(key) })),
+            _ => flash(false, say.get(key)),
+        }
     }
     /// ফর্মের পর যে পাতায় ফেরে; None = JSON উত্তর
     pub fn back(&self) -> Option<&'static str> {
@@ -99,44 +114,17 @@ pub struct Input {
     picked: Option<String>,
 }
 impl Input {
-    /// শুধু সাধারণ বডি; অচেনা ঘর, দুবার আসা ঘর বা অন্য অক্ষর থাকলে None (Node পুরো নিয়মে দেখে, আক্রমণও ধরে)
     pub fn parse(content_type: &str, body: &[u8]) -> Option<Input> {
-        let mut out = Input::default();
-        if body.is_empty() {
-            return Some(out);
-        }
-        let pairs: Vec<(String, String)> = match content_type.split(';').next()?.trim() {
-            "application/x-www-form-urlencoded" => std::str::from_utf8(body).ok()?.split('&').map(|p| p.split_once('=').map(|(k, v)| (k.into(), v.into()))).collect::<Option<_>>()?,
-            "application/json" => {
-                // দুবার আসা ঘর serde চুপচাপ শেষেরটা রাখে, JSON.parse-ও তাই
-                let v: Value = serde_json::from_slice(body).ok()?;
-                v.as_object()?
-                    .iter()
-                    .map(|(k, v)| match v {
-                        Value::String(s) => Some((k.clone(), s.clone())),
-                        Value::Number(n) if n.is_u64() => Some((k.clone(), n.to_string())),
-                        _ => None,
-                    })
-                    .collect::<Option<_>>()?
-            }
+        let mut f = match crate::desk::Fields::read(content_type, body)?.whole() {
+            Value::Object(m) => m,
             _ => return None,
         };
-        for (k, v) in pairs {
-            if v.len() > 200 || !v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
-                return None;
-            }
-            let slot = match k.as_str() {
-                "_csrf" => &mut out.csrf,
-                "category" => &mut out.category,
-                "points" => &mut out.points,
-                "pickedIndex" => &mut out.picked,
-                _ => return None,
-            };
-            if slot.replace(v).is_some() {
-                return None;
-            }
-        }
-        Some(out)
+        let mut take = |k: &str| match f.remove(k)? {
+            Value::String(s) => Some(s),
+            Value::Number(n) => Some(js::num_str(n.as_f64()?)),
+            _ => None,
+        };
+        Some(Input { csrf: take("_csrf"), category: take("category"), points: take("points"), picked: take("pickedIndex") })
     }
 }
 
@@ -249,18 +237,12 @@ impl Claimer<'_> {
             Claim::DailyTier => self.daily_tier().await,
             Claim::RedPacket => self.packet(None).await,
             Claim::GoldenEgg => {
-                let picked = match input.picked.as_deref() {
-                    None => 0,
-                    Some(p) if p.bytes().all(|b| b.is_ascii_digit()) && !p.is_empty() => p.parse::<usize>().ok().filter(|i| *i <= 7).unwrap_or(0),
-                    Some(_) => return None,
-                };
+                let picked = input.picked.as_deref().and_then(crate::reads::parse_int).filter(|i| (0..=7).contains(i)).unwrap_or(0) as usize;
                 self.packet(Some(picked)).await
             }
             Claim::Cashback => self.cashback(input.category.as_deref()).await,
             Claim::Loyalty => {
-                let points = input.points.as_deref()?;
-                (!points.is_empty() && points.len() <= 9 && points.bytes().all(|b| b.is_ascii_digit())).then_some(())?;
-                self.loyalty(points.parse().ok()?).await
+                self.loyalty(input.points.as_deref().and_then(crate::reads::parse_int).unwrap_or(0)).await
             }
             Claim::Badge(code) => self.badge(code).await,
             Claim::Streak(id) => self.streak(*id).await,
@@ -616,15 +598,16 @@ impl Claimer<'_> {
 
     // ---- পয়েন্ট, ব্যাজ, টানা জয়, ফ্রি বেট, শেয়ার, দৈনিক লগইন ----
 
-    async fn loyalty(&self, points: i32) -> Verdict {
+    async fn loyalty(&self, points: i64) -> Verdict {
         let (say, min) = (self.bangla, rule("/loyalty/minRedeem")?);
-        if f64::from(points) < min {
+        if (points as f64) < min {
             return refuse(say.with("loyalty_min_redeem", js::num_str(min)));
         }
         let have = numeric(&self.tx.query_one("SELECT loyalty_points::text FROM users WHERE id = $1 FOR UPDATE", &[&self.user]).await.noted()?, 0)?;
-        if have < f64::from(points) {
+        if have < points as f64 {
             return refuse(say.get("loyalty_insufficient_points"));
         }
+        let points = i32::try_from(points).ok()?;
         let coins = money::money_loyalty_coins(points.into());
         if coins <= 0.0 {
             return refuse(say.get("loyalty_amount_too_small"));
@@ -778,7 +761,8 @@ mod tests {
     fn paths() {
         assert_eq!(Claim::find("/profile/missions/claim/7"), Some(Claim::Mission(7)));
         assert_eq!(Claim::find("/profile/badges/bet_50/claim"), Some(Claim::Badge("bet_50".into())));
-        for bad in ["/profile/missions/claim/", "/profile/missions/claim/07", "/profile/missions/claim/+7", "/profile/missions/claim/7a", "/profile/missions/claim/99999999999", "/profile/badges/a%20b/claim", "/profile/badges//claim", "/profile/wheel/spin/", "/profile/rewards"] {
+        assert_eq!((Claim::find("/profile/missions/claim/7a"), Claim::find("/profile/missions/claim/x")), (Some(Claim::Mission(7)), Some(Claim::Mission(-1))));
+        for bad in ["/profile/missions/claim/", "/profile/missions/claim/7/8", "/profile/badges//claim", "/profile/rewards"] {
             assert_eq!(Claim::find(bad), None, "{bad}");
         }
     }
@@ -789,9 +773,8 @@ mod tests {
         assert_eq!(Input::parse("", b""), Some(Input::default()));
         assert_eq!(Input::parse(form, b"_csrf=abc&category=live").and_then(|i| i.category).as_deref(), Some("live"));
         assert_eq!(Input::parse("application/json; charset=utf-8", br#"{"pickedIndex":3}"#).and_then(|i| i.picked).as_deref(), Some("3"));
-        for (t, b) in [(form, "category=a&category=b"), (form, "category=%27"), (form, "x=1"), (form, "category"), ("application/json", r#"{"points":-1}"#), ("application/json", r#"{"points":1.5}"#), ("application/json", r#"{"points":[1]}"#), ("application/json", "[]"), ("text/plain", "a=1"), ("multipart/form-data", "a")] {
-            assert_eq!(Input::parse(t, b.as_bytes()), None, "{t} {b}");
-        }
+        assert_eq!(Input::parse(form, b"category=a&category=b&x=1&points"), Some(Input { points: Some(String::new()), ..Input::default() }));
+        assert_eq!(Input::parse("application/json", br#"{"points":[1]}"#), Some(Input::default()));
     }
 
     /// services/wheel.js snapToSegment-এর ফল, সব ঘর × ০–২০ টাকা

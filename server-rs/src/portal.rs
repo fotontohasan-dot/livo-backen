@@ -1,6 +1,6 @@
 //! এজেন্টের নিজের পাতা (routes/agentPortal.js, /ag/<লিংক>) আর এজেন্টের ইউজারদের লগইন (routes/agentUserLogin.js, /p/<লিংক>)।
 //!
-//! ভুল পাসওয়ার্ড বা কোডের উত্তরও এখানেই। অচেনা লিংক, সীমা পেরোনো, রক্ষণাবেক্ষণ বা অস্বাভাবিক কিছু হলে None: কিছুই বদলায় না, Node মেটায়।
+//! অচেনা লিংক বা রক্ষণাবেক্ষণ হলে None: কিছুই বদলায় না, turned.rs সাধারণ 404 বা রক্ষণাবেক্ষণের পাতা দেয়।
 use base64::prelude::{Engine, BASE64_STANDARD};
 use hyper::http::request::Parts;
 use hyper::{header, HeaderMap, Method, Request, Response, StatusCode};
@@ -20,7 +20,7 @@ use crate::limits::{Limit, Who, GUEST};
 use crate::pages::{plain, policies};
 use crate::pg::{first, rows};
 use crate::proxy::Node;
-use crate::reads::{broken, small_and_plain, Reads, Reply};
+use crate::reads::{broken, Reads, Reply};
 use crate::session::{is_english, now_ms, Open, Session, GUEST_MS, USER_MS};
 use crate::texts::Texts;
 use crate::Body;
@@ -42,7 +42,7 @@ pub fn find(get: bool, path: &str) -> Option<Place> {
     let (area, code) = (p.next()?, p.next()?);
     (code.len() == 10 && code.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())).then_some(())?;
     let rest: Vec<&str> = p.collect();
-    let id = |s: &str| s.parse::<i32>().ok().filter(|n| *n > 0 && n.to_string() == s);
+    let id = crate::desk::number;
     let at = |what, id| Some(Place { what, code: code.into(), id });
     match (area, get, rest.as_slice()) {
         ("ag", true, []) => at("login", 0),
@@ -149,10 +149,6 @@ impl<'a> Caller<'a> {
         let good = a.is_object() && a["is_blocked"] == false && a["session_version"] == s["sv"] && a["link_code"] == s["code"];
         Some(if good { (a, false) } else { (Value::Null, true) })
     }
-    /// অ্যাডমিন লগইনের আধা-শেষ ধাপ থাকলে মেয়াদ দেখা Node-এর হাতে
-    fn steady(&self) -> Option<()> {
-        self.open.as_ref().is_none_or(|o| o.sess["pending2FA"].is_null() && o.sess["pendingEnrollment"].is_null()).then_some(())
-    }
     fn pending(&self, code: &str) -> Option<Value> {
         Some(self.seal("agentPending")).filter(|p| p["code"] == code && now_ms() - p["at"].as_f64().unwrap_or(0.0) < PENDING_MS)
     }
@@ -188,7 +184,6 @@ impl Reads {
     pub async fn caller<'a>(&'a self, h: &'a HeaderMap, path: &'a str, secret: bool, ip: IpAddr, posted: bool, db: &Client) -> Option<Caller<'a>> {
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
         (self.pages_on && self.accounts.on() && self.accounts.shared_tally() && ip_key(ip).is_some()).then_some(())?;
-        (!["x-request-id", "x-api-key", "expect", "range"].iter().any(|n| h.contains_key(*n))).then_some(())?;
         // এই পাতাগুলো no-referrer, তাই নিজের ফর্মেও ব্রাউজার "Origin: null" পাঠায় (app.js CODE_URL_PATHS)
         let hidden = secret && posted && text("origin")? == "null" && text("sec-fetch-site")? == "same-origin";
         let origin = if hidden { None } else { self.same_origin(h)? };
@@ -204,19 +199,23 @@ impl Reads {
     pub async fn portal<B>(&self, req: &Request<B>, ip: IpAddr) -> Option<Response<Body>> {
         let path = req.uri().path();
         let place = (req.method() == Method::GET).then(|| find(true, path))??;
-        (req.uri().query().is_some() || small_and_plain(req)).then_some(())?;
         let known: &[&str] = match place.what {
             "panel" => &["view"],
             "user" => &["tab", "status", "quick", "from", "to", "all"],
             _ => &[],
         };
-        let query = plain(req.uri().query(), known)?;
+        let query = plain(req.uri().query(), known);
         let db = self.db.get().await?;
         let mut c = self.caller(req.headers(), path, true, ip, false, &db).await?;
-        c.steady()?;
         let home = format!("/ag/{}", place.code);
         if place.what == "member" {
-            db.query_opt("SELECT 1 FROM agents WHERE user_link_code = $1 AND deleted_at IS NULL", &[&place.code]).await.noted()??;
+            let owner: i32 = db.query_opt("SELECT id FROM agents WHERE user_link_code = $1 AND deleted_at IS NULL", &[&place.code]).await.noted()??.try_get(0).noted()?;
+            // এই এজেন্টেরই ইউজার আগে থেকে লগইন করা
+            if let Some(user) = c.seal("user")["id"].as_i64().and_then(|n| i32::try_from(n).ok()) {
+                if first(&**db, "SELECT 1 AS x FROM users WHERE id = $1 AND agent_id = $2", &[&user, &owner]).await?.is_object() {
+                    return c.go("/".into(), json!({}), &db).await;
+                }
+            }
             return c.page("agent/user-login", json!({ "code": place.code, "error": null, "username": "" }), StatusCode::OK, json!({}), &db).await;
         }
         db.query_opt("SELECT 1 FROM agents WHERE link_code = $1 AND deleted_at IS NULL", &[&place.code]).await.noted()??;
@@ -274,7 +273,6 @@ impl Reads {
         (text("x-requested-with")?.is_empty() && req.uri.query().is_none()).then_some(())?;
         let mut db = self.db.get().await?;
         let mut c = self.caller(h, req.uri.path(), true, ip, true, &db).await?;
-        c.steady()?;
         let given = Some(f.text("_csrf")?).filter(|t| !t.is_empty()).unwrap_or(text("x-csrf-token")?);
         self.sessions.csrf_ok(&c.open.as_ref()?.session, given).then_some(())?;
         let home = format!("/ag/{}", place.code);
@@ -293,11 +291,13 @@ impl Reads {
                 let (hits, reset) = tally.hits[0];
                 c.quota = (&TRIES, (TRIES.max.saturating_sub(hits as u32), reset));
                 let done = async {
-                    (hits <= TRIES.max as i32).then_some(())?;
+                    if hits > TRIES.max as i32 {
+                        let own = json!({ "code": place.code, "username": "", "error": c.say.get("agent_err_rate_limited") });
+                        return c.page("agent/login", own, StatusCode::TOO_MANY_REQUESTS, json!({}), &db).await.map(|r| (r, true));
+                    }
                     let name = js::trim(f.text("username")?);
                     let row = if name.is_empty() { None } else { db.query_opt("SELECT id, username::text, password_hash::text, is_blocked, session_version FROM agents WHERE link_code = $1 AND LOWER(username) = LOWER($2) AND deleted_at IS NULL", &[&place.code, &name]).await.noted()? };
                     let stored: Option<String> = row.as_ref().and_then(|r| r.try_get(2).noted());
-                    (!stored.as_deref().is_some_and(|s| s.starts_with("$argon2"))).then_some(())?;
                     let same = self.accounts.matches(f.text("password")?, stored).await?;
                     let wrong = match &row {
                         Some(r) if same => r.try_get::<_, bool>(3).noted()?.then_some("agent_err_blocked"),
@@ -325,7 +325,10 @@ impl Reads {
                 let (hits, reset) = tally.hits[0];
                 c.quota = (&TRIES, (TRIES.max.saturating_sub(hits as u32), reset));
                 let done = async {
-                    (hits <= TRIES.max as i32).then_some(())?;
+                    if hits > TRIES.max as i32 {
+                        let own = json!({ "code": place.code, "setup": null, "error": c.say.get("agent_err_rate_limited") });
+                        return c.page("agent/2fa", own, StatusCode::TOO_MANY_REQUESTS, json!({}), &db).await.map(|r| (r, true));
+                    }
                     let mut patch = json!({});
                     let Some(setup) = c.setup(&p, &mut patch, &db).await? else { return c.go(home.clone(), patch, &db).await.map(|r| (r, false)) };
                     let code = js::trim(f.text("token")?);
@@ -364,7 +367,10 @@ impl Reads {
                 let (hits, reset) = tally.hits[0];
                 c.quota = (&TRIES, (TRIES.max.saturating_sub(hits as u32), reset));
                 let done = async {
-                    (hits <= TRIES.max as i32).then_some(())?;
+                    if hits > TRIES.max as i32 {
+                        let own = json!({ "code": place.code, "username": "", "error": c.say.get("agent_err_rate_limited") });
+                        return c.page("agent/user-login", own, StatusCode::TOO_MANY_REQUESTS, json!({}), &db).await.map(|r| (r, true));
+                    }
                     let name = js::trim(f.text("username")?);
                     let u = if name.is_empty() {
                         Value::Null
@@ -372,33 +378,36 @@ impl Reads {
                         first(
                             &**db,
                             "SELECT u.id, u.username, u.email, u.phone, u.avatar, u.role, u.coins, u.demo_balance, u.email_verified, COALESCE(u.is_banned, false) AS is_banned,
-                                    u.password::text AS pw, a.is_blocked AS shut, u.deleted_at IS NOT NULL AS gone, COALESCE(u.must_reset_password, false) OR LOWER(COALESCE(u.role, '')) = 'admin' AS odd
+                                    u.password::text AS pw, a.is_blocked AS shut, u.deleted_at IS NOT NULL AS gone, COALESCE(u.must_reset_password, false) AS renew
                                FROM users u JOIN agents a ON a.id = u.agent_id WHERE a.user_link_code = $1 AND LOWER(u.username) = LOWER($2)",
                             &[&place.code, &name],
                         )
                         .await?
                     };
                     let stored = u["pw"].as_str().map(String::from);
-                    (!stored.as_deref().is_some_and(|s| s.starts_with("$argon2"))).then_some(())?;
                     let same = self.accounts.matches(f.text("password")?, stored).await?;
-                    let wrong = if !same || u["gone"] == true { Some("agent_err_bad_login") } else { (u["is_banned"] == true || u["shut"] == true).then_some("agent_err_blocked") };
+                    let wrong = if !same || u["gone"] == true || u["role"] == "admin" { Some("agent_err_bad_login") } else { (u["is_banned"] == true || u["shut"] == true).then_some("agent_err_blocked") };
                     if let Some(key) = wrong {
                         let own = json!({ "code": place.code, "error": c.say.get(key), "username": cut(f.text("username")?, 20)? });
                         return c.page("agent/user-login", own, StatusCode::UNAUTHORIZED, json!({}), &db).await.map(|r| (r, true));
                     }
-                    (u["odd"] == false).then_some(())?;
                     let user = i32::try_from(int(&u["id"])?).ok()?;
                     let mut shown = u.as_object()?.clone();
-                    for k in ["pw", "shut", "gone", "odd"] {
+                    for k in ["pw", "shut", "gone", "renew"] {
                         shown.shift_remove(k);
                     }
                     let o = c.open.as_ref()?;
                     let v = Visit { reads: self, node, token: gateway, req, ip, agent: text("user-agent")?, fingerprint: Some(text("x-device-fingerprint")?).filter(|v| !v.is_empty()), origin: c.origin, session: o.session.clone(), texts: c.say.clone() };
                     let tx = db.transaction().await.noted()?;
-                    let fresh = v.start(&tx, user, start(json!({ "user": shown }))).await?;
+                    let renew = u["renew"] == true;
+                    let mut sess = json!({ "user": shown });
+                    if renew {
+                        sess["flash"] = json!({ "error": [c.say.get("auth_password_reset_required")] });
+                    }
+                    let fresh = v.start(&tx, user, start(sess)).await?;
                     tx.commit().await.noted()?;
                     v.greet(user, &fresh).await;
-                    Some((c.send(Reply { cookies: v.keepsakes(&fresh), ..Reply::found("/".into(), c.accept()) }, Some(&fresh.session)).unwrap_or_else(broken), false))
+                    Some((c.send(Reply { cookies: v.keepsakes(&fresh), ..Reply::found(if renew { "/profile/security/login-password" } else { "/" }.into(), c.accept()) }, Some(&fresh.session)).unwrap_or_else(broken), false))
                 }
                 .await;
                 return counted(done, &tally, &db).await;
@@ -416,8 +425,17 @@ impl Reads {
         let nobody = Viewer { boss: false, permissions: json!({}) };
         let say = c.say.clone();
         let tx = db.transaction().await.noted()?;
-        let desk = Desk { tx: &tx, me, name: "AGENT", who: &nobody, f: &f, say: &say, back: None, html: Some(true), site: None, tz: &self.business_tz, ip: ip.to_string(), accounts: &self.accounts, languages: &self.texts, node: None, jobs: None };
-        let done = match desk.serve(&place, &home).await? {
+        let no = std::sync::OnceLock::new();
+        let desk = Desk { no: &no, factor: "", came: ("", ""), tx: &tx, me, name: "AGENT", who: &nobody, f: &f, say: &say, back: None, html: Some(true), site: None, tz: &self.business_tz, ip: ip.to_string(), accounts: &self.accounts, languages: &self.texts, node: None, jobs: None };
+        let served = desk.serve(&place, &home).await.unwrap_or_else(|| {
+            let to = match place.what {
+                "add" => format!("{home}/panel?view=create"),
+                "password" => format!("{home}/users/{}", place.id),
+                _ => format!("{home}/panel"),
+            };
+            Err(("agent_err_generic", to))
+        });
+        let done = match served {
             Ok(done) => {
                 if tx.commit().await.noted().is_none() {
                     return Some(broken());
@@ -466,7 +484,6 @@ impl Desk<'_> {
         Some(Ok(match place.what {
             "add" => {
                 let back = format!("{home}/panel?view=create");
-                (f.text("password").is_some() && f.text("confirmPassword").is_some()).then_some(())?;
                 if let Some(e) = twice(&back) {
                     return Some(Err(e));
                 }
@@ -486,13 +503,14 @@ impl Desk<'_> {
             }
             "credit" | "debit" => {
                 let give = place.what == "credit";
-                let raw = js::trim(f.text("amount")?);
-                let Some(amount) = self.amount(10_000_000) else {
-                    // 1e3, 0x10-এর মতো লেখা Node পড়ে; সাধারণ সংখ্যা হলে এটা সীমার বাইরে
-                    raw.bytes().all(|b| b.is_ascii_digit() || b == b'.' || b == b'-').then_some(())?;
-                    (raw.is_empty() || raw.contains('-') || js::number(raw).fract() != 0.0 || !(1.0..=10_000_000.0).contains(&js::number(raw)) || js::number(raw).is_nan()).then_some(())?;
-                    return Some(Err(("validate_invalid_amount", panel)));
+                let amount = match f.raw("amount") {
+                    Value::Null => f64::NAN,
+                    v => js::number(js::trim(&js::string(v))),
                 };
+                if amount.fract() != 0.0 || !(1.0..=10_000_000.0).contains(&amount) {
+                    return Some(Err(("validate_invalid_amount", panel)));
+                }
+                let amount = amount as i32;
                 let a = self.row("SELECT is_blocked, balance >= $2::int AS enough FROM agents WHERE id = $1 FOR UPDATE", &[&me, &amount]).await?;
                 if a.is_null() || a["is_blocked"] == true {
                     return Some(Err((if a.is_null() { "agent_err_not_found" } else { "agent_err_blocked" }, panel)));
@@ -534,7 +552,6 @@ impl Desk<'_> {
             }
             "password" => {
                 let back = format!("{home}/users/{id}");
-                (f.text("password").is_some() && f.text("confirmPassword").is_some()).then_some(())?;
                 if let Some(e) = twice(&back) {
                     return Some(Err(e));
                 }
@@ -570,7 +587,7 @@ mod tests {
     fn addresses() {
         let at = |get, p: &str| find(get, p).map(|x| (x.what, x.id));
         assert_eq!((at(true, "/ag/abcdefgh23"), at(true, "/ag/abcdefgh23/users/7"), at(false, "/ag/abcdefgh23/users/7/credit"), at(false, "/p/abcdefgh23/login")), (Some(("login", 0)), Some(("user", 7)), Some(("credit", 7)), Some(("member", 0))));
-        for p in ["/ag/ABCDEFGH23", "/ag/short", "/ag/abcdefgh23/users/07", "/ag/abcdefgh23/x", "/p/abcdefgh23/panel", "/ag"] {
+        for p in ["/ag/ABCDEFGH23", "/ag/short", "/ag/abcdefgh23/users/7x", "/ag/abcdefgh23/x", "/p/abcdefgh23/panel", "/ag"] {
             assert_eq!(at(true, p), None, "{p}");
         }
         assert_eq!(at(false, "/ag/abcdefgh23/users/7/promote"), None);

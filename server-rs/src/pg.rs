@@ -66,6 +66,10 @@ impl<'a> FromSql<'a> for Cell {
             Type::DATE => moment(i64::from(i32::from_be_bytes(raw.try_into()?)) * DAY_MS + EPOCH_MS),
             Type::TEXT_ARRAY | Type::VARCHAR_ARRAY => Vec::<Option<String>>::from_sql(ty, raw)?.into(),
             Type::INT4_ARRAY => Vec::<Option<i32>>::from_sql(ty, raw)?.into(),
+            Type::UUID => {
+                let h: String = raw.iter().map(|b| format!("{b:02x}")).collect();
+                [h.get(..8), h.get(8..12), h.get(12..16), h.get(16..20), h.get(20..)].into_iter().collect::<Option<Vec<_>>>().ok_or("uuid")?.join("-").into()
+            }
             _ => std::str::from_utf8(raw)?.into(),
         }))
     }
@@ -76,7 +80,7 @@ impl<'a> FromSql<'a> for Cell {
         matches!(
             *ty,
             Type::BOOL | Type::INT2 | Type::INT4 | Type::OID | Type::INT8 | Type::FLOAT4 | Type::FLOAT8 | Type::NUMERIC | Type::JSON | Type::JSONB | Type::TIMESTAMP | Type::TIMESTAMPTZ | Type::DATE
-                | Type::TEXT_ARRAY | Type::VARCHAR_ARRAY | Type::INT4_ARRAY | Type::TEXT | Type::VARCHAR | Type::BPCHAR | Type::NAME
+                | Type::TEXT_ARRAY | Type::VARCHAR_ARRAY | Type::INT4_ARRAY | Type::TEXT | Type::VARCHAR | Type::BPCHAR | Type::NAME | Type::UUID
         )
     }
 }

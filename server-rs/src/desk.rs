@@ -1,6 +1,6 @@
 //! অ্যাডমিন প্যানেলের লেখার কাজ (routes/admin.js-এর POST): কনটেন্ট, রোল, ফ্ল্যাগ, পপ-আপ, ঘোষণা, বাজার চালু-বন্ধ ইত্যাদি।
 //!
-//! শুধু সফলটা Rust মেটায়; ভুল মান, অনুমতি নেই, 2FA লাগে বা অস্বাভাবিক কিছু হলে None: কিছুই বদলায় না, একই অনুরোধ Node-এ যায় আর বার্তা সে-ই দেয়।
+//! ভুল মান বা না-পাওয়া জিনিসে কিছুই বদলায় না, কারণটা Desk::no-তে থাকে আর উত্তরে যায়; অনুমতি, সীমা ও 2FA-র উত্তর turned.rs দেয়।
 //! Node-এর নিজের ক্যাশ, সকেট, অডিট ও Telegram-এর কাজ jobs দিয়ে যায় (middleware/gatewayBans.js CHORES.admin)।
 use hyper::http::request::Parts;
 use hyper::{header, Response, StatusCode};
@@ -22,7 +22,6 @@ use crate::proxy::Node;
 use crate::assets::accepted;
 use crate::reads::{broken, request_id, Reads, Reply};
 use crate::session::{is_english, User};
-use crate::settle::back;
 use crate::texts::Texts;
 use crate::Body;
 
@@ -55,13 +54,19 @@ pub struct Deed {
     pub saves: bool,
 }
 
+/// ঠিকানার :id (middleware/validate.js parsePositiveInt); বড় হলে এমন একটা যেটা কারো নয়
+pub fn number(s: &str) -> Option<i32> {
+    let n = js::number(&crate::accounts::lenient(&s.replace('+', "%2B")));
+    (!s.is_empty() && n > 0.0 && n.fract() == 0.0 && n.is_finite()).then_some(n.min(f64::from(i32::MAX)) as i32)
+}
+
 pub fn find(path: &str) -> Option<Deed> {
     let p = path.strip_prefix("/admin/")?;
     let deed = |name, permission| Some(Deed { name, permission, ..Deed::default() });
     let step = |d: Option<Deed>| d.map(|d| Deed { recent: true, ..d });
     let twice = |d: Option<Deed>| d.map(|d| Deed { twice: true, ..d });
     let parts: Vec<&str> = p.split('/').collect();
-    let id = |s: &str| s.parse::<i32>().ok().filter(|n| *n > 0 && n.to_string() == s);
+    let id = number;
     let with = |n: &str, d: Option<Deed>| id(n).and_then(|id| d.map(|d| Deed { id, ..d }));
     match parts.as_slice() {
         ["api", "support", n, "reply"] => with(n, deed("reply", "support_reply")),
@@ -94,7 +99,6 @@ pub fn find(path: &str) -> Option<Deed> {
         ["bot-monitoring", "ip-rules"] => deed("ip-add", "bot_monitoring_manage"),
         ["bot-monitoring", "ip-rules", ip, "remove"] => {
             let ip = unescape(&ip.replace('+', "%2B"))?;
-            ip.parse::<IpAddr>().ok()?;
             deed("ip-remove", "bot_monitoring_manage").map(|d| Deed { key: ip, ..d })
         }
         ["notification-templates"] => deed("template-add", "settings_edit"),
@@ -134,9 +138,13 @@ impl Fields {
         match kind.split(';').next()?.trim() {
             "application/x-www-form-urlencoded" => {
                 for pair in std::str::from_utf8(body).ok()?.split('&').filter(|p| !p.is_empty()) {
-                    let (k, v) = pair.split_once('=')?;
-                    let (k, v) = (unescape(k)?, unescape(v)?);
-                    (plain_name(&k) && !v.contains('\0')).then_some(())?;
+                    let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+                    let (k, v) = (crate::accounts::lenient(k), crate::accounts::lenient(v).replace('\0', ""));
+                    // [] দেওয়া নামও তালিকা (qs)
+                    let k = k.strip_suffix("[]").map(String::from).unwrap_or(k);
+                    if !plain_name(&k) {
+                        continue;
+                    }
                     match out.get_mut(&k) {
                         None => {
                             out.insert(k, v.into());
@@ -145,15 +153,12 @@ impl Fields {
                         Some(one) => *one = json!([one.take(), v]),
                     }
                 }
-                // qs-এ তালিকা ২০টার বেশি হলে অন্য রূপ নেয়
-                out.values().all(|v| v.as_array().is_none_or(|a| a.len() <= 20)).then_some(())?;
             }
             "application/json" => {
                 out = serde_json::from_slice(body).ok()?;
-                let ok = |v: &Value| !v.is_object() && v.as_str().is_none_or(|s| !s.contains('\0'));
-                out.iter().all(|(k, v)| plain_name(k) && ok(v) && v.as_array().is_none_or(|a| a.iter().all(|x| ok(x) && !x.is_array()))).then_some(())?;
+                out.retain(|k, _| plain_name(k));
+                out.values_mut().for_each(no_nul);
             }
-            "" if body.is_empty() => {}
             "multipart/form-data" => {
                 let (fields, one) = crate::words::parts(kind, body)?;
                 for (k, v) in fields {
@@ -162,7 +167,8 @@ impl Fields {
                 }
                 file = one;
             }
-            _ => return None,
+            // অন্য ধরনের বডি কেউ পড়ে না
+            _ => {}
         }
         Some(Fields(out, file))
     }
@@ -196,6 +202,15 @@ impl Fields {
     /// middleware/validate.js sanitizeText
     pub fn clean(&self, k: &str, max: usize) -> Option<String> {
         sanitize(self.text(k)?, max)
+    }
+}
+/// শূন্য-অক্ষর ডাটাবেস নেয় না (middleware/queryNormalize.js stripNull)
+pub fn no_nul(v: &mut Value) {
+    match v {
+        Value::String(s) if s.contains('\0') => *s = s.replace('\0', ""),
+        Value::Array(a) => a.iter_mut().for_each(no_nul),
+        Value::Object(m) => m.values_mut().for_each(no_nul),
+        _ => {}
     }
 }
 fn plain_name(k: &str) -> bool {
@@ -236,15 +251,30 @@ pub fn cut(s: &str, max: usize) -> Option<String> {
     }
     Some(s.into())
 }
-/// isSafeUrl: Some(None) = ঠিকানা দেওয়া হয়নি বা চলবে না; সন্দেহ হলে None (Node দেখবে)
-fn link(s: &str) -> Option<Option<String>> {
+/// isSafeUrl: http(s) ঠিকানা, নইলে None
+pub fn link(s: &str) -> Option<String> {
     let t = js::trim(s);
-    if t.is_empty() {
-        return Some(None);
-    }
     let low = t.to_ascii_lowercase();
-    let sound = (low.starts_with("https://") || low.starts_with("http://")) && t.is_ascii() && t.bytes().all(|b| b > b' ' && b != 0x7f && !b"\"<>\\^`{|}".contains(&b)) && host_of(t).is_some();
-    sound.then(|| Some(t.to_string()))
+    let sound = (low.starts_with("https://") || low.starts_with("http://")) && !t.chars().any(|c| c.is_whitespace() || c.is_control() || "\"<>\\^`{|}".contains(c)) && host_of(t).is_some();
+    sound.then(|| t.to_string())
+}
+/// বাজারের রানারগুলো (services/oddsResolver.js runnerKeys)
+fn runners(m: &Value) -> Vec<String> {
+    let keys: Vec<String> = m["odds"].as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
+    if keys.is_empty() && m["type"] == "bookmaker" { vec!["0".into(), "1".into()] } else { keys }
+}
+/// খোলার আগে: প্রতিটা রানারের বৈধ অডস আছে কি না (hasUsableOdds)
+fn usable(m: &Value) -> bool {
+    let good = |v: &Value| {
+        let n = match v {
+            Value::Number(n) => n.as_f64().unwrap_or(f64::NAN),
+            Value::String(s) => js::trim(s).parse().unwrap_or(f64::NAN),
+            _ => f64::NAN,
+        };
+        !money::money_valid_odd(n).is_nan()
+    };
+    let keys = runners(m);
+    good(&m["odds"]) || (!keys.is_empty() && keys.iter().all(|k| good(&m["odds"][k])))
 }
 fn trim_start(s: &str) -> &str {
     s.trim_start_matches(js::is_ws)
@@ -309,6 +339,8 @@ fn prefers_html(accept: &str) -> Option<bool> {
 pub enum Later {
     Vault(crate::vault::Act),
     House(crate::houses::Act),
+    /// SIM-এর সাথে নাম্বার জোড়া: ফোন, SIM, পেমেন্ট মেথড, দ্বিতীয় ধাপ কী দিয়ে
+    Sms(i32, String, i32, &'static str),
 }
 /// কাজের ফল
 #[derive(Default)]
@@ -318,7 +350,7 @@ pub struct Done {
     pub flash: Option<(&'static str, String)>,
     pub json: Value,
     /// উত্তরে এই ঠিকানার পাতা, সাথে এই ঘরগুলো (একবারই দেখানোর গোপন মান)
-    pub page: Option<(&'static str, Value)>,
+    pub page: Option<(String, Value)>,
     /// খাতায় (admin_logs, activity_logs)
     pub log: Vec<Line>,
     pub jobs: Vec<Value>,
@@ -328,6 +360,10 @@ pub struct Done {
     pub code: u16,
     /// উত্তরে ফাইল: (নাম, ভেতরটা)
     pub file: Option<(String, Vec<u8>)>,
+    /// শুধু এক লাইন লেখা, code অবস্থায়
+    pub plain: Option<String>,
+    /// লেখাটা HTML নয়, সাদামাটা
+    pub bare: bool,
 }
 impl Done {
     pub fn to(path: impl Into<String>) -> Done {
@@ -363,9 +399,18 @@ impl Done {
     pub fn json(v: Value) -> Done {
         Done { json: v, ..Done::default() }
     }
+    pub fn coded(code: u16, v: Value) -> Done {
+        Done { json: v, code, ..Done::default() }
+    }
 }
 
 pub struct Desk<'a> {
+    /// হয়নি: কারণ, উত্তর হিসেবে
+    pub no: &'a std::sync::OnceLock<Done>,
+    /// কোন কোডে অনুমতি মিলেছে: totp, backup_code বা ফাঁকা
+    pub factor: &'static str,
+    /// (আগের পাতা, এই সাইট)
+    pub came: (&'a str, &'a str),
     pub tx: &'a Transaction<'a>,
     pub me: i32,
     pub name: &'a str,
@@ -389,6 +434,25 @@ pub struct Desk<'a> {
 }
 type Args<'a> = &'a [&'a (dyn ToSql + Sync)];
 impl Desk<'_> {
+    /// সবসময় None, যাতে `?` দিয়ে বেরোনো যায়
+    pub fn stop<T>(&self, d: Done) -> Option<T> {
+        self.no.set(d).ok();
+        None
+    }
+    /// পাতায় ফেরত, ভুল-বার্তাসহ
+    pub fn deny<T>(&self, to: impl Into<String>, key: &str) -> Option<T> {
+        self.stop(Done::to(to).fail(self.say.get(key)))
+    }
+    pub fn tell<T>(&self, to: impl Into<String>, message: impl Into<String>) -> Option<T> {
+        self.stop(Done::to(to).fail(message.into()))
+    }
+    pub fn refuse<T>(&self, code: u16, v: Value) -> Option<T> {
+        self.stop(Done::coded(code, v))
+    }
+    /// আগের পাতা, শুধু নিজের সাইটের (utils/redirectBack.js)
+    pub fn from(&self, other: &str) -> String {
+        crate::turned::came_from(self.came.0, self.came.1, other)
+    }
     pub async fn run(&self, sql: &str, args: Args<'_>) -> Option<u64> {
         self.tx.execute(sql, args).await.noted()
     }
@@ -407,13 +471,18 @@ impl Desk<'_> {
         json!(["audit", { "action": action, "category": category, "status": "success", "riskLevel": risk, "details": details }])
     }
     /// কর্মী-অ্যাকাউন্টে হাত দিতে roles_manage লাগে (staffTargetDenied)
-    pub async fn may_touch(&self, user: i32) -> Option<()> {
+    pub async fn may_touch(&self, user: i32, to: String) -> Option<()> {
         let u = self.row("SELECT role, COALESCE(role_key, '') AS k FROM users WHERE id = $1", &[&user]).await?;
-        (u.is_null() || (u["role"] != "admin" && u["k"] == "") || self.who.can("roles_manage")).then_some(())
+        (u.is_null() || (u["role"] != "admin" && u["k"] == "") || self.who.can("roles_manage")).then_some(()).or_else(|| self.deny(to, "admin_staff_edit_denied"))
     }
     /// নিজের ক্ষমতার বাইরের অনুমতি দেওয়া যায় না (refuseBeyondCaller)
-    fn within(&self, asked: &Map<String, Value>) -> Option<()> {
-        (self.who.boss || asked.iter().all(|(k, v)| *v != true || self.who.permissions[k] == true)).then_some(())
+    pub fn within(&self, asked: &Map<String, Value>, what: &str, to: &str) -> Option<()> {
+        let beyond: Vec<&str> = asked.iter().filter(|(k, v)| !self.who.boss && **v == true && self.who.permissions[*k] != true).map(|(k, _)| k.as_str()).collect();
+        if beyond.is_empty() {
+            return Some(());
+        }
+        let line = format!("{what}: নিজের ক্ষমতার বাইরের permission দেওয়ার চেষ্টা: {}", beyond.join(", "));
+        self.stop(Done::to(to).fail(self.say.get("admin_permission_escalation_blocked")).log("PERMISSION_ESCALATION_BLOCKED", line.chars().take(900).collect()))
     }
     async fn role(&self, id: &str) -> Option<Value> {
         self.row("SELECT * FROM roles WHERE id::text = $1 OR key = $1", &[&id]).await.filter(Value::is_object)
@@ -428,9 +497,13 @@ impl Desk<'_> {
             }
         }
         let key: String = key.trim_matches('_').chars().take(50).collect();
-        (!key.is_empty()).then_some(())?;
+        if key.is_empty() {
+            return self.tell("/admin/roles", "সঠিক Role নাম দিন।");
+        }
+        if self.row("SELECT 1 AS x FROM roles WHERE key = $1", &[&key]).await?.is_object() {
+            return self.tell("/admin/roles", "এই নামে ইতিমধ্যে একটা Role আছে।");
+        }
         let kept: Map<String, Value> = permissions.iter().filter(|(k, _)| key == "super_admin" || !SUPER_ONLY.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
-        // একই নামের রোল থাকলে UNIQUE ভাঙে, তখন Node বার্তা দেয়
         self.row("INSERT INTO roles (key, name, description, is_system, permissions) VALUES ($1, $2, $3, false, $4) RETURNING *", &[&key, &js::trim(name), &about, &Value::from(kept)]).await
     }
     fn number(&self, k: &str, max: i64, decimals: i64) -> Option<f64> {
@@ -458,7 +531,7 @@ impl Desk<'_> {
         let say = |k: &str| self.say.get(k);
         Some(match d.name {
             "reply" => {
-                let message = f.clean("message", 2000).filter(|m| !m.is_empty())?;
+                let message = f.clean("message", 2000).filter(|m| !m.is_empty()).or_else(|| self.refuse(400, json!({ "success": false, "error": say("admin_write_a_message") })))?;
                 self.run("INSERT INTO chat_messages (sender_id, receiver_id, message, is_admin, is_read, created_at) VALUES ($1,$2,$3,true,true,NOW())", &[&me, &id, &message]).await?;
                 self.run("UPDATE chat_messages SET is_read=true WHERE sender_id=$1 AND is_admin=false", &[&id]).await?;
                 Done::json(json!({ "success": true }))
@@ -469,9 +542,11 @@ impl Desk<'_> {
             }
             "ban" => {
                 let to = self.back.clone()?;
-                self.may_touch(id).await?;
+                self.may_touch(id, to.clone()).await?;
                 let r = self.row("UPDATE users SET is_banned = NOT COALESCE(is_banned, false), banned_by_agent = false WHERE id = $1 RETURNING is_banned, username", &[&id]).await?;
-                r.is_object().then_some(())?;
+                if r.is_null() {
+                    return Some(Done::to(to).say(say("admin_status_updated")));
+                }
                 let (banned, name) = (r["is_banned"] == true, r["username"].as_str()?);
                 Done::to(to)
                     .say(say("admin_status_updated"))
@@ -487,7 +562,7 @@ impl Desk<'_> {
             }
             "notify" => {
                 let (title, message) = (f.clean("title", 150)?, f.clean("message", 500)?);
-                (!title.is_empty() && !message.is_empty()).then_some(())?;
+                (!title.is_empty() && !message.is_empty()).then_some(()).or_else(|| self.deny(format!("/admin/users/{id}"), "admin_title_and_message_required"))?;
                 let r = self.row("INSERT INTO notifications (user_id, title, message, type, category) VALUES ($1,$2,$3,'info','message') RETURNING id", &[&id, &title, &message]).await?;
                 Done::to(format!("/admin/users/{id}")).say(say("aud_notify_sent")).log("USER_NOTIFIED", format!("ইউজার #{id}-কে নোটিফিকেশন: \"{title}\"")).job(json!(["notice", r["id"]]))
             }
@@ -496,75 +571,86 @@ impl Desk<'_> {
                 Done::to("/admin/matches").say(say("admin_match_deleted"))
             }
             "market-update" => {
-                let game = f.text("match_id")?.parse::<i32>().ok().filter(|n| *n > 0)?;
-                let odd = odd(f.text("odds")?)?;
+                let Some(game) = crate::reads::parse_int(f.text("match_id")?).and_then(|n| i32::try_from(n).ok()).filter(|n| *n > 0) else { return self.deny("/admin/matches", "admin_something_went_wrong_x") };
+                let page = format!("/admin/markets/{game}");
+                let odd = odd(f.text("odds")?).or_else(|| self.deny(page.clone(), "admin_something_went_wrong_x"))?;
                 let (name, kind) = (cut(js::trim(f.text("name")?), 200)?, cut(js::trim(f.text("type")?), 50)?);
-                (!name.is_empty() && !kind.is_empty()).then_some(())?;
+                (!name.is_empty() && !kind.is_empty()).then_some(()).or_else(|| self.deny(page.clone(), "admin_something_went_wrong_x"))?;
                 let status = ["open", "suspended"].into_iter().find(|s| f.text("status") == Some(*s));
                 let odds = if kind == "bookmaker" { json!({ "0": odd, "1": odd }) } else { json!({ "yes": odd }) };
                 let n = self.run("UPDATE markets SET odds = $4, status = COALESCE($5, status), updated_at = NOW() WHERE match_id = $1 AND type = $2 AND name = $3 AND COALESCE(status, '') NOT IN ('settled', 'void')", &[&game, &kind, &name, &odds, &status]).await?;
                 if n == 0 {
-                    // মীমাংসা হয়ে যাওয়াটা Node জানায়
                     let made = self
                         .run(
                             "INSERT INTO markets (match_id, type, name, odds, status) SELECT $1::int, $2::text, $3::text, $4::jsonb, $5::text WHERE NOT EXISTS (SELECT 1 FROM markets WHERE match_id = $1 AND type = $2::text AND name = $3::text AND status IN ('settled', 'void'))",
                             &[&game, &kind, &name, &odds, &status.unwrap_or("open")],
                         )
                         .await?;
-                    (made == 1).then_some(())?;
+                    (made == 1).then_some(()).or_else(|| self.deny(page, "admin_market_already_settled"))?;
                 }
                 Done::to(format!("/admin/markets/{game}")).say(say("admin_market_updated")).job(json!(["match", game]))
             }
             "market-toggle" => {
                 let to = self.back.clone()?;
                 let asked = if f.has("status") { Some(f.text("status")?) } else { None };
-                asked.is_none_or(|s| s == "open" || s == "suspended").then_some(())?;
+                asked.is_none_or(|s| s == "open" || s == "suspended").then_some(()).or_else(|| self.deny(to.clone(), "admin_market_invalid_status"))?;
                 let m = self
                     .row(
-                        "SELECT mk.odds, mk.status AS market_status, LOWER(COALESCE(m.status, '')) AS status, COALESCE(m.provider IS NULL AND m.start_time IS NOT NULL AND m.start_time <= (NOW() AT TIME ZONE 'UTC'), false) AS started
+                        "SELECT mk.type, mk.odds, mk.status AS market_status, LOWER(COALESCE(m.status, '')) AS status, COALESCE(m.provider IS NULL AND m.start_time IS NOT NULL AND m.start_time <= (NOW() AT TIME ZONE 'UTC'), false) AS started
                            FROM markets mk JOIN matches m ON m.id = mk.match_id WHERE mk.id = $1 FOR UPDATE OF mk",
                         &[&id],
                     )
                     .await?;
-                m.is_object().then_some(())?;
-                let next = asked.unwrap_or(if m["market_status"] == "open" { "suspended" } else { "open" });
-                // খোলার আগে ম্যাচ শেষ কি না আর অডস চলে কি না: স্পষ্ট হলে তবেই
-                if next == "open" {
-                    let fine = m["started"] == false && matches!(m["status"].as_str()?, "upcoming" | "live") && m["odds"].as_object().is_some_and(|o| !o.is_empty() && o.values().all(|v| v.as_f64().is_some_and(|n| n > 1.0 && n <= 1000.0)));
-                    fine.then_some(())?;
+                if m.is_null() || matches!(m["market_status"].as_str(), Some("settled" | "void")) {
+                    return self.deny(to, "admin_market_settled_or_missing");
                 }
-                let r = self.row("UPDATE markets SET status = $2, updated_at = NOW() WHERE id = $1 AND COALESCE(status, '') NOT IN ('settled', 'void') RETURNING match_id", &[&id, &next]).await?;
-                r.is_object().then_some(())?;
+                let next = asked.unwrap_or(if m["market_status"] == "open" { "suspended" } else { "open" });
+                if next == "open" {
+                    // খোলার আগে ম্যাচ শেষ কি না আর অডস চলে কি না
+                    if m["started"] == true || matches!(m["status"].as_str(), Some("finished" | "completed" | "cancelled" | "canceled" | "abandoned")) {
+                        return self.deny(to, "admin_market_match_over");
+                    }
+                    if !usable(&m) {
+                        return self.deny(to, "admin_market_odds_needed");
+                    }
+                }
+                let r = self.row("UPDATE markets SET status = $2, updated_at = NOW() WHERE id = $1 RETURNING match_id", &[&id, &next]).await?;
                 Done::to(to).say(say("admin_market_updated")).log("MARKET_STATUS", format!("Market #{id} status={next}")).job(json!(["match", r["match_id"]])).job(json!(["market", r["match_id"], id, next]))
             }
             "market-odds" => {
-                let to = match self.back.clone()? {
-                    b if b == "/admin" => return None,
-                    b => b,
-                };
+                let to = self.from("/admin/matches");
                 let m = self.row("SELECT mk.type, mk.odds, mk.match_id, m.provider FROM markets mk JOIN matches m ON m.id = mk.match_id WHERE mk.id = $1", &[&id]).await?;
-                (m.is_object() && m["provider"].as_str().is_none_or(str::is_empty)).then_some(())?;
-                let keys: Vec<String> = m["odds"].as_object().filter(|o| !o.is_empty())?.keys().cloned().collect();
-                let mut odds = Map::new();
-                for k in keys {
-                    plain_name(&k).then_some(())?;
-                    odds.insert(k.clone(), odd(f.text(&format!("odd_{k}"))?)?.into());
+                if m.is_null() {
+                    return self.deny(to, "admin_market_not_found");
                 }
-                let n = self.run("UPDATE markets SET odds = $2, updated_at = NOW() WHERE id = $1 AND COALESCE(status, '') NOT IN ('settled', 'void')", &[&id, &Value::from(odds.clone())]).await?;
-                (n == 1).then_some(())?;
+                if m["provider"].as_str().is_some_and(|p| !p.is_empty()) {
+                    return self.deny(to, "admin_market_feed_odds");
+                }
+                let keys = if matches!(m["odds"], Value::Number(_) | Value::String(_)) { vec![String::new()] } else { runners(&m) };
+                let mut odds = Map::new();
+                for k in &keys {
+                    odds.insert(k.clone(), f.text(&format!("odd_{k}")).and_then(odd).or_else(|| self.deny(to.clone(), "admin_market_odds_needed"))?);
+                }
+                if keys.is_empty() {
+                    return self.deny(to, "admin_market_odds_needed");
+                }
+                let stored = if keys[0].is_empty() { odds[""].clone() } else { Value::from(odds.clone()) };
+                let n = self.run("UPDATE markets SET odds = $2, updated_at = NOW() WHERE id = $1 AND COALESCE(status, '') NOT IN ('settled', 'void')", &[&id, &stored]).await?;
+                (n == 1).then_some(()).or_else(|| self.deny(to.clone(), "admin_market_already_settled"))?;
                 let text = cut(&format!("Market #{id} odds={}", Value::from(odds)), 900)?;
                 Done::to(to).say(say("admin_market_updated")).log("MARKET_ODDS", text).job(json!(["match", m["match_id"]]))
             }
             "runner" => {
-                let runner = cut(js::trim(f.text("runner")?), 40).filter(|r| !r.is_empty())?;
-                let status = Some(f.text("status")?).filter(|s| *s == "open" || *s == "suspended")?;
+                let wrong = || self.refuse(400, json!({ "success": false, "message": "marketId, runner and status (open|suspended) required" }));
+                let runner = f.text("runner").and_then(|r| cut(js::trim(r), 40)).filter(|r| !r.is_empty()).or_else(wrong)?;
+                let status = f.text("status").and_then(|s| ["open", "suspended"].into_iter().find(|x| *x == s)).or_else(|| self.refuse(400, json!({ "success": false, "message": "marketId, runner and status (open|suspended) required" })))?;
                 let r = self
                     .row(
                         "UPDATE markets SET runner_status = jsonb_set(COALESCE(runner_status, '{}'::jsonb), ARRAY[$2]::text[], to_jsonb($3::text)), updated_at = NOW() WHERE id = $1 AND status IS DISTINCT FROM 'settled' RETURNING match_id",
                         &[&id, &runner, &status],
                     )
                     .await?;
-                r.is_object().then_some(())?;
+                r.is_object().then_some(()).or_else(|| self.refuse(404, json!({ "success": false, "message": "Market not found or already settled" })))?;
                 Done::json(json!({ "success": true, "marketId": id, "runner": runner, "status": status }))
                     .log("RUNNER_STATUS", format!("Market #{id} runner={runner} status={status}"))
                     .job(json!(["match", r["match_id"]]))
@@ -572,14 +658,13 @@ impl Desk<'_> {
             }
             "bonus-add" => {
                 let name = f.text("username")?;
-                let whole = |k: &str| match f.text(k)? {
-                    "" => Some(0),
-                    s if s.len() <= 9 && s.bytes().all(|b| b.is_ascii_digit()) => s.parse::<i32>().ok(),
-                    _ => None,
-                };
-                let amount = Some(whole("bonus_amount")?).filter(|n| (1..=1_000_000).contains(n))?;
+                // parseInt || 0, ঋণাত্মক নয়
+                let whole = |k: &str| f.text(k).map(|t| if js::number(t).is_finite() { crate::reads::parse_int(t).unwrap_or(0).clamp(0, i64::from(i32::MAX)) as i32 } else { 0 });
+                let amount = f.text("bonus_amount").map(js::number).filter(|n| n.fract() == 0.0 && (1.0..=1_000_000.0).contains(n)).or_else(|| self.deny("/admin/bonuses", "admin_valid_bonus_amount"))? as i32;
                 let u = self.row("SELECT id FROM users WHERE username = $1", &[&name]).await?;
-                u.is_object().then_some(())?;
+                if u.is_null() {
+                    return Some(Done::to("/admin/bonuses"));
+                }
                 let user = int(&u["id"])? as i32;
                 self.run("INSERT INTO bonuses (user_id, bonus_type, bonus_amount, sports_required, casino_required, status) VALUES ($1, $2, $3::int, $4::int, $5::int, 'active')", &[&user, &f.clean("bonus_type", 50)?, &amount, &whole("sports_required")?, &whole("casino_required")?]).await?;
                 Done::to("/admin/bonuses").log("BONUS_ADD", format!("{name} কে {amount} টাকা বোনাস দেওয়া হয়েছে"))
@@ -596,9 +681,10 @@ impl Desk<'_> {
             }
             "promotion-add" => {
                 let title = f.clean("title", 200)?;
-                let (image, target) = (link(f.text("image_url")?)??, link(f.text("link_url")?)?);
-                let raw = f.text("position")?;
-                let position: i32 = if raw.is_empty() { 0 } else { Some(raw).filter(|s| s.len() <= 6 && s.bytes().all(|b| b.is_ascii_digit()))?.parse().ok()? };
+                let raw = f.text("position").unwrap_or("");
+                let position = if js::number(raw).is_finite() { i32::try_from(crate::reads::parse_int(raw).unwrap_or(0)).ok()? } else { 0 };
+                let image = link(f.text("image_url")?).or_else(|| self.deny("/admin/promotions", "admin_valid_image_url"))?;
+                let target = link(f.text("link_url")?);
                 self.run("INSERT INTO promotions (title, image_url, link_url, position, active) VALUES ($1, $2, $3, $4, true)", &[&some(&title), &image, &target, &position]).await?;
                 Done::to("/admin/promotions").log("PROMOTION_ADD", format!("নতুন প্রমোশন ব্যানার যোগ করা হয়েছে: {title}")).job(json!(["hosts"]))
             }
@@ -612,35 +698,49 @@ impl Desk<'_> {
             }
             "tournament-add" => {
                 let text = |k: &str, max| cut(js::trim(f.text(k)?), max);
-                let name = text("name", 200).filter(|n| !n.is_empty())?;
-                let seats = if f.text("max_participants")?.is_empty() { 100.0 } else { self.number("max_participants", 100_000, 0).filter(|n| *n >= 1.0)? };
+                let wrong = || self.deny::<()>("/admin/tournaments", "admin_number_invalid");
+                let name = text("name", 200)?;
+                let seats = if f.text("max_participants")?.is_empty() { Some(100.0) } else { self.number("max_participants", 100_000, 0).filter(|n| *n >= 1.0) };
+                let (fee, prize) = (self.number("entry_fee", 1_000_000, 0), self.number("prize_pool", 100_000_000, 0));
                 let day = |k: &str| {
                     let v = f.text(k)?;
                     let b = v.as_bytes();
                     let shape = |i: usize, c: u8| match i { 4 | 7 => c == b'-', 10 => c == b'T' || c == b' ', 13 | 16 => c == b':', _ => c.is_ascii_digit() };
                     (matches!(b.len(), 0 | 10 | 16 | 19) && b.iter().enumerate().all(|(i, c)| shape(i, *c))).then(|| some(v))
                 };
+                let real = async |v: Option<Option<&str>>| match v {
+                    Some(Some(d)) => self.row("SELECT pg_input_is_valid($1, 'timestamp') AS ok", &[&d]).await.map(|r| r["ok"] == true),
+                    v => Some(v.is_some()),
+                };
+                if name.is_empty() || seats.is_none() || fee.is_none() || prize.is_none() || !real(day("start_date")).await? || !real(day("end_date")).await? {
+                    wrong()?;
+                }
                 let (start, end) = (day("start_date")?, day("end_date")?);
                 let (sport, about) = (text("sport", 30)?, text("description", 2000)?);
                 let n = self
                     .run(
                         "INSERT INTO tournaments (name, sport, description, entry_fee, prize_pool, max_participants, start_date, end_date, status)
                          SELECT $1, $2, $3, $4::float8::numeric, $5::float8::numeric, $6::float8::int, ($7::text)::timestamp, ($8::text)::timestamp, 'upcoming' WHERE COALESCE(($8::text)::timestamp >= ($7::text)::timestamp, true)",
-                        &[&name, &some(&sport), &some(&about), &self.number("entry_fee", 1_000_000, 0)?, &self.number("prize_pool", 100_000_000, 0)?, &seats, &start, &end],
+                        &[&name, &some(&sport), &some(&about), &fee?, &prize?, &seats?, &start, &end],
                     )
                     .await?;
-                (n == 1).then_some(())?;
+                if n != 1 {
+                    wrong()?;
+                }
                 Done::to("/admin/tournaments").log("TOURNAMENT_ADD", format!("নতুন টুর্নামেন্ট যোগ করা হয়েছে: {name}"))
             }
             "tournament-delete" => {
                 let n = self.run("DELETE FROM tournaments t WHERE id = $1 AND (t.settled_at IS NOT NULL OR t.refunded_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM tournament_participants WHERE tournament_id = t.id))", &[&id]).await?;
-                (n == 1).then_some(())?;
+                if n != 1 {
+                    let there = self.row("SELECT 1 AS x FROM tournaments WHERE id = $1", &[&id]).await?.is_object();
+                    return if there { self.deny("/admin/tournaments", "tournaments_delete_blocked") } else { Some(Done::to("/admin/tournaments")) };
+                }
                 Done::to("/admin/tournaments").log("TOURNAMENT_DELETE", format!("টুর্নামেন্ট #{id} মুছে ফেলা হয়েছে"))
             }
             "news-add" => {
-                let title = f.clean("title", 200).filter(|t| !t.is_empty())?;
+                let title = f.clean("title", 200).filter(|t| !t.is_empty()).or_else(|| self.deny("/admin/news", "admin_title_required"))?;
                 let (content, sport) = (f.clean("content", 20_000)?, f.clean("sport", 50)?);
-                self.run("INSERT INTO news (title, content, image_url, sport, author_id) VALUES ($1, $2, $3, $4, $5)", &[&title, &some(&content), &link(f.text("image_url")?)?, &some(&sport), &me]).await?;
+                self.run("INSERT INTO news (title, content, image_url, sport, author_id) VALUES ($1, $2, $3, $4, $5)", &[&title, &some(&content), &link(f.text("image_url")?), &some(&sport), &me]).await?;
                 Done::to("/admin/news").log("NEWS_ADD", format!("নতুন নিউজ যোগ করা হয়েছে: {title}")).job(json!(["hosts"]))
             }
             "news-delete" => {
@@ -650,9 +750,7 @@ impl Desk<'_> {
             "role-add" | "role-edit" | "role-bulk" | "role-clone" | "role-delete" | "role-assign" => self.roles(d).await?,
             "ip-add" => {
                 let ip = js::trim(f.text("ip")?);
-                ip.parse::<IpAddr>().ok()?;
-                (ip == f.text("ip")?).then_some(())?;
-                let kind = Some(f.text("type")?).filter(|k| *k == "block" || *k == "whitelist")?;
+                let kind = f.text("type").and_then(|k| ["block", "whitelist"].into_iter().find(|x| *x == k)).filter(|_| ip.parse::<IpAddr>().is_ok()).or_else(|| self.deny("/admin/bot-monitoring/ip-rules", "admin_valid_ip_and_type"))?;
                 let raw = f.text("reason")?;
                 let reason = sanitize(raw, 2000)?;
                 self.run("INSERT INTO ip_rules (ip, type, reason, created_by) VALUES ($1, $2, $3, $4) ON CONFLICT (ip) DO UPDATE SET type = $2, reason = $3, created_by = $4, created_at = NOW()", &[&ip, &kind, &some(&reason), &self.name]).await?;
@@ -668,11 +766,34 @@ impl Desk<'_> {
             }
             "template-add" | "template-edit" => {
                 let (name, subject, body) = (f.text("name")?, f.text("subject")?, f.text("body")?);
-                (!name.is_empty() && !body.is_empty()).then_some(())?;
+                let form = |message: &str| {
+                    let mut tmpl = f.0.clone();
+                    let path = if d.name == "template-add" {
+                        "/admin/notification-templates/new".to_string()
+                    } else {
+                        tmpl.insert("id".into(), id.to_string().into());
+                        format!("/admin/notification-templates/{id}/edit")
+                    };
+                    self.stop::<()>(Done { page: Some((path, json!({ "tmpl": if d.name == "template-add" { Value::from(tmpl) } else { Value::Null }, "error": message }))), ..Done::default() })
+                };
+                if d.name == "template-edit" && !self.row("SELECT 1 AS x FROM notification_templates WHERE id = $1", &[&id]).await?.is_object() {
+                    form("টেমপ্লেট পাওয়া যায়নি")?;
+                }
                 let (names, active) = (json!(variables(subject, body)), on(f.text("is_active")?));
                 let r = if d.name == "template-add" {
                     let (key, channel, lang) = (f.text("template_key")?, f.text("channel")?, f.text("lang")?);
-                    (!key.is_empty() && ["email", "sms", "in_app"].contains(&channel) && ["bn", "en"].contains(&lang)).then_some(())?;
+                    if !["email", "sms", "in_app"].contains(&channel) {
+                        form("অবৈধ চ্যানেল")?;
+                    }
+                    if !["bn", "en"].contains(&lang) {
+                        form("অবৈধ ভাষা")?;
+                    }
+                    if key.is_empty() || name.is_empty() || body.is_empty() {
+                        form("টেমপ্লেট key, নাম ও body আবশ্যক")?;
+                    }
+                    if self.row("SELECT 1 AS x FROM notification_templates WHERE template_key = $1 AND channel = $2 AND lang = $3", &[&js::trim(key), &channel, &lang]).await?.is_object() {
+                        form(&say("admin_template_create_failed"))?;
+                    }
                     self.row(
                         "INSERT INTO notification_templates (template_key, channel, lang, name, subject, body, variables, is_active, created_by_id, created_by_username, updated_by_id, updated_by_username) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$9,$10) RETURNING template_key, channel, lang",
                         &[&js::trim(key), &channel, &lang, &js::trim(name), &some(subject), &body, &names, &active, &me, &self.name],
@@ -716,7 +837,11 @@ impl Desk<'_> {
                     "" => Some(String::new()),
                     v => read(v),
                 };
-                let list = [("support_telegram_url", get("support_telegram_url", telegram)?), ("support_whatsapp", get("support_whatsapp", abroad)?), ("support_messenger", get("support_messenger", messenger)?), ("support_phone", get("support_phone", abroad)?)];
+                let got = [("support_telegram_url", get("support_telegram_url", telegram)), ("support_whatsapp", get("support_whatsapp", abroad)), ("support_messenger", get("support_messenger", messenger)), ("support_phone", get("support_phone", abroad))];
+                let mut list = Vec::new();
+                for (k, v) in got {
+                    list.push((k, v.or_else(|| self.stop(Done::to("/admin/password-resets?support=invalid")))?));
+                }
                 for (k, v) in &list {
                     self.run("INSERT INTO site_settings (key, value, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()", &[k, v]).await?;
                 }
@@ -731,7 +856,9 @@ impl Desk<'_> {
             "key-toggle" | "key-revoke" => {
                 let toggle = d.name == "key-toggle";
                 let r = self.row(if toggle { "UPDATE api_keys SET enabled = NOT enabled WHERE id = $1 RETURNING name, enabled" } else { "UPDATE api_keys SET enabled = false WHERE id = $1 RETURNING name, enabled" }, &[&id]).await?;
-                r.is_object().then_some(())?;
+                if r.is_null() {
+                    return Some(Done::to("/admin/api-keys"));
+                }
                 let (name, live) = (r["name"].as_str()?, r["enabled"] == true);
                 let out = Done::to("/admin/api-keys");
                 if toggle {
@@ -744,7 +871,7 @@ impl Desk<'_> {
             }
             "flag-toggle" => {
                 let r = self.row("UPDATE feature_flags SET enabled = NOT enabled, updated_by_id = $2, updated_by_username = $3, updated_at = NOW() WHERE id = $1 RETURNING key, label, enabled", &[&id, &me, &self.name]).await?;
-                r.is_object().then_some(())?;
+                r.is_object().then_some(()).or_else(|| self.stop(Done::to("/admin/features?error=not_found")))?;
                 let (key, live) = (r["key"].as_str()?, r["enabled"] == true);
                 let word = |b| if b { "ON" } else { "OFF" };
                 Done::to(format!("/admin/features?toggled={}", encode(key))).log("FEATURE_FLAG_TOGGLED", format!("\"{}\" ({key}): {} → {}", r["label"].as_str()?, word(!live), word(live))).job(json!(["flags"]))
@@ -758,10 +885,12 @@ impl Desk<'_> {
             }
             "flag-delete" => {
                 let r = self.row("DELETE FROM feature_flags WHERE id = $1 RETURNING key, label", &[&id]).await?;
-                r.is_object().then_some(())?;
+                if r.is_null() {
+                    return Some(Done::to("/admin/features"));
+                }
                 let key = r["key"].as_str()?;
                 // সাইটের নিজের ফিচারের ফ্ল্যাগ মোছা যায় না
-                (!OWN_FEATURES.contains(&key)).then_some(())?;
+                (!OWN_FEATURES.contains(&key)).then_some(()).or_else(|| self.stop(Done::to("/admin/features?error=feature_protected")))?;
                 Done::to("/admin/features").log("FEATURE_FLAG_DELETED", format!("\"{}\" ({key}) ডিলিট করা হয়েছে", r["label"].as_str()?)).job(json!(["flags"]))
             }
             "popup-settings" | "popup-reset" => {
@@ -789,9 +918,10 @@ impl Desk<'_> {
             "slide-add" | "slide-edit" => {
                 let path = |s: &str| s.starts_with('/') && !s.starts_with("//") && !s.chars().any(|c| c.is_whitespace() || c == '\u{feff}' || "\"'<>\\".contains(c));
                 let text = |k: &str, max| Some(some(js::trim(f.text(k)?)).map(|s| cut(s, max)).map_or(Some(None), |s| s.map(Some))?);
-                let image = text("image_url", 1000)?.filter(|i| path(i))?;
+                let bad = |key: &str| self.stop::<()>(Done::to(format!("/admin/popups?error={key}")));
+                let Some(image) = text("image_url", 1000).flatten().filter(|i| path(i)) else { return bad("admin_popup_err_image").and(None) };
                 let target = text("link_url", 1000)?;
-                target.as_ref().is_none_or(|t| path(t) || (t.starts_with("https://") && !t.contains('\'') && link(t).flatten().is_some())).then_some(())?;
+                target.as_ref().is_none_or(|t| path(t) || (t.starts_with("https://") && !t.contains('\'') && link(t).is_some())).then_some(()).or_else(|| bad("admin_popup_err_link"))?;
                 let raw = js::trim(f.text("duration_seconds")?);
                 let secs = if raw.is_empty() { None } else { Some(js::number(raw)).filter(|n| n.is_finite()).map(|n| round(n.clamp(1.0, 120.0)) as i32) };
                 // অ্যাডমিন ঢাকার সময় লেখেন (+06:00)
@@ -799,7 +929,8 @@ impl Desk<'_> {
                     let v = js::trim(f.text(k)?);
                     let b = v.as_bytes();
                     let shape = |i: usize, c: u8| match i { 4 | 7 => c == b'-', 10 => c == b'T', 13 => c == b':', _ => c.is_ascii_digit() };
-                    (b.is_empty() || (b.len() == 16 && b.iter().enumerate().all(|(i, c)| shape(i, *c)))).then(|| some(v))
+                    // অন্য রকম লেখা হলে সময় বসে না
+                    Some(some(v).filter(|_| b.len() == 16 && b.iter().enumerate().all(|(i, c)| shape(i, *c))))
                 };
                 let args: [&(dyn ToSql + Sync); 10] = [&image, &text("title_bn", 200)?, &text("title_en", 200)?, &text("text_bn", 600)?, &text("text_en", 600)?, &target, &secs, &when("starts_at")?, &when("expires_at")?, &id];
                 if d.name == "slide-add" {
@@ -837,13 +968,15 @@ impl Desk<'_> {
                 Done::to("/admin/popups").job(json!(["popup"]))
             }
             "notice-add" | "notice-edit" => {
-                let kind = f.text("type").filter(|k| !k.is_empty())?;
+                let kind = some(f.text("type")?).unwrap_or("banner");
                 let message = f.text("message_bn")?;
-                (!js::trim(message).is_empty()).then_some(())?;
+                if d.name == "notice-add" && js::trim(message).is_empty() {
+                    return self.stop(Done::to(format!("/admin/announcements?error={}", encode(&say("admin_bengali_message_required")))));
+                }
                 let target = some(f.text("target_type")?).unwrap_or("all");
                 let role = some(f.text("target_role")?).filter(|_| target == "role");
                 let user = match f.text("target_user_id")? {
-                    v if target == "user" && !v.is_empty() => Some(v.parse::<i32>().ok().filter(|n| *n > 0)?),
+                    v if target == "user" => crate::reads::parse_int(v).and_then(|n| i32::try_from(n).ok()).filter(|n| *n != 0),
                     _ => None,
                 };
                 let (start, end) = (self.moment("starts_at").await?, self.moment("expires_at").await?);
@@ -882,6 +1015,140 @@ impl Desk<'_> {
             }
             _ => return self.cash(d).await,
         })
+    }
+
+    /// কারণ জানা না থাকলে (ডাটাবেসের সমস্যা) উত্তর: প্রতিটা রুটের নিজের catch
+    fn trouble(&self, d: &Deed) -> Done {
+        const X: &str = "admin_something_went_wrong_x";
+        const OOPS: &str = "common_something_went_wrong";
+        let (id, say) = (d.id, |k: &str| self.say.get(k));
+        let page = |to: &str| Done::to(to);
+        let fail = |to: String, key: &str| Done::to(to).fail(say(key));
+        let json500 = |v: Value| Done::coded(500, v);
+        let retry = || json500(json!({ "success": false, "error": say("admin_server_error_retry") }));
+        let query = |to: &str, key: &str| Done::to(format!("{to}?error={key}"));
+        match d.name {
+            "reply" | "resolve" | "deposit-yes" | "deposit-no" | "withdraw-yes" | "withdraw-no" => retry(),
+            "ban" | "market-toggle" | "pin-reset" | "coins-add" | "coins-remove" | "freebet" | "fraud-review" | "duplicate-review" => fail(self.from("/admin"), X),
+            "note" => fail(format!("/admin/users/{id}?tab=notes"), "aud_note_failed"),
+            "notify" => fail(format!("/admin/users/{id}"), "admin_broadcast_failed"),
+            "user-edit" | "hold-clear" => fail(format!("/admin/users/{id}"), X),
+            "user-delete" => fail("/admin/users".into(), "admin_delete_failed"),
+            "match-delete" | "match-add" | "market-update" => fail("/admin/matches".into(), X),
+            "market-odds" => fail(self.from("/admin/matches"), X),
+            "cricket" => fail(format!("/admin/markets/{id}"), X),
+            "runner" => json500(json!({ "success": false, "message": "Server error" })),
+            "bonus-add" | "bonus-cancel" => page("/admin/bonuses"),
+            "vip-save" => fail("/admin/vip".into(), "admin_vip_level_save_failed"),
+            "vip-toggle" => page("/admin/vip"),
+            "promotion-add" | "promotion-toggle" | "promotion-delete" => page("/admin/promotions"),
+            "tournament-add" | "tournament-delete" | "tournament-status" => page("/admin/tournaments"),
+            "news-add" | "news-delete" => page("/admin/news"),
+            "role-add" | "role-edit" | "role-clone" | "role-delete" => fail("/admin/roles".into(), "admin_request_failed_db"),
+            "role-bulk" => fail("/admin/roles/matrix".into(), "admin_bulk_update_failed"),
+            "role-assign" => fail("/admin/user-roles".into(), "admin_user_role_update_failed"),
+            "roles-import" => Done::to("/admin/roles").fail(format!("{}{}", say("admin_import_failed_prefix"), say("admin_file_unreadable"))),
+            "ip-add" | "ip-remove" => fail("/admin/bot-monitoring/ip-rules".into(), OOPS),
+            "template-add" | "template-edit" | "template-delete" => page("/admin/notification-templates"),
+            "support-contact" => page("/admin/password-resets?support=invalid"),
+            "reset-cancel" => page("/admin/password-resets"),
+            "key-toggle" | "key-revoke" => fail("/admin/api-keys".into(), OOPS),
+            "key-add" => fail("/admin/api-keys".into(), "admin_api_key_create_failed"),
+            "flag-toggle" => query("/admin/features", "toggle_failed"),
+            "flag-add" => query("/admin/features", "create_failed"),
+            "flag-delete" => query("/admin/features", "delete_failed"),
+            "slide-add" => query("/admin/popups", "admin_create_failed"),
+            "slide-delete" => query("/admin/popups", "admin_delete_failed"),
+            n if n.starts_with("popup-") || n.starts_with("slide-") => query("/admin/popups", "admin_update_failed"),
+            "notice-add" => query("/admin/announcements", &encode(&say("admin_create_failed"))),
+            "notice-edit" => query("/admin/announcements", &encode(&say("admin_update_failed"))),
+            "notice-toggle" => query("/admin/announcements", "toggle_failed"),
+            "notice-expire" => query("/admin/announcements", "expire_failed"),
+            "notice-delete" => query("/admin/announcements", "delete_failed"),
+            "broadcast" => fail("/admin/notifications".into(), "admin_broadcast_failed"),
+            "hold-policy" | "commission" => fail("/admin/settings".into(), "adms_save_error"),
+            "promote" | "demote" => page("/admin/settings"),
+            "method-add" => fail("/payment/admin/payment-methods".into(), "payment_method_create_failed"),
+            "method-edit" => fail("/payment/admin/payment-methods".into(), "payment_method_update_failed"),
+            "method-status" => fail("/payment/admin/payment-methods".into(), "common_status_change_failed"),
+            "method-delete" => fail("/payment/admin/payment-methods".into(), "common_delete_failed"),
+            "window-save" => fail("/payment/admin/withdrawal-window".into(), "common_save_failed"),
+            "agent-add" | "agent-delete" => fail("/admin/agents".into(), X),
+            n if n.starts_with("agent-") => {
+                let view = if matches!(n, "agent-credit" | "agent-debit") { "balance" } else { "settings" };
+                fail(if self.f.text("back") == Some("list") { "/admin/agents".into() } else { format!("/admin/agents/{id}?view={view}") }, X)
+            }
+            "event-add" => fail("/admin/tickets".into(), "admin_ticket_event_create_failed"),
+            "event-seats" => fail("/admin/tickets".into(), "admin_ticket_category_add_failed"),
+            "event-status" => fail("/admin/tickets".into(), "admin_ticket_status_change_failed"),
+            "ticket-refund" => fail("/admin/tickets".into(), "admin_ticket_refund_failed"),
+            _ => self.trouble_more(d),
+        }
+    }
+
+    /// judge, shelf, till, words, tele, keep, houses, moves-এর কাজগুলোর
+    fn trouble_more(&self, d: &Deed) -> Done {
+        let (id, say) = (d.id, |k: &str| self.say.get(k));
+        let fail = |to: &str, key: &str| Done::to(to).fail(say(key));
+        let json500 = |v: Value| Done::coded(500, v);
+        let error = |key: &str| json500(json!({ "success": false, "error": say(key) }));
+        const GAMES: &str = "/admin/games";
+        match d.name {
+            "settings" => fail(if self.f.text("redirect_to") == Some("system-settings") { "/admin/system-settings" } else { "/admin/settings" }, "adms_save_error"),
+            "reverse" => error("admin_server_error_retry"),
+            "referral-approve" | "referral-reject" => fail("/admin/referrals?status=held", "admin_request_failed_db"),
+            "bulk-ban" => error("admin_server_error_short"),
+            "market-void" | "match-cancel" => {
+                if self.html.unwrap_or(false) {
+                    Done::to(self.from(if d.name == "market-void" { "/admin/markets" } else { "/admin/matches" })).fail("Server error".into())
+                } else {
+                    json500(json!({ "success": false, "message": "Server error" }))
+                }
+            }
+            "bet-settle" => fail("/admin/bets", "admin_something_went_wrong_x"),
+            "game-add" => fail(GAMES, "admin_game_add_failed"),
+            "game-edit" => fail(GAMES, "admin_game_update_failed"),
+            "game-toggle" => Done::to(self.from(GAMES)).fail(say("admin_status_change_failed_db")),
+            "game-delete" => fail(GAMES, "admin_game_delete_failed"),
+            "game-bulk" => fail(GAMES, "admin_bulk_toggle_failed"),
+            "game-sort" => json500(json!({ "ok": false, "error": say("admin_sort_order_save_failed") })),
+            "game-disable" => json500(json!({ "ok": false })),
+            "chat-accept" | "chat-resolve" => json500(json!({ "error": say("common_server_error_short") })),
+            "reveal" => Done { page: Some(("/admin/password-resets".into(), json!({ "actionError": "failed" }))), ..Done::default() },
+            "template-preview" => error("admin_preview_failed"),
+            "template-send" => error("admin_test_send_failed"),
+            "dead-delete" => Done::json(json!({ "success": false, "error": say("admin_job_delete_failed") })),
+            "telegram-link" => fail("/admin/telegram/my-link", "common_server_error_short"),
+            "telegram-settings" => Done::to(format!("/admin/telegram?error={}", encode(&say("admin_settings_save_failed")))),
+            "telegram-token" => Done::to(format!("/admin/telegram?error={}", encode(&say("admin_token_save_failed")))),
+            n if n.starts_with("sms-") => fail("/payment/admin/sms-deposit", "payment_generic_error"),
+            "word-add" => fail("/admin/localization", "admin_key_create_failed"),
+            "word-edit" => fail("/admin/localization", "admin_key_update_failed"),
+            "word-delete" => fail("/admin/localization", "admin_key_delete_failed"),
+            "words-refresh" => fail("/admin/localization", "admin_cache_refresh_failed"),
+            "words-bn" | "words-en" => fail("/admin/localization", "admin_import_failed"),
+            "keep-cron" => fail("/admin/cron-jobs", "admin_job_toggle_failed"),
+            "keep-run" => fail("/admin/cron-jobs", "admin_job_run_failed"),
+            "keep-suspend" | "keep-resume" => fail("/admin/integrations", "common_server_error_short"),
+            "keep-reseal" => fail("/admin/security-status", "common_server_error_short"),
+            "keep-scan" => fail("/admin/duplicate-accounts", "admin_scan_failed"),
+            "vault-create" => Done::to("/admin/backups?error=1"),
+            "vault-upload" => fail("/admin/backups", "abk_upload_failed"),
+            "vault-download" => Done { plain: Some(say("admin_download_failed")), code: 500, ..Done::default() },
+            "vault-restore" => Done::to("/admin/backups?error=restore_failed"),
+            "vault-delete" => Done::to("/admin/backups?error=delete_failed"),
+            "house-setup" => Done::to("/admin/games/providers/setup").fail("Could not save provider settings".into()),
+            "house-sync" => fail("/admin/games/providers", "admin_casino_sync_failed"),
+            "house-popular" => Done::to("/admin/games/providers").fail("Popular games check failed: failed (ERROR) — see server log".into()),
+            "house-test" => error("admin_test_run_failed"),
+            "house-notice" => error("admin_test_notification_failed"),
+            "moves-game" => json500(json!({ "success": false, "code": "SERVER_ERROR", "error": "Something went wrong. Please try again." })),
+            "moves-live" | "moves-debt" => json500(json!({ "success": false, "code": "INTERNAL", "error": "Live casino is temporarily unavailable. Please try again shortly." })),
+            n => {
+                eprintln!("[desk] {n} #{id}: ভুলের উত্তর লেখা নেই");
+                error("common_something_went_wrong")
+            }
+        }
     }
 
     async fn vip(&self) -> Option<Done> {
@@ -934,17 +1201,17 @@ impl Desk<'_> {
         Some(match d.name {
             "role-add" => {
                 let asked = ticked(false)?;
-                self.within(&asked)?;
+                self.within(&asked, "নতুন role", "/admin/roles")?;
                 let about = f.clean("description", 2000)?;
                 let r = self.add_role(f.text("name")?, some(&about), &asked).await?;
                 let (name, key) = (r["name"].as_str()?, r["key"].as_str()?);
                 Done::to("/admin/roles").say(say("admin_role_created", name)).log("ROLE_CREATED", format!("নতুন Role: {name} ({key})")).job(json!(["role", key]))
             }
             "role-edit" => {
-                let old = self.role(&id.to_string()).await?;
+                let Some(old) = self.role(&id.to_string()).await else { return self.deny("/admin/roles", "admin_role_not_found") };
                 let key = old["key"].as_str()?;
                 let asked = ticked(key == "super_admin")?;
-                self.within(&asked)?;
+                self.within(&asked, &format!("Role #{id}"), "/admin/roles")?;
                 let given = if old["is_system"] == true { old["name"].as_str()? } else { some(f.text("name")?).or(old["name"].as_str())? };
                 let kept: Map<String, Value> = asked.into_iter().filter(|(k, _)| key == "super_admin" || !SUPER_ONLY.contains(&k.as_str())).collect();
                 self.run("UPDATE roles SET name=$2, description=$3, permissions=$4, updated_at=NOW() WHERE id=$1", &[&(int(&old["id"])? as i32), &given, &f.clean("description", 2000)?, &Value::from(kept)]).await?;
@@ -952,8 +1219,8 @@ impl Desk<'_> {
             }
             "role-bulk" => {
                 let (ids, key, value) = (f.list("role_ids")?, f.text("perm_key")?, f.text("perm_value")? == "true");
-                (!ids.is_empty() && PERMISSIONS.iter().any(|(k, _, _)| *k == key)).then_some(())?;
-                self.within(&Map::from_iter([(key.to_string(), Value::from(value))]))?;
+                (!ids.is_empty() && PERMISSIONS.iter().any(|(k, _, _)| *k == key)).then_some(()).or_else(|| self.deny("/admin/roles/matrix", "admin_select_role_and_permission"))?;
+                self.within(&Map::from_iter([(key.to_string(), Value::from(value))]), "বাল্ক আপডেট", "/admin/roles/matrix")?;
                 let mut out = Done::to("/admin/roles/matrix");
                 let mut names = Vec::new();
                 for i in ids {
@@ -968,28 +1235,51 @@ impl Desk<'_> {
                 out.say(say("admin_roles_updated_count", &names.len().to_string())).log("PERMISSION_CHANGED", format!("বাল্ক আপডেট — \"{key}\" = {value} এই Role-গুলোতে: {}", names.join(", ")))
             }
             "role-clone" => {
-                let old = self.role(&id.to_string()).await?;
-                let asked = old["permissions"].as_object()?;
-                self.within(asked)?;
+                let Some(old) = self.role(&id.to_string()).await else { return self.tell("/admin/roles", "Role পাওয়া যায়নি।") };
+                let none = Map::new();
+                let asked = old["permissions"].as_object().unwrap_or(&none);
+                self.within(asked, &format!("Role \"{}\" ক্লোন", old["name"].as_str().unwrap_or("")), "/admin/roles")?;
                 let name = some(f.text("name")?).map_or_else(|| format!("{} (Copy)", old["name"].as_str().unwrap_or("")), String::from);
                 let r = self.add_role(&name, old["description"].as_str().and_then(some), asked).await?;
                 let name = r["name"].as_str()?;
                 Done::to(format!("/admin/roles/{}/edit", int(&r["id"])?)).say(say("admin_role_cloned", name)).log("ROLE_CLONED", format!("\"{id}\" থেকে ক্লোন করে নতুন Role: {name}")).job(json!(["role", r["key"]]))
             }
             "role-delete" => {
+                let old = self.row("SELECT is_system, (SELECT COUNT(*)::int FROM users WHERE role_key = roles.key) AS n FROM roles WHERE id = $1 FOR UPDATE", &[&id]).await?;
+                if old.is_null() {
+                    return self.tell("/admin/roles", "Role পাওয়া যায়নি।");
+                }
+                if old["is_system"] == true {
+                    return self.tell("/admin/roles", "সিস্টেম Role (Super Admin/Admin/Moderator/Support/Finance) ডিলিট করা যাবে না।");
+                }
+                if int(&old["n"])? > 0 {
+                    return self.tell("/admin/roles", format!("এই Role-এ {} জন ইউজার আছে — আগে তাদের অন্য Role-এ সরান।", old["n"]));
+                }
                 let r = self.row("DELETE FROM roles r WHERE r.id = $1 AND NOT r.is_system AND NOT EXISTS (SELECT 1 FROM users WHERE role_key = r.key) RETURNING key, name", &[&id]).await?;
                 r.is_object().then_some(())?;
                 Done::to("/admin/roles").say(self.say.get("admin_role_deleted")).log("ROLE_DELETED", format!("Role ডিলিট করা হয়েছে: {}", r["name"].as_str()?)).job(json!(["role", r["key"]]))
             }
             _ => {
-                let key = some(f.text("role_key")?)?;
+                const PAGE: &str = "/admin/user-roles";
                 let u = self.row("SELECT u.username, u.role, u.role_key FROM users u WHERE u.id = $1 FOR UPDATE", &[&id]).await?;
-                (u["role"] == "admin").then_some(())?;
-                let r = self.role(key).await?;
+                (u["role"] == "admin").then_some(()).or_else(|| self.deny(PAGE, "admin_user_not_found_dot"))?;
+                let above = || self.deny::<()>(PAGE, "admin_only_super_admin_can_grant");
+                let Some(key) = some(f.text("role_key")?) else {
+                    if !self.who.boss {
+                        above()?;
+                    }
+                    return self.deny(PAGE, "admin_role_required");
+                };
+                let Some(r) = self.role(key).await else {
+                    if !self.who.boss {
+                        above()?;
+                    }
+                    return self.tell(PAGE, "Role পাওয়া যায়নি।");
+                };
                 if !self.who.boss {
                     // super_admin-এর ভূমিকা সে ছাড়া কেউ দেয় না বা নেয় না
-                    (key != "super_admin" && r["key"] != "super_admin" && u["role_key"] != "super_admin").then_some(())?;
-                    r["permissions"].as_object().is_none_or(|p| self.within(p).is_some()).then_some(())?;
+                    (key != "super_admin" && r["key"] != "super_admin" && u["role_key"] != "super_admin").then_some(()).or_else(above)?;
+                    r["permissions"].as_object().is_none_or(|p| p.iter().all(|(k, v)| *v != true || self.who.permissions[k] == true)).then_some(()).or_else(above)?;
                 }
                 self.run("UPDATE users SET role_key = $2 WHERE id = $1", &[&id, &key]).await?;
                 let name = u["username"].as_str()?;
@@ -1095,7 +1385,13 @@ impl Reads {
         if d.saves {
             limits.push((format!("rl:tgsave:{ip}"), &MONEY));
         }
-        if !d.code.is_empty() {
+        // অঙ্ক ভুল হলে কোড দেখার আগেই ফেরত (middleware/validate.js requireAmount)
+        let amount = match f.raw("amount") {
+            Value::Null => f64::NAN,
+            v => js::number(&js::string(v)),
+        };
+        let bad = matches!(d.name, "coins-add" | "coins-remove" | "freebet") && (amount.fract() != 0.0 || !(1.0..=if d.name == "freebet" { 1_000_000.0 } else { 10_000_000.0 }).contains(&amount));
+        if !d.code.is_empty() && !bad {
             limits.push((format!("rl:admin2fastepup:u:{}", user.id), &STEP));
         }
         let mut tallies = Vec::new();
@@ -1116,19 +1412,41 @@ impl Reads {
         let proto = text("x-forwarded-proto")?.split(',').next().map(str::trim).filter(|p| !p.is_empty()).unwrap_or("http");
         let host = text("host")?;
         let caller = json!({ "kind": "edited", "what": "admin", "request": id.to_str().ok(), "admin": { "id": user.id, "username": name }, "ip": ip.to_string(), "agent": text("user-agent").unwrap_or("") });
+        let (no, early) = (std::sync::OnceLock::new(), std::sync::atomic::AtomicBool::new(false));
         let done = async {
             (!over).then_some(())?;
+            if bad {
+                no.set(Done::to(crate::turned::came_from(text("referer")?, host, "/admin")).fail(say.get("validate_invalid_amount"))).ok();
+                early.store(true, std::sync::atomic::Ordering::Relaxed);
+                return Some((Done::default(), true));
+            }
             let tx = db.transaction().await.noted()?;
+            let mut factor = "";
             if !d.code.is_empty() {
-                // কোডের ঘর কাজে যায় না; ভুল হলে গোনা ও অডিট Node করে
-                crate::totp::spend(&tx, "users", user.id, f.text("twofa_code")?).await?;
+                // কোডের ঘর কাজে যায় না; ভুল হলে গোনা, অডিট ও বার্তা turned.rs-এ
+                factor = crate::totp::second(&tx, user.id, f.text("twofa_code")?).await?;
                 tx.execute("UPDATE users SET admin_2fa_verified_at = NOW() WHERE id = $1", &[&user.id]).await.noted()?;
             }
-            let desk = Desk { tx: &tx, me: user.id, name, who: &who, f: &f, say: &say, back: back(text("referer")?, text("host")?), html: prefers_html(text("accept")?), site: self.base_url(proto, host), tz: &self.business_tz, ip: ip.to_string(), accounts: &self.accounts, languages: &self.texts, node: Some((node, gateway, caller.clone())), jobs: Some(&self.jobs) };
-            let done = desk.go(&d).await?;
-            Some((done, tx.commit().await.noted().is_some()))
+            if !d.code.is_empty() {
+                // কাজ না হলেও খরচ হওয়া কোড আর চলে না
+                tx.batch_execute("SAVEPOINT deed").await.noted()?;
+            }
+            let referer = text("referer")?;
+            let desk = Desk { no: &no, factor, came: (referer, host), tx: &tx, me: user.id, name, who: &who, f: &f, say: &say, back: Some(crate::turned::came_from(referer, host, "/admin")), html: prefers_html(text("accept")?), site: self.base_url(proto, host), tz: &self.business_tz, ip: ip.to_string(), accounts: &self.accounts, languages: &self.texts, node: Some((node, gateway, caller.clone())), jobs: Some(&self.jobs) };
+            if let Some(done) = desk.go(&d).await {
+                return Some((done, tx.commit().await.noted().is_some()));
+            }
+            let usual = desk.trouble(&d);
+            if d.code.is_empty() {
+                tx.rollback().await.noted();
+            } else {
+                tx.batch_execute("ROLLBACK TO SAVEPOINT deed").await.noted()?;
+                tx.commit().await.noted()?;
+            }
+            Some((usual, true)).filter(|_| no.get().is_none()).or_else(|| Some((Done::default(), true)))
         }
-        .await;
+        .await
+        .map(|(d, saved)| (no.into_inner().unwrap_or(d), saved));
         let Some((done, saved)) = done else {
             for t in &tallies {
                 t.undo(&db).await;
@@ -1142,10 +1460,11 @@ impl Reads {
         let done = match done.later {
             Some(act) => {
                 // যে চাইল সে চলে গেলেও শেষ হয়
-                let (jobs, me, who, say, here, from) = (self.jobs.clone(), user.id, name.to_string(), say.clone(), tokio::runtime::Handle::current(), ip.to_string());
+                let (tz, jobs, me, who, say, here, from) = (self.business_tz.clone(), self.jobs.clone(), user.id, name.to_string(), say.clone(), tokio::runtime::Handle::current(), ip.to_string());
                 let work = async move {
                     match act {
                         Later::Vault(a) => crate::vault::act(&jobs, a, me, &who, &say).await,
+                        Later::Sms(device, sim, method, factor) => crate::till::attach(&jobs, &tz, (device, &sim, method), me, factor, &say).await,
                         Later::House(a) => crate::houses::act(&jobs, a, me, &who, &from, &say).await,
                     }
                 };
@@ -1156,7 +1475,7 @@ impl Reads {
             }
             None => done,
         };
-        let step = if d.code.is_empty() {
+        let step = if d.code.is_empty() || early.into_inner() {
             Value::Null
         } else {
             // ঠিক কোড সীমায় গোনা হয় না
@@ -1189,21 +1508,27 @@ impl Reads {
             // COMMIT হয়ে গেছে: পাতা না বানানো গেলে আবার চেষ্টা নয়
             let address = ip.to_string();
             let none = Default::default();
-            let ask = crate::pages::Asked { db: &db, user: Some(user), say: &say, tz: &self.business_tz, query: &none, sid: Some(admin.session.sid()), base_url: None, max_age_ms: self.max_age_ms, english: is_english(Some(&admin.session), h), in_app: false, referrer: "", lobby: &self.lobby, languages: &self.texts, node: Some((node, gateway)), path, from: (&address, "") };
+            let ask = crate::pages::Asked { db: &db, user: Some(user), say: &say, tz: &self.business_tz, query: &none, sid: Some(admin.session.sid()), base_url: None, max_age_ms: self.max_age_ms, english: is_english(Some(&admin.session), h), in_app: false, referrer: "", captcha: Value::Null, lobby: &self.lobby, languages: &self.texts, node: Some((node, gateway)), path: &path, from: (&address, ""), away: Default::default() };
             let page = async {
-                let spot = crate::admin::find(path).or_else(|| crate::watch::find(path))?;
+                let spot = crate::admin::find(&path).or_else(|| crate::watch::find(&path)).or_else(|| crate::panel::find(&path))?;
                 let (view, mut own) = match spot.load(&ask, &who, None).await? {
                     crate::admin::Out::Page(view, own) | crate::admin::Out::Part(view, own) => (view, own),
                     _ => return None,
                 };
+                // একবারই দেখানোর মান
+                let secret = ["revealed", "newKey", "pairCode"].iter().any(|k| !more[*k].is_null());
                 own.as_object_mut()?.extend(more.as_object()?.clone());
                 let (html, csp) = self.admin_html(view, &own, &admin, &who, req.uri.path(), &none, ask.english, &say, (proto, host), &db).await?;
-                let reply = Reply { origin, id: Some(id), content_type: "text/html; charset=utf-8", cache: Some("no-store, private"), csp: Some(csp), ..Reply::json(html.into()) };
+                let reply = Reply { origin, id: Some(id), content_type: "text/html; charset=utf-8", cache: secret.then_some("no-store"), csp: Some(csp), ..Reply::json(html.into()) };
                 self.reply(h, reply, encoding, Some(&admin.session), quota)
             };
             return Some(page.await.unwrap_or_else(broken));
         }
         let mut done = done;
+        if let Some(line) = done.plain {
+            let reply = Reply { origin, id: Some(id), status: StatusCode::from_u16(done.code).unwrap_or(StatusCode::OK), content_type: if done.bare { "text/plain; charset=utf-8" } else { "text/html; charset=utf-8" }, ..Reply::json(line.into()) };
+            return Some(self.reply(h, reply, encoding, Some(&admin.session), quota).unwrap_or_else(broken));
+        }
         if let Some((file, body)) = done.file {
             let reply = Reply { origin, id: Some(id), content_type: "application/octet-stream", cache: Some("no-store, private"), download: Some(format!("attachment; filename=\"{file}\"")), ..Reply::json(body.into()) };
             return Some(self.reply(h, reply, None, Some(&admin.session), quota).unwrap_or_else(broken));
@@ -1224,7 +1549,7 @@ mod tests {
     fn addresses() {
         assert_eq!(find("/admin/roles/7").map(|d| (d.name, d.id, d.recent)), Some(("role-edit", 7, true)));
         assert_eq!(find("/admin/bot-monitoring/ip-rules/2001%3Adb8%3A%3A1/remove").map(|d| d.key), Some("2001:db8::1".into()));
-        for p in ["/admin/roles/07", "/admin/news/0/delete", "/admin/users/5/delete", "/admin/bot-monitoring/ip-rules/x/remove", "/roles", "/admin/popups/slides/create/x"] {
+        for p in ["/admin/roles/7x", "/admin/news/0/delete", "/admin/users/5/delete", "/roles", "/admin/popups/slides/create/x"] {
             assert_eq!(find(p), None, "{p}");
         }
     }
@@ -1253,9 +1578,8 @@ mod tests {
     fn forms() {
         let f = Fields::read("application/x-www-form-urlencoded", b"a=1&b=x+y&b=z&c=").unwrap();
         assert_eq!((f.text("a"), f.text("b"), f.text("zz"), f.list("b").unwrap().len()), (Some("1"), None, Some(""), 2));
-        for bad in ["a[b]=1", "__proto__=1", "a=%00", "a"] {
-            assert!(Fields::read("application/x-www-form-urlencoded", bad.as_bytes()).is_none(), "{bad}");
-        }
+        // ভেতরের ঘর ও বিপজ্জনক নাম বাদ; শূন্য-অক্ষর বাদ; মান ছাড়া নাম ফাঁকা
+        assert_eq!(Fields::read("application/x-www-form-urlencoded", b"a[b]=1&__proto__=1&c=%00x&d&e[]=5").unwrap().whole(), json!({ "c": "x", "d": "", "e": "5" }));
         assert_eq!((odd("1.555"), odd("1"), odd("1e2"), odd("1001")), (Some(json!(1.56)), None, None, None));
     }
 }

@@ -10,10 +10,10 @@ const get = (base, path, cookie, headers = {}) => new Promise((resolve, reject) 
 const nonce = (r) => (/'nonce-([^']+)'/.exec(r.headers['content-security-policy'] || '') || [])[1];
 /** প্রতি মুহূর্তে বদলানো অংশ */
 const steady = (r) => { let b = r.body.replace(/( data-reltime>)[^<]*/g, '$1'); const n = nonce(r); if (n) b = b.split(n).join('N').split(n.replace(/\+/g, '&#43;')).join('N'); return b.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, (t) => (Math.abs(Date.now() - new Date(t)) < 3 * 60000 ? 'এখন' : t)); };
-const moving = (s) => s.replace(/"(responseTimeMs|latencyMs|latency|durationMs|ms|rss|heapUsed|heapTotal|external|uptime\w*|used\w*|free\w*|loadAvg\w*|lastTickAt)":("[^"]*"|[\d.]+|null|\[[^\]]*\])/g, '"$1":0').replace(/\d+(\.\d+)?\s*(ms|MB|GB|মি\.?সে\.?)/g, '#').replace(/\d+(\.\d+)?%/g, '%').replace(/[\d০-৯]+(\.[\d০-৯]+)?/g, '9');
+const moving = (s) => s.replace(/"(responseTimeMs|latencyMs|latency|durationMs|ms|rss|heapUsed|heapTotal|external|uptime\w*|used\w*|free\w*|loadAvg\w*|lastTickAt)":("[^"]*"|[\d.]+|null|\[[^\]]*\])/g, '"$1":0').replace(/\d+(\.\d+)?\s*(ms|MB|GB|মি\.?সে\.?)/g, '#').replace(/Rust \d+|v\d+(?=\.\d+\.\d+)/g, '9').replace(/\d+(\.\d+)?%/g, '%').replace(/[\d০-৯]+(\.[\d০-৯]+)?/g, '9');
 async function compare(path, a, { rust = true, label = '', loose = false, headers = {}, same = null } = {}) {
   ip++; const [x, y] = [await get(RUST, path, a.cookie, headers), await get(NODE, path, a.cookie, headers)]; const f = (r) => (loose ? moving(steady(r)) : steady(r)); const [p, r] = same ? [await same(x), await same(y)] : [f(x), f(y)]; let i = 0; while (p[i] && p[i] === r[i]) i++; const name = `${label}${path}`;
-  ok((x.rust || !(rust)), `${name}: উত্তর দিয়েছে ${x.rust ? 'Rust' : 'Node'} ${x.status}`); ok(x.status === y.status && p === r && x.headers.location === y.headers.location, `${name}: ${x.status}/${y.status} …${p.slice(Math.max(0, i - 90), i + 110)} ≠ …${r.slice(Math.max(0, i - 90), i + 110)}`);
+  ok((x.rust || (!process.env.STRICT && !(rust))), `${name}: উত্তর দিয়েছে ${x.rust ? 'Rust' : 'Node'} ${x.status}`); ok(x.status === y.status && p === r && x.headers.location === y.headers.location, `${name}: ${x.status}/${y.status} …${p.slice(Math.max(0, i - 90), i + 110)} ≠ …${r.slice(Math.max(0, i - 90), i + 110)}`);
   const seen = (z) => shape(z).replace(/-\d{13}\./g, '-T.').replace(...(same ? [/\["vary","[^"]*"\],?/, ''] : ['', ''])); ok(seen(x) === seen(y), `${name}: হেডার\n  ${seen(x)}\n  ${seen(y)}`); return x;
 }
 /** Excel ফাইলের ঘরগুলো */

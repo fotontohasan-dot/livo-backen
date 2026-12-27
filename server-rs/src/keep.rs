@@ -1,5 +1,5 @@
 //! অ্যাডমিনের দেখভালের কাজ: ক্রন চালু-বন্ধ, বাইরের সেবা হাতে থামানো ও চালানো (services/autoSuspend.js), গোপন মান নতুন চাবিতে লেখা
-//! (services/keyRotation.js), একই লোকের একাধিক অ্যাকাউন্ট খোঁজা (services/duplicateDetection.js)। নিয়ম desk.rs-এর মতোই: শুধু সফলটা, নইলে None।
+//! (services/keyRotation.js), একই লোকের একাধিক অ্যাকাউন্ট খোঁজা (services/duplicateDetection.js)। নিয়ম desk.rs-এর মতোই।
 use livo_core::js;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -14,17 +14,17 @@ pub fn find(path: &str) -> Option<Deed> {
     let named = |k: &str| unescape(&k.replace('+', "%2B")).filter(|k| !k.is_empty() && k.len() <= 100 && !k.contains('\0'));
     match parts.as_slice() {
         ["cron-jobs", key, "toggle"] => Some(Deed { name: "keep-cron", permission: "cron_jobs_manage", key: named(key)?, twice: true, ..Deed::default() }),
-        ["cron-jobs", key, "run"] => crate::cron::job(key).map(|_| Deed { name: "keep-run", permission: "cron_jobs_manage", key: key.to_string(), twice: true, ..Deed::default() }),
+        ["cron-jobs", key, "run"] => Some(Deed { name: "keep-run", permission: "cron_jobs_manage", key: named(key)?, twice: true, ..Deed::default() }),
         ["duplicate-accounts", "scan"] => Some(Deed { name: "keep-scan", permission: "bot_monitoring_manage", ..Deed::default() }),
         // adminHealthFix.js admin.js-এর আগে বসে, তাই adminActionLimiter নেই
         ["integrations", name, what @ ("suspend" | "resume")] => {
-            Some(Deed { name: if *what == "suspend" { "keep-suspend" } else { "keep-resume" }, permission: "system_diagnostics_manage", key: named(name).filter(|n| stoppable(n))?, side: true, ..Deed::default() })
+            Some(Deed { name: if *what == "suspend" { "keep-suspend" } else { "keep-resume" }, permission: "system_diagnostics_manage", key: named(name)?, side: true, ..Deed::default() })
         }
         ["security-status", "re-encrypt"] => Some(Deed { name: "keep-reseal", permission: "system_diagnostics_manage", recent: true, side: true, ..Deed::default() }),
         ["backups", "create"] => vault("vault-create", "BACKUP_CREATE", 0),
         ["backups", "upload"] => vault("vault-upload", "BACKUP_UPLOAD", 0),
         ["backups", n, what] => {
-            let id = n.parse::<i32>().ok().filter(|i| *i > 0 && i.to_string() == *n)?;
+            let id = crate::desk::number(n)?;
             match *what {
                 "download" => vault("vault-download", "BACKUP_DOWNLOAD", id),
                 "restore" => vault("vault-restore", "BACKUP_RESTORE", id),
@@ -43,16 +43,6 @@ fn vault(name: &'static str, code: &'static str, id: i32) -> Option<Deed> {
 fn stoppable(name: &str) -> bool {
     name.starts_with("sports:") || name.starts_with("casino:") || matches!(name, "sms" | "email")
 }
-/// integrationStatus.js sanitizeError-এ বদলায় না এমন সাধারণ লেখা; গোপন মানের মতো কিছু থাকলে None (Node মোছে)
-fn harmless(text: &str) -> Option<String> {
-    let low = text.to_lowercase();
-    let word = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
-    let long = text.split(|c| !word(c)).any(|w| w.len() >= 20);
-    (!long && !text.contains([':', '=']) && !low.contains("bearer") && !low.contains("basic")).then_some(())?;
-    (!std::env::vars_os().any(|(_, v)| v.to_str().is_some_and(|v| v.len() >= 6 && text.contains(v)))).then_some(())?;
-    Some(text.split(js::is_ws).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" "))
-}
-
 /// টেবিল, চাবির ঘর, গোপন ঘর, বাড়তি শর্ত
 const STORES: [(&str, &str, &str, &str); 8] = [
     ("users", "id", "totp_secret", ""),
@@ -71,16 +61,18 @@ impl Desk<'_> {
     }
     pub async fn keep(&self, d: &Deed) -> Option<Done> {
         let (f, key) = (self.f, d.key.as_str());
+        let known = || crate::cron::job(key).or_else(|| self.tell("/admin/cron-jobs", self.say.get("admin_unknown_cron_job").replacen("{value}", key, 1)));
+        let may = || stoppable(key).then_some(()).or_else(|| self.deny("/admin/integrations", "aci_not_suspendable"));
         Some(match d.name {
             "keep-cron" => {
                 let on = matches!(f.text("enabled")?, "true" | "1");
-                // তালিকার বাইরের কাজ টেবিলে থাকে না (services/scheduler.js চালুর সময় মোছে)
+                known()?;
                 (self.run("UPDATE cron_jobs SET enabled=$2, updated_at=NOW() WHERE key=$1", &[&key, &on]).await? == 1).then_some(())?;
                 let word = self.say.get(if on { "admin_word_active" } else { "admin_word_inactive" });
                 Done::to("/admin/cron-jobs").say(self.say.get("admin_cron_job_toggled").replacen("{value1}", key, 1).replacen("{value2}", &word, 1)).log("CRON_JOB_TOGGLE", format!("Cron job \"{key}\" {} করা হয়েছে", if on { "সক্রিয়" } else { "নিষ্ক্রিয়" }))
             }
             "keep-run" => {
-                let r = crate::cron::run(self.jobs?, crate::cron::job(key)?, &format!("manual:{}", self.name)).await;
+                let r = crate::cron::run(self.jobs?, known()?, &format!("manual:{}", self.name)).await;
                 let say = self.say.get("admin_cron_job_ran").replacen("{value1}", key, 1).replacen("{value2}", &if r.status == "skipped" { "undefined".into() } else { r.ms.to_string() }, 1).replacen("{value3}", &r.message, 1);
                 // কাজ হয়ে গেছে, তাই এখান থেকে সবসময় উত্তর
                 let ms = if r.status == "skipped" { "undefined".to_string() } else { r.ms.to_string() };
@@ -89,8 +81,9 @@ impl Desk<'_> {
                 done
             }
             "keep-suspend" => {
+                may()?;
                 let why = cut(f.text("reason")?, 150)?;
-                let why = harmless(some(&why).unwrap_or("অ্যাডমিন হাতে বন্ধ করেছেন"))?;
+                let why = crate::redact::plain(some(&why).unwrap_or("অ্যাডমিন হাতে বন্ধ করেছেন"));
                 let r = self
                     .row(
                         "WITH prev AS (SELECT suspended FROM integration_suspend WHERE name = $1)
@@ -109,13 +102,18 @@ impl Desk<'_> {
                 if r["was"] == true { done } else { done.far("INTEGRATION_SUSPENDED", format!("{key} — manual/manual{tail}")) }
             }
             "keep-resume" => {
+                may()?;
                 let r = self.row("UPDATE integration_suspend SET suspended = false, resumed_at = NOW(), success_streak = 0, updated_by = $2, updated_at = NOW() WHERE name = $1 AND suspended RETURNING reason, detail", &[&key, &self.name]).await?;
                 let done = Done::to("/admin/integrations").say(self.say.get("aci_flash_resumed")).job(json!(["suspend", key]));
                 let part = |k: &str, front: &str| r[k].as_str().and_then(some).map_or(String::new(), |v| format!("{front}{v}"));
                 if r.is_object() { done.far("INTEGRATION_RESUMED", format!("{key} — manual{}{}", part("reason", "/"), part("detail", ": "))) } else { done }
             }
             "keep-reseal" => {
-                (std::env::var("SETTINGS_ENCRYPTION_KEY").is_ok_and(|k| js::len16(&k) >= 32)).then_some(())?;
+                if !std::env::var("SETTINGS_ENCRYPTION_KEY").is_ok_and(|k| js::len16(&k) >= 32) {
+                    let mut note = self.audit("STORED_SECRETS_REENCRYPTED", "security", "high", json!({ "moved": 0 }));
+                    note[1]["status"] = "failure".into();
+                    return self.stop(Done::to("/admin/security-status").fail(self.say.get("asec_reenc_nokey").replacen("{n}", "0", 1)).job(note));
+                }
                 // সীমিত ডাটাবেস ইউজারে sms_* টেবিল
                 self.run("SELECT set_config('app.scope', 'staff', true)", &[]).await?;
                 let mut moved = 0;
@@ -138,7 +136,7 @@ impl Desk<'_> {
                 self.jobs?;
                 let act = match n {
                     "vault-create" => Act::Create(f.text("type")?.into()),
-                    "vault-upload" => Act::Upload(f.file("file")?.to_vec()),
+                    "vault-upload" => Act::Upload(f.file("file").or_else(|| self.deny("/admin/backups", "abk_upload_failed"))?.to_vec()),
                     "vault-download" => Act::Download(d.id),
                     "vault-restore" => Act::Restore(d.id),
                     _ => Act::Delete(d.id),
@@ -222,10 +220,6 @@ mod tests {
     #[test]
     fn names() {
         assert_eq!(find("/admin/integrations/sports%3Aodds/suspend").map(|d| (d.name, d.key)), Some(("keep-suspend", "sports:odds".into())));
-        assert!(find("/admin/integrations/payment%3Asslcommerz/suspend").is_none() && find("/admin/integrations/wallet:bkash/resume").is_none());
-        assert_eq!(harmless("  রাতের   কাজ "), Some("রাতের কাজ".into()));
-        for bad in ["key=abc", "https://x.test", "Bearer abc", "abcdefghijklmnopqrstuvwxyz"] {
-            assert_eq!(harmless(bad), None, "{bad}");
-        }
+        assert!(!stoppable("payment:sslcommerz") && !stoppable("wallet:bkash") && stoppable("sms") && stoppable("casino:scorpio"));
     }
 }

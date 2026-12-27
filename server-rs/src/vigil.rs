@@ -213,7 +213,7 @@ pub async fn security(pool: &Arc<Db>) -> Result<String, String> {
 
 // ---------- স্বাস্থ্য ----------
 /// ব্যবহৃত RAM-এর শতকরা
-fn memory() -> f64 {
+pub fn memory() -> f64 {
     let file = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
     let kb = |k: &str| file.lines().find_map(|l| l.strip_prefix(k)?.split_whitespace().next()?.parse::<f64>().ok());
     match (kb("MemTotal:"), kb("MemAvailable:")) {

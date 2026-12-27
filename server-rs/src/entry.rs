@@ -181,7 +181,7 @@ impl Reads {
         let mut c = self.caller(&req.headers, path, false, ip, true, &db).await?;
         self.sessions.csrf_ok(&c.open.as_ref()?.session, given).then_some(())?;
         let place = ip_key(ip)?;
-        let who = if step == Step::Login { Some(Id::of(f.text("username")?)?) } else { None };
+        let who = if step == Step::Login { Id::of(["identifier", "username", "phone", "email"].iter().find_map(|k| f.text(k).filter(|v| !v.is_empty())).unwrap_or("")) } else { None };
         let (acct, pair) = who.as_ref().map_or_else(|| (place.clone(), place.clone()), |i| (i.key(), format!("{}|{place}", i.key())));
         let mut keys = Vec::new();
         if step != Step::Enroll {
@@ -190,12 +190,17 @@ impl Reads {
         keys.push(if step == Step::Login { format!("rl:adminlogin:acctip:{pair}") } else { format!("rl:2fa:{}", place.strip_prefix("ip:")?) });
         let tally = Tally::add(&db, keys).await?;
         let (hits, reset) = *tally.hits.last()?;
-        let over = hits > TRIES.max as i32 || (step != Step::Enroll && (tally.hits[0].0 > PER_IP || tally.hits[1].0 > PER_PAIR || (step == Step::Login && tally.hits[3].0 > SOFT)));
+        let over = hits > TRIES.max as i32 || (step != Step::Enroll && (tally.hits[0].0 > PER_IP || tally.hits[1].0 > PER_PAIR));
+        if step == Step::Login && !over {
+            // অনেক ভুলের পর দেরি, পুরো বন্ধ নয় (middleware/loginLimiters.js)
+            let wait = if tally.hits[2].0 > crate::accounts::CEILING { 5 } else if tally.hits[3].0 > SOFT { 1 } else { 0 };
+            tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+        }
         c.quota = (&TRIES, (TRIES.max.saturating_sub(hits as u32), reset));
         let work = async {
             (!over).then_some(())?;
             match step {
-                Step::Login => self.password(&mut c, f, who?, &told, &db).await,
+                Step::Login => self.password(&mut c, f, &told, &db).await,
                 Step::Code => self.code(&mut c, f, &told, &mut db).await.map(|r| (r, true)),
                 _ => self.enroll(&mut c, f, &told, &mut db).await.map(|r| (r, true)),
             }
@@ -204,16 +209,19 @@ impl Reads {
         crate::portal::counted(work.await, &tally, &db).await
     }
 
-    async fn password(&self, c: &mut Caller<'_>, f: &Fields, who: Id, told: &Told<'_>, db: &Client) -> Option<(Response<Body>, bool)> {
-        let (raw, plain) = (js::trim(f.text("username")?).to_string(), f.text("password")?);
-        let u = first(db, &format!("SELECT id, username, role, password, totp_enabled, is_banned, deleted_at FROM users WHERE {} LIMIT 1", who.parts().2), &[&who.parts().1]).await?;
+    async fn password(&self, c: &mut Caller<'_>, f: &Fields, told: &Told<'_>, db: &Client) -> Option<(Response<Body>, bool)> {
+        let (raw, mut plain) = (js::trim(f.text("username")?).to_string(), f.text("password")?);
+        let u = match Id::of(&raw) {
+            Some(who) => first(db, &format!("SELECT id, username, role, password, totp_enabled, is_banned, deleted_at FROM users WHERE {} LIMIT 1", who.parts().2), &[&who.parts().1]).await?,
+            None => Value::Null,
+        };
         let boss = u["role"] == "admin";
         let stored = u["password"].as_str().filter(|_| boss).map(String::from);
-        (!stored.as_deref().is_some_and(|s| s.starts_with("$argon2"))).then_some(())?;
         let mut good = self.accounts.matches(plain, stored.clone()).await?;
         if boss && !good && js::trim(plain) != plain {
             // ফোনের কিবোর্ড শেষে ফাঁকা বসায়
-            good = self.accounts.matches(js::trim(plain), stored.clone()).await?;
+            plain = js::trim(plain);
+            good = self.accounts.matches(plain, stored.clone()).await?;
         }
         let id = if boss { i32::try_from(u["id"].as_i64()?).ok() } else { None };
         let error = json!({ "error": c.say.get("admin_login_invalid_credentials") });
@@ -232,7 +240,8 @@ impl Reads {
             return Some((page, true));
         }
         let salt = random_hex(16)?;
-        let p = json!({ "id": id, "username": name, "role": u["role"], "at": now_ms() as i64, "salt": salt, "pw": mark(&stored?, &salt).await? });
+        let stored = self.accounts.upgrade(db, "users", "password", id?, plain, stored?).await;
+        let p = json!({ "id": id, "username": name, "role": u["role"], "at": now_ms() as i64, "salt": salt, "pw": mark(&stored, &salt).await? });
         let mut patch = pending(c, "").1;
         let to = if u["totp_enabled"] == true {
             patch["pending2FA"] = p;
@@ -470,7 +479,6 @@ impl Reads {
                 _ => {
                     let u = first(&**db, "SELECT password, totp_secret::text AS sealed FROM users WHERE id = $1", &[&user.id]).await?;
                     let (stored, sealed) = (u["password"].as_str()?.to_string(), u["sealed"].as_str()?);
-                    (!stored.starts_with("$argon2")).then_some(())?;
                     let token = f.text("token")?;
                     let mut good = self.accounts.matches(f.text("password")?, Some(stored)).await?;
                     let tx = db.transaction().await.noted()?;

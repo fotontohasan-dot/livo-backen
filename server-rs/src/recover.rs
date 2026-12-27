@@ -1,6 +1,6 @@
 //! রিসেট লিংক বা অ্যাডমিনের কোড দিয়ে নতুন পাসওয়ার্ড (routes/auth.js /reset-password/*, services/passwordResetCodes.js redeem)।
 //!
-//! শুধু সফলটা Rust মেটায়; ভুল কোড গোনা, লক, মেয়াদ শেষ ও দুর্বল পাসওয়ার্ডের বার্তা Node-এর, তখন এখানে কিছুই বদলায় না।
+//! একটা কোড একবারই চলে, ৫ বার ভুল হলে বন্ধ।
 use hmac::{Hmac, Mac};
 use hyper::http::request::Parts;
 use hyper::Response;
@@ -16,7 +16,7 @@ use tokio_postgres::Client;
 use crate::accounts::{form, hex, ip_key, Id, Tally};
 use crate::db::Noted;
 use crate::gateway::foreign;
-use crate::limits::{Limit, Who, GUEST};
+use crate::limits::{Limit, Who, GUEST, USER};
 use crate::proxy::Node;
 use crate::reads::{agent_of, broken, Reads, Reply};
 use crate::session::is_english;
@@ -29,16 +29,26 @@ const PER_ACCOUNT: i32 = 20;
 
 pub const NOTE: &str = "/forgot-password/message";
 
-/// লিংকের টোকেন; অন্য রকম হলে Node
+/// এতবার ভুল হলে কোডটা আর চলে না (services/passwordResetCodes.js MAX_ATTEMPTS)
+const WRONG: i32 = 5;
+
+/// লিংকের টোকেন, ঠিকানায় যেমন আছে
 pub fn token(s: &str) -> Option<&str> {
-    ((16..=128).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')).then_some(s)
+    let s = s.strip_suffix('/').unwrap_or(s);
+    (!s.is_empty() && !s.contains('/')).then_some(s)
 }
 /// None = অন্য ঠিকানা; Some(None) = অ্যাডমিনের কোড; Some(Some) = লিংক
 pub fn find(path: &str) -> Option<Option<String>> {
     match path.strip_prefix("/reset-password/")? {
         "code" => Some(None),
-        t => token(t).map(|t| Some(t.to_string())),
+        t => token(t).map(|t| Some(crate::accounts::lenient(&t.replace('+', "%2B")))),
     }
+}
+/// HMAC-SHA256, hex-এ
+pub fn sign(key: &[u8], text: &str) -> Option<String> {
+    let mut m = Hmac::<Sha256>::new_from_slice(key).ok()?;
+    m.update(text.as_bytes());
+    Some(m.finalize().into_bytes().iter().map(|b| format!("{b:02x}")).collect())
 }
 /// passwordResetCodes.js hashCode
 fn code_hash(user: i32, code: &str) -> Option<String> {
@@ -69,98 +79,163 @@ impl Reads {
         let origin = if hidden { None } else { self.same_origin(h)? };
         (self.accounts.on() && text("content-type")?.split(';').next()?.trim() == "application/x-www-form-urlencoded").then_some(())?;
         let f = form(body, &["_csrf", "identifier", "code", "password", "confirmPassword"])?;
-        let plain = f.get("password").filter(|p| !p.is_empty())?;
-        (f.get("confirmPassword") == Some(plain)).then_some(())?;
+        let get = |k: &str| f.get(k).map_or("", String::as_str);
+        let plain = get("password");
         let mut db = self.db.get().await?;
         let session = self.sessions.load(h, &db).await??;
-        // লগইন করা থাকলে নিজের সেশনও বাতিল হয়: Node
-        (session.user.is_none() && self.sessions.csrf_ok(&session, f.get("_csrf")?) && !self.switches(&db).await?.maintenance).then_some(())?;
+        (self.sessions.csrf_ok(&session, get("_csrf")) && !self.switches(&db).await?.maintenance).then_some(())?;
         let texts = self.texts.get(is_english(Some(&session), h))?;
         let accept = text("accept")?;
-        self.general.hit(Who::ip(ip), &GUEST)?;
+        match &session.user {
+            Some(u) => self.general.hit(Who::User(u.id), &USER)?,
+            None => self.general.hit(Who::ip(ip), &GUEST)?,
+        };
 
         let place = ip_key(ip)?;
+        let given: String = js::trim(get("identifier")).chars().take(254).collect();
+        let who = if link.is_none() { Id::of(&given) } else { None };
         let mut keys = vec![format!("rl:reset:ip:{place}")];
-        let who = match &link {
-            Some(t) => {
-                keys.push(format!("rl:reset:acctip:tok:{}", &hex(t)[..32]));
-                None
-            }
+        match &link {
+            Some(t) => keys.push(format!("rl:reset:acctip:tok:{}", &hex(t)[..32])),
+            None if given.is_empty() => keys.extend([format!("rl:reset:acctip:{place}"), format!("rl:reset:acct:{place}")]),
             None => {
-                let id = Id::of(f.get("identifier")?)?;
-                keys.push(format!("rl:reset:acctip:{}|{place}", id.key()));
-                keys.push(format!("rl:reset:acct:{}", id.key()));
-                Some(id)
+                let key = who.as_ref().map_or_else(|| format!("acct:{}", &hex(&given)[..32]), Id::key);
+                keys.extend([format!("rl:reset:acctip:{key}|{place}"), format!("rl:reset:acct:{key}")]);
             }
-        };
+        }
         let tally = Tally::add(&db, keys).await?;
         let (hits, reset) = tally.hits[1];
-        let over = tally.hits[0].0 > PER_IP || hits > TRIES.max as i32 || tally.hits.get(2).is_some_and(|h| h.0 > PER_ACCOUNT);
-        let work = async {
-            (!over).then_some(())?;
-            let fields = "id, username, phone, email, full_name, LOWER(COALESCE(role, 'user')) = 'user' AND COALESCE(role_key, '') = '' AND agent_id IS NULL AND deleted_at IS NULL AND NOT COALESCE(is_banned, false)";
-            let row = match (&link, &who) {
-                (Some(t), _) => db.query_opt(&format!("SELECT {fields} FROM users WHERE reset_token = $1 AND reset_token_expiry > NOW()"), &[&hex(t)]).await.noted()??,
-                (None, Some(id)) => db.query_opt(&format!("SELECT {fields} FROM users WHERE {} LIMIT 1", id.parts().2), &[&id.parts().1]).await.noted()??,
-                _ => return None,
-            };
-            let (id, name): (i32, String) = (row.try_get(0).noted()?, row.try_get(1).noted()?);
-            let own: Vec<Option<String>> = (1..=4).map(|i| row.try_get(i).noted()).collect::<Option<_>>()?;
-            let policy = password::validate(&json!({ "password": plain, "own": own, "minLength": 8, "minLengthReason": "x" }));
-            (row.try_get::<_, bool>(5).noted()? && policy["valid"] == true).then_some(())?;
-            let asked: Option<i32> = match &link {
-                Some(_) => None,
-                None => {
-                    let code: String = f.get("code")?.to_uppercase().chars().filter(char::is_ascii_alphanumeric).collect();
-                    let r = db.query_opt("SELECT id, code_hash::text FROM password_reset_requests WHERE user_id = $1 AND status = 'pending' AND expires_at > NOW()", &[&id]).await.noted()??;
-                    let good = code.len() == 8 && bool::from(code_hash(id, &code)?.as_bytes().ct_eq(r.try_get::<_, String>(1).noted()?.as_bytes()));
-                    good.then_some(())?;
-                    Some(r.try_get(0).noted()?)
-                }
-            };
-            Some((id, name, asked))
-        };
-        let Some((id, name, asked)) = work.await else {
-            tally.undo(&db).await;
-            return None;
-        };
-        drop(db); // hash ধীর
-        let hash = self.accounts.hash(plain).await;
-        db = self.db.get().await?;
-        let save = async {
-            let tx = db.transaction().await.noted()?;
-            if let Some(r) = asked {
-                // একই কোড একবারই
-                let used = tx.execute("UPDATE password_reset_requests SET status = 'used', used_at = NOW() WHERE id = $1 AND status = 'pending' AND expires_at > NOW()", &[&r]).await.noted()?;
-                (used == 1).then_some(())?;
-            }
-            let secret = link.as_deref().map(hex);
-            let n = tx
-                .execute(
-                    "UPDATE users SET password = $1, password_changed_at = NOW(), password_reset_at = NOW(), reset_token = NULL, reset_token_expiry = NULL, must_reset_password = false, password_unusable = false
-                      WHERE id = $2 AND ($3::text IS NULL OR (reset_token = $3 AND reset_token_expiry > NOW())) AND LOWER(COALESCE(role, 'user')) = 'user' AND COALESCE(role_key, '') = '' AND agent_id IS NULL AND deleted_at IS NULL AND NOT COALESCE(is_banned, false)",
-                    &[&hash?, &id, &secret],
-                )
-                .await
-                .noted()?;
-            (n == 1).then_some(())?;
-            tx.commit().await.noted()
-        };
-        if save.await.is_none() {
+        if tally.hits[0].0 > PER_IP || hits > TRIES.max as i32 || tally.hits.get(2).is_some_and(|h| h.0 > PER_ACCOUNT) {
             tally.undo(&db).await;
             return None;
         }
+        let quota = (&TRIES, (TRIES.max.saturating_sub(hits as u32), reset));
+        let home = match &link {
+            Some(t) => format!("/reset-password/{}", crate::member::encode(t)),
+            None if given.is_empty() => "/reset-password/code".to_string(),
+            None => format!("/reset-password/code?u={}", crate::member::encode(&given)),
+        };
+        const START: &str = "/forgot-password";
+        let checked = self.reset_check(&mut db, link.as_deref(), who.as_ref(), &f, given.is_empty()).await;
+        let mut refused = None;
+        let mut done = None;
+        match checked {
+            Ok((id, name, asked)) => {
+                drop(db); // hash ধীর
+                let hash = self.accounts.hash(plain).await;
+                db = self.db.get().await?;
+                let save = async {
+                    let tx = db.transaction().await.noted()?;
+                    if let Some(r) = asked {
+                        // একই কোড একবারই
+                        let used = tx.execute("UPDATE password_reset_requests SET status = 'used', used_at = NOW() WHERE id = $1 AND status = 'pending' AND expires_at > NOW()", &[&r]).await.noted()?;
+                        if used != 1 {
+                            return Some(false);
+                        }
+                    }
+                    let secret = link.as_deref().map(hex);
+                    let n = tx
+                        .execute(
+                            "UPDATE users SET password = $1, password_changed_at = NOW(), password_reset_at = NOW(), reset_token = NULL, reset_token_expiry = NULL, must_reset_password = false, password_unusable = false
+                              WHERE id = $2 AND CASE WHEN $3::text IS NULL THEN LOWER(COALESCE(NULLIF(role, ''), 'user')) = 'user' AND COALESCE(role_key, '') = '' AND agent_id IS NULL AND deleted_at IS NULL AND NOT COALESCE(is_banned, false)
+                                                     ELSE reset_token = $3 AND reset_token_expiry > NOW() END",
+                            &[&hash?, &id, &secret],
+                        )
+                        .await
+                        .noted()?;
+                    if n != 1 {
+                        return Some(false);
+                    }
+                    tx.commit().await.noted().map(|()| true)
+                };
+                match save.await {
+                    Some(true) => done = Some((id, name)),
+                    Some(false) if link.is_some() => refused = Some(("auth_link_invalid_retry".to_string(), START.to_string())),
+                    Some(false) => refused = Some(("auth_reset_code_invalid".to_string(), home.clone())),
+                    None => refused = Some(("auth_generic_error_retry".to_string(), home.clone())),
+                }
+            }
+            Err(Some((key, away))) => refused = Some((key, if away { START.to_string() } else { home.clone() })),
+            Err(None) => refused = Some(("auth_generic_error_retry".to_string(), home.clone())),
+        }
+        let send = |to: String, session: Option<&crate::session::Session>| {
+            let mut r = self.reply(h, Reply { origin, cache: Some("no-store, private"), ..Reply::found(to, accept) }, None, session, quota).unwrap_or_else(broken);
+            if hidden {
+                foreign(&mut r);
+            }
+            r.headers_mut().insert("referrer-policy", hyper::header::HeaderValue::from_static("no-referrer"));
+            r
+        };
+        let Some((id, name)) = done else {
+            let (key, to) = refused?;
+            self.sessions.remember(&session, Some(("error", &texts.get(&key))), None, &db).await;
+            return Some(send(to, Some(&session)));
+        };
 
         let what = json!({ "kind": "reset", "user": id, "username": name, "via": if link.is_some() { "reset_link" } else { "admin_code" }, "token": link.as_deref().map(hex), "ip": ip.to_string(), "ua": agent_of(h), "english": is_english(Some(&session), h) });
         sign_out(&db, id, what, node, gateway).await;
-        self.sessions.remember(&session, Some(("success", &texts.get("auth_password_reset_success"))), None, &db).await;
-        let quota = (&TRIES, (TRIES.max.saturating_sub(hits as u32), reset));
-        let mut r = self.reply(h, Reply { origin, cache: Some("no-store, private"), ..Reply::found("/login".into(), accept) }, None, Some(&session), quota).unwrap_or_else(broken);
-        if hidden {
-            foreign(&mut r);
+        let good = texts.get("auth_password_reset_success");
+        // নিজের লগইন করা সেশনও এইমাত্র বাতিল হয়েছে, বার্তা রাখার নতুন একটা
+        let own = if session.user.as_ref().is_some_and(|u| u.id == id) { self.sessions.guest(&db, None, &json!({ "flash": { "success": [good] } })).await } else { None };
+        if own.is_none() {
+            self.sessions.remember(&session, Some(("success", &good)), None, &db).await;
         }
-        r.headers_mut().insert("referrer-policy", hyper::header::HeaderValue::from_static("no-referrer"));
-        Some(r)
+        Some(send("/login".into(), Some(own.as_ref().unwrap_or(&session))))
+    }
+
+    /// নতুন পাসওয়ার্ড বসানো যাবে কি না: (ইউজার, নাম, কোডের সারি)। Err(Some) = বার্তা আর "ভুলে গেছি" পাতায় ফেরত যাবে কি না; Err(None) = সার্ভারের সমস্যা
+    async fn reset_check(&self, db: &mut Client, link: Option<&str>, who: Option<&Id>, f: &std::collections::HashMap<String, String>, blank: bool) -> Result<(i32, String, Option<i32>), Option<(String, bool)>> {
+        let get = |k: &str| f.get(k).map_or("", String::as_str);
+        let no = |key: &str, away: bool| Some((key.to_string(), away));
+        let plain = get("password");
+        if link.is_none() && (blank || get("code").is_empty()) {
+            return Err(no("auth_reset_code_fields_required", false));
+        }
+        let fits = |own: Value, staff: bool| {
+            let p = password::validate(&json!({ "password": plain, "own": own, "minLength": if staff { 14 } else { 8 }, "minLengthReason": if staff { "profile_password_min_length_admin" } else { "auth_password_min_length" } }));
+            if p["valid"] == true { Ok(()) } else { Err(no(p["reason"].as_str().unwrap_or("auth_password_min_length"), false)) }
+        };
+        fits(json!([]), false)?;
+        if f.get("confirmPassword").map(String::as_str) != Some(plain) {
+            return Err(no("auth_password_mismatch", false));
+        }
+        const FIELDS: &str = "id, username, phone, email, full_name, COALESCE(role, '') = 'admin' OR COALESCE(role_key, '') <> '',
+            LOWER(COALESCE(NULLIF(role, ''), 'user')) = 'user' AND COALESCE(role_key, '') = '' AND agent_id IS NULL AND deleted_at IS NULL AND NOT COALESCE(is_banned, false)";
+        let tx = db.transaction().await.noted().ok_or(None)?;
+        let bad = || if link.is_some() { no("auth_link_invalid_retry", true) } else { no("auth_reset_code_invalid", false) };
+        let row = match (link, who) {
+            (Some(t), _) => tx.query_opt(&format!("SELECT {FIELDS} FROM users WHERE reset_token = $1 AND reset_token_expiry > NOW()"), &[&hex(t)]).await,
+            (None, Some(id)) => tx.query_opt(&format!("SELECT {FIELDS} FROM users WHERE {} LIMIT 1", id.parts().2), &[&id.parts().1]).await,
+            _ => return Err(bad()),
+        };
+        let Some(row) = row.noted().ok_or(None)? else { return Err(bad()) };
+        let read = || Some((row.try_get::<_, i32>(0).noted()?, row.try_get::<_, String>(1).noted()?, (1..=4).map(|i| row.try_get::<_, Option<String>>(i).noted()).collect::<Option<Vec<_>>>()?, row.try_get::<_, bool>(5).noted()?, row.try_get::<_, bool>(6).noted()?));
+        let (id, name, own, staff, plainly) = read().ok_or(None)?;
+        if link.is_some() {
+            fits(json!(own), staff)?;
+            return Ok((id, name, None));
+        }
+        let code: String = get("code").to_uppercase().chars().filter(char::is_ascii_alphanumeric).collect();
+        if code.len() != 8 {
+            return Err(bad());
+        }
+        let asked = tx.query_opt("SELECT id, code_hash::text, attempts::int, expires_at <= NOW() FROM password_reset_requests WHERE user_id = $1 AND status = 'pending' FOR UPDATE", &[&id]).await.noted().ok_or(None)?;
+        let Some(r) = asked else { return Err(bad()) };
+        let read = || Some((r.try_get::<_, i32>(0).noted()?, r.try_get::<_, String>(1).noted()?, r.try_get::<_, i32>(2).noted()?, r.try_get::<_, bool>(3).noted()?));
+        let (request, kept, tries, late) = read().ok_or(None)?;
+        if late {
+            tx.execute("UPDATE password_reset_requests SET status = 'expired' WHERE id = $1", &[&request]).await.noted().ok_or(None)?;
+            tx.commit().await.noted().ok_or(None)?;
+            return Err(no("auth_reset_code_expired", true));
+        }
+        if !bool::from(code_hash(id, &code).ok_or(None)?.as_bytes().ct_eq(kept.as_bytes())) {
+            let shut = tries + 1 >= WRONG;
+            tx.execute("UPDATE password_reset_requests SET attempts = $2, status = CASE WHEN $3 THEN 'locked' ELSE status END WHERE id = $1", &[&request, &((tries + 1) as i16), &shut]).await.noted().ok_or(None)?;
+            tx.commit().await.noted().ok_or(None)?;
+            return Err(if shut { no("auth_reset_code_locked", true) } else { bad() });
+        }
+        fits(json!(own), staff)?;
+        if plainly { Ok((id, name, Some(request))) } else { Err(bad()) }
     }
 }
 
@@ -174,29 +249,42 @@ impl Reads {
         let origin = if hidden { None } else { self.same_origin(h)? };
         (text("content-type")?.split(';').next()?.trim() == "application/x-www-form-urlencoded").then_some(())?;
         let f = form(body, &["_csrf", "identifier", "message", "website"])?;
-        let who = js::trim(f.get("identifier")?);
-        let id = Id::of(who)?;
-        let said = f.get("message")?;
-        said.chars().any(|c| !c.is_control() && !c.is_whitespace() && c != '\u{feff}').then_some(())?;
+        let get = |k: &str| f.get(k).map_or("", String::as_str);
+        let who: String = js::trim(get("identifier")).chars().take(254).collect();
+        let id = Id::of(&who);
+        let clean: String = get("message").chars().filter(|c| !matches!(c, '\u{0}'..='\u{8}' | '\u{b}'..='\u{1f}' | '\u{7f}')).collect();
+        let said = js::trim(&clean);
         let db = self.db.get().await?;
         let session = self.sessions.load(h, &db).await??;
-        (self.sessions.csrf_ok(&session, f.get("_csrf")?) && session.user.is_none() && !self.switches(&db).await?.maintenance).then_some(())?;
+        (self.sessions.csrf_ok(&session, get("_csrf")) && !self.switches(&db).await?.maintenance).then_some(())?;
         let texts = self.texts.get(is_english(Some(&session), h))?;
         let accept = text("accept")?;
-        self.general.hit(Who::ip(ip), &GUEST)?;
+        match &session.user {
+            Some(u) => self.general.hit(Who::User(u.id), &USER)?,
+            None => self.general.hit(Who::ip(ip), &GUEST)?,
+        };
         let place = ip_key(ip)?;
-        let tally = Tally::add(&db, vec![format!("rl:reset:ip:{place}"), format!("rl:reset:acctip:{}|{place}", id.key()), format!("rl:reset:acct:{}", id.key())]).await?;
+        let (acct, pair) = if who.is_empty() {
+            (place.clone(), place.clone())
+        } else {
+            let key = id.as_ref().map_or_else(|| format!("acct:{}", &hex(&who)[..32]), Id::key);
+            (key.clone(), format!("{key}|{place}"))
+        };
+        let tally = Tally::add(&db, vec![format!("rl:reset:ip:{place}"), format!("rl:reset:acctip:{pair}"), format!("rl:reset:acct:{acct}")]).await?;
         let (hits, left) = tally.hits[1];
         if tally.hits[0].0 > PER_IP || hits > TRIES.max as i32 || tally.hits[2].0 > PER_ACCOUNT {
             tally.undo(&db).await;
             return None;
         }
         // লুকানো ঘর ভরা মানে বট: চুপচাপ একই উত্তর
-        if f.get("website").is_none_or(|w| js::trim(w).is_empty()) {
+        let trap = !js::trim(get("website")).is_empty();
+        let missing = !trap && (who.is_empty() || said.is_empty());
+        if !trap && !missing && id.is_some() {
             node.told(gateway, json!({ "kind": "resetnote", "identifier": who, "note": said, "ip": ip.to_string(), "ua": agent_of(h), "english": is_english(Some(&session), h) }));
         }
-        self.sessions.remember(&session, Some(("success", &texts.get("reset_msg_sent"))), None, &db).await;
-        let back = format!("/reset-password/code?u={}", crate::member::encode(who));
+        let (kind, key) = if missing { ("error", "reset_msg_required") } else { ("success", "reset_msg_sent") };
+        self.sessions.remember(&session, Some((kind, &texts.get(key))), None, &db).await;
+        let back = if who.is_empty() { "/reset-password/code".to_string() } else { format!("/reset-password/code?u={}", crate::member::encode(&who)) };
         let mut r = self.reply(h, Reply { origin, ..Reply::found(back, accept) }, None, Some(&session), (&TRIES, (TRIES.max.saturating_sub(hits as u32), left))).unwrap_or_else(broken);
         if hidden {
             foreign(&mut r);
@@ -213,6 +301,6 @@ mod tests {
     fn addresses() {
         assert_eq!(find("/reset-password/code"), Some(None));
         assert_eq!(find("/reset-password/0123456789abcdef"), Some(Some("0123456789abcdef".into())));
-        assert_eq!((find("/reset-password/short"), find("/reset-password/0123456789abcdef/x"), find("/x")), (None, None, None));
+        assert_eq!((find("/reset-password/a%20b"), find("/reset-password/0123456789abcdef/x"), find("/x")), (Some(Some("a b".into())), None, None));
     }
 }

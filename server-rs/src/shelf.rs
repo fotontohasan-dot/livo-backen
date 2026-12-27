@@ -1,5 +1,5 @@
 //! অ্যাডমিনের বাকি ছোট কাজ: গেমের তালিকা (routes/adminGames.js), সাপোর্ট চ্যাট ধরা ও শেষ করা (routes/chat.js), পাসওয়ার্ড রিসেটের কোড দেখা, নতুন API key,
-//! টেমপ্লেটের নমুনা, নিজের Telegram ID আর আটকে থাকা কাজ মোছা (routes/admin.js, adminTelegram.js)। নিয়ম desk.rs-এর মতোই: শুধু সফলটা, নইলে None।
+//! টেমপ্লেটের নমুনা, নিজের Telegram ID আর আটকে থাকা কাজ মোছা (routes/admin.js, adminTelegram.js)। নিয়ম desk.rs-এর মতোই।
 use livo_core::js;
 use serde_json::{json, Map, Value};
 
@@ -12,7 +12,7 @@ const KINDS: [&str; 7] = ["slots", "live", "sports", "poker", "casino", "fishing
 pub fn find(path: &str) -> Option<Deed> {
     let plain = |name, permission| Some(Deed { name, permission, ..Deed::default() });
     let step = |name, permission| Some(Deed { name, permission, recent: true, ..Deed::default() });
-    let id = |s: &str| s.parse::<i32>().ok().filter(|n| *n > 0 && n.to_string() == s);
+    let id = crate::desk::number;
     let with = |n: &str, d: Option<Deed>| id(n).and_then(|id| d.map(|d| Deed { id, ..d }));
     if let Some(p) = path.strip_prefix("/chat/admin/") {
         let (what, n) = p.split_once('/')?;
@@ -50,12 +50,11 @@ struct Game {
     provider: String,
     badge: Option<&'static str>,
 }
-/// routes/adminGames.js validateGame; ভুল হলে None, বার্তা Node দেয়
-fn game(f: &crate::desk::Fields) -> Option<Game> {
+/// routes/adminGames.js validateGame; ভুল হলে সব কারণ একসাথে
+fn game(f: &crate::desk::Fields, say: &crate::texts::Texts) -> Option<Result<Game, String>> {
     let get = |k: &str| f.text(k).map(js::trim);
     let safe = |s: &str| !s.contains(['<', '>', '"', '\'', '&']);
-    let name = some(get("name")?).filter(|n| js::len16(n) <= 100 && safe(n))?.to_string();
-    let provider = some(get("provider")?).filter(|p| js::len16(p) <= 80 && safe(p))?.to_string();
+    let (name, provider, given, badge) = (get("name")?.to_string(), get("provider")?.to_string(), get("category")?, get("badge")?);
     let slug = match get("slug")? {
         "" => {
             let mut out = String::new();
@@ -70,13 +69,30 @@ fn game(f: &crate::desk::Fields) -> Option<Game> {
         }
         s => s.to_string(),
     };
-    (!slug.is_empty() && slug.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')).then_some(())?;
-    let emoji = if f.text("emoji")?.is_empty() { "🎮".into() } else { some(&cut(get("emoji")?, 4)?).unwrap_or("🎮").to_string() };
-    let badge = match get("badge")? {
-        "" => None,
-        b => Some(["hot", "pop", "new", "live"].into_iter().find(|x| *x == b)?),
+    let emoji = if f.text("emoji")?.is_empty() { "🎮" } else { get("emoji")? };
+    let kind = KINDS.into_iter().find(|k| *k == given);
+    let mark = ["hot", "pop", "new", "live"].into_iter().find(|x| *x == badge);
+    let mut wrong: Vec<String> = Vec::new();
+    let mut no = |bad: bool, key: &str, tail: &str| {
+        if bad {
+            wrong.push(say.get(key) + tail);
+        }
     };
-    safe(&emoji).then_some(Game { name, slug, emoji, kind: KINDS.into_iter().find(|k| Some(*k) == get("category"))?, provider, badge })
+    no(name.is_empty(), "admin_game_name_required", "");
+    no(js::len16(&name) > 100, "admin_game_name_too_long", "");
+    no(slug.is_empty() || !slug.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'), "admin_game_slug_format", "");
+    no(kind.is_none(), "admin_invalid_category_prefix", given);
+    no(provider.is_empty(), "admin_provider_required", "");
+    no(js::len16(&provider) > 80, "admin_provider_name_too_long", "");
+    no(!safe(&provider), "admin_provider_invalid_characters", "");
+    no(!safe(&name), "admin_game_name_invalid_characters", "");
+    no(!safe(emoji), "admin_game_name_invalid_characters", "");
+    no(mark.is_none() && !badge.is_empty(), "admin_invalid_badge_prefix", badge);
+    let emoji = some(&cut(emoji, 4)?).unwrap_or("🎮").to_string();
+    Some(match kind {
+        Some(kind) if wrong.is_empty() => Ok(Game { name, slug, emoji, kind, provider, badge: mark }),
+        _ => Err(wrong.join(" | ")),
+    })
 }
 /// services/templates.js interpolate
 fn fill(text: &str, values: &Map<String, Value>) -> String {
@@ -109,18 +125,30 @@ impl Desk<'_> {
     pub async fn shelf(&self, d: &Deed) -> Option<Done> {
         let (f, id, me) = (self.f, d.id, self.me);
         let say = |k: &str| self.say.get(k);
-        let list = || Done::to("/admin/games");
+        const PAGE: &str = "/admin/games";
+        let list = || Done::to(PAGE);
+        let game = || match game(f, self.say)? {
+            Ok(g) => Some(g),
+            Err(why) => self.tell(PAGE, why),
+        };
+        let taken = async |g: &Game, key: &str| {
+            let old = self.row("SELECT 1 AS x FROM games WHERE slug = $1 AND id <> $2", &[&g.slug, &id]).await?;
+            old.is_null().then_some(()).or_else(|| self.tell(PAGE, say(key).replacen("{value}", &g.slug, 1)))
+        };
+        let gone = || self.deny(PAGE, "admin_game_not_found");
         Some(match d.name {
             "game-add" => {
-                let g = game(f)?;
-                // একই slug থাকলে UNIQUE ভাঙে: Node জানায়
+                let g = game()?;
+                taken(&g, "admin_slug_exists_use_another").await?;
                 let r = self
                     .row("INSERT INTO games (name, slug, emoji, category, provider, badge, sort_order, is_active) SELECT $1,$2,$3,$4,$5,$6, COALESCE(MAX(sort_order),0)+1, true FROM games RETURNING id", &[&g.name, &g.slug, &g.emoji, &g.kind, &g.provider, &g.badge])
                     .await?;
                 list().say(say("admin_game_added").replacen("{value}", &g.name, 1)).log("GAME_ADDED", format!("নতুন গেম যোগ: \"{}\" (slug: {}, category: {}, id: {})", g.name, g.slug, g.kind, r["id"]))
             }
             "game-edit" => {
-                let g = game(f)?;
+                let g = game()?;
+                self.row("SELECT 1 AS x FROM games WHERE id = $1", &[&id]).await?.is_object().then_some(()).or_else(gone)?;
+                taken(&g, "admin_slug_exists").await?;
                 (self.run("UPDATE games SET name=$1, slug=$2, emoji=$3, category=$4, provider=$5, badge=$6 WHERE id=$7", &[&g.name, &g.slug, &g.emoji, &g.kind, &g.provider, &g.badge, &id]).await? == 1).then_some(())?;
                 list()
                     .say(say("admin_game_updated").replacen("{value}", &g.name, 1))
@@ -128,35 +156,44 @@ impl Desk<'_> {
             }
             "game-toggle" => {
                 let r = self.row("UPDATE games SET is_active = NOT is_active WHERE id = $1 RETURNING name, is_active", &[&id]).await?;
+                r.is_object().then_some(()).or_else(gone)?;
                 let (name, on) = (r["name"].as_str()?, r["is_active"].as_bool()?);
                 let word = say(if on { "admin_word_active" } else { "admin_word_inactive" });
-                Done::to(self.back.clone().filter(|b| b != "/admin").unwrap_or_else(|| "/admin/games".into()))
+                Done::to(self.from(PAGE))
                     .say(say("admin_game_toggled").replacen("{value1}", name, 1).replacen("{value2}", &word, 1))
                     .log("GAME_STATUS_CHANGED", format!("গেম status পরিবর্তন: \"{name}\" (id={id}) → {}", if on { "সক্রিয়" } else { "নিষ্ক্রিয়" }))
             }
             "game-delete" => {
                 let r = self.row("DELETE FROM games WHERE id = $1 RETURNING name, slug", &[&id]).await?;
+                r.is_object().then_some(()).or_else(gone)?;
                 let name = r["name"].as_str()?;
                 list().say(say("admin_game_deleted").replacen("{value}", name, 1)).log("GAME_DELETED", format!("গেম মুছে ফেলা হয়েছে: \"{name}\" (slug={}, id={id})", r["slug"].as_str().unwrap_or("null")))
             }
             "game-disable" => {
                 let r = self.row("UPDATE games SET admin_disabled = NOT COALESCE(admin_disabled, false) WHERE id = $1 RETURNING name, admin_disabled", &[&id]).await?;
+                r.is_object().then_some(()).or_else(|| self.refuse(404, json!({ "ok": false })))?;
                 let off = r["admin_disabled"].as_bool()?;
                 Done::json(json!({ "ok": true, "adminDisabled": off })).log("GAME_ADMIN_DISABLED_TOGGLED", format!("{} -> {}", r["name"].as_str()?, if off { "disabled" } else { "enabled" }))
             }
             "game-bulk" => {
-                let on = match f.text("action")? {
-                    "activate" => true,
-                    "deactivate" => false,
-                    _ => return None,
-                };
+                let action = f.text("action")?;
+                if action.is_empty() || matches!(f.raw("ids"), Value::Null) || f.raw("ids") == "" {
+                    return self.deny(PAGE, "admin_invalid_request");
+                }
                 let mut ids = Vec::new();
-                for n in self.numbers("ids")? {
+                for n in self.numbers("ids") {
                     if n > 0 && !ids.contains(&n) {
                         ids.push(n);
                     }
                 }
-                (1..=500).contains(&ids.len()).then_some(())?;
+                if ids.is_empty() {
+                    return self.deny(PAGE, "admin_no_game_selected");
+                }
+                if ids.len() > 500 {
+                    return self.tell(PAGE, say("admin_bulk_too_many").replacen("{value}", "500", 1));
+                }
+                let on = action == "activate";
+                (on || action == "deactivate").then_some(()).or_else(|| self.deny(PAGE, "admin_invalid_request"))?;
                 self.run("UPDATE games SET is_active = $1 WHERE id = ANY($2::bigint[])", &[&on, &ids]).await?;
                 let (n, word) = (ids.len(), say(if on { "admin_word_active" } else { "admin_word_inactive" }));
                 list()
@@ -164,10 +201,14 @@ impl Desk<'_> {
                     .log("GAME_BULK_TOGGLE", format!("{n}টি গেম {} করা হয়েছে (ids: {})", if on { "সক্রিয়" } else { "নিষ্ক্রিয়" }, ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",")))
             }
             "game-sort" => {
-                f.raw("order").is_array().then_some(())?;
-                let ids = self.numbers("order")?;
+                let bad = |why: String| self.refuse(400, json!({ "ok": false, "error": why }));
+                f.raw("order").is_array().then_some(()).or_else(|| bad("Invalid order".into()))?;
+                let ids = self.numbers("order");
+                if ids.len() > 5000 {
+                    return bad(say("admin_bulk_too_many").replacen("{value}", "5000", 1)).and(None);
+                }
                 let once: std::collections::HashSet<_> = ids.iter().collect();
-                (ids.len() <= 5000 && ids.iter().all(|n| *n > 0) && once.len() == ids.len()).then_some(())?;
+                (ids.iter().all(|n| *n > 0) && once.len() == ids.len()).then_some(()).or_else(|| bad("Invalid order".into()))?;
                 self.run("UPDATE games g SET sort_order = o.pos - 1 FROM UNNEST($1::bigint[]) WITH ORDINALITY AS o(id, pos) WHERE g.id = o.id", &[&ids]).await?;
                 Done::json(json!({ "ok": true })).log("GAME_SORT_CHANGED", format!("গেম সর্ট অর্ডার পরিবর্তন করা হয়েছে ({}টি গেম)", ids.len()))
             }
@@ -186,63 +227,78 @@ impl Desk<'_> {
             }
             "reveal" => self.reveal(id).await?,
             "key-add" => {
-                let name = some(&f.clean("name", 2000).map(|n| cut(&n, 100))??)?.to_string();
-                let about = f.clean("description", 2000).map(|n| cut(&n, 500))??;
-                let given = f.list("scopes")?;
-                let scopes: Vec<String> = given.into_iter().filter(|s| ["read:matches", "read:leaderboard", "read:tournaments"].contains(&s.as_str())).collect();
-                (!scopes.is_empty()).then_some(())?;
-                let days = match js::trim(f.text("expires_in_days")?) {
-                    "" => None,
-                    d if d.len() <= 5 && d.bytes().all(|b| b.is_ascii_digit()) => Some(d.parse::<i32>().ok()?).filter(|n| *n > 0),
-                    _ => return None,
-                };
+                let word = |k: &str, most: usize| cut(&crate::desk::sanitize(f.text(k)?, 2000)?, most);
+                let (name, about) = (word("name", 100)?, word("description", 500)?);
+                if name.is_empty() {
+                    return self.deny("/admin/api-keys", "admin_key_name_required");
+                }
+                let scopes: Vec<String> = f.list("scopes")?.into_iter().filter(|s| ["read:matches", "read:leaderboard", "read:tournaments"].contains(&s.as_str())).collect();
+                if scopes.is_empty() {
+                    return self.deny("/admin/api-keys", "admin_scope_required");
+                }
+                let days = crate::reads::parse_int(f.text("expires_in_days")?).filter(|n| *n != 0).map(i32::try_from).transpose().ok()?;
                 let raw = format!("lvo_{}", random_hex(32)?);
                 let r = self.row("INSERT INTO api_keys (key_hash, name, description, scopes, expires_at, created_by) VALUES ($1,$2,$3,$4,NOW() + $5::int * INTERVAL '1 day',$6) RETURNING id", &[&hex(&raw), &name, &some(&about), &scopes, &days, &me]).await?;
-                Done { page: Some(("/admin/api-keys", json!({ "newKey": raw }))), ..Done::default() }
+                Done { page: Some(("/admin/api-keys".into(), json!({ "newKey": raw }))), ..Done::default() }
                     .log("API_KEY_CREATED", format!("নতুন API key তৈরি: \"{name}\" (scopes: {})", scopes.join(", ")))
                     .job(self.audit("API_KEY_CREATED", "api", "medium", json!({ "keyId": r["id"], "name": name, "scopes": scopes })))
             }
             "template-preview" | "template-send" => {
                 let t = self.row("SELECT * FROM notification_templates WHERE id = $1", &[&id]).await?;
-                t.is_object().then_some(())?;
+                t.is_object().then_some(()).or_else(|| self.refuse(404, json!({ "success": false, "error": say("admin_template_not_found") })))?;
                 let send = d.name == "template-send";
-                (send || !f.has("variables")).then_some(())?;
-                let mut values = Map::new();
+                let target = js::trim(f.text("target")?);
+                if send && target.is_empty() {
+                    return self.refuse(400, json!({ "success": false, "error": say("admin_test_target_required") }));
+                }
+                let today = self.row("SELECT to_char(NOW(), 'FMDD/FMMM/YYYY') AS d", &[]).await?;
+                let mut samples = Map::new();
                 for v in t["variables"].as_array().into_iter().flatten() {
                     let k = v.as_str()?;
-                    // আজকের তারিখের বাংলা লেখা Node বানায়
-                    (k != "date").then_some(())?;
                     let sample = match k {
-                        "name" if send => self.name.to_string(),
+                        "name" | "username" if send => self.name.to_string(),
                         "name" => say("admin_template_preview_sample_name"),
                         "otp" => "123456".into(),
                         "amount" => "৫,০০০".into(),
-                        "username" if send => self.name.to_string(),
                         "username" => "demo_user".into(),
+                        "date" => crate::mail::bangla(today["d"].as_str()?),
                         k => format!("[{k}]"),
                     };
-                    values.insert(k.into(), sample.into());
+                    samples.insert(k.into(), sample.into());
+                }
+                let mut values = samples.clone();
+                if !send {
+                    let given = f.raw("variables").as_object().cloned().unwrap_or_default();
+                    values.extend(given.into_iter().filter(|(_, v)| !v.is_null()));
                 }
                 let shown = |k: &str| t[k].as_str().filter(|s| !s.is_empty()).map_or_else(|| t[k].clone(), |s| fill(s, &values).into());
                 if !send {
-                    return Some(Done::json(json!({ "success": true, "subject": shown("subject"), "body": shown("body"), "sampleVars": values })));
+                    return Some(Done::json(json!({ "success": true, "subject": shown("subject"), "body": shown("body"), "sampleVars": samples })));
                 }
-                // ইমেইল ও SMS Node পাঠায়
-                (!matches!(t["channel"].as_str()?, "email" | "sms")).then_some(())?;
-                let target = js::trim(f.text("target")?);
-                let user = target.parse::<i32>().ok().filter(|n| *n > 0 && n.to_string() == target)?;
-                self.run("INSERT INTO notifications (user_id, title, message, type) VALUES ($1, $2, $3, 'info')", &[&user, &format!("[TEST] {}", t["name"].as_str()?), &shown("body").as_str()]).await?;
-                Done::json(json!({ "ok": true, "message": say("admin_test_notification_sent_user").replacen("{value}", &user.to_string(), 1), "success": true }))
-                    .log("TEMPLATE_TEST_SEND", format!("টেমপ্লেট টেস্ট-সেন্ড: {} ({}/{}) → {target}", t["template_key"].as_str()?, t["channel"].as_str()?, t["lang"].as_str()?))
+                let channel = t["channel"].as_str()?;
+                let said = format!("টেমপ্লেট টেস্ট-সেন্ড: {} ({channel}/{}) → {target}", t["template_key"].as_str()?, t["lang"].as_str()?);
+                let text = |v: Value| v.as_str().map(String::from).unwrap_or_default();
+                if matches!(channel, "email" | "sms") {
+                    // বাইরের কল, তাই COMMIT-এর পরে
+                    self.jobs?;
+                    let title = some(&text(shown("subject"))).unwrap_or(t["name"].as_str()?).to_string();
+                    let sample = crate::houses::Act::Sample { mail: channel == "email", to: target.into(), title: format!("[TEST] {title}"), body: text(shown("body")), said };
+                    return Some(Done { later: Some(crate::desk::Later::House(sample)), ..Done::default() });
+                }
+                let user = crate::reads::parse_int(target).filter(|n| *n != 0);
+                let Some(user) = user else { return self.refuse(400, json!({ "success": false, "error": say("admin_test_valid_user_id") })) };
+                self.run("INSERT INTO notifications (user_id, title, message, type) VALUES ($1, $2, $3, 'info')", &[&i32::try_from(user).ok()?, &format!("[TEST] {}", t["name"].as_str()?), &shown("body").as_str()]).await?;
+                Done::json(json!({ "ok": true, "message": say("admin_test_notification_sent_user").replacen("{value}", &user.to_string(), 1), "success": true })).log("TEMPLATE_TEST_SEND", said)
             }
             "dead-delete" => {
                 self.run("DELETE FROM queue_dead_letter WHERE id = $1::int", &[&id]).await?;
                 Done::json(json!({ "success": true })).log("QUEUE_DLQ_DELETE", format!("Dead-letter job #{id} মুছে ফেলা হয়েছে")).job(self.audit("QUEUE_DLQ_DELETED", "queue", "medium", json!({ "jobId": id })))
             }
             "telegram-link" => {
-                let raw = js::trim(f.text("telegram_user_id")?);
-                (raw.is_empty() || ((5..=15).contains(&raw.len()) && raw.bytes().all(|b| b.is_ascii_digit()) && !raw.starts_with('0'))).then_some(())?;
-                // অন্য কারো সাথে জোড়া থাকলে UNIQUE ভাঙে: Node জানায়
+                const LINK: &str = "/admin/telegram/my-link";
+                let raw = js::trim(f.raw("telegram_user_id").as_str().unwrap_or(""));
+                (raw.is_empty() || ((5..=15).contains(&raw.len()) && raw.bytes().all(|b| b.is_ascii_digit()) && !raw.starts_with('0'))).then_some(()).or_else(|| self.deny(LINK, "tg_link_invalid"))?;
+                self.row("SELECT 1 AS x FROM users WHERE telegram_user_id = $1::text::bigint AND id <> $2", &[&some(raw), &me]).await?.is_null().then_some(()).or_else(|| self.deny(LINK, "tg_link_taken"))?;
                 self.run("UPDATE users SET telegram_user_id = $1::text::bigint WHERE id = $2", &[&some(raw), &me]).await?;
                 let linked = !raw.is_empty();
                 Done::to("/admin/telegram/my-link")
@@ -256,28 +312,30 @@ impl Desk<'_> {
     }
 
     /// পূর্ণ সংখ্যার তালিকা, ফর্ম বা JSON থেকে
-    fn numbers(&self, k: &str) -> Option<Vec<i64>> {
+    fn numbers(&self, k: &str) -> Vec<i64> {
+        // পূর্ণ সংখ্যা না হলে ০
         let one = |v: &Value| match v {
-            Value::Number(n) => n.as_i64(),
-            v => v.as_str().filter(|s| !s.is_empty() && s.len() <= 15 && s.bytes().all(|b| b.is_ascii_digit()))?.parse().ok(),
+            Value::Number(n) => n.as_i64().unwrap_or(0),
+            v => Some(js::number(v.as_str().unwrap_or(""))).filter(|n| n.fract() == 0.0 && n.abs() < 9e15).map_or(0, |n| n as i64),
         };
         match self.f.raw(k) {
-            Value::Null => None,
             Value::Array(a) => a.iter().map(one).collect(),
-            v => Some(vec![one(v)?]),
+            v => vec![one(v)],
         }
     }
 
     /// রিসেট কোড শুধু এই উত্তরেই দেখা যায়; সেশন, ঠিকানা বা খাতায় যায় না (services/passwordResetCodes.js revealCode)
     async fn reveal(&self, id: i32) -> Option<Done> {
+        let no = |why: &str| self.stop::<()>(Done { page: Some(("/admin/password-resets".into(), json!({ "actionError": why }))), ..Done::default() });
         let r = self.row("SELECT user_id FROM password_reset_requests WHERE id = $1", &[&id]).await?;
+        r.is_object().then_some(()).or_else(|| no("not_pending"))?;
         let user = int(&r["user_id"])? as i32;
         let fine = self.row("SELECT LOWER(COALESCE(role, 'user')) = 'user' AND COALESCE(role_key, '') = '' AND agent_id IS NULL AND deleted_at IS NULL AND NOT COALESCE(is_banned, false) AS good FROM users WHERE id = $1 FOR UPDATE", &[&user]).await?;
-        (fine["good"] == true).then_some(())?;
+        (fine["good"] == true).then_some(()).or_else(|| no("not_pending"))?;
         // একই স্টাফ PIN রিসেট বা হোল্ড তোলা আর কোড দেখা, দুটোই করতে পারে না
         self.run("SELECT pg_advisory_xact_lock(hashtext($1))", &[&format!("security-reset:{user}")]).await?;
         let clash = self.row("SELECT 1 AS x FROM security_reset_actions WHERE user_id = $1 AND admin_id = $2 AND action IN ('pin_reset', 'hold_cleared') LIMIT 1", &[&user, &self.me]).await?;
-        clash.is_null().then_some(())?;
+        clash.is_null().then_some(()).or_else(|| no("same_staff"))?;
         self.run("INSERT INTO security_reset_actions (user_id, admin_id, action) VALUES ($1, $2, 'code_viewed')", &[&user, &self.me]).await?;
         let r = self
             .row(
@@ -286,6 +344,7 @@ impl Desk<'_> {
                 &[&id, &self.me],
             )
             .await?;
+        r.is_object().then_some(()).or_else(|| no("not_pending"))?;
         let code: String = crate::settings::unseal(r["sealed"].as_str()?)?.to_uppercase().chars().filter(char::is_ascii_alphanumeric).collect();
         let code = if code.len() == 8 { format!("{}-{}", &code[..4], &code[4..]) } else { code };
         let name = r["username"].as_str()?;
@@ -303,7 +362,7 @@ impl Desk<'_> {
         let dial: String = phone.unwrap_or("").chars().filter(|c| c.is_ascii_digit() || *c == '+').collect();
         let sms = (dial.len() >= 8).then(|| format!("sms:{dial}?body={}", encode(&text)));
         Some(
-            Done { page: Some(("/admin/password-resets", json!({ "revealed": { "id": id, "code": code, "username": name, "phone": phone, "expiresAt": r["expires_at"], "waUrl": wa, "smsUrl": sms } }))), ..Done::default() }
+            Done { page: Some(("/admin/password-resets".into(), json!({ "revealed": { "id": id, "code": code, "username": name, "phone": phone, "expiresAt": r["expires_at"], "waUrl": wa, "smsUrl": sms } }))), ..Done::default() }
                 .log("PASSWORD_RESET_CODE_REVEALED", format!("রিসেট কোড দেখা হয়েছে — ইউজার {name} (#{user}), অনুরোধ #{id}"))
                 .job(self.audit("PASSWORD_RESET_CODE_REVEALED", "auth", "high", json!({ "requestId": id, "targetUserId": user, "targetUsername": name }))),
         )
@@ -317,7 +376,7 @@ mod tests {
     #[test]
     fn addresses() {
         assert_eq!(find("/chat/admin/accept/7").map(|d| (d.name, d.id, d.side)), Some(("chat-accept", 7, true)));
-        assert_eq!((find("/admin/games/4/toggle").map(|d| d.name), find("/admin/games/04/toggle").map(|d| d.name), find("/chat/admin/accept/x").map(|d| d.name)), (Some("game-toggle"), None, None));
+        assert_eq!((find("/admin/games/4/toggle").map(|d| d.name), find("/admin/games/4x/toggle").map(|d| d.name), find("/chat/admin/accept/x").map(|d| d.name)), (Some("game-toggle"), None, None));
     }
     #[test]
     fn filling() {

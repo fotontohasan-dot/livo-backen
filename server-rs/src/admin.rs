@@ -10,7 +10,7 @@ use std::net::IpAddr;
 use tokio_postgres::types::ToSql;
 use tokio_postgres::Client;
 
-use crate::accounts::{fishy, ip_key, Tally};
+use crate::accounts::{ip_key, Tally};
 use crate::assets::accepted;
 use crate::db::Noted;
 use crate::limits::{Who, ADMIN, USER, API};
@@ -18,7 +18,7 @@ use crate::member::device;
 use crate::member::Query;
 use crate::pages::{policies, Asked};
 use crate::pg::{first, rows};
-use crate::reads::{small_and_plain, Reads, Reply};
+use crate::reads::{Reads, Reply};
 use crate::session::{is_english, User};
 use crate::Body;
 
@@ -80,7 +80,7 @@ pub struct Spot {
 pub fn find(path: &str) -> Option<Spot> {
     let p = path.strip_prefix("/admin")?;
     let spot = |name, permission| Some(Spot { name, permission, id: 0, side: false });
-    let id = |s: &str| s.parse::<i32>().ok().filter(|n| *n > 0 && n.to_string() == s);
+    let id = |s: &str| s.parse::<i32>().ok().filter(|n| *n >= 0 && n.to_string() == s);
     let with = |name, permission, n: Option<i32>| n.map(|id| Spot { name, permission, id, side: false });
     match p {
         "/api/notification-counts" => spot("counts", ""),
@@ -138,33 +138,68 @@ pub fn find(path: &str) -> Option<Spot> {
     }
 }
 
-/// ঠিকানার শেষের অংশ; প্রতিটা নাম একবার। আক্রমণের মতো কিছু থাকলে Node-এর পাহারা দেখবে
-pub fn query(raw: Option<&str>) -> Option<Query> {
+/// ঠিকানার id-তে "012" বা "x" এলে সেটাও সেই পাতাই: 012 = ১২, x = এমন কেউ নেই
+pub fn seek(path: &str) -> Option<Spot> {
+    let look = |p: &str| find(p).or_else(|| crate::panel::find(p)).or_else(|| crate::watch::find(p)).or_else(|| crate::moves::seek(p));
+    look(path).or_else(|| {
+        let parts: Vec<&str> = path.split('/').collect();
+        (3..parts.len()).find_map(|i| {
+            let (end, at) = (parts[i].strip_suffix(".json").map_or("", |_| ".json"), parts[i].trim_end_matches(".json"));
+            let id = format!("{}{end}", crate::desk::number(at).unwrap_or(0));
+            let mut p = parts.clone();
+            p[i] = &id;
+            look(&p.join("/"))
+        })
+    })
+}
+
+/// ঠিকানার শেষের অংশ; একই নাম আবার এলে প্রথমটা
+pub fn query(raw: Option<&str>) -> Query {
     let mut out = Query::new();
     for pair in raw.unwrap_or_default().split('&').filter(|p| !p.is_empty()) {
         let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
-        let v = crate::accounts::unescape(v)?;
-        let known = !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
-        (known && v.len() <= 200 && !fishy(&v) && !v.contains(['<', '>', '\'', '"', ';', '\\', '`']) && out.insert(k.into(), v).is_none()).then_some(())?;
-    }
-    Some(out)
-}
-/// utils/businessTime.js normalizeDay-এর সোজা রূপ; ফাঁকা হলে বাদ, অন্য রকম হলে Node
-fn days(q: &mut Query) -> Option<()> {
-    for k in ["from", "to"] {
-        let Some(v) = q.get(k) else { continue };
-        if js::trim(v).is_empty() {
-            q.remove(k);
-            continue;
+        let k = crate::accounts::lenient(k).split('[').next().unwrap_or("").to_string();
+        if !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') && !out.contains_key(&k) {
+            out.insert(k, crate::accounts::lenient(v).replace('\0', ""));
         }
-        let b = v.as_bytes();
-        let part = |a: usize, z: usize| v.get(a..z)?.parse::<u32>().ok();
-        let shape = b.len() == 10 && b.iter().enumerate().all(|(i, c)| if i == 4 || i == 7 { *c == b'-' } else { c.is_ascii_digit() });
-        let (y, m, d) = (part(0, 4)?, part(5, 7)?, part(8, 10)?);
-        let last = match m { 4 | 6 | 9 | 11 => 30, 2 if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) => 29, 2 => 28, 1..=12 => 31, _ => return None };
-        (shape && y >= 1970 && (1..=last).contains(&d)).then_some(())?;
     }
-    Some(())
+    out
+}
+/// utils/businessTime.js normalizeDay: "2026/3/5", "২০২৬-০৩-০৫" → "2026-03-05"
+pub fn normal_day(raw: &str) -> Option<String> {
+    let s: String = js::trim(raw).chars().map(|c| if ('০'..='৯').contains(&c) { char::from(b'0' + (c as u32 - '০' as u32) as u8) } else { c }).collect();
+    let digit = |c: char| c.is_ascii_digit();
+    let parts: Vec<&str> = s.split(|c: char| !digit(c)).filter(|p| !p.is_empty()).collect();
+    let [y, m, d] = parts[..] else { return None };
+    let gaps = s.chars().all(|c| digit(c) || "-/.".contains(c) || js::is_ws(c)) && s.starts_with(digit) && s.ends_with(digit);
+    (gaps && y.len() == 4 && m.len() <= 2 && d.len() <= 2).then_some(())?;
+    let (y, m, d): (u32, u32, u32) = (y.parse().ok()?, m.parse().ok()?, d.parse().ok()?);
+    let last = match m {
+        4 | 6 | 9 | 11 => 30,
+        2 if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) => 29,
+        2 => 28,
+        1..=12 => 31,
+        _ => return None,
+    };
+    // Date.UTC-তে ০-৯৯ মানে ১৯০০-এর পরের সাল
+    (y >= 100 && (1..=last).contains(&d)).then(|| format!("{y:04}-{m:02}-{d:02}"))
+}
+/// middleware/dateRangeNormalize.js; true = কোনো তারিখ চেনা যায়নি, সেটা বাদ
+fn days(q: &mut Query) -> bool {
+    let mut bad = false;
+    for k in ["from", "to"] {
+        let Some(v) = q.get(k).cloned() else { continue };
+        match normal_day(&v) {
+            Some(d) => {
+                q.insert(k.into(), d);
+            }
+            None => {
+                q.remove(k);
+                bad |= !js::trim(&v).is_empty();
+            }
+        }
+    }
+    bad
 }
 
 /// WHERE-এর শর্ত ও তার মান
@@ -668,7 +703,7 @@ impl Spot {
             "matches" => Page("admin/matches", json!({ "matches": rows(db, "SELECT * FROM matches ORDER BY start_time DESC", &[]).await?, "businessTz": a.tz })),
             "markets" => {
                 let m = first(db, "SELECT * FROM matches WHERE id = $1", &[&id]).await?;
-                m.is_object().then_some(())?;
+                m.is_object().then_some(()).or_else(|| a.lost("text", "Match not found"))?;
                 let list = rows(db, "SELECT * FROM markets WHERE match_id = $1 ORDER BY id", &[&id]).await?;
                 Page("admin/markets", json!({ "match": m, "markets": list, "$runners": true }))
             }
@@ -713,7 +748,7 @@ impl Spot {
             "roles-matrix" => Page("admin/roles-matrix", json!({ "roles": roles(db).await?, "permissionGroups": groups() })),
             "role" => {
                 let r = first(db, "SELECT * FROM roles WHERE id::text = $1 OR key = $1", &[&id.to_string()]).await?;
-                r.is_object().then_some(())?;
+                r.is_object().then_some(()).or_else(|| a.gone("/admin/roles", "admin_role_not_found"))?;
                 Page("admin/role-edit", json!({ "role": r, "permissionGroups": groups() }))
             }
             "user-roles" => {
@@ -737,7 +772,7 @@ impl Spot {
             "template-new" => Page("admin/notification-template-form", json!({ "tmpl": null, "error": null })),
             "template" => {
                 let t = first(db, "SELECT * FROM notification_templates WHERE id = $1", &[&id]).await?;
-                t.is_object().then_some(())?;
+                t.is_object().then_some(()).or_else(|| a.gone("/admin/notification-templates", ""))?;
                 Page("admin/notification-template-form", json!({ "tmpl": t, "error": null }))
             }
             "fraud-monitoring" => {
@@ -951,7 +986,7 @@ async fn user(a: &Asked<'_>, id: i32) -> Option<Out> {
         &[&id],
     )
     .await?;
-    u.is_object().then_some(())?;
+    u.is_object().then_some(()).or_else(|| a.gone("/admin/users", "admin_user_not_found_x"))?;
     let mut bets = rows(db, &format!("{} SELECT id, tab, title, detail, stake, win, status, at FROM rows ORDER BY at DESC, id DESC LIMIT 50", include_str!("../sql/bet_history.sql")), &[&id]).await?;
     numbers(&mut bets, &["stake", "win"])?;
     let list = |sql: &'static str| async move { rows(db, sql, &[&id]).await };
@@ -1004,13 +1039,13 @@ impl Reads {
     /// দ্বিতীয় মান: Node-এর ভাগের কাজ (সকেটে জানানো)
     pub async fn admin<B>(&self, req: &Request<B>, ip: IpAddr, node: &crate::proxy::Node, gateway: &str) -> Option<(Response<Body>, Option<Value>)> {
         let path = req.uri().path();
-        let spot = find(path).or_else(|| crate::panel::find(path)).or_else(|| crate::watch::find(path)).or_else(|| crate::moves::seek(path))?;
-        let plain = *req.method() == Method::GET && !["x-request-id", "x-api-key", "expect", "range"].iter().any(|n| req.headers().contains_key(*n));
-        (self.pages_on && self.accounts.shared_tally() && plain && (req.uri().query().is_some() || small_and_plain(req))).then_some(())?;
+        let spot = seek(path)?;
+        let plain = *req.method() == Method::GET;
+        (self.pages_on && self.accounts.shared_tally() && plain).then_some(())?;
         let h = req.headers();
         let origin = self.same_origin(h)?;
-        let mut asked = query(req.uri().query())?;
-        days(&mut asked)?;
+        let mut asked = query(req.uri().query());
+        let undated = days(&mut asked);
         let db = self.db.get().await?;
         let admin = self.sessions.load_admin(h, &db).await?;
         let user: &User = admin.session.user.as_ref()?;
@@ -1033,6 +1068,7 @@ impl Reads {
         let accept = h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("");
         let address = ip.to_string();
         let mut told = None;
+        let mut say_next = undated.then(|| self.texts.get(english).map(|t| t.get("admin_date_filter_invalid"))).flatten();
         let mut noted = None;
         let mut mark = Value::Null;
         let work = async {
@@ -1040,9 +1076,22 @@ impl Reads {
             let say = self.texts.get(english)?;
             let proto = h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map_or("http", str::trim);
             let base_url = self.base_url(proto, host);
-            let ask = Asked { db: &db, user: Some(user), say: &say, tz: &self.business_tz, query: &asked, sid: Some(admin.session.sid()), base_url, max_age_ms: self.max_age_ms, english, in_app: false, referrer: "", lobby: &self.lobby, languages: &self.texts, node: Some((node, gateway)), path, from: (&address, h.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("")) };
+            let ask = Asked { db: &db, user: Some(user), say: &say, tz: &self.business_tz, query: &asked, sid: Some(admin.session.sid()), base_url, max_age_ms: self.max_age_ms, english, in_app: false, referrer: "", captcha: Value::Null, lobby: &self.lobby, languages: &self.texts, node: Some((node, gateway)), path, from: (&address, h.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("")), away: Default::default() };
             let private = Some("no-store, private");
-            Some(match spot.load(&ask, &who, req.uri().query()).await? {
+            let Some(out) = spot.load(&ask, &who, req.uri().query()).await else {
+                // সারিটা নেই
+                let (to, message) = ask.away.into_inner()?;
+                let none = hyper::StatusCode::NOT_FOUND;
+                return Some(match to {
+                    "text" => Reply { origin, status: none, cache: private, content_type: "text/html; charset=utf-8", ..Reply::json(message.into()) },
+                    "json" => Reply { origin, status: none, cache: private, ..Reply::json(json!({ "error": message }).to_string().into()) },
+                    to => {
+                        say_next = Some(message).filter(|m| !m.is_empty()).or(say_next.take());
+                        Reply { origin, cache: private, ..Reply::found(to.into(), accept) }
+                    }
+                });
+            };
+            Some(match out {
                 Out::Part(view, own) => {
                     let (html, csp) = self.admin_html(view, &own, &admin, &who, path, &asked, english, &say, (proto, host), &db).await?;
                     Reply { origin, content_type: "text/html; charset=utf-8", cache: Some("no-store"), csp: Some(csp), ..Reply::json(html.into()) }
@@ -1080,7 +1129,7 @@ impl Reads {
         if let Some((action, details)) = noted {
             crate::panel::log(&db, Some(user.id), user.raw["username"].as_str().unwrap_or(""), action, &details, Some(&ip.to_string()), false).await;
         }
-        self.sessions.remember_admin_and(&admin, None, &mark, &db).await;
+        self.sessions.remember_admin_and(&admin, say_next.as_deref().map(|m| ("error", m)), &mark, &db).await;
         db.execute("UPDATE device_sessions SET last_activity = NOW() WHERE sid = $1 AND revoked_at IS NULL AND last_activity < NOW() - INTERVAL '5 minutes'", &[&admin.session.sid()]).await.noted();
         self.reply(h, Reply { conditional: true, ..reply }, encoding, Some(&admin.session), quota).map(|r| (r, told))
     }
@@ -1125,9 +1174,10 @@ mod tests {
     fn addresses() {
         assert_eq!(find("/admin/users/12"), Some(Spot { name: "user", permission: "users_view", id: 12, side: false }));
         assert_eq!(find("/admin/roles/3/edit").map(|s| s.name), Some("role"));
-        for p in ["/admin/users/012", "/admin/users/0", "/admin/users/x", "/adminx/users", "/admin/users/1/ban", "/admin/roles/export"] {
+        for p in ["/admin/users/012", "/admin/users/x", "/adminx/users", "/admin/users/1/ban", "/admin/roles/export"] {
             assert_eq!(find(p), None, "{p}");
         }
+        assert_eq!(["/admin/users/012", "/admin/users/x", "/admin/audit-logs/7x.json", "/admin/users/1/ban"].map(|p| seek(p).map(|s| (s.name, s.id))), [Some(("user", 12)), Some(("user", 0)), Some(("audit-log", 0)), None]);
     }
     #[test]
     fn dates() {
@@ -1138,12 +1188,10 @@ mod tests {
     }
     #[test]
     fn queries() {
-        let q = query(Some("search=%E0%A6%95+x&page=2")).unwrap();
+        let q = query(Some("search=%E0%A6%95+x&page=2"));
         assert_eq!((q["search"].as_str(), page_of(&q)), ("ক x", 2));
-        for bad in ["a=1&a=2", "a[]=1", "q=%3Cscript%3E", "q=%zz", "q=1%27"] {
-            assert!(query(Some(bad)).is_none(), "{bad}");
-        }
-        let day = |v: &str| { let mut q = query(Some(&format!("from={v}"))).unwrap(); days(&mut q).map(|()| q.contains_key("from")) };
-        assert_eq!((day("2026-02-28"), day(""), day("2026-02-30"), day("28-02-2026")), (Some(true), Some(false), None, None));
+        let q = query(Some("a=1&a=2&b[]=3&q=%3Cx%27%zz&%20=1"));
+        assert_eq!((q["a"].as_str(), q["b"].as_str(), q["q"].as_str(), q.len()), ("1", "3", "%3Cx%27%zz", 3));
+        assert_eq!([normal_day("2026/3/5"), normal_day("২০২৬-০৩-০৫"), normal_day("2026-02-29"), normal_day("x"), normal_day("2024.2.29 ")], [Some("2026-03-05".into()), Some("2026-03-05".into()), None, None, Some("2024-02-29".into())]);
     }
 }

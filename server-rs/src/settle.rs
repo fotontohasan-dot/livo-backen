@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use std::net::IpAddr;
 use tokio_postgres::Transaction;
 
-use crate::accounts::{form, Tally};
+use crate::accounts::Tally;
 use crate::db::Noted;
 use crate::limits::{Who, ADMIN, USER};
 use crate::pg::rows;
@@ -32,6 +32,14 @@ fn n(v: &Value) -> Option<f64> {
         Value::String(s) => s.parse().ok(),
         _ => None,
     }
+}
+
+/// Lay বাজির দায়; লেখা না থাকলে (পুরনো সারি) হিসাব করে (services/layBet.js)
+fn risk(b: &Value) -> Option<f64> {
+    if b["bet_type"] == "lay" && b["liability"].is_null() {
+        return Some(money::money_lay_liability(n(&b["stake"])?, n(&b["odd"])?));
+    }
+    n(&b["liability"])
 }
 
 pub struct Book<'a> {
@@ -72,10 +80,12 @@ impl<'a> Book<'a> {
         if new == 0 {
             return Some(());
         }
+        // মেয়াদ শেষ হওয়াগুলোর বোনাস আগে কাটে
+        crate::cron::expire_in(self.tx, user).await.noted()?;
         let open = self
             .tx
             .query(
-                "SELECT id, (required - sports_done - casino_done)::text, FLOOR(EXTRACT(EPOCH FROM created_at) * 1000)::bigint, COALESCE(expires_at <= NOW(), false)
+                "SELECT id, ROUND(required - sports_done - casino_done, 2)::text, FLOOR(EXTRACT(EPOCH FROM created_at) * 1000)::bigint
                    FROM deposit_turnovers WHERE user_id = $1 AND status = 'active' ORDER BY created_at ASC, id ASC FOR UPDATE",
                 &[&user],
             )
@@ -83,10 +93,6 @@ impl<'a> Book<'a> {
             .noted()?;
         let mut left = stake;
         for t in &open {
-            // মেয়াদ শেষ: বোনাস কাটতে হবে, সেটা Node করে
-            if t.try_get::<_, bool>(3).noted()? {
-                return None;
-            }
             if left <= 0.0 || t.try_get::<_, i64>(2).noted()? > placed {
                 continue;
             }
@@ -117,10 +123,8 @@ impl<'a> Book<'a> {
     pub async fn close(&mut self, b: &Value, won: bool) -> Option<bool> {
         let (id, user) = (i32::try_from(b["id"].as_i64()?).ok()?, i32::try_from(b["user_id"].as_i64()?).ok()?);
         let lay = b["bet_type"] == "lay";
-        // ডেমো বাজির আলাদা খাতা Node-এ
-        (b["is_demo"] != true).then_some(())?;
         (self.run("UPDATE bets SET status = $1, settled_at = NOW() WHERE id = $2 AND status = 'pending'", &[&if won { "won" } else { "lost" }, &id]).await? == 1).then_some(())?;
-        let (stake, odd, liability) = (n(&b["stake"])?, n(&b["odd"])?, n(&b["liability"])?);
+        let (stake, odd, liability) = (n(&b["stake"])?, n(&b["odd"])?, risk(b)?);
         let credit = match (won, lay) {
             (false, _) => 0.0,
             (true, true) => stake + liability,
@@ -133,17 +137,31 @@ impl<'a> Book<'a> {
             (false, true) => ("bet_win", format!("Bet won — payout {c}")),
             (false, false) => ("bet_loss", format!("Bet lost — stake {s}")),
         };
-        if credit > 0.0 {
-            self.run("UPDATE users SET coins = coins + $1::text::numeric WHERE id = $2", &[&c, &user]).await?;
-        }
-        self.run("INSERT INTO coin_transactions (user_id, amount, type, description, ref_bet_id) VALUES ($1,$2::text::numeric,$3,$4,$5)", &[&user, &c, &kind, &note, &id]).await?;
-        self.turnover(user, &format!("bet:{id}"), if lay { liability } else { stake }, odd, b["placed"].as_i64()?).await?;
+        self.pay(b, id, user, credit, kind, &note).await?;
+        let demo = b["is_demo"] == true;
+        self.turnover(user, &format!("bet:{id}"), if demo { 0.0 } else if lay { liability } else { stake }, odd, b["placed"].as_i64()?).await?;
         match (won, lay) {
             (true, _) => self.tell(user, if lay { "Lay বেট জয়!" } else { "বেট জয়!" }, &format!("আপনি {c} টাকা জিতেছেন!"), "success").await?,
             (false, true) => self.tell(user, "বেট ফলাফল", &format!("আপনার লে বেটটি হেরে গেছে — {l} টাকা লায়াবিলিটি হারিয়েছেন।"), "error").await?,
             (false, false) => self.tell(user, "বেট ফলাফল", "আপনার বেটটি হেরে গেছে।", "error").await?,
         }
         Some(won)
+    }
+
+    /// টাকা দেওয়া ও খাতায় লেখা; ডেমো বাজির ব্যালেন্স ও খাতা আলাদা
+    async fn pay(&self, b: &Value, id: i32, user: i32, credit: f64, kind: &str, note: &str) -> Option<()> {
+        let text = js::num_str(credit);
+        let demo = b["is_demo"] == true;
+        if credit > 0.0 {
+            let sql = if demo { "UPDATE users SET demo_balance = COALESCE(demo_balance,0) + $1::text::numeric WHERE id = $2" } else { "UPDATE users SET coins = coins + $1::text::numeric WHERE id = $2" };
+            self.run(sql, &[&text, &user]).await?;
+        }
+        if demo {
+            self.run("INSERT INTO demo_transactions (user_id, category, type, amount, description) VALUES ($1,'sports',$2,$3::text::numeric,$4)", &[&user, &kind, &text, &format!("{note} (demo)")]).await?;
+        } else {
+            self.run("INSERT INTO coin_transactions (user_id, amount, type, description, ref_bet_id) VALUES ($1,$2::text::numeric,$3,$4,$5)", &[&user, &text, &kind, &note, &id]).await?;
+        }
+        Some(())
     }
 
     /// সব লেগের ফল এলে একটা অ্যাকুমুলেটর মেটে; বাতিল লেগ থাকলে দাম নতুন করে (accumulator.js resolveAcca)
@@ -211,14 +229,13 @@ impl<'a> Book<'a> {
         for b in &bets {
             let (id, user) = (i32::try_from(b["id"].as_i64()?).ok()?, i32::try_from(b["user_id"].as_i64()?).ok()?);
             let lay = b["bet_type"] == "lay";
-            // ডেমো বাজি ও দায় লেখা নেই এমন Lay বাজি Node মেটায়
-            (b["is_demo"] != true && !(lay && b["liability"].is_null())).then_some(())?;
-            let refund = n(&b[if lay { "liability" } else { "stake" }])?;
+            let refund = if lay { risk(b)? } else { n(&b["stake"])? };
             let text = js::num_str(refund);
             (self.run("UPDATE bets SET status = 'void', settled_at = NOW() WHERE id = $1 AND status = 'pending'", &[&id]).await? == 1).then_some(())?;
-            self.run("UPDATE users SET coins = coins + $1::text::numeric WHERE id = $2", &[&text, &user]).await?;
-            self.run("INSERT INTO coin_transactions (user_id, amount, type, description, ref_bet_id) VALUES ($1,$2::text::numeric,$3,$4,$5)", &[&user, &text, &if lay { "lay_void" } else { "bet_void" }, &format!("Bet void — {why} — {text} refunded"), &id]).await?;
-            self.later("sports_bet_reversal", json!({ "betId": id })).await?;
+            self.pay(b, id, user, refund, if lay { "lay_void" } else { "bet_void" }, &format!("Bet void — {why} — {text} refunded")).await?;
+            if b["is_demo"] != true {
+                self.later("sports_bet_reversal", json!({ "betId": id })).await?;
+            }
             self.tell(user, "বেট বাতিল", &format!("আপনার বেটটি বাতিল হয়েছে — {text} টাকা ফেরত দেওয়া হয়েছে।"), "info").await?;
             total += refund;
         }
@@ -248,13 +265,21 @@ impl<'a> Book<'a> {
     }
 
     /// ফেরত: (কতগুলো বাজি, কতজন জিতেছে)
-    async fn market(&mut self, id: i32, winner: &str) -> Option<(usize, usize)> {
-        let m = rows(self.tx, "SELECT status, odds, depth FROM markets WHERE id = $1 FOR UPDATE", &[&id]).await?.pop()?;
-        (m["status"] != "settled" && m["status"] != "void").then_some(())?;
+    async fn market(&mut self, id: i32, winner: &str) -> Option<Result<(usize, usize), &'static str>> {
+        let Some(m) = rows(self.tx, "SELECT status, odds, depth FROM markets WHERE id = $1 FOR UPDATE", &[&id]).await?.pop() else { return Some(Err("admin_market_not_found")) };
+        if m["status"] == "settled" || m["status"] == "void" {
+            return Some(Err("admin_market_already_settled"));
+        }
         // ভুল নাম দিলে সব বাজি ভুলভাবে মিটত, তাই মার্কেটের রানার হতেই হবে
-        (!m["odds"].is_array() && !m["depth"].is_array()).then_some(())?;
-        let known: Vec<&String> = [&m["odds"], &m["depth"]].into_iter().filter_map(Value::as_object).flat_map(|o| o.keys()).collect();
-        (known.is_empty() || known.iter().any(|k| *k == winner)).then_some(())?;
+        let names = |v: &Value| match v {
+            Value::Object(o) => o.keys().cloned().collect(),
+            Value::Array(a) => (0..a.len()).map(|i| i.to_string()).collect(),
+            _ => Vec::new(),
+        };
+        let known: Vec<String> = [&m["odds"], &m["depth"]].into_iter().flat_map(names).collect();
+        if !known.is_empty() && !known.iter().any(|k| k == winner) {
+            return Some(Err("admin_select_winner"));
+        }
         let bets = self.bets(Some(id), None).await?;
         let mut winners = 0;
         for b in &bets {
@@ -262,19 +287,8 @@ impl<'a> Book<'a> {
         }
         self.run("UPDATE markets SET status = 'settled', updated_at = NOW() WHERE id = $1", &[&id]).await?;
         self.legs(id, Some(winner)).await?;
-        Some((bets.len(), winners))
+        Some(Ok((bets.len(), winners)))
     }
-}
-
-/// নিজের সাইটের আগের পাতা, নইলে /admin (utils/redirectBack.js); অচেনা রূপ হলে Node
-pub fn back(referer: &str, host: &str) -> Option<String> {
-    if referer.is_empty() {
-        return Some("/admin".into());
-    }
-    let (_, rest) = referer.split_once("://").filter(|(s, _)| *s == "https" || *s == "http")?;
-    let (h, path) = rest.split_once('/')?;
-    let clean = path.bytes().all(|b| b.is_ascii_alphanumeric() || b"/-_.=&?%".contains(&b)) && !path.starts_with('/') && !path.contains("..");
-    if h != host { Some("/admin".into()) } else { clean.then(|| format!("/{path}")) }
 }
 
 impl Reads {
@@ -299,16 +313,15 @@ impl Reads {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
         let origin = self.same_origin(h)?;
-        (text("content-type")?.split(';').next()?.trim() == "application/x-www-form-urlencoded").then_some(())?;
-        let f = form(body, &["_csrf", "winning_runner"])?;
-        let winner = f.get("winning_runner").filter(|w| !w.is_empty())?;
+        let f = crate::desk::Fields::read(text("content-type")?, body)?;
+        let winner = f.text("winning_runner").unwrap_or("");
         let mut db = self.db.get().await?;
         let admin = self.staff(h, &db, "matches_manage").await?;
         let user = admin.session.user.as_ref()?;
-        let given = f.get("_csrf").map(String::as_str).filter(|t| !t.is_empty()).unwrap_or(text("x-csrf-token")?);
+        let given = f.text("_csrf").filter(|t| !t.is_empty()).unwrap_or(text("x-csrf-token")?);
         (self.sessions.csrf_ok(&admin.session, given) && admin.confirmed).then_some(())?;
         let texts = self.texts.get(is_english(Some(&admin.session), h))?;
-        let to = back(text("referer")?, text("host")?)?;
+        let to = crate::turned::came_from(text("referer")?, text("host")?, "/admin");
         self.general.hit(Who::User(user.id), &USER)?;
         // IPv6-এর ঠিকানা-ভাগ Node ঠিক করে
         (ip.is_ipv4() && self.accounts.shared_tally()).then_some(())?;
@@ -316,31 +329,41 @@ impl Reads {
         let used = *tally.hits.first()?;
         if used.0 > ADMIN.max as i32 {
             tally.undo(&db).await;
+            // সীমার উত্তর turned.rs-এ
             return None;
         }
         let quota = (&ADMIN, (ADMIN.max - used.0 as u32, used.1));
 
         let work = async {
+            if winner.is_empty() {
+                return Some(Err("admin_select_winner"));
+            }
             let tx = db.transaction().await.noted()?;
             let mut book = Book::open(&tx).await?;
-            let (bets, winners) = book.market(market, winner).await?;
+            let (bets, winners) = match book.market(market, winner).await? {
+                Ok(done) => done,
+                Err(why) => return Some(Err(why)),
+            };
             let notices: Vec<i32> = std::mem::take(&mut book.notices).into_iter().map(|n| n.0).collect();
-            Some((bets, winners, notices, tx.commit().await.noted().is_some()))
+            Some(Ok((bets, winners, notices, tx.commit().await.noted().is_some())))
         };
-        let Some((bets, winners, notices, sure)) = work.await else {
-            tally.undo(&db).await;
-            return None;
+        let encoding = crate::assets::accepted(h).unwrap_or(None);
+        let reply = Reply { origin, ..Reply::found(to, h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("")) };
+        let (bets, winners, notices, sure) = match work.await.unwrap_or(Err("admin_settle_failed")) {
+            Ok(done) => done,
+            Err(why) => {
+                self.sessions.remember_admin(&admin, Some(("error", &texts.get(why))), &db).await;
+                return Some((self.reply(h, reply, encoding, Some(&admin.session), quota)?, Value::Null));
+            }
         };
 
         // এখান থেকে None ফেরানো যাবে না। COMMIT-এর ফল জানা না গেলে শুধু সমস্যা জানানো হয়, আবার চেষ্টা নয়।
         let message = if sure { texts.get("admin_settle_done").replacen("{value1}", &bets.to_string(), 1).replacen("{value2}", &winners.to_string(), 1) } else { texts.get("admin_settle_failed") };
         self.sessions.remember_admin(&admin, Some((if sure { "success" } else { "error" }, &message)), &db).await;
-        let reply = Reply { origin, ..Reply::found(to, h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("")) };
         let what = json!({
             "kind": "settled", "sure": sure, "market": market, "winner": winner, "bets": bets, "winners": winners, "notices": notices, "admin": user.id, "username": user.raw["username"],
             "ip": ip.to_string(), "ua": agent_of(h)
         });
-        let encoding = crate::assets::accepted(h).unwrap_or(None);
         Some((self.reply(h, reply, encoding, Some(&admin.session), quota).unwrap_or_else(broken), what))
     }
 }
@@ -352,8 +375,5 @@ mod tests {
     #[test]
     fn addresses() {
         assert_eq!((find("/admin/markets/12/settle"), find("/admin/markets/012/settle"), find("/admin/markets/0/settle"), find("/admin/markets/1/odds")), (Some(12), None, None, None));
-        assert_eq!(back("https://a.test/admin/markets/4?x=1", "a.test").as_deref(), Some("/admin/markets/4?x=1"));
-        assert_eq!((back("https://evil.test/x", "a.test").as_deref(), back("", "a.test").as_deref()), (Some("/admin"), Some("/admin")));
-        assert_eq!((back("https://a.test//evil.test", "a.test"), back("//a.test/x", "a.test")), (None, None));
     }
 }

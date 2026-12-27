@@ -15,6 +15,7 @@ mod db;
 mod dbg;
 mod desk;
 mod dock;
+mod doorman;
 mod edit;
 mod entry;
 mod fields;
@@ -25,6 +26,7 @@ mod guard;
 mod judge;
 mod limits;
 mod keep;
+mod ledger;
 mod moves;
 mod news;
 mod live;
@@ -53,6 +55,7 @@ mod settings;
 mod settle;
 mod shelf;
 mod sms;
+mod state;
 mod sync;
 mod texts;
 mod tele;
@@ -152,7 +155,8 @@ impl App {
         }
     }
 
-    async fn handle(&self, req: Request<Incoming>, peer: IpAddr) -> Response<Body> {
+    async fn handle(&self, mut req: Request<Incoming>, peer: IpAddr) -> Response<Body> {
+        one_cookie(req.headers_mut());
         let ip = self.client_ip(req.headers(), peer);
         if let Some(r) = self.guard.check(&req, ip) {
             return r;
@@ -170,8 +174,29 @@ impl App {
             if let Some(r) = hub::script(&req) {
                 return r;
             }
+        }
+        tidy(&mut req);
+        let r = self.route(req, ip, peer).await;
+        let visit = session::visit();
+        let origin = visit.origin.lock().ok().and_then(|o| o.clone());
+        match (origin, &self.reads) {
+            (Some(o), Some(reads)) if !visit.node.load(std::sync::atomic::Ordering::Relaxed) => share(r, o, &reads.origins),
+            _ => r,
+        }
+    }
+    async fn route(&self, req: Request<Incoming>, ip: IpAddr, peer: IpAddr) -> Response<Body> {
+        if let Some(reads) = &self.reads {
             if hub::on() && *req.method() == hyper::Method::POST && bot::PATHS.contains(&req.uri().path()) {
                 return self.telegram(reads, req, ip, peer).await;
+            }
+            if let Some(door) = seamless::Door::find(req.uri().path()).filter(|_| *req.method() == hyper::Method::POST && reads.casino_on) {
+                let (parts, body) = req.into_parts();
+                let body = tokio::time::timeout(Duration::from_secs(15), http_body_util::Limited::new(body, door.most()).collect()).await;
+                let body = body.ok().and_then(Result::ok).map(|b| b.to_bytes());
+                return reads.casino(door, &parts, body.as_deref(), ip).await;
+            }
+            if let Some(call) = ledger::Call::find(req.uri().path()).filter(|_| *req.method() == hyper::Method::POST && reads.pays_on) {
+                return self.phone(reads, call, req, ip).await;
             }
             if let Some(r) = reads.serve(&req, ip).await {
                 return r;
@@ -218,8 +243,9 @@ impl App {
             if let Some(r) = reads.google(&req, ip, &self.node, &self.token).await {
                 return r;
             }
-            let door = matches!(req.uri().path(), "/login" | "/register" | "/logout" | "/forgot-password").then(|| reads.door(req.method(), req.uri().path())).flatten();
-            let seen = if matches!(req.uri().path(), "/login" | "/register" | "/forgot-password") { reads.accounts.see(ip) } else { 0 };
+            let door = reads.door(req.method(), req.uri().path());
+            // GET হলে পাতাই গুনেছে (pages.rs)
+            let seen = if *req.method() == hyper::Method::POST && matches!(req.uri().path(), "/login" | "/register" | "/forgot-password") { reads.accounts.see(ip) } else { 0 };
             if let Some(door) = door.filter(|_| reads::small_and_plain(&req)) {
                 return self.enter(reads, door, req, ip, seen, peer).await;
             }
@@ -262,12 +288,34 @@ impl App {
             None => Err(Request::from_parts(parts, body.map_err(BoxError::from).boxed())),
         }
     }
+    /// ফর্মে আক্রমণের নকশা থাকলে কাজে যাওয়ার আগেই পাহারাদারেরা ফেরায় (অ্যাডমিন বাদে)
+    async fn attack(&self, reads: &reads::Reads, parts: &hyper::http::request::Parts, body: &[u8], ip: IpAddr) -> Option<Response<Body>> {
+        let kind = parts.headers.get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("");
+        let form = desk::Fields::read(kind, body)?.whole();
+        shield::in_body(&form)?;
+        self.last(reads, parts, Some(body), ip).await
+    }
     async fn last(&self, reads: &reads::Reads, parts: &hyper::http::request::Parts, body: Option<&[u8]>, ip: IpAddr) -> Option<Response<Body>> {
         let (r, told) = reads.turned(parts, body, ip).await?;
         for what in told {
             self.node.told(&self.token, what);
         }
         Some(r)
+    }
+
+    /// পেমেন্ট ফোনের অ্যাপ। সীমা ও (নতুন APK হলে) সই দেখা হয় বডি পড়ার আগে।
+    async fn phone(&self, reads: &reads::Reads, call: ledger::Call, req: Request<Incoming>, ip: IpAddr) -> Response<Body> {
+        let (parts, body) = req.into_parts();
+        let ready = match reads.ring(call, &parts.headers, ip).await {
+            Ok(r) => r,
+            Err(r) => return r,
+        };
+        let most = ready.most();
+        let body = http_body_util::Limited::new(body, most).collect();
+        match tokio::time::timeout(Duration::from_secs(if most > 8192 { 600 } else { 30 }), body).await {
+            Ok(Ok(b)) => reads.phone(ready, &parts, &b.to_bytes(), ip, &self.node, &self.token).await,
+            _ => ready.too_big(),
+        }
     }
 
     async fn telegram(&self, reads: &reads::Reads, req: Request<Incoming>, ip: IpAddr, peer: IpAddr) -> Response<Body> {
@@ -294,6 +342,9 @@ impl App {
             Ok(p) => p,
             Err(r) => return r,
         };
+        if let Some(r) = self.attack(reads, &parts, &body, ip).await {
+            return r;
+        }
         match reads.enter(door, &parts, &body, ip, seen, &self.node, &self.token).await {
             Some(r) => r,
             None => match self.last(reads, &parts, Some(&body), ip).await {
@@ -324,16 +375,13 @@ impl App {
             Ok(p) => p,
             Err(r) => return r,
         };
+        if let Some(r) = self.attack(reads, &parts, &body, ip).await {
+            return r;
+        }
         let done = match action {
             reads::Action::Settle(id) => {
                 if let Some((r, what)) = reads.settle(id, &parts, &body, ip).await {
                     self.node.told(&self.token, what);
-                    return r;
-                }
-                None
-            }
-            reads::Action::Casino(door) => {
-                if let Some(r) = reads.casino(door, &parts, &body, ip).await {
                     return r;
                 }
                 None
@@ -347,14 +395,10 @@ impl App {
                 }
                 None
             }
-            reads::Action::Ewallet(w) => {
-                if let Some((r, what)) = reads.ewallet(w, &parts, &body, ip).await {
-                    if let Some(what) = what {
-                        self.node.told(&self.token, what);
-                    }
-                    return r;
-                }
-                None
+            reads::Action::Ewallet => {
+                let (r, what) = reads.ewallet(ewallet::named(parts.uri.path()).unwrap_or(""), &parts, &body, ip).await;
+                self.node.told(&self.token, what);
+                return r;
             }
             reads::Action::Return(what) => {
                 if let Some((r, told)) = reads.returned(what, &parts, &body, ip).await {
@@ -425,15 +469,6 @@ impl App {
                 }
                 None
             }
-            reads::Action::Sms => {
-                if let Some((r, told)) = reads.sms(&parts, &body, ip).await {
-                    for what in told {
-                        self.node.told(&self.token, what);
-                    }
-                    return r;
-                }
-                None
-            }
             reads::Action::Review(what) => {
                 if let Some((r, what)) = reads.review(what, &parts, &body, ip).await {
                     self.node.told(&self.token, what);
@@ -465,7 +500,7 @@ impl App {
         proxy::drop_internal(req.headers_mut());
         self.send(req, peer).await
     }
-    async fn send<B>(&self, req: Request<B>, peer: IpAddr) -> Response<Body>
+    async fn send<B>(&self, mut req: Request<B>, peer: IpAddr) -> Response<Body>
     where
         B: hyper::body::Body<Data = Bytes> + Send + Sync + 'static,
         B::Error: Into<BoxError>,
@@ -473,6 +508,14 @@ impl App {
         // RUST_TRACE_PASS=true: কোন অনুরোধ এখনো Node মেটাচ্ছে, লগে (প্রশ্নের অংশ ছাড়া)
         static TRACE: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var("RUST_TRACE_PASS").as_deref() == Ok("true"));
         let what = TRACE.then(|| format!("{} {}", req.method(), req.uri().path()));
+        let visit = session::visit();
+        visit.node.store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(o) = visit.origin.lock().ok().and_then(|o| o.clone()) {
+            req.headers_mut().insert("origin", o);
+        }
+        if let Some(id) = visit.id {
+            req.headers_mut().insert("x-request-id", id);
+        }
         let res = self.node.forward(req, peer).await;
         if let Some(what) = what {
             println!("[pass] {} {what}", res.status().as_u16());
@@ -482,6 +525,60 @@ impl App {
         }
         res
     }
+}
+
+/// কুকি কয়েক লাইনে ভাগ হয়ে এলে এক লাইন
+fn one_cookie(h: &mut HeaderMap) {
+    if h.get_all("cookie").iter().count() > 1 {
+        let all = h.get_all("cookie").iter().map(|v| v.as_bytes()).collect::<Vec<_>>().join(&b"; "[..]);
+        if let Ok(v) = hyper::header::HeaderValue::from_bytes(&all) {
+            h.insert("cookie", v);
+        }
+    }
+}
+
+/// কাজের কোড যাতে এক রকম অনুরোধই দেখে: HEAD হলে GET (বডি hyper বাদ দেয়), শেষের '/' বাদ, আর যেসব হেডারে উত্তর বদলায় না সেগুলো বাদ
+fn tidy(req: &mut Request<Incoming>) {
+    if *req.method() == hyper::Method::HEAD {
+        *req.method_mut() = hyper::Method::GET;
+        req.headers_mut().remove("accept-encoding");
+    }
+    if let Some(p) = req.uri().path().strip_suffix('/').filter(|p| !p.is_empty() && !p.ends_with('/')) {
+        let whole = req.uri().query().map_or_else(|| p.to_string(), |q| format!("{p}?{q}"));
+        if let Ok(u) = whole.parse() {
+            *req.uri_mut() = u;
+        }
+    }
+    let open = req.uri().path().starts_with("/api/v1/");
+    let h = req.headers_mut();
+    for name in ["x-request-id", "expect", "range", "if-range"] {
+        h.remove(name);
+    }
+    if !open {
+        // অন্য কোথাও এর মানে নেই; ফর্মের টোকেন এড়াতেও চলে না
+        h.remove("x-api-key");
+    }
+    if *req.method() == hyper::Method::GET {
+        if let (Some(o), Ok(mut kept)) = (req.headers_mut().remove("origin"), session::visit().origin.lock()) {
+            *kept = Some(o);
+        }
+    }
+}
+/// অন্য ঠিকানা থেকে পড়া (CORS): অনুমোদিত হলে নামটা উত্তরে, নইলে ভাগাভাগির কোনো হেডার নয়
+fn share(mut r: Response<Body>, origin: hyper::header::HeaderValue, ours: &[String]) -> Response<Body> {
+    use hyper::header;
+    let h = r.headers_mut();
+    if origin.to_str().is_ok_and(|o| ours.iter().any(|a| a == o)) {
+        h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+        return r;
+    }
+    h.remove(header::ACCESS_CONTROL_ALLOW_CREDENTIALS);
+    let vary = h.get(header::VARY).and_then(|v| v.to_str().ok()).unwrap_or("").split(", ").filter(|v| *v != "Origin").collect::<Vec<_>>().join(", ");
+    h.remove(header::VARY);
+    if let Some(v) = Some(vary).filter(|v| !v.is_empty()).and_then(|v| v.parse().ok()) {
+        h.insert(header::VARY, v);
+    }
+    r
 }
 
 /// ছোট বডি পুরোটা পড়া
@@ -549,6 +646,8 @@ async fn run() -> Result<u8, BoxError> {
     let app = Arc::new(App { reads, node: Arc::new(proxy::Node::new(cfg.node_port, cfg.hops)), guard: guard::Guard::from_env(cfg.hops), cfg, assets, token, recheck: Notify::new() });
     news::start(app.node.clone(), &app.token, app.reads.as_ref().map(|r| r.jobs.clone()));
     if let Some(r) = &app.reads {
+        state::POOL.set(r.jobs.clone()).ok();
+        tokio::spawn(state::beat(r.jobs.clone()));
         shield::start(r.jobs.clone());
         after::start(after::Side { pool: r.jobs.clone(), tz: r.business_tz.clone(), words: Arc::new(texts::Languages::new(&app.cfg.root)), root: app.cfg.root.clone() });
         if hub::on() {
@@ -557,6 +656,7 @@ async fn run() -> Result<u8, BoxError> {
         }
     }
     if let (true, Some(r)) = (cron, &app.reads) {
+        state::seed(&r.jobs).await;
         tokio::spawn(cron::start(r.jobs.clone(), app.node.clone(), app.token.clone()));
         tokio::spawn(queue::start(r.jobs.clone(), r.business_tz.clone(), app.node.clone(), app.token.clone()));
     }
@@ -595,7 +695,8 @@ async fn run() -> Result<u8, BoxError> {
                     let app = app.clone();
                     async move {
                         let path = req.uri().path().to_string();
-                        Ok::<_, Infallible>(db::request(&path, limits::request(app.handle(req, peer.ip()))).await)
+                        let visit = session::Visit::new(matches!(*req.method(), hyper::Method::GET | hyper::Method::HEAD), path.clone(), app.client_ip(req.headers(), peer.ip()).to_string(), reads::given_id(req.headers()).or_else(reads::new_id));
+                        Ok::<_, Infallible>(db::request(&path, limits::request(session::visiting(visit, app.handle(req, peer.ip())))).await)
                     }
                 });
                 let conn = http.serve_connection(TokioIo::new(stream), service).with_upgrades();
