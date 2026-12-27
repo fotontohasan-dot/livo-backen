@@ -308,10 +308,4 @@ mod tests {
         let e = Event { title: "শিরোনাম", fields: vec![("ক".into(), "১".into()), ("খ".into(), String::new())], ip: "1.1.1.1", ..Event::default() }.text();
         assert!(e.starts_with("🛡️ <b>শিরোনাম</b>\nক: ১\nIP: <code>1.1.1.1</code>\nসময়: 20") && e.contains("\n\n⚠️"), "{e}");
     }
-    #[test]
-    fn same_words_as_node() {
-        let file = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../utils/takaWords.js")).unwrap();
-        let list: String = file[file.find("const SMALL").unwrap()..file.find(".split(' ')").unwrap()].split('\'').skip(1).step_by(2).collect();
-        assert_eq!(list.split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>(), SMALL);
-    }
 }

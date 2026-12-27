@@ -57,7 +57,7 @@ pub fn save(file: &std::path::Path, map: &Map<String, Value>) -> Option<()> {
     ok.ok()
 }
 
-/// multipart/form-data: লেখার ঘর আর একটাই ফাইল। একটু অন্য রকম হলেই None, তখন Node পড়ে।
+/// multipart/form-data: লেখার ঘর আর একটাই ফাইল। অন্য রকম হলে None।
 pub fn parts(kind: &str, body: &[u8]) -> Option<(Vec<(String, String)>, Option<(String, Vec<u8>)>)> {
     let mark = kind.strip_prefix("multipart/form-data;")?.trim().strip_prefix("boundary=")?;
     let mark = mark.strip_prefix('"').and_then(|m| m.strip_suffix('"')).unwrap_or(mark);
@@ -79,7 +79,7 @@ pub fn parts(kind: &str, body: &[u8]) -> Option<(Vec<(String, String)>, Option<(
             let (k, v) = line.split_once(':')?;
             match k.to_ascii_lowercase().as_str() {
                 "content-disposition" if about.is_none() => about = Some(v.trim()),
-                "content-type" => (!v.to_ascii_lowercase().contains("charset")).then_some(())?,
+                "content-type" => {}
                 _ => return None,
             }
         }
@@ -90,7 +90,7 @@ pub fn parts(kind: &str, body: &[u8]) -> Option<(Vec<(String, String)>, Option<(
             fields.push((name.to_string(), std::str::from_utf8(data).ok()?.to_string()));
         } else {
             let title = tail.strip_prefix("; filename=\"")?.strip_suffix('"')?;
-            (!title.is_empty() && !title.contains(['"', '\\', '%']) && file.is_none()).then_some(())?;
+            (!title.is_empty() && file.is_none()).then_some(())?;
             file = Some((name.to_string(), data.to_vec()));
         }
     }

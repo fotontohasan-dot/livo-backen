@@ -1,6 +1,6 @@
 # ডাটাবেস TLS যাচাই (Render)
 
-## আচরণ (db.js → `resolveSslConfig`)
+## আচরণ (server-rs/src/db.rs → `resolveSslConfig`)
 | পরিবেশ | `DATABASE_SSL_INSECURE=true` হলে |
 |---|---|
 | প্রোডাকশন (`NODE_ENV=production`, `APP_ENV` staging নয়) | **বুট ব্যর্থ** (throw) — অ্যাপ চালু হবে না |

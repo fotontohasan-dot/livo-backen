@@ -1,7 +1,7 @@
 //! অ্যাডমিন প্যানেলের লেখার কাজ (routes/admin.js-এর POST): কনটেন্ট, রোল, ফ্ল্যাগ, পপ-আপ, ঘোষণা, বাজার চালু-বন্ধ ইত্যাদি।
 //!
 //! ভুল মান বা না-পাওয়া জিনিসে কিছুই বদলায় না, কারণটা Desk::no-তে থাকে আর উত্তরে যায়; অনুমতি, সীমা ও 2FA-র উত্তর turned.rs দেয়।
-//! Node-এর নিজের ক্যাশ, সকেট, অডিট ও Telegram-এর কাজ jobs দিয়ে যায় (middleware/gatewayBans.js CHORES.admin)।
+//! সকেট, অডিট ও Telegram-এর কাজ jobs দিয়ে after.rs desk()-এ যায়।
 use hyper::http::request::Parts;
 use hyper::{header, Response, StatusCode};
 use livo_core::{js, money};
@@ -161,7 +161,7 @@ impl Fields {
             "multipart/form-data" => {
                 let (fields, one) = crate::words::parts(kind, body)?;
                 for (k, v) in fields {
-                    // টোকেন এখানে শুধু হেডারে চলে: Node বডি পড়ার আগেই সেটা দেখে
+                    // টোকেন এখানে শুধু হেডারে চলে: বডি পড়ার আগেই সেটা দেখা হয়
                     (plain_name(&k) && !v.contains('\0') && k != "_csrf" && out.insert(k, v.into()).is_none()).then_some(())?;
                 }
                 file = one;
@@ -1364,7 +1364,7 @@ impl Reads {
         if req.uri.path().contains("/api/") {
             general = (&crate::limits::API, self.api.hit(Who::User(user.id), &crate::limits::API)?);
         }
-        // সীমাগুলো Node-এর ক্রমে; হেডারে শেষেরটা
+        // সীমাগুলো আগের ক্রমে; হেডারে শেষেরটা
         let place = crate::accounts::ip_key(ip)?.replacen("ip:", "", 1);
         let mut limits: Vec<(String, &'static Limit)> = Vec::new();
         if !d.side {
@@ -1552,7 +1552,7 @@ mod tests {
     }
     #[test]
     fn own_features() {
-        let file = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../services/featureRegistry.js")).unwrap();
+        let file = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../views/_lib/featureRegistry.js")).unwrap();
         let list = &file[file.find("const FEATURES = [").unwrap()..file.find("const BY_KEY").unwrap()];
         let keys: Vec<&str> = list.split("key: '").skip(1).map(|p| &p[..p.find('\'').unwrap()]).collect();
         assert_eq!(keys, OWN_FEATURES);
@@ -1574,7 +1574,7 @@ mod tests {
     #[test]
     fn forms() {
         let f = Fields::read("application/x-www-form-urlencoded", b"a=1&b=x+y&b=z&c=").unwrap();
-        assert_eq!((f.text("a"), f.text("b"), f.text("zz"), f.list("b").unwrap().len()), (Some("1"), None, Some(""), 2));
+        assert_eq!((f.text("a"), f.text("b"), f.text("zz"), f.list("b").unwrap().len()), (Some("1"), Some(""), Some(""), 2));
         // ভেতরের ঘর ও বিপজ্জনক নাম বাদ; শূন্য-অক্ষর বাদ; মান ছাড়া নাম ফাঁকা
         assert_eq!(Fields::read("application/x-www-form-urlencoded", b"a[b]=1&__proto__=1&c=%00x&d&e[]=5").unwrap().whole(), json!({ "c": "x", "d": "", "e": "5" }));
         assert_eq!((odd("1.555"), odd("1"), odd("1e2"), odd("1001")), (Some(json!(1.56)), None, None, None));

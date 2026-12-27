@@ -31,7 +31,7 @@ fn label(key: &str, kind: &str, a: Option<&str>, b: Option<&str>) -> String {
     }
 }
 
-/// Number(v); None = বস্তু বা তালিকা, যার রূপান্তর শুধু JS জানে
+/// Number(v); None = বস্তু বা তালিকা
 pub fn to_number(v: Option<&Value>) -> Option<f64> {
     Some(match v {
         None => f64::NAN,
@@ -51,42 +51,41 @@ struct Market<'a> {
 }
 impl Market<'_> {
     /// রানারের চিহ্ন, ক্রম ছাড়া
-    fn keys(&self) -> Option<Vec<String>> {
-        (!self.depth.is_array() && !self.stopped.is_array()).then_some(())?;
-        Some(match self.odds {
+    fn keys(&self) -> Vec<String> {
+        match self.odds {
             Value::Object(m) => m.keys().cloned().collect(),
             Value::Number(_) => vec!["yes".into()],
             Value::String(s) if !s.is_empty() => vec!["yes".into()],
             _ => Vec::new(),
-        })
+        }
     }
-    /// None = Node মেটাবে; Some(None) = দেখানোর মতো অডস নেই
-    fn runner(&self, key: &str, a: Option<&str>, b: Option<&str>) -> Option<Option<Value>> {
-        let odd = to_number(if self.odds.is_object() { self.odds.get(key) } else { Some(self.odds) })?;
+    /// None = দেখানোর মতো অডস নেই
+    fn runner(&self, key: &str, a: Option<&str>, b: Option<&str>) -> Option<Value> {
+        let to_number = |v: Option<&Value>| to_number(v).unwrap_or(f64::NAN);
+        let odd = to_number(if self.odds.is_object() { self.odds.get(key) } else { Some(self.odds) });
         let depth = self.depth.get(key).filter(|d| js::truthy(d));
         let field = |name: &str| to_number(depth.and_then(|d| d.get(name)));
         let size = |n: f64| if n.is_finite() { js::num(n) } else { Value::Null };
-        let named = depth.and_then(|d| d["name"].as_str()).map_or("", js::trim);
-        (js::len16(named) <= 60).then_some(())?;
+        let named = depth.and_then(|d| d["name"].as_str()).map_or_else(String::new, |n| crate::dbg::cut(js::trim(n), 60));
         let stopped = match self.stopped.get(key) {
             None | Some(Value::Null) => false,
             Some(Value::String(s)) => s.eq_ignore_ascii_case("suspended"),
-            Some(_) => return None,
+            Some(_) => false,
         } || depth.is_some_and(|d| d["suspended"] == true);
-        let (lay, back_size, lay_size) = (field("lay")?, field("back_size")?, field("lay_size")?);
+        let (lay, back_size, lay_size) = (field("lay"), field("back_size"), field("lay_size"));
         if !odd.is_finite() || odd <= 1.0 {
-            return Some(None);
+            return None;
         }
-        let label = if named.is_empty() { label(key, self.kind, a, b) } else { named.to_string() };
-        Some(Some(json!({
+        let label = if named.is_empty() { label(key, self.kind, a, b) } else { named };
+        Some(json!({
             "key": key, "label": label, "odd": js::num(odd), "lay": if lay.is_finite() && lay > 1.0 { js::num(lay) } else { Value::Null },
             "backSize": size(back_size), "laySize": size(lay_size), "status": if stopped { "suspended" } else { "open" }, "suspended": stopped
-        })))
+        }))
     }
 }
 
-/// orderKeys: চেনা চিহ্ন আগে, তারপর সংখ্যা। অন্য চিহ্ন একটার বেশি হলে JS-এর বর্ণক্রম লাগে, তাই Node
-fn ordered(keys: Vec<String>) -> Option<Vec<String>> {
+/// orderKeys: চেনা চিহ্ন আগে, তারপর সংখ্যা, শেষে বাকিগুলো নামের ক্রমে
+fn ordered(keys: Vec<String>) -> Vec<String> {
     let mut ranked = keys
         .into_iter()
         .map(|k| {
@@ -97,11 +96,9 @@ fn ordered(keys: Vec<String>) -> Option<Vec<String>> {
             ((rank, n.unwrap_or(-1), plus), k)
         })
         .collect::<Vec<_>>();
-    let unknown = ranked.iter().filter(|((rank, n, _), _)| *rank == 100 && *n < 0).count();
-    let numbers = ranked.iter().filter(|((rank, n, _), _)| *rank == 100 && *n >= 0).count();
-    (unknown == 0 || unknown + numbers == 1).then_some(())?;
-    ranked.sort();
-    Some(ranked.into_iter().map(|(_, k)| k).collect())
+    // দুটোই সংখ্যা হলে মানে, নইলে লেখা হিসেবে
+    ranked.sort_by(|((ra, na, pa), a), ((rb, nb, pb), b)| ra.cmp(rb).then_with(|| if *na >= 0 && *nb >= 0 { (na, pa).cmp(&(nb, pb)) } else { crate::lobby::collate(a, b) }));
+    ranked.into_iter().map(|(_, k)| k).collect()
 }
 
 /// \bword\b
@@ -182,7 +179,7 @@ pub async fn view(db: &Client, id: i32, max_age_ms: f64) -> Option<View> {
         let (kind, name): (String, String) = (r.try_get(1).noted()?, r.try_get(2).noted()?);
         let (odds, depth, stopped) = (json(4)?, json(5)?, json(6)?);
         let market = Market { kind: &kind, odds: &odds, depth: &depth, stopped: &stopped };
-        let runners = ordered(market.keys()?)?.iter().map(|k| market.runner(k, Some(&a), Some(&b))).collect::<Option<Vec<_>>>()?.into_iter().flatten().collect::<Vec<_>>();
+        let runners = ordered(market.keys()).iter().filter_map(|k| market.runner(k, Some(&a), Some(&b))).collect::<Vec<_>>();
         if runners.is_empty() {
             continue;
         }
@@ -286,8 +283,8 @@ fn single(r: &Row) -> Option<Bet> {
     let market = Market { kind: &kind, odds: &odds, depth: &depth, stopped: &stopped };
     let mut selection = String::new();
     if !runner.is_empty() {
-        if market.keys()?.contains(&runner) {
-            selection = market.runner(&runner, a.as_deref(), b.as_deref())?.and_then(|r| r["label"].as_str().map(String::from)).unwrap_or_default();
+        if market.keys().contains(&runner) {
+            selection = market.runner(&runner, a.as_deref(), b.as_deref()).and_then(|r| r["label"].as_str().map(String::from)).unwrap_or_default();
         }
         if selection.is_empty() {
             let name = |t: &Option<String>, other: &str| t.clone().filter(|t| !t.is_empty()).unwrap_or_else(|| other.into());
@@ -311,7 +308,7 @@ fn single(r: &Row) -> Option<Bet> {
         "void" => number(if lay { liability } else { stake })?,
         _ => Value::Null,
     };
-    let at: i64 = r.try_get(7).noted()?;
+    let at = r.try_get::<_, Option<i64>>(7).noted()?.unwrap_or(0);
     let shown = json!({
         "type": "single", "id": id, "matchId": r.try_get::<_, Option<i32>>(1).noted()?, "matchName": text(22)?.unwrap_or_default(), "market": text(12)?.unwrap_or_default(), "selection": selection,
         "betType": if lay { "lay" } else { "back" }, "odd": number(odd)?, "stake": number(stake)?, "liability": number(liability)?, "potentialReturn": number(expected)?,
@@ -432,8 +429,8 @@ mod tests {
     #[test]
     fn order_and_category() {
         let order = |k: &[&str]| ordered(k.iter().map(|s| s.to_string()).collect());
-        assert_eq!(order(&["no", "5+", "5", "10", "yes", "2", "1x"]).unwrap(), ["1x", "yes", "no", "2", "5", "5+", "10"]);
-        assert_eq!((order(&["a", "b"]), order(&["a", "3"]), order(&["a", "yes"]).map(|v| v.len())), (None, None, Some(2)));
+        assert_eq!(order(&["no", "5+", "5", "10", "yes", "2", "1x"]), ["1x", "yes", "no", "2", "5", "5+", "10"]);
+        assert_eq!(order(&["ক", "b", "a", "3", "yes"]), ["yes", "3", "a", "b", "ক"]);
         assert_eq!((category("x", "Set 1 Winner", "tennis"), category("x", "Reset", "tennis"), category("over_under", "Runs 150", "cricket"), category("over_under", "To score 50", "cricket")), ("set", "match", "ou", "player"));
     }
 }

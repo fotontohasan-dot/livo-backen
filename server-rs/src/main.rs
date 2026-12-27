@@ -1,4 +1,4 @@
-//! Livo-র Rust সার্ভার। PORT-এ শোনে, নিজের নেওয়া অনুরোধ মেটায়, বাকি সব ভেতরের Node-এ পাঠায় (server.js)।
+//! Livo-র Rust সার্ভার। PORT-এ শোনে, পুরো সাইট একাই চালায় (ক্রমটা README.md-এ)।
 mod accounts;
 mod admin;
 mod approve;
@@ -162,7 +162,10 @@ impl App {
         }
         tidy(&mut req);
         let (method, path, at) = (req.method().clone(), req.uri().path().to_string(), std::time::Instant::now());
-        let r = self.route(req, ip, peer).await;
+        let mut r = self.route(req, ip, peer).await;
+        if path.starts_with("/wallet-callback/sms/") {
+            r.headers_mut().entry(hyper::header::CACHE_CONTROL).or_insert(hyper::header::HeaderValue::from_static("no-store"));
+        }
         machine::seen(&method, &path, r.status().as_u16(), at.elapsed());
         let origin = session::visit().origin.lock().ok().and_then(|o| o.clone());
         match origin {
@@ -654,10 +657,11 @@ fn schema_first() -> Result<(), String> {
 fn main() -> ExitCode {
     let order: Vec<String> = std::env::args().skip(1).collect();
     let word = order.first().map_or("", String::as_str);
-    if !matches!(word, "" | "migrate" | "reset-admin") {
-        eprintln!("❌ অচেনা নির্দেশ \"{word}\"। চলে: livo_server, livo_server migrate, livo_server reset-admin --yes");
+    if !matches!(word, "" | "migrate" | "reset-admin" | "clean-holder-names" | "fill-withdraw-ledger") {
+        eprintln!("❌ অচেনা নির্দেশ \"{word}\"। চলে: livo_server, আর তার সাথে: migrate, reset-admin --yes, clean-holder-names [--apply], fill-withdraw-ledger [--apply]");
         return ExitCode::FAILURE;
     }
+    config::dotenv();
     if let Err(e) = schema_first() {
         eprintln!("❌ {e}");
         return ExitCode::FAILURE;
@@ -672,9 +676,17 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    if word == "reset-admin" {
+    if !word.is_empty() {
+        let given = |flag: &str| order.iter().any(|a| a == flag);
         let root = std::env::var_os("APP_ROOT").map_or_else(|| std::path::PathBuf::from("."), std::path::PathBuf::from);
-        return match rt.block_on(rescue::admin(&root, order.iter().any(|a| a == "--yes"))) {
+        let work = async {
+            match word {
+                "reset-admin" => rescue::admin(&root, given("--yes")).await,
+                "clean-holder-names" => rescue::holder_names(given("--apply")).await,
+                _ => rescue::withdraw_ledger(given("--apply")).await,
+            }
+        };
+        return match rt.block_on(work) {
             Ok(m) => {
                 println!("{m}");
                 ExitCode::SUCCESS
@@ -686,12 +698,12 @@ fn main() -> ExitCode {
         };
     }
     let code = match rt.block_on(run()) {
-        Ok(c) => ExitCode::from(c),
+        Ok(c) => i32::from(c),
         Err(e) => {
-            eprintln!("❌ Rust সার্ভার চালু হয়নি: {e}");
-            ExitCode::FAILURE
+            eprintln!("❌ সার্ভার চালু হয়নি: {e}");
+            1
         }
     };
-    rt.shutdown_background();
-    code
+    // চলমান অনুরোধ ও কাজ run()-এ শেষ হয়েছে। রানটাইম গুটালে মাঝপথের ঘুমন্ত কাজ panic লেখে, তাই সরাসরি বেরোনো।
+    std::process::exit(code)
 }

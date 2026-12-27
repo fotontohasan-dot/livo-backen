@@ -1,6 +1,6 @@
 //! অ্যাডমিন প্যানেলের পড়ার পাতা ও JSON (routes/admin.js-এর GET)।
 //!
-//! অনুমতি প্রতিবার ডাটাবেস থেকে (settle.rs staff)। অনুমতি না থাকলে, অচেনা ফিল্টার বা ডাটাবেসে সমস্যা হলে None: বার্তা ও খাতা Node-এর।
+//! অনুমতি প্রতিবার ডাটাবেস থেকে (settle.rs staff)। অনুমতি না থাকলে, অচেনা ফিল্টার বা ডাটাবেসে সমস্যা হলে None: বার্তা turned.rs-এর।
 use base64::prelude::*;
 use hyper::{header, Method, Request, Response};
 use livo_core::js;
@@ -316,7 +316,7 @@ pub enum Out {
     /// পাতা, আর সেশনে যা বসবে
     Marked(&'static str, Value, Value),
     Json(Value),
-    /// তৈরি JSON, আর Node-এর ভাগের কাজ
+    /// তৈরি JSON, আর after.rs-এর কাজ
     Raw(String, Option<Value>),
     /// নামানোর ফাইল; log = (কাজ, বিবরণ) খাতায় ওঠে
     File { kind: &'static str, name: String, body: Vec<u8>, log: Option<(&'static str, String)> },
@@ -1036,7 +1036,7 @@ async fn user(a: &Asked<'_>, id: i32) -> Option<Out> {
 }
 
 impl Reads {
-    /// দ্বিতীয় মান: Node-এর ভাগের কাজ (সকেটে জানানো)
+    /// দ্বিতীয় মান: after.rs-এর কাজ (সকেটে জানানো)
     pub async fn admin<B>(&self, req: &Request<B>, ip: IpAddr) -> Option<(Response<Body>, Option<Value>)> {
         let path = req.uri().path();
         let spot = seek(path)?;

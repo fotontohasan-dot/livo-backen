@@ -1,7 +1,7 @@
 //! অ্যাডমিনের লগইন, দ্বিতীয় ধাপ, বাধ্যতামূলক 2FA চালু ও লগআউট (routes/admin.js)।
 //!
-//! পাসওয়ার্ড ঠিক হলেও কোড ছাড়া কোনো অ্যাডমিন-সেশন তৈরি হয় না। ভুলের উত্তর এখানেই; অডিট, ঠিকানা ব্লক ও Telegram Node করে (jobs)।
-//! সীমা পেরোনো, Argon2 hash বা অস্বাভাবিক সেশনে None: কিছুই বদলায় না, Node মেটায়।
+//! পাসওয়ার্ড ঠিক হলেও কোড ছাড়া কোনো অ্যাডমিন-সেশন তৈরি হয় না। ভুলের উত্তর এখানেই; অডিট, ঠিকানা ব্লক ও Telegram after.rs করে (jobs)।
+//! সীমা পেরোনো, Argon2 hash বা অস্বাভাবিক সেশনে None: কিছুই বদলায় না, কারণটা turned.rs জানায়।
 use hyper::http::request::Parts;
 use hyper::{Method, Request, Response, StatusCode};
 use livo_core::js;
@@ -88,7 +88,7 @@ struct Told<'a> {
     agent: &'a str,
 }
 impl Told<'_> {
-    /// অডিট, Telegram ইত্যাদি Node-এ; সে না ধরলে পরে আবার
+    /// অডিট, Telegram ইত্যাদি after.rs-এ
     async fn say(&self, id: Option<i32>, name: &str, jobs: Value) {
         let what = json!({ "kind": "edited", "what": "admin", "request": crate::reads::request_id().and_then(|r| r.to_str().ok().map(String::from)), "admin": { "id": id, "username": name }, "ip": self.ip.to_string(), "agent": self.agent, "jobs": jobs });
         if crate::back::account(what.clone()).await.is_none() {

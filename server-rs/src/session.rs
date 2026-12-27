@@ -1,6 +1,6 @@
 //! লগইন-সেশন: connect.sid-এর সই যাচাই ও user_sessions থেকে সেশন পড়া (express-session + connect-pg-simple)।
 //!
-//! শুধু "স্থির" সেশন এখানে গণ্য হয়: Node যেটায় কিছু লিখত, বদলাত বা বাতিল করত না। বাকি সবকিছুতে None → Node।
+//! শুধু "স্থির" সেশন এখানে গণ্য হয়: Node যেটায় কিছু লিখত, বদলাত বা বাতিল করত না। বাকি সবকিছুতে None → turned.rs।
 use base64::prelude::{Engine, BASE64_STANDARD_NO_PAD};
 use hmac::{Hmac, Mac};
 use hyper::header::{self, HeaderMap, HeaderValue};
@@ -135,7 +135,7 @@ impl Sessions {
     pub fn new(secret: &str, secure: bool) -> Option<Sessions> {
         let env = |k: &str| std::env::var(k).unwrap_or_default();
         let hours = env("REFRESH_ROTATE_AFTER_HOURS").trim().parse::<f64>().ok().filter(|h| *h >= 1.0).unwrap_or(24.0);
-        // SESSION_SECRET না থাকলে Node এলোমেলো একটা বানায়, যা এখানে জানা নেই
+        // SESSION_SECRET না থাকলে কোনো সেশন চেনা যায় না
         (!secret.is_empty()).then(|| Sessions {
             secret: secret.as_bytes().to_vec(),
             secure,
@@ -269,7 +269,7 @@ impl Sessions {
         .map(|_| ())
     }
 
-    /// সেশনের ভেতরটাসহ, যেখানে এজেন্ট বা লগইনের আধা-শেষ ধাপ থাকতে পারে। বাইরের None = Node; ভেতরের None = কোনো সেশন নেই
+    /// সেশনের ভেতরটাসহ, যেখানে এজেন্ট বা লগইনের আধা-শেষ ধাপ থাকতে পারে। বাইরের None = turned.rs দেখবে; ভেতরের None = কোনো সেশন নেই
     pub async fn load_open(&self, h: &HeaderMap, db: &Client) -> Option<Option<Open>> {
         let mut w = self.whole(h, db).await?;
         if w.sid.is_none() {

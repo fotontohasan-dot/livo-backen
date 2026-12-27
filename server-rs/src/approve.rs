@@ -216,7 +216,7 @@ async fn review(db: &mut Client, tz: &str, yes: bool, id: i32) -> Option<Result<
 }
 
 impl Reads {
-    /// দ্বিতীয় মান: Node-এর ভাগ (রেফারেল, অডিট খাতা)
+    /// দ্বিতীয় মান: after.rs-এর কাজ (রেফারেল, অডিট খাতা)
     pub async fn review(&self, what: Review, req: &Parts, body: &[u8], ip: IpAddr) -> Option<(Response<Body>, Value)> {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());

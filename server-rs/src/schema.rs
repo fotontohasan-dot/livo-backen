@@ -1,5 +1,5 @@
 //! ডাটাবেসের গঠন ও সীমিত ইউজার (migrations.js, services/appRole.js, rowSecurity.js, logPrivileges.js)।
-//! Node চালু হওয়ার আগেই একবার চলে: ব্যর্থ হলে সার্ভার চালু হয় না। ধাপগুলো sql/schema.sql-এ।
+//! সার্ভার শোনার আগেই একবার চলে: ব্যর্থ হলে সার্ভার চালু হয় না। ধাপগুলো sql/schema.sql-এ।
 //!
 //! ঠিকানা বা পাসওয়ার্ড কখনো লগে যায় না, শুধু ভুলের কোড ও ডাটাবেসের বার্তা।
 use futures_util::StreamExt;
@@ -153,13 +153,13 @@ async fn limited(owner: &str, role: &str, password: &str) -> Result<String, (boo
     Ok(url)
 }
 
-/// এই প্রসেস ও ভেতরের Node যে মান দেখবে; None = মুছে দেওয়া
+/// এই প্রসেস এরপর যে মান দেখবে; None = মুছে দেওয়া
 pub type Changes = Vec<(&'static str, Option<String>)>;
 
 pub async fn prepare() -> Result<Changes, String> {
     let given = var("DATABASE_URL");
     if given.is_empty() {
-        return Ok(Vec::new()); // .env ফাইল থাকলে সেটা Node পড়ে; তখন গঠনও সে-ই মেলায়
+        return Ok(Vec::new()); // কারণটা config.rs জানায়
     }
     let owner = Some(var("MIGRATION_DATABASE_URL")).filter(|v| !v.is_empty()).unwrap_or_else(|| given.clone());
     let mut out: Changes = vec![("LIVO_SCHEMA", Some("1".into())), ("LIVO_ROLE_WARNING", None)];

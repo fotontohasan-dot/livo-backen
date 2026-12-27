@@ -112,8 +112,7 @@ fn fixed2(x: f64) -> f64 {
 macro_rules! numeric {
     ($($(#[$doc:meta])* fn $name:ident($($arg:ident),*) $body:block)+) => {$(
         $(#[$doc])*
-        #[no_mangle]
-        pub extern "C" fn $name($($arg: f64),*) -> f64 $body
+        pub fn $name($($arg: f64),*) -> f64 $body
     )+};
 }
 

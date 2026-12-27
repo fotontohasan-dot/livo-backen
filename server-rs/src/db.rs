@@ -1,4 +1,4 @@
-//! PostgreSQL সংযোগ, db.js-এর TLS নিয়মে। শুধু পড়া আর সেশনের মেয়াদ বাড়ানো হয়; সংযোগ না পেলে অনুরোধ Node-এ যায়।
+//! PostgreSQL সংযোগ, db.js-এর TLS নিয়মে। TIMESTAMP কলাম সবসময় UTC।
 use deadpool_postgres::{Manager, ManagerConfig, Object, Pool, RecyclingMethod, Runtime, Timeouts};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{pem::PemObject, CertificateDer, ServerName, UnixTime};
@@ -15,26 +15,6 @@ pub fn var(k: &str) -> String {
 }
 fn on(k: &str) -> bool {
     matches!(var(k).to_lowercase().as_str(), "true" | "1" | "on")
-}
-
-/// কেন Rust নিজে ডাটাবেস পড়বে না; None = পড়বে। এসব ক্ষেত্রে সব অনুরোধ আগের মতো Node-এ যায়।
-fn why_not() -> Option<&'static str> {
-    let set = |k: &str| !var(k).is_empty();
-    if var("RUST_READS").eq_ignore_ascii_case("false") {
-        return Some("RUST_READS=false");
-    }
-    if !set("DATABASE_URL") {
-        return Some("DATABASE_URL নেই");
-    }
-    let redis = !var("REDIS_ENABLED").eq_ignore_ascii_case("false") && set("REDIS_URL") && var("SESSION_STORE_TYPE") != "postgres";
-    if redis || var("SESSION_STORE_TYPE") == "redis" {
-        return Some("সেশন Redis-এ");
-    }
-    // TIMESTAMP কলাম Node নিজের টাইমজোনে পড়ে
-    if !matches!(var("TZ").as_str(), "" | "UTC" | "Etc/UTC") {
-        return Some("TZ UTC নয়");
-    }
-    None
 }
 
 /// শুধু staging ও ডেভেলপমেন্টে (db.js resolveSslConfig-এর মতো)
@@ -169,9 +149,6 @@ impl Db {
         (!url.is_empty() && url != var("DATABASE_URL")).then(|| Db::with(url.parse().map_err(|_| "MIGRATION_DATABASE_URL পড়া যায়নি".to_string())?, 1, 300_000, " -c app.scope=backup"))
     }
     fn with(mut pg: tokio_postgres::Config, size: usize, longest_ms: u32, more: &str) -> Result<Db, String> {
-        if let Some(reason) = why_not() {
-            return Err(reason.into());
-        }
         pg.connect_timeout(Duration::from_secs(3)).application_name("livo_server").options(format!("-c statement_timeout={longest_ms} -c default_transaction_read_only=off{more}"));
         let recycle = ManagerConfig { recycling_method: RecyclingMethod::Fast };
         let manager = match tls()? {
@@ -194,7 +171,7 @@ impl Db {
         Ok(Db(pool, !more.is_empty()))
     }
 
-    /// None = এখন সংযোগ নেই (Node মেটাবে)
+    /// None = এখন সংযোগ নেই
     /// (মোট সংযোগ, অলস, অপেক্ষায়)
     pub fn crowd(&self) -> (usize, usize, usize) {
         let s = self.0.status();
@@ -214,7 +191,7 @@ impl Db {
     }
 }
 
-/// ব্যর্থ হলে লগে লিখে None: অনুরোধ Node মেটায়, কিন্তু কারণটা চাপা পড়ে না
+/// ব্যর্থ হলে লগে লিখে None, যাতে কারণটা চাপা না পড়ে
 pub trait Noted<T> {
     fn noted(self) -> Option<T>;
 }

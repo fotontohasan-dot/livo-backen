@@ -1,5 +1,5 @@
 //! ছোট রুট: robots.txt, sitemap.xml, service-worker.js, ভাষা বদল, অ্যাপ নামানো ও তার বোনাস, ঘোষণা সরানো (app.js, routes/siteApp.js),
-//! আর API key দিয়ে খোলা তথ্য /api/v1 (routes/api.js)। None = Node।
+//! আর API key দিয়ে খোলা তথ্য /api/v1 (routes/api.js)। None = turned.rs দেখবে।
 use hyper::header::{self, HeaderMap};
 use hyper::http::request::Parts;
 use hyper::{Method, Request, Response, StatusCode};
@@ -198,8 +198,6 @@ impl Reads {
             _ => return None,
         };
         let h = req.headers();
-        // পার্টনারের সার্ভার কুকি পাঠায় না; ব্রাউজার থেকে এলে Node
-        (!h.contains_key(header::COOKIE)).then_some(())?;
         let query = crate::admin::query(req.uri().query());
         let encoding = accepted(h)?;
         let db = self.db.get().await?;
@@ -292,7 +290,7 @@ impl Reads {
                     ))
                     .await?;
                     for r in &mut list {
-                        r["username"] = crate::pages::public_name(r["username"].as_str().unwrap_or(""))?.into();
+                        r["username"] = crate::pages::public_name(r["username"].as_str().unwrap_or("")).into();
                     }
                     list
                 }

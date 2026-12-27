@@ -282,7 +282,7 @@ mod tests {
         assert!(secret("Your bKash PIN is 1234") && secret("123456 is your code") && !secret("You have received Tk 5.00 from 01700000001."));
         assert_eq!((number("+8801711111111"), number("8801711111111"), number("01711111111"), number("8812")), ("01711111111", "01711111111", "01711111111", "8812"));
         assert_eq!((taka(150305.0), paisa_signed("-12.50"), paisa("1503.05")), ("1503.05".into(), -1250.0, Some(150305.0)));
-    }    /// প্রতিটা লেখায় Node-এর আসল parser.js যা বলে হুবহু তাই (tests/parity/smsWords.js বানায়)
+    }    /// প্রতিটা লেখায় আগের parser.js যা বলত হুবহু তাই (tests/fixtures/smsWords.json)
     #[test]
     fn same_as_node() {
         let cases: Value = serde_json::from_str(include_str!("../../tests/fixtures/smsWords.json")).unwrap();

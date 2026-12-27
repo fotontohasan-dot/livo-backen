@@ -19,9 +19,9 @@
   }
   MODULES['./utils.js'] = load(__EJS_UTILS, 'ejs-utils');
   const loaded = load(__EJS, 'ejs'); const ejs = loaded.default || loaded;
-  const adminUi = load(__read(`${__ROOT}/utils/adminUi.js`), 'adminUi');
+  const adminUi = load(__read(`${__ROOT}/views/_lib/adminUi.js`), 'adminUi');
 
-  const flagsOf = load(__read(`${__ROOT}/services/featureRegistry.js`), 'featureRegistry'); const registry = flagsOf.FEATURES;
+  const flagsOf = load(__read(`${__ROOT}/views/_lib/featureRegistry.js`), 'featureRegistry'); const registry = flagsOf.FEATURES;
   // services/featureFlags.js getEnabledMap
   const features = (flags) => Object.fromEntries(registry.map((f) => [f.key, f.key in flags ? flags[f.key] : f.defaultEnabled !== false]));
 
@@ -50,7 +50,7 @@
 
   // app.js: নিজেদের JS ও CSS-এর ঠিকানায় ডিপ্লয়ের চিহ্ন
   const LOCAL_ASSET = /(<(?:script|link)\b[^>]*?\b(?:src|href)=")(\/(?:js|css)\/[^"?]+\.(?:js|css))(")/g;
-  const { stripHtmlComments } = load(__read(`${__ROOT}/utils/stripHtmlComments.js`), 'stripHtmlComments');
+  const { stripHtmlComments } = load(__read(`${__ROOT}/views/_lib/stripHtmlComments.js`), 'stripHtmlComments');
 
   // তারিখ {"$d": ms} হিসেবে আসে
   function revive(v) {
@@ -109,8 +109,8 @@
     SETTING_RULES, SETTING_DEFAULTS
   };
 
-  const adminNav = load(__read(`${__ROOT}/utils/adminNav.js`), 'adminNav');
-  const { redactText, redactDetails } = load(__read(`${__ROOT}/utils/redactSecrets.js`), 'redactSecrets');
+  const adminNav = load(__read(`${__ROOT}/views/_lib/adminNav.js`), 'adminNav');
+  const { redactText, redactDetails } = load(__read(`${__ROOT}/views/_lib/redactSecrets.js`), 'redactSecrets');
   // middleware/adminNavLocals.js buildLocals
   function adminLocals({ boss, permissions, path, query }, lang, stamp) {
     const { t } = language(lang, stamp); const bn = language('bn', stamp).t; const en = language('en', stamp).t;

@@ -3,12 +3,12 @@ services:
   # সেশন ও রেট-লিমিট PostgreSQL-এ। ইনস্ট্যান্স ১-এর বেশি করবেন না, লাইভ আপডেট ও শিডিউল ভাগ হয়ে যাবে।
   - type: web
     name: livo-web
-    runtime: node
+    runtime: docker # Dockerfile-এ Rust সার্ভার ও ব্রাউজারের CSS/JS বিল্ড হয়; চলার সময় Node নেই
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     plan: 0.5c-512mb
     numInstances: 1
     region: singapore # Closest low-latency region to Bangladesh / South Asia
-    buildCommand: npm ci && npm run build
-    startCommand: node server.js
     healthCheckPath: /health
     autoDeploy: false # মালিক লঞ্চ অনুমোদন না করা পর্যন্ত হাতে ডিপ্লয়
     envVars:
@@ -16,22 +16,10 @@ services:
       - fromGroup: livo-shared
       - key: NODE_ENV
         value: production
-      - key: NODE_VERSION
-        value: "22"
       - key: PORT
         value: "3000"
       - key: PROCESS_ROLE
         value: all
-      - key: REDIS_ENABLED
-        value: "false"
-      - key: SESSION_STORE_TYPE
-        value: postgres
-      - key: DB_POOL_MAX
-        value: "15"
-      - key: DB_IDLE_TIMEOUT_MS
-        value: "30000"
-      - key: DB_CONNECTION_TIMEOUT_MS
-        value: "5000"
       - key: TRUST_PROXY_HOPS
         sync: false # মালিক সেট করবেন: Cloudflare + Render = 2, শুধু Render = 1 (docs/ENV_RENDER.md)
       - key: DATABASE_URL

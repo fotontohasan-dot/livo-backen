@@ -1,6 +1,6 @@
 # K10 — অটো-সাসপেন্ড (API ডাউনে নির্ভরশীল ফিচার নিজে বন্ধ, ঠিক হলে নিজে চালু)
 
-কোড: `services/autoSuspend.js` · অবস্থা: Postgres `integration_suspend` (web ও worker একই দেখে) · দৃশ্যমানতা: অ্যাডমিন → Integrations Status।
+কোড: `server-rs/src/vendor.rs` · অবস্থা: Postgres `integration_suspend` (web ও worker একই দেখে) · দৃশ্যমানতা: অ্যাডমিন → Integrations Status।
 **কখনো সাসপেন্ড হয় না:** `payment:*` (SSLCommerz), `wallet:*` (bKash/Nagad… callback)। এই মডিউল সেটেলমেন্ট/পেআউট/ডিপোজিট/উইথড্র/ওয়ালেট কোডে ঢোকেই না (টেস্টে সোর্স-স্তরে পাহারা আছে)।
 **ফেইল-ওপেন:** DB/টেবিল সমস্যায় "সাসপেন্ড নেই" ধরা হয় — এই ফিচার নিজে সাইট বন্ধ করে না।
 
@@ -8,9 +8,9 @@
 
 | API (id) | কোন ফিচার নির্ভর করে | সাসপেন্ডে কী বন্ধ | কী কখনো বন্ধ হয় না |
 |---|---|---|---|
-| `casino:<প্রোভাইডার>` (যেমন `casino:db-games`; `games.provider` = নাম) | গেম ক্যাটালগ sync (`casinoGameSync`, scheduler), লবি (`/games`), গেম লঞ্চ (`/games/launch/:provider/:gameId`) | ওই প্রোভাইডারের গেমে লবিতে "সাময়িকভাবে বন্ধ" ও নতুন গেম শুরু আটকানো (লবি + লঞ্চ, demo সহ) | প্রোভাইডারের ওয়ালেট callback (`/provider/:p/bet|win|rollback|balance`, `routes/providerWallet.js`) — **কখনো গেট নেই**; অন্য প্রোভাইডার |
+| `casino:<প্রোভাইডার>` (যেমন `casino:db-games`; `games.provider` = নাম) | গেম ক্যাটালগ sync (`casinoGameSync`, scheduler), লবি (`/games`), গেম লঞ্চ (`/games/launch/:provider/:gameId`) | ওই প্রোভাইডারের গেমে লবিতে "সাময়িকভাবে বন্ধ" ও নতুন গেম শুরু আটকানো (লবি + লঞ্চ, demo সহ) | প্রোভাইডারের ওয়ালেট callback (`/provider/:p/bet|win|rollback|balance`, `server-rs/src/machine.rs`) — **কখনো গেট নেই**; অন্য প্রোভাইডার |
 | `email` (SMTP) | OTP (`sendQueuedEmail('otp')`), ভেরিফিকেশন, পাসওয়ার্ড রিসেট, নতুন-ডিভাইস সতর্কতা | **কিছু বন্ধ করা হয় না** — অবস্থা ট্র্যাক ও প্রদর্শিত হয় | লগইন/OTP-তে আটকানো ইউজারকে লক-আউট করতে পারে, তাই ইচ্ছাকৃতভাবে গেট নেই (বাকি কাজ দেখুন) |
-| `sms` | শুধু অ্যাডমিন থেকে SMS পাঠানো (`routes/admin.js`); ইউজার লগইন/OTP SMS-এ নয় | কিছু বন্ধ নয় (ট্র্যাক ও প্রদর্শন) | — |
+| `sms` | শুধু অ্যাডমিন থেকে SMS পাঠানো (`server-rs/src/admin.rs`); ইউজার লগইন/OTP SMS-এ নয় | কিছু বন্ধ নয় (ট্র্যাক ও প্রদর্শন) | — |
 | `payment:sslcommerz`, `wallet:*` | ডিপোজিট/IPN/ওয়ালেট callback | **সাসপেন্ডযোগ্য নয়** (ট্র্যাক হয় না, হাতেও বন্ধ করা যায় না) | সব |
 | `telegram` | অ্যাডমিন অ্যালার্ট | সাসপেন্ডযোগ্য নয় | — |
 
@@ -35,7 +35,7 @@
 auto-সাসপেন্ডের পর: টানা `RESUME_SUCCESSES` সফল কল **এবং** `MIN_SUSPEND_MS` পেরোনো **এবং** ওই প্রসেসের breaker closed (half-open→closed) → চালু; মাঝে ব্যর্থতা এলে ধারা শূন্য। খোলার পর ট্র্যাকার শূন্য থেকে শুরু (১টা ব্যর্থতায় আবার বন্ধ নয়)। হাতে বন্ধ করলে কখনো নিজে খোলে না। সফল কল আসে সাধারণ sync থেকে এবং worker-এর `integration_suspend_probe` জব (১ মিনিট; শুধু অটো-সাসপেন্ড থাকা **ক্যাসিনো** প্রোভাইডারে হালকা `fetchGames`)। স্পোর্টস সফল কল আসে ম্যাচ sync থেকে (ডিফল্ট ~১৫ মিনিট) — দ্রুত চাইলে অ্যাডমিন হাতে রিজিউম করুন।
 
 ### probe কোথায় ও কতবার চলে (একক মালিক)
-- probe চলে scheduler-এর `integration_suspend_probe` জবে (প্রতি ১ মিনিটের টিক)। **scheduler চলে** `PROCESS_ROLE=worker` এবং `PROCESS_ROLE=all` (ডিফল্ট, সেট না থাকলে) প্রসেসে; শুধু `PROCESS_ROLE=web`-এ নয় (`server.js`/`worker.js`)।
+- probe চলে scheduler-এর `integration_suspend_probe` জবে (প্রতি ১ মিনিটের টিক)। **scheduler চলে** `PROCESS_ROLE=worker` এবং `PROCESS_ROLE=all` (ডিফল্ট, সেট না থাকলে) প্রসেসে; শুধু `PROCESS_ROLE=web`-এ নয় (`server-rs/src/main.rs`/`server-rs/src/cron.rs`)।
 - `render.yaml`-এ একটাই প্রসেস চলে (`PROCESS_ROLE=all`), তাই scheduler-ও একটাই।
 - আগে: cron জবের pg advisory lock শুধু *একই মুহূর্তে* দুই জায়গায় চলা আটকাত; probe-এর ২ মিনিটের সীমা ছিল প্রসেস-লোকাল (`lastProbeAt` মেমরিতে)। তাই প্রতিটা প্রসেস নিজের মতো probe করত — ৩ প্রসেসে ২ মিনিটে ৩টা কল।
 - এখন: সীমাটা DB-তে শেয়ার্ড (`integration_suspend.last_probe_at`, এক পরমাণু `UPDATE … RETURNING` দাবি, DB-র `NOW()` দিয়ে)। যত প্রসেসই হোক, ব্যবধানে **ঠিক ১টা** probe যায়। দাবি নিতে DB-ত্রুটি হলে সেই টিকে probe বাদ (ডুপ্লিকেটের চেয়ে নিরাপদ), পরের টিকে আবার। টেস্ট: `tests/integration/probeSingleOwner.test.js` (৩ প্রসেস একসাথে → ১টা probe; আগের আচরণে ৩টা, তারও প্রমাণ)।
@@ -58,7 +58,7 @@ auto-সাসপেন্ডের পর: টানা `RESUME_SUCCESSES` স�
 - মেট্রিক্স: `bet420_integration_suspended{name,source}`, `bet420_integration_suspended_seconds{name}`, `bet420_integration_suspend_count{name}`; অ্যালার্ট প্রস্তাব `docs/ALERTS.md` #17–18। অবস্থা বদলালে সার্ভার লগে `[auto-suspend]` লাইন (কোনো সিক্রেট নয়)।
 
 ## ৩ (শেষ অংশ). চলমান ক্যাসিনো গেম/রাউন্ডে প্রোভাইডার ডাউন হলে কী হয় (কোড দেখে)
-ওয়ালেট **seamless**: প্রোভাইডার আমাদের কাছে `bet` (ডেবিট) → `win` (ক্রেডিট) / `rollback` (ফেরত) পাঠায় (`services/wallet/index.js`, `routes/providerWallet.js`)। আমরা প্রোভাইডারকে আউটবাউন্ড কল করি না।
+ওয়ালেট **seamless**: প্রোভাইডার আমাদের কাছে `bet` (ডেবিট) → `win` (ক্রেডিট) / `rollback` (ফেরত) পাঠায় (`server-rs/src/machine.rs`, `server-rs/src/machine.rs`)। আমরা প্রোভাইডারকে আউটবাউন্ড কল করি না।
 - **এই সিস্টেম কিছু বদলায় না:** সাসপেন্ডে callback গেট নেই; প্রোভাইডার ফিরলে `win`/`rollback` স্বাভাবিক চলে (idempotent; রোলব্যাক দুবার ফেরত দেয় না; ডেবিট ছাড়া রাউন্ডের rollback নিরীহ no-op)।
 - ⚠️ **টাকা আটকানোর ঝুঁকি আছে (বিদ্যমান, K10 থেকে নয়):** প্রোভাইডার `bet` পাঠানোর পর ডাউন হয়ে `win`/`rollback` না পাঠালে ইউজারের ডেবিট হওয়া স্টেক ফেরত না আসা পর্যন্ত আটকে থাকে। কোডে এমন "পড়ে থাকা রাউন্ড" টাইমআউটে স্বয়ংক্রিয় রিফান্ড/রিকনসিলিয়েশন জব **নেই** (`provider_transactions`-এ `bet` completed থাকে)। আমি নিজে সমাধান বানাইনি — মালিকের সিদ্ধান্ত দরকার (যেমন নির্ধারিত সময় পর প্রোভাইডারের রাউন্ড-স্ট্যাটাস API দিয়ে যাচাই, বা অ্যাডমিন-রিভিউ তালিকা)।
 - ইউজার লঞ্চ-পাতা (`game_sessions`, ১২০ মিনিট) ওয়ালেটে প্রভাব ফেলে না।
@@ -69,4 +69,4 @@ auto-সাসপেন্ডের পর: টানা `RESUME_SUCCESSES` স�
 - সীমা প্রতি-প্রসেসে গোনা হয় (web/worker আলাদা ট্র্যাকার); অবস্থা শেয়ার্ড। K9 নেই (উপরে)।
 
 ## অনুমতি: system_diagnostics_manage
-শুধু `super_admin` রোলে। migration অন্য সব রোল থেকে এটি সরায় (idempotent), আর রোল তৈরি/সম্পাদনা/ক্লোন/bulk/import — সব পথে `rbac.stripSuperAdminOnly` অন্য রোলে বসতে দেয় না। দ্রষ্টব্য: `role_key` NULL থাকা পুরোনো `role='admin'` ইউজার বিদ্যমান নিয়মে super_admin-সমতুল্য (services/rbac.js) — তারাও এটি পায়। রোল ক্যাশ TTL ৩০ সেকেন্ড।
+শুধু `super_admin` রোলে। migration অন্য সব রোল থেকে এটি সরায় (idempotent), আর রোল তৈরি/সম্পাদনা/ক্লোন/bulk/import — সব পথে `rbac.stripSuperAdminOnly` অন্য রোলে বসতে দেয় না। দ্রষ্টব্য: `role_key` NULL থাকা পুরোনো `role='admin'` ইউজার বিদ্যমান নিয়মে super_admin-সমতুল্য (server-rs/src/admin.rs) — তারাও এটি পায়। রোল ক্যাশ TTL ৩০ সেকেন্ড।

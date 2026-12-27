@@ -5,10 +5,10 @@
 ## কী বদলেছে (কোডে)
 | ফাইল | বদল |
 |---|---|
-| `services/settings.js` `DEFAULTS` | `referral_commission_tier1/2/3_percent` = `'0'` (আগে 2.5/1.5/0.8); `turnover_multiplier` = `'5'` (আগে `'3'`) |
-| `services/referral.js` | `DEFAULT_COMMISSION_RATES = [0,0,0]`; `distributeCommission` তিন হারই ০ হলে `pool.connect()`/`BEGIN`-এর **আগেই** ফিরে আসে (কোনো ট্রানজ্যাকশন/সারি নয়) |
+| `server-rs/src/settings.rs` `DEFAULTS` | `referral_commission_tier1/2/3_percent` = `'0'` (আগে 2.5/1.5/0.8); `turnover_multiplier` = `'5'` (আগে `'3'`) |
+| `server-rs/src/referral.rs` | `DEFAULT_COMMISSION_RATES = [0,0,0]`; `distributeCommission` তিন হারই ০ হলে `pool.connect()`/`BEGIN`-এর **আগেই** ফিরে আসে (কোনো ট্রানজ্যাকশন/সারি নয়) |
 | `views/admin/settings.ejs` | ফর্মের ফলব্যাক: turnover `5`, কমিশন `0` |
-| `migrations.js` | সিড `turnover_multiplier` = `'5'` (`ON CONFLICT (key) DO NOTHING`) |
+| `server-rs/sql/schema.sql` | সিড `turnover_multiplier` = `'5'` (`ON CONFLICT (key) DO NOTHING`) |
 
 কমিশন সেটিংয়ের কোনো সিড-সারি migrations-এ ছিল না; নতুন DB-তে মান আসে `DEFAULTS` থেকে (সারি না থাকলে)।
 

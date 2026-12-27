@@ -88,13 +88,13 @@
 ## ডেভেলপারের জন্য
 | কাজ | ফাইল |
 |---|---|
-| টেবিল | `services/smsDeposit/schema.js` (RLS: `services/rowSecurity.js`) |
-| SMS পড়া ও ফরম্যাট | `services/smsDeposit/parser.js` |
-| জোড়া ও সই | `services/smsDeposit/devices.js`, `routes/smsCallback.js` |
-| ব্যালেন্সের শিকল | `services/smsDeposit/ledger.js` |
-| মিলানো ও অ্যাপ্রুভ | `services/smsDeposit/match.js` |
-| প্রতি মিনিটের কাজ | `services/smsDeposit/jobs.js` (`sms_deposit`) |
-| অ্যাডমিন পাতা | `routes/smsAdmin.js`, `views/admin/sms-deposit.ejs` |
+| টেবিল | `server-rs/sql/schema.sql` (RLS: `server-rs/src/schema.rs`) |
+| SMS পড়া ও ফরম্যাট | `server-rs/src/sms.rs` |
+| জোড়া ও সই | `server-rs/src/ledger.rs`, `server-rs/src/ledger.rs` |
+| ব্যালেন্সের শিকল | `server-rs/src/ledger.rs` |
+| মিলানো ও অ্যাপ্রুভ | `server-rs/src/sms.rs` |
+| প্রতি মিনিটের কাজ | `server-rs/src/phones.rs` (`sms_deposit`) |
+| অ্যাডমিন পাতা | `server-rs/src/till.rs`, `views/admin/sms-deposit.ejs` |
 
 সইয়ের লেখা: `POST\n<পথ>\n<ms সময়>\n<nonce>\n<body-র sha256>`, HMAC-SHA256; হেডার `X-Sms-Device`, `X-Sms-Timestamp`, `X-Sms-Nonce`, `X-Sms-Signature`।
 কোনো ফরম্যাটের লেখা বা সূত্র বদলালে তার আগের নিশ্চিতকরণ নিজে বাতিল হয়। লকের ক্রম সব পথে: `payment_requests` → `users` → দৈনিক সীমা → `sms_accounts` → `sms_records`।

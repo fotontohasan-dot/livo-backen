@@ -15,3 +15,5 @@ if (process.env.NODE_ENV === 'development' && process.env.TELEGRAM_FAKE_PORT) {
   const real = globalThis.fetch; const at = `http://127.0.0.1:${process.env.TELEGRAM_FAKE_PORT}`;
   globalThis.fetch = (url, o) => real(String(url).replace(/^https:\/\/api\.telegram\.org|^https:\/\/api\.brevo\.com/, at), o);
 }
+// অ্যাডমিনের ইন্টিগ্রেশন তালিকা পরিবেশের মানের ক্রমে হয়; Rust নামের ক্রমে দেখায়
+for (const k of Object.keys(process.env).filter((k) => k.startsWith('WALLET_CALLBACK_')).sort()) { const v = process.env[k]; delete process.env[k]; process.env[k] = v; }

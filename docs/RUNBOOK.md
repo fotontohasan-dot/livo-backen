@@ -17,10 +17,6 @@ cp .env.example .env      # তারপর .env-এ আসল মান বস�
 docker compose -f docker-compose.yml up -d --build
 ```
 
-> ⚠️ `-f docker-compose.yml` বাদ দিলে `docker-compose.dev.yml` স্বয়ংক্রিয়ভাবে যুক্ত
-> হয়ে অ্যাপ **development** মোডে, nodemon-এ এবং দুর্বল ডেভ-ডিফল্ট পাসওয়ার্ড নিয়ে উঠবে।
-> প্রোডাকশনে `-f` বাধ্যতামূলক।
-
 ---
 
 ## ২. আবশ্যক Environment Variables
@@ -31,7 +27,6 @@ docker compose -f docker-compose.yml up -d --build
 | Variable | কী কাজে |
 |---|---|
 | `DB_PASSWORD` | PostgreSQL পাসওয়ার্ড (`DATABASE_URL`-এ ব্যবহৃত) |
-| `REDIS_PASSWORD` | Redis পাসওয়ার্ড (`REDIS_URL`-এ ব্যবহৃত) |
 | `SESSION_SECRET` | express-session কুকি সাইনিং |
 | `METRICS_TOKEN` | `/metrics` স্ক্র্যাপ অথেন্টিকেশন (Prometheus) |
 | `GRAFANA_ADMIN_PASSWORD` | Grafana অ্যাডমিন লগইন |
@@ -50,7 +45,7 @@ docker compose -f docker-compose.yml config >/dev/null && echo "compose config O
 
 ## ৩. ডাটাবেজ ইনিশিয়ালাইজেশন / মাইগ্রেশন
 
-মাইগ্রেশন **আলাদা করে চালাতে হয় না** — `app.js` বুট হওয়ার সময় `runMigrations()` চালায়,
+মাইগ্রেশন **আলাদা করে চালাতে হয় না** — `server-rs/src/main.rs` বুট হওয়ার সময় `runMigrations()` চালায়,
 আর প্রতিটা স্টেটমেন্ট `IF NOT EXISTS` ভিত্তিক, তাই বারবার চললেও নিরাপদ (idempotent)।
 
 ডিপ্লয়ের পর লগে এই লাইনগুলো দেখা উচিত:
@@ -67,23 +62,15 @@ docker compose -f docker-compose.yml logs app | grep "✅"
 
 ## ৪. Redis
 
-Redis ঐচ্ছিক। `REDIS_ENABLED=false` বা `REDIS_URL` না থাকলে অ্যাপ ক্র্যাশ করে না —
-ক্যাশ সরাসরি DB fallback-এ চলে যায় (পারফরম্যান্স কমে, কার্যকারিতা অক্ষুণ্ণ থাকে)।
-
-```bash
-docker compose -f docker-compose.yml exec redis redis-cli -a "$REDIS_PASSWORD" ping   # PONG
-```
-
-অ্যাপের দৃষ্টিতে Redis-এর অবস্থা: অ্যাডমিন প্যানেল → **Cache** পেজ, অথবা প্রতি ঘণ্টার
-`cache_health_check` cron জব (অ্যাডমিন প্যানেল → **Cron Jobs**)।
+Redis লাগে না; সেশন, সীমা ও কিউ সব PostgreSQL-এ।
 
 ---
 
 ## ৫. প্রোডাকশন স্ট্যাক চালু করা
 
 ```bash
-docker compose -f docker-compose.yml up -d --build          # app + db + redis + monitoring
-docker compose -f docker-compose.yml up -d --build app db redis   # মনিটরিং ছাড়া
+docker compose -f docker-compose.yml up -d --build          # app + db + monitoring
+docker compose -f docker-compose.yml up -d --build app db   # মনিটরিং ছাড়া
 docker compose -f docker-compose.yml ps
 ```
 
@@ -98,7 +85,7 @@ curl -i http://localhost:${PORT:-3000}/metrics     # টোকেন ছাড�
 curl -f -H "Authorization: Bearer $METRICS_TOKEN" http://localhost:${PORT:-3000}/metrics
 ```
 
-`/ready` 503 দিলে লোড ব্যালান্সারে যুক্ত করার আগে DB/Redis কানেকশন ঠিক করতে হবে।
+`/ready` 503 দিলে লোড ব্যালান্সারে যুক্ত করার আগে ডাটাবেসের সংযোগ ঠিক করতে হবে।
 
 ---
 
@@ -116,7 +103,7 @@ curl -f -H "Authorization: Bearer $METRICS_TOKEN" http://localhost:${PORT:-3000}
 docker compose -f docker-compose.yml exec app sh -c 'touch /app/backups/.probe && rm /app/backups/.probe && echo writable'
 ```
 
-ভলিউম মাউন্ট-পাথ (`/app/backups`, `/app/public/uploads`) ইমেজেই তৈরি ও `nodejs`
+ভলিউম মাউন্ট-পাথ (`/app/backups`, `/app/public/uploads`) ইমেজেই তৈরি ও `livo`
 ইউজারের মালিকানায় দেওয়া আছে — না হলে Docker সেগুলো `root:root` বানাত এবং
 নন-রুট কনটেইনার লিখতে পারত না।
 
@@ -141,12 +128,12 @@ docker compose -f docker-compose.yml logs -f app        # বুট লগ দ�
 curl -f http://localhost:${PORT:-3000}/ready            # সুস্থ হয়েছে কি না
 ```
 
-- অ্যাপ কনটেইনার `db` ও `redis` **healthy** না হওয়া পর্যন্ত অপেক্ষা করে
+- অ্যাপ কনটেইনার `db` **healthy** না হওয়া পর্যন্ত অপেক্ষা করে
   (`condition: service_healthy`), তাই রিস্টার্টের ক্রম নিয়ে ভাবতে হয় না।
-- ডেটা `db_data` / `redis_data` / `uploads_data` / `backups_data` ভলিউমে থাকে —
+- ডেটা `postgres_data` / `uploads_data` / `backups_data` ভলিউমে থাকে —
   কনটেইনার রিক্রিয়েট করলেও থাকে। `docker compose down -v` **ভলিউমসহ মুছে ফেলে** —
   প্রোডাকশনে এটা চালানো যাবে না।
-- অ্যাডমিন পাসওয়ার্ড হারালে: হোস্টিং ড্যাশবোর্ড থেকে রিকভারি প্রক্রিয়া অনুসরণ করুন।
+- অ্যাডমিন পাসওয়ার্ড হারালে: `livo_server reset-admin --yes` (`docs/ENV_RENDER.md`)।
 
 ---
 
@@ -187,8 +174,8 @@ IF NOT EXISTS`), কিছু ড্রপ করে না — তাই পু
 | উপসর্গ | প্রথমে দেখো |
 |---|---|
 | অ্যাপ উঠছে না | `docker compose -f docker-compose.yml logs app` |
-| `/ready` 503 | DB/Redis কনটেইনারের health, `DATABASE_URL`/`REDIS_URL` |
+| `/ready` 503 | ডাটাবেসের health, `DATABASE_URL` |
 | ব্যাকআপ ব্যর্থ | Telegram অ্যালার্ট, অ্যাডমিন প্যানেল → **Backups** error column, ডিস্ক স্পেস |
 | ৫০০ এরর বাড়ছে | অ্যাডমিন প্যানেল → **Logs** (error_logs), Sentry, Grafana Error Rate |
-| সাইট ধীর | Grafana Response Time, অ্যাডমিন প্যানেল → **Cache** (Redis connected?) |
+| সাইট ধীর | Grafana Response Time, অ্যাডমিন প্যানেল → **Cache** |
 | লগইন/সিকিউরিটি সন্দেহ | অ্যাডমিন প্যানেল → **Login History**, অ্যাডমিন প্যানেল → **Fraud Logs**, অ্যাডমিন প্যানেল → **Audit Logs** |

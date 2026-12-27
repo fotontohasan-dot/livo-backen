@@ -1147,13 +1147,8 @@ mod tests {
         assert_eq!(sims(&json!([{ "id": "1", "slot": 0, "label": "<b>GP" }, { "id": "ক" }, { "slot": 9, "id": "a:b" }])), Some(vec![json!({ "id": "1", "slot": 0, "label": "bGP" }), json!({ "id": "a:b", "slot": null, "label": "" })]));
         assert_eq!((title(&json!({ "format_key": "bkash.cash_in", "kind": "in" })), title(&json!({ "format_key": "x.y", "kind": "out" })), title(&json!({ "delta": "-5.00" }))), ("Cash In received".into(), "Sent".into(), "Other money out".into()));
     }
-    /// অ্যাপের আসল public key-টাই কি না (services/smsDeposit/appRelease.js)
     #[test]
-    fn same_key_as_node() {
-        let js = include_str!("../../services/smsDeposit/appRelease.js");
-        let pem: String = js.split("-----").nth(2).unwrap().split_whitespace().collect();
-        let der = base64::Engine::decode(&base64::prelude::BASE64_STANDARD, pem).unwrap();
-        assert_eq!(hexed(&der[der.len() - 65..]), PUBLIC);
+    fn no_release_without_header() {
         assert!(release(&HeaderMap::new()).is_none());
     }
 }

@@ -1,7 +1,7 @@
 //! বাজির ফল মেটানো: অ্যাডমিন বিজয়ী বাছলে একটা মার্কেটের সব বাজি ও অ্যাকুমুলেটরের লেগ, এক ট্রানজেকশনে
 //! (routes/admin.js POST /markets/:id/settle, services/settlement.js, accumulator.js, turnover.js addTurnover)।
 //!
-//! None = কিছুই হয়নি, Node মেটাবে। একই বাজি দুবার মেটে না: মার্কেটের সারি লক, status = 'pending' আর খাতার অনন্য (ref_bet_id, type)।
+//! None = কিছুই হয়নি, কারণটা turned.rs জানায়। একই বাজি দুবার মেটে না: মার্কেটের সারি লক, status = 'pending' আর খাতার অনন্য (ref_bet_id, type)।
 use hyper::header;
 use hyper::http::request::Parts;
 use hyper::Response;
@@ -308,7 +308,7 @@ impl Reads {
         Some(admin)
     }
 
-    /// দ্বিতীয় মান: Node-এর ভাগের কাজ (সকেটে জানানো, খাতায় লেখা)
+    /// দ্বিতীয় মান: after.rs-এর কাজ (সকেটে জানানো, খাতায় লেখা)
     pub async fn settle(&self, market: i32, req: &Parts, body: &[u8], ip: IpAddr) -> Option<(Response<Body>, Value)> {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());

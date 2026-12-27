@@ -361,7 +361,7 @@ impl Reads {
         let given = req.headers.get("x-request-signature").and_then(|v| v.to_str().ok()).unwrap_or("");
         let ((code, balance), kept) = if signed(&text, &b, given, &c.token) { answer(c, &b, &mut db).await.unwrap_or(((UNKNOWN, None), false)) } else { (("ERR_INTEGRITY_CHECK_FAILED", None), false) };
         let shown = match balance {
-            // ঘরের ক্রম Node-এর মতোই
+            // ঘরের ক্রম আগের মতোই
             Some(v) if kept || code == OK => json!({ "balance": js::num(v), "statusCode": code }),
             Some(v) => json!({ "statusCode": code, "balance": js::num(v) }),
             None => json!({ "statusCode": code }),

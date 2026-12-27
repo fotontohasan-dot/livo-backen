@@ -116,7 +116,7 @@ fn limit(s: &Settings, key: &str, (min, max, decimals): (i64, i64, i64), default
     set(s, key).and_then(|raw| money::parse_number(&json!({ "raw": raw, "min": min, "max": max, "decimals": decimals })).as_f64()).unwrap_or(default)
 }
 
-/// কাজ শেষ: পরের পাতা, বার্তার নাম ও তার মান, সেশনের ব্যালেন্স বদলাবে কি না, Node-এর জন্য (কী, id)
+/// কাজ শেষ: পরের পাতা, বার্তার নাম ও তার মান, সেশনের ব্যালেন্স বদলাবে কি না, after.rs-এর জন্য (কী, id)
 struct Settled {
     to: String,
     say: (&'static str, Option<String>),

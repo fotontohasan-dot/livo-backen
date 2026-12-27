@@ -138,7 +138,7 @@ pub struct Done {
     pub said: Said,
     /// সেশনে রাখা ব্যালেন্সের কপি নতুন করতে হবে (Node যেখানে করে)
     pub coins: bool,
-    /// COMMIT-এর পরে Node-এর কাজ: (কী, কোন সারি), middleware/gatewayBans.js
+    /// COMMIT-এর পরের কাজ (after.rs): (কী, কোন সারি), middleware/gatewayBans.js
     pub after: Option<(&'static str, i32)>,
 }
 /// Ok = টাকা দেওয়া হবে, COMMIT; Err = শুধু বার্তা, কিছুই বদলাবে না

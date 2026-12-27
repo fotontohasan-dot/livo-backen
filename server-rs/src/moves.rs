@@ -1,5 +1,5 @@
 //! গেম প্রোভাইডারের সাথে টাকা আনা-নেওয়ার হিসাব, অ্যাডমিনের জন্য: তালিকা, আটকে থাকা লেনদেনের হাতে নিষ্পত্তি, মন্দ দেনা
-//! (routes/liveCasinoRoutes.js admin অংশ, routes/dbGamingAdmin.js)। প্রোভাইডারকে জিজ্ঞেস করতে হয় এমন কাজ Node করে।
+//! (routes/liveCasinoRoutes.js admin অংশ, routes/dbGamingAdmin.js)। প্রোভাইডারকে জিজ্ঞেস করার কাজ dock.rs ও dbg.rs দিয়ে।
 use livo_core::js;
 use serde_json::{json, Map, Value};
 
@@ -176,7 +176,7 @@ impl Desk<'_> {
             return no(400, "BAD_OUTCOME", "outcome must be 'success' or 'failed'.".into()).and(None);
         }
         let table = if live { "live_wallet_transfers" } else { "dbg_transfers" };
-        // আগে ইউজার, তারপর লেনদেন: Node-এর মতো একই ক্রমে তালা
+        // আগে ইউজার, তারপর লেনদেন: আগের মতো একই ক্রমে তালা
         let late = || self.refuse::<()>(409, json!({ "success": false, "error": "Transfer is already resolved" }));
         let found = self.row(&format!("SELECT user_id, status FROM {table} WHERE id = $1"), &[&id]).await?;
         if live {

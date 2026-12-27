@@ -211,7 +211,7 @@ impl Desk<'_> {
         if put.is_empty() && drop.is_empty() {
             return Some(Done::to(SETUP).say("Nothing changed.".into()));
         }
-        // Node-এর ক্রমে: আগে বসানোগুলো, পরে মোছাগুলো
+        // আগের ক্রমে: আগে বসানোগুলো, পরে মোছাগুলো
         let changed: Vec<String> = put.iter().map(|p| p.0).chain(drop).map(String::from).collect();
         let mut order = Vec::new();
         for c in &changed {
@@ -447,12 +447,5 @@ mod tests {
         assert!(good(&Kind::Number, "1.5") && !good(&Kind::Number, "0") && !good(&Kind::Number, "x"));
         assert!(good(&Kind::Json, "[1]") && good(&Kind::Json, "none") && !good(&Kind::Json, "{") && good(&Kind::OneOf(&["a"]), "a") && !good(&Kind::OneOf(&["a"]), "b") && !good(&Kind::Text, "a\nb"));
         assert_eq!(plain("Fire in the Hole xBomb-2"), "fireintheholexbomb2");
-    }
-    /// নতুন ঘর একদিকে যোগ হলে ধরা পড়ে
-    #[test]
-    fn same_fields_as_node() {
-        let js = include_str!("../../services/providerSettings.js");
-        let node: Vec<&str> = js.split("{ key: '").skip(1).map(|s| s.split('\'').next().unwrap_or("")).collect();
-        assert_eq!(node, FIELDS.iter().flat_map(|(_, l)| l.iter().map(|k| k.0)).collect::<Vec<_>>());
     }
 }

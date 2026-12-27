@@ -6,17 +6,17 @@
 ## ব্যবহৃত আর্কিটেকচার
 
 নতুন কোনো translation system তৈরি করা হয়নি। বিদ্যমান `locales/bn.json` ও
-`locales/en.json` এবং `app.js`-এর ভাষা-মিডলওয়্যারই ব্যবহার হয়েছে।
+`locales/en.json` এবং `server-rs/src/main.rs`-এর ভাষা-মিডলওয়্যারই ব্যবহার হয়েছে।
 
 তিনটি প্যাটার্ন:
 
 | প্রসঙ্গ | প্যাটার্ন |
 |---|---|
 | রুট হ্যান্ডলারের ভেতরে (`req` আছে) | `req.t('key')` — আগের মতোই |
-| module scope / `req` নেই (rate-limiter config) | `tr(req, 'key')` — `utils/i18n` |
+| module scope / `req` নেই (rate-limiter config) | `tr(req, 'key')` — `server-rs/src/texts.rs` |
 | `services/*` (`req` পায় না) | `t(lang, 'key')`, রুট থেকে `req.lang` পাঠানো হয় |
 
-`utils/i18n.js` কোনো আলাদা সিস্টেম নয় — এটা একই দুটো JSON ফাইল পড়ে, শুধু
+`server-rs/src/texts.rs` কোনো আলাদা সিস্টেম নয় — এটা একই দুটো JSON ফাইল পড়ে, শুধু
 `req` ছাড়া জায়গাতেও একই অনুবাদ পাওয়ার জন্য পাতলা helper।
 
 ভেরিয়েবলযুক্ত মেসেজে রিপোজিটরির প্রচলিত প্যাটার্নই রাখা হয়েছে:
@@ -34,14 +34,14 @@
 `redpacket.claimGoldenEgg`, `social.claimShare`,
 `accumulator.placeAccumulator`, `adminGames.validateGame`
 
-`routes/profile.js` ও `routes/accumulator.js`-এর ১৩টি কল-সাইটেই `req.lang` পাঠানো হয়।
+`server-rs/src/edit.rs` ও `server-rs/src/bets.rs`-এর ১৩টি কল-সাইটেই `req.lang` পাঠানো হয়।
 
 ## rate-limiter সংক্রান্ত সংশোধন
 
 `rateLimit({ message: ... })` module scope-এ মূল্যায়িত হয়, ওখানে `req` থাকে না।
 তাই সব limiter-এ `message` এখন ফাংশন: `(req) => tr(req, 'key')`।
 
-সেই সঙ্গে `middleware/rateLimitFactory.js`-এ একটা বাগ ধরা পড়েছে ও সারানো হয়েছে —
+সেই সঙ্গে `server-rs/src/limits.rs`-এ একটা বাগ ধরা পড়েছে ও সারানো হয়েছে —
 `message` ফাংশন হলে আগে সেটা রিজলভ না করেই সরাসরি `res.send()`-এ যেত, ফলে 429-এর
 বদলে 500 আসত (একটা টেস্ট এটাই ধরেছিল)।
 
@@ -67,16 +67,16 @@
 
 | ফাইল | কারণ |
 |---|---|
-| `telegram-bot.js` | অ্যাডমিন-অপারেটর বট, বাংলা-only অভ্যন্তরীণ টুল |
-| `services/envValidator.js` | সার্ভার স্টার্টআপ কনসোল আউটপুট |
-| `services/swagger.js` | API ডকুমেন্টেশন description |
-| `services/backup.js`, `services/backupManager.js` | throw করা internal error, অ্যাডমিনের কাছে generic মেসেজ হিসেবে যায় |
-| `services/sms.js`, `services/sslcommerz.js`, `services/googleAuth.js`, `services/telegramConfig.js` | internal log / throw, ইউজার-ফেসিং নয় |
-| `services/botDetection.js`, `services/deviceTracking.js` | internal flag reason ও অ্যাডমিন Telegram নোটিফিকেশন |
+| `server-rs/src/bot.rs` | অ্যাডমিন-অপারেটর বট, বাংলা-only অভ্যন্তরীণ টুল |
+| `server-rs/src/config.rs` | সার্ভার স্টার্টআপ কনসোল আউটপুট |
+| `server-rs/sql/api_docs.json` | API ডকুমেন্টেশন description |
+| `server-rs/src/vault.rs`, `server-rs/src/vault.rs` | throw করা internal error, অ্যাডমিনের কাছে generic মেসেজ হিসেবে যায় |
+| `server-rs/src/mail.rs`, `server-rs/src/gateway.rs`, `server-rs/src/google.rs`, `server-rs/src/wire.rs` | internal log / throw, ইউজার-ফেসিং নয় |
+| `server-rs/src/doorman.rs`, `server-rs/src/session.rs` | internal flag reason ও অ্যাডমিন Telegram নোটিফিকেশন |
 | `queues/*` | ব্যাকগ্রাউন্ড জব internal error |
-| `app.js` ADMIN_RESET রুট | one-off রিকভারি রুট, plain-text অপারেটর আউটপুট |
-| `migrations.js`, `services/scheduler.js`, `services/metrics.js`, `services/cache.js` | startup/ops লগ |
-| `services/contentFilter.js` | ফিল্টার শব্দতালিকা — অনুবাদ করলে ফিল্টারই ভেঙে যেত |
+| `server-rs/src/main.rs` ADMIN_RESET রুট | one-off রিকভারি রুট, plain-text অপারেটর আউটপুট |
+| `server-rs/sql/schema.sql`, `server-rs/src/cron.rs`, `server-rs/src/machine.rs`, `server-rs/src/state.rs` | startup/ops লগ |
+| `native/src/content.rs` | ফিল্টার শব্দতালিকা — অনুবাদ করলে ফিল্টারই ভেঙে যেত |
 
 ### ৪. EJS টেমপ্লেট
 
@@ -91,6 +91,6 @@ validation/error, service message)। টেমপ্লেট লেয়া�
 - লোকালাইজ করা ৩৪টি ব্যাকএন্ড ফাইলে নতুন হার্ডকোড বাংলা ইউজার-ফেসিং লিটারেল ঢুকলে ফেল
 - `bn.json` / `en.json` key parity, খালি মান, `en.json`-এ বাংলা লিকেজ
 - দুই ভাষায় `{valueN}` placeholder সেট এক কি না, locale মানে কাঁচা `${...}` আছে কি না
-- `utils/i18n`-এর `t` / `tr` / `langOf` আচরণ, অজানা key ও অজানা ভাষার ফলব্যাক
+- `server-rs/src/texts.rs`-এর `t` / `tr` / `langOf` আচরণ, অজানা key ও অজানা ভাষার ফলব্যাক
 - service ফাংশনগুলো `lang` নেয় কি না এবং রুট `req.lang` পাঠায় কি না
 - limiter কনফিগে বেয়ার `req.t(...)` ফিরে এলে ফেল (module scope-এ `req` নেই)

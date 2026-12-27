@@ -469,7 +469,7 @@ pub async fn counted(done: Option<(Response<Body>, bool)>, tally: &Tally, db: &C
 /// ভুলের বার্তা ও কোথায় ফিরবে
 type Refused = (&'static str, String);
 impl Desk<'_> {
-    /// services/agents.js: নিজের ইউজার বানানো, টাকা দেওয়া-নেওয়া, ব্লক, মোছা, পাসওয়ার্ড। None = নিশ্চিত নয়, Node করবে
+    /// services/agents.js: নিজের ইউজার বানানো, টাকা দেওয়া-নেওয়া, ব্লক, মোছা, পাসওয়ার্ড। None = নিশ্চিত নয়, turned.rs দেখবে
     async fn serve(&self, place: &Place, home: &str) -> Option<Result<Done, Refused>> {
         let (me, id, f) = (self.me, place.id, self.f);
         let panel = format!("{home}/panel");

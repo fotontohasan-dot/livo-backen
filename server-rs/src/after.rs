@@ -1,6 +1,6 @@
 //! কাজ শেষ হওয়ার পরের ভাগ: খাতা, খোলা পাতায় খবর, রেফারেল, Telegram, ইমেইল, ডিভাইস চেনা (আগে middleware/gatewayBans.js-এ)।
 //!
-//! take() যা করতে পারে করে; বাকিটা (Node-এর মনে রাখা ক্যাশ মোছা) ফেরত দেয়, সেটা Node-এ যায়।
+//! take() সব করে; যা চেনে না তা ফেরত দেয়, back.rs লগে লেখে।
 use livo_core::js;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -348,7 +348,7 @@ impl Side {
             self.audit(f, e).await;
         }
     }
-    /// ফেরত: Node-এর জন্য বাকি (ম্যাচের ক্যাশ)
+    /// ফেরত: যা চেনা নয়
     async fn settled(&self, b: &Value, f: &From) -> Option<Value> {
         let sure = b["sure"] == true;
         let market = num(&b["market"]);

@@ -1,7 +1,7 @@
 //! খোলা পাতায় সাথে সাথে খবর ও সাপোর্ট চ্যাট (services/socket.js, services/notify.js): Socket.IO v4, শুধু WebSocket।
 //!
 //! কে কোন ঘরে (room) থাকবে সেটা সবসময় ডাটাবেস দেখে ঠিক হয়, পাতার পাঠানো id থেকে নয়। বাইরে যাওয়া প্রতিটা খবরের ঘর
-//! config/responseSchemas.json-এর তালিকায় সীমাবদ্ধ। Node-এ যা এখনো ঘটে (খেলার ফিড) তার খবর ভেতরের একটা লাইনে এখানে আসে।
+//! config/responseSchemas.json-এর তালিকায় সীমাবদ্ধ।
 use futures_util::{SinkExt, StreamExt};
 use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::{Request, Response, StatusCode};
@@ -471,7 +471,6 @@ pub async fn advance(db: &Arc<Db>, user: i32, admin: bool) {
     }
 }
 
-/// Node থেকে আসা একটা খবর: {rooms, event, payload} বা {rooms, kick}; ঘর-ছাঁটাই সেখানেই হয়েছে
 #[cfg(test)]
 mod tests {
     use super::*;

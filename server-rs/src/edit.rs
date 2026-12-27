@@ -147,7 +147,7 @@ fn strong_pin(p: &str) -> bool {
     b.len() == 6 && b.iter().all(u8::is_ascii_digit) && !step(0) && !step(1) && !step(-1)
 }
 
-/// কাজের ফল: পরের পাতা, বার্তা, সেশনের user-এ যা বদলায়, Node-এর ভাগ
+/// কাজের ফল: পরের পাতা, বার্তা, সেশনের user-এ যা বদলায়, after.rs-এর কাজ
 struct Made {
     to: String,
     say: String,
@@ -323,7 +323,7 @@ impl Reads {
         let origin = self.same_origin(h)?;
         let accept = text("accept")?;
         let f = crate::accounts::given(text("content-type")?, body, e.fields())?;
-        // কার্ড মোছার পর যে পাতা থেকে এসেছে সেখানে (utils/redirectBack.js); নিজের সাদামাটা ঠিকানা না হলে Node
+        // কার্ড মোছার পর যে পাতা থেকে এসেছে সেখানে (utils/redirectBack.js); নিজের সাদামাটা ঠিকানা না হলে None
         let from = match e {
             Edit::DropCard(false, _) => match text("referer")? {
                 "" => "/profile/cards".to_string(),

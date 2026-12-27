@@ -271,7 +271,7 @@ async fn referral(a: &Asked<'_>, id: i32) -> Option<Value> {
         None => None,
     }
     .unwrap_or_else(|| base["tiers"].clone());
-    std::env::var("REFERRAL_BONUS_MODE").map_or(true, |m| !m.eq_ignore_ascii_case("tier")).then_some(())?;
+    let tiered = std::env::var("REFERRAL_BONUS_MODE").is_ok_and(|m| m.eq_ignore_ascii_case("tier"));
     let positive = |v: Option<String>| v.map(|v| js::number(&v)).filter(|v| v.is_finite() && *v > 0.0);
     let min_deposit = positive(setting(a.db, "referral_min_deposit").await?).or_else(|| positive(std::env::var("REFERRAL_MIN_DEPOSIT").ok())).or(base["minDeposit"].as_f64())?;
     let cap = positive(setting(a.db, "referral_bonus_cap").await?).or(base["cap"].as_f64())?;
@@ -301,8 +301,9 @@ async fn referral(a: &Asked<'_>, id: i32) -> Option<Value> {
         }
     };
     let stats = json!({
-        "totalReferrals": total, "successfulReferrals": success, "pendingReferrals": (total - success).max(0), "nextStep": next, "totalEarnings": num(n(&c["earned"])?)?, "nextBonus": null,
-        "program": { "mode": "slab", "minDeposit": num(min_deposit)?, "cap": num(cap)?, "slabs": slabs, "tiers": tier_rules, "turnover": { "sports": num(multiplier)?, "casino": num(multiplier)? } },
+        "totalReferrals": total, "successfulReferrals": success, "pendingReferrals": (total - success).max(0), "nextStep": if tiered { Value::Null } else { next }, "totalEarnings": num(n(&c["earned"])?)?,
+        "nextBonus": if tiered { livo_core::money::referral_tier(&json!({ "ordinal": success + 1, "tiers": tier_rules }))["amount"].clone() } else { Value::Null },
+        "program": { "mode": if tiered { "tier" } else { "slab" }, "minDeposit": num(min_deposit)?, "cap": num(cap)?, "slabs": slabs, "tiers": tier_rules, "turnover": { "sports": num(multiplier)?, "casino": num(multiplier)? } },
         "history": rows(a.db, "SELECT rc.id, rc.level, rc.amount, rc.reason, rc.created_at, u.username AS from_username FROM referral_commissions rc LEFT JOIN users u ON rc.from_user_id = u.id WHERE rc.earner_id = $1 ORDER BY rc.created_at DESC LIMIT 20", &[&id]).await?,
         "team": rows(a.db, "SELECT u.username, u.created_at, r.first_deposit_done, COALESCE(rr.status IN ('paid','legacy_paid'), false) AS signup_bonus_paid, rr.status AS reward_status FROM referrals r JOIN users u ON r.referred_id = u.id LEFT JOIN referral_rewards rr ON rr.referred_user_id = r.referred_id WHERE r.referrer_id = $1 ORDER BY r.created_at DESC LIMIT 50", &[&id]).await?
     });
@@ -376,13 +377,11 @@ async fn security(a: &Asked<'_>, id: i32, tab: Option<&str>) -> Option<Value> {
     let u = first(
         a.db,
         "SELECT email, email_verified, last_verification_sent_at, password_changed_at, withdraw_pin_hash IS NOT NULL AND withdraw_pin_hash <> '' AS pin, withdraw_pin_created_at, withdraw_pin_updated_at,
-                COALESCE(withdraw_pin_locked_until > NOW(), false) AS locked, GREATEST(password_reset_at, password_direct_reset_at) IS NOT NULL AS was_reset FROM users WHERE id = $1",
+                COALESCE(withdraw_pin_locked_until > NOW(), false) AS locked, GREATEST(0, EXTRACT(EPOCH FROM (withdraw_pin_locked_until - NOW())) * 1000)::bigint AS locked_ms FROM users WHERE id = $1",
         &[&id],
     )
     .await?;
-    // PIN আটকে থাকলে বা রিসেটের পরের বিরতি চালু থাকতে পারলে বাকি সময়ের হিসাব Node-এ
-    let hold = setting(a.db, "post_reset_hold_hours").await?.is_some_and(|v| !matches!(js::trim(&v), "" | "0"));
-    (u["locked"] == false && !(hold && u["was_reset"] == true)).then_some(())?;
+    let hold = crate::payments::held(a.db, id, a.say).await?;
     let sessions = rows(
         a.db,
         "SELECT id, device_name, browser, os, device_type, ip, location, is_new_device, is_trusted, trusted_at, device_label, created_at, last_activity, COALESCE(sid = $2, false) AS is_current
@@ -406,11 +405,11 @@ async fn security(a: &Asked<'_>, id: i32, tab: Option<&str>) -> Option<Value> {
     let score = [complete, crypto, wallet, !u["password_changed_at"].is_null(), u["pin"] == true].iter().filter(|b| **b).count() * 20;
     Some(json!({
         "bankCards": cards, "hasCryptoWallet": crypto, "hasEwallet": wallet,
-        "pinStatus": { "configured": u["pin"], "createdAt": u["withdraw_pin_created_at"], "updatedAt": u["withdraw_pin_updated_at"], "locked": false, "remainingMs": 0 },
+        "pinStatus": { "configured": u["pin"], "createdAt": u["withdraw_pin_created_at"], "updatedAt": u["withdraw_pin_updated_at"], "locked": u["locked"], "remainingMs": if u["locked"] == true { u["locked_ms"].clone() } else { 0.into() } },
         "activeSessions": sessions, "lastLogin": recent.first(), "recentLogins": recent,
         "emailStatus": { "verified": u["email_verified"] == true, "hasEmail": js::truthy(&u["email"]), "lastSentAt": u["last_verification_sent_at"] },
         "passwordChangedAt": u["password_changed_at"], "recentActivity": activity, "loadError": false, "personalInfoComplete": complete,
-        "safetyScore": score, "safetyLevel": if score >= 80 { "high" } else if score >= 40 { "medium" } else { "low" }, "activeTab": active, "resetHoldMessage": null, "isDetail": tab.is_some()
+        "safetyScore": score, "safetyLevel": if score >= 80 { "high" } else if score >= 40 { "medium" } else { "low" }, "activeTab": active, "resetHoldMessage": hold, "isDetail": tab.is_some()
     }))
 }
 

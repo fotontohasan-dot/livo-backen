@@ -1,5 +1,5 @@
 //! Telegram নোটিফিকেশনের সেটিং ও বট টোকেন (routes/adminTelegram.js, services/telegramConfig.js)।
-//! নিয়ম desk.rs-এর মতোই। বার্তা পাঠানো ও webhook বসানো Node করে।
+//! নিয়ম desk.rs-এর মতোই। বার্তা পাঠায় wire.rs, webhook বসায় bot.rs।
 use livo_core::js;
 use serde_json::{json, Map, Value};
 

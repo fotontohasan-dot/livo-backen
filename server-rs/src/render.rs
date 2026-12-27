@@ -8,7 +8,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 
-/// একটা পাতায় এর বেশি সময় লাগলে থামিয়ে Node-এ
+/// একটা পাতায় এর বেশি সময় লাগলে থামিয়ে দেওয়া হয়
 const LONGEST: Duration = Duration::from_secs(2);
 const MEMORY: usize = 256 * 1024 * 1024;
 
@@ -53,7 +53,7 @@ impl Renderer {
 /// শুধু এই জায়গার ফাইল
 fn allowed(root: &Path, path: &str) -> Option<PathBuf> {
     let p = Path::new(path);
-    let inside = ["views", "locales", "utils/adminUi.js", "utils/adminNav.js", "utils/redactSecrets.js", "utils/stripHtmlComments.js", "services/featureRegistry.js"].iter().any(|d| p.starts_with(root.join(d)));
+    let inside = ["views", "locales"].iter().any(|d| p.starts_with(root.join(d)));
     (inside && !path.contains("..")).then(|| p.to_path_buf())
 }
 
@@ -78,7 +78,6 @@ fn work(root: &Path, production: bool, jobs: &mpsc::Receiver<Job>) {
             let exists = Function::new(ctx.clone(), move |p: String| allowed(&base, &p).is_some_and(|p| p.is_file()));
             g.set("__read", read.map_err(text)?).map_err(text)?;
             g.set("__exists", exists.map_err(text)?).map_err(text)?;
-            // utils/numberRules.js parseNumber
             let number = Function::new(ctx.clone(), |v: String| serde_json::from_str::<Value>(&v).map_or_else(|_| "null".into(), |v| livo_core::money::parse_number(&v).to_string()));
             g.set("__number", number.map_err(text)?).map_err(text)?;
             g.set("__ROOT", root.to_string_lossy().into_owned()).map_err(text)?;
@@ -97,7 +96,7 @@ fn work(root: &Path, production: bool, jobs: &mpsc::Receiver<Job>) {
     let (_runtime, context) = match ready {
         Ok(r) => r,
         Err(e) => {
-            eprintln!("[page] পাতা বানানোর ইঞ্জিন চালু হয়নি, সব পাতা Node দেবে: {e}");
+            eprintln!("[page] পাতা বানানোর ইঞ্জিন চালু হয়নি: {e}");
             return;
         }
     };
@@ -124,7 +123,7 @@ mod tests {
     #[test]
     fn stays_inside() {
         let root = Path::new("/app");
-        assert!(allowed(root, "/app/views/a.ejs").is_some() && allowed(root, "/app/utils/adminUi.js").is_some());
+        assert!(allowed(root, "/app/views/a.ejs").is_some() && allowed(root, "/app/views/_lib/adminUi.js").is_some());
         for bad in ["/app/.env", "/app/views/../.env", "/etc/passwd", "/app/utils/money.js", "views/a.ejs"] {
             assert!(allowed(root, bad).is_none(), "{bad}");
         }

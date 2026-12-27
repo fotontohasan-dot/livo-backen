@@ -221,13 +221,11 @@ async fn uploads() -> Res<Vec<u8>> {
     if out.status.success() { Ok(out.stdout) } else { Err(format!("tar exited with code {}", out.status.code().unwrap_or(-1))) }
 }
 async fn config(db: &Client) -> Res<Vec<u8>> {
-    let read = |n: &str| std::fs::read_to_string(root().join(n)).unwrap_or_default();
     // শুধু নাম, কোনো গোপন মান নয়
-    let names: Vec<String> = read(".env.example").lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).filter_map(|l| l.split_once('=')).map(|(k, _)| k.into()).collect();
+    let names: Vec<String> = std::fs::read_to_string(root().join(".env.example")).unwrap_or_default().lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).filter_map(|l| l.split_once('=')).map(|(k, _)| k.into()).collect();
     let mut set = rows(db, "SELECT key, value, updated_at FROM site_settings ORDER BY key", &[]).await.ok_or_else(lost)?;
     set.iter_mut().for_each(crate::admin::stamps);
-    let version = serde_json::from_str::<Value>(&read("package.json")).unwrap_or_default()["version"].clone();
-    let v = json!({ "type": "config", "generated_at": wire::now_iso(), "node_version": null, "app_version": version, "env_var_names": names, "site_settings": set });
+    let v = json!({ "type": "config", "generated_at": wire::now_iso(), "node_version": null, "app_version": *crate::state::VERSION, "env_var_names": names, "site_settings": set });
     let mut z = GzEncoder::new(Vec::new(), Compression::new(6));
     z.write_all(v.to_string().as_bytes()).map_err(io)?;
     z.finish().map_err(io)
@@ -450,7 +448,7 @@ async fn same_people(db: &Client, users: &Value) -> Res<()> {
     if n > 0 { Err(format!("রিস্টোর বাতিল: {n}টা ইউজার-নম্বরে এখন অন্য অ্যাকাউন্ট আছে। এই ব্যাকআপ এই সাইটের নয়, বা সাইট খালি হওয়ার পর নতুন ইউজার এসেছে।")) } else { Ok(()) }
 }
 /// কার্ডের মালিকের নাম: শুধু অক্ষর, নইলে ঘরটা খালি (utils/holderName.js)
-fn holder(v: &mut Value) {
+pub fn holder(v: &mut Value) {
     use unicode_normalization::UnicodeNormalization;
     let Some(s) = v.as_str().filter(|s| !js::trim(s).is_empty()) else { return };
     let mut n: String = js::trim(&s.nfc().collect::<String>()).to_string();

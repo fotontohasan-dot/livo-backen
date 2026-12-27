@@ -12,6 +12,33 @@ pub struct Config {
     pub background: bool,
 }
 
+/// মূল ফোল্ডারের .env; আসল পরিবেশে যা আছে সেটাই থাকে। থ্রেড চালু হওয়ার আগে একবার ডাকতে হয়।
+pub fn dotenv() {
+    let Ok(text) = std::fs::read_to_string(env::var_os("APP_ROOT").map_or_else(|| PathBuf::from("."), PathBuf::from).join(".env")) else { return };
+    for (k, v) in pairs(&text) {
+        if env::var_os(&k).is_none() {
+            unsafe { env::set_var(k, v) };
+        }
+    }
+}
+fn pairs(text: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for line in text.lines().map(str::trim).filter(|l| !l.starts_with('#')) {
+        let Some((k, v)) = line.strip_prefix("export ").unwrap_or(line).split_once('=') else { continue };
+        let (k, v) = (k.trim(), v.trim());
+        if k.is_empty() || !k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            continue;
+        }
+        let quote = v.chars().next().filter(|c| matches!(c, '"' | '\''));
+        let v = match quote.and_then(|q| v[1..].split_once(q).map(|(inside, _)| (q, inside))) {
+            Some(('"', inside)) => inside.replace("\\n", "\n"),
+            Some((_, inside)) => inside.to_string(),
+            None => v.split(" #").next().unwrap_or("").trim().to_string(),
+        };
+        out.push((k.to_string(), v));
+    }
+    out
+}
 fn var(k: &str) -> String {
     env::var(k).unwrap_or_default().trim().to_string()
 }
@@ -126,6 +153,12 @@ fn check(production: bool, var: &dyn Fn(&str) -> String) -> (Vec<String>, Vec<St
 mod tests {
     use super::*;
 
+    #[test]
+    fn env_file() {
+        let got = pairs("# মন্তব্য\nA=1\nexport B = \"x # y\\nz\" # w\nC='a b'\nD=ab # নোট\nE=\nভুল লাইন\nF=a=b#c");
+        let want = [("A", "1"), ("B", "x # y\nz"), ("C", "a b"), ("D", "ab"), ("E", ""), ("F", "a=b#c")];
+        assert_eq!(got, want.map(|(k, v)| (k.to_string(), v.to_string())));
+    }
     #[test]
     fn checks() {
         let of = |list: &'static [(&'static str, &'static str)]| move |k: &str| list.iter().find(|p| p.0 == k).map_or(String::new(), |p| p.1.to_string());

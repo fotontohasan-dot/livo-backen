@@ -1,4 +1,4 @@
-//! গেম খোলা (routes/games.js /games/launch, services/casinoProviders)। None = Node; গেমের সেশন লেখার পর সবসময় নিজের উত্তর।
+//! গেম খোলা (routes/games.js /games/launch, services/casinoProviders)। None = turned.rs দেখবে; গেমের সেশন লেখার পর সবসময় নিজের উত্তর।
 use base64::prelude::{Engine, BASE64_STANDARD};
 use hyper::header::{self, HeaderValue};
 use hyper::http::request::Parts;
@@ -123,7 +123,7 @@ pub enum Vendor {
     House(House),
 }
 impl Vendor {
-    /// None = Node-এর হাতে (নকল আর পুরনো প্রোভাইডার)
+    /// None = turned.rs দেখবে-এর হাতে (নকল আর পুরনো প্রোভাইডার)
     pub async fn read(db: &tokio_postgres::Client, id: &str, site: &str) -> Option<Vendor> {
         let front = match id {
             "scorpio" => "SCORPIO_",

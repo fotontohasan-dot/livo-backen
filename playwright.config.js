@@ -3,10 +3,10 @@
 // E2E কনফিগ — এবং E2E-এর একমাত্র অথরিটেটিভ এনভায়রনমেন্ট সংজ্ঞা।
 //
 // এখন:
-//   • webServer `node server.js` চালায় (প্রোডাকশনের আসল এন্ট্রিপয়েন্ট)।
+//   • webServer আসল Rust সার্ভারটাই চালায় (আগে server-rs-এ cargo build --release)।
 //   • এনভায়রনমেন্ট এক জায়গায় তৈরি হয়: `.env.test`-এর মান ডিফল্ট, আর ইতিমধ্যে
 //     সেট করা process.env (CI secrets/job env) সেগুলোর ওপর প্রাধান্য পায়।
-//   • NODE_ENV=test জোর করে সেট করা হয় — Jest ও E2E একই কনফিগ দেখে।
+//   • NODE_ENV=test জোর করে সেট করা হয় — পরীক্ষার কনফিগ।
 //   • আবশ্যক ভ্যারিয়েবল না থাকলে সার্ভার চালুর আগেই স্পষ্ট বার্তা দিয়ে fail করে,
 //     যাতে ভুল কনফিগ পরে "selector timeout" হয়ে ছদ্মবেশে না আসে।
 //
@@ -19,7 +19,7 @@ const ROOT = __dirname;
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:3000';
 const PORT = new URL(BASE_URL).port || '3000';
 
-// `.env.test` = টেস্ট এনভায়রনমেন্টের ডিফল্ট উৎস (Jest-ও ঠিক এই ফাইলটাই পড়ে)।
+// `.env.test` = টেস্ট এনভায়রনমেন্টের ডিফল্ট উৎস।
 const envTestPath = path.join(ROOT, '.env.test');
 const fileEnv = fs.existsSync(envTestPath)
   ? dotenv.parse(fs.readFileSync(envTestPath))
@@ -70,10 +70,7 @@ module.exports = {
     screenshot: 'only-on-failure'
   },
   webServer: process.env.E2E_SKIP_WEBSERVER ? undefined : {
-    // প্রোডাকশনের আসল এন্ট্রিপয়েন্ট — app.js এখন শুধু Express অ্যাপ এক্সপোর্ট করে,
-    // নিজে থেকে listen/migration চালায় না।
-    // E2E_SERVER_COMMAND: Rust সার্ভারের ভেতর দিয়ে চালাতে (.github/workflows/rust.yml)
-    command: process.env.E2E_SERVER_COMMAND || 'node server.js',
+    command: './server-rs/target/release/livo_server',
     url: `${BASE_URL}/health`,
     reuseExistingServer: !process.env.CI,
     timeout: 120000,

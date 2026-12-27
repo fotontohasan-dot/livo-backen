@@ -1,7 +1,7 @@
 //! সদস্যের ছোট কাজ: অন্য ডিভাইস থেকে লগআউট, নিজেকে বিরত রাখা, ইমেইল যাচাই (routes/profile.js, routes/auth.js),
 //! সাপোর্ট চ্যাট শুরু (routes/chat.js, services/supportReports.js) ও টিকেট কেনা (routes/tickets.js, services/tickets.js)।
 //!
-//! ভুল হলে কিছুই বদলায় না, শুধু কারণটা জানানো হয় (Nope)। সকেট, Telegram, ইমেইল ও টিকেট বানানো পরে Node করে।
+//! ভুল হলে কিছুই বদলায় না, শুধু কারণটা জানানো হয় (Nope)। সকেট, Telegram, ইমেইল ও টিকেট বানানো পরে after.rs করে।
 use hyper::http::request::Parts;
 use hyper::{Response, StatusCode};
 use livo_core::{js, money};

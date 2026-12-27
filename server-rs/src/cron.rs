@@ -1,6 +1,6 @@
-//! নিয়মিত কাজ (services/scheduler.js): যেগুলো এখানে নেই সেগুলো Node চালায়।
+//! নিয়মিত কাজ (আগে services/scheduler.js)।
 //!
-//! একই advisory lock, একই cron_jobs ও cron_job_logs, তাই Node বা অন্য সার্ভার চললেও একটা কাজ একসাথে দুবার চলে না।
+//! একই advisory lock, একই cron_jobs ও cron_job_logs, তাই অন্য সার্ভার চললেও একটা কাজ একসাথে দুবার চলে না।
 use livo_core::{js, money};
 use serde_json::json;
 use std::collections::HashSet;
@@ -306,7 +306,7 @@ pub fn tz() -> &'static str {
     static ZONE: LazyLock<String> = LazyLock::new(|| std::env::var("BUSINESS_TIMEZONE").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "Asia/Dhaka".into()));
     &ZONE
 }
-/// Node-এর শিডিউলার চালু হলে তবেই এগুলোও চলে (শুধু web ভূমিকার সার্ভারে শিডিউলার নেই)
+/// PROCESS_ROLE=web হলে শিডিউল চলে না
 pub async fn start(pool: Arc<Db>) {
     tokio::time::sleep(Duration::from_secs(5)).await;
     tokio::spawn(crate::vault::every_day(pool.clone()));
@@ -336,21 +336,6 @@ pub async fn start(pool: Arc<Db>) {
 mod tests {
     use super::*;
 
-    #[test]
-    fn same_as_node() {
-        let file = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../services/scheduler.js")).unwrap();
-        for j in &JOBS {
-            let own = &file[file.find(&format!("\n    {}: {{", j.key)).unwrap()..];
-            let number = |name: &str| own[own.find(name).unwrap() + name.len()..].split(',').next().unwrap().trim().to_string();
-            let number_of = |p: &str| p.trim_matches(|c: char| !c.is_ascii_digit()).parse().ok();
-            let every: u64 = match j.key {
-                // services/casinoProviders/index.js getSyncIntervalMs: '360' মিনিট
-                "casino_game_sync" => 360 * MIN,
-                _ => number("defaultIntervalMs:").split('*').map(|p| match p.trim() { "SEC" => 1, "MIN" => MIN, "HOUR" => HOUR, "DAY" => DAY, n => n.rsplit("||").next().and_then(number_of).unwrap() }).product(),
-            };
-            assert_eq!((every, number("maxRetries:")), (j.every, j.retries.to_string()), "{}", j.key);
-        }
-    }
     #[test]
     fn locks() {
         // node: advisoryLockId('daily_cleanup')

@@ -72,7 +72,7 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>) -> std::io::
         let e = e?;
         let Ok(name) = e.file_name().into_string() else { continue };
         let url = format!("{prefix}/{name}");
-        // আপলোড ফোল্ডার চলার সময় বদলায়, তাই Node-এর হাতে
+        // আপলোড ফোল্ডার চলার সময় বদলায়, তাই তালিকায় নেই
         if url == "/uploads" {
             continue;
         }

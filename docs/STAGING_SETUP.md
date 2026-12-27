@@ -1,6 +1,6 @@
 # পরীক্ষার সার্ভার (staging) চালানোর ধাপ
 
-এটা আসল সাইটের আলাদা কপি। এখানে `rust-migration` ব্রাঞ্চের কোড চলবে, সামনে Rust সার্ভার। আসল সাইটের গায়ে হাত পড়ে না।
+এটা আসল সাইটের আলাদা কপি। এখানে `rust-migration` ব্রাঞ্চের কোড চলবে। আসল সাইটের গায়ে হাত পড়ে না।
 
 **যা তৈরি হবে:** একটা সার্ভিস `livo-web-staging`, একটা আলাদা ডাটাবেস `livo-postgres-staging`, আর একটা খালি গ্রুপ `livo-shared-staging`। Redis বা worker লাগে না। গঠনটা আছে `render.staging.yaml` ফাইলে।
 
@@ -32,7 +32,7 @@ Render-এর পাতায় বোতামের নাম একটু �
 
 চারটা মান চার রকম হতে হবে। একই হলে বা ৩২ অক্ষরের কম হলে সার্ভার ওঠে না।
 
-**বসাবেন না:** `CANONICAL_HOST`, `ORIGIN_VERIFY_SECRET`, `ARGON2_WRITE`, `RLS_TABLES`, `REDIS_URL`।
+**বসাবেন না:** `CANONICAL_HOST`, `ORIGIN_VERIFY_SECRET`, `ARGON2_WRITE`, `RLS_TABLES`।
 
 ## ধাপ ৩: চালু করা
 1. `livo-web-staging` → **Manual Deploy** → **Deploy latest commit**। নতুন কোড এলে নিজে ডিপ্লয় হয় না, প্রতিবার এটা চাপতে হয়।
@@ -40,7 +40,7 @@ Render-এর পাতায় বোতামের নাম একটু �
 3. ব্রাউজারে ঠিকানার শেষে `/health` ও `/ready` দিয়ে দেখুন। দুটোই ঠিক থাকতে হবে।
 4. না উঠলে **Logs** দেখুন। কোন মান বাকি তার নাম সেখানে লেখা থাকে।
 5. **Logs**-এ `✅ Rust সার্ভার পোর্ট …` লেখা থাকলে Rust সামনে আছে। `ℹ️ পড়ার রুটও Node চালাবে: …` থাকলে পাশে কারণ লেখা থাকে।
-6. সমস্যা হলে `render.staging.yaml`-এ `dockerCommand: node server.js` দিন; তাহলে শুধু Node চলে।
+
 
 > আগে এই staging Node দিয়ে (`runtime: node`) বানানো থাকলে সার্ভিসের runtime বদলাতে হবে, অথবা পুরনো সার্ভিস মুছে Blueprint থেকে আবার বানান।
 
@@ -48,7 +48,7 @@ Render-এর পাতায় বোতামের নাম একটু �
 
 ## ধাপ ৪: অ্যাডমিন বানানো ও সাইট দেখা
 1. সার্ভিসের **Environment**-এ `NEW_ADMIN_EMAIL` ও `NEW_ADMIN_PASSWORD` (নতুন, ১৪+ অক্ষর) দিয়ে সেভ করে আবার ডিপ্লয় দিন।
-2. সার্ভিসের **Shell** খুলে লিখুন: `npm run admin:reset -- --yes`
+2. সার্ভিসের **Shell** খুলে লিখুন: `livo_server reset-admin --yes`
 3. `/admin/login`-এ ঢুকুন, 2FA চালু করুন, তারপর মান দুটো মুছুন।
 4. অ্যাডমিনে একটা **বানানো** পেমেন্ট নম্বর দিন। সেখানে আসল টাকা পাঠাবেন না।
 5. নতুন ইউজার দিয়ে দেখুন:
@@ -87,7 +87,7 @@ Telegram দেখতে চাইলে আলাদা পরীক্ষা�
 3. কয়েকটা ফোন থেকে একসাথে লগইন করে সার্ভিসের **Metrics** → Memory দেখুন। ৫১২ MB-র কাছাকাছি গেলে বা সার্ভার নিজে রিস্টার্ট নিলে `ARGON2_WRITE` মুছে জানান।
 
 ## ধাপ ৯: দ্ব্যর্থক HTTP অনুরোধ
-**Shell**-এ লিখুন: `npm run check:http`। প্রতিটা লাইনে ✅ আসতে হবে। ❌ এলে লেখাটা কপি করে পাঠান।
+Node আছে এমন কম্পিউটারে রিপোর ফোল্ডার থেকে: `APP_ENV=staging PUBLIC_APP_URL=https://… npm run check:http`। প্রতিটা লাইনে ✅ আসতে হবে। ❌ এলে লেখাটা কপি করে পাঠান।
 staging-এর সামনে Cloudflare বসালে (`docs/CLOUDFLARE.md`) `TRUST_PROXY_HOPS=2` দিয়ে আবার চালান।
 
 ## শেষে
@@ -95,4 +95,3 @@ staging-এর সামনে Cloudflare বসালে (`docs/CLOUDFLARE.md`)
 - কাজ শেষ হলে `livo-web-staging` ও `livo-postgres-staging` **মুছে দিন**, নইলে খরচ চলতে থাকে। মোছার আগে নামে `-staging` আছে দেখুন।
 
 ---
-লোড টেস্ট ডেভেলপারের কাজ: `scripts/loadtest/README.md`।

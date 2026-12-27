@@ -30,13 +30,13 @@
 | কিছুই বলা নেই | **কোনো সারি নয়** |
 
 ## কোডে নিয়ম
-- কার হয়ে কাজ হচ্ছে তা `services/dbContext.js` থেকে আসে; প্রতিটা transaction-এর ভেতরে `set_config(…, true)` দিয়ে বসে, তাই pool-এর সংযোগে থেকে যায় না। কোথাও সাধারণ `SET` লিখবেন না।
+- কার হয়ে কাজ হচ্ছে তা `server-rs/src/db.rs` থেকে আসে; প্রতিটা transaction-এর ভেতরে `set_config(…, true)` দিয়ে বসে, তাই pool-এর সংযোগে থেকে যায় না। কোথাও সাধারণ `SET` লিখবেন না।
 - অন্য ইউজারের সারি লাগে এমন নতুন ফাংশন `runAs('job', …)` বা `scoped('job', …)` দিয়ে চালাবেন, পুরো রুট নয়।
 - একজনের অনুরোধ থেকে আরেকজনের `notifications` সারি লিখতে শুধু সেই লেখাটা `runForUser(প্রাপক, …)`-এ চলে।
-- নতুন টেবিল যোগ: `services/rowSecurity.js`-এর `TABLES`।
+- নতুন টেবিল যোগ: `server-rs/src/schema.rs`-এর `TABLES`।
 
 ## RLS চালু রেখে পুরো টেস্ট
-`RLS=1 npm run test:shards` (CI-তে `test with row security`)। অ্যাপ চলে সীমিত ইউজারে, সব টেবিলের আসল policy ও আসল context নিয়ে। টেস্ট ফাইলের নিজের SQL যায় মালিক-সংযোগে (`tests/rls/db.js`)।
+`tests/parity/run.sh rows` (CI-তে `row security …`)। অ্যাপ চলে সীমিত ইউজারে, সব টেবিলের আসল policy ও আসল context নিয়ে। টেস্ট ফাইলের নিজের SQL যায় মালিক-সংযোগে (`tests/rls/db.js`)।
 - ডাটাবেস অ্যাপের কোনো কোয়েরি আটকালে সেই টেস্ট ব্যর্থ হয়, কোড ভুলটা গিলে ফেললেও।
 - যেসব টেস্ট নিজে ডাটাবেস বা role বানায় সেগুলো মালিক-সংযোগে চলে; `jest.rls.config.js` নিজেই খুঁজে নেয়।
 - সীমা: টেস্ট সরাসরি কোনো সার্ভিস ডাকলে (HTTP বা scope ছাড়া) সেটা মালিক-সংযোগে চলে।
@@ -60,8 +60,7 @@ TrxID খোঁজা চলে `payment_requests.trx_key` কলামে। �
 ## ডাটাবেসের বাকি সুরক্ষা ও প্রমাণ
 | বিষয় | অবস্থা | কোথায় যাচাই |
 |---|---|---|
-| TLS সার্টিফিকেট যাচাই | production-এ বন্ধ করা যায় না | `docs/DATABASE_TLS.md`, `tests/unit/dbSslStaging.test.js` |
-| Parameterized query | নতুন কাঁচা `${}` SQL ঢুকলে CI আটকায় | `tests/security/rawOutputBaseline.test.js` |
+| TLS সার্টিফিকেট যাচাই | production-এ বন্ধ করা যায় না | `docs/DATABASE_TLS.md` |
 | Transaction অক্ষত থাকা | একসাথে অনেক উইথড্র, বাজি ও callback-এ টাকা একবারই নড়ে | `moneyConcurrency20`, `concurrentDebitRace`, `providerWalletIdempotency` |
-| এনক্রিপ্টেড ব্যাকআপ ও ফেরানো | `BACKUP_ENCRYPTION_KEY` লাগে | `tests/integration/backup.test.js`, `backupRestoreDrill.test.js`; staging-এ আসলটা করা হয়নি |
+| এনক্রিপ্টেড ব্যাকআপ ও ফেরানো | `BACKUP_ENCRYPTION_KEY` লাগে | `tests/parity/vault.js`; staging-এ আসলটা করা হয়নি |
 | বাইরে থেকে ডাটাবেসে ঢোকা | **মালিকের কাজ:** Render → PostgreSQL → Networking/Access Control-এ বাইরের সব ঠিকানা (`0.0.0.0/0`) সরান, অ্যাপে Internal URL দিন | Render-এর পাতায় দেখে |

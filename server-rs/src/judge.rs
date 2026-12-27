@@ -786,11 +786,5 @@ mod tests {
         assert_eq!((digits(" 05.0 ", 2, 1, 1.0, 50.0), digits("5.55", 2, 1, 1.0, 50.0), digits("51", 2, 1, 1.0, 50.0), digits("5.", 2, 1, 1.0, 50.0)), (Some("5".into()), None, None, None));
         assert!(alike("5.0", "5") && alike("", " ") && !alike("", "0"));
         assert_eq!((cents(&json!("10.005")), cents(&Value::Null), note("  ক \n খ ")), (Some(1001), Some(0), Some("ক খ".into())));
-        // সেটিংসের নাম routes/admin.js-এর সাথে এক
-        let file = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../routes/admin.js")).unwrap();
-        let list = &file[file.find("const SETTING_KEYS = [").unwrap()..];
-        let list = &list[..list.find("];").unwrap()];
-        let names: Vec<&str> = list.split('\'').skip(1).step_by(2).collect();
-        assert_eq!(names, KEYS);
     }
 }

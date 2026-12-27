@@ -3,8 +3,8 @@
 ভিত্তি: ব্রাঞ্চ `feat/referral-v2-engine` @ a77868e1 (main c188991b মার্জসহ)। DB-তে সংযোগ ছিল না, তাই সংখ্যা যাচাই হয়নি।
 
 ## কোনটা কার্যকর
-- **এই হেডে `services/referral.js` সিনট্যাক্স-ভাঙা (লাইন ~292)** — মার্জে দুটো `teamRes` SELECT মিশেছে; `node --check` ব্যর্থ। `routes/auth`, `routes/profile` ইত্যাদি এটা require করে, তাই এই হেডে অ্যাপ বুট হবে না।
-- বুট ঠিক হলে ইচ্ছাকৃত পথ = **V2 ইঞ্জিন** (`services/referralRewards.js`), ডিপোজিট COMMIT-এর পরে `payment.js`/`admin.js`/`gatewayReconcile.js`/`walletCallback.js` থেকে ডাকা। main-এর `processReferralDeposit` (4be1de61) এই ব্রাঞ্চে **কেউ ডাকে না** (মৃত কোড)।
+- **এই হেডে `server-rs/src/referral.rs` সিনট্যাক্স-ভাঙা (লাইন ~292)** — মার্জে দুটো `teamRes` SELECT মিশেছে; `node --check` ব্যর্থ। `routes/auth`, `routes/profile` ইত্যাদি এটা require করে, তাই এই হেডে অ্যাপ বুট হবে না।
+- বুট ঠিক হলে ইচ্ছাকৃত পথ = **V2 ইঞ্জিন** (`server-rs/src/referral.rs`), ডিপোজিট COMMIT-এর পরে `payment.js`/`admin.js`/`gatewayReconcile.js`/`walletCallback.js` থেকে ডাকা। main-এর `processReferralDeposit` (4be1de61) এই ব্রাঞ্চে **কেউ ডাকে না** (মৃত কোড)।
 - **main (c188991b) নিজে** পুরোনো পথ চালায়: `payment.js:848` `processReferralDeposit`, `referrals.signup_bonus_paid/bonus_held/hold_reason`, ন্যূনতম ডিপোজিট env `REFERRAL_MIN_DEPOSIT` (না থাকলে ১০০), `same_phone/same_ip/same_device` হলে `bonus_held` (IP-তেও আটকায়)। V2 ও main এক ব্রাঞ্চে মেলেনি।
 
 ## ১) টিয়ার

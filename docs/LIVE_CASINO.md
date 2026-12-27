@@ -4,21 +4,21 @@
 
 | File | Role |
 |---|---|
-| `services/dbLiveService.js` | Public facade: `createMember`, `launchGame`, `getMemberBalance`, `transferBalance`, `checkTransferOrder`, `sweep`, `health` |
-| `services/liveCasinoService.js` | Wire protocol: AES-ECB/CBC + MD5 envelope, 16 basic + 6 data interfaces, rate-limit backoff, read-only retries, masked JSON logs, BDT ↔ provider currency |
-| `services/liveCasinoWallet.js` | Transfer-wallet money flows (debit-first deposit, confirm-then-credit withdraw, 98888 verification) |
-| `services/dbLiveSeamless.js` + `routes/dbLiveCallback.js` | Single-wallet callbacks at `/wallet-callback/db-live` |
-| `services/wallet/index.js` | Shared seamless wallet core (row lock, ledger, `provider_transactions` idempotency); added `tip()` and `effects:false` |
-| `services/casinoProviders/dbLive.js` | Lobby provider `db-live` (cards in `/games` and the home "Live Casino" link) |
+| `server-rs/src/dock.rs` | Public facade: `createMember`, `launchGame`, `getMemberBalance`, `transferBalance`, `checkTransferOrder`, `sweep`, `health` |
+| `server-rs/src/dock.rs` | Wire protocol: AES-ECB/CBC + MD5 envelope, 16 basic + 6 data interfaces, rate-limit backoff, read-only retries, masked JSON logs, BDT ↔ provider currency |
+| `server-rs/src/purse.rs` | Transfer-wallet money flows (debit-first deposit, confirm-then-credit withdraw, 98888 verification) |
+| `server-rs/src/live.rs` + `server-rs/src/live.rs` | Single-wallet callbacks at `/wallet-callback/db-live` |
+| `server-rs/src/machine.rs` | Shared seamless wallet core (row lock, ledger, `provider_transactions` idempotency); added `tip()` and `effects:false` |
+| `server-rs/src/catalog.rs` | Lobby provider `db-live` (cards in `/games` and the home "Live Casino" link) |
 | `public/js/db-live-launcher.js` | Card/button launch, loading overlay, error toast, reports the return + balance refresh |
-| `routes/liveCasinoRoutes.js` | `/api/live-casino/*` player + admin routes |
-| `routes/dbLiveAdmin.js` | Admin health check |
-| `workers/dbLiveBetSync.js` | Bet sync from `api-data.obothapi.com`, turnover effects, unresolved-transfer resolver |
-| `migrations/live_casino.sql` | `live_casino_accounts`, `live_wallet_transfers`, `live_bet_records`, `live_sync_state` |
+| `server-rs/src/wallets.rs` | `/api/live-casino/*` player + admin routes |
+| `server-rs/src/moves.rs` | Admin health check |
+| `server-rs/src/sync.rs` | Bet sync from `api-data.obothapi.com`, turnover effects, unresolved-transfer resolver |
+| `server-rs/sql/schema.sql` | `live_casino_accounts`, `live_wallet_transfers`, `live_bet_records`, `live_sync_state` |
 
 ## Wallet modes (`DB_LIVE_WALLET_MODE`)
 
-**transfer** (default): on launch the whole main wallet moves in (`DB_LIVE_AUTO_TRANSFER=all`). When the player opens any page of ours after a launch, `services/gameBalanceReturn.js` is told they are back and returns the balance once no transfer is unresolved, no open bet is known and the balance has not changed for `AUTO_RETURN_QUIET_SECONDS` (default 120). The scheduler job `game_balance_return` finishes this in the background; pages never wait. `POST /api/live-casino/sweep` is the player's own "return now" button. All money moves of one player share one lock (`services/walletMoveLock.js`). The main wallet is debited before a deposit goes out and credited only after a withdrawal is confirmed. A timeout or `98888` is checked with `/transfer/v1` and never refunded blindly.
+**transfer** (default): on launch the whole main wallet moves in (`DB_LIVE_AUTO_TRANSFER=all`). When the player opens any page of ours after a launch, `server-rs/src/purse.rs` is told they are back and returns the balance once no transfer is unresolved, no open bet is known and the balance has not changed for `AUTO_RETURN_QUIET_SECONDS` (default 120). The scheduler job `game_balance_return` finishes this in the background; pages never wait. `POST /api/live-casino/sweep` is the player's own "return now" button. All money moves of one player share one lock (`server-rs/src/purse.rs`). The main wallet is debited before a deposit goes out and credited only after a withdrawal is confirmed. A timeout or `98888` is checked with `/transfer/v1` and never refunded blindly.
 
 **single**: no money leaves our database. DB Live calls one URL per interface under `/wallet-callback/db-live/`; register each of them in the merchant back office (the health check lists them as `callbackUrls`).
 
@@ -43,7 +43,7 @@ The bare `/wallet-callback/db-live` also works: the interface is recognised from
 
 Codes: `200` ok, `1000` member not found, `1002` insufficient balance (both from the docs). The docs name no others, and any non-200 means "failed" to DB Live, so we use: `90000` bad parameters, `90001` signature, `90002` merchant code, `90003` account suspended, `90004` already cancelled/rolled back, `90005` currency mismatch, `90006` not configured, `90007` IP not allowed (`DB_LIVE_CALLBACK_IPS`), `99999` system error.
 
-Admin JSON routes cover bad debts (list, resolve; logged in `admin_logs`) and activity rebates; see `routes/liveCasinoRoutes.js`.
+Admin JSON routes cover bad debts (list, resolve; logged in `admin_logs`) and activity rebates; see `server-rs/src/wallets.rs`.
 
 ## Admin
 
@@ -60,10 +60,10 @@ The admin health check checks config (including the `9JENAA` parent-code mistake
 
 ## Referral commission (0.8% deposit-loss rule only)
 
-DB Live pays referrers only through the 0.8% deposit-loss rule (`services/referralRewards.js`). If B deposits and loses the whole deposit, A gets 0.8% of it (500 lost → 4). If B wins, or still has the money, A gets nothing. The rule applies for the referral's lifetime.
+DB Live pays referrers only through the 0.8% deposit-loss rule (`server-rs/src/referral.rs`). If B deposits and loses the whole deposit, A gets 0.8% of it (500 lost → 4). If B wins, or still has the money, A gets nothing. The rule applies for the referral's lifetime.
 
 - **Transfer mode:** a main balance of 0 is not treated as a loss while money sits in the DB Live wallet or a transfer is still unresolved. `settleLossCycles` asks DB Live for the live balance first. If DB Live can't be reached, the commission waits for the next run.
-- **No per-bet commission:** DB Live bets are excluded from the old per-bet referral commission (`provider !== 'live'` in `services/queueHandlers.js`).
+- **No per-bet commission:** DB Live bets are excluded from the old per-bet referral commission (`provider !== 'live'` in `server-rs/src/effects.rs`).
 
 ## Checked against the official docs (docs.1roho.com, "真人API文档", 129 screenshots)
 

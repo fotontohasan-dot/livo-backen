@@ -60,7 +60,7 @@ fn code_hash(user: i32, code: &str) -> Option<String> {
     Some(sign(&sign(secret.as_bytes(), "password-reset-code/v1")?, &format!("{user}:{code}"))?.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// পুরনো সব সেশন বাতিল, সকেট বন্ধ, অডিট, মালিককে জানানো Node করে; সে না পারলে সেশন এখানেই বাতিল, বাকিটা পরে আবার
+/// পুরনো সব সেশন বাতিল, সকেট বন্ধ, অডিট, মালিককে জানানো after.rs করে; সে না পারলে সেশন এখানেই বাতিল, বাকিটা পরে আবার
 pub async fn sign_out(db: &Client, user: i32, what: Value) {
     if crate::back::account(what.clone()).await.is_none() {
         db.execute("DELETE FROM user_sessions WHERE sess->'user'->>'id' = $1::text", &[&user.to_string()]).await.noted();
@@ -294,7 +294,7 @@ impl Reads {
 }
 
 impl Reads {
-    /// লগইন ছাড়া সাপোর্টে বার্তা। অ্যাকাউন্ট থাকুক বা না থাকুক একই উত্তর; অনুরোধে জমা রাখা ও অ্যাডমিনকে জানানো Node করে, পরে।
+    /// লগইন ছাড়া সাপোর্টে বার্তা। অ্যাকাউন্ট থাকুক বা না থাকুক একই উত্তর; অনুরোধে জমা রাখা ও অ্যাডমিনকে জানানো after.rs করে, পরে।
     pub async fn note(&self, req: &Parts, body: &[u8], ip: IpAddr) -> Option<Response<Body>> {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());

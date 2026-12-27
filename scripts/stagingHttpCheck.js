@@ -4,7 +4,7 @@
 // ঠিকানা আসে PUBLIC_APP_URL থেকে। APP_ENV=staging না হলে কোনো অনুরোধ যায় না।
 const net = require('node:net');
 const tls = require('node:tls');
-const { isStaging } = require('../utils/stagingGuard');
+const isStaging = (env) => [env.APP_ENV, env.NODE_ENV].some((v) => String(v || '').trim().toLowerCase() === 'staging');
 
 const HIDDEN = 'GET /__hidden_request HTTP/1.1\r\nX-Ignore: x';
 const chunkedZero = `0\r\n\r\n${HIDDEN}`;

@@ -325,7 +325,7 @@ impl Reads {
         Some(finish.await.unwrap_or_else(crate::reads::broken))
     }
 }
-/// Node-এর ভাগ: নতুন অ্যাকাউন্টের জালিয়াতি-যাচাই, বা মালিককে জানানো যে Google জুড়েছে
+/// after.rs-এর কাজ: নতুন অ্যাকাউন্টের জালিয়াতি-যাচাই, বা মালিককে জানানো যে Google জুড়েছে
 fn f_note(f: &Found) -> Value {
     json!({ "fresh": f.new, "email": f.user["shown"]["email"], "linked": f.linked })
 }

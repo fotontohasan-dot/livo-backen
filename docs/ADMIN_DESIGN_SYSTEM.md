@@ -13,7 +13,7 @@
 | `public/css/admin-pages.css` | পেজের নিজস্ব স্টাইল — প্রতিটা ব্লক `[data-page="…"]` দিয়ে নিজের পেজে সীমিত |
 | `public/js/admin-ui.js` | `AdminUI.confirm/ask/toast`, টেবিলের সর্ট/সার্চ, count-up, কপি, থিম |
 | `public/js/admin-theme-init.js` | `<head>`-এ থিম আগে বসায় (ঝলক এড়াতে) |
-| `utils/adminUi.js` | সার্ভার-সাইড সহায়ক — `app.locals.adminUi` হিসেবে সব টেমপ্লেটে |
+| `views/_lib/adminUi.js` | সার্ভার-সাইড সহায়ক — `app.locals.adminUi` হিসেবে সব টেমপ্লেটে |
 | `views/admin/partials/ui/*.ejs` | কম্পোনেন্ট |
 | `views/admin/partials/admin-layout.ejs` | একটাই লেআউট (সাইডবার, টপবার, হেডার/ট্যাব, নিচের বার) |
 | `views/admin/partials/auth-shell.ejs` | লগইন / 2FA / লগআউট-নিশ্চিতকরণের খোলস |
@@ -24,7 +24,6 @@
 - পেজে সরাসরি হেক্স কোড, `style="…"`, `<style>` ব্লক বা `on…=` লেখা যাবে না; পুরোনো
   Tailwind রঙের ক্লাসও (`bg-white`, `text-slate-500` …) না। রং লাগলে টোকেন; পেজের নিজস্ব
   স্টাইল `admin-pages.css`-এ `[data-page="<pageId>"]` দিয়ে (লেআউটকে `pageId` দিন)।
-  `tests/render/adminDesignAcceptance.test.js` এগুলো পাহারা দেয়।
 - পেজের শিরোনাম লেআউট দেয় — মেনুর নাম আর বর্ণনা (দুই ভাষায়), ট্যাবওয়ালা পেজে নিচে ট্যাব।
   পেজে আলাদা `<h1>` লিখবেন না; বোতাম লাগলে `pageHeader.phActions`।
 - টেবিল `ui-table ui-table--cards` — মোবাইলে প্রতিটা সারি কার্ড; `data-label` না থাকলে

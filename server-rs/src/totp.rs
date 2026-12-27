@@ -60,7 +60,7 @@ pub async fn backups() -> Option<(Vec<String>, String)> {
     let hashes = tokio::task::spawn_blocking(move || list.iter().map(|c| bcrypt::hash(c, 10).ok()).collect::<Option<Vec<_>>>()).await.ok()??;
     Some((codes, serde_json::to_string(&hashes).ok()?))
 }
-/// ব্যাকআপ কোড একবারই চলে: মিললে তালিকা থেকে মোছে। ভেতরের false = মেলেনি; বাইরের None = Node দেখবে
+/// ব্যাকআপ কোড একবারই চলে: মিললে তালিকা থেকে মোছে। ভেতরের false = মেলেনি; বাইরের None = turned.rs দেখবে দেখবে
 pub async fn backup(tx: &Transaction<'_>, id: i32, code: &str) -> Option<bool> {
     let row = tx.query_opt("SELECT totp_backup_codes::text FROM users WHERE id = $1 FOR UPDATE", &[&id]).await.noted()?;
     let stored: Option<String> = row.and_then(|r| r.try_get(0).noted()).flatten();

@@ -47,6 +47,12 @@ pub async fn deposit(a: &Asked<'_>) -> Option<Value> {
     }))
 }
 
+/// JS-এর parseFloat: সামনের যতটুকু সংখ্যা ("1.5x" → ১.৫)
+fn parse_float(s: &str) -> f64 {
+    let s = js::trim(s);
+    let end = (0..=s.len()).rev().filter(|i| s.is_char_boundary(*i)).find(|i| s[..*i].ends_with(|c: char| c.is_ascii_digit() || c == '.') && s[..*i].parse::<f64>().is_ok());
+    end.and_then(|i| s[..i].parse().ok()).unwrap_or(f64::NAN)
+}
 fn clock(raw: Option<&String>, usual: &str) -> Option<(String, i32)> {
     let read = |s: &str| {
         let (h, m) = s.split_once(':')?;
@@ -88,19 +94,18 @@ pub async fn window_now(a: &Asked<'_>) -> Option<Value> {
 
 pub async fn withdraw(a: &Asked<'_>) -> Option<Value> {
     let me = a.user?;
-    let u = first(a.db, "SELECT coins, COALESCE(withdraw_pin_hash, '') <> '' AS pin, GREATEST(password_reset_at, password_direct_reset_at) IS NOT NULL AS was_reset FROM users WHERE id=$1", &[&me.id]).await?;
+    let u = first(a.db, "SELECT coins, COALESCE(withdraw_pin_hash, '') <> '' AS pin FROM users WHERE id=$1", &[&me.id]).await?;
     let s = settings(
         a,
-        &["withdrawal_window_mode", "withdrawal_window_start", "withdrawal_window_end", "withdrawal_window_timezone", "post_reset_hold_hours", "min_withdraw", "commission_enforcement_enabled", "withdraw_commission_percent"],
+        &["withdrawal_window_mode", "withdrawal_window_start", "withdrawal_window_end", "withdrawal_window_timezone", "min_withdraw", "commission_enforcement_enabled", "withdraw_commission_percent"],
     )
     .await?;
-    // রিসেটের পরের বিরতির বাকি সময় Node হিসাব করে
-    (matches!(s.get("post_reset_hold_hours").map(|v| js::trim(v)), None | Some("" | "0")) || u["was_reset"] == false).then_some(())?;
+    let hold = crate::payments::held(a.db, me.id, a.say).await?;
     let lock = crate::reads::turnover_lock(me.id, a.db).await?;
     let cards = rows(a.db, "SELECT id, bank_name, account_number, wallet_kind FROM bank_cards WHERE user_id=$1 ORDER BY created_at DESC", &[&me.id]).await?;
     let (cards, crypto): (Vec<_>, Vec<_>) = cards.into_iter().partition(|c| c["wallet_kind"] != "crypto");
     Some(json!({
-        "withdrawalWindow": window(a, &s).await?, "resetHoldMessage": null, "user": me.raw, "coins": num(n(&u["coins"])?)?, "cards": cards, "cryptoCards": crypto, "hasWithdrawPin": u["pin"],
+        "withdrawalWindow": window(a, &s).await?, "resetHoldMessage": hold, "user": me.raw, "coins": num(n(&u["coins"])?)?, "cards": cards, "cryptoCards": crypto, "hasWithdrawPin": u["pin"],
         "withdrawLock": lock, "minWithdraw": num(rule(&s, "min_withdraw", (1, 10_000_000, 2), 200.0))?, "feePct": num(fee(&s, "withdraw_commission_percent"))?
     }))
 }
@@ -145,10 +150,7 @@ pub async fn history(a: &Asked<'_>) -> Option<Value> {
         }
         None => (day(q("from")), day(q("to"))),
     };
-    let before: Option<i32> = match q("before") {
-        "" => None,
-        b => Some(b.parse().ok().filter(|b| *b > 0)?),
-    };
+    let before = crate::reads::parse_int(q("before")).filter(|b| *b > 0).map(|b| i32::try_from(b).unwrap_or(i32::MAX));
     let mut list = rows(
         a.db,
         "SELECT pr.id, pr.user_id, pr.type, pr.method, pr.amount, pr.transaction_id, pr.account_number, pr.status, pr.created_at, pr.fee_amount, pr.gateway, (pr.gateway_tran_id IS NOT NULL) AS gateway_tran_id,
@@ -219,15 +221,12 @@ pub async fn accumulator(a: &Asked<'_>) -> Option<Value> {
     .await?;
     let mut games: BTreeMap<i64, Value> = BTreeMap::new();
     for r in &open {
-        (!r["depth"].is_array() && !r["runner_status"].is_array()).then_some(())?;
         let mut odds = Map::new();
         for (k, v) in r["odds"].as_object().into_iter().flatten() {
             let off = r["runner_status"].get(k).is_some_and(|s| s.as_str().is_some_and(|s| s.eq_ignore_ascii_case("suspended"))) || r["depth"].get(k).is_some_and(|d| d["suspended"] == true);
             let odd = match v {
                 Value::Number(x) => x.as_f64()?,
-                // অসম্পূর্ণ সংখ্যা ("1.5x") parseFloat কীভাবে পড়ে সেটা Node জানে
-                Value::String(s) if s.trim().starts_with(|c: char| c.is_ascii_digit() || "+-.".contains(c)) => s.trim().parse().ok()?,
-                Value::Array(_) | Value::Object(_) => return None,
+                Value::String(s) => parse_float(s),
                 _ => f64::NAN,
             };
             if !off && !money::money_valid_odd(odd).is_nan() {
@@ -260,7 +259,7 @@ pub async fn article(a: &Asked<'_>, id: i32) -> Option<Value> {
         return a.gone("/news", "");
     }
     n["author"] = match n["author"].as_str().filter(|s| !s.is_empty()) {
-        Some(s) => crate::pages::public_name(s)?.into(),
+        Some(s) => crate::pages::public_name(s).into(),
         None => "".into(),
     };
     let related = rows(a.db, "SELECT id, title, created_at FROM news WHERE sport=$1 AND id!=$2 ORDER BY created_at DESC LIMIT 3", &[&n["sport"].as_str(), &id]).await?;

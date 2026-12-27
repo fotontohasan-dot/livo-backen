@@ -20,7 +20,6 @@ pub fn find(path: &str) -> Option<Spot> {
         "/admin/popups" => spot("popups", "settings_edit"),
         "/admin/features" => spot("features", "settings_edit"),
         "/admin/localization" => spot("localization", "settings_edit"),
-        "/admin/localization/export/bn" => spot("locale-bn", "settings_edit"),
         "/admin/localization/export/en" => spot("locale-en", "settings_edit"),
         "/admin/api/demo-stats" => spot("demo-stats", "dashboard_view"),
         "/admin/activity/export.csv" => spot("activity-csv", "activity_log_view"),
@@ -47,6 +46,7 @@ pub fn find(path: &str) -> Option<Spot> {
         "/chat/admin" => side("chat", "support_view"),
         "/chat/admin/conversations" => side("conversations", "support_view"),
         "/chat/admin/stats" => side("chat-stats", "support_view"),
+        p if p.strip_prefix("/admin/localization/export/").is_some_and(|l| !l.is_empty() && !l.contains('/')) => spot("locale-bn", "settings_edit"),
         _ => {
             if let Some(n) = path.strip_prefix("/admin/agents/") {
                 return Some(Spot { id: id(n)?, ..spot("agent", "agents_manage")? });

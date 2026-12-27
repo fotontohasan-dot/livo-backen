@@ -1,0 +1,222 @@
+name: CI
+
+on:
+  push:
+    branches: [ "main", "rust-migration" ]
+  pull_request:
+    branches: [ "main", "staging" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  # বিল্ড ও Rust-এর নিজের টেস্ট; তৈরি সার্ভার বাকি জবগুলো এখান থেকে নেয়
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22.x
+        cache: 'npm'
+
+    - name: Scan for committed credentials
+      run: npm run scan:secrets
+
+    - name: Install build tools
+      run: npm ci
+
+    - name: Dependency audit
+      run: npm audit --audit-level=high
+
+    - name: Build browser files
+      run: npm run build
+
+    - name: Test the money, SMS and password rules
+      working-directory: native
+      run: cargo test --locked
+
+    - name: Test and build the server
+      working-directory: server-rs
+      run: cargo test --locked && cargo build --release --locked
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: site
+        path: |
+          server-rs/target/release/livo_server
+          build
+          public/css/tailwind.css
+        retention-days: 1
+        if-no-files-found: error
+
+  # উত্তর, টাকা ও ডাটাবেস পুরনো Node সার্ভারের সাথে মেলে কি না (পুরনো কোড git ইতিহাস থেকে আসে)
+  parity:
+    needs: build
+    name: same as before (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - { name: pages, group: plain, tests: "gateway intl pages" }
+        - { name: money, group: plain, tests: "accounts claims bets payments settle approve ipn recover edit chores" }
+        - { name: money 2, group: plain, tests: "sms smsPhone ewallet casino seamless live launch cash till judge portal" }
+        - { name: row security money, group: rows, tests: "accounts claims bets payments settle approve ipn recover edit chores" }
+        - { name: row security money 2, group: rows, tests: "sms smsPhone ewallet casino seamless live launch cash till judge portal" }
+        - { name: row security admin, group: rows, tests: "reads admin desk entry watch shelf words tele keep moves google agentUsers bits cron" }
+        - { name: row security refusals, group: rows, tests: "leaf machine refused odd gates" }
+        - { name: game wallets, group: transfer, tests: "" }
+        - { name: jobs and backups, group: jobs, tests: "" }
+        - { name: odd data, group: strange, tests: "" }
+        - { name: address ban, group: guard, tests: "" }
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bet420_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0 # পুরনো কমিট লাগে
+        persist-credentials: false
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22.x
+        cache: 'npm'
+
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: site
+
+    - name: Compare
+      env:
+        DATABASE_URL: postgres://postgres:postgres@localhost:5432/bet420_test
+        LOGS: ${{ github.workspace }}/parity-logs
+      run: |
+        chmod +x server-rs/target/release/livo_server
+        tests/parity/run.sh ${{ matrix.group }} ${{ matrix.tests }}
+
+    - name: Upload server logs
+      if: failure()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: logs-${{ strategy.job-index }}
+        path: parity-logs
+        retention-days: 3
+
+  browser:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bet420_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22.x
+        cache: 'npm'
+
+    - run: npm ci
+
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: site
+
+    - run: npx playwright install --with-deps chromium
+
+    - name: Use the site in a real browser
+      env:
+        DATABASE_URL: postgres://postgres:postgres@localhost:5432/bet420_test
+        DATABASE_SSL: false
+      run: chmod +x server-rs/target/release/livo_server && npx playwright test
+
+    - name: Upload report
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: playwright-report-${{ github.run_number }}
+        path: playwright-report/
+        retention-days: 5
+        if-no-files-found: warn
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bet420_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Build the image
+      run: docker build -t livo-rust . # Render-ও এভাবেই বিল্ড করে
+
+    - name: Boot in production mode with a 512 MB limit
+      run: |
+        docker run -d --name livo --network host --memory 512m \
+          -e PORT=3000 -e DATABASE_URL=postgres://postgres:postgres@localhost:5432/bet420_test -e DATABASE_SSL=false \
+          -e PROCESS_ROLE=all -e PUBLIC_APP_URL=https://localhost:3000 \
+          -e SESSION_SECRET=ci-boot-smoke-secret-ci-boot-smoke-secret-ci-boot-smoke-0123456789 \
+          -e SETTINGS_ENCRYPTION_KEY=ci-boot-smoke-settings-ci-boot-smoke-02 \
+          -e BACKUP_ENCRYPTION_KEY=ci-boot-smoke-backup-ci-boot-smoke-03 livo-rust
+        for i in $(seq 45); do curl -sf localhost:3000/health >/dev/null && ok=1 && break; sleep 2; done
+        [ "$ok" = 1 ] || { docker logs livo; exit 1; }
+        curl -sf -H 'X-Forwarded-Proto: https' localhost:3000/login | grep -q csrf
+        # প্রোডাকশনে public/-এর JS সোর্স নয়, বিল্ড করা কপি যায়
+        curl -sf -H 'X-Forwarded-Proto: https' localhost:3000/js/csrf-inject.js | cmp - <(docker exec livo cat build/public/js/csrf-inject.js)
+        # পুরনো সার্ভারের কিছু ইমেজে নেই, আর ব্যাকআপের ফোল্ডারে লেখা যায়
+        docker exec livo sh -c '! command -v node && touch backups/x public/uploads/x public/images/teams/x && tar --version >/dev/null'
+        docker stats --no-stream livo
+        docker stop -t 30 livo
+        [ "$(docker inspect -f '{{.State.ExitCode}}' livo)" = 0 ] || { docker logs --tail 40 livo; exit 1; }

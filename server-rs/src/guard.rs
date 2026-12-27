@@ -1,4 +1,4 @@
-//! মূল পাহারাদার: Node-এ পৌঁছানোর আগেই যা থামানো যায়। নিয়ম Node-এর সাথে এক; Node দ্বিতীয় স্তর হিসেবে একই যাচাই রাখে।
+//! মূল পাহারাদার: রুটে পৌঁছানোর আগেই যা থামানো যায়।
 //!
 //! আক্রমণ চেনা, স্ট্রাইক গোনা ও ব্লক বসানো shield.rs-এ; ব্লক হওয়া IP এখানে আটকায়।
 use hyper::header::{self, HeaderMap, HeaderValue};
@@ -47,7 +47,7 @@ pub struct Guard {
     /// রিডাইরেক্টের গন্তব্য: শুধু কনফিগ থেকে, অনুরোধের Host থেকে নয়
     own_host: String,
     origin: Option<[u8; 32]>,
-    /// None = তালিকায় অচেনা লেখা আছে, Node ঠিক করবে
+    /// None = তালিকায় অচেনা লেখা আছে
     admin: Option<Vec<Rule>>,
 }
 
@@ -208,13 +208,12 @@ mod tests {
     }
 
     #[test]
-    fn canonical_host_and_internal_path() {
+    fn canonical_host() {
         let g = Guard { canonical: "site.example".into(), ..guard() };
         assert_eq!(go(&g, "GET", "/x?y=1", &[("host", "old.example:443")], "1.1.1.1").unwrap().1, "https://site.example/x?y=1");
         for host in ["site.example", "WWW.site.example", "site.example:8080"] {
             assert_eq!(go(&g, "GET", "/x", &[("host", host)], "1.1.1.1"), None, "{host}");
         }
         assert_eq!(go(&g, "GET", "/api/x", &[("host", "old.example")], "1.1.1.1"), None);
-        assert_eq!(go(&g, "GET", "/__livo/bans", &[], "1.1.1.1").unwrap().0, 404);
     }
 }

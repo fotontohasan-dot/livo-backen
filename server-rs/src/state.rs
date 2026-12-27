@@ -428,9 +428,7 @@ async fn integrations(db: &Client) -> Option<Value> {
         })
     };
     let all: Vec<Value> = list.iter().map(|p| {
-        let mut v = shown(p);
-        v["role"] = p["role"].clone();
-        v
+        json!({ "instanceId": p["instance_id"], "role": p["role"], "bootedAt": p["booted_at"], "lastSeen": p["last_seen"], "online": online(p) })
     }).collect();
     Some(json!({ "generatedAt": js_date(now_ms() as i64), "web": web.map(shown), "worker": worker.map(shown), "processes": all, "integrations": links().iter().map(one).collect::<Vec<_>>() }))
 }
@@ -776,9 +774,9 @@ mod tests {
     #[test]
     fn steps() {
         let keys = |l: Vec<Value>| l.iter().map(|s| format!("{}:{}", text(s, "key"), text(s, "state"))).collect::<Vec<_>>().join(" ");
-        let d = json!({ "last_seen_at": moment(now_ms()), "sims": [{}], "checks": { "sms": true, "battery": false, "autostart": true }, "queue_count": 2, "battery": 9, "charging": false, "app_version": "1.0.4" });
+        let d = json!({ "last_seen_at": { "$d": now_ms() }, "sims": [{}], "checks": { "sms": true, "battery": false, "autostart": true }, "queue_count": 2, "battery": 9, "charging": false, "app_version": "1.0.4" });
         assert_eq!(keys(phone(&d, &json!({ "version": 6 }))), "paired:ok contact:ok sms:ok power:warn autostart:look sim:ok queue:warn charge:warn version:warn");
         assert_eq!(keys(number(&json!({ "method_ok": true, "sim_ok": false, "hold": true, "hold_reason": "gap", "mode": "watch" }), 2)), "method:ok num_sim:bad first_sms:warn balance:bad gap:warn format:bad mode_watch:bad");
-        assert_eq!([code(&json!({ "last_try": "locked" })), code(&json!({ "attempts": 1, "expires_at": moment(now_ms() + 9e5) })), code(&json!({ "attempts": 0 }))], ["locked", "wrong", "over"]);
+        assert_eq!([code(&json!({ "last_try": "locked" })), code(&json!({ "attempts": 1, "expires_at": { "$d": now_ms() + 9e5 } })), code(&json!({ "attempts": 0 }))], ["locked", "wrong", "over"]);
     }
 }

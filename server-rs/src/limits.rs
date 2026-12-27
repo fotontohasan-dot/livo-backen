@@ -1,5 +1,5 @@
-//! অনুরোধের সীমা, Node-এর একই সংখ্যায় (middleware/rateLimitPolicy.js, gateway.js)। গোনা এই প্রসেসে।
-//! সীমা পেরোলে অনুরোধ Node-এ যায়; তার নিজের গণনা ও ৪২৯ উত্তর চলে।
+//! অনুরোধের সীমা (middleware/rateLimitPolicy.js, gateway.js)। গোনা এই প্রসেসে।
+//! সীমা পেরোলে turned.rs ৪২৯ উত্তর দেয়।
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::Mutex;

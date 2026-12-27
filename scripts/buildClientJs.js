@@ -16,7 +16,7 @@
  *
  * একটা ফাইলও ব্যর্থ, বাদ বা কম হলে, সোর্স-ম্যাপের চিহ্ন বা গোপন মান পেলে বিল্ড exit 1 দেয় —
  * ডিপ্লয় থামে, আগের সংস্করণ চলতে থাকে। সোর্স কখনো বদলি হিসেবে যায় না
- * (utils/clientJsGate.js)। প্রতিটা আউটপুট vm.Script দিয়ে সিনট্যাক্স-যাচাই করা হয়।
+ * (server-rs/src/assets.rs)। প্রতিটা আউটপুট vm.Script দিয়ে সিনট্যাক্স-যাচাই করা হয়।
  *
  * সত্যি কথা: ব্রাউজারে যা চলে তা ব্রাউজারকে পাঠাতেই হয়, তাই অবফাসকেশন
  * পড়া/বোঝা অনেক কঠিন করে, অসম্ভব নয়। আসল সুরক্ষা হলো সব সংবেদনশীল লজিক
@@ -28,14 +28,13 @@ const vm = require('vm');
 const crypto = require('crypto');
 const { minify } = require('terser');
 const JavaScriptObfuscator = require('javascript-obfuscator');
-const { clientSources } = require('../utils/clientJsGate');
 const { scanText } = require('./scanSecrets');
-const { VENDOR_SCRIPTS, MODULES, MINIFIED_DIR, vendorFilePath } = require('../utils/vendorScripts');
+const { VENDOR_SCRIPTS, MODULES, MINIFIED_DIR, vendorFilePath } = require('./vendorScripts');
 
 const ROOT = path.join(__dirname, '..');
 const SRC_PUBLIC = path.join(ROOT, 'public');
 const OUT_PUBLIC = path.join(ROOT, 'build', 'public');
-// সার্ভিস ওয়ার্কার app.js-এর রুট থেকে সার্ভ হয় এবং সেখানে __ASSET_VERSION__ প্লেসহোল্ডার
+// সার্ভিস ওয়ার্কার আলাদা রুট থেকে (server-rs/src/bits.rs) সার্ভ হয় এবং সেখানে __ASSET_VERSION__ প্লেসহোল্ডার
 // বদলানো হয় — তাই এটা শুধু মিনিফাই (অবফাসকেট নয়: স্ট্রিং-অ্যারে প্লেসহোল্ডার লুকিয়ে ফেলত)।
 const SW_SRC = path.join(ROOT, 'assets', 'service-worker.js');
 const SW_OUT = path.join(ROOT, 'build', 'assets', 'service-worker.js');
@@ -71,7 +70,13 @@ const OBFUSCATOR_OPTIONS = {
   unicodeEscapeSequence: false
 };
 
-const listSources = () => clientSources(SRC_PUBLIC).map((f) => path.join(SRC_PUBLIC, f));
+/** public/-এর সব JS */
+function listSources(dir = SRC_PUBLIC) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = path.join(dir, e.name);
+    return e.isDirectory() ? listSources(p) : /\.m?js$/i.test(e.name) ? [p] : [];
+  });
+}
 
 /** মিনিফাই করা কোডে গোপন কিছু আছে কিনা: পরিচিত ধরনের কী, বা এই মেশিনের env-এর গোপন মান */
 function leaks(code, rel, env = process.env) {

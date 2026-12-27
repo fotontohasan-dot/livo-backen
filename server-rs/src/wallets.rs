@@ -439,7 +439,7 @@ impl Reads {
         let user = user?;
         drop(conn);
 
-        // ---- POST: Node-এর ক্রমেই একেকটা দরজা ----
+        // ---- POST: আগের ক্রমেই একেকটা দরজা ----
         if let Some(House::Live(c)) = houses.first() {
             let stop = |code: &str, text: &str| (503, json!({ "success": false, "code": code, "error": text }));
             if !c.ready() {

@@ -1,7 +1,7 @@
 //! শুধু-পড়া রুট, যেগুলো খোলা পাতা নিজে থেকে বারবার ডাকে। উত্তর Node-এর সাথে হুবহু এক (tests/parity/reads.js)।
 //!
 //! নিয়ম: স্বাভাবিক অবস্থায় Rust উত্তর দেয়; কিছু লেখা, বাতিল করা, রিডাইরেক্ট বা ভুল দেখানো লাগলে, অথবা ডাটাবেসে
-//! সমস্যা হলে None, অর্থাৎ Node। টাকার কোনো সিদ্ধান্ত এখানে নেই; ব্যালেন্স শুধু দেখানো হয়।
+//! সমস্যা হলে None, আর turned.rs কারণটা জানায়। টাকার কোনো সিদ্ধান্ত এখানে নেই; ব্যালেন্স শুধু দেখানো হয়।
 use base64::prelude::{Engine, BASE64_STANDARD_NO_PAD};
 use bytes::Bytes;
 use hyper::header::{self, HeaderMap, HeaderValue};
@@ -280,7 +280,7 @@ impl Reads {
         })
     }
 
-    /// None = Node মেটাবে
+    /// None = কারণটা turned.rs জানায়
     pub async fn serve<B>(&self, req: &Request<B>, ip: IpAddr) -> Option<Response<Body>> {
         let route = Route::find(req.uri().path())?;
         let h = req.headers();
@@ -486,7 +486,7 @@ impl Reads {
         Some(body)
     }
 
-    /// routes/tournaments.js GET /api/list; Node-এর মতো ১০ সেকেন্ড ক্যাশ
+    /// routes/tournaments.js GET /api/list; আগের মতো ১০ সেকেন্ড ক্যাশ
     async fn tournaments(&self, db: &Client) -> Option<Bytes> {
         let mut cached = self.tournaments.lock().await;
         if let Some((_, body)) = cached.as_ref().filter(|(at, _)| at.elapsed() < Duration::from_secs(10)) {
@@ -511,7 +511,7 @@ impl Reads {
         Some(json!({ "ok": true, "item": tournament(&r, Some(r.try_get(9).noted()?))? }).to_string().into())
     }
 
-    /// এই অনুরোধে Rust টাকার কাজ করবে কি না। বডি পড়ার আগে যা যা দেখা যায় সব এখানে, বাকি সব Node।
+    /// এই অনুরোধে Rust টাকার কাজ করবে কি না। বডি পড়ার আগে যা যা দেখা যায় সব এখানে, বাকি সব turned.rs।
     pub fn action<B>(&self, req: &Request<B>) -> Option<Action> {
         (req.method() == Method::POST).then_some(())?;
         let path = req.uri().path();
@@ -584,7 +584,7 @@ impl Reads {
         Claim::find(path).map(Action::Claim)
     }
 
-    /// ফর্ম নিজের সাইট থেকেই আসতে হবে; অন্য কিছু হলে None, আর Node আটকায় ও গোনে
+    /// ফর্ম নিজের সাইট থেকেই আসতে হবে; অন্য কিছু হলে None, আর turned.rs আটকায় ও গোনে
     pub fn same_origin<'a>(&self, h: &'a HeaderMap) -> Option<Option<&'a str>> {
         let Some(o) = h.get(header::ORIGIN) else { return Some(None) };
         let o = o.to_str().ok()?;
@@ -592,7 +592,7 @@ impl Reads {
         (same && self.origins.iter().any(|a| a == o)).then_some(Some(o))
     }
 
-    /// None = কিছুই হয়নি, Node মেটাবে
+    /// None = কিছুই হয়নি, কারণটা turned.rs জানায়
     pub async fn act(&self, action: &Action, req: &hyper::http::request::Parts, body: &[u8]) -> Option<(Response<Body>, Option<After>)> {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
@@ -819,7 +819,7 @@ enum Work<'a> {
     /// একক বাজির ম্যাচ (অ্যাকুমুলেটরে None) ও স্লিপ
     Bet(Option<i32>, Value),
 }
-/// COMMIT-এর পরে Node যা করে: সকেটে জানানো, গৌণ হিসাব (কমিশন, VIP, মিশন ...), নিরাপত্তা-লগ
+/// COMMIT-এর পরে after.rs যা করে: সকেটে জানানো, গৌণ হিসাব (কমিশন, VIP, মিশন ...), নিরাপত্তা-লগ
 pub struct After {
     pub kind: &'static str,
     pub user: i32,
@@ -1122,10 +1122,6 @@ async fn recent_wins(db: &Client) -> Option<Bytes> {
         .iter()
         .map(|r| {
             let name = r.try_get::<_, Option<String>>(0).noted()?.unwrap_or_default();
-            // slice(-3) UTF-16 একক গোনে; BMP-র বাইরের অক্ষর থাকলে Node
-            if name.chars().any(|c| c.len_utf16() > 1) {
-                return None;
-            }
             let tail: String = name.chars().skip(name.chars().count().saturating_sub(3)).collect();
             let game = r.try_get::<_, Option<String>>(2).noted()?.filter(|d| !d.is_empty()).unwrap_or_else(|| "Game".into());
             Some(json!({ "user": format!("******{tail}"), "game": game, "amount": number(r.try_get::<_, String>(1).noted()?.parse().ok()?)? }))
@@ -1136,7 +1132,7 @@ async fn recent_wins(db: &Client) -> Option<Bytes> {
 
 /// $1 = ব্যবসায়িক টাইমজোন
 const TOURNAMENT: &str = "t.id, COALESCE(t.name, 'টুর্নামেন্ট'), t.sport::text, COALESCE(t.entry_fee, 0), COALESCE(t.prize_pool, 0), COALESCE(t.max_participants, 0), t.status::text,
-    CASE WHEN t.end_date IS NULL THEN NULL ELSE GREATEST(0, EXTRACT(EPOCH FROM (t.end_date - (now() AT TIME ZONE $1::text))))::int END";
+    CASE WHEN t.end_date IS NULL THEN NULL ELSE GREATEST(0, EXTRACT(EPOCH FROM (t.end_date - (now() AT TIME ZONE $1::text))))::bigint END";
 fn tournament(r: &tokio_postgres::Row, joined: Option<bool>) -> Option<Value> {
     let int = |i: usize| r.try_get::<_, i32>(i).noted();
     let mut t = json!({
@@ -1146,7 +1142,7 @@ fn tournament(r: &tokio_postgres::Row, joined: Option<bool>) -> Option<Value> {
     if let Some(j) = joined {
         t["joined"] = j.into();
     }
-    t["secondsLeft"] = r.try_get::<_, Option<i32>>(7).noted()?.into();
+    t["secondsLeft"] = r.try_get::<_, Option<i64>>(7).noted()?.into();
     Some(t)
 }
 

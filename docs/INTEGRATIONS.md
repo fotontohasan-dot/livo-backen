@@ -4,7 +4,7 @@
 অ্যাডমিন প্যানেল → **Integrations** — needs admin + `system_diagnostics_view`.
 Per integration: web/worker **configured** (true/false/unknown — from a 30s heartbeat each process writes to Postgres,
 env *presence booleans only*), last success, last error (sanitized, ≤200 chars), breaker state per process.
-Never shows any env value, URL or token. Errors are redacted by `services/integrationStatus.js#sanitizeError`.
+Never shows any env value, URL or token. Errors are redacted by `server-rs/src/state.rs#sanitizeError`.
 Code reports results via `recordIntegrationResult(name, ok, errorMessage)` (fire-and-forget, throttled).
 The page is linked from the admin menu (System group) and shown only to admins with `system_diagnostics_view`.
 
@@ -13,7 +13,7 @@ The page is linked from the admin menu (System group) and shown only to admins w
 > therefore show an error for an email that was actually sent. A timeout error here means "no confirmation received",
 > not "not delivered". Do not retry automatically on this error (it could send duplicates).
 
-## Circuit breaker (`services/circuitBreaker.js`)
+## Circuit breaker (`server-rs/src/vendor.rs`)
 Wraps sports, casino sync, SMS, email, Telegram. States closed → open → half_open (one probe). Default timeout 5s.
 No automatic retries anywhere. Sports serve last-good (stale) data when open/failing.
 **Payments (SSLCommerz) and wallet callbacks are NOT breaker-wrapped and never auto-retried** (fast-failing could lose

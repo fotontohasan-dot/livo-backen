@@ -1,6 +1,6 @@
 //! পুরস্কারের অবস্থা: কোনটা কত, পাওয়া যায় কি না, নেওয়া হয়েছে কি না। শুধু পড়ে।
 //!
-//! টাকার সূত্র ও সংখ্যা native/src/money.rs ও native/data/money.json থেকে, Node-ও সেগুলোই ব্যবহার করে।
+//! টাকার সূত্র ও সংখ্যা native/src/money.rs ও native/data/money.json থেকে।
 //! দিন, সপ্তাহ ও মাস ব্যবসায়িক টাইমজোনে (utils/businessTime.js); হিসাবটা ডাটাবেস করে, `tz` তার নাম।
 use crate::db::Noted;
 use livo_core::money;

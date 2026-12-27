@@ -1,5 +1,5 @@
 //! পাতা (GET, HTML)। তথ্য এখানে পড়া হয়, HTML বানায় render.rs; Node-এর পাতার সাথে হুবহু এক (tests/parity/pages.js)।
-//! কিছু লিখতে হলে, ঠিকানা অচেনা হলে বা ভুল হলে None, অর্থাৎ Node।
+//! কিছু লিখতে হলে, ঠিকানা অচেনা হলে বা ভুল হলে None, আর turned.rs কারণটা জানায়।
 use base64::prelude::{Engine, BASE64_STANDARD};
 use hyper::header::{self, HeaderMap};
 use hyper::{Method, Request, Response};
@@ -257,16 +257,15 @@ fn phone(v: &str) -> Option<String> {
 }
 
 /// utils/publicName.js
-pub fn public_name(name: &str) -> Option<String> {
-    name.chars().all(|c| c.len_utf16() == 1).then_some(())?;
+pub fn public_name(name: &str) -> String {
     let c: Vec<char> = name.chars().collect();
-    Some(if c.len() < 4 { format!("{}***", c.iter().take(1).collect::<String>()) } else { format!("{}{}***{}", c[0], c[1], c[c.len() - 1]) })
+    if c.len() < 4 { format!("{}***", c.iter().take(1).collect::<String>()) } else { format!("{}{}***{}", c[0], c[1], c[c.len() - 1]) }
 }
 /// withPublicNames: নিজেরটা ছাড়া সবার নাম ঢাকা
 fn cover(list: &mut [Value], id: &str, own: Option<i32>) -> Option<()> {
     for r in list {
         if own.is_none() || r[id].as_i64() != own.map(i64::from) {
-            r["username"] = public_name(r["username"].as_str().unwrap_or(""))?.into();
+            r["username"] = public_name(r["username"].as_str().unwrap_or("")).into();
         }
     }
     Some(())
@@ -350,7 +349,7 @@ impl Page<'_> {
                 let mut news = rows(db, "SELECT n.id, n.title, n.content, n.image_url, n.sport, n.views, n.created_at, u.username as author FROM news n LEFT JOIN users u ON n.author_id=u.id WHERE $1::text IS NULL OR n.sport=$1 ORDER BY n.created_at DESC", &[&sport]).await?;
                 for n in &mut news {
                     n["author"] = match n["author"].as_str().filter(|a| !a.is_empty()) {
-                        Some(a) => public_name(a)?.into(),
+                        Some(a) => public_name(a).into(),
                         None => "".into(),
                     };
                 }
@@ -841,7 +840,7 @@ mod tests {
 
     #[test]
     fn names_and_hosts() {
-        assert_eq!((public_name("sakib2026").as_deref(), public_name("ab").as_deref(), public_name("").as_deref()), (Some("sa***6"), Some("a***"), Some("***")));
+        assert_eq!((public_name("sakib2026"), public_name("ab"), public_name("")), ("sa***6".into(), "a***".into(), "***".into()));
         assert_eq!(host_of("https://IMG.example.com:8080").as_deref(), Some("img.example.com:8080"));
         for bad in ["https://localhost", "//a..b", "https://x_y.com", "https://-a.com", "https://a.c", "x"] {
             assert_eq!(host_of(bad), None, "{bad}");

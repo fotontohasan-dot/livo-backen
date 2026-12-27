@@ -354,7 +354,7 @@ impl Reads {
         Some(door)
     }
 
-    /// None = Node মেটাবে; তখন এখানকার কোনো চিহ্ন থাকে না
+    /// None = কারণটা turned.rs জানায়; তখন এখানকার কোনো চিহ্ন থাকে না
     pub async fn enter(&self, door: Door, req: &Parts, body: &[u8], ip: IpAddr, seen: usize) -> Option<Response<Body>> {
         let h = &req.headers;
         let text = |n: &str| h.get(n).map_or(Some(""), |v| v.to_str().ok());
@@ -583,7 +583,7 @@ impl Visit<'_> {
         self.greet(id, &fresh).await;
         self.welcome_to(if reset { "/profile/security/login-password" } else { "/" }, fresh, Vec::new(), quota)
     }
-    /// ডিভাইসের খাতা ও জালিয়াতি-পরীক্ষা Node করে
+    /// ডিভাইসের খাতা ও জালিয়াতি-পরীক্ষা after.rs করে
     pub async fn greet(&self, user: i32, fresh: &Fresh) {
         self.greet_as(user, fresh, &json!({})).await;
     }
@@ -900,7 +900,7 @@ mod tests {
         assert_eq!(ip_key("1.2.3.4".parse().unwrap()).unwrap(), "ip:1.2.3.4");
         assert_eq!(ip_key("2001:db8:1234:5678:9abc::1".parse().unwrap()).unwrap(), "ip:2001:db8:1234:5600::/56");
         assert_eq!(ip_key("2001:db8:0:1::1".parse().unwrap()).unwrap(), "ip:2001:db8::/56");
-        assert_eq!(ip_key("::1".parse().unwrap()), None);
+        assert_eq!(ip_key("::1".parse().unwrap()).unwrap(), "ip:::/56");
     }
 
     #[test]

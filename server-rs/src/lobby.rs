@@ -41,23 +41,26 @@ fn text<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or("")
 }
 
-/// JS-এর localeCompare; ASCII-র বাইরের অক্ষর থাকলে None
-fn collate(a: &str, b: &str) -> Option<Ordering> {
+/// JS-এর localeCompare: চিহ্ন, অঙ্ক, ল্যাটিন (উচ্চারণচিহ্ন বাদে), তারপর অন্য লিপি
+pub fn collate(a: &str, b: &str) -> Ordering {
+    use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
     const SIGNS: &str = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
-    let key = |s: &str| s.chars().map(|c| if c.is_ascii_alphanumeric() { Some(100 + c.to_ascii_lowercase() as usize) } else { SIGNS.find(c) }).collect::<Option<Vec<_>>>();
-    // একই অক্ষর হলে ছোট হাতেরটা আগে
-    let case = |s: &str| s.chars().map(|c| c.is_ascii_uppercase()).collect::<Vec<_>>();
-    Some(key(a)?.cmp(&key(b)?).then_with(|| case(a).cmp(&case(b))))
-}
-fn sort_by<T>(list: &mut [T], cmp: impl Fn(&T, &T) -> Option<Ordering>) -> Option<()> {
-    let mut good = true;
-    list.sort_by(|a, b| {
-        cmp(a, b).unwrap_or_else(|| {
-            good = false;
-            Ordering::Equal
-        })
-    });
-    good.then_some(())
+    let plain = |s: &str| s.nfd().filter(|c| !is_combining_mark(*c)).collect::<String>();
+    let key = |s: &str| {
+        plain(s)
+            .chars()
+            .map(|c| match SIGNS.find(c) {
+                Some(i) => i,
+                None if c.is_ascii_alphanumeric() => 100 + c.to_ascii_lowercase() as usize,
+                None if c.is_alphanumeric() => 1000 + c as usize,
+                None => 50,
+            })
+            .collect::<Vec<_>>()
+    };
+    // একই অক্ষর হলে চিহ্ন ছাড়াটা, তারপর ছোট হাতেরটা আগে
+    let marks = |s: &str| s.nfd().map(|c| if is_combining_mark(c) { c as u32 } else { 0 }).collect::<Vec<_>>();
+    let case = |s: &str| plain(s).chars().map(|c| c.is_ascii_uppercase()).collect::<Vec<_>>();
+    key(a).cmp(&key(b)).then_with(|| marks(a).cmp(&marks(b))).then_with(|| case(a).cmp(&case(b)))
 }
 
 const LOGOS: [(&str, &str); 21] = [
@@ -144,7 +147,7 @@ struct Pictures {
 }
 type Kept<T> = Mutex<Option<(Instant, Arc<T>)>>;
 
-/// অপরিবর্তিত তথ্য এক মিনিট ধরে রাখা হয়, Node-এর মতোই
+/// অপরিবর্তিত তথ্য এক মিনিট ধরে রাখা হয়, আগের মতোই
 struct Shared {
     facets: Value,
     brands: HashMap<String, Vec<Value>>,
@@ -320,8 +323,8 @@ impl Lobby {
             add(&mut provs, text(r, "provider"), n);
             letters.insert(text(r, "letter").into());
         }
-        sort_by(&mut cats, |a, b| Some(rank(&a.0).cmp(&rank(&b.0)).then(collate(&a.0, &b.0)?)))?;
-        sort_by(&mut provs, |a, b| collate(&a.0, &b.0))?;
+        cats.sort_by(|a, b| rank(&a.0).cmp(&rank(&b.0)).then_with(|| collate(&a.0, &b.0)));
+        provs.sort_by(|a, b| collate(&a.0, &b.0));
         let facets = json!({
             "categories": cats.iter().map(|(name, n)| json!({ "name": name, "count": n, "key": category_key(name) })).collect::<Vec<_>>(),
             "providers": provs.iter().map(|(name, n)| json!({ "name": name, "count": n })).collect::<Vec<_>>(),
@@ -351,7 +354,7 @@ impl Lobby {
             }
         }
         for list in brands.values_mut() {
-            sort_by(list, |a, b| Some(b["count"].as_i64()?.cmp(&a["count"].as_i64()?).then(collate(text(a, "label"), text(b, "label"))?)))?;
+            list.sort_by(|a, b| b["count"].as_i64().cmp(&a["count"].as_i64()).then_with(|| collate(text(a, "label"), text(b, "label"))));
         }
 
         // ---- ব্যানার ----
@@ -405,7 +408,7 @@ impl Lobby {
             CARD.split(", ").map(|c| format!("g.{c}")).collect::<Vec<_>>().join(", ")
         );
         let mut list: Vec<(usize, Value)> = rows(db, &sql, &[]).await?.into_iter().filter_map(|g| Some((*place.get(&plain(text(&g, "name")))?, g))).collect();
-        sort_by(&mut list, |a, b| Some(a.0.cmp(&b.0).then(collate(text(&a.1, "studio"), text(&b.1, "studio"))?).then(a.1["id"].as_i64().cmp(&b.1["id"].as_i64()))))?;
+        list.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| collate(text(&a.1, "studio"), text(&b.1, "studio"))).then_with(|| a.1["id"].as_i64().cmp(&b.1["id"].as_i64())));
         let (mut seen, mut names) = (HashSet::new(), HashSet::new());
         Some(
             list.into_iter()
@@ -524,7 +527,7 @@ impl Lobby {
             let r = rows(db, &format!("SELECT sub_category AS studio, category FROM games WHERE {BASE} AND provider = 'scorpio' GROUP BY sub_category, category"), &[]).await?;
             let unique = |k: &str| r.iter().map(|x| text(x, k).to_string()).filter(|x| !x.is_empty()).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>();
             let mut studios = unique("studio");
-            sort_by(&mut studios, |a, b| collate(a, b))?;
+            studios.sort_by(|a, b| collate(a, b));
             brands = studios.iter().map(|s| brand(s, "")).collect();
             types = unique("category");
         } else if !f.tab.is_empty() && f.tab != "sports" && f.tab != "esports" {
@@ -572,40 +575,46 @@ impl Lobby {
     }
 }
 
-/// হোমের পপ-আপ (promoPopup.js getPublicConfig); সেভ করা মান অচেনা রূপের হলে Node
+/// হোমের পপ-আপ (promoPopup.js getPublicConfig)। সেভ করা মান সীমার বাইরে হলে সীমায়, অচেনা হলে সাধারণ মান
 pub async fn popup(db: &Client, english: bool, say: &Texts) -> Option<Value> {
     let saved = first(db, "SELECT settings FROM promo_popup_settings WHERE id = 1", &[]).await?["settings"].clone();
     let saved = saved.as_object().cloned().unwrap_or_default();
     let mut s = Map::new();
-    let mut put = |k: &str, usual: Value, good: &dyn Fn(&Value) -> bool| -> Option<()> {
-        let v = saved.get(k).filter(|v| !v.is_null()).cloned().unwrap_or(usual);
-        good(&v).then(|| s.insert(k.into(), v))?;
-        Some(())
+    let mut put = |k: &str, v: Value| s.insert(k.into(), v);
+    let given = |k: &str| saved.get(k).unwrap_or(&Value::Null);
+    let flag = |k: &str, usual: bool| match given(k) {
+        Value::Bool(b) => *b,
+        Value::String(v) if ["true", "on", "1"].contains(&v.as_str()) => true,
+        Value::String(v) if ["false", "off", "0"].contains(&v.as_str()) => false,
+        Value::Number(n) if n.as_f64() == Some(1.0) => true,
+        Value::Number(n) if n.as_f64() == Some(0.0) => false,
+        _ => usual,
     };
-    let flag = |v: &Value| v.is_boolean();
-    let within = |a: f64, b: f64, whole: bool| move |v: &Value| v.as_f64().is_some_and(|n| n >= a && n <= b && (!whole || n.fract() == 0.0));
-    let one = |list: &'static [&'static str]| move |v: &Value| v.as_str().is_some_and(|s| list.contains(&s));
-    let colour = |v: &Value| v.as_str().is_some_and(|s| s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
-    put("enabled", true.into(), &flag)?;
-    put("delaySeconds", 1.2.into(), &within(0.0, 60.0, false))?;
-    put("slideSeconds", 6.into(), &within(1.0, 120.0, false))?;
-    put("autoAdvance", true.into(), &flag)?;
-    put("autoClose", false.into(), &flag)?;
-    put("showIntervalHours", 24.into(), &within(0.0, 720.0, true))?;
-    put("resetVersion", 0.into(), &within(0.0, 1e9, true))?;
-    put("shape", "auto".into(), &one(&["auto", "portrait", "tall", "square", "landscape", "wide"]))?;
-    put("maxWidthPx", 480.into(), &within(200.0, 900.0, true))?;
-    put("radiusPx", 18.into(), &within(0.0, 48.0, true))?;
-    put("borderWidthPx", 0.into(), &within(0.0, 16.0, true))?;
-    put("borderColor", "#ffffff".into(), &colour)?;
-    put("frameBg", "#ffffff".into(), &colour)?;
-    put("overlayOpacity", 55.into(), &within(0.0, 95.0, true))?;
-    put("blurPx", 8.into(), &within(0.0, 20.0, true))?;
-    put("imageFit", "cover".into(), &one(&["cover", "contain"]))?;
-    put("position", "center".into(), &one(&["center", "top", "bottom"]))?;
-    put("animation", "fade".into(), &one(&["fade", "zoom", "slide", "none"]))?;
+    // না থাকলে সাধারণ মান; null হলে JS-এর মতো ০
+    let within = |k: &str, low: f64, high: f64, usual: f64| saved.get(k).and_then(|v| crate::matches::to_number(Some(v))).filter(|n| n.is_finite()).map_or(usual, |n| n.clamp(low, high));
+    let one = |k: &str, list: &[&str]| given(k).as_str().filter(|v| list.contains(v)).unwrap_or(list[0]).to_string();
+    let colour = |k: &str| given(k).as_str().map(js::trim).filter(|s| s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())).map_or_else(|| "#ffffff".into(), str::to_lowercase);
+    let round = |n: f64| js::num((n + 0.5).floor());
+    put("enabled", flag("enabled", true).into());
+    put("delaySeconds", js::num(within("delaySeconds", 0.0, 60.0, 1.2)));
+    put("slideSeconds", js::num(within("slideSeconds", 1.0, 120.0, 6.0)));
+    put("autoAdvance", flag("autoAdvance", true).into());
+    put("autoClose", flag("autoClose", false).into());
+    put("showIntervalHours", round(within("showIntervalHours", 0.0, 720.0, 24.0)));
+    put("resetVersion", round(within("resetVersion", 0.0, 1e9, 0.0)));
+    put("shape", one("shape", &["auto", "portrait", "tall", "square", "landscape", "wide"]).into());
+    put("maxWidthPx", round(within("maxWidthPx", 200.0, 900.0, 480.0)));
+    put("radiusPx", round(within("radiusPx", 0.0, 48.0, 18.0)));
+    put("borderWidthPx", round(within("borderWidthPx", 0.0, 16.0, 0.0)));
+    put("borderColor", colour("borderColor").into());
+    put("frameBg", colour("frameBg").into());
+    put("overlayOpacity", round(within("overlayOpacity", 0.0, 95.0, 55.0)));
+    put("blurPx", round(within("blurPx", 0.0, 20.0, 8.0)));
+    put("imageFit", one("imageFit", &["cover", "contain"]).into());
+    put("position", one("position", &["center", "top", "bottom"]).into());
+    put("animation", one("animation", &["fade", "zoom", "slide", "none"]).into());
     for k in ["showCaption", "showDots", "showNav"] {
-        put(k, true.into(), &flag)?;
+        put(k, flag(k, true).into());
     }
     let ratio = match s["shape"].as_str()? {
         "portrait" => 0.75,
@@ -615,7 +624,9 @@ pub async fn popup(db: &Client, english: bool, say: &Texts) -> Option<Value> {
         "wide" => 16.0 / 9.0,
         _ => 0.0,
     };
-    let local = |u: &str| u.starts_with('/') && !u.starts_with("//") && u.len() <= 1000 && !u.chars().any(|c| js::is_ws(c) || "\"'<>\\".contains(c));
+    let clean = |u: &str| js::len16(u) <= 1000 && !u.chars().any(|c| js::is_ws(c) || "\"'<>\\".contains(c));
+    let local = |u: &str| u.starts_with('/') && !u.starts_with("//") && clean(u);
+    let far = |u: &str| clean(u) && u.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("https://")) && u.parse::<hyper::Uri>().is_ok_and(|u| u.host().is_some_and(|h| !h.is_empty()));
     let mut slides = Vec::new();
     for r in rows(
         db,
@@ -635,8 +646,6 @@ pub async fn popup(db: &Client, english: bool, say: &Texts) -> Option<Value> {
             if english && !en.is_empty() { en } else if !bn.is_empty() { bn } else { en }
         };
         let link = js::trim(text(&r, "link_url"));
-        // বাইরের ঠিকানা ঠিক কি না সেটা JS-এর URL পড়া দিয়ে ঠিক হয়
-        (link.is_empty() || local(link)).then_some(())?;
         let mut o = json!({ "id": r["id"] });
         if let Some(n) = stock {
             o["stock"] = n.into();
@@ -648,7 +657,7 @@ pub async fn popup(db: &Client, english: bool, say: &Texts) -> Option<Value> {
             o["title"] = words("title").into();
             o["text"] = words("text").into();
         }
-        o["link"] = text(&r, "link_url").into();
+        o["link"] = if local(link) || far(link) { text(&r, "link_url") } else { "" }.into();
         o["duration"] = Some(r["duration_seconds"].clone()).filter(|d| !d.is_null()).unwrap_or_else(|| 0.into());
         slides.push(o);
     }
@@ -677,7 +686,7 @@ mod tests {
 
     #[test]
     fn small_rules() {
-        assert_eq!((collate("a b", "a-b"), collate("Jili", "jili"), collate("PG", "pa"), collate("ক", "a")), (Some(Ordering::Less), Some(Ordering::Greater), Some(Ordering::Greater), None));
+        assert_eq!((collate("a b", "a-b"), collate("Jili", "jili"), collate("PG", "pa"), collate("ক", "a"), collate("Señor", "senora")), (Ordering::Less, Ordering::Greater, Ordering::Greater, Ordering::Greater, Ordering::Less));
         assert_eq!((stock_no("/images/popups/popup_02_a.png"), stock_no("/images/popups/offer-4-en.webp"), stock_no("/images/popups/offer-5-en.webp"), stock_no("/x.png")), (Some(2), Some(4), None, None));
         assert_eq!(fallback_art(&json!({ "name": "Teen Patti Live", "category": "table" })), "/images/games/fallback/poker.svg");
         assert_eq!((slug("PG Soft!"), category_key("E-Sports")), ("pg-soft".to_string(), Some("esports")));

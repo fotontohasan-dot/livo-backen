@@ -11,18 +11,17 @@ DB Live Casino-র আলাদা, আগে থেকে সম্পূর্
 ## কাঠামো
 
 ```
-services/dbGaming/definitions.js   প্রোভাইডার-ভিত্তিক path, প্যারামিটার নাম (⚠️ UNVERIFIED ডিফল্ট)
-services/dbGaming/config.js        env পড়া, problems/warnings, parent-code গার্ড
-services/dbGaming/signer.js        ৭টা সাইন পদ্ধতি (<P>_SIGN_MODE)
-services/dbGaming/client.js        সাইন করা HTTP কল, ফলাফল ব্যাখ্যা, টাকার কলে "uncertain" নিয়ম
-services/dbGaming/wallet.js        ট্রান্সফার ওয়ালেট (DB Live-এর একই সোনালি নিয়ম)
-services/dbGaming/index.js         launch / sweep / balances / health / resolver
-services/casinoProviders/{pandaSports,dbEsports,dbSlots}.js   লবি অ্যাডাপ্টার (dbGamingAdapter.js ফ্যাক্টরি)
-workers/dbGamingSync.js            বেট রেকর্ড sync + turnover/VIP/cashback ইফেক্ট + ট্রান্সফার যাচাই
-routes/dbGaming.js                 /api/db-gaming  (প্লেয়ার)
-routes/dbGamingAdmin.js            অ্যাডমিন JSON রুট
+server-rs/src/dbg.rs   প্রোভাইডার-ভিত্তিক path, প্যারামিটার নাম (⚠️ UNVERIFIED ডিফল্ট)
+server-rs/src/dbg.rs        env পড়া, problems/warnings, parent-code গার্ড
+server-rs/src/dbg.rs        ৭টা সাইন পদ্ধতি (<P>_SIGN_MODE)
+server-rs/src/dbg.rs        সাইন করা HTTP কল, ফলাফল ব্যাখ্যা, টাকার কলে "uncertain" নিয়ম
+server-rs/src/purse.rs        ট্রান্সফার ওয়ালেট (DB Live-এর একই সোনালি নিয়ম)
+server-rs/src/dbg.rs         launch / sweep / balances / health / resolver
+server-rs/src/sync.rs            বেট রেকর্ড sync + turnover/VIP/cashback ইফেক্ট + ট্রান্সফার যাচাই
+server-rs/src/wallets.rs                 /api/db-gaming  (প্লেয়ার)
+server-rs/src/moves.rs            অ্যাডমিন JSON রুট
 public/js/db-gaming-return.js      গেম থেকে ফিরলে ব্যালেন্স মেইন ওয়ালেটে ফেরত
-migrations/db_gaming.sql           dbg_accounts, dbg_transfers, dbg_bet_records, dbg_sync_state
+server-rs/sql/schema.sql           dbg_accounts, dbg_transfers, dbg_bet_records, dbg_sync_state
 ```
 
 ## টাকার প্রবাহ (ট্রান্সফার ওয়ালেট)
@@ -31,7 +30,7 @@ migrations/db_gaming.sql           dbg_accounts, dbg_transfers, dbg_bet_records,
 2. ডিপোজিট: আগে লোকাল ডেবিট + `pending` সারি (এক ট্রানজেকশনে), তারপর API কল।
 3. উইথড্র: প্রোভাইডার নিশ্চিত করলে তবেই মেইন ওয়ালেটে ক্রেডিট।
 4. অনিশ্চিত উত্তর (timeout, 5xx, অচেনা কোড) → `unknown` → `dbg_transfer_resolver` (৩০ সেকেন্ড পরপর) transfer query দিয়ে যাচাই → success / refund / `manual_review` (Telegram সতর্কবার্তা)।
-5. ফিরে এলে (`/games?from=<id>`) বা যেকোনো পেজে এলে `services/gameBalanceReturn.js` চিহ্ন রাখে: খোলা বাজি/অমীমাংসিত ট্রান্সফার না থাকলে ও ব্যালেন্স ২ মিনিট স্থির থাকলে পুরো ব্যালেন্স মেইন ওয়ালেটে ফেরে (জব `game_balance_return`); ইউজার চাইলে "এখনই ফেরত আনুন" বোতামে।
+5. ফিরে এলে (`/games?from=<id>`) বা যেকোনো পেজে এলে `server-rs/src/purse.rs` চিহ্ন রাখে: খোলা বাজি/অমীমাংসিত ট্রান্সফার না থাকলে ও ব্যালেন্স ২ মিনিট স্থির থাকলে পুরো ব্যালেন্স মেইন ওয়ালেটে ফেরে (জব `game_balance_return`); ইউজার চাইলে "এখনই ফেরত আনুন" বোতামে।
 
 লেজার টাইপ: `dbg_transfer_in` (−), `dbg_refund` (+), `dbg_transfer_out` (+)।
 
@@ -40,7 +39,7 @@ migrations/db_gaming.sql           dbg_accounts, dbg_transfers, dbg_bet_records,
 **Admin → Games → Providers → DB Provider Setup** (অ্যাডমিন প্যানেল → **Games → Providers → DB Provider Setup**, পারমিশন `settings_edit`)।
 DB Live, Panda Sports, DB eSports, DB Slots — প্রতিটার merchant code, key, currency, rate, sign mode এখানে বসানো যায়।
 
-- সেভ করা মান `provider_settings` টেবিলে থাকে; key/secret AES-256-GCM-এ এনক্রিপ্টেড (`utils/secretBox`, `SETTINGS_ENCRYPTION_KEY` বা `SESSION_SECRET` লাগে) এবং ব্রাউজারে কখনো ফেরত যায় না।
+- সেভ করা মান `provider_settings` টেবিলে থাকে; key/secret AES-256-GCM-এ এনক্রিপ্টেড (`server-rs/src/redact.rs`, `SETTINGS_ENCRYPTION_KEY` বা `SESSION_SECRET` লাগে) এবং ব্রাউজারে কখনো ফেরত যায় না।
 - অ্যাডমিনের মান server env-এর ওপরে চলে; মুছে দিলে আগের env মান ফিরে আসে। শুধু তালিকাভুক্ত key সেভ করা যায়।
 - সেভের পর যে প্রোভাইডারের আর কোনো সমস্যা নেই সেটা সাথে সাথে sync হয় — গেম লবিতে চলে আসে। web ও worker প্রতি ৬০ সেকেন্ডে টেবিল আবার পড়ে।
 - "Fill from DB 260908" বোতাম whitelisting ইমেইলের URL/merchant code খালি ঘরে বসায় (key নয়)।
@@ -68,12 +67,11 @@ DB Live, Panda Sports, DB eSports, DB Slots — প্রতিটার merchan
 
 ফলে Render-এ শুধু তিনটা বসালেই চালু: `PANDA_SPORTS_API_URL`, `PANDA_SPORTS_MERCHANT_CODE`, `PANDA_SPORTS_MD5_KEY`। নমুনায় শুধু user/create আছে —
 লগইন/ব্যালেন্স/ট্রান্সফার API-র signature-এ অন্য ফিল্ড লাগলে `PANDA_SPORTS_SIGN_FIELDS_<OP>` দিয়ে (কোড না বদলে) দিন।
-টেস্ট: `tests/unit/pandaSportsSignature.test.js`।
 
 ## Panda Sports — Single Wallet (প্রোভাইডার নিশ্চিত করেছে)
 
 Panda Sports-এর ডিফল্ট `PANDA_SPORTS_WALLET_MODE=single`: লঞ্চে টাকা পাঠানো হয় না, sweep হয় না। প্রোভাইডার নিজেই কলব্যাক দিয়ে টাকা কাটে/যোগ করে।
-কোড: `services/dbGaming/pandaSeamless.js`, রুট: `routes/pandaSportsCallback.js`, টেস্ট: `tests/integration/pandaSingleWallet.test.js`।
+কোড: `server-rs/src/seamless.rs`, রুট: `server-rs/src/seamless.rs`।
 
 প্রোভাইডারকে যে তিনটা URL দিতে হবে:
 
@@ -86,7 +84,7 @@ Panda Sports-এর ডিফল্ট `PANDA_SPORTS_WALLET_MODE=single`: লঞ
 - `transferType` 1 = যোগ, 2 = কাটা। bizType (ডকের উদাহরণ): 1 বেট, 2 সেটেলমেন্ট পেআউট, 3 বাতিল-ফেরত, 5 সেটেলমেন্ট রোলব্যাক। দিক শুধু `transferType` থেকে, তাই ২য় সেটেলমেন্টও কাজ করে।
 - একই `transferId` আবার এলে টাকা একবারই নড়ে, আগের উত্তরই ফেরত যায়। `transferId` (≤১৯ অঙ্ক) স্ট্রিং হিসেবেই রাখা হয়।
 - Callback Trade `status=0` → আমাদের করা কাটা/যোগ উল্টে দেওয়া হয়। `transferId` আগে না দেখে থাকলে মনে রাখা হয় (`panda_wallet_closed`), পরে সেই add/deduct এলে প্রত্যাখ্যাত (6002)।
-- ডকে Callback Trade-এ signature নেই → সুরক্ষা IP whitelist (`middleware/walletIpWhitelist.js`, টেস্ট IP `16.163.151.167`, `34.150.27.205`; প্রোডাকশনে `WALLET_ALLOWED_IPS`) + merchantCode।
+- ডকে Callback Trade-এ signature নেই → সুরক্ষা IP whitelist (`server-rs/src/seamless.rs`, টেস্ট IP `16.163.151.167`, `34.150.27.205`; প্রোডাকশনে `WALLET_ALLOWED_IPS`) + merchantCode।
 - ত্রুটি কোড ডকের Status Code টেবিল থেকে: 1003 sign fail, 2001 no merchant, 2002 no player, 2004 restricted, 3001 lack fund, 6001 invalid amount, 6002 transfer incorrect, 6004 transact no. unexist, 9001 system error।
 - নজরদারি (Render লগে খুঁজুন `panda-wallet`): `status-1-unknown-transfer` (প্রোভাইডার সফল বলছে কিন্তু আমরা পাইনি) আর `credit-reversal-shortfall` (ফেরত নেওয়ার মতো ব্যালেন্স ছিল না) — দুটোই হাতে দেখতে হবে।
 
@@ -96,10 +94,9 @@ Panda Sports-এর ডিফল্ট `PANDA_SPORTS_WALLET_MODE=single`: লঞ
 
 | অংশ | কোড |
 |---|---|
-| Single Wallet কলব্যাক | `services/dbGaming/esportsSeamless.js`, `routes/dbEsportsCallback.js` |
+| Single Wallet কলব্যাক | `server-rs/src/seamless.rs`, `server-rs/src/seamless.rs` |
 | register / login (বাইরের API) | `definitions.js` (`opFields`, `opExtras`, `transform`), `client.js` (`REQUEST_FORMAT=query`) |
-| বেট রেকর্ড pull | `services/dbGaming/esportsPull.js`, `workers/dbGamingSync.js` → `syncEsports()` |
-| টেস্ট | `tests/integration/esportsSingleWallet.test.js` |
+| বেট রেকর্ড pull | `server-rs/src/dbg.rs`, `server-rs/src/sync.rs` → `syncEsports()` |
 
 eSports merchant ব্যাকএন্ড → Merchant Management-এ বসাতে হবে:
 
@@ -123,10 +120,9 @@ eSports merchant ব্যাকএন্ড → Merchant Management-এ বস�
 
 | অংশ | কোড |
 |---|---|
-| এনভেলপ, লঞ্চ, গেম তালিকা, বেট রেকর্ড | `services/dbGaming/slotsApi.js` |
-| Single Wallet কলব্যাক | `services/dbGaming/slotsSeamless.js`, `routes/dbSlotsCallback.js` |
-| বেট sync | `workers/dbGamingSync.js` → `syncSlots()` |
-| টেস্ট | `tests/integration/slotsSingleWallet.test.js` |
+| এনভেলপ, লঞ্চ, গেম তালিকা, বেট রেকর্ড | `server-rs/src/dbg.rs` |
+| Single Wallet কলব্যাক | `server-rs/src/seamless.rs`, `server-rs/src/seamless.rs` |
+| বেট sync | `server-rs/src/sync.rs` → `syncSlots()` |
 
 - **এনভেলপ (উভয় দিকে):** `POST <path>?agent=&timestamp=(সেকেন্ড)&randno=(১০ অঙ্ক)&sign=`, বডি `text/plain` = Base64(AES-CBC/PKCS5(JSON, key=`DB_SLOTS_SECRET_KEY` ১৬ অক্ষর, iv=`DB_SLOTS_AES_IV`))। sign = MD5(agent+timestamp+key), শুরু/৯/১৭/শেষে ২টা করে এলোমেলো অক্ষর (৪০)। আমাদের callback-এর উত্তর `{code:1000,msg,data}` একই AES খামে এনক্রিপ্ট করে `text/plain` হিসেবে যায় (প্রোভাইডারের নির্দেশ: Electronic/Live এনক্রিপ্টেড, Sports/eSports plain); `DB_SLOTS_CALLBACK_RESPONSE=plain` দিলে সাধারণ JSON। প্রোভাইডারের API উত্তর JSON বা এনক্রিপ্টেড দুটোই পড়া যায়। টাকা **পয়সায় (分)**।
 - **আমাদের কল:** `/launchGame` (লবি) / `/launchGameById` (একটা গেম) — প্লেয়ারও এতেই তৈরি হয় (`memberPwd` = MD5, `deviceType` 0 win/1 mac/2 ios/3 android)। `/gameConfig` → লবিতে প্রতিটা গেমের কার্ড (status 2 = বন্ধ)। `/queryGameOrders` (Bet Info host) → ≤৩০ মিনিট, বেইজিং-দিনের সীমা পেরোয় না, ≤১ মাস।
@@ -145,11 +141,11 @@ API ডকুমেন্টগুলো (api-doc-2.dbsporxxxw1box.com, doc.p4x6
 - প্যারামিটারের নাম: `<P>_FIELD_ACCOUNT|AMOUNT|ORDER_NO|…`
 - কোড: `<P>_SUCCESS_CODES`, `<P>_EXISTS_CODES`, `<P>_REJECTED_CODES`, `<P>_NOT_FOUND_CODES`, `<P>_TRANSFER_SUCCESS_STATUSES`
 
-ডক পাওয়া গেলে ডিফল্টগুলো `services/dbGaming/definitions.js`-এ বসিয়ে দেওয়া ভালো।
+ডক পাওয়া গেলে ডিফল্টগুলো `server-rs/src/dbg.rs`-এ বসিয়ে দেওয়া ভালো।
 
 ## টেস্ট
 
 ```bash
-npx jest tests/unit/dbGamingClient.test.js tests/integration/dbGamingWallet.test.js tests/integration/dbGamingRoutes.test.js
+tests/parity/run.sh plain seamless launch
 ```
 ইন্টিগ্রেশন টেস্ট আসল Postgres ও একটা নকল প্রোভাইডার (প্রতিটা রিকোয়েস্টের সাইন যাচাই করে) ব্যবহার করে।

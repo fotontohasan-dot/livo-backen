@@ -1,7 +1,7 @@
 //! SSLCommerz-এর IPN (routes/payment.js /sslcommerz/ipn): গেটওয়ের কাছে যাচাই করে ডিপোজিট জমা।
 //!
 //! যাচাই আগে, তারপর সারি লক করে আবার দেখা হয় pending আছে কি না; তাই ধীর গেটওয়ে ডাটাবেস আটকে রাখে না আর একই টাকা দুবার জমা হয় না।
-//! টাকা দেওয়া শুরু (payments.rs Pay::Gateway) ও ব্রাউজারের ফেরাও এখানে। None = কিছুই হয়নি, Node মেটাবে।
+//! টাকা দেওয়া শুরু (payments.rs Pay::Gateway) ও ব্রাউজারের ফেরাও এখানে। None = কিছুই হয়নি, কারণটা turned.rs জানায়।
 use http_body_util::{BodyExt, Limited};
 use hyper::http::request::Parts;
 use hyper::{Request, Response};
