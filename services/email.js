@@ -171,7 +171,7 @@ async function sendVerificationEmail(email, verifyUrl) {
 }
 
 async function sendNewDeviceAlert(email, { username, deviceName, ip, location, time }) {
-  const timeStr = new Date(time).toLocaleString('bn-BD', { dateStyle: 'medium', timeStyle: 'short' });
+  const timeStr = new Date(time).toLocaleString('bn-BD', { dateStyle: 'medium', timeStyle: 'short', timeZone: require('../utils/businessTime').BUSINESS_TZ });
   await sendMailGuarded({
     from: `"BET420" <${MAIL_FROM_ADDRESS}>`,
     to: email,

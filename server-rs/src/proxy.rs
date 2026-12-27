@@ -72,6 +72,11 @@ fn unavailable() -> Response<Body> {
     r
 }
 
+/// ট্রানজ্যাকশন ধরে রাখা কাজগুলো থ্রেড বদলায় না, তাই নিজের থ্রেডে; যে চাইল সে চলে গেলেও শেষ হয়
+fn later(work: impl std::future::Future<Output = ()> + Send + 'static) {
+    let here = tokio::runtime::Handle::current();
+    tokio::task::spawn_blocking(move || here.block_on(work));
+}
 impl Node {
     /// চালু হয়ে শুনছে কি না
     pub async fn up(&self) -> bool {
@@ -106,11 +111,34 @@ impl Node {
         tokio::time::timeout(Duration::from_secs(5), ask).await.ok()?
     }
 
+    /// Node-এর ভেতরের খবরের লাইন (services/rustBus.js); ছিঁড়ে গেলে ফেরে
+    pub async fn events(&self, token: &str, mut each: impl FnMut(&str)) -> Option<()> {
+        let uri = format!("http://{}{}events", self.authority, crate::guard::INTERNAL);
+        let req = Request::builder().uri(uri).header("x-livo-gateway", token).body(full("")).ok()?;
+        let res = self.client.request(req).await.ok().filter(|r| r.status() == StatusCode::OK)?;
+        let (mut body, mut left) = (res.into_body(), Vec::new());
+        // ১৫ সেকেন্ডে অন্তত একটা খালি লাইন আসে
+        while let Ok(Some(Ok(f))) = tokio::time::timeout(Duration::from_secs(40), body.frame()).await {
+            let Ok(data) = f.into_data() else { continue };
+            left.extend_from_slice(&data);
+            while let Some(at) = left.iter().position(|b| *b == b'\n') {
+                let line: Vec<u8> = left.drain(..=at).collect();
+                if let Ok(t) = std::str::from_utf8(&line) {
+                    each(t);
+                }
+            }
+        }
+        Some(())
+    }
+
     /// COMMIT-এর পরের কাজ Node-কে দেওয়া (middleware/gatewayBans.js)। না পৌঁছালে আবার চেষ্টা; প্রতিটা ধাপ Node একবারই চালায়।
     pub fn after(&self, token: &str, a: crate::reads::After) {
         let uri = format!("http://{}{}after?kind={}&user={}&id={}&ip={}", self.authority, crate::guard::INTERNAL, a.kind, a.user, a.id, a.ip.map(|i| i.to_string()).unwrap_or_default());
         let (client, token) = (self.client.clone(), token.to_string());
-        tokio::spawn(async move {
+        later(async move {
+            if crate::after::paid(a.kind, a.user, a.id, a.ip).await {
+                return;
+            }
             for wait in [0, 1, 3, 10, 30] {
                 tokio::time::sleep(Duration::from_secs(wait)).await;
                 let Ok(req) = Request::builder().uri(&uri).header("x-livo-gateway", &token).body(full("")) else { return };
@@ -127,10 +155,14 @@ impl Node {
     /// account(), তবে উত্তরের অপেক্ষা ছাড়া; Node না পেলে আবার
     pub fn told(self: &std::sync::Arc<Self>, token: &str, what: serde_json::Value) {
         let (me, token) = (self.clone(), token.to_string());
-        tokio::spawn(async move {
+        later(async move {
+            let what = match crate::after::take(&what).await {
+                Ok(_) => return,
+                Err(left) => left,
+            };
             for wait in [0, 1, 3, 10, 30] {
                 tokio::time::sleep(Duration::from_secs(wait)).await;
-                if me.account(&token, what.clone()).await.is_some() {
+                if me.ask(&token, what.clone()).await.is_some() {
                     return;
                 }
             }
@@ -140,6 +172,19 @@ impl Node {
 
     /// লগইন ও রেজিস্ট্রেশনে Node-এর ভাগ: ডিভাইসের খাতা, জালিয়াতি খোঁজা, ইমেইল, সকেট বন্ধ। না পেলে None, কাজ আটকায় না।
     pub async fn account(&self, token: &str, what: serde_json::Value) -> Option<serde_json::Value> {
+        if what["kind"] == "report" {
+            return self.ask(token, what).await;
+        }
+        let (done, answer) = tokio::sync::oneshot::channel();
+        later(async move {
+            done.send(crate::after::take(&what).await).ok();
+        });
+        match answer.await.ok()? {
+            Ok(v) => Some(v),
+            Err(left) => self.ask(token, left).await,
+        }
+    }
+    async fn ask(&self, token: &str, what: serde_json::Value) -> Option<serde_json::Value> {
         let uri = format!("http://{}{}account", self.authority, crate::guard::INTERNAL);
         let req = Request::builder().method("POST").uri(uri).header(GATEWAY, token).header(header::CONTENT_TYPE, "application/json").body(full(what.to_string())).ok()?;
         let ask = async {

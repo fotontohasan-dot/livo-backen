@@ -1,6 +1,7 @@
 const { Server } = require("socket.io");
 const { pool } = require('../db');
 const dbContext = require('./dbContext');
+const rustBus = require('./rustBus');
 const { notifySupportMessage } = require('./telegramNotifications');
 const cache = require('./cache');
 const { guardBus } = require('./responseGuard');
@@ -124,6 +125,7 @@ let emitter = null;
 let emitterInitTried = false;
 
 function getEmitter() {
+  if (rustBus.enabled()) return rustBus.bus;
   if (emitter || emitterInitTried) return emitter;
   emitterInitTried = true;
   const enabled = String(process.env.REDIS_ENABLED || 'true').toLowerCase() !== 'false';
@@ -235,6 +237,7 @@ async function verifyUserState(userId) {
 // ban/demote/role বদল সঙ্গে সঙ্গে কার্যকর: cache মোছা + খোলা সংযোগ বন্ধ (room-এ থাকলে বার্তা পেতেই থাকত)
 function invalidateSocketAuth(userId) {
   socketAuthCache.delete(Number(userId));
+  if (rustBus.enabled()) rustBus.forget(userId);
   disconnectRoom(`user:${Number(userId)}`);
 }
 
@@ -280,6 +283,7 @@ function eventGate(socket) {
 }
 
 const initSocket = (server, sessionMiddleware) => {
+  if (rustBus.enabled()) return rustBus.bus; // সংযোগ ধরে সামনের Rust সার্ভার (server-rs/src/hub.rs)
   // ===== নিরাপত্তা: Socket.IO-র origin পলিসি এখন মূল অ্যাপের সাথে অভিন্ন =====
   // এখন utils/allowedOrigins.js-এর একই allow-list দুই লেয়ারেই প্রযোজ্য, আর fail-closed — তালিকায় না থাকলে সংযোগ
   // প্রত্যাখ্যাত।

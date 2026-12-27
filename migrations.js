@@ -3357,6 +3357,7 @@ function ownerPool() {
 }
 
 async function runMigrations() {
+  if (process.env.LIVO_SCHEMA === '1') { require('./services/startupState').markMigrationsCompleted(); return; } // সামনের Rust সার্ভার চালিয়ে এসেছে (server-rs/src/schema.rs)
   const owner = ownerPool();
   try { await runLocked(owner || appPool); } finally { if (owner) await owner.end().catch(() => {}); }
 }

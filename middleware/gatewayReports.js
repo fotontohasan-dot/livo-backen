@@ -18,6 +18,7 @@ const REPORTS = {
   telegramNames: () => ({ categoryLabels: svc('telegramConfig').CATEGORY_LABELS, categories: svc('telegramConfig').CATEGORIES }),
   sentry: () => svc('sentry').getStatus(),
   security: ({ ip, forwarded }) => svc('securityStatus').build({ ip, headers: { 'x-forwarded-for': forwarded } }),
+  queueStarted: () => svc('queue').isStarted(),
   cronStarted: () => svc('scheduler').isStarted(),
   cron: async () => svc('scheduler').listJobs(),
   backups: async ({ type }) => ({ backups: await svc('backupManager').listUsableBackups({ type }), encryptionEnabled: svc('backupManager').isEncryptionEnabled() }),

@@ -43,6 +43,41 @@ fn lost(_: ()) -> String {
     "ডাটাবেস".into()
 }
 
+/// লাইভ ক্যাসিনোর ওয়ালেটে এতটা টাকা আছে, বা আছে কি না জানা যায়নি
+pub async fn live_held(pool: &Arc<Db>, user: i32, least: f64) -> bool {
+    match house(pool, "db-live").await {
+        Ok(h) => purse(pool, h).still_has(user, least).await.unwrap_or(true),
+        Err(_) => true,
+    }
+}
+/// কোনো গেমের ওয়ালেটে টাকা থাকলে বা জানা না গেলে কারণটা (services/turnoverLowBalanceReset.js walletHoldReason)
+pub async fn held(pool: &Arc<Db>, user: i32, least: f64) -> Option<&'static str> {
+    if live_held(pool, user, least).await {
+        return Some("live_casino_wallet");
+    }
+    let list = async {
+        rows(
+            &**pool.get().await?,
+            "SELECT a.provider FROM dbg_accounts a WHERE a.user_id = $1 AND a.provider_created = true AND EXISTS (SELECT 1 FROM dbg_transfers t WHERE t.user_id = a.user_id AND t.provider = a.provider AND t.direction = 'in' AND t.status = 'success')",
+            &[&user],
+        )
+        .await
+    };
+    let Some(list) = list.await else { return Some("dbg_wallet_unknown") };
+    for a in list {
+        let Ok(h) = house(pool, a["provider"].as_str().unwrap_or("")).await else { return Some("dbg_wallet_unknown") };
+        if !h.moves() {
+            continue;
+        }
+        match purse(pool, h).still_has(user, least).await {
+            Ok(false) => {}
+            Ok(true) => return Some("dbg_wallet"),
+            Err(()) => return Some("dbg_wallet_unknown"),
+        }
+    }
+    None
+}
+
 // ---------- অনিশ্চিত ট্রান্সফার ----------
 #[derive(Default)]
 struct Tally([usize; 6]);

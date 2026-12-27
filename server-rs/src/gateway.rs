@@ -59,12 +59,24 @@ impl Store {
             tls: Arc::new(tls),
         })
     }
+    /// আটকে থাকা ডিপোজিটের ফল (services/gatewayReconcile.js): খোঁজ না পাওয়া আর শেষ না করা চেষ্টাও বাতিল
+    pub fn settled(&self, v: &Value, amount: f64) -> Verdict {
+        let status = v["status"].as_str().unwrap_or("").to_uppercase();
+        let round = |n: f64| (n + 0.5).floor();
+        let same = paid_amount(v).is_some_and(|g| round(g) == round(amount));
+        let currency = v["currency"].as_str().map_or_else(|| var("NODE_ENV").as_deref() != Ok("production"), |c| c.to_uppercase() == "BDT");
+        match status.as_str() {
+            "VALID" | "VALIDATED" if same && currency => Verdict::Paid,
+            "NOT_FOUND" | "FAILED" | "EXPIRED" | "CANCELLED" | "UNATTEMPTED" => Verdict::Failed,
+            _ => Verdict::Unsure,
+        }
+    }
     /// লগে শুধু কারণ, ঠিকানা নয়: ঠিকানায় স্টোরের পাসওয়ার্ড থাকে
     async fn validate(&self, val_id: &str) -> Option<Value> {
         self.ask(&format!("/validator/api/validationserverAPI.php?val_id={}&store_id={}&store_passwd={}&format=json", encode(val_id), encode(&self.id), encode(&self.password)), None).await
     }
     /// sslcommerz.js validateByTransactionId
-    async fn by_transaction(&self, tran: &str) -> Option<Value> {
+    pub async fn by_transaction(&self, tran: &str) -> Option<Value> {
         let raw = self.ask(&format!("/validator/api/merchantTransIDvalidationAPI.php?tran_id={}&store_id={}&store_passwd={}&format=json", encode(tran), encode(&self.id), encode(&self.password)), None).await?;
         let Some(e) = raw["element"].as_array().and_then(|l| l.first()).filter(|e| e.is_object()) else { return Some(json!({ "status": "NOT_FOUND", "amount": null, "raw": raw })) };
         let word = |k: &str| e.get(k).filter(|v| livo_core::js::truthy(v)).cloned();
@@ -137,7 +149,7 @@ impl Store {
 }
 
 #[derive(PartialEq, Debug)]
-enum Verdict {
+pub enum Verdict {
     Paid,
     Failed,
     /// অমিল বা অস্পষ্ট: pending থাকে

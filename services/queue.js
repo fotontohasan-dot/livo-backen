@@ -249,6 +249,8 @@ function startWorker() {
   }
   if (state.running) return;
   state.running = true;
+  // সামনের Rust সার্ভার কিউ চালায় (server-rs/src/queue.rs); এখানে শুধু জানানো হয় যে এই সার্ভারে চলার কথা
+  if (process.env.LIVO_QUEUE === '1') return;
   state.timer = setInterval(() => { tick().catch(() => {}); }, POLL_INTERVAL_MS);
   console.log(`[queue] worker started (poll every ${POLL_INTERVAL_MS}ms, batch ${BATCH_SIZE})`);
 }
@@ -488,6 +490,7 @@ module.exports = {
   startWorker,
   stopWorker,
   stopWorkerAndDrain,
+  isStarted: () => state.running,
   retryJob,
   retryAllFailed,
   getStats,

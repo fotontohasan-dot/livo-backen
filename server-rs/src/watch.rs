@@ -169,7 +169,6 @@ impl Spot {
             }
             "cache" => Page("admin/cache", json!({ "cacheStats": one("cache").await?, "cleared": q("cleared") })),
             "backups" => {
-                let got = a.report(json!([["backups", { "type": q("type") }]])).await?;
                 let error = match q("error") {
                     "" => "",
                     "load_failed" => "তথ্য লোড করা যায়নি — সার্ভার/ডেটাবেস ত্রুটি।",
@@ -182,7 +181,7 @@ impl Spot {
                     _ => "একটি সমস্যা হয়েছে।",
                 };
                 let mut v = json!({ "filterType": q("type"), "created": q("created"), "restored": q("restored"), "skipped": q("skipped"), "error": error });
-                v.as_object_mut()?.extend(got["backups"].as_object()?.clone());
+                (v["backups"], v["encryptionEnabled"]) = (crate::vault::list(db, q("type")).await?.into(), crate::vault::sealed().into());
                 Page("admin/backups", v)
             }
             "cron" => Page("admin/cron-jobs", json!({ "jobs": one("cron").await?, "recentLogs": rows(db, "SELECT * FROM cron_job_logs ORDER BY started_at DESC LIMIT 20", &[]).await?, "active": "cron-jobs" })),

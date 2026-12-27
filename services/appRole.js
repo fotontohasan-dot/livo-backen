@@ -78,6 +78,7 @@ async function verifyLogin(appUrl, role) {
  */
 async function ensureAppRole(env = process.env, { retries = 5, delayMs = 5000 } = {}) {
   warning = null;
+  if (env.LIVO_SCHEMA === '1') { warning = env.LIVO_ROLE_WARNING || null; return { ok: !warning, skipped: 'Rust' }; } // server-rs/src/schema.rs
   const password = String(env.APP_DB_PASSWORD || '').trim();
   if (!password) return { ok: false, skipped: 'APP_DB_PASSWORD সেট নেই' };
 

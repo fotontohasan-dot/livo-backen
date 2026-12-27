@@ -57,9 +57,11 @@ async function check() {
   after.users = [...new Set([...known, ...now])];
   const changes = before ? diff(before, after) : [];
   if (changes.length || direct.length) {
-    const detail = [...changes.map((c) => `বদলেছে: ${c}`), ...(direct.length ? [`নতুন ইউজার সরাসরি যুক্ত: ${direct.join(', ')}`] : [])].join('\n');
     await require('./auditLog').logEvent({ actorType: 'system', actorUsername: 'db-watch', action: 'DB_ACCESS_CHANGED', category: 'security', riskLevel: 'high', details: { changes, direct } });
-    await notify({ action: 'ডাটাবেসের অনুমতি বা সংযোগে বদল', detail: `${detail}\nডিপ্লয় বা নিজের কাজ না হলে docs/INCIDENT_PLAN.md দেখুন।` });
+    await notify({ title: 'ডাটাবেসের অনুমতি বা সংযোগে বদল', fields: [
+      ...changes.map((c) => ['বদলেছে', c]), ...(direct.length ? [['নতুন ইউজার সরাসরি যুক্ত', direct.join(', ')]] : []),
+      ['করণীয়', 'ডিপ্লয় বা নিজের কাজ না হলে docs/INCIDENT_PLAN.md দেখুন।']
+    ] });
   }
   if (!before || changes.length || direct.length) await pool.query('INSERT INTO site_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', [KEY, JSON.stringify(after)]);
   return { baseline: !before, changes, direct };

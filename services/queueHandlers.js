@@ -8,33 +8,8 @@ const emailService = require('./email');
 const { notifyTelegram } = require('./telegramNotify');
 
 // ==================== EMAIL (OTP, ভেরিফিকেশন, পাসওয়ার্ড রিসেট — সব একই 'email' টাইপে, payload.kind দিয়ে আলাদা) ====================
-queue.registerHandler('email', async (payload) => {
-  const { kind, to } = payload;
-  if (!to) throw new Error('email job payload-এ "to" নেই');
-
-  switch (kind) {
-    case 'otp':
-      await emailService.sendOTP(to, payload.otp);
-      break;
-    case 'password_reset':
-      await emailService.sendPasswordReset(to, payload.resetUrl, payload.ttlMinutes);
-      break;
-    case 'verification':
-      await emailService.sendVerificationEmail(to, payload.verifyUrl);
-      break;
-    case 'new_device':
-      await emailService.sendNewDeviceAlert(to, {
-        username: payload.username,
-        deviceName: payload.deviceName,
-        ip: payload.ip,
-        location: payload.location,
-        time: payload.time
-      });
-      break;
-    default:
-      throw new Error(`অজানা email job kind: "${kind}"`);
-  }
-});
+// একই তালিকা inline পথেরও, তাই কোনো ধরনের মেইল এক পথে চলে আর অন্য পথে আটকায় না
+queue.registerHandler('email', (payload) => emailService.deliverEmailJob(payload));
 
 // ==================== NOTIFICATION (in-app notifications টেবিলে ইনসার্ট + Telegram) ====================
 // আগে userIds-এর জন্য একটা লুপে আলাদা আলাদা INSERT চলত। জব ব্যর্থ হলে (queue.js পুরো জবটাই

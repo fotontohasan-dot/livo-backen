@@ -189,7 +189,7 @@ impl Desk<'_> {
     }
 
     /// উইথড্র বাতিল হলে কাটা টাকা ফেরত; ডিপোজিট বাতিলে টাকা নড়ে না
-    async fn refuse(&self, a: &Asked) -> Option<i32> {
+    pub async fn refuse(&self, a: &Asked) -> Option<i32> {
         if !a.deposit {
             self.coins(a, &a.amount).await?;
             self.ledger(a, &a.amount, "withdraw_refund", "উইথড্র বাতিল, ফেরত").await?;

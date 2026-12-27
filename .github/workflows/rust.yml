@@ -155,6 +155,7 @@ jobs:
         openssl genrsa -out $PARITY_NAGAD_KEY 2048 && export WALLET_CALLBACK_NAGAD_PUBLIC_KEY="$(openssl rsa -in $PARITY_NAGAD_KEY -pubout)"
         ./server-rs/target/release/livo_server & PID=$!
         for i in $(seq 60); do curl -sf localhost:4200/health >/dev/null && break; sleep 2; done
+        node tests/parity/launch.js
         node tests/parity/accounts.js
         node tests/parity/claims.js
         node tests/parity/bets.js
@@ -170,7 +171,6 @@ jobs:
         node tests/parity/casino.js
         node tests/parity/seamless.js
         node tests/parity/live.js
-        node tests/parity/launch.js
         node tests/parity/intl.js
         node tests/parity/pages.js
         node tests/parity/reads.js
@@ -334,6 +334,77 @@ jobs:
         for i in $(seq 60); do curl -sf localhost:4200/health >/dev/null && break; sleep 2; done
         node tests/parity/launch.js
         node tests/parity/syncJobs.js
+        kill -TERM $PID && wait $PID
+
+    - name: Compare money jobs, sockets, Telegram and backups with Node
+      env:
+        NODE_OPTIONS: -r ${{ github.workspace }}/tests/parity/stubGateway.js
+        PORT: 4200
+        NODE_INTERNAL_PORT: 4201
+        PUBLIC_APP_URL: http://localhost:4200
+        FRONTEND_URL: http://localhost:4200
+        NODE_ENV: development
+        FIREWALL_BAN_ENABLED: false
+        SSLCZ_STORE_ID: parity_store
+        SSLCZ_STORE_PASSWD: 'parity&pass word'
+        SSLCZ_FAKE_PORT: '4290'
+        GOOGLE_FAKE_PORT: '4291'
+        GOOGLE_CLIENT_ID: parity-app.apps.test
+        GOOGLE_CLIENT_SECRET: parity_google
+        PARITY_NAGAD_KEY: /tmp/nagad.pem
+        WALLET_CALLBACK_BKASH_SECRET: parity_wallet_BKASH
+        WALLET_CALLBACK_ROCKET_SECRET: parity_wallet_ROCKET
+        WALLET_CALLBACK_UPAY_SECRET: parity_wallet_UPAY
+        DISABLE_BACKGROUND_WORKER: true
+        SCORPIO_API_URL: http://127.0.0.1:4292/scorpio
+        SCORPIO_API_TOKEN: scorpio_test_token
+        DB_SLOTS_API_URL: 'http://127.0.0.1:4292/slots'
+        DB_SLOTS_MERCHANT_CODE: 'parity_slots'
+        DB_SLOTS_SECRET_KEY: 'A678Cb51413gyi66'
+        DB_SLOTS_AES_IV: '0102030405060708'
+        DB_SLOTS_ALLOWED_IPS: '198.51.100.0/24'
+        DB_ESPORTS_API_URL: 'http://127.0.0.1:4292/esports'
+        DB_ESPORTS_MERCHANT_CODE: '1790018173194'
+        DB_ESPORTS_SECRET_KEY: 'parity_esports_key'
+        DB_ESPORTS_ALLOWED_IPS: '198.51.100.9'
+        PANDA_SPORTS_API_URL: 'http://127.0.0.1:4292/panda'
+        PANDA_SPORTS_MERCHANT_CODE: 'parity_panda'
+        PANDA_SPORTS_MD5_KEY: 'parity_panda_key'
+        WALLET_ALLOWED_IPS_PANDA_SPORTS: '198.51.100.9'
+        DB_LIVE_API_URL: 'http://127.0.0.1:4292/live'
+        DB_LIVE_DATA_URL: 'http://127.0.0.1:4292/live'
+        DB_LIVE_MERCHANT_CODE: 'PARITY'
+        DB_LIVE_SECRET_KEY: '0123456789abcdef'
+        DB_LIVE_MD5_KEY: 'parity_live_key'
+        DB_LIVE_ALLOWED_IPS: '198.51.100.9'
+        TELEGRAM_FAKE_PORT: '4293'
+        BREVO_FAKE_PORT: '4293'
+        TELEGRAM_BOT_TOKEN: '1:parity'
+        TELEGRAM_ADMIN_CHAT_ID: '5550001'
+        TELEGRAM_ADMIN_USER_IDS: '5550001'
+        TELEGRAM_WEBHOOK_SECRET: parity_hook_secret
+        BREVO_API_KEY: xkeysib-parity
+        MAIL_FROM: no-reply@example.com
+        DB_LIVE_WALLET_MODE: 'transfer'
+        DB_ESPORTS_WALLET_MODE: 'transfer'
+        PANDA_SPORTS_WALLET_MODE: 'transfer'
+        PANDA_SPORTS_LAUNCH_MODE: 'iframe'
+        AUTO_RETURN_QUIET_SECONDS: '1'
+        LIVE_SYNC_PAGE_DELAY_MS: '0'
+        LIVE_TRANSFER_QUERY_DELAY_MS: '0'
+        LIVE_TRANSFER_NOTFOUND_GRACE_MS: '0'
+        DB_ESPORTS_TRANSFER_QUERY_DELAY_MS: '0'
+        DB_ESPORTS_NOT_FOUND_GRACE_MS: '0'
+        PANDA_SPORTS_TRANSFER_QUERY_DELAY_MS: '0'
+      run: |
+        openssl genrsa -out $PARITY_NAGAD_KEY 2048 && export WALLET_CALLBACK_NAGAD_PUBLIC_KEY="$(openssl rsa -in $PARITY_NAGAD_KEY -pubout)"
+        ./server-rs/target/release/livo_server & PID=$!
+        for i in $(seq 60); do curl -sf localhost:4200/health >/dev/null && break; sleep 2; done
+        node tests/parity/moneyJobs.js
+        node tests/parity/live-room.js
+        node tests/parity/queueWork.js
+        node tests/parity/vault.js
+        node tests/parity/schema.js
         kill -TERM $PID && wait $PID
 
     - name: Guard blocks banned addresses

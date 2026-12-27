@@ -130,7 +130,24 @@ pub fn proxy(name: &str) -> Option<String> {
 }
 
 /// (HTTP অবস্থা, বডি); 5xx আর 429 ব্যর্থতা হিসেবে গোনা হয়, কিন্তু উত্তর ফেরত যায়
+/// BREAKER_<NAME>_TIMEOUT_MS, নইলে BREAKER_TIMEOUT_MS, নইলে ৫ সেকেন্ড
+pub fn wait_ms(name: &str) -> u64 {
+    [format!("BREAKER_{}_TIMEOUT_MS", name.to_uppercase()), "BREAKER_TIMEOUT_MS".into()].iter().find_map(|k| number(k).filter(|n| *n > 0.0)).unwrap_or(5000.0) as u64
+}
 pub async fn call(db: &Arc<Db>, how: How<'_>, c: Call) -> Result<(u16, Vec<u8>), Fault> {
+    let way = proxy(how.name);
+    let name = how.name.to_string();
+    // কারণ লগে; ঠিকানা বা চাবি তাতে থাকে না
+    let work = async move {
+        c.send(way).await.map_err(|e| {
+            eprintln!("[vendor] {name}: {e}");
+            "fetch failed".to_string()
+        })
+    };
+    guarded(db, how, work).await
+}
+/// সময়সীমা, সার্কিট ব্রেকার ও অবস্থা লেখাসহ বাইরের একটা কাজ
+pub async fn guarded(db: &Arc<Db>, how: How<'_>, work: impl std::future::Future<Output = Result<(u16, Vec<u8>), String>>) -> Result<(u16, Vec<u8>), Fault> {
     let name = how.name.to_string();
     let mut probe = false;
     if how.breaker {
@@ -140,13 +157,9 @@ pub async fn call(db: &Arc<Db>, how: How<'_>, c: Call) -> Result<(u16, Vec<u8>),
             None => return Err(Fault { code: "CIRCUIT_OPEN", text: format!("{name}: circuit open — সার্ভিস সাময়িকভাবে বন্ধ, কিছুক্ষণ পরে আবার চেষ্টা করুন") }),
         }
     }
-    let out = match tokio::time::timeout(Duration::from_millis(how.wait_ms), c.send(proxy(&name))).await {
+    let out = match tokio::time::timeout(Duration::from_millis(how.wait_ms), work).await {
         Ok(Ok(r)) => Ok(r),
-        // কারণ লগে; ঠিকানা বা চাবি তাতে থাকে না
-        Ok(Err(e)) => {
-            eprintln!("[vendor] {name}: {e}");
-            Err(Fault { code: "", text: "fetch failed".into() })
-        }
+        Ok(Err(text)) => Err(Fault { code: "", text }),
         Err(_) if how.breaker => Err(Fault { code: "CIRCUIT_TIMEOUT", text: format!("{name}: {}ms-এর মধ্যে সাড়া আসেনি (timeout)", how.wait_ms) }),
         Err(_) => Err(Fault { code: "TIMEOUT", text: format!("গেটওয়ে {}ms-এর মধ্যে সাড়া দেয়নি (timeout)", how.wait_ms) }),
     };

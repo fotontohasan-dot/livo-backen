@@ -105,6 +105,7 @@ async function gracefulShutdown(signal) {
   if (runsWeb(activeRole)) {
     try {
       if (global.__bet420Server && typeof global.__bet420Server.closeIdleConnections === 'function') global.__bet420Server.closeIdleConnections();
+      require('./services/rustBus').close();
       const io = require('./services/socket').getIo();
       if (io) await new Promise((resolve) => io.close(() => resolve()));
     } catch (e) {}

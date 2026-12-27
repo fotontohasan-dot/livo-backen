@@ -1013,6 +1013,24 @@ impl Purse {
             }
         }
     }
+    /// মূল ব্যালেন্স কম মানেই টাকা শেষ নয়, গেমের ওয়ালেটেও থাকতে পারে (liveCasinoHold)। জানা না গেলে Err: ধরে নেওয়া হয় আছে
+    pub async fn still_has(&self, user: i32, least: f64) -> Result<bool, ()> {
+        let Some(a) = self.account(user).await.map_err(|_| ())?.filter(|a| a.created) else { return Ok(false) };
+        if matches!(*self.house, House::Live(_)) {
+            if self.one("SELECT 1 AS x FROM live_wallet_transfers WHERE user_id = $1 AND status IN ('pending','unknown','manual_review') LIMIT 1", &[&user]).await.map_err(|_| ())?.is_object() {
+                return Ok(true);
+            }
+            if !self.house.ready() {
+                return Ok(a.last.unwrap_or(0.0) >= least);
+            }
+        }
+        match self.ask_balance(&a).await {
+            Ok(n) => Ok(self.house.from_provider(n) >= least),
+            // প্রোভাইডারের কাছে অ্যাকাউন্টই নেই
+            Err(Oops::Api(r)) if matches!(*self.house, House::Live(_)) && r.code == "20001" => Ok(false),
+            Err(_) => Err(()),
+        }
+    }
     pub async fn open_bet(&self, user: i32) -> Done<bool> {
         Ok(self.one(&format!("SELECT 1 AS x FROM {} WHERE user_id = $1 AND is_settled = false AND is_void = false{} LIMIT 1", self.house.bets(), self.house.own()), &[&user]).await?.is_object())
     }

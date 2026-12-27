@@ -90,7 +90,7 @@ async fn streak(a: &Asked<'_>, id: i32) -> Option<Value> {
 }
 
 /// services/badges.js BADGES: (চিহ্ন, ছবি, নাম, বিবরণ, টাকা)
-const BADGES: [(&str, &str, &str, &str, i64); 11] = [
+pub const BADGES: [(&str, &str, &str, &str, i64); 11] = [
     ("first_bet", "🎯", "প্রথম বাজি", "প্রথমবার বাজি ধরেছেন", 20),
     ("bet_50", "🎲", "খেলোয়াড়", "৫০টি বাজি ধরেছেন", 100),
     ("bet_500", "🏅", "অভিজ্ঞ", "৫০০টি বাজি ধরেছেন", 500),

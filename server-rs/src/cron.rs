@@ -23,7 +23,7 @@ pub struct Job {
     retries: u32,
 }
 /// সংখ্যাগুলো services/scheduler.js-এর সাথে এক (নিচের টেস্টে মেলানো)
-pub const JOBS: [Job; 16] = [
+pub const JOBS: [Job; 24] = [
     Job { key: "casino_game_sync", every: 6 * HOUR, retries: 2 },
     Job { key: "casino_game_sync_missing", every: 10 * MIN, retries: 0 },
     Job { key: "integration_suspend_probe", every: MIN, retries: 0 },
@@ -39,6 +39,14 @@ pub const JOBS: [Job; 16] = [
     Job { key: "queue_cleanup", every: HOUR, retries: 1 },
     Job { key: "session_cleanup", every: HOUR, retries: 1 },
     Job { key: "ticket_reservation_expiry", every: 2 * MIN, retries: 1 },
+    Job { key: "gateway_deposit_reconcile", every: 15 * MIN, retries: 1 },
+    Job { key: "sms_deposit", every: MIN, retries: 0 },
+    Job { key: "pending_deposit_reminder", every: 5 * MIN, retries: 0 },
+    Job { key: "referral_loss_settle", every: 2 * MIN, retries: 1 },
+    Job { key: "cache_health_check", every: HOUR, retries: 1 },
+    Job { key: "turnover_low_balance_reset", every: MIN, retries: 1 },
+    Job { key: "security_watch", every: 10 * MIN, retries: 1 },
+    Job { key: "system_health_check", every: 15 * MIN, retries: 1 },
     Job { key: "turnover_expire", every: 10 * MIN, retries: 1 },
 ];
 impl Job {
@@ -57,7 +65,11 @@ impl Job {
 /// গেমের কাজ ব্যর্থ হলে মালিককে জানানো হয় (services/gameAlerts.js)
 const GAMES: [&str; 7] = ["casino_game_sync", "casino_game_sync_missing", "live_transfer_resolver", "game_balance_return", "live_bet_sync", "dbg_transfer_resolver", "dbg_bet_sync"];
 fn here(j: &Job) -> bool {
-    !(crate::catalog::node_only() && matches!(j.key, "casino_game_sync" | "casino_game_sync_missing" | "integration_suspend_probe"))
+    !(crate::catalog::node_only() && matches!(j.key, "casino_game_sync" | "casino_game_sync_missing" | "integration_suspend_probe")) && !(redis() && matches!(j.key, "cache_health_check" | "system_health_check"))
+}
+/// Redis বসানো থাকলে তার অবস্থা Node জানে
+fn redis() -> bool {
+    !std::env::var("REDIS_ENABLED").is_ok_and(|v| v.eq_ignore_ascii_case("false")) && ["REDIS_URL", "CACHE_REDIS_URL", "REDIS_HOST"].iter().any(|k| std::env::var(k).is_ok_and(|v| !v.is_empty()))
 }
 pub fn job(key: &str) -> Option<&'static Job> {
     JOBS.iter().find(|j| j.key == key && here(j))
@@ -168,6 +180,11 @@ async fn purge(db: &Client, table: &str) -> Result<u64, tokio_postgres::Error> {
 /// মেয়াদ পেরোনো টার্নওভারের বোনাস কাটা (services/turnover.js expireDue); ব্যালেন্সের বেশি কখনো কাটা হয় না
 async fn expire(db: &mut deadpool_postgres::Object, user: i32) -> Result<usize, tokio_postgres::Error> {
     let tx = db.transaction().await?;
+    let n = expire_in(&tx, user).await?;
+    tx.commit().await?;
+    Ok(n)
+}
+pub async fn expire_in(tx: &tokio_postgres::Transaction<'_>, user: i32) -> Result<usize, tokio_postgres::Error> {
     let coins: Option<String> = tx.query_opt("SELECT COALESCE(coins, 0)::text FROM users WHERE id = $1 FOR UPDATE", &[&user]).await?.map(|r| r.try_get(0)).transpose()?;
     let due = tx.query("SELECT id, COALESCE(bonus_amount, 0)::text FROM deposit_turnovers WHERE user_id = $1 AND status = 'active' AND expires_at IS NOT NULL AND expires_at <= NOW() ORDER BY id FOR UPDATE", &[&user]).await?;
     if due.is_empty() {
@@ -190,7 +207,6 @@ async fn expire(db: &mut deadpool_postgres::Object, user: i32) -> Result<usize, 
         &[&ids, &shares],
     )
     .await?;
-    tx.commit().await?;
     Ok(due.len())
 }
 
@@ -245,6 +261,14 @@ async fn attempts(pool: &Arc<Db>, job: &'static Job, by: &str) -> Ran {
             "live_bet_sync" => crate::sync::live(pool).await,
             "dbg_transfer_resolver" => crate::sync::gaming_transfers(pool).await,
             "dbg_bet_sync" => crate::sync::gaming(pool).await,
+            "gateway_deposit_reconcile" => crate::dues::gateway(pool, tz()).await,
+            "sms_deposit" => crate::phones::tick(pool, tz()).await,
+            "pending_deposit_reminder" => crate::phones::remind(pool, tz()).await,
+            "referral_loss_settle" => crate::referral::losses(pool).await,
+            "turnover_low_balance_reset" => crate::dues::low_balance(pool).await,
+            "security_watch" => crate::vigil::security(pool).await,
+            "system_health_check" => crate::vigil::health(pool).await,
+            "cache_health_check" => Ok("Redis কনফিগার করা নেই (ঐচ্ছিক, DB fallback দিয়ে চলছে)".into()),
             // ঘটনা ধরে যাচাই (লগইন, রেজিস্ট্রেশন, লেনদেন) আলাদা চলে; সব ইউজারের পর্যায়ক্রমিক স্ক্যান কখনো বানানো হয়নি, কাজটা বন্ধ থাকে
             "fraud_scan" => Ok("স্কিপ করা হয়েছে: এই জেনেরিক periodic fraud scan-এর জন্য বর্তমান fraud_scan হ্যান্ডলারে (event-ভিত্তিক kind প্রয়োজন) কোনো সমতুল্য নেই — পুনর্লিখন দরকার".into()),
             key => match pool.get().await {
@@ -289,6 +313,11 @@ async fn attempts(pool: &Arc<Db>, job: &'static Job, by: &str) -> Ran {
     Ran { status, message, ms }
 }
 
+/// ব্যবসার দিনের হিসাব যে সময় অঞ্চলে
+pub fn tz() -> &'static str {
+    static ZONE: LazyLock<String> = LazyLock::new(|| std::env::var("BUSINESS_TIMEZONE").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "Asia/Dhaka".into()));
+    &ZONE
+}
 /// Node-এর শিডিউলার চালু হলে তবেই এগুলোও চলে (শুধু web ভূমিকার সার্ভারে শিডিউলার নেই)
 pub async fn start(pool: Arc<Db>, node: Arc<Node>, token: String) {
     let mut on = false;
@@ -306,6 +335,7 @@ pub async fn start(pool: Arc<Db>, node: Arc<Node>, token: String) {
         // এই সার্ভারে শিডিউলার চলে না
         return;
     }
+    tokio::spawn(crate::vault::every_day(pool.clone()));
     println!("✅ Rust শিডিউলার: {}টা কাজ", JOBS.iter().filter(|j| here(j)).count());
     for (i, job) in JOBS.iter().filter(|j| here(j)).enumerate() {
         let pool = pool.clone();

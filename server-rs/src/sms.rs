@@ -30,10 +30,10 @@ const PER_MINUTE: i32 = 240;
 fn now() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64)
 }
-fn paisa(v: &str) -> Option<f64> {
+pub fn paisa(v: &str) -> Option<f64> {
     parser::to_paisa_json(&v.into()).as_f64()
 }
-fn taka(p: f64) -> String {
+pub fn taka(p: f64) -> String {
     format!("{:.2}", p / 100.0)
 }
 fn hexed(b: &[u8]) -> String {
@@ -242,12 +242,12 @@ async fn store(tx: &Transaction<'_>, device: i32, nonce: &str, e: &Event) -> Opt
     Some((id, ids))
 }
 /// "-12.50" → -1250
-fn paisa_signed(v: &str) -> f64 {
+pub fn paisa_signed(v: &str) -> f64 {
     v.parse::<f64>().map_or(0.0, |n| (n * 100.0).round())
 }
 
 /// `^\+?88(?=01)` বাদ
-fn number(n: &str) -> &str {
+pub fn number(n: &str) -> &str {
     let t = n.strip_prefix('+').unwrap_or(n);
     t.strip_prefix("88").filter(|r| r.starts_with("01")).unwrap_or(n)
 }

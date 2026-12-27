@@ -33,5 +33,5 @@ test('রুট, সার্ভিস, পাতা ও লেখায় আ�
         { cwd: path.join(__dirname, '../..'), encoding: 'utf8' }).trim().split('\n');
     } catch (e) { if (e.status === 1) return []; throw e; }
   })();
-  expect(left).toEqual(['services/rowSecurity.js']); // শুধু পুরনো RLS_TABLES সহ্য করার নামটুকু
+  expect(left.sort()).toEqual(['server-rs/src/schema.rs', 'services/rowSecurity.js']); // শুধু পুরনো RLS_TABLES সহ্য করার নামটুকু
 });

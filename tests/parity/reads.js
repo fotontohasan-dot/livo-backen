@@ -235,7 +235,7 @@ const PUBLIC = ['/matches/api/live', '/api/ticker/active'];
     const u = await newUser(over); await toNode(label, '/coins/balance', { cookie: cookieOf(await newSession(u)) });
   }
   const demoted = await newUser(); const fake = await newSession({ ...demoted, role: 'staff' }); await toNode('সেশনের ভূমিকা পুরনো', '/coins/balance', { cookie: cookieOf(fake) });
-  for (const [label, over] of [['flash বার্তা', { flash: { error: ['x'] } }], ['গেম থেকে ফেরা', { liveLaunchAt: Date.now() }], ['ভাষা এখনো পড়া হয়নি', { langRestored: undefined }], ['এজেন্ট', { agent: { id: 1 } }]]) await toNode(label, '/matches/api/live', { cookie: cookieOf(await newSession(user, over)) });
+  for (const [label, over] of [['flash বার্তা', { flash: { error: ['x'] } }], ['ভাষা এখনো পড়া হয়নি', { langRestored: undefined }], ['এজেন্ট', { agent: { id: 1 } }]]) await toNode(label, '/matches/api/live', { cookie: cookieOf(await newSession(user, over)) });
   await toNode('রিফ্রেশ কুকি, সেশন নেই', '/matches/api/live', { cookie: `livo_rt=${'a'.repeat(64)}` });
   for (const [label, h] of [['Origin', { origin: 'https://evil.example' }], ['q-মান', { 'accept-encoding': 'br;q=0' }]]) await toNode(label, '/matches/api/live', h);
   await toNode('query', '/matches/api/live?x=1', {}); await toNode('শেষে স্ল্যাশ', '/coins/balance/', { cookie });

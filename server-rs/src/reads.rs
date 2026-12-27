@@ -184,7 +184,7 @@ struct Live {
 pub struct Reads {
     pub db: std::sync::Arc<Db>,
     pub jobs: std::sync::Arc<Db>,
-    pub sessions: Sessions,
+    pub sessions: std::sync::Arc<Sessions>,
     pub accounts: Accounts,
     pub production: bool,
     pub pages_on: bool,
@@ -238,7 +238,7 @@ impl Reads {
             jobs: std::sync::Arc::new(Db::for_jobs()?),
             db: std::sync::Arc::new(Db::from_env()?),
             accounts: Accounts::from_env(),
-            sessions: Sessions::new(&var("SESSION_SECRET"), production).ok_or("SESSION_SECRET নেই")?,
+            sessions: std::sync::Arc::new(Sessions::new(&var("SESSION_SECRET"), production).ok_or("SESSION_SECRET নেই")?),
             production,
             // পাতার তারিখ সার্ভারের ঘড়ির অঞ্চলে লেখা হয়; UTC ছাড়া অন্য কিছু হলে Node
             pages_on: !var("RUST_PAGES").trim().eq_ignore_ascii_case("false") && matches!(var("TZ").as_str(), "" | "UTC" | "Etc/UTC"),
@@ -481,6 +481,9 @@ impl Reads {
         if crate::words::roomy(path) {
             let d = crate::words::find(path)?;
             return (self.pages_on && self.accounts.shared_tally() && plain_within(req, crate::words::LARGEST)).then_some(Action::Desk(d));
+        }
+        if path == "/admin/backups/upload" {
+            return (self.pages_on && self.accounts.shared_tally() && plain_within(req, crate::vault::BIGGEST)).then_some(Action::Desk(crate::keep::find(path)?));
         }
         small_and_plain(req).then_some(())?;
         if let Some(what) = crate::gateway::Return::find(path) {

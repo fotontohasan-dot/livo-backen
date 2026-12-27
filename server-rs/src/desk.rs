@@ -313,6 +313,10 @@ pub struct Done {
     /// খাতায় (admin_logs, activity_logs)
     pub log: Vec<Line>,
     pub jobs: Vec<Value>,
+    /// COMMIT-এর পরে যা চলে (ব্যাকআপ); তার ফলটাই তখন উত্তর
+    pub later: Option<crate::vault::Act>,
+    /// উত্তরে ফাইল: (নাম, ভেতরটা)
+    pub file: Option<(String, Vec<u8>)>,
 }
 impl Done {
     pub fn to(path: impl Into<String>) -> Done {
@@ -1046,9 +1050,9 @@ impl Reads {
         let origin = self.same_origin(h)?;
         let f = Fields::read(text("content-type")?, body)?;
         // ফাইল-ফর্মের জায়গায় Node ঠিকানাটা JSON-এ দেয়
-        let xhr = d.name == "roles-import" && text("x-requested-with")?.eq_ignore_ascii_case("xmlhttprequest");
+        let xhr = matches!(d.name, "roles-import" | "vault-upload") && text("x-requested-with")?.eq_ignore_ascii_case("xmlhttprequest");
         (xhr || text("x-requested-with")?.is_empty()).then_some(())?;
-        (f.1.is_none() || d.name == "roles-import").then_some(())?;
+        (f.1.is_none() || matches!(d.name, "roles-import" | "vault-upload")).then_some(())?;
         let mut db = self.db.get().await?;
         let admin = self.sessions.load_admin(h, &db).await?;
         let user: &User = admin.session.user.as_ref()?;
@@ -1121,6 +1125,17 @@ impl Reads {
             // COMMIT-এর ফল জানা নেই: আবার করলে দুবার হতে পারে
             return Some(broken());
         }
+        let done = match done.later {
+            Some(act) => {
+                // যে চাইল সে চলে গেলেও শেষ হয়
+                let (jobs, me, who, say, here) = (self.jobs.clone(), user.id, name.to_string(), say.clone(), tokio::runtime::Handle::current());
+                match tokio::task::spawn_blocking(move || here.block_on(crate::vault::act(&jobs, act, me, &who, &say))).await {
+                    Ok(d) => d,
+                    Err(_) => return Some(broken()),
+                }
+            }
+            None => done,
+        };
         let step = if d.code.is_empty() {
             Value::Null
         } else {
@@ -1163,6 +1178,10 @@ impl Reads {
             return Some(page.await.unwrap_or_else(broken));
         }
         let mut done = done;
+        if let Some((file, body)) = done.file {
+            let reply = Reply { origin, id: Some(id), content_type: "application/octet-stream", cache: Some("no-store, private"), download: Some(format!("attachment; filename=\"{file}\"")), ..Reply::json(body.into()) };
+            return Some(self.reply(h, reply, None, Some(&admin.session), quota).unwrap_or_else(broken));
+        }
         if xhr {
             done.json = json!({ "redirect": std::mem::take(&mut done.to) });
         }

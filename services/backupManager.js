@@ -777,7 +777,7 @@ async function runScheduledBackupsOnce({ intervalMs, runner = inBackup(runSchedu
 }
 
 function scheduleAutoBackup() {
-  if (scheduleHandle) return;
+  if (scheduleHandle || process.env.LIVO_QUEUE === '1') return; // সামনের Rust সার্ভার নেয় (server-rs/src/vault.rs)
   const hours = parseInt(process.env.BACKUP_SCHEDULE_HOURS || '24', 10);
   if (!hours || hours <= 0) return; // 0/negative দিয়ে বন্ধ করা যায়
   const intervalMs = hours * 60 * 60 * 1000;

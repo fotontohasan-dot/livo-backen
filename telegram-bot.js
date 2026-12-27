@@ -210,7 +210,8 @@ async function handleMessage(msg) {
 }
 
 // টেস্টে বা webhook secret ছাড়া বুট করলে Telegram-এ কোনো নেটওয়ার্ক কল যাবে না।
-if (process.env.NODE_ENV !== 'test') setWebhook();
+// সামনে Rust থাকলে সে বসায় (server-rs/src/bot.rs)
+if (process.env.NODE_ENV !== 'test' && process.env.LIVO_SOCKET !== '1') setWebhook();
 
 module.exports = {
   handleMessage,

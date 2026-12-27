@@ -45,6 +45,7 @@ mod render;
 mod payments;
 mod proxy;
 mod reads;
+mod schema;
 mod rewards;
 mod seamless;
 mod session;
@@ -62,6 +63,19 @@ mod wallet;
 mod wallets;
 mod watch;
 mod web;
+mod wire;
+mod dues;
+mod phones;
+mod referral;
+mod vigil;
+mod effects;
+mod fraud;
+mod mail;
+mod queue;
+mod hub;
+mod after;
+mod bot;
+mod vault;
 mod words;
 
 use bytes::Bytes;
@@ -144,6 +158,15 @@ impl App {
             return r;
         }
         if let Some(reads) = &self.reads {
+            if hub::on() && req.uri().path() == hub::PATH {
+                return hub::serve(req, reads.jobs.clone(), reads.sessions.clone(), &reads.origins).await;
+            }
+            if let Some(r) = hub::script(&req) {
+                return r;
+            }
+            if hub::on() && *req.method() == hyper::Method::POST && bot::PATHS.contains(&req.uri().path()) {
+                return self.telegram(reads, req, ip, peer).await;
+            }
             if let Some(r) = reads.serve(&req, ip).await {
                 return r;
             }
@@ -204,6 +227,24 @@ impl App {
         self.pass(req, peer).await
     }
 
+    async fn telegram(&self, reads: &reads::Reads, req: Request<Incoming>, ip: IpAddr, peer: IpAddr) -> Response<Body> {
+        static HITS: std::sync::LazyLock<limits::Counter> = std::sync::LazyLock::new(limits::Counter::default);
+        const MOST: limits::Limit = limits::Limit { max: 120, window: Duration::from_secs(60) };
+        let small = req.headers().get("content-length").and_then(|v| v.to_str().ok()?.parse::<u64>().ok()).is_some_and(|n| n <= 256 * 1024);
+        if !small || HITS.hit(limits::Who::ip(ip), &MOST).is_none() {
+            return self.pass(req, peer).await;
+        }
+        let (parts, body) = match whole(req).await {
+            Ok(p) => p,
+            Err(r) => return r,
+        };
+        let secret = parts.headers.get("x-telegram-bot-api-secret-token").and_then(|v| v.to_str().ok()).unwrap_or("");
+        match bot::hear(parts.uri.path(), secret, &body, &reads.jobs, &reads.business_tz) {
+            Some(r) => r,
+            None => self.pass(Request::from_parts(parts, full(body)), peer).await,
+        }
+    }
+
     /// লগইন, রেজিস্ট্রেশন, লগআউট
     async fn enter(&self, reads: &reads::Reads, door: accounts::Door, req: Request<Incoming>, ip: IpAddr, seen: usize, peer: IpAddr) -> Response<Body> {
         let (parts, body) = match whole(req).await {
@@ -231,7 +272,9 @@ impl App {
 
     /// পুরস্কার, বাজি, ডিপোজিট ও উইথড্র। Rust না মেটালে পড়া বডিসহ একই অনুরোধ Node-এ যায়; তখন কোনো টাকা নড়েনি।
     async fn act(&self, reads: &reads::Reads, action: reads::Action, req: Request<Incoming>, ip: IpAddr, peer: IpAddr) -> Response<Body> {
-        let (parts, body) = match whole(req).await {
+        // ব্যাকআপ ফাইল বড়, নেট ধীর হতে পারে
+        let slow = req.uri().path() == "/admin/backups/upload";
+        let (parts, body) = match whole_in(req, if slow { 900 } else { 15 }).await {
             Ok(p) => p,
             Err(r) => return r,
         };
@@ -388,8 +431,11 @@ impl App {
 
 /// ছোট বডি পুরোটা পড়া
 async fn whole(req: Request<Incoming>) -> Result<(hyper::http::request::Parts, Bytes), Response<Body>> {
+    whole_in(req, 15).await
+}
+async fn whole_in(req: Request<Incoming>, seconds: u64) -> Result<(hyper::http::request::Parts, Bytes), Response<Body>> {
     let (parts, body) = req.into_parts();
-    match tokio::time::timeout(Duration::from_secs(15), body.collect()).await {
+    match tokio::time::timeout(Duration::from_secs(seconds), body.collect()).await {
         Ok(Ok(b)) => Ok((parts, b.to_bytes())),
         _ => {
             let mut r = Response::new(full(""));
@@ -407,6 +453,8 @@ fn spawn_node(cfg: &config::Config, token: &str, cron: bool) -> std::io::Result<
         .env("BIND_HOST", "127.0.0.1")
         .env("LIVO_GATEWAY_TOKEN", token)
         .env("LIVO_CRON", if cron { cron::mine() } else { String::new() })
+        .env("LIVO_SOCKET", if hub::on() { "1" } else { "" })
+        .env("LIVO_QUEUE", if cron { "1" } else { "" })
         .env("TRUST_PROXY_HOPS", (cfg.hops + 1).to_string());
     // Rust হঠাৎ মারা গেলে Node যেন একা পড়ে না থাকে
     unsafe {
@@ -434,15 +482,36 @@ async fn run() -> Result<u8, BoxError> {
     if let Some(r) = &reads {
         sync::set_site(r.public_url.as_deref(), r.production);
         catalog::set_root(cfg.root.clone());
+        vault::set_root(cfg.root.clone());
     }
     let cron = reads.is_some() && !std::env::var("RUST_CRON").is_ok_and(|v| v.eq_ignore_ascii_case("false"));
+    if reads.is_some() && !std::env::var("RUST_SOCKET").is_ok_and(|v| v.eq_ignore_ascii_case("false")) {
+        hub::open();
+    }
     let mut node = spawn_node(&cfg, &token, cron)?;
     println!("✅ Rust সার্ভার পোর্ট {} ({}টা ফাইল), ভেতরে Node পোর্ট {}", cfg.port, assets.len(), cfg.node_port);
 
     let app = Arc::new(App { reads, node: Arc::new(proxy::Node::new(cfg.node_port, cfg.hops)), guard: guard::Guard::from_env(cfg.hops), cfg, assets, token, recheck: Notify::new() });
-    news::start(app.node.clone(), &app.token);
+    news::start(app.node.clone(), &app.token, app.reads.as_ref().map(|r| r.jobs.clone()));
+    if let Some(r) = &app.reads {
+        after::start(after::Side { pool: r.jobs.clone(), tz: r.business_tz.clone(), words: Arc::new(texts::Languages::new(&app.cfg.root)), root: app.cfg.root.clone() });
+        if hub::on() {
+            let db = r.jobs.clone();
+            tokio::spawn(async move { bot::register(&db).await });
+        }
+    }
     if let (true, Some(r)) = (cron, &app.reads) {
         tokio::spawn(cron::start(r.jobs.clone(), app.node.clone(), app.token.clone()));
+        tokio::spawn(queue::start(r.jobs.clone(), r.business_tz.clone(), app.node.clone(), app.token.clone()));
+    }
+    if hub::on() {
+        let a = app.clone();
+        tokio::spawn(async move {
+            loop {
+                a.node.events(&a.token, hub::relay).await;
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            }
+        });
     }
     let watcher = app.clone();
     tokio::spawn(async move { watcher.follow_bans().await });
@@ -496,6 +565,7 @@ async fn run() -> Result<u8, BoxError> {
     let _ = stop.send(true);
     open.close();
     let _ = tokio::time::timeout(Duration::from_secs(8), open.wait()).await;
+    queue::stop().await;
     if let Some(pid) = node.id().and_then(|p| i32::try_from(p).ok()) {
         unsafe { libc::kill(pid, code) };
     }
@@ -509,7 +579,31 @@ async fn run() -> Result<u8, BoxError> {
     })
 }
 
+/// ডাটাবেসের গঠন ও সীমিত ইউজার, সবার আগে। এখানে তখনো আর কোনো থ্রেড নেই, তাই পরিবেশের মান বদলানো নিরাপদ।
+fn schema_first() -> Result<(), String> {
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
+    let changes = rt.block_on(schema::prepare())?;
+    drop(rt);
+    for (name, value) in changes {
+        unsafe {
+            match value {
+                Some(v) => std::env::set_var(name, v),
+                None => std::env::remove_var(name),
+            }
+        }
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
+    let only = std::env::args().nth(1).is_some_and(|a| a == "migrate");
+    if let Err(e) = schema_first() {
+        eprintln!("❌ {e}");
+        return ExitCode::FAILURE;
+    }
+    if only {
+        return ExitCode::SUCCESS;
+    }
     let rt = match tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build() {
         Ok(rt) => rt,
         Err(e) => {

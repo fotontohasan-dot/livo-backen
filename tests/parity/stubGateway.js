@@ -9,3 +9,9 @@ if (process.env.NODE_ENV === 'development' && process.env.GOOGLE_FAKE_PORT) {
   class Fake extends Real { constructor(clientId, clientSecret, redirectUri) { super({ clientId, clientSecret, redirectUri, endpoints: { oauth2TokenUrl: `${at}/token`, oauth2FederatedSignonPemCertsUrl: `${at}/oauth2/v1/certs` } }); } }
   require.cache[require.resolve('google-auth-library')].exports = { ...lib, OAuth2Client: Fake };
 }
+
+// Telegram আর Brevo (ইমেইল): fakePosts.js-এর নকল সার্ভারে
+if (process.env.NODE_ENV === 'development' && process.env.TELEGRAM_FAKE_PORT) {
+  const real = globalThis.fetch; const at = `http://127.0.0.1:${process.env.TELEGRAM_FAKE_PORT}`;
+  globalThis.fetch = (url, o) => real(String(url).replace(/^https:\/\/api\.telegram\.org|^https:\/\/api\.brevo\.com/, at), o);
+}

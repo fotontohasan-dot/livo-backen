@@ -83,12 +83,8 @@ describe('Email reliability — new device alert', () => {
       registerHandler: (type, fn) => { captured[type] = fn; }
     }));
     // ইমেইল মডিউলটাও isolate করা হচ্ছে — নাহলে হ্যান্ডলার আসল SMTP-তে কল করে বসে
-    jest.doMock('../../services/email', () => ({
-      sendOTP: jest.fn(),
-      sendPasswordReset: jest.fn(),
-      sendVerificationEmail: jest.fn(),
-      sendNewDeviceAlert: (to, data) => { sent.push({ to, data }); return Promise.resolve(); }
-    }));
+    const { deliverEmailJob } = jest.requireActual('../../services/email');
+    jest.doMock('../../services/email', () => ({ deliverEmailJob: (p) => { sent.push(p); return Promise.resolve(); } }));
     jest.isolateModules(() => { require('../../services/queueHandlers'); });
     jest.dontMock('../../services/queue');
     jest.dontMock('../../services/email');
@@ -102,9 +98,9 @@ describe('Email reliability — new device alert', () => {
     });
     expect(sent.length).toBe(1);
     expect(sent[0].to).toBe('x@example.test');
-    expect(sent[0].data.deviceName).toBe('Chrome on Windows');
+    expect(sent[0].deviceName).toBe('Chrome on Windows');
 
-    await expect(captured.email({ kind: 'no_such_kind', to: 'x@example.test' })).rejects.toThrow();
-    await expect(captured.email({ kind: 'new_device' })).rejects.toThrow(); // "to" নেই
+    await expect(deliverEmailJob({ kind: 'no_such_kind', to: 'x@example.test' })).rejects.toThrow('no_such_kind');
+    await expect(deliverEmailJob({ kind: 'new_device' })).rejects.toThrow(); // "to" নেই
   });
 });

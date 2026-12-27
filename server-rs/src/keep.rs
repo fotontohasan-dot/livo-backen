@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use crate::accounts::unescape;
 use crate::admin::int;
 use crate::desk::{cut, some, Deed, Desk, Done};
+use crate::vault::Act;
 
 pub fn find(path: &str) -> Option<Deed> {
     let parts: Vec<&str> = path.strip_prefix("/admin/")?.split('/').collect();
@@ -20,8 +21,22 @@ pub fn find(path: &str) -> Option<Deed> {
             Some(Deed { name: if *what == "suspend" { "keep-suspend" } else { "keep-resume" }, permission: "system_diagnostics_manage", key: named(name).filter(|n| stoppable(n))?, side: true, ..Deed::default() })
         }
         ["security-status", "re-encrypt"] => Some(Deed { name: "keep-reseal", permission: "system_diagnostics_manage", recent: true, side: true, ..Deed::default() }),
+        ["backups", "create"] => vault("vault-create", "BACKUP_CREATE", 0),
+        ["backups", "upload"] => vault("vault-upload", "BACKUP_UPLOAD", 0),
+        ["backups", n, what] => {
+            let id = n.parse::<i32>().ok().filter(|i| *i > 0 && i.to_string() == *n)?;
+            match *what {
+                "download" => vault("vault-download", "BACKUP_DOWNLOAD", id),
+                "restore" => vault("vault-restore", "BACKUP_RESTORE", id),
+                "delete" => vault("vault-delete", "BACKUP_DELETE", id),
+                _ => None,
+            }
+        }
         _ => None,
     }
+}
+fn vault(name: &'static str, code: &'static str, id: i32) -> Option<Deed> {
+    Some(Deed { name, permission: "backups_manage", code, id, ..Deed::default() })
 }
 
 /// পেমেন্ট ও ওয়ালেট কখনো থামানো যায় না
@@ -118,6 +133,17 @@ impl Desk<'_> {
                     }
                 }
                 Done::to("/admin/security-status").say(self.say.get("asec_reenc_done").replacen("{n}", &moved.to_string(), 1)).job(self.audit("STORED_SECRETS_REENCRYPTED", "security", "high", json!({ "moved": moved })))
+            }
+            n if n.starts_with("vault-") => {
+                self.jobs?;
+                let act = match n {
+                    "vault-create" => Act::Create(f.text("type")?.into()),
+                    "vault-upload" => Act::Upload(f.file("file")?.to_vec()),
+                    "vault-download" => Act::Download(d.id),
+                    "vault-restore" => Act::Restore(d.id),
+                    _ => Act::Delete(d.id),
+                };
+                Done { later: Some(act), ..Done::default() }
             }
             "keep-scan" => self.scan().await?,
             _ => return None,

@@ -207,6 +207,13 @@ impl Sessions {
         Some(sid.to_string())
     }
 
+    /// সকেটের জন্য: (sid, সেশন); না থাকলে অতিথি
+    pub async fn plain(&self, h: &HeaderMap, db: &Client) -> Option<(String, Value)> {
+        let sid = self.verify(cookie(h, "connect.sid")?)?;
+        let row = db.query_opt("SELECT sess::text FROM user_sessions WHERE sid = $1 AND expire > NOW()", &[&sid]).await.noted()??;
+        Some((sid, serde_json::from_str(&row.try_get::<_, String>(0).noted()?).ok()?))
+    }
+
     /// বাইরের None = Node ঠিক করবে। ভেতরের None = কোনো সেশন নেই (নতুন অতিথি)।
     pub async fn load(&self, h: &HeaderMap, db: &Client) -> Option<Option<Session>> {
         if h.get_all(header::COOKIE).iter().count() > 1 || cookie(h, "livo_art").is_some() {

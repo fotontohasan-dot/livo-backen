@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const PATH = '/__livo/bans';
 const AFTER = '/__livo/after';
 const ACCOUNT = '/__livo/account';
+const EVENTS = '/__livo/events';
 const digest = (v) => crypto.createHash('sha256').update(String(v || '')).digest();
 
 /** নতুন ডিপোজিটের অনুরোধ: SMS এসে থাকলে অনুমোদন, নইলে অ্যাডমিনকে জানানো। @returns {Promise<boolean>} অনুমোদিত কি না */
@@ -120,12 +121,6 @@ const CHORES = {
     require('../services/email').sendQueuedEmail('verification', b.email, { verifyUrl: url }).catch((e) => console.error('resend-verification email error:', e.message));
     await require('../routes/auth').logSystemEvent(b.user, b.username, 'EMAIL_VERIFICATION_RESEND', b.line, b.ip);
   },
-  // গেম খোলা ও গেমের ওয়ালেট (server-rs/src/news.rs)
-  gamealert(b) {
-    const key = { job_failed: `job:${b.details.job}`, bet_sync_failed: `bet_sync:${b.provider}` }[b.alert];
-    require('../services/gameAlerts').alert(b.alert, b.provider || null, b.details, key ? { key } : undefined);
-  },
-  owner(b) { require('../services/telegramNotify').notifyTelegram(b.text).catch(() => {}); },
   limited(b) { require('../services/auditLog').logRateLimitExceeded({ ip: b.ip, userId: b.user, path: b.path, method: b.method, limiterName: b.limiter, userAgent: b.agent || null }); },
   async support(b) {
     const socket = require('../services/socket'); const telegram = require('../services/telegramNotifications');
@@ -220,8 +215,9 @@ function gatewayBans(token = process.env.LIVO_GATEWAY_TOKEN) {
   if (!token) return (req, res, next) => next();
   const expected = digest(token);
   return async (req, res, next) => {
-    if (![PATH, AFTER, ACCOUNT].includes(req.path) || !crypto.timingSafeEqual(digest(req.headers['x-livo-gateway']), expected)) return next();
+    if (![PATH, AFTER, ACCOUNT, EVENTS].includes(req.path) || !crypto.timingSafeEqual(digest(req.headers['x-livo-gateway']), expected)) return next();
     try {
+      if (req.path === EVENTS) return require('../services/rustBus').attach(res);
       if (req.path === AFTER) return await after(req, res);
       if (req.path === ACCOUNT) return req.method === 'POST' ? await account(req, res) : res.status(405).end();
       const ips = await require('../services/securityShield').blockedIps();

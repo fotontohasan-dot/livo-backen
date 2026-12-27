@@ -18,7 +18,10 @@ pub fn secret() -> Option<String> {
 /// data:image/png;base64,...
 pub fn image(secret: &str, name: &str) -> Option<String> {
     let url = format!("otpauth://totp/{ISSUER}%20({})?secret={secret}&issuer={ISSUER}", crate::member::encode(name));
-    let code = QrCode::encode_text(&url, QrCodeEcc::Medium).ok()?;
+    picture(&url)
+}
+pub fn picture(text: &str) -> Option<String> {
+    let code = QrCode::encode_text(text, QrCodeEcc::Medium).ok()?;
     let side = (code.size() as usize + 2 * EDGE) * DOT;
     let mut raw = Vec::with_capacity(side * (side + 1));
     for y in 0..side {
