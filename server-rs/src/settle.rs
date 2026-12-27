@@ -220,10 +220,9 @@ impl<'a> Book<'a> {
     /// মার্কেট বাতিল: সব অপেক্ষমাণ বাজির ঝুঁকির টাকা ফেরত, অ্যাকুমুলেটরে শুধু এই লেগটা বাদ (routes/admin.js voidMarketTx)।
     /// ফেরত: (কতগুলো, কত টাকা); মেটা মার্কেটে Some(None)
     pub async fn void(&mut self, market: i32, why: &str) -> Option<Option<(usize, f64)>> {
-        let m = rows(self.tx, "SELECT status FROM markets WHERE id = $1 FOR UPDATE", &[&market]).await?.pop()?;
-        if m["status"] == "settled" {
-            return Some(None);
-        }
+        let m = rows(self.tx, "SELECT status FROM markets WHERE id = $1 FOR UPDATE", &[&market]).await?.pop();
+        // নেই বা মেটানো হয়ে গেছে
+        let Some(_) = m.filter(|m| m["status"] != "settled") else { return Some(None) };
         let bets = self.bets(Some(market), None).await?;
         let (mut count, mut total) = (bets.len(), 0.0);
         for b in &bets {

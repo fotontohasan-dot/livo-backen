@@ -57,7 +57,7 @@ case "$GROUP" in
     export TELEGRAM_FAKE_PORT=4293 BREVO_FAKE_PORT=4293 TELEGRAM_BOT_TOKEN=1:parity TELEGRAM_ADMIN_CHAT_ID=5550001 TELEGRAM_ADMIN_USER_IDS=5550001
     export TELEGRAM_WEBHOOK_SECRET=parity_hook_secret BREVO_API_KEY=xkeysib-parity MAIL_FROM=no-reply@example.com
     TESTS="moneyJobs live-room queueWork houses vault schema" ;;
-  strange) TESTS=strange ;;
+  strange) export IDS=1,2,3,4,5,6; TESTS="strange odd" ;; # odd আগেরটার রাখা সারিগুলোতে কাজ চালায়
   guard) export FIREWALL_BAN_ENABLED=true; TESTS=guard ;;
   *) echo "অচেনা দল: $GROUP"; exit 2 ;;
 esac
