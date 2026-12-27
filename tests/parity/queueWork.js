@@ -2,7 +2,7 @@
 // পেছনের কাজের সারি (server-rs/src/queue.rs, effects.rs, fraud.rs, mail.rs): একই অবস্থায় একই কাজ একবার Rust-এর worker, একবার Node-এর worker
 // চালায়; খাতা, টাকা, পাঠানো ইমেইল/Telegram আর কাজের নিজের সারি (চেষ্টা, ভুল, আবার কখন) হুবহু এক কি না। Rust-এর worker আলাদা সার্ভারে (পোর্ট 4300)।
 const { spawn } = require('child_process'); const fs = require('fs'); const path = require('path');
-const { TAG, q, ok, snapshot, newUser, send, finish } = require('./twins'); const { J, one, rows, wait } = require('./deskTools'); require('./stubGateway'); /* Node-এর ভাগও নকল Telegram ও Brevo-তে যায় */ const posts = require('./fakePosts'); const queue = require('../../services/queue'); require('../../services/queueHandlers');
+const { TAG, q, ok, snapshot, newUser, send, finish } = require('./twins'); const { J, one, rows, wait, raise } = require('./deskTools'); require('./stubGateway'); /* Node-এর ভাগও নকল Telegram ও Brevo-তে যায় */ const posts = require('./fakePosts'); const queue = require('../../services/queue'); require('../../services/queueHandlers');
 const N = '2026-05-05'; const cases = []; const add = (label, make, o = {}) => cases.push({ label, make, ...o });
 const user = (o) => newUser({ coins: '1000.00', ...o }); const job = (type, payload, max = 3) => ({ type, payload, max });
 const step = async (ref, steps, day = '0 hours') => { for (const s of steps) await q('INSERT INTO effect_log (ref, step, created_at) VALUES ($1, $2, NOW() - $3::interval)', [ref, s, day]); };
@@ -63,7 +63,7 @@ async function look(c, sent) {
 const put = async (jobs) => { const ids = []; for (const j of jobs) ids.push((await one('INSERT INTO job_queue (type, payload, max_attempts, available_at) VALUES ($1, $2, $3, NOW() + INTERVAL \'1 day\') RETURNING id', [j.type, J(j.payload), j.max])).id); return ids; };
 
 (async () => {
-  await q("DELETE FROM job_queue WHERE status <> 'completed'"); await q("INSERT INTO telegram_settings (id, enabled, chat_id) VALUES (1, true, '5550001') ON CONFLICT (id) DO NOTHING").catch(() => {}); const mail = await posts.start(); const cron = await rows('SELECT key, enabled FROM cron_jobs'); await q('UPDATE cron_jobs SET enabled = false');
+  await raise(['users', 'bets', 'accumulators', 'ticket_orders', 'job_queue']); await q("DELETE FROM job_queue WHERE status <> 'completed'"); await q("INSERT INTO telegram_settings (id, enabled, chat_id) VALUES (1, true, '5550001') ON CONFLICT (id) DO NOTHING").catch(() => {}); const mail = await posts.start(); const cron = await rows('SELECT key, enabled FROM cron_jobs'); await q('UPDATE cron_jobs SET enabled = false');
   const log = fs.openSync('/tmp/queue-server.log', 'w'); const server = spawn(path.join(__dirname, '../../server-rs/target/release/livo_server'), [], { env: { ...process.env, PORT: '4300', NODE_INTERNAL_PORT: '4301', DISABLE_BACKGROUND_WORKER: 'false', BACKUP_SCHEDULE_HOURS: '0' }, cwd: path.join(__dirname, '../..'), stdio: ['ignore', log, log] });
   const got = cases.map(() => []);
   try {
