@@ -294,15 +294,25 @@ impl Reads {
         if route.needs_login() && user.is_none() {
             return None;
         }
-        let switches = self.switches(db).await?;
+        let me = match user {
+            Some(u) => Some(standing(u, db).await?),
+            None => None,
+        };
+        let agent = me.as_ref().is_some_and(|m| m.agent);
+        let mut switches = self.switches(db).await?;
+        if agent && !switches.maintenance {
+            if closed_to_agents(req.uri().path()) {
+                let quota = (&USER, self.general.hit(Who::User(user?.id), &USER)?);
+                self.sessions.touch(session.as_ref()?, db).await?;
+                return self.turned_away(req.uri().path(), h, session.as_ref()?, quota);
+            }
+            switches = switches.for_agent();
+        }
         if switches.maintenance || route.feature().is_some_and(|f| switches.features.get(f) != Some(&true)) {
             return None;
         }
 
-        let coins = match user {
-            Some(u) => Some(account(u, db).await?),
-            None => None,
-        };
+        let coins = me.map(|m| m.coins);
         let who = user.map_or_else(|| Who::ip(ip), |u| Who::User(u.id));
         let general = if user.is_some() { &USER } else { &GUEST };
         let mut quota = (general, self.general.hit(who.clone(), general)?);
@@ -554,11 +564,14 @@ impl Reads {
         let user = session.user.as_ref()?;
         let token = body_token.as_deref().filter(|t| !t.is_empty()).or(Some(text("x-csrf-token")?).filter(|t| !t.is_empty())).or(Some(text("x-xsrf-token")?))?;
         self.sessions.csrf_ok(&session, token).then_some(())?;
-        let switches = self.switches(&conn).await?;
+        let mut switches = self.switches(&conn).await?;
+        if standing(user, &conn).await?.agent {
+            closed_to_agents(req.uri.path()).eq(&false).then_some(())?;
+            switches = switches.for_agent();
+        }
         if switches.maintenance || action.features().iter().any(|f| switches.features.get(*f) != Some(&true)) {
             return None;
         }
-        account(user, &conn).await?;
         let encoding = accepted(h)?;
         let texts = self.texts.get(is_english(Some(&session), h))?;
         let bangla = self.texts.get(false)?;
@@ -834,19 +847,70 @@ pub fn request_id() -> Option<HeaderValue> {
     HeaderValue::from_str(&format!("{}-{}-{}-{}-{}", &x[..8], &x[8..12], &x[12..16], &x[16..20], &x[20..])).ok()
 }
 
-/// অ্যাকাউন্ট স্বাভাবিক হলে ব্যালেন্স; ব্যান, সেলফ-এক্সক্লুশন, পাসওয়ার্ড বদল বাকি, এজেন্টের ইউজার বা ভূমিকা বদলালে None
+pub struct Standing {
+    pub coins: String,
+    /// এজেন্টের ইউজার: শুধু খেলা আর নিজের হিসাব (middleware/agentUserGuard.js)
+    pub agent: bool,
+}
+/// অ্যাকাউন্ট স্বাভাবিক হলে তার অবস্থা; ব্যান, সেলফ-এক্সক্লুশন, পাসওয়ার্ড বদল বাকি, এজেন্ট ব্লক বা ভূমিকা বদলালে None
 /// (middleware/auth.js isAuth, agentUserGuard.js)
-pub async fn account(u: &User, db: &Client) -> Option<String> {
+pub async fn standing(u: &User, db: &Client) -> Option<Standing> {
     let row = db
         .query_opt(
-            "SELECT coins::text, COALESCE(role, '')::text FROM users
-              WHERE id = $1 AND agent_id IS NULL AND deleted_at IS NULL AND NOT COALESCE(is_banned, false)
+            "SELECT coins::text, COALESCE(role, '')::text, agent_id IS NOT NULL FROM users
+              WHERE id = $1 AND deleted_at IS NULL AND NOT COALESCE(is_banned, false) AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.id = agent_id AND a.is_blocked)
                 AND NOT COALESCE(must_reset_password, false) AND (self_exclude_until IS NULL OR self_exclude_until <= NOW())",
             &[&u.id],
         )
         .await
         .noted()??;
-    (row.try_get::<_, String>(1).noted()? == u.role).then(|| row.try_get(0).noted())?
+    (row.try_get::<_, String>(1).noted()? == u.role).then_some(())?;
+    Some(Standing { coins: row.try_get(0).noted()?, agent: row.try_get(2).noted()? })
+}
+/// সাধারণ সদস্যের কাজে; এজেন্টের ইউজার হলে None
+pub async fn account(u: &User, db: &Client) -> Option<String> {
+    standing(u, db).await.filter(|s| !s.agent).map(|s| s.coins)
+}
+/// এজেন্টের ইউজারের জন্য সবসময় বন্ধ ফিচার (services/agents.js AGENT_USER_BLOCKED_FEATURES)
+const CLOSED: [&str; 14] = ["deposit", "withdrawal", "vip", "cashback", "referral", "missions", "lucky_wheel", "daily_rewards", "free_bet", "leaderboard", "promotions", "live_chat", "tournaments", "tickets"];
+/// ফিচারে বাঁধা নয় এমন বন্ধ ঠিকানা (agentUserGuard.js isBlockedPath)
+pub fn closed_to_agents(path: &str) -> bool {
+    let path = path.to_lowercase();
+    let path = path.trim_end_matches('/');
+    let under = |p: &str| path.strip_prefix(p).is_some_and(|r| r.is_empty() || r.starts_with('/'));
+    if under("/profile") {
+        return !matches!(path, "/profile" | "/profile/history" | "/profile/stats" | "/profile/transactions" | "/profile/account-record" | "/profile/api/balance");
+    }
+    if under("/coins") {
+        return path != "/coins/balance";
+    }
+    ["/payment", "/extra", "/chat", "/help-center", "/tickets", "/tournaments", "/leaderboard", "/promotions", "/bonus"].into_iter().any(under)
+}
+impl Switches {
+    pub fn for_agent(mut self) -> Switches {
+        for k in CLOSED {
+            self.features.insert(k.into(), false);
+        }
+        self
+    }
+}
+/// middleware/featureGate.js wantsJson
+fn wants_json(path: &str, h: &HeaderMap) -> bool {
+    let text = |n: &str| h.get(n).and_then(|v| v.to_str().ok()).unwrap_or("");
+    path.contains("/api/") || text("x-requested-with").eq_ignore_ascii_case("xmlhttprequest") || (text("accept").contains("application/json") && !text("accept").contains("text/html")) || text("content-type").contains("application/json")
+}
+impl Reads {
+    /// এজেন্টের ইউজার বন্ধ জায়গায় গেলে (শুধু GET)
+    pub fn turned_away(&self, path: &str, h: &HeaderMap, session: &Session, quota: (&Limit, (u32, u64))) -> Option<Response<Body>> {
+        let accept = h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("");
+        let reply = if wants_json(path, h) {
+            let why = self.texts.get(is_english(Some(session), h))?.get("agent_user_not_allowed");
+            Reply { status: StatusCode::FORBIDDEN, ..Reply::json(json!({ "ok": false, "success": false, "error": why, "message": why }).to_string().into()) }
+        } else {
+            Reply::found(if path.to_lowercase().starts_with("/profile") { "/profile" } else { "/" }.into(), accept)
+        };
+        self.reply(h, reply, None, Some(session), quota)
+    }
 }
 
 /// routes/matches.js GET /api/live-এর একই ক্যোয়ারি; সময় ISO লেখায়

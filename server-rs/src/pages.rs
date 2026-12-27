@@ -13,7 +13,7 @@ use crate::limits::{Who, GUEST, MODALS, USER};
 use crate::lobby::{self, Lobby};
 use crate::member::{self, Query};
 use crate::pg::{first, rows};
-use crate::reads::{account, Reads, Reply};
+use crate::reads::{closed_to_agents, standing, Reads, Reply};
 use crate::session::{is_english, User};
 use crate::texts::Texts;
 use crate::wallet;
@@ -567,12 +567,21 @@ impl Reads {
         if page.needs_login() && user.is_none() {
             return None;
         }
-        let switches = self.switches(db).await?;
+        let tied = match user {
+            Some(u) => standing(u, db).await?.agent,
+            None => false,
+        };
+        let mut switches = self.switches(db).await?;
+        if tied && !switches.maintenance {
+            if closed_to_agents(path) {
+                let quota = (&USER, self.general.hit(Who::User(user?.id), &USER)?);
+                self.sessions.touch(session.as_ref()?, db).await?;
+                return self.turned_away(path, h, session.as_ref()?, quota);
+            }
+            switches = switches.for_agent();
+        }
         if switches.maintenance || page.feature(path).is_some_and(|f| switches.features.get(f) != Some(&true)) {
             return None;
-        }
-        if let Some(u) = user {
-            account(u, db).await?;
         }
         let limit = if user.is_some() { &USER } else { &GUEST };
         let who = user.map_or_else(|| Who::ip(ip), |u| Who::User(u.id));
@@ -594,7 +603,8 @@ impl Reads {
             return None;
         }
         let referrer = crate::session::cookie(h, "ref_code").filter(|v| (1..=40).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))).unwrap_or("");
-        let (view, own) = page.data(&Asked { db, user, say: &say, tz: &self.business_tz, query: &query, sid: session.as_ref().map(|s| s.sid()), base_url: base, max_age_ms: self.max_age_ms, english, in_app, referrer, lobby: &self.lobby, languages: &self.texts, node: None, path, from: ("", "") }).await?;
+        let ask = Asked { db, user, say: &say, tz: &self.business_tz, query: &query, sid: session.as_ref().map(|s| s.sid()), base_url: base, max_age_ms: self.max_age_ms, english, in_app, referrer, lobby: &self.lobby, languages: &self.texts, node: None, path, from: ("", "") };
+        let (view, own) = if tied && path == "/profile" { ("agent/account", own_account(&ask).await?) } else { page.data(&ask).await? };
 
         let mut raw = [0u8; 40];
         getrandom::fill(&mut raw).ok()?;
@@ -642,6 +652,9 @@ impl Reads {
         ] {
             data.insert(k.into(), v);
         }
+        if tied {
+            data.insert("isAgentUser".into(), true.into());
+        }
         // app.js এই তিনটা CSRF ও ক্যাশের নিয়মের আগেই দেয়
         let bare = matches!(view, "privacy" | "terms" | "rules");
         if bare {
@@ -685,6 +698,19 @@ impl Reads {
         }
         Some(r)
     }
+}
+
+/// এজেন্টের ইউজারের প্রোফাইল: ব্যালেন্স আর এজেন্টের দেওয়া-নেওয়া (agentUserGuard.js renderAccount)
+async fn own_account(a: &Asked<'_>) -> Option<Value> {
+    let id = a.user?.id;
+    let me = first(a.db, "SELECT username, coins FROM users WHERE id = $1", &[&id]).await?;
+    let tx = rows(a.db, "SELECT amount, type, created_at FROM coin_transactions WHERE user_id = $1 AND type IN ('agent_credit','agent_debit') ORDER BY created_at DESC, id DESC LIMIT 50", &[&id]).await?;
+    let (mut given, mut taken) = (0.0, 0.0);
+    for t in &tx {
+        let n = crate::admin::dec(&t["amount"])?;
+        if t["type"] == "agent_credit" { given += n } else { taken += n.abs() }
+    }
+    Some(json!({ "me": me, "tx": tx, "totals": { "given": livo_core::js::num(given), "taken": livo_core::js::num(taken) }, "currentPage": "profile" }))
 }
 
 #[cfg(test)]

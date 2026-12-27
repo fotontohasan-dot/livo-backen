@@ -383,8 +383,10 @@ impl Reads {
     async fn logout(&self, req: &Parts, db: &Client, session: Session, origin: Option<&str>, node: &Node, token: &str) -> Option<Response<Body>> {
         let h = &req.headers;
         let user = session.user.as_ref()?.id;
-        // এজেন্টের ইউজার নিজের এজেন্টের পাতায় ফেরে, সেটা Node জানে
-        db.query_opt("SELECT 1 FROM users WHERE id = $1 AND agent_id IS NULL", &[&user]).await.noted()??;
+        // এজেন্টের ইউজার নিজের এজেন্টের লগইন-পাতায় ফেরে
+        let row = db.query_opt("SELECT a.user_link_code::text, COALESCE(a.is_blocked, false) FROM users u LEFT JOIN agents a ON a.id = u.agent_id WHERE u.id = $1", &[&user]).await.noted()??;
+        let home = row.try_get::<_, Option<String>>(0).noted()?.filter(|c| !c.is_empty()).map_or("/login".to_string(), |c| format!("/p/{c}"));
+        (!row.try_get::<_, bool>(1).noted()?).then_some(())?;
         if self.switches(db).await?.maintenance {
             return None;
         }
@@ -400,7 +402,7 @@ impl Reads {
         .noted()?;
         node.account(token, json!({ "kind": "logout", "sid": session.sid() })).await;
         let get = req.method == hyper::Method::GET;
-        let mut reply = Reply { origin, cache: get.then_some("no-store, private"), ..Reply::found("/login".into(), accept(h)) };
+        let mut reply = Reply { origin, cache: get.then_some("no-store, private"), ..Reply::found(home, accept(h)) };
         reply.cookies.push(self.sessions.forget("livo_rt"));
         self.reply(h, reply, None, None, quota)
     }
