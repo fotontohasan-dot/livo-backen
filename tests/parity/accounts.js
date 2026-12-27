@@ -6,7 +6,7 @@ const bcrypt = require('bcryptjs');
 const { RUST, NODE, SITE, TAG, CSRF, FORM, q, ok, send, newUser, finish } = require('./twins');
 
 const PASS = 'Kothin#Pass&9 +%'; const HASH = bcrypt.hashSync(PASS, 12);
-const { newIp, run, count, sign, guest, sidOf, shape, session, traces, settle, UA, visit } = require('./visitors'); const post = visit;
+let nameN = 0; const { newIp, run, count, sign, guest, sidOf, shape, session, traces, settle, UA, visit } = require('./visitors'); const post = visit;
 const hits = async (ip) => (await q('SELECT split_part(key, $2, 2) AS k, hits FROM rate_limits WHERE key LIKE $1 ORDER BY key', [`rl:login:%ip:${ip}`, 'rl:login:'])).rows.map((r) => `${r.k.split(':')[0]}=${r.hits}`).join();
 
 /** একই ধরনের দুই অ্যাকাউন্টে একই লগইন */
@@ -58,7 +58,7 @@ let mail = 0; const email = () => ({ email: `${TAG}.${mail++}@Example.com`.toLow
   const nocsrf = await post(RUST, '/login', await guest(), { identifier: 'x', password: 'y', _csrf: 'cd'.repeat(24) }); ok(!nocsrf.rust && nocsrf.status === 403, `ভুল টোকেন: ${nocsrf.status}`);
 
   // ---- সীমা পাশ কাটানো যায় না ----
-  const target = async () => { const name = `${TAG}t${count()++}`; const u = await newUser({ username: name }); await q('UPDATE users SET password = $2 WHERE id = $1', [u.id, HASH]); return name; };
+  const target = async () => { const name = `${TAG}t${nameN++}`; const u = await newUser({ username: name }); await q('UPDATE users SET password = $2 WHERE id = $1', [u.id, HASH]); return name; };
   const one = await target(); const ip1 = newIp(); const seq = []; for (let i = 0; i < 9; i++) seq.push((await post(RUST, '/login', await guest(), { identifier: one, password: `x${i}` }, { ip: ip1 })).rust);
   const after8 = await post(RUST, '/login', await guest(), { identifier: one, password: PASS }, { ip: newIp() }); ok(seq.slice(0, 8).every(Boolean) && !seq[8] && !after8.rust && after8.headers.location === '/login' , `৮ ভুলের পর ঠিক পাসওয়ার্ডেও CAPTCHA: ${seq} ${after8.rust} ${after8.headers.location}`);
   const two = await target(); const ip2 = newIp(); const salvo = await Promise.all(Array.from({ length: 40 }, async (_, i) => post(RUST, '/login', await guest(), { identifier: two, password: i === 39 ? PASS : `x${i}` }, { ip: ip2 })));
