@@ -3795,6 +3795,21 @@ CREATE INDEX IF NOT EXISTS idx_payment_requests_deposit_number ON payment_reques
 INSERT INTO sms_settings (id) VALUES (1) ON CONFLICT DO NOTHING;
 --;;
 
+-- পরিচয়পত্র যাচাই (KYC) বাদ, মালিকের সিদ্ধান্তে তার জমা তথ্যও মোছা হয় (নাম, নম্বর, জন্মতারিখ)।
+-- users-এর কলাম দুটো থাকে, শুধু মান মোছে: আগের ভার্সনের সার্ভার লগইনে কলামটা পড়ে, ডিপ্লয়ের সময় বা ফেরালে তার লাগে।
+DROP TABLE IF EXISTS kyc_requests;
+--;;
+DO $m$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'kyc_status') THEN
+    UPDATE users SET kyc_status = 'none' WHERE kyc_status <> 'none';
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'age_verified') THEN
+    UPDATE users SET age_verified = false WHERE age_verified;
+  END IF;
+END $m$;
+--;;
+
 -- অ্যাপের সীমিত ইউজার লগ ও টাকার খাতা শুধু লিখতে ও পড়তে পারে
 DO $do$
 DECLARE

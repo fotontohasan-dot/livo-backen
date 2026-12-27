@@ -3332,6 +3332,18 @@ async function applyMigrations(pool) {
     // SMS মিলিয়ে ডিপোজিট অটো-অ্যাপ্রুভ (docs/SMS_DEPOSIT.md)
     await require('./services/smsDeposit/schema').applySmsSchema(pool);
 
+    // পরিচয়পত্র যাচাই (KYC) বাদ, মালিকের সিদ্ধান্তে তার জমা তথ্যও মোছা হয়। users-এর কলাম থাকে, শুধু মান মোছে (server-rs/sql/schema.sql)
+    await pool.query('DROP TABLE IF EXISTS kyc_requests');
+    await pool.query(`DO $m$
+    BEGIN
+      IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'kyc_status') THEN
+        UPDATE users SET kyc_status = 'none' WHERE kyc_status <> 'none';
+      END IF;
+      IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'age_verified') THEN
+        UPDATE users SET age_verified = false WHERE age_verified;
+      END IF;
+    END $m$;`);
+
     // অ্যাপের সীমিত ইউজার লগ ও টাকার খাতা শুধু লিখতে ও পড়তে পারে
     await require('./services/logPrivileges').protectLogTables(pool);
     // RLS_TABLES-এর টেবিলে সারি-ভিত্তিক সুরক্ষা চালু, বাকিগুলোয় বন্ধ
