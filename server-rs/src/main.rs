@@ -14,6 +14,7 @@ mod edit;
 mod entry;
 mod ewallet;
 mod gateway;
+mod google;
 mod guard;
 mod judge;
 mod limits;
@@ -48,6 +49,7 @@ mod till;
 mod totp;
 mod wallet;
 mod watch;
+mod web;
 mod words;
 
 use bytes::Bytes;
@@ -152,6 +154,9 @@ impl App {
                 if let Some(r) = reads.verify_email(t, &req, ip).await {
                     return r;
                 }
+            }
+            if let Some(r) = reads.google(&req, ip, &self.node, &self.token).await {
+                return r;
             }
             let door = matches!(req.uri().path(), "/login" | "/register" | "/logout" | "/forgot-password").then(|| reads.door(req.method(), req.uri().path())).flatten();
             let seen = if matches!(req.uri().path(), "/login" | "/register" | "/forgot-password") { reads.accounts.see(ip) } else { 0 };

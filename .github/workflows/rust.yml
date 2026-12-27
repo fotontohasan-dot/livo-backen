@@ -121,6 +121,9 @@ jobs:
         SSLCZ_STORE_ID: parity_store
         SSLCZ_STORE_PASSWD: 'parity&pass word'
         SSLCZ_FAKE_PORT: '4290'
+        GOOGLE_FAKE_PORT: '4291'
+        GOOGLE_CLIENT_ID: parity-app.apps.test
+        GOOGLE_CLIENT_SECRET: parity_google
         PARITY_NAGAD_KEY: /tmp/nagad.pem
         WALLET_CALLBACK_BKASH_SECRET: parity_wallet_BKASH
         WALLET_CALLBACK_ROCKET_SECRET: parity_wallet_ROCKET
@@ -181,6 +184,7 @@ jobs:
         node tests/parity/tele.js
         node tests/parity/keep.js
         node tests/parity/moves.js
+        node tests/parity/google.js
         node tests/parity/gateway.js
         kill -TERM $PID && wait $PID
 
@@ -196,6 +200,9 @@ jobs:
         SSLCZ_STORE_ID: parity_store
         SSLCZ_STORE_PASSWD: 'parity&pass word'
         SSLCZ_FAKE_PORT: '4290'
+        GOOGLE_FAKE_PORT: '4291'
+        GOOGLE_CLIENT_ID: parity-app.apps.test
+        GOOGLE_CLIENT_SECRET: parity_google
         PARITY_NAGAD_KEY: /tmp/nagad.pem
         WALLET_CALLBACK_BKASH_SECRET: parity_wallet_BKASH
         WALLET_CALLBACK_ROCKET_SECRET: parity_wallet_ROCKET
@@ -245,6 +252,7 @@ jobs:
         node tests/parity/tele.js
         node tests/parity/keep.js
         node tests/parity/moves.js
+        node tests/parity/google.js
         node tests/parity/ipn.js
         node tests/parity/recover.js
         node tests/parity/edit.js

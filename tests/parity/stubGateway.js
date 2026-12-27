@@ -3,3 +3,9 @@ if (process.env.NODE_ENV === 'development' && process.env.SSLCZ_FAKE_PORT) {
   const real = globalThis.fetch;
   globalThis.fetch = (url, o) => real(String(url).replace(/^https:\/\/sandbox\.sslcommerz\.com/, `http://127.0.0.1:${process.env.SSLCZ_FAKE_PORT}`), o);
 }
+// Google লগইনের ঠিকানাও একই ভাবে (tests/parity/google.js)
+if (process.env.NODE_ENV === 'development' && process.env.GOOGLE_FAKE_PORT) {
+  const lib = require('google-auth-library'); const at = `http://127.0.0.1:${process.env.GOOGLE_FAKE_PORT}`; const Real = lib.OAuth2Client;
+  class Fake extends Real { constructor(clientId, clientSecret, redirectUri) { super({ clientId, clientSecret, redirectUri, endpoints: { oauth2TokenUrl: `${at}/token`, oauth2FederatedSignonPemCertsUrl: `${at}/oauth2/v1/certs` } }); } }
+  require.cache[require.resolve('google-auth-library')].exports = { ...lib, OAuth2Client: Fake };
+}

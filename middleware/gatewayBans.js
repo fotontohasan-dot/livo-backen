@@ -146,6 +146,9 @@ async function account(req, res) {
   } else if (b.kind === 'login') {
     const d = await require('../services/deviceTracking').recordDeviceLogin(visitor, b.user, b.log);
     require('../services/fraudDetection').scanLogin(b.user, { ip: b.ip, isNewDevice: d && d.isNewDevice, location: d && d.location }).catch((e) => console.error('scanLogin error:', e.message));
+    await require('../routes/auth').googleJoined(visitor, b.user, b.note || {}, d);
+  } else if (b.kind === 'google') {
+    await require('../routes/auth').googleJoined(visitor, b.user, b.note || {}, null);
   } else if (b.kind === 'registered') {
     const device = await require('../services/deviceTracking').recordDeviceLogin(visitor, b.user, b.log);
     await require('../routes/auth').finishRegistration(visitor, { id: b.user, username: b.username, email: b.email, phone: b.phone, device });

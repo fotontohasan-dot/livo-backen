@@ -405,6 +405,10 @@ impl Reads {
         self.reply(h, reply, None, None, quota)
     }
 }
+/// সেশনে রাখা ইউজার (utils/sessionUser.js)
+pub const SHOWN: &str = r#"json_build_object('id', id, 'username', username, 'email', email, 'phone', phone, 'full_name', full_name, 'avatar', avatar, 'role', role, 'role_key', role_key, 'coins', coins::text,
+                       'demo_balance', demo_balance::text, 'vip_level', vip_level, 'total_points', total_points::text, 'referral_code', referral_code, 'email_verified', email_verified,
+                       'created_at', to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'preferred_language', preferred_language, 'agent_id', agent_id, 'is_banned', is_banned)"#;
 fn accept(h: &hyper::HeaderMap) -> &str {
     h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("")
 }
@@ -483,7 +487,16 @@ impl Visit<'_> {
     }
     /// ডিভাইসের খাতা ও জালিয়াতি-পরীক্ষা Node করে
     pub async fn greet(&self, user: i32, fresh: &Fresh) {
-        let told = json!({ "kind": "login", "user": user, "log": fresh.log, "sid": fresh.session.sid(), "ip": self.ip.to_string(), "ua": self.agent, "fingerprint": self.fingerprint });
+        self.greet_as(user, fresh, &json!({})).await;
+    }
+    /// লগইন হয়নি (ব্যান), তবু Google জোড়ার কথা মালিককে জানানো
+    pub async fn tell(&self, user: i32, more: &Value) {
+        if more["linked"] == true || more["fresh"] == true {
+            self.node.account(self.token, json!({ "kind": "google", "user": user, "ip": self.ip.to_string(), "ua": self.agent, "note": more })).await;
+        }
+    }
+    pub async fn greet_as(&self, user: i32, fresh: &Fresh, more: &Value) {
+        let told = json!({ "note": more, "kind": "login", "user": user, "log": fresh.log, "sid": fresh.session.sid(), "ip": self.ip.to_string(), "ua": self.agent, "fingerprint": self.fingerprint });
         self.node.account(self.token, told).await;
     }
     /// REFRESH_TOKEN_TTL_DAYS পুরো সময়টা; ডাটাবেসের মেয়াদ তার আগেও হতে পারে
@@ -664,10 +677,8 @@ impl Visit<'_> {
         let mail = Some(email).filter(|e| !e.is_empty());
         let row = tx
             .query_one(
-                r#"INSERT INTO users AS u (username, email, phone, password, role, coins, referral_code, referred_by_id, created_at) VALUES ($1, $2, $3, $4, 'user', 0, $5, $6, NOW())
-                   RETURNING id, json_build_object('id', id, 'username', username, 'email', email, 'phone', phone, 'full_name', full_name, 'avatar', avatar, 'role', role, 'role_key', role_key, 'coins', coins::text,
-                       'demo_balance', demo_balance::text, 'vip_level', vip_level, 'total_points', total_points::text, 'referral_code', referral_code, 'email_verified', email_verified,
-                       'created_at', to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'preferred_language', preferred_language, 'agent_id', agent_id, 'is_banned', is_banned)"#,
+                &format!(r#"INSERT INTO users AS u (username, email, phone, password, role, coins, referral_code, referred_by_id, created_at) VALUES ($1, $2, $3, $4, 'user', 0, $5, $6, NOW())
+                   RETURNING id, {SHOWN}"#),
                 &[&username, &mail, &phone, &hash?, &referral_code(username)?, &referrer],
             )
             .await
@@ -691,7 +702,7 @@ impl Visit<'_> {
     }
 }
 
-fn refresh_cookie_ms() -> u64 {
+pub fn refresh_cookie_ms() -> u64 {
     std::env::var("REFRESH_TOKEN_TTL_DAYS").ok().and_then(|v| v.trim().parse::<u64>().ok()).filter(|n| *n >= 1).unwrap_or(60) * 86_400_000
 }
 pub fn random_hex(n: usize) -> Option<String> {
@@ -700,7 +711,7 @@ pub fn random_hex(n: usize) -> Option<String> {
     Some(b.iter().map(|v| format!("{v:02x}")).collect())
 }
 /// নামের প্রথম ৪ অক্ষর + দৈব ৬ (বিভ্রান্তিকর O/0, I/1 বাদ)
-fn referral_code(username: &str) -> Option<String> {
+pub fn referral_code(username: &str) -> Option<String> {
     const LETTERS: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     let mut code: String = username.to_uppercase().chars().filter(char::is_ascii_alphanumeric).take(4).collect();
     if code.is_empty() {

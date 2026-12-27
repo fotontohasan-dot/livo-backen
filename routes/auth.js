@@ -1172,6 +1172,11 @@ module.exports = router;
 // এজেন্ট-ইউজারের লগইন (routes/agentUserLogin.js) একই লগইন-সমাপ্তি ব্যবহার করে (সেশন রোটেশন, ডিভাইস, persistent session)
 router.completeLogin = completeLogin;
 router.finishRegistration = finishRegistration;
+// Rust-এ Google লগইনের পরের ভাগ (server-rs/src/google.rs)
+router.googleJoined = async (req, userId, { fresh, email, linked }, device) => {
+  if (linked) await notifySecurity(userId, 'auth_google_linked');
+  if (fresh) checkNewAccount(req, userId, { email, device });
+};
 router.afterPasswordReset = afterPasswordReset;
 router.directResetRefused = directResetRefused;
 router.supportNote = supportNote;

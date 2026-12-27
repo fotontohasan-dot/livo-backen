@@ -59,7 +59,7 @@ pub fn find(path: &str) -> Option<Step> {
 }
 
 /// utils/adminPending.js: পাসওয়ার্ড বদলালে আধা-শেষ লগইন বাতিল হয়
-async fn mark(hash: &str, salt: &str) -> Option<String> {
+pub async fn mark(hash: &str, salt: &str) -> Option<String> {
     let (hash, salt) = (hash.to_string(), salt.to_string());
     tokio::task::spawn_blocking(move || {
         let mut out = [0u8; 32];
