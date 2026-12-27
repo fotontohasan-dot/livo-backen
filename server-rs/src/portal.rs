@@ -16,7 +16,7 @@ use crate::assets::accepted;
 use crate::db::Noted;
 use crate::desk::{cut, Desk, Done, Fields};
 use crate::gateway::foreign;
-use crate::limits::{Limit, Who, GUEST};
+use crate::limits::{Limit, Who, GUEST, USER};
 use crate::pages::{plain, policies};
 use crate::pg::{first, rows};
 use crate::reads::{broken, Reads, Reply};
@@ -191,7 +191,10 @@ impl Reads {
         (!switches.maintenance || !secret).then_some(())?;
         let english = is_english(open.as_ref().map(|o| &o.session), h);
         let proto = text("x-forwarded-proto")?.split(',').next().map(str::trim).filter(|p| !p.is_empty()).unwrap_or("http");
-        let quota = (&GUEST, self.general.hit(Who::ip(ip), &GUEST)?);
+        let quota = match open.as_ref().and_then(|o| o.sess["user"]["id"].as_i64()).and_then(|n| i32::try_from(n).ok()) {
+            Some(user) => (&USER, self.general.hit(Who::User(user), &USER)?),
+            None => (&GUEST, self.general.hit(Who::ip(ip), &GUEST)?),
+        };
         Some(Caller { reads: self, h, path, secret, origin, hidden, open, say: self.texts.get(english)?, english, host: text("host")?, proto, quota, features: json!(switches.features) })
     }
 

@@ -439,7 +439,7 @@ impl Desk<'_> {
                     return self.stop(Done::to(format!("/admin/leaderboard/contest/payouts?months={months}&error={}", crate::desk::encode(&say("admin_record_not_found_or_paid")))));
                 }
                 Done::to(format!("/admin/leaderboard/contest/payouts?months={months}&saved=1"))
-                    .log("REFERRAL_CONTEST_PAYOUT_MARKED_PAID", format!("রেফারেল কনটেস্ট প্রাইজ প্রদান নিশ্চিত: {} মাসের #{} স্থান ({}, {})", r["contest_month"].as_str()?, r["rank"], r["username"].as_str()?, r["prize_label"].as_str().and_then(some).unwrap_or("—")))
+                    .log("REFERRAL_CONTEST_PAYOUT_MARKED_PAID", format!("রেফারেল কনটেস্ট প্রাইজ প্রদান নিশ্চিত: {} মাসের #{} স্থান ({}, {})", r["contest_month"].as_str().unwrap_or("null"), r["rank"], r["username"].as_str().unwrap_or("null"), r["prize_label"].as_str().and_then(some).unwrap_or("—")))
                     .job(self.audit("REFERRAL_CONTEST_PAYOUT_MARKED_PAID", "financial", "medium", json!({ "payoutId": id, "contestMonth": r["contest_month"], "rank": r["rank"], "username": r["username"], "prize": r["prize_label"] })))
             }
             "event-add" => {

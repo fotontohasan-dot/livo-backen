@@ -410,18 +410,18 @@ async fn live(pool: &Arc<Db>, what: &str, q: &std::collections::HashMap<String, 
     let window = || vec![("startTime", g("start").map_or_else(|| ago(31.0 * 60_000.0), |v| v.as_str().into())), ("endTime", g("end").map_or_else(|| ago(60_000.0), |v| v.as_str().into())), ("pageIndex", page.clone())];
     if let Some((user, deed)) = what.strip_prefix("users/").and_then(|r| r.split_once('/')) {
         let a = member(pool, user).await?;
-        let login = c.name(a["login_name"].as_str().unwrap_or(""))?;
+        let login = || c.name(a["login_name"].as_str().unwrap_or(""));
         return Ok(match deed {
-            "online" => ask("playerIsOnline", vec![("loginName", login)]).await?,
+            "online" => ask("playerIsOnline", vec![("loginName", login()?)]).await?,
             "bet-status" => {
                 let on = matches!(&form["enabled"], v if *v == true || *v == "true" || *v == 1);
-                c.call(pool, "enableUserBetd", &[("loginName", login), ("enabled", i32::from(!on).into())]).await?;
+                c.call(pool, "enableUserBetd", &[("loginName", login()?), ("enabled", i32::from(!on).into())]).await?;
                 keep(pool, &a, "bet_enabled", &on).await?;
                 (200, json!({ "success": true, "betEnabled": on }))
             }
             "kick" => {
                 let table = Some(&form["tableId"]).filter(|v| js::truthy(v)).map_or(Value::Null, |v| js::num(js::number(&js::string(v))));
-                c.call(pool, "foreLeaveTable", &[("tableId", table), ("loginName", login)]).await?;
+                c.call(pool, "foreLeaveTable", &[("tableId", table), ("loginName", login()?)]).await?;
                 (200, json!({ "success": true }))
             }
             _ => {
@@ -430,7 +430,7 @@ async fn live(pool: &Arc<Db>, what: &str, q: &std::collections::HashMap<String, 
                 if !(1..=10).contains(&kind.len()) || !kind.bytes().all(|b| b.is_ascii_digit()) {
                     return Err(Oops::User(400, "BAD_ODD_TYPE", "oddType must be numeric.".into()));
                 }
-                c.call(pool, "betLimit", &[("loginName", login), ("oddType", kind.as_str().into())]).await?;
+                c.call(pool, "betLimit", &[("loginName", login()?), ("oddType", kind.as_str().into())]).await?;
                 keep(pool, &a, "odd_type", &kind).await?;
                 (200, json!({ "success": true, "oddType": kind }))
             }

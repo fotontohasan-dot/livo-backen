@@ -160,6 +160,11 @@ async function build({ quiet = false } = {}) {
     } catch (e) { console.warn(`vendor minify failed (${name}):`, e.message); }
   }
 
+  // লগইনের ঠিকানা থেকে শহর চেনার তালিকা (server-rs/src/after.rs)
+  const geo = path.join(ROOT, 'build', 'geoip');
+  fs.mkdirSync(geo, { recursive: true });
+  for (const f of ['geoip-city.dat', 'geoip-city6.dat', 'geoip-city-names.dat']) fs.copyFileSync(path.join(ROOT, 'node_modules', 'geoip-lite', 'data', f), path.join(geo, f));
+
   const swSource = fs.readFileSync(SW_SRC, 'utf8');
   const sw = await minify(swSource, TERSER_OPTIONS).then((r) => r.code, () => null);
   if (sw && sw.includes('__ASSET_VERSION__') === swSource.includes('__ASSET_VERSION__') && compiles(sw, 'service-worker.js')) {

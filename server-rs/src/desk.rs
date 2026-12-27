@@ -764,17 +764,19 @@ impl Desk<'_> {
             }
             "template-add" | "template-edit" => {
                 let (name, subject, body) = (f.text("name")?, f.text("subject")?, f.text("body")?);
+                let lost = d.name == "template-edit" && !self.row("SELECT 1 AS x FROM notification_templates WHERE id = $1", &[&id]).await?.is_object();
                 let form = |message: &str| {
                     let mut tmpl = f.0.clone();
+                    let own = d.name == "template-add" || lost;
                     let path = if d.name == "template-add" {
                         "/admin/notification-templates/new".to_string()
                     } else {
                         tmpl.insert("id".into(), id.to_string().into());
-                        format!("/admin/notification-templates/{id}/edit")
+                        if lost { "/admin/notification-templates/new".into() } else { format!("/admin/notification-templates/{id}/edit") }
                     };
-                    self.stop::<()>(Done { page: Some((path, json!({ "tmpl": if d.name == "template-add" { Value::from(tmpl) } else { Value::Null }, "error": message }))), ..Done::default() })
+                    self.stop::<()>(Done { page: Some((path, json!({ "tmpl": if own { Value::from(tmpl) } else { Value::Null }, "error": message }))), ..Done::default() })
                 };
-                if d.name == "template-edit" && !self.row("SELECT 1 AS x FROM notification_templates WHERE id = $1", &[&id]).await?.is_object() {
+                if lost {
                     form("টেমপ্লেট পাওয়া যায়নি")?;
                 }
                 let (names, active) = (json!(variables(subject, body)), on(f.text("is_active")?));

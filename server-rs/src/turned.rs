@@ -427,8 +427,10 @@ impl Case<'_> {
         let busy = ["rl:api:ip:", "rl:api:key:", "rl:wallet-callback:", "rl:provider-wallet:", "rl:live_casino_money:", "rl:db_gaming_money:", "rl:match-bet:"].contains(&store);
         let limit = Limit { max, window: Duration::from_secs(win) };
         let (hits, reset) = if store.is_empty() || busy {
+            let who = user.map_or_else(|| Who::ip(self.ip), Who::User);
             let c = *SMALL.lock().ok()?.entry(format!("{store}{max}/{win}")).or_insert_with(|| Box::leak(Box::default()));
-            match c.count(user.map_or_else(|| Who::ip(self.ip), Who::User), &limit)? {
+            let known = crate::limits::counted(&who, &limit);
+            match known.or_else(|| c.count(who, &limit))? {
                 Ok((left, reset)) => (max - left, reset),
                 Err(reset) => (max + 1, reset),
             }
@@ -464,7 +466,13 @@ impl Case<'_> {
         if !own.is_empty() {
             return Some(Err(End::Text(429, self.say.get(own)).into()));
         }
-        (end["odd"] != true && end["view"].is_null()).then_some(())?;
+        (end["odd"] != true).then_some(())?;
+        if let Some(view) = end["view"].as_str() {
+            // এজেন্টের লগইনের পাতা (/ag/<কোড>/…, /p/<কোড>/…)
+            let code = self.path.split('/').nth(2).unwrap_or("");
+            let view = ["agent/login", "agent/user-login", "agent/2fa"].into_iter().find(|v| *v == view)?;
+            return Some(Err(End::Page(429, view, json!({ "code": code, "username": "", "setup": null, "error": self.say.get("agent_err_rate_limited") })).into()));
+        }
         let status = end["status"].as_u64()? as u16;
         Some(Err(match (end["to"].as_str(), end["json"] == true) {
             (Some(to), _) => End::Go(to.into()),
@@ -478,9 +486,10 @@ impl Case<'_> {
     async fn code(&mut self, g: &Value, params: &[(String, String)]) -> Option<Result<(), Out>> {
         let id = self.user()?;
         let raw = match &self.form["twofa_code"] {
-            Value::Null => "",
-            v => js::trim(v.as_str()?),
+            Value::Null => String::new(),
+            v => js::string(v),
         };
+        let raw = js::trim(&raw);
         let row = first(self.db, "SELECT totp_secret AS secret, COALESCE(totp_last_used_step, 0)::float8 AS used, COALESCE(totp_enabled, false) AND COALESCE(totp_secret, '') <> '' AS ready FROM users WHERE id = $1 AND deleted_at IS NULL", &[&id]).await?;
         let digits: String = raw.chars().filter(|c| !js::is_ws(*c)).collect();
         let (why, message) = if raw.is_empty() {

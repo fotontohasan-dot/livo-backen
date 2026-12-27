@@ -47,6 +47,17 @@ pub async fn deposit(a: &Asked<'_>) -> Option<Value> {
     }))
 }
 
+/// "2026-13-45"-এর মতো অসম্ভব দিন JS-এর Date-এর মতো গড়িয়ে আসল দিনে যায়
+fn rolled(day: &str) -> String {
+    let part = |r: std::ops::Range<usize>| day.get(r).and_then(|p| p.parse::<i64>().ok());
+    let (Some(y), Some(m), Some(d)) = (part(0..4), part(5..7), part(8..10)) else { return day.into() };
+    let months = y * 12 + m - 1;
+    let (y, m) = (months.div_euclid(12), months.rem_euclid(12) + 1);
+    // মার্চ থেকে গোনা বছরে দিনের সংখ্যা
+    let (yy, mm) = if m > 2 { (y, m - 3) } else { (y - 1, m + 9) };
+    let days = 365 * yy + yy.div_euclid(4) - yy.div_euclid(100) + yy.div_euclid(400) + (153 * mm + 2) / 5 + d - 1 - 719_468;
+    if y < 1 { "0001-01-01".into() } else { crate::admin::js_date(days * 86_400_000)[..10].into() }
+}
 /// JS-এর parseFloat: সামনের যতটুকু সংখ্যা ("1.5x" → ১.৫)
 fn parse_float(s: &str) -> f64 {
     let s = js::trim(s);
@@ -135,6 +146,7 @@ pub async fn history(a: &Asked<'_>) -> Option<Value> {
     let me = a.user?;
     let q = |k: &str| a.query.get(k).map(String::as_str).unwrap_or("");
     let day = |v: &str| if v.len() == 10 && v.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() }) { v.to_string() } else { String::new() };
+
     let kind = Some(q("type")).filter(|t| ["deposit", "withdraw"].contains(t)).unwrap_or("");
     let quick = Some(q("quick")).filter(|t| ["today", "yesterday", "7days"].contains(t)).unwrap_or("");
     let span = match quick {
@@ -150,6 +162,7 @@ pub async fn history(a: &Asked<'_>) -> Option<Value> {
         }
         None => (day(q("from")), day(q("to"))),
     };
+    let (first_day, last_day) = (rolled(&from), rolled(&to));
     let before = crate::reads::parse_int(q("before")).filter(|b| *b > 0).map(|b| i32::try_from(b).unwrap_or(i32::MAX));
     let mut list = rows(
         a.db,
@@ -160,7 +173,7 @@ pub async fn history(a: &Asked<'_>) -> Option<Value> {
           WHERE pr.user_id = $1 AND ($2::text = '' OR pr.type = $2) AND ($3::text = '' OR pr.created_at >= NULLIF($3, '')::date::timestamp AT TIME ZONE $5::text)
             AND ($4::text = '' OR pr.created_at < (NULLIF($4, '')::date + 1)::timestamp AT TIME ZONE $5::text) AND ($6::int IS NULL OR pr.id < $6)
           ORDER BY pr.id DESC LIMIT 51",
-        &[&me.id, &kind, &from, &to, &a.tz, &before],
+        &[&me.id, &kind, &first_day, &last_day, &a.tz, &before],
     )
     .await?;
     let more = list.len() > 50;
@@ -264,4 +277,18 @@ pub async fn article(a: &Asked<'_>, id: i32) -> Option<Value> {
     };
     let related = rows(a.db, "SELECT id, title, created_at FROM news WHERE sport=$1 AND id!=$2 ORDER BY created_at DESC LIMIT 3", &[&n["sport"].as_str(), &id]).await?;
     Some(json!({ "article": n, "related": related }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn days_roll_like_js() {
+        let want = [("2026-13-45", "2027-02-14"), ("2026-02-31", "2026-03-03"), ("2024-02-29", "2024-02-29"), ("2026-00-10", "2025-12-10"), ("2026-12-31", "2026-12-31"), ("2026-01-00", "2025-12-31"), ("", ""), ("0000-01-01", "0001-01-01")];
+        for (given, out) in want {
+            assert_eq!(rolled(given), out, "{given}");
+        }
+        assert_eq!((parse_float("1.5x"), parse_float(" -2 "), parse_float("x").is_nan(), parse_float(".5")), (1.5, -2.0, true, 0.5));
+    }
 }

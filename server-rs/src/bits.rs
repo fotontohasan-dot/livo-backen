@@ -202,8 +202,11 @@ impl Reads {
         let encoding = accepted(h)?;
         let db = self.db.get().await?;
         (!self.switches(&db).await?.maintenance).then_some(())?;
-        self.general.hit(Who::ip(ip), &GUEST)?;
-        self.api.hit(Who::ip(ip), &API)?;
+        // ব্রাউজারে লগইন থাকলে গোনা হয় ইউজার ধরে
+        let user = self.sessions.load(h, &db).await.flatten().and_then(|s| s.user).map(|u| u.id);
+        let who = user.map_or_else(|| Who::ip(ip), Who::User);
+        self.general.hit(who.clone(), if user.is_some() { &USER } else { &GUEST })?;
+        self.api.hit(who, &API)?;
         let say = self.texts.get(is_english(None, h))?;
         let busy = |message: String| (StatusCode::TOO_MANY_REQUESTS, json!({ "error": "rate_limited", "message": message }));
         // এই দুই সীমা প্রতি সার্ভারের মেমরিতে (services/rateLimitStore.js HIGH_VOLUME), তাই শেষ হলে উত্তরও এখান থেকেই

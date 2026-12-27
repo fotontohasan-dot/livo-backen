@@ -10,7 +10,7 @@ COPY assets/ assets/
 COPY views/ views/
 COPY public/ public/
 # ব্রাউজারে JS-এর মূল সোর্স কখনো যায় না, তাই ইমেজেও রাখা হয় না
-RUN npm run build && mkdir -p build/geoip && cp node_modules/geoip-lite/data/geoip-city*.dat build/geoip/ && find public -name '*.js' -delete
+RUN npm run build && find public -name '*.js' -delete
 
 FROM rust:1-alpine AS server
 RUN apk add --no-cache musl-dev

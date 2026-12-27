@@ -41,13 +41,18 @@ impl Who {
     }
 }
 
-type Once = ((usize, Who), Result<(u32, u64), u64>);
+type Once = ((usize, Who), Result<(u32, u64), u64>, (u32, Duration));
 tokio::task_local! {
     static ONCE: std::cell::RefCell<Vec<Once>>;
 }
 /// একটা অনুরোধের পুরোটা এর ভেতরে চলে
 pub async fn request<T>(work: impl std::future::Future<Output = T>) -> T {
     ONCE.scope(std::cell::RefCell::default(), work).await
+}
+
+/// এই অনুরোধে একই সীমা আগেই গোনা হয়ে থাকলে তার ফল; নইলে কাজ আর পাহারা দুই জায়গায় দুরকম গুনত
+pub fn counted(who: &Who, limit: &Limit) -> Option<Result<(u32, u64), u64>> {
+    ONCE.try_with(|o| o.borrow().iter().find(|x| x.0 .1 == *who && x.2 == (limit.max, limit.window)).map(|x| x.1)).ok()?
 }
 
 #[derive(Default)]
@@ -66,7 +71,7 @@ impl Counter {
             return Some(was);
         }
         let out = self.add(who, limit)?;
-        ONCE.try_with(|o| o.borrow_mut().push((me, out))).ok();
+        ONCE.try_with(|o| o.borrow_mut().push((me, out, (limit.max, limit.window)))).ok();
         Some(out)
     }
     fn add(&self, who: Who, limit: &Limit) -> Option<Result<(u32, u64), u64>> {

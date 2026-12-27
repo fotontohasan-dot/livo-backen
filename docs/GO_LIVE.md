@@ -1,5 +1,14 @@
 # Go-Live চেকলিস্ট (PHASE 5)
 
+## Node থেকে Rust-এ যাওয়া (একবারই)
+আগে staging-এ সব দেখে নিন (`docs/STAGING_SETUP.md`)।
+1. অ্যাডমিন → **Backups** থেকে ডাটাবেস ব্যাকআপ নিয়ে **ডাউনলোড** করুন। ডিপ্লয়ের সাথে পুরনো KYC-র তথ্য স্থায়ীভাবে মুছে যায়।
+2. merge করুন **Create a merge commit** দিয়ে। Squash করলে মেলানোর টেস্ট পুরনো কমিটটা খুঁজে না-ও পেতে পারে।
+3. Render → `livo-web`: Blueprint থেকে চললে Blueprint **Sync**; নইলে **Settings** → **Build** → **Source** → **Edit** → Branch `main`, **Runtime: Docker** → **Deploy**। Start ও Build command লাগে না।
+4. `/health`, `/ready` ও লগের লাল লাইন দেখুন। Node-এর মান (`NODE_VERSION`, `REDIS_*`, `SESSION_STORE_TYPE`, `DB_POOL_MAX`) থাকলেও ক্ষতি নেই, মুছে দিতে পারেন।
+
+**ফেরাতে (আসল Render-এ চালিয়ে দেখা হয়নি):** Render → **Events** → আগের ডিপ্লয়ে **Rollback**; না হলে Runtime আবার Node, Build `npm ci && npm run build`, Start `node server.js`, আর merge-এর আগের কমিট। টাকা ও ইউজারের তথ্য একই ডাটাবেসে থাকে; KYC-র তথ্য ফেরে না।
+
 ক্যাসিনো প্রোভাইডার ও টিকেট মডিউল লাইভে নেওয়ার আগে এই তালিকাটা ক্রম
 অনুসারে শেষ করুন। প্রতিটা আইটেমের পাশে কোথায় সেটা করতে হয় তা লেখা আছে।
 

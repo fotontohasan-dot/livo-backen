@@ -203,8 +203,8 @@ impl Reads {
         let switches = if tied { switches.for_agent() } else { switches };
         (switches.features.get("games") == Some(&true)).then_some(())?;
         if let Some(b) = body {
-            (text("content-type")?.split(';').next()?.trim() == "application/x-www-form-urlencoded" || b.is_empty()).then_some(())?;
-            let given = std::str::from_utf8(b).ok()?.split('&').find_map(|p| p.strip_prefix("_csrf=")).unwrap_or("");
+            let f = crate::desk::Fields::read(text("content-type")?, b)?;
+            let given = f.text("_csrf")?;
             self.sessions.csrf_ok(&session, if given.is_empty() { text("x-csrf-token")? } else { given }).then_some(())?;
         }
         let accept = text("accept")?;

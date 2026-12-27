@@ -21,7 +21,7 @@ const HOUSES = {
   },
   slots(req, path, body, query) {
     const c = readConfig('db-slots'); const p = body ? JSON.parse(slots.decrypt(body, c.secretKey, c.aesIv)) : {}; const sign = slots.verifySign(query.get('agent'), query.get('timestamp'), c.secretKey, query.get('sign')) && /^\d{10}$/.test(query.get('randno')) && Math.abs(Date.now() / 1000 - Number(query.get('timestamp'))) < 5;
-    if (['/gameConfig', '/queryGameOrders'].includes(path)) return { op: path.slice(1), params: p, sign, answer: () => ({ code: 1000, msg: 'ok', data: feed[`slots${path}`](p) }) };
+    if (['/gameConfig', '/queryGameOrders'].includes(path)) return { op: path.slice(1), params: p, sign, answer: () => ({ code: 1000, msg: 'ok', data: (feed[`slots${path}`] || (() => []))(p) }) };
     return { op: path.slice(1), who: p.memberId, params: p, sign, answer: () => ({ code: 1000, msg: 'ok', data: `https://play.slots.test/${p.gameId || 'lobby'}` }), refuse: (m) => ({ code: 2001, msg: m }) };
   },
   esports(req, path, body, query) {
