@@ -111,11 +111,18 @@ pub struct Db(Pool);
 
 impl Db {
     pub fn from_env() -> Result<Db, String> {
+        Db::with(4, 3000)
+    }
+    /// নিয়মিত কাজের আলাদা দুই সংযোগ, যাতে বড় টেবিল পরিষ্কারে অনুরোধ আটকে না থাকে
+    pub fn for_jobs() -> Result<Db, String> {
+        Db::with(3, 300_000)
+    }
+    fn with(size: usize, longest_ms: u32) -> Result<Db, String> {
         if let Some(reason) = why_not() {
             return Err(reason.into());
         }
         let mut pg = config()?;
-        pg.connect_timeout(Duration::from_secs(3)).application_name("livo_server").options("-c statement_timeout=3000 -c default_transaction_read_only=off");
+        pg.connect_timeout(Duration::from_secs(3)).application_name("livo_server").options(format!("-c statement_timeout={longest_ms} -c default_transaction_read_only=off"));
         let recycle = ManagerConfig { recycling_method: RecyclingMethod::Fast };
         let manager = match tls()? {
             Some(cfg) => {
@@ -129,7 +136,7 @@ impl Db {
         };
         let wait = Some(Duration::from_secs(1));
         let pool = Pool::builder(manager)
-            .max_size(4)
+            .max_size(size)
             .timeouts(Timeouts { wait, create: Some(Duration::from_secs(3)), recycle: wait })
             .runtime(Runtime::Tokio1)
             .build()

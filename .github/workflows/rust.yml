@@ -187,6 +187,7 @@ jobs:
         node tests/parity/google.js
         node tests/parity/agentUsers.js
         node tests/parity/bits.js
+        node tests/parity/cron.js
         node tests/parity/gateway.js
         kill -TERM $PID && wait $PID
 
@@ -257,6 +258,7 @@ jobs:
         node tests/parity/google.js
         node tests/parity/agentUsers.js
         node tests/parity/bits.js
+        node tests/parity/cron.js
         node tests/parity/ipn.js
         node tests/parity/recover.js
         node tests/parity/edit.js

@@ -644,7 +644,9 @@ async function start() {
   started = true;
   stopping = false;
 
-  Object.entries(JOB_DEFINITIONS).forEach(([key, def], index) => {
+  // সামনের Rust সার্ভার যেগুলো নিজে চালায় (server-rs/src/cron.rs), সেগুলোর টাইমার এখানে নয়
+  const elsewhere = new Set(String(process.env.LIVO_CRON || '').split(',').filter(Boolean));
+  Object.entries(JOB_DEFINITIONS).filter(([key]) => !elsewhere.has(key)).forEach(([key, def], index) => {
     // সব জব একসাথে না চালিয়ে সামান্য stagger করা হচ্ছে
     const staggerMs = index * 5000;
     const staggerHandle = setTimeout(() => {
@@ -708,5 +710,6 @@ async function getRecentLogs(limit = 100) {
 }
 
 module.exports = {
+  isStarted: () => started,
   JOB_DEFINITIONS, start, stop, drain, runJob, setEnabled, listJobs, getJobLogs, getRecentLogs, ensureJobsSeeded, isJobEnabled
 };

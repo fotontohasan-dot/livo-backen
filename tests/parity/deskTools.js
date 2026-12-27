@@ -16,7 +16,7 @@ const same = (k, s) => (k === 'audit' ? s.split('},{"actor_type"').map((p) => p.
 /** পাতার প্রতিবার-বদলানো চিহ্ন বাদে */
 const page = (g) => hide((g.shown || g.r.body).replace(/nonce="[^"]+"/g, 'nonce').replace(/( data-reltime>)[^<]*/g, '$1'), g.tokens);
 const apart = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `…${a.slice(Math.max(0, i - 80), i + 120)} ≠ …${b.slice(Math.max(0, i - 80), i + 120)}`; };
-async function pair(label, path, { make = async () => ({}), body = {}, look = async () => null, opt = {}, rust = true, who = kit.admins, quiet = false, before = null, mask = null, secret = false } = {}) {
+async function pair(label, path, { make = async () => ({}), body = {}, look = async () => null, opt = {}, rust = true, who = kit.admins, quiet = false, before = null, mask = null, secret = false, soft = null } = {}) {
   const got = []; ip++;
   for (const [i, [side, base]] of sides.entries()) {
     const a = who[i]; if (before) await before(a); const c = { side, ...(await make(side)) }; const mark = (await one('SELECT COALESCE(MAX(id),0)::int AS n FROM admin_logs')).n; const am = (await one('SELECT COALESCE(MAX(id),0)::int AS n FROM audit_logs')).n; const cm = (await one('SELECT COALESCE(MAX(id),0)::int AS n FROM activity_logs')).n;
@@ -28,7 +28,7 @@ async function pair(label, path, { make = async () => ({}), body = {}, look = as
   for (const g of got) {
     g.logs = await rows('SELECT admin_username, action_type, details, ip_address FROM admin_logs WHERE id > $1 AND admin_id = $2 ORDER BY id', [g.mark, g.a.id]); g.audit = await rows("SELECT actor_type, actor_username, action, category, status, risk_level, details, ip_address, device_name, browser, os, location, request_id IS NOT NULL AS rid FROM audit_logs WHERE id > $1 AND actor_id = $2 ORDER BY id", [g.am, g.a.id]);
   }
-  const text = (g, v) => hide(J(v, (k, x) => clock(x)) ?? 'null', g.tokens); const [x, y] = got; if (secret) { ok(/no-store/.test(x.r.headers['cache-control']), `${label}: গোপন মান ক্যাশ হতে পারে`); for (const g of got) delete g.r.headers['cache-control']; } if (mask) for (const g of got) g.shown = g.r.body.replace(mask, 'গোপন');
+  const text = (g, v) => { const t = hide(J(v, (k, x) => clock(x)) ?? 'null', g.tokens); return soft ? t.replace(soft, '#') : t; }; const [x, y] = got; if (secret) { ok(/no-store/.test(x.r.headers['cache-control']), `${label}: গোপন মান ক্যাশ হতে পারে`); for (const g of got) delete g.r.headers['cache-control']; } if (mask) for (const g of got) g.shown = g.r.body.replace(mask, 'গোপন');
   ok(x.r.rust === rust, `${label}: উত্তর দিয়েছে ${x.r.rust ? 'Rust' : 'Node'} ${x.r.status} ${x.r.headers.location || x.r.body.slice(0, 120)}`); ok(x.r.status === y.r.status && page(x) === page(y), `${label}: ${x.r.status} ≠ ${y.r.status} ${apart(page(x), page(y))}`);
   ok(hide(shape(x.r), x.tokens) === hide(shape(y.r), y.tokens), `${label}: হেডার\n  ${shape(x.r)}\n  ${shape(y.r)}`);
   for (const k of ['state', 'flash', 'logs', 'audit']) ok(same(k, text(x, x[k])) === same(k, text(y, y[k])), `${label} ${k}:\n  Rust ${text(x, x[k])}\n  Node ${text(y, y[k])}`);

@@ -9,6 +9,7 @@ mod cash;
 mod casino;
 mod claims;
 mod config;
+mod cron;
 mod db;
 mod desk;
 mod edit;
@@ -360,13 +361,14 @@ async fn whole(req: Request<Incoming>) -> Result<(hyper::http::request::Parts, B
     }
 }
 
-fn spawn_node(cfg: &config::Config, token: &str) -> std::io::Result<tokio::process::Child> {
+fn spawn_node(cfg: &config::Config, token: &str, cron: bool) -> std::io::Result<tokio::process::Child> {
     let mut c = tokio::process::Command::new(&cfg.node_command[0]);
     c.args(&cfg.node_command[1..])
         .current_dir(&cfg.root)
         .env("PORT", cfg.node_port.to_string())
         .env("BIND_HOST", "127.0.0.1")
         .env("LIVO_GATEWAY_TOKEN", token)
+        .env("LIVO_CRON", if cron { cron::mine() } else { String::new() })
         .env("TRUST_PROXY_HOPS", (cfg.hops + 1).to_string());
     // Rust হঠাৎ মারা গেলে Node যেন একা পড়ে না থাকে
     unsafe {
@@ -390,11 +392,15 @@ async fn run() -> Result<u8, BoxError> {
     let mut secret = [0u8; 32];
     getrandom::fill(&mut secret).map_err(|e| e.to_string())?;
     let token: String = secret.iter().map(|b| format!("{b:02x}")).collect();
-    let mut node = spawn_node(&cfg, &token)?;
+    let reads = reads::Reads::from_env(&cfg.root).map_err(|e| println!("ℹ️ পড়ার রুটও Node চালাবে: {e}")).ok();
+    let cron = reads.is_some() && !std::env::var("RUST_CRON").is_ok_and(|v| v.eq_ignore_ascii_case("false"));
+    let mut node = spawn_node(&cfg, &token, cron)?;
     println!("✅ Rust সার্ভার পোর্ট {} ({}টা ফাইল), ভেতরে Node পোর্ট {}", cfg.port, assets.len(), cfg.node_port);
 
-    let reads = reads::Reads::from_env(&cfg.root).map_err(|e| println!("ℹ️ পড়ার রুটও Node চালাবে: {e}")).ok();
     let app = Arc::new(App { reads, node: Arc::new(proxy::Node::new(cfg.node_port, cfg.hops)), guard: guard::Guard::from_env(cfg.hops), cfg, assets, token, recheck: Notify::new() });
+    if let (true, Some(r)) = (cron, &app.reads) {
+        tokio::spawn(cron::start(r.jobs.clone(), app.node.clone(), app.token.clone()));
+    }
     let watcher = app.clone();
     tokio::spawn(async move { watcher.follow_bans().await });
     let (stop, stopping) = signals::channel(false);

@@ -369,6 +369,8 @@ pub struct Desk<'a> {
     pub languages: &'a crate::texts::Languages,
     /// Node, তার টোকেন আর অনুরোধের পরিচয় (কাজের আগেই কিছু জানাতে হলে)
     pub node: Option<(&'a Arc<Node>, &'a str, Value)>,
+    /// নিয়মিত কাজের সংযোগ
+    pub jobs: Option<&'a crate::db::Db>,
 }
 type Args<'a> = &'a [&'a (dyn ToSql + Sync)];
 impl Desk<'_> {
@@ -1104,7 +1106,7 @@ impl Reads {
                 crate::totp::spend(&tx, "users", user.id, f.text("twofa_code")?).await?;
                 tx.execute("UPDATE users SET admin_2fa_verified_at = NOW() WHERE id = $1", &[&user.id]).await.noted()?;
             }
-            let desk = Desk { tx: &tx, me: user.id, name, who: &who, f: &f, say: &say, back: back(text("referer")?, text("host")?), html: prefers_html(text("accept")?), site: self.base_url(proto, host), tz: &self.business_tz, ip: ip.to_string(), accounts: &self.accounts, languages: &self.texts, node: Some((node, gateway, caller.clone())) };
+            let desk = Desk { tx: &tx, me: user.id, name, who: &who, f: &f, say: &say, back: back(text("referer")?, text("host")?), html: prefers_html(text("accept")?), site: self.base_url(proto, host), tz: &self.business_tz, ip: ip.to_string(), accounts: &self.accounts, languages: &self.texts, node: Some((node, gateway, caller.clone())), jobs: Some(&self.jobs) };
             let done = desk.go(&d).await?;
             Some((done, tx.commit().await.noted().is_some()))
         }

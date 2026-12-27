@@ -13,6 +13,7 @@ pub fn find(path: &str) -> Option<Deed> {
     let named = |k: &str| unescape(&k.replace('+', "%2B")).filter(|k| !k.is_empty() && k.len() <= 100 && !k.contains('\0'));
     match parts.as_slice() {
         ["cron-jobs", key, "toggle"] => Some(Deed { name: "keep-cron", permission: "cron_jobs_manage", key: named(key)?, twice: true, ..Deed::default() }),
+        ["cron-jobs", key, "run"] => crate::cron::job(key).map(|_| Deed { name: "keep-run", permission: "cron_jobs_manage", key: key.to_string(), twice: true, ..Deed::default() }),
         ["duplicate-accounts", "scan"] => Some(Deed { name: "keep-scan", permission: "bot_monitoring_manage", ..Deed::default() }),
         // adminHealthFix.js admin.js-এর আগে বসে, তাই adminActionLimiter নেই
         ["integrations", name, what @ ("suspend" | "resume")] => {
@@ -62,6 +63,15 @@ impl Desk<'_> {
                 (self.run("UPDATE cron_jobs SET enabled=$2, updated_at=NOW() WHERE key=$1", &[&key, &on]).await? == 1).then_some(())?;
                 let word = self.say.get(if on { "admin_word_active" } else { "admin_word_inactive" });
                 Done::to("/admin/cron-jobs").say(self.say.get("admin_cron_job_toggled").replacen("{value1}", key, 1).replacen("{value2}", &word, 1)).log("CRON_JOB_TOGGLE", format!("Cron job \"{key}\" {} করা হয়েছে", if on { "সক্রিয়" } else { "নিষ্ক্রিয়" }))
+            }
+            "keep-run" => {
+                let r = crate::cron::run(self.jobs?, crate::cron::job(key)?, &format!("manual:{}", self.name)).await;
+                let say = self.say.get("admin_cron_job_ran").replacen("{value1}", key, 1).replacen("{value2}", &if r.status == "skipped" { "undefined".into() } else { r.ms.to_string() }, 1).replacen("{value3}", &r.message, 1);
+                // কাজ হয়ে গেছে, তাই এখান থেকে সবসময় উত্তর
+                let ms = if r.status == "skipped" { "undefined".to_string() } else { r.ms.to_string() };
+                let mut done = Done::to("/admin/cron-jobs").log("CRON_JOB_RUN_NOW", format!("Cron job \"{key}\" ম্যানুয়ালি রান করা হয়েছে — status: {}, duration: {ms}ms", r.status));
+                done.flash = Some((if r.status == "success" { "success" } else { "error" }, say));
+                done
             }
             "keep-suspend" => {
                 let why = cut(f.text("reason")?, 150)?;

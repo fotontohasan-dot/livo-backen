@@ -73,6 +73,10 @@ fn unavailable() -> Response<Body> {
 }
 
 impl Node {
+    /// চালু হয়ে শুনছে কি না
+    pub async fn up(&self) -> bool {
+        tokio::net::TcpStream::connect(&self.authority).await.is_ok()
+    }
     pub fn new(port: u16, hops: u8) -> Node {
         let mut c = HttpConnector::new();
         c.set_nodelay(true);
