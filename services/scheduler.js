@@ -528,6 +528,9 @@ async function runJobNow(key, { triggeredBy = 'schedule' } = {}) {
     if (!got.rows[0] || got.rows[0].locked !== true) {
       const skipMsg = `অন্য একটি ইনস্ট্যান্স এই জবটি চালাচ্ছে — এই ${triggeredBy} ট্রিগার স্কিপ করা হলো`;
       console.warn(`cron "${key}": ${skipMsg}`);
+      // না ছাড়লে জবটা এই প্রসেসে আর কখনো চলত না, সংযোগটাও আটকে থাকত
+      lockClient.release();
+      inFlight.delete(key);
       return { skipped: true, status: 'skipped', message: skipMsg };
     }
   } catch (e) {

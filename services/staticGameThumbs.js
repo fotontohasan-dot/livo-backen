@@ -26,7 +26,7 @@ async function applyStaticThumbs(only) {
     if (only && provider !== only) continue;
     try {
       const games = (await pool.query(
-        'SELECT id, name, slug, provider, provider_game_id, thumbnail_url, thumbnail_locked FROM games WHERE provider = $1',
+        'SELECT id, name, slug, provider, provider_game_id, thumbnail_url, thumbnail_locked FROM games WHERE provider = $1 ORDER BY id',
         [provider]
       )).rows;
       if (!games.length) continue;
@@ -72,7 +72,7 @@ async function providerMap(provider) {
   let entry = { at: Date.now(), pick: new Map(), def: null };
   if (files) {
     const games = (await pool.query(
-      'SELECT id, name, slug, provider, provider_game_id FROM games WHERE provider = $1', [provider]
+      'SELECT id, name, slug, provider, provider_game_id FROM games WHERE provider = $1 ORDER BY id', [provider]
     )).rows;
     for (const [file, orig] of Object.entries(files)) {
       const u = `/images/games/${provider}/${file}`;

@@ -332,7 +332,7 @@ pub async fn thumbs(pool: &Db, only: Option<&str>) {
     let manifest: Map<String, Value> = ROOT.get().and_then(|r| std::fs::read(r.join("public/images/games/manifest.json")).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     for (provider, files) in manifest.iter().filter(|(p, _)| only.is_none_or(|o| o == p.as_str())) {
         let Some(db) = pool.get().await else { return };
-        let Some(games) = rows(&**db, "SELECT id, name, slug, provider, provider_game_id, thumbnail_url, thumbnail_locked FROM games WHERE provider = $1", &[provider]).await else { continue };
+        let Some(games) = rows(&**db, "SELECT id, name, slug, provider, provider_game_id, thumbnail_url, thumbnail_locked FROM games WHERE provider = $1 ORDER BY id", &[provider]).await else { continue };
         if games.is_empty() {
             continue;
         }

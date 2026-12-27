@@ -238,7 +238,7 @@ impl Lobby {
         if let Some((_, p)) = kept.get(provider).filter(|(at, _)| at.elapsed() < Duration::from_secs(600)) {
             return Some(p.clone());
         }
-        let games = rows(db, "SELECT id, name, slug, provider, provider_game_id FROM games WHERE provider = $1", &[&provider]).await?;
+        let games = rows(db, "SELECT id, name, slug, provider, provider_game_id FROM games WHERE provider = $1 ORDER BY id", &[&provider]).await?;
         let list: Vec<Value> = games.iter().map(|g| json!({ "name": text(g, "name"), "slug": text(g, "slug"), "provider": provider, "provider_game_id": text(g, "provider_game_id") })).collect();
         let mut p = Pictures { pick: HashMap::new(), usual: None };
         for (file, original) in self.manifest.get(provider)?.as_object()? {

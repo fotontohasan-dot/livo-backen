@@ -68,6 +68,8 @@ function websocket(base) {
   });
 }
 
+let said = false; // মাঝপথে থেমে গেলে চুপচাপ পাস নয়
+process.on('exit', (c) => { if (!said && !c) { console.error('✗ তুলনা শেষ হয়নি'); process.exitCode = 1; } });
 (async () => {
   const all = files();
   for (const f of all) {
@@ -109,10 +111,12 @@ function websocket(base) {
     if (!cookie || !JSON.parse(token.body).token || !page.body.toString().includes(JSON.parse(token.body).token)) fail(`${base.port}: সেশন কুকি ঠিকমতো ফেরেনি`);
   }
 
-  const ws = [await websocket(RUST), await websocket(NODE)];
+  // সকেট Rust নিজে ধরে (server-rs/src/hub.rs), ভেতরের Node আর ধরে না
+  const ws = await websocket(RUST);
   checks++;
-  if (ws[0] !== ws[1] || !ws[0].includes('101')) fail(`WebSocket: ${ws.join(' ≠ ')}`);
+  if (!ws.includes('101')) fail(`WebSocket: ${ws}`);
 
+  said = true;
   console.log(`${all.length}টা ফাইল, মোট ${checks}টা তুলনা, অমিল ${failures.length}`);
   failures.slice(0, 25).forEach((f) => console.error(`✗ ${f}`));
   process.exit(failures.length ? 1 : 0);

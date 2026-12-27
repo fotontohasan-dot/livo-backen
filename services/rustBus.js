@@ -14,10 +14,12 @@ const to = (rooms) => ({
   emit: (event, payload) => push({ rooms, event, payload: payload === undefined ? null : payload }), disconnectSockets: () => push({ rooms, kick: true })
 });
 /** সার্ভার বন্ধের আগে খোলা লাইনটা ছাড়া */
-const close = () => { if (out) out.end(); };
+let closing = false;
+const close = () => { closing = true; if (out) out.end(); };
 const enabled = () => process.env.LIVO_SOCKET === '1';
 /** Rust-এর খোলা অনুরোধ; সংযোগ ছিঁড়লে সে আবার আসে */
 function attach(res) {
+  if (closing) { res.writeHead(503, { Connection: 'close' }); res.end(); return; } // নইলে আবার জোড়া লাইনে সার্ভার বন্ধ হতে পারত না
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' }); res.write('\n');
   out = res; kept.splice(0).forEach((l) => res.write(l));
   const beat = setInterval(() => res.write('\n'), 15000); if (beat.unref) beat.unref();

@@ -505,17 +505,18 @@ async fn run() -> Result<u8, BoxError> {
         tokio::spawn(cron::start(r.jobs.clone(), app.node.clone(), app.token.clone()));
         tokio::spawn(queue::start(r.jobs.clone(), r.business_tz.clone(), app.node.clone(), app.token.clone()));
     }
+    let mut lines = Vec::new();
     if hub::on() {
         let a = app.clone();
-        tokio::spawn(async move {
+        lines.push(tokio::spawn(async move {
             loop {
                 a.node.events(&a.token, hub::relay).await;
                 tokio::time::sleep(Duration::from_millis(500)).await;
             }
-        });
+        }));
     }
     let watcher = app.clone();
-    tokio::spawn(async move { watcher.follow_bans().await });
+    lines.push(tokio::spawn(async move { watcher.follow_bans().await }));
     let (stop, stopping) = signals::channel(false);
     let open = TaskTracker::new();
     let mut http = http1::Builder::new();
@@ -567,6 +568,8 @@ async fn run() -> Result<u8, BoxError> {
     open.close();
     let _ = tokio::time::timeout(Duration::from_secs(8), open.wait()).await;
     queue::stop().await;
+    // Node-এর সাথে খোলা লাইন থাকলে সে বন্ধ হতে পারে না
+    lines.iter().for_each(tokio::task::JoinHandle::abort);
     if let Some(pid) = node.id().and_then(|p| i32::try_from(p).ok()) {
         unsafe { libc::kill(pid, code) };
     }

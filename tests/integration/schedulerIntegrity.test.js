@@ -26,6 +26,18 @@ afterEach(() => {
   scheduler.stop();
 });
 
+test('অন্য সার্ভার জবটা চালালে একবার বাদ যায়, পরেরবার আবার চলে, সংযোগও ফেরে', async () => {
+  const other = await pool.connect(); const id = [...`bet420:cron:${JOB}`].reduce((h, c) => ((h << 5) - h + c.charCodeAt(0)) | 0, 0);
+  try {
+    await other.query('SELECT pg_advisory_lock($1)', [id]);
+    const free = () => pool.totalCount - pool.idleCount; const before = free();
+    expect((await scheduler.runJob(JOB, { triggeredBy: 'test' })).message).toMatch(/অন্য একটি ইনস্ট্যান্স/);
+    expect(free()).toBe(before);
+    await other.query('SELECT pg_advisory_unlock($1)', [id]);
+    expect((await scheduler.runJob(JOB, { triggeredBy: 'test' })).skipped).toBeUndefined();
+  } finally { other.release(); }
+});
+
 describe('ডুপ্লিকেট শিডিউলার রেজিস্ট্রেশন', () => {
   test('stagger উইন্ডোর ভেতরে stop() করলে কোনো orphan ইন্টারভাল থাকে না', async () => {
     const realSetInterval = global.setInterval;
