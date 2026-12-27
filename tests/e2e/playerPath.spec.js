@@ -70,6 +70,7 @@ test('রেজিস্ট্রেশন থেকে রিসেটের �
     await expect.poll(async () => (await one('SELECT COUNT(*)::int AS n FROM bets WHERE user_id = $1 AND stake = 50', [id])).n).toBe(1);
   });
   await test.step('রিসেট ও নতুন পাসওয়ার্ডে লগইন', async () => {
+    await page.goto('about:blank'); // আগের পাতার চলমান অনুরোধ কুকি মোছার পরে নতুন অতিথি-সেশন বসালে ফর্মের টোকেন মেলে না
     await context.clearCookies({ name: /^(?!bet420_age_verified)/ });
     await open('/forgot-password');
     await page.fill('#identifier', username);
