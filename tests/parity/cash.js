@@ -6,7 +6,7 @@ const SECRET = speakeasy.generateSecret({ length: 20 }).base32; const code = (ag
 const wallet = async (id) => ({ user: await one('SELECT coins::text, total_deposited::text, is_banned FROM users WHERE id = $1', [id]), tx: await rows('SELECT amount::text, type, description FROM coin_transactions WHERE user_id = $1 ORDER BY id', [id]), notes: await rows('SELECT title, message, type, category FROM notifications WHERE user_id = $1 ORDER BY id', [id]), free: await rows("SELECT amount::text, regexp_replace(reason, ':[0-9a-f]{8}$', ':x') AS reason, status FROM free_bets WHERE user_id = $1 ORDER BY id", [id]) });
 
 (async () => {
-  await raise(['payment_requests', 'payment_methods', 'agents', 'ticket_events', 'ticket_categories', 'ticket_orders', 'referral_contest_payouts', 'users', 'notifications', 'coin_transactions']);
+  await raise(['withdraw_pin_logs', 'payment_requests', 'payment_methods', 'agents', 'ticket_events', 'ticket_categories', 'ticket_orders', 'referral_contest_payouts', 'users', 'notifications', 'coin_transactions']);
   const both = { totp_enabled: true, totp_secret: SECRET }; kit.admins = await adminPair(both); const { admins } = kit;
   /** নতুন 2FA কোড লাগে এমন কাজ: আগে কোড আবার ব্যবহারযোগ্য করা হয়, আর সেশনের শেষ যাচাই পুরনো */
   const step = async (a) => { await q('UPDATE users SET totp_last_used_step = NULL, admin_2fa_verified_at = NULL WHERE id = $1', [a.id]); await q("UPDATE user_sessions SET sess = jsonb_set(sess::jsonb, '{adminStepUp}', '{\"id\":0,\"at\":0}')::json WHERE sid = $1", [a.sid]); };
