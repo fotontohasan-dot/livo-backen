@@ -4,6 +4,7 @@ mod admin;
 mod approve;
 mod assets;
 mod bets;
+mod bits;
 mod cash;
 mod casino;
 mod claims;
@@ -155,6 +156,9 @@ impl App {
                     return r;
                 }
             }
+            if let Some(r) = reads.bit(&req, ip).await {
+                return r;
+            }
             if let Some(r) = reads.google(&req, ip, &self.node, &self.token).await {
                 return r;
             }
@@ -247,6 +251,12 @@ impl App {
             }
             reads::Action::Recover(link) => {
                 if let Some(r) = reads.recover(link, &parts, &body, ip, &self.node, &self.token).await {
+                    return r;
+                }
+                None
+            }
+            reads::Action::Bit(b) => {
+                if let Some(r) = reads.small(b, &parts, &body, ip).await {
                     return r;
                 }
                 None

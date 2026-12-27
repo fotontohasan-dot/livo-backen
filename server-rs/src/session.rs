@@ -407,6 +407,18 @@ impl Sessions {
         .map(|_| ())
     }
 
+    /// সেশনের ভাষা (app.js /lang)
+    pub async fn speak(&self, s: &Session, lang: &str, db: &Client) -> Option<()> {
+        self.put(s, "{lang}", &lang.into(), db).await
+    }
+    /// সেশনে দেখানো ব্যালেন্স, সংখ্যা হিসেবে
+    pub async fn worth(&self, s: &Session, coins: &Value, db: &Client) -> Option<()> {
+        self.put(s, "{user,coins}", coins, db).await
+    }
+    async fn put(&self, s: &Session, at: &str, v: &Value, db: &Client) -> Option<()> {
+        db.execute("UPDATE user_sessions SET expire = to_timestamp($2), sess = jsonb_set(sess::jsonb, $3::text::text[], $4)::json WHERE sid = $1", &[&s.sid, &((now_ms() + s.ttl_ms as f64) / 1000.0).ceil(), &at, v]).await.noted().map(|_| ())
+    }
+
     pub async fn touch(&self, s: &Session, db: &Client) -> Option<()> {
         let target = ((now_ms() + s.ttl_ms as f64) / 1000.0).ceil();
         if target - s.expire >= TOUCH_EVERY {

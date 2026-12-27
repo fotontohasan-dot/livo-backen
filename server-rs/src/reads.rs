@@ -487,6 +487,9 @@ impl Reads {
         if let Some(d) = crate::desk::find(path).or_else(|| crate::cash::find(path)).or_else(|| crate::judge::find(path)).or_else(|| crate::shelf::find(path)).or_else(|| crate::till::find(path)).or_else(|| crate::words::find(path)).or_else(|| crate::tele::find(path)).or_else(|| crate::keep::find(path)).or_else(|| crate::moves::find(path)) {
             return (self.pages_on && self.accounts.shared_tally()).then_some(Action::Desk(d));
         }
+        if let Some(b) = crate::bits::find(path) {
+            return (self.pages_on && self.accounts.shared_tally()).then_some(Action::Bit(b));
+        }
         if let Some(e) = crate::entry::find(path) {
             return self.pages_on.then_some(Action::Entry(e));
         }
@@ -702,6 +705,8 @@ impl Reads {
 }
 
 pub enum Action {
+    /// ছোট কাজ (bits.rs)
+    Bit(crate::bits::Bit),
     Claim(Claim),
     /// একক বাজির ম্যাচ; None = অ্যাকুমুলেটর
     Bet(Option<i32>),

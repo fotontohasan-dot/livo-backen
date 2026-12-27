@@ -48,6 +48,10 @@ impl Languages {
         }
         Some(())
     }
+    /// রিপোর মূল ফোল্ডার
+    pub fn root(&self) -> PathBuf {
+        self.dir.parent().map(PathBuf::from).unwrap_or_default()
+    }
     pub fn get(&self, english: bool) -> Option<Arc<Texts>> {
         let file = self.dir.join(if english { "en.json" } else { "bn.json" });
         let changed = std::fs::metadata(&file).and_then(|m| m.modified()).ok()?;

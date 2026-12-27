@@ -139,7 +139,7 @@ pub fn find(path: &str) -> Option<Spot> {
 }
 
 /// ঠিকানার শেষের অংশ; প্রতিটা নাম একবার। আক্রমণের মতো কিছু থাকলে Node-এর পাহারা দেখবে
-fn query(raw: Option<&str>) -> Option<Query> {
+pub fn query(raw: Option<&str>) -> Option<Query> {
     let mut out = Query::new();
     for pair in raw.unwrap_or_default().split('&').filter(|p| !p.is_empty()) {
         let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
