@@ -1,4 +1,4 @@
-//! নিয়মিত কাজ (services/scheduler.js): যেগুলো শুধু ডাটাবেসে। বাকিগুলো (বাইরের সেবা) Node চালায়।
+//! নিয়মিত কাজ (services/scheduler.js): যেগুলো এখানে নেই সেগুলো Node চালায়।
 //!
 //! একই advisory lock, একই cron_jobs ও cron_job_logs, তাই Node বা অন্য সার্ভার চললেও একটা কাজ একসাথে দুবার চলে না।
 use livo_core::{js, money};
@@ -23,7 +23,16 @@ pub struct Job {
     retries: u32,
 }
 /// সংখ্যাগুলো services/scheduler.js-এর সাথে এক (নিচের টেস্টে মেলানো)
-pub const JOBS: [Job; 7] = [
+pub const JOBS: [Job; 16] = [
+    Job { key: "casino_game_sync", every: 6 * HOUR, retries: 2 },
+    Job { key: "casino_game_sync_missing", every: 10 * MIN, retries: 0 },
+    Job { key: "integration_suspend_probe", every: MIN, retries: 0 },
+    Job { key: "live_transfer_resolver", every: 30, retries: 0 },
+    Job { key: "game_balance_return", every: 30, retries: 0 },
+    Job { key: "live_bet_sync", every: 45, retries: 1 },
+    Job { key: "dbg_transfer_resolver", every: 30, retries: 0 },
+    Job { key: "dbg_bet_sync", every: 120, retries: 1 },
+    Job { key: "fraud_scan", every: 6 * HOUR, retries: 2 },
     Job { key: "daily_cleanup", every: DAY, retries: 1 },
     Job { key: "expired_token_cleanup", every: HOUR, retries: 1 },
     Job { key: "old_log_cleanup", every: DAY, retries: 1 },
@@ -32,12 +41,30 @@ pub const JOBS: [Job; 7] = [
     Job { key: "ticket_reservation_expiry", every: 2 * MIN, retries: 1 },
     Job { key: "turnover_expire", every: 10 * MIN, retries: 1 },
 ];
+impl Job {
+    /// env-এ বদলানো থাকলে সেটা
+    fn seconds(&self) -> u64 {
+        let env = |k: &str| std::env::var(k).ok().map(|v| js::number(&v)).filter(|n| n.is_finite() && *n >= 1.0).map(|n| n as u64);
+        match self.key {
+            "casino_game_sync" => env("CASINO_SYNC_INTERVAL_MINUTES").filter(|m| *m >= 15).map(|m| m * MIN),
+            "live_bet_sync" => env("LIVE_SYNC_INTERVAL_SECONDS"),
+            "dbg_bet_sync" => env("DB_GAMING_SYNC_INTERVAL_SECONDS"),
+            _ => None,
+        }
+        .unwrap_or(self.every)
+    }
+}
+/// গেমের কাজ ব্যর্থ হলে মালিককে জানানো হয় (services/gameAlerts.js)
+const GAMES: [&str; 7] = ["casino_game_sync", "casino_game_sync_missing", "live_transfer_resolver", "game_balance_return", "live_bet_sync", "dbg_transfer_resolver", "dbg_bet_sync"];
+fn here(j: &Job) -> bool {
+    !(crate::catalog::node_only() && matches!(j.key, "casino_game_sync" | "casino_game_sync_missing" | "integration_suspend_probe"))
+}
 pub fn job(key: &str) -> Option<&'static Job> {
-    JOBS.iter().find(|j| j.key == key)
+    JOBS.iter().find(|j| j.key == key && here(j))
 }
 /// Node-কে বলা হয় কোনগুলো এখানে চলে
 pub fn mine() -> String {
-    JOBS.iter().map(|j| j.key).collect::<Vec<_>>().join(",")
+    JOBS.iter().filter(|j| here(j)).map(|j| j.key).collect::<Vec<_>>().join(",")
 }
 
 static RUNNING: LazyLock<Mutex<HashSet<&'static str>>> = LazyLock::new(Mutex::default);
@@ -167,8 +194,12 @@ async fn expire(db: &mut deadpool_postgres::Object, user: i32) -> Result<usize, 
     Ok(due.len())
 }
 
-/// একবার চালানো, দরকার হলে আবার চেষ্টা, খাতায় লেখা
-pub async fn run(pool: &Db, job: &'static Job, by: &str) -> Ran {
+/// একবার চালানো, দরকার হলে আবার চেষ্টা, খাতায় লেখা। নিজের থ্রেডে: যে চাপল সে চলে গেলেও কাজটা শেষ হয়
+pub async fn run(pool: &Arc<Db>, job: &'static Job, by: &str) -> Ran {
+    let (pool, by, here) = (pool.clone(), by.to_string(), tokio::runtime::Handle::current());
+    tokio::task::spawn_blocking(move || here.block_on(run_now(&pool, job, &by))).await.unwrap_or_else(|_| Ran::skipped("কাজটা মাঝপথে থেমে গেছে".into()))
+}
+async fn run_now(pool: &Arc<Db>, job: &'static Job, by: &str) -> Ran {
     let fresh = RUNNING.lock().map(|mut r| r.insert(job.key)).unwrap_or(false);
     if !fresh {
         let message = format!("আগের রান এখনো চলছে — এই {by} ট্রিগার স্কিপ করা হলো");
@@ -183,7 +214,7 @@ pub async fn run(pool: &Db, job: &'static Job, by: &str) -> Ran {
     }
     out
 }
-async fn guarded(pool: &Db, job: &'static Job, by: &str) -> Ran {
+async fn guarded(pool: &Arc<Db>, job: &'static Job, by: &str) -> Ran {
     let failed = || Ran::skipped("advisory lock নেওয়া যায়নি".into());
     let Some(lock) = pool.get().await else { return failed() };
     let id = lock_id(job.key);
@@ -199,15 +230,27 @@ async fn guarded(pool: &Db, job: &'static Job, by: &str) -> Ran {
     }
     out
 }
-async fn attempts(pool: &Db, job: &'static Job, by: &str) -> Ran {
+async fn attempts(pool: &Arc<Db>, job: &'static Job, by: &str) -> Ran {
     let most = job.retries + 1;
     let started = crate::session::now_ms();
     let (mut status, mut message, mut tried) = ("error", String::new(), 0);
     while tried < most {
         tried += 1;
-        let result = match pool.get().await {
-            Some(mut db) => work(&mut db, job.key).await.map_err(|e| why(&e)),
-            None => Err("ডাটাবেস সংযোগ পাওয়া যায়নি".into()),
+        let result = match job.key {
+            "casino_game_sync" => crate::catalog::all(pool).await,
+            "casino_game_sync_missing" => crate::catalog::missing(pool).await,
+            "integration_suspend_probe" => crate::catalog::probe(pool).await,
+            "live_transfer_resolver" => crate::sync::live_transfers(pool).await,
+            "game_balance_return" => crate::sync::returns(pool).await,
+            "live_bet_sync" => crate::sync::live(pool).await,
+            "dbg_transfer_resolver" => crate::sync::gaming_transfers(pool).await,
+            "dbg_bet_sync" => crate::sync::gaming(pool).await,
+            // ঘটনা ধরে যাচাই (লগইন, রেজিস্ট্রেশন, লেনদেন) আলাদা চলে; সব ইউজারের পর্যায়ক্রমিক স্ক্যান কখনো বানানো হয়নি, কাজটা বন্ধ থাকে
+            "fraud_scan" => Ok("স্কিপ করা হয়েছে: এই জেনেরিক periodic fraud scan-এর জন্য বর্তমান fraud_scan হ্যান্ডলারে (event-ভিত্তিক kind প্রয়োজন) কোনো সমতুল্য নেই — পুনর্লিখন দরকার".into()),
+            key => match pool.get().await {
+                Some(mut db) => work(&mut db, key).await.map_err(|e| why(&e)),
+                None => Err("ডাটাবেস সংযোগ পাওয়া যায়নি".into()),
+            },
         };
         match result {
             Ok(m) => {
@@ -225,6 +268,9 @@ async fn attempts(pool: &Db, job: &'static Job, by: &str) -> Ran {
     }
     if status == "error" {
         message = format!("({}/{most} বার চেষ্টার পরও ব্যর্থ) {message}", tried + 1);
+        if GAMES.contains(&job.key) {
+            crate::news::game("job_failed", "", json!({ "job": job.key, "error": message }));
+        }
     }
     let done = crate::session::now_ms();
     let ms = (done - started).round() as i64;
@@ -235,7 +281,7 @@ async fn attempts(pool: &Db, job: &'static Job, by: &str) -> Ran {
         db.execute(&format!("INSERT INTO cron_job_logs (job_key, started_at, finished_at, duration_ms, status, attempts, message, triggered_by) VALUES ($1, {at}, {end}, $4, $5, $6, $7, $8)"), &[&job.key, &started, &done, &(ms as i32), &status, &tries, &message, &by]).await.noted();
         db.execute(
             &format!("UPDATE cron_jobs SET last_run_at={at}, last_finished_at={end}, last_status=$4, last_message=$5, last_attempts=$6, next_run_at={end} + $7::float8 * INTERVAL '1 second', updated_at=NOW() WHERE key=$1"),
-            &[&job.key, &started, &done, &status, &message, &tries, &(job.every as f64)],
+            &[&job.key, &started, &done, &status, &message, &tries, &(job.seconds() as f64)],
         )
         .await
         .noted();
@@ -260,12 +306,12 @@ pub async fn start(pool: Arc<Db>, node: Arc<Node>, token: String) {
         // এই সার্ভারে শিডিউলার চলে না
         return;
     }
-    println!("✅ Rust শিডিউলার: {}টা কাজ", JOBS.len());
-    for (i, job) in JOBS.iter().enumerate() {
+    println!("✅ Rust শিডিউলার: {}টা কাজ", JOBS.iter().filter(|j| here(j)).count());
+    for (i, job) in JOBS.iter().filter(|j| here(j)).enumerate() {
         let pool = pool.clone();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_secs(5 * i as u64)).await;
-            let mut tick = tokio::time::interval(Duration::from_secs(job.every));
+            let mut tick = tokio::time::interval(Duration::from_secs(job.seconds()));
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             tick.tick().await;
             loop {
@@ -292,7 +338,12 @@ mod tests {
         for j in &JOBS {
             let own = &file[file.find(&format!("\n    {}: {{", j.key)).unwrap()..];
             let number = |name: &str| own[own.find(name).unwrap() + name.len()..].split(',').next().unwrap().trim().to_string();
-            let every: u64 = number("defaultIntervalMs:").split('*').map(|p| match p.trim() { "MIN" => MIN, "HOUR" => HOUR, "DAY" => DAY, n => n.parse().unwrap() }).product();
+            let number_of = |p: &str| p.trim_matches(|c: char| !c.is_ascii_digit()).parse().ok();
+            let every: u64 = match j.key {
+                // services/casinoProviders/index.js getSyncIntervalMs: '360' মিনিট
+                "casino_game_sync" => 360 * MIN,
+                _ => number("defaultIntervalMs:").split('*').map(|p| match p.trim() { "SEC" => 1, "MIN" => MIN, "HOUR" => HOUR, "DAY" => DAY, n => n.rsplit("||").next().and_then(number_of).unwrap() }).product(),
+            };
             assert_eq!((every, number("maxRetries:")), (j.every, j.retries.to_string()), "{}", j.key);
         }
     }

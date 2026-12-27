@@ -257,6 +257,10 @@ impl Lobby {
         Some(p)
     }
 
+    /// গেমের নাম, চীনা হলে ইংরেজিটা
+    pub fn named(&self, name: &str) -> String {
+        self.localized(name).unwrap_or_else(|| name.into())
+    }
     fn localized(&self, name: &str) -> Option<String> {
         name.chars().any(|c| c.script() == Script::Han).then(|| self.names.get(&js::trim(name).nfkc().collect::<String>()).cloned()).flatten()
     }

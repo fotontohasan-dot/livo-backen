@@ -35,6 +35,8 @@
 | Rust | Google দিয়ে লগইন ও নতুন অ্যাকাউন্ট (`src/google.rs`); বাইরের HTTPS অনুরোধ `src/web.rs` |
 | Rust | এজেন্টের ইউজারের সীমিত সাইট: খোলা পাতা, নিজের প্রোফাইল, বাজি ও লগআউট; এজেন্ট ব্লক হলে Node বের করে দেয় (`src/reads.rs` standing) |
 | Rust | robots, sitemap, service worker, ভাষা বদল, অ্যাপের ফাইল ও বোনাস, ঘোষণা সরানো, API key-র `/api/v1` (`src/bits.rs`) |
+| Rust | গেম খোলা (`src/play.rs`), গেমের আলাদা ওয়ালেটে জমা, ফেরত আর খেলা শেষে নিজে ফেরা (`src/purse.rs`), সদস্যের `/api/live-casino` ও `/api/db-gaming` (`src/wallets.rs`), DB Live-এর কল (`src/dock.rs`), Panda, eSports ও Slots-এর কল (`src/dbg.rs`)। বাইরের কলে সময়সীমা, সার্কিট ব্রেকার, নিজে সাসপেন্ড ও স্থায়ী-IP প্রক্সি (`src/vendor.rs`)। মেলাতে `node tests/parity/launch.js` (দুইভাবে: `*_WALLET_MODE=single` আর `transfer`) |
+| Rust | প্রোভাইডারের নিয়মিত কাজ: অনিশ্চিত ট্রান্সফার, বাজির রেকর্ড (`src/sync.rs`), গেমের তালিকা ও সাসপেন্ড যাচাই (`src/catalog.rs`)। মেলাতে `node tests/parity/syncJobs.js` |
 | Rust | নিয়মিত কাজের ৭টা: পরিষ্কার, মেয়াদ শেষ টোকেন, সেশন, টিকেট ও টার্নওভার (`src/cron.rs`); বাকি কাজ Node-এ। `RUST_CRON=false` দিলে সব Node চালায় |
 | Rust | ড্যাশবোর্ড, বিশ্লেষণ, পেমেন্ট তালিকা, কনটেস্টের প্রাইজ, অডিটের Excel, আর সার্ভার, কিউ, ক্যাশ, ক্রন, ব্যাকআপ, প্রোভাইডার, SMS ও Telegram-এর অবস্থা পাতা (`src/watch.rs`)। ডাটাবেসের হিসাব Rust-এ; Node প্রসেসের নিজের অবস্থাটুকু `middleware/gatewayReports.js` থেকে আসে |
 | Rust | অ্যাডমিনের লগইন (`src/entry.rs`): পাসওয়ার্ড, দ্বিতীয় ধাপ, ব্যাকআপ কোড, বাধ্যতামূলক 2FA চালু (QR), 2FA নিশ্চিত করা ও বন্ধ, লগআউট। অডিট, ঠিকানা ব্লক ও Telegram Node করে |

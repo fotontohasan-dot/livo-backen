@@ -33,6 +33,10 @@ pub struct Session {
     csrf: Option<String>,
     /// লগইনে CAPTCHA চাওয়া হয়েছে
     pub captcha: bool,
+    /// লাইভ গেম খোলার সময়; টাকা ফেরানো শেষ হলে মোছে (wallets.rs came_back)
+    pub launched: Option<f64>,
+    /// গেম থেকে ফেরার পাতা
+    pub lobby: Option<String>,
     sid: String,
     /// ব্রাউজারের পাঠানো কুকির মান, হুবহু
     raw: String,
@@ -155,7 +159,7 @@ impl Sessions {
         let mut mac = Hmac::<Sha256>::new_from_slice(&self.secret).ok()?;
         mac.update(sid.as_bytes());
         let sig = BASE64_STANDARD_NO_PAD.encode(mac.finalize().into_bytes()).replace('+', "%2B").replace('/', "%2F");
-        Some(Session { user: None, lang: None, csrf: sess["csrfSecret"].as_str().map(String::from), captcha: false, raw: format!("s%3A{sid}.{sig}"), sid, ttl_ms, expire: expire / 1000.0 })
+        Some(Session { user: None, lang: None, csrf: sess["csrfSecret"].as_str().map(String::from), captcha: false, launched: None, lobby: None, raw: format!("s%3A{sid}.{sig}"), sid, ttl_ms, expire: expire / 1000.0 })
     }
 
     /// নতুন অতিথির সেশন: ফর্মের টোকেন রাখতে। extra-র ঘরগুলোও বসে
@@ -180,7 +184,7 @@ impl Sessions {
         let mut mac = Hmac::<Sha256>::new_from_slice(&self.secret).ok()?;
         mac.update(sid.as_bytes());
         let sig = BASE64_STANDARD_NO_PAD.encode(mac.finalize().into_bytes()).replace('+', "%2B").replace('/', "%2F");
-        Some(Session { user: None, lang: None, csrf: csrf.map(String::from), captcha: false, raw: format!("s%3A{sid}.{sig}"), sid, ttl_ms: GUEST_MS, expire: expire / 1000.0 })
+        Some(Session { user: None, lang: None, csrf: csrf.map(String::from), captcha: false, launched: None, lobby: None, raw: format!("s%3A{sid}.{sig}"), sid, ttl_ms: GUEST_MS, expire: expire / 1000.0 })
     }
 
     fn flags(&self) -> &'static str {
@@ -262,7 +266,7 @@ impl Sessions {
             user: Some(User { id, role: "admin".into(), coins: u["coins"].clone(), raw: u.clone() }),
             lang: s["lang"].as_str().map(String::from),
             csrf: s["csrfSecret"].as_str().filter(|c| !c.is_empty()).map(String::from),
-            captcha: false,
+            captcha: false, launched: None, lobby: None,
             sid,
             raw: raw.to_string(),
             ttl_ms: left as u64,
@@ -305,7 +309,7 @@ impl Sessions {
             user: None,
             lang: s["lang"].as_str().map(String::from),
             csrf: s["csrfSecret"].as_str().filter(|c| !c.is_empty()).map(String::from),
-            captcha: false,
+            captcha: false, launched: None, lobby: None,
             sid,
             raw: raw.to_string(),
             ttl_ms,
@@ -337,7 +341,7 @@ impl Sessions {
     fn steady(&self, s: &Value, sid: String, raw: &str, expire: f64, refresh: bool) -> Option<Session> {
         // বার্তা দেখানোর পর connect-flash খালি {} রেখে যায়; সেটা "কিছু নেই"
         let filled = |k: &str| !matches!(&s[k], Value::Null | Value::Bool(false)) && s[k].as_object().is_none_or(|o| !o.is_empty());
-        if ["flash", "agent", "liveLaunchAt", "pending2FA", "pendingEnrollment"].into_iter().any(filled) {
+        if ["flash", "agent", "pending2FA", "pendingEnrollment"].into_iter().any(filled) {
             return None;
         }
         let user = match &s["user"] {
@@ -365,7 +369,7 @@ impl Sessions {
         }
         let lang = s["lang"].as_str().map(String::from);
         let csrf = s["csrfSecret"].as_str().filter(|c| !c.is_empty()).map(String::from);
-        Some(Session { user, lang, csrf, captcha: s["loginCaptchaRequired"] == true, sid, raw: raw.to_string(), ttl_ms, expire })
+        Some(Session { user, lang, csrf, captcha: s["loginCaptchaRequired"] == true, launched: s["liveLaunchAt"].as_f64(), lobby: s["lobbyReturn"].as_str().filter(|b| !b.is_empty()).map(String::from), sid, raw: raw.to_string(), ttl_ms, expire })
     }
 
     /// প্রতি অনুরোধে মেয়াদ বাড়ে (rolling); কুকির মান একই থাকে
@@ -415,6 +419,10 @@ impl Sessions {
     pub async fn worth(&self, s: &Session, coins: &Value, db: &Client) -> Option<()> {
         self.put(s, "{user,coins}", coins, db).await
     }
+    /// সেশনে কয়েকটা ঘর একসাথে
+    pub async fn note(&self, s: &Session, patch: &Value, db: &Client) -> Option<()> {
+        db.execute("UPDATE user_sessions SET expire = to_timestamp($2), sess = (sess::jsonb || $3::jsonb)::json WHERE sid = $1", &[&s.sid, &((now_ms() + s.ttl_ms as f64) / 1000.0).ceil(), patch]).await.noted().map(|_| ())
+    }
     async fn put(&self, s: &Session, at: &str, v: &Value, db: &Client) -> Option<()> {
         db.execute("UPDATE user_sessions SET expire = to_timestamp($2), sess = jsonb_set(sess::jsonb, $3::text::text[], $4)::json WHERE sid = $1", &[&s.sid, &((now_ms() + s.ttl_ms as f64) / 1000.0).ceil(), &at, v]).await.noted().map(|_| ())
     }
@@ -463,7 +471,10 @@ mod tests {
         let ok = json!({ "cookie": { "originalMaxAge": USER_MS, "secure": true }, "user": { "id": 7, "role": "user", "coins": "5.00" }, "langRestored": true, "csrfSecret": "x", "lang": "en", "rtRotatedAt": now_ms() });
         let check = |v: &Value, refresh| s.steady(v, "sid".into(), "raw", 0.0, refresh).is_some();
         assert!(check(&ok, true));
-        for (key, value) in [("flash", json!({ "error": ["x"] })), ("agent", json!({ "id": 1 })), ("liveLaunchAt", json!(1)), ("pending2FA", json!({ "id": 1 })), ("langRestored", json!(null)), ("csrfSecret", json!(null)),
+        let mut played = ok.clone();
+        played["liveLaunchAt"] = json!(5);
+        assert_eq!(s.steady(&played, "sid".into(), "raw", 0.0, true).and_then(|s| s.launched), Some(5.0));
+        for (key, value) in [("flash", json!({ "error": ["x"] })), ("agent", json!({ "id": 1 })), ("pending2FA", json!({ "id": 1 })), ("langRestored", json!(null)), ("csrfSecret", json!(null)),
             ("user", json!({ "id": 7, "role": "Admin" })), ("cookie", json!({ "originalMaxAge": GUEST_MS, "secure": true })), ("cookie", json!({ "originalMaxAge": USER_MS, "secure": false }))] {
             let mut v = ok.clone();
             v[key] = value;

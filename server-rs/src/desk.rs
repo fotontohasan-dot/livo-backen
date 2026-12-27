@@ -370,7 +370,7 @@ pub struct Desk<'a> {
     /// Node, তার টোকেন আর অনুরোধের পরিচয় (কাজের আগেই কিছু জানাতে হলে)
     pub node: Option<(&'a Arc<Node>, &'a str, Value)>,
     /// নিয়মিত কাজের সংযোগ
-    pub jobs: Option<&'a crate::db::Db>,
+    pub jobs: Option<&'a std::sync::Arc<crate::db::Db>>,
 }
 type Args<'a> = &'a [&'a (dyn ToSql + Sync)];
 impl Desk<'_> {

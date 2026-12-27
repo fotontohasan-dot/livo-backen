@@ -37,7 +37,7 @@ fn letter_or_number(c: char) -> bool {
         G::UppercaseLetter | G::LowercaseLetter | G::TitlecaseLetter | G::ModifierLetter | G::OtherLetter | G::DecimalNumber | G::LetterNumber | G::OtherNumber
     )
 }
-fn normalize(s: &str) -> String {
+pub fn normalize(s: &str) -> String {
     base_name(s).nfkc().collect::<String>().to_lowercase().chars().filter(|c| letter_or_number(*c)).collect()
 }
 

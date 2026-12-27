@@ -55,6 +55,10 @@ impl Settings {
     pub fn get(&self, key: &str) -> String {
         livo_core::js::trim(&self.0.get(key).cloned().unwrap_or_else(|| std::env::var(key).unwrap_or_default())).to_string()
     }
+    /// না বসানো আর খালি আলাদা
+    pub fn raw(&self, key: &str) -> Option<String> {
+        self.0.get(key).cloned().or_else(|| std::env::var(key).ok()).map(|v| livo_core::js::trim(&v).to_string())
+    }
     pub fn or(&self, key: &str, usual: &str) -> String {
         Some(self.get(key)).filter(|v| !v.is_empty()).unwrap_or_else(|| usual.into())
     }

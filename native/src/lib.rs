@@ -3,7 +3,7 @@
 mod content;
 pub mod game_match;
 pub mod js;
-mod live_cards;
+pub mod live_cards;
 pub mod money;
 pub mod password;
 pub mod sms;

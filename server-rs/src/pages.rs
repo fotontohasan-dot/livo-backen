@@ -535,6 +535,20 @@ fn has_post_form(html: &str) -> bool {
     })
 }
 
+/// সব পাতার সাধারণ তথ্য যা দিয়ে তৈরি
+pub struct Shell<'a> {
+    pub path: &'a str,
+    pub proto: &'a str,
+    pub host: &'a str,
+    pub nonce: &'a str,
+    pub token: &'a str,
+    pub user: Option<&'a crate::session::User>,
+    pub in_app: bool,
+    /// এজেন্টের ইউজার
+    pub tied: bool,
+    pub switches: &'a crate::reads::Switches,
+}
+
 impl Reads {
     /// utils/publicUrl.js getBaseUrl; ঠিকানা অস্বাভাবিক হলে None
     pub fn base_url(&self, proto: &str, host: &str) -> Option<String> {
@@ -544,13 +558,64 @@ impl Reads {
         }
     }
 
+    /// ঘোষণা, ভাষা ছাড়া সব টেমপ্লেটে যা লাগে
+    pub async fn shell(&self, db: &Client, s: &Shell<'_>) -> Option<Map<String, Value>> {
+        let Shell { path, proto, host, nonce, token, user, in_app, tied, switches } = s;
+        let notices = match user {
+            Some(u) => {
+                rows(
+                    db,
+                    "SELECT a.id, a.type, a.title_bn, a.title_en, a.message_bn, a.message_en, a.starts_at, a.expires_at, a.created_at FROM announcements a
+                      WHERE a.active = true AND a.starts_at <= NOW() AND (a.expires_at IS NULL OR a.expires_at > NOW())
+                        AND (a.target_type = 'all' OR (a.target_type = 'role' AND a.target_role = $1) OR (a.target_type = 'user' AND a.target_user_id = $2))
+                        AND NOT EXISTS (SELECT 1 FROM announcement_dismissals d WHERE d.announcement_id = a.id AND d.user_id = $2 AND a.type IN ('popup','inapp')) ORDER BY a.created_at DESC",
+                    &[&if u.role.is_empty() { "user" } else { u.role.as_str() }, &u.id],
+                )
+                .await?
+            }
+            None => rows(db, "SELECT a.id, a.type, a.title_bn, a.title_en, a.message_bn, a.message_en, a.starts_at, a.expires_at, a.created_at FROM announcements a WHERE a.active = true AND a.starts_at <= NOW() AND (a.expires_at IS NULL OR a.expires_at > NOW()) AND (a.target_type = 'all') ORDER BY a.created_at DESC", &[]).await?,
+        };
+        let mut parts = path.split('/').filter(|p| !p.is_empty());
+        let current = match parts.next() {
+            Some("extra") => parts.next().unwrap_or("home"),
+            Some(p) => p,
+            None => "home",
+        };
+        let mut data: Map<String, Value> = Map::new();
+        for (k, v) in [
+            ("assetVersion", self.asset_version.as_str().into()),
+            ("cspNonce", (*nonce).into()),
+            ("baseUrl", format!("{proto}://{host}").into()),
+            ("user", user.map_or(Value::Null, |u| u.raw.clone())),
+            ("success", json!([])),
+            ("error", json!([])),
+            ("siteName", "Bet420".into()),
+            ("inApp", (*in_app).into()),
+            ("communityLinks", self.community.clone()),
+            ("currentPath", (*path).into()),
+            ("canonicalPath", (*path).into()),
+            ("currentPage", current.into()),
+            ("activeAnnouncements", notices.into()),
+            ("$features", json!(switches.features)),
+            ("csrfToken", (*token).into()),
+        ] {
+            data.insert(k.into(), v);
+        }
+        if *tied {
+            data.insert("isAgentUser".into(), true.into());
+        }
+        Some(data)
+    }
+
     pub async fn page<B>(&self, req: &Request<B>, ip: IpAddr) -> Option<Response<Body>> {
         if !self.pages_on || req.method() != Method::GET {
             return None;
         }
         let path = req.uri().path();
         let page = Page::find(path)?;
-        let query = plain(req.uri().query(), page.query())?;
+        // প্রোভাইডার থেকে ফেরা (/games?from=db-live): যেখান থেকে গেমে ঢুকেছিল সেখানে
+        let returned = matches!(page, Page::Games) && req.uri().query().is_some_and(|q| q.strip_prefix("from=").is_some_and(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')));
+        let query = plain(if returned { None } else { req.uri().query() }, page.query())?;
         let h: &HeaderMap = req.headers();
         if [header::ORIGIN.as_str(), "x-request-id", "x-api-key"].iter().any(|n| h.contains_key(*n)) {
             return None;
@@ -591,6 +656,13 @@ impl Reads {
             quota = (&MODALS, self.modals.hit(who, &MODALS)?);
         }
 
+        if returned {
+            let to = session.as_ref()?.lobby.clone()?;
+            self.sessions.touch(session.as_ref()?, db).await?;
+            let accept = h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("");
+            return self.reply(h, Reply { cache: Some("no-store, private"), ..Reply::found(to, accept) }, None, session.as_ref(), quota);
+        }
+
         let english = is_english(session.as_ref(), h);
         let say = self.texts.get(english)?;
         let proto = h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map_or("http", str::trim);
@@ -612,49 +684,7 @@ impl Reads {
         // লগইন ছাড়া ও টোকেন ছাড়া: ফর্ম থাকলে সেশন লাগে, সেটা Node বানায়
         let kept = session.as_ref().and_then(|s| s.csrf());
         let token = kept.map_or_else(|| raw[16..].iter().map(|b| format!("{b:02x}")).collect::<String>(), String::from);
-        let notices = match user {
-            Some(u) => {
-                rows(
-                    db,
-                    "SELECT a.id, a.type, a.title_bn, a.title_en, a.message_bn, a.message_en, a.starts_at, a.expires_at, a.created_at FROM announcements a
-                      WHERE a.active = true AND a.starts_at <= NOW() AND (a.expires_at IS NULL OR a.expires_at > NOW())
-                        AND (a.target_type = 'all' OR (a.target_type = 'role' AND a.target_role = $1) OR (a.target_type = 'user' AND a.target_user_id = $2))
-                        AND NOT EXISTS (SELECT 1 FROM announcement_dismissals d WHERE d.announcement_id = a.id AND d.user_id = $2 AND a.type IN ('popup','inapp')) ORDER BY a.created_at DESC",
-                    &[&if u.role.is_empty() { "user" } else { u.role.as_str() }, &u.id],
-                )
-                .await?
-            }
-            None => rows(db, "SELECT a.id, a.type, a.title_bn, a.title_en, a.message_bn, a.message_en, a.starts_at, a.expires_at, a.created_at FROM announcements a WHERE a.active = true AND a.starts_at <= NOW() AND (a.expires_at IS NULL OR a.expires_at > NOW()) AND (a.target_type = 'all') ORDER BY a.created_at DESC", &[]).await?,
-        };
-        let mut parts = path.split('/').filter(|p| !p.is_empty());
-        let current = match parts.next() {
-            Some("extra") => parts.next().unwrap_or("home"),
-            Some(p) => p,
-            None => "home",
-        };
-        let mut data: Map<String, Value> = Map::new();
-        for (k, v) in [
-            ("assetVersion", self.asset_version.as_str().into()),
-            ("cspNonce", nonce.as_str().into()),
-            ("baseUrl", format!("{proto}://{host}").into()),
-            ("user", user.map_or(Value::Null, |u| u.raw.clone())),
-            ("success", json!([])),
-            ("error", json!([])),
-            ("siteName", "Bet420".into()),
-            ("inApp", in_app.into()),
-            ("communityLinks", self.community.clone()),
-            ("currentPath", path.into()),
-            ("canonicalPath", path.into()),
-            ("currentPage", current.into()),
-            ("activeAnnouncements", notices.into()),
-            ("$features", json!(switches.features)),
-            ("csrfToken", token.as_str().into()),
-        ] {
-            data.insert(k.into(), v);
-        }
-        if tied {
-            data.insert("isAgentUser".into(), true.into());
-        }
+        let mut data = self.shell(db, &Shell { path, proto, host, nonce: &nonce, token: &token, user, in_app, tied, switches: &switches }).await?;
         // app.js এই তিনটা CSRF ও ক্যাশের নিয়মের আগেই দেয়
         let bare = matches!(view, "privacy" | "terms" | "rules");
         if bare {
@@ -682,6 +712,7 @@ impl Reads {
         }
         if let Some(s) = &session {
             self.sessions.touch(s, db).await?;
+            self.came_back(s, db).await;
             if s.user.is_some() {
                 // services/deviceTracking.js touchDeviceActivity
                 db.execute("UPDATE device_sessions SET last_activity = NOW() WHERE sid = $1 AND revoked_at IS NULL AND last_activity < NOW() - INTERVAL '5 minutes'", &[&s.sid()]).await.noted();

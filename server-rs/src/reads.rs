@@ -182,7 +182,7 @@ struct Live {
 }
 
 pub struct Reads {
-    pub db: Db,
+    pub db: std::sync::Arc<Db>,
     pub jobs: std::sync::Arc<Db>,
     pub sessions: Sessions,
     pub accounts: Accounts,
@@ -236,7 +236,7 @@ impl Reads {
         let minutes = var("MATCH_SYNC_INTERVAL_MINUTES").trim().parse::<f64>().ok().filter(|m| *m >= 5.0).unwrap_or(15.0).floor();
         Ok(Reads {
             jobs: std::sync::Arc::new(Db::for_jobs()?),
-            db: Db::from_env()?,
+            db: std::sync::Arc::new(Db::from_env()?),
             accounts: Accounts::from_env(),
             sessions: Sessions::new(&var("SESSION_SECRET"), production).ok_or("SESSION_SECRET নেই")?,
             production,
@@ -492,6 +492,12 @@ impl Reads {
         if let Some(b) = crate::bits::find(path) {
             return (self.pages_on && self.accounts.shared_tally()).then_some(Action::Bit(b));
         }
+        if let Some(p) = crate::play::find(path) {
+            return (self.pages_on && self.casino_on).then_some(Action::Play(p));
+        }
+        if let Some(a) = crate::wallets::find(false, path) {
+            return (self.pages_on && self.casino_on).then_some(Action::Wallets(a));
+        }
         if let Some(e) = crate::entry::find(path) {
             return self.pages_on.then_some(Action::Entry(e));
         }
@@ -707,6 +713,10 @@ impl Reads {
 }
 
 pub enum Action {
+    /// গেম খোলা (play.rs)
+    Play(crate::play::Game),
+    /// গেমের ওয়ালেট (wallets.rs)
+    Wallets(crate::wallets::Ask),
     /// ছোট কাজ (bits.rs)
     Bit(crate::bits::Bit),
     Claim(Claim),

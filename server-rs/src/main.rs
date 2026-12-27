@@ -6,14 +6,18 @@ mod assets;
 mod bets;
 mod bits;
 mod cash;
+mod catalog;
 mod casino;
 mod claims;
 mod config;
 mod cron;
 mod db;
+mod dbg;
 mod desk;
+mod dock;
 mod edit;
 mod entry;
+mod fields;
 mod ewallet;
 mod gateway;
 mod google;
@@ -22,6 +26,7 @@ mod judge;
 mod limits;
 mod keep;
 mod moves;
+mod news;
 mod live;
 mod lobby;
 mod matches;
@@ -29,7 +34,9 @@ mod member;
 mod pages;
 mod panel;
 mod pg;
+mod play;
 mod portal;
+mod purse;
 mod qr;
 mod recover;
 mod redact;
@@ -45,11 +52,14 @@ mod settings;
 mod settle;
 mod shelf;
 mod sms;
+mod sync;
 mod texts;
 mod tele;
 mod till;
 mod totp;
+mod vendor;
 mod wallet;
+mod wallets;
 mod watch;
 mod web;
 mod words;
@@ -160,6 +170,22 @@ impl App {
             if let Some(r) = reads.bit(&req, ip).await {
                 return r;
             }
+            if *req.method() == hyper::Method::GET && reads.pages_on && reads.casino_on && !req.headers().contains_key("transfer-encoding") {
+                let head = || {
+                    let mut parts = Request::new(()).into_parts().0;
+                    (parts.uri, parts.headers) = (req.uri().clone(), req.headers().clone());
+                    parts
+                };
+                if let Some(game) = play::find(req.uri().path()) {
+                    if let Some(r) = reads.play(game, &head(), None, ip).await {
+                        return r;
+                    }
+                } else if let Some(ask) = wallets::find(true, req.uri().path()) {
+                    if let Some(r) = reads.wallets(ask, &head(), None, ip).await {
+                        return r;
+                    }
+                }
+            }
             if let Some(r) = reads.google(&req, ip, &self.node, &self.token).await {
                 return r;
             }
@@ -252,6 +278,18 @@ impl App {
             }
             reads::Action::Recover(link) => {
                 if let Some(r) = reads.recover(link, &parts, &body, ip, &self.node, &self.token).await {
+                    return r;
+                }
+                None
+            }
+            reads::Action::Wallets(a) => {
+                if let Some(r) = reads.wallets(a, &parts, Some(&body), ip).await {
+                    return r;
+                }
+                None
+            }
+            reads::Action::Play(g) => {
+                if let Some(r) = reads.play(g, &parts, Some(&body), ip).await {
                     return r;
                 }
                 None
@@ -393,11 +431,16 @@ async fn run() -> Result<u8, BoxError> {
     getrandom::fill(&mut secret).map_err(|e| e.to_string())?;
     let token: String = secret.iter().map(|b| format!("{b:02x}")).collect();
     let reads = reads::Reads::from_env(&cfg.root).map_err(|e| println!("ℹ️ পড়ার রুটও Node চালাবে: {e}")).ok();
+    if let Some(r) = &reads {
+        sync::set_site(r.public_url.as_deref(), r.production);
+        catalog::set_root(cfg.root.clone());
+    }
     let cron = reads.is_some() && !std::env::var("RUST_CRON").is_ok_and(|v| v.eq_ignore_ascii_case("false"));
     let mut node = spawn_node(&cfg, &token, cron)?;
     println!("✅ Rust সার্ভার পোর্ট {} ({}টা ফাইল), ভেতরে Node পোর্ট {}", cfg.port, assets.len(), cfg.node_port);
 
     let app = Arc::new(App { reads, node: Arc::new(proxy::Node::new(cfg.node_port, cfg.hops)), guard: guard::Guard::from_env(cfg.hops), cfg, assets, token, recheck: Notify::new() });
+    news::start(app.node.clone(), &app.token);
     if let (true, Some(r)) = (cron, &app.reads) {
         tokio::spawn(cron::start(r.jobs.clone(), app.node.clone(), app.token.clone()));
     }

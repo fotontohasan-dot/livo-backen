@@ -61,7 +61,7 @@ function safeImageUrl(raw) {
 
 async function uploadThumbnail(sourceUrl) {
   if (!sourceUrl) return null;
-  if (String(sourceUrl).startsWith('/')) return sourceUrl; // আমাদের নিজের (স্ট্যাটিক/আগের) ছবি
+  if (/^\/(?!\/)/.test(String(sourceUrl))) return sourceUrl; // আমাদের নিজের (স্ট্যাটিক/আগের) ছবি
   return safeImageUrl(sourceUrl);
 }
 

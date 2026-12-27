@@ -120,6 +120,13 @@ const CHORES = {
     require('../services/email').sendQueuedEmail('verification', b.email, { verifyUrl: url }).catch((e) => console.error('resend-verification email error:', e.message));
     await require('../routes/auth').logSystemEvent(b.user, b.username, 'EMAIL_VERIFICATION_RESEND', b.line, b.ip);
   },
+  // গেম খোলা ও গেমের ওয়ালেট (server-rs/src/news.rs)
+  gamealert(b) {
+    const key = { job_failed: `job:${b.details.job}`, bet_sync_failed: `bet_sync:${b.provider}` }[b.alert];
+    require('../services/gameAlerts').alert(b.alert, b.provider || null, b.details, key ? { key } : undefined);
+  },
+  owner(b) { require('../services/telegramNotify').notifyTelegram(b.text).catch(() => {}); },
+  limited(b) { require('../services/auditLog').logRateLimitExceeded({ ip: b.ip, userId: b.user, path: b.path, method: b.method, limiterName: b.limiter, userAgent: b.agent || null }); },
   async support(b) {
     const socket = require('../services/socket'); const telegram = require('../services/telegramNotifications');
     const chat = b.chat && { ...b.chat, createdAt: new Date(b.chat.createdAt) };

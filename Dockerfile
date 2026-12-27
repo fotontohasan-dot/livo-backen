@@ -44,6 +44,7 @@ FROM rust:1-alpine AS rust-build
 RUN apk add --no-cache musl-dev
 WORKDIR /src/server-rs
 COPY native/ /src/native/
+COPY config/responseSchemas.json /src/config/responseSchemas.json
 COPY server-rs/ ./
 RUN cargo build --release --locked && cp target/release/livo_server /livo_server
 
