@@ -91,6 +91,9 @@ fn server() -> Option<Value> {
 
 impl Spot {
     pub async fn watch(self, a: &Asked<'_>, who: &crate::admin::Viewer, raw_query: Option<&str>) -> Option<Out> {
+        if crate::moves::NAMES.contains(&self.name) {
+            return crate::moves::load(self.name, a).await;
+        }
         let db = a.db;
         let q = |k: &str| a.query.get(k).map_or("", String::as_str);
         let one = async |name: &str| a.report(json!([[name]])).await.map(|v| v[name].clone());

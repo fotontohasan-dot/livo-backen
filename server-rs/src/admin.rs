@@ -1004,7 +1004,7 @@ impl Reads {
     /// দ্বিতীয় মান: Node-এর ভাগের কাজ (সকেটে জানানো)
     pub async fn admin<B>(&self, req: &Request<B>, ip: IpAddr, node: &crate::proxy::Node, gateway: &str) -> Option<(Response<Body>, Option<Value>)> {
         let path = req.uri().path();
-        let spot = find(path).or_else(|| crate::panel::find(path)).or_else(|| crate::watch::find(path))?;
+        let spot = find(path).or_else(|| crate::panel::find(path)).or_else(|| crate::watch::find(path)).or_else(|| crate::moves::seek(path))?;
         let plain = *req.method() == Method::GET && !["x-request-id", "x-api-key", "expect", "range"].iter().any(|n| req.headers().contains_key(*n));
         (self.pages_on && self.accounts.shared_tally() && plain && (req.uri().query().is_some() || small_and_plain(req))).then_some(())?;
         let h = req.headers();

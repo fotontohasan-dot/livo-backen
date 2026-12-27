@@ -18,6 +18,7 @@ mod guard;
 mod judge;
 mod limits;
 mod keep;
+mod moves;
 mod live;
 mod lobby;
 mod matches;

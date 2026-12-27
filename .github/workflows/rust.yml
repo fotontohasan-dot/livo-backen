@@ -180,6 +180,7 @@ jobs:
         node tests/parity/words.js
         node tests/parity/tele.js
         node tests/parity/keep.js
+        node tests/parity/moves.js
         node tests/parity/gateway.js
         kill -TERM $PID && wait $PID
 
@@ -243,6 +244,7 @@ jobs:
         node tests/parity/words.js
         node tests/parity/tele.js
         node tests/parity/keep.js
+        node tests/parity/moves.js
         node tests/parity/ipn.js
         node tests/parity/recover.js
         node tests/parity/edit.js

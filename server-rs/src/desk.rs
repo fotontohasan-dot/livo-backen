@@ -1056,9 +1056,9 @@ impl Reads {
         (allowed && self.sessions.csrf_ok(&admin.session, given) && (admin.confirmed || !d.recent)).then_some(())?;
         let encoding = accepted(h)?;
         let say = self.texts.get(is_english(Some(&admin.session), h))?;
-        let general = self.general.hit(Who::User(user.id), &USER)?;
+        let mut general = (&USER, self.general.hit(Who::User(user.id), &USER)?);
         if req.uri.path().contains("/api/") {
-            self.api.hit(Who::User(user.id), &crate::limits::API)?;
+            general = (&crate::limits::API, self.api.hit(Who::User(user.id), &crate::limits::API)?);
         }
         (ip.is_ipv4() && self.accounts.shared_tally() && self.accounts.on()).then_some(())?;
         // সীমাগুলো Node-এর ক্রমে; হেডারে শেষেরটা
@@ -1079,7 +1079,7 @@ impl Reads {
             limits.push((format!("rl:admin2fastepup:u:{}", user.id), &STEP));
         }
         let mut tallies = Vec::new();
-        let mut quota = (&USER, general);
+        let mut quota = general;
         let mut over = false;
         for (key, limit) in limits {
             let t = Tally::add(&db, vec![key]).await;
