@@ -17,3 +17,9 @@ if (process.env.NODE_ENV === 'development' && process.env.TELEGRAM_FAKE_PORT) {
 }
 // অ্যাডমিনের ইন্টিগ্রেশন তালিকা পরিবেশের মানের ক্রমে হয়; Rust নামের ক্রমে দেখায়
 for (const k of Object.keys(process.env).filter((k) => k.startsWith('WALLET_CALLBACK_')).sort()) { const v = process.env[k]; delete process.env[k]; process.env[k] = v; }
+// পুরনো Node খালি উত্তরের (Content-Length: 0, যেমন JSON চাওয়া অনুরোধের redirect) হেডার সেশন ডাটাবেসে লেখার আগেই পাঠিয়ে দিত
+// (express-session-এর write('')), তাই টেস্ট কখনো কখনো লেখার আগের সেশন পড়ত। বডিওয়ালা উত্তরের মতো এটাও লেখা শেষ হলে যায়; উত্তর একই থাকে।
+{
+  const { ServerResponse } = require('http'); const write = ServerResponse.prototype.write;
+  ServerResponse.prototype.write = function (chunk, ...rest) { return chunk != null && chunk.length === 0 && String(this.getHeader('content-length')) === '0' ? true : write.call(this, chunk, ...rest); };
+}
