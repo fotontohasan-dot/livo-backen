@@ -14,7 +14,7 @@ const SHAPE = {
     for (const [who, db] of Object.entries(names)) {
       await q(`CREATE DATABASE ${db}`); const env = { ...process.env, DATABASE_URL: at(db), MIGRATION_DATABASE_URL: '', APP_DB_PASSWORD: '', NODE_OPTIONS: '' };
       if (who === 'Node') execFileSync('node', ['scripts/migrate.js'], { cwd: root, env, stdio: 'ignore' }); else for (let i = 0; i < 2; i++) execFileSync(path.join(root, 'server-rs/target/release/livo_server'), ['migrate'], { cwd: root, env, stdio: 'ignore' });
-      const pool = new Pool({ connectionString: at(db), ssl: false, max: 1 }); const got = {}; for (const [k, sql] of Object.entries(SHAPE)) got[k] = (await pool.query(sql)).rows;
+      const pool = new Pool({ connectionString: at(db), ssl: false, max: 1 }); pool.on('error', (e) => { if (e.code !== '57P01') throw e; }); /* ডাটাবেস মোছার সময় কাটা সংযোগ */ const got = {}; for (const [k, sql] of Object.entries(SHAPE)) got[k] = (await pool.query(sql)).rows;
       for (const { t } of (await pool.query("SELECT table_name AS t FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1")).rows) got[`তথ্য ${t}`] = (await pool.query(`SELECT to_jsonb(x) - 'id' AS r FROM "${t}" x`)).rows.map(({ r }) => JSON.stringify(r).replace(/"\d{4}-\d\d-\d\d[T ][^"]*"/g, '"সময়"')).sort(); await pool.end(); made[who] = got;
     }
   } finally { for (const db of Object.values(names)) await q(`DROP DATABASE IF EXISTS ${db} WITH (FORCE)`); }
