@@ -846,6 +846,13 @@ pub async fn every_day(pool: Arc<Db>) {
 }
 
 // ---------- অ্যাডমিনের বোতাম ----------
+/// GET ডাউনলোডের ফাইল: (নাম, কোথায়, আকার)
+pub async fn download_file(pool: &Arc<Db>, id: i32) -> Option<(String, PathBuf, u64)> {
+    let r = one(pool, id).await?;
+    if r["status"] != "completed" { return None; }
+    let (path, size) = ready(&r).ok()?;
+    Some((r["filename"].as_str().unwrap_or("").to_string(), path, size))
+}
 pub enum Act {
     Create(String),
     Restore(i32),

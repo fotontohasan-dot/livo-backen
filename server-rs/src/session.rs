@@ -65,6 +65,8 @@ pub struct Admin {
     pub confirmed: bool,
     /// 2FA চালু করার মাঝপথের সিক্রেট
     pub setup: Option<String>,
+    /// ব্যাকআপ ডাউনলোডের অল্প সময়ের অনুমতি: (backup id, শেষ সময় ms)
+    pub grant: Option<(String, f64)>,
 }
 
 /// লগইন ছাড়া সেশন, পুরোটা
@@ -251,7 +253,7 @@ impl Sessions {
         let step = &s["adminStepUp"];
         let age = now - step["at"].as_f64().unwrap_or(f64::NEG_INFINITY);
         let confirmed = step["id"].as_i64() == Some(i64::from(u.id)) && (0.0..300_000.0).contains(&age);
-        Some(Admin { seen: s["adminSeenAt"].as_f64().unwrap_or(now), confirmed, flash: session.flash.clone(), setup: s["pending2FASetup"]["base32"].as_str().map(String::from), session })
+        Some(Admin { grant: s["backupGrant"]["id"].as_str().zip(s["backupGrant"]["until"].as_f64()).map(|(i, u)| (i.to_string(), u)), seen: s["adminSeenAt"].as_f64().unwrap_or(now), confirmed, flash: session.flash.clone(), setup: s["pending2FASetup"]["base32"].as_str().map(String::from), session })
     }
     /// পরের পাতার বার্তা (আগের জমা বার্তা দেখানো হয়ে গেছে, তাই মোছে), শেষ কাজের সময় ও মেয়াদ
     pub async fn remember_admin(&self, a: &Admin, flash: Option<(&str, &str)>, db: &Client) -> Option<()> {

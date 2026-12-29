@@ -27,6 +27,7 @@
   "GET /admin/audit-logs/export.csv": [],
   "GET /admin/audit-logs/export.xlsx": [],
   "GET /admin/backups": [],
+  "GET /admin/backups/:id/download": [],
   "GET /admin/bets": [],
   "GET /admin/bonuses": [],
   "GET /admin/bot-logs": [],

@@ -1039,6 +1039,36 @@ impl Reads {
     /// দ্বিতীয় মান: after.rs-এর কাজ (সকেটে জানানো)
     pub async fn admin<B>(&self, req: &Request<B>, ip: IpAddr) -> Option<(Response<Body>, Option<Value>)> {
         let path = req.uri().path();
+        // ব্যাকআপ ডাউনলোড GET: POST-এ 2FA যাচাইয়ের পর সেশনে ২ মিনিটের অনুমতি থাকে
+        if *req.method() == Method::GET {
+            let parts: Vec<&str> = path.split('/').collect();
+            if let ["", "admin", "backups", n, "download"] = parts.as_slice() {
+                let id = crate::desk::number(n)?;
+                let h = req.headers();
+                let origin = self.same_origin(h)?;
+                let db = self.db.get().await?;
+                let admin = self.sessions.load_admin(h, &db).await?;
+                let user: &User = admin.session.user.as_ref()?;
+                let who = self.viewer(user.id, &db).await?;
+                who.can("backups_manage").then_some(())?;
+                let encoding = accepted(h)?;
+                let quota = (&USER, self.general.hit(Who::User(user.id), &USER)?);
+                let accept = h.get(header::ACCEPT).and_then(|v| v.to_str().ok()).unwrap_or("");
+                let ok = admin.grant.as_ref().is_some_and(|(g, until)| g == &id.to_string() && crate::session::now_ms() <= *until);
+                if !ok {
+                    let reply = Reply { origin, cache: Some("no-store, private"), ..Reply::found("/admin/backups".into(), accept) };
+                    return self.reply(h, reply, encoding, Some(&admin.session), quota).map(|r| (r, None));
+                }
+                let (file, at, size) = crate::vault::download_file(&self.db, id).await?;
+                let open = tokio::fs::File::open(at).await.ok()?;
+                let reply = Reply { origin, content_type: "application/octet-stream", cache: Some("no-store, private"), download: Some(format!("attachment; filename=\"{file}\"")), ..Reply::json("".into()) };
+                return self.reply(h, reply, None, Some(&admin.session), quota).map(|mut r| {
+                    r.headers_mut().remove(header::ETAG);
+                    r.headers_mut().insert(header::CONTENT_LENGTH, size.into());
+                    (r.map(|_| crate::file_body(open, size)), None)
+                });
+            }
+        }
         let spot = seek(path)?;
         let plain = *req.method() == Method::GET;
         // ভুল নম্বর হলে আগের পাতায় ফেরত, বার্তাসহ

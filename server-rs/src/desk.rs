@@ -1474,7 +1474,10 @@ impl Reads {
             }
             None => done,
         };
-        let step = if d.code.is_empty() || early.into_inner() {
+        // ফোনের ব্রাউজার ডাউনলোডের সময় একই URL আবার GET করে; 2FA-র পর ২ মিনিটের অনুমতি রেখে GET থেকে ফাইল
+        let grant = d.name == "vault-download" && done.file.is_some();
+        let done = if grant { Done { to: format!("/admin/backups/{}/download", d.id), log: done.log, ..Done::default() } } else { done };
+        let mut step = if d.code.is_empty() || early.into_inner() {
             Value::Null
         } else {
             // ঠিক কোড সীমায় গোনা হয় না
@@ -1483,6 +1486,10 @@ impl Reads {
             }
             json!({ "adminStepUp": { "id": user.id, "at": crate::session::now_ms() as i64 } })
         };
+        if grant {
+            if step.is_null() { step = json!({}); }
+            step["backupGrant"] = json!({ "id": d.id.to_string(), "until": crate::session::now_ms() + 120_000.0 });
+        }
         for l in &done.log {
             let own = l.system.is_none();
             crate::panel::log(&db, own.then_some(user.id), l.system.as_deref().unwrap_or(name), l.action, &l.details, (own && !l.far).then(|| ip.to_string()).as_deref(), l.only).await;
