@@ -17,11 +17,17 @@ const CONDITIONAL_RE = /^<!--\s*\[(if|endif)|^<!--<!/i;
 
 function stripHtmlComments(html) {
   if (typeof html !== 'string' || html.indexOf('<!--') === -1) return html;
-  return html.replace(TOKEN_RE, (token, protectedTag) => {
-    if (protectedTag) return token;
-    if (CONDITIONAL_RE.test(token)) return token;
-    return '';
-  });
+  let out = html;
+  let prev;
+  do {
+    prev = out;
+    out = out.replace(TOKEN_RE, (token, protectedTag) => {
+      if (protectedTag) return token;
+      if (CONDITIONAL_RE.test(token)) return token;
+      return '';
+    });
+  } while (out !== prev);
+  return out;
 }
 
 module.exports = { stripHtmlComments };
