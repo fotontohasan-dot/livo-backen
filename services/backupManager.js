@@ -138,21 +138,40 @@ async function saveBackupRecord({ type, filename, sizeBytes, checksum, status, e
 // ==================== Database Backup ====================
 // এক মুহূর্তের ছবি: সব টেবিল একই ট্রানজেকশন থেকে পড়া, তাই ব্যাকআপ চলার সময় বাজি/ডিপোজিট হলেও ব্যালেন্স ও লেজার মেলে।
 // কোনো টেবিল পড়া না গেলে ব্যাকআপ ব্যর্থ — অসম্পূর্ণ ব্যাকআপ "সফল" দেখানোর চেয়ে ভালো।
-async function dumpAllTables() {
+// পুরো ডাটাবেস একসাথে memory-তে নিলে 512 MB সার্ভারে OOM হয় (সব সারি +
+// পুরো JSON string + gzip + encrypt কপি)। তাই cursor দিয়ে অল্প অল্প সারি
+// পড়ে JSON সরাসরি gzip/encrypt stream হয়ে ফাইলে যায়; ফরম্যাট আগের মতোই
+// ([flag][iv][authTag][ciphertext]), পুরোনো restore-ই পড়তে পারবে।
+async function* databaseJsonChunks() {
   const client = await pool.connect();
   try {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const { order, tables } = await loadPlan(client);
-    const dump = {};
+    yield `{"type":"database","generated_at":${JSON.stringify(new Date().toISOString())},"tables":{`;
+    let firstTable = true;
     for (const t of order) {
       if (SKIP_TABLES.includes(t)) continue;
-      // সময় লেখা (text) হিসেবে: JS Date মাইক্রোসেকেন্ড ফেলে দেয়, আর টাইমজোনে দিন সরে যেতে পারত
       const list = tables.get(t).columns.map((c) => (tables.get(t).time.has(c) ? `${quoteIdent(c)}::text AS ${quoteIdent(c)}` : quoteIdent(c))).join(', ');
-      // ডাটাবেস যে কলাম নিজে বানায় (GENERATED) তা ব্যাকআপে লাগে না, ফেরানোর সময় হাতে বসানোও যায় না
-      dump[t] = (await client.query(`SELECT ${list} FROM ${quoteIdent(t)}`)).rows;
+      yield `${firstTable ? '' : ','}${JSON.stringify(t)}:[`;
+      firstTable = false;
+      const cursor = `backup_cur_${crypto.randomBytes(4).toString('hex')}`;
+      await client.query(`DECLARE ${cursor} CURSOR FOR SELECT ${list} FROM ${quoteIdent(t)}`);
+      let firstRow = true;
+      try {
+        for (;;) {
+          const { rows } = await client.query(`FETCH FORWARD 500 FROM ${cursor}`);
+          if (!rows.length) break;
+          let chunk = '';
+          for (const row of rows) { chunk += `${firstRow ? '' : ','}${JSON.stringify(row)}`; firstRow = false; }
+          yield chunk;
+        }
+      } finally {
+        await client.query(`CLOSE ${cursor}`).catch(() => {});
+      }
+      yield ']';
     }
+    yield '}}';
     await client.query('COMMIT');
-    return dump;
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     throw err;
@@ -161,20 +180,47 @@ async function dumpAllTables() {
   }
 }
 
+async function writeDatabaseBackupFile(filePath) {
+  const { pipeline } = require('stream/promises');
+  const { Transform } = require('stream');
+  const key = getEncryptionKey();
+  if (!key && isProduction()) {
+    throw new Error('BACKUP_ENCRYPTION_KEY সেট করা নেই — প্রোডাকশনে এনক্রিপশন ছাড়া ব্যাকআপ নেওয়া হয় না।');
+  }
+  const iv = key ? crypto.randomBytes(12) : null;
+  const cipher = key ? crypto.createCipheriv('aes-256-gcm', key, iv) : null;
+  // authTag stream শেষে জানা যায়; জায়গা রেখে পরে বসানো হয়
+  const header = key ? Buffer.concat([Buffer.from([0x01]), iv, Buffer.alloc(16)]) : Buffer.from([0x00]);
+  await fsp.writeFile(filePath, header);
+  let bodyBytes = 0;
+  const counter = new Transform({
+    transform(chunk, _enc, cb) { bodyBytes += chunk.length; cb(null, chunk); }
+  });
+  const stages = [databaseJsonChunks(), zlib.createGzip()];
+  if (cipher) stages.push(cipher);
+  stages.push(counter, fs.createWriteStream(filePath, { flags: 'a' }));
+  await pipeline(...stages);
+  if (cipher) {
+    const fh = await fsp.open(filePath, 'r+');
+    try { await fh.write(cipher.getAuthTag(), 0, 16, 13); } finally { await fh.close(); }
+  }
+  const hash = crypto.createHash('sha256');
+  for await (const chunk of fs.createReadStream(filePath)) hash.update(chunk);
+  return { sizeBytes: header.length + bodyBytes, checksum: hash.digest('hex') };
+}
+
 async function createDatabaseBackup({ source = 'manual', createdById, createdByUsername } = {}) {
   ensureBackupDir();
+  const filename = backupFilename('db');
+  const filePath = path.join(BACKUP_DIR, filename);
   try {
-    const dump = await dumpAllTables();
-    const json = JSON.stringify({ type: 'database', generated_at: new Date().toISOString(), tables: dump });
-    const packed = packBuffer(Buffer.from(json, 'utf8'));
-    const checksum = sha256(packed);
-    const filename = backupFilename('db');
-    await fsp.writeFile(path.join(BACKUP_DIR, filename), packed);
+    const { sizeBytes, checksum } = await writeDatabaseBackupFile(filePath);
     return await saveBackupRecord({
-      type: 'database', filename, sizeBytes: packed.length, checksum,
+      type: 'database', filename, sizeBytes, checksum,
       status: 'completed', source, createdById, createdByUsername
     });
   } catch (err) {
+    await fsp.unlink(filePath).catch(() => {});
     return await saveBackupRecord({
       type: 'database', filename: '-', sizeBytes: 0, checksum: null,
       status: 'failed', errorMessage: err.message, source, createdById, createdByUsername
