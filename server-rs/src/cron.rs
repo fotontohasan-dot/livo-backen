@@ -218,9 +218,21 @@ async fn run_now(pool: &Arc<Db>, job: &'static Job, by: &str) -> Ran {
     }
     out
 }
+/// সব কাজের তালা এই এক সংযোগে। প্রতিটা কাজ তালার জন্য আলাদা সংযোগ ধরে রাখলে কয়েকটা কাজ একসাথে চললেই
+/// সব সংযোগ তালায় আটকে যেত, কাজের জন্য একটাও থাকত না। একই সার্ভারে একই কাজ দুবার চলা RUNNING আটকায়।
+static LINE: tokio::sync::Mutex<Option<Arc<deadpool_postgres::ClientWrapper>>> = tokio::sync::Mutex::const_new(None);
+async fn line(pool: &Arc<Db>) -> Option<Arc<deadpool_postgres::ClientWrapper>> {
+    let mut l = LINE.lock().await;
+    if let Some(c) = l.as_ref().filter(|c| !c.is_closed()) {
+        return Some(c.clone());
+    }
+    let c = Arc::new(deadpool_postgres::Object::take(pool.get().await?));
+    *l = Some(c.clone());
+    Some(c)
+}
 async fn guarded(pool: &Arc<Db>, job: &'static Job, by: &str) -> Ran {
     let failed = || Ran::skipped("advisory lock নেওয়া যায়নি".into());
-    let Some(lock) = pool.get().await else { return failed() };
+    let Some(lock) = line(pool).await else { return failed() };
     let id = lock_id(job.key);
     match lock.query_one("SELECT pg_try_advisory_lock($1)", &[&id]).await.noted().and_then(|r| r.try_get::<_, bool>(0).noted()) {
         Some(true) => {}
@@ -229,8 +241,11 @@ async fn guarded(pool: &Arc<Db>, job: &'static Job, by: &str) -> Ran {
     }
     let out = attempts(pool, job, by).await;
     if lock.execute("SELECT pg_advisory_unlock($1)", &[&id]).await.noted().is_none() {
-        // সংযোগটা ফেলে দেওয়া হয়, তাতে লকও ছাড়ে
-        let _ = deadpool_postgres::Object::take(lock);
+        // সংযোগটা আর ব্যবহার হয় না; চলমান কাজগুলো শেষ হলে বন্ধ হয়, তাতে তালাও ছাড়ে
+        let mut l = LINE.lock().await;
+        if l.as_ref().is_some_and(|c| Arc::ptr_eq(c, &lock)) {
+            *l = None;
+        }
     }
     out
 }

@@ -45,6 +45,8 @@ regex-lite = "0.1"
 rquickjs = { version = "0.15", default-features = false, features = ["std"] }
 unicode-normalization = "0.1"
 unicode-script = "0.5"
+ctr = "0.9"
+ghash = "0.5"
 
 [profile.release]
 opt-level = 3

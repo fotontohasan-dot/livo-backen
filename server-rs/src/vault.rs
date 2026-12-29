@@ -8,8 +8,8 @@ use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio_postgres::Client;
@@ -53,7 +53,7 @@ fn production() -> bool {
 }
 
 // ---------- তালা ----------
-fn key_of(name: &str) -> Res<Option<LessSafeKey>> {
+fn raw_key(name: &str) -> Res<Option<[u8; 32]>> {
     let raw = std::env::var(name).unwrap_or_default();
     if raw.is_empty() {
         return Ok(None);
@@ -64,24 +64,123 @@ fn key_of(name: &str) -> Res<Option<LessSafeKey>> {
     let mut k = [0u8; 32];
     let p = scrypt::Params::new(14, 8, 1, 32).map_err(|e| e.to_string())?;
     scrypt::scrypt(raw.as_bytes(), b"bet420-backup-salt", &p, &mut k).map_err(|e| e.to_string())?;
-    Ok(Some(LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &k).map_err(|_| "চাবি")?)))
+    Ok(Some(k))
+}
+fn key_of(name: &str) -> Res<Option<LessSafeKey>> {
+    raw_key(name)?.map(|k| Ok(LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &k).map_err(|_| "চাবি")?))).transpose()
 }
 pub fn sealed() -> bool {
     key_of("BACKUP_ENCRYPTION_KEY").is_ok_and(|k| k.is_some())
 }
-/// flag: খোলা ফাইলের প্রথম বাইট; বন্ধ করলে এক বেশি
-fn pack(flag: u8, body: Vec<u8>) -> Res<Vec<u8>> {
-    let Some(key) = key_of("BACKUP_ENCRYPTION_KEY")? else {
-        if production() {
+/// AES-256-GCM, টুকরো টুকরো করে: ring পুরো ফাইল একসাথে মেমোরিতে চায়, তাতে ছোট সার্ভার (৫১২ MB) পড়ে যায়
+struct Lock {
+    stream: ctr::Ctr32BE<aes::Aes256>,
+    hash: ghash::GHash,
+    /// স্বাক্ষরে মেশে
+    mask: [u8; 16],
+    /// ১৬ বাইট পুরো হয়নি এমন শেষটুকু
+    rest: Vec<u8>,
+    size: u64,
+}
+impl Lock {
+    fn new(key: &[u8; 32], iv: &[u8; 12]) -> Lock {
+        use ctr::cipher::{KeyIvInit, StreamCipher};
+        use ghash::universal_hash::KeyInit;
+        let (mut zero, mut first) = ([0u8; 16], [0u8; 16]);
+        first[..12].copy_from_slice(iv);
+        ctr::Ctr32BE::<aes::Aes256>::new(key.into(), &zero.into()).apply_keystream(&mut zero);
+        first[15] = 1;
+        // প্রথম খণ্ড স্বাক্ষরের, পরেরগুলো লেখার
+        let mut stream = ctr::Ctr32BE::<aes::Aes256>::new(key.into(), &first.into());
+        let mut mask = [0u8; 16];
+        stream.apply_keystream(&mut mask);
+        Lock { stream, hash: ghash::GHash::new(&zero.into()), mask, rest: Vec::with_capacity(16), size: 0 }
+    }
+    fn seal(&mut self, part: &mut [u8]) {
+        use ctr::cipher::StreamCipher;
+        use ghash::universal_hash::UniversalHash;
+        self.stream.apply_keystream(part);
+        self.size += part.len() as u64;
+        let mut part = &part[..];
+        if !self.rest.is_empty() {
+            let n = part.len().min(16 - self.rest.len());
+            self.rest.extend_from_slice(&part[..n]);
+            part = &part[n..];
+            if self.rest.len() < 16 {
+                return;
+            }
+            self.hash.update_padded(&self.rest);
+            self.rest.clear();
+        }
+        let whole = part.len() / 16 * 16;
+        self.hash.update_padded(&part[..whole]);
+        self.rest.extend_from_slice(&part[whole..]);
+    }
+    fn tag(mut self) -> [u8; 16] {
+        use ghash::universal_hash::UniversalHash;
+        self.hash.update_padded(&self.rest);
+        let mut end = [0u8; 16];
+        end[8..].copy_from_slice(&(self.size * 8).to_be_bytes());
+        self.hash.update_padded(&end);
+        let mut out: [u8; 16] = self.hash.finalize().into();
+        out.iter_mut().zip(self.mask).for_each(|(a, b)| *a ^= b);
+        out
+    }
+}
+/// ব্যাকআপ ফাইল, লেখা হতে হতেই ডিস্কে যায়: [flag][iv][স্বাক্ষর][ভেতরটা]; কী না থাকলে (ডেভেলপমেন্ট) [flag][ভেতরটা]
+struct Out {
+    file: BufWriter<std::fs::File>,
+    lock: Option<Lock>,
+    part: Vec<u8>,
+}
+impl Out {
+    /// flag: খোলা ফাইলের প্রথম বাইট; বন্ধ করলে এক বেশি
+    fn new(path: &Path, flag: u8) -> Res<Out> {
+        let key = raw_key("BACKUP_ENCRYPTION_KEY")?;
+        if key.is_none() && production() {
             return Err("BACKUP_ENCRYPTION_KEY সেট করা নেই — প্রোডাকশনে এনক্রিপশন ছাড়া ব্যাকআপ নেওয়া হয় না।".into());
         }
-        return Ok([&[flag][..], &body].concat());
-    };
-    let mut iv = [0u8; 12];
-    getrandom::fill(&mut iv).map_err(|e| e.to_string())?;
-    let mut body = body;
-    let tag = key.seal_in_place_separate_tag(Nonce::assume_unique_for_key(iv), Aad::empty(), &mut body).map_err(|_| "তালা দেওয়া যায়নি")?;
-    Ok([&[flag + 1][..], &iv, tag.as_ref(), &body].concat())
+        let mut file = BufWriter::with_capacity(64 * 1024, std::fs::File::create(path).map_err(io)?);
+        let lock = match key {
+            Some(k) => {
+                let mut iv = [0u8; 12];
+                getrandom::fill(&mut iv).map_err(|e| e.to_string())?;
+                file.write_all(&[&[flag + 1][..], &iv, &[0; 16]].concat()).map_err(io)?;
+                Some(Lock::new(&k, &iv))
+            }
+            None => {
+                file.write_all(&[flag]).map_err(io)?;
+                None
+            }
+        };
+        Ok(Out { file, lock, part: Vec::new() })
+    }
+    fn close(self) -> Res<()> {
+        let mut f = self.file.into_inner().map_err(|e| io(e.into_error()))?;
+        if let Some(l) = self.lock {
+            f.seek(SeekFrom::Start(13)).map_err(io)?;
+            f.write_all(&l.tag()).map_err(io)?;
+        }
+        f.sync_all().map_err(io)
+    }
+}
+impl Write for Out {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        let b = &b[..b.len().min(64 * 1024)];
+        match &mut self.lock {
+            Some(l) => {
+                self.part.clear();
+                self.part.extend_from_slice(b);
+                l.seal(&mut self.part);
+                self.file.write_all(&self.part)?;
+            }
+            None => self.file.write_all(b)?,
+        }
+        Ok(b.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.file.flush()
+    }
 }
 /// (খোলা অবস্থার flag, ভেতরের gzip)
 fn unpack(file: &[u8]) -> Res<(u8, Vec<u8>)> {
@@ -110,6 +209,19 @@ fn gunzip(b: &[u8]) -> Res<Vec<u8>> {
 }
 fn print(b: &[u8]) -> String {
     Sha256::digest(b).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// (আকার, sha256), ফাইলটা মেমোরিতে না তুলে
+fn measure(path: &Path) -> std::io::Result<(i64, String)> {
+    let (mut f, mut h, mut part, mut size) = (std::fs::File::open(path)?, Sha256::new(), vec![0u8; 64 * 1024], 0);
+    loop {
+        let n = f.read(&mut part)?;
+        if n == 0 {
+            return Ok((size, h.finalize().iter().map(|b| format!("{b:02x}")).collect()));
+        }
+        h.update(&part[..n]);
+        size += n as i64;
+    }
 }
 
 // ---------- টেবিলের তালিকা ----------
@@ -170,12 +282,39 @@ async fn plan(db: &Client) -> Option<Plan> {
 }
 
 // ---------- নেওয়া ----------
-/// এক মুহূর্তের ছবি: চলমান লেনদেনের মাঝের অবস্থা ধরা পড়ে না
-async fn dump(db: &Client) -> Res<Vec<u8>> {
+/// একবারে মোটামুটি এতটুকু লেখা মেমোরিতে
+const BITE: usize = 1024 * 1024;
+
+/// এক সারি; bytes ঘরগুলো Node-এর Buffer-এর মতো
+fn line(out: &mut Vec<u8>, r: &Value, bytes: &[&String]) -> Res<()> {
+    let bad = |e: serde_json::Error| e.to_string();
+    let Some(r) = r.as_object().filter(|_| !bytes.is_empty()) else { return serde_json::to_writer(out, r).map_err(bad) };
+    for (i, (k, v)) in r.iter().enumerate() {
+        out.push(if i > 0 { b',' } else { b'{' });
+        serde_json::to_writer(&mut *out, k).map_err(bad)?;
+        out.push(b':');
+        match v.as_str().filter(|_| bytes.contains(&k)) {
+            Some(hex) => {
+                out.extend_from_slice(b"{\"type\":\"Buffer\",\"data\":[");
+                for i in 0..hex.len() / 2 {
+                    write!(out, "{}{}", if i > 0 { "," } else { "" }, u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).map_err(|e| e.to_string())?).map_err(io)?;
+                }
+                out.extend_from_slice(b"]}");
+            }
+            None => serde_json::to_writer(&mut *out, v).map_err(bad)?,
+        }
+    }
+    out.extend_from_slice(if r.is_empty() { b"{}" } else { b"}" });
+    Ok(())
+}
+/// এক মুহূর্তের ছবি: চলমান লেনদেনের মাঝের অবস্থা ধরা পড়ে না। সারি আসে অল্প অল্প করে, পুরো টেবিল কখনো মেমোরিতে ওঠে না
+async fn dump(db: &Client, to: &mut Out) -> Res<()> {
     db.batch_execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SELECT set_config('app.scope', 'backup', true)").await.noted().ok_or_else(lost)?;
     let work = async {
         let p = plan(db).await.ok_or_else(lost)?;
-        let mut z = GzEncoder::new(Vec::new(), Compression::new(6));
+        // দ্রুতটা: ছোট সার্ভারে CPU-ই সবচেয়ে কম
+        let mut z = GzEncoder::new(to, Compression::fast());
+        let mut sizes: Vec<(usize, usize, &str)> = Vec::new();
         write!(z, "{{\"type\":\"database\",\"generated_at\":\"{}\",\"tables\":{{", wire::now_iso()).map_err(io)?;
         for (i, name) in p.order.iter().filter(|t| !SKIP.contains(&t.as_str())).enumerate() {
             let t = &p.tables[name];
@@ -193,42 +332,76 @@ async fn dump(db: &Client) -> Res<Vec<u8>> {
                 })
                 .collect();
             let bytes: Vec<&String> = t.columns.iter().filter(|c| c.2 == "bytea").map(|c| &c.0).collect();
+            let unread = || format!("{name}: পড়া যায়নি");
             write!(z, "{}{}:[", if i > 0 { "," } else { "" }, Value::from(name.as_str())).map_err(io)?;
-            for (n, mut r) in rows(db, &format!("SELECT {} FROM {}", list.join(", "), ident(name)), &[]).await.ok_or_else(|| format!("{name}: পড়া যায়নি"))?.into_iter().enumerate() {
-                for c in &bytes {
-                    if let Some(h) = r[c.as_str()].as_str() {
-                        let data: Vec<u8> = (0..h.len() / 2).filter_map(|i| u8::from_str_radix(&h[i * 2..i * 2 + 2], 16).ok()).collect();
-                        r[c.as_str()] = json!({ "type": "Buffer", "data": data });
-                    }
+            db.batch_execute(&format!("DECLARE vault_rows NO SCROLL CURSOR FOR SELECT {} FROM {}", list.join(", "), ident(name))).await.noted().ok_or_else(unread)?;
+            // ফাইল রাখা টেবিলে এক সারিই অনেক বড় হতে পারে
+            let (mut take, mut count, mut size, mut text) = (if bytes.is_empty() { 50 } else { 1 }, 0, 0, Vec::new());
+            loop {
+                let some = rows(db, &format!("FETCH {take} FROM vault_rows"), &[]).await.ok_or_else(unread)?;
+                if some.is_empty() {
+                    break;
                 }
-                write!(z, "{}{r}", if n > 0 { "," } else { "" }).map_err(io)?;
+                let got = some.len();
+                text.clear();
+                for r in some {
+                    if count > 0 {
+                        text.push(b',');
+                    }
+                    line(&mut text, &r, &bytes)?;
+                    count += 1;
+                }
+                z.write_all(&text).map_err(io)?;
+                size += text.len();
+                if got < take {
+                    break;
+                }
+                if bytes.is_empty() {
+                    take = (BITE / (text.len() / got).max(1)).clamp(1, take * 4).min(2000);
+                }
             }
+            db.batch_execute("CLOSE vault_rows").await.noted().ok_or_else(unread)?;
             z.write_all(b"]").map_err(io)?;
+            sizes.push((size, count, name));
         }
         z.write_all(b"}}").map_err(io)?;
-        z.finish().map_err(io)
+        z.finish().map_err(io)?;
+        sizes.sort_unstable_by(|a, b| b.cmp(a));
+        let big: Vec<String> = sizes.iter().take(5).map(|(b, n, t)| format!("{t} {:.1} MB ({n} সারি)", *b as f64 / 1048576.0)).collect();
+        println!("🗄️ ব্যাকআপে সবচেয়ে বড় টেবিল: {}", big.join(", "));
+        Ok(())
     };
     let out = work.await;
     db.batch_execute("ROLLBACK").await.noted();
     out
 }
-async fn uploads() -> Res<Vec<u8>> {
+async fn uploads(to: &mut Out) -> Res<()> {
     let public = root().join("public");
     if !public.join("uploads").is_dir() {
         return Err("public/uploads ফোল্ডার পাওয়া যায়নি — কিছু ব্যাকআপ করার নেই।".into());
     }
-    let out = tokio::process::Command::new("tar").arg("-C").arg(public).args(["-czf", "-", "uploads"]).output().await.map_err(io)?;
-    if out.status.success() { Ok(out.stdout) } else { Err(format!("tar exited with code {}", out.status.code().unwrap_or(-1))) }
+    let mut tar = tokio::process::Command::new("tar").arg("-C").arg(public).args(["-czf", "-", "uploads"]).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).kill_on_drop(true).spawn().map_err(io)?;
+    let mut from = tar.stdout.take().ok_or("tar")?;
+    let mut part = vec![0u8; 64 * 1024];
+    loop {
+        let n = tokio::io::AsyncReadExt::read(&mut from, &mut part).await.map_err(io)?;
+        if n == 0 {
+            break;
+        }
+        to.write_all(&part[..n]).map_err(io)?;
+    }
+    let done = tar.wait().await.map_err(io)?;
+    if done.success() { Ok(()) } else { Err(format!("tar exited with code {}", done.code().unwrap_or(-1))) }
 }
-async fn config(db: &Client) -> Res<Vec<u8>> {
+async fn config(db: &Client, to: &mut Out) -> Res<()> {
     // শুধু নাম, কোনো গোপন মান নয়
     let names: Vec<String> = std::fs::read_to_string(root().join(".env.example")).unwrap_or_default().lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).filter_map(|l| l.split_once('=')).map(|(k, _)| k.into()).collect();
     let mut set = rows(db, "SELECT key, value, updated_at FROM site_settings ORDER BY key", &[]).await.ok_or_else(lost)?;
     set.iter_mut().for_each(crate::admin::stamps);
     let v = json!({ "type": "config", "generated_at": wire::now_iso(), "node_version": null, "app_version": *crate::state::VERSION, "env_var_names": names, "site_settings": set });
-    let mut z = GzEncoder::new(Vec::new(), Compression::new(6));
+    let mut z = GzEncoder::new(to, Compression::new(6));
     z.write_all(v.to_string().as_bytes()).map_err(io)?;
-    z.finish().map_err(io)
+    z.finish().map(|_| ()).map_err(io)
 }
 
 pub struct By<'a> {
@@ -263,13 +436,29 @@ async fn record(pool: &Arc<Db>, kind: &str, by: &By<'_>, made: &Res<(String, i64
 /// kind: database, uploads, config; ব্যর্থ হলেও তালিকায় ওঠে
 pub async fn make(pool: &Arc<Db>, kind: &str, by: &By<'_>) -> Option<Value> {
     let work = async {
-        let body = match kind {
-            "uploads" => uploads().await?,
-            "config" => config(&**pool.get().await.ok_or_else(lost)?).await?,
-            _ => dump(&**pool.get().await.ok_or_else(lost)?).await?,
+        let name = fresh_name(kind)?;
+        tokio::fs::create_dir_all(dir()).await.map_err(io)?;
+        // শেষ না হওয়া ফাইল আসল নামে কখনো থাকে না
+        let (path, half) = (dir().join(&name), dir().join(format!("{name}.part")));
+        let fill = async {
+            let mut out = Out::new(&half, if kind == "uploads" { 2 } else { 0 })?;
+            match kind {
+                "uploads" => uploads(&mut out).await?,
+                "config" => config(&**pool.get().await.ok_or_else(lost)?, &mut out).await?,
+                _ => dump(&**pool.get().await.ok_or_else(lost)?, &mut out).await?,
+            }
+            out.close()?;
+            let (size, sum) = measure(&half).map_err(io)?;
+            std::fs::rename(&half, &path).map_err(io)?;
+            Ok((size, sum))
         };
-        let packed = pack(if kind == "uploads" { 2 } else { 0 }, body)?;
-        Ok((store(kind, &packed).await?, packed.len() as i64, print(&packed)))
+        match fill.await {
+            Ok((size, sum)) => Ok((name, size, sum)),
+            Err(e) => {
+                std::fs::remove_file(&half).ok();
+                Err(e)
+            }
+        }
     };
     record(pool, kind, by, &work.await).await
 }
@@ -317,6 +506,16 @@ async fn read(r: &Value) -> Res<Vec<u8>> {
         return Err("Checksum মিলছে না — ফাইলটি কারাপ্টেড বা পরিবর্তিত হয়ে থাকতে পারে। রিস্টোর বাতিল।".into());
     }
     Ok(b)
+}
+
+/// নামানোর জন্য: শুধু মিলিয়ে দেখা, মেমোরিতে তোলা নয়
+fn ready(r: &Value) -> Res<(PathBuf, u64)> {
+    let p = path(r["filename"].as_str().unwrap_or(""))?;
+    let (size, sum) = measure(&p).map_err(|_| "ব্যাকআপ ফাইল ডিস্কে পাওয়া যায়নি।")?;
+    if r["checksum"].as_str().is_some_and(|c| c != sum) {
+        return Err("Checksum মিলছে না — ফাইলটি কারাপ্টেড বা পরিবর্তিত হয়ে থাকতে পারে।".into());
+    }
+    Ok((p, size as u64))
 }
 
 // ---------- ফেরানো ----------
@@ -654,6 +853,8 @@ pub enum Act {
     Download(i32),
     Upload(Vec<u8>),
 }
+static BUSY: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+const WAIT: Duration = Duration::from_secs(60);
 /// 2FA-র কাজ COMMIT হওয়ার পরে চলে: রিস্টোরে অ্যাডমিনের নিজের সারিও বদলায়
 pub async fn act(pool: &Arc<Db>, a: Act, me: i32, name: &str, say: &crate::texts::Texts) -> crate::desk::Done {
     use crate::desk::Done;
@@ -664,13 +865,32 @@ pub async fn act(pool: &Arc<Db>, a: Act, me: i32, name: &str, say: &crate::texts
     match a {
         Act::Create(kind) => {
             let kinds: Vec<&str> = ["database", "uploads", "config"].into_iter().filter(|k| kind == *k || kind == "all").collect();
-            let (mut done, mut failed) = (Done::default(), 0);
-            for k in &kinds {
-                let r = make(pool, k, &by).await.unwrap_or_else(|| json!({ "type": k, "status": "failed", "filename": "-", "error_message": lost() }));
+            // একসাথে দুটো নয়: ছোট সার্ভারে দুটোই ধীর হতো
+            let Ok(turn) = BUSY.try_lock() else { return Done::to(PAGE).say(say.get("abk_running")) };
+            let work = tokio::spawn({
+                let (pool, kinds, name) = (pool.clone(), kinds.iter().map(|k| k.to_string()).collect::<Vec<_>>(), name.to_string());
+                async move {
+                    let _turn = turn;
+                    let mut out = Vec::new();
+                    for k in kinds {
+                        let by = By { source: "manual", id: Some(me), name: Some(&name) };
+                        out.push(make(&pool, &k, &by).await.unwrap_or_else(|| json!({ "type": k, "status": "failed", "filename": "-", "error_message": lost() })));
+                    }
+                    println!("🗄️ হাতে নেওয়া ব্যাকআপ শেষ: {}", out.iter().map(|r| format!("{} {}", js::string(&r["type"]), js::string(&r["status"]))).collect::<Vec<_>>().join(", "));
+                    out
+                }
+            });
+            // Cloudflare ১০০ সেকেন্ডের বেশি অপেক্ষা করে না; কাজটা পেছনে চলতে থাকে, শেষে তালিকায় ওঠে
+            let made = match tokio::time::timeout(WAIT, work).await {
+                Ok(r) => r.unwrap_or_default(),
+                Err(_) => return Done::to(PAGE).say(say.get("abk_running")).log("BACKUP_STARTED", format!("{} ব্যাকআপ পেছনে চলছে", kinds.join(", "))),
+            };
+            let (mut done, mut failed) = (Done::default(), kinds.len() - made.len());
+            for (k, r) in kinds.iter().zip(&made) {
                 let good = r["status"] == "completed";
                 failed += usize::from(!good);
-                let how = if good { "সম্পন্ন হয়েছে".to_string() } else { format!("ব্যর্থ হয়েছে: {}", text(&r, "error_message")) };
-                done = done.log(if good { "BACKUP_CREATED" } else { "BACKUP_FAILED" }, format!("{k} ব্যাকআপ {how} ({})", text(&r, "filename")));
+                let how = if good { "সম্পন্ন হয়েছে".to_string() } else { format!("ব্যর্থ হয়েছে: {}", text(r, "error_message")) };
+                done = done.log(if good { "BACKUP_CREATED" } else { "BACKUP_FAILED" }, format!("{k} ব্যাকআপ {how} ({})", text(r, "filename")));
                 done = done.job(audit("BACKUP_CREATED", "backup", !good, if good { "low" } else { "medium" }, json!({ "type": k, "filename": r["filename"], "error": r["error_message"] })));
             }
             done.to = format!("{PAGE}?created={}{}", kinds.len(), if failed > 0 { format!("&error={failed}_failed") } else { String::new() });
@@ -685,9 +905,9 @@ pub async fn act(pool: &Arc<Db>, a: Act, me: i32, name: &str, say: &crate::texts
         }
         Act::Download(id) => {
             let r = one(pool, id).await.unwrap_or_default();
-            let file = if r["status"] == "completed" { read(&r).await } else { Err(String::new()) };
+            let file = if r["status"] == "completed" { ready(&r) } else { Err(String::new()) };
             match file {
-                Ok(b) => Done { file: Some((text(&r, "filename"), b)), ..Done::default() }.log("BACKUP_DOWNLOADED", format!("{} ব্যাকআপ ডাউনলোড হয়েছে ({})", text(&r, "type"), text(&r, "filename"))),
+                Ok((path, size)) => Done { file: Some((text(&r, "filename"), path, size)), ..Done::default() }.log("BACKUP_DOWNLOADED", format!("{} ব্যাকআপ ডাউনলোড হয়েছে ({})", text(&r, "type"), text(&r, "filename"))),
                 Err(e) => {
                     eprintln!("[backup] ডাউনলোড #{id}: {e}");
                     Done::to(PAGE).fail(say.get("admin_backup_not_found"))
@@ -742,6 +962,20 @@ mod tests {
         assert_eq!((name(" আব্দুল  করিম "), name("X Æ A-12"), name("a"), name("John O'Neil")), ("আব্দুল করিম".into(), Value::Null, Value::Null, "John O'Neil".into()));
         let (flag, body) = unpack(&[2, 9, 9]).unwrap();
         assert_eq!((flag, body), (2, vec![9, 9]));
+        // টুকরো করে লেখা তালা ring-ও খোলে, টুকরো যেভাবেই পড়ুক
+        let (k, iv) = ([7u8; 32], [9u8; 12]);
+        let open = LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &k).unwrap());
+        for (len, step) in [(0, 1), (1, 1), (15, 4), (16, 16), (17, 5), (4096, 31), (100_003, 4099)] {
+            let plain: Vec<u8> = (0..len).map(|i| (i * 31 % 251) as u8).collect();
+            let (mut sealed, mut l) = (plain.clone(), Lock::new(&k, &iv));
+            sealed.chunks_mut(step).for_each(|c| l.seal(c));
+            sealed.extend(l.tag());
+            assert_eq!(open.open_in_place(Nonce::assume_unique_for_key(iv), Aad::empty(), &mut sealed).unwrap(), plain, "{len}/{step}");
+        }
+        let mut text = Vec::new();
+        let (r, data) = (json!({ "id": 1, "data": "00ff10", "x": null }), "data".to_string());
+        line(&mut text, &r, &[&data]).unwrap();
+        assert_eq!(String::from_utf8(text).unwrap(), r#"{"id":1,"data":{"type":"Buffer","data":[0,255,16]},"x":null}"#);
         assert!(unpack(&[7]).is_err() && unpack(&[]).is_err() && unpack(&[1, 2]).is_err());
     }
 }

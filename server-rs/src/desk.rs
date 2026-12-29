@@ -356,8 +356,8 @@ pub struct Done {
     pub later: Option<Later>,
     /// JSON উত্তরের অবস্থা; ০ = ২০০
     pub code: u16,
-    /// উত্তরে ফাইল: (নাম, ভেতরটা)
-    pub file: Option<(String, Vec<u8>)>,
+    /// উত্তরে ফাইল: (নাম, কোথায়, আকার)
+    pub file: Option<(String, std::path::PathBuf, u64)>,
     /// শুধু এক লাইন লেখা, code অবস্থায়
     pub plain: Option<String>,
     /// লেখাটা HTML নয়, সাদামাটা
@@ -1528,9 +1528,16 @@ impl Reads {
             let reply = Reply { origin, id: Some(id), status: StatusCode::from_u16(done.code).unwrap_or(StatusCode::OK), content_type: if done.bare { "text/plain; charset=utf-8" } else { "text/html; charset=utf-8" }, ..Reply::json(line.into()) };
             return Some(self.reply(h, reply, encoding, Some(&admin.session), quota).unwrap_or_else(broken));
         }
-        if let Some((file, body)) = done.file {
-            let reply = Reply { origin, id: Some(id), content_type: "application/octet-stream", cache: Some("no-store, private"), download: Some(format!("attachment; filename=\"{file}\"")), ..Reply::json(body.into()) };
-            return Some(self.reply(h, reply, None, Some(&admin.session), quota).unwrap_or_else(broken));
+        if let Some((file, path, size)) = done.file {
+            let Ok(open) = tokio::fs::File::open(path).await else { return Some(broken()) };
+            let reply = Reply { origin, id: Some(id), content_type: "application/octet-stream", cache: Some("no-store, private"), download: Some(format!("attachment; filename=\"{file}\"")), ..Reply::json("".into()) };
+            // পড়তে পড়তে পাঠানো: বড় ফাইল মেমোরিতে ওঠে না
+            let sent = self.reply(h, reply, None, Some(&admin.session), quota).map(|mut r| {
+                r.headers_mut().remove(header::ETAG);
+                r.headers_mut().insert(header::CONTENT_LENGTH, size.into());
+                r.map(|_| crate::file_body(open, size))
+            });
+            return Some(sent.unwrap_or_else(broken));
         }
         if xhr {
             done.json = json!({ "redirect": std::mem::take(&mut done.to) });

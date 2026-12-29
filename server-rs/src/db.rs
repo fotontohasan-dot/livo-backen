@@ -139,9 +139,9 @@ impl Db {
     pub fn from_env() -> Result<Db, String> {
         Db::with(config()?, 10, 3000, "")
     }
-    /// নিয়মিত কাজের আলাদা দুই সংযোগ, যাতে বড় টেবিল পরিষ্কারে অনুরোধ আটকে না থাকে
+    /// নিয়মিত কাজের আলাদা কয়েকটা সংযোগ, যাতে বড় টেবিল পরিষ্কারে অনুরোধ আটকে না থাকে
     pub fn for_jobs() -> Result<Db, String> {
-        Db::with(config()?, 3, 300_000, " -c app.scope=job")
+        Db::with(config()?, 6, 300_000, " -c app.scope=job")
     }
     /// সীমিত ইউজার চালু থাকলে মালিকের এক সংযোগ: শুধু খালি সাইটে ব্যাকআপ ফেরাতে (vault.rs)
     pub fn for_owner() -> Option<Result<Db, String>> {

@@ -4842,6 +4842,7 @@
   "abk_upload_title": "Upload a saved backup",
   "abk_upload_hint": "Choose a .bak file you downloaded earlier, then press Restore in the list below.",
   "abk_upload_btn": "Upload file",
+  "abk_running": "The backup is being made. Reopen this page in a few minutes; it appears in the list when it is done. No need to press again.",
   "abk_upload_done": "The file is in the list. You can press Restore now.",
   "abk_upload_failed": "Upload failed. Use a .bak file downloaded from this site (up to 200 MB).",
   "agent_err_insufficient_own": "You do not have that much balance",
