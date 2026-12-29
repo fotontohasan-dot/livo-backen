@@ -234,8 +234,9 @@ describe('Backup path containment — HTTP স্তরে', () => {
     const rec = await forgeRecord(filename);
     const res = await admin.agent.post(`/admin/backups/${rec.id}/download`)
       .type('form').send({ twofa_code: await admin2faCode(admin.id), _csrf: admin.token });
-    expect(res.status).toBeGreaterThanOrEqual(400);
-    expect(res.text || '').not.toMatch(/root:x:/);
+    const file = await admin.agent.get(res.headers.location);
+    expect(file.status).toBeGreaterThanOrEqual(400);
+    expect(file.text || '').not.toMatch(/root:x:/);
     await pool.query('DELETE FROM backup_history WHERE id=$1', [rec.id]);
   });
 
@@ -254,8 +255,10 @@ describe('Backup path containment — HTTP স্তরে', () => {
     const rec = await bm.createDatabaseBackup({ source: 'manual' });
     const res = await admin.agent.post(`/admin/backups/${rec.id}/download`)
       .type('form').send({ twofa_code: await admin2faCode(admin.id), _csrf: admin.token });
-    expect(res.status).toBe(200);
-    expect(res.headers['content-disposition']).toMatch(new RegExp(rec.filename));
+    expect(res.status).toBe(303);
+    const file = await admin.agent.get(res.headers.location);
+    expect(file.status).toBe(200);
+    expect(file.headers['content-disposition']).toMatch(new RegExp(rec.filename));
     await bm.deleteBackup(rec.id);
   });
 });
