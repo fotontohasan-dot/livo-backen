@@ -1,6 +1,6 @@
 # API ও Socket তালিকা
 
-এই ফাইল কোড থেকে নিজে তৈরি হয় (`npm run audit:routes`), হাতে বদলাবেন না। মোট রুট: 578, Socket event: 21।
+এই ফাইল কোড থেকে নিজে তৈরি হয় (`npm run audit:routes`), হাতে বদলাবেন না। মোট রুট: 584, Socket event: 21।
 
 - **Authentication / Authorization**: `tests/fixtures/routeAccess.json` থেকে। `tests/security/routeAccessMatrix.test.js` আসল অনুরোধ পাঠিয়ে প্রতিটা ঘর মেলায়।
 - **Request, Database, Response, Logging**: হ্যান্ডলারের কোডে সরাসরি যা আছে। সার্ভিসের ভেতরের টেবিল আলাদা করে লেখা নেই, সার্ভিসের নাম আছে।
@@ -10,7 +10,7 @@
 
 নতুন রুট বা Socket event এখানে না থাকলে `tests/security/apiAudit.test.js` ব্যর্থ হয়।
 
-## Admin (324)
+## Admin (329)
 
 | রুট | Request | Authentication | Authorization | Database | Response | Privacy | Logging |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -70,10 +70,11 @@
 | `GET /admin/audit-logs/export.xlsx` | কিছু না | অ্যাডমিন সেশন + 2FA | activity_log_view | admin_logs | JSON, redirect, ফাইল | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /admin/backups` | query: created, restored, skipped, error | অ্যাডমিন সেশন + 2FA | backups_manage | admin_logs; সার্ভিস: backupManager.listUsableBackups | পাতা admin/backups, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/backups/:id/delete` | path: id; body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | backups_manage +2fa | admin_logs; সার্ভিস: backupManager.getBackupById, backupManager.deleteBackup | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
-| `POST /admin/backups/:id/download` | path: id; body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | backups_manage +2fa | admin_logs; সার্ভিস: backupManager.getBackupById | JSON, redirect, ফাইল | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
+| `GET /admin/backups/:id/download` | path: id | অ্যাডমিন সেশন + 2FA | backups_manage | admin_logs; সার্ভিস: backupManager.getBackupById | JSON, redirect, ফাইল | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
+| `POST /admin/backups/:id/download` | path: id; body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | backups_manage +2fa | admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/backups/:id/restore` | path: id; body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | backups_manage +2fa | admin_logs; সার্ভিস: backupManager.getBackupById, backupManager.restoreBackup | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
-| `POST /admin/backups/upload` | file: file; body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | backups_manage +2fa | admin_logs; সার্ভিস: backupManager.importBackupFile | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/backups/create` | body: twofa_code, type; CSRF | অ্যাডমিন সেশন + 2FA | backups_manage +2fa | admin_logs; সার্ভিস: backupManager.createDatabaseBackup, backupManager.createUploadsBackup, backupManager.createConfigBackup | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
+| `POST /admin/backups/upload` | body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | backups_manage +2fa | admin_logs; সার্ভিস: backupManager.importBackupFile | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /admin/bets` | query: page, status | অ্যাডমিন সেশন + 2FA | games_manage | admin_logs, bets | পাতা admin/bets, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/bets/:id/settle` | path: id; body: result; CSRF | অ্যাডমিন সেশন + 2FA | games_manage +recent2fa | admin_logs, bets | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /admin/bonuses` | কিছু না | অ্যাডমিন সেশন + 2FA | bonus_manage | admin_logs, bonuses, users | পাতা admin/bonuses, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
@@ -152,10 +153,10 @@
 | `POST /admin/login/2fa` | body: token, backupCode; CSRF | খোলা | লাগে না | users | পাতা admin/login, admin/2fa-verify, redirect | শুধু নিজের (id সেশন থেকে) | admin_logs, ত্রুটির লগ |
 | `GET /admin/logout` | কিছু না | খোলা | লাগে না | সরাসরি নয় | পাতা admin/logout-confirm, redirect | শুধু নিজের (id সেশন থেকে) | HTTP লগ |
 | `POST /admin/logout` | CSRF | খোলা | লাগে না | সরাসরি নয় | redirect | প্রকাশ্য তথ্য | HTTP লগ |
+| `POST /admin/markets/:marketId/odds` | path: marketId; CSRF | অ্যাডমিন সেশন + 2FA | matches_manage | admin_logs, markets, matches | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/markets/:marketId/runner-status` | path: marketId; body: runner, status; CSRF | অ্যাডমিন সেশন + 2FA | matches_manage | admin_logs, markets | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/markets/:marketId/settle` | path: marketId; body: winning_runner; CSRF | অ্যাডমিন সেশন + 2FA | matches_manage +recent2fa | admin_logs, markets | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
-| `POST /admin/markets/:marketId/odds` | path: marketId; body: odd_*; CSRF | অ্যাডমিন সেশন + 2FA | matches_manage | admin_logs, markets | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
-| `POST /admin/markets/:marketId/toggle` | path: marketId; body: status; CSRF | অ্যাডমিন সেশন + 2FA | matches_manage | admin_logs, markets | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
+| `POST /admin/markets/:marketId/toggle` | path: marketId; body: status; CSRF | অ্যাডমিন সেশন + 2FA | matches_manage | admin_logs, markets, matches | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/markets/:marketId/void` | path: marketId; CSRF | অ্যাডমিন সেশন + 2FA | matches_manage +recent2fa | admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /admin/markets/:matchId` | path: matchId | অ্যাডমিন সেশন + 2FA | matches_manage | admin_logs, matches, markets | পাতা admin/markets, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/markets/:matchId/cricket-template` | path: matchId; body: open_now; CSRF | অ্যাডমিন সেশন + 2FA | matches_manage | admin_logs, matches | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
@@ -206,9 +207,9 @@
 | `POST /admin/referrals/:id/reject` | path: id; CSRF | অ্যাডমিন সেশন + 2FA | bonus_manage +recent2fa | admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /admin/reports` | query: from, to | অ্যাডমিন সেশন + 2FA | reports_view | admin_logs, payment_requests, bets, users, generate_series | পাতা admin/reports, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /admin/roles` | কিছু না | অ্যাডমিন সেশন + 2FA | roles_manage | admin_logs; সার্ভিস: rbac.listRoles | পাতা admin/roles, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
-| `POST /admin/roles` | body: name, description; CSRF | অ্যাডমিন সেশন + 2FA | roles_manage +recent2fa | admin_logs; সার্ভিস: rbac.getUserPermissions, rbac.createRole | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
-| `POST /admin/roles/:id` | path: id; body: name, description; CSRF | অ্যাডমিন সেশন + 2FA | roles_manage +recent2fa | admin_logs; সার্ভিস: rbac.getRole, rbac.getUserPermissions, rbac.updateRole | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
-| `POST /admin/roles/:id/clone` | path: id; body: name; CSRF | অ্যাডমিন সেশন + 2FA | roles_manage +recent2fa | admin_logs; সার্ভিস: rbac.cloneRole | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
+| `POST /admin/roles` | body: name, description; CSRF | অ্যাডমিন সেশন + 2FA | roles_manage +recent2fa | admin_logs; সার্ভিস: rbac.createRole | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
+| `POST /admin/roles/:id` | path: id; body: name, description; CSRF | অ্যাডমিন সেশন + 2FA | roles_manage +recent2fa | admin_logs; সার্ভিস: rbac.getRole, rbac.updateRole | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
+| `POST /admin/roles/:id/clone` | path: id; body: name; CSRF | অ্যাডমিন সেশন + 2FA | roles_manage +recent2fa | admin_logs; সার্ভিস: rbac.getRole, rbac.cloneRole | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/roles/:id/delete` | path: id; CSRF | অ্যাডমিন সেশন + 2FA | roles_manage +recent2fa | admin_logs; সার্ভিস: rbac.getRole, rbac.deleteRole | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /admin/roles/:id/edit` | path: id | অ্যাডমিন সেশন + 2FA | roles_manage | admin_logs; সার্ভিস: rbac.getRole | পাতা admin/role-edit, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /admin/roles/bulk-permission-update` | body: role_ids, perm_key, perm_value; CSRF | অ্যাডমিন সেশন + 2FA | roles_manage +recent2fa | admin_logs; সার্ভিস: rbac.bulkUpdatePermission | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
@@ -325,7 +326,6 @@
 | `POST /payment/admin/payments/bulk-reject` | CSRF | অ্যাডমিন সেশন + 2FA | payments_reject +recent2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /payment/admin/reject/:id` | path: id; CSRF | অ্যাডমিন সেশন + 2FA | payments_reject +recent2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /payment/admin/sms-deposit` | কিছু না | অ্যাডমিন সেশন + 2FA | sms_deposit_manage | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
-| `GET /payment/admin/sms-deposit/status` | কিছু না | অ্যাডমিন সেশন + 2FA | sms_deposit_manage | users, admin_logs; সার্ভিস: health.overview | পাতা admin/partials/sms-health | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /payment/admin/sms-deposit/accounts` | body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage +2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
 | `POST /payment/admin/sms-deposit/accounts/:id/balance` | path: id; body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage +2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
 | `POST /payment/admin/sms-deposit/accounts/:id/mode` | path: id; body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage +2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
@@ -334,10 +334,11 @@
 | `POST /payment/admin/sms-deposit/devices/:id/revoke` | path: id; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
 | `POST /payment/admin/sms-deposit/formats/confirm` | body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage +2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
 | `POST /payment/admin/sms-deposit/formats/unconfirm` | CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
+| `POST /payment/admin/sms-deposit/gate-pin` | body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage +2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
 | `POST /payment/admin/sms-deposit/limits` | body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage +2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
 | `POST /payment/admin/sms-deposit/pair-code` | body: twofa_code, device_name; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage +2fa | users, admin_logs; সার্ভিস: devices.createPairCode | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
 | `POST /payment/admin/sms-deposit/senders` | body: twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage +2fa | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
-| `POST /payment/admin/sms-deposit/gate-pin` | body: pin, twofa_code; CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage +2fa | sms_settings | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs |
+| `GET /payment/admin/sms-deposit/status` | কিছু না | অ্যাডমিন সেশন + 2FA | sms_deposit_manage | users, admin_logs; সার্ভিস: health.overview | পাতা admin/partials/sms-health, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `POST /payment/admin/sms-deposit/stop-all` | CSRF | অ্যাডমিন সেশন + 2FA | sms_deposit_manage | users, admin_logs | JSON, redirect | কর্মীর অনুমতি অনুযায়ী | audit_logs, admin_logs, ত্রুটির লগ |
 | `GET /payment/admin/summary` | query: quick, from, to | অ্যাডমিন সেশন + 2FA | reports_view | users, admin_logs, payment_requests | পাতা payment/summary, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
 | `GET /payment/admin/withdrawal-window` | কিছু না | অ্যাডমিন সেশন + 2FA | withdrawal_window_manage | users, admin_logs; সার্ভিস: withdrawalWindowSvc.readConfig, withdrawalWindowSvc.getState | পাতা admin/withdrawal-window, JSON, redirect | কর্মীর অনুমতি অনুযায়ী | admin_logs, ত্রুটির লগ |
@@ -384,10 +385,10 @@
 | `POST /wallet-callback/sms/app-release` | CSRF | খোলা | লাগে না | সার্ভিস: appRelease.save, alerts.post | JSON | প্রকাশ্য তথ্য | audit_logs |
 | `POST /wallet-callback/sms/balance` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate | JSON | প্রকাশ্য তথ্য | HTTP লগ |
 | `POST /wallet-callback/sms/event` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate, ledger.ingest, ledger.touch, match.afterSms | JSON | প্রকাশ্য তথ্য | ত্রুটির লগ |
-| `POST /wallet-callback/sms/heartbeat` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate, ledger.heartbeat, config.getConfig, appRelease.latest +1 | JSON | প্রকাশ্য তথ্য | HTTP লগ |
+| `POST /wallet-callback/sms/heartbeat` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate, ledger.heartbeat, config.getConfig, config.getGatePinHash +2 | JSON | প্রকাশ্য তথ্য | HTTP লগ |
 | `POST /wallet-callback/sms/history` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate | JSON | প্রকাশ্য তথ্য | HTTP লগ |
 | `POST /wallet-callback/sms/number` | body: length; CSRF | খোলা | লাগে না | সার্ভিস: devices.authenticate | JSON | প্রকাশ্য তথ্য | HTTP লগ |
-| `POST /wallet-callback/sms/pair` | CSRF | খোলা | লাগে না | সার্ভিস: devices.pair, alerts.post, config.getConfig | JSON | প্রকাশ্য তথ্য | audit_logs |
+| `POST /wallet-callback/sms/pair` | CSRF | খোলা | লাগে না | সার্ভিস: devices.pair, alerts.post, config.getConfig, config.getGatePinHash | JSON | প্রকাশ্য তথ্য | audit_logs |
 
 ## KYC (4)
 
@@ -433,11 +434,10 @@
 | রুট | Request | Authentication | Authorization | Database | Response | Privacy | Logging |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `GET /accumulator` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | পাতা accumulator, JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
-| `POST /accumulator/place` | body: stake, selections; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
-| `POST /app/installed` | body: standalone; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয়; সার্ভিস: appInstall.record | JSON | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
+| `POST /accumulator/place` | body: client_ref, stake, selections; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /matches` | কিছু না | খোলা | লাগে না | সরাসরি নয় | পাতা matches | শুধু নিজের (id সেশন থেকে) | HTTP লগ |
 | `GET /matches/:id` | path: id | খোলা | লাগে না | matches, markets | পাতা match-detail, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
-| `POST /matches/:id/bet` | path: id; body: bet_type, side, stake, client_ref, odd, market_id, runner, demo; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | bets, matches, markets, users, coin_transactions; সার্ভিস: featureFlags.isEnabled, autoSuspend.getMatchProviderSuspension, queue.hasLiveQueueWorker, queue.enqueue | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
+| `POST /matches/:id/bet` | path: id; body: bet_type, side, stake, client_ref, odd, market_id, runner, demo; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | bets, matches, markets, users, coin_transactions; সার্ভিস: featureFlags.isEnabled, queue.hasLiveQueueWorker, queue.enqueue | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /matches/:id/markets` | path: id; query: tab | খোলা | লাগে না | matches, markets | JSON | প্রকাশ্য তথ্য | ত্রুটির লগ |
 | `GET /matches/api/live` | কিছু না | খোলা | লাগে না | matches | JSON | প্রকাশ্য তথ্য | ত্রুটির লগ |
 | `GET /matches/api/my-bets` | query: limit, before, status, demo | লগইন সেশন | চালু অ্যাকাউন্ট | bets, matches, markets, accumulators, accumulator_selections | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
@@ -561,7 +561,7 @@
 | `GET /profile/wheel/result` | কিছু না | লগইন সেশন | চালু অ্যাকাউন্ট | সরাসরি নয় | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `POST /profile/wheel/spin` | CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সার্ভিস: featureFlags.isEnabled | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 
-## অন্যান্য (87)
+## অন্যান্য (88)
 
 | রুট | Request | Authentication | Authorization | Database | Response | Privacy | Logging |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -581,6 +581,7 @@
 | `GET /api/v1/tournaments` | query: limit, offset | খোলা | লাগে না | api_keys, tournaments | JSON | প্রকাশ্য তথ্য | ত্রুটির লগ |
 | `GET /app/bet420.apk` | কিছু না | খোলা | লাগে না | সরাসরি নয় | redirect, ফাইল | প্রকাশ্য তথ্য | HTTP লগ |
 | `GET /app/download` | কিছু না | খোলা | লাগে না | সরাসরি নয় | redirect | প্রকাশ্য তথ্য | HTTP লগ |
+| `POST /app/installed` | body: standalone; CSRF | লগইন সেশন | চালু অ্যাকাউন্ট | সার্ভিস: appInstall.record | JSON, redirect | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |
 | `GET /app/update` | কিছু না | খোলা | লাগে না | সরাসরি নয় | পাতা app/update | প্রকাশ্য তথ্য | HTTP লগ |
 | `GET /auth/google` | কিছু না | খোলা | লাগে না | সরাসরি নয় | redirect | প্রকাশ্য তথ্য | HTTP লগ |
 | `POST /auth/refresh` | CSRF | খোলা | লাগে না | users | JSON | শুধু নিজের (id সেশন থেকে) | ত্রুটির লগ |

@@ -29,6 +29,7 @@
  "GET /admin/audit-logs/export.csv": "activity_log_view",
  "GET /admin/audit-logs/export.xlsx": "activity_log_view",
  "GET /admin/backups": "backups_manage",
+ "GET /admin/backups/:id/download": "backups_manage",
  "GET /admin/bets": "games_manage",
  "GET /admin/bonuses": "bonus_manage",
  "GET /admin/bot-logs": "bot_monitoring_manage",

@@ -5717,6 +5717,14 @@ router.post('/backups/upload', rbac.requirePermission('backups_manage'), fileFor
 });
 
 router.post('/backups/:id/download', rbac.requirePermission('backups_manage'), requireIntParam('id'), ...backup2FA('BACKUP_DOWNLOAD'), async (req, res) => {
+  // ফোনের ব্রাউজার ডাউনলোডের সময় একই URL আবার চায়। তাই 2FA যাচাইয়ের পর অল্প সময়ের অনুমতি রেখে GET থেকে ফাইল দেওয়া হয়।
+  req.session.backupGrant = { id: String(req.params.id), until: Date.now() + 2 * 60 * 1000 };
+  res.redirect(303, `/admin/backups/${req.params.id}/download`);
+});
+
+router.get('/backups/:id/download', rbac.requirePermission('backups_manage'), requireIntParam('id'), async (req, res) => {
+  const grant = req.session.backupGrant;
+  if (!grant || grant.id !== String(req.params.id) || Date.now() > grant.until) return res.redirect('/admin/backups');
   try {
     const record = await backupManager.getBackupById(req.params.id);
     if (!record || record.status !== 'completed') return res.status(404).send(req.t('admin_backup_not_found'));

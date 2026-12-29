@@ -115,7 +115,7 @@ test('2FA ধাপের পেজ ক্যাশ হয় না', async () 
 
 describe('ব্যাকআপ: কোড ছাড়া কিছুই হয় না', () => {
   const bm = require('../../services/backupManager');
-  test('তৈরি, ডাউনলোড, রিস্টোর, ডিলিট — কোড ছাড়া/ভুল কোডে আটকায়; ঠিক কোডে ডাউনলোড হয়; পুরোনো GET লিংক নেই', async () => {
+  test('তৈরি, ডাউনলোড, রিস্টোর, ডিলিট — কোড ছাড়া/ভুল কোডে আটকায়; ঠিক কোডে ডাউনলোড হয়; অনুমতি ছাড়া GET ফাইল দেয় না', async () => {
     const rec = await bm.createConfigBackup({ source: 'manual' });
     const spies = ['createDatabaseBackup', 'createConfigBackup', 'restoreBackup', 'deleteBackup', 'getBackupFilePath'].map((f) => jest.spyOn(bm, f));
     for (const code of [undefined, '', '000000']) for (const p of ['create', `${rec.id}/download`, `${rec.id}/restore`, `${rec.id}/delete`]) {
@@ -123,10 +123,14 @@ describe('ব্যাকআপ: কোড ছাড়া কিছুই হ�
       expect([r.status, r.headers.location]).toEqual([302, '/admin/backups']);
     }
     for (const s of spies) { expect(s).not.toHaveBeenCalled(); s.mockRestore(); }
-    expect((await admin.agent.get(`/admin/backups/${rec.id}/download`)).status).toBe(404);
+    expect((await admin.agent.get(`/admin/backups/${rec.id}/download`)).headers.location).toBe('/admin/backups');
     const ok = await admin.post(`/admin/backups/${rec.id}/download`, { twofa_code: await admin2faCode(admin.id) });
-    expect(ok.status).toBe(200);
-    expect(ok.headers['cache-control']).toMatch(/no-store/);
+    expect(ok.status).toBe(303);
+    for (let i = 0; i < 2; i++) { // ব্রাউজার একই URL আবার চাইলেও ফাইল পায়
+      const file = await admin.agent.get(ok.headers.location);
+      expect(file.status).toBe(200);
+      expect(file.headers['cache-control']).toMatch(/no-store/);
+    }
     expect((await admin.post(`/admin/backups/${rec.id}/delete`, { twofa_code: await admin2faCode(admin.id) })).status).toBe(302);
     expect(await bm.getBackupById(rec.id)).toBeNull();
   });

@@ -334,8 +334,10 @@ describe('Backup & Restore System', () => {
       const page = await agent.get('/login').set('User-Agent', REALISTIC_UA);
       const token = /<meta name="csrf-token" content="([^"]*)"/.exec(page.text || '')?.[1] || '';
       const res = await agent.post(`/admin/backups/${record.id}/download`).set('User-Agent', REALISTIC_UA).type('form').send({ twofa_code: await admin2faCode(userId), _csrf: token });
-      expect(res.status).toBe(200);
-      expect(res.headers['content-disposition']).toMatch(new RegExp(record.filename));
+      expect(res.status).toBe(303);
+      const file = await agent.get(res.headers.location).set('User-Agent', REALISTIC_UA);
+      expect(file.status).toBe(200);
+      expect(file.headers['content-disposition']).toMatch(new RegExp(record.filename));
     });
 
     test('admin POST /admin/backups/:id/restore — সফল হলে redirect করে restored= প্যারামিটার সহ', async () => {
