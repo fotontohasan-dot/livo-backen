@@ -1438,13 +1438,13 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
 
         "games-launch-go" => {
             let mut out = render(root, "head", locals_json, lang, stamp);
-            out += &format!("<style nonce=\"{}\">.launch-box {{ max-width: 420px; margin: 12vh auto; padding: 24px; text-align: center; }}</style>\n<main class=\"ui-card launch-box\">\n  <h1 class=\"u-text-1 text-xl font-bold mb-4\">{}</h1>\n  <a class=\"ui-btn ui-btn--primary ui-btn--block\" id=\"launch-go\" rel=\"noreferrer\" href=\"{}\">{}</a>\n</main>\n</body>\n</html>\n",
+            out += &format!("\n<style nonce=\"{}\">.launch-box {{ max-width: 420px; margin: 12vh auto; padding: 24px; text-align: center; }}</style>\n<main class=\"ui-card launch-box\">\n  <h1 class=\"u-text-1 text-xl font-bold mb-4\">{}</h1>\n  <a class=\"ui-btn ui-btn--primary ui-btn--block\" id=\"launch-go\" rel=\"noreferrer\" href=\"{}\">{}</a>\n</main>\n</body>\n</html>\n",
                 esc(get(&l,"cspNonce")), esc(get(&l,"gameName")), esc(get(&l,"url")), te("games_launch_play"));
             out
         }
         "games-launch-confirm" => {
             let mut out = render(root, "head", locals_json, lang, stamp);
-            out += &format!("<style nonce=\"{}\">.launch-box {{ max-width: 420px; margin: 12vh auto; padding: 24px; text-align: center; }}</style>\n<main class=\"ui-card launch-box\">\n  <h1 class=\"u-text-1 text-xl font-bold mb-4\">{}</h1>\n  <form method=\"POST\" action=\"{}\" id=\"launch-form\"{}>\n    <input type=\"hidden\" name=\"_csrf\" value=\"{}\">\n    <button type=\"submit\" class=\"ui-btn ui-btn--primary ui-btn--block\">{}</button>\n  </form>\n  <p class=\"mt-4\"><a href=\"{}\">{}</a></p>\n</main>\n<script src=\"/js/views/game-launch.js\"></script>\n</body>\n</html>\n",
+            out += &format!("\n<style nonce=\"{}\">.launch-box {{ max-width: 420px; margin: 12vh auto; padding: 24px; text-align: center; }}</style>\n<main class=\"ui-card launch-box\">\n  <h1 class=\"u-text-1 text-xl font-bold mb-4\">{}</h1>\n  <form method=\"POST\" action=\"{}\" id=\"launch-form\"{}>\n    <input type=\"hidden\" name=\"_csrf\" value=\"{}\">\n    <button type=\"submit\" class=\"ui-btn ui-btn--primary ui-btn--block\">{}</button>\n  </form>\n  <p class=\"mt-4\"><a href=\"{}\">{}</a></p>\n</main>\n<script src=\"/js/views/game-launch.js\"></script>\n</body>\n</html>\n",
                 esc(get(&l,"cspNonce")), esc(get(&l,"gameName")), esc(get(&l,"action")),
                 if truthy(get(&l,"auto")) { " data-auto=\"1\"" } else { "" },
                 esc(get(&l,"csrfToken")), te("games_launch_play"), esc(get(&l,"backHref")), te("back"));
@@ -1452,7 +1452,7 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
         }
         "profile-claim-center" => {
             let mut out = render(root, "head", locals_json, lang, stamp);
-            out += &format!("<link rel=\"stylesheet\" href=\"/css/claim-center.css\">\n<body>\n<div class=\"cc-page\">\n  <div class=\"cc-bar\"><a class=\"cc-back\" href=\"/promotions\" data-back aria-label=\"back\">&#8249;</a><h1>{}</h1><span class=\"cc-bar-sp\"></span></div>\n  <div class=\"cc-banner\"></div>\n  ",
+            out += &format!("\n<link rel=\"stylesheet\" href=\"/css/claim-center.css\">\n<body>\n<div class=\"cc-page\">\n  <div class=\"cc-bar\"><a class=\"cc-back\" href=\"/promotions\" data-back aria-label=\"back\">&#8249;</a><h1>{}</h1><span class=\"cc-bar-sp\"></span></div>\n  <div class=\"cc-banner\"></div>\n  ",
                 te("cc_title"));
             for (key, cls, sub, nm, desc) in [
                 ("egg","cc-c1","cc_egg_sub","cc_egg_name","cc_egg_desc"),
