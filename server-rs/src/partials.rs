@@ -129,6 +129,20 @@ const CONVERTED: &[(&str, &str)] = &[
     ("admin/notifications.ejs", "admin-notifications"),
     ("admin/roles.ejs", "admin-roles"),
     ("admin/support.ejs", "admin-support"),
+    ("admin/partials/ui/data-table.ejs", "data-table"),
+    ("admin/transactions.ejs", "admin-transactions"),
+    ("admin/bets.ejs", "admin-bets"),
+    ("admin/users.ejs", "admin-users"),
+    ("payment/summary.ejs", "payment-summary"),
+    ("admin/user-detail.ejs", "admin-user-detail"),
+    ("admin/gameProviders.ejs", "admin-game-providers"),
+    ("admin/login-history.ejs", "admin-login-history"),
+    ("admin/sentry-status.ejs", "admin-sentry-status"),
+    ("admin/bot-monitoring.ejs", "admin-bot-monitoring"),
+    ("admin/cache.ejs", "admin-cache"),
+    ("admin/api-keys.ejs", "admin-api-keys"),
+    ("admin/notification-templates.ejs", "admin-notification-templates"),
+    ("admin/queue-dlq.ejs", "admin-queue-dlq"),
 ];
 
 
@@ -157,6 +171,19 @@ pub fn shim(name: &str) -> String {
         "admin-roles-matrix" | "admin-roles" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('roles') : null",
         "admin-notifications" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('notifications') : null",
         "admin-support" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('support') : null",
+        "admin-transactions" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('transactions') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-bets" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('bets') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-users" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('users') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null, __can: {users_ban: typeof adminCan === 'function' ? adminCan('users_ban') : true}",
+        "payment-summary" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('summary') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-user-detail" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('users') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null, __can: {users_edit: typeof adminCan === 'function' ? adminCan('users_edit') : true, bot_monitoring_manage: typeof adminCan === 'function' ? adminCan('bot_monitoring_manage') : true, settings_edit: typeof adminCan === 'function' ? adminCan('settings_edit') : true, users_view: typeof adminCan === 'function' ? adminCan('users_view') : true, security_reset: typeof adminCan === 'function' ? adminCan('security_reset') : true, users_ban: typeof adminCan === 'function' ? adminCan('users_ban') : true, users_delete: typeof adminCan === 'function' ? adminCan('users_delete') : true}",
+        "admin-game-providers" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('providers') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null, __can: {games_manage: typeof adminCan === 'function' ? adminCan('games_manage') : true, settings_edit: typeof adminCan === 'function' ? adminCan('settings_edit') : true}",
+        "admin-login-history" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('login-history') : null",
+        "admin-sentry-status" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('sentry-status') : null",
+        "admin-bot-monitoring" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('bot-monitoring') : null",
+        "admin-cache" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('cache') : null",
+        "admin-api-keys" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('api-keys') : null",
+        "admin-notification-templates" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('notification-templates') : null",
+        "admin-queue-dlq" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('queue-jobs') : null",
         _ => "",
     };
     format!("<%- __partial({name:?}, JSON.stringify(Object.assign({{}}, locals, {{__canHealth: typeof adminCan === 'function' ? adminCan('system_diagnostics_view') : true{extra}}})), locals.lang || 'bn', typeof __STAMP !== 'undefined' ? __STAMP : '') %>")
@@ -4123,12 +4150,1325 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "support", "title": t("ap5_support_tickets"), "active": "support", "body": body}));
             format!("\n{out}\n")
         }
+        "data-table" | "admin-transactions" | "admin-bets" | "admin-users" | "payment-summary" | "admin-game-providers" | "admin-user-detail" | "admin-login-history" | "admin-sentry-status" | "admin-bot-monitoring" | "admin-cache" | "admin-api-keys" | "admin-notification-templates" | "admin-queue-dlq" => render_dt_batch(root, name, &l, lang, stamp, &t, &te),
+        _ => String::new(),
+    }
+}
+
+/// data-table ও তার dependent পেজ — আলাদা function, নইলে render()-এর stack frame overflow হয়
+#[inline(never)]
+fn render_dt_batch(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str,
+                   t: &dyn Fn(&str) -> String, te: &dyn Fn(&str) -> String) -> String {
+    let l = l.clone();
+    match name {
+        "data-table" => {
+            let rows = get(&l, "dtRows").as_array().cloned().unwrap_or_default();
+            // render/dir ফাংশন JSON-এ আসে না; যেসব পেজের লাগে তারা Rust-এই data_table ডাকে
+            let cols: Vec<DtCol> = get(&l, "dtColumns").as_array().cloned().unwrap_or_default().iter().map(|c| DtCol {
+                key: Box::leak(text(get(c, "key")).into_boxed_str()),
+                label: text(get(c, "label")),
+                typ: Box::leak(text(get(c, "type")).into_boxed_str()),
+                align: Box::leak(text(get(c, "align")).into_boxed_str()),
+                sortable: truthy(get(c, "sortable")), primary: truthy(get(c, "primary")),
+                actions: truthy(get(c, "actions")), muted: truthy(get(c, "muted")), nowrap: truthy(get(c, "nowrap")),
+                head_html: if truthy(get(c, "headHtml")) { Some(text(get(c, "headHtml"))) } else { None },
+                dir: get(c, "dir").as_str().map(|s| &*Box::leak(s.to_string().into_boxed_str())),
+                cells: None,
+            }).collect();
+            data_table(root, &l, lang, stamp, &t, &l, &rows, &cols)
+        }
+        "admin-transactions" => {
+            let rows: Vec<Value> = get(&l, "transactions").as_array().cloned().unwrap_or_default().iter().map(|tx| {
+                let amt = js_num(tx.get("amount"));
+                let amt = if amt.is_nan() { 0.0 } else { amt };
+                let signed = if get(tx, "type").as_str() == Some("withdraw") { -amt.abs() } else { amt.abs() };
+                merged(tx, json!({"signed": signed}))
+            }).collect();
+            let mut out = admin_layout(root, &l, lang, stamp, json!({"part": "open", "pageId": "transactions",
+                "title": t("ap5_all_transactions"), "active": "transactions"}));
+            out += "\n\n";
+            let spec = json!({"dtId": "txn-table", "dtCaption": t("ap5_all_transactions"),
+                "dtSearch": {"placeholder": t("atr_search")}, "dtSticky": false,
+                "dtChips": [{"label": t("adash_type_deposit"), "value": "deposit"}, {"label": t("adash_type_withdraw"), "value": "withdraw"}],
+                "dtChipKey": "type",
+                "dtPager": {"page": get(&l, "page"), "total": get(&l, "totalPages"), "base": "/admin/transactions", "query": {}},
+                "dtFootHtml": esc_html_q(&json!(js_replace(&js_replace(&js_replace(&t("atr_summary"),
+                    "{n}", &fmt_num(&json!(if truthy(get(&l, "total")) { get(&l, "total").clone() } else { json!(0) }), 0)),
+                    "{page}", &text(&json!(or(get(&l, "page"), "1")))),
+                    "{pages}", &text(&json!(or(get(&l, "totalPages"), "1")))))),
+                "dtEmpty": {"icon": "fa-receipt", "title": t("atr_no_txn"), "text": Value::Null}});
+            let cols = vec![
+                DtCol { typ: "trx", ..dtc("transaction_id", t("ap5_txn_id")) },
+                DtCol { primary: true, sortable: true, cells: Some(rows.iter().map(|tx| {
+                    if truthy(get(tx, "user_id")) {
+                        format!("<a class=\"u-strong\" href=\"/admin/users/{}\">{}</a>",
+                            num_str(js_num(tx.get("user_id"))),
+                            esc_html_q(&json!(or(get(tx, "username"), &format!("#{}", text(get(tx, "user_id")))))))
+                    } else { esc_html_q(&json!(or(get(tx, "username"), "—"))) }
+                }).collect()), ..dtc("username", t("ap5_user")) },
+                DtCol { cells: Some(rows.iter().map(|tx| {
+                    if get(tx, "type").as_str() == Some("withdraw") {
+                        format!("<span class=\"ui-badge ui-badge--danger\"><i class=\"fas fa-arrow-up\" aria-hidden=\"true\"></i>{}</span>", esc_html_q(&json!(t("adash_type_withdraw"))))
+                    } else {
+                        format!("<span class=\"ui-badge ui-badge--success\"><i class=\"fas fa-arrow-down\" aria-hidden=\"true\"></i>{}</span>", esc_html_q(&json!(t("adash_type_deposit"))))
+                    }
+                }).collect()), ..dtc("type", t("ap5_type")) },
+                DtCol { typ: "money", align: "right", sortable: true, dir: Some("auto"), ..dtc("signed", t("ap5_amount")) },
+                DtCol { typ: "badge", ..dtc("status", t("ap5_status")) },
+                DtCol { typ: "date", sortable: true, ..dtc("created_at", t("ap5_date")) },
+            ];
+            out += &data_table(root, &l, lang, stamp, &t, &spec, &rows, &cols);
+            out += "\n\n";
+            out += &admin_layout(root, &l, lang, stamp, json!({"part": "close", "__resolved": get(&l, "__resolvedClose")}));
+            out + "\n"
+        }
+        "admin-bets" => {
+            let st = or(get(&l, "status"), "");
+            let bets = get(&l, "bets").as_array().cloned().unwrap_or_default();
+            let mut out = admin_layout(root, &l, lang, stamp, json!({"part": "open",
+                "title": t("anav_tab_all_bets"), "active": "bets"}));
+            out += &format!("\n\n<section class=\"u-grid u-grid--kpi u-mb-5\" aria-label=\"{}\">\n  ", te("abet_summary"));
+            let chip = |v: &str, k: &str| json!({"label": t(k),
+                "href": format!("/admin/bets{}", if v.is_empty() { String::new() } else { format!("?status={v}") }),
+                "active": st == v});
+            for kpi in [
+                json!({"kpiLabel": t("abet_kpi_ggr"), "kpiValue": get(&l, "todayGgr"), "kpiFormat": "money", "kpiSub": t("abet_kpi_ggr_sub"), "kpiIcon": "fa-chart-line", "kpiHero": true}),
+                json!({"kpiLabel": t("abet_kpi_stake"), "kpiValue": get(&l, "todayStake"), "kpiFormat": "money", "kpiSub": t("abet_kpi_own_sports"), "kpiIcon": "fa-coins", "kpiIconTone": "gold"}),
+                json!({"kpiLabel": t("abet_kpi_pending"), "kpiValue": get(&l, "pendingSettlement"), "kpiFormat": "int",
+                       "kpiSub": js_replace(&t("abet_kpi_pending_stake"), "{amount}", &format!("৳{}", ui_str("formatNumber", json!([get(&l, "pendingStake"), 2])))),
+                       "kpiIcon": "fa-hourglass-half", "kpiIconTone": "info", "kpiHref": "/admin/bets?status=pending"}),
+                json!({"kpiLabel": t("abet_kpi_total"), "kpiValue": get(&l, "total"), "kpiFormat": "int",
+                       "kpiSub": if st.is_empty() { Value::Null } else { json!(t("abet_kpi_total_filtered")) },
+                       "kpiIcon": "fa-ticket", "kpiIconTone": "success"}),
+            ] {
+                out += &inc(root, &l, lang, stamp, "kpi-card", kpi);
+                out += "\n  ";
+            }
+            out.truncate(out.len() - 2);
+            out += "</section>\n\n";
+            out += &inc(root, &l, lang, stamp, "filter-bar", json!({"fbAction": "/admin/bets",
+                "fbChips": [chip("", "aui_all"), chip("pending", "aui_status_pending"), chip("won", "aui_status_won"),
+                            chip("lost", "aui_status_lost"), chip("void", "aui_status_cancelled")]}));
+            out += "\n\n";
+            let spec = json!({"dtId": "abet-table", "dtCaption": t("anav_tab_all_bets"),
+                "dtSearch": {"placeholder": t("abet_search")}, "dtSticky": true,
+                "dtPager": {"page": get(&l, "page"), "total": get(&l, "totalPages"), "base": "/admin/bets",
+                            "query": if st.is_empty() { json!({}) } else { json!({"status": st}) }},
+                "dtFootHtml": esc_html_q(&json!(js_replace(&t("abet_total_n"), "{n}", &fmt_num(get(&l, "total"), 0)))),
+                "dtEmpty": {"icon": "fa-ticket", "title": t("aud_no_bets"), "text": Value::Null}});
+            let cols = vec![
+                DtCol { typ: "mono", muted: true, sortable: true, ..dtc("id", "#".into()) },
+                DtCol { primary: true, cells: Some(bets.iter().map(|b| {
+                    let name = if truthy(get(b, "title")) { text(get(b, "title")) }
+                        else { t(&format!("bh_tab_{}", text(get(b, "tab")))) };
+                    let provider = match get(b, "provider").as_str() {
+                        Some("panda_sports") => "Panda Sports".into(), Some("db_live") => "DB Live".into(),
+                        Some("db_slots") => "DB Slots".into(), Some("db_esports") => "DB eSports".into(),
+                        Some("scorpio") => "Scorpio".into(), _ => or(get(b, "provider"), ""),
+                    };
+                    let sub = [provider, or(get(b, "detail"), "")].into_iter()
+                        .filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+                    format!("<div class=\"u-strong\">{}</div>{}", esc_html_q(&json!(name)),
+                        if sub.is_empty() { String::new() } else { format!("<div class=\"u-small u-text-2\">{}</div>", esc_html_q(&json!(sub))) })
+                }).collect()), ..dtc("title", t("aud_col_match")) },
+                DtCol { cells: Some(bets.iter().map(|b| format!("<a href=\"/admin/users/{}\">{}</a>",
+                    num_str(js_num(b.get("user_id"))),
+                    esc_html_q(&json!(or(get(b, "username"), &format!("#{}", string_of(b.get("user_id")))))))).collect()),
+                    ..dtc("username", t("aui_confirm_user")) },
+                DtCol { typ: "money", align: "right", sortable: true, ..dtc("stake", t("aud_col_stake")) },
+                DtCol { typ: "money", align: "right", sortable: true, ..dtc("win", t("bh_win")) },
+                DtCol { typ: "badge", ..dtc("status", t("aud_col_status")) },
+                DtCol { typ: "date", sortable: true, ..dtc("at", t("aud_col_time")) },
+            ];
+            out += &data_table(root, &l, lang, stamp, &t, &spec, &bets, &cols);
+            out += "\n";
+            out += &admin_layout(root, &l, lang, stamp, json!({"part": "close", "__resolved": get(&l, "__resolvedClose")}));
+            out + "\n"
+        }
+        "admin-users" => {
+            let users = get(&l, "users").as_array().cloned().unwrap_or_default();
+            let search = get(&l, "search").clone();
+            let status = get(&l, "status").clone();
+            let can_ban = can(&l, "users_ban");
+            let total0 = if truthy(get(&l, "total")) { get(&l, "total").clone() } else { json!(0) };
+            let mut out = admin_layout(root, &l, lang, stamp, json!({"part": "open",
+                "title": t("anav_users"), "active": "users",
+                "pageHeader": {"phTitle": t("anav_users"),
+                    "phSubtitle": js_replace(&t("auu_total"), "{n}", &fmt_num(&total0, 0))}}));
+            out += "\n\n";
+            let chip = |v: &str, k: &str| {
+                let mut parts: Vec<String> = Vec::new();
+                if truthy(&search) { parts.push(format!("search={}", encode_uri(&text(&search)))); }
+                if !v.is_empty() { parts.push(format!("status={}", encode_uri(v))); }
+                json!({"label": t(k),
+                    "href": format!("/admin/users{}", if parts.is_empty() { String::new() } else { format!("?{}", parts.join("&")) }),
+                    "active": or(&status, "") == v})
+            };
+            out += &inc(root, &l, lang, stamp, "filter-bar", json!({"fbAction": "/admin/users",
+                "fbHidden": {"status": if truthy(&status) { status.clone() } else { Value::Null }},
+                "fbSearch": {"name": "search", "value": or(&search, ""), "placeholder": t("auu_search_placeholder")},
+                "fbChips": [chip("", "aui_all"), chip("active", "aui_status_active"), chip("banned", "aui_status_banned"),
+                            chip("email_verified", "auu_email_verified"), chip("email_unverified", "auu_email_unverified")]}));
+            out += "\n\n";
+            let mut query = serde_json::Map::new();
+            if truthy(&search) { query.insert("search".into(), search.clone()); }
+            if truthy(&status) { query.insert("status".into(), status.clone()); }
+            let spec = json!({"dtId": "users-table", "dtCaption": t("anav_users"), "dtSearch": false, "dtSticky": false,
+                "dtPager": {"page": get(&l, "page"), "total": get(&l, "totalPages"), "base": "/admin/users", "query": Value::Object(query)},
+                "dtFootHtml": esc_html_q(&json!(js_replace(&t("auu_total"), "{n}", &fmt_num(&total0, 0)))),
+                "dtEmpty": {"icon": "fa-users", "title": t("auu_no_users"),
+                    "text": if truthy(&search) || truthy(&status) { json!(t("auu_try_other_filter")) } else { Value::Null }}});
+            let cols = vec![
+                DtCol { head_html: if can_ban { Some(format!(
+                        "<input type=\"checkbox\" data-users-select-all aria-label=\"{}\">",
+                        esc_html_q(&json!(t("auu_select_all"))))) } else { None },
+                    cells: Some(users.iter().map(|u| {
+                        if truthy(get(u, "is_banned")) || !can_ban { String::new() } else {
+                            format!("<input type=\"checkbox\" class=\"user-row-check\" data-id=\"{}\" data-users-check aria-label=\"{}\">",
+                                num_str(js_num(u.get("id"))),
+                                esc_html_q(&json!(js_replace(&t("apay_select"), "{user}", &text(get(u, "username"))))))
+                        }
+                    }).collect()), ..dtc("id", t("auu_select")) },
+                DtCol { primary: true, sortable: true, cells: Some(users.iter().map(|u| format!(
+                        "<div class=\"u-row\"><span class=\"ui-avatar\" aria-hidden=\"true\">{}</span><div class=\"u-grow\"><a class=\"u-strong\" href=\"/admin/users/{}\">{}</a><div class=\"u-small u-text-2\">#{} · {}</div></div></div>",
+                        esc_html_q(&json!(initials(get(u, "username")))), num_str(js_num(u.get("id"))),
+                        esc_html_q(get(u, "username")), num_str(js_num(u.get("id"))),
+                        esc_html_q(&json!(if truthy(get(u, "email")) { text(get(u, "email")) }
+                            else if truthy(get(u, "phone")) { text(get(u, "phone")) } else { "—".into() })))).collect()),
+                    ..dtc("username", t("aui_confirm_user")) },
+                DtCol { typ: "money", align: "right", sortable: true, ..dtc("coins", t("aud_balance")) },
+                DtCol { typ: "num", align: "right", sortable: true, muted: true, ..dtc("total_points", t("auu_points")) },
+                DtCol { cells: Some(users.iter().map(|u| {
+                        let mut s = String::from("<div class=\"u-row u-row--wrap\">");
+                        s += &if truthy(get(u, "is_banned")) {
+                            status_badge(&json!("banned"), &t("aui_status_banned"))
+                        } else { status_badge(&json!("active"), &t("aui_status_active")) };
+                        if truthy(get(u, "email")) {
+                            s += &if truthy(get(u, "email_verified")) {
+                                status_badge(&json!("verified"), &t("auu_email_verified"))
+                            } else { status_badge(&json!("pending"), &t("auu_email_unverified")) };
+                        }
+                        s + "</div>"
+                    }).collect()), ..dtc("is_banned", t("aud_col_status")) },
+                DtCol { typ: "date", sortable: true, ..dtc("created_at", t("aud_joined")) },
+                DtCol { actions: true, typ: "html", cells: Some(users.iter().map(|u| {
+                        let id = num_str(js_num(u.get("id")));
+                        let mut s = format!("<a class=\"ui-btn ui-btn--secondary ui-btn--sm\" href=\"/admin/users/{id}\"><i class=\"fas fa-eye\" aria-hidden=\"true\"></i><span>{}</span></a>",
+                            esc_html_q(&json!(t("auu_view"))));
+                        if can_ban {
+                            let banned = truthy(get(u, "is_banned"));
+                            s += &format!("<form method=\"POST\" action=\"/admin/users/{id}/ban\" data-confirm=\"{}\" data-confirm-user=\"{}\" data-confirm-ok=\"{}\"{}><button type=\"submit\" class=\"ui-btn {} ui-btn--sm\"><i class=\"fas {}\" aria-hidden=\"true\"></i><span>{}</span></button></form>",
+                                esc_html_q(&json!(t(if banned { "aud_unban_confirm" } else { "aud_ban_confirm" }))),
+                                esc_html_q(get(u, "username")),
+                                esc_html_q(&json!(t(if banned { "aud_unban" } else { "aud_ban" }))),
+                                if banned { "" } else { " data-confirm-danger" },
+                                if banned { "ui-btn--soft-success" } else { "ui-btn--soft-danger" },
+                                if banned { "fa-unlock" } else { "fa-ban" },
+                                esc_html_q(&json!(t(if banned { "aud_unban" } else { "aud_ban" }))));
+                        }
+                        format!("<div class=\"u-row u-row--end u-row--wrap\">{s}</div>")
+                    }).collect()), ..dtc("actions", t("aui_actions")) },
+            ];
+            out += &data_table(root, &l, lang, stamp, &t, &spec, &users, &cols);
+            out += &format!("\n\n<div class=\"apay-bulk\" id=\"bulkActionBar\" hidden role=\"region\" aria-label=\"{}\">\n  <div class=\"apay-bulk__info\"><strong id=\"bulkSelectedCount\">0</strong> <span>{}</span></div>\n  <div class=\"u-row\">\n    <button type=\"button\" data-users-action=\"clear\" class=\"ui-btn ui-btn--ghost ui-btn--sm\">{}</button>\n    <button type=\"button\" data-users-action=\"bulk-ban\" class=\"ui-btn ui-btn--danger ui-btn--sm\"><i class=\"fas fa-ban\" aria-hidden=\"true\"></i><span>{}</span></button>\n  </div>\n</div>\n<script type=\"application/json\" id=\"users-i18n\">{}</script>\n<script src=\"/js/views/admin-users.js\"></script>\n",
+                te("apay_bulk_label"), te("apay_bulk_selected"), te("apay_bulk_clear"), te("auu_ban_selected"),
+                json_safe(json!({"confirm_title": t("auu_bulk_ban_title"), "confirm_msg": t("auu_bulk_ban_msg"),
+                    "count": t("apay_bulk_count"), "ok": t("auu_ban_selected"), "done": t("apay_bulk_done"),
+                    "failed": t("apay_network_error")})));
+            out += &admin_layout(root, &l, lang, stamp, json!({"part": "close", "__resolved": get(&l, "__resolvedClose")}));
+            out + "\n"
+        }
+        "payment-summary" => {
+            let days = get(&l, "days").as_array().cloned().unwrap_or_default();
+            let totals = get(&l, "totals").clone();
+            let range = get(&l, "range").clone();
+            let mut out = admin_layout(root, &l, lang, stamp, json!({"part": "open",
+                "title": t("anav_tab_daily_summary"), "active": "summary"}));
+            out += "\n\n<div class=\"u-grid u-grid--kpi u-mb-5\">\n  ";
+            let spark = |k: &str| Value::Array(days.iter().rev().map(|d| get(d, k).clone()).collect());
+            for kpi in [
+                json!({"kpiLabel": t("afs_total_deposit"), "kpiValue": get(&totals, "depAmount"), "kpiFormat": "money",
+                       "kpiSub": js_replace(&t("afs_requests_n"), "{n}", &text(get(&totals, "depCount"))),
+                       "kpiIcon": "fa-arrow-down", "kpiIconTone": "success", "kpiSpark": spark("depAmount")}),
+                json!({"kpiLabel": t("afs_total_withdraw"), "kpiValue": get(&totals, "wdAmount"), "kpiFormat": "money",
+                       "kpiSub": js_replace(&t("afs_requests_n"), "{n}", &text(get(&totals, "wdCount"))),
+                       "kpiIcon": "fa-arrow-up", "kpiIconTone": "danger", "kpiSpark": spark("wdAmount")}),
+                json!({"kpiLabel": t("afs_net"), "kpiValue": get(&totals, "net"), "kpiFormat": "money",
+                       "kpiSub": t("afs_net_sub"), "kpiIcon": "fa-scale-balanced", "kpiSpark": spark("net"), "kpiHero": true}),
+                json!({"kpiLabel": t("afs_pending"), "kpiValue": get(&totals, "pending"), "kpiFormat": "int",
+                       "kpiSub": t("afs_pending_sub"), "kpiIcon": "fa-hourglass-half", "kpiIconTone": "gold",
+                       "kpiHref": if truthy(get(&totals, "pending")) { json!("/payment/admin/payments") } else { Value::Null }}),
+            ] {
+                out += &inc(root, &l, lang, stamp, "kpi-card", kpi);
+                out += "\n  ";
+            }
+            out.truncate(out.len() - 2);
+            out += "</div>\n\n";
+            let quick = text(get(&range, "quick"));
+            let chip = |k: &str, label: &str| json!({"label": t(label), "href": format!("?quick={k}"), "active": quick == k});
+            out += &inc(root, &l, lang, stamp, "filter-bar", json!({"fbAction": "/payment/admin/summary",
+                "fbDates": {"fromName": "from", "fromValue": get(&range, "from"), "toName": "to", "toValue": get(&range, "to")},
+                "fbChips": [chip("today", "aui_range_today"), chip("7d", "aui_range_7d"),
+                            chip("30d", "aui_range_30d"), chip("90d", "aui_range_90d")]}));
+            out += "\n\n";
+            let spec = json!({"dtId": "psum-table", "dtCaption": t("anav_tab_daily_summary"),
+                "dtSearch": false, "dtSticky": true,
+                "dtEmpty": {"icon": "fa-calendar-xmark", "title": t("afs_empty_title"), "text": t("afs_empty_text")},
+                "dtFootHtml": esc_html_q(&json!(js_replace(&js_replace(&t("afs_range"),
+                    "{from}", &text(get(&range, "from"))), "{to}", &text(get(&range, "to")))))});
+            let cols = vec![
+                DtCol { primary: true, sortable: true, cells: Some(days.iter().map(|r|
+                    format!("<time datetime=\"{0}\">{0}</time>", text(get(r, "day")))).collect()),
+                    ..dtc("day", t("afs_col_day")) },
+                DtCol { typ: "money", dir: Some("in"), align: "right", sortable: true, ..dtc("depAmount", t("afs_col_deposit")) },
+                DtCol { typ: "num", align: "right", sortable: true, muted: true, ..dtc("depCount", t("afs_col_dep_count")) },
+                DtCol { typ: "money", dir: Some("out"), align: "right", sortable: true, ..dtc("wdAmount", t("afs_col_withdraw")) },
+                DtCol { typ: "num", align: "right", sortable: true, muted: true, ..dtc("wdCount", t("afs_col_wd_count")) },
+                DtCol { typ: "money", dir: Some("auto"), align: "right", sortable: true, ..dtc("net", t("afs_col_net")) },
+                DtCol { typ: "html", align: "right", cells: Some(days.iter().map(|r|
+                    if truthy(get(r, "pending")) { status_badge(&json!("pending"), &text(get(r, "pending"))) }
+                    else { "<span class=\"u-text-2\">0</span>".into() }).collect()),
+                    ..dtc("pending", t("afs_col_pending")) },
+            ];
+            out += &data_table(root, &l, lang, stamp, &t, &spec, &days, &cols);
+            out += "\n\n";
+            out += &admin_layout(root, &l, lang, stamp, json!({"part": "close", "__resolved": get(&l, "__resolvedClose")}));
+            out + "\n"
+        }
+        "admin-game-providers" => {
+            let logs = get(&l, "logs").as_array().cloned().unwrap_or_default();
+            let providers = get(&l, "providers").as_array().cloned().unwrap_or_default();
+            let can_games = can(&l, "games_manage");
+            let can_settings = can(&l, "settings_edit");
+            let last_log = |name: &Value| logs.iter().find(|x| get(x, "provider") == name).cloned();
+            let list: Vec<(Value, String, Option<Value>)> = providers.iter().map(|p| {
+                let ll = last_log(get(p, "name"));
+                let state = if let Some(s) = p.get("state") { text(s) }
+                    else if !truthy(get(p, "enabled")) { "setup".into() }
+                    else if ll.as_ref().is_some_and(|x| get(x, "status").as_str() == Some("failed")) { "error".into() }
+                    else { "live".into() };
+                let ll = if p.get("lastLog").is_some() { Some(get(p, "lastLog").clone()) } else { ll };
+                (p.clone(), state, ll)
+            }).collect();
+            let n_live = list.iter().filter(|(_, s, _)| s == "live").count();
+            let n_games: f64 = list.iter().map(|(p, _, _)| { let n = js_num(p.get("live")); if n.is_nan() { 0.0 } else { n } }).sum();
+            let n_setup = list.iter().filter(|(_, s, _)| s == "setup").count();
+            let n_error = list.iter().filter(|(_, s, _)| s == "error").count();
+            let mut out = admin_layout(root, &l, lang, stamp, json!({"part": "open",
+                "title": t("anav_providers"), "active": "providers"}));
+            out += &format!("\n\n<section class=\"u-grid u-grid--kpi u-mb-5\" aria-label=\"{}\">\n  ", te("adm_prv_summary"));
+            for kpi in [
+                json!({"kpiLabel": t("adm_prv_kpi_live"), "kpiValue": n_live, "kpiFormat": "int",
+                       "kpiSub": js_replace(&t("adm_prv_kpi_of"), "{n}", &list.len().to_string()),
+                       "kpiIcon": "fa-plug-circle-check", "kpiIconTone": "success", "kpiHero": true}),
+                json!({"kpiLabel": t("adm_prv_kpi_games"), "kpiValue": n_games, "kpiFormat": "int",
+                       "kpiSub": t("adm_prv_kpi_games_sub"), "kpiIcon": "fa-gamepad", "kpiIconTone": "info",
+                       "kpiHref": if can_games { json!("/admin/games") } else { Value::Null }}),
+                json!({"kpiLabel": t("adm_prv_kpi_setup"), "kpiValue": n_setup, "kpiFormat": "int",
+                       "kpiIcon": "fa-screwdriver-wrench", "kpiIconTone": "gold",
+                       "kpiHref": if can_settings { json!("/admin/games/providers/setup") } else { Value::Null }}),
+                json!({"kpiLabel": t("adm_prv_kpi_error"), "kpiValue": n_error, "kpiFormat": "int",
+                       "kpiIcon": "fa-triangle-exclamation", "kpiIconTone": "danger"}),
+            ] {
+                out += &inc(root, &l, lang, stamp, "kpi-card", kpi);
+                out += "\n  ";
+            }
+            out.truncate(out.len() - 2);
+            out += "</section>\n\n";
+            let csrf = esc(&json!(or(get(&l, "csrfToken"), "")));
+            if can_games && n_live > 1 {
+                out += &format!("<form method=\"POST\" action=\"/admin/games/sync\" class=\"u-mb-4\" data-ui-busy data-confirm=\"{}\">\n  <input type=\"hidden\" name=\"_csrf\" value=\"{csrf}\">\n  <button type=\"submit\" class=\"ui-btn ui-btn--secondary\"><i class=\"fas fa-rotate\" aria-hidden=\"true\"></i><span>{}</span></button>\n</form>\n",
+                    te("anav_qa_sync_games_confirm"), te("adm_prv_sync_all"));
+            }
+            out += "\n";
+            if can_games {
+                out += &format!("<form method=\"POST\" action=\"/admin/games/check-popular\" class=\"u-mb-4\" data-ui-busy>\n  <input type=\"hidden\" name=\"_csrf\" value=\"{csrf}\">\n  <button type=\"submit\" class=\"ui-btn ui-btn--secondary\"><i class=\"fas fa-fire\" aria-hidden=\"true\"></i><span>{}</span></button>\n</form>\n",
+                    te("adm_prv_check_popular"));
+            }
+            out += "\n";
+            if list.is_empty() {
+                out += "<div class=\"ui-card\">";
+                out += &inc(root, &l, lang, stamp, "empty-state", json!({"emptyIcon": "fa-plug",
+                    "emptyTitle": t("adm_prov_none"), "emptyText": false, "emptyTone": Value::Null}));
+                out += "</div>\n";
+            }
+            out += "<div class=\"aprv-grid\">\n  ";
+            for (p, state, ll) in &list {
+                let (tone, key, icon) = match state.as_str() {
+                    "live" => ("success", "adm_prv_state_live", "fa-circle-check"),
+                    "setup" => ("warning", "adm_prv_state_setup", "fa-screwdriver-wrench"),
+                    _ => ("danger", "adm_prv_state_error", "fa-triangle-exclamation"),
+                };
+                let name = get(p, "name");
+                out += &format!("  <article class=\"ui-card aprv-card aprv-card--{}\" aria-labelledby=\"aprv-{}\">\n    <header class=\"aprv-card__head\">\n      <span class=\"aprv-logo\" aria-hidden=\"true\">{}</span>\n      <div class=\"u-grow\">\n        <h2 class=\"aprv-card__name\" id=\"aprv-{}\">{}</h2>\n        <span class=\"ui-badge ui-badge--{tone} ui-badge--sm\"><i class=\"fas {icon}\" aria-hidden=\"true\"></i><span>{}</span></span>\n      </div>\n    </header>\n    <dl class=\"aprv-card__stats\">\n      <div><dt>{}</dt><dd class=\"u-num\">{}<span class=\"u-text-2\"> / {}</span></dd></div>\n      <div><dt>{}</dt><dd>{}</dd></div>\n    </dl>\n    ",
+                    esc(&json!(state)), esc(name),
+                    esc(&json!(initials(&json!(text(name).replace(['-', '_'], " "))))),
+                    esc(name), esc(name), te(key), te("adm_prv_games_live"),
+                    esc(&json!(fmt_num(get(p, "live"), 0))), esc(&json!(fmt_num(get(p, "total"), 0))),
+                    te("adm_prv_last_sync"),
+                    if truthy(get(p, "lastSynced")) {
+                        format!("<time datetime=\"{}\" data-reltime>{}</time>",
+                            esc(&json!(iso_time(get(p, "lastSynced")))),
+                            esc(&json!(rel_time(get(p, "lastSynced"), &t))))
+                    } else {
+                        format!("<span class=\"u-text-2\">{}</span>", te("adm_prv_never"))
+                    });
+                let problems = get(p, "problems").as_array().cloned().unwrap_or_default();
+                if state == "setup" && !problems.is_empty() {
+                    out += &format!("    <div class=\"aprv-card__problems\" role=\"note\">\n      <p class=\"u-strong u-danger u-small\">{}</p>\n      <ul>{}</ul>\n    </div>\n    ",
+                        te("adm_prv_missing"),
+                        problems.iter().map(|x| format!("<li>{}</li>", esc(x))).collect::<String>());
+                }
+                out += "    ";
+                if state == "error" && ll.as_ref().is_some_and(|x| truthy(get(x, "error_message"))) {
+                    out += &format!("    <div class=\"aprv-card__problems\" role=\"note\">\n      <p class=\"u-strong u-danger u-small\">{}</p>\n      <p class=\"u-small u-break\">{}</p>\n    </div>\n    ",
+                        te("adm_prv_last_error"), esc(get(ll.as_ref().unwrap(), "error_message")));
+                }
+                out += "    <footer class=\"aprv-card__actions\">\n      ";
+                if state == "setup" {
+                    out += "        ";
+                    if can_settings {
+                        out += &format!("<a class=\"ui-btn ui-btn--primary ui-btn--block\" href=\"/admin/games/providers/setup\"><i class=\"fas fa-screwdriver-wrench\" aria-hidden=\"true\"></i><span>{}</span></a>", te("adm_prv_do_setup"));
+                    }
+                    out += "\n      ";
+                } else if can_games {
+                    out += &format!("      <form method=\"POST\" action=\"/admin/games/sync\" data-ui-busy>\n        <input type=\"hidden\" name=\"_csrf\" value=\"{csrf}\">\n        <input type=\"hidden\" name=\"provider\" value=\"{}\">\n        <button type=\"submit\" class=\"ui-btn ui-btn--secondary ui-btn--block\"><i class=\"fas fa-rotate\" aria-hidden=\"true\"></i><span>{}</span></button>\n      </form>\n      ",
+                        esc(name), te("adm_prv_sync_now"));
+                }
+                out += "    </footer>\n  </article>\n  ";
+            }
+            out += &format!("</div>\n\n<h2 class=\"ui-card__title u-mt-5 u-mb-2\"><i class=\"fas fa-clock-rotate-left\" aria-hidden=\"true\"></i><span>{}</span></h2>\n", te("adm_prv_sync_log"));
+            let spec = json!({"dtId": "aprv-logs", "dtCaption": t("adm_prv_sync_log"), "dtSearch": true, "dtSticky": false,
+                "dtChips": [{"label": t("aui_status_completed"), "value": "success"}, {"label": t("aui_status_failed"), "value": "failed"}],
+                "dtChipKey": "status",
+                "dtEmpty": {"icon": "fa-clock-rotate-left", "title": t("adm_prv_no_logs"), "text": Value::Null}});
+            let cols = vec![
+                DtCol { primary: true, ..dtc("provider", t("adm_prv_col_provider")) },
+                DtCol { typ: "badge", ..dtc("status", t("aud_col_status")) },
+                DtCol { typ: "num", align: "right", ..dtc("games_added", t("adm_prv_col_added")) },
+                DtCol { typ: "num", align: "right", ..dtc("games_updated", t("adm_prv_col_updated")) },
+                DtCol { typ: "num", align: "right", ..dtc("games_removed", t("adm_prv_col_removed")) },
+                DtCol { cells: Some(logs.iter().map(|x| if truthy(get(x, "error_message")) {
+                        format!("<span class=\"u-danger u-small u-break\">{}</span>", esc_html_q(get(x, "error_message")))
+                    } else { "<span class=\"u-text-2\">—</span>".into() }).collect()),
+                    ..dtc("error_message", t("adm_prv_col_error")) },
+                DtCol { typ: "date", sortable: true, ..dtc("started_at", t("aud_col_time")) },
+            ];
+            out += &data_table(root, &l, lang, stamp, &t, &spec, &logs, &cols);
+            out += "\n";
+            out += &admin_layout(root, &l, lang, stamp, json!({"part": "close", "__resolved": get(&l, "__resolvedClose")}));
+            out + "\n"
+        }
+        "admin-user-detail" => {
+            let u = get(&l, "u").clone();
+            let base = format!("/admin/users/{}", string_of(u.get("id")));
+            let cur_tab = or(get(&l, "tab"), "summary");
+            let fraud = get(&l, "fraudStatus").clone();
+            let risk = or(get(&fraud, "currentRiskLevel"), "none");
+            let risk_tone = |r: &str| match r { "high" | "critical" => "danger", "medium" => "warning", "low" => "info", "none" => "success", _ => "neutral" };
+            let risk_key = |r: &str| match r { "high" | "critical" => "adash_risk_high", "medium" => "adash_risk_medium", "low" => "adash_risk_low", _ => "aud_risk_none" };
+            let stats = if truthy(get(&l, "stats")) { get(&l, "stats").clone() } else { json!({}) };
+            let name = if truthy(get(&u, "full_name")) { text(get(&u, "full_name")) } else { text(get(&u, "username")) };
+            let banned = truthy(get(&u, "is_banned"));
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut out = admin_layout(root, &l, lang, stamp, json!({"part": "open",
+                "title": format!("{name} · {}", t("anav_users")), "active": "users"}));
+            out += &format!("\n\n<a class=\"ui-btn ui-btn--ghost ui-btn--sm u-mb-4\" href=\"/admin/users\"><i class=\"fas fa-arrow-left\" aria-hidden=\"true\"></i><span>{}</span></a>\n\n\n<section class=\"ui-card aud-profile\" aria-labelledby=\"aud-name\">\n  <div class=\"aud-profile__id\">\n    <span class=\"ui-avatar ui-avatar--lg\" aria-hidden=\"true\">{}</span>\n    <div class=\"u-grow\">\n      <h1 class=\"ui-page-head__title\" id=\"aud-name\">{}</h1>\n      <p class=\"ui-page-head__sub\">@{} · <span class=\"u-mono\">#{}</span></p>\n      <div class=\"u-row u-row--wrap u-mt-2\">\n        {}\n        <span class=\"ui-badge ui-badge--gold\"><i class=\"fas fa-crown\" aria-hidden=\"true\"></i><span>VIP {}</span></span>\n        <span class=\"ui-badge ui-badge--{}\"><i class=\"fas fa-shield-halved\" aria-hidden=\"true\"></i><span>{} · {}</span></span>\n      </div>\n    </div>\n    {}\n  </div>\n  <dl class=\"aud-profile__facts\">\n    <div class=\"aud-balance\"><dt>{}</dt><dd><span class=\"ui-money ui-money--lg\">{}</span></dd></div>\n    <div><dt>{}</dt><dd class=\"u-mono\">{}</dd></div>\n    <div><dt>{}</dt><dd class=\"u-break\">{}{}</dd></div>\n    <div><dt>{}</dt><dd><time datetime=\"{}\">{}</time></dd></div>\n    <div><dt>{}</dt><dd>{}</dd></div>\n  </dl>\n</section>\n\n<div class=\"aud-layout\">\n  <div class=\"aud-main\">\n    <nav class=\"ui-tabs u-mt-5\" aria-label=\"{}\">\n      ",
+                te("aud_back_to_users"),
+                { let av = text(get(&u, "avatar"));
+                  if av.starts_with('/') && !av.starts_with("//") {
+                      format!("<img src=\"{}\" alt=\"\">", esc(get(&u, "avatar")))
+                  } else { esc(&json!(initials(&json!(name)))) } },
+                esc(&json!(name)), esc(get(&u, "username")), esc(get(&u, "id")),
+                if banned {
+                    format!("<span class=\"ui-badge ui-badge--danger\"><i class=\"fas fa-ban\" aria-hidden=\"true\"></i><span>{}</span></span>", te("aui_status_banned"))
+                } else {
+                    format!("<span class=\"ui-badge ui-badge--success\"><span class=\"ui-badge__dot\" aria-hidden=\"true\"></span><span>{}</span></span>", te("aui_status_active"))
+                },
+                esc(&json!(or(get(&u, "vip_level"), "0"))), risk_tone(&risk), te("aud_risk"), te(risk_key(&risk)),
+                if can(&l, "users_edit") {
+                    format!("<button type=\"button\" class=\"ui-btn ui-btn--secondary ui-btn--sm\" data-ui-modal-open=\"aud-edit\"><i class=\"fas fa-pen\" aria-hidden=\"true\"></i><span>{}</span></button>", te("adm_edit_action"))
+                } else { String::new() },
+                te("aud_balance"), esc(&json!(fmt_money(get(&u, "coins")))),
+                te("aud_phone"), esc(&json!(or(get(&u, "phone"), "—"))),
+                te("aud_email"), esc(&json!(or(get(&u, "email"), "—"))),
+                if truthy(get(&u, "email")) && truthy(get(&u, "email_verified")) {
+                    format!(" <i class=\"fas fa-circle-check u-success\" aria-label=\"{}\"></i>", te("aui_status_verified"))
+                } else { String::new() },
+                te("aud_joined"), esc(&json!(iso_time(get(&u, "created_at")))),
+                esc(&json!(if truthy(get(&u, "created_at")) { joined_day(u.get("created_at"), en) } else { "—".into() })),
+                te("aud_last_login"),
+                if truthy(get(&u, "last_login")) {
+                    format!("<time datetime=\"{}\" data-reltime>{}</time>",
+                        esc(&json!(iso_time(get(&u, "last_login")))),
+                        esc(&json!(rel_time(get(&u, "last_login"), &t))))
+                } else { "—".into() },
+                te("aud_tabs_label"));
+            for (id, icon, key) in [("summary", "fa-gauge", "aud_tab_summary"), ("transactions", "fa-receipt", "aud_tab_transactions"),
+                                    ("bets", "fa-ticket", "aud_tab_bets"), ("bonuses", "fa-gift", "aud_tab_bonuses"),
+                                    ("devices", "fa-laptop", "aud_tab_devices"), ("notes", "fa-note-sticky", "aud_tab_notes")] {
+                let on = id == cur_tab;
+                out += &format!("      <a class=\"ui-tab{}\" href=\"{base}?tab={id}\"{}><i class=\"fas {icon}\" aria-hidden=\"true\"></i><span>{}</span></a>\n      ",
+                    if on { " is-active" } else { "" }, if on { " aria-current=\"page\"" } else { "" }, te(key));
+            }
+            out += "    </nav>\n\n    ";
+            if cur_tab == "summary" {
+                out += "    <div class=\"u-grid u-grid--kpi u-mb-5\">\n      ";
+                for kpi in [
+                    json!({"kpiLabel": t("aud_total_deposit"), "kpiValue": get(&stats, "totalDeposit"), "kpiFormat": "money", "kpiIcon": "fa-arrow-down", "kpiIconTone": "success"}),
+                    json!({"kpiLabel": t("aud_total_withdraw"), "kpiValue": get(&stats, "totalWithdraw"), "kpiFormat": "money", "kpiIcon": "fa-arrow-up", "kpiIconTone": "danger"}),
+                    json!({"kpiLabel": t("aud_total_bet"), "kpiValue": get(&stats, "totalBet"), "kpiFormat": "money",
+                           "kpiSub": js_replace(&t("aud_bet_count"), "{n}", &fmt_num(&json!(if truthy(get(&stats, "betCount")) { get(&stats, "betCount").clone() } else { json!(0) }), 0)),
+                           "kpiIcon": "fa-ticket", "kpiIconTone": "info"}),
+                    json!({"kpiLabel": t("aud_referrals"), "kpiValue": if truthy(get(&l, "referralCount")) { get(&l, "referralCount").clone() } else { json!(0) },
+                           "kpiFormat": "int", "kpiIcon": "fa-user-group", "kpiIconTone": "gold"}),
+                ] {
+                    out += &inc(root, &l, lang, stamp, "kpi-card", kpi);
+                    out += "\n      ";
+                }
+                out.truncate(out.len() - 2);
+                out += "</div>\n\n    <div class=\"u-grid u-grid--2\">\n      <section class=\"ui-card\">\n        <div class=\"ui-card__head\"><h2 class=\"ui-card__title\"><i class=\"fas fa-triangle-exclamation\" aria-hidden=\"true\"></i><span>";
+                out += &te("aud_fraud_flags");
+                out += "</span></h2></div>\n        <div class=\"ui-card__body\">\n          ";
+                let flags = get(&fraud, "flags").as_array().cloned().unwrap_or_default();
+                if flags.is_empty() {
+                    out += "          ";
+                    out += &inc(root, &l, lang, stamp, "empty-state", json!({"emptyIcon": "fa-shield-halved",
+                        "emptyTitle": t("aud_no_flags"), "emptyText": false, "emptyTone": "success"}));
+                    out += "\n          ";
+                } else {
+                    out += "          <ul class=\"ui-list\">\n            ";
+                    for fl in &flags {
+                        out += &format!("            <li class=\"ui-list__item\">\n              <div class=\"ui-list__main\"><div class=\"ui-list__title\">{}</div><div class=\"ui-list__meta\"><time datetime=\"{}\" data-reltime>{}</time> · {}</div></div>\n              <span class=\"ui-badge ui-badge--{} ui-badge--sm\"><span class=\"ui-badge__dot\" aria-hidden=\"true\"></span><span>{}</span></span>\n              ",
+                            esc(&json!(or(get(fl, "reason"), "—"))),
+                            esc(&json!(iso_time(get(fl, "created_at")))),
+                            esc(&json!(rel_time(get(fl, "created_at"), &t))),
+                            esc(&json!(status_label(get(fl, "status"), &t))),
+                            risk_tone(&text(get(fl, "risk_level"))), te(risk_key(&text(get(fl, "risk_level")))));
+                        if get(fl, "status").as_str() == Some("open") && can(&l, "bot_monitoring_manage") {
+                            out += &format!("              <form method=\"POST\" action=\"/admin/fraud-logs/{}/review\"><input type=\"hidden\" name=\"action\" value=\"reviewed\"><button type=\"submit\" class=\"ui-btn ui-btn--soft-success ui-btn--sm\">{}</button></form>\n              <form method=\"POST\" action=\"/admin/fraud-logs/{}/review\"><input type=\"hidden\" name=\"action\" value=\"dismiss\"><button type=\"submit\" class=\"ui-btn ui-btn--ghost ui-btn--sm\">{}</button></form>\n              ",
+                                esc(get(fl, "id")), te("aud_mark_reviewed"), esc(get(fl, "id")), te("aud_dismiss"));
+                        }
+                        out += "            </li>\n            ";
+                    }
+                    out += "          </ul>\n          ";
+                }
+                let pin = get(&l, "pinStatus").clone();
+                let same_ip = get(&l, "sameIp").as_array().cloned().unwrap_or_default();
+                out += &format!("        </div>\n      </section>\n      <section class=\"ui-card\">\n        <div class=\"ui-card__head\"><h2 class=\"ui-card__title\"><i class=\"fas fa-lock\" aria-hidden=\"true\"></i><span>{}</span></h2></div>\n        <div class=\"ui-card__body\">\n          <dl class=\"ui-kv\">\n            <div class=\"ui-kv__item\"><dt>{}</dt><dd>{}</dd></div>\n            <div class=\"ui-kv__item\"><dt>{}</dt><dd class=\"u-mono\">{}</dd></div>\n            <div class=\"ui-kv__item\"><dt>{}</dt><dd>\n              {}\n            </dd></div>\n          </dl>\n        </div>\n      </section>\n    </div>\n    ",
+                    te("aud_security"), te("aud_withdraw_pin"),
+                    if truthy(&pin) && truthy(get(&pin, "configured")) {
+                        if truthy(get(&pin, "locked")) { status_badge(&json!("blocked"), &t("aud_pin_locked")) }
+                        else { status_badge(&json!("active"), &t("aud_pin_set")) }
+                    } else { status_badge(&json!("inactive"), &t("aud_pin_not_set")) },
+                    te("aud_last_ip"), esc(&json!(or(get(&u, "last_ip"), "—"))),
+                    te("aud_same_ip"),
+                    if same_ip.is_empty() {
+                        format!("<span class=\"u-text-2\">{}</span>", te("aud_none"))
+                    } else {
+                        same_ip.iter().enumerate().map(|(i, s)| format!("<a href=\"/admin/users/{}\">@{}</a>{}",
+                            esc(get(s, "id")), esc(get(s, "username")),
+                            if i + 1 < same_ip.len() { ", " } else { "" })).collect::<String>()
+                    });
+            }
+            out += "\n    ";
+            if cur_tab == "transactions" {
+                let payments = get(&l, "payments").as_array().cloned().unwrap_or_default();
+                let txns = get(&l, "transactions").as_array().cloned().unwrap_or_default();
+                out += &format!("    <h2 class=\"ui-card__title u-mb-2\"><i class=\"fas fa-money-bill-transfer\" aria-hidden=\"true\"></i><span>{}</span></h2>\n    ", te("aud_payment_requests"));
+                let spec = json!({"dtId": "aud-payments", "dtCaption": t("aud_payment_requests"), "dtSearch": true, "dtSticky": false,
+                    "dtEmpty": {"icon": "fa-receipt", "title": t("aud_no_payments"), "text": Value::Null}});
+                let cols = vec![
+                    DtCol { primary: true, cells: Some(payments.iter().map(|p| format!("{} <span class=\"u-text-2 u-small\">{}</span>",
+                        esc_html_q(&json!(t(if get(p, "type").as_str() == Some("withdraw") { "adash_type_withdraw" } else { "adash_type_deposit" }))),
+                        esc_html_q(&json!(or(get(p, "method"), "").to_uppercase())))).collect()),
+                        ..dtc("type", t("aud_col_type")) },
+                    DtCol { typ: "html", align: "right", sortable: true, cells: Some(payments.iter().map(|p|
+                        money_html(get(p, "amount"), Some(if get(p, "type").as_str() == Some("withdraw") { "out" } else { "in" }))).collect()),
+                        ..dtc("amount", t("aud_col_amount")) },
+                    DtCol { typ: "trx", ..dtc("transaction_id", "TrxID".into()) },
+                    DtCol { typ: "badge", ..dtc("status", t("aud_col_status")) },
+                    DtCol { typ: "date", sortable: true, ..dtc("created_at", t("aud_col_time")) },
+                ];
+                out += &data_table(root, &l, lang, stamp, &t, &spec, &payments, &cols);
+                out += &format!("\n    <h2 class=\"ui-card__title u-mt-5 u-mb-2\"><i class=\"fas fa-coins\" aria-hidden=\"true\"></i><span>{}</span></h2>\n    ", te("aud_coin_history"));
+                let spec = json!({"dtId": "aud-coins", "dtCaption": t("aud_coin_history"), "dtSearch": true, "dtSticky": false,
+                    "dtEmpty": {"icon": "fa-coins", "title": t("aud_no_coin_tx"), "text": Value::Null}});
+                let cols = vec![
+                    DtCol { primary: true, cells: Some(txns.iter().map(|x| esc_html_q(&json!(
+                        if truthy(get(x, "description")) { text(get(x, "description")) }
+                        else if truthy(get(x, "type")) { text(get(x, "type")) } else { "—".into() }))).collect()),
+                        ..dtc("description", t("aud_col_desc")) },
+                    DtCol { muted: true, ..dtc("type", t("aud_col_type")) },
+                    DtCol { typ: "money", dir: Some("auto"), align: "right", sortable: true, ..dtc("amount", t("aud_col_amount")) },
+                    DtCol { typ: "date", sortable: true, ..dtc("created_at", t("aud_col_time")) },
+                ];
+                out += &data_table(root, &l, lang, stamp, &t, &spec, &txns, &cols);
+                out += "\n    ";
+            }
+            out += "\n    ";
+            if cur_tab == "bets" {
+                let bets = get(&l, "bets").as_array().cloned().unwrap_or_default();
+                out += "    ";
+                let spec = json!({"dtId": "aud-bets", "dtCaption": t("aud_tab_bets"), "dtSearch": true, "dtSticky": false,
+                    "dtChips": [{"label": t("aui_status_won"), "value": "won"}, {"label": t("aui_status_lost"), "value": "lost"},
+                                {"label": t("aui_status_pending"), "value": "pending"}],
+                    "dtChipKey": "status",
+                    "dtEmpty": {"icon": "fa-ticket", "title": t("aud_no_bets"), "text": Value::Null}});
+                let cols = vec![
+                    DtCol { primary: true, cells: Some(bets.iter().map(|b| format!("<div class=\"u-strong\">{}</div>{}",
+                        esc_html_q(&json!(if truthy(get(b, "title")) { text(get(b, "title")) }
+                            else { t(&format!("bh_tab_{}", text(get(b, "tab")))) })),
+                        if truthy(get(b, "detail")) {
+                            format!("<div class=\"u-small u-text-2\">{}</div>", esc_html_q(get(b, "detail")))
+                        } else { String::new() })).collect()),
+                        ..dtc("title", t("aud_col_match")) },
+                    DtCol { typ: "money", dir: Some("out"), align: "right", sortable: true, ..dtc("stake", t("aud_col_stake")) },
+                    DtCol { typ: "money", align: "right", sortable: true, ..dtc("win", t("bh_win")) },
+                    DtCol { typ: "badge", ..dtc("status", t("aud_col_status")) },
+                    DtCol { typ: "date", sortable: true, ..dtc("at", t("aud_col_time")) },
+                ];
+                out += &data_table(root, &l, lang, stamp, &t, &spec, &bets, &cols);
+                out += "\n    ";
+            }
+            out += "\n    ";
+            if cur_tab == "bonuses" {
+                let bonuses = get(&l, "bonuses").as_array().cloned().unwrap_or_default();
+                let free = get(&l, "freeBets").as_array().cloned().unwrap_or_default();
+                out += "    ";
+                let spec = json!({"dtId": "aud-bonuses", "dtCaption": t("aud_tab_bonuses"), "dtSearch": false, "dtSticky": false,
+                    "dtEmpty": {"icon": "fa-gift", "title": t("aud_no_bonuses"), "text": Value::Null}});
+                let cols = vec![
+                    DtCol { primary: true, ..dtc("bonus_type", t("aud_col_bonus_type")) },
+                    DtCol { typ: "money", dir: Some("in"), align: "right", sortable: true, ..dtc("bonus_amount", t("aud_col_amount")) },
+                    DtCol { cells: Some(bonuses.iter().map(|b| {
+                        let num = |k: &str| { let n = js_num(b.get(k)); if n.is_nan() { 0.0 } else { n } };
+                        let req = num("sports_required") + num("casino_required");
+                        let done = num("sports_done") + num("casino_done");
+                        if req != 0.0 {
+                            format!("<span class=\"u-num\">{} / {}</span>",
+                                esc_html_q(&json!(fmt_money(&json!(done)))),
+                                esc_html_q(&json!(fmt_money(&json!(req)))))
+                        } else { "—".into() }
+                    }).collect()), ..dtc("sports_done", t("aud_col_turnover")) },
+                    DtCol { typ: "badge", ..dtc("status", t("aud_col_status")) },
+                    DtCol { typ: "date", sortable: true, ..dtc("created_at", t("aud_col_time")) },
+                ];
+                out += &data_table(root, &l, lang, stamp, &t, &spec, &bonuses, &cols);
+                out += &format!("\n    <h2 class=\"ui-card__title u-mt-5 u-mb-2\"><i class=\"fas fa-ticket-simple\" aria-hidden=\"true\"></i><span>{}</span></h2>\n    ", te("aud_free_bets"));
+                let spec = json!({"dtId": "aud-freebets", "dtCaption": t("aud_free_bets"), "dtSearch": false, "dtSticky": false,
+                    "dtEmpty": {"icon": "fa-ticket-simple", "title": t("aud_no_freebets"), "text": Value::Null}});
+                let cols = vec![
+                    DtCol { primary: true, cells: Some(free.iter().map(|f|
+                        esc_html_q(&json!(or(get(f, "reason"), "—")))).collect()),
+                        ..dtc("reason", t("aud_col_reason")) },
+                    DtCol { typ: "money", dir: Some("in"), align: "right", ..dtc("amount", t("aud_col_amount")) },
+                    DtCol { typ: "badge", ..dtc("status", t("aud_col_status")) },
+                    DtCol { typ: "date", sortable: true, ..dtc("created_at", t("aud_col_time")) },
+                ];
+                out += &data_table(root, &l, lang, stamp, &t, &spec, &free, &cols);
+                out += "\n    ";
+            }
+            out += "\n    ";
+            if cur_tab == "devices" {
+                let dev = get(&l, "deviceOverview").clone();
+                let sessions = get(&dev, "activeSessions").as_array().cloned().unwrap_or_default();
+                let logins = get(&dev, "recentLogins").as_array().cloned().unwrap_or_default();
+                out += &format!("    <h2 class=\"ui-card__title u-mb-2\"><i class=\"fas fa-desktop\" aria-hidden=\"true\"></i><span>{}</span></h2>\n    ", te("aud_active_sessions"));
+                let spec = json!({"dtId": "aud-sessions", "dtCaption": t("aud_active_sessions"), "dtSearch": false, "dtSticky": false,
+                    "dtEmpty": {"icon": "fa-desktop", "title": t("aud_no_sessions"), "text": Value::Null}});
+                let cols = vec![
+                    DtCol { primary: true, cells: Some(sessions.iter().map(|d| format!("{}{}",
+                        esc_html_q(&json!(or(get(d, "device_name"), "—"))),
+                        if truthy(get(d, "is_new_device")) {
+                            format!(" {}", status_badge(&json!("new"), &t("aud_new_device")))
+                        } else { String::new() })).collect()),
+                        ..dtc("device_name", t("aud_col_device")) },
+                    DtCol { typ: "mono", ..dtc("ip", "IP".into()) },
+                    DtCol { typ: "date", sortable: true, ..dtc("last_activity", t("aud_col_last_activity")) },
+                ];
+                out += &data_table(root, &l, lang, stamp, &t, &spec, &sessions, &cols);
+                out += &format!("\n    <h2 class=\"ui-card__title u-mt-5 u-mb-2\"><i class=\"fas fa-right-to-bracket\" aria-hidden=\"true\"></i><span>{}</span></h2>\n    ", te("aud_login_history"));
+                let spec = json!({"dtId": "aud-logins", "dtCaption": t("aud_login_history"), "dtSearch": true, "dtSticky": false,
+                    "dtEmpty": {"icon": "fa-right-to-bracket", "title": t("aud_no_logins"), "text": Value::Null}});
+                let cols = vec![
+                    DtCol { primary: true, cells: Some(logins.iter().map(|x| {
+                        let label = [get(x, "browser"), get(x, "os")].into_iter()
+                            .filter(|v| truthy(v)).map(|v| text(v)).collect::<Vec<_>>().join(" · ");
+                        format!("{}{}", esc_html_q(&json!(if label.is_empty() { "—".into() } else { label })),
+                            if truthy(get(x, "is_new_device")) {
+                                format!(" {}", status_badge(&json!("new"), &t("aud_new_device")))
+                            } else { String::new() })
+                    }).collect()), ..dtc("browser", t("aud_col_device")) },
+                    DtCol { typ: "mono", ..dtc("ip", "IP".into()) },
+                    DtCol { typ: "date", sortable: true, ..dtc("created_at", t("aud_col_time")) },
+                ];
+                out += &data_table(root, &l, lang, stamp, &t, &spec, &logins, &cols);
+                out += "\n    ";
+            }
+            out += "\n    ";
+            if cur_tab == "notes" {
+                out += &format!("    <section class=\"ui-card ui-card--pad\">\n      <form method=\"POST\" action=\"{base}/note\" class=\"u-stack\">\n        ");
+                out += &inc(root, &l, lang, stamp, "form-field", json!({"ffName": "note", "ffLabel": t("aud_note_label"),
+                    "ffType": "textarea", "ffRows": 8, "ffValue": or(get(&u, "admin_note"), ""),
+                    "ffPlaceholder": t("aud_note_ph"), "ffHelp": t("aud_note_help"),
+                    "ffDisabled": !can(&l, "users_edit"), "ffAttrs": {"maxlength": 2000}}));
+                out += "\n        ";
+                if can(&l, "users_edit") {
+                    out += &format!("<div class=\"ui-form-actions\"><button type=\"submit\" class=\"ui-btn ui-btn--primary\"><i class=\"fas fa-floppy-disk\" aria-hidden=\"true\"></i><span>{}</span></button></div>", te("aud_note_save"));
+                }
+                out += "\n      </form>\n    </section>\n    ";
+            }
+            out += &format!("  </div>\n\n  \n  <aside class=\"aud-side\" aria-label=\"{}\">\n    <section class=\"ui-card\">\n      <div class=\"ui-card__head\"><h2 class=\"ui-card__title\"><i class=\"fas fa-bolt\" aria-hidden=\"true\"></i><span>{}</span></h2></div>\n      <div class=\"ui-card__body u-stack u-stack--sm\">\n        ",
+                te("aud_quick_actions"), te("aud_quick_actions"));
+            if can(&l, "users_edit") {
+                out += &format!("        <button type=\"button\" class=\"ui-btn ui-btn--secondary ui-btn--block\" data-ui-modal-open=\"aud-balance\"><i class=\"fas fa-scale-balanced\" aria-hidden=\"true\"></i><span>{}</span></button>\n        <button type=\"button\" class=\"ui-btn ui-btn--secondary ui-btn--block\" data-ui-modal-open=\"aud-freebet\"><i class=\"fas fa-gift\" aria-hidden=\"true\"></i><span>{}</span></button>\n        ",
+                    te("aud_adjust_balance"), te("aud_free_bet"));
+            }
+            out += "        ";
+            if can(&l, "settings_edit") {
+                out += &format!("<button type=\"button\" class=\"ui-btn ui-btn--secondary ui-btn--block\" data-ui-modal-open=\"aud-notify\"><i class=\"fas fa-paper-plane\" aria-hidden=\"true\"></i><span>{}</span></button>", te("aud_send_notification"));
+            }
+            out += "\n        ";
+            if can(&l, "users_view") {
+                out += &format!("<a class=\"ui-btn ui-btn--secondary ui-btn--block\" href=\"/admin/password-resets\"><i class=\"fas fa-key\" aria-hidden=\"true\"></i><span>{}</span></a>", te("aud_password_reset"));
+            }
+            out += "\n        ";
+            if can(&l, "security_reset") {
+                let hold = get(&l, "resetHold").clone();
+                out += "        ";
+                if truthy(&hold) && truthy(get(&hold, "blocked")) {
+                    let mins = js_num(hold.get("minutesLeft"));
+                    out += &format!("        <form method=\"POST\" action=\"{base}/clear-reset-hold\" data-confirm=\"{}\" data-confirm-user=\"{}\">\n          <button type=\"submit\" class=\"ui-btn ui-btn--secondary ui-btn--block\"><i class=\"fas fa-hourglass-half\" aria-hidden=\"true\"></i><span>{}</span></button>\n        </form>\n        ",
+                        te("aud_hold_confirm"), esc(get(&u, "username")),
+                        esc(&json!(js_replace(&js_replace(&t("aud_hold_clear"),
+                            "{hours}", &num_str((mins / 60.0).floor())),
+                            "{minutes}", &num_str(mins % 60.0)))));
+                }
+                out += &format!("        <form method=\"POST\" action=\"{base}/withdraw-pin/reset\" data-confirm=\"{}\" data-confirm-user=\"{}\">\n          <button type=\"submit\" class=\"ui-btn ui-btn--secondary ui-btn--block\"><i class=\"fas fa-unlock-keyhole\" aria-hidden=\"true\"></i><span>{}</span></button>\n        </form>\n        ",
+                    te("aud_pin_reset_confirm"), esc(get(&u, "username")), te("aud_pin_reset"));
+            }
+            out += "        ";
+            if can(&l, "users_ban") {
+                let coins = js_num(u.get("coins"));
+                out += &format!("        <form method=\"POST\" action=\"{base}/ban\" data-confirm=\"{}\" data-confirm-title=\"{}\" data-confirm-user=\"{}\" data-confirm-amount=\"{}\"{} data-confirm-ok=\"{}\">\n          <button type=\"submit\" class=\"ui-btn {} ui-btn--block\"><i class=\"fas {}\" aria-hidden=\"true\"></i><span>{}</span></button>\n        </form>\n        ",
+                    te(if banned { "aud_unban_confirm" } else { "aud_ban_confirm" }),
+                    te(if banned { "aud_unban" } else { "aud_ban" }), esc(get(&u, "username")),
+                    esc(&json!(num_str(if coins.is_nan() || coins == 0.0 { 0.0 } else { coins }))),
+                    if banned { "" } else { " data-confirm-danger" },
+                    te(if banned { "aud_unban" } else { "aud_ban" }),
+                    if banned { "ui-btn--soft-success" } else { "ui-btn--soft-danger" },
+                    if banned { "fa-unlock" } else { "fa-ban" },
+                    te(if banned { "aud_unban" } else { "aud_ban" }));
+            }
+            out += "        ";
+            if can(&l, "users_delete") {
+                let coins = js_num(u.get("coins"));
+                out += &format!("        <form method=\"POST\" action=\"{base}/delete\" data-confirm=\"{}\" data-confirm-title=\"{}\" data-confirm-user=\"{}\" data-confirm-amount=\"{}\" data-confirm-danger data-confirm-ok=\"{}\">\n          <button type=\"submit\" class=\"ui-btn ui-btn--ghost ui-btn--block u-danger\"><i class=\"fas fa-trash\" aria-hidden=\"true\"></i><span>{}</span></button>\n        </form>\n        ",
+                    te("aud_delete_confirm"), te("aud_delete_user"), esc(get(&u, "username")),
+                    esc(&json!(num_str(if coins.is_nan() || coins == 0.0 { 0.0 } else { coins }))),
+                    te("aud_delete_user"), te("aud_delete_user"));
+            }
+            out += "      </div>\n    </section>\n  </aside>\n</div>\n\n\n";
+            let eh = |s: String| esc_html_q(&json!(s));
+            let amount_form = |action: &str, confirm: &str, dir: &str, danger: bool, title: &str,
+                               btn_cls: &str, icon: &str, label: &str, extra_cls: &str| {
+                format!("<form method=\"POST\" action=\"{base}{action}\" class=\"u-stack u-stack--sm{extra_cls}\" data-aud-balance data-confirm=\"{}\" data-confirm-user=\"{}\" data-confirm-amount-dir=\"{dir}\"{}>{}<div class=\"aud-inline\"><input class=\"ui-input\" type=\"number\" name=\"amount\" min=\"1\" step=\"1\" required placeholder=\"{}\" aria-label=\"{}\"><input class=\"ui-input u-mono\" type=\"text\" name=\"twofa_code\" inputmode=\"numeric\" autocomplete=\"one-time-code\" maxlength=\"11\" required placeholder=\"{}\" aria-label=\"2FA\"></div><button type=\"submit\" class=\"ui-btn {btn_cls} ui-btn--block\"><i class=\"fas {icon}\" aria-hidden=\"true\"></i><span>{}</span></button></form>",
+                    eh(t(confirm)), eh(text(get(&u, "username"))),
+                    if danger { " data-confirm-danger" } else { "" },
+                    if title.is_empty() { String::new() } else { format!("<p class=\"ui-label\">{}</p>", eh(t(title))) },
+                    eh(t("aud_col_amount")), eh(t("aud_col_amount")),
+                    eh(t("admin_2fa_stepup_placeholder")), eh(t(label)))
+            };
+            if can(&l, "users_edit") {
+                let body = amount_form("/coins/add", "aud_add_confirm", "in", false, "aud_add_title",
+                        "ui-btn--success", "fa-plus", "aud_add", "")
+                    + &amount_form("/coins/remove", "aud_remove_confirm", "out", true, "aud_remove_title",
+                        "ui-btn--danger", "fa-minus", "aud_subtract", " u-mt-5");
+                out += &inc(root, &l, lang, stamp, "modal", json!({"modalId": "aud-balance",
+                    "modalTitle": t("aud_adjust_balance"),
+                    "modalText": js_replace(&t("aud_adjust_balance_sub"), "{v}", &fmt_money(get(&u, "coins"))),
+                    "modalIcon": "fa-scale-balanced", "modalBody": body}));
+                out += "\n\n";
+                let body = amount_form("/freebet", "aud_freebet_confirm", "in", false, "",
+                    "ui-btn--primary", "fa-gift", "aud_free_bet", "");
+                out += &inc(root, &l, lang, stamp, "modal", json!({"modalId": "aud-freebet",
+                    "modalTitle": t("aud_free_bet"), "modalIcon": "fa-gift", "modalBody": body}));
+                out += "\n\n";
+                let ff = |extra: Value| inc(root, &l, lang, stamp, "form-field", extra);
+                let body = format!("<form method=\"POST\" action=\"{base}/edit-profile\" class=\"u-stack\">{}{}{}<div class=\"ui-form-actions\"><button type=\"button\" class=\"ui-btn ui-btn--secondary\" data-ui-modal-close>{}</button><button type=\"submit\" class=\"ui-btn ui-btn--primary\">{}</button></div></form>",
+                    ff(json!({"ffName": "username", "ffLabel": t("aud_username"), "ffType": "text",
+                        "ffValue": get(&u, "username"), "ffRequired": true, "ffAttrs": {"maxlength": 50}})),
+                    ff(json!({"ffName": "email", "ffLabel": t("aud_email"), "ffType": "email",
+                        "ffValue": or(get(&u, "email"), "")})),
+                    ff(json!({"ffName": "phone", "ffLabel": t("aud_phone"), "ffType": "tel",
+                        "ffValue": or(get(&u, "phone"), ""), "ffPlaceholder": "01XXXXXXXXX"})),
+                    eh(t("aui_js_cancel")), eh(t("aud_save")));
+                out += &inc(root, &l, lang, stamp, "modal", json!({"modalId": "aud-edit",
+                    "modalTitle": t("aud_edit_profile"), "modalIcon": "fa-pen", "modalBody": body}));
+                out += "\n";
+            }
+            out += "\n";
+            if can(&l, "settings_edit") {
+                let ff = |extra: Value| inc(root, &l, lang, stamp, "form-field", extra);
+                let body = format!("<form method=\"POST\" action=\"{base}/notify\" class=\"u-stack\">{}{}<div class=\"ui-form-actions\"><button type=\"button\" class=\"ui-btn ui-btn--secondary\" data-ui-modal-close>{}</button><button type=\"submit\" class=\"ui-btn ui-btn--primary\"><i class=\"fas fa-paper-plane\" aria-hidden=\"true\"></i><span>{}</span></button></div></form>",
+                    ff(json!({"ffName": "title", "ffLabel": t("aud_notify_title"), "ffType": "text", "ffValue": "",
+                        "ffRequired": true, "ffId": "aud-n-title", "ffAttrs": {"maxlength": 150}})),
+                    ff(json!({"ffName": "message", "ffLabel": t("aud_notify_message"), "ffType": "textarea", "ffValue": "",
+                        "ffRequired": true, "ffId": "aud-n-msg", "ffAttrs": {"maxlength": 500}, "ffRows": 4})),
+                    eh(t("aui_js_cancel")), eh(t("aud_send")));
+                out += &inc(root, &l, lang, stamp, "modal", json!({"modalId": "aud-notify",
+                    "modalTitle": t("aud_send_notification"),
+                    "modalText": js_replace(&t("aud_notify_sub"), "{user}", &text(get(&u, "username"))),
+                    "modalIcon": "fa-paper-plane", "modalBody": body}));
+                out += "\n";
+            }
+            out += "\n<script src=\"/js/views/admin-user-detail.js\"></script>\n";
+            out += &admin_layout(root, &l, lang, stamp, json!({"part": "close", "__resolved": get(&l, "__resolvedClose")}));
+            out + "\n"
+        }
+        "admin-login-history" => {
+            let logs = get(&l, "logs").as_array().cloned().unwrap_or_default();
+            let f = if truthy(get(&l, "filters")) { get(&l, "filters").clone() } else { json!({}) };
+            let mut rows = String::new();
+            for x in &logs {
+                let user_label = if truthy(get(x, "username")) {
+                    format!("{} <span class=\"u-text-2\">(#{})</span>", esc_html_q(get(x, "username")), text(get(x, "user_id")))
+                } else { format!("#{}", or(get(x, "user_id"), "-")) };
+                let device = {
+                    let label = [get(x, "browser"), get(x, "os")].into_iter()
+                        .filter(|v| truthy(v)).map(|v| text(v)).collect::<Vec<_>>().join(" · ");
+                    let label = if label.is_empty() { "Unknown".into() } else { label };
+                    format!("{}{}", esc_html_q(&json!(label)),
+                        if truthy(get(x, "deviceType")) && get(x, "deviceType").as_str() != Some("Desktop") {
+                            format!(" <span class=\"u-text-2\">({})</span>", esc_html_q(get(x, "deviceType")))
+                        } else { String::new() })
+                };
+                rows += &format!("<tr class=\"align-top\"><td class=\"\"><a href=\"/admin/users/{}\" class=\"font-semibold u-brand hover:underline\">{user_label}</a></td><td class=\"\">{device}</td><td class=\"font-mono is-muted u-mono\">{}</td><td class=\"is-muted\">{}</td><td class=\"\">{}</td><td class=\"is-muted\">{}</td></tr>",
+                    or(get(x, "user_id"), ""), esc_html_q(get(x, "ip")),
+                    esc_html_q(&json!(or(get(x, "location"), &t("alh_unknown")))),
+                    if truthy(get(x, "is_new_device")) {
+                        format!("<span class=\"ui-badge ui-badge--warning\">{}</span>", t("alh_new_device"))
+                    } else { "<span class=\"text-xs u-text-2\">-</span>".into() },
+                    us_date(x.get("created_at"), false));
+            }
+            if rows.is_empty() {
+                rows = format!("<tr><td colspan=\"6\" class=\"text-center is-center is-muted\">{}</td></tr>", t("alh_no_records"));
+            }
+            let qs = ["q", "new_device", "from", "to"].iter()
+                .map(|k| format!("{k}={}", encode_uri(&or(get(&f, k), ""))))
+                .collect::<Vec<_>>().join("&");
+            let page = js_num(l.get("page"));
+            let total_pages = js_num(l.get("totalPages"));
+            let body = format!("\n<div class=\"max-w-7xl mx-auto\">\n    <div class=\"flex items-center justify-between mb-6\">\n        <div>\n            <p class=\"u-text-2 mt-1 text-sm\">{}</p>\n        </div>\n    </div>\n\n    <form method=\"GET\" action=\"/admin/login-history\" class=\"flex flex-wrap gap-3 mb-6\">\n        <input type=\"text\" name=\"q\" value=\"{}\" placeholder=\"{}\"\n               class=\"ui-input flex-1 min-w-[220px]\">\n        <select name=\"new_device\" class=\"ui-select\">\n            <option value=\"\">{}</option>\n            <option value=\"1\" {}>{}</option>\n        </select>\n        <input type=\"date\" name=\"from\" value=\"{}\" class=\"ui-input\">\n        <input type=\"date\" name=\"to\" value=\"{}\" class=\"ui-input\">\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary\">{}</button>\n        {}\n    </form>\n\n    <div class=\"ui-card overflow-x-auto\">\n        <table class=\"ui-table ui-table--cards\">\n            <thead class=\"\">\n                <tr>\n                    <th class=\"text-left is-muted\">{}</th>\n                    <th class=\"text-left is-muted\">{}</th>\n                    <th class=\"text-left is-muted\">IP</th>\n                    <th class=\"text-left is-muted\">{}</th>\n                    <th class=\"text-left is-muted\">{}</th>\n                    <th class=\"text-left is-muted\">{}</th>\n                </tr>\n            </thead>\n            <tbody class=\"divide-y u-divide\">{rows}</tbody>\n        </table>\n    </div>\n\n    <div class=\"flex justify-center gap-3 mt-6\">\n        {}\n        <span class=\"px-4 py-2 text-sm u-text-2\">{}</span>\n        {}\n    </div>\n</div>\n",
+                js_replace(&t("alh_subtitle"), "{n}", &or(get(&l, "total"), "0")),
+                esc_html_q(&json!(or(get(&f, "q"), ""))), t("alh_search"), t("alh_all_logins"),
+                if get(&f, "new_device").as_str() == Some("1") { "selected" } else { "" }, t("alh_new_only"),
+                esc_html_q(&json!(or(get(&f, "from"), ""))), esc_html_q(&json!(or(get(&f, "to"), ""))),
+                t("ash_filter"),
+                if truthy(get(&f, "q")) || truthy(get(&f, "new_device")) || truthy(get(&f, "from")) || truthy(get(&f, "to")) {
+                    format!("<a href=\"/admin/login-history\" class=\"ui-btn ui-btn--secondary\">{}</a>", t("ash_reset"))
+                } else { String::new() },
+                t("ap5_user"), t("ap5_device_browser"), t("ap5_location"), t("ap5_status"), t("ap5_date"),
+                if page > 1.0 {
+                    format!("<a href=\"/admin/login-history?page={}&{qs}\" class=\"ui-btn ui-btn--secondary\">← {}</a>",
+                        num_str(page - 1.0), t("ash_prev_page"))
+                } else { String::new() },
+                js_replace(&js_replace(&t("ash_page_x_y"), "{page}", &string_of(l.get("page"))),
+                    "{pages}", &string_of(l.get("totalPages"))),
+                if page < total_pages {
+                    format!("<a href=\"/admin/login-history?page={}&{qs}\" class=\"ui-btn ui-btn--secondary\">{} →</a>",
+                        num_str(page + 1.0), t("ash_next_page"))
+                } else { String::new() });
+            let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "login-history",
+                "title": t("ap5_login_history"), "active": "login-history", "body": body}));
+            format!("\n{out}\n")
+        }
+        "admin-sentry-status" => {
+            let s = get(&l, "status").clone();
+            let row = |label: String, value: &Value, mono: bool| format!(
+                "<div class=\"flex items-center justify-between py-3 border-b u-border last:border-0\"><span class=\"text-sm u-text-2\">{label}</span><span class=\"text-sm font-semibold u-text-1{}\">{}</span></div>",
+                if mono { " u-mono" } else { "" }, esc_html_q(value));
+            let yn = |b: bool| if b { t("snt_yes") } else { t("snt_no") };
+            let mut body = format!("\n<div class=\"max-w-4xl mx-auto space-y-6\">\n    <div class=\"flex items-center justify-between flex-wrap gap-3\">\n        <div>\n            <h2 class=\"text-2xl font-semibold u-text-1\">{}</h2>\n            <p class=\"u-text-2 mt-1 text-sm\">{}</p>\n        </div>\n        {}\n    </div>\n\n    {}\n    {}\n\n    ",
+                t("ap5_sentry_monitoring"), t("snt_subtitle"),
+                if truthy(&s) && truthy(get(&s, "enabled")) {
+                    format!("<span class=\"px-4 py-2 u-r-card text-sm font-bold u-bg-success-soft u-success\"><i class=\"fas fa-circle-check\"></i> {}</span>", t("snt_active"))
+                } else {
+                    format!("<span class=\"px-4 py-2 u-r-card text-sm font-bold u-bg-elevated u-text-2\"><i class=\"fas fa-circle-pause\"></i> {}</span>", t("snt_inactive"))
+                },
+                if truthy(get(&l, "error")) {
+                    format!("<div class=\"u-bg-danger-soft border u-border-danger u-danger px-5 py-4 u-r-card text-sm\">❌ {}</div>", esc_html_q(get(&l, "error")))
+                } else { String::new() },
+                if truthy(get(&l, "testSent")) {
+                    format!("<div class=\"u-bg-success-soft border u-border-success u-success px-5 py-4 u-r-card text-sm\">✅ {}</div>", t("snt_test_sent"))
+                } else { String::new() });
+            if truthy(&s) {
+                body += &format!("\n    <div class=\"ui-card p-6\">\n        <h3 class=\"text-sm font-bold u-text-1 mb-2\">{}</h3>\n        {}\n        {}\n        {}\n        {}\n        {}\n        {}\n        {}\n    </div>\n\n    <div class=\"ui-card p-6\">\n        <h3 class=\"text-sm font-bold u-text-1 mb-3\">{}</h3>\n        <div class=\"u-bg-subtle u-r-card p-4 font-mono text-xs u-text-2 leading-relaxed overflow-x-auto\">\nSENTRY_DSN=https://xxxx@oXXX.ingest.sentry.io/XXXX   <span class=\"u-text-2\"># {}</span><br>\nSENTRY_ENABLED=false                                  <span class=\"u-text-2\"># {}</span><br>\nSENTRY_ENVIRONMENT=production                         <span class=\"u-text-2\"># {}</span><br>\nSENTRY_RELEASE=1.2.3                                  <span class=\"u-text-2\"># {}</span><br>\nSENTRY_TRACES_SAMPLE_RATE=0.1                         <span class=\"u-text-2\"># {}</span><br>\nSENTRY_PROFILES_SAMPLE_RATE=0                         <span class=\"u-text-2\"># {}</span>\n        </div>\n        <p class=\"text-xs u-text-2 mt-3\">{}</p>\n    </div>\n\n    <div class=\"ui-card p-6\">\n        <h3 class=\"text-sm font-bold u-text-1 mb-2\">{}</h3>\n        <p class=\"text-xs u-text-2 mb-4\">{}</p>\n        <form method=\"POST\" action=\"/admin/sentry-status/test-error\">\n            <button type=\"submit\" class=\"px-5 py-2.5 {} u-text-1 u-r-card text-sm font-semibold\" {}>\n                <i class=\"fas fa-bug\"></i> {}\n            </button>\n        </form>\n    </div>\n\n    <div class=\"ui-card p-6\">\n        <h3 class=\"text-sm font-bold u-text-1 mb-2\">{}</h3>\n        <ul class=\"text-xs u-text-2 space-y-1.5 list-disc pl-4\">\n            <li>{}</li>\n            <li>{}</li>\n            <li>{}</li>\n            <li>{}</li>\n            <li>{}</li>\n            <li>{}</li>\n            <li>{}</li>\n        </ul>\n    </div>\n    ",
+                    t("snt_config"),
+                    row(t("snt_dsn_configured"), &json!(yn(truthy(get(&s, "dsnConfigured")))), false),
+                    if truthy(get(&s, "dsnMasked")) { row(t("snt_dsn_masked"), get(&s, "dsnMasked"), true) } else { String::new() },
+                    row(t("ap5_environment"), get(&s, "environment"), false),
+                    row(t("ap5_release"), get(&s, "release"), true),
+                    row(t("ap5_traces_sample_rate"), get(&s, "tracesSampleRate"), false),
+                    row(t("ap5_profiles_sample_rate"), get(&s, "profilesSampleRate"), false),
+                    row(t("snt_init_done"), &json!(yn(truthy(get(&s, "initialized")))), false),
+                    t("snt_env_vars"), t("snt_env_dsn"), t("snt_env_disable"), t("snt_env_default"),
+                    t("snt_env_release"), t("snt_env_traces"), t("snt_env_profiles"), t("snt_restart_hint"),
+                    t("snt_test_event"), t("snt_test_desc"),
+                    if truthy(get(&s, "enabled")) { "u-bg-brand-grad u-on-brand" } else { "u-bg-elevated cursor-not-allowed" },
+                    if truthy(get(&s, "enabled")) { "" } else { "disabled" },
+                    t("snt_send_test"), t("snt_monitored"),
+                    t("snt_mon_http"), t("snt_mon_promise"), t("snt_mon_queue"), t("snt_mon_cron"),
+                    t("snt_mon_pg"), t("snt_mon_user"), t("snt_mon_redact"));
+            }
+            body += "\n</div>\n";
+            let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "sentry-status",
+                "title": t("ap5_sentry_monitoring"), "active": "sentry-status", "body": body}));
+            format!("\n{out}\n")
+        }
+        "admin-bot-monitoring" => {
+            let risk_map = |k: &str| get(&l, "byRisk").as_array().cloned().unwrap_or_default().iter()
+                .find(|r| get(r, "risk_level").as_str() == Some(k))
+                .map_or(0.0, |r| { let n = js_num_str(&text(get(r, "cnt"))); if n.is_nan() { 0.0 } else { n } });
+            let endpoints = get(&l, "byEndpoint").as_array().cloned().unwrap_or_default();
+            let ep_html = if endpoints.is_empty() {
+                format!("<p class=\"u-text-2 text-sm\">{}</p>", t("ash_no_data"))
+            } else {
+                endpoints.iter().map(|e| format!(
+                    "<div class=\"flex justify-between text-sm py-1 border-b u-border\"><span>{}</span><b>{}</b></div>",
+                    esc_html_q(get(e, "endpoint")), text(get(e, "cnt")))).collect::<String>()
+            };
+            let logs = get(&l, "recentLogs").as_array().cloned().unwrap_or_default();
+            let rows = if logs.is_empty() {
+                format!("<tr><td colspan=\"6\" class=\"text-center is-center is-muted\">{}</td></tr>", t("abm_no_detections"))
+            } else {
+                logs.iter().map(|x| format!("\n          <tr class=\"\">\n            <td class=\"whitespace-nowrap is-muted is-nowrap\">{}</td>\n            <td class=\"font-mono u-mono\">{}</td>\n            <td class=\"\">{}</td>\n            <td class=\"\"><span class=\"u-bold {}\">{}</span></td>\n            <td class=\"max-w-xs truncate is-muted\" title=\"{}\">{}</td>\n            <td class=\"\">{}</td>\n          </tr>\n        ",
+                    us_dhaka(x.get("created_at")), esc_html_q(get(x, "ip")), esc_html_q(get(x, "endpoint")),
+                    match get(x, "risk_level").as_str() { Some("high") => "u-danger", Some("medium") => "u-warning", _ => "u-text-2" },
+                    esc_html_q(&json!(or(get(x, "risk_level"), "-"))),
+                    esc_html_q(get(x, "reason")),
+                    esc_html_q(&json!(slice_utf16(&or(get(x, "reason"), ""), 60))),
+                    if truthy(get(x, "blocked")) {
+                        format!("<span class=\"u-danger font-bold\">{}</span>", t("abm_yes"))
+                    } else { format!("<span class=\"u-text-2\">{}</span>", t("abm_no")) })).collect::<String>()
+            };
+            let stats = get(&l, "statsToday").clone();
+            let ip_counts = get(&l, "ipRuleCounts").clone();
+            let body = format!("\n<div class=\"max-w-7xl mx-auto\">\n  <div class=\"flex items-center justify-between mb-6 flex-wrap gap-3\">\n    <div>\n      <p class=\"text-sm u-text-2\">{}</p>\n    </div>\n    <div class=\"flex gap-2\">\n      <a href=\"/admin/bot-logs\" class=\"ui-btn ui-btn--secondary\"><i class=\"fas fa-list\"></i> {}</a>\n      <a href=\"/admin/bot-monitoring/ip-rules\" class=\"ui-btn ui-btn--soft-warning\"><i class=\"fas fa-shield-halved\"></i> {}</a>\n    </div>\n  </div>\n\n  <div class=\"grid grid-cols-2 md:grid-cols-4 gap-4 mb-6\">\n    <div class=\"ui-card p-5\">\n      <p class=\"text-xs font-semibold u-text-2 uppercase\">{}</p>\n      <p class=\"text-2xl font-bold u-text-1 mt-1\">{}</p>\n    </div>\n    <div class=\"ui-card p-5\">\n      <p class=\"text-xs font-semibold u-text-2 uppercase\">{}</p>\n      <p class=\"text-2xl font-bold u-danger mt-1\">{}</p>\n    </div>\n    <div class=\"ui-card p-5\">\n      <p class=\"text-xs font-semibold u-text-2 uppercase\">{}</p>\n      <p class=\"text-2xl font-bold u-text-1 mt-1\">{}</p>\n    </div>\n    <div class=\"ui-card p-5\">\n      <p class=\"text-xs font-semibold u-text-2 uppercase\">{}</p>\n      <p class=\"text-2xl font-bold u-success mt-1\">{}</p>\n    </div>\n  </div>\n\n  <div class=\"grid grid-cols-1 md:grid-cols-2 gap-5 mb-6\">\n    <div class=\"ui-card p-5\">\n      <p class=\"text-sm font-bold u-text-1 mb-3\">{}</p>\n      <div class=\"flex gap-4\">\n        <div><span class=\"inline-block w-2.5 h-2.5 rounded-full js1\"></span> {} <b>{}</b></div>\n        <div><span class=\"inline-block w-2.5 h-2.5 rounded-full js2\"></span> {} <b>{}</b></div>\n        <div><span class=\"inline-block w-2.5 h-2.5 rounded-full js3\"></span> {} <b>{}</b></div>\n      </div>\n    </div>\n    <div class=\"ui-card p-5\">\n      <p class=\"text-sm font-bold u-text-1 mb-3\">{}</p>\n      {ep_html}\n    </div>\n  </div>\n\n  <div class=\"ui-card overflow-x-auto\">\n    <div class=\"p-4 border-b u-border font-bold u-text-1 text-sm\">{}</div>\n    <table class=\"ui-table ui-table--cards\">\n      <thead><tr class=\"text-left is-muted\">\n        <th class=\"\">{}</th><th class=\"\">IP</th><th class=\"\">{}</th><th class=\"\">{}</th><th class=\"\">{}</th><th class=\"\">{}</th>\n      </tr></thead>\n      <tbody>\n        {rows}\n      </tbody>\n    </table>\n  </div>\n</div>\n",
+                t("abm_subtitle"), t("abm_all_logs"), t("ap5_ip_block_whitelist"),
+                t("abm_today_detections"), or(get(&stats, "total"), "0"),
+                t("abm_today_blocked"), or(get(&stats, "blocked"), "0"),
+                t("abm_blocklisted_ip"), or(get(&ip_counts, "blocked_ips"), "0"),
+                t("abm_whitelisted_ip"), or(get(&ip_counts, "whitelisted_ips"), "0"),
+                t("abm_risk_7d"), t("ap5_high_2"), num_str(risk_map("high")),
+                t("ap5_medium_2"), num_str(risk_map("medium")),
+                t("ap5_low_2"), num_str(risk_map("low")),
+                t("abm_endpoint_7d"), t("abm_recent_20"),
+                t("abm_col_time"), t("abm_col_endpoint"), t("abm_col_risk"),
+                t("abm_col_reason"), t("abm_col_blocked"));
+            let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "bot-monitoring",
+                "title": t("ap5_bot_monitoring"), "active": "bot-monitoring", "body": body}));
+            format!("\n{out}\n")
+        }
+        "admin-cache" => {
+            let s = if truthy(get(&l, "cacheStats")) { get(&l, "cacheStats").clone() } else { json!({}) };
+            let cats = get(&s, "categories").as_array().cloned().unwrap_or_default();
+            let rows = if cats.is_empty() {
+                format!("<tr><td colspan=\"3\" class=\"text-center is-center is-muted\">{}</td></tr>", t("aca_no_cached"))
+            } else {
+                cats.iter().map(|c| format!(
+                    "<tr class=\"\"><td class=\"\">{}</td><td class=\"u-strong\">{}</td><td class=\"text-right is-right\"><form class=\"js1\" method=\"POST\" action=\"/admin/cache/clear\" data-confirm=\"{}\"><input type=\"hidden\" name=\"pattern\" value=\"{}\"><button type=\"submit\" class=\"ui-btn ui-btn--soft-danger ui-btn--sm\">{}</button></form></td></tr>",
+                    format!("{}<div class=\"text-xs u-text-2 font-mono\">{}</div>",
+                        esc_html_q(get(c, "label")), esc_html_q(get(c, "pattern"))),
+                    text(get(c, "count")), t("aca_clear_confirm"), esc_html_q(get(c, "pattern")), t("ap5_clear")))
+                    .collect::<String>()
+            };
+            let connected = truthy(get(&s, "connected"));
+            let body = format!("\n<div class=\"max-w-5xl mx-auto\">\n    <div class=\"flex items-center justify-between mb-6 flex-wrap gap-3\">\n        <div>\n            <p class=\"u-text-2 mt-1 text-sm\">{}</p>\n        </div>\n        {}\n    </div>\n\n    <div class=\"grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6\">\n        <div class=\"ui-card p-5\">\n            <p class=\"text-sm font-medium u-text-2\">{}</p>\n            <p class=\"mt-2 text-lg font-bold {}\">\n                <i class=\"fas fa-circle text-xs\"></i> {}\n            </p>\n            <p class=\"text-xs u-text-2 mt-1\">{}</p>\n        </div>\n        <div class=\"ui-card p-5\">\n            <p class=\"text-sm font-medium u-text-2\">{}</p>\n            <p class=\"mt-2 text-2xl font-bold u-text-1\">{}</p>\n            <p class=\"text-xs u-text-2 mt-1\">{} {}</p>\n        </div>\n        <div class=\"ui-card p-5\">\n            <p class=\"text-sm font-medium u-text-2\">{}</p>\n            <p class=\"mt-2 text-2xl font-bold u-brand\">{}</p>\n            <p class=\"text-xs u-text-2 mt-1\">{} hits / {} misses ({})</p>\n        </div>\n        <div class=\"ui-card p-5\">\n            <p class=\"text-sm font-medium u-text-2\">{}</p>\n            <p class=\"mt-2 text-2xl font-bold u-text-1\">{}</p>\n            {}\n        </div>\n    </div>\n\n    <div class=\"ui-card overflow-x-auto mb-6\">\n        <div class=\"px-6 py-4 border-b u-border flex items-center justify-between\">\n            <h2 class=\"font-semibold u-text-1\">{}</h2>\n            <form method=\"POST\" action=\"/admin/cache/clear\" data-confirm=\"{}\">\n                <input type=\"hidden\" name=\"pattern\" value=\"*\">\n                <button type=\"submit\" class=\"ui-btn ui-btn--soft-danger\"><i class=\"fas fa-trash\"></i> {}</button>\n            </form>\n        </div>\n        <table class=\"ui-table ui-table--cards\">\n            <thead class=\"\">\n                <tr>\n                    <th class=\"text-left is-muted\">{}</th>\n                    <th class=\"text-left is-muted\">{}</th>\n                    <th class=\"text-right is-right is-muted\">{}</th>\n                </tr>\n            </thead>\n            <tbody>{rows}</tbody>\n        </table>\n    </div>\n\n    <div class=\"u-bg-subtle border u-border u-r-card p-5 text-sm u-text-2\">\n        <p class=\"font-semibold u-text-1 mb-2\">{}</p>\n        <ul class=\"list-disc list-inside space-y-1\">\n            <li>{}</li>\n            <li>{}</li>\n            <li>{}</li>\n            <li>{}</li>\n            <li>{}</li>\n        </ul>\n    </div>\n</div>\n",
+                t("aca_subtitle"),
+                if truthy(get(&l, "cleared")) {
+                    format!("<span class=\"px-4 py-2 u-bg-success-soft u-success u-r-card text-sm font-semibold\"><i class=\"fas fa-check-circle\"></i> {} {}</span>",
+                        esc_html_q(get(&l, "cleared")), t("aca_cleared_suffix"))
+                } else { String::new() },
+                t("ap5_redis_status"), if connected { "u-success" } else { "u-danger" },
+                if connected { "Connected" } else if truthy(get(&s, "enabled")) { "Disconnected" } else { "Disabled" },
+                esc_html_q(&json!(or(get(&s, "host"), "-"))),
+                t("ap5_total_cached_keys"), or(get(&s, "totalKeys"), "0"),
+                t("ap5_memory_2"), esc_html_q(&json!(or(get(&s, "memoryUsed"), "N/A"))),
+                t("ap5_hit_rate"),
+                match s.get("hitRatePercent") { Some(v) if !v.is_null() => format!("{}%", text(v)), _ => "N/A".into() },
+                or(get(&s, "hits"), "0"), or(get(&s, "misses"), "0"), t("aca_since_start"),
+                t("ap5_total_writes"), or(get(&s, "sets"), "0"),
+                if !connected {
+                    format!("<p class=\"text-xs u-warning mt-1\"><i class=\"fas fa-triangle-exclamation\"></i> {}</p>", t("aca_fallback"))
+                } else { String::new() },
+                t("ap5_cache_categories"), t("aca_clear_all_confirm"), t("ap5_clear_all_cache"),
+                t("ap5_category"), t("ap5_keys"), t("ap5_action"),
+                t("aca_ttl_heading"), t("aca_ttl_1"), t("aca_ttl_2"), t("aca_ttl_3"), t("aca_ttl_4"), t("aca_ttl_5"));
+            let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "cache",
+                "title": t("ap5_cache_management"), "active": "cache", "body": body}));
+            format!("\n{out}\n")
+        }
+        "admin-api-keys" => {
+            let keys = get(&l, "keys").as_array().cloned().unwrap_or_default();
+            let fmt = |v: Option<&Value>| match v { Some(x) if truthy(x) => us_date(Some(x), false), _ => "-".into() };
+            let mut rows = String::new();
+            for k in &keys {
+                let expired = truthy(get(k, "expires_at"))
+                    && date_ms(k.get("expires_at")).is_some_and(|ms| (ms as f64) < now_ms());
+                let badge = if !truthy(get(k, "enabled")) {
+                    "<span class=\"ui-badge ui-badge--neutral\">REVOKED</span>"
+                } else if expired {
+                    "<span class=\"ui-badge ui-badge--warning\">EXPIRED</span>"
+                } else { "<span class=\"ui-badge ui-badge--success\">ACTIVE</span>" };
+                let scopes = get(k, "scopes").as_array().cloned().unwrap_or_default().iter()
+                    .map(|x| format!("<span class=\"px-2 py-0.5 text-[11px] font-semibold rounded u-bg-brand-soft u-brand border u-border-brand mr-1\">{}</span>", esc_html_q(x)))
+                    .collect::<String>();
+                rows += &format!("<tr class=\"align-top\"><td class=\"\"><div class=\"font-semibold u-text-1 text-sm\">{}</div><div class=\"text-xs u-text-2 mt-1\">{}</div></td><td class=\"\">{scopes}</td><td class=\"\">{badge}</td><td class=\"is-muted\">{}</td><td class=\"is-muted\">{}</td><td class=\"is-muted\">{} &middot; {}</td><td class=\"text-center is-center\"><div class=\"flex gap-1.5 justify-center\"><form class=\"js1\" method=\"POST\" action=\"/admin/api-keys/{}/toggle\"><button type=\"submit\" class=\"px-3 py-1.5 text-xs font-semibold u-r-ctl {} u-text-1\">{}</button></form>{}</div></td></tr>",
+                    esc_html_q(get(k, "name")), esc_html_q(&json!(or(get(k, "description"), ""))),
+                    if truthy(get(k, "last_used")) { fmt(k.get("last_used")) } else { t("aak_never_used") },
+                    if truthy(get(k, "expires_at")) { fmt(k.get("expires_at")) } else { t("aak_no_expiry") },
+                    esc_html_q(&json!(or(get(k, "created_by_username"), "System"))), fmt(k.get("created_at")),
+                    text(get(k, "id")),
+                    if truthy(get(k, "enabled")) { "u-bg-elevated u-hover-bg" } else { "u-bg-success-soft u-success" },
+                    if truthy(get(k, "enabled")) { "Disable" } else { "Enable" },
+                    if truthy(get(k, "enabled")) {
+                        format!("<form class=\"js1\" method=\"POST\" action=\"/admin/api-keys/{}/revoke\" data-confirm=\"{}\"><button type=\"submit\" class=\"ui-btn ui-btn--soft-danger ui-btn--sm\">{}</button></form>",
+                            text(get(k, "id")), t("aak_revoke_confirm"), t("ap5_revoke"))
+                    } else { String::new() });
+            }
+            if rows.is_empty() {
+                rows = format!("<tr><td colspan=\"7\" class=\"text-center is-center is-muted\">{}</td></tr>", t("aak_no_keys"));
+            }
+            let body = format!("\n<div class=\"max-w-7xl mx-auto space-y-6\">\n    <div>\n        <p class=\"u-text-2 mt-1 text-sm\">{}</p>\n    </div>\n\n    {}\n\n    <div class=\"ui-card p-6\">\n        <h3 class=\"font-semibold u-text-1 mb-4\"><i class=\"fas fa-plus u-brand mr-2\"></i>{}</h3>\n        <form method=\"POST\" action=\"/admin/api-keys/create\" class=\"space-y-4\">\n            <div class=\"grid grid-cols-1 md:grid-cols-2 gap-4\">\n                <input type=\"text\" name=\"name\" required placeholder=\"{}\" class=\"ui-input\">\n                <input type=\"number\" name=\"expires_in_days\" placeholder=\"{}\" class=\"ui-input\">\n            </div>\n            <textarea name=\"description\" placeholder=\"{}\" class=\"ui-textarea w-full\" rows=\"2\"></textarea>\n            <div>\n                <label class=\"text-xs font-medium u-text-2 uppercase block mb-2\">{}</label>\n                <div class=\"flex flex-wrap gap-4\">\n                    <label class=\"flex items-center gap-2 text-sm\"><input type=\"checkbox\" name=\"scopes\" value=\"read:matches\"> read:matches</label>\n                    <label class=\"flex items-center gap-2 text-sm\"><input type=\"checkbox\" name=\"scopes\" value=\"read:leaderboard\"> read:leaderboard</label>\n                    <label class=\"flex items-center gap-2 text-sm\"><input type=\"checkbox\" name=\"scopes\" value=\"read:tournaments\"> read:tournaments</label>\n                </div>\n            </div>\n            <button type=\"submit\" class=\"ui-btn ui-btn--primary\">{}</button>\n        </form>\n    </div>\n\n    <div class=\"ui-card overflow-x-auto\">\n        <table class=\"ui-table ui-table--cards\">\n            <thead class=\"\">\n                <tr>\n                    <th class=\"text-left is-muted\">{}</th>\n                    <th class=\"text-left is-muted\">{}</th>\n                    <th class=\"text-left is-muted\">{}</th>\n                    <th class=\"text-left is-muted\">{}</th>\n                    <th class=\"text-left is-muted\">{}</th>\n                    <th class=\"text-left is-muted\">{}</th>\n                    <th class=\"text-center is-center is-muted\">{}</th>\n                </tr>\n            </thead>\n            <tbody class=\"divide-y u-divide\">{rows}</tbody>\n        </table>\n    </div>\n</div>\n",
+                t("aak_subtitle"),
+                if truthy(get(&l, "newKey")) {
+                    format!("\n    <div class=\"u-bg-success-soft border u-border-success u-r-card p-6\">\n        <h3 class=\"font-semibold u-success mb-2\"><i class=\"fas fa-circle-check mr-2\"></i>{}</h3>\n        <p class=\"text-sm u-success mb-3\">⚠️ {}</p>\n        <div class=\"ui-card px-4 py-3 font-mono text-sm break-all select-all\">{}</div>\n    </div>",
+                        t("aak_created"), t("aak_once_warning"), text(get(&l, "newKey")))
+                } else { String::new() },
+                t("aak_create_new"), t("aak_name_placeholder"), t("aak_expiry_placeholder"),
+                t("aak_desc_placeholder"), t("aak_scopes"), t("aak_create"),
+                t("ap5_name"), t("ap5_scopes"), t("ap5_status"), t("ap5_last_used"),
+                t("ap5_expires"), t("ap5_created"), t("ap5_actions"));
+            let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "api-keys",
+                "title": t("ap5_api_key_management"), "active": "api-keys", "body": body}));
+            format!("\n{out}\n")
+        }
+        "admin-notification-templates" => {
+            let list = get(&l, "list").as_array().cloned().unwrap_or_default();
+            let f = if truthy(get(&l, "filters")) { get(&l, "filters").clone() }
+                else { json!({"channel": "", "lang": "", "q": ""}) };
+            let mut rows = String::new();
+            for tpl in &list {
+                let (cls, label) = match get(tpl, "channel").as_str() {
+                    Some("email") => ("u-bg-brand-soft u-brand", "📧 Email".to_string()),
+                    Some("sms") => ("u-bg-info-soft u-info", "📱 SMS".to_string()),
+                    Some("in_app") => ("u-bg-success-soft u-success", "🔔 In-App".to_string()),
+                    _ => ("u-bg-elevated", text(get(tpl, "channel"))),
+                };
+                let body_text = {
+                    let raw = or(get(tpl, "body"), "");
+                    let mut stripped = String::new();
+                    let mut rest = raw.as_str();
+                    while let Some(i) = rest.find('<') {
+                        stripped += &rest[..i];
+                        match rest[i..].find('>') {
+                            Some(j) if j > 1 => { stripped.push(' '); rest = &rest[i + j + 1..]; }
+                            _ => { stripped.push('<'); rest = &rest[i + 1..]; }
+                        }
+                    }
+                    stripped += rest;
+                    slice_utf16(&stripped, 80)
+                };
+                rows += &format!("<tr class=\"align-top\"><td class=\"\"><span class=\"px-2.5 py-1 text-xs font-bold rounded-full {cls}\">{label}</span></td><td class=\"\"><span class=\"px-2 py-0.5 text-[10px] font-bold rounded u-bg-elevated u-text-2 uppercase\">{}</span></td><td class=\"\"><div class=\"font-semibold u-text-1 text-sm\">{}</div><div class=\"text-xs u-text-2 font-mono\">{}</div></td><td class=\"max-w-xs truncate is-muted\">{}...</td><td class=\"\"><span class=\"px-2.5 py-1 text-xs font-bold rounded-full {}\">{}</span></td><td class=\"text-right whitespace-nowrap is-right is-nowrap\"><a href=\"/admin/notification-templates/{}/edit\" class=\"ui-btn ui-btn--soft-brand ui-btn--sm mr-1.5\">{}</a><form class=\"js1\" method=\"POST\" action=\"/admin/notification-templates/{}/delete\" data-confirm=\"{}\"><button type=\"submit\" class=\"ui-btn ui-btn--soft-danger ui-btn--sm\">{}</button></form></td></tr>",
+                    esc_html_q(get(tpl, "lang")), esc_html_q(get(tpl, "name")),
+                    esc_html_q(get(tpl, "template_key")), esc_html_q(&json!(body_text)),
+                    if truthy(get(tpl, "is_active")) { "u-bg-success-soft u-success" } else { "u-bg-elevated u-text-2" },
+                    if truthy(get(tpl, "is_active")) { t("tg_active") } else { t("snt_inactive") },
+                    text(get(tpl, "id")), t("ap5_edit"), text(get(tpl, "id")),
+                    t("ant_delete_confirm"), t("ap5_delete"));
+            }
+            if rows.is_empty() {
+                rows = format!("<tr><td colspan=\"6\" class=\"text-center is-center is-muted\">{}</td></tr>", t("ant_no_templates"));
+            }
+            let sel = |k: &str, v: &str| if get(&f, k).as_str() == Some(v) { "selected" } else { "" };
+            let body = format!("\n<div class=\"max-w-6xl mx-auto space-y-5\">\n    <div class=\"flex items-center justify-between flex-wrap gap-3\">\n        <div>\n            <p class=\"u-text-2 mt-1 text-sm\">{}</p>\n        </div>\n        <a href=\"/admin/notification-templates/new\" class=\"ui-btn ui-btn--secondary\">\n            <i class=\"fas fa-plus mr-1\"></i> {}\n        </a>\n    </div>\n\n    {}\n\n    <form method=\"GET\" class=\"ui-card p-4 flex flex-wrap gap-3 items-center\">\n        <select name=\"channel\" class=\"ui-select\">\n            <option value=\"\">{}</option>\n            <option value=\"email\" {}>{}</option>\n            <option value=\"sms\" {}>SMS</option>\n            <option value=\"in_app\" {}>{}</option>\n        </select>\n        <select name=\"lang\" class=\"ui-select\">\n            <option value=\"\">{}</option>\n            <option value=\"bn\" {}>{}</option>\n            <option value=\"en\" {}>{}</option>\n        </select>\n        <input type=\"text\" name=\"q\" value=\"{}\" placeholder=\"{}\" class=\"ui-input flex-1 min-w-[180px]\">\n        <button type=\"submit\" class=\"ui-btn ui-btn--secondary\">{}</button>\n    </form>\n\n    <div class=\"ui-card overflow-x-auto\">\n        <table class=\"ui-table ui-table--cards\">\n            <thead>\n                <tr class=\"text-left is-muted\">\n                    <th class=\"\">{}</th>\n                    <th class=\"\">{}</th>\n                    <th class=\"\">{}</th>\n                    <th class=\"\">{}</th>\n                    <th class=\"\">{}</th>\n                    <th class=\"text-right is-right\">{}</th>\n                </tr>\n            </thead>\n            <tbody>{rows}</tbody>\n        </table>\n    </div>\n</div>\n",
+                t("ant_subtitle"), t("ntf_new_title"),
+                if truthy(get(&l, "error")) {
+                    format!("<div class=\"px-4 py-3 u-bg-danger-soft u-danger u-r-card text-sm font-medium\">❌ {}</div>", esc_html_q(get(&l, "error")))
+                } else { String::new() },
+                t("ant_all_channels"), sel("channel", "email"), t("ap5_email"),
+                sel("channel", "sms"), sel("channel", "in_app"), t("ap5_in_app"),
+                t("ant_all_langs"), sel("lang", "bn"), t("ntf_bengali"),
+                sel("lang", "en"), t("ap5_english"),
+                esc_html_q(get(&f, "q")), t("ant_search_placeholder"), t("st_filter"),
+                t("ntf_channel"), t("ntf_language"), t("ant_col_name"), t("ant_col_body"),
+                t("dep_col_status"), t("dep_col_action"));
+            let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "notification-templates",
+                "title": t("ap5_notification_templates"), "active": "notification-templates", "body": body}));
+            format!("\n{out}\n")
+        }
+        "admin-queue-dlq" => {
+            let jobs = get(&l, "jobs").as_array().cloned().unwrap_or_default();
+            let f = if truthy(get(&l, "filters")) { get(&l, "filters").clone() } else { json!({}) };
+            let mut rows = String::new();
+            for j in &jobs {
+                let payload = match get(j, "payload") {
+                    Value::String(s) => serde_json::from_str::<Value>(s).ok()
+                        .map(|v| slice_utf16(&js_json(&v), 80)).unwrap_or_default(),
+                    v => slice_utf16(&js_json(v), 80),
+                };
+                let payload = esc_html_q(&json!(payload));
+                rows += &format!("<tr class=\"align-top\"><td class=\"is-muted\">#{}</td><td class=\"\"><span class=\"ui-badge ui-badge--brand\">{}</span></td><td class=\"font-mono max-w-xs truncate is-muted u-mono\" title=\"{payload}\">{payload}</td><td class=\"is-muted\">{} / {}</td><td class=\"max-w-xs truncate u-danger\" title=\"{}\">{}</td><td class=\"is-muted\">{}</td><td class=\"text-center is-center\"><div class=\"flex items-center justify-center gap-2\"><form class=\"js1\" method=\"POST\" action=\"/admin/queue-dlq/{}/requeue\"><button type=\"submit\" class=\"ui-btn ui-btn--primary ui-btn--sm\">{}</button></form><form class=\"js1\" method=\"POST\" action=\"/admin/queue-dlq/{}/purge\" data-confirm=\"{}\"><button type=\"submit\" class=\"ui-btn ui-btn--soft-danger ui-btn--sm\">{}</button></form></div></td></tr>",
+                    text(get(j, "id")), esc_html_q(get(j, "type")),
+                    text(get(j, "attempts")), text(get(j, "max_attempts")),
+                    esc_html_q(&json!(or(get(j, "last_error"), ""))),
+                    esc_html_q(&json!(or(get(j, "last_error"), "-"))),
+                    if truthy(get(j, "dead_lettered_at")) { us_date(j.get("dead_lettered_at"), true) } else { "-".into() },
+                    text(get(j, "id")), t("ap5_requeue"), text(get(j, "id")),
+                    t("adq_purge_confirm"), t("ap5_purge"));
+            }
+            if rows.is_empty() {
+                rows = format!("<tr><td colspan=\"7\" class=\"text-center is-center is-muted\">{}</td></tr>", t("adq_empty"));
+            }
+            let types = get(&l, "types").as_array().cloned().unwrap_or_default();
+            let options = types.iter().map(|x| format!("<option value=\"{}\" {}>{}</option>",
+                text(x), if get(&f, "type") == x { "selected" } else { "" }, text(x))).collect::<String>();
+            let page = js_num(l.get("page"));
+            let total_pages = js_num(l.get("totalPages"));
+            let body = format!("\n<div class=\"max-w-7xl mx-auto space-y-6\">\n    <div class=\"flex items-center justify-between flex-wrap gap-3\">\n        <div>\n            <h1 class=\"text-2xl font-semibold u-text-1\">{}</h1>\n            <p class=\"u-text-2 mt-1 text-sm\">{}</p>\n        </div>\n        <a href=\"/admin/queue-jobs\" class=\"ui-btn ui-btn--secondary\">\n            <i class=\"fas fa-arrow-left mr-1\"></i>{}\n        </a>\n    </div>\n\n    <form method=\"GET\" action=\"/admin/queue-dlq\" class=\"flex flex-wrap gap-3\">\n        <select name=\"type\" class=\"ui-select\">\n            <option value=\"\">{}</option>\n            {options}\n        </select>\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary\">{}</button>\n        {}\n        {}\n    </form>\n\n    <div class=\"ui-card overflow-x-auto\">\n        <table class=\"ui-table ui-table--cards\">\n            <thead class=\"\">\n                <tr>\n                    <th class=\"text-left is-muted\">ID</th>\n                    <th class=\"text-left is-muted\">{}</th>\n                    <th class=\"text-left is-muted\">{}</th>\n                    <th class=\"text-left is-muted\">{}</th>\n                    <th class=\"text-left is-muted\">{}</th>\n                    <th class=\"text-left is-muted\">{}</th>\n                    <th class=\"text-center is-center is-muted\">{}</th>\n                </tr>\n            </thead>\n            <tbody class=\"divide-y u-divide\">{rows}</tbody>\n        </table>\n    </div>\n\n    <div class=\"flex justify-center gap-3\">\n        {}\n        <span class=\"px-4 py-2 text-sm u-text-2\">{}</span>\n        {}\n    </div>\n</div>\n",
+                t("ap5_dead_letter_queue"), t("adq_subtitle"), t("ap5_job_queue_dashboard"),
+                t("ash_all_types"), t("st_filter"),
+                if truthy(get(&f, "type")) {
+                    format!("<a href=\"/admin/queue-dlq\" class=\"ui-btn ui-btn--secondary\">{}</a>", t("adg_reset"))
+                } else { String::new() },
+                if !jobs.is_empty() {
+                    format!("\n        <form method=\"POST\" action=\"/admin/queue-dlq/purge-all\" data-confirm=\"{}\" class=\"flex items-center gap-2 ml-auto\">\n            <select name=\"olderThanDays\" class=\"ui-select\">\n                <option value=\"\">{}</option>\n                <option value=\"7\">{}</option>\n                <option value=\"30\">{}</option>\n            </select>\n            <button type=\"submit\" class=\"ui-btn ui-btn--soft-danger\"><i class=\"fas fa-trash mr-1\"></i>{}</button>\n        </form>",
+                        t("adq_purge_all_confirm"), t("adq_all"), t("adq_older_7"), t("adq_older_30"), t("adq_purge_all"))
+                } else { String::new() },
+                t("ap5_type"), t("ap5_payload"), t("ap5_attempts"), t("ap5_last_error"),
+                t("ap5_dead_lettered_at"), t("ap5_actions"),
+                if page > 1.0 {
+                    format!("<a href=\"/admin/queue-dlq?page={}\" class=\"ui-btn ui-btn--secondary\">← {}</a>",
+                        num_str(page - 1.0), t("aal_prev_page"))
+                } else { String::new() },
+                js_replace(&js_replace(&t("ash_page_x_y"), "{page}", &string_of(l.get("page"))),
+                    "{pages}", &string_of(l.get("totalPages"))),
+                if page < total_pages {
+                    format!("<a href=\"/admin/queue-dlq?page={}\" class=\"ui-btn ui-btn--secondary\">{} →</a>",
+                        num_str(page + 1.0), t("aal_next_page"))
+                } else { String::new() });
+            let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "queue-dlq",
+                "title": t("ap5_dead_letter_queue"), "active": "queue-jobs", "body": body}));
+            format!("\n{out}\n")
+        }
         _ => String::new(),
     }
 }
 const SHORTCUT_CSS: &str = "/* Shortcuts Menu Bar */\n.shortcut-bar {\n  display: grid;\n  grid-template-columns: repeat(4, 1fr);\n  gap: 4px;\n  margin: 0 0 12px 0;\n  background: var(--bg-card);\n  border-top: 1px solid var(--border-glass);\n  border-bottom: 1px solid var(--border-glass);\n  border-radius: 0;\n  padding: 7px 0;\n}\n\n.shortcut-item {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  text-decoration: none;\n  transition: transform 0.15s ease, opacity 0.15s ease;\n  padding: 0;\n  border-radius: 0;\n  background: transparent;\n  border: none;\n}\n\n.shortcut-item:hover {\n  transform: translateY(-1px);\n  opacity: 0.85;\n}\n\n.shortcut-icon-wrapper {\n  width: auto;\n  height: auto;\n  border-radius: 0;\n  background: none;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  font-size: 18px;\n  color: var(--text-accent);\n  margin-bottom: 3px;\n  box-shadow: none;\n}\n\n.shortcut-label {\n  font-size: 10px;\n  font-weight: 500;\n  color: var(--text-main);\n  text-align: center;\n  letter-spacing: 0.1px;\n}\n\n";
 const HUB_CSS: &str = "  .home-hub { margin: 4px 12px 14px; padding: 12px; border-radius: 14px; background: var(--bg-surface); border: 1px solid var(--border-glass); }\n  .hh-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 8px; }\n  .hh-head h3 { margin: 0; font-size: 15px; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; }\n  .hh-head a { font-size: 12px; color: var(--gold); text-decoration: none; font-weight: 700; white-space: nowrap; }\n  .hh-tabs { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin-bottom: 10px; padding-bottom: 2px; }\n  .hh-tabs::-webkit-scrollbar { display: none; }\n  /* style.css-এর গ্লোবাল `button { background:#f42a41 !important; color:#fff !important }` এই ট্যাবগুলোকে\n     লাল করে active অবস্থা মুছে দিত; তাই বেশি specificity + !important দিয়ে হাবের নিজস্ব রং ফেরানো হলো। */\n  .home-hub .hh-tab, .home-hub .hh-select { flex: 0 0 auto; box-sizing: border-box; min-height: 34px; padding: 7px 16px; border-radius: 20px; font-family: inherit; font-weight: 700; font-size: 12px; line-height: 1.2; white-space: nowrap; cursor: pointer; background: rgba(255,255,255,.04) !important; border: 1px solid rgba(255,255,255,.08) !important; color: var(--text-muted) !important; }\n  .home-hub .hh-tab:hover { background: rgba(255,255,255,.09) !important; color: var(--text-main, #fff) !important; }\n  .home-hub .hh-tab.active, .home-hub .hh-tab.active:hover { background: var(--grad-gold) !important; color: #000 !important; border-color: transparent !important; }\n  .home-hub .hh-select { max-width: 200px; text-overflow: ellipsis; }\n  @media (max-width: 480px) {\n    .home-hub { margin: 4px 8px 12px; padding: 10px; }\n    .home-hub .hh-tab, .home-hub .hh-select { padding: 7px 12px; }\n    .home-hub .hh-select { max-width: 150px; }\n  }\n  .hh-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }\n  .hh-row { display: block; padding: 10px; border-radius: 10px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.06); text-decoration: none; color: inherit; }\n  .hh-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 10px; color: var(--text-muted); }\n  .hh-league { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: uppercase; letter-spacing: .4px; font-weight: 700; }\n  .hh-live { background: #dc2626; color: #fff; font-weight: 800; padding: 1px 8px; border-radius: 8px; animation: livedot 1.4s infinite; }\n  .hh-team { display: flex; align-items: center; gap: 8px; padding: 2px 0; font-size: 13px; font-weight: 700; }\n  .hh-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n  .hh-score { color: var(--gold); }\n  .hh-logo { width: 22px; height: 22px; border-radius: 50%; object-fit: contain; flex-shrink: 0; }\n  .hh-logo-ph { display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }\n  .hh-empty, .hh-more { grid-column: 1 / -1; text-align: center; padding: 14px; font-size: 12px; color: var(--text-muted); text-decoration: none; }\n";
 const FEATURES_CSS: &str = "/* \"body\" প্রিফিক্স: reference-theme.css-এর `body .why-us-*` নিয়মের চেয়ে বেশি জোর দিতে */\nbody .why-us-section { padding: 0 0 5px; }\nbody .why-us-heading { text-align: center; margin-bottom: 4px; }\nbody .why-us-heading h2 {\n  font-family: 'Teko', sans-serif; font-size: 14px; font-weight: 700; letter-spacing: 0.2px; line-height: 1.1;\n  background: linear-gradient(135deg, var(--text-main) 40%, var(--gold-hover) 90%);\n  -webkit-background-clip: text; background-clip: text; color: transparent;\n  margin: 0 0 1px;\n}\nbody .why-us-heading p { font-size: 8.5px; color: var(--text-muted); margin: 0; line-height: 1.25; }\nbody .why-us-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3px; }\n/* ট্রাস্ট ব্যাজ ছোট — মোবাইলেও এক সারিতে ৪টা */\nbody .trust-badges-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }\nbody .trust-badges-grid { margin-top: 3px; }\nbody .why-us-card {\n  display: flex; align-items: center; gap: 5px; text-align: left;\n  border-radius: 7px; padding: 3px 6px;\n}\nbody .why-us-icon {\n  width: 16px; height: 16px; margin: 0; border-radius: 5px; flex-shrink: 0; font-size: 8px;\n  display: flex; align-items: center; justify-content: center;\n}\nbody .why-us-card h3 { font-size: 9px; font-weight: 800; color: var(--text-main); margin: 0; line-height: 1.2; }\nbody .why-us-card p { font-size: 7.5px; color: var(--text-muted); line-height: 1.2; margin: 0;\n  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }\nbody .trust-badge-item {\n  display: flex; align-items: center; gap: 3px;\n  border-radius: 7px; padding: 3px 4px; min-width: 0;\n}\nbody .trust-badge-item > i { font-size: 8px !important; width: 9px; text-align: center; flex-shrink: 0; }\nbody .trust-badge-item > div { min-width: 0; }\nbody .trust-badge-item .label { font-size: 7.5px; font-weight: 700; color: var(--text-main); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\nbody .trust-badge-item .sub { font-size: 6.5px; color: var(--text-muted); margin-top: 0; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n@media (min-width: 640px) {\n  body .why-us-grid { grid-template-columns: repeat(4, 1fr); }\n}\n";
+/// adminUi.* (page.js) — হিসাব admin_ui.rs-এ
+fn ui_call(op: &str, args: Value) -> Value { crate::admin_ui::call(&json!({"op": op, "args": args})) }
+fn ui_str(op: &str, args: Value) -> String { text(&ui_call(op, args)) }
+fn fmt_num(v: &Value, digits: i64) -> String { ui_str("formatNumber", json!([v, digits])) }
+fn fmt_money(v: &Value) -> String { ui_str("formatMoney", json!([v, Value::Null])) }
+fn money_html(v: &Value, dir: Option<&str>) -> String { ui_str("moneyHtml", json!([v, dir])) }
+fn status_badge(s: &Value, label: &str) -> String { ui_str("statusBadge", json!([s, label])) }
+fn status_label(s: &Value, t: &dyn Fn(&str) -> String) -> String {
+    let key = ui_call("statusLabelKey", json!([s]));
+    if let Some(k) = key.as_str() { let v = t(k); if v != k { return v; } }
+    if s.is_null() || text(s).is_empty() { "unknown".into() } else { text(s) }
+}
+fn initials(v: &Value) -> String { ui_str("initials", json!([v])) }
+/// adminCan(key); shim __can-এ না থাকলে আগের মতো true
+fn can(l: &Value, k: &str) -> bool { get(get(l, "__can"), k) != &json!(false) }
+/// Date#toISOString
+fn iso_time(v: &Value) -> String {
+    let Some(ms) = date_ms(Some(v)) else { return String::new() };
+    let (y, m, d, h, min, sec) = ymd_hms(ms);
+    format!("{y:04}-{m:02}-{d:02}T{h:02}:{min:02}:{sec:02}.{:03}Z", ms.rem_euclid(1000))
+}
+/// adminUi.relTime (page.js)
+fn rel_time(v: &Value, t: &dyn Fn(&str) -> String) -> String {
+    let ms = date_ms(Some(v));
+    let r = ui_call("relTime", json!([ms, now_ms()]));
+    let Some(kind) = r.get("kind").and_then(Value::as_str) else { return text(&r) };
+    let tr = |k: &str, fb: &str| { let v = t(k); if v != k { v } else { fb.into() } };
+    match kind {
+        "just_now" => tr("aui_time_just_now", "just now"),
+        "date" => iso_time(&json!(r.get("ms").cloned().unwrap_or(Value::Null))).chars().take(10).collect(),
+        _ => {
+            let fb = match kind { "min" => "{n} min ago", "hr" => "{n} h ago", _ => "{n} d ago" };
+            js_replace(&tr(&format!("aui_time_{kind}_ago"), fb), "{n}", &text(get(&r, "n")))
+        }
+    }
+}
+/// en-US তারিখ: "Nov 14, 2023, 10:13 PM" (second থাকলে সেকেন্ডসহ)
+fn us_date(v: Option<&Value>, second: bool) -> String {
+    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
+    let (y, m, d, h, min, sec) = ymd_hms(ms);
+    const MON: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+    format!("{} {d}, {y}, {h12}:{min:02}{} {}", MON[(m - 1) as usize],
+        if second { format!(":{sec:02}") } else { String::new() }, if h < 12 { "AM" } else { "PM" })
+}
+/// bn-BD/en-GB তারিখ (user-detail joined): en-GB "14 Nov 2023", bn-BD বাংলা অঙ্কে "১৪ নভে, ২০২৩"
+fn joined_day(v: Option<&Value>, en: bool) -> String {
+    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
+    let (y, m, d, ..) = ymd_hms(ms);
+    if en { format!("{d:02}/{m:02}/{y}") } else { bangla_digits(&format!("{d}/{m}/{y}")) }
+}
+/// include() — মূল locals-এর ওপর মান বসিয়ে
+fn inc(root: &Path, l: &Value, lang: &str, stamp: &str, name: &str, extra: Value) -> String {
+    render(root, name, &merged(l, extra).to_string(), lang, stamp)
+}
+
+#[derive(Default)]
+struct DtCol {
+    key: &'static str,
+    label: String,
+    typ: &'static str,
+    align: &'static str,
+    sortable: bool,
+    primary: bool,
+    actions: bool,
+    muted: bool,
+    nowrap: bool,
+    head_html: Option<String>,
+    dir: Option<&'static str>,
+    cells: Option<Vec<String>>,
+}
+fn dtc(key: &'static str, label: String) -> DtCol { DtCol { key, label, ..Default::default() } }
+
+/// views/admin/partials/ui/data-table.ejs — spec-এ dt* মান, cols-এ কলাম (render-এর ঘর cells-এ আগেই বানানো)
+fn data_table(root: &Path, l: &Value, lang: &str, stamp: &str, t: &dyn Fn(&str) -> String,
+              spec: &Value, rows: &[Value], cols: &[DtCol]) -> String {
+    let dt_id = get(spec, "dtId");
+    let search = get(spec, "dtSearch");
+    let search_opt: Option<Value> = if truthy(search) {
+        Some(if search.is_object() { search.clone() } else { json!({}) })
+    } else { None };
+    let chips = get(spec, "dtChips").as_array().cloned().unwrap_or_default();
+    let mut out = format!("<div class=\"ui-card ui-table-card\" data-ui-table=\"{}\">\n  ", esc(dt_id));
+    if search_opt.is_some() || !chips.is_empty() {
+        out += "  <div class=\"ui-table-toolbar\">\n    ";
+        if let Some(s) = &search_opt {
+            let ph = if truthy(get(s, "placeholder")) { esc(get(s, "placeholder")) } else { esc(&json!(t("aui_search_table"))) };
+            out += &format!("    <div class=\"ui-table-toolbar__search\">\n      <label class=\"sr-only\" for=\"{}-q\">{ph}</label>\n      <i class=\"fas fa-magnifying-glass\" aria-hidden=\"true\"></i>\n      <input class=\"ui-input\" type=\"search\" id=\"{}-q\" data-ui-table-search placeholder=\"{ph}\" autocomplete=\"off\">\n    </div>\n    ", esc(dt_id), esc(dt_id));
+        }
+        out += "    ";
+        if !chips.is_empty() {
+            let any_active = chips.iter().any(|c| truthy(get(c, "active")));
+            out += &format!("    <div class=\"ui-table-toolbar__chips\" role=\"group\" aria-label=\"{}\">\n      <button type=\"button\" class=\"ui-chip{}\" data-ui-table-chip=\"\" aria-pressed=\"{}\">{}</button>\n      ",
+                esc(&json!(t("aui_status_filter"))), if any_active { "" } else { " is-active" },
+                if any_active { "false" } else { "true" }, esc(&json!(t("aui_all"))));
+            for c in &chips {
+                let active = truthy(get(c, "active"));
+                out += &format!("      <button type=\"button\" class=\"ui-chip{}\" data-ui-table-chip=\"{}\" aria-pressed=\"{}\">{}</button>\n      ",
+                    if active { " is-active" } else { "" }, esc(get(c, "value")),
+                    if active { "true" } else { "false" }, esc(get(c, "label")));
+            }
+            out += "    </div>\n    ";
+        }
+        out += "  </div>\n  ";
+    }
+    out += &format!("  <div class=\"ui-table-scroll{}\">\n    <table class=\"ui-table ui-table--cards\" id=\"{}\">\n      ",
+        if truthy(get(spec, "dtSticky")) { " ui-table-scroll--sticky" } else { "" }, esc(dt_id));
+    if truthy(get(spec, "dtCaption")) {
+        out += &format!("<caption class=\"sr-only\">{}</caption>", esc(get(spec, "dtCaption")));
+    }
+    out += "\n      <thead>\n        <tr>\n          ";
+    for (ci, col) in cols.iter().enumerate() {
+        let align = match col.align { "right" => "is-right", "center" => "is-center", _ => "" };
+        out += &format!("          <th scope=\"col\" class=\"{align}\"");
+        if col.sortable { out += &format!(" aria-sort=\"none\" data-sort-col=\"{ci}\""); }
+        out += ">";
+        if col.sortable {
+            out += &format!("<button type=\"button\" class=\"ui-sort\" data-ui-sort><span>{}</span><i class=\"fas fa-sort ui-sort__icon\" aria-hidden=\"true\"></i></button>", esc(&json!(col.label)));
+        } else if let Some(h) = &col.head_html {
+            out += h;
+        } else if col.actions {
+            let label = if col.label.is_empty() { t("aui_actions") } else { col.label.clone() };
+            out += &format!("<span class=\"sr-only\">{}</span>", esc(&json!(label)));
+        } else {
+            out += &esc(&json!(col.label));
+        }
+        out += "</th>\n          ";
+    }
+    out += "        </tr>\n      </thead>\n      <tbody>\n        ";
+    let chip_key = get(spec, "dtChipKey");
+    for (ri, row) in rows.iter().enumerate() {
+        let mut attrs = serde_json::Map::new();
+        if truthy(chip_key) {
+            let v = row.get(chip_key.as_str().unwrap_or(""));
+            attrs.insert("data-chip".into(), json!(match v { None | Some(Value::Null) => String::new(), Some(x) => text(x) }));
+        }
+        out += &format!("        <tr{}>\n          ", ui_str("attrs", json!([Value::Object(attrs)])));
+        for col in cols {
+            let v = row.get(col.key).cloned().unwrap_or(Value::Null);
+            let present = row.get(col.key).is_some();
+            let label = if col.primary || col.actions { String::new() } else { col.label.clone() };
+            let cls = [match col.align { "right" => "is-right", "center" => "is-center", _ => "" },
+                       if col.primary { "is-primary" } else { "" },
+                       if col.actions { "is-actions" } else { "" },
+                       if col.muted { "is-muted" } else { "" },
+                       if col.nowrap { "is-nowrap" } else { "" }]
+                .into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+            out += &format!("          <td data-label=\"{}\" class=\"{cls}\"", esc(&json!(label)));
+            if col.sortable {
+                let sv = match col.typ {
+                    "date" => date_ms(row.get(col.key)).map_or(String::new(), |ms| ms.to_string()),
+                    "money" | "num" => { let n = js_num(row.get(col.key)); num_str(if n.is_nan() || n == 0.0 { 0.0 } else { n }) }
+                    _ => if present && !v.is_null() { text(&v) } else { String::new() },
+                };
+                out += &format!(" data-sort-value=\"{}\"", esc(&json!(sv)));
+            }
+            let cell = match col.typ {
+                "html" => col.cells.as_ref().map_or(String::new(), |c| c[ri].clone()),
+                "money" => money_html(&v, col.dir),
+                "num" => esc_html_q(&json!(fmt_num(&v, 0))),
+                "mono" => format!("<span class=\"u-mono\">{}</span>", esc_html_q(&v)),
+                "trx" => if truthy(&v) {
+                    format!("<button type=\"button\" class=\"ui-trx\" data-copy=\"{0}\"><span>{0}</span><i class=\"far fa-copy\" aria-hidden=\"true\"></i></button>", esc_html_q(&v))
+                } else { "<span class=\"u-text-2\">—</span>".into() },
+                "badge" => status_badge(&v, &status_label(&v, t)),
+                "date" => if !truthy(&v) { "<span class=\"u-text-2\">—</span>".into() } else {
+                    format!("<time datetime=\"{}\" data-reltime>{}</time>",
+                        esc_html_q(&json!(iso_time(&v))), esc_html_q(&json!(rel_time(&v, t))))
+                },
+                _ => match &col.cells {
+                    Some(c) => c[ri].clone(),
+                    None => esc_html_q(&v),
+                },
+            };
+            out += &format!(">{cell}</td>\n          ");
+        }
+        out += "        </tr>\n        ";
+    }
+    let empty = get(spec, "dtEmpty");
+    out += &format!("      </tbody>\n    </table>\n  </div>\n  <div class=\"ui-table-empty{}\" data-ui-table-empty>\n    ",
+        if rows.is_empty() { " is-shown" } else { "" });
+    let or_null = |v: &Value| if truthy(v) { v.clone() } else { Value::Null };
+    out += &inc(root, l, lang, stamp, "empty-state", json!({
+        "emptyIcon": or_null(get(empty, "icon")), "emptyTitle": or_null(get(empty, "title")),
+        "emptyText": or_null(get(empty, "text")), "emptyTone": Value::Null}));
+    out += "\n  </div>\n  ";
+    let pager = get(spec, "dtPager");
+    let foot = get(spec, "dtFootHtml");
+    if truthy(pager) || truthy(foot) {
+        out += &format!("  <div class=\"ui-table-foot\">\n    <div>{}</div>\n    ", or(foot, ""));
+        if truthy(pager) {
+            out += &inc(root, l, lang, stamp, "pagination", json!({
+                "pgPage": get(pager, "page"), "pgTotal": get(pager, "total"),
+                "pgBase": get(pager, "base"), "pgQuery": get(pager, "query"), "pgParam": get(pager, "param")}));
+        }
+        out += "\n  </div>\n  ";
+    }
+    out += "</div>\n";
+    out
+}
 /// intl.js Number#toLocaleString('en-US'|'bn-BD') (ভগ্নাংশ সর্বোচ্চ ৩ ঘর)
 fn locale_num(v: Option<&Value>, en: bool) -> String {
     let n = js_num(v);
