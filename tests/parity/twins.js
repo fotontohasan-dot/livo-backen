@@ -33,7 +33,7 @@ const claim = (base, u, path, fields = {}, opt = {}) => send(base, 'POST', path,
 let n = 0;
 async function newUser(over = {}, sess = {}) {
   const u = { username: `${TAG}${(n++).toString(36)}`, coins: '100.10', ...over }; const keys = Object.keys(u);
-  const row = (await q(`INSERT INTO users (password, phone, ${keys.join(', ')}) VALUES ('x', $1, ${keys.map((_, i) => `$${i + 2}`).join(', ')}) RETURNING id, role, coins::text`, [`018${String(crypto.randomInt(1e8)).padStart(8, '0')}`, ...Object.values(u)])).rows[0];
+  const row = (await q(`INSERT INTO users (password, phone, ${keys.join(', ')}) VALUES ('x', $1, ${keys.map((_, i) => `$${i + 2}`).join(', ')}) RETURNING id, role, coins::text`, [await require('./phone')(q), ...Object.values(u)])).rows[0];
   const sid = crypto.randomBytes(18).toString('base64url'); const ms = 30 * 86400000;
   await q("INSERT INTO user_sessions (sid, sess, expire) VALUES ($1, $2, NOW() + INTERVAL '1 hour')", [sid, JSON.stringify({ cookie: { originalMaxAge: ms, expires: new Date(Date.now() + ms).toISOString(), httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/' }, csrfSecret: CSRF, user: { id: row.id, role: row.role, coins: row.coins, username: 'x' }, langRestored: true, lang: 'bn', ...sess })]);
   const sig = crypto.createHmac('sha256', process.env.SESSION_SECRET).update(sid).digest('base64').replace(/=+$/, '');

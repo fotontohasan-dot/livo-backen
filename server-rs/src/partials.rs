@@ -219,7 +219,8 @@ fn locale(root: &Path, lang: &str, stamp: &str) -> Value {
 pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &str) -> String {
     let l: Value = serde_json::from_str(locals_json).unwrap_or_else(|_| json!({}));
     let table = locale(root, lang, stamp);
-    let t = |k: &str| table.get(k).and_then(Value::as_str).unwrap_or(k).to_string();
+    // page.js-এর t: লেখা না থাকলে বা ফাঁকা হলে নামটাই
+    let t = |k: &str| table.get(k).and_then(Value::as_str).filter(|v| !v.is_empty()).unwrap_or(k).to_string();
     let te = |k: &str| esc(&json!(t(k)));
     match name {
         "flash" => {
@@ -745,11 +746,11 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
                 format!("\n\n<div class=\"pm-frag\" data-pm-title=\"📊 {}\">\n  \n    \n    <div class=\"pm-hero\">\n      <div class=\"pm-hero-ico\" aria-hidden=\"true\">📊</div>\n      <div class=\"pm-hero-lbl\">{}</div>\n      <div class=\"pm-hero-num\">{}%</div>\n      <div class=\"pm-hero-sub\">{}: {} / {}</div>\n    </div>\n    <div class=\"pm-bar\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"{}\"><i data-pm-w=\"{}\"></i></div>\n    <dl class=\"pm-kv\">\n      <div><dt>{}</dt><dd>{}</dd></div>\n      <div><dt>{}</dt><dd>{}</dd></div>\n      <div><dt>{}</dt><dd>{}</dd></div>\n      <div><dt>{}</dt><dd>{}</dd></div>\n      <div><dt>{}</dt><dd>{}</dd></div>\n    </dl>\n    <a class=\"pm-btn pm-btn-gold pm-wide\" href=\"/profile/stats\">{} →</a>\n  \n</div>\n",
                     te("st_title"), te("st_win_rate"), num_str(rate), te("st_win_loss"), esc(get(s, "won")), esc(get(s, "lost")),
                     num_str(rate), num_str(rate),
-                    te("st_total_bets"), esc(&json!(locale_num(s.get("total"), en))),
-                    te("hist_status_pending"), esc(&json!(locale_num(s.get("pending"), en))),
-                    te("st_total_staked"), esc(&json!(locale_num(s.get("total_staked"), en))),
-                    te("st_total_won"), esc(&json!(locale_num(s.get("total_won_amount"), en))),
-                    te("st_net"), esc(&json!(format!("{}{}", if js_num(s.get("net_profit")) > 0.0 { "+" } else { "" }, locale_num(s.get("net_profit"), en)))),
+                    te("st_total_bets"), esc(&json!(as_shown(s.get("total"), en))),
+                    te("hist_status_pending"), esc(&json!(as_shown(s.get("pending"), en))),
+                    te("st_total_staked"), esc(&json!(as_shown(s.get("total_staked"), en))),
+                    te("st_total_won"), esc(&json!(as_shown(s.get("total_won_amount"), en))),
+                    te("st_net"), esc(&json!(format!("{}{}", if js_num(s.get("net_profit")) > 0.0 { "+" } else { "" }, as_shown(s.get("net_profit"), en)))),
                     te("st_filter"))
             }
         }
@@ -2411,13 +2412,13 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "\">\n        </div>\n        <select class=\"ui-select dz14-1\" name=\"action_type\" data-auto-submit>\n          <option value=\"\">";
             out += &(te("admin_filter_all_action_types"));
             out += "</option>\n          ";
-            for actionType in get(&l,"actionTypes").as_array().cloned().unwrap_or_default() { let actionType = &actionType;
+            for action_type in get(&l,"actionTypes").as_array().cloned().unwrap_or_default() { let action_type = &action_type;
             out += "\n            <option value=\"";
-            out += &(esc(actionType));
+            out += &(esc(action_type));
             out += "\" ";
-            out += &(if strict_eq(get(&l,"filters").get("action_type"), Some(actionType)) { "selected".to_string() } else { String::new() });
+            out += &(if strict_eq(get(&l,"filters").get("action_type"), Some(action_type)) { "selected".to_string() } else { String::new() });
             out += ">";
-            out += &(esc(actionType));
+            out += &(esc(action_type));
             out += "</option>\n          ";
             }
             out += "\n        </select>\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary\"><i class=\"fas fa-filter\"></i> ";
@@ -2520,7 +2521,6 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out
         }
         "admin-promotions" => {
-            let en = get(&l, "lang").as_str() == Some("en");
             let mut out = String::new();
             out += &admin_layout(root, &l, lang, stamp, json!({"pageId": "promotions", "part": "open", "title": t("admin_title_promotions"), "active": "promotions", "pageHeader": {"phTitle": t("apr_title"), "phSubtitle": t("apr_sub")}}));
             out += "\n  \n    \n    \n      \n      \n\n      <div class=\"ui-card dz20-1\">\n        <div class=\"dz20-2\"><i class=\"fas fa-plus-circle dz20-3\"></i> ";
@@ -2573,7 +2573,6 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out
         }
         "admin-withdrawal-window" => {
-            let en = get(&l, "lang").as_str() == Some("en");
             let mut out = String::new();
             out += &admin_layout(root, &l, lang, stamp, json!({"pageId": "withdrawal-window", "part": "open", "title": t("admin_withdrawal_window_title"), "active": "withdrawal-window", "pageHeader": {"phTitle": t("admin_withdrawal_window_title"), "phSubtitle": t("admin_withdrawal_window_subtitle")}}));
             out += "\n  \n    \n    \n      \n      \n\n      ";
@@ -2585,7 +2584,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "\"></i>\n            ";
             out += &(esc(&json!(if truthy(get(get(&l,"state"),"open")) { t("withdraw_window_status_open") } else { t("withdraw_window_status_closed") })));
             out += "\n          </b>\n          ";
-            out += &(esc(table.get("withdraw_window_current_time").unwrap_or(&Value::Null)));
+            out += &(te("withdraw_window_current_time"));
             out += ": ";
             out += &(esc(&json!(or(get(get(&l,"state"),"nowText"), "—"))));
             out += " (";
@@ -2593,7 +2592,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += ")\n          ";
             if !truthy(get(get(&l,"state"),"open")) && truthy(get(get(&l,"state"),"reopensAtText")) {
             out += "\n            — ";
-            out += &(esc(table.get("withdraw_window_reopens_at").unwrap_or(&Value::Null)));
+            out += &(te("withdraw_window_reopens_at"));
             out += " ";
             out += &(esc(get(get(&l,"state"),"reopensAtText")));
             out += "\n          ";
@@ -2603,41 +2602,41 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "\n\n      <div class=\"ui-card dz45-1\">\n        <form method=\"POST\" action=\"/payment/admin/withdrawal-window\">\n          <input type=\"hidden\" name=\"_csrf\" value=\"";
             out += &(esc(&json!(or(get(&l,"csrfToken"), ""))));
             out += "\">\n\n          <div class=\"dz45-2\">\n            <i class=\"fas fa-toggle-on dz45-3\"></i> ";
-            out += &(esc(table.get("withdraw_window_mode_label").unwrap_or(&Value::Null)));
+            out += &(te("withdraw_window_mode_label"));
             out += "\n          </div>\n          <div class=\"ww-modes dz45-4\">\n            <label class=\"ww-mode\">\n              <input type=\"radio\" name=\"mode\" value=\"auto\" ";
             out += &(if !truthy(get(&l,"config")) || get(get(&l,"config"),"mode").as_str() == Some("auto") { "checked".to_string() } else { String::new() });
             out += ">\n              <span>";
-            out += &(esc(table.get("withdraw_window_mode_auto").unwrap_or(&Value::Null)));
+            out += &(te("withdraw_window_mode_auto"));
             out += "\n                <small>";
-            out += &(esc(table.get("withdraw_window_mode_auto_hint").unwrap_or(&Value::Null)));
+            out += &(te("withdraw_window_mode_auto_hint"));
             out += "</small>\n              </span>\n            </label>\n            <label class=\"ww-mode\">\n              <input type=\"radio\" name=\"mode\" value=\"open\" ";
             out += &(if truthy(get(&l,"config")) && get(get(&l,"config"),"mode").as_str() == Some("open") { "checked".to_string() } else { String::new() });
             out += ">\n              <span>";
-            out += &(esc(table.get("withdraw_window_mode_open").unwrap_or(&Value::Null)));
+            out += &(te("withdraw_window_mode_open"));
             out += "\n                <small>";
-            out += &(esc(table.get("withdraw_window_mode_open_hint").unwrap_or(&Value::Null)));
+            out += &(te("withdraw_window_mode_open_hint"));
             out += "</small>\n              </span>\n            </label>\n            <label class=\"ww-mode\">\n              <input type=\"radio\" name=\"mode\" value=\"closed\" ";
             out += &(if truthy(get(&l,"config")) && get(get(&l,"config"),"mode").as_str() == Some("closed") { "checked".to_string() } else { String::new() });
             out += ">\n              <span>";
-            out += &(esc(table.get("withdraw_window_mode_closed").unwrap_or(&Value::Null)));
+            out += &(te("withdraw_window_mode_closed"));
             out += "\n                <small>";
-            out += &(esc(table.get("withdraw_window_mode_closed_hint").unwrap_or(&Value::Null)));
+            out += &(te("withdraw_window_mode_closed_hint"));
             out += "</small>\n              </span>\n            </label>\n          </div>\n\n          <div class=\"ww-grid\">\n            <div class=\"ww-field\">\n              <label for=\"wwStart\">";
-            out += &(esc(table.get("withdraw_window_start_label").unwrap_or(&Value::Null)));
+            out += &(te("withdraw_window_start_label"));
             out += "</label>\n              <input class=\"ui-input ww-input\" id=\"wwStart\" type=\"time\" name=\"start\"\n                     value=\"";
             out += &(esc(&json!(if truthy(get(&l,"config")) { text(get(get(get(&l,"config"),"start"),"text")) } else { "23:00".into() })));
             out += "\" required>\n            </div>\n            <div class=\"ww-field\">\n              <label for=\"wwEnd\">";
-            out += &(esc(table.get("withdraw_window_end_label").unwrap_or(&Value::Null)));
+            out += &(te("withdraw_window_end_label"));
             out += "</label>\n              <input class=\"ui-input ww-input\" id=\"wwEnd\" type=\"time\" name=\"end\"\n                     value=\"";
             out += &(esc(&json!(if truthy(get(&l,"config")) { text(get(get(get(&l,"config"),"end"),"text")) } else { "07:00".into() })));
             out += "\" required>\n            </div>\n            <div class=\"ww-field\">\n              <label for=\"wwTz\">";
-            out += &(esc(table.get("withdraw_window_timezone_label").unwrap_or(&Value::Null)));
+            out += &(te("withdraw_window_timezone_label"));
             out += "</label>\n              <input class=\"ui-input ww-input\" id=\"wwTz\" type=\"text\" name=\"timezone\"\n                     value=\"";
             out += &(esc(&json!(if truthy(get(&l,"config")) { text(get(get(&l,"config"),"timezone")) } else { "Asia/Dhaka".into() })));
             out += "\" required>\n            </div>\n          </div>\n\n          <div class=\"dz45-5\">\n            <button class=\"ui-btn\" type=\"submit\"><i class=\"fas fa-save\"></i> ";
-            out += &(esc(table.get("save").unwrap_or(&Value::Null)));
+            out += &(te("save"));
             out += "</button>\n          </div>\n\n          <p class=\"ww-note\">";
-            out += &(esc(table.get("withdraw_window_note").unwrap_or(&Value::Null)));
+            out += &(te("withdraw_window_note"));
             out += "</p>\n        </form>\n      </div>\n    \n  \n";
             out += &admin_layout(root, &l, lang, stamp, json!({"part": "close", "__resolved": get(&l, "__resolvedClose")}));
             out += "\n";
@@ -2965,7 +2964,6 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out
         }
         "admin-login" => {
-            let en = get(&l, "lang").as_str() == Some("en");
             let mut out = String::new();
             out += &auth_shell(root, &l, lang, stamp, json!({"part": "open", "authTitle": t("admin_title_login"), "authIcon": "fa-user-shield", "authHeading": t("admin_login_welcome"), "authText": t("admin_login_subtitle")}));
             out += "\n\n      ";
@@ -3000,7 +2998,6 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out
         }
         "admin-2fa-setup" => {
-            let en = get(&l, "lang").as_str() == Some("en");
             let mut out = String::new();
             out += &auth_shell(root, &l, lang, stamp, json!({"part": "open", "authTitle": t("admin_title_2fa_setup"), "authIcon": "fa-qrcode", "authHeading": t("admin_2fa_heading"), "authText": t("admin_2fa_subheading")}));
             out += "\n\n      ";
@@ -3071,51 +3068,49 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out
         }
         "forgot-password" => {
-            let en = get(&l, "lang").as_str() == Some("en");
             let mut out = String::new();
             out += &render(root, "head", locals_json, lang, stamp);
             out += "\n<style nonce=\"";
             out += &(esc(get(&l,"cspNonce")));
             out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz87-1 { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg-dark); }\n  .dz87-2 { width: 100%; max-width: 400px; padding: 1rem; }\n  .dz87-3 { text-align: center; padding: 1rem 0; }\n  .dz87-4 { color: var(--text-muted); font-size: .92rem; line-height: 1.6; }\n  .dz87-5 { color: var(--text-muted); font-size: .88rem; margin-bottom: 1rem; }\n  .dz87-6 { width: 100%; justify-content: center; padding: 12px; }\n  .dz87-7 { text-align: center; margin-top: 1rem; color: var(--text-muted); font-size: .9rem; }\n  .dz87-8 { color: var(--secondary); }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im88-1 { justify-content: center; font-size: 1.2rem; }\n  .im88-2 { font-size: 2.2rem; margin-bottom: .5rem; }\n  .im88-3 { position: absolute; left: -9999px; height: 0; overflow: hidden; }\n</style>\n\n<div class=\"dz87-1\">\n  <div class=\"dz87-2\">\n    <div class=\"card glass\">\n      <div class=\"card-header im88-1\">";
-            out += &(esc(table.get("password_reset_title").unwrap_or(&Value::Null)));
+            out += &(te("password_reset_title"));
             out += "</div>\n      <div class=\"card-body\">\n        ";
             out += &render(root, "flash", locals_json, lang, stamp);
             out += "\n\n        <p class=\"dz87-5\">\n          ";
-            out += &(esc(table.get("password_reset_intro_direct").unwrap_or(&Value::Null)));
+            out += &(te("password_reset_intro_direct"));
             out += "\n        </p>\n        <form action=\"/forgot-password\" method=\"POST\" autocomplete=\"off\">\n          ";
             out += "\n          <input type=\"hidden\" name=\"form_rendered_at\" value=\"";
             out += &(esc(&json!(if truthy(get(&l,"formRenderedAt")) { text(get(&l,"formRenderedAt")) } else { format!("{}", now_ms() as i64) })));
             out += "\">\n\n          <!-- হানিপট — বট ডিটেকশন (ব্যাকএন্ড এই ফিল্ড চেক করে) -->\n          <div class=\"auth-honeypot im88-3\" aria-hidden=\"true\">\n            <label for=\"website\">Website</label>\n            <input type=\"text\" id=\"website\" name=\"website\" tabindex=\"-1\" autocomplete=\"off\">\n          </div>\n\n          <div class=\"form-group\">\n            <label class=\"form-label\" for=\"identifier\">";
-            out += &(esc(table.get("reset_identifier_label").unwrap_or(&Value::Null)));
+            out += &(te("reset_identifier_label"));
             out += "</label>\n            <input type=\"text\" id=\"identifier\" name=\"identifier\" class=\"form-input\" placeholder=\"";
-            out += &(esc(table.get("reset_identifier_placeholder").unwrap_or(&Value::Null)));
+            out += &(te("reset_identifier_placeholder"));
             out += "\"\n                   autocomplete=\"username\" autocapitalize=\"none\" spellcheck=\"false\" maxlength=\"254\" required>\n          </div>\n          <div class=\"form-group\">\n            <label class=\"form-label\" for=\"password\">";
-            out += &(esc(table.get("new_password").unwrap_or(&Value::Null)));
+            out += &(te("new_password"));
             out += "</label>\n            <input type=\"password\" id=\"password\" name=\"password\" class=\"form-input\" placeholder=\"";
-            out += &(esc(table.get("min_8_chars").unwrap_or(&Value::Null)));
+            out += &(te("min_8_chars"));
             out += "\"\n                   autocomplete=\"new-password\" required minlength=\"8\">\n          </div>\n          <div class=\"form-group\">\n            <label class=\"form-label\" for=\"confirmPassword\">";
-            out += &(esc(table.get("confirm_password_label").unwrap_or(&Value::Null)));
+            out += &(te("confirm_password_label"));
             out += "</label>\n            <input type=\"password\" id=\"confirmPassword\" name=\"confirmPassword\" class=\"form-input\" placeholder=\"••••••••\"\n                   autocomplete=\"new-password\" required minlength=\"8\">\n          </div>\n          ";
             if truthy(get(&l,"captcha")) {
             out += "\n          <div class=\"form-group\">\n            <label class=\"form-label\" for=\"captcha_answer\">";
-            out += &(esc(table.get("captcha_verify").unwrap_or(&Value::Null)));
+            out += &(te("captcha_verify"));
             out += " ";
             out += &(esc(get(get(&l,"captcha"),"question")));
             out += "</label>\n            <input type=\"text\" id=\"captcha_answer\" name=\"captcha_answer\" class=\"form-input\"\n                   placeholder=\"";
-            out += &(esc(table.get("captcha_answer_placeholder").unwrap_or(&Value::Null)));
+            out += &(te("captcha_answer_placeholder"));
             out += "\" inputmode=\"numeric\" autocomplete=\"off\" required>\n          </div>\n          ";
             }
             out += "\n\n          <button type=\"submit\" class=\"btn btn-primary dz87-6\">";
-            out += &(esc(table.get("save_password").unwrap_or(&Value::Null)));
+            out += &(te("save_password"));
             out += "</button>\n        </form>\n\n        <p class=\"dz87-7\">\n          <a class=\"dz87-8\" href=\"/reset-password/code\">";
-            out += &(esc(table.get("reset_have_code_link").unwrap_or(&Value::Null)));
+            out += &(te("reset_have_code_link"));
             out += "</a> · <a class=\"dz87-8\" href=\"/login\">";
-            out += &(esc(table.get("back_to_login").unwrap_or(&Value::Null)));
+            out += &(te("back_to_login"));
             out += "</a>\n        </p>\n      </div>\n    </div>\n  </div>\n</div>\n";
             out
         }
         "tickets-my-tickets" => {
-            let en = get(&l, "lang").as_str() == Some("en");
             let mut out = String::new();
             out += &render(root, "head", locals_json, lang, stamp);
             out += "\n";
@@ -3124,11 +3119,11 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "\n<style nonce=\"";
             out += &(esc(get(&l,"cspNonce")));
             out += "\">\n  .mt-wrap { padding: 14px 12px 90px; }\n  .mt-title { font-size: 1.3rem; font-weight: 800; margin-bottom: 14px; }\n  .mt-order { background: var(--bg-card); border: 1px solid var(--border-glass);\n    border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }\n  .mt-name { font-weight: 700; font-size: 14px; color: var(--text-main); }\n  .mt-meta { font-size: 12px; color: var(--text-muted); margin-top: 3px; }\n  .mt-status { display: inline-block; font-size: 10px; padding: 2px 8px; border-radius: 999px;\n    border: 1px solid var(--border-glass); color: var(--text-muted); margin-top: 8px; }\n  .mt-tickets { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }\n  .mt-ticket { text-align: center; }\n  .mt-ticket img { width: 110px; height: 110px; border-radius: 8px; background: #fff; }\n  .mt-code { font-size: 10px; color: var(--text-muted); margin-top: 4px; font-family: monospace; }\n  .mt-used { font-size: 10px; color: #ff6b6b; }\n  .mt-empty { text-align: center; padding: 48px 16px; color: var(--text-muted); font-size: 13px; }\n</style>\n\n<div class=\"mt-wrap\">\n  <div class=\"mt-title\">";
-            out += &(esc(&json!(or(table.get("tickets_my_tickets").unwrap_or(&Value::Null), "My tickets"))));
+            out += &(esc(&json!(t("tickets_my_tickets"))));
             out += "</div>\n\n  ";
             if get(&l,"orders").as_array().map_or(0, |a| a.len()) == 0 {
             out += "\n    <div class=\"mt-empty\">";
-            out += &(esc(&json!(or(table.get("tickets_none_yet").unwrap_or(&Value::Null), "You have no tickets yet."))));
+            out += &(esc(&json!(t("tickets_none_yet"))));
             out += "</div>\n  ";
             }
             out += "\n\n  ";
@@ -3179,7 +3174,6 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out
         }
         "games-play" => {
-            let en = get(&l, "lang").as_str() == Some("en");
             let mut out = String::new();
             out += &render(root, "head", locals_json, lang, stamp);
             out += "\n\n";
@@ -3190,7 +3184,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "\" aria-label=\"Back\">&#8592;</a>\n  <div class=\"play-name\">";
             out += &(esc(get(get(&l,"game"),"name")));
             out += "</div>\n  <div class=\"play-mode\">";
-            out += &(esc(&json!(if get(&l,"mode").as_str() == Some("demo") { "DEMO".into() } else { or(table.get("balance").unwrap_or(&Value::Null), "Real") })));
+            out += &(esc(&json!(if get(&l,"mode").as_str() == Some("demo") { "DEMO".into() } else { t("balance") })));
             out += "</div>\n</div>\n\n<div class=\"play-frame-wrap\">\n  ";
             out += "\n  <iframe class=\"play-frame\" src=\"";
             out += &(esc(get(&l,"launchUrl")));
@@ -3211,7 +3205,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "\n<style nonce=\"";
             out += &(esc(get(&l,"cspNonce")));
             out += "\">\n  .rs-box { margin: 14px 0 4px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border-glass); background: var(--bg-card, rgba(255,255,255,.04)); }\n  .rs-note { font-size: .84rem; line-height: 1.6; color: var(--text-muted); margin: 0; }\n  .rs-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }\n  .rs-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 12px;\n            border-radius: 12px; font-weight: 800; font-size: .86rem; text-decoration: none; color: #fff !important; -webkit-text-fill-color: #fff !important; }\n  .rs-btn i { font-size: 1.1rem; color: #fff !important; -webkit-text-fill-color: #fff !important; }\n  .rs-tg { background: linear-gradient(135deg, #2AABEE, #1E88D0); box-shadow: 0 8px 18px -8px rgba(42,171,238,.7); }\n  .rs-wa { background: linear-gradient(135deg, #25D366, #128C4A); box-shadow: 0 8px 18px -8px rgba(37,211,102,.7); }\n  .rs-ms { background: linear-gradient(135deg, #A033FF, #0084FF); box-shadow: 0 8px 18px -8px rgba(0,132,255,.7); }\n  .rs-call { background: linear-gradient(135deg, #F59E0B, #D97706); box-shadow: 0 8px 18px -8px rgba(245,158,11,.7); }\n  .rs-form { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-glass); }\n  .rs-form-title { font-weight: 800; font-size: .92rem; margin: 0 0 4px; color: var(--text-main); }\n  .rs-form textarea { width: 100%; min-height: 76px; resize: vertical; font: inherit; }\n  .rs-hp { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; overflow: hidden; }\n  .rs-send { width: 100%; justify-content: center; padding: 11px; margin-top: 8px; }\n</style>\n<div class=\"rs-box\">\n  <p class=\"rs-note\">";
-            out += &(esc(table.get(if any { "reset_support_note" } else { "reset_support_note_plain" }).unwrap_or(&Value::Null)));
+            out += &(te(if any { "reset_support_note" } else { "reset_support_note_plain" }));
             out += "</p>\n  ";
             if any {
             out += "\n    <div class=\"rs-row\">\n      ";
@@ -3219,7 +3213,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "\n        <a class=\"rs-btn rs-wa\" href=\"";
             out += &(esc(&json!(wa)));
             out += "\" target=\"_blank\" rel=\"noopener noreferrer\"><i class=\"fab fa-whatsapp\"></i>";
-            out += &(esc(table.get("reset_support_whatsapp").unwrap_or(&Value::Null)));
+            out += &(te("reset_support_whatsapp"));
             out += "</a>\n      ";
             }
             out += "\n      ";
@@ -3227,7 +3221,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "\n        <a class=\"rs-btn rs-tg\" href=\"";
             out += &(esc(get(&sup,"telegramUrl")));
             out += "\" target=\"_blank\" rel=\"noopener noreferrer\"><i class=\"fab fa-telegram\"></i>";
-            out += &(esc(table.get("reset_support_telegram").unwrap_or(&Value::Null)));
+            out += &(te("reset_support_telegram"));
             out += "</a>\n      ";
             }
             out += "\n      ";
@@ -3235,7 +3229,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "\n        <a class=\"rs-btn rs-ms\" href=\"";
             out += &(esc(get(&sup,"messengerUrl")));
             out += "\" target=\"_blank\" rel=\"noopener noreferrer\"><i class=\"fab fa-facebook-messenger\"></i>";
-            out += &(esc(table.get("reset_support_messenger").unwrap_or(&Value::Null)));
+            out += &(te("reset_support_messenger"));
             out += "</a>\n      ";
             }
             out += "\n      ";
@@ -3243,25 +3237,25 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "\n        <a class=\"rs-btn rs-call\" href=\"";
             out += &(esc(&json!(tel)));
             out += "\"><i class=\"fas fa-phone\"></i>";
-            out += &(esc(table.get("reset_support_call").unwrap_or(&Value::Null)));
+            out += &(te("reset_support_call"));
             out += "</a>\n      ";
             }
             out += "\n    </div>\n  ";
             }
             out += "\n\n  <form class=\"rs-form\" action=\"/forgot-password/message\" method=\"POST\" autocomplete=\"off\">\n    <p class=\"rs-form-title\">";
-            out += &(esc(table.get("reset_msg_title").unwrap_or(&Value::Null)));
+            out += &(te("reset_msg_title"));
             out += "</p>\n    <p class=\"rs-note\">";
-            out += &(esc(table.get("reset_msg_hint").unwrap_or(&Value::Null)));
+            out += &(te("reset_msg_hint"));
             out += "</p>\n    <div class=\"rs-hp\" aria-hidden=\"true\"><input type=\"text\" name=\"website\" tabindex=\"-1\" autocomplete=\"off\"></div>\n    <div class=\"form-group\">\n      <label class=\"form-label\" for=\"rs-identifier\">";
-            out += &(esc(table.get("reset_identifier_label").unwrap_or(&Value::Null)));
+            out += &(te("reset_identifier_label"));
             out += "</label>\n      <input type=\"text\" id=\"rs-identifier\" name=\"identifier\" class=\"form-input\" value=\"";
             out += &(esc(&json!(or(get(&l,"identifier"), ""))));
             out += "\"\n             placeholder=\"";
-            out += &(esc(table.get("reset_identifier_placeholder").unwrap_or(&Value::Null)));
+            out += &(te("reset_identifier_placeholder"));
             out += "\" autocomplete=\"username\" autocapitalize=\"none\" spellcheck=\"false\" maxlength=\"254\" required>\n    </div>\n    <textarea name=\"message\" class=\"form-input\" maxlength=\"300\" required placeholder=\"";
-            out += &(esc(table.get("reset_msg_placeholder").unwrap_or(&Value::Null)));
+            out += &(te("reset_msg_placeholder"));
             out += "\"></textarea>\n    <button type=\"submit\" class=\"btn btn-primary rs-send\"><i class=\"fas fa-paper-plane\"></i> ";
-            out += &(esc(table.get("reset_msg_send").unwrap_or(&Value::Null)));
+            out += &(te("reset_msg_send"));
             out += "</button>\n  </form>\n</div>\n";
             out
         }
@@ -3271,35 +3265,35 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "\n<style nonce=\"";
             out += &(esc(get(&l,"cspNonce")));
             out += "\">\n  .rpc-1 { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg-dark); }\n  .rpc-2 { width: 100%; max-width: 400px; padding: 1rem; }\n  .rpc-3 { justify-content: center; font-size: 1.2rem; }\n  .rpc-4 { color: var(--text-muted); font-size: .88rem; line-height: 1.6; margin-bottom: 1rem; }\n  .rpc-5 { width: 100%; justify-content: center; padding: 12px; }\n  .rpc-6 { text-align: center; margin-top: 1rem; color: var(--text-muted); font-size: .9rem; }\n  .rpc-7 { color: var(--secondary); }\n  .rpc-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .28em; text-transform: uppercase; text-align: center; font-size: 1.15rem; font-weight: 700; }\n</style>\n\n<div class=\"rpc-1\">\n  <div class=\"rpc-2\">\n    <div class=\"card glass\">\n      <div class=\"card-header rpc-3\">";
-            out += &(esc(table.get("reset_code_title").unwrap_or(&Value::Null)));
+            out += &(te("reset_code_title"));
             out += "</div>\n      <div class=\"card-body\">\n        ";
             out += &render(root, "flash", locals_json, lang, stamp);
             out += "\n        <p class=\"rpc-4\">";
-            out += &(esc(&json!(js_replace(&or(table.get("reset_code_intro").unwrap_or(&Value::Null), ""), "{n}", &string_of(l.get("ttlMinutes"))))));
+            out += &(esc(&json!(js_replace(&t("reset_code_intro"), "{n}", &string_of(l.get("ttlMinutes"))))));
             out += "</p>\n        ";
             out += &render(root, "reset-support", locals_json, lang, stamp);
             out += "\n        <form action=\"/reset-password/code\" method=\"POST\" autocomplete=\"off\">\n          <div class=\"form-group\">\n            <label class=\"form-label\" for=\"identifier\">";
-            out += &(esc(table.get("reset_identifier_label").unwrap_or(&Value::Null)));
+            out += &(te("reset_identifier_label"));
             out += "</label>\n            <input type=\"text\" id=\"identifier\" name=\"identifier\" class=\"form-input\" value=\"";
             out += &(esc(get(&l,"identifier")));
             out += "\"\n                   placeholder=\"";
-            out += &(esc(table.get("reset_identifier_placeholder").unwrap_or(&Value::Null)));
+            out += &(te("reset_identifier_placeholder"));
             out += "\" autocomplete=\"username\" autocapitalize=\"none\"\n                   spellcheck=\"false\" maxlength=\"254\" required>\n          </div>\n          <div class=\"form-group\">\n            <label class=\"form-label\" for=\"code\">";
-            out += &(esc(table.get("reset_code_label").unwrap_or(&Value::Null)));
+            out += &(te("reset_code_label"));
             out += "</label>\n            <input type=\"text\" id=\"code\" name=\"code\" class=\"form-input rpc-code\" placeholder=\"";
-            out += &(esc(table.get("reset_code_placeholder").unwrap_or(&Value::Null)));
+            out += &(te("reset_code_placeholder"));
             out += "\"\n                   autocomplete=\"one-time-code\" autocapitalize=\"characters\" spellcheck=\"false\" maxlength=\"12\" required>\n          </div>\n          <div class=\"form-group\">\n            <label class=\"form-label\" for=\"password\">";
-            out += &(esc(table.get("new_password").unwrap_or(&Value::Null)));
+            out += &(te("new_password"));
             out += "</label>\n            <input type=\"password\" id=\"password\" name=\"password\" class=\"form-input\" placeholder=\"";
-            out += &(esc(table.get("min_6_chars").unwrap_or(&Value::Null)));
+            out += &(te("min_6_chars"));
             out += "\"\n                   autocomplete=\"new-password\" required minlength=\"8\">\n          </div>\n          <div class=\"form-group\">\n            <label class=\"form-label\" for=\"confirmPassword\">";
-            out += &(esc(table.get("confirm_password_label").unwrap_or(&Value::Null)));
+            out += &(te("confirm_password_label"));
             out += "</label>\n            <input type=\"password\" id=\"confirmPassword\" name=\"confirmPassword\" class=\"form-input\" placeholder=\"••••••••\"\n                   autocomplete=\"new-password\" required minlength=\"8\">\n          </div>\n          <button type=\"submit\" class=\"btn btn-primary rpc-5\">";
-            out += &(esc(table.get("save_password").unwrap_or(&Value::Null)));
+            out += &(te("save_password"));
             out += "</button>\n        </form>\n        <p class=\"rpc-6\"><a class=\"rpc-7\" href=\"/forgot-password\">";
-            out += &(esc(table.get("reset_need_code_link").unwrap_or(&Value::Null)));
+            out += &(te("reset_need_code_link"));
             out += "</a></p>\n        <p class=\"rpc-6\"><a class=\"rpc-7\" href=\"/login\">";
-            out += &(esc(table.get("back_to_login").unwrap_or(&Value::Null)));
+            out += &(te("back_to_login"));
             out += "</a></p>\n      </div>\n    </div>\n  </div>\n</div>\n";
             out
         }
@@ -3335,9 +3329,9 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "\"";
             }
             out += ">\n  <span class=\"lb-head\"><span class=\"lb-title\">";
-            out += &(esc(table.get(&format!("lb_{kind}_title")).unwrap_or(&Value::Null)));
+            out += &(te(&format!("lb_{kind}_title")));
             out += "</span><span class=\"lb-sub\">";
-            out += &(esc(table.get(&format!("lb_{kind}_sub")).unwrap_or(&Value::Null)));
+            out += &(te(&format!("lb_{kind}_sub")));
             out += "</span></span>\n  <span class=\"lb-hero\" aria-hidden=\"true\">";
             for n in hero {
             out += "<img src=\"/images/lobby/";
@@ -3346,10 +3340,10 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             }
             out += "</span>\n  <span class=\"lb-cta\">";
             if suspended {
-            out += &(esc(table.get("auto_suspend_badge").unwrap_or(&Value::Null)));
+            out += &(te("auto_suspend_badge"));
             } else {
             out += "<i class=\"fas fa-play\" aria-hidden=\"true\"></i><b>";
-            out += &(esc(table.get("lb_enter").unwrap_or(&Value::Null)));
+            out += &(te("lb_enter"));
             out += "</b>";
             }
             out += "</span>\n  <span class=\"lb-tiles\">";
@@ -3357,7 +3351,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "<span class=\"lb-tile\"><img src=\"/images/lobby/";
             out += &(esc(&json!(*n)));
             out += ".webp\" alt=\"\" decoding=\"async\"><span>";
-            out += &(esc(table.get(&format!("lb_{}", n.replacen("es-", "", 1))).unwrap_or(&Value::Null)));
+            out += &(te(&format!("lb_{}", n.replacen("es-", "", 1))));
             out += "</span></span>";
             }
             out += "</span>\n</";
@@ -3439,7 +3433,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += &(esc(&json!(if js_num(tx.get("amount")) > 0.0 { "#10b981" } else { "#ef4444" })));
             out += "; font-weight:bold; font-size:16px; font-family: 'Teko', sans-serif;\">\n            ";
             out += &(esc(&json!(if js_num(tx.get("amount")) > 0.0 { "+" } else { "" })));
-            out += &(esc(&json!(locale_num(tx.get("amount"), true))));
+            out += &(esc(&json!(as_shown(tx.get("amount"), true))));
             out += "\n          </div>\n        </div>\n      ";
             }
             out += "\n    </div>\n  ";
@@ -3448,7 +3442,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "\n    <style nonce=\"";
             out += &(esc(get(&l,"cspNonce")));
             out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz60-1 { color: var(--text-main); font-size: 14px; }\n  .dz60-2 { color: var(--text-muted); font-size: 12px; }\n  .dz60-3 { text-align: center; padding: 40px; color: var(--text-muted); }\n  .dz60-4 { font-size: 48px; margin-bottom: 12px; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). A declaration was moved only when no !important rule in\n     the site CSS can match this element for that property. */\n  .ix60-1 { padding: 16px; padding-bottom: 100px; }\n  .ix60-2 { color: var(--text-main); text-decoration: none; font-size: 20px; }\n  .ix60-3 { color: var(--text-main); font-size: 18px; font-weight: bold; }\n  .ix60-4 { border-radius: 15px; padding: 16px; display: flex; align-items: center; justify-content: space-between; border: 1px solid var(--border-glass); }\n  .ix60-5 { width: 45px; height: 45px; border-radius: 12px; background: rgba(255,255,255,0.05); display: flex; align-items: center; justify-content: center; font-size: 20px; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im61-1 { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }\n  .im61-2 { display: flex; flex-direction: column; gap: 10px; }\n  .im61-3 { display: flex; align-items: center; gap: 15px; }\n      .tx-load-error { text-align:center; padding:40px; color:#f87171; }\n      .tx-load-error-icon { font-size:48px; margin-bottom:12px; }\n    </style>\n    <div id=\"txLoadError\" role=\"alert\" class=\"tx-load-error\">\n      <div class=\"tx-load-error-icon\">⚠️</div>\n      <div>";
-            out += &(esc(table.get("common_history_load_failed").unwrap_or(&Value::Null)));
+            out += &(te("common_history_load_failed"));
             out += "</div>\n    </div>\n  ";
             } else {
             out += "\n    <div class=\"dz60-3\">\n      <div class=\"dz60-4\">📭</div>\n      <div>";
@@ -3471,47 +3465,47 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "\n<style nonce=\"";
             out += &(esc(get(&l,"cspNonce")));
             out += "\">\n  .ck-wrap { padding: 14px 12px 90px; max-width: 520px; margin: 0 auto; }\n  .ck-title { font-size: 1.3rem; font-weight: 800; margin-bottom: 14px; }\n  .ck-box { background: var(--bg-card); border: 1px solid var(--border-glass);\n    border-radius: 14px; padding: 14px 16px; }\n  .ck-row { display: flex; justify-content: space-between; padding: 7px 0; font-size: 13px; }\n  .ck-row span:first-child { color: var(--text-muted); }\n  .ck-total { border-top: 1px solid var(--border-glass); margin-top: 8px; padding-top: 10px;\n    font-weight: 700; font-size: 15px; }\n  .ck-btn { width: 100%; margin-top: 14px; padding: 12px; border-radius: 12px; border: 0;\n    background: var(--gold); color: #000; font-weight: 700; cursor: pointer; }\n  .ck-btn[disabled] { background: rgba(255,255,255,.08); color: var(--text-muted); cursor: not-allowed; }\n  .ck-msg { margin-top: 12px; font-size: 13px; color: #ff6b6b; }\n  .ck-hint { font-size: 11px; color: var(--text-muted); margin-top: 10px; }\n  /* বোতামের চেহারায় একটা লিংক — ইনলাইন style অ্যাট্রিবিউট এড়াতে ক্লাস\n     (docs/CSP.md, style-src-attr হার্ডেনিং)। */\n  .ck-btn-link { display: block; text-align: center; text-decoration: none; line-height: 1.4; }\n</style>\n\n<div class=\"ck-wrap\">\n  <div class=\"ck-title\">";
-            out += &(esc(&json!(or(table.get("tickets_checkout").unwrap_or(&Value::Null), "Checkout"))));
+            out += &(esc(&json!(t("tickets_checkout"))));
             out += "</div>\n\n  <div class=\"ck-box\">\n    <div class=\"ck-row\"><span>";
-            out += &(esc(&json!(or(table.get("tickets_event").unwrap_or(&Value::Null), "Event"))));
+            out += &(esc(&json!(t("tickets_event"))));
             out += "</span><span>";
             out += &(esc(get(order,"title")));
             out += "</span></div>\n    <div class=\"ck-row\"><span>";
-            out += &(esc(&json!(or(table.get("tickets_category").unwrap_or(&Value::Null), "Category"))));
+            out += &(esc(&json!(t("tickets_category"))));
             out += "</span><span>";
             out += &(esc(get(order,"category_name")));
             out += "</span></div>\n    <div class=\"ck-row\"><span>";
-            out += &(esc(&json!(or(table.get("tickets_quantity").unwrap_or(&Value::Null), "Quantity"))));
+            out += &(esc(&json!(t("tickets_quantity"))));
             out += "</span><span>";
             out += &(esc(get(order,"qty")));
             out += "</span></div>\n    <div class=\"ck-row\"><span>";
-            out += &(esc(&json!(or(table.get("tickets_unit_price").unwrap_or(&Value::Null), "Unit price"))));
+            out += &(esc(&json!(t("tickets_unit_price"))));
             out += "</span><span>৳ ";
             out += &(esc(&json!(locale_num(order.get("unit_price"), true))));
             out += "</span></div>\n    <div class=\"ck-row ck-total\"><span>";
-            out += &(esc(&json!(or(table.get("total").unwrap_or(&Value::Null), "Total"))));
+            out += &(esc(&json!(t("total"))));
             out += "</span><span>৳ ";
             out += &(esc(&json!(locale_num(order.get("total"), true))));
             out += "</span></div>\n\n    <div class=\"ck-row\"><span>";
-            out += &(esc(table.get("balance").unwrap_or(&Value::Null)));
+            out += &(te("balance"));
             out += "</span><span>৳ ";
             out += &(esc(&json!(locale_num(l.get("balance"), true))));
             out += "</span></div>\n\n    ";
             if get(order,"status").as_str() == Some("paid") {
             out += "\n      <div class=\"ck-hint\">";
-            out += &(esc(&json!(or(table.get("tickets_already_paid").unwrap_or(&Value::Null), "This order is already paid."))));
+            out += &(esc(&json!(t("tickets_already_paid"))));
             out += "</div>\n      <a class=\"ck-btn ck-btn-link\" href=\"/tickets/my-tickets\">\n        ";
-            out += &(esc(&json!(or(table.get("tickets_my_tickets").unwrap_or(&Value::Null), "My tickets"))));
+            out += &(esc(&json!(t("tickets_my_tickets"))));
             out += "\n      </a>\n    ";
             } else {
             out += "\n      <button type=\"button\" class=\"ck-btn\" id=\"ckPay\"\n              ";
             out += &(esc(&json!(if balance < js_num(order.get("total")) { "disabled" } else { "" })));
             out += ">\n        ";
-            out += &(esc(&json!(if balance < js_num(order.get("total")) { or(table.get("balance_insufficient").unwrap_or(&Value::Null), "") } else { or(table.get("tickets_pay_from_balance").unwrap_or(&Value::Null), "Pay from balance") })));
+            out += &(esc(&json!(if balance < js_num(order.get("total")) { t("balance_insufficient") } else { t("tickets_pay_from_balance") })));
             out += "\n      </button>\n      ";
             if truthy(get(order,"reserved_until")) {
             out += "\n        <div class=\"ck-hint\">\n          ";
-            out += &(esc(&json!(or(table.get("tickets_hold_until").unwrap_or(&Value::Null), "Held until"))));
+            out += &(esc(&json!(t("tickets_hold_until"))));
             out += "\n          ";
             out += &(esc(&json!(gb_time(order.get("reserved_until")))));
             out += "\n        </div>\n      ";
@@ -3558,9 +3552,9 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "</div>\n      </div>\n      <div class=\"tk-cat-left\">\n        ";
             out += &(esc(&json!(num_str(js_num(c.get("available"))))));
             out += " ";
-            out += &(esc(&json!(or(table.get("tickets_available").unwrap_or(&Value::Null), "available"))));
+            out += &(esc(&json!(t("tickets_available"))));
             out += " ·\n        ";
-            out += &(esc(&json!(or(table.get("tickets_max_per_user").unwrap_or(&Value::Null), "max"))));
+            out += &(esc(&json!(t("tickets_max_per_user"))));
             out += " ";
             out += &(esc(get(c,"max_per_user")));
             out += "\n      </div>\n      <div class=\"tk-buy\">\n        <input class=\"tk-qty\" type=\"number\" min=\"1\" max=\"";
@@ -3574,15 +3568,15 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "\"\n                ";
             out += &(esc(&json!(if js_num(c.get("available")) < 1.0 { "disabled" } else { "" })));
             out += ">\n          ";
-            out += &(esc(&json!(if js_num(c.get("available")) < 1.0 { or(table.get("tickets_sold_out").unwrap_or(&Value::Null), "Sold out") } else { or(table.get("tickets_reserve").unwrap_or(&Value::Null), "Reserve") })));
+            out += &(esc(&json!(if js_num(c.get("available")) < 1.0 { t("tickets_sold_out") } else { t("tickets_reserve") })));
             out += "\n        </button>\n      </div>\n    </div>\n  ";
             }
             out += "\n\n  <div class=\"tk-note\">\n    ";
-            out += &(esc(&json!(or(table.get("tickets_reservation_note").unwrap_or(&Value::Null), "Reserved tickets are held for"))));
+            out += &(esc(&json!(t("tickets_reservation_note"))));
             out += " ";
             out += &(esc(get(&l,"reservationMinutes")));
             out += " ";
-            out += &(esc(&json!(or(table.get("minutes").unwrap_or(&Value::Null), "minutes"))));
+            out += &(esc(&json!(t("minutes"))));
             out += ".\n  </div>\n  <div class=\"tk-msg\" id=\"tkMsg\" hidden></div>\n</div>\n\n";
             out += &render(root, "bottom-nav", locals_json, lang, stamp);
             out += "\n\n<script type=\"application/json\" id=\"ticketEventConfig\">";
@@ -3915,7 +3909,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += &(t("abi_remove"));
                     out += "</button>\n              </form>\n            </td>\n          </tr>\n        ";
                     } out }; if rows.is_empty() { format!("<tr><td colspan=\"6\" class=\"text-center is-center is-muted\">{}</td></tr>", t("abi_no_rules")) } else { rows } });
-                out += "\n      </tbody>\n    </table>\n  </div>\n</div>\n`\n}) %>\n";
+                out += "\n      </tbody>\n    </table>\n  </div>\n</div>\n";
                 out };
             let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "bot-ip-rules", "title": t("ap5_ip_block_whitelist"), "active": "bot-monitoring", "body": body}));
             format!("\n{out}\n")
@@ -3965,10 +3959,10 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
                     out += "\n          <tr class=\"\">\n            <td class=\"sticky left-0\">";
             out += &(esc_html_q(get(p,"label")));
                     out += "</td>\n            ";
-{ let mut out = String::new(); for r in &roles { out += &format!("<td class=\"text-center is-center\">{}</td>", if truthy(get(get(r,"permissions"), &text(get(p,"key")))) { "<span class=\"u-success font-bold\">✅</span>" } else { "<span class=\"u-text-2\">—</span>" }); } out };
+                    out += &({ let mut out = String::new(); for r in &roles { out += &format!("<td class=\"text-center is-center\">{}</td>", if truthy(get(get(r,"permissions"), &text(get(p,"key")))) { "<span class=\"u-success font-bold\">✅</span>" } else { "<span class=\"u-text-2\">—</span>" }); } out });
                     out += "\n          </tr>\n        ";
                     } out });
-                out += "\n      </tbody>\n    </table>\n  </div>\n</div>\n`\n}) %>\n";
+                out += "\n      </tbody>\n    </table>\n  </div>\n</div>\n";
                 out };
             let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "roles-matrix", "title": t("ap5_permission_matrix"), "active": "roles", "body": body}));
             format!("\n{out}\n")
@@ -4036,7 +4030,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += &(locale_date(h.get("created_at"), true));
                     out += "</td>\n                </tr>\n            ";
                     } out }; if rows.is_empty() { format!("<tr><td colspan=\"6\" class=\"text-center is-center is-muted\">{}</td></tr>", t("ano_none")) } else { rows } });
-                out += "</tbody>\n        </table>\n        </div>\n    </div>\n</div>\n`\n%>\n<%- include('partials/admin-layout', { pageId: 'notifications', title: t('ano_page_title'), active: 'notifications', body }) %>\n";
+                out += "</tbody>\n        </table>\n        </div>\n    </div>\n</div>\n";
                 out };
             let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "notifications", "title": t("ano_page_title"), "active": "notifications", "body": body}));
             format!("\n{out}\n")
@@ -4090,7 +4084,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += &(if truthy(get(role,"is_system")) { String::new() } else { format!("\n          <form method=\"POST\" action=\"/admin/roles/{}/delete\" data-confirm=\"{}\" class=\"inline-flex\">\n            <button type=\"submit\" class=\"ui-btn ui-btn--soft-danger ui-btn--sm\"><i class=\"fas fa-trash\"></i> {}</button>\n          </form>", text(get(role,"id")), js_replace(&t("aro_delete_confirm"), "{name}", &esc_html_q(get(role,"name"))), t("ap5_delete")) });
                     out += "\n        </div>\n      </div>\n    ";
                     } out }; if rows.is_empty() { format!("<p class=\"u-text-2 text-center py-10 col-span-2\">{}</p>", t("aro_no_roles")) } else { rows } });
-                out += "\n  </div>\n</div>\n<script src=\"/js/views/admin-file-form.js\"></script>\n`\n}) %>\n";
+                out += "\n  </div>\n</div>\n<script src=\"/js/views/admin-file-form.js\"></script>\n";
                 out };
             let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "roles", "title": t("ap5_roles_permissions"), "active": "roles", "body": body}));
             format!("\n{out}\n")
@@ -4145,7 +4139,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
                 out += &(t("ap5_send"));
                 out += "</button>\n            </div>\n        </div>\n    </div>\n</div>\n\n<script type=\"application/json\" id=\"admin-supportConfig\">";
                 out += &(js_json(&json!({"tickets": tickets_data})).replace('<', "\\u003c"));
-                out += "</script>\n<script src=\"/js/views/admin-support.js\"></script>\n` \n}) %>\n";
+                out += "</script>\n<script src=\"/js/views/admin-support.js\"></script>\n";
                 out };
             let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "support", "title": t("ap5_support_tickets"), "active": "support", "body": body}));
             format!("\n{out}\n")
@@ -5470,6 +5464,10 @@ fn data_table(root: &Path, l: &Value, lang: &str, stamp: &str, t: &dyn Fn(&str) 
     out
 }
 /// intl.js Number#toLocaleString('en-US'|'bn-BD') (ভগ্নাংশ সর্বোচ্চ ৩ ঘর)
+/// `v.toLocaleString()`, Number() ছাড়া: ডাটাবেসের টাকা লেখা হয়ে আসে, আর লেখা যেমন আছে তেমনই থাকে
+fn as_shown(v: Option<&Value>, en: bool) -> String {
+    v.and_then(Value::as_str).map_or_else(|| locale_num(v, en), String::from)
+}
 fn locale_num(v: Option<&Value>, en: bool) -> String {
     let n = js_num(v);
     if n.is_nan() { return "NaN".into(); }

@@ -271,7 +271,7 @@ impl Reads {
             bets: Counter::default(),
             accas: Counter::default(),
             texts: Languages::new(root),
-            origins: std::iter::once(var("PUBLIC_APP_URL")).chain(var("ALLOWED_ORIGINS").split(',').map(String::from)).filter_map(|u| origin_of(&u)).collect(),
+            origins: std::iter::once(var("PUBLIC_APP_URL")).chain(var("ALLOWED_ORIGINS").split(',').map(String::from)).chain(crate::guard::admin_origin(&var("ADMIN_HOST"))).filter_map(|u| origin_of(&u)).collect(),
             switches: Mutex::default(),
             live: tokio::sync::Mutex::default(),
             tournaments: tokio::sync::Mutex::default(),
