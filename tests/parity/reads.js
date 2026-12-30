@@ -31,7 +31,7 @@ const cookieOf = (sid, secret) => `connect.sid=${encodeURIComponent(sign(sid, se
 async function newUser(over = {}) {
   const u = { username: `${TAG}${crypto.randomBytes(3).toString('hex')}`, coins: '1234.50', role: 'user', ...over };
   const keys = Object.keys(u);
-  return (await pool.query(`INSERT INTO users (password, phone, ${keys.join(', ')}) VALUES ('x', $1, ${keys.map((_, i) => `$${i + 2}`).join(', ')}) RETURNING id, role, coins::text`, [await require('./phone')((...a) => pool.query(...a), '019'), ...Object.values(u)])).rows[0];
+  return (await pool.query(`INSERT INTO users (password, phone, ${keys.join(', ')}) VALUES ('x', $1, ${keys.map((_, i) => `$${i + 2}`).join(', ')}) RETURNING id, role, coins::text`, [`019${String(crypto.randomInt(1e8)).padStart(8, '0')}`, ...Object.values(u)])).rows[0];
 }
 async function newSession(user, over = {}) {
   const sid = crypto.randomBytes(18).toString('base64url'); const ms = user ? 30 * DAY : 2 * 3600000;

@@ -30,10 +30,14 @@ function send(base, method, path, { cookie, body, type, headers = {} } = {}) {
 const FORM = 'application/x-www-form-urlencoded';
 const claim = (base, u, path, fields = {}, opt = {}) => send(base, 'POST', path, { cookie: u.cookie, body: new URLSearchParams({ _csrf: CSRF, ...fields }).toString(), type: FORM, ...opt, headers: { origin: SITE.origin, accept: 'text/html,application/xhtml+xml', ...(opt.headers || {}) } });
 
+/** নতুন ফোন নম্বর: এলোমেলো জায়গা থেকে পরপর, যাতে এক টেস্টের হাজারো ইউজারে একই নম্বর দুবার না আসে */
+let dial = crypto.randomInt(1e8);
+const phone = (prefix) => `${prefix}${String((dial = (dial + 1) % 1e8)).padStart(8, '0')}`;
+
 let n = 0;
 async function newUser(over = {}, sess = {}) {
   const u = { username: `${TAG}${(n++).toString(36)}`, coins: '100.10', ...over }; const keys = Object.keys(u);
-  const row = (await q(`INSERT INTO users (password, phone, ${keys.join(', ')}) VALUES ('x', $1, ${keys.map((_, i) => `$${i + 2}`).join(', ')}) RETURNING id, role, coins::text`, [await require('./phone')(q, '018'), ...Object.values(u)])).rows[0];
+  const row = (await q(`INSERT INTO users (password, phone, ${keys.join(', ')}) VALUES ('x', $1, ${keys.map((_, i) => `$${i + 2}`).join(', ')}) RETURNING id, role, coins::text`, [phone('018'), ...Object.values(u)])).rows[0];
   const sid = crypto.randomBytes(18).toString('base64url'); const ms = 30 * 86400000;
   await q("INSERT INTO user_sessions (sid, sess, expire) VALUES ($1, $2, NOW() + INTERVAL '1 hour')", [sid, JSON.stringify({ cookie: { originalMaxAge: ms, expires: new Date(Date.now() + ms).toISOString(), httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/' }, csrfSecret: CSRF, user: { id: row.id, role: row.role, coins: row.coins, username: 'x' }, langRestored: true, lang: 'bn', ...sess })]);
   const sig = crypto.createHmac('sha256', process.env.SESSION_SECRET).update(sid).digest('base64').replace(/=+$/, '');
@@ -95,4 +99,4 @@ const finish = (title, clean = async () => {}) => async (err) => {
   process.exit(failures.length ? 1 : 0);
 };
 
-module.exports = { RUST, NODE, SITE, TAG, CSRF, TODAY, FORM, q, ok, send, claim, newUser, snapshot, shape, twins, deposit, paidOnce, unpaid, finish };
+module.exports = { RUST, NODE, SITE, TAG, CSRF, TODAY, FORM, q, ok, send, claim, newUser, phone, snapshot, shape, twins, deposit, paidOnce, unpaid, finish };
