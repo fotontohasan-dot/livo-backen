@@ -40,7 +40,7 @@ const total = (table) => async () => one(`SELECT COUNT(*)::int AS n FROM ${table
 const insert = (sql, args = () => []) => async (side) => ({ id: (await one(`${sql} RETURNING id`, args(side))).id });
 
 let raised = false; // ফাঁকা ডাটাবেসে অ্যাডমিনের id ১, ২ হলে মেলানোর সময় সব ১, ২-ই বদলে যায়
-const adminPair = async (over, sess) => { if (!raised) { raised = true; await raise(['users'], 900000); } const out = [await newAdmin(over, sess), await newAdmin(over, sess)]; for (const a of out) a.name = (await one('SELECT username FROM users WHERE id = $1', [a.id])).username; return out; };
+const adminPair = async (over, sess) => { if (!raised) { raised = true; await raise(['users'], 950000); } const out = [await newAdmin(over, sess), await newAdmin(over, sess)]; for (const a of out) a.name = (await one('SELECT username FROM users WHERE id = $1', [a.id])).username; return out; };
 /** ছোট id (১০, ৮১ ...) অন্য লেখার সাথে গুলিয়ে যায়, তাই ক্রম বড় সংখ্যা থেকে; পেছায় না, নইলে মোছা ইউজারের id ও পুরনো খাতা আবার জোড়া লাগে */
 const raise = async (tables, base = 700000) => { for (const [i, t] of tables.entries()) { const s = (await one("SELECT pg_get_serial_sequence($1, 'id') AS s", [t])).s; await q(`SELECT setval('${s}', GREATEST((SELECT last_value FROM ${s}), (SELECT COALESCE(MAX(id), 0) FROM ${t}), ${base + i * 20000}))`); } };
 const member = async (over) => { const u = await newUser(typeof over === 'object' ? over : {}); const r = await one('SELECT username, phone FROM users WHERE id = $1', [u.id]); return { id: u.id, sid: u.sid, tokens: [[r.username, 'USER'], [r.phone, 'OLD']] }; };
