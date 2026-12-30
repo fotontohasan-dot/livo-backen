@@ -101,6 +101,18 @@ const CONVERTED: &[(&str, &str)] = &[
     ("admin/role-edit.ejs", "admin-role-edit"),
     ("profile/app-download.ejs", "profile-app-download-page"),
     ("news-detail.ejs", "news-detail"),
+    ("admin/activity.ejs", "admin-activity"),
+    ("admin/news.ejs", "admin-news"),
+    ("admin/promotions.ejs", "admin-promotions"),
+    ("admin/withdrawal-window.ejs", "admin-withdrawal-window"),
+    ("admin/vip-history.ejs", "admin-vip-history"),
+    ("admin/queues.ejs", "admin-queues"),
+    ("admin/bonuses.ejs", "admin-bonuses"),
+    ("admin/login.ejs", "admin-login"),
+    ("admin/2fa-setup.ejs", "admin-2fa-setup"),
+    ("forgot-password.ejs", "forgot-password"),
+    ("tickets/my-tickets.ejs", "tickets-my-tickets"),
+    ("games/play.ejs", "games-play"),
 ];
 
 
@@ -115,6 +127,13 @@ pub fn shim(name: &str) -> String {
         "admin-legacy-admins" | "admin-user-roles" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('user-roles') : null",
         "admin-cron-job-logs" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('cron-jobs') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
         "admin-role-edit" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('roles') : null",
+        "admin-activity" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('activity') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-news" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('news') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-promotions" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('promotions') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-withdrawal-window" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('withdrawal-window') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-vip-history" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('vip') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-queues" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('queues') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-bonuses" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('bonuses') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
         _ => "",
     };
     format!("<%- __partial({name:?}, JSON.stringify(Object.assign({{}}, locals, {{__canHealth: typeof adminCan === 'function' ? adminCan('system_diagnostics_view') : true{extra}}})), locals.lang || 'bn', typeof __STAMP !== 'undefined' ? __STAMP : '') %>")
@@ -2331,6 +2350,805 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "role-edit", "title": title, "active": "roles", "body": body}));
             format!("\n{out}\n")
         }
+        "admin-activity" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut out = String::new();
+            out += &admin_layout(root, &l, lang, stamp, json!({"pageId": "activity", "part": "open", "title": t("admin_title_activity_log"), "active": "activity", "pageHeader": {"phTitle": t("aac_title"), "phSubtitle": t("aac_sub")}}));
+            out += "\n  \n    \n    \n      \n      \n\n      <form class=\"activity-filters\" method=\"GET\" action=\"/admin/activity\">\n        <div class=\"ui-filterbar__search\">\n          <i class=\"fas fa-search\"></i>\n          <input class=\"ui-input\" type=\"text\" name=\"q\" placeholder=\"";
+            out += &(te("admin_search_admin_or_details"));
+            out += "\" value=\"";
+            out += &(esc(&json!(or(get(get(&l,"filters"),"q"), ""))));
+            out += "\">\n        </div>\n        <select class=\"ui-select dz14-1\" name=\"action_type\" data-auto-submit>\n          <option value=\"\">";
+            out += &(te("admin_filter_all_action_types"));
+            out += "</option>\n          ";
+            for actionType in get(&l,"actionTypes").as_array().cloned().unwrap_or_default() { let actionType = &actionType;
+            out += "\n            <option value=\"";
+            out += &(esc(actionType));
+            out += "\" ";
+            out += &(if strict_eq(get(&l,"filters").get("action_type"), Some(actionType)) { "selected".to_string() } else { String::new() });
+            out += ">";
+            out += &(esc(actionType));
+            out += "</option>\n          ";
+            }
+            out += "\n        </select>\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary\"><i class=\"fas fa-filter\"></i> ";
+            out += &(te("admin_btn_filter"));
+            out += "</button>\n        <a class=\"ui-btn btn-secondary\" href=\"/admin/activity/export.csv?q=";
+            out += &(esc(&json!(encode_uri(&or(get(get(&l,"filters"),"q"), "")))));
+            out += "&action_type=";
+            out += &(esc(&json!(encode_uri(&or(get(get(&l,"filters"),"action_type"), "")))));
+            out += "\">\n          <i class=\"fas fa-download\"></i> ";
+            out += &(te("admin_btn_export_csv"));
+            out += "\n        </a>\n      </form>\n\n      <div class=\"ui-card\">\n        <div class=\"ui-card__head\">";
+            out += &(te("admin_recent_activity"));
+            out += "</div>\n        ";
+            if get(&l,"logs").as_array().is_some_and(|a| !a.is_empty()) {
+            out += "\n          ";
+            for row in get(&l,"logs").as_array().cloned().unwrap_or_default() { let row = &row;
+            out += "\n            <div class=\"log-row\">\n              <div class=\"log-icon\"><i class=\"fas fa-bolt\"></i></div>\n              <div class=\"dz14-2\">\n                <div class=\"dz14-3\">\n                  <span class=\"dz14-4\">@";
+            out += &(esc(&json!(or(get(row,"admin_username"), "system"))));
+            out += "</span>\n                  &nbsp;<span class=\"ui-badge ui-badge--warning dz14-5\">";
+            out += &(esc(get(row,"action_type")));
+            out += "</span>\n                </div>\n                <div class=\"dz14-6\">";
+            out += &(esc(&json!(or(get(row,"details"), ""))));
+            out += "</div>\n                <div class=\"dz14-7\">\n                  ";
+            out += &(esc(&json!(if truthy(get(row,"created_at")) { if en { gb_datetime(row.get("created_at")) } else { locale_date(row.get("created_at"), false) } } else { String::new() })));
+            out += " ";
+            out += &(esc(&json!(if truthy(get(row,"ip_address")) { format!("· {}", text(get(row,"ip_address"))) } else { String::new() })));
+            out += "\n                </div>\n              </div>\n            </div>\n          ";
+            }
+            out += "\n        ";
+            } else {
+            out += "\n          <div class=\"ui-empty\">";
+            out += &(te("admin_empty_activity"));
+            out += "</div>\n        ";
+            }
+            out += "\n      </div>\n    \n  \n";
+            out += &admin_layout(root, &l, lang, stamp, json!({"part": "close", "__resolved": get(&l, "__resolvedClose")}));
+            out += "\n";
+            out
+        }
+        "admin-news" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut out = String::new();
+            out += &admin_layout(root, &l, lang, stamp, json!({"pageId": "news", "part": "open", "title": t("admin_title_news"), "active": "news", "pageHeader": {"phTitle": t("anw_title"), "phSubtitle": t("anw_sub")}}));
+            out += "\n  \n    \n    \n      \n      \n\n      <div class=\"ui-card dz16-1\">\n        <div class=\"dz16-2\"><i class=\"fas fa-newspaper dz16-3\"></i> ";
+            out += &(te("admin_news_add_heading"));
+            out += "</div>\n        <form class=\"dz16-4\" method=\"POST\" action=\"/admin/news/add\">\n          <input class=\"ui-input\" type=\"text\" name=\"title\" placeholder=\"";
+            out += &(te("admin_col_title"));
+            out += "\" required>\n          <textarea class=\"ui-input\" name=\"content\" rows=\"4\" placeholder=\"";
+            out += &(te("admin_col_details"));
+            out += "\"></textarea>\n          <input class=\"ui-input\" type=\"text\" name=\"image_url\" placeholder=\"";
+            out += &(te("admin_field_image_url_optional"));
+            out += "\">\n          <input class=\"ui-input\" type=\"text\" name=\"sport\" placeholder=\"";
+            out += &(te("admin_field_sport_optional"));
+            out += "\">\n          <button type=\"submit\" class=\"ui-btn ui-btn--primary\"><i class=\"fas fa-plus\"></i> ";
+            out += &(te("admin_btn_post"));
+            out += "</button>\n        </form>\n      </div>\n\n      <div class=\"ui-card\">\n        <div class=\"ui-card__head\">";
+            out += &(te("admin_news_all"));
+            out += "</div>\n        ";
+            if get(&l,"newsList").as_array().is_some_and(|a| !a.is_empty()) {
+            out += "\n          ";
+            for n in get(&l,"newsList").as_array().cloned().unwrap_or_default() { let n = &n;
+            out += "\n            <div class=\"news-row\">\n              ";
+            if truthy(get(n,"image_url")) {
+            out += "<img alt=\"\" src=\"";
+            out += &(esc(get(n,"image_url")));
+            out += "\" data-img-fallback=\"hide\">";
+            }
+            out += "\n              <div class=\"dz16-5\">\n                <div class=\"dz16-6\">";
+            out += &(esc(get(n,"title")));
+            out += "</div>\n                <div class=\"dz16-7\">\n                  ";
+            out += &(esc(&json!(or(get(n,"sport"), &t("anw_general")))));
+            out += " · ";
+            out += &(esc(&json!(or(get(n,"views"), "0"))));
+            out += " ";
+            out += &(te("anw_views"));
+            out += " · ";
+            out += &(esc(&json!(if truthy(get(n,"created_at")) { if en { gb_day(n.get("created_at")) } else { locale_day(n.get("created_at"), false) } } else { "—".into() })));
+            out += "\n                </div>\n                <div class=\"dz16-8\">\n                  ";
+            out += &(esc(&json!(slice120(&or(get(n,"content"), "")))));
+            out += &(if utf16_len(&or(get(n,"content"), "")) > 120 { "...".to_string() } else { String::new() });
+            out += "\n                </div>\n              </div>\n              <form method=\"POST\" action=\"/admin/news/";
+            out += &(esc(get(n,"id")));
+            out += "/delete\" data-confirm=\"";
+            out += &(te("abk_delete_short"));
+            out += "\">\n                <button class=\"ui-btn ui-btn--sm ui-btn--soft-danger\" type=\"submit\" aria-label=\"";
+            out += &(te("admin_ui_delete"));
+            out += "\" title=\"";
+            out += &(te("admin_ui_delete"));
+            out += "\"><i class=\"fas fa-trash\"></i></button>\n              </form>\n            </div>\n          ";
+            }
+            out += "\n        ";
+            } else {
+            out += "\n          <div class=\"ui-empty\">";
+            out += &(te("admin_empty_news"));
+            out += "</div>\n        ";
+            }
+            out += "\n      </div>\n    \n  \n";
+            out += &admin_layout(root, &l, lang, stamp, json!({"part": "close", "__resolved": get(&l, "__resolvedClose")}));
+            out += "\n";
+            out
+        }
+        "admin-promotions" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut out = String::new();
+            out += &admin_layout(root, &l, lang, stamp, json!({"pageId": "promotions", "part": "open", "title": t("admin_title_promotions"), "active": "promotions", "pageHeader": {"phTitle": t("apr_title"), "phSubtitle": t("apr_sub")}}));
+            out += "\n  \n    \n    \n      \n      \n\n      <div class=\"ui-card dz20-1\">\n        <div class=\"dz20-2\"><i class=\"fas fa-plus-circle dz20-3\"></i> ";
+            out += &(te("admin_promo_add_heading"));
+            out += "</div>\n        <form class=\"dz20-4\" method=\"POST\" action=\"/admin/promotions/add\">\n          <input class=\"ui-input\" type=\"text\" name=\"title\" placeholder=\"";
+            out += &(te("admin_field_banner_title_optional"));
+            out += "\">\n          <input class=\"ui-input\" type=\"text\" name=\"image_url\" placeholder=\"";
+            out += &(te("admin_field_image_url"));
+            out += "\" required>\n          <input class=\"ui-input\" type=\"text\" name=\"link_url\" placeholder=\"";
+            out += &(te("admin_field_click_link_optional"));
+            out += "\">\n          <input class=\"ui-input\" type=\"number\" name=\"position\" placeholder=\"";
+            out += &(te("admin_field_position_number"));
+            out += "\" value=\"0\">\n          <button type=\"submit\" class=\"ui-btn ui-btn--primary\"><i class=\"fas fa-plus\"></i> ";
+            out += &(te("admin_btn_add"));
+            out += "</button>\n        </form>\n      </div>\n\n      <div class=\"promo-grid\">\n        ";
+            if get(&l,"promotions").as_array().is_some_and(|a| !a.is_empty()) {
+            out += "\n          ";
+            for p in get(&l,"promotions").as_array().cloned().unwrap_or_default() { let p = &p;
+            out += "\n            <div class=\"ui-card promo-card\">\n              <img alt=\"\" src=\"";
+            out += &(esc(get(p,"image_url")));
+            out += "\" data-img-fallback=\"fade\">\n              <div class=\"promo-body\">\n                <div class=\"dz20-5\">";
+            out += &(esc(&json!(or(get(p,"title"), &t("apr_no_title")))));
+            out += "</div>\n                <div class=\"dz20-6\">";
+            out += &(te("apr_position"));
+            out += " ";
+            out += &(esc(get(p,"position")));
+            out += " · ";
+            out += &(esc(&json!(if truthy(get(p,"active")) { t("tg_active") } else { t("snt_inactive") })));
+            out += "</div>\n                <div class=\"promo-actions\">\n                  <form method=\"POST\" action=\"/admin/promotions/";
+            out += &(esc(get(p,"id")));
+            out += "/toggle\">\n                    <button class=\"ui-btn ui-btn--sm ";
+            out += &(if truthy(get(p,"active")) { "ui-btn--soft-success".to_string() } else { String::new() });
+            out += "\" type=\"submit\">";
+            out += &(esc(&json!(if truthy(get(p,"active")) { t("tg_active") } else { t("snt_inactive") })));
+            out += "</button>\n                  </form>\n                  <form method=\"POST\" action=\"/admin/promotions/";
+            out += &(esc(get(p,"id")));
+            out += "/delete\" data-confirm=\"";
+            out += &(te("abk_delete_short"));
+            out += "\">\n                    <button class=\"ui-btn ui-btn--sm ui-btn--soft-danger\" type=\"submit\"><i class=\"fas fa-trash\"></i></button>\n                  </form>\n                </div>\n              </div>\n            </div>\n          ";
+            }
+            out += "\n        ";
+            } else {
+            out += "\n          <div class=\"ui-empty dz20-7\">";
+            out += &(te("admin_empty_promotions"));
+            out += "</div>\n        ";
+            }
+            out += "\n      </div>\n    \n  \n";
+            out += &admin_layout(root, &l, lang, stamp, json!({"part": "close", "__resolved": get(&l, "__resolvedClose")}));
+            out += "\n";
+            out
+        }
+        "admin-withdrawal-window" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut out = String::new();
+            out += &admin_layout(root, &l, lang, stamp, json!({"pageId": "withdrawal-window", "part": "open", "title": t("admin_withdrawal_window_title"), "active": "withdrawal-window", "pageHeader": {"phTitle": t("admin_withdrawal_window_title"), "phSubtitle": t("admin_withdrawal_window_subtitle")}}));
+            out += "\n  \n    \n    \n      \n      \n\n      ";
+            if truthy(get(&l,"state")) {
+            out += "\n        <div class=\"ww-status ";
+            out += &(if truthy(get(get(&l,"state"),"open")) { "ww-open".to_string() } else { "ww-closed".to_string() });
+            out += "\" role=\"status\">\n          <b>\n            <i class=\"fas ";
+            out += &(if truthy(get(get(&l,"state"),"open")) { "fa-lock-open".to_string() } else { "fa-lock".to_string() });
+            out += "\"></i>\n            ";
+            out += &(esc(&json!(if truthy(get(get(&l,"state"),"open")) { t("withdraw_window_status_open") } else { t("withdraw_window_status_closed") })));
+            out += "\n          </b>\n          ";
+            out += &(esc(table.get("withdraw_window_current_time").unwrap_or(&Value::Null)));
+            out += ": ";
+            out += &(esc(&json!(or(get(get(&l,"state"),"nowText"), "—"))));
+            out += " (";
+            out += &(esc(get(get(&l,"state"),"timezone")));
+            out += ")\n          ";
+            if !truthy(get(get(&l,"state"),"open")) && truthy(get(get(&l,"state"),"reopensAtText")) {
+            out += "\n            — ";
+            out += &(esc(table.get("withdraw_window_reopens_at").unwrap_or(&Value::Null)));
+            out += " ";
+            out += &(esc(get(get(&l,"state"),"reopensAtText")));
+            out += "\n          ";
+            }
+            out += "\n        </div>\n      ";
+            }
+            out += "\n\n      <div class=\"ui-card dz45-1\">\n        <form method=\"POST\" action=\"/payment/admin/withdrawal-window\">\n          <input type=\"hidden\" name=\"_csrf\" value=\"";
+            out += &(esc(&json!(or(get(&l,"csrfToken"), ""))));
+            out += "\">\n\n          <div class=\"dz45-2\">\n            <i class=\"fas fa-toggle-on dz45-3\"></i> ";
+            out += &(esc(table.get("withdraw_window_mode_label").unwrap_or(&Value::Null)));
+            out += "\n          </div>\n          <div class=\"ww-modes dz45-4\">\n            <label class=\"ww-mode\">\n              <input type=\"radio\" name=\"mode\" value=\"auto\" ";
+            out += &(if !truthy(get(&l,"config")) || get(get(&l,"config"),"mode").as_str() == Some("auto") { "checked".to_string() } else { String::new() });
+            out += ">\n              <span>";
+            out += &(esc(table.get("withdraw_window_mode_auto").unwrap_or(&Value::Null)));
+            out += "\n                <small>";
+            out += &(esc(table.get("withdraw_window_mode_auto_hint").unwrap_or(&Value::Null)));
+            out += "</small>\n              </span>\n            </label>\n            <label class=\"ww-mode\">\n              <input type=\"radio\" name=\"mode\" value=\"open\" ";
+            out += &(if truthy(get(&l,"config")) && get(get(&l,"config"),"mode").as_str() == Some("open") { "checked".to_string() } else { String::new() });
+            out += ">\n              <span>";
+            out += &(esc(table.get("withdraw_window_mode_open").unwrap_or(&Value::Null)));
+            out += "\n                <small>";
+            out += &(esc(table.get("withdraw_window_mode_open_hint").unwrap_or(&Value::Null)));
+            out += "</small>\n              </span>\n            </label>\n            <label class=\"ww-mode\">\n              <input type=\"radio\" name=\"mode\" value=\"closed\" ";
+            out += &(if truthy(get(&l,"config")) && get(get(&l,"config"),"mode").as_str() == Some("closed") { "checked".to_string() } else { String::new() });
+            out += ">\n              <span>";
+            out += &(esc(table.get("withdraw_window_mode_closed").unwrap_or(&Value::Null)));
+            out += "\n                <small>";
+            out += &(esc(table.get("withdraw_window_mode_closed_hint").unwrap_or(&Value::Null)));
+            out += "</small>\n              </span>\n            </label>\n          </div>\n\n          <div class=\"ww-grid\">\n            <div class=\"ww-field\">\n              <label for=\"wwStart\">";
+            out += &(esc(table.get("withdraw_window_start_label").unwrap_or(&Value::Null)));
+            out += "</label>\n              <input class=\"ui-input ww-input\" id=\"wwStart\" type=\"time\" name=\"start\"\n                     value=\"";
+            out += &(esc(&json!(if truthy(get(&l,"config")) { text(get(get(get(&l,"config"),"start"),"text")) } else { "23:00".into() })));
+            out += "\" required>\n            </div>\n            <div class=\"ww-field\">\n              <label for=\"wwEnd\">";
+            out += &(esc(table.get("withdraw_window_end_label").unwrap_or(&Value::Null)));
+            out += "</label>\n              <input class=\"ui-input ww-input\" id=\"wwEnd\" type=\"time\" name=\"end\"\n                     value=\"";
+            out += &(esc(&json!(if truthy(get(&l,"config")) { text(get(get(get(&l,"config"),"end"),"text")) } else { "07:00".into() })));
+            out += "\" required>\n            </div>\n            <div class=\"ww-field\">\n              <label for=\"wwTz\">";
+            out += &(esc(table.get("withdraw_window_timezone_label").unwrap_or(&Value::Null)));
+            out += "</label>\n              <input class=\"ui-input ww-input\" id=\"wwTz\" type=\"text\" name=\"timezone\"\n                     value=\"";
+            out += &(esc(&json!(if truthy(get(&l,"config")) { text(get(get(&l,"config"),"timezone")) } else { "Asia/Dhaka".into() })));
+            out += "\" required>\n            </div>\n          </div>\n\n          <div class=\"dz45-5\">\n            <button class=\"ui-btn\" type=\"submit\"><i class=\"fas fa-save\"></i> ";
+            out += &(esc(table.get("save").unwrap_or(&Value::Null)));
+            out += "</button>\n          </div>\n\n          <p class=\"ww-note\">";
+            out += &(esc(table.get("withdraw_window_note").unwrap_or(&Value::Null)));
+            out += "</p>\n        </form>\n      </div>\n    \n  \n";
+            out += &admin_layout(root, &l, lang, stamp, json!({"part": "close", "__resolved": get(&l, "__resolvedClose")}));
+            out += "\n";
+            out
+        }
+        "admin-vip-history" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut out = String::new();
+            out += &admin_layout(root, &l, lang, stamp, json!({"pageId": "vip-history", "part": "open", "title": t("admin_title_vip_history"), "active": "vip", "pageHeader": {"phTitle": t("avh_title"), "phSubtitle": t("avh_sub")}}));
+            out += "\n  \n    \n    \n      \n      \n\n      <a class=\"dz7-1\" href=\"/admin/vip\"><i class=\"fas fa-arrow-left\"></i> ";
+            out += &(te("admin_back_to_vip"));
+            out += "</a>\n\n      <div class=\"ui-card dz7-2\">\n        <div class=\"ui-card__head\">";
+            out += &(te("viph_reward_history"));
+            out += " (";
+            out += &(te("viph_total_label"));
+            out += " ";
+            out += &(esc(get(get(&l,"rewardHistory"),"total")));
+            out += ")</div>\n        <div class=\"dz7-3\">\n          <table class=\"ui-table ui-table--cards\">\n            <thead><tr><th>";
+            out += &(te("admin_col_user"));
+            out += "</th><th>";
+            out += &(te("admin_col_vip_level"));
+            out += "</th><th>";
+            out += &(te("admin_col_type"));
+            out += "</th><th>";
+            out += &(te("admin_col_amount"));
+            out += "</th><th>";
+            out += &(te("admin_col_description"));
+            out += "</th><th>";
+            out += &(te("admin_col_date"));
+            out += "</th></tr></thead>\n            <tbody>\n              ";
+            if get(get(&l,"rewardHistory"),"rows").as_array().is_some_and(|a| !a.is_empty()) {
+            out += "\n                ";
+            for r in get(get(&l,"rewardHistory"),"rows").as_array().cloned().unwrap_or_default() { let r = &r;
+            out += "\n                  <tr>\n                    <td class=\"dz7-4\">@";
+            out += &(esc(&json!(or(get(r,"username"), "N/A"))));
+            out += "</td>\n                    <td>";
+            out += &(esc(get(r,"vip_level")));
+            out += "</td>\n                    <td><span class=\"ui-badge ui-badge--warning\">";
+            out += &(esc(get(r,"reward_type")));
+            out += "</span></td>\n                    <td class=\"dz7-5\">+";
+            out += &(esc(&json!(locale_num(r.get("amount"), en))));
+            out += "</td>\n                    <td class=\"dz7-6\">";
+            out += &(esc(get(r,"description")));
+            out += "</td>\n                    <td class=\"dz7-7\">";
+            out += &(esc(&json!(if en { gb_datetime(r.get("created_at")) } else { locale_date(r.get("created_at"), false) })));
+            out += "</td>\n                  </tr>\n                ";
+            }
+            out += "\n              ";
+            } else {
+            out += "\n                <tr><td class=\"dz7-8\" colspan=\"6\">";
+            out += &(te("admin_empty_records"));
+            out += "</td></tr>\n              ";
+            }
+            out += "\n            </tbody>\n          </table>\n        </div>\n        ";
+            if js_num(get(&l,"rewardHistory").get("totalPages")) > 1.0 {
+            out += "\n          <div class=\"dz7-9\">\n            ";
+            for p in 1..=(js_num(get(&l,"rewardHistory").get("totalPages")) as i64) {
+            out += "\n              <a href=\"/admin/vip/history?page=";
+            out += &(p.to_string());
+            out += "\" class=\"ui-pager__btn";
+            out += &(if js_num(l.get("page")) == p as f64 { " is-current".to_string() } else { String::new() });
+            out += "\"";
+            out += &(if js_num(l.get("page")) == p as f64 { " aria-current=\"page\"".to_string() } else { String::new() });
+            out += ">";
+            out += &(p.to_string());
+            out += "</a>\n            ";
+            }
+            out += "\n          </div>\n        ";
+            }
+            out += "\n      </div>\n\n      <div class=\"ui-card\">\n        <div class=\"ui-card__head\">";
+            out += &(te("viph_upgrade_history"));
+            out += " (";
+            out += &(te("viph_total_label"));
+            out += " ";
+            out += &(esc(get(get(&l,"upgradeHistory"),"total")));
+            out += ")</div>\n        <div class=\"dz7-3\">\n          <table class=\"ui-table ui-table--cards\">\n            <thead><tr><th>";
+            out += &(te("admin_col_user"));
+            out += "</th><th>";
+            out += &(te("admin_col_old_level"));
+            out += "</th><th>";
+            out += &(te("admin_col_new_level"));
+            out += "</th><th>";
+            out += &(te("admin_col_bonus"));
+            out += "</th><th>";
+            out += &(te("admin_col_turnover_at_upgrade"));
+            out += "</th><th>";
+            out += &(te("admin_col_date"));
+            out += "</th></tr></thead>\n            <tbody>\n              ";
+            if get(get(&l,"upgradeHistory"),"rows").as_array().is_some_and(|a| !a.is_empty()) {
+            out += "\n                ";
+            for u in get(get(&l,"upgradeHistory"),"rows").as_array().cloned().unwrap_or_default() { let u = &u;
+            out += "\n                  <tr>\n                    <td class=\"dz7-4\">@";
+            out += &(esc(&json!(or(get(u,"username"), "N/A"))));
+            out += "</td>\n                    <td>";
+            out += &(esc(get(u,"from_level")));
+            out += "</td>\n                    <td><span class=\"ui-badge ui-badge--success\">";
+            out += &(esc(get(u,"to_level")));
+            out += "</span></td>\n                    <td class=\"dz7-5\">+";
+            out += &(esc(&json!(locale_num(u.get("bonus"), en))));
+            out += "</td>\n                    <td>";
+            out += &(esc(&json!(locale_num(u.get("total_turnover_at_upgrade"), en))));
+            out += "</td>\n                    <td class=\"dz7-7\">";
+            out += &(esc(&json!(if en { gb_datetime(u.get("created_at")) } else { locale_date(u.get("created_at"), false) })));
+            out += "</td>\n                  </tr>\n                ";
+            }
+            out += "\n              ";
+            } else {
+            out += "\n                <tr><td class=\"dz7-8\" colspan=\"6\">";
+            out += &(te("admin_empty_records"));
+            out += "</td></tr>\n              ";
+            }
+            out += "\n            </tbody>\n          </table>\n        </div>\n      </div>\n\n    \n  \n";
+            out += &admin_layout(root, &l, lang, stamp, json!({"part": "close", "__resolved": get(&l, "__resolvedClose")}));
+            out += "\n";
+            out
+        }
+        "admin-queues" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut out = String::new();
+            out += &admin_layout(root, &l, lang, stamp, json!({"pageId": "queues", "part": "open", "title": t("admin_title_queues"), "active": "queues", "pageHeader": {"phTitle": "Queue Dashboard", "phSubtitle": t("aqu_sub")}}));
+            out += "\n  \n    \n    \n      \n      \n\n      <div id=\"redisBanner\" class=\"redis-banner ";
+            out += &(if truthy(get(get(&l,"health"),"redisConnected")) { "up".to_string() } else { "down".to_string() });
+            out += "\">\n        <i class=\"fas ";
+            out += &(if truthy(get(get(&l,"health"),"redisConnected")) { "fa-check-circle".to_string() } else { "fa-triangle-exclamation".to_string() });
+            out += "\"></i>\n        <span id=\"redisBannerText\">\n          ";
+            out += &(esc(&json!(if truthy(get(get(&l,"health"),"redisConnected")) { t("aqu_redis_ok") } else { t("aqu_redis_off") })));
+            out += "\n        </span>\n      </div>\n\n      <div class=\"queue-grid\" id=\"queueGrid\">\n        ";
+            for q in get(get(&l,"health"),"queues").as_array().cloned().unwrap_or_default() { let q = &q;
+            out += "\n          <div class=\"queue-card\">\n            <div class=\"queue-card-head\">\n              <div class=\"queue-card-name\"><i class=\"fas fa-layer-group dz10-1\"></i>";
+            out += &(esc(&json!(js_replace(&text(get(q,"name")), "-", " "))));
+            out += "</div>\n              ";
+            if truthy(get(q,"paused")) {
+            out += "<span class=\"ui-badge ui-badge--warning\">";
+            out += &(te("admin_status_paused"));
+            out += "</span>";
+            }
+            out += "\n            </div>\n            <div class=\"queue-stat-row\">\n              <div class=\"queue-stat waiting\"><div class=\"queue-stat-num\">";
+            out += &(esc(&json!(or(get(get(q,"counts"),"waiting"), "0"))));
+            out += "</div><div class=\"queue-stat-label\">";
+            out += &(te("admin_status_waiting"));
+            out += "</div></div>\n              <div class=\"queue-stat active\"><div class=\"queue-stat-num\">";
+            out += &(esc(&json!(or(get(get(q,"counts"),"active"), "0"))));
+            out += "</div><div class=\"queue-stat-label\">";
+            out += &(te("admin_status_active"));
+            out += "</div></div>\n              <div class=\"queue-stat delayed\"><div class=\"queue-stat-num\">";
+            out += &(esc(&json!(or(get(get(q,"counts"),"delayed"), "0"))));
+            out += "</div><div class=\"queue-stat-label\">";
+            out += &(te("admin_status_delayed"));
+            out += "</div></div>\n              <div class=\"queue-stat completed\"><div class=\"queue-stat-num\">";
+            out += &(esc(&json!(or(get(get(q,"counts"),"completed"), "0"))));
+            out += "</div><div class=\"queue-stat-label\">";
+            out += &(te("admin_status_done"));
+            out += "</div></div>\n              <div class=\"queue-stat failed\"><div class=\"queue-stat-num\">";
+            out += &(esc(&json!(or(get(get(q,"counts"),"failed"), "0"))));
+            out += "</div><div class=\"queue-stat-label\">";
+            out += &(te("admin_status_failed"));
+            out += "</div></div>\n            </div>\n          </div>\n        ";
+            }
+            out += "\n      </div>\n\n      <div class=\"ui-card\">\n        <div class=\"ui-card__head\">\n          <i class=\"fas fa-skull-crossbones dz10-2\"></i>\n          ";
+            out += &(te("aqu_dlq"));
+            out += " (";
+            out += &(get(&l,"deadLetterJobs").as_array().map_or(0, |a| a.len()).to_string());
+            out += ")\n        </div>\n        ";
+            if get(&l,"deadLetterJobs").as_array().is_some_and(|a| !a.is_empty()) {
+            out += "\n          <div class=\"dz10-3\">\n            <table class=\"ui-table ui-table--cards\">\n              <thead>\n                <tr>\n                  <th>";
+            out += &(te("admin_col_queue"));
+            out += "</th><th>";
+            out += &(te("admin_col_job"));
+            out += "</th><th>";
+            out += &(te("admin_col_data"));
+            out += "</th><th>";
+            out += &(te("admin_col_reason"));
+            out += "</th><th>";
+            out += &(te("admin_col_attempts"));
+            out += "</th><th>";
+            out += &(te("admin_col_time"));
+            out += "</th><th>";
+            out += &(te("admin_col_action"));
+            out += "</th>\n                </tr>\n              </thead>\n              <tbody id=\"dlqTableBody\">\n                ";
+            for j in get(&l,"deadLetterJobs").as_array().cloned().unwrap_or_default() { let j = &j;
+            out += "\n                  <tr id=\"dlq-row-";
+            out += &(esc(get(j,"id")));
+            out += "\">\n                    <td><span class=\"ui-badge ui-badge--warning\">";
+            out += &(esc(get(j,"queue_name")));
+            out += "</span></td>\n                    <td>";
+            out += &(esc(get(j,"job_name")));
+            out += "</td>\n                    <td class=\"dlq-data\">";
+            out += &(esc(&json!(match j.get("job_data") { None => String::new(), Some(v) => v.to_string() })));
+            out += "</td>\n                    <td class=\"dlq-reason\">";
+            out += &(esc(&json!(slice120(&or(get(j,"failed_reason"), "")))));
+            out += "</td>\n                    <td>";
+            out += &(esc(get(j,"attempts_made")));
+            out += "</td>\n                    <td class=\"dz10-4\">";
+            out += &(esc(&json!(if en { gb_datetime(j.get("created_at")) } else { locale_date(j.get("created_at"), false) })));
+            out += "</td>\n                    <td>\n                      <button class=\"ui-btn ui-btn--sm ui-btn--soft-success\" data-dlq-retry=\"";
+            out += &(esc(get(j,"id")));
+            out += "\"><i class=\"fas fa-redo\"></i> ";
+            out += &(te("admin_btn_retry"));
+            out += "</button>\n                      <button class=\"ui-btn ui-btn--sm ui-btn--soft-danger\" data-dlq-delete=\"";
+            out += &(esc(get(j,"id")));
+            out += "\"><i class=\"fas fa-trash\"></i></button>\n                    </td>\n                  </tr>\n                ";
+            }
+            out += "\n              </tbody>\n            </table>\n          </div>\n        ";
+            } else {
+            out += "\n          <div class=\"ui-empty\"><i class=\"fas fa-circle-check dz10-5\"></i>";
+            out += &(te("admin_empty_dlq"));
+            out += "</div>\n        ";
+            }
+            out += "\n      </div>\n    \n  \n\n  <script src=\"/js/views/admin-queues.js\"></script>\n";
+            out += &admin_layout(root, &l, lang, stamp, json!({"part": "close", "__resolved": get(&l, "__resolvedClose")}));
+            out += "\n";
+            out
+        }
+        "admin-bonuses" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut out = String::new();
+            out += &admin_layout(root, &l, lang, stamp, json!({"pageId": "bonuses", "part": "open", "title": t("admin_title_bonuses"), "active": "bonuses", "pageHeader": {"phTitle": t("abo_title"), "phSubtitle": t("abo_sub")}}));
+            out += "\n  \n    \n    \n      \n      \n\n      <div class=\"u-grid u-grid--kpi dz19-1\">\n        <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("admin_status_active"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm dz19-2\">";
+            out += &(esc(&json!(or(get(get(&l,"stats"),"active"), "0"))));
+            out += "</div></div>\n        <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("admin_status_completed"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm dz19-3\">";
+            out += &(esc(&json!(or(get(get(&l,"stats"),"completed"), "0"))));
+            out += "</div></div>\n        <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("admin_btn_cancel"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm dz19-4\">";
+            out += &(esc(&json!(or(get(get(&l,"stats"),"cancelled"), "0"))));
+            out += "</div></div>\n        <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("admin_stat_active_bonus_amount"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm\">";
+            out += &(esc(&json!(or(get(get(&l,"stats"),"total_active_amount"), "0"))));
+            out += "</div></div>\n      </div>\n\n      <div class=\"ui-card dz19-5\">\n        <div class=\"dz19-6\"><i class=\"fas fa-gift dz19-2\"></i> ";
+            out += &(te("admin_bonus_grant_heading"));
+            out += "</div>\n        <form class=\"dz19-7\" method=\"POST\" action=\"/admin/bonuses/add\">\n          <input class=\"ui-input\" type=\"text\" name=\"username\" placeholder=\"";
+            out += &(te("admin_col_username"));
+            out += "\" required>\n          <select class=\"ui-select\" name=\"bonus_type\" required>\n            <option value=\"deposit\">";
+            out += &(te("admin_bonus_type_deposit"));
+            out += "</option>\n            <option value=\"signup\">";
+            out += &(te("admin_bonus_type_signup"));
+            out += "</option>\n            <option value=\"referral\">";
+            out += &(te("admin_bonus_type_referral"));
+            out += "</option>\n            <option value=\"special\">";
+            out += &(te("admin_bonus_type_special"));
+            out += "</option>\n          </select>\n          <input class=\"ui-input\" type=\"number\" name=\"bonus_amount\" placeholder=\"";
+            out += &(te("admin_field_bonus_amount_coins"));
+            out += "\" required>\n          <input class=\"ui-input\" type=\"number\" name=\"sports_required\" placeholder=\"";
+            out += &(te("admin_field_sports_turnover_req"));
+            out += "\">\n          <input class=\"ui-input\" type=\"number\" name=\"casino_required\" placeholder=\"";
+            out += &(te("admin_field_casino_turnover_req"));
+            out += "\">\n          <button type=\"submit\" class=\"ui-btn ui-btn--primary\"><i class=\"fas fa-plus\"></i> ";
+            out += &(te("admin_bonus_grant_btn"));
+            out += "</button>\n        </form>\n      </div>\n\n      <div class=\"ui-card\">\n        <div class=\"ui-card__head\">";
+            out += &(te("admin_bonus_all"));
+            out += "</div>\n        <div class=\"dz19-8\">\n          <table class=\"ui-table ui-table--cards\">\n            <thead><tr><th>";
+            out += &(te("admin_col_user"));
+            out += "</th><th>";
+            out += &(te("admin_col_type"));
+            out += "</th><th>";
+            out += &(te("admin_col_amount"));
+            out += "</th><th>";
+            out += &(te("admin_col_turnover_sports_casino"));
+            out += "</th><th>";
+            out += &(te("admin_col_status"));
+            out += "</th><th>";
+            out += &(te("admin_col_date"));
+            out += "</th><th class=\"dz19-9\">";
+            out += &(te("admin_col_action"));
+            out += "</th></tr></thead>\n            <tbody>\n              ";
+            if get(&l,"bonuses").as_array().is_some_and(|a| !a.is_empty()) {
+            out += "\n                ";
+            for b in get(&l,"bonuses").as_array().cloned().unwrap_or_default() { let b = &b;
+            out += "\n                  <tr>\n                    <td class=\"dz19-10\">@";
+            out += &(esc(&json!(or(get(b,"username"), "N/A"))));
+            out += "</td>\n                    <td>";
+            out += &(esc(get(b,"bonus_type")));
+            out += "</td>\n                    <td>";
+            out += &(esc(get(b,"bonus_amount")));
+            out += "</td>\n                    <td>";
+            out += &(esc(&json!(or(get(b,"sports_done"), "0"))));
+            out += "/";
+            out += &(esc(&json!(or(get(b,"sports_required"), "0"))));
+            out += " · ";
+            out += &(esc(&json!(or(get(b,"casino_done"), "0"))));
+            out += "/";
+            out += &(esc(&json!(or(get(b,"casino_required"), "0"))));
+            out += "</td>\n                    <td>\n                      ";
+            if get(b,"status").as_str() == Some("active") {
+            out += "<span class=\"ui-badge ui-badge--warning\">";
+            out += &(te("admin_status_active"));
+            out += "</span>\n                      ";
+            } else if get(b,"status").as_str() == Some("completed") {
+            out += "<span class=\"ui-badge ui-badge--success\">";
+            out += &(te("admin_status_completed"));
+            out += "</span>\n                      ";
+            } else {
+            out += "<span class=\"ui-badge ui-badge--danger\">";
+            out += &(te("admin_btn_cancel"));
+            out += "</span>";
+            }
+            out += "\n                    </td>\n                    <td>";
+            out += &(esc(&json!(if truthy(get(b,"created_at")) { if en { gb_day(b.get("created_at")) } else { locale_day(b.get("created_at"), false) } } else { "—".into() })));
+            out += "</td>\n                    <td class=\"dz19-9\">\n                      ";
+            if get(b,"status").as_str() == Some("active") {
+            out += "\n                        <form method=\"POST\" action=\"/admin/bonuses/";
+            out += &(esc(get(b,"id")));
+            out += "/cancel\" data-confirm=\"";
+            out += &(te("abo_cancel_confirm"));
+            out += "\">\n                          <button class=\"ui-btn ui-btn--sm ui-btn--soft-danger\" type=\"submit\">";
+            out += &(te("admin_btn_cancel"));
+            out += "</button>\n                        </form>\n                      ";
+            }
+            out += "\n                    </td>\n                  </tr>\n                ";
+            }
+            out += "\n              ";
+            } else {
+            out += "\n                <tr><td colspan=\"7\"><div class=\"ui-empty\">";
+            out += &(te("admin_empty_bonuses"));
+            out += "</div></td></tr>\n              ";
+            }
+            out += "\n            </tbody>\n          </table>\n        </div>\n      </div>\n    \n  \n";
+            out += &admin_layout(root, &l, lang, stamp, json!({"part": "close", "__resolved": get(&l, "__resolvedClose")}));
+            out += "\n";
+            out
+        }
+        "admin-login" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut out = String::new();
+            out += &auth_shell(root, &l, lang, stamp, json!({"part": "open", "authTitle": t("admin_title_login"), "authIcon": "fa-user-shield", "authHeading": t("admin_login_welcome"), "authText": t("admin_login_subtitle")}));
+            out += "\n\n      ";
+            if truthy(get(&l,"error")) {
+            out += "\n      <div class=\"ui-alert ui-alert--danger u-mb-0\" role=\"alert\"><i class=\"fas fa-circle-exclamation\" aria-hidden=\"true\"></i><span>";
+            out += &(esc(get(&l,"error")));
+            out += "</span></div>\n      ";
+            }
+            out += "\n\n      <form action=\"/admin/login\" method=\"POST\" class=\"adm-auth__form\">\n        <div class=\"ui-field\">\n          <label class=\"ui-label\" for=\"loginUser\">";
+            out += &(te("admin_login_user_or_email"));
+            out += "</label>\n          <div class=\"adm-auth__input-icon\">\n            <i class=\"fas fa-user\" aria-hidden=\"true\"></i>\n            <input id=\"loginUser\" class=\"ui-input\" type=\"text\" name=\"username\" autocapitalize=\"none\" autocorrect=\"off\" spellcheck=\"false\"\n                   autocomplete=\"username\" required placeholder=\"";
+            out += &(te("admin_ph_enter_user_or_email"));
+            out += "\"\n                   value=\"";
+            out += &(esc(get(&l,"username")));
+            out += "\">\n          </div>\n        </div>\n\n        <div class=\"ui-field\">\n          <label class=\"ui-label\" for=\"password\">";
+            out += &(te("admin_col_password"));
+            out += "</label>\n          <div class=\"adm-auth__input-icon\">\n            <i class=\"fas fa-lock\" aria-hidden=\"true\"></i>\n            <input id=\"password\" class=\"ui-input ui-input--trail\" type=\"password\" name=\"password\" autocomplete=\"current-password\" required\n                   placeholder=\"";
+            out += &(te("admin_ph_enter_password"));
+            out += "\">\n            <button type=\"button\" class=\"ui-btn ui-btn--ghost ui-btn--icon adm-auth__eye\" data-toggle-password aria-label=\"";
+            out += &(te("aui_js_show"));
+            out += "\">\n              <i class=\"fas fa-eye\" id=\"toggleIcon\" aria-hidden=\"true\"></i>\n            </button>\n          </div>\n        </div>\n\n        <div class=\"adm-auth__row\">\n          <label class=\"adm-auth__check\"><input type=\"checkbox\" name=\"remember\"><span>";
+            out += &(te("admin_login_remember"));
+            out += "</span></label>\n          <span title=\"";
+            out += &(te("admin_login_reset_hint"));
+            out += "\">";
+            out += &(te("admin_login_forgot"));
+            out += "</span>\n        </div>\n\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary ui-btn--block ui-btn--lg\" data-ui-busy>\n          <i class=\"fas fa-right-to-bracket\" aria-hidden=\"true\"></i><span>";
+            out += &(te("admin_login_submit"));
+            out += "</span>\n        </button>\n      </form>\n\n";
+            out += &auth_shell(root, &l, lang, stamp, json!({"part": "close", "authScripts": ["/js/views/admin-login.js"]}));
+            out += "\n";
+            out
+        }
+        "admin-2fa-setup" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut out = String::new();
+            out += &auth_shell(root, &l, lang, stamp, json!({"part": "open", "authTitle": t("admin_title_2fa_setup"), "authIcon": "fa-qrcode", "authHeading": t("admin_2fa_heading"), "authText": t("admin_2fa_subheading")}));
+            out += "\n\n      ";
+            if truthy(get(&l,"error")) {
+            out += "\n      <div class=\"ui-alert ui-alert--danger u-mb-0\" role=\"alert\"><i class=\"fas fa-circle-exclamation\" aria-hidden=\"true\"></i><span>";
+            out += &(esc(get(&l,"error")));
+            out += "</span></div>\n      ";
+            }
+            out += "\n      ";
+            if truthy(get(&l,"mandatory")) {
+            out += "\n      <div class=\"ui-alert ui-alert--warning u-mb-0\"><i class=\"fas fa-shield-halved\" aria-hidden=\"true\"></i><span>";
+            out += &(te("admin_2fa_mandatory_note"));
+            out += "</span></div>\n      ";
+            }
+            out += "\n\n      ";
+            if truthy(get(&l,"alreadyEnabled")) {
+            out += "\n      <div class=\"ui-alert ui-alert--success u-mb-0\"><i class=\"fas fa-user-shield\" aria-hidden=\"true\"></i><span>";
+            out += &(te("admin_2fa_currently_on"));
+            out += "</span></div>\n      <form action=\"/admin/2fa/disable\" method=\"POST\" class=\"adm-auth__form\">\n        <input type=\"hidden\" name=\"_csrf\" value=\"";
+            out += &(esc(&json!(or(get(&l,"csrfToken"), ""))));
+            out += "\">\n        <p class=\"adm-auth__text\">";
+            out += &(te("admin_2fa_disable_prompt"));
+            out += "</p>\n        <div class=\"ui-field\">\n          <label class=\"ui-label\" for=\"disPassword\">";
+            out += &(te("admin_col_password"));
+            out += "</label>\n          <input id=\"disPassword\" class=\"ui-input\" type=\"password\" name=\"password\" required autocomplete=\"current-password\">\n        </div>\n        <div class=\"ui-field\">\n          <label class=\"ui-label\" for=\"disToken\">";
+            out += &(te("admin_2fa_code_or_backup"));
+            out += "</label>\n          <input id=\"disToken\" class=\"ui-input adm-auth__otp\" type=\"text\" name=\"token\" maxlength=\"20\" required placeholder=\"";
+            out += &(te("a2f_code_placeholder"));
+            out += "\">\n        </div>\n        <button type=\"submit\" class=\"ui-btn ui-btn--danger ui-btn--block\" data-confirm=\"";
+            out += &(te("a2f_disable_confirm"));
+            out += "\" data-confirm-danger>\n          <i class=\"fas fa-lock-open\" aria-hidden=\"true\"></i><span>";
+            out += &(te("admin_2fa_disable_btn"));
+            out += "</span>\n        </button>\n      </form>\n      ";
+            } else {
+            out += "\n      <p class=\"adm-auth__text u-center\">";
+            out += &(te("admin_2fa_step1"));
+            out += "</p>\n      ";
+            if truthy(get(&l,"qrDataUrl")) {
+            out += "\n      <div class=\"adm-auth__qr\"><img alt=\"";
+            out += &(te("admin_2fa_qr_alt"));
+            out += "\" width=\"192\" height=\"192\" src=\"";
+            out += &(esc(get(&l,"qrDataUrl")));
+            out += "\"></div>\n      ";
+            }
+            out += "\n      ";
+            if truthy(get(&l,"base32")) {
+            out += "\n      <div class=\"adm-auth__secret\"><span class=\"u-small u-text-2\">";
+            out += &(te("admin_2fa_manual_key"));
+            out += "</span><code data-totp-secret>";
+            out += &(esc(get(&l,"base32")));
+            out += "</code></div>\n      ";
+            }
+            out += "\n      <form action=\"";
+            out += &(esc(&json!(or(get(&l,"formAction"), "/admin/2fa/setup/verify"))));
+            out += "\" method=\"POST\" class=\"adm-auth__form\">\n        <input type=\"hidden\" name=\"_csrf\" value=\"";
+            out += &(esc(&json!(or(get(&l,"csrfToken"), ""))));
+            out += "\">\n        <label class=\"ui-label\" for=\"setupToken\">";
+            out += &(te("admin_2fa_step2"));
+            out += "</label>\n        <input id=\"setupToken\" class=\"ui-input adm-auth__otp\" type=\"text\" name=\"token\" maxlength=\"6\" inputmode=\"numeric\" pattern=\"[0-9]*\" required autofocus\n               autocomplete=\"one-time-code\" placeholder=\"······\">\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary ui-btn--block ui-btn--lg\" data-ui-busy>\n          <i class=\"fas fa-check\" aria-hidden=\"true\"></i><span>";
+            out += &(te("admin_2fa_enable_btn"));
+            out += "</span>\n        </button>\n      </form>\n      ";
+            }
+            out += "\n\n      <a href=\"/admin/settings\" class=\"adm-auth__link\">";
+            out += &(te("admin_2fa_back_settings"));
+            out += "</a>\n\n";
+            out += &auth_shell(root, &l, lang, stamp, json!({"part": "close"}));
+            out += "\n";
+            out
+        }
+        "forgot-password" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut out = String::new();
+            out += &render(root, "head", locals_json, lang, stamp);
+            out += "\n<style nonce=\"";
+            out += &(esc(get(&l,"cspNonce")));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz87-1 { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg-dark); }\n  .dz87-2 { width: 100%; max-width: 400px; padding: 1rem; }\n  .dz87-3 { text-align: center; padding: 1rem 0; }\n  .dz87-4 { color: var(--text-muted); font-size: .92rem; line-height: 1.6; }\n  .dz87-5 { color: var(--text-muted); font-size: .88rem; margin-bottom: 1rem; }\n  .dz87-6 { width: 100%; justify-content: center; padding: 12px; }\n  .dz87-7 { text-align: center; margin-top: 1rem; color: var(--text-muted); font-size: .9rem; }\n  .dz87-8 { color: var(--secondary); }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im88-1 { justify-content: center; font-size: 1.2rem; }\n  .im88-2 { font-size: 2.2rem; margin-bottom: .5rem; }\n  .im88-3 { position: absolute; left: -9999px; height: 0; overflow: hidden; }\n</style>\n\n<div class=\"dz87-1\">\n  <div class=\"dz87-2\">\n    <div class=\"card glass\">\n      <div class=\"card-header im88-1\">";
+            out += &(esc(table.get("password_reset_title").unwrap_or(&Value::Null)));
+            out += "</div>\n      <div class=\"card-body\">\n        ";
+            out += &render(root, "flash", locals_json, lang, stamp);
+            out += "\n\n        <p class=\"dz87-5\">\n          ";
+            out += &(esc(table.get("password_reset_intro_direct").unwrap_or(&Value::Null)));
+            out += "\n        </p>\n        <form action=\"/forgot-password\" method=\"POST\" autocomplete=\"off\">\n          ";
+            out += "\n          <input type=\"hidden\" name=\"form_rendered_at\" value=\"";
+            out += &(esc(&json!(if truthy(get(&l,"formRenderedAt")) { text(get(&l,"formRenderedAt")) } else { format!("{}", now_ms() as i64) })));
+            out += "\">\n\n          <!-- হানিপট — বট ডিটেকশন (ব্যাকএন্ড এই ফিল্ড চেক করে) -->\n          <div class=\"auth-honeypot im88-3\" aria-hidden=\"true\">\n            <label for=\"website\">Website</label>\n            <input type=\"text\" id=\"website\" name=\"website\" tabindex=\"-1\" autocomplete=\"off\">\n          </div>\n\n          <div class=\"form-group\">\n            <label class=\"form-label\" for=\"identifier\">";
+            out += &(esc(table.get("reset_identifier_label").unwrap_or(&Value::Null)));
+            out += "</label>\n            <input type=\"text\" id=\"identifier\" name=\"identifier\" class=\"form-input\" placeholder=\"";
+            out += &(esc(table.get("reset_identifier_placeholder").unwrap_or(&Value::Null)));
+            out += "\"\n                   autocomplete=\"username\" autocapitalize=\"none\" spellcheck=\"false\" maxlength=\"254\" required>\n          </div>\n          <div class=\"form-group\">\n            <label class=\"form-label\" for=\"password\">";
+            out += &(esc(table.get("new_password").unwrap_or(&Value::Null)));
+            out += "</label>\n            <input type=\"password\" id=\"password\" name=\"password\" class=\"form-input\" placeholder=\"";
+            out += &(esc(table.get("min_8_chars").unwrap_or(&Value::Null)));
+            out += "\"\n                   autocomplete=\"new-password\" required minlength=\"8\">\n          </div>\n          <div class=\"form-group\">\n            <label class=\"form-label\" for=\"confirmPassword\">";
+            out += &(esc(table.get("confirm_password_label").unwrap_or(&Value::Null)));
+            out += "</label>\n            <input type=\"password\" id=\"confirmPassword\" name=\"confirmPassword\" class=\"form-input\" placeholder=\"••••••••\"\n                   autocomplete=\"new-password\" required minlength=\"8\">\n          </div>\n          ";
+            if truthy(get(&l,"captcha")) {
+            out += "\n          <div class=\"form-group\">\n            <label class=\"form-label\" for=\"captcha_answer\">";
+            out += &(esc(table.get("captcha_verify").unwrap_or(&Value::Null)));
+            out += " ";
+            out += &(esc(get(get(&l,"captcha"),"question")));
+            out += "</label>\n            <input type=\"text\" id=\"captcha_answer\" name=\"captcha_answer\" class=\"form-input\"\n                   placeholder=\"";
+            out += &(esc(table.get("captcha_answer_placeholder").unwrap_or(&Value::Null)));
+            out += "\" inputmode=\"numeric\" autocomplete=\"off\" required>\n          </div>\n          ";
+            }
+            out += "\n\n          <button type=\"submit\" class=\"btn btn-primary dz87-6\">";
+            out += &(esc(table.get("save_password").unwrap_or(&Value::Null)));
+            out += "</button>\n        </form>\n\n        <p class=\"dz87-7\">\n          <a class=\"dz87-8\" href=\"/reset-password/code\">";
+            out += &(esc(table.get("reset_have_code_link").unwrap_or(&Value::Null)));
+            out += "</a> · <a class=\"dz87-8\" href=\"/login\">";
+            out += &(esc(table.get("back_to_login").unwrap_or(&Value::Null)));
+            out += "</a>\n        </p>\n      </div>\n    </div>\n  </div>\n</div>\n";
+            out
+        }
+        "tickets-my-tickets" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut out = String::new();
+            out += &render(root, "head", locals_json, lang, stamp);
+            out += "\n";
+            out += &render(root, "navbar", locals_json, lang, stamp);
+            out += "\n\n";
+            out += "\n<style nonce=\"";
+            out += &(esc(get(&l,"cspNonce")));
+            out += "\">\n  .mt-wrap { padding: 14px 12px 90px; }\n  .mt-title { font-size: 1.3rem; font-weight: 800; margin-bottom: 14px; }\n  .mt-order { background: var(--bg-card); border: 1px solid var(--border-glass);\n    border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }\n  .mt-name { font-weight: 700; font-size: 14px; color: var(--text-main); }\n  .mt-meta { font-size: 12px; color: var(--text-muted); margin-top: 3px; }\n  .mt-status { display: inline-block; font-size: 10px; padding: 2px 8px; border-radius: 999px;\n    border: 1px solid var(--border-glass); color: var(--text-muted); margin-top: 8px; }\n  .mt-tickets { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }\n  .mt-ticket { text-align: center; }\n  .mt-ticket img { width: 110px; height: 110px; border-radius: 8px; background: #fff; }\n  .mt-code { font-size: 10px; color: var(--text-muted); margin-top: 4px; font-family: monospace; }\n  .mt-used { font-size: 10px; color: #ff6b6b; }\n  .mt-empty { text-align: center; padding: 48px 16px; color: var(--text-muted); font-size: 13px; }\n</style>\n\n<div class=\"mt-wrap\">\n  <div class=\"mt-title\">";
+            out += &(esc(&json!(or(table.get("tickets_my_tickets").unwrap_or(&Value::Null), "My tickets"))));
+            out += "</div>\n\n  ";
+            if get(&l,"orders").as_array().map_or(0, |a| a.len()) == 0 {
+            out += "\n    <div class=\"mt-empty\">";
+            out += &(esc(&json!(or(table.get("tickets_none_yet").unwrap_or(&Value::Null), "You have no tickets yet."))));
+            out += "</div>\n  ";
+            }
+            out += "\n\n  ";
+            for o in get(&l,"orders").as_array().cloned().unwrap_or_default() { let o = &o;
+            out += "\n    <div class=\"mt-order\">\n      <div class=\"mt-name\">";
+            out += &(esc(get(o,"title")));
+            out += "</div>\n      <div class=\"mt-meta\">";
+            out += &(esc(&json!(or(get(o,"venue"), ""))));
+            out += " · ";
+            out += &(esc(&json!(gb_datetime(o.get("event_date")))));
+            out += "</div>\n      <div class=\"mt-meta\">";
+            out += &(esc(get(o,"category_name")));
+            out += " × ";
+            out += &(esc(get(o,"qty")));
+            out += " · ৳ ";
+            out += &(esc(&json!(locale_num(o.get("total"), true))));
+            out += "</div>\n      <div class=\"mt-meta\">#";
+            out += &(esc(get(o,"order_ref")));
+            out += "</div>\n      <span class=\"mt-status\">";
+            out += &(esc(get(o,"status")));
+            out += "</span>\n\n      ";
+            if get(o,"tickets").as_array().is_some_and(|a| !a.is_empty()) {
+            out += "\n        <div class=\"mt-tickets\">\n          ";
+            for tk in get(o,"tickets").as_array().cloned().unwrap_or_default() { let tk = &tk;
+            out += "\n            <div class=\"mt-ticket\">\n              ";
+            if truthy(get(tk,"qr")) {
+            out += "<img src=\"";
+            out += &(esc(get(tk,"qr")));
+            out += "\" alt=\"\" aria-hidden=\"true\">";
+            }
+            out += "\n              <div class=\"mt-code\">";
+            out += &(esc(get(tk,"code")));
+            out += "</div>\n              ";
+            if get(tk,"status").as_str() != Some("valid") {
+            out += "<div class=\"mt-used\">";
+            out += &(esc(get(tk,"status")));
+            out += "</div>";
+            }
+            out += "\n            </div>\n          ";
+            }
+            out += "\n        </div>\n      ";
+            }
+            out += "\n    </div>\n  ";
+            }
+            out += "\n</div>\n\n";
+            out += &render(root, "bottom-nav", locals_json, lang, stamp);
+            out += "\n</body>\n</html>\n";
+            out
+        }
+        "games-play" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut out = String::new();
+            out += &render(root, "head", locals_json, lang, stamp);
+            out += "\n\n";
+            out += "\n\n<style nonce=\"";
+            out += &(esc(get(&l,"cspNonce")));
+            out += "\">\n  html, body { height: 100%; margin: 0; }\n  .play-bar { display: flex; align-items: center; gap: 12px; padding: 10px 14px;\n    background: var(--bg-card); border-bottom: 1px solid var(--border-glass); }\n  .play-back { color: var(--text-main); text-decoration: none; font-size: 18px; }\n  .play-name { font-size: 14px; font-weight: 700; color: var(--text-main);\n    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n  .play-mode { margin-left: auto; font-size: 11px; color: var(--text-muted);\n    border: 1px solid var(--border-glass); border-radius: 999px; padding: 3px 9px; }\n  .play-frame-wrap { position: absolute; top: 45px; bottom: 0; left: 0; right: 0; }\n  .play-frame { width: 100%; height: 100%; border: 0; display: block; }\n</style>\n\n<div class=\"play-bar\">\n  <a class=\"play-back\" href=\"";
+            out += &(esc(&json!(match get(&l,"backHref").as_str() { Some(s) if !s.is_empty() => s.to_string(), _ => "/games".into() })));
+            out += "\" aria-label=\"Back\">&#8592;</a>\n  <div class=\"play-name\">";
+            out += &(esc(get(get(&l,"game"),"name")));
+            out += "</div>\n  <div class=\"play-mode\">";
+            out += &(esc(&json!(if get(&l,"mode").as_str() == Some("demo") { "DEMO".into() } else { or(table.get("balance").unwrap_or(&Value::Null), "Real") })));
+            out += "</div>\n</div>\n\n<div class=\"play-frame-wrap\">\n  ";
+            out += "\n  <iframe class=\"play-frame\" src=\"";
+            out += &(esc(get(&l,"launchUrl")));
+            out += "\"\n          allow=\"autoplay; fullscreen; clipboard-write\"\n          sandbox=\"allow-scripts allow-same-origin allow-forms allow-popups\"\n          referrerpolicy=\"no-referrer\"\n          title=\"";
+            out += &(esc(get(get(&l,"game"),"name")));
+            out += "\"></iframe>\n</div>\n\n</body>\n</html>\n";
+            out
+        }
         _ => String::new(),
     }
 }
@@ -2570,6 +3388,19 @@ fn gb_datetime(v: Option<&Value>) -> String {
     format!("{d:02}/{m:02}/{y}, {h:02}:{min:02}:{sec:02}")
 }
 /// sms-health hWhen: en-GB, Asia/Dhaka, দিন-মাস-ঘণ্টা-মিনিট
+/// en-GB তারিখ (দিন/মাস/বছর, দুই অঙ্ক)
+fn gb_day(v: Option<&Value>) -> String {
+    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
+    let (y, m, d, ..) = ymd_hms(ms);
+    format!("{d:02}/{m:02}/{y}")
+}
+/// JS লেখার দৈর্ঘ্য (UTF-16 একক)
+fn utf16_len(s: &str) -> usize { s.encode_utf16().count() }
+/// JS slice(0, 120)
+fn slice120(s: &str) -> String {
+    let units: Vec<u16> = s.encode_utf16().take(120).collect();
+    String::from_utf16_lossy(&units)
+}
 fn dhaka_when(v: &Value) -> String {
     if !truthy(v) { return "—".into(); }
     let Some(ms) = date_ms(Some(v)) else { return "Invalid Date".into() };
@@ -3889,6 +4720,45 @@ mod tests {
         let out = r("admin-role-edit", json!({"user":{"username":"boss"},"adminNav":[],"adminFullPath":"/admin/roles/1","role":{"id":1,"key":"super_admin","name":"Super <A>","description":"d","is_system":true,"permissions":{}},"permissionGroups":{"Users":[{"key":"users_view","label":"View"}]}}));
         assert!(out.starts_with("\n<!DOCTYPE html>") && out.contains("Super &lt;A&gt;") && out.contains("are_super_note") && out.contains("name=\"perm_users_view\" checked disabled") && out.ends_with("</html>\n\n"), "{}", &out[..200]);
         for p in ["extra/faq", "tickets/index", "profile/feedback", "admin/role-edit", "profile/app-download", "news-detail"] {
+            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+        }
+    }
+
+    #[test]
+    fn parity_batch_next() {
+        let out = r("admin-activity", json!({"filters":{"q":"a<b","action_type":"login"},"actionTypes":["login","edit"],
+            "logs":[{"admin_username":"boss","action_type":"login","details":"d<x>","created_at":"2026-01-01T00:00:00.000Z","ip_address":"1.2.3.4"}]}));
+        assert!(out.contains("value=\"a&lt;b\"") && out.contains("<option value=\"login\" selected>login</option>")
+            && out.contains("@boss") && out.contains("· 1.2.3.4") && out.ends_with("</html>\n\n"), "{out}");
+        let out = r("admin-news", json!({"newsList":[{"id":3,"title":"T<x>","sport":null,"views":0,"created_at":null,"content":"c","image_url":null}]}));
+        assert!(out.contains("T&lt;x&gt;") && out.contains("anw_general · 0 anw_views · —") && out.contains("/admin/news/3/delete"), "{out}");
+        let out = r("admin-promotions", json!({"promotions":[{"id":2,"title":null,"image_url":"/i.png","position":1,"active":true}]}));
+        assert!(out.contains("apr_no_title") && out.contains("ui-btn--soft-success"), "{out}");
+        let out = r("admin-withdrawal-window", json!({"state":{"open":false,"nowText":"10:00","timezone":"Asia/Dhaka","reopensAtText":"23:00"},"config":null,"csrfToken":"c"}));
+        assert!(out.contains("ww-closed") && out.contains("value=\"auto\" checked") && out.contains("value=\"23:00\""), "{out}");
+        let out = r("admin-vip-history", json!({"lang":"en","page":1,
+            "rewardHistory":{"total":1,"totalPages":2,"rows":[{"username":"u","vip_level":2,"reward_type":"cash","amount":1500,"description":"d","created_at":"2026-01-01T00:00:00.000Z"}]},
+            "upgradeHistory":{"total":0,"rows":[]}}));
+        assert!(out.contains("+1,500") && out.contains("01/01/2026, 00:00:00") && out.contains("is-current"), "{out}");
+        let out = r("admin-queues", json!({"health":{"redisConnected":false,"queues":[{"name":"mail-queue","paused":true,"counts":{"waiting":1}}]},
+            "deadLetterJobs":[{"id":9,"queue_name":"mail","job_name":"send","job_data":{"a":1},"failed_reason":"x","attempts_made":3,"created_at":"2026-01-01T00:00:00.000Z"}]}));
+        assert!(out.contains("mail queue") && out.contains("{&#34;a&#34;:1}") && out.contains("data-dlq-retry=\"9\""), "{out}");
+        let out = r("admin-bonuses", json!({"stats":{"active":1},"bonuses":[{"id":4,"username":"u","bonus_type":"deposit","bonus_amount":100,"status":"active","created_at":null}]}));
+        assert!(out.contains("/admin/bonuses/4/cancel") && out.contains("0/0 · 0/0"), "{out}");
+        let out = r("admin-login", json!({"error":"bad <x>","username":"boss"}));
+        assert!(out.contains("bad &lt;x&gt;") && out.contains("value=\"boss\"") && out.contains("admin-login.js"), "{out}");
+        let out = r("admin-2fa-setup", json!({"alreadyEnabled":false,"qrDataUrl":"data:x","base32":"SECRET","csrfToken":"c"}));
+        assert!(out.contains("data:x") && out.contains("SECRET") && out.contains("/admin/2fa/setup/verify"), "{out}");
+        assert!(r("admin-2fa-setup", json!({"alreadyEnabled":true,"csrfToken":"c"})).contains("/admin/2fa/disable"));
+        let out = r("forgot-password", json!({"cspNonce":"n","formRenderedAt":123,"captcha":{"question":"2+2?"}}));
+        assert!(out.contains("value=\"123\"") && out.contains("2+2?") && out.contains("dz87-1"), "{out}");
+        let out = r("tickets-my-tickets", json!({"orders":[{"title":"Match","venue":"Dhaka","event_date":"2027-05-01T18:30:00.000Z","category_name":"VIP","qty":2,"total":3000,"order_ref":"R1","status":"paid","tickets":[{"qr":"/q.png","code":"C1","status":"used"}]}]}));
+        assert!(out.contains("01/05/2027, 18:30:00") && out.contains("3,000") && out.contains("mt-used"), "{out}");
+        let out = r("games-play", json!({"game":{"name":"Slots <X>"},"mode":"demo","launchUrl":"https://x.test/?a=1&b=2"}));
+        assert!(out.contains("Slots &lt;X&gt;") && out.contains("DEMO") && out.contains("a=1&amp;b=2"), "{out}");
+        for p in ["admin/activity", "admin/news", "admin/promotions", "admin/withdrawal-window", "admin/vip-history",
+                  "admin/queues", "admin/bonuses", "admin/login", "admin/2fa-setup", "forgot-password",
+                  "tickets/my-tickets", "games/play"] {
             assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
         }
     }
