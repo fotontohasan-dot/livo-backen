@@ -59,6 +59,9 @@ app.use(require('./middleware/edgeGuard').httpsRedirect, require('./middleware/e
 app.use(require('./middleware/edgeFirewall').createEdgeFirewall());
 // ঐচ্ছিক অ্যাডমিন IP allow-list (ADMIN_ALLOWED_IPS) — সেট না থাকলে কিছুই করে না
 app.use(require('./middleware/adminIpAllowlist').createAdminIpAllowlist());
+// Optional separate admin domain (ADMIN_HOST=adminbet.tech): admin paths only
+// answer there, 404 elsewhere. Unset = old behaviour (lockout fallback).
+app.use(require('./middleware/adminHost').createAdminHost());
 // Panda Sports Single Wallet IP whitelist — /wallet-callback/panda-sports (ব্যালেন্স, Add/Deduct,
 // Trade) শুধু Panda-র outbound IP থেকে; বাকিরা 403 (WALLET_IP_DENY_STATUS=404 হলে 404)।
 // তালিকা: middleware/walletIpWhitelist.js, বা Render-এ WALLET_ALLOWED_IPS দিয়ে বদলানো যায়।
@@ -74,7 +77,9 @@ if (CANONICAL_HOST) {
   app.use((req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
     const host = String(req.hostname || '').toLowerCase();
+    const adminHost = (process.env.ADMIN_HOST || '').trim().toLowerCase();
     if (!host || host === CANONICAL_HOST || host === 'www.' + CANONICAL_HOST) return next();
+    if (adminHost && (host === adminHost || host === 'www.' + adminHost)) return next();
     if (skip.test(req.path) || !req.originalUrl.startsWith('/')) return next();
     return res.redirect(301, 'https://' + CANONICAL_HOST + req.originalUrl);
   });
