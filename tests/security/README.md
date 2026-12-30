@@ -6,12 +6,14 @@ Behavioural proof: parity suite (`tests/parity/run.sh`), e2e, Rust unit tests in
 Categories: Auth, Authz, XSS, CSRF, Injection, RateLimit, Payment,
 Wallet, Betting, DuplicateCallback, AuditLog — mapped in security-suite.js.
 
-Known gaps (next steps, do not merge past these silently):
-1. XSS: explicit escaped-output + stored-XSS field assertions missing.
-2. Injection: endpoint-level SQLi payloads missing (shield unit tests only).
-3. Authz: systematic per-resource IDOR matrix missing.
-4. AuditLog: completeness matrix (every money/denied action) missing.
-5. Auth: session-fixation assertion missing (cookie flags now asserted).
+Attack tests against the running server (`npm run test:e2e`):
+- `tests/e2e/zyAttacks.spec.js`: IDOR (user, agent), admin access per role, CSRF on every POST
+  route, SQL injection on every route, session fixation and revocation, password and 2FA guessing,
+  concurrent money requests, audit entry for approve/reject.
+- `tests/e2e/zzStoredXss.spec.js`: stored and reflected XSS on user, admin and agent pages.
+- `tests/e2e/adminHost.spec.js`: separate admin domain, and no secrets in the server log.
+
+Not covered: file upload contents, and an audit entry for every single admin action.
 
 MD5 in server-rs/src/seamless.rs is the game provider's required
 signature scheme only; never used for passwords (asserted in suite).

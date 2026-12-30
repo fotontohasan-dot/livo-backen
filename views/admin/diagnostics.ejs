@@ -28,15 +28,15 @@ function card(title, icon, check, extraHtml) {
     </div>
   </div>
   <div class="space-y-1 text-sm u-text-2">
-    ${c.error ? `<p class="u-danger text-xs"><i class="fas fa-triangle-exclamation mr-1"></i>${c.error}</p>` : ''}
-    ${c.note  ? `<p class="u-warning text-xs"><i class="fas fa-circle-info mr-1"></i>${c.note}</p>` : ''}
+    ${c.error ? `<p class="u-danger text-xs"><i class="fas fa-triangle-exclamation mr-1"></i>${escapeHtml(c.error)}</p>` : ''}
+    ${c.note  ? `<p class="u-warning text-xs"><i class="fas fa-circle-info mr-1"></i>${escapeHtml(c.note)}</p>` : ''}
     ${extraHtml || ''}
   </div>
 </div>`;
 }
 
 function row(label, value) {
-  return `<div class="flex justify-between"><span>${label}</span><span class="font-medium u-text-1">${value}</span></div>`;
+  return `<div class="flex justify-between"><span>${label}</span><span class="font-medium u-text-1">${escapeHtml(value)}</span></div>`;
 }
 
 const pg    = checks.postgres || {};

@@ -88,7 +88,7 @@ function fieldRow(id, label, tag, opts) {
               '<td class=""><p class="font-medium u-text-1">'+esc(g.name)+'</p><p class="text-xs u-text-2">'+esc(g.slug)+'</p></td>'+
               '<td class="is-muted">'+esc(g.category)+'</td>'+
               '<td class="is-muted">'+esc(g.provider||'-')+'</td>'+
-              '<td class="">'+(g.badge?'<span class="px-2.5 py-1 text-xs font-bold rounded-full '+bc+'">'+g.badge+'</span>':'<span class="u-text-2">-</span>')+'</td>'+
+              '<td class="">'+(g.badge?'<span class="px-2.5 py-1 text-xs font-bold rounded-full '+bc+'">'+esc(g.badge)+'</span>':'<span class="u-text-2">-</span>')+'</td>'+
               '<td class=""><form method="POST" action="/admin/games/'+g.id+'/toggle"><label class="relative inline-flex items-center cursor-pointer"><input type="checkbox" data-auto-submit '+(g.is_active?'checked':'')+' class="sr-only peer"><div class="w-9 h-5 u-bg-elevated u-bg-success-soft rounded-full peer peer-checked:after:translate-x-4 after:content-[\'\'] after:absolute after:top-0.5 after:left-0.5 u-bg-card after:rounded-full after:h-4 after:w-4 after:transition-all u-success"></div></label></form></td>'+
               '<td class=""><div class="flex items-center justify-center gap-1.5">'+
                 '<button type="button" data-edit-game="'+g.id+'" aria-label="'+L_EDIT+'" title="'+L_EDIT+'" class="ui-btn ui-btn--secondary ui-btn--sm"><i class="fas fa-pen"></i></button>'+

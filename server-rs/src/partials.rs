@@ -4017,15 +4017,15 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
                 out += "</th>\n            </tr></thead>\n            <tbody>";
                 out += &({ let rows = { let mut out = String::new(); for h in &history {
                     out += "\n                <tr class=\"\">\n                    <td class=\"\">";
-            out += &(text(get(h,"title")));
+            out += &(esc_html_q(get(h,"title")));
                     out += "</td>\n                    <td class=\"max-w-xs truncate is-muted\">";
-            out += &(text(get(h,"message")));
+            out += &(esc_html_q(get(h,"message")));
                     out += "</td>\n                    <td class=\"\"><span class=\"ui-badge ui-badge--neutral\">";
-            out += &(text(get(h,"type")));
+            out += &(esc_html_q(get(h,"type")));
                     out += "</span></td>\n                    <td class=\"\">";
             out += &(text(get(h,"recipient_count")));
                     out += "</td>\n                    <td class=\"is-muted\">";
-            out += &(or(get(h,"admin_username"), "-"));
+            out += &(esc_html_q(&json!(or(get(h,"admin_username"), "-"))));
                     out += "</td>\n                    <td class=\"is-muted\">";
             out += &(locale_date(h.get("created_at"), true));
                     out += "</td>\n                </tr>\n            ";
