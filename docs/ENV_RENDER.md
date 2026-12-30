@@ -76,6 +76,7 @@
 | `RLS_TABLES` | ঐচ্ছিক; সারি-ভিত্তিক সুরক্ষার টেবিলের তালিকা। ধাপ ও ফেরানো: `docs/ROW_SECURITY.md`। |
 | `PUBLIC_APP_URL` | সাইটের পাবলিক URL, production-এ অবশ্যই `https://…` (ইমেইল লিংক/টিকেট verify URL)। |
 | `CANONICAL_HOST` | মূল হোস্টনেম (রিডাইরেক্ট/হোস্ট যাচাই)। |
+| `ADMIN_HOST` | ঐচ্ছিক আলাদা অ্যাডমিন ডোমেইন (যেমন `adminbet.tech`)। বসালে অ্যাডমিন পাথ শুধু ওই হোস্টে খুলবে, মূল হোস্টে 404। না বসালে/মুছলে আগের আচরণ (লকআউট ফলব্যাক)। |
 | `CASINO_PROVIDERS` | সক্রিয় ক্যাসিনো প্রোভাইডারের তালিকা । |
 | `PROVIDER_<NAME>_*` | প্রতিটা প্রোভাইডারের `API_URL`, `AGENT_ID`, `SECRET`, `IPS`, `CURRENCY`, `BDT_RATE` (যেমন `PROVIDER_DB_GAMES_*`)। নাম ডাইনামিক — `services/casinoProviders/*`। |
 | `WALLET_CALLBACK_<WALLET>_SECRET` / `_PUBLIC_KEY` / `_IPS` | ওয়ালেট callback যাচাই (`server-rs/src/ewallet.rs`)। |

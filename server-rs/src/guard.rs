@@ -49,6 +49,8 @@ pub struct Guard {
     origin: Option<[u8; 32]>,
     /// None = তালিকায় অচেনা লেখা আছে
     admin: Option<Vec<Rule>>,
+    /// ADMIN_HOST: আলাদা অ্যাডমিন ডোমেইন। খালি = বন্ধ (আগের আচরণ, লকআউট ফলব্যাক)
+    admin_host: String,
 }
 
 /// `/^\/(a|b)(\/|$)/i`
@@ -79,6 +81,24 @@ fn redirect(host: &str, target: &str) -> Option<Response<Body>> {
     r.headers_mut().insert(header::LOCATION, HeaderValue::from_str(&format!("https://{host}{target}")).ok()?);
     Some(r)
 }
+fn redirect302(location: &str) -> Option<Response<Body>> {
+    let mut r = answer(StatusCode::FOUND, "");
+    r.headers_mut().insert(header::LOCATION, HeaderValue::from_str(location).ok()?);
+    Some(r)
+}
+/// হোস্টনেম স্বাভাবিক করা: ছোট হাতের, পোর্ট ও শেষের ডট বাদ
+fn norm_host(raw: &str) -> String {
+    let h = raw.trim().to_ascii_lowercase();
+    let h = h.strip_suffix('.').unwrap_or(&h);
+    match h.rsplit_once(':') {
+        Some((name, port)) if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) => name.to_string(),
+        _ => h.to_string(),
+    }
+}
+fn is_static(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    [".css", ".js", ".mjs", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".webp", ".woff", ".woff2", ".ttf", ".map", ".json", ".txt", ".webmanifest"].iter().any(|e| lower.ends_with(e))
+}
 
 impl Guard {
     pub fn from_env(hops: u8) -> Guard {
@@ -98,6 +118,7 @@ impl Guard {
             own_host,
             origin: (secret.encode_utf16().count() >= 32).then(|| Sha256::digest(secret.as_bytes()).into()),
             admin: var("ADMIN_ALLOWED_IPS").split(',').map(str::trim).filter(|s| !s.is_empty()).map(Rule::parse).collect(),
+            admin_host: norm_host(&var("ADMIN_HOST")),
         }
     }
 
@@ -107,10 +128,12 @@ impl Guard {
         let target = req.uri().path_and_query().map_or("/", |p| p.as_str());
         let read = req.method() == Method::GET || req.method() == Method::HEAD;
 
+        let host = self.hostname(h);
+        let on_admin_host = !self.admin_host.is_empty() && (host == self.admin_host || host.strip_prefix("www.") == Some(&self.admin_host));
         if self.production && self.trusts_client && read && !is_probe(path) && !self.own_host.is_empty() && target.starts_with('/') {
             let proto = text(h, "x-forwarded-proto").split(',').next().unwrap_or("").trim();
             if !proto.is_empty() && proto != "https" {
-                return redirect(&self.own_host, target);
+                return redirect(if on_admin_host { &self.admin_host } else { &self.own_host }, target);
             }
         }
         if let Some(expected) = &self.origin {
@@ -129,8 +152,26 @@ impl Guard {
                 return Some(answer(StatusCode::NOT_FOUND, ""));
             }
         }
+        // আলাদা অ্যাডমিন ডোমেইন (ADMIN_HOST): অ্যাডমিন পাথ শুধু ওই হোস্টে,
+        // অন্য হোস্টে খালি 404। ADMIN_HOST না থাকলে কিছুই করে না (ফলব্যাক)।
+        if !self.admin_host.is_empty() {
+            if under(path, &["/admin", "/payment/admin", "/chat/admin", "/api/admin"]) {
+                return if on_admin_host { None } else { Some(answer(StatusCode::NOT_FOUND, "")) };
+            }
+            if on_admin_host {
+                if under(path, &["/health", "/ready", "/metrics", "/favicon.ico", "/robots.txt"]) || is_static(path) {
+                    return None;
+                }
+                if path == "/" {
+                    return redirect302("/admin/login");
+                }
+                if read && !self.canonical.is_empty() && self.canonical != self.admin_host {
+                    return redirect302(&format!("https://{}{target}", self.canonical));
+                }
+                return Some(answer(StatusCode::NOT_FOUND, ""));
+            }
+        }
         if !self.canonical.is_empty() && read && target.starts_with('/') && !under(path, &["/health", "/api", "/webhook", "/webhooks", "/payment", "/wallet", "/socket.io", "/telegram"]) {
-            let host = self.hostname(h);
             if !host.is_empty() && host != self.canonical && host.strip_prefix("www.") != Some(&self.canonical) {
                 return redirect(&self.canonical, target);
             }
@@ -155,7 +196,7 @@ mod tests {
     use super::*;
 
     fn guard() -> Guard {
-        Guard { production: false, trusts_client: true, canonical: String::new(), own_host: String::new(), origin: None, admin: Some(vec![]) }
+        Guard { production: false, trusts_client: true, canonical: String::new(), own_host: String::new(), origin: None, admin: Some(vec![]), admin_host: String::new() }
     }
     fn go(g: &Guard, method: &str, uri: &str, headers: &[(&str, &str)], ip: &str) -> Option<(u16, String)> {
         let mut b = Request::builder().method(method).uri(uri);
@@ -205,6 +246,34 @@ mod tests {
         }
         assert_eq!(go(&g, "GET", "/administrator", &[], "1.1.1.1"), None);
         assert!(["x", "1.2.3.4/33"].into_iter().map(Rule::parse).collect::<Option<Vec<_>>>().is_none());
+    }
+
+    #[test]
+    fn admin_host_routing() {
+        let g = Guard { canonical: "bet420.net".into(), admin_host: "adminbet.tech".into(), ..guard() };
+        let admin = [("host", "adminbet.tech")];
+        let main = [("host", "bet420.net")];
+        // অ্যাডমিন পাথ অ্যাডমিন হোস্টে চলবে, মূল হোস্টে খালি 404
+        for p in ["/admin/login", "/payment/admin/x", "/chat/admin", "/api/admin/db-live"] {
+            assert_eq!(go(&g, "GET", p, &admin, "1.1.1.1"), None, "{p}");
+            assert_eq!(go(&g, "GET", p, &main, "1.1.1.1").unwrap().0, 404, "{p}");
+        }
+        assert_eq!(go(&g, "GET", "/admin", &[("host", "www.adminbet.tech:443")], "1.1.1.1"), None);
+        assert_eq!(go(&g, "POST", "/payment/admin/x", &admin, "1.1.1.1"), None);
+        // অ্যাডমিন হোস্টের রুট -> লগইন; ইউজার পেজ -> মূল সাইট
+        assert_eq!(go(&g, "GET", "/", &admin, "1.1.1.1"), Some((302, "/admin/login".into())));
+        assert_eq!(go(&g, "GET", "/casino?x=1", &admin, "1.1.1.1"), Some((302, "https://bet420.net/casino?x=1".into())));
+        assert_eq!(go(&g, "POST", "/casino", &admin, "1.1.1.1").unwrap().0, 404);
+        // হেলথ ও স্ট্যাটিক অ্যাডমিন হোস্টে চলবে; মূল সাইট অপরিবর্তিত
+        assert_eq!(go(&g, "GET", "/health", &admin, "1.1.1.1"), None);
+        assert_eq!(go(&g, "GET", "/css/app.css", &admin, "1.1.1.1"), None);
+        assert_eq!(go(&g, "GET", "/", &main, "1.1.1.1"), None);
+        assert_eq!(go(&g, "GET", "/casino", &main, "1.1.1.1"), None);
+        // ADMIN_HOST না থাকলে ফলব্যাক: সব আগের মতো
+        let off = Guard { canonical: "bet420.net".into(), ..guard() };
+        assert_eq!(go(&off, "GET", "/admin/login", &main, "1.1.1.1"), None);
+        assert_eq!(norm_host(" AdminBet.Tech:8443 "), "adminbet.tech");
+        assert_eq!(norm_host("adminbet.tech."), "adminbet.tech");
     }
 
     #[test]

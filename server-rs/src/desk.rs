@@ -1568,9 +1568,7 @@ mod tests {
     }
     #[test]
     fn own_features() {
-        let file = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../views/_lib/featureRegistry.js")).unwrap();
-        let list = &file[file.find("const FEATURES = [").unwrap()..file.find("const BY_KEY").unwrap()];
-        let keys: Vec<&str> = list.split("key: '").skip(1).map(|p| &p[..p.find('\'').unwrap()]).collect();
+        let keys: Vec<&str> = crate::features::FEATURES.iter().map(|f| f.key).collect();
         assert_eq!(keys, OWN_FEATURES);
     }
     #[test]

@@ -1,6 +1,8 @@
 //! Livo-র Rust সার্ভার। PORT-এ শোনে, পুরো সাইট একাই চালায় (ক্রমটা README.md-এ)।
 mod accounts;
 mod admin;
+mod admin_nav;
+mod admin_ui;
 mod approve;
 mod assets;
 mod bets;
@@ -40,6 +42,7 @@ mod matches;
 mod member;
 mod pages;
 mod panel;
+mod partials;
 mod pg;
 mod play;
 mod portal;
@@ -78,6 +81,7 @@ mod phones;
 mod referral;
 mod vigil;
 mod effects;
+mod features;
 mod fraud;
 mod mail;
 mod queue;

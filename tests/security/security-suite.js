@@ -31,4 +31,9 @@ check('cookie Secure in secure mode', session.includes('HttpOnly; Secure; SameSi
 const seamless = read('server-rs/src/seamless.rs');
 check('MD5 only provider signature (documented)', /provider/i.test(seamless) && seamless.includes('Md5::digest'));
 check('no MD5 password hashing', !/md5/i.test(read('server-rs/src/accounts.rs')));
+
+const adminUiRs = read('server-rs/src/admin_ui.rs');
+check('XSS escapeHtml in Rust with parity test', adminUiRs.includes('pub fn escape_html') && adminUiRs.includes('&lt;a&gt;&amp;&quot;&#39;'));
+check('XSS stripHtmlComments in Rust', fs.readFileSync(path.join(root,'server-rs/src/render.rs'),'utf8').includes('fn strip_html_comments'));
 process.exit(fail ? 1 : 0);
+// --- gap-closing assertions (local) ---

@@ -1,0 +1,2918 @@
+//! ছোট EJS partial এখন native Rust-এ। include() আগের মতোই; __read shim দিয়ে Rust render ডাকে।
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Mutex, OnceLock};
+
+/// (views/ থেকে পথ, নাম)
+const CONVERTED: &[(&str, &str)] = &[
+    ("partials/flash.ejs", "flash"),
+    ("agent/partials-flash.ejs", "agent-flash"),
+    ("admin/partials/sms-2fa.ejs", "sms-2fa"),
+    ("admin/partials/ui/status-dot.ejs", "status-dot"),
+    ("admin/partials/ui/money.ejs", "money"),
+    ("admin/partials/ui/trx.ejs", "trx"),
+    ("admin/partials/ui/empty-state.ejs", "empty-state"),
+    ("admin/partials/ui/badge.ejs", "badge"),
+    ("admin/partials/ui/card.ejs", "card"),
+    ("partials/reward-modal-assets.ejs", "reward-modal-assets"),
+    ("partials/profile-modal-assets.ejs", "profile-modal-assets"),
+    ("admin/partials/ui/sparkline.ejs", "sparkline"),
+    ("admin/partials/ui/loading-skeleton.ejs", "loading-skeleton"),
+    ("admin/partials/ui/tabs.ejs", "tabs"),
+    ("admin/partials/ui/error-state.ejs", "error-state"),
+    ("partials/captcha-field.ejs", "captcha-field"),
+    ("maintenance.ejs", "maintenance"),
+    ("admin/partials/ui/button.ejs", "button"),
+    ("admin/partials/ui/page-header.ejs", "page-header"),
+    ("profile/modals/feedback.ejs", "feedback"),
+    ("profile/modals/app-download.ejs", "app-download"),
+    ("partials/home-shortcuts.ejs", "home-shortcuts"),
+    ("partials/app-steps.ejs", "app-steps"),
+    ("partials/home-shortcut-css.ejs", "home-shortcut-css"),
+    ("partials/reward-fab.ejs", "reward-fab"),
+    ("admin/partials/agent-subnav.ejs", "agent-subnav"),
+    ("partials/home-game-card.ejs", "home-game-card"),
+    ("profile/modals/claim-center.ejs", "claim-center"),
+    ("profile/modals/security-devices.ejs", "security-devices"),
+    ("profile/modals/badges.ejs", "badges"),
+    ("profile/modals/security-password.ejs", "security-password"),
+    ("profile/modals/login-history.ejs", "login-history"),
+    ("profile/modals/security-personal.ejs", "security-personal"),
+    ("profile/modals/security-pin-create.ejs", "security-pin-create"),
+    ("partials/vip-scratch-cards.ejs", "vip-scratch-cards"),
+    ("profile/modals/transactions.ejs", "transactions"),
+    ("admin/partials/account-menu.ejs", "account-menu"),
+    ("profile/modals/share.ejs", "share"),
+    ("logout-confirm.ejs", "logout-confirm"),
+    ("errors/csrf.ejs", "csrf"),
+    ("profile/modals/support.ejs", "support"),
+    ("admin/partials/bottom-nav.ejs", "admin-bottom-nav"),
+    ("error.ejs", "error"),
+    ("profile/modals/security-card-add.ejs", "security-card-add"),
+    ("profile/modals/security-pin-reset.ejs", "security-pin-reset"),
+    ("profile/modals/security-pin-change.ejs", "security-pin-change"),
+    ("admin/partials/ui/modal.ejs", "modal"),
+    ("profile/modals/stats.ejs", "stats"),
+    ("profile/modals/history.ejs", "history"),
+    ("profile/modals/streak.ejs", "streak"),
+    ("admin/partials/ui/pagination.ejs", "pagination"),
+    ("profile/modals/responsible.ejs", "responsible"),
+    ("agent/partials-statement.ejs", "agent-statement"),
+    ("admin/partials/ui/filter-bar.ejs", "filter-bar"),
+    ("profile/modals/vip.ejs", "vip"),
+    ("partials/home-hub-css.ejs", "home-hub-css"),
+    ("admin/partials/ui/form-field.ejs", "form-field"),
+    ("profile/modals/loyalty.ejs", "loyalty"),
+    ("admin/partials/sms-health.ejs", "sms-health"),
+    ("partials/home-features.ejs", "home-features"),
+    ("profile/modals/cards.ejs", "cards"),
+    ("admin/partials/load-error.ejs", "load-error"),
+    ("admin/partials/ui/kpi-card.ejs", "kpi-card"),
+    ("admin/partials/auth-shell.ejs", "auth-shell"),
+    ("admin/partials/topbar.ejs", "topbar"),
+    ("admin/logout-confirm.ejs", "admin-logout-confirm"),
+    ("admin/2fa-confirm.ejs", "admin-2fa-confirm"),
+    ("admin/2fa-backup-codes.ejs", "admin-2fa-backup-codes"),
+    ("agent/login.ejs", "agent-login"),
+    ("agent/2fa.ejs", "agent-2fa"),
+    ("agent/user-login.ejs", "agent-user-login"),
+    ("partials/head.ejs", "head"),
+    ("partials/bottom-nav.ejs", "bottom-nav"),
+    ("games/launch-go.ejs", "games-launch-go"),
+    ("games/launch-confirm.ejs", "games-launch-confirm"),
+    ("profile/claim-center.ejs", "profile-claim-center"),
+];
+
+
+pub fn name_for_path(path: &str) -> Option<&'static str> {
+    CONVERTED.iter().find(|(p, _)| path.ends_with(&format!("/views/{p}"))).map(|(_, n)| *n)
+}
+pub fn shim(name: &str) -> String {
+    format!("<%- __partial({name:?}, JSON.stringify(Object.assign({{}}, locals, {{__canHealth: typeof adminCan === 'function' ? adminCan('system_diagnostics_view') : true}})), locals.lang || 'bn', typeof __STAMP !== 'undefined' ? __STAMP : '') %>")
+}
+
+fn truthy(v: &Value) -> bool {
+    match v { Value::Null => false, Value::Bool(b) => *b, Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0), Value::String(s) => !s.is_empty(), _ => true }
+}
+fn text(v: &Value) -> String {
+    match v { Value::Null => String::new(), Value::String(s) => s.clone(), Value::Bool(b) => b.to_string(),
+        Value::Number(n) => { let f = n.as_f64().unwrap_or(0.0); if f == f.trunc() && f.abs() < 1e15 { format!("{}", f as i64) } else { n.to_string() } }
+        Value::Array(a) => a.iter().map(|x| if x.is_null() { String::new() } else { text(x) }).collect::<Vec<_>>().join(","),
+        _ => "[object Object]".into() }
+}
+/// EJS <%= %> escape (ejs-utils escapeXML)
+fn esc(v: &Value) -> String {
+    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&#34;").replace('\'', "&#39;")
+}
+fn get<'a>(l: &'a Value, k: &str) -> &'a Value { l.get(k).unwrap_or(&Value::Null) }
+fn or<'a>(v: &'a Value, fallback: &'a str) -> String { if truthy(v) { text(v) } else { fallback.into() } }
+
+fn locale(root: &Path, lang: &str, stamp: &str) -> Value {
+    static CACHE: OnceLock<Mutex<HashMap<String, Value>>> = OnceLock::new();
+    let key = format!("{lang}:{stamp}");
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(v) = cache.lock().unwrap().get(&key) { return v.clone(); }
+    let v = std::fs::read_to_string(root.join("locales").join(format!("{lang}.json")))
+        .ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| json!({}));
+    cache.lock().unwrap().insert(key, v.clone());
+    v
+}
+
+pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &str) -> String {
+    let l: Value = serde_json::from_str(locals_json).unwrap_or_else(|_| json!({}));
+    let table = locale(root, lang, stamp);
+    let t = |k: &str| table.get(k).and_then(Value::as_str).unwrap_or(k).to_string();
+    let te = |k: &str| esc(&json!(t(k)));
+    match name {
+        "flash" => {
+            let mut out = String::new();
+            for (key, cls, mark) in [("success", "alert-success", "✅"), ("error", "alert-error", "❌")] {
+                let v = get(&l, key);
+                if truthy(v) {
+                    if let Some(a) = v.as_array() {
+                        if !a.is_empty() { out += &format!("\n  <div class=\"alert {cls}\">{mark} {}</div>\n", esc(&a[0])); }
+                    }
+                }
+                out += "\n";
+            }
+            // শেষ tag-এর পরের newline: template-এ দুই block-এর মাঝে ও শেষে একটি করে
+            out
+        }
+        "agent-flash" => {
+            let mut out = String::new();
+            for (key, cls, role) in [("success", "ui-alert--success", "status"), ("error", "ui-alert--danger", "alert")] {
+                if let Some(a) = get(&l, key).as_array() {
+                    for m in a { out += &format!("<div class=\"ui-alert {cls}\" role=\"{role}\"><span>{}</span></div>", esc(m)); }
+                }
+                out += "\n";
+            }
+            out
+        }
+        "sms-2fa" => format!("<label class=\"ui-field\"><span class=\"ui-label\">{}</span>\n  <input type=\"text\" name=\"twofa_code\" class=\"ui-input pm-2fa-input\" data-pm-2fa-input inputmode=\"numeric\" autocomplete=\"one-time-code\" maxlength=\"11\" placeholder=\"{}\"></label>\n",
+            te("admin_2fa_stepup_label"), te("admin_2fa_stepup_placeholder")),
+        "status-dot" => format!("<span class=\"ui-dot ui-dot--{}\">{}</span>\n",
+            esc(&json!(or(get(&l, "dotState"), "unknown"))), esc(&json!(or(get(&l, "dotLabel"), "")))),
+        "money" => {
+            let size = if get(&l, "moneySize").as_str() == Some("lg") { "ui-money--lg" } else { "" };
+            let html = crate::admin_ui::call(&json!({"op":"moneyHtml","args":[get(&l,"moneyAmount"), get(&l,"moneyDir"), size]}));
+            format!("{}\n", html.as_str().unwrap_or(""))
+        }
+        "trx" => {
+            let v = get(&l, "trxValue");
+            if truthy(v) {
+                format!("<button type=\"button\" class=\"ui-trx\" data-copy=\"{0}\" aria-label=\"{1}: {0}\"><span>{0}</span><i class=\"far fa-copy\" aria-hidden=\"true\"></i></button>\n", esc(v), te("aui_copy_trx"))
+            } else { "<span class=\"u-text-2\">—</span>\n".into() }
+        }
+        "empty-state" => {
+            let tone = get(&l, "emptyTone");
+            let mut out = format!("<div class=\"ui-empty{}\">\n  <span class=\"ui-empty__icon\" aria-hidden=\"true\"><i class=\"fas {}\"></i></span>\n  <p class=\"ui-empty__title\">{}</p>\n  ",
+                if truthy(tone) { format!(" ui-empty--{}", text(tone)) } else { String::new() },
+                esc(&json!(or(get(&l, "emptyIcon"), "fa-inbox"))),
+                esc(&json!(or(get(&l, "emptyTitle"), &t("aui_empty_title")))));
+            if get(&l, "emptyText") != &json!(false) {
+                out += &format!("<p class=\"ui-empty__text\">{}</p>", esc(&json!(or(get(&l, "emptyText"), &t("aui_empty_text")))));
+            }
+            out + "\n</div>\n"
+        }
+        "badge" => {
+            let tone = if truthy(get(&l, "badgeTone")) { text(get(&l, "badgeTone")) }
+                else { crate::admin_ui::call(&json!({"op":"toneFor","args":[get(&l,"badgeStatus")]})).as_str().unwrap_or("neutral").into() };
+            let label = get(&l, "badgeLabel");
+            let text_v = if !label.is_null() { text(label) } else {
+                let key = crate::admin_ui::call(&json!({"op":"statusLabelKey","args":[get(&l,"badgeStatus")]}));
+                match key.as_str() {
+                    Some(k) => { let v = t(k); if v != k { v } else { status_fallback(get(&l, "badgeStatus")) } }
+                    None => status_fallback(get(&l, "badgeStatus")),
+                }
+            };
+            let size = get(&l, "badgeSize");
+            let icon = get(&l, "badgeIcon");
+            format!("<span class=\"ui-badge ui-badge--{}{}\">{}<span>{}</span></span>\n", esc(&json!(tone)),
+                if truthy(size) { format!(" ui-badge--{}", text(size)) } else { String::new() },
+                if truthy(icon) { format!("<i class=\"fas {}\" aria-hidden=\"true\"></i>", esc(icon)) }
+                else { "<span class=\"ui-badge__dot\" aria-hidden=\"true\"></span>".into() },
+                esc(&json!(text_v)))
+        }
+        "card" => {
+            let mut out = format!("<section class=\"ui-card{}\">\n", if truthy(get(&l, "cardHero")) { " ui-card--hero" } else { "" });
+            if truthy(get(&l, "cardTitle")) {
+                out += "  <div class=\"ui-card__head\">\n    <div><h2 class=\"ui-card__title\">";
+                if truthy(get(&l, "cardIcon")) { out += &format!("<i class=\"fas {}\" aria-hidden=\"true\"></i>", esc(get(&l, "cardIcon"))); }
+                out += &format!("<span>{}</span></h2>", esc(get(&l, "cardTitle")));
+                if truthy(get(&l, "cardSub")) { out += &format!("<p class=\"ui-card__sub\">{}</p>", esc(get(&l, "cardSub"))); }
+                out += "</div>\n";
+                if truthy(get(&l, "cardActionsHtml")) { out += &format!("    <div class=\"u-row\">{}</div>\n", text(get(&l, "cardActionsHtml"))); }
+                out += "  </div>\n";
+            }
+            out += &format!("  <div class=\"{}\">{}</div>\n</section>\n",
+                if truthy(get(&l, "cardFlush")) { "u-mt-4" } else { "ui-card__body" }, or(get(&l, "cardBody"), ""));
+            out
+        }
+        "reward-modal-assets" => {
+            if truthy(get(&l, "isAgentUser")) { return String::new(); }
+            let rm = if truthy(get(&l, "rmLabels")) { get(&l, "rmLabels").clone() } else { json!({}) };
+            let safe = crate::admin_ui::call(&json!({"op":"jsonScriptSafe","args":[rm]}));
+            format!("<link rel=\"stylesheet\" href=\"/css/reward-modal.css\">\n<script type=\"application/json\" id=\"rm-labels\">{}</script>\n<script src=\"/js/reward-modal.js\"></script>\n<script src=\"/js/reward-flows2.js\"></script>\n\n",
+                safe.as_str().unwrap_or(""))
+        }
+        "profile-modal-assets" => {
+            let labels = json!({"close":t("rm_close"),"loading":t("rm_loading"),"error":t("rm_error"),"filterBad":t("filter_warning"),"done":t("successful")});
+            let safe = crate::admin_ui::call(&json!({"op":"jsonScriptSafe","args":[labels]}));
+            format!("<link rel=\"stylesheet\" href=\"/css/profile-modal.css\">\n<link rel=\"stylesheet\" href=\"/css/vip-scratch.css\">\n<script type=\"application/json\" id=\"pm-labels\">{}</script>\n<script src=\"/js/content-filter.js\"></script>\n<script src=\"/js/profile-modal.js\"></script>\n<script src=\"/js/vip-scratch.js\"></script>\n",
+                safe.as_str().unwrap_or(""))
+        }
+
+        "sparkline" => {
+            let sp = crate::admin_ui::call(&json!({"op":"sparkPaths","args":[get(&l,"sparkPoints"),120,36]}));
+            if sp.is_null() { return String::new(); }
+            format!("<svg class=\"ui-spark{}\" viewBox=\"0 0 {} {}\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"{}\"><path class=\"ui-spark__area\" d=\"{}\"/><path class=\"ui-spark__line\" d=\"{}\"/></svg>\n",
+                if get(&l,"sparkTrend").as_str()==Some("auto") { format!(" ui-spark--{}", text(&sp["trend"])) } else { String::new() },
+                text(&sp["width"]), text(&sp["height"]),
+                esc(&json!(or(get(&l,"sparkLabel"), &t("aui_spark_7d")))), esc(&sp["area"]), esc(&sp["line"]))
+        }
+        "loading-skeleton" => {
+            let n = if truthy(get(&l,"skelRows")) { get(&l,"skelRows").as_f64().unwrap_or(5.0) as i64 } else { 5 };
+            let mut out = format!("<div class=\"ui-skel-rows\" role=\"status\" aria-live=\"polite\" aria-busy=\"true\">\n  <span class=\"sr-only\">{}</span>\n", te("aui_loading"));
+            if get(&l,"skelVariant").as_str() == Some("kpi") {
+                out += "    <span class=\"ui-skel ui-skel--line ui-skel--w-50\"></span>\n    <span class=\"ui-skel ui-skel--kpi\"></span>\n    <span class=\"ui-skel ui-skel--line ui-skel--w-30\"></span>\n";
+            } else {
+                for _ in 0..n.max(0) { out += "    <div class=\"ui-skel-row\"><span class=\"ui-skel ui-skel--line ui-skel--w-90\"></span><span class=\"ui-skel ui-skel--line ui-skel--w-70\"></span><span class=\"ui-skel ui-skel--line ui-skel--w-50\"></span></div>\n"; }
+            }
+            out + "</div>\n"
+        }
+        "tabs" => {
+            let tabs = get(&l,"tabsList").as_array().cloned().unwrap_or_default();
+            if tabs.len() <= 1 { return String::new(); }
+            let mut out = format!("<nav class=\"ui-tabs\" aria-label=\"{}\">\n", esc(&json!(or(get(&l,"tabsLabel"), &t("aui_tabs_label")))));
+            for tb in &tabs {
+                out += &format!("  <a class=\"ui-tab{}\" href=\"{}\"{}>", if truthy(get(tb,"active")) {" is-active"} else {""}, esc(get(tb,"href")),
+                    if truthy(get(tb,"active")) {" aria-current=\"page\""} else {""});
+                if truthy(get(tb,"icon")) { out += &format!("<i class=\"fas {}\" aria-hidden=\"true\"></i>", esc(get(tb,"icon"))); }
+                out += &format!("<span>{}</span>", esc(get(tb,"label")));
+                if truthy(get(tb,"badge")) { out += &format!("<span class=\"adm-badge\" data-live-badge=\"{}\"></span>", esc(get(tb,"badge"))); }
+                out += "</a>\n";
+            }
+            out + "</nav>\n"
+        }
+        "error-state" => {
+            let mut out = format!("<div class=\"ui-state-error\" role=\"alert\">\n  <i class=\"fas fa-triangle-exclamation ui-state-error__icon\" aria-hidden=\"true\"></i>\n  <div>\n    <p class=\"ui-state-error__title\">{}</p>\n    ",
+                esc(&json!(or(get(&l,"errTitle"), &t("aui_error_title")))));
+            if truthy(get(&l,"errHtml")) { out += &format!("<p class=\"ui-state-error__text\">{}</p>", text(get(&l,"errHtml"))); }
+            else { out += &format!("<p class=\"ui-state-error__text\">{}</p>", esc(&json!(or(get(&l,"errText"), &t("aui_error_text"))))); }
+            out += "\n    ";
+            if truthy(get(&l,"errRetry")) { out += &format!("<button type=\"button\" class=\"ui-btn ui-btn--secondary ui-btn--sm\" data-ui-reload><i class=\"fas fa-rotate-right\" aria-hidden=\"true\"></i><span>{}</span></button>", te("aui_retry")); }
+            out + "\n  </div>\n</div>\n"
+        }
+        "captcha-field" => {
+            let c = get(&l,"captcha");
+            if truthy(c) && truthy(get(c,"siteKey")) {
+                format!("\n<div class=\"auth-field\">\n  <div class=\"cf-turnstile\" data-sitekey=\"{}\" data-action=\"{}\" data-size=\"flexible\" data-error-callback=\"livoCaptchaFailed\"></div>\n  <div id=\"captchaFailed\" role=\"alert\" hidden>\n    <p>{}</p>\n    <button type=\"button\" class=\"auth-link\" id=\"captchaRetry\">{}</button>\n  </div>\n</div>\n<script src=\"/js/captcha-status.js?v={}\"></script>\n<script src=\"https://challenges.cloudflare.com/turnstile/v0/api.js\" async defer></script>\n\n",
+                    esc(get(c,"siteKey")), esc(get(c,"action")), te("error_captcha_unavailable"), te("captcha_retry"),
+                    esc(&json!(or(get(&l,"assetVersion"), "dev"))))
+            } else if truthy(c) {
+                format!("\n<div class=\"auth-field\">\n  <label class=\"auth-label\" for=\"captcha_answer\">{} {}</label>\n  <input\n    type=\"text\"\n    id=\"captcha_answer\"\n    name=\"captcha_answer\"\n    class=\"auth-input\"\n    placeholder=\"{}\"\n    inputmode=\"numeric\"\n    autocomplete=\"off\"\n    required>\n</div>\n\n",
+                    te("captcha_verify"), esc(get(c,"question")), te("captcha_answer_placeholder"))
+            } else { "\n\n".into() }
+        }
+        "maintenance" => {
+            let v = esc(&json!(or(get(&l,"assetVersion"), "dev")));
+            format!("<!DOCTYPE html>\n<html lang=\"bn\">\n<head>\n <meta charset=\"UTF-8\">\n <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n <title>{} - {}</title>\n <link rel=\"stylesheet\" href=\"/css/fonts.css?v={v}\">\n <link rel=\"stylesheet\" href=\"/css/brand.css?v={v}\">\n <style nonce=\"{}\">\n   * {{ margin:0; padding:0; box-sizing:border-box; }}\n   body {{\n     background:#0a0a14;\n     color:#e8e8f0;\n     font-family:'Hind Siliguri',sans-serif;\n     display:flex; align-items:center; justify-content:center;\n     min-height:100vh; padding:20px;\n   }}\n   .box {{\n     background:#12121f;\n     border:1px solid #1e1e35;\n     border-radius:16px;\n     padding:40px 30px;\n     text-align:center;\n     max-width:380px;\n     width:100%;\n   }}\n   .icon {{ font-size:60px; margin-bottom:16px; }}\n   h1 {{ color:#f5c518; font-size:22px; margin-bottom:12px; }}\n   p {{ color:#aaa; font-size:14px; line-height:1.6; }}\n </style>\n</head>\n<body>\n  <div class=\"box\">\n    <picture><source srcset=\"/images/brand/bet420-wordmark.webp\" type=\"image/webp\"><img class=\"brand-logo brand-logo--page\" src=\"/images/brand/bet420-wordmark.png\" width=\"720\" height=\"239\" alt=\"{}\" decoding=\"async\"></picture>\n   <div class=\"icon\">🛠️</div>\n    <h1>{}</h1>\n    <p>{}</p>\n  </div>\n</body>\n</html>\n\n",
+                te("mnt_title"), esc(get(&l,"siteName")), esc(get(&l,"cspNonce")), esc(get(&l,"siteName")), te("mnt_heading"), te("mnt_desc"))
+        }
+        "button" => button(&l),
+        "page-header" => {
+            let mut out = format!("<header class=\"ui-page-head\">\n  <div class=\"ui-page-head__text\">\n    <h1 class=\"ui-page-head__title\">{}</h1>\n    ", esc(get(&l,"phTitle")));
+            if truthy(get(&l,"phSubtitle")) { out += &format!("<p class=\"ui-page-head__sub\">{}</p>", esc(get(&l,"phSubtitle"))); }
+            out += "\n  </div>\n  ";
+            let actions = get(&l,"phActions").as_array().cloned().unwrap_or_default();
+            if !actions.is_empty() || truthy(get(&l,"phActionsHtml")) {
+                out += "<div class=\"ui-page-head__actions\">\n    ";
+                for a in &actions {
+                    let mut merged = json!({"btnLabel":null,"btnVariant":null,"btnSize":null,"btnIcon":null,"btnHref":null,"btnType":null,"btnAria":null,"btnBlock":null,"btnDisabled":null,"btnAttrs":null,"btnClass":null});
+                    if let (Some(m), Some(o)) = (merged.as_object_mut(), a.as_object()) { for (k,v) in o { m.insert(k.clone(), v.clone()); } }
+                    out += &button(&merged);
+                }
+                out += &format!("\n    {}\n  </div>\n  ", or(get(&l,"phActionsHtml"), ""));
+            }
+            out + "</header>\n"
+        }
+
+        "feedback" => format!("<div class=\"pm-frag\" data-pm-title=\"💬 {}\">\n  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n  <form class=\"pm-form\" action=\"/profile/feedback\" method=\"POST\" data-pm-form data-pm-reset>\n    <input type=\"hidden\" name=\"_csrf\" value=\"{}\">\n    <label class=\"pm-label\" for=\"pmFbMsg\">{}</label>\n    <textarea class=\"pm-input\" id=\"pmFbMsg\" name=\"message\" required rows=\"6\" placeholder=\"{}\" data-pm-filter></textarea>\n    <button class=\"pm-btn pm-btn-gold pm-wide\" type=\"submit\">{}</button>\n  </form>\n</div>\n",
+            te("fb_page_title"), esc(&json!(or(get(&l,"csrfToken"), ""))), te("fb_label"), te("fb_placeholder"), te("prof_deposit")),
+        "app-download" => {
+            let mut out = format!("<div class=\"pm-frag\" data-pm-title=\"📱 {}\">\n  <div class=\"pm-hero\">\n    <div class=\"pm-hero-ico\" aria-hidden=\"true\">📲</div>\n    <div class=\"pm-hero-lbl\">{}</div>\n    <div class=\"pm-hero-sub\">{}</div>\n  </div>\n  ",
+                te("app_title"), te("app_name"), te("app_desc"));
+            if truthy(get(&l,"release")) {
+                out += &format!("<a class=\"pm-btn\" href=\"/app/bet420.apk?v={}\" download>📥 {}</a>\n  <p class=\"pm-foot\"><a href=\"/app/update\">{}</a></p>\n  ",
+                    esc(get(get(&l,"release"),"version")), te("app_download_android"), te("app_help"));
+            } else {
+                out += &format!("<div class=\"pm-btn pm-btn-off\" aria-disabled=\"true\">📥 {}</div>\n  <p class=\"pm-foot\">{}</p>\n  ",
+                    te("app_download_android"), te("app_coming_soon"));
+            }
+            out + "</div>\n"
+        }
+        "home-shortcuts" => {
+            let mut out = "<div class=\"shortcut-bar\">\n".to_string();
+            for (href, icon, key) in [("/payment/deposit","fa-wallet","deposit"),("/payment/withdraw","fa-hand-holding-dollar","withdrawal"),("/profile/rewards","fa-trophy","reward"),("/profile/cashback","fa-coins","rebate")] {
+                out += &format!("  <a href=\"{href}\" class=\"shortcut-item\">\n    <div class=\"shortcut-icon-wrapper\">\n      <i class=\"fas {icon}\"></i>\n    </div>\n    <div class=\"shortcut-label\">{}</div>\n  </a>\n", te(key));
+            }
+            out + "</div>\n\n"
+        }
+        "app-steps" => format!("<h2 class=\"aps-h\"><i class=\"fab fa-android\" aria-hidden=\"true\"></i> {}</h2>\n<ol class=\"aps-l\"><li>{}</li><li>{}</li><li>{}</li></ol>\n<h2 class=\"aps-h\" id=\"iphone\"><i class=\"fab fa-apple\" aria-hidden=\"true\"></i> {}</h2>\n<ol class=\"aps-l\"><li>{}</li><li>{}</li><li>{}</li></ol>\n<style nonce=\"{}\">\n  .aps-h {{ font-size: 15px; font-weight: 700; color: var(--text-main); margin: 22px 0 8px; text-align: left; }}\n  .aps-l {{ margin: 0; padding-left: 20px; list-style: decimal; text-align: left; font-size: 13.5px; line-height: 1.7; color: var(--text-muted); }}\n</style>\n",
+            te("app_android_title"), te("app_android_1"), te("app_android_2"), te("app_android_3"),
+            te("app_ios_title"), te("app_ios_1"), te("app_ios_2"), te("app_ios_3"), esc(get(&l,"cspNonce"))),
+        "home-shortcut-css" => SHORTCUT_CSS.into(),
+        "reward-fab" => {
+            if truthy(get(&l,"isAgentUser")) { return String::new(); }
+            format!("<button type=\"button\" class=\"rm-fab\" data-reward-modal=\"treasure\"{} aria-label=\"{}\"><svg viewBox=\"0 0 120 100\" width=\"38\" height=\"32\" aria-hidden=\"true\"><path d=\"M12 48 Q12 14 60 14 Q108 14 108 48 Z\" fill=\"#d9822b\" stroke=\"#5a2e08\" stroke-width=\"5\"/><rect x=\"12\" y=\"46\" width=\"96\" height=\"42\" rx=\"6\" fill=\"#c0711f\" stroke=\"#5a2e08\" stroke-width=\"5\"/><rect x=\"12\" y=\"44\" width=\"96\" height=\"10\" fill=\"#ffd24a\"/><rect x=\"50\" y=\"42\" width=\"20\" height=\"24\" rx=\"4\" fill=\"#ffd24a\" stroke=\"#5a2e08\" stroke-width=\"4\"/></svg></button>\n\n",
+                if truthy(get(&l,"user")) { "" } else { " data-login=\"1\"" }, te("rm_tb_title"))
+        }
+        "agent-subnav" => {
+            let mut out = format!("<div class=\"adm-agnav\">\n  <nav class=\"adm-agnav__tabs\" aria-label=\"{}\">\n    ", te("agent_admin_title"));
+            for n in get(&l,"navItems").as_array().cloned().unwrap_or_default() {
+                let on = get(&n,"v") == get(&l,"navActive");
+                out += &format!("<a class=\"adm-agnav__link{}\" href=\"{}\"{}><i class=\"fas {}\" aria-hidden=\"true\"></i> {}</a>\n    ",
+                    if on {" is-active"} else {""}, esc(get(&n,"href")), if on {" aria-current=\"page\""} else {""},
+                    esc(get(&n,"icon")), esc(get(&n,"label")));
+            }
+            out += "</nav>\n  ";
+            if truthy(get(&l,"search")) {
+                let q = get(&l,"search");
+                out += &format!("<form method=\"GET\" action=\"{}\" class=\"adm-agnav__search\" role=\"search\">\n    <i class=\"fas fa-magnifying-glass\" aria-hidden=\"true\"></i>\n    <input class=\"ui-input\" type=\"search\" name=\"q\" value=\"{}\" maxlength=\"30\" placeholder=\"{}\" aria-label=\"{}\" autocapitalize=\"none\" spellcheck=\"false\">\n    <button type=\"submit\" class=\"ui-btn ui-btn--secondary ui-btn--sm\">{}</button>\n  </form>\n  ",
+                    esc(get(q,"action")), esc(&json!(or(get(q,"q"), ""))), esc(get(q,"placeholder")), esc(get(q,"placeholder")), te("agent_search_btn"));
+            }
+            out + "</div>\n"
+        }
+        "home-game-card" => {
+            let g = get(&l,"g");
+            let img = format!("<div class=\"art-box{}\"><img src=\"{}\" data-fallback=\"{}\" alt=\"\" aria-hidden=\"true\" loading=\"lazy\" decoding=\"async\" width=\"160\" height=\"160\"><span class=\"art-name\" aria-hidden=\"true\">{}</span></div>",
+                if truthy(get(g,"thumbnail_url")) { "" } else { " noimg" },
+                esc(&json!(or(get(g,"thumbnail_url"), &text(get(g,"fallback_art"))))), esc(get(g,"fallback_art")), esc(get(g,"name")));
+            if truthy(get(g,"suspended")) {
+                format!("\n<div class=\"cs-card cs-suspended\" aria-disabled=\"true\" title=\"{}\">\n  {}\n  <div class=\"cs-meta\"><div class=\"cs-name\">{}</div><div class=\"cs-prov\"><strong>{}</strong></div></div>\n</div>\n\n",
+                    te("auto_suspend_badge"), img, esc(get(g,"name")), te("auto_suspend_badge"))
+            } else {
+                format!("\n<a class=\"cs-card\" href=\"/games/launch/{}/{}\" aria-label=\"{}\">\n  {}\n  <div class=\"cs-meta\"><div class=\"cs-name\">{}</div></div>\n</a>\n\n",
+                    esc(&json!(encode_uri(&text(get(g,"provider"))))), esc(&json!(encode_uri(&text(get(g,"provider_game_id"))))),
+                    esc(get(g,"name")), img, esc(get(g,"name")))
+            }
+        }
+        "claim-center" => {
+            let mut out = format!("\n<div class=\"pm-frag\" data-pm-title=\"🎁 {}\">\n  <ul class=\"pm-list\">\n    ", te("cc_title"));
+            for (key, ico, name, desc) in [("egg", "🥚", "cc_egg_name", "cc_egg_desc"), ("red", "🧧", "cc_red_name", "cc_red_desc"), ("wheel", "🎡", "cc_wheel_name", "cc_wheel_desc")] {
+                out += &format!("\n    <li class=\"pm-item\">\n      <span class=\"pm-item-ico\" aria-hidden=\"true\">{ico}</span>\n      <span class=\"pm-item-main\">{}<small>{} {}</small></span>\n      <button type=\"button\" class=\"pm-btn pm-btn-gold\" data-reward-modal=\"{key}\">{}</button>\n    </li>\n    ",
+                    te(name), te("cc_prize"), te(desc), te("cc_claim"));
+            }
+            out + "\n  </ul>\n</div>\n"
+        }
+        "security-devices" => format!("\n<div class=\"pm-frag\" data-pm-title=\"📱 {}\">\n  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n  <form class=\"pm-form pm-secdev\" action=\"/profile/devices/logout-all-others\" method=\"POST\" data-confirm=\"{}\" data-pm-form data-pm-reload=\"security-devices\">\n    <input type=\"hidden\" name=\"_csrf\" value=\"{}\">\n    <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">{}</button>\n  </form>\n</div>\n",
+            te("logout_all_other_devices"), te("logout_all_confirm"), esc(&json!(or(get(&l, "csrfToken"), ""))), te("logout_all_other_devices")),
+        "badges" => {
+            let b = get(&l, "badges").as_array().cloned().unwrap_or_default();
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut out = format!("\n<div class=\"pm-frag\" data-pm-title=\"🏆 {}\">\n  <div class=\"pm-hero\">\n    <div class=\"pm-hero-ico\" aria-hidden=\"true\">🏆</div>\n    <div class=\"pm-hero-num\">{} / {}</div>\n    <div class=\"pm-hero-sub\">{}</div>\n  </div>\n  <div class=\"pm-grid\">\n    ",
+                te("bdg_title"), b.iter().filter(|x| truthy(get(x, "earned"))).count(), b.len(), te("bdg_earned"));
+            for x in &b {
+                let earned = truthy(get(x, "earned"));
+                let name = if en && truthy(get(x, "code")) { te(&format!("bdg_n_{}", text(get(x, "code")))) } else { esc(get(x, "name")) };
+                let desc = if en && truthy(get(x, "code")) { te(&format!("bdg_d_{}", text(get(x, "code")))) } else { esc(get(x, "desc")) };
+                out += &format!("\n    <div class=\"pm-badge{}\">\n      <div class=\"pm-badge-ico{}\">{}</div>\n      <div class=\"pm-badge-nm\">{name}</div>\n      <div class=\"pm-badge-ds\">{desc}</div>\n      ",
+                    if earned { " pm-on" } else { "" }, if earned { "" } else { " pm-gray" }, esc(get(x, "icon")));
+                if earned {
+                    out += &format!("<span class=\"pm-chip pm-chip-green\">✅ {} (+{})</span>\n      ", te("badge_earned"), esc(get(x, "reward")));
+                } else {
+                    out += &format!("<span class=\"pm-chip\">🔒 +{} {}</span>", esc(get(x, "reward")), te("taka"));
+                }
+                out += "\n    </div>\n    ";
+            }
+            out += &format!("\n  </div>\n  <p class=\"pm-foot\">{}<br>{}</p>\n</div>\n", te("bdg_info_1"), te("bdg_info_2"));
+            out
+        }
+        "security-password" => format!("\n<div class=\"pm-frag\" data-pm-title=\"🔒 {}\">\n  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n  <form class=\"pm-form pm-secpass\" action=\"/profile/change-password\" method=\"POST\" data-pm-form data-pm-reload=\"security-password\">\n    <input type=\"hidden\" name=\"_csrf\" value=\"{}\">\n    <label class=\"pm-label\">{}\n      <input class=\"pm-input\" type=\"password\" name=\"currentPassword\" required>\n    </label>\n    <label class=\"pm-label\">{}\n      <input class=\"pm-input\" type=\"password\" name=\"newPassword\" required>\n    </label>\n    <label class=\"pm-label\">{}\n      <input class=\"pm-input\" type=\"password\" name=\"confirmPassword\" required>\n    </label>\n    <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">{}</button>\n  </form>\n</div>\n",
+            te("change_password_title"), esc(&json!(or(get(&l, "csrfToken"), ""))), te("current_password"), te("new_password"), te("confirm_new_password"), te("change_password_btn")),
+        "login-history" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let logins = get(&l, "logins").as_array().cloned().unwrap_or_default();
+            let mut out = format!("\n<div class=\"pm-frag\" data-pm-title=\"🔐 {}\">\n  ", te("login_history_title"));
+            if !logins.is_empty() {
+                out += "\n  <ul class=\"pm-list\">\n    ";
+                for x in &logins {
+                    let icon = match get(x, "deviceType").as_str() { Some("Mobile") => "fa-mobile-screen", Some("Tablet") => "fa-tablet-screen-button", _ => "fa-desktop" };
+                    out += &format!("\n    <li class=\"pm-item\">\n      <span class=\"pm-item-main\">\n        <i class=\"fas {icon}\" aria-hidden=\"true\"></i>\n        {} · {}\n        <small>{}{}</small>\n        <small>{}</small>\n      </span>\n      ",
+                        esc(get(x, "browser")), esc(get(x, "os")), esc(get(x, "ip")),
+                        if truthy(get(x, "location")) { esc(&json!(format!(" · {}", text(get(x, "location"))))) } else { String::new() },
+                        esc(&json!(locale_date(x.get("created_at"), en))));
+                    if truthy(get(x, "is_new_device")) {
+                        out += &format!("<span class=\"pm-chip pm-chip-gold\">{}</span>", te("new_device_badge"));
+                    }
+                    out += "\n    </li>\n    ";
+                }
+                out += "\n  </ul>\n  ";
+            } else {
+                out += &format!("<p class=\"pm-empty\">{}</p>", te("no_login_history"));
+            }
+            out += "\n  ";
+            let page = get(&l, "page").as_f64().unwrap_or(1.0);
+            if page > 1.0 || truthy(get(&l, "hasMore")) {
+                out += "\n  <div class=\"pm-pager\">\n    ";
+                if page > 1.0 {
+                    out += &format!("<a class=\"pm-btn\" href=\"/profile/modal/login-history?page={}\" data-pm-nav>{}</a>", esc(&json!(page - 1.0)), te("back_to_page_prev"));
+                }
+                out += "\n    ";
+                if truthy(get(&l, "hasMore")) {
+                    out += &format!("<a class=\"pm-btn pm-btn-gold\" href=\"/profile/modal/login-history?page={}\" data-pm-nav>{}</a>", esc(&json!(page + 1.0)), te("back_to_page_next"));
+                }
+                out += "\n  </div>\n  ";
+            }
+            out + "\n</div>\n"
+        }
+        "security-personal" => {
+            let u = get(&l, "user");
+            format!("<div class=\"pm-frag\" data-pm-title=\"🪪 {}\">\n  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n  <form class=\"pm-form pm-personal\" action=\"/profile/update-personal\" method=\"POST\" data-pm-form data-pm-reload=\"security-personal\">\n    <input type=\"hidden\" name=\"_csrf\" value=\"{}\">\n    <label class=\"pm-label\">{}\n      <input class=\"pm-input\" type=\"text\" value=\"{}\" disabled>\n    </label>\n    <label class=\"pm-label\">{}\n      <input class=\"pm-input\" type=\"email\" value=\"{}\" disabled>\n    </label>\n    <label class=\"pm-label\">{}\n      <input class=\"pm-input\" type=\"text\" name=\"full_name\" value=\"{}\" placeholder=\"{}\" autocomplete=\"name\">\n    </label>\n    <label class=\"pm-label\">{}\n      <input class=\"pm-input\" type=\"text\" name=\"phone\" value=\"{}\" placeholder=\"01XXXXXXXXX\" autocomplete=\"tel\">\n    </label>\n    <label class=\"pm-label\">{}\n      <input class=\"pm-input\" type=\"password\" name=\"current_password\" autocomplete=\"current-password\">\n    </label>\n    <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">{}</button>\n  </form>\n</div>\n",
+                te("sec_personal_info_title"), esc(&json!(or(get(&l, "csrfToken"), ""))),
+                te("username_fixed"), esc(get(u, "username")), te("email"), esc(get(u, "email")),
+                te("full_name"), esc(&json!(or(get(u, "full_name"), ""))), te("full_name_placeholder"),
+                te("phone"), esc(&json!(or(get(u, "phone"), ""))), te("current_password"), te("update_info"))
+        }
+        "security-pin-create" => format!("\n<div class=\"pm-frag\" data-pm-title=\"🔐 {}\">\n  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n  <form class=\"pm-form pm-secpass\" action=\"/profile/withdraw-pin/create\" method=\"POST\" data-pm-form data-pm-reload=\"security-pin-create\" data-pin-submit>\n    <input type=\"hidden\" name=\"_csrf\" value=\"{}\">\n    <label class=\"pm-label\">{}\n      <input class=\"pm-input\" type=\"password\" name=\"pin\" inputmode=\"numeric\" pattern=\"\\d{{6}}\" maxlength=\"6\" minlength=\"6\" required autocomplete=\"off\">\n    </label>\n    <label class=\"pm-label\">{}\n      <input class=\"pm-input\" type=\"password\" name=\"confirmPin\" inputmode=\"numeric\" pattern=\"\\d{{6}}\" maxlength=\"6\" minlength=\"6\" required autocomplete=\"off\">\n    </label>\n    <p class=\"pm-sub\">{}</p>\n    <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide pin-submit-btn\">{}</button>\n  </form>\n</div>\n",
+            te("create_pin_btn"), esc(&json!(or(get(&l, "csrfToken"), ""))), te("new_pin"), te("confirm_new_pin"), te("pin_rules_hint"), te("create_pin_btn")),
+        "vip-scratch-cards" => {
+            let cards = get(&l, "cards").as_array().cloned().unwrap_or_default();
+            if cards.is_empty() { return "\n\n\n".into(); }
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut out = format!("\n\n\n<section class=\"vsc-wrap\" aria-label=\"{}\"\n  data-vsc-hint=\"{}\" data-vsc-error=\"{}\" data-vsc-won=\"{}\">\n  <h3 class=\"vsc-title\">🎁 {}</h3>\n  <div class=\"vsc-list\">\n    ",
+                te("vip_gift_cards"), te("vip_card_scratch_hint"), te("vip_card_error"), te("vip_card_won"), te("vip_gift_cards"));
+            for c in &cards {
+                let claimed = truthy(get(c, "claimed"));
+                out += &format!("\n    <div class=\"vsc-card{}\" data-vsc-id=\"{}\">\n      <div class=\"vsc-prize\">\n        <span class=\"vsc-amt\">{}</span>\n        <small class=\"vsc-lbl\">VIP {} — {}</small>\n      </div>\n      ",
+                    if claimed { " vsc-done" } else { "" }, esc(get(c, "id")),
+                    if claimed { esc(&json!(format!("৳{}", locale_num(c.get("amount"), en)))) } else { String::new() },
+                    if truthy(get(c, "level_name")) { esc(get(c, "level_name")) } else { esc(get(c, "to_level")) },
+                    if claimed { te("vip_card_won") } else { te("upgrade_bonus") });
+                if !claimed {
+                    out += &format!("\n      <canvas class=\"vsc-cover\" aria-hidden=\"true\"></canvas>\n      <button type=\"button\" class=\"vsc-open\">{}</button>\n      ", te("vip_card_scratch_hint"));
+                }
+                out += "\n    </div>\n    ";
+            }
+            out + "\n  </div>\n</section>\n\n"
+        }
+        "transactions" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let txs = get(&l, "transactions").as_array().cloned().unwrap_or_default();
+            let mut out = format!("\n\n\n<div class=\"pm-frag\" data-pm-title=\"💳 {}\">\n  ", te("txn_title"));
+            if truthy(get(&l, "loadError")) {
+                out += &format!("\n    <p class=\"pm-error\">{}</p>\n  ", te("common_history_load_failed"));
+            } else if txs.is_empty() {
+                out += &format!("\n    <p class=\"pm-empty\">{}</p>\n  ", te("txn_none"));
+            } else {
+                out += "\n    <ul class=\"pm-list\">\n      ";
+                for tx in &txs {
+                    let amount = js_num(tx.get("amount"));
+                    let shown = format!("{}{}", if amount > 0.0 { "+" } else { "" }, locale_num(tx.get("amount"), en));
+                    let desc = get(tx, "description");
+                    let title = if truthy(desc) { text(desc) } else { js_str(tx, "type") };
+                    let row = json!({"title": title, "tone": if amount > 0.0 { "won" } else { "lost" },
+                        "rows": [[t("type"), js_str(tx, "type")],
+                                 [t("description"), if truthy(desc) { text(desc) } else { "-".into() }],
+                                 [t("amount"), shown.clone()],
+                                 [t("date"), locale_date(tx.get("created_at"), en)]]});
+                    let icon = match get(tx, "type").as_str() {
+                        Some("deposit") => "💰", Some("withdraw") => "💸",
+                        Some("lucky_wheel") => "🎡", Some("bet") => "🎲", _ => "✨",
+                    };
+                    out += &format!("\n      <li class=\"pm-item pm-rowlink\" role=\"button\" tabindex=\"0\" data-pm-row=\"{}\">\n        <span class=\"pm-item-ico\" aria-hidden=\"true\">{icon}</span>\n        <span class=\"pm-item-main\">{}<small>{}</small></span>\n        <span class=\"pm-chip{}\">{}</span>\n      </li>\n      ",
+                        esc(&json!(row.to_string())),
+                        esc(if truthy(desc) { desc } else { get(tx, "type") }),
+                        esc(&json!(locale_day(tx.get("created_at"), en))),
+                        if amount > 0.0 { " pm-chip-green" } else { "" },
+                        esc(&json!(shown)));
+                }
+                out += &format!("\n    </ul>\n    <a class=\"pm-btn pm-btn-gold pm-wide\" href=\"/profile/transactions\">{} →</a>\n  ", te("view_all"));
+            }
+            out + "\n</div>\n"
+        }
+        "account-menu" => {
+            let user = get(&l, "user");
+            let name = if truthy(user) && truthy(get(user, "username")) { esc(get(user, "username")) } else { "Admin".into() };
+            let lang_v = get(&l, "lang").as_str().unwrap_or("");
+            format!("<div class=\"ui-menu\" id=\"{}\" role=\"menu\" aria-label=\"{}\">\n  <p class=\"ui-menu__label\">{name}</p>\n  <a class=\"ui-menu__item\" role=\"menuitem\" href=\"/profile\"><i class=\"fas fa-user\" aria-hidden=\"true\"></i><span>{}</span></a>\n  <a class=\"ui-menu__item\" role=\"menuitem\" href=\"/admin/2fa/setup\"><i class=\"fas fa-shield-halved\" aria-hidden=\"true\"></i><span>{}</span></a>\n  <div class=\"ui-menu__sep\" role=\"separator\"></div>\n  <p class=\"ui-menu__label\">{}</p>\n  <div class=\"adm-lang\" role=\"group\" aria-label=\"{}\">\n    <a href=\"/lang/bn\" class=\"{}\"{} lang=\"bn\">{}</a>\n    <a href=\"/lang/en\" class=\"{}\"{} lang=\"en\">English</a>\n  </div>\n  <button type=\"button\" class=\"ui-menu__item\" role=\"menuitem\" data-ui-theme-toggle aria-pressed=\"false\"><i class=\"fas fa-circle-half-stroke\" aria-hidden=\"true\"></i><span>{}</span></button>\n  <div class=\"ui-menu__sep\" role=\"separator\"></div>\n  <a class=\"ui-menu__item\" role=\"menuitem\" href=\"/\"><i class=\"fas fa-arrow-up-right-from-square\" aria-hidden=\"true\"></i><span>{}</span></a>\n  <a class=\"ui-menu__item ui-menu__item--danger\" role=\"menuitem\" href=\"/admin/logout\" data-confirm=\"{}\" data-confirm-danger data-confirm-ok=\"{}\"><i class=\"fas fa-arrow-right-from-bracket\" aria-hidden=\"true\"></i><span>{}</span></a>\n</div>\n",
+                esc(get(&l, "menuId")), te("ash_account_menu"), te("ash_profile"), te("ash_2fa"),
+                te("admin_ui_language"), te("admin_ui_language"),
+                if lang_v == "bn" { "is-active" } else { "" }, if lang_v == "bn" { " aria-current=\"true\"" } else { "" }, te("als_bengali"),
+                if lang_v == "en" { "is-active" } else { "" }, if lang_v == "en" { " aria-current=\"true\"" } else { "" },
+                te("ash_toggle_theme"), te("admin_nav_back_to_site"),
+                te("admin_logout_confirm_body"), te("admin_logout_confirm_button"), te("admin_ui_logout"))
+        }
+        "share" => {
+            let user = get(&l, "user");
+            let code = get(user, "referral_code");
+            let share_url = format!("{}{}", text(get(&l, "baseUrl")),
+                if truthy(user) && truthy(code) { format!("/register?ref={}", text(code)) } else { "/".into() });
+            let share = get(&l, "share");
+            let bonus = if truthy(share) { esc(get(share, "bonus")) } else { "20".into() };
+            let msg = t("shr_message");
+            let mut out = format!("\n<div class=\"pm-frag\" data-pm-title=\"📤 {}\">\n  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n  ",
+                te("shr_title"));
+            if !truthy(share) { out += &format!("<p class=\"pm-error\">{}</p>", te("common_stats_load_failed")); }
+            out += &format!("\n  <div class=\"pm-hero\">\n    <div class=\"pm-hero-ico\" aria-hidden=\"true\">📤</div>\n    <div class=\"pm-hero-lbl\">{}</div>\n    <div class=\"pm-hero-sub\">{} {} {} <strong>{bonus} {}</strong>{}</div>\n  </div>\n  <h3 class=\"pm-h\">{}</h3>\n  <div class=\"pm-share\">\n    <a class=\"pm-btn\" href=\"https://wa.me/?text={}\" target=\"_blank\" rel=\"noopener noreferrer\">WhatsApp</a>\n    <a class=\"pm-btn\" href=\"https://www.facebook.com/sharer/sharer.php?u={}\" target=\"_blank\" rel=\"noopener noreferrer\">Facebook</a>\n    <a class=\"pm-btn\" href=\"https://t.me/share/url?url={}&text={}\" target=\"_blank\" rel=\"noopener noreferrer\">Telegram</a>\n    <button type=\"button\" class=\"pm-btn pm-btn-gold\" data-pm-copy=\"{}\" data-pm-copied=\"{}\">{}</button>\n  </div>\n  <div class=\"pm-copy\"><code class=\"pm-copy-txt\">{}</code></div>\n  ",
+                te("shr_heading"), te("share_daily_pre"), te("prof_share"), te("share_daily_post"),
+                te("taka"), te("share_daily_tail"), te("shr_where"),
+                esc(&json!(encode_uri(&format!("{msg} {share_url}")))),
+                esc(&json!(encode_uri(&share_url))),
+                esc(&json!(encode_uri(&share_url))),
+                esc(&json!(encode_uri(&msg))),
+                esc(&json!(share_url.clone())), te("ref_link_copied"), te("shr_copy_link"),
+                esc(&json!(share_url)));
+            if truthy(share) && truthy(get(share, "claimed")) {
+                out += &format!("\n  <div class=\"pm-note-card\"><strong>✅ {}</strong><div>{}</div></div>\n  ",
+                    te("shr_claimed"), te("shr_come_back"));
+            } else {
+                out += &format!("\n  <p class=\"pm-sub\">{}</p>\n  <form class=\"pm-form\" action=\"/profile/share/claim\" method=\"POST\" data-pm-form data-pm-reload=\"share\">\n    <input type=\"hidden\" name=\"_csrf\" value=\"{}\">\n    <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">🎁 {} {} ({bonus} {})</button>\n  </form>\n  ",
+                    te("shr_after_share"), esc(&json!(or(get(&l, "csrfToken"), ""))),
+                    te("prof_share"), te("share_claim_bonus"), te("taka"));
+            }
+            out + "\n</div>\n"
+        }
+        "support" => {
+            let mut out = format!("<div class=\"pm-frag\" data-pm-title=\"🎧 {}\">\n  <ul class=\"pm-list pm-links\">\n",
+                te("support_center"));
+            for (href, icon, a, b, extra) in [
+                ("/chat", "fa-headset", "customer_service", "live_chat_support", ""),
+                ("/chat", "fa-circle-question", "help_center", "help_and_guides", ""),
+                ("/notifications", "fa-envelope", "internal_messages", "your_notifications_messages", ""),
+                ("/profile/feedback", "fa-comment-dots", "suggestions", "give_feedback", " data-pm=\"feedback\""),
+            ] {
+                out += &format!("    <li><a class=\"pm-link\" href=\"{href}\"{extra}><i class=\"fas {icon}\" aria-hidden=\"true\"></i><span><strong>{}</strong><small>{}</small></span><b aria-hidden=\"true\">›</b></a></li>\n",
+                    te(a), te(b));
+            }
+            out += "  </ul>\n  \n  ";
+            let cl = get(&l, "communityLinks");
+            if truthy(get(cl, "telegram")) || truthy(get(cl, "facebook")) {
+                out += &format!("\n  <h3 class=\"pm-h\"><i class=\"fas fa-bullhorn\" aria-hidden=\"true\"></i> {}</h3>\n  <ul class=\"pm-list pm-links\">\n    ",
+                    te("community_title"));
+                if truthy(get(cl, "telegram")) {
+                    out += &format!("\n    <li><a class=\"pm-link\" href=\"{}\" target=\"_blank\" rel=\"noopener noreferrer\"><i class=\"fab fa-telegram-plane pm-ico-telegram\" aria-hidden=\"true\"></i><span><strong>{}</strong><small>{}</small></span><b aria-hidden=\"true\">›</b></a></li>\n    ",
+                        esc(get(cl, "telegram")), te("community_telegram"), te("community_telegram_sub"));
+                }
+                out += "\n    ";
+                if truthy(get(cl, "facebook")) {
+                    out += &format!("\n    <li><a class=\"pm-link\" href=\"{}\" target=\"_blank\" rel=\"noopener noreferrer\"><i class=\"fab fa-facebook pm-ico-facebook\" aria-hidden=\"true\"></i><span><strong>{}</strong><small>{}</small></span><b aria-hidden=\"true\">›</b></a></li>\n    ",
+                        esc(get(cl, "facebook")), te("community_facebook"), te("community_facebook_sub"));
+                }
+                out += "\n  </ul>\n  ";
+            }
+            out += &format!("\n  <h3 class=\"pm-h\"><i class=\"fas fa-circle-info\" aria-hidden=\"true\"></i> {}</h3>\n  <details class=\"pm-faq\"><summary>{}</summary><div>{}</div></details>\n  <details class=\"pm-faq\"><summary>{}</summary><div>{}</div></details>\n</div>\n",
+                te("faq_title"), te("faq_deposit_time_q"), te("faq_deposit_time_a"),
+                te("faq_withdraw_req_q"), te("faq_withdraw_req_a"));
+            out
+        }
+        "admin-bottom-nav" => {
+            let gid = get(get(&l, "adminCur"), "group").get("id").and_then(Value::as_str).unwrap_or("");
+            let mut out = format!("<nav class=\"admin-bottom-nav\" id=\"adminBottomNav\" aria-label=\"{}\">\n", te("admin_bn_label"));
+            for (group, href, icon, key, badge) in [
+                ("dashboard", "/admin", "fa-gauge-high", "admin_bn_home", ""),
+                ("payments", "/payment/admin/payments", "fa-wallet", "admin_bn_payments", "<span class=\"adm-badge\" data-live-badge=\"payments\"></span>"),
+                ("users", "/admin/users", "fa-users", "admin_bn_users", ""),
+                ("support", "/chat/admin", "fa-headset", "admin_bn_support", "<span class=\"adm-badge\" data-live-badge=\"chats\"></span>"),
+            ] {
+                let on = gid == group;
+                out += &format!("  <a href=\"{href}\" class=\"{}\"{}><i class=\"fas {icon}\" aria-hidden=\"true\"></i><span>{}</span>{badge}</a>\n",
+                    if on { "is-active" } else { "" }, if on { " aria-current=\"page\"" } else { "" }, te(key));
+            }
+            out += &format!("  <a href=\"#adminSidebar\" id=\"adminBnMore\" role=\"button\" aria-controls=\"adminSidebar\" aria-expanded=\"false\"><i class=\"fas fa-bars\" aria-hidden=\"true\"></i><span>{}</span></a>\n</nav>\n",
+                te("admin_bn_more"));
+            out
+        }
+        "logout-confirm" => format!("<!DOCTYPE html>\n<html lang=\"{}\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <meta name=\"csrf-token\" content=\"{}\">\n  <title>{}</title>\n  <!-- Tailwind এখন বিল্ড-টাইমে কম্পাইল করা স্ট্যাটিক CSS (npm run build:css)।\n       আগে এখানে cdn.tailwindcss.com ছিল, যা Tailwind-এর ডকুমেন্টেশনেই প্রোডাকশনের\n       জন্য নিষিদ্ধ: ব্রাউজারে JIT কম্পাইলার চালাত (~৪০০KB JS + প্রতি লোডে কম্পাইল),\n       CDN ডাউন হলে স্টাইল ভেঙে যেত, আর CSP-তে বাইরের স্ক্রিপ্ট-সোর্স অনুমোদন করাত। -->\n  <link rel=\"stylesheet\" href=\"/css/tailwind.css?v={}\">\n</head>\n<body class=\"bg-[#0f172a] text-slate-200 min-h-screen flex items-center justify-center p-6\">\n  <div class=\"w-full max-w-sm bg-[#1e293b] border border-[#334155] rounded-xl p-6 text-center\">\n    <h1 class=\"text-lg font-semibold mb-2\">\n      {}\n    </h1>\n    <p class=\"text-sm text-slate-400 mb-5\">\n      {}\n    </p>\n    <form method=\"POST\" action=\"/logout\">\n      <input type=\"hidden\" name=\"_csrf\" value=\"{}\">\n      <button type=\"submit\"\n        class=\"w-full px-4 py-2.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm font-medium\">\n        {}\n      </button>\n    </form>\n    <a href=\"/\" class=\"inline-block mt-3 text-sm text-slate-400 hover:text-slate-200\">\n      {}\n    </a>\n  </div>\n</body>\n</html>\n",
+            esc(&json!(or(get(&l, "lang"), "bn"))),
+            esc(&json!(or(get(&l, "csrfToken"), ""))),
+            te("auth_logout_confirm_title"),
+            esc(&json!(or(get(&l, "assetVersion"), "dev"))),
+            te("auth_logout_confirm_title"), te("auth_logout_confirm_body"),
+            esc(&json!(or(get(&l, "csrfToken"), ""))),
+            te("auth_logout_confirm_button"), te("common_cancel")),
+        "csrf" => {
+            let site = match l.get("siteName") { Some(v) => esc(v), None => "Bet420".into() };
+            let v = esc(&json!(or(get(&l, "assetVersion"), "dev")));
+            format!("<!DOCTYPE html>\n<html lang=\"bn\">\n<head>\n <meta charset=\"UTF-8\">\n <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n <title>{} - {site}</title>\n <link rel=\"stylesheet\" href=\"/css/fonts.css?v={v}\">\n <link rel=\"stylesheet\" href=\"/css/brand.css?v={v}\">\n <style nonce=\"{}\">\n   * {{ margin:0; padding:0; box-sizing:border-box; }}\n   body {{\n     background:#0a0a14;\n     color:#e8e8f0;\n     font-family:'Hind Siliguri',sans-serif;\n     display:flex; align-items:center; justify-content:center;\n     min-height:100vh; padding:20px;\n   }}\n   .error-box {{\n     background:#12121f;\n     border:1px solid #1e1e35;\n     border-radius:16px;\n     padding:40px 30px;\n     text-align:center;\n     max-width:400px;\n     width:100%;\n   }}\n   .error-icon {{ font-size:60px; margin-bottom:16px; }}\n   h1 {{ color:#e8003d; font-size:20px; margin-bottom:12px; }}\n   p {{ color:#aaa; font-size:14px; line-height:1.6; margin-bottom:24px; }}\n   .btn-home {{\n     display:inline-block;\n     background:linear-gradient(135deg,#f5c518,#e6a800);\n     color:#000;\n     padding:12px 28px;\n     border-radius:25px;\n     font-weight:700;\n     font-size:15px;\n     text-decoration:none;\n   }}\n   .btn-back {{\n     display:inline-block;\n     color:#9c9cc8;\n     font-size:13px;\n     margin-top:12px;\n     text-decoration:none;\n   }}\n </style>\n</head>\n<body>\n <div class=\"error-box\">\n   <picture><source srcset=\"/images/brand/bet420-wordmark.webp\" type=\"image/webp\"><img class=\"brand-logo brand-logo--page\" src=\"/images/brand/bet420-wordmark.png\" width=\"720\" height=\"239\" alt=\"{site}\" decoding=\"async\"></picture>\n   <div class=\"error-icon\">🚫</div>\n   <h1>{}</h1>\n   <p>{}</p>\n   <a href=\"/\" class=\"btn-home\">🏠 {}</a>\n   <br>\n   <a href=\"/\" data-history-back=\"1\" class=\"btn-back\">← {}</a>\n </div>\n<script src=\"/js/views/errors-csrf.js\"></script>\n</body>\n</html>\n",
+                te("csrf_invalid_token"), esc(get(&l, "cspNonce")),
+                te("csrf_invalid_token"), te("csrf_expired"), te("csrf_home"), te("csrf_back"))
+        }
+        "error" => {
+            let v = esc(&json!(or(get(&l, "assetVersion"), "dev")));
+            let msg = if truthy(get(&l, "message")) { esc(get(&l, "message")) } else { te("server_error") };
+            let req = if truthy(get(&l, "requestId")) {
+                format!("<p class=\"req-id\">{}: {}</p>", te("error_request_id"), esc(get(&l, "requestId")))
+            } else { String::new() };
+            format!("\n<!DOCTYPE html>\n<html lang=\"bn\">\n<head>\n <meta charset=\"UTF-8\">\n <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n <title>{} - {}</title>\n <link rel=\"stylesheet\" href=\"/css/fonts.css?v={v}\">\n <link rel=\"stylesheet\" href=\"/css/brand.css?v={v}\">\n <style nonce=\"{}\">\n   * {{ margin:0; padding:0; box-sizing:border-box; }}\n   body {{\n     background:#0a0a14;\n     color:#e8e8f0;\n     font-family:'Hind Siliguri',sans-serif;\n     display:flex; align-items:center; justify-content:center;\n     min-height:100vh; padding:20px;\n   }}\n   .error-box {{\n     background:#12121f;\n     border:1px solid #1e1e35;\n     border-radius:16px;\n     padding:40px 30px;\n     text-align:center;\n     max-width:380px;\n     width:100%;\n   }}\n   .error-icon {{ font-size:60px; margin-bottom:16px; }}\n   h1 {{ color:#e8003d; font-size:22px; margin-bottom:12px; }}\n   p {{ color:#aaa; font-size:14px; line-height:1.6; margin-bottom:24px; }}\n   .req-id {{ font-size:11px; color:#8a8aa8; word-break:break-all; }}\n   .btn-home {{\n     display:inline-block;\n     background:linear-gradient(135deg,#f5c518,#e6a800);\n     color:#000;\n     padding:12px 28px;\n     border-radius:25px;\n     font-weight:700;\n     font-size:15px;\n     text-decoration:none;\n   }}\n   .btn-back {{\n     display:inline-block;\n     color:#9c9cc8;\n     font-size:13px;\n     margin-top:12px;\n     text-decoration:none;\n   }}\n </style>\n</head>\n<body>\n <div class=\"error-box\">\n   <picture><source srcset=\"/images/brand/bet420-wordmark.webp\" type=\"image/webp\"><img class=\"brand-logo brand-logo--page\" src=\"/images/brand/bet420-wordmark.png\" width=\"720\" height=\"239\" alt=\"{}\" decoding=\"async\"></picture>\n   <div class=\"error-icon\">⚠️</div>\n   <h1>{}</h1>\n   <p>{msg}</p>\n   {req}\n   <a href=\"/\" class=\"btn-home\">🏠 {}</a>\n   <br>\n   <a href=\"/\" data-history-back=\"1\" class=\"btn-back\">← {}</a>\n </div>\n<script src=\"/js/views/error.js\"></script>\n</body>\n</html>\n",
+                te("error_title"), esc(get(&l, "siteName")),
+                esc(&json!(or(get(&l, "cspNonce"), ""))),
+                esc(get(&l, "siteName")), te("error_title"),
+                te("go_to_homepage"), te("go_back"))
+        }
+        "security-card-add" => format!("\n<div class=\"pm-frag\" data-pm-title=\"💳 {}\">\n  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n  <form class=\"pm-form pm-cardadd\" action=\"/profile/add-bank-card\" method=\"POST\" data-pm-form data-pm-reload=\"security-card-add\">\n    <input type=\"hidden\" name=\"_csrf\" value=\"{}\">\n    <input type=\"hidden\" name=\"wallet_kind\" value=\"ewallet\">\n    <label class=\"pm-label\">{}\n      <select class=\"pm-input\" name=\"bank_name\" required>\n        <option value=\"\">{}</option>\n        <option value=\"bKash\">bKash</option>\n        <option value=\"Nagad\">Nagad</option>\n        <option value=\"Rocket\">Rocket</option>\n        <option value=\"Bank Account\">{}</option>\n      </select>\n    </label>\n    <label class=\"pm-label\">{}\n      <input class=\"pm-input\" type=\"text\" name=\"account_number\" placeholder=\"{}\" required>\n    </label>\n    <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">{}</button>\n  </form>\n</div>\n",
+            te("add_new_card"), esc(&json!(or(get(&l, "csrfToken"), ""))), te("select_payment_method"), te("select_payment_method"),
+            te("ui_local_bank"), te("cw_account_label"), te("account_number_placeholder_alt"), te("add_card_btn")),
+        "security-pin-reset" => format!("\n<div class=\"pm-frag\" data-pm-title=\"🔐 {}\">\n  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n  <form class=\"pm-form pm-secpass\" action=\"/profile/withdraw-pin/reset\" method=\"POST\" data-pm-form data-pm-reload=\"security-pin-reset\" data-pin-submit>\n    <input type=\"hidden\" name=\"_csrf\" value=\"{}\">\n    <label class=\"pm-label\">{}\n      <input class=\"pm-input\" type=\"password\" name=\"accountPassword\" required autocomplete=\"off\">\n    </label>\n    <label class=\"pm-label\">{}\n      <input class=\"pm-input\" type=\"password\" name=\"newPin\" inputmode=\"numeric\" pattern=\"\\d{{6}}\" maxlength=\"6\" minlength=\"6\" required autocomplete=\"off\">\n    </label>\n    <label class=\"pm-label\">{}\n      <input class=\"pm-input\" type=\"password\" name=\"confirmNewPin\" inputmode=\"numeric\" pattern=\"\\d{{6}}\" maxlength=\"6\" minlength=\"6\" required autocomplete=\"off\">\n    </label>\n    <p class=\"pm-sub\">{}</p>\n    <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide pin-submit-btn\">{}</button>\n  </form>\n</div>\n",
+            te("reset_pin_btn"), esc(&json!(or(get(&l, "csrfToken"), ""))), te("account_password"), te("new_pin"),
+            te("confirm_new_pin"), te("pin_rules_hint"), te("reset_pin_btn")),
+        "security-pin-change" => format!("\n<div class=\"pm-frag\" data-pm-title=\"🔐 {}\">\n  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n  <form class=\"pm-form pm-secpass\" action=\"/profile/withdraw-pin/change\" method=\"POST\" data-pm-form data-pm-reload=\"security-pin-change\" data-pin-submit>\n    <input type=\"hidden\" name=\"_csrf\" value=\"{}\">\n    <label class=\"pm-label\">{}\n      <input class=\"pm-input\" type=\"password\" name=\"currentPin\" inputmode=\"numeric\" pattern=\"\\d{{6}}\" maxlength=\"6\" minlength=\"6\" required autocomplete=\"off\">\n    </label>\n    <label class=\"pm-label\">{}\n      <input class=\"pm-input\" type=\"password\" name=\"newPin\" inputmode=\"numeric\" pattern=\"\\d{{6}}\" maxlength=\"6\" minlength=\"6\" required autocomplete=\"off\">\n    </label>\n    <label class=\"pm-label\">{}\n      <input class=\"pm-input\" type=\"password\" name=\"confirmNewPin\" inputmode=\"numeric\" pattern=\"\\d{{6}}\" maxlength=\"6\" minlength=\"6\" required autocomplete=\"off\">\n    </label>\n    <p class=\"pm-sub\">{}</p>\n    <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide pin-submit-btn\">{}</button>\n  </form>\n</div>\n",
+            te("change_pin_btn"), esc(&json!(or(get(&l, "csrfToken"), ""))), te("current_pin"), te("new_pin"),
+            te("confirm_new_pin"), te("pin_rules_hint"), te("change_pin_btn")),
+        "modal" => {
+            let id = esc(get(&l, "modalId"));
+            format!("<div class=\"ui-modal-overlay\" id=\"{id}\" data-ui-modal hidden>\n  <div class=\"ui-modal{}\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"{id}-title\">\n    <div class=\"ui-modal__head\">\n      {}\n      <div class=\"u-grow\"><h2 class=\"ui-modal__title\" id=\"{id}-title\">{}</h2>{}</div>\n      <button type=\"button\" class=\"ui-modal__close\" data-ui-modal-close aria-label=\"{}\"><i class=\"fas fa-xmark\" aria-hidden=\"true\"></i></button>\n    </div>\n    <div class=\"ui-modal__body\">{}</div>\n    {}\n  </div>\n</div>\n",
+                if truthy(get(&l, "modalWide")) { " ui-modal--wide" } else { "" },
+                if truthy(get(&l, "modalIcon")) {
+                    format!("<span class=\"ui-modal__icon{}\" aria-hidden=\"true\"><i class=\"fas {}\"></i></span>",
+                        esc(&json!(if truthy(get(&l, "modalTone")) { format!(" ui-modal__icon--{}", text(get(&l, "modalTone"))) } else { String::new() })),
+                        esc(get(&l, "modalIcon")))
+                } else { String::new() },
+                esc(get(&l, "modalTitle")),
+                if truthy(get(&l, "modalText")) { format!("<p class=\"ui-modal__text\">{}</p>", esc(get(&l, "modalText"))) } else { String::new() },
+                te("aui_close"), or(get(&l, "modalBody"), ""),
+                if truthy(get(&l, "modalFoot")) { format!("<div class=\"ui-modal__foot\">{}</div>", text(get(&l, "modalFoot"))) } else { String::new() })
+        }
+        "stats" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let s = get(&l, "stats");
+            if truthy(get(&l, "loadError")) || !truthy(s) {
+                format!("\n\n<div class=\"pm-frag\" data-pm-title=\"📊 {}\">\n  \n    <p class=\"pm-error\">{}</p>\n  \n</div>\n",
+                    te("st_title"), te("common_history_load_failed"))
+            } else {
+                let (won, lost) = (js_num(s.get("won")), js_num(s.get("lost")));
+                let settled = won + lost;
+                let rate = if settled != 0.0 && !settled.is_nan() { (won / settled * 100.0).round() } else { 0.0 };
+                format!("\n\n<div class=\"pm-frag\" data-pm-title=\"📊 {}\">\n  \n    \n    <div class=\"pm-hero\">\n      <div class=\"pm-hero-ico\" aria-hidden=\"true\">📊</div>\n      <div class=\"pm-hero-lbl\">{}</div>\n      <div class=\"pm-hero-num\">{}%</div>\n      <div class=\"pm-hero-sub\">{}: {} / {}</div>\n    </div>\n    <div class=\"pm-bar\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"{}\"><i data-pm-w=\"{}\"></i></div>\n    <dl class=\"pm-kv\">\n      <div><dt>{}</dt><dd>{}</dd></div>\n      <div><dt>{}</dt><dd>{}</dd></div>\n      <div><dt>{}</dt><dd>{}</dd></div>\n      <div><dt>{}</dt><dd>{}</dd></div>\n      <div><dt>{}</dt><dd>{}</dd></div>\n    </dl>\n    <a class=\"pm-btn pm-btn-gold pm-wide\" href=\"/profile/stats\">{} →</a>\n  \n</div>\n",
+                    te("st_title"), te("st_win_rate"), num_str(rate), te("st_win_loss"), esc(get(s, "won")), esc(get(s, "lost")),
+                    num_str(rate), num_str(rate),
+                    te("st_total_bets"), esc(&json!(locale_num(s.get("total"), en))),
+                    te("hist_status_pending"), esc(&json!(locale_num(s.get("pending"), en))),
+                    te("st_total_staked"), esc(&json!(locale_num(s.get("total_staked"), en))),
+                    te("st_total_won"), esc(&json!(locale_num(s.get("total_won_amount"), en))),
+                    te("st_net"), esc(&json!(format!("{}{}", if js_num(s.get("net_profit")) > 0.0 { "+" } else { "" }, locale_num(s.get("net_profit"), en)))),
+                    te("st_filter"))
+            }
+        }
+        "history" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let bets = get(&l, "bets").as_array().cloned().unwrap_or_default();
+            let mut out = format!("\n\n\n<div class=\"pm-frag\" data-pm-title=\"🎲 {}\">\n  ", te("hist_betting_record"));
+            if truthy(get(&l, "loadError")) {
+                out += &format!("\n    <p class=\"pm-error\">{}</p>\n  ", te("common_history_load_failed"));
+            } else if bets.is_empty() {
+                out += &format!("\n    <p class=\"pm-empty\">{}</p>\n  ", te("hist_no_bets"));
+            } else {
+                out += "\n    <ul class=\"pm-list\">\n      ";
+                for b in &bets {
+                    let status = get(b, "status").as_str().unwrap_or("");
+                    let st = t(match status { "won" => "hist_won", "lost" => "hist_lost", _ => "hist_status_pending" });
+                    let nm = if truthy(get(b, "team_a")) && truthy(get(b, "team_b")) {
+                        format!("{} vs {}", text(get(b, "team_a")), text(get(b, "team_b")))
+                    } else if truthy(get(b, "title")) { text(get(b, "title")) } else { t("hist_match") };
+                    let row = json!({"title": nm, "tone": match status { "won" => "won", "lost" => "lost", _ => "" },
+                        "rows": [[t("status_label"), st],
+                                 [t("mybets_selection"), if truthy(get(b, "runner")) { js_str(b, "runner") } else { "-".into() }],
+                                 [t("hist_odd"), js_str(b, "odd")],
+                                 [t("stake_label"), js_str(b, "stake")],
+                                 [t("date"), locale_date(b.get("created_at"), en)]]}).to_string();
+                    out += &format!("\n      \n      \n      <li class=\"pm-item pm-rowlink\" role=\"button\" tabindex=\"0\" data-pm-row=\"{}\">\n        <span class=\"pm-item-main\">{}<small>{} · {} {}</small></span>\n        <span class=\"pm-chip{}\">{}</span>\n      </li>\n      ",
+                        esc(&json!(row)), esc(&json!(nm)), esc(get(b, "runner")), te("hist_odd"), esc(get(b, "odd")),
+                        if status == "won" { " pm-chip-green" } else { "" }, esc(&json!(st)));
+                }
+                out += &format!("\n    </ul>\n    <a class=\"pm-btn pm-btn-gold pm-wide\" href=\"/profile/history\">{} →</a>\n  ", te("view_all"));
+            }
+            out + "\n</div>\n"
+        }
+        "streak" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let s = get(&l, "streak");
+            if !truthy(s) {
+                format!("\n\n<div class=\"pm-frag\" data-pm-title=\"🔥 {}\"><p class=\"pm-error\">{}</p></div>\n\n",
+                    te("stk_title"), te("stk_load_error"))
+            } else {
+                let mut out = format!("\n\n<div class=\"pm-frag\" data-pm-title=\"🔥 {}\">\n  <div class=\"pm-hero\">\n    <div class=\"pm-hero-ico\" aria-hidden=\"true\">🔥</div>\n    <div class=\"pm-hero-lbl\">{}</div>\n    <div class=\"pm-hero-num\">{}</div>\n    <div class=\"pm-hero-sub\">{}</div>\n  </div>\n  ",
+                    te("stk_title"), te("stk_current"), esc(get(s, "current")),
+                    esc(&json!(js_replace(&t("stk_best"), "{value}", &js_str(s, "best")))));
+                if truthy(get(s, "nextMilestone")) {
+                    let detail = js_replace(&js_replace(&t("stk_next_detail"), "{n}",
+                        &num_str(js_num(s.get("nextMilestone")) - js_num(s.get("current")))),
+                        "{mult}", &js_str(s, "nextMultiplier"));
+                    out += &format!("\n  <div class=\"pm-note-card\">\n    <strong>{}</strong>\n    <div>{}</div>\n  </div>\n  ",
+                        te("stk_next_needed"), esc(&json!(detail)));
+                }
+                out += &format!("\n  <h3 class=\"pm-h\">🎯 {}</h3>\n  <ul class=\"pm-list\">\n    ", te("stk_milestones"));
+                for m in get(s, "milestones").as_array().cloned().unwrap_or_default() {
+                    let reached = js_num(s.get("current")) >= js_num(m.get("streak"));
+                    out += &format!("\n    <li class=\"pm-item{}\">\n      <span class=\"pm-item-main\">{} {}</span>\n      {}\n    </li>\n    ",
+                        if reached { " pm-on" } else { "" }, if reached { "✅" } else { "🔒" },
+                        esc(&json!(js_replace(&t("stk_wins_in_row"), "{n}", &js_str(&m, "streak")))),
+                        if reached { format!("<span class=\"pm-chip pm-chip-gold\">{}x 🪙</span>", esc(get(&m, "multiplier"))) }
+                        else { format!("<span class=\"pm-chip\">{}</span>", te("claim")) });
+                }
+                out += &format!("\n  </ul>\n  <h3 class=\"pm-h\">🧾 {}</h3>\n  ", te("stk_history"));
+                let hist = get(s, "history").as_array().cloned().unwrap_or_default();
+                if !hist.is_empty() {
+                    out += "\n  <ul class=\"pm-list\">\n    ";
+                    for h in &hist {
+                        out += &format!("\n    <li class=\"pm-item\">\n      <span class=\"pm-item-main\">{}<small>{}</small></span>\n      <span class=\"pm-chip pm-chip-green\">+{}</span>\n    </li>\n    ",
+                            esc(get(h, "description")), esc(&json!(locale_day(h.get("created_at"), en))), esc(get(h, "amount")));
+                    }
+                    out += "\n  </ul>\n  ";
+                } else {
+                    out += &format!("<p class=\"pm-empty\">{}</p>", te("stk_no_history"));
+                }
+                out += &format!("\n  <p class=\"pm-foot\">{}<br>{}</p>\n</div>\n\n", te("stk_info_1"), te("stk_info_2"));
+                out
+            }
+        }
+        "pagination" => {
+            let page = parse_int(&l, "pgPage").max(1);
+            let total = parse_int(&l, "pgTotal").max(1);
+            if total <= 1 { return String::new(); }
+            let param = or(get(&l, "pgParam"), "page");
+            let base = if truthy(get(&l, "pgBase")) { text(get(&l, "pgBase")) }
+                else if truthy(get(&l, "currentPath")) { text(get(&l, "currentPath")) } else { String::new() };
+            let href = |p: i64| {
+                let mut q: Vec<(String, Value)> = get(&l, "pgQuery").as_object()
+                    .map(|o| o.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default();
+                if let Some(slot) = q.iter_mut().find(|(k, _)| *k == param) { slot.1 = json!(p); }
+                else { q.push((param.clone(), json!(p))); }
+                let qs = q.iter().filter(|(_, v)| !v.is_null() && v.as_str() != Some(""))
+                    .map(|(k, v)| format!("{}={}", encode_uri(k), encode_uri(&text(v))))
+                    .collect::<Vec<_>>().join("&");
+                format!("{base}{}", if qs.is_empty() { String::new() } else { format!("?{qs}") })
+            };
+            let mut pages: Vec<Option<i64>> = Vec::new();
+            for i in 1..=total {
+                if i == 1 || i == total || (i - page).abs() <= 1 { pages.push(Some(i)); }
+                else if pages.last() != Some(&None) { pages.push(None); }
+            }
+            let btn = |p: i64, label: &str, icon: &str, off: bool| format!(
+                "<a class=\"ui-pager__btn{}\" href=\"{}\" aria-label=\"{}\"{}><i class=\"fas {icon}\" aria-hidden=\"true\"></i></a>",
+                if off { " is-disabled" } else { "" }, esc(&json!(href(p))), te(label),
+                if off { " aria-disabled=\"true\" tabindex=\"-1\"" } else { "" });
+            let mut out = format!("<nav class=\"ui-pager\" aria-label=\"{}\">\n  {}\n  ",
+                te("aui_pagination"), btn((page - 1).max(1), "aui_prev_page", "fa-chevron-left", page <= 1));
+            for p in pages {
+                match p {
+                    None => out += "<span class=\"ui-pager__gap\" aria-hidden=\"true\">…</span>",
+                    Some(p) => out += &format!("<a class=\"ui-pager__btn{}\" href=\"{}\"{}>{p}</a>",
+                        if p == page { " is-current" } else { "" }, esc(&json!(href(p))),
+                        if p == page { " aria-current=\"page\"" } else { "" }),
+                }
+            }
+            out += &format!("\n  {}\n</nav>\n", btn((page + 1).min(total), "aui_next_page", "fa-chevron-right", page >= total));
+            out
+        }
+        "responsible" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let rg = get(&l, "rg");
+            let csrf = esc(&json!(or(get(&l, "csrfToken"), "")));
+            let mut out = format!("\n<div class=\"pm-frag\" data-pm-title=\"🛡️ {}\">\n  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n  ", te("rg_title"));
+            if truthy(get(&l, "loadError")) {
+                out += &format!("<p class=\"pm-error\" role=\"alert\">{}</p>", te("common_stats_load_failed"));
+            }
+            out += &format!("\n  <div class=\"pm-hero\">\n    <div class=\"pm-hero-ico\" aria-hidden=\"true\">🛡️</div>\n    <div class=\"pm-hero-lbl\">{}</div>\n    <div class=\"pm-hero-sub\">{}</div>\n  </div>\n\n  <h3 class=\"pm-h\">💰 {}</h3>\n  <p class=\"pm-sub\">{}</p>\n  ",
+                te("rg_hero_title"), te("rg_hero_sub"), te("rg_deposit_limit"), te("rg_deposit_limit_desc"));
+            if truthy(rg) && truthy(get(rg, "daily_deposit_limit")) {
+                let strong = format!("<strong>{}</strong>", locale_num(rg.get("daily_deposit_limit"), en));
+                out += &format!("\n  <p class=\"pm-note-card\">{}</p>\n  ", js_replace(&t("rg_current_limit"), "{value}", &strong));
+            }
+            out += &format!("\n  <form class=\"pm-form\" action=\"/profile/responsible/deposit-limit\" method=\"POST\" data-pm-form data-pm-reload=\"responsible\">\n    <input type=\"hidden\" name=\"_csrf\" value=\"{csrf}\">\n    <input class=\"pm-input\" type=\"number\" name=\"limit\" inputmode=\"numeric\" placeholder=\"{}\" min=\"0\">\n    <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">{}</button>\n  </form>\n\n  <h3 class=\"pm-h\">⏸️ {}</h3>\n  <p class=\"pm-sub\">{}</p>\n  ",
+                te("rg_limit_placeholder"), te("rg_set_limit"), te("rg_self_exclusion"), te("rg_self_exclusion_desc"));
+            let until = get(rg, "self_exclude_until");
+            if truthy(rg) && truthy(until) && date_ms(Some(until)).is_some_and(|ms| ms as f64 > now_ms()) {
+                let msg = js_replace(&t("rg_excluded_until"), "{date}", &locale_day(Some(until), en));
+                out += &format!("\n  <p class=\"pm-msg pm-msg-err\">{}</p>\n  ", esc(&json!(msg)));
+            } else {
+                out += &format!("\n  \n  <form class=\"pm-form\" action=\"/profile/responsible/self-exclude\" method=\"POST\" data-confirm=\"{}\">\n    <input type=\"hidden\" name=\"_csrf\" value=\"{csrf}\">\n    <select class=\"pm-input\" name=\"days\" aria-label=\"{}\">\n      <option value=\"1\">{}</option>\n      <option value=\"7\">{}</option>\n      <option value=\"30\">{}</option>\n      <option value=\"90\">{}</option>\n    </select>\n    <button type=\"submit\" class=\"pm-btn pm-btn-danger pm-wide\">{}</button>\n  </form>\n  ",
+                    te("rg_confirm"), te("rg_self_exclusion"), te("rg_days_1"), te("rg_days_7"),
+                    te("rg_days_30"), te("rg_days_90"), te("rg_take_break"));
+            }
+            out + &format!("\n  <p class=\"pm-sub pm-center\">{}<br>{}</p>\n</div>\n",
+                te("rg_footer_warning"), te("rg_footer_help"))
+        }
+        "agent-statement" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let mut out = format!("<div class=\"ui-table-scroll\">\n  <table class=\"ui-table ag-statement\">\n    <thead>\n      <tr>\n        <th>{}</th>\n        <th class=\"u-num\">{}</th>\n        <th class=\"u-num\">{}</th>\n        <th class=\"u-num\">{}</th>\n        <th class=\"u-num\">{}</th>\n        <th class=\"u-num\">{}</th>\n        <th>{}</th>\n        <th>{}</th>\n      </tr>\n    </thead>\n    <tbody>\n      ",
+                te("agent_col_date"), te("agent_kind_admin_credit"), te("agent_kind_user_credit"),
+                te("agent_kind_admin_debit"), te("agent_kind_user_debit"), te("agent_col_balance"),
+                te("agent_col_note"), te("agent_col_from_to"));
+            let ledger = get(&l, "ledger").as_array().cloned().unwrap_or_default();
+            if ledger.is_empty() {
+                out += &format!("\n        <tr><td colspan=\"8\"><div class=\"ui-empty\">{}</div></td></tr>\n      ", te("agent_ledger_empty"));
+            }
+            for row in &ledger {
+                let kind = get(row, "kind").as_str().unwrap_or("");
+                let user = or(get(row, "user_username"), "—");
+                let agent = text(get(&l, "agentName"));
+                let admin = t("agent_upline_admin");
+                let flow = match kind {
+                    "admin_credit" => format!("{admin} → {agent}"),
+                    "admin_debit" => format!("{agent} → {admin}"),
+                    "user_credit" => format!("{agent} → {user}"),
+                    _ => format!("{user} → {agent}"),
+                };
+                let dt = if en { gb_datetime(row.get("created_at")) } else { locale_date(row.get("created_at"), false) };
+                out += &format!("\n        <tr>\n          <td class=\"u-small\">{}</td>\n          ", esc(&json!(dt)));
+                for k in ["admin_credit", "user_credit", "admin_debit", "user_debit"] {
+                    let inflow = k == "admin_credit" || k == "user_debit";
+                    if kind == k {
+                        out += &format!("\n            <td class=\"u-num {}\">{}</td>\n          ",
+                            if inflow { "u-success" } else { "u-danger" }, money2(get(row, "amount")));
+                    } else {
+                        out += "\n            <td class=\"u-num ag-statement__dash\">-</td>\n          ";
+                    }
+                }
+                out += &format!("\n          <td class=\"u-num u-strong\">{}</td>\n          <td class=\"u-small\">{}</td>\n          <td class=\"u-small\">{}</td>\n        </tr>\n      ",
+                    money2(get(row, "balance_after")), esc(&json!(or(get(row, "note"), ""))), esc(&json!(flow)));
+            }
+            out + "\n    </tbody>\n  </table>\n</div>\n"
+        }
+        "filter-bar" => {
+            let action = if truthy(get(&l, "fbAction")) { text(get(&l, "fbAction")) }
+                else { or(get(&l, "currentPath"), "") };
+            let mut out = format!("<form class=\"ui-filterbar\" method=\"GET\" action=\"{}\" role=\"search\">\n  ", esc(&json!(action)));
+            if let Some(hidden) = get(&l, "fbHidden").as_object() {
+                for (k, v) in hidden {
+                    if !v.is_null() && v.as_str() != Some("") {
+                        out += &format!("<input type=\"hidden\" name=\"{}\" value=\"{}\">", esc(&json!(k)), esc(v));
+                    }
+                }
+            }
+            out += "\n  ";
+            let search = get(&l, "fbSearch");
+            if truthy(search) {
+                let ph = if truthy(get(search, "placeholder")) { esc(get(search, "placeholder")) } else { te("aui_search") };
+                out += &format!("  <div class=\"ui-filterbar__search\">\n    <label class=\"sr-only\" for=\"fb-{0}\">{1}</label>\n    <i class=\"fas fa-magnifying-glass\" aria-hidden=\"true\"></i>\n    <input class=\"ui-input\" type=\"search\" id=\"fb-{0}\" name=\"{0}\" value=\"{2}\" placeholder=\"{1}\">\n  </div>\n  ",
+                    esc(get(search, "name")), ph, esc(&json!(or(get(search, "value"), ""))));
+            }
+            out += "  ";
+            let dates = get(&l, "fbDates");
+            if truthy(dates) {
+                out += &format!("  <div class=\"ui-filterbar__dates\">\n    <label class=\"sr-only\" for=\"fb-from\">{0}</label>\n    <input class=\"ui-input\" type=\"date\" id=\"fb-from\" name=\"{1}\" value=\"{2}\" aria-label=\"{0}\">\n    <span class=\"u-text-2\" aria-hidden=\"true\">–</span>\n    <label class=\"sr-only\" for=\"fb-to\">{3}</label>\n    <input class=\"ui-input\" type=\"date\" id=\"fb-to\" name=\"{4}\" value=\"{5}\" aria-label=\"{3}\">\n  </div>\n  ",
+                    te("aui_date_from"), esc(&json!(or(get(dates, "fromName"), "from"))),
+                    esc(&json!(or(get(dates, "fromValue"), ""))), te("aui_date_to"),
+                    esc(&json!(or(get(dates, "toName"), "to"))), esc(&json!(or(get(dates, "toValue"), ""))));
+            }
+            out += &format!("  {}\n  ", or(get(&l, "fbExtraHtml"), ""));
+            if truthy(search) || truthy(dates) || truthy(get(&l, "fbExtraHtml")) {
+                out += &format!("  <button type=\"submit\" class=\"ui-btn ui-btn--secondary\"><i class=\"fas fa-filter\" aria-hidden=\"true\"></i><span>{}</span></button>\n  ", te("aui_apply_filter"));
+            }
+            out += "  ";
+            let chips = get(&l, "fbChips").as_array().cloned().unwrap_or_default();
+            if !chips.is_empty() {
+                out += &format!("  <div class=\"ui-filterbar__chips\" role=\"group\" aria-label=\"{}\">\n    ", te("aui_status_filter"));
+                for c in &chips {
+                    let active = truthy(get(c, "active"));
+                    out += &format!("    <a class=\"ui-chip{}\" href=\"{}\"{}><span>{}</span>",
+                        if active { " is-active" } else { "" }, esc(get(c, "href")),
+                        if active { " aria-current=\"true\"" } else { "" }, esc(get(c, "label")));
+                    if let Some(count) = c.get("count").filter(|v| !v.is_null()) {
+                        out += &format!("<span class=\"ui-chip__count\">{}</span>", esc(count));
+                    }
+                    out += "</a>\n    ";
+                }
+                out += "  </div>\n  ";
+            }
+            out + "</form>\n"
+        }
+        "vip" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let vip = get(&l, "vip");
+            if !truthy(vip) {
+                return format!("\n\n<div class=\"pm-frag\" data-pm-title=\"👑 {}\"><p class=\"pm-error\">{}</p></div>\n\n",
+                    te("vip_program"), te("common_stats_load_failed"));
+            }
+            let mut out = format!("\n\n<div class=\"pm-frag\" data-pm-title=\"👑 {}\">\n  <div class=\"pm-hero\">\n    <div class=\"pm-hero-ico\" aria-hidden=\"true\">👑</div>\n    <div class=\"pm-hero-lbl\">{}</div>\n    <div class=\"pm-hero-sub\">{} {}</div>\n  </div>\n\n\n",
+                te("vip_program"), esc(get(get(vip, "current"), "name")), te("vip_level"), esc(get(vip, "level")));
+            let cards = get(&l, "cards").as_array().cloned().unwrap_or_default();
+            if !cards.is_empty() {
+                out += &format!("\n<section class=\"vsc-wrap\" aria-label=\"{}\"\n  data-vsc-hint=\"{}\" data-vsc-error=\"{}\" data-vsc-won=\"{}\">\n  <h3 class=\"vsc-title\">🎁 {}</h3>\n  <div class=\"vsc-list\">\n    ",
+                    te("vip_gift_cards"), te("vip_card_scratch_hint"), te("vip_card_error"), te("vip_card_won"), te("vip_gift_cards"));
+                for c in &cards {
+                    let claimed = truthy(get(c, "claimed"));
+                    out += &format!("\n    <div class=\"vsc-card{}\" data-vsc-id=\"{}\">\n      <div class=\"vsc-prize\">\n        <span class=\"vsc-amt\">{}</span>\n        <small class=\"vsc-lbl\">VIP {} — {}</small>\n      </div>\n      ",
+                        if claimed { " vsc-done" } else { "" }, esc(get(c, "id")),
+                        if claimed { esc(&json!(format!("৳{}", locale_num(c.get("amount"), en)))) } else { String::new() },
+                        if truthy(get(c, "level_name")) { esc(get(c, "level_name")) } else { esc(get(c, "to_level")) },
+                        if claimed { te("vip_card_won") } else { te("upgrade_bonus") });
+                    if !claimed {
+                        out += &format!("\n      <canvas class=\"vsc-cover\" aria-hidden=\"true\"></canvas>\n      <button type=\"button\" class=\"vsc-open\">{}</button>\n      ", te("vip_card_scratch_hint"));
+                    }
+                    out += "\n    </div>\n    ";
+                }
+                out += "\n  </div>\n</section>\n";
+            }
+            out += &format!("\n  <div class=\"pm-row\"><span>{}</span><strong>{}</strong></div>\n  <div class=\"pm-bar\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"1000\" aria-valuenow=\"{}\"><i data-pm-w=\"{}\"></i></div>\n  <div class=\"pm-sub\">{} {} / {}</div>\n  ",
+                te("total_turnover"), esc(&json!(locale_num(vip.get("totalTurnover"), en))),
+                esc(get(vip, "progress")), num_str(clamp_js(js_num(vip.get("progress")) / 10.0, 0.0, 100.0)),
+                te("progress_label"), esc(get(vip, "progress")), te("vip_progress_max"));
+            if truthy(get(vip, "next")) {
+                out += &format!("\n  <p class=\"pm-note-card\">{} <strong>{}</strong> {} <strong>{}</strong> {}</p>\n  ",
+                    te("next_level"), esc(get(get(vip, "next"), "name")), te("need_more"),
+                    esc(&json!(locale_num(vip.get("toNext"), en))), te("turnover_required"));
+            } else {
+                out += &format!("<p class=\"pm-note-card\">{}</p>", te("max_vip_reached"));
+            }
+            out += &format!("\n  <a class=\"pm-btn pm-wide\" href=\"/profile/loyalty\" data-pm=\"loyalty\">⭐ {}</a>\n  <h3 class=\"pm-h\">{}</h3>\n  <ul class=\"pm-list\">\n    ",
+                te("loy_title"), te("vip_levels"));
+            for lv in get(vip, "levels").as_array().cloned().unwrap_or_default() {
+                let cur = strict_eq(lv.get("level"), vip.get("level"));
+                let reached = js_num(vip.get("totalTurnover")) >= js_num(lv.get("min_turnover"));
+                out += &format!("\n    <li class=\"pm-item{}\">\n      <span class=\"pm-item-main\">{} {} ({} {})<small>{} {}</small></span>\n      ",
+                    if cur { " pm-cur" } else if reached { " pm-on" } else { "" },
+                    if reached { "✅" } else { "🔒" }, esc(get(&lv, "name")),
+                    te("level_paren"), esc(get(&lv, "level")), te("turnover_label"),
+                    esc(&json!(locale_num(lv.get("min_turnover"), en))));
+                if js_num(lv.get("upgrade_bonus")) > 0.0 {
+                    out += &format!("<span class=\"pm-chip pm-chip-gold\">+{} {}</span>", esc(get(&lv, "upgrade_bonus")), te("upgrade_bonus"));
+                }
+                out += "\n    </li>\n    ";
+            }
+            out + "\n  </ul>\n</div>\n\n"
+        }
+        "home-hub-css" => HUB_CSS.into(),
+        "form-field" => {
+            let id = if truthy(get(&l, "ffId")) { text(get(&l, "ffId")) }
+                else { format!("ff-{}", string_of(l.get("ffName")).chars()
+                    .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c.to_string() } else { "-".repeat(c.len_utf16()) })
+                    .collect::<String>()) };
+            let ty = or(get(&l, "ffType"), "text");
+            let err = get(&l, "ffError");
+            let desc = [if truthy(get(&l, "ffHelp")) { format!("{id}-help") } else { String::new() },
+                        if truthy(err) { format!("{id}-err") } else { String::new() }]
+                .into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+            let mut attrs = get(&l, "ffAttrs").as_object().cloned().unwrap_or_default();
+            attrs.insert("aria-invalid".into(), if truthy(err) { json!("true") } else { Value::Null });
+            attrs.insert("aria-describedby".into(), if desc.is_empty() { Value::Null } else { json!(desc) });
+            attrs.insert("required".into(), json!(truthy(get(&l, "ffRequired"))));
+            attrs.insert("disabled".into(), json!(truthy(get(&l, "ffDisabled"))));
+            let extra = crate::admin_ui::call(&json!({"op":"attrs","args":[Value::Object(attrs)]}));
+            let extra = extra.as_str().unwrap_or("");
+            let value = match l.get("ffValue") { None | Some(Value::Null) => String::new(), Some(v) => esc(v) };
+            let placeholder = esc(&json!(or(get(&l, "ffPlaceholder"), "")));
+            let mut out = format!("<div class=\"ui-field{}{}\">\n  <label class=\"ui-label\" for=\"{}\">{}{}</label>\n  ",
+                if truthy(err) { " is-invalid" } else { "" },
+                if truthy(get(&l, "ffFull")) { " ui-form-grid__full" } else { "" },
+                esc(&json!(id.clone())), esc(get(&l, "ffLabel")),
+                if truthy(get(&l, "ffRequired")) { "<span class=\"ui-label__req\" aria-hidden=\"true\">*</span>" } else { "" });
+            if ty == "select" {
+                out += &format!("  <select class=\"ui-select\" id=\"{}\" name=\"{}\"{}>\n    ",
+                    esc(&json!(id.clone())), esc(get(&l, "ffName")), extra);
+                for o in get(&l, "ffOptions").as_array().cloned().unwrap_or_default() {
+                    let sel = match o.get("selected") {
+                        Some(s) => truthy(s),
+                        None => string_of(o.get("value")) == string_of(l.get("ffValue")),
+                    };
+                    out += &format!("    <option value=\"{}\"{}>{}</option>\n    ",
+                        esc(get(&o, "value")), if sel { " selected" } else { "" }, esc(get(&o, "label")));
+                }
+                out += "  </select>\n  ";
+            } else if ty == "textarea" {
+                out += &format!("  <textarea class=\"ui-textarea\" id=\"{}\" name=\"{}\" rows=\"{}\" placeholder=\"{}\"{}>{}</textarea>\n  ",
+                    esc(&json!(id.clone())), esc(get(&l, "ffName")),
+                    esc(&json!(or(get(&l, "ffRows"), "4"))), placeholder, extra, value);
+            } else if truthy(get(&l, "ffSecret")) {
+                out += &format!("  <div class=\"ui-secret\">\n    <input class=\"ui-input\" id=\"{0}\" name=\"{1}\" type=\"password\" value=\"{2}\" placeholder=\"{3}\" autocomplete=\"off\" spellcheck=\"false\"{4}>\n    <button type=\"button\" class=\"ui-secret__toggle\" data-secret-toggle=\"{0}\" aria-label=\"{5}\" data-label-show=\"{5}\" data-label-hide=\"{6}\" aria-pressed=\"false\"><i class=\"fas fa-eye\" aria-hidden=\"true\"></i></button>\n  </div>\n  ",
+                    esc(&json!(id.clone())), esc(get(&l, "ffName")), value, placeholder, extra,
+                    te("aui_show_secret"), te("aui_hide_secret"));
+            } else {
+                out += &format!("  <input class=\"ui-input\" id=\"{}\" name=\"{}\" type=\"{}\" value=\"{}\" placeholder=\"{}\"{}>\n  ",
+                    esc(&json!(id.clone())), esc(get(&l, "ffName")), esc(&json!(ty)), value, placeholder, extra);
+            }
+            out += "  ";
+            if truthy(get(&l, "ffHelp")) {
+                out += &format!("<p class=\"ui-help\" id=\"{}-help\">{}</p>", esc(&json!(id.clone())), esc(get(&l, "ffHelp")));
+            }
+            out += "\n  ";
+            if truthy(err) {
+                out += &format!("<p class=\"ui-error-text\" id=\"{}-err\"><i class=\"fas fa-circle-exclamation\" aria-hidden=\"true\"></i><span>{}</span></p>",
+                    esc(&json!(id)), esc(err));
+            }
+            out + "\n</div>\n"
+        }
+        "loyalty" => {
+            let en = get(&l, "lang").as_str() == Some("en");
+            let loy = get(&l, "loyalty");
+            if !truthy(loy) {
+                return format!("\n\n<div class=\"pm-frag\" data-pm-title=\"⭐ {}\"><p class=\"pm-error\">{}</p></div>\n\n",
+                    te("loy_title"), te("common_stats_load_failed"));
+            }
+            let csrf = esc(&json!(or(get(&l, "csrfToken"), "")));
+            let points = js_num(loy.get("points"));
+            let coin = js_replace(&t("loy_coin_value"), "{value}", &locale_num(loy.get("coinValue"), en));
+            let mut out = format!("\n\n<div class=\"pm-frag\" data-pm-title=\"⭐ {}\">\n  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n  <div class=\"pm-hero\">\n    <div class=\"pm-hero-ico\" aria-hidden=\"true\">⭐</div>\n    <div class=\"pm-hero-lbl\">{}</div>\n    <div class=\"pm-hero-num\">{}</div>\n    <div class=\"pm-hero-sub\">{}</div>\n  </div>\n  ",
+                te("loy_title"), te("loy_your_points"),
+                esc(&json!(locale_num(loy.get("points"), en))), esc(&json!(coin)));
+            let vip = get(&l, "vip");
+            if truthy(vip) {
+                let sub = if truthy(get(vip, "next")) {
+                    esc(&json!(js_replace(&t("loy_to_next"), "{value}", &locale_num(vip.get("toNext"), en))))
+                } else { te("loy_max_level") };
+                out += &format!("\n  <div class=\"pm-row\"><span>👑 VIP {} ({} {})</span><a class=\"pm-chip pm-chip-gold\" href=\"/profile/vip\" data-pm=\"vip\">{} →</a></div>\n  <div class=\"pm-bar\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"{}\"><i data-pm-w=\"{}\"></i></div>\n  <div class=\"pm-sub\">{}</div>\n  ",
+                    if truthy(get(vip, "current")) { esc(get(get(vip, "current"), "name")) } else { te("digit_zero") },
+                    te("loy_level"), esc(get(vip, "level")), te("loy_details"),
+                    esc(get(vip, "progress")), num_str(clamp_js(js_num(vip.get("progress")), 0.0, 100.0)), sub);
+            }
+            out += &format!("\n\n  <h3 class=\"pm-h\">🛍️ {}</h3>\n  <ul class=\"pm-list\">\n    ", te("loy_redemption_shop"));
+            for (pts, label) in [(100, "loy_item_10"), (500, "loy_item_50"), (1000, "loy_item_100")] {
+                let needed = js_replace(&t("loy_points_needed"), "{value}", &pts.to_string());
+                out += &format!("\n    <li class=\"pm-item\">\n      <span class=\"pm-item-main\">{}<small>{}</small></span>\n      ",
+                    te(label), esc(&json!(needed)));
+                if points >= pts as f64 {
+                    out += &format!("\n      <form action=\"/profile/loyalty/redeem\" method=\"POST\" data-pm-form data-pm-reload=\"loyalty\">\n        <input type=\"hidden\" name=\"_csrf\" value=\"{csrf}\">\n        <input type=\"hidden\" name=\"points\" value=\"{pts}\">\n        <button type=\"submit\" class=\"pm-btn pm-btn-gold\">{}</button>\n      </form>\n      ", te("loy_redeem"));
+                } else {
+                    out += &format!("<span class=\"pm-chip\">{}</span>", te("loy_not_enough_points"));
+                }
+                out += "\n    </li>\n    ";
+            }
+            let rate = js_replace(&t("loy_convert_rate"), "{min}", &js_str(loy, "minRedeem"));
+            out += &format!("\n  </ul>\n\n  <h3 class=\"pm-h\">🔄 {}</h3>\n  <p class=\"pm-sub\">{}</p>\n  ",
+                te("loy_custom_convert"), esc(&json!(rate)));
+            if points >= js_num(loy.get("minRedeem")) {
+                out += &format!("\n  <form class=\"pm-form\" action=\"/profile/loyalty/redeem\" method=\"POST\" data-pm-form data-pm-reload=\"loyalty\">\n    <input type=\"hidden\" name=\"_csrf\" value=\"{csrf}\">\n    <input class=\"pm-input\" type=\"number\" name=\"points\" inputmode=\"numeric\" placeholder=\"{}\" min=\"{}\" max=\"{}\" required>\n    <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">🔄 {}</button>\n  </form>\n  ",
+                    te("loy_convert_placeholder"), esc(get(loy, "minRedeem")),
+                    esc(get(loy, "points")), te("loy_convert_button"));
+            } else {
+                let msg = js_replace(&t("loy_min_required"), "{min}", &js_str(loy, "minRedeem"));
+                out += &format!("<p class=\"pm-note-card\">{}</p>", esc(&json!(msg)));
+            }
+            out += &format!("\n\n  <h3 class=\"pm-h\">📜 {}</h3>\n  ", te("loy_history"));
+            let history = get(loy, "history").as_array().cloned().unwrap_or_default();
+            if !history.is_empty() {
+                out += "\n  <ul class=\"pm-list\">\n    ";
+                for h in &history {
+                    let pos = js_num(h.get("points")) >= 0.0;
+                    let reason = if get(h, "reason").as_str() == Some("earn") {
+                        format!("🎮 {}", t("loy_earned"))
+                    } else { format!("🔄 {}", t("loy_converted")) };
+                    out += &format!("\n    <li class=\"pm-item\">\n      <span class=\"pm-item-main\">{}<small>{}</small></span>\n      <strong class=\"{}\">{}{}</strong>\n    </li>\n    ",
+                        esc(&json!(reason)), esc(&json!(locale_day(h.get("created_at"), en))),
+                        if pos { "pm-pos" } else { "pm-neg" }, if pos { "+" } else { "" },
+                        esc(get(h, "points")));
+                }
+                out += "\n  </ul>\n  ";
+            } else {
+                out += &format!("<p class=\"pm-empty\">{}</p>", te("loy_no_history"));
+            }
+            out + "\n</div>\n\n"
+        }
+        "sms-health" => {
+            let health = get(&l, "health");
+            let codes = get(health, "codes").as_array().cloned().unwrap_or_default();
+            let phones = get(health, "phones").as_array().cloned().unwrap_or_default();
+            let missed = get(health, "missed").as_array().cloned().unwrap_or_default();
+            let mut out = format!("\n<section class=\"ui-card smsd-card smsh\">\n  <h2>{}</h2>\n  <p class=\"u-small u-text-2\">{}</p>\n\n  ",
+                te("smsh_title"), te("smsh_live"));
+            for c in &codes {
+                let state = js_str(c, "state");
+                let vars = json!({"time": dhaka_when(get(c, "expiresAt")), "n": c.get("attempts").cloned().unwrap_or(Value::Null), "at": dhaka_when(get(c, "tryAt"))});
+                out += &format!("\n  <article class=\"smsd-item smsh-code\" data-code-state=\"{}\">\n    <header class=\"u-row smsd-head\"><strong>{}</strong><span class=\"ui-badge ui-badge--sm ui-badge--{}\">{}</span></header>\n    <p class=\"u-small\">{}</p>\n  </article>\n  ",
+                    esc(get(c, "state")), esc(get(c, "name")),
+                    if state == "waiting" { "info" } else { "danger" },
+                    te(&format!("smsh_code_{state}")),
+                    esc(&json!(fill(&t, &format!("smsh_code_{state}_fix"), &vars))));
+            }
+            out += "\n  ";
+            if truthy(get(health, "unknownCodeAt")) {
+                let vars = json!({"at": dhaka_when(get(health, "unknownCodeAt"))});
+                out += &format!("<p class=\"u-danger u-small\">{}</p>", esc(&json!(fill(&t, "smsh_code_unknown", &vars))));
+            }
+            out += "\n\n  ";
+            if phones.is_empty() && codes.is_empty() {
+                out += &format!("<p class=\"u-text-2\">{}</p>", te("smsh_none"));
+            }
+            out += "\n  ";
+            for p in &phones {
+                let ready = truthy(get(p, "ready"));
+                let mut meta: Vec<String> = Vec::new();
+                if truthy(get(p, "model")) { meta.push(text(get(p, "model"))); }
+                if truthy(get(p, "android")) { meta.push(format!("Android {}", text(get(p, "android")))); }
+                if truthy(get(p, "version")) { meta.push(format!("App {}", text(get(p, "version")))); }
+                if truthy(get(p, "seen")) { meta.push(format!("{}: {}", t("smsd_last_seen"), dhaka_when(get(p, "seen")))); }
+                out += &format!("\n  <article class=\"smsd-item smsh-phone\" data-phone=\"{}\">\n    <header class=\"u-row smsd-head\"><strong>{}</strong>\n      <span class=\"ui-badge ui-badge--sm ui-badge--{}\">{}</span></header>\n    <p class=\"u-small u-text-2\">{}</p>\n    ",
+                    esc(get(p, "id")), esc(get(p, "name")),
+                    if ready { "success" } else { "danger" },
+                    if ready { te("smsh_ready") } else {
+                        esc(&json!(fill(&t, "smsh_left", &json!({"n": p.get("left").cloned().unwrap_or(Value::Null)}))))
+                    },
+                    esc(&json!(meta.join(" · "))));
+                let mut groups: Vec<(String, Vec<Value>)> = vec![(String::new(),
+                    get(p, "steps").as_array().cloned().unwrap_or_default())];
+                for n in get(p, "numbers").as_array().cloned().unwrap_or_default() {
+                    let title = format!("{} · {} · {}",
+                        provider_name(get(&n, "provider")).unwrap_or("undefined"),
+                        js_str(&n, "number"), t(&format!("account_type_{}", js_str(&n, "type"))));
+                    groups.push((title, get(&n, "steps").as_array().cloned().unwrap_or_default()));
+                }
+                for (title, steps) in &groups {
+                    out += "\n    ";
+                    if !title.is_empty() {
+                        out += &format!("<h3 class=\"smsh-num\">{}</h3>", esc(&json!(title)));
+                    }
+                    out += "\n    ";
+                    let todo: Vec<&Value> = ["bad", "warn", "look"].iter()
+                        .flat_map(|st| steps.iter().filter(move |s| get(s, "state").as_str() == Some(st)))
+                        .collect();
+                    if !todo.is_empty() {
+                        out += "\n    <ul class=\"smsh-list\">";
+                        for s in &todo {
+                            let state = js_str(s, "state");
+                            let key = js_str(s, "key");
+                            let mark = match state.as_str() { "ok" => "✓", "bad" => "✗", "warn" => "!", _ => "?" };
+                            out += &format!("\n      <li class=\"is-{}\" data-step=\"{}\"><i aria-hidden=\"true\">{mark}</i><div><b>{}</b><span>{}</span></div></li>\n    ",
+                                esc(get(s, "state")), esc(get(s, "key")),
+                                esc(&json!(fill(&t, &format!("smsh_{key}_no"), get(s, "vars")))),
+                                esc(&json!(fill(&t, &format!("smsh_{key}_fix"), get(s, "vars")))));
+                        }
+                        out += "</ul>\n    ";
+                    }
+                    out += "\n    ";
+                    let done: Vec<&Value> = steps.iter().filter(|s| get(s, "state").as_str() == Some("ok")).collect();
+                    if !done.is_empty() {
+                        out += "<p class=\"smsh-done\">";
+                        for s in &done {
+                            out += &format!("<span data-step=\"{}\">✓ {}</span>",
+                                esc(get(s, "key")), te(&format!("smsh_{}", js_str(s, "key"))));
+                        }
+                        out += "</p>";
+                    }
+                    out += "\n    ";
+                }
+                out += "\n  </article>\n  ";
+            }
+            out += &format!("\n</section>\n\n<section class=\"ui-card smsd-card smsh\">\n  <h2>{}</h2>\n  ", te("smsh_missed"));
+            if missed.is_empty() {
+                out += &format!("<p class=\"u-text-2\">{}</p>", te("smsh_missed_none"));
+            }
+            out += "\n  ";
+            for (i, m) in missed.iter().enumerate() {
+                out += "\n  ";
+                if i == 5 {
+                    let vars = json!({"n": missed.len() - 5});
+                    out += &format!("<details class=\"smsd-more smsh-more\"><summary>{}</summary><div class=\"smsd-list\">",
+                        esc(&json!(fill(&t, "smsh_more", &vars))));
+                }
+                let pending = get(m, "status").as_str() == Some("pending");
+                out += &format!("\n  <article class=\"smsd-item\" data-missed=\"{0}\">\n    <header class=\"u-row smsd-head\"><strong>#{0} · {1} · ৳{2}</strong>\n      <span class=\"ui-badge ui-badge--sm ui-badge--{3}\">{4}</span></header>\n    <p class=\"u-small u-text-2\">{5} · {6}</p>\n    <ul class=\"smsh-why\">",
+                    esc(get(m, "id")), provider_name(get(m, "method")).unwrap_or(""),
+                    esc(&json!(locale_num(m.get("amount"), true))),
+                    if pending { "warning" } else { "neutral" },
+                    te(if pending { "smsh_st_pending" } else { "smsh_st_hand" }),
+                    esc(get(m, "username")), dhaka_when(get(m, "at")));
+                for k in get(m, "reasons").as_array().cloned().unwrap_or_default() {
+                    out += &format!("<li>{}</li>", te(&format!("smsr_{}", text(&k))));
+                }
+                out += "</ul>\n  </article>\n  ";
+            }
+            out += "\n  ";
+            if missed.len() > 5 { out += "</div></details>"; }
+            out + "\n</section>\n"
+        }
+        "home-features" => {
+            let mut out = format!("<!-- ===== Why Choose Us + Trust (compact; footer লোগোর নিচে, লাইসেন্স ব্যাজের উপরে) ===== -->\n<style nonce=\"{}\">\n{}",
+                esc(get(&l, "cspNonce")), FEATURES_CSS);
+            out += &format!("</style>\n<div class=\"why-us-section\">\n  <div class=\"why-us-heading\">\n    <h2>{}</h2>\n    <p>{}</p>\n  </div>\n  <div class=\"why-us-grid\">\n",
+                te("why_bet420_title"), te("why_bet420_subtitle"));
+            for (icon, a, b) in [("fa-bolt", "feature_fast_withdraw", "feature_fast_withdraw_desc"),
+                                 ("fa-chart-line", "feature_live_prediction", "feature_live_prediction_desc"),
+                                 ("fa-headset", "feature_support", "feature_support_desc"),
+                                 ("fa-gift", "feature_bonus", "feature_bonus_desc")] {
+                out += &format!("    <div class=\"why-us-card\">\n      <div class=\"why-us-icon\"><i class=\"fas {icon}\"></i></div>\n      <div><h3>{}</h3><p>{}</p></div>\n    </div>\n", te(a), te(b));
+            }
+            out += "  </div>\n  <div class=\"trust-badges-grid\">\n";
+            for (icon, label, sub) in [("fa-shield-halved", te("trust_secure_payment"), te("trust_ssl")),
+                                       ("fa-headset", te("feature_support"), te("trust_always_here")),
+                                       ("fa-certificate", te("trust_licensed"), "Curacao Licensed".to_string()),
+                                       ("fa-bolt", te("feature_fast_withdraw"), te("trust_within_5_min"))] {
+                out += &format!("    <div class=\"trust-badge-item\">\n      <i class=\"fas {icon}\"></i>\n      <div><div class=\"label\">{label}</div><div class=\"sub\">{sub}</div></div>\n    </div>\n");
+            }
+            out + "  </div>\n</div>\n"
+        }
+        "cards" => {
+            let csrf = esc(&json!(or(get(&l, "csrfToken"), "")));
+            let wallet_list = |list: &Value, icon: &str, empty_key: &str| -> String {
+                let items = list.as_array().cloned().unwrap_or_default();
+                if items.is_empty() {
+                    return format!("\n  <p class=\"pm-empty\">{}</p>\n", te(empty_key));
+                }
+                let mut out = "\n  \n  <ul class=\"pm-list\">\n    ".to_string();
+                for c in &items {
+                    let lg = wallet_logo(get(c, "bank_name"));
+                    out += &format!("\n    <li class=\"pm-item\">\n      <span class=\"pm-item-ico\" aria-hidden=\"true\">{}</span>\n      <span class=\"pm-item-main\">{}<small>{}</small></span>\n      <details class=\"pm-del\">\n        <summary class=\"pm-btn pm-btn-danger\" aria-label=\"{3}\"><i class=\"far fa-trash-can\" aria-hidden=\"true\"></i></summary>\n        <form class=\"pm-del-form\" action=\"/profile/cards/delete/{4}\" method=\"POST\" data-pm-form data-pm-reload=\"cards\">\n          <input type=\"hidden\" name=\"_csrf\" value=\"{5}\">\n          <span>{6}</span>\n          <button type=\"submit\" class=\"pm-btn pm-btn-danger\">{3}</button>\n        </form>\n      </details>\n    </li>\n    ",
+                        if lg.is_empty() { format!("<i class=\"{icon}\"></i>") }
+                        else { format!("<img class=\"pm-wlogo\" src=\"/images/{lg}.png\" alt=\"\">") },
+                        esc(get(c, "bank_name")), esc(get(c, "account_number")),
+                        te("delete_label"), esc(get(c, "id")), csrf, te("cw_are_you_sure"));
+                }
+                out + "\n  </ul>\n  \n"
+            };
+            let count = |v: &Value| -> String {
+                if let Some(a) = v.as_array() { a.len().to_string() }
+                else if truthy(v) { String::new() } else { "0".into() }
+            };
+            let mut out = format!("\n\n<div class=\"pm-frag\" data-pm-title=\"💳 {}\">\n  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n  ", te("cw_title"));
+            if truthy(get(&l, "loadError")) {
+                out += &format!("\n  <p class=\"pm-error\" role=\"alert\">{}</p>\n  ", te("common_cards_load_failed"));
+            } else {
+                out += &format!("\n  <div class=\"pm-tabs\" role=\"tablist\">\n    <button type=\"button\" role=\"tab\" class=\"pm-on\" aria-selected=\"true\" data-pm-tab=\"list\">{}</button>\n    <button type=\"button\" role=\"tab\" aria-selected=\"false\" data-pm-tab=\"add\">{}</button>\n  </div>\n\n  <div data-pm-panel=\"list\">\n    <h3 class=\"pm-h\">{} {}</h3>\n    ",
+                    te("cw_title"), te("cw_add_new"), te("cw_ewallet_count"), count(get(&l, "cards")));
+                out += &wallet_list(get(&l, "cards"), "fas fa-wallet", "cw_empty_ewallet");
+                out += &format!("\n    <h3 class=\"pm-h\">{} {}</h3>\n    ",
+                    te("cw_crypto_count"), count(get(&l, "cryptoCards")));
+                out += &wallet_list(get(&l, "cryptoCards"), "fab fa-bitcoin", "cw_empty_wallets");
+                out += &format!("\n  </div>\n\n  <div data-pm-panel=\"add\" hidden>\n    <h3 class=\"pm-h\">{}</h3>\n    <form class=\"pm-form\" action=\"/profile/cards/add\" method=\"POST\" data-pm-form data-pm-reload=\"cards\">\n      <input type=\"hidden\" name=\"_csrf\" value=\"{csrf}\">\n      <input type=\"hidden\" name=\"wallet_kind\" value=\"ewallet\">\n      <label class=\"pm-label\" for=\"pmWalletE\">{}</label>\n      <select class=\"pm-input\" id=\"pmWalletE\" name=\"bank_name\" required>\n        <option value=\"\" disabled selected>{}</option>\n        <option value=\"bKash\">bKash</option>\n        <option value=\"Nagad\">Nagad</option>\n        <option value=\"Rocket\">Rocket</option>\n        <option value=\"Upay\">Upay</option>\n        <option value=\"Bank Account\">{}</option>\n      </select>\n      <label class=\"pm-label\" for=\"pmAccE\">{}</label>\n      <input class=\"pm-input\" id=\"pmAccE\" type=\"text\" name=\"account_number\" placeholder=\"{}\" required>\n      <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">{}</button>\n    </form>\n\n    <h3 class=\"pm-h\">{}</h3>\n    <form class=\"pm-form\" action=\"/profile/cards/add\" method=\"POST\" data-pm-form data-pm-reload=\"cards\">\n      <input type=\"hidden\" name=\"_csrf\" value=\"{csrf}\">\n      <input type=\"hidden\" name=\"wallet_kind\" value=\"crypto\">\n      <label class=\"pm-label\" for=\"pmWalletC\">{}</label>\n      <select class=\"pm-input\" id=\"pmWalletC\" name=\"bank_name\" required>\n        <option value=\"USDT (TRC20)\">USDT (TRC20)</option>\n        <option value=\"USDT (BEP20)\">USDT (BEP20)</option>\n        <option value=\"Bitcoin\">Bitcoin</option>\n      </select>\n      <label class=\"pm-label\" for=\"pmAccC\">{}</label>\n      <input class=\"pm-input\" id=\"pmAccC\" type=\"text\" name=\"account_number\" placeholder=\"{}\" required>\n      <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">{}</button>\n    </form>\n  </div>\n  ",
+                    te("cw_ewallet"), te("cw_wallet_type"), te("cw_select_ewallet"),
+                    te("ui_bank_account"), te("cw_account_label"), te("cw_account_placeholder"),
+                    te("cw_confirm_wallet"), te("cw_crypto"), te("cw_wallet_type"),
+                    te("cw_account_label"), te("cw_account_placeholder"), te("cw_confirm_wallet"));
+            }
+            out + "\n</div>\n"
+        }
+
+        "load-error" => {
+            if !truthy(get(&l, "loadError")) { return String::new(); }
+            let eh = |k: &str| crate::admin_ui::escape_html(&json!(t(k)));
+            let html = format!("{} <u>{}</u>{}", eh("admin_load_error_part1"), eh("admin_load_error_part2"), eh("admin_load_error_part3"));
+            let inner = json!({"errTitle": t("aui_error_title"), "errHtml": html, "errRetry": true});
+            render(root, "error-state", &inner.to_string(), lang, stamp) + "\n"
+        }
+        "kpi-card" => {
+            let fmt = or(get(&l, "kpiFormat"), "int");
+            let val = { let n = js_num(l.get("kpiValue")); if n.is_nan() || n == 0.0 { 0.0 } else { n } };
+            let display = match fmt.as_str() {
+                "money" => text(&crate::admin_ui::call(&json!({"op":"formatMoney","args":[val]}))),
+                "pct" => format!("{}%", text(&crate::admin_ui::call(&json!({"op":"formatNumber","args":[val,1]})))),
+                _ => text(&crate::admin_ui::call(&json!({"op":"formatNumber","args":[val,0]}))),
+            };
+            let delta = match l.get("kpiDelta") { None | Some(Value::Null) => None,
+                Some(v) => { let n = js_num(Some(v)); if n.is_finite() { Some(n) } else { None } } };
+            let (mut dcls, mut arrow) = ("flat", "→");
+            if let Some(d) = delta { if d.abs() >= 0.05 {
+                let good = if truthy(get(&l, "kpiDeltaInvert")) { d < 0.0 } else { d > 0.0 };
+                dcls = if good { "up" } else { "down" }; arrow = if d > 0.0 { "↑" } else { "↓" };
+            } }
+            let mut out = format!("<div class=\"ui-card ui-kpi{}\">\n  <div class=\"ui-kpi__top\">\n    <span class=\"ui-kpi__label\">{}</span>\n    ",
+                if truthy(get(&l, "kpiHero")) { " ui-card--hero ui-kpi--hero" } else { "" }, esc(get(&l, "kpiLabel")));
+            if truthy(get(&l, "kpiIcon")) {
+                out += &format!("<span class=\"ui-kpi__icon{}\" aria-hidden=\"true\"><i class=\"fas {}\"></i></span>",
+                    if truthy(get(&l, "kpiIconTone")) { format!(" ui-kpi__icon--{}", text(get(&l, "kpiIconTone"))) } else { String::new() },
+                    esc(get(&l, "kpiIcon")));
+            }
+            out += &format!("\n  </div>\n  <div class=\"ui-kpi__value\" data-countup=\"{}\" data-countup-format=\"{}\">{}</div>\n  <div class=\"ui-kpi__meta\">\n    ",
+                esc(&json!(val)), esc(&json!(fmt)), esc(&json!(display)));
+            if let Some(d) = delta {
+                out += &format!("<span class=\"ui-kpi__delta ui-kpi__delta--{dcls}\"><span aria-hidden=\"true\">{arrow}</span> {}%<span class=\"sr-only\"> {}</span></span><span>{}</span>",
+                    esc(&crate::admin_ui::call(&json!({"op":"formatNumber","args":[d.abs(),1]}))),
+                    te(if d >= 0.0 { "aui_delta_up" } else { "aui_delta_down" }), te("aui_vs_yesterday"));
+            }
+            out += "\n    ";
+            if truthy(get(&l, "kpiSub")) { out += &format!("<span>{}</span>", esc(get(&l, "kpiSub"))); }
+            out += "\n  </div>\n  ";
+            let spark = get(&l, "kpiSpark");
+            if truthy(spark) && spark.as_array().is_some_and(|a| a.len() > 1) {
+                let inner = json!({"sparkPoints": spark, "sparkLabel": format!("{}: {}", t("aui_spark_7d"), text(get(&l, "kpiLabel"))), "sparkTrend": "brand"});
+                out += &format!("<div class=\"ui-kpi__spark\">{}</div>", render(root, "sparkline", &inner.to_string(), lang, stamp));
+            }
+            out += "\n  ";
+            if truthy(get(&l, "kpiHref")) {
+                out += &format!("<a class=\"ui-kpi__link\" href=\"{}\" aria-label=\"{}\"></a>", esc(get(&l, "kpiHref")), esc(get(&l, "kpiLabel")));
+            }
+            out + "\n</div>\n"
+        }
+        "auth-shell" => {
+            let v = esc(&json!(or(get(&l, "assetVersion"), "dev")));
+            if get(&l, "part").as_str() == Some("open") {
+                let mut out = format!("<!DOCTYPE html>\n<html lang=\"{}\" data-theme=\"dark\">\n<head>\n    <meta charset=\"UTF-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, viewport-fit=cover\">\n    <meta name=\"robots\" content=\"noindex, nofollow\">\n    <title>{}</title>\n    <script src=\"/js/admin-theme-init.js?v={v}\"></script>\n    <link rel=\"preload\" href=\"/fonts/admin/inter-latin-400-normal.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>\n    <link rel=\"preload\" href=\"/fonts/admin/hind-siliguri-bengali-400-normal.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>\n    <link rel=\"stylesheet\" href=\"/css/admin-tokens.css?v={v}\">\n    <link rel=\"stylesheet\" href=\"/fonts/fontawesome/css/all.min.css?v={v}\">\n    <link rel=\"stylesheet\" href=\"/css/admin-ui.css?v={v}\">\n    <link rel=\"stylesheet\" href=\"/css/admin-layout.css?v={v}\">\n    <meta name=\"theme-color\" content=\"rgb(7, 10, 15)\">\n    <meta name=\"csrf-token\" content=\"{}\">\n    <meta name=\"ui-confirm-ok\" content=\"{}\">\n    <meta name=\"ui-confirm-cancel\" content=\"{}\">\n    <script src=\"/js/csrf-inject.js?v={v}\"></script>\n    <script src=\"/js/ui-hooks.js\" defer></script>\n</head>\n<body class=\"adm-root adm-auth\">\n  <main class=\"adm-auth__wrap{}\">\n    <div class=\"adm-auth__brand\">\n      <picture><source srcset=\"/images/brand/bet420-wordmark.webp\" type=\"image/webp\"><img class=\"adm-auth__logo\" src=\"/images/brand/bet420-wordmark.png\" width=\"720\" height=\"239\" alt=\"Bet420\" decoding=\"async\"></picture>\n    </div>\n    <section class=\"ui-card adm-auth__card\" aria-labelledby=\"authHeading\">\n      <div class=\"adm-auth__head\">\n        ",
+                    if get(&l, "lang").as_str() == Some("en") { "en" } else { "bn" },
+                    esc(get(&l, "authTitle")), esc(&json!(or(get(&l, "csrfToken"), ""))),
+                    te("ui_confirm_ok"), te("ui_confirm_cancel"),
+                    if truthy(get(&l, "authWide")) { " adm-auth__wrap--wide" } else { "" });
+                if truthy(get(&l, "authIcon")) {
+                    out += &format!("<span class=\"adm-auth__icon{}\" aria-hidden=\"true\"><i class=\"fas {}\"></i></span>",
+                        if truthy(get(&l, "authTone")) { format!(" adm-auth__icon--{}", text(get(&l, "authTone"))) } else { String::new() },
+                        esc(get(&l, "authIcon")));
+                }
+                out += &format!("\n        <h1 class=\"adm-auth__title\" id=\"authHeading\">{}</h1>\n        ", esc(get(&l, "authHeading")));
+                if truthy(get(&l, "authText")) { out += &format!("<p class=\"adm-auth__text\">{}</p>", esc(get(&l, "authText"))); }
+                out + "\n      </div>\n"
+            } else {
+                let year = ymd_hms(now_ms() as i64).0;
+                let mut out = format!("    </section>\n    <p class=\"adm-auth__foot\">© {year} Bet420 · {}</p>\n  </main>\n  <script src=\"/js/admin-ui.js?v={v}\"></script>\n", te("aau_rights"));
+                if let Some(a) = get(&l, "authScripts").as_array() {
+                    for src in a { out += &format!("  <script src=\"{}\"></script>\n", esc(src)); }
+                }
+                out + "</body>\n</html>\n"
+            }
+        }
+        "topbar" => {
+            let crumbs: Vec<Value> = match get(&l, "adminCrumbs").as_array() {
+                Some(a) if !a.is_empty() => a.clone(),
+                _ => vec![json!({"label": or(get(&l, "pageTitleFallback"), &t("ahd_admin"))})],
+            };
+            let uname = { let u = get(get(&l, "user"), "username"); if truthy(u) { text(u) } else { "Admin".into() } };
+            let can_health = get(&l, "__canHealth") != &json!(false);
+            let mut out = format!("<header class=\"adm-topbar\" id=\"adminTopbar\">\n  <button type=\"button\" class=\"adm-iconbtn adm-topbar__menu\" data-admin-nav=\"toggle-sidebar\" aria-label=\"{}\" aria-controls=\"adminSidebar\" aria-expanded=\"false\"><i class=\"fas fa-bars\" aria-hidden=\"true\"></i></button>\n  <nav class=\"adm-crumbs\" aria-label=\"{}\">\n    <ol>\n      ",
+                te("admin_ui_open_menu"), te("ash_breadcrumb"));
+            let n = crumbs.len();
+            for (i, c) in crumbs.iter().enumerate() {
+                let last = i + 1 == n;
+                out += &format!("<li{}>", if last { " aria-current=\"page\"" } else { "" });
+                if truthy(get(c, "href")) && !last {
+                    out += &format!("<a href=\"{}\">{}</a>", esc(get(c, "href")), esc(get(c, "label")));
+                } else { out += &esc(get(c, "label")); }
+                out += "</li>\n      ";
+            }
+            out += &format!("</ol>\n  </nav>\n  <div class=\"adm-topbar__actions\">\n    <button type=\"button\" class=\"adm-iconbtn\" data-palette-open aria-label=\"{0}\" title=\"{0} (Ctrl+K)\"><i class=\"fas fa-magnifying-glass\" aria-hidden=\"true\"></i><kbd class=\"adm-kbd u-hide-mobile\">Ctrl K</kbd></button>\n\n    <button type=\"button\" class=\"adm-iconbtn\" id=\"adminBell\" data-ui-menu-toggle=\"adminFeed\" aria-haspopup=\"true\" aria-expanded=\"false\" aria-controls=\"adminFeed\" aria-label=\"{1}\" title=\"{1}\"><i class=\"fas fa-bell\" aria-hidden=\"true\"></i><span class=\"adm-badge\" id=\"adminBellBadge\"></span></button>\n    <div class=\"ui-menu adm-feed\" id=\"adminFeed\" role=\"region\" aria-label=\"{1}\" aria-live=\"polite\">\n      <div class=\"adm-feed__head\"><span>{2}</span></div>\n      <div id=\"adminFeedList\"><p class=\"adm-feed__empty\">{3}</p></div>\n    </div>\n\n    ",
+                te("ash_search_label"), te("ash_notifications"), te("ash_recent_events"), te("aui_loading"));
+            if can_health {
+                out += &format!("<a class=\"adm-iconbtn\" id=\"adminStatus\" href=\"/admin/system-diagnostics\" aria-label=\"{}: {}\" title=\"{}\"><span class=\"adm-statusdot\" id=\"adminStatusDot\" aria-hidden=\"true\"></span></a>\n    ",
+                    te("ash_system_status"), te("ash_status_unknown"), te("ash_system_status"));
+            } else {
+                out += &format!("<span class=\"adm-iconbtn\" id=\"adminStatus\" role=\"img\" aria-label=\"{}: {}\" title=\"{}\"><span class=\"adm-statusdot\" id=\"adminStatusDot\" aria-hidden=\"true\"></span></span>\n    ",
+                    te("ash_system_status"), te("ash_status_unknown"), te("ash_system_status"));
+            }
+            let initials = crate::admin_ui::call(&json!({"op":"initials","args":[uname]}));
+            out += &format!("\n    <button type=\"button\" class=\"adm-iconbtn adm-avatar-btn\" data-ui-menu-toggle=\"admTopMenu\" aria-haspopup=\"menu\" aria-expanded=\"false\" aria-controls=\"admTopMenu\" aria-label=\"{}\"><span class=\"ui-avatar\" aria-hidden=\"true\">{}</span></button>\n    ",
+                te("ash_account_menu"), esc(&initials));
+            let mut inner = l.clone();
+            if let Some(o) = inner.as_object_mut() { o.insert("menuId".into(), json!("admTopMenu")); }
+            out += &render(root, "account-menu", &inner.to_string(), lang, stamp);
+            out + "  </div>\n</header>\n"
+        }
+
+        "admin-logout-confirm" => {
+            let mut out = auth_shell(root, &l, lang, stamp, json!({"part":"open","authTitle":t("admin_logout_confirm_title"),"authIcon":"fa-right-from-bracket","authTone":"danger","authHeading":t("admin_logout_confirm_title"),"authText":t("admin_logout_confirm_body")}));
+            out += &format!("\n      <form method=\"POST\" action=\"/admin/logout\" class=\"adm-auth__form\">\n        <input type=\"hidden\" name=\"_csrf\" value=\"{}\">\n        <button type=\"submit\" class=\"ui-btn ui-btn--danger ui-btn--block ui-btn--lg\">{}</button>\n      </form>\n      <a href=\"/admin\" class=\"ui-btn ui-btn--ghost ui-btn--block\">{}</a>\n\n",
+                esc(&json!(or(get(&l,"csrfToken"),""))), te("admin_logout_confirm_button"), te("common_cancel"));
+            out + &auth_shell(root, &l, lang, stamp, json!({"part":"close"})) + "\n"
+        }
+        "admin-2fa-confirm" => {
+            let mut out = auth_shell(root, &l, lang, stamp, json!({"part":"open","authTitle":t("admin_2fa_confirm_title"),"authIcon":"fa-shield-halved","authHeading":t("admin_2fa_confirm_title"),"authText":t("admin_2fa_confirm_text")}));
+            out += "\n      ";
+            if truthy(get(&l,"error")) { out += &format!("\n      <div class=\"ui-alert ui-alert--danger u-mb-0\" role=\"alert\"><i class=\"fas fa-circle-exclamation\" aria-hidden=\"true\"></i><span>{}</span></div>\n      ", esc(get(&l,"error"))); }
+            out += &format!("\n\n      <form action=\"/admin/2fa/confirm\" method=\"POST\" class=\"adm-auth__form\">\n        <input type=\"hidden\" name=\"next\" value=\"{0}\">\n        <div class=\"ui-field\">\n          <label class=\"ui-label u-center\" for=\"stepupCode\">{1}</label>\n          <input id=\"stepupCode\" class=\"ui-input adm-auth__otp\" type=\"text\" name=\"twofa_code\" inputmode=\"numeric\" maxlength=\"11\"\n                 autocomplete=\"one-time-code\" autofocus required placeholder=\"······\">\n        </div>\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary ui-btn--block ui-btn--lg\" data-ui-busy>\n          <i class=\"fas fa-check\" aria-hidden=\"true\"></i><span>{2}</span>\n        </button>\n      </form>\n\n      <a href=\"{0}\" class=\"adm-auth__link\">{3}</a>\n\n",
+                esc(get(&l,"next")), te("admin_2fa_stepup_label"), te("admin_btn_verify"), te("admin_2fa_confirm_back"));
+            out + &auth_shell(root, &l, lang, stamp, json!({"part":"close","authScripts":[]})) + "\n"
+        }
+        "admin-2fa-backup-codes" => {
+            let mut out = auth_shell(root, &l, lang, stamp, json!({"part":"open","authTitle":t("admin_title_backup_codes"),"authIcon":"fa-check","authTone":"success","authHeading":t("admin_2fa_enabled_heading"),"authText":t("admin_2fa_backup_intro")}));
+            out += &format!("\n      <div class=\"ui-alert ui-alert--warning u-mb-0\"><i class=\"fas fa-triangle-exclamation\" aria-hidden=\"true\"></i>\n        <span>{} <b>{}</b> {}</span></div>\n\n      <ul class=\"adm-auth__codes\">\n        ",
+                te("admin_2fa_each_code"), te("admin_2fa_only_once"), te("admin_2fa_codes_warning"));
+            if let Some(a) = get(&l,"codes").as_array() { for c in a { out += &format!("<li>{}</li>", esc(c)); } }
+            let safe = crate::admin_ui::call(&json!({"op":"jsonScriptSafe","args":[{"codes":get(&l,"codes"),"copied":t("aui_js_copied"),"copyAll":t("admin_2fa_copy_all")}]}));
+            out += &format!("\n      </ul>\n\n      <button type=\"button\" class=\"ui-btn ui-btn--secondary ui-btn--block\" data-copy-all id=\"copyBtn\">\n        <i class=\"fas fa-copy\" aria-hidden=\"true\"></i><span>{}</span>\n      </button>\n\n      <form method=\"POST\" action=\"/admin/2fa/backup-codes/acknowledge\">\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary ui-btn--block ui-btn--lg\">{}</button>\n      </form>\n\n      <script type=\"application/json\" id=\"admin-2fa-backup-codesConfig\">{}</script>\n\n",
+                te("admin_2fa_copy_all"), te("admin_2fa_saved_ack"), safe.as_str().unwrap_or(""));
+            out + &auth_shell(root, &l, lang, stamp, json!({"part":"close","authScripts":["/js/views/admin-2fa-backup-codes.js"]})) + "\n"
+        }
+        "agent-login" | "agent-user-login" => {
+            let agent = name == "agent-login";
+            let (title, icon, heading, action, uid) = if agent {
+                ("agent_login_title", "fa-user-tie", "agent_login_heading", format!("/ag/{}/login", esc(get(&l,"code"))), "ag")
+            } else {
+                ("agent_user_login_title", "fa-dice", "agent_user_login_heading", format!("/p/{}/login", esc(get(&l,"code"))), "pu")
+            };
+            let mut out = auth_shell(root, &l, lang, stamp, json!({"part":"open","authTitle":t(title),"authIcon":icon,"authHeading":t(heading),"authText":t("agent_login_sub")}));
+            out += "\n      ";
+            if truthy(get(&l,"error")) { out += &format!("\n      <div class=\"ui-alert ui-alert--danger u-mb-0\" role=\"alert\"><i class=\"fas fa-circle-exclamation\" aria-hidden=\"true\"></i><span>{}</span></div>\n      ", esc(get(&l,"error"))); }
+            out += &format!("\n\n      <form action=\"{action}\" method=\"POST\" class=\"adm-auth__form\">\n        <div class=\"ui-field\">\n          <label class=\"ui-label\" for=\"{uid}User\">{}</label>\n          <div class=\"adm-auth__input-icon\">\n            <i class=\"fas fa-user\" aria-hidden=\"true\"></i>\n            <input id=\"{uid}User\" class=\"ui-input\" type=\"text\" name=\"username\" autocapitalize=\"none\" autocorrect=\"off\" spellcheck=\"false\"\n                   autocomplete=\"username\" required maxlength=\"20\" value=\"{}\">\n          </div>\n        </div>\n        <div class=\"ui-field\">\n          <label class=\"ui-label\" for=\"{uid}Pass\">{}</label>\n          <div class=\"adm-auth__input-icon\">\n            <i class=\"fas fa-lock\" aria-hidden=\"true\"></i>\n            <input id=\"{uid}Pass\" class=\"ui-input\" type=\"password\" name=\"password\" autocomplete=\"current-password\" required>\n          </div>\n        </div>\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary ui-btn--block ui-btn--lg\">{}</button>\n      </form>\n\n",
+                te("agent_col_username"), esc(get(&l,"username")), te("agent_col_password"), te("agent_login_btn"));
+            out + &auth_shell(root, &l, lang, stamp, json!({"part":"close"})) + "\n"
+        }
+        "agent-2fa" => {
+            let setup = get(&l,"setup");
+            let mut out = auth_shell(root, &l, lang, stamp, json!({"part":"open","authTitle":t("agent_2fa_title"),"authIcon":"fa-shield-halved","authHeading":t("agent_2fa_title"),"authText":t(if truthy(setup){"agent_2fa_setup_text"}else{"agent_2fa_text"})}));
+            out += "\n      ";
+            if truthy(get(&l,"error")) { out += &format!("\n      <div class=\"ui-alert ui-alert--danger u-mb-0\" role=\"alert\"><i class=\"fas fa-circle-exclamation\" aria-hidden=\"true\"></i><span>{}</span></div>\n      ", esc(get(&l,"error"))); }
+            out += "\n\n      ";
+            if truthy(setup) {
+                out += &format!("\n      <p class=\"adm-auth__text u-center\">{}</p>\n      <div class=\"adm-auth__qr\"><img alt=\"{}\" width=\"192\" height=\"192\" src=\"{}\"></div>\n      <div class=\"adm-auth__secret\"><span class=\"u-small u-text-2\">{}</span><code data-totp-secret>{}</code></div>\n      ",
+                    te("admin_2fa_step1"), te("admin_2fa_qr_alt"), esc(get(setup,"qrDataUrl")), te("admin_2fa_manual_key"), esc(get(setup,"base32")));
+            }
+            out += &format!("\n\n      <form action=\"/ag/{0}/2fa\" method=\"POST\" class=\"adm-auth__form\">\n        <label class=\"ui-label u-center\" for=\"agToken\">{1}</label>\n        <input id=\"agToken\" class=\"ui-input adm-auth__otp\" type=\"text\" name=\"token\" maxlength=\"6\" inputmode=\"numeric\" pattern=\"[0-9]*\" required autofocus\n               autocomplete=\"one-time-code\" placeholder=\"······\">\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary ui-btn--block ui-btn--lg\" data-ui-busy>{2}</button>\n      </form>\n\n      <a href=\"/ag/{0}\" class=\"adm-auth__link\">{3}</a>\n\n",
+                esc(get(&l,"code")), te(if truthy(setup){"admin_2fa_step2"}else{"agent_2fa_code_label"}), te("admin_btn_verify"), te("admin_2fa_confirm_back"));
+            out + &auth_shell(root, &l, lang, stamp, json!({"part":"close"})) + "\n"
+        }
+
+        "head" => {
+            let path = { let p = get(&l,"currentPath"); if truthy(p) { text(p) } else { or(get(&l,"originalUrl"),"") } };
+            let private = ["/admin","/profile","/payment","/extra","/settings","/wallet","/transactions"].iter().any(|p| path.starts_with(p));
+            let noindex = match l.get("noindex") { Some(v) => truthy(v), None => private };
+            let flash = crate::admin_ui::call(&json!({"op":"jsonScriptSafe","args":[{"success": if truthy(get(&l,"success")) { get(&l,"success").clone() } else { json!([]) }, "error": if truthy(get(&l,"error")) { get(&l,"error").clone() } else { json!([]) }}]}));
+            HEAD_TEMPLATE
+                .replace("\u{1}lang\u{2}", &esc(&json!(or(get(&l,"lang"),"bn"))))
+                .replace("\u{1}title\u{2}", &esc(&json!(or(get(&l,"title"), &t("head_default_title")))))
+                .replace("\u{1}ok\u{2}", &te("ui_confirm_ok"))
+                .replace("\u{1}cancel\u{2}", &te("ui_confirm_cancel"))
+                .replace("\u{1}desc\u{2}", &esc(&json!(or(get(&l,"description"), &t("head_default_description")))))
+                .replace("\u{1}kw\u{2}", &esc(&json!(or(get(&l,"keywords"), &t("head_default_keywords")))))
+                .replace("\u{1}noindex\u{2}", if noindex { "  <meta name=\"robots\" content=\"noindex, nofollow\">\n" } else { "" })
+                .replace("\u{1}canon\u{2}", &esc(&json!(format!("{}{}", or(get(&l,"baseUrl"),""), or(get(&l,"canonicalPath"),"")))))
+                .replace("\u{1}base\u{2}", &esc(&json!(or(get(&l,"baseUrl"),""))))
+                .replace("\u{1}locale\u{2}", if get(&l,"lang").as_str()==Some("en") { "en_US" } else { "bn_BD" })
+                .replace("\u{1}nonce\u{2}", &esc(get(&l,"cspNonce")))
+                .replace("\u{1}csrf\u{2}", &esc(&json!(or(get(&l,"csrfToken"),""))))
+                .replace("\u{1}auth\u{2}", if truthy(get(&l,"user")) { "1" } else { "0" })
+                .replace("\u{1}v\u{2}", &esc(&json!(or(get(&l,"assetVersion"),"dev"))))
+                .replace("\u{1}user_scripts\u{2}", &if truthy(get(&l,"user")) { HEAD_USER_SCRIPTS.replace("\u{1}v\u{2}", &esc(&json!(or(get(&l,"assetVersion"),"dev")))) } else { String::new() })
+                .replace("\u{1}flash_json\u{2}", flash.as_str().unwrap_or(""))
+        }
+
+        "bottom-nav" => {
+            let act = |p: &str| if get(&l,"currentPage").as_str()==Some(p) { "active" } else { "" };
+            let mid = if truthy(get(&l,"isAgentUser")) { BOTTOM_NAV_AGENT } else { BOTTOM_NAV_NORMAL };
+            let mut out = BOTTOM_NAV_TEMPLATE.replace("\u{1}mid\u{2}", mid)
+                .replace("\u{1}reward\u{2}", if truthy(get(&l,"user")) && !truthy(get(&l,"isAgentUser")) { "    <span class=\"pub-reward-count\" data-reward-total style=\"display:none;\"></span>\n" } else { "" })
+                .replace("\u{1}nonce\u{2}", &esc(get(&l,"cspNonce")));
+            for p in ["home","games","matches","my-bets","invitation","promotion","chat","profile"] {
+                out = out.replace(&format!("\u{1}active_{p}\u{2}"), act(p));
+            }
+            for k in ["nav_home","menu_casino","menu_sports","my_bets","nav_invite","nav_promotions","nav_support","nav_profile"] {
+                out = out.replace(&format!("\u{1}t_{k}\u{2}"), &te(k));
+            }
+            out
+        }
+
+        "games-launch-go" => {
+            let mut out = render(root, "head", locals_json, lang, stamp);
+            out += &format!("<style nonce=\"{}\">.launch-box {{ max-width: 420px; margin: 12vh auto; padding: 24px; text-align: center; }}</style>\n<main class=\"ui-card launch-box\">\n  <h1 class=\"u-text-1 text-xl font-bold mb-4\">{}</h1>\n  <a class=\"ui-btn ui-btn--primary ui-btn--block\" id=\"launch-go\" rel=\"noreferrer\" href=\"{}\">{}</a>\n</main>\n</body>\n</html>\n",
+                esc(get(&l,"cspNonce")), esc(get(&l,"gameName")), esc(get(&l,"url")), te("games_launch_play"));
+            out
+        }
+        "games-launch-confirm" => {
+            let mut out = render(root, "head", locals_json, lang, stamp);
+            out += &format!("<style nonce=\"{}\">.launch-box {{ max-width: 420px; margin: 12vh auto; padding: 24px; text-align: center; }}</style>\n<main class=\"ui-card launch-box\">\n  <h1 class=\"u-text-1 text-xl font-bold mb-4\">{}</h1>\n  <form method=\"POST\" action=\"{}\" id=\"launch-form\"{}>\n    <input type=\"hidden\" name=\"_csrf\" value=\"{}\">\n    <button type=\"submit\" class=\"ui-btn ui-btn--primary ui-btn--block\">{}</button>\n  </form>\n  <p class=\"mt-4\"><a href=\"{}\">{}</a></p>\n</main>\n<script src=\"/js/views/game-launch.js\"></script>\n</body>\n</html>\n",
+                esc(get(&l,"cspNonce")), esc(get(&l,"gameName")), esc(get(&l,"action")),
+                if truthy(get(&l,"auto")) { " data-auto=\"1\"" } else { "" },
+                esc(get(&l,"csrfToken")), te("games_launch_play"), esc(get(&l,"backHref")), te("back"));
+            out
+        }
+        "profile-claim-center" => {
+            let mut out = render(root, "head", locals_json, lang, stamp);
+            out += &format!("<link rel=\"stylesheet\" href=\"/css/claim-center.css\">\n<body>\n<div class=\"cc-page\">\n  <div class=\"cc-bar\"><a class=\"cc-back\" href=\"/promotions\" data-back aria-label=\"back\">&#8249;</a><h1>{}</h1><span class=\"cc-bar-sp\"></span></div>\n  <div class=\"cc-banner\"></div>\n  ",
+                te("cc_title"));
+            for (key, cls, sub, nm, desc) in [
+                ("egg","cc-c1","cc_egg_sub","cc_egg_name","cc_egg_desc"),
+                ("red","cc-c2","cc_red_sub","cc_red_name","cc_red_desc"),
+                ("wheel","cc-c3","cc_wheel_sub","cc_wheel_name","cc_wheel_desc")] {
+                out += &format!("\n  <div class=\"cc-item\">\n    <div class=\"cc-tag {cls}\"><span>{}</span><span>{}</span><span class=\"cc-date\" data-cc-date></span></div>\n    <div class=\"cc-mid\"><h2>{}</h2><p>{}<br>{}</p></div>\n    <div class=\"cc-right\"><small>{}</small>\n      <div class=\"cc-days\"><b>0</b><i>{}</i></div>\n      <div class=\"cc-time\" data-cc-time>--:--:--</div>\n      <button type=\"button\" class=\"cc-btn\" data-reward-modal=\"{key}\">{}</button></div>\n  </div>\n  ",
+                    te("cc_coupon"), te(sub), te(nm), te("cc_prize"), te(desc), te("cc_fixed_date"), te("cc_day"), te("cc_claim"));
+            }
+            out += "\n</div>\n";
+            out += &render(root, "reward-modal-assets", locals_json, lang, stamp);
+            out += "<script src=\"/js/views/claim-center.js\"></script>\n";
+            out += &render(root, "bottom-nav", locals_json, lang, stamp);
+            out + "</body></html>\n"
+        }
+        _ => String::new(),
+    }
+}
+const SHORTCUT_CSS: &str = "/* Shortcuts Menu Bar */\n.shortcut-bar {\n  display: grid;\n  grid-template-columns: repeat(4, 1fr);\n  gap: 4px;\n  margin: 0 0 12px 0;\n  background: var(--bg-card);\n  border-top: 1px solid var(--border-glass);\n  border-bottom: 1px solid var(--border-glass);\n  border-radius: 0;\n  padding: 7px 0;\n}\n\n.shortcut-item {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  text-decoration: none;\n  transition: transform 0.15s ease, opacity 0.15s ease;\n  padding: 0;\n  border-radius: 0;\n  background: transparent;\n  border: none;\n}\n\n.shortcut-item:hover {\n  transform: translateY(-1px);\n  opacity: 0.85;\n}\n\n.shortcut-icon-wrapper {\n  width: auto;\n  height: auto;\n  border-radius: 0;\n  background: none;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  font-size: 18px;\n  color: var(--text-accent);\n  margin-bottom: 3px;\n  box-shadow: none;\n}\n\n.shortcut-label {\n  font-size: 10px;\n  font-weight: 500;\n  color: var(--text-main);\n  text-align: center;\n  letter-spacing: 0.1px;\n}\n\n";
+const HUB_CSS: &str = "  .home-hub { margin: 4px 12px 14px; padding: 12px; border-radius: 14px; background: var(--bg-surface); border: 1px solid var(--border-glass); }\n  .hh-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 8px; }\n  .hh-head h3 { margin: 0; font-size: 15px; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; }\n  .hh-head a { font-size: 12px; color: var(--gold); text-decoration: none; font-weight: 700; white-space: nowrap; }\n  .hh-tabs { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin-bottom: 10px; padding-bottom: 2px; }\n  .hh-tabs::-webkit-scrollbar { display: none; }\n  /* style.css-এর গ্লোবাল `button { background:#f42a41 !important; color:#fff !important }` এই ট্যাবগুলোকে\n     লাল করে active অবস্থা মুছে দিত; তাই বেশি specificity + !important দিয়ে হাবের নিজস্ব রং ফেরানো হলো। */\n  .home-hub .hh-tab, .home-hub .hh-select { flex: 0 0 auto; box-sizing: border-box; min-height: 34px; padding: 7px 16px; border-radius: 20px; font-family: inherit; font-weight: 700; font-size: 12px; line-height: 1.2; white-space: nowrap; cursor: pointer; background: rgba(255,255,255,.04) !important; border: 1px solid rgba(255,255,255,.08) !important; color: var(--text-muted) !important; }\n  .home-hub .hh-tab:hover { background: rgba(255,255,255,.09) !important; color: var(--text-main, #fff) !important; }\n  .home-hub .hh-tab.active, .home-hub .hh-tab.active:hover { background: var(--grad-gold) !important; color: #000 !important; border-color: transparent !important; }\n  .home-hub .hh-select { max-width: 200px; text-overflow: ellipsis; }\n  @media (max-width: 480px) {\n    .home-hub { margin: 4px 8px 12px; padding: 10px; }\n    .home-hub .hh-tab, .home-hub .hh-select { padding: 7px 12px; }\n    .home-hub .hh-select { max-width: 150px; }\n  }\n  .hh-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }\n  .hh-row { display: block; padding: 10px; border-radius: 10px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.06); text-decoration: none; color: inherit; }\n  .hh-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 10px; color: var(--text-muted); }\n  .hh-league { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: uppercase; letter-spacing: .4px; font-weight: 700; }\n  .hh-live { background: #dc2626; color: #fff; font-weight: 800; padding: 1px 8px; border-radius: 8px; animation: livedot 1.4s infinite; }\n  .hh-team { display: flex; align-items: center; gap: 8px; padding: 2px 0; font-size: 13px; font-weight: 700; }\n  .hh-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n  .hh-score { color: var(--gold); }\n  .hh-logo { width: 22px; height: 22px; border-radius: 50%; object-fit: contain; flex-shrink: 0; }\n  .hh-logo-ph { display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }\n  .hh-empty, .hh-more { grid-column: 1 / -1; text-align: center; padding: 14px; font-size: 12px; color: var(--text-muted); text-decoration: none; }\n";
+const FEATURES_CSS: &str = "/* \"body\" প্রিফিক্স: reference-theme.css-এর `body .why-us-*` নিয়মের চেয়ে বেশি জোর দিতে */\nbody .why-us-section { padding: 0 0 5px; }\nbody .why-us-heading { text-align: center; margin-bottom: 4px; }\nbody .why-us-heading h2 {\n  font-family: 'Teko', sans-serif; font-size: 14px; font-weight: 700; letter-spacing: 0.2px; line-height: 1.1;\n  background: linear-gradient(135deg, var(--text-main) 40%, var(--gold-hover) 90%);\n  -webkit-background-clip: text; background-clip: text; color: transparent;\n  margin: 0 0 1px;\n}\nbody .why-us-heading p { font-size: 8.5px; color: var(--text-muted); margin: 0; line-height: 1.25; }\nbody .why-us-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3px; }\n/* ট্রাস্ট ব্যাজ ছোট — মোবাইলেও এক সারিতে ৪টা */\nbody .trust-badges-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }\nbody .trust-badges-grid { margin-top: 3px; }\nbody .why-us-card {\n  display: flex; align-items: center; gap: 5px; text-align: left;\n  border-radius: 7px; padding: 3px 6px;\n}\nbody .why-us-icon {\n  width: 16px; height: 16px; margin: 0; border-radius: 5px; flex-shrink: 0; font-size: 8px;\n  display: flex; align-items: center; justify-content: center;\n}\nbody .why-us-card h3 { font-size: 9px; font-weight: 800; color: var(--text-main); margin: 0; line-height: 1.2; }\nbody .why-us-card p { font-size: 7.5px; color: var(--text-muted); line-height: 1.2; margin: 0;\n  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }\nbody .trust-badge-item {\n  display: flex; align-items: center; gap: 3px;\n  border-radius: 7px; padding: 3px 4px; min-width: 0;\n}\nbody .trust-badge-item > i { font-size: 8px !important; width: 9px; text-align: center; flex-shrink: 0; }\nbody .trust-badge-item > div { min-width: 0; }\nbody .trust-badge-item .label { font-size: 7.5px; font-weight: 700; color: var(--text-main); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\nbody .trust-badge-item .sub { font-size: 6.5px; color: var(--text-muted); margin-top: 0; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n@media (min-width: 640px) {\n  body .why-us-grid { grid-template-columns: repeat(4, 1fr); }\n}\n";
+/// intl.js Number#toLocaleString('en-US'|'bn-BD') (ভগ্নাংশ সর্বোচ্চ ৩ ঘর)
+fn locale_num(v: Option<&Value>, en: bool) -> String {
+    let n = js_num(v);
+    if n.is_nan() { return "NaN".into(); }
+    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
+    let s = format!("{:.3}", n.abs());
+    let (whole, frac) = s.split_once('.').unwrap_or((&s, ""));
+    let frac = frac.trim_end_matches('0');
+    let out = format!("{}{}{}", if n.is_sign_negative() { "-" } else { "" }, group_num(whole, en),
+        if frac.is_empty() { String::new() } else { format!(".{frac}") });
+    if en { out } else { bangla_digits(&out) }
+}
+fn bangla_digits(s: &str) -> String {
+    s.chars().map(|c| if c.is_ascii_digit() { char::from_u32('০' as u32 + c as u32 - '0' as u32).unwrap() } else { c }).collect()
+}
+/// intl.js new Date(v).toLocaleString('en-US'|'bn-BD') (UTC); v JSON-এ ISO লেখা হয়ে আসে
+fn locale_date(v: Option<&Value>, en: bool) -> String {
+    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
+    let (y, m, d, h, min, sec) = ymd_hms(ms);
+    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+    let date = if en { format!("{m}/{d}/{y}") } else { format!("{d}/{m}/{y}") };
+    let out = format!("{date}, {h12}:{min:02}:{sec:02} {}", if h < 12 { "AM" } else { "PM" });
+    if en { out } else { bangla_digits(&out) }
+}
+fn parse_iso_ms(s: &str) -> Option<i64> {
+    let b = s.as_bytes();
+    let num = |a: usize, z: usize| -> Option<i64> {
+        let t = s.get(a..z)?;
+        if t.is_empty() || !t.bytes().all(|c| c.is_ascii_digit()) { return None; }
+        t.parse().ok()
+    };
+    if b.len() < 10 || b.get(4) != Some(&b'-') || b.get(7) != Some(&b'-') { return None; }
+    let (y, mo, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let last = match mo { 2 => if leap { 29 } else { 28 }, 4 | 6 | 9 | 11 => 30, 1..=12 => 31, _ => return None };
+    if d < 1 || d > last { return None; }
+    let (mut h, mut min, mut sec, mut ms, mut off) = (0i64, 0i64, 0i64, 0i64, 0i64);
+    if b.len() > 10 {
+        if !matches!(b[10], b'T' | b' ') || b.get(13) != Some(&b':') { return None; }
+        h = num(11, 13)?;
+        min = num(14, 16)?;
+        let mut i = 16;
+        if b.get(i) == Some(&b':') { sec = num(17, 19)?; i = 19; }
+        if b.get(i) == Some(&b'.') {
+            let start = i + 1;
+            let mut end = start;
+            while b.get(end).is_some_and(u8::is_ascii_digit) { end += 1; }
+            if end == start { return None; }
+            ms = format!("{:0<3}", &s[start..end.min(start + 3)]).parse().ok()?;
+            i = end;
+        }
+        match b.get(i) {
+            None => {}
+            Some(b'Z') if i + 1 == b.len() => {}
+            Some(&sign @ (b'+' | b'-')) => {
+                let rest = s.get(i + 1..)?.replace(':', "");
+                if rest.len() != 4 || !rest.bytes().all(|c| c.is_ascii_digit()) { return None; }
+                off = rest[..2].parse::<i64>().ok()? * 60 + rest[2..].parse::<i64>().ok()?;
+                if sign == b'-' { off = -off; }
+            }
+            _ => return None,
+        }
+        if h > 23 || min > 59 || sec > 59 { return None; }
+    }
+    let yy = if mo <= 2 { y - 1 } else { y };
+    let era = yy.div_euclid(400);
+    let yoe = yy - era * 400;
+    let doy = (153 * (mo + if mo > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
+    Some((((days * 24 + h) * 60 + min - off) * 60 + sec) * 1000 + ms)
+}
+/// JS Number(v); ঘর না থাকলে undefined → NaN
+fn js_num(v: Option<&Value>) -> f64 {
+    match v {
+        None => f64::NAN,
+        Some(Value::Null) => 0.0,
+        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
+        Some(Value::Number(x)) => x.as_f64().unwrap_or(f64::NAN),
+        Some(Value::String(s)) => js_num_str(s),
+        Some(Value::Array(a)) => js_num_str(&a.iter()
+            .map(|x| if x.is_null() { String::new() } else { text(x) })
+            .collect::<Vec<_>>().join(",")),
+        Some(_) => f64::NAN,
+    }
+}
+/// JS Number(লেখা)
+fn js_num_str(s: &str) -> f64 {
+    let s = s.trim();
+    if s.is_empty() { return 0.0; }
+    match s {
+        "Infinity" | "+Infinity" => return f64::INFINITY,
+        "-Infinity" => return f64::NEG_INFINITY,
+        _ => {}
+    }
+    for (prefix, radix) in [("0x", 16), ("0X", 16), ("0b", 2), ("0B", 2), ("0o", 8), ("0O", 8)] {
+        if let Some(rest) = s.strip_prefix(prefix) {
+            return i64::from_str_radix(rest, radix).map_or(f64::NAN, |n| n as f64);
+        }
+    }
+    s.parse().unwrap_or(f64::NAN)
+}
+/// JS String(obj[k]); ঘর না থাকলে "undefined", null হলে "null"
+fn js_str(obj: &Value, k: &str) -> String {
+    match obj.get(k) { None => "undefined".into(), Some(Value::Null) => "null".into(), Some(v) => text(v) }
+}
+/// intl.js new Date(v).toLocaleDateString('en-US'|'bn-BD') (UTC)
+fn locale_day(v: Option<&Value>, en: bool) -> String {
+    let s = locale_date(v, en);
+    s.split(", ").next().unwrap_or(&s).to_string()
+}
+fn encode_uri(s: &str) -> String { s.bytes().map(|b| match b { b'A'..=b'Z'|b'a'..=b'z'|b'0'..=b'9'|b'-'|b'_'|b'.'|b'~'|b'!'|b'*'|b'\''|b'('|b')' => (b as char).to_string(), _ => format!("%{b:02X}") }).collect() }
+fn button(l: &Value) -> String {
+    let variant = or(get(l, "btnVariant"), "secondary");
+    let icon_only = !truthy(get(l, "btnLabel")) && truthy(get(l, "btnIcon"));
+    let mut cls = vec!["ui-btn".to_string(), format!("ui-btn--{variant}")];
+    if truthy(get(l, "btnSize")) { cls.push(format!("ui-btn--{}", text(get(l, "btnSize")))); }
+    if icon_only { cls.push("ui-btn--icon".into()); }
+    if truthy(get(l, "btnBlock")) { cls.push("ui-btn--block".into()); }
+    if truthy(get(l, "btnClass")) { cls.push(text(get(l, "btnClass"))); }
+    let mut attrs_obj = get(l, "btnAttrs").as_object().cloned().unwrap_or_default();
+    let aria = if truthy(get(l, "btnAria")) { get(l, "btnAria").clone() }
+        else if icon_only { get(l, "btnLabel").clone() } else { Value::Null };
+    attrs_obj.insert("aria-label".into(), aria);
+    let attrs = crate::admin_ui::call(&json!({"op":"attrs","args":[Value::Object(attrs_obj)]}));
+    let attrs = attrs.as_str().unwrap_or("");
+    let mut inner = String::new();
+    if truthy(get(l, "btnIcon")) { inner += &format!("<i class=\"fas {}\" aria-hidden=\"true\"></i>", esc(get(l, "btnIcon"))); }
+    if truthy(get(l, "btnLabel")) { inner += &format!("<span>{}</span>", esc(get(l, "btnLabel"))); }
+    if truthy(get(l, "btnHref")) {
+        format!("<a href=\"{}\" class=\"{}\"{}>{}</a>\n", esc(get(l, "btnHref")), esc(&json!(cls.join(" "))), attrs,
+            inner).replace(&format!(">{inner}</a>"), &format!("{}{inner}</a>", if truthy(get(l,"btnDisabled")) { " aria-disabled=\"true\" tabindex=\"-1\"" } else { "" }))
+    } else {
+        format!("<button type=\"{}\" class=\"{}\"{}>{}</button>\n", esc(&json!(or(get(l, "btnType"), "button"))), esc(&json!(cls.join(" "))), attrs, inner)
+            .replace(&format!(">{inner}</button>"), &format!("{}{inner}</button>", if truthy(get(l,"btnDisabled")) { " disabled" } else { "" }))
+    }
+}
+fn status_fallback(v: &Value) -> String { if v.is_null() || text(v).is_empty() { "unknown".into() } else { text(v) } }
+
+fn num_str(n: f64) -> String {
+    if n.is_nan() { "NaN".into() }
+    else if n.is_infinite() { if n < 0.0 { "-Infinity".into() } else { "Infinity".into() } }
+    else { text(&json!(n)) }
+}
+/// JS String#replace(লেখা, লেখা): প্রথম মিল, $&, $$, $`, $' সহ
+fn js_replace(s: &str, pat: &str, repl: &str) -> String {
+    let Some(i) = s.find(pat) else { return s.into() };
+    let (pre, post) = (&s[..i], &s[i + pat.len()..]);
+    let mut r = String::new();
+    let mut chars = repl.chars();
+    while let Some(c) = chars.next() {
+        if c != '$' { r.push(c); continue; }
+        match chars.next() {
+            Some('$') => r.push('$'),
+            Some('&') => r += pat,
+            Some('`') => r += pre,
+            Some('\'') => r += post,
+            Some(other) => { r.push('$'); r.push(other); }
+            None => r.push('$'),
+        }
+    }
+    format!("{pre}{r}{post}")
+}
+/// JS parseInt(v, 10) || 1 (ডাকার জায়গায় Math.max(1, …))
+fn parse_int(obj: &Value, k: &str) -> i64 {
+    let s = js_str(obj, k);
+    let s = s.trim_start();
+    let (sign, s) = match s.strip_prefix('-') {
+        Some(rest) => (-1i64, rest),
+        None => (1, s.strip_prefix('+').unwrap_or(s)),
+    };
+    let digits: String = s.chars().take_while(char::is_ascii_digit).collect();
+    if digits.is_empty() { 1 } else { sign * digits.parse::<i64>().unwrap_or(i64::MAX) }
+}
+
+/// intl.js en-IN ২ ঘর দশমিক (Number(n || 0).toLocaleString('en-IN', {min:2,max:2}))
+fn money2(v: &Value) -> String {
+    let n = if truthy(v) { js_num(Some(v)) } else { 0.0 };
+    if n.is_nan() { return "NaN".into(); }
+    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
+    let s = format!("{:.2}", n.abs());
+    let (whole, frac) = s.split_once('.').unwrap_or((&s, "00"));
+    format!("{}{}.{frac}", if n < 0.0 { "-" } else { "" }, group_num(whole, false))
+}
+/// সংখ্যার পূর্ণ অংশে কমা: en হলে হাজার, নইলে লাখ (en-IN/bn-BD)
+fn group_num(whole: &str, en: bool) -> String {
+    if en {
+        let mut g = String::new();
+        for (i, c) in whole.chars().enumerate() {
+            if i > 0 && (whole.len() - i) % 3 == 0 { g.push(','); }
+            g.push(c);
+        }
+        g
+    } else if whole.len() > 3 {
+        let (head, tail) = whole.split_at(whole.len() - 3);
+        let mut g = String::new();
+        for (i, c) in head.chars().enumerate() {
+            if i > 0 && (head.len() - i) % 2 == 0 { g.push(','); }
+            g.push(c);
+        }
+        format!("{g},{tail}")
+    } else { whole.to_string() }
+}
+/// new Date(v).getTime(); v JSON-এ ISO লেখা হয়ে আসে
+fn date_ms(v: Option<&Value>) -> Option<i64> {
+    match v {
+        None => None,
+        Some(Value::Null) => Some(0),
+        Some(Value::Bool(b)) => Some(i64::from(*b)),
+        Some(Value::Number(x)) => x.as_f64().filter(|f| f.is_finite()).map(|f| f as i64),
+        Some(Value::String(s)) => parse_iso_ms(s),
+        Some(_) => None,
+    }
+}
+/// (বছর, মাস, দিন, ঘণ্টা, মিনিট, সেকেন্ড) UTC
+fn ymd_hms(ms: i64) -> (i64, i64, i64, i64, i64, i64) {
+    let (days, rest) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    (y, m, d, rest / 3_600_000, rest / 60_000 % 60, rest / 1000 % 60)
+}
+/// intl.js new Date(v).toLocaleString('en-GB') (UTC)
+fn gb_datetime(v: Option<&Value>) -> String {
+    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
+    let (y, m, d, h, min, sec) = ymd_hms(ms);
+    format!("{d:02}/{m:02}/{y}, {h:02}:{min:02}:{sec:02}")
+}
+/// sms-health hWhen: en-GB, Asia/Dhaka, দিন-মাস-ঘণ্টা-মিনিট
+fn dhaka_when(v: &Value) -> String {
+    if !truthy(v) { return "—".into(); }
+    let Some(ms) = date_ms(Some(v)) else { return "Invalid Date".into() };
+    let (_, m, d, h, min, _) = ymd_hms(ms + 6 * 3_600_000);
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "Dec"];
+    format!("{d:02} {}, {h:02}:{min:02}", MONTHS[(m - 1) as usize])
+}
+fn now_ms() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
+}
+/// JS === (ঘর না থাকলে undefined, null থেকে আলাদা)
+fn strict_eq(a: Option<&Value>, b: Option<&Value>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(Value::Number(x)), Some(Value::Number(y))) => x.as_f64() == y.as_f64(),
+        (Some(x), Some(y)) => x == y,
+        _ => false,
+    }
+}
+/// JS String(v); ঘর না থাকলে "undefined", null হলে "null"
+fn string_of(v: Option<&Value>) -> String {
+    match v { None => "undefined".into(), Some(Value::Null) => "null".into(), Some(x) => text(x) }
+}
+/// Math.max(lo, Math.min(hi, n)) — NaN হলে NaN-ই থাকে
+fn clamp_js(n: f64, lo: f64, hi: f64) -> f64 {
+    if n.is_nan() { n } else { n.min(hi).max(lo) }
+}
+/// sms-health hFill: t(key)-তে {নাম} বসানো, পরপর
+fn fill(t: &impl Fn(&str) -> String, key: &str, vars: &Value) -> String {
+    let mut s = t(key);
+    if let Some(o) = vars.as_object() {
+        for (k, v) in o { s = js_replace(&s, &format!("{{{k}}}"), &string_of(Some(v))); }
+    }
+    s
+}
+/// sms-health H_NAMES
+fn provider_name(v: &Value) -> Option<&'static str> {
+    match v.as_str() {
+        Some("bkash") => Some("bKash"), Some("nagad") => Some("Nagad"),
+        Some("rocket") => Some("Rocket"), Some("upay") => Some("Upay"),
+        _ => None,
+    }
+}
+/// cards walletLogo
+fn wallet_logo(v: &Value) -> &'static str {
+    let n = if truthy(v) { text(v).to_lowercase() } else { String::new() };
+    for name in ["bkash", "nagad", "rocket", "upay"] {
+        if n.contains(name) { return name; }
+    }
+    if n.contains("usdt") || n.contains("tether") { "usdt" } else { "" }
+}
+
+/// auth-shell include: মূল locals-এর ওপর include-এর মান বসিয়ে
+fn auth_shell(root: &Path, l: &Value, lang: &str, stamp: &str, extra: Value) -> String {
+    let mut inner = l.clone();
+    if let (Some(o), Some(e)) = (inner.as_object_mut(), extra.as_object()) {
+        for (k, v) in e { o.insert(k.clone(), v.clone()); }
+    }
+    render(root, "auth-shell", &inner.to_string(), lang, stamp)
+}
+
+const HEAD_TEMPLATE: &str = "<!DOCTYPE html>\n<html lang=\"\u{1}lang\u{2}\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>\u{1}title\u{2}</title>\n\n  <link rel=\"stylesheet\" href=\"/css/fonts.css?v=\u{1}v\u{2}\">\n  <link rel=\"stylesheet\" href=\"/fonts/fontawesome/css/all.min.css?v=\u{1}v\u{2}\">\n  <link rel=\"stylesheet\" href=\"/css/style.css?v=\u{1}v\u{2}\">\n  <link rel=\"stylesheet\" href=\"/css/design-tokens.css?v=\u{1}v\u{2}\">\n  <!-- রেফারেন্স স্ক্রিনশট-ম্যাচিং ভিজ্যুয়াল লেয়ার (style.css-এর পরে লোড হয়) -->\n  <link rel=\"stylesheet\" href=\"/css/reference-theme.css?v=\u{1}v\u{2}\">\n  <link rel=\"stylesheet\" href=\"/css/brand.css?v=\u{1}v\u{2}\">\n  <!-- আধুনিক কনফার্ম মডাল (ui-hooks.js); লেবেল দুই ভাষায় -->\n  <link rel=\"stylesheet\" href=\"/css/ui-confirm.css?v=\u{1}v\u{2}\">\n  <meta name=\"ui-confirm-ok\" content=\"\u{1}ok\u{2}\">\n  <meta name=\"ui-confirm-cancel\" content=\"\u{1}cancel\u{2}\">\n  <!-- টুর্নামেন্ট শোকেস (সাজসজ্জার সেকশন) -->\n  <link rel=\"stylesheet\" href=\"/css/tournament-showcase.css?v=\u{1}v\u{2}\">\n  <!-- আধুনিক লাইট থিম — শুধু body.light-mode-এ কাজ করে, তাই সবার শেষে -->\n  <link rel=\"stylesheet\" href=\"/css/light-mode.css?v=\u{1}v\u{2}\">\n  <!-- \"Midnight Aurora Glass\" ডার্ক থিম — শুধু body:not(.light-mode)-এ কাজ করে -->\n  <link rel=\"stylesheet\" href=\"/css/dark-mode.css?v=\u{1}v\u{2}\">\n\n  <meta name=\"description\" content=\"\u{1}desc\u{2}\">\n  <meta name=\"keywords\" content=\"\u{1}kw\u{2}\">\n  <meta name=\"theme-color\" content=\"#10291D\">\n\n  <!-- Canonical — query-string/ট্র্যাকিং প্যারামিটারসহ URL যেন আলাদা পেজ হিসেবে ইনডেক্স না হয় -->\n    \u{1}noindex\u{2}  <link rel=\"canonical\" href=\"\u{1}canon\u{2}\">\n\n  <!-- Open Graph / ফেসবুক-হোয়াটসঅ্যাপে শেয়ার করলে যেভাবে দেখাবে -->\n  <meta property=\"og:type\" content=\"website\">\n  <meta property=\"og:site_name\" content=\"Bet420\">\n  <meta property=\"og:title\" content=\"\u{1}title\u{2}\">\n  <meta property=\"og:description\" content=\"\u{1}desc\u{2}\">\n  <meta property=\"og:image\" content=\"\u{1}base\u{2}/images/brand/og-image.jpg\">\n  <meta property=\"og:image:width\" content=\"1200\">\n  <meta property=\"og:image:height\" content=\"630\">\n  <meta property=\"og:url\" content=\"\u{1}canon\u{2}\">\n  <meta property=\"og:locale\" content=\"\u{1}locale\u{2}\">\n\n  <!-- Twitter/X Card -->\n  <meta name=\"twitter:card\" content=\"summary_large_image\">\n  <meta name=\"twitter:title\" content=\"\u{1}title\u{2}\">\n  <meta name=\"twitter:description\" content=\"\u{1}desc\u{2}\">\n  <meta name=\"twitter:image\" content=\"\u{1}base\u{2}/images/brand/og-image.jpg\">\n\n  <!-- ফেভিকন -->\n  <link rel=\"icon\" type=\"image/x-icon\" href=\"/favicon.ico\">\n  <link rel=\"icon\" type=\"image/png\" sizes=\"192x192\" href=\"/icon-192.png?v=2\">\n  <link rel=\"icon\" type=\"image/png\" sizes=\"512x512\" href=\"/icon-512.png?v=2\">\n  <link rel=\"shortcut icon\" href=\"/favicon.ico\">\n\n  <!-- PWA -->\n  <link rel=\"manifest\" href=\"/manifest.json\">\n  <link rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png?v=2\">\n  <meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n  <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">\n  <meta name=\"apple-mobile-web-app-title\" content=\"Bet420\">\n  <script src=\"/pwa.js?v=\u{1}v\u{2}\" defer></script>\n  <script src=\"/js/team-crest.js\" defer></script>\n  <style nonce=\"\u{1}nonce\u{2}\">\n    /* ==================== Bet420 Toast / Loading System ==================== */\n    #bet420-toast-root { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 99999; display: flex; flex-direction: column; gap: 10px; align-items: center; width: 100%; max-width: 440px; padding: 0 16px; pointer-events: none; }\n    .bet420-toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; background: #131a17; border: 1px solid rgba(201,162,39,0.35); color: #fff; padding: 13px 16px; border-radius: 14px; font-size: 13.5px; font-weight: 600; box-shadow: 0 10px 28px rgba(0,0,0,0.4); width: 100%; cursor: pointer; animation: bet420ToastIn .3s ease forwards; }\n    .bet420-toast.success { border-color: #10b981; } .bet420-toast.success i { color: #10b981; }\n    .bet420-toast.error { border-color: #C83B3B; } .bet420-toast.error i { color: #e57373; }\n    .bet420-toast.info { border-color: var(--gold, #C9A227); } .bet420-toast.info i { color: var(--gold, #C9A227); }\n    .bet420-toast.leaving { animation: bet420ToastOut .25s ease forwards; }\n    .bet420-toast i { font-size: 16px; flex-shrink: 0; }\n    @keyframes bet420ToastIn { from { opacity: 0; transform: translateY(-16px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }\n    @keyframes bet420ToastOut { to { opacity: 0; transform: translateY(-10px) scale(.96); } }\n    .bet420-spinner { width: 15px; height: 15px; border: 2.5px solid rgba(255,255,255,0.3); border-top-color: currentColor; border-radius: 50%; display: inline-block; vertical-align: -3px; margin-right: 6px; animation: bet420Spin .7s linear infinite; }\n    @keyframes bet420Spin { to { transform: rotate(360deg); } }\n    button:disabled { opacity: 0.75; cursor: not-allowed; }\n  </style>\n\n  <!-- ==================== CSRF টোকেন (Synchronizer Token Pattern) ====================\n       middleware/csrf.js প্রতিটা GET রিকোয়েস্টে res.locals.csrfToken সেট করে দেয়।\n       নিচের স্ক্রিপ্ট সব <form method=\"post\"> এ স্বয়ংক্রিয়ভাবে hidden _csrf ফিল্ড বসায় এবং\n       fetch/XHR দিয়ে পাঠানো POST/PUT/PATCH/DELETE-এ X-CSRF-Token হেডার যোগ করে — কোনো\n       আলাদা ফর্ম বা JS ফাইল ম্যানুয়ালি এডিট না করেই পুরো সাইটে CSRF টোকেন কভারেজ পাওয়া যায়। -->\n  <meta name=\"csrf-token\" content=\"\u{1}csrf\u{2}\">\n  <script src=\"/js/csrf-inject.js?v=\u{1}v\u{2}\"></script>\n  <script src=\"/js/ui-hooks.js\" defer></script>\n  <script src=\"/js/back-nav.js?v=\u{1}v\u{2}\" defer></script>\n  <!-- DB Live Casino: card/lobby launch overlay, error toasts; game-return-bar shows money still inside a game -->\n  <script src=\"/js/game-return-bar.js?v=\u{1}v\u{2}\" defer></script>\n  <script src=\"/js/db-live-launcher.js?v=\u{1}v\u{2}\" data-auth=\"\u{1}auth\u{2}\" defer></script>\n<script src=\"/js/db-gaming-return.js?v=\u{1}v\u{2}\" data-auth=\"\u{1}auth\u{2}\" defer></script>\n\u{1}user_scripts\u{2}</head>\n<body>\n<script src=\"/js/views/partials-head.js\"></script>\n\n<div id=\"bet420-toast-root\"></div>\n<script type=\"application/json\" id=\"partials-headConfig\">\u{1}flash_json\u{2}</script>\n\n\n";
+const HEAD_USER_SCRIPTS: &str = "  <!-- মেম্বার সেন্টার আইকনের রিয়েল-টাইম ব্যাজ (রিওয়ার্ড সেন্টার/মিশন/ইনটারনাল মেসেজ +\n       প্রোফাইল আইকনের মাস্টার ব্যাজ) — সব পেজেই লোড হয় যাতে সাইটের যেকোনো জায়গা থেকে\n       নেভিগেট করলেও ব্যাজ আপ-টু-ডেট থাকে। -->\n  <script src=\"/socket.io/socket.io.js\"></script>\n  <script src=\"/js/socket-client.js\"></script>\n  <!-- স্থায়ী সেশন: নিঃশব্দে সেশন/রিফ্রেশ টোকেন নবায়ন (HttpOnly টোকেন JS-এ আসে না) -->\n  <script src=\"/js/session-keepalive.js?v=\u{1}v\u{2}\" defer></script>\n  <script src=\"/js/badges-realtime.js\" defer></script>\n  <script src=\"/js/reward-badges.js\" defer></script>\n";
+
+const BOTTOM_NAV_TEMPLATE: &str = "<!-- views/partials/bottom-nav.ejs -->\n<!-- সাধারণ ইউজারদের জন্য ফিক্সড বটম নেভিগেশন বার — active/inactive-এ শুধু গোল্ড অ্যাকসেন্ট,\n     পুরো বার আর গোল্ড দিয়ে ভরাট করা হয় না (থিম টোকেন অনুসরণ করে, dark/light দুটোতেই)। -->\n<style nonce=\"\u{1}nonce\u{2}\">\n  .pub-bottom-nav {\n    position: fixed; left: 0; right: 0; bottom: 0; z-index: 900;\n    max-width: 480px; margin: 0 auto;\n    display: flex; align-items: stretch;\n    background: var(--bg-nav);\n    backdrop-filter: blur(15px);\n    -webkit-backdrop-filter: blur(15px);\n    border-top: 1px solid var(--border-glass);\n    padding-bottom: env(safe-area-inset-bottom, 0px);\n    box-shadow: 0 -4px 18px rgba(0,0,0,0.25);\n  }\n  .pub-nav-item {\n    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;\n    gap: 2px; padding: 6px 4px 5px; margin: 5px 2px; color: var(--text-muted); text-decoration: none;\n    font-size: 9.5px; font-weight: 700; position: relative; transition: background .2s, color .2s;\n    min-width: 0; /* flex আইটেম যেন কনটেন্টের চেয়ে ছোট হতে পারে — ৩২০px-এ ওভারফ্লো ঠেকায় */\n  }\n  .pub-nav-item span:not(.pub-active-bar):not(.pub-promo-circle):not(.pub-nav-dot) {\n    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;\n  }\n  @media (max-width: 359px) {\n    .pub-nav-item { font-size: 8.5px; padding: 6px 2px 5px; margin: 5px 1px; }\n    .pub-nav-item i { font-size: 14px; }\n  }\n  /* আইটেমগুলোর মাঝে পাতলা ডিভাইডার লাইন (অ্যাক্টিভ/প্রোমোর পাশে বাদে) */\n  .pub-nav-item:not(:first-child)::after {\n    content: ''; position: absolute; left: -2px; top: 20%; bottom: 20%; width: 1px;\n    background: var(--border-glass);\n  }\n  .pub-nav-item.active::after,\n  .pub-nav-item.active + .pub-nav-item::after,\n  .pub-nav-promo::after,\n  .pub-nav-promo + .pub-nav-item::after { display: none; }\n\n  .pub-nav-item i {\n    font-size: 15px; transition: filter .2s, transform .2s;\n  }\n  .pub-nav-item.active {\n    color: var(--text-accent);\n  }\n  .pub-nav-item.active i {\n    filter: drop-shadow(0 0 6px var(--primary-glow));\n  }\n  /* অ্যাক্টিভ ট্যাব — সফট-গোল্ড হাইলাইটেড কার্ড (প্রোমো বাদে, ওর নিজস্ব গ্লো সার্কেল আছে) */\n  .pub-nav-item.active:not(.pub-nav-promo)::before {\n    content: ''; position: absolute; inset: 0; margin: -5px 2px;\n    background: var(--gold-soft);\n    border-radius: 12px; z-index: -1;\n  }\n  /* অ্যাক্টিভ ট্যাবের নিচে ছোট হোম-ইন্ডিকেটর বার */\n  .pub-nav-item.active:not(.pub-nav-promo) .pub-active-bar {\n    position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%);\n    width: 22px; height: 3px; border-radius: 3px;\n    background: var(--grad-gold); box-shadow: 0 0 6px var(--primary-glow);\n  }\n  .pub-nav-item:not(.pub-nav-promo):active { background: var(--bg-glass); border-radius: 12px; }\n\n  /* মাঝের \"প্রমোশন\" আইকন — কমপ্যাক্ট গোল্ড FAB, ডার্ক আইকন (স্পেক অনুযায়ী) */\n  .pub-nav-promo { padding-top: 0; }\n  .pub-promo-circle {\n    width: 42px; height: 42px; border-radius: 50%;\n    background: var(--grad-gold);\n    display: flex; align-items: center; justify-content: center;\n    margin-top: -11px; position: relative;\n    box-shadow: 0 0 0 3px var(--bg-nav), 0 0 16px var(--primary-glow), 0 4px 10px rgba(0,0,0,0.3);\n  }\n  .pub-promo-circle i { color: var(--text-inverse); font-size: 18px; }\n  .pub-nav-promo span { margin-top: 1px; }\n\n  /* ছোট রেড নোটিফিকেশন ডট (প্রমোশনে — কোনো সংখ্যা নেই); pub-reward-count: প্রোফাইলে ক্লেমযোগ্য বোনাসের সংখ্যা */\n  .pub-nav-item .pub-reward-count {\n    position: absolute; top: 0; left: calc(50% + 4px); min-width: 20px; height: 20px; padding: 0 5px; max-width: none; box-sizing: border-box;\n    border-radius: 10px; background: #e5262f; color: #fff !important; -webkit-text-fill-color: #fff !important; font-size: 12px; font-weight: 800;\n    line-height: 20px; text-align: center; box-shadow: 0 0 0 2px var(--bg-nav), 0 2px 6px rgba(229,38,47,.5);\n  }\n  .pub-nav-dot {\n    position: absolute; top: -2px; right: -2px; width: 12px; height: 12px;\n    background: var(--red); border-radius: 50%; border: 2px solid var(--bg-nav);\n    box-shadow: 0 0 6px rgba(200,59,59,0.6);\n  }\n  /* সেবা আইকনে ডট — লাইভ চ্যাটে নতুন উত্তর এলে জ্বলে ওঠে; public/js/badges-realtime.js নিয়ন্ত্রণ করে। */\n  .pub-nav-item .pub-master-dot {\n    position: absolute; top: 2px; right: 18%; width: 9px; height: 9px;\n    background: var(--red); border-radius: 50%; border: 2px solid var(--bg-nav);\n    box-shadow: 0 0 6px rgba(200,59,59,0.6);\n  }\n</style>\n\n<nav class=\"pub-bottom-nav\" id=\"pubBottomNav\">\n  <a href=\"/\" class=\"pub-nav-item \u{1}active_home\u{2}\">\n    <i class=\"fas fa-house\"></i>\n    <span>\u{1}t_nav_home\u{2}</span>\n    <span class=\"pub-active-bar\"></span>\n  </a>\n  \u{1}mid\u{2}  <a href=\"/profile\" class=\"pub-nav-item \u{1}active_profile\u{2}\">\n    <i class=\"fas fa-circle-user\"></i>\n    \u{1}reward\u{2}    <span>\u{1}t_nav_profile\u{2}</span>\n    <span class=\"pub-active-bar\"></span>\n  </a>\n</nav>\n\n";
+const BOTTOM_NAV_AGENT: &str = "  <a href=\"/games\" class=\"pub-nav-item \u{1}active_games\u{2}\">\n    <i class=\"fas fa-dice\"></i>\n    <span>\u{1}t_menu_casino\u{2}</span>\n    <span class=\"pub-active-bar\"></span>\n  </a>\n  <a href=\"/matches\" class=\"pub-nav-item \u{1}active_matches\u{2}\">\n    <i class=\"fas fa-futbol\"></i>\n    <span>\u{1}t_menu_sports\u{2}</span>\n    <span class=\"pub-active-bar\"></span>\n  </a>\n  <a href=\"/my-bets\" class=\"pub-nav-item \u{1}active_my-bets\u{2}\">\n    <i class=\"fas fa-receipt\"></i>\n    <span>\u{1}t_my_bets\u{2}</span>\n    <span class=\"pub-active-bar\"></span>\n  </a>\n";
+const BOTTOM_NAV_NORMAL: &str = "  <a href=\"/extra/invitation\" class=\"pub-nav-item \u{1}active_invitation\u{2}\">\n    <i class=\"fas fa-handshake\"></i>\n    <span>\u{1}t_nav_invite\u{2}</span>\n    <span class=\"pub-active-bar\"></span>\n  </a>\n  <a href=\"/promotions\" class=\"pub-nav-item pub-nav-promo \u{1}active_promotion\u{2}\">\n    <span class=\"pub-promo-circle\">\n      <i class=\"fas fa-gift\"></i>\n      <span class=\"pub-nav-dot\"></span>\n    </span>\n    <span>\u{1}t_nav_promotions\u{2}</span>\n  </a>\n  <a href=\"/chat\" class=\"pub-nav-item \u{1}active_chat\u{2}\">\n    <i class=\"fas fa-headset\"></i>\n    <span class=\"pub-master-dot\" data-badge=\"message-dot\" style=\"display:none;\"></span>\n    <span>\u{1}t_nav_support\u{2}</span>\n    <span class=\"pub-active-bar\"></span>\n  </a>\n";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn r(name: &str, locals: Value) -> String { render(Path::new("/nonexistent"), name, &locals.to_string(), "bn", "") }
+    #[test]
+    fn parity_flash() {
+        assert_eq!(r("flash", json!({})), "\n\n");
+        assert_eq!(r("flash", json!({"success":["<ok>"],"error":["bad"]})),
+            "\n  <div class=\"alert alert-success\">✅ &lt;ok&gt;</div>\n\n\n  <div class=\"alert alert-error\">❌ bad</div>\n\n");
+        assert_eq!(r("agent-flash", json!({"success":["a","b"],"error":[]})),
+            "<div class=\"ui-alert ui-alert--success\" role=\"status\"><span>a</span></div><div class=\"ui-alert ui-alert--success\" role=\"status\"><span>b</span></div>\n\n");
+    }
+    #[test]
+    fn parity_ui_partials() {
+        assert_eq!(r("status-dot", json!({})), "<span class=\"ui-dot ui-dot--unknown\"></span>\n");
+        assert_eq!(r("status-dot", json!({"dotState":"ok","dotLabel":"<x>"})), "<span class=\"ui-dot ui-dot--ok\">&lt;x&gt;</span>\n");
+        assert_eq!(r("trx", json!({})), "<span class=\"u-text-2\">—</span>\n");
+        assert!(r("trx", json!({"trxValue":"A\"B"})).contains("data-copy=\"A&#34;B\""));
+        assert!(r("money", json!({"moneyAmount":100,"moneyDir":"in"})).contains("ui-money--in"));
+        assert_eq!(r("badge", json!({"badgeStatus":"pending","badgeLabel":"<p>"})).contains("&lt;p&gt;"), true);
+        assert!(r("badge", json!({"badgeStatus":"approved"})).contains("ui-badge--success"));
+        assert!(r("empty-state", json!({"emptyText":false})).contains("ui-empty__title"));
+        assert!(!r("empty-state", json!({"emptyText":false})).contains("ui-empty__text"));
+        assert!(r("card", json!({"cardTitle":"T","cardBody":"<b>x</b>"})).contains("<div class=\"ui-card__body\"><b>x</b></div>"));
+        assert_eq!(r("reward-modal-assets", json!({"isAgentUser":true})), "");
+        assert!(r("profile-modal-assets", json!({})).contains("pm-labels"));
+        assert!(r("tabs", json!({"tabsList":[{"href":"/a","label":"A"}]})).is_empty());
+        assert!(r("tabs", json!({"tabsList":[{"href":"/a","label":"A","active":true},{"href":"/b","label":"B"}]})).contains("aria-current"));
+        assert!(r("button", json!({"btnLabel":"<Go>","btnVariant":"primary"})).contains("&lt;Go&gt;"));
+        assert!(r("page-header", json!({"phTitle":"T","phActions":[{"btnLabel":"Add","btnHref":"/x"}]})).contains("href=\"/x\""));
+        assert!(r("captcha-field", json!({"captcha":{"question":"2+2?"}})).contains("2+2?"));
+        assert!(r("maintenance", json!({"siteName":"Bet420","cspNonce":"n"})).contains("Bet420"));
+        assert_eq!(r("sparkline", json!({"sparkPoints":[1]})), "");
+        assert!(r("home-game-card", json!({"g":{"name":"<G>","provider":"a b","provider_game_id":"1/2","fallback_art":"/f.png"}})).contains("/games/launch/a%20b/1%2F2"));
+        assert!(r("feedback", json!({"csrfToken":"x"})).contains("value=\"x\""));
+        assert_eq!(r("reward-fab", json!({"isAgentUser":true})), "");
+        assert!(name_for_path("/app/views/partials/flash.ejs").is_some());
+        assert!(name_for_path("/app/views/partials/navbar.ejs").is_none());
+    }
+    #[test]
+    fn parity_profile_modals() {
+        assert_eq!(r("claim-center", json!({})),
+            "\n<div class=\"pm-frag\" data-pm-title=\"🎁 cc_title\">\n  <ul class=\"pm-list\">\n    \n    <li class=\"pm-item\">\n      <span class=\"pm-item-ico\" aria-hidden=\"true\">🥚</span>\n      <span class=\"pm-item-main\">cc_egg_name<small>cc_prize cc_egg_desc</small></span>\n      <button type=\"button\" class=\"pm-btn pm-btn-gold\" data-reward-modal=\"egg\">cc_claim</button>\n    </li>\n    \n    <li class=\"pm-item\">\n      <span class=\"pm-item-ico\" aria-hidden=\"true\">🧧</span>\n      <span class=\"pm-item-main\">cc_red_name<small>cc_prize cc_red_desc</small></span>\n      <button type=\"button\" class=\"pm-btn pm-btn-gold\" data-reward-modal=\"red\">cc_claim</button>\n    </li>\n    \n    <li class=\"pm-item\">\n      <span class=\"pm-item-ico\" aria-hidden=\"true\">🎡</span>\n      <span class=\"pm-item-main\">cc_wheel_name<small>cc_prize cc_wheel_desc</small></span>\n      <button type=\"button\" class=\"pm-btn pm-btn-gold\" data-reward-modal=\"wheel\">cc_claim</button>\n    </li>\n    \n  </ul>\n</div>\n");
+        assert_eq!(r("security-devices", json!({"csrfToken":"a\"b"})),
+            "\n<div class=\"pm-frag\" data-pm-title=\"📱 logout_all_other_devices\">\n  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n  <form class=\"pm-form pm-secdev\" action=\"/profile/devices/logout-all-others\" method=\"POST\" data-confirm=\"logout_all_confirm\" data-pm-form data-pm-reload=\"security-devices\">\n    <input type=\"hidden\" name=\"_csrf\" value=\"a&#34;b\">\n    <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">logout_all_other_devices</button>\n  </form>\n</div>\n");
+        let b = r("badges", json!({"badges":[
+            {"code":"first_bet","icon":"🎯","name":"<N>","desc":"D","reward":20,"earned":true},
+            {"code":"bet_50","icon":"🎲","name":"N2","desc":"D2","reward":100,"earned":false}]}));
+        assert!(b.starts_with("\n<div class=\"pm-frag\" data-pm-title=\"🏆 bdg_title\">"), "{b}");
+        assert!(b.contains("<div class=\"pm-hero-num\">1 / 2</div>"), "{b}");
+        assert!(b.contains("<div class=\"pm-badge pm-on\">\n      <div class=\"pm-badge-ico\">🎯</div>\n      <div class=\"pm-badge-nm\">&lt;N&gt;</div>"), "{b}");
+        assert!(b.contains("<span class=\"pm-chip pm-chip-green\">✅ badge_earned (+20)</span>\n      \n    </div>"), "{b}");
+        assert!(b.contains("<div class=\"pm-badge\">\n      <div class=\"pm-badge-ico pm-gray\">🎲</div>"), "{b}");
+        assert!(b.contains("<span class=\"pm-chip\">🔒 +100 taka</span>\n    </div>\n    \n  </div>"), "{b}");
+        assert!(r("badges", json!({"lang":"en","badges":[{"code":"first_bet","icon":"🎯","name":"N","desc":"D","reward":20,"earned":true}]}))
+            .contains("<div class=\"pm-badge-nm\">bdg_n_first_bet</div>"));
+        assert!(r("badges", json!({})).contains("<div class=\"pm-hero-num\">0 / 0</div>"));
+        let p = r("security-password", json!({"csrfToken":"x"}));
+        assert!(p.starts_with("\n<div class=\"pm-frag\" data-pm-title=\"🔒 change_password_title\">"), "{p}");
+        assert!(p.contains("action=\"/profile/change-password\"") && p.contains("name=\"currentPassword\"")
+            && p.contains("name=\"newPassword\"") && p.contains("name=\"confirmPassword\"") && p.ends_with("</div>\n"), "{p}");
+        let lh = r("login-history", json!({"page":2,"hasMore":true,"logins":[
+            {"deviceType":"Mobile","browser":"<Chrome>","os":"Android","ip":"1.2.3.4","location":"Dhaka","created_at":"2026-12-30T02:40:56.000Z","is_new_device":true},
+            {"deviceType":"Tablet","browser":"Safari","os":"iOS","ip":"5.6.7.8","created_at":"2026-01-02T15:04:05.000Z"}]}));
+        assert!(lh.contains("<i class=\"fas fa-mobile-screen\""), "{lh}");
+        assert!(lh.contains("&lt;Chrome&gt; · Android\n        <small>1.2.3.4 · Dhaka</small>\n        <small>৩০/১২/২০২৬, ২:৪০:৫৬ AM</small>"), "{lh}");
+        assert!(lh.contains("<span class=\"pm-chip pm-chip-gold\">new_device_badge</span>\n    </li>"), "{lh}");
+        assert!(lh.contains("<i class=\"fas fa-tablet-screen-button\"") && lh.contains("<small>5.6.7.8</small>"), "{lh}");
+        assert!(lh.contains("href=\"/profile/modal/login-history?page=1\"") && lh.contains("href=\"/profile/modal/login-history?page=3\""), "{lh}");
+        let en = r("login-history", json!({"lang":"en","page":1,"hasMore":false,"logins":[
+            {"browser":"Chrome","os":"Windows","ip":"1.1.1.1","created_at":"2026-12-30T15:04:05.000Z"}]}));
+        assert!(en.contains("<i class=\"fas fa-desktop\"") && en.contains("<small>12/30/2026, 3:04:05 PM</small>"), "{en}");
+        assert!(!en.contains("pm-pager"), "{en}");
+        assert_eq!(r("login-history", json!({"page":1,"hasMore":false,"logins":[]})),
+            "\n<div class=\"pm-frag\" data-pm-title=\"🔐 login_history_title\">\n  <p class=\"pm-empty\">no_login_history</p>\n  \n</div>\n");
+        let sp = r("security-personal", json!({"csrfToken":"x","user":{"username":"u<1>","email":"e@x","full_name":null,"phone":"01"}}));
+        assert!(sp.starts_with("<div class=\"pm-frag\" data-pm-title=\"🪪 sec_personal_info_title\">"), "{sp}");
+        assert!(sp.contains("value=\"u&lt;1&gt;\" disabled") && sp.contains("name=\"full_name\" value=\"\"")
+            && sp.contains("name=\"phone\" value=\"01\"") && sp.contains("name=\"current_password\""), "{sp}");
+        let pin = r("security-pin-create", json!({"csrfToken":"x"}));
+        assert!(pin.starts_with("\n<div class=\"pm-frag\" data-pm-title=\"🔐 create_pin_btn\">"), "{pin}");
+        assert!(pin.contains("action=\"/profile/withdraw-pin/create\"") && pin.contains("pattern=\"\\d{6}\"")
+            && pin.contains("name=\"confirmPin\"") && pin.contains("data-pin-submit"), "{pin}");
+        assert_eq!(r("vip-scratch-cards", json!({})), "\n\n\n");
+        assert_eq!(r("vip-scratch-cards", json!({"cards":[]})), "\n\n\n");
+        let v = r("vip-scratch-cards", json!({"cards":[
+            {"id":7,"claimed":false,"level_name":"","to_level":3},
+            {"id":8,"claimed":true,"level_name":"Gold","to_level":4,"amount":100000}]}));
+        assert!(v.starts_with("\n\n\n<section class=\"vsc-wrap\" aria-label=\"vip_gift_cards\"\n  data-vsc-hint=\"vip_card_scratch_hint\""), "{v}");
+        assert!(v.contains("<div class=\"vsc-card\" data-vsc-id=\"7\">") && v.contains("<span class=\"vsc-amt\"></span>")
+            && v.contains("VIP 3 — upgrade_bonus") && v.contains("<canvas class=\"vsc-cover\""), "{v}");
+        assert!(v.contains("<div class=\"vsc-card vsc-done\" data-vsc-id=\"8\">") && v.contains("<span class=\"vsc-amt\">৳১,০০,০০০</span>")
+            && v.contains("VIP Gold — vip_card_won"), "{v}");
+        assert!(v.ends_with("\n  </div>\n</section>\n\n"), "{v}");
+        let ve = r("vip-scratch-cards", json!({"lang":"en","cards":[{"id":1,"claimed":true,"to_level":2,"amount":1234.5}]}));
+        assert!(ve.contains("<span class=\"vsc-amt\">৳1,234.5</span>"), "{ve}");
+        for p in ["profile/modals/claim-center", "profile/modals/security-devices", "profile/modals/badges",
+                  "profile/modals/security-password", "profile/modals/login-history", "profile/modals/security-personal",
+                  "profile/modals/security-pin-create", "partials/vip-scratch-cards"] {
+            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+        }
+    }
+
+
+    #[test]
+    fn parity_batch2() {
+        assert_eq!(r("transactions", json!({})),
+            "\n\n\n<div class=\"pm-frag\" data-pm-title=\"💳 txn_title\">\n  \n    <p class=\"pm-empty\">txn_none</p>\n  \n</div>\n");
+        assert_eq!(r("transactions", json!({"loadError":true,"transactions":[{"type":"bet","amount":1}]})),
+            "\n\n\n<div class=\"pm-frag\" data-pm-title=\"💳 txn_title\">\n  \n    <p class=\"pm-error\">common_history_load_failed</p>\n  \n</div>\n");
+        let tx = r("transactions", json!({"transactions":[
+            {"type":"deposit","description":"<b>D</b>","amount":"1234567.891","created_at":"2026-01-02T15:04:05.000Z"},
+            {"type":"withdraw","description":"","amount":-500,"created_at":"2025-12-31T00:00:00.000Z"},
+            {"type":"bet","description":null,"amount":"0","created_at":"bad"}]}));
+        assert!(tx.contains("data-pm-row=\"{&#34;title&#34;:&#34;&lt;b&gt;D&lt;/b&gt;&#34;,&#34;tone&#34;:&#34;won&#34;,&#34;rows&#34;:[[&#34;type&#34;,&#34;deposit&#34;],[&#34;description&#34;,&#34;&lt;b&gt;D&lt;/b&gt;&#34;],[&#34;amount&#34;,&#34;+১২,৩৪,৫৬৭.৮৯১&#34;],[&#34;date&#34;,&#34;২/১/২০২৬, ৩:০৪:০৫ PM&#34;]]}\""), "{tx}");
+        assert!(tx.contains("<span class=\"pm-item-main\">&lt;b&gt;D&lt;/b&gt;<small>২/১/২০২৬</small></span>"), "{tx}");
+        assert!(tx.contains("<span class=\"pm-chip pm-chip-green\">+১২,৩৪,৫৬৭.৮৯১</span>"), "{tx}");
+        assert!(tx.contains("💸") && tx.contains("<span class=\"pm-chip\">-৫০০</span>"), "{tx}");
+        assert!(tx.contains("🎲") && tx.contains("<small>Invalid Date</small>") && tx.contains("<span class=\"pm-chip\">০</span>"), "{tx}");
+        assert!(tx.ends_with("<a class=\"pm-btn pm-btn-gold pm-wide\" href=\"/profile/transactions\">view_all →</a>\n  \n</div>\n"), "{tx}");
+        let en = r("transactions", json!({"lang":"en","transactions":[
+            {"type":"lucky_wheel","amount":20.5,"created_at":"2026-06-06T12:30:59.000Z"}]}));
+        assert!(en.contains("🎡") && en.contains("<span class=\"pm-chip pm-chip-green\">+20.5</span>")
+            && en.contains("<small>6/6/2026</small>"), "{en}");
+        let am = r("account-menu", json!({"menuId":"admTopMenu","lang":"bn","user":{"username":"<Admin>"}}));
+        assert!(am.starts_with("<div class=\"ui-menu\" id=\"admTopMenu\" role=\"menu\" aria-label=\"ash_account_menu\">\n  <p class=\"ui-menu__label\">&lt;Admin&gt;</p>"), "{am}");
+        assert!(am.contains("<a href=\"/lang/bn\" class=\"is-active\" aria-current=\"true\" lang=\"bn\">als_bengali</a>"), "{am}");
+        assert!(am.contains("<a href=\"/lang/en\" class=\"\" lang=\"en\">English</a>"), "{am}");
+        assert!(am.ends_with("data-confirm=\"admin_logout_confirm_body\" data-confirm-danger data-confirm-ok=\"admin_logout_confirm_button\"><i class=\"fas fa-arrow-right-from-bracket\" aria-hidden=\"true\"></i><span>admin_ui_logout</span></a>\n</div>\n"), "{am}");
+        let am_en = r("account-menu", json!({"menuId":"m2","lang":"en"}));
+        assert!(am_en.contains("<p class=\"ui-menu__label\">Admin</p>"), "{am_en}");
+        assert!(am_en.contains("<a href=\"/lang/en\" class=\"is-active\" aria-current=\"true\" lang=\"en\">English</a>"), "{am_en}");
+        let sh = r("share", json!({"baseUrl":"https://bet420.net","user":{"referral_code":"A B&C"},
+            "share":{"bonus":50,"claimed":true},"csrfToken":"tok"}));
+        assert!(sh.starts_with("\n<div class=\"pm-frag\" data-pm-title=\"📤 shr_title\">"), "{sh}");
+        assert!(!sh.contains("pm-error"), "{sh}");
+        assert!(sh.contains("href=\"https://wa.me/?text=shr_message%20https%3A%2F%2Fbet420.net%2Fregister%3Fref%3DA%20B%26C\""), "{sh}");
+        assert!(sh.contains("data-pm-copy=\"https://bet420.net/register?ref=A B&amp;C\""), "{sh}");
+        assert!(sh.contains("<strong>50 taka</strong>share_daily_tail"), "{sh}");
+        assert!(sh.ends_with("  \n  <div class=\"pm-note-card\"><strong>✅ shr_claimed</strong><div>shr_come_back</div></div>\n  \n</div>\n"), "{sh}");
+        let sh2 = r("share", json!({"baseUrl":"https://x","user":null,"share":null}));
+        assert!(sh2.contains("  <p class=\"pm-error\">common_stats_load_failed</p>\n"), "{sh2}");
+        assert!(sh2.contains("<strong>20 taka</strong>"), "{sh2}");
+        assert!(sh2.contains("action=\"/profile/share/claim\"") && sh2.contains("value=\"\"")
+            && sh2.contains("🎁 prof_share share_claim_bonus (20 taka)"), "{sh2}");
+        let sup = r("support", json!({}));
+        assert!(sup.starts_with("<div class=\"pm-frag\" data-pm-title=\"🎧 support_center\">"), "{sup}");
+        assert!(sup.contains("href=\"/profile/feedback\" data-pm=\"feedback\""), "{sup}");
+        assert!(sup.contains("  </ul>\n  \n  \n  <h3 class=\"pm-h\"><i class=\"fas fa-circle-info\""), "{sup}");
+        assert!(!sup.contains("fa-bullhorn"), "{sup}");
+        let sup2 = r("support", json!({"communityLinks":{"telegram":"https://t.me/x?a=1&b=2"}}));
+        assert!(sup2.contains("fa-bullhorn") && sup2.contains("href=\"https://t.me/x?a=1&amp;b=2\""), "{sup2}");
+        assert!(sup2.contains("</li>\n    \n    \n  </ul>\n  \n  <h3 class=\"pm-h\"><i class=\"fas fa-circle-info\""), "{sup2}");
+        assert!(!sup2.contains("pm-ico-facebook"), "{sup2}");
+        let bn = r("admin-bottom-nav", json!({"adminCur":{"group":{"id":"payments"}}}));
+        assert!(bn.starts_with("<nav class=\"admin-bottom-nav\" id=\"adminBottomNav\" aria-label=\"admin_bn_label\">"), "{bn}");
+        assert!(bn.contains("<a href=\"/payment/admin/payments\" class=\"is-active\" aria-current=\"page\">"), "{bn}");
+        assert!(bn.contains("<a href=\"/admin\" class=\"\">"), "{bn}");
+        assert!(bn.ends_with("<span>admin_bn_more</span></a>\n</nav>\n"), "{bn}");
+        assert!(!r("admin-bottom-nav", json!({})).contains("is-active"));
+        let lo = r("logout-confirm", json!({"csrfToken":"c<","assetVersion":"v9"}));
+        assert!(lo.starts_with("<!DOCTYPE html>\n<html lang=\"bn\">"), "{lo}");
+        assert!(lo.contains("<meta name=\"csrf-token\" content=\"c&lt;\">")
+            && lo.contains("href=\"/css/tailwind.css?v=v9\"")
+            && lo.contains("action=\"/logout\"") && lo.ends_with("</html>\n"), "{lo}");
+        assert!(r("logout-confirm", json!({"lang":"en"})).contains("<html lang=\"en\">"));
+        assert!(r("logout-confirm", json!({})).contains("href=\"/css/tailwind.css?v=dev\""));
+        let cs = r("csrf", json!({"cspNonce":"n\"1"}));
+        assert!(cs.contains("<title>csrf_invalid_token - Bet420</title>"), "{cs}");
+        assert!(cs.contains("<style nonce=\"n&#34;1\">") && cs.contains("max-width:400px")
+            && cs.contains("<div class=\"error-icon\">🚫</div>")
+            && cs.contains("src=\"/js/views/errors-csrf.js\""), "{cs}");
+        assert!(r("csrf", json!({"siteName":"Bet<420","assetVersion":"v9","cspNonce":"n"}))
+            .contains("<title>csrf_invalid_token - Bet&lt;420</title>"));
+        let er = r("error", json!({"siteName":"Bet420","message":"Oops <x>","requestId":"req-1"}));
+        assert!(er.starts_with("\n<!DOCTYPE html>"), "{er}");
+        assert!(er.contains("<p>Oops &lt;x&gt;</p>\n   <p class=\"req-id\">error_request_id: req-1</p>\n"), "{er}");
+        assert!(er.contains("max-width:380px") && er.contains("<style nonce=\"\">"), "{er}");
+        let er2 = r("error", json!({"siteName":"Bet420","message":null,"requestId":""}));
+        assert!(er2.contains("<p>server_error</p>\n   \n"), "{er2}");
+        assert!(!er2.contains("req-id\">"), "{er2}");
+        for p in ["profile/modals/transactions", "admin/partials/account-menu", "profile/modals/share",
+                  "logout-confirm", "errors/csrf", "profile/modals/support", "admin/partials/bottom-nav", "error"] {
+            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+        }
+        assert!(name_for_path("/app/views/partials/navbar.ejs").is_none());
+    }
+    #[test]
+    fn parity_security_modal_stats_history_streak_pagination() {
+        assert_eq!(r("security-card-add", json!({"csrfToken":"x\"<"})),
+            "\n<div class=\"pm-frag\" data-pm-title=\"💳 add_new_card\">\n  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n  <form class=\"pm-form pm-cardadd\" action=\"/profile/add-bank-card\" method=\"POST\" data-pm-form data-pm-reload=\"security-card-add\">\n    <input type=\"hidden\" name=\"_csrf\" value=\"x&#34;&lt;\">\n    <input type=\"hidden\" name=\"wallet_kind\" value=\"ewallet\">\n    <label class=\"pm-label\">select_payment_method\n      <select class=\"pm-input\" name=\"bank_name\" required>\n        <option value=\"\">select_payment_method</option>\n        <option value=\"bKash\">bKash</option>\n        <option value=\"Nagad\">Nagad</option>\n        <option value=\"Rocket\">Rocket</option>\n        <option value=\"Bank Account\">ui_local_bank</option>\n      </select>\n    </label>\n    <label class=\"pm-label\">cw_account_label\n      <input class=\"pm-input\" type=\"text\" name=\"account_number\" placeholder=\"account_number_placeholder_alt\" required>\n    </label>\n    <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">add_card_btn</button>\n  </form>\n</div>\n");
+        assert_eq!(r("security-pin-reset", json!({"csrfToken":"tok"})),
+            "\n<div class=\"pm-frag\" data-pm-title=\"🔐 reset_pin_btn\">\n  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n  <form class=\"pm-form pm-secpass\" action=\"/profile/withdraw-pin/reset\" method=\"POST\" data-pm-form data-pm-reload=\"security-pin-reset\" data-pin-submit>\n    <input type=\"hidden\" name=\"_csrf\" value=\"tok\">\n    <label class=\"pm-label\">account_password\n      <input class=\"pm-input\" type=\"password\" name=\"accountPassword\" required autocomplete=\"off\">\n    </label>\n    <label class=\"pm-label\">new_pin\n      <input class=\"pm-input\" type=\"password\" name=\"newPin\" inputmode=\"numeric\" pattern=\"\\d{6}\" maxlength=\"6\" minlength=\"6\" required autocomplete=\"off\">\n    </label>\n    <label class=\"pm-label\">confirm_new_pin\n      <input class=\"pm-input\" type=\"password\" name=\"confirmNewPin\" inputmode=\"numeric\" pattern=\"\\d{6}\" maxlength=\"6\" minlength=\"6\" required autocomplete=\"off\">\n    </label>\n    <p class=\"pm-sub\">pin_rules_hint</p>\n    <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide pin-submit-btn\">reset_pin_btn</button>\n  </form>\n</div>\n");
+        assert_eq!(r("security-pin-change", json!({})),
+            "\n<div class=\"pm-frag\" data-pm-title=\"🔐 change_pin_btn\">\n  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n  <form class=\"pm-form pm-secpass\" action=\"/profile/withdraw-pin/change\" method=\"POST\" data-pm-form data-pm-reload=\"security-pin-change\" data-pin-submit>\n    <input type=\"hidden\" name=\"_csrf\" value=\"\">\n    <label class=\"pm-label\">current_pin\n      <input class=\"pm-input\" type=\"password\" name=\"currentPin\" inputmode=\"numeric\" pattern=\"\\d{6}\" maxlength=\"6\" minlength=\"6\" required autocomplete=\"off\">\n    </label>\n    <label class=\"pm-label\">new_pin\n      <input class=\"pm-input\" type=\"password\" name=\"newPin\" inputmode=\"numeric\" pattern=\"\\d{6}\" maxlength=\"6\" minlength=\"6\" required autocomplete=\"off\">\n    </label>\n    <label class=\"pm-label\">confirm_new_pin\n      <input class=\"pm-input\" type=\"password\" name=\"confirmNewPin\" inputmode=\"numeric\" pattern=\"\\d{6}\" maxlength=\"6\" minlength=\"6\" required autocomplete=\"off\">\n    </label>\n    <p class=\"pm-sub\">pin_rules_hint</p>\n    <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide pin-submit-btn\">change_pin_btn</button>\n  </form>\n</div>\n");
+        assert_eq!(r("modal", json!({"modalId":"m1","modalTitle":"<T>","modalText":"txt","modalIcon":"fa-gift","modalTone":"danger","modalWide":true,"modalBody":"<b>B</b>","modalFoot":"<i>F</i>"})),
+            "<div class=\"ui-modal-overlay\" id=\"m1\" data-ui-modal hidden>\n  <div class=\"ui-modal ui-modal--wide\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"m1-title\">\n    <div class=\"ui-modal__head\">\n      <span class=\"ui-modal__icon ui-modal__icon--danger\" aria-hidden=\"true\"><i class=\"fas fa-gift\"></i></span>\n      <div class=\"u-grow\"><h2 class=\"ui-modal__title\" id=\"m1-title\">&lt;T&gt;</h2><p class=\"ui-modal__text\">txt</p></div>\n      <button type=\"button\" class=\"ui-modal__close\" data-ui-modal-close aria-label=\"aui_close\"><i class=\"fas fa-xmark\" aria-hidden=\"true\"></i></button>\n    </div>\n    <div class=\"ui-modal__body\"><b>B</b></div>\n    <div class=\"ui-modal__foot\"><i>F</i></div>\n  </div>\n</div>\n");
+        assert_eq!(r("modal", json!({"modalId":"m2","modalTitle":"T"})),
+            "<div class=\"ui-modal-overlay\" id=\"m2\" data-ui-modal hidden>\n  <div class=\"ui-modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"m2-title\">\n    <div class=\"ui-modal__head\">\n      \n      <div class=\"u-grow\"><h2 class=\"ui-modal__title\" id=\"m2-title\">T</h2></div>\n      <button type=\"button\" class=\"ui-modal__close\" data-ui-modal-close aria-label=\"aui_close\"><i class=\"fas fa-xmark\" aria-hidden=\"true\"></i></button>\n    </div>\n    <div class=\"ui-modal__body\"></div>\n    \n  </div>\n</div>\n");
+        assert_eq!(r("stats", json!({"stats":{"won":3,"lost":1,"total":1234567,"pending":2,"total_staked":12345.6789,"total_won_amount":999,"net_profit":-1234.5}})),
+            "\n\n<div class=\"pm-frag\" data-pm-title=\"📊 st_title\">\n  \n    \n    <div class=\"pm-hero\">\n      <div class=\"pm-hero-ico\" aria-hidden=\"true\">📊</div>\n      <div class=\"pm-hero-lbl\">st_win_rate</div>\n      <div class=\"pm-hero-num\">75%</div>\n      <div class=\"pm-hero-sub\">st_win_loss: 3 / 1</div>\n    </div>\n    <div class=\"pm-bar\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"75\"><i data-pm-w=\"75\"></i></div>\n    <dl class=\"pm-kv\">\n      <div><dt>st_total_bets</dt><dd>১২,৩৪,৫৬৭</dd></div>\n      <div><dt>hist_status_pending</dt><dd>২</dd></div>\n      <div><dt>st_total_staked</dt><dd>১২,৩৪৫.৬৭৯</dd></div>\n      <div><dt>st_total_won</dt><dd>৯৯৯</dd></div>\n      <div><dt>st_net</dt><dd>-১,২৩৪.৫</dd></div>\n    </dl>\n    <a class=\"pm-btn pm-btn-gold pm-wide\" href=\"/profile/stats\">st_filter →</a>\n  \n</div>\n");
+        assert_eq!(r("stats", json!({"lang":"en","stats":{"won":1,"lost":2,"total":1234567,"pending":0,"total_staked":100,"total_won_amount":0,"net_profit":50.25}})),
+            "\n\n<div class=\"pm-frag\" data-pm-title=\"📊 st_title\">\n  \n    \n    <div class=\"pm-hero\">\n      <div class=\"pm-hero-ico\" aria-hidden=\"true\">📊</div>\n      <div class=\"pm-hero-lbl\">st_win_rate</div>\n      <div class=\"pm-hero-num\">33%</div>\n      <div class=\"pm-hero-sub\">st_win_loss: 1 / 2</div>\n    </div>\n    <div class=\"pm-bar\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"33\"><i data-pm-w=\"33\"></i></div>\n    <dl class=\"pm-kv\">\n      <div><dt>st_total_bets</dt><dd>1,234,567</dd></div>\n      <div><dt>hist_status_pending</dt><dd>0</dd></div>\n      <div><dt>st_total_staked</dt><dd>100</dd></div>\n      <div><dt>st_total_won</dt><dd>0</dd></div>\n      <div><dt>st_net</dt><dd>+50.25</dd></div>\n    </dl>\n    <a class=\"pm-btn pm-btn-gold pm-wide\" href=\"/profile/stats\">st_filter →</a>\n  \n</div>\n");
+        assert_eq!(r("stats", json!({})),
+            "\n\n<div class=\"pm-frag\" data-pm-title=\"📊 st_title\">\n  \n    <p class=\"pm-error\">common_history_load_failed</p>\n  \n</div>\n");
+        assert_eq!(r("history", json!({"bets":[{"status":"won","team_a":"A<","team_b":"B","runner":"R","odd":1.85,"stake":100,"created_at":"2026-01-02T03:04:05.000Z"},{"status":"pending","title":"Solo","runner":null,"odd":2,"stake":"50","created_at":"bad"}]})),
+            "\n\n\n<div class=\"pm-frag\" data-pm-title=\"🎲 hist_betting_record\">\n  \n    <ul class=\"pm-list\">\n      \n      \n      \n      <li class=\"pm-item pm-rowlink\" role=\"button\" tabindex=\"0\" data-pm-row=\"{&#34;title&#34;:&#34;A&lt; vs B&#34;,&#34;tone&#34;:&#34;won&#34;,&#34;rows&#34;:[[&#34;status_label&#34;,&#34;hist_won&#34;],[&#34;mybets_selection&#34;,&#34;R&#34;],[&#34;hist_odd&#34;,&#34;1.85&#34;],[&#34;stake_label&#34;,&#34;100&#34;],[&#34;date&#34;,&#34;২/১/২০২৬, ৩:০৪:০৫ AM&#34;]]}\">\n        <span class=\"pm-item-main\">A&lt; vs B<small>R · hist_odd 1.85</small></span>\n        <span class=\"pm-chip pm-chip-green\">hist_won</span>\n      </li>\n      \n      \n      \n      <li class=\"pm-item pm-rowlink\" role=\"button\" tabindex=\"0\" data-pm-row=\"{&#34;title&#34;:&#34;Solo&#34;,&#34;tone&#34;:&#34;&#34;,&#34;rows&#34;:[[&#34;status_label&#34;,&#34;hist_status_pending&#34;],[&#34;mybets_selection&#34;,&#34;-&#34;],[&#34;hist_odd&#34;,&#34;2&#34;],[&#34;stake_label&#34;,&#34;50&#34;],[&#34;date&#34;,&#34;Invalid Date&#34;]]}\">\n        <span class=\"pm-item-main\">Solo<small> · hist_odd 2</small></span>\n        <span class=\"pm-chip\">hist_status_pending</span>\n      </li>\n      \n    </ul>\n    <a class=\"pm-btn pm-btn-gold pm-wide\" href=\"/profile/history\">view_all →</a>\n  \n</div>\n");
+        assert_eq!(r("history", json!({"bets":[]})),
+            "\n\n\n<div class=\"pm-frag\" data-pm-title=\"🎲 hist_betting_record\">\n  \n    <p class=\"pm-empty\">hist_no_bets</p>\n  \n</div>\n");
+        assert_eq!(r("history", json!({"loadError":true,"bets":[{"status":"won"}]})),
+            "\n\n\n<div class=\"pm-frag\" data-pm-title=\"🎲 hist_betting_record\">\n  \n    <p class=\"pm-error\">common_history_load_failed</p>\n  \n</div>\n");
+        assert_eq!(r("streak", json!({"streak":{"current":3,"best":9,"nextMilestone":5,"nextMultiplier":1.5,"milestones":[{"streak":3,"multiplier":1.2},{"streak":5,"multiplier":1.5}],"history":[{"description":"<d>","created_at":"2026-01-02T03:04:05.000Z","amount":25}]}})),
+            "\n\n<div class=\"pm-frag\" data-pm-title=\"🔥 stk_title\">\n  <div class=\"pm-hero\">\n    <div class=\"pm-hero-ico\" aria-hidden=\"true\">🔥</div>\n    <div class=\"pm-hero-lbl\">stk_current</div>\n    <div class=\"pm-hero-num\">3</div>\n    <div class=\"pm-hero-sub\">stk_best</div>\n  </div>\n  \n  <div class=\"pm-note-card\">\n    <strong>stk_next_needed</strong>\n    <div>stk_next_detail</div>\n  </div>\n  \n  <h3 class=\"pm-h\">🎯 stk_milestones</h3>\n  <ul class=\"pm-list\">\n    \n    <li class=\"pm-item pm-on\">\n      <span class=\"pm-item-main\">✅ stk_wins_in_row</span>\n      <span class=\"pm-chip pm-chip-gold\">1.2x 🪙</span>\n    </li>\n    \n    <li class=\"pm-item\">\n      <span class=\"pm-item-main\">🔒 stk_wins_in_row</span>\n      <span class=\"pm-chip\">claim</span>\n    </li>\n    \n  </ul>\n  <h3 class=\"pm-h\">🧾 stk_history</h3>\n  \n  <ul class=\"pm-list\">\n    \n    <li class=\"pm-item\">\n      <span class=\"pm-item-main\">&lt;d&gt;<small>২/১/২০২৬</small></span>\n      <span class=\"pm-chip pm-chip-green\">+25</span>\n    </li>\n    \n  </ul>\n  \n  <p class=\"pm-foot\">stk_info_1<br>stk_info_2</p>\n</div>\n\n");
+        assert_eq!(r("streak", json!({"streak":{"current":0,"best":0,"nextMilestone":null,"nextMultiplier":1,"milestones":[],"history":[]}})),
+            "\n\n<div class=\"pm-frag\" data-pm-title=\"🔥 stk_title\">\n  <div class=\"pm-hero\">\n    <div class=\"pm-hero-ico\" aria-hidden=\"true\">🔥</div>\n    <div class=\"pm-hero-lbl\">stk_current</div>\n    <div class=\"pm-hero-num\">0</div>\n    <div class=\"pm-hero-sub\">stk_best</div>\n  </div>\n  \n  <h3 class=\"pm-h\">🎯 stk_milestones</h3>\n  <ul class=\"pm-list\">\n    \n  </ul>\n  <h3 class=\"pm-h\">🧾 stk_history</h3>\n  <p class=\"pm-empty\">stk_no_history</p>\n  <p class=\"pm-foot\">stk_info_1<br>stk_info_2</p>\n</div>\n\n");
+        assert_eq!(r("streak", json!({"streak":null})),
+            "\n\n<div class=\"pm-frag\" data-pm-title=\"🔥 stk_title\"><p class=\"pm-error\">stk_load_error</p></div>\n\n");
+        assert_eq!(r("pagination", json!({"pgPage":5,"pgTotal":10,"pgBase":"/admin/x","pgQuery":{"q":"a b","empty":"","n":null,"page":99}})),
+            "<nav class=\"ui-pager\" aria-label=\"aui_pagination\">\n  <a class=\"ui-pager__btn\" href=\"/admin/x?q=a%20b&amp;page=4\" aria-label=\"aui_prev_page\"><i class=\"fas fa-chevron-left\" aria-hidden=\"true\"></i></a>\n  <a class=\"ui-pager__btn\" href=\"/admin/x?q=a%20b&amp;page=1\">1</a><span class=\"ui-pager__gap\" aria-hidden=\"true\">…</span><a class=\"ui-pager__btn\" href=\"/admin/x?q=a%20b&amp;page=4\">4</a><a class=\"ui-pager__btn is-current\" href=\"/admin/x?q=a%20b&amp;page=5\" aria-current=\"page\">5</a><a class=\"ui-pager__btn\" href=\"/admin/x?q=a%20b&amp;page=6\">6</a><span class=\"ui-pager__gap\" aria-hidden=\"true\">…</span><a class=\"ui-pager__btn\" href=\"/admin/x?q=a%20b&amp;page=10\">10</a>\n  <a class=\"ui-pager__btn\" href=\"/admin/x?q=a%20b&amp;page=6\" aria-label=\"aui_next_page\"><i class=\"fas fa-chevron-right\" aria-hidden=\"true\"></i></a>\n</nav>\n");
+        assert_eq!(r("pagination", json!({"pgPage":1,"pgTotal":1,"pgBase":"/x"})),
+            "");
+        assert_eq!(r("pagination", json!({"pgPage":1,"pgTotal":3,"currentPath":"/cur"})),
+            "<nav class=\"ui-pager\" aria-label=\"aui_pagination\">\n  <a class=\"ui-pager__btn is-disabled\" href=\"/cur?page=1\" aria-label=\"aui_prev_page\" aria-disabled=\"true\" tabindex=\"-1\"><i class=\"fas fa-chevron-left\" aria-hidden=\"true\"></i></a>\n  <a class=\"ui-pager__btn is-current\" href=\"/cur?page=1\" aria-current=\"page\">1</a><a class=\"ui-pager__btn\" href=\"/cur?page=2\">2</a><a class=\"ui-pager__btn\" href=\"/cur?page=3\">3</a>\n  <a class=\"ui-pager__btn\" href=\"/cur?page=2\" aria-label=\"aui_next_page\"><i class=\"fas fa-chevron-right\" aria-hidden=\"true\"></i></a>\n</nav>\n");
+        assert_eq!(r("pagination", json!({"pgPage":"3","pgTotal":3,"pgBase":"/x","pgParam":"p","pgQuery":{"a":0,"b":false}})),
+            "<nav class=\"ui-pager\" aria-label=\"aui_pagination\">\n  <a class=\"ui-pager__btn\" href=\"/x?a=0&amp;b=false&amp;p=2\" aria-label=\"aui_prev_page\"><i class=\"fas fa-chevron-left\" aria-hidden=\"true\"></i></a>\n  <a class=\"ui-pager__btn\" href=\"/x?a=0&amp;b=false&amp;p=1\">1</a><a class=\"ui-pager__btn\" href=\"/x?a=0&amp;b=false&amp;p=2\">2</a><a class=\"ui-pager__btn is-current\" href=\"/x?a=0&amp;b=false&amp;p=3\" aria-current=\"page\">3</a>\n  <a class=\"ui-pager__btn is-disabled\" href=\"/x?a=0&amp;b=false&amp;p=3\" aria-label=\"aui_next_page\" aria-disabled=\"true\" tabindex=\"-1\"><i class=\"fas fa-chevron-right\" aria-hidden=\"true\"></i></a>\n</nav>\n");
+        for p in ["profile/modals/security-card-add", "profile/modals/security-pin-reset",
+                  "profile/modals/security-pin-change", "admin/partials/ui/modal", "profile/modals/stats",
+                  "profile/modals/history", "profile/modals/streak", "admin/partials/ui/pagination"] {
+            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+        }
+    }
+    #[test]
+    fn parity_batch3() {
+        assert_eq!(r("responsible", json!({"rg": null})), concat!(
+                "\n",
+                "<div class=\"pm-frag\" data-pm-title=\"🛡️ rg_title\">\n",
+                "  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n",
+                "  \n",
+                "  <div class=\"pm-hero\">\n",
+                "    <div class=\"pm-hero-ico\" aria-hidden=\"true\">🛡️</div>\n",
+                "    <div class=\"pm-hero-lbl\">rg_hero_title</div>\n",
+                "    <div class=\"pm-hero-sub\">rg_hero_sub</div>\n",
+                "  </div>\n",
+                "\n",
+                "  <h3 class=\"pm-h\">💰 rg_deposit_limit</h3>\n",
+                "  <p class=\"pm-sub\">rg_deposit_limit_desc</p>\n",
+                "  \n",
+                "  <form class=\"pm-form\" action=\"/profile/responsible/deposit-limit\" method=\"POST\" data-pm-form data-pm-reload=\"responsible\">\n",
+                "    <input type=\"hidden\" name=\"_csrf\" value=\"\">\n",
+                "    <input class=\"pm-input\" type=\"number\" name=\"limit\" inputmode=\"numeric\" placeholder=\"rg_limit_placeholder\" min=\"0\">\n",
+                "    <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">rg_set_limit</button>\n",
+                "  </form>\n",
+                "\n",
+                "  <h3 class=\"pm-h\">⏸️ rg_self_exclusion</h3>\n",
+                "  <p class=\"pm-sub\">rg_self_exclusion_desc</p>\n",
+                "  \n",
+                "  \n",
+                "  <form class=\"pm-form\" action=\"/profile/responsible/self-exclude\" method=\"POST\" data-confirm=\"rg_confirm\">\n",
+                "    <input type=\"hidden\" name=\"_csrf\" value=\"\">\n",
+                "    <select class=\"pm-input\" name=\"days\" aria-label=\"rg_self_exclusion\">\n",
+                "      <option value=\"1\">rg_days_1</option>\n",
+                "      <option value=\"7\">rg_days_7</option>\n",
+                "      <option value=\"30\">rg_days_30</option>\n",
+                "      <option value=\"90\">rg_days_90</option>\n",
+                "    </select>\n",
+                "    <button type=\"submit\" class=\"pm-btn pm-btn-danger pm-wide\">rg_take_break</button>\n",
+                "  </form>\n",
+                "  \n",
+                "  <p class=\"pm-sub pm-center\">rg_footer_warning<br>rg_footer_help</p>\n",
+                "</div>\n"));
+        assert_eq!(r("responsible", json!({"rg": {"daily_deposit_limit": "1234567.891", "self_exclude_until": "2020-01-02T03:04:05.000Z"}, "csrfToken": "tok\"<"})), concat!(
+                "\n",
+                "<div class=\"pm-frag\" data-pm-title=\"🛡️ rg_title\">\n",
+                "  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n",
+                "  \n",
+                "  <div class=\"pm-hero\">\n",
+                "    <div class=\"pm-hero-ico\" aria-hidden=\"true\">🛡️</div>\n",
+                "    <div class=\"pm-hero-lbl\">rg_hero_title</div>\n",
+                "    <div class=\"pm-hero-sub\">rg_hero_sub</div>\n",
+                "  </div>\n",
+                "\n",
+                "  <h3 class=\"pm-h\">💰 rg_deposit_limit</h3>\n",
+                "  <p class=\"pm-sub\">rg_deposit_limit_desc</p>\n",
+                "  \n",
+                "  <p class=\"pm-note-card\">rg_current_limit</p>\n",
+                "  \n",
+                "  <form class=\"pm-form\" action=\"/profile/responsible/deposit-limit\" method=\"POST\" data-pm-form data-pm-reload=\"responsible\">\n",
+                "    <input type=\"hidden\" name=\"_csrf\" value=\"tok&#34;&lt;\">\n",
+                "    <input class=\"pm-input\" type=\"number\" name=\"limit\" inputmode=\"numeric\" placeholder=\"rg_limit_placeholder\" min=\"0\">\n",
+                "    <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">rg_set_limit</button>\n",
+                "  </form>\n",
+                "\n",
+                "  <h3 class=\"pm-h\">⏸️ rg_self_exclusion</h3>\n",
+                "  <p class=\"pm-sub\">rg_self_exclusion_desc</p>\n",
+                "  \n",
+                "  \n",
+                "  <form class=\"pm-form\" action=\"/profile/responsible/self-exclude\" method=\"POST\" data-confirm=\"rg_confirm\">\n",
+                "    <input type=\"hidden\" name=\"_csrf\" value=\"tok&#34;&lt;\">\n",
+                "    <select class=\"pm-input\" name=\"days\" aria-label=\"rg_self_exclusion\">\n",
+                "      <option value=\"1\">rg_days_1</option>\n",
+                "      <option value=\"7\">rg_days_7</option>\n",
+                "      <option value=\"30\">rg_days_30</option>\n",
+                "      <option value=\"90\">rg_days_90</option>\n",
+                "    </select>\n",
+                "    <button type=\"submit\" class=\"pm-btn pm-btn-danger pm-wide\">rg_take_break</button>\n",
+                "  </form>\n",
+                "  \n",
+                "  <p class=\"pm-sub pm-center\">rg_footer_warning<br>rg_footer_help</p>\n",
+                "</div>\n"));
+        assert_eq!(r("responsible", json!({"lang": "en", "loadError": true, "rg": {"daily_deposit_limit": 0, "self_exclude_until": "2999-01-02T03:04:05.000Z"}, "csrfToken": "x"})), concat!(
+                "\n",
+                "<div class=\"pm-frag\" data-pm-title=\"🛡️ rg_title\">\n",
+                "  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n",
+                "  <p class=\"pm-error\" role=\"alert\">common_stats_load_failed</p>\n",
+                "  <div class=\"pm-hero\">\n",
+                "    <div class=\"pm-hero-ico\" aria-hidden=\"true\">🛡️</div>\n",
+                "    <div class=\"pm-hero-lbl\">rg_hero_title</div>\n",
+                "    <div class=\"pm-hero-sub\">rg_hero_sub</div>\n",
+                "  </div>\n",
+                "\n",
+                "  <h3 class=\"pm-h\">💰 rg_deposit_limit</h3>\n",
+                "  <p class=\"pm-sub\">rg_deposit_limit_desc</p>\n",
+                "  \n",
+                "  <form class=\"pm-form\" action=\"/profile/responsible/deposit-limit\" method=\"POST\" data-pm-form data-pm-reload=\"responsible\">\n",
+                "    <input type=\"hidden\" name=\"_csrf\" value=\"x\">\n",
+                "    <input class=\"pm-input\" type=\"number\" name=\"limit\" inputmode=\"numeric\" placeholder=\"rg_limit_placeholder\" min=\"0\">\n",
+                "    <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">rg_set_limit</button>\n",
+                "  </form>\n",
+                "\n",
+                "  <h3 class=\"pm-h\">⏸️ rg_self_exclusion</h3>\n",
+                "  <p class=\"pm-sub\">rg_self_exclusion_desc</p>\n",
+                "  \n",
+                "  <p class=\"pm-msg pm-msg-err\">rg_excluded_until</p>\n",
+                "  \n",
+                "  <p class=\"pm-sub pm-center\">rg_footer_warning<br>rg_footer_help</p>\n",
+                "</div>\n"));
+        assert_eq!(r("responsible", json!({"rg": {"self_exclude_until": "2999-12-31T00:00:00.000Z"}})), concat!(
+                "\n",
+                "<div class=\"pm-frag\" data-pm-title=\"🛡️ rg_title\">\n",
+                "  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n",
+                "  \n",
+                "  <div class=\"pm-hero\">\n",
+                "    <div class=\"pm-hero-ico\" aria-hidden=\"true\">🛡️</div>\n",
+                "    <div class=\"pm-hero-lbl\">rg_hero_title</div>\n",
+                "    <div class=\"pm-hero-sub\">rg_hero_sub</div>\n",
+                "  </div>\n",
+                "\n",
+                "  <h3 class=\"pm-h\">💰 rg_deposit_limit</h3>\n",
+                "  <p class=\"pm-sub\">rg_deposit_limit_desc</p>\n",
+                "  \n",
+                "  <form class=\"pm-form\" action=\"/profile/responsible/deposit-limit\" method=\"POST\" data-pm-form data-pm-reload=\"responsible\">\n",
+                "    <input type=\"hidden\" name=\"_csrf\" value=\"\">\n",
+                "    <input class=\"pm-input\" type=\"number\" name=\"limit\" inputmode=\"numeric\" placeholder=\"rg_limit_placeholder\" min=\"0\">\n",
+                "    <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">rg_set_limit</button>\n",
+                "  </form>\n",
+                "\n",
+                "  <h3 class=\"pm-h\">⏸️ rg_self_exclusion</h3>\n",
+                "  <p class=\"pm-sub\">rg_self_exclusion_desc</p>\n",
+                "  \n",
+                "  <p class=\"pm-msg pm-msg-err\">rg_excluded_until</p>\n",
+                "  \n",
+                "  <p class=\"pm-sub pm-center\">rg_footer_warning<br>rg_footer_help</p>\n",
+                "</div>\n"));
+        assert_eq!(r("agent-statement", json!({"ledger": [], "agentName": "Agent<1>"})), concat!(
+                "<div class=\"ui-table-scroll\">\n",
+                "  <table class=\"ui-table ag-statement\">\n",
+                "    <thead>\n",
+                "      <tr>\n",
+                "        <th>agent_col_date</th>\n",
+                "        <th class=\"u-num\">agent_kind_admin_credit</th>\n",
+                "        <th class=\"u-num\">agent_kind_user_credit</th>\n",
+                "        <th class=\"u-num\">agent_kind_admin_debit</th>\n",
+                "        <th class=\"u-num\">agent_kind_user_debit</th>\n",
+                "        <th class=\"u-num\">agent_col_balance</th>\n",
+                "        <th>agent_col_note</th>\n",
+                "        <th>agent_col_from_to</th>\n",
+                "      </tr>\n",
+                "    </thead>\n",
+                "    <tbody>\n",
+                "      \n",
+                "        <tr><td colspan=\"8\"><div class=\"ui-empty\">agent_ledger_empty</div></td></tr>\n",
+                "      \n",
+                "    </tbody>\n",
+                "  </table>\n",
+                "</div>\n"));
+        assert_eq!(r("agent-statement", json!({"agentName": "Ag", "ledger": [{"kind": "admin_credit", "amount": "1234567.891", "balance_after": 2000000, "note": "n<1>", "user_username": "u1", "created_at": "2026-01-02T15:04:05.000Z"}, {"kind": "user_credit", "amount": 500, "balance_after": "1500.5", "note": "", "user_username": "u2", "created_at": "2026-01-03T00:00:00.000Z"}, {"kind": "admin_debit", "amount": 0, "balance_after": -0.001, "created_at": "bad"}, {"kind": "user_debit", "amount": null, "balance_after": null, "note": null, "user_username": null, "created_at": null}, {"kind": "other", "amount": "x", "balance_after": "", "note": "z", "user_username": "u5", "created_at": "2026-06-06T12:30:59.000Z"}]})), concat!(
+                "<div class=\"ui-table-scroll\">\n",
+                "  <table class=\"ui-table ag-statement\">\n",
+                "    <thead>\n",
+                "      <tr>\n",
+                "        <th>agent_col_date</th>\n",
+                "        <th class=\"u-num\">agent_kind_admin_credit</th>\n",
+                "        <th class=\"u-num\">agent_kind_user_credit</th>\n",
+                "        <th class=\"u-num\">agent_kind_admin_debit</th>\n",
+                "        <th class=\"u-num\">agent_kind_user_debit</th>\n",
+                "        <th class=\"u-num\">agent_col_balance</th>\n",
+                "        <th>agent_col_note</th>\n",
+                "        <th>agent_col_from_to</th>\n",
+                "      </tr>\n",
+                "    </thead>\n",
+                "    <tbody>\n",
+                "      \n",
+                "        <tr>\n",
+                "          <td class=\"u-small\">২/১/২০২৬, ৩:০৪:০৫ PM</td>\n",
+                "          \n",
+                "            <td class=\"u-num u-success\">12,34,567.89</td>\n",
+                "          \n",
+                "            <td class=\"u-num ag-statement__dash\">-</td>\n",
+                "          \n",
+                "            <td class=\"u-num ag-statement__dash\">-</td>\n",
+                "          \n",
+                "            <td class=\"u-num ag-statement__dash\">-</td>\n",
+                "          \n",
+                "          <td class=\"u-num u-strong\">20,00,000.00</td>\n",
+                "          <td class=\"u-small\">n&lt;1&gt;</td>\n",
+                "          <td class=\"u-small\">agent_upline_admin → Ag</td>\n",
+                "        </tr>\n",
+                "      \n",
+                "        <tr>\n",
+                "          <td class=\"u-small\">৩/১/২০২৬, ১২:০০:০০ AM</td>\n",
+                "          \n",
+                "            <td class=\"u-num ag-statement__dash\">-</td>\n",
+                "          \n",
+                "            <td class=\"u-num u-danger\">500.00</td>\n",
+                "          \n",
+                "            <td class=\"u-num ag-statement__dash\">-</td>\n",
+                "          \n",
+                "            <td class=\"u-num ag-statement__dash\">-</td>\n",
+                "          \n",
+                "          <td class=\"u-num u-strong\">1,500.50</td>\n",
+                "          <td class=\"u-small\"></td>\n",
+                "          <td class=\"u-small\">Ag → u2</td>\n",
+                "        </tr>\n",
+                "      \n",
+                "        <tr>\n",
+                "          <td class=\"u-small\">Invalid Date</td>\n",
+                "          \n",
+                "            <td class=\"u-num ag-statement__dash\">-</td>\n",
+                "          \n",
+                "            <td class=\"u-num ag-statement__dash\">-</td>\n",
+                "          \n",
+                "            <td class=\"u-num u-danger\">0.00</td>\n",
+                "          \n",
+                "            <td class=\"u-num ag-statement__dash\">-</td>\n",
+                "          \n",
+                "          <td class=\"u-num u-strong\">-0.00</td>\n",
+                "          <td class=\"u-small\"></td>\n",
+                "          <td class=\"u-small\">Ag → agent_upline_admin</td>\n",
+                "        </tr>\n",
+                "      \n",
+                "        <tr>\n",
+                "          <td class=\"u-small\">১/১/১৯৭০, ১২:০০:০০ AM</td>\n",
+                "          \n",
+                "            <td class=\"u-num ag-statement__dash\">-</td>\n",
+                "          \n",
+                "            <td class=\"u-num ag-statement__dash\">-</td>\n",
+                "          \n",
+                "            <td class=\"u-num ag-statement__dash\">-</td>\n",
+                "          \n",
+                "            <td class=\"u-num u-success\">0.00</td>\n",
+                "          \n",
+                "          <td class=\"u-num u-strong\">0.00</td>\n",
+                "          <td class=\"u-small\"></td>\n",
+                "          <td class=\"u-small\">— → Ag</td>\n",
+                "        </tr>\n",
+                "      \n",
+                "        <tr>\n",
+                "          <td class=\"u-small\">৬/৬/২০২৬, ১২:৩০:৫৯ PM</td>\n",
+                "          \n",
+                "            <td class=\"u-num ag-statement__dash\">-</td>\n",
+                "          \n",
+                "            <td class=\"u-num ag-statement__dash\">-</td>\n",
+                "          \n",
+                "            <td class=\"u-num ag-statement__dash\">-</td>\n",
+                "          \n",
+                "            <td class=\"u-num ag-statement__dash\">-</td>\n",
+                "          \n",
+                "          <td class=\"u-num u-strong\">0.00</td>\n",
+                "          <td class=\"u-small\">z</td>\n",
+                "          <td class=\"u-small\">u5 → Ag</td>\n",
+                "        </tr>\n",
+                "      \n",
+                "    </tbody>\n",
+                "  </table>\n",
+                "</div>\n"));
+        assert_eq!(r("agent-statement", json!({"lang": "en", "agentName": "Ag", "ledger": [{"kind": "user_credit", "amount": 1234.5, "balance_after": 99.999, "note": "hi", "user_username": "u", "created_at": "2026-01-02T15:04:05.000Z"}]})), concat!(
+                "<div class=\"ui-table-scroll\">\n",
+                "  <table class=\"ui-table ag-statement\">\n",
+                "    <thead>\n",
+                "      <tr>\n",
+                "        <th>agent_col_date</th>\n",
+                "        <th class=\"u-num\">agent_kind_admin_credit</th>\n",
+                "        <th class=\"u-num\">agent_kind_user_credit</th>\n",
+                "        <th class=\"u-num\">agent_kind_admin_debit</th>\n",
+                "        <th class=\"u-num\">agent_kind_user_debit</th>\n",
+                "        <th class=\"u-num\">agent_col_balance</th>\n",
+                "        <th>agent_col_note</th>\n",
+                "        <th>agent_col_from_to</th>\n",
+                "      </tr>\n",
+                "    </thead>\n",
+                "    <tbody>\n",
+                "      \n",
+                "        <tr>\n",
+                "          <td class=\"u-small\">02/01/2026, 15:04:05</td>\n",
+                "          \n",
+                "            <td class=\"u-num ag-statement__dash\">-</td>\n",
+                "          \n",
+                "            <td class=\"u-num u-danger\">1,234.50</td>\n",
+                "          \n",
+                "            <td class=\"u-num ag-statement__dash\">-</td>\n",
+                "          \n",
+                "            <td class=\"u-num ag-statement__dash\">-</td>\n",
+                "          \n",
+                "          <td class=\"u-num u-strong\">100.00</td>\n",
+                "          <td class=\"u-small\">hi</td>\n",
+                "          <td class=\"u-small\">Ag → u</td>\n",
+                "        </tr>\n",
+                "      \n",
+                "    </tbody>\n",
+                "  </table>\n",
+                "</div>\n"));
+        assert_eq!(r("filter-bar", json!({})), concat!(
+                "<form class=\"ui-filterbar\" method=\"GET\" action=\"\" role=\"search\">\n",
+                "  \n",
+                "      \n",
+                "    </form>\n"));
+        assert_eq!(r("filter-bar", json!({"fbAction": "/admin/x?a=1&b=2", "fbHidden": {"a": 1, "b": null, "c": "", "d": 0, "e": false, "f": "x<y"}, "fbSearch": {"name": "q", "value": "v\"<", "placeholder": "Search…"}, "fbDates": {"fromValue": "2026-01-01", "toName": "to2", "toValue": ""}, "fbExtraHtml": "<select name=\"s\"></select>", "fbChips": [{"label": "All", "href": "/x", "active": true, "count": 0}, {"label": "<P>", "href": "/x?s=p", "active": false, "count": null}, {"label": "Done", "href": "/x?s=d", "count": 12}]})), concat!(
+                "<form class=\"ui-filterbar\" method=\"GET\" action=\"/admin/x?a=1&amp;b=2\" role=\"search\">\n",
+                "  <input type=\"hidden\" name=\"a\" value=\"1\"><input type=\"hidden\" name=\"d\" value=\"0\"><input type=\"hidden\" name=\"e\" value=\"false\"><input type=\"hidden\" name=\"f\" value=\"x&lt;y\">\n",
+                "    <div class=\"ui-filterbar__search\">\n",
+                "    <label class=\"sr-only\" for=\"fb-q\">Search…</label>\n",
+                "    <i class=\"fas fa-magnifying-glass\" aria-hidden=\"true\"></i>\n",
+                "    <input class=\"ui-input\" type=\"search\" id=\"fb-q\" name=\"q\" value=\"v&#34;&lt;\" placeholder=\"Search…\">\n",
+                "  </div>\n",
+                "      <div class=\"ui-filterbar__dates\">\n",
+                "    <label class=\"sr-only\" for=\"fb-from\">aui_date_from</label>\n",
+                "    <input class=\"ui-input\" type=\"date\" id=\"fb-from\" name=\"from\" value=\"2026-01-01\" aria-label=\"aui_date_from\">\n",
+                "    <span class=\"u-text-2\" aria-hidden=\"true\">–</span>\n",
+                "    <label class=\"sr-only\" for=\"fb-to\">aui_date_to</label>\n",
+                "    <input class=\"ui-input\" type=\"date\" id=\"fb-to\" name=\"to2\" value=\"\" aria-label=\"aui_date_to\">\n",
+                "  </div>\n",
+                "    <select name=\"s\"></select>\n",
+                "    <button type=\"submit\" class=\"ui-btn ui-btn--secondary\"><i class=\"fas fa-filter\" aria-hidden=\"true\"></i><span>aui_apply_filter</span></button>\n",
+                "      <div class=\"ui-filterbar__chips\" role=\"group\" aria-label=\"aui_status_filter\">\n",
+                "        <a class=\"ui-chip is-active\" href=\"/x\" aria-current=\"true\"><span>All</span><span class=\"ui-chip__count\">0</span></a>\n",
+                "        <a class=\"ui-chip\" href=\"/x?s=p\"><span>&lt;P&gt;</span></a>\n",
+                "        <a class=\"ui-chip\" href=\"/x?s=d\"><span>Done</span><span class=\"ui-chip__count\">12</span></a>\n",
+                "      </div>\n",
+                "  </form>\n"));
+        assert_eq!(r("filter-bar", json!({"currentPath": "/cur", "fbChips": [{"label": "A", "href": "/a"}]})), concat!(
+                "<form class=\"ui-filterbar\" method=\"GET\" action=\"/cur\" role=\"search\">\n",
+                "  \n",
+                "      \n",
+                "      <div class=\"ui-filterbar__chips\" role=\"group\" aria-label=\"aui_status_filter\">\n",
+                "        <a class=\"ui-chip\" href=\"/a\"><span>A</span></a>\n",
+                "      </div>\n",
+                "  </form>\n"));
+        assert_eq!(r("filter-bar", json!({"fbSearch": {"name": "s"}})), concat!(
+                "<form class=\"ui-filterbar\" method=\"GET\" action=\"\" role=\"search\">\n",
+                "  \n",
+                "    <div class=\"ui-filterbar__search\">\n",
+                "    <label class=\"sr-only\" for=\"fb-s\">aui_search</label>\n",
+                "    <i class=\"fas fa-magnifying-glass\" aria-hidden=\"true\"></i>\n",
+                "    <input class=\"ui-input\" type=\"search\" id=\"fb-s\" name=\"s\" value=\"\" placeholder=\"aui_search\">\n",
+                "  </div>\n",
+                "      \n",
+                "    <button type=\"submit\" class=\"ui-btn ui-btn--secondary\"><i class=\"fas fa-filter\" aria-hidden=\"true\"></i><span>aui_apply_filter</span></button>\n",
+                "    </form>\n"));
+        assert_eq!(r("vip", json!({"vip": null})), concat!(
+                "\n",
+                "\n",
+                "<div class=\"pm-frag\" data-pm-title=\"👑 vip_program\"><p class=\"pm-error\">common_stats_load_failed</p></div>\n",
+                "\n"));
+        assert_eq!(r("vip", json!({"cards": [{"id": 7, "claimed": false, "level_name": "", "to_level": 3}, {"id": 8, "claimed": true, "level_name": "Gold", "to_level": 4, "amount": 100000}], "vip": {"current": {"name": "Silver<1>"}, "level": 2, "totalTurnover": "1234567.891", "progress": 555, "toNext": 4444.5, "next": {"name": "Gold"}, "levels": [{"level": 1, "name": "Bronze", "min_turnover": 0, "upgrade_bonus": 0}, {"level": 2, "name": "Silver", "min_turnover": "100000", "upgrade_bonus": 50}, {"level": 3, "name": "Gold", "min_turnover": 9999999, "upgrade_bonus": "100"}]}})), concat!(
+                "\n",
+                "\n",
+                "<div class=\"pm-frag\" data-pm-title=\"👑 vip_program\">\n",
+                "  <div class=\"pm-hero\">\n",
+                "    <div class=\"pm-hero-ico\" aria-hidden=\"true\">👑</div>\n",
+                "    <div class=\"pm-hero-lbl\">Silver&lt;1&gt;</div>\n",
+                "    <div class=\"pm-hero-sub\">vip_level 2</div>\n",
+                "  </div>\n",
+                "\n",
+                "\n",
+                "\n",
+                "<section class=\"vsc-wrap\" aria-label=\"vip_gift_cards\"\n",
+                "  data-vsc-hint=\"vip_card_scratch_hint\" data-vsc-error=\"vip_card_error\" data-vsc-won=\"vip_card_won\">\n",
+                "  <h3 class=\"vsc-title\">🎁 vip_gift_cards</h3>\n",
+                "  <div class=\"vsc-list\">\n",
+                "    \n",
+                "    <div class=\"vsc-card\" data-vsc-id=\"7\">\n",
+                "      <div class=\"vsc-prize\">\n",
+                "        <span class=\"vsc-amt\"></span>\n",
+                "        <small class=\"vsc-lbl\">VIP 3 — upgrade_bonus</small>\n",
+                "      </div>\n",
+                "      \n",
+                "      <canvas class=\"vsc-cover\" aria-hidden=\"true\"></canvas>\n",
+                "      <button type=\"button\" class=\"vsc-open\">vip_card_scratch_hint</button>\n",
+                "      \n",
+                "    </div>\n",
+                "    \n",
+                "    <div class=\"vsc-card vsc-done\" data-vsc-id=\"8\">\n",
+                "      <div class=\"vsc-prize\">\n",
+                "        <span class=\"vsc-amt\">৳১,০০,০০০</span>\n",
+                "        <small class=\"vsc-lbl\">VIP Gold — vip_card_won</small>\n",
+                "      </div>\n",
+                "      \n",
+                "    </div>\n",
+                "    \n",
+                "  </div>\n",
+                "</section>\n",
+                "\n",
+                "  <div class=\"pm-row\"><span>total_turnover</span><strong>১২,৩৪,৫৬৭.৮৯১</strong></div>\n",
+                "  <div class=\"pm-bar\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"1000\" aria-valuenow=\"555\"><i data-pm-w=\"55.5\"></i></div>\n",
+                "  <div class=\"pm-sub\">progress_label 555 / vip_progress_max</div>\n",
+                "  \n",
+                "  <p class=\"pm-note-card\">next_level <strong>Gold</strong> need_more <strong>৪,৪৪৪.৫</strong> turnover_required</p>\n",
+                "  \n",
+                "  <a class=\"pm-btn pm-wide\" href=\"/profile/loyalty\" data-pm=\"loyalty\">⭐ loy_title</a>\n",
+                "  <h3 class=\"pm-h\">vip_levels</h3>\n",
+                "  <ul class=\"pm-list\">\n",
+                "    \n",
+                "    <li class=\"pm-item pm-on\">\n",
+                "      <span class=\"pm-item-main\">✅ Bronze (level_paren 1)<small>turnover_label ০</small></span>\n",
+                "      \n",
+                "    </li>\n",
+                "    \n",
+                "    <li class=\"pm-item pm-cur\">\n",
+                "      <span class=\"pm-item-main\">✅ Silver (level_paren 2)<small>turnover_label ১,০০,০০০</small></span>\n",
+                "      <span class=\"pm-chip pm-chip-gold\">+50 upgrade_bonus</span>\n",
+                "    </li>\n",
+                "    \n",
+                "    <li class=\"pm-item\">\n",
+                "      <span class=\"pm-item-main\">🔒 Gold (level_paren 3)<small>turnover_label ৯৯,৯৯,৯৯৯</small></span>\n",
+                "      <span class=\"pm-chip pm-chip-gold\">+100 upgrade_bonus</span>\n",
+                "    </li>\n",
+                "    \n",
+                "  </ul>\n",
+                "</div>\n",
+                "\n"));
+        assert_eq!(r("vip", json!({"lang": "en", "vip": {"current": {"name": "Diamond"}, "level": 5, "totalTurnover": 1234567, "progress": 1000, "toNext": 0, "next": null, "levels": [{"level": 5, "name": "Diamond", "min_turnover": 1000000, "upgrade_bonus": 500}]}})), concat!(
+                "\n",
+                "\n",
+                "<div class=\"pm-frag\" data-pm-title=\"👑 vip_program\">\n",
+                "  <div class=\"pm-hero\">\n",
+                "    <div class=\"pm-hero-ico\" aria-hidden=\"true\">👑</div>\n",
+                "    <div class=\"pm-hero-lbl\">Diamond</div>\n",
+                "    <div class=\"pm-hero-sub\">vip_level 5</div>\n",
+                "  </div>\n",
+                "\n",
+                "\n",
+                "\n",
+                "  <div class=\"pm-row\"><span>total_turnover</span><strong>1,234,567</strong></div>\n",
+                "  <div class=\"pm-bar\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"1000\" aria-valuenow=\"1000\"><i data-pm-w=\"100\"></i></div>\n",
+                "  <div class=\"pm-sub\">progress_label 1000 / vip_progress_max</div>\n",
+                "  <p class=\"pm-note-card\">max_vip_reached</p>\n",
+                "  <a class=\"pm-btn pm-wide\" href=\"/profile/loyalty\" data-pm=\"loyalty\">⭐ loy_title</a>\n",
+                "  <h3 class=\"pm-h\">vip_levels</h3>\n",
+                "  <ul class=\"pm-list\">\n",
+                "    \n",
+                "    <li class=\"pm-item pm-cur\">\n",
+                "      <span class=\"pm-item-main\">✅ Diamond (level_paren 5)<small>turnover_label 1,000,000</small></span>\n",
+                "      <span class=\"pm-chip pm-chip-gold\">+500 upgrade_bonus</span>\n",
+                "    </li>\n",
+                "    \n",
+                "  </ul>\n",
+                "</div>\n",
+                "\n"));
+        let hub = r("home-hub-css", json!({}));
+        assert_eq!(hub.chars().count(), 3211);
+        assert!(hub.starts_with("  .home-hub { margin: 4px 12px 14px; padding: 12px; border-radius: 14px; background: var(--bg-surface); border: 1px soli"), "{hub}");
+        assert!(hub.contains(".home-hub .hh-tab.active, .home-hub .hh-tab.active:hover { background: var(--grad-gold) !important;"), "{hub}");
+        assert!(hub.ends_with("-column: 1 / -1; text-align: center; padding: 14px; font-size: 12px; color: var(--text-muted); text-decoration: none; }\n"), "{hub}");
+        assert_eq!(r("form-field", json!({"ffName": "note", "ffLabel": "Note<1>", "ffType": "text", "ffValue": "v\"<", "ffPlaceholder": "ph", "ffHelp": "help", "ffError": "err!", "ffRequired": true, "ffAttrs": {"maxlength": 50, "data-x": "a&b"}})), concat!(
+                "<div class=\"ui-field is-invalid\">\n",
+                "  <label class=\"ui-label\" for=\"ff-note\">Note&lt;1&gt;<span class=\"ui-label__req\" aria-hidden=\"true\">*</span></label>\n",
+                "    <input class=\"ui-input\" id=\"ff-note\" name=\"note\" type=\"text\" value=\"v&#34;&lt;\" placeholder=\"ph\" maxlength=\"50\" data-x=\"a&amp;b\" aria-invalid=\"true\" aria-describedby=\"ff-note-help ff-note-err\" required>\n",
+                "    <p class=\"ui-help\" id=\"ff-note-help\">help</p>\n",
+                "  <p class=\"ui-error-text\" id=\"ff-note-err\"><i class=\"fas fa-circle-exclamation\" aria-hidden=\"true\"></i><span>err!</span></p>\n",
+                "</div>\n"));
+        assert_eq!(r("form-field", json!({"ffName": "status", "ffLabel": "Status", "ffType": "select", "ffValue": 2, "ffOptions": [{"value": 1, "label": "One"}, {"value": "2", "label": "Two"}, {"value": 3, "label": "<Three>", "selected": true}, {"value": 4, "label": "Four", "selected": null}]})), concat!(
+                "<div class=\"ui-field\">\n",
+                "  <label class=\"ui-label\" for=\"ff-status\">Status</label>\n",
+                "    <select class=\"ui-select\" id=\"ff-status\" name=\"status\">\n",
+                "        <option value=\"1\">One</option>\n",
+                "        <option value=\"2\" selected>Two</option>\n",
+                "        <option value=\"3\" selected>&lt;Three&gt;</option>\n",
+                "        <option value=\"4\">Four</option>\n",
+                "      </select>\n",
+                "    \n",
+                "  \n",
+                "</div>\n"));
+        assert_eq!(r("form-field", json!({"ffName": "msg", "ffLabel": "Msg", "ffType": "textarea", "ffValue": null, "ffFull": true})), concat!(
+                "<div class=\"ui-field ui-form-grid__full\">\n",
+                "  <label class=\"ui-label\" for=\"ff-msg\">Msg</label>\n",
+                "    <textarea class=\"ui-textarea\" id=\"ff-msg\" name=\"msg\" rows=\"4\" placeholder=\"\"></textarea>\n",
+                "    \n",
+                "  \n",
+                "</div>\n"));
+        assert_eq!(r("form-field", json!({"ffName": "api_key", "ffLabel": "Key", "ffSecret": true, "ffValue": "••••1234", "ffDisabled": true})), concat!(
+                "<div class=\"ui-field\">\n",
+                "  <label class=\"ui-label\" for=\"ff-api_key\">Key</label>\n",
+                "    <div class=\"ui-secret\">\n",
+                "    <input class=\"ui-input\" id=\"ff-api_key\" name=\"api_key\" type=\"password\" value=\"••••1234\" placeholder=\"\" autocomplete=\"off\" spellcheck=\"false\" disabled>\n",
+                "    <button type=\"button\" class=\"ui-secret__toggle\" data-secret-toggle=\"ff-api_key\" aria-label=\"aui_show_secret\" data-label-show=\"aui_show_secret\" data-label-hide=\"aui_hide_secret\" aria-pressed=\"false\"><i class=\"fas fa-eye\" aria-hidden=\"true\"></i></button>\n",
+                "  </div>\n",
+                "    \n",
+                "  \n",
+                "</div>\n"));
+        assert_eq!(r("form-field", json!({"ffName": "a b.c/d", "ffLabel": "L"})), concat!(
+                "<div class=\"ui-field\">\n",
+                "  <label class=\"ui-label\" for=\"ff-a-b-c-d\">L</label>\n",
+                "    <input class=\"ui-input\" id=\"ff-a-b-c-d\" name=\"a b.c/d\" type=\"text\" value=\"\" placeholder=\"\">\n",
+                "    \n",
+                "  \n",
+                "</div>\n"));
+        assert_eq!(r("loyalty", json!({"loyalty": null})), concat!(
+                "\n",
+                "\n",
+                "<div class=\"pm-frag\" data-pm-title=\"⭐ loy_title\"><p class=\"pm-error\">common_stats_load_failed</p></div>\n",
+                "\n"));
+        assert_eq!(r("loyalty", json!({"csrfToken": "tok", "loyalty": {"points": 600, "coinValue": 1234.5, "minRedeem": 100, "history": [{"reason": "earn", "points": 50, "created_at": "2026-01-02T15:04:05.000Z"}, {"reason": "redeem", "points": -100, "created_at": "2026-01-03T00:00:00.000Z"}, {"reason": "earn", "points": 0, "created_at": "bad"}]}, "vip": {"current": {"name": "Gold"}, "level": 3, "progress": 42.5, "toNext": 12345, "next": {"name": "Plat"}}})), concat!(
+                "\n",
+                "\n",
+                "<div class=\"pm-frag\" data-pm-title=\"⭐ loy_title\">\n",
+                "  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n",
+                "  <div class=\"pm-hero\">\n",
+                "    <div class=\"pm-hero-ico\" aria-hidden=\"true\">⭐</div>\n",
+                "    <div class=\"pm-hero-lbl\">loy_your_points</div>\n",
+                "    <div class=\"pm-hero-num\">৬০০</div>\n",
+                "    <div class=\"pm-hero-sub\">loy_coin_value</div>\n",
+                "  </div>\n",
+                "  \n",
+                "  <div class=\"pm-row\"><span>👑 VIP Gold (loy_level 3)</span><a class=\"pm-chip pm-chip-gold\" href=\"/profile/vip\" data-pm=\"vip\">loy_details →</a></div>\n",
+                "  <div class=\"pm-bar\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"42.5\"><i data-pm-w=\"42.5\"></i></div>\n",
+                "  <div class=\"pm-sub\">loy_to_next</div>\n",
+                "  \n",
+                "\n",
+                "  <h3 class=\"pm-h\">🛍️ loy_redemption_shop</h3>\n",
+                "  <ul class=\"pm-list\">\n",
+                "    \n",
+                "    <li class=\"pm-item\">\n",
+                "      <span class=\"pm-item-main\">loy_item_10<small>loy_points_needed</small></span>\n",
+                "      \n",
+                "      <form action=\"/profile/loyalty/redeem\" method=\"POST\" data-pm-form data-pm-reload=\"loyalty\">\n",
+                "        <input type=\"hidden\" name=\"_csrf\" value=\"tok\">\n",
+                "        <input type=\"hidden\" name=\"points\" value=\"100\">\n",
+                "        <button type=\"submit\" class=\"pm-btn pm-btn-gold\">loy_redeem</button>\n",
+                "      </form>\n",
+                "      \n",
+                "    </li>\n",
+                "    \n",
+                "    <li class=\"pm-item\">\n",
+                "      <span class=\"pm-item-main\">loy_item_50<small>loy_points_needed</small></span>\n",
+                "      \n",
+                "      <form action=\"/profile/loyalty/redeem\" method=\"POST\" data-pm-form data-pm-reload=\"loyalty\">\n",
+                "        <input type=\"hidden\" name=\"_csrf\" value=\"tok\">\n",
+                "        <input type=\"hidden\" name=\"points\" value=\"500\">\n",
+                "        <button type=\"submit\" class=\"pm-btn pm-btn-gold\">loy_redeem</button>\n",
+                "      </form>\n",
+                "      \n",
+                "    </li>\n",
+                "    \n",
+                "    <li class=\"pm-item\">\n",
+                "      <span class=\"pm-item-main\">loy_item_100<small>loy_points_needed</small></span>\n",
+                "      <span class=\"pm-chip\">loy_not_enough_points</span>\n",
+                "    </li>\n",
+                "    \n",
+                "  </ul>\n",
+                "\n",
+                "  <h3 class=\"pm-h\">🔄 loy_custom_convert</h3>\n",
+                "  <p class=\"pm-sub\">loy_convert_rate</p>\n",
+                "  \n",
+                "  <form class=\"pm-form\" action=\"/profile/loyalty/redeem\" method=\"POST\" data-pm-form data-pm-reload=\"loyalty\">\n",
+                "    <input type=\"hidden\" name=\"_csrf\" value=\"tok\">\n",
+                "    <input class=\"pm-input\" type=\"number\" name=\"points\" inputmode=\"numeric\" placeholder=\"loy_convert_placeholder\" min=\"100\" max=\"600\" required>\n",
+                "    <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">🔄 loy_convert_button</button>\n",
+                "  </form>\n",
+                "  \n",
+                "\n",
+                "  <h3 class=\"pm-h\">📜 loy_history</h3>\n",
+                "  \n",
+                "  <ul class=\"pm-list\">\n",
+                "    \n",
+                "    <li class=\"pm-item\">\n",
+                "      <span class=\"pm-item-main\">🎮 loy_earned<small>২/১/২০২৬</small></span>\n",
+                "      <strong class=\"pm-pos\">+50</strong>\n",
+                "    </li>\n",
+                "    \n",
+                "    <li class=\"pm-item\">\n",
+                "      <span class=\"pm-item-main\">🔄 loy_converted<small>৩/১/২০২৬</small></span>\n",
+                "      <strong class=\"pm-neg\">-100</strong>\n",
+                "    </li>\n",
+                "    \n",
+                "    <li class=\"pm-item\">\n",
+                "      <span class=\"pm-item-main\">🎮 loy_earned<small>Invalid Date</small></span>\n",
+                "      <strong class=\"pm-pos\">+0</strong>\n",
+                "    </li>\n",
+                "    \n",
+                "  </ul>\n",
+                "  \n",
+                "</div>\n",
+                "\n"));
+        assert_eq!(r("loyalty", json!({"lang": "en", "loyalty": {"points": 50, "coinValue": 5, "minRedeem": 100, "history": []}, "vip": null})), concat!(
+                "\n",
+                "\n",
+                "<div class=\"pm-frag\" data-pm-title=\"⭐ loy_title\">\n",
+                "  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n",
+                "  <div class=\"pm-hero\">\n",
+                "    <div class=\"pm-hero-ico\" aria-hidden=\"true\">⭐</div>\n",
+                "    <div class=\"pm-hero-lbl\">loy_your_points</div>\n",
+                "    <div class=\"pm-hero-num\">50</div>\n",
+                "    <div class=\"pm-hero-sub\">loy_coin_value</div>\n",
+                "  </div>\n",
+                "  \n",
+                "\n",
+                "  <h3 class=\"pm-h\">🛍️ loy_redemption_shop</h3>\n",
+                "  <ul class=\"pm-list\">\n",
+                "    \n",
+                "    <li class=\"pm-item\">\n",
+                "      <span class=\"pm-item-main\">loy_item_10<small>loy_points_needed</small></span>\n",
+                "      <span class=\"pm-chip\">loy_not_enough_points</span>\n",
+                "    </li>\n",
+                "    \n",
+                "    <li class=\"pm-item\">\n",
+                "      <span class=\"pm-item-main\">loy_item_50<small>loy_points_needed</small></span>\n",
+                "      <span class=\"pm-chip\">loy_not_enough_points</span>\n",
+                "    </li>\n",
+                "    \n",
+                "    <li class=\"pm-item\">\n",
+                "      <span class=\"pm-item-main\">loy_item_100<small>loy_points_needed</small></span>\n",
+                "      <span class=\"pm-chip\">loy_not_enough_points</span>\n",
+                "    </li>\n",
+                "    \n",
+                "  </ul>\n",
+                "\n",
+                "  <h3 class=\"pm-h\">🔄 loy_custom_convert</h3>\n",
+                "  <p class=\"pm-sub\">loy_convert_rate</p>\n",
+                "  <p class=\"pm-note-card\">loy_min_required</p>\n",
+                "\n",
+                "  <h3 class=\"pm-h\">📜 loy_history</h3>\n",
+                "  <p class=\"pm-empty\">loy_no_history</p>\n",
+                "</div>\n",
+                "\n"));
+        assert_eq!(r("loyalty", json!({"loyalty": {"points": 1000, "coinValue": 100, "minRedeem": 100, "history": null}, "vip": {"current": null, "level": 0, "progress": 0, "toNext": 0, "next": null}})), concat!(
+                "\n",
+                "\n",
+                "<div class=\"pm-frag\" data-pm-title=\"⭐ loy_title\">\n",
+                "  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n",
+                "  <div class=\"pm-hero\">\n",
+                "    <div class=\"pm-hero-ico\" aria-hidden=\"true\">⭐</div>\n",
+                "    <div class=\"pm-hero-lbl\">loy_your_points</div>\n",
+                "    <div class=\"pm-hero-num\">১,০০০</div>\n",
+                "    <div class=\"pm-hero-sub\">loy_coin_value</div>\n",
+                "  </div>\n",
+                "  \n",
+                "  <div class=\"pm-row\"><span>👑 VIP digit_zero (loy_level 0)</span><a class=\"pm-chip pm-chip-gold\" href=\"/profile/vip\" data-pm=\"vip\">loy_details →</a></div>\n",
+                "  <div class=\"pm-bar\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"0\"><i data-pm-w=\"0\"></i></div>\n",
+                "  <div class=\"pm-sub\">loy_max_level</div>\n",
+                "  \n",
+                "\n",
+                "  <h3 class=\"pm-h\">🛍️ loy_redemption_shop</h3>\n",
+                "  <ul class=\"pm-list\">\n",
+                "    \n",
+                "    <li class=\"pm-item\">\n",
+                "      <span class=\"pm-item-main\">loy_item_10<small>loy_points_needed</small></span>\n",
+                "      \n",
+                "      <form action=\"/profile/loyalty/redeem\" method=\"POST\" data-pm-form data-pm-reload=\"loyalty\">\n",
+                "        <input type=\"hidden\" name=\"_csrf\" value=\"\">\n",
+                "        <input type=\"hidden\" name=\"points\" value=\"100\">\n",
+                "        <button type=\"submit\" class=\"pm-btn pm-btn-gold\">loy_redeem</button>\n",
+                "      </form>\n",
+                "      \n",
+                "    </li>\n",
+                "    \n",
+                "    <li class=\"pm-item\">\n",
+                "      <span class=\"pm-item-main\">loy_item_50<small>loy_points_needed</small></span>\n",
+                "      \n",
+                "      <form action=\"/profile/loyalty/redeem\" method=\"POST\" data-pm-form data-pm-reload=\"loyalty\">\n",
+                "        <input type=\"hidden\" name=\"_csrf\" value=\"\">\n",
+                "        <input type=\"hidden\" name=\"points\" value=\"500\">\n",
+                "        <button type=\"submit\" class=\"pm-btn pm-btn-gold\">loy_redeem</button>\n",
+                "      </form>\n",
+                "      \n",
+                "    </li>\n",
+                "    \n",
+                "    <li class=\"pm-item\">\n",
+                "      <span class=\"pm-item-main\">loy_item_100<small>loy_points_needed</small></span>\n",
+                "      \n",
+                "      <form action=\"/profile/loyalty/redeem\" method=\"POST\" data-pm-form data-pm-reload=\"loyalty\">\n",
+                "        <input type=\"hidden\" name=\"_csrf\" value=\"\">\n",
+                "        <input type=\"hidden\" name=\"points\" value=\"1000\">\n",
+                "        <button type=\"submit\" class=\"pm-btn pm-btn-gold\">loy_redeem</button>\n",
+                "      </form>\n",
+                "      \n",
+                "    </li>\n",
+                "    \n",
+                "  </ul>\n",
+                "\n",
+                "  <h3 class=\"pm-h\">🔄 loy_custom_convert</h3>\n",
+                "  <p class=\"pm-sub\">loy_convert_rate</p>\n",
+                "  \n",
+                "  <form class=\"pm-form\" action=\"/profile/loyalty/redeem\" method=\"POST\" data-pm-form data-pm-reload=\"loyalty\">\n",
+                "    <input type=\"hidden\" name=\"_csrf\" value=\"\">\n",
+                "    <input class=\"pm-input\" type=\"number\" name=\"points\" inputmode=\"numeric\" placeholder=\"loy_convert_placeholder\" min=\"100\" max=\"1000\" required>\n",
+                "    <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">🔄 loy_convert_button</button>\n",
+                "  </form>\n",
+                "  \n",
+                "\n",
+                "  <h3 class=\"pm-h\">📜 loy_history</h3>\n",
+                "  <p class=\"pm-empty\">loy_no_history</p>\n",
+                "</div>\n",
+                "\n"));
+        assert_eq!(r("sms-health", json!({"health": {"codes": [], "phones": [], "missed": []}})), concat!(
+                "\n",
+                "<section class=\"ui-card smsd-card smsh\">\n",
+                "  <h2>smsh_title</h2>\n",
+                "  <p class=\"u-small u-text-2\">smsh_live</p>\n",
+                "\n",
+                "  \n",
+                "  \n",
+                "\n",
+                "  <p class=\"u-text-2\">smsh_none</p>\n",
+                "  \n",
+                "</section>\n",
+                "\n",
+                "<section class=\"ui-card smsd-card smsh\">\n",
+                "  <h2>smsh_missed</h2>\n",
+                "  <p class=\"u-text-2\">smsh_missed_none</p>\n",
+                "  \n",
+                "  \n",
+                "</section>\n"));
+        let sms = r("sms-health", json!({"health": {"codes": [{"name": "Phone<1>", "state": "waiting", "expiresAt": "2026-09-02T15:04:05.000Z", "attempts": 0, "tryAt": null}, {"name": "P2", "state": "wrong", "expiresAt": null, "attempts": 3, "tryAt": "2026-01-02T03:04:05.000Z"}], "unknownCodeAt": "2026-09-02T15:04:05.000Z", "phones": [{"id": 9, "name": "Pixel<9>", "ready": false, "left": 2, "model": "Pixel 8", "android": "14", "version": "1.0.5", "seen": "2026-09-02T15:04:05.000Z", "steps": [{"key": "paired", "state": "ok", "vars": {}}, {"key": "queue", "state": "warn", "vars": {"n": 3}}, {"key": "contact", "state": "bad", "vars": {}}, {"key": "autostart", "state": "look", "vars": {}}], "numbers": [{"provider": "bkash", "number": "01<7>", "type": "personal", "ready": true, "steps": [{"key": "method", "state": "ok", "vars": {}}, {"key": "format", "state": "bad", "vars": {"n": 2}}]}, {"provider": "zzz", "number": "02", "type": "agent", "ready": false, "steps": []}]}], "missed": [{"id": 1, "method": "bkash", "amount": 1234567.891, "status": "pending", "username": "u<0>", "at": "2026-09-02T15:04:05.000Z", "reasons": []}, {"id": 2, "method": "nagad", "amount": 500, "status": "hand", "username": "u<1>", "at": "2026-09-02T15:04:05.000Z", "reasons": ["mode_off", "not_on"]}, {"id": 3, "method": "rocket", "amount": "2500.5", "status": "pending", "username": "u<2>", "at": "2026-09-02T15:04:05.000Z", "reasons": ["mode_off", "not_on"]}, {"id": 4, "method": "upay", "amount": 0, "status": "hand", "username": "u<3>", "at": "2026-09-02T15:04:05.000Z", "reasons": ["mode_off", "not_on"]}, {"id": 5, "method": "bkash", "amount": 99, "status": "pending", "username": "u<4>", "at": "2026-09-02T15:04:05.000Z", "reasons": ["mode_off", "not_on"]}, {"id": 6, "method": "nagad", "amount": 100000, "status": "hand", "username": "u<5>", "at": "2026-09-02T15:04:05.000Z", "reasons": ["mode_off", "not_on"]}, {"id": 7, "method": "zzz", "amount": 7, "status": "pending", "username": "u<6>", "at": "2026-09-02T15:04:05.000Z", "reasons": ["mode_off", "not_on"]}]}}));
+        assert_eq!(sms.chars().count(), 4748);
+        assert!(sms.contains("itle</h2>\n  <p class=\"u-small u-text-2\">smsh_live</p>\n\n  \n  <article class=\"smsd-item smsh-code\" data-code-state=\"waiting\">\n    <header class=\"u-row smsd-head\"><strong>Phone&lt;1&gt;</strong><span class=\"ui-badge ui-badge--sm ui-badge--info\">smsh_code_waiting</span></header>\n    <p class=\"u-small\">smsh_code_waiting_fix</p>\n  </article>\n  \n  <article class=\"smsd-item smsh-code\" data-code-state=\"wrong\">\n    <header class=\"u-row smsd-head\"><strong>P2</strong><span class=\"ui-badg"), "{sms}");
+        assert!(sms.contains(" <p class=\"u-danger u-small\">smsh_code_unknown</p>\n\n  \n  \n  <article class=\"smsd-item smsh-phone\" data-phone=\"9\">\n    <header class=\"u-row smsd-head\"><strong>Pixel&lt;9&gt;</strong>\n      <span class=\"ui-badge ui-badge--sm ui-badge--danger\">smsh_left</span></header>\n    <p class=\"u-small u-text-2\">Pixel 8 · Android 14 · App 1.0.5 · smsd_last_seen: 02 Sept, 21:04</p>\n    \n    \n    \n    <ul class=\"smsh-list\">\n      <li class=\"is-bad\" data-step=\"contact\"><i aria-hidden=\"true\">✗<"), "{sms}");
+        assert!(sms.contains("0.5 · smsd_last_seen: 02 Sept, 21:04</p>\n    \n    \n    \n    <ul class=\"smsh-list\">\n      <li class=\"is-bad\" data-step=\"contact\"><i aria-hidden=\"true\">✗</i><div><b>smsh_contact_no</b><span>smsh_contact_fix</span></div></li>\n    \n      <li class=\"is-warn\" data-step=\"queue\"><i aria-hidden=\"true\">!</i><div><b>smsh_queue_no</b><span>smsh_queue_fix</span></div></li>\n    \n      <li class=\"is-look\" data-step=\"autostart\"><i aria-hidden=\"true\">?</i><div><b>smsh_autostart_no</b><span>sm"), "{sms}");
+        assert!(sms.contains("><span data-step=\"method\">✓ smsh_method</span></p>\n    \n    <h3 class=\"smsh-num\">undefined · 02 · account_type_agent</h3>\n    \n    \n    \n  </article>\n  \n</section>\n\n<section class=\"ui-card smsd-card smsh\">\n  <h2>smsh_missed</h2>\n  \n  \n  \n  <article class=\"smsd-item\" data-missed=\"1\">\n    <header class=\"u-row smsd-head\"><strong>#1 · bKash · ৳1,234,567.891</strong>\n      <span class=\"ui-badge ui-badge--sm ui-badge--warning\">smsh_st_pending</span></header>\n    <p class=\"u-small u"), "{sms}");
+        assert!(sms.contains("sr_mode_off</li><li>smsr_not_on</li></ul>\n  </article>\n  \n  <details class=\"smsd-more smsh-more\"><summary>smsh_more</summary><div class=\"smsd-list\">\n  <article class=\"smsd-item\" data-missed=\"6\">\n    <header class=\"u-row smsd-head\"><strong>#6 · Nagad · ৳100,000</strong>\n      <span class=\"ui-badge ui-badge--sm ui-badge--neutral\">smsh_st_hand</span></header>\n    <p class=\"u-small u-text-2\">u&lt;5&gt; · 02 Sept, 21:04</p>\n    <ul class=\"smsh-why\"><li>smsr_mode_off</li><li>smsr_n"), "{sms}");
+        assert!(sms.contains("n</li></ul>\n  </article>\n  \n  \n  <article class=\"smsd-item\" data-missed=\"7\">\n    <header class=\"u-row smsd-head\"><strong>#7 ·  · ৳7</strong>\n      <span class=\"ui-badge ui-badge--sm ui-badge--warning\">smsh_st_pending</span></header>\n    <p class=\"u-small u-text-2\">u&lt;6&gt; · 02 Sept, 21:04</p>\n    <ul class=\"smsh-why\"><li>smsr_mode_off</li><li>smsr_not_on</li></ul>\n  </article>\n  \n  </div></details>\n</section>\n"), "{sms}");
+        assert!(sms.starts_with("\n<section class=\"ui-card smsd-card smsh\">\n  <h2>smsh_title</h2>\n  <p class=\"u-small u-text-2\">smsh_live</p>\n\n  \n  <article class=\"smsd-item smsh-code\" data-code-state=\"waiting\">\n    <header class=\"u-r"), "{sms}");
+        assert!(sms.ends_with("</span></header>\n    <p class=\"u-small u-text-2\">u&lt;6&gt; · 02 Sept, 21:04</p>\n    <ul class=\"smsh-why\"><li>smsr_mode_off</li><li>smsr_not_on</li></ul>\n  </article>\n  \n  </div></details>\n</section>\n"), "{sms}");
+        assert_eq!(r("sms-health", json!({"health": {"codes": [], "unknownCodeAt": null, "missed": [{"id": 1, "method": "bkash", "amount": 1234567.891, "status": "pending", "username": "u<0>", "at": "2026-09-02T15:04:05.000Z", "reasons": []}], "phones": [{"id": 1, "name": "P", "ready": true, "left": 0, "model": null, "android": null, "version": null, "seen": null, "steps": [], "numbers": []}]}})), concat!(
+                "\n",
+                "<section class=\"ui-card smsd-card smsh\">\n",
+                "  <h2>smsh_title</h2>\n",
+                "  <p class=\"u-small u-text-2\">smsh_live</p>\n",
+                "\n",
+                "  \n",
+                "  \n",
+                "\n",
+                "  \n",
+                "  \n",
+                "  <article class=\"smsd-item smsh-phone\" data-phone=\"1\">\n",
+                "    <header class=\"u-row smsd-head\"><strong>P</strong>\n",
+                "      <span class=\"ui-badge ui-badge--sm ui-badge--success\">smsh_ready</span></header>\n",
+                "    <p class=\"u-small u-text-2\"></p>\n",
+                "    \n",
+                "    \n",
+                "    \n",
+                "    \n",
+                "    \n",
+                "  </article>\n",
+                "  \n",
+                "</section>\n",
+                "\n",
+                "<section class=\"ui-card smsd-card smsh\">\n",
+                "  <h2>smsh_missed</h2>\n",
+                "  \n",
+                "  \n",
+                "  \n",
+                "  <article class=\"smsd-item\" data-missed=\"1\">\n",
+                "    <header class=\"u-row smsd-head\"><strong>#1 · bKash · ৳1,234,567.891</strong>\n",
+                "      <span class=\"ui-badge ui-badge--sm ui-badge--warning\">smsh_st_pending</span></header>\n",
+                "    <p class=\"u-small u-text-2\">u&lt;0&gt; · 02 Sept, 21:04</p>\n",
+                "    <ul class=\"smsh-why\"></ul>\n",
+                "  </article>\n",
+                "  \n",
+                "  \n",
+                "</section>\n"));
+        let feat = r("home-features", json!({"cspNonce": "n\"<1"}));
+        assert_eq!(feat.chars().count(), 4041);
+        assert!(feat.starts_with("<!-- ===== Why Choose Us + Trust (compact; footer লোগোর নিচে, লাইসেন্স ব্যাজের উপরে) ===== -->\n<style nonce=\"n&#34;&lt;1\">\n/* \"body\" প্রিফিক্স: reference-theme.css-এর `body .why-us-*` নিয়মের চেয়ে বেশি জোর দিতে */\nbody .why-us-section { padding: 0 0 5px; }\nbo"), "{feat}");
+        assert!(feat.contains("<div class=\"why-us-section\">\n  <div class=\"why-us-heading\">\n    <h2>why_bet420_title</h2>\n    <p>why_bet420_subtitle</p>\n  </div>\n  <div class=\"why-us-grid\">\n    <div class=\"why-us-card\">\n      <div class=\"why-us-icon\"><i class=\"fas fa-bolt\"></i></div>\n      <div><h3>feature_fast_withdraw</h3><p>feature_fast_withdraw_desc</p></div>\n    </div>\n    <div class=\"why-us-card\">\n      <div class=\"why-us-icon\"><i class=\"fas "), "{feat}");
+        assert!(feat.ends_with("_always_here</div></div>\n    </div>\n    <div class=\"trust-badge-item\">\n      <i class=\"fas fa-certificate\"></i>\n      <div><div class=\"label\">trust_licensed</div><div class=\"sub\">Curacao Licensed</div></div>\n    </div>\n    <div class=\"trust-badge-item\">\n      <i class=\"fas fa-bolt\"></i>\n      <div><div class=\"label\">feature_fast_withdraw</div><div class=\"sub\">trust_within_5_min</div></div>\n    </div>\n  </div>\n</div>\n"), "{feat}");
+        assert_eq!(r("cards", json!({"loadError": true, "csrfToken": "tok"})), concat!(
+                "\n",
+                "\n",
+                "<div class=\"pm-frag\" data-pm-title=\"💳 cw_title\">\n",
+                "  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n",
+                "  \n",
+                "  <p class=\"pm-error\" role=\"alert\">common_cards_load_failed</p>\n",
+                "  \n",
+                "</div>\n"));
+        let cards = r("cards", json!({"csrfToken": "tok\"<", "cards": [{"id": 1, "bank_name": "bKash", "account_number": "01<7>"}, {"id": 2, "bank_name": "Nagad Personal", "account_number": "02"}, {"id": 3, "bank_name": "My Rocket", "account_number": "03"}, {"id": 4, "bank_name": "UPAY", "account_number": "04"}, {"id": 5, "bank_name": "Bank Account", "account_number": "05"}], "cryptoCards": [{"id": 6, "bank_name": "USDT (TRC20)", "account_number": "T<1>"}, {"id": 7, "bank_name": "Tether", "account_number": "T2"}, {"id": 8, "bank_name": "Bitcoin", "account_number": "bc1"}]}));
+        assert_eq!(cards.chars().count(), 8313);
+        assert!(cards.contains("ewallet_count 5</h3>\n    \n  \n  <ul class=\"pm-list\">\n    \n    <li class=\"pm-item\">\n      <span class=\"pm-item-ico\" aria-hidden=\"true\"><img class=\"pm-wlogo\" src=\"/images/bkash.png\" alt=\"\"></span>\n      <span class=\"pm-item-main\">bKash<small>01&lt;7&gt;</small></span>\n      <details class=\"pm-del\">\n        <summary class=\"pm-btn pm-btn-danger\" aria-label=\"delete_label\"><i class=\"far fa-trash-can\" aria-hidden=\"true\"></i></summary>\n        <form class=\"pm-del-form\" action=\"/profile/cards/delete/1\" method=\"POST\" data-pm-form data-pm-reload=\"cards\">\n          <input type=\"hidden\" "), "{cards}");
+        assert!(cards.contains("_crypto_count 3</h3>\n    \n  \n  <ul class=\"pm-list\">\n    \n    <li class=\"pm-item\">\n      <span class=\"pm-item-ico\" aria-hidden=\"true\"><img class=\"pm-wlogo\" src=\"/images/usdt.png\" alt=\"\"></span>\n      <span class=\"pm-item-main\">USDT (TRC20)<small>T&lt;1&gt;</small></span>\n      <details class=\"pm-del\">\n        <summary class=\"pm-btn pm-btn-danger\" aria-label=\"delete_label\"><i class=\"far fa-trash-can\" aria-hidden=\"true\"></i></summary>\n        <form class=\"pm-del-form\" action=\"/profile/cards/delete/6\" method=\"POST\" data-pm-form data-pm-reload=\"cards\">\n          <input type=\"hid"), "{cards}");
+        assert!(cards.contains("er\">delete_label</button>\n        </form>\n      </details>\n    </li>\n    \n    <li class=\"pm-item\">\n      <span class=\"pm-item-ico\" aria-hidden=\"true\"><i class=\"fas fa-wallet\"></i></span>\n      <span class=\"pm-item-main\">Bank Account<small>05</small></span>\n      <details class=\"pm-del\">\n        <summary class=\"pm-btn pm-btn-danger\" aria-label=\"delete_label\"><i class=\"far fa-trash-can\" aria-hidden=\"true\"></i></summary>\n        <form class=\"pm-del-form\" action=\"/profile/cards/delete/5\" method=\"POST\" data-pm-form data-pm-reload=\"cards\">\n          <input type=\"hidden\" name=\"_cs"), "{cards}");
+        assert!(cards.contains("er\">delete_label</button>\n        </form>\n      </details>\n    </li>\n    \n    <li class=\"pm-item\">\n      <span class=\"pm-item-ico\" aria-hidden=\"true\"><i class=\"fab fa-bitcoin\"></i></span>\n      <span class=\"pm-item-main\">Bitcoin<small>bc1</small></span>\n      <details class=\"pm-del\">\n        <summary class=\"pm-btn pm-btn-danger\" aria-label=\"delete_label\"><i class=\"far fa-trash-can\" aria-hidden=\"true\"></i></summary>\n        <form class=\"pm-del-form\" action=\"/profile/cards/delete/8\" method=\"POST\" data-pm-form data-pm-reload=\"cards\">\n          <input type=\"hidden\" name=\"_csrf\""), "{cards}");
+        assert!(cards.contains("          <button type=\"submit\" class=\"pm-btn pm-btn-danger\">delete_label</button>\n        </form>\n      </details>\n    </li>\n    \n  </ul>\n  \n\n  </div>\n\n  <div data-pm-panel=\"add\" hidden>\n    <h3 class=\"pm-h\">cw_ewallet</h3>\n    <form class=\"pm-form\" action=\"/profile/cards/add\" method=\"POST\" data-pm-form data-pm-reload=\"cards\">\n      <input type=\"hidden\" name=\"_csrf\" value=\"tok&#34;&lt;\">\n      <input type=\"hidden\" name=\"wallet_kind\" value=\"ewallet\">\n      <label class=\"pm-label\" for=\"pmWalletE\">cw_wallet_type</label>\n      <select class=\"pm-input\" id=\"pmWalletE\" name=\"bank"), "{cards}");
+        assert!(cards.contains("bel>\n      <select class=\"pm-input\" id=\"pmWalletC\" name=\"bank_name\" required>\n        <option value=\"USDT (TRC20)\">USDT (TRC20)</option>\n        <option value=\"USDT (BEP20)\">USDT (BEP20)</option>\n        <option value=\"Bitcoin\">Bitcoin</option>\n      </select>\n      <label class=\"pm-label\" for=\"pmAccC\">cw_account_label</label>\n      <input class=\"pm-input\" id=\"pmAccC\" type=\"text\" name=\"account_number\" placeholder=\"cw_account_placeholder\" required>\n      <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">cw_confirm_wallet</button>\n    </form>\n  </div>\n  \n</div>\n"), "{cards}");
+        assert!(cards.starts_with("\n\n<div class=\"pm-frag\" data-pm-title=\"💳 cw_title\">\n  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n  \n  <div class=\"pm-tabs\" role=\"tablist\">\n    <button type=\"button\" role=\"tab\" class=\"p"), "{cards}");
+        assert!(cards.ends_with("pe=\"text\" name=\"account_number\" placeholder=\"cw_account_placeholder\" required>\n      <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">cw_confirm_wallet</button>\n    </form>\n  </div>\n  \n</div>\n"), "{cards}");
+        assert_eq!(r("cards", json!({"cards": null, "cryptoCards": []})), concat!(
+                "\n",
+                "\n",
+                "<div class=\"pm-frag\" data-pm-title=\"💳 cw_title\">\n",
+                "  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n",
+                "  \n",
+                "  <div class=\"pm-tabs\" role=\"tablist\">\n",
+                "    <button type=\"button\" role=\"tab\" class=\"pm-on\" aria-selected=\"true\" data-pm-tab=\"list\">cw_title</button>\n",
+                "    <button type=\"button\" role=\"tab\" aria-selected=\"false\" data-pm-tab=\"add\">cw_add_new</button>\n",
+                "  </div>\n",
+                "\n",
+                "  <div data-pm-panel=\"list\">\n",
+                "    <h3 class=\"pm-h\">cw_ewallet_count 0</h3>\n",
+                "    \n",
+                "  <p class=\"pm-empty\">cw_empty_ewallet</p>\n",
+                "\n",
+                "    <h3 class=\"pm-h\">cw_crypto_count 0</h3>\n",
+                "    \n",
+                "  <p class=\"pm-empty\">cw_empty_wallets</p>\n",
+                "\n",
+                "  </div>\n",
+                "\n",
+                "  <div data-pm-panel=\"add\" hidden>\n",
+                "    <h3 class=\"pm-h\">cw_ewallet</h3>\n",
+                "    <form class=\"pm-form\" action=\"/profile/cards/add\" method=\"POST\" data-pm-form data-pm-reload=\"cards\">\n",
+                "      <input type=\"hidden\" name=\"_csrf\" value=\"\">\n",
+                "      <input type=\"hidden\" name=\"wallet_kind\" value=\"ewallet\">\n",
+                "      <label class=\"pm-label\" for=\"pmWalletE\">cw_wallet_type</label>\n",
+                "      <select class=\"pm-input\" id=\"pmWalletE\" name=\"bank_name\" required>\n",
+                "        <option value=\"\" disabled selected>cw_select_ewallet</option>\n",
+                "        <option value=\"bKash\">bKash</option>\n",
+                "        <option value=\"Nagad\">Nagad</option>\n",
+                "        <option value=\"Rocket\">Rocket</option>\n",
+                "        <option value=\"Upay\">Upay</option>\n",
+                "        <option value=\"Bank Account\">ui_bank_account</option>\n",
+                "      </select>\n",
+                "      <label class=\"pm-label\" for=\"pmAccE\">cw_account_label</label>\n",
+                "      <input class=\"pm-input\" id=\"pmAccE\" type=\"text\" name=\"account_number\" placeholder=\"cw_account_placeholder\" required>\n",
+                "      <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">cw_confirm_wallet</button>\n",
+                "    </form>\n",
+                "\n",
+                "    <h3 class=\"pm-h\">cw_crypto</h3>\n",
+                "    <form class=\"pm-form\" action=\"/profile/cards/add\" method=\"POST\" data-pm-form data-pm-reload=\"cards\">\n",
+                "      <input type=\"hidden\" name=\"_csrf\" value=\"\">\n",
+                "      <input type=\"hidden\" name=\"wallet_kind\" value=\"crypto\">\n",
+                "      <label class=\"pm-label\" for=\"pmWalletC\">cw_wallet_type</label>\n",
+                "      <select class=\"pm-input\" id=\"pmWalletC\" name=\"bank_name\" required>\n",
+                "        <option value=\"USDT (TRC20)\">USDT (TRC20)</option>\n",
+                "        <option value=\"USDT (BEP20)\">USDT (BEP20)</option>\n",
+                "        <option value=\"Bitcoin\">Bitcoin</option>\n",
+                "      </select>\n",
+                "      <label class=\"pm-label\" for=\"pmAccC\">cw_account_label</label>\n",
+                "      <input class=\"pm-input\" id=\"pmAccC\" type=\"text\" name=\"account_number\" placeholder=\"cw_account_placeholder\" required>\n",
+                "      <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">cw_confirm_wallet</button>\n",
+                "    </form>\n",
+                "  </div>\n",
+                "  \n",
+                "</div>\n"));
+        for p in ["profile/modals/responsible", "agent/partials-statement", "admin/partials/ui/filter-bar",
+                  "profile/modals/vip", "partials/home-hub-css", "admin/partials/ui/form-field",
+                  "profile/modals/loyalty", "admin/partials/sms-health", "partials/home-features",
+                  "profile/modals/cards"] {
+            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+        }
+    }
+
+
+    #[test]
+    fn parity_batch5() {
+        assert_eq!(r("load-error", json!({})), "");
+        assert!(r("load-error", json!({"loadError":true})).contains("admin_load_error_part1 <u>admin_load_error_part2</u>admin_load_error_part3"));
+        assert_eq!(r("kpi-card", json!({"kpiLabel":"L","kpiValue":0})),
+            "<div class=\"ui-card ui-kpi\">\n  <div class=\"ui-kpi__top\">\n    <span class=\"ui-kpi__label\">L</span>\n    \n  </div>\n  <div class=\"ui-kpi__value\" data-countup=\"0\" data-countup-format=\"int\">0</div>\n  <div class=\"ui-kpi__meta\">\n    \n    \n  </div>\n  \n  \n</div>\n");
+        let kpi = r("kpi-card", json!({"kpiLabel":"L<x>","kpiValue":1234.5,"kpiFormat":"money","kpiSub":"S","kpiDelta":-2.34,"kpiDeltaInvert":true,"kpiSpark":[1,3,2],"kpiIcon":"fa-coins","kpiIconTone":"gold","kpiHero":true,"kpiHref":"/x?a=1&b=2"}));
+        assert!(kpi.contains("ui-kpi--hero") && kpi.contains("L&lt;x&gt;") && kpi.contains("ui-kpi__delta--up") && kpi.contains("↓</span> 2.3%") && kpi.contains("ui-kpi__spark") && kpi.contains("href=\"/x?a=1&amp;b=2\""), "{kpi}");
+        let open = r("auth-shell", json!({"part":"open","authTitle":"T<x>","authIcon":"fa-check","authTone":"success","authHeading":"H","authText":"Txt","authWide":true,"assetVersion":"v1","csrfToken":"c\"","lang":"en"}));
+        assert!(open.starts_with("<!DOCTYPE html>\n<html lang=\"en\"") && open.contains("<title>T&lt;x&gt;</title>") && open.contains("content=\"c&#34;\"") && open.ends_with("<p class=\"adm-auth__text\">Txt</p>\n      </div>\n"), "{open}");
+        let close = r("auth-shell", json!({"part":"close","authScripts":["/a.js","/b.js"],"assetVersion":"v1"}));
+        assert!(close.starts_with("    </section>\n") && close.contains("<script src=\"/a.js\"></script>\n  <script src=\"/b.js\"></script>\n</body>\n</html>\n"), "{close}");
+        let top = r("topbar", json!({"adminCrumbs":[{"label":"A","href":"/a"},{"label":"B"}],"user":{"username":"mahmud hasan"}, "__canHealth": false}));
+        assert!(top.contains("<li><a href=\"/a\">A</a></li>") && top.contains("<li aria-current=\"page\">B</li>") && top.contains("role=\"img\"") && top.contains(">MH</span>"), "{top}");
+        for p in ["admin/partials/load-error", "admin/partials/ui/kpi-card", "admin/partials/auth-shell", "admin/partials/topbar"] {
+            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+        }
+    }
+
+    #[test]
+    fn parity_batch6() {
+        let out = r("admin-logout-confirm", json!({"csrfToken":"x\""}));
+        assert!(out.contains("value=\"x&#34;\"") && out.contains("admin_logout_confirm_button") && out.ends_with("</html>\n\n"), "{out}");
+        let out = r("admin-2fa-confirm", json!({"error":"<e>","next":"/admin/x"}));
+        assert!(out.contains("&lt;e&gt;") && out.contains("value=\"/admin/x\""), "{out}");
+        let out = r("admin-2fa-backup-codes", json!({"codes":["a<b","c"]}));
+        assert!(out.contains("<li>a&lt;b</li><li>c</li>") && out.contains("admin-2fa-backup-codes.js"), "{out}");
+        let out = r("agent-login", json!({"code":"A1","username":"u\"","error":null}));
+        assert!(out.contains("action=\"/ag/A1/login\"") && out.contains("value=\"u&#34;\"") && !out.contains("ui-alert--danger"), "{out}");
+        let out = r("agent-user-login", json!({"code":"P1","username":"u"}));
+        assert!(out.contains("action=\"/p/P1/login\"") && out.contains("id=\"puUser\""), "{out}");
+        let out = r("agent-2fa", json!({"code":"A1","setup":{"qrDataUrl":"data:x","base32":"SECRET"}}));
+        assert!(out.contains("agent_2fa_setup_text") && out.contains("data-totp-secret>SECRET<"), "{out}");
+        for p in ["admin/logout-confirm", "admin/2fa-confirm", "admin/2fa-backup-codes", "agent/login", "agent/2fa", "agent/user-login"] {
+            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+        }
+    }
+
+    #[test]
+    fn parity_head() {
+        let out = r("head", json!({"title":"T<x>","assetVersion":"v1","currentPath":"/profile","cspNonce":"n","user":{"id":1},"success":["ok"]}));
+        assert!(out.starts_with("<!DOCTYPE html>\n<html lang=\"bn\">") && out.contains("<title>T&lt;x&gt;</title>") && out.contains("noindex, nofollow") && out.contains("socket-client.js") && out.contains("data-auth=\"1\""), "{out}");
+        let out = r("head", json!({"currentPath":"/","lang":"en"}));
+        assert!(!out.contains("noindex") && !out.contains("socket-client") && out.contains("en_US") && out.contains("data-auth=\"0\""), "{out}");
+        assert!(name_for_path("/app/views/partials/head.ejs").is_some());
+    }
+
+    #[test]
+    fn parity_bottom_nav() {
+        let out = r("bottom-nav", json!({"currentPage":"promotion","user":{"id":1},"cspNonce":"n"}));
+        assert!(out.contains("pub-nav-promo active") && out.contains("pub-reward-count") && out.contains("nav_home"), "{out}");
+        let out = r("bottom-nav", json!({"currentPage":"games","isAgentUser":true,"user":{"id":1}}));
+        assert!(out.contains("/games\" class=\"pub-nav-item active\"") && !out.contains("data-reward-total") && !out.contains("nav_invite"), "{out}");
+        assert!(name_for_path("/app/views/partials/bottom-nav.ejs").is_some());
+    }
+
+    #[test]
+    fn parity_batch7() {
+        let out = r("games-launch-go", json!({"gameName":"G<x>","url":"https://x/?a=1&b=2","cspNonce":"n"}));
+        assert!(out.contains("G&lt;x&gt;") && out.contains("href=\"https://x/?a=1&amp;b=2\"") && out.ends_with("</html>\n"), "{out}");
+        let out = r("games-launch-confirm", json!({"gameName":"G","action":"/go","auto":true,"csrfToken":"c","backHref":"/games"}));
+        assert!(out.contains("data-auto=\"1\"") && out.contains("game-launch.js"), "{out}");
+        let out = r("profile-claim-center", json!({"currentPage":"promotion"}));
+        assert!(out.contains("cc_egg_name") && out.contains("data-reward-modal=\"wheel\"") && out.contains("pub-bottom-nav") && out.ends_with("</body></html>\n"), "{out}");
+        for p in ["games/launch-go", "games/launch-confirm", "profile/claim-center"] {
+            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+        }
+    }
+
+}

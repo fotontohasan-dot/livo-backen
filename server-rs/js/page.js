@@ -19,38 +19,37 @@
   }
   MODULES['./utils.js'] = load(__EJS_UTILS, 'ejs-utils');
   const loaded = load(__EJS, 'ejs'); const ejs = loaded.default || loaded;
-  const adminUi = load(__read(`${__ROOT}/views/_lib/adminUi.js`), 'adminUi');
+  // adminUi: সব হিসাব Rust-এ (admin_ui.rs), এখানে শুধু ডাক
+  const uiCall = (op, ...args) => JSON.parse(__adminUi(JSON.stringify({ op, args })));
+  const adminUi = {
+    toneFor: (s) => uiCall('toneFor', s), badgeClass: (s) => uiCall('badgeClass', s),
+    escapeHtml: (s) => uiCall('escapeHtml', s == null ? null : String(s)),
+    statusLabel: (status, t) => { const k = uiCall('statusLabelKey', status); if (k && typeof t === 'function') { const v = t(k); if (v && v !== k) return v; } return status == null || status === '' ? 'unknown' : String(status); },
+    statusBadge: (s, l) => uiCall('statusBadge', s, l === undefined ? null : l),
+    emptyState: (m, i, t) => uiCall('emptyState', m, i || null, t || null),
+    formatNumber: (n, d) => uiCall('formatNumber', n, d === undefined ? null : d),
+    formatMoney: (a, d) => uiCall('formatMoney', a, d || null),
+    moneyHtml: (a, d, c) => uiCall('moneyHtml', a, d || null, c || null),
+    directionFor: (t) => uiCall('directionFor', t), pctDelta: (c, p) => uiCall('pctDelta', c, p),
+    sparkPaths: (p, w, h) => uiCall('sparkPaths', p, w || null, h || null),
+    relTime: (date, t) => { const ms = (date instanceof Date ? date : new Date(date)).getTime(); const r = uiCall('relTime', isNaN(ms) ? null : ms, Date.now());
+      if (!r || typeof r === 'string') return r || '';
+      const tr = (k, fb) => (typeof t === 'function' ? (t(k) !== k ? t(k) : fb) : fb);
+      if (r.kind === 'just_now') return tr('aui_time_just_now', 'just now');
+      if (r.kind === 'date') return new Date(r.ms).toISOString().slice(0, 10);
+      const fb = { min: '{n} min ago', hr: '{n} h ago', day: '{n} d ago' }[r.kind];
+      return tr('aui_time_' + r.kind + '_ago', fb).replace('{n}', r.n); },
+    isoDay: (v) => (v instanceof Date && !isNaN(v.getTime()))
+      ? v.getFullYear() + '-' + String(v.getMonth() + 1).padStart(2, '0') + '-' + String(v.getDate()).padStart(2, '0')
+      : uiCall('isoDay', v == null ? null : String(v)),
+    isoTime: (date) => { const d = date instanceof Date ? date : new Date(date); return isNaN(d.getTime()) ? '' : d.toISOString(); },
+    initials: (n) => uiCall('initials', n), maskSecret: (v) => uiCall('maskSecret', v == null ? null : String(v)),
+    attrs: (o) => uiCall('attrs', o || null)
+  };
 
-  const flagsOf = load(__read(`${__ROOT}/views/_lib/featureRegistry.js`), 'featureRegistry'); const registry = flagsOf.FEATURES;
-  // services/featureFlags.js getEnabledMap
-  const features = (flags) => Object.fromEntries(registry.map((f) => [f.key, f.key in flags ? flags[f.key] : f.defaultEnabled !== false]));
-
-  // services/featureFlags.js getManagementView
-  function flagGroups(rows) {
-    const flags = rows.map((row) => {
-      const meta = flagsOf.get(row.key);
-      return {
-        ...row, icon: meta ? meta.icon : 'fa-flag', sortOrder: meta ? meta.order : 900, managed: !!meta, labelKey: meta ? meta.labelKey : null, descriptionKey: meta ? meta.descriptionKey : null,
-        categoryLabel: flagsOf.categoryLabel(row.category), categoryLabelKey: flagsOf.categoryLabelKey(row.category)
-      };
-    });
-    flags.sort((a, b) => {
-      const c = flagsOf.categoryOrder(a.category) - flagsOf.categoryOrder(b.category) || a.sortOrder - b.sortOrder;
-      if (c === 0 && a !== b) throw new Error('একই জায়গার দুই ফ্ল্যাগ: নামের ভাষাভিত্তিক ক্রম Node ঠিক করে');
-      return c;
-    });
-    const groups = [];
-    for (const flag of flags) {
-      let g = groups.find((x) => x.category === flag.category);
-      if (!g) groups.push(g = { category: flag.category, label: flagsOf.categoryLabel(flag.category), labelKey: flagsOf.categoryLabelKey(flag.category), flags: [] });
-      g.flags.push(flag);
-    }
-    return { flags, groups };
-  }
-
+  // feature registry Rust-এ (features.rs)
   // app.js: নিজেদের JS ও CSS-এর ঠিকানায় ডিপ্লয়ের চিহ্ন
   const LOCAL_ASSET = /(<(?:script|link)\b[^>]*?\b(?:src|href)=")(\/(?:js|css)\/[^"?]+\.(?:js|css))(")/g;
-  const { stripHtmlComments } = load(__read(`${__ROOT}/views/_lib/stripHtmlComments.js`), 'stripHtmlComments');
 
   // তারিখ {"$d": ms} হিসেবে আসে
   function revive(v) {
@@ -84,33 +83,25 @@
     const ajs = {}; for (const k of Object.keys(table)) if (k.startsWith('ajs_')) ajs[k] = table[k];
     return (languages[lang] = { stamp, rm, ajs, t: new Proxy((key) => table[key] || key, { get: (_, prop) => table[prop] || prop }) });
   }
-  // app.js-এর res.locals.jsonScriptSafe ও escapeHtml
-  const jsonScriptSafe = (value) => JSON.stringify(value === undefined ? null : value)
-    .replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/'/g, '\\u0027').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
-  const escapeHtml = (value) => String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  // escapeHtml/jsonScriptSafe Rust-এ (admin_ui.rs)
+  const jsonScriptSafe = (value) => uiCall('jsonScriptSafe', value === undefined ? null : value);
+  const escapeHtml = (value) => uiCall('escapeHtml', value == null ? null : String(value));
+  const parseNumber = (raw, { min = 0, max, decimals = 0 }) => (typeof raw !== 'string' && typeof raw !== 'number' ? null : JSON.parse(__number(JSON.stringify({ raw: String(raw), min, max, decimals }))));
 
-  // utils/numberRules.js
-  const MONEY_MAX = 10000000;
-  const SETTING_RULES = Object.freeze({
-    min_bet: { min: 1, max: MONEY_MAX, decimals: 2 },
-    max_bet: { min: 1, max: MONEY_MAX, decimals: 2 },
-    max_win: { min: 1, max: 1000000000, decimals: 0 }, // এক বাজিতে সর্বোচ্চ ফেরত
-    min_deposit: { min: 1, max: MONEY_MAX, decimals: 2 },
-    max_deposit: { min: 100, max: MONEY_MAX, decimals: 0 },
-    min_withdraw: { min: 1, max: MONEY_MAX, decimals: 2 },
-    max_daily_bets: { min: 0, max: 100000, decimals: 0 },
-    deposit_commission_percent: { min: 0, max: 100, decimals: 2 },
-    withdraw_commission_percent: { min: 0, max: 100, decimals: 2 },
-    max_login_attempts: { min: 1, max: 100, decimals: 0 }
-  });
-  const SETTING_DEFAULTS = Object.freeze({ min_bet: '10', max_bet: '50000', max_win: '1000000', min_deposit: '100', max_deposit: '500000', min_withdraw: '200' });
-  const numberRules = {
-    parseNumber: (raw, { min = 0, max, decimals = 0 }) => (typeof raw !== 'string' && typeof raw !== 'number' ? null : JSON.parse(__number(JSON.stringify({ raw: String(raw), min, max, decimals })))),
-    SETTING_RULES, SETTING_DEFAULTS
+  // adminNav: কাঠামো ও হিসাব Rust-এ (admin_nav.rs), অনুবাদ এখানে t দিয়ে
+  const navCall = (op, ...args) => JSON.parse(__adminNav(JSON.stringify({ op, args })));
+  const adminNav = {
+    navFor: (boss, perms) => navCall('navFor', !!boss, perms || {}),
+    hrefOf: (item) => navCall('hrefOf', item),
+    resolve: (nav, path, query, active) => navCall('resolve', nav, path, query || {}, active || null),
+    tabsFor: (resolved, t) => navCall('tabsFor', resolved).map((tb) => ({ href: tb.href, label: tb.labelKey ? t(tb.labelKey) : tb.label, icon: tb.icon, active: tb.active, badge: tb.badge })),
+    quickActionsFor: (boss, perms) => navCall('quickActionsFor', !!boss, perms || {}),
+    paletteIndex: (nav, bn, en, t) => navCall('paletteIndex', nav).map((e) => ({
+      kind: e.kind, href: e.href, label: e.labelKey ? t(e.labelKey) : e.label,
+      group: e.groupKey ? t(e.groupKey) : e.group, icon: e.icon,
+      words: e.wordKeys.flatMap((k) => [bn(k), en(k)]).join(' ').toLowerCase()
+    }))
   };
-
-  const adminNav = load(__read(`${__ROOT}/views/_lib/adminNav.js`), 'adminNav');
-  const { redactText, redactDetails } = load(__read(`${__ROOT}/views/_lib/redactSecrets.js`), 'redactSecrets');
   // middleware/adminNavLocals.js buildLocals
   function adminLocals({ boss, permissions, path, query }, lang, stamp) {
     const { t } = language(lang, stamp); const bn = language('bn', stamp).t; const en = language('en', stamp).t;
@@ -133,36 +124,18 @@
       })
     };
   }
-  // routes/admin.js adminRunners ও services/marketLayout.js labelFor
-  const RUNNERS = { over: 'Over', under: 'Under', odd: 'Odd', even: 'Even', yes: 'Yes', no: 'No', draw: 'Draw' };
-  function runners(m, match) {
-    if (typeof m.odds === 'number' || typeof m.odds === 'string') return [{ key: '', label: m.name, odd: m.odds }];
-    const a = match.team_a || 'Team A'; const b = match.team_b || 'Team B'; const type = m.type;
-    let keys = m.odds && typeof m.odds === 'object' && !Array.isArray(m.odds) ? Object.keys(m.odds) : []; if (!keys.length && type === 'bookmaker') keys = ['0', '1'];
-    const label = (key) => {
-      if ((type === 'bookmaker' || type === 'match_odds') && (key === '0' || key === '1')) return key === '0' ? a : b;
-      if (type === 'double_chance') { const d = { '1x': `${a} or Draw`, 12: `${a} or ${b}`, x2: `Draw or ${b}` }[key]; if (d) return d; }
-      if (type === 'player_h2h' && /^\d+$/.test(key)) return `Player ${Number(key) + 1}`;
-      return RUNNERS[key] || key;
-    };
-    return keys.map((key) => ({ key, label: label(key), odd: (m.odds || {})[key] }));
-  }
-
   globalThis.__page = function (view, json, lang, stamp, fresh) {
+    globalThis.__STAMP = stamp;
     if (fresh) ejs.clearCache();
     const { t, rm } = language(lang, stamp);
     const data = { adminUi, t, rmLabels: { ...rm }, jsonScriptSafe, escapeHtml, lang, ...revive(JSON.parse(json)) };
-    if (data.$features) { data.features = features(data.$features); delete data.$features; }
     if (data.$admin) { Object.assign(data, adminLocals(data.$admin, lang, stamp)); delete data.$admin; }
-    if (data.$flags) { Object.assign(data, flagGroups(data.$flags)); delete data.$flags; }
-    if (data.$rules) { data.numberRules = numberRules; delete data.$rules; }
-    if (data.$runners) { data.markets = data.markets.map((m) => ({ ...m, runners: runners(m, data.match) })); delete data.$runners; }
-    // { তালিকা: ঘর }: গোপন মান ঢাকা
-    if (data.$clean) { for (const [list, key] of Object.entries(data.$clean)) data[list] = data[list].map((r) => ({ ...r, [key]: typeof r[key] === 'string' ? redactText(r[key]) : redactDetails(r[key]) })); delete data.$clean; }
+    if (data.numberRules) data.numberRules.parseNumber = parseNumber;
+    // $clean Rust-এই সারা (render.rs)
     let out; let failed;
     ejs.renderFile(`${__ROOT}/views/${view}.ejs`, data, { cache: true, views: [`${__ROOT}/views`] }, (err, html) => { failed = err; out = html; });
     if (failed) throw failed;
     out = out.replace(LOCAL_ASSET, `$1$2?v=${encodeURIComponent(data.assetVersion)}$3`);
-    return __STRIP ? stripHtmlComments(out) : out;
+    return out;
   };
 })();
