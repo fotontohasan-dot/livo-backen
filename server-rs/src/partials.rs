@@ -213,13 +213,13 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
             if truthy(get(&l, "isAgentUser")) { return String::new(); }
             let rm = if truthy(get(&l, "rmLabels")) { get(&l, "rmLabels").clone() } else { json!({}) };
             let safe = crate::admin_ui::call(&json!({"op":"jsonScriptSafe","args":[rm]}));
-            format!("<link rel=\"stylesheet\" href=\"/css/reward-modal.css\">\n<script type=\"application/json\" id=\"rm-labels\">{}</script>\n<script src=\"/js/reward-modal.js\"></script>\n<script src=\"/js/reward-flows2.js\"></script>\n\n",
+            format!("<link rel=\"stylesheet\" href=\"/css/reward-modal.css\">\n\n<script type=\"application/json\" id=\"rm-labels\">{}</script>\n<script src=\"/js/reward-modal.js\"></script>\n<script src=\"/js/reward-flows2.js\"></script>\n\n",
                 safe.as_str().unwrap_or(""))
         }
         "profile-modal-assets" => {
             let labels = json!({"close":t("rm_close"),"loading":t("rm_loading"),"error":t("rm_error"),"filterBad":t("filter_warning"),"done":t("successful")});
             let safe = crate::admin_ui::call(&json!({"op":"jsonScriptSafe","args":[labels]}));
-            format!("<link rel=\"stylesheet\" href=\"/css/profile-modal.css\">\n<link rel=\"stylesheet\" href=\"/css/vip-scratch.css\">\n<script type=\"application/json\" id=\"pm-labels\">{}</script>\n<script src=\"/js/content-filter.js\"></script>\n<script src=\"/js/profile-modal.js\"></script>\n<script src=\"/js/vip-scratch.js\"></script>\n",
+            format!("\n<link rel=\"stylesheet\" href=\"/css/profile-modal.css\">\n<link rel=\"stylesheet\" href=\"/css/vip-scratch.css\">\n<script type=\"application/json\" id=\"pm-labels\">{}</script>\n<script src=\"/js/content-filter.js\"></script>\n<script src=\"/js/profile-modal.js\"></script>\n<script src=\"/js/vip-scratch.js\"></script>\n",
                 safe.as_str().unwrap_or(""))
         }
 
@@ -246,14 +246,14 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
             if tabs.len() <= 1 { return String::new(); }
             let mut out = format!("<nav class=\"ui-tabs\" aria-label=\"{}\">\n", esc(&json!(or(get(&l,"tabsLabel"), &t("aui_tabs_label")))));
             for tb in &tabs {
-                out += &format!("  <a class=\"ui-tab{}\" href=\"{}\"{}>", if truthy(get(tb,"active")) {" is-active"} else {""}, esc(get(tb,"href")),
+                out += &format!("    <a class=\"ui-tab{}\" href=\"{}\"{}>", if truthy(get(tb,"active")) {" is-active"} else {""}, esc(get(tb,"href")),
                     if truthy(get(tb,"active")) {" aria-current=\"page\""} else {""});
                 if truthy(get(tb,"icon")) { out += &format!("<i class=\"fas {}\" aria-hidden=\"true\"></i>", esc(get(tb,"icon"))); }
                 out += &format!("<span>{}</span>", esc(get(tb,"label")));
                 if truthy(get(tb,"badge")) { out += &format!("<span class=\"adm-badge\" data-live-badge=\"{}\"></span>", esc(get(tb,"badge"))); }
                 out += "</a>\n";
             }
-            out + "</nav>\n"
+            out + "  </nav>\n"
         }
         "error-state" => {
             let mut out = format!("<div class=\"ui-state-error\" role=\"alert\">\n  <i class=\"fas fa-triangle-exclamation ui-state-error__icon\" aria-hidden=\"true\"></i>\n  <div>\n    <p class=\"ui-state-error__title\">{}</p>\n    ",
@@ -267,11 +267,11 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
         "captcha-field" => {
             let c = get(&l,"captcha");
             if truthy(c) && truthy(get(c,"siteKey")) {
-                format!("\n<div class=\"auth-field\">\n  <div class=\"cf-turnstile\" data-sitekey=\"{}\" data-action=\"{}\" data-size=\"flexible\" data-error-callback=\"livoCaptchaFailed\"></div>\n  <div id=\"captchaFailed\" role=\"alert\" hidden>\n    <p>{}</p>\n    <button type=\"button\" class=\"auth-link\" id=\"captchaRetry\">{}</button>\n  </div>\n</div>\n<script src=\"/js/captcha-status.js?v={}\"></script>\n<script src=\"https://challenges.cloudflare.com/turnstile/v0/api.js\" async defer></script>\n\n",
+                format!("\n\n<div class=\"auth-field\">\n  <div class=\"cf-turnstile\" data-sitekey=\"{}\" data-action=\"{}\" data-size=\"flexible\" data-error-callback=\"livoCaptchaFailed\"></div>\n  <div id=\"captchaFailed\" role=\"alert\" hidden>\n    <p>{}</p>\n    <button type=\"button\" class=\"auth-link\" id=\"captchaRetry\">{}</button>\n  </div>\n</div>\n<script src=\"/js/captcha-status.js?v={}\"></script>\n<script src=\"https://challenges.cloudflare.com/turnstile/v0/api.js\" async defer></script>\n\n",
                     esc(get(c,"siteKey")), esc(get(c,"action")), te("error_captcha_unavailable"), te("captcha_retry"),
                     esc(&json!(or(get(&l,"assetVersion"), "dev"))))
             } else if truthy(c) {
-                format!("\n<div class=\"auth-field\">\n  <label class=\"auth-label\" for=\"captcha_answer\">{} {}</label>\n  <input\n    type=\"text\"\n    id=\"captcha_answer\"\n    name=\"captcha_answer\"\n    class=\"auth-input\"\n    placeholder=\"{}\"\n    inputmode=\"numeric\"\n    autocomplete=\"off\"\n    required>\n</div>\n\n",
+                format!("\n\n<div class=\"auth-field\">\n  <label class=\"auth-label\" for=\"captcha_answer\">{} {}</label>\n  <input\n    type=\"text\"\n    id=\"captcha_answer\"\n    name=\"captcha_answer\"\n    class=\"auth-input\"\n    placeholder=\"{}\"\n    inputmode=\"numeric\"\n    autocomplete=\"off\"\n    required>\n</div>\n\n",
                     te("captcha_verify"), esc(get(c,"question")), te("captcha_answer_placeholder"))
             } else { "\n\n".into() }
         }
@@ -287,7 +287,7 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
             out += "\n  </div>\n  ";
             let actions = get(&l,"phActions").as_array().cloned().unwrap_or_default();
             if !actions.is_empty() || truthy(get(&l,"phActionsHtml")) {
-                out += "<div class=\"ui-page-head__actions\">\n    ";
+                out += "  <div class=\"ui-page-head__actions\">\n    ";
                 for a in &actions {
                     let mut merged = json!({"btnLabel":null,"btnVariant":null,"btnSize":null,"btnIcon":null,"btnHref":null,"btnType":null,"btnAria":null,"btnBlock":null,"btnDisabled":null,"btnAttrs":null,"btnClass":null});
                     if let (Some(m), Some(o)) = (merged.as_object_mut(), a.as_object()) { for (k,v) in o { m.insert(k.clone(), v.clone()); } }
@@ -304,13 +304,13 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
             let mut out = format!("<div class=\"pm-frag\" data-pm-title=\"📱 {}\">\n  <div class=\"pm-hero\">\n    <div class=\"pm-hero-ico\" aria-hidden=\"true\">📲</div>\n    <div class=\"pm-hero-lbl\">{}</div>\n    <div class=\"pm-hero-sub\">{}</div>\n  </div>\n  ",
                 te("app_title"), te("app_name"), te("app_desc"));
             if truthy(get(&l,"release")) {
-                out += &format!("<a class=\"pm-btn\" href=\"/app/bet420.apk?v={}\" download>📥 {}</a>\n  <p class=\"pm-foot\"><a href=\"/app/update\">{}</a></p>\n  ",
+                out += &format!("\n  <a class=\"pm-btn\" href=\"/app/bet420.apk?v={}\" download>📥 {}</a>\n  <p class=\"pm-foot\"><a href=\"/app/update\">{}</a></p>\n  ",
                     esc(get(get(&l,"release"),"version")), te("app_download_android"), te("app_help"));
             } else {
-                out += &format!("<div class=\"pm-btn pm-btn-off\" aria-disabled=\"true\">📥 {}</div>\n  <p class=\"pm-foot\">{}</p>\n  ",
+                out += &format!("\n  <div class=\"pm-btn pm-btn-off\" aria-disabled=\"true\">📥 {}</div>\n  <p class=\"pm-foot\">{}</p>\n  ",
                     te("app_download_android"), te("app_coming_soon"));
             }
-            out + "</div>\n"
+            out + "\n</div>\n"
         }
         "home-shortcuts" => {
             let mut out = "<div class=\"shortcut-bar\">\n".to_string();
@@ -319,27 +319,28 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
             }
             out + "</div>\n\n"
         }
-        "app-steps" => format!("<h2 class=\"aps-h\"><i class=\"fab fa-android\" aria-hidden=\"true\"></i> {}</h2>\n<ol class=\"aps-l\"><li>{}</li><li>{}</li><li>{}</li></ol>\n<h2 class=\"aps-h\" id=\"iphone\"><i class=\"fab fa-apple\" aria-hidden=\"true\"></i> {}</h2>\n<ol class=\"aps-l\"><li>{}</li><li>{}</li><li>{}</li></ol>\n<style nonce=\"{}\">\n  .aps-h {{ font-size: 15px; font-weight: 700; color: var(--text-main); margin: 22px 0 8px; text-align: left; }}\n  .aps-l {{ margin: 0; padding-left: 20px; list-style: decimal; text-align: left; font-size: 13.5px; line-height: 1.7; color: var(--text-muted); }}\n</style>\n",
+        "app-steps" => format!("\n<h2 class=\"aps-h\"><i class=\"fab fa-android\" aria-hidden=\"true\"></i> {}</h2>\n<ol class=\"aps-l\"><li>{}</li><li>{}</li><li>{}</li></ol>\n<h2 class=\"aps-h\" id=\"iphone\"><i class=\"fab fa-apple\" aria-hidden=\"true\"></i> {}</h2>\n<ol class=\"aps-l\"><li>{}</li><li>{}</li><li>{}</li></ol>\n<style nonce=\"{}\">\n  .aps-h {{ font-size: 15px; font-weight: 700; color: var(--text-main); margin: 22px 0 8px; text-align: left; }}\n  .aps-l {{ margin: 0; padding-left: 20px; list-style: decimal; text-align: left; font-size: 13.5px; line-height: 1.7; color: var(--text-muted); }}\n</style>\n",
             te("app_android_title"), te("app_android_1"), te("app_android_2"), te("app_android_3"),
             te("app_ios_title"), te("app_ios_1"), te("app_ios_2"), te("app_ios_3"), esc(get(&l,"cspNonce"))),
         "home-shortcut-css" => SHORTCUT_CSS.into(),
         "reward-fab" => {
             if truthy(get(&l,"isAgentUser")) { return String::new(); }
-            format!("<button type=\"button\" class=\"rm-fab\" data-reward-modal=\"treasure\"{} aria-label=\"{}\"><svg viewBox=\"0 0 120 100\" width=\"38\" height=\"32\" aria-hidden=\"true\"><path d=\"M12 48 Q12 14 60 14 Q108 14 108 48 Z\" fill=\"#d9822b\" stroke=\"#5a2e08\" stroke-width=\"5\"/><rect x=\"12\" y=\"46\" width=\"96\" height=\"42\" rx=\"6\" fill=\"#c0711f\" stroke=\"#5a2e08\" stroke-width=\"5\"/><rect x=\"12\" y=\"44\" width=\"96\" height=\"10\" fill=\"#ffd24a\"/><rect x=\"50\" y=\"42\" width=\"20\" height=\"24\" rx=\"4\" fill=\"#ffd24a\" stroke=\"#5a2e08\" stroke-width=\"4\"/></svg></button>\n\n",
+            format!("\n\n<button type=\"button\" class=\"rm-fab\" data-reward-modal=\"treasure\"{} aria-label=\"{}\"><svg viewBox=\"0 0 120 100\" width=\"38\" height=\"32\" aria-hidden=\"true\"><path d=\"M12 48 Q12 14 60 14 Q108 14 108 48 Z\" fill=\"#d9822b\" stroke=\"#5a2e08\" stroke-width=\"5\"/><rect x=\"12\" y=\"46\" width=\"96\" height=\"42\" rx=\"6\" fill=\"#c0711f\" stroke=\"#5a2e08\" stroke-width=\"5\"/><rect x=\"12\" y=\"44\" width=\"96\" height=\"10\" fill=\"#ffd24a\"/><rect x=\"50\" y=\"42\" width=\"20\" height=\"24\" rx=\"4\" fill=\"#ffd24a\" stroke=\"#5a2e08\" stroke-width=\"4\"/></svg></button>\n\n",
                 if truthy(get(&l,"user")) { "" } else { " data-login=\"1\"" }, te("rm_tb_title"))
         }
         "agent-subnav" => {
-            let mut out = format!("<div class=\"adm-agnav\">\n  <nav class=\"adm-agnav__tabs\" aria-label=\"{}\">\n    ", te("agent_admin_title"));
+            let mut out = format!("<div class=\"adm-agnav\">\n  <nav class=\"adm-agnav__tabs\" aria-label=\"{}\">\n    \n      ", te("agent_admin_title"));
             for n in get(&l,"navItems").as_array().cloned().unwrap_or_default() {
                 let on = get(&n,"v") == get(&l,"navActive");
-                out += &format!("<a class=\"adm-agnav__link{}\" href=\"{}\"{}><i class=\"fas {}\" aria-hidden=\"true\"></i> {}</a>\n    ",
+                out += &format!("<a class=\"adm-agnav__link{}\" href=\"{}\"{}><i class=\"fas {}\" aria-hidden=\"true\"></i> {}</a>\n    \n      ",
                     if on {" is-active"} else {""}, esc(get(&n,"href")), if on {" aria-current=\"page\""} else {""},
                     esc(get(&n,"icon")), esc(get(&n,"label")));
             }
-            out += "</nav>\n  ";
+            out.truncate(out.len() - 6);
+            out += "  </nav>\n  \n";
             if truthy(get(&l,"search")) {
                 let q = get(&l,"search");
-                out += &format!("<form method=\"GET\" action=\"{}\" class=\"adm-agnav__search\" role=\"search\">\n    <i class=\"fas fa-magnifying-glass\" aria-hidden=\"true\"></i>\n    <input class=\"ui-input\" type=\"search\" name=\"q\" value=\"{}\" maxlength=\"30\" placeholder=\"{}\" aria-label=\"{}\" autocapitalize=\"none\" spellcheck=\"false\">\n    <button type=\"submit\" class=\"ui-btn ui-btn--secondary ui-btn--sm\">{}</button>\n  </form>\n  ",
+                out += &format!("  <form method=\"GET\" action=\"{}\" class=\"adm-agnav__search\" role=\"search\">\n    <i class=\"fas fa-magnifying-glass\" aria-hidden=\"true\"></i>\n    <input class=\"ui-input\" type=\"search\" name=\"q\" value=\"{}\" maxlength=\"30\" placeholder=\"{}\" aria-label=\"{}\" autocapitalize=\"none\" spellcheck=\"false\">\n    <button type=\"submit\" class=\"ui-btn ui-btn--secondary ui-btn--sm\">{}</button>\n  </form>\n  \n",
                     esc(get(q,"action")), esc(&json!(or(get(q,"q"), ""))), esc(get(q,"placeholder")), esc(get(q,"placeholder")), te("agent_search_btn"));
             }
             out + "</div>\n"
@@ -350,10 +351,10 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
                 if truthy(get(g,"thumbnail_url")) { "" } else { " noimg" },
                 esc(&json!(or(get(g,"thumbnail_url"), &text(get(g,"fallback_art"))))), esc(get(g,"fallback_art")), esc(get(g,"name")));
             if truthy(get(g,"suspended")) {
-                format!("\n<div class=\"cs-card cs-suspended\" aria-disabled=\"true\" title=\"{}\">\n  {}\n  <div class=\"cs-meta\"><div class=\"cs-name\">{}</div><div class=\"cs-prov\"><strong>{}</strong></div></div>\n</div>\n\n",
+                format!("\n\n<div class=\"cs-card cs-suspended\" aria-disabled=\"true\" title=\"{}\">\n  {}\n  <div class=\"cs-meta\"><div class=\"cs-name\">{}</div><div class=\"cs-prov\"><strong>{}</strong></div></div>\n</div>\n\n",
                     te("auto_suspend_badge"), img, esc(get(g,"name")), te("auto_suspend_badge"))
             } else {
-                format!("\n<a class=\"cs-card\" href=\"/games/launch/{}/{}\" aria-label=\"{}\">\n  {}\n  <div class=\"cs-meta\"><div class=\"cs-name\">{}</div></div>\n</a>\n\n",
+                format!("\n\n<a class=\"cs-card\" href=\"/games/launch/{}/{}\" aria-label=\"{}\">\n  {}\n  <div class=\"cs-meta\"><div class=\"cs-name\">{}</div></div>\n</a>\n\n",
                     esc(&json!(encode_uri(&text(get(g,"provider"))))), esc(&json!(encode_uri(&text(get(g,"provider_game_id"))))),
                     esc(get(g,"name")), img, esc(get(g,"name")))
             }
@@ -1315,7 +1316,7 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
             };
             let uname = { let u = get(get(&l, "user"), "username"); if truthy(u) { text(u) } else { "Admin".into() } };
             let can_health = get(&l, "__canHealth") != &json!(false);
-            let mut out = format!("<header class=\"adm-topbar\" id=\"adminTopbar\">\n  <button type=\"button\" class=\"adm-iconbtn adm-topbar__menu\" data-admin-nav=\"toggle-sidebar\" aria-label=\"{}\" aria-controls=\"adminSidebar\" aria-expanded=\"false\"><i class=\"fas fa-bars\" aria-hidden=\"true\"></i></button>\n  <nav class=\"adm-crumbs\" aria-label=\"{}\">\n    <ol>\n      ",
+            let mut out = format!("<header class=\"adm-topbar\" id=\"adminTopbar\">\n  <button type=\"button\" class=\"adm-iconbtn adm-topbar__menu\" data-admin-nav=\"toggle-sidebar\" aria-label=\"{}\" aria-controls=\"adminSidebar\" aria-expanded=\"false\"><i class=\"fas fa-bars\" aria-hidden=\"true\"></i></button>\n  <nav class=\"adm-crumbs\" aria-label=\"{}\">\n    <ol>\n            ",
                 te("admin_ui_open_menu"), te("ash_breadcrumb"));
             let n = crumbs.len();
             for (i, c) in crumbs.iter().enumerate() {
@@ -1324,9 +1325,10 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
                 if truthy(get(c, "href")) && !last {
                     out += &format!("<a href=\"{}\">{}</a>", esc(get(c, "href")), esc(get(c, "label")));
                 } else { out += &esc(get(c, "label")); }
-                out += "</li>\n      ";
+                out += "</li>\n            ";
             }
-            out += &format!("</ol>\n  </nav>\n  <div class=\"adm-topbar__actions\">\n    <button type=\"button\" class=\"adm-iconbtn\" data-palette-open aria-label=\"{0}\" title=\"{0} (Ctrl+K)\"><i class=\"fas fa-magnifying-glass\" aria-hidden=\"true\"></i><kbd class=\"adm-kbd u-hide-mobile\">Ctrl K</kbd></button>\n\n    <button type=\"button\" class=\"adm-iconbtn\" id=\"adminBell\" data-ui-menu-toggle=\"adminFeed\" aria-haspopup=\"true\" aria-expanded=\"false\" aria-controls=\"adminFeed\" aria-label=\"{1}\" title=\"{1}\"><i class=\"fas fa-bell\" aria-hidden=\"true\"></i><span class=\"adm-badge\" id=\"adminBellBadge\"></span></button>\n    <div class=\"ui-menu adm-feed\" id=\"adminFeed\" role=\"region\" aria-label=\"{1}\" aria-live=\"polite\">\n      <div class=\"adm-feed__head\"><span>{2}</span></div>\n      <div id=\"adminFeedList\"><p class=\"adm-feed__empty\">{3}</p></div>\n    </div>\n\n    ",
+            out.truncate(out.len() - 2);
+            out += &format!("</ol>\n  </nav>\n  <div class=\"adm-topbar__actions\">\n    <button type=\"button\" class=\"adm-iconbtn\" data-palette-open aria-label=\"{0}\" title=\"{0} (Ctrl+K)\"><i class=\"fas fa-magnifying-glass\" aria-hidden=\"true\"></i><kbd class=\"adm-kbd u-hide-mobile\">Ctrl K</kbd></button>\n\n    <button type=\"button\" class=\"adm-iconbtn\" id=\"adminBell\" data-ui-menu-toggle=\"adminFeed\" aria-haspopup=\"true\" aria-expanded=\"false\" aria-controls=\"adminFeed\" aria-label=\"{1}\" title=\"{1}\"><i class=\"fas fa-bell\" aria-hidden=\"true\"></i><span class=\"adm-badge\" id=\"adminBellBadge\"></span></button>\n    <div class=\"ui-menu adm-feed\" id=\"adminFeed\" role=\"region\" aria-label=\"{1}\" aria-live=\"polite\">\n      <div class=\"adm-feed__head\"><span>{2}</span></div>\n      <div id=\"adminFeedList\"><p class=\"adm-feed__empty\">{3}</p></div>\n    </div>\n\n        ",
                 te("ash_search_label"), te("ash_notifications"), te("ash_recent_events"), te("aui_loading"));
             if can_health {
                 out += &format!("<a class=\"adm-iconbtn\" id=\"adminStatus\" href=\"/admin/system-diagnostics\" aria-label=\"{}: {}\" title=\"{}\"><span class=\"adm-statusdot\" id=\"adminStatusDot\" aria-hidden=\"true\"></span></a>\n    ",
@@ -1341,18 +1343,18 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
             let mut inner = l.clone();
             if let Some(o) = inner.as_object_mut() { o.insert("menuId".into(), json!("admTopMenu")); }
             out += &render(root, "account-menu", &inner.to_string(), lang, stamp);
-            out + "  </div>\n</header>\n"
+            out + "\n  </div>\n</header>\n"
         }
 
         "admin-logout-confirm" => {
             let mut out = auth_shell(root, &l, lang, stamp, json!({"part":"open","authTitle":t("admin_logout_confirm_title"),"authIcon":"fa-right-from-bracket","authTone":"danger","authHeading":t("admin_logout_confirm_title"),"authText":t("admin_logout_confirm_body")}));
-            out += &format!("\n      <form method=\"POST\" action=\"/admin/logout\" class=\"adm-auth__form\">\n        <input type=\"hidden\" name=\"_csrf\" value=\"{}\">\n        <button type=\"submit\" class=\"ui-btn ui-btn--danger ui-btn--block ui-btn--lg\">{}</button>\n      </form>\n      <a href=\"/admin\" class=\"ui-btn ui-btn--ghost ui-btn--block\">{}</a>\n\n",
+            out += &format!("\n\n      <form method=\"POST\" action=\"/admin/logout\" class=\"adm-auth__form\">\n        <input type=\"hidden\" name=\"_csrf\" value=\"{}\">\n        <button type=\"submit\" class=\"ui-btn ui-btn--danger ui-btn--block ui-btn--lg\">{}</button>\n      </form>\n      <a href=\"/admin\" class=\"ui-btn ui-btn--ghost ui-btn--block\">{}</a>\n\n",
                 esc(&json!(or(get(&l,"csrfToken"),""))), te("admin_logout_confirm_button"), te("common_cancel"));
             out + &auth_shell(root, &l, lang, stamp, json!({"part":"close"})) + "\n"
         }
         "admin-2fa-confirm" => {
             let mut out = auth_shell(root, &l, lang, stamp, json!({"part":"open","authTitle":t("admin_2fa_confirm_title"),"authIcon":"fa-shield-halved","authHeading":t("admin_2fa_confirm_title"),"authText":t("admin_2fa_confirm_text")}));
-            out += "\n      ";
+            out += "\n\n      ";
             if truthy(get(&l,"error")) { out += &format!("\n      <div class=\"ui-alert ui-alert--danger u-mb-0\" role=\"alert\"><i class=\"fas fa-circle-exclamation\" aria-hidden=\"true\"></i><span>{}</span></div>\n      ", esc(get(&l,"error"))); }
             out += &format!("\n\n      <form action=\"/admin/2fa/confirm\" method=\"POST\" class=\"adm-auth__form\">\n        <input type=\"hidden\" name=\"next\" value=\"{0}\">\n        <div class=\"ui-field\">\n          <label class=\"ui-label u-center\" for=\"stepupCode\">{1}</label>\n          <input id=\"stepupCode\" class=\"ui-input adm-auth__otp\" type=\"text\" name=\"twofa_code\" inputmode=\"numeric\" maxlength=\"11\"\n                 autocomplete=\"one-time-code\" autofocus required placeholder=\"······\">\n        </div>\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary ui-btn--block ui-btn--lg\" data-ui-busy>\n          <i class=\"fas fa-check\" aria-hidden=\"true\"></i><span>{2}</span>\n        </button>\n      </form>\n\n      <a href=\"{0}\" class=\"adm-auth__link\">{3}</a>\n\n",
                 esc(get(&l,"next")), te("admin_2fa_stepup_label"), te("admin_btn_verify"), te("admin_2fa_confirm_back"));
@@ -1360,7 +1362,7 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
         }
         "admin-2fa-backup-codes" => {
             let mut out = auth_shell(root, &l, lang, stamp, json!({"part":"open","authTitle":t("admin_title_backup_codes"),"authIcon":"fa-check","authTone":"success","authHeading":t("admin_2fa_enabled_heading"),"authText":t("admin_2fa_backup_intro")}));
-            out += &format!("\n      <div class=\"ui-alert ui-alert--warning u-mb-0\"><i class=\"fas fa-triangle-exclamation\" aria-hidden=\"true\"></i>\n        <span>{} <b>{}</b> {}</span></div>\n\n      <ul class=\"adm-auth__codes\">\n        ",
+            out += &format!("\n\n      <div class=\"ui-alert ui-alert--warning u-mb-0\"><i class=\"fas fa-triangle-exclamation\" aria-hidden=\"true\"></i>\n        <span>{} <b>{}</b> {}</span></div>\n\n      <ul class=\"adm-auth__codes\">\n        ",
                 te("admin_2fa_each_code"), te("admin_2fa_only_once"), te("admin_2fa_codes_warning"));
             if let Some(a) = get(&l,"codes").as_array() { for c in a { out += &format!("<li>{}</li>", esc(c)); } }
             let safe = crate::admin_ui::call(&json!({"op":"jsonScriptSafe","args":[{"codes":get(&l,"codes"),"copied":t("aui_js_copied"),"copyAll":t("admin_2fa_copy_all")}]}));
@@ -1376,7 +1378,7 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
                 ("agent_user_login_title", "fa-dice", "agent_user_login_heading", format!("/p/{}/login", esc(get(&l,"code"))), "pu")
             };
             let mut out = auth_shell(root, &l, lang, stamp, json!({"part":"open","authTitle":t(title),"authIcon":icon,"authHeading":t(heading),"authText":t("agent_login_sub")}));
-            out += "\n      ";
+            out += "\n\n      ";
             if truthy(get(&l,"error")) { out += &format!("\n      <div class=\"ui-alert ui-alert--danger u-mb-0\" role=\"alert\"><i class=\"fas fa-circle-exclamation\" aria-hidden=\"true\"></i><span>{}</span></div>\n      ", esc(get(&l,"error"))); }
             out += &format!("\n\n      <form action=\"{action}\" method=\"POST\" class=\"adm-auth__form\">\n        <div class=\"ui-field\">\n          <label class=\"ui-label\" for=\"{uid}User\">{}</label>\n          <div class=\"adm-auth__input-icon\">\n            <i class=\"fas fa-user\" aria-hidden=\"true\"></i>\n            <input id=\"{uid}User\" class=\"ui-input\" type=\"text\" name=\"username\" autocapitalize=\"none\" autocorrect=\"off\" spellcheck=\"false\"\n                   autocomplete=\"username\" required maxlength=\"20\" value=\"{}\">\n          </div>\n        </div>\n        <div class=\"ui-field\">\n          <label class=\"ui-label\" for=\"{uid}Pass\">{}</label>\n          <div class=\"adm-auth__input-icon\">\n            <i class=\"fas fa-lock\" aria-hidden=\"true\"></i>\n            <input id=\"{uid}Pass\" class=\"ui-input\" type=\"password\" name=\"password\" autocomplete=\"current-password\" required>\n          </div>\n        </div>\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary ui-btn--block ui-btn--lg\">{}</button>\n      </form>\n\n",
                 te("agent_col_username"), esc(get(&l,"username")), te("agent_col_password"), te("agent_login_btn"));
@@ -1385,7 +1387,7 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
         "agent-2fa" => {
             let setup = get(&l,"setup");
             let mut out = auth_shell(root, &l, lang, stamp, json!({"part":"open","authTitle":t("agent_2fa_title"),"authIcon":"fa-shield-halved","authHeading":t("agent_2fa_title"),"authText":t(if truthy(setup){"agent_2fa_setup_text"}else{"agent_2fa_text"})}));
-            out += "\n      ";
+            out += "\n\n      ";
             if truthy(get(&l,"error")) { out += &format!("\n      <div class=\"ui-alert ui-alert--danger u-mb-0\" role=\"alert\"><i class=\"fas fa-circle-exclamation\" aria-hidden=\"true\"></i><span>{}</span></div>\n      ", esc(get(&l,"error"))); }
             out += "\n\n      ";
             if truthy(setup) {
@@ -1409,7 +1411,7 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
                 .replace("\u{1}cancel\u{2}", &te("ui_confirm_cancel"))
                 .replace("\u{1}desc\u{2}", &esc(&json!(or(get(&l,"description"), &t("head_default_description")))))
                 .replace("\u{1}kw\u{2}", &esc(&json!(or(get(&l,"keywords"), &t("head_default_keywords")))))
-                .replace("\u{1}noindex\u{2}", if noindex { "  <meta name=\"robots\" content=\"noindex, nofollow\">\n  \n" } else { "  \n" })
+                .replace("\u{1}noindex\u{2}", if noindex { "  \n  <meta name=\"robots\" content=\"noindex, nofollow\">\n  \n" } else { "  \n" })
                 .replace("\u{1}canon\u{2}", &esc(&json!(format!("{}{}", or(get(&l,"baseUrl"),""), or(get(&l,"canonicalPath"),"")))))
                 .replace("\u{1}base\u{2}", &esc(&json!(or(get(&l,"baseUrl"),""))))
                 .replace("\u{1}locale\u{2}", if get(&l,"lang").as_str()==Some("en") { "en_US" } else { "bn_BD" })
@@ -1425,7 +1427,7 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
             let act = |p: &str| if get(&l,"currentPage").as_str()==Some(p) { "active" } else { "" };
             let mid = if truthy(get(&l,"isAgentUser")) { BOTTOM_NAV_AGENT } else { BOTTOM_NAV_NORMAL };
             let mut out = BOTTOM_NAV_TEMPLATE.replace("\u{1}mid\u{2}", mid)
-                .replace("\u{1}reward\u{2}", if truthy(get(&l,"user")) && !truthy(get(&l,"isAgentUser")) { "    <span class=\"pub-reward-count\" data-reward-total style=\"display:none;\"></span>\n" } else { "" })
+                .replace("\u{1}reward\u{2}", if truthy(get(&l,"user")) && !truthy(get(&l,"isAgentUser")) { "<span class=\"pub-reward-count\" data-reward-total style=\"display:none;\"></span>\n    " } else { "\n    " })
                 .replace("\u{1}nonce\u{2}", &esc(get(&l,"cspNonce")));
             for p in ["home","games","matches","my-bets","invitation","promotion","chat","profile"] {
                 out = out.replace(&format!("\u{1}active_{p}\u{2}"), act(p));
@@ -1452,7 +1454,7 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
         }
         "profile-claim-center" => {
             let mut out = render(root, "head", locals_json, lang, stamp);
-            out += &format!("\n<link rel=\"stylesheet\" href=\"/css/claim-center.css\">\n<body>\n<div class=\"cc-page\">\n  <div class=\"cc-bar\"><a class=\"cc-back\" href=\"/promotions\" data-back aria-label=\"back\">&#8249;</a><h1>{}</h1><span class=\"cc-bar-sp\"></span></div>\n  <div class=\"cc-banner\"></div>\n  ",
+            out += &format!("\n<link rel=\"stylesheet\" href=\"/css/claim-center.css\">\n<body>\n<div class=\"cc-page\">\n  <div class=\"cc-bar\"><a class=\"cc-back\" href=\"/promotions\" data-back aria-label=\"back\">&#8249;</a><h1>{}</h1><span class=\"cc-bar-sp\"></span></div>\n  <div class=\"cc-banner\"></div>\n  \n  ",
                 te("cc_title"));
             for (key, cls, sub, nm, desc) in [
                 ("egg","cc-c1","cc_egg_sub","cc_egg_name","cc_egg_desc"),
@@ -1463,9 +1465,9 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
             }
             out += "\n</div>\n";
             out += &render(root, "reward-modal-assets", locals_json, lang, stamp);
-            out += "<script src=\"/js/views/claim-center.js\"></script>\n";
+            out += "\n<script src=\"/js/views/claim-center.js\"></script>\n";
             out += &render(root, "bottom-nav", locals_json, lang, stamp);
-            out + "</body></html>\n"
+            out + "\n</body></html>\n"
         }
         _ => String::new(),
     }
@@ -1602,11 +1604,11 @@ fn button(l: &Value) -> String {
     if truthy(get(l, "btnIcon")) { inner += &format!("<i class=\"fas {}\" aria-hidden=\"true\"></i>", esc(get(l, "btnIcon"))); }
     if truthy(get(l, "btnLabel")) { inner += &format!("<span>{}</span>", esc(get(l, "btnLabel"))); }
     if truthy(get(l, "btnHref")) {
-        format!("<a href=\"{}\" class=\"{}\"{}>{}</a>\n", esc(get(l, "btnHref")), esc(&json!(cls.join(" "))), attrs,
-            inner).replace(&format!(">{inner}</a>"), &format!("{}{inner}</a>", if truthy(get(l,"btnDisabled")) { " aria-disabled=\"true\" tabindex=\"-1\"" } else { "" }))
+        format!("<a href=\"{}\" class=\"{}\"{}{}>{}</a>\n", esc(get(l, "btnHref")), esc(&json!(cls.join(" "))), attrs,
+            if truthy(get(l,"btnDisabled")) { " aria-disabled=\"true\" tabindex=\"-1\"" } else { "" }, inner)
     } else {
-        format!("<button type=\"{}\" class=\"{}\"{}>{}</button>\n", esc(&json!(or(get(l, "btnType"), "button"))), esc(&json!(cls.join(" "))), attrs, inner)
-            .replace(&format!(">{inner}</button>"), &format!("{}{inner}</button>", if truthy(get(l,"btnDisabled")) { " disabled" } else { "" }))
+        format!("<button type=\"{}\" class=\"{}\"{}{}>{}</button>\n", esc(&json!(or(get(l, "btnType"), "button"))), esc(&json!(cls.join(" "))), attrs,
+            if truthy(get(l,"btnDisabled")) { " disabled" } else { "" }, inner)
     }
 }
 fn status_fallback(v: &Value) -> String { if v.is_null() || text(v).is_empty() { "unknown".into() } else { text(v) } }
@@ -1771,7 +1773,7 @@ fn auth_shell(root: &Path, l: &Value, lang: &str, stamp: &str, extra: Value) -> 
 const HEAD_TEMPLATE: &str = "<!DOCTYPE html>\n<html lang=\"\u{1}lang\u{2}\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>\u{1}title\u{2}</title>\n\n  <link rel=\"stylesheet\" href=\"/css/fonts.css?v=\u{1}v\u{2}\">\n  <link rel=\"stylesheet\" href=\"/fonts/fontawesome/css/all.min.css?v=\u{1}v\u{2}\">\n  <link rel=\"stylesheet\" href=\"/css/style.css?v=\u{1}v\u{2}\">\n  <link rel=\"stylesheet\" href=\"/css/design-tokens.css?v=\u{1}v\u{2}\">\n  <!-- রেফারেন্স স্ক্রিনশট-ম্যাচিং ভিজ্যুয়াল লেয়ার (style.css-এর পরে লোড হয়) -->\n  <link rel=\"stylesheet\" href=\"/css/reference-theme.css?v=\u{1}v\u{2}\">\n  <link rel=\"stylesheet\" href=\"/css/brand.css?v=\u{1}v\u{2}\">\n  <!-- আধুনিক কনফার্ম মডাল (ui-hooks.js); লেবেল দুই ভাষায় -->\n  <link rel=\"stylesheet\" href=\"/css/ui-confirm.css?v=\u{1}v\u{2}\">\n  <meta name=\"ui-confirm-ok\" content=\"\u{1}ok\u{2}\">\n  <meta name=\"ui-confirm-cancel\" content=\"\u{1}cancel\u{2}\">\n  <!-- টুর্নামেন্ট শোকেস (সাজসজ্জার সেকশন) -->\n  <link rel=\"stylesheet\" href=\"/css/tournament-showcase.css?v=\u{1}v\u{2}\">\n  <!-- আধুনিক লাইট থিম — শুধু body.light-mode-এ কাজ করে, তাই সবার শেষে -->\n  <link rel=\"stylesheet\" href=\"/css/light-mode.css?v=\u{1}v\u{2}\">\n  <!-- \"Midnight Aurora Glass\" ডার্ক থিম — শুধু body:not(.light-mode)-এ কাজ করে -->\n  <link rel=\"stylesheet\" href=\"/css/dark-mode.css?v=\u{1}v\u{2}\">\n\n  <meta name=\"description\" content=\"\u{1}desc\u{2}\">\n  <meta name=\"keywords\" content=\"\u{1}kw\u{2}\">\n  <meta name=\"theme-color\" content=\"#10291D\">\n\n  <!-- Canonical — query-string/ট্র্যাকিং প্যারামিটারসহ URL যেন আলাদা পেজ হিসেবে ইনডেক্স না হয় -->\n  \n  \n\u{1}noindex\u{2}  <link rel=\"canonical\" href=\"\u{1}canon\u{2}\">\n\n  <!-- Open Graph / ফেসবুক-হোয়াটসঅ্যাপে শেয়ার করলে যেভাবে দেখাবে -->\n  <meta property=\"og:type\" content=\"website\">\n  <meta property=\"og:site_name\" content=\"Bet420\">\n  <meta property=\"og:title\" content=\"\u{1}title\u{2}\">\n  <meta property=\"og:description\" content=\"\u{1}desc\u{2}\">\n  <meta property=\"og:image\" content=\"\u{1}base\u{2}/images/brand/og-image.jpg\">\n  <meta property=\"og:image:width\" content=\"1200\">\n  <meta property=\"og:image:height\" content=\"630\">\n  <meta property=\"og:url\" content=\"\u{1}canon\u{2}\">\n  <meta property=\"og:locale\" content=\"\u{1}locale\u{2}\">\n\n  <!-- Twitter/X Card -->\n  <meta name=\"twitter:card\" content=\"summary_large_image\">\n  <meta name=\"twitter:title\" content=\"\u{1}title\u{2}\">\n  <meta name=\"twitter:description\" content=\"\u{1}desc\u{2}\">\n  <meta name=\"twitter:image\" content=\"\u{1}base\u{2}/images/brand/og-image.jpg\">\n\n  <!-- ফেভিকন -->\n  <link rel=\"icon\" type=\"image/x-icon\" href=\"/favicon.ico\">\n  <link rel=\"icon\" type=\"image/png\" sizes=\"192x192\" href=\"/icon-192.png?v=2\">\n  <link rel=\"icon\" type=\"image/png\" sizes=\"512x512\" href=\"/icon-512.png?v=2\">\n  <link rel=\"shortcut icon\" href=\"/favicon.ico\">\n\n  <!-- PWA -->\n  <link rel=\"manifest\" href=\"/manifest.json\">\n  <link rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png?v=2\">\n  <meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n  <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">\n  <meta name=\"apple-mobile-web-app-title\" content=\"Bet420\">\n  <script src=\"/pwa.js?v=\u{1}v\u{2}\" defer></script>\n  <script src=\"/js/team-crest.js\" defer></script>\n  <style nonce=\"\u{1}nonce\u{2}\">\n    /* ==================== Bet420 Toast / Loading System ==================== */\n    #bet420-toast-root { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 99999; display: flex; flex-direction: column; gap: 10px; align-items: center; width: 100%; max-width: 440px; padding: 0 16px; pointer-events: none; }\n    .bet420-toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; background: #131a17; border: 1px solid rgba(201,162,39,0.35); color: #fff; padding: 13px 16px; border-radius: 14px; font-size: 13.5px; font-weight: 600; box-shadow: 0 10px 28px rgba(0,0,0,0.4); width: 100%; cursor: pointer; animation: bet420ToastIn .3s ease forwards; }\n    .bet420-toast.success { border-color: #10b981; } .bet420-toast.success i { color: #10b981; }\n    .bet420-toast.error { border-color: #C83B3B; } .bet420-toast.error i { color: #e57373; }\n    .bet420-toast.info { border-color: var(--gold, #C9A227); } .bet420-toast.info i { color: var(--gold, #C9A227); }\n    .bet420-toast.leaving { animation: bet420ToastOut .25s ease forwards; }\n    .bet420-toast i { font-size: 16px; flex-shrink: 0; }\n    @keyframes bet420ToastIn { from { opacity: 0; transform: translateY(-16px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }\n    @keyframes bet420ToastOut { to { opacity: 0; transform: translateY(-10px) scale(.96); } }\n    .bet420-spinner { width: 15px; height: 15px; border: 2.5px solid rgba(255,255,255,0.3); border-top-color: currentColor; border-radius: 50%; display: inline-block; vertical-align: -3px; margin-right: 6px; animation: bet420Spin .7s linear infinite; }\n    @keyframes bet420Spin { to { transform: rotate(360deg); } }\n    button:disabled { opacity: 0.75; cursor: not-allowed; }\n  </style>\n\n  <!-- ==================== CSRF টোকেন (Synchronizer Token Pattern) ====================\n       middleware/csrf.js প্রতিটা GET রিকোয়েস্টে res.locals.csrfToken সেট করে দেয়।\n       নিচের স্ক্রিপ্ট সব <form method=\"post\"> এ স্বয়ংক্রিয়ভাবে hidden _csrf ফিল্ড বসায় এবং\n       fetch/XHR দিয়ে পাঠানো POST/PUT/PATCH/DELETE-এ X-CSRF-Token হেডার যোগ করে — কোনো\n       আলাদা ফর্ম বা JS ফাইল ম্যানুয়ালি এডিট না করেই পুরো সাইটে CSRF টোকেন কভারেজ পাওয়া যায়। -->\n  <meta name=\"csrf-token\" content=\"\u{1}csrf\u{2}\">\n  <script src=\"/js/csrf-inject.js?v=\u{1}v\u{2}\"></script>\n  <script src=\"/js/ui-hooks.js\" defer></script>\n  <script src=\"/js/back-nav.js?v=\u{1}v\u{2}\" defer></script>\n  <!-- DB Live Casino: card/lobby launch overlay, error toasts; game-return-bar shows money still inside a game -->\n  <script src=\"/js/game-return-bar.js?v=\u{1}v\u{2}\" defer></script>\n  <script src=\"/js/db-live-launcher.js?v=\u{1}v\u{2}\" data-auth=\"\u{1}auth\u{2}\" defer></script>\n<script src=\"/js/db-gaming-return.js?v=\u{1}v\u{2}\" data-auth=\"\u{1}auth\u{2}\" defer></script>\n\u{1}user_scripts\u{2}</head>\n<body>\n<script src=\"/js/views/partials-head.js\"></script>\n\n<div id=\"bet420-toast-root\"></div>\n<script type=\"application/json\" id=\"partials-headConfig\">\u{1}flash_json\u{2}</script>\n\n\n";
 const HEAD_USER_SCRIPTS: &str = "  <!-- মেম্বার সেন্টার আইকনের রিয়েল-টাইম ব্যাজ (রিওয়ার্ড সেন্টার/মিশন/ইনটারনাল মেসেজ +\n       প্রোফাইল আইকনের মাস্টার ব্যাজ) — সব পেজেই লোড হয় যাতে সাইটের যেকোনো জায়গা থেকে\n       নেভিগেট করলেও ব্যাজ আপ-টু-ডেট থাকে। -->\n  <script src=\"/socket.io/socket.io.js\"></script>\n  <script src=\"/js/socket-client.js\"></script>\n  <!-- স্থায়ী সেশন: নিঃশব্দে সেশন/রিফ্রেশ টোকেন নবায়ন (HttpOnly টোকেন JS-এ আসে না) -->\n  <script src=\"/js/session-keepalive.js?v=\u{1}v\u{2}\" defer></script>\n  <script src=\"/js/badges-realtime.js\" defer></script>\n  <script src=\"/js/reward-badges.js\" defer></script>\n";
 
-const BOTTOM_NAV_TEMPLATE: &str = "<!-- views/partials/bottom-nav.ejs -->\n<!-- সাধারণ ইউজারদের জন্য ফিক্সড বটম নেভিগেশন বার — active/inactive-এ শুধু গোল্ড অ্যাকসেন্ট,\n     পুরো বার আর গোল্ড দিয়ে ভরাট করা হয় না (থিম টোকেন অনুসরণ করে, dark/light দুটোতেই)। -->\n<style nonce=\"\u{1}nonce\u{2}\">\n  .pub-bottom-nav {\n    position: fixed; left: 0; right: 0; bottom: 0; z-index: 900;\n    max-width: 480px; margin: 0 auto;\n    display: flex; align-items: stretch;\n    background: var(--bg-nav);\n    backdrop-filter: blur(15px);\n    -webkit-backdrop-filter: blur(15px);\n    border-top: 1px solid var(--border-glass);\n    padding-bottom: env(safe-area-inset-bottom, 0px);\n    box-shadow: 0 -4px 18px rgba(0,0,0,0.25);\n  }\n  .pub-nav-item {\n    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;\n    gap: 2px; padding: 6px 4px 5px; margin: 5px 2px; color: var(--text-muted); text-decoration: none;\n    font-size: 9.5px; font-weight: 700; position: relative; transition: background .2s, color .2s;\n    min-width: 0; /* flex আইটেম যেন কনটেন্টের চেয়ে ছোট হতে পারে — ৩২০px-এ ওভারফ্লো ঠেকায় */\n  }\n  .pub-nav-item span:not(.pub-active-bar):not(.pub-promo-circle):not(.pub-nav-dot) {\n    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;\n  }\n  @media (max-width: 359px) {\n    .pub-nav-item { font-size: 8.5px; padding: 6px 2px 5px; margin: 5px 1px; }\n    .pub-nav-item i { font-size: 14px; }\n  }\n  /* আইটেমগুলোর মাঝে পাতলা ডিভাইডার লাইন (অ্যাক্টিভ/প্রোমোর পাশে বাদে) */\n  .pub-nav-item:not(:first-child)::after {\n    content: ''; position: absolute; left: -2px; top: 20%; bottom: 20%; width: 1px;\n    background: var(--border-glass);\n  }\n  .pub-nav-item.active::after,\n  .pub-nav-item.active + .pub-nav-item::after,\n  .pub-nav-promo::after,\n  .pub-nav-promo + .pub-nav-item::after { display: none; }\n\n  .pub-nav-item i {\n    font-size: 15px; transition: filter .2s, transform .2s;\n  }\n  .pub-nav-item.active {\n    color: var(--text-accent);\n  }\n  .pub-nav-item.active i {\n    filter: drop-shadow(0 0 6px var(--primary-glow));\n  }\n  /* অ্যাক্টিভ ট্যাব — সফট-গোল্ড হাইলাইটেড কার্ড (প্রোমো বাদে, ওর নিজস্ব গ্লো সার্কেল আছে) */\n  .pub-nav-item.active:not(.pub-nav-promo)::before {\n    content: ''; position: absolute; inset: 0; margin: -5px 2px;\n    background: var(--gold-soft);\n    border-radius: 12px; z-index: -1;\n  }\n  /* অ্যাক্টিভ ট্যাবের নিচে ছোট হোম-ইন্ডিকেটর বার */\n  .pub-nav-item.active:not(.pub-nav-promo) .pub-active-bar {\n    position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%);\n    width: 22px; height: 3px; border-radius: 3px;\n    background: var(--grad-gold); box-shadow: 0 0 6px var(--primary-glow);\n  }\n  .pub-nav-item:not(.pub-nav-promo):active { background: var(--bg-glass); border-radius: 12px; }\n\n  /* মাঝের \"প্রমোশন\" আইকন — কমপ্যাক্ট গোল্ড FAB, ডার্ক আইকন (স্পেক অনুযায়ী) */\n  .pub-nav-promo { padding-top: 0; }\n  .pub-promo-circle {\n    width: 42px; height: 42px; border-radius: 50%;\n    background: var(--grad-gold);\n    display: flex; align-items: center; justify-content: center;\n    margin-top: -11px; position: relative;\n    box-shadow: 0 0 0 3px var(--bg-nav), 0 0 16px var(--primary-glow), 0 4px 10px rgba(0,0,0,0.3);\n  }\n  .pub-promo-circle i { color: var(--text-inverse); font-size: 18px; }\n  .pub-nav-promo span { margin-top: 1px; }\n\n  /* ছোট রেড নোটিফিকেশন ডট (প্রমোশনে — কোনো সংখ্যা নেই); pub-reward-count: প্রোফাইলে ক্লেমযোগ্য বোনাসের সংখ্যা */\n  .pub-nav-item .pub-reward-count {\n    position: absolute; top: 0; left: calc(50% + 4px); min-width: 20px; height: 20px; padding: 0 5px; max-width: none; box-sizing: border-box;\n    border-radius: 10px; background: #e5262f; color: #fff !important; -webkit-text-fill-color: #fff !important; font-size: 12px; font-weight: 800;\n    line-height: 20px; text-align: center; box-shadow: 0 0 0 2px var(--bg-nav), 0 2px 6px rgba(229,38,47,.5);\n  }\n  .pub-nav-dot {\n    position: absolute; top: -2px; right: -2px; width: 12px; height: 12px;\n    background: var(--red); border-radius: 50%; border: 2px solid var(--bg-nav);\n    box-shadow: 0 0 6px rgba(200,59,59,0.6);\n  }\n  /* সেবা আইকনে ডট — লাইভ চ্যাটে নতুন উত্তর এলে জ্বলে ওঠে; public/js/badges-realtime.js নিয়ন্ত্রণ করে। */\n  .pub-nav-item .pub-master-dot {\n    position: absolute; top: 2px; right: 18%; width: 9px; height: 9px;\n    background: var(--red); border-radius: 50%; border: 2px solid var(--bg-nav);\n    box-shadow: 0 0 6px rgba(200,59,59,0.6);\n  }\n</style>\n\n<nav class=\"pub-bottom-nav\" id=\"pubBottomNav\">\n  <a href=\"/\" class=\"pub-nav-item \u{1}active_home\u{2}\">\n    <i class=\"fas fa-house\"></i>\n    <span>\u{1}t_nav_home\u{2}</span>\n    <span class=\"pub-active-bar\"></span>\n  </a>\n  \u{1}mid\u{2}  <a href=\"/profile\" class=\"pub-nav-item \u{1}active_profile\u{2}\">\n    <i class=\"fas fa-circle-user\"></i>\n    \u{1}reward\u{2}    <span>\u{1}t_nav_profile\u{2}</span>\n    <span class=\"pub-active-bar\"></span>\n  </a>\n</nav>\n\n";
+const BOTTOM_NAV_TEMPLATE: &str = "<!-- views/partials/bottom-nav.ejs -->\n<!-- সাধারণ ইউজারদের জন্য ফিক্সড বটম নেভিগেশন বার — active/inactive-এ শুধু গোল্ড অ্যাকসেন্ট,\n     পুরো বার আর গোল্ড দিয়ে ভরাট করা হয় না (থিম টোকেন অনুসরণ করে, dark/light দুটোতেই)। -->\n<style nonce=\"\u{1}nonce\u{2}\">\n  .pub-bottom-nav {\n    position: fixed; left: 0; right: 0; bottom: 0; z-index: 900;\n    max-width: 480px; margin: 0 auto;\n    display: flex; align-items: stretch;\n    background: var(--bg-nav);\n    backdrop-filter: blur(15px);\n    -webkit-backdrop-filter: blur(15px);\n    border-top: 1px solid var(--border-glass);\n    padding-bottom: env(safe-area-inset-bottom, 0px);\n    box-shadow: 0 -4px 18px rgba(0,0,0,0.25);\n  }\n  .pub-nav-item {\n    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;\n    gap: 2px; padding: 6px 4px 5px; margin: 5px 2px; color: var(--text-muted); text-decoration: none;\n    font-size: 9.5px; font-weight: 700; position: relative; transition: background .2s, color .2s;\n    min-width: 0; /* flex আইটেম যেন কনটেন্টের চেয়ে ছোট হতে পারে — ৩২০px-এ ওভারফ্লো ঠেকায় */\n  }\n  .pub-nav-item span:not(.pub-active-bar):not(.pub-promo-circle):not(.pub-nav-dot) {\n    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;\n  }\n  @media (max-width: 359px) {\n    .pub-nav-item { font-size: 8.5px; padding: 6px 2px 5px; margin: 5px 1px; }\n    .pub-nav-item i { font-size: 14px; }\n  }\n  /* আইটেমগুলোর মাঝে পাতলা ডিভাইডার লাইন (অ্যাক্টিভ/প্রোমোর পাশে বাদে) */\n  .pub-nav-item:not(:first-child)::after {\n    content: ''; position: absolute; left: -2px; top: 20%; bottom: 20%; width: 1px;\n    background: var(--border-glass);\n  }\n  .pub-nav-item.active::after,\n  .pub-nav-item.active + .pub-nav-item::after,\n  .pub-nav-promo::after,\n  .pub-nav-promo + .pub-nav-item::after { display: none; }\n\n  .pub-nav-item i {\n    font-size: 15px; transition: filter .2s, transform .2s;\n  }\n  .pub-nav-item.active {\n    color: var(--text-accent);\n  }\n  .pub-nav-item.active i {\n    filter: drop-shadow(0 0 6px var(--primary-glow));\n  }\n  /* অ্যাক্টিভ ট্যাব — সফট-গোল্ড হাইলাইটেড কার্ড (প্রোমো বাদে, ওর নিজস্ব গ্লো সার্কেল আছে) */\n  .pub-nav-item.active:not(.pub-nav-promo)::before {\n    content: ''; position: absolute; inset: 0; margin: -5px 2px;\n    background: var(--gold-soft);\n    border-radius: 12px; z-index: -1;\n  }\n  /* অ্যাক্টিভ ট্যাবের নিচে ছোট হোম-ইন্ডিকেটর বার */\n  .pub-nav-item.active:not(.pub-nav-promo) .pub-active-bar {\n    position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%);\n    width: 22px; height: 3px; border-radius: 3px;\n    background: var(--grad-gold); box-shadow: 0 0 6px var(--primary-glow);\n  }\n  .pub-nav-item:not(.pub-nav-promo):active { background: var(--bg-glass); border-radius: 12px; }\n\n  /* মাঝের \"প্রমোশন\" আইকন — কমপ্যাক্ট গোল্ড FAB, ডার্ক আইকন (স্পেক অনুযায়ী) */\n  .pub-nav-promo { padding-top: 0; }\n  .pub-promo-circle {\n    width: 42px; height: 42px; border-radius: 50%;\n    background: var(--grad-gold);\n    display: flex; align-items: center; justify-content: center;\n    margin-top: -11px; position: relative;\n    box-shadow: 0 0 0 3px var(--bg-nav), 0 0 16px var(--primary-glow), 0 4px 10px rgba(0,0,0,0.3);\n  }\n  .pub-promo-circle i { color: var(--text-inverse); font-size: 18px; }\n  .pub-nav-promo span { margin-top: 1px; }\n\n  /* ছোট রেড নোটিফিকেশন ডট (প্রমোশনে — কোনো সংখ্যা নেই); pub-reward-count: প্রোফাইলে ক্লেমযোগ্য বোনাসের সংখ্যা */\n  .pub-nav-item .pub-reward-count {\n    position: absolute; top: 0; left: calc(50% + 4px); min-width: 20px; height: 20px; padding: 0 5px; max-width: none; box-sizing: border-box;\n    border-radius: 10px; background: #e5262f; color: #fff !important; -webkit-text-fill-color: #fff !important; font-size: 12px; font-weight: 800;\n    line-height: 20px; text-align: center; box-shadow: 0 0 0 2px var(--bg-nav), 0 2px 6px rgba(229,38,47,.5);\n  }\n  .pub-nav-dot {\n    position: absolute; top: -2px; right: -2px; width: 12px; height: 12px;\n    background: var(--red); border-radius: 50%; border: 2px solid var(--bg-nav);\n    box-shadow: 0 0 6px rgba(200,59,59,0.6);\n  }\n  /* সেবা আইকনে ডট — লাইভ চ্যাটে নতুন উত্তর এলে জ্বলে ওঠে; public/js/badges-realtime.js নিয়ন্ত্রণ করে। */\n  .pub-nav-item .pub-master-dot {\n    position: absolute; top: 2px; right: 18%; width: 9px; height: 9px;\n    background: var(--red); border-radius: 50%; border: 2px solid var(--bg-nav);\n    box-shadow: 0 0 6px rgba(200,59,59,0.6);\n  }\n</style>\n\n<nav class=\"pub-bottom-nav\" id=\"pubBottomNav\">\n  <a href=\"/\" class=\"pub-nav-item \u{1}active_home\u{2}\">\n    <i class=\"fas fa-house\"></i>\n    <span>\u{1}t_nav_home\u{2}</span>\n    <span class=\"pub-active-bar\"></span>\n  </a>\n  \n  \n\u{1}mid\u{2}  \n  <a href=\"/profile\" class=\"pub-nav-item \u{1}active_profile\u{2}\">\n    <i class=\"fas fa-circle-user\"></i>\n    \n    \u{1}reward\u{2}<span>\u{1}t_nav_profile\u{2}</span>\n    <span class=\"pub-active-bar\"></span>\n  </a>\n</nav>\n\n";
 const BOTTOM_NAV_AGENT: &str = "  <a href=\"/games\" class=\"pub-nav-item \u{1}active_games\u{2}\">\n    <i class=\"fas fa-dice\"></i>\n    <span>\u{1}t_menu_casino\u{2}</span>\n    <span class=\"pub-active-bar\"></span>\n  </a>\n  <a href=\"/matches\" class=\"pub-nav-item \u{1}active_matches\u{2}\">\n    <i class=\"fas fa-futbol\"></i>\n    <span>\u{1}t_menu_sports\u{2}</span>\n    <span class=\"pub-active-bar\"></span>\n  </a>\n  <a href=\"/my-bets\" class=\"pub-nav-item \u{1}active_my-bets\u{2}\">\n    <i class=\"fas fa-receipt\"></i>\n    <span>\u{1}t_my_bets\u{2}</span>\n    <span class=\"pub-active-bar\"></span>\n  </a>\n";
 const BOTTOM_NAV_NORMAL: &str = "  <a href=\"/extra/invitation\" class=\"pub-nav-item \u{1}active_invitation\u{2}\">\n    <i class=\"fas fa-handshake\"></i>\n    <span>\u{1}t_nav_invite\u{2}</span>\n    <span class=\"pub-active-bar\"></span>\n  </a>\n  <a href=\"/promotions\" class=\"pub-nav-item pub-nav-promo \u{1}active_promotion\u{2}\">\n    <span class=\"pub-promo-circle\">\n      <i class=\"fas fa-gift\"></i>\n      <span class=\"pub-nav-dot\"></span>\n    </span>\n    <span>\u{1}t_nav_promotions\u{2}</span>\n  </a>\n  <a href=\"/chat\" class=\"pub-nav-item \u{1}active_chat\u{2}\">\n    <i class=\"fas fa-headset\"></i>\n    <span class=\"pub-master-dot\" data-badge=\"message-dot\" style=\"display:none;\"></span>\n    <span>\u{1}t_nav_support\u{2}</span>\n    <span class=\"pub-active-bar\"></span>\n  </a>\n";
 
