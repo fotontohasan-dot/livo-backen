@@ -82,6 +82,25 @@ const CONVERTED: &[(&str, &str)] = &[
     ("games/launch-go.ejs", "games-launch-go"),
     ("games/launch-confirm.ejs", "games-launch-confirm"),
     ("profile/claim-center.ejs", "profile-claim-center"),
+    ("admin/partials/admin-layout.ejs", "admin-layout"),
+    ("admin/partials/sidebar.ejs", "admin-sidebar"),
+    ("admin/telegram-link.ejs", "admin-telegram-link"),
+    ("admin/legacy-admins.ejs", "admin-legacy-admins"),
+    ("admin/cron-job-logs.ejs", "admin-cron-job-logs"),
+    ("admin/user-roles.ejs", "admin-user-roles"),
+    ("admin/2fa-verify.ejs", "admin-2fa-verify"),
+    ("partials/navbar.ejs", "navbar"),
+    ("rules.ejs", "rules"),
+    ("privacy.ejs", "privacy"),
+    ("terms.ejs", "terms"),
+    ("app/update.ejs", "app-update"),
+    ("reset-password.ejs", "reset-password"),
+    ("extra/faq.ejs", "extra-faq"),
+    ("tickets/index.ejs", "tickets-index"),
+    ("profile/feedback.ejs", "profile-feedback-page"),
+    ("admin/role-edit.ejs", "admin-role-edit"),
+    ("profile/app-download.ejs", "profile-app-download-page"),
+    ("news-detail.ejs", "news-detail"),
 ];
 
 
@@ -89,7 +108,16 @@ pub fn name_for_path(path: &str) -> Option<&'static str> {
     CONVERTED.iter().find(|(p, _)| path.ends_with(&format!("/views/{p}"))).map(|(_, n)| *n)
 }
 pub fn shim(name: &str) -> String {
-    format!("<%- __partial({name:?}, JSON.stringify(Object.assign({{}}, locals, {{__canHealth: typeof adminCan === 'function' ? adminCan('system_diagnostics_view') : true}})), locals.lang || 'bn', typeof __STAMP !== 'undefined' ? __STAMP : '') %>")
+    // admin-layout-এর adminResolve/adminPalette ফাংশন JSON-এ যায় না; যেসব পেজের লাগে শুধু তাদের জন্য এখানে হিসাব করে পাঠানো হয়
+    let extra = match name {
+        "admin-layout" => ", __palette: locals.part === 'close' ? null : (typeof adminPalette === 'function' ? adminPalette() : null), __resolved: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-telegram-link" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('telegram') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-legacy-admins" | "admin-user-roles" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('user-roles') : null",
+        "admin-cron-job-logs" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('cron-jobs') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-role-edit" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('roles') : null",
+        _ => "",
+    };
+    format!("<%- __partial({name:?}, JSON.stringify(Object.assign({{}}, locals, {{__canHealth: typeof adminCan === 'function' ? adminCan('system_diagnostics_view') : true{extra}}})), locals.lang || 'bn', typeof __STAMP !== 'undefined' ? __STAMP : '') %>")
 }
 
 fn truthy(v: &Value) -> bool {
@@ -1469,6 +1497,840 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
             out += &render(root, "bottom-nav", locals_json, lang, stamp);
             out + "\n</body></html>\n"
         }
+        "admin-sidebar" => {
+            let groups = get(&l, "adminNav").as_array().cloned().unwrap_or_default();
+            let cur = get(&l, "adminCur");
+            let uname = { let u = get(get(&l, "user"), "username"); if truthy(u) { text(u) } else { "Admin".into() } };
+            let role_key = if truthy(get(&l, "adminIsSuperAdmin")) { "admin_ui_role_super_admin" } else { "admin_ui_role_admin" };
+            let href_of = |item: &Value| -> String {
+                if truthy(get(item, "href")) { text(get(item, "href")) }
+                else if let Some(t0) = get(item, "tabs").as_array().and_then(|a| a.first()) {
+                    if truthy(get(t0, "href")) { text(get(t0, "href")) } else { "#".into() }
+                } else { "#".into() }
+            };
+            let is_active = |item: &Value| truthy(cur) && truthy(get(cur, "item")) && get(get(cur, "item"), "id") == get(item, "id") && !get(item, "id").is_null();
+            let link = |item: &Value, in_group: bool| -> String {
+                let on = is_active(item);
+                let (a_pad, inner_pad, close_pad, tail) = if in_group {
+                    ("        ", "          ", "        ", "        ")
+                } else {
+                    ("      ", "        ", "      ", "")
+                };
+                format!("{a_pad}<a href=\"{}\" class=\"adm-nav__link{}\"{} title=\"{}\" data-nav-item>\n{inner_pad}<i class=\"fas {}\" aria-hidden=\"true\"></i><span class=\"adm-nav__label\">{}</span>\n{inner_pad}{}\n{close_pad}</a>\n{tail}",
+                    esc(&json!(href_of(item))), if on { " is-active" } else { "" },
+                    if on { " aria-current=\"page\"" } else { "" },
+                    te(get(item, "labelKey").as_str().unwrap_or("")),
+                    esc(get(item, "icon")), te(get(item, "labelKey").as_str().unwrap_or("")),
+                    if truthy(get(item, "badge")) { format!("<span class=\"adm-badge\" data-live-badge=\"{}\"></span>", esc(get(item, "badge"))) } else { String::new() })
+            };
+            let mut out = format!("<div class=\"adm-backdrop\" id=\"adminSidebarBackdrop\" data-admin-nav=\"close-sidebar\"></div>\n<aside class=\"adm-sidebar\" id=\"adminSidebar\" aria-label=\"{}\">\n  <div class=\"adm-brand\">\n    <a class=\"adm-brand__link\" href=\"/admin\" aria-label=\"{}\">\n      <picture><source srcset=\"/images/brand/bet420-wordmark.webp\" type=\"image/webp\"><img class=\"adm-brand__logo\" src=\"/images/brand/bet420-wordmark.png\" width=\"720\" height=\"239\" alt=\"Bet420\" decoding=\"async\"></picture>\n      <span class=\"adm-brand__mark\" aria-hidden=\"true\">B4</span>\n      <span class=\"adm-brand__tag\">{}</span>\n    </a>\n    <button type=\"button\" class=\"adm-brand__btn adm-brand__btn--collapse\" data-admin-nav=\"collapse\" aria-pressed=\"false\" aria-label=\"{}\" title=\"{}\"><i class=\"fas fa-angles-left\" aria-hidden=\"true\"></i></button>\n    <button type=\"button\" class=\"adm-brand__btn adm-brand__btn--close\" data-admin-nav=\"close-sidebar\" aria-label=\"{}\"><i class=\"fas fa-xmark\" aria-hidden=\"true\"></i></button>\n  </div>\n\n  <button type=\"button\" class=\"adm-search\" data-palette-open aria-label=\"{}\" title=\"{}\">\n    <i class=\"fas fa-magnifying-glass\" aria-hidden=\"true\"></i><span>{}</span><kbd class=\"adm-kbd\">Ctrl K</kbd>\n  </button>\n\n  <nav class=\"adm-nav\" id=\"adminNavRoot\" aria-label=\"{}\">\n    ",
+                te("ash_sidebar_label"), te("ash_home_label"), te("admin_col_admin"),
+                te("ash_collapse_sidebar"), te("ash_collapse_sidebar"), te("admin_ui_close_menu"),
+                te("ash_search_label"), te("ash_search_label"), te("ash_search_placeholder"), te("ash_nav_label"));
+            for group in &groups {
+                let items = get(group, "items").as_array().cloned().unwrap_or_default();
+                let group_active = truthy(cur) && truthy(get(cur, "group")) && get(get(cur, "group"), "id") == get(group, "id") && !get(group, "id").is_null();
+                if items.len() == 1 {
+                    out += &format!("    <div class=\"adm-nav__single\">\n{}    </div>\n    ", link(&items[0], false));
+                } else {
+                    let gb: Vec<String> = items.iter().filter(|i| truthy(get(i, "badge"))).map(|i| text(get(i, "badge"))).collect();
+                    out += &format!("    <div class=\"adm-nav__group\" data-nav-group=\"{}\">\n      <button type=\"button\" class=\"adm-nav__group-btn\" aria-expanded=\"{}\" aria-controls=\"navgrp-{}\"{}>\n        <i class=\"fas {}\" aria-hidden=\"true\"></i><span>{}</span>\n        {}\n        <i class=\"fas fa-chevron-down adm-nav__chev\" aria-hidden=\"true\"></i>\n      </button>\n      <div class=\"adm-nav__items\" id=\"navgrp-{}\"{}>\n        ",
+                        esc(get(group, "id")), if group_active { "true" } else { "false" }, esc(get(group, "id")),
+                        if group_active { " data-nav-current" } else { "" },
+                        esc(get(group, "icon")), te(get(group, "labelKey").as_str().unwrap_or("")),
+                        if gb.is_empty() { String::new() } else { format!("<span class=\"adm-badge\" data-live-badge=\"{}\" data-group-badge></span>", esc(&json!(gb.join("+")))) },
+                        esc(get(group, "id")), if group_active { "" } else { " hidden" });
+                    for item in &items { out += &link(item, true); }
+                    out += "      </div>\n    </div>\n    ";
+                }
+            }
+            out += "    ";
+            if groups.is_empty() { out += &format!("<p class=\"adm-nav__empty\">{}</p>", te("ash_nav_empty")); }
+            let initials = crate::admin_ui::call(&json!({"op":"initials","args":[uname]}));
+            out += &format!("\n  </nav>\n\n  <div class=\"adm-profile\">\n    <button type=\"button\" class=\"adm-profile__btn\" data-ui-menu-toggle=\"admProfileMenu\" aria-haspopup=\"menu\" aria-expanded=\"false\" aria-controls=\"admProfileMenu\">\n      <span class=\"ui-avatar\" aria-hidden=\"true\">{}</span>\n      <span class=\"adm-profile__text\"><span class=\"adm-profile__name\">{}</span><span class=\"adm-profile__role\">{}</span></span>\n      <i class=\"fas fa-ellipsis-vertical adm-profile__chev u-text-2\" aria-hidden=\"true\"></i>\n    </button>\n    ",
+                esc(&initials), esc(&json!(uname)), te(role_key));
+            out += &render(root, "account-menu", &merged(&l, json!({"menuId": "admProfileMenu"})).to_string(), lang, stamp);
+            out + "\n  </div>\n</aside>\n"
+        }
+        "admin-layout" => {
+            let part = or(get(&l, "part"), "full");
+            let v = esc(&json!(or(get(&l, "assetVersion"), "dev")));
+            let resolved = if get(&l, "__resolved").is_object() { get(&l, "__resolved").clone() }
+                else { json!({"current": null, "tabs": [], "breadcrumb": [], "title": null, "desc": null}) };
+            let mut out = String::new();
+            if part != "close" {
+                let ph = get(&l, "pageHeader");
+                let tabs = get(&resolved, "tabs").as_array().cloned().unwrap_or_default();
+                let tabbed = tabs.len() > 1;
+                let crumbs = { let c = get(&resolved, "breadcrumb").as_array().cloned().unwrap_or_default();
+                    if !c.is_empty() { Value::Array(c) }
+                    else if truthy(get(ph, "phTitle")) { json!([{"label": get(ph, "phTitle")}]) }
+                    else { json!([]) } };
+                let title_v = if truthy(get(&l, "title")) { get(&l, "title").clone() }
+                    else if truthy(get(&resolved, "title")) { get(&resolved, "title").clone() }
+                    else { json!("Panel") };
+                let aui = { let mut m = serde_json::Map::new();
+                    for (k, key) in [("ok", "aui_js_ok"), ("cancel", "aui_js_cancel"), ("close", "aui_js_close"), ("copied", "aui_js_copied"), ("copy_failed", "aui_js_copy_failed"), ("reason", "aui_js_reason"), ("reason_required", "aui_js_reason_required"), ("show", "aui_js_show"), ("hide", "aui_js_hide"), ("confirm_title", "aui_js_confirm_title"), ("status_ok", "ash_status_ok"), ("status_warn", "ash_status_warn"), ("status_down", "ash_status_down"), ("status_unknown", "ash_status_unknown"), ("system_status", "ash_system_status"), ("feed_empty", "ash_feed_empty"), ("feed_failed", "ash_feed_failed"), ("feed_deposit", "ash_feed_deposit"), ("feed_withdraw", "ash_feed_withdraw"), ("feed_provider", "ash_feed_provider"), ("feed_provider_sync", "ash_feed_provider_sync"), ("comp_server", "ash_comp_server"), ("comp_database", "ash_comp_database"), ("comp_redis", "ash_comp_redis"), ("comp_queue", "ash_comp_queue"), ("comp_backup", "ash_comp_backup"), ("comp_providers", "ash_comp_providers"), ("new_alert", "ash_new_alert"), ("new_deposit", "ash_new_deposit"), ("new_withdraw", "ash_new_withdraw"), ("new_chat", "ash_new_chat"), ("pl_placeholder", "apl_placeholder"), ("pl_label", "apl_label"), ("pl_pages", "apl_pages"), ("pl_actions", "apl_actions"), ("pl_users", "apl_users"), ("pl_transactions", "apl_transactions"), ("pl_no_results", "apl_no_results"), ("pl_searching", "apl_searching"), ("pl_hint_move", "apl_hint_move"), ("pl_hint_open", "apl_hint_open"), ("pl_hint_close", "apl_hint_close"), ("pl_user_meta", "apl_user_meta"), ("pl_banned", "apl_banned"), ("st_pending", "aui_status_pending"), ("st_approved", "aui_status_approved"), ("st_rejected", "aui_status_rejected"), ("dash_deposit", "adash_type_deposit"), ("dash_withdraw", "adash_type_withdraw")] { m.insert(k.into(), json!(t(key))); }
+                    Value::Object(m) };
+                let palette = if get(&l, "__palette").is_object() { get(&l, "__palette").clone() } else { json!({"items": [], "actions": []}) };
+                let flash = json!({
+                    "success": if get(&l, "success").is_array() { get(&l, "success").clone() } else { json!([]) },
+                    "error": if get(&l, "error").is_array() { get(&l, "error").clone() } else { json!([]) }});
+                out += &format!("<!DOCTYPE html>\n<html lang=\"{}\" data-theme=\"dark\">\n<head>\n    <meta charset=\"UTF-8\">\n    \n    <meta name=\"viewport\" content=\"{}\">\n    <meta name=\"robots\" content=\"noindex, nofollow\">\n    <title>{} · Bet420 Admin</title>\n    <script src=\"/js/admin-theme-init.js?v={v}\"></script>\n    <link rel=\"preload\" href=\"/fonts/admin/inter-latin-400-normal.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>\n    <link rel=\"preload\" href=\"/fonts/admin/hind-siliguri-bengali-400-normal.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>\n    <link rel=\"stylesheet\" href=\"/css/admin-tokens.css?v={v}\">\n    <link rel=\"stylesheet\" href=\"/fonts/fontawesome/css/all.min.css?v={v}\">\n    <link rel=\"stylesheet\" href=\"/css/tailwind.css?v={v}\">\n    <link rel=\"stylesheet\" href=\"/css/admin-ui.css?v={v}\">\n    <link rel=\"stylesheet\" href=\"/css/admin-layout.css?v={v}\">\n    <link rel=\"stylesheet\" href=\"/css/admin-pages.css?v={v}\">\n    \n    <link rel=\"manifest\" href=\"/admin-manifest.json\">\n    <meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n    <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">\n    <meta name=\"apple-mobile-web-app-title\" content=\"{}\">\n    <meta name=\"mobile-web-app-capable\" content=\"yes\">\n    <meta name=\"theme-color\" content=\"rgb(7, 10, 15)\">\n    <link rel=\"apple-touch-icon\" href=\"/icon-192.png\">\n    <link rel=\"icon\" href=\"/icon-192.png\">\n    \n    <meta name=\"csrf-token\" content=\"{}\">\n    <script src=\"/js/csrf-inject.js?v={v}\"></script>\n    <meta name=\"ui-confirm-ok\" content=\"{}\">\n    <meta name=\"ui-confirm-cancel\" content=\"{}\">\n    <meta name=\"ui-confirm-user-label\" content=\"{}\">\n    <meta name=\"ui-confirm-amount-label\" content=\"{}\">\n</head>\n<body class=\"adm-root\">\n    <a class=\"adm-skip\" href=\"#adm-content\">{}</a>\n    <script type=\"application/json\" id=\"admin-js-i18n\">{}</script>\n    <script type=\"application/json\" id=\"aui-i18n\">{}</script>\n    <script type=\"application/json\" id=\"admin-palette-data\">{}</script>\n    <script type=\"application/json\" id=\"admin-partials-flashConfig\">{}</script>\n    <script src=\"/js/views/admin-partials-flash.js?v={v}\"></script>\n    <div id=\"bet420-toast-root\" class=\"ui-toast-root\" aria-live=\"polite\" role=\"status\"></div>\n\n    <div class=\"adm-shell\">\n        ",
+                    if get(&l, "lang").as_str() == Some("en") { "en" } else { "bn" },
+                    if truthy(get(&l, "desktop")) { "width=1280, viewport-fit=cover" } else { "width=device-width, initial-scale=1.0, viewport-fit=cover" },
+                    esc(&title_v), te("apw_admin_title"),
+                    esc(&json!(or(get(&l, "csrfToken"), ""))),
+                    te("ui_confirm_ok"), te("ui_confirm_cancel"), te("aui_confirm_user"), te("aui_confirm_amount"),
+                    te("ash_skip_to_content"),
+                    json_safe(if truthy(get(&l, "adminJsLabels")) { get(&l, "adminJsLabels").clone() } else { json!({}) }),
+                    json_safe(aui), json_safe(palette), json_safe(flash));
+                out += &render(root, "admin-sidebar", &merged(&l, json!({"adminCur": get(&resolved, "current")})).to_string(), lang, stamp);
+                out += "\n        <div class=\"adm-main\">\n            ";
+                out += &render(root, "topbar", &merged(&l, json!({"adminCrumbs": crumbs,
+                    "pageTitleFallback": if truthy(get(&l, "title")) { get(&l, "title").clone() } else { Value::Null }})).to_string(), lang, stamp);
+                out += &format!("\n            <main id=\"adm-content\" class=\"adm-content admin-content-scroll\"{} tabindex=\"-1\">\n                ",
+                    if truthy(get(&l, "pageId")) { format!(" data-page=\"{}\"", esc(get(&l, "pageId"))) } else { String::new() });
+                out += &render(root, "load-error", &l.to_string(), lang, stamp);
+                out += "\n                ";
+                let ph_actions = if truthy(ph) && truthy(get(ph, "phActions")) { get(ph, "phActions").clone() } else { Value::Null };
+                let ph_actions_html = if truthy(ph) && truthy(get(ph, "phActionsHtml")) { get(ph, "phActionsHtml").clone() } else { Value::Null };
+                if tabbed {
+                    out += "                <div class=\"adm-pagehead\">\n                    ";
+                    out += &render(root, "page-header", &merged(&l, json!({"phTitle": get(&resolved, "title"),
+                        "phSubtitle": get(&resolved, "desc"), "phActions": ph_actions, "phActionsHtml": ph_actions_html})).to_string(), lang, stamp);
+                    out += "\n                    ";
+                    out += &render(root, "tabs", &merged(&l, json!({"tabsList": get(&resolved, "tabs"),
+                        "tabsLabel": get(&resolved, "title")})).to_string(), lang, stamp);
+                    out += "\n                </div>\n                ";
+                } else if truthy(ph) {
+                    out += "                ";
+                    out += &render(root, "page-header", &merged(&l, json!({
+                        "phTitle": if truthy(get(ph, "phTitle")) { get(ph, "phTitle").clone() } else { get(&resolved, "title").clone() },
+                        "phSubtitle": if truthy(get(ph, "phSubtitle")) { get(ph, "phSubtitle").clone() }
+                            else if truthy(get(ph, "phTitle")) { Value::Null } else { get(&resolved, "desc").clone() },
+                        "phActions": ph_actions, "phActionsHtml": ph_actions_html})).to_string(), lang, stamp);
+                    out += "\n                ";
+                } else if truthy(get(&resolved, "current")) && get(&l, "navHeader") != &json!(false) {
+                    out += "                ";
+                    out += "                ";
+                    out += &render(root, "page-header", &merged(&l, json!({"phTitle": get(&resolved, "title"),
+                        "phSubtitle": get(&resolved, "desc"), "phActions": null, "phActionsHtml": null})).to_string(), lang, stamp);
+                    out += "\n                ";
+                }
+            }
+            if part == "full" {
+                out += &or(get(&l, "body"), "");
+                out += "\n";
+            }
+            if part != "open" {
+                out += &format!("            </main>\n        </div>\n    </div>\n\n    \n    <div class=\"adm-palette\" id=\"adminPalette\" hidden>\n        <div class=\"adm-palette__box\" role=\"dialog\" aria-modal=\"true\" aria-label=\"{}\">\n            <div class=\"adm-palette__field\">\n                <i class=\"fas fa-magnifying-glass\" aria-hidden=\"true\"></i>\n                <input class=\"adm-palette__input\" id=\"adminPaletteInput\" type=\"text\" role=\"combobox\" aria-expanded=\"true\" aria-controls=\"adminPaletteList\" aria-autocomplete=\"list\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"{}\" aria-label=\"{}\">\n                <kbd class=\"adm-kbd\">Esc</kbd>\n            </div>\n            <ul class=\"adm-palette__list\" id=\"adminPaletteList\" role=\"listbox\" aria-label=\"{}\"></ul>\n            <div class=\"adm-palette__foot\" aria-hidden=\"true\"><span><kbd class=\"adm-kbd\">↑</kbd> <kbd class=\"adm-kbd\">↓</kbd> {}</span><span><kbd class=\"adm-kbd\">Enter</kbd> {}</span><span><kbd class=\"adm-kbd\">Esc</kbd> {}</span></div>\n        </div>\n    </div>\n\n    <script src=\"/js/admin-ui.js?v={v}\"></script>\n    <script src=\"/js/admin-stepup.js?v={v}\"></script>\n    <script src=\"/js/views/admin-partials-admin-layout.js?v={v}\"></script>\n    ",
+                    te("apl_label"), te("apl_placeholder"), te("apl_placeholder"), te("apl_label"),
+                    te("apl_hint_move"), te("apl_hint_open"), te("apl_hint_close"));
+                out += &render(root, "admin-bottom-nav", &merged(&l, json!({"adminCur": get(&resolved, "current")})).to_string(), lang, stamp);
+                out += &format!("\n    <script src=\"/js/views/admin-partials-bottom-nav.js?v={v}\"></script>\n    <script src=\"/js/admin-copy.js?v={v}\"></script>\n    <script src=\"/js/ui-hooks.js\"></script>\n</body>\n</html>\n");
+            }
+            out
+        }
+        "admin-telegram-link" => {
+            let mut out = admin_layout(root, &l, lang, stamp, json!({"pageId": "telegram-link", "part": "open",
+                "title": t("tg_link_title"), "active": "telegram",
+                "pageHeader": {"phTitle": t("tg_link_title"), "phSubtitle": null}}));
+            out += &format!("\n<form method=\"POST\" action=\"/admin/telegram/my-link\" class=\"ui-card p-6 space-y-5\">\n  <p class=\"text-sm u-text-2\">{}</p>\n  <div>\n    <label class=\"ui-label\" for=\"tgUserId\">{}</label>\n    <input id=\"tgUserId\" type=\"text\" name=\"telegram_user_id\" inputmode=\"numeric\" maxlength=\"15\" value=\"{}\" class=\"ui-input w-full font-mono\">\n  </div>\n  <div class=\"flex gap-2\">\n    <input type=\"text\" name=\"twofa_code\" inputmode=\"numeric\" autocomplete=\"one-time-code\" maxlength=\"11\" required placeholder=\"🔐 {}\" aria-label=\"{}\" class=\"ui-input w-40 font-mono\">\n    <button type=\"submit\" class=\"ui-btn ui-btn--primary\">{}</button>\n  </div>\n</form>\n",
+                te("tg_link_hint"), te("tg_link_label"), esc(get(&l, "current")),
+                te("admin_2fa_stepup_placeholder"), te("admin_2fa_stepup_placeholder"), te("ap5_save_changes"));
+            out += &admin_layout(root, &l, lang, stamp, json!({"part": "close", "__resolved": get(&l, "__resolvedClose")}));
+            out + "\n"
+        }
+        "admin-legacy-admins" => {
+            let users = get(&l, "users").as_array().cloned().unwrap_or_default();
+            let roles = get(&l, "roles").as_array().cloned().unwrap_or_default();
+            let options: String = roles.iter().filter(|r| get(r, "key").as_str() != Some("super_admin"))
+                .map(|r| format!("<option value=\"{}\">{}</option>", esc_q(get(r, "key")), esc_q(get(r, "name")))).collect();
+            let mut rows = String::new();
+            for u in &users {
+                rows += &format!("<tr>\n      <td>{}</td><td>{}</td><td>{}</td>\n      <td><form method=\"POST\" action=\"/admin/user-roles/{}/assign\" class=\"flex gap-2\">\n        <select name=\"role_key\" class=\"ui-select\" required>\n          <option value=\"\">- choose role -</option>\n          {}\n        </select>\n        <button type=\"submit\" class=\"ui-btn ui-btn--secondary ui-btn--sm\">Save</button>\n      </form></td></tr>",
+                    esc_q(get(u, "username")),
+                    esc_q(&json!(or(get(u, "email"), "-"))), esc_q(&json!(or(get(u, "phone"), "-"))),
+                    string_of(u.get("id")), options);
+            }
+            if rows.is_empty() { rows = "<tr><td colspan=\"4\">No legacy admins.</td></tr>".into(); }
+            let body = format!("\n<div class=\"max-w-4xl mx-auto\">\n  <h1 class=\"text-lg font-bold mb-2\">Legacy Admins (no role_key)</h1>\n  <p class=\"text-sm mb-5\">Read-only list. Current access is unchanged. Assign a role below (works from phone).</p>\n  <div class=\"ui-card overflow-x-auto\"><table class=\"ui-table ui-table--cards\">\n    <thead><tr><th>Username</th><th>Email</th><th>Phone</th><th>Assign role</th></tr></thead>\n    <tbody>\n    {}\n    </tbody></table></div>\n</div>", rows);
+            let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "legacy-admins",
+                "title": "Legacy Admins", "active": "user-roles", "body": body}));
+            format!("\n{out}\n")
+        }
+        "admin-cron-job-logs" => {
+            let job = get(&l, "job");
+            let label = string_of(job.get("label"));
+            let logs = get(&l, "logs").as_array().cloned().unwrap_or_default();
+            let en = get(&l, "lang").as_str() == Some("en");
+            let when = |v: Option<&Value>| if en { gb_datetime(v) } else { locale_date(v, false) };
+            let mut out = admin_layout(root, &l, lang, stamp, json!({"pageId": "cron-job-logs", "part": "open",
+                "title": format!("{label} — {}", t("acj_history")), "active": "cron-jobs",
+                "pageHeader": {"phTitle": format!("{label} — Execution History"), "phSubtitle": get(job, "description")}}));
+            out += &format!("\n  \n    \n    \n      \n      \n\n      <a class=\"dz44-1\" href=\"/admin/cron-jobs\"><i class=\"fas fa-arrow-left\"></i> {}</a>\n\n      <div class=\"ui-card\">\n        <div class=\"ui-card__head\">{}</div>\n        <div class=\"dz44-2\">\n          <table class=\"ui-table ui-table--cards\">\n            <thead><tr><th>{}</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th></tr></thead>\n            <tbody>\n              ",
+                te("admin_back_to_cron_monitor"),
+                esc(&json!(js_replace(&t("acj_all_runs"), "{n}", &logs.len().to_string()))),
+                te("admin_col_status"), te("admin_col_attempts"), te("admin_col_duration"),
+                te("admin_col_triggered_by"), te("admin_col_message"), te("admin_col_started"), te("admin_col_finished"));
+            if !logs.is_empty() {
+                out += "\n                ";
+                for log in &logs {
+                    out += &format!("\n                  <tr>\n                    <td><span class=\"ui-badge {}\">{}</span></td>\n                    <td>{}</td>\n                    <td>{}ms</td>\n                    <td class=\"dz44-3\">{}</td>\n                    <td class=\"dz44-4\">{}</td>\n                    <td class=\"dz44-3\">{}</td>\n                    <td class=\"dz44-3\">{}</td>\n                  </tr>\n                ",
+                        if get(log, "status").as_str() == Some("success") { "ui-badge--success" } else { "ui-badge--danger" },
+                        esc(get(log, "status")), esc(get(log, "attempts")), esc(get(log, "duration_ms")),
+                        esc(get(log, "triggered_by")), esc(get(log, "message")),
+                        esc(&json!(when(log.get("started_at")))),
+                        esc(&json!(if truthy(get(log, "finished_at")) { when(log.get("finished_at")) } else { "—".into() })));
+                }
+                out += "\n              ";
+            } else {
+                out += &format!("\n                <tr><td class=\"dz44-5\" colspan=\"7\">{}</td></tr>\n              ", te("admin_empty_job_logs"));
+            }
+            out += "\n            </tbody>\n          </table>\n        </div>\n      </div>\n\n    \n  \n";
+            out += &admin_layout(root, &l, lang, stamp, json!({"part": "close", "__resolved": get(&l, "__resolvedClose")}));
+            out + "\n"
+        }
+        "admin-user-roles" => {
+            let users = get(&l, "users").as_array().cloned().unwrap_or_default();
+            let roles = get(&l, "roles").as_array().cloned().unwrap_or_default();
+            let eh = |v: &Value| crate::admin_ui::escape_html(v);
+            let mut rows = String::new();
+            for u in &users {
+                let role_key = get(u, "role_key");
+                let badge = if truthy(role_key) {
+                    format!("<span class=\"ui-badge ui-badge--brand\">{}</span>", eh(role_key))
+                } else {
+                    format!("<span class=\"ui-badge ui-badge--danger\">{}</span>", t("admin_role_none"))
+                };
+                let options: String = roles.iter().map(|r| format!("<option value=\"{}\" {}>{}</option>",
+                    string_of(r.get("key")),
+                    if strict_eq(u.get("role_key"), r.get("key")) { "selected" } else { "" },
+                    eh(get(r, "name")))).collect();
+                rows += &format!("\n          <tr class=\"\">\n            <td class=\"\">{}</td>\n            <td class=\"is-muted\">{}</td>\n            <td class=\"\">{}</td>\n            <td class=\"\">\n              <form method=\"POST\" action=\"/admin/user-roles/{}/assign\" class=\"flex gap-2\">\n                <select name=\"role_key\" class=\"ui-select\" required>\n                  {}\n                  {}\n                </select>\n                <button type=\"submit\" class=\"ui-btn ui-btn--secondary ui-btn--sm\">{}</button>\n              </form>\n            </td>\n          </tr>\n        ",
+                    eh(get(u, "username")), eh(&json!(or(get(u, "email"), "-"))), badge,
+                    string_of(u.get("id")),
+                    if truthy(role_key) { String::new() } else { format!("<option value=\"\">{}</option>", t("admin_role_none")) },
+                    options, t("aur_save"));
+            }
+            if rows.is_empty() {
+                rows = format!("<tr><td colspan=\"4\" class=\"text-center is-center is-muted\">{}</td></tr>", t("aur_no_admins"));
+            }
+            let body = format!("\n<div class=\"max-w-4xl mx-auto\">\n  <div class=\"flex items-center justify-between mb-5\">\n    <a href=\"/admin/roles\" class=\"text-sm u-text-2\"><i class=\"fas fa-arrow-left\"></i> {}</a>\n  </div>\n\n  <form method=\"GET\" action=\"/admin/user-roles\" class=\"mb-5\">\n    <input type=\"text\" name=\"q\" value=\"{}\" placeholder=\"{}\" class=\"ui-input w-full md:w-80\">\n  </form>\n\n  <div class=\"ui-card overflow-x-auto\">\n    <table class=\"ui-table ui-table--cards\">\n      <thead><tr class=\"text-left is-muted\">\n        <th class=\"\">{}</th><th class=\"\">{}</th><th class=\"\">{}</th><th class=\"\">{}</th>\n      </tr></thead>\n      <tbody>\n        {}\n      </tbody>\n    </table>\n  </div>\n</div>\n",
+                t("aur_back_roles"), eh(get(&l, "search")), t("aur_search"),
+                t("ap5_username"), t("ap5_email"), t("aur_current_role"), t("aur_assign_role"), rows);
+            let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "user-roles",
+                "title": t("ap5_user_role_assignment"), "active": "user-roles", "body": body}));
+            format!("\n{out}\n")
+        }
+        "admin-2fa-verify" => {
+            let mut out = auth_shell(root, &l, lang, stamp, json!({"part": "open",
+                "authTitle": t("admin_title_2fa_verify"), "authIcon": "fa-shield-halved",
+                "authHeading": t("admin_2fa_verify_heading"),
+                "authText": js_replace(&t("a2f_verify_hint"), "{user}", &string_of(l.get("username")))}));
+            out += "\n\n      ";
+            if truthy(get(&l, "error")) {
+                out += &format!("\n      <div class=\"ui-alert ui-alert--danger u-mb-0\" role=\"alert\"><i class=\"fas fa-circle-exclamation\" aria-hidden=\"true\"></i><span>{}</span></div>\n      ", esc(get(&l, "error")));
+            }
+            out += &format!("\n\n      <form action=\"/admin/login/2fa\" method=\"POST\" class=\"adm-auth__form\" id=\"totpForm\">\n        <div class=\"ui-field\">\n          <label class=\"ui-label u-center\" for=\"totpToken\">{}</label>\n          <input id=\"totpToken\" class=\"ui-input adm-auth__otp\" type=\"text\" name=\"token\" inputmode=\"numeric\" pattern=\"[0-9]*\" maxlength=\"6\"\n                 autocomplete=\"one-time-code\" autofocus placeholder=\"······\">\n        </div>\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary ui-btn--block ui-btn--lg\" data-ui-busy>\n          <i class=\"fas fa-check\" aria-hidden=\"true\"></i><span>{}</span>\n        </button>\n      </form>\n\n      <button type=\"button\" class=\"adm-auth__link\" data-toggle-backup>{}</button>\n\n      <form action=\"/admin/login/2fa\" method=\"POST\" class=\"adm-auth__form\" id=\"backupForm\" hidden>\n        <div class=\"ui-field\">\n          <label class=\"ui-label\" for=\"backupCode\">{}</label>\n          <input id=\"backupCode\" class=\"ui-input adm-auth__otp\" type=\"text\" name=\"backupCode\" placeholder=\"XXXXX-XXXXX\" autocomplete=\"off\">\n        </div>\n        <button type=\"submit\" class=\"ui-btn ui-btn--secondary ui-btn--block\">{}</button>\n      </form>\n\n      <a href=\"/admin/login\" class=\"adm-auth__link\">{}</a>\n\n",
+                te("admin_2fa_authenticator_code"), te("admin_btn_verify"), te("admin_2fa_no_access"),
+                te("admin_backup_code"), te("admin_2fa_verify_backup"), te("admin_2fa_other_account"));
+            out + &auth_shell(root, &l, lang, stamp, json!({"part": "close", "authScripts": ["/js/views/admin-2fa-verify.js"]})) + "\n"
+        }
+
+        "navbar" => {
+            let user = get(&l, "user");
+            let lang_v = get(&l, "lang").as_str();
+            let sm_on = |k: &str| match l.get("features") { None => true, Some(f) => truthy(get(f, k)) };
+            let sm_money = !truthy(get(&l, "isAgentUser"));
+            let sm_links = get(&l, "communityLinks");
+            let sm_social: Vec<(&str, &str, String)> = [("Telegram", "fa-telegram", "telegram"), ("Facebook", "fa-facebook", "facebook")]
+                .iter().filter(|(_, _, k)| truthy(get(sm_links, k))).map(|(n, i, k)| (*n, *i, text(get(sm_links, k)))).collect();
+            let mut out = String::new();
+            out += "<style nonce=\"";
+            out += &esc(get(&l,"cspNonce"));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .sp1-4.sp1-4.sp1-4 { color: var(--text-accent); font-family: 'Teko', sans-serif; font-size: 1.8rem; letter-spacing: 1px; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .qq1-2 { display: flex; align-items: center; gap: 12px; }\n  .qq1-13 { position: relative; z-index: 1000; }\n  .qq1-14 { background: none; border: none; color: var(--text-main); font-size: 24px; cursor: pointer; padding: 0 12px; }\n  .qq1-16 { display: flex; gap: 8px; }\n  .side-menu .sm { min-height: 100%; display: flex; flex-direction: column; padding: calc(14px + env(safe-area-inset-top, 0px)) 0 calc(14px + env(safe-area-inset-bottom, 0px)); color: var(--text-main); }\n  .side-menu button.sm-x { align-self: flex-end; width: 40px; height: 40px; min-height: 0 !important; margin: 0 12px; padding: 0 !important; display: grid; place-items: center; border: 0 !important; background: none !important; box-shadow: none !important; color: var(--text-main) !important; font-size: 26px; cursor: pointer; }\n  .sm-user { display: flex; align-items: center; gap: 14px; padding: 2px 16px 0; }\n  .sm-av { flex: 0 0 68px; height: 68px; border-radius: 20px; display: grid; place-items: center; background: linear-gradient(135deg, #00d49a, #2fb2f0) center / cover no-repeat; color: #03181a !important; -webkit-text-fill-color: #03181a !important; font-size: 28px; font-weight: 800; text-decoration: none; }\n  .sm-id { min-width: 0; }\n  .sm-name { font-weight: 700; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n  .sm-bal { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; padding: 6px 6px 6px 14px; border-radius: 20px; background: rgba(127, 140, 150, .16); font-size: 17px; font-weight: 800; }\n  .side-menu .sm-bal button { width: 30px; height: 30px; min-width: 0; min-height: 0 !important; padding: 0 !important; display: grid; place-items: center; border: 0 !important; border-radius: 50%; background: none !important; box-shadow: none !important; color: var(--text-main) !important; font-size: 14px; cursor: pointer; }\n  .sm-money { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 18px 14px; border-bottom: 1px solid var(--border-glass); }\n  .side-menu a.sm-btn { display: grid; place-items: center; min-height: 46px; border-radius: 23px; font-size: 16px; font-weight: 800; text-decoration: none; background: rgba(127, 140, 150, .22); color: var(--text-main) !important; -webkit-text-fill-color: currentColor !important; }\n  .side-menu a.sm-btn.is-main { background: linear-gradient(100deg, #00d49a, #2fb2f0); color: #03181a !important; }\n  .sm-list { padding: 8px 0; }\n  .side-menu .sm-row { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 54px; padding: 6px 18px !important; border: 0 !important; border-radius: 0; background: none !important; box-shadow: none !important; font: inherit; font-size: 17px; font-weight: 600; text-align: left; text-decoration: none; color: var(--text-main) !important; cursor: pointer; list-style: none; }\n  .side-menu .sm-row:active { background: rgba(127, 140, 150, .16) !important; }\n  .side-menu .sm-row > i:first-child { flex: 0 0 30px; text-align: center; font-size: 23px; color: var(--text-main) !important; -webkit-text-fill-color: currentColor !important; }\n  .side-menu .sm-row > span:nth-child(2) { flex: 1; min-width: 0; }\n  .side-menu .sm-row .sm-go { font-size: 14px; opacity: .75; transition: transform .2s; }\n  .side-menu .sm-row::-webkit-details-marker { display: none; }\n  .side-menu details[open] .sm-go { transform: rotate(90deg); }\n  .side-menu .sm-row .sm-flag { flex: 0 0 30px; width: 30px; height: 30px; }\n  .sm-sub { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 2px 18px 12px 64px; }\n  .side-menu .sm-sub a { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; border-radius: 12px; font-size: 15px; font-weight: 700; text-decoration: none; color: var(--text-main) !important; background: rgba(127, 140, 150, .16); border: 1.5px solid transparent; }\n  .side-menu .sm-sub a.active { border-color: #14c9b0; }\n  .sm-sw { flex: 0 0 46px; height: 26px; border-radius: 13px; padding: 3px; background: rgba(127, 140, 150, .4); }\n  .sm-sw::before { content: ''; display: block; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .2s; }\n  body:not(.light-mode) .sm-sw { background: linear-gradient(100deg, #00d49a, #2fb2f0); }\n  body:not(.light-mode) .sm-sw::before { transform: translateX(20px); }\n  .side-menu a.sm-out { margin-top: auto; display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 60px; border-top: 1px solid var(--border-glass); font-size: 20px; font-weight: 800; text-decoration: none; color: var(--text-main) !important; }\n  .nav-icon-link .nav-count { position: absolute; top: -5px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: #e5262f; color: #fff !important; -webkit-text-fill-color: #fff !important; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; }\n</style>\n";
+            out += "\n<div class=\"side-menu\" id=\"sideMenu\">\n  <div class=\"sm\">\n    <button type=\"button\" class=\"sm-x\" id=\"lvClose\" aria-label=\"";
+            out += &te("ann_close");
+            out += "\"><i class=\"fas fa-xmark\" aria-hidden=\"true\"></i></button>\n    ";
+            if truthy(user) {
+                out += "\n    <div class=\"sm-user\">\n      <a class=\"sm-av\" href=\"/profile\" aria-label=\"";
+                out += &te("menu_profile");
+                out += "\" ";
+                if truthy(get(user,"avatar")) {
+                    out += "data-sm-avatar=\"";
+                    out += &esc(get(user,"avatar"));
+                    out += "\"";
+                }
+                out += ">";
+                out += &esc(&json!(if truthy(get(user,"avatar")) { String::new() } else { text(get(user,"username")).chars().next().map(|c| c.to_uppercase().collect::<String>()).unwrap_or_default() }));
+                out += "</a>\n      <div class=\"sm-id\">\n        <div class=\"sm-name\">";
+                out += &esc(get(user,"username"));
+                out += "</div>\n        <div class=\"sm-bal\"><span>৳ <span class=\"js-balance\">";
+                out += &esc(&json!(locale_num(user.get("coins"), lang_v == Some("en"))));
+                out += "</span></span><button type=\"button\" data-navbar-action=\"refresh-balance\" aria-label=\"";
+                out += &te("refresh");
+                out += "\"><i class=\"fas fa-sync-alt\" aria-hidden=\"true\"></i></button></div>\n      </div>\n    </div>\n    ";
+                if sm_money {
+                    out += "\n    <div class=\"sm-money\">\n      ";
+                    if sm_on("deposit") {
+                        out += "<a class=\"sm-btn\" href=\"/payment/deposit\">";
+                        out += &te("menu_deposit");
+                        out += "</a>";
+                    }
+                    out += "\n      ";
+                    if sm_on("withdrawal") {
+                        out += "<a class=\"sm-btn is-main\" href=\"/payment/withdraw\">";
+                        out += &te("menu_withdraw");
+                        out += "</a>";
+                    }
+                    out += "\n    </div>\n    ";
+                }
+                out += "\n    ";
+            } else {
+                out += "\n    <div class=\"sm-money\">\n      <a class=\"sm-btn\" href=\"/login\">";
+                out += &te("login");
+                out += "</a>\n      <a class=\"sm-btn is-main\" href=\"/register\">";
+                out += &te("register");
+                out += "</a>\n    </div>\n    ";
+            }
+            out += "\n    <div class=\"sm-list\">\n      ";
+            if sm_money && sm_on("deposit") {
+                out += "<a class=\"sm-row\" href=\"/payment/deposit\"><i class=\"fas fa-building-columns\" aria-hidden=\"true\"></i><span>";
+                out += &te("menu_deposit");
+                out += "</span></a>";
+            }
+            out += "\n      ";
+            if sm_money && sm_on("withdrawal") {
+                out += "<a class=\"sm-row\" href=\"/payment/withdraw\"><i class=\"fas fa-money-bill-transfer\" aria-hidden=\"true\"></i><span>";
+                out += &te("menu_withdraw");
+                out += "</span></a>";
+            }
+            out += "\n      ";
+            if sm_money && sm_on("referral") {
+                out += "<a class=\"sm-row\" href=\"/extra/invitation\"><i class=\"fas fa-share\" aria-hidden=\"true\"></i><span>";
+                out += &te("sm_share");
+                out += "</span><i class=\"fas fa-chevron-right sm-go\" aria-hidden=\"true\"></i></a>";
+            }
+            out += "\n      <a class=\"sm-row\" href=\"/profile/history\"><i class=\"fas fa-file-invoice\" aria-hidden=\"true\"></i><span>";
+            out += &te("sm_history");
+            out += "</span><i class=\"fas fa-chevron-right sm-go\" aria-hidden=\"true\"></i></a>\n      ";
+            if sm_money && sm_on("live_chat") {
+                out += "<a class=\"sm-row\" href=\"/chat\"><i class=\"fas fa-headset\" aria-hidden=\"true\"></i><span>";
+                out += &te("sm_service");
+                out += "</span><i class=\"fas fa-chevron-right sm-go\" aria-hidden=\"true\"></i></a>";
+            }
+            out += "\n      ";
+            if !sm_social.is_empty() {
+                out += "\n      <details>\n        <summary class=\"sm-row\"><i class=\"fas fa-circle-nodes\" aria-hidden=\"true\"></i><span>";
+                out += &te("sm_social");
+                out += "</span><i class=\"fas fa-chevron-right sm-go\" aria-hidden=\"true\"></i></summary>\n        <div class=\"sm-sub\">";
+                for x in &sm_social {
+                    out += "<a href=\"";
+                    out += &esc(&json!(x.2));
+                    out += "\" target=\"_blank\" rel=\"noopener noreferrer\"><i class=\"fab ";
+                    out += &esc(&json!(x.1));
+                    out += "\" aria-hidden=\"true\"></i>";
+                    out += &esc(&json!(x.0));
+                    out += "</a>";
+                }
+                out += "</div>\n      </details>\n      ";
+            }
+            out += "\n      ";
+            if !truthy(get(&l,"inApp")) {
+                out += "<a class=\"sm-row\" href=\"/app/update\"><i class=\"fas fa-download\" aria-hidden=\"true\"></i><span>";
+                out += &te("hp_app_btn");
+                out += "</span><i class=\"fas fa-chevron-right sm-go\" aria-hidden=\"true\"></i></a>";
+            }
+            out += "\n      <details>\n        <summary class=\"sm-row\">";
+            if lang_v == Some("en") {
+                out += "<svg class=\"sm-flag\" viewBox=\"0 0 30 30\" aria-hidden=\"true\"><clipPath id=\"smf\"><circle cx=\"15\" cy=\"15\" r=\"15\"/></clipPath><g clip-path=\"url(#smf)\"><path fill=\"#012169\" d=\"M0 0h30v30H0z\"/><path stroke=\"#fff\" stroke-width=\"6\" d=\"M0 0l30 30M30 0L0 30\"/><path stroke=\"#c8102e\" stroke-width=\"2.4\" d=\"M0 0l30 30M30 0L0 30\"/><path stroke=\"#fff\" stroke-width=\"9\" d=\"M15 0v30M0 15h30\"/><path stroke=\"#c8102e\" stroke-width=\"5\" d=\"M15 0v30M0 15h30\"/></g></svg>";
+            } else {
+                out += "<svg class=\"sm-flag\" viewBox=\"0 0 30 30\" aria-hidden=\"true\"><circle cx=\"15\" cy=\"15\" r=\"15\" fill=\"#006a4e\"/><circle cx=\"13.5\" cy=\"15\" r=\"6.4\" fill=\"#f42a41\"/></svg>";
+            }
+            out += "<span>";
+            out += &te(if lang_v == Some("en") { "sm_lang_en" } else { "sm_lang_bn" });
+            out += "</span><i class=\"fas fa-chevron-right sm-go\" aria-hidden=\"true\"></i></summary>\n        <div class=\"sm-sub\"><a href=\"/lang/bn\" class=\"";
+            out += &esc(&json!(if lang_v == Some("en") { "" } else { "active" }));
+            out += "\">";
+            out += &te("sm_lang_bn");
+            out += "</a><a href=\"/lang/en\" class=\"";
+            out += &esc(&json!(if lang_v == Some("en") { "active" } else { "" }));
+            out += "\">";
+            out += &te("sm_lang_en");
+            out += "</a></div>\n      </details>\n      <button type=\"button\" class=\"sm-row\" id=\"theme-toggle-side\"><i class=\"fas fa-moon nav-theme-icon\" aria-hidden=\"true\"></i><span>";
+            out += &te("sm_dark");
+            out += "</span><span class=\"sm-sw\" aria-hidden=\"true\"></span></button>\n      ";
+            if truthy(user) && get(user,"role").as_str() == Some("admin") {
+                out += "<a class=\"sm-row\" href=\"/admin\"><i class=\"fas fa-gear\" aria-hidden=\"true\"></i><span>";
+                out += &te("menu_admin");
+                out += "</span><i class=\"fas fa-chevron-right sm-go\" aria-hidden=\"true\"></i></a>";
+            }
+            out += "\n    </div>\n    ";
+            if truthy(user) {
+                out += "<a href=\"/logout\" class=\"sm-out\" data-confirm=\"";
+                out += &te("auth_logout_confirm_body");
+                out += "\" data-confirm-danger data-confirm-ok=\"";
+                out += &te("auth_logout_confirm_button");
+                out += "\"><i class=\"fas fa-right-from-bracket\" aria-hidden=\"true\"></i>";
+                out += &te("logout");
+                out += "</a>";
+            }
+            out += "\n  </div>\n</div>\n\n<div class=\"menu-overlay\" id=\"menuOverlay\"></div>\n\n\n";
+            if get(&l,"currentPage").as_str() == Some("home") {
+                out += "\n<nav class=\"navbar qq1-13\">\n  <div class=\"qq1-2\">\n    <button class=\"qq1-14\" data-navbar-action=\"toggle-menu\"><i class=\"fas fa-bars\"></i></button>\n    <a href=\"/\" class=\"nav-brand brand-link sp1-4\" aria-label=\"";
+                out += &esc(get(&l,"siteName"));
+                out += "\"><picture><source srcset=\"/images/brand/bet420-wordmark.webp\" type=\"image/webp\"><img class=\"brand-logo brand-logo--nav\" src=\"/images/brand/bet420-wordmark.png\" width=\"720\" height=\"239\" alt=\"";
+                out += &esc(get(&l,"siteName"));
+                out += "\" decoding=\"async\"></picture></a>\n  </div>\n  <div class=\"qq1-2\">\n        \n\n    ";
+                if truthy(user) {
+                    out += "\n      <!-- User Elements -->\n      ";
+                    out += "\n      <div class=\"nav-balance-box\">\n        <span class=\"nav-balance-currency\">৳</span>\n        <span class=\"js-balance\">";
+                    out += &esc(&json!(locale_num(user.get("coins"), lang_v != Some("bn"))));
+                    out += "</span>\n        ";
+                    if !truthy(get(&l,"isAgentUser")) && sm_on("deposit") {
+                        out += "\n        <a href=\"/payment/deposit\" class=\"nav-balance-add\" aria-label=\"";
+                        out += &te("deposit");
+                        out += "\"><i class=\"fas fa-plus\"></i></a>\n        ";
+                    }
+                    out += "\n      </div>\n      <button data-navbar-action=\"refresh-balance\" class=\"nav-refresh-btn\" id=\"refreshBtn\" aria-label=\"";
+                    out += &te("refresh");
+                    out += "\">\n        <i class=\"fas fa-sync-alt\"></i>\n      </button>\n\n      ";
+                    out += "\n      ";
+                    if sm_on("notifications") {
+                        out += "\n      <a href=\"/notifications\" class=\"nav-icon-link\" aria-label=\"";
+                        out += &te("sm_messages");
+                        out += "\">\n        <i class=\"fas fa-envelope\" aria-hidden=\"true\"></i>\n        <span class=\"nav-count\" data-badge=\"inbox\" style=\"display:none;\"></span>\n      </a>\n      ";
+                    }
+                    out += "\n    ";
+                } else {
+                    out += "\n      <!-- Auth Buttons -->\n      <div class=\"qq1-16\">\n        <a href=\"/login\" class=\"nav-btn-auth nav-btn-login\">";
+                    out += &te("login");
+                    out += "</a>\n        <a href=\"/register\" class=\"nav-btn-auth nav-btn-register\">";
+                    out += &te("register");
+                    out += "</a>\n      </div>\n    ";
+                }
+                out += "\n  </div>\n</nav>\n";
+            }
+            out += "\n\n<script src=\"/js/views/partials-navbar.js\"></script>\n";
+            out
+        }
+        "rules" => {
+            let mut out = String::new();
+            out += &render(root, "head", locals_json, lang, stamp);
+            out += "\n<style nonce=\"";
+            out += &esc(get(&l,"cspNonce"));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz86-1 { color: var(--text-muted); font-size: 12px; margin-bottom: 24px; }\n  .dz86-2 { color: var(--text-main); font-size: 14px; line-height: 1.8; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). A declaration was moved only when no !important rule in\n     the site CSS can match this element for that property. */\n  .ix86-1 { padding: 20px; padding-bottom: 100px; max-width: 700px; margin: 20px auto; border-radius: 15px; }\n  .ix86-2 { color: var(--text-accent); font-size: 24px; font-weight: 800; margin-bottom: 6px; }\n  .ix86-3 { color: var(--text-accent); font-size: 16px; margin: 20px 0 8px; }\n</style>\n\n";
+            out += &render(root, "navbar", locals_json, lang, stamp);
+            out += "\n\n<div class=\"glass-card ix86-1\">\n  <h1 class=\"ix86-2\">";
+            out += &te("rules_page_title");
+            out += "</h1>\n  <p class=\"dz86-1\">";
+            out += &te("rules_updated_date");
+            out += "</p>\n\n  <div class=\"dz86-2\">\n    <h3 class=\"ix86-3\">";
+            out += &te("rules_sec1_h");
+            out += "</h3>\n    <p>";
+            out += &te("rules_sec1_p");
+            out += "</p>\n\n    <h3 class=\"ix86-3\">";
+            out += &te("rules_sec2_h");
+            out += "</h3>\n    <p>";
+            out += &te("rules_sec2_p");
+            out += "</p>\n\n    <h3 class=\"ix86-3\">";
+            out += &te("rules_sec3_h");
+            out += "</h3>\n    <p>";
+            out += &te("rules_sec3_p");
+            out += "</p>\n\n    <h3 class=\"ix86-3\">";
+            out += &te("rules_sec4_h");
+            out += "</h3>\n    <p>";
+            out += &te("rules_sec4_p");
+            out += "</p>\n  </div>\n</div>\n\n";
+            out += &render(root, "bottom-nav", locals_json, lang, stamp);
+            out += "\n";
+            out
+        }
+        "privacy" => {
+            let mut out = String::new();
+            out += &render(root, "head", locals_json, lang, stamp);
+            out += "\n<style nonce=\"";
+            out += &esc(get(&l,"cspNonce"));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz1-1 { color: var(--text-muted); font-size: 12px; margin-bottom: 24px; }\n  .dz1-2 { padding: 20px; line-height: 1.7; color: var(--text-muted); }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). A declaration was moved only when no !important rule in\n     the site CSS can match this element for that property. */\n  .ix1-1 { padding: 16px; padding-bottom: 100px; max-width: 800px; margin: 0 auto; }\n  .ix1-2 { color: var(--text-accent); font-size: 24px; font-weight: 800; margin-bottom: 6px; }\n  .ix1-3 { color: var(--text-accent); font-size: 16px; margin: 20px 0 8px; }\n</style>\n\n";
+            out += &render(root, "navbar", locals_json, lang, stamp);
+            out += "\n\n<div class=\"container ix1-1\">\n  <h1 class=\"ix1-2\">";
+            out += &te("privacy_page_title");
+            out += "</h1>\n  <p class=\"dz1-1\">";
+            out += &te("privacy_updated_date");
+            out += "</p>\n\n  <div class=\"glass-card dz1-2\">\n    <h3 class=\"ix1-3\">";
+            out += &te("privacy_sec1_h");
+            out += "</h3>\n    <p>";
+            out += &te("privacy_sec1_p");
+            out += "</p>\n\n    <h3 class=\"ix1-3\">";
+            out += &te("privacy_sec2_h");
+            out += "</h3>\n    <p>";
+            out += &te("privacy_sec2_p");
+            out += "</p>\n\n    <h3 class=\"ix1-3\">";
+            out += &te("privacy_sec3_h");
+            out += "</h3>\n    <p>";
+            out += &te("privacy_sec3_p");
+            out += "</p>\n\n    <h3 class=\"ix1-3\">";
+            out += &te("privacy_sec4_h");
+            out += "</h3>\n    <p>";
+            out += &te("privacy_sec4_p");
+            out += "</p>\n\n    <h3 class=\"ix1-3\">";
+            out += &te("privacy_sec5_h");
+            out += "</h3>\n    <p>";
+            out += &te("privacy_sec5_p");
+            out += "</p>\n  </div>\n</div>\n\n";
+            out += &render(root, "bottom-nav", locals_json, lang, stamp);
+            out += "\n</body>\n</html>\n";
+            out
+        }
+        "terms" => {
+            let mut out = String::new();
+            out += &render(root, "head", locals_json, lang, stamp);
+            out += "\n<style nonce=\"";
+            out += &esc(get(&l,"cspNonce"));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz101-1 { color: var(--text-muted); font-size: 12px; margin-bottom: 24px; }\n  .dz101-2 { color: var(--text-main); font-size: 14px; line-height: 1.8; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). A declaration was moved only when no !important rule in\n     the site CSS can match this element for that property. */\n  .ix101-1 { padding: 20px; padding-bottom: 100px; max-width: 700px; margin: 20px auto; border-radius: 15px; }\n  .ix101-2 { color: var(--text-accent); font-size: 24px; font-weight: 800; margin-bottom: 6px; }\n  .ix101-3 { color: var(--text-accent); font-size: 16px; margin: 20px 0 8px; }\n</style>\n\n";
+            out += &render(root, "navbar", locals_json, lang, stamp);
+            out += "\n\n<div class=\"glass-card ix101-1\">\n  <h1 class=\"ix101-2\">";
+            out += &te("terms_page_title");
+            out += "</h1>\n  <p class=\"dz101-1\">";
+            out += &te("terms_updated_date");
+            out += "</p>\n\n  <div class=\"dz101-2\">\n    <h3 class=\"ix101-3\">";
+            out += &te("terms_sec1_h");
+            out += "</h3>\n    <p>";
+            out += &te("terms_sec1_p");
+            out += "</p>\n\n    <h3 class=\"ix101-3\">";
+            out += &te("terms_sec2_h");
+            out += "</h3>\n    <p>";
+            out += &te("terms_sec2_p");
+            out += "</p>\n\n    <h3 class=\"ix101-3\">";
+            out += &te("terms_sec3_h");
+            out += "</h3>\n    <p>";
+            out += &te("terms_sec3_p");
+            out += "</p>\n\n    <h3 class=\"ix101-3\">";
+            out += &te("terms_sec4_h");
+            out += "</h3>\n    <p>";
+            out += &te("terms_sec4_p");
+            out += "</p>\n\n    <h3 class=\"ix101-3\">";
+            out += &te("terms_sec5_h");
+            out += "</h3>\n    <p>";
+            out += &te("terms_sec5_p");
+            out += "</p>\n\n    <h3 class=\"ix101-3\">";
+            out += &te("terms_sec6_h");
+            out += "</h3>\n    <p>";
+            out += &te("terms_sec6_p");
+            out += "</p>\n  </div>\n</div>\n\n";
+            out += &render(root, "bottom-nav", locals_json, lang, stamp);
+            out += "\n";
+            out
+        }
+        "app-update" => {
+            let mut out = String::new();
+            out += &render(root, "head", locals_json, lang, stamp);
+            out += "\n";
+            out += &render(root, "navbar", locals_json, lang, stamp);
+            out += "\n<style nonce=\"";
+            out += &esc(get(&l,"cspNonce"));
+            out += "\">\n  body .container.apd { max-width: 480px; margin: 0 auto; padding: 24px 16px 100px !important; text-align: center; }\n  .apd img { width: 96px; height: 96px; border-radius: 22px; }\n  .apd h1 { font-size: 20px; margin: 14px 0 6px; color: var(--text-main); }\n  .apd-sub { font-size: 14px; color: var(--text-muted); margin: 0 0 20px; }\n  .apd-btn { display: block; padding: 15px; border-radius: 12px; background: linear-gradient(90deg,#f59e0b,#fbbf24); color: #000; font-weight: 800; text-decoration: none; }\n  .apd-btn[aria-disabled] { opacity: .55; }\n</style>\n<div class=\"container apd\">\n  <img src=\"/icon-192.png\" alt=\"\" width=\"96\" height=\"96\">\n  <h1>";
+            out += &te("app_name");
+            out += "</h1>\n  <p class=\"apd-sub\">";
+            out += &te("app_desc");
+            out += "</p>\n  ";
+            if truthy(get(&l,"release")) {
+                out += "\n  <a class=\"apd-btn\" href=\"/app/bet420.apk?v=";
+                out += &esc(get(get(&l,"release"),"version"));
+                out += "\" download>📥 ";
+                out += &te("app_download_android");
+                out += "</a>\n  ";
+            } else {
+                out += "\n  <div class=\"apd-btn\" aria-disabled=\"true\">📥 ";
+                out += &te("app_download_android");
+                out += "</div>\n  <p class=\"apd-sub\">";
+                out += &te("app_coming_soon");
+                out += "</p>\n  ";
+            }
+            out += "\n  ";
+            out += &render(root, "app-steps", locals_json, lang, stamp);
+            out += "\n</div>\n";
+            out += &render(root, "bottom-nav", locals_json, lang, stamp);
+            out += "\n</body></html>\n";
+            out
+        }
+        "reset-password" => {
+            let mut out = String::new();
+            out += &render(root, "head", locals_json, lang, stamp);
+            out += "\n<style nonce=\"";
+            out += &esc(get(&l,"cspNonce"));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz98-1 { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg-dark); }\n  .dz98-2 { width: 100%; max-width: 400px; padding: 1rem; }\n  .dz98-3 { width: 100%; justify-content: center; padding: 12px; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im99-1 { justify-content: center; font-size: 1.2rem; }\n</style>\n\n<div class=\"dz98-1\">\n  <div class=\"dz98-2\">\n    <div class=\"card glass\">\n      <div class=\"card-header im99-1\">";
+            out += &te("set_new_password_title");
+            out += "</div>\n      <div class=\"card-body\">\n        ";
+            out += &render(root, "flash", locals_json, lang, stamp);
+            out += "\n        <form action=\"/reset-password/";
+            out += &esc(get(&l,"token"));
+            out += "\" method=\"POST\">\n          <div class=\"form-group\">\n            <label class=\"form-label\">";
+            out += &te("new_password");
+            out += "</label>\n            <input type=\"password\" name=\"password\" class=\"form-input\" placeholder=\"";
+            out += &te("min_6_chars");
+            out += "\" required minlength=\"8\">\n          </div>\n          <div class=\"form-group\">\n            <label class=\"form-label\">";
+            out += &te("confirm_password_label");
+            out += "</label>\n            <input type=\"password\" name=\"confirmPassword\" class=\"form-input\" placeholder=\"••••••••\" required minlength=\"8\">\n          </div>\n          <button type=\"submit\" class=\"btn btn-primary dz98-3\">";
+            out += &te("save_password");
+            out += "</button>\n        </form>\n      </div>\n    </div>\n  </div>\n</div>\n";
+            out
+        }
+        "extra-faq" => {
+            let mut out = render(root, "head", locals_json, lang, stamp);
+out += "\n<style nonce=\"";
+out += &(esc(get(&l,"cspNonce")));
+out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz50-1 { color: var(--text-muted); }\n  .dz50-2 { margin-bottom: 12px; padding: 15px; }\n  .dz50-3 { margin-top: 8px; color: var(--text-muted); }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im50-1 { padding-top: 20px; }\n  .im50-2 { margin-top: 8px; }\n</style>\n\n";
+            out += &render(root, "navbar", locals_json, lang, stamp);
+out += "\n\n<div class=\"container im50-1\">\n  <h2>❓ ";
+out += &(te("faq_heading"));
+out += "</h2>\n  <p class=\"dz50-1\">";
+out += &(te("faq_intro"));
+out += "</p>\n\n  <div class=\"card dz50-2\">\n    <strong>💰 ";
+out += &(te("faq_q_deposit"));
+out += "</strong>\n    <p class=\"dz50-3\">";
+out += &(te("faq_a_deposit"));
+out += "</p>\n  </div>\n\n  <div class=\"card dz50-2\">\n    <strong>🏦 ";
+out += &(te("faq_q_withdraw"));
+out += "</strong>\n    <p class=\"dz50-3\">";
+out += &(te("faq_a_withdraw"));
+out += "</p>\n  </div>\n\n  <div class=\"card dz50-2\">\n    <strong>⏱️ ";
+out += &(te("faq_q_timing"));
+out += "</strong>\n    <p class=\"dz50-3\">";
+out += &(te("faq_a_timing"));
+out += "</p>\n  </div>\n\n  <div class=\"card dz50-2\">\n    <strong>🎁 ";
+out += &(te("faq_q_daily_bonus"));
+out += "</strong>\n    <p class=\"dz50-3\">";
+out += &(te("faq_a_daily_bonus"));
+out += "</p>\n  </div>\n\n  <div class=\"card dz50-2\">\n    <strong>🎮 ";
+out += &(te("faq_q_winnings"));
+out += "</strong>\n    <p class=\"dz50-3\">";
+out += &(te("faq_a_winnings"));
+out += "</p>\n  </div>\n\n  <div class=\"card dz50-2\">\n    <strong>🔒 ";
+out += &(te("faq_q_security"));
+out += "</strong>\n    <p class=\"dz50-3\">";
+out += &(te("faq_a_security"));
+out += "</p>\n  </div>\n\n  <div class=\"card dz50-2\">\n    <strong>💬 ";
+out += &(te("faq_q_more_help"));
+out += "</strong>\n    <p class=\"dz50-3\">";
+out += &(te("faq_a_more_help"));
+out += "</p>\n    <a href=\"/profile/chat\" class=\"btn btn-success btn-sm im50-2\">💬 ";
+out += &(te("faq_live_chat"));
+out += "</a>\n  </div>\n\n</div>\n\n";
+            out += &render(root, "bottom-nav", locals_json, lang, stamp);
+out += "\n";
+            out
+        }
+
+        "tickets-index" => {
+            let events = get(&l, "events").as_array().cloned().unwrap_or_default();
+            let mut out = render(root, "head", locals_json, lang, stamp);
+out += "\n";
+            out += &render(root, "navbar", locals_json, lang, stamp);
+out += "\n\n";
+out += "\n<style nonce=\"";
+out += &(esc(get(&l,"cspNonce")));
+out += "\">\n  .tk-wrap { padding: 14px 12px 90px; }\n  .tk-title { font-size: 1.5rem; font-weight: 800; margin-bottom: 14px; }\n  .tk-card { display: block; text-decoration: none; background: var(--bg-card);\n    border: 1px solid var(--border-glass); border-radius: 14px;\n    overflow: hidden; margin-bottom: 12px; }\n  .tk-banner { width: 100%; aspect-ratio: 16/6; object-fit: cover; display: block; }\n  .tk-body { padding: 12px 14px; }\n  .tk-name { font-size: 15px; font-weight: 700; color: var(--text-main); }\n  .tk-sub { font-size: 12px; color: var(--text-muted); margin-top: 3px; }\n  .tk-row { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }\n  .tk-price { font-size: 14px; font-weight: 700; color: var(--gold); }\n  .tk-left { font-size: 11px; color: var(--text-muted); }\n  .tk-empty { text-align: center; padding: 48px 16px; color: var(--text-muted); font-size: 13px; }\n</style>\n\n<div class=\"tk-wrap\">\n  <div class=\"tk-title\">";
+out += &(te("menu_tickets"));
+out += "</div>\n\n  ";
+            if events.is_empty() {
+out += "\n    <div class=\"tk-empty\">";
+out += &(te("tickets_no_events"));
+out += "</div>\n  ";
+            }
+out += "\n\n  ";
+            for e in &events {
+out += "\n    <a class=\"tk-card\" href=\"/tickets/event/";
+out += &(esc(get(e,"id")));
+out += "\">\n      ";
+                if truthy(get(e, "banner_url")) {
+out += "<img class=\"tk-banner\" src=\"";
+out += &(esc(get(e,"banner_url")));
+out += "\" alt=\"\" aria-hidden=\"true\" loading=\"lazy\">";
+                }
+out += "\n      <div class=\"tk-body\">\n        <div class=\"tk-name\">";
+out += &(esc(get(e,"title")));
+out += "</div>\n        <div class=\"tk-sub\">\n          ";
+out += &(esc(&json!(or(get(e,"competition"), ""))));
+out += &(esc(&json!(if truthy(get(e,"competition")) && truthy(get(e,"venue")) { " · " } else { "" })));
+out += &(esc(&json!(or(get(e,"venue"), ""))));
+out += "\n        </div>\n        <div class=\"tk-sub\">";
+out += &(esc(&json!(gb_datetime(e.get("event_date")))));
+out += "</div>\n        <div class=\"tk-row\">\n          <span class=\"tk-price\">৳ ";
+out += &(esc(&json!(locale_num(e.get("min_price"), true))));
+out += "+</span>\n          <span class=\"tk-left\">";
+out += &(esc(&json!(num_str(js_num(e.get("available"))))));
+out += " ";
+out += &(te("tickets_available"));
+out += "</span>\n        </div>\n      </div>\n    </a>\n  ";
+            }
+out += "\n</div>\n\n";
+            out += &render(root, "bottom-nav", locals_json, lang, stamp);
+out += "\n</body>\n</html>\n";
+            out
+        }
+
+        "profile-feedback-page" => {
+            let mut out = render(root, "head", locals_json, lang, stamp);
+out += "\n<style nonce=\"";
+out += &(esc(get(&l,"cspNonce")));
+out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz79-1 { padding: 16px; padding-bottom: 100px; }\n  .dz79-2 { color: var(--text-main); text-decoration: none; font-size: 20px; }\n  .dz79-3 { color: var(--text-main); font-size: 18px; font-weight: bold; }\n  .dz79-4 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 20px; border: 1px solid rgba(255,255,255,0.1); }\n  .dz79-5 { display: flex; flex-direction: column; gap: 12px; }\n  .dz79-6 { color: var(--text-muted); font-size: 13px; display: block; margin-bottom: 6px; }\n  .dz79-7 { width: 100%; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 12px; color: var(--text-main); font-size: 14px; outline: none; resize: none; }\n  .dz79-8 { background: linear-gradient(90deg,#f59e0b,#fbbf24); color: #000; border: none; border-radius: 8px; padding: 12px; font-size: 16px; font-weight: bold; cursor: pointer; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im80-1 { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }\n</style>\n\n<div class=\"container dz79-1\">\n  <div class=\"im80-1\">\n    <a class=\"dz79-2\" href=\"/profile\" data-back>←</a>\n    <h1 class=\"dz79-3\">💬 ";
+out += &(te("fb_page_title"));
+out += "</h1>\n  </div>\n\n  ";
+            out += &render(root, "flash", locals_json, lang, stamp);
+out += "\n\n  <div class=\"dz79-4\">\n    <form class=\"dz79-5\" action=\"/profile/feedback\" method=\"POST\" id=\"feedback-form\">\n      <div>\n        <label class=\"dz79-6\">";
+out += &(te("fb_label"));
+out += "</label>\n        <textarea class=\"dz79-7\" name=\"message\" id=\"feedback-message\" required rows=\"6\" placeholder=\"";
+out += &(te("fb_placeholder"));
+out += "\"></textarea>\n      </div>\n      <button class=\"dz79-8\" type=\"submit\" id=\"feedback-submit\">\n        ";
+out += &(te("prof_deposit"));
+out += "\n      </button>\n    </form>\n  </div>\n</div>\n";
+            out += &render(root, "navbar", locals_json, lang, stamp);
+out += "\n\n<script src=\"/js/content-filter.js\"></script>\n<script src=\"/js/views/profile-feedback.js\"></script>\n";
+            out
+        }
+
+        "profile-app-download-page" => {
+            let mut out = render(root, "head", locals_json, lang, stamp);
+out += "\n<style nonce=\"";
+out += &(esc(get(&l,"cspNonce")));
+out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz81-1 { padding: 16px; padding-bottom: 100px; text-align: center; }\n  .dz81-2 { color: var(--text-main); text-decoration: none; font-size: 20px; }\n  .dz81-3 { color: var(--text-main); font-size: 18px; font-weight: bold; }\n  .dz81-4 { background: rgba(255,255,255,0.05); border-radius: 20px; padding: 40px 20px; border: 1px solid rgba(255,255,255,0.1); margin-top: 20px; }\n  .dz81-5 { color: var(--text-main); font-size: 18px; font-weight: bold; margin-bottom: 8px; }\n  .dz81-6 { color: var(--text-muted); font-size: 14px; margin-bottom: 24px; }\n  .dz81-7 { display: block; background: linear-gradient(90deg,#f59e0b,#fbbf24); opacity: 0.6; color: #000; padding: 14px; border-radius: 12px; font-weight: bold; margin-bottom: 12px; cursor: not-allowed; }\n  .dz81-9 { display: block; background: linear-gradient(90deg,#f59e0b,#fbbf24); color: #000; padding: 14px; border-radius: 12px; font-weight: bold; text-decoration: none; }\n  .dz81-8 { color: var(--text-muted); font-size: 12px; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im82-1 { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; text-align: left; }\n  .im82-2 { font-size: 64px; margin-bottom: 20px; }\n</style>\n\n<div class=\"container dz81-1\">\n  <div class=\"im82-1\">\n    <a class=\"dz81-2\" href=\"/profile\" data-back>←</a>\n    <h1 class=\"dz81-3\">📱 ";
+out += &(te("app_title"));
+out += "</h1>\n  </div>\n\n  <div class=\"dz81-4\">\n    <div class=\"im82-2\">📲</div>\n    <div class=\"dz81-5\">";
+out += &(te("app_name"));
+out += "</div>\n    <div class=\"dz81-6\">";
+out += &(te("app_desc"));
+out += "</div>\n\n    ";
+            if truthy(get(&l, "release")) {
+out += "\n    <a class=\"dz81-9\" href=\"/app/bet420.apk?v=";
+out += &(esc(get(get(&l,"release"),"version")));
+out += "\" download>📥 ";
+out += &(te("app_download_android"));
+out += "</a>\n    ";
+            } else {
+out += "\n    <div class=\"dz81-7\" aria-disabled=\"true\">\n      📥 ";
+out += &(te("app_download_android"));
+out += "\n    </div>\n    <div class=\"dz81-8\">";
+out += &(te("app_coming_soon"));
+out += "</div>\n    ";
+            }
+out += "\n    ";
+            out += &render(root, "app-steps", locals_json, lang, stamp);
+out += "\n  </div>\n</div>\n";
+            out += &render(root, "navbar", locals_json, lang, stamp);
+out += "\n";
+            out
+        }
+
+        "news-detail" => {
+            let article = get(&l, "article");
+            let related = get(&l, "related").as_array().cloned().unwrap_or_default();
+            let mut out = render(root, "head", locals_json, lang, stamp);
+out += "\n<style nonce=\"";
+out += &(esc(get(&l,"cspNonce")));
+out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz103-1 { width: 100%; max-height: 400px; object-fit: cover; }\n  .dz103-2 { display: flex; gap: 1rem; font-size: .8rem; color: var(--muted); margin-bottom: 1.5rem; }\n  .dz103-3 { line-height: 1.8; color: var(--text); }\n  .dz103-4 { padding: 0; }\n  .dz103-5 { padding: 1rem; color: var(--muted); font-size: .9rem; }\n  .dz103-6 { display: block; padding: .75rem 1rem; border-bottom: 1px solid var(--border); text-decoration: none; color: var(--text); }\n  .dz103-7 { font-size: .75rem; color: var(--muted); margin-top: 3px; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im104-1 { font-size: 1.6rem; font-weight: 800; margin-bottom: .75rem; }\n  .im104-2 { font-size: .85rem; font-weight: 600; }\n</style>\n\n";
+            out += &render(root, "navbar", locals_json, lang, stamp);
+out += "\n<div class=\"container page\">\n  <div class=\"layout-main\">\n    <div>\n      <div class=\"card\">\n        ";
+            if truthy(get(article, "image")) {
+out += "\n          <img class=\"dz103-1\" src=\"";
+out += &(esc(get(article,"image")));
+out += "\" alt=\"\">\n        ";
+            }
+out += "\n        <div class=\"card-body\">\n          <h1 class=\"im104-1\">";
+out += &(esc(get(article,"title")));
+out += "</h1>\n          <div class=\"dz103-2\">\n            <span>📝 ";
+out += &(esc(get(article,"author")));
+out += "</span>\n            <span>👁️ ";
+out += &(esc(get(article,"views")));
+out += " ";
+out += &(te("ui_views"));
+out += "</span>\n            <span>📅 ";
+out += &(esc(&json!(locale_day(article.get("created_at"), true))));
+out += "</span>\n            <span>⚽ ";
+out += &(esc(get(article,"sport")));
+out += "</span>\n          </div>\n          <div class=\"dz103-3\">\n            ";
+out += &(esc_html_q(get(article,"content")).replace("\n", "<br>"));
+out += "\n          </div>\n        </div>\n      </div>\n    </div>\n    <div>\n      <div class=\"card\">\n        <div class=\"card-header\">📰 ";
+out += &(te("ui_related_news"));
+out += "</div>\n        <div class=\"card-body dz103-4\">\n          ";
+            if related.is_empty() {
+out += "\n            <p class=\"dz103-5\">";
+out += &(te("ui_no_related_news"));
+out += "</p>\n          ";
+            }
+out += "\n          ";
+            for r in &related {
+out += "\n            <a class=\"dz103-6\" href=\"/news/";
+out += &(esc(get(r,"id")));
+out += "\">\n              <div class=\"im104-2\">";
+out += &(esc(get(r,"title")));
+out += "</div>\n              <div class=\"dz103-7\">\n                ";
+out += &(esc(&json!(locale_day(r.get("created_at"), true))));
+out += "\n              </div>\n            </a>\n          ";
+            }
+out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></html>\n";
+            out
+        }
+
+        "admin-role-edit" => {
+            let role = get(&l, "role");
+            let is_super = get(role, "key").as_str() == Some("super_admin");
+            let mut body = String::new();
+            body += "\n<div class=\"max-w-3xl mx-auto\">\n  <div class=\"flex items-center justify-between mb-5\">\n    <h1 class=\"text-xl font-bold u-text-1\">✏️ ";
+            body += &esc_html_q(get(role, "name"));
+            body += " <span class=\"text-sm font-normal u-text-2\">(";
+            body += &esc_html_q(get(role, "key"));
+            body += ")</span></h1>\n    <a href=\"/admin/roles\" class=\"text-sm u-text-2\"><i class=\"fas fa-arrow-left\"></i> ";
+            body += &t("are_back");
+            body += "\n  </div>\n\n  ";
+            if is_super {
+                body += "<div class=\"ui-alert ui-alert--warning mb-4\">\n    ⚠️ ";
+                body += &t("are_super_note");
+                body += "\n  </div>";
+            }
+            body += "\n\n  <form method=\"POST\" action=\"/admin/roles/";
+            body += &text(get(role, "id"));
+            body += "\" class=\"ui-card p-5\">\n    <div class=\"grid grid-cols-1 md:grid-cols-2 gap-3 mb-5\">\n      <div>\n        <label class=\"text-xs font-semibold u-text-2\">";
+            body += &t("are_role_name");
+            body += "</label>\n        <input type=\"text\" name=\"name\" value=\"";
+            body += &esc_html_q(get(role, "name"));
+            body += "\" ";
+            if truthy(get(role, "is_system")) { body += "readonly"; }
+            body += " class=\"ui-input w-full mt-1 ";
+            if truthy(get(role, "is_system")) { body += "u-bg-subtle u-text-2"; }
+            body += "\">\n      </div>\n      <div>\n        <label class=\"text-xs font-semibold u-text-2\">";
+            body += &t("are_description");
+            body += "</label>\n        <input type=\"text\" name=\"description\" value=\"";
+            body += &esc_html_q(&json!(or(get(role, "description"), "")));
+            body += "\" class=\"ui-input w-full mt-1\">\n      </div>\n    </div>\n\n    ";
+            if let Some(groups) = get(&l, "permissionGroups").as_object() {
+                for (group, perms) in groups {
+                    body += "\n      <div class=\"mb-5\">\n        <p class=\"text-sm font-bold u-text-1 mb-2 border-b pb-1\">";
+                    body += &esc_html_q(&json!(group));
+                    body += "</p>\n        <div class=\"grid grid-cols-1 md:grid-cols-2 gap-2\">\n          ";
+                    for p in perms.as_array().cloned().unwrap_or_default() {
+                        body += "\n            <label class=\"flex items-center gap-2 text-sm py-1\">\n              <input type=\"checkbox\" name=\"perm_";
+                        body += &text(get(&p, "key"));
+                        body += "\" ";
+                        if truthy(get(get(role, "permissions"), &text(get(&p, "key")))) || is_super { body += "checked"; }
+                        body += " ";
+                        if is_super { body += "disabled"; }
+                        body += " class=\"w-4 h-4\">\n              <span>";
+                        body += &esc_html_q(get(&p, "label"));
+                        body += "</span>\n            </label>\n          ";
+                    }
+                    body += "\n        </div>\n      </div>\n    ";
+                }
+            }
+            body += "\n\n    <button type=\"submit\" class=\"ui-btn ui-btn--secondary\"><i class=\"fas fa-check\"></i> ";
+            body += &t("are_save");
+            body += "</button>\n  </form>\n</div>\n";
+            let title = format!("{}{}", t("ap5_edit_role"), text(get(role, "name")));
+            let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "role-edit", "title": title, "active": "roles", "body": body}));
+            format!("\n{out}\n")
+        }
         _ => String::new(),
     }
 }
@@ -1761,6 +2623,32 @@ fn wallet_logo(v: &Value) -> &'static str {
     if n.contains("usdt") || n.contains("tether") { "usdt" } else { "" }
 }
 
+
+/// মূল locals-এর ওপর include-এর মান বসিয়ে
+fn merged(l: &Value, extra: Value) -> Value {
+    let mut inner = l.clone();
+    if let (Some(o), Some(e)) = (inner.as_object_mut(), extra.as_object()) {
+        for (k, v) in e { o.insert(k.clone(), v.clone()); }
+    }
+    inner
+}
+/// admin-layout include
+fn admin_layout(root: &Path, l: &Value, lang: &str, stamp: &str, extra: Value) -> String {
+    render(root, "admin-layout", &merged(l, extra).to_string(), lang, stamp)
+}
+/// legacy-admins-এর নিজের esc(): " → &quot;, একক উদ্ধৃতি ছোঁয় না
+/// escapeHtml (news-detail/role-edit): " → &quot;, ' → &#39;, null হলে খালি
+fn esc_html_q(v: &Value) -> String {
+    if v.is_null() { return String::new(); }
+    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
+}
+fn esc_q(v: &Value) -> String {
+    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+fn json_safe(v: Value) -> String {
+    crate::admin_ui::call(&json!({"op": "jsonScriptSafe", "args": [v]})).as_str().unwrap_or("").to_string()
+}
+
 /// auth-shell include: মূল locals-এর ওপর include-এর মান বসিয়ে
 fn auth_shell(root: &Path, l: &Value, lang: &str, stamp: &str, extra: Value) -> String {
     let mut inner = l.clone();
@@ -1814,7 +2702,7 @@ mod tests {
         assert!(r("feedback", json!({"csrfToken":"x"})).contains("value=\"x\""));
         assert_eq!(r("reward-fab", json!({"isAgentUser":true})), "");
         assert!(name_for_path("/app/views/partials/flash.ejs").is_some());
-        assert!(name_for_path("/app/views/partials/navbar.ejs").is_none());
+        assert!(name_for_path("/app/views/partials/navbar.ejs").is_some());
     }
     #[test]
     fn parity_profile_modals() {
@@ -1962,7 +2850,7 @@ mod tests {
                   "logout-confirm", "errors/csrf", "profile/modals/support", "admin/partials/bottom-nav", "error"] {
             assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
         }
-        assert!(name_for_path("/app/views/partials/navbar.ejs").is_none());
+        assert!(name_for_path("/app/views/partials/navbar.ejs").is_some());
     }
     #[test]
     fn parity_security_modal_stats_history_streak_pagination() {
@@ -2917,4 +3805,91 @@ mod tests {
         }
     }
 
+    #[test]
+    fn parity_batch_e1() {
+        for (name, key) in [("rules", "rules_page_title"), ("privacy", "privacy_page_title"), ("terms", "terms_page_title")] {
+            let out = r(name, json!({"cspNonce":"n","siteName":"Bet420"}));
+            assert!(out.starts_with("<!DOCTYPE html>") && out.contains(key) && out.contains("side-menu") && out.contains("pub-bottom-nav"), "{name}: {out}");
+        }
+        assert!(r("privacy", json!({})).ends_with("</html>\n"));
+        let out = r("app-update", json!({"release":{"version":"1<2"}}));
+        assert!(out.contains("href=\"/app/bet420.apk?v=1&lt;2\"") && out.contains("aps-h") && out.ends_with("</body></html>\n"), "{out}");
+        let out = r("app-update", json!({"release":null}));
+        assert!(out.contains("aria-disabled=\"true\"") && out.contains("app_coming_soon"), "{out}");
+        let out = r("reset-password", json!({"token":"a\"b","success":["ok"],"error":[]}));
+        assert!(out.contains("action=\"/reset-password/a&#34;b\"") && out.contains("alert-success"), "{out}");
+        let out = r("navbar", json!({"lang":"en","currentPage":"home","siteName":"Bet420","user":{"username":"rahim","coins":1234567.89,"role":"admin"},"communityLinks":{"telegram":"https://t.me/x"}}));
+        assert!(out.contains(">R</a>") && out.contains("1,234,567.89") && out.contains("href=\"/admin\"") && out.contains("https://t.me/x") && out.contains("nav-balance-box"), "{out}");
+        let out = r("navbar", json!({"lang":"bn","currentPage":"rules","isAgentUser":true,"features":{"deposit":false},"user":{"username":"x","coins":50.5,"avatar":"/a.png","role":"user"}}));
+        assert!(out.contains("data-sm-avatar=\"/a.png\"") && !out.contains("nav-balance-box") && !out.contains("sm-btn\" href=\"/payment/deposit"), "{out}");
+        let out = r("navbar", json!({"lang":"bn"}));
+        assert!(out.contains("href=\"/login\"") && out.contains("href=\"/register\""), "{out}");
+        for p in ["partials/navbar", "rules", "privacy", "terms", "app/update", "reset-password"] {
+            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+        }
+    }
+
+    #[test]
+    fn parity_batch_e2() {
+        // admin-layout/sidebar + ৫টা admin পেজ; __resolved/__palette shim থেকে আসে
+        let resolved = json!({"current": {"group": {"id": "security"}, "item": {"id": "roles"}, "tab": {"labelKey": "anav_tab_user_roles"}},
+            "tabs": [{"href": "/admin/roles", "label": "Roles", "active": false}, {"href": "/admin/user-roles", "label": "User roles", "icon": "fa-user-tag", "active": true}],
+            "breadcrumb": [{"label": "Security"}, {"label": "Roles", "href": "/admin/roles"}, {"label": "User roles"}],
+            "title": "Roles & <Admins>", "desc": "Desc"});
+        let base = json!({"assetVersion": "v9", "csrfToken": "c\"", "lang": "bn",
+            "user": {"username": "Mahmud <Admin>"}, "success": ["ok"], "error": [],
+            "adminNav": [{"id": "security", "labelKey": "anav_g_security", "icon": "fa-shield-halved",
+                "items": [{"id": "roles", "href": "/admin/roles", "labelKey": "anav_roles", "icon": "fa-user-shield"}]}],
+            "adminIsSuperAdmin": true, "__resolved": resolved, "__resolvedClose": resolved,
+            "__palette": {"items": [], "actions": [], "canSearchUsers": true, "canSearchTx": true}});
+        let with = |extra: Value| { let mut b = base.clone();
+            for (k, v) in extra.as_object().unwrap() { b[k] = v.clone(); } b };
+        let out = r("admin-legacy-admins", with(json!({"users": [{"id": 7, "username": "a<b", "email": null, "phone": "01\"2"}],
+            "roles": [{"key": "super_admin", "name": "Super"}, {"key": "clerk&", "name": "Clerk <One>"}]})));
+        assert!(out.starts_with("\n<!DOCTYPE html>") && out.contains("data-page=\"legacy-admins\"")
+            && out.contains("<td>a&lt;b</td><td>-</td><td>01&quot;2</td>")
+            && out.contains("<option value=\"clerk&amp;\">Clerk &lt;One&gt;</option>")
+            && !out.contains(">Super</option>") && out.ends_with("</html>\n\n"), "{out}");
+        let out = r("admin-user-roles", with(json!({"users": [{"id": 8, "username": "a'b", "email": null, "role_key": null}],
+            "roles": [{"key": "clerk", "name": "Clerk"}], "search": "a\"<q"})));
+        assert!(out.contains("value=\"a&quot;&lt;q\"") && out.contains("<td class=\"\">a&#39;b</td>")
+            && out.contains("<option value=\"clerk\" >Clerk</option>"), "{out}");
+        let out = r("admin-telegram-link", with(json!({"current": "123<45"})));
+        assert!(out.contains("value=\"123&lt;45\"") && out.contains("action=\"/admin/telegram/my-link\""), "{out}");
+        let out = r("admin-cron-job-logs", with(json!({"job": {"label": "Daily <Job>", "description": "D"},
+            "logs": [{"status": "success", "attempts": 1, "duration_ms": 250, "triggered_by": "cron",
+                "message": "ok", "started_at": "2026-01-01T00:00:00.000Z", "finished_at": null}]})));
+        assert!(out.contains("Daily &lt;Job&gt; —") && out.contains("ui-badge--success")
+            && out.contains("১/১/২০২৬, ১২:০০:০০ AM") && out.contains("<td class=\"dz44-3\">—</td>"), "{out}");
+        let out = r("admin-2fa-verify", json!({"error": "bad <code>", "username": "m&m", "assetVersion": "v9"}));
+        assert!(out.contains("bad &lt;code&gt;") && out.contains("id=\"totpForm\"")
+            && out.contains("admin-2fa-verify.js") && out.ends_with("</html>\n\n"), "{out}");
+        let out = r("admin-layout", with(json!({"part": "close"})));
+        assert!(out.starts_with("            </main>") && out.ends_with("</html>\n"), "{out}");
+        for p in ["admin/partials/admin-layout", "admin/partials/sidebar", "admin/telegram-link",
+                  "admin/legacy-admins", "admin/cron-job-logs", "admin/user-roles", "admin/2fa-verify"] {
+            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+        }
+    }
+
+    #[test]
+    fn parity_batch_e3() {
+        let out = r("extra-faq", json!({"cspNonce":"n","currentPage":"faq"}));
+        assert!(out.contains("faq_heading") && out.contains("side-menu") && out.contains("pub-bottom-nav") && out.ends_with("</nav>\n\n\n"), "{}", &out[out.len().saturating_sub(200)..]);
+        let out = r("tickets-index", json!({"events":[{"id":3,"title":"F<x>","competition":"Cup","venue":"Dhaka","event_date":"2027-05-01T18:30:00.000Z","banner_url":"/b.png","min_price":"1500.5","available":42}]}));
+        assert!(out.contains("F&lt;x&gt;") && out.contains("Cup · Dhaka") && out.contains("01/05/2027, 18:30:00") && out.contains("1,500.5+") && out.contains("42 tickets_available"), "{out}");
+        assert!(r("tickets-index", json!({"events":[]})).contains("tickets_no_events"));
+        let out = r("profile-feedback-page", json!({"success":["ok"],"user":{"username":"zoya","coins":50}}));
+        assert!(out.contains("fb_page_title") && out.contains("alert-success") && out.contains("profile-feedback.js"), "{out}");
+        let out = r("profile-app-download-page", json!({"release":{"version":"1.2"}}));
+        assert!(out.contains("/app/bet420.apk?v=1.2") && out.contains("app_android_title"), "{out}");
+        assert!(r("profile-app-download-page", json!({"release":null})).contains("app_coming_soon"));
+        let out = r("news-detail", json!({"article":{"title":"T<x>","content":"a<b>\n\"q\"","author":"A","views":5,"created_at":"2026-12-01T10:20:30.000Z","sport":"cricket"},"related":[{"id":2,"title":"R","created_at":"2026-11-02T00:00:00.000Z"}]}));
+        assert!(out.contains("T&lt;x&gt;") && out.contains("a&lt;b&gt;<br>&quot;q&quot;") && out.contains("12/1/2026") && out.contains("href=\"/news/2\""), "{out}");
+        let out = r("admin-role-edit", json!({"user":{"username":"boss"},"adminNav":[],"adminFullPath":"/admin/roles/1","role":{"id":1,"key":"super_admin","name":"Super <A>","description":"d","is_system":true,"permissions":{}},"permissionGroups":{"Users":[{"key":"users_view","label":"View"}]}}));
+        assert!(out.starts_with("\n<!DOCTYPE html>") && out.contains("Super &lt;A&gt;") && out.contains("are_super_note") && out.contains("name=\"perm_users_view\" checked disabled") && out.ends_with("</html>\n\n"), "{}", &out[..200]);
+        for p in ["extra/faq", "tickets/index", "profile/feedback", "admin/role-edit", "profile/app-download", "news-detail"] {
+            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+        }
+    }
 }
