@@ -2,7 +2,7 @@
 // অ্যাডমিনের লগইন, দ্বিতীয় ধাপ, বাধ্যতামূলক 2FA ও লগআউট (server-rs/src/entry.rs): একই রকম দুই অ্যাডমিনের একজন Rust-এ, একজন Node-এ;
 // উত্তর, সেশন, অ্যাকাউন্ট, খাতা, অডিট ও সীমার গোনা মেলানো। কোনোভাবে কোড ছাড়া বা পুরনো কোডে ঢোকা যায় কি না সেটাও।
 const crypto = require('crypto'); const bcrypt = require('bcryptjs'); const speakeasy = require('speakeasy');
-const { RUST, NODE, SITE, TAG, CSRF, FORM, q, ok, send, finish } = require('./twins'); const secretBox = require('../../utils/secretBox'); const { startPending } = require('../../utils/adminPending');
+const { RUST, NODE, SITE, TAG, CSRF, FORM, q, ok, send, hideShape, finish } = require('./twins'); const secretBox = require('../../utils/secretBox'); const { startPending } = require('../../utils/adminPending');
 const J = JSON.stringify; const rows = async (s, p) => (await q(s, p)).rows; const one = async (s, p) => (await rows(s, p))[0]; const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const PASS = 'Boss#Kothin&Pass 77'; const HASH = bcrypt.hashSync(PASS, 12); const KEY = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'; const SPARE = ['A1B2C-3D4E5', '00000-FFFFF']; const SPARES = J(SPARE.map((c) => bcrypt.hashSync(c, 10))); const run = Date.now() % 200;
 const otp = (k = KEY, at = 0) => speakeasy.totp({ secret: k, encoding: 'base32', time: Date.now() / 1000 + at }); const sign = (sid) => `connect.sid=${encodeURIComponent(`s:${sid}.${crypto.createHmac('sha256', process.env.SESSION_SECRET).update(sid).digest('base64').replace(/=+$/, '')}`)}`;
@@ -43,7 +43,7 @@ async function pair(label, make, go, { rust = true, raw = false } = {}) {
   if (!got[1].r.headers['cache-control'] && got[0].r.headers['cache-control'] === 'no-store, private') delete got[0].r.headers['cache-control'];
   const [x, y] = got; const text = (g, v) => hide(J(v, clock), g.t).replace(/u:\w+/g, 'u'); const [bx, by] = [hide(x.r.body, x.t), hide(y.r.body, y.t)]; let i = 0; while (i < bx.length && bx[i] === by[i]) i++;
   ok((x.r.rust || (!process.env.STRICT && !(rust))), `${label}: উত্তর দিয়েছে ${x.r.rust ? 'Rust' : 'Node'} ${x.r.status} ${x.r.headers.location || ''}`); ok(x.r.status === y.r.status && (raw || bx === by), `${label}: ${x.r.status} ≠ ${y.r.status} @${i}\n  Rust ${bx.slice(Math.max(0, i - 60), i + 120)}\n  Node ${by.slice(Math.max(0, i - 60), i + 120)}`);
-  ok(hide(shape(x.r), x.t) === hide(shape(y.r), y.t), `${label}: হেডার\n  Rust ${hide(shape(x.r), x.t)}\n  Node ${hide(shape(y.r), y.t)}`); for (const k of Object.keys(x.state)) ok(text(x, x.state[k]) === text(y, y.state[k]), `${label} ${k}:\n  Rust ${text(x, x.state[k])}\n  Node ${text(y, y.state[k])}`); return got;
+  const [hx, hy] = got.map((g) => hideShape(shape(g.r), (s) => hide(s, g.t))); ok(hx === hy, `${label}: হেডার\n  Rust ${hx}\n  Node ${hy}`); for (const k of Object.keys(x.state)) ok(text(x, x.state[k]) === text(y, y.state[k]), `${label} ${k}:\n  Rust ${text(x, x.state[k])}\n  Node ${text(y, y.state[k])}`); return got;
 }
 const done = finish('অ্যাডমিন লগইন', async () => { await q("DELETE FROM user_sessions WHERE sess->>'csrfSecret' = $1", [CSRF]); await q("DELETE FROM rate_limits WHERE key LIKE 'rl:%login%' OR key LIKE 'rl:2fa%' OR key LIKE 'rl:admin%'"); });
 const LOGIN = '/admin/login'; const CODE = '/admin/login/2fa'; const SETUP = '/admin/2fa/mandatory-setup'; const OFF = { totp_secret: null, totp_enabled: false, totp_backup_codes: null, backup_codes_viewed: false };

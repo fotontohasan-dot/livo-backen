@@ -2,7 +2,7 @@
 // এজেন্টের নিজের পাতা (/ag/<লিংক>) ও এজেন্টের ইউজারদের লগইন (/p/<লিংক>), server-rs/src/portal.rs: একই রকম দুই এজেন্টের একজন
 // Rust-এ, একজন Node-এ একই কাজ করে; উত্তর, সেশন, টাকা ও খাতা মেলানো। কোনোভাবে অন্যের ইউজার বা টাকা ছোঁয়া যায় কি না সেটাও।
 const crypto = require('crypto'); const bcrypt = require('bcryptjs'); const QRCode = require('qrcode'); const { PNG } = require('pngjs'); const speakeasy = require('speakeasy');
-const { RUST, NODE, SITE, TAG, CSRF, FORM, q, ok, send, finish } = require('./twins'); const secretBox = require('../../utils/secretBox');
+const { RUST, NODE, SITE, TAG, CSRF, FORM, q, ok, send, hideShape, finish } = require('./twins'); const secretBox = require('../../utils/secretBox');
 const J = JSON.stringify; const rows = async (s, p) => (await q(s, p)).rows; const one = async (s, p) => (await rows(s, p))[0]; const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const PASS = 'Kothin#Pass&9 +%'; const HASH = bcrypt.hashSync(PASS, 12); const KEY = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'; const sides = [['a', RUST], ['b', NODE]]; const run = Date.now() % 200;
 const code10 = () => Array.from({ length: 10 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[crypto.randomInt(31)]).join(''); const otp = (k = KEY, at = 0) => speakeasy.totp({ secret: k, encoding: 'base32', time: Date.now() / 1000 + at });
@@ -56,7 +56,7 @@ async function pair(label, make, go, { rust = true, limit = false } = {}) {
   const [x, y] = got; const text = (g, v) => hide(J(v, clock), g.t);
   ok((x.r.rust || (!process.env.STRICT && !(rust))), `${label}: উত্তর দিয়েছে ${x.r.rust ? 'Rust' : 'Node'} ${x.r.status} ${x.r.headers.location || ''}`); const [bx, by] = [hide(x.r.body, x.t), hide(y.r.body, y.t)]; let at = 0; while (at < bx.length && bx[at] === by[at]) at++;
   ok(x.r.status === y.r.status && bx === by, `${label}: ${x.r.status} ≠ ${y.r.status} @${at}\n  Rust ${bx.slice(Math.max(0, at - 60), at + 120)}\n  Node ${by.slice(Math.max(0, at - 60), at + 120)}`);
-  ok(hide(shape(x.r), x.t) === hide(shape(y.r), y.t), `${label}: হেডার\n  Rust ${hide(shape(x.r), x.t)}\n  Node ${hide(shape(y.r), y.t)}`);
+  const [hx, hy] = got.map((g) => hideShape(shape(g.r), (s) => hide(s, g.t))); ok(hx === hy, `${label}: হেডার\n  Rust ${hx}\n  Node ${hy}`);
   for (const k of Object.keys(x.state)) if (k !== 'rate' || !limit) ok(text(x, x.state[k]) === text(y, y.state[k]), `${label} ${k}:\n  Rust ${text(x, x.state[k])}\n  Node ${text(y, y.state[k])}`);
   return got;
 }
