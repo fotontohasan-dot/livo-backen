@@ -1,7 +1,7 @@
 // tests/parity/deskTools.js
 // ADMIN_ACTION: যে কাজ Node খাতায় লিখত না, Rust লেখে; তাই মেলানোয় বাদ (tests/e2e/zyAttacks.spec.js দেখে)
 // একই কাজ একবার Rust-এ, একবার Node-এ, একই রকম দুটো সারির উপর; তারপর উত্তর, বার্তা, সারি, খাতা ও অডিট মেলানো (desk.js, cash.js)
-const { RUST, NODE, SITE, TAG, CSRF, q, ok, send, newUser, shape } = require('./twins'); const { newAdmin } = require('./admins');
+const { RUST, NODE, SITE, TAG, CSRF, q, ok, send, newUser, shape, hideShape } = require('./twins'); const { newAdmin } = require('./admins');
 const J = JSON.stringify; const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const rows = async (s, p) => (await q(s, p)).rows; const one = async (s, p) => (await rows(s, p))[0]; const run = Date.now() % 200; let ip = 0;
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0'; const back = `${SITE.origin}/admin/users?page=2`;
 const post = (base, a, path, body, opt = {}) => send(base, 'POST', path, { cookie: a.cookie, type: opt.json ? 'application/json' : 'application/x-www-form-urlencoded', body: opt.json ? J(body) : new URLSearchParams([['_csrf', CSRF], ...(Array.isArray(body) ? body : Object.entries(body || {}))]).toString(), headers: { origin: SITE.origin, accept: opt.json ? 'application/json' : 'text/html,application/xhtml+xml', 'user-agent': UA, referer: opt.referer === undefined ? back : opt.referer, 'x-forwarded-for': `10.81.${run}.${1 + (ip % 250)}`, ...(opt.json ? { 'x-csrf-token': CSRF } : {}), ...(opt.headers || {}) } });
@@ -31,7 +31,7 @@ async function pair(label, path, { make = async () => ({}), body = {}, look = as
   }
   const text = (g, v) => { const t = hide(J(v, (k, x) => clock(x)) ?? 'null', g.tokens); return soft ? t.replace(soft, '#') : t; }; const [x, y] = got; if (secret) { ok(/no-store/.test(x.r.headers['cache-control']), `${label}: গোপন মান ক্যাশ হতে পারে`); for (const g of got) delete g.r.headers['cache-control']; } if (mask) for (const g of got) g.shown = g.r.body.replace(mask, 'গোপন');
   ok((x.r.rust || (!process.env.STRICT && !(rust))), `${label}: উত্তর দিয়েছে ${x.r.rust ? 'Rust' : 'Node'} ${x.r.status} ${x.r.headers.location || x.r.body.slice(0, 120)}`); ok(x.r.status === y.r.status && page(x) === page(y), `${label}: ${x.r.status} ≠ ${y.r.status} ${apart(page(x), page(y))}`);
-  const heads = (g) => shape({ ...g.r, headers: { ...g.r.headers, ...(g.r.headers.location ? { location: hide(g.r.headers.location, g.tokens) } : {}) } }); /* আইডি শুধু ঠিকানায় থাকে; সীমার 600 বা 900 আইডি নয় */ ok(heads(x) === heads(y), `${label}: হেডার\n  ${shape(x.r)}\n  ${shape(y.r)}`);
+  const [hx, hy] = got.map((g) => hideShape(shape(g.r), (s) => hide(s, g.tokens))); ok(hx === hy, `${label}: হেডার\n  ${hx}\n  ${hy}`);
   for (const k of ['state', 'flash', 'logs', 'audit']) ok(same(k, text(x, x[k])) === same(k, text(y, y[k])), `${label} ${k}:\n  Rust ${text(x, x[k])}\n  Node ${text(y, y[k])}`);
   for (const g of got) for (const l of g.logs) seen.add(l.action_type); tidy.push(got); return got;
 }

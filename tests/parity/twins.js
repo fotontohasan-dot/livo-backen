@@ -58,6 +58,8 @@ async function snapshot(u) {
 }
 const VOLATILE = new Set(['date', 'connection', 'keep-alive', 'content-length', 'transfer-encoding', 'x-request-id', 'ratelimit-remaining', 'ratelimit-reset', 'etag', 'retry-after', 'content-security-policy', 'content-security-policy-report-only']);
 const shape = (r) => JSON.stringify(Object.entries(r.headers).filter(([k]) => !VOLATILE.has(k)).map(([k, v]) => [k, k === 'set-cookie' ? v.map((c) => c.replace(/connect\.sid=[^;]+/, 'sid').replace(/Expires=[^;]+/, 'Expires')) : v]).sort());
+/** shape()-এর লেখায় hide() দিয়ে নিজস্ব মান ঢাকা; অনুরোধের সীমা (600;w=900) বাদে, নইলে নাম্বারের শেষ ৩ অঙ্ক বা id ৬০০ হলে সীমাটাই ঢেকে যায় */
+const hideShape = (text, hide) => JSON.stringify(JSON.parse(text).map(([k, v]) => [k, k.startsWith('ratelimit') ? v : JSON.parse(hide(JSON.stringify(v)))]));
 
 /** setup(u) দিয়ে দুজনকে একই অবস্থায় এনে একই দাবি; times বার পরপর */
 async function twins(label, path, { setup = async () => {}, fields, user, sess, times = 2, mask = (x) => x, opt } = {}) {
@@ -99,4 +101,4 @@ const finish = (title, clean = async () => {}) => async (err) => {
   process.exit(failures.length ? 1 : 0);
 };
 
-module.exports = { RUST, NODE, SITE, TAG, CSRF, TODAY, FORM, q, ok, send, claim, newUser, phone, snapshot, shape, twins, deposit, paidOnce, unpaid, finish };
+module.exports = { RUST, NODE, SITE, TAG, CSRF, TODAY, FORM, q, ok, send, claim, newUser, phone, snapshot, shape, hideShape, twins, deposit, paidOnce, unpaid, finish };
