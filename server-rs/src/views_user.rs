@@ -5857,6 +5857,8 @@ fn inc(root: &Path, l: &Value, lang: &str, stamp: &str, name: &str, extra: Value
 
 /// intl.js Number#toLocaleString('en-US'|'bn-BD') (ভগ্নাংশ সর্বোচ্চ ৩ ঘর)
 fn locale_num(v: Option<&Value>, en: bool) -> String {
+    // numeric কলাম JSON-এ লেখা হয়ে আসে, আর JS-এ লেখার toLocaleString() লেখাটাই ফেরত দেয়
+    if let Some(Value::String(s)) = v { return s.clone(); }
     let n = js_num(v);
     if n.is_nan() { return "NaN".into(); }
     if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
