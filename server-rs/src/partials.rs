@@ -165,6 +165,19 @@ const CONVERTED: &[(&str, &str)] = &[
     ("promotions.ejs", "promotions"),
     ("agent/partials-shell.ejs", "agent-partials-shell"),
     ("agent/user.ejs", "agent-user"),
+    ("admin/announcements.ejs", "admin-announcements"),
+    ("admin/gameProviderSetup.ejs", "admin-game-provider-setup"),
+    ("admin/payment-methods.ejs", "admin-payment-methods"),
+    ("admin/queue-jobs.ejs", "admin-queue-jobs"),
+    ("coins.ejs", "coins"),
+    ("extra/invitation.ejs", "extra-invitation"),
+    ("index.ejs", "index"),
+    ("profile.ejs", "profile"),
+    ("profile/history.ejs", "profile-history"),
+    ("registration.ejs", "registration"),
+    ("payment/admin.ejs", "payment-admin"),
+    ("payment/deposits.ejs", "payment-deposits"),
+    ("payment/history.ejs", "payment-history"),
 ];
 
 
@@ -206,6 +219,12 @@ pub fn shim(name: &str) -> String {
         "admin-api-keys" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('api-keys') : null",
         "admin-notification-templates" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('notification-templates') : null",
         "admin-queue-dlq" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('queue-jobs') : null",
+        "admin-announcements" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('announcements') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-game-provider-setup" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('games') : null",
+        "admin-payment-methods" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('payment-methods') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-queue-jobs" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('queue-jobs') : null",
+        "payment-admin" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve(locals.tab === 'withdraw' ? 'payments-withdraw' : 'payments') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null, __can: {reports_view: typeof adminCan === 'function' ? adminCan('reports_view') : true, payments_approve: typeof adminCan === 'function' ? adminCan('payments_approve') : true, payments_reject: typeof adminCan === 'function' ? adminCan('payments_reject') : true}",
+        "payment-deposits" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('deposits') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
         _ => "",
     };
     format!("<%- __partial({name:?}, JSON.stringify(Object.assign({{}}, locals, {{__canHealth: typeof adminCan === 'function' ? adminCan('system_diagnostics_view') : true{extra}}})), locals.lang || 'bn', typeof __STAMP !== 'undefined' ? __STAMP : '') %>")
@@ -4177,6 +4196,9 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
         "data-table" | "admin-transactions" | "admin-bets" | "admin-users" | "payment-summary" | "admin-game-providers" | "admin-user-detail" | "admin-login-history" | "admin-sentry-status" | "admin-bot-monitoring" | "admin-cache" | "admin-api-keys" | "admin-notification-templates" | "admin-queue-dlq" => render_dt_batch(root, name, &l, lang, stamp, &t, &te),
         "accumulator" | "my-bets" | "partials-announcements" | "partials-floating-promo" | "partials-footer" | "partials-header" | "partials-sidebar" | "partials-tournament-showcase" | "profile-share" | "profile-streak" | "profile-wheel" | "promotions" => views_user::night1::render(root, name, &l, lang, stamp, &t, &te),
         "agent-partials-shell" | "agent-user" => views_agent::night1::render(root, name, &l, lang, stamp, &t, &te),
+        "admin-announcements" | "admin-game-provider-setup" | "admin-payment-methods" | "admin-queue-jobs" => views_admin::night1::render(root, name, &l, lang, stamp, &t, &te),
+        "coins" | "extra-invitation" | "index" | "profile" | "profile-history" | "registration" => views_user::night2::render(root, name, &l, lang, stamp, &t, &te),
+        "payment-admin" | "payment-deposits" | "payment-history" => views_payment::night2::render(root, name, &l, lang, stamp, &t, &te),
         _ => String::new(),
     }
 }
