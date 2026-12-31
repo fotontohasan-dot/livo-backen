@@ -2725,7 +2725,7 @@ out += "\n<!-- ট্যাব বার সরানো: প্রতিটি 
 out += &(esc(&json!(if active_tab == "personal" { "active-tab" } else { "" })));
 out += "\">\n    <div class=\"ix71-7\">\n      <h3 class=\"ix71-8\">\n        <i class=\"fas fa-id-card\"></i> ";
 out += &(te("personal_info"));
-out += "\n      </h3>\n      <a class=\"pm-btn pm-btn-gold pm-wide pm-only\" href=\"/profile/security/personal\" class=\"sc-check-row\" data-pm=\"security-personal\">";
+out += "\n      </h3>\n      <a class=\"pm-btn pm-btn-gold pm-wide pm-only\" href=\"/profile/security/personal\" data-pm=\"security-personal\">";
 out += &(te("update_info"));
 out += "</a>\n      <form class=\"im72-4 pm-old\" action=\"/profile/update-personal\" method=\"POST\">\n        <div>\n          <label class=\"ix71-9\">";
 out += &(te("username_fixed"));
@@ -3393,7 +3393,7 @@ mod tests {
             "lastLogin": {"ip": "9.9.9.9", "created_at": "2026-01-02T15:04:05.000Z"}}));
         assert!(out.contains("60<span>%</span>") && out.contains("sec_safety_medium")
             && out.contains("sc-warning-banner")
-            && out.contains("href=\"/profile/security/personal\" class=\"sc-check-row\" data-pm=\"security-personal\""), "{out}");
+            && out.contains("href=\"/profile/security/personal\" data-pm=\"security-personal\""), "{out}");
         let out = r("tournaments", json!({"cspNonce": "n", "lang": "bn", "user": {"id": 1},
             "tournaments": [{"id": 3, "name": "Cup<x>", "status": "open", "prize_pool": 1000,
                 "sport": "football", "description": "d", "participant_count": 2,
