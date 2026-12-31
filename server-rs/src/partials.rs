@@ -3,6 +3,14 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
+#[path = "views_user.rs"]
+mod views_user;
+#[path = "views_admin.rs"]
+mod views_admin;
+#[path = "views_agent.rs"]
+mod views_agent;
+#[path = "views_payment.rs"]
+mod views_payment;
 
 /// (views/ থেকে পথ, নাম)
 const CONVERTED: &[(&str, &str)] = &[
@@ -143,6 +151,20 @@ const CONVERTED: &[(&str, &str)] = &[
     ("admin/api-keys.ejs", "admin-api-keys"),
     ("admin/notification-templates.ejs", "admin-notification-templates"),
     ("admin/queue-dlq.ejs", "admin-queue-dlq"),
+    ("accumulator.ejs", "accumulator"),
+    ("my-bets.ejs", "my-bets"),
+    ("partials/announcements.ejs", "partials-announcements"),
+    ("partials/floating-promo.ejs", "partials-floating-promo"),
+    ("partials/footer.ejs", "partials-footer"),
+    ("partials/header.ejs", "partials-header"),
+    ("partials/sidebar.ejs", "partials-sidebar"),
+    ("partials/tournament-showcase.ejs", "partials-tournament-showcase"),
+    ("profile/share.ejs", "profile-share"),
+    ("profile/streak.ejs", "profile-streak"),
+    ("profile/wheel.ejs", "profile-wheel"),
+    ("promotions.ejs", "promotions"),
+    ("agent/partials-shell.ejs", "agent-partials-shell"),
+    ("agent/user.ejs", "agent-user"),
 ];
 
 
@@ -4153,6 +4175,8 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             format!("\n{out}\n")
         }
         "data-table" | "admin-transactions" | "admin-bets" | "admin-users" | "payment-summary" | "admin-game-providers" | "admin-user-detail" | "admin-login-history" | "admin-sentry-status" | "admin-bot-monitoring" | "admin-cache" | "admin-api-keys" | "admin-notification-templates" | "admin-queue-dlq" => render_dt_batch(root, name, &l, lang, stamp, &t, &te),
+        "accumulator" | "my-bets" | "partials-announcements" | "partials-floating-promo" | "partials-footer" | "partials-header" | "partials-sidebar" | "partials-tournament-showcase" | "profile-share" | "profile-streak" | "profile-wheel" | "promotions" => views_user::night1::render(root, name, &l, lang, stamp, &t, &te),
+        "agent-partials-shell" | "agent-user" => views_agent::night1::render(root, name, &l, lang, stamp, &t, &te),
         _ => String::new(),
     }
 }
