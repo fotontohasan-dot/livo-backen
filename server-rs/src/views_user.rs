@@ -3393,7 +3393,7 @@ mod tests {
             "lastLogin": {"ip": "9.9.9.9", "created_at": "2026-01-02T15:04:05.000Z"}}));
         assert!(out.contains("60<span>%</span>") && out.contains("sec_safety_medium")
             && out.contains("sc-warning-banner")
-            && out.contains("href=\"/profile/security/personal\" data-pm=\"security-personal\""), "{out}");
+            && out.contains("href=\"/profile/security/personal\" class=\"sc-check-row\""), "{out}");
         let out = r("tournaments", json!({"cspNonce": "n", "lang": "bn", "user": {"id": 1},
             "tournaments": [{"id": 3, "name": "Cup<x>", "status": "open", "prize_pool": 1000,
                 "sport": "football", "description": "d", "participant_count": 2,
