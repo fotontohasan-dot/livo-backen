@@ -1,11 +1,12 @@
 //! ব্যাকআপ (services/backupManager.js, restorePlan.js): ডাটাবেস, আপলোড ও সেটিং। ফাইল gzip করে AES-256-GCM-এ বন্ধ; আগের (Node-এর)
 //! ফাইলও খোলে। টেবিলের ক্রম আর ঘরের ধরন ডাটাবেস থেকেই পড়া, তাই নতুন টেবিল যোগ হলে কিছু বদলাতে হয় না।
 //!
-//! ফেরানো: খালি সাইটে হুবহু, এক ট্রানজ্যাকশনে; চালু সাইটে শুধু যে সারি নেই। টাকার টেবিলের একটা সারিও হারালে বাতিল।
+//! ফেরানো: খালি সাইটে হুবহু, চালু সাইটে শুধু যে সারি নেই; দুটোই এক ট্রানজ্যাকশনে। টাকার টেবিলের একটা সারিও হারালে বাতিল।
+//! ফাইল কখনো পুরোটা মেমোরিতে ওঠে না: অল্প অল্প করে পড়া হয়। যে টেবিলগুলো একে অন্যকে ধরে রাখে (users ও agents), তাদের সেই ঘরগুলো শেষে বসে।
 use flate2::{read::GzDecoder, write::GzEncoder, Compression};
 use livo_core::js;
-use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM};
-use serde_json::{json, Map, Value};
+use serde::de::{DeserializeSeed, Error as _, IgnoredAny, MapAccess, SeqAccess, Visitor};
+use serde_json::{json, value::RawValue, Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
@@ -66,11 +67,8 @@ fn raw_key(name: &str) -> Res<Option<[u8; 32]>> {
     scrypt::scrypt(raw.as_bytes(), b"bet420-backup-salt", &p, &mut k).map_err(|e| e.to_string())?;
     Ok(Some(k))
 }
-fn key_of(name: &str) -> Res<Option<LessSafeKey>> {
-    raw_key(name)?.map(|k| Ok(LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &k).map_err(|_| "চাবি")?))).transpose()
-}
 pub fn sealed() -> bool {
-    key_of("BACKUP_ENCRYPTION_KEY").is_ok_and(|k| k.is_some())
+    raw_key("BACKUP_ENCRYPTION_KEY").is_ok_and(|k| k.is_some())
 }
 /// AES-256-GCM, টুকরো টুকরো করে: ring পুরো ফাইল একসাথে মেমোরিতে চায়, তাতে ছোট সার্ভার (৫১২ MB) পড়ে যায়
 struct Lock {
@@ -98,10 +96,18 @@ impl Lock {
     }
     fn seal(&mut self, part: &mut [u8]) {
         use ctr::cipher::StreamCipher;
-        use ghash::universal_hash::UniversalHash;
         self.stream.apply_keystream(part);
+        self.count(part);
+    }
+    /// খোলা: স্বাক্ষর বন্ধ লেখার উপর, তাই আগে গোনা
+    fn open(&mut self, part: &mut [u8]) {
+        use ctr::cipher::StreamCipher;
+        self.count(part);
+        self.stream.apply_keystream(part);
+    }
+    fn count(&mut self, mut part: &[u8]) {
+        use ghash::universal_hash::UniversalHash;
         self.size += part.len() as u64;
-        let mut part = &part[..];
         if !self.rest.is_empty() {
             let n = part.len().min(16 - self.rest.len());
             self.rest.extend_from_slice(&part[..n]);
@@ -182,33 +188,66 @@ impl Write for Out {
         self.file.flush()
     }
 }
-/// (খোলা অবস্থার flag, ভেতরের gzip)
-fn unpack(file: &[u8]) -> Res<(u8, Vec<u8>)> {
-    match file.first() {
-        Some(f @ (0 | 2)) => Ok((*f, file[1..].to_vec())),
-        Some(f @ (1 | 3)) if file.len() > 29 => {
-            let mut why = String::from("এই ব্যাকআপটি এনক্রিপ্টেড কিন্তু BACKUP_ENCRYPTION_KEY সেট নেই।");
-            for name in ["BACKUP_ENCRYPTION_KEY", "BACKUP_ENCRYPTION_KEY_PREVIOUS"] {
-                let Some(key) = key_of(name)? else { continue };
-                let iv: [u8; 12] = file[1..13].try_into().map_err(|_| "ফাইল ছোট")?;
-                let mut body = [&file[29..], &file[13..29]].concat();
-                match key.open_in_place(Nonce::assume_unique_for_key(iv), Aad::empty(), &mut body) {
-                    Ok(p) => return Ok((f - 1, p.to_vec())),
-                    Err(_) => why = "ফাইলটা এই চাবি দিয়ে খোলে না।".into(),
-                }
-            }
-            Err(why)
+/// যাচাই করা ফাইল: স্বাক্ষর মিলেছে, চাবি জানা
+#[derive(Clone)]
+struct Sealed {
+    path: PathBuf,
+    /// খোলা অবস্থার flag
+    flag: u8,
+    lock: Option<([u8; 32], [u8; 12])>,
+}
+impl Sealed {
+    /// পুরো ফাইলের স্বাক্ষর আগে মিলিয়ে নেওয়া হয়, তার আগে ভেতরের কিছুই কাজে লাগে না
+    fn check(path: &Path) -> Res<Sealed> {
+        let odd = || String::from("অজানা ব্যাকআপ ফরম্যাট — ফাইল কারাপ্টেড হতে পারে।");
+        let mut f = std::fs::File::open(path).map_err(io)?;
+        let mut head = [0u8; 29];
+        f.read_exact(&mut head[..1]).map_err(|_| odd())?;
+        match head[0] {
+            flag @ (0 | 2) => return Ok(Sealed { path: path.into(), flag, lock: None }),
+            1 | 3 => f.read_exact(&mut head[1..]).map_err(|_| odd())?,
+            _ => return Err(odd()),
         }
-        _ => Err("অজানা ব্যাকআপ ফরম্যাট — ফাইল কারাপ্টেড হতে পারে।".into()),
+        let iv: [u8; 12] = head[1..13].try_into().map_err(|_| odd())?;
+        let mut why = String::from("এই ব্যাকআপটি এনক্রিপ্টেড কিন্তু BACKUP_ENCRYPTION_KEY সেট নেই।");
+        let mut part = vec![0u8; 64 * 1024];
+        for name in ["BACKUP_ENCRYPTION_KEY", "BACKUP_ENCRYPTION_KEY_PREVIOUS"] {
+            let Some(key) = raw_key(name)? else { continue };
+            f.seek(SeekFrom::Start(29)).map_err(io)?;
+            let mut lock = Lock::new(&key, &iv);
+            loop {
+                let n = f.read(&mut part).map_err(io)?;
+                if n == 0 {
+                    break;
+                }
+                lock.count(&part[..n]);
+            }
+            if lock.tag() == head[13..29] {
+                return Ok(Sealed { path: path.into(), flag: head[0] - 1, lock: Some((key, iv)) });
+            }
+            why = "ফাইলটা এই চাবি দিয়ে খোলে না।".into();
+        }
+        Err(why)
+    }
+    /// ভেতরের gzip, পড়তে পড়তে খোলে
+    fn inside(&self) -> Res<Inside> {
+        let mut file = std::fs::File::open(&self.path).map_err(io)?;
+        file.seek(SeekFrom::Start(if self.lock.is_some() { 29 } else { 1 })).map_err(io)?;
+        Ok(Inside { file, lock: self.lock.map(|(k, iv)| Lock::new(&k, &iv)) })
     }
 }
-fn gunzip(b: &[u8]) -> Res<Vec<u8>> {
-    let mut out = Vec::new();
-    GzDecoder::new(b).read_to_end(&mut out).map_err(io)?;
-    Ok(out)
+struct Inside {
+    file: std::fs::File,
+    lock: Option<Lock>,
 }
-fn print(b: &[u8]) -> String {
-    Sha256::digest(b).iter().map(|b| format!("{b:02x}")).collect()
+impl Read for Inside {
+    fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.file.read(b)?;
+        if let Some(l) = &mut self.lock {
+            l.open(&mut b[..n]);
+        }
+        Ok(n)
+    }
 }
 
 /// (আকার, sha256), ফাইলটা মেমোরিতে না তুলে
@@ -230,10 +269,10 @@ struct Table {
     /// (নাম, পুরো ধরন, সাধারণ ধরন)
     columns: Vec<(String, String, String)>,
     keys: Vec<String>,
-    /// নিজের টেবিলেই বাঁধা ঘর
-    own: Vec<String>,
     serials: Vec<(String, String)>,
     parents: BTreeSet<String>,
+    /// (ঘর, কোন টেবিলে বাঁধা, ফাঁকা রাখা যায় কি না); নিজের টেবিলও
+    links: Vec<(String, String, bool)>,
 }
 struct Plan {
     order: Vec<String>,
@@ -245,10 +284,14 @@ fn texts(v: &Value) -> Vec<String> {
 async fn plan(db: &Client) -> Option<Plan> {
     let mut tables: BTreeMap<String, Table> = BTreeMap::new();
     let cols = "SELECT c.table_name::text AS t, c.column_name::text AS c, c.data_type::text AS d, pg_get_serial_sequence(quote_ident(c.table_schema) || '.' || quote_ident(c.table_name), c.column_name) AS seq,
-             (SELECT format_type(a.atttypid, a.atttypmod) FROM pg_attribute a WHERE a.attrelid = (quote_ident(c.table_schema) || '.' || quote_ident(c.table_name))::regclass AND a.attname = c.column_name) AS full
+             (SELECT format_type(a.atttypid, a.atttypmod) FROM pg_attribute a WHERE a.attrelid = (quote_ident(c.table_schema) || '.' || quote_ident(c.table_name))::regclass AND a.attname = c.column_name) AS full, c.is_nullable = 'YES' AS free
         FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema, table_name)
        WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE' AND c.is_generated = 'NEVER' ORDER BY c.table_name, c.ordinal_position";
+    let mut free: HashSet<(String, String)> = HashSet::new();
     for r in rows(db, cols, &[]).await? {
+        if r["free"] == true {
+            free.insert((js::string(&r["t"]), js::string(&r["c"])));
+        }
         let t = tables.entry(js::string(&r["t"])).or_default();
         t.columns.push((js::string(&r["c"]), js::string(&r["full"]), js::string(&r["d"])));
         if let Some(s) = r["seq"].as_str() {
@@ -263,10 +306,14 @@ async fn plan(db: &Client) -> Option<Plan> {
         let Some(t) = r["t"].as_str().and_then(|n| tables.get_mut(n)) else { continue };
         if r["kind"] == "p" {
             t.keys = texts(&r["cols"]);
-        } else if r["parent"] == r["t"] {
-            t.own.extend(texts(&r["cols"]));
         } else if let Some(p) = r["parent"].as_str() {
-            t.parents.insert(p.into());
+            for c in texts(&r["cols"]) {
+                let empty = free.contains(&(js::string(&r["t"]), c.clone()));
+                t.links.push((c, p.into(), empty));
+            }
+            if r["parent"] != r["t"] {
+                t.parents.insert(p.into());
+            }
         }
     }
     fn visit(name: &str, tables: &BTreeMap<String, Table>, seen: &mut HashSet<String>, order: &mut Vec<String>) {
@@ -414,13 +461,6 @@ fn fresh_name(kind: &str) -> Res<String> {
     let front = if kind == "database" { "db" } else { kind };
     Ok(format!("{front}-{}-{}.bak", crate::session::now_ms() as i64, crate::accounts::random_hex(3).ok_or("এলোমেলো নাম হয়নি")?))
 }
-async fn store(kind: &str, packed: &[u8]) -> Res<String> {
-    let name = fresh_name(kind)?;
-    tokio::fs::create_dir_all(dir()).await.map_err(io)?;
-    let path = dir().join(&name);
-    tokio::fs::write(&path, packed).await.map_err(io)?;
-    Ok(name)
-}
 async fn record(pool: &Arc<Db>, kind: &str, by: &By<'_>, made: &Res<(String, i64, String)>) -> Option<Value> {
     let (name, size, sum, status, why) = match made {
         Ok((n, s, c)) => (n.as_str(), *s, Some(c.as_str()), "completed", None),
@@ -500,14 +540,6 @@ async fn remove(pool: &Arc<Db>, r: &Value) -> Option<()> {
     }
     pool.get().await?.execute("DELETE FROM backup_history WHERE id = $1", &[&(r["id"].as_i64()? as i32)]).await.noted().map(|_| ())
 }
-async fn read(r: &Value) -> Res<Vec<u8>> {
-    let b = tokio::fs::read(path(r["filename"].as_str().unwrap_or(""))?).await.map_err(|_| "ব্যাকআপ ফাইল ডিস্কে পাওয়া যায়নি।")?;
-    if r["checksum"].as_str().is_some_and(|c| c != print(&b)) {
-        return Err("Checksum মিলছে না — ফাইলটি কারাপ্টেড বা পরিবর্তিত হয়ে থাকতে পারে। রিস্টোর বাতিল।".into());
-    }
-    Ok(b)
-}
-
 /// নামানোর জন্য: শুধু মিলিয়ে দেখা, মেমোরিতে তোলা নয়
 fn ready(r: &Value) -> Res<(PathBuf, u64)> {
     let p = path(r["filename"].as_str().unwrap_or(""))?;
@@ -538,34 +570,34 @@ async fn restore(pool: &Arc<Db>, r: &Value) -> Res<Back> {
         return Err("শুধু সফলভাবে সম্পন্ন হওয়া ব্যাকআপ রিস্টোর করা যাবে।".into());
     }
     let id = r["id"].as_i64().unwrap_or(0) as i32;
-    let (_, body) = unpack(&read(r).await?)?;
+    let (file, _) = ready(r)?;
+    let file = aside(move || Sealed::check(&file)).await?;
     let mut back = Back::default();
     match r["type"].as_str().unwrap_or("") {
         "uploads" => {
-            let mut p = tokio::process::Command::new("tar").arg("-C").arg(root().join("public")).args(["-xzf", "-"]).stdin(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn().map_err(io)?;
-            if let Some(mut i) = p.stdin.take() {
-                tokio::io::AsyncWriteExt::write_all(&mut i, &body).await.map_err(io)?;
-            }
-            let done = p.wait().await.map_err(io)?;
-            if !done.success() {
-                return Err(format!("tar extract exited with code {}", done.code().unwrap_or(-1)));
-            }
-        }
-        kind => {
-            let v: Value = serde_json::from_slice(&gunzip(&body)?).map_err(|_| "ব্যাকআপ ফাইলের গঠন প্রত্যাশিত ফরম্যাটের সাথে মেলেনি।")?;
-            if v["type"] != kind {
-                return Err("ব্যাকআপ ফাইলের গঠন প্রত্যাশিত ফরম্যাটের সাথে মেলেনি।".into());
-            }
-            if kind == "config" {
-                let db = pool.get().await.ok_or_else(lost)?;
-                for s in v["site_settings"].as_array().ok_or("কনফিগ ব্যাকআপের গঠন মেলেনি।")? {
-                    db.execute("INSERT INTO site_settings (key, value, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()", &[&s["key"].as_str(), &s["value"].as_str()]).await.noted().ok_or_else(lost)?;
+            aside(move || {
+                let mut tar = std::process::Command::new("tar").arg("-C").arg(root().join("public")).args(["-xzf", "-"]).stdin(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn().map_err(io)?;
+                let sent = tar.stdin.take().map(|mut to| std::io::copy(&mut file.inside()?, &mut to).map_err(io));
+                let done = tar.wait().map_err(io)?;
+                if !done.success() {
+                    return Err(format!("tar extract exited with code {}", done.code().unwrap_or(-1)));
                 }
-                back.put.insert("restoredSettings".into(), v["site_settings"].as_array().map_or(0, Vec::len).into());
-            } else {
-                back = database(pool, v, id).await?;
-            }
+                sent.transpose().map(|_| ())
+            })
+            .await?;
         }
+        "config" => {
+            let v: Value = aside(move || serde_json::from_reader(GzDecoder::new(file.inside()?)).map_err(|_| misshapen())).await?;
+            if v["type"] != "config" {
+                return Err(misshapen());
+            }
+            let db = pool.get().await.ok_or_else(lost)?;
+            for s in v["site_settings"].as_array().ok_or("কনফিগ ব্যাকআপের গঠন মেলেনি।")? {
+                db.execute("INSERT INTO site_settings (key, value, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()", &[&s["key"].as_str(), &s["value"].as_str()]).await.noted().ok_or_else(lost)?;
+            }
+            back.put.insert("restoredSettings".into(), v["site_settings"].as_array().map_or(0, Vec::len).into());
+        }
+        _ => back = database(pool, file, id).await?,
     }
     let lost_rows = back.lost_money();
     let db = pool.get().await.ok_or_else(lost)?;
@@ -577,46 +609,259 @@ async fn restore(pool: &Arc<Db>, r: &Value) -> Res<Back> {
     db.execute("UPDATE backup_history SET restored_at = NOW() WHERE id = $1", &[&id]).await.noted();
     Ok(back)
 }
-async fn database(pool: &Arc<Db>, mut v: Value, id: i32) -> Res<Back> {
+fn misshapen() -> String {
+    "ব্যাকআপ ফাইলের গঠন প্রত্যাশিত ফরম্যাটের সাথে মেলেনি।".into()
+}
+/// ফাইল পড়া ও খোলার ভারী কাজ অনুরোধের থ্রেডের বাইরে
+async fn aside<T: Send + 'static>(f: impl FnOnce() -> Res<T> + Send + 'static) -> Res<T> {
+    tokio::task::spawn_blocking(f).await.map_err(|_| "কাজটা মাঝপথে থেমে গেছে".to_string())?
+}
+
+/// ডাটাবেসের ব্যাকআপ একবার আগাগোড়া পড়া। start: টেবিল শুরু, false দিলে তার সারি বাদ; row: প্রতিটা সারি। উত্তর: ফাইলের ধরন
+struct Walk<'a> {
+    start: &'a mut dyn FnMut(&str) -> Res<bool>,
+    row: &'a mut dyn FnMut(&str, &RawValue) -> Res<()>,
+    kind: String,
+}
+struct Tables<'a, 'b>(&'a mut Walk<'b>);
+struct Rows<'a, 'b>(&'a mut Walk<'b>, String);
+impl Walk<'_> {
+    fn go(mut self, file: &Sealed) -> Res<String> {
+        let mut d = serde_json::Deserializer::from_reader(std::io::BufReader::with_capacity(64 * 1024, GzDecoder::new(file.inside()?)));
+        let whole = serde::Deserializer::deserialize_map(&mut d, &mut self).and_then(|()| d.end());
+        // নিজের কাজের ভুল হলে সেই লেখাটাই ফেরে
+        whole.map_err(|e| if e.is_data() && !e.to_string().starts_with("invalid") { e.to_string().split(" at line ").next().unwrap_or("").into() } else { misshapen() })?;
+        Ok(self.kind)
+    }
+}
+impl<'de> Visitor<'de> for &mut Walk<'_> {
+    type Value = ();
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("backup")
+    }
+    fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<(), A::Error> {
+        while let Some(k) = m.next_key::<String>()? {
+            match k.as_str() {
+                "type" => self.kind = m.next_value()?,
+                "tables" => m.next_value_seed(Tables(self))?,
+                _ => m.next_value::<IgnoredAny>().map(|_| ())?,
+            }
+        }
+        Ok(())
+    }
+}
+impl<'de> DeserializeSeed<'de> for Tables<'_, '_> {
+    type Value = ();
+    fn deserialize<D: serde::Deserializer<'de>>(self, d: D) -> Result<(), D::Error> {
+        d.deserialize_map(self)
+    }
+}
+impl<'de> Visitor<'de> for Tables<'_, '_> {
+    type Value = ();
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("tables")
+    }
+    fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<(), A::Error> {
+        while let Some(name) = m.next_key::<String>()? {
+            if (self.0.start)(&name).map_err(A::Error::custom)? {
+                m.next_value_seed(Rows(self.0, name))?;
+            } else {
+                m.next_value::<IgnoredAny>()?;
+            }
+        }
+        Ok(())
+    }
+}
+impl<'de> DeserializeSeed<'de> for Rows<'_, '_> {
+    type Value = ();
+    fn deserialize<D: serde::Deserializer<'de>>(self, d: D) -> Result<(), D::Error> {
+        d.deserialize_seq(self)
+    }
+}
+impl<'de> Visitor<'de> for Rows<'_, '_> {
+    type Value = ();
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("rows")
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut q: A) -> Result<(), A::Error> {
+        while let Some(r) = q.next_element::<Box<RawValue>>()? {
+            (self.0.row)(&self.1, &r).map_err(A::Error::custom)?;
+        }
+        Ok(())
+    }
+}
+
+/// ডাটাবেসে হাত দেওয়ার আগে পুরো ফাইল একবার দেখা: ধরন, টেবিলের ক্রম, আর কে কোন নম্বরে
+#[derive(Default)]
+struct Survey {
+    kind: String,
+    tables: Vec<String>,
+    people: Vec<Value>,
+}
+fn survey(file: &Sealed) -> Res<Survey> {
+    let mut out = Survey::default();
+    let (tables, people) = (&mut out.tables, &mut out.people);
+    out.kind = Walk {
+        kind: String::new(),
+        start: &mut |t| {
+            tables.push(t.into());
+            Ok(true)
+        },
+        row: &mut |t, r| {
+            if t == "users" {
+                let u: Value = serde_json::from_str(r.get()).map_err(|_| misshapen())?;
+                if !u["created_at"].is_null() {
+                    people.push(json!({ "id": u["id"], "at": u["created_at"] }));
+                }
+            }
+            Ok(())
+        },
+    }
+    .go(file)?;
+    Ok(out)
+}
+type Row = Map<String, Value>;
+enum Piece {
+    Table(String),
+    Rows(Vec<Row>),
+}
+/// bytes ঘর Node-এর Buffer হয়ে আসে, [1,2,…]; বড় ছবিতে প্রতিটা বাইট আলাদা Value হলে মেমোরি ভরে যায়, তাই লেখা থেকেই hex
+fn unpacked(r: &RawValue, bytes: &[String]) -> Res<Row> {
+    if bytes.is_empty() {
+        return serde_json::from_str(r.get()).map_err(|_| misshapen());
+    }
+    let cells: BTreeMap<String, Box<RawValue>> = serde_json::from_str(r.get()).map_err(|_| misshapen())?;
+    let mut out = Row::new();
+    for (k, v) in cells {
+        let list = v.get().find('[').zip(v.get().rfind(']')).filter(|_| bytes.contains(&k)).map(|(a, b)| &v.get()[a + 1..b]);
+        let v = match list {
+            Some(l) => {
+                let mut hex = String::with_capacity(l.len() / 2);
+                for n in l.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+                    let n: u8 = n.parse().map_err(|_| misshapen())?;
+                    hex.push(char::from(b"0123456789abcdef"[usize::from(n >> 4)]));
+                    hex.push(char::from(b"0123456789abcdef"[usize::from(n & 15)]));
+                }
+                hex.into()
+            }
+            None => serde_json::from_str(v.get()).map_err(|_| misshapen())?,
+        };
+        out.insert(k, v);
+    }
+    Ok(out)
+}
+/// চাওয়া টেবিলগুলোর সারি অল্প অল্প করে পাঠায়; যে নেয় সে পিছিয়ে থাকলে পড়াও থামে
+fn pieces(file: Sealed, now: HashSet<String>, bytes: BTreeMap<String, Vec<String>>) -> (tokio::sync::mpsc::Receiver<Piece>, tokio::task::JoinHandle<Res<()>>) {
+    let (to, from) = tokio::sync::mpsc::channel(1);
+    let none = Vec::new();
+    let work = tokio::task::spawn_blocking(move || {
+        let held: std::cell::RefCell<(Vec<Row>, usize)> = Default::default();
+        let send = |p: Piece| to.blocking_send(p).map_err(|_| "থেমে গেছে".to_string());
+        let flush = || -> Res<()> {
+            let (rows, _) = held.take();
+            if rows.is_empty() { Ok(()) } else { send(Piece::Rows(rows)) }
+        };
+        Walk {
+            kind: String::new(),
+            start: &mut |t| {
+                flush()?;
+                let on = now.contains(t);
+                if on {
+                    send(Piece::Table(t.into()))?;
+                }
+                Ok(on)
+            },
+            row: &mut |t, r| {
+                let row = unpacked(r, bytes.get(t).unwrap_or(&none))?;
+                let full = {
+                    let mut h = held.borrow_mut();
+                    h.0.push(row);
+                    h.1 += r.get().len();
+                    h.0.len() >= CHUNK || h.1 >= BITE
+                };
+                if full { flush() } else { Ok(()) }
+            },
+        }
+        .go(&file)?;
+        flush()
+    });
+    (from, work)
+}
+/// এক দফায় কোন টেবিলগুলো, আর কোনটার কোন ঘর শেষে বসবে
+struct Turn {
+    now: HashSet<String>,
+    late: BTreeMap<String, Vec<String>>,
+}
+/// ফাইলের ক্রমে। যে ঘর এখনো না-ঢোকা টেবিলে (বা নিজেরটাতেই) বাঁধা সেটা ফাঁকা রেখে পরে বসে; ঘরটা ফাঁকা রাখা না গেলে টেবিলটা পরের দফায়
+fn turns(p: &Plan, wanted: &[String]) -> Vec<Turn> {
+    let (mut left, mut done, mut out): (Vec<&String>, HashSet<&str>, Vec<Turn>) = (wanted.iter().collect(), HashSet::new(), Vec::new());
+    while !left.is_empty() {
+        let mut turn = Turn { now: HashSet::new(), late: BTreeMap::new() };
+        let mut force = false;
+        loop {
+            for t in &left {
+                let waits = |parent: &String| *parent != **t && wanted.contains(parent) && !done.contains(parent.as_str());
+                let links = &p.tables[*t].links;
+                if !force && links.iter().any(|(_, parent, free)| !free && waits(parent)) {
+                    continue;
+                }
+                let late: Vec<String> = links.iter().filter(|(_, parent, free)| *free && (parent == *t || waits(parent))).map(|(c, ..)| c.clone()).collect::<BTreeSet<_>>().into_iter().collect();
+                turn.late.insert((*t).clone(), late);
+                turn.now.insert((*t).clone());
+                done.insert(t.as_str());
+            }
+            if !turn.now.is_empty() {
+                break;
+            }
+            force = true;
+        }
+        left.retain(|t| !turn.now.contains(*t));
+        out.push(turn);
+    }
+    out
+}
+
+async fn database(pool: &Arc<Db>, file: Sealed, id: i32) -> Res<Back> {
+    let seen = {
+        let file = file.clone();
+        aside(move || survey(&file)).await?
+    };
+    if seen.kind != "database" || !seen.tables.iter().any(|t| t == "users") {
+        return Err(misshapen());
+    }
     // এই সংযোগে ভুল থাকলে সেটা আর কেউ পায় না
     let db = deadpool_postgres::Object::take(pool.get().await.ok_or_else(lost)?);
     db.batch_execute("SELECT set_config('app.scope', 'backup', false); SET statement_timeout = 0").await.noted().ok_or_else(lost)?;
     let p = plan(&db).await.ok_or_else(lost)?;
-    let Value::Object(mut data) = v["tables"].take() else { return Err("ব্যাকআপ ফাইলের গঠন প্রত্যাশিত ফরম্যাটের সাথে মেলেনি।".into()) };
-    let wanted: Vec<&String> = p.order.iter().filter(|t| data.get(*t).is_some_and(Value::is_array) && !SKIP.contains(&t.as_str()) && !KEEP.contains(&t.as_str())).collect();
+    let mut wanted: Vec<String> = seen.tables.into_iter().filter(|t| p.tables.contains_key(t) && !SKIP.contains(&t.as_str()) && !KEEP.contains(&t.as_str())).collect();
     let used = first(&*db, "SELECT EXISTS (SELECT 1 FROM users WHERE role <> 'admin') OR EXISTS (SELECT 1 FROM coin_transactions) OR EXISTS (SELECT 1 FROM payment_requests) AS used", &[]).await.ok_or_else(lost)?["used"] == true;
-    if used {
-        same_people(&db, &data["users"]).await?;
+    let db = if used {
+        same_people(&db, seen.people).await?;
         // পুরনো অপেক্ষমাণ কাজ চালু সাইটে আবার চলবে না
-        let wanted: Vec<&String> = wanted.into_iter().filter(|t| *t != "job_queue").collect();
-        return insert(&db, &p, &wanted, &mut data, false).await;
-    }
-    // খালি সাইটে লগ ও খাতার ডিফল্ট সারিও মুছতে হয়, সীমিত ইউজার তা পারে না; শুধু এই কাজটুকু মালিক ইউজারে
-    let db = match Db::for_owner() {
-        Some(o) => {
-            let o = deadpool_postgres::Object::take(o?.get().await.ok_or_else(lost)?);
-            o.batch_execute("SET statement_timeout = 0").await.noted().ok_or_else(lost)?;
-            o
+        wanted.retain(|t| t != "job_queue");
+        db
+    } else {
+        // খালি সাইটে লগ ও খাতার ডিফল্ট সারিও মুছতে হয়, সীমিত ইউজার তা পারে না; শুধু এই কাজটুকু মালিক ইউজারে
+        match Db::for_owner() {
+            Some(o) => {
+                let o = deadpool_postgres::Object::take(o?.get().await.ok_or_else(lost)?);
+                o.batch_execute("SET statement_timeout = 0").await.noted().ok_or_else(lost)?;
+                o
+            }
+            None => db,
         }
-        None => db,
     };
     db.batch_execute("BEGIN").await.noted().ok_or_else(lost)?;
     let work = async {
-        let mut clear: HashSet<&str> = wanted.iter().map(|t| t.as_str()).filter(|t| *t != "backup_history").collect();
-        for t in &p.order {
-            if t != "backup_history" && p.tables[t].parents.iter().any(|x| clear.contains(x.as_str())) {
-                clear.insert(t);
-            }
+        if !used {
+            clear(&db, &p, &wanted).await?;
         }
-        for t in p.order.iter().rev().filter(|t| clear.contains(t.as_str())) {
-            db.execute(&format!("DELETE FROM {}", ident(t)), &[]).await.map_err(|e| format!("{t}: {}", why(&e)))?;
-        }
-        let back = insert(&db, &p, &wanted, &mut data, true).await?;
+        let back = insert(&db, &p, &wanted, &file).await?;
         if !back.lost_money().is_empty() && !partial() {
             return Ok((back, false));
         }
-        for t in &wanted {
-            for (c, seq) in &p.tables[*t].serials {
+        for t in wanted.iter().filter(|_| !used) {
+            for (c, seq) in &p.tables[t].serials {
                 db.execute(&format!("SELECT setval($1::text::regclass, GREATEST((SELECT COALESCE(MAX({}), 0) FROM {}), 1))", ident(c), ident(t)), &[seq]).await.map_err(|e| why(&e))?;
             }
         }
@@ -636,12 +881,33 @@ async fn database(pool: &Arc<Db>, mut v: Value, id: i32) -> Res<Back> {
         }
     }
 }
+/// ফাইলে যে টেবিল আছে সেগুলো, আর যারা সেগুলোতে বাঁধা, খালি করা
+async fn clear(db: &Client, p: &Plan, wanted: &[String]) -> Res<()> {
+    let mut gone: HashSet<&str> = wanted.iter().map(String::as_str).filter(|t| *t != "backup_history").collect();
+    for t in &p.order {
+        if t != "backup_history" && p.tables[t].parents.iter().any(|x| gone.contains(x.as_str())) {
+            gone.insert(t);
+        }
+    }
+    // একে অন্যকে ধরে রাখা টেবিলে আগে বাঁধন খোলা
+    for (i, t) in p.order.iter().enumerate().filter(|(_, t)| gone.contains(t.as_str())) {
+        for (c, parent, free) in &p.tables[t].links {
+            if *free && p.order.iter().position(|x| x == parent).is_some_and(|n| n > i) {
+                db.execute(&format!("UPDATE {} SET {c} = NULL WHERE {c} IS NOT NULL", ident(t), c = ident(c)), &[]).await.map_err(|e| format!("{t}: {}", why(&e)))?;
+            }
+        }
+    }
+    for t in p.order.iter().rev().filter(|t| gone.contains(t.as_str())) {
+        db.execute(&format!("DELETE FROM {}", ident(t)), &[]).await.map_err(|e| format!("{t}: {}", why(&e)))?;
+    }
+    Ok(())
+}
 fn why(e: &tokio_postgres::Error) -> String {
     e.as_db_error().map_or_else(|| e.to_string(), |d| d.message().into())
 }
 /// একই নম্বরে এখন অন্য কেউ থাকলে ফেরানো হয় না: একজনের টাকা আরেকজনের কাছে যেত
-async fn same_people(db: &Client, users: &Value) -> Res<()> {
-    let list: Value = users.as_array().into_iter().flatten().filter(|u| !u["created_at"].is_null()).map(|u| json!({ "id": u["id"], "at": u["created_at"] })).collect();
+async fn same_people(db: &Client, people: Vec<Value>) -> Res<()> {
+    let list = Value::from(people);
     let sql = "SELECT COUNT(*)::int AS n FROM jsonb_array_elements($1) e JOIN users u ON u.id = (e->>'id')::int WHERE u.created_at IS NOT NULL AND ABS(EXTRACT(EPOCH FROM u.created_at::timestamp - (e->>'at')::timestamp)) > 1";
     let n = first(db, sql, &[&list]).await.ok_or_else(lost)?["n"].as_i64().unwrap_or(1);
     if n > 0 { Err(format!("রিস্টোর বাতিল: {n}টা ইউজার-নম্বরে এখন অন্য অ্যাকাউন্ট আছে। এই ব্যাকআপ এই সাইটের নয়, বা সাইট খালি হওয়ার পর নতুন ইউজার এসেছে।")) } else { Ok(()) }
@@ -660,99 +926,133 @@ pub fn holder(v: &mut Value) {
     let ok = (2..=60).contains(&len) && n.chars().next().is_some_and(|c| c.is_alphabetic() || mark(c)) && n.chars().all(good) && n.chars().filter(|c| c.is_alphabetic() && !mark(*c)).count() >= 2;
     *v = if ok { n.into() } else { Value::Null };
 }
-async fn insert(db: &Client, p: &Plan, wanted: &[&String], data: &mut Map<String, Value>, inside: bool) -> Res<Back> {
-    let mut back = Back::default();
-    // ট্রানজ্যাকশনের ভেতরে একটা সারির ভুলে বাকি সব নষ্ট না হয়
-    let attempt = async |sql: &str, list: &Value| -> Result<u64, String> {
-        if inside {
-            db.batch_execute("SAVEPOINT r").await.map_err(|e| why(&e))?;
-        }
-        let out = db.execute(sql, &[list]).await.map_err(|e| why(&e));
-        if inside {
-            db.batch_execute(if out.is_ok() { "RELEASE SAVEPOINT r" } else { "ROLLBACK TO SAVEPOINT r" }).await.map_err(|e| why(&e))?;
-        }
-        out
-    };
-    for name in wanted {
-        let t = &p.tables[*name];
-        let Some(Value::Array(mut list)) = data.remove(*name) else { continue };
-        back.put.insert((*name).clone(), 0.into());
-        let Some(head) = list.first().and_then(Value::as_object) else { continue };
-        let cols: Vec<&(String, String, String)> = t.columns.iter().filter(|c| head.contains_key(&c.0)).collect();
-        if cols.is_empty() {
-            back.skipped.insert((*name).clone(), list.len().into());
-            continue;
-        }
-        let bytes: Vec<&str> = cols.iter().filter(|c| c.2 == "bytea").map(|c| c.0.as_str()).collect();
-        for r in &mut list {
-            if *name == "bank_cards" {
-                if let Some(h) = r.get_mut("holder_name") {
-                    holder(h);
-                }
-            }
-            for c in &bytes {
-                if let Some(d) = r[*c]["data"].as_array() {
-                    r[*c] = d.iter().filter_map(Value::as_u64).map(|b| format!("{b:02x}")).collect::<String>().into();
-                }
-            }
-        }
-        if *name == "sms_settings" {
-            db.execute("DELETE FROM sms_settings WHERE updated_by IS NULL", &[]).await.map_err(|e| why(&e))?;
-        }
-        let keys: Vec<String> = if *name == "roles" { vec!["key".into()] } else { t.keys.clone() };
+/// ট্রানজ্যাকশনের ভেতরে একটা সারির ভুলে বাকি সব নষ্ট না হয়
+async fn attempt(db: &Client, sql: &str, list: &Value) -> Res<u64> {
+    db.batch_execute("SAVEPOINT r").await.map_err(|e| why(&e))?;
+    let out = db.execute(sql, &[list]).await.map_err(|e| why(&e));
+    db.batch_execute(if out.is_ok() { "RELEASE SAVEPOINT r" } else { "ROLLBACK TO SAVEPOINT r" }).await.map_err(|e| why(&e))?;
+    out
+}
+/// যে টেবিলের সারি এখন আসছে
+struct Now<'a> {
+    name: String,
+    table: &'a Table,
+    late: Vec<String>,
+    /// প্রথম সারি দেখে বানানো
+    sql: Option<String>,
+}
+impl Now<'_> {
+    fn keys(&self) -> Vec<String> {
+        if self.name == "roles" { vec!["key".into()] } else { self.table.keys.clone() }
+    }
+    fn sql(&self, head: &Row) -> Option<String> {
+        let cols: Vec<&(String, String, String)> = self.table.columns.iter().filter(|c| head.contains_key(&c.0)).collect();
+        let keys = self.keys();
         let clash = if keys.is_empty() { "ON CONFLICT DO NOTHING".into() } else { format!("ON CONFLICT ({}) DO NOTHING", keys.iter().map(|k| ident(k)).collect::<Vec<_>>().join(", ")) };
-        let late: Vec<&str> = t.own.iter().map(String::as_str).filter(|c| cols.iter().any(|x| x.0 == *c)).collect();
-        let lit = |c: &str| format!("'{}'", c.replace('\'', "''"));
-        let value = |c: &(String, String, String)| {
-            let (k, full) = (lit(&c.0), &c.1);
+        let value = |c: &&(String, String, String)| {
+            let (k, full) = (format!("'{}'", c.0.replace('\'', "''")), &c.1);
             match c.2.as_str() {
-                _ if late.contains(&c.0.as_str()) => format!("NULL::{full}"),
+                _ if self.late.contains(&c.0) => format!("NULL::{full}"),
                 "json" | "jsonb" => format!("NULLIF(e->{k}, 'null'::jsonb)::{full}"),
                 "ARRAY" => format!("CASE jsonb_typeof(e->{k}) WHEN 'array' THEN ARRAY(SELECT jsonb_array_elements_text(e->{k}))::{full} WHEN 'string' THEN (e->>{k})::{full} END"),
                 "bytea" => format!("decode(e->>{k}, 'hex')"),
                 _ => format!("(e->>{k})::{full}"),
             }
         };
-        let sql = format!(
-            "INSERT INTO {} ({}) SELECT {} FROM jsonb_array_elements($1) e {clash}",
-            ident(name),
-            cols.iter().map(|c| ident(&c.0)).collect::<Vec<_>>().join(", "),
-            cols.iter().map(|c| value(c)).collect::<Vec<_>>().join(", ")
-        );
-        let (mut put, mut failed) = (0, 0);
-        for part in list.chunks(CHUNK) {
-            match attempt(&sql, &part.into()).await {
-                Ok(n) => put += n,
+        (!cols.is_empty()).then(|| {
+            format!(
+                "INSERT INTO {} ({}) SELECT {} FROM jsonb_array_elements($1) e {clash}",
+                ident(&self.name),
+                cols.iter().map(|c| ident(&c.0)).collect::<Vec<_>>().join(", "),
+                cols.iter().map(value).collect::<Vec<_>>().join(", ")
+            )
+        })
+    }
+}
+fn count(m: &mut Map<String, Value>, t: &str, n: u64) {
+    let old = m.get(t).and_then(Value::as_u64).unwrap_or(0);
+    m.insert(t.into(), (old + n).into());
+}
+async fn insert(db: &Client, p: &Plan, wanted: &[String], file: &Sealed) -> Res<Back> {
+    let mut back = Back::default();
+    // (টেবিল, ঘর) → (সারির নম্বর, যাকে ধরে)
+    let mut links: BTreeMap<(String, String), Vec<(i64, i64)>> = BTreeMap::new();
+    let number = |v: &Value| v.as_i64().or_else(|| v.as_str()?.parse().ok());
+    for turn in turns(p, wanted) {
+        let bytes = turn.now.iter().map(|t| (t.clone(), p.tables[t].columns.iter().filter(|c| c.2 == "bytea").map(|c| c.0.clone()).collect())).collect();
+        let (mut from, reading) = pieces(file.clone(), turn.now.clone(), bytes);
+        let mut now: Option<Now> = None;
+        while let Some(piece) = from.recv().await {
+            let mut list = match piece {
+                Piece::Table(name) => {
+                    back.put.insert(name.clone(), 0.into());
+                    now = Some(Now { table: &p.tables[&name], late: turn.late.get(&name).cloned().unwrap_or_default(), sql: None, name });
+                    continue;
+                }
+                Piece::Rows(l) => l,
+            };
+            let Some(t) = now.as_mut() else { continue };
+            if t.sql.is_none() {
+                t.sql = list.first().and_then(|head| t.sql(head));
+                if t.name == "sms_settings" {
+                    db.execute("DELETE FROM sms_settings WHERE updated_by IS NULL", &[]).await.map_err(|e| why(&e))?;
+                }
+            }
+            let Some(sql) = &t.sql else {
+                count(&mut back.skipped, &t.name, list.len() as u64);
+                continue;
+            };
+            let key = t.keys().into_iter().next();
+            for r in &mut list {
+                if t.name == "bank_cards" {
+                    if let Some(h) = r.get_mut("holder_name") {
+                        holder(h);
+                    }
+                }
+                for c in &t.late {
+                    if let Some((k, v)) = key.as_ref().and_then(|k| number(r.get(k)?)).zip(r.get(c).and_then(number)) {
+                        links.entry((t.name.clone(), c.clone())).or_default().push((k, v));
+                    }
+                }
+            }
+            let list: Vec<Value> = list.into_iter().map(Value::from).collect();
+            let (rows, list) = (list.len(), Value::from(list));
+            let mut put = 0;
+            match attempt(db, sql, &list).await {
+                Ok(n) => put = n,
+                Err(e) if rows == 1 => {
+                    eprintln!("[backup] {}: সারি বাদ — {e}", t.name);
+                    count(&mut back.skipped, &t.name, 1);
+                }
                 Err(_) => {
-                    for r in part {
-                        match attempt(&sql, &json!([r])).await {
+                    for r in list.as_array().into_iter().flatten() {
+                        match attempt(db, sql, &json!([r])).await {
                             Ok(n) => put += n,
                             Err(e) => {
-                                failed += 1;
-                                eprintln!("[backup] {name}: সারি বাদ — {e}");
+                                eprintln!("[backup] {}: সারি বাদ — {e}", t.name);
+                                count(&mut back.skipped, &t.name, 1);
                             }
                         }
                     }
                 }
             }
+            count(&mut back.put, &t.name, put);
         }
-        for c in &late {
-            let Some(k) = keys.first() else { continue };
-            let links: Vec<Value> = list.iter().filter(|r| !r[*c].is_null()).map(|r| json!([r[k.as_str()], r[*c]])).collect();
-            let sql = format!("UPDATE {} AS t SET {c} = (e->>1)::bigint FROM jsonb_array_elements($1) e WHERE t.{} = (e->>0)::bigint AND t.{c} IS NULL", ident(name), ident(k), c = ident(c));
-            for part in links.chunks(CHUNK) {
-                if attempt(&sql, &part.into()).await.is_err() {
-                    for l in part {
-                        if let Err(e) = attempt(&sql, &json!([l])).await {
-                            eprintln!("[backup] {name}.{c}: {e}");
-                        }
+        reading.await.map_err(|_| "ফাইল পড়া মাঝপথে থেমে গেছে".to_string())??;
+    }
+    // সব টেবিল ঢোকার পরে বাকি ঘরগুলো
+    for ((name, c), list) in &links {
+        let Some(k) = p.tables[name].keys.first() else { continue };
+        let sql = format!("UPDATE {} AS t SET {c} = (e->>1)::bigint FROM jsonb_array_elements($1) e WHERE t.{} = (e->>0)::bigint AND t.{c} IS NULL", ident(name), ident(k), c = ident(c));
+        for part in list.chunks(CHUNK) {
+            if attempt(db, &sql, &json!(part)).await.is_err() {
+                for l in part {
+                    if let Err(e) = attempt(db, &sql, &json!([l])).await {
+                        eprintln!("[backup] {name}.{c}: {e}");
+                        count(&mut back.skipped, name, 1);
                     }
                 }
             }
-        }
-        back.put.insert((*name).clone(), put.into());
-        if failed > 0 {
-            back.skipped.insert((*name).clone(), failed.into());
         }
     }
     Ok(back)
@@ -765,15 +1065,33 @@ async fn import(pool: &Arc<Db>, file: &[u8], by: &By<'_>) -> Res<Value> {
         return Err(foreign());
     }
     let broken = |_| String::from("ফাইলটা খোলা গেল না: অসম্পূর্ণ, অথবা অন্য কী দিয়ে বানানো।");
-    let (flag, body) = unpack(file).map_err(broken)?;
-    let kind = if flag == 2 {
-        "uploads"
-    } else {
-        let v: Value = serde_json::from_slice(&gunzip(&body).map_err(broken)?).map_err(|_| broken(String::new()))?;
-        ["database", "config"].into_iter().find(|k| v["type"] == *k).ok_or_else(foreign)?
+    tokio::fs::create_dir_all(dir()).await.map_err(io)?;
+    let half = dir().join(format!("{}.part", fresh_name("upload")?));
+    let look = async {
+        tokio::fs::write(&half, file).await.map_err(io)?;
+        let path = half.clone();
+        let kind = aside(move || {
+            let f = Sealed::check(&path).map_err(broken)?;
+            if f.flag == 2 {
+                return Ok("uploads");
+            }
+            let kind = survey(&f).map_err(broken)?.kind;
+            ["database", "config"].into_iter().find(|k| kind == *k).ok_or_else(foreign)
+        })
+        .await?;
+        let name = fresh_name(kind)?;
+        let (size, sum) = measure(&half).map_err(io)?;
+        std::fs::rename(&half, dir().join(&name)).map_err(io)?;
+        Ok((kind, name, size, sum))
     };
-    let name = store(kind, file).await?;
-    record(pool, kind, by, &Ok((name, file.len() as i64, print(file)))).await.ok_or_else(lost)
+    let (kind, name, size, sum) = match look.await {
+        Ok(v) => v,
+        Err(e) => {
+            std::fs::remove_file(&half).ok();
+            return Err(e);
+        }
+    };
+    record(pool, kind, by, &Ok((name, size, sum))).await.ok_or_else(lost)
 }
 
 // ---------- প্রতিদিন ----------
@@ -957,6 +1275,7 @@ pub async fn act(pool: &Arc<Db>, a: Act, me: i32, name: &str, say: &crate::texts
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM};
 
     #[test]
     fn small() {
@@ -967,8 +1286,6 @@ mod tests {
         assert_eq!(quiet(&format!("ভুল  {}\n শেষ", "a".repeat(30))), "ভুল *** শেষ");
         let name = |s: &str| { let mut v = Value::from(s); holder(&mut v); v };
         assert_eq!((name(" আব্দুল  করিম "), name("X Æ A-12"), name("a"), name("John O'Neil")), ("আব্দুল করিম".into(), Value::Null, Value::Null, "John O'Neil".into()));
-        let (flag, body) = unpack(&[2, 9, 9]).unwrap();
-        assert_eq!((flag, body), (2, vec![9, 9]));
         // টুকরো করে লেখা তালা ring-ও খোলে, টুকরো যেভাবেই পড়ুক
         let (k, iv) = ([7u8; 32], [9u8; 12]);
         let open = LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &k).unwrap());
@@ -977,12 +1294,43 @@ mod tests {
             let (mut sealed, mut l) = (plain.clone(), Lock::new(&k, &iv));
             sealed.chunks_mut(step).for_each(|c| l.seal(c));
             sealed.extend(l.tag());
+            let mut again = sealed[..len].to_vec();
+            let mut l = Lock::new(&k, &iv);
+            again.chunks_mut(step + 2).for_each(|c| l.open(c));
+            assert_eq!((again, &l.tag()[..]), (plain.clone(), &sealed[len..]));
             assert_eq!(open.open_in_place(Nonce::assume_unique_for_key(iv), Aad::empty(), &mut sealed).unwrap(), plain, "{len}/{step}");
         }
         let mut text = Vec::new();
         let (r, data) = (json!({ "id": 1, "data": "00ff10", "x": null }), "data".to_string());
         line(&mut text, &r, &[&data]).unwrap();
         assert_eq!(String::from_utf8(text).unwrap(), r#"{"id":1,"data":{"type":"Buffer","data":[0,255,16]},"x":null}"#);
-        assert!(unpack(&[7]).is_err() && unpack(&[]).is_err() && unpack(&[1, 2]).is_err());
+        let bytes = [data];
+        let row = unpacked(&RawValue::from_string(r#"{"id":1,"data":{"type":"Buffer","data":[0,255,16]},"x":null}"#.into()).unwrap(), &bytes).unwrap();
+        assert_eq!(Value::from(row), json!({ "data": "00ff10", "id": 1, "x": null }));
+        let at = std::env::temp_dir().join(format!("vault-{}", std::process::id()));
+        for bad in [&[7][..], &[], &[1, 2]] {
+            std::fs::write(&at, bad).unwrap();
+            assert!(Sealed::check(&at).is_err());
+        }
+        // আধখানা বা ভুল গঠনের ফাইল ডাটাবেসে হাত দেওয়ার আগেই ধরা পড়ে
+        let zip = |t: &str| { let mut z = GzEncoder::new(vec![0u8], Compression::fast()); z.write_all(t.as_bytes()).unwrap(); z.finish().unwrap() };
+        let good = r#"{"type":"database","tables":{"b":[{"id":1}],"users":[{"id":"7","created_at":"2026-01-01"},{"id":8,"created_at":null}]}}"#;
+        let see = |f: &[u8]| { std::fs::write(&at, f).unwrap(); Sealed::check(&at).and_then(|f| survey(&f)) };
+        let v = see(&zip(good)).unwrap();
+        assert_eq!((v.kind.as_str(), v.tables, v.people), ("database", vec!["b".to_string(), "users".into()], vec![json!({ "id": "7", "at": "2026-01-01" })]));
+        let whole = zip(good);
+        assert!(see(&whole[..whole.len() - 6]).is_err() && see(&zip(&good[..good.len() - 1])).is_err() && see(&zip(&good.replace("[{\"id\":1}]", "5"))).is_err());
+        std::fs::remove_file(&at).ok();
+    }
+    #[test]
+    fn order() {
+        // users ও agents একে অন্যকে ধরে; c-র ঘর ফাঁকা রাখা যায় না, অথচ ফাইলে আগে
+        let table = |links: &[(&str, &str, bool)]| Table { links: links.iter().map(|(c, p, f)| (c.to_string(), p.to_string(), *f)).collect(), ..Table::default() };
+        let tables = BTreeMap::from([("agents".to_string(), table(&[("created_by", "users", true), ("parent_id", "agents", true)])), ("c".into(), table(&[("user_id", "users", false)])), ("users".into(), table(&[("agent_id", "agents", true), ("gone", "elsewhere", true)]))]);
+        let p = Plan { order: vec![], tables };
+        let t = turns(&p, &["c".into(), "agents".into(), "users".into()]);
+        assert_eq!(t.len(), 2);
+        assert_eq!((t[0].now.len(), &t[0].late["agents"], &t[0].late["users"]), (2, &vec!["created_by".to_string(), "parent_id".into()], &vec![]));
+        assert!(t[1].now.contains("c") && t[1].late["c"].is_empty());
     }
 }

@@ -297,8 +297,8 @@ fn locale(root: &Path, lang: &str, stamp: &str) -> Value {
 pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &str) -> String {
     let l: Value = serde_json::from_str(locals_json).unwrap_or_else(|_| json!({}));
     let table = locale(root, lang, stamp);
-    // page.js-এর t-এর মতোই: অনুবাদ না থাকলে বা ফাঁকা হলে নামটাই, তাই EJS-এর `t.x || '…'`-এর বিকল্প কখনো বসে না
-    let t = |k: &str| table.get(k).and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or(k).to_string();
+    // page.js-এর t: লেখা না থাকলে বা ফাঁকা হলে নামটাই
+    let t = |k: &str| table.get(k).and_then(Value::as_str).filter(|v| !v.is_empty()).unwrap_or(k).to_string();
     let te = |k: &str| esc(&json!(t(k)));
     match name {
         "flash" => {
@@ -824,11 +824,11 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
                 format!("\n\n<div class=\"pm-frag\" data-pm-title=\"📊 {}\">\n  \n    \n    <div class=\"pm-hero\">\n      <div class=\"pm-hero-ico\" aria-hidden=\"true\">📊</div>\n      <div class=\"pm-hero-lbl\">{}</div>\n      <div class=\"pm-hero-num\">{}%</div>\n      <div class=\"pm-hero-sub\">{}: {} / {}</div>\n    </div>\n    <div class=\"pm-bar\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"{}\"><i data-pm-w=\"{}\"></i></div>\n    <dl class=\"pm-kv\">\n      <div><dt>{}</dt><dd>{}</dd></div>\n      <div><dt>{}</dt><dd>{}</dd></div>\n      <div><dt>{}</dt><dd>{}</dd></div>\n      <div><dt>{}</dt><dd>{}</dd></div>\n      <div><dt>{}</dt><dd>{}</dd></div>\n    </dl>\n    <a class=\"pm-btn pm-btn-gold pm-wide\" href=\"/profile/stats\">{} →</a>\n  \n</div>\n",
                     te("st_title"), te("st_win_rate"), num_str(rate), te("st_win_loss"), esc(get(s, "won")), esc(get(s, "lost")),
                     num_str(rate), num_str(rate),
-                    te("st_total_bets"), esc(&json!(locale_num(s.get("total"), en))),
-                    te("hist_status_pending"), esc(&json!(locale_num(s.get("pending"), en))),
-                    te("st_total_staked"), esc(&json!(locale_num(s.get("total_staked"), en))),
-                    te("st_total_won"), esc(&json!(locale_num(s.get("total_won_amount"), en))),
-                    te("st_net"), esc(&json!(format!("{}{}", if js_num(s.get("net_profit")) > 0.0 { "+" } else { "" }, locale_num(s.get("net_profit"), en)))),
+                    te("st_total_bets"), esc(&json!(as_shown(s.get("total"), en))),
+                    te("hist_status_pending"), esc(&json!(as_shown(s.get("pending"), en))),
+                    te("st_total_staked"), esc(&json!(as_shown(s.get("total_staked"), en))),
+                    te("st_total_won"), esc(&json!(as_shown(s.get("total_won_amount"), en))),
+                    te("st_net"), esc(&json!(format!("{}{}", if js_num(s.get("net_profit")) > 0.0 { "+" } else { "" }, as_shown(s.get("net_profit"), en)))),
                     te("st_filter"))
             }
         }
@@ -2490,13 +2490,13 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "\">\n        </div>\n        <select class=\"ui-select dz14-1\" name=\"action_type\" data-auto-submit>\n          <option value=\"\">";
             out += &(te("admin_filter_all_action_types"));
             out += "</option>\n          ";
-            for actionType in get(&l,"actionTypes").as_array().cloned().unwrap_or_default() { let actionType = &actionType;
+            for action_type in get(&l,"actionTypes").as_array().cloned().unwrap_or_default() { let action_type = &action_type;
             out += "\n            <option value=\"";
-            out += &(esc(actionType));
+            out += &(esc(action_type));
             out += "\" ";
-            out += &(if strict_eq(get(&l,"filters").get("action_type"), Some(actionType)) { "selected".to_string() } else { String::new() });
+            out += &(if strict_eq(get(&l,"filters").get("action_type"), Some(action_type)) { "selected".to_string() } else { String::new() });
             out += ">";
-            out += &(esc(actionType));
+            out += &(esc(action_type));
             out += "</option>\n          ";
             }
             out += "\n        </select>\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary\"><i class=\"fas fa-filter\"></i> ";
@@ -2599,7 +2599,6 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out
         }
         "admin-promotions" => {
-            let en = get(&l, "lang").as_str() == Some("en");
             let mut out = String::new();
             out += &admin_layout(root, &l, lang, stamp, json!({"pageId": "promotions", "part": "open", "title": t("admin_title_promotions"), "active": "promotions", "pageHeader": {"phTitle": t("apr_title"), "phSubtitle": t("apr_sub")}}));
             out += "\n  \n    \n    \n      \n      \n\n      <div class=\"ui-card dz20-1\">\n        <div class=\"dz20-2\"><i class=\"fas fa-plus-circle dz20-3\"></i> ";
@@ -2652,7 +2651,6 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out
         }
         "admin-withdrawal-window" => {
-            let en = get(&l, "lang").as_str() == Some("en");
             let mut out = String::new();
             out += &admin_layout(root, &l, lang, stamp, json!({"pageId": "withdrawal-window", "part": "open", "title": t("admin_withdrawal_window_title"), "active": "withdrawal-window", "pageHeader": {"phTitle": t("admin_withdrawal_window_title"), "phSubtitle": t("admin_withdrawal_window_subtitle")}}));
             out += "\n  \n    \n    \n      \n      \n\n      ";
@@ -3044,7 +3042,6 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out
         }
         "admin-login" => {
-            let en = get(&l, "lang").as_str() == Some("en");
             let mut out = String::new();
             out += &auth_shell(root, &l, lang, stamp, json!({"part": "open", "authTitle": t("admin_title_login"), "authIcon": "fa-user-shield", "authHeading": t("admin_login_welcome"), "authText": t("admin_login_subtitle")}));
             out += "\n\n      ";
@@ -3079,7 +3076,6 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out
         }
         "admin-2fa-setup" => {
-            let en = get(&l, "lang").as_str() == Some("en");
             let mut out = String::new();
             out += &auth_shell(root, &l, lang, stamp, json!({"part": "open", "authTitle": t("admin_title_2fa_setup"), "authIcon": "fa-qrcode", "authHeading": t("admin_2fa_heading"), "authText": t("admin_2fa_subheading")}));
             out += "\n\n      ";
@@ -3150,7 +3146,6 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out
         }
         "forgot-password" => {
-            let en = get(&l, "lang").as_str() == Some("en");
             let mut out = String::new();
             out += &render(root, "head", locals_json, lang, stamp);
             out += "\n<style nonce=\"";
@@ -3194,7 +3189,6 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out
         }
         "tickets-my-tickets" => {
-            let en = get(&l, "lang").as_str() == Some("en");
             let mut out = String::new();
             out += &render(root, "head", locals_json, lang, stamp);
             out += "\n";
@@ -3258,7 +3252,6 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out
         }
         "games-play" => {
-            let en = get(&l, "lang").as_str() == Some("en");
             let mut out = String::new();
             out += &render(root, "head", locals_json, lang, stamp);
             out += "\n\n";
@@ -3518,8 +3511,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += &(esc(&json!(if js_num(tx.get("amount")) > 0.0 { "#10b981" } else { "#ef4444" })));
             out += "; font-weight:bold; font-size:16px; font-family: 'Teko', sans-serif;\">\n            ";
             out += &(esc(&json!(if js_num(tx.get("amount")) > 0.0 { "+" } else { "" })));
-            // numeric কলাম JSON-এ লেখা হয়ে আসে, আর JS-এ লেখার toLocaleString() লেখাটাই ফেরত দেয়
-            out += &(esc(&match get(tx, "amount") { Value::String(s) => json!(s), v => json!(locale_num(Some(v), true)) }));
+            out += &(esc(&json!(as_shown(tx.get("amount"), true))));
             out += "\n          </div>\n        </div>\n      ";
             }
             out += "\n    </div>\n  ";
@@ -4045,7 +4037,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
                     out += "\n          <tr class=\"\">\n            <td class=\"sticky left-0\">";
             out += &(esc_html_q(get(p,"label")));
                     out += "</td>\n            ";
-                    out += &{ let mut out = String::new(); for r in &roles { out += &format!("<td class=\"text-center is-center\">{}</td>", if truthy(get(get(r,"permissions"), &text(get(p,"key")))) { "<span class=\"u-success font-bold\">✅</span>" } else { "<span class=\"u-text-2\">—</span>" }); } out };
+                    out += &({ let mut out = String::new(); for r in &roles { out += &format!("<td class=\"text-center is-center\">{}</td>", if truthy(get(get(r,"permissions"), &text(get(p,"key")))) { "<span class=\"u-success font-bold\">✅</span>" } else { "<span class=\"u-text-2\">—</span>" }); } out });
                     out += "\n          </tr>\n        ";
                     } out });
                 out += "\n      </tbody>\n    </table>\n  </div>\n</div>\n";
@@ -4103,15 +4095,15 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
                 out += "</th>\n            </tr></thead>\n            <tbody>";
                 out += &({ let rows = { let mut out = String::new(); for h in &history {
                     out += "\n                <tr class=\"\">\n                    <td class=\"\">";
-            out += &(text(get(h,"title")));
+            out += &(esc_html_q(get(h,"title")));
                     out += "</td>\n                    <td class=\"max-w-xs truncate is-muted\">";
-            out += &(text(get(h,"message")));
+            out += &(esc_html_q(get(h,"message")));
                     out += "</td>\n                    <td class=\"\"><span class=\"ui-badge ui-badge--neutral\">";
-            out += &(text(get(h,"type")));
+            out += &(esc_html_q(get(h,"type")));
                     out += "</span></td>\n                    <td class=\"\">";
             out += &(text(get(h,"recipient_count")));
                     out += "</td>\n                    <td class=\"is-muted\">";
-            out += &(or(get(h,"admin_username"), "-"));
+            out += &(esc_html_q(&json!(or(get(h,"admin_username"), "-"))));
                     out += "</td>\n                    <td class=\"is-muted\">";
             out += &(locale_date(h.get("created_at"), true));
                     out += "</td>\n                </tr>\n            ";
@@ -5561,6 +5553,10 @@ fn data_table(root: &Path, l: &Value, lang: &str, stamp: &str, t: &dyn Fn(&str) 
     out
 }
 /// intl.js Number#toLocaleString('en-US'|'bn-BD') (ভগ্নাংশ সর্বোচ্চ ৩ ঘর)
+/// `v.toLocaleString()`, Number() ছাড়া: ডাটাবেসের টাকা লেখা হয়ে আসে, আর লেখা যেমন আছে তেমনই থাকে
+fn as_shown(v: Option<&Value>, en: bool) -> String {
+    v.and_then(Value::as_str).map_or_else(|| locale_num(v, en), String::from)
+}
 fn locale_num(v: Option<&Value>, en: bool) -> String {
     let n = js_num(v);
     if n.is_nan() { return "NaN".into(); }

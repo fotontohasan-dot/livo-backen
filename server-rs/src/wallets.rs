@@ -381,21 +381,30 @@ impl Reads {
         let given = match body {
             None => json!({}),
             Some(b) => {
-                let v = match text("content-type")?.split(';').next()?.trim() {
-                    "application/json" => serde_json::from_slice(b).ok()?,
-                    "" if b.is_empty() => json!({}),
-                    "application/x-www-form-urlencoded" => {
-                        let mut m = serde_json::Map::new();
-                        for pair in std::str::from_utf8(b).ok()?.split('&').filter(|p| !p.is_empty()) {
-                            let (k, v) = pair.split_once('=')?;
-                            (!k.contains(['%', '[']) && m.insert(k.into(), unescape(v)?.into()).is_none()).then_some(())?;
+                let kind = text("content-type")?;
+                let read = || {
+                    let v: Value = match kind.split(';').next()?.trim() {
+                        "application/json" => serde_json::from_slice(b).ok()?,
+                        "" if b.is_empty() => json!({}),
+                        "application/x-www-form-urlencoded" => {
+                            let mut m = serde_json::Map::new();
+                            for pair in std::str::from_utf8(b).ok()?.split('&').filter(|p| !p.is_empty()) {
+                                let (k, v) = pair.split_once('=')?;
+                                (!k.contains(['%', '[']) && m.insert(k.into(), unescape(v)?.into()).is_none()).then_some(())?;
+                            }
+                            m.into()
                         }
-                        m.into()
-                    }
-                    _ => return None,
+                        _ => return None,
+                    };
+                    let plain = |v: &Value| matches!(v, Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_));
+                    v.as_object()?.values().all(plain).then_some(v)
                 };
-                let plain = |v: &Value| matches!(v, Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_));
-                v.as_object()?.values().all(plain).then_some(())?;
+                // তালিকা বা বস্তু পাঠানো অনুরোধ নেওয়া হয় না
+                let Some(v) = read() else {
+                    let who = user.as_ref().map_or_else(|| Who::ip(ip), |u| Who::User(u.id));
+                    let v = json!({ "success": false, "code": "BAD_REQUEST", "error": "Invalid request." });
+                    return self.reply(h, Reply { status: StatusCode::BAD_REQUEST, origin, ..Reply::json(v.to_string().into()) }, encoding, session.as_ref(), (&API, self.api.hit(who, &API)?));
+                };
                 let token = v["_csrf"].as_str().filter(|t| !t.is_empty()).unwrap_or(text("x-csrf-token")?);
                 self.sessions.csrf_ok(session.as_ref()?, token).then_some(())?;
                 v
@@ -497,11 +506,8 @@ impl Reads {
     }
 
     async fn wallet_reads(&self, ask: &Ask, user: Option<i32>, query: &std::collections::HashMap<String, String>, db: &tokio_postgres::Client, houses: Vec<House>) -> Option<Said> {
-        // পূর্ণ সংখ্যা ছাড়া অন্য কিছুতে Node-এর কোয়েরিও ব্যর্থ হয়
-        let whole = |k: &str, usual: i64| match query.get(k).map(|v| js::trim(v)) {
-            None | Some("") | Some("0") => Some(usual),
-            Some(v) => v.parse::<i64>().ok().filter(|n| (1..=1_000_000).contains(n)),
-        };
+        // পূর্ণ সংখ্যা ছাড়া অন্য কিছু এলে সাধারণ মান (আগে 500 হতো)
+        let whole = |k: &str, usual: i64| query.get(k).and_then(|v| js::trim(v).parse::<i64>().ok()).filter(|n| (1..=1_000_000).contains(n)).unwrap_or(usual);
         let ok = |v: Value| Some((200, v));
         if ask.what == "providers" {
             let list: Vec<Value> = houses.iter().filter_map(|h| if let House::Dbg(c) = h { Some(json!({ "id": c.def.id, "label": c.def.label, "category": c.def.category, "enabled": c.ready() })) } else { None }).collect();
@@ -511,7 +517,7 @@ impl Reads {
         if !ask.live {
             let user = user?;
             if ask.what == "transfers" {
-                let list = rows(db, "SELECT provider, id, transfer_no, direction, amount, status, provider_code, created_at, resolved_at FROM dbg_transfers WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2", &[&user, &whole("limit", 20)?.min(100)]).await?;
+                let list = rows(db, "SELECT provider, id, transfer_no, direction, amount, status, provider_code, created_at, resolved_at FROM dbg_transfers WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2", &[&user, &whole("limit", 20).min(100)]).await?;
                 let h = houses.first()?;
                 return ok(json!({ "success": true, "transfers": list.iter().map(|t| h.shown(t)).collect::<Vec<_>>() }));
             }
@@ -549,11 +555,11 @@ impl Reads {
         }
         match ask.what.as_str() {
             "transfers" => {
-                let list = rows(db, &format!("SELECT {COLUMNS} FROM live_wallet_transfers WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2"), &[&user, &whole("limit", 20)?.min(100)]).await?;
+                let list = rows(db, &format!("SELECT {COLUMNS} FROM live_wallet_transfers WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2"), &[&user, &whole("limit", 20).min(100)]).await?;
                 ok(json!({ "success": true, "transfers": list.iter().map(|t| h.shown(t)).collect::<Vec<_>>() }))
             }
             "bets" => {
-                let (limit, page) = (whole("limit", 20)?.min(100), whole("page", 1)?);
+                let (limit, page) = (whole("limit", 20).min(100), whole("page", 1));
                 let list = rows(
                     db,
                     "SELECT bet_id, game_type_name, game_kind, table_code, round_no, bet_point, bet_amount, valid_bet_amount, net_amount, payout_amount, bet_status, is_settled, is_void, card_info, parsed_result, bet_time, settle_time

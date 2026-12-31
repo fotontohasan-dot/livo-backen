@@ -26,6 +26,11 @@ pub fn site() -> &'static str {
     SITE.get().map_or("", String::as_str)
 }
 
+/// অ্যাডমিনের ঠিকানা: আলাদা ডোমেইন (ADMIN_HOST) থাকলে সেটা, মূল ডোমেইনে তখন অ্যাডমিন খোলে না
+pub fn admin_site() -> String {
+    crate::guard::admin_origin(&std::env::var("ADMIN_HOST").unwrap_or_default()).unwrap_or_else(|| site().into())
+}
+
 pub async fn vendor(pool: &Arc<Db>, id: &str) -> Result<Vendor, String> {
     let db = pool.get().await.ok_or("ডাটাবেস সংযোগ পাওয়া যায়নি")?;
     Vendor::read(&db, id, site()).await.ok_or_else(|| format!("{id}: কনফিগ পড়া যায়নি"))

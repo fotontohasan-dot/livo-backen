@@ -1,4 +1,5 @@
 // tests/parity/deskTools.js
+// ADMIN_ACTION: যে কাজ Node খাতায় লিখত না, Rust লেখে; তাই মেলানোয় বাদ (tests/e2e/zyAttacks.spec.js দেখে)
 // একই কাজ একবার Rust-এ, একবার Node-এ, একই রকম দুটো সারির উপর; তারপর উত্তর, বার্তা, সারি, খাতা ও অডিট মেলানো (desk.js, cash.js)
 const { RUST, NODE, SITE, TAG, CSRF, q, ok, send, newUser, shape } = require('./twins'); const { newAdmin } = require('./admins');
 const J = JSON.stringify; const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const rows = async (s, p) => (await q(s, p)).rows; const one = async (s, p) => (await rows(s, p))[0]; const run = Date.now() % 200; let ip = 0;
@@ -26,7 +27,7 @@ async function pair(label, path, { make = async () => ({}), body = {}, look = as
   }
   await wait(quiet ? 0 : 350);
   for (const g of got) {
-    g.logs = await rows('SELECT admin_username, action_type, details, ip_address FROM admin_logs WHERE id > $1 AND admin_id = $2 ORDER BY id', [g.mark, g.a.id]); g.audit = await rows("SELECT actor_type, actor_username, action, category, status, risk_level, details, ip_address, device_name, browser, os, location, request_id IS NOT NULL AS rid FROM audit_logs WHERE id > $1 AND actor_id = $2 ORDER BY id", [g.am, g.a.id]);
+    g.logs = await rows('SELECT admin_username, action_type, details, ip_address FROM admin_logs WHERE id > $1 AND admin_id = $2 AND action_type <> $$ADMIN_ACTION$$ ORDER BY id', [g.mark, g.a.id]); g.audit = await rows("SELECT actor_type, actor_username, action, category, status, risk_level, details, ip_address, device_name, browser, os, location, request_id IS NOT NULL AS rid FROM audit_logs WHERE id > $1 AND actor_id = $2 ORDER BY id", [g.am, g.a.id]);
   }
   const text = (g, v) => { const t = hide(J(v, (k, x) => clock(x)) ?? 'null', g.tokens); return soft ? t.replace(soft, '#') : t; }; const [x, y] = got; if (secret) { ok(/no-store/.test(x.r.headers['cache-control']), `${label}: গোপন মান ক্যাশ হতে পারে`); for (const g of got) delete g.r.headers['cache-control']; } if (mask) for (const g of got) g.shown = g.r.body.replace(mask, 'গোপন');
   ok((x.r.rust || (!process.env.STRICT && !(rust))), `${label}: উত্তর দিয়েছে ${x.r.rust ? 'Rust' : 'Node'} ${x.r.status} ${x.r.headers.location || x.r.body.slice(0, 120)}`); ok(x.r.status === y.r.status && page(x) === page(y), `${label}: ${x.r.status} ≠ ${y.r.status} ${apart(page(x), page(y))}`);

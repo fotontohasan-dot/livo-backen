@@ -118,7 +118,7 @@ pub async fn noted(pool: &Arc<crate::db::Db>, who: &str, note: &str, ip: &str, a
     if kept == 1 {
         use crate::wire::{clip, html};
         let phone = phone.filter(|p| !p.is_empty()).map(|p| format!(" · 📱 {}", html(&clip(&p, 20)))).unwrap_or_default();
-        let lines = ["💬 <b>পাসওয়ার্ড রিসেট — ইউজারের বার্তা</b>".to_string(), format!("ইউজার: {} (user_id: {user}){phone}", html(&clip(&name, 100))), format!("অনুরোধ #{request}"), String::new(), html(&note), String::new(), format!("পরিচয় যাচাই করে রেজিস্টার করা নম্বরে কোড পাঠান: {}/admin/password-resets", html(crate::sync::site()))];
+        let lines = ["💬 <b>পাসওয়ার্ড রিসেট — ইউজারের বার্তা</b>".to_string(), format!("ইউজার: {} (user_id: {user}){phone}", html(&clip(&name, 100))), format!("অনুরোধ #{request}"), String::new(), html(&note), String::new(), format!("পরিচয় যাচাই করে রেজিস্টার করা নম্বরে কোড পাঠান: {}/admin/password-resets", html(&crate::sync::admin_site()))];
         crate::wire::post(pool, "support", lines.join("\n"), true);
     }
     Some(())

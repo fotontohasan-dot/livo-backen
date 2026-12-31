@@ -524,7 +524,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             body += "</option>\n        </select>\n        <select name=\"type\" class=\"ui-select\">\n            <option value=\"\">";
             body += &(t("ash_all_types"));
             body += "</option>\n            ";
-            body += &(get(&l, "types").as_array().cloned().unwrap_or_default().iter().map(|type_| format!("{}{}", "<option value=\"".to_string(), format!("{}{}", text(type_), format!("{}{}", "\" ".to_string(), format!("{}{}", (if strict_eq(Some(get(&f, "type")), Some(type_)) { "selected".to_string() } else { "".to_string() }), format!("{}{}", ">".to_string(), format!("{}{}", text(type_), "</option>".to_string()))))))).collect::<String>());
+            body += &(get(&l, "types").as_array().cloned().unwrap_or_default().iter().map(|type_| format!("{}{}", "<option value=\"".to_string(), format!("{}{}", esc_html_q(type_), format!("{}{}", "\" ".to_string(), format!("{}{}", (if strict_eq(Some(get(&f, "type")), Some(type_)) { "selected".to_string() } else { "".to_string() }), format!("{}{}", ">".to_string(), format!("{}{}", esc_html_q(type_), "</option>".to_string()))))))).collect::<String>());
             body += "\n        </select>\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary\">";
             body += &(t("ash_filter"));
             body += "</button>\n        ";
@@ -839,7 +839,7 @@ fn nb_game_rows(games: &[Value], t: &dyn Fn(&str) -> String) -> String {
             format!("<span class=\"text-xl\" data-thumb-img=\"{id}\">{}</span>", esc_html_q(&json!(or(get(g, "emoji"), "🎮"))))
         };
         let badge = if truthy(get(g, "badge")) {
-            format!("<span class=\"px-2.5 py-1 text-xs font-bold rounded-full {bc}\">{}</span>", text(get(g, "badge")))
+            format!("<span class=\"px-2.5 py-1 text-xs font-bold rounded-full {bc}\">{}</span>", esc_html_q(get(g, "badge")))
         } else { "<span class=\"u-text-2\">-</span>".into() };
         out += &format!("<tr class=\"\"><td class=\"\"><input type=\"checkbox\" name=\"ids\" value=\"{id}\" class=\"row-check\"></td><td class=\"\"><div class=\"flex items-center gap-2\">{thumb}</div></td><td class=\"\"><p class=\"font-medium u-text-1\">{}</p><p class=\"text-xs u-text-2\">{}</p></td><td class=\"is-muted\">{}</td><td class=\"is-muted\">{}</td><td class=\"\">{badge}</td><td class=\"\"><form method=\"POST\" action=\"/admin/games/{id}/toggle\"><label class=\"relative inline-flex items-center cursor-pointer\"><input type=\"checkbox\" data-auto-submit {} class=\"sr-only peer\"><div class=\"w-9 h-5 u-bg-elevated u-bg-success-soft rounded-full peer peer-checked:after:translate-x-4 after:content-[''] after:absolute after:top-0.5 after:left-0.5 u-bg-card after:rounded-full after:h-4 after:w-4 after:transition-all u-success\"></div></label></form></td><td class=\"\"><div class=\"flex items-center justify-center gap-1.5\"><button type=\"button\" data-edit-game=\"{id}\" aria-label=\"{l_edit}\" title=\"{l_edit}\" class=\"ui-btn ui-btn--secondary ui-btn--sm\"><i class=\"fas fa-pen\"></i></button><form method=\"POST\" action=\"/admin/games/{id}/delete\" data-confirm=\"{}\"><button type=\"submit\" class=\"ui-btn ui-btn--soft-danger ui-btn--sm\" aria-label=\"{l_delete}\" title=\"{l_delete}\"><i class=\"fas fa-trash\"></i></button></form></div></td></tr>",
             esc_html_q(get(g, "name")), esc_html_q(get(g, "slug")), esc_html_q(get(g, "category")),

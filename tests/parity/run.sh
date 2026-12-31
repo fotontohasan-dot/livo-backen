@@ -18,6 +18,11 @@ cp -r "$ROOT/tests/parity/." "$OLD/tests/parity/"
 # একই সময়চিহ্নসহ, কারণ ফাইলের ETag তা থেকেই হয়
 mkdir -p "$OLD/build" && cp -rp "$ROOT/build/." "$OLD/build/" && cp -rp "$ROOT/public/." "$OLD/public/" && cp -p "$ROOT/assets/service-worker.js" "$OLD/assets/"
 
+# পুরনো কোডেও ছিল এমন XSS Rust-এ ঠিক করা হয়েছে; মেলানোর জন্য একই জায়গায় একই escape
+sed -i -E 's/\$\{h\.(title|message|type)\}/${escapeHtml(h.\1)}/; s/\$\{h\.admin_username \|\| .-.\}/${escapeHtml(h.admin_username || "-")}/' "$OLD/views/admin/notifications.ejs"
+sed -i "s/'+g\.badge+'/'+esc(g.badge)+'/" "$OLD/views/admin/games.ejs"
+sed -i -E 's/<\/i>\$\{c\.(error|note)\}/<\/i>${escapeHtml(c.\1)}/; s/u-text-1">\$\{value\}/u-text-1">${escapeHtml(value)}/' "$OLD/views/admin/diagnostics.ejs"
+
 export NODE_ENV=development TZ=UTC DATABASE_SSL=false REDIS_ENABLED=false SESSION_STORE_TYPE=postgres DISABLE_BACKGROUND_WORKER=true
 export SESSION_SECRET="${SESSION_SECRET:-parity_only_session_secret_parity_only_session_secret_parity_only_0123456789}" EMAIL_DELIVERY=queue VAPID_SUBJECT=mailto:test@example.com
 export PUBLIC_APP_URL=http://localhost:4200 TRUST_PROXY_HOPS=2 APP_ROOT="$ROOT"

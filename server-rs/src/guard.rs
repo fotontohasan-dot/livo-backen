@@ -95,6 +95,10 @@ fn norm_host(raw: &str) -> String {
         _ => h.to_string(),
     }
 }
+/// ADMIN_HOST → https://…; বসানো না থাকলে None
+pub fn admin_origin(raw: &str) -> Option<String> {
+    Some(norm_host(raw)).filter(|h| !h.is_empty()).map(|h| format!("https://{h}"))
+}
 fn is_static(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     [".css", ".js", ".mjs", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".webp", ".woff", ".woff2", ".ttf", ".map", ".json", ".txt", ".webmanifest"].iter().any(|e| lower.ends_with(e))
@@ -159,7 +163,8 @@ impl Guard {
                 return if on_admin_host { None } else { Some(answer(StatusCode::NOT_FOUND, "")) };
             }
             if on_admin_host {
-                if under(path, &["/health", "/ready", "/metrics", "/favicon.ico", "/robots.txt"]) || is_static(path) {
+                // অ্যাডমিন পাতা নিজের ডোমেইন থেকেই টোকেন নতুন করে ও লাইভ খবর পায়
+                if under(path, &["/health", "/ready", "/metrics", "/favicon.ico", "/robots.txt", "/csrf-token", "/socket.io"]) || is_static(path) {
                     return None;
                 }
                 if path == "/" {
@@ -267,6 +272,10 @@ mod tests {
         // হেলথ ও স্ট্যাটিক অ্যাডমিন হোস্টে চলবে; মূল সাইট অপরিবর্তিত
         assert_eq!(go(&g, "GET", "/health", &admin, "1.1.1.1"), None);
         assert_eq!(go(&g, "GET", "/css/app.css", &admin, "1.1.1.1"), None);
+        assert_eq!(go(&g, "GET", "/csrf-token", &admin, "1.1.1.1"), None);
+        for m in ["GET", "POST"] {
+            assert_eq!(go(&g, m, "/socket.io/?EIO=4&transport=polling", &admin, "1.1.1.1"), None);
+        }
         assert_eq!(go(&g, "GET", "/", &main, "1.1.1.1"), None);
         assert_eq!(go(&g, "GET", "/casino", &main, "1.1.1.1"), None);
         // ADMIN_HOST না থাকলে ফলব্যাক: সব আগের মতো
@@ -274,6 +283,7 @@ mod tests {
         assert_eq!(go(&off, "GET", "/admin/login", &main, "1.1.1.1"), None);
         assert_eq!(norm_host(" AdminBet.Tech:8443 "), "adminbet.tech");
         assert_eq!(norm_host("adminbet.tech."), "adminbet.tech");
+        assert_eq!((admin_origin(" AdminBet.tech "), admin_origin(" ")), (Some("https://adminbet.tech".into()), None));
     }
 
     #[test]

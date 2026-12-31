@@ -271,7 +271,7 @@ impl Reads {
             bets: Counter::default(),
             accas: Counter::default(),
             texts: Languages::new(root),
-            origins: std::iter::once(var("PUBLIC_APP_URL")).chain(var("ALLOWED_ORIGINS").split(',').map(String::from)).filter_map(|u| origin_of(&u)).collect(),
+            origins: std::iter::once(var("PUBLIC_APP_URL")).chain(var("ALLOWED_ORIGINS").split(',').map(String::from)).chain(crate::guard::admin_origin(&var("ADMIN_HOST"))).filter_map(|u| origin_of(&u)).collect(),
             switches: Mutex::default(),
             live: tokio::sync::Mutex::default(),
             tournaments: tokio::sync::Mutex::default(),
@@ -397,7 +397,7 @@ impl Reads {
             Route::Markets(id) => match self.markets(id, &matches::tab(req.uri().query()), db).await {
                 Some(b) => b,
                 None => {
-                    let missing = id > 0 && db.query_opt("SELECT 1 FROM matches WHERE id = $1", &[&id]).await.noted()?.is_none();
+                    let missing = id < 0 || db.query_opt("SELECT 1 FROM matches WHERE id = $1", &[&id]).await.noted()?.is_none();
                     let (code, message) = if missing { (StatusCode::NOT_FOUND, "Match not found") } else { (StatusCode::INTERNAL_SERVER_ERROR, "Server error") };
                     status = code;
                     json!({ "success": false, "message": message }).to_string().into()

@@ -795,7 +795,7 @@ impl Spot {
                 let mut s = Sift::default();
                 s.when(q("risk_level"), "risk_level = {}");
                 s.when(q("status"), "status = {}");
-                s.when(digits(q("user_id"))?, "user_id = ({})::int");
+                s.when(digits(q("user_id")), "user_id = ({})::int");
                 s.range(a, "f.created_at");
                 let total = s.count(db, "SELECT COUNT(*) FROM fraud_flags f {where}").await?;
                 let list = s.rows(db, &format!("SELECT f.*, u.username, u.email, u.phone FROM fraud_flags f LEFT JOIN users u ON u.id = f.user_id {{where}} ORDER BY f.created_at DESC LIMIT 25 OFFSET {}", (page - 1) * 25)).await?;
@@ -804,8 +804,8 @@ impl Spot {
             "duplicates" => {
                 let mut s = Sift::default();
                 s.when(q("status"), "status = {}");
-                s.when(digits(q("min_score"))?, "risk_score >= ({})::int");
-                s.when(digits(q("user_id"))?, "user_id = ({})::int");
+                s.when(digits(q("min_score")), "risk_score >= ({})::int");
+                s.when(digits(q("user_id")), "user_id = ({})::int");
                 let total = s.count(db, "SELECT COUNT(*) FROM duplicate_account_flags {where}").await?;
                 let list = s.rows(db, &format!("SELECT f.*, u.username, u.email, u.phone FROM duplicate_account_flags f LEFT JOIN users u ON u.id = f.user_id {{where}} ORDER BY f.risk_score DESC, f.created_at DESC LIMIT 25 OFFSET {}", (page - 1) * 25)).await?;
                 Page("admin/duplicate-accounts", json!({ "logs": list, "page": page, "totalPages": pages(total, 25), "total": total, "filters": filters(a, &["status", "min_score", "user_id"]) }))
@@ -859,7 +859,7 @@ impl Spot {
                     s.when(q("status"), "l.status_code = ({})::int");
                 }
                 s.when(q("ip"), "l.ip = {}");
-                s.when(digits(q("api_key_id"))?, "l.api_key_id = ({})::int");
+                s.when(digits(q("api_key_id")), "l.api_key_id = ({})::int");
                 s.range(a, "l.created_at");
                 let total = s.count(db, "SELECT COUNT(*) FROM api_usage_logs l {where}").await?;
                 let list = s.rows(db, &format!("SELECT l.*, u.username, k.name AS api_key_name FROM api_usage_logs l LEFT JOIN users u ON u.id = l.user_id LEFT JOIN api_keys k ON k.id = l.api_key_id {{where}} ORDER BY l.created_at DESC LIMIT 40 OFFSET {}", (page - 1) * 40)).await?;
@@ -888,8 +888,9 @@ impl Spot {
     }
 }
 
-pub fn digits(v: &str) -> Option<&str> {
-    (v.is_empty() || (v.len() <= 9 && v.bytes().all(|b| b.is_ascii_digit()))).then_some(v)
+/// ছাঁকনির সংখ্যা; ভুল বা অসম্ভব বড় হলে -1, যেটা কারো id নয়: পাতা ভাঙে না, তালিকা ফাঁকা থাকে
+pub fn digits(v: &str) -> &str {
+    if v.is_empty() || (v.len() <= 9 && v.bytes().all(|b| b.is_ascii_digit())) { v } else { "-1" }
 }
 pub fn filters(a: &Asked<'_>, keys: &[&str]) -> Value {
     keys.iter().map(|k| (k.to_string(), Value::from(a.query.get(*k).map_or("", String::as_str)))).collect::<Map<_, _>>().into()
