@@ -1,4 +1,4 @@
-//! অ্যাডমিন UI সহায়ক (আগে views/_lib/adminUi.js) — সব হিসাব Rust-এ, page.js শুধু ডাকে।
+//! অ্যাডমিন UI সহায়ক (আগে views/_lib/adminUi.js) — সব হিসাব Rust-এ।
 use serde_json::{json, Value};
 const TONES:&[(&str,&str)]=&[("success","ui-badge ui-badge--success"),("danger","ui-badge ui-badge--danger"),("warning","ui-badge ui-badge--warning"),("info","ui-badge ui-badge--info"),("neutral","ui-badge ui-badge--neutral")];
 const STATUS_TONE:&[(&str,&str)]=&[("approved","success"),("completed","success"),("active","success"),("success","success"),("healthy","success"),("settled","success"),("won","success"),("win","success"),("verified","success"),("enabled","success"),("running","success"),("connected","success"),("ok","success"),("resolved","success"),("paid","success"),("rejected","danger"),("failed","danger"),("failure","danger"),("error","danger"),("banned","danger"),("blocked","danger"),("critical","danger"),("lost","danger"),("lose","danger"),("loss","danger"),("cancelled","danger"),("canceled","danger"),("disabled","danger"),("stopped","danger"),("down","danger"),("high","danger"),("suspended","danger"),("pending","warning"),("processing","warning"),("warning","warning"),("review","warning"),("pending_review","warning"),("degraded","warning"),("medium","warning"),("setup_required","warning"),("waiting","warning"),("info","info"),("open","info"),("new","info"),("queued","info"),("in_progress","info"),("low","info"),("dismissed","neutral"),("closed","neutral"),("unknown","neutral"),("inactive","neutral"),("void","neutral"),("refunded","neutral")];
@@ -13,11 +13,7 @@ fn badge_class(status:&Value)->&str{look(TONES,tone_for(status)).unwrap_or(TONES
 fn format_number(v:&Value,digits:&Value)->String{
  let v=num(v); if !v.is_finite(){return "0".into()}
  let d=if digits.is_null(){if v.round()==v{0}else{2}}else{num(digits) as usize};
- let raw=format!("{:.*}",d,v.abs());
- let (int,frac)=match raw.split_once('.'){Some((a,b))=>(a.to_string(),format!(".{b}")),None=>(raw,String::new())};
- let mut grouped=String::new();
- for (i,c) in int.chars().enumerate(){ if i>0 && (int.len()-i)%3==0{grouped.push(',')} grouped.push(c) }
- format!("{}{grouped}{frac}",if v<0.0{"-"}else{""})
+ crate::partials::grouped(v,d,d,true)
 }
 const MINUS:&str="\u{2212}";
 fn format_money(amount:&Value,dir:&Value)->String{

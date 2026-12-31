@@ -20,7 +20,7 @@ var LANG_EN = (document.documentElement || {}).lang === 'en'; // সাইটে
   // CSP is img-src 'self' data: — only local paths / data: images can load; anything else falls back to the jersey.
   function safeLogo(u) {
     if (!u || typeof u !== 'string') return '';
-    return (/^\/(?!\/)/.test(u) || /^data:image\//.test(u)) ? u : '';
+    return (/^\/(?![/\\])/.test(u) || /^data:image\//.test(u)) ? u : '';
   }
   function crest(url, cls) {
     const src = safeLogo(url);
@@ -38,8 +38,8 @@ var LANG_EN = (document.documentElement || {}).lang === 'en'; // সাইটে
     const dateStr = m.date ? new Date(m.date).toLocaleString(cfg.locale, {dateStyle:'medium', timeStyle:'short'}) : '';
     
     const badge = isLive 
-      ? `<span class="live-badge"><span style="width:7px;height:7px;border-radius:50%;background:#ef4444;animation:livedot 1.5s infinite;"></span>${cfg.liveLabel}</span>`
-      : `<span class="upcoming-badge">📅 ${dateStr || cfg.upcoming}</span>`;
+      ? `<span class="live-badge"><span style="width:7px;height:7px;border-radius:50%;background:#ef4444;animation:livedot 1.5s infinite;"></span>${esc(cfg.liveLabel)}</span>`
+      : `<span class="upcoming-badge">📅 ${esc(dateStr || cfg.upcoming)}</span>`;
     
     const scoreHTML = isLive && scoreA != null
       ? `<div style="font-family:'Teko',sans-serif;font-size:1.4rem;color: var(--text-accent);">${scoreA}</div>`
@@ -60,8 +60,8 @@ var LANG_EN = (document.documentElement || {}).lang === 'en'; // সাইটে
     const oversHTML = isLive && m.overs ? `<div class="mc-overs">${esc(m.overs)}</div>` : '';
 
     const btnHTML = IS_LOGGED_IN
-      ? `<a href="/matches/${encodeURIComponent(m.id)}" class="predict-btn-card">🎯 ${cfg.predictNow}</a>`
-      : `<a href="/login" class="predict-btn-card" style="background:var(--bg-glass);color:var(--text-main);border:1px solid var(--border-glass); text-decoration: none;">${cfg.loginToPredict}</a>`;
+      ? `<a href="/matches/${encodeURIComponent(m.id)}" class="predict-btn-card">🎯 ${esc(cfg.predictNow)}</a>`
+      : `<a href="/login" class="predict-btn-card" style="background:var(--bg-glass);color:var(--text-main);border:1px solid var(--border-glass); text-decoration: none;">${esc(cfg.loginToPredict)}</a>`;
     
     return `
       <div class="match-card ${isLive ? 'live' : ''}" data-match-href="/matches/${encodeURIComponent(m.id)}">
@@ -307,7 +307,7 @@ var LANG_EN = (document.documentElement || {}).lang === 'en'; // সাইটে
     var card = e.target.closest('[data-match-href]');
     if (!card) return;
     var href = card.getAttribute('data-match-href') || '';
-    if (href.charAt(0) !== '/' || href.charAt(1) === '/') return;
-    window.location.href = href;
+    if (!/^\/(?![/\\])/.test(href)) return; // নিজের সাইটের ঠিকানা ছাড়া নয়; ব্রাউজার "/\\" কেও "//" ধরে
+    window.location.href = '/' + href.slice(1).replace(/[<>"']/g, encodeURIComponent);
   });
 })();

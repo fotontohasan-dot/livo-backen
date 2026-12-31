@@ -1,6 +1,6 @@
 // tests/e2e/attackTools.js
 // আক্রমণের টেস্টের সরঞ্জাম (zyAttacks.spec.js, adminHost.spec.js, zzStoredXss.spec.js): সরাসরি HTTP, আর ডাটাবেসে বানানো নকল ইউজার, অ্যাডমিন, এজেন্ট।
-const http = require('http'); const fs = require('fs'); const path = require('path'); const crypto = require('crypto'); const { Pool } = require('pg'); const bcrypt = require('bcryptjs'); const speakeasy = require('speakeasy');
+const http = require('http'); const fs = require('fs'); const crypto = require('crypto'); const { Pool } = require('pg'); const bcrypt = require('bcryptjs'); const speakeasy = require('speakeasy');
 const BASE = new URL(process.env.E2E_BASE_URL || 'http://localhost:3000');
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 8 });
 const q = async (sql, p) => (await pool.query(sql, p)).rows; const one = async (sql, p) => (await q(sql, p))[0];
@@ -76,6 +76,6 @@ async function poison(table, user, { long: LONG, short: SHORT, link: LINK }) {
 const machine = /^\/(provider|payment\/sslcommerz\/(success|fail|cancel|ipn)|api\/admin\/feed-update|wallet-callback)/; // যন্ত্রের পথ: সই দিয়ে চেনা হয়, tests/parity-তে পরীক্ষা
 const ADMIN = /^\/(admin|payment\/admin|chat\/admin|api\/admin|api\/live-casino\/admin)(\/|$)/; const OPEN = /^\/admin\/(login|logout|2fa\/mandatory)/;
 const fill = (p, v) => p.replace(/\{\/:\w+\}/, '').replace(/:(\w+)/g, (_, k) => (/provider/i.test(k) ? 'db-live' : v));
-/** টেমপ্লেটে যত ফর্মের ঘরের নাম আছে */
-const FIELDS = [...new Set(['partials', 'views_user', 'views_admin', 'views_agent', 'views_payment'].map((f) => `server-rs/src/${f}.rs`).concat(...fs.readdirSync('views', { recursive: true }).filter((f) => f.endsWith('.ejs')).map((f) => path.join('views', f))).flatMap((f) => [...fs.readFileSync(f, 'utf8').matchAll(/\bname=\\?"([a-zA-Z_]\w*)\\?"/g)].map((m) => m[1])))].filter((n) => !/csrf|website|password|twofa|^pin|_pin|captcha/i.test(n));
+/** পাতার কোডে যত ফর্মের ঘরের নাম আছে */
+const FIELDS = [...new Set(['partials', 'views_user', 'views_admin', 'views_agent', 'views_payment'].map((f) => `server-rs/src/${f}.rs`).flatMap((f) => [...fs.readFileSync(f, 'utf8').matchAll(/\bname=\\?"([a-zA-Z_]\w*)\\?"/g)].map((m) => m[1])))].filter((n) => !/csrf|website|password|twofa|^pin|_pin|captcha/i.test(n));
 module.exports = { BASE, pool, q, one, CSRF, PASSWORD, PIN, KEY, id, otp, newIp, send, session, insert, newUser, newAdmin, newAgent, coins, unlimited, act, routes, why, poison, machine, ADMIN, OPEN, fill, FIELDS };

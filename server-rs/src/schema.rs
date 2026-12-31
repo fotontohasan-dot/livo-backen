@@ -226,9 +226,10 @@ mod tests {
 
     #[test]
     fn addresses() {
+        let pass = crate::accounts::random_hex(8).unwrap();
         let at = |who: &str| format!("postgres://{who}@db.example:5432/livo?sslmode=require");
-        assert_eq!(swap(&at("own:p%40ss"), "livo_app", "x1"), Some(at("livo_app:x1")));
-        assert_eq!(swap("postgresql://localhost/livo", "a", "b").as_deref(), Some("postgresql://a:b@localhost/livo"));
+        assert_eq!(swap(&at("own:p%40ss"), "livo_app", &pass), Some(at(&format!("livo_app:{pass}"))));
+        assert_eq!(swap("postgresql://localhost/livo", "a", &pass), Some(format!("postgresql://a:{pass}@localhost/livo")));
         assert!(named("livo_app") && !named("Livo") && !named("1a") && !named("a-b") && !named(""));
     }
     #[test]

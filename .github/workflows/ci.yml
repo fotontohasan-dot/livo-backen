@@ -44,6 +44,9 @@ jobs:
     - name: Build browser files
       run: npm run build
 
+    - name: Number and date samples still match Node
+      run: node tests/parity/intl.js
+
     - name: Test the money, SMS and password rules
       working-directory: native
       run: cargo test --locked
@@ -84,7 +87,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-        - { name: pages, group: plain, tests: "gateway intl pages" }
+        - { name: pages, group: plain, tests: "gateway pages" }
         - { name: money, group: plain, tests: "accounts claims bets payments settle approve ipn recover edit chores" }
         - { name: money 2, group: plain, tests: "sms smsPhone ewallet casino seamless live launch cash till judge portal" }
         - { name: row security money, group: rows, tests: "accounts claims bets payments settle approve ipn recover edit chores" }

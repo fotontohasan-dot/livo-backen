@@ -12,7 +12,7 @@ function tgResult(html, ok) {
 }
 
 async function runTest(sendMessage) {
-  tgResult('<span class="bet420-spinner"></span> ' + T('ajs_tg_testing'), true);
+  tgResult('<span class="bet420-spinner"></span> ' + escHtml(T('ajs_tg_testing')), true);
   try {
     const res = await fetch('/admin/telegram/test', {
       method: 'POST',
@@ -21,17 +21,17 @@ async function runTest(sendMessage) {
     });
     const data = await res.json();
     if (data.success) {
-      tgResult('<i class="fas fa-check-circle"></i> ' + T('ajs_tg_ok') + (data.botUsername ? ' — ' + escHtml(data.botUsername) : '') + (data.messageSent ? ' (' + T('ajs_tg_msg_sent') + ')' : ''), true);
+      tgResult('<i class="fas fa-check-circle"></i> ' + escHtml(T('ajs_tg_ok')) + (data.botUsername ? ' — ' + escHtml(data.botUsername) : '') + (data.messageSent ? ' (' + escHtml(T('ajs_tg_msg_sent')) + ')' : ''), true);
     } else {
       tgResult('<i class="fas fa-circle-exclamation"></i> ' + escHtml(data.error || T('ajs_tg_test_failed')), false);
     }
   } catch (e) {
-    tgResult('<i class="fas fa-circle-exclamation"></i> ' + T('ajs_request_failed') + ': ' + escHtml(e.message), false);
+    tgResult('<i class="fas fa-circle-exclamation"></i> ' + escHtml(T('ajs_request_failed')) + ': ' + escHtml(e.message), false);
   }
 }
 
 async function sendTest(category) {
-  tgResult('<span class="bet420-spinner"></span> ' + T('ajs_tg_sending'), true);
+  tgResult('<span class="bet420-spinner"></span> ' + escHtml(T('ajs_tg_sending')), true);
   try {
     const res = await fetch('/admin/telegram/test-notification', {
       method: 'POST',
@@ -41,7 +41,7 @@ async function sendTest(category) {
     const data = await res.json();
     tgResult((data.success ? '<i class="fas fa-check-circle"></i> ' + escHtml(data.message) : '<i class="fas fa-circle-exclamation"></i> ' + escHtml(data.error || T('ajs_send_failed'))), !!data.success);
   } catch (e) {
-    tgResult('<i class="fas fa-circle-exclamation"></i> ' + T('ajs_request_failed') + ': ' + escHtml(e.message), false);
+    tgResult('<i class="fas fa-circle-exclamation"></i> ' + escHtml(T('ajs_request_failed')) + ': ' + escHtml(e.message), false);
   }
 }
 

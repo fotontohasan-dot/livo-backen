@@ -44,7 +44,7 @@
     if (filter === 'tomorrow') { var t = new Date(); t.setDate(t.getDate() + 1); return matchDay(m) === dayKey(t); }
     return true;
   }
-  function safeLogo(u) { return (typeof u === 'string' && (/^\/(?!\/)/.test(u) || /^data:image\//.test(u))) ? u : ''; }
+  function safeLogo(u) { return (typeof u === 'string' && (/^\/(?![/\\])/.test(u) || /^data:image\//.test(u))) ? u : ''; }
   function crest(url) {
     var src = safeLogo(url);
     if (src) { var i = el('img', 'hh-logo'); i.src = src; i.alt = ''; i.loading = 'lazy'; return i; }

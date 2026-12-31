@@ -454,7 +454,7 @@ test.describe('অ্যাডমিন ফ্লো', () => {
     await page.waitForLoadState('domcontentloaded');
     expect(page.url()).toContain('/admin/login/2fa');
 
-    // views/admin/2fa-verify.ejs-এর tokenInput-এ একটা input listener আছে যেটা মান ৬ ক্যারেক্টার
+    // admin/2fa-verify পাতার tokenInput-এ একটা input listener আছে যেটা মান ৬ ক্যারেক্টার
     // হলেই সয়ংক্রিয়ভাবে totpForm সাবমিট করে দেয় (document.getElementById('totpForm').submit())
     // — page.fill() নিজেই input ইভেন্ট ডিসপ্যাচ করে, তাই fill() কলটাই ফর্ম সাবমিট করে ফেলে,
     // এরপর আলাদা করে সাবমিট বাটনে ক্লিক করার দরকার নেই (বাটনটা ততক্ষণে নতুন পেজে চলে যাওয়ায়

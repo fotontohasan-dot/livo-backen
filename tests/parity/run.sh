@@ -55,7 +55,7 @@ transfer() {
 MONEY="accounts claims bets payments settle approve ipn recover edit chores sms smsPhone ewallet casino seamless live launch cash till judge portal"
 SITE="reads admin desk entry watch shelf words tele keep moves google agentUsers bits cron leaf machine refused odd gates"
 case "$GROUP" in
-  plain) TESTS="gateway intl pages $MONEY" ;;
+  plain) TESTS="gateway pages $MONEY" ;;
   rows) rows; TESTS="$MONEY $SITE pages" ;;
   transfer) transfer; TESTS="launch syncJobs" ;;
   jobs) rows; transfer
@@ -74,6 +74,12 @@ A_PORT="${A_PORT:-4200}"; B_PORT="${B_PORT:-4201}"; SERVER="${SERVER:-$ROOT/serv
 for port in "$A_PORT" "$B_PORT"; do if curl -s -o /dev/null "http://127.0.0.1:$port/health"; then echo "পোর্ট $port-এ আগে থেকেই কিছু চলছে"; exit 2; fi; done
 LOGS="${LOGS:-/tmp/parity-logs}"; mkdir -p "$LOGS"
 export BACKUP_DIR="$LOGS/backups"; mkdir -p "$BACKUP_DIR"; failed=""
+
+# নতুন ডাটাবেসে গেমের তালিকা আগেই আনা: নইলে প্রথম পাতা খোলার সময় আসে, আর Node মাঝপথের তালিকা ধরে ছবির মিল ১০ মিনিট মনে রাখে
+(cd "$ROOT" && PORT=$A_PORT exec "$SERVER") > "$LOGS/rust.log" 2>&1 & A=$!; trap 'stop $A' EXIT
+up "$A_PORT" "$LOGS/rust.log" # টেবিল বানায়
+(cd "$OLD" && node -e 'require("./services/casinoGameSync").syncNewProvidersOnBoot().then(() => process.exit(0), (e) => { console.error(e.message); process.exit(1); })') > "$LOGS/games.log" 2>&1 || { tail -20 "$LOGS/games.log"; exit 1; }
+stop $A; trap - EXIT
 for t in $TESTS; do
   # প্রতি টেস্টে নতুন সার্ভার: অনুরোধের সীমা ও মনে রাখা মান আগের টেস্ট থেকে আসে না
   (cd "$ROOT" && PORT=$A_PORT exec "$SERVER") > "$LOGS/rust.log" 2>&1 & A=$!

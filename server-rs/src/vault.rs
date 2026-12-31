@@ -62,7 +62,7 @@ fn raw_key(name: &str) -> Res<Option<[u8; 32]>> {
     if js::len16(&raw) < 16 && production() {
         return Err("BACKUP_ENCRYPTION_KEY খুব ছোট — অন্তত 16 অক্ষর দরকার।".into());
     }
-    let mut k = [0u8; 32];
+    let mut k = <[u8; 32]>::default();
     let p = scrypt::Params::new(14, 8, 1, 32).map_err(|e| e.to_string())?;
     scrypt::scrypt(raw.as_bytes(), b"bet420-backup-salt", &p, &mut k).map_err(|e| e.to_string())?;
     Ok(Some(k))
@@ -82,17 +82,17 @@ struct Lock {
 }
 impl Lock {
     fn new(key: &[u8; 32], iv: &[u8; 12]) -> Lock {
-        use ctr::cipher::{KeyIvInit, StreamCipher};
+        use ctr::cipher::{BlockEncrypt, KeyIvInit, StreamCipher};
         use ghash::universal_hash::KeyInit;
-        let (mut zero, mut first) = ([0u8; 16], [0u8; 16]);
-        first[..12].copy_from_slice(iv);
-        ctr::Ctr32BE::<aes::Aes256>::new(key.into(), &zero.into()).apply_keystream(&mut zero);
-        first[15] = 1;
+        // স্বাক্ষরের চাবি: ফাঁকা খণ্ডের তালা (GCM-এর নিয়ম)
+        let mut hash_key = aes::Block::default();
+        aes::Aes256::new(key.into()).encrypt_block(&mut hash_key);
+        let first: [u8; 16] = std::array::from_fn(|i| iv.get(i).copied().unwrap_or(u8::from(i == 15)));
         // প্রথম খণ্ড স্বাক্ষরের, পরেরগুলো লেখার
         let mut stream = ctr::Ctr32BE::<aes::Aes256>::new(key.into(), &first.into());
-        let mut mask = [0u8; 16];
+        let mut mask = <[u8; 16]>::default();
         stream.apply_keystream(&mut mask);
-        Lock { stream, hash: ghash::GHash::new(&zero.into()), mask, rest: Vec::with_capacity(16), size: 0 }
+        Lock { stream, hash: ghash::GHash::new(&hash_key), mask, rest: Vec::with_capacity(16), size: 0 }
     }
     fn seal(&mut self, part: &mut [u8]) {
         use ctr::cipher::StreamCipher;
@@ -1287,7 +1287,10 @@ mod tests {
         let name = |s: &str| { let mut v = Value::from(s); holder(&mut v); v };
         assert_eq!((name(" আব্দুল  করিম "), name("X Æ A-12"), name("a"), name("John O'Neil")), ("আব্দুল করিম".into(), Value::Null, Value::Null, "John O'Neil".into()));
         // টুকরো করে লেখা তালা ring-ও খোলে, টুকরো যেভাবেই পড়ুক
-        let (k, iv) = ([7u8; 32], [9u8; 12]);
+        let mut iv = <[u8; 12]>::default();
+        let mut k = <[u8; 32]>::default();
+        ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut k).unwrap();
+        ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut iv).unwrap();
         let open = LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &k).unwrap());
         for (len, step) in [(0, 1), (1, 1), (15, 4), (16, 16), (17, 5), (4096, 31), (100_003, 4099)] {
             let plain: Vec<u8> = (0..len).map(|i| (i * 31 % 251) as u8).collect();

@@ -1,346 +1,349 @@
-//! ছোট EJS partial এখন native Rust-এ। include() আগের মতোই; __read shim দিয়ে Rust render ডাকে।
+//! সব পাতা ও পাতার অংশ (আগে views/*.ejs)। render.rs তথ্য সাজিয়ে `render_value` ডাকে; অংশগুলো `inc` দিয়ে জোড়া লাগে।
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
+#[allow(non_snake_case)]
 #[path = "views_user.rs"]
 mod views_user;
+#[allow(non_snake_case)]
 #[path = "views_admin.rs"]
 mod views_admin;
+#[allow(non_snake_case)]
 #[path = "views_agent.rs"]
 mod views_agent;
+#[allow(non_snake_case)]
 #[path = "views_payment.rs"]
 mod views_payment;
 
-/// (views/ থেকে পথ, নাম)
-const CONVERTED: &[(&str, &str)] = &[
-    ("partials/flash.ejs", "flash"),
-    ("agent/partials-flash.ejs", "agent-flash"),
-    ("admin/partials/sms-2fa.ejs", "sms-2fa"),
-    ("admin/partials/ui/status-dot.ejs", "status-dot"),
-    ("admin/partials/ui/money.ejs", "money"),
-    ("admin/partials/ui/trx.ejs", "trx"),
-    ("admin/partials/ui/empty-state.ejs", "empty-state"),
-    ("admin/partials/ui/badge.ejs", "badge"),
-    ("admin/partials/ui/card.ejs", "card"),
-    ("partials/reward-modal-assets.ejs", "reward-modal-assets"),
-    ("partials/profile-modal-assets.ejs", "profile-modal-assets"),
-    ("admin/partials/ui/sparkline.ejs", "sparkline"),
-    ("admin/partials/ui/loading-skeleton.ejs", "loading-skeleton"),
-    ("admin/partials/ui/tabs.ejs", "tabs"),
-    ("admin/partials/ui/error-state.ejs", "error-state"),
-    ("partials/captcha-field.ejs", "captcha-field"),
-    ("maintenance.ejs", "maintenance"),
-    ("admin/partials/ui/button.ejs", "button"),
-    ("admin/partials/ui/page-header.ejs", "page-header"),
-    ("profile/modals/feedback.ejs", "feedback"),
-    ("profile/modals/app-download.ejs", "app-download"),
-    ("partials/home-shortcuts.ejs", "home-shortcuts"),
-    ("partials/app-steps.ejs", "app-steps"),
-    ("partials/home-shortcut-css.ejs", "home-shortcut-css"),
-    ("partials/reward-fab.ejs", "reward-fab"),
-    ("admin/partials/agent-subnav.ejs", "agent-subnav"),
-    ("partials/home-game-card.ejs", "home-game-card"),
-    ("profile/modals/claim-center.ejs", "claim-center"),
-    ("profile/modals/security-devices.ejs", "security-devices"),
-    ("profile/modals/badges.ejs", "badges"),
-    ("profile/modals/security-password.ejs", "security-password"),
-    ("profile/modals/login-history.ejs", "login-history"),
-    ("profile/modals/security-personal.ejs", "security-personal"),
-    ("profile/modals/security-pin-create.ejs", "security-pin-create"),
-    ("partials/vip-scratch-cards.ejs", "vip-scratch-cards"),
-    ("profile/modals/transactions.ejs", "transactions"),
-    ("admin/partials/account-menu.ejs", "account-menu"),
-    ("profile/modals/share.ejs", "share"),
-    ("logout-confirm.ejs", "logout-confirm"),
-    ("errors/csrf.ejs", "csrf"),
-    ("profile/modals/support.ejs", "support"),
-    ("admin/partials/bottom-nav.ejs", "admin-bottom-nav"),
-    ("error.ejs", "error"),
-    ("profile/modals/security-card-add.ejs", "security-card-add"),
-    ("profile/modals/security-pin-reset.ejs", "security-pin-reset"),
-    ("profile/modals/security-pin-change.ejs", "security-pin-change"),
-    ("admin/partials/ui/modal.ejs", "modal"),
-    ("profile/modals/stats.ejs", "stats"),
-    ("profile/modals/history.ejs", "history"),
-    ("profile/modals/streak.ejs", "streak"),
-    ("admin/partials/ui/pagination.ejs", "pagination"),
-    ("profile/modals/responsible.ejs", "responsible"),
-    ("agent/partials-statement.ejs", "agent-statement"),
-    ("admin/partials/ui/filter-bar.ejs", "filter-bar"),
-    ("profile/modals/vip.ejs", "vip"),
-    ("partials/home-hub-css.ejs", "home-hub-css"),
-    ("admin/partials/ui/form-field.ejs", "form-field"),
-    ("profile/modals/loyalty.ejs", "loyalty"),
-    ("admin/partials/sms-health.ejs", "sms-health"),
-    ("partials/home-features.ejs", "home-features"),
-    ("profile/modals/cards.ejs", "cards"),
-    ("admin/partials/load-error.ejs", "load-error"),
-    ("admin/partials/ui/kpi-card.ejs", "kpi-card"),
-    ("admin/partials/auth-shell.ejs", "auth-shell"),
-    ("admin/partials/topbar.ejs", "topbar"),
-    ("admin/logout-confirm.ejs", "admin-logout-confirm"),
-    ("admin/2fa-confirm.ejs", "admin-2fa-confirm"),
-    ("admin/2fa-backup-codes.ejs", "admin-2fa-backup-codes"),
-    ("agent/login.ejs", "agent-login"),
-    ("agent/2fa.ejs", "agent-2fa"),
-    ("agent/user-login.ejs", "agent-user-login"),
-    ("partials/head.ejs", "head"),
-    ("partials/bottom-nav.ejs", "bottom-nav"),
-    ("games/launch-go.ejs", "games-launch-go"),
-    ("games/launch-confirm.ejs", "games-launch-confirm"),
-    ("profile/claim-center.ejs", "profile-claim-center"),
-    ("admin/partials/admin-layout.ejs", "admin-layout"),
-    ("admin/partials/sidebar.ejs", "admin-sidebar"),
-    ("admin/telegram-link.ejs", "admin-telegram-link"),
-    ("admin/legacy-admins.ejs", "admin-legacy-admins"),
-    ("admin/cron-job-logs.ejs", "admin-cron-job-logs"),
-    ("admin/user-roles.ejs", "admin-user-roles"),
-    ("admin/2fa-verify.ejs", "admin-2fa-verify"),
-    ("partials/navbar.ejs", "navbar"),
-    ("rules.ejs", "rules"),
-    ("privacy.ejs", "privacy"),
-    ("terms.ejs", "terms"),
-    ("app/update.ejs", "app-update"),
-    ("reset-password.ejs", "reset-password"),
-    ("extra/faq.ejs", "extra-faq"),
-    ("tickets/index.ejs", "tickets-index"),
-    ("profile/feedback.ejs", "profile-feedback-page"),
-    ("admin/role-edit.ejs", "admin-role-edit"),
-    ("profile/app-download.ejs", "profile-app-download-page"),
-    ("news-detail.ejs", "news-detail"),
-    ("admin/activity.ejs", "admin-activity"),
-    ("admin/news.ejs", "admin-news"),
-    ("admin/promotions.ejs", "admin-promotions"),
-    ("admin/withdrawal-window.ejs", "admin-withdrawal-window"),
-    ("admin/vip-history.ejs", "admin-vip-history"),
-    ("admin/queues.ejs", "admin-queues"),
-    ("admin/bonuses.ejs", "admin-bonuses"),
-    ("admin/login.ejs", "admin-login"),
-    ("admin/2fa-setup.ejs", "admin-2fa-setup"),
-    ("forgot-password.ejs", "forgot-password"),
-    ("tickets/my-tickets.ejs", "tickets-my-tickets"),
-    ("games/play.ejs", "games-play"),
-    ("partials/reset-support.ejs", "reset-support"),
-    ("reset-password-code.ejs", "reset-password-code"),
-    ("partials/lobby-banner.ejs", "lobby-banner"),
-    ("partials/home-popups.ejs", "home-popups"),
-    ("profile/transactions.ejs", "profile-transactions"),
-    ("tickets/checkout.ejs", "tickets-checkout"),
-    ("tickets/event.ejs", "tickets-event"),
-    ("agent/account.ejs", "agent-account"),
-    ("admin/tournaments.ejs", "admin-tournaments"),
-    ("admin/stuck-rounds.ejs", "admin-stuck-rounds"),
-    ("admin/reports.ejs", "admin-reports"),
-    ("admin/bot-ip-rules.ejs", "admin-bot-ip-rules"),
-    ("admin/roles-matrix.ejs", "admin-roles-matrix"),
-    ("admin/notifications.ejs", "admin-notifications"),
-    ("admin/roles.ejs", "admin-roles"),
-    ("admin/support.ejs", "admin-support"),
-    ("admin/partials/ui/data-table.ejs", "data-table"),
-    ("admin/transactions.ejs", "admin-transactions"),
-    ("admin/bets.ejs", "admin-bets"),
-    ("admin/users.ejs", "admin-users"),
-    ("payment/summary.ejs", "payment-summary"),
-    ("admin/user-detail.ejs", "admin-user-detail"),
-    ("admin/gameProviders.ejs", "admin-game-providers"),
-    ("admin/login-history.ejs", "admin-login-history"),
-    ("admin/sentry-status.ejs", "admin-sentry-status"),
-    ("admin/bot-monitoring.ejs", "admin-bot-monitoring"),
-    ("admin/cache.ejs", "admin-cache"),
-    ("admin/api-keys.ejs", "admin-api-keys"),
-    ("admin/notification-templates.ejs", "admin-notification-templates"),
-    ("admin/queue-dlq.ejs", "admin-queue-dlq"),
-    ("accumulator.ejs", "accumulator"),
-    ("my-bets.ejs", "my-bets"),
-    ("partials/announcements.ejs", "partials-announcements"),
-    ("partials/floating-promo.ejs", "partials-floating-promo"),
-    ("partials/footer.ejs", "partials-footer"),
-    ("partials/header.ejs", "partials-header"),
-    ("partials/sidebar.ejs", "partials-sidebar"),
-    ("partials/tournament-showcase.ejs", "partials-tournament-showcase"),
-    ("profile/share.ejs", "profile-share"),
-    ("profile/streak.ejs", "profile-streak"),
-    ("profile/wheel.ejs", "profile-wheel"),
-    ("promotions.ejs", "promotions"),
-    ("agent/partials-shell.ejs", "agent-partials-shell"),
-    ("agent/user.ejs", "agent-user"),
-    ("admin/announcements.ejs", "admin-announcements"),
-    ("admin/gameProviderSetup.ejs", "admin-game-provider-setup"),
-    ("admin/payment-methods.ejs", "admin-payment-methods"),
-    ("admin/queue-jobs.ejs", "admin-queue-jobs"),
-    ("coins.ejs", "coins"),
-    ("extra/invitation.ejs", "extra-invitation"),
-    ("index.ejs", "index"),
-    ("profile.ejs", "profile"),
-    ("profile/history.ejs", "profile-history"),
-    ("registration.ejs", "registration"),
-    ("payment/admin.ejs", "payment-admin"),
-    ("payment/deposits.ejs", "payment-deposits"),
-    ("payment/history.ejs", "payment-history"),
-    ("admin/games.ejs", "admin-games"),
-    ("admin/notification-template-form.ejs", "admin-notification-template-form"),
-    ("admin/referrals.ejs", "admin-referrals"),
-    ("admin/settings.ejs", "admin-settings"),
-    ("admin/backups.ejs", "admin-backups"),
-    ("admin/cron-jobs.ejs", "admin-cron-jobs"),
-    ("admin/duplicate-accounts.ejs", "admin-duplicate-accounts"),
-    ("admin/fraud-logs.ejs", "admin-fraud-logs"),
-    ("admin/integrations.ejs", "admin-integrations"),
-    ("admin/matches.ejs", "admin-matches"),
-    ("admin/system-settings.ejs", "admin-system-settings"),
-    ("agent/panel.ejs", "agent-panel"),
-    ("payment/wallet.ejs", "payment-wallet"),
-    ("extra/promotion.ejs", "extra-promotion"),
-    ("profile/modals/referral.ejs", "profile-modals-referral"),
-    ("profile/security.ejs", "profile-security"),
-    ("tournaments.ejs", "tournaments"),
-    ("games/lobby.ejs", "games-lobby"),
-    ("matches.ejs", "matches"),
-    ("notifications.ejs", "notifications"),
-    ("profile/badges.ejs", "profile-badges"),
-    ("profile/cards.ejs", "profile-cards"),
-    ("profile/contest.ejs", "profile-contest"),
-    ("profile/periodic.ejs", "profile-periodic"),
-    ("profile/rewards.ejs", "profile-rewards"),
-    ("profile/vip.ejs", "profile-vip"),
-    ("admin/agent-detail.ejs", "admin-agent-detail"),
-    ("admin/analytics.ejs", "admin-analytics"),
-    ("admin/bot-logs.ejs", "admin-bot-logs"),
-    ("admin/deposits.ejs", "admin-deposits"),
-    ("admin/popups.ejs", "admin-popups"),
-    ("admin/audit-logs.ejs", "admin-audit-logs"),
-    ("admin/fraud-monitoring.ejs", "admin-fraud-monitoring"),
-    ("admin/password-resets.ejs", "admin-password-resets"),
-    ("admin/security-overview.ejs", "admin-security-overview"),
-    ("admin/system-diagnostics.ejs", "admin-system-diagnostics"),
-    ("admin/telegram.ejs", "admin-telegram"),
-    ("admin/withdrawals.ejs", "admin-withdrawals"),
-    ("admin/sms-deposit.ejs", "admin-sms-deposit"),
-    ("payment/admin-payment-methods.ejs", "payment-admin-payment-methods"),
-    ("login.ejs", "login"),
-    ("profile/support.ejs", "profile-support"),
-    ("profile/referral.ejs", "profile-referral"),
-    ("sports/index.ejs", "sports-index"),
-    ("match-detail.ejs", "match-detail"),
-    ("payment/withdraw.ejs", "payment-withdraw"),
-    ("profile/cashback.ejs", "profile-cashback"),
-    ("profile/freebet.ejs", "profile-freebet"),
-    ("profile/index.ejs", "profile-index"),
-    ("profile/responsible.ejs", "profile-responsible"),
-    ("help-center.ejs", "help-center"),
-    ("news.ejs", "news"),
-    ("predictions.ejs", "predictions"),
-    ("admin/contest-payouts.ejs", "admin-contest-payouts"),
-    ("admin/localization.ejs", "admin-localization"),
-    ("admin/security-status.ejs", "admin-security-status"),
-    ("admin/diagnostics.ejs", "admin-diagnostics"),
-    ("admin/tickets.ejs", "admin-tickets"),
-    ("admin/markets.ejs", "admin-markets"),
-    ("admin/dashboard.ejs", "admin-dashboard"),
-    ("leaderboard.ejs", "leaderboard"),
-    ("tournament-detail.ejs", "tournament-detail"),
-    ("profile/chat.ejs", "profile-chat"),
-    ("profile/login-history.ejs", "profile-login-history"),
-    ("profile/loyalty.ejs", "profile-loyalty"),
-    ("profile/missions.ejs", "profile-missions"),
-    ("payment/deposit.ejs", "payment-deposit"),
-    ("admin/agents.ejs", "admin-agents"),
-    ("admin/api-logs.ejs", "admin-api-logs"),
-    ("admin/chat.ejs", "admin-chat"),
-    ("admin/feature-flags.ejs", "admin-feature-flags"),
-    ("admin/leaderboard.ejs", "admin-leaderboard"),
-    ("admin/logs.ejs", "admin-logs"),
-    ("admin/vip.ejs", "admin-vip"),
+/// (পাতার ঠিকানা, নাম)
+const PAGES: &[(&str, &str)] = &[
+    ("partials/flash", "flash"),
+    ("agent/partials-flash", "agent-flash"),
+    ("admin/partials/sms-2fa", "sms-2fa"),
+    ("admin/partials/ui/status-dot", "status-dot"),
+    ("admin/partials/ui/money", "money"),
+    ("admin/partials/ui/trx", "trx"),
+    ("admin/partials/ui/empty-state", "empty-state"),
+    ("admin/partials/ui/badge", "badge"),
+    ("admin/partials/ui/card", "card"),
+    ("partials/reward-modal-assets", "reward-modal-assets"),
+    ("partials/profile-modal-assets", "profile-modal-assets"),
+    ("admin/partials/ui/sparkline", "sparkline"),
+    ("admin/partials/ui/loading-skeleton", "loading-skeleton"),
+    ("admin/partials/ui/tabs", "tabs"),
+    ("admin/partials/ui/error-state", "error-state"),
+    ("partials/captcha-field", "captcha-field"),
+    ("maintenance", "maintenance"),
+    ("admin/partials/ui/button", "button"),
+    ("admin/partials/ui/page-header", "page-header"),
+    ("profile/modals/feedback", "feedback"),
+    ("profile/modals/app-download", "app-download"),
+    ("partials/home-shortcuts", "home-shortcuts"),
+    ("partials/app-steps", "app-steps"),
+    ("partials/home-shortcut-css", "home-shortcut-css"),
+    ("partials/reward-fab", "reward-fab"),
+    ("admin/partials/agent-subnav", "agent-subnav"),
+    ("partials/home-game-card", "home-game-card"),
+    ("profile/modals/claim-center", "claim-center"),
+    ("profile/modals/security-devices", "security-devices"),
+    ("profile/modals/badges", "badges"),
+    ("profile/modals/security-password", "security-password"),
+    ("profile/modals/login-history", "login-history"),
+    ("profile/modals/security-personal", "security-personal"),
+    ("profile/modals/security-pin-create", "security-pin-create"),
+    ("partials/vip-scratch-cards", "vip-scratch-cards"),
+    ("profile/modals/transactions", "transactions"),
+    ("admin/partials/account-menu", "account-menu"),
+    ("profile/modals/share", "share"),
+    ("logout-confirm", "logout-confirm"),
+    ("errors/csrf", "csrf"),
+    ("profile/modals/support", "support"),
+    ("admin/partials/bottom-nav", "admin-bottom-nav"),
+    ("error", "error"),
+    ("profile/modals/security-card-add", "security-card-add"),
+    ("profile/modals/security-pin-reset", "security-pin-reset"),
+    ("profile/modals/security-pin-change", "security-pin-change"),
+    ("admin/partials/ui/modal", "modal"),
+    ("profile/modals/stats", "stats"),
+    ("profile/modals/history", "history"),
+    ("profile/modals/streak", "streak"),
+    ("admin/partials/ui/pagination", "pagination"),
+    ("profile/modals/responsible", "responsible"),
+    ("agent/partials-statement", "agent-statement"),
+    ("admin/partials/ui/filter-bar", "filter-bar"),
+    ("profile/modals/vip", "vip"),
+    ("partials/home-hub-css", "home-hub-css"),
+    ("admin/partials/ui/form-field", "form-field"),
+    ("profile/modals/loyalty", "loyalty"),
+    ("admin/partials/sms-health", "sms-health"),
+    ("partials/home-features", "home-features"),
+    ("profile/modals/cards", "cards"),
+    ("admin/partials/load-error", "load-error"),
+    ("admin/partials/ui/kpi-card", "kpi-card"),
+    ("admin/partials/auth-shell", "auth-shell"),
+    ("admin/partials/topbar", "topbar"),
+    ("admin/logout-confirm", "admin-logout-confirm"),
+    ("admin/2fa-confirm", "admin-2fa-confirm"),
+    ("admin/2fa-backup-codes", "admin-2fa-backup-codes"),
+    ("agent/login", "agent-login"),
+    ("agent/2fa", "agent-2fa"),
+    ("agent/user-login", "agent-user-login"),
+    ("partials/head", "head"),
+    ("partials/bottom-nav", "bottom-nav"),
+    ("games/launch-go", "games-launch-go"),
+    ("games/launch-confirm", "games-launch-confirm"),
+    ("profile/claim-center", "profile-claim-center"),
+    ("admin/partials/admin-layout", "admin-layout"),
+    ("admin/partials/sidebar", "admin-sidebar"),
+    ("admin/telegram-link", "admin-telegram-link"),
+    ("admin/legacy-admins", "admin-legacy-admins"),
+    ("admin/cron-job-logs", "admin-cron-job-logs"),
+    ("admin/user-roles", "admin-user-roles"),
+    ("admin/2fa-verify", "admin-2fa-verify"),
+    ("partials/navbar", "navbar"),
+    ("rules", "rules"),
+    ("privacy", "privacy"),
+    ("terms", "terms"),
+    ("app/update", "app-update"),
+    ("reset-password", "reset-password"),
+    ("extra/faq", "extra-faq"),
+    ("tickets/index", "tickets-index"),
+    ("profile/feedback", "profile-feedback-page"),
+    ("admin/role-edit", "admin-role-edit"),
+    ("profile/app-download", "profile-app-download-page"),
+    ("news-detail", "news-detail"),
+    ("admin/activity", "admin-activity"),
+    ("admin/news", "admin-news"),
+    ("admin/promotions", "admin-promotions"),
+    ("admin/withdrawal-window", "admin-withdrawal-window"),
+    ("admin/vip-history", "admin-vip-history"),
+    ("admin/queues", "admin-queues"),
+    ("admin/bonuses", "admin-bonuses"),
+    ("admin/login", "admin-login"),
+    ("admin/2fa-setup", "admin-2fa-setup"),
+    ("forgot-password", "forgot-password"),
+    ("tickets/my-tickets", "tickets-my-tickets"),
+    ("games/play", "games-play"),
+    ("partials/reset-support", "reset-support"),
+    ("reset-password-code", "reset-password-code"),
+    ("partials/lobby-banner", "lobby-banner"),
+    ("partials/home-popups", "home-popups"),
+    ("profile/transactions", "profile-transactions"),
+    ("tickets/checkout", "tickets-checkout"),
+    ("tickets/event", "tickets-event"),
+    ("agent/account", "agent-account"),
+    ("admin/tournaments", "admin-tournaments"),
+    ("admin/stuck-rounds", "admin-stuck-rounds"),
+    ("admin/reports", "admin-reports"),
+    ("admin/bot-ip-rules", "admin-bot-ip-rules"),
+    ("admin/roles-matrix", "admin-roles-matrix"),
+    ("admin/notifications", "admin-notifications"),
+    ("admin/roles", "admin-roles"),
+    ("admin/support", "admin-support"),
+    ("admin/partials/ui/data-table", "data-table"),
+    ("admin/transactions", "admin-transactions"),
+    ("admin/bets", "admin-bets"),
+    ("admin/users", "admin-users"),
+    ("payment/summary", "payment-summary"),
+    ("admin/user-detail", "admin-user-detail"),
+    ("admin/gameProviders", "admin-game-providers"),
+    ("admin/login-history", "admin-login-history"),
+    ("admin/sentry-status", "admin-sentry-status"),
+    ("admin/bot-monitoring", "admin-bot-monitoring"),
+    ("admin/cache", "admin-cache"),
+    ("admin/api-keys", "admin-api-keys"),
+    ("admin/notification-templates", "admin-notification-templates"),
+    ("admin/queue-dlq", "admin-queue-dlq"),
+    ("accumulator", "accumulator"),
+    ("my-bets", "my-bets"),
+    ("partials/announcements", "partials-announcements"),
+    ("partials/floating-promo", "partials-floating-promo"),
+    ("partials/footer", "partials-footer"),
+    ("partials/header", "partials-header"),
+    ("partials/sidebar", "partials-sidebar"),
+    ("partials/tournament-showcase", "partials-tournament-showcase"),
+    ("profile/share", "profile-share"),
+    ("profile/streak", "profile-streak"),
+    ("profile/wheel", "profile-wheel"),
+    ("promotions", "promotions"),
+    ("agent/partials-shell", "agent-partials-shell"),
+    ("agent/user", "agent-user"),
+    ("admin/announcements", "admin-announcements"),
+    ("admin/gameProviderSetup", "admin-game-provider-setup"),
+    ("admin/payment-methods", "admin-payment-methods"),
+    ("admin/queue-jobs", "admin-queue-jobs"),
+    ("coins", "coins"),
+    ("extra/invitation", "extra-invitation"),
+    ("index", "index"),
+    ("profile", "profile"),
+    ("profile/history", "profile-history"),
+    ("registration", "registration"),
+    ("payment/admin", "payment-admin"),
+    ("payment/deposits", "payment-deposits"),
+    ("payment/history", "payment-history"),
+    ("admin/games", "admin-games"),
+    ("admin/notification-template-form", "admin-notification-template-form"),
+    ("admin/referrals", "admin-referrals"),
+    ("admin/settings", "admin-settings"),
+    ("admin/backups", "admin-backups"),
+    ("admin/cron-jobs", "admin-cron-jobs"),
+    ("admin/duplicate-accounts", "admin-duplicate-accounts"),
+    ("admin/fraud-logs", "admin-fraud-logs"),
+    ("admin/integrations", "admin-integrations"),
+    ("admin/matches", "admin-matches"),
+    ("admin/system-settings", "admin-system-settings"),
+    ("agent/panel", "agent-panel"),
+    ("payment/wallet", "payment-wallet"),
+    ("extra/promotion", "extra-promotion"),
+    ("profile/modals/referral", "profile-modals-referral"),
+    ("profile/security", "profile-security"),
+    ("tournaments", "tournaments"),
+    ("games/lobby", "games-lobby"),
+    ("matches", "matches"),
+    ("notifications", "notifications"),
+    ("profile/badges", "profile-badges"),
+    ("profile/cards", "profile-cards"),
+    ("profile/contest", "profile-contest"),
+    ("profile/periodic", "profile-periodic"),
+    ("profile/rewards", "profile-rewards"),
+    ("profile/vip", "profile-vip"),
+    ("admin/agent-detail", "admin-agent-detail"),
+    ("admin/analytics", "admin-analytics"),
+    ("admin/bot-logs", "admin-bot-logs"),
+    ("admin/deposits", "admin-deposits"),
+    ("admin/popups", "admin-popups"),
+    ("admin/audit-logs", "admin-audit-logs"),
+    ("admin/fraud-monitoring", "admin-fraud-monitoring"),
+    ("admin/password-resets", "admin-password-resets"),
+    ("admin/security-overview", "admin-security-overview"),
+    ("admin/system-diagnostics", "admin-system-diagnostics"),
+    ("admin/telegram", "admin-telegram"),
+    ("admin/withdrawals", "admin-withdrawals"),
+    ("admin/sms-deposit", "admin-sms-deposit"),
+    ("payment/admin-payment-methods", "payment-admin-payment-methods"),
+    ("login", "login"),
+    ("profile/support", "profile-support"),
+    ("profile/referral", "profile-referral"),
+    ("sports/index", "sports-index"),
+    ("match-detail", "match-detail"),
+    ("payment/withdraw", "payment-withdraw"),
+    ("profile/cashback", "profile-cashback"),
+    ("profile/freebet", "profile-freebet"),
+    ("profile/index", "profile-index"),
+    ("profile/responsible", "profile-responsible"),
+    ("help-center", "help-center"),
+    ("news", "news"),
+    ("predictions", "predictions"),
+    ("admin/contest-payouts", "admin-contest-payouts"),
+    ("admin/localization", "admin-localization"),
+    ("admin/security-status", "admin-security-status"),
+    ("admin/diagnostics", "admin-diagnostics"),
+    ("admin/tickets", "admin-tickets"),
+    ("admin/markets", "admin-markets"),
+    ("admin/dashboard", "admin-dashboard"),
+    ("leaderboard", "leaderboard"),
+    ("tournament-detail", "tournament-detail"),
+    ("profile/chat", "profile-chat"),
+    ("profile/login-history", "profile-login-history"),
+    ("profile/loyalty", "profile-loyalty"),
+    ("profile/missions", "profile-missions"),
+    ("payment/deposit", "payment-deposit"),
+    ("admin/agents", "admin-agents"),
+    ("admin/api-logs", "admin-api-logs"),
+    ("admin/chat", "admin-chat"),
+    ("admin/feature-flags", "admin-feature-flags"),
+    ("admin/leaderboard", "admin-leaderboard"),
+    ("admin/logs", "admin-logs"),
+    ("admin/vip", "admin-vip"),
 ];
 
 
-pub fn name_for_path(path: &str) -> Option<&'static str> {
-    CONVERTED.iter().find(|(p, _)| path.ends_with(&format!("/views/{p}"))).map(|(_, n)| *n)
+/// `profile/cards` → "profile-cards"
+pub fn name_of(view: &str) -> Option<&'static str> {
+    PAGES.iter().find(|(p, _)| *p == view).map(|(_, n)| *n)
 }
-pub fn shim(name: &str) -> String {
-    // admin-layout-এর adminResolve/adminPalette ফাংশন JSON-এ যায় না; যেসব পেজের লাগে শুধু তাদের জন্য এখানে হিসাব করে পাঠানো হয়
-    let extra = match name {
-        "admin-layout" => ", __palette: locals.part === 'close' ? null : (typeof adminPalette === 'function' ? adminPalette() : null), __resolved: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-telegram-link" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('telegram') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-legacy-admins" | "admin-user-roles" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('user-roles') : null",
-        "admin-cron-job-logs" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('cron-jobs') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-role-edit" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('roles') : null",
-        "admin-activity" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('activity') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-news" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('news') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-promotions" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('promotions') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-withdrawal-window" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('withdrawal-window') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-vip-history" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('vip') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-queues" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('queues') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-bonuses" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('bonuses') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-tournaments" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('tournaments') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-stuck-rounds" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('stuck-rounds') : null",
-        "admin-reports" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('reports') : null",
-        "admin-bot-ip-rules" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('bot-monitoring') : null",
-        "admin-roles-matrix" | "admin-roles" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('roles') : null",
-        "admin-notifications" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('notifications') : null",
-        "admin-support" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('support') : null",
-        "admin-transactions" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('transactions') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-bets" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('bets') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-users" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('users') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null, __can: {users_ban: typeof adminCan === 'function' ? adminCan('users_ban') : true}",
-        "payment-summary" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('summary') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-user-detail" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('users') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null, __can: {users_edit: typeof adminCan === 'function' ? adminCan('users_edit') : true, bot_monitoring_manage: typeof adminCan === 'function' ? adminCan('bot_monitoring_manage') : true, settings_edit: typeof adminCan === 'function' ? adminCan('settings_edit') : true, users_view: typeof adminCan === 'function' ? adminCan('users_view') : true, security_reset: typeof adminCan === 'function' ? adminCan('security_reset') : true, users_ban: typeof adminCan === 'function' ? adminCan('users_ban') : true, users_delete: typeof adminCan === 'function' ? adminCan('users_delete') : true}",
-        "admin-game-providers" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('providers') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null, __can: {games_manage: typeof adminCan === 'function' ? adminCan('games_manage') : true, settings_edit: typeof adminCan === 'function' ? adminCan('settings_edit') : true}",
-        "admin-login-history" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('login-history') : null",
-        "admin-sentry-status" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('sentry-status') : null",
-        "admin-bot-monitoring" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('bot-monitoring') : null",
-        "admin-cache" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('cache') : null",
-        "admin-api-keys" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('api-keys') : null",
-        "admin-notification-templates" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('notification-templates') : null",
-        "admin-queue-dlq" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('queue-jobs') : null",
-        "admin-announcements" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('announcements') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-game-provider-setup" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('games') : null",
-        "admin-payment-methods" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('payment-methods') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-queue-jobs" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('queue-jobs') : null",
-        "payment-admin" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve(locals.tab === 'withdraw' ? 'payments-withdraw' : 'payments') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null, __can: {reports_view: typeof adminCan === 'function' ? adminCan('reports_view') : true, payments_approve: typeof adminCan === 'function' ? adminCan('payments_approve') : true, payments_reject: typeof adminCan === 'function' ? adminCan('payments_reject') : true}",
-        "payment-deposits" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('deposits') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-games" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('games') : null",
-        "admin-notification-template-form" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('notification-templates') : null",
-        "admin-referrals" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('referrals') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-settings" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('settings') : null",
-        "admin-backups" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('backups') : null",
-        "admin-cron-jobs" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('cron-jobs') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-duplicate-accounts" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('duplicate-accounts') : null",
-        "admin-fraud-logs" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('fraud-logs') : null",
-        "admin-integrations" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('integrations') : null",
-        "admin-matches" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('matches') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-system-settings" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('system-settings') : null",
-        "admin-agent-detail" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('agents') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-analytics" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('analytics') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-bot-logs" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('bot-logs') : null",
-        "admin-deposits" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('deposits') : null",
-        "admin-popups" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('popups') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-audit-logs" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('audit-logs') : null",
-        "admin-fraud-monitoring" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('fraud-monitoring') : null",
-        "admin-password-resets" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('password-resets') : null",
-        "admin-security-overview" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('security-overview') : null",
-        "admin-system-diagnostics" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('system-diagnostics') : null",
-        "admin-telegram" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('telegram') : null",
-        "admin-withdrawals" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('withdrawals') : null",
-        "admin-sms-deposit" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('sms-deposit') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "payment-admin-payment-methods" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('payment-methods') : null",
-        "admin-contest-payouts" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('leaderboard') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-localization" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('localization') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-security-status" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('security-status') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-diagnostics" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('diagnostics') : null",
-        "admin-tickets" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('tickets') : null",
-        "admin-markets" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('matches') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-dashboard" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('dashboard') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null, __can: {payments_view: typeof adminCan === 'function' ? adminCan('payments_view') : true, support_view: typeof adminCan === 'function' ? adminCan('support_view') : true, games_manage: typeof adminCan === 'function' ? adminCan('games_manage') : true, bot_monitoring_manage: typeof adminCan === 'function' ? adminCan('bot_monitoring_manage') : true, reports_view: typeof adminCan === 'function' ? adminCan('reports_view') : true, users_view: typeof adminCan === 'function' ? adminCan('users_view') : true, system_diagnostics_view: typeof adminCan === 'function' ? adminCan('system_diagnostics_view') : true, backups_manage: typeof adminCan === 'function' ? adminCan('backups_manage') : true}",
-        "admin-agents" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('agents') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-api-logs" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('api-logs') : null",
-        "admin-chat" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('chat') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-feature-flags" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('features') : null",
-        "admin-leaderboard" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('leaderboard') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-logs" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('logs') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        "admin-vip" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('vip') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
-        _ => "",
-    };
-    format!("<%- __partial({name:?}, JSON.stringify(Object.assign({{}}, locals, {{__canHealth: typeof adminCan === 'function' ? adminCan('system_diagnostics_view') : true{extra}}})), locals.lang || 'bn', typeof __STAMP !== 'undefined' ? __STAMP : '') %>")
+/// পাতাটা মেনুর কোন ঘরে, নিচের অংশে আলাদা হিসাব লাগে কি না, আর কোন কোন অনুমতি দেখে
+pub fn menu_of(name: &str) -> Option<(&'static str, bool, &'static [&'static str])> {
+    Some(match name {
+        "admin-telegram-link" => ("telegram", true, &[]),
+        "admin-legacy-admins" | "admin-user-roles" => ("user-roles", false, &[]),
+        "admin-cron-job-logs" => ("cron-jobs", true, &[]),
+        "admin-role-edit" => ("roles", false, &[]),
+        "admin-activity" => ("activity", true, &[]),
+        "admin-news" => ("news", true, &[]),
+        "admin-promotions" => ("promotions", true, &[]),
+        "admin-withdrawal-window" => ("withdrawal-window", true, &[]),
+        "admin-vip-history" => ("vip", true, &[]),
+        "admin-queues" => ("queues", true, &[]),
+        "admin-bonuses" => ("bonuses", true, &[]),
+        "admin-tournaments" => ("tournaments", true, &[]),
+        "admin-stuck-rounds" => ("stuck-rounds", false, &[]),
+        "admin-reports" => ("reports", false, &[]),
+        "admin-bot-ip-rules" => ("bot-monitoring", false, &[]),
+        "admin-roles-matrix" | "admin-roles" => ("roles", false, &[]),
+        "admin-notifications" => ("notifications", false, &[]),
+        "admin-support" => ("support", false, &[]),
+        "admin-transactions" => ("transactions", true, &[]),
+        "admin-bets" => ("bets", true, &[]),
+        "admin-users" => ("users", true, &["users_ban"]),
+        "payment-summary" => ("summary", true, &[]),
+        "admin-user-detail" => ("users", true, &["users_edit", "bot_monitoring_manage", "settings_edit", "users_view", "security_reset", "users_ban", "users_delete"]),
+        "admin-game-providers" => ("providers", true, &["games_manage", "settings_edit"]),
+        "admin-login-history" => ("login-history", false, &[]),
+        "admin-sentry-status" => ("sentry-status", false, &[]),
+        "admin-bot-monitoring" => ("bot-monitoring", false, &[]),
+        "admin-cache" => ("cache", false, &[]),
+        "admin-api-keys" => ("api-keys", false, &[]),
+        "admin-notification-templates" => ("notification-templates", false, &[]),
+        "admin-queue-dlq" => ("queue-jobs", false, &[]),
+        "admin-announcements" => ("announcements", true, &[]),
+        "admin-game-provider-setup" => ("games", false, &[]),
+        "admin-payment-methods" => ("payment-methods", true, &[]),
+        "admin-queue-jobs" => ("queue-jobs", false, &[]),
+        "payment-admin" => ("payments", true, &["reports_view", "payments_approve", "payments_reject"]),
+        "payment-deposits" => ("deposits", true, &[]),
+        "admin-games" => ("games", false, &[]),
+        "admin-notification-template-form" => ("notification-templates", false, &[]),
+        "admin-referrals" => ("referrals", true, &[]),
+        "admin-settings" => ("settings", false, &[]),
+        "admin-backups" => ("backups", false, &[]),
+        "admin-cron-jobs" => ("cron-jobs", true, &[]),
+        "admin-duplicate-accounts" => ("duplicate-accounts", false, &[]),
+        "admin-fraud-logs" => ("fraud-logs", false, &[]),
+        "admin-integrations" => ("integrations", false, &[]),
+        "admin-matches" => ("matches", true, &[]),
+        "admin-system-settings" => ("system-settings", false, &[]),
+        "admin-agent-detail" => ("agents", true, &[]),
+        "admin-analytics" => ("analytics", true, &[]),
+        "admin-bot-logs" => ("bot-logs", false, &[]),
+        "admin-deposits" => ("deposits", false, &[]),
+        "admin-popups" => ("popups", true, &[]),
+        "admin-audit-logs" => ("audit-logs", false, &[]),
+        "admin-fraud-monitoring" => ("fraud-monitoring", false, &[]),
+        "admin-password-resets" => ("password-resets", false, &[]),
+        "admin-security-overview" => ("security-overview", false, &[]),
+        "admin-system-diagnostics" => ("system-diagnostics", false, &[]),
+        "admin-telegram" => ("telegram", false, &[]),
+        "admin-withdrawals" => ("withdrawals", false, &[]),
+        "admin-sms-deposit" => ("sms-deposit", true, &[]),
+        "payment-admin-payment-methods" => ("payment-methods", false, &[]),
+        "admin-contest-payouts" => ("leaderboard", true, &[]),
+        "admin-localization" => ("localization", true, &[]),
+        "admin-security-status" => ("security-status", true, &[]),
+        "admin-diagnostics" => ("diagnostics", false, &[]),
+        "admin-tickets" => ("tickets", false, &[]),
+        "admin-markets" => ("matches", true, &[]),
+        "admin-dashboard" => ("dashboard", true, &["payments_view", "support_view", "games_manage", "bot_monitoring_manage", "reports_view", "users_view", "system_diagnostics_view", "backups_manage"]),
+        "admin-agents" => ("agents", true, &[]),
+        "admin-api-logs" => ("api-logs", false, &[]),
+        "admin-chat" => ("chat", true, &[]),
+        "admin-feature-flags" => ("features", false, &[]),
+        "admin-leaderboard" => ("leaderboard", true, &[]),
+        "admin-logs" => ("logs", true, &[]),
+        "admin-vip" => ("vip", true, &[]),
+        _ => return None,
+    })
 }
 
 fn truthy(v: &Value) -> bool {
@@ -359,21 +362,26 @@ fn esc(v: &Value) -> String {
 fn get<'a>(l: &'a Value, k: &str) -> &'a Value { l.get(k).unwrap_or(&Value::Null) }
 fn or<'a>(v: &'a Value, fallback: &'a str) -> String { if truthy(v) { text(v) } else { fallback.into() } }
 
-fn locale(root: &Path, lang: &str, stamp: &str) -> Value {
-    static CACHE: OnceLock<Mutex<HashMap<String, Value>>> = OnceLock::new();
-    let key = format!("{lang}:{stamp}");
-    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(v) = cache.lock().unwrap().get(&key) { return v.clone(); }
-    let v = std::fs::read_to_string(root.join("locales").join(format!("{lang}.json")))
-        .ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| json!({}));
-    cache.lock().unwrap().insert(key, v.clone());
+/// ভাষার ফাইল; সংস্করণ (stamp) বদলালে নতুন করে পড়ে, পুরনোটা ফেলে দেয়
+pub fn locale(root: &Path, lang: &str, stamp: &str) -> Arc<Value> {
+    type Table = (String, Arc<Value>);
+    static CACHE: OnceLock<Mutex<HashMap<String, Table>>> = OnceLock::new();
+    let mut cache = CACHE.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    let key = format!("{}:{lang}", root.display());
+    if let Some((_, v)) = cache.get(&key).filter(|(s, _)| s == stamp) { return v.clone(); }
+    let v = Arc::new(std::fs::read_to_string(root.join("locales").join(format!("{lang}.json")))
+        .ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| json!({})));
+    cache.insert(key, (stamp.into(), v.clone()));
     v
 }
 
+#[cfg(test)]
 pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &str) -> String {
-    let l: Value = serde_json::from_str(locals_json).unwrap_or_else(|_| json!({}));
+    render_value(root, name, &serde_json::from_str(locals_json).unwrap(), lang, stamp)
+}
+pub fn render_value(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str) -> String {
     let table = locale(root, lang, stamp);
-    // page.js-এর t: লেখা না থাকলে বা ফাঁকা হলে নামটাই
+    // লেখা না থাকলে বা ফাঁকা হলে নামটাই
     let t = |k: &str| table.get(k).and_then(Value::as_str).filter(|v| !v.is_empty()).unwrap_or(k).to_string();
     let te = |k: &str| esc(&json!(t(k)));
     match name {
@@ -1491,7 +1499,7 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
             let eh = |k: &str| crate::admin_ui::escape_html(&json!(t(k)));
             let html = format!("{} <u>{}</u>{}", eh("admin_load_error_part1"), eh("admin_load_error_part2"), eh("admin_load_error_part3"));
             let inner = json!({"errTitle": t("aui_error_title"), "errHtml": html, "errRetry": true});
-            render(root, "error-state", &inner.to_string(), lang, stamp) + "\n"
+            render_value(root, "error-state", &inner, lang, stamp) + "\n"
         }
         "kpi-card" => {
             let fmt = or(get(&l, "kpiFormat"), "int");
@@ -1528,7 +1536,7 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
             let spark = get(&l, "kpiSpark");
             if truthy(spark) && spark.as_array().is_some_and(|a| a.len() > 1) {
                 let inner = json!({"sparkPoints": spark, "sparkLabel": format!("{}: {}", t("aui_spark_7d"), text(get(&l, "kpiLabel"))), "sparkTrend": "brand"});
-                out += &format!("<div class=\"ui-kpi__spark\">{}</div>", render(root, "sparkline", &inner.to_string(), lang, stamp));
+                out += &format!("<div class=\"ui-kpi__spark\">{}</div>", render_value(root, "sparkline", &inner, lang, stamp));
             }
             out += "\n  ";
             if truthy(get(&l, "kpiHref")) {
@@ -1594,7 +1602,7 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
                 te("ash_account_menu"), esc(&initials));
             let mut inner = l.clone();
             if let Some(o) = inner.as_object_mut() { o.insert("menuId".into(), json!("admTopMenu")); }
-            out += &render(root, "account-menu", &inner.to_string(), lang, stamp);
+            out += &render_value(root, "account-menu", &inner, lang, stamp);
             out + "\n  </div>\n</header>\n"
         }
 
@@ -1691,13 +1699,13 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
         }
 
         "games-launch-go" => {
-            let mut out = render(root, "head", locals_json, lang, stamp);
+            let mut out = render_value(root, "head", l, lang, stamp);
             out += &format!("\n<style nonce=\"{}\">.launch-box {{ max-width: 420px; margin: 12vh auto; padding: 24px; text-align: center; }}</style>\n<main class=\"ui-card launch-box\">\n  <h1 class=\"u-text-1 text-xl font-bold mb-4\">{}</h1>\n  <a class=\"ui-btn ui-btn--primary ui-btn--block\" id=\"launch-go\" rel=\"noreferrer\" href=\"{}\">{}</a>\n</main>\n</body>\n</html>\n",
                 esc(get(&l,"cspNonce")), esc(get(&l,"gameName")), esc(get(&l,"url")), te("games_launch_play"));
             out
         }
         "games-launch-confirm" => {
-            let mut out = render(root, "head", locals_json, lang, stamp);
+            let mut out = render_value(root, "head", l, lang, stamp);
             out += &format!("\n<style nonce=\"{}\">.launch-box {{ max-width: 420px; margin: 12vh auto; padding: 24px; text-align: center; }}</style>\n<main class=\"ui-card launch-box\">\n  <h1 class=\"u-text-1 text-xl font-bold mb-4\">{}</h1>\n  <form method=\"POST\" action=\"{}\" id=\"launch-form\"{}>\n    <input type=\"hidden\" name=\"_csrf\" value=\"{}\">\n    <button type=\"submit\" class=\"ui-btn ui-btn--primary ui-btn--block\">{}</button>\n  </form>\n  <p class=\"mt-4\"><a href=\"{}\">{}</a></p>\n</main>\n<script src=\"/js/views/game-launch.js\"></script>\n</body>\n</html>\n",
                 esc(get(&l,"cspNonce")), esc(get(&l,"gameName")), esc(get(&l,"action")),
                 if truthy(get(&l,"auto")) { " data-auto=\"1\"" } else { "" },
@@ -1705,7 +1713,7 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
             out
         }
         "profile-claim-center" => {
-            let mut out = render(root, "head", locals_json, lang, stamp);
+            let mut out = render_value(root, "head", l, lang, stamp);
             out += &format!("\n<link rel=\"stylesheet\" href=\"/css/claim-center.css\">\n<body>\n<div class=\"cc-page\">\n  <div class=\"cc-bar\"><a class=\"cc-back\" href=\"/promotions\" data-back aria-label=\"back\">&#8249;</a><h1>{}</h1><span class=\"cc-bar-sp\"></span></div>\n  <div class=\"cc-banner\"></div>\n  \n  ",
                 te("cc_title"));
             for (key, cls, sub, nm, desc) in [
@@ -1716,9 +1724,9 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
                     te("cc_coupon"), te(sub), te(nm), te("cc_prize"), te(desc), te("cc_fixed_date"), te("cc_day"), te("cc_claim"));
             }
             out += "\n</div>\n";
-            out += &render(root, "reward-modal-assets", locals_json, lang, stamp);
+            out += &render_value(root, "reward-modal-assets", l, lang, stamp);
             out += "\n<script src=\"/js/views/claim-center.js\"></script>\n";
-            out += &render(root, "bottom-nav", locals_json, lang, stamp);
+            out += &render_value(root, "bottom-nav", l, lang, stamp);
             out + "\n</body></html>\n"
         }
         "admin-sidebar" => {
@@ -1773,7 +1781,7 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
             let initials = crate::admin_ui::call(&json!({"op":"initials","args":[uname]}));
             out += &format!("\n  </nav>\n\n  <div class=\"adm-profile\">\n    <button type=\"button\" class=\"adm-profile__btn\" data-ui-menu-toggle=\"admProfileMenu\" aria-haspopup=\"menu\" aria-expanded=\"false\" aria-controls=\"admProfileMenu\">\n      <span class=\"ui-avatar\" aria-hidden=\"true\">{}</span>\n      <span class=\"adm-profile__text\"><span class=\"adm-profile__name\">{}</span><span class=\"adm-profile__role\">{}</span></span>\n      <i class=\"fas fa-ellipsis-vertical adm-profile__chev u-text-2\" aria-hidden=\"true\"></i>\n    </button>\n    ",
                 esc(&initials), esc(&json!(uname)), te(role_key));
-            out += &render(root, "account-menu", &merged(&l, json!({"menuId": "admProfileMenu"})).to_string(), lang, stamp);
+            out += &render_value(root, "account-menu", &merged(&l, json!({"menuId": "admProfileMenu"})), lang, stamp);
             out + "\n  </div>\n</aside>\n"
         }
         "admin-layout" => {
@@ -1809,37 +1817,37 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
                     te("ash_skip_to_content"),
                     json_safe(if truthy(get(&l, "adminJsLabels")) { get(&l, "adminJsLabels").clone() } else { json!({}) }),
                     json_safe(aui), json_safe(palette), json_safe(flash));
-                out += &render(root, "admin-sidebar", &merged(&l, json!({"adminCur": get(&resolved, "current")})).to_string(), lang, stamp);
+                out += &render_value(root, "admin-sidebar", &merged(&l, json!({"adminCur": get(&resolved, "current")})), lang, stamp);
                 out += "\n        <div class=\"adm-main\">\n            ";
-                out += &render(root, "topbar", &merged(&l, json!({"adminCrumbs": crumbs,
-                    "pageTitleFallback": if truthy(get(&l, "title")) { get(&l, "title").clone() } else { Value::Null }})).to_string(), lang, stamp);
+                out += &render_value(root, "topbar", &merged(&l, json!({"adminCrumbs": crumbs,
+                    "pageTitleFallback": if truthy(get(&l, "title")) { get(&l, "title").clone() } else { Value::Null }})), lang, stamp);
                 out += &format!("\n            <main id=\"adm-content\" class=\"adm-content admin-content-scroll\"{} tabindex=\"-1\">\n                ",
                     if truthy(get(&l, "pageId")) { format!(" data-page=\"{}\"", esc(get(&l, "pageId"))) } else { String::new() });
-                out += &render(root, "load-error", &l.to_string(), lang, stamp);
+                out += &render_value(root, "load-error", &l, lang, stamp);
                 out += "\n                ";
                 let ph_actions = if truthy(ph) && truthy(get(ph, "phActions")) { get(ph, "phActions").clone() } else { Value::Null };
                 let ph_actions_html = if truthy(ph) && truthy(get(ph, "phActionsHtml")) { get(ph, "phActionsHtml").clone() } else { Value::Null };
                 if tabbed {
                     out += "                <div class=\"adm-pagehead\">\n                    ";
-                    out += &render(root, "page-header", &merged(&l, json!({"phTitle": get(&resolved, "title"),
-                        "phSubtitle": get(&resolved, "desc"), "phActions": ph_actions, "phActionsHtml": ph_actions_html})).to_string(), lang, stamp);
+                    out += &render_value(root, "page-header", &merged(&l, json!({"phTitle": get(&resolved, "title"),
+                        "phSubtitle": get(&resolved, "desc"), "phActions": ph_actions, "phActionsHtml": ph_actions_html})), lang, stamp);
                     out += "\n                    ";
-                    out += &render(root, "tabs", &merged(&l, json!({"tabsList": get(&resolved, "tabs"),
-                        "tabsLabel": get(&resolved, "title")})).to_string(), lang, stamp);
+                    out += &render_value(root, "tabs", &merged(&l, json!({"tabsList": get(&resolved, "tabs"),
+                        "tabsLabel": get(&resolved, "title")})), lang, stamp);
                     out += "\n                </div>\n                ";
                 } else if truthy(ph) {
                     out += "                ";
-                    out += &render(root, "page-header", &merged(&l, json!({
+                    out += &render_value(root, "page-header", &merged(&l, json!({
                         "phTitle": if truthy(get(ph, "phTitle")) { get(ph, "phTitle").clone() } else { get(&resolved, "title").clone() },
                         "phSubtitle": if truthy(get(ph, "phSubtitle")) { get(ph, "phSubtitle").clone() }
                             else if truthy(get(ph, "phTitle")) { Value::Null } else { get(&resolved, "desc").clone() },
-                        "phActions": ph_actions, "phActionsHtml": ph_actions_html})).to_string(), lang, stamp);
+                        "phActions": ph_actions, "phActionsHtml": ph_actions_html})), lang, stamp);
                     out += "\n                ";
                 } else if truthy(get(&resolved, "current")) && get(&l, "navHeader") != &json!(false) {
                     out += "                ";
                     out += "                ";
-                    out += &render(root, "page-header", &merged(&l, json!({"phTitle": get(&resolved, "title"),
-                        "phSubtitle": get(&resolved, "desc"), "phActions": null, "phActionsHtml": null})).to_string(), lang, stamp);
+                    out += &render_value(root, "page-header", &merged(&l, json!({"phTitle": get(&resolved, "title"),
+                        "phSubtitle": get(&resolved, "desc"), "phActions": null, "phActionsHtml": null})), lang, stamp);
                     out += "\n                ";
                 }
             }
@@ -1851,7 +1859,7 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
                 out += &format!("            </main>\n        </div>\n    </div>\n\n    \n    <div class=\"adm-palette\" id=\"adminPalette\" hidden>\n        <div class=\"adm-palette__box\" role=\"dialog\" aria-modal=\"true\" aria-label=\"{}\">\n            <div class=\"adm-palette__field\">\n                <i class=\"fas fa-magnifying-glass\" aria-hidden=\"true\"></i>\n                <input class=\"adm-palette__input\" id=\"adminPaletteInput\" type=\"text\" role=\"combobox\" aria-expanded=\"true\" aria-controls=\"adminPaletteList\" aria-autocomplete=\"list\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"{}\" aria-label=\"{}\">\n                <kbd class=\"adm-kbd\">Esc</kbd>\n            </div>\n            <ul class=\"adm-palette__list\" id=\"adminPaletteList\" role=\"listbox\" aria-label=\"{}\"></ul>\n            <div class=\"adm-palette__foot\" aria-hidden=\"true\"><span><kbd class=\"adm-kbd\">↑</kbd> <kbd class=\"adm-kbd\">↓</kbd> {}</span><span><kbd class=\"adm-kbd\">Enter</kbd> {}</span><span><kbd class=\"adm-kbd\">Esc</kbd> {}</span></div>\n        </div>\n    </div>\n\n    <script src=\"/js/admin-ui.js?v={v}\"></script>\n    <script src=\"/js/admin-stepup.js?v={v}\"></script>\n    <script src=\"/js/views/admin-partials-admin-layout.js?v={v}\"></script>\n    ",
                     te("apl_label"), te("apl_placeholder"), te("apl_placeholder"), te("apl_label"),
                     te("apl_hint_move"), te("apl_hint_open"), te("apl_hint_close"));
-                out += &render(root, "admin-bottom-nav", &merged(&l, json!({"adminCur": get(&resolved, "current")})).to_string(), lang, stamp);
+                out += &render_value(root, "admin-bottom-nav", &merged(&l, json!({"adminCur": get(&resolved, "current")})), lang, stamp);
                 out += &format!("\n    <script src=\"/js/views/admin-partials-bottom-nav.js?v={v}\"></script>\n    <script src=\"/js/admin-copy.js?v={v}\"></script>\n    <script src=\"/js/ui-hooks.js\"></script>\n</body>\n</html>\n");
             }
             out
@@ -2142,11 +2150,11 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
         }
         "rules" => {
             let mut out = String::new();
-            out += &render(root, "head", locals_json, lang, stamp);
+            out += &render_value(root, "head", l, lang, stamp);
             out += "\n<style nonce=\"";
             out += &esc(get(&l,"cspNonce"));
             out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz86-1 { color: var(--text-muted); font-size: 12px; margin-bottom: 24px; }\n  .dz86-2 { color: var(--text-main); font-size: 14px; line-height: 1.8; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). A declaration was moved only when no !important rule in\n     the site CSS can match this element for that property. */\n  .ix86-1 { padding: 20px; padding-bottom: 100px; max-width: 700px; margin: 20px auto; border-radius: 15px; }\n  .ix86-2 { color: var(--text-accent); font-size: 24px; font-weight: 800; margin-bottom: 6px; }\n  .ix86-3 { color: var(--text-accent); font-size: 16px; margin: 20px 0 8px; }\n</style>\n\n";
-            out += &render(root, "navbar", locals_json, lang, stamp);
+            out += &render_value(root, "navbar", l, lang, stamp);
             out += "\n\n<div class=\"glass-card ix86-1\">\n  <h1 class=\"ix86-2\">";
             out += &te("rules_page_title");
             out += "</h1>\n  <p class=\"dz86-1\">";
@@ -2168,17 +2176,17 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
             out += "</h3>\n    <p>";
             out += &te("rules_sec4_p");
             out += "</p>\n  </div>\n</div>\n\n";
-            out += &render(root, "bottom-nav", locals_json, lang, stamp);
+            out += &render_value(root, "bottom-nav", l, lang, stamp);
             out += "\n";
             out
         }
         "privacy" => {
             let mut out = String::new();
-            out += &render(root, "head", locals_json, lang, stamp);
+            out += &render_value(root, "head", l, lang, stamp);
             out += "\n<style nonce=\"";
             out += &esc(get(&l,"cspNonce"));
             out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz1-1 { color: var(--text-muted); font-size: 12px; margin-bottom: 24px; }\n  .dz1-2 { padding: 20px; line-height: 1.7; color: var(--text-muted); }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). A declaration was moved only when no !important rule in\n     the site CSS can match this element for that property. */\n  .ix1-1 { padding: 16px; padding-bottom: 100px; max-width: 800px; margin: 0 auto; }\n  .ix1-2 { color: var(--text-accent); font-size: 24px; font-weight: 800; margin-bottom: 6px; }\n  .ix1-3 { color: var(--text-accent); font-size: 16px; margin: 20px 0 8px; }\n</style>\n\n";
-            out += &render(root, "navbar", locals_json, lang, stamp);
+            out += &render_value(root, "navbar", l, lang, stamp);
             out += "\n\n<div class=\"container ix1-1\">\n  <h1 class=\"ix1-2\">";
             out += &te("privacy_page_title");
             out += "</h1>\n  <p class=\"dz1-1\">";
@@ -2204,17 +2212,17 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
             out += "</h3>\n    <p>";
             out += &te("privacy_sec5_p");
             out += "</p>\n  </div>\n</div>\n\n";
-            out += &render(root, "bottom-nav", locals_json, lang, stamp);
+            out += &render_value(root, "bottom-nav", l, lang, stamp);
             out += "\n</body>\n</html>\n";
             out
         }
         "terms" => {
             let mut out = String::new();
-            out += &render(root, "head", locals_json, lang, stamp);
+            out += &render_value(root, "head", l, lang, stamp);
             out += "\n<style nonce=\"";
             out += &esc(get(&l,"cspNonce"));
             out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz101-1 { color: var(--text-muted); font-size: 12px; margin-bottom: 24px; }\n  .dz101-2 { color: var(--text-main); font-size: 14px; line-height: 1.8; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). A declaration was moved only when no !important rule in\n     the site CSS can match this element for that property. */\n  .ix101-1 { padding: 20px; padding-bottom: 100px; max-width: 700px; margin: 20px auto; border-radius: 15px; }\n  .ix101-2 { color: var(--text-accent); font-size: 24px; font-weight: 800; margin-bottom: 6px; }\n  .ix101-3 { color: var(--text-accent); font-size: 16px; margin: 20px 0 8px; }\n</style>\n\n";
-            out += &render(root, "navbar", locals_json, lang, stamp);
+            out += &render_value(root, "navbar", l, lang, stamp);
             out += "\n\n<div class=\"glass-card ix101-1\">\n  <h1 class=\"ix101-2\">";
             out += &te("terms_page_title");
             out += "</h1>\n  <p class=\"dz101-1\">";
@@ -2244,15 +2252,15 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
             out += "</h3>\n    <p>";
             out += &te("terms_sec6_p");
             out += "</p>\n  </div>\n</div>\n\n";
-            out += &render(root, "bottom-nav", locals_json, lang, stamp);
+            out += &render_value(root, "bottom-nav", l, lang, stamp);
             out += "\n";
             out
         }
         "app-update" => {
             let mut out = String::new();
-            out += &render(root, "head", locals_json, lang, stamp);
+            out += &render_value(root, "head", l, lang, stamp);
             out += "\n";
-            out += &render(root, "navbar", locals_json, lang, stamp);
+            out += &render_value(root, "navbar", l, lang, stamp);
             out += "\n<style nonce=\"";
             out += &esc(get(&l,"cspNonce"));
             out += "\">\n  body .container.apd { max-width: 480px; margin: 0 auto; padding: 24px 16px 100px !important; text-align: center; }\n  .apd img { width: 96px; height: 96px; border-radius: 22px; }\n  .apd h1 { font-size: 20px; margin: 14px 0 6px; color: var(--text-main); }\n  .apd-sub { font-size: 14px; color: var(--text-muted); margin: 0 0 20px; }\n  .apd-btn { display: block; padding: 15px; border-radius: 12px; background: linear-gradient(90deg,#f59e0b,#fbbf24); color: #000; font-weight: 800; text-decoration: none; }\n  .apd-btn[aria-disabled] { opacity: .55; }\n</style>\n<div class=\"container apd\">\n  <img src=\"/icon-192.png\" alt=\"\" width=\"96\" height=\"96\">\n  <h1>";
@@ -2274,21 +2282,21 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
                 out += "</p>\n  ";
             }
             out += "\n  ";
-            out += &render(root, "app-steps", locals_json, lang, stamp);
+            out += &render_value(root, "app-steps", l, lang, stamp);
             out += "\n</div>\n";
-            out += &render(root, "bottom-nav", locals_json, lang, stamp);
+            out += &render_value(root, "bottom-nav", l, lang, stamp);
             out += "\n</body></html>\n";
             out
         }
         "reset-password" => {
             let mut out = String::new();
-            out += &render(root, "head", locals_json, lang, stamp);
+            out += &render_value(root, "head", l, lang, stamp);
             out += "\n<style nonce=\"";
             out += &esc(get(&l,"cspNonce"));
             out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz98-1 { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg-dark); }\n  .dz98-2 { width: 100%; max-width: 400px; padding: 1rem; }\n  .dz98-3 { width: 100%; justify-content: center; padding: 12px; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im99-1 { justify-content: center; font-size: 1.2rem; }\n</style>\n\n<div class=\"dz98-1\">\n  <div class=\"dz98-2\">\n    <div class=\"card glass\">\n      <div class=\"card-header im99-1\">";
             out += &te("set_new_password_title");
             out += "</div>\n      <div class=\"card-body\">\n        ";
-            out += &render(root, "flash", locals_json, lang, stamp);
+            out += &render_value(root, "flash", l, lang, stamp);
             out += "\n        <form action=\"/reset-password/";
             out += &esc(get(&l,"token"));
             out += "\" method=\"POST\">\n          <div class=\"form-group\">\n            <label class=\"form-label\">";
@@ -2303,11 +2311,11 @@ pub fn render(root: &Path, name: &str, locals_json: &str, lang: &str, stamp: &st
             out
         }
         "extra-faq" => {
-            let mut out = render(root, "head", locals_json, lang, stamp);
+            let mut out = render_value(root, "head", l, lang, stamp);
 out += "\n<style nonce=\"";
 out += &(esc(get(&l,"cspNonce")));
 out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz50-1 { color: var(--text-muted); }\n  .dz50-2 { margin-bottom: 12px; padding: 15px; }\n  .dz50-3 { margin-top: 8px; color: var(--text-muted); }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im50-1 { padding-top: 20px; }\n  .im50-2 { margin-top: 8px; }\n</style>\n\n";
-            out += &render(root, "navbar", locals_json, lang, stamp);
+            out += &render_value(root, "navbar", l, lang, stamp);
 out += "\n\n<div class=\"container im50-1\">\n  <h2>❓ ";
 out += &(te("faq_heading"));
 out += "</h2>\n  <p class=\"dz50-1\">";
@@ -2343,16 +2351,16 @@ out += &(te("faq_a_more_help"));
 out += "</p>\n    <a href=\"/profile/chat\" class=\"btn btn-success btn-sm im50-2\">💬 ";
 out += &(te("faq_live_chat"));
 out += "</a>\n  </div>\n\n</div>\n\n";
-            out += &render(root, "bottom-nav", locals_json, lang, stamp);
+            out += &render_value(root, "bottom-nav", l, lang, stamp);
 out += "\n";
             out
         }
 
         "tickets-index" => {
             let events = get(&l, "events").as_array().cloned().unwrap_or_default();
-            let mut out = render(root, "head", locals_json, lang, stamp);
+            let mut out = render_value(root, "head", l, lang, stamp);
 out += "\n";
-            out += &render(root, "navbar", locals_json, lang, stamp);
+            out += &render_value(root, "navbar", l, lang, stamp);
 out += "\n\n";
 out += "\n<style nonce=\"";
 out += &(esc(get(&l,"cspNonce")));
@@ -2391,19 +2399,19 @@ out += &(te("tickets_available"));
 out += "</span>\n        </div>\n      </div>\n    </a>\n  ";
             }
 out += "\n</div>\n\n";
-            out += &render(root, "bottom-nav", locals_json, lang, stamp);
+            out += &render_value(root, "bottom-nav", l, lang, stamp);
 out += "\n</body>\n</html>\n";
             out
         }
 
         "profile-feedback-page" => {
-            let mut out = render(root, "head", locals_json, lang, stamp);
+            let mut out = render_value(root, "head", l, lang, stamp);
 out += "\n<style nonce=\"";
 out += &(esc(get(&l,"cspNonce")));
 out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz79-1 { padding: 16px; padding-bottom: 100px; }\n  .dz79-2 { color: var(--text-main); text-decoration: none; font-size: 20px; }\n  .dz79-3 { color: var(--text-main); font-size: 18px; font-weight: bold; }\n  .dz79-4 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 20px; border: 1px solid rgba(255,255,255,0.1); }\n  .dz79-5 { display: flex; flex-direction: column; gap: 12px; }\n  .dz79-6 { color: var(--text-muted); font-size: 13px; display: block; margin-bottom: 6px; }\n  .dz79-7 { width: 100%; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 12px; color: var(--text-main); font-size: 14px; outline: none; resize: none; }\n  .dz79-8 { background: linear-gradient(90deg,#f59e0b,#fbbf24); color: #000; border: none; border-radius: 8px; padding: 12px; font-size: 16px; font-weight: bold; cursor: pointer; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im80-1 { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }\n</style>\n\n<div class=\"container dz79-1\">\n  <div class=\"im80-1\">\n    <a class=\"dz79-2\" href=\"/profile\" data-back>←</a>\n    <h1 class=\"dz79-3\">💬 ";
 out += &(te("fb_page_title"));
 out += "</h1>\n  </div>\n\n  ";
-            out += &render(root, "flash", locals_json, lang, stamp);
+            out += &render_value(root, "flash", l, lang, stamp);
 out += "\n\n  <div class=\"dz79-4\">\n    <form class=\"dz79-5\" action=\"/profile/feedback\" method=\"POST\" id=\"feedback-form\">\n      <div>\n        <label class=\"dz79-6\">";
 out += &(te("fb_label"));
 out += "</label>\n        <textarea class=\"dz79-7\" name=\"message\" id=\"feedback-message\" required rows=\"6\" placeholder=\"";
@@ -2411,13 +2419,13 @@ out += &(te("fb_placeholder"));
 out += "\"></textarea>\n      </div>\n      <button class=\"dz79-8\" type=\"submit\" id=\"feedback-submit\">\n        ";
 out += &(te("prof_deposit"));
 out += "\n      </button>\n    </form>\n  </div>\n</div>\n";
-            out += &render(root, "navbar", locals_json, lang, stamp);
+            out += &render_value(root, "navbar", l, lang, stamp);
 out += "\n\n<script src=\"/js/content-filter.js\"></script>\n<script src=\"/js/views/profile-feedback.js\"></script>\n";
             out
         }
 
         "profile-app-download-page" => {
-            let mut out = render(root, "head", locals_json, lang, stamp);
+            let mut out = render_value(root, "head", l, lang, stamp);
 out += "\n<style nonce=\"";
 out += &(esc(get(&l,"cspNonce")));
 out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz81-1 { padding: 16px; padding-bottom: 100px; text-align: center; }\n  .dz81-2 { color: var(--text-main); text-decoration: none; font-size: 20px; }\n  .dz81-3 { color: var(--text-main); font-size: 18px; font-weight: bold; }\n  .dz81-4 { background: rgba(255,255,255,0.05); border-radius: 20px; padding: 40px 20px; border: 1px solid rgba(255,255,255,0.1); margin-top: 20px; }\n  .dz81-5 { color: var(--text-main); font-size: 18px; font-weight: bold; margin-bottom: 8px; }\n  .dz81-6 { color: var(--text-muted); font-size: 14px; margin-bottom: 24px; }\n  .dz81-7 { display: block; background: linear-gradient(90deg,#f59e0b,#fbbf24); opacity: 0.6; color: #000; padding: 14px; border-radius: 12px; font-weight: bold; margin-bottom: 12px; cursor: not-allowed; }\n  .dz81-9 { display: block; background: linear-gradient(90deg,#f59e0b,#fbbf24); color: #000; padding: 14px; border-radius: 12px; font-weight: bold; text-decoration: none; }\n  .dz81-8 { color: var(--text-muted); font-size: 12px; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im82-1 { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; text-align: left; }\n  .im82-2 { font-size: 64px; margin-bottom: 20px; }\n</style>\n\n<div class=\"container dz81-1\">\n  <div class=\"im82-1\">\n    <a class=\"dz81-2\" href=\"/profile\" data-back>←</a>\n    <h1 class=\"dz81-3\">📱 ";
@@ -2441,9 +2449,9 @@ out += &(te("app_coming_soon"));
 out += "</div>\n    ";
             }
 out += "\n    ";
-            out += &render(root, "app-steps", locals_json, lang, stamp);
+            out += &render_value(root, "app-steps", l, lang, stamp);
 out += "\n  </div>\n</div>\n";
-            out += &render(root, "navbar", locals_json, lang, stamp);
+            out += &render_value(root, "navbar", l, lang, stamp);
 out += "\n";
             out
         }
@@ -2451,11 +2459,11 @@ out += "\n";
         "news-detail" => {
             let article = get(&l, "article");
             let related = get(&l, "related").as_array().cloned().unwrap_or_default();
-            let mut out = render(root, "head", locals_json, lang, stamp);
+            let mut out = render_value(root, "head", l, lang, stamp);
 out += "\n<style nonce=\"";
 out += &(esc(get(&l,"cspNonce")));
 out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz103-1 { width: 100%; max-height: 400px; object-fit: cover; }\n  .dz103-2 { display: flex; gap: 1rem; font-size: .8rem; color: var(--muted); margin-bottom: 1.5rem; }\n  .dz103-3 { line-height: 1.8; color: var(--text); }\n  .dz103-4 { padding: 0; }\n  .dz103-5 { padding: 1rem; color: var(--muted); font-size: .9rem; }\n  .dz103-6 { display: block; padding: .75rem 1rem; border-bottom: 1px solid var(--border); text-decoration: none; color: var(--text); }\n  .dz103-7 { font-size: .75rem; color: var(--muted); margin-top: 3px; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im104-1 { font-size: 1.6rem; font-weight: 800; margin-bottom: .75rem; }\n  .im104-2 { font-size: .85rem; font-weight: 600; }\n</style>\n\n";
-            out += &render(root, "navbar", locals_json, lang, stamp);
+            out += &render_value(root, "navbar", l, lang, stamp);
 out += "\n<div class=\"container page\">\n  <div class=\"layout-main\">\n    <div>\n      <div class=\"card\">\n        ";
             if truthy(get(article, "image")) {
 out += "\n          <img class=\"dz103-1\" src=\"";
@@ -3223,13 +3231,13 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
         }
         "forgot-password" => {
             let mut out = String::new();
-            out += &render(root, "head", locals_json, lang, stamp);
+            out += &render_value(root, "head", l, lang, stamp);
             out += "\n<style nonce=\"";
             out += &(esc(get(&l,"cspNonce")));
             out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz87-1 { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg-dark); }\n  .dz87-2 { width: 100%; max-width: 400px; padding: 1rem; }\n  .dz87-3 { text-align: center; padding: 1rem 0; }\n  .dz87-4 { color: var(--text-muted); font-size: .92rem; line-height: 1.6; }\n  .dz87-5 { color: var(--text-muted); font-size: .88rem; margin-bottom: 1rem; }\n  .dz87-6 { width: 100%; justify-content: center; padding: 12px; }\n  .dz87-7 { text-align: center; margin-top: 1rem; color: var(--text-muted); font-size: .9rem; }\n  .dz87-8 { color: var(--secondary); }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im88-1 { justify-content: center; font-size: 1.2rem; }\n  .im88-2 { font-size: 2.2rem; margin-bottom: .5rem; }\n  .im88-3 { position: absolute; left: -9999px; height: 0; overflow: hidden; }\n</style>\n\n<div class=\"dz87-1\">\n  <div class=\"dz87-2\">\n    <div class=\"card glass\">\n      <div class=\"card-header im88-1\">";
             out += &(te("password_reset_title"));
             out += "</div>\n      <div class=\"card-body\">\n        ";
-            out += &render(root, "flash", locals_json, lang, stamp);
+            out += &render_value(root, "flash", l, lang, stamp);
             out += "\n\n        <p class=\"dz87-5\">\n          ";
             out += &(te("password_reset_intro_direct"));
             out += "\n        </p>\n        <form action=\"/forgot-password\" method=\"POST\" autocomplete=\"off\">\n          ";
@@ -3266,9 +3274,9 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
         }
         "tickets-my-tickets" => {
             let mut out = String::new();
-            out += &render(root, "head", locals_json, lang, stamp);
+            out += &render_value(root, "head", l, lang, stamp);
             out += "\n";
-            out += &render(root, "navbar", locals_json, lang, stamp);
+            out += &render_value(root, "navbar", l, lang, stamp);
             out += "\n\n";
             out += "\n<style nonce=\"";
             out += &(esc(get(&l,"cspNonce")));
@@ -3323,13 +3331,13 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "\n    </div>\n  ";
             }
             out += "\n</div>\n\n";
-            out += &render(root, "bottom-nav", locals_json, lang, stamp);
+            out += &render_value(root, "bottom-nav", l, lang, stamp);
             out += "\n</body>\n</html>\n";
             out
         }
         "games-play" => {
             let mut out = String::new();
-            out += &render(root, "head", locals_json, lang, stamp);
+            out += &render_value(root, "head", l, lang, stamp);
             out += "\n\n";
             out += "\n\n<style nonce=\"";
             out += &(esc(get(&l,"cspNonce")));
@@ -3415,17 +3423,17 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
         }
         "reset-password-code" => {
             let mut out = String::new();
-            out += &render(root, "head", locals_json, lang, stamp);
+            out += &render_value(root, "head", l, lang, stamp);
             out += "\n<style nonce=\"";
             out += &(esc(get(&l,"cspNonce")));
             out += "\">\n  .rpc-1 { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg-dark); }\n  .rpc-2 { width: 100%; max-width: 400px; padding: 1rem; }\n  .rpc-3 { justify-content: center; font-size: 1.2rem; }\n  .rpc-4 { color: var(--text-muted); font-size: .88rem; line-height: 1.6; margin-bottom: 1rem; }\n  .rpc-5 { width: 100%; justify-content: center; padding: 12px; }\n  .rpc-6 { text-align: center; margin-top: 1rem; color: var(--text-muted); font-size: .9rem; }\n  .rpc-7 { color: var(--secondary); }\n  .rpc-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .28em; text-transform: uppercase; text-align: center; font-size: 1.15rem; font-weight: 700; }\n</style>\n\n<div class=\"rpc-1\">\n  <div class=\"rpc-2\">\n    <div class=\"card glass\">\n      <div class=\"card-header rpc-3\">";
             out += &(te("reset_code_title"));
             out += "</div>\n      <div class=\"card-body\">\n        ";
-            out += &render(root, "flash", locals_json, lang, stamp);
+            out += &render_value(root, "flash", l, lang, stamp);
             out += "\n        <p class=\"rpc-4\">";
             out += &(esc(&json!(js_replace(&t("reset_code_intro"), "{n}", &string_of(l.get("ttlMinutes"))))));
             out += "</p>\n        ";
-            out += &render(root, "reset-support", locals_json, lang, stamp);
+            out += &render_value(root, "reset-support", l, lang, stamp);
             out += "\n        <form action=\"/reset-password/code\" method=\"POST\" autocomplete=\"off\">\n          <div class=\"form-group\">\n            <label class=\"form-label\" for=\"identifier\">";
             out += &(te("reset_identifier_label"));
             out += "</label>\n            <input type=\"text\" id=\"identifier\" name=\"identifier\" class=\"form-input\" value=\"";
@@ -3570,7 +3578,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             let en = get(&l, "lang").as_str() == Some("en");
             let txs = get(&l, "transactions").as_array().cloned().unwrap_or_default();
             let mut out = String::new();
-            out += &render(root, "head", locals_json, lang, stamp);
+            out += &render_value(root, "head", l, lang, stamp);
             out += "\n<div class=\"container ix60-1\">\n  <div class=\"im61-1\">\n    <a class=\"ix60-2\" href=\"/profile\" data-back>←</a>\n    <h1 class=\"ix60-3\">💳 ";
             out += &(te("txn_title"));
             out += "</h1>\n  </div>\n\n  ";
@@ -3604,7 +3612,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "</div>\n    </div>\n  ";
             }
             out += "\n</div>\n";
-            out += &render(root, "bottom-nav", locals_json, lang, stamp);
+            out += &render_value(root, "bottom-nav", l, lang, stamp);
             out += "\n</body></html>\n";
             out
         }
@@ -3612,9 +3620,9 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             let order = get(&l, "order");
             let balance = js_num(l.get("balance"));
             let mut out = String::new();
-            out += &render(root, "head", locals_json, lang, stamp);
+            out += &render_value(root, "head", l, lang, stamp);
             out += "\n";
-            out += &render(root, "navbar", locals_json, lang, stamp);
+            out += &render_value(root, "navbar", l, lang, stamp);
             out += "\n\n";
             out += "\n<style nonce=\"";
             out += &(esc(get(&l,"cspNonce")));
@@ -3667,7 +3675,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "\n    ";
             }
             out += "\n    <div class=\"ck-msg\" id=\"ckMsg\" hidden></div>\n  </div>\n</div>\n\n";
-            out += &render(root, "bottom-nav", locals_json, lang, stamp);
+            out += &render_value(root, "bottom-nav", l, lang, stamp);
             out += "\n\n<script type=\"application/json\" id=\"ticketCheckoutConfig\">";
             out += &(json_safe(json!({"csrfToken": or(get(&l,"csrfToken"), ""), "orderRef": get(order,"order_ref")})));
             out += "</script>\n<script src=\"/js/views/tickets-checkout.js\"></script>\n</body>\n</html>\n";
@@ -3677,9 +3685,9 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             let event = get(&l, "event");
             let cats = get(&l, "categories").as_array().cloned().unwrap_or_default();
             let mut out = String::new();
-            out += &render(root, "head", locals_json, lang, stamp);
+            out += &render_value(root, "head", l, lang, stamp);
             out += "\n";
-            out += &render(root, "navbar", locals_json, lang, stamp);
+            out += &render_value(root, "navbar", l, lang, stamp);
             out += "\n\n";
             out += "\n<style nonce=\"";
             out += &(esc(get(&l,"cspNonce")));
@@ -3732,7 +3740,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += " ";
             out += &(esc(&json!(t("minutes"))));
             out += ".\n  </div>\n  <div class=\"tk-msg\" id=\"tkMsg\" hidden></div>\n</div>\n\n";
-            out += &render(root, "bottom-nav", locals_json, lang, stamp);
+            out += &render_value(root, "bottom-nav", l, lang, stamp);
             out += "\n\n<script type=\"application/json\" id=\"ticketEventConfig\">";
             out += &(json_safe(json!({"csrfToken": or(get(&l,"csrfToken"), ""), "loggedIn": truthy(get(&l,"user"))})));
             out += "</script>\n<script src=\"/js/views/tickets-event.js\"></script>\n</body>\n</html>\n";
@@ -3744,9 +3752,9 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             let totals = get(&l, "totals");
             let txs = get(&l, "tx").as_array().cloned().unwrap_or_default();
             let mut out = String::new();
-            out += &render(root, "head", locals_json, lang, stamp);
+            out += &render_value(root, "head", l, lang, stamp);
             out += "\n";
-            out += &render(root, "navbar", locals_json, lang, stamp);
+            out += &render_value(root, "navbar", l, lang, stamp);
             out += "\n<style nonce=\"";
             out += &(esc(get(&l,"cspNonce")));
             out += "\">\n  .agu-wrap { padding: 16px; padding-bottom: 110px; max-width: 640px; margin: 0 auto; }\n  .agu-card { background: var(--bg-card, rgba(255,255,255,0.04)); border: 1px solid var(--border-color, rgba(255,255,255,0.08)); border-radius: 14px; padding: 16px; margin-bottom: 14px; }\n  .agu-name { font-size: 18px; font-weight: 700; color: var(--text-main); }\n  .agu-label { font-size: 12px; color: var(--text-muted); }\n  .agu-bal { font-size: 28px; font-weight: 800; color: var(--text-main); margin-top: 4px; }\n  .agu-row { display: flex; gap: 10px; }\n  .agu-row > .agu-card { flex: 1; }\n  .agu-num { font-size: 16px; font-weight: 700; margin-top: 4px; }\n  .agu-in { color: #10b981; }\n  .agu-out { color: #ef4444; }\n  .agu-links { display: grid; gap: 10px; }\n  .agu-link { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-radius: 12px; background: var(--bg-card, rgba(255,255,255,0.04)); border: 1px solid var(--border-color, rgba(255,255,255,0.08)); color: var(--text-main); text-decoration: none; font-weight: 600; }\n  .agu-link i { width: 20px; text-align: center; color: var(--primary, #14b8a6); }\n  .agu-h { font-size: 15px; font-weight: 700; color: var(--text-main); margin: 18px 0 10px; }\n  .agu-tx { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border-color, rgba(255,255,255,0.08)); }\n  .agu-tx:last-child { border-bottom: 0; }\n  .agu-empty { text-align: center; color: var(--text-muted); padding: 18px 0; }\n  .agu-logout { width: 100%; margin-top: 16px; padding: 12px; border-radius: 12px; border: 1px solid var(--border-color, rgba(255,255,255,0.12)); background: transparent; color: var(--text-main); font-weight: 600; }\n</style>\n<div class=\"agu-wrap\">\n  <div class=\"agu-card\">\n    <div class=\"agu-name\"><i class=\"fas fa-user-circle\"></i> ";
@@ -3789,7 +3797,7 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
             out += "\n  </div>\n\n  <form method=\"POST\" action=\"/logout\">\n    <button type=\"submit\" class=\"agu-logout\"><i class=\"fas fa-right-from-bracket\"></i> ";
             out += &(te("agent_logout_btn"));
             out += "</button>\n  </form>\n</div>\n";
-            out += &render(root, "bottom-nav", locals_json, lang, stamp);
+            out += &render_value(root, "bottom-nav", l, lang, stamp);
             out += "\n</body></html>\n";
             out
         }
@@ -4311,11 +4319,11 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
         "extra-promotion" | "profile-modals-referral" | "profile-security" | "tournaments" => views_user::night3::render(root, name, &l, lang, stamp, &t, &te),
         "games-lobby" | "matches" | "notifications" | "profile-badges" | "profile-cards" | "profile-contest" | "profile-periodic" | "profile-rewards" | "profile-vip" => views_user::night4::render(root, name, &l, lang, stamp, &t, &te),
         "admin-agent-detail" | "admin-analytics" | "admin-bot-logs" | "admin-deposits" | "admin-popups" => views_admin::night4::render(root, name, &l, lang, stamp, &t, &te),
-        "admin-audit-logs" | "admin-fraud-monitoring" | "admin-password-resets" | "admin-security-overview" | "admin-system-diagnostics" | "admin-telegram" | "admin-withdrawals" | "admin-sms-deposit" => views_admin::night5::page(root, name, &l, locals_json, lang, stamp, &table, &t, &te).unwrap_or_default(),
-        "payment-admin-payment-methods" => views_payment::night5::page(root, name, &l, locals_json, lang, stamp, &table, &t, &te).unwrap_or_default(),
-        "login" => views_user::night5_auth::page(root, name, &l, locals_json, lang, stamp, &table, &t, &te).unwrap_or_default(),
-        "profile-support" | "profile-referral" => views_user::night5_profile::page(root, name, &l, locals_json, lang, stamp, &table, &t, &te).unwrap_or_default(),
-        "sports-index" | "match-detail" => views_user::night5_sports::page(root, name, &l, locals_json, lang, stamp, &table, &t, &te).unwrap_or_default(),
+        "admin-audit-logs" | "admin-fraud-monitoring" | "admin-password-resets" | "admin-security-overview" | "admin-system-diagnostics" | "admin-telegram" | "admin-withdrawals" | "admin-sms-deposit" => views_admin::night5::page(root, name, &l, lang, stamp, &table, &t, &te).unwrap_or_default(),
+        "payment-admin-payment-methods" => views_payment::night5::page(root, name, &l, lang, stamp, &table, &t, &te).unwrap_or_default(),
+        "login" => views_user::night5_auth::page(root, name, &l, lang, stamp, &table, &t, &te).unwrap_or_default(),
+        "profile-support" | "profile-referral" => views_user::night5_profile::page(root, name, &l, lang, stamp, &table, &t, &te).unwrap_or_default(),
+        "sports-index" | "match-detail" => views_user::night5_sports::page(root, name, &l, lang, stamp, &table, &t, &te).unwrap_or_default(),
         "payment-withdraw" => views_payment::night7::render(root, name, &l, lang, stamp, &t, &te),
         "profile-cashback" | "profile-freebet" | "profile-index" | "profile-responsible" => views_user::night7_profile::render(root, name, &l, lang, stamp, &t, &te),
         "help-center" | "news" | "predictions" => views_user::night7_public::render(root, name, &l, lang, stamp, &t, &te),
@@ -4331,7 +4339,6 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
 #[inline(never)]
 fn render_dt_batch(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str,
                    t: &dyn Fn(&str) -> String, te: &dyn Fn(&str) -> String) -> String {
-    let l = l.clone();
     match name {
         "data-table" => {
             let rows = get(&l, "dtRows").as_array().cloned().unwrap_or_default();
@@ -4623,7 +4630,7 @@ fn render_dt_batch(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str,
                 (p.clone(), state, ll)
             }).collect();
             let n_live = list.iter().filter(|(_, s, _)| s == "live").count();
-            let n_games: f64 = list.iter().map(|(p, _, _)| { let n = js_num(p.get("live")); if n.is_nan() { 0.0 } else { n } }).sum();
+            let n_games: f64 = list.iter().map(|(p, _, _)| { let n = js_num(p.get("live")); if n.is_nan() { 0.0 } else { n } }).fold(0.0, |a: f64, b| a + b);
             let n_setup = list.iter().filter(|(_, s, _)| s == "setup").count();
             let n_error = list.iter().filter(|(_, s, _)| s == "error").count();
             let mut out = admin_layout(root, &l, lang, stamp, json!({"part": "open",
@@ -5457,7 +5464,7 @@ fn initials(v: &Value) -> String { ui_str("initials", json!([v])) }
 /// adminCan(key); shim __can-এ না থাকলে আগের মতো true
 fn can(l: &Value, k: &str) -> bool { get(get(l, "__can"), k) != &json!(false) }
 /// Date#toISOString
-fn iso_time(v: &Value) -> String {
+pub fn iso_time(v: &Value) -> String {
     let Some(ms) = date_ms(Some(v)) else { return String::new() };
     let (y, m, d, h, min, sec) = ymd_hms(ms);
     format!("{y:04}-{m:02}-{d:02}T{h:02}:{min:02}:{sec:02}.{:03}Z", ms.rem_euclid(1000))
@@ -5494,7 +5501,7 @@ fn joined_day(v: Option<&Value>, en: bool) -> String {
 }
 /// include() — মূল locals-এর ওপর মান বসিয়ে
 fn inc(root: &Path, l: &Value, lang: &str, stamp: &str, name: &str, extra: Value) -> String {
-    render(root, name, &merged(l, extra).to_string(), lang, stamp)
+    render_value(root, name, &merged(l, extra), lang, stamp)
 }
 
 #[derive(Default)]
@@ -5641,21 +5648,44 @@ fn data_table(root: &Path, l: &Value, lang: &str, stamp: &str, t: &dyn Fn(&str) 
     out += "</div>\n";
     out
 }
-/// intl.js Number#toLocaleString('en-US'|'bn-BD') (ভগ্নাংশ সর্বোচ্চ ৩ ঘর)
 /// `v.toLocaleString()`, Number() ছাড়া: ডাটাবেসের টাকা লেখা হয়ে আসে, আর লেখা যেমন আছে তেমনই থাকে
 fn as_shown(v: Option<&Value>, en: bool) -> String {
     v.and_then(Value::as_str).map_or_else(|| locale_num(v, en), String::from)
 }
-fn locale_num(v: Option<&Value>, en: bool) -> String {
-    let n = js_num(v);
+/// Number#toLocaleString('en-US'|'bn-BD'): ভগ্নাংশ সর্বোচ্চ ৩ ঘর
+fn locale_num(v: Option<&Value>, en: bool) -> String { digits_for(grouped(js_num(v), 0, 3, en), en) }
+fn digits_for(s: String, en: bool) -> String { if en { s } else { bangla_digits(&s) } }
+/// Intl-এর মতো: সবচেয়ে ছোট দশমিক রূপ থেকে, মাঝামাঝি হলে উপরে (1.005 → 1.01), তারপর কমা
+pub fn grouped(n: f64, min: usize, max: usize, en: bool) -> String {
     if n.is_nan() { return "NaN".into(); }
-    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
-    let s = format!("{:.3}", n.abs());
-    let (whole, frac) = s.split_once('.').unwrap_or((&s, ""));
-    let frac = frac.trim_end_matches('0');
-    let out = format!("{}{}{}", if n.is_sign_negative() { "-" } else { "" }, group_num(whole, en),
-        if frac.is_empty() { String::new() } else { format!(".{frac}") });
-    if en { out } else { bangla_digits(&out) }
+    let sign = if n.is_sign_negative() { "-" } else { "" };
+    if n.is_infinite() { return format!("{sign}∞"); }
+    let (whole, mut frac) = round_up(&n.abs().to_string(), max);
+    while frac.len() > min && frac.ends_with('0') { frac.pop(); }
+    format!("{sign}{}{}{frac}", group_num(&whole, en), if frac.is_empty() { "" } else { "." })
+}
+/// Number#toFixed: দ্বিমিক মানের পুরো দশমিক রূপ থেকে (1.005 → 1.00, 0.125 → 0.13)
+pub fn to_fixed(n: f64, digits: usize) -> String {
+    if n.is_nan() { return "NaN".into(); }
+    if n.is_infinite() { return if n < 0.0 { "-Infinity".into() } else { "Infinity".into() }; }
+    let (whole, frac) = round_up(&format!("{:.80}", n.abs()), digits);
+    format!("{}{whole}{}{frac}", if n < 0.0 { "-" } else { "" }, if digits == 0 { "" } else { "." })
+}
+/// দশমিক লেখা → (পূর্ণ অংশ, ঠিক এত ঘর)
+fn round_up(s: &str, digits: usize) -> (String, String) {
+    let (whole, frac) = s.split_once('.').unwrap_or((s, ""));
+    let mut all: Vec<u8> = whole.bytes().chain(frac.bytes().chain(std::iter::repeat(b'0')).take(digits)).collect();
+    if frac.as_bytes().get(digits).is_some_and(|d| *d >= b'5') {
+        let mut i = all.len();
+        loop {
+            if i == 0 { all.insert(0, b'1'); break; }
+            i -= 1;
+            if all[i] == b'9' { all[i] = b'0'; } else { all[i] += 1; break; }
+        }
+    }
+    let frac = all.split_off(all.len() - digits);
+    let read = |v: Vec<u8>| v.into_iter().map(char::from).collect::<String>();
+    (read(all), read(frac))
 }
 fn bangla_digits(s: &str) -> String {
     s.chars().map(|c| if c.is_ascii_digit() { char::from_u32('০' as u32 + c as u32 - '0' as u32).unwrap() } else { c }).collect()
@@ -5755,7 +5785,7 @@ fn locale_day(v: Option<&Value>, en: bool) -> String {
     let s = locale_date(v, en);
     s.split(", ").next().unwrap_or(&s).to_string()
 }
-fn encode_uri(s: &str) -> String { s.bytes().map(|b| match b { b'A'..=b'Z'|b'a'..=b'z'|b'0'..=b'9'|b'-'|b'_'|b'.'|b'~'|b'!'|b'*'|b'\''|b'('|b')' => (b as char).to_string(), _ => format!("%{b:02X}") }).collect() }
+pub fn encode_uri(s: &str) -> String { s.bytes().map(|b| match b { b'A'..=b'Z'|b'a'..=b'z'|b'0'..=b'9'|b'-'|b'_'|b'.'|b'~'|b'!'|b'*'|b'\''|b'('|b')' => (b as char).to_string(), _ => format!("%{b:02X}") }).collect() }
 fn button(l: &Value) -> String {
     let variant = or(get(l, "btnVariant"), "secondary");
     let icon_only = !truthy(get(l, "btnLabel")) && truthy(get(l, "btnIcon"));
@@ -5821,12 +5851,7 @@ fn parse_int(obj: &Value, k: &str) -> i64 {
 
 /// intl.js en-IN ২ ঘর দশমিক (Number(n || 0).toLocaleString('en-IN', {min:2,max:2}))
 fn money2(v: &Value) -> String {
-    let n = if truthy(v) { js_num(Some(v)) } else { 0.0 };
-    if n.is_nan() { return "NaN".into(); }
-    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
-    let s = format!("{:.2}", n.abs());
-    let (whole, frac) = s.split_once('.').unwrap_or((&s, "00"));
-    format!("{}{}.{frac}", if n < 0.0 { "-" } else { "" }, group_num(whole, false))
+    grouped(if truthy(v) { js_num(Some(v)) } else { 0.0 }, 2, 2, false)
 }
 /// সংখ্যার পূর্ণ অংশে কমা: en হলে হাজার, নইলে লাখ (en-IN/bn-BD)
 fn group_num(whole: &str, en: bool) -> String {
@@ -5997,7 +6022,7 @@ fn merged(l: &Value, extra: Value) -> Value {
 }
 /// admin-layout include
 fn admin_layout(root: &Path, l: &Value, lang: &str, stamp: &str, extra: Value) -> String {
-    render(root, "admin-layout", &merged(l, extra).to_string(), lang, stamp)
+    render_value(root, "admin-layout", &merged(l, extra), lang, stamp)
 }
 /// legacy-admins-এর নিজের esc(): " → &quot;, একক উদ্ধৃতি ছোঁয় না
 /// escapeHtml (news-detail/role-edit): " → &quot;, ' → &#39;, null হলে খালি
@@ -6018,7 +6043,7 @@ fn auth_shell(root: &Path, l: &Value, lang: &str, stamp: &str, extra: Value) -> 
     if let (Some(o), Some(e)) = (inner.as_object_mut(), extra.as_object()) {
         for (k, v) in e { o.insert(k.clone(), v.clone()); }
     }
-    render(root, "auth-shell", &inner.to_string(), lang, stamp)
+    render_value(root, "auth-shell", &inner, lang, stamp)
 }
 
 const HEAD_TEMPLATE: &str = "<!DOCTYPE html>\n<html lang=\"\u{1}lang\u{2}\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>\u{1}title\u{2}</title>\n\n  <link rel=\"stylesheet\" href=\"/css/fonts.css?v=\u{1}v\u{2}\">\n  <link rel=\"stylesheet\" href=\"/fonts/fontawesome/css/all.min.css?v=\u{1}v\u{2}\">\n  <link rel=\"stylesheet\" href=\"/css/style.css?v=\u{1}v\u{2}\">\n  <link rel=\"stylesheet\" href=\"/css/design-tokens.css?v=\u{1}v\u{2}\">\n  <!-- রেফারেন্স স্ক্রিনশট-ম্যাচিং ভিজ্যুয়াল লেয়ার (style.css-এর পরে লোড হয়) -->\n  <link rel=\"stylesheet\" href=\"/css/reference-theme.css?v=\u{1}v\u{2}\">\n  <link rel=\"stylesheet\" href=\"/css/brand.css?v=\u{1}v\u{2}\">\n  <!-- আধুনিক কনফার্ম মডাল (ui-hooks.js); লেবেল দুই ভাষায় -->\n  <link rel=\"stylesheet\" href=\"/css/ui-confirm.css?v=\u{1}v\u{2}\">\n  <meta name=\"ui-confirm-ok\" content=\"\u{1}ok\u{2}\">\n  <meta name=\"ui-confirm-cancel\" content=\"\u{1}cancel\u{2}\">\n  <!-- টুর্নামেন্ট শোকেস (সাজসজ্জার সেকশন) -->\n  <link rel=\"stylesheet\" href=\"/css/tournament-showcase.css?v=\u{1}v\u{2}\">\n  <!-- আধুনিক লাইট থিম — শুধু body.light-mode-এ কাজ করে, তাই সবার শেষে -->\n  <link rel=\"stylesheet\" href=\"/css/light-mode.css?v=\u{1}v\u{2}\">\n  <!-- \"Midnight Aurora Glass\" ডার্ক থিম — শুধু body:not(.light-mode)-এ কাজ করে -->\n  <link rel=\"stylesheet\" href=\"/css/dark-mode.css?v=\u{1}v\u{2}\">\n\n  <meta name=\"description\" content=\"\u{1}desc\u{2}\">\n  <meta name=\"keywords\" content=\"\u{1}kw\u{2}\">\n  <meta name=\"theme-color\" content=\"#10291D\">\n\n  <!-- Canonical — query-string/ট্র্যাকিং প্যারামিটারসহ URL যেন আলাদা পেজ হিসেবে ইনডেক্স না হয় -->\n  \n  \n\u{1}noindex\u{2}  <link rel=\"canonical\" href=\"\u{1}canon\u{2}\">\n\n  <!-- Open Graph / ফেসবুক-হোয়াটসঅ্যাপে শেয়ার করলে যেভাবে দেখাবে -->\n  <meta property=\"og:type\" content=\"website\">\n  <meta property=\"og:site_name\" content=\"Bet420\">\n  <meta property=\"og:title\" content=\"\u{1}title\u{2}\">\n  <meta property=\"og:description\" content=\"\u{1}desc\u{2}\">\n  <meta property=\"og:image\" content=\"\u{1}base\u{2}/images/brand/og-image.jpg\">\n  <meta property=\"og:image:width\" content=\"1200\">\n  <meta property=\"og:image:height\" content=\"630\">\n  <meta property=\"og:url\" content=\"\u{1}canon\u{2}\">\n  <meta property=\"og:locale\" content=\"\u{1}locale\u{2}\">\n\n  <!-- Twitter/X Card -->\n  <meta name=\"twitter:card\" content=\"summary_large_image\">\n  <meta name=\"twitter:title\" content=\"\u{1}title\u{2}\">\n  <meta name=\"twitter:description\" content=\"\u{1}desc\u{2}\">\n  <meta name=\"twitter:image\" content=\"\u{1}base\u{2}/images/brand/og-image.jpg\">\n\n  <!-- ফেভিকন -->\n  <link rel=\"icon\" type=\"image/x-icon\" href=\"/favicon.ico\">\n  <link rel=\"icon\" type=\"image/png\" sizes=\"192x192\" href=\"/icon-192.png?v=2\">\n  <link rel=\"icon\" type=\"image/png\" sizes=\"512x512\" href=\"/icon-512.png?v=2\">\n  <link rel=\"shortcut icon\" href=\"/favicon.ico\">\n\n  <!-- PWA -->\n  <link rel=\"manifest\" href=\"/manifest.json\">\n  <link rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png?v=2\">\n  <meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n  <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">\n  <meta name=\"apple-mobile-web-app-title\" content=\"Bet420\">\n  <script src=\"/pwa.js?v=\u{1}v\u{2}\" defer></script>\n  <script src=\"/js/team-crest.js\" defer></script>\n  <style nonce=\"\u{1}nonce\u{2}\">\n    /* ==================== Bet420 Toast / Loading System ==================== */\n    #bet420-toast-root { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 99999; display: flex; flex-direction: column; gap: 10px; align-items: center; width: 100%; max-width: 440px; padding: 0 16px; pointer-events: none; }\n    .bet420-toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; background: #131a17; border: 1px solid rgba(201,162,39,0.35); color: #fff; padding: 13px 16px; border-radius: 14px; font-size: 13.5px; font-weight: 600; box-shadow: 0 10px 28px rgba(0,0,0,0.4); width: 100%; cursor: pointer; animation: bet420ToastIn .3s ease forwards; }\n    .bet420-toast.success { border-color: #10b981; } .bet420-toast.success i { color: #10b981; }\n    .bet420-toast.error { border-color: #C83B3B; } .bet420-toast.error i { color: #e57373; }\n    .bet420-toast.info { border-color: var(--gold, #C9A227); } .bet420-toast.info i { color: var(--gold, #C9A227); }\n    .bet420-toast.leaving { animation: bet420ToastOut .25s ease forwards; }\n    .bet420-toast i { font-size: 16px; flex-shrink: 0; }\n    @keyframes bet420ToastIn { from { opacity: 0; transform: translateY(-16px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }\n    @keyframes bet420ToastOut { to { opacity: 0; transform: translateY(-10px) scale(.96); } }\n    .bet420-spinner { width: 15px; height: 15px; border: 2.5px solid rgba(255,255,255,0.3); border-top-color: currentColor; border-radius: 50%; display: inline-block; vertical-align: -3px; margin-right: 6px; animation: bet420Spin .7s linear infinite; }\n    @keyframes bet420Spin { to { transform: rotate(360deg); } }\n    button:disabled { opacity: 0.75; cursor: not-allowed; }\n  </style>\n\n  <!-- ==================== CSRF টোকেন (Synchronizer Token Pattern) ====================\n       middleware/csrf.js প্রতিটা GET রিকোয়েস্টে res.locals.csrfToken সেট করে দেয়।\n       নিচের স্ক্রিপ্ট সব <form method=\"post\"> এ স্বয়ংক্রিয়ভাবে hidden _csrf ফিল্ড বসায় এবং\n       fetch/XHR দিয়ে পাঠানো POST/PUT/PATCH/DELETE-এ X-CSRF-Token হেডার যোগ করে — কোনো\n       আলাদা ফর্ম বা JS ফাইল ম্যানুয়ালি এডিট না করেই পুরো সাইটে CSRF টোকেন কভারেজ পাওয়া যায়। -->\n  <meta name=\"csrf-token\" content=\"\u{1}csrf\u{2}\">\n  <script src=\"/js/csrf-inject.js?v=\u{1}v\u{2}\"></script>\n  <script src=\"/js/ui-hooks.js\" defer></script>\n  <script src=\"/js/back-nav.js?v=\u{1}v\u{2}\" defer></script>\n  <!-- DB Live Casino: card/lobby launch overlay, error toasts; game-return-bar shows money still inside a game -->\n  <script src=\"/js/game-return-bar.js?v=\u{1}v\u{2}\" defer></script>\n  <script src=\"/js/db-live-launcher.js?v=\u{1}v\u{2}\" data-auth=\"\u{1}auth\u{2}\" defer></script>\n<script src=\"/js/db-gaming-return.js?v=\u{1}v\u{2}\" data-auth=\"\u{1}auth\u{2}\" defer></script>\n\u{1}user_scripts\u{2}</head>\n<body>\n<script src=\"/js/views/partials-head.js\"></script>\n\n<div id=\"bet420-toast-root\"></div>\n<script type=\"application/json\" id=\"partials-headConfig\">\u{1}flash_json\u{2}</script>\n\n\n";
@@ -6028,9 +6053,139 @@ const BOTTOM_NAV_TEMPLATE: &str = "<!-- views/partials/bottom-nav.ejs -->\n<!-- 
 const BOTTOM_NAV_AGENT: &str = "  <a href=\"/games\" class=\"pub-nav-item \u{1}active_games\u{2}\">\n    <i class=\"fas fa-dice\"></i>\n    <span>\u{1}t_menu_casino\u{2}</span>\n    <span class=\"pub-active-bar\"></span>\n  </a>\n  <a href=\"/matches\" class=\"pub-nav-item \u{1}active_matches\u{2}\">\n    <i class=\"fas fa-futbol\"></i>\n    <span>\u{1}t_menu_sports\u{2}</span>\n    <span class=\"pub-active-bar\"></span>\n  </a>\n  <a href=\"/my-bets\" class=\"pub-nav-item \u{1}active_my-bets\u{2}\">\n    <i class=\"fas fa-receipt\"></i>\n    <span>\u{1}t_my_bets\u{2}</span>\n    <span class=\"pub-active-bar\"></span>\n  </a>\n";
 const BOTTOM_NAV_NORMAL: &str = "  <a href=\"/extra/invitation\" class=\"pub-nav-item \u{1}active_invitation\u{2}\">\n    <i class=\"fas fa-handshake\"></i>\n    <span>\u{1}t_nav_invite\u{2}</span>\n    <span class=\"pub-active-bar\"></span>\n  </a>\n  <a href=\"/promotions\" class=\"pub-nav-item pub-nav-promo \u{1}active_promotion\u{2}\">\n    <span class=\"pub-promo-circle\">\n      <i class=\"fas fa-gift\"></i>\n      <span class=\"pub-nav-dot\"></span>\n    </span>\n    <span>\u{1}t_nav_promotions\u{2}</span>\n  </a>\n  <a href=\"/chat\" class=\"pub-nav-item \u{1}active_chat\u{2}\">\n    <i class=\"fas fa-headset\"></i>\n    <span class=\"pub-master-dot\" data-badge=\"message-dot\" style=\"display:none;\"></span>\n    <span>\u{1}t_nav_support\u{2}</span>\n    <span class=\"pub-active-bar\"></span>\n  </a>\n";
 
+/// night-batch-2 পেজের ছোট হিসাব
+fn nb_obj(pairs: Vec<(&str, Option<Value>)>) -> Value {
+    let mut m = serde_json::Map::new();
+    for (k, v) in pairs { if let Some(v) = v { m.insert(k.into(), v); } }
+    Value::Object(m)
+}
+fn nb_loc_or0(v: Option<&Value>, en: bool) -> String {
+    match v { Some(x) if truthy(x) => locale_num(Some(x), en), _ => locale_num(Some(&json!(0)), en) }
+}
+/// JS মানের ঘর পড়া (না থাকলে undefined-এর বদলে Null)
+fn jget(v: Value, k: &str) -> Value { v.get(k).cloned().unwrap_or(Value::Null) }
+fn jidx(v: Value, idx: &Value) -> Value {
+    match &v {
+        Value::Array(a) => {
+            let i = js_num(Some(idx));
+            if i >= 0.0 && i == i.trunc() { a.get(i as usize).cloned().unwrap_or(Value::Null) } else { Value::Null }
+        }
+        Value::Object(_) => v.get(&text(idx)).cloned().unwrap_or(Value::Null),
+        Value::String(s) => {
+            let i = js_num(Some(idx));
+            if i >= 0.0 { json!(nb4_char_at(s, i as usize)) } else { Value::Null }
+        }
+        _ => Value::Null,
+    }
+}
+fn jarr(v: Value) -> Vec<Value> { v.as_array().cloned().unwrap_or_default() }
+fn jlen(v: &Value) -> usize {
+    match v {
+        Value::Array(a) => a.len(),
+        Value::String(s) => utf16_len(s),
+        Value::Object(o) => o.len(),
+        _ => 0,
+    }
+}
+/// JS a + b: লেখা থাকলে জোড়া, নইলে যোগ
+fn jadd(a: Value, b: Value) -> Value {
+    if a.is_string() || b.is_string() || a.is_array() || b.is_array() || a.is_object() || b.is_object() {
+        json!(format!("{}{}", string_of(Some(&a)), string_of(Some(&b))))
+    } else {
+        json!(js_num_value(js_num(Some(&a)) + js_num(Some(&b))))
+    }
+}
+fn jcmp(a: &Value, b: &Value, op: &str) -> bool {
+    if let (Value::String(x), Value::String(y)) = (a, b) {
+        return match op { ">" => x > y, "<" => x < y, ">=" => x >= y, _ => x <= y };
+    }
+    let (x, y) = (js_num(Some(a)), js_num(Some(b)));
+    match op { ">" => x > y, "<" => x < y, ">=" => x >= y, _ => x <= y }
+}
+fn nb4_char_at(s: &str, n: usize) -> String {
+    let units: Vec<u16> = s.encode_utf16().collect();
+    units.get(n).map(|u| String::from_utf16_lossy(&[*u])).unwrap_or_default()
+}
+/// t.xxx (locale table-এর ঘর, <%= %> escape সহ); ঘর না থাকলে খালি
+fn tp(table: &Value, key: &str) -> String { esc(table.get(key).unwrap_or(&Value::Null)) }
+/// t.xxx-এর কাঁচা মান; ঘর না থাকলে খালি
+fn tval(table: &Value, key: &str) -> String { text(table.get(key).unwrap_or(&Value::Null)) }
+/// String(t.xxx): ঘর না থাকলে "undefined", null হলে "null"
+fn tval_undef(table: &Value, key: &str) -> String { string_of(table.get(key)) }
+/// new Date(v).toLocaleString('en-GB'|'bn-BD')
+fn gb_bn(v: Option<&Value>, en: bool) -> String { if en { gb_datetime(v) } else { locale_date(v, false) } }
+/// new Date(v).toLocaleString('en-GB'|'bn-BD', { timeZone: 'Asia/Dhaka' })
+fn dhaka_locale(v: &Value, en_gb: bool) -> String {
+    let Some(ms) = date_ms(Some(v)) else { return "Invalid Date".into() };
+    let (y, m, d, h, min, sec) = ymd_hms(ms + 6 * 3_600_000);
+    if en_gb { format!("{d:02}/{m:02}/{y}, {h:02}:{min:02}:{sec:02}") }
+    else {
+        let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+        bangla_digits(&format!("{d}/{m}/{y}, {h12}:{min:02}:{sec:02} {}", if h < 12 { "AM" } else { "PM" }))
+    }
+}
+/// admin/tickets dt(): en-GB অথবা —
+fn dt_gb(v: &Value) -> String { if truthy(v) { gb_datetime(Some(v)) } else { "—".into() } }
+/// s[0].toUpperCase()
+fn first_upper(v: &Value) -> String {
+    text(v).chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default()
+}
+/// Number(v).toLocaleString('en-US'|'bn-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+fn fmt2(v: &Value, en: bool) -> String { digits_for(grouped(js_num(Some(v)), 2, 2, en), en) }
+/// Number#toFixed(0)
+fn to_fixed0(n: f64) -> String { to_fixed(n, 0) }
+/// toLocaleDateString('en-GB'|'bn-BD', { timeZone: 'Asia/Dhaka', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); ms ঢাকার সময়ে সরানো
+fn long_day(ms: i64, en: bool) -> String {
+    let (y, m, d, ..) = ymd_hms(ms);
+    let wd = ((ms.div_euclid(86_400_000) % 7) + 11) % 7;
+    if en {
+        const WD: [&str; 7] = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+        const MO: [&str; 12] = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+        format!("{}, {d} {} {y}", WD[wd as usize], MO[(m - 1) as usize])
+    } else {
+        const WD: [&str; 7] = ["রবিবার","সোমবার","মঙ্গলবার","বুধবার","বৃহস্পতিবার","শুক্রবার","শনিবার"];
+        const MO: [&str; 12] = ["জানুয়ারি","ফেব্রুয়ারি","মার্চ","এপ্রিল","মে","জুন","জুলাই","আগস্ট","সেপ্টেম্বর","অক্টোবর","নভেম্বর","ডিসেম্বর"];
+        bangla_digits(&format!("{}, {d} {}, {y}", WD[wd as usize], MO[(m - 1) as usize]))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Node-এর Intl-এর নমুনা (tests/parity/intl.js বানায়)
+    #[test]
+    fn empty_lists_add_up_to_plain_zero() {
+        // Rust-এর sum::<f64>() ফাঁকা তালিকায় -0 দেয়, পাতায় "-0" দেখাত; তাই fold(0.0, …)
+        for f in ["partials", "views_admin", "views_agent", "views_payment", "views_user", "wallets", "settle"] {
+            let code = std::fs::read_to_string(format!("{}/src/{f}.rs", env!("CARGO_MANIFEST_DIR"))).unwrap();
+            assert!(!code.contains(concat!(".sum::<", "f64>()")), "{f}");
+        }
+        let out = render(Path::new("/nonexistent"), "admin-dashboard", &json!({ "userGrowth": [], "revenueTrend": [] }).to_string(), "bn", "");
+        assert!(!out.contains(">-0") && !out.contains("৳-0"));
+    }
+    #[test]
+    fn numbers_and_dates_like_node() {
+        let all: Value = serde_json::from_str(include_str!("../assets/intl.json")).unwrap();
+        let mut bad = Vec::new();
+        for row in all["numbers"].as_array().unwrap() {
+            let (v, w, n) = (&row[0], &row[1], row[0].as_f64().unwrap());
+            for (k, mine) in [("en", locale_num(Some(v), true)), ("bn", locale_num(Some(v), false)), ("en2", fmt2(v, true)), ("bn2", fmt2(v, false)), ("in2", money2(v)), ("fixed0", to_fixed(n, 0)), ("fixed1", to_fixed(n, 1)), ("fixed2", to_fixed(n, 2))] {
+                if n.abs() < 1e21 && w[k] != json!(mine) { bad.push(format!("{v} {k}: {mine} != {}", w[k])); }
+            }
+        }
+        for row in all["dates"].as_array().unwrap() {
+            let (w, ms) = (&row[1], row[0].as_i64().unwrap());
+            let v = &w["iso"];
+            let o = Some(v);
+            for (k, mine) in [("iso", iso_time(&json!(ms))), ("en", locale_date(o, true)), ("bn", locale_date(o, false)), ("gb", gb_datetime(o)), ("day_en", locale_day(o, true)), ("day_bn", locale_day(o, false)), ("day_gb", gb_day(o)), ("day_gb", joined_day(o, true)), ("day_bn", joined_day(o, false)),
+                ("time_gb", gb_time(o)), ("month_day", month_day(o)), ("short", us_date(o, false)), ("short_s", us_date(o, true)), ("dhaka_us", us_dhaka(o)), ("dhaka_gb", dhaka_locale(v, true)), ("dhaka_bn", dhaka_locale(v, false)), ("long_gb", long_day(ms + 6 * 3_600_000, true)), ("long_bn", long_day(ms + 6 * 3_600_000, false))] {
+                if w[k] != json!(mine) { bad.push(format!("{ms} {k}: {mine} != {}", w[k])); }
+            }
+        }
+        assert!(bad.is_empty(), "{} অমিল\n{}", bad.len(), bad.iter().take(20).cloned().collect::<Vec<_>>().join("\n"));
+    }
+
     fn r(name: &str, locals: Value) -> String { render(Path::new("/nonexistent"), name, &locals.to_string(), "bn", "") }
     #[test]
     fn parity_flash() {
@@ -6064,8 +6219,8 @@ mod tests {
         assert!(r("home-game-card", json!({"g":{"name":"<G>","provider":"a b","provider_game_id":"1/2","fallback_art":"/f.png"}})).contains("/games/launch/a%20b/1%2F2"));
         assert!(r("feedback", json!({"csrfToken":"x"})).contains("value=\"x\""));
         assert_eq!(r("reward-fab", json!({"isAgentUser":true})), "");
-        assert!(name_for_path("/app/views/partials/flash.ejs").is_some());
-        assert!(name_for_path("/app/views/partials/navbar.ejs").is_some());
+        assert!(name_of("partials/flash").is_some());
+        assert!(name_of("partials/navbar").is_some());
     }
     #[test]
     fn parity_profile_modals() {
@@ -6076,58 +6231,58 @@ mod tests {
         let b = r("badges", json!({"badges":[
             {"code":"first_bet","icon":"🎯","name":"<N>","desc":"D","reward":20,"earned":true},
             {"code":"bet_50","icon":"🎲","name":"N2","desc":"D2","reward":100,"earned":false}]}));
-        assert!(b.starts_with("\n<div class=\"pm-frag\" data-pm-title=\"🏆 bdg_title\">"), "{b}");
-        assert!(b.contains("<div class=\"pm-hero-num\">1 / 2</div>"), "{b}");
-        assert!(b.contains("<div class=\"pm-badge pm-on\">\n      <div class=\"pm-badge-ico\">🎯</div>\n      <div class=\"pm-badge-nm\">&lt;N&gt;</div>"), "{b}");
-        assert!(b.contains("<span class=\"pm-chip pm-chip-green\">✅ badge_earned (+20)</span>\n      \n    </div>"), "{b}");
-        assert!(b.contains("<div class=\"pm-badge\">\n      <div class=\"pm-badge-ico pm-gray\">🎲</div>"), "{b}");
-        assert!(b.contains("<span class=\"pm-chip\">🔒 +100 taka</span>\n    </div>\n    \n  </div>"), "{b}");
+        assert!(b.starts_with("\n<div class=\"pm-frag\" data-pm-title=\"🏆 bdg_title\">"));
+        assert!(b.contains("<div class=\"pm-hero-num\">1 / 2</div>"));
+        assert!(b.contains("<div class=\"pm-badge pm-on\">\n      <div class=\"pm-badge-ico\">🎯</div>\n      <div class=\"pm-badge-nm\">&lt;N&gt;</div>"));
+        assert!(b.contains("<span class=\"pm-chip pm-chip-green\">✅ badge_earned (+20)</span>\n      \n    </div>"));
+        assert!(b.contains("<div class=\"pm-badge\">\n      <div class=\"pm-badge-ico pm-gray\">🎲</div>"));
+        assert!(b.contains("<span class=\"pm-chip\">🔒 +100 taka</span>\n    </div>\n    \n  </div>"));
         assert!(r("badges", json!({"lang":"en","badges":[{"code":"first_bet","icon":"🎯","name":"N","desc":"D","reward":20,"earned":true}]}))
             .contains("<div class=\"pm-badge-nm\">bdg_n_first_bet</div>"));
         assert!(r("badges", json!({})).contains("<div class=\"pm-hero-num\">0 / 0</div>"));
         let p = r("security-password", json!({"csrfToken":"x"}));
-        assert!(p.starts_with("\n<div class=\"pm-frag\" data-pm-title=\"🔒 change_password_title\">"), "{p}");
+        assert!(p.starts_with("\n<div class=\"pm-frag\" data-pm-title=\"🔒 change_password_title\">"));
         assert!(p.contains("action=\"/profile/change-password\"") && p.contains("name=\"currentPassword\"")
-            && p.contains("name=\"newPassword\"") && p.contains("name=\"confirmPassword\"") && p.ends_with("</div>\n"), "{p}");
+            && p.contains("name=\"newPassword\"") && p.contains("name=\"confirmPassword\"") && p.ends_with("</div>\n"));
         let lh = r("login-history", json!({"page":2,"hasMore":true,"logins":[
             {"deviceType":"Mobile","browser":"<Chrome>","os":"Android","ip":"1.2.3.4","location":"Dhaka","created_at":"2026-12-30T02:40:56.000Z","is_new_device":true},
             {"deviceType":"Tablet","browser":"Safari","os":"iOS","ip":"5.6.7.8","created_at":"2026-01-02T15:04:05.000Z"}]}));
-        assert!(lh.contains("<i class=\"fas fa-mobile-screen\""), "{lh}");
-        assert!(lh.contains("&lt;Chrome&gt; · Android\n        <small>1.2.3.4 · Dhaka</small>\n        <small>৩০/১২/২০২৬, ২:৪০:৫৬ AM</small>"), "{lh}");
-        assert!(lh.contains("<span class=\"pm-chip pm-chip-gold\">new_device_badge</span>\n    </li>"), "{lh}");
-        assert!(lh.contains("<i class=\"fas fa-tablet-screen-button\"") && lh.contains("<small>5.6.7.8</small>"), "{lh}");
-        assert!(lh.contains("href=\"/profile/modal/login-history?page=1\"") && lh.contains("href=\"/profile/modal/login-history?page=3\""), "{lh}");
+        assert!(lh.contains("<i class=\"fas fa-mobile-screen\""));
+        assert!(lh.contains("&lt;Chrome&gt; · Android\n        <small>1.2.3.4 · Dhaka</small>\n        <small>৩০/১২/২০২৬, ২:৪০:৫৬ AM</small>"));
+        assert!(lh.contains("<span class=\"pm-chip pm-chip-gold\">new_device_badge</span>\n    </li>"));
+        assert!(lh.contains("<i class=\"fas fa-tablet-screen-button\"") && lh.contains("<small>5.6.7.8</small>"));
+        assert!(lh.contains("href=\"/profile/modal/login-history?page=1\"") && lh.contains("href=\"/profile/modal/login-history?page=3\""));
         let en = r("login-history", json!({"lang":"en","page":1,"hasMore":false,"logins":[
             {"browser":"Chrome","os":"Windows","ip":"1.1.1.1","created_at":"2026-12-30T15:04:05.000Z"}]}));
-        assert!(en.contains("<i class=\"fas fa-desktop\"") && en.contains("<small>12/30/2026, 3:04:05 PM</small>"), "{en}");
-        assert!(!en.contains("pm-pager"), "{en}");
+        assert!(en.contains("<i class=\"fas fa-desktop\"") && en.contains("<small>12/30/2026, 3:04:05 PM</small>"));
+        assert!(!en.contains("pm-pager"));
         assert_eq!(r("login-history", json!({"page":1,"hasMore":false,"logins":[]})),
             "\n<div class=\"pm-frag\" data-pm-title=\"🔐 login_history_title\">\n  <p class=\"pm-empty\">no_login_history</p>\n  \n</div>\n");
         let sp = r("security-personal", json!({"csrfToken":"x","user":{"username":"u<1>","email":"e@x","full_name":null,"phone":"01"}}));
-        assert!(sp.starts_with("<div class=\"pm-frag\" data-pm-title=\"🪪 sec_personal_info_title\">"), "{sp}");
+        assert!(sp.starts_with("<div class=\"pm-frag\" data-pm-title=\"🪪 sec_personal_info_title\">"));
         assert!(sp.contains("value=\"u&lt;1&gt;\" disabled") && sp.contains("name=\"full_name\" value=\"\"")
-            && sp.contains("name=\"phone\" value=\"01\"") && sp.contains("name=\"current_password\""), "{sp}");
+            && sp.contains("name=\"phone\" value=\"01\"") && sp.contains("name=\"current_password\""));
         let pin = r("security-pin-create", json!({"csrfToken":"x"}));
-        assert!(pin.starts_with("\n<div class=\"pm-frag\" data-pm-title=\"🔐 create_pin_btn\">"), "{pin}");
+        assert!(pin.starts_with("\n<div class=\"pm-frag\" data-pm-title=\"🔐 create_pin_btn\">"));
         assert!(pin.contains("action=\"/profile/withdraw-pin/create\"") && pin.contains("pattern=\"\\d{6}\"")
-            && pin.contains("name=\"confirmPin\"") && pin.contains("data-pin-submit"), "{pin}");
+            && pin.contains("name=\"confirmPin\"") && pin.contains("data-pin-submit"));
         assert_eq!(r("vip-scratch-cards", json!({})), "\n\n\n");
         assert_eq!(r("vip-scratch-cards", json!({"cards":[]})), "\n\n\n");
         let v = r("vip-scratch-cards", json!({"cards":[
             {"id":7,"claimed":false,"level_name":"","to_level":3},
             {"id":8,"claimed":true,"level_name":"Gold","to_level":4,"amount":100000}]}));
-        assert!(v.starts_with("\n\n\n<section class=\"vsc-wrap\" aria-label=\"vip_gift_cards\"\n  data-vsc-hint=\"vip_card_scratch_hint\""), "{v}");
+        assert!(v.starts_with("\n\n\n<section class=\"vsc-wrap\" aria-label=\"vip_gift_cards\"\n  data-vsc-hint=\"vip_card_scratch_hint\""));
         assert!(v.contains("<div class=\"vsc-card\" data-vsc-id=\"7\">") && v.contains("<span class=\"vsc-amt\"></span>")
-            && v.contains("VIP 3 — upgrade_bonus") && v.contains("<canvas class=\"vsc-cover\""), "{v}");
+            && v.contains("VIP 3 — upgrade_bonus") && v.contains("<canvas class=\"vsc-cover\""));
         assert!(v.contains("<div class=\"vsc-card vsc-done\" data-vsc-id=\"8\">") && v.contains("<span class=\"vsc-amt\">৳১,০০,০০০</span>")
-            && v.contains("VIP Gold — vip_card_won"), "{v}");
-        assert!(v.ends_with("\n  </div>\n</section>\n\n"), "{v}");
+            && v.contains("VIP Gold — vip_card_won"));
+        assert!(v.ends_with("\n  </div>\n</section>\n\n"));
         let ve = r("vip-scratch-cards", json!({"lang":"en","cards":[{"id":1,"claimed":true,"to_level":2,"amount":1234.5}]}));
-        assert!(ve.contains("<span class=\"vsc-amt\">৳1,234.5</span>"), "{ve}");
+        assert!(ve.contains("<span class=\"vsc-amt\">৳1,234.5</span>"));
         for p in ["profile/modals/claim-center", "profile/modals/security-devices", "profile/modals/badges",
                   "profile/modals/security-password", "profile/modals/login-history", "profile/modals/security-personal",
                   "profile/modals/security-pin-create", "partials/vip-scratch-cards"] {
-            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+            assert!(name_of(p).is_some());
         }
     }
 
@@ -6142,78 +6297,78 @@ mod tests {
             {"type":"deposit","description":"<b>D</b>","amount":"1234567.891","created_at":"2026-01-02T15:04:05.000Z"},
             {"type":"withdraw","description":"","amount":-500,"created_at":"2025-12-31T00:00:00.000Z"},
             {"type":"bet","description":null,"amount":"0","created_at":"bad"}]}));
-        assert!(tx.contains("data-pm-row=\"{&#34;title&#34;:&#34;&lt;b&gt;D&lt;/b&gt;&#34;,&#34;tone&#34;:&#34;won&#34;,&#34;rows&#34;:[[&#34;type&#34;,&#34;deposit&#34;],[&#34;description&#34;,&#34;&lt;b&gt;D&lt;/b&gt;&#34;],[&#34;amount&#34;,&#34;+১২,৩৪,৫৬৭.৮৯১&#34;],[&#34;date&#34;,&#34;২/১/২০২৬, ৩:০৪:০৫ PM&#34;]]}\""), "{tx}");
-        assert!(tx.contains("<span class=\"pm-item-main\">&lt;b&gt;D&lt;/b&gt;<small>২/১/২০২৬</small></span>"), "{tx}");
-        assert!(tx.contains("<span class=\"pm-chip pm-chip-green\">+১২,৩৪,৫৬৭.৮৯১</span>"), "{tx}");
-        assert!(tx.contains("💸") && tx.contains("<span class=\"pm-chip\">-৫০০</span>"), "{tx}");
-        assert!(tx.contains("🎲") && tx.contains("<small>Invalid Date</small>") && tx.contains("<span class=\"pm-chip\">০</span>"), "{tx}");
-        assert!(tx.ends_with("<a class=\"pm-btn pm-btn-gold pm-wide\" href=\"/profile/transactions\">view_all →</a>\n  \n</div>\n"), "{tx}");
+        assert!(tx.contains("data-pm-row=\"{&#34;title&#34;:&#34;&lt;b&gt;D&lt;/b&gt;&#34;,&#34;tone&#34;:&#34;won&#34;,&#34;rows&#34;:[[&#34;type&#34;,&#34;deposit&#34;],[&#34;description&#34;,&#34;&lt;b&gt;D&lt;/b&gt;&#34;],[&#34;amount&#34;,&#34;+১২,৩৪,৫৬৭.৮৯১&#34;],[&#34;date&#34;,&#34;২/১/২০২৬, ৩:০৪:০৫ PM&#34;]]}\""));
+        assert!(tx.contains("<span class=\"pm-item-main\">&lt;b&gt;D&lt;/b&gt;<small>২/১/২০২৬</small></span>"));
+        assert!(tx.contains("<span class=\"pm-chip pm-chip-green\">+১২,৩৪,৫৬৭.৮৯১</span>"));
+        assert!(tx.contains("💸") && tx.contains("<span class=\"pm-chip\">-৫০০</span>"));
+        assert!(tx.contains("🎲") && tx.contains("<small>Invalid Date</small>") && tx.contains("<span class=\"pm-chip\">০</span>"));
+        assert!(tx.ends_with("<a class=\"pm-btn pm-btn-gold pm-wide\" href=\"/profile/transactions\">view_all →</a>\n  \n</div>\n"));
         let en = r("transactions", json!({"lang":"en","transactions":[
             {"type":"lucky_wheel","amount":20.5,"created_at":"2026-06-06T12:30:59.000Z"}]}));
         assert!(en.contains("🎡") && en.contains("<span class=\"pm-chip pm-chip-green\">+20.5</span>")
-            && en.contains("<small>6/6/2026</small>"), "{en}");
+            && en.contains("<small>6/6/2026</small>"));
         let am = r("account-menu", json!({"menuId":"admTopMenu","lang":"bn","user":{"username":"<Admin>"}}));
-        assert!(am.starts_with("<div class=\"ui-menu\" id=\"admTopMenu\" role=\"menu\" aria-label=\"ash_account_menu\">\n  <p class=\"ui-menu__label\">&lt;Admin&gt;</p>"), "{am}");
-        assert!(am.contains("<a href=\"/lang/bn\" class=\"is-active\" aria-current=\"true\" lang=\"bn\">als_bengali</a>"), "{am}");
-        assert!(am.contains("<a href=\"/lang/en\" class=\"\" lang=\"en\">English</a>"), "{am}");
-        assert!(am.ends_with("data-confirm=\"admin_logout_confirm_body\" data-confirm-danger data-confirm-ok=\"admin_logout_confirm_button\"><i class=\"fas fa-arrow-right-from-bracket\" aria-hidden=\"true\"></i><span>admin_ui_logout</span></a>\n</div>\n"), "{am}");
+        assert!(am.starts_with("<div class=\"ui-menu\" id=\"admTopMenu\" role=\"menu\" aria-label=\"ash_account_menu\">\n  <p class=\"ui-menu__label\">&lt;Admin&gt;</p>"));
+        assert!(am.contains("<a href=\"/lang/bn\" class=\"is-active\" aria-current=\"true\" lang=\"bn\">als_bengali</a>"));
+        assert!(am.contains("<a href=\"/lang/en\" class=\"\" lang=\"en\">English</a>"));
+        assert!(am.ends_with("data-confirm=\"admin_logout_confirm_body\" data-confirm-danger data-confirm-ok=\"admin_logout_confirm_button\"><i class=\"fas fa-arrow-right-from-bracket\" aria-hidden=\"true\"></i><span>admin_ui_logout</span></a>\n</div>\n"));
         let am_en = r("account-menu", json!({"menuId":"m2","lang":"en"}));
-        assert!(am_en.contains("<p class=\"ui-menu__label\">Admin</p>"), "{am_en}");
-        assert!(am_en.contains("<a href=\"/lang/en\" class=\"is-active\" aria-current=\"true\" lang=\"en\">English</a>"), "{am_en}");
+        assert!(am_en.contains("<p class=\"ui-menu__label\">Admin</p>"));
+        assert!(am_en.contains("<a href=\"/lang/en\" class=\"is-active\" aria-current=\"true\" lang=\"en\">English</a>"));
         let sh = r("share", json!({"baseUrl":"https://bet420.net","user":{"referral_code":"A B&C"},
             "share":{"bonus":50,"claimed":true},"csrfToken":"tok"}));
-        assert!(sh.starts_with("\n<div class=\"pm-frag\" data-pm-title=\"📤 shr_title\">"), "{sh}");
-        assert!(!sh.contains("pm-error"), "{sh}");
-        assert!(sh.contains("href=\"https://wa.me/?text=shr_message%20https%3A%2F%2Fbet420.net%2Fregister%3Fref%3DA%20B%26C\""), "{sh}");
-        assert!(sh.contains("data-pm-copy=\"https://bet420.net/register?ref=A B&amp;C\""), "{sh}");
-        assert!(sh.contains("<strong>50 taka</strong>share_daily_tail"), "{sh}");
-        assert!(sh.ends_with("  \n  <div class=\"pm-note-card\"><strong>✅ shr_claimed</strong><div>shr_come_back</div></div>\n  \n</div>\n"), "{sh}");
+        assert!(sh.starts_with("\n<div class=\"pm-frag\" data-pm-title=\"📤 shr_title\">"));
+        assert!(!sh.contains("pm-error"));
+        assert!(sh.contains("href=\"https://wa.me/?text=shr_message%20https%3A%2F%2Fbet420.net%2Fregister%3Fref%3DA%20B%26C\""));
+        assert!(sh.contains("data-pm-copy=\"https://bet420.net/register?ref=A B&amp;C\""));
+        assert!(sh.contains("<strong>50 taka</strong>share_daily_tail"));
+        assert!(sh.ends_with("  \n  <div class=\"pm-note-card\"><strong>✅ shr_claimed</strong><div>shr_come_back</div></div>\n  \n</div>\n"));
         let sh2 = r("share", json!({"baseUrl":"https://x","user":null,"share":null}));
-        assert!(sh2.contains("  <p class=\"pm-error\">common_stats_load_failed</p>\n"), "{sh2}");
-        assert!(sh2.contains("<strong>20 taka</strong>"), "{sh2}");
+        assert!(sh2.contains("  <p class=\"pm-error\">common_stats_load_failed</p>\n"));
+        assert!(sh2.contains("<strong>20 taka</strong>"));
         assert!(sh2.contains("action=\"/profile/share/claim\"") && sh2.contains("value=\"\"")
-            && sh2.contains("🎁 prof_share share_claim_bonus (20 taka)"), "{sh2}");
+            && sh2.contains("🎁 prof_share share_claim_bonus (20 taka)"));
         let sup = r("support", json!({}));
-        assert!(sup.starts_with("<div class=\"pm-frag\" data-pm-title=\"🎧 support_center\">"), "{sup}");
-        assert!(sup.contains("href=\"/profile/feedback\" data-pm=\"feedback\""), "{sup}");
-        assert!(sup.contains("  </ul>\n  \n  \n  <h3 class=\"pm-h\"><i class=\"fas fa-circle-info\""), "{sup}");
-        assert!(!sup.contains("fa-bullhorn"), "{sup}");
+        assert!(sup.starts_with("<div class=\"pm-frag\" data-pm-title=\"🎧 support_center\">"));
+        assert!(sup.contains("href=\"/profile/feedback\" data-pm=\"feedback\""));
+        assert!(sup.contains("  </ul>\n  \n  \n  <h3 class=\"pm-h\"><i class=\"fas fa-circle-info\""));
+        assert!(!sup.contains("fa-bullhorn"));
         let sup2 = r("support", json!({"communityLinks":{"telegram":"https://t.me/x?a=1&b=2"}}));
-        assert!(sup2.contains("fa-bullhorn") && sup2.contains("href=\"https://t.me/x?a=1&amp;b=2\""), "{sup2}");
-        assert!(sup2.contains("</li>\n    \n    \n  </ul>\n  \n  <h3 class=\"pm-h\"><i class=\"fas fa-circle-info\""), "{sup2}");
-        assert!(!sup2.contains("pm-ico-facebook"), "{sup2}");
+        assert!(sup2.contains("fa-bullhorn") && sup2.contains("href=\"https://t.me/x?a=1&amp;b=2\""));
+        assert!(sup2.contains("</li>\n    \n    \n  </ul>\n  \n  <h3 class=\"pm-h\"><i class=\"fas fa-circle-info\""));
+        assert!(!sup2.contains("pm-ico-facebook"));
         let bn = r("admin-bottom-nav", json!({"adminCur":{"group":{"id":"payments"}}}));
-        assert!(bn.starts_with("<nav class=\"admin-bottom-nav\" id=\"adminBottomNav\" aria-label=\"admin_bn_label\">"), "{bn}");
-        assert!(bn.contains("<a href=\"/payment/admin/payments\" class=\"is-active\" aria-current=\"page\">"), "{bn}");
-        assert!(bn.contains("<a href=\"/admin\" class=\"\">"), "{bn}");
-        assert!(bn.ends_with("<span>admin_bn_more</span></a>\n</nav>\n"), "{bn}");
+        assert!(bn.starts_with("<nav class=\"admin-bottom-nav\" id=\"adminBottomNav\" aria-label=\"admin_bn_label\">"));
+        assert!(bn.contains("<a href=\"/payment/admin/payments\" class=\"is-active\" aria-current=\"page\">"));
+        assert!(bn.contains("<a href=\"/admin\" class=\"\">"));
+        assert!(bn.ends_with("<span>admin_bn_more</span></a>\n</nav>\n"));
         assert!(!r("admin-bottom-nav", json!({})).contains("is-active"));
         let lo = r("logout-confirm", json!({"csrfToken":"c<","assetVersion":"v9"}));
-        assert!(lo.starts_with("<!DOCTYPE html>\n<html lang=\"bn\">"), "{lo}");
+        assert!(lo.starts_with("<!DOCTYPE html>\n<html lang=\"bn\">"));
         assert!(lo.contains("<meta name=\"csrf-token\" content=\"c&lt;\">")
             && lo.contains("href=\"/css/tailwind.css?v=v9\"")
-            && lo.contains("action=\"/logout\"") && lo.ends_with("</html>\n"), "{lo}");
+            && lo.contains("action=\"/logout\"") && lo.ends_with("</html>\n"));
         assert!(r("logout-confirm", json!({"lang":"en"})).contains("<html lang=\"en\">"));
         assert!(r("logout-confirm", json!({})).contains("href=\"/css/tailwind.css?v=dev\""));
         let cs = r("csrf", json!({"cspNonce":"n\"1"}));
-        assert!(cs.contains("<title>csrf_invalid_token - Bet420</title>"), "{cs}");
+        assert!(cs.contains("<title>csrf_invalid_token - Bet420</title>"));
         assert!(cs.contains("<style nonce=\"n&#34;1\">") && cs.contains("max-width:400px")
             && cs.contains("<div class=\"error-icon\">🚫</div>")
-            && cs.contains("src=\"/js/views/errors-csrf.js\""), "{cs}");
+            && cs.contains("src=\"/js/views/errors-csrf.js\""));
         assert!(r("csrf", json!({"siteName":"Bet<420","assetVersion":"v9","cspNonce":"n"}))
             .contains("<title>csrf_invalid_token - Bet&lt;420</title>"));
         let er = r("error", json!({"siteName":"Bet420","message":"Oops <x>","requestId":"req-1"}));
-        assert!(er.starts_with("\n<!DOCTYPE html>"), "{er}");
-        assert!(er.contains("<p>Oops &lt;x&gt;</p>\n   <p class=\"req-id\">error_request_id: req-1</p>\n"), "{er}");
-        assert!(er.contains("max-width:380px") && er.contains("<style nonce=\"\">"), "{er}");
+        assert!(er.starts_with("\n<!DOCTYPE html>"));
+        assert!(er.contains("<p>Oops &lt;x&gt;</p>\n   <p class=\"req-id\">error_request_id: req-1</p>\n"));
+        assert!(er.contains("max-width:380px") && er.contains("<style nonce=\"\">"));
         let er2 = r("error", json!({"siteName":"Bet420","message":null,"requestId":""}));
-        assert!(er2.contains("<p>server_error</p>\n   \n"), "{er2}");
-        assert!(!er2.contains("req-id\">"), "{er2}");
+        assert!(er2.contains("<p>server_error</p>\n   \n"));
+        assert!(!er2.contains("req-id\">"));
         for p in ["profile/modals/transactions", "admin/partials/account-menu", "profile/modals/share",
                   "logout-confirm", "errors/csrf", "profile/modals/support", "admin/partials/bottom-nav", "error"] {
-            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+            assert!(name_of(p).is_some());
         }
-        assert!(name_for_path("/app/views/partials/navbar.ejs").is_some());
+        assert!(name_of("partials/navbar").is_some());
     }
     #[test]
     fn parity_security_modal_stats_history_streak_pagination() {
@@ -6256,7 +6411,7 @@ mod tests {
         for p in ["profile/modals/security-card-add", "profile/modals/security-pin-reset",
                   "profile/modals/security-pin-change", "admin/partials/ui/modal", "profile/modals/stats",
                   "profile/modals/history", "profile/modals/streak", "admin/partials/ui/pagination"] {
-            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+            assert!(name_of(p).is_some());
         }
     }
     #[test]
@@ -6698,9 +6853,9 @@ mod tests {
                 "\n"));
         let hub = r("home-hub-css", json!({}));
         assert_eq!(hub.chars().count(), 3211);
-        assert!(hub.starts_with("  .home-hub { margin: 4px 12px 14px; padding: 12px; border-radius: 14px; background: var(--bg-surface); border: 1px soli"), "{hub}");
-        assert!(hub.contains(".home-hub .hh-tab.active, .home-hub .hh-tab.active:hover { background: var(--grad-gold) !important;"), "{hub}");
-        assert!(hub.ends_with("-column: 1 / -1; text-align: center; padding: 14px; font-size: 12px; color: var(--text-muted); text-decoration: none; }\n"), "{hub}");
+        assert!(hub.starts_with("  .home-hub { margin: 4px 12px 14px; padding: 12px; border-radius: 14px; background: var(--bg-surface); border: 1px soli"));
+        assert!(hub.contains(".home-hub .hh-tab.active, .home-hub .hh-tab.active:hover { background: var(--grad-gold) !important;"));
+        assert!(hub.ends_with("-column: 1 / -1; text-align: center; padding: 14px; font-size: 12px; color: var(--text-muted); text-decoration: none; }\n"));
         assert_eq!(r("form-field", json!({"ffName": "note", "ffLabel": "Note<1>", "ffType": "text", "ffValue": "v\"<", "ffPlaceholder": "ph", "ffHelp": "help", "ffError": "err!", "ffRequired": true, "ffAttrs": {"maxlength": 50, "data-x": "a&b"}})), concat!(
                 "<div class=\"ui-field is-invalid\">\n",
                 "  <label class=\"ui-label\" for=\"ff-note\">Note&lt;1&gt;<span class=\"ui-label__req\" aria-hidden=\"true\">*</span></label>\n",
@@ -6962,14 +7117,14 @@ mod tests {
                 "</section>\n"));
         let sms = r("sms-health", json!({"health": {"codes": [{"name": "Phone<1>", "state": "waiting", "expiresAt": "2026-09-02T15:04:05.000Z", "attempts": 0, "tryAt": null}, {"name": "P2", "state": "wrong", "expiresAt": null, "attempts": 3, "tryAt": "2026-01-02T03:04:05.000Z"}], "unknownCodeAt": "2026-09-02T15:04:05.000Z", "phones": [{"id": 9, "name": "Pixel<9>", "ready": false, "left": 2, "model": "Pixel 8", "android": "14", "version": "1.0.5", "seen": "2026-09-02T15:04:05.000Z", "steps": [{"key": "paired", "state": "ok", "vars": {}}, {"key": "queue", "state": "warn", "vars": {"n": 3}}, {"key": "contact", "state": "bad", "vars": {}}, {"key": "autostart", "state": "look", "vars": {}}], "numbers": [{"provider": "bkash", "number": "01<7>", "type": "personal", "ready": true, "steps": [{"key": "method", "state": "ok", "vars": {}}, {"key": "format", "state": "bad", "vars": {"n": 2}}]}, {"provider": "zzz", "number": "02", "type": "agent", "ready": false, "steps": []}]}], "missed": [{"id": 1, "method": "bkash", "amount": 1234567.891, "status": "pending", "username": "u<0>", "at": "2026-09-02T15:04:05.000Z", "reasons": []}, {"id": 2, "method": "nagad", "amount": 500, "status": "hand", "username": "u<1>", "at": "2026-09-02T15:04:05.000Z", "reasons": ["mode_off", "not_on"]}, {"id": 3, "method": "rocket", "amount": "2500.5", "status": "pending", "username": "u<2>", "at": "2026-09-02T15:04:05.000Z", "reasons": ["mode_off", "not_on"]}, {"id": 4, "method": "upay", "amount": 0, "status": "hand", "username": "u<3>", "at": "2026-09-02T15:04:05.000Z", "reasons": ["mode_off", "not_on"]}, {"id": 5, "method": "bkash", "amount": 99, "status": "pending", "username": "u<4>", "at": "2026-09-02T15:04:05.000Z", "reasons": ["mode_off", "not_on"]}, {"id": 6, "method": "nagad", "amount": 100000, "status": "hand", "username": "u<5>", "at": "2026-09-02T15:04:05.000Z", "reasons": ["mode_off", "not_on"]}, {"id": 7, "method": "zzz", "amount": 7, "status": "pending", "username": "u<6>", "at": "2026-09-02T15:04:05.000Z", "reasons": ["mode_off", "not_on"]}]}}));
         assert_eq!(sms.chars().count(), 4748);
-        assert!(sms.contains("itle</h2>\n  <p class=\"u-small u-text-2\">smsh_live</p>\n\n  \n  <article class=\"smsd-item smsh-code\" data-code-state=\"waiting\">\n    <header class=\"u-row smsd-head\"><strong>Phone&lt;1&gt;</strong><span class=\"ui-badge ui-badge--sm ui-badge--info\">smsh_code_waiting</span></header>\n    <p class=\"u-small\">smsh_code_waiting_fix</p>\n  </article>\n  \n  <article class=\"smsd-item smsh-code\" data-code-state=\"wrong\">\n    <header class=\"u-row smsd-head\"><strong>P2</strong><span class=\"ui-badg"), "{sms}");
-        assert!(sms.contains(" <p class=\"u-danger u-small\">smsh_code_unknown</p>\n\n  \n  \n  <article class=\"smsd-item smsh-phone\" data-phone=\"9\">\n    <header class=\"u-row smsd-head\"><strong>Pixel&lt;9&gt;</strong>\n      <span class=\"ui-badge ui-badge--sm ui-badge--danger\">smsh_left</span></header>\n    <p class=\"u-small u-text-2\">Pixel 8 · Android 14 · App 1.0.5 · smsd_last_seen: 02 Sept, 21:04</p>\n    \n    \n    \n    <ul class=\"smsh-list\">\n      <li class=\"is-bad\" data-step=\"contact\"><i aria-hidden=\"true\">✗<"), "{sms}");
-        assert!(sms.contains("0.5 · smsd_last_seen: 02 Sept, 21:04</p>\n    \n    \n    \n    <ul class=\"smsh-list\">\n      <li class=\"is-bad\" data-step=\"contact\"><i aria-hidden=\"true\">✗</i><div><b>smsh_contact_no</b><span>smsh_contact_fix</span></div></li>\n    \n      <li class=\"is-warn\" data-step=\"queue\"><i aria-hidden=\"true\">!</i><div><b>smsh_queue_no</b><span>smsh_queue_fix</span></div></li>\n    \n      <li class=\"is-look\" data-step=\"autostart\"><i aria-hidden=\"true\">?</i><div><b>smsh_autostart_no</b><span>sm"), "{sms}");
-        assert!(sms.contains("><span data-step=\"method\">✓ smsh_method</span></p>\n    \n    <h3 class=\"smsh-num\">undefined · 02 · account_type_agent</h3>\n    \n    \n    \n  </article>\n  \n</section>\n\n<section class=\"ui-card smsd-card smsh\">\n  <h2>smsh_missed</h2>\n  \n  \n  \n  <article class=\"smsd-item\" data-missed=\"1\">\n    <header class=\"u-row smsd-head\"><strong>#1 · bKash · ৳1,234,567.891</strong>\n      <span class=\"ui-badge ui-badge--sm ui-badge--warning\">smsh_st_pending</span></header>\n    <p class=\"u-small u"), "{sms}");
-        assert!(sms.contains("sr_mode_off</li><li>smsr_not_on</li></ul>\n  </article>\n  \n  <details class=\"smsd-more smsh-more\"><summary>smsh_more</summary><div class=\"smsd-list\">\n  <article class=\"smsd-item\" data-missed=\"6\">\n    <header class=\"u-row smsd-head\"><strong>#6 · Nagad · ৳100,000</strong>\n      <span class=\"ui-badge ui-badge--sm ui-badge--neutral\">smsh_st_hand</span></header>\n    <p class=\"u-small u-text-2\">u&lt;5&gt; · 02 Sept, 21:04</p>\n    <ul class=\"smsh-why\"><li>smsr_mode_off</li><li>smsr_n"), "{sms}");
-        assert!(sms.contains("n</li></ul>\n  </article>\n  \n  \n  <article class=\"smsd-item\" data-missed=\"7\">\n    <header class=\"u-row smsd-head\"><strong>#7 ·  · ৳7</strong>\n      <span class=\"ui-badge ui-badge--sm ui-badge--warning\">smsh_st_pending</span></header>\n    <p class=\"u-small u-text-2\">u&lt;6&gt; · 02 Sept, 21:04</p>\n    <ul class=\"smsh-why\"><li>smsr_mode_off</li><li>smsr_not_on</li></ul>\n  </article>\n  \n  </div></details>\n</section>\n"), "{sms}");
-        assert!(sms.starts_with("\n<section class=\"ui-card smsd-card smsh\">\n  <h2>smsh_title</h2>\n  <p class=\"u-small u-text-2\">smsh_live</p>\n\n  \n  <article class=\"smsd-item smsh-code\" data-code-state=\"waiting\">\n    <header class=\"u-r"), "{sms}");
-        assert!(sms.ends_with("</span></header>\n    <p class=\"u-small u-text-2\">u&lt;6&gt; · 02 Sept, 21:04</p>\n    <ul class=\"smsh-why\"><li>smsr_mode_off</li><li>smsr_not_on</li></ul>\n  </article>\n  \n  </div></details>\n</section>\n"), "{sms}");
+        assert!(sms.contains("itle</h2>\n  <p class=\"u-small u-text-2\">smsh_live</p>\n\n  \n  <article class=\"smsd-item smsh-code\" data-code-state=\"waiting\">\n    <header class=\"u-row smsd-head\"><strong>Phone&lt;1&gt;</strong><span class=\"ui-badge ui-badge--sm ui-badge--info\">smsh_code_waiting</span></header>\n    <p class=\"u-small\">smsh_code_waiting_fix</p>\n  </article>\n  \n  <article class=\"smsd-item smsh-code\" data-code-state=\"wrong\">\n    <header class=\"u-row smsd-head\"><strong>P2</strong><span class=\"ui-badg"));
+        assert!(sms.contains(" <p class=\"u-danger u-small\">smsh_code_unknown</p>\n\n  \n  \n  <article class=\"smsd-item smsh-phone\" data-phone=\"9\">\n    <header class=\"u-row smsd-head\"><strong>Pixel&lt;9&gt;</strong>\n      <span class=\"ui-badge ui-badge--sm ui-badge--danger\">smsh_left</span></header>\n    <p class=\"u-small u-text-2\">Pixel 8 · Android 14 · App 1.0.5 · smsd_last_seen: 02 Sept, 21:04</p>\n    \n    \n    \n    <ul class=\"smsh-list\">\n      <li class=\"is-bad\" data-step=\"contact\"><i aria-hidden=\"true\">✗<"));
+        assert!(sms.contains("0.5 · smsd_last_seen: 02 Sept, 21:04</p>\n    \n    \n    \n    <ul class=\"smsh-list\">\n      <li class=\"is-bad\" data-step=\"contact\"><i aria-hidden=\"true\">✗</i><div><b>smsh_contact_no</b><span>smsh_contact_fix</span></div></li>\n    \n      <li class=\"is-warn\" data-step=\"queue\"><i aria-hidden=\"true\">!</i><div><b>smsh_queue_no</b><span>smsh_queue_fix</span></div></li>\n    \n      <li class=\"is-look\" data-step=\"autostart\"><i aria-hidden=\"true\">?</i><div><b>smsh_autostart_no</b><span>sm"));
+        assert!(sms.contains("><span data-step=\"method\">✓ smsh_method</span></p>\n    \n    <h3 class=\"smsh-num\">undefined · 02 · account_type_agent</h3>\n    \n    \n    \n  </article>\n  \n</section>\n\n<section class=\"ui-card smsd-card smsh\">\n  <h2>smsh_missed</h2>\n  \n  \n  \n  <article class=\"smsd-item\" data-missed=\"1\">\n    <header class=\"u-row smsd-head\"><strong>#1 · bKash · ৳1,234,567.891</strong>\n      <span class=\"ui-badge ui-badge--sm ui-badge--warning\">smsh_st_pending</span></header>\n    <p class=\"u-small u"));
+        assert!(sms.contains("sr_mode_off</li><li>smsr_not_on</li></ul>\n  </article>\n  \n  <details class=\"smsd-more smsh-more\"><summary>smsh_more</summary><div class=\"smsd-list\">\n  <article class=\"smsd-item\" data-missed=\"6\">\n    <header class=\"u-row smsd-head\"><strong>#6 · Nagad · ৳100,000</strong>\n      <span class=\"ui-badge ui-badge--sm ui-badge--neutral\">smsh_st_hand</span></header>\n    <p class=\"u-small u-text-2\">u&lt;5&gt; · 02 Sept, 21:04</p>\n    <ul class=\"smsh-why\"><li>smsr_mode_off</li><li>smsr_n"));
+        assert!(sms.contains("n</li></ul>\n  </article>\n  \n  \n  <article class=\"smsd-item\" data-missed=\"7\">\n    <header class=\"u-row smsd-head\"><strong>#7 ·  · ৳7</strong>\n      <span class=\"ui-badge ui-badge--sm ui-badge--warning\">smsh_st_pending</span></header>\n    <p class=\"u-small u-text-2\">u&lt;6&gt; · 02 Sept, 21:04</p>\n    <ul class=\"smsh-why\"><li>smsr_mode_off</li><li>smsr_not_on</li></ul>\n  </article>\n  \n  </div></details>\n</section>\n"));
+        assert!(sms.starts_with("\n<section class=\"ui-card smsd-card smsh\">\n  <h2>smsh_title</h2>\n  <p class=\"u-small u-text-2\">smsh_live</p>\n\n  \n  <article class=\"smsd-item smsh-code\" data-code-state=\"waiting\">\n    <header class=\"u-r"));
+        assert!(sms.ends_with("</span></header>\n    <p class=\"u-small u-text-2\">u&lt;6&gt; · 02 Sept, 21:04</p>\n    <ul class=\"smsh-why\"><li>smsr_mode_off</li><li>smsr_not_on</li></ul>\n  </article>\n  \n  </div></details>\n</section>\n"));
         assert_eq!(r("sms-health", json!({"health": {"codes": [], "unknownCodeAt": null, "missed": [{"id": 1, "method": "bkash", "amount": 1234567.891, "status": "pending", "username": "u<0>", "at": "2026-09-02T15:04:05.000Z", "reasons": []}], "phones": [{"id": 1, "name": "P", "ready": true, "left": 0, "model": null, "android": null, "version": null, "seen": null, "steps": [], "numbers": []}]}})), concat!(
                 "\n",
                 "<section class=\"ui-card smsd-card smsh\">\n",
@@ -7010,9 +7165,9 @@ mod tests {
                 "</section>\n"));
         let feat = r("home-features", json!({"cspNonce": "n\"<1"}));
         assert_eq!(feat.chars().count(), 4041);
-        assert!(feat.starts_with("<!-- ===== Why Choose Us + Trust (compact; footer লোগোর নিচে, লাইসেন্স ব্যাজের উপরে) ===== -->\n<style nonce=\"n&#34;&lt;1\">\n/* \"body\" প্রিফিক্স: reference-theme.css-এর `body .why-us-*` নিয়মের চেয়ে বেশি জোর দিতে */\nbody .why-us-section { padding: 0 0 5px; }\nbo"), "{feat}");
-        assert!(feat.contains("<div class=\"why-us-section\">\n  <div class=\"why-us-heading\">\n    <h2>why_bet420_title</h2>\n    <p>why_bet420_subtitle</p>\n  </div>\n  <div class=\"why-us-grid\">\n    <div class=\"why-us-card\">\n      <div class=\"why-us-icon\"><i class=\"fas fa-bolt\"></i></div>\n      <div><h3>feature_fast_withdraw</h3><p>feature_fast_withdraw_desc</p></div>\n    </div>\n    <div class=\"why-us-card\">\n      <div class=\"why-us-icon\"><i class=\"fas "), "{feat}");
-        assert!(feat.ends_with("_always_here</div></div>\n    </div>\n    <div class=\"trust-badge-item\">\n      <i class=\"fas fa-certificate\"></i>\n      <div><div class=\"label\">trust_licensed</div><div class=\"sub\">Curacao Licensed</div></div>\n    </div>\n    <div class=\"trust-badge-item\">\n      <i class=\"fas fa-bolt\"></i>\n      <div><div class=\"label\">feature_fast_withdraw</div><div class=\"sub\">trust_within_5_min</div></div>\n    </div>\n  </div>\n</div>\n"), "{feat}");
+        assert!(feat.starts_with("<!-- ===== Why Choose Us + Trust (compact; footer লোগোর নিচে, লাইসেন্স ব্যাজের উপরে) ===== -->\n<style nonce=\"n&#34;&lt;1\">\n/* \"body\" প্রিফিক্স: reference-theme.css-এর `body .why-us-*` নিয়মের চেয়ে বেশি জোর দিতে */\nbody .why-us-section { padding: 0 0 5px; }\nbo"));
+        assert!(feat.contains("<div class=\"why-us-section\">\n  <div class=\"why-us-heading\">\n    <h2>why_bet420_title</h2>\n    <p>why_bet420_subtitle</p>\n  </div>\n  <div class=\"why-us-grid\">\n    <div class=\"why-us-card\">\n      <div class=\"why-us-icon\"><i class=\"fas fa-bolt\"></i></div>\n      <div><h3>feature_fast_withdraw</h3><p>feature_fast_withdraw_desc</p></div>\n    </div>\n    <div class=\"why-us-card\">\n      <div class=\"why-us-icon\"><i class=\"fas "));
+        assert!(feat.ends_with("_always_here</div></div>\n    </div>\n    <div class=\"trust-badge-item\">\n      <i class=\"fas fa-certificate\"></i>\n      <div><div class=\"label\">trust_licensed</div><div class=\"sub\">Curacao Licensed</div></div>\n    </div>\n    <div class=\"trust-badge-item\">\n      <i class=\"fas fa-bolt\"></i>\n      <div><div class=\"label\">feature_fast_withdraw</div><div class=\"sub\">trust_within_5_min</div></div>\n    </div>\n  </div>\n</div>\n"));
         assert_eq!(r("cards", json!({"loadError": true, "csrfToken": "tok"})), concat!(
                 "\n",
                 "\n",
@@ -7024,14 +7179,14 @@ mod tests {
                 "</div>\n"));
         let cards = r("cards", json!({"csrfToken": "tok\"<", "cards": [{"id": 1, "bank_name": "bKash", "account_number": "01<7>"}, {"id": 2, "bank_name": "Nagad Personal", "account_number": "02"}, {"id": 3, "bank_name": "My Rocket", "account_number": "03"}, {"id": 4, "bank_name": "UPAY", "account_number": "04"}, {"id": 5, "bank_name": "Bank Account", "account_number": "05"}], "cryptoCards": [{"id": 6, "bank_name": "USDT (TRC20)", "account_number": "T<1>"}, {"id": 7, "bank_name": "Tether", "account_number": "T2"}, {"id": 8, "bank_name": "Bitcoin", "account_number": "bc1"}]}));
         assert_eq!(cards.chars().count(), 8313);
-        assert!(cards.contains("ewallet_count 5</h3>\n    \n  \n  <ul class=\"pm-list\">\n    \n    <li class=\"pm-item\">\n      <span class=\"pm-item-ico\" aria-hidden=\"true\"><img class=\"pm-wlogo\" src=\"/images/bkash.png\" alt=\"\"></span>\n      <span class=\"pm-item-main\">bKash<small>01&lt;7&gt;</small></span>\n      <details class=\"pm-del\">\n        <summary class=\"pm-btn pm-btn-danger\" aria-label=\"delete_label\"><i class=\"far fa-trash-can\" aria-hidden=\"true\"></i></summary>\n        <form class=\"pm-del-form\" action=\"/profile/cards/delete/1\" method=\"POST\" data-pm-form data-pm-reload=\"cards\">\n          <input type=\"hidden\" "), "{cards}");
-        assert!(cards.contains("_crypto_count 3</h3>\n    \n  \n  <ul class=\"pm-list\">\n    \n    <li class=\"pm-item\">\n      <span class=\"pm-item-ico\" aria-hidden=\"true\"><img class=\"pm-wlogo\" src=\"/images/usdt.png\" alt=\"\"></span>\n      <span class=\"pm-item-main\">USDT (TRC20)<small>T&lt;1&gt;</small></span>\n      <details class=\"pm-del\">\n        <summary class=\"pm-btn pm-btn-danger\" aria-label=\"delete_label\"><i class=\"far fa-trash-can\" aria-hidden=\"true\"></i></summary>\n        <form class=\"pm-del-form\" action=\"/profile/cards/delete/6\" method=\"POST\" data-pm-form data-pm-reload=\"cards\">\n          <input type=\"hid"), "{cards}");
-        assert!(cards.contains("er\">delete_label</button>\n        </form>\n      </details>\n    </li>\n    \n    <li class=\"pm-item\">\n      <span class=\"pm-item-ico\" aria-hidden=\"true\"><i class=\"fas fa-wallet\"></i></span>\n      <span class=\"pm-item-main\">Bank Account<small>05</small></span>\n      <details class=\"pm-del\">\n        <summary class=\"pm-btn pm-btn-danger\" aria-label=\"delete_label\"><i class=\"far fa-trash-can\" aria-hidden=\"true\"></i></summary>\n        <form class=\"pm-del-form\" action=\"/profile/cards/delete/5\" method=\"POST\" data-pm-form data-pm-reload=\"cards\">\n          <input type=\"hidden\" name=\"_cs"), "{cards}");
-        assert!(cards.contains("er\">delete_label</button>\n        </form>\n      </details>\n    </li>\n    \n    <li class=\"pm-item\">\n      <span class=\"pm-item-ico\" aria-hidden=\"true\"><i class=\"fab fa-bitcoin\"></i></span>\n      <span class=\"pm-item-main\">Bitcoin<small>bc1</small></span>\n      <details class=\"pm-del\">\n        <summary class=\"pm-btn pm-btn-danger\" aria-label=\"delete_label\"><i class=\"far fa-trash-can\" aria-hidden=\"true\"></i></summary>\n        <form class=\"pm-del-form\" action=\"/profile/cards/delete/8\" method=\"POST\" data-pm-form data-pm-reload=\"cards\">\n          <input type=\"hidden\" name=\"_csrf\""), "{cards}");
-        assert!(cards.contains("          <button type=\"submit\" class=\"pm-btn pm-btn-danger\">delete_label</button>\n        </form>\n      </details>\n    </li>\n    \n  </ul>\n  \n\n  </div>\n\n  <div data-pm-panel=\"add\" hidden>\n    <h3 class=\"pm-h\">cw_ewallet</h3>\n    <form class=\"pm-form\" action=\"/profile/cards/add\" method=\"POST\" data-pm-form data-pm-reload=\"cards\">\n      <input type=\"hidden\" name=\"_csrf\" value=\"tok&#34;&lt;\">\n      <input type=\"hidden\" name=\"wallet_kind\" value=\"ewallet\">\n      <label class=\"pm-label\" for=\"pmWalletE\">cw_wallet_type</label>\n      <select class=\"pm-input\" id=\"pmWalletE\" name=\"bank"), "{cards}");
-        assert!(cards.contains("bel>\n      <select class=\"pm-input\" id=\"pmWalletC\" name=\"bank_name\" required>\n        <option value=\"USDT (TRC20)\">USDT (TRC20)</option>\n        <option value=\"USDT (BEP20)\">USDT (BEP20)</option>\n        <option value=\"Bitcoin\">Bitcoin</option>\n      </select>\n      <label class=\"pm-label\" for=\"pmAccC\">cw_account_label</label>\n      <input class=\"pm-input\" id=\"pmAccC\" type=\"text\" name=\"account_number\" placeholder=\"cw_account_placeholder\" required>\n      <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">cw_confirm_wallet</button>\n    </form>\n  </div>\n  \n</div>\n"), "{cards}");
-        assert!(cards.starts_with("\n\n<div class=\"pm-frag\" data-pm-title=\"💳 cw_title\">\n  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n  \n  <div class=\"pm-tabs\" role=\"tablist\">\n    <button type=\"button\" role=\"tab\" class=\"p"), "{cards}");
-        assert!(cards.ends_with("pe=\"text\" name=\"account_number\" placeholder=\"cw_account_placeholder\" required>\n      <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">cw_confirm_wallet</button>\n    </form>\n  </div>\n  \n</div>\n"), "{cards}");
+        assert!(cards.contains("ewallet_count 5</h3>\n    \n  \n  <ul class=\"pm-list\">\n    \n    <li class=\"pm-item\">\n      <span class=\"pm-item-ico\" aria-hidden=\"true\"><img class=\"pm-wlogo\" src=\"/images/bkash.png\" alt=\"\"></span>\n      <span class=\"pm-item-main\">bKash<small>01&lt;7&gt;</small></span>\n      <details class=\"pm-del\">\n        <summary class=\"pm-btn pm-btn-danger\" aria-label=\"delete_label\"><i class=\"far fa-trash-can\" aria-hidden=\"true\"></i></summary>\n        <form class=\"pm-del-form\" action=\"/profile/cards/delete/1\" method=\"POST\" data-pm-form data-pm-reload=\"cards\">\n          <input type=\"hidden\" "));
+        assert!(cards.contains("_crypto_count 3</h3>\n    \n  \n  <ul class=\"pm-list\">\n    \n    <li class=\"pm-item\">\n      <span class=\"pm-item-ico\" aria-hidden=\"true\"><img class=\"pm-wlogo\" src=\"/images/usdt.png\" alt=\"\"></span>\n      <span class=\"pm-item-main\">USDT (TRC20)<small>T&lt;1&gt;</small></span>\n      <details class=\"pm-del\">\n        <summary class=\"pm-btn pm-btn-danger\" aria-label=\"delete_label\"><i class=\"far fa-trash-can\" aria-hidden=\"true\"></i></summary>\n        <form class=\"pm-del-form\" action=\"/profile/cards/delete/6\" method=\"POST\" data-pm-form data-pm-reload=\"cards\">\n          <input type=\"hid"));
+        assert!(cards.contains("er\">delete_label</button>\n        </form>\n      </details>\n    </li>\n    \n    <li class=\"pm-item\">\n      <span class=\"pm-item-ico\" aria-hidden=\"true\"><i class=\"fas fa-wallet\"></i></span>\n      <span class=\"pm-item-main\">Bank Account<small>05</small></span>\n      <details class=\"pm-del\">\n        <summary class=\"pm-btn pm-btn-danger\" aria-label=\"delete_label\"><i class=\"far fa-trash-can\" aria-hidden=\"true\"></i></summary>\n        <form class=\"pm-del-form\" action=\"/profile/cards/delete/5\" method=\"POST\" data-pm-form data-pm-reload=\"cards\">\n          <input type=\"hidden\" name=\"_cs"));
+        assert!(cards.contains("er\">delete_label</button>\n        </form>\n      </details>\n    </li>\n    \n    <li class=\"pm-item\">\n      <span class=\"pm-item-ico\" aria-hidden=\"true\"><i class=\"fab fa-bitcoin\"></i></span>\n      <span class=\"pm-item-main\">Bitcoin<small>bc1</small></span>\n      <details class=\"pm-del\">\n        <summary class=\"pm-btn pm-btn-danger\" aria-label=\"delete_label\"><i class=\"far fa-trash-can\" aria-hidden=\"true\"></i></summary>\n        <form class=\"pm-del-form\" action=\"/profile/cards/delete/8\" method=\"POST\" data-pm-form data-pm-reload=\"cards\">\n          <input type=\"hidden\" name=\"_csrf\""));
+        assert!(cards.contains("          <button type=\"submit\" class=\"pm-btn pm-btn-danger\">delete_label</button>\n        </form>\n      </details>\n    </li>\n    \n  </ul>\n  \n\n  </div>\n\n  <div data-pm-panel=\"add\" hidden>\n    <h3 class=\"pm-h\">cw_ewallet</h3>\n    <form class=\"pm-form\" action=\"/profile/cards/add\" method=\"POST\" data-pm-form data-pm-reload=\"cards\">\n      <input type=\"hidden\" name=\"_csrf\" value=\"tok&#34;&lt;\">\n      <input type=\"hidden\" name=\"wallet_kind\" value=\"ewallet\">\n      <label class=\"pm-label\" for=\"pmWalletE\">cw_wallet_type</label>\n      <select class=\"pm-input\" id=\"pmWalletE\" name=\"bank"));
+        assert!(cards.contains("bel>\n      <select class=\"pm-input\" id=\"pmWalletC\" name=\"bank_name\" required>\n        <option value=\"USDT (TRC20)\">USDT (TRC20)</option>\n        <option value=\"USDT (BEP20)\">USDT (BEP20)</option>\n        <option value=\"Bitcoin\">Bitcoin</option>\n      </select>\n      <label class=\"pm-label\" for=\"pmAccC\">cw_account_label</label>\n      <input class=\"pm-input\" id=\"pmAccC\" type=\"text\" name=\"account_number\" placeholder=\"cw_account_placeholder\" required>\n      <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">cw_confirm_wallet</button>\n    </form>\n  </div>\n  \n</div>\n"));
+        assert!(cards.starts_with("\n\n<div class=\"pm-frag\" data-pm-title=\"💳 cw_title\">\n  <div class=\"pm-msgs\" data-pm-msgs aria-live=\"polite\"></div>\n  \n  <div class=\"pm-tabs\" role=\"tablist\">\n    <button type=\"button\" role=\"tab\" class=\"p"));
+        assert!(cards.ends_with("pe=\"text\" name=\"account_number\" placeholder=\"cw_account_placeholder\" required>\n      <button type=\"submit\" class=\"pm-btn pm-btn-gold pm-wide\">cw_confirm_wallet</button>\n    </form>\n  </div>\n  \n</div>\n"));
         assert_eq!(r("cards", json!({"cards": null, "cryptoCards": []})), concat!(
                 "\n",
                 "\n",
@@ -7094,7 +7249,7 @@ mod tests {
                   "profile/modals/vip", "partials/home-hub-css", "admin/partials/ui/form-field",
                   "profile/modals/loyalty", "admin/partials/sms-health", "partials/home-features",
                   "profile/modals/cards"] {
-            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+            assert!(name_of(p).is_some());
         }
     }
 
@@ -7106,65 +7261,65 @@ mod tests {
         assert_eq!(r("kpi-card", json!({"kpiLabel":"L","kpiValue":0})),
             "<div class=\"ui-card ui-kpi\">\n  <div class=\"ui-kpi__top\">\n    <span class=\"ui-kpi__label\">L</span>\n    \n  </div>\n  <div class=\"ui-kpi__value\" data-countup=\"0\" data-countup-format=\"int\">0</div>\n  <div class=\"ui-kpi__meta\">\n    \n    \n  </div>\n  \n  \n</div>\n");
         let kpi = r("kpi-card", json!({"kpiLabel":"L<x>","kpiValue":1234.5,"kpiFormat":"money","kpiSub":"S","kpiDelta":-2.34,"kpiDeltaInvert":true,"kpiSpark":[1,3,2],"kpiIcon":"fa-coins","kpiIconTone":"gold","kpiHero":true,"kpiHref":"/x?a=1&b=2"}));
-        assert!(kpi.contains("ui-kpi--hero") && kpi.contains("L&lt;x&gt;") && kpi.contains("ui-kpi__delta--up") && kpi.contains("↓</span> 2.3%") && kpi.contains("ui-kpi__spark") && kpi.contains("href=\"/x?a=1&amp;b=2\""), "{kpi}");
+        assert!(kpi.contains("ui-kpi--hero") && kpi.contains("L&lt;x&gt;") && kpi.contains("ui-kpi__delta--up") && kpi.contains("↓</span> 2.3%") && kpi.contains("ui-kpi__spark") && kpi.contains("href=\"/x?a=1&amp;b=2\""));
         let open = r("auth-shell", json!({"part":"open","authTitle":"T<x>","authIcon":"fa-check","authTone":"success","authHeading":"H","authText":"Txt","authWide":true,"assetVersion":"v1","csrfToken":"c\"","lang":"en"}));
-        assert!(open.starts_with("<!DOCTYPE html>\n<html lang=\"en\"") && open.contains("<title>T&lt;x&gt;</title>") && open.contains("content=\"c&#34;\"") && open.ends_with("<p class=\"adm-auth__text\">Txt</p>\n      </div>\n"), "{open}");
+        assert!(open.starts_with("<!DOCTYPE html>\n<html lang=\"en\"") && open.contains("<title>T&lt;x&gt;</title>") && open.contains("content=\"c&#34;\"") && open.ends_with("<p class=\"adm-auth__text\">Txt</p>\n      </div>\n"));
         let close = r("auth-shell", json!({"part":"close","authScripts":["/a.js","/b.js"],"assetVersion":"v1"}));
-        assert!(close.starts_with("    </section>\n") && close.contains("<script src=\"/a.js\"></script>\n  <script src=\"/b.js\"></script>\n</body>\n</html>\n"), "{close}");
+        assert!(close.starts_with("    </section>\n") && close.contains("<script src=\"/a.js\"></script>\n  <script src=\"/b.js\"></script>\n</body>\n</html>\n"));
         let top = r("topbar", json!({"adminCrumbs":[{"label":"A","href":"/a"},{"label":"B"}],"user":{"username":"mahmud hasan"}, "__canHealth": false}));
-        assert!(top.contains("<li><a href=\"/a\">A</a></li>") && top.contains("<li aria-current=\"page\">B</li>") && top.contains("role=\"img\"") && top.contains(">MH</span>"), "{top}");
+        assert!(top.contains("<li><a href=\"/a\">A</a></li>") && top.contains("<li aria-current=\"page\">B</li>") && top.contains("role=\"img\"") && top.contains(">MH</span>"));
         for p in ["admin/partials/load-error", "admin/partials/ui/kpi-card", "admin/partials/auth-shell", "admin/partials/topbar"] {
-            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+            assert!(name_of(p).is_some());
         }
     }
 
     #[test]
     fn parity_batch6() {
         let out = r("admin-logout-confirm", json!({"csrfToken":"x\""}));
-        assert!(out.contains("value=\"x&#34;\"") && out.contains("admin_logout_confirm_button") && out.ends_with("</html>\n\n"), "{out}");
+        assert!(out.contains("value=\"x&#34;\"") && out.contains("admin_logout_confirm_button") && out.ends_with("</html>\n\n"));
         let out = r("admin-2fa-confirm", json!({"error":"<e>","next":"/admin/x"}));
-        assert!(out.contains("&lt;e&gt;") && out.contains("value=\"/admin/x\""), "{out}");
+        assert!(out.contains("&lt;e&gt;") && out.contains("value=\"/admin/x\""));
         let out = r("admin-2fa-backup-codes", json!({"codes":["a<b","c"]}));
-        assert!(out.contains("<li>a&lt;b</li><li>c</li>") && out.contains("admin-2fa-backup-codes.js"), "{out}");
+        assert!(out.contains("<li>a&lt;b</li><li>c</li>") && out.contains("admin-2fa-backup-codes.js"));
         let out = r("agent-login", json!({"code":"A1","username":"u\"","error":null}));
-        assert!(out.contains("action=\"/ag/A1/login\"") && out.contains("value=\"u&#34;\"") && !out.contains("ui-alert--danger"), "{out}");
+        assert!(out.contains("action=\"/ag/A1/login\"") && out.contains("value=\"u&#34;\"") && !out.contains("ui-alert--danger"));
         let out = r("agent-user-login", json!({"code":"P1","username":"u"}));
-        assert!(out.contains("action=\"/p/P1/login\"") && out.contains("id=\"puUser\""), "{out}");
+        assert!(out.contains("action=\"/p/P1/login\"") && out.contains("id=\"puUser\""));
         let out = r("agent-2fa", json!({"code":"A1","setup":{"qrDataUrl":"data:x","base32":"SECRET"}}));
-        assert!(out.contains("agent_2fa_setup_text") && out.contains("data-totp-secret>SECRET<"), "{out}");
+        assert!(out.contains("agent_2fa_setup_text") && out.contains("data-totp-secret>SECRET<"));
         for p in ["admin/logout-confirm", "admin/2fa-confirm", "admin/2fa-backup-codes", "agent/login", "agent/2fa", "agent/user-login"] {
-            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+            assert!(name_of(p).is_some());
         }
     }
 
     #[test]
     fn parity_head() {
         let out = r("head", json!({"title":"T<x>","assetVersion":"v1","currentPath":"/profile","cspNonce":"n","user":{"id":1},"success":["ok"]}));
-        assert!(out.starts_with("<!DOCTYPE html>\n<html lang=\"bn\">") && out.contains("<title>T&lt;x&gt;</title>") && out.contains("noindex, nofollow") && out.contains("socket-client.js") && out.contains("data-auth=\"1\""), "{out}");
+        assert!(out.starts_with("<!DOCTYPE html>\n<html lang=\"bn\">") && out.contains("<title>T&lt;x&gt;</title>") && out.contains("noindex, nofollow") && out.contains("socket-client.js") && out.contains("data-auth=\"1\""));
         let out = r("head", json!({"currentPath":"/","lang":"en"}));
-        assert!(!out.contains("noindex") && !out.contains("socket-client") && out.contains("en_US") && out.contains("data-auth=\"0\""), "{out}");
-        assert!(name_for_path("/app/views/partials/head.ejs").is_some());
+        assert!(!out.contains("noindex") && !out.contains("socket-client") && out.contains("en_US") && out.contains("data-auth=\"0\""));
+        assert!(name_of("partials/head").is_some());
     }
 
     #[test]
     fn parity_bottom_nav() {
         let out = r("bottom-nav", json!({"currentPage":"promotion","user":{"id":1},"cspNonce":"n"}));
-        assert!(out.contains("pub-nav-promo active") && out.contains("pub-reward-count") && out.contains("nav_home"), "{out}");
+        assert!(out.contains("pub-nav-promo active") && out.contains("pub-reward-count") && out.contains("nav_home"));
         let out = r("bottom-nav", json!({"currentPage":"games","isAgentUser":true,"user":{"id":1}}));
-        assert!(out.contains("/games\" class=\"pub-nav-item active\"") && !out.contains("data-reward-total") && !out.contains("nav_invite"), "{out}");
-        assert!(name_for_path("/app/views/partials/bottom-nav.ejs").is_some());
+        assert!(out.contains("/games\" class=\"pub-nav-item active\"") && !out.contains("data-reward-total") && !out.contains("nav_invite"));
+        assert!(name_of("partials/bottom-nav").is_some());
     }
 
     #[test]
     fn parity_batch7() {
         let out = r("games-launch-go", json!({"gameName":"G<x>","url":"https://x/?a=1&b=2","cspNonce":"n"}));
-        assert!(out.contains("G&lt;x&gt;") && out.contains("href=\"https://x/?a=1&amp;b=2\"") && out.ends_with("</html>\n"), "{out}");
+        assert!(out.contains("G&lt;x&gt;") && out.contains("href=\"https://x/?a=1&amp;b=2\"") && out.ends_with("</html>\n"));
         let out = r("games-launch-confirm", json!({"gameName":"G","action":"/go","auto":true,"csrfToken":"c","backHref":"/games"}));
-        assert!(out.contains("data-auto=\"1\"") && out.contains("game-launch.js"), "{out}");
+        assert!(out.contains("data-auto=\"1\"") && out.contains("game-launch.js"));
         let out = r("profile-claim-center", json!({"currentPage":"promotion"}));
-        assert!(out.contains("cc_egg_name") && out.contains("data-reward-modal=\"wheel\"") && out.contains("pub-bottom-nav") && out.ends_with("</body></html>\n"), "{out}");
+        assert!(out.contains("cc_egg_name") && out.contains("data-reward-modal=\"wheel\"") && out.contains("pub-bottom-nav") && out.ends_with("</body></html>\n"));
         for p in ["games/launch-go", "games/launch-confirm", "profile/claim-center"] {
-            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+            assert!(name_of(p).is_some());
         }
     }
 
@@ -7172,23 +7327,23 @@ mod tests {
     fn parity_batch_e1() {
         for (name, key) in [("rules", "rules_page_title"), ("privacy", "privacy_page_title"), ("terms", "terms_page_title")] {
             let out = r(name, json!({"cspNonce":"n","siteName":"Bet420"}));
-            assert!(out.starts_with("<!DOCTYPE html>") && out.contains(key) && out.contains("side-menu") && out.contains("pub-bottom-nav"), "{name}: {out}");
+            assert!(out.starts_with("<!DOCTYPE html>") && out.contains(key) && out.contains("side-menu") && out.contains("pub-bottom-nav"), "{name}");
         }
         assert!(r("privacy", json!({})).ends_with("</html>\n"));
         let out = r("app-update", json!({"release":{"version":"1<2"}}));
-        assert!(out.contains("href=\"/app/bet420.apk?v=1&lt;2\"") && out.contains("aps-h") && out.ends_with("</body></html>\n"), "{out}");
+        assert!(out.contains("href=\"/app/bet420.apk?v=1&lt;2\"") && out.contains("aps-h") && out.ends_with("</body></html>\n"));
         let out = r("app-update", json!({"release":null}));
-        assert!(out.contains("aria-disabled=\"true\"") && out.contains("app_coming_soon"), "{out}");
+        assert!(out.contains("aria-disabled=\"true\"") && out.contains("app_coming_soon"));
         let out = r("reset-password", json!({"token":"a\"b","success":["ok"],"error":[]}));
-        assert!(out.contains("action=\"/reset-password/a&#34;b\"") && out.contains("alert-success"), "{out}");
+        assert!(out.contains("action=\"/reset-password/a&#34;b\"") && out.contains("alert-success"));
         let out = r("navbar", json!({"lang":"en","currentPage":"home","siteName":"Bet420","user":{"username":"rahim","coins":1234567.89,"role":"admin"},"communityLinks":{"telegram":"https://t.me/x"}}));
-        assert!(out.contains(">R</a>") && out.contains("1,234,567.89") && out.contains("href=\"/admin\"") && out.contains("https://t.me/x") && out.contains("nav-balance-box"), "{out}");
+        assert!(out.contains(">R</a>") && out.contains("1,234,567.89") && out.contains("href=\"/admin\"") && out.contains("https://t.me/x") && out.contains("nav-balance-box"));
         let out = r("navbar", json!({"lang":"bn","currentPage":"rules","isAgentUser":true,"features":{"deposit":false},"user":{"username":"x","coins":50.5,"avatar":"/a.png","role":"user"}}));
-        assert!(out.contains("data-sm-avatar=\"/a.png\"") && !out.contains("nav-balance-box") && !out.contains("sm-btn\" href=\"/payment/deposit"), "{out}");
+        assert!(out.contains("data-sm-avatar=\"/a.png\"") && !out.contains("nav-balance-box") && !out.contains("sm-btn\" href=\"/payment/deposit"));
         let out = r("navbar", json!({"lang":"bn"}));
-        assert!(out.contains("href=\"/login\"") && out.contains("href=\"/register\""), "{out}");
+        assert!(out.contains("href=\"/login\"") && out.contains("href=\"/register\""));
         for p in ["partials/navbar", "rules", "privacy", "terms", "app/update", "reset-password"] {
-            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+            assert!(name_of(p).is_some());
         }
     }
 
@@ -7212,47 +7367,47 @@ mod tests {
         assert!(out.starts_with("\n<!DOCTYPE html>") && out.contains("data-page=\"legacy-admins\"")
             && out.contains("<td>a&lt;b</td><td>-</td><td>01&quot;2</td>")
             && out.contains("<option value=\"clerk&amp;\">Clerk &lt;One&gt;</option>")
-            && !out.contains(">Super</option>") && out.ends_with("</html>\n\n"), "{out}");
+            && !out.contains(">Super</option>") && out.ends_with("</html>\n\n"));
         let out = r("admin-user-roles", with(json!({"users": [{"id": 8, "username": "a'b", "email": null, "role_key": null}],
             "roles": [{"key": "clerk", "name": "Clerk"}], "search": "a\"<q"})));
         assert!(out.contains("value=\"a&quot;&lt;q\"") && out.contains("<td class=\"\">a&#39;b</td>")
-            && out.contains("<option value=\"clerk\" >Clerk</option>"), "{out}");
+            && out.contains("<option value=\"clerk\" >Clerk</option>"));
         let out = r("admin-telegram-link", with(json!({"current": "123<45"})));
-        assert!(out.contains("value=\"123&lt;45\"") && out.contains("action=\"/admin/telegram/my-link\""), "{out}");
+        assert!(out.contains("value=\"123&lt;45\"") && out.contains("action=\"/admin/telegram/my-link\""));
         let out = r("admin-cron-job-logs", with(json!({"job": {"label": "Daily <Job>", "description": "D"},
             "logs": [{"status": "success", "attempts": 1, "duration_ms": 250, "triggered_by": "cron",
                 "message": "ok", "started_at": "2026-01-01T00:00:00.000Z", "finished_at": null}]})));
         assert!(out.contains("Daily &lt;Job&gt; —") && out.contains("ui-badge--success")
-            && out.contains("১/১/২০২৬, ১২:০০:০০ AM") && out.contains("<td class=\"dz44-3\">—</td>"), "{out}");
+            && out.contains("১/১/২০২৬, ১২:০০:০০ AM") && out.contains("<td class=\"dz44-3\">—</td>"));
         let out = r("admin-2fa-verify", json!({"error": "bad <code>", "username": "m&m", "assetVersion": "v9"}));
         assert!(out.contains("bad &lt;code&gt;") && out.contains("id=\"totpForm\"")
-            && out.contains("admin-2fa-verify.js") && out.ends_with("</html>\n\n"), "{out}");
+            && out.contains("admin-2fa-verify.js") && out.ends_with("</html>\n\n"));
         let out = r("admin-layout", with(json!({"part": "close"})));
-        assert!(out.starts_with("            </main>") && out.ends_with("</html>\n"), "{out}");
+        assert!(out.starts_with("            </main>") && out.ends_with("</html>\n"));
         for p in ["admin/partials/admin-layout", "admin/partials/sidebar", "admin/telegram-link",
                   "admin/legacy-admins", "admin/cron-job-logs", "admin/user-roles", "admin/2fa-verify"] {
-            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+            assert!(name_of(p).is_some());
         }
     }
 
     #[test]
     fn parity_batch_e3() {
         let out = r("extra-faq", json!({"cspNonce":"n","currentPage":"faq"}));
-        assert!(out.contains("faq_heading") && out.contains("side-menu") && out.contains("pub-bottom-nav") && out.ends_with("</nav>\n\n\n"), "{}", &out[out.len().saturating_sub(200)..]);
+        assert!(out.contains("faq_heading") && out.contains("side-menu") && out.contains("pub-bottom-nav") && out.ends_with("</nav>\n\n\n"));
         let out = r("tickets-index", json!({"events":[{"id":3,"title":"F<x>","competition":"Cup","venue":"Dhaka","event_date":"2027-05-01T18:30:00.000Z","banner_url":"/b.png","min_price":"1500.5","available":42}]}));
-        assert!(out.contains("F&lt;x&gt;") && out.contains("Cup · Dhaka") && out.contains("01/05/2027, 18:30:00") && out.contains("1,500.5+") && out.contains("42 tickets_available"), "{out}");
+        assert!(out.contains("F&lt;x&gt;") && out.contains("Cup · Dhaka") && out.contains("01/05/2027, 18:30:00") && out.contains("1,500.5+") && out.contains("42 tickets_available"));
         assert!(r("tickets-index", json!({"events":[]})).contains("tickets_no_events"));
         let out = r("profile-feedback-page", json!({"success":["ok"],"user":{"username":"zoya","coins":50}}));
-        assert!(out.contains("fb_page_title") && out.contains("alert-success") && out.contains("profile-feedback.js"), "{out}");
+        assert!(out.contains("fb_page_title") && out.contains("alert-success") && out.contains("profile-feedback.js"));
         let out = r("profile-app-download-page", json!({"release":{"version":"1.2"}}));
-        assert!(out.contains("/app/bet420.apk?v=1.2") && out.contains("app_android_title"), "{out}");
+        assert!(out.contains("/app/bet420.apk?v=1.2") && out.contains("app_android_title"));
         assert!(r("profile-app-download-page", json!({"release":null})).contains("app_coming_soon"));
         let out = r("news-detail", json!({"article":{"title":"T<x>","content":"a<b>\n\"q\"","author":"A","views":5,"created_at":"2026-12-01T10:20:30.000Z","sport":"cricket"},"related":[{"id":2,"title":"R","created_at":"2026-11-02T00:00:00.000Z"}]}));
-        assert!(out.contains("T&lt;x&gt;") && out.contains("a&lt;b&gt;<br>&quot;q&quot;") && out.contains("12/1/2026") && out.contains("href=\"/news/2\""), "{out}");
+        assert!(out.contains("T&lt;x&gt;") && out.contains("a&lt;b&gt;<br>&quot;q&quot;") && out.contains("12/1/2026") && out.contains("href=\"/news/2\""));
         let out = r("admin-role-edit", json!({"user":{"username":"boss"},"adminNav":[],"adminFullPath":"/admin/roles/1","role":{"id":1,"key":"super_admin","name":"Super <A>","description":"d","is_system":true,"permissions":{}},"permissionGroups":{"Users":[{"key":"users_view","label":"View"}]}}));
-        assert!(out.starts_with("\n<!DOCTYPE html>") && out.contains("Super &lt;A&gt;") && out.contains("are_super_note") && out.contains("name=\"perm_users_view\" checked disabled") && out.ends_with("</html>\n\n"), "{}", &out[..200]);
+        assert!(out.starts_with("\n<!DOCTYPE html>") && out.contains("Super &lt;A&gt;") && out.contains("are_super_note") && out.contains("name=\"perm_users_view\" checked disabled") && out.ends_with("</html>\n\n"));
         for p in ["extra/faq", "tickets/index", "profile/feedback", "admin/role-edit", "profile/app-download", "news-detail"] {
-            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+            assert!(name_of(p).is_some());
         }
     }
 
@@ -7261,79 +7416,79 @@ mod tests {
         let out = r("admin-activity", json!({"filters":{"q":"a<b","action_type":"login"},"actionTypes":["login","edit"],
             "logs":[{"admin_username":"boss","action_type":"login","details":"d<x>","created_at":"2026-01-01T00:00:00.000Z","ip_address":"1.2.3.4"}]}));
         assert!(out.contains("value=\"a&lt;b\"") && out.contains("<option value=\"login\" selected>login</option>")
-            && out.contains("@boss") && out.contains("· 1.2.3.4") && out.ends_with("</html>\n\n"), "{out}");
+            && out.contains("@boss") && out.contains("· 1.2.3.4") && out.ends_with("</html>\n\n"));
         let out = r("admin-news", json!({"newsList":[{"id":3,"title":"T<x>","sport":null,"views":0,"created_at":null,"content":"c","image_url":null}]}));
-        assert!(out.contains("T&lt;x&gt;") && out.contains("anw_general · 0 anw_views · —") && out.contains("/admin/news/3/delete"), "{out}");
+        assert!(out.contains("T&lt;x&gt;") && out.contains("anw_general · 0 anw_views · —") && out.contains("/admin/news/3/delete"));
         let out = r("admin-promotions", json!({"promotions":[{"id":2,"title":null,"image_url":"/i.png","position":1,"active":true}]}));
-        assert!(out.contains("apr_no_title") && out.contains("ui-btn--soft-success"), "{out}");
+        assert!(out.contains("apr_no_title") && out.contains("ui-btn--soft-success"));
         let out = r("admin-withdrawal-window", json!({"state":{"open":false,"nowText":"10:00","timezone":"Asia/Dhaka","reopensAtText":"23:00"},"config":null,"csrfToken":"c"}));
-        assert!(out.contains("ww-closed") && out.contains("value=\"auto\" checked") && out.contains("value=\"23:00\""), "{out}");
+        assert!(out.contains("ww-closed") && out.contains("value=\"auto\" checked") && out.contains("value=\"23:00\""));
         let out = r("admin-vip-history", json!({"lang":"en","page":1,
             "rewardHistory":{"total":1,"totalPages":2,"rows":[{"username":"u","vip_level":2,"reward_type":"cash","amount":1500,"description":"d","created_at":"2026-01-01T00:00:00.000Z"}]},
             "upgradeHistory":{"total":0,"rows":[]}}));
-        assert!(out.contains("+1,500") && out.contains("01/01/2026, 00:00:00") && out.contains("is-current"), "{out}");
+        assert!(out.contains("+1,500") && out.contains("01/01/2026, 00:00:00") && out.contains("is-current"));
         let out = r("admin-queues", json!({"health":{"redisConnected":false,"queues":[{"name":"mail-queue","paused":true,"counts":{"waiting":1}}]},
             "deadLetterJobs":[{"id":9,"queue_name":"mail","job_name":"send","job_data":{"a":1},"failed_reason":"x","attempts_made":3,"created_at":"2026-01-01T00:00:00.000Z"}]}));
-        assert!(out.contains("mail queue") && out.contains("{&#34;a&#34;:1}") && out.contains("data-dlq-retry=\"9\""), "{out}");
+        assert!(out.contains("mail queue") && out.contains("{&#34;a&#34;:1}") && out.contains("data-dlq-retry=\"9\""));
         let out = r("admin-bonuses", json!({"stats":{"active":1},"bonuses":[{"id":4,"username":"u","bonus_type":"deposit","bonus_amount":100,"status":"active","created_at":null}]}));
-        assert!(out.contains("/admin/bonuses/4/cancel") && out.contains("0/0 · 0/0"), "{out}");
+        assert!(out.contains("/admin/bonuses/4/cancel") && out.contains("0/0 · 0/0"));
         let out = r("admin-login", json!({"error":"bad <x>","username":"boss"}));
-        assert!(out.contains("bad &lt;x&gt;") && out.contains("value=\"boss\"") && out.contains("admin-login.js"), "{out}");
+        assert!(out.contains("bad &lt;x&gt;") && out.contains("value=\"boss\"") && out.contains("admin-login.js"));
         let out = r("admin-2fa-setup", json!({"alreadyEnabled":false,"qrDataUrl":"data:x","base32":"SECRET","csrfToken":"c"}));
-        assert!(out.contains("data:x") && out.contains("SECRET") && out.contains("/admin/2fa/setup/verify"), "{out}");
+        assert!(out.contains("data:x") && out.contains("SECRET") && out.contains("/admin/2fa/setup/verify"));
         assert!(r("admin-2fa-setup", json!({"alreadyEnabled":true,"csrfToken":"c"})).contains("/admin/2fa/disable"));
         let out = r("forgot-password", json!({"cspNonce":"n","formRenderedAt":123,"captcha":{"question":"2+2?"}}));
-        assert!(out.contains("value=\"123\"") && out.contains("2+2?") && out.contains("dz87-1"), "{out}");
+        assert!(out.contains("value=\"123\"") && out.contains("2+2?") && out.contains("dz87-1"));
         let out = r("tickets-my-tickets", json!({"orders":[{"title":"Match","venue":"Dhaka","event_date":"2027-05-01T18:30:00.000Z","category_name":"VIP","qty":2,"total":3000,"order_ref":"R1","status":"paid","tickets":[{"qr":"/q.png","code":"C1","status":"used"}]}]}));
-        assert!(out.contains("01/05/2027, 18:30:00") && out.contains("3,000") && out.contains("mt-used"), "{out}");
+        assert!(out.contains("01/05/2027, 18:30:00") && out.contains("3,000") && out.contains("mt-used"));
         let out = r("games-play", json!({"game":{"name":"Slots <X>"},"mode":"demo","launchUrl":"https://x.test/?a=1&b=2"}));
-        assert!(out.contains("Slots &lt;X&gt;") && out.contains("DEMO") && out.contains("a=1&amp;b=2"), "{out}");
+        assert!(out.contains("Slots &lt;X&gt;") && out.contains("DEMO") && out.contains("a=1&amp;b=2"));
         for p in ["admin/activity", "admin/news", "admin/promotions", "admin/withdrawal-window", "admin/vip-history",
                   "admin/queues", "admin/bonuses", "admin/login", "admin/2fa-setup", "forgot-password",
                   "tickets/my-tickets", "games/play"] {
-            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+            assert!(name_of(p).is_some());
         }
     }
     #[test]
     fn parity_batch16() {
         let out = r("reset-support", json!({"cspNonce":"n","identifier":"u<x>","support":{"whatsapp":"8801","telegramUrl":"https://t.me/x"}}));
-        assert!(out.contains("https://wa.me/8801?text=") && out.contains("rs-tg") && out.contains("u&lt;x&gt;"), "{out}");
+        assert!(out.contains("https://wa.me/8801?text=") && out.contains("rs-tg") && out.contains("u&lt;x&gt;"));
         let out = r("reset-password-code", json!({"cspNonce":"n","identifier":"u","ttlMinutes":10}));
-        assert!(out.contains("rpc-code") && out.contains("/reset-password/code") && out.contains("rs-box"), "{out}");
+        assert!(out.contains("rpc-code") && out.contains("/reset-password/code") && out.contains("rs-box"));
         let out = r("lobby-banner", json!({"cspNonce":"n","kind":"sports","g":{"provider":"p 1","provider_game_id":"g/2","name":"G","suspended":false}}));
-        assert!(out.contains("/games/launch/p%201/g%2F2") && out.contains("lb--sports") && out.contains("football.webp"), "{out}");
+        assert!(out.contains("/games/launch/p%201/g%2F2") && out.contains("lb--sports") && out.contains("football.webp"));
         assert!(r("lobby-banner", json!({"kind":"esports","g":{"suspended":true}})).contains("is-off"));
         let out = r("home-popups", json!({"cspNonce":"n","lang":"en","activeAnnouncements":[{"type":"inapp","title_en":"Hi","message_en":"M"}],"appPopup":{"show":true,"bonus":1000,"claim":true}}));
-        assert!(out.contains("data-ready") && out.contains(">Hi<") && out.contains("hp_app_amount") && out.contains("\"claim\":true"), "{out}");
+        assert!(out.contains("data-ready") && out.contains(">Hi<") && out.contains("hp_app_amount") && out.contains("\"claim\":true"));
         let out = r("profile-transactions", json!({"lang":"en","transactions":[{"type":"deposit","description":"d","created_at":"2026-01-02T00:00:00.000Z","amount":1500}]}));
-        assert!(out.contains("1/2/2026") && out.contains("+1,500") && out.contains("#10b981"), "{out}");
+        assert!(out.contains("1/2/2026") && out.contains("+1,500") && out.contains("#10b981"));
         let out = r("tickets-checkout", json!({"order":{"title":"T","category_name":"VIP","qty":2,"unit_price":500,"total":1000,"status":"reserved","reserved_until":"2026-01-02T03:04:05.000Z"},"balance":100,"csrfToken":"c"}));
-        assert!(out.contains("1,000") && out.contains("disabled") && out.contains("03:04:05"), "{out}");
+        assert!(out.contains("1,000") && out.contains("disabled") && out.contains("03:04:05"));
         let out = r("tickets-event", json!({"event":{"title":"T","venue":"V","city":"Dhaka","event_date":"2026-01-02T03:04:05.000Z"},"categories":[{"id":3,"name":"VIP","price":500,"available":0,"max_per_user":4}],"reservationMinutes":10,"user":{"id":1}}));
-        assert!(out.contains("V, Dhaka") && out.contains("02/01/2026, 03:04:05") && out.contains("disabled"), "{out}");
+        assert!(out.contains("V, Dhaka") && out.contains("02/01/2026, 03:04:05") && out.contains("disabled"));
         let out = r("agent-account", json!({"lang":"en","me":{"username":"u","coins":123456.5},"totals":{"given":100,"taken":50},"tx":[{"type":"agent_credit","amount":25,"created_at":"2026-01-02T03:04:05.000Z"}]}));
-        assert!(out.contains("1,23,456.50") && out.contains("+25.00") && out.contains("02/01/2026, 03:04:05"), "{out}");
+        assert!(out.contains("1,23,456.50") && out.contains("+25.00") && out.contains("02/01/2026, 03:04:05"));
         let out = r("admin-tournaments", json!({"stats":{"total":2},"tournaments":[{"id":5,"name":"Cup","sport":"football","entry_fee":100,"prize_pool":1000,"participant_count":3,"max_participants":10,"status":"live"}]}));
-        assert!(out.contains("/admin/tournaments/5/status") && out.contains("selected"), "{out}");
+        assert!(out.contains("/admin/tournaments/5/status") && out.contains("selected"));
         let out = r("admin-stuck-rounds", json!({"result":{"hours":6,"count":1,"totalStake":500,"unmatchable":1,"rounds":[{"userId":7,"provider":"p","roundId":"r<1","stake":50,"stuckSeconds":3661}]}}));
-        assert!(out.contains("r&lt;1") && out.contains("1h 01m") && out.contains("ui-badge--danger"), "{out}");
+        assert!(out.contains("r&lt;1") && out.contains("1h 01m") && out.contains("ui-badge--danger"));
         let out = r("admin-reports", json!({"from":"2026-01-01","to":"2026-01-31","deposits":{"total":1000,"cnt":2},"withdrawals":{"total":400,"cnt":1},"netRevenue":600,"bets":{"cnt":9},"newUsers":3,"ggrTrend":[{"day":"2026-01-05","ggr":12.5}],"userTrend":[{"day":"2026-01-05","count":2}]}));
-        assert!(out.contains("Jan 5") && out.contains("12.5") && out.contains("u-success"), "{out}");
+        assert!(out.contains("Jan 5") && out.contains("12.5") && out.contains("u-success"));
         let out = r("admin-bot-ip-rules", json!({"rules":[{"ip":"1.2.3.4","type":"block","reason":"x","created_by":"boss","created_at":"2026-01-02T00:00:00.000Z"}]}));
-        assert!(out.contains("1/2/2026, 6:00:00 AM") && out.contains("/remove"), "{out}");
+        assert!(out.contains("1/2/2026, 6:00:00 AM") && out.contains("/remove"));
         let out = r("admin-roles-matrix", json!({"permissionGroups":{"g":[{"key":"users_view","label":"View"}]},"roles":[{"id":1,"name":"Admin","key":"admin","permissions":{"users_view":true}}]}));
-        assert!(out.contains("value=\"users_view\"") && out.contains("✅"), "{out}");
+        assert!(out.contains("value=\"users_view\"") && out.contains("✅"));
         let out = r("admin-notifications", json!({"totalUsers":10,"history":[{"title":"T","message":"M","type":"info","recipient_count":5,"admin_username":"boss","created_at":"2026-01-02T03:04:05.000Z"}]}));
-        assert!(out.contains(">T<") && out.contains("1/2/2026, 3:04:05 AM"), "{out}");
+        assert!(out.contains(">T<") && out.contains("1/2/2026, 3:04:05 AM"));
         let out = r("admin-roles", json!({"roles":[{"id":2,"name":"Mod","key":"mod","description":"d","user_count":3,"is_system":false}]}));
-        assert!(out.contains("/admin/roles/2/delete") && out.contains("Mod (Copy)"), "{out}");
+        assert!(out.contains("/admin/roles/2/delete") && out.contains("Mod (Copy)"));
         let out = r("admin-support", json!({"tickets":[{"userId":7,"username":"u<x>","status":"Open","lastMessage":"hi"}],"openCount":1,"total":1,"page":2,"totalPages":3,"search":"a b"}));
-        assert!(out.contains("data-ticket-id=\"7\"") && out.contains("u&lt;x&gt;") && out.contains("page=1&search=a%20b"), "{out}");
+        assert!(out.contains("data-ticket-id=\"7\"") && out.contains("u&lt;x&gt;") && out.contains("page=1&search=a%20b"));
         for p in ["partials/reset-support", "reset-password-code", "partials/lobby-banner", "partials/home-popups",
                   "profile/transactions", "tickets/checkout", "tickets/event", "agent/account", "admin/tournaments",
                   "admin/stuck-rounds", "admin/reports", "admin/bot-ip-rules", "admin/roles-matrix",
                   "admin/notifications", "admin/roles", "admin/support"] {
-            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+            assert!(name_of(p).is_some());
         }
     }
     #[test]
@@ -7345,13 +7500,13 @@ mod tests {
             "action":"login","category":"auth","status":"failure","risk_level":"high","ip_address":"1.2.3.4","location":"Dhaka"}]}));
         assert!(out.contains("data-log-detail=\"7\"") && out.contains("boss&lt;x&gt;") && out.contains("FAILURE")
             && out.contains("Jan 2, 2026, 3:04:05 AM") && out.contains("value=\"a&lt;b\"")
-            && out.contains("/admin/audit-logs?page=1&") && out.contains("audit-i18n"), "{out}");
+            && out.contains("/admin/audit-logs?page=1&") && out.contains("audit-i18n"));
         let out = r("admin-fraud-monitoring", json!({"dashStats":{"riskByLevel":{"high":3},"statusCounts":{"reviewed":2,"dismissed":1},
             "avgOpenRiskScore":55,"topSignals":[{"type":"shared_ip","count":4}],
             "topUsers":[{"user_id":9,"username":"u<x>","max_score":80,"flag_count":2,"last_flag_at":"2026-01-02T03:04:05.000Z"}],
             "trend":[{"day":"2026-01-02T00:00:00.000Z","count":6}]}}));
         assert!(out.contains("u&lt;x&gt;") && out.contains("Jan 2, 3:04 AM") && out.contains("frm_shared_ip")
-            && out.contains(">3<") && out.contains("title=\"Jan 2: 6\""), "{out}");
+            && out.contains(">3<") && out.contains("title=\"Jan 2: 6\""));
         let out = r("admin-password-resets", json!({"total":1,"page":1,"totalPages":1,"ttlMinutes":30,
             "canEdit":true,"canReveal":true,"canEditSettings":true,"csrfToken":"tok",
             "filters":{"status":"pending","q":""},
@@ -7359,13 +7514,13 @@ mod tests {
             "created_at":"2026-01-02T03:04:05.000Z","expires_at":"2999-01-02T03:04:05.000Z","requested_ip":"1.1.1.1"}],
             "revealed":{"username":"u<x>","code":"123456","expiresAt":"2999-01-02T03:04:05.000Z","phone":"017","waUrl":"https://wa.me/017"}}));
         assert!(out.contains("u&lt;x&gt;") && out.contains("/admin/password-resets/3/reveal")
-            && out.contains("123456") && out.contains("https://wa.me/017") && out.contains("02 Jan, 09:04"), "{out}");
+            && out.contains("123456") && out.contains("https://wa.me/017") && out.contains("02 Jan, 09:04"));
         let out = r("admin-security-overview", json!({"stats":{"totalUsers":1000,"emailUsers":800,"emailVerified":700,
             "pinConfigured":500,"pinLocked":2,"activeSessions":40,"newDeviceLogins7d":3},
             "recentLogs":[{"admin_username":"boss<x>","admin_id":1,"action_type":"2FA_ENABLED","details":"d",
             "ip_address":"1.2.3.4","created_at":"2026-01-02T03:04:05.000Z"}]}));
         assert!(out.contains("@boss&lt;x&gt;") && out.contains("1,000") && out.contains("100 not verified")
-            && out.contains("Jan 2, 2026, 3:04 AM"), "{out}");
+            && out.contains("Jan 2, 2026, 3:04 AM"));
         let out = r("admin-sms-deposit", json!({"csrfToken":"tok","pairCode":{"name":"Phone<x>","code":"ABC123","expiresAt":"2026-01-02T03:04:05.000Z"},
             "data":{"devices":[{"id":1,"name":"Dev<x>","status":"active","silent":false,"last_seen_at":"2026-01-02T03:04:05.000Z",
             "battery":80,"charging":true,"sims":[{"id":5,"slot":0,"label":"GP"}],"queue_count":0,"app_version":"1.0","permissions_ok":true}],
@@ -7379,7 +7534,7 @@ mod tests {
             "cfg":{"max_per_deposit":1000,"max_user_day":5000,"max_total_day":9000,"senders":{"bkash":["bKash"]}},
             "providers":["bkash"]}}));
         assert!(out.contains("Dev&lt;x&gt;") && out.contains("017&lt;x&gt;") && out.contains("৳1,234.50")
-            && out.contains("02 Jan, 09:04:05") && out.contains("TX&lt;x&gt;") && out.contains("value=\"1|5\""), "{out}");
+            && out.contains("02 Jan, 09:04:05") && out.contains("TX&lt;x&gt;") && out.contains("value=\"1|5\""));
         let out = r("admin-system-diagnostics", json!({"lang":"en","result":{"overall":"warning",
             "timestamp":"2026-01-02T03:04:05.000Z","checks":{
             "database":{"status":"healthy","message":"ok<x>","responseTimeMs":12},
@@ -7387,24 +7542,24 @@ mod tests {
             "uptime":{"message":"3 days","startedAt":"2026-01-01T00:00:00.000Z"}}}}));
         // source escapeHtml only escapes ' — <x> stays raw, faithful to template
         assert!(out.contains("PostgreSQL") && out.contains("ok<x>") && out.contains("12ms")
-            && out.contains("Warning") && out.contains("1/2/2026, 3:04:05 AM"), "{out}");
+            && out.contains("Warning") && out.contains("1/2/2026, 3:04:05 AM"));
         let out = r("admin-telegram", json!({"saved":true,"categories":["deposits"],
             "categoryLabels":{"deposits":"Dep<x>"},
             "status":{"active":true,"enabled":true,"tokenSet":true,"tokenMasked":"123:AA<x>","tokenSource":"database",
             "chatId":"-100","chatIdSource":"env","webhookSecretSet":true,"encryptionAvailable":true,
             "categories":{"deposits":true},"lastTestAt":"2026-01-02T03:04:05.000Z","lastTestStatus":"success","lastTestBot":"@bot"}}));
         assert!(out.contains("123:AA&lt;x&gt;") && out.contains("Dep&lt;x&gt;") && out.contains("02/01/2026, 03:04:05")
-            && out.contains("categories[deposits]"), "{out}");
+            && out.contains("categories[deposits]"));
         let out = r("admin-withdrawals", json!({"pendingCount":1,"pendingTotal":1500,
             "pendingWithdrawals":[{"id":4,"user_id":8,"username":"u<x>","amount":1500,"method":"bkash",
             "account_number":"017","status":"pending","created_at":"2026-01-02T03:04:05.000Z"}],
             "recentWithdrawals":[{"id":5,"user_id":8,"username":"u","amount":200,"method":"nagad",
             "account_number":"018","status":"approved","created_at":"2026-01-02T03:04:05.000Z"}]}));
         assert!(out.contains("u&lt;x&gt;") && out.contains("৳ 1,500") && out.contains("data-withdrawal-approve=\"4\"")
-            && out.contains("Jan 2, 2026 3:04 AM") && out.contains("Paid"), "{out}");
+            && out.contains("Jan 2, 2026 3:04 AM") && out.contains("Paid"));
         let out = r("login", json!({"siteName":"Bet<x>420","formRenderedAt":123,"captcha":{"question":"2+2?"}}));
         assert!(out.contains("Bet&lt;x&gt;420") && out.contains("id=\"loginForm\"") && out.contains("2+2?")
-            && out.contains("/auth/google") && out.contains("loginConfig"), "{out}");
+            && out.contains("/auth/google") && out.contains("loginConfig"));
         assert!(!r("login", json!({"inApp":true})).contains("/auth/google"));
         let out = r("match-detail", json!({"cspNonce":"n","user":{"role":"admin"},"minBet":10,"maxBet":1000,
             "match":{"id":7,"league":"League<x>","sport":"football","status":"live","teams":["A<x>","B"],
@@ -7414,12 +7569,12 @@ mod tests {
             "runners":[{"key":"a","label":"A<x>","odd":1.85,"lay":1.9,"backSize":2500,"laySize":500,"status":"open"},
             {"key":"b","label":"B","odd":2.1,"status":"suspended"}]}]}}));
         assert!(out.contains("A&lt;x&gt;") && out.contains("md-badge-live") && out.contains("data-odd=\"1.85\"")
-            && out.contains("2.5k") && out.contains("runner-suspended") && out.contains("\"matchId\":7"), "{out}");
+            && out.contains("2.5k") && out.contains("runner-suspended") && out.contains("\"matchId\":7"));
         let out = r("payment-admin-payment-methods", json!({"methods":[{"id":3,"method":"bkash",
             "account_number":"017<x>","account_name":"Boss","account_type":"personal","status":"active"}],
             "methodKeys":["bkash","nagad"],"accountTypes":["personal","agent"],"success":["done<x>"]}));
         assert!(out.contains("017&lt;x&gt;") && out.contains("done&lt;x&gt;")
-            && out.contains("/payment/admin/payment-methods/3/update") && out.contains("selected"), "{out}");
+            && out.contains("/payment/admin/payment-methods/3/update") && out.contains("selected"));
         let out = r("profile-referral", json!({"cspNonce":"n","lang":"en","baseUrl":"https://x",
             "user":{"referral_code":"REF1"},
             "share":{"link":"https://x/r/REF1","whatsapp":"https://wa","telegram":"https://tg","facebook":"https://fb","messenger":"https://ms"},
@@ -7431,18 +7586,18 @@ mod tests {
             "team":[{"username":"u<x>","created_at":"2026-01-02T00:00:00.000Z","signup_bonus_paid":true}],
             "history":[{"reason":"signup","from_username":"u<x>","created_at":"2026-01-02T00:00:00.000Z","amount":50}]}}));
         assert!(out.contains("u&lt;x&gt;") && out.contains("1,500") && out.contains("https://x/r/REF1")
-            && out.contains("1/2/2026") && out.contains("REF1"), "{out}");
+            && out.contains("1/2/2026") && out.contains("REF1"));
         let out = r("profile-support", json!({"cspNonce":"n<x>"}));
-        assert!(out.contains("sh-wrap") && out.contains("nonce=\"n&lt;x&gt;\"") && out.contains("/profile/feedback"), "{out}");
+        assert!(out.contains("sh-wrap") && out.contains("nonce=\"n&lt;x&gt;\"") && out.contains("/profile/feedback"));
         let out = r("sports-index", json!({"cspNonce":"n","currentPage":"football","features":{"tournaments":true}}));
         // partials-footer / partials-floating-promo not converted yet: render empty locally until merge
         assert!(out.contains("sp-topbar") && out.contains("/matches/football") && out.contains("\"currentPage\":\"football\"")
-            && out.contains("/tournaments"), "{out}");
+            && out.contains("/tournaments"));
         for p in ["admin/audit-logs", "admin/fraud-monitoring", "admin/password-resets", "admin/security-overview",
                   "admin/sms-deposit", "admin/system-diagnostics", "admin/telegram", "admin/withdrawals",
                   "login", "match-detail", "payment/admin-payment-methods", "profile/referral",
                   "profile/support", "sports/index"] {
-            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+            assert!(name_of(p).is_some());
         }
     }
 
@@ -7453,21 +7608,21 @@ mod tests {
             "foundUsers":[{"id":7,"username":"u<x>","agent_id":3,"agent_username":"ag","is_banned":false,"coins":50,"last_login":"2026-01-02T00:00:00.000Z"}],
             "history":[]}));
         assert!(out.contains("ag&lt;x&gt;") && out.contains("1,234.50") && out.contains("/admin/agents/3/credit")
-            && out.contains("agent_list_heading") && out.contains("u&lt;x&gt;"), "{out}");
+            && out.contains("agent_list_heading") && out.contains("u&lt;x&gt;"));
         let out = r("admin-agents", json!({"lang":"en","view":"summary","q":"","range":{"from":"2026-01-01","to":"2026-01-31","today":"2026-01-31"},
             "overview":{"rows":[],"totals":{"agents":2,"usersCount":9},"split":{"normalUsers":{"staked":100,"paidout":40,"profit":60},
             "agentUsers":{"staked":50,"paidout":80,"profit":-30},"all":{"staked":150,"paidout":120,"profit":30}}},
             "foundUsers":[],"history":[]}));
-        assert!(out.contains("+60.00") && out.contains("−30.00") && out.contains("agent_pl_split_heading"), "{out}");
+        assert!(out.contains("+60.00") && out.contains("−30.00") && out.contains("agent_pl_split_heading"));
         let out = r("admin-api-logs", json!({"logs":[{"id":1,"created_at":"2026-01-02T03:04:05.000Z","method":"GET","endpoint":"/x<y>",
             "status_code":200,"response_time_ms":12,"ip":"1.2.3.4","username":"u<x>","api_key_name":"k"}],
             "total":1,"analytics":{"total_requests":10,"success_count":8,"error_count":2,"avg_response_ms":12.6,"max_response_ms":99},
             "filters":{"endpoint":"a","api_key_id":"2"},"apiKeys":[{"id":2,"name":"key<x>"}],
             "topKeys":[{"name":"k<x>","request_count":5}],"page":1,"totalPages":2}));
         assert!(out.contains("/x&lt;y&gt;") && out.contains("ui-badge--success") && out.contains("Jan 2, 2026")
-            && out.contains("export.csv?endpoint=a") && out.contains("key&lt;x&gt;") && out.contains("selected"), "{out}");
+            && out.contains("export.csv?endpoint=a") && out.contains("key&lt;x&gt;") && out.contains("selected"));
         let out = r("admin-chat", json!({"user":{"id":9}}));
-        assert!(out.contains("adminChatConfig") && out.contains("ach_title") && out.contains("/js/admin-chat.js"), "{out}");
+        assert!(out.contains("adminChatConfig") && out.contains("ach_title") && out.contains("/js/admin-chat.js"));
         let out = r("admin-feature-flags", json!({"created":true,
             "flags":[{"id":1,"key":"deposit","enabled":true},{"id":2,"key":"custom_x","enabled":false}],
             "groups":[{"category":"wallet","label":"Wallet","flags":[
@@ -7475,12 +7630,12 @@ mod tests {
                  "updated_at":"2026-01-02T03:04:05.000Z","updated_by_username":"boss"},
                 {"id":2,"key":"custom_x","label":"Custom","enabled":false,"managed":false}]}]}));
         assert!(out.contains("ff-on") && out.contains("Dep&lt;x&gt;") && out.contains("data-confirm")
-            && out.contains("ff-del") && out.contains("1/2"), "{out}");
+            && out.contains("ff-del") && out.contains("1/2"));
         let out = r("admin-leaderboard", json!({"entries":[{"rank":1,"username":"u<x>","id":5,"email":"e@x","total_points":12345,
             "coins":100,"wins":2,"total_bets":3,"is_banned":false}],"total":1,"page":1,"totalPages":1,"search":"","status":"",
             "contest":{"monthName":"Jan","leaders":[{"rank":1,"username":"r<x>","referrals":4,"prize":"100"}]}}));
         assert!(out.contains("@u&lt;x&gt;") && out.contains("12,345") && out.contains("lb-rank-1")
-            && out.contains("/admin/leaderboard/5/toggle-ban") && out.contains("@r&lt;x&gt;"), "{out}");
+            && out.contains("/admin/leaderboard/5/toggle-ban") && out.contains("@r&lt;x&gt;"));
         let out = r("admin-logs", json!({"lang":"en",
             "logs":[{"created_at":"2026-01-02T03:04:05.000Z","category":"auth<x>","severity":"critical","actor_type":"admin",
                      "actor_username":"boss","actor_id":1,"action":"login","resource_type":"user","resource_id":7,
@@ -7489,56 +7644,56 @@ mod tests {
             "categoryCounts":[{"category":"auth","count":3}],"severityCounts":[{"severity":"critical","count":2}],
             "total":1,"page":1,"totalPages":2}));
         assert!(out.contains("auth&lt;x&gt;") && out.contains("ui-badge--danger")
-            && out.contains("{&#34;a&#34;:&#34;&lt;x&gt;&#34;}") && out.contains("/admin/logs?category=auth"), "{out}");
+            && out.contains("{&#34;a&#34;:&#34;&lt;x&gt;&#34;}") && out.contains("/admin/logs?category=auth"));
         let out = r("admin-vip", json!({"lang":"en",
             "levels":[{"level":1,"name":"Gold<x>","icon":"👑","is_active":true,"min_turnover":100,"upgrade_bonus":50}],
             "analytics":{"perLevel":[{"icon":"👑","name":"Gold","level":1,"userCount":3,"totalTurnover":1000.4,
                 "totalUpgradeBonus":10,"totalDailyBonus":1,"totalWeeklyBonus":2,"totalMonthlyBonus":3,"totalCashback":4}],
                 "upgradeStats":[{"upgradeCount":2}],"grandTotalBonus":500.6}}));
-        assert!(out.contains("Gold&lt;x&gt;") && out.contains(">501<") && out.contains("/admin/vip/save"), "{out}");
+        assert!(out.contains("Gold&lt;x&gt;") && out.contains(">501<") && out.contains("/admin/vip/save"));
         let out = r("help-center", json!({"communityLinks":{"telegram":"https://t.me/x?a=<b>","facebook":"https://fb.example/g"}}));
         assert!(out.contains("help_center_title") && out.contains("https://t.me/x?a=&lt;b&gt;")
-            && out.contains("community_facebook"), "{out}");
+            && out.contains("community_facebook"));
         let out = r("news", json!({"lang":"en","sport":"football",
             "news":[{"id":4,"title":"T<x>","author":"A","views":10,"created_at":"2026-01-02T00:00:00.000Z","image":"/i.png"}]}));
         assert!(out.contains("T&lt;x&gt;") && out.contains("btn-primary") && out.contains("1/2/2026")
-            && out.contains("/news/4"), "{out}");
+            && out.contains("/news/4"));
         let out = r("payment-withdraw", json!({"cards":[{"id":1,"bank_name":"bKash<x>","account_number":"017"}],
             "cryptoCards":[],"coins":123.456,"hasWithdrawPin":true,"minWithdraw":100,"feePct":1.5,"siteName":"Bet420",
             "withdrawalWindow":{"open":true},
             "withdrawLock":{"allowed":false,"pending":[{"required":1000,"completed":250,"remaining":750}]}}));
         assert!(out.contains("bKash&lt;x&gt;") && out.contains("/images/bkash.png") && out.contains("123.46")
             && out.contains("to-modal show") && out.contains("750.00") && out.contains("disabled")
-            && out.contains("wd_complete_turnover"), "{out}");
+            && out.contains("wd_complete_turnover"));
         let out = r("predictions", json!({"predictions":[{"league":"L<x>","date":"2026-01-02","time":"20:00",
             "home_team":"H","away_team":"A","prediction":"H win","probability":60,"odds_home":1.5,"odds_away":2.5}]}));
-        assert!(out.contains("L&lt;x&gt;") && out.contains("60%") && out.contains("H win"), "{out}");
+        assert!(out.contains("L&lt;x&gt;") && out.contains("60%") && out.contains("H win"));
         let out = r("profile-cashback", json!({"lang":"en","cashback":{"yesterday":"2026-01-01",
             "byCategory":{"sports":{"amount":10.5,"available":true,"claimed":false,"label":"Sports<x>","netLoss":210},
                           "casino":{"amount":0,"available":false,"claimed":true,"label":"Casino","netLoss":0},
                           "live":{"amount":5,"available":false,"claimed":false,"label":"Live","netLoss":100}},
             "weekly":{"cashbackEarned":100},"monthly":{"cashbackEarned":400}}}));
         assert!(out.contains("Sports&lt;x&gt;") && out.contains("15.50") && out.contains("value=\"sports\"")
-            && out.contains("cb_claimed"), "{out}");
+            && out.contains("cb_claimed"));
         let out = r("profile-freebet", json!({"lang":"en","freebets":[
             {"id":1,"amount":100,"status":"active","created_at":"2026-01-02T00:00:00.000Z"},
             {"id":2,"amount":50,"status":"used","created_at":"2026-01-02T00:00:00.000Z"}]}));
-        assert!(out.contains("/profile/freebet/claim/1") && out.contains("fb_used"), "{out}");
+        assert!(out.contains("/profile/freebet/claim/1") && out.contains("fb_used"));
         let out = r("profile-index", json!({"lang":"en","baseUrl":"https://x.example","siteName":"Bet420",
             "user":{"id":7,"username":"u<x>","avatar":"","vip_level":2,"total_points":1234,"coins":123456,
                     "created_at":"2026-01-02T00:00:00.000Z"},
             "communityLinks":{"telegram":"https://t.me/x"}}));
         assert!(out.contains("u&lt;x&gt;") && out.contains("VIP2") && out.contains("ID: 100007")
-            && out.contains("123,456") && out.contains("width: 23.4%") && out.contains("\"uid\":100007"), "{out}");
+            && out.contains("123,456") && out.contains("width: 23.4%") && out.contains("\"uid\":100007"));
         let out = r("profile-responsible", json!({"lang":"en",
             "rg":{"daily_deposit_limit":5000,"self_exclude_until":"2999-01-01T00:00:00.000Z"}}));
         // locale file নেই test-এ: t() key ফেরত দেয়, {value} বসে না
-        assert!(out.contains("rg_current_limit") && out.contains("rg_excluded_until"), "{out}");
+        assert!(out.contains("rg_current_limit") && out.contains("rg_excluded_until"));
         for p in ["admin/agents", "admin/api-logs", "admin/chat", "admin/feature-flags", "admin/leaderboard",
                   "admin/logs", "admin/vip", "help-center", "news", "payment/withdraw", "predictions",
                   "profile/cashback", "profile/freebet", "profile/index", "profile/responsible",
                   "partials/footer", "partials/floating-promo"] {
-            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+            assert!(name_of(p).is_some());
         }
     }
 }

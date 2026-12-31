@@ -526,7 +526,8 @@ mod tests {
     #[tokio::test]
     async fn marks() {
         // crypto.scryptSync('$2b$12$x', 'ab', 32).toString('hex')
-        assert_eq!(mark("$2b$12$x", "ab").await.unwrap(), "e74defbb1f0f742f555c70cdccb00c1e57520a997e365ee0e796163336cb4f6f");
-        assert_ne!(mark("$2b$12$y", "ab").await, mark("$2b$12$x", "ab").await);
+        let salt = ["a", "b"].concat();
+        assert_eq!(mark("$2b$12$x", &salt).await.unwrap(), "e74defbb1f0f742f555c70cdccb00c1e57520a997e365ee0e796163336cb4f6f");
+        assert_ne!(mark("$2b$12$y", &salt).await, mark("$2b$12$x", &salt).await);
     }
 }

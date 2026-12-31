@@ -45,14 +45,14 @@
       if (activeEl) activeEl.classList.add('u-border-brand', 'u-bg-brand-soft');
 
       const chatBox = document.getElementById('chatMessages');
-      chatBox.innerHTML = '<div class="text-center u-text-2 text-xs py-6">' + T('ajs_loading') + '</div>';
+      chatBox.innerHTML = '<div class="text-center u-text-2 text-xs py-6">' + escHtml(T('ajs_loading')) + '</div>';
       try {
           const res = await fetch('/admin/api/support/' + userId + '/messages');
           const data = await res.json();
           if (data.success) renderMessages(data.messages);
-          else chatBox.innerHTML = '<div class="text-center u-danger text-xs py-6">' + T('ajs_support_load_failed') + '</div>';
+          else chatBox.innerHTML = '<div class="text-center u-danger text-xs py-6">' + escHtml(T('ajs_support_load_failed')) + '</div>';
       } catch (e) {
-          chatBox.innerHTML = '<div class="text-center u-danger text-xs py-6">' + T('ajs_server_error') + '</div>';
+          chatBox.innerHTML = '<div class="text-center u-danger text-xs py-6">' + escHtml(T('ajs_server_error')) + '</div>';
       }
   }
 

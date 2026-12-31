@@ -284,7 +284,7 @@ impl Job {
                         Err(e) => json!({ "provider": id, "swept": 0, "error": if e.code().is_empty() { "ERROR" } else { e.code() } }),
                     });
                 }
-                let total: f64 = results.iter().filter_map(|r| r["swept"].as_f64()).sum();
+                let total: f64 = results.iter().filter_map(|r| r["swept"].as_f64()).fold(0.0, |a: f64, b| a + b);
                 Ok((200, json!({ "success": true, "swept": js::num(total), "results": results })))
             }
         }

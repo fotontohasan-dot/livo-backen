@@ -5337,5 +5337,9 @@
   "admin_btn_save_odds": "Save odds",
   "admin_status_closed": "Closed",
   "admin_status_void": "Void",
-  "admin_start_time_hint": "Bangladesh time. Betting closes automatically at this time."
+  "admin_start_time_hint": "Bangladesh time. Betting closes automatically at this time.",
+  "total": "Total",
+  "bet_slip_profit_if_wins": "Profit if wins",
+  "runner_suspended": "This selection is suspended",
+  "waiting_live_feed": "Waiting for live feed…"
 }

@@ -78,9 +78,9 @@
 | `server-rs/sql/schema.sql`, `server-rs/src/cron.rs`, `server-rs/src/machine.rs`, `server-rs/src/state.rs` | startup/ops লগ |
 | `native/src/content.rs` | ফিল্টার শব্দতালিকা — অনুবাদ করলে ফিল্টারই ভেঙে যেত |
 
-### ৪. EJS টেমপ্লেট
+### ৪. পাতার HTML
 
-`scripts/i18n-scan.js` এখনও `views/**` -এ ~৮০০ হার্ডকোড বাংলা স্ট্রিং দেখায়।
+`node scripts/i18n-scan.js` পাতার Rust কোডে (`server-rs/src/partials.rs`, `views_*.rs`) না-থাকা key ও সরাসরি বসানো বাংলা দেখায়।
 এই কাজের স্কোপ ছিল **ব্যাকএন্ড** (`req.flash`, `res.json`, `res.send`,
 validation/error, service message)। টেমপ্লেট লেয়ার আলাদা কাজ।
 

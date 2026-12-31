@@ -10,7 +10,7 @@
 ## ১) টিয়ার
 ৫ ধাপ, সংখ্যা = আগের paid + ১: ১=১০০, ২–৫=২০০, ৬–১৫=৪০০, ১৬–৫০=৮০০, ৫১+=১৫০০ (কয়েন = BDT ১:১)। নাম নেই (শুধু ক্রমিক)।
 - V2: `site_settings.referral_tiers` (JSON) + `referral_min_deposit`=৫০০; অ্যাডমিন সেটিংস ফর্মে নেই। main: হার্ডকোড `signupBonusFor()`।
-- ইউজার পাতা `views/profile/referral.ejs`: সফল রেফারেল সংখ্যা ও "পরবর্তী বোনাস" দেখায়, টিয়ার নাম নেই। অ্যাডমিন `views/admin/referrals.ejs`: মোট/pending/held/bonus-paid কার্ড ও তালিকা। লোকেল `referral_bonus` এখনও "প্রতি রেফারেলে ৩০০০" (পুরোনো, ভুল কপি)।
+- ইউজার পাতা `profile/referral` (`server-rs/src/views_user.rs`): সফল রেফারেল সংখ্যা ও "পরবর্তী বোনাস" দেখায়, টিয়ার নাম নেই। অ্যাডমিন `views/admin/referrals.ejs`: মোট/pending/held/bonus-paid কার্ড ও তালিকা। লোকেল `referral_bonus` এখনও "প্রতি রেফারেলে ৩০০০" (পুরোনো, ভুল কপি)।
 - আলাদা: ৩-লেভেল বেট-কমিশন (settings `referral_commission_tier{1,2,3}_percent` = ২.৫/১.৫/০.৮%), প্রতি বেট/ক্যাসিনো স্টেকে; অ্যাডমিন ফর্মে সম্পাদনযোগ্য।
 
 ## ২) রেফারার বোনাস কখন/কত/কোথায়

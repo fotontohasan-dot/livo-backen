@@ -742,6 +742,6 @@ mod tests {
     #[test]
     fn changed_number() {
         let t = account_changed(&json!({ "action": "updated", "before": { "id": 3, "method": "bkash", "account_number": "017", "status": "active" }, "after": { "id": 3, "method": "bkash", "account_number": "018", "account_type": "agent", "account_name": "A<b", "status": "inactive" }, "secondFactor": "totp" }), "boss", Some(4), "1.1.1.1");
-        assert!(t.contains("আগে: BKASH <code>017</code> — personal, চালু\nএখন: BKASH <code>018</code> (A&lt;b) — agent, বন্ধ\nঅ্যাডমিন: boss (user_id: 4)\n2FA: ✅ যাচাই হয়েছে (অথেন্টিকেটর কোড)\nIP: <code>1.1.1.1</code>"), "{t}");
+        assert!(t.contains("আগে: BKASH <code>017</code> — personal, চালু\nএখন: BKASH <code>018</code> (A&lt;b) — agent, বন্ধ\nঅ্যাডমিন: boss (user_id: 4)\n2FA: ✅ যাচাই হয়েছে (অথেন্টিকেটর কোড)\nIP: <code>1.1.1.1</code>"));
     }
 }

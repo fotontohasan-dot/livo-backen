@@ -167,7 +167,7 @@ pub struct Lobby {
     hot_size: usize,
     popular_size: usize,
     shared: Kept<Shared>,
-    pictures: Mutex<HashMap<String, (Instant, Arc<Pictures>)>>,
+    pictures: Mutex<HashMap<String, (Instant, u64, Arc<Pictures>)>>,
     healed: std::sync::Mutex<Instant>,
 }
 
@@ -238,7 +238,9 @@ impl Lobby {
 
     async fn pictures(&self, db: &Client, provider: &str) -> Option<Arc<Pictures>> {
         let mut kept = self.pictures.lock().await;
-        if let Some((_, p)) = kept.get(provider).filter(|(at, _)| at.elapsed() < Duration::from_secs(600)) {
+        // তালিকা আনা চলার মাঝে বানানো মিল তালিকা শেষ হলে আর ধরা হয় না
+        let now = crate::catalog::CHANGES.load(std::sync::atomic::Ordering::Relaxed);
+        if let Some((_, _, p)) = kept.get(provider).filter(|(at, seen, _)| *seen == now && at.elapsed() < Duration::from_secs(600)) {
             return Some(p.clone());
         }
         let games = rows(db, "SELECT id, name, slug, provider, provider_game_id FROM games WHERE provider = $1 ORDER BY id", &[&provider]).await?;
@@ -256,7 +258,7 @@ impl Lobby {
             }
         }
         let p = Arc::new(p);
-        kept.insert(provider.into(), (Instant::now(), p.clone()));
+        kept.insert(provider.into(), (Instant::now(), now, p.clone()));
         Some(p)
     }
 
@@ -360,7 +362,7 @@ impl Lobby {
         // ---- ব্যানার ----
         let safe = |v: &Value| {
             let s = js::trim(v.as_str().unwrap_or(""));
-            if (s.starts_with('/') && !s.starts_with("//")) || s.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("https://")) { s.to_string() } else { String::new() }
+            if (s.starts_with('/') && !s.starts_with("//") && !s.starts_with("/\\")) || s.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("https://")) { s.to_string() } else { String::new() }
         };
         let banners = rows(db, "SELECT id, title, image_url, link_url FROM promotions WHERE active = true ORDER BY position ASC, created_at DESC LIMIT 8", &[])
             .await?

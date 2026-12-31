@@ -31,7 +31,7 @@ async function pair(label, path, { make = async () => ({}), body = {}, look = as
   }
   const text = (g, v) => { const t = hide(J(v, (k, x) => clock(x)) ?? 'null', g.tokens); return soft ? t.replace(soft, '#') : t; }; const [x, y] = got; if (secret) { ok(/no-store/.test(x.r.headers['cache-control']), `${label}: গোপন মান ক্যাশ হতে পারে`); for (const g of got) delete g.r.headers['cache-control']; } if (mask) for (const g of got) g.shown = g.r.body.replace(mask, 'গোপন');
   ok((x.r.rust || (!process.env.STRICT && !(rust))), `${label}: উত্তর দিয়েছে ${x.r.rust ? 'Rust' : 'Node'} ${x.r.status} ${x.r.headers.location || x.r.body.slice(0, 120)}`); ok(x.r.status === y.r.status && page(x) === page(y), `${label}: ${x.r.status} ≠ ${y.r.status} ${apart(page(x), page(y))}`);
-  ok(hide(shape(x.r), x.tokens) === hide(shape(y.r), y.tokens), `${label}: হেডার\n  ${shape(x.r)}\n  ${shape(y.r)}`);
+  const heads = (g) => shape({ ...g.r, headers: { ...g.r.headers, ...(g.r.headers.location ? { location: hide(g.r.headers.location, g.tokens) } : {}) } }); /* আইডি শুধু ঠিকানায় থাকে; সীমার 600 বা 900 আইডি নয় */ ok(heads(x) === heads(y), `${label}: হেডার\n  ${shape(x.r)}\n  ${shape(y.r)}`);
   for (const k of ['state', 'flash', 'logs', 'audit']) ok(same(k, text(x, x[k])) === same(k, text(y, y[k])), `${label} ${k}:\n  Rust ${text(x, x[k])}\n  Node ${text(y, y[k])}`);
   for (const g of got) for (const l of g.logs) seen.add(l.action_type); tidy.push(got); return got;
 }

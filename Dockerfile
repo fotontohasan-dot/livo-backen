@@ -7,7 +7,8 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 COPY scripts/ scripts/
 COPY assets/ assets/
-COPY views/ views/
+# CSS বিল্ড পাতার class-এর নাম এখান থেকে পড়ে
+COPY server-rs/src/ server-rs/src/
 COPY public/ public/
 # ব্রাউজারে JS-এর মূল সোর্স কখনো যায় না, তাই ইমেজেও রাখা হয় না
 RUN npm run build && find public -name '*.js' -delete
@@ -27,7 +28,6 @@ RUN addgroup -S livo && adduser -S livo -G livo
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=server /livo_server /usr/local/bin/livo_server
-COPY views/ views/
 COPY locales/ locales/
 COPY .env.example ./
 COPY --from=browser /app/public public/

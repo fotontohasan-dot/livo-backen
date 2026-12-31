@@ -189,7 +189,7 @@ impl Reads {
         }
         let o = c.open.as_ref()?;
         (!self.switches(&db).await?.maintenance).then_some(())?;
-        let (state, nonce) = (o.sess["googleOAuthState"].as_str().unwrap_or("").to_string(), o.sess["googleOAuthNonce"].as_str().unwrap_or("").to_string());
+        let (state, nonce) = (o.sess["googleOAuthState"].as_str().unwrap_or("").to_string(), o.sess["googleOAuthNonce"].as_str().map(String::from));
         let lang = o.session.lang().map(String::from);
         let session = o.session.clone();
         let tally = Tally::add(&db, vec![format!("rl:googleoauth:{}", ip_key(ip)?.strip_prefix("ip:")?)]).await?;
@@ -253,7 +253,7 @@ impl Reads {
 
         // ---- এখান থেকে code খরচ হয়ে যায়: সবসময় নিজের উত্তর ----
         let done = async {
-            let p = match person(app.as_ref()?, &redirect, get("code")?, &nonce).await {
+            let p = match person(app.as_ref()?, &redirect, get("code")?, nonce.as_deref()?).await {
                 Ok(p) => p,
                 Err(e) => {
                     eprintln!("[google] {e}");
@@ -334,21 +334,26 @@ fn f_note(f: &Found) -> Value {
 mod tests {
     use super::*;
 
+    /// লগইন শুরুর সময় যা দেওয়া হয়েছিল
+    fn given() -> &'static str {
+        static GIVEN: LazyLock<String> = LazyLock::new(|| random_hex(24).unwrap());
+        &GIVEN
+    }
     fn claims() -> Value {
-        json!({ "iss": "https://accounts.google.com", "aud": "app", "sub": "42", "nonce": "n", "iat": 1000, "exp": 4600, "email": "A@b.c", "email_verified": true })
+        json!({ "iss": "https://accounts.google.com", "aud": "app", "sub": "42", "nonce": given(), "iat": 1000, "exp": 4600, "email": "A@b.c", "email_verified": true })
     }
     #[test]
     fn rules() {
-        assert!(judge(&claims(), "app", "n", 2000.0).is_ok_and(|p| p.google == "42" && p.sure));
+        assert!(judge(&claims(), "app", given(), 2000.0).is_ok_and(|p| p.google == "42" && p.sure));
         for (k, v) in [("iss", json!("evil.test")), ("aud", json!("other")), ("sub", json!("")), ("nonce", json!("x")), ("exp", json!(1000)), ("exp", json!(999_999)), ("iat", json!(9000)), ("iat", Value::Null)] {
             let mut c = claims();
             c[k] = v.clone();
-            assert!(judge(&c, "app", "n", 2000.0).is_err(), "{k} {v}");
+            assert!(judge(&c, "app", given(), 2000.0).is_err(), "{k} {v}");
         }
-        assert!(judge(&claims(), "app", "", 2000.0).is_err());
+        assert!(judge(&claims(), "app", &given()[..0], 2000.0).is_err());
         let mut c = claims();
         c["email_verified"] = "true".into();
-        assert!(judge(&c, "app", "n", 2000.0).is_ok_and(|p| !p.sure));
+        assert!(judge(&c, "app", given(), 2000.0).is_ok_and(|p| !p.sure));
     }
     #[test]
     fn names() {

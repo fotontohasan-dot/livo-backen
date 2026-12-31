@@ -119,7 +119,7 @@ fn merge(mut base: Value, extra: Value) -> Value {
 // ==================== হাতের মূল্যায়ন ====================
 
 fn baccarat_points(c: &[Card]) -> f64 {
-    c.iter().map(Card::baccarat).sum::<f64>() % 10.0
+    c.iter().map(Card::baccarat).fold(0.0, |a: f64, b| a + b) % 10.0
 }
 
 struct Bull {
@@ -146,7 +146,7 @@ fn evaluate_bull(c: &[Card]) -> Bull {
         for j in i + 1..5 {
             for k in j + 1..5 {
                 if (v[i] + v[j] + v[k]) % 10.0 == 0.0 {
-                    let rest = (0..5).filter(|x| ![i, j, k].contains(x)).map(|x| v[x]).sum::<f64>() % 10.0;
+                    let rest = (0..5).filter(|x| ![i, j, k].contains(x)).map(|x| v[x]).fold(0.0, |a: f64, b| a + b) % 10.0;
                     let niu = if rest == 0.0 { 10.0 } else { rest };
                     let label = if niu == 10.0 { "牛牛 (Bull Bull)".into() } else { format!("牛{0} (Bull {0})", num_str(niu)) };
                     return Bull { niu, label, max };
@@ -337,7 +337,7 @@ impl Bj {
 }
 fn blackjack_total(c: &[Card]) -> Bj {
     let mut aces = c.iter().filter(|x| x.rank == Some(1)).count();
-    let mut total: f64 = c.iter().map(|x| if x.rank == Some(1) { 11.0 } else { x.ten() }).sum();
+    let mut total: f64 = c.iter().map(|x| if x.rank == Some(1) { 11.0 } else { x.ten() }).fold(0.0, |a: f64, b| a + b);
     while total > 21.0 && aces > 0 {
         total -= 10.0;
         aces -= 1;
@@ -471,7 +471,7 @@ fn sic_bo(raw: &str) -> Parsed {
     if d.len() != 3 || d.iter().any(|x| !(1.0..=6.0).contains(x)) {
         return Err("sic bo expects 3 dice 1..6".into());
     }
-    let sum: f64 = d.iter().sum();
+    let sum: f64 = d.iter().fold(0.0, |a: f64, b| a + b);
     let triple = d[0] == d[1] && d[1] == d[2];
     let size = if sum >= 11.0 { "big" } else { "small" };
     let unless_triple = |v: &str| if triple { Value::Null } else { v.into() };
@@ -654,7 +654,7 @@ fn fan_tan(raw: &str) -> Parsed {
     if n.len() != 3 || n.iter().any(|x| !(0.0..=7.0).contains(x)) {
         return Err("fan tan expects 3 numbers 0..7".into());
     }
-    let sum: f64 = n.iter().sum();
+    let sum: f64 = n.iter().fold(0.0, |a: f64, b| a + b);
     let result = if sum % 4.0 == 0.0 { 4.0 } else { sum % 4.0 };
     Ok(json!({ "numbers": nums(&n), "sum": num(sum), "result": num(result), "oddEven": odd_even(result), "winner": num_str(result), "summary": format!("Fan {}", num_str(result)) }))
 }
@@ -792,7 +792,7 @@ fn digit_lottery(raw: &str, expected: usize) -> Parsed {
         json!({ "position": i + 1, "digit": num(*x), "bigSmall": if big { "big" } else { "small" }, "bigSmallZh": if big { "大" } else { "小" },
             "oddEven": if odd { "odd" } else { "even" }, "oddEvenZh": if odd { "单" } else { "双" } })
     }).collect();
-    Ok(json!({ "digits": nums(&d), "positions": positions, "sum": num(d.iter().sum()), "winner": join(&d, ""), "summary": join(&d, " ") }))
+    Ok(json!({ "digits": nums(&d), "positions": positions, "sum": num(d.iter().fold(0.0, |a: f64, b| a + b)), "winner": join(&d, ""), "summary": join(&d, " ") }))
 }
 
 /// "কার্ড & বজ্র কার্ড card:mult;… & বাজির ঘর spot:max;… & গুণক m1:m2…"
