@@ -6971,3 +6971,608 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
 }
 
 }
+
+pub(crate) mod night6 {
+//! night-batch-6 পেজসমূহ native Rust-এ; registration partials.rs-এ।
+use super::super::*;
+
+/// t.xxx (locale table-এর ঘর, <%= %> escape সহ); ঘর না থাকলে খালি
+fn tp(table: &Value, key: &str) -> String { esc(table.get(key).unwrap_or(&Value::Null)) }
+/// t.xxx-এর কাঁচা মান; ঘর না থাকলে খালি
+fn tval(table: &Value, key: &str) -> String { text(table.get(key).unwrap_or(&Value::Null)) }
+/// String(t.xxx): ঘর না থাকলে "undefined", null হলে "null"
+fn tval_undef(table: &Value, key: &str) -> String { string_of(table.get(key)) }
+/// new Date(v).toLocaleString('en-GB'|'bn-BD')
+fn gb_bn(v: Option<&Value>, en: bool) -> String { if en { gb_datetime(v) } else { locale_date(v, false) } }
+/// new Date(v).toLocaleString('en-GB'|'bn-BD', { timeZone: 'Asia/Dhaka' })
+fn dhaka_locale(v: &Value, en_gb: bool) -> String {
+    let Some(ms) = date_ms(Some(v)) else { return "Invalid Date".into() };
+    let (y, m, d, h, min, sec) = ymd_hms(ms + 6 * 3_600_000);
+    if en_gb { format!("{d:02}/{m:02}/{y}, {h:02}:{min:02}:{sec:02}") }
+    else {
+        let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+        bangla_digits(&format!("{d}/{m}/{y}, {h12}:{min:02}:{sec:02} {}", if h < 12 { "AM" } else { "PM" }))
+    }
+}
+/// admin/tickets dt(): en-GB অথবা —
+fn dt_gb(v: &Value) -> String { if truthy(v) { gb_datetime(Some(v)) } else { "—".into() } }
+/// s[0].toUpperCase()
+fn first_upper(v: &Value) -> String {
+    text(v).chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default()
+}
+/// Number(v).toLocaleString('en-US'|'bn-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+fn fmt2(v: &Value, en: bool) -> String {
+    let n = js_num(Some(v));
+    if n.is_nan() { return "NaN".into(); }
+    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
+    let s = format!("{:.2}", n.abs());
+    let (whole, frac) = s.split_once('.').unwrap_or((&s, "00"));
+    let out = format!("{}{}.{frac}", if n < 0.0 { "-" } else { "" }, group_num(whole, en));
+    if en { out } else { bangla_digits(&out) }
+}
+/// Number#toFixed(0)
+fn to_fixed0(n: f64) -> String {
+    if n.is_nan() { return "NaN".into(); }
+    if n.is_infinite() { return if n < 0.0 { "-Infinity".into() } else { "Infinity".into() }; }
+    format!("{}", (n + 0.5).floor() as i64)
+}
+/// toLocaleDateString('en-GB'|'bn-BD', { timeZone: 'Asia/Dhaka', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); ms ঢাকার সময়ে সরানো
+fn long_day(ms: i64, en: bool) -> String {
+    let (y, m, d, ..) = ymd_hms(ms);
+    let wd = ((ms.div_euclid(86_400_000) % 7) + 11) % 7;
+    if en {
+        const WD: [&str; 7] = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+        const MO: [&str; 12] = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+        format!("{}, {d} {} {y}", WD[wd as usize], MO[(m - 1) as usize])
+    } else {
+        const WD: [&str; 7] = ["রবিবার","সোমবার","মঙ্গলবার","বুধবার","বৃহস্পতিবার","শুক্রবার","শনিবার"];
+        const MO: [&str; 12] = ["জানুয়ারি","ফেব্রুয়ারি","মার্চ","এপ্রিল","মে","জুন","জুলাই","আগস্ট","সেপ্টেম্বর","অক্টোবর","নভেম্বর","ডিসেম্বর"];
+        bangla_digits(&format!("{}, {d} {}, {y}", WD[wd as usize], MO[(m - 1) as usize]))
+    }
+}
+
+/// night-batch-6 পেজসমূহ — আলাদা function, নইলে render()-এর stack frame overflow হয়
+#[inline(never)]
+pub(crate) fn render_night6(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str, table: &Value,
+                 t: &dyn Fn(&str) -> String, te: &dyn Fn(&str) -> String) -> String {
+    let mut out = String::new();
+    match name {
+        "leaderboard" => {
+            out += &(inc(root,l,lang,stamp,"head",json!({})));
+            out += "\n";
+            out += &(inc(root,l,lang,stamp,"navbar",json!({})));
+            out += "\n\n<style nonce=\"";
+            out += &(esc(get(l,"cspNonce")));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz88-1 { padding-top: 14px; padding-bottom: 90px; }\n  .dz88-2 { font-size: 1.8rem; font-weight: 800; margin-bottom: 1.5rem; }\n  .dz88-3 { flex: 1; }\n  .dz88-4 { font-weight: 700; color: var(--text-main); }\n  .dz88-5 { font-size: 11px; color: var(--text-muted); }\n  .dz88-6 { font-size: 0.7rem; color: var(--text-muted); }\n  .dz88-7 { padding: 40px; }\n  .dz88-8 { color: var(--text-muted); }\n  .leader-row {\n    background: var(--bg-card);\n    border: 1px solid var(--border-glass);\n    border-radius: 12px;\n    padding: 12px 16px;\n    margin-bottom: 8px;\n    display: flex;\n    align-items: center;\n    gap: 12px;\n  }\n  .rank {\n    font-family: 'Teko', sans-serif;\n    font-size: 1.4rem;\n    font-weight: 700;\n    width: 30px;\n    color: var(--text-muted);\n  }\n  .rank-1 { color: #facc15; font-size: 1.8rem; }\n  .rank-2 { color: var(--text-muted); font-size: 1.6rem; }\n  .rank-3 { color: #92400e; font-size: 1.5rem; }\n\n  .avatar {\n    width: 40px;\n    height: 40px;\n    border-radius: 50%;\n    background: var(--grad-primary);\n    display: flex;\n    align-items: center;\n    justify-content: center;\n    color:var(--text-main);\n    font-weight: 700;\n    font-size: 1.1rem;\n    box-shadow: 0 0 10px rgba(245,158,11,0.2);\n  }\n  .pts {\n    font-family: 'Teko', sans-serif;\n    font-size: 1.3rem;\n    font-weight: 700;\n    color: var(--text-accent);\n    margin-left: auto;\n  }\n</style>\n\n<div class=\"container dz88-1\">\n  <h1 class=\"dz88-2\">🏆 ";
+            out += &(tp(table,"menu_leaderboard"));
+            out += "</h1>\n\n  ";
+            let users = get(l,"users").as_array().cloned().unwrap_or_default(); for (i,u) in users.iter().enumerate() {
+            out += "\n    <div class=\"leader-row\">\n      <div class=\"rank rank-";
+            out += &(esc(&json!(i+1)));
+            out += "\">";
+            out += &(esc(&json!(i+1)));
+            out += "</div>\n      ";
+            if truthy(get(u,"avatar")) {
+            out += "\n        <img src=\"";
+            out += &(esc(get(u,"avatar")));
+            out += "\" class=\"avatar\" alt=\"\">\n      ";
+            } else {
+            out += "\n        <div class=\"avatar\">";
+            out += &(esc(&json!(first_upper(get(u,"username")))));
+            out += "</div>\n      ";
+            }
+            out += "\n      <div class=\"dz88-3\">\n        <div class=\"dz88-4\">";
+            out += &(esc(get(u,"username")));
+            out += "</div>\n        <div class=\"dz88-5\">\n          ";
+            out += &(tp(table,"wins"));
+            out += ": ";
+            out += &(esc(get(u,"wins")));
+            out += " / ";
+            out += &(tp(table,"bets_label"));
+            out += ": ";
+            out += &(esc(get(u,"total_bets")));
+            out += "\n        </div>\n      </div>\n      <div class=\"pts\">\n        ";
+            out += &(esc(get(u,"total_points")));
+            out += " <span class=\"dz88-6\">";
+            out += &(te("ui_pts"));
+            out += "</span>\n      </div>\n    </div>\n  ";
+            }
+            out += "\n\n  ";
+            if users.is_empty() {
+            out += "\n    <div class=\"card text-center dz88-7\">\n      <p class=\"dz88-8\">";
+            out += &(esc(&json!(or(table.get("no_data").unwrap_or(&Value::Null),"No data found"))));
+            out += "</p>\n    </div>\n  ";
+            }
+            out += "\n</div>\n\n";
+            out += &(inc(root,l,lang,stamp,"bottom-nav",json!({})));
+            out += "\n";
+            out += "\n";
+            out += &(inc(root,l,lang,stamp,"partials-floating-promo",json!({})));
+            out += "\n</body>\n</html>\n";
+        }
+        "tournament-detail" => {
+            let tn = get(l,"tournament").clone(); let participants = get(l,"participants").as_array().cloned().unwrap_or_default();
+            out += &(inc(root,l,lang,stamp,"head",json!({})));
+            out += "\n<style nonce=\"";
+            out += &(esc(get(l,"cspNonce")));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz100-1 { color: var(--text-accent); }\n  .dz100-2 { color: var(--muted); margin-bottom: 1.5rem; }\n  .dz100-3 { color: var(--text-accent); font-weight: 700; }\n  .dz100-4 { color: var(--muted); }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im101-1 { margin-bottom: 1.5rem; }\n  .im101-2 { display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem; }\n  .im101-3 { flex: 1; min-width: 100px; }\n  .im101-4 { display: flex; align-items: center; gap: .75rem; }\n  .im101-5 { display: flex; flex-direction: column; gap: .75rem; font-size: .85rem; }\n  .im101-6 { display: flex; justify-content: space-between; }\n</style>\n\n";
+            out += &(inc(root,l,lang,stamp,"navbar",json!({})));
+            out += "\n<div class=\"container page\">\n  <button type=\"button\" class=\"btn btn-primary\" data-rm2=\"tournament\" data-id=\"";
+            out += &(esc(get(&tn,"id")));
+            out += "\">";
+            out += &(tp(table,"rm_tn_title"));
+            out += "</button>\n  ";
+            out += &(inc(root,l,lang,stamp,"flash",json!({})));
+            out += "\n  <div class=\"layout-main\">\n    <div>\n      <div class=\"card im101-1\">\n        <div class=\"card-header\">\n          ";
+            out += &(esc(get(&tn,"name")));
+            out += "\n          <span class=\"status-badge status-";
+            out += &(esc(get(&tn,"status")));
+            out += "\">";
+            out += &(esc(get(&tn,"status")));
+            out += "</span>\n        </div>\n        <div class=\"card-body\">\n          <div class=\"im101-2\">\n            <div class=\"stat-card im101-3\">\n              <div class=\"stat-number dz100-1\">";
+            out += &(esc(get(&tn,"prize_pool")));
+            out += "</div>\n              <div class=\"stat-label\">";
+            out += &(te("td_prize_pool"));
+            out += "</div>\n            </div>\n            <div class=\"stat-card im101-3\">\n              <div class=\"stat-number\">";
+            out += &(esc(&json!(or(get(&tn,"entry_fee"),"Free"))));
+            out += "</div>\n              <div class=\"stat-label\">";
+            out += &(te("td_entry_fee"));
+            out += "</div>\n            </div>\n            <div class=\"stat-card im101-3\">\n              <div class=\"stat-number\">";
+            out += &(esc(&json!(participants.len())));
+            out += "</div>\n              <div class=\"stat-label\">";
+            out += &(te("td_participants"));
+            out += "</div>\n            </div>\n          </div>\n          <p class=\"dz100-2\">";
+            out += &(esc(get(&tn,"description")));
+            out += "</p>\n          ";
+            if truthy(get(l,"user")) && !truthy(get(l,"joined")) && get(&tn,"status").as_str()!=Some("completed") {
+            out += "\n            <button data-join-tournament class=\"btn btn-primary\">";
+            out += &(te("td_join"));
+            out += "</button>\n          ";
+            } else if truthy(get(l,"joined")) {
+            out += "\n            <div class=\"alert alert-success\">";
+            out += &(te("td_joined"));
+            out += "</div>\n          ";
+            }
+            out += "\n        </div>\n      </div>\n\n      <div class=\"card\">\n        <div class=\"card-header\">";
+            out += &(te("td_leaderboard"));
+            out += "</div>\n        <table class=\"table\">\n          <thead><tr><th>";
+            out += &(te("td_rank"));
+            out += "</th><th>";
+            out += &(te("td_player"));
+            out += "</th><th>";
+            out += &(te("td_points"));
+            out += "</th></tr></thead>\n          <tbody>\n            ";
+            for (i,p) in participants.iter().enumerate() {
+            out += "\n              <tr>\n                <td><span class=\"rank-";
+            out += &(esc(&json!(i+1)));
+            out += "\">#";
+            out += &(esc(&json!(i+1)));
+            out += "</span></td>\n                <td class=\"im101-4\">\n                  <div class=\"avatar\">";
+            out += &(esc(&json!(first_upper(get(p,"username")))));
+            out += "</div>\n                  ";
+            out += &(esc(get(p,"username")));
+            out += "\n                </td>\n                <td class=\"dz100-3\">";
+            out += &(esc(get(p,"points")));
+            out += "</td>\n              </tr>\n            ";
+            }
+            out += "\n          </tbody>\n        </table>\n      </div>\n    </div>\n\n    <div>\n      <div class=\"card\">\n        <div class=\"card-header\">";
+            out += &(te("td_info"));
+            out += "</div>\n        <div class=\"card-body\">\n          <div class=\"im101-5\">\n            <div class=\"im101-6\">\n              <span class=\"dz100-4\">";
+            out += &(te("td_sport"));
+            out += "</span>\n              <span>";
+            out += &(esc(get(&tn,"sport")));
+            out += "</span>\n            </div>\n            <div class=\"im101-6\">\n              <span class=\"dz100-4\">";
+            out += &(te("td_start"));
+            out += "</span>\n              <span>";
+            out += &(esc(&json!(locale_day(tn.get("start_date"), true))));
+            out += "</span>\n            </div>\n            <div class=\"im101-6\">\n              <span class=\"dz100-4\">";
+            out += &(te("td_end"));
+            out += "</span>\n              <span>";
+            out += &(esc(&json!(locale_day(tn.get("end_date"), true))));
+            out += "</span>\n            </div>\n            <div class=\"im101-6\">\n              <span class=\"dz100-4\">";
+            out += &(te("td_max_players"));
+            out += "</span>\n              <span>";
+            out += &(esc(get(&tn,"max_participants")));
+            out += "</span>\n            </div>\n          </div>\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n<script type=\"application/json\" id=\"tournament-detailConfig\">";
+            out += &(json_safe(json!({"tournamentId": get(&tn,"id")})));
+            out += "</script>\n<script src=\"/js/views/tournament-detail.js\"></script>\n";
+            out += &(inc(root,l,lang,stamp,"reward-modal-assets",json!({})));
+            out += "\n</body></html>\n";
+        }
+        "profile-chat" => {
+            out += &(inc(root,l,lang,stamp,"head",json!({})));
+            out += "\n\n<div class=\"sc-wrap\">\n  <h1 class=\"sc-title\">💬 ";
+            out += &(tp(table,"chat_support"));
+            out += "</h1>\n\n  <!-- ১) চ্যাট শুরুর আগে ক্যাটাগরি মেনু — সব অপশনই লাইভ এজেন্টের কাছে যায় -->\n  <section class=\"sc-card\" id=\"support-menu\" hidden>\n    <div class=\"sc-head\">";
+            out += &(te("chat_menu_title"));
+            out += "</div>\n    <div class=\"sc-hint\">";
+            out += &(te("chat_menu_hint"));
+            out += "</div>\n    <div class=\"sc-grid\">\n      ";
+            let cats = get(l,"supportCategories").as_object().cloned().unwrap_or_default(); for (key,c) in &cats {
+            out += "\n      <button type=\"button\" class=\"sc-option";
+            out += &(esc(&json!(if key=="other" {" sc-option-wide"} else {""})));
+            out += "\" data-category=\"";
+            out += &(esc(&json!(key.clone())));
+            out += "\">";
+            out += &(esc(get(c,"icon")));
+            out += " ";
+            out += &(esc(&json!(t(&text(get(c,"labelKey"))))));
+            out += "</button>\n      ";
+            }
+            out += "\n    </div>\n    <button type=\"button\" class=\"sc-link\" id=\"open-chat\" hidden>";
+            out += &(te("chat_open_history"));
+            out += "</button>\n  </section>\n\n  <!-- ২) ডিপোজিট/উইথড্র সমস্যার তথ্য ফর্ম -->\n  <section class=\"sc-card\" id=\"report-panel\" hidden>\n    <button type=\"button\" class=\"sc-link sc-back\" data-show-menu>";
+            out += &(te("chat_menu_back"));
+            out += "</button>\n    <div class=\"sc-head\" id=\"report-title\"></div>\n    <div class=\"sc-hint\">";
+            out += &(te("chat_report_intro"));
+            out += "</div>\n    <div class=\"sc-hint sc-hint-strong\">";
+            out += &(te("chat_report_time_instruction"));
+            out += "</div>\n    <button type=\"button\" class=\"sc-notice\" id=\"new-reply-notice\" hidden>";
+            out += &(te("chat_new_reply"));
+            out += "</button>\n    <form id=\"report-form\" novalidate>\n      <label class=\"sc-label\" for=\"report-sender\">";
+            out += &(te("chat_report_sender"));
+            out += " <span data-optional=\"senderNumber\" hidden>";
+            out += &(te("chat_report_optional"));
+            out += "</span></label>\n      <input class=\"sc-input\" id=\"report-sender\" name=\"senderNumber\" type=\"tel\" inputmode=\"tel\" maxlength=\"25\" autocomplete=\"off\" placeholder=\"01XXXXXXXXX\">\n\n      <label class=\"sc-label\" for=\"report-receiver\">";
+            out += &(te("chat_report_receiver"));
+            out += " <span data-optional=\"receiverNumber\" hidden>";
+            out += &(te("chat_report_optional"));
+            out += "</span></label>\n      <input class=\"sc-input\" id=\"report-receiver\" name=\"receiverNumber\" type=\"tel\" inputmode=\"tel\" maxlength=\"25\" autocomplete=\"off\" placeholder=\"01XXXXXXXXX\">\n\n      <label class=\"sc-label\" for=\"report-trx\">";
+            out += &(te("chat_report_trx"));
+            out += " <span data-optional=\"transactionId\" hidden>";
+            out += &(te("chat_report_optional"));
+            out += "</span></label>\n      <input class=\"sc-input\" id=\"report-trx\" name=\"transactionId\" type=\"text\" maxlength=\"40\" autocomplete=\"off\" autocapitalize=\"characters\">\n\n      <label class=\"sc-label\" for=\"report-time\">";
+            out += &(te("chat_report_time"));
+            out += " <span data-optional=\"occurredAt\" hidden>";
+            out += &(te("chat_report_optional"));
+            out += "</span></label>\n      <input class=\"sc-input\" id=\"report-time\" name=\"occurredAt\" type=\"datetime-local\">\n\n      <div class=\"sc-hint\">";
+            out += &(te("chat_report_text_only"));
+            out += "</div>\n\n      <div class=\"sc-error\" id=\"report-error\" role=\"alert\" hidden></div>\n      <button type=\"submit\" class=\"sc-submit\" id=\"report-submit\">";
+            out += &(te("chat_report_submit"));
+            out += "</button>\n    </form>\n  </section>\n\n  <!-- ৩) লাইভ এজেন্ট চ্যাট — খুললে পুরো স্ক্রিন (WhatsApp-এর মতো): উপরে ব্যাক, নিচে লেখার ঘর -->\n  <section id=\"live-chat-panel\" class=\"sc-full\" hidden aria-label=\"";
+            out += &(te("chat_mode_agent"));
+            out += "\">\n    <header class=\"sc-top\" id=\"live-agent-panel\">\n      <button type=\"button\" class=\"sc-top-back\" data-show-menu aria-label=\"";
+            out += &(te("chat_menu_back"));
+            out += "\" title=\"";
+            out += &(te("chat_menu_back"));
+            out += "\">←</button>\n      <div class=\"sc-top-avatar\" aria-hidden=\"true\">🎧</div>\n      <div class=\"sc-top-info\">\n        <div class=\"sc-top-name\">";
+            out += &(te("chat_mode_agent"));
+            out += "</div>\n        <div class=\"sc-top-status\" id=\"support-status-banner\"></div>\n      </div>\n    </header>\n\n    <div class=\"sc-chat\" id=\"chat-container\">\n      <div class=\"sc-messages\" id=\"messages\"></div>\n\n      <div class=\"sc-compose\">\n        <div class=\"sc-row\">\n          <input class=\"sc-text\" type=\"text\" id=\"message-input\" placeholder=\"";
+            out += &(tp(table,"message_placeholder"));
+            out += "\" autocomplete=\"off\" enterkeyhint=\"send\">\n          <button type=\"button\" class=\"sc-send\" id=\"send-button\" aria-label=\"";
+            out += &(tp(table,"send"));
+            out += "\" title=\"";
+            out += &(tp(table,"send"));
+            out += "\">➤</button>\n        </div>\n      </div>\n    </div>\n  </section>\n</div>\n\n<style nonce=\"";
+            out += &(esc(get(l,"cspNonce")));
+            out += "\">\n  /* ছোট আকারের লাইভ চ্যাট উইজেট */\n  .sc-wrap { padding: 12px 14px 96px; max-width: 520px; margin: 0 auto; }\n  .sc-wrap [hidden] { display: none !important; }\n  .sc-title { color: var(--text-accent); font-size: 17px; font-weight: 800; margin-bottom: 10px; }\n  .sc-card { background: var(--grad-primary); border-radius: 14px; padding: 14px 12px; }\n  .sc-head { color: #fff; font-weight: 800; font-size: 15px; margin-bottom: 4px; }\n  .sc-hint { color: rgba(255,255,255,0.8); font-size: 11.5px; margin-bottom: 10px; line-height: 1.5; }\n  .sc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }\n  .sc-option { min-height: 44px; background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.25); border-radius: 10px; padding: 8px 10px; font-size: 13.5px; font-weight: 600; cursor: pointer; text-align: left; line-height: 1.4; }\n  .sc-option:hover { background: rgba(255,255,255,0.22); }\n  .sc-option:disabled { opacity: .6; cursor: wait; }\n  .sc-option-wide { grid-column: 1 / -1; text-align: center; }\n  .sc-link { display: block; width: 100%; background: none; border: none; color: #fff; font-size: 12px; font-weight: 700; padding: 10px 0 0; cursor: pointer; text-decoration: underline; }\n  .sc-back { width: auto; padding: 0 0 8px; text-decoration: none; }\n  .sc-notice { display: block; width: 100%; margin-bottom: 8px; padding: 8px; border: none; border-radius: 8px; background: #fff; color: #065f46; font-size: 12px; font-weight: 800; cursor: pointer; }\n  .sc-label { display: block; color: #fff; font-size: 12px; font-weight: 700; margin: 0 0 3px; }\n  .sc-input { display: block; width: 100%; box-sizing: border-box; background: #fff; color: #111; border: 2px solid transparent; border-radius: 8px; padding: 6px 10px; font-size: 16px; margin-bottom: 8px; outline: none; min-height: 36px; }\n  .sc-input:focus { border-color: var(--gold); }\n  .sc-input-invalid { border-color: #ef4444; }\n  .sc-hint-strong { font-weight: 700; color: #fde68a; }\n    border: 2px dashed rgba(255,255,255,0.65); border-radius: 14px; background: rgba(255,255,255,0.1); color: #fff; font-size: 12.5px; font-weight: 700; }\n  .sc-wrap div.sc-error { background: #fef2f2 !important; color: #b91c1c !important; -webkit-text-fill-color: #b91c1c; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 700; margin: 0 0 8px; }\n  .sc-submit { width: 100%; padding: 9px; border: none; border-radius: 8px; background: var(--grad-gold); color: #000; font-weight: 800; font-size: 13px; cursor: pointer; }\n  .sc-submit:disabled { opacity: .6; cursor: wait; }\n  /* ---- লাইভ চ্যাট: পুরো স্ক্রিন, WhatsApp-এর মতো ---- */\n  /* উচ্চতা --sc-vh থেকে (JS visualViewport দিয়ে বসায়) — কিবোর্ড খুললে লেখার ঘর কিবোর্ডের ঠিক ওপরে থাকে, পাতা লাফায় না */\n  .sc-wrap .sc-full { position: fixed; left: 0; right: 0; top: 0; height: var(--sc-vh, 100dvh); z-index: 1200; display: flex; flex-direction: column; background: var(--bg-main, #0b141a); }\n  .sc-top { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 8px 12px; padding-top: calc(8px + env(safe-area-inset-top)); background: var(--bg-surface, #1f2c34); border-bottom: 1px solid var(--border-glass); }\n  .sc-wrap .sc-top-back { flex: 0 0 auto; width: 40px; height: 40px; min-height: 0; border-radius: 50%; border: none; background-color: transparent !important; color: var(--text-main); font-size: 22px; line-height: 1; cursor: pointer; }\n  .sc-top-avatar { flex: 0 0 40px; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px; background: var(--grad-primary); }\n  .sc-top-info { flex: 1; min-width: 0; }\n  .sc-top-name { color: var(--text-main); font-weight: 800; font-size: 16px; line-height: 1.2; }\n  .sc-top-status { color: var(--text-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n  .sc-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }\n  .sc-messages { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; }\n  .sc-msg { display: flex; margin-top: 6px; }\n  .sc-msg.sc-in { justify-content: flex-start; }\n  .sc-msg.sc-out { justify-content: flex-end; }\n  .sc-bubble { max-width: 80%; padding: 6px 9px 4px; border-radius: 10px; box-shadow: 0 1px 1px rgba(0,0,0,.25); }\n  .sc-in .sc-bubble { background: rgba(255,255,255,0.12); color: var(--text-main); border-top-left-radius: 2px; }\n  .sc-out .sc-bubble { background: #005c4b; color: #e9edef; border-top-right-radius: 2px; }\n  .sc-bubble-text { margin: 0; font-size: 15px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }\n  .sc-bubble-media { display: block; max-width: 100%; width: 240px; border-radius: 8px; margin-bottom: 4px; cursor: pointer; }\n  .sc-bubble-time { display: block; text-align: right; font-size: 10.5px; opacity: .7; margin-top: 2px; }\n  .sc-compose { flex: 0 0 auto; padding: 6px 8px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); background: var(--bg-surface, #1f2c34); border-top: 1px solid var(--border-glass); }\n  .sc-row { display: flex; gap: 8px; align-items: center; }\n  /* ১৬px — এর কম হলে iPhone লেখার ঘরে চাপলেই পাতা জুম করে বড় হয়ে যায় */\n  .sc-text { flex: 1; min-width: 0; height: 42px; background: rgba(255,255,255,0.08); border: 1px solid var(--border-glass); border-radius: 21px; padding: 0 14px; color: var(--text-main); font-size: 16px; outline: none; }\n  .sc-wrap .sc-send { flex: 0 0 auto; width: 42px; height: 42px; min-height: 0; padding: 0; border-radius: 50%; border: none; background: var(--grad-gold) !important; color: #000; font-size: 18px; font-weight: 800; cursor: pointer; }\n  html.sc-chat-open, html.sc-chat-open body { overflow: hidden; }\n  /* style.css-এর গ্লোবাল `button { background-color: লাল !important }` সেকেন্ডারি বাটনে প্রযোজ্য নয় */\n  .sc-wrap .sc-link { min-height: 0; background-color: transparent !important; border: none; }\n  .sc-wrap .sc-notice { background-color: #fff !important; }\n  /* থিমের গ্লোবাল `color/-webkit-text-fill-color: #fff !important` সাদা বক্সের লেখা অদৃশ্য করে দেয় */\n  body .sc-wrap #report-form input.sc-input { background-color: #fff !important; color: #111 !important; -webkit-text-fill-color: #111 !important; caret-color: #111; color-scheme: light; }\n  body .sc-wrap #report-form input.sc-input::placeholder { color: #9ca3af !important; -webkit-text-fill-color: #9ca3af !important; }\n  body .sc-wrap #report-form #report-error { color: #b91c1c !important; -webkit-text-fill-color: #b91c1c !important; }\n  body .sc-wrap #report-panel #new-reply-notice { color: #065f46 !important; -webkit-text-fill-color: #065f46 !important; }\n  /* লাইট মোডেও পেজের পটভূমি সবুজ থাকে — শিরোনাম ও স্ট্যাটাস সাদা রাখা হয় */\n  body.light-mode .sc-wrap .sc-title { color: #fff !important; -webkit-text-fill-color: #fff !important; }\n  .sc-wrap .sc-preview-clear { min-height: 0; background-color: transparent !important; }\n</style>\n\n<script src=\"/socket.io/socket.io.js\"></script>\n  <script src=\"/js/socket-client.js\"></script>\n<script src=\"/js/content-filter.js\"></script>\n";
+            out += "\n<script type=\"application/json\" id=\"chatConfig\">";
+            out += &(json_safe({
+                let mut cats_json = serde_json::Map::new();
+                for (key,c) in &cats {
+                    cats_json.insert(key.clone(), json!({"title": format!("{} {}", string_of(c.get("icon")), t(&text(get(c,"labelKey")))),
+                        "form": truthy(get(c,"form")), "required": if truthy(get(c,"required")) { get(c,"required").clone() } else { json!([]) }}));
+                }
+                let mut t_json = serde_json::Map::new();
+                for k in ["chat_status_waiting","chat_status_connected","chat_status_resolved"] {
+                    if let Some(v) = table.get(k) { t_json.insert(k.into(), v.clone()); }
+                }
+                for k in ["chat_report_invalid","chat_report_required","chat_report_failed","chat_report_duplicate"] {
+                    t_json.insert(k.into(), json!(t(k)));
+                }
+                json!({"userId": get(get(l,"user"),"id"), "categories": Value::Object(cats_json), "t": Value::Object(t_json)})
+            }));
+            out += "</script>\n<script src=\"/js/profile-chat.js\"></script>\n\n";
+            out += &(inc(root,l,lang,stamp,"navbar",json!({})));
+            out += "\n";
+            out += &(inc(root,l,lang,stamp,"bottom-nav",json!({})));
+            out += "\n";
+        }
+        "profile-login-history" => {
+            out += &(inc(root,l,lang,stamp,"head",json!({})));
+            out += "\n<style nonce=\"";
+            out += &(esc(get(l,"cspNonce")));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz77-1 { padding: 15px; padding-bottom: 100px; }\n  .dz77-2 { color: var(--text-main); text-decoration: none; width: 40px; height: 40px; background: rgba(255,255,255,0.05); border-radius: 50%; display: flex; align-items: center; justify-content: center; }\n  .dz77-3 { color: var(--text-main); font-size: 20px; font-weight: 800; }\n  .dz77-4 { background: var(--bg-card); border: 1px solid var(--border-glass); border-radius: 14px; padding: 14px 16px; }\n  .dz77-5 { color: var(--text-main); font-size: 13px; font-weight: 700; }\n  .dz77-6 { color: var(--text-muted); font-size: 11px; margin-top: 6px; }\n  .dz77-7 { background: rgba(245,158,11,0.15); color: var(--text-accent); font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 20px; white-space: nowrap; }\n  .dz77-8 { color: var(--text-muted); font-size: 11px; margin-top: 8px; text-align: right; }\n  .dz77-9 { text-align: center; padding: 40px 0; color: var(--text-muted); font-size: 13px; }\n  .dz77-10 { flex: 1; text-align: center; background: var(--bg-card); border: 1px solid var(--border-glass); color: var(--text-main); padding: 12px; border-radius: 12px; font-size: 12px; font-weight: 700; text-decoration: none; }\n  .dz77-11 { flex: 1; text-align: center; background: var(--grad-gold); color: #000; padding: 12px; border-radius: 12px; font-size: 12px; font-weight: 800; text-decoration: none; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im78-1 { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }\n  .im78-2 { display: flex; flex-direction: column; gap: 10px; }\n  .im78-3 { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }\n  .im78-4 { display: flex; justify-content: space-between; gap: 10px; margin-top: 18px; }\n</style>\n\n\n<div class=\"container dz77-1\">\n  <div class=\"im78-1\">\n    <a class=\"dz77-2\" href=\"/profile/security\" data-back>\n      <i class=\"fas fa-chevron-left\"></i>\n    </a>\n    <h1 class=\"dz77-3\">";
+            out += &(tp(table,"login_history_title"));
+            out += "</h1>\n  </div>\n\n  ";
+            out += &(inc(root,l,lang,stamp,"flash",json!({})));
+            out += "\n\n  <div class=\"im78-2\">\n    ";
+            let logins = get(l,"logins").as_array().cloned().unwrap_or_default(); if truthy(get(l,"logins")) && !logins.is_empty() {
+            out += "\n      ";
+            for e in &logins {
+            out += "\n        <div class=\"dz77-4\">\n          <div class=\"im78-3\">\n            <div>\n              <div class=\"dz77-5\">\n                <i class=\"fas ";
+            out += &(esc(&json!(match get(e,"deviceType").as_str() { Some("Mobile")=>"fa-mobile-screen", Some("Tablet")=>"fa-tablet-screen-button", _=>"fa-desktop" })));
+            out += "\"></i>\n                ";
+            out += &(esc(get(e,"browser")));
+            out += " · ";
+            out += &(esc(get(e,"os")));
+            out += "\n              </div>\n              <div class=\"dz77-6\">";
+            out += &(esc(get(e,"ip")));
+            out += &(esc(&json!(if truthy(get(e,"location")) { format!(" · {}", text(get(e,"location"))) } else { String::new() })));
+            out += "</div>\n            </div>\n            ";
+            if truthy(get(e,"is_new_device")) {
+            out += "\n              <span class=\"dz77-7\">";
+            out += &(tp(table,"new_device_badge"));
+            out += "</span>\n            ";
+            }
+            out += "\n          </div>\n          <div class=\"dz77-8\">\n            ";
+            out += &(esc(&json!(locale_date(e.get("created_at"), lang!="bn"))));
+            out += "\n          </div>\n        </div>\n      ";
+            }
+            out += "\n    ";
+            } else if truthy(get(l,"loadError")) {
+            out += "\n      <div role=\"alert\" class=\"data-load-error-cell\">";
+            out += &(tp(table,"common_history_load_failed"));
+            out += "</div>\n    ";
+            } else {
+            out += "\n      <div class=\"dz77-9\">";
+            out += &(tp(table,"no_login_history"));
+            out += "</div>\n    ";
+            }
+            out += "\n  </div>\n\n  ";
+            if (truthy(get(l,"page")) && js_num(l.get("page")) > 1.0) || truthy(get(l,"hasMore")) {
+            out += "\n    <div class=\"im78-4\">\n      ";
+            if js_num(l.get("page")) > 1.0 {
+            out += "\n        <a class=\"dz77-10\" href=\"/profile/login-history?page=";
+            out += &(esc(&json!(num_str(js_num(l.get("page")) - 1.0))));
+            out += "\">";
+            out += &(tp(table,"back_to_page_prev"));
+            out += "</a>\n      ";
+            }
+            out += "\n      ";
+            if truthy(get(l,"hasMore")) {
+            out += "\n        <a class=\"dz77-11\" href=\"/profile/login-history?page=";
+            out += &(esc(&json!(num_str(js_num(l.get("page")) + 1.0))));
+            out += "\">";
+            out += &(tp(table,"back_to_page_next"));
+            out += "</a>\n      ";
+            }
+            out += "\n    </div>\n  ";
+            }
+            out += "\n</div>\n\n";
+            out += &(inc(root,l,lang,stamp,"navbar",json!({})));
+            out += "\n";
+            out += &(inc(root,l,lang,stamp,"bottom-nav",json!({})));
+            out += "\n";
+        }
+        "profile-loyalty" => {
+            out += &(inc(root,l,lang,stamp,"head",json!({})));
+            out += "\n<style nonce=\"";
+            out += &(esc(get(l,"cspNonce")));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz80-1 { padding: 16px; padding-bottom: 100px; max-width: 600px; margin: 0 auto; }\n  .dz80-2 { color: var(--text-main); text-decoration: none; font-size: 20px; }\n  .dz80-3 { color: var(--text-main); font-size: 18px; font-weight: bold; }\n  .dz80-4 { background: var(--grad-primary); border-radius: 16px; padding: 24px; margin-bottom: 16px; text-align: center; }\n  .dz80-5 { color: rgba(255,255,255,0.9); font-size: 13px; }\n  .dz80-6 { color: var(--text-white); font-size: 34px; font-weight: 900; }\n  .dz80-7 { color: rgba(255,255,255,0.9); font-size: 13px; margin-top: 4px; }\n  .dz80-8 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 18px; margin-bottom: 16px; }\n  .dz80-9 { color: var(--text-main); font-weight: bold; }\n  .dz80-10 { color: #f59e0b; font-size: 12px; }\n  .dz80-11 { background: rgba(255,255,255,0.1); border-radius: 20px; height: 10px; overflow: hidden; margin-bottom: 6px; }\n  .dz80-12 { color: var(--text-muted); font-size: 11px; }\n  .dz80-13 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 20px; margin-bottom: 16px; }\n  .dz80-14 { color: var(--text-main); font-weight: bold; margin-bottom: 12px; }\n  .dz80-15 { display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.04); border-radius: 10px; padding: 12px 14px; margin-bottom: 8px; }\n  .dz80-16 { color: var(--text-main); font-size: 13px; font-weight: 600; }\n  .dz80-17 { background: #10b981; color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-size: 12px; font-weight: bold; cursor: pointer; }\n  .dz80-18 { color: var(--text-main); font-weight: bold; margin-bottom: 6px; }\n  .dz80-19 { color: var(--text-muted); font-size: 12px; margin-bottom: 12px; }\n  .dz80-20 { width: 100%; background: #1e1e1e; border: 1px solid #333; color: #fff; padding: 12px; border-radius: 8px; margin-bottom: 10px; }\n  .dz80-21 { background: rgba(148,163,184,0.1); border-radius: 8px; padding: 12px; color: var(--text-muted); font-size: 13px; text-align: center; }\n  .dz80-22 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 18px; }\n  .dz80-23 { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }\n  .dz80-24 { color: var(--text-main); font-size: 13px; }\n  .dz80-25 { color: var(--text-muted); font-size: 13px; text-align: center; padding: 10px; }\n  .dz80-26 { font-size: .75rem; color: var(--text-muted); text-align: center; margin-top: 1rem; line-height: 1.6; }\n  .dz80-27 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 30px; text-align: center; color: var(--text-muted); }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im81-1 { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }\n  .im81-2 { font-size: 40px; margin-bottom: 4px; }\n  .im81-3 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }\n  .im81-4 { margin: 0; }\n  .im81-5 { width: 100%; justify-content: center; }\n</style>\n\n";
+            out += &(inc(root,l,lang,stamp,"navbar",json!({})));
+            out += "\n<div class=\"container dz80-1\">\n  ";
+            out += &(inc(root,l,lang,stamp,"flash",json!({})));
+            out += "\n\n  ";
+            if truthy(get(l,"loadError")) {
+            out += "\n    <div role=\"alert\" class=\"data-load-error\">\n      ";
+            out += &(tp(table,"common_stats_load_failed"));
+            out += "\n    </div>\n  ";
+            }
+            out += "\n\n  <div class=\"im81-1\">\n    <a class=\"dz80-2\" href=\"/profile\" data-back>←</a>\n    <h1 class=\"dz80-3\">⭐ ";
+            out += &(te("loy_title"));
+            out += "</h1>\n  </div>\n\n  ";
+            let loy = get(l,"loyalty").clone(); let en = get(l,"lang").as_str()==Some("en"); if truthy(&loy) {
+            out += "\n    <!-- পয়েন্ট কার্ড -->\n    <div class=\"dz80-4\">\n      <div class=\"im81-2\">⭐</div>\n      <div class=\"dz80-5\">";
+            out += &(te("loy_your_points"));
+            out += "</div>\n      <div class=\"dz80-6\">";
+            out += &(esc(&json!(locale_num(loy.get("points"), en))));
+            out += "</div>\n      <div class=\"dz80-7\">\n        ";
+            out += &(esc(&json!(js_replace(&t("loy_coin_value"),"{value}",&locale_num(loy.get("coinValue"), en)))));
+            out += "\n      </div>\n    </div>\n\n    <!-- VIP লেভেল প্রোগ্রেস -->\n    ";
+            let vip = get(l,"vip").clone(); if truthy(&vip) {
+            out += "\n    <div class=\"dz80-8\">\n      <div class=\"im81-3\">\n        <div class=\"dz80-9\">👑 VIP ";
+            out += &(esc(&json!(if truthy(get(&vip,"current")) { text(get(get(&vip,"current"),"name")) } else { t("digit_zero") })));
+            out += " (";
+            out += &(te("loy_level"));
+            out += " ";
+            out += &(esc(get(&vip,"level")));
+            out += ")</div>\n        <a class=\"dz80-10\" href=\"/profile/vip\">";
+            out += &(te("loy_details"));
+            out += " →</a>\n      </div>\n      <div class=\"dz80-11\">\n        <div style=\"width:";
+            out += &(esc(get(&vip,"progress")));
+            out += "%;height:100%;background:linear-gradient(90deg,#f59e0b,#fbbf24);\"></div>\n      </div>\n      <div class=\"dz80-12\">\n        ";
+            if truthy(get(&vip,"next")) {
+            out += "\n          ";
+            out += &(esc(&json!(js_replace(&t("loy_to_next"),"{value}",&locale_num(vip.get("toNext"), en)))));
+            out += "\n        ";
+            } else {
+            out += "\n          ";
+            out += &(te("loy_max_level"));
+            out += "\n        ";
+            }
+            out += "\n      </div>\n    </div>\n    ";
+            }
+            out += "\n\n    <!-- রিডেমশন শপ -->\n    <div class=\"dz80-13\">\n      <div class=\"dz80-14\">🛍️ ";
+            out += &(te("loy_redemption_shop"));
+            out += "</div>\n      ";
+            for item in [(100i64,t("loy_item_10")), (500,t("loy_item_50")), (1000,t("loy_item_100"))] {
+            out += "\n        <div class=\"dz80-15\">\n          <div>\n            <div class=\"dz80-16\">";
+            out += &(esc(&json!(item.1.clone())));
+            out += "</div>\n            <div class=\"dz80-12\">";
+            out += &(esc(&json!(js_replace(&t("loy_points_needed"),"{value}",&item.0.to_string()))));
+            out += "</div>\n          </div>\n          ";
+            if js_num(loy.get("points")) >= item.0 as f64 {
+            out += "\n            <form class=\"im81-4\" action=\"/profile/loyalty/redeem\" method=\"POST\">\n              <input type=\"hidden\" name=\"points\" value=\"";
+            out += &(esc(&json!(item.0)));
+            out += "\">\n              <button class=\"dz80-17\" type=\"submit\">";
+            out += &(te("loy_redeem"));
+            out += "</button>\n            </form>\n          ";
+            } else {
+            out += "\n            <span class=\"dz80-12\">";
+            out += &(te("loy_not_enough_points"));
+            out += "</span>\n          ";
+            }
+            out += "\n        </div>\n      ";
+            }
+            out += "\n    </div>\n\n    <!-- কাস্টম রূপান্তর -->\n    <div class=\"dz80-13\">\n      <div class=\"dz80-18\">🔄 ";
+            out += &(te("loy_custom_convert"));
+            out += "</div>\n      <div class=\"dz80-19\">\n        ";
+            out += &(esc(&json!(js_replace(&t("loy_convert_rate"),"{min}",&string_of(loy.get("minRedeem"))))));
+            out += "\n      </div>\n      ";
+            if js_num(loy.get("points")) >= js_num(loy.get("minRedeem")) {
+            out += "\n        <form action=\"/profile/loyalty/redeem\" method=\"POST\">\n          <input class=\"dz80-20\" type=\"number\" name=\"points\" placeholder=\"";
+            out += &(te("loy_convert_placeholder"));
+            out += "\" min=\"";
+            out += &(esc(get(&loy,"minRedeem")));
+            out += "\" max=\"";
+            out += &(esc(get(&loy,"points")));
+            out += "\" required>\n          <button type=\"submit\" class=\"btn btn-primary im81-5\">🔄 ";
+            out += &(te("loy_convert_button"));
+            out += "</button>\n        </form>\n      ";
+            } else {
+            out += "\n        <div class=\"dz80-21\">\n          ";
+            out += &(esc(&json!(js_replace(&t("loy_min_required"),"{min}",&string_of(loy.get("minRedeem"))))));
+            out += "\n        </div>\n      ";
+            }
+            out += "\n    </div>\n\n    <!-- হিস্ট্রি -->\n    <div class=\"dz80-22\">\n      <div class=\"dz80-14\">📜 ";
+            out += &(te("loy_history"));
+            out += "</div>\n      ";
+            let hist = get(&loy,"history").as_array().cloned().unwrap_or_default(); if truthy(get(&loy,"history")) && !hist.is_empty() {
+            out += "\n        ";
+            for h in &hist {
+            out += "\n          <div class=\"dz80-23\">\n            <div>\n              <div class=\"dz80-24\">";
+            out += &(esc(&json!(if get(h,"reason").as_str()==Some("earn") { format!("🎮 {}",t("loy_earned")) } else { format!("🔄 {}",t("loy_converted")) })));
+            out += "</div>\n              <div class=\"dz80-12\">";
+            out += &(esc(&json!(locale_day(h.get("created_at"), en))));
+            out += "</div>\n            </div>\n            <div style=\"font-size:14px;font-weight:bold;color:";
+            out += &(esc(&json!(if js_num(h.get("points")) >= 0.0 {"#10b981"} else {"#ef4444"})));
+            out += ";\">\n              ";
+            out += &(esc(&json!(if js_num(h.get("points")) >= 0.0 {"+"} else {""})));
+            out += &(esc(get(h,"points")));
+            out += "\n            </div>\n          </div>\n        ";
+            }
+            out += "\n      ";
+            } else {
+            out += "\n        <div class=\"dz80-25\">";
+            out += &(te("loy_no_history"));
+            out += "</div>\n      ";
+            }
+            out += "\n    </div>\n\n    <p class=\"dz80-26\">\n      ";
+            out += &(te("loy_info_rate"));
+            out += "<br>\n      ";
+            out += &(te("loy_info_games"));
+            out += "\n    </p>\n\n  ";
+            } else {
+            out += "\n    <div class=\"dz80-27\">\n      ";
+            out += &(te("loy_load_error"));
+            out += "\n    </div>\n  ";
+            }
+            out += "\n\n</div>\n";
+            out += &(inc(root,l,lang,stamp,"bottom-nav",json!({})));
+            out += "\n</body></html>\n";
+        }
+        "profile-missions" => {
+            out += &(inc(root,l,lang,stamp,"head",json!({})));
+            out += "\n<link rel=\"stylesheet\" href=\"/css/reward-pages.css\">\n<style nonce=\"";
+            out += &(esc(get(l,"cspNonce")));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz68-1 { padding: 16px; padding-bottom: 100px; max-width: 600px; margin: 0 auto; }\n  .dz68-2 { color: var(--text-main); text-decoration: none; font-size: 20px; }\n  .dz68-3 { color: var(--text-main); font-size: 18px; font-weight: bold; }\n  .dz68-4 { background: var(--grad-primary); border-radius: 16px; padding: 20px; margin-bottom: 16px; text-align: center; }\n  .dz68-5 { color: var(--text-white); font-size: 16px; font-weight: bold; margin-bottom: 4px; }\n  .dz68-6 { color: rgba(255,255,255,0.9); font-size: 13px; }\n  .dz68-7 { flex: 1; padding: 10px; border-radius: 10px; border: none; background: #10b981; color: #fff; font-weight: bold; font-size: 13px; cursor: pointer; }\n  .dz68-8 { flex: 1; padding: 10px; border-radius: 10px; border: none; background: rgba(255,255,255,0.08); color: var(--text-main); font-weight: bold; font-size: 13px; cursor: pointer; }\n  .dz68-9 { color: var(--text-main); font-size: 14px; font-weight: 600; }\n  .dz68-10 { color: #f59e0b; font-size: 13px; font-weight: bold; }\n  .dz68-11 { background: rgba(255,255,255,0.1); border-radius: 20px; height: 10px; overflow: hidden; margin-bottom: 6px; }\n  .dz68-12 { color: var(--text-muted); font-size: 11px; }\n  .dz68-13 { color: #10b981; font-size: 12px; font-weight: bold; }\n  .dz68-14 { margin: 0; }\n  .dz68-15 { background: #10b981; color: #fff; border: none; border-radius: 8px; padding: 6px 16px; font-size: 12px; font-weight: bold; cursor: pointer; }\n  .dz68-16 { color: var(--text-muted); font-size: 12px; }\n  .dz68-17 { background: rgba(255,255,255,0.05); border-radius: 16px; padding: 30px; text-align: center; color: var(--text-muted); }\n  .dz68-18 { font-size: .75rem; color: var(--text-muted); text-align: center; margin-top: 1rem; line-height: 1.6; }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im69-1 { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }\n  .im69-2 { font-size: 40px; margin-bottom: 8px; }\n  .im69-3 { display: flex; gap: 8px; margin-bottom: 16px; }\n  .im69-4 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }\n  .im69-5 { display: flex; justify-content: space-between; align-items: center; }\n</style>\n\n";
+            out += &(inc(root,l,lang,stamp,"navbar",json!({})));
+            out += "\n<div class=\"container dz68-1\">\n  ";
+            out += &(inc(root,l,lang,stamp,"flash",json!({})));
+            out += "\n\n  ";
+            if truthy(get(l,"loadError")) {
+            out += "\n    <div role=\"alert\" class=\"data-load-error\">\n      ";
+            out += &(tp(table,"common_stats_load_failed"));
+            out += "\n    </div>\n  ";
+            }
+            out += "\n\n  <div class=\"rw-hero\">\n    <a class=\"dz68-2\" href=\"/profile\" data-back aria-label=\"back\">←</a>\n    <span class=\"rw-av\">";
+            out += &(esc(&json!(first_upper(&json!(or(get(get(l,"user"),"username"),"?"))))));
+            out += "</span>\n    <div><div class=\"rw-nm\">";
+            out += &(esc(&json!(if truthy(get(l,"user")) { get(get(l,"user"),"username").clone() } else { json!(false) })));
+            out += "</div><div class=\"rw-bal\">৳ ";
+            out += &(esc(&json!(fmt2(&json!(if truthy(get(get(l,"user"),"coins")) { js_num(Some(get(get(l,"user"),"coins"))) } else { 0.0 }), get(l,"lang").as_str()==Some("en")))));
+            out += "</div></div>\n  </div>\n\n  ";
+
+            let en = get(l,"lang").as_str()==Some("en");
+            let mut ms_all: Vec<(Value,&str)> = Vec::new();
+            for (period_key, period_label) in [("daily","msn_daily"),("weekly","msn_weekly"),("special","msn_special")] {
+                if let Some(a) = get(get(l,"missions"),period_key).as_array() {
+                    for m in a { ms_all.push((m.clone(), period_label)); }
+                }
+            }
+            let ms_tabs: Vec<(&str,String,&str,Vec<(Value,&str)>)> = vec![
+                ("active", t("msn_tab_active"), "🚀", ms_all.iter().filter(|x| !truthy(get(&x.0,"claimed"))).cloned().collect()),
+                ("soon", t("msn_tab_soon"), "⏱", Vec::new()),
+                ("done", t("msn_tab_done"), "✔", ms_all.iter().filter(|x| truthy(get(&x.0,"claimed"))).cloned().collect()),
+            ];
+            let ms_fmt = |n: Option<&Value>| fmt2(&json!(if truthy(n.unwrap_or(&Value::Null)) { js_num(n) } else { 0.0 }), en);
+
+            out += "\n  <div class=\"rw-tabs\" role=\"tablist\">\n    ";
+            for tb in &ms_tabs {
+            out += "\n      <button class=\"mtab\" role=\"tab\" data-tab=\"";
+            out += &(esc(&json!(tb.0)));
+            out += "\"><span aria-hidden=\"true\">";
+            out += &(esc(&json!(tb.2)));
+            out += "</span> ";
+            out += &(esc(&json!(tb.1.clone())));
+            out += "</button>\n    ";
+            }
+            out += "\n  </div>\n\n  ";
+            for (ti,tb) in ms_tabs.iter().enumerate() {
+            out += "\n  <div class=\"mtab-panel ms-list\" data-panel=\"";
+            out += &(esc(&json!(tb.0)));
+            out += "\" style=\"";
+            out += &(esc(&json!(if ti==0 {""} else {"display:none;"})));
+            out += "\">\n    ";
+            if !tb.3.is_empty() {
+            out += "\n      ";
+            for x in &tb.3 { let m = &x.0;
+            out += "\n        <div class=\"ms-item\">\n          <span class=\"ms-dot\" aria-hidden=\"true\">🏃</span>\n          <div class=\"ms-card\">\n            <div class=\"ms-row\">\n              <span class=\"ms-title\">";
+            out += &(esc(&json!(if en && text(get(m,"title")).chars().any(|c| ('\u{0980}'..='\u{09fe}').contains(&c)) {
+                js_replace(&js_replace(&t(&format!("ms_auto_{}",text(get(m,"targetType")))),"{p}",&t(&format!("ms_auto_{}",text(get(m,"period"))))),"{n}",&ms_fmt(m.get("target")).trim_end_matches(".00").to_string())
+            } else { text(get(m,"title")) })));
+            out += "</span>\n              <span class=\"ms-prog\">৳ ";
+            out += &(esc(&json!(ms_fmt(m.get("progress")))));
+            out += " / ";
+            out += &(esc(&json!(ms_fmt(m.get("target")))));
+            out += "</span>\n            </div>\n            <div class=\"ms-row ms-row2\">\n              <span class=\"ms-chip\">🎁 ";
+            out += &(te("msn_bonus"));
+            out += " : ৳ ";
+            out += &(esc(&json!(ms_fmt(m.get("reward")))));
+            out += "</span>\n              <span class=\"ms-period\">";
+            out += &(esc(&json!(t(x.1))));
+            out += "</span>\n            </div>\n            <div class=\"rw-bar\"><i style=\"width:";
+            out += &(esc(get(m,"pct")));
+            out += "%\"></i></div>\n            <div class=\"ms-row\">\n              ";
+            if truthy(get(m,"claimed")) {
+            out += "\n                <span class=\"dz68-13\">✅ ";
+            out += &(te("cb_claimed"));
+            out += "</span>\n              ";
+            } else if truthy(get(m,"done")) {
+            out += "\n                <form class=\"dz68-14\" action=\"/profile/missions/claim/";
+            out += &(esc(get(m,"id")));
+            out += "\" method=\"POST\">\n                  <button class=\"rw-claimbtn\" type=\"submit\">";
+            out += &(te("msn_claim"));
+            out += "</button>\n                </form>\n              ";
+            } else {
+            out += "\n                <span class=\"dz68-16\">";
+            out += &(te("msn_in_progress"));
+            out += "</span>\n              ";
+            }
+            out += "\n              <span class=\"ms-pct\">";
+            out += &(esc(&json!(to_fixed0(js_num(m.get("pct"))))));
+            out += "%</span>\n            </div>\n          </div>\n        </div>\n      ";
+            }
+            out += "\n    ";
+            } else {
+            out += "\n      <div class=\"dz68-17\">";
+            out += &(te("msn_none"));
+            out += "</div>\n    ";
+            }
+            out += "\n  </div>\n  ";
+            }
+            out += "\n\n  <script src=\"/js/views/profile-missions.js\"></script>\n\n  <p class=\"dz68-18\">\n    ⏰ ";
+            out += &(te("msn_info_1"));
+            out += "<br>\n    ";
+            out += &(te("msn_info_2"));
+            out += "\n  </p>\n\n</div>\n";
+            out += &(inc(root,l,lang,stamp,"bottom-nav",json!({})));
+            out += "\n</body></html>\n";
+        }
+        _ => {}
+    }
+    out
+}
+
+}

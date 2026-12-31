@@ -1750,3 +1750,195 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
 }
 
 }
+
+pub(crate) mod night6 {
+//! night-batch-6 পেজসমূহ native Rust-এ; registration partials.rs-এ।
+use super::super::*;
+
+/// t.xxx (locale table-এর ঘর, <%= %> escape সহ); ঘর না থাকলে খালি
+fn tp(table: &Value, key: &str) -> String { esc(table.get(key).unwrap_or(&Value::Null)) }
+/// t.xxx-এর কাঁচা মান; ঘর না থাকলে খালি
+fn tval(table: &Value, key: &str) -> String { text(table.get(key).unwrap_or(&Value::Null)) }
+/// String(t.xxx): ঘর না থাকলে "undefined", null হলে "null"
+fn tval_undef(table: &Value, key: &str) -> String { string_of(table.get(key)) }
+/// new Date(v).toLocaleString('en-GB'|'bn-BD')
+fn gb_bn(v: Option<&Value>, en: bool) -> String { if en { gb_datetime(v) } else { locale_date(v, false) } }
+/// new Date(v).toLocaleString('en-GB'|'bn-BD', { timeZone: 'Asia/Dhaka' })
+fn dhaka_locale(v: &Value, en_gb: bool) -> String {
+    let Some(ms) = date_ms(Some(v)) else { return "Invalid Date".into() };
+    let (y, m, d, h, min, sec) = ymd_hms(ms + 6 * 3_600_000);
+    if en_gb { format!("{d:02}/{m:02}/{y}, {h:02}:{min:02}:{sec:02}") }
+    else {
+        let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+        bangla_digits(&format!("{d}/{m}/{y}, {h12}:{min:02}:{sec:02} {}", if h < 12 { "AM" } else { "PM" }))
+    }
+}
+/// admin/tickets dt(): en-GB অথবা —
+fn dt_gb(v: &Value) -> String { if truthy(v) { gb_datetime(Some(v)) } else { "—".into() } }
+/// s[0].toUpperCase()
+fn first_upper(v: &Value) -> String {
+    text(v).chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default()
+}
+/// Number(v).toLocaleString('en-US'|'bn-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+fn fmt2(v: &Value, en: bool) -> String {
+    let n = js_num(Some(v));
+    if n.is_nan() { return "NaN".into(); }
+    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
+    let s = format!("{:.2}", n.abs());
+    let (whole, frac) = s.split_once('.').unwrap_or((&s, "00"));
+    let out = format!("{}{}.{frac}", if n < 0.0 { "-" } else { "" }, group_num(whole, en));
+    if en { out } else { bangla_digits(&out) }
+}
+/// Number#toFixed(0)
+fn to_fixed0(n: f64) -> String {
+    if n.is_nan() { return "NaN".into(); }
+    if n.is_infinite() { return if n < 0.0 { "-Infinity".into() } else { "Infinity".into() }; }
+    format!("{}", (n + 0.5).floor() as i64)
+}
+/// toLocaleDateString('en-GB'|'bn-BD', { timeZone: 'Asia/Dhaka', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); ms ঢাকার সময়ে সরানো
+fn long_day(ms: i64, en: bool) -> String {
+    let (y, m, d, ..) = ymd_hms(ms);
+    let wd = ((ms.div_euclid(86_400_000) % 7) + 11) % 7;
+    if en {
+        const WD: [&str; 7] = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+        const MO: [&str; 12] = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+        format!("{}, {d} {} {y}", WD[wd as usize], MO[(m - 1) as usize])
+    } else {
+        const WD: [&str; 7] = ["রবিবার","সোমবার","মঙ্গলবার","বুধবার","বৃহস্পতিবার","শুক্রবার","শনিবার"];
+        const MO: [&str; 12] = ["জানুয়ারি","ফেব্রুয়ারি","মার্চ","এপ্রিল","মে","জুন","জুলাই","আগস্ট","সেপ্টেম্বর","অক্টোবর","নভেম্বর","ডিসেম্বর"];
+        bangla_digits(&format!("{}, {d} {}, {y}", WD[wd as usize], MO[(m - 1) as usize]))
+    }
+}
+
+/// night-batch-6 পেজসমূহ — আলাদা function, নইলে render()-এর stack frame overflow হয়
+#[inline(never)]
+pub(crate) fn render_night6(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str, table: &Value,
+                 t: &dyn Fn(&str) -> String, te: &dyn Fn(&str) -> String) -> String {
+    let mut out = String::new();
+    match name {
+        "payment-deposit" => {
+            out += &(inc(root,l,lang,stamp,"head",json!({})));
+            out += "\n<style nonce=\"";
+            out += &(esc(get(l,"cspNonce")));
+            out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Class selectors are repeated so the generated rules keep\n     the specificity the inline declarations had, without !important —\n     JS-set element.style still wins. */\n  .rt1-1.rt1-1.rt1-1 { background:#F47321; }\n  .rt1-2.rt1-2.rt1-2 { background:#D12053; }\n  .rt1-3.rt1-3.rt1-3 { background:#6C2EB5; }\n  .rt1-4.rt1-4.rt1-4 { background:#8FCB2E; }\n  .rt1-5.rt1-5.rt1-5 { background:#26A17B; }\n  .rt1-6.rt1-6.rt1-6 { margin-top:18px; }\n  .rt1-7.rt1-7.rt1-7 { color:var(--text-muted); font-size:13px; margin-bottom:10px; }\n  .rt1-8.rt1-8.rt1-8 { margin-top:14px; font-size:13px; color:var(--text-muted); }\n  .rt1-9.rt1-9.rt1-9 { font-size:12px; color:#f87171; }\n</style>\n<style nonce=\"";
+            out += &(esc(get(l,"cspNonce")));
+            out += "\">\n\n  body {\n    background-color: var(--bg-dark) !important;\n    color: var(--text-main) !important;\n    font-family: 'Hind Siliguri', sans-serif;\n  }\n  .dep-wrap { max-width: 480px; margin: 0 auto; padding-bottom: 110px; }\n  .dep-topbar {\n    background: #000; color: #fff; padding: 14px 16px; display: flex; align-items: center; gap: 14px;\n    position: sticky; top: 0; z-index: 50;\n  }\n  .dep-topbar a { color: #fff; font-size: 18px; text-decoration: none; }\n  .dep-topbar h1 { font-size: 16px; font-weight: 700; margin: 0; }\n\n  .dep-section { padding: 16px 16px 0; }\n  .dep-label { color: var(--text-muted); font-size: 13px; font-weight: 700; margin-bottom: 10px; }\n\n  .method-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }\n  .method-tile {\n    border: 2px solid var(--border-glass); border-radius: 12px; background: var(--bg-surface);\n    padding: 10px 6px; text-align: center; cursor: pointer; position: relative;\n  }\n  .method-tile.selected { border-color: #e61e26; }\n  .method-tile.selected::after {\n    content: '✓'; position: absolute; top: -1px; right: -1px; background: #e61e26; color: #fff;\n    width: 16px; height: 16px; border-radius: 0 10px 0 10px; font-size: 10px; line-height: 16px;\n  }\n  .method-icon { width: 44px; height: 44px; border-radius: 10px; margin: 0 auto 6px; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #fff; font-size: 13px; }\n  .method-name { font-size: 11px; font-weight: 700; color: var(--text-main); }\n  /* লোগো ছবি লোড হলে (has-logo) টেক্সট-ব্যাজ লুকিয়ে ছবি দেখায়; ছবি না থাকলে রঙিন টেক্সট-ব্যাজই থাকে */\n  .method-icon { overflow: hidden; }\n  .method-icon img { display: none; width: 100%; height: 100%; object-fit: contain; }\n  .method-icon.has-logo.has-logo.has-logo.has-logo { background: transparent; }\n  .method-icon.has-logo img { display: block; }\n  .method-icon.has-logo .method-txt { display: none; }\n\n  .warn-box { background: transparent; border: none; color: #e61e26; font-size: 14px; font-weight: 600; padding: 0; margin: 16px; line-height: 1.7; }\n\n  .rounded-msg-box { background: #fef2f2; color: #b91c1c; border-radius: 14px; padding: 12px 16px; font-size: 13px; font-weight: 600; margin: 16px; }\n\n  .channel-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }\n  .channel-btn {\n    border: 2px solid var(--border-glass); background: var(--bg-surface); color: var(--text-main);\n    border-radius: 10px; padding: 10px 4px; font-size: 13px; font-weight: 700; text-align: center; cursor: pointer;\n  }\n  .channel-btn.selected { background: var(--bg-surface); border-color: #e61e26; color: #e61e26; }\n\n  .amount-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 12px; }\n  .amount-btn {\n    border: 2px solid var(--border-glass); background: var(--bg-surface); color: var(--text-main);\n    border-radius: 10px; padding: 10px 2px; font-size: 12px; font-weight: 700; text-align: center; cursor: pointer;\n  }\n  .amount-btn.selected { border-color: #e61e26; color: #e61e26; }\n\n  .amount-input-wrap { position: relative; }\n  .amount-input-wrap span { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-weight: 700; color: var(--text-muted); }\n  .amount-input {\n    width: 100%; padding: 14px 14px 14px 30px; border: 2px solid var(--border-glass); border-radius: 14px;\n    background: var(--bg-surface); color: var(--text-main); font-size: 16px; font-weight: 700;\n  }\n  .amount-input:focus { outline: none; border-color: #e61e26; }\n\n  .activity-row { display: flex; align-items: center; gap: 10px; background: var(--bg-surface); border: 1px solid var(--border-glass); border-radius: 12px; padding: 12px; margin-bottom: 8px; }\n  .activity-row input[type=radio] { accent-color: #e61e26; width: 18px; height: 18px; }\n  .activity-row .amt { margin-left: auto; color: var(--text-muted); font-size: 12px; white-space: nowrap; }\n\n  .next-btn { display: block; width: calc(100% - 32px); margin: 20px 16px; background: #e61e26; color: #fff; border: none; padding: 15px; border-radius: 14px; font-size: 16px; font-weight: 800; }\n  .next-btn:active { opacity: 0.9; }\n\n  .step-2 { display: none; }\n  .trx-box { background: var(--bg-surface); border: 1px solid var(--border-glass); border-radius: 16px; padding: 18px; margin: 0 16px 16px; text-align: center; }\n  .trx-number { font-size: 26px; font-weight: 900; letter-spacing: 2px; color: var(--text-main); }\n  .copy-btn { margin-top: 10px; background: transparent; border: 1px solid var(--border-glass); color: #60a5fa; padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 700; }\n  .field-group { margin: 0 16px 16px; }\n  .field-group label { display: block; font-weight: 700; margin-bottom: 6px; font-size: 14px; }\n  .field-group input {\n    width: 100%; padding: 13px; border: 2px solid var(--border-glass); border-radius: 14px;\n    background: var(--bg-surface); color: var(--text-main); font-weight: 700;\n  }\n  .field-group input:focus { outline: none; border-color: #e61e26; }\n  .step2-btns { display: flex; gap: 10px; margin: 16px; }\n  .step2-btns button { flex: 1; padding: 15px; border-radius: 14px; font-weight: 800; font-size: 15px; border: none; }\n  .btn-back { background: var(--bg-surface); color: var(--text-main); border: 1px solid var(--border-glass) !important; }\n  .btn-submit { background: #e61e26; color: #fff; flex: 2 !important; }\n  .method-sub { font-size: 10px; font-weight: 800; letter-spacing: .4px; margin-top: 2px; padding: 1px 8px; border-radius: 999px; display: inline-block; }\n  .method-sub.agent { background: rgba(59,130,246,.15); color: #3b82f6; }\n  .method-sub.merchant { background: rgba(16,185,129,.15); color: #059669; }\n  .method-tile[hidden] { display: none; }\n  .method-sub.personal { background: rgba(230,30,38,.12); color: #e61e26; }\n  .next-btn[disabled] { opacity: .5; cursor: not-allowed; }\n</style>\n<link rel=\"stylesheet\" href=\"/css/payment-pages.css?v=";
+            out += &(esc(&json!(or(get(l,"assetVersion"),"dev"))));
+            out += "\">\n\n<div class=\"dep-wrap\">\n  <div class=\"dep-topbar\">\n    <a href=\"/profile\" data-back><i class=\"fas fa-chevron-left\"></i></a>\n    <h1>";
+            out += &(tp(table,"dp_title"));
+            out += "</h1>\n  </div>\n\n  ";
+            out += &(inc(root,l,lang,stamp,"flash",json!({})));
+            out += "\n\n  ";
+            if truthy(get(l,"loadError")) {
+            out += "\n    <!-- payment_methods ক্যোয়ারি ব্যর্থ হলে: আগে পেজ payNumber ছাড়াই নীরবে\n         রেন্ডার হতো, ইউজার বুঝতে পারত না কেন নম্বর নেই। -->\n    <div id=\"methodError\" class=\"rounded-msg-box dep-section\" role=\"alert\">\n      <i class=\"fas fa-triangle-exclamation\"></i> ";
+            out += &(te("payment_methods_load_error"));
+            out += "\n    </div>\n  ";
+            }
+            out += "\n\n  <form action=\"/payment/deposit\" method=\"POST\" id=\"depositForm\">\n    <input type=\"hidden\" name=\"method\" id=\"methodInput\" value=\"nagad\">\n\n    <div id=\"step1\">\n      <div class=\"dep-section\">\n        <div class=\"dep-label\">";
+            out += &(tp(table,"dp_mode_label"));
+            out += "</div>\n        <div class=\"method-grid\" id=\"methodGrid\">\n          <div class=\"method-tile selected\" data-method=\"nagad\" data-type=\"agent\">\n            <div class=\"method-icon rt1-1\"><span class=\"method-txt\">";
+            out += &(tp(table,"dp_cash_label"));
+            out += "</span><img src=\"/images/nagad.png\" alt=\"Nagad\"></div>\n            <div class=\"method-name\">NAGAD</div>\n            <div class=\"method-sub agent\">Agent</div>\n          </div>\n          <div class=\"method-tile\" data-method=\"bkash\" data-type=\"agent\">\n            <div class=\"method-icon rt1-2\"><span class=\"method-txt\">bK</span><img src=\"/images/bkash.png\" alt=\"Bkash\"></div>\n            <div class=\"method-name\">Bkash</div>\n            <div class=\"method-sub agent\">Agent</div>\n          </div>\n          <div class=\"method-tile\" data-method=\"rocket\" data-type=\"agent\">\n            <div class=\"method-icon rt1-3\"><span class=\"method-txt\">RK</span><img src=\"/images/rocket.png\" alt=\"Rocket\"></div>\n            <div class=\"method-name\">ROCKET</div>\n            <div class=\"method-sub agent\">Agent</div>\n          </div>\n          <div class=\"method-tile\" data-method=\"upay\" data-type=\"agent\">\n            <div class=\"method-icon rt1-4\"><span class=\"method-txt\">Up</span><img src=\"/images/upay.png\" alt=\"Upay\"></div>\n            <div class=\"method-name\">Upay</div>\n            <div class=\"method-sub agent\">Agent</div>\n          </div>\n          <div class=\"method-tile\" data-method=\"nagad\" data-type=\"personal\">\n            <div class=\"method-icon rt1-1\"><span class=\"method-txt\">SM</span><img src=\"/images/nagad.png\" alt=\"Nagad\"></div>\n            <div class=\"method-name\">Send Money<br>Nagad</div>\n            <div class=\"method-sub personal\">Personal</div>\n          </div>\n          <div class=\"method-tile\" data-method=\"bkash\" data-type=\"personal\">\n            <div class=\"method-icon rt1-2\"><span class=\"method-txt\">SM</span><img src=\"/images/bkash.png\" alt=\"Bkash\"></div>\n            <div class=\"method-name\">Send Money<br>Bkash</div>\n            <div class=\"method-sub personal\">Personal</div>\n          </div>\n          ";
+            out += "\n          ";
+            for m in [("nagad","Nagad","rt1-1"),("bkash","Bkash","rt1-2"),("rocket","Rocket","rt1-3"),("upay","Upay","rt1-4")] {
+            out += "\n          <div class=\"method-tile\" data-method=\"";
+            out += &(esc(&json!(m.0)));
+            out += "\" data-type=\"merchant\" hidden>\n            <div class=\"method-icon ";
+            out += &(esc(&json!(m.2)));
+            out += "\"><span class=\"method-txt\">PM</span><img src=\"/images/";
+            out += &(esc(&json!(m.0)));
+            out += ".png\" alt=\"";
+            out += &(esc(&json!(m.1)));
+            out += "\"></div>\n            <div class=\"method-name\">Payment<br>";
+            out += &(esc(&json!(m.1)));
+            out += "</div>\n            <div class=\"method-sub merchant\">Merchant</div>\n          </div>\n          ";
+            }
+            out += "\n          <div class=\"method-tile\" data-method=\"crypto\">\n            <div class=\"method-icon rt1-5\"><span class=\"method-txt\">₮</span><img src=\"/images/usdt.png\" alt=\"USDT\"></div>\n            <div class=\"method-name\">USDT<br>+5%</div>\n          </div>\n        </div>\n      </div>\n\n      <div class=\"warn-box\">\n        ";
+            out += &(te("dep_xfer_1"));
+            out += "<span id=\"methodLabelText\">Nagad</span>";
+            out += &(te("dep_xfer_2"));
+            out += "\n        ";
+            out += &(tp(table,"dp_trx_warning"));
+            out += "\n      </div>\n\n      <div class=\"dep-section\">\n        <div class=\"dep-label\">";
+            out += &(tp(table,"dp_channel_label"));
+            out += "</div>\n        <div class=\"channel-grid\" id=\"channelGrid\"></div>\n      </div>\n\n      <div class=\"dep-section rt1-6\">\n        <div class=\"dep-label\">";
+            out += &(tp(table,"dp_amount_label"));
+            out += "</div>\n        <div class=\"amount-grid\" id=\"amountGrid\">\n          ";
+            let min_dep = js_num(l.get("minDeposit")); for amt in [100i64,200,300,500,1000,3000,5000,10000,20000,30000,50000].into_iter().filter(|a| *a as f64 >= min_dep) {
+            out += "\n            <div class=\"amount-btn ";
+            out += &(esc(&json!(if amt==200 {"selected"} else {""})));
+            out += "\" data-amt=\"";
+            out += &(esc(&json!(amt)));
+            out += "\">";
+            out += &(esc(&json!(locale_num(Some(&json!(amt)), true))));
+            out += "</div>\n          ";
+            }
+            out += "\n        </div>\n        <div class=\"amount-input-wrap\">\n          <span>৳</span>\n          <input type=\"number\" name=\"amount\" id=\"amountInput\" class=\"amount-input\" value=\"";
+            out += &(esc(&json!(num_str(200f64.max(min_dep)))));
+            out += "\" min=\"";
+            out += &(esc(get(l,"minDeposit")));
+            out += "\" max=\"";
+            out += &(esc(&json!(num_str(50000f64.max(min_dep)))));
+            out += "\" placeholder=\"";
+            out += &(esc(&json!(locale_num(Some(&json!(min_dep)), true))));
+            out += " - ";
+            out += &(esc(&json!(locale_num(Some(&json!(50000f64.max(min_dep))), true))));
+            out += "\" required>\n        </div>\n        ";
+            if js_num(l.get("feePct")) > 0.0 {
+            out += "<p class=\"rt1-8\">";
+            out += &(esc(&json!(js_replace(&t("payment_fee_note_deposit"),"{value}",&string_of(l.get("feePct"))))));
+            out += "</p>";
+            }
+            out += "\n      </div>\n\n      <div class=\"dep-section rt1-6\">\n        <div class=\"dep-label\">";
+            out += &(tp(table,"dp_activity_label"));
+            out += "</div>\n        <label class=\"activity-row\">\n          <input type=\"radio\" name=\"want_bonus_choice\" value=\"bonus\">\n          <span>";
+            out += &(esc(&json!(if strict_eq(l.get("bonusPct"), Some(&json!(100))) { tval(table,"dp_first_bonus") }
+                else { js_replace(&tval_undef(table,"dp_repeat_bonus"),"{pct}",&if l.get("bonusPct").is_some() { string_of(l.get("bonusPct")) } else { "50".into() }) })));
+            out += "</span>\n          <span class=\"amt\">≥ ৳ 100.00</span>\n        </label>\n        <label class=\"activity-row\">\n          <input type=\"radio\" name=\"want_bonus_choice\" value=\"none\" checked>\n          <span>";
+            out += &(tp(table,"dp_no_promo"));
+            out += "</span>\n        </label>\n        <input type=\"hidden\" name=\"want_bonus\" id=\"wantBonusHidden\" value=\"no\">\n      </div>\n\n      <button type=\"button\" class=\"next-btn\" id=\"depNextBtn\">";
+            out += &(tp(table,"dp_next_btn"));
+            out += "</button>\n    </div>\n\n    <div id=\"step2\" class=\"step-2\">\n      <div class=\"trx-box\">\n        <p class=\"rt1-7\">";
+            out += &(tp(table,"dp_send_to_number"));
+            out += "</p>\n        <div class=\"trx-number\" id=\"displayNumber\">—</div>\n        <button type=\"button\" id=\"depCopyBtn\" class=\"copy-btn\"><i class=\"far fa-copy\"></i> ";
+            out += &(tp(table,"dp_copy_btn"));
+            out += "</button>\n        <p class=\"rt1-8\">📲 <b id=\"selectedMethodName\">Nagad</b> <span id=\"selectedTypeName\">Agent</span></p>\n        <p class=\"rt1-9\" id=\"depSendHint\" data-agent=\"";
+            out += &(tp(table,"dp_cashout_then_fill"));
+            out += "\" data-personal=\"";
+            out += &(tp(table,"dp_send_then_fill"));
+            out += "\" data-merchant=\"";
+            out += &(tp(table,"dp_payment_then_fill"));
+            out += "\">";
+            out += &(tp(table,"dp_cashout_then_fill"));
+            out += "</p>\n      </div>\n\n      <div class=\"field-group\">\n        <label>";
+            out += &(tp(table,"dp_trx_label"));
+            out += "</label>\n        <input type=\"text\" name=\"transaction_id\" placeholder=\"";
+            out += &(tp(table,"dp_trx_placeholder"));
+            out += "\" required>\n      </div>\n      <div class=\"field-group\">\n        <label>";
+            out += &(tp(table,"dp_your_number_label"));
+            out += "</label>\n        <input type=\"text\" name=\"account_number\" placeholder=\"01XXXXXXXXX\" required>\n      </div>\n\n      <div class=\"step2-btns\">\n        <button type=\"button\" class=\"btn-back\" id=\"depBackBtn\">";
+            out += &(tp(table,"dp_back_btn"));
+            out += "</button>\n        <button type=\"submit\" class=\"btn-submit\" id=\"depSubmitBtn\">";
+            out += &(tp(table,"dp_submit_btn"));
+            out += "</button>\n      </div>\n    </div>\n  </form>\n</div>\n\n<script nonce=\"";
+            out += &(esc(get(l,"cspNonce")));
+            out += "\">\n  // নম্বরের একমাত্র উৎস: অ্যাডমিনের payment_methods (সার্ভার-রেন্ডার করা প্রাথমিক তালিকা,\n  // এরপর /payment/deposit/methods থেকে নিয়মিত রিফ্রেশ — অ্যাডমিন নম্বর যোগ/বদলালে\n  // পেজ রিলোড ছাড়াই কয়েক সেকেন্ডে ইউজারের স্ক্রিনে আপডেট হয়)।\n  var ACCOUNTS = ";
+            out += &(js_json(&if truthy(get(l,"accounts")) { get(l,"accounts").clone() } else { json!([]) }).replace('<', "\\u003c"));
+            out += ";\n  var METHOD_LABELS = { nagad: 'Nagad', bkash: 'Bkash', rocket: 'Rocket', upay: 'Upay', crypto: 'USDT' };\n  var TYPE_LABELS = { agent: 'Agent', personal: 'Personal', merchant: 'Merchant' };\n  var current = { method: 'nagad', type: 'agent' };\n  var selectedAccountId = null;\n  var REFRESH_MS = 15000;\n\n  function accountsFor(method, type) {\n    return (Array.isArray(ACCOUNTS) ? ACCOUNTS : []).filter(function (a) {\n      if (!a || a.method !== method) return false;\n      // crypto-র কোনো Agent/Personal ধারণা নেই — যেকোনো টাইপ চলবে\n      return method === 'crypto' || a.accountType === type;\n    });\n  }\n\n  function setNumberText(text) {\n    var disp = document.getElementById('displayNumber');\n    if (disp) disp.textContent = text;\n  }\n\n  function renderAccounts() {\n    var grid = document.getElementById('channelGrid');\n    var nextBtn = document.getElementById('depNextBtn');\n    var list = accountsFor(current.method, current.type);\n    document.querySelectorAll('.method-tile[data-type=\"merchant\"]').forEach(function (tile) {\n      tile.hidden = accountsFor(tile.getAttribute('data-method'), 'merchant').length === 0;\n    });\n\n    if (grid) grid.innerHTML = '';\n\n    if (list.length === 0) {\n      selectedAccountId = null;\n      setNumberText('—');\n      if (nextBtn) nextBtn.disabled = true;\n      if (grid) {\n        var msg = document.createElement('div');\n        msg.style.cssText = 'grid-column:1/-1; color:var(--text-muted); font-size:12px; padding:8px 0;';\n        msg.textContent = '";
+            out += &(tp(table,"dp_no_channel"));
+            out += "';\n        grid.appendChild(msg);\n      }\n      return;\n    }\n\n    // আগে বেছে নেওয়া নম্বর এখনো active থাকলে সেটাই রাখি, না হলে প্রথমটা\n    var selected = list.filter(function (a) { return a.id === selectedAccountId; })[0] || list[0];\n    selectedAccountId = selected.id;\n    setNumberText(selected.accountNumber || '—');\n    if (nextBtn) nextBtn.disabled = false;\n\n    // একাধিক নম্বর থাকলেই কেবল বাছাইয়ের বাটন দেখাই\n    if (grid && list.length > 1) {\n      list.forEach(function (a, idx) {\n        var btn = document.createElement('div');\n        btn.className = 'channel-btn' + (a.id === selectedAccountId ? ' selected' : '');\n        btn.textContent = a.accountName || ('#' + (idx + 1) + ' ••' + String(a.accountNumber || '').slice(-3));\n        btn.addEventListener('click', function () {\n          selectedAccountId = a.id;\n          renderAccounts();\n        });\n        grid.appendChild(btn);\n      });\n    }\n  }\n\n  function selectMethod(method, type, el) {\n    current.method = method;\n    current.type = type || 'agent';\n    document.querySelectorAll('.method-tile').forEach(function (t) { t.classList.remove('selected'); });\n    el.classList.add('selected');\n    var label = METHOD_LABELS[method] || method;\n    var typeLabel = method === 'crypto' ? '' : (TYPE_LABELS[current.type] || '');\n    document.getElementById('methodLabelText').textContent = label;\n    document.getElementById('selectedMethodName').textContent = label;\n    var typeEl = document.getElementById('selectedTypeName');\n    if (typeEl) typeEl.textContent = typeLabel;\n    // এজেন্ট নাম্বারে Cash Out, পার্সোনাল (আর ক্রিপ্টো)-তে Send Money/পাঠান\n    var hintEl = document.getElementById('depSendHint');\n    if (hintEl) hintEl.textContent = hintEl.getAttribute(method === 'crypto' ? 'data-personal' : 'data-' + current.type) || hintEl.textContent;\n    document.getElementById('methodInput').value = method; // method was previously never sent in the POST body\n    selectedAccountId = null;\n    try { renderAccounts(); } catch (e) { /* UI silently skipped */ }\n  }\n\n  function refreshAccounts() {\n    fetch('/payment/deposit/methods', {\n      credentials: 'same-origin',\n      cache: 'no-store',\n      headers: { 'Accept': 'application/json' }\n    })\n      .then(function (r) { return r.ok ? r.json() : null; })\n      .then(function (d) {\n        if (d && d.success && Array.isArray(d.methods)) {\n          ACCOUNTS = d.methods;\n          renderAccounts();\n        }\n      })\n      .catch(function () { /* নেটওয়ার্ক ব্যর্থ হলে আগের তালিকাই থাকবে */ });\n  }\n\n  document.addEventListener('DOMContentLoaded', function(){\n    // ==================== প্রতিটা ফিচার আলাদাভাবে বাইন্ড করা হচ্ছে ====================\n    // আগে সব কটা হ্যান্ডলার একটাই try ছাড়া ব্লকে পরপর বাঁধা হতো — শুরুর দিকে\n    // renderChannels('nagad') বা যেকোনো একটা getElementById কল ব্যর্থ/থ্রো\n    // করলে (যেমন অপ্রত্যাশিত payment_channels ডেটা শেপ) পুরো\n    // DOMContentLoaded কলব্যাক থেমে যেত, ফলে নিচের method-tile, amount-btn,\n    // এবং depNextBtn — এই তিনটার কোনোটাই আর বাইন্ড হতো না। ইউজারের কাছে এটা\n    // দেখাত যেন পেমেন্ট মেথড ট্যাপ, অ্যামাউন্ট সিলেক্ট, আর Next বাটন —\n    // তিনটাই একসাথে \"কাজ করছে না\"। প্রতিটা ব্লক এখন নিজের try/catch-এ\n    // আলাদা, তাই একটা ব্যর্থ হলেও বাকিগুলো ঠিকই কাজ করবে।\n    try { renderAccounts(); } catch (e) { console.error('renderAccounts init error:', e); }\n    try {\n      setInterval(refreshAccounts, REFRESH_MS);\n      document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshAccounts(); });\n      window.addEventListener('focus', refreshAccounts);\n    } catch (e) { console.error('refresh bind error:', e); }\n\n    try {\n      document.querySelectorAll('.method-icon img').forEach(function(img){\n        var ok = function(){ img.parentNode.classList.add('has-logo'); };\n        if (img.complete && img.naturalWidth > 0) ok();\n        else img.addEventListener('load', ok);\n      });\n    } catch (e) { console.error('logo init error:', e); }\n\n    try {\n      document.querySelectorAll('.method-tile').forEach(function(tile){\n        tile.addEventListener('click', function(){\n          selectMethod(tile.getAttribute('data-method'), tile.getAttribute('data-type'), tile);\n        });\n      });\n    } catch (e) { console.error('method-tile bind error:', e); }\n\n    try {\n      document.querySelectorAll('input[name=\"want_bonus_choice\"]').forEach(function(radio){\n        radio.addEventListener('click', function(){\n          document.getElementById('wantBonusHidden').value = radio.value === 'bonus' ? 'yes' : 'no';\n        });\n      });\n    } catch (e) { console.error('bonus radio bind error:', e); }\n\n    try {\n      document.querySelectorAll('.amount-btn').forEach(function(b){\n        b.addEventListener('click', function(){\n          document.getElementById('amountInput').value = b.getAttribute('data-amt');\n          document.querySelectorAll('.amount-btn').forEach(function(x){ x.classList.remove('selected'); });\n          b.classList.add('selected');\n        });\n      });\n    } catch (e) { console.error('amount-btn bind error:', e); }\n\n    try {\n      var nextBtn = document.getElementById('depNextBtn');\n      if (nextBtn) nextBtn.addEventListener('click', function(){\n        var amt = document.getElementById('amountInput').value;\n        if (!amt || amt < ";
+            out += &(esc(&json!(num_str(min_dep))));
+            out += ") { if (window.Bet420UI) window.Bet420UI.notify(";
+            out += &(js_json(&json!(js_replace(&tval_undef(table,"dp_min_amount_alert"),"{value}",&string_of(l.get("minDeposit"))))).replace('<', "\\u003c"));
+            out += ", 'error', 5000); return; }\n        document.getElementById('step1').style.display = 'none';\n        document.getElementById('step2').style.display = 'block';\n        window.scrollTo(0,0);\n      });\n    } catch (e) { console.error('next-btn bind error:', e); }\n\n    try {\n      var backBtn = document.getElementById('depBackBtn');\n      if (backBtn) backBtn.addEventListener('click', function(){\n        document.getElementById('step1').style.display = 'block';\n        document.getElementById('step2').style.display = 'none';\n      });\n    } catch (e) { console.error('back-btn bind error:', e); }\n\n    try {\n      var copyBtn = document.getElementById('depCopyBtn');\n      if (copyBtn) copyBtn.addEventListener('click', function(){\n        var num = document.getElementById('displayNumber').textContent;\n        navigator.clipboard.writeText(num).then(function(){ if (window.Bet420UI) window.Bet420UI.notify(";
+            out += &(js_json(&json!(tval_undef(table,"dp_number_copied"))).replace('<', "\\u003c"));
+            out += " + num, 'success'); });\n      });\n    } catch (e) { console.error('copy-btn bind error:', e); }\n  });\n</script>\n\n";
+            out += &(inc(root,l,lang,stamp,"bottom-nav",json!({})));
+            out += "\n</body></html>\n";
+        }
+        _ => {}
+    }
+    out
+}
+
+}

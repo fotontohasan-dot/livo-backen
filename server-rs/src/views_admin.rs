@@ -5531,3 +5531,2900 @@ pub(crate) fn page(root: &Path, name: &str, l: &Value, locals_json: &str, lang: 
 }
 
 }
+
+pub(crate) mod night6 {
+//! night-batch-6 পেজসমূহ native Rust-এ; registration partials.rs-এ।
+use super::super::*;
+
+/// t.xxx (locale table-এর ঘর, <%= %> escape সহ); ঘর না থাকলে খালি
+fn tp(table: &Value, key: &str) -> String { esc(table.get(key).unwrap_or(&Value::Null)) }
+/// t.xxx-এর কাঁচা মান; ঘর না থাকলে খালি
+fn tval(table: &Value, key: &str) -> String { text(table.get(key).unwrap_or(&Value::Null)) }
+/// String(t.xxx): ঘর না থাকলে "undefined", null হলে "null"
+fn tval_undef(table: &Value, key: &str) -> String { string_of(table.get(key)) }
+/// new Date(v).toLocaleString('en-GB'|'bn-BD')
+fn gb_bn(v: Option<&Value>, en: bool) -> String { if en { gb_datetime(v) } else { locale_date(v, false) } }
+/// new Date(v).toLocaleString('en-GB'|'bn-BD', { timeZone: 'Asia/Dhaka' })
+fn dhaka_locale(v: &Value, en_gb: bool) -> String {
+    let Some(ms) = date_ms(Some(v)) else { return "Invalid Date".into() };
+    let (y, m, d, h, min, sec) = ymd_hms(ms + 6 * 3_600_000);
+    if en_gb { format!("{d:02}/{m:02}/{y}, {h:02}:{min:02}:{sec:02}") }
+    else {
+        let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+        bangla_digits(&format!("{d}/{m}/{y}, {h12}:{min:02}:{sec:02} {}", if h < 12 { "AM" } else { "PM" }))
+    }
+}
+/// admin/tickets dt(): en-GB অথবা —
+fn dt_gb(v: &Value) -> String { if truthy(v) { gb_datetime(Some(v)) } else { "—".into() } }
+/// s[0].toUpperCase()
+fn first_upper(v: &Value) -> String {
+    text(v).chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default()
+}
+/// Number(v).toLocaleString('en-US'|'bn-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+fn fmt2(v: &Value, en: bool) -> String {
+    let n = js_num(Some(v));
+    if n.is_nan() { return "NaN".into(); }
+    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
+    let s = format!("{:.2}", n.abs());
+    let (whole, frac) = s.split_once('.').unwrap_or((&s, "00"));
+    let out = format!("{}{}.{frac}", if n < 0.0 { "-" } else { "" }, group_num(whole, en));
+    if en { out } else { bangla_digits(&out) }
+}
+/// Number#toFixed(0)
+fn to_fixed0(n: f64) -> String {
+    if n.is_nan() { return "NaN".into(); }
+    if n.is_infinite() { return if n < 0.0 { "-Infinity".into() } else { "Infinity".into() }; }
+    format!("{}", (n + 0.5).floor() as i64)
+}
+/// toLocaleDateString('en-GB'|'bn-BD', { timeZone: 'Asia/Dhaka', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); ms ঢাকার সময়ে সরানো
+fn long_day(ms: i64, en: bool) -> String {
+    let (y, m, d, ..) = ymd_hms(ms);
+    let wd = ((ms.div_euclid(86_400_000) % 7) + 11) % 7;
+    if en {
+        const WD: [&str; 7] = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+        const MO: [&str; 12] = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+        format!("{}, {d} {} {y}", WD[wd as usize], MO[(m - 1) as usize])
+    } else {
+        const WD: [&str; 7] = ["রবিবার","সোমবার","মঙ্গলবার","বুধবার","বৃহস্পতিবার","শুক্রবার","শনিবার"];
+        const MO: [&str; 12] = ["জানুয়ারি","ফেব্রুয়ারি","মার্চ","এপ্রিল","মে","জুন","জুলাই","আগস্ট","সেপ্টেম্বর","অক্টোবর","নভেম্বর","ডিসেম্বর"];
+        bangla_digits(&format!("{}, {d} {}, {y}", WD[wd as usize], MO[(m - 1) as usize]))
+    }
+}
+
+/// night-batch-6 পেজসমূহ — আলাদা function, নইলে render()-এর stack frame overflow হয়
+#[inline(never)]
+pub(crate) fn render_night6(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str, table: &Value,
+                 t: &dyn Fn(&str) -> String, te: &dyn Fn(&str) -> String) -> String {
+    let mut out = String::new();
+    match name {
+        "admin-contest-payouts" => {
+            out += &admin_layout(root, l, lang, stamp, json!({"pageId":"contest-payouts","part":"open","title":t("admin_title_contest_payouts"),"active":"leaderboard","pageHeader":{"phTitle":t("acp_title"),"phSubtitle":t("acp_sub")}}));
+            out += "\n  \n    \n    \n      \n      \n\n      ";
+            if truthy(get(l,"saved")) {
+            out += "\n        <div class=\"ui-card dz36-1\">\n          <i class=\"fas fa-check-circle\"></i> ";
+            out += &(te("admin_msg_updated_successfully"));
+            out += "\n        </div>\n      ";
+            }
+            out += "\n      ";
+            if truthy(get(l,"saveError")) {
+            out += "\n        <div class=\"ui-card dz36-2\">\n          <i class=\"fas fa-circle-exclamation\"></i> ";
+            out += &(esc(get(l,"saveError")));
+            out += "\n        </div>\n      ";
+            }
+            out += "\n\n      <div class=\"ui-card dz36-3\">\n        <form class=\"dz36-4\" method=\"GET\" action=\"/admin/leaderboard/contest/payouts\">\n          <label class=\"dz36-5\">";
+            out += &(te("admin_label_months_ago"));
+            out += "</label>\n          <select class=\"ui-select dz36-6\" name=\"months\" data-auto-submit>\n            ";
+            for i in 1..=12i64 {
+            out += "\n              <option value=\"";
+            out += &(esc(&json!(i)));
+            out += "\" ";
+            out += &(esc(&json!(if strict_eq(l.get("monthsBack"), Some(&json!(i))) {"selected"} else {""})));
+            out += ">";
+            out += &(esc(&json!(js_replace(&t("acp_months_ago"),"{n}",&i.to_string()))));
+            out += "</option>\n            ";
+            }
+            out += "\n          </select>\n          <span class=\"dz36-7\">";
+            out += &(esc(&json!(or(get(l,"monthName"),"—"))));
+            out += "</span>\n          <a class=\"ui-btn ui-btn--sm dz36-8\" href=\"/admin/leaderboard\"><i class=\"fas fa-arrow-left\"></i> ";
+            out += &(te("admin_back_to_leaderboard"));
+            out += "</a>\n        </form>\n      </div>\n\n      <div class=\"ui-card dz36-9\">\n        <div class=\"ui-card__head\">";
+            out += &(esc(&json!(or(get(l,"monthName"),"—"))));
+            out += " — ";
+            out += &(te("acp_top5"));
+            out += "</div>\n        <div class=\"dz36-10\">\n          <table class=\"ui-table ui-table--cards\">\n            <thead>\n              <tr>\n                <th>";
+            out += &(te("admin_col_rank"));
+            out += "</th>\n                <th>";
+            out += &(te("admin_col_user"));
+            out += "</th>\n                <th>";
+            out += &(te("admin_col_referrals"));
+            out += "</th>\n                <th>";
+            out += &(te("admin_col_prize"));
+            out += "</th>\n                <th>";
+            out += &(te("admin_col_status"));
+            out += "</th>\n                <th>";
+            out += &(te("admin_payout_details"));
+            out += "</th>\n                <th class=\"dz36-11\">";
+            out += &(te("admin_col_action"));
+            out += "</th>\n              </tr>\n            </thead>\n            <tbody>\n              ";
+            let payouts = get(l,"payouts").as_array().cloned().unwrap_or_default(); if truthy(get(l,"payouts")) && !payouts.is_empty() {
+            out += "\n                ";
+            for p in &payouts {
+            out += "\n                  <tr>\n                    <td class=\"lb-rank\">#";
+            out += &(esc(get(p,"rank")));
+            out += "</td>\n                    <td>@";
+            out += &(esc(&json!(or(get(p,"username"),"—"))));
+            out += "</td>\n                    <td>";
+            out += &(esc(get(p,"referrals_count")));
+            out += "</td>\n                    <td>";
+            out += &(esc(&json!(or(get(p,"prize_label"),"—"))));
+            out += "</td>\n                    <td>\n                      ";
+            if get(p,"status").as_str()==Some("paid") {
+            out += "\n                        <span class=\"ui-badge ui-badge--success\">";
+            out += &(te("admin_status_paid"));
+            out += "</span>\n                      ";
+            } else {
+            out += "\n                        <span class=\"ui-badge ui-badge--warning\">";
+            out += &(te("admin_status_unpaid"));
+            out += "</span>\n                      ";
+            }
+            out += "\n                    </td>\n                    <td class=\"dz36-12\">\n                      ";
+            if get(p,"status").as_str()==Some("paid") {
+            out += "\n                        ";
+            out += &(esc(&json!(if truthy(get(p,"paid_at")) { gb_bn(p.get("paid_at"), get(l,"lang").as_str()==Some("en")) } else { "—".into() })));
+            out += "<br>\n                        by ";
+            out += &(esc(&json!(or(get(p,"paid_by_username"),"—"))));
+            out += "\n                        ";
+            if truthy(get(p,"notes")) {
+            out += "<br>";
+            out += &(te("abk_note"));
+            out += " ";
+            out += &(esc(get(p,"notes")));
+            }
+            out += "\n                      ";
+            } else {
+            out += "—";
+            }
+            out += "\n                    </td>\n                    <td class=\"dz36-13\">\n                      ";
+            if get(p,"status").as_str()==Some("pending") {
+            out += "\n                        <button type=\"button\" class=\"ui-btn ui-btn--sm ui-btn--soft-success\" data-markpaid-id=\"";
+            out += &(esc(get(p,"id")));
+            out += "\" data-markpaid-name=\"";
+            out += &(esc(&json!(or(get(p,"username"),""))));
+            out += "\"><i class=\"fas fa-check\"></i> ";
+            out += &(te("admin_btn_mark_paid"));
+            out += "</button>\n                      ";
+            } else {
+            out += "\n                        <span class=\"dz36-14\">";
+            out += &(te("admin_label_final"));
+            out += "</span>\n                      ";
+            }
+            out += "\n                    </td>\n                  </tr>\n                ";
+            }
+            out += "\n              ";
+            } else {
+            out += "\n                <tr><td colspan=\"7\"><div class=\"ui-empty\">";
+            out += &(te("admin_empty_month_winners"));
+            out += "</div></td></tr>\n              ";
+            }
+            out += "\n            </tbody>\n          </table>\n        </div>\n      </div>\n\n      <div class=\"ui-card\">\n        <div class=\"ui-card__head\">";
+            out += &(te("admin_payout_history_heading"));
+            out += "</div>\n        <div class=\"dz36-10\">\n          <table class=\"ui-table ui-table--cards\">\n            <thead>\n              <tr><th>";
+            out += &(te("admin_col_month"));
+            out += "</th><th>";
+            out += &(te("admin_col_rank"));
+            out += "</th><th>";
+            out += &(te("admin_col_user"));
+            out += "</th><th>";
+            out += &(te("admin_col_prize"));
+            out += "</th><th>";
+            out += &(te("admin_col_payout_date"));
+            out += "</th><th>";
+            out += &(te("admin_col_admin"));
+            out += "</th></tr>\n            </thead>\n            <tbody>\n              ";
+            let history = get(l,"history").as_array().cloned().unwrap_or_default(); if truthy(get(l,"history")) && !history.is_empty() {
+            out += "\n                ";
+            for h in &history {
+            out += "\n                  <tr>\n                    <td>";
+            out += &(esc(get(h,"contest_month")));
+            out += "</td>\n                    <td>#";
+            out += &(esc(get(h,"rank")));
+            out += "</td>\n                    <td>@";
+            out += &(esc(&json!(or(get(h,"username"),"—"))));
+            out += "</td>\n                    <td>";
+            out += &(esc(&json!(or(get(h,"prize_label"),"—"))));
+            out += "</td>\n                    <td>";
+            out += &(esc(&json!(if truthy(get(h,"paid_at")) { gb_bn(h.get("paid_at"), get(l,"lang").as_str()==Some("en")) } else { "—".into() })));
+            out += "</td>\n                    <td>";
+            out += &(esc(&json!(or(get(h,"paid_by_username"),"—"))));
+            out += "</td>\n                  </tr>\n                ";
+            }
+            out += "\n              ";
+            } else {
+            out += "\n                <tr><td colspan=\"6\"><div class=\"ui-empty\">";
+            out += &(te("admin_empty_payouts"));
+            out += "</div></td></tr>\n              ";
+            }
+            out += "\n            </tbody>\n          </table>\n        </div>\n      </div>\n\n    \n  \n\n  <!-- Mark Paid Modal -->\n  <div class=\"ui-modal-overlay\" id=\"markPaidModal\" data-ui-modal hidden>\n    <div class=\"ui-modal\" role=\"dialog\" aria-modal=\"true\">\n      <div class=\"ui-modal__head\">\n        <h3>";
+            out += &(te("admin_confirm_prize_heading"));
+            out += "</h3>\n        <button class=\"ui-modal__close\" data-modal-close=\"markPaidModal\"><i class=\"fas fa-times\"></i></button>\n      </div>\n      <form method=\"POST\" id=\"markPaidForm\">\n        <div class=\"ui-modal__body\">\n          <p class=\"dz36-15\"><span id=\"markPaidUsername\"></span> ";
+            out += &(te("admin_confirm_prize_note"));
+            out += "</p>\n          <textarea class=\"ui-input\" name=\"notes\" rows=\"2\" placeholder=\"";
+            out += &(te("admin_field_note_optional_trx"));
+            out += "\"></textarea>\n          <input type=\"hidden\" name=\"months\" value=\"";
+            out += &(esc(get(l,"monthsBack")));
+            out += "\">\n        </div>\n        <div class=\"ui-modal__foot\">\n          <button type=\"button\" class=\"ui-btn\" data-modal-close=\"markPaidModal\">";
+            out += &(te("admin_btn_cancel"));
+            out += "</button>\n          <button type=\"submit\" class=\"ui-btn ui-btn--soft-success\"><i class=\"fas fa-check\"></i> ";
+            out += &(te("admin_btn_confirm"));
+            out += "</button>\n        </div>\n      </form>\n    </div>\n  </div>\n\n  <script src=\"/js/views/admin-contest-payouts.js\"></script>\n";
+            out += &admin_layout(root, l, lang, stamp, json!({"part":"close","__resolved":get(l,"__resolvedClose")}));
+            out += "\n";
+        }
+        "admin-localization" => {
+            out += &admin_layout(root, l, lang, stamp, json!({"pageId":"localization","part":"open","title":t("admin_title_localization"),"active":"localization","pageHeader":{"phTitle":"Localization Management","phSubtitle":t("alo_sub")}}));
+            out += "\n  \n    \n    \n      \n      \n\n      <div class=\"loc-toolbar\">\n        <span class=\"stat-pill\"><i class=\"fas fa-database\"></i> ";
+            out += &(te("alo_total_key"));
+            out += " ";
+            out += &(esc(get(l,"total")));
+            out += "</span>\n        <span class=\"stat-pill";
+            out += &(esc(&json!(if js_num(l.get("missingCount")) > 0.0 {" stat-pill--danger"} else {""})));
+            out += "\">\n          <i class=\"fas fa-triangle-exclamation\"></i> Missing Translation: ";
+            out += &(esc(get(l,"missingCount")));
+            out += "\n        </span>\n        <form method=\"GET\" action=\"/admin/localization\" class=\"ui-filterbar__search dz46-1\">\n          <input class=\"ui-input cell-input dz46-2\" type=\"text\" name=\"q\" placeholder=\"";
+            out += &(te("admin_ph_search_key_or_text"));
+            out += "\" value=\"";
+            out += &(esc(get(l,"q")));
+            out += "\">\n          <button class=\"ui-btn--sm dz46-3\">";
+            out += &(te("admin_btn_search"));
+            out += "</button>\n        </form>\n        <a href=\"/admin/localization/export/bn\" class=\"ui-btn--sm dz46-4\"><i class=\"fas fa-download\"></i> ";
+            out += &(te("admin_loc_export_bn"));
+            out += "</a>\n        <a href=\"/admin/localization/export/en\" class=\"ui-btn--sm dz46-4\"><i class=\"fas fa-download\"></i> ";
+            out += &(te("admin_loc_export_en"));
+            out += "</a>\n        <form class=\"dz46-5\" method=\"POST\" action=\"/admin/localization/refresh-cache\">\n          <button class=\"ui-btn--sm dz46-6\" data-loading-label=\"Refreshing...\"><i class=\"fas fa-rotate\"></i> ";
+            out += &(te("admin_btn_cache_refresh"));
+            out += "</button>\n        </form>\n      </div>\n\n      <div class=\"import-box\">\n        <b class=\"dz46-7\">";
+            out += &(te("admin_btn_import_json"));
+            out += "</b>\n        <form method=\"POST\" action=\"/admin/localization/import/bn\" data-prep-import=\"bn\">\n          <input type=\"hidden\" name=\"json\" id=\"importJsonBn\">\n        </form>\n        <form method=\"POST\" action=\"/admin/localization/import/en\" data-prep-import=\"en\">\n          <input type=\"hidden\" name=\"json\" id=\"importJsonEn\">\n        </form>\n        <textarea class=\"ui-textarea\" id=\"importTextarea\" placeholder='{\"key_name\": \"' + t(\"alo_value\") + '\"}'></textarea>\n        <div class=\"dz46-8\">\n          <button type=\"button\" class=\"ui-btn--sm dz46-9\" data-submit-import=\"bn\">";
+            out += &(te("admin_loc_import_bn"));
+            out += "</button>\n          <button type=\"button\" class=\"ui-btn--sm dz46-10\" data-submit-import=\"en\">";
+            out += &(te("admin_loc_import_en"));
+            out += "</button>\n          <label class=\"ui-btn--sm dz46-11\">\n            ";
+            out += &(te("admin_btn_load_from_file"));
+            out += " <input class=\"dz46-12\" type=\"file\" accept=\".json\" data-load-file>\n          </label>\n        </div>\n      </div>\n\n      <div class=\"import-box\">\n        <b class=\"dz46-7\">";
+            out += &(te("admin_loc_create_key"));
+            out += "</b>\n        <form class=\"dz46-13\" method=\"POST\" action=\"/admin/localization/create\">\n          <input class=\"ui-input cell-input dz46-14\" type=\"text\" name=\"key\" placeholder=\"key_name (a-z, 0-9, _)\" required>\n          <input class=\"ui-input cell-input dz46-2\" type=\"text\" name=\"bn\" placeholder=\"";
+            out += &(te("admin_ph_bangla_text"));
+            out += "\">\n          <input class=\"ui-input cell-input dz46-2\" type=\"text\" name=\"en\" placeholder=\"";
+            out += &(te("admin_ph_english_text"));
+            out += "\">\n          <button class=\"ui-btn--sm dz46-9\">";
+            out += &(te("admin_btn_create"));
+            out += "</button>\n        </form>\n      </div>\n\n      <div class=\"loc-table-wrap\">\n        <table class=\"ui-table ui-table--cards loc-table\">\n          <thead>\n            <tr><th>";
+            out += &(te("admin_col_key"));
+            out += "</th><th>";
+            out += &(te("ap5_bangla_bn"));
+            out += "</th><th>";
+            out += &(te("ap5_english_en"));
+            out += "</th><th>";
+            out += &(te("admin_col_status"));
+            out += "</th><th>";
+            out += &(te("admin_col_action"));
+            out += "</th></tr>\n          </thead>\n          <tbody>\n            ";
+            for r in &get(l,"rows").as_array().cloned().unwrap_or_default() {
+            out += "\n            <tr>\n              <td><span class=\"key-code\">";
+            out += &(esc(get(r,"key")));
+            out += "</span></td>\n              <td>\n                <form method=\"POST\" action=\"/admin/localization/update\" class=\"row-form dz46-15\">\n                  <input type=\"hidden\" name=\"key\" value=\"";
+            out += &(esc(get(r,"key")));
+            out += "\">\n                  <input type=\"hidden\" name=\"en\" value=\"";
+            out += &(esc(get(r,"en")));
+            out += "\" class=\"en-mirror\">\n                  <input class=\"ui-input cell-input ";
+            out += &(esc(&json!(if truthy(get(r,"missingBn")) {"missing"} else {""})));
+            out += "\" type=\"text\" name=\"bn\" value=\"";
+            out += &(esc(get(r,"bn")));
+            out += "\">\n              </td>\n              <td>\n                  <input class=\"ui-input cell-input ";
+            out += &(esc(&json!(if truthy(get(r,"missingEn")) {"missing"} else {""})));
+            out += "\" type=\"text\" name=\"en_display\" data-en-mirror value=\"";
+            out += &(esc(get(r,"en")));
+            out += "\">\n              </td>\n              <td>\n                ";
+            if truthy(get(r,"missingBn")) || truthy(get(r,"missingEn")) {
+            out += "<span class=\"badge-missing\">";
+            out += &(te("admin_label_missing"));
+            out += "</span>";
+            } else {
+            out += "<span class=\"dz46-16\">";
+            out += &(te("admin_status_ok"));
+            out += "</span>";
+            }
+            out += "\n              </td>\n              <td>\n                  <button type=\"submit\" class=\"ui-btn--sm dz46-6\">";
+            out += &(te("admin_btn_save"));
+            out += "</button>\n                </form>\n                <form class=\"dz46-5\" method=\"POST\" action=\"/admin/localization/delete\" data-confirm=\"";
+            out += &(te("alo_delete_confirm"));
+            out += "\">\n                  <input type=\"hidden\" name=\"key\" value=\"";
+            out += &(esc(get(r,"key")));
+            out += "\">\n                  <button class=\"ui-btn--sm dz46-17\">";
+            out += &(te("admin_btn_delete"));
+            out += "</button>\n                </form>\n              </td>\n            </tr>\n            ";
+            }
+            out += "\n          </tbody>\n        </table>\n      </div>\n\n    \n  \n\n  <script src=\"/js/admin-localization.js\"></script>\n";
+            out += &admin_layout(root, l, lang, stamp, json!({"part":"close","__resolved":get(l,"__resolvedClose")}));
+            out += "\n";
+        }
+        "admin-security-status" => {
+            out += &admin_layout(root, l, lang, stamp, json!({"pageId":"security-status","part":"open","title":t("asec_title"),"active":"security-status","pageHeader":{"phTitle":t("asec_title"),"phSubtitle":t("asec_sub")}}));
+            out += "\n";
+            out += "\n";
+            let en_gb = get(l,"lang").as_str()==Some("en"); let s = get(l,"s").clone();
+            macro_rules! srow { ($id:expr, $label:expr, $value:expr, $tone:expr) => { out += &format!("\n  <tr data-sec=\"{}\"><th class=\"text-left\">{}</th><td><span class=\"ui-badge ui-badge--{}\">{}</span></td></tr>\n", esc(&json!($id)), esc(&json!($label)), esc(&json!($tone)), esc(&json!($value))); } }
+            out += "\n";
+            if truthy(get(l,"loadError")) || !truthy(&s) {
+            out += "\n  <p class=\"ui-alert ui-alert--danger\">";
+            out += &(te("admin_diagnostic_failed_log"));
+            out += "</p>\n";
+            } else {
+            out += "\n<div class=\"space-y-6\">\n  ";
+            if !get(&s,"missing").as_array().map_or(true,|a|a.is_empty()) {
+            out += "\n  <p class=\"ui-alert ui-alert--danger\" data-launch=\"no\"><strong>";
+            out += &(te("asec_launch_no"));
+            out += "</strong> ";
+            out += &(esc(&json!(get(&s,"missing").as_array().map(|a|a.iter().map(|x|text(x)).collect::<Vec<_>>().join(", ")).unwrap_or_default())));
+            out += "</p>\n  ";
+            } else {
+            out += "\n  <p class=\"ui-alert ui-alert--success\" data-launch=\"yes\"><strong>";
+            out += &(te("asec_launch_yes"));
+            out += "</strong></p>\n  ";
+            }
+            out += "\n  <div class=\"ui-card p-6\">\n    <h3 class=\"font-semibold u-text-1 mb-3\">";
+            out += &(te("asec_server"));
+            out += "</h3>\n    <table class=\"ui-table\"><tbody>\n      ";
+            srow!("production", "NODE_ENV = production", if truthy(get(&s,"production")) {t("asec_yes")} else {t("asec_no")}, if truthy(get(&s,"production")) {"success"} else {"danger"});
+            out += "\n      ";
+            srow!("session-secret", t("asec_session_secret"), if truthy(get(&s,"sessionSecretOk")) {"OK".into()} else {t("asec_weak")}, if truthy(get(&s,"sessionSecretOk")) {"success"} else {"danger"});
+            out += "\n      ";
+            if truthy(get(&s,"dbRoleWarning")) { srow!("db-role", "APP_DB_PASSWORD", text(get(&s,"dbRoleWarning")), "danger"); }
+            out += "\n      ";
+            srow!("client-ip", t("asec_client_ip"), text(get(get(&s,"proxy"),"ip")), "neutral");
+            out += "\n      ";
+            srow!("proxy-hops", "TRUST_PROXY_HOPS", text(get(get(&s,"proxy"),"hops")), "neutral");
+            out += "\n      ";
+            srow!("proxy-chain", t("asec_chain"), text(get(get(&s,"proxy"),"chain")), "neutral");
+            out += "\n      ";
+            srow!("media-store", t("asec_media"), if truthy(get(&s,"mediaStore")) {t("asec_on")} else {t("asec_disabled")}, if truthy(get(&s,"mediaStore")) {"danger"} else {"success"});
+            out += "\n    </tbody></table>\n    <p class=\"text-xs u-text-2 mt-2\">";
+            out += &(te("asec_ip_hint"));
+            out += "</p>\n  </div>\n\n  <div class=\"ui-card p-6\">\n    <h3 class=\"font-semibold u-text-1 mb-3\">";
+            out += &(te("asec_env"));
+            out += "</h3>\n    <table class=\"ui-table\"><tbody>\n      ";
+            for e in &get(&s,"env").as_array().cloned().unwrap_or_default() { srow!(&format!("env-{}",text(get(e,"name"))), format!("{}{}",text(get(e,"name")), if truthy(get(e,"required")) {String::new()} else {format!(" ({})",t("asec_optional"))}), if truthy(get(e,"ok")) {"OK"} else {"MISSING"}, if truthy(get(e,"ok")) {"success"} else if truthy(get(e,"required")) {"danger"} else {"warning"}); }
+            out += "\n    </tbody></table>\n  </div>\n\n  <div class=\"ui-card p-6\">\n    <h3 class=\"font-semibold u-text-1 mb-3\">";
+            out += &(te("asec_keys"));
+            out += "</h3>\n    <table class=\"ui-table\"><tbody>\n      ";
+            for k in &get(&s,"keys").as_array().cloned().unwrap_or_default() { srow!(&format!("key-{}",text(get(k,"name"))), text(get(k,"name")), if truthy(get(k,"set")) {t("asec_set")} else {t("asec_not_set")}, if truthy(get(k,"set")) {"success"} else {"warning"}); }
+            out += "\n      ";
+            srow!("stored-total", t("asec_stored_total"), text(get(get(&s,"stored"),"total")), "neutral");
+            out += "\n      ";
+            srow!("stored-session", t("asec_stored_session"), text(get(get(&s,"stored"),"onSession")), if js_num(Some(get(get(&s,"stored"),"onSession"))) > 0.0 {"warning"} else {"success"});
+            out += "\n      ";
+            srow!("stored-other", t("asec_stored_other"), text(get(get(&s,"stored"),"other")), if js_num(Some(get(get(&s,"stored"),"other"))) > 0.0 {"warning"} else {"success"});
+            out += "\n      ";
+            srow!("stored-unreadable", t("asec_stored_unreadable"), text(get(get(&s,"stored"),"unreadable")), if js_num(Some(get(get(&s,"stored"),"unreadable"))) > 0.0 {"danger"} else {"success"});
+            out += "\n    </tbody></table>\n    <p class=\"text-xs u-text-2 mt-2\">";
+            out += &(esc(&json!(t(if truthy(get(get(&s,"stored"),"ready")) {"asec_reenc_hint"} else {"asec_reenc_nokey"}))));
+            out += "</p>\n    ";
+            if truthy(get(l,"canManage")) && truthy(get(get(&s,"stored"),"ready")) && js_num(Some(get(get(&s,"stored"),"onSession"))) + js_num(Some(get(get(&s,"stored"),"other"))) > 0.0 {
+            out += "\n    <form method=\"POST\" action=\"/admin/security-status/re-encrypt\" class=\"mt-3\" data-confirm=\"";
+            out += &(te("asec_reenc_confirm"));
+            out += "\">\n      <button type=\"submit\" class=\"ui-btn ui-btn--primary\">";
+            out += &(te("asec_reenc_btn"));
+            out += "</button>\n    </form>\n    ";
+            }
+            out += "\n  </div>\n\n  <div class=\"ui-card p-6\">\n    <h3 class=\"font-semibold u-text-1 mb-3\">";
+            out += &(te("asec_identity"));
+            out += "</h3>\n    <table class=\"ui-table\"><tbody>\n      ";
+            if get(&s,"identity").as_array().map_or(true,|a|a.is_empty()) { srow!("identity-ok", t("asec_identity_dupes"), "OK", "success"); }
+            out += "\n      ";
+            for g in &get(&s,"identity").as_array().cloned().unwrap_or_default() {
+            out += "\n      <tr data-sec=\"identity-";
+            out += &(esc(get(g,"field")));
+            out += "\"><th class=\"text-left\">";
+            out += &(esc(&json!(t(&format!("asec_identity_{}",text(get(g,"field")))))));
+            out += "</th>\n        <td>";
+            for u in &get(g,"users").as_array().cloned().unwrap_or_default() {
+            out += "<a class=\"u-brand hover:underline\" href=\"/admin/users/";
+            out += &(esc(get(u,"id")));
+            out += "\">";
+            out += &(esc(get(u,"username")));
+            out += " (#";
+            out += &(esc(get(u,"id")));
+            out += ")</a> ";
+            }
+            out += "</td></tr>\n      ";
+            }
+            out += "\n    </tbody></table>\n    <p class=\"text-xs u-text-2 mt-2\">";
+            out += &(te("asec_identity_hint"));
+            out += "</p>\n  </div>\n\n  <div class=\"ui-card p-6\">\n    <h3 class=\"font-semibold u-text-1 mb-3\">";
+            out += &(te("asec_callbacks"));
+            out += "</h3>\n    <table class=\"ui-table\"><tbody>\n      ";
+            for c in &get(&s,"callbacks").as_array().cloned().unwrap_or_default() { srow!(&format!("cb-{}",text(get(c,"path")).rsplit('/').next().unwrap_or("")), text(get(c,"path")), if truthy(get(c,"enabled")) {t("asec_enabled")} else {format!("404 · {}",t(&format!("asec_why_{}",text(get(c,"reason")))))}, if truthy(get(c,"enabled")) {"success"} else {"neutral"}); }
+            out += "\n      ";
+            srow!("freshness", t("asec_freshness"), if truthy(get(&s,"freshnessOn")) {t("asec_on")} else {t("asec_off")}, if truthy(get(&s,"freshnessOn")) {"success"} else {"warning"});
+            out += "\n    </tbody></table>\n  </div>\n\n  <div class=\"ui-card p-6\">\n    <h3 class=\"font-semibold u-text-1 mb-3\">";
+            out += &(te("asec_policy"));
+            out += "</h3>\n    <table class=\"ui-table\"><tbody>\n      ";
+            srow!("hold", "post_reset_hold_hours", text(get(get(&s,"policy"),"holdHours")), if js_num(Some(get(get(&s,"policy"),"holdHours"))) > 0.0 {"success"} else {"neutral"});
+            out += "\n      ";
+            srow!("commission", "commission_enforcement_enabled", if truthy(get(get(&s,"policy"),"commissionOn")) {t("asec_on")} else {t("asec_off")}, "neutral");
+            out += "\n    </tbody></table>\n  </div>\n\n  <div class=\"ui-card p-6\">\n    <h3 class=\"font-semibold u-text-1 mb-3\">";
+            out += &(te("asec_admins"));
+            out += "</h3>\n    <table class=\"ui-table\"><tbody>\n      ";
+            srow!("admins-total", t("asec_admins_total"), text(get(get(&s,"admins"),"total")), "neutral");
+            out += "\n      ";
+            srow!("admins-legacy", t("asec_admins_legacy"), text(get(get(&s,"admins"),"legacy")), if js_num(Some(get(get(&s,"admins"),"legacy"))) > 0.0 {"warning"} else {"success"});
+            out += "\n      ";
+            srow!("admins-no-2fa", t("asec_admins_no2fa"), text(get(get(&s,"admins"),"without_2fa")), if js_num(Some(get(get(&s,"admins"),"without_2fa"))) > 0.0 {"danger"} else {"success"});
+            out += "\n    </tbody></table>\n  </div>\n\n  <div class=\"ui-card p-6\">\n    <h3 class=\"font-semibold u-text-1 mb-3\">";
+            out += &(te("asec_backup"));
+            out += "</h3>\n    <table class=\"ui-table\"><tbody>\n      ";
+            srow!("backup-at", t("asec_backup_last"), if truthy(get(get(&s,"backup"),"at")) {dhaka_locale(get(get(&s,"backup"),"at"),en_gb)} else {t("asec_never")}, if truthy(get(get(&s,"backup"),"at")) {"success"} else {"danger"});
+            out += "\n      ";
+            srow!("backup-encrypted", t("asec_backup_enc"), if get(get(&s,"backup"),"encrypted").is_null() {"—".into()} else if truthy(get(get(&s,"backup"),"encrypted")) {t("asec_yes")} else {t("asec_no")}, if get(get(&s,"backup"),"encrypted").is_null() {"neutral"} else if truthy(get(get(&s,"backup"),"encrypted")) {"success"} else {"danger"});
+            out += "\n      ";
+            srow!("backup-key", t("asec_backup_key"), if truthy(get(get(&s,"backup"),"keySet")) {t("asec_yes")} else {t("asec_no")}, if truthy(get(get(&s,"backup"),"keySet")) {"success"} else {"danger"});
+            out += "\n    </tbody></table>\n  </div>\n</div>\n";
+            }
+            out += "\n";
+            out += &admin_layout(root, l, lang, stamp, json!({"part":"close","__resolved":get(l,"__resolvedClose")}));
+            out += "\n";
+        }
+        "admin-diagnostics" => {
+
+            let r = if truthy(get(l,"report")) { get(l,"report").clone() } else { json!({}) };
+            let checks = if truthy(get(&r,"checks")) { get(&r,"checks").clone() } else { json!({}) };
+            let status_color = |s: &str| -> (&'static str,&'static str,&'static str,&'static str,&'static str) {
+                match s {
+                    "healthy" => ("u-bg-success-soft","u-border-success","u-success","u-bg-success-soft u-success","u-bg-success-soft u-success"),
+                    "warning" => ("u-bg-warning-soft","u-border-warning","u-warning","u-bg-warning-soft u-warning","u-bg-warning-soft u-warning"),
+                    _ => ("u-bg-danger-soft","u-border-danger","u-danger","u-bg-danger-soft u-danger","u-bg-danger-soft u-danger"),
+                }
+            };
+            let status_label = |s: &Value| -> &'static str { match s.as_str() { Some("healthy")=>"Healthy", Some("warning")=>"Warning", _=>"Error" } };
+            let drow = |label: &str, value: &str| -> String { format!("<div class=\"flex justify-between\"><span>{label}</span><span class=\"font-medium u-text-1\">{value}</span></div>") };
+            let card = |title: &str, icon: &str, check: &Value, extra: &str| -> String {
+                let c = if truthy(check) { check.clone() } else { json!({}) };
+                let sc = status_color(if truthy(get(&c,"status")) { get(&c,"status").as_str().unwrap_or("") } else { "error" });
+                format!("\n<div class=\"ui-card {} p-5\">\n  <div class=\"flex items-center justify-between mb-4\">\n    <div class=\"flex items-center gap-3\">\n      <span class=\"text-xl\">{icon}</span>\n      <span class=\"font-semibold u-text-1\">{title}</span>\n    </div>\n    <div class=\"flex items-center gap-2\">\n      <span class=\"w-2 h-2 rounded-full {} inline-block\"></span>\n      <span class=\"px-3 py-1 text-xs font-bold rounded-full {}\">{}</span>\n    </div>\n  </div>\n  <div class=\"space-y-1 text-sm u-text-2\">\n    {}\n    {}\n    {}\n  </div>\n</div>",
+                    sc.1, sc.3, sc.4, status_label(get(&c,"status")),
+                    if truthy(get(&c,"error")) { format!("<p class=\"u-danger text-xs\"><i class=\"fas fa-triangle-exclamation mr-1\"></i>{}</p>", text(get(&c,"error"))) } else { String::new() },
+                    if truthy(get(&c,"note")) { format!("<p class=\"u-warning text-xs\"><i class=\"fas fa-circle-info mr-1\"></i>{}</p>", text(get(&c,"note"))) } else { String::new() },
+                    extra)
+            };
+            let chk = |k: &str| if truthy(get(&checks,k)) { get(&checks,k).clone() } else { json!({}) };
+            let (pg, redis, queue, email, mem, disk, up) = (chk("postgres"), chk("redis"), chk("queue"), chk("email"), chk("memory"), chk("disk"), chk("uptime"));
+            let nn = |v: &Value, k: &str| v.get(k).is_some_and(|x| !x.is_null());
+            let ms = |v: &Value, k: &str| format!("{} ms", text(get(v,k)));
+            let mb = |v: &Value, k: &str| format!("{} MB", text(get(v,k)));
+            let pg_extra = format!("{}{}", if nn(&pg,"latencyMs") { drow(&t("ap5_latency"), &ms(&pg,"latencyMs")) } else { String::new() },
+                if nn(&pg,"userCount") { drow(&t("ap5_users"), &text(get(&pg,"userCount"))) } else { String::new() });
+            let redis_extra = if nn(&redis,"latencyMs") { drow(&t("ap5_latency"), &ms(&redis,"latencyMs")) } else { String::new() };
+            let queue_extra = format!("{}{}{}{}",
+                if nn(&queue,"latencyMs") { drow(&t("ap5_latency"), &ms(&queue,"latencyMs")) } else { String::new() },
+                if nn(&queue,"totalActive") { drow(&t("ap5_active_jobs"), &text(get(&queue,"totalActive"))) } else { String::new() },
+                if nn(&queue,"totalWaiting") { drow(&t("ap5_waiting"), &text(get(&queue,"totalWaiting"))) } else { String::new() },
+                if nn(&queue,"totalFailed") { drow(&t("ap5_failed"), &text(get(&queue,"totalFailed"))) } else { String::new() });
+            let email_extra = format!("{}{}",
+                if truthy(get(&email,"provider")) { drow(&t("ap5_provider"), &text(get(&email,"provider"))) } else { String::new() },
+                if nn(&email,"latencyMs") { drow(&t("ap5_latency"), &ms(&email,"latencyMs")) } else { String::new() });
+            let meter = |v: &Value| if nn(v,"usagePct") { format!("<meter class=\"ui-meter u-mt-2\" min=\"0\" max=\"100\" low=\"75\" high=\"90\" optimum=\"0\" value=\"{0}\" aria-label=\"{0}%\"></meter>", text(get(v,"usagePct"))) } else { String::new() };
+            let mem_extra = format!("{}{}{}{}{}{}", meter(&mem),
+                if nn(&mem,"usagePct") { drow(&t("ap5_ram_used"), &format!("{}%", text(get(&mem,"usagePct")))) } else { String::new() },
+                if nn(&mem,"freeMB") { drow(&t("ap5_free"), &mb(&mem,"freeMB")) } else { String::new() },
+                if nn(&mem,"totalMB") { drow(&t("ap5_total"), &mb(&mem,"totalMB")) } else { String::new() },
+                if nn(&mem,"heapUsedMB") { drow(&t("ap5_heap_used"), &mb(&mem,"heapUsedMB")) } else { String::new() },
+                if nn(&mem,"rssMB") { drow("RSS", &mb(&mem,"rssMB")) } else { String::new() });
+            let disk_extra = format!("{}{}{}{}{}", meter(&disk),
+                if nn(&disk,"usagePct") { drow(&t("ap5_used"), &format!("{}%", text(get(&disk,"usagePct")))) } else { String::new() },
+                if nn(&disk,"usedMB") { drow(&t("ap5_used_space"), &mb(&disk,"usedMB")) } else { String::new() },
+                if nn(&disk,"availMB") { drow(&t("ap5_available"), &mb(&disk,"availMB")) } else { String::new() },
+                if nn(&disk,"totalMB") { drow(&t("ap5_total"), &mb(&disk,"totalMB")) } else { String::new() });
+            let up_extra = format!("{}{}{}{}{}",
+                if truthy(get(&up,"appUptime")) { drow(&t("ap5_app_uptime"), &text(get(&up,"appUptime"))) } else { String::new() },
+                if truthy(get(&up,"sysUptime")) { drow(&t("ap5_system_uptime"), &text(get(&up,"sysUptime"))) } else { String::new() },
+                if truthy(get(&up,"nodeVersion")) { drow("Node.js", &text(get(&up,"nodeVersion"))) } else { String::new() },
+                if truthy(get(&up,"cpus")) { drow(&t("ap5_cpus"), &text(get(&up,"cpus"))) } else { String::new() },
+                if truthy(get(&up,"pid")) { drow("PID", &text(get(&up,"pid"))) } else { String::new() });
+            let overall_badge = status_color(if truthy(get(&r,"overall")) { get(&r,"overall").as_str().unwrap_or("") } else { "error" }).4;
+            let ts = if truthy(get(&r,"timestamp")) { gb_bn(r.get("timestamp"), get(l,"lang").as_str()==Some("en")) } else { String::new() };
+            let mut body = String::new();
+            body += "\n<div class=\"max-w-6xl mx-auto\" id=\"diagnostics-root\">\n  <!-- Header -->\n  <div class=\"flex items-center justify-between mb-6 flex-wrap gap-3\">\n    <div>\n      <p class=\"u-text-2 text-sm mt-1\">";
+            body += &(t("adg_diag_last_check"));
+            body += " <span id=\"ts\">";
+            body += &(ts.clone());
+            body += "</span></p>\n    </div>\n    <div class=\"flex gap-3 items-center\">\n      <span id=\"overall-badge\" class=\"px-4 py-1.5 text-sm font-bold rounded-full ";
+            body += &(overall_badge.to_string());
+            body += "\">\n        ";
+            body += &(status_label(get(&r,"overall")).to_string());
+            body += "\n      </span>\n      <button data-diagnostics-refresh class=\"ui-btn ui-btn--primary gap-2\">\n        <i class=\"fas fa-rotate-right\" id=\"refresh-icon\"></i> ";
+            body += &(t("adg_diag_refresh"));
+            body += "\n      </button>\n    </div>\n  </div>\n\n  <!-- Cards Grid -->\n  <div class=\"grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4\" id=\"cards-grid\">\n    ";
+            body += &(card("PostgreSQL","🐘",&pg,&pg_extra));
+            body += "\n    ";
+            body += &(card("Redis","⚡",&redis,&redis_extra));
+            body += "\n    ";
+            body += &(card(&t("ap5_queue_system"),"📋",&queue,&queue_extra));
+            body += "\n    ";
+            body += &(card(&t("ap5_email_service"),"📧",&email,&email_extra));
+            body += "\n    ";
+            body += &(card(&t("ap5_memory"),"🧠",&mem,&mem_extra));
+            body += "\n    ";
+            body += &(card(&t("ap5_disk_space"),"💾",&disk,&disk_extra));
+            body += "\n    ";
+            body += &(card(&t("ap5_uptime_runtime"),"⏱️",&up,&up_extra));
+            body += "\n  </div>\n\n  <!-- Endpoint Info -->\n  <div class=\"mt-8 u-bg-subtle u-r-card p-5 border u-border\">\n    <p class=\"text-xs font-semibold u-text-2 uppercase mb-3\">";
+            body += &(t("ap5_monitoring_endpoints"));
+            body += "</p>\n    <div class=\"flex flex-wrap gap-3\">\n      <a href=\"/health\" target=\"_blank\" class=\"ui-btn ui-btn--secondary ui-btn--sm font-mono\">GET /health</a>\n      <a href=\"/ready\"  target=\"_blank\" class=\"ui-btn ui-btn--secondary ui-btn--sm font-mono\">GET /ready</a>\n      <a href=\"/admin/diagnostics/json\" target=\"_blank\" class=\"ui-btn ui-btn--secondary ui-btn--sm font-mono\">GET /admin/diagnostics/json</a>\n    </div>\n  </div>\n</div>\n\n<script src=\"/js/views/admin-diagnostics.js\"></script>\n";
+            out += "\n";
+            out += &admin_layout(root, l, lang, stamp, json!({"pageId":"diagnostics","title":t("ap5_system_diagnostics"),"active":"diagnostics","body":body}));
+            out += "\n";
+        }
+        "admin-tickets" => {
+
+            let csrf = esc_html_q(&json!(or(get(l,"csrfToken"),"")));
+            let status_pill = |s: &Value| -> String {
+                let cls = match s.as_str() {
+                    Some("paid") | Some("on_sale") => "u-bg-success-soft u-success u-border-success",
+                    Some("reserved") => "u-bg-warning-soft u-warning u-border-warning",
+                    Some("refunded") => "u-bg-danger-soft u-danger u-border-danger",
+                    _ => "u-bg-subtle u-text-2 u-border",
+                };
+                format!("<span class=\"px-2 py-0.5 rounded-full text-xs border {cls}\">{}</span>", esc_html_q(&json!(or(s,""))))
+            };
+            let alerts = |key: &str, cls: &str| -> String {
+                get(l,key).as_array().map(|a| a.iter().map(|m| format!("<div class=\"ui-alert ui-alert--{cls} mb-4\">{}</div>", esc_html_q(m))).collect::<String>()).unwrap_or_default()
+            };
+            let events = get(l,"events").as_array().cloned().unwrap_or_default();
+            let mut events_html = String::new();
+            if !events.is_empty() {
+                for e in &events { let mut ev_html = String::new();
+            ev_html += "\n    <div class=\"ui-card p-5\">\n      <div class=\"flex items-start justify-between gap-4\">\n        <div>\n          <div class=\"font-medium u-text-1\">";
+            ev_html += &(esc_html_q(get(e,"title")));
+            ev_html += " ";
+            ev_html += &(status_pill(get(e,"status")));
+            ev_html += "</div>\n          <div class=\"text-xs u-text-2 mt-1\">\n            ";
+            ev_html += &(esc_html_q(&json!(or(get(e,"competition"),""))));
+            ev_html += " · ";
+            ev_html += &(esc_html_q(&json!(or(get(e,"venue"),""))));
+            ev_html += " · ";
+            ev_html += &(esc_html_q(&json!(dt_gb(get(e,"event_date")))));
+            ev_html += "\n          </div>\n          <div class=\"text-xs u-text-2 mt-1\">\n            ";
+            ev_html += &(esc_html_q(&json!(t("adm_tk_inventory"))));
+            ev_html += ": <strong>";
+            ev_html += &(string_of(e.get("sold_qty")));
+            ev_html += "</strong> / ";
+            ev_html += &(string_of(e.get("total_qty")));
+            ev_html += " ";
+            ev_html += &(esc_html_q(&json!(t("adm_tk_sold"))));
+            ev_html += "\n          </div>\n        </div>\n        <form method=\"POST\" action=\"/admin/tickets/events/";
+            ev_html += &(string_of(e.get("id")));
+            ev_html += "/status\" class=\"flex items-center gap-2\">\n          <input type=\"hidden\" name=\"_csrf\" value=\"";
+            ev_html += &(csrf.clone());
+            ev_html += "\">\n          <select name=\"status\" class=\"ui-select\">\n            <option value=\"on_sale\" ";
+            ev_html += &(if get(e,"status").as_str()==Some("on_sale") {"selected".into()} else {String::new()});
+            ev_html += ">on_sale</option>\n            <option value=\"paused\" ";
+            ev_html += &(if get(e,"status").as_str()==Some("paused") {"selected".into()} else {String::new()});
+            ev_html += ">";
+            ev_html += &(t("ap5_paused"));
+            ev_html += "</option>\n            <option value=\"closed\" ";
+            ev_html += &(if get(e,"status").as_str()==Some("closed") {"selected".into()} else {String::new()});
+            ev_html += ">";
+            ev_html += &(t("ap5_closed"));
+            ev_html += "</option>\n          </select>\n          <button type=\"submit\" class=\"ui-btn ui-btn--secondary ui-btn--sm\">";
+            ev_html += &(t("ap5_save"));
+            ev_html += "</button>\n        </form>\n      </div>\n\n      <form method=\"POST\" action=\"/admin/tickets/events/";
+            ev_html += &(string_of(e.get("id")));
+            ev_html += "/categories\" class=\"grid grid-cols-2 md:grid-cols-5 gap-2 mt-4 pt-4 border-t u-border\">\n        <input type=\"hidden\" name=\"_csrf\" value=\"";
+            ev_html += &(csrf.clone());
+            ev_html += "\">\n        <input name=\"name\" required placeholder=\"";
+            ev_html += &(t("ap5_category_2"));
+            ev_html += "\" class=\"ui-input\">\n        <input name=\"price\" required type=\"number\" step=\"0.01\" min=\"0\" placeholder=\"";
+            ev_html += &(t("ap5_price"));
+            ev_html += "\" class=\"ui-input\">\n        <input name=\"total_qty\" required type=\"number\" min=\"1\" placeholder=\"";
+            ev_html += &(t("ap5_qty_2"));
+            ev_html += "\" class=\"ui-input\">\n        <input name=\"max_per_user\" type=\"number\" min=\"1\" value=\"4\" placeholder=\"";
+            ev_html += &(t("ap5_max_user"));
+            ev_html += "\" class=\"ui-input\">\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary ui-btn--sm\">";
+            ev_html += &(t("ap5_add_tier"));
+            ev_html += "</button>\n      </form>\n    </div>";
+                    events_html += &ev_html; }
+            } else {
+                events_html = format!("<div class=\"ui-card px-4 py-10 text-center text-sm\">{}</div>", esc_html_q(&json!(t("adm_tk_no_events"))));
+            }
+            let orders = get(l,"orders").as_array().cloned().unwrap_or_default();
+            let mut orders_html = String::new();
+            if !orders.is_empty() {
+                for o in &orders { let mut od_html = String::new();
+            od_html += "\n        <tr class=\"\">\n          <td class=\"font-mono u-mono\">";
+            od_html += &(esc_html_q(get(o,"order_ref")));
+            od_html += "</td>\n          <td class=\"\">";
+            od_html += &(esc_html_q(get(o,"username")));
+            od_html += "</td>\n          <td class=\"\">";
+            od_html += &(esc_html_q(get(o,"title")));
+            od_html += "</td>\n          <td class=\"text-right is-right\">";
+            od_html += &(string_of(o.get("qty")));
+            od_html += "</td>\n          <td class=\"text-right is-right\">৳ ";
+            od_html += &(locale_num(o.get("total"), true));
+            od_html += "</td>\n          <td class=\"\">";
+            od_html += &(status_pill(get(o,"status")));
+            od_html += "</td>\n          <td class=\"is-muted\">";
+            od_html += &(esc_html_q(&json!(dt_gb(get(o,"created_at")))));
+            od_html += "</td>\n          <td class=\"text-right is-right\">\n            ";
+            od_html += &(if get(o,"status").as_str()==Some("paid") { let mut rf_html = String::new(); rf_html += "\n            <form method=\"POST\" action=\"/admin/tickets/orders/"; rf_html += &(string_of(o.get("id"))); rf_html += "/refund\">\n              <input type=\"hidden\" name=\"_csrf\" value=\""; rf_html += &(csrf.clone()); rf_html += "\">\n              <button type=\"submit\" class=\"ui-btn ui-btn--soft-danger ui-btn--sm\">"; rf_html += &(t("ap5_refund")); rf_html += "</button>\n            </form>"; rf_html } else { String::new() });
+            od_html += "\n          </td>\n        </tr>";
+                    orders_html += &od_html; }
+            } else {
+                orders_html = format!("<tr><td colspan=\"8\" class=\"text-center is-center is-muted\">{}</td></tr>", esc_html_q(&json!(t("adm_tk_no_orders"))));
+            }
+            let mut body = String::new();
+            body += "\n<div class=\"max-w-7xl mx-auto\">\n\n  ";
+            body += &(alerts("success","success"));
+            body += "\n  ";
+            body += &(alerts("error","danger"));
+            body += "\n  ";
+            body += &(if truthy(get(l,"loadError")) { format!("<div class=\"ui-alert ui-alert--warning mb-4\">{}</div>", esc_html_q(&json!(t("adm_load_failed")))) } else { String::new() });
+            body += "\n\n  <p class=\"text-sm u-text-2 mb-6\">\n    ";
+            body += &(esc_html_q(&json!(t("adm_tk_intro"))));
+            body += "\n  </p>\n\n  <!-- new event -->\n  <div class=\"ui-card p-5 mb-8\">\n    <h2 class=\"text-sm font-semibold u-text-1 mb-4\">";
+            body += &(esc_html_q(&json!(t("adm_tk_new_event"))));
+            body += "</h2>\n    <form method=\"POST\" action=\"/admin/tickets/events\" class=\"grid grid-cols-1 md:grid-cols-3 gap-3\">\n      <input type=\"hidden\" name=\"_csrf\" value=\"";
+            body += &(csrf.clone());
+            body += "\">\n      <input name=\"title\" required placeholder=\"";
+            body += &(t("ap5_title"));
+            body += "\" class=\"ui-input\">\n      <input name=\"competition\" placeholder=\"";
+            body += &(t("ap5_competition"));
+            body += "\" class=\"ui-input\">\n      <input name=\"event_date\" type=\"datetime-local\" required class=\"ui-input\">\n      <input name=\"home_team\" placeholder=\"";
+            body += &(t("ap5_home_team"));
+            body += "\" class=\"ui-input\">\n      <input name=\"away_team\" placeholder=\"";
+            body += &(t("ap5_away_team"));
+            body += "\" class=\"ui-input\">\n      <input name=\"venue\" placeholder=\"";
+            body += &(t("ap5_venue"));
+            body += "\" class=\"ui-input\">\n      <input name=\"city\" placeholder=\"";
+            body += &(t("ap5_city"));
+            body += "\" class=\"ui-input\">\n      <input name=\"country\" placeholder=\"";
+            body += &(t("ap5_country"));
+            body += "\" class=\"ui-input\">\n      <input name=\"banner_url\" placeholder=\"";
+            body += &(t("ap5_banner_url"));
+            body += "\" class=\"ui-input\">\n      <div class=\"md:col-span-3\">\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary\">";
+            body += &(t("ap5_create_event"));
+            body += "</button>\n      </div>\n    </form>\n  </div>\n\n  <!-- event list -->\n  <h2 class=\"text-sm font-semibold u-text-1 mb-3\">";
+            body += &(t("ap5_events"));
+            body += "</h2>\n  <div class=\"space-y-4 mb-10\">\n    ";
+            body += &(events_html.clone());
+            body += "\n  </div>\n\n  <!-- orders -->\n  <h2 class=\"text-sm font-semibold u-text-1 mb-3\">";
+            body += &(t("ap5_orders"));
+            body += "</h2>\n  <div class=\"ui-card overflow-x-auto\">\n    <table class=\"ui-table ui-table--cards\">\n      <thead class=\"is-muted\">\n        <tr>\n          <th class=\"text-left\">";
+            body += &(t("ap5_ref"));
+            body += "</th>\n          <th class=\"text-left\">";
+            body += &(t("ap5_user"));
+            body += "</th>\n          <th class=\"text-left\">";
+            body += &(t("ap5_event"));
+            body += "</th>\n          <th class=\"text-right is-right\">";
+            body += &(t("ap5_qty"));
+            body += "</th>\n          <th class=\"text-right is-right\">";
+            body += &(t("ap5_total"));
+            body += "</th>\n          <th class=\"text-left\">";
+            body += &(t("ap5_status"));
+            body += "</th>\n          <th class=\"text-left\">";
+            body += &(t("ap5_created"));
+            body += "</th>\n          <th class=\"text-right is-right\"></th>\n        </tr>\n      </thead>\n      <tbody>\n        ";
+            body += &(orders_html.clone());
+            body += "\n      </tbody>\n    </table>\n  </div>\n\n</div>\n";
+            out += "\n";
+            out += &admin_layout(root, l, lang, stamp, json!({"pageId":"tickets","title":t("ap5_event_tickets"),"active":"tickets","body":body}));
+            out += "\n";
+        }
+        "admin-markets" => {
+
+            let mkt = get(l,"match").clone();
+            let markets = get(l,"markets").as_array().cloned().unwrap_or_default();
+            let has_markets = truthy(get(l,"markets"));
+            let title = if truthy(&mkt) { format!("{} vs {}", string_of(mkt.get("team_a")), string_of(mkt.get("team_b"))) } else { "Markets".into() };
+            out += &admin_layout(root, l, lang, stamp, json!({"pageId":"markets","part":"open","title":title,"active":"matches",
+                "pageHeader":{"phTitle": if truthy(&mkt) { json!(title) } else { json!(t("amk_title")) },
+                              "phSubtitle": if truthy(&mkt) { json!(or(get(&mkt,"sport"),"Cricket")) } else { json!(t("amk_sub")) }}}));
+
+            out += "\n  \n  \n    \n  \n\n  <main class=\"flex-1\">\n    <!-- Back + Actions -->\n    <div class=\"flex items-center justify-between mb-6\">\n      <a href=\"/admin/matches\" \n         class=\"ui-btn ui-btn--primary w-10 h-10\">\n        <i class=\"fas fa-arrow-left\"></i>\n      </a>\n      <button data-markets-export \n              class=\"ui-btn ui-btn--primary gap-2\">\n        <i class=\"fas fa-download\"></i>\n        <span>";
+            out += &(te("admin_btn_export"));
+            out += "</span>\n      </button>\n    </div>\n\n    <!-- Quick Stats -->\n    <div class=\"grid grid-cols-2 md:grid-cols-4 gap-4 mb-6\">\n      <div class=\"u-bg-brand-grad border u-border-brand u-r-card p-5 u-on-brand\">\n        <div class=\"flex justify-between items-start\">\n          <div>\n            <p class=\"u-text-2 text-sm\">";
+            out += &(te("admin_stat_total_markets"));
+            out += "</p>\n            <p class=\"text-3xl font-bold u-text-1 mt-1\">";
+            out += &(esc(&json!(if has_markets { markets.len() } else { 0 })));
+            out += "</p>\n          </div>\n          <i class=\"fas fa-chart-line u-warning text-3xl mt-1\"></i>\n        </div>\n      </div>\n      <div class=\"u-bg-brand-grad border u-border-brand u-r-card p-5 u-on-brand\">\n        <div class=\"flex justify-between items-start\">\n          <div>\n            <p class=\"u-text-2 text-sm\">";
+            out += &(te("admin_stat_open_markets"));
+            out += "</p>\n            <p class=\"text-3xl font-bold u-success mt-1\">";
+            out += &(esc(&json!(if has_markets { markets.iter().filter(|m| get(m,"status").as_str()==Some("open")).count() } else { 0 })));
+            out += "</p>\n          </div>\n          <i class=\"fas fa-unlock u-success text-3xl mt-1\"></i>\n        </div>\n      </div>\n      <div class=\"u-bg-brand-grad border u-border-brand u-r-card p-5 u-on-brand\">\n        <div class=\"flex justify-between items-start\">\n          <div>\n            <p class=\"u-text-2 text-sm\">";
+            out += &(te("admin_status_settled"));
+            out += "</p>\n            <p class=\"text-3xl font-bold u-text-2 mt-1\">";
+            out += &(esc(&json!(if has_markets { markets.iter().filter(|m| get(m,"status").as_str()==Some("settled")).count() } else { 0 })));
+            out += "</p>\n          </div>\n          <i class=\"fas fa-check-double u-text-2 text-3xl mt-1\"></i>\n        </div>\n      </div>\n      <div class=\"u-bg-brand-grad border u-border-brand u-r-card p-5 u-on-brand\">\n        <div class=\"flex justify-between items-start\">\n          <div>\n            <p class=\"u-text-2 text-sm\">";
+            out += &(te("admin_status_suspended"));
+            out += "</p>\n            <p class=\"text-3xl font-bold u-warning mt-1\">";
+            out += &(esc(&json!(if has_markets { markets.iter().filter(|m| get(m,"status").as_str()==Some("suspended")).count() } else { 0 })));
+            out += "</p>\n          </div>\n          <i class=\"fas fa-pause-circle u-warning text-3xl mt-1\"></i>\n        </div>\n      </div>\n    </div>\n\n    <!-- Add / Update Market Form -->\n    <div class=\"u-bg-brand-grad border u-border-brand u-r-card p-6 mb-6 u-on-brand\">\n      <h3 class=\"text-lg font-semibold u-text-1 mb-4 flex items-center gap-2\">\n        <i class=\"fas fa-plus-circle u-warning\"></i> ";
+            out += &(te("admin_market_create_update"));
+            out += "\n      </h3>\n      \n      <form action=\"/admin/markets/update\" method=\"POST\" class=\"grid grid-cols-1 md:grid-cols-5 gap-4\">\n        <input type=\"hidden\" name=\"match_id\" value=\"";
+            out += &(esc(&json!(if truthy(&mkt) { get(&mkt,"id").clone() } else { json!("") })));
+            out += "\">\n        \n        <div class=\"md:col-span-1\">\n          <label class=\"text-xs u-text-2 block mb-1.5\">";
+            out += &(te("admin_col_market_type"));
+            out += "</label>\n          <input type=\"text\" name=\"type\" placeholder=\"match_winner\" required \n                 class=\"ui-input w-full\">\n        </div>\n        <div class=\"md:col-span-2\">\n          <label class=\"text-xs u-text-2 block mb-1.5\">";
+            out += &(te("admin_field_market_name_runner"));
+            out += "</label>\n          <input type=\"text\" name=\"name\" placeholder=\"";
+            out += &(te("admin_ph_team_a_win"));
+            out += "\" required \n                 class=\"ui-input w-full\">\n        </div>\n        <div>\n          <label class=\"text-xs u-text-2 block mb-1.5\">";
+            out += &(te("admin_col_odds"));
+            out += "</label>\n          <input type=\"number\" step=\"0.01\" name=\"odds\" placeholder=\"1.85\" required \n                 class=\"ui-input w-full\">\n        </div>\n        <div class=\"flex items-end\">\n          <button type=\"submit\" \n                  class=\"ui-btn ui-btn--soft-warning active:scale-[0.985] ui-btn--block\">\n            ";
+            out += &(te("admin_btn_save_market"));
+            out += "\n          </button>\n        </div>\n      </form>\n    </div>\n\n    ";
+            if truthy(&mkt) && or(get(&mkt,"sport"),"").to_lowercase()=="cricket" {
+            out += "\n    <!-- Cricket quick-create template -->\n    <div class=\"u-bg-brand-grad border u-border-brand u-r-card p-6 mb-6 u-on-brand\">\n      <h3 class=\"text-lg font-semibold u-text-1 mb-2 flex items-center gap-2\">\n        <i class=\"fas fa-baseball-ball u-warning\"></i> ";
+            out += &(te("admin_cricket_tpl_title"));
+            out += "\n      </h3>\n      <p class=\"text-xs u-text-2 mb-4\">";
+            out += &(te("admin_cricket_tpl_hint"));
+            out += "</p>\n\n      <form action=\"/admin/markets/";
+            out += &(esc(get(&mkt,"id")));
+            out += "/cricket-template\" method=\"POST\" class=\"grid grid-cols-2 md:grid-cols-4 gap-4\">\n        <div>\n          <label class=\"text-xs u-text-2 block mb-1.5\">";
+            out += &(te("admin_cricket_tpl_home_odds"));
+            out += "</label>\n          <input type=\"number\" step=\"0.01\" min=\"1.01\" name=\"home_odds\" class=\"ui-input w-full\">\n        </div>\n        <div>\n          <label class=\"text-xs u-text-2 block mb-1.5\">";
+            out += &(te("admin_cricket_tpl_away_odds"));
+            out += "</label>\n          <input type=\"number\" step=\"0.01\" min=\"1.01\" name=\"away_odds\" class=\"ui-input w-full\">\n        </div>\n        <div class=\"hidden md:block md:col-span-2\"></div>\n\n        <div>\n          <label class=\"text-xs u-text-2 block mb-1.5\">";
+            out += &(te("admin_cricket_tpl_runs_line"));
+            out += "</label>\n          <input type=\"number\" step=\"0.5\" min=\"0.5\" name=\"runs_line\" class=\"ui-input w-full\">\n        </div>\n        <div>\n          <label class=\"text-xs u-text-2 block mb-1.5\">";
+            out += &(te("admin_cricket_tpl_wickets_line"));
+            out += "</label>\n          <input type=\"number\" step=\"0.5\" min=\"0.5\" name=\"wickets_line\" class=\"ui-input w-full\">\n        </div>\n        <div>\n          <label class=\"text-xs u-text-2 block mb-1.5\">";
+            out += &(te("admin_cricket_tpl_overs_line"));
+            out += "</label>\n          <input type=\"number\" step=\"0.5\" min=\"0.5\" name=\"overs_line\" class=\"ui-input w-full\">\n        </div>\n        <div class=\"hidden md:block\"></div>\n\n        <div>\n          <label class=\"text-xs u-text-2 block mb-1.5\">";
+            out += &(te("admin_cricket_tpl_over_odds"));
+            out += "</label>\n          <input type=\"number\" step=\"0.01\" min=\"1.01\" name=\"over_odds\" class=\"ui-input w-full\">\n        </div>\n        <div>\n          <label class=\"text-xs u-text-2 block mb-1.5\">";
+            out += &(te("admin_cricket_tpl_under_odds"));
+            out += "</label>\n          <input type=\"number\" step=\"0.01\" min=\"1.01\" name=\"under_odds\" class=\"ui-input w-full\">\n        </div>\n        <label class=\"col-span-2 flex items-center gap-2 text-sm u-text-2 self-end pb-3\">\n          <input type=\"checkbox\" name=\"open_now\" value=\"1\"> ";
+            out += &(te("admin_cricket_tpl_open_now"));
+            out += "\n        </label>\n\n        <div class=\"col-span-2 md:col-span-4\">\n          <button type=\"submit\" class=\"ui-btn ui-btn--soft-warning active:scale-[0.985] ui-btn--block\">\n            ";
+            out += &(te("admin_cricket_tpl_btn"));
+            out += "\n          </button>\n        </div>\n      </form>\n    </div>\n    ";
+            }
+            out += "\n\n    <!-- Markets Table -->\n    <div class=\"u-bg-brand-grad u-r-card border u-border-brand overflow-x-auto u-on-brand\">\n      <div class=\"px-6 py-4 border-b u-border-brand flex items-center justify-between\">\n        <h3 class=\"font-semibold u-text-1\">";
+            out += &(te("admin_active_markets"));
+            out += "</h3>\n        <span class=\"text-xs px-3 py-1 u-bg-brand-grad rounded-full u-text-2 u-on-brand\">";
+            out += &(esc(&json!(if has_markets { markets.len() } else { 0 })));
+            out += " total</span>\n      </div>\n      \n      <table class=\"ui-table ui-table--cards\" id=\"marketsTable\">\n        <thead class=\"\">\n          <tr class=\"is-muted\">\n            <th class=\"text-left font-normal\">";
+            out += &(te("admin_col_market_runner"));
+            out += "</th>\n            <th class=\"text-center font-normal is-center\">";
+            out += &(te("admin_col_type"));
+            out += "</th>\n            <th class=\"text-center font-normal is-center\">";
+            out += &(te("admin_col_odds"));
+            out += "</th>\n            <th class=\"text-center font-normal is-center\">";
+            out += &(te("admin_col_status"));
+            out += "</th>\n            <th class=\"text-center font-normal is-center\">";
+            out += &(te("admin_col_actions"));
+            out += "</th>\n          </tr>\n        </thead>\n        <tbody class=\"divide-y u-divide is-muted\">\n          ";
+            if has_markets && !markets.is_empty() {
+            out += "\n            ";
+            for m in &markets { let runners = get(m,"runners").as_array().cloned().unwrap_or_default();
+            out += "\n            <tr class=\"\">\n              <td class=\"\">\n                <div class=\"font-medium u-text-1\">";
+            out += &(esc(get(m,"name")));
+            out += "</div>\n              </td>\n              <td class=\"text-center is-center\">\n                <span class=\"px-3 py-1 text-xs rounded-full u-bg-brand-grad u-on-brand\">";
+            out += &(esc(get(m,"type")));
+            out += "</span>\n              </td>\n              <td class=\"text-center is-center\">\n                ";
+            let editable = truthy(&mkt) && !truthy(get(&mkt,"provider")) && !matches!(get(m,"status").as_str(), Some("settled")|Some("void")) && !runners.is_empty();
+            out += "\n                ";
+            if editable {
+            out += "\n                <form action=\"/admin/markets/";
+            out += &(esc(get(m,"id")));
+            out += "/odds\" method=\"POST\" class=\"flex flex-wrap justify-center items-end gap-2\">\n                  ";
+            for r in &runners {
+            out += "\n                  <label class=\"text-xs u-text-2\">";
+            out += &(esc(get(r,"label")));
+            out += "\n                    <input type=\"number\" step=\"0.01\" min=\"1.01\" required name=\"odd_";
+            out += &(esc(get(r,"key")));
+            out += "\" value=\"";
+            out += &(esc(&json!(if r.get("odd").is_none_or(|x| x.is_null()) { json!("") } else { get(r,"odd").clone() })));
+            out += "\" class=\"ui-input w-24 block\">\n                  </label>\n                  ";
+            }
+            out += "\n                  <button type=\"submit\" class=\"ui-btn ui-btn--soft-warning ui-btn--sm\">";
+            out += &(te("admin_btn_save_odds"));
+            out += "</button>\n                </form>\n                ";
+            } else {
+            out += "\n                <span class=\"font-mono font-semibold u-warning\">";
+            out += &(esc(&json!(runners.iter().map(|r| format!("{}{}", if get(r,"key").as_str()==Some("") { String::new() } else { format!("{} ", string_of(r.get("label"))) }, if r.get("odd").is_none_or(|x| x.is_null()) { "—".into() } else { string_of(r.get("odd")) })).collect::<Vec<_>>().join(" · "))));
+            out += "</span>\n                ";
+            }
+            out += "\n              </td>\n              <td class=\"text-center is-center\">\n                ";
+            if get(m,"status").as_str()==Some("open") {
+            out += "\n                  <span class=\"ui-badge ui-badge--success\">";
+            out += &(te("admin_status_open"));
+            out += "</span>\n                ";
+            } else if get(m,"status").as_str()==Some("settled") {
+            out += "\n                  <span class=\"ui-badge ui-badge--neutral\">";
+            out += &(te("admin_status_settled"));
+            out += "</span>\n                ";
+            } else if matches!(get(m,"status").as_str(), Some("closed")|Some("void")) {
+            out += "\n                  <span class=\"ui-badge ui-badge--neutral\">";
+            out += &(esc(&json!(t(if get(m,"status").as_str()==Some("void") {"admin_status_void"} else {"admin_status_closed"}))));
+            out += "</span>\n                ";
+            } else {
+            out += "\n                  <span class=\"ui-badge ui-badge--warning\">";
+            out += &(te("admin_status_suspended"));
+            out += "</span>\n                ";
+            }
+            out += "\n              </td>\n              <td class=\"\">\n                <div class=\"flex justify-center gap-2\">\n                  ";
+            let live = !matches!(get(m,"status").as_str(), Some("settled")|Some("void"));
+            out += "\n                  ";
+            if live {
+            out += "\n                  <form action=\"/admin/markets/";
+            out += &(esc(get(m,"id")));
+            out += "/toggle\" method=\"POST\">\n                    <button type=\"submit\" class=\"ui-btn ui-btn--primary ui-btn--sm\">\n                      ";
+            out += &(esc(&json!(if get(m,"status").as_str()==Some("open") {"Suspend"} else {"Open"})));
+            out += "\n                    </button>\n                  </form>\n                  ";
+            }
+            out += "\n                  \n                  ";
+            if live {
+            out += "\n                  <button data-settle-id=\"";
+            out += &(esc(get(m,"id")));
+            out += "\" data-settle-name=\"";
+            out += &(esc(get(m,"name")));
+            out += "\" data-settle-runners=\"";
+            out += &(esc(&json!(if get(m,"odds").is_object() { get(m,"odds").as_object().unwrap().keys().cloned().collect::<Vec<_>>().join(",") } else if get(m,"type").as_str()==Some("bookmaker") { "0,1".into() } else { String::new() })));
+            out += "\" \n                          class=\"ui-btn ui-btn--soft-success ui-btn--sm gap-1\">\n                    <i class=\"fas fa-check\"></i>\n                    <span>";
+            out += &(te("admin_btn_settle"));
+            out += "</span>\n                  </button>\n                  ";
+            }
+            out += "\n                  ";
+            if live {
+            out += "\n                  <form action=\"/admin/markets/";
+            out += &(esc(get(m,"id")));
+            out += "/void\" method=\"POST\" data-confirm=\"";
+            out += &(te("admin_confirm_void_market"));
+            out += "\">\n                    <button type=\"submit\" class=\"ui-btn ui-btn--soft-warning ui-btn--sm gap-1\">\n                      <i class=\"fas fa-undo\"></i><span>";
+            out += &(te("admin_btn_void_market"));
+            out += "</span>\n                    </button>\n                  </form>\n                  ";
+            }
+            out += "\n                </div>\n              </td>\n            </tr>\n            ";
+            }
+            out += "\n          ";
+            } else {
+            out += "\n            <tr>\n              <td colspan=\"5\" class=\"text-center is-center is-muted\">\n                <i class=\"fas fa-inbox text-4xl mb-3 block\"></i>\n                ";
+            out += &(te("admin_empty_markets"));
+            out += "\n              </td>\n            </tr>\n          ";
+            }
+            out += "\n        </tbody>\n      </table>\n    </div>\n\n    <!-- Settle Market Modal -->\n    <div id=\"settle-modal\" class=\"ui-modal-overlay\" data-ui-modal hidden>\n      <div class=\"ui-modal p-8\" role=\"dialog\" aria-modal=\"true\">\n        <h3 class=\"text-xl font-bold u-text-1 mb-2\">";
+            out += &(te("admin_settle_market_heading"));
+            out += "</h3>\n        <p id=\"settle-market-name\" class=\"u-text-2 mb-6 text-sm\"></p>\n        \n        <form id=\"settle-form\" method=\"POST\">\n          <div class=\"mb-5\">\n            <label class=\"text-sm u-text-2 block mb-1.5\">";
+            out += &(te("admin_field_winning_runner"));
+            out += "</label>\n            <input type=\"text\" name=\"winning_runner\" id=\"settle-runner\" list=\"settle-runner-list\" required autocomplete=\"off\" placeholder=\"";
+            out += &(te("admin_ph_eg_team_a"));
+            out += "\" \n                   class=\"ui-input w-full\">\n            <datalist id=\"settle-runner-list\"></datalist>\n            <p id=\"settle-runner-hint\" class=\"text-xs u-text-2 mt-1.5\"></p>\n          </div>\n          \n          <div class=\"flex gap-3\">\n            <button type=\"button\" data-settle-cancel \n                    class=\"ui-btn ui-btn--primary flex-1\">";
+            out += &(te("admin_btn_cancel"));
+            out += "</button>\n            <button type=\"submit\" \n                    class=\"ui-btn ui-btn--soft-success flex-1\">";
+            out += &(te("admin_btn_settle_payout"));
+            out += "</button>\n          </div>\n        </form>\n      </div>\n    </div>\n\n<script src=\"/js/views/admin-markets.js\"></script>\n  </main>\n  \n";
+            out += &admin_layout(root, l, lang, stamp, json!({"part":"close","__resolved":get(l,"__resolvedClose")}));
+            out += "\n";
+        }
+        "admin-dashboard" => {
+
+            let s = if truthy(get(l,"stats")) { get(l,"stats").clone() } else { json!({}) };
+            let user_v = get(l,"user");
+            let name = if truthy(user_v) && truthy(get(user_v,"full_name")) { text(get(user_v,"full_name")) }
+                else if truthy(user_v) && truthy(get(user_v,"username")) { text(get(user_v,"username")) } else { "Admin".into() };
+            let dhaka_now = now_ms() as i64 + 6*3_600_000;
+            let hour = ymd_hms(dhaka_now).3;
+            let greet_key = if hour < 5 { "adash_greet_night" } else if hour < 12 { "adash_greet_morning" } else if hour < 16 { "adash_greet_noon" } else if hour < 19 { "adash_greet_afternoon" } else { "adash_greet_evening" };
+            let today_str = long_day(dhaka_now, lang=="en");
+            let tr = get(l,"revenueTrend").as_array().cloned().unwrap_or_default();
+            let dr = get(l,"dateRange").clone();
+            let dr_to = text(get(&dr,"to")); let dr_from = text(get(&dr,"from"));
+            let today_iso = if !tr.is_empty() { ui_str("isoDay", json!([get(&tr[tr.len()-1],"day")])) } else { dr_to.clone() };
+            let shift = |days: i64| -> String {
+                let base = if truthy(get(&dr,"to")) { dr_to.clone() } else { today_iso.clone() };
+                match parse_iso_ms(&format!("{base}T12:00:00Z")) {
+                    Some(ms) => { let (y,m,d,..) = ymd_hms(ms - days*86_400_000); format!("{y:04}-{m:02}-{d:02}") }
+                    None => "Invalid Date".into(),
+                }
+            };
+            let span = match (parse_iso_ms(&format!("{dr_to}T12:00:00Z")), parse_iso_ms(&format!("{dr_from}T12:00:00Z"))) {
+                (Some(a), Some(c)) => ((a-c) as f64/864e5).round() as i64 + 1, _ => 0 };
+            let ranges: Vec<(String,String,bool)> = vec![
+                (t("aui_range_today"), format!("/admin?from={dr_to}&to={dr_to}"), span==1),
+                (t("aui_range_7d"), format!("/admin?from={}&to={dr_to}", shift(6)), span==7),
+                (t("aui_range_30d"), format!("/admin?from={}&to={dr_to}", shift(29)), span==30),
+            ];
+            let custom_range = !ranges.iter().any(|r| r.2);
+            let (by,bm,bd,..) = ymd_hms(dhaka_now);
+            let bd_today = format!("{by:04}-{bm:02}-{bd:02}");
+            let last = tr.last().cloned();
+            let prev = match &last { Some(x) if ui_str("isoDay", json!([get(x,"day")]))==bd_today && tr.len()>=2 => Some(tr[tr.len()-2].clone()), _ => None };
+            let dep_delta = prev.as_ref().map(|p| ui_call("pctDelta", json!([get(&s,"today_deposit"), get(p,"deposit")]))).unwrap_or(Value::Null);
+            let wd_delta = prev.as_ref().map(|p| ui_call("pctDelta", json!([get(&s,"today_withdraw"), get(p,"withdraw")]))).unwrap_or(Value::Null);
+            let spark7 = |key: &str| -> Value { json!(tr.iter().rev().take(7).rev().map(|d| { let n=js_num(d.get(key)); if n.is_nan()||n==0.0 {0.0} else {n} }).collect::<Vec<_>>()) };
+            let providers_down = get(l,"providerStates").as_array().map(|a| a.iter().filter(|p| get(p,"level").as_str()==Some("down")).count()).unwrap_or(0);
+            let actions_all: Vec<(Value,&str,&str,&str,&str,&str)> = vec![
+                (get(&s,"pending_deposits").clone(),"adash_ac_deposits","/payment/admin/payments?tab=deposit","warning","fa-arrow-down","payments_view"),
+                (get(&s,"pending_withdrawals").clone(),"adash_ac_withdrawals","/payment/admin/payments?tab=withdraw","warning","fa-arrow-up","payments_view"),
+                (get(&s,"pending_support").clone(),"adash_ac_tickets","/admin/support","info","fa-life-ring","support_view"),
+                (json!(providers_down),"adash_ac_providers","/admin/games/providers","danger","fa-plug-circle-xmark","games_manage"),
+                (get(&s,"fraud_alerts").clone(),"adash_ac_fraud","/admin/fraud-monitoring","danger","fa-triangle-exclamation","bot_monitoring_manage"),
+            ];
+            let actions: Vec<_> = actions_all.into_iter().filter(|a| can(l,a.5) && js_num(Some(&a.0)) > 0.0).collect();
+            let mut recent: Vec<Value> = Vec::new();
+            for (key,dir) in [("recentDeposits","in"),("recentWithdrawals","out")] {
+                if let Some(a) = get(l,key).as_array() { for r in a { recent.push(merged(&json!({"_dir":dir}), r.clone())); } }
+            }
+            recent.sort_by(|a,c| date_ms(c.get("created_at")).cmp(&date_ms(a.get("created_at"))));
+            recent.truncate(8);
+            let fa = if truthy(get(l,"fraudAlerts")) { get(l,"fraudAlerts").clone() } else { json!({"high":0,"medium":0,"low":0}) };
+            let da = if truthy(get(l,"dupAlerts")) { get(l,"dupAlerts").clone() } else { json!({"high":0,"medium":0,"low":0}) };
+            let sys = if truthy(get(l,"systemStatus")) { get(l,"systemStatus").clone() } else { json!({"components":[]}) };
+            let level_text = |lv: &Value| -> String { match lv.as_str() { Some("ok")=>t("ash_status_ok"), Some("warn")=>t("ash_status_warn"), Some("down")=>t("ash_status_down"), Some("unknown")=>t("ash_status_unknown"), _=>text(lv) } };
+
+            out += &admin_layout(root, l, lang, stamp, json!({"part":"open","title":t("anav_dashboard"),"active":"dashboard","navHeader":false}));
+            out += "\n\n<section class=\"adash-hello\" aria-labelledby=\"adash-greet\">\n  <div>\n    <h1 class=\"ui-page-head__title\" id=\"adash-greet\">";
+            out += &(esc(&json!(js_replace(&t(greet_key),"{name}",&name))));
+            out += "</h1>\n    <p class=\"ui-page-head__sub\">";
+            out += &(esc(&json!(today_str.clone())));
+            out += "</p>\n  </div>\n  <form class=\"adash-range\" method=\"GET\" action=\"/admin\" role=\"search\" aria-label=\"";
+            out += &(te("adash_range_label"));
+            out += "\">\n    <div class=\"ui-table-toolbar__chips\" role=\"group\" aria-label=\"";
+            out += &(te("adash_range_label"));
+            out += "\">\n      ";
+            for r in &ranges {
+            out += "<a class=\"ui-chip";
+            out += &(esc(&json!(if r.2 {" is-active"} else {""})));
+            out += "\" href=\"";
+            out += &(esc(&json!(r.1.clone())));
+            out += "\"";
+            if r.2 {
+            out += " aria-current=\"true\"";
+            }
+            out += ">";
+            out += &(esc(&json!(r.0.clone())));
+            out += "</a>";
+            }
+            out += "\n      <button type=\"button\" class=\"ui-chip";
+            out += &(esc(&json!(if custom_range {" is-active"} else {""})));
+            out += "\" data-adash-custom aria-expanded=\"";
+            out += &(esc(&json!(if custom_range {"true"} else {"false"})));
+            out += "\" aria-controls=\"adash-custom\">";
+            out += &(te("adash_range_custom"));
+            out += "</button>\n    </div>\n    <div class=\"adash-range__custom";
+            out += &(esc(&json!(if custom_range {""} else {" u-hidden"})));
+            out += "\" id=\"adash-custom\">\n      <label class=\"sr-only\" for=\"adash-from\">";
+            out += &(te("aui_date_from"));
+            out += "</label>\n      <input class=\"ui-input\" type=\"date\" id=\"adash-from\" name=\"from\" value=\"";
+            out += &(esc(get(&dr,"from")));
+            out += "\">\n      <label class=\"sr-only\" for=\"adash-to\">";
+            out += &(te("aui_date_to"));
+            out += "</label>\n      <input class=\"ui-input\" type=\"date\" id=\"adash-to\" name=\"to\" value=\"";
+            out += &(esc(get(&dr,"to")));
+            out += "\">\n      <button class=\"ui-btn ui-btn--secondary ui-btn--sm\" type=\"submit\">";
+            out += &(te("aui_apply_filter"));
+            out += "</button>\n    </div>\n  </form>\n</section>\n\n";
+            out += "\n<section class=\"adash-actions\" aria-label=\"";
+            out += &(te("adash_action_center"));
+            out += "\">\n  ";
+            if !actions.is_empty() {
+            out += "  <h2 class=\"sr-only\">";
+            out += &(te("adash_action_center"));
+            out += "</h2>\n  <div class=\"adash-actions__row\">\n    ";
+            for a in &actions {
+            out += "    <a class=\"ui-chip ui-chip--";
+            out += &(esc(&json!(a.3)));
+            out += " adash-action\" href=\"";
+            out += &(esc(&json!(a.2)));
+            out += "\"><i class=\"fas ";
+            out += &(esc(&json!(a.4)));
+            out += "\" aria-hidden=\"true\"></i><span>";
+            out += &(esc(&json!(js_replace(&t(a.1),"{n}",&fmt_num(&a.0,0)))));
+            out += "</span><i class=\"fas fa-arrow-right adash-action__go\" aria-hidden=\"true\"></i></a>\n    ";
+            }
+            out += "  </div>\n  ";
+            } else {
+            out += "  <p class=\"adash-done\"><i class=\"fas fa-circle-check\" aria-hidden=\"true\"></i><span>";
+            out += &(te("adash_all_done"));
+            out += "</span></p>\n  ";
+            }
+            out += "</section>\n\n";
+            out += "\n<section class=\"u-grid u-grid--kpi adash-kpis\" aria-label=\"";
+            out += &(te("adash_kpis"));
+            out += "\">\n  ";
+            out += &(inc(root,l,lang,stamp,"kpi-card",json!({"kpiLabel":t("adash_kpi_profit"),"kpiValue":get(&s,"today_profit"),"kpiFormat":"money","kpiHero":true,
+                "kpiDelta":ui_call("pctDelta",json!([get(&s,"today_profit"),get(&s,"yesterday_profit")])),"kpiDeltaInvert":false,
+                "kpiSub":js_replace(&t("adash_kpi_profit_sub"),"{v}",&fmt_money(get(&s,"yesterday_profit"))),
+                "kpiIcon":"fa-chart-line","kpiIconTone":null,"kpiSpark":null,"kpiHref":if can(l,"reports_view") {json!("/admin/reports")} else {Value::Null}})));
+            out += "\n  ";
+            out += &(inc(root,l,lang,stamp,"kpi-card",json!({"kpiLabel":t("adash_kpi_deposit"),"kpiValue":get(&s,"today_deposit"),"kpiFormat":"money","kpiHero":false,
+                "kpiDelta":dep_delta.clone(),"kpiDeltaInvert":false,
+                "kpiSub":format!("{} · {}", js_replace(&t("adash_kpi_count"),"{n}",&fmt_num(get(&s,"today_deposit_count"),0)), js_replace(&t("adash_kpi_lifetime"),"{v}",&fmt_money(get(&s,"total_deposits_all_time")))),
+                "kpiIcon":"fa-arrow-down","kpiIconTone":"success","kpiSpark":spark7("deposit"),"kpiHref":if can(l,"reports_view") {json!("/payment/admin/summary")} else {Value::Null}})));
+            out += "\n  ";
+            out += &(inc(root,l,lang,stamp,"kpi-card",json!({"kpiLabel":t("adash_kpi_withdraw"),"kpiValue":get(&s,"today_withdraw"),"kpiFormat":"money","kpiHero":false,
+                "kpiDelta":wd_delta.clone(),"kpiDeltaInvert":true,
+                "kpiSub":format!("{} · {}", js_replace(&t("adash_kpi_count"),"{n}",&fmt_num(get(&s,"today_withdraw_count"),0)), js_replace(&t("adash_kpi_lifetime"),"{v}",&fmt_money(get(&s,"total_withdrawals_all_time")))),
+                "kpiIcon":"fa-arrow-up","kpiIconTone":"danger","kpiSpark":spark7("withdraw"),"kpiHref":if can(l,"reports_view") {json!("/payment/admin/summary")} else {Value::Null}})));
+            out += "\n  ";
+            out += &(inc(root,l,lang,stamp,"kpi-card",json!({"kpiLabel":t("adash_kpi_active"),"kpiValue":get(&s,"active_users"),"kpiFormat":"int","kpiHero":false,
+                "kpiDelta":null,"kpiDeltaInvert":false,
+                "kpiSub":js_replace(&t("adash_kpi_active_sub"),"{n}",&fmt_num(get(&s,"new_users_today"),0)),
+                "kpiIcon":"fa-user-check","kpiIconTone":"info","kpiSpark":null,"kpiHref":if can(l,"users_view") {json!("/admin/users")} else {Value::Null}})));
+            out += "\n</section>\n\n";
+            out += "\n<script type=\"application/json\" id=\"adash-chart-data\">";
+            out += &(json_safe(json!({
+                "days": tr.iter().map(|d| ui_str("isoDay", json!([get(d,"day")]))).collect::<Vec<_>>(),
+                "deposit": tr.iter().map(|d| js_num_value({ let n=js_num(d.get("deposit")); if n.is_nan()||n==0.0 {0.0} else {n} })).collect::<Vec<_>>(),
+                "withdraw": tr.iter().map(|d| js_num_value({ let n=js_num(d.get("withdraw")); if n.is_nan()||n==0.0 {0.0} else {n} })).collect::<Vec<_>>(),
+                "users": get(l,"userGrowth").as_array().map(|a| a.iter().map(|d| js_num_value({ let n=js_num(d.get("count")); if n.is_nan()||n==0.0 {0.0} else {n} })).collect::<Vec<_>>()).unwrap_or_default(),
+                "labels": {"deposit":t("adash_chart_deposit"),"withdraw":t("adash_chart_withdraw"),"net":t("adash_chart_net"),"users":t("adash_chart_users")},
+                "lang": lang })));
+            out += "</script>\n<section class=\"u-grid u-grid--main-side adash-charts\">\n  <div class=\"ui-card\">\n    <div class=\"ui-card__head\">\n      <div><h2 class=\"ui-card__title\"><i class=\"fas fa-chart-area\" aria-hidden=\"true\"></i><span>";
+            out += &(esc(&json!(js_replace(&t("adash_chart_title"),"{n}",&tr.len().to_string()))));
+            out += "</span></h2>\n      <p class=\"ui-card__sub\">";
+            out += &(te("adash_chart_sub"));
+            out += "</p></div>\n    </div>\n    <div class=\"ui-card__body\">\n      <div class=\"adash-chart adash-chart--lg\"><canvas id=\"adash-revenue\" role=\"img\" aria-label=\"";
+            out += &(esc(&json!(js_replace(&t("adash_chart_title"),"{n}",&tr.len().to_string()))));
+            out += "\"></canvas></div>\n      ";
+            out += "\n      <dl class=\"adash-chart-sum\">\n        <div><dt>";
+            out += &(te("adash_chart_deposit"));
+            out += "</dt><dd>";
+            out += &(money_html(&json!(tr.iter().map(|d| { let n=js_num(d.get("deposit")); if n.is_nan() {0.0} else {n} }).sum::<f64>()), Some("in")));
+            out += "</dd></div>\n        <div><dt>";
+            out += &(te("adash_chart_withdraw"));
+            out += "</dt><dd>";
+            out += &(money_html(&json!(tr.iter().map(|d| { let n=js_num(d.get("withdraw")); if n.is_nan() {0.0} else {n} }).sum::<f64>()), Some("out")));
+            out += "</dd></div>\n        <div><dt>";
+            out += &(te("adash_chart_net"));
+            out += "</dt><dd>";
+            out += &(money_html(&json!(tr.iter().map(|d| { let a=js_num(d.get("deposit")); let c=js_num(d.get("withdraw")); (if a.is_nan() {0.0} else {a})-(if c.is_nan() {0.0} else {c}) }).sum::<f64>()), Some("auto")));
+            out += "</dd></div>\n      </dl>\n    </div>\n  </div>\n  <div class=\"ui-card\">\n    <div class=\"ui-card__head\">\n      <div><h2 class=\"ui-card__title\"><i class=\"fas fa-user-plus\" aria-hidden=\"true\"></i><span>";
+            out += &(te("adash_chart_users"));
+            out += "</span></h2>\n      <p class=\"ui-card__sub\">";
+            out += &(esc(&json!(js_replace(&t("adash_users_sub"),"{n}",&fmt_num(&json!(get(l,"userGrowth").as_array().map(|a| a.iter().map(|d| { let n=js_num(d.get("count")); if n.is_nan() {0.0} else {n} }).sum::<f64>()).unwrap_or(0.0)),0)))));
+            out += "</p></div>\n    </div>\n    <div class=\"ui-card__body\"><div class=\"adash-chart\"><canvas id=\"adash-users\" role=\"img\" aria-label=\"";
+            out += &(te("adash_chart_users"));
+            out += "\"></canvas></div></div>\n  </div>\n</section>\n\n";
+            out += "\n<section class=\"u-grid u-grid--main-side\">\n  <div class=\"ui-card\">\n    <div class=\"ui-card__head\">\n      <div><h2 class=\"ui-card__title\"><i class=\"fas fa-bolt\" aria-hidden=\"true\"></i><span>";
+            out += &(te("adash_recent_title"));
+            out += "</span><span class=\"ui-badge ui-badge--sm ui-badge--brand\"><span class=\"ui-badge__dot\" aria-hidden=\"true\"></span><span>";
+            out += &(te("adash_live"));
+            out += "</span></span></h2></div>\n      ";
+            if can(l,"payments_view") {
+            out += "<a class=\"ui-btn ui-btn--ghost ui-btn--sm\" href=\"/payment/admin/payments\"><span>";
+            out += &(te("adash_view_all"));
+            out += "</span><i class=\"fas fa-arrow-right\" aria-hidden=\"true\"></i></a>";
+            }
+            out += "\n    </div>\n    <div class=\"ui-card__body\">\n      <ul class=\"ui-list\" id=\"adash-recent\" data-can-payments=\"";
+            out += &(esc(&json!(if can(l,"payments_view") {"1"} else {"0"})));
+            out += "\" aria-live=\"polite\">\n        ";
+            if recent.is_empty() {
+            out += "        <li>";
+            out += &(inc(root,l,lang,stamp,"empty-state",json!({"emptyIcon":"fa-receipt","emptyTitle":t("adash_recent_empty"),"emptyText":false,"emptyTone":null})));
+            out += "</li>\n        ";
+            }
+            out += "        ";
+            for r in &recent {
+            out += "        <li class=\"ui-list__item\" data-pr-id=\"";
+            out += &(esc(get(r,"id")));
+            out += "\">\n          <span class=\"ui-avatar\" aria-hidden=\"true\">";
+            out += &(esc(&json!(initials(get(r,"username")))));
+            out += "</span>\n          <div class=\"ui-list__main\">\n            <div class=\"ui-list__title\">";
+            out += &(esc(get(r,"username")));
+            out += "</div>\n            <div class=\"ui-list__meta\">";
+            out += &(esc(&json!(t(if get(r,"_dir").as_str()==Some("in") {"adash_type_deposit"} else {"adash_type_withdraw"}))));
+            if truthy(get(r,"method")) {
+            out += " · ";
+            out += &(esc(&json!(text(get(r,"method")).to_uppercase())));
+            }
+            out += " · <time datetime=\"";
+            out += &(esc(&json!(iso_time(get(r,"created_at")))));
+            out += "\" data-reltime>";
+            out += &(esc(&json!(rel_time(get(r,"created_at"), t))));
+            out += "</time></div>\n          </div>\n          <div class=\"u-right\">\n            <div>";
+            out += &(money_html(get(r,"amount"), get(r,"_dir").as_str()));
+            out += "</div>\n            ";
+            out += &(inc(root,l,lang,stamp,"badge",json!({"badgeStatus":get(r,"status"),"badgeLabel":null,"badgeTone":null,"badgeSize":"sm","badgeIcon":null})));
+            out += "\n          </div>\n        </li>\n        ";
+            }
+            out += "      </ul>\n    </div>\n  </div>\n\n  <div class=\"ui-card\">\n    <div class=\"ui-card__head\">\n      <div><h2 class=\"ui-card__title\"><i class=\"fas fa-shield-halved\" aria-hidden=\"true\"></i><span>";
+            out += &(te("adash_risk_title"));
+            out += "</span></h2>\n      <p class=\"ui-card__sub\">";
+            out += &(te("adash_risk_sub"));
+            out += "</p></div>\n    </div>\n    <div class=\"ui-card__body\">\n      ";
+            for g in [("adash_risk_fraud",&fa,"/admin/fraud-monitoring"),("adash_risk_dup",&da,"/admin/duplicate-accounts")] {
+            out += "      <div class=\"adash-risk\">\n        <div class=\"u-row u-row--between\"><span class=\"u-strong\">";
+            out += &(esc(&json!(t(g.0))));
+            out += "</span>";
+            if can(l,"bot_monitoring_manage") {
+            out += "<a class=\"u-small\" href=\"";
+            out += &(esc(&json!(g.2)));
+            out += "\">";
+            out += &(te("adash_view"));
+            out += "</a>";
+            }
+            out += "</div>\n        <div class=\"adash-risk__levels\">\n          <span class=\"ui-badge ui-badge--danger\"><span class=\"ui-badge__dot\" aria-hidden=\"true\"></span><span>";
+            out += &(te("adash_risk_high"));
+            out += " · <span class=\"u-num\">";
+            out += &(esc(&json!(or(get(g.1,"high"),"0"))));
+            out += "</span></span></span>\n          <span class=\"ui-badge ui-badge--warning\"><span class=\"ui-badge__dot\" aria-hidden=\"true\"></span><span>";
+            out += &(te("adash_risk_medium"));
+            out += " · <span class=\"u-num\">";
+            out += &(esc(&json!(or(get(g.1,"medium"),"0"))));
+            out += "</span></span></span>\n          <span class=\"ui-badge ui-badge--info\"><span class=\"ui-badge__dot\" aria-hidden=\"true\"></span><span>";
+            out += &(te("adash_risk_low"));
+            out += " · <span class=\"u-num\">";
+            out += &(esc(&json!(or(get(g.1,"low"),"0"))));
+            out += "</span></span></span>\n        </div>\n      </div>\n      ";
+            }
+            out += "    </div>\n  </div>\n</section>\n\n";
+            out += "\n<section class=\"ui-card adash-system\" aria-labelledby=\"adash-sys-title\">\n  <div class=\"ui-card__head\">\n    <div><h2 class=\"ui-card__title\" id=\"adash-sys-title\"><i class=\"fas fa-server\" aria-hidden=\"true\"></i><span>";
+            out += &(te("adash_system_title"));
+            out += "</span></h2></div>\n    ";
+            if can(l,"system_diagnostics_view") {
+            out += "<a class=\"ui-btn ui-btn--ghost ui-btn--sm\" href=\"/admin/system-diagnostics\"><span>";
+            out += &(te("adash_view"));
+            out += "</span><i class=\"fas fa-arrow-right\" aria-hidden=\"true\"></i></a>";
+            }
+            out += "\n  </div>\n  <div class=\"ui-card__body\">\n    <ul class=\"adash-system__row\">\n      ";
+            for c in &get(&sys,"components").as_array().cloned().unwrap_or_default().into_iter().filter(|c| get(c,"key").as_str()!=Some("providers")).collect::<Vec<_>>() {
+            out += "      <li";
+            if get(c,"key").as_str()==Some("backup") {
+            out += " class=\"backup-health\" data-level=\"";
+            out += &(esc(get(c,"level")));
+            out += "\"";
+            }
+            out += ">";
+            out += &(inc(root,l,lang,stamp,"status-dot",json!({"dotState":get(c,"level"),"dotLabel":t(&format!("ash_comp_{}",text(get(c,"key"))))})));
+            out += "<span class=\"u-small u-text-2\">";
+            out += &(esc(&json!(level_text(get(c,"level")))));
+            out += "</span>\n        ";
+            if get(c,"key").as_str()==Some("backup") {
+            out += "        ";
+            if truthy(get(c,"at")) {
+            out += "<span class=\"u-small u-text-2\">";
+            out += &(te("adash_backup_last"));
+            out += " <time class=\"bh-last-success\" datetime=\"";
+            out += &(esc(&json!(iso_time(get(c,"at")))));
+            out += "\" data-reltime>";
+            out += &(esc(&json!(rel_time(get(c,"at"), t))));
+            out += "</time></span>";
+            } else {
+            out += "<span class=\"u-small u-danger\">";
+            out += &(te("adash_backup_none"));
+            out += "</span>";
+            }
+            out += "\n        ";
+            if can(l,"backups_manage") {
+            out += "<a class=\"u-small\" href=\"/admin/backups\">";
+            out += &(te("adash_view"));
+            out += "</a>";
+            }
+            out += "\n        ";
+            }
+            out += "</li>\n      ";
+            }
+            out += "      ";
+            for p in &get(l,"providerStates").as_array().cloned().unwrap_or_default() {
+            out += "      <li>";
+            out += &(inc(root,l,lang,stamp,"status-dot",json!({"dotState":get(p,"level"),"dotLabel":get(p,"name")})));
+            out += "<span class=\"u-small u-text-2\">";
+            out += &(esc(&json!(t(&format!("adash_provider_{}",text(get(p,"state")))))));
+            out += "</span></li>\n      ";
+            }
+            out += "    </ul>\n  </div>\n</section>\n\n<script src=\"/js/vendor/chart.umd.min.js\"></script>\n<script src=\"/js/views/admin-dashboard.js\"></script>\n";
+            out += &admin_layout(root, l, lang, stamp, json!({"part":"close","__resolved":get(l,"__resolvedClose")}));
+            out += "\n";
+        }
+        _ => {}
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn r(name: &str, locals: Value) -> String { render(Path::new("/nonexistent"), name, &locals.to_string(), "bn", "") }
+    #[test]
+    fn parity_batch_night6() {
+        let out = r("admin-contest-payouts", json!({"saved":true,"saveError":"<x>","monthsBack":2,"monthName":"Dec",
+            "payouts":[{"rank":1,"username":"u<x>","referrals_count":9,"prize_label":"৳500","status":"pending","id":7},
+                       {"rank":2,"username":"v","referrals_count":3,"prize_label":"৳200","status":"paid","paid_at":"2026-12-30T10:00:00.000Z","paid_by_username":"boss","notes":"n<x>"}],
+            "history":[{"contest_month":"2026-11","rank":1,"username":"w","prize_label":"৳500","paid_at":"2026-12-01T10:00:00.000Z","paid_by_username":"boss"}]}));
+        assert!(out.contains("data-markpaid-id=\"7\"") && out.contains("data-markpaid-name=\"u&lt;x&gt;\""), "{out}");
+        assert!(out.contains("&lt;x&gt;") && out.contains("ui-badge--warning") && out.contains("ui-badge--success"), "{out}");
+        assert!(out.contains("<option value=\"2\" selected>"), "{out}");
+        assert!(out.contains("@w") && out.contains("admin_empty_month_winners") == false, "{out}");
+
+        let out = r("admin-dashboard", json!({"user":{"full_name":"Boss <x>","username":"boss"},
+            "stats":{"today_profit":1000,"yesterday_profit":500,"today_deposit":2000,"today_deposit_count":4,"total_deposits_all_time":9000,
+                     "today_withdraw":700,"today_withdraw_count":2,"total_withdrawals_all_time":3000,"active_users":42,"new_users_today":3,
+                     "pending_deposits":2,"pending_withdrawals":0,"pending_support":1,"fraud_alerts":0},
+            "dateRange":{"from":"2026-12-24","to":"2026-12-30"},
+            "revenueTrend":[{"day":"2026-12-29","deposit":100,"withdraw":40},{"day":"2026-12-30","deposit":200,"withdraw":50}],
+            "userGrowth":[{"day":"2026-12-30","count":3}],
+            "recentDeposits":[{"id":1,"username":"u<x>","method":"bkash","amount":500,"status":"approved","created_at":"2026-12-30T10:00:00.000Z"}],
+            "recentWithdrawals":[{"id":2,"username":"v","method":"nagad","amount":300,"status":"pending","created_at":"2026-12-30T11:00:00.000Z"}],
+            "fraudAlerts":{"high":1,"medium":2,"low":3},"dupAlerts":{"high":0,"medium":1,"low":0},
+            "systemStatus":{"components":[{"key":"database","level":"ok"},{"key":"backup","level":"warn","at":"2026-12-30T09:00:00.000Z"},{"key":"providers","level":"down"}]},
+            "providerStates":[{"level":"down","name":"Prov <x>","state":"down"}]}));
+        assert!(out.contains("adash-ac") || out.contains("adash-action"), "{out}");
+        assert!(out.contains("u&lt;x&gt;") && out.contains("BKASH"), "{out}");
+        assert!(out.contains("\"deposit\":[100,200]") && out.contains("adash-chart-data"), "{out}");
+        assert!(out.contains("Prov &lt;x&gt;") && out.contains("backup-health"), "{out}");
+        assert!(out.contains("/admin?from=2026-12-24&amp;to=2026-12-30") || out.contains("/admin?from=2026-12-24&to=2026-12-30"), "{out}");
+
+        let out = r("admin-diagnostics", json!({"report":{"overall":"warning","timestamp":"2026-12-30T10:00:00.000Z","checks":{
+            "postgres":{"status":"healthy","latencyMs":12,"userCount":99},
+            "redis":{"status":"error","error":"down <x>"},
+            "memory":{"status":"warning","usagePct":80,"freeMB":100,"totalMB":512},
+            "uptime":{"status":"healthy","appUptime":"2d","nodeVersion":"v20","cpus":2,"pid":123}}}}));
+        assert!(out.contains("PostgreSQL") && out.contains("12 ms") && out.contains("down <x>"), "{out}");
+        assert!(out.contains("value=\"80\"") && out.contains("Warning") && out.contains("GET /health"), "{out}");
+
+        let out = r("admin-localization", json!({"total":120,"missingCount":1,"q":"a<x>","rows":[
+            {"key":"k1","bn":"বাংলা","en":"English","missingBn":false,"missingEn":false},
+            {"key":"k2","bn":"","en":"Only EN","missingBn":true,"missingEn":false}]}));
+        assert!(out.contains("value=\"a&lt;x&gt;\"") && out.contains("stat-pill--danger"), "{out}");
+        assert!(out.contains("key-code\">k2") && out.contains("badge-missing") && out.contains("বাংলা"), "{out}");
+
+        let out = r("admin-markets", json!({"match":{"id":5,"team_a":"A <x>","team_b":"B","sport":"Cricket"},
+            "markets":[{"id":9,"name":"Winner <x>","type":"match_winner","status":"open",
+                        "runners":[{"key":"1","label":"A","odd":1.85},{"key":"2","label":"B","odd":null}],"odds":{"1":1.85,"2":2.1}},
+                       {"id":10,"name":"Settled M","type":"bookmaker","status":"settled","runners":[]}]}));
+        assert!(out.contains("Winner &lt;x&gt;") && out.contains("/admin/markets/9/odds"), "{out}");
+        assert!(out.contains("name=\"odd_1\" value=\"1.85\"") && out.contains("data-settle-runners=\"1,2\""), "{out}");
+        assert!(out.contains("/admin/markets/5/cricket-template"), "{out}");
+
+        let out = r("admin-security-status", json!({"canManage":true,"s":{
+            "missing":[],"production":true,"sessionSecretOk":true,"proxy":{"ip":"1.2.3.4","hops":2,"chain":"a > b"},
+            "mediaStore":false,"env":[{"name":"DATABASE_URL","required":true,"ok":true},{"name":"OPT_X","required":false,"ok":false}],
+            "keys":[{"name":"K1","set":true}],
+            "stored":{"total":10,"onSession":1,"other":2,"unreadable":0,"ready":true},
+            "identity":[{"field":"phone","users":[{"id":3,"username":"u<x>"}]}],
+            "callbacks":[{"path":"/cb/bkash","enabled":true},{"path":"/cb/nagad","enabled":false,"reason":"disabled"}],
+            "policy":{"holdHours":24,"commissionOn":true},
+            "admins":{"total":2,"legacy":1,"without_2fa":0},
+            "backup":{"at":"2026-12-30T10:00:00.000Z","encrypted":true,"keySet":true}}}));
+        assert!(out.contains("data-launch=\"yes\"") && out.contains("data-sec=\"env-DATABASE_URL\""), "{out}");
+        assert!(out.contains("u&lt;x&gt; (#3)") && out.contains("data-sec=\"cb-bkash\""), "{out}");
+        assert!(out.contains("/admin/security-status/re-encrypt"), "{out}");
+        let out = r("admin-security-status", json!({"loadError":true,"s":null}));
+        assert!(out.contains("admin_diagnostic_failed_log"), "{out}");
+
+        let out = r("admin-tickets", json!({"csrfToken":"tok<x>","success":["ok <x>"],"error":[],
+            "events":[{"id":4,"title":"Final <x>","status":"on_sale","competition":"Cup","venue":"Stadium",
+                       "event_date":"2026-12-30T10:00:00.000Z","sold_qty":50,"total_qty":100}],
+            "orders":[{"id":8,"order_ref":"R1","username":"u<x>","title":"Final","qty":2,"total":1000,
+                       "status":"paid","created_at":"2026-12-30T10:00:00.000Z"}]}));
+        assert!(out.contains("Final &lt;x&gt;") && out.contains("ok &lt;x&gt;"), "{out}");
+        assert!(out.contains("<strong>50</strong> / 100") && out.contains("৳ 1,000"), "{out}");
+        assert!(out.contains("/admin/tickets/orders/8/refund") && out.contains("value=\"tok&lt;x&gt;\""), "{out}");
+
+        let out = r("leaderboard", json!({"cspNonce":"n","users":[
+            {"username":"mahmud","wins":5,"total_bets":9,"total_points":120},
+            {"username":"u<x>","avatar":"/a.png","wins":1,"total_bets":2,"total_points":10}]}));
+        assert!(out.contains("rank rank-1\">1") && out.contains(">M</div>"), "{out}");
+        assert!(out.contains("u&lt;x&gt;") && out.contains("120"), "{out}");
+        assert!(r("leaderboard", json!({"cspNonce":"n","users":[]})).contains("No data found"));
+
+        let out = r("payment-deposit", json!({"cspNonce":"n","minDeposit":100,"feePct":0,"bonusPct":50,
+            "accounts":[{"id":1,"method":"nagad","accountType":"agent","accountNumber":"01<x>"}]}));
+        assert!(out.contains("data-amt=\"200\"") && out.contains("amount-btn selected"), "{out}");
+        assert!(out.contains("01\\u003cx>") && out.contains("value=\"200\""), "{out}");
+        assert!(out.contains("id=\"depositForm\"") && out.contains("want_bonus_choice"), "{out}");
+
+        let out = r("profile-chat", json!({"cspNonce":"n","user":{"id":7},"supportCategories":{
+            "deposit":{"icon":"💰","labelKey":"chat_cat_deposit","form":true,"required":["transactionId"]},
+            "other":{"icon":"❓","labelKey":"chat_cat_other"}}}));
+        assert!(out.contains("data-category=\"deposit\"") && out.contains("sc-option-wide"), "{out}");
+        assert!(out.contains("\"userId\":7") && out.contains("chat_cat_deposit"), "{out}");
+
+        let out = r("profile-login-history", json!({"cspNonce":"n","page":2,"hasMore":true,"logins":[
+            {"deviceType":"Mobile","browser":"<Chrome>","os":"Android","ip":"1.2.3.4","location":"Dhaka",
+             "created_at":"2026-12-30T02:40:56.000Z","is_new_device":true}]}));
+        assert!(out.contains("fa-mobile-screen") && out.contains("&lt;Chrome&gt; · Android"), "{out}");
+        assert!(out.contains("/profile/login-history?page=1") && out.contains("/profile/login-history?page=3"), "{out}");
+
+        let out = r("profile-loyalty", json!({"cspNonce":"n","lang":"en",
+            "loyalty":{"points":1500,"coinValue":150,"minRedeem":100,
+                       "history":[{"reason":"earn","created_at":"2026-12-30T10:00:00.000Z","points":50},
+                                  {"reason":"redeem","created_at":"2026-12-29T10:00:00.000Z","points":-20}]},
+            "vip":{"current":{"name":"Gold"},"level":3,"progress":40,"next":{"name":"Plat"},"toNext":500}}));
+        assert!(out.contains("1,500") && out.contains("VIP Gold"), "{out}");
+        assert!(out.contains("width:40%") && out.contains("+</") == false && out.contains("+50"), "{out}");
+        assert!(out.contains("#ef4444") && out.contains("-20"), "{out}");
+
+        let out = r("profile-missions", json!({"cspNonce":"n","lang":"en","user":{"username":"mahmud","coins":1234.5},
+            "missions":{"daily":[
+                {"id":1,"title":"Play 5 games","targetType":"games","period":"daily","progress":5,"target":5,"reward":50,"pct":100,"done":true,"claimed":false},
+                {"id":2,"title":"Deposit","targetType":"deposit","period":"daily","progress":10,"target":100,"reward":20,"pct":10,"done":false,"claimed":true}],
+                        "weekly":[],"special":[]}}));
+        assert!(out.contains("Play 5 games") && out.contains("/profile/missions/claim/1"), "{out}");
+        assert!(out.contains("1,234.50") && out.contains("data-panel=\"done\""), "{out}");
+        assert!(out.contains("100%") && out.contains("msn_none"), "{out}");
+
+        let out = r("tournament-detail", json!({"cspNonce":"n","user":{"id":1},"joined":false,
+            "tournament":{"id":6,"name":"Cup <x>","status":"live","prize_pool":10000,"entry_fee":0,
+                          "description":"Desc","sport":"cricket","start_date":"2026-12-30T10:00:00.000Z",
+                          "end_date":"2027-01-05T10:00:00.000Z","max_participants":64},
+            "participants":[{"username":"mahmud","points":90},{"username":"u<x>","points":80}]}));
+        assert!(out.contains("Cup &lt;x&gt;") && out.contains("status-live"), "{out}");
+        assert!(out.contains(">Free<") && out.contains("12/30/2026"), "{out}");
+        assert!(out.contains("\"tournamentId\":6") && out.contains("u&lt;x&gt;"), "{out}");
+
+        for p in ["admin/contest-payouts", "admin/dashboard", "admin/diagnostics", "admin/localization",
+                  "admin/markets", "admin/security-status", "admin/tickets", "leaderboard",
+                  "payment/deposit", "profile/chat", "profile/login-history", "profile/loyalty",
+                  "profile/missions", "tournament-detail", "partials/floating-promo"] {
+            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+        }
+    }
+}
+
+}
+
+pub(crate) mod night7 {
+//! night-batch-7 admin পেজ — native Rust rendering (partials.rs থেকে আলাদা ফাইল)।
+//! helper গুলো partials.rs থেকে হুবহু নকল করা, যাতে এই ফাইল নিজে নিজেই সম্পূর্ণ থাকে।
+use serde_json::{json, Value};
+use std::path::Path;
+
+fn truthy(v: &Value) -> bool {
+    match v { Value::Null => false, Value::Bool(b) => *b, Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0), Value::String(s) => !s.is_empty(), _ => true }
+}
+
+fn text(v: &Value) -> String {
+    match v { Value::Null => String::new(), Value::String(s) => s.clone(), Value::Bool(b) => b.to_string(),
+        Value::Number(n) => { let f = n.as_f64().unwrap_or(0.0); if f == f.trunc() && f.abs() < 1e15 { format!("{}", f as i64) } else { n.to_string() } }
+        Value::Array(a) => a.iter().map(|x| if x.is_null() { String::new() } else { text(x) }).collect::<Vec<_>>().join(","),
+        _ => "[object Object]".into() }
+}
+/// EJS <%= %> escape (ejs-utils escapeXML)
+
+/// EJS <%= %> escape (ejs-utils escapeXML)
+fn esc(v: &Value) -> String {
+    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&#34;").replace('\'', "&#39;")
+}
+
+fn get<'a>(l: &'a Value, k: &str) -> &'a Value { l.get(k).unwrap_or(&Value::Null) }
+
+fn or<'a>(v: &'a Value, fallback: &'a str) -> String { if truthy(v) { text(v) } else { fallback.into() } }
+
+/// adminUi.* (page.js) — হিসাব admin_ui.rs-এ
+fn ui_call(op: &str, args: Value) -> Value { crate::admin_ui::call(&json!({"op": op, "args": args})) }
+
+fn ui_str(op: &str, args: Value) -> String { text(&ui_call(op, args)) }
+
+fn status_badge(s: &Value, label: &str) -> String { ui_str("statusBadge", json!([s, label])) }
+
+/// en-US তারিখ: "Nov 14, 2023, 10:13 PM" (second থাকলে সেকেন্ডসহ)
+fn us_date(v: Option<&Value>, second: bool) -> String {
+    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
+    let (y, m, d, h, min, sec) = ymd_hms(ms);
+    const MON: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+    format!("{} {d}, {y}, {h12}:{min:02}{} {}", MON[(m - 1) as usize],
+        if second { format!(":{sec:02}") } else { String::new() }, if h < 12 { "AM" } else { "PM" })
+}
+/// bn-BD/en-GB তারিখ (user-detail joined): en-GB "14 Nov 2023", bn-BD বাংলা অঙ্কে "১৪ নভে, ২০২৩"
+
+/// include() — মূল locals-এর ওপর মান বসিয়ে
+fn inc(root: &Path, l: &Value, lang: &str, stamp: &str, name: &str, extra: Value) -> String {
+    super::super::render(root, name, &merged(l, extra).to_string(), lang, stamp)
+}
+
+/// intl.js Number#toLocaleString('en-US'|'bn-BD') (ভগ্নাংশ সর্বোচ্চ ৩ ঘর)
+fn locale_num(v: Option<&Value>, en: bool) -> String {
+    // numeric কলাম JSON-এ লেখা হয়ে আসে, আর JS-এ লেখার toLocaleString() লেখাটাই ফেরত দেয়
+    if let Some(Value::String(s)) = v { return s.clone(); }
+    let n = js_num(v);
+    if n.is_nan() { return "NaN".into(); }
+    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
+    let s = format!("{:.3}", n.abs());
+    let (whole, frac) = s.split_once('.').unwrap_or((&s, ""));
+    let frac = frac.trim_end_matches('0');
+    let out = format!("{}{}{}", if n.is_sign_negative() { "-" } else { "" }, group_num(whole, en),
+        if frac.is_empty() { String::new() } else { format!(".{frac}") });
+    if en { out } else { bangla_digits(&out) }
+}
+
+fn bangla_digits(s: &str) -> String {
+    s.chars().map(|c| if c.is_ascii_digit() { char::from_u32('০' as u32 + c as u32 - '0' as u32).unwrap() } else { c }).collect()
+}
+/// intl.js new Date(v).toLocaleString('en-US'|'bn-BD') (UTC); v JSON-এ ISO লেখা হয়ে আসে
+
+/// intl.js new Date(v).toLocaleString('en-US'|'bn-BD') (UTC); v JSON-এ ISO লেখা হয়ে আসে
+fn locale_date(v: Option<&Value>, en: bool) -> String {
+    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
+    let (y, m, d, h, min, sec) = ymd_hms(ms);
+    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+    let date = if en { format!("{m}/{d}/{y}") } else { format!("{d}/{m}/{y}") };
+    let out = format!("{date}, {h12}:{min:02}:{sec:02} {}", if h < 12 { "AM" } else { "PM" });
+    if en { out } else { bangla_digits(&out) }
+}
+
+fn parse_iso_ms(s: &str) -> Option<i64> {
+    let b = s.as_bytes();
+    let num = |a: usize, z: usize| -> Option<i64> {
+        let t = s.get(a..z)?;
+        if t.is_empty() || !t.bytes().all(|c| c.is_ascii_digit()) { return None; }
+        t.parse().ok()
+    };
+    if b.len() < 10 || b.get(4) != Some(&b'-') || b.get(7) != Some(&b'-') { return None; }
+    let (y, mo, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let last = match mo { 2 => if leap { 29 } else { 28 }, 4 | 6 | 9 | 11 => 30, 1..=12 => 31, _ => return None };
+    if d < 1 || d > last { return None; }
+    let (mut h, mut min, mut sec, mut ms, mut off) = (0i64, 0i64, 0i64, 0i64, 0i64);
+    if b.len() > 10 {
+        if !matches!(b[10], b'T' | b' ') || b.get(13) != Some(&b':') { return None; }
+        h = num(11, 13)?;
+        min = num(14, 16)?;
+        let mut i = 16;
+        if b.get(i) == Some(&b':') { sec = num(17, 19)?; i = 19; }
+        if b.get(i) == Some(&b'.') {
+            let start = i + 1;
+            let mut end = start;
+            while b.get(end).is_some_and(u8::is_ascii_digit) { end += 1; }
+            if end == start { return None; }
+            ms = format!("{:0<3}", &s[start..end.min(start + 3)]).parse().ok()?;
+            i = end;
+        }
+        match b.get(i) {
+            None => {}
+            Some(b'Z') if i + 1 == b.len() => {}
+            Some(&sign @ (b'+' | b'-')) => {
+                let rest = s.get(i + 1..)?.replace(':', "");
+                if rest.len() != 4 || !rest.bytes().all(|c| c.is_ascii_digit()) { return None; }
+                off = rest[..2].parse::<i64>().ok()? * 60 + rest[2..].parse::<i64>().ok()?;
+                if sign == b'-' { off = -off; }
+            }
+            _ => return None,
+        }
+        if h > 23 || min > 59 || sec > 59 { return None; }
+    }
+    let yy = if mo <= 2 { y - 1 } else { y };
+    let era = yy.div_euclid(400);
+    let yoe = yy - era * 400;
+    let doy = (153 * (mo + if mo > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
+    Some((((days * 24 + h) * 60 + min - off) * 60 + sec) * 1000 + ms)
+}
+/// JS Number(v); ঘর না থাকলে undefined → NaN
+
+/// JS Number(v); ঘর না থাকলে undefined → NaN
+fn js_num(v: Option<&Value>) -> f64 {
+    match v {
+        None => f64::NAN,
+        Some(Value::Null) => 0.0,
+        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
+        Some(Value::Number(x)) => x.as_f64().unwrap_or(f64::NAN),
+        Some(Value::String(s)) => js_num_str(s),
+        Some(Value::Array(a)) => js_num_str(&a.iter()
+            .map(|x| if x.is_null() { String::new() } else { text(x) })
+            .collect::<Vec<_>>().join(",")),
+        Some(_) => f64::NAN,
+    }
+}
+/// JS Number(লেখা)
+
+/// JS Number(লেখা)
+fn js_num_str(s: &str) -> f64 {
+    let s = s.trim();
+    if s.is_empty() { return 0.0; }
+    match s {
+        "Infinity" | "+Infinity" => return f64::INFINITY,
+        "-Infinity" => return f64::NEG_INFINITY,
+        _ => {}
+    }
+    for (prefix, radix) in [("0x", 16), ("0X", 16), ("0b", 2), ("0B", 2), ("0o", 8), ("0O", 8)] {
+        if let Some(rest) = s.strip_prefix(prefix) {
+            return i64::from_str_radix(rest, radix).map_or(f64::NAN, |n| n as f64);
+        }
+    }
+    s.parse().unwrap_or(f64::NAN)
+}
+/// JS String(obj[k]); ঘর না থাকলে "undefined", null হলে "null"
+
+/// intl.js new Date(v).toLocaleDateString('en-US'|'bn-BD') (UTC)
+fn locale_day(v: Option<&Value>, en: bool) -> String {
+    let s = locale_date(v, en);
+    s.split(", ").next().unwrap_or(&s).to_string()
+}
+
+fn encode_uri(s: &str) -> String { s.bytes().map(|b| match b { b'A'..=b'Z'|b'a'..=b'z'|b'0'..=b'9'|b'-'|b'_'|b'.'|b'~'|b'!'|b'*'|b'\''|b'('|b')' => (b as char).to_string(), _ => format!("%{b:02X}") }).collect() }
+
+fn num_str(n: f64) -> String {
+    if n.is_nan() { "NaN".into() }
+    else if n.is_infinite() { if n < 0.0 { "-Infinity".into() } else { "Infinity".into() } }
+    else { text(&json!(n)) }
+}
+/// JS String#replace(লেখা, লেখা): প্রথম মিল, $&, $$, $`, $' সহ
+
+/// JS String#replace(লেখা, লেখা): প্রথম মিল, $&, $$, $`, $' সহ
+fn js_replace(s: &str, pat: &str, repl: &str) -> String {
+    let Some(i) = s.find(pat) else { return s.into() };
+    let (pre, post) = (&s[..i], &s[i + pat.len()..]);
+    let mut r = String::new();
+    let mut chars = repl.chars();
+    while let Some(c) = chars.next() {
+        if c != '$' { r.push(c); continue; }
+        match chars.next() {
+            Some('$') => r.push('$'),
+            Some('&') => r += pat,
+            Some('`') => r += pre,
+            Some('\'') => r += post,
+            Some(other) => { r.push('$'); r.push(other); }
+            None => r.push('$'),
+        }
+    }
+    format!("{pre}{r}{post}")
+}
+/// JS parseInt(v, 10) || 1 (ডাকার জায়গায় Math.max(1, …))
+
+/// intl.js en-IN ২ ঘর দশমিক (Number(n || 0).toLocaleString('en-IN', {min:2,max:2}))
+fn money2(v: &Value) -> String {
+    let n = if truthy(v) { js_num(Some(v)) } else { 0.0 };
+    if n.is_nan() { return "NaN".into(); }
+    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
+    let s = format!("{:.2}", n.abs());
+    let (whole, frac) = s.split_once('.').unwrap_or((&s, "00"));
+    format!("{}{}.{frac}", if n < 0.0 { "-" } else { "" }, group_num(whole, false))
+}
+/// সংখ্যার পূর্ণ অংশে কমা: en হলে হাজার, নইলে লাখ (en-IN/bn-BD)
+
+/// সংখ্যার পূর্ণ অংশে কমা: en হলে হাজার, নইলে লাখ (en-IN/bn-BD)
+fn group_num(whole: &str, en: bool) -> String {
+    if en {
+        let mut g = String::new();
+        for (i, c) in whole.chars().enumerate() {
+            if i > 0 && (whole.len() - i) % 3 == 0 { g.push(','); }
+            g.push(c);
+        }
+        g
+    } else if whole.len() > 3 {
+        let (head, tail) = whole.split_at(whole.len() - 3);
+        let mut g = String::new();
+        for (i, c) in head.chars().enumerate() {
+            if i > 0 && (head.len() - i) % 2 == 0 { g.push(','); }
+            g.push(c);
+        }
+        format!("{g},{tail}")
+    } else { whole.to_string() }
+}
+/// new Date(v).getTime(); v JSON-এ ISO লেখা হয়ে আসে
+
+/// new Date(v).getTime(); v JSON-এ ISO লেখা হয়ে আসে
+fn date_ms(v: Option<&Value>) -> Option<i64> {
+    match v {
+        None => None,
+        Some(Value::Null) => Some(0),
+        Some(Value::Bool(b)) => Some(i64::from(*b)),
+        Some(Value::Number(x)) => x.as_f64().filter(|f| f.is_finite()).map(|f| f as i64),
+        Some(Value::String(s)) => parse_iso_ms(s),
+        Some(_) => None,
+    }
+}
+/// (বছর, মাস, দিন, ঘণ্টা, মিনিট, সেকেন্ড) UTC
+
+/// (বছর, মাস, দিন, ঘণ্টা, মিনিট, সেকেন্ড) UTC
+fn ymd_hms(ms: i64) -> (i64, i64, i64, i64, i64, i64) {
+    let (days, rest) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    (y, m, d, rest / 3_600_000, rest / 60_000 % 60, rest / 1000 % 60)
+}
+/// intl.js new Date(v).toLocaleString('en-GB') (UTC)
+
+/// intl.js new Date(v).toLocaleString('en-GB') (UTC)
+fn gb_datetime(v: Option<&Value>) -> String {
+    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
+    let (y, m, d, h, min, sec) = ymd_hms(ms);
+    format!("{d:02}/{m:02}/{y}, {h:02}:{min:02}:{sec:02}")
+}
+/// sms-health hWhen: en-GB, Asia/Dhaka, দিন-মাস-ঘণ্টা-মিনিট
+/// en-GB তারিখ (দিন/মাস/বছর, দুই অঙ্ক)
+
+/// sms-health hWhen: en-GB, Asia/Dhaka, দিন-মাস-ঘণ্টা-মিনিট
+/// en-GB তারিখ (দিন/মাস/বছর, দুই অঙ্ক)
+fn gb_day(v: Option<&Value>) -> String {
+    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
+    let (y, m, d, ..) = ymd_hms(ms);
+    format!("{d:02}/{m:02}/{y}")
+}
+/// JS লেখার দৈর্ঘ্য (UTF-16 একক)
+
+/// JS slice(0, 120)
+/// JS slice(0, n) UTF-16 এককে
+fn slice_utf16(s: &str, n: usize) -> String {
+    let units: Vec<u16> = s.encode_utf16().take(n).collect();
+    String::from_utf16_lossy(&units)
+}
+/// intl.js toLocaleString('en-US', { timeZone: 'Asia/Dhaka' })
+
+/// JS JSON.stringify
+fn js_json(v: &Value) -> String {
+    match v {
+        Value::Null => "null".into(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => num_str(n.as_f64().unwrap_or(f64::NAN)),
+        Value::String(s) => serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into()),
+        Value::Array(a) => format!("[{}]", a.iter().map(js_json).collect::<Vec<_>>().join(",")),
+        Value::Object(o) => format!("{{{}}}", o.iter().map(|(k, x)| format!("{}:{}", js_json(&json!(k)), js_json(x))).collect::<Vec<_>>().join(",")),
+    }
+}
+
+/// JS === (ঘর না থাকলে undefined, null থেকে আলাদা)
+fn strict_eq(a: Option<&Value>, b: Option<&Value>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(Value::Number(x)), Some(Value::Number(y))) => x.as_f64() == y.as_f64(),
+        (Some(x), Some(y)) => x == y,
+        _ => false,
+    }
+}
+/// JS String(v); ঘর না থাকলে "undefined", null হলে "null"
+
+/// JS String(v); ঘর না থাকলে "undefined", null হলে "null"
+fn string_of(v: Option<&Value>) -> String {
+    match v { None => "undefined".into(), Some(Value::Null) => "null".into(), Some(x) => text(x) }
+}
+/// Math.max(lo, Math.min(hi, n)) — NaN হলে NaN-ই থাকে
+
+/// মূল locals-এর ওপর include-এর মান বসিয়ে
+fn merged(l: &Value, extra: Value) -> Value {
+    let mut inner = l.clone();
+    if let (Some(o), Some(e)) = (inner.as_object_mut(), extra.as_object()) {
+        for (k, v) in e { o.insert(k.clone(), v.clone()); }
+    }
+    inner
+}
+/// admin-layout include
+
+/// admin-layout include
+fn admin_layout(root: &Path, l: &Value, lang: &str, stamp: &str, extra: Value) -> String {
+    super::super::render(root, "admin-layout", &merged(l, extra).to_string(), lang, stamp)
+}
+/// legacy-admins-এর নিজের esc(): " → &quot;, একক উদ্ধৃতি ছোঁয় না
+/// escapeHtml (news-detail/role-edit): " → &quot;, ' → &#39;, null হলে খালি
+
+/// legacy-admins-এর নিজের esc(): " → &quot;, একক উদ্ধৃতি ছোঁয় না
+/// escapeHtml (news-detail/role-edit): " → &quot;, ' → &#39;, null হলে খালি
+fn esc_html_q(v: &Value) -> String {
+    if v.is_null() { return String::new(); }
+    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
+}
+
+fn json_safe(v: Value) -> String {
+    crate::admin_ui::call(&json!({"op": "jsonScriptSafe", "args": [v]})).as_str().unwrap_or("").to_string()
+}
+
+/// auth-shell include: মূল locals-এর ওপর include-এর মান বসিয়ে
+
+/// night-batch-7 পেজ — আলাদা function, নইলে render()-এর stack frame বড় হয়
+#[inline(never)]
+pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str,
+                 t: &dyn Fn(&str) -> String, te: &dyn Fn(&str) -> String) -> String {
+    let l = l.clone();
+    match name {
+        "admin-agents" => {
+            let big_t = { let v = get(get(&l, "overview"), "totals"); if truthy(v) { v.clone() } else { json!({}) } };
+            let split_v = get(get(&l, "overview"), "split").clone();
+            let v = or(get(&l, "view"), "agents");
+            let summary_href = format!("/admin/agents?from={}&to={}&view=summary",
+                encode_uri(&string_of(get(&l, "range").get("from"))), encode_uri(&string_of(get(&l, "range").get("to"))));
+            let mut out = String::new();
+            out += &(admin_layout(root, &l, lang, stamp, json!({"pageId": "agents", "part": "open", "desktop": true, "title": json!(t("agent_admin_title")), "active": "agents", "pageHeader": {"phTitle": json!(t("agent_admin_title")), "phSubtitle": json!(t("agent_admin_sub"))}})));
+            out += "\n\n  ";
+            out += &(inc(root, &l, lang, stamp, "agent-subnav", json!({"navActive": json!(v), "navItems": [{"v": "agents", "href": "/admin/agents", "icon": "fa-user-tie", "label": json!(t("agent_list_heading"))}, {"v": "create", "href": "/admin/agents?view=create", "icon": "fa-user-plus", "label": json!(t("agent_create_heading"))}, {"v": "history", "href": "/admin/agents?view=history", "icon": "fa-clock-rotate-left", "label": json!(t("agent_nav_history"))}, {"v": "summary", "href": json!(summary_href.clone()), "icon": "fa-chart-simple", "label": json!(t("agent_nav_summary"))}], "search": {"action": "/admin/agents", "q": get(&l, "q").clone(), "placeholder": json!(t("agent_search_placeholder"))}})));
+            out += "\n\n  ";
+            if truthy(get(&l, "loadError")) {
+            out += &(inc(root, &l, lang, stamp, "load-error", json!({})));
+            }
+            out += "\n\n";
+            if (v == "create") {
+            out += "\n  <div class=\"ui-card ui-card--pad u-mb-4\">\n    <div class=\"ui-card__head\"><span><i class=\"fas fa-user-plus\" aria-hidden=\"true\"></i> ";
+            out += &(te("agent_create_heading"));
+            out += "</span></div>\n    <form method=\"POST\" action=\"/admin/agents/create\" class=\"u-stack u-stack--sm adm-agcreate\" autocomplete=\"off\">\n      <div class=\"ui-field\">\n        <label class=\"ui-label\" for=\"agUser\">";
+            out += &(te("agent_col_username"));
+            out += "</label>\n        <input id=\"agUser\" class=\"ui-input\" type=\"text\" name=\"username\" required minlength=\"3\" maxlength=\"20\" pattern=\"[A-Za-z0-9_.]{3,20}\" autocapitalize=\"none\" spellcheck=\"false\" autocomplete=\"off\">\n      </div>\n      <div class=\"ui-field\">\n        <label class=\"ui-label\" for=\"agPass\">";
+            out += &(te("agent_col_password"));
+            out += "</label>\n        <input id=\"agPass\" class=\"ui-input\" type=\"password\" name=\"password\" required minlength=\"14\" autocomplete=\"new-password\">\n      </div>\n      <div class=\"ui-field\">\n        <label class=\"ui-label\" for=\"agPass2\">";
+            out += &(te("agent_col_password_confirm"));
+            out += "</label>\n        <input id=\"agPass2\" class=\"ui-input\" type=\"password\" name=\"confirmPassword\" required minlength=\"14\" autocomplete=\"new-password\">\n      </div>\n      <button type=\"submit\" class=\"ui-btn ui-btn--primary\"><i class=\"fas fa-plus\" aria-hidden=\"true\"></i> ";
+            out += &(te("agent_create_btn"));
+            out += "</button>\n    </form>\n  </div>\n\n";
+            } else if (v == "history") {
+            out += "\n  <div class=\"ui-card\">\n    <div class=\"ui-card__head\"><span><i class=\"fas fa-clock-rotate-left\" aria-hidden=\"true\"></i> ";
+            out += &(te("agent_nav_history"));
+            out += "</span></div>\n    <div class=\"ui-table-scroll\">\n      <table class=\"ui-table adm-agtable\">\n        <thead><tr><th>#</th><th>";
+            out += &(te("agent_col_date"));
+            out += "</th><th>";
+            out += &(te("agent_col_agent"));
+            out += "</th>\n          <th class=\"u-num\">";
+            out += &(te("agent_col_given"));
+            out += "</th><th class=\"u-num\">";
+            out += &(te("agent_col_taken"));
+            out += "</th><th class=\"u-num\">";
+            out += &(te("agent_col_balance_after"));
+            out += "</th></tr></thead>\n        <tbody>\n          ";
+            if (get(&l, "history").as_array().map_or(0, |a| a.len()) != 0) {
+            for (i, l_v) in get(&l, "history").as_array().cloned().unwrap_or_default().iter().enumerate() { let i = i as i64; let l_v = l_v;
+            out += "\n            <tr>\n              <td class=\"u-mono adm-sn\">";
+            out += &(esc(&json!(num_str((i as f64 + 1.0)))));
+            out += "</td>\n              <td class=\"u-small\">";
+            out += &(esc(&json!(if (get(&l, "lang").as_str() == Some("en")) { gb_datetime(l_v.get("created_at")) } else { locale_date(l_v.get("created_at"), false) })));
+            out += "</td>\n              <td class=\"u-strong\">";
+            out += &(esc(get(l_v, "agent_username")));
+            out += "</td>\n              <td class=\"u-num u-danger\">";
+            out += &(esc(&json!(if (get(l_v, "kind").as_str() == Some("admin_credit")) { money2(get(l_v, "amount")) } else { "-".to_string() })));
+            out += "</td>\n              <td class=\"u-num u-success\">";
+            out += &(esc(&json!(if (get(l_v, "kind").as_str() == Some("admin_debit")) { money2(get(l_v, "amount")) } else { "-".to_string() })));
+            out += "</td>\n              <td class=\"u-num\">";
+            out += &(esc(&json!(money2(get(l_v, "balance_after")))));
+            out += "</td>\n            </tr>\n          ";
+            }
+            } else {
+            out += "\n            <tr><td colspan=\"6\"><div class=\"ui-empty\">";
+            out += &(te("agent_ledger_empty"));
+            out += "</div></td></tr>\n          ";
+            }
+            out += "\n        </tbody>\n      </table>\n    </div>\n  </div>\n";
+            } else if (v == "summary") {
+            out += "\n  <form method=\"GET\" action=\"/admin/agents\" class=\"ui-card ui-card--pad u-mb-4 u-row u-row--wrap\">\n    <input type=\"hidden\" name=\"view\" value=\"";
+            out += &(esc(&json!(v.clone())));
+            out += "\">\n    <label class=\"ui-label\" for=\"agFrom\">";
+            out += &(te("agent_range_from"));
+            out += "</label>\n    <input id=\"agFrom\" class=\"ui-input\" type=\"date\" name=\"from\" value=\"";
+            out += &(esc(get(get(&l, "range"), "from")));
+            out += "\" max=\"";
+            out += &(esc(get(get(&l, "range"), "today")));
+            out += "\">\n    <label class=\"ui-label\" for=\"agTo\">";
+            out += &(te("agent_range_to"));
+            out += "</label>\n    <input id=\"agTo\" class=\"ui-input\" type=\"date\" name=\"to\" value=\"";
+            out += &(esc(get(get(&l, "range"), "to")));
+            out += "\" max=\"";
+            out += &(esc(get(get(&l, "range"), "today")));
+            out += "\">\n    <button type=\"submit\" class=\"ui-btn ui-btn--secondary\"><i class=\"fas fa-filter\" aria-hidden=\"true\"></i> ";
+            out += &(te("agent_range_apply"));
+            out += "</button>\n  </form>\n\n  <div class=\"u-grid u-grid--kpi u-mb-4\">\n    <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("agent_kpi_agents_users"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm\">";
+            out += &(esc(&json!(or(get(&big_t, "agents"), "0"))));
+            out += " · ";
+            out += &(esc(&json!(or(get(&big_t, "usersCount"), "0"))));
+            out += "</div></div>\n    <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("agent_kpi_active_users"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm\">";
+            out += &(esc(&json!(or(get(&big_t, "activeUsers"), "0"))));
+            out += "</div></div>\n    <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("agent_kpi_agents_balance"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm\">";
+            out += &(esc(&json!(format!("৳{}", money2(get(&big_t, "agentsBalance"))))));
+            out += "</div></div>\n    <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("agent_users_balance"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm\">";
+            out += &(esc(&json!(format!("৳{}", money2(get(&big_t, "usersBalance"))))));
+            out += "</div></div>\n    <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("agent_total_from_admin"));
+            out += " / ";
+            out += &(te("agent_total_to_admin"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm\">";
+            out += &(esc(&json!(money2(get(&big_t, "fromAdmin")))));
+            out += " / ";
+            out += &(esc(&json!(money2(get(&big_t, "toAdmin")))));
+            out += "</div></div>\n    <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("agent_col_given"));
+            out += " / ";
+            out += &(te("agent_col_taken"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm\">";
+            out += &(esc(&json!(money2(get(&big_t, "given")))));
+            out += " / ";
+            out += &(esc(&json!(money2(get(&big_t, "taken")))));
+            out += "</div></div>\n  </div>\n\n  ";
+            if truthy(&split_v) {
+            out += "\n  <div class=\"ui-card u-mb-4\">\n    <div class=\"ui-card__head\"><span><i class=\"fas fa-scale-balanced\" aria-hidden=\"true\"></i> ";
+            out += &(te("agent_pl_split_heading"));
+            out += "</span></div>\n    <div class=\"ui-table-scroll\">\n      <table class=\"ui-table ui-table--cards\">\n        <thead><tr><th>";
+            out += &(te("agent_col_group"));
+            out += "</th><th>";
+            out += &(te("bh_bet_amount"));
+            out += "</th><th>";
+            out += &(te("agent_col_paidout"));
+            out += "</th><th>";
+            out += &(te("agent_col_house_pl"));
+            out += "</th></tr></thead>\n        <tbody>\n          <tr><td>";
+            out += &(te("agent_group_normal"));
+            out += "</td><td class=\"u-num\">";
+            out += &(esc(&json!(money2(get(get(&split_v, "normalUsers"), "staked")))));
+            out += "</td><td class=\"u-num\">";
+            out += &(esc(&json!(money2(get(get(&split_v, "normalUsers"), "paidout")))));
+            out += "</td><td class=\"u-num ";
+            out += &(esc(&json!(if js_num(Some(get(get(&split_v, "normalUsers"), "profit"))) >= 0.0 { "u-success".to_string() } else { "u-danger".to_string() })));
+            out += "\">";
+            out += &(esc(&json!(({ let v = get(get(&split_v, "normalUsers"), "profit"); let x = js_num(Some(v)); format!("{}{}", if x >= 0.0 { "+" } else { "−" }, money2(&json!((if truthy(v) { x } else { 0.0 }).abs()))) }))));
+            out += "</td></tr>\n          <tr><td>";
+            out += &(te("agent_group_agent"));
+            out += "</td><td class=\"u-num\">";
+            out += &(esc(&json!(money2(get(get(&split_v, "agentUsers"), "staked")))));
+            out += "</td><td class=\"u-num\">";
+            out += &(esc(&json!(money2(get(get(&split_v, "agentUsers"), "paidout")))));
+            out += "</td><td class=\"u-num ";
+            out += &(esc(&json!(if js_num(Some(get(get(&split_v, "agentUsers"), "profit"))) >= 0.0 { "u-success".to_string() } else { "u-danger".to_string() })));
+            out += "\">";
+            out += &(esc(&json!(({ let v = get(get(&split_v, "agentUsers"), "profit"); let x = js_num(Some(v)); format!("{}{}", if x >= 0.0 { "+" } else { "−" }, money2(&json!((if truthy(v) { x } else { 0.0 }).abs()))) }))));
+            out += "</td></tr>\n          <tr><td class=\"u-strong\">";
+            out += &(te("agent_group_all"));
+            out += "</td><td class=\"u-num u-strong\">";
+            out += &(esc(&json!(money2(get(get(&split_v, "all"), "staked")))));
+            out += "</td><td class=\"u-num u-strong\">";
+            out += &(esc(&json!(money2(get(get(&split_v, "all"), "paidout")))));
+            out += "</td><td class=\"u-num u-strong ";
+            out += &(esc(&json!(if js_num(Some(get(get(&split_v, "all"), "profit"))) >= 0.0 { "u-success".to_string() } else { "u-danger".to_string() })));
+            out += "\">";
+            out += &(esc(&json!(({ let v = get(get(&split_v, "all"), "profit"); let x = js_num(Some(v)); format!("{}{}", if x >= 0.0 { "+" } else { "−" }, money2(&json!((if truthy(v) { x } else { 0.0 }).abs()))) }))));
+            out += "</td></tr>\n        </tbody>\n      </table>\n    </div>\n    <p class=\"u-small\">";
+            out += &(te("agent_pl_split_hint"));
+            out += "</p>\n  </div>\n  ";
+            }
+            out += "\n\n";
+            } else {
+            out += "\n  ";
+            if truthy(get(&l, "q")) {
+            out += "\n  <div class=\"ui-card u-mb-4\">\n    <div class=\"ui-card__head\"><span><i class=\"fas fa-users\" aria-hidden=\"true\"></i> ";
+            out += &(te("agent_search_users_heading"));
+            out += " \"";
+            out += &(esc(get(&l, "q")));
+            out += "\" (";
+            out += &(esc(&json!(get(&l, "foundUsers").as_array().map_or(0, |a| a.len()))));
+            out += ")</span></div>\n    <div class=\"ui-table-scroll\">\n      <table class=\"ui-table adm-agtable\">\n        <thead><tr><th>";
+            out += &(te("agent_col_user_id"));
+            out += "</th><th>";
+            out += &(te("agent_col_username"));
+            out += "</th><th>";
+            out += &(te("agent_col_agent"));
+            out += "</th><th>";
+            out += &(te("agent_col_status"));
+            out += "</th><th class=\"u-num\">";
+            out += &(te("agent_col_balance"));
+            out += "</th><th>";
+            out += &(te("agent_col_last_login"));
+            out += "</th><th></th></tr></thead>\n        <tbody>\n          ";
+            if (get(&l, "foundUsers").as_array().map_or(0, |a| a.len()) != 0) {
+            for u in &get(&l, "foundUsers").as_array().cloned().unwrap_or_default() { let u = u;
+            out += "\n            <tr>\n              <td class=\"u-mono\">#";
+            out += &(esc(get(u, "id")));
+            out += "</td>\n              <td class=\"u-strong\">";
+            out += &(esc(get(u, "username")));
+            out += "</td>\n              <td><a class=\"adm-agname\" href=\"/admin/agents/";
+            out += &(esc(get(u, "agent_id")));
+            out += "\">";
+            out += &(esc(get(u, "agent_username")));
+            out += "</a></td>\n              <td>";
+            if truthy(get(u, "is_banned")) {
+            out += "<span class=\"ui-badge ui-badge--danger\">";
+            out += &(te("agent_status_blocked"));
+            out += "</span>";
+            } else {
+            out += "<span class=\"ui-badge ui-badge--success\">";
+            out += &(te("agent_status_active"));
+            out += "</span>";
+            }
+            out += "</td>\n              <td class=\"u-num\">";
+            out += &(esc(&json!(money2(get(u, "coins")))));
+            out += "</td>\n              <td class=\"u-small\">";
+            out += &(esc(&json!(if truthy(get(u, "last_login")) { if (get(&l, "lang").as_str() == Some("en")) { gb_day(u.get("last_login")) } else { locale_day(u.get("last_login"), false) } } else { t("agent_never") })));
+            out += "</td>\n              <td><a class=\"ui-btn ui-btn--sm ui-btn--soft-brand\" href=\"/admin/users/";
+            out += &(esc(get(u, "id")));
+            out += "\">";
+            out += &(te("agent_open_btn"));
+            out += "</a></td>\n            </tr>\n          ";
+            }
+            } else {
+            out += "\n            <tr><td colspan=\"7\"><div class=\"ui-empty\">";
+            out += &(te("agent_users_empty"));
+            out += "</div></td></tr>\n          ";
+            }
+            out += "\n        </tbody>\n      </table>\n    </div>\n  </div>\n  ";
+            }
+            out += "\n  ";
+            if !(((truthy(get(&l, "q")) && !((get(get(&l, "overview"), "rows").as_array().map_or(0, |a| a.len()) != 0))) && (get(&l, "foundUsers").as_array().map_or(0, |a| a.len()) != 0))) {
+            out += "\n  <div class=\"ui-card\">\n    <div class=\"ui-card__head\"><span>";
+            out += &(te("agent_list_heading"));
+            out += " (";
+            out += &(esc(&json!(get(get(&l, "overview"), "rows").as_array().map_or(0, |a| a.len()))));
+            out += ")</span></div>\n    <div class=\"ui-table-scroll\">\n      <table class=\"ui-table adm-agtable adm-actable\">\n        <thead><tr>\n          <th>#</th><th>";
+            out += &(te("agent_col_username"));
+            out += "</th><th class=\"u-num\">";
+            out += &(te("agent_col_balance"));
+            out += "</th>\n          <th>";
+            out += &(te("agent_credit_btn_short"));
+            out += "</th><th>";
+            out += &(te("agent_debit_btn_short"));
+            out += "</th><th></th>\n        </tr></thead>\n        <tbody>\n          ";
+            if (get(get(&l, "overview"), "rows").as_array().map_or(0, |a| a.len()) != 0) {
+            for (i, a) in get(get(&l, "overview"), "rows").as_array().cloned().unwrap_or_default().iter().enumerate() { let i = i as i64; let a = a;
+            let a_base = format!("/admin/agents/{}", text(get(a, "id")));
+            out += "\n            <tr";
+            if truthy(get(a, "isBlocked")) {
+            out += " class=\"is-blocked\"";
+            }
+            out += ">\n              <td class=\"u-mono adm-sn\">";
+            out += &(esc(&json!(num_str((i as f64 + 1.0)))));
+            out += "</td>\n              <td class=\"u-strong\"><a class=\"adm-agname\" href=\"";
+            out += &(esc(&json!(a_base.clone())));
+            out += "?view=settings\" title=\"";
+            out += &(te("agent_col_link"));
+            out += "\">";
+            out += &(esc(get(a, "username")));
+            out += "</a>";
+            if truthy(get(a, "isBlocked")) {
+            out += " <span class=\"ui-badge ui-badge--danger\">";
+            out += &(te("agent_status_blocked"));
+            out += "</span>";
+            }
+            out += "</td>\n              <td class=\"u-num u-strong\">";
+            out += &(esc(&json!(money2(get(a, "balance")))));
+            out += "</td>\n              <td>\n                <form method=\"POST\" action=\"";
+            out += &(esc(&json!(a_base.clone())));
+            out += "/credit\" class=\"adm-rowform\">\n                  <input type=\"hidden\" name=\"back\" value=\"list\">\n                  <input class=\"ui-input\" type=\"number\" name=\"amount\" min=\"1\" step=\"1\" max=\"9999999\" required inputmode=\"numeric\" placeholder=\"0\" aria-label=\"";
+            out += &(te("agent_col_amount"));
+            out += "\">\n                  <button type=\"submit\" class=\"ui-btn ui-btn--success ui-btn--sm\">";
+            out += &(te("agent_credit_btn_short"));
+            out += "</button>\n                </form>\n              </td>\n              <td>\n                <form method=\"POST\" action=\"";
+            out += &(esc(&json!(a_base.clone())));
+            out += "/debit\" class=\"adm-rowform\">\n                  <input type=\"hidden\" name=\"back\" value=\"list\">\n                  <input class=\"ui-input\" type=\"number\" name=\"amount\" min=\"1\" step=\"1\" max=\"9999999\" required inputmode=\"numeric\" placeholder=\"0\" aria-label=\"";
+            out += &(te("agent_col_amount"));
+            out += "\">\n                  <button type=\"submit\" class=\"ui-btn ui-btn--danger ui-btn--sm\">";
+            out += &(te("agent_debit_btn_short"));
+            out += "</button>\n                </form>\n              </td>\n              <td class=\"adm-rowacts\">\n                <form method=\"POST\" action=\"";
+            out += &(esc(&json!(a_base.clone())));
+            out += "/block\" data-confirm=\"";
+            out += &(esc(&json!(if truthy(get(a, "isBlocked")) { t("agent_unblock_confirm") } else { t("agent_block_confirm") })));
+            out += "\">\n                  <input type=\"hidden\" name=\"back\" value=\"list\">\n                  <input type=\"hidden\" name=\"blocked\" value=\"";
+            out += &(esc(&json!(if truthy(get(a, "isBlocked")) { "0".to_string() } else { "1".to_string() })));
+            out += "\">\n                  <button type=\"submit\" class=\"ui-btn ui-btn--ghost ui-btn--sm\">";
+            out += &(esc(&json!(if truthy(get(a, "isBlocked")) { t("agent_unblock_btn") } else { t("agent_block_btn") })));
+            out += "</button>\n                </form>\n                <form method=\"POST\" action=\"";
+            out += &(esc(&json!(a_base.clone())));
+            out += "/delete\" data-confirm=\"";
+            out += &(te("agent_delete_confirm"));
+            out += "\" data-confirm-danger>\n                  <button type=\"submit\" class=\"ui-btn ui-btn--ghost ui-btn--sm adm-del\">";
+            out += &(te("agent_delete_btn"));
+            out += "</button>\n                </form>\n              </td>\n            </tr>\n          ";
+            }
+            } else {
+            out += "\n            <tr><td colspan=\"6\"><div class=\"ui-empty\">";
+            out += &(te("agent_list_empty"));
+            out += "</div></td></tr>\n          ";
+            }
+            out += "\n        </tbody>\n      </table>\n    </div>\n  </div>\n  ";
+            }
+            out += "\n";
+            }
+            out += "\n\n";
+            out += &(admin_layout(root, &l, lang, stamp, json!({"part": "close", "__resolved": get(&l, "__resolvedClose").clone()})));
+            out += "\n";
+            out
+        }
+        "admin-api-logs" => {
+            let f = { let v = get(&l, "filters"); if truthy(v) { v.clone() } else { json!({}) } };
+            let a = { let v = get(&l, "analytics");
+                if truthy(v) { v.clone() } else { json!({"total_requests": 0, "success_count": 0, "error_count": 0, "avg_response_ms": 0, "max_response_ms": 0}) } };
+            let qs_string = f.as_object().map(|o| o.iter()
+                .map(|(k, v)| format!("{}={}", encode_uri(k), encode_uri(&or(v, ""))))
+                .collect::<Vec<_>>().join("&")).unwrap_or_default();
+            let fmt_date = |v: &Value| if truthy(v) { us_date(Some(v), false) } else { "-".to_string() };
+            let status_badge = |code: &Value| { let c = js_num(Some(code));
+                if (200.0..300.0).contains(&c) { format!("<span class=\"ui-badge ui-badge--success\">{}</span>", text(code)) }
+                else if c >= 400.0 { format!("<span class=\"ui-badge ui-badge--danger\">{}</span>", text(code)) }
+                else { format!("<span class=\"ui-badge ui-badge--neutral\">{}</span>", or(code, "-")) } };
+            let mut rows = String::new();
+            for row in get(&l, "logs").as_array().cloned().unwrap_or_default() {
+                let row = &row;
+                rows += &format!("<tr class=\"align-top\"><td class=\"is-muted\">#{}</td><td class=\"is-muted\">{}</td><td class=\"\"><span class=\"px-2 py-0.5 text-xs font-bold rounded u-bg-brand-soft u-brand border u-border-brand\">{}</span></td><td class=\"font-mono max-w-xs truncate is-muted u-mono\" title=\"{}\">{}</td><td class=\"\">{}</td><td class=\"is-muted\">{}</td><td class=\"font-mono is-muted u-mono\">{}</td><td class=\"is-muted\">{}</td><td class=\"is-muted\">{}</td></tr>",
+                    text(get(row, "id")), fmt_date(get(row, "created_at")), esc_html_q(get(row, "method")),
+                    esc_html_q(get(row, "endpoint")), esc_html_q(get(row, "endpoint")),
+                    status_badge(get(row, "status_code")),
+                    if !get(row, "response_time_ms").is_null() { format!("{}ms", text(get(row, "response_time_ms"))) } else { "-".to_string() },
+                    esc_html_q(&json!(or(get(row, "ip"), "-"))),
+                    esc_html_q(&json!(if truthy(get(row, "username")) { text(get(row, "username")) }
+                        else if truthy(get(row, "user_id")) { format!("#{}", text(get(row, "user_id"))) } else { "-".to_string() })),
+                    esc_html_q(&json!(if truthy(get(row, "api_key_name")) { text(get(row, "api_key_name")) }
+                        else if truthy(get(row, "api_key_id")) { format!("#{}", text(get(row, "api_key_id"))) } else { "-".to_string() })));
+            }
+            if rows.is_empty() {
+                rows = format!("<tr><td colspan=\"9\" class=\"text-center is-center is-muted\">{}</td></tr>", t("aap_no_logs"));
+            }
+            let mut top_keys_html = String::new();
+            for k in get(&l, "topKeys").as_array().cloned().unwrap_or_default() {
+                top_keys_html += &format!("<div class=\"flex justify-between text-sm py-1.5 border-b u-border\"><span class=\"u-text-2\">{}</span><span class=\"font-semibold u-text-1\">{}</span></div>",
+                    esc_html_q(get(&k, "name")), text(get(&k, "request_count")));
+            }
+            if top_keys_html.is_empty() {
+                top_keys_html = format!("<div class=\"text-xs u-text-2 py-2\">{}</div>", t("adm_no_data"));
+            }
+            let api_key_options: String = get(&l, "apiKeys").as_array().cloned().unwrap_or_default().iter().map(|k|
+                format!("<option value=\"{}\" {}>{}</option>", text(get(k, "id")),
+                    if js_num(f.get("api_key_id")) == js_num(k.get("id")) && truthy(get(&f, "api_key_id")) { "selected" } else { "" },
+                    esc_html_q(get(k, "name")))).collect();
+            let mut out = String::new();
+            out += "\n<div class=\"max-w-7xl mx-auto space-y-6\">\n    <div>\n        <p class=\"u-text-2 mt-1 text-sm\">";
+            out += &(js_replace(&(t("aap_subtitle")), "{n}", &(or(get(&l, "total"), "0"))));
+            out += "</p>\n    </div>\n\n    <div class=\"grid grid-cols-2 md:grid-cols-5 gap-4\">\n        <div class=\"ui-card p-5\"><div class=\"text-xs u-text-2 uppercase font-medium\">";
+            out += &(t("ap5_total_requests"));
+            out += "</div><div class=\"text-2xl font-bold u-text-1 mt-1\">";
+            out += &(or(get(&a, "total_requests"), "0"));
+            out += "</div></div>\n        <div class=\"ui-card p-5\"><div class=\"text-xs u-text-2 uppercase font-medium\">";
+            out += &(t("ap5_success_2xx"));
+            out += "</div><div class=\"text-2xl font-bold u-success mt-1\">";
+            out += &(or(get(&a, "success_count"), "0"));
+            out += "</div></div>\n        <div class=\"ui-card p-5\"><div class=\"text-xs u-text-2 uppercase font-medium\">";
+            out += &(t("ap5_errors_4xx"));
+            out += "</div><div class=\"text-2xl font-bold u-danger mt-1\">";
+            out += &(or(get(&a, "error_count"), "0"));
+            out += "</div></div>\n        <div class=\"ui-card p-5\"><div class=\"text-xs u-text-2 uppercase font-medium\">";
+            out += &(t("ap5_avg_response"));
+            out += "</div><div class=\"text-2xl font-bold u-text-1 mt-1\">";
+            out += &(num_str((if truthy(get(&a, "avg_response_ms")) { js_num(Some(get(&a, "avg_response_ms"))) } else { 0.0 }).round()));
+            out += "ms</div></div>\n        <div class=\"ui-card p-5\"><div class=\"text-xs u-text-2 uppercase font-medium\">";
+            out += &(t("ap5_max_response"));
+            out += "</div><div class=\"text-2xl font-bold u-text-1 mt-1\">";
+            out += &(or(get(&a, "max_response_ms"), "0"));
+            out += "ms</div></div>\n    </div>\n\n    <div class=\"ui-card p-6\">\n        <h3 class=\"font-semibold u-text-1 mb-2 text-sm\"><i class=\"fas fa-key u-brand mr-2\"></i>";
+            out += &(t("aap_top_keys"));
+            out += "</h3>\n        ";
+            out += &(top_keys_html.clone());
+            out += "\n    </div>\n\n    <form method=\"GET\" action=\"/admin/api-logs\" class=\"flex flex-wrap gap-3\">\n        <input type=\"text\" name=\"endpoint\" value=\"";
+            out += &(esc_html_q(&json!(or(get(&f, "endpoint"), ""))));
+            out += "\" placeholder=\"";
+            out += &(t("aap_endpoint_search"));
+            out += "\" class=\"ui-input w-40\">\n        <select name=\"method\" class=\"ui-select\">\n            <option value=\"\">";
+            out += &(t("aap_all_method"));
+            out += "</option>\n            <option value=\"GET\" ";
+            out += &(if (get(&f, "method").as_str() == Some("GET")) { "selected".to_string() } else { "".to_string() });
+            out += ">GET</option>\n            <option value=\"POST\" ";
+            out += &(if (get(&f, "method").as_str() == Some("POST")) { "selected".to_string() } else { "".to_string() });
+            out += ">POST</option>\n            <option value=\"PUT\" ";
+            out += &(if (get(&f, "method").as_str() == Some("PUT")) { "selected".to_string() } else { "".to_string() });
+            out += ">PUT</option>\n            <option value=\"DELETE\" ";
+            out += &(if (get(&f, "method").as_str() == Some("DELETE")) { "selected".to_string() } else { "".to_string() });
+            out += ">DELETE</option>\n        </select>\n        <input type=\"number\" name=\"status\" value=\"";
+            out += &(esc_html_q(&json!(or(get(&f, "status"), ""))));
+            out += "\" placeholder=\"";
+            out += &(t("ap5_status"));
+            out += "\" class=\"ui-input w-24\">\n        <input type=\"text\" name=\"ip\" value=\"";
+            out += &(esc_html_q(&json!(or(get(&f, "ip"), ""))));
+            out += "\" placeholder=\"IP\" class=\"ui-input w-36\">\n        <select name=\"api_key_id\" class=\"ui-select\">\n            <option value=\"\">";
+            out += &(t("aap_all_key"));
+            out += "</option>\n            ";
+            out += &(api_key_options.clone());
+            out += "\n        </select>\n        <input type=\"date\" name=\"from\" value=\"";
+            out += &(esc_html_q(&json!(or(get(&f, "from"), ""))));
+            out += "\" class=\"ui-input\">\n        <input type=\"date\" name=\"to\" value=\"";
+            out += &(esc_html_q(&json!(or(get(&f, "to"), ""))));
+            out += "\" class=\"ui-input\">\n        <button type=\"submit\" class=\"ui-btn ui-btn--primary\">";
+            out += &(t("ash_filter"));
+            out += "</button>\n        <a href=\"/admin/api-logs/export.csv?";
+            out += &(qs_string.clone());
+            out += "\" class=\"ui-btn ui-btn--soft-success\"><i class=\"fas fa-download mr-1\"></i>";
+            out += &(t("ap5_csv_export"));
+            out += "</a>\n    </form>\n\n    <div class=\"ui-card overflow-x-auto\">\n        <table class=\"ui-table ui-table--cards\">\n            <thead class=\"\">\n                <tr>\n                    <th class=\"text-left is-muted\">ID</th>\n                    <th class=\"text-left is-muted\">";
+            out += &(t("ap5_time"));
+            out += "</th>\n                    <th class=\"text-left is-muted\">";
+            out += &(t("ap5_method"));
+            out += "</th>\n                    <th class=\"text-left is-muted\">";
+            out += &(t("ap5_endpoint"));
+            out += "</th>\n                    <th class=\"text-left is-muted\">";
+            out += &(t("ap5_status"));
+            out += "</th>\n                    <th class=\"text-left is-muted\">";
+            out += &(t("ap5_time"));
+            out += "</th>\n                    <th class=\"text-left is-muted\">IP</th>\n                    <th class=\"text-left is-muted\">";
+            out += &(t("ap5_user"));
+            out += "</th>\n                    <th class=\"text-left is-muted\">";
+            out += &(t("ap5_api_key"));
+            out += "</th>\n                </tr>\n            </thead>\n            <tbody class=\"divide-y u-divide\">";
+            out += &(rows.clone());
+            out += "</tbody>\n        </table>\n    </div>\n\n    <div class=\"flex justify-center gap-3\">\n        ";
+            out += &(if (js_num(Some(get(&l, "page"))) > 1.0) { format!("{}{}{}{}{}{}{}", "<a href=\"/admin/api-logs?page=".to_string(), num_str((js_num(Some(get(&l, "page"))) - 1.0)), "&".to_string(), qs_string.clone(), "\" class=\"ui-btn ui-btn--secondary\">← ".to_string(), t("ash_prev_page"), "</a>".to_string()) } else { "".to_string() });
+            out += "\n        <span class=\"px-4 py-2 text-sm u-text-2\">";
+            out += &(js_replace(&(js_replace(&(t("ash_page_x_y")), "{page}", &(text(get(&l, "page"))))), "{pages}", &(text(get(&l, "totalPages")))));
+            out += "</span>\n        ";
+            out += &(if (js_num(Some(get(&l, "page"))) < js_num(Some(get(&l, "totalPages")))) { format!("{}{}{}{}{}{}{}", "<a href=\"/admin/api-logs?page=".to_string(), num_str((js_num(Some(get(&l, "page"))) + 1.0)), "&".to_string(), qs_string.clone(), "\" class=\"ui-btn ui-btn--secondary\">".to_string(), t("ash_next_page"), " →</a>".to_string()) } else { "".to_string() });
+            out += "\n    </div>\n</div>\n";
+            let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "api-logs", "title": t("ap5_api_usage_logs"), "active": "api-logs", "body": out}));
+            format!("\n{out}\n")
+        }
+        "admin-chat" => {
+            let mut out = String::new();
+            out += &(admin_layout(root, &l, lang, stamp, json!({"pageId": "chat", "part": "open", "title": json!(t("admin_title_support_chat")), "active": "chat", "pageHeader": {"phTitle": json!(t("ach_title")), "phSubtitle": json!(t("ach_sub"))}})));
+            out += "\n  \n  \n  \n\n\n<div class=\"p-0\">\n    <!-- এক লাইনের সারাংশ (আগের চারটা বড় কার্ড মোবাইলে পুরো স্ক্রিন খেয়ে ফেলত — কথোপকথন নিচে লুকিয়ে যেত) -->\n    <div class=\"wa-topbar\">\n        <div class=\"wa-stats\">\n            <span class=\"wa-stat wa-stat--pending\" title=\"";
+            out += &(te("admin_stat_pending_replies"));
+            out += "\"><i class=\"fas fa-clock\"></i> ";
+            out += &(te("admin_stat_pending_replies"));
+            out += " <b id=\"stat-pending\">–</b></span>\n            <span class=\"wa-stat\" title=\"";
+            out += &(te("admin_stat_active_chats"));
+            out += "\"><i class=\"fas fa-headset\"></i> <b id=\"stat-active\">–</b></span>\n            <span class=\"wa-stat\" title=\"";
+            out += &(te("admin_stat_resolved_today"));
+            out += "\"><i class=\"fas fa-check-circle\"></i> <b id=\"stat-resolved\">–</b></span>\n            <span class=\"wa-stat\" title=\"";
+            out += &(te("admin_stat_total_conversations"));
+            out += "\"><i class=\"fas fa-comments\"></i> <b id=\"stat-total\">–</b></span>\n        </div>\n        <div class=\"wa-tools\">\n            <button data-chat-action=\"refresh\" class=\"ui-btn ui-btn--secondary ui-btn--sm\" aria-label=\"";
+            out += &(te("admin_btn_refresh"));
+            out += "\" title=\"";
+            out += &(te("admin_btn_refresh"));
+            out += "\"><i class=\"fas fa-sync-alt\"></i></button>\n            <button data-chat-action=\"export\" class=\"ui-btn ui-btn--secondary ui-btn--sm\" aria-label=\"";
+            out += &(te("admin_btn_export_logs"));
+            out += "\" title=\"";
+            out += &(te("admin_btn_export_logs"));
+            out += "\"><i class=\"fas fa-download\"></i></button>\n        </div>\n    </div>\n\n    <!-- Main Chat Layout -->\n    <div class=\"grid grid-cols-1 lg:grid-cols-12 gap-4 qq21-1\">\n        \n        <!-- Conversations Sidebar -->\n        <div id=\"conversations-panel\" class=\"lg:col-span-4 u-bg-elevated border u-border-strong u-r-card flex flex-col overflow-hidden\">\n            <div class=\"p-4 border-b u-border-strong\">\n                <div class=\"relative\">\n                    <input type=\"text\" id=\"search-conversation\" \n                           class=\"ui-input w-full\"\n                           placeholder=\"";
+            out += &(te("admin_ph_search_username"));
+            out += "\">\n                    <i class=\"fas fa-search absolute left-4 top-3.5 u-text-2\"></i>\n                </div>\n            </div>\n            \n            <div id=\"conversations-list\" class=\"flex-1 overflow-y-auto wa-list\">\n                <!-- Populated by JS -->\n            </div>\n        </div>\n\n        <!-- Chat Area -->\n        <div class=\"lg:col-span-5 u-bg-elevated border u-border-strong u-r-card flex flex-col overflow-hidden qq21-2\" id=\"chat-area\">\n            <!-- Chat Header -->\n            <div class=\"px-4 lg:px-5 py-4 border-b u-border-strong flex items-center justify-between gap-2 flex-wrap u-bg-elevated\">\n                <div class=\"flex items-center gap-3 min-w-0\">\n                    <button data-chat-action=\"back\" aria-label=\"";
+            out += &(te("admin_chat_btn_back"));
+            out += "\"\n                            class=\"ui-btn ui-btn--secondary lg:hidden w-9 h-9 flex-shrink-0\">\n                        <i class=\"fas fa-arrow-left\"></i>\n                    </button>\n                    <div class=\"w-10 h-10 u-bg-warning-soft rounded-full flex items-center justify-center flex-shrink-0\">\n                        <i class=\"fas fa-user u-warning\"></i>\n                    </div>\n                    <div>\n                        <div class=\"font-semibold u-text-1 truncate\" id=\"chat-header\">";
+            out += &(te("admin_chat_select_conversation"));
+            out += "</div>\n                        <div class=\"text-xs u-text-2\" id=\"chat-user-status\">";
+            out += &(te("admin_chat_online_now"));
+            out += "</div>\n                    </div>\n                </div>\n                <div class=\"flex items-center gap-2\">\n                    <button data-chat-action=\"accept-live\"\n                            id=\"btn-accept-live\"\n                            class=\"ui-btn ui-btn--soft-success ui-btn--sm gap-1.5 hidden\">\n                        <i class=\"fas fa-headset\"></i>\n                        <span>";
+            out += &(te("admin_chat_btn_accept"));
+            out += "</span>\n                    </button>\n                    <button data-chat-action=\"resolve-live\"\n                            id=\"btn-resolve-live\"\n                            class=\"ui-btn ui-btn--soft-brand ui-btn--sm gap-1.5 hidden\">\n                        <i class=\"fas fa-check\"></i>\n                        <span>";
+            out += &(te("admin_chat_btn_resolve"));
+            out += "</span>\n                    </button>\n                    <button data-chat-action=\"view-profile\" \n                            class=\"ui-btn ui-btn--secondary ui-btn--sm gap-1.5\">\n                        <i class=\"fas fa-user\"></i>\n                        <span>";
+            out += &(te("admin_col_profile"));
+            out += "</span>\n                    </button>\n                    <button data-chat-action=\"quick-ban\" \n                            class=\"ui-btn ui-btn--soft-danger ui-btn--sm gap-1.5\">\n                        <i class=\"fas fa-ban\"></i>\n                        <span>";
+            out += &(te("admin_btn_ban"));
+            out += "</span>\n                    </button>\n                </div>\n            </div>\n\n            <!-- Messages -->\n            <div id=\"messages\" class=\"flex-1 overflow-y-auto wa-messages\">\n                <!-- Messages populated by JS -->\n            </div>\n\n            <!-- Message Input -->\n            <div class=\"p-4 border-t u-border-strong u-bg-elevated\">\n                <div class=\"flex items-center gap-2\">\n                    <input type=\"text\" id=\"message-input\" \n                           class=\"ui-input flex-1\"\n                           placeholder=\"";
+            out += &(te("admin_ph_type_reply"));
+            out += "\">\n                    \n                    <button id=\"send-button\" aria-label=\"";
+            out += &(te("admin_ui_send_message"));
+            out += "\"\n                            class=\"ui-btn ui-btn--soft-warning w-11 h-11\">\n                        <i class=\"fas fa-paper-plane\"></i>\n                    </button>\n                </div>\n            </div>\n        </div>\n\n        <!-- No Chat Selected -->\n        <div class=\"lg:col-span-5 u-bg-elevated border u-border-strong u-r-card items-center justify-center chat-placeholder\" id=\"no-chat\">\n            <div class=\"text-center\">\n                <div class=\"mx-auto w-16 h-16 u-bg-elevated u-r-card flex items-center justify-center mb-4\">\n                    <i class=\"fas fa-comments text-3xl u-text-3\"></i>\n                </div>\n                <h4 class=\"u-text-1 font-semibold\">";
+            out += &(te("admin_chat_none_selected"));
+            out += "</h4>\n                <p class=\"u-text-2 text-sm mt-1\">";
+            out += &(te("admin_chat_pick_user"));
+            out += "</p>\n            </div>\n        </div>\n\n        <!-- Right Sidebar - User Info -->\n        <div class=\"lg:col-span-3 u-bg-elevated border u-border-strong u-r-card p-5 hidden lg:block\" id=\"user-info-panel\">\n            <div class=\"text-center mb-6\">\n                <div class=\"w-20 h-20 mx-auto u-bg-elevated rounded-full flex items-center justify-center mb-3\">\n                    <i class=\"fas fa-user text-4xl u-text-2\"></i>\n                </div>\n                <div class=\"font-bold text-lg u-text-1\" id=\"info-username\">—</div>\n                <div class=\"text-xs u-text-2\" id=\"info-userid\">";
+            out += &(te("admin_chat_user_id"));
+            out += ": —</div>\n            </div>\n\n            <div class=\"space-y-4 text-sm\">\n                <div class=\"flex justify-between py-2 border-b u-border-strong\">\n                    <span class=\"u-text-2\">";
+            out += &(te("admin_col_joined"));
+            out += "</span>\n                    <span class=\"u-text-1 font-medium\" id=\"info-joined\">—</span>\n                </div>\n                <div class=\"flex justify-between py-2 border-b u-border-strong\">\n                    <span class=\"u-text-2\">";
+            out += &(te("admin_stat_total_bets"));
+            out += "</span>\n                    <span class=\"u-text-1 font-medium\" id=\"info-bets\">—</span>\n                </div>\n                <div class=\"flex justify-between py-2 border-b u-border-strong\">\n                    <span class=\"u-text-2\">";
+            out += &(te("admin_col_balance"));
+            out += "</span>\n                    <span class=\"u-success font-semibold\" id=\"info-balance\">—</span>\n                </div>\n            </div>\n\n            <div class=\"mt-6 pt-4 border-t u-border-strong\">\n                <button data-chat-action=\"view-profile\" \n                        class=\"ui-btn ui-btn--secondary ui-btn--block\">\n                    ";
+            out += &(te("admin_btn_view_full_profile"));
+            out += "\n                </button>\n            </div>\n        </div>\n    </div>\n</div>\n\n<script src=\"/socket.io/socket.io.js\"></script>\n  <script src=\"/js/socket-client.js\"></script>\n<script type=\"application/json\" id=\"adminChatConfig\">";
+            out += &(json_safe(json!({"adminId": get(get(&l, "user"), "id").clone(), "statusLabels": {"admin_chat_status_ai": json!(t("admin_chat_status_ai")), "admin_chat_status_waiting": json!(t("admin_chat_status_waiting")), "admin_chat_status_connected": json!(t("admin_chat_status_connected")), "admin_chat_status_resolved": json!(t("admin_chat_status_resolved"))}})));
+            out += "</script>\n<script src=\"/js/admin-chat.js\"></script>\n  \n";
+            out += &(admin_layout(root, &l, lang, stamp, json!({"part": "close", "__resolved": get(&l, "__resolvedClose").clone()})));
+            out += "\n";
+            out
+        }
+        "admin-feature-flags" => {
+            let tk = |key: &Value, fallback: &Value| if truthy(key) { t(&text(key)) }
+                else if fallback.is_null() { String::new() } else { text(fallback) };
+            let all_flags = get(&l, "flags").as_array().cloned().unwrap_or_default();
+            let all_groups = get(&l, "groups").as_array().cloned().unwrap_or_default();
+            let total_on = all_flags.iter().filter(|f| truthy(get(f, "enabled"))).count() as i64;
+            let total_off = all_flags.len() as i64 - total_on;
+            let toggle_cell = |f: &Value| {
+                let on = truthy(get(f, "enabled"));
+                let critical = ["deposit", "withdrawal", "sports_betting", "games", "live_chat"]
+                    .contains(&get(f, "key").as_str().unwrap_or(""));
+                let label = tk(get(f, "labelKey"), get(f, "label")).replace('"', "");
+                let confirm_msg = if on && critical {
+                    js_replace(&t("admin_ff_confirm_critical"), "{value}", &label)
+                } else if on {
+                    js_replace(&t("admin_ff_confirm_disable"), "{value}", &label)
+                } else { String::new() };
+                let onsubmit = if confirm_msg.is_empty() { String::new() }
+                    else { format!(" data-confirm=\"{}\"", esc_html_q(&json!(confirm_msg))) };
+                format!("<form class=\"js1\" method=\"POST\" action=\"/admin/feature-flags/{}/toggle\"{}><button type=\"submit\" aria-pressed=\"{}\" title=\"{}\" class=\"ff-toggle {}\"><span class=\"ff-dot\"></span><span class=\"ff-toggle-text\">{}</span></button></form>",
+                    text(get(f, "id")), onsubmit, if on { "true" } else { "false" },
+                    esc_html_q(&json!(t(if on { "admin_ff_click_to_disable" } else { "admin_ff_click_to_enable" }))),
+                    if on { "ff-on" } else { "ff-off" }, if on { "ON" } else { "OFF" })
+            };
+            let flag_card = |f: &Value| {
+                let on = truthy(get(f, "enabled"));
+                let updated = if truthy(get(f, "updated_at")) { gb_datetime(f.get("updated_at")) } else { String::new() };
+                let by = if truthy(get(f, "updated_by_username")) { esc_html_q(get(f, "updated_by_username")) } else { String::new() };
+                let del = if truthy(get(f, "managed")) { String::new() } else {
+                    format!("<form class=\"js1\" method=\"POST\" action=\"/admin/feature-flags/{}/delete\" data-confirm=\"{}\"><button type=\"submit\" class=\"ff-del\" aria-label=\"{}\" title=\"{}\">&times;</button></form>",
+                        text(get(f, "id")), esc_html_q(&json!(t("admin_ff_confirm_delete"))),
+                        esc_html_q(&json!(t("admin_ui_delete"))), esc_html_q(&json!(t("admin_ui_delete"))))
+                };
+                let desc = if truthy(get(f, "descriptionKey")) || truthy(get(f, "description")) {
+                    format!("<div class=\"ff-desc\">{}</div>", esc_html_q(&json!(tk(get(f, "descriptionKey"), get(f, "description")))))
+                } else { String::new() };
+                let upd = if updated.is_empty() { String::new() } else {
+                    format!("<div class=\"ff-updated\">{}: {}{}</div>", esc_html_q(&json!(t("admin_ff_last_modified"))),
+                        esc_html_q(&json!(updated)), if by.is_empty() { String::new() } else { format!(" — {by}") })
+                };
+                format!("<div class=\"ff-card\" data-key=\"{}\" data-state=\"{}\" data-search=\"{}\"><div class=\"ff-card-main\"><div class=\"ff-icon\"><i class=\"fas {}\"></i></div><div class=\"ff-meta\"><div class=\"ff-label\">{}{}</div><div class=\"ff-key\">{}</div>{}{}</div></div><div class=\"ff-actions\">{}{}</div></div>",
+                    esc_html_q(get(f, "key")), if on { "on" } else { "off" },
+                    esc_html_q(&json!(format!("{} {} {}", text(get(f, "key")), tk(get(f, "labelKey"), get(f, "label")),
+                        tk(get(f, "descriptionKey"), &json!(or(get(f, "description"), "")))).to_lowercase())),
+                    esc_html_q(&json!(or(get(f, "icon"), "fa-flag"))),
+                    esc_html_q(&json!(tk(get(f, "labelKey"), get(f, "label")))),
+                    if truthy(get(f, "managed")) { String::new() }
+                        else { format!("<span class=\"ff-custom\">{}</span>", esc_html_q(&json!(t("admin_ff_custom")))) },
+                    esc_html_q(get(f, "key")), desc, upd, toggle_cell(f), del)
+            };
+            let mut group_html = String::new();
+            for grp in &all_groups {
+                let gflags = get(grp, "flags").as_array().cloned().unwrap_or_default();
+                let on_count = gflags.iter().filter(|f| truthy(get(f, "enabled"))).count();
+                let cards: String = gflags.iter().map(|f| flag_card(f)).collect();
+                group_html += &format!("<section class=\"ff-group\" data-group=\"{}\"><h2 class=\"ff-group-title\">{}<span class=\"ff-group-count\">{}/{} {}</span></h2><div class=\"ff-grid\">{}</div></section>",
+                    esc_html_q(get(grp, "category")),
+                    esc_html_q(&json!(tk(get(grp, "labelKey"), get(grp, "label")))),
+                    on_count, gflags.len(), esc_html_q(&json!(t("admin_ff_filter_on"))), cards);
+            }
+            if group_html.is_empty() {
+                group_html = format!("<div class=\"ff-empty\">{}</div>", esc_html_q(&json!(t("admin_ff_none"))));
+            }
+            let mut out = String::new();
+            out += "\n<div class=\"ff-wrap\">\n  <div class=\"ff-head\">\n    <div>\n      <p class=\"ff-sub\">";
+            out += &(esc_html_q(&json!(t("admin_ff_subtitle"))));
+            out += "</p>\n    </div>\n    <div class=\"ff-stats\">\n      <span class=\"ff-stat ff-stat-on\"><span class=\"ff-dot\"></span>";
+            out += &(esc_html_q(&json!(js_replace(&(t("admin_ff_enabled_count")), "{value}", &(total_on.to_string())))));
+            out += "</span>\n      <span class=\"ff-stat ff-stat-off\"><span class=\"ff-dot\"></span>";
+            out += &(esc_html_q(&json!(js_replace(&(t("admin_ff_disabled_count")), "{value}", &(total_off.to_string())))));
+            out += "</span>\n    </div>\n  </div>\n\n  ";
+            out += &(if truthy(get(&l, "created")) { format!("{}{}{}", "<div class=\"ff-alert ff-alert-ok\">✅ ".to_string(), esc_html_q(&json!(t("admin_ff_created"))), "</div>".to_string()) } else { "".to_string() });
+            out += "\n  ";
+            out += &(if truthy(get(&l, "toggled")) { format!("{}{}{}", "<div class=\"ff-alert ff-alert-ok\">✅ ".to_string(), esc_html_q(&json!(t("admin_ff_saved"))), "</div>".to_string()) } else { "".to_string() });
+            out += "\n  ";
+            out += &(if truthy(get(&l, "error")) { format!("{}{}{}", "<div class=\"ff-alert ff-alert-err\">⚠️ ".to_string(), esc_html_q(get(&l, "error")), "</div>".to_string()) } else { "".to_string() });
+            out += "\n\n  <div class=\"ff-controls\">\n    <div class=\"ff-search-wrap\">\n      <i class=\"fas fa-search\"></i>\n      <input class=\"ui-input\" type=\"search\" id=\"ffSearch\" placeholder=\"";
+            out += &(esc_html_q(&json!(t("admin_ff_search_placeholder"))));
+            out += "\" aria-label=\"";
+            out += &(esc_html_q(&json!(t("admin_ff_search_label"))));
+            out += "\">\n    </div>\n    <div class=\"ff-filters\" role=\"group\" aria-label=\"";
+            out += &(esc_html_q(&json!(t("admin_ff_filter_group"))));
+            out += "\">\n      <button type=\"button\" class=\"ff-filter active\" data-filter=\"all\">";
+            out += &(esc_html_q(&json!(t("admin_ff_filter_all"))));
+            out += "</button>\n      <button type=\"button\" class=\"ff-filter\" data-filter=\"on\">";
+            out += &(esc_html_q(&json!(t("admin_ff_filter_on"))));
+            out += "</button>\n      <button type=\"button\" class=\"ff-filter\" data-filter=\"off\">";
+            out += &(esc_html_q(&json!(t("admin_ff_filter_off"))));
+            out += "</button>\n    </div>\n  </div>\n\n  <div id=\"ffNoResult\" class=\"ff-empty js2\">";
+            out += &(esc_html_q(&json!(t("admin_ff_no_result"))));
+            out += "</div>\n\n  ";
+            out += &(group_html.clone());
+            out += "\n\n  <details class=\"ff-advanced\">\n    <summary>";
+            out += &(esc_html_q(&json!(t("admin_ff_advanced"))));
+            out += "</summary>\n    <p class=\"ff-advanced-note\">";
+            out += &(esc_html_q(&json!(t("admin_ff_advanced_note"))));
+            out += "</p>\n    <form method=\"POST\" action=\"/admin/feature-flags/create\" class=\"ff-create\">\n      <input class=\"ui-input\" type=\"text\" name=\"key\" placeholder=\"";
+            out += &(esc_html_q(&json!(t("admin_ff_key_placeholder"))));
+            out += "\" pattern=\"[a-z0-9_]{3,60}\" required aria-label=\"";
+            out += &(t("ap5_key"));
+            out += "\">\n      <input class=\"ui-input\" type=\"text\" name=\"label\" placeholder=\"";
+            out += &(esc_html_q(&json!(t("admin_ff_label"))));
+            out += "\" required aria-label=\"";
+            out += &(esc_html_q(&json!(t("admin_ff_label"))));
+            out += "\">\n      <select class=\"ui-select\" name=\"category\" required aria-label=\"";
+            out += &(esc_html_q(&json!(t("admin_ff_category"))));
+            out += "\">\n        <option value=\"gaming\">";
+            out += &(esc_html_q(&json!(t("admin_ff_cat_gaming"))));
+            out += "</option>\n        <option value=\"sports\">";
+            out += &(esc_html_q(&json!(t("admin_ff_cat_sports"))));
+            out += "</option>\n        <option value=\"wallet\">";
+            out += &(esc_html_q(&json!(t("admin_ff_cat_wallet"))));
+            out += "</option>\n        <option value=\"rewards\">";
+            out += &(esc_html_q(&json!(t("admin_ff_cat_rewards"))));
+            out += "</option>\n        <option value=\"communication\">";
+            out += &(esc_html_q(&json!(t("admin_ff_cat_communication"))));
+            out += "</option>\n        <option value=\"feature\">";
+            out += &(esc_html_q(&json!(t("admin_ff_cat_feature"))));
+            out += "</option>\n        <option value=\"maintenance\">";
+            out += &(esc_html_q(&json!(t("admin_ff_cat_maintenance"))));
+            out += "</option>\n        <option value=\"beta\">";
+            out += &(esc_html_q(&json!(t("admin_ff_cat_beta"))));
+            out += "</option>\n        <option value=\"security\">";
+            out += &(esc_html_q(&json!(t("admin_ff_cat_security"))));
+            out += "</option>\n        <option value=\"api\">";
+            out += &(esc_html_q(&json!(t("admin_ff_cat_api"))));
+            out += "</option>\n      </select>\n      <input class=\"ui-input\" type=\"text\" name=\"description\" placeholder=\"";
+            out += &(esc_html_q(&json!(t("admin_ff_description_optional"))));
+            out += "\" aria-label=\"";
+            out += &(esc_html_q(&json!(t("admin_ff_description"))));
+            out += "\">\n      <button type=\"submit\" class=\"ff-create-btn\">";
+            out += &(esc_html_q(&json!(t("admin_ff_add"))));
+            out += "</button>\n    </form>\n  </details>\n</div>\n\n\n<script src=\"/js/views/admin-feature-flags.js\"></script>\n";
+            let out = admin_layout(root, &l, lang, stamp, json!({"pageId": "feature-flags", "title": t("admin_ff_title"), "active": "features", "body": out}));
+            format!("\n{out}\n")
+        }
+        "admin-leaderboard" => {
+            let mut out = String::new();
+            out += &(admin_layout(root, &l, lang, stamp, json!({"pageId": "leaderboard", "part": "open", "title": json!(t("admin_title_leaderboard")), "active": "leaderboard", "pageHeader": {"phTitle": json!(t("adm_lb_title")), "phSubtitle": json!(t("adm_lb_subtitle"))}})));
+            out += "\n  \n    \n    \n      \n      \n\n      ";
+            if truthy(get(&l, "saved")) {
+            out += "\n        <div class=\"ui-card dz25-1\">\n          <i class=\"fas fa-check-circle\"></i> ";
+            out += &(te("admin_msg_updated_successfully"));
+            out += "\n        </div>\n      ";
+            }
+            out += "\n      ";
+            if truthy(get(&l, "saveError")) {
+            out += "\n        <div class=\"ui-card dz25-2\">\n          <i class=\"fas fa-circle-exclamation\"></i> ";
+            out += &(esc(get(&l, "saveError")));
+            out += "\n        </div>\n      ";
+            }
+            out += "\n\n      <div class=\"u-grid u-grid--kpi dz25-3\">\n        <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("admin_stat_total_users_role_user"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm\">";
+            out += &(esc(get(&l, "total")));
+            out += "</div></div>\n        <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("admin_label_on_this_page"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm\">";
+            out += &(esc(&json!(get(&l, "entries").as_array().map_or(0, |a| a.len()))));
+            out += "</div></div>\n        <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("admin_public_top50"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm dz25-4\">50</div></div>\n        <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("admin_current_month_contest"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm dz25-5\">";
+            out += &(esc(&json!(or(get(get(&l, "contest"), "monthName"), "—"))));
+            out += "</div></div>\n      </div>\n\n      <!-- ==================== পয়েন্ট লিডারবোর্ড: সার্চ/ফিল্টার ==================== -->\n      <div class=\"ui-card dz25-6\">\n        <form class=\"dz25-7\" method=\"GET\" action=\"/admin/leaderboard\">\n          <input class=\"ui-input dz25-8\" type=\"text\" name=\"search\" value=\"";
+            out += &(esc(&json!(or(get(&l, "search"), ""))));
+            out += "\" placeholder=\"";
+            out += &(te("admin_ph_search_user_email_phone"));
+            out += "\">\n          <select class=\"ui-select dz25-9\" name=\"status\">\n            <option value=\"\">";
+            out += &(te("admin_filter_all_status"));
+            out += "</option>\n            <option value=\"active\" ";
+            out += &(esc(&json!(if (get(&l, "status").as_str() == Some("active")) { "selected".to_string() } else { "".to_string() })));
+            out += ">";
+            out += &(te("admin_status_active_ranked"));
+            out += "</option>\n            <option value=\"banned\" ";
+            out += &(esc(&json!(if (get(&l, "status").as_str() == Some("banned")) { "selected".to_string() } else { "".to_string() })));
+            out += ">";
+            out += &(te("admin_status_banned"));
+            out += "</option>\n          </select>\n          <button type=\"submit\" class=\"ui-btn ui-btn--primary\"><i class=\"fas fa-search\"></i> ";
+            out += &(te("admin_btn_search"));
+            out += "</button>\n          ";
+            if (truthy(get(&l, "search")) || truthy(get(&l, "status"))) {
+            out += "\n            <a class=\"ui-btn\" href=\"/admin/leaderboard\">";
+            out += &(te("admin_btn_reset"));
+            out += "</a>\n          ";
+            }
+            out += "\n        </form>\n      </div>\n\n      <!-- ==================== পয়েন্ট লিডারবোর্ড: টেবিল ==================== -->\n      <div class=\"ui-card dz25-10\">\n        <div class=\"ui-card__head\">";
+            out += &(esc(&json!(js_replace(&(t("adm_lb_points_ranking")), "{n}", &(text(get(&l, "total")))))));
+            out += "</div>\n        <div class=\"dz25-11\">\n          <table class=\"ui-table ui-table--cards\">\n            <thead>\n              <tr>\n                <th>";
+            out += &(te("admin_col_rank"));
+            out += "</th>\n                <th>";
+            out += &(te("admin_col_user"));
+            out += "</th>\n                <th>";
+            out += &(te("admin_col_points"));
+            out += "</th>\n                <th>";
+            out += &(te("admin_col_coins"));
+            out += "</th>\n                <th>";
+            out += &(te("admin_col_wins_total_bets"));
+            out += "</th>\n                <th>";
+            out += &(te("admin_col_status"));
+            out += "</th>\n                <th class=\"dz25-12\">";
+            out += &(te("admin_col_action"));
+            out += "</th>\n              </tr>\n            </thead>\n            <tbody>\n              ";
+            if (truthy(get(&l, "entries")) && (get(&l, "entries").as_array().map_or(0, |a| a.len()) as f64 > 0.0)) {
+            out += "\n                ";
+            for u in &get(&l, "entries").as_array().cloned().unwrap_or_default() { let u = u;
+            out += "\n                  <tr>\n                    <td>\n                      ";
+            if truthy(get(u, "rank")) {
+            out += "\n                        <span class=\"lb-rank ";
+            out += &(esc(&json!(if (js_num(Some(get(u, "rank"))) == 1.0) { "lb-rank-1".to_string() } else { if (js_num(Some(get(u, "rank"))) == 2.0) { "lb-rank-2".to_string() } else { if (js_num(Some(get(u, "rank"))) == 3.0) { "lb-rank-3".to_string() } else { "".to_string() } } })));
+            out += "\">#";
+            out += &(esc(get(u, "rank")));
+            out += "</span>\n                        ";
+            if (js_num(Some(get(u, "rank"))) <= 50.0) {
+            out += "\n                          <div class=\"dz25-13\">";
+            out += &(te("admin_in_public_top50"));
+            out += "</div>\n                        ";
+            }
+            out += "\n                      ";
+            } else {
+            out += "\n                        <span class=\"dz25-14\">—</span>\n                      ";
+            }
+            out += "\n                    </td>\n                    <td>\n                      <div class=\"dz25-15\">@";
+            out += &(esc(get(u, "username")));
+            out += "</div>\n                      <div class=\"dz25-16\">#";
+            out += &(esc(get(u, "id")));
+            if truthy(get(u, "email")) {
+            out += " · ";
+            out += &(esc(get(u, "email")));
+            }
+            out += "</div>\n                    </td>\n                    <td class=\"dz25-17\">";
+            out += &(esc(&json!(locale_num(Some(&json!(if truthy(get(u, "total_points")) { js_num(Some(get(u, "total_points"))) } else { 0.0 })), true))));
+            out += "</td>\n                    <td>";
+            out += &(esc(&json!(locale_num(Some(&json!(if truthy(get(u, "coins")) { js_num(Some(get(u, "coins"))) } else { 0.0 })), true))));
+            out += "</td>\n                    <td>";
+            out += &(esc(get(u, "wins")));
+            out += " / ";
+            out += &(esc(get(u, "total_bets")));
+            out += "</td>\n                    <td>\n                      ";
+            if truthy(get(u, "is_banned")) {
+            out += "\n                        <span class=\"ui-badge ui-badge--danger\">";
+            out += &(te("admin_status_banned"));
+            out += "</span>\n                      ";
+            } else {
+            out += "\n                        <span class=\"ui-badge ui-badge--success\">";
+            out += &(te("admin_status_active"));
+            out += "</span>\n                      ";
+            }
+            out += "\n                    </td>\n                    <td class=\"dz25-18\">\n                      <a class=\"ui-btn ui-btn--sm\" href=\"/admin/users/";
+            out += &(esc(get(u, "id")));
+            out += "\">";
+            out += &(te("admin_col_profile"));
+            out += "</a>\n                      <form class=\"dz25-19\" method=\"POST\" action=\"/admin/leaderboard/";
+            out += &(esc(get(u, "id")));
+            out += "/toggle-ban\" data-confirm=\"";
+            out += &(esc(&json!(js_replace(&(t("adm_lb_ban_confirm")), "{action}", &(if truthy(get(u, "is_banned")) { t("adm_unban") } else { t("adm_ban") })))));
+            out += "\">\n                        <input type=\"hidden\" name=\"page\" value=\"";
+            out += &(esc(get(&l, "page")));
+            out += "\">\n                        <input type=\"hidden\" name=\"search\" value=\"";
+            out += &(esc(&json!(or(get(&l, "search"), ""))));
+            out += "\">\n                        <input type=\"hidden\" name=\"status\" value=\"";
+            out += &(esc(&json!(or(get(&l, "status"), ""))));
+            out += "\">\n                        <button type=\"submit\" class=\"ui-btn ui-btn--sm ";
+            out += &(esc(&json!(if truthy(get(u, "is_banned")) { "ui-btn--soft-success".to_string() } else { "ui-btn--soft-danger".to_string() })));
+            out += "\">";
+            out += &(esc(&json!(if truthy(get(u, "is_banned")) { t("adm_unban") } else { t("adm_ban") })));
+            out += "</button>\n                      </form>\n                    </td>\n                  </tr>\n                ";
+            }
+            out += "\n              ";
+            } else {
+            out += "\n                <tr><td colspan=\"7\"><div class=\"ui-empty\">";
+            out += &(te("admin_empty_users"));
+            out += "</div></td></tr>\n              ";
+            }
+            out += "\n            </tbody>\n          </table>\n        </div>\n      </div>\n\n      <div class=\"dz25-20\">\n        ";
+            if (js_num(Some(get(&l, "page"))) > 1.0) {
+            out += "\n          <a class=\"ui-btn\" href=\"/admin/leaderboard?page=";
+            out += &(esc(&json!(num_str((js_num(Some(get(&l, "page"))) - 1.0)))));
+            out += "&search=";
+            out += &(esc(&json!(encode_uri(&(or(get(&l, "search"), ""))))));
+            out += "&status=";
+            out += &(esc(&json!(or(get(&l, "status"), ""))));
+            out += "\">&larr; ";
+            out += &(te("admin_pagination_prev"));
+            out += "</a>\n        ";
+            }
+            out += "\n        <span class=\"dz25-21\">";
+            out += &(te("adm_page_word"));
+            out += " ";
+            out += &(esc(get(&l, "page")));
+            out += " / ";
+            out += &(esc(get(&l, "totalPages")));
+            out += "</span>\n        ";
+            if (js_num(Some(get(&l, "page"))) < js_num(Some(get(&l, "totalPages")))) {
+            out += "\n          <a class=\"ui-btn\" href=\"/admin/leaderboard?page=";
+            out += &(esc(&json!(num_str((js_num(Some(get(&l, "page"))) + 1.0)))));
+            out += "&search=";
+            out += &(esc(&json!(encode_uri(&(or(get(&l, "search"), ""))))));
+            out += "&status=";
+            out += &(esc(&json!(or(get(&l, "status"), ""))));
+            out += "\">";
+            out += &(te("admin_pagination_next"));
+            out += " &rarr;</a>\n        ";
+            }
+            out += "\n      </div>\n\n      <!-- ==================== রেফারেল কনটেস্ট (প্রাইজ/রিওয়ার্ড) ==================== -->\n      <div class=\"ui-card dz25-10\">\n        <div class=\"ui-card__head\">\n          ";
+            out += &(te("adm_lb_contest_month"));
+            if truthy(get(get(&l, "contest"), "monthName")) {
+            out += " — ";
+            out += &(esc(get(get(&l, "contest"), "monthName")));
+            }
+            out += "\n          <a href=\"/admin/leaderboard/contest/payouts\" class=\"ui-btn ui-btn--sm dz25-22\"><i class=\"fas fa-money-check-dollar\"></i> ";
+            out += &(te("admin_payout_tracking"));
+            out += "</a>\n          <button type=\"button\" class=\"ui-btn ui-btn--sm dz25-23\" data-load-history><i class=\"fas fa-clock-rotate-left\"></i> ";
+            out += &(te("admin_previous_months"));
+            out += "</button>\n        </div>\n        <div class=\"dz25-11\">\n          <table class=\"ui-table ui-table--cards\">\n            <thead>\n              <tr><th>";
+            out += &(te("admin_col_rank"));
+            out += "</th><th>";
+            out += &(te("admin_col_user"));
+            out += "</th><th>";
+            out += &(te("admin_col_referrals"));
+            out += "</th><th>";
+            out += &(te("admin_col_prize"));
+            out += "</th></tr>\n            </thead>\n            <tbody>\n              ";
+            if (truthy(get(get(&l, "contest"), "leaders")) && (get(get(&l, "contest"), "leaders").as_array().map_or(0, |a| a.len()) as f64 > 0.0)) {
+            out += "\n                ";
+            for l_v in &get(get(&l, "contest"), "leaders").as_array().cloned().unwrap_or_default() { let l_v = l_v;
+            out += "\n                  <tr>\n                    <td class=\"lb-rank ";
+            out += &(esc(&json!(if (js_num(Some(get(l_v, "rank"))) == 1.0) { "lb-rank-1".to_string() } else { if (js_num(Some(get(l_v, "rank"))) == 2.0) { "lb-rank-2".to_string() } else { if (js_num(Some(get(l_v, "rank"))) == 3.0) { "lb-rank-3".to_string() } else { "".to_string() } } })));
+            out += "\">#";
+            out += &(esc(get(l_v, "rank")));
+            out += "</td>\n                    <td>@";
+            out += &(esc(get(l_v, "username")));
+            out += "</td>\n                    <td>";
+            out += &(esc(get(l_v, "referrals")));
+            out += "</td>\n                    <td>";
+            out += &(esc(&json!(or(get(l_v, "prize"), "—"))));
+            out += "</td>\n                  </tr>\n                ";
+            }
+            out += "\n              ";
+            } else {
+            out += "\n                <tr><td colspan=\"4\"><div class=\"ui-empty\">";
+            out += &(te("admin_empty_month_referrals"));
+            out += "</div></td></tr>\n              ";
+            }
+            out += "\n            </tbody>\n          </table>\n        </div>\n        <div class=\"dz25-24\" id=\"contestHistory\"></div>\n      </div>\n\n    \n  \n\n  <script src=\"/js/views/admin-leaderboard.js\"></script>\n";
+            out += &(admin_layout(root, &l, lang, stamp, json!({"part": "close", "__resolved": get(&l, "__resolvedClose").clone()})));
+            out += "\n";
+            out
+        }
+        "admin-logs" => {
+            let filters_v = get(&l, "filters").clone();
+            let qs_export = filters_v.as_object().map(|o| o.iter()
+                .filter(|(_, v)| !v.is_null() && v.as_str() != Some(""))
+                .map(|(k, v)| format!("{}={}", encode_uri(k), encode_uri(&text(v))))
+                .collect::<Vec<_>>().join("&")).unwrap_or_default();
+            let qs = |p: i64| { let mut parts: Vec<String> = filters_v.as_object().map(|o| o.iter()
+                .filter(|(_, v)| !v.is_null() && v.as_str() != Some(""))
+                .map(|(k, v)| format!("{}={}", encode_uri(k), encode_uri(&text(v)))).collect()).unwrap_or_default();
+                if let Some(slot) = parts.iter_mut().find(|s| s.starts_with("page=")) { *slot = format!("page={p}"); }
+                else { parts.push(format!("page={p}")); }
+                parts.join("&") };
+            let mut out = String::new();
+            out += &(admin_layout(root, &l, lang, stamp, json!({"pageId": "logs", "part": "open", "title": json!(t("admin_title_log_viewer")), "active": "logs", "pageHeader": {"phTitle": "Unified Log Viewer", "phSubtitle": json!(t("alg_sub"))}})));
+            out += "\n  \n    \n    \n      \n      \n\n      ";
+            if (((l.get("success").is_some()) && truthy(get(&l, "success"))) && (get(&l, "success").as_array().map_or(0, |a| a.len()) != 0)) {
+            out += "\n        ";
+            for m in &get(&l, "success").as_array().cloned().unwrap_or_default() { let m = m;
+            out += "<div class=\"flash-box flash-success\">";
+            out += &(esc(m));
+            out += "</div>";
+            }
+            out += "\n      ";
+            }
+            out += "\n      ";
+            if (((l.get("error").is_some()) && truthy(get(&l, "error"))) && (get(&l, "error").as_array().map_or(0, |a| a.len()) != 0)) {
+            out += "\n        ";
+            for m in &get(&l, "error").as_array().cloned().unwrap_or_default() { let m = m;
+            out += "<div class=\"flash-box flash-error\">";
+            out += &(esc(m));
+            out += "</div>";
+            }
+            out += "\n      ";
+            }
+            out += "\n\n      <div class=\"u-grid u-grid--kpi dz31-1\">\n        <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("admin_stat_total_logs"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm dz31-2\">";
+            out += &(esc(&json!(num_str(get(&l, "categoryCounts").as_array().cloned().unwrap_or_default().iter().map(|c| { let c = c; js_num(Some(get(c, "count"))) }).sum::<f64>()))));
+            out += "</div></div>\n        <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("admin_severity_critical"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm dz31-3\">";
+            out += &(esc(&json!(num_str(get(&l, "severityCounts").as_array().cloned().unwrap_or_default().iter().find(|s| get(s, "severity").as_str() == Some("critical")).map_or(0.0, |s| js_num(s.get("count")))))));
+            out += "</div></div>\n        <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("admin_severity_warning"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm dz31-2\">";
+            out += &(esc(&json!(num_str(get(&l, "severityCounts").as_array().cloned().unwrap_or_default().iter().find(|s| get(s, "severity").as_str() == Some("warning")).map_or(0.0, |s| js_num(s.get("count")))))));
+            out += "</div></div>\n        <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("admin_stat_filtered_results"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm dz31-4\">";
+            out += &(esc(get(&l, "total")));
+            out += "</div></div>\n      </div>\n\n      <div class=\"ui-card dz31-1\">\n        <div class=\"ui-card__head\">";
+            out += &(te("admin_filter_search_heading"));
+            out += "</div>\n        <form method=\"GET\" action=\"/admin/logs\" class=\"log-filter-form\">\n          <div>\n            <label>";
+            out += &(te("admin_col_category"));
+            out += "</label>\n            <select class=\"ui-select\" name=\"category\">\n              <option value=\"\">";
+            out += &(te("admin_filter_all"));
+            out += "</option>\n              ";
+            for c in &get(&l, "categories").as_array().cloned().unwrap_or_default() { let c = c;
+            out += "<option value=\"";
+            out += &(esc(c));
+            out += "\" ";
+            out += &(esc(&json!(if strict_eq(filters_v.get("category"), Some(c)) { "selected".to_string() } else { "".to_string() })));
+            out += ">";
+            out += &(esc(c));
+            out += "</option>";
+            }
+            out += "\n            </select>\n          </div>\n          <div>\n            <label>";
+            out += &(te("admin_col_severity"));
+            out += "</label>\n            <select class=\"ui-select\" name=\"severity\">\n              <option value=\"\">";
+            out += &(te("admin_filter_all"));
+            out += "</option>\n              ";
+            for s in &get(&l, "severities").as_array().cloned().unwrap_or_default() { let s = s;
+            out += "<option value=\"";
+            out += &(esc(s));
+            out += "\" ";
+            out += &(esc(&json!(if strict_eq(filters_v.get("severity"), Some(s)) { "selected".to_string() } else { "".to_string() })));
+            out += ">";
+            out += &(esc(s));
+            out += "</option>";
+            }
+            out += "\n            </select>\n          </div>\n          <div>\n            <label>";
+            out += &(te("admin_col_actor_type"));
+            out += "</label>\n            <select class=\"ui-select\" name=\"actor_type\">\n              <option value=\"\">";
+            out += &(te("admin_filter_all"));
+            out += "</option>\n              <option value=\"admin\" ";
+            out += &(esc(&json!(if (get(&filters_v, "actorType").as_str() == Some("admin")) { "selected".to_string() } else { "".to_string() })));
+            out += ">";
+            out += &(te("admin_role_admin"));
+            out += "</option>\n              <option value=\"user\" ";
+            out += &(esc(&json!(if (get(&filters_v, "actorType").as_str() == Some("user")) { "selected".to_string() } else { "".to_string() })));
+            out += ">";
+            out += &(te("admin_role_user"));
+            out += "</option>\n              <option value=\"system\" ";
+            out += &(esc(&json!(if (get(&filters_v, "actorType").as_str() == Some("system")) { "selected".to_string() } else { "".to_string() })));
+            out += ">";
+            out += &(te("admin_actor_system"));
+            out += "</option>\n            </select>\n          </div>\n          <div><label>";
+            out += &(te("admin_col_actor_user_id"));
+            out += "</label><input class=\"ui-input\" type=\"number\" name=\"actor_id\" value=\"";
+            out += &(esc(&json!(or(get(&filters_v, "actorId"), ""))));
+            out += "\"></div>\n          <div><label>";
+            out += &(te("admin_field_date_from"));
+            out += "</label><input class=\"ui-input\" type=\"date\" name=\"date_from\" value=\"";
+            out += &(esc(&json!(or(get(&filters_v, "dateFrom"), ""))));
+            out += "\"></div>\n          <div><label>";
+            out += &(te("admin_field_date_to"));
+            out += "</label><input class=\"ui-input\" type=\"date\" name=\"date_to\" value=\"";
+            out += &(esc(&json!(or(get(&filters_v, "dateTo"), ""))));
+            out += "\"></div>\n          <div class=\"dz31-5\"><label>";
+            out += &(te("admin_field_search_log"));
+            out += "</label><input class=\"ui-input\" type=\"text\" name=\"search\" value=\"";
+            out += &(esc(&json!(or(get(&filters_v, "search"), ""))));
+            out += "\" placeholder=\"";
+            out += &(te("admin_ph_any_word"));
+            out += "\"></div>\n          <div class=\"log-filter-actions\">\n            <button type=\"submit\" class=\"ui-btn--sm dz31-6\"><i class=\"fas fa-filter\"></i> ";
+            out += &(te("admin_btn_apply_filter"));
+            out += "</button>\n            <a class=\"dz31-7\" href=\"/admin/logs\">";
+            out += &(te("admin_btn_reset"));
+            out += "</a>\n          </div>\n        </form>\n        <div class=\"dz31-8\">\n          <a class=\"dz31-9\" href=\"/admin/logs/export?";
+            out += &(esc(&json!(qs_export.clone())));
+            out += "\">\n            <i class=\"fas fa-file-csv\"></i> ";
+            out += &(te("admin_btn_export_csv_filtered"));
+            out += "\n          </a>\n        </div>\n      </div>\n\n      <div class=\"ui-card\">\n        <div class=\"ui-card__head\">";
+            out += &(esc(&json!(js_replace(&(js_replace(&(js_replace(&(t("alg_entries")), "{n}", &(text(get(&l, "total"))))), "{page}", &(text(get(&l, "page"))))), "{pages}", &(text(get(&l, "totalPages")))))));
+            out += "</div>\n        <div class=\"dz31-10\">\n          <table class=\"ui-table ui-table--cards\">\n            <thead>\n              <tr><th>";
+            out += &(te("admin_col_time"));
+            out += "</th><th>";
+            out += &(te("admin_col_category"));
+            out += "</th><th>";
+            out += &(te("admin_col_severity"));
+            out += "</th><th>";
+            out += &(te("admin_col_actor"));
+            out += "</th><th>";
+            out += &(te("admin_col_action"));
+            out += "</th><th>";
+            out += &(te("admin_col_resource"));
+            out += "</th><th>IP</th><th>";
+            out += &(te("admin_col_metadata"));
+            out += "</th></tr>\n            </thead>\n            <tbody>\n              ";
+            if (truthy(get(&l, "logs")) && (get(&l, "logs").as_array().map_or(0, |a| a.len()) as f64 > 0.0)) {
+            out += "\n                ";
+            for l_v in &get(&l, "logs").as_array().cloned().unwrap_or_default() { let l_v = l_v;
+            out += "\n                  <tr>\n                    <td class=\"dz31-11\">";
+            out += &(esc(&json!(if (get(&l, "lang").as_str() == Some("en")) { gb_datetime(l_v.get("created_at")) } else { locale_date(l_v.get("created_at"), false) })));
+            out += "</td>\n                    <td><span class=\"badge-cat\">";
+            out += &(esc(get(l_v, "category")));
+            out += "</span></td>\n                    <td><span class=\"ui-badge ";
+            out += &(esc(&json!(if (get(l_v, "severity").as_str() == Some("critical")) { "ui-badge--danger".to_string() } else { if (get(l_v, "severity").as_str() == Some("warning")) { "ui-badge--warning".to_string() } else { "ui-badge--success".to_string() } })));
+            out += "\">";
+            out += &(esc(get(l_v, "severity")));
+            out += "</span></td>\n                    <td class=\"dz31-12\">\n                      ";
+            out += &(esc(get(l_v, "actor_type")));
+            if truthy(get(l_v, "actor_username")) {
+            out += " — @";
+            out += &(esc(get(l_v, "actor_username")));
+            }
+            if truthy(get(l_v, "actor_id")) {
+            out += " (#";
+            out += &(esc(get(l_v, "actor_id")));
+            out += ")";
+            }
+            out += "\n                    </td>\n                    <td class=\"dz31-13\">";
+            out += &(esc(get(l_v, "action")));
+            out += "</td>\n                    <td class=\"dz31-12\">";
+            out += &(esc(&json!(or(get(l_v, "resource_type"), ""))));
+            if truthy(get(l_v, "resource_id")) {
+            out += " #";
+            out += &(esc(get(l_v, "resource_id")));
+            }
+            out += "</td>\n                    <td class=\"dz31-12\">";
+            out += &(esc(&json!(or(get(l_v, "ip_address"), "—"))));
+            out += "</td>\n                    <td class=\"dz31-14\">\n                      ";
+            out += &(esc(&json!(if truthy(get(l_v, "metadata")) { slice_utf16(&(js_json(get(l_v, "metadata"))), 200) } else { "".to_string() })));
+            out += "\n                    </td>\n                  </tr>\n                ";
+            }
+            out += "\n              ";
+            } else {
+            out += "\n                <tr><td class=\"dz31-15\" colspan=\"8\">";
+            out += &(te("admin_empty_logs"));
+            out += "</td></tr>\n              ";
+            }
+            out += "\n            </tbody>\n          </table>\n        </div>\n        ";
+            if (js_num(Some(get(&l, "totalPages"))) > 1.0) {
+            out += "\n          ";
+            out += "\n          <div class=\"dz31-16\">\n            ";
+            for p in (1.0 as i64)..=(js_num(Some(get(&l, "totalPages"))) as i64) {
+            out += "\n              <a href=\"/admin/logs?";
+            out += &(esc(&json!(qs(p))));
+            out += "\" class=\"ui-pager__btn";
+            out += &(esc(&json!(if (p.to_string() == text(get(&l, "page"))) { " is-current".to_string() } else { "".to_string() })));
+            out += "\"";
+            out += &(if (p.to_string() == text(get(&l, "page"))) { " aria-current=\"page\"".to_string() } else { "".to_string() });
+            out += ">";
+            out += &(esc(&json!(p.to_string())));
+            out += "</a>\n            ";
+            }
+            out += "\n          </div>\n        ";
+            }
+            out += "\n      </div>\n\n      <div class=\"ui-card dz31-17\">\n        <div class=\"ui-card__head\">";
+            out += &(te("admin_category_breakdown"));
+            out += "</div>\n        <div class=\"dz31-10\">\n          <table class=\"ui-table ui-table--cards\">\n            <thead><tr><th>";
+            out += &(te("admin_col_category"));
+            out += "</th><th>";
+            out += &(te("admin_label_total"));
+            out += "</th></tr></thead>\n            <tbody>\n              ";
+            for c in &get(&l, "categoryCounts").as_array().cloned().unwrap_or_default() { let c = c;
+            out += "\n                <tr><td><span class=\"badge-cat\">";
+            out += &(esc(get(c, "category")));
+            out += "</span></td><td>";
+            out += &(esc(get(c, "count")));
+            out += "</td></tr>\n              ";
+            }
+            out += "\n            </tbody>\n          </table>\n        </div>\n      </div>\n\n    \n  \n";
+            out += &(admin_layout(root, &l, lang, stamp, json!({"part": "close", "__resolved": get(&l, "__resolvedClose").clone()})));
+            out += "\n";
+            out
+        }
+        "admin-vip" => {
+            let mut out = String::new();
+            out += &(admin_layout(root, &l, lang, stamp, json!({"pageId": "vip", "part": "open", "title": json!(t("admin_title_vip")), "active": "vip", "pageHeader": {"phTitle": json!(t("avp_title")), "phSubtitle": json!(t("avp_sub"))}})));
+            out += "\n  \n    \n    \n      \n      \n\n      ";
+            if (((l.get("success").is_some()) && truthy(get(&l, "success"))) && (get(&l, "success").as_array().map_or(0, |a| a.len()) != 0)) {
+            out += "\n        ";
+            for m in &get(&l, "success").as_array().cloned().unwrap_or_default() { let m = m;
+            out += "<div class=\"flash-box flash-success\">";
+            out += &(esc(m));
+            out += "</div>";
+            }
+            out += "\n      ";
+            }
+            out += "\n      ";
+            if (((l.get("error").is_some()) && truthy(get(&l, "error"))) && (get(&l, "error").as_array().map_or(0, |a| a.len()) != 0)) {
+            out += "\n        ";
+            for m in &get(&l, "error").as_array().cloned().unwrap_or_default() { let m = m;
+            out += "<div class=\"flash-box flash-error\">";
+            out += &(esc(m));
+            out += "</div>";
+            }
+            out += "\n      ";
+            }
+            out += "\n\n      <!-- ==================== Analytics Dashboard ==================== -->\n      <div class=\"u-grid u-grid--kpi dz23-1\">\n        <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("admin_stat_total_vip_levels"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm dz23-2\">";
+            out += &(esc(&json!(get(&l, "levels").as_array().map_or(0, |a| a.len()))));
+            out += "</div></div>\n        <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("admin_stat_total_users_all_levels"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm dz23-3\">";
+            out += &(esc(&json!(num_str(get(get(&l, "analytics"), "perLevel").as_array().cloned().unwrap_or_default().iter().map(|l| { let l = l; js_num(Some(get(l, "userCount"))) }).sum::<f64>()))));
+            out += "</div></div>\n        <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("admin_stat_total_upgrades"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm dz23-4\">";
+            out += &(esc(&json!(num_str(get(get(&l, "analytics"), "upgradeStats").as_array().cloned().unwrap_or_default().iter().map(|u| { let u = u; js_num(Some(get(u, "upgradeCount"))) }).sum::<f64>()))));
+            out += "</div></div>\n        <div class=\"ui-card ui-kpi\"><div class=\"ui-kpi__label\">";
+            out += &(te("admin_stat_total_vip_bonus"));
+            out += "</div><div class=\"ui-kpi__value ui-kpi__value--sm dz23-5\">";
+            out += &(esc(&json!(locale_num(Some(&json!((js_num(Some(get(get(&l, "analytics"), "grandTotalBonus")))).round())), (get(&l, "lang").as_str() == Some("en"))))));
+            out += "</div></div>\n      </div>\n\n      <div class=\"ui-card dz23-6\">\n        <div class=\"ui-card__head\">";
+            out += &(te("admin_stats_per_level"));
+            out += " <a class=\"dz23-7\" href=\"/admin/vip/history\"><i class=\"fas fa-history\"></i> ";
+            out += &(te("admin_btn_view_full_history"));
+            out += "</a></div>\n        <div class=\"dz23-8\">\n          <table class=\"ui-table ui-table--cards\">\n            <thead>\n              <tr>\n                <th>";
+            out += &(te("admin_col_level"));
+            out += "</th><th>";
+            out += &(te("admin_col_user_count"));
+            out += "</th><th>";
+            out += &(te("admin_col_total_turnover"));
+            out += "</th>\n                <th>";
+            out += &(te("admin_col_upgrade_bonus_paid"));
+            out += "</th><th>";
+            out += &(te("admin_col_daily_bonus_paid"));
+            out += "</th><th>";
+            out += &(te("admin_col_weekly"));
+            out += "</th><th>";
+            out += &(te("admin_col_monthly"));
+            out += "</th><th>";
+            out += &(te("admin_col_cashback"));
+            out += "</th>\n              </tr>\n            </thead>\n            <tbody>\n              ";
+            for l_v in &get(get(&l, "analytics"), "perLevel").as_array().cloned().unwrap_or_default() { let l_v = l_v;
+            out += "\n                <tr>\n                  <td class=\"dz23-9\">";
+            out += &(esc(get(l_v, "icon")));
+            out += " ";
+            out += &(esc(get(l_v, "name")));
+            out += " (";
+            out += &(esc(get(l_v, "level")));
+            out += ")</td>\n                  <td>";
+            out += &(esc(get(l_v, "userCount")));
+            out += "</td>\n                  <td>";
+            out += &(esc(&json!(locale_num(Some(&json!((js_num(Some(get(l_v, "totalTurnover")))).round())), (get(&l, "lang").as_str() == Some("en"))))));
+            out += "</td>\n                  <td>";
+            out += &(esc(&json!(locale_num(Some(&json!((js_num(Some(get(l_v, "totalUpgradeBonus")))).round())), (get(&l, "lang").as_str() == Some("en"))))));
+            out += "</td>\n                  <td>";
+            out += &(esc(&json!(locale_num(Some(&json!((js_num(Some(get(l_v, "totalDailyBonus")))).round())), (get(&l, "lang").as_str() == Some("en"))))));
+            out += "</td>\n                  <td>";
+            out += &(esc(&json!(locale_num(Some(&json!((js_num(Some(get(l_v, "totalWeeklyBonus")))).round())), (get(&l, "lang").as_str() == Some("en"))))));
+            out += "</td>\n                  <td>";
+            out += &(esc(&json!(locale_num(Some(&json!((js_num(Some(get(l_v, "totalMonthlyBonus")))).round())), (get(&l, "lang").as_str() == Some("en"))))));
+            out += "</td>\n                  <td>";
+            out += &(esc(&json!(locale_num(Some(&json!((js_num(Some(get(l_v, "totalCashback")))).round())), (get(&l, "lang").as_str() == Some("en"))))));
+            out += "</td>\n                </tr>\n              ";
+            }
+            out += "\n            </tbody>\n          </table>\n        </div>\n      </div>\n\n      <!-- ==================== Level Management (CRUD) ==================== -->\n      <div class=\"ui-card__head dz23-10\">";
+            out += &(te("admin_vip_level_management"));
+            out += "</div>\n\n      ";
+            for l_v in &get(&l, "levels").as_array().cloned().unwrap_or_default() { let l_v = l_v;
+            out += "\n        <div class=\"vip-level-card ";
+            out += &(esc(&json!(if (get(l_v, "is_active") == &json!(false)) { "inactive".to_string() } else { "".to_string() })));
+            out += "\">\n          <form method=\"POST\" action=\"/admin/vip/save\">\n            <input type=\"hidden\" name=\"level\" value=\"";
+            out += &(esc(get(l_v, "level")));
+            out += "\">\n            <div class=\"dz23-11\">\n              <div class=\"dz23-12\">";
+            out += &(esc(&json!(or(get(l_v, "icon"), "👑"))));
+            out += " ";
+            out += &(te("loy_level"));
+            out += " ";
+            out += &(esc(get(l_v, "level")));
+            out += " ";
+            if (get(l_v, "is_active") == &json!(false)) {
+            out += "<span class=\"ui-badge ui-badge--danger\">";
+            out += &(te("admin_status_inactive"));
+            out += "</span>";
+            } else {
+            out += "<span class=\"ui-badge ui-badge--success\">";
+            out += &(te("admin_status_active"));
+            out += "</span>";
+            }
+            out += "</div>\n              <button type=\"submit\" class=\"ui-btn ui-btn--primary dz23-13\"><i class=\"fas fa-save\"></i> ";
+            out += &(te("admin_btn_save"));
+            out += "</button>\n            </div>\n            <div class=\"vip-form-grid\">\n              <div><label>";
+            out += &(te("admin_col_name"));
+            out += "</label><input class=\"ui-input\" type=\"text\" name=\"name\" value=\"";
+            out += &(esc(get(l_v, "name")));
+            out += "\" required></div>\n              <div><label>";
+            out += &(te("admin_field_icon_emoji"));
+            out += "</label><input class=\"ui-input\" type=\"text\" name=\"icon\" value=\"";
+            out += &(esc(&json!(or(get(l_v, "icon"), "👑"))));
+            out += "\"></div>\n              <div><label>";
+            out += &(te("admin_field_min_turnover"));
+            out += "</label><input class=\"ui-input\" type=\"number\" step=\"0.01\" name=\"min_turnover\" value=\"";
+            out += &(esc(get(l_v, "min_turnover")));
+            out += "\"></div>\n              <div><label>";
+            out += &(te("admin_field_upgrade_bonus"));
+            out += "</label><input class=\"ui-input\" type=\"number\" step=\"0.01\" name=\"upgrade_bonus\" value=\"";
+            out += &(esc(get(l_v, "upgrade_bonus")));
+            out += "\"></div>\n            </div>\n            <div class=\"vip-toggle-row\">\n              <label class=\"dz23-16\">\n                <input type=\"checkbox\" name=\"is_active\" ";
+            out += &(esc(&json!(if !(get(l_v, "is_active") == &json!(false)) { "checked".to_string() } else { "".to_string() })));
+            out += "> ";
+            out += &(te("admin_field_level_active"));
+            out += "\n              </label>\n            </div>\n          </form>\n        </div>\n      ";
+            }
+            out += "\n\n      <div class=\"vip-level-card\">\n        <div class=\"dz23-17\"><i class=\"fas fa-plus\"></i> ";
+            out += &(te("admin_vip_add_level_heading"));
+            out += "</div>\n        <form method=\"POST\" action=\"/admin/vip/save\">\n          <div class=\"vip-form-grid\">\n            <div><label>";
+            out += &(te("admin_field_level_number"));
+            out += "</label><input class=\"ui-input\" type=\"number\" name=\"level\" required></div>\n            <div><label>";
+            out += &(te("admin_col_name"));
+            out += "</label><input class=\"ui-input\" type=\"text\" name=\"name\" required></div>\n            <div><label>";
+            out += &(te("admin_col_icon"));
+            out += "</label><input class=\"ui-input\" type=\"text\" name=\"icon\" value=\"🏆\"></div>\n            <div><label>";
+            out += &(te("admin_field_min_turnover"));
+            out += "</label><input class=\"ui-input\" type=\"number\" step=\"0.01\" name=\"min_turnover\" value=\"0\"></div>\n            <div><label>";
+            out += &(te("admin_field_upgrade_bonus"));
+            out += "</label><input class=\"ui-input\" type=\"number\" step=\"0.01\" name=\"upgrade_bonus\" value=\"0\"></div>\n          </div>\n          <button type=\"submit\" class=\"ui-btn ui-btn--primary dz23-14\"><i class=\"fas fa-plus\"></i> ";
+            out += &(te("admin_btn_create_level"));
+            out += "</button>\n        </form>\n      </div>\n\n    \n  \n";
+            out += &(admin_layout(root, &l, lang, stamp, json!({"part": "close", "__resolved": get(&l, "__resolvedClose").clone()})));
+            out += "\n";
+            out
+        }
+        _ => String::new(),
+    }
+}
+
+}

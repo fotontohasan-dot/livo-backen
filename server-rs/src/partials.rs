@@ -231,6 +231,27 @@ const CONVERTED: &[(&str, &str)] = &[
     ("help-center.ejs", "help-center"),
     ("news.ejs", "news"),
     ("predictions.ejs", "predictions"),
+    ("admin/contest-payouts.ejs", "admin-contest-payouts"),
+    ("admin/localization.ejs", "admin-localization"),
+    ("admin/security-status.ejs", "admin-security-status"),
+    ("admin/diagnostics.ejs", "admin-diagnostics"),
+    ("admin/tickets.ejs", "admin-tickets"),
+    ("admin/markets.ejs", "admin-markets"),
+    ("admin/dashboard.ejs", "admin-dashboard"),
+    ("leaderboard.ejs", "leaderboard"),
+    ("tournament-detail.ejs", "tournament-detail"),
+    ("profile/chat.ejs", "profile-chat"),
+    ("profile/login-history.ejs", "profile-login-history"),
+    ("profile/loyalty.ejs", "profile-loyalty"),
+    ("profile/missions.ejs", "profile-missions"),
+    ("payment/deposit.ejs", "payment-deposit"),
+    ("admin/agents.ejs", "admin-agents"),
+    ("admin/api-logs.ejs", "admin-api-logs"),
+    ("admin/chat.ejs", "admin-chat"),
+    ("admin/feature-flags.ejs", "admin-feature-flags"),
+    ("admin/leaderboard.ejs", "admin-leaderboard"),
+    ("admin/logs.ejs", "admin-logs"),
+    ("admin/vip.ejs", "admin-vip"),
 ];
 
 
@@ -303,6 +324,20 @@ pub fn shim(name: &str) -> String {
         "admin-withdrawals" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('withdrawals') : null",
         "admin-sms-deposit" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('sms-deposit') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
         "payment-admin-payment-methods" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('payment-methods') : null",
+        "admin-contest-payouts" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('leaderboard') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-localization" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('localization') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-security-status" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('security-status') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-diagnostics" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('diagnostics') : null",
+        "admin-tickets" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('tickets') : null",
+        "admin-markets" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('matches') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-dashboard" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('dashboard') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null, __can: {payments_view: typeof adminCan === 'function' ? adminCan('payments_view') : true, support_view: typeof adminCan === 'function' ? adminCan('support_view') : true, games_manage: typeof adminCan === 'function' ? adminCan('games_manage') : true, bot_monitoring_manage: typeof adminCan === 'function' ? adminCan('bot_monitoring_manage') : true, reports_view: typeof adminCan === 'function' ? adminCan('reports_view') : true, users_view: typeof adminCan === 'function' ? adminCan('users_view') : true, system_diagnostics_view: typeof adminCan === 'function' ? adminCan('system_diagnostics_view') : true, backups_manage: typeof adminCan === 'function' ? adminCan('backups_manage') : true}",
+        "admin-agents" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('agents') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-api-logs" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('api-logs') : null",
+        "admin-chat" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('chat') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-feature-flags" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('features') : null",
+        "admin-leaderboard" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('leaderboard') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-logs" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('logs') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-vip" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('vip') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
         _ => "",
     };
     format!("<%- __partial({name:?}, JSON.stringify(Object.assign({{}}, locals, {{__canHealth: typeof adminCan === 'function' ? adminCan('system_diagnostics_view') : true{extra}}})), locals.lang || 'bn', typeof __STAMP !== 'undefined' ? __STAMP : '') %>")
@@ -4284,6 +4319,10 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
         "payment-withdraw" => views_payment::night7::render(root, name, &l, lang, stamp, &t, &te),
         "profile-cashback" | "profile-freebet" | "profile-index" | "profile-responsible" => views_user::night7_profile::render(root, name, &l, lang, stamp, &t, &te),
         "help-center" | "news" | "predictions" => views_user::night7_public::render(root, name, &l, lang, stamp, &t, &te),
+        "admin-contest-payouts" | "admin-localization" | "admin-security-status" | "admin-diagnostics" | "admin-tickets" | "admin-markets" | "admin-dashboard" => views_admin::night6::render_night6(root, name, &l, lang, stamp, &table, &t, &te),
+        "leaderboard" | "tournament-detail" | "profile-chat" | "profile-login-history" | "profile-loyalty" | "profile-missions" => views_user::night6::render_night6(root, name, &l, lang, stamp, &table, &t, &te),
+        "payment-deposit" => views_payment::night6::render_night6(root, name, &l, lang, stamp, &table, &t, &te),
+        "admin-agents" | "admin-api-logs" | "admin-chat" | "admin-feature-flags" | "admin-leaderboard" | "admin-logs" | "admin-vip" => views_admin::night7::render(root, name, &l, lang, stamp, &t, &te),
         _ => String::new(),
     }
 }
@@ -7407,4 +7446,99 @@ mod tests {
         }
     }
 
+    #[test]
+    fn parity_night7() {
+        let out = r("admin-agents", json!({"lang":"en","view":"agents","q":"x","range":{"from":"2026-01-01","to":"2026-01-31","today":"2026-01-31"},
+            "overview":{"rows":[{"id":3,"username":"ag<x>","balance":1234.5,"isBlocked":false}],"totals":{},"split":null},
+            "foundUsers":[{"id":7,"username":"u<x>","agent_id":3,"agent_username":"ag","is_banned":false,"coins":50,"last_login":"2026-01-02T00:00:00.000Z"}],
+            "history":[]}));
+        assert!(out.contains("ag&lt;x&gt;") && out.contains("1,234.50") && out.contains("/admin/agents/3/credit")
+            && out.contains("agent_list_heading") && out.contains("u&lt;x&gt;"), "{out}");
+        let out = r("admin-agents", json!({"lang":"en","view":"summary","q":"","range":{"from":"2026-01-01","to":"2026-01-31","today":"2026-01-31"},
+            "overview":{"rows":[],"totals":{"agents":2,"usersCount":9},"split":{"normalUsers":{"staked":100,"paidout":40,"profit":60},
+            "agentUsers":{"staked":50,"paidout":80,"profit":-30},"all":{"staked":150,"paidout":120,"profit":30}}},
+            "foundUsers":[],"history":[]}));
+        assert!(out.contains("+60.00") && out.contains("−30.00") && out.contains("agent_pl_split_heading"), "{out}");
+        let out = r("admin-api-logs", json!({"logs":[{"id":1,"created_at":"2026-01-02T03:04:05.000Z","method":"GET","endpoint":"/x<y>",
+            "status_code":200,"response_time_ms":12,"ip":"1.2.3.4","username":"u<x>","api_key_name":"k"}],
+            "total":1,"analytics":{"total_requests":10,"success_count":8,"error_count":2,"avg_response_ms":12.6,"max_response_ms":99},
+            "filters":{"endpoint":"a","api_key_id":"2"},"apiKeys":[{"id":2,"name":"key<x>"}],
+            "topKeys":[{"name":"k<x>","request_count":5}],"page":1,"totalPages":2}));
+        assert!(out.contains("/x&lt;y&gt;") && out.contains("ui-badge--success") && out.contains("Jan 2, 2026")
+            && out.contains("export.csv?endpoint=a") && out.contains("key&lt;x&gt;") && out.contains("selected"), "{out}");
+        let out = r("admin-chat", json!({"user":{"id":9}}));
+        assert!(out.contains("adminChatConfig") && out.contains("ach_title") && out.contains("/js/admin-chat.js"), "{out}");
+        let out = r("admin-feature-flags", json!({"created":true,
+            "flags":[{"id":1,"key":"deposit","enabled":true},{"id":2,"key":"custom_x","enabled":false}],
+            "groups":[{"category":"wallet","label":"Wallet","flags":[
+                {"id":1,"key":"deposit","label":"Dep<x>","description":"d","icon":"fa-wallet","enabled":true,"managed":true,
+                 "updated_at":"2026-01-02T03:04:05.000Z","updated_by_username":"boss"},
+                {"id":2,"key":"custom_x","label":"Custom","enabled":false,"managed":false}]}]}));
+        assert!(out.contains("ff-on") && out.contains("Dep&lt;x&gt;") && out.contains("data-confirm")
+            && out.contains("ff-del") && out.contains("1/2"), "{out}");
+        let out = r("admin-leaderboard", json!({"entries":[{"rank":1,"username":"u<x>","id":5,"email":"e@x","total_points":12345,
+            "coins":100,"wins":2,"total_bets":3,"is_banned":false}],"total":1,"page":1,"totalPages":1,"search":"","status":"",
+            "contest":{"monthName":"Jan","leaders":[{"rank":1,"username":"r<x>","referrals":4,"prize":"100"}]}}));
+        assert!(out.contains("@u&lt;x&gt;") && out.contains("12,345") && out.contains("lb-rank-1")
+            && out.contains("/admin/leaderboard/5/toggle-ban") && out.contains("@r&lt;x&gt;"), "{out}");
+        let out = r("admin-logs", json!({"lang":"en",
+            "logs":[{"created_at":"2026-01-02T03:04:05.000Z","category":"auth<x>","severity":"critical","actor_type":"admin",
+                     "actor_username":"boss","actor_id":1,"action":"login","resource_type":"user","resource_id":7,
+                     "ip_address":"1.1.1.1","metadata":{"a":"<x>"}}],
+            "categories":["auth"],"severities":["critical"],"filters":{"category":"auth"},
+            "categoryCounts":[{"category":"auth","count":3}],"severityCounts":[{"severity":"critical","count":2}],
+            "total":1,"page":1,"totalPages":2}));
+        assert!(out.contains("auth&lt;x&gt;") && out.contains("ui-badge--danger")
+            && out.contains("{&#34;a&#34;:&#34;&lt;x&gt;&#34;}") && out.contains("/admin/logs?category=auth"), "{out}");
+        let out = r("admin-vip", json!({"lang":"en",
+            "levels":[{"level":1,"name":"Gold<x>","icon":"👑","is_active":true,"min_turnover":100,"upgrade_bonus":50}],
+            "analytics":{"perLevel":[{"icon":"👑","name":"Gold","level":1,"userCount":3,"totalTurnover":1000.4,
+                "totalUpgradeBonus":10,"totalDailyBonus":1,"totalWeeklyBonus":2,"totalMonthlyBonus":3,"totalCashback":4}],
+                "upgradeStats":[{"upgradeCount":2}],"grandTotalBonus":500.6}}));
+        assert!(out.contains("Gold&lt;x&gt;") && out.contains(">501<") && out.contains("/admin/vip/save"), "{out}");
+        let out = r("help-center", json!({"communityLinks":{"telegram":"https://t.me/x?a=<b>","facebook":"https://fb.example/g"}}));
+        assert!(out.contains("help_center_title") && out.contains("https://t.me/x?a=&lt;b&gt;")
+            && out.contains("community_facebook"), "{out}");
+        let out = r("news", json!({"lang":"en","sport":"football",
+            "news":[{"id":4,"title":"T<x>","author":"A","views":10,"created_at":"2026-01-02T00:00:00.000Z","image":"/i.png"}]}));
+        assert!(out.contains("T&lt;x&gt;") && out.contains("btn-primary") && out.contains("1/2/2026")
+            && out.contains("/news/4"), "{out}");
+        let out = r("payment-withdraw", json!({"cards":[{"id":1,"bank_name":"bKash<x>","account_number":"017"}],
+            "cryptoCards":[],"coins":123.456,"hasWithdrawPin":true,"minWithdraw":100,"feePct":1.5,"siteName":"Bet420",
+            "withdrawalWindow":{"open":true},
+            "withdrawLock":{"allowed":false,"pending":[{"required":1000,"completed":250,"remaining":750}]}}));
+        assert!(out.contains("bKash&lt;x&gt;") && out.contains("/images/bkash.png") && out.contains("123.46")
+            && out.contains("to-modal show") && out.contains("750.00") && out.contains("disabled")
+            && out.contains("wd_complete_turnover"), "{out}");
+        let out = r("predictions", json!({"predictions":[{"league":"L<x>","date":"2026-01-02","time":"20:00",
+            "home_team":"H","away_team":"A","prediction":"H win","probability":60,"odds_home":1.5,"odds_away":2.5}]}));
+        assert!(out.contains("L&lt;x&gt;") && out.contains("60%") && out.contains("H win"), "{out}");
+        let out = r("profile-cashback", json!({"lang":"en","cashback":{"yesterday":"2026-01-01",
+            "byCategory":{"sports":{"amount":10.5,"available":true,"claimed":false,"label":"Sports<x>","netLoss":210},
+                          "casino":{"amount":0,"available":false,"claimed":true,"label":"Casino","netLoss":0},
+                          "live":{"amount":5,"available":false,"claimed":false,"label":"Live","netLoss":100}},
+            "weekly":{"cashbackEarned":100},"monthly":{"cashbackEarned":400}}}));
+        assert!(out.contains("Sports&lt;x&gt;") && out.contains("15.50") && out.contains("value=\"sports\"")
+            && out.contains("cb_claimed"), "{out}");
+        let out = r("profile-freebet", json!({"lang":"en","freebets":[
+            {"id":1,"amount":100,"status":"active","created_at":"2026-01-02T00:00:00.000Z"},
+            {"id":2,"amount":50,"status":"used","created_at":"2026-01-02T00:00:00.000Z"}]}));
+        assert!(out.contains("/profile/freebet/claim/1") && out.contains("fb_used"), "{out}");
+        let out = r("profile-index", json!({"lang":"en","baseUrl":"https://x.example","siteName":"Bet420",
+            "user":{"id":7,"username":"u<x>","avatar":"","vip_level":2,"total_points":1234,"coins":123456,
+                    "created_at":"2026-01-02T00:00:00.000Z"},
+            "communityLinks":{"telegram":"https://t.me/x"}}));
+        assert!(out.contains("u&lt;x&gt;") && out.contains("VIP2") && out.contains("ID: 100007")
+            && out.contains("123,456") && out.contains("width: 23.4%") && out.contains("\"uid\":100007"), "{out}");
+        let out = r("profile-responsible", json!({"lang":"en",
+            "rg":{"daily_deposit_limit":5000,"self_exclude_until":"2999-01-01T00:00:00.000Z"}}));
+        // locale file নেই test-এ: t() key ফেরত দেয়, {value} বসে না
+        assert!(out.contains("rg_current_limit") && out.contains("rg_excluded_until"), "{out}");
+        for p in ["admin/agents", "admin/api-logs", "admin/chat", "admin/feature-flags", "admin/leaderboard",
+                  "admin/logs", "admin/vip", "help-center", "news", "payment/withdraw", "predictions",
+                  "profile/cashback", "profile/freebet", "profile/index", "profile/responsible",
+                  "partials/footer", "partials/floating-promo"] {
+            assert!(name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+        }
+    }
 }
