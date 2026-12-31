@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Rust সার্ভারের উত্তর, টাকা ও ডাটাবেস পুরনো Node সার্ভারের সাথে হুবহু মেলে কি না।
 # পুরনো কোড আর রিপোতে নেই; git ইতিহাসের যে কমিটে শেষবার ছিল সেখান থেকে আলাদা ফোল্ডারে আনা হয়।
-#   DATABASE_URL=… tests/parity/run.sh plain|rows|transfer|jobs|strange|guard [টেস্ট…]
+#   DATABASE_URL=… tests/parity/run.sh plain|rows|transfer|jobs|strange|guard|cloud [টেস্ট…]
 # শুধু পরীক্ষার ডাটাবেসে চালান। আগে: npm run build, আর server-rs-এ cargo build --release
 set -euo pipefail
 LAST_NODE_COMMIT=850fa3d31fe1eb61afff1fd6deb95d8364c3c3fc
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OLD="${NODE_REFERENCE:-/tmp/livo-node-reference}"
-GROUP="${1:?plain, rows, transfer, jobs, strange বা guard}"; shift
+GROUP="${1:?plain, rows, transfer, jobs, strange, guard বা cloud}"; shift
 
 if [ ! -e "$OLD/server.js" ]; then
   git -C "$ROOT" worktree add --detach "$OLD" "$LAST_NODE_COMMIT"
@@ -64,6 +64,7 @@ case "$GROUP" in
     TESTS="moneyJobs live-room queueWork houses vault schema" ;;
   strange) export IDS=1,2,3,4,5,6; TESTS="strange odd" ;; # odd আগেরটার রাখা সারিগুলোতে কাজ চালায়
   guard) export FIREWALL_BAN_ENABLED=true; TESTS=guard ;;
+  cloud) export TURNSTILE_SITE_KEY=1x00000000000000000000AA TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA; TESTS=cloud ;; # Cloudflare-এর সবার জন্য খোলা পরীক্ষার কী
   *) echo "অচেনা দল: $GROUP"; exit 2 ;;
 esac
 [ $# -eq 0 ] || TESTS="$*"

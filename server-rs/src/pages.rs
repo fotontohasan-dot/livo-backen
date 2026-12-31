@@ -550,6 +550,14 @@ pub fn policies(nonce: &str, images: &str, host: &str, production: bool) -> [Str
     [policy(&n, "'unsafe-inline'", ""), policy(&format!("{n} {n}"), "'none'", ";report-uri /csp-report")]
 }
 
+/// Turnstile-এর ডোমেইন শুধু লগইন ও রেজিস্ট্রেশন পাতায়, আর শুধু চালু থাকলে (app.js turnstileSrc)। না দিলে ব্রাউজার যাচাইটাই আটকায়
+fn with_turnstile(csp: [String; 2], path: &str, on: bool) -> [String; 2] {
+    if !on || !matches!(path.strip_suffix('/').unwrap_or(path).to_ascii_lowercase().as_str(), "/login" | "/register") {
+        return csp;
+    }
+    csp.map(|p| ["script-src", "frame-src"].iter().fold(p, |p, k| p.replace(&format!("{k} 'self' 'self'"), &format!("{k} 'self' https://challenges.cloudflare.com"))))
+}
+
 /// মন্তব্যের বাইরে POST ফর্ম আছে কি না (middleware/csrf.js deferGuestToken)
 fn has_post_form(html: &str) -> bool {
     let lower = html.to_ascii_lowercase();
@@ -811,7 +819,7 @@ impl Reads {
         if let Page::Article(id) = page {
             db.execute("UPDATE news SET views = views + 1 WHERE id = $1", &[&id]).await.noted();
         }
-        let csp = policies(&nonce, &self.images.get(db).await?, host, self.production);
+        let csp = with_turnstile(policies(&nonce, &self.images.get(db).await?, host, self.production), path, crate::doorman::turnstile());
         let mut r = self.reply(h, Reply { content_type: "text/html; charset=utf-8", cache: (!bare).then_some(if modal || matches!(page, Page::Money("payment/deposit")) { "no-store" } else { "no-store, private" }), conditional: true, csp: Some(csp), cookies, ..Reply::json(html.into()) }, encoding, fresh.as_ref().or(session.as_ref()), quota)?;
         if path.starts_with("/reset-password") {
             // ঠিকানায় কোড বা পরিচয় থাকতে পারে, তাই অন্য সাইটে যায় না (app.js CODE_URL_PATHS)
