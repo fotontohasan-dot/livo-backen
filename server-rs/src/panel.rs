@@ -335,7 +335,7 @@ impl Spot {
                 )
             }
             "contest-history" => {
-                let months = digits(q("months"))?.parse::<i32>().ok().filter(|m| *m > 0).unwrap_or(3).min(12);
+                let months = digits(q("months")).parse::<i32>().ok().filter(|m| *m > 0).unwrap_or(3).min(12);
                 let mut past = Vec::new();
                 for back in 1..=months {
                     let (name, leaders) = winners(a, back, 5, 0).await?;

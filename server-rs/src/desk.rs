@@ -530,6 +530,9 @@ impl Desk<'_> {
         Some(match d.name {
             "reply" => {
                 let message = f.clean("message", 2000).filter(|m| !m.is_empty()).or_else(|| self.refuse(400, json!({ "success": false, "error": say("admin_write_a_message") })))?;
+                if self.row("SELECT 1 AS x FROM users WHERE id = $1", &[&id]).await?.is_null() {
+                    return self.refuse(404, json!({ "success": false, "error": say("common_user_not_found") }));
+                }
                 self.run("INSERT INTO chat_messages (sender_id, receiver_id, message, is_admin, is_read, created_at) VALUES ($1,$2,$3,true,true,NOW())", &[&me, &id, &message]).await?;
                 self.run("UPDATE chat_messages SET is_read=true WHERE sender_id=$1 AND is_admin=false", &[&id]).await?;
                 Done::json(json!({ "success": true }))
@@ -1411,7 +1414,7 @@ impl Reads {
         let proto = text("x-forwarded-proto")?.split(',').next().map(str::trim).filter(|p| !p.is_empty()).unwrap_or("http");
         let host = text("host")?;
         let caller = json!({ "kind": "edited", "what": "admin", "request": id.to_str().ok(), "admin": { "id": user.id, "username": name }, "ip": ip.to_string(), "agent": text("user-agent").unwrap_or("") });
-        let (no, early) = (std::sync::OnceLock::new(), std::sync::atomic::AtomicBool::new(false));
+        let (no, early, acted) = (std::sync::OnceLock::new(), std::sync::atomic::AtomicBool::new(false), std::sync::atomic::AtomicBool::new(false));
         let done = async {
             (!over).then_some(())?;
             if bad {
@@ -1433,6 +1436,7 @@ impl Reads {
             let referer = text("referer")?;
             let desk = Desk { no: &no, factor, came: (referer, host), tx: &tx, me: user.id, name, who: &who, f: &f, say: &say, back: Some(crate::turned::came_from(referer, host, "/admin")), html: prefers_html(text("accept")?), site: self.base_url(proto, host), tz: &self.business_tz, ip: ip.to_string(), accounts: &self.accounts, languages: &self.texts, caller: Some(caller.clone()), jobs: Some(&self.jobs) };
             if let Some(done) = desk.go(&d).await {
+                acted.store(true, std::sync::atomic::Ordering::Relaxed);
                 return Some((done, tx.commit().await.noted().is_some()));
             }
             let usual = desk.trouble(&d);
@@ -1489,6 +1493,11 @@ impl Reads {
         if grant {
             if step.is_null() { step = json!({}); }
             step["backupGrant"] = json!({ "id": d.id.to_string(), "until": crate::session::now_ms() + 120_000.0 });
+        }
+        // যে কাজ নিজে কিছু লেখে না সেটাও খাতায় থাকে: কে, কখন, কোথা থেকে, কোন কাজ
+        let mut done = done;
+        if acted.into_inner() && done.log.is_empty() && !done.jobs.iter().any(|j| j[0] == "audit") && done.flash.as_ref().is_none_or(|(k, _)| *k != "error") && done.code < 400 {
+            done = done.log("ADMIN_ACTION", format!("{} ({})", d.name, req.uri.path().chars().take(200).collect::<String>()));
         }
         for l in &done.log {
             let own = l.system.is_none();
@@ -1558,6 +1567,9 @@ impl Reads {
 mod tests {
     use super::*;
 
+    // নিজে লেখে: entry.rs (লগইন, 2FA), leaf.rs, settle.rs ও approve.rs (after.rs দিয়ে); বন্ধ আপলোড আর feed-update-এ (যন্ত্রের চাবি) অ্যাডমিনের কাজ নেই
+    const ELSEWHERE: &[&str] = &["/admin/2fa/backup-codes/acknowledge", "/admin/2fa/confirm", "/admin/2fa/disable", "/admin/2fa/mandatory-setup/verify", "/admin/2fa/setup/verify", "/admin/cache/clear", "/admin/games/:id/thumbnail", "/admin/games/thumbnails/bulk", "/admin/login", "/admin/login/2fa", "/admin/logout", "/admin/markets/:marketId/settle", "/admin/popups/upload", "/admin/queues/dead-letter/:id/retry", "/admin/queues/fraud-scan/:userId", "/admin/sentry-status/test-error", "/api/admin/db-gaming/transfers/:id/check", "/api/admin/feed-update", "/api/admin/scorpio/sync", "/api/live-casino/admin/sync-now", "/api/live-casino/admin/transfers/:id/recheck", "/api/live-casino/admin/users/:userId/bet-limit", "/api/live-casino/admin/users/:userId/bet-status", "/api/live-casino/admin/users/:userId/kick", "/payment/admin/approve/:id", "/payment/admin/payments/bulk-approve", "/payment/admin/payments/bulk-reject", "/payment/admin/reject/:id"];
+
     #[test]
     fn addresses() {
         assert_eq!(find("/admin/roles/7").map(|d| (d.name, d.id, d.recent)), Some(("role-edit", 7, true)));
@@ -1565,6 +1577,28 @@ mod tests {
         for p in ["/admin/roles/7x", "/admin/news/0/delete", "/admin/users/5/delete", "/roles", "/admin/popups/slides/create/x"] {
             assert_eq!(find(p), None, "{p}");
         }
+    }
+    /// অ্যাডমিনের প্রতিটা POST হয় এই ফাইলের পথ দিয়ে যায় (যেখানে খাতায় লেখা বাধ্যতামূলক), নয় নিচের তালিকায় থাকে
+    #[test]
+    fn every_admin_action_is_written_down() {
+        let table: Value = serde_json::from_str(include_str!("../assets/routes.json")).unwrap();
+        let mut others = Vec::new();
+        for e in table["then"].as_array().unwrap().iter().filter(|e| e["m"] == "post") {
+            for p in e["p"].as_array().unwrap().iter().filter_map(Value::as_str) {
+                if !["/admin/", "/payment/admin/", "/chat/admin/", "/api/admin/", "/api/live-casino/admin/"].iter().any(|b| p.starts_with(b)) {
+                    continue;
+                }
+                let real: Vec<&str> = p.split('/').map(|s| if s == ":lang" { "bn" } else if s == ":ip" { "10.0.0.1" } else if s == ":key" || s == ":name" { "x" } else if s.starts_with(':') { "7" } else { s }).collect();
+                let q = real.join("/");
+                let q = q.as_str();
+                let here = find(q).or_else(|| crate::cash::find(q)).or_else(|| crate::judge::find(q)).or_else(|| crate::shelf::find(q)).or_else(|| crate::till::find(q)).or_else(|| crate::words::find(q)).or_else(|| crate::tele::find(q)).or_else(|| crate::keep::find(q)).or_else(|| crate::houses::find(q)).or_else(|| crate::moves::find(q));
+                if here.is_none() {
+                    others.push(p);
+                }
+            }
+        }
+        others.sort_unstable();
+        assert_eq!(others, ELSEWHERE);
     }
     #[test]
     fn own_features() {

@@ -62,6 +62,18 @@ jobs:
         retention-days: 1
         if-no-files-found: error
 
+  # Rust লাইব্রেরিতে জানা দুর্বলতা (RustSec); npm-এরটা উপরের জবে
+  crates:
+    name: known holes in Rust libraries
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - run: cargo install cargo-audit --version 0.23.0 --locked
+    - run: cargo audit --file server-rs/Cargo.lock
+
   # উত্তর, টাকা ও ডাটাবেস পুরনো Node সার্ভারের সাথে মেলে কি না (পুরনো কোড git ইতিহাস থেকে আসে)
   parity:
     needs: build

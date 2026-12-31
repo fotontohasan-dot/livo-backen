@@ -618,6 +618,13 @@ impl Case<'_> {
             self.told.push(json!({ "kind": "edited", "what": "admin", "request": self.id.to_str().ok(), "admin": { "id": id, "username": name }, "ip": self.ip.to_string(), "agent": self.h.get("user-agent").and_then(|v| v.to_str().ok()), "jobs": [["audit", a]] }));
         }
     }
+    /// প্রোভাইডারের কাজ (বাজি বন্ধ, বের করে দেওয়া, সিঙ্ক): কে চাইল আর কী হলো খাতায় থাকে
+    async fn acted(&mut self, read: bool, status: Option<u16>) {
+        if !read {
+            let line = format!("{} → {}", self.path.chars().take(200).collect::<String>(), status.map_or_else(|| "হয়নি".into(), |s| s.to_string()));
+            self.noted("ADMIN_ACTION", &line, None).await;
+        }
+    }
     /// পাতা থেকে কিছুক্ষণ পরপর: দীর্ঘ লগইনের কুকি নতুন করা (middleware/persistentSession.js)
     async fn renew(&mut self) -> Option<Said> {
         self.headers.push((hyper::header::CACHE_CONTROL, hyper::header::HeaderValue::from_static("no-store, private")));
@@ -658,16 +665,20 @@ impl Case<'_> {
             let known = if read { READS.contains(&what) || tail == Some("online") } else { what == "sync-now" || matches!(tail, Some("bet-limit" | "bet-status" | "kick")) || (what.starts_with("transfers/") && what.ends_with("/recheck")) };
             known.then_some(())?;
             let r = boxed(live(&pool, what, &query, self.form, self.user().unwrap_or(0))).await;
+            self.acted(read, r.as_ref().ok().map(|s| s.0)).await;
             return done(r, true);
         }
         if let Some(what) = path.strip_prefix(GAMES) {
             let known = if read { matches!(what, "status" | "egress-ip" | "db-slots/orders-probe") || what.ends_with("/health") } else { what.starts_with("transfers/") && what.ends_with("/check") };
             known.then_some(())?;
-            return done(boxed(games(&pool, what, &query)).await, false);
+            let r = boxed(games(&pool, what, &query)).await;
+            self.acted(read, r.as_ref().ok().map(|s| s.0)).await;
+            return done(r, false);
         }
         if let Some(what) = path.strip_prefix(SCORPIO) {
             (if read { matches!(what, "health" | "popular" | "images") } else { what == "sync" }).then_some(())?;
             let r = boxed(scorpio(&pool, what, query.get("raw").map_or("", String::as_str))).await;
+            self.acted(read, r.is_ok().then_some(200)).await;
             return json((200, r.unwrap_or_else(|e| json!({ "success": false, "error": plainly(&e, "scorpio admin") }))));
         }
         if read && path == "/api/admin/db-live/health" {

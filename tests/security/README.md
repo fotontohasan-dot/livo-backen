@@ -13,7 +13,14 @@ Attack tests against the running server (`npm run test:e2e`):
 - `tests/e2e/zzStoredXss.spec.js`: stored and reflected XSS on user, admin and agent pages.
 - `tests/e2e/adminHost.spec.js`: separate admin domain, and no secrets in the server log.
 
-Not covered: file upload contents, and an audit entry for every single admin action.
+- `tests/e2e/zxIntruder.spec.js`: raising your own balance or role through any form, forged
+  provider/payment/SMS calls, server files and path tricks, open redirects, staff privilege
+  escalation, sockets, hostile files, and a log entry for each successful admin action.
+
+Every admin POST is logged in `server-rs/src/desk.rs` or listed in its test
+`every_admin_action_is_written_down`; a new unlisted route fails that test.
+
+Not covered: attacks on Render, Cloudflare or the provider accounts themselves.
 
 MD5 in server-rs/src/seamless.rs is the game provider's required
 signature scheme only; never used for passwords (asserted in suite).

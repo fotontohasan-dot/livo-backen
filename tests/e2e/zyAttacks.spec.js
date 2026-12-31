@@ -1,8 +1,8 @@
 // tests/e2e/zyAttacks.spec.js
 // নামে zy: সেটিংও বদলে যায়, তাই অন্য টেস্টের পরে চলে।
 // আক্রমণকারীর মতো করে আসল সার্ভারে আঘাত: অন্যের জিনিস (IDOR), পাহারা ছাড়া অ্যাডমিন, CSRF, SQL injection, সেশন, ২FA, অনুমান, একসাথে টাকা।
-const { test, expect } = require('@playwright/test'); const fs = require('fs'); const path = require('path');
-const { q, one, CSRF, PASSWORD, PIN, otp, id, newIp, send, session, insert, newUser, newAdmin, newAgent, coins, act, unlimited, KEY, routes, poison } = require('./attackTools');
+const { test, expect } = require('@playwright/test'); const fs = require('fs');
+const { q, one, CSRF, PASSWORD, PIN, otp, id, newIp, send, session, insert, newUser, newAdmin, newAgent, coins, act, unlimited, KEY, routes, poison, machine, ADMIN, OPEN, fill, FIELDS } = require('./attackTools');
 const SECRET = 'VICTIMSECRET'; const none = (bad) => expect(bad.slice(0, 30).join('\n')).toBe('');
 /** ইউজারের সাথে জড়ানো প্রতিটা টেবিলের প্রতিটা সারি */
 let owned; async function belongings(u) {
@@ -11,11 +11,6 @@ let owned; async function belongings(u) {
   out.users = (await one('SELECT md5(x::text) AS m FROM users x WHERE id = $1', [u.id])).m; return out;
 }
 const changed = (a, b) => Object.keys(a).filter((k) => a[k] !== b[k]);
-const machine = /^\/(provider|payment\/sslcommerz\/(success|fail|cancel|ipn)|api\/admin\/feed-update|wallet-callback)/; // যন্ত্রের পথ: সই দিয়ে চেনা হয়, tests/parity-তে পরীক্ষা
-const ADMIN = /^\/(admin|payment\/admin|chat\/admin|api\/admin|api\/live-casino\/admin)(\/|$)/; const OPEN = /^\/admin\/(login|logout|2fa\/mandatory)/;
-const fill = (p, v) => p.replace(/\{\/:\w+\}/, '').replace(/:(\w+)/g, (_, k) => (/provider/i.test(k) ? 'db-live' : v));
-/** টেমপ্লেটে যত ফর্মের ঘরের নাম আছে */
-const FIELDS = [...new Set(['server-rs/src/partials.rs', ...fs.readdirSync('views', { recursive: true }).filter((f) => f.endsWith('.ejs')).map((f) => path.join('views', f))].flatMap((f) => [...fs.readFileSync(f, 'utf8').matchAll(/\bname=\\?"([a-zA-Z_]\w*)\\?"/g)].map((m) => m[1])))].filter((n) => !/csrf|website|password|twofa|^pin|_pin|captcha/i.test(n));
 
 test('অন্য ইউজারের কোনো জিনিস দেখা বা বদলানো যায় না', async () => {
   test.setTimeout(10 * 60000); const victim = await newUser({ coins: '7777.00', full_name: SECRET }); const thief = await newUser({ coins: '5000.00' });
@@ -106,8 +101,7 @@ test('SQL injection: কোনো ঘর থেকে ডাটাবেসে �
   test.setTimeout(20 * 60000); const words = Object.fromEntries(['locales/bn.json', 'locales/en.json'].map((f) => [f, fs.readFileSync(f, 'utf8')])); let admin, user; const bad = []; let n = 0; /* ইউজার-প্রতি সীমায় না আটকাতে ঘন ঘন নতুন মানুষ */ const fresh = async () => { [admin, user] = [await newAdmin({ totp_enabled: true, totp_secret: KEY }), await newUser()]; await unlimited(); }; const count = async () => (await one("SELECT (SELECT COUNT(*) FROM users)::int AS u, (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public')::int AS t")); const before = await count();
   const payloads = [`'`, `1' OR '1'='1`, `1) OR 1=1--`, `x'; DROP TABLE coins_probe; SELECT pg_sleep(4)--`, `1;SELECT pg_sleep(4)`, `'||(SELECT pg_sleep(4))||'`, `(SELECT pg_sleep(4))`, `id DESC; SELECT pg_sleep(4)`, `\\`, `%`, `\u0000`, `-1`, `99999999999999999999`, `NaN`];
   const keys = ['q', 'search', 'page', 'limit', 'offset', 'from', 'to', 'date', 'status', 'type', 'sort', 'order', 'dir', 'by', 'method', 'category', 'user_id', 'userId', 'id', 'role', 'level', 'action_type', 'risk_level', 'period', 'tab', 'provider', 'brand', 'letter', 'sport', 'lang', 'channel', 'quick', 'cursor', 'before', 'after', 'per_page', 'username', 'ip'];
-  // এগুলো ভুল সংখ্যায় 500 দেয়, পুরনো সার্ভারও তাই দিত; মান আলাদা করে যায়, SQL-এ মেশে না
-  let held = 0; const NUMBERS = /^(GET \/(matches\/:id\/markets|admin\/fraud-logs|admin\/duplicate-accounts|api\/live-casino\/(transfers|bets)|api\/db-gaming\/transfers)|POST \/admin\/api\/support\/:userId\/reply) /; const hit = async (label, f) => { const t = Date.now(); const r = await f(); n++; const ms = Date.now() - t; if (ms > 3500) bad.push(`${label}: ${ms} মি.সে. (pg_sleep চলেছে?)`); if (r.status === 429) held++; if (r.status >= 500 && r.status !== 503 && !NUMBERS.test(label)) bad.push(`${label}: ${r.status}`); if (/syntax error at|invalid input syntax|SQLSTATE|pg_catalog/i.test(r.body)) bad.push(`${label}: ডাটাবেসের বার্তা বেরিয়েছে`); };
+  let held = 0; const hit = async (label, f) => { const t = Date.now(); const r = await f(); n++; const ms = Date.now() - t; if (ms > 3500) bad.push(`${label}: ${ms} মি.সে. (pg_sleep চলেছে?)`); if (r.status === 429) held++; if (r.status >= 500 && r.status !== 503) bad.push(`${label}: ${r.status}`); if (/syntax error at|invalid input syntax|SQLSTATE|pg_catalog/i.test(r.body)) bad.push(`${label}: ডাটাবেসের বার্তা বেরিয়েছে`); };
   const gets = routes('get').filter((p) => !/logout|google|\.apk|\/provider\/|launch|ping$|probe|egress|scorpio|download|health$|ADMIN_PING/.test(p));
   for (const p of gets) { await fresh(); const w = ADMIN.test(p) ? admin : user; for (const x of payloads) { const v = encodeURIComponent(x); await hit(`GET ${p} [${x.slice(0, 24)}]`, () => send('GET', `${fill(p, p.includes(':') ? v : '1')}?${keys.map((k) => `${k}=${v}`).join('&')}`, { cookie: w.cookie })); } }
   const posts = routes('post').filter((p) => !machine.test(p) && !/logout|upload|restore|sync|sweep|launch|backups|OPEN/.test(p));
