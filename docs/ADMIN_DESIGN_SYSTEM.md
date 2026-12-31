@@ -13,10 +13,10 @@
 | `public/css/admin-pages.css` | পেজের নিজস্ব স্টাইল — প্রতিটা ব্লক `[data-page="…"]` দিয়ে নিজের পেজে সীমিত |
 | `public/js/admin-ui.js` | `AdminUI.confirm/ask/toast`, টেবিলের সর্ট/সার্চ, count-up, কপি, থিম |
 | `public/js/admin-theme-init.js` | `<head>`-এ থিম আগে বসায় (ঝলক এড়াতে) |
-| `utils/adminUi.js` | সার্ভার-সাইড সহায়ক — `app.locals.adminUi` হিসেবে সব টেমপ্লেটে |
-| `views/admin/partials/ui/*.ejs` | কম্পোনেন্ট |
-| `views/admin/partials/admin-layout.ejs` | একটাই লেআউট (সাইডবার, টপবার, হেডার/ট্যাব, নিচের বার) |
-| `views/admin/partials/auth-shell.ejs` | লগইন / 2FA / লগআউট-নিশ্চিতকরণের খোলস |
+| `server-rs/src/admin_ui.rs` | সার্ভার-সাইড সহায়ক |
+| `server-rs/src/partials.rs` | কম্পোনেন্ট |
+| ঐ, অংশ `admin-layout` | একটাই লেআউট (সাইডবার, টপবার, হেডার/ট্যাব, নিচের বার) |
+| ঐ, অংশ `auth-shell` | লগইন / 2FA / লগআউট-নিশ্চিতকরণের খোলস |
 | `public/fonts/admin/`, `public/fonts/fontawesome/` | নিজেদের সার্ভারের ফন্ট ও আইকন (woff2, `font-display: swap`) |
 
 ## নিয়ম
@@ -24,7 +24,6 @@
 - পেজে সরাসরি হেক্স কোড, `style="…"`, `<style>` ব্লক বা `on…=` লেখা যাবে না; পুরোনো
   Tailwind রঙের ক্লাসও (`bg-white`, `text-slate-500` …) না। রং লাগলে টোকেন; পেজের নিজস্ব
   স্টাইল `admin-pages.css`-এ `[data-page="<pageId>"]` দিয়ে (লেআউটকে `pageId` দিন)।
-  `tests/render/adminDesignAcceptance.test.js` এগুলো পাহারা দেয়।
 - পেজের শিরোনাম লেআউট দেয় — মেনুর নাম আর বর্ণনা (দুই ভাষায়), ট্যাবওয়ালা পেজে নিচে ট্যাব।
   পেজে আলাদা `<h1>` লিখবেন না; বোতাম লাগলে `pageHeader.phActions`।
 - টেবিল `ui-table ui-table--cards` — মোবাইলে প্রতিটা সারি কার্ড; `data-label` না থাকলে
@@ -47,22 +46,13 @@
 
 ## কম্পোনেন্ট
 
-প্রতিটা partial-এর মাথায় locals-এর বর্ণনা আছে। নাম আলাদা রাখা হয়েছে (`btn*`, `kpi*`,
-`dt*` …) কারণ EJS-এ include করা ফাইল মূল পেজের locals-ও পায় — সাধারণ নাম (`title`,
+নাম আলাদা রাখা হয়েছে (`btn*`, `kpi*`,
+`dt*` …) কারণ অংশগুলো মূল পেজের locals-ও পায় — সাধারণ নাম (`title`,
 `label`) হলে ভুল করে পেজের মান ঢুকে যেত।
 
-```ejs
-<%- include('partials/ui/page-header', { phTitle: t('x_title'), phSubtitle: t('x_sub'),
-      phActions: [{ btnLabel: t('x_export'), btnVariant: 'primary', btnIcon: 'fa-download', btnHref: '/admin/x.csv' }] }) %>
-
-<%- include('partials/ui/kpi-card', { kpiLabel: t('x_today'), kpiValue: 1200, kpiFormat: 'money',
-      kpiDelta: adminUi.pctDelta(1200, 1000), kpiSpark: [3,4,2,6,5,7,8] }) %>
-
-<%- include('partials/ui/data-table', { dtId: 'users', dtRows: users, dtSearch: true, dtColumns: [
-      { key: 'username', label: t('x_user'), primary: true, sortable: true },
-      { key: 'balance', label: t('x_balance'), type: 'money', align: 'right', sortable: true },
-      { key: 'status', label: t('x_status'), type: 'badge' } ],
-      dtPager: { page, total: totalPages } }) %>
+```rust
+render_value(root, "page-header", &merged(l, json!({ "phTitle": t("x_title"), "phSubtitle": t("x_sub") })), lang, stamp)
+render_value(root, "kpi-card", &merged(l, json!({ "kpiLabel": t("x_today"), "kpiValue": 1200, "kpiFormat": "money" })), lang, stamp)
 ```
 
 | partial | কাজ |

@@ -31,9 +31,9 @@ const OUT = path.join(OUT_DIR, 'tailwind.css');
   console.log(`✅ public/css/tailwind.css তৈরি হয়েছে (${kb} KB)`);
 
   // CDN-এর বিকল্প হিসেবে ফাইলটা আদৌ কাজের কিনা তার একটা মোটা দাগের যাচাই।
-  // খালি বা প্রায়-খালি আউটপুট মানে @source পাথ ভুল — সেটা নীরবে পাস করলে
+  // পুরো আউটপুট ~৩৫ KB; পাতার কোড (server-rs/src) না পেলে ~১৫ KB হয় — সেটা নীরবে পাস করলে
   // পুরো সাইট স্টাইল ছাড়া ডিপ্লয় হয়ে যেত।
-  if (Buffer.byteLength(result.css) < 5000) {
+  if (Buffer.byteLength(result.css) < 25000) {
     console.error('❌ আউটপুট সন্দেহজনকভাবে ছোট — @source পাথ যাচাই করুন।');
     process.exit(1);
   }

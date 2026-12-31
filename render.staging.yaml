@@ -2,18 +2,18 @@
 #
 #  • গঠন render.yaml-এর মতোই: একটাই সার্ভিস, এক ইনস্ট্যান্স, Redis বা worker নেই।
 #  • ডাটাবেস, সার্ভিস ও env গ্রুপ আলাদা। production-এর কোনো তথ্য, পাসওয়ার্ড বা কী এখানে আসবে না।
-#  • কোড আসে critical-journey-tests ব্রাঞ্চ (#547) থেকে। ব্রাঞ্চটা মুছে গেলে নিচের `branch` বদলে main দিন।
+#  • কোড আসে rust-migration ব্রাঞ্চ থেকে। merge হলে `branch` বদলে main দিন।
 #  • env গ্রুপ ইচ্ছাকৃতভাবে খালি; মান বসবে Render ড্যাশবোর্ডে, এই ফাইলে নয়।
 services:
   - type: web
     name: livo-web-staging
-    runtime: node
+    runtime: docker # Dockerfile-এর ভেতরেই Rust ও ব্রাউজারের JS বিল্ড হয়
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     plan: 0.5c-512mb
     numInstances: 1
     region: singapore
-    branch: critical-journey-tests
-    buildCommand: npm ci && npm run build
-    startCommand: node server.js
+    branch: rust-migration
     healthCheckPath: /health
     autoDeploy: false # নতুন কমিট এলে নিজে ডিপ্লয় হয় না; Manual Deploy চাপতে হয়
     envVars:
@@ -22,22 +22,10 @@ services:
         value: production # আসল সাইটের মতোই চলে; তথ্য ও কী পরীক্ষার
       - key: APP_ENV
         value: staging # পেমেন্ট গেটওয়ে সবসময় sandbox-এ থাকে
-      - key: NODE_VERSION
-        value: "22"
       - key: PORT
         value: "3000"
       - key: PROCESS_ROLE
         value: all
-      - key: REDIS_ENABLED
-        value: "false"
-      - key: SESSION_STORE_TYPE
-        value: postgres
-      - key: DB_POOL_MAX
-        value: "15"
-      - key: DB_IDLE_TIMEOUT_MS
-        value: "30000"
-      - key: DB_CONNECTION_TIMEOUT_MS
-        value: "5000"
       - key: TRUST_PROXY_HOPS
         value: "1" # staging-এর সামনে শুধু Render আছে; Cloudflare বসালে 2
       - key: SSLCZ_IS_LIVE

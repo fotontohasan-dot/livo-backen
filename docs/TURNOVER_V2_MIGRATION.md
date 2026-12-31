@@ -1,9 +1,9 @@
 # Turnover System V2 — Migration Plan & Test Report
 
 ## ১. কী বদলেছে
-- `services/turnover.js` সম্পূর্ণ নতুন: Deposit-ভিত্তিক, `deposit_turnovers` টেবিলে (প্রতি Deposit আলাদা সারি)।
+- `server-rs/src/dues.rs` সম্পূর্ণ নতুন: Deposit-ভিত্তিক, `deposit_turnovers` টেবিলে (প্রতি Deposit আলাদা সারি)।
 - `required = Deposit × turnover_no_bonus_multiplier (২) + Bonus × turnover_multiplier (৫)`। বোনাস-অনলি (ফ্রি বেট, গোল্ডেন এগ, লাকি হুইল, রেফারেল, ডেইলি ইত্যাদি): `Bonus × ৫`।
-- Sports টার্নওভার বেট **settle** হওয়ার পর (জিতুক/হারুক) `services/settlement.js` ও acca settlement থেকে যোগ হয়; Casino বেট ঘটনার সময় (tx id দিয়ে ডুপ্লিকেট-প্রতিরোধ)।
+- Sports টার্নওভার বেট **settle** হওয়ার পর (জিতুক/হারুক) `server-rs/src/settle.rs` ও acca settlement থেকে যোগ হয়; Casino বেট ঘটনার সময় (tx id দিয়ে ডুপ্লিকেট-প্রতিরোধ)।
 - Void / Cancelled / Refund গোনা হয় না; Cash-out ডিফল্টে গোনা হয় না; Sports-এ `turnover_min_odds` প্রযোজ্য (odds অজানা হলে গোনা হয় না — fail-closed)।
 - ১০০% হলে সারি `completed` হয় → উইথড্র লক নিজে থেকে খোলে। `turnover_expiry_hours > 0` হলে মেয়াদ শেষে সারি `expired`, বোনাস অংশ (ব্যালেন্সে যতটুকু আছে) কাটা, লক খোলে।
 - Admin → Settings: `turnover_multiplier`, `turnover_no_bonus_multiplier`, `turnover_min_odds`, `turnover_expiry_hours`, `turnover_cashout_counts`।
@@ -21,7 +21,7 @@
          sports_done, casino_done, 'active'
   FROM bonuses WHERE status = 'active';
   ```
-- Admin → Bonuses পেজ (`routes/admin.js` `bonuses` cancel) পুরোনো টেবিলেই থাকে; নতুন সিস্টেমে এখনো admin UI নেই (Settings থেকে নিয়ম নিয়ন্ত্রণ আছে)।
+- Admin → Bonuses পেজ (`server-rs/src/admin.rs` `bonuses` cancel) পুরোনো টেবিলেই থাকে; নতুন সিস্টেমে এখনো admin UI নেই (Settings থেকে নিয়ম নিয়ন্ত্রণ আছে)।
 
 ## ৩. ধরে নেওয়া ডিফল্ট (আপনার স্ক্রিপ্টে মান ছিল না — Admin থেকে বদলানো যাবে)
 | সেটিং | ডিফল্ট |
@@ -38,6 +38,4 @@
 - Sports Cash-out ফিচার কোডবেসে নেই; নিয়মটি সেটিং হিসেবে প্রস্তুত।
 
 ## ৫. টেস্ট রিপোর্ট
-- Unit (DB ছাড়া, fake client) — `tests/unit/turnoverV2.test.js`: ফর্মুলা (বোনাস/বিনা বোনাস/admin multiplier), Void/Cancelled/Refund, Cash-out, min odds, Casino, ডুপ্লিকেট ref, একাধিক Deposit FIFO — **পাস**।
-- `tests/security/turnoverIntegrity.test.js` — **পাস**।
 - ❌ **Staging-এ চালানো হয়নি** এবং DB-নির্ভর integration টেস্ট (`referralBonusLock` ইত্যাদি, Postgres/Redis লাগে) এই পরিবেশে চালানো যায়নি। Staging পরীক্ষা ও Production Deploy আপনার অনুমতির অপেক্ষায়।

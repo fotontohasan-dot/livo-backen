@@ -43,13 +43,15 @@
     } catch (e) { _webpSupport = false; }
     return _webpSupport;
   }
-  function pngFallbackOf(p){ return (typeof p === 'string') ? p : p.src; }
+  // শুধু নিজের সাইটের ছবি (CSP-ও তাই: img-src 'self')
+  function own(u){ u = String(u || ''); return /^\/(?![/\\])/.test(u) ? '/' + u.slice(1).replace(/[<>"']/g, encodeURIComponent) : ''; }
+  function pngFallbackOf(p){ return own(typeof p === 'string' ? p : p.src); }
   function resolveImgSrc(p){
     if (typeof p === 'string') {
       // Derive the WebP variant from the PNG path, e.g. foo.png -> foo.webp
-      return (supportsWebP() && p.indexOf('/images/popups/') === 0) ? p.replace(/\.(png|jpe?g)$/i, '.webp') : p;
+      return own((supportsWebP() && p.indexOf('/images/popups/') === 0) ? p.replace(/\.(png|jpe?g)$/i, '.webp') : p);
     }
-    return (supportsWebP() && p.webp) ? p.webp : p.src;
+    return own((supportsWebP() && p.webp) ? p.webp : p.src);
   }
 
   // ===== অ্যাডমিন-নিয়ন্ত্রিত পপআপ (/admin/popups): স্লাইড + ফ্রেম + সময় সার্ভার থেকে আসে =====
@@ -72,7 +74,7 @@
   }
   var lpCur = 0, lpSlide = null;
 
-  function safeLink(u){ return typeof u === 'string' && (/^\/(?!\/)/.test(u) || /^https:\/\//i.test(u)); }
+  function safeLink(u){ return typeof u === 'string' && (/^\/(?![/\\])/.test(u) || /^https:\/\//i.test(u)); }
 
   // ফ্রেম: সব মান CSS ভেরিয়েবলে (CSSOM — CSP style-src-attr-এ বাধা নেই)
   function lpApplyFrame(){

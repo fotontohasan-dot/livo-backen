@@ -8,7 +8,7 @@ All fields are optional and go inside each match of the feed-update API call
 | field | notes |
 |---|---|
 | `logo_a`, `logo_b` | `https://…` URL (downloaded once, validated, cached under `public/images/teams/`), a local `/images/…` path, or a small `data:image/…` URI. SVG is never accepted. |
-| `live` | scoreboard object, see below (validated by `services/liveData.js`) |
+| `live` | scoreboard object, see below (validated by `server-rs/src/feed.rs`) |
 
 ### `live` for cricket
 `{ runs, wickets, overs:"15.2", runRate, target, batsmen:[{name,runs,balls,fours,sixes,strike}], bowler:{name,overs,maidens,runs,wickets}, balls:["0","1","4","6","W"] }`
@@ -26,7 +26,7 @@ All fields are optional and go inside each match of the feed-update API call
 - `type:"player_h2h"` — one runner per player; `name` on each runner is shown as the label
 
 Both use the normal Back/Lay path: Lay reserves `stake × (lay odds − 1)` as liability and
-settles through `services/settlement.js` (`winning_runner` = the runner key).
+settles through `server-rs/src/settle.rs` (`winning_runner` = the runner key).
 
 ## Logos & CSP
 Remote logos are fetched server-side only for URLs that arrive through the authenticated feed

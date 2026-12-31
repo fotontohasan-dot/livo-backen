@@ -5,10 +5,10 @@
 ## কী বদলেছে (কোডে)
 | ফাইল | বদল |
 |---|---|
-| `services/settings.js` `DEFAULTS` | `referral_commission_tier1/2/3_percent` = `'0'` (আগে 2.5/1.5/0.8); `turnover_multiplier` = `'5'` (আগে `'3'`) |
-| `services/referral.js` | `DEFAULT_COMMISSION_RATES = [0,0,0]`; `distributeCommission` তিন হারই ০ হলে `pool.connect()`/`BEGIN`-এর **আগেই** ফিরে আসে (কোনো ট্রানজ্যাকশন/সারি নয়) |
-| `views/admin/settings.ejs` | ফর্মের ফলব্যাক: turnover `5`, কমিশন `0` |
-| `migrations.js` | সিড `turnover_multiplier` = `'5'` (`ON CONFLICT (key) DO NOTHING`) |
+| `server-rs/src/settings.rs` `DEFAULTS` | `referral_commission_tier1/2/3_percent` = `'0'` (আগে 2.5/1.5/0.8); `turnover_multiplier` = `'5'` (আগে `'3'`) |
+| `server-rs/src/referral.rs` | `DEFAULT_COMMISSION_RATES = [0,0,0]`; `distributeCommission` তিন হারই ০ হলে `pool.connect()`/`BEGIN`-এর **আগেই** ফিরে আসে (কোনো ট্রানজ্যাকশন/সারি নয়) |
+| `server-rs/src/views_admin.rs` (পাতা `admin-settings`) | ফর্মের ফলব্যাক: turnover `5`, কমিশন `0` |
+| `server-rs/sql/schema.sql` | সিড `turnover_multiplier` = `'5'` (`ON CONFLICT (key) DO NOTHING`) |
 
 কমিশন সেটিংয়ের কোনো সিড-সারি migrations-এ ছিল না; নতুন DB-তে মান আসে `DEFAULTS` থেকে (সারি না থাকলে)।
 
@@ -46,11 +46,11 @@ UPDATE site_settings SET value = '0.8' WHERE key = 'referral_commission_tier3_pe
 ## ৩-ধাপ কমিশনের UI টেক্সট (তালিকা — বদলানো হয়নি)
 | কী | বাংলা/ইংরেজি | কোথায় |
 |---|---|---|
-| `referral_terms` (`locales/bn.json:637`, `en.json:637`) | "বন্ধুকে রেফার করুন ও বন্ধু হারলে আজীবন ০.৮% পান" | ইউজার রেফারেল শর্ত |
-| `ref_tagline` (`bn.json:2403`, `en.json:2403`) | একই বাক্য (০.৮%) | ইউজার রেফারেল পাতার ট্যাগলাইন |
-| `ref_commission` (`bn.json:2406`) | "কমিশন (লেভেল {level})" | ইউজারের কমিশন ইতিহাস |
-| `adms_referral_commission` (`bn.json:2508`) | "রেফারেল কমিশন (ডিপোজিট সম্পূর্ণ হারলে)" | অ্যাডমিন সেটিংস শিরোনাম |
-| `adms_tier1` (`bn.json:2509`) | "Tier 1 — সরাসরি রেফার (%)" | অ্যাডমিন সেটিংস ফিল্ড |
-| `adms_ref_tier2_percent` / `adms_ref_tier3_percent` (`bn.json:3511-3512`; ফর্ম `views/admin/settings.ejs:84-86`) | "ধাপ ২/৩ কমিশন % (০–১০)" | অ্যাডমিন সেটিংস ফিল্ড (এখন আর হার্ডকোড নয়) |
+| `referral_terms` (`locales/bn.json:610`, `en.json:610`) | "বন্ধুকে রেফার করুন ও বন্ধু হারলে আজীবন ০.৮% পান" | ইউজার রেফারেল শর্ত |
+| `ref_tagline` (`bn.json:2323`, `en.json:2323`) | একই বাক্য (০.৮%) | ইউজার রেফারেল পাতার ট্যাগলাইন |
+| `ref_commission` (`bn.json:2326`) | "কমিশন (লেভেল {level})" | ইউজারের কমিশন ইতিহাস |
+| `adms_referral_commission` (`bn.json:2426`) | "রেফারেল কমিশন (ডিপোজিট সম্পূর্ণ হারলে)" | অ্যাডমিন সেটিংস শিরোনাম |
+| `adms_tier1` (`bn.json:2427`) | "Tier 1 — সরাসরি রেফার (%)" | অ্যাডমিন সেটিংস ফিল্ড |
+| `adms_ref_tier2_percent` / `adms_ref_tier3_percent` (`bn.json:3420-3421`; ফর্ম `server-rs/src/views_admin.rs`, পাতা `admin-settings`) | "ধাপ ২/৩ কমিশন % (০–১০)" | অ্যাডমিন সেটিংস ফিল্ড (এখন আর হার্ডকোড নয়) |
 
 > ইউজারকে দেখানো `referral_terms`/`ref_tagline` এখনো ০.৮% আজীবন কমিশন দাবি করে, অথচ ডিফল্টে কমিশন বন্ধ (০)। প্রোডাকশনে চালুর আগে টেক্সট বদলানো দরকার (এই কাজে বদলানো হয়নি)।

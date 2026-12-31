@@ -1,0 +1,194 @@
+[
+ {
+  "key": "daily_cleanup",
+  "label": "Daily Cleanup",
+  "description": "পুরনো (৩০ দিনের বেশি) পড়া নোটিফিকেশন ও রিভোকড ডিভাইস সেশন মুছে ফেলে",
+  "every": 86400000,
+  "on": true,
+  "retries": 1
+ },
+ {
+  "key": "gateway_deposit_reconcile",
+  "label": "Gateway Deposit Reconcile",
+  "description": "আটকে থাকা pending গেটওয়ে (SSLCommerz) ডিপোজিট গেটওয়েতে যাচাই করে ক্রেডিট/reject করে",
+  "every": 900000,
+  "on": true,
+  "retries": 1
+ },
+ {
+  "key": "sms_deposit",
+  "label": "SMS Deposit",
+  "description": "পেমেন্ট ফোনের SMS: ব্যালেন্সের ফাঁকে hold, চুপ ফোনের অ্যালার্ট, বাদ পড়া মিল আবার, পুরনো লেখা মোছা",
+  "every": 60000,
+  "on": true,
+  "retries": 1
+ },
+ {
+  "key": "pending_deposit_reminder",
+  "label": "Pending Deposit Reminder",
+  "description": "১০ মিনিটের বেশি আটকে থাকা pending ডিপোজিট থাকলে প্রতি ঘণ্টায় Telegram-এ তালিকা পাঠায় (services/pendingDepositReminder.js)। শুধু জানায়, কিছু বদলায় না",
+  "every": 300000,
+  "on": true,
+  "retries": 1
+ },
+ {
+  "key": "expired_token_cleanup",
+  "label": "Expired Token Cleanup",
+  "description": "মেয়াদ শেষ হওয়া পাসওয়ার্ড-রিসেট ও ইমেইল-ভেরিফিকেশন টোকেন সাফ করে",
+  "every": 3600000,
+  "on": true,
+  "retries": 1
+ },
+ {
+  "key": "old_log_cleanup",
+  "label": "Old Log Cleanup",
+  "description": "admin_logs, error_logs, bot_activity_logs, cron_job_logs — ৯০ দিনের বেশি পুরনো এন্ট্রি মুছে ফেলে",
+  "every": 86400000,
+  "on": true,
+  "retries": 1
+ },
+ {
+  "key": "fraud_scan",
+  "label": "Fraud Scan (নিষ্ক্রিয় — বাস্তবায়ন বাকি)",
+  "description": "পর্যায়ক্রমিক জেনেরিক fraud স্ক্যান এখনো বাস্তবায়িত হয়নি। ইভেন্ট-ভিত্তিক fraud যাচাই (রেজিস্ট্রেশন/লগইন/লেনদেন) আলাদাভাবে চালু আছে।",
+  "every": 21600000,
+  "on": false,
+  "retries": 2
+ },
+ {
+  "key": "referral_loss_settle",
+  "label": "Referral Loss Commission",
+  "description": "রেফার-করা ইউজারের ডিপোজিট করা টাকা সম্পূর্ণ হারলে রেফারারকে ডিপোজিটের ০.৮% কমিশন দেয়",
+  "every": 120000,
+  "on": true,
+  "retries": 1
+ },
+ {
+  "key": "queue_cleanup",
+  "label": "Queue Cleanup",
+  "description": "job_queue-এর পুরনো completed (২৪ ঘণ্টা+) রো ও পুরনো dead-letter (৭ দিন+) জব মুছে ফেলে",
+  "every": 3600000,
+  "on": true,
+  "retries": 1
+ },
+ {
+  "key": "cache_health_check",
+  "label": "Cache Health Check",
+  "description": "Redis সংযোগ ও স্ট্যাটাস যাচাই করে (মূলত একটা হেলথ-রিপোর্ট, TTL-ভিত্তিক key expiry Redis নিজেই সামলায়)",
+  "every": 3600000,
+  "on": true,
+  "retries": 1
+ },
+ {
+  "key": "session_cleanup",
+  "label": "Session Cleanup",
+  "description": "মেয়াদ শেষ হওয়া express-session এন্ট্রি (user_sessions টেবিল) মুছে ফেলে",
+  "every": 3600000,
+  "on": true,
+  "retries": 1
+ },
+ {
+  "key": "ticket_reservation_expiry",
+  "label": "Ticket Reservation Expiry",
+  "description": "মেয়াদোত্তীর্ণ অপরিশোধিত টিকেট রিজার্ভেশন বাতিল করে ইনভেন্টরি ছেড়ে দেয়",
+  "every": 120000,
+  "on": true,
+  "retries": 1
+ },
+ {
+  "key": "casino_game_sync",
+  "label": "Casino Game Sync",
+  "description": "সক্রিয় ক্যাসিনো প্রোভাইডারের গেম ক্যাটালগ sync করে (services/casinoGameSync.js)",
+  "every": 21600000,
+  "on": true,
+  "retries": 2
+ },
+ {
+  "key": "turnover_expire",
+  "label": "Turnover Expiry",
+  "description": "মেয়াদ পেরোনো ডিপোজিট-টার্নওভারের বোনাস কাটা ও লক খোলা (services/turnover.js expireAllDue)। আগে এটা ইউজারের পেজ পড়ার সময় হতো",
+  "every": 600000,
+  "on": true,
+  "retries": 1
+ },
+ {
+  "key": "turnover_low_balance_reset",
+  "label": "Turnover Reset (Low Balance)",
+  "description": "ব্যালেন্স turnover_reset_balance-এর নিচে, কোথাও খোলা বাজি নেই আর turnover_reset_quiet_minutes ধরে কোনো খেলা নেই → চালু টার্নওভার বাতিল (services/turnoverLowBalanceReset.js)",
+  "every": 60000,
+  "on": true,
+  "retries": 1
+ },
+ {
+  "key": "casino_game_sync_missing",
+  "label": "Casino Lobby Self-Heal",
+  "description": "যে প্রোভাইডার সক্রিয় কিন্তু লবিতে গেম নেই, শুধু সেটা sync করে (services/casinoGameSync.js syncMissingProviders)",
+  "every": 600000,
+  "on": true,
+  "retries": 1
+ },
+ {
+  "key": "integration_suspend_probe",
+  "label": "Auto-Suspend Probe",
+  "description": "অটো-সাসপেন্ড থাকা ক্যাসিনো ও স্পোর্টস API-তে হালকা শুধু-পড়া probe কল (প্রতি ২ মিনিটে একবার) (ফলাফল breaker/outcome দিয়ে নিজে চালু করার সিদ্ধান্তে যায়)। payment/wallet কখনো নয়",
+  "every": 60000,
+  "on": true,
+  "retries": 1
+ },
+ {
+  "key": "live_transfer_resolver",
+  "label": "Live Casino Transfer Resolver",
+  "description": "Live casino deposit/withdraw যেগুলোর ফল অনিশ্চিত (timeout / 98888) — /transfer/v1 দিয়ে যাচাই করে success/refund/manual_review (workers/dbLiveBetSync.js)",
+  "every": 30000,
+  "on": true,
+  "retries": 1
+ },
+ {
+  "key": "game_balance_return",
+  "label": "Game Balance Return",
+  "description": "সাইটে ফেরা ইউজারের গেম-ওয়ালেটের টাকা মূল ওয়ালেটে ফেরায় — খোলা বাজি বা অমীমাংসিত ট্রান্সফার না থাকলে ও ব্যালেন্স স্থির থাকলে তবেই (services/gameBalanceReturn.js)",
+  "every": 30000,
+  "on": true,
+  "retries": 1
+ },
+ {
+  "key": "live_bet_sync",
+  "label": "Live Casino Bet Sync",
+  "description": "DB Live বেট রেকর্ড (betHistoryRecord/v1, ৩০ মিনিটের উইন্ডো, ৪০ সেকেন্ড ল্যাগ) sync, judgeResult decode, এবং settled বেটের turnover/VIP/rebate একবার করে প্রয়োগ",
+  "every": 45000,
+  "on": true,
+  "retries": 1
+ },
+ {
+  "key": "dbg_transfer_resolver",
+  "label": "DB Gaming Transfer Resolver",
+  "description": "Panda Sports / DB eSports / DB Slots deposit-withdraw যেগুলোর ফল অনিশ্চিত — transfer query দিয়ে যাচাই করে success/refund/manual_review (services/dbGaming/wallet.js)",
+  "every": 30000,
+  "on": true,
+  "retries": 1
+ },
+ {
+  "key": "dbg_bet_sync",
+  "label": "DB Gaming Bet Sync",
+  "description": "Panda Sports / DB eSports / DB Slots বেট রেকর্ড sync এবং settled বেটের turnover/VIP/cashback একবার করে প্রয়োগ (workers/dbGamingSync.js)",
+  "every": 120000,
+  "on": true,
+  "retries": 1
+ },
+ {
+  "key": "security_watch",
+  "label": "Security Watch",
+  "description": "বারবার ভুল লগইন, হঠাৎ অনেক রেজিস্ট্রেশন/রিসেট/ডিপোজিট/উইথড্র, আর দিনে একবার ব্যালেন্স বনাম লেজারের অমিল, আর ডাটাবেসের অনুমতি বা সংযোগে বদল হলে Telegram-এ জানায় (কিছু বদলায় না)",
+  "every": 600000,
+  "on": true,
+  "retries": 1
+ },
+ {
+  "key": "system_health_check",
+  "label": "System Health Check",
+  "description": "DB/Redis/Queue/Email চেক করে; overall status \"error\" হলে Telegram-এ অ্যাডমিনকে সতর্ক করে",
+  "every": 900000,
+  "on": true,
+  "retries": 1
+ }
+]

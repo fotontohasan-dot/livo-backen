@@ -57,18 +57,18 @@ npm run telegram:webhook -- --info  # বর্তমান অবস্থা
 
 | ফাইল | কাজ |
 |---|---|
-| `routes/telegramWebhook.js` | Webhook, secret যাচাই |
-| `services/telegramAdmin.js` | বাটন, সাপোর্ট রিপ্লাই, রাউটিং |
-| `services/telegramNotifications.js` | অ্যাডমিন নোটিফিকেশন |
-| `services/telegramAccess.js` | অনুমোদনের নিয়ম |
-| `services/telegramApi.js` | `sendTelegramMessage` |
-| `services/telegramWebhookSetup.js`, `scripts/setTelegramWebhook.js` | Webhook সেটআপ |
-| `telegram-bot.js` | Claude AI assistant |
+| `server-rs/src/bot.rs` | Webhook, secret যাচাই |
+| `server-rs/src/bot.rs` | বাটন, সাপোর্ট রিপ্লাই, রাউটিং |
+| `server-rs/src/wire.rs` | অ্যাডমিন নোটিফিকেশন |
+| `server-rs/src/bot.rs` | অনুমোদনের নিয়ম |
+| `server-rs/src/wire.rs` | `sendTelegramMessage` |
+| `server-rs/src/bot.rs` | Webhook সেটআপ |
+| `server-rs/src/bot.rs` | Claude AI assistant |
 
 ## লাইভ চ্যাট মেনু ও রিপোর্ট ফর্ম
 
 - `/chat`-এ আগে ক্যাটাগরি মেনু আসে; সব অপশন লাইভ এজেন্টের কাছে যায় (ওয়েবসাইট চ্যাটে কোনো AI নেই)।
-- জমা/উত্তোলন সমস্যায় ফর্ম: প্রেরকের নম্বর, রিসিভার নম্বর, ট্রানজ্যাকশন আইডি, সময় (বাংলাদেশ সময়)। উত্তোলনে প্রেরকের নম্বর ও ট্রানজ্যাকশন আইডি ঐচ্ছিক। ক্যাটাগরি ও বাধ্যতামূলক ঘর: `services/supportReports.js`।
+- জমা/উত্তোলন সমস্যায় ফর্ম: প্রেরকের নম্বর, রিসিভার নম্বর, ট্রানজ্যাকশন আইডি, সময় (বাংলাদেশ সময়)। উত্তোলনে প্রেরকের নম্বর ও ট্রানজ্যাকশন আইডি ঐচ্ছিক। ক্যাটাগরি ও বাধ্যতামূলক ঘর: `server-rs/src/recover.rs`।
 - তথ্য `support_reports` টেবিল ও চ্যাট হিস্ট্রিতে জমা হয়, তারপর Telegram-এ যায়; নোটিফিকেশনে Reply দিলে ইউজার ওয়েবসাইটে উত্তর পান।
 - ফর্ম/মেনু রিকোয়েস্টের সীমা: ইউজারপ্রতি ১০ মিনিটে ১০টি।
 

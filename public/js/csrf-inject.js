@@ -137,7 +137,7 @@
       if (res.status !== 403) return res;
       return res.clone().json().then(function(body) {
         if (body && body.code === 'MUST_RESET_PASSWORD') {
-          var to = (typeof body.redirect === 'string' && body.redirect.charAt(0) === '/' && body.redirect.charAt(1) !== '/') ? body.redirect : '/profile/security/login-password';
+          var to = (typeof body.redirect === 'string' && /^\/(?![/\\])/.test(body.redirect)) ? body.redirect : '/profile/security/login-password';
           if (window.location.pathname !== to) window.location.assign(to);
         }
         return res;

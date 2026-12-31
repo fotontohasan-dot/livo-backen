@@ -37,7 +37,6 @@ test('রেজিস্ট্রেশন থেকে রিসেটের �
   await human();
   await Promise.all([page.waitForURL((u) => !u.pathname.includes('/register')), page.click('#registerSubmitBtn')]);
   const { id } = await one('SELECT id FROM users WHERE username = $1', [username]);
-  await pool.query(`INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, status) VALUES ($1, 'Test User', 'nid', '1234567890', 'approved')`, [id]);
   await pool.query("INSERT INTO site_settings (key, value) VALUES ('withdrawal_window_mode', 'open') ON CONFLICT (key) DO UPDATE SET value = 'open'");
   method = (await one("INSERT INTO payment_methods (method, account_number, account_name, account_type, status) VALUES ('nagad', '01712345678', 'E2E', 'agent', 'active') RETURNING id")).id;
 
@@ -71,6 +70,7 @@ test('রেজিস্ট্রেশন থেকে রিসেটের �
     await expect.poll(async () => (await one('SELECT COUNT(*)::int AS n FROM bets WHERE user_id = $1 AND stake = 50', [id])).n).toBe(1);
   });
   await test.step('রিসেট ও নতুন পাসওয়ার্ডে লগইন', async () => {
+    await page.goto('about:blank'); // আগের পাতার চলমান অনুরোধ কুকি মোছার পরে নতুন অতিথি-সেশন বসালে ফর্মের টোকেন মেলে না
     await context.clearCookies({ name: /^(?!bet420_age_verified)/ });
     await open('/forgot-password');
     await page.fill('#identifier', username);

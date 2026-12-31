@@ -33,7 +33,6 @@ test('অ্যাকাউন্ট যোগ করে উইথড্র প�
   await Promise.all([page.waitForURL((u) => !u.pathname.includes('/register')), page.click('#registerSubmitBtn')]);
   const id = (await pool.query('UPDATE users SET coins = 1000, withdraw_pin_hash = $2 WHERE username = $1 RETURNING id',
     [username, await bcrypt.hash(PIN, 4)])).rows[0].id;
-  await pool.query(`INSERT INTO kyc_requests (user_id, full_name, document_type, document_number, status) VALUES ($1, 'Test User', 'nid', '1234567890', 'approved')`, [id]);
   await pool.query(`INSERT INTO site_settings (key, value) VALUES ('withdrawal_window_mode', 'open') ON CONFLICT (key) DO UPDATE SET value = 'open'`);
 
   await page.goto('/payment/withdraw', { waitUntil: 'domcontentloaded' });

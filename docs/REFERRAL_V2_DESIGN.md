@@ -5,11 +5,11 @@
 
 ## ১) টেবিল / কলাম / ইনডেক্স / কনফিগ
 - `users`: `referral_code UNIQUE`, `referred_by_id → users`, `first_deposit_done` (বুলিয়ান, ব্যবহার অস্পষ্ট), `total_deposited NUMERIC(14,2)`, `coins`।
-- `referrals` (migrations.js ~১৪০০): `id, referrer_id, referred_id, first_deposit_done, signup_bonus_paid, created_at`; **UNIQUE(referred_id)**; ইনডেক্স `idx_ref_referrer`, `idx_ref_referred`। কোনো status/tier/amount/deposit_id/reviewer কলাম নেই।
+- `referrals` (server-rs/sql/schema.sql ~১৪০০): `id, referrer_id, referred_id, first_deposit_done, signup_bonus_paid, created_at`; **UNIQUE(referred_id)**; ইনডেক্স `idx_ref_referrer`, `idx_ref_referred`। কোনো status/tier/amount/deposit_id/reviewer কলাম নেই।
 - `referral_commissions` (`earner_id, from_user_id, level, amount, reason, created_at`; ইনডেক্স earner_id): প্রথম-ডিপোজিট বোনাস (`level=0, reason='signup'`) ও ৩-লেভেল বেট-কমিশন একই টেবিলে মেশানো। **UNIQUE নেই।**
 - `referral_contest_payouts` (UNIQUE(contest_month, rank)) — আলাদা কনটেস্ট, এই কাজের বাইরে।
 - `bonuses` (`bonus_type, bonus_amount INTEGER, sports_required/done, casino_required/done, status`) — রেফারেল বোনাসের ওয়েজারিং এখানে (`bonus_type='referral'`)। `coin_transactions` লেজার, `notifications`।
-- কনফিগ: টিয়ার মান ও ন্যূনতম ৫০০ **হার্ডকোড** (`services/referral.js`: `signupBonusFor()`, `MIN_DEPOSIT_FOR_BONUS`)। শুধু কমিশন % settings-এ (`referral_commission_tier{1,2,3}_percent`, `services/settings.js`)। ওয়েজারিং হার্ডকোড `services/turnover.js` RULES: `referral {sports:3, casino:0}`; `deposit {sports:5 (setting turnover_multiplier), casino:35}`।
+- কনফিগ: টিয়ার মান ও ন্যূনতম ৫০০ **হার্ডকোড** (`server-rs/src/referral.rs`: `signupBonusFor()`, `MIN_DEPOSIT_FOR_BONUS`)। শুধু কমিশন % settings-এ (`referral_commission_tier{1,2,3}_percent`, `server-rs/src/settings.rs`)। ওয়েজারিং হার্ডকোড `server-rs/src/dues.rs` RULES: `referral {sports:3, casino:0}`; `deposit {sports:5 (setting turnover_multiplier), casino:35}`।
 
 ## ২) বর্তমানে রেফারেল বোনাস
 - সাইন-আপে নয়। `createReferral` শুধু সারি বানায় (ON CONFLICT DO NOTHING)।
@@ -18,15 +18,15 @@
 - টিয়ার মান বিদ্যমান: ১=১০০, ২–৫=২০০, ৬–১৫=৪০০, ১৬–৫০=৮০০, ৫১+=১৫০০ ✔ (সীমানা মেলে)।
 
 ## ৩) ডিপোজিট নিশ্চিত হওয়ার পথ
-সবগুলো শেষে একই ফাংশন `creditApprovedDeposit(client, request)` (routes/payment.js ~৮২৩) — ভেতরে `processReferralDeposit` ডাকা হয়। তাই **একক হুক সম্ভব ও ইতিমধ্যে বিদ্যমান**।
+সবগুলো শেষে একই ফাংশন `creditApprovedDeposit(client, request)` (server-rs/src/payments.rs ~৮২৩) — ভেতরে `processReferralDeposit` ডাকা হয়। তাই **একক হুক সম্ভব ও ইতিমধ্যে বিদ্যমান**।
 | পথ | স্থান |
 |---|---|
-| অ্যাডমিন অনুমোদন (একক) | routes/admin.js ~১৮৩৫ → `creditApprovedDeposit` |
+| অ্যাডমিন অনুমোদন (একক) | server-rs/src/admin.rs ~১৮৩৫ → `creditApprovedDeposit` |
 | অ্যাডমিন অনুমোদন (payment রুট/বাল্ক) | `approvePaymentRequestById` (payment.js ~৮৬৯, FOR UPDATE) |
 | SSLCommerz success redirect | payment.js ~১০৮৭ (`/sslcommerz/success`) |
 | SSLCommerz IPN | payment.js ~১২১১ (`/sslcommerz/ipn`) |
-| bKash/Nagad/Rocket/Upay wallet callback | routes/walletCallback.js → `services/walletCallback.js reconcile()` |
-| Gateway reconcile (scheduler) | services/gatewayReconcile.js ~৮৫ |
+| bKash/Nagad/Rocket/Upay wallet callback | server-rs/src/ewallet.rs → `server-rs/src/ewallet.rs reconcile()` |
+| Gateway reconcile (scheduler) | server-rs/src/dues.rs ~৮৫ |
 সবগুলোতে `SELECT ... FOR UPDATE` + `status='pending'` গার্ড আছে।
 **রিভার্সাল/বাতিল:** শুধু pending→rejected (`rejectPaymentRequestById`, gateway fail/cancel)। **approved ডিপোজিট রিভার্স করার কোনো পথ নেই** (কোড/স্ট্যাটাস/রেফারেল অ্যাডজাস্টমেন্ট কিছুই নেই)।
 
@@ -82,11 +82,11 @@ CREATE TABLE referral_reward_adjustments (  -- রিভার্সাল অ�
 4. **রিভার্সাল পথ অনুপস্থিত**: approved ডিপোজিট রিভার্স হলে রেফারেল বোনাস সমন্বয়ের কোনো ব্যবস্থা নেই।
 5. **error-swallow**: `processReferralDeposit` নিজের try/catch-এ ত্রুটি গিলে ফেলে, অথচ চলে কলারের ট্রানজ্যাকশনে — Postgres-এ ব্যর্থ স্টেটমেন্টের পর ট্রানজ্যাকশন aborted হয়; তখন পরের `UPDATE payment_requests` ব্যর্থ হয় ও পুরো ডিপোজিট রোলব্যাক হতে পারে (বা নীরবে বোনাস হারায়)।
 6. **অডিট ট্রেইল অপর্যাপ্ত**: tier/status/qualifying_deposit/reviewer নেই; `referral_commissions` UNIQUE নেই; টিয়ার ও ন্যূনতম হার্ডকোড (নিয়মে কনফিগযোগ্য)।
-7. **কপি অসঙ্গতি**: promo popup seed-এ "প্রতিটি বন্ধুর প্রথম ডিপোজিটে ৫০০ টাকা" — প্রকৃত টিয়ারের (১০০–১৫০০) সঙ্গে মেলে না (migrations.js ~১৪৩৮)।
+7. **কপি অসঙ্গতি**: promo popup seed-এ "প্রতিটি বন্ধুর প্রথম ডিপোজিটে ৫০০ টাকা" — প্রকৃত টিয়ারের (১০০–১৫০০) সঙ্গে মেলে না (server-rs/sql/schema.sql ~১৪৩৮)।
 **সিদ্ধান্ত দরকার (PM):** (ক) ফোন-মিল সিগন্যাল কোন উৎস থেকে (users.phone) এবং রেফারার↔রেফার্ড তুলনা চাই কি; (খ) পুরোনো pending_review বোনাসের (থাকলে) পরিণতি; (গ) approved ডিপোজিট রিভার্সালের ট্রিগার (অ্যাডমিন বাটন? গেটওয়ে চার্জব্যাক?) কে সংজ্ঞায়িত করবে।
 
 ## Migration ও Rollback (Referral V2 engine)
-- `migrations.js`-এ additive ব্লক: `referral_rewards` (UNIQUE referred_user_id; status ∈ pending_review/paid/rejected/reversed/legacy_paid/retry_pending; `evidence JSONB` বাড়তি কলাম), `referral_reward_adjustments`, সিড `site_settings.referral_min_deposit=500` ও `referral_tiers` (JSON, বিদ্যমান মান অক্ষুণ্ণ)।
+- `server-rs/sql/schema.sql`-এ additive ব্লক: `referral_rewards` (UNIQUE referred_user_id; status ∈ pending_review/paid/rejected/reversed/legacy_paid/retry_pending; `evidence JSONB` বাড়তি কলাম), `referral_reward_adjustments`, সিড `site_settings.referral_min_deposit=500` ও `referral_tiers` (JSON, বিদ্যমান মান অক্ষুণ্ণ)।
 - ব্যাকফিল: `referrals.signup_bonus_paid = true` সব সারি → `legacy_paid` (পুরোনো pending_review বোনাসের রেফারেলও এর মধ্যে)। ব্যালেন্স/লেজার/bonuses অপরিবর্তিত। এটি আবার চালালেও নিরাপদ (idempotent)।
 - **Rollback** (পুরোনো কোড এই টেবিল পড়ে না, তাই নিরাপদ; আগে ইঞ্জিনের কোড revert করতে হবে):
   ```sql

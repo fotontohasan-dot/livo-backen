@@ -422,27 +422,6 @@
 [data-page="fraud-monitoring"] .js2.js2.js2 { height: ' + h + 'px; }
 
 
-/* ---- views/admin/kyc.ejs ---- */
-[data-page="kyc"] .dz29-1 { margin-bottom: 14px; }
-[data-page="kyc"] .dz29-2 { color: var(--warning-text); }
-[data-page="kyc"] .dz29-3 { color: var(--brand); }
-[data-page="kyc"] .dz29-4 { color: var(--danger-text); }
-[data-page="kyc"] .dz29-5 { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); padding: 10px 14px; margin-bottom: 14px; background: color-mix(in srgb, var(--warning) 8%, transparent); border-color: color-mix(in srgb, var(--warning) 25%, transparent); }
-[data-page="kyc"] .dz29-6 { font-size: 12px; color: var(--text-2); font-weight: 600; }
-[data-page="kyc"] .dz29-7 { margin-left: 10px; }
-[data-page="kyc"] .dz29-8 { overflow-x: auto; }
-[data-page="kyc"] .dz29-9 { width: 34px; }
-[data-page="kyc"] .dz29-10 { text-align: right; }
-[data-page="kyc"] .dz29-11 { font-weight: 700; }
-[data-page="kyc"] .dz29-12 { color: var(--text-2); font-size: 11px; }
-[data-page="kyc"] .dz29-13 { font-size: 22px; margin-bottom: 8px; display: block; }
-[data-page="kyc"] .dz29-14 { font-size: 12px; color: var(--text-2); margin-top: 0; }
-[data-page="kyc"] .kyc-filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
-[data-page="kyc"] .kyc-filters .select { width: auto; min-width: 130px; }
-[data-page="kyc"] .doc-preview { width: 100%; border-radius: 10px; border: 1px solid var(--border); margin-top: 8px; }
-[data-page="kyc"] .kv-row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
-[data-page="kyc"] .kv-row span:first-child { color: var(--brand); }
-[data-page="kyc"] .kv-row span:last-child { color: var(--text-1); font-weight: 600; }
 
 
 /* ---- views/admin/leaderboard.ejs ---- */

@@ -19,6 +19,7 @@
     for (var v in (vars || {})) s = s.replace('{' + v + '}', vars[v]);
     return s;
   }
+  function html(k) { return tx(k).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   function getJSON(url) {
     return fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); });
   }
@@ -35,7 +36,7 @@
   function lockSheet(api) {
     var art = d.querySelector('.rm-skin-msg') || d.querySelector('.rm-art'); if (!art || d.querySelector('.rm-sheet')) return;
     var el = d.createElement('div'); el.className = 'rm-sheet';
-    el.innerHTML = '<div class="rm-sheet-top"><span>' + tx('rm_locked_deposit') + '</span><a class="rm-sheet-go" href="/payment/deposit">' + tx('rm_deposit_now') + '</a></div><div class="rm-sheet-slider"><i></i></div><div class="rm-sheet-scale"><span>0</span></div>';
+    el.innerHTML = '<div class="rm-sheet-top"><span>' + html('rm_locked_deposit') + '</span><a class="rm-sheet-go" href="/payment/deposit">' + html('rm_deposit_now') + '</a></div><div class="rm-sheet-slider"><i></i></div><div class="rm-sheet-scale"><span>0</span></div>';
     if (art.classList.contains('rm-skin-msg')) art.appendChild(el); else art.parentNode.insertBefore(el, art.nextSibling);
   }
 

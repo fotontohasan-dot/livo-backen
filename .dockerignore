@@ -1,24 +1,33 @@
-node_modules
-npm-debug.log
 .git
 .gitignore
+.github
+.githooks
 .env
 .env.*
 !.env.example
 *.md
 .vscode
 .idea
-coverage
 .DS_Store
 docker-compose*.yml
 Dockerfile*
-public/uploads/*
-!public/uploads/.gitkeep
+docker
+render*.yaml
 
-# ইমেজে লাগে না (রানটাইমে কেউ লোড করে না; টেস্ট CI/হোস্টে চলে)
+# ভেতরেই নতুন করে তৈরি হয়
+node_modules
+build
+native/target
+server-rs/target
+
+# ইমেজে লাগে না
+backups
 tests
-verification
+docs
+android-app
+site-app
+assets/popups
 test-results
 playwright-report
-assets/popups
-src
+public/uploads/*
+!public/uploads/.gitkeep

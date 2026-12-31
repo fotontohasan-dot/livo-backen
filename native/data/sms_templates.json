@@ -1,0 +1,649 @@
+{
+ "PROVIDERS": [
+  "bkash",
+  "nagad",
+  "rocket",
+  "upay"
+ ],
+ "TOKENS": {
+  "amount": "((?:\\d{1,3}(?:,\\d{2,3})+|\\d{1,9})(?:\\.\\d{1,2})?)",
+  "fee": "((?:\\d{1,3}(?:,\\d{2,3})+|\\d{1,9})(?:\\.\\d{1,2})?)",
+  "commission": "((?:\\d{1,3}(?:,\\d{2,3})+|\\d{1,9})(?:\\.\\d{1,2})?)",
+  "balance": "((?:\\d{1,3}(?:,\\d{2,3})+|\\d{1,9})(?:\\.\\d{1,2})?)",
+  "phone": "((?:\\+?88)?01[0-9Xx*]{9,10})",
+  "trx": "([A-Z0-9]{8,14})",
+  "time": "(\\d{1,2}[/-](?:\\d{1,2}|[A-Za-z]{3})[/-]\\d{2,4},? \\d{1,2}:\\d{2}(?::\\d{2})?(?: ?[AaPp][Mm])?)"
+ },
+ "FREE": {
+  "name": ".{1,60}?",
+  "ref": ".{1,120}?",
+  "biz": "[A-Za-z].{0,59}?",
+  "code": "[A-Za-z0-9-]{1,40}",
+  "rate": "\\d{1,3}(?:\\.\\d{1,2})?"
+ },
+ "HIDDEN_COMMISSION": [
+  "bkash.agent_cash_out",
+  "bkash.agent_cash_in"
+ ],
+ "TEMPLATES": [
+  {
+   "key": "bkash.receive",
+   "provider": "bkash",
+   "types": [
+    "personal",
+    "agent"
+   ],
+   "kind": "in",
+   "sign": {
+    "amount": 1,
+    "fee": -1
+   },
+   "text": "You have received Tk {amount} from {phone}.[ Ref {ref}.][ Fee Tk {fee}.] Balance Tk {balance}. TrxID {trx} at {time}[.][ Download App: https://bKa.sh/8app]"
+  },
+  {
+   "key": "bkash.cash_in",
+   "provider": "bkash",
+   "types": [
+    "personal"
+   ],
+   "kind": "in",
+   "sign": {
+    "amount": 1,
+    "fee": -1
+   },
+   "text": "Cash In Tk {amount} from {phone} successful.[ Fee Tk {fee}.] Balance Tk {balance}. TrxID {trx} at {time}[.][ Download App: https://bKa.sh/8app]"
+  },
+  {
+   "key": "bkash.add_money",
+   "provider": "bkash",
+   "types": [
+    "personal",
+    "agent",
+    "merchant"
+   ],
+   "kind": "in",
+   "sign": {
+    "amount": 1,
+    "fee": -1
+   },
+   "text": "You have received deposit from iBanking of Tk {amount} from {name}.[ Fee Tk {fee}.] Balance Tk {balance}. TrxID {trx} at {time}[.][ Download App: https://bKa.sh/8app]"
+  },
+  {
+   "key": "bkash.cash_out",
+   "provider": "bkash",
+   "types": [
+    "personal",
+    "merchant"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "Cash Out Tk {amount} to {phone} successful.[ Fee Tk {fee}.] Balance Tk {balance}. TrxID {trx} at {time}[.][ Download App: https://bKa.sh/8app][Priyo Cash Out at {rate}/thousand][ Priyo Cash Out at {rate}/thousand]"
+  },
+  {
+   "key": "bkash.send_money",
+   "provider": "bkash",
+   "types": [
+    "personal",
+    "agent"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "Send Money Tk {amount} to {phone} successful.[ Ref {ref}.][ Fee Tk {fee}.] Balance Tk {balance}. TrxID {trx} at {time}[.][ Download App: https://bKa.sh/8app]"
+  },
+  {
+   "key": "bkash.payment",
+   "provider": "bkash",
+   "types": [
+    "personal",
+    "merchant"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "Payment Tk {amount} to {name} successful.[ Ref {ref}.][ Fee Tk {fee}.] Balance Tk {balance}. TrxID {trx} at {time}[.][ Download App: https://bKa.sh/8app]"
+  },
+  {
+   "key": "bkash.payment_of",
+   "provider": "bkash",
+   "types": [
+    "personal",
+    "merchant"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "Payment of Tk {amount} to {name} is successful.[ Ref {ref}.][ Fee Tk {fee}.] Balance Tk {balance}. TrxID {trx} at {time}[.][ Download App: https://bKa.sh/8app]"
+  },
+  {
+   "key": "bkash.payment_reserved",
+   "provider": "bkash",
+   "types": [
+    "personal",
+    "merchant"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "Payment of Tk {amount} is being reserved for {name}.[ Fee Tk {fee}.] Balance Tk {balance}. TrxID {trx} at {time}[.][ Download App: https://bKa.sh/8app]"
+  },
+  {
+   "key": "bkash.to_bank",
+   "provider": "bkash",
+   "types": [
+    "personal",
+    "agent",
+    "merchant"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "bKash to Bank of Tk {amount} for {name} is successful.[ Fee Tk {fee}.] Balance Tk {balance}. TrxID {trx} at {time}[.][ Download App: https://bKa.sh/8app]"
+  },
+  {
+   "key": "bkash.receive_business",
+   "provider": "bkash",
+   "types": [
+    "personal",
+    "agent",
+    "merchant"
+   ],
+   "kind": "in",
+   "sign": {
+    "amount": 1,
+    "fee": -1
+   },
+   "text": "You have received Tk {amount} from {biz}.[ Fee Tk {fee}.] Balance Tk {balance}. TrxID {trx} at {time}[.][ Download App: https://bKa.sh/8app][ Ecommerce COD Payment of {code}]"
+  },
+  {
+   "key": "bkash.cashback",
+   "provider": "bkash",
+   "types": [
+    "personal",
+    "agent",
+    "merchant"
+   ],
+   "kind": "in",
+   "sign": {
+    "amount": 1,
+    "fee": -1
+   },
+   "text": "Congratulations! You have received Cashback Tk {amount}. Balance Tk {balance}. TrxID {trx} at {time}[.][ Explore bKash My Offers!][ Thank You]"
+  },
+  {
+   "key": "bkash.recharge",
+   "provider": "bkash",
+   "types": [
+    "personal",
+    "agent"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "Mobile Recharge Tk {amount} to {phone} successful.[ Fee Tk {fee}.] Balance Tk {balance}. TrxID {trx} at {time}[.][ Download App: https://bKa.sh/8app]"
+  },
+  {
+   "key": "bkash.agent_cash_out",
+   "provider": "bkash",
+   "types": [
+    "agent"
+   ],
+   "kind": "in",
+   "sign": {
+    "amount": 1,
+    "fee": -1,
+    "commission": 1
+   },
+   "text": "Cash Out Tk {amount} from {phone} successful.[ Fee Tk {fee}.][ Comm Tk {commission}.] Balance Tk {balance}. TrxID {trx} at {time}[.][ Download App: https://bKa.sh/8app]"
+  },
+  {
+   "key": "bkash.agent_cash_in",
+   "provider": "bkash",
+   "types": [
+    "agent"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1,
+    "commission": 1
+   },
+   "text": "Cash In Tk {amount} to {phone} successful.[ Fee Tk {fee}.][ Comm Tk {commission}.] Balance Tk {balance}. TrxID {trx} at {time}[.][ Download App: https://bKa.sh/8app]"
+  },
+  {
+   "key": "bkash.merchant_payment",
+   "provider": "bkash",
+   "types": [
+    "merchant"
+   ],
+   "kind": "in",
+   "sign": {
+    "amount": 1,
+    "fee": -1
+   },
+   "text": "You have received payment Tk {amount} from {phone}.[ Ref {ref}.][ Fee Tk {fee}.] Balance Tk {balance}. TrxID {trx} at {time}[.][ Download App: https://bKa.sh/8app]"
+  },
+  {
+   "key": "bkash.merchant_refund",
+   "provider": "bkash",
+   "types": [
+    "merchant"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "Refund Tk {amount} to {phone} successful.[ Fee Tk {fee}.] Balance Tk {balance}. TrxID {trx} at {time}[.][ Download App: https://bKa.sh/8app]"
+  },
+  {
+   "key": "nagad.receive",
+   "provider": "nagad",
+   "types": [
+    "personal",
+    "agent"
+   ],
+   "kind": "in",
+   "sign": {
+    "amount": 1,
+    "fee": -1
+   },
+   "text": "Money Received. Amount: Tk {amount} Sender: {phone}[ Ref: {ref}] TxnID: {trx}[ Fee: Tk {fee}] Balance: [Tk ]{balance} {time}"
+  },
+  {
+   "key": "nagad.cash_in",
+   "provider": "nagad",
+   "types": [
+    "personal"
+   ],
+   "kind": "in",
+   "sign": {
+    "amount": 1,
+    "fee": -1
+   },
+   "text": "Cash In Received. Amount: Tk {amount} Uddokta: {phone} TxnID: {trx}[ Fee: Tk {fee}] Balance: [Tk ]{balance} {time}"
+  },
+  {
+   "key": "nagad.send_money",
+   "provider": "nagad",
+   "types": [
+    "personal",
+    "agent"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "Send Money Successful. Amount: Tk {amount} Receiver: {phone}[ Ref: {ref}][ Fee: Tk {fee}] TxnID: {trx}[ Fee: Tk {fee}] Balance: [Tk ]{balance} {time}"
+  },
+  {
+   "key": "nagad.cash_out",
+   "provider": "nagad",
+   "types": [
+    "personal",
+    "merchant"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "Cash Out Successful. Amount: Tk {amount} Uddokta: {phone}[ Fee: Tk {fee}] TxnID: {trx}[ Fee: Tk {fee}] Balance: [Tk ]{balance} {time}"
+  },
+  {
+   "key": "nagad.payment",
+   "provider": "nagad",
+   "types": [
+    "personal"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "Payment Successful. Amount: Tk {amount} Merchant: {name}[ Ref: {ref}] TxnID: {trx}[ Fee: Tk {fee}] Balance: [Tk ]{balance} {time}"
+  },
+  {
+   "key": "nagad.recharge",
+   "provider": "nagad",
+   "types": [
+    "personal",
+    "agent"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "Mobile Recharge Successful. Amount: Tk {amount} Mobile: {phone} TxnID: {trx} Balance: [Tk ]{balance} {time}"
+  },
+  {
+   "key": "nagad.recharge_request",
+   "provider": "nagad",
+   "types": [
+    "personal",
+    "agent"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "Mobile Recharge Request Received. Amount: Tk {amount} Mobile: {phone} TxnID: {trx} Balance: [Tk ]{balance} {time}"
+  },
+  {
+   "key": "nagad.agent_cash_out",
+   "provider": "nagad",
+   "types": [
+    "agent"
+   ],
+   "kind": "in",
+   "sign": {
+    "amount": 1,
+    "fee": -1,
+    "commission": 1
+   },
+   "text": "Cash Out Received. Amount: Tk {amount} Customer: {phone} TxnID: {trx}[ Comm: Tk {commission}] Balance: [Tk ]{balance} {time}"
+  },
+  {
+   "key": "nagad.agent_cash_in",
+   "provider": "nagad",
+   "types": [
+    "agent"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1,
+    "commission": 1
+   },
+   "text": "Cash In Successful. Amount: Tk {amount} Customer: {phone} TxnID: {trx}[ Comm: Tk {commission}] Balance: [Tk ]{balance} {time}"
+  },
+  {
+   "key": "nagad.merchant_payment",
+   "provider": "nagad",
+   "types": [
+    "merchant"
+   ],
+   "kind": "in",
+   "sign": {
+    "amount": 1,
+    "fee": -1
+   },
+   "text": "Payment Received. Amount: Tk {amount} Customer: {phone}[ Ref: {ref}] TxnID: {trx}[ Fee: Tk {fee}] Balance: [Tk ]{balance} {time}"
+  },
+  {
+   "key": "nagad.merchant_refund",
+   "provider": "nagad",
+   "types": [
+    "merchant"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "Refund Successful. Amount: Tk {amount} Customer: {phone} TxnID: {trx}[ Fee: Tk {fee}] Balance: [Tk ]{balance} {time}"
+  },
+  {
+   "key": "rocket.receive",
+   "provider": "rocket",
+   "types": [
+    "personal",
+    "agent"
+   ],
+   "kind": "in",
+   "sign": {
+    "amount": 1,
+    "fee": -1
+   },
+   "text": "Tk{amount} received from A/C:{phone}[ Ref:{ref}] Fee:Tk{fee}, Your A/C Balance: Tk{balance} TxnId:{trx} Date:{time}.[ Download https://bit.ly/nexuspay]"
+  },
+  {
+   "key": "rocket.cash_in",
+   "provider": "rocket",
+   "types": [
+    "personal"
+   ],
+   "kind": "in",
+   "sign": {
+    "amount": 1,
+    "fee": -1
+   },
+   "text": "Tk{amount} Cash-In from A/C:{phone} Fee:Tk{fee}, Your A/C Balance: Tk{balance} TxnId:{trx} Date:{time}.[ Download https://bit.ly/nexuspay]"
+  },
+  {
+   "key": "rocket.send_money",
+   "provider": "rocket",
+   "types": [
+    "personal",
+    "agent"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "Tk{amount} sent to A/C:{phone}[ Ref:{ref}] Fee:Tk{fee}, Your A/C Balance: Tk{balance} TxnId:{trx} Date:{time}.[ Download https://bit.ly/nexuspay]"
+  },
+  {
+   "key": "rocket.cash_out",
+   "provider": "rocket",
+   "types": [
+    "personal",
+    "merchant"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "Tk{amount} Cash-Out to A/C:{phone} Fee:Tk{fee}, Your A/C Balance: Tk{balance} TxnId:{trx} Date:{time}.[ Download https://bit.ly/nexuspay]"
+  },
+  {
+   "key": "rocket.payment",
+   "provider": "rocket",
+   "types": [
+    "personal"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "Tk{amount} paid to {name} Fee:Tk{fee}, Your A/C Balance: Tk{balance} TxnId:{trx} Date:{time}.[ Download https://bit.ly/nexuspay]"
+  },
+  {
+   "key": "rocket.agent_cash_out",
+   "provider": "rocket",
+   "types": [
+    "agent"
+   ],
+   "kind": "in",
+   "sign": {
+    "amount": 1,
+    "fee": -1,
+    "commission": 1
+   },
+   "text": "Tk{amount} Cash-Out from A/C:{phone} Fee:Tk{fee},[ Comm:Tk{commission},] Your A/C Balance: Tk{balance} TxnId:{trx} Date:{time}.[ Download https://bit.ly/nexuspay]"
+  },
+  {
+   "key": "rocket.agent_cash_in",
+   "provider": "rocket",
+   "types": [
+    "agent"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1,
+    "commission": 1
+   },
+   "text": "Tk{amount} Cash-In to A/C:{phone} Fee:Tk{fee},[ Comm:Tk{commission},] Your A/C Balance: Tk{balance} TxnId:{trx} Date:{time}.[ Download https://bit.ly/nexuspay]"
+  },
+  {
+   "key": "rocket.merchant_payment",
+   "provider": "rocket",
+   "types": [
+    "merchant"
+   ],
+   "kind": "in",
+   "sign": {
+    "amount": 1,
+    "fee": -1
+   },
+   "text": "Tk{amount} payment received from A/C:{phone}[ Ref:{ref}] Fee:Tk{fee}, Your A/C Balance: Tk{balance} TxnId:{trx} Date:{time}.[ Download https://bit.ly/nexuspay]"
+  },
+  {
+   "key": "rocket.merchant_refund",
+   "provider": "rocket",
+   "types": [
+    "merchant"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "Tk{amount} refunded to A/C:{phone} Fee:Tk{fee}, Your A/C Balance: Tk{balance} TxnId:{trx} Date:{time}.[ Download https://bit.ly/nexuspay]"
+  },
+  {
+   "key": "upay.receive",
+   "provider": "upay",
+   "types": [
+    "personal",
+    "agent"
+   ],
+   "kind": "in",
+   "sign": {
+    "amount": 1,
+    "fee": -1
+   },
+   "text": "Tk. {amount} has been received from {phone}.[ Ref-{ref}.][ Fee Tk. {fee}.] Balance Tk. {balance}. TrxID {trx} at {time}[.]"
+  },
+  {
+   "key": "upay.cash_in",
+   "provider": "upay",
+   "types": [
+    "personal"
+   ],
+   "kind": "in",
+   "sign": {
+    "amount": 1,
+    "fee": -1
+   },
+   "text": "Cash-in of Tk. {amount} from {phone} is successful.[ Fee Tk. {fee}.] Balance Tk. {balance}. TrxID {trx} at {time}[.]"
+  },
+  {
+   "key": "upay.send_money",
+   "provider": "upay",
+   "types": [
+    "personal",
+    "agent"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "Tk. {amount} has been sent to {phone}.[ Ref-{ref}.][ Fee Tk. {fee}.] Balance Tk. {balance}. TrxID {trx} at {time}[.]"
+  },
+  {
+   "key": "upay.cash_out",
+   "provider": "upay",
+   "types": [
+    "personal",
+    "merchant"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "Cash-out of Tk. {amount} to {phone} is successful.[ Fee Tk. {fee}.] Balance Tk. {balance}. TrxID {trx} at {time}[.]"
+  },
+  {
+   "key": "upay.payment",
+   "provider": "upay",
+   "types": [
+    "personal"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "Payment of Tk. {amount} to {name} is successful.[ Fee Tk. {fee}.] Balance Tk. {balance}. TrxID {trx} at {time}[.]"
+  },
+  {
+   "key": "upay.agent_cash_out",
+   "provider": "upay",
+   "types": [
+    "agent"
+   ],
+   "kind": "in",
+   "sign": {
+    "amount": 1,
+    "fee": -1,
+    "commission": 1
+   },
+   "text": "Cash-out of Tk. {amount} from {phone} is successful.[ Fee Tk. {fee}.][ Commission Tk. {commission}.] Balance Tk. {balance}. TrxID {trx} at {time}[.]"
+  },
+  {
+   "key": "upay.agent_cash_in",
+   "provider": "upay",
+   "types": [
+    "agent"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1,
+    "commission": 1
+   },
+   "text": "Cash-in of Tk. {amount} to {phone} is successful.[ Fee Tk. {fee}.][ Commission Tk. {commission}.] Balance Tk. {balance}. TrxID {trx} at {time}[.]"
+  },
+  {
+   "key": "upay.merchant_payment",
+   "provider": "upay",
+   "types": [
+    "merchant"
+   ],
+   "kind": "in",
+   "sign": {
+    "amount": 1,
+    "fee": -1
+   },
+   "text": "Payment of Tk. {amount} has been received from {phone}.[ Ref-{ref}.][ Fee Tk. {fee}.] Balance Tk. {balance}. TrxID {trx} at {time}[.]"
+  },
+  {
+   "key": "upay.merchant_refund",
+   "provider": "upay",
+   "types": [
+    "merchant"
+   ],
+   "kind": "out",
+   "sign": {
+    "amount": -1,
+    "fee": -1
+   },
+   "text": "Refund of Tk. {amount} to {phone} is successful.[ Fee Tk. {fee}.] Balance Tk. {balance}. TrxID {trx} at {time}[.]"
+  }
+ ]
+}

@@ -140,7 +140,7 @@ function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
           container.innerHTML = '';
 
           if (!Array.isArray(users) || users.length === 0) {
-              container.innerHTML = `<div class="p-4 text-center u-text-2 text-sm">${T('ajs_chat_no_conversations')}</div>`;
+              container.innerHTML = `<div class="p-4 text-center u-text-2 text-sm">${escapeHtml(T('ajs_chat_no_conversations'))}</div>`;
               return;
           }
 
@@ -364,7 +364,7 @@ function T(k, v) { return window.AdminUI ? window.AdminUI.t(k, v) : k; }
 
       const seenEl = document.createElement('div');
       seenEl.className = 'seen-indicator flex justify-end';
-      seenEl.innerHTML = `<div class="text-[10px] u-text-2 mt-0.5 px-1 flex items-center gap-1"><i class="fas fa-check-double u-brand"></i> ${T('ajs_chat_seen')}</div>`;
+      seenEl.innerHTML = `<div class="text-[10px] u-text-2 mt-0.5 px-1 flex items-center gap-1"><i class="fas fa-check-double u-brand"></i> ${escapeHtml(T('ajs_chat_seen'))}</div>`;
       lastOwn.after(seenEl);
   }
 

@@ -5,7 +5,7 @@
 
 ## কেন এই নিয়ম
 
-আগে `routes/games.js`-এ দুটো আলাদা তালিকা ছিল — ১১৮টি গেমের নাম, আর ৭টি
+আগে `server-rs/src/play.rs`-এ দুটো আলাদা তালিকা ছিল — ১১৮টি গেমের নাম, আর ৭টি
 হ্যান্ডলার। নাম আছে কিন্তু হ্যান্ডলার নেই, এমন গেম একটা fallback-এ চলে যেত:
 
 ```js
@@ -19,7 +19,7 @@ Fortune, Lightning Roulette — আলাদা আলাদা গেম দে
 
 ## ধাপ ১ — লজিক লিখুন
 
-`services/gameRegistry.js`-এর `HANDLERS`-এ যোগ করুন:
+`server-rs/src/lobby.rs`-এর `HANDLERS`-এ যোগ করুন:
 
 ```js
 'my-new-game': (betAmount, selection) => {
@@ -63,17 +63,8 @@ Fortune, Lightning Roulette — আলাদা আলাদা গেম দে
 ## Crash ধরনের গেম
 
 Aviator/crash-game আলাদা — বাজি ও ক্যাশআউট দুই ধাপে। এদের হ্যান্ডলার নেই;
-`routes/games.js` নিজেই `game_rounds` টেবিলে রাউন্ড তৈরি করে ও সেটেল করে।
+`server-rs/src/play.rs` নিজেই `game_rounds` টেবিলে রাউন্ড তৈরি করে ও সেটেল করে।
 নতুন crash গেম হলে `CRASH_GAMES`-এ slug যোগ করুন।
-
-## চালানোর আগে
-
-```bash
-npx jest tests/gameRegistry.test.js
-```
-
-টেস্ট নিশ্চিত করে: হ্যান্ডলার ছাড়া গেম কখনো খেলার যোগ্য হয় না, আর জেনেরিক
-fallback ফিরে আসেনি।
 
 ## বর্তমান অবস্থা
 
