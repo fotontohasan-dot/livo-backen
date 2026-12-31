@@ -352,10 +352,8 @@ async fn logins(a: &Asked<'_>, id: i32, limit: i64, offset: i64) -> Option<Vec<V
     Some(list)
 }
 async fn login_history(a: &Asked<'_>, id: i32) -> Option<Value> {
-    let page = match a.query.get("page") {
-        Some(p) => p.parse::<i64>().ok().filter(|p| (1..100_000).contains(p))?,
-        None => 1,
-    };
+    // ০, ঋণাত্মক বা লেখা দিলে প্রথম পাতা
+    let page = a.query.get("page").and_then(|p| p.parse::<i64>().ok()).unwrap_or(1).clamp(1, 99_999);
     let mut list = logins(a, id, 21, (page - 1) * 20).await?;
     let more = list.len() > 20;
     list.truncate(20);

@@ -233,6 +233,7 @@ jobs:
     - name: Stress, random input, database outage, restart
       env:
         DATABASE_URL: postgres://postgres:postgres@localhost:5432/hard_test
+        FUZZ_SEED: ci # একই কোডে একই ফল; নতুন এলোমেলো দফা হাতে চালান
       run: |
         psql postgres://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE hard_test'
         chmod +x server-rs/target/release/livo_server && npm run test:hard

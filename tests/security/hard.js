@@ -64,6 +64,12 @@ async function slow() {
   for (let i = 0; i < 40 && held.some((h) => !h.dead); i++) await sleep(1000);
   ok('ধীর সংযোগগুলো ৪০ সেকেন্ডের মধ্যে নিজে কাটা পড়ে', held.every((h) => h.dead), `${held.filter((h) => !h.dead).length}টা বাকি`); held.forEach((h) => h.destroy());
 }
+async function pages() {
+  // প্রতিটা পাতা, তিন রকম মানুষ, পাতার নম্বরে ভুল মান
+  const wrong = []; let n = 0; const who = { অতিথি: () => null, ইউজার: () => kit.newUser(), অ্যাডমিন: () => kit.newAdmin() }; const list = kit.routes('get').filter((p) => !/logout|backup|restore/.test(p));
+  for (const [name, make] of Object.entries(who)) for (const page of ['0', '-1', 'abc', '99999999999999999999']) { const w = await make(); await kit.unlimited(); const queue = [...list]; await Promise.all(Array.from({ length: 8 }, async () => { for (let p; (p = queue.shift());) { const url = `${kit.fill(p, '1')}?page=${page}&limit=${page}&offset=${page}`; const r = await kit.send('GET', url, { cookie: w && w.cookie }).catch(() => ({ status: 0, body: '' })); n++; if (r.status <= 0 || (r.status >= 500 && !(r.status === 503 && (/NOT_CONFIGURED|UPLOADS_DISABLED|not configured/i.test(r.body) || url.startsWith('/api/admin/db-live/health'))))) wrong.push(`${r.status} ${url} [${name}]`); } })); }
+  ok(`প্রতিটা পাতা ভুল পাতা-নম্বরেও চলে (${n}টা)`, !wrong.length, wrong.slice(0, 20).join('\n   '));
+}
 async function fuzz() {
   const seed = process.env.FUZZ_SEED || crypto.randomBytes(6).toString('hex'); let n = 0;
   const num = (max) => crypto.createHash('sha256').update(`${seed}:${n++}`).digest().readUInt32BE(0) % max; const pick = (l) => l[num(l.length)];
@@ -129,6 +135,6 @@ async function halt() {
 }
 (async () => {
   await new Promise((r) => door.listen(0, '127.0.0.1', r)); await boot(); const only = process.argv.slice(2);
-  for (const [name, f] of Object.entries({ http, crowd, slow, fuzz, database, hashes, rights, halt, restart })) { if (only.length && !only.includes(name)) continue; if (name === 'restart' && !server.over) { server.kill('SIGTERM'); await server.gone; } console.log(`\n— ${name}`); try { await f(); } catch (e) { ok(name, false, e.stack); } }
+  for (const [name, f] of Object.entries({ http, crowd, slow, pages, fuzz, database, hashes, rights, halt, restart })) { if (only.length && !only.includes(name)) continue; if (name === 'restart' && !server.over) { server.kill('SIGTERM'); await server.gone; } console.log(`\n— ${name}`); try { await f(); } catch (e) { ok(name, false, e.stack); } }
   if (!server.over) server.kill('SIGTERM'); await kit.pool.end(); for (const d of [HOME, BACKUPS]) fs.rmSync(d, { recursive: true, force: true }); console.log(`\nচাপ ও ভাঙা অবস্থা: ${good}টা ঠিক, ${bad}টা ভুল`); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); if (server) server.kill('SIGKILL'); process.exit(1); });
