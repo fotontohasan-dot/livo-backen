@@ -2725,7 +2725,7 @@ out += "\n<!-- ট্যাব বার সরানো: প্রতিটি 
 out += &(esc(&json!(if active_tab == "personal" { "active-tab" } else { "" })));
 out += "\">\n    <div class=\"ix71-7\">\n      <h3 class=\"ix71-8\">\n        <i class=\"fas fa-id-card\"></i> ";
 out += &(te("personal_info"));
-out += "\n      </h3>\n      <a class=\"pm-btn pm-btn-gold pm-wide pm-only\" href=\"/profile/security/personal\" class=\"sc-check-row\" data-pm=\"security-personal\">";
+out += "\n      </h3>\n      <a class=\"pm-btn pm-btn-gold pm-wide pm-only\" href=\"/profile/security/personal\" data-pm=\"security-personal\">";
 out += &(te("update_info"));
 out += "</a>\n      <form class=\"im72-4 pm-old\" action=\"/profile/update-personal\" method=\"POST\">\n        <div>\n          <label class=\"ix71-9\">";
 out += &(te("username_fixed"));
