@@ -12,7 +12,7 @@
 | কাজ | ফাইল |
 |---|---|
 | লগইন, রেজিস্ট্রেশন, 2FA, পাসওয়ার্ড | `accounts.rs`, `entry.rs`, `google.rs`, `recover.rs`, `session.rs`, `totp.rs` |
-| পাতা | `pages.rs`, `member.rs`, `wallet.rs`, `lobby.rs`, `reads.rs`; HTML বানায় `render.rs` (`js/`) |
+| পাতা | `pages.rs`, `member.rs`, `wallet.rs`, `lobby.rs`, `reads.rs`; HTML বানায় `render.rs`, `partials.rs`, `views_*.rs` |
 | ডিপোজিট, উইথড্র | `payments.rs`, `approve.rs`, `gateway.rs`, `ewallet.rs`, `sms.rs`, `ledger.rs`, `till.rs` |
 | বাজি ও ফল | `bets.rs`, `matches.rs`, `settle.rs`, `judge.rs`, `feed.rs` |
 | পুরস্কার, রেফারেল, টার্নওভার | `claims.rs`, `rewards.rs`, `referral.rs`, `dues.rs`, `effects.rs` |
