@@ -12,7 +12,7 @@ brotli = "8"
 bytes = "1"
 cbc = { version = "0.1", features = ["alloc"] }
 deadpool-postgres = "0.14"
-ecb = { version = "0.1", features = ["alloc"] }
+ecb = { version = "0.2", features = ["alloc"] }
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 http-body-util = "0.1"
