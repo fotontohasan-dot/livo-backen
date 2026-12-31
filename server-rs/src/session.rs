@@ -636,15 +636,22 @@ impl Sessions {
         let till = (now_ms() + w.ttl_ms as f64) / 1000.0;
         w.sess["cookie"]["originalMaxAge"] = w.ttl_ms.into();
         w.sess["cookie"]["secure"] = self.secure.into();
+        let (patch, gone) = difference(&w.before, &w.sess);
         db.execute(
-            "UPDATE user_sessions SET expire = to_timestamp(CEIL($2::float8)), sess = jsonb_set($3::text::jsonb, '{cookie,expires}', to_jsonb(to_char(to_timestamp($2::float8) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')))::json WHERE sid = $1",
-            &[&w.sid, &till, &w.sess.to_string()],
+            "UPDATE user_sessions SET expire = to_timestamp(CEIL($2::float8)), sess = jsonb_set((sess::jsonb - $4::text[]) || $3::text::jsonb, '{cookie,expires}', to_jsonb(to_char(to_timestamp($2::float8) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')))::json WHERE sid = $1",
+            &[&w.sid, &till, &patch.to_string(), &gone],
         )
         .await
         .noted()?;
         (w.expire, w.before) = (till, w.sess.clone());
         Some(())
     }
+}
+/// শুধু যে ঘর এই অনুরোধ বদলেছে (আর যেগুলো মুছেছে)। পুরোটা লিখলে পাশাপাশি চলা অন্য অনুরোধের বদল, যেমন এইমাত্র দেওয়া 2FA, মুছে যেত
+fn difference(before: &Value, now: &Value) -> (Value, Vec<String>) {
+    let patch: serde_json::Map<String, Value> = now.as_object().into_iter().flatten().filter(|(k, v)| *k == "cookie" || before.get(k.as_str()) != Some(*v)).map(|(k, v)| (k.clone(), v.clone())).collect();
+    let gone = before.as_object().into_iter().flatten().map(|(k, _)| k).filter(|k| now.get(k.as_str()).is_none()).cloned().collect();
+    (Value::Object(patch), gone)
 }
 impl Whole {
     /// অ্যাডমিনের সেশনের আর কত বাকি
@@ -759,6 +766,12 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[test]
+    fn only_own_changes_are_written() {
+        let before = json!({ "cookie": 1, "adminStepUp": { "id": 0 }, "flash": {}, "old": 1 });
+        let now = json!({ "cookie": 1, "adminStepUp": { "id": 0 }, "flash": { "error": ["x"] }, "new": null });
+        assert_eq!(difference(&before, &now), (json!({ "cookie": 1, "flash": { "error": ["x"] }, "new": null }), vec!["old".to_string()]));
+    }
     fn sessions() -> Sessions {
         Sessions { secret: b"keyboard cat".to_vec(), secure: true, rotate_after_ms: 86_400_000.0, persistent: true }
     }
