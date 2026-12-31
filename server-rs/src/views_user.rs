@@ -5859,6 +5859,11 @@ fn inc(root: &Path, l: &Value, lang: &str, stamp: &str, name: &str, extra: Value
 fn locale_num(v: Option<&Value>, en: bool) -> String {
     // numeric কলাম JSON-এ লেখা হয়ে আসে, আর JS-এ লেখার toLocaleString() লেখাটাই ফেরত দেয়
     if let Some(Value::String(s)) = v { return s.clone(); }
+    locale_number(v, en)
+}
+
+/// EJS-এ Number(x).toLocaleString(...) থাকলে লেখা হলেও সংখ্যা হয়ে সাজে
+fn locale_number(v: Option<&Value>, en: bool) -> String {
     let n = js_num(v);
     if n.is_nan() { return "NaN".into(); }
     if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
@@ -6174,13 +6179,13 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "\n      </div>\n      <div class=\"dz56-11\">\n        <span class=\"dz56-12\">";
             out += &(te("cb_net_loss"));
             out += "</span>\n        <span class=\"dz56-13\">";
-            out += &(esc(&json!(locale_num(c.get("netLoss"), (get(&l, "lang").as_str() == Some("en"))))));
+            out += &(esc(&json!(locale_number(c.get("netLoss"), (get(&l, "lang").as_str() == Some("en"))))));
             out += " ";
             out += &(te("taka"));
             out += "</span>\n      </div>\n      <div class=\"dz56-14\">\n        <span class=\"dz56-12\">";
             out += &(te("cb_cashback_5"));
             out += "</span>\n        <span class=\"dz56-15\">";
-            out += &(esc(&json!(locale_num(c.get("amount"), (get(&l, "lang").as_str() == Some("en"))))));
+            out += &(esc(&json!(locale_number(c.get("amount"), (get(&l, "lang").as_str() == Some("en"))))));
             out += " ";
             out += &(te("taka"));
             out += "</span>\n      </div>\n      ";
@@ -6188,7 +6193,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "\n        <form action=\"/profile/cashback/claim\" method=\"POST\">\n          <input type=\"hidden\" name=\"category\" value=\"";
             out += &(esc(&json!(cat.to_string())));
             out += "\">\n          <button type=\"submit\" class=\"btn btn-primary dz56-16\">\n            💸 ";
-            out += &(esc(&json!(js_replace(&(t("cb_claim")), "{value}", &(locale_num(c.get("amount"), (get(&l, "lang").as_str() == Some("en"))))))));
+            out += &(esc(&json!(js_replace(&(t("cb_claim")), "{value}", &(locale_number(c.get("amount"), (get(&l, "lang").as_str() == Some("en"))))))));
             out += "\n          </button>\n        </form>\n      ";
             } else if !(truthy(get(c, "claimed"))) {
             out += "\n        <div class=\"dz56-17\">";
@@ -6203,13 +6208,13 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "</div>\n      <div class=\"dz56-20\">\n        <span class=\"dz56-12\">";
             out += &(te("cb_weekly_total"));
             out += "</span>\n        <span class=\"dz56-21\">";
-            out += &(esc(&json!(locale_num(get(get(&l, "cashback"), "weekly").get("cashbackEarned"), (get(&l, "lang").as_str() == Some("en"))))));
+            out += &(esc(&json!(locale_number(get(get(&l, "cashback"), "weekly").get("cashbackEarned"), (get(&l, "lang").as_str() == Some("en"))))));
             out += " ";
             out += &(te("taka"));
             out += "</span>\n      </div>\n      <div class=\"dz56-22\">\n        <span class=\"dz56-12\">";
             out += &(te("cb_monthly_total"));
             out += "</span>\n        <span class=\"dz56-21\">";
-            out += &(esc(&json!(locale_num(get(get(&l, "cashback"), "monthly").get("cashbackEarned"), (get(&l, "lang").as_str() == Some("en"))))));
+            out += &(esc(&json!(locale_number(get(get(&l, "cashback"), "monthly").get("cashbackEarned"), (get(&l, "lang").as_str() == Some("en"))))));
             out += " ";
             out += &(te("taka"));
             out += "</span>\n      </div>\n    </div>\n\n    </div>\n    ";
@@ -6508,7 +6513,7 @@ pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str
             out += "\n    </div>\n    ";
             if (truthy(get(&l, "rg")) && truthy(get(get(&l, "rg"), "daily_deposit_limit"))) {
             out += "\n      <div class=\"dz63-10\">\n        ";
-            out += &(js_replace(&(t("rg_current_limit")), "{value}", &(format!("{}{}{}", "<strong>".to_string(), locale_num(get(&l, "rg").get("daily_deposit_limit"), (get(&l, "lang").as_str() == Some("en"))), "</strong>".to_string()))));
+            out += &(js_replace(&(t("rg_current_limit")), "{value}", &(format!("{}{}{}", "<strong>".to_string(), locale_number(get(&l, "rg").get("daily_deposit_limit"), (get(&l, "lang").as_str() == Some("en"))), "</strong>".to_string()))));
             out += "\n      </div>\n    ";
             }
             out += "\n    <form action=\"/profile/responsible/deposit-limit\" method=\"POST\">\n      <input class=\"dz63-11\" type=\"number\" name=\"limit\" placeholder=\"";
