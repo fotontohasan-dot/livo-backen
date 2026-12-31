@@ -45,7 +45,7 @@ regex-lite = "0.1"
 unicode-normalization = "0.1"
 unicode-script = "0.5"
 ctr = "0.9"
-ghash = "0.5"
+ghash = "0.6"
 serde = "1"
 
 [profile.release]
