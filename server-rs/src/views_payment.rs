@@ -873,3 +873,354 @@ mod tests {
 }
 
 }
+
+pub(crate) mod night3 {
+//! night-batch-3 views_payment পেজ — native Rust rendering (partials.rs থেকে সরানো; helper duplicate, existing function অপরিবর্তিত)।
+use serde_json::{json, Value};
+use std::path::Path;
+
+#[inline(never)]
+pub(crate) fn render(root: &Path, name: &str, l: &Value, lang: &str, stamp: &str,
+                 t: &dyn Fn(&str) -> String, te: &dyn Fn(&str) -> String) -> String {
+    let l = l.clone();
+    match name {
+        "payment-wallet" => {
+
+let en = get(&l, "lang").as_str() == Some("en");
+let num = |v: Option<&Value>| locale_num(Some(&json!(js_num(v))), en);
+let ws = get(&l, "walletStats");
+let recent = get(&l, "recentTx").as_array().cloned().unwrap_or_default();
+let short_dt = |v: Option<&Value>| -> String {
+    let Some(ms) = date_ms(v) else { return "Invalid Date".into() };
+    let (_, m, d, h, min, _) = ymd_hms(ms);
+    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+    if en {
+        const MON: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        format!("{} {d}, {h12:02}:{min:02} {}", MON[(m - 1) as usize], if h < 12 { "AM" } else { "PM" })
+    } else {
+        const MON: [&str; 12] = ["জানু", "ফেব", "মার্চ", "এপ্রি", "মে", "জুন", "জুল", "আগ", "সেপ", "অক্টো", "নভে", "ডিসে"];
+        bangla_digits(&format!("{d} {}, {h12:02}:{min:02} {}", MON[(m - 1) as usize], if h < 12 { "AM" } else { "PM" }))
+    }
+};
+let mut out = String::new();
+out += &inc(root, &l, lang, stamp, "head", json!({}));
+out += "\n\n<div class=\"container wh-wrap\">\n  ";
+out += &inc(root, &l, lang, stamp, "flash", json!({}));
+out += "\n\n  <div class=\"wh-topbar\">\n    <a href=\"/profile\" data-back class=\"wh-back\"><i class=\"fas fa-arrow-left\"></i></a>\n    <span class=\"wh-title\">";
+out += &(te("wallet_hub"));
+out += "</span>\n    <span class=\"im93-1\"></span>\n  </div>\n\n  <!-- ==================== WALLET SUMMARY CARD ==================== -->\n  <div class=\"wh-card wh-summary-card\">\n    <div class=\"wh-card-title-row\">\n      <div class=\"wh-card-title\"><i class=\"fas fa-wallet dz92-1\"></i> ";
+out += &(te("wallet_summary"));
+out += "</div>\n      <button data-refresh-wallet id=\"whRefreshBtn\" title=\"";
+out += &(te("refresh"));
+out += "\" class=\"wh-icon-btn\"><i class=\"fas fa-sync-alt\" id=\"whRefreshIcon\"></i></button>\n    </div>\n    <div id=\"whBalanceText\" class=\"wh-total-balance\">৳ ";
+out += &(esc(&json!(num(l.get("coins")))));
+out += "</div>\n\n    <div class=\"wh-grid-4\">\n      <div class=\"wh-mini\">\n        <span class=\"wh-mini-label\">";
+out += &(te("main_balance"));
+out += "</span>\n        <span class=\"wh-mini-value\">৳ ";
+out += &(esc(&json!(num(l.get("coins")))));
+out += "</span>\n      </div>\n      <div class=\"wh-mini\">\n        <span class=\"wh-mini-label\">";
+out += &(te("bonus_balance"));
+out += "</span>\n        <span class=\"wh-mini-value\">৳ 0</span>\n      </div>\n      <div class=\"wh-mini\">\n        <span class=\"wh-mini-label\">";
+out += &(te("locked_bonus"));
+out += "</span>\n        <span class=\"wh-mini-value\">৳ 0</span>\n      </div>\n      <div class=\"wh-mini\">\n        <span class=\"wh-mini-label\">";
+out += &(te("withdrawable"));
+out += "</span>\n        <span class=\"wh-mini-value\">৳ ";
+out += &(esc(&json!(num(l.get("coins")))));
+out += "</span>\n      </div>\n    </div>\n    <div class=\"wh-updated\">";
+out += &(te("last_updated"));
+out += " <span id=\"whUpdatedText\">";
+out += &(te("just_now"));
+out += "</span></div>\n  </div>\n\n  <!-- ==================== QUICK ACTIONS ==================== -->\n  <div class=\"wh-quick-actions\">\n    <a href=\"/payment/deposit\" class=\"wh-qa wh-qa-primary\"><i class=\"fas fa-plus-circle\"></i><span>";
+out += &(te("deposit"));
+out += "</span></a>\n    <a href=\"/payment/withdraw\" class=\"wh-qa\"><i class=\"fas fa-hand-holding-usd\"></i><span>";
+out += &(te("withdraw"));
+out += "</span></a>\n    <a href=\"/profile/cards\" class=\"wh-qa\"><i class=\"fas fa-credit-card\"></i><span>";
+out += &(te("my_cards_count"));
+if js_num(l.get("cardCount")) > 0.0 {
+out += " (";
+out += &(esc(get(&l, "cardCount")));
+out += ")";
+}
+out += "</span></a>\n    <a href=\"/payment/history\" class=\"wh-qa\"><i class=\"fas fa-clock-rotate-left\"></i><span>";
+out += &(te("transaction_history"));
+out += "</span></a>\n  </div>\n\n  <!-- ==================== MERGED WALLET PAGES ==================== -->\n  <div class=\"wh-card\">\n    <div class=\"wh-card-title-row\">\n      <div class=\"wh-card-title\"><i class=\"fas fa-layer-group dz92-1\"></i> ";
+out += &(te("all_wallet_pages"));
+out += "</div>\n    </div>\n    <div class=\"wh-link-list\">\n      <a href=\"/payment/deposit\" class=\"wh-link-item\"><i class=\"fas fa-plus-circle\"></i><span>";
+out += &(te("deposit"));
+out += "</span><i class=\"fas fa-chevron-right wh-chev\"></i></a>\n      <a href=\"/payment/withdraw\" class=\"wh-link-item\"><i class=\"fas fa-hand-holding-usd\"></i><span>";
+out += &(te("withdraw"));
+out += "</span><i class=\"fas fa-chevron-right wh-chev\"></i></a>\n      <a href=\"/profile/cards\" class=\"wh-link-item\"><i class=\"fas fa-credit-card\"></i><span>";
+out += &(te("bank_cards"));
+out += "</span><i class=\"fas fa-chevron-right wh-chev\"></i></a>\n      <a href=\"/payment/history\" class=\"wh-link-item\"><i class=\"fas fa-receipt\"></i><span>";
+out += &(te("transaction_history"));
+out += "</span><i class=\"fas fa-chevron-right wh-chev\"></i></a>\n      <a href=\"/payment/history?type=deposit\" class=\"wh-link-item\"><i class=\"fas fa-file-arrow-up\"></i><span>";
+out += &(te("deposit_history"));
+out += "</span><i class=\"fas fa-chevron-right wh-chev\"></i></a>\n      <a href=\"/payment/history?type=withdraw\" class=\"wh-link-item\"><i class=\"fas fa-file-arrow-down\"></i><span>";
+out += &(te("withdraw_history"));
+out += "</span><i class=\"fas fa-chevron-right wh-chev\"></i></a>\n    </div>\n  </div>\n\n  <!-- ==================== WALLET STATISTICS ==================== -->\n  <div class=\"wh-card\">\n    <div class=\"wh-card-title-row\">\n      <div class=\"wh-card-title\"><i class=\"fas fa-chart-pie dz92-1\"></i> ";
+out += &(te("wallet_stats"));
+out += "</div>\n    </div>\n    <div class=\"wh-grid-3\">\n      <div class=\"wh-stat-box\">\n        <span class=\"wh-stat-label\">";
+out += &(te("total_deposit"));
+out += "</span>\n        <span class=\"wh-stat-value\">৳ ";
+out += &(esc(&json!(num(ws.get("totalDeposit")))));
+out += "</span>\n      </div>\n      <div class=\"wh-stat-box\">\n        <span class=\"wh-stat-label\">";
+out += &(te("total_withdraw"));
+out += "</span>\n        <span class=\"wh-stat-value\">৳ ";
+out += &(esc(&json!(num(ws.get("totalWithdraw")))));
+out += "</span>\n      </div>\n      <div class=\"wh-stat-box\">\n        <span class=\"wh-stat-label\">";
+out += &(te("current_balance"));
+out += "</span>\n        <span class=\"wh-stat-value\">৳ ";
+out += &(esc(&json!(num(l.get("coins")))));
+out += "</span>\n      </div>\n    </div>\n    <div class=\"wh-30d-row\">\n      <div class=\"wh-30d-title\">";
+out += &(te("last_30_days"));
+out += "</div>\n      <div class=\"wh-30d-grid\">\n        <div><span class=\"wh-mini-label\">";
+out += &(te("deposit"));
+out += "</span><span class=\"wh-mini-value\">৳ ";
+out += &(esc(&json!(num(ws.get("deposit30d")))));
+out += "</span></div>\n        <div><span class=\"wh-mini-label\">";
+out += &(te("withdraw"));
+out += "</span><span class=\"wh-mini-value\">৳ ";
+out += &(esc(&json!(num(ws.get("withdraw30d")))));
+out += "</span></div>\n        <div><span class=\"wh-mini-label\">";
+out += &(te("pending"));
+out += "</span><span class=\"wh-mini-value\">";
+out += &(esc(get(ws, "pendingCount")));
+out += "</span></div>\n      </div>\n    </div>\n  </div>\n\n  <!-- ==================== RECENT TRANSACTIONS ==================== -->\n  <div class=\"wh-card\">\n    <div class=\"wh-card-title-row\">\n      <div class=\"wh-card-title\"><i class=\"fas fa-list-ul dz92-1\"></i> ";
+out += &(te("recent_transactions"));
+out += "</div>\n      <a href=\"/payment/history\" class=\"wh-mini-btn\">";
+out += &(te("view_all"));
+out += " <i class=\"fas fa-chevron-right im93-2\"></i></a>\n    </div>\n    ";
+if truthy(get(&l, "recentTx")) && !recent.is_empty() {
+out += "\n    <div class=\"wh-tx-list\">\n      ";
+for tx in &recent {
+    let badge_class = match get(tx, "status").as_str() { Some("approved") => "ok", Some("rejected") => "bad", _ => "pending" };
+    let badge_text = match get(tx, "status").as_str() { Some("approved") => "Completed", Some("rejected") => "Failed", _ => "Pending" };
+    let type_icon = if get(tx, "type").as_str() == Some("deposit") { "fa-plus-circle" } else { "fa-hand-holding-usd" };
+out += "\n      <a href=\"/payment/history?type=";
+out += &(esc(get(tx, "type")));
+out += "\" class=\"wh-tx-item\">\n        <span class=\"wh-tx-icon\"><i class=\"fas ";
+out += &(esc(&json!(type_icon)));
+out += "\"></i></span>\n        <span class=\"wh-tx-mid\">\n          <span class=\"wh-tx-type\">";
+out += &(esc(&json!(if get(tx, "type").as_str() == Some("deposit") { t("wal_tx_deposit") } else { t("wal_tx_withdraw") })));
+out += " <span class=\"wh-tx-method\">";
+out += &(esc(&json!(or(get(tx, "method"), ""))));
+out += "</span></span>\n          <span class=\"wh-tx-date\">";
+out += &(esc(&json!(short_dt(tx.get("created_at")))));
+out += "</span>\n        </span>\n        <span class=\"wh-tx-right\">\n          <span class=\"wh-tx-amount\">৳ ";
+out += &(esc(&json!(num(tx.get("amount")))));
+out += "</span>\n          <span class=\"wh-badge ";
+out += &(esc(&json!(badge_class)));
+out += "\">";
+out += &(esc(&json!(badge_text)));
+out += "</span>\n        </span>\n      </a>\n      ";
+}
+out += "\n    </div>\n    ";
+} else {
+out += "\n    <div class=\"wh-empty\">";
+out += &(te("no_transactions_yet"));
+out += "</div>\n    ";
+}
+out += "\n  </div>\n\n</div>\n\n<style nonce=\"";
+out += &(esc(get(&l, "cspNonce")));
+out += "\">\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Every migrated declaration was proved cascade-equivalent:\n     see tools/cascade-check.js. */\n  .dz92-1 { color: var(--text-accent); }\n  /* Inline style attributes migrated to classes (CSP style-src-attr\n     hardening). Only declarations whose properties are free of any\n     !important rule in the site CSS were moved; otherwise such a rule\n     would suddenly start winning and change the layout. */\n  .im93-1 { width: 40px; }\n  .im93-2 { font-size: 9px; }\n.wh-wrap { padding: 15px; padding-bottom: 100px; }\n.wh-topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }\n.wh-back { color: var(--text-main); text-decoration: none; width: 40px; height: 40px; background: rgba(255,255,255,0.05); border-radius: 50%; display: flex; align-items: center; justify-content: center; }\n.wh-title { color: var(--text-main); font-size: 17px; font-weight: 800; }\n\n.wh-card { background: var(--bg-card); border: 1px solid var(--border-glass); border-radius: 18px; padding: 16px; margin-bottom: 14px; box-shadow: 0 6px 20px rgba(0,0,0,0.18); }\n.wh-card-title-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; gap: 10px; }\n.wh-card-title { color: var(--text-main); font-size: 14.5px; font-weight: 800; display: flex; align-items: center; gap: 8px; }\n.wh-mini-btn { color: var(--text-accent); font-size: 11.5px; font-weight: 700; text-decoration: none; display: flex; align-items: center; gap: 4px; white-space: nowrap; }\n.wh-icon-btn { background: rgba(245,158,11,0.12); border: none; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--text-accent); font-size: 12px; }\n\n.wh-summary-card { background: linear-gradient(135deg, #0A2A1D, #143324); border: 1px solid rgba(245, 158, 11, 0.25); }\n.wh-total-balance { color: var(--text-accent); font-size: 32px; font-weight: 800; font-family: 'Teko', sans-serif; line-height: 1.2; }\n#whRefreshIcon.spinning { animation: whspin 0.7s linear infinite; }\n@keyframes whspin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }\n.wh-grid-4 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }\n.wh-grid-3 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }\n.wh-mini, .wh-stat-box { background: rgba(0,0,0,0.22); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }\n.wh-mini-label, .wh-stat-label { font-size: 10.5px; color: rgba(255,255,255,0.55); text-transform: uppercase; letter-spacing: 0.5px; }\n.wh-mini-value, .wh-stat-value { font-size: 15px; font-weight: 800; color: var(--text-main); }\n.wh-summary-card .wh-mini-label { color: rgba(255,255,255,0.55); }\n.wh-summary-card .wh-mini-value { color: #fff; }\n.wh-updated { margin-top: 10px; font-size: 11px; color: rgba(255,255,255,0.5); text-align: right; }\n\n.wh-quick-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }\n.wh-qa { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08); color: var(--text-main); text-decoration: none; border-radius: 14px; padding: 12px 4px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; text-align: center; }\n.wh-qa i { font-size: 17px; color: var(--text-accent); }\n.wh-qa-primary { background: var(--grad-gold); color: #1a1200; border-color: transparent; }\n.wh-qa-primary i { color: #1a1200; }\n\n.wh-link-list { display: flex; flex-direction: column; }\n.wh-link-item { display: flex; align-items: center; gap: 12px; padding: 13px 6px; color: var(--text-main); text-decoration: none; font-size: 13.5px; font-weight: 700; border-bottom: 1px solid var(--border-glass); }\n.wh-link-item:last-child { border-bottom: none; }\n.wh-link-item i:first-child { width: 20px; text-align: center; color: var(--text-accent); font-size: 15px; }\n.wh-link-item span { flex: 1; }\n.wh-chev { font-size: 11px; color: var(--text-muted); }\n\n.wh-30d-row { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-glass); }\n.wh-30d-title { font-size: 12px; font-weight: 700; color: var(--text-muted); margin-bottom: 8px; }\n.wh-30d-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }\n.wh-30d-grid > div { display: flex; flex-direction: column; gap: 2px; }\n\n.wh-tx-list { display: flex; flex-direction: column; }\n.wh-tx-item { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--border-glass); text-decoration: none; }\n.wh-tx-item:last-child { border-bottom: none; }\n.wh-tx-icon { width: 34px; height: 34px; border-radius: 50%; background: rgba(245,158,11,0.12); color: var(--text-accent); display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; }\n.wh-tx-mid { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }\n.wh-tx-type { font-size: 12.5px; font-weight: 700; color: var(--text-main); }\n.wh-tx-method { font-size: 10.5px; color: var(--text-muted); font-weight: 500; margin-left: 4px; }\n.wh-tx-date { font-size: 11px; color: var(--text-muted); }\n.wh-tx-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }\n.wh-tx-amount { font-size: 13px; font-weight: 800; color: var(--text-main); }\n.wh-badge { font-size: 10px; font-weight: 800; padding: 2px 9px; border-radius: 20px; }\n.wh-badge.ok { background: rgba(61,220,132,0.15); color: #3ddc84; }\n.wh-badge.pending { background: rgba(245,158,11,0.15); color: #f59e0b; }\n.wh-badge.bad { background: rgba(240,85,77,0.15); color: #f0554d; }\n.wh-empty { text-align: center; color: var(--text-muted); font-size: 13px; padding: 20px 0; }\n\nbody.light-mode .wh-card:not(.wh-summary-card) { background: #ffffff; border-color: rgba(0,0,0,0.05); box-shadow: 0 6px 24px rgba(0,0,0,0.08); }\nbody.light-mode .wh-mini:not(.wh-summary-card .wh-mini), body.light-mode .wh-stat-box { background: #f3f4f6; }\nbody.light-mode .wh-qa { background: #f3f4f6; border-color: #e5e7eb; }\nbody.light-mode .wh-link-item, body.light-mode .wh-tx-type, body.light-mode .wh-tx-amount { color: #374151; }\n\n@media (min-width: 640px) {\n  .wh-grid-4, .wh-grid-3 { grid-template-columns: repeat(4, 1fr); }\n}\n</style>\n\n<script src=\"/js/views/payment-wallet.js\"></script>\n\n";
+out += &inc(root, &l, lang, stamp, "navbar", json!({}));
+out += "\n";
+out += &inc(root, &l, lang, stamp, "bottom-nav", json!({}));
+out += "\n";
+out
+        }
+        _ => String::new(),
+    }
+}
+
+fn truthy(v: &Value) -> bool {
+    match v { Value::Null => false, Value::Bool(b) => *b, Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0), Value::String(s) => !s.is_empty(), _ => true }
+}
+
+fn text(v: &Value) -> String {
+    match v { Value::Null => String::new(), Value::String(s) => s.clone(), Value::Bool(b) => b.to_string(),
+        Value::Number(n) => { let f = n.as_f64().unwrap_or(0.0); if f == f.trunc() && f.abs() < 1e15 { format!("{}", f as i64) } else { n.to_string() } }
+        Value::Array(a) => a.iter().map(|x| if x.is_null() { String::new() } else { text(x) }).collect::<Vec<_>>().join(","),
+        _ => "[object Object]".into() }
+}
+
+fn esc(v: &Value) -> String {
+    text(v).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&#34;").replace('\'', "&#39;")
+}
+
+fn get<'a>(l: &'a Value, k: &str) -> &'a Value { l.get(k).unwrap_or(&Value::Null) }
+
+fn or<'a>(v: &'a Value, fallback: &'a str) -> String { if truthy(v) { text(v) } else { fallback.into() } }
+
+fn inc(root: &Path, l: &Value, lang: &str, stamp: &str, name: &str, extra: Value) -> String {
+    super::super::render(root, name, &merged(l, extra).to_string(), lang, stamp)
+}
+
+fn locale_num(v: Option<&Value>, en: bool) -> String {
+    let n = js_num(v);
+    if n.is_nan() { return "NaN".into(); }
+    if !n.is_finite() { return format!("{}∞", if n < 0.0 { "-" } else { "" }); }
+    let s = format!("{:.3}", n.abs());
+    let (whole, frac) = s.split_once('.').unwrap_or((&s, ""));
+    let frac = frac.trim_end_matches('0');
+    let out = format!("{}{}{}", if n.is_sign_negative() { "-" } else { "" }, group_num(whole, en),
+        if frac.is_empty() { String::new() } else { format!(".{frac}") });
+    if en { out } else { bangla_digits(&out) }
+}
+
+fn bangla_digits(s: &str) -> String {
+    s.chars().map(|c| if c.is_ascii_digit() { char::from_u32('০' as u32 + c as u32 - '0' as u32).unwrap() } else { c }).collect()
+}
+
+fn parse_iso_ms(s: &str) -> Option<i64> {
+    let b = s.as_bytes();
+    let num = |a: usize, z: usize| -> Option<i64> {
+        let t = s.get(a..z)?;
+        if t.is_empty() || !t.bytes().all(|c| c.is_ascii_digit()) { return None; }
+        t.parse().ok()
+    };
+    if b.len() < 10 || b.get(4) != Some(&b'-') || b.get(7) != Some(&b'-') { return None; }
+    let (y, mo, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let last = match mo { 2 => if leap { 29 } else { 28 }, 4 | 6 | 9 | 11 => 30, 1..=12 => 31, _ => return None };
+    if d < 1 || d > last { return None; }
+    let (mut h, mut min, mut sec, mut ms, mut off) = (0i64, 0i64, 0i64, 0i64, 0i64);
+    if b.len() > 10 {
+        if !matches!(b[10], b'T' | b' ') || b.get(13) != Some(&b':') { return None; }
+        h = num(11, 13)?;
+        min = num(14, 16)?;
+        let mut i = 16;
+        if b.get(i) == Some(&b':') { sec = num(17, 19)?; i = 19; }
+        if b.get(i) == Some(&b'.') {
+            let start = i + 1;
+            let mut end = start;
+            while b.get(end).is_some_and(u8::is_ascii_digit) { end += 1; }
+            if end == start { return None; }
+            ms = format!("{:0<3}", &s[start..end.min(start + 3)]).parse().ok()?;
+            i = end;
+        }
+        match b.get(i) {
+            None => {}
+            Some(b'Z') if i + 1 == b.len() => {}
+            Some(&sign @ (b'+' | b'-')) => {
+                let rest = s.get(i + 1..)?.replace(':', "");
+                if rest.len() != 4 || !rest.bytes().all(|c| c.is_ascii_digit()) { return None; }
+                off = rest[..2].parse::<i64>().ok()? * 60 + rest[2..].parse::<i64>().ok()?;
+                if sign == b'-' { off = -off; }
+            }
+            _ => return None,
+        }
+        if h > 23 || min > 59 || sec > 59 { return None; }
+    }
+    let yy = if mo <= 2 { y - 1 } else { y };
+    let era = yy.div_euclid(400);
+    let yoe = yy - era * 400;
+    let doy = (153 * (mo + if mo > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
+    Some((((days * 24 + h) * 60 + min - off) * 60 + sec) * 1000 + ms)
+}
+
+fn js_num(v: Option<&Value>) -> f64 {
+    match v {
+        None => f64::NAN,
+        Some(Value::Null) => 0.0,
+        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
+        Some(Value::Number(x)) => x.as_f64().unwrap_or(f64::NAN),
+        Some(Value::String(s)) => js_num_str(s),
+        Some(Value::Array(a)) => js_num_str(&a.iter()
+            .map(|x| if x.is_null() { String::new() } else { text(x) })
+            .collect::<Vec<_>>().join(",")),
+        Some(_) => f64::NAN,
+    }
+}
+
+fn js_num_str(s: &str) -> f64 {
+    let s = s.trim();
+    if s.is_empty() { return 0.0; }
+    match s {
+        "Infinity" | "+Infinity" => return f64::INFINITY,
+        "-Infinity" => return f64::NEG_INFINITY,
+        _ => {}
+    }
+    for (prefix, radix) in [("0x", 16), ("0X", 16), ("0b", 2), ("0B", 2), ("0o", 8), ("0O", 8)] {
+        if let Some(rest) = s.strip_prefix(prefix) {
+            return i64::from_str_radix(rest, radix).map_or(f64::NAN, |n| n as f64);
+        }
+    }
+    s.parse().unwrap_or(f64::NAN)
+}
+
+fn group_num(whole: &str, en: bool) -> String {
+    if en {
+        let mut g = String::new();
+        for (i, c) in whole.chars().enumerate() {
+            if i > 0 && (whole.len() - i) % 3 == 0 { g.push(','); }
+            g.push(c);
+        }
+        g
+    } else if whole.len() > 3 {
+        let (head, tail) = whole.split_at(whole.len() - 3);
+        let mut g = String::new();
+        for (i, c) in head.chars().enumerate() {
+            if i > 0 && (head.len() - i) % 2 == 0 { g.push(','); }
+            g.push(c);
+        }
+        format!("{g},{tail}")
+    } else { whole.to_string() }
+}
+
+fn date_ms(v: Option<&Value>) -> Option<i64> {
+    match v {
+        None => None,
+        Some(Value::Null) => Some(0),
+        Some(Value::Bool(b)) => Some(i64::from(*b)),
+        Some(Value::Number(x)) => x.as_f64().filter(|f| f.is_finite()).map(|f| f as i64),
+        Some(Value::String(s)) => parse_iso_ms(s),
+        Some(_) => None,
+    }
+}
+
+fn ymd_hms(ms: i64) -> (i64, i64, i64, i64, i64, i64) {
+    let (days, rest) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    (y, m, d, rest / 3_600_000, rest / 60_000 % 60, rest / 1000 % 60)
+}
+
+fn merged(l: &Value, extra: Value) -> Value {
+    let mut inner = l.clone();
+    if let (Some(o), Some(e)) = (inner.as_object_mut(), extra.as_object()) {
+        for (k, v) in e { o.insert(k.clone(), v.clone()); }
+    }
+    inner
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn r(name: &str, locals: Value) -> String { super::super::super::render(Path::new("/nonexistent"), name, &locals.to_string(), "bn", "") }
+
+    #[test]
+    fn parity_night3_payment() {
+        let out = r("payment-wallet", json!({"lang": "en", "coins": 1234567.891, "cardCount": 2,
+            "walletStats": {"totalDeposit": 1000, "totalWithdraw": 400, "deposit30d": 100,
+                "withdraw30d": 50, "pendingCount": 1},
+            "recentTx": [{"type": "deposit", "status": "approved", "method": "bKash<x>", "amount": 500,
+                "created_at": "2026-01-02T15:04:05.000Z"}]}));
+        assert!(out.contains("1,234,567.891") && out.contains("bKash&lt;x&gt;")
+            && out.contains("Jan 2, 03:04 PM") && out.contains("Completed") && out.contains("(2)"), "{out}");
+        for p in ["payment/wallet"] {
+            assert!(super::super::super::name_for_path(&format!("/app/views/{p}.ejs")).is_some(), "{p}");
+        }
+    }
+}
+
+}

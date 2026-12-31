@@ -178,6 +178,19 @@ const CONVERTED: &[(&str, &str)] = &[
     ("payment/admin.ejs", "payment-admin"),
     ("payment/deposits.ejs", "payment-deposits"),
     ("payment/history.ejs", "payment-history"),
+    ("admin/games.ejs", "admin-games"),
+    ("admin/notification-template-form.ejs", "admin-notification-template-form"),
+    ("admin/referrals.ejs", "admin-referrals"),
+    ("admin/settings.ejs", "admin-settings"),
+    ("admin/backups.ejs", "admin-backups"),
+    ("admin/cron-jobs.ejs", "admin-cron-jobs"),
+    ("admin/duplicate-accounts.ejs", "admin-duplicate-accounts"),
+    ("admin/fraud-logs.ejs", "admin-fraud-logs"),
+    ("admin/integrations.ejs", "admin-integrations"),
+    ("admin/matches.ejs", "admin-matches"),
+    ("admin/system-settings.ejs", "admin-system-settings"),
+    ("agent/panel.ejs", "agent-panel"),
+    ("payment/wallet.ejs", "payment-wallet"),
 ];
 
 
@@ -225,6 +238,17 @@ pub fn shim(name: &str) -> String {
         "admin-queue-jobs" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('queue-jobs') : null",
         "payment-admin" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve(locals.tab === 'withdraw' ? 'payments-withdraw' : 'payments') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null, __can: {reports_view: typeof adminCan === 'function' ? adminCan('reports_view') : true, payments_approve: typeof adminCan === 'function' ? adminCan('payments_approve') : true, payments_reject: typeof adminCan === 'function' ? adminCan('payments_reject') : true}",
         "payment-deposits" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('deposits') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-games" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('games') : null",
+        "admin-notification-template-form" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('notification-templates') : null",
+        "admin-referrals" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('referrals') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-settings" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('settings') : null",
+        "admin-backups" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('backups') : null",
+        "admin-cron-jobs" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('cron-jobs') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-duplicate-accounts" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('duplicate-accounts') : null",
+        "admin-fraud-logs" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('fraud-logs') : null",
+        "admin-integrations" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('integrations') : null",
+        "admin-matches" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('matches') : null, __resolvedClose: typeof adminResolve === 'function' ? adminResolve(locals.active) : null",
+        "admin-system-settings" => ", __palette: typeof adminPalette === 'function' ? adminPalette() : null, __resolved: typeof adminResolve === 'function' ? adminResolve('system-settings') : null",
         _ => "",
     };
     format!("<%- __partial({name:?}, JSON.stringify(Object.assign({{}}, locals, {{__canHealth: typeof adminCan === 'function' ? adminCan('system_diagnostics_view') : true{extra}}})), locals.lang || 'bn', typeof __STAMP !== 'undefined' ? __STAMP : '') %>")
@@ -4191,6 +4215,10 @@ out += "\n        </div>\n      </div>\n    </div>\n  </div>\n</div>\n</body></h
         "admin-announcements" | "admin-game-provider-setup" | "admin-payment-methods" | "admin-queue-jobs" => views_admin::night1::render(root, name, &l, lang, stamp, &t, &te),
         "coins" | "extra-invitation" | "index" | "profile" | "profile-history" | "registration" => views_user::night2::render(root, name, &l, lang, stamp, &t, &te),
         "payment-admin" | "payment-deposits" | "payment-history" => views_payment::night2::render(root, name, &l, lang, stamp, &t, &te),
+        "admin-games" | "admin-notification-template-form" | "admin-referrals" | "admin-settings" => views_admin::night2::render(root, name, &l, lang, stamp, &t, &te),
+        "admin-backups" | "admin-cron-jobs" | "admin-duplicate-accounts" | "admin-fraud-logs" | "admin-integrations" | "admin-matches" | "admin-system-settings" => views_admin::night3::render(root, name, &l, lang, stamp, &t, &te),
+        "agent-panel" => views_agent::night3::render(root, name, &l, lang, stamp, &t, &te),
+        "payment-wallet" => views_payment::night3::render(root, name, &l, lang, stamp, &t, &te),
         _ => String::new(),
     }
 }
