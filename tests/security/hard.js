@@ -54,7 +54,7 @@ async function http() {
   await alive('ভাঙা HTTP');
 }
 async function crowd() {
-  // ডাটাবেস ছাড়াই: অনেক আলাদা ঠিকানা থেকে এলেও নতুন কেউ আটকায় না (limits.rs), আর সীমা পেরোলে ৫০০ নয় ৪২৯
+  // অসংখ্য আলাদা ঠিকানার পরীক্ষা limits.rs-এর নিজের টেস্টে
   const ip = '10.77.1.1'; const got = {}; const from = '/payment/sslcommerz/fail'; await Promise.all(Array.from({ length: 24 }, async () => { for (let i = 0; i < 130; i++) { const s = (await kit.send('POST', from, { ip, raw: 'tran_id=x' }).catch(() => ({ status: 0 }))).status; got[s] = (got[s] || 0) + 1; } }));
   ok('সীমা পেরোলে গেটওয়ে-ফেরত পাতা ৪২৯ দেয়, ৫০০ নয়', got[429] > 0 && !Object.keys(got).some((s) => s >= 500 || s <= 0), JSON.stringify(got));
 }

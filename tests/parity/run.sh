@@ -23,6 +23,9 @@ sed -i -E 's/\$\{h\.(title|message|type)\}/${escapeHtml(h.\1)}/; s/\$\{h\.admin_
 sed -i "s/'+g\.badge+'/'+esc(g.badge)+'/" "$OLD/views/admin/games.ejs"
 sed -i -E 's/<\/i>\$\{c\.(error|note)\}/<\/i>${escapeHtml(c.\1)}/; s/u-text-1">\$\{value\}/u-text-1">${escapeHtml(value)}/' "$OLD/views/admin/diagnostics.ejs"
 
+# রিস্টোর এখন শুধু সুপার অ্যাডমিনের; মেলানোর জন্য পুরনো কোডেও একই নিয়ম
+sed -i "s#'/backups/:id/restore', rbac.requirePermission('backups_manage')#'/backups/:id/restore', rbac.requireSuperAdmin()#" "$OLD/routes/admin.js"
+
 export NODE_ENV=development TZ=UTC DATABASE_SSL=false REDIS_ENABLED=false SESSION_STORE_TYPE=postgres DISABLE_BACKGROUND_WORKER=true
 export SESSION_SECRET="${SESSION_SECRET:-parity_only_session_secret_parity_only_session_secret_parity_only_0123456789}" EMAIL_DELIVERY=queue VAPID_SUBJECT=mailto:test@example.com
 export PUBLIC_APP_URL=http://localhost:4200 TRUST_PROXY_HOPS=2 APP_ROOT="$ROOT"
